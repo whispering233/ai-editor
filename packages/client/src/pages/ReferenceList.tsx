@@ -10,7 +10,7 @@
 // 分类/标签/关键词过滤在前端（列表摘要 summary.type/tags/url/content 由 db toSummary 提供）
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent } from "react";
-import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
+import { DEFAULT_REFERENCE_TYPE, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import { Alert, Button, Input, Select, Skeleton } from "antd";
 import { PageHeader } from "@/components/ui/page-header";
@@ -34,9 +34,6 @@ import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { RowContextMenu } from "../components/entity/row-context-menu";
 import { DocumentEditor, type DocumentEditorApi } from "../components/blocknote/document-editor";
-
-/** 新建条目的缺省分类（REST 不兜底，写入侧给缺省——见 docs/api/30-api-entity.md「reference 特例」） */
-const DEFAULT_TYPE = "material";
 
 export default function ReferenceList() {
   const config = useProjectStore((s) => s.config);
@@ -91,7 +88,7 @@ export default function ReferenceList() {
     try {
       const created = await createEntity("reference", {
         name: plan.name,
-        data: { type: DEFAULT_TYPE, content: plan.content },
+        data: { type: DEFAULT_REFERENCE_TYPE, content: plan.content },
       });
       useUiStore.getState().showToast(`已从《${file.name}》新建参考资料《${plan.name}》`);
       useUiStore.getState().notifyDataChanged();
@@ -375,7 +372,7 @@ interface RefRowProps {
  * 来源列只认 `url`（有 url → 可点击链接，否则不显示来源）；双击行 = 进详情页；
  * 右键菜单 [注入会话上下文、建立关联] 复用 */
 function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowProps) {
-  const type = (item.summary?.type as string | undefined) ?? "material";
+  const type = (item.summary?.type as string | undefined) ?? DEFAULT_REFERENCE_TYPE;
   const tags = Array.isArray(item.summary?.tags)
     ? (item.summary?.tags as string[]).filter((t): t is string => typeof t === "string" && t !== "")
     : [];

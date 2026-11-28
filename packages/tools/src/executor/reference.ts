@@ -14,7 +14,7 @@
 //   （提交文本的单换行 ≠ 投影的块间空行，直落会让工具读到的文本与编辑器所见不一致）
 // - 同一事务写入：实体行与文档行要么都在，要么都不在
 
-import { blocksToPlainMd, plainTextToParagraphBlocks } from "@whispering233/ai-editor-shared";
+import { DEFAULT_REFERENCE_TYPE, blocksToPlainMd, plainTextToParagraphBlocks } from "@whispering233/ai-editor-shared";
 import { nowIso, upsertDocument, withTransaction } from "@whispering233/ai-editor-db";
 import type { ExecutorResult, ExecutorFn } from "./types.js";
 import { requireRecord, requireString } from "./types.js";
@@ -45,7 +45,7 @@ export const executeCreateReference: ExecutorFn = (ctx, proposal): ExecutorResul
       args: {
         type: "reference", // 固定实体类型（第 7 种实体）
         name,
-        data: { ...rest, type: rest.type ?? "material" }, // data.type 缺省 material（schema 容错默认）
+        data: { ...rest, type: rest.type ?? DEFAULT_REFERENCE_TYPE }, // data.type 缺省值取 shared 常量
       },
     });
     if (content !== null) {

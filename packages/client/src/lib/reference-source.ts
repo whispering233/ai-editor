@@ -3,6 +3,7 @@
 // （查重 / 确认 / 创建 / toast / 数据变更信号全部依赖注入 ⇒ 组件只接真实实现，流程本身可单测）。
 // 语义固定：一次点击 = 一次判重读 + 一次写入；**不跳转、无预览弹窗、不加常驻「已存」态**。
 import {
+  DEFAULT_REFERENCE_TYPE,
   MAX_ENTITY_NAME_CHARS,
   normalizeSourceUrl,
   plainTextToParagraphBlocks,
@@ -22,7 +23,7 @@ export interface SourceCardSource {
  */
 export interface ReferenceSourceDraft {
   name: string;
-  data: { type: "material"; url: string; content?: string };
+  data: { type: typeof DEFAULT_REFERENCE_TYPE; url: string; content?: string };
 }
 
 /** 卡片 → 新建载荷：名称按 shared `truncate` 截到 `MAX_ENTITY_NAME_CHARS`（总长含省略号不超上限） */
@@ -31,7 +32,7 @@ export function referenceDraftFromCard(card: SourceCardSource): ReferenceSourceD
   return {
     name: truncate(card.title, MAX_ENTITY_NAME_CHARS),
     data: {
-      type: "material",
+      type: DEFAULT_REFERENCE_TYPE,
       url: card.url,
       ...(summary === ""
         ? {}
