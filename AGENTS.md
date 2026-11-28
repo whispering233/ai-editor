@@ -69,7 +69,7 @@
 
 - **章 id 出生即最终**：draft 的生成章在创建时分配 `ch-*`（与大纲节点同一 id 空间），提升时**原样写入** `outline.json`——重新分配会让正文 / 关系 / Delta 全部断掉。候选的章则**没有 id**（只有候选内序号）。
 - `anchor` 必须显式带 `kind`（`outline` | `draft`），**禁止裸 id**；提升沿 anchor 递归，上游已删 → **中止**，不许跳段落地。提升 = 纯追加（不软删任何既有节点）；**跨存储没有共同事务**——固定顺序「一次读树 → 内存里追加整条链 → 一次原子写 → 再置 `promoted_at`」，重试按**章 id 幂等**（树里已有则跳过），不靠 409 拦截。
-- 推演会话**工具面 = 自动权限全量 + 提交工具**，**不注册任何提案工具**（推演不改创作数据）。**门控判据只有一个 = `toolContext.deduction !== undefined`**（`createCustomTools` 里判 `deductionExclusive` 的那层 filter）——该字段只在这个运行时为某一轮推演装配时存在。**不要**为此给 `ToolScope` 塞第四个值（撞 shared 三值断言与「小说 40 件」名单）；`purpose` 只服务两件事：换 `DEDUCTION_KERNEL_PROMPT`、收窄到 AUTO 全量。同一判据不要写两份，装配时保证 `purpose === "deduction"` ⟺ 该字段存在。
+- 推演会话**工具面 = 自动权限全量 + 提交工具**，**不注册任何提案工具**（推演不改创作数据）。**门控判据只有一个 = `toolContext.deduction !== undefined`**（`createCustomTools` 里判 `deductionExclusive` 的那层 filter）——该字段只在这个运行时为某一轮推演装配时存在。**不要**为此给 `ToolScope` 塞第四个值（撞 shared 三值断言与「小说工作区工具名单」测试）；`purpose` 只服务两件事：换 `DEDUCTION_KERNEL_PROMPT`、收窄到 AUTO 全量。同一判据不要写两份，装配时保证 `purpose === "deduction"` ⟺ 该字段存在。
 - **工具返回值的 ack/details 信封**：AUTO 工具默认 `content = stringify(result)` / `details = result` **恒等**，拆分责任在 **agent 适配层**（`toPiTool` 认 `ToolAckResult` + `isToolAckResult`），不在 tools 包。要「content 只给一句话、全量走 details」就用这个信封，**不要**在 tools 里拼字符串去骗适配层。
 - 一次性会话落 `<项目根>/sessions/deduction/`：pi 的会话发现只读该目录下一层 `*.jsonl`（`listSessionsFromDir` 不递归）⇒ 自动不进聊天面板列表，不需过滤字段、也不需用完即删。
 - **前缀稳定性是成本约束**：同一模型的 `system prompt + tools 声明` 必须逐字节可复现（工具顺序固定、提示词不含日期/随机量），由装配快照测试守——一处漂移就是每轮缓存 miss。
@@ -88,7 +88,7 @@
 
 - 导出出口契约见 `docs/api/10-api-project.md`。实现侧单源：卷号 / 章号 / 文件名 / TXT 组装一律消费 shared（`outline-numbering.ts` 的 `numberVisibleOutline`、`orderVisibleChapters`、`sanitizeDocumentFileName`、`novel-export.ts`），服务端与客户端不得复刻；与服务端 `deriveChapterOrder`（含软删、保引用稳定）不是同一口径，不得互为替代。
 - 关系端点适用性与说明的单源：`RELATION_TYPE_META[*].endpoints`（成对 `{from,to}`，缺省 = 通配，`"*"` 只在声明侧生效）与 shared `relationTypeAllowedFor` / `allowedRelationTypes`；它只收窄 UI 选单与 AI 提案，**服务端不新增端点校验**。`metadata` 归一一处 = shared `normalizeRelationMetadata`（POST / PUT / 工具执行侧共用，客户端不得手抄 trim / 删键）；客户端提交判定单源 = `lib/relation-types.ts` 的 `dialogRelationTypeAllowed` / `relationSubmitError`（`relation-submit-wiring.test.ts` 守接线）。
-- 工具参数 schema 用 TypeBox，放 `packages/tools`（**不放 `shared`**：client 不打包 schema）；`execute` 抛错即失败；`propose_*` 的预览细节**只走 `details`**（随 `tool_execution_end` 帧下发），`content` 只给 `proposal_id` + 一句话摘要。
+- 工具参数 schema 用 TypeBox，放 `packages/tools`（**不放 `shared`**：client 不打包 schema）；`execute` 抛错即失败；`propose_*` 的预览细节**只走 `details`**（随 `tool_execution_end` 帧下发），`content` 只给 `proposal_id` + 一句话摘要。**返回值类型单源 = `registry.ts` 的 `ToolRunResult`**（`ack+details` 信封 / 数组 / 对象 / 标量的具名联合，不收成 `unknown`——漏写 `return` 或返回不可序列化值要在编译期就被拦）；`validateToolArgs` 按 schema 返回 `Static<>`（pi 侧签名是 `any`，校验通过即该形状），调用方不得再自己 `as` 成 `Record<string, unknown>`。
 - 工作区类型（`kind`）的能力收窄与覆盖类写包入口校验见 `docs/design/60-practice.md` / `architecture.md`；实现上是 `ToolDefinition.scope` + 装配过滤（结构性边界，不靠提示词）。
 - SSE 帧集与字段以 `docs/api/80-api-chat.md` 为准；唯一实现点 = `packages/agent/src/runtime/events.ts`，不得回退旧事件名。
 - **请求解析唯一入口 = `packages/server/src/json-body.ts`**（`parseJsonBody` / `parseQuery`）：读 body、空 body 回落（`emptyAs: "null" | "object"`，显式传，不许靠 `?? {}` 事后补）、失败抛 `ZodError`（交给 `errorHandler` 出 400 + fields）三件事只此一处。路由里不得再手写 `c.req.json().catch(...)` + `safeParse` + `throw parsed.error`。三处**刻意例外**：`POST /project/backup/restore` 与 `POST /rename` 的手写字段探测（中文 400 文案）、`PUT /cloud/config` 的裸读（空 body 落 500，待定口径，见 `backlog.md`）。

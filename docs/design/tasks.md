@@ -7,18 +7,3 @@
 **无进行中的任务卡。**
 
 未排期项与有意不做的能力项见 `backlog.md`；最近一批变更（含契约与代码级硬约束）见 `CHANGELOG.md` 最新版本段与 `AGENTS.md`。
-
-## 上一轮
-
-桌面版「帮助 → 关于」与版本更新说明（6 张卡，逐卡 commit + 独立 oracle 验证后合入本分支）：
-
-1. **shared**：`extractReleaseNotes`（裸 semver 口径、跳过 `Unreleased`、缺 `### Highlights` 给空数组、容忍 v0.0.58 的历史坏样本）+ `releaseTagUrl` / `releaseNotesPageUrl` / `isCurrentVersion` + 项目常量（`REPO_URL` / `RELEASES_PAGE_URL` / `ABOUT_RELEASE_NOTE_LIMIT`）。
-2. **desktop 关于能力**：`about-info.ts` 纯函数（零 electron 依赖）+ 菜单「关于」→ `desktop:open-about` 推送（`isDestroyed` 守卫）+ `desktop:get-about-info`（注册在 `openWindow` 内、`loadURL` 之前）+ preload 两能力。
-3. **desktop 更新提示**：三枚按钮（安装 / 查看说明 / 稍后，默认与 Esc = 稍后，越界不自动安装）+ 外链走 `main.ts` 同一条 `openExternal`。
-4. **client 构建内联**：vite 读仓库根 `CHANGELOG.md` → `define __RELEASE_NOTES__`（缺文件即构建红）+ `initiallyExpandedVersion`（当前版本优先，匹配不到展开第一条）。
-5. **client UI**：`about-dialog.tsx`（`AboutBody` 内容体 + 弹窗外壳两半，手风琴单开、占位、环境块、外链）+ `use-about-request` + `AppShell` 挂载 + `DesktopBridge` 两能力类型。
-6. **收口**：CHANGELOG（头部 `### Highlights` 约定 + 本批条目 + 回填最近 5 个已发布版本的要点）、AGENTS preload 能力面与「关于只构建期抽取」硬约束、DESIGN 的 `about-dialog` 条目、backlog 验证残留（打包态 / 真机三按钮 / 200% 缩放）、清卡。
-
-**验证口径**：`pnpm -r build` + `pnpm typecheck` + `pnpm lint` + 受影响包 `test` 全绿；关于页像素核对走「浏览器形态 + 注入假 preload 桥」路径（真实组件与 token，真实菜单点击待下次 Windows 真机验收，已登记 `backlog.md`）；「新版本已下载」三按钮只有纯函数单测（需 win32 安装态，已登记）。
-
-再上一轮：工具阻塞项治理（4 张卡，已全部合入）：`relation.ts` 三处无投影断言补 `SAFETY:`；`migration.ts` / `consistency.ts` / `consistency.test.ts` 四处 SQL 插值注明来源并抑制误报；`http-dispatcher.ts` 两处 `object` 参数注明与 undici `factory` / `clientFactory` 签名对齐。
