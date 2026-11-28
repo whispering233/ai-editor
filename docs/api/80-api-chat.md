@@ -26,6 +26,12 @@
                                  //   「点评必须走提交工具」这类**指令语义唯一出处 = 练习内核提示词常量**（注入段不复述——否则 = 第二事实源）；
                                  //   范文 / 稿件 / 风格说明**不进 prompt**（由只读工具分页拉取）；样本不存在 → 静默省略该段；
                                  //   设计见 ../design/60-practice.md §8，端点见 120-api-practice.md
+    deduction?: {                 // 剧情推演生成（2026-11）：见 140-api-deduction.md「生成」
+      session_id: string;         //   服务端按 id 现读展开起点 / 邻近骨架 / 标记边界 / 上游链，客户端**只发 id 与结构化参数**
+      parent_candidate_id?: string;
+      replace_round_id?: string;  // 重跑：替换掉的叶子轮（同一事务删旧写新）
+      params: unknown;            // DeductionParams（shared schema 校验后作为本轮参数快照落库）
+    };
     practice_free_piece_id?: string; // 练习工作区：触发一次**自由练习点评**或**AI 出题**（2026-10）
                                  //   服务端现读该篇注入**只给事实**：篇 id + 作家名 + 题目 + 写作要求（题目空 = 待出题新篇）；
                                  //   风格说明与稿件不进 prompt（工具分页拉取）；篇不存在 → 静默省略该段
@@ -64,7 +70,7 @@
 | `message_update` | `{ assistantMessageEvent: {...} }` | assistant 流式增量：`text_delta` / `thinking_delta` / `toolcall_delta` 等（**已剥离 `partial` 全文对象**；`toolcall_*` 附带 `id` / `toolName` 便于前端提前渲染）。`thinking_end` 的 `content` 降为 `THINKING_PREVIEW_MAX_CHARS` 字预览并附 `contentLength`（全文走按需端点，客户端已从 `thinking_delta` 拿到增量） |
 | `tool_execution_start` | `{ toolCallId, toolName, args }` | 工具开始执行 |
 | `tool_execution_update` | `{ toolCallId, toolName, partialResult }` | 工具流式进度（可选） |
-| `tool_execution_end` | `{ toolCallId, toolName, result: { content, details? }, isError }` | 工具结束；**AUTO 工具的 `details` 不下发**（与 `content` 重复且可能极大）；**PROPOSAL 工具的 `details` 携带提案载荷**（见 §提案确认）；**例外：练习提交工具（两类点评 + 出题）的 `details` 随帧下发**（写库结果，前端据此即时刷新点评卡 / 题目——清单唯一出处 = shared `TOOL_DETAILS_TO_CLIENT`，不是「全放行」） |
+| `tool_execution_end` | `{ toolCallId, toolName, result: { content, details? }, isError }` | 工具结束；**AUTO 工具的 `details` 不下发**（与 `content` 重复且可能极大）；**PROPOSAL 工具的 `details` 携带提案载荷**（见 §提案确认）；**例外：练习提交工具（两类点评 + 出题）与剧情推演提交工具（`submit_deduction_round`）的 `details` 随帧下发**（写库结果，前端据此即时刷新点评卡 / 题目 / 本轮三条候选——清单唯一出处 = shared `TOOL_DETAILS_TO_CLIENT`，不是「全放行」） |
 | `turn_end` | `{ toolResults: [...], contextUsage?: { percent, tokens, contextWindow }, usage? }` | 轮次结束（= 一次模型请求 + 其工具执行全部完成）；`contextUsage` 供占用段、`usage` 供状态栏账目（见 §会话用量字段 + `../design/20-context.md` §2） |
 | `compaction_start` / `compaction_end` | `{ reason }` / `{ reason, result?, aborted, willRetry, errorMessage? }` | 上下文自动压缩状态（可展示提示） |
 | `auto_retry_start` / `auto_retry_end` | `{ attempt, maxAttempts, delayMs, errorMessage }` / `{ success, attempt, finalError? }` | 自动重试状态（可展示提示） |

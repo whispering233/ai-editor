@@ -9,9 +9,26 @@
 // - projectId：当前打开项目的 id（会话归属项目；提案绑定 project_id）
 
 import type { Db } from "@whispering233/ai-editor-db";
+import type { DeductionParams } from "@whispering233/ai-editor-shared";
 import type { FetchPagePort } from "./schemas/fetch.js";
 import type { WebSearchPort } from "./schemas/web-search.js";
 
+/**
+ * 推演会话的**每请求**上下文（submit_deduction_round 的全部「本轮身份」都来自这里）。
+ * 由 server 在 chat 路由里按 `context.deduction` 现读展开后注入（`140-api-deduction.md`「生成」），
+ * 工具只消费不校验来源：`sessionId` / `parentCandidateId` / `replaceRoundId` / `params`
+ * **不由模型传参**（模型只给候选内容），缺失即装配错误。
+ */
+export interface DeductionToolContext {
+  /** 目标推演（dd-*） */
+  sessionId: string;
+  /** 从哪个候选继续（缺省 = 根轮） */
+  parentCandidateId?: string;
+  /** 重跑：要替换掉的旧轮（dr-*；必须是同一推演里的叶子轮） */
+  replaceRoundId?: string;
+  /** 本轮参数（随轮落档，写库快照） */
+  params: DeductionParams;
+}
 export interface ToolContext {
  /** 当前项目的 data.db 连接（@whispering233/ai-editor-db openDatabase 返回值） */
   db: Db;
@@ -29,4 +46,9 @@ export interface ToolContext {
    * 未注入时 `fetch_content` 抛可读错误——不静默返回空结果。
    */
   fetchPage?: FetchPagePort;
+  /**
+   * 推演上下文（`submit_deduction_round` 用；**可选**）：只有推演会话装配出的 ToolContext 带它
+   * （server 注入）。缺失时该工具直接抛错——工具只应在推演会话里被调用。
+   */
+  deduction?: DeductionToolContext;
 }

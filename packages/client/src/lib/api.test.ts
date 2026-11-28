@@ -40,6 +40,7 @@ import {
   getOutline,
   openProject,
   parseContentDispositionFilename,
+  promoteDeductionDraft,
   purgeOutlineNode,
   rejectProposal,
   renameProject,
@@ -1681,5 +1682,47 @@ describe("hook 端点（已写未回收）", () => {
   it("getWrittenUnresolvedHooks：无命中 = 空数组（不抛错）", async () => {
     mockFetchOnce({ body: { success: true, data: { items: [] } } });
     await expect(getWrittenUnresolvedHooks()).resolves.toEqual({ items: [] });
+  });
+});
+
+/** 副大纲提升（docs/api/140-api-deduction.md；空 body + 幂等命中不是 409） */
+describe("剧情推演：提升端点", () => {
+  const PROMOTE_DATA = {
+    alreadyPromoted: false,
+    promoted: [
+      { draftId: "df-1", name: "下一卷", createdNodeIds: ["ch-1"], volumeId: "vol-1" },
+    ],
+    nodes: [{ id: "ch-1", type: "chapter", title: "雪夜出走", updatedAt: "t1" }],
+  };
+
+  it("promoteDeductionDraft：POST /deduction/drafts/:id/promote，body 为空对象", async () => {
+    const calls = mockFetchOnce({ body: { success: true, data: PROMOTE_DATA } });
+
+    const res = await promoteDeductionDraft("df-1");
+
+    expect(calls).toHaveLength(1); // 一次调用 = 一个请求（在途去重由页面状态守，见详情源码守卫）
+    expect(calls[0].url).toBe("/api/v1/deduction/drafts/df-1/promote");
+    expect(calls[0].init?.method).toBe("POST");
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({});
+    expect(res).toEqual(PROMOTE_DATA);
+  });
+
+  it("promoteDeductionDraft：幂等命中（alreadyPromoted: true）是 200 而非错误", async () => {
+    mockFetchOnce({ body: { success: true, data: { ...PROMOTE_DATA, alreadyPromoted: true } } });
+    await expect(promoteDeductionDraft("df-1")).resolves.toMatchObject({ alreadyPromoted: true });
+  });
+
+  it("promoteDeductionDraft：400 DEDUCTION_ANCHOR_BROKEN → ApiError code 透传（错误面据此分支）", async () => {
+    mockFetchOnce({
+      status: 400,
+      body: {
+        success: false,
+        error: { code: "DEDUCTION_ANCHOR_BROKEN", message: "链上任一环锚点解析失败" },
+      },
+    });
+
+    await expect(promoteDeductionDraft("df-1")).rejects.toMatchObject({
+      code: "DEDUCTION_ANCHOR_BROKEN",
+    });
   });
 });

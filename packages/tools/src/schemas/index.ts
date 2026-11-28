@@ -12,6 +12,7 @@ import { Type } from "@earendil-works/pi-ai";
 export const getDeductionMarksArgsSchema = Type.Object({}, { additionalProperties: false });
 
 export * from "./entity.js";
+export * from "./deduction.js";
 export * from "./relation.js";
 export * from "./outline.js";
 export * from "./delta.js";

@@ -22,6 +22,9 @@ describe("@whispering233/ai-editor-shared 入口冒烟", () => {
     expect(m).not.toHaveProperty("apiSuccessSchema");
     expect(m).not.toHaveProperty("ENTITY_DATA_SCHEMAS");
     expect(m).not.toHaveProperty("errorCodeSchema");
+    // 推演 schema（`types/deduction.ts`）同样只经 `/schemas` 子路径供服务端使用
+    expect(m).not.toHaveProperty("deductionParamsSchema");
+    expect(m).not.toHaveProperty("submitDeductionRoundInputSchema");
   });
 
   it("运行时常量与纯函数仍从根导出", () => {

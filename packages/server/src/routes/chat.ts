@@ -39,11 +39,14 @@ import {
   type SseFrame,
   type SseProjectionOptions,
 } from "@whispering233/ai-editor-agent";
+import type { DeductionToolContext } from "@whispering233/ai-editor-tools";
+import { getDeductionSession, listDeductionRounds } from "@whispering233/ai-editor-db";
 import {
   resolveWorkspaceKind,
   truncate,
   type ChatContextUsage,
   type ChatUsage,
+  type DeductionContext,
 } from "@whispering233/ai-editor-shared";
 import {
   chatMessagesResSchema,
@@ -55,7 +58,7 @@ import {
 import { parseJsonBody } from "../json-body.js";
 import { buildFocusText } from "../chat-context.js";
 import { HttpError, okParsed } from "../middleware/error.js";
-import { requireCurrentProject } from "../project-context.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { getModelRuntime, getSettingsManager, resolveActiveSelection } from "../model-runtime.js";
 import { debugLog, isCategoryEnabled } from "../debug.js";
 import {
@@ -247,6 +250,40 @@ export function createChatDebugLogger(runtime: ProjectRuntime): (event: MinimalA
   };
 }
 
+/**
+ * 推演请求的**开流前**校验（失败走统一 JSON 错误，不是 SSE）：
+ * - `session_id` 必须存在 → 404 `DEDUCTION_SESSION_NOT_FOUND`（推演被删了就不能再推）
+ * - `parent_candidate_id` 给了就必须是本推演的某个候选 → 400（缺省 = 根轮）
+ * - `replace_round_id` 给了就必须是本推演的**叶子轮** → 400（重跑只发生在路径末端，丢弃下游不是重跑）
+ *
+ * 与写库工具同口径的第二道在 `tools/src/deduction/submit-round.ts` 的 `assertReplaceableRound`
+ * （那里是事务内的唯一防线；这里只是早失败，不让一轮注定失败的模型调用先花掉钱）。
+ */
+function assertDeductionRequestValid(project: ProjectContext, deduction: DeductionContext): void {
+  const sessionId = deduction.session_id;
+  if (getDeductionSession(project.db, sessionId) === null) {
+    throw new HttpError(404, "DEDUCTION_SESSION_NOT_FOUND", `剧情推演不存在: ${sessionId}`);
+  }
+  const rounds = listDeductionRounds(project.db, sessionId);
+  const parentCandidateId = deduction.parent_candidate_id;
+  if (
+    parentCandidateId !== undefined &&
+    !rounds.some((round) => round.candidates.some((candidate) => candidate.id === parentCandidateId))
+  ) {
+    throw new HttpError(400, "VALIDATION_ERROR", `候选不属于该推演: ${parentCandidateId}`);
+  }
+  const replaceRoundId = deduction.replace_round_id;
+  if (replaceRoundId === undefined) return;
+  const target = rounds.find((round) => round.id === replaceRoundId);
+  if (target === undefined) {
+    throw new HttpError(400, "VALIDATION_ERROR", `推演轮次不属于该推演: ${replaceRoundId}`);
+  }
+  const candidateIds = new Set(target.candidates.map((candidate) => candidate.id));
+  if (rounds.some((round) => round.parent_candidate_id !== null && candidateIds.has(round.parent_candidate_id))) {
+    throw new HttpError(400, "VALIDATION_ERROR", `只能重跑叶子轮（该轮已有下游轮次）: ${replaceRoundId}`);
+  }
+}
+
 // ============ 内部辅助 ============
 
 /** 可中止 sleep：任一 signal 触发即提前返回（心跳停止 / 断连即时唤醒，不空等满间隔） */
@@ -279,6 +316,21 @@ function subscriptionPredicate(modelRuntime: ProjectRuntime["modelRuntime"]): (p
 // ============ POST /api/v1/chat（POST + SSE） ============
 
 /**
+ * 装配本轮运行时：推演请求带 `purpose: "deduction"` + `toolContext.deduction`（两者必须同进，
+ * 否则 agent 包的装配不变式会抛），聊天请求维持原样（两个参数都不传）。
+ */
+function acquireRuntimeFor(
+  target: ChatProjectTarget,
+  sessionFile: string | undefined,
+  factory: RuntimeFactory | undefined,
+  deduction: DeductionToolContext | undefined,
+): Promise<ProjectRuntime> {
+  return deduction === undefined
+    ? acquireProjectRuntime(target, sessionFile, factory)
+    : acquireProjectRuntime(target, sessionFile, factory, { purpose: "deduction", deduction });
+}
+
+/**
  * POST /chat 处理器工厂（测试经 createChatRoutes 注入 deps）。
  * 流程：项目/请求校验（JSON 错误，不开流）→ 会话解析（磁盘发现或新建）→ 运行时装配 + 凭据预检
  * → 开流：首帧 session + 事件投影帧 + 心跳 → `session.prompt()` → 收尾（取消则作废提案）。
@@ -291,6 +343,9 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
     // 空 body / 非法 JSON → ZodError → app.onError → 400 VALIDATION_ERROR（含 fields）
     const data = await parseJsonBody(c, chatSendReqSchema);
     const { message, session_id, context } = data;
+    // 剧情推演生成（`context.deduction`）：有值 = 本轮不是聊天，而是「按参数产出三条候选」的一次性会话
+    const deduction = context?.deduction;
+    if (deduction !== undefined) assertDeductionRequestValid(project, deduction);
 
     // ---- 单项目单在途流：判定与占位相邻且中间无 await（不留竞态窗口） ----
     if (hasActiveChat(project.root)) {
@@ -313,8 +368,10 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
       };
 
       // ---- 目标会话：session_id 只经磁盘发现映射（未命中 → 404） ----
+      // **推演恒开新会话**：推演不是对话（不续聊、不进会话列表），客户端传来的 session_id 对它没有意义
+      // ⇒ 一律不解析、不传递（`sessionFile` 留空 = 不复用运行时 = 新会话文件，见 acquireProjectRuntime）。
       let sessionFile: string | undefined;
-      if (session_id !== undefined) {
+      if (deduction === undefined && session_id !== undefined) {
         const info = await findProjectSession(target.root, session_id);
         if (info === null) {
           throw new HttpError(404, "SESSION_NOT_FOUND", `会话不存在: ${session_id}（客户端应改为新会话重试）`);
@@ -323,9 +380,22 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
       }
 
       // ---- 运行时装配（模型/凭据/会话/工具都由 pi 提供） + 凭据预检（开流前 JSON 错误） ----
+      // 推演：`purpose` 与 `toolContext.deduction` **必须同时给**（agent 包装配不变式，缺一即抛）；
+      // 两者就是同一件事的两半：换内核提示词 + 收窄到自动权限工具 / 把本轮身份交给 `submit_deduction_round`。
+      const deductionToolContext: DeductionToolContext | undefined =
+        deduction === undefined
+          ? undefined
+          : {
+              sessionId: deduction.session_id,
+              ...(deduction.parent_candidate_id === undefined
+                ? {}
+                : { parentCandidateId: deduction.parent_candidate_id }),
+              ...(deduction.replace_round_id === undefined ? {} : { replaceRoundId: deduction.replace_round_id }),
+              params: deduction.params,
+            };
       let runtime: ProjectRuntime;
       try {
-        runtime = await acquireProjectRuntime(target, sessionFile, deps.runtimeFactory);
+        runtime = await acquireRuntimeFor(target, sessionFile, deps.runtimeFactory, deductionToolContext);
       } catch (err) {
         if (err instanceof NoModelConfiguredError) {
           throw new HttpError(400, "LLM_API_KEY_MISSING", err.message);

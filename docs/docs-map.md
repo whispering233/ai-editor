@@ -4,7 +4,7 @@
 
 ## 阅读顺序
 
-`docs/design/00-master-design.md`（产品定位与设计原则）→ `docs/design/architecture.md`（技术栈 / 分包与依赖方向 / pi 嵌入形态）→ 详细设计（`10-data-model.md` → `20-context.md` → `30-agent-loop.md`；按改动面再读 `40-cloud-sync.md` / `50-desktop.md` / `60-practice.md`）→ `docs/api/`（先 `00-api-index.md` + `api-public.md`）与 `docs/db/schema.md`（字段 / 端点「是什么」）→ 前端改动必读 `docs/ui/DESIGN.md`（视觉与布局唯一契约：改样式先改它）。
+`docs/design/00-master-design.md`（产品定位与设计原则）→ `docs/design/architecture.md`（技术栈 / 分包与依赖方向 / pi 嵌入形态）→ 详细设计（`10-data-model.md` → `20-context.md` → `30-agent-loop.md`；按改动面再读 `40-cloud-sync.md` / `50-desktop.md` / `60-practice.md` / `70-deduction.md`）→ `docs/api/`（先 `00-api-index.md` + `api-public.md`）与 `docs/db/schema.md`（字段 / 端点「是什么」）→ 前端改动必读 `docs/ui/DESIGN.md`（视觉与布局唯一契约：改样式先改它）。
 
 ## 设计（`docs/design/`）
 
@@ -18,6 +18,7 @@
 | `40-cloud-sync.md` | 云端存档：WebDAV 协议与实测口径、状态机、冲突裁决、拉取语义 |
 | `50-desktop.md` | 桌面版（Electron 外壳）：进程形态、打包、图标身份、安装器与卸载清理、自动更新 |
 | `60-practice.md` | 作家文风练习（`kind = practice`）：预置作家、专属表、工具面收窄 |
+| `70-deduction.md` | 剧情推演：沙盘边界、树与副大纲的分工、生成链路与成本口径、提升语义 |
 | `build.md` | 运行、构建、打包、发布链路与验证命令 |
 | `config.md` | 配置载体与读写边界 |
 | `tasks.md` | 【临时】当前任务卡清单（完成后清空） |
@@ -42,6 +43,7 @@
 | `100-api-cloud.md` | 云端存档端点（状态 / 推送 / 拉取 / 冲突 / 导入新书） |
 | `110-api-manuscript.md` | 章正文（块文档）读写 |
 | `120-api-practice.md` | 文风练习端点 |
+| `140-api-deduction.md` | 剧情推演端点（推演会话 / 轮次选中 / 副大纲 / 提升） |
 | `130-api-writing-stats.md` | 码字统计（按天） |
 | `tool-calling.md` | AI 工具目录、点名与分页常量、工具结果上限 |
 

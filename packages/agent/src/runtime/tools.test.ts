@@ -25,8 +25,11 @@ function findTool(name: string) {
 }
 
 describe("createCustomTools", () => {
-  it("只装配属于该工作区的工具（novel + common；注册表 49 个中 40 个是 novel，7 个是 practice，2 个是 common）", () => {
-    const defs = listTools().filter((def) => def.scope === "novel" || def.scope === "common");
+  it("只装配属于该工作区的工具（novel + common；推演专用工具不在聊天装配里）", () => {
+    // `deductionExclusive` 工具属 novel scope 但只给推演会话（`ToolContext.deduction` 注入时才装）
+    const defs = listTools().filter(
+      (def) => (def.scope === "novel" || def.scope === "common") && def.deductionExclusive !== true,
+    );
     const tools = createCustomTools({ toolContext: stubContext(), kind: "novel" });
     expect(tools.map((tool) => tool.name)).toEqual(defs.map((def) => def.name));
     for (const def of defs) {

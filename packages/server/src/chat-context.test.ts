@@ -1,0 +1,339 @@
+// 聊天聚焦上下文单测：剧情推演本轮段（`context.deduction`）
+//
+// 契约：`docs/design/70-deduction.md` §3.4「注入段（只给事实）」、`docs/design/20-context.md`「推演的注入段」、
+// `docs/api/80-api-chat.md` 的 `context.deduction`、`docs/api/140-api-deduction.md`「生成」。
+//
+// 断言口径（与练习 / 推演节点标记的注入测试同款）：
+// - **事实进、正文不进**：起点章号 / 标题 / 计划摘要、邻近骨架、标记数量、参数都进；章正文与全书章清单一字不进
+// - **参数三格标签**：已填 =「必须遵守」、留空 =「由你自定」（模型无法分辨「没填」与「被省略」就会跑偏）
+// - **起点失效不抛错**：章被 purge / 推演被删 → 注入一段说明（历史仍可回看），不把过期起点当成异常
+//
+// 这里直接调注入纯函数（SSE 链路与 `context.deduction` 的接线在 `routes/chat.test.ts` 覆盖）——
+// 与 `routes/chat.test.ts` 既有「聚焦章注入」用例同一分工（纯函数直接调，不穿 SSE）。
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  createDeductionDraft,
+  createDeductionSession,
+  createEntity,
+  findOutlineNode,
+  insertDeductionRound,
+  readOutlineFile,
+  SCHEMA_VERSION,
+  upsertDocument,
+  writeOutlineFile,
+} from "@whispering233/ai-editor-db";
+import {
+  DEDUCTION_NEARBY_CHAPTERS_MAX,
+  type DeductionContext,
+  type DeductionParams,
+  type OutlineFileTree,
+} from "@whispering233/ai-editor-shared";
+import { deductionRoundText } from "./chat-context.js";
+import { closeProject, initProject, type ProjectContext } from "./project-context.js";
+
+const T0 = "2026-11-01T10:00:00Z";
+
+/** 正文独有标记（断言「不注入正文」用） */
+const CHAPTER_TEXT_MARK = "正文独有标记4f7a";
+
+const tmpDirs: string[] = [];
+const openProjects: ProjectContext[] = [];
+
+/** 大纲树：卷一[血夜 ch-1, 晨曦 ch-2, 归途 ch-3] + 卷二[远行 ch-4, 尾声 ch-5] */
+function outline(): OutlineFileTree {
+  const chapter = (id: string, title: string, summary?: string) => ({
+    id,
+    type: "chapter" as const,
+    title,
+    updated_at: T0,
+    ...(summary === undefined ? {} : { summary }),
+    children: [],
+  });
+  return {
+    id: "root",
+    type: "root",
+    schema_version: SCHEMA_VERSION,
+    children: [
+      {
+        id: "vol-1",
+        type: "volume",
+        title: "第一卷",
+        updated_at: T0,
+        children: [chapter("ch-1", "血夜", "家破人亡"), chapter("ch-2", "晨曦", "入宗"), chapter("ch-3", "归途")],
+      },
+      {
+        id: "vol-2",
+        type: "volume",
+        title: "第二卷",
+        updated_at: T0,
+        children: [chapter("ch-4", "远行"), chapter("ch-5", "尾声")],
+      },
+    ],
+  };
+}
+
+/** 打开一个新项目（默认小说工作区）并写入 fixture 大纲；返回上下文 */
+function openProjectWithOutline(tree: OutlineFileTree = outline()): ProjectContext {
+  const root = mkdtempSync(join(tmpdir(), "ai-editor-chat-context-"));
+  tmpDirs.push(root);
+  const project = initProject(root);
+  openProjects.push(project);
+  writeOutlineFile(project.root, tree);
+  return project;
+}
+
+/** 一轮参数（三格标签里第 1 格已填、另两格留空 = 只改一格的典型用法） */
+function params(overrides: Partial<DeductionParams> = {}): DeductionParams {
+  return { chapter_count: 3, labels: ["错失良机", null, null], ...overrides };
+}
+
+/** 本轮 context（`session_id` 由调用点给） */
+function deductionContext(sessionId: string, overrides: Partial<DeductionContext> = {}): DeductionContext {
+  return { session_id: sessionId, params: params(), ...overrides };
+}
+
+afterEach(() => {
+  for (const project of openProjects.splice(0)) closeProject(project); // 先释放 data.db，再删目录
+  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+describe("剧情推演本轮段：起点与邻近骨架", () => {
+  it("outline 起点：章号 · 标题 · 计划摘要 + 起点所在卷的邻近骨架进注入；正文与全书章清单一字不进", () => {
+    const project = openProjectWithOutline();
+    // 起点章写过正文（断言正文零命中）
+    upsertDocument(project.db, {
+      ownerKind: "chapter",
+      ownerId: "ch-2",
+      content: "[]",
+      contentText: CHAPTER_TEXT_MARK,
+      now: T0,
+    });
+    const session = createDeductionSession(project.db, {
+      name: "从晨曦往下推",
+      anchor: { kind: "outline", chapter_id: "ch-2" },
+    });
+
+    const text = deductionRoundText(project, deductionContext(session.id));
+
+    // 起点：章号来自 shared 编号口径（跨卷连续可见章序），标题与计划摘要来自大纲
+    expect(text).toContain("起点：第2章 · 晨曦");
+    expect(text).toContain("计划摘要：入宗");
+    // 邻近骨架 = 起点所在卷（卷一）的章：章号 + 标题 + 摘要
+    expect(text).toContain("邻近骨架（起点所在卷的章：章号 · 标题 · 摘要）：");
+    expect(text).toContain("第1章 · 血夜 · 家破人亡");
+    expect(text).toContain("第2章 · 晨曦 · 入宗");
+    expect(text).toContain("第3章 · 归途");
+    // 明确不注入：章正文、其它卷的章（全书章清单的替代物）
+    expect(text).not.toContain(CHAPTER_TEXT_MARK);
+    expect(text).not.toContain("远行");
+    expect(text).not.toContain("尾声");
+    // 指令语义只活在推演内核提示词里（注入段不复述提交工具）
+    expect(text).not.toContain("submit_deduction_round");
+  });
+
+  it("邻近骨架有条数上限（DEDUCTION_NEARBY_CHAPTERS_MAX）：超出时只列前 N 章 + 一行总章数", () => {
+    const total = DEDUCTION_NEARBY_CHAPTERS_MAX + 2;
+    const tree: OutlineFileTree = {
+      id: "root",
+      type: "root",
+      schema_version: SCHEMA_VERSION,
+      children: [
+        {
+          id: "vol-1",
+          type: "volume",
+          title: "长卷",
+          updated_at: T0,
+          children: Array.from({ length: total }, (_, i) => ({
+            id: `ch-${i + 1}`,
+            type: "chapter" as const,
+            title: `第${i + 1}篇`,
+            updated_at: T0,
+            children: [],
+          })),
+        },
+      ],
+    };
+    const project = openProjectWithOutline(tree);
+    const session = createDeductionSession(project.db, {
+      name: "长卷推演",
+      anchor: { kind: "outline", chapter_id: "ch-1" },
+    });
+
+    const text = deductionRoundText(project, deductionContext(session.id));
+
+    // 上限内的章都列出（第 N 章在内），上限外的章标题不出现（只补一行总章数）
+    expect(text).toContain(`第${DEDUCTION_NEARBY_CHAPTERS_MAX}篇`);
+    expect(text).not.toContain(`第${DEDUCTION_NEARBY_CHAPTERS_MAX + 1}篇`);
+    expect(text).toContain(`（本卷共 ${total} 章，此处只列前 ${DEDUCTION_NEARBY_CHAPTERS_MAX} 章）`);
+  });
+
+  it("draft 起点：读副大纲的生成章，并给「上游链」（到起点章为止的生成章）", () => {
+    const project = openProjectWithOutline();
+    const draft = createDeductionDraft(project.db, {
+      name: "废太子线",
+      anchor: { kind: "outline", chapter_id: "ch-1" },
+      chapters: [
+        { id: "ch-d1", title: "夺嫡", summary: "太子被废" },
+        { id: "ch-d2", title: "夜遁", summary: "连夜出城" },
+        { id: "ch-d3", title: "回头", summary: "折返" },
+      ],
+    });
+    const session = createDeductionSession(project.db, {
+      name: "从夜遁继续",
+      anchor: { kind: "draft", draft_id: draft.id, chapter_id: "ch-d2" },
+    });
+
+    const text = deductionRoundText(project, deductionContext(session.id));
+
+    expect(text).toContain("起点：副大纲《废太子线》第2章 · 夜遁");
+    expect(text).toContain("计划摘要：连夜出城");
+    expect(text).toContain("上游链（起点所在副大纲的生成章，到起点章为止：章序 · 标题 · 摘要）：");
+    expect(text).toContain("第1章 · 夺嫡 · 太子被废");
+    expect(text).toContain("第2章 · 夜遁 · 连夜出城"); // 含起点章（同 `inherited.nodes` 口径）
+    // 起点之后的生成章不属上游链（也不属邻近骨架——draft 起点没有卷可言）
+    expect(text).not.toContain("第3章 · 回头");
+    expect(text).not.toContain("邻近骨架");
+  });
+});
+
+describe("剧情推演本轮段：推演边界与参数", () => {
+  it("推演边界只给数量（标记数 + 相邻区间跨越章数），明细指路 get_deduction_marks", () => {
+    const project = openProjectWithOutline();
+    project.config = { ...project.config, deduction_nodes: ["ch-1", "ch-3"] };
+    const session = createDeductionSession(project.db, {
+      name: "两标记推演",
+      anchor: { kind: "outline", chapter_id: "ch-1" },
+    });
+
+    const text = deductionRoundText(project, deductionContext(session.id));
+
+    // 1→3 之间跨 1 章（ch-2），区间不含两端标记
+    expect(text).toContain("推演边界：作者标记了 2 个推演节点；相邻区间 1 段，跨越章数 1（明细用 get_deduction_marks 获取）。");
+    // 明细（标记角色 / 章号 / 标题清单）不在注入段——只给数量
+    expect(text).not.toContain("推演起点 ·");
+    expect(text).not.toContain("推演终点 ·");
+  });
+
+  it("本轮参数：章数 / 目标 / 必含 / 禁忌 / 强度 / 功能进注入；三格标签「必须遵守」与「由你自定」分明", () => {
+    const project = openProjectWithOutline();
+    const entity = createEntity(project.db, { type: "character", name: "沈砚" });
+    const session = createDeductionSession(project.db, {
+      name: "参数推演",
+      anchor: { kind: "outline", chapter_id: "ch-1" },
+    });
+    const context = deductionContext(session.id, {
+      params: params({
+        goal: "让他付出代价",
+        must_include: [{ type: "character", id: entity.id }],
+        forbidden: "不要用失忆梗",
+        tension: "high",
+        function: "turn",
+        labels: ["错失良机", null, "孤注一掷"],
+      }),
+    });
+
+    const text = deductionRoundText(project, context);
+
+    expect(text).toContain("- 章数：每条候选最多 3 章（必须遵守）");
+    expect(text).toContain("- 目标：让他付出代价（必须遵守）");
+    // 必含要素按 id 现读实体名（客户端只发 {type,id}）；禁忌是作者写的一句话，原样进注入段
+    expect(text).toContain(`- 必含要素：character「沈砚」(id=${entity.id})`);
+    expect(text).toContain("- 禁忌：不要用失忆梗（必须遵守）");
+    expect(text).toContain("- 冲突强度：高（必须遵守）");
+    expect(text).toContain("- 结构功能：转折（必须遵守）");
+    // 三格标签：已填 = 必须遵守（带上原标签），留空 = 由你自定
+    expect(text).toContain("  · 第1格：“错失良机”（必须遵守）");
+    expect(text).toContain("  · 第2格：由你自定");
+    expect(text).toContain("  · 第3格：“孤注一掷”（必须遵守）");
+  });
+
+  it("本轮参数：全部留空 → 每一项都明说「由你自定」/「不约束」，不留空行", () => {
+    const project = openProjectWithOutline();
+    const session = createDeductionSession(project.db, {
+      name: "无参数推演",
+      anchor: { kind: "outline", chapter_id: "ch-1" },
+    });
+
+    const text = deductionRoundText(
+      project,
+      deductionContext(session.id, { params: params({ labels: [null, null, null] }) }),
+    );
+
+    expect(text).toContain("- 目标：未指定（由你自定）");
+    expect(text).toContain("- 必含要素：未指定（不约束）");
+    expect(text).toContain("- 禁忌：未指定（不约束）");
+    expect(text).toContain("- 冲突强度：未指定（由你自定）");
+    expect(text).toContain("- 结构功能：未指定（由你自定）");
+    for (const slot of ["第1格", "第2格", "第3格"]) expect(text).toContain(`  · ${slot}：由你自定`);
+    // 无标记的推演：边界段如实说「尚未标记」，不编造区间
+    expect(text).toContain("推演边界：作者尚未标记推演节点");
+  });
+});
+
+describe("剧情推演本轮段：起点失效不抛错", () => {
+  it("起点章已软删（purge / 删章）→ 注入「起点已失效」说明，不抛错", () => {
+    const project = openProjectWithOutline();
+    const session = createDeductionSession(project.db, {
+      name: "起点被删的推演",
+      anchor: { kind: "outline", chapter_id: "ch-2" },
+    });
+    const tree = readOutlineFile(project.root);
+    const node = findOutlineNode(tree, "ch-2");
+    expect(node).toBeDefined();
+    node!.deleted = true;
+    writeOutlineFile(project.root, tree);
+
+    const text = deductionRoundText(project, deductionContext(session.id));
+
+    expect(text).toContain("起点已失效");
+    expect(text).toContain("不要编造");
+    expect(text).not.toContain("起点：第2章"); // 失效时不给一个看着像事实的起点行
+  });
+
+  it("副大纲已删（anchor 解析不到）→ 同样只给说明，不抛错", () => {
+    const project = openProjectWithOutline();
+    const session = createDeductionSession(project.db, {
+      name: "上游 draft 被删的推演",
+      anchor: { kind: "draft", draft_id: "df-gone", chapter_id: "ch-d1" },
+    });
+
+    expect(() => deductionRoundText(project, deductionContext(session.id))).not.toThrow();
+    expect(deductionRoundText(project, deductionContext(session.id))).toContain("起点已失效");
+  });
+
+  it("推演本身不存在（并发删）→ 同样只给说明，不抛错", () => {
+    const project = openProjectWithOutline();
+    const text = deductionRoundText(project, deductionContext("dd-gone"));
+    expect(text).toContain("起点已失效");
+  });
+});
+
+// 轮次存在与否不影响本轮注入（注入只展开起点与参数；上游链的「已推了几轮」由工作台看，不在注入段）
+describe("剧情推演本轮段：与已存在的轮次无关", () => {
+  it("推演已有轮次 → 注入段仍只给起点 / 边界 / 参数（不复述历史候选）", () => {
+    const project = openProjectWithOutline();
+    const session = createDeductionSession(project.db, {
+      name: "已有轮次的推演",
+      anchor: { kind: "outline", chapter_id: "ch-1" },
+    });
+    insertDeductionRound(project.db, {
+      sessionId: session.id,
+      params: params(),
+      candidates: [
+        { label: "旧走向一", chapters: [{ title: "旧章一", summary: "旧摘要一" }] },
+        { label: "旧走向二", chapters: [{ title: "旧章二", summary: "旧摘要二" }] },
+        { label: "旧走向三", chapters: [{ title: "旧章三", summary: "旧摘要三" }] },
+      ],
+    });
+
+    const text = deductionRoundText(project, deductionContext(session.id));
+
+    expect(text).toContain("起点：第1章 · 血夜");
+    expect(text).not.toContain("旧走向一");
+    expect(text).not.toContain("旧章一");
+  });
+});

@@ -5,7 +5,7 @@
 // 由 schema.test.ts「DDL 与定义对齐」断言锁住（列名/类型/notNull/主键机械比对）。
 //
 // 边界：
-// - JSON 列（data/changes/metadata）一律 **text 模式**，
+// - JSON 列（data/changes/metadata，及推演三表的 anchor/params/candidates/chapters）一律 **text 模式**，
 // 不用 drizzle `mode:'json'`——drizzle 的 json mode 对坏 JSON 直接 JSON.parse 抛错，
 // 会打挂整表查询；防御在 queries 的行映射层（entity.ts parseDataColumn）。
 // - 对话历史**不在库内**（项目目录 `sessions/*.jsonl`，见 sessions.ts / docs/db/schema.md）。
@@ -175,6 +175,50 @@ export const documentSnapshots = sqliteTable(
 );
 
 /**
+ * deduction_sessions：剧情推演会话（小说工作区专属，2026-11）——**沙盒数据结构**，不进小说语义
+ * （不参与 Delta / 关系表 / 回收站 / 章序 / 码字统计）。`anchor` 无外键（`chapter_id` 指主大纲的章、
+ * `draft_id` 指副大纲，存在性由写入侧守卫）；无 deleted_at（删除 = 物理删）；
+ * JSON 列（`anchor`）保持 **text 模式**（防御解析见 queries/deduction.ts parseJsonObject）。
+ */
+export const deductionSessions = sqliteTable("deduction_sessions", {
+  id: text("id").primaryKey(), // 'dd-*'
+  name: text("name").notNull(),
+  anchor: text("anchor").notNull(), // 起点 JSON（形状单源 = shared DeductionAnchor）
+  created_at: text("created_at").notNull(), // ISO 8601，应用层写入
+  updated_at: text("updated_at").notNull(), // 只随改名推进（轮次写入不碰本表）
+});
+
+/**
+ * deduction_rounds：推演轮次（一轮 = 三条同刻同构的候选，2026-11）——`candidates` 落库后**不可变**
+ * （对照要同构同刻；改一个字走 draft）；`parent_candidate_id` 无外键（树由本列在内存里重建）；
+ * `params` / `candidates` 均为 **text 模式** JSON 列。
+ */
+export const deductionRounds = sqliteTable("deduction_rounds", {
+  id: text("id").primaryKey(), // 'dr-*'
+  session_id: text("session_id").notNull(), // 所属推演
+  parent_candidate_id: text("parent_candidate_id"), // NULL = 根轮
+  params: text("params").notNull(), // 本轮参数快照 JSON
+  candidates: text("candidates").notNull(), // 三条候选 JSON：[{ id, ord, label, chapters[] }]
+  selected_candidate_id: text("selected_candidate_id"), // NULL = 未选
+  created_at: text("created_at").notNull(), // 该轮的排序键（升序 = 树的生成序）
+});
+
+/**
+ * deduction_drafts：副大纲（显式冻结的一条路径，2026-11）——生成章出生即带最终 `ch-*` id
+ * （提升时原样写入 outline.json）；`promoted_at` 非 NULL = 已提升（幂等守卫 + 只读判据）；
+ * 与树脱钩（随后续推演/删树不自动变化）；`chapters` 为 text 模式 JSON 列。
+ */
+export const deductionDrafts = sqliteTable("deduction_drafts", {
+  id: text("id").primaryKey(), // 'df-*'
+  name: text("name").notNull(), // 允许重名
+  anchor: text("anchor").notNull(), // = 推演的 anchor 原样拷贝（不引入第三种锚点）
+  chapters: text("chapters").notNull(), // 生成章 JSON：[{ id:'ch-*', title, summary, … }]
+  promoted_at: text("promoted_at"), // NULL = 未提升
+  created_at: text("created_at").notNull(), // ISO 8601，应用层写入
+  updated_at: text("updated_at").notNull(), // ISO 8601，应用层写入
+});
+
+/**
  * 全部业务表 + 索引的建表 SQL（幂等：CREATE TABLE/INDEX IF NOT EXISTS）——建表执行的事实来源。
  * 与上方 sqliteTable 定义必须同步（schema.test.ts 对齐断言覆盖）。
  */
@@ -286,5 +330,36 @@ CREATE TABLE IF NOT EXISTS document_snapshots (
 );
 
 CREATE INDEX IF NOT EXISTS idx_document_snapshots_owner ON document_snapshots (owner_kind, owner_id, seq);
+
+-- deduction_sessions：剧情推演会话（小说工作区专属，2026-11）
+CREATE TABLE IF NOT EXISTS deduction_sessions (
+  id         TEXT PRIMARY KEY,   -- 'dd-*'
+  name       TEXT NOT NULL,      -- 上限 = 常量 MAX_DEDUCTION_NAME_CHARS
+  anchor     TEXT NOT NULL,      -- 起点 JSON：{ kind:'outline', chapter_id } | { kind:'draft', draft_id, chapter_id }
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL       -- 只随改名推进（轮次写入不碰本表，见 70-deduction.md §3.2 的工具面边界）
+);
+
+-- deduction_rounds：推演轮次（一轮 = 三条同刻同构的候选，2026-11）
+CREATE TABLE IF NOT EXISTS deduction_rounds (
+  id                    TEXT PRIMARY KEY,  -- 'dr-*'
+  session_id            TEXT NOT NULL,     -- 所属推演（无 FK；同推演的轮次一次全读）
+  parent_candidate_id   TEXT,              -- NULL = 根轮；否则 = 上一轮某个候选 id（'dc-*'）
+  params                TEXT NOT NULL,     -- 本轮参数快照 JSON（随轮落档，改标签重跑可复现）
+  candidates            TEXT NOT NULL,     -- 三条候选 JSON：[{ id, ord, label, chapters[] }]（落库后不可变）
+  selected_candidate_id TEXT,              -- 当前选中（NULL = 未选；只保留最后一次）
+  created_at            TEXT NOT NULL
+);
+
+-- deduction_drafts：副大纲（显式冻结的一条路径，2026-11）
+CREATE TABLE IF NOT EXISTS deduction_drafts (
+  id          TEXT PRIMARY KEY,  -- 'df-*'
+  name        TEXT NOT NULL,     -- 上限 = 常量 MAX_DEDUCTION_NAME_CHARS（允许重名）
+  anchor      TEXT NOT NULL,     -- { kind:'outline', chapter_id } | { kind:'draft', draft_id, chapter_id }
+  chapters    TEXT NOT NULL,     -- 生成章 JSON：[{ id:'ch-*', title, summary, function?, tension?, tags? }]
+  promoted_at TEXT,              -- 非 NULL = 已提升（幂等守卫 + 只读判据）
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
 
 `;

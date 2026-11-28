@@ -27,6 +27,10 @@
 - **来源卡一键存为参考资料**：`web_search` / `fetch_content` 结果卡行尾图标按钮 = 一次判重读（`GET /entity/reference?url=`）+ 一次写入（正文 = 卡片摘要的段落块，无摘要只建条目）；命中则弹确认框「该来源已存在」；成功 `toast` + 数据变更信号，**不跳转**。**不做全文抓取入库**（全文仍归 AI 在对话里按需使用）。
 - **`GET /api/v1/entity/:type?url=`**：参考资料按来源筛选（仅 reference 生效、其他类型忽略、空串不过滤；两侧归一后精确相等，`total` 为过滤后总数）。
 - **提示词引导**：`propose_create_reference` 描述补「外部检索读到值得留存的素材时用它」（内核提示词不变）。
+- **剧情推演（一级导航 `#/deduction`）**：从作者指定的**起点章**（可选主大纲章或副大纲的生成章）出发，一轮让 AI 给出**三条不同走向的章级骨架**对照（走向标签 + 每章标题 / 摘要 / 叙事功能 / 张力度 / 剧情线标签，本轮参数随轮落档、本轮 cost 可见）；选中一条继续往下推，直到收敛成想要的大纲。推演树**永久自动保存**（没选中的兄弟候选也不丢，面包屑可回看任一历史轮且只读），可显式「存为副大纲」再编辑生成章；「提升为主大纲」把整条派生链**纯追加**落到大纲（不软删任何既有章），章 id 在副大纲创建时就分配 ⇒ 提升后正文 / 关系 / Delta 按 id 自动续上，提升幂等、中断可重试。
+- **推演数据随书走**：`data.db` 新增 `deduction_sessions` / `deduction_rounds` / `deduction_drafts` 三表（随备份 / 云端 / 导出自动继承）；生成走既有 `POST /chat`，每轮一个**一次性会话**并落在 `sessions/deduction/`（pi 的会话发现不递归 ⇒ 不进聊天面板的会话列表）。
+- **一条跨包结构边界**：工具定义新增 `deductionExclusive` 标记，装配时按 `toolContext.deduction` 是否存在门控——推演的提交工具在普通聊天会话里**根本不存在**（同练习工作区的能力收窄，靠注册过滤不靠提示词）。
+- **工具返回值的 ack/details 信封**（`ToolAckResult` + `isToolAckResult`）：AUTO 工具原本 `content` 与 `details` 恒等、只有提案工具能"只说一句"；信封让「`content` 只给一句话、全量结果只走 `details`」对普通工具也成立（拆分责任在 agent 适配层），避免长结果被回灌进模型上下文。
 
 ### Changed
 
@@ -42,6 +46,7 @@
 - **外链出口收口**：更新提示的 Release 页链接走 `main.ts` 同一条 `openExternal`（协议白名单 + 日志），不在更新器里另开一个口子。
 - **参考资料提案的来源脏值**：`url` 为 `null` / 空串 / 纯空白时不再写入 `data.url`。
 - **提案卡分类整列缺失**：预览渲染只读顶层键，而实际值在 `args.data.*`。
+- **书架列表不再被一个缺时间戳的 `project.json` 打挂**：`GET /project/list` 直接透传 `config.updated_at`，而 `readProjectFile` 有意不拦 `created_at` / `updated_at` 缺失（避免旧文件误伤）——两者相接就是「一本书的文件少两个字段，整个书架 500」。改为缺 `updated_at` 时取 `project.json` 的 mtime（排序 / 最近更新都有真实依据）。
 
 ### Note
 

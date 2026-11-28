@@ -19,10 +19,11 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { ToolContext } from "@whispering233/ai-editor-tools";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
-import { projectSessionsDir, resolveAgentDir } from "./paths.js";
+import { projectDeductionSessionsDir, projectSessionsDir, resolveAgentDir } from "./paths.js";
 import { createProposalSink, defaultProposalStore, type ProposalStore } from "./proposals.js";
 import { buildResourceLoaderOptions } from "./resources.js";
-import { createCustomTools, type ProposalSink } from "./tools.js";
+import { DEFAULT_SESSION_PURPOSE, type SessionPurpose } from "./system-prompt.js";
+import { assertSessionPurposeMatchesToolContext, createCustomTools, type ProposalSink } from "./tools.js";
 
 /** 思考强度（取自 AgentSession 的公开签名，避免直接依赖 pi-agent-core 类型） */
 export type ThinkingLevel = Parameters<AgentSession["setThinkingLevel"]>[0];
@@ -45,6 +46,12 @@ export interface ProjectRuntimeInput {
   kind: WorkspaceKind;
   /** 工具执行上下文（db / outlineDir / projectId） */
   toolContext: ToolContext;
+  /**
+   * 会话用途（装配的第二根轴，与 `kind` 正交；**缺省 `chat`**）：`deduction` = 剧情推演的一次性会话——
+   * 换内核提示词、工具面收窄到自动权限全量 + 提交工具、【会话落 `<项目根>/sessions/deduction`】。
+   * **必须与 `toolContext.deduction` 同时成立**：不一致即装配错误（早失败，见 tools.ts 的不变式）。
+   */
+  purpose?: SessionPurpose;
   /** pi agent dir 覆盖（缺省走 pi 的 `PI_CODING_AGENT_DIR`，即本仓的 pi 配置目录；测试隔离用） */
   agentDir?: string;
   /** 注入既有 ModelRuntime（测试/复用）；缺省由 SDK 按 agentDir 自建 */
@@ -101,11 +108,20 @@ export async function resolveDefaultModel(runtime: ModelRuntime, settings: Setti
  * 会话文件落 `<项目根>/sessions`（不是 pi 默认的 agent dir 布局）。
  */
 export async function createProjectRuntime(input: ProjectRuntimeInput): Promise<ProjectRuntime> {
+  const purpose = input.purpose ?? DEFAULT_SESSION_PURPOSE;
+  // 早失败：在碰 SessionManager / 模型目录之前就把「用途 ↔ 推演上下文」对账
+  //（同一守卫在 createCustomTools 里还有一道，那道保护的是直接调它的调用方）
+  assertSessionPurposeMatchesToolContext({ purpose, toolContext: input.toolContext });
   const projectRoot = resolve(input.projectRoot);
   const agentDir = resolveAgentDir(input.agentDir);
 
   const sessionManager =
-    input.sessionManager ?? SessionManager.create(projectRoot, projectSessionsDir(projectRoot));
+    input.sessionManager ??
+    SessionManager.create(
+      projectRoot,
+      // 推演用子目录：pi 的会话发现不递归 ⇒ 一次性会话不进聊天面板列表（70-deduction.md §3.1）
+      purpose === "deduction" ? projectDeductionSessionsDir(projectRoot) : projectSessionsDir(projectRoot),
+    );
   // 项目配置不参与：项目目录可能来自他人（备份包/共享目录），不接受其中携带的配置
   const settingsManager =
     input.settingsManager ?? SettingsManager.create(projectRoot, agentDir, { projectTrusted: false });
@@ -115,7 +131,7 @@ export async function createProjectRuntime(input: ProjectRuntimeInput): Promise<
     agentDir,
     settingsManager,
     ...(input.modelRuntime === undefined ? {} : { modelRuntime: input.modelRuntime }),
-    resourceLoaderOptions: buildResourceLoaderOptions(projectRoot, input.kind),
+    resourceLoaderOptions: buildResourceLoaderOptions(projectRoot, input.kind, purpose),
   });
 
   const model = input.model ?? (await resolveDefaultModel(services.modelRuntime, settingsManager));
@@ -130,7 +146,7 @@ export async function createProjectRuntime(input: ProjectRuntimeInput): Promise<
     ...(input.thinkingLevel === undefined ? {} : { thinkingLevel: input.thinkingLevel }),
     // builtin（read/bash/edit/write…）全关：本项目不是编码 agent；领域工具是自定义工具，不受此开关影响
     noTools: "builtin",
-    customTools: createCustomTools({ toolContext: input.toolContext, proposalSink, kind: input.kind }),
+    customTools: createCustomTools({ toolContext: input.toolContext, proposalSink, kind: input.kind, purpose }),
   });
 
   return {

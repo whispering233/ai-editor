@@ -6,7 +6,7 @@
 
 **无进行中的任务卡。**
 
-未排期项与有意不做的能力项见 `backlog.md`；最近一批变更（含契约与代码级硬约束）见 `CHANGELOG.md` 的 `## [Unreleased]`。
+未排期项与有意不做的能力项见 `backlog.md`；最近一批变更（含契约与代码级硬约束）见 `CHANGELOG.md` 最新版本段与 `AGENTS.md`。
 
 ## 上一轮
 

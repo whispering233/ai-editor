@@ -1,7 +1,7 @@
 // 项目路由测试（S1.2）：create / open（含 schema 删库重建）/ close / config GET/PUT
 // 覆盖：三文件初始化与版本号写入、路径校验（相对路径/符号链接）、版本不匹配重建 + 备份、
 // currentProject 单例切换与清空、current_position 章节点校验 + 非章（卷/场景）拒绝
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -1582,6 +1582,26 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
       authorId: null, // kind 兜底为 novel ⇒ 即便盘上有 author_id 也不下发（仅练习工作区有值）
       updatedAt: "2026-08-01T10:00:00Z",
     });
+  });
+
+  it("旧文件缺 updated_at / created_at → updatedAt 回落 project.json 的 mtime（不再整表 500）", async () => {
+    const root = makeTmpDir();
+    setProjectRoot(root);
+    const dir = join(root, "books", "旧书");
+    mkdirSync(dir, { recursive: true });
+ // 手写旧形态 project.json：只留 validateProjectFile 必检的三项（时间戳缺失，读侧声明可缺省）
+    writeFileSync(
+      join(dir, PROJECT_FILE_NAME),
+      JSON.stringify({ id: "proj-旧书", name: "旧书", language: "zh", schema_version: SCHEMA_VERSION }),
+      "utf8",
+    );
+
+    const res = await buildApp().request("/api/v1/project/list", { headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    const book = (await res.json()).data.books[0];
+    expect(book).toMatchObject({ id: "proj-旧书", name: "旧书", path: dir, kind: "novel" });
+ // mtime 精确到毫秒 —— 直接与文件 stat 对比，不写死时间
+    expect(book.updatedAt).toBe(statSync(join(dir, PROJECT_FILE_NAME)).mtime.toISOString());
   });
 
   it("两目录均不存在 → 空数组（不报错），rootPath 仍返回创作根", async () => {

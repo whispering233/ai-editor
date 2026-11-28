@@ -6,7 +6,7 @@
 // zod 版本：^4（注意 v4 API：z.record 必须两参、z.enum 接受 readonly 数组）
 
 import { z } from "zod";
-import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "../constants/entity.js";
+import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "../constants/entity.js";
 import { normalizeRelationType, relationTypeSyntaxError } from "../utils/relation-type.js";
 import { NOVEL_TXT_LAYOUTS } from "../utils/novel-export.js";
 import { HOOK_STATUSES, PAYOFF_TIMING } from "../constants/hook.js";
@@ -23,11 +23,23 @@ import {
 } from "../constants/practice.js";
 import type { ComputeStateResult, DeltaRecord, EntitySummary, ProjectAgents, ProjectConfig, RelationRecord } from "./index.js";
 import type { CloudBackupEntry, CloudImportBookResult, CloudRemoteBooksResult } from "./cloud.js";
+import { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
+import { deductionContextSchema } from "./deduction.js";
+
+/**
+ * 剧情推演的 schema 定义在 `deduction.ts`（本文件要引用它的 `deductionContextSchema`，单文件会成循环）。
+ * 这里原样转出，使 `/schemas` 子路径仍是**唯一的运行时 schema 入口**（服务端不再需要第二个子路径）。
+ */
+export * from "./deduction.js";
+
+/**
+ * 基础 schema（`entityTypeSchema` / `nodeTagsSchema`）定义在叶子模块 `schema-base.ts`：
+ * 本文件与 `deduction.ts` 都要用，同文件会形成 `api.ts ↔ deduction.ts` 的循环初始化；
+ * 此处原样转出，`/schemas` 子路径的既有导入面不变。
+ */
+export { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
 
 // ============ 基础 schema ============
-
-/** 实体类型（entities 表 CHECK 约束；与 ENTITY_TYPES 常量对齐） */
-export const entityTypeSchema = z.enum(ENTITY_TYPES);
 
 /** 项目语言（project.json） */
 export const projectLanguageSchema = z.enum(["zh", "en"]);
@@ -67,6 +79,10 @@ export const ERROR_CODES = [
   "THINKING_NOT_FOUND", // 404 思维链全文端点：blockIndex 越界或该块非 thinking
   "DOCUMENT_STALE", // 409 保存章正文时版本戳不一致（另一标签页/窗口已写入；参考资料正文无版本戳、不在本码覆盖范围）；**仅当请求携带 base_updated_at 时校验**，省略 = 覆盖保存（拒绝隐式丢失他人写入）
   "SNAPSHOT_NOT_FOUND", // 404 章级历史快照不存在（restore 指定的 snapshot_id / 单份读取的 seq 未命中该章的快照）
+  "DEDUCTION_SESSION_NOT_FOUND", // 404 剧情推演不存在（详情 / 改名 / 删除 / 选中 / 存为副大纲）
+  "DEDUCTION_DRAFT_NOT_FOUND", // 404 副大纲（draft）不存在（详情 / 编辑 / 删除 / 提升；也是推演起点 kind=draft 时）
+  "DEDUCTION_ANCHOR_BROKEN", // 400 推演 / 副大纲的起点链已断（上游 draft 已删、起点章已 purge）——提升不跳段落地
+  "DEDUCTION_DRAFT_PROMOTED", // 400 已提升的副大纲禁止编辑（promotedAt 非空 ⇒ 改了会与 outline.json 里同 id 的副本静默分叉）
  // ---- 废弃（保留兼容）----
   "DELTA_CONFLICT", // 已废弃（2026-08 修订：computeState 以 conflicts 字段替代 409）
  // ---- 命名（调试日志用）----
@@ -742,11 +758,6 @@ export const deltaComputeResSchema: z.ZodType<ComputeStateResult> = z.object({
 // ============ outline 端点（「大纲操作」，严格三层） ============
 
 /**
- * 节点剧情线标签（章 / 场景共用）：≤5 个、单值 trim 后 1–24 字（docs/design/10-data-model.md §8）
- */
-export const nodeTagsSchema = z.array(z.string().trim().min(1).max(24)).max(5);
-
-/**
  * 大纲节点 data 字段 schema（麦基《故事》字段集，outline.json「节点结构化信息」节）：
  * scene——goal/conflict_levels/value_from/value_to/tags；chapter——reversal/climax_scene
  * + 工作面四字段 status/tags/function/tension + 实际摘要 result_summary；volume——climax_scene/inciting_scene。
@@ -1057,6 +1068,11 @@ export const chatSendReqSchema = z
          * （篇 id + 作家名 + 题目 + 写作要求）。口径与注入展开见 docs/design/60-practice.md §8。
          */
         practice_free_piece_id: z.string().optional(),
+        /**
+         * 剧情推演生成（`docs/api/140-api-deduction.md`）：有值 = 本轮是推演生成，服务端按 id 现读展开
+         * 注入段（起点 / 邻近骨架 / 标记边界 / 上游链），写入由 `submit_deduction_round` 工具完成。
+         */
+        deduction: deductionContextSchema.optional(),
       })
       .optional(),
   })

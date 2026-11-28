@@ -10,4 +10,5 @@ export * from "./api.js";
 export * from "./workspace.js";
 export * from "./practice.js";
 export * from "./snapshot.js";
+export * from "./deduction.js";
 export * from "./project.js";
