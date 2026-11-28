@@ -188,8 +188,8 @@ export function diffData(
   return Object.keys(changed).length > 0 ? changed : null;
 }
 
-/** 空值规约：undefined/null/空串/空数组 → null（diff 比较基准） */
-function normalizeEmpty(v: unknown): unknown {
+/** 空值规约：undefined/null/空串/空数组 → null（diff 比较基准）；其余**原样返回**（恒等 + null） */
+function normalizeEmpty<T>(v: T): T | null {
   if (v === undefined || v === null || v === "") return null;
   if (Array.isArray(v) && v.length === 0) return null;
   return v;

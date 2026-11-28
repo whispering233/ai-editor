@@ -98,12 +98,16 @@ export function collectSubtreeIds(tree: OutlineFileTree, nodeId: string): string
  * 返回 { relations, deltas } 实际级联数（UPDATE.changes）。
  */
 function cascadeSoftDelete(db: Db, subtreeIds: string[], deletedAt: string): { relations: number; deltas: number } {
+  // 插值仅来自 inPlaceholders（只产出 ? 占位符、空集为 (NULL)），值一律经 .run(...) 绑定 ⇒ 无注入面
+  // pi-lens-ignore: sql-injection
   const rel = db
     .prepare(
       `UPDATE relation_records SET deleted_at = ? WHERE deleted_at IS NULL AND
        (source_id IN ${inPlaceholders(subtreeIds)} OR target_id IN ${inPlaceholders(subtreeIds)})`,
     )
     .run(deletedAt, ...subtreeIds, ...subtreeIds);
+  // 插值仅来自 inPlaceholders（只产出 ? 占位符、空集为 (NULL)），值一律经 .run(...) 绑定 ⇒ 无注入面
+  // pi-lens-ignore: sql-injection
   const delta = db
     .prepare(`UPDATE delta_records SET deleted_at = ? WHERE deleted_at IS NULL AND node_id IN ${inPlaceholders(subtreeIds)}`)
     .run(deletedAt, ...subtreeIds);
@@ -136,6 +140,8 @@ outlineRoutes.get("/", (c) => {
  * 均为运行时计算，不写回数据（_health 同款口径）。
  */
 function attachMetadata(tree: OutlineTree, db: Db): void {
+  // 插值仅来自 ? 占位符构造（inPlaceholders / HOOK_RELATION_TYPES.map），值一律经绑定参数传入 ⇒ 无注入面
+  // pi-lens-ignore: sql-injection
   const hookStmt = db.prepare(
     `SELECT COUNT(*) AS c FROM relation_records
      WHERE source_type = 'outline_node' AND source_id = ?
