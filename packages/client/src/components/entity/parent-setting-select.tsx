@@ -11,6 +11,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { listEntities } from "../../lib/api";
 import { cn } from "../../lib/utils";
 import { FieldError } from "@/components/ui/field-error";
+import { SEARCH_DEBOUNCE_MS } from "../../lib/ui-timing";
 
 const CANDIDATE_LIMIT = 100;
 
@@ -66,7 +67,7 @@ export function ParentSettingSelect({
 
   useEffect(() => {
     if (!open) return;
-    const t = setTimeout(() => void loadCandidates(), 300);
+    const t = setTimeout(() => void loadCandidates(), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [q, open]);
 

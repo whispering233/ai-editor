@@ -371,6 +371,12 @@ describe("章级历史快照常量（2026-11）", () => {
     expect(MAX_SNAPSHOTS_PER_DOCUMENT).toBe(4);
     expect(SNAPSHOT_BUDGET_MULTIPLIER).toBe(4);
   });
+
+  // 深度由两个上限共同决定（每章份数 + 全书预算倍数）。只抬一个会被另一个静默压回，
+  // 表现为「历史莫名很短」且不报错——此前只有 AGENTS.md 的散文约束，这里把它变成红绿信号。
+  it("两个上限同值（AGENTS.md「必须同值同抬」的可执行版本）", () => {
+    expect(MAX_SNAPSHOTS_PER_DOCUMENT).toBe(SNAPSHOT_BUDGET_MULTIPLIER);
+  });
 });
 
 describe("自动备份常量（B2.1）", () => {

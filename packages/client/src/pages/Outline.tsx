@@ -117,6 +117,7 @@ import { useOutlineLoader } from "../hooks/use-outline-loader";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
+import { HIGHLIGHT_CLEAR_MS } from "../lib/ui-timing";
 
 /** 就地编辑目标（一次只编辑一个字段） */
 type EditingState = { nodeId: string; field: "title" | "summary" } | null;
@@ -616,7 +617,7 @@ function OutlineRail({
   // 聚焦高亮自动消失（3s）；聚焦动作（滚动 + 键盘焦点）由下方 effect 承担
   useEffect(() => {
     if (focusedNodeId === null) return;
-    const t = setTimeout(() => setFocusedNodeId(null), 3000);
+    const t = setTimeout(() => setFocusedNodeId(null), HIGHLIGHT_CLEAR_MS);
     return () => clearTimeout(t);
   }, [focusedNodeId]);
 

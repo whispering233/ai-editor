@@ -49,6 +49,7 @@ import { RowContextMenu } from "../components/entity/row-context-menu";
 import { RelationsView } from "../components/entity/relations-view";
 import { SuggestionDatalist, uniqueStrings } from "../components/ui/suggestion-datalist";
 import { EmptyState } from "../components/ui/empty-state";
+import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
 
 // 注：TYPE_LABEL.reference 已随T3 移除——实体二级 tab 不再渲染参考资料
 //（独立中栏 tab #/references，旧路由重定向）。
@@ -121,7 +122,7 @@ export default function EntityList({ type }: { type: string }) {
   // 新建行高亮自动消失（3s）
   useEffect(() => {
     if (newItemId === null) return;
-    const t = setTimeout(() => setNewItemId(null), 3000);
+    const t = setTimeout(() => setNewItemId(null), HIGHLIGHT_CLEAR_MS);
     return () => clearTimeout(t);
   }, [newItemId]);
 
@@ -162,7 +163,7 @@ export default function EntityList({ type }: { type: string }) {
     const t = setTimeout(() => {
       setQ(qInput.trim());
       setOffset(0);
-    }, 300);
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [qInput]);
 
