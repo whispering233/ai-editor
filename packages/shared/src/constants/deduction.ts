@@ -10,6 +10,14 @@
 export const MAX_DEDUCTION_NAME_CHARS = 100;
 
 /**
+ * 「禁忌」一句的字长上限（字符）：`DeductionParams.forbidden` 是**作者写的一句话**
+ * （「不要写死主角」/「不要用失忆梗」/「这一轮不要开新卷」），不是实体排除清单——
+ * 「排除某几个实体」已被 `must_include` 的对偶语义覆盖，做成实体引用会丢掉这个参数的全部价值。
+ * 与 `MAX_NODE_SUMMARY_CHARS` 同值但**不同概念**（那是章摘要），故独立定义、不互相引用。
+ */
+export const MAX_DEDUCTION_FORBIDDEN_CHARS = 200;
+
+/**
  * 走向标签字长上限（字符）：**候选的属性**，不是节点的 `data.tags`
  * （后者 = 剧情线标签，校验单源 = `nodeTagsSchema`；两者不得合并，见 70-deduction.md §4）
  */

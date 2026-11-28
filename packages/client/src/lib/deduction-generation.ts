@@ -25,7 +25,7 @@ export const DEDUCTION_GENERATE_MESSAGE = "按本轮参数生成三条候选";
 
 /**
  * 一轮参数的默认值：章数取下界 + 三格走向标签全部留空（= 让 AI 自定），其余键不传（= 不约束）。
- * **K9 接参数面板**：面板把本轮参数存进状态后由它覆盖这里（参数随轮落档，不写 localStorage）。
+ * 这是**页面状态的首值**：参数面板保存后由面板值覆盖它（参数随轮落档，不写 localStorage）。
  */
 export function defaultDeductionParams(): DeductionParams {
   return { chapter_count: DEDUCTION_CHAPTER_COUNT_MIN, labels: [null, null, null] };
@@ -38,6 +38,8 @@ export interface DeductionGenerationRequest {
   parentCandidateId?: string;
   /** 重跑：要替换掉的旧轮 id（必须是叶子轮） */
   replaceRoundId?: string;
+  /** 本轮参数（页面状态：参数面板保存的那份，首轮 = `defaultDeductionParams()`） */
+  params: DeductionParams;
 }
 
 export interface DeductionGenerationHandlers {
@@ -65,7 +67,7 @@ export function startDeductionGeneration(
   request: DeductionGenerationRequest,
   handlers: DeductionGenerationHandlers,
 ): () => void {
-  const { sessionId, parentCandidateId, replaceRoundId } = request;
+  const { sessionId, parentCandidateId, replaceRoundId, params } = request;
   let submitted = false;
   let failure: string | null = null;
 
@@ -77,7 +79,7 @@ export function startDeductionGeneration(
           session_id: sessionId,
           ...(parentCandidateId === undefined ? {} : { parent_candidate_id: parentCandidateId }),
           ...(replaceRoundId === undefined ? {} : { replace_round_id: replaceRoundId }),
-          params: defaultDeductionParams(),
+          params,
         },
       },
     },

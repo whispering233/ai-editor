@@ -13,6 +13,7 @@ import { z } from "zod";
 import {
   DEDUCTION_CHAPTER_COUNT_MAX,
   DEDUCTION_CHAPTER_COUNT_MIN,
+  MAX_DEDUCTION_FORBIDDEN_CHARS,
   MAX_DEDUCTION_LABEL_CHARS,
   MAX_DEDUCTION_NAME_CHARS,
 } from "../constants/deduction.js";
@@ -32,7 +33,7 @@ export const deductionAnchorSchema = z.discriminatedUnion("kind", [
 ]);
 export type DeductionAnchor = z.infer<typeof deductionAnchorSchema>;
 
-/** 必含 / 禁忌要素引用（`{ type, id }`）：`type` 复用实体类型枚举，不新增枚举 */
+/** 必含要素引用（`{ type, id }`）：`type` 复用实体类型枚举，不新增枚举（禁忌不是这个形状，见下） */
 export const deductionEntityRefSchema = z.object({ type: entityTypeSchema, id: z.string() }).strict();
 export type DeductionEntityRef = z.infer<typeof deductionEntityRefSchema>;
 
@@ -45,7 +46,7 @@ export const deductionParamsSchema = z
     chapter_count: z.number().int().min(DEDUCTION_CHAPTER_COUNT_MIN).max(DEDUCTION_CHAPTER_COUNT_MAX),
     goal: z.string().optional(), // 本轮目标（自由文本；缺省 = 不约束）
     must_include: z.array(deductionEntityRefSchema).optional(),
-    forbidden: z.array(deductionEntityRefSchema).optional(),
+    forbidden: z.string().max(MAX_DEDUCTION_FORBIDDEN_CHARS).optional(), // 一句自由文本（「不要用失忆梗」），不是实体排除清单
     tension: z.enum(CHAPTER_TENSIONS).optional(), // 张力度（复用章枚举）
     function: z.enum(CHAPTER_FUNCTIONS).optional(), // 叙事功能（复用章枚举）
     labels: z.tuple([

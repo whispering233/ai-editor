@@ -324,7 +324,8 @@ function deductionBoundsText(project: ProjectContext): string {
 /**
  * 本轮参数段（`DeductionParams`，随每轮落档）：章数、目标、必含要素、禁忌、冲突强度 / 结构功能、三格走向标签。
  * **填了的就是硬约束**（「必须遵守」）、**留空的就是交给模型**（「由你自定」）——两者必须显式区分，
- * 否则模型无法分辨「作者没填」与「作者填了但被省略」。必含 / 禁忌要素按 id 现读实体名（客户端只发 `{type,id}`）。
+ * 否则模型无法分辨「作者没填」与「作者填了但被省略」。必含要素按 id 现读实体名（客户端只发 `{type,id}`）；
+ * 禁忌是作者写的**一句话**（`DeductionParams.forbidden`），原样进注入段。
  */
 function deductionParamsText(project: ProjectContext, params: DeductionParams): string {
   const goal = params.goal?.trim() ?? "";
@@ -333,7 +334,7 @@ function deductionParamsText(project: ProjectContext, params: DeductionParams): 
     `- 章数：每条候选最多 ${params.chapter_count} 章（必须遵守）`,
     `- 目标：${goal === "" ? "未指定（由你自定）" : `${goal}（必须遵守）`}`,
     `- 必含要素：${entityRefsText(project, params.must_include, "未指定（不约束）")}`,
-    `- 禁忌：${entityRefsText(project, params.forbidden, "未指定（不约束）")}`,
+    `- 禁忌：${params.forbidden?.trim() ? `${params.forbidden.trim()}（必须遵守）` : "未指定（不约束）"}`,
     `- 冲突强度：${params.tension === undefined ? "未指定（由你自定）" : `${CHAPTER_TENSION_LABEL[params.tension]}（必须遵守）`}`,
     `- 结构功能：${params.function === undefined ? "未指定（由你自定）" : `${CHAPTER_FUNCTION_LABEL[params.function]}（必须遵守）`}`,
     "- 走向标签（三格）：",
@@ -342,7 +343,8 @@ function deductionParamsText(project: ProjectContext, params: DeductionParams): 
   return lines.join("\n");
 }
 
-/** 要素引用 → `类型「名字」(id=…)`；库中已不存在 → 如实标出（不编名字，也不静默丢掉这条约束） */
+/** 必含要素引用 → `类型「名字」(id=…)`；库中已不存在 → 如实标出（不编名字，也不静默丢掉这条约束）。
+ * （唯一调用点 = 必含要素：禁忌是作者写的一句话，不走实体解析。） */
 function entityRefsText(project: ProjectContext, refs: DeductionEntityRef[] | undefined, empty: string): string {
   if (refs === undefined || refs.length === 0) return empty;
   return refs

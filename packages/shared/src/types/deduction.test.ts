@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEDUCTION_CHAPTER_COUNT_MAX,
   DEDUCTION_CHAPTER_COUNT_MIN,
+  MAX_DEDUCTION_FORBIDDEN_CHARS,
 } from "../constants/deduction.js";
 import {
   deductionAnchorSchema,
@@ -20,7 +21,7 @@ function params(overrides: Record<string, unknown> = {}) {
     chapter_count: DEDUCTION_CHAPTER_COUNT_MIN,
     goal: "让主角失去退路",
     must_include: [{ type: "character", id: "char-1" }],
-    forbidden: [],
+    forbidden: "不要用失忆梗",
     tension: "high",
     function: "turn",
     labels: ["逆转", null, null],
@@ -71,6 +72,22 @@ describe("请求体 .strict()：未知键拒绝", () => {
     const anchor = { kind: "outline", chapter_id: "ch-1" };
     expect(deductionSessionCreateReqSchema.safeParse({ name: "   ", anchor }).success).toBe(false);
     expect(deductionSessionCreateReqSchema.safeParse({ name: "长".repeat(101), anchor }).success).toBe(false);
+  });
+});
+
+describe("DeductionParams.forbidden：作者写的一句话（不是实体排除清单）", () => {
+  it("自由文本通过（含空串 = 不约束）", () => {
+    expect(deductionParamsSchema.safeParse(params({ forbidden: "不要写死主角" })).success).toBe(true);
+    expect(deductionParamsSchema.safeParse(params({ forbidden: "" })).success).toBe(true);
+  });
+
+  it("超过 MAX_DEDUCTION_FORBIDDEN_CHARS 被拒；旧的实体引用数组形状被拒", () => {
+    expect(
+      deductionParamsSchema.safeParse(params({ forbidden: "禁".repeat(MAX_DEDUCTION_FORBIDDEN_CHARS + 1) })).success,
+    ).toBe(false);
+    expect(
+      deductionParamsSchema.safeParse(params({ forbidden: [{ type: "hook", id: "hk-1" }] })).success,
+    ).toBe(false);
   });
 });
 

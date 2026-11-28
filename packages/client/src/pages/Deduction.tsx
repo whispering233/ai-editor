@@ -6,16 +6,19 @@
 // rail 两段（`GET /deduction/sessions` + `GET /deduction/drafts`）+ 新建推演弹窗；宽度与收起持久化
 // （hooks/use-deduction-rail，key `ai-editor:deduction-rail`）。
 //
-// 推演工作台（本卡）：页头（推演名 / 起点段 / 动作组）、路径面包屑、三列对照、生成与重跑（`POST /chat`
+// 推演工作台：页头（推演名 / 起点段 / 动作组）、路径面包屑、三列对照、生成与重跑（`POST /chat`
 // 的 `context.deduction`，结果从 `tool_execution_end` 的 `details` 认领后重拉整棵树）。
-// 仍属后续卡：参数面板 / 存为副大纲（页头里先渲染禁用态）、副大纲详情与编辑、提升。
+// 页头另有两枚入口：**参数面板**（只改下一轮参数，已生成的轮次读各自的 `round.params`）与
+// **存为副大纲**（末轮有选中才可点）；`draft/:id` = 副大纲详情（组件 `DeductionDraftDetail`）。
+// 提升与结果反馈属 K10（详情页的提升按钮先禁用 + `title` 说明）。
 //
 // **选中唯一来源 = URL**：本页不存选中态，行单击 = `navigate`；刷新 / 深链 / 前进后退都按 URL 收敛。
 // 数据：rail 两段一次性并行拉（页壳持有，两段不同源）；刷新走 MainToolbar 的既有全局信号
 // （hooks/use-data-refresh），在途态由 apiFetch 自动计数（lib/inflight），本页不养 loading 布尔。
 // 窄屏（<1024px）两级互斥（同大纲 / 设定页）：`#/deduction` 显示 rail 全宽；`session/:id` /
 // `draft/:id` 显示工作台全宽 + 顶部 32px「剧情推演」返回条。
-// 未保存守卫在本页无草稿源（rail 只读），随副大纲表单一起接入。
+// 未保存守卫不在本页壳：**注册者是持有脏表单的叶子**（副大纲详情 `DeductionDraftDetail`），
+// 壳不得代注册（离开闸门是模块级单槽）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
 import { Button, Input, Select } from "antd";
@@ -32,19 +35,25 @@ import {
 } from "@ant-design/icons";
 import type {
   DeductionDraftSummary,
+  DeductionParams,
   DeductionRound,
   DeductionSession,
 } from "@whispering233/ai-editor-shared";
 import { MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import { DeductionBreadcrumb } from "@/components/deduction/deduction-breadcrumb";
 import { DeductionColumns } from "@/components/deduction/deduction-columns";
+import { DeductionDraftDetail } from "@/components/deduction/deduction-draft-detail";
+import { DeductionParamsDialog } from "@/components/deduction/deduction-params-dialog";
+import { DeductionRenameDialog } from "@/components/deduction/deduction-rename-dialog";
 import { ConfirmDialog } from "@/components/outline/dialogs";
+import { canCloseConfirm } from "@/lib/confirm-dialog";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
 import { ResizeHandle } from "@/components/ui/resize-handle";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FieldError } from "@/components/ui/field-error";
+import { SaveError } from "@/components/ui/save-error";
 import {
   Dialog,
   DialogContent,
@@ -63,6 +72,7 @@ import { useOutlineLoader } from "@/hooks/use-outline-loader";
 import { navigate } from "@/hooks/use-route";
 import {
   ApiError,
+  createDeductionDraft,
   createDeductionSession,
   deleteDeductionSession,
   getDeductionDrafts,
@@ -72,9 +82,11 @@ import {
   selectDeductionCandidate,
 } from "@/lib/api";
 import {
+  defaultDeductionParams,
   startDeductionGeneration,
   type DeductionGenerationRequest,
 } from "@/lib/deduction-generation";
+import { defaultDraftName, saveAsDraftBlockedReason } from "@/lib/deduction-draft";
 import {
   buildDeductionPath,
   deductionAnchorMeta,
@@ -97,17 +109,6 @@ export type DeductionView = "session" | "draft";
 /** 打开某条 rail 行的目标路由 */
 function rowPath(view: DeductionView, id: string): string {
   return `/deduction/${view}/${id}`;
-}
-
-// ============ 工作台占位 ============
-
-/** 工作台占位：副大纲详情等后续形态未落地时给出路由已接通的说明（不带 TODO 注释） */
-function WorkbenchPlaceholder({ text }: { text: string }) {
-  return (
-    <div className="flex min-h-0 flex-1 items-center justify-center">
-      <p className="text-sm text-muted-foreground">{text}</p>
-    </div>
-  );
 }
 
 // ============ 左列：推演 rail ============
@@ -399,6 +400,95 @@ function CreateDeductionDialog({
   );
 }
 
+// ============ 存为副大纲弹窗 ============
+
+/**
+ * 存为副大纲弹窗（DESIGN.md `deduction-page`「存为副大纲」）：名称输入（默认 = 推演名 + 轮次）
+ * + 一句说明；确认后 `POST /deduction/drafts`（失败留框内可读）。
+ */
+function SaveAsDraftDialog({
+  sessionName,
+  roundCount,
+  onOpenChange,
+  onSubmit,
+}: {
+  sessionName: string;
+  /** 末轮序号（服务端的轮次数，进默认名） */
+  roundCount: number;
+  onOpenChange: (open: boolean) => void;
+  /** 创建（抛错 = 失败：留在框内展示） */
+  onSubmit: (name: string) => Promise<void>;
+}) {
+  const [name, setName] = useState(() => defaultDraftName(sessionName, roundCount));
+  const [fieldError, setFieldError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (trimmed === "") {
+      setFieldError("请填写名称");
+      return;
+    }
+    setSubmitting(true);
+    setSubmitError(null);
+    try {
+      await onSubmit(trimmed);
+      onOpenChange(false);
+    } catch (err) {
+      // 不吞错：404（推演 / 候选已不存在）/ 400（名称非法）与网络失败都留在框内可读
+      setSubmitError(err instanceof ApiError ? err.message : "创建失败，请重试");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog
+      open
+      // 在途不可关（判定单源 = lib/confirm-dialog 的 canCloseConfirm）
+      onOpenChange={(next) => {
+        if (canCloseConfirm(submitting, next)) onOpenChange(false);
+      }}
+    >
+      <DialogContent width="md">
+        <DialogHeader>
+          <DialogTitle>存为副大纲</DialogTitle>
+        </DialogHeader>
+        <form id="save-deduction-draft-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <p className={CAPTION_CLASS}>
+            会把从起点到当前选中候选的整条路径存为一份副大纲（之后与推演树脱钩，可单独编辑）。
+          </p>
+          <div className={FIELD_CLASS}>
+            <p className={FIELD_LABEL_CLASS}>名称</p>
+            <Input
+              autoFocus
+              value={name}
+              maxLength={MAX_DEDUCTION_NAME_CHARS}
+              disabled={submitting}
+              onChange={(e) => {
+                setName(e.target.value);
+                setFieldError(null);
+              }}
+            />
+            {fieldError !== null && <FieldError>{fieldError}</FieldError>}
+          </div>
+          {submitError !== null && <SaveError>{submitError}</SaveError>}
+          <DialogFooter>
+            <Button onClick={() => onOpenChange(false)} disabled={submitting}>
+              取消
+            </Button>
+            <Button type="primary" htmlType="submit" loading={submitting}>
+              创建
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ============ 推演工作台（session/:id） ============
 
 /** 详情快照（本组件由壳按 `sessionId` 重挂，快照不会跨推演） */
@@ -411,78 +501,6 @@ interface DeductionDetailSnapshot {
 interface DeductionGenerationFailure {
   message: string;
   request: DeductionGenerationRequest;
-}
-
-/** 重命名弹窗（页头动作组入口；名称上限 = shared 常量，与服务端 schema 同值） */
-function RenameDeductionDialog({
-  session,
-  onOpenChange,
-  onRenamed,
-}: {
-  session: DeductionSession;
-  onOpenChange: (open: boolean) => void;
-  /** 改名成功（壳就地更新标题，不重拉整棵树） */
-  onRenamed: (session: DeductionSession) => void;
-}) {
-  const [name, setName] = useState(session.name);
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit(e: FormEvent): Promise<void> {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (trimmed === "") {
-      setError("请填写推演名称");
-      return;
-    }
-    setSubmitting(true);
-    setError(null);
-    try {
-      const res = await renameDeductionSession(session.id, trimmed);
-      useUiStore.getState().showToast("已重命名");
-      onOpenChange(false);
-      onRenamed(res.session);
-    } catch (err) {
-      // 不吞错：400（名称非法）与网络失败都留在框内可读
-      setError(err instanceof ApiError ? err.message : "重命名失败，请重试");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent width="md">
-        <DialogHeader>
-          <DialogTitle>重命名推演</DialogTitle>
-        </DialogHeader>
-        <form id="rename-deduction-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div className={FIELD_CLASS}>
-            <p className={FIELD_LABEL_CLASS}>名称</p>
-            <Input
-              autoFocus
-              value={name}
-              maxLength={MAX_DEDUCTION_NAME_CHARS}
-              disabled={submitting}
-              onChange={(e) => {
-                setName(e.target.value);
-                setError(null);
-              }}
-            />
-            {error !== null && <FieldError>{error}</FieldError>}
-          </div>
-          <DialogFooter>
-            <Button onClick={() => onOpenChange(false)} disabled={submitting}>
-              取消
-            </Button>
-            <Button type="primary" htmlType="submit" loading={submitting}>
-              保存
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
 }
 
 /**
@@ -522,6 +540,14 @@ function SessionWorkbench({
   );
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [paramsOpen, setParamsOpen] = useState(false);
+  const [savingAsDraft, setSavingAsDraft] = useState(false);
+  /**
+   * 本轮参数（**下一轮**用的那份）：首轮 = `defaultDeductionParams()`，参数面板保存后覆盖。
+   * 不写 localStorage（参数是轮次快照，属于数据不属于偏好）；已生成的轮次读各自的
+   * `round.params`，不被这个状态回写。
+   */
+  const [params, setParams] = useState<DeductionParams>(() => defaultDeductionParams());
   /** 在途生成的中止函数（卸载时不再派发迟到帧） */
   const generationAbort = useRef<(() => void) | null>(null);
 
@@ -560,7 +586,7 @@ function SessionWorkbench({
   );
   const elapsedLabel = longTaskElapsedLabel(useElapsedSeconds(generating));
 
-  /** 发起一轮生成（`request` 即服务端要的 `context.deduction` 身份 + 默认参数） */
+  /** 发起一轮生成（`request` 即服务端要的 `context.deduction` 身份 + 本轮参数） */
   const startGeneration = useCallback(
     (request: DeductionGenerationRequest) => {
       if (generationAbort.current !== null) return; // 单在途流（与聊天共用服务端单流锁）
@@ -592,14 +618,14 @@ function SessionWorkbench({
     const leaf = path.levels[path.levels.length - 1];
     if (leaf === undefined) {
       // 还没有轮次：从起点生成根轮（不带 parent_candidate_id）
-      startGeneration({ sessionId });
+      startGeneration({ sessionId, params });
       return;
     }
     if (leaf.selected === null) {
       useUiStore.getState().showToast("先选一条候选，再生成下一轮", "error");
       return;
     }
-    startGeneration({ sessionId, parentCandidateId: leaf.selected.id });
+    startGeneration({ sessionId, parentCandidateId: leaf.selected.id, params });
   };
 
   const handleRerun = () => {
@@ -607,6 +633,7 @@ function SessionWorkbench({
     if (leaf === undefined) return;
     startGeneration({
       sessionId,
+      params,
       replaceRoundId: leaf.round.id,
       // 重跑 = 同一父候选再生成一次（根轮没有父候选）
       ...(leaf.round.parentCandidateId === null
@@ -667,17 +694,27 @@ function SessionWorkbench({
     </>
   );
 
+  /** 末轮选中的候选（存为副大纲 = 把「起点到它」的整条路径冻结；没选就无路径可存） */
+  const leafLevel = path.levels[path.levels.length - 1];
+  const leafCandidateId = leafLevel?.selected?.id ?? null;
+  /** 存为副大纲的禁用理由（`null` = 可点）；按钮 `title` 直接给这句（判定单源 = lib/deduction-draft） */
+  const saveDraftBlockedReason = saveAsDraftBlockedReason({
+    sessionLoaded: session !== null,
+    generating,
+    leafCandidateId,
+  });
+
   const actions = (
     <>
-      {/* 参数面板 / 存为副大纲属后续卡（K9）：先渲染禁用态，`title` 说明现状（不留 TODO 注释） */}
       <Button
         color="default"
         variant="text"
         size="small"
-        disabled
+        disabled={editBusy}
         icon={<SlidersOutlined />}
-        title="本轮参数（K9 实现）"
+        title="本轮参数"
         aria-label="参数"
+        onClick={() => setParamsOpen(true)}
       />
       <Button
         color="default"
@@ -703,10 +740,11 @@ function SessionWorkbench({
         color="default"
         variant="text"
         size="small"
-        disabled
+        disabled={saveDraftBlockedReason !== null}
         icon={<SaveOutlined />}
-        title="存为副大纲（K9 实现）"
+        title={saveDraftBlockedReason ?? "存为副大纲"}
         aria-label="存为副大纲"
+        onClick={() => setSavingAsDraft(true)}
       />
       {atLeaf && (
         <Button
@@ -792,13 +830,48 @@ function SessionWorkbench({
       </div>
 
       {renaming && session !== null && (
-        <RenameDeductionDialog
-          session={session}
+        <DeductionRenameDialog
+          // 换推演重挂：不留上一个名称的草稿
+          key={session.id}
+          title="重命名推演"
+          initialName={session.name}
           onOpenChange={setRenaming}
-          onRenamed={(renamed) => {
+          onSubmit={async (name) => {
+            const res = await renameDeductionSession(session.id, name);
             // 就地更新标题（不重拉整棵树），rail 的名称由 onMutated 收敛
-            setSnapshot((prev) => (prev === null ? prev : { ...prev, session: renamed }));
+            setSnapshot((prev) => (prev === null ? prev : { ...prev, session: res.session }));
+            useUiStore.getState().showToast("已重命名");
             onMutated();
+          }}
+        />
+      )}
+
+      {paramsOpen && (
+        <DeductionParamsDialog
+          onOpenChange={setParamsOpen}
+          // 参数面板只改**下一轮**的参数（已生成的轮次读各自的 round.params，不回写）
+          initial={params}
+          onSave={async (next) => {
+            setParams(next);
+            useUiStore.getState().showToast("已保存本轮参数");
+          }}
+        />
+      )}
+
+      {savingAsDraft && session !== null && leafCandidateId !== null && (
+        <SaveAsDraftDialog
+          sessionName={session.name}
+          roundCount={session.roundCount}
+          onOpenChange={setSavingAsDraft}
+          onSubmit={async (name) => {
+            const res = await createDeductionDraft({
+              session_id: sessionId,
+              candidate_id: leafCandidateId,
+              name,
+            });
+            useUiStore.getState().showToast("已存为副大纲");
+            onMutated();
+            navigate(rowPath("draft", res.draft.id));
           }}
         />
       )}
@@ -968,7 +1041,19 @@ export default function Deduction({
       />
     );
   } else {
-    workbench = <WorkbenchPlaceholder text="副大纲详情（后续卡实现）" />;
+    // 走到这里 = 有选中且不是推演（即 `draft/:id`）：`hasSelection` 保证 `draftId` 有值
+    workbench = (
+      <DeductionDraftDetail
+        // 换副大纲重挂：表单 / 弹窗一律不跨副大纲
+        key={draftId}
+        draftId={draftId ?? ""}
+        // 锚点 = 上游副大纲时，页头要它的名字（rail 列表里找；没拉到时只显示类型）
+        availableDrafts={drafts ?? []}
+        leading={railCollapsed ? railToggle : undefined}
+        onMutated={() => setTick((t) => t + 1)}
+        onDeleted={() => navigate("/deduction")}
+      />
+    );
   }
 
   return (

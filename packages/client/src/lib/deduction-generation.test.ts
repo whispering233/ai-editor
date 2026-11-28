@@ -31,6 +31,9 @@ function lastBody(): ChatBody {
   return lastOptions().body as ChatBody;
 }
 
+/** 一次请求的本轮参数（页面状态的取值；用例默认用首值） */
+const PARAMS = defaultDeductionParams();
+
 /** 提交帧（`details` = 落库的轮次行：`session_id` 是它的字段） */
 function submitFrame(sessionId: string, isError = false): Record<string, unknown> {
   return {
@@ -62,7 +65,7 @@ function harness() {
   };
 }
 
-describe("defaultDeductionParams（K9 参数面板接入前的默认值）", () => {
+describe("defaultDeductionParams（页面状态的首值：参数面板保存后由面板值覆盖）", () => {
   it("章数 = 常量下界；三格走向标签全部留空（= 让 AI 自定），其余键不传", () => {
     expect(defaultDeductionParams()).toEqual({
       chapter_count: DEDUCTION_CHAPTER_COUNT_MIN,
@@ -74,7 +77,7 @@ describe("defaultDeductionParams（K9 参数面板接入前的默认值）", () 
 describe("startDeductionGeneration · 请求体", () => {
   it("POST /chat + context.deduction（根轮：不带 parent_candidate_id / replace_round_id）", () => {
     mocked.mockClear();
-    startDeductionGeneration({ sessionId: "dd-1" }, harness().handlers);
+    startDeductionGeneration({ sessionId: "dd-1", params: PARAMS }, harness().handlers);
     expect(mocked).toHaveBeenCalledTimes(1);
     expect(mocked.mock.calls[0][0]).toBe(`${API_BASE_PATH}/chat`);
     expect(lastBody()).toEqual({
@@ -88,10 +91,36 @@ describe("startDeductionGeneration · 请求体", () => {
     });
   });
 
+  it("本轮参数原样下发（页面状态 → 请求体，生成层不再自己造默认值）", () => {
+    mocked.mockClear();
+    startDeductionGeneration(
+      {
+        sessionId: "dd-1",
+        params: {
+          chapter_count: 4,
+          goal: "让他付出代价",
+          forbidden: "不要用失忆梗",
+          tension: "high",
+          function: "turn",
+          labels: ["错失良机", null, "孤注一掷"],
+        },
+      },
+      harness().handlers,
+    );
+    expect(lastBody().context.deduction.params).toEqual({
+      chapter_count: 4,
+      goal: "让他付出代价",
+      forbidden: "不要用失忆梗",
+      tension: "high",
+      function: "turn",
+      labels: ["错失良机", null, "孤注一掷"],
+    });
+  });
+
   it("续推 / 重跑：带上 parent_candidate_id 与 replace_round_id 的身份", () => {
     mocked.mockClear();
     startDeductionGeneration(
-      { sessionId: "dd-1", parentCandidateId: "dc-9", replaceRoundId: "dr-9" },
+      { sessionId: "dd-1", parentCandidateId: "dc-9", replaceRoundId: "dr-9", params: PARAMS },
       harness().handlers,
     );
     expect(lastBody().context.deduction).toMatchObject({
@@ -106,7 +135,7 @@ describe("startDeductionGeneration · 结果帧认领", () => {
   it("submit_deduction_round 的 details 属本推演 → onSubmitted 一次（重帧只认一次）", () => {
     mocked.mockClear();
     const h = harness();
-    startDeductionGeneration({ sessionId: "dd-1" }, h.handlers);
+    startDeductionGeneration({ sessionId: "dd-1", params: PARAMS }, h.handlers);
     const { onEvent, onEnd } = lastOptions();
     onEvent("tool_execution_end", submitFrame("dd-1"));
     onEvent("tool_execution_end", submitFrame("dd-1"));
@@ -119,7 +148,7 @@ describe("startDeductionGeneration · 结果帧认领", () => {
   it("别家推演的 details / 工具报错 / 别的工具 → 都不认领", () => {
     mocked.mockClear();
     const h = harness();
-    startDeductionGeneration({ sessionId: "dd-1" }, h.handlers);
+    startDeductionGeneration({ sessionId: "dd-1", params: PARAMS }, h.handlers);
     const { onEvent } = lastOptions();
     onEvent("tool_execution_end", submitFrame("dd-2"));
     onEvent("tool_execution_end", submitFrame("dd-1", true));
@@ -137,7 +166,7 @@ describe("startDeductionGeneration · 失败与中止", () => {
   it("agent_end 的 stopReason=error → 错误条带服务端原文", () => {
     mocked.mockClear();
     const h = harness();
-    startDeductionGeneration({ sessionId: "dd-1" }, h.handlers);
+    startDeductionGeneration({ sessionId: "dd-1", params: PARAMS }, h.handlers);
     const { onEvent, onEnd } = lastOptions();
     onEvent("agent_end", { stopReason: "error", errorMessage: "模型调用失败：限流" });
     onEnd?.();
@@ -147,14 +176,14 @@ describe("startDeductionGeneration · 失败与中止", () => {
   it("stopReason=aborted → 「推演已中止」；无失败信息 → 「本轮没有产出候选」", () => {
     mocked.mockClear();
     const aborted = harness();
-    startDeductionGeneration({ sessionId: "dd-1" }, aborted.handlers);
+    startDeductionGeneration({ sessionId: "dd-1", params: PARAMS }, aborted.handlers);
     const first = lastOptions();
     first.onEvent("agent_end", { stopReason: "aborted" });
     first.onEnd?.();
     expect(aborted.failed).toEqual(["推演已中止"]);
 
     const silent = harness();
-    startDeductionGeneration({ sessionId: "dd-1" }, silent.handlers);
+    startDeductionGeneration({ sessionId: "dd-1", params: PARAMS }, silent.handlers);
     lastOptions().onEnd?.();
     expect(silent.failed).toEqual(["本轮没有产出候选，请重试"]);
   });
@@ -162,7 +191,7 @@ describe("startDeductionGeneration · 失败与中止", () => {
   it("传输级 error 帧（fetchSSE 合成）→ 错误条带其 message", () => {
     mocked.mockClear();
     const h = harness();
-    startDeductionGeneration({ sessionId: "dd-1" }, h.handlers);
+    startDeductionGeneration({ sessionId: "dd-1", params: PARAMS }, h.handlers);
     const { onEvent, onEnd } = lastOptions();
     onEvent("error", { code: "CHAT_BUSY", message: "当前项目已有在途生成" });
     onEnd?.();
@@ -172,7 +201,7 @@ describe("startDeductionGeneration · 失败与中止", () => {
   it("超时：onTimeout 直接报错（fetchSSE 之后不再触发 onEnd）", () => {
     mocked.mockClear();
     const h = harness();
-    startDeductionGeneration({ sessionId: "dd-1" }, h.handlers);
+    startDeductionGeneration({ sessionId: "dd-1", params: PARAMS }, h.handlers);
     lastOptions().onTimeout?.();
     expect(h.failed).toHaveLength(1);
     expect(h.failed[0]).toContain("超时");

@@ -229,7 +229,7 @@ describe("剧情推演本轮段：推演边界与参数", () => {
       params: params({
         goal: "让他付出代价",
         must_include: [{ type: "character", id: entity.id }],
-        forbidden: [{ type: "hook", id: "hook-missing" }],
+        forbidden: "不要用失忆梗",
         tension: "high",
         function: "turn",
         labels: ["错失良机", null, "孤注一掷"],
@@ -240,9 +240,9 @@ describe("剧情推演本轮段：推演边界与参数", () => {
 
     expect(text).toContain("- 章数：每条候选最多 3 章（必须遵守）");
     expect(text).toContain("- 目标：让他付出代价（必须遵守）");
-    // 必含要素按 id 现读实体名（客户端只发 {type,id}）；禁忌里不存在的实体如实标出，不编名字
+    // 必含要素按 id 现读实体名（客户端只发 {type,id}）；禁忌是作者写的一句话，原样进注入段
     expect(text).toContain(`- 必含要素：character「沈砚」(id=${entity.id})`);
-    expect(text).toContain("- 禁忌：hook(id=hook-missing，库中不存在)");
+    expect(text).toContain("- 禁忌：不要用失忆梗（必须遵守）");
     expect(text).toContain("- 冲突强度：高（必须遵守）");
     expect(text).toContain("- 结构功能：转折（必须遵守）");
     // 三格标签：已填 = 必须遵守（带上原标签），留空 = 由你自定

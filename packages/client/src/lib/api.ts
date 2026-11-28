@@ -17,6 +17,10 @@ import type {
   ChatUsage,
   ComputeStateResult,
   DeductionAnchor,
+  DeductionDraftCreateRes,
+  DeductionDraftDetailRes,
+  DeductionDraftPatchReq,
+  DeductionDraftPatchRes,
   DeductionDraftsRes,
   DeductionSelectRes,
   DeductionSessionCreateRes,
@@ -1675,4 +1679,37 @@ export function selectDeductionCandidate(
 /** GET /api/v1/deduction/drafts —— 全部副大纲（`updatedAt` 降序；列表不回生成章正文，只给章数） */
 export function getDeductionDrafts(): Promise<DeductionDraftsRes> {
   return apiFetch<DeductionDraftsRes>("/deduction/drafts");
+}
+
+/** POST /api/v1/deduction/drafts —— 把「起点到该候选」的整条路径冻结成一份副大纲（创建即与树脱钩） */
+export function createDeductionDraft(body: {
+  session_id: string;
+  candidate_id: string;
+  name: string;
+}): Promise<DeductionDraftCreateRes> {
+  return apiFetch<DeductionDraftCreateRes>("/deduction/drafts", { method: "POST", body });
+}
+
+/** GET /api/v1/deduction/drafts/:id —— 详情 + `inherited`（起点之前的只读上下文；锚点破损不报错，降级为 `broken`） */
+export function getDeductionDraft(id: string): Promise<DeductionDraftDetailRes> {
+  return apiFetch<DeductionDraftDetailRes>(`/deduction/drafts/${id}`);
+}
+
+/**
+ * PATCH /api/v1/deduction/drafts/:id —— 改名 / 编辑生成章（部分合并：`chapters` 里缺省的章 = 删除）。
+ * 已提升的 draft 服务端拒绝（400 `DEDUCTION_DRAFT_PROMOTED`）。
+ */
+export function updateDeductionDraft(
+  id: string,
+  body: DeductionDraftPatchReq,
+): Promise<DeductionDraftPatchRes> {
+  return apiFetch<DeductionDraftPatchRes>(`/deduction/drafts/${id}`, {
+    method: "PATCH",
+    body,
+  });
+}
+
+/** DELETE /api/v1/deduction/drafts/:id —— 物理删（下游 draft 不级联删，它们的锚点转破损） */
+export function deleteDeductionDraft(id: string): Promise<{ deleted: true }> {
+  return apiFetch<{ deleted: true }>(`/deduction/drafts/${id}`, { method: "DELETE" });
 }
