@@ -1,6 +1,7 @@
-// 项目上下文中间件（T6.1 + S1.2）
+// 项目上下文与生命周期（T6.1 + S1.2）——本文件**不注入任何按请求的上下文**：
+// 项目状态是进程内单例，业务一律经 `getCurrentProject()` / `requireCurrentProject()` 读它。
 //
-// 职责（第 121-122 行 middleware/project.ts「项目路径注入」）：
+// 职责：
 // 1. detectProject：检测 project.json——存在则打开（部署场景「启动即用」）；不存在返回
 // null 待命（不初始化、不建文件，由前端 Dashboard 引导 create/open；S1.4 开/建页依赖）
 // openProjectDatabase：data.db 打开 + schema 版本对齐的**唯一管道**（开机路径与

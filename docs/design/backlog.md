@@ -664,19 +664,19 @@
   - 现状：`routes/cloud.ts` 从**另一个路由文件** `routes/project.ts` 借 4 个 helper（创作根单例、路径校验、目录定位）。
   - 触发条件：出现第二个跨 route 借用者时；最小修法 = 抽 `src/workspace.ts`（创作根单例 + `resolveProjectDir` + `listWorkspaceDir` + `findBookDirById` + 名称校验）。
 - **软删级联 SQL 两份，其中一份绕过查询层**
-  - 现状：`routes/outline.ts:95-107` 的裸 `db.prepare`（违反 `AGENTS.md`「数据库」：查询层统一经 `queryDb`）与 `consistency.ts:60-72` 逐字同形；同族的 `cascadeRestore` / `cascadePurge` 已下沉 `db/queries/trash.ts`。
+  - 现状：`routes/outline.ts` 的 `cascadeSoftDelete`（路由层内联的裸 `db.prepare`，违反 `AGENTS.md`「数据库」：查询层统一经 `queryDb`）与 `consistency.ts` 的 `reconcileSoftDelete`（启动补标）逐字同形；同族的 `cascadeRestore` / `cascadePurge` 已下沉 `db/queries/trash.ts`。
   - 触发条件：下次改软删语义时；最小修法 = `db/queries/trash.ts` 加 `cascadeSoftDeleteRelations`，两处调用。
 - **路由挂载 + kind 守卫清单被手抄 3 份**
   - 现状：`index.ts:243-292` 的挂载表、`routes/kind-guard.test.ts:131-140` 的探针表、`routes/smoke.test.ts:69-82` 的镜像各一份；kind-guard 只覆盖 8/10 组（**漏 hook**，而 `index.ts:248` 有该守卫）。
   - 触发条件：新增路由组或改守卫顺序时；最小修法 = `src/mounts.ts` 一张表 `{ path, routes, kind? }[]` + `mountRoutes(app, table)`，测试遍历同表。
 - **云端书目录命名两份 + 删书目录动作内联在路由**
-  - 现状：`-<id>` 约定在 `cloud/sync.ts:113-187`（回退扫描按该后缀）与 `routes/cloud.ts:255-266` 的正则里各写一份；对称的 `renameCloudDir` 在 `sync.ts:240`，删除却在 `routes/project.ts:1048-1080` 重算 dirName。
+  - 现状：`-<id>` 约定在 `cloud/sync.ts` 的 `findExistingCloudDir`（回退扫描按该后缀找目录，函数上方的注释自述）与 `routes/cloud.ts` 的 `parseCloudBookDirName`（正则复刻同一形状）里各写一份；对称的 `renameCloudDir` 在 `cloud/sync.ts`，删除目录却在 `routes/project.ts` 的删书流程里重算 dirName。
   - 触发条件：新增任何云端销毁 / 重命名入口时；最小修法 = `sync.ts` 加 `removeCloudBookDir(project)` 与 `parseCloudBookDirName`，命名约定单源。
 - **激活模型的解析规则两份**（`model-runtime.ts:71-82` ↔ `agent/runtime/project-runtime.ts:84-100`）
   - 现状：同一「settings 里选的模型 → 取不到就回落首个可用」两条实现，只差一个是返回 `null`、另一个抛 `NoModelConfiguredError`。
   - 触发条件：改回落口径时（两处必须同改，否则「设置页显示 A、聊天实际用 B」）；最小修法 = 回落规则提到 shared 纯函数，两侧只包错误语义。
 - **域错误映射器表驱动化**
-  - 现状：`mapOutlineError`（`routes/outline.ts:296`）与 `mapRelationError`（`routes/relation.ts:184`）同骨架各 13 行，8 个调用点；db 包**没有** `DomainError` 基类（只有两个无关的 `OutlineError` / `RelationError`）⇒ 现在抽只省约 10 行并多一层间接。
+  - 现状：`routes/outline.ts` 的 `mapOutlineError` 与 `routes/relation.ts` 的 `mapRelationError` 同骨架各 13 行，8 个调用点；db 包**没有** `DomainError` 基类（只有两个无关的 `OutlineError` / `RelationError`）⇒ 现在抽只省约 10 行并多一层间接。
   - 触发条件：出现第 3 个 DomainError 类型时；最小修法 = `mapDomainError(err, table, fallback)` 表驱动。
 - **本机 JSON 配置「防御读 + 读-合并-写」6 处同骨架**
   - 现状：`cloud/state.ts`、`last-project.ts`、`pi-agent-dir.ts`、`search-config.ts`、`debug.ts`、`routes/settings.ts` 各写一遍；**退化语义各不相同**（是否拒数组、空对象 vs null），且各自被测试锁住。
@@ -688,7 +688,7 @@
   - 现状：`shared/types/api.ts:46-74` 的 `ERROR_CODES` 逐码用**注释**写状态（`// 400 …` / `// 409 …`），实际状态码在抛错处手写；注释与代码天然会漂移。
   - 触发条件：下次批量整理错误码时（与已登记的 `PROJECT_ALREADY_EXISTS` 不在 shared 联合一条合并处理）；最小修法 = shared 加 `ERROR_STATUS: Record<ApiErrorCode, ContentfulStatusCode>` 表 + 抛错处 `new HttpError(ERROR_STATUS[code], code, msg)`。
 - **合同文档复述尺寸 / 保留类常量值**（违反「数值单源」）
-  - 现状：`api/10-api-project.md:382,408`（50MB）、`:410`（200MB）、`api/100-api-cloud.md:162` 与 `design/40-cloud-sync.md:49,257,333`（500MB）、`api/100-api-cloud.md:167` 与 `design/40-cloud-sync.md:241`（5 份）、`design/40-cloud-sync.md:48,180,200,212`（2 小时）、`design/10-data-model.md:132` 与 `api/20-api-backup.md:17`（20 份）。其中 `MAX_IMPORT_SIZE`（`routes/project.ts:510`）与 `MAX_UNZIP_BUDGET`（`backup.ts:91`）**是模块私有、未导出**，所以文档无法引用常量名。
+  - 现状：`api/10-api-project.md:382,408`（50MB）、`:410`（200MB）、`api/100-api-cloud.md:162` 与 `design/40-cloud-sync.md:49,257,333`（500MB）、`api/100-api-cloud.md:167` 与 `design/40-cloud-sync.md:241`（5 份）、`design/40-cloud-sync.md:48,180,200,212`（2 小时）、`design/10-data-model.md:132` 与 `api/20-api-backup.md:17`（20 份）。其中导入包上限（`routes/project.ts` 的 `MAX_IMPORT_SIZE`）与解压预算（`backup.ts` 的 `MAX_UNZIP_BUDGET`、`MAX_CLOUD_FILE_BYTES` 等）**是模块私有、未导出**，所以文档无法引用常量名。
   - 与 `## 发布前审计登记` 里「REST 校验范围契约镜像（有意保留）」不同：那条只免**校验范围**，不含失控保护 / 限额类常量。
   - 触发条件：改任一直限值时；最小修法 = 先导出两个私有常量，再把散文里的数字换成常量名（值只在定义处出现）。
 - **`PUT /api/v1/cloud/config` 空 body / 坏 JSON 返回 500**

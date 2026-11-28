@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @whispering233/ai-editor-server 入口（T6.1 服务骨架）
 //
-// 职责（第 307-336 行「构建与部署」）：
+// 职责：
 // - startServer(projectRoot, opts?)：检测/初始化项目→ 装配 Hono（错误中间件 +
 // 来源校验 + /api/v1/health 探活）→ 端口策略监听（按形态分段，见 `PORT_RANGES`）→
 // 可选打开浏览器（127.0.0.1，禁 localhost）

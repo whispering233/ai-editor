@@ -19,7 +19,7 @@ import type { z, ZodTypeAny } from "zod";
 
 /** 空 body / 非法 JSON 时的回落值：默认 `"null"`（交给 schema 报 400）；`"object"` = `{}`
  *  （字段全可选的端点：空 body 视为「不改」，必须成功） */
-export type EmptyBodyFallback = "null" | "object";
+type EmptyBodyFallback = "null" | "object";
 
 /** 读 JSON body 并按 schema 校验；失败抛 ZodError（→ errorHandler 400 VALIDATION_ERROR） */
 export async function parseJsonBody<S extends ZodTypeAny>(
