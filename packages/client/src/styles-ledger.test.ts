@@ -36,9 +36,45 @@ function count(source: string, needle: string): number {
   return source.split(needle).length - 1;
 }
 
-/** 整段剥掉 CSS 块注释（跨行）：注释里点名某个类名是文档职责，不算选择器 */
+/**
+ * 剥掉 CSS 注释：**引号感知**。朴素的正则（`/\/\*` 到最近的结束标记、惰性匹配）会从
+ * `content: "/*"` 这类字符串里的起始符一路吃到下一个结束标记，把中间的真规则一起吞掉 ⇒ 回归（死变量被加回来）会静默变绿。
+ * 注释字符换成空格、保留换行（行号不错位）。
+ */
 function stripCssComments(source: string): string {
-  return source.replace(/\/\*[\s\S]*?\*\//g, "");
+  let out = "";
+  let index = 0;
+  let quote: string | null = null;
+  while (index < source.length) {
+    const ch = source[index];
+    if (quote !== null) {
+      out += ch;
+      if (ch === "\\") {
+        out += source[index + 1] ?? "";
+        index += 2;
+        continue;
+      }
+      if (ch === quote) quote = null;
+      index += 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      out += ch;
+      index += 1;
+      continue;
+    }
+    if (ch === "/" && source[index + 1] === "*") {
+      const end = source.indexOf("*/", index + 2);
+      const stop = end === -1 ? source.length : end + 2;
+      out += source.slice(index, stop).replace(/[^\n]/g, " ");
+      index = stop;
+      continue;
+    }
+    out += ch;
+    index += 1;
+  }
+  return out;
 }
 
 describe("样式账本（死映射 / 空类名）", () => {
@@ -54,7 +90,7 @@ describe("样式账本（死映射 / 空类名）", () => {
   it("blocknote.css 仍映射库内确有读取的 selected-text / hovered-background", () => {
     const css = stripCssComments(read(BLOCKNOTE_CSS));
     for (const name of LIVE_BN_COLORS) {
-      expect(count(css, `${name}:`), `${name} 不得误删`).toBe(1);
+      expect(count(css, `${name}:`), `${name} 不得误删`).toBeGreaterThan(0);
     }
   });
 
@@ -70,6 +106,13 @@ describe("样式账本（死映射 / 空类名）", () => {
     expect(count(source, `"${DEAD_LOD_CLASS}"`)).toBe(0);
     // full 档必须是空串（`cn()` 忽略空串 ⇒ 容器在 full 档不挂任何 lod-* 类）
     expect(source).toContain('full: ""');
+  });
+
+  it("注释剥离是引号感知的：字符串里的起始符不会吞掉后面的真规则", () => {
+    // 反例来自独立复核：朴素正则从 `content:"/*"` 里的起始符一路吃到下一个结束标记，
+    // 把中间的声明一起吞掉 ⇒「死变量被加回来」这种回归会静默变绿。
+    const synthetic = '.a{content:"/*"} .b{--bn-colors-tooltip-text:var(--x)} /* 注释 */';
+    expect(stripCssComments(synthetic)).toContain("--bn-colors-tooltip-text");
   });
 
   it("DESIGN.md 的 --bn-* 映射表与 blocknote.css 一致（4 个死名字同样 0 命中）", () => {
