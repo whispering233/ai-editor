@@ -217,6 +217,7 @@ function queryRelationRows(db: Db, query: RelationQuery, includeSourceTarget: bo
   if (query.targetType !== undefined) conditions.push(eq(relationRecords.target_type, query.targetType));
   if (includeSourceTarget && query.targetId !== undefined) conditions.push(eq(relationRecords.target_id, query.targetId));
   if (query.relationType !== undefined) conditions.push(eq(relationRecords.relation_type, query.relationType));
+  // SAFETY: 无投影 select() 返回 relation_records 全部列，widen 成列名映射的记录类型与行映射器 rowToRelationRow 的假设一致
   const rows = queryDb(db)
     .select()
     .from(relationRecords)
@@ -302,6 +303,7 @@ function collectPaths(
  * @param outlineDir 大纲端点软删校验读 outline.json
  */
 export function getRelation(db: Db, id: string, outlineDir: string): RelationRow | null {
+  // SAFETY: 无投影 select() 返回 relation_records 全部列，widen 成列名映射的记录类型与行映射器 rowToRelationRow 的假设一致
   const row = queryDb(db)
     .select()
     .from(relationRecords)
@@ -536,6 +538,7 @@ function checkEndpointState(
  * @param outlineDir 项目根（大纲端点存在性/软删校验读 outline.json）
  */
 export function listDanglingRelations(db: Db, outlineDir: string): DanglingRelationInfo[] {
+  // SAFETY: 无投影 select() 返回 relation_records 全部列，widen 成列名映射的记录类型与行映射器 rowToRelationRow 的假设一致
   const rows = queryDb(db)
     .select()
     .from(relationRecords)
@@ -558,7 +561,7 @@ export function listDanglingRelations(db: Db, outlineDir: string): DanglingRelat
       .select({ id: entities.id, deleted_at: entities.deleted_at })
       .from(entities)
       .where(inArray(entities.id, [...entityIds]))
-      .all() as unknown as Array<{ id: string; deleted_at: string | null }>;
+      .all();
     const foundIds = new Set(found.map((f) => f.id));
     for (const id of entityIds) {
       if (!foundIds.has(id)) {
