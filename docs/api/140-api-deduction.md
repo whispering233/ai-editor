@@ -148,7 +148,7 @@ type DeductionAnchor =
 
 ```typescript
 // Res data
-{ drafts: [{ id, name, chapterCount, anchor, createdAt, updatedAt }] }
+{ drafts: [{ id, name, chapterCount, anchor, promotedAt, createdAt, updatedAt }] }
 ```
 
 ### GET /api/v1/deduction/drafts/:id

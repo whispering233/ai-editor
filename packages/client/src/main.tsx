@@ -13,6 +13,7 @@ import { ErrorBoundary } from "./components/feedback/ErrorBoundary";
 import Dashboard from "./pages/Dashboard";
 import Outline from "./pages/Outline";
 import OutlineCanvas from "./pages/OutlineCanvas";
+import Deduction from "./pages/Deduction";
 import EntityList from "./pages/EntityList";
 import EntityDetail from "./pages/EntityDetail";
 import SettingWorkbench from "./pages/SettingWorkbench";
@@ -67,7 +68,7 @@ const LEGACY_ENTITY_SEGMENT: Record<string, string> = {
 
 /** 按路由分段渲染页面；未知 hash 已由 useHashRoute 回退 #/ */
 function renderPage(route: Route): ReactNode {
-  const [first, second, third] = route.segments;
+  const [first, second, third, fourth] = route.segments;
   switch (first) {
     case undefined:
       return <Dashboard mode="home" />;
@@ -85,6 +86,16 @@ function renderPage(route: Route): ReactNode {
     case "canvas":
       // 大纲画布：只读呈现 + 摆位（无深链，多余段也落到画布）
       return <OutlineCanvas />;
+    case "deduction": {
+      // 剧情推演（DESIGN.md `deduction-page`）三形态：`#/deduction` 无选中；
+      // `#/deduction/session/:id` 推演工作台 / `#/deduction/draft/:id` 副大纲详情——
+      // 中段（`session` / `draft`）是判别键；缺 id、未知中段、更深的段一律归回 `#/deduction`
+      if (second === undefined) return <Deduction />;
+      if (fourth !== undefined || third === undefined) return <RedirectTo to="/deduction" />;
+      if (second === "session") return <Deduction sessionId={third} />;
+      if (second === "draft") return <Deduction draftId={third} />;
+      return <RedirectTo to="/deduction" />;
+    }
     case "entities": {
       // 实体家族一级化——旧 #/entities/:type[/:id] 全量重定向到新段
       // （泛型列表入口已移除的 hook/event/timepoint/reference：丢/带 id 落宿主详情段）

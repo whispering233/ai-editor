@@ -66,6 +66,10 @@ describe("parseHashRoute", () => {
     ["#/style", ["style"]],
     ["#/free", ["free"]],
     ["#/free/piece-1", ["free", "piece-1"]],
+    // 剧情推演（三形态：无选中 + session / draft 两种带 id 形态，中段是判别键）
+    ["#/deduction", ["deduction"]],
+    ["#/deduction/session/dd-1", ["deduction", "session", "dd-1"]],
+    ["#/deduction/draft/df-1", ["deduction", "draft", "df-1"]],
   ])("一级化新段解析 %s", (hash, segments) => {
     expect(parseHashRoute(hash)).toEqual({
       path: `/${(segments as string[]).join("/")}`,

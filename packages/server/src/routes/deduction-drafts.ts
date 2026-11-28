@@ -122,6 +122,8 @@ function toDraftSummary(row: DeductionDraftRow): DeductionDraftSummary {
     name: row.name,
     chapterCount: row.chapters.length,
     anchor: draftAnchor(row),
+    // 已提升标记：rail 行尾的「已提升」徽标靠它（未提升 = null，键恒在）
+    promotedAt: row.promoted_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

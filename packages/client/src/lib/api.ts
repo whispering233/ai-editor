@@ -16,6 +16,13 @@ import type {
   ChatThinkingPreview,
   ChatUsage,
   ComputeStateResult,
+  DeductionAnchor,
+  DeductionDraftsRes,
+  DeductionSelectRes,
+  DeductionSessionCreateRes,
+  DeductionSessionDetailRes,
+  DeductionSessionPatchRes,
+  DeductionSessionsRes,
   DeltaChange,
   DeltaRecord,
   EntitySummary,
@@ -1613,4 +1620,59 @@ export function getConfigFile(name: ConfigFileName): Promise<ConfigFileText> {
 /** 整份保存一份本机配置文件（服务端按 pi 读口径校验，失败 400 且不落盘） */
 export function saveConfigFile(name: ConfigFileName, content: string): Promise<{ saved: true }> {
   return apiFetch<{ saved: true }>(`/settings/config-file/${name}`, { method: "PUT", body: { content } });
+}
+
+// ============ 剧情推演（docs/api/140-api-deduction.md；仅小说工作区） ============
+// 推演没有专用生成端点：生成走 `POST /chat` 的 `context.deduction`（K8 接线）。
+// 失败口径统一：409 NO_PROJECT_OPEN、400 KIND_MISMATCH、404 DEDUCTION_SESSION_NOT_FOUND /
+// DEDUCTION_DRAFT_NOT_FOUND、400 VALIDATION_ERROR。
+
+/** GET /api/v1/deduction/sessions —— 全部推演（`updatedAt` 降序）；起点已失效的照常列出，破损只在详情里标 */
+export function getDeductionSessions(): Promise<DeductionSessionsRes> {
+  return apiFetch<DeductionSessionsRes>("/deduction/sessions");
+}
+
+/** POST /api/v1/deduction/sessions —— 新建推演（起点创建后不可改；`anchor` 必须显式带 `kind`） */
+export function createDeductionSession(body: {
+  name: string;
+  anchor: DeductionAnchor;
+}): Promise<DeductionSessionCreateRes> {
+  return apiFetch<DeductionSessionCreateRes>("/deduction/sessions", { method: "POST", body });
+}
+
+/** GET /api/v1/deduction/sessions/:id —— **一次返回整棵树**（轮次按 `createdAt` 升序） */
+export function getDeductionSession(id: string): Promise<DeductionSessionDetailRes> {
+  return apiFetch<DeductionSessionDetailRes>(`/deduction/sessions/${id}`);
+}
+
+/** PATCH /api/v1/deduction/sessions/:id —— 改名（空对象 = 幂等）；响应 = 列表项同一形状 */
+export function renameDeductionSession(
+  id: string,
+  name: string,
+): Promise<DeductionSessionPatchRes> {
+  return apiFetch<DeductionSessionPatchRes>(`/deduction/sessions/${id}`, {
+    method: "PATCH",
+    body: { name },
+  });
+}
+
+/** DELETE /api/v1/deduction/sessions/:id —— 物理删（不进回收站，不级联删副大纲） */
+export function deleteDeductionSession(id: string): Promise<{ deleted: true }> {
+  return apiFetch<{ deleted: true }>(`/deduction/sessions/${id}`, { method: "DELETE" });
+}
+
+/** POST /api/v1/deduction/sessions/:id/select —— 选中候选（`round_id` 必须属本推演且为末轮） */
+export function selectDeductionCandidate(
+  id: string,
+  body: { round_id: string; candidate_id: string },
+): Promise<DeductionSelectRes> {
+  return apiFetch<DeductionSelectRes>(`/deduction/sessions/${id}/select`, {
+    method: "POST",
+    body,
+  });
+}
+
+/** GET /api/v1/deduction/drafts —— 全部副大纲（`updatedAt` 降序；列表不回生成章正文，只给章数） */
+export function getDeductionDrafts(): Promise<DeductionDraftsRes> {
+  return apiFetch<DeductionDraftsRes>("/deduction/drafts");
 }

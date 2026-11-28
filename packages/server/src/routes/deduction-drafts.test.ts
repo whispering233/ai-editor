@@ -58,7 +58,7 @@ const SESSIONS_PATH = "/api/v1/deduction/sessions";
 
 /** 文档逐字给定的字段名键集（键集断言 = 响应字段名与 140 文档一字不差） */
 const DRAFT_KEYS = ["anchor", "chapters", "createdAt", "id", "name", "promotedAt", "updatedAt"];
-const SUMMARY_KEYS = ["anchor", "chapterCount", "createdAt", "id", "name", "updatedAt"];
+const SUMMARY_KEYS = ["anchor", "chapterCount", "createdAt", "id", "name", "promotedAt", "updatedAt"];
 const DETAIL_KEYS = ["draft", "inherited"];
 const PROMOTE_KEYS = ["alreadyPromoted", "nodes", "promoted"];
 const PROMOTED_ENTRY_KEYS = ["createdNodeIds", "draftId", "name", "volumeId"];
@@ -309,6 +309,7 @@ describe("POST/GET /deduction/drafts", () => {
       name: draft.name,
       chapterCount: 3,
       anchor: draft.anchor,
+      promotedAt: null,
       createdAt: draft.createdAt,
       updatedAt: draft.updatedAt,
     });

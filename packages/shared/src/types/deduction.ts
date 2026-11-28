@@ -142,12 +142,18 @@ export const deductionDraftSchema = z.object({
 });
 export type DeductionDraft = z.infer<typeof deductionDraftSchema>;
 
-/** 副大纲列表项（**列表不回生成章正文**，只给章数） */
+/**
+ * 副大纲列表项（**列表不回生成章正文**，只给章数）
+ *
+ * `promotedAt` 必选可空：rail 行尾的「已提升」徽标（DESIGN.md `deduction-page`）靠它判定，
+ * 列表恒给该键（未提升 = `null`），不用 `.optional()`——缺键与「未提升」不可区分。
+ */
 export const deductionDraftSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
   chapterCount: z.number().int().min(0),
   anchor: deductionAnchorSchema,
+  promotedAt: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
