@@ -28,6 +28,7 @@ import {
   type CharacterRailItem,
 } from "../lib/character-workbench";
 import { entityDetailPath, entityListPath } from "../lib/entity-paths";
+import { confirmLeave } from "../lib/leave-guard";
 
 const LIST_ROUTE = entityListPath("character");
 
@@ -123,6 +124,31 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
   const railItems = items ?? [];
   const selectedId = id ?? null;
 
+  /** 选中角色（rail 行单击）：同 id 早退——rail 对已选中行也会触发 `onSelect`，不挡会白弹一个未保存框 */
+  function selectCharacter(nextId: string) {
+    if (nextId === (id ?? null)) return;
+    void confirmLeave().then((ok) => {
+      if (ok) navigate(entityDetailPath("character", nextId));
+    });
+  }
+
+  /** 窄屏「人物列表」返回条：与 rail 切人同一口径，先过一次离开守卫 */
+  function backToList() {
+    void confirmLeave().then((ok) => {
+      if (ok) navigate(LIST_ROUTE);
+    });
+  }
+
+  /**
+   * 打开新建弹窗：**在开窗前**过离开守卫。若等到创建成功后再问，取消会留下一个用户没打算切过去的
+   * 角色（新角色已入库，右栏却被拦在原地）。
+   */
+  function openCreate() {
+    void confirmLeave().then((ok) => {
+      if (ok) setCreateOpen(true);
+    });
+  }
+
   const rail = (
     <CharacterRail
       className={isDesktop ? undefined : "w-full border-r-0"}
@@ -135,14 +161,14 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
       sortValue={sortValue}
       onSortChange={setSortValue}
       overflowHint={railOverflowHint(total, railItems.length)}
-      onSelect={(nextId) => navigate(entityDetailPath("character", nextId))}
+      onSelect={selectCharacter}
       onRetry={() => setReloadTick((t) => t + 1)}
       headerExtra={
-        <Button type="primary" size="small" onClick={() => setCreateOpen(true)}>
+        <Button type="primary" size="small" onClick={openCreate}>
           + 新建
         </Button>
       }
-      emptyAction={<Button onClick={() => setCreateOpen(true)}>新建人物</Button>}
+      emptyAction={<Button onClick={openCreate}>新建人物</Button>}
     />
   );
 
@@ -164,7 +190,7 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
                 variant="text"
                 size="small"
                 icon={<ArrowLeftOutlined />}
-                onClick={() => navigate(LIST_ROUTE)}
+                onClick={backToList}
               >
                 人物列表
               </Button>
@@ -183,7 +209,7 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
               q.trim() === "" ? (
                 <EmptyState
                   action={
-                    <Button type="primary" onClick={() => setCreateOpen(true)}>
+                    <Button type="primary" onClick={openCreate}>
                       新建第一个角色
                     </Button>
                   }
@@ -204,6 +230,8 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
         onOpenChange={setCreateOpen}
         onCreated={(newId) => {
           setReloadTick((t) => t + 1);
+          // 不加离开守卫（次序刻意）：此刻新角色已建成，取消只会留下一个没人打算切过去的新角色；
+          // 旧稿的「放弃？」已经在打开弹窗前问过（openCreate）
           navigate(entityDetailPath("character", newId));
         }}
       />

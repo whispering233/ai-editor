@@ -34,6 +34,7 @@ import { SectionCard } from "../ui/section-card";
 import { TagsEditor } from "../ui/tags-editor";
 import { navigate } from "../../hooks/use-route";
 import { useDataRefresh } from "../../hooks/use-data-refresh";
+import { useUnsavedGuard } from "../../hooks/use-unsaved-guard";
 import {
   ApiError,
   CLIENT_NETWORK_ERROR,
@@ -859,6 +860,16 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
     (diffData(detail.data, form) !== null || formName.trim() !== detail.name);
   const saveState = saving ? "saving" : dirty ? "pending" : savedAt !== null ? "saved" : "idle";
 
+  /** 未保存守卫：**叶子自注册**（持有脏表单的组件是唯一注册者，工作台壳不得代注册） */
+  async function confirmDiscard(): Promise<boolean> {
+    if (!dirty) return true;
+    return useUiStore.getState().confirm({
+      title: "放弃未保存的修改？",
+      description: "当前角色的修改尚未保存，切换后将丢失",
+    });
+  }
+  useUnsavedGuard(dirty, confirmDiscard);
+
   async function handleSave() {
     if (!detail || !form || saving) return;
     // 基础信息必填（**仅前端**）：先拦下空姓名/空描述，避免无谓的服务端往返
@@ -911,6 +922,7 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
         .showToast(
           `已移入回收站，可随时还原${parts.length > 0 ? `（含 ${parts.join("、")}）` : ""}`,
         );
+      // 不过离开守卫（同 `CharacterWorkbench` 的 openCreate → onCreated 次序）：软删已生效，当前草稿再无可保存对象
       navigate(LIST_ROUTE);
     } catch (err) {
       useUiStore

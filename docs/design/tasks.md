@@ -27,7 +27,7 @@
 
 - 新增 `character-leave-guard.test.ts`（源码扫描型，同 `settings-leave-guard.test.ts` 风格）：
   ① `character-detail.tsx` 必须出现 `useUnsavedGuard(`；
-  ② `CharacterWorkbench.tsx` 中 `navigate(entityDetailPath("character"` 的每一处都必须出现在 `confirmLeave()` / `selectCharacter(` 之后，**白名单 = 文件内 `resolveListRouteSelection` 那一处（`:105`）**；
+  ② `CharacterWorkbench.tsx` 中 `navigate(entityDetailPath("character"` 的每一处都必须在**所在函数体内**过 `confirmLeave()`——判定不看文件前缀（`selectCharacter` / `backToList` 在前面都调过，取前缀会给后面任意未守卫的导航作证）；白名单 = 两处显式豁免：`resolveListRouteSelection` 自动选首个、`CreateCharacterDialog` 的 `onCreated`（守卫已在 `openCreate` 开窗前问过）；
   ③ `selectCharacter` 必须含同 id 早退。
 - `rg -U "useUnsavedGuard\(" packages/client/src --glob '!*.test.ts*'` 命中 5 处（4 处存量 + 人物）。
 - `pnpm typecheck` / `pnpm lint` / `pnpm -r test` 绿；`git status` 干净。
