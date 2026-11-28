@@ -18,7 +18,6 @@ import {
   getCurrentProject,
   initProject,
   originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
 } from "../middleware/project.js";
 import { manuscriptRoutes } from "./manuscript.js";
@@ -77,7 +76,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/manuscript", manuscriptRoutes);
   app.route("/api/v1/outline", outlineRoutes);
   app.route("/api/v1/trash", trashRoutes);

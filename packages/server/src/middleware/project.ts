@@ -7,13 +7,13 @@
 // POST /project/open 共用，卡 2.8——开机直达不再跳过迁移）
 // initProject：显式初始化三文件（S1.2 create 路由专用，含建目录 + user_version）
 // 2. currentProject 内存单例（S1.2）：create/open 切换、close 清空，
-// 模块级可变状态由路由（routes/project.ts）读写，projectMiddleware 从状态注入 Hono 上下文
+// 模块级可变状态由路由（routes/project.ts）读写（经 getCurrentProject / requireCurrentProject）
 // 3. 来源校验：全部请求校验 Origin（缺失时退化为 Host）的 host
 // ∈ {127.0.0.1, localhost, ::1}，不匹配拒绝 403；**不校验端口**
 // （端口 +1 可变；dev 态 Vite proxy 转发后端口为 5173，校验端口会误杀开发请求）
 import { basename, join } from "node:path";
 import { mkdirSync } from "node:fs";
-import type { Context, MiddlewareHandler } from "hono";
+import type { MiddlewareHandler } from "hono";
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import { generateProjectId, DEFAULT_BACKUP_FREQUENCY_MINUTES, resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, setUserVersion, type Db } from "@whispering233/ai-editor-db";
@@ -22,13 +22,11 @@ import { readProjectFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import { nowIso } from "@whispering233/ai-editor-db";
+import { DATA_DB_FILE_NAME } from "@whispering233/ai-editor-db";
 import { HttpError, fail, type ApiErrorCode } from "./error.js";
 import { ensureParseableBackup, migratePromptToAgents, setProjectTick, startAutoBackup, stopAutoBackup } from "../backup.js";
 import { maybeAutoPush } from "../cloud/auto-push.js";
 import { disposeProjectRuntime } from "../chat-runtime.js";
-
-/** data.db 文件名（项目根目录） */
-export const DATA_DB_FILE_NAME = "data.db";
 
 /** 来源白名单 host（仅允许本机访问；IPv6 ::1 去括号后比对） */
 const ALLOWED_HOSTS = ["127.0.0.1", "localhost", "::1"];
@@ -40,21 +38,11 @@ export interface ProjectContext {
   db: Db;
 }
 
-/** Hono 上下文变量声明（routes 里 c.get("project") 获得类型） */
-export interface ProjectVariables {
-  project: ProjectContext;
-}
-
-/** 从 Hono 上下文取项目上下文（路由内使用） */
-export function getProject(c: Context<{ Variables: ProjectVariables }>): ProjectContext {
-  return c.get("project");
-}
-
 // ============ currentProject 内存单例（S1.2） ============
 //
 // 语义：单进程内存中只有一个 currentProject，所有 API 调用共享；
 // create/open 切换它、close 清空它。多项目并发打开不在 MVP 范围（backlog）。
-// 模块级可变状态 + 显式读写函数：路由层可读可写，中间件只读注入。
+// 模块级可变状态 + 显式读写函数：路由层可读可写。
 
 /** 当前打开的项目（null = 无） */
 let currentProject: ProjectContext | null = null;
@@ -247,21 +235,6 @@ export function originCheckMiddleware(): MiddlewareHandler {
     const value = origin ?? c.req.header("host") ?? "";
     if (!ALLOWED_HOSTS.includes(extractHostname(value))) {
       return c.json(fail("FORBIDDEN", "来源校验失败：仅允许本机（127.0.0.1/localhost/::1）访问"), 403);
-    }
-    await next();
-  };
-}
-
-/**
- * 项目上下文注入中间件：从 currentProject 单例读取并 c.set("project", ...)，
- * 路由经 getProject / requireCurrentProject 读取。create/open 切换单例后新请求自动生效；
- * 无当前项目时 c.set 不执行（业务路由由 requireCurrentProject 兜底 409）。
- */
-export function projectMiddleware(): MiddlewareHandler {
-  return async (c, next) => {
-    const project = getCurrentProject();
-    if (project !== null) {
-      c.set("project", project);
     }
     await next();
   };

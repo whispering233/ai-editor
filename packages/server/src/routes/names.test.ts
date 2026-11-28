@@ -11,7 +11,6 @@ import { errorHandler } from "../middleware/error.js";
 import {
   initProject,
   originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
 } from "../middleware/project.js";
 import { namesRoutes } from "./names.js";
@@ -34,7 +33,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/names", namesRoutes);
   app.route("/api/v1/entity", entityRoutes);
   app.route("/api/v1/outline", outlineRoutes);

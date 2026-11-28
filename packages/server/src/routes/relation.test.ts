@@ -13,7 +13,6 @@ import {
   getCurrentProject,
   initProject,
   originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
 } from "../middleware/project.js";
 import { relationRoutes } from "./relation.js";
@@ -34,7 +33,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/relation", relationRoutes);
  // trash 路由（G2 occurs_at 测试：还原事件验证级联还原挂载）
   app.route("/api/v1/trash", trashRoutes);

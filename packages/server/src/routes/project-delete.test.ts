@@ -16,7 +16,6 @@ import {
   closeProject,
   getCurrentProject,
   originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
 } from "../middleware/project.js";
 import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "../cloud/state.js";
@@ -38,7 +37,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/project", projectRoutes);
   return app;
 }

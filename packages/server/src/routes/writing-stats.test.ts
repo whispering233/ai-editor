@@ -13,7 +13,6 @@ import {
   getCurrentProject,
   initProject,
   originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
 } from "../middleware/project.js";
 import { localDateKey } from "../local-date.js";
@@ -35,7 +34,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/writing-stats", writingStatsRoutes);
   return app;
 }

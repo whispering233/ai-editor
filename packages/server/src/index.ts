@@ -37,10 +37,8 @@ import {
   closeProject,
   detectProject,
   originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
   type ProjectContext,
-  type ProjectVariables,
 } from "./middleware/project.js";
 import { projectRoutes, setProjectRoot } from "./routes/project.js";
 import { readLastProject } from "./last-project.js";
@@ -91,7 +89,7 @@ export interface StartServerOptions {
 }
 
 export interface ServerHandle {
-  app: Hono<{ Variables: ProjectVariables }>;
+  app: Hono;
   server: ServerType;
  /** 实际监听端口（port=0 时为系统分配值） */
   port: number;
@@ -155,7 +153,7 @@ async function readFileSafe(filePath: string): Promise<Buffer | null> {
  * 启动服务：
  * 1. 检测项目（detectProject）：目录含 project.json → 打开并设为当前项目（部署场景「启动即用」）；
  * 无 project.json → 待命（不初始化、不建文件——前端 Dashboard 引导 create/open，S1.4）
- * 2. 装配 Hono：errorHandler → originCheck → projectMiddleware → 路由（health + project + settings + SPA）
+ * 2. 装配 Hono：errorHandler → originCheck → 路由（health + project + settings + SPA）
  * 3. 监听端口：dev 被占直接报错；生产被占自动 +1 重试
  * 4. 非 dev 且 openBrowser 默认开启时，打开 http://127.0.0.1:{实际端口}
  */
@@ -214,9 +212,9 @@ export async function startServer(projectRoot: string, options: StartServerOptio
  // 创作根自身有 project.json 仍按 detectProject 打开，list 只列 books/（根自身不是书）
   setProjectRoot(root);
 
-  const app = new Hono<{ Variables: ProjectVariables }>();
+  const app = new Hono();
 
- // 中间件装配顺序：错误兜底 →（调试）请求日志 → 来源校验 → 项目上下文注入
+ // 中间件装配顺序：错误兜底 →（调试）请求日志 → 来源校验
   app.onError(errorHandler());
  // 请求日志（hono 内置中间件，零新依赖）：**仅 http 类别开启时挂载**——测试与日常
  // 启动默认输出干净（hono logger 逐请求打印会刷屏）；调试配置 categories 含 "http"（或
@@ -226,7 +224,6 @@ export async function startServer(projectRoot: string, options: StartServerOptio
     app.use("*", logger());
   }
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
 
  // 探活路由（本卡基础路由；切片 1 起在下方并列挂载 routes/ 业务路由）
   app.get("/api/v1/health", (c) => c.json(ok({ status: "ok" })));

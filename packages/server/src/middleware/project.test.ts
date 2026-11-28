@@ -18,11 +18,10 @@ import { errorHandler } from "./error.js";
 import {
   closeProject,
   detectProject,
+  getCurrentProject,
   initProject,
   originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
-  type ProjectVariables,
 } from "./project.js";
 
 const tmpDirs: string[] = [];
@@ -41,15 +40,14 @@ afterEach(() => {
   }
 });
 
-/** 组装带中间件的测试 app（projectMiddleware 从 currentProject 单例注入；initProject 保证有项目） */
+/** 组装带中间件的测试 app（initProject 保证有项目） */
 function buildApp(root: string) {
   const project = initProject(root);
   setCurrentProject(project);
-  const app = new Hono<{ Variables: ProjectVariables }>();
+  const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
-  app.get("/api/v1/health", (c) => c.json({ ok: true, root: c.get("project").root }));
+  app.get("/api/v1/health", (c) => c.json({ ok: true, root: getCurrentProject()!.root }));
   return { app, project };
 }
 

@@ -73,7 +73,6 @@ import {
   getCurrentProject,
   initProject,
   originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
   type ProjectContext,
 } from "../middleware/project.js";
@@ -97,7 +96,6 @@ function buildApp(routes: Hono): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/chat", routes);
   return app;
 }

@@ -5,7 +5,6 @@ import {
   applyHttpProxySettings,
   configureHttpDispatcher,
   DEFAULT_HTTP_IDLE_TIMEOUT_MS,
-  formatHttpIdleTimeoutMs,
   parseHttpIdleTimeoutMs,
 } from "./http-dispatcher.js";
 
@@ -37,7 +36,7 @@ afterAll(async () => {
   else process.env.HTTPS_PROXY = savedProxy.https;
 });
 
-describe("parseHttpIdleTimeoutMs / formatHttpIdleTimeoutMs", () => {
+describe("parseHttpIdleTimeoutMs", () => {
   it("数字 / 数字串 / disabled 均可解析", () => {
     expect(parseHttpIdleTimeoutMs(30_000)).toBe(30_000);
     expect(parseHttpIdleTimeoutMs("60000")).toBe(60_000);
@@ -51,10 +50,8 @@ describe("parseHttpIdleTimeoutMs / formatHttpIdleTimeoutMs", () => {
     }
   });
 
-  it("格式化：枚举命中给标签，其余给秒", () => {
-    expect(formatHttpIdleTimeoutMs(DEFAULT_HTTP_IDLE_TIMEOUT_MS)).toBe("5 min");
-    expect(formatHttpIdleTimeoutMs(0)).toBe("disabled");
-    expect(formatHttpIdleTimeoutMs(1_234)).toBe("1.234 sec");
+  it("缺省空闲超时为 5 分钟（配置缺省值的唯一断言）", () => {
+    expect(DEFAULT_HTTP_IDLE_TIMEOUT_MS).toBe(300_000);
   });
 });
 

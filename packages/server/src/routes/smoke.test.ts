@@ -2,7 +2,7 @@
 // 建项目 → 建大纲 → 建实体 → 建关系 → Delta → 回收站 → 伏笔 → 对话 → 提案确认
 //
 // 形态（任务卡既定决策）：
-// - 走 HTTP 层：Hono app.request + 真实中间件（errorHandler/originCheck/projectMiddleware）
+// - 走 HTTP 层：Hono app.request + 真实中间件（errorHandler/originCheck）
 // + 真实 tmp 项目目录（project.json/outline.json/data.db 三文件落盘），非独立 node 脚本——
 // 沿用仓库测试基建，`pnpm --filter @whispering233/ai-editor-server test` 全绿即「脚本全绿」。
 // - 对话链路用 mock produce 注入（createChatRoutes({ produce })，不经真实 DeepSeek）：
@@ -34,7 +34,6 @@ import {
   closeProject,
   getCurrentProject,
   originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
 } from "../middleware/project.js";
 import { initDebugConfig } from "../debug.js";
@@ -67,7 +66,6 @@ function buildApp(chat: Hono): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.get("/api/v1/health", (c) => c.json(ok({ status: "ok" })));
   app.route("/api/v1/settings", settingsRoutes);
   app.route("/api/v1/entity", entityRoutes);
