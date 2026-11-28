@@ -9,3 +9,4 @@ export type * from "./project.js";
 export type * from "./cloud.js";
 export type * from "./backup.js";
 export type * from "./api.js";
+export type * from "./deduction.js";

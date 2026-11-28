@@ -158,11 +158,20 @@ export const PRACTICE_TOOLS = [
   "submit_practice_topic", // AI 出题（只写 practice_free_pieces.topic / brief）
 ] as const;
 
-/** 全部工具名（自动 23 + 通用 2 + 练习 7 + 提案 17 + 执行 13 = 62 个） */
+/**
+ * 剧情推演工具（共 1 个）：**只注册进推演会话**——装配轴是「会话用途」而不是 `scope`
+ * （同一小说工作区里的第二种会话，见 docs/design/70-deduction.md §3.2），普通聊天不注册。
+ * **不属于 `AUTO_TOOLS`**：那组的语义是「查询 / 分析」（只读），本组是 AI 写自己的产出
+ * （同练习提交工具族：直接写库、`details` 随帧下发），混进去会让「自动级 = 只读」这条口径失真。
+ */
+export const DEDUCTION_TOOLS = ["submit_deduction_round"] as const;
+
+/** 全部工具名（自动 23 + 通用 2 + 练习 7 + 推演 1 + 提案 17 + 执行 13 = 63 个） */
 export const TOOL_NAMES = [
   ...AUTO_TOOLS,
   ...COMMON_TOOLS,
   ...PRACTICE_TOOLS,
+  ...DEDUCTION_TOOLS,
   ...PROPOSAL_TOOLS,
   ...EXECUTOR_TOOLS,
 ] as const;
@@ -182,4 +191,6 @@ export const TOOL_DETAILS_TO_CLIENT = [
   // 自由练习点评 / 出题：同上（写库结果随帧下发；前端据 `tool_execution_start` 的入参 piece_id 认领）
   "submit_free_feedback",
   "submit_practice_topic",
+  // 剧情推演：本轮三条候选随帧下发，前端据此渲染三列对照（`content` 只有一句 ack，不重复候选正文）
+  "submit_deduction_round",
 ] as const satisfies readonly ToolName[];

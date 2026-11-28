@@ -13,6 +13,7 @@ import {
   CHARACTER_PRIORITIES,
   CHARACTER_PRIORITY_LABELS,
   CONFLICT_LEVELS,
+  DEDUCTION_TOOLS,
   DEFAULT_BACKUP_FREQUENCY_MINUTES,
   DEFAULT_HALF_LIFE,
   DEFAULT_WORKSPACE_KIND,
@@ -290,8 +291,13 @@ describe("工具常量", () => {
     expect(PRACTICE_TOOLS).toHaveLength(7);
   });
 
-  it("TOOL_DETAILS_TO_CLIENT 只列「details 随帧下发」的练习提交工具（唯一非提案例外；名字都在 TOOL_NAMES 里）", () => {
-    expect(TOOL_DETAILS_TO_CLIENT).toEqual(["submit_style_feedback", "submit_free_feedback", "submit_practice_topic"]);
+  it("TOOL_DETAILS_TO_CLIENT 只列「details 随帧下发」的提交类工具（非提案例外；名字都在 TOOL_NAMES 里）", () => {
+    expect(TOOL_DETAILS_TO_CLIENT).toEqual([
+      "submit_style_feedback",
+      "submit_free_feedback",
+      "submit_practice_topic",
+      "submit_deduction_round",
+    ]);
     // 提案工具的 details 另行由 PROPOSAL_TOOLS 表达（投影层取并集）：两份清单不重叠
     expect(TOOL_DETAILS_TO_CLIENT.filter((name) => (PROPOSAL_TOOLS as readonly string[]).includes(name))).toEqual(
       [],
@@ -299,12 +305,17 @@ describe("工具常量", () => {
     expect(TOOL_DETAILS_TO_CLIENT.every((name) => (TOOL_NAMES as readonly string[]).includes(name))).toBe(true);
   });
 
-  it("分组无重叠且全量 62 个", () => {
+  it("推演工具 1 个且不属于 AUTO_TOOLS（自动级 = 查询/分析，推演提交写自己的产出）", () => {
+    expect(DEDUCTION_TOOLS).toEqual(["submit_deduction_round"]);
+    expect(AUTO_TOOLS.filter((name) => (DEDUCTION_TOOLS as readonly string[]).includes(name))).toEqual([]);
+  });
+
+  it("分组无重叠且全量 63 个", () => {
     expect(AUTO_TOOLS).toHaveLength(23); // +get_chapter_text（卡 12.9）、get_deduction_marks（剧情推演）、search_outline / search_manuscript（千章导航）
     expect(COMMON_TOOLS).toEqual(["web_search", "fetch_content"]); // 通用工具：两种工作区都注册
-    expect(TOOL_NAMES).toHaveLength(62); // 50 + 练习七个（四只读 + 三写 AI 产出，均自动）+ 通用两个 + 大纲文本更新提案 + 千章导航两个
+    expect(TOOL_NAMES).toHaveLength(63); // 50 + 练习七个（四只读 + 三写 AI 产出，均自动）+ 推演一个 + 通用两个 + 大纲文本更新提案 + 千章导航两个
  // 各分组互不重叠
-    const all = [...QUERY_TOOLS, ...ANALYSIS_TOOLS, ...HOOK_ANALYSIS_TOOLS, ...COMMON_TOOLS, ...PRACTICE_TOOLS, ...PROPOSAL_TOOLS, ...EXECUTOR_TOOLS];
+    const all = [...QUERY_TOOLS, ...ANALYSIS_TOOLS, ...HOOK_ANALYSIS_TOOLS, ...COMMON_TOOLS, ...PRACTICE_TOOLS, ...DEDUCTION_TOOLS, ...PROPOSAL_TOOLS, ...EXECUTOR_TOOLS];
     expect(new Set(all).size).toBe(all.length);
  // 全量集合 = 各分组之和
     expect(new Set(TOOL_NAMES)).toEqual(new Set(all));
