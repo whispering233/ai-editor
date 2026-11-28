@@ -76,7 +76,8 @@ import {
   type ProjectContext,
 } from "../project-context.js";
 import { originCheckMiddleware } from "../origin-check.js";
-import { buildFocusText, createChatRoutes, FOCUS_CHAPTER_EXCERPT_CHARS } from "./chat.js";
+import { createChatRoutes } from "./chat.js";
+import { buildFocusText, FOCUS_CHAPTER_EXCERPT_CHARS } from "../chat-context.js";
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";
 

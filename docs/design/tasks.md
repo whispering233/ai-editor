@@ -13,7 +13,7 @@
 - 单包测试 filter 必须与 `package.json` 的 `name` 逐字一致（服务端 = `@whispering233/ai-editor-server`）。
 - 每卡完成判据统一为：`git log` 含新 commit + `git status` 干净 + 卡面「验证」栏命令全绿。
 
-**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层 · 6 大纲 metadata 统计改三条 GROUP BY（不再逐节点点查）· 7 `middleware/project.ts` 正名拆成 `project-context.ts` + `origin-check.ts` · 4 响应自检 `okParsed`（5→1）与覆盖失败守卫 `rethrowGuardingDanglingProject`（3→1）· 8 `migratePromptToAgents` 迁到叶子模块 `agents-migration.ts`（消除 backup ↔ project-context 反向依赖）。
+**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层 · 6 大纲 metadata 统计改三条 GROUP BY（不再逐节点点查）· 7 `middleware/project.ts` 正名拆成 `project-context.ts` + `origin-check.ts` · 4 响应自检 `okParsed`（5→1）与覆盖失败守卫 `rethrowGuardingDanglingProject`（3→1）· 8 `migratePromptToAgents` 迁到叶子模块 `agents-migration.ts`（消除 backup ↔ project-context 反向依赖）· 9 聚焦上下文 154 行 → `chat-context.ts`（chat.ts 824 → 652 行）。
 
 | # | 卡片 | 依赖 | 身份 |
 | :--- | :--- | :--- | :--- |
@@ -25,16 +25,11 @@
 | 6 | 收编 `db.prepare`：大纲 metadata 统计改批量 ✅ | — | 含查询形态变更 |
 | 7 | `middleware/project.ts` 正名拆分 ✅ | — | 结构前置（已解锁 4 / 8） |
 | 8 | `migratePromptToAgents` 移出备份模块 ✅ | 7 | 循环依赖规避 |
-| 9 | 聊天聚焦上下文下沉 | — | 结构 |
+| 9 | 聊天聚焦上下文下沉 ✅ | — | 结构 |
 | 10 | 数值单源 a：client 时长 + 快照同值断言 | — | 低风险 |
 | 11 | 数值单源 b：上限常量导出 + 云端保留份数与文档散文 | — | 跨包常量 |
 | 12 | API 前缀单源 | — | 机械 |
 | 13 | practice「单列写 + 版本戳」骨架收口 | — | 最低 ROI，排最后 |
-
-### 9. 聊天聚焦上下文下沉
-
-- **范围**：`routes/chat.ts` 的聚焦上下文纯函数（`FOCUS_CHAPTER_EXCERPT_CHARS` / `buildFocusText` / `practiceSampleFocusText` / `freePracticeFocusText` / `deductionFocusText` / `chapterExcerptOf`，约 150 行）→ `src/chat-context.ts`；注入文本逐字不变。
-- **验证**：`pnpm typecheck`、`pnpm --filter @whispering233/ai-editor-server test`（chat 提示词断言）。
 
 ### 10. 数值单源 a
 
