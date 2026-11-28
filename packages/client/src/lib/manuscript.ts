@@ -126,3 +126,24 @@ export function manuscriptErrorAction(code: string | null): ManuscriptErrorActio
   if (code === "OUTLINE_NODE_NOT_FOUND") return "missing";
   return "retry";
 }
+
+/**
+ * 卸载后保存失败的 toast 文案（切章 / 切路由前 flush 失败：错误条与冲突框都随组件没了，只剩 toast 通道）。
+ * `label` = 章标识（优先「第N章」，其次章名；都没有 → null ⇒ 用「本章」）——用户必须知道**哪一章**没存上；
+ * 两种原因两句不同文：冲突要点明是**另一处写入**，否则用户会当成一次普通网络失败重试了事。
+ *
+ * **不承诺可恢复**（故文案只说到「可能已丢失」，不给「回章重试」指引）：失败发生在组件卸载后，
+ * 编辑器实例已销毁、仓内无本地草稿缓存 ⇒ 回章时 `load()` 拿到的是服务端旧版本，那几段已经丢了，没有
+ * 可供「重试」的对象；冲突分支更糟——回章后 `baseRef` 已是服务端版本，再保存会覆盖他人的写入。
+ * `missing` → null：章已被删/已软删，没有可保存的对象，说了也无从补救。
+ */
+export function detachedSaveFailureMessage(input: {
+  label: string | null;
+  action: ManuscriptErrorAction;
+}): string | null {
+  if (input.action === "missing") return null;
+  const name = input.label?.trim() || "本章";
+  return input.action === "conflict"
+    ? `${name}未保存：另一处已写入更新，这次改动可能已丢失`
+    : `${name}未保存，这次改动可能已丢失`;
+}

@@ -8,6 +8,7 @@
 // 故调用方不带 with_metadata。
 // 保存：**自动保存**——编辑器内容变化 → 空闲 1500ms 落盘（lib/manuscript 的 createAutosave），
 // 卸载 / 切路由前 flush（useEffect cleanup）；保存失败必须可见（顶部错误条 + 重试，不静默）。
+// 组件已卸载时（切章那一刻）错误条与冲突框都无处呈现 ⇒ 改走全局 toast（`unmountedRef` 门）。
 // 手动「保存」（卡 14.1）：工具条右端按钮**恒发一次 PUT**（即使无待存内容也重发，保证点击必有
 // 可见反应）——是用户侧保底入口，**不是**关页面/退出桌面版的自动兜底（已登记 backlog）。
 // Ctrl/Cmd + S（契约 DESIGN.md §设置页「快捷键」区）：与本页「保存」同语义（`saveNow`，串行化在途保存），
@@ -53,9 +54,11 @@ import {
   AUTOSAVE_DELAY_MS,
   chapterNeighbors,
   createAutosave,
+  detachedSaveFailureMessage,
   formatTextLength,
   hasVisibleOverlay,
   manuscriptErrorAction,
+  type ManuscriptErrorAction,
 } from "../../lib/manuscript";
 import {
   chapterTxtLabel,
@@ -150,6 +153,8 @@ export function ChapterEditor({
   const baseRef = useRef<string | null>(null);
   /** 编辑器最新内容——覆盖保存 / 重试 / 卸载 flush 都取它，避免闭包里的旧值 */
   const latestRef = useRef<string | null>(null);
+  /** 组件是否已走（切章 = 换 key 重挂）：失败分支据此判断错误还能不能由本组件呈现 */
+  const unmountedRef = useRef(false);
 
   const node = outline === null ? null : findNode(outline.children, chapterId);
   const chapterTitle = node !== null && node.type === "chapter" ? node.title : null;
@@ -184,6 +189,18 @@ export function ChapterEditor({
   }, [chapterId]);
 
   /**
+   * 组件已卸载后的保存失败：错误条 / 冲突框随组件一起没了（切章那一刻最后几段会静默丢失）
+   * ⇒ 唯一还在场的通道是 toast（`FeedbackHost` 挂在 AppShell 根部，不随路由卸载）。
+   * 提示与不提（`missing`）的判定全在 `detachedSaveFailureMessage` 里：`null` = 不提示，调用点不做映射，
+   * 免得「冲突被当成普通失败」这类分流错误只报一句普通失败。
+   */
+  function reportDetachedSaveFailure(action: ManuscriptErrorAction): void {
+    const message = detachedSaveFailureMessage({ label: chapterLabel ?? chapterTitle, action });
+    if (message === null) return;
+    useUiStore.getState().showToast(message, "error", "save");
+  }
+
+  /**
    * 提交保存（自动保存落盘 / 错误条重试 / 覆盖保存三处共用）：
    * - `force` = 覆盖保存：**不带 base_updated_at**（服务端跳过冲突检查）
    * - base 为 null（本章从未写过）时同样不带：契约的 base_updated_at 无法表达「期望 null」，
@@ -209,8 +226,14 @@ export function ChapterEditor({
       return true;
     } catch (err) {
       const failure = toLoadFailure(err);
+      const action = manuscriptErrorAction(failure.code);
+      // 卸载后的 flush（切章 / 切路由）：组件内的错误条与冲突框都不会出现 ⇒ 不写组件 state，改走 toast
+      if (unmountedRef.current) {
+        reportDetachedSaveFailure(action);
+        return false;
+      }
       setSaveState("idle");
-      switch (manuscriptErrorAction(failure.code)) {
+      switch (action) {
         case "conflict":
           // 另一标签页/窗口写过：交给对话框二选一，不静默覆盖也不静默丢弃
           setConflictOpen(true);
@@ -262,7 +285,17 @@ export function ChapterEditor({
   );
 
   // 卸载 / 切路由前 flush：在途内容立刻落盘，不依赖组件存活（cleanup 内不 await）
-  useEffect(() => () => void autosave.flush(), [autosave]);
+  // 卸载标志必须在这个 effect 的 cleanup 里、且先于 flush 置位——拆到另一个 effect 会因 cleanup 顺序
+  // 让 flush 先跑（标志还是 false），失败仍落到已卸载组件的 state。
+  // `unmountedRef` 的生命周期完全挂在这一个 effect 上（deps = `[autosave]`，即一次挂载跑一次）：
+  // 将来若给 deps 加东西，cleanup 会在组件仍挂载时跑，卸载判定随之失效（挂载中的失败被误当分离态）。
+  useEffect(() => {
+    unmountedRef.current = false; // StrictMode 开：每次 setup 复位，否则 dev 下 ref 恒 true
+    return () => {
+      unmountedRef.current = true;
+      void autosave.flush();
+    };
+  }, [autosave]);
 
   // Ctrl/Cmd + S（契约 DESIGN.md §设置页「快捷键」区）：与工具条「保存」同语义——恒发一次 PUT
   //（不先 flush：会双发），在途保存由 saveNow 串行化；返回 Promise 让快捷键等落盘后再走存档阶段。

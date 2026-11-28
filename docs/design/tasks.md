@@ -61,7 +61,7 @@
 
 **判据**
 
-- 纯函数 `detachedSaveFailureMessage({ title, kind })` 单测 ≥3 条（普通失败 / 冲突 / 无章名）。
+- 纯函数 `detachedSaveFailureMessage({ label, action })` 单测 ≥3 条（普通失败 / 冲突 / 无章名）。
 - 源码扫描：`chapter-editor.tsx` 的失败分支必须出现 `unmountedRef`（否则变异探针删掉门也全绿）。
 - `git diff` 中只有一个 `saveContent` 定义；全量测试绿。
 

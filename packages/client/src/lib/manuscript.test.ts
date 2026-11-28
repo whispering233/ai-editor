@@ -1,12 +1,14 @@
 // 章正文页可测逻辑（卡 12.5）：自动保存调度（假定时器）、相邻章推导、字数文案、错误码分流。
 // 卡 13.4：专注模式 Esc 的开层守卫（hasVisibleOverlay）。卡 13.6：保存时刻文案（formatSavedAt）。
 // 页面组件（含 BlockNote 编辑器）不参与单测——仓内无 jsdom，BlockNote 内部不测（tasks.md 卡 12.5 口径）。
+// 切章卸载后保存失败的 toast 文案（detachedSaveFailureMessage）也在这里，组件侧只有源码扫描守卫。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OutlineTree } from "@whispering233/ai-editor-shared";
 import {
   AUTOSAVE_DELAY_MS,
   chapterNeighbors,
   createAutosave,
+  detachedSaveFailureMessage,
   formatSavedAt,
   formatTextLength,
   hasVisibleOverlay,
@@ -146,6 +148,37 @@ describe("manuscriptErrorAction（正文端点错误码 → 页面动作）", ()
     expect(manuscriptErrorAction("VALIDATION_ERROR")).toBe("retry"); // 非章节点（400）
     expect(manuscriptErrorAction("CLIENT_NETWORK_ERROR")).toBe("retry");
     expect(manuscriptErrorAction(null)).toBe("retry");
+  });
+});
+
+describe("detachedSaveFailureMessage（卸载后保存失败的 toast 文案）", () => {
+  it("普通失败：含章标识 + 「未保存」+ 「可能已丢失」，且不承诺可恢复", () => {
+    const message = detachedSaveFailureMessage({ label: "第12章", action: "retry" });
+    expect(message).toContain("第12章");
+    expect(message).toContain("未保存");
+    expect(message).toContain("这次改动可能已丢失");
+    // 卸载即销毁实例、无本地草稿 ⇒ 回章拉到的是服务端旧版本，没有可重试的对象
+    expect(message).not.toContain("重试");
+    expect(message).not.toContain("回到该章");
+  });
+
+  it("冲突：点明「另一处已写入更新」，且与普通失败不相等（否则会被当成网络失败重试了事）", () => {
+    const conflict = detachedSaveFailureMessage({ label: "第12章", action: "conflict" });
+    expect(conflict).toContain("另一处已写入更新");
+    expect(conflict).toContain("这次改动可能已丢失");
+    expect(conflict).not.toContain("重试");
+    expect(conflict).not.toBe(detachedSaveFailureMessage({ label: "第12章", action: "retry" }));
+  });
+
+  it("章已被删（missing）→ null（无可保存对象，不提示）", () => {
+    expect(detachedSaveFailureMessage({ label: "第12章", action: "missing" })).toBeNull();
+    expect(detachedSaveFailureMessage({ label: null, action: "missing" })).toBeNull();
+  });
+
+  it("章标识为 null / 空白 → 「本章」（大纲未加载时也要说清是哪一章）", () => {
+    expect(detachedSaveFailureMessage({ label: null, action: "retry" })).toContain("本章");
+    expect(detachedSaveFailureMessage({ label: "   ", action: "conflict" })).toContain("本章");
+    expect(detachedSaveFailureMessage({ label: null, action: "retry" })).not.toContain("null");
   });
 });
 
