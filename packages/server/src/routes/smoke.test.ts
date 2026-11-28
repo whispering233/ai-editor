@@ -59,7 +59,8 @@ function makeTmpDir(): string {
 }
 
 /**
- * 组装全链路测试 app（镜像 index.ts 装配：错误兜底 → 来源校验 → 项目上下文 → 全部业务路由）。
+ * 组装全链路测试 app（镜像 index.ts 装配：错误兜底 → 来源校验 → 全部业务路由）。
+ * 项目上下文不经按请求中间件——业务读 `getCurrentProject()` / `requireCurrentProject()` 单例。
  * chat 路由经 createChatRoutes(deps) 注入（S11.2：mock produce 不经真实 DeepSeek）。
  */
 function buildApp(chat: Hono): Hono {

@@ -3,7 +3,7 @@
 //
 // 职责（第 307-336 行「构建与部署」）：
 // - startServer(projectRoot, opts?)：检测/初始化项目→ 装配 Hono（错误中间件 +
-// 来源校验 + 项目上下文 + /api/v1/health 探活）→ 端口策略监听（按形态分段，见 `PORT_RANGES`）→
+// 来源校验 + /api/v1/health 探活）→ 端口策略监听（按形态分段，见 `PORT_RANGES`）→
 // 可选打开浏览器（127.0.0.1，禁 localhost）
 // - SPA 静态托管：client/dist 静态文件 + 非 /api GET fallback 到 index.html（单进程架构）
 // - 直接执行（node packages/server/dist/index.js [projectRoot]）时自动启动；业务路由（routes/）
