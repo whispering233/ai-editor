@@ -648,6 +648,65 @@
   - 触发条件：下次批量整理错误码时（把服务端补充码并入 shared 联合，或给 `ApiError.code` 另立服务端码集）。
   - 最小修法：在 shared `ERROR_CODES` 补该值（并同步 `docs/api/` 的码表），客户端可去掉宽化写法。
 
+## 服务端工程（2026-11-28 治理调研登记，本轮未做）
+
+本轮只做了「零对外行为变更」的消重与删死码（见 `tasks.md`）；以下是同一轮调研确认、但按「不过早优化」推迟的结构与契约项。
+
+- **死端点 `GET /api/v1/outline/:nodeId/path`**
+  - 现状：客户端唯一封装 `getOutlinePath`（`client/src/lib/api.ts:320`）只剩 `api.test.ts` 引用；`packages/tools` 走 db 的 `getOutlinePathIds` 直读，不经 HTTP。**它有两处契约条目**（`docs/api/60-api-outline.md:143`、`00-api-index.md:120`）。
+  - 触发条件：需要对外保留该端点时；最小修法 = 删端点 + `getOutlinePath` + 两处契约行（三处同改，否则文档与实现分叉）。
+- **`routes/project.ts`（1127 行）与 `backup.ts`（1179 行）各塞 8–10 个关注点**
+  - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定 / prompt 迁移。行数本身不是理由，痛点是单次改动要跳多处。
+  - 触发条件：单次改动需同时改 5 个以上关注点时；最小修法 = 按 `docs/api` 分组拆 4–5 文件（生命周期 / 配置 / 导出 / 导入备份 / 删书；命名+zip / 保留+定时 / 覆盖+恢复）。
+- **`index.ts` 内手写 SPA 静态托管 ≈65 行**（MIME 表 + 目录穿越判定 + fallback）
+  - 现状：与路由装配无耦合，混在 `startServer` 体内；hono 已实装 `hono/serve-static`，但 `/api/*` JSON 404 与「client/dist 未构建」降级提示需保留。
+  - 触发条件：要改静态托管行为（缓存头 / 404 形态 / 降级文案）时；最小修法 = 抽 `src/static.ts`，`startServer` 只留 import。
+- **书架 / 工作区目录能力没有归属模块（route→route 依赖）**
+  - 现状：`routes/cloud.ts` 从**另一个路由文件** `routes/project.ts` 借 4 个 helper（创作根单例、路径校验、目录定位）。
+  - 触发条件：出现第二个跨 route 借用者时；最小修法 = 抽 `src/workspace.ts`（创作根单例 + `resolveProjectDir` + `listWorkspaceDir` + `findBookDirById` + 名称校验）。
+- **软删级联 SQL 两份，其中一份绕过查询层**
+  - 现状：`routes/outline.ts:95-107` 的裸 `db.prepare`（违反 `AGENTS.md`「数据库」：查询层统一经 `queryDb`）与 `consistency.ts:60-72` 逐字同形；同族的 `cascadeRestore` / `cascadePurge` 已下沉 `db/queries/trash.ts`。
+  - 触发条件：下次改软删语义时；最小修法 = `db/queries/trash.ts` 加 `cascadeSoftDeleteRelations`，两处调用。
+- **路由挂载 + kind 守卫清单被手抄 3 份**
+  - 现状：`index.ts:243-292` 的挂载表、`routes/kind-guard.test.ts:131-140` 的探针表、`routes/smoke.test.ts:69-82` 的镜像各一份；kind-guard 只覆盖 8/10 组（**漏 hook**，而 `index.ts:248` 有该守卫）。
+  - 触发条件：新增路由组或改守卫顺序时；最小修法 = `src/mounts.ts` 一张表 `{ path, routes, kind? }[]` + `mountRoutes(app, table)`，测试遍历同表。
+- **云端书目录命名两份 + 删书目录动作内联在路由**
+  - 现状：`-<id>` 约定在 `cloud/sync.ts:113-187`（回退扫描按该后缀）与 `routes/cloud.ts:255-266` 的正则里各写一份；对称的 `renameCloudDir` 在 `sync.ts:240`，删除却在 `routes/project.ts:1048-1080` 重算 dirName。
+  - 触发条件：新增任何云端销毁 / 重命名入口时；最小修法 = `sync.ts` 加 `removeCloudBookDir(project)` 与 `parseCloudBookDirName`，命名约定单源。
+- **激活模型的解析规则两份**（`model-runtime.ts:71-82` ↔ `agent/runtime/project-runtime.ts:84-100`）
+  - 现状：同一「settings 里选的模型 → 取不到就回落首个可用」两条实现，只差一个是返回 `null`、另一个抛 `NoModelConfiguredError`。
+  - 触发条件：改回落口径时（两处必须同改，否则「设置页显示 A、聊天实际用 B」）；最小修法 = 回落规则提到 shared 纯函数，两侧只包错误语义。
+- **域错误映射器表驱动化**
+  - 现状：`mapOutlineError`（`routes/outline.ts:296`）与 `mapRelationError`（`routes/relation.ts:184`）同骨架各 13 行，8 个调用点；db 包**没有** `DomainError` 基类（只有两个无关的 `OutlineError` / `RelationError`）⇒ 现在抽只省约 10 行并多一层间接。
+  - 触发条件：出现第 3 个 DomainError 类型时；最小修法 = `mapDomainError(err, table, fallback)` 表驱动。
+- **本机 JSON 配置「防御读 + 读-合并-写」6 处同骨架**
+  - 现状：`cloud/state.ts`、`last-project.ts`、`pi-agent-dir.ts`、`search-config.ts`、`debug.ts`、`routes/settings.ts` 各写一遍；**退化语义各不相同**（是否拒数组、空对象 vs null），且各自被测试锁住。
+  - 触发条件：出现第 7 份同骨架实现时；最小修法 = `readJsonObject` / `updateJsonObject` 带显式退化选项，逐处保留现有语义。
+- **`middleware/error.ts` 名不副实**
+  - 现状：它是**错误与响应包裹单源**（`HttpError` / `ok` / `fail` / `errorHandler`），被 `cloud/*`、`backup.ts` 等 20+ 模块当 util import，不在中间件链上。
+  - 触发条件：下次动该文件时；最小修法 = 改名 `src/errors.ts` + 约 20 处 import（纯改名，零行为变更）。
+- **错误码没有机器可读的 HTTP 状态映射**
+  - 现状：`shared/types/api.ts:46-74` 的 `ERROR_CODES` 逐码用**注释**写状态（`// 400 …` / `// 409 …`），实际状态码在抛错处手写；注释与代码天然会漂移。
+  - 触发条件：下次批量整理错误码时（与已登记的 `PROJECT_ALREADY_EXISTS` 不在 shared 联合一条合并处理）；最小修法 = shared 加 `ERROR_STATUS: Record<ApiErrorCode, ContentfulStatusCode>` 表 + 抛错处 `new HttpError(ERROR_STATUS[code], code, msg)`。
+- **合同文档复述尺寸 / 保留类常量值**（违反「数值单源」）
+  - 现状：`api/10-api-project.md:382,408`（50MB）、`:410`（200MB）、`api/100-api-cloud.md:162` 与 `design/40-cloud-sync.md:49,257,333`（500MB）、`api/100-api-cloud.md:167` 与 `design/40-cloud-sync.md:241`（5 份）、`design/40-cloud-sync.md:48,180,200,212`（2 小时）、`design/10-data-model.md:132` 与 `api/20-api-backup.md:17`（20 份）。其中 `MAX_IMPORT_SIZE`（`routes/project.ts:510`）与 `MAX_UNZIP_BUDGET`（`backup.ts:91`）**是模块私有、未导出**，所以文档无法引用常量名。
+  - 与 `## 发布前审计登记` 里「REST 校验范围契约镜像（有意保留）」不同：那条只免**校验范围**，不含失控保护 / 限额类常量。
+  - 触发条件：改任一直限值时；最小修法 = 先导出两个私有常量，再把散文里的数字换成常量名（值只在定义处出现）。
+- **`PUT /api/v1/cloud/config` 空 body / 坏 JSON 返回 500**
+  - 现状：`routes/cloud.ts:136` 是唯一**裸** `c.req.json()`（无 `.catch`）⇒ 空 body 让 Hono 抛 `SyntaxError`，落到 `errorHandler` 兜底成 500 `INTERNAL_ERROR`；而同端点契约写的是「字段全部可选；缺省 = 不修改」。其余 33 处都经 `.catch(() => null)` 转成 400 `VALIDATION_ERROR`。
+  - 触发条件：改该端点入参时；最小修法 = 先定「空 body = 无修改（200）」还是「400」，再按口径改（会同时改错误码，属对外行为变更，需单独一卡）。
+- **客户端第 6 份 `WORKSPACE_DIRS` 目录拼接**
+  - 现状：`client/src/stores/project.ts:318` 的 `buildWorkspacePath` 拼 `${root}/${WORKSPACE_DIRS[kind]}/${name}`，与 server 侧其余 5 处同形（server 侧已收敛为一个 helper）；`dashboard-partitions.test.ts:56-58` 有源码守卫禁止手写字面量。
+  - 触发条件：改目录命名或路径展示时；最小修法 = 提到 shared 纯函数，两侧同引（一次盖 6 处）。
+- **引入 knip 做「未用导出 / 未用依赖 / 未用文件」扫描**
+  - 现状：`tsc` 的 `noUnusedLocals` / `noUnusedParameters` 已覆盖局部未用变量与 import；缺的三类是导出零引用、依赖未用、文件未用。`knip` 是唯一同时覆盖三者的在维护工具（`ts-prune` / `unimported` / `ts-unused-exports` 已被官方标注归档或不支持 workspace）。
+  - 已知代价：`*.test.ts` 是 entry ⇒ **仅被测试引用的导出不会报**（本轮死导出全是人工发现的）；必须先 `pnpm -r build`；首扫结果只能当候选清单，不能当待删清单。
+  - 触发条件：需要系统性扫未用依赖 / 未用文件时；最小修法 = 根 devDependencies 加 `knip`（dev-only），配 workspace 后首扫人工过一遍。
+- **本轮评估后判定「不做」的三项（勿再当待办）**
+  - **404 文案统一**（31 处「X 不存在: id」模板）：文案进 `docs/api/error-code.md` 与前端断言，统一措辞会动契约，收益只是少几行 `throw`。
+  - **通用 CRUD 工厂**（entity / relation / outline 三套 create+update 同骨架）：会把 `belongs_to` 防环、reference 双写、JSON 文件版本戳这类业务守卫挤出主干，可读性与调试成本上升。
+  - **`@typescript-eslint/no-magic-numbers` 规则**：仓库里 200/400/404 遍布，一刀切开会在数百处爆红；配 `ignore` 白名单等于把状态码合法化成魔法数，与目标相反。真要兜底走「映射表 + 守则测试」。
+
 ## MVP 明确不做（勿顺手实现）
 
 多标签页并发、undo、token 统计、跨书参考资料导入——为 MVP 边界，实现前需先改产品口径。**章级正文历史同样不对 AI 开放**：快照表无工具、不进提示词（AI 只读当前正文与两侧摘要），「让 AI 看看我昨天那版」属有意非目标——放开前要先定「模型如何区分版本」与「回写权威性」两个口径（见 `00-master-design.md`）。**正文侧的「多标签页并发」已有局部防守**：块文档保存携带 `base_updated_at`，不一致回 409 `DOCUMENT_STALE`（防覆盖，不做协同合并）。**「token 统计」的会话级用量已随状态栏落地**（占用 / 费用 / 解码速度 / 缓存命中率 / 累计 tokens），仍未做的是聚合与审计面（会话列表成本列、全库汇总——见「会话状态栏的延期项」）。
