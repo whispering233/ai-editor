@@ -23,7 +23,8 @@ import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { DATA_DB_FILE_NAME } from "@whispering233/ai-editor-db";
 import { HttpError, type ApiErrorCode } from "./middleware/error.js";
-import { ensureParseableBackup, migratePromptToAgents, setProjectTick, startAutoBackup, stopAutoBackup } from "./backup.js";
+import { ensureParseableBackup, setProjectTick, startAutoBackup, stopAutoBackup } from "./backup.js";
+import { migratePromptToAgents } from "./agents-migration.js";
 import { maybeAutoPush } from "./cloud/auto-push.js";
 import { disposeProjectRuntime } from "./chat-runtime.js";
 
