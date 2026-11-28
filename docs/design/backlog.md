@@ -638,7 +638,7 @@
   - 现状：同一条 `propose_*` 调用既出现在消息内折叠工具行「调用了 …」，又出现在历史提案卡；历史卡折叠行对 create/update 还会重复动词（如「新建实体 新建实体：类型…」）。
   - 触发条件：真实反馈视觉冗余 / 需要紧凑卡片时；届时隐藏历史卡对应工具行或合并两种展示，并去掉与 label 重复的前缀（需先改 `docs/ui/DESIGN.md` 并同步测试断言）。
 - **`PROJECT_ALREADY_EXISTS` 不在 shared `ERROR_CODES` 联合里**（卡 8 登记，report-only）
-  - 现状：它是服务端补充码（`packages/server/src/middleware/error.ts` 的 `EXTRA_CODES`；客户端多处按字面量比较，如 `lib/cloud-books.ts` 与 `Dashboard.tsx` 的懒创建兼容分支），shared 的 `ERROR_CODES` 里没有它 ⇒ `ApiError.code` 的类型联合不含该值，客户端比较前必须先把码宽化（`const code: string | null = ...`）否则 TS 报“no overlap”。
+  - 现状：它是服务端补充码（`packages/server/src/middleware/error.ts` 的 `SERVER_ERROR_CODES`；客户端多处按字面量比较，如 `lib/cloud-books.ts` 与 `Dashboard.tsx` 的懒创建兼容分支），shared 的 `ERROR_CODES` 里没有它 ⇒ `ApiError.code` 的类型联合不含该值，客户端比较前必须先把码宽化（`const code: string | null = ...`）否则 TS 报“no overlap”。
   - 触发条件：下次批量整理错误码时（把服务端补充码并入 shared 联合，或给 `ApiError.code` 另立服务端码集）。
   - 最小修法：在 shared `ERROR_CODES` 补该值（并同步 `docs/api/` 的码表），客户端可去掉宽化写法。
 
