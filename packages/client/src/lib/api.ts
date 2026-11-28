@@ -22,6 +22,7 @@ import type {
   DeductionDraftPatchReq,
   DeductionDraftPatchRes,
   DeductionDraftsRes,
+  DeductionPromoteRes,
   DeductionSelectRes,
   DeductionSessionCreateRes,
   DeductionSessionDetailRes,
@@ -1712,4 +1713,15 @@ export function updateDeductionDraft(
 /** DELETE /api/v1/deduction/drafts/:id —— 物理删（下游 draft 不级联删，它们的锚点转破损） */
 export function deleteDeductionDraft(id: string): Promise<{ deleted: true }> {
   return apiFetch<{ deleted: true }>(`/deduction/drafts/${id}`, { method: "DELETE" });
+}
+
+/**
+ * POST /api/v1/deduction/drafts/:id/promote —— 提升为大纲（空 body；连带落地整条上游链，纯追加）。
+ * 已提升再调不是错误：服务端回 `alreadyPromoted: true` + 上次的落地清单（幂等，见 140 文档语义 5）。
+ */
+export function promoteDeductionDraft(id: string): Promise<DeductionPromoteRes> {
+  return apiFetch<DeductionPromoteRes>(`/deduction/drafts/${id}/promote`, {
+    method: "POST",
+    body: {},
+  });
 }
