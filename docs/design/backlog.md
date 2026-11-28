@@ -516,6 +516,7 @@
 - **手动检查在慢网下会先弹一个「正在后台下载…」框（两个框的观感）**（2026-09-16 真机）— 现状：v0.0.45+ 已修「已下完还说正在下载」的假话（下载秒回时只弹安装框），但下载确实耗时（>1.2s 判定窗口）时仍会先弹「正在后台下载…」、用户关闭后再弹「已下载」——两句都是真话但观感啰嗦。触发条件：用户反馈这一点。最小修法：去掉中间框（代价：慢网下点菜单后长时间无任何回应）；或做非模态进度（要 client UI，见「设置页内嵌更新面板」条）。
 
 - **设置页内嵌更新面板**（显示版本 / 手动检查 / 下载进度）— 现状：v0.0.44 起更新走主进程原生对话框 + 菜单「帮助 → 检查更新…」，client 侧零改动（`50-desktop.md` §5.2）。触发条件：用户反馈找不到检查入口、或要看下载进度。最小修法：扩 `DesktopBridge`（invoke + 状态推送）+ 设置页「通用」一行，更新逻辑不动。
+- **macOS 的 `appMenu` 自带「About」与「帮助 → 关于」重复** — 现状：`installMenu` 在 darwin 分支加 `{ role: "appMenu" }`（它自带系统面板的「关于」），同时我们的「帮助 → 关于」是自建的（`50-desktop.md` §4.2）⇒ macOS 上会出现两条关于入口。`desktop.yml` 当前只跑 windows-latest，因此未处理。触发条件：恢复 macOS 出包。最小修法：darwin 分支不渲染自建的「关于」项；或把 `appMenu` 的关于项改指我们的推送通道（需先实测 `role` 能否被 `click` 覆盖，不要靠猜）。
 - **`await closeServer()` 之后 `quitAndInstall` 失败的窗口期**（应用活着但后端已关）— 现状：同步失败只可能在 `installerPath == null`（与 `update-downloaded` 事件矛盾，几乎不可达）；真实失败是 spawn 的**异步**错误（EACCES/ENOENT，杀软拦截同列），那时应用照常退出、只是没装上，兜底也拦不到。触发条件：真机日志出现 `Cannot run installer: error code: …`。最小修法：`quitAndInstall` 前 `autoUpdater.once("error", …)` 弹一次错误框（3 行）；当前不做（YAGNI）。
 - **更新灰度 / 预发布通道** — 现状：所有安装态都从 `/releases/latest` 拿最新正式版。触发条件：需要先给部分人验版本。**口径（必须遵守）**：将来若发 `vX.Y.Z-beta.1` 这类 tag，Release **必须勾 prerelease**——否则 `/releases/latest` 会把 beta 推给所有正式用户（`50-desktop.md` §5.2）。
 - **macOS / Linux 自动更新** — 现状：更新器有 win32 守卫，只对 Windows 安装态生效。触发条件：相应平台恢复出包（macOS 另需签名/公证——那是 electron-updater 的硬前置）。

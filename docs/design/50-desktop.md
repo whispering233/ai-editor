@@ -77,7 +77,7 @@
 | 目录选择 | preload `pickDirectory()` → 主进程 `dialog.showOpenDialog({properties:['openDirectory']})`。client 侧**能力检测**（无该 API 则不渲染按钮），浏览器形态保留手输路径框 |
 | 关窗前落盘 | 主进程拦 `win.close` → preload 转发的 `onFlushRequest(handler)` → 渲染侧保存后回执 `ok`；口径与失败分支见 §1.1。不暴露 `ipcRenderer` 原语 |
 | 界面缩放 | preload `getZoomState()` / `setZoom(intent)` / `onZoomChanged(handler)` → 主进程 `setZoomFactor` + 写 `desktop.json`；只收**意图**（`"in"` / `"out"` / `"reset"` 白名单），**不收数字**，档位表与 clamp 留在主进程。可见性与控件口径见 §4.1 |
-| 应用菜单 | 最小模板：Edit 角色（undo/redo/cut/copy/paste/selectAll）+ 视图（界面缩放三项，见 §4.1）+ reload + devtools（仅 dev）+ 打开书库目录 + 打开日志目录 + quit/close。**macOS 上不设菜单 ⇒ Cmd+C/V 失效**（输入框粘贴全废），菜单是刚需不是装饰 |
+| 应用菜单 | 最小模板：Edit 角色（undo/redo/cut/copy/paste/selectAll）+ 视图（界面缩放三项，见 §4.1）+ reload + devtools（仅 dev）+ 打开书库目录 + 打开日志目录 + 帮助（版本行 + 检查更新… + 关于，见 §4.2）+ quit/close。**macOS 上不设菜单 ⇒ Cmd+C/V 失效**（输入框粘贴全废），菜单是刚需不是装饰 |
 | 外链与导航 | `setWindowOpenHandler` → **一律 deny** + `shell.openExternal`；`will-navigate` 只放行同源 `http://127.0.0.1:<端口>`（含 SPA hash 变化），其余 `preventDefault` 后转外部浏览器；**非 http(s) 协议直接丢弃**（不调 openExternal）。参考资料页有 `target="_blank"` 外链，不拦就弹出无地址栏的怪窗口 |
 | 导出下载（项目 zip / 小说文档 zip / 纯文本 TXT） | **零改动**：Electron 默认弹保存对话框（只有显式调 `setSavePath` 才会静默落盘）；三条导出共用同一 `<a download>` 管道，「目录选择」属未排期项（见 `backlog.md`） |
 | 不做 | 「在浏览器中打开」入口（web 能力由 CLI 形态承担）、API key 首配向导、托盘、多窗口、拖拽导入、`showDirectoryPicker`（Chromium 的 File System Access API 拿不到绝对路径，对「打开项目」无用） |
@@ -101,6 +101,20 @@
 **已知后果（有意，非缺陷）**：桌面断点 = `matchMedia("min-width: 1024px")`。默认窗口 1280px 下 125% 恰好 1024（仍桌形态），**150% 起 CSS 宽度 853 < 1024 ⇒ 三栏翻成窄屏抽屉形态**——与浏览器里按 `Ctrl+=` 的结果完全一致；窄屏形态本身全功能（抽屉 + 返回条已真机验证），不接受用「布局不许变」换掉 200% 可访问性。
 
 **不做**（有意）：浏览器形态拦键（原生页面缩放已覆盖）、随界面缩放调整画布 LOD、「快捷键」tab 显示当前比例（它是纯说明页）、常驻底栏百分比（见上表「可见性」的理由）。
+
+### 4.2 「关于」与版本更新说明（2026-11）
+
+「帮助 → 关于」是**桌面版唯一**的应用信息面：应用名 + 版本 + 最近若干版本的更新要点 + 桌面环境块 + 「完整更新日志」外链。**浏览器形态没有这个入口**（菜单是桌面专属），但内容与渲染都在渲染层（见下「内容通道」）。
+
+| 项 | 决定 | 理由 |
+| :--- | :--- | :--- |
+| 载体 | 应用内 `Dialog`（渲染层），**不用** `app.showAboutPanel()` | Electron 在 Windows 上的实现就是一只 Win32 消息框（`browser_win.cc` 的 `ShowAboutPanel`）：只认 `applicationName` / `applicationVersion` / `copyright` / `credits` 四个字段，纯文本、无链接、无滚动 ⇒ 承载不了更新要点。主流 Electron 应用同样自绘（VS Code 走应用内 HTML 对话框、Signal 走随包 `about.html` 独立窗口） |
+| 内容通道 | **构建期**把 `CHANGELOG.md` 最近 `ABOUT_RELEASE_NOTE_LIMIT` 段的 `### Highlights` 内联进 client 包（唯一解析点 = shared 的 `extractReleaseNotes`，由 client 的构建配置读仓库根文件后注入）；版本号与桌面环境块走 preload `getAboutInfo()` | 单一读取路径：dev 与打包同路，无 asar 新增资源、无「dev 态读仓库、打包态读 asar」的两条分叉。**版本号只有一个来源 = `app.getVersion()`**（与菜单里的 disabled 版本行同源），构建期**不注入**版本 ⇒ 两处不可能对不上 |
+| 版本范围 | 当前版本 + 之前最近 `ABOUT_RELEASE_NOTE_LIMIT` 个版本；当前版本默认展开、其余折叠；缺 `### Highlights` 的版本显示一行占位（不回落工程向正文） | 桌面更新天然跨版本（真机记录有 0.0.44 → 0.0.48 的连跳），只给当前版本会漏掉中间版本的要点；构建期多切几段是零运行时代价，且**不需要任何本地状态**（不做「已见版本」记忆） |
+| 文案来源 | `CHANGELOG.md` 每个版本段的说明节 `### Highlights`（3–5 条用户向短句）；同一段也是 GitHub Release 正文 | 单源：一条条目同时进 Release 页首屏与关于弹窗；工程向的 Added / Changed 正文不进用户视野。纪律写在 `CHANGELOG.md` 头部 |
+| 打开通道 | 菜单项 → `desktop:open-about` 推送 → 渲染层订阅后打开弹窗（同 `onZoomChanged` 的推送样板）；窗口未就绪时丢弃这一次点击 | 菜单是主进程自己的事，渲染层只是订阅者；不为此新增路由或 URL 状态 |
+| 更新提示联动 | 「新版本 vX 已下载」原生对话框三枚按钮：立即重启安装 / **查看更新说明** / 稍后（默认与 Esc 仍是「稍后」）；选「查看更新说明」→ 外部浏览器打开该 tag 的 Release 页 | 用户问「这次改了什么」的时刻就是这一刻；**不**把 feed 里的 HTML 转纯文本塞进消息框（长文案撑爆网格框），也**不**为此新增「已见版本」状态 |
+| 不做（有意） | 更新后首次启动自动弹 What's new、`app.showAboutPanel()`、关于里的版本历史搜索 / 过滤 / 复制诊断 | 自动弹需要本地「已见版本」状态，与「最近 N 版」列表重叠；原生面板见「载体」；其余是未被要求的能力（优先做成一行文本而不是控件） |
 
 ## 5. 打包与发布
 
@@ -140,11 +154,11 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 | :--- | :--- | :--- |
 | 检查时机 | 启动后异步一次（不阻塞窗口）+ 菜单「帮助 → 检查更新…」；**无定时器** | 关窗即退出、无托盘驻留，定时检查在真实使用里几乎不触发 |
 | 自动路径反馈 | 全静默；下载完成才弹原生对话框「立即重启安装 / 稍后」 | 网络抖动不该打扰写作；GUI 用户排障看日志 |
-| 手动路径反馈 | 必有应答且**只弹一个框**：已是最新 vX / 新版本已下载 + 安装按钮 / 检查失败（附日志路径）；仅当下载确实耗时（秒级判定窗口）时才先给一句「正在后台下载…」 | 用户主动点了却没反应 = 像坏了；反之弹两个框（「正在下载」+「已下载」）是 v0.0.44 真机实测的缺陷 |
+| 手动路径反馈 | 必有应答且**只弹一个框**：已是最新 vX / 新版本已下载 + 安装按钮（＋「查看更新说明」，见 §4.2）/ 检查失败（附日志路径）；仅当下载确实耗时（秒级判定窗口）时才先给一句「正在后台下载…」 | 用户主动点了却没反应 = 像坏了；反之弹两个框（「正在下载」+「已下载」）是 v0.0.44 真机实测的缺陷 |
 | 安装时机 | **只在用户确认后安装**（`autoInstallOnAppQuit = false`）；对话框默认按钮与 Esc 都是「稍后」 | 退出时静默替换撞上游 #7807（Windows 关机/注销杀掉安装器 ⇒ 卸载了没装回），这类故障用户自己修不了 |
 | 安装步骤 | 先 `await closeServer()`（收敛 WAL/备份调度，同「切换书库」姿势）→ `quitAndInstall(true, true)`（静默 + 装完拉起应用） | 不在退出中途丢数据；重启后端口与 `localStorage` 偏好不变 |
 | 差分更新 | 保持默认开启；要求**每个 Release 三资产齐全** | 零代码；缺旧版 blockmap 只损失那一次带宽（自动回退全量下载） |
-| 版本可见性 | 菜单「帮助」→ `AI Editor vX.Y.Z`（disabled） | 真机验证与用户排障的唯一抓手，且 **client 零改动** |
+| 版本可见性 | 菜单「帮助」两处：`AI Editor vX.Y.Z`（disabled，一眼可见）+「关于」（完整信息面，见 §4.2）。版本号两处同源 = `app.getVersion()` | 升级验证时不必点开弹窗就能确认版本；颜色 / 图标 / 环境信息进「关于」 |
 | 签名 | 仍不签名 | electron-updater 在 `app-update.yml` 无 `publisherName` 时**跳过** Authenticode 校验；强制签名的是 macOS，而 macOS 不出包 |
 
 **三条硬约定**：① 提示与安装只在 `update-downloaded` 之后（下载期间不打扰用户）；② 安装前必须先 `await closeServer()`——安装器要替换正在运行的程序文件；③ **手动检查期间对话框由手动流程独占**（`manualCheckInFlight`），事件路径不弹框——否则真机实测会出现「正在后台下载」+「已下载」两个框（差分 0 字节时几乎是瞬间叠在一起）。
@@ -161,7 +175,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 **网络路径（排障口径）**：更新请求走 **Electron 的 `net` 模块**（Chromium 网络栈，跟随系统代理），**不经过** server 侧安装的 undici dispatcher（那是 Node 出站 HTTP 的路径）——两者排障不能混为一谈。实测：网络直连 GitHub 不稳时，自动检查会静默失败（只落日志，见 `backlog.md`「自动检查失败对网络不稳的用户完全不可见」）。
 
-**不做**（有意）：设置页内嵌更新面板（要扩 `DesktopBridge` + client UI）、灰度 staging、macOS/Linux 自动更新、静默自动安装。延期项与触发条件见 `backlog.md`。
+**不做**（有意）：设置页内嵌更新面板（要扩 `DesktopBridge` + client UI）、**更新后首次启动自动弹 What's new**（要新增本地「已见版本」状态，与 §4.2 的「最近 N 版」列表重叠）、灰度 staging、macOS/Linux 自动更新、静默自动安装。延期项与触发条件见 `backlog.md`。
 
 ### 5.3 应用图标（2026-09 起有品牌图标）
 
@@ -188,6 +202,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 - 「通用」→「界面缩放」卡：`− \| N% \| +` 步进（端点置灰）+「恢复 100%」（已在 100% 时置灰）+ 一句说明；每次档位变化另弹一条 `key: "zoom"` 的 toast。读 / 设 / 收变更各一个 preload 能力，口径见 §4.1。
 - 书架页「打开其他路径」保留手输框，桌面版在其右侧多一个「浏览…」按钮（`button-default`）。
 - 设置页「快捷键」清单新增三条**桌面专属**的界面缩放条目（`Ctrl/Cmd + =` / `-` / `0`）：条目带 `desktopOnly`，渲染时按 `desktopBridge()` 非空过滤，浏览器形态不出现。键位判定在主进程，**渲染层不拦这三组键**（见 `§4.1`）。
+- 「关于」弹窗（见 §4.2）：外壳层订阅一条菜单推送即打开，内容 = 应用名 / 版本（来自 `getAboutInfo()`）/ 最近 N 段 `### Highlights`（构建期内联）/ 桌面环境块（Electron · Chromium · Node、书库位置、日志路径）/「完整更新日志」外链。**不在设置页给第二入口**，也不做「首次启动/更新后自动弹」——浏览器形态因此没有关于入口。契约见 `../ui/DESIGN.md` 的 `about-dialog`。
 
 以上都不新增视觉语言：复用 `card` / `caption-text` / `button-default` / `input`，见 `docs/ui/DESIGN.md`。
 

@@ -73,6 +73,7 @@ pnpm test:packed    # 一键串联（backlog #8 打包安装测试：tarball 安
 ```
 
 - **各包 `build` 先清自己的 `dist`**（`shared` / `tools` / `server` / `agent` / `db` / `desktop`，单行 `node -e "require('fs').rmSync('dist',{recursive:true,force:true})"`，不引 `rimraf`）：`tsc` 只覆盖不清理，源文件改名 / 删除后会留旧产物（如 `server/dist/decompose`），打进 `pnpm deploy` 的桌面包里变成幽灵模块。`client` 不需要——vite 的 `emptyOutDir` 已负责。
+- **client 构建读仓库根 `CHANGELOG.md`**（「关于」的更新要点在构建期内联，见 `50-desktop.md` §4.2）：`packages/client` 的构建配置在加载时切片最后 `ABOUT_RELEASE_NOTE_LIMIT` 段 → 注入 `__RELEASE_NOTES__`。因此 client **只能在 monorepo 内构建**（它是 private 包、本就不发布）；构建机必须检出仓库根（CI 与 `pnpm -r build` 天然满足）。文件缺失即构建失败是**有意**的——沉默产出空列表会让「关于」变成空白页而无人发现。
 
 ### 桌面版（electron-builder）
 

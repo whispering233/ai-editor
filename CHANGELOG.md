@@ -5,7 +5,9 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
-版本头只写 `## [vX.Y.Z] - <日期>`（不带主题后缀或子标题）；正文只写条目：标准节（`### Added` / `### Changed` / `### Fixed` / `### Removed` / `### Security`）加说明节（`### Note` / `### Breaking`），**不写摘要段**——它只会重述条目，并夹带测试计数、取证过程这类不进本文件的内容。本文件同时是 `release.yml` 建 GitHub Release 的正文来源，升级 / 迁移提醒要写进条目或说明节。
+版本头只写 `## [vX.Y.Z] - <日期>`（不带主题后缀或子标题）；正文只写条目：标准节（`### Added` / `### Changed` / `### Fixed` / `### Removed` / `### Security`）加说明节（`### Note` / `### Breaking` / `### Highlights`），**不写摘要段**——它只会重述条目，并夹带测试计数、取证过程这类不进本文件的内容。本文件同时是 `release.yml` 建 GitHub Release 的正文来源，升级 / 迁移提醒要写进条目或说明节。
+
+`### Highlights` 是**唯一面向用户**的说明节（3–5 条短句，写「用户能感知到什么」而不写实现手段，不重复下面的条目文字，因此不属于上面禁止的「摘要段」）。它同时是桌面版「帮助 → 关于」的数据源（构建期只取这一段，口径见 `docs/design/50-desktop.md` §4.2），**每版必写**；缺失不会报错，但用户会在关于页看到一行占位。
 
 ## [Unreleased]
 
