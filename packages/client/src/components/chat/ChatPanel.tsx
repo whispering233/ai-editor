@@ -21,6 +21,7 @@ import {
   DownOutlined,
   MessageOutlined,
   PlusOutlined,
+  ReloadOutlined,
   RightOutlined,
   ToolOutlined,
 } from "@ant-design/icons";
@@ -67,6 +68,7 @@ import { cn } from "../../lib/utils";
 import { skeletonClass } from "../../lib/styles";
 import { ConfirmDialog } from "../outline/dialogs";
 import { FieldError } from "@/components/ui/field-error";
+import { ErrorBanner } from "@/components/ui/error-banner";
 
 // ============ 文案映射（会话切换/提案卡/focus 小条） ============
 // 会话相对时间用 shared formatRelativeTime（Sidebar/Dashboard 同源；≥30 天回退绝对时间，非法输入原样返回）
@@ -334,12 +336,27 @@ function sessionTitle(session: ChatSessionSummary): string {
 }
 
 /**
- * 会话列表项（导出供渲染走查测试）：两行 = 标题 + 「条数 · 相对时间」；
- * sessions 为 null（未加载）/ 空数组（无历史）→ 单条禁用提示项（x Conversations 无空态样式）。
+ * 会话列表项（导出供渲染走查测试）：两行 = 标题 + 「条数 · 相对时间」。
+ * **失败不伪装成列表项**：`sessions === null` 同时意味着「未加载」与「加载失败」，
+ * 只能靠 store 的 `sessionsLoading` / `sessionsError` 区分；`loading` 优先（在途时不并发报失败）。
+ * 失败态由弹层内的 `ErrorBanner`（`onRetry` 就地重拉）承载，本函数返回**空数组**——
+ * 会话项只由真实会话构成，不造失败占位项。
+ * **占位项必须 `disabled`**：x `Conversations` 的 `menu` 是**整列表**属性（`Item.js` 只要
+ * `!disabled && menu` 就渲染触发器），非 `disabled` 占位项会白得一个「删除会话」菜单，
+ * 而它没有对应会话（`sessions?.find(...)` 落空 = 静默无操作）。
  */
-export function sessionItems(sessions: ChatSessionSummary[] | null): ConversationItemType[] {
+export function sessionItems(state: {
+  sessions: ChatSessionSummary[] | null;
+  loading: boolean;
+  error: string | null;
+}): ConversationItemType[] {
+  if (state.loading) {
+    return [{ key: SESSION_LOADING_ITEM_KEY, label: "正在加载会话…", disabled: true }];
+  }
+  if (state.error !== null) return [];
+  const sessions = state.sessions;
   if (sessions === null || sessions.length === 0) {
-    return [{ key: "__empty__", label: "暂无历史会话", disabled: true }];
+    return [{ key: SESSION_EMPTY_ITEM_KEY, label: "暂无历史会话", disabled: true }];
   }
   return sessions.map((ss) => ({
     key: ss.id,
@@ -356,6 +373,10 @@ export function sessionItems(sessions: ChatSessionSummary[] | null): Conversatio
 
 /** 会话项菜单唯一项 key（导出供测试断言） */
 export const MENU_KEY_DELETE_SESSION = "delete-session";
+
+/** 会话列表占位项 key：空态 / 加载中（哨兵值，不得与会话 id 撞——会话 id 是不透明值） */
+export const SESSION_EMPTY_ITEM_KEY = "__empty__";
+export const SESSION_LOADING_ITEM_KEY = "__loading__";
 
 /**
  * 会话项操作菜单（DESIGN.md `chat-session-item-menu`；导出供渲染走查测试）：
@@ -396,6 +417,9 @@ function SessionTitleBar({
   reserveShellToggle?: boolean;
 }) {
   const sessions = useChatStore((s) => s.sessions);
+  const sessionsLoading = useChatStore((s) => s.sessionsLoading);
+  const sessionsError = useChatStore((s) => s.sessionsError);
+  const loadSessions = useChatStore((s) => s.loadSessions);
   const currentSessionId = useChatStore((s) => s.currentSessionId);
   const setCurrentSession = useChatStore((s) => s.setCurrentSession);
   const newSession = useChatStore((s) => s.newSession);
@@ -409,7 +433,10 @@ function SessionTitleBar({
   /** 待删除会话（非 null 时渲染二次确认对话框） */
   const [deleteTarget, setDeleteTarget] = useState<ChatSessionSummary | null>(null);
 
-  const conversationItems = useMemo(() => sessionItems(sessions), [sessions]);
+  const conversationItems = useMemo(
+    () => sessionItems({ sessions, loading: sessionsLoading, error: sessionsError }),
+    [sessions, sessionsLoading, sessionsError],
+  );
   // 菜单由每项自行渲染（键由项回调透传）；菜单项按 streaming 禁用（服务端 409 兼底）
   const itemMenu = useMemo(
     () =>
@@ -440,20 +467,31 @@ function SessionTitleBar({
         // 后弹层根只剩定位（背景透明、padding 0），故按 `ui/context-menu.tsx` 的同一套自绘浮层类补上
         // （bg-popover / shadow-md / ring-1 = DESIGN.md `dropdown-panel`：canvas 面 + 1px hairline + 仅浮层才有的阴影）
         popupRender={() => (
-          <Conversations
-            items={conversationItems}
-            activeKey={currentSessionId ?? undefined}
-            onActiveChange={(key) => {
-              setCurrentSession(key);
-              setOpen(false);
-            }}
-            menu={itemMenu}
-            classNames={{ root: "rounded-lg bg-popover shadow-md ring-1 ring-foreground/10" }}
-            styles={{
-              root: { width: 320, maxHeight: 320 },
-              item: { height: "auto", minHeight: 40, paddingBlock: 6 },
-            }}
-          />
+          <div className="flex flex-col gap-2">
+            <Conversations
+              items={conversationItems}
+              activeKey={currentSessionId ?? undefined}
+              onActiveChange={(key) => {
+                setCurrentSession(key);
+                setOpen(false);
+              }}
+              menu={itemMenu}
+              classNames={{ root: "rounded-lg bg-popover shadow-md ring-1 ring-foreground/10" }}
+              styles={{
+                root: { width: 320, maxHeight: 320 },
+                item: { height: "auto", minHeight: 40, paddingBlock: 6 },
+              }}
+            />
+            {/* 失败面：错误条（唯一 primitive，键盘可达的真按钮）落在弹层内，不造失败占位项 */}
+            {sessionsError !== null && (
+              <ErrorBanner
+                layout="row"
+                className="mx-2 mb-2"
+                message="会话列表加载失败"
+                onRetry={() => void loadSessions()}
+              />
+            )}
+          </div>
         )}
       >
         <Button size="small" disabled={disabled} className="max-w-44 min-w-0">
@@ -473,6 +511,19 @@ function SessionTitleBar({
         title="新会话"
         icon={<PlusOutlined />}
       />
+      {/* 会话列表加载失败才现的重试钮（弹层未打开也能重试；项目未打开 / 在途重拉时 disabled） */}
+      {sessionsError !== null && (
+        <Button
+          color="default" variant="text"
+          size="small"
+          className="shrink-0"
+          disabled={disabled || sessionsLoading}
+          onClick={() => void loadSessions()}
+          aria-label="重新加载会话列表"
+          title="重新加载会话列表"
+          icon={<ReloadOutlined />}
+        />
+      )}
       {onClose && (
         <Button
           color="default" variant="text"

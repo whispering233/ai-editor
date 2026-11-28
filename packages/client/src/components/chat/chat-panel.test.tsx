@@ -64,6 +64,8 @@ import {
   PROPOSAL_TYPE_LABELS,
   ProposalCardView,
   ProposalRow,
+  SESSION_EMPTY_ITEM_KEY,
+  SESSION_LOADING_ITEM_KEY,
   STICK_BOTTOM_THRESHOLD_PX,
   StatusNote,
   ThinkingBlock,
@@ -352,25 +354,70 @@ describe("ChatPanel 挂载渲染冒烟（SSR 初始态：zustand v5 getServerSna
 
   // 会话列表项（用户反馈 #3#4）：结构层纯函数走查——弹层内容在 Dropdown 弹层里，SSR 渲染不到
   // （rc-trigger 不开就不渲染浮层），故把项构造抽成 sessionItems 直测。
+  // 入参 = store 三字段：`sessions === null` 同时意味着「未加载」与「加载失败」，不能并成一句。
+  /** 会话列表有数据时的基准入参（三态字段取「已加载好」） */
+  const loaded = (sessions: ChatSessionSummary[] | null) =>
+    ({ sessions, loading: false, error: null }) as const;
+
   it("sessionItems：无历史/null → 单条禁用提示项", () => {
-    for (const input of [null, []]) {
+    for (const input of [loaded(null), loaded([])]) {
       const items = sessionItems(input);
       expect(items).toHaveLength(1);
-      expect(items[0]).toMatchObject({ key: "__empty__", disabled: true, label: "暂无历史会话" });
+      expect(items[0]).toMatchObject({
+        key: SESSION_EMPTY_ITEM_KEY,
+        disabled: true,
+        label: "暂无历史会话",
+      });
     }
+  });
+
+  it("sessionItems：加载中 / 无历史两项都 disabled（占位项不得获得会话菜单），文案互不相同", () => {
+    const loading = sessionItems({ sessions: null, loading: true, error: null });
+    const empty = sessionItems(loaded([]));
+    expect(loading).toHaveLength(1);
+    expect(empty).toHaveLength(1);
+    expect(loading[0]).toMatchObject({ key: SESSION_LOADING_ITEM_KEY, disabled: true });
+    expect(empty[0]).toMatchObject({ key: SESSION_EMPTY_ITEM_KEY, disabled: true });
+    expect(loading[0].label).toBe("正在加载会话…");
+    expect(empty[0].label).toBe("暂无历史会话");
+    expect(loading[0].label).not.toBe(empty[0].label);
+  });
+
+  it("sessionItems：失败不造列表项（空数组）——会话项只由真实会话构成", () => {
+    // 失败面 = 弹层内的 `ErrorBanner`（接线由 chat-panel-wiring.test.ts 守）
+    expect(
+      sessionItems({ sessions: null, loading: false, error: "CLIENT_NETWORK_ERROR" }),
+    ).toEqual([]);
+    // 失败且盘上已有列表时同样不出项（不拿旧列表冒充当前态）
+    expect(
+      sessionItems({ sessions: [sampleSession], loading: false, error: "CLIENT_NETWORK_ERROR" }),
+    ).toEqual([]);
+  });
+
+  it("sessionItems：失败态不产生「暂无历史会话」（失败 ≠ 没有内容）", () => {
+    const failed = sessionItems({ sessions: null, loading: false, error: "CLIENT_NETWORK_ERROR" });
+    const empty = sessionItems(loaded([]));
+    expect(failed.length).toBe(0);
+    expect(JSON.stringify(failed)).not.toContain("暂无历史会话");
+    expect(JSON.stringify(empty)).toContain("暂无历史会话");
+  });
+
+  it("sessionItems：在途时只说「加载中」，不同时报失败（loading 优先于 error）", () => {
+    const items = sessionItems({ sessions: null, loading: true, error: "CLIENT_NETWORK_ERROR" });
+    expect(items[0]).toMatchObject({ key: SESSION_LOADING_ITEM_KEY });
   });
 
   it("sessionItems：每会话一项（key = 会话 id），label 两行（标题 + 条数 · 相对时间）", () => {
     // SSR 会在相邻文本节点间插 `<!-- -->`（messageCount 与「 条 · 」是两个节点）——归一后再断言
     const textOf = (node: ReactNode) =>
       renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
-    const items = sessionItems([sampleSession]);
+    const items = sessionItems(loaded([sampleSession]));
     expect(items.map((i) => i.key)).toEqual(["sess-1"]);
     const html = textOf((items[0] as { label: ReactNode }).label);
     expect(html).toContain("帮我梳理第三章的冲突"); // 摘要行（截断靠 CSS）
     expect(html).toContain("3 条"); // 元信息行
     // 空摘要会话不得渲染出空白项（退「（空会话）」）
-    const blank = sessionItems([{ ...sampleSession, lastMessage: "" }]);
+    const blank = sessionItems(loaded([{ ...sampleSession, lastMessage: "" }]));
     expect(textOf((blank[0] as { label: ReactNode }).label)).toContain("（空会话）");
   });
 
@@ -378,19 +425,19 @@ describe("ChatPanel 挂载渲染冒烟（SSR 初始态：zustand v5 getServerSna
   it("sessionItems：有 name 时显示会话名（不回退被截断的原文）；无 name 仍显示摘要", () => {
     const textOf = (node: ReactNode) =>
       renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
-    const named = sessionItems([{ ...sampleSession, name: "《测试书》讨论" }]);
+    const named = sessionItems(loaded([{ ...sampleSession, name: "《测试书》讨论" }]));
     const namedHtml = textOf((named[0] as { label: ReactNode }).label);
     expect(namedHtml).toContain("《测试书》讨论");
     expect(namedHtml).not.toContain("帮我梳理第三章的冲突");
     // 空 name 不得渲染成空标题（退 lastMessage，再退「（空会话）」）
-    const emptyName = sessionItems([{ ...sampleSession, name: "", lastMessage: "" }]);
+    const emptyName = sessionItems(loaded([{ ...sampleSession, name: "", lastMessage: "" }]));
     expect(textOf((emptyName[0] as { label: ReactNode }).label)).toContain("（空会话）");
   });
 
   it("sessionItems：每项只有标题 + 元信息两行（不挂类型徽标）", () => {
     const textOf = (node: ReactNode) =>
       renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
-    const out = textOf((sessionItems([sampleSession])[0] as { label: ReactNode }).label);
+    const out = textOf((sessionItems(loaded([sampleSession]))[0] as { label: ReactNode }).label);
     expect(out).not.toContain("border-type-badge-border"); // 无 TypeChip（描边式类型徽标）
   });
 });

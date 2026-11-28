@@ -67,6 +67,7 @@ import {
   expandDependencyChain,
   filterWrittenUnresolved,
   groupHooksByStatus,
+  hookPanelWrittenState,
   involvesNames,
   relationsOfType,
   runAbandonWrite,
@@ -122,8 +123,15 @@ export default function HookPanel() {
   /** 全量 depends_on 边（GET /relation 一次拉全；行内「依赖:」与依赖者计数用；失败不阻塞列表） */
   const [depEdges, setDepEdges] = useState<RelationSummaryItem[]>([]);
   const [depEdgesFailed, setDepEdgesFailed] = useState(false);
-  /** 「已写未回收」伏笔（服务端已判定；行标记 + 筛选的数据源；失败静默 = 无标记、不影响列表） */
+  /**
+   * 「已写未回收」伏笔（服务端已判定；行标记 + 筛选的数据源）。
+   * **失败不清空**：保留上一次成功的数据，否则行内徽标会在一次网络抖动后凭空消失；
+   * 失败态另由 `writtenUnresolvedFailed` 承载（筛选开启时列表区给错误条 + 重试）。
+   */
   const [writtenUnresolved, setWrittenUnresolved] = useState<WrittenUnresolvedHookItem[]>([]);
+  const [writtenUnresolvedFailed, setWrittenUnresolvedFailed] = useState(false);
+  /** 「已写未回收」单独的重试信号（只重拉这一个端点，不动列表 / 依赖边） */
+  const [writtenRetryTick, setWrittenRetryTick] = useState(0);
   /** 只看已写未回收（组件态：不写 localStorage、不进 URL，刷新即清） */
   const [onlyWrittenUnresolved, setOnlyWrittenUnresolved] = useState(false);
 
@@ -167,6 +175,12 @@ export default function HookPanel() {
       ? null
       : filterWrittenUnresolved(items, writtenUnresolvedById, onlyWrittenUnresolved);
   const groups: HookGroups | null = visibleItems === null ? null : groupHooksByStatus(visibleItems);
+  // 只过滤镜列表区的三态（判定单源 = hookPanelWrittenState）：失败 ≠ 没有命中
+  const writtenState = hookPanelWrittenState({
+    failed: writtenUnresolvedFailed,
+    enabled: onlyWrittenUnresolved,
+    count: visibleItems?.length ?? 0,
+  });
 
   // 列表加载（reloadTick 驱动重试/刷新；卸载或重载丢弃过期响应）
   useEffect(() => {
@@ -197,18 +211,29 @@ export default function HookPanel() {
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
-    // 「已写未回收」（行标记 + 筛选）：失败静默降级为无命中，不拦列表
-    void getWrittenUnresolvedHooks()
-      .then((res) => {
-        if (!cancelled) setWrittenUnresolved(res.items);
-      })
-      .catch(() => {
-        if (!cancelled) setWrittenUnresolved([]);
-      });
     return () => {
       cancelled = true;
     };
   }, [reloadTick]);
+
+  // 「已写未回收」（行标记 + 筛选）：独立 effect —— 列表刷新与失败重试共用这一条链路，
+  // 重试只重拉本端点（`writtenRetryTick`），不连带重拉列表 / 依赖边
+  useEffect(() => {
+    let cancelled = false;
+    void getWrittenUnresolvedHooks()
+      .then((res) => {
+        if (cancelled) return;
+        setWrittenUnresolved(res.items);
+        setWrittenUnresolvedFailed(false);
+      })
+      .catch(() => {
+        // 失败只置标记：数据保留上一次成功的结果（清空 = 行内徽标静默消失）
+        if (!cancelled) setWrittenUnresolvedFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadTick, writtenRetryTick]);
 
   // 大纲未加载时兜底拉取（新建/面板节点选择器依赖；项目打开时已加载，防御直达路由场景）
   useEffect(() => {
@@ -526,12 +551,19 @@ export default function HookPanel() {
         </EmptyState>
       )}
 
+      {/* 筛选开启且检测失败：错误条 + 重试（只重拉这一个端点），**不渲染「没有命中」**
+          ——失败与「真的没命中」是两件事；列表区沿用上一次成功的数据（不凭空清空） */}
+      {writtenState === "error" && (
+        <ErrorBanner
+          className="mb-3"
+          layout="row"
+          message="已写未回收检测失败"
+          onRetry={() => setWrittenRetryTick((t) => t + 1)}
+        />
+      )}
+
       {/* 筛选无命中（组件态筛掉全部命中；分组卡照旧显示，只加一句提示 + 清筛入口） */}
-      {onlyWrittenUnresolved &&
-        items !== null &&
-        items.length > 0 &&
-        visibleItems !== null &&
-        visibleItems.length === 0 && (
+      {writtenState === "empty" && items !== null && items.length > 0 && (
         <div className="mb-3 flex items-center gap-2 text-sm text-muted-foreground">
           <span>没有命中「{WRITTEN_UNRESOLVED_LABEL}」的伏笔。</span>
           <Button size="small" onClick={() => setOnlyWrittenUnresolved(false)}>

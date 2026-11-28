@@ -66,6 +66,24 @@ export function filterWrittenUnresolved(
   return only ? items.filter((item) => byHookId.has(item.id)) : [...items];
 }
 
+/**
+ * 「只看已写未回收」列表区的三态（页面渲染单源，避免各写一份三元）：
+ * - `error` = 筛选已开启**且**检测端点失败——**失败不是空集合**，`count` 此时可能为 0
+ *   （从未成功过）也可能大于 0（保留上一次成功的数据），两种都只能说「检测失败」。
+ * - `empty` = 没有命中（`count === 0`）。
+ * - `list` = 有命中。
+ * 筛选未开启时检测失败不影响本页列表（行内徽标静默不可用即可），故 `enabled = false` 恒不报 `error`。
+ */
+export function hookPanelWrittenState(input: {
+  failed: boolean;
+  enabled: boolean;
+  count: number;
+}): "error" | "empty" | "list" {
+  if (input.enabled && input.failed) return "error";
+  if (input.count === 0) return "empty";
+  return "list";
+}
+
 // ============ 关系解析（depends_on：source 依赖 target——「B 依赖 A 先解开」） ============
 
 /** 按关系类型过滤（详情 relations 分区：plants/advances/resolves/depends_on/involves） */

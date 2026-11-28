@@ -27,6 +27,7 @@ import {
   filterWrittenUnresolved,
   groupHooksByStatus,
   hookGroupOf,
+  hookPanelWrittenState,
   involvesNames,
   lastChapterNode,
   runAbandonWrite,
@@ -575,5 +576,22 @@ describe("已写未回收（行标记 + 「只看已写未回收」筛选的取�
   it("筛选开但无命中：空列表（页面给「没有命中」提示，不是整页空态）", () => {
     expect(filterWrittenUnresolved(items, writtenUnresolvedByHookId([]), true)).toEqual([]);
     expect(filterWrittenUnresolved([], writtenUnresolvedByHookId(written), true)).toEqual([]);
+  });
+});
+
+describe("hookPanelWrittenState（只看已写未回收的列表区三态真值表）", () => {
+  it("筛选开 + 检测失败：恒为 error（无论命中与否——失败不是空集合）", () => {
+    expect(hookPanelWrittenState({ failed: true, enabled: true, count: 0 })).toBe("error");
+    expect(hookPanelWrittenState({ failed: true, enabled: true, count: 3 })).toBe("error");
+  });
+
+  it("筛选开 + 检测成功：0 命中 = empty，有命中 = list", () => {
+    expect(hookPanelWrittenState({ failed: false, enabled: true, count: 0 })).toBe("empty");
+    expect(hookPanelWrittenState({ failed: false, enabled: true, count: 2 })).toBe("list");
+  });
+
+  it("筛选关：不报 error（行内徽标静默不可用即可，不拦列表）", () => {
+    expect(hookPanelWrittenState({ failed: true, enabled: false, count: 0 })).toBe("empty");
+    expect(hookPanelWrittenState({ failed: true, enabled: false, count: 5 })).toBe("list");
   });
 });

@@ -38,13 +38,14 @@
 
 **改动**
 
-- `ChatPanel.tsx`：`sessionItems` 收 `{ sessions, loading, error }`——**同时在同卡迁移 `chat-panel.test.tsx` 的 6 处直调**（`:357/367/373/381/386/393`）。三态：`loading` → 「正在加载会话…」disabled；`error` → 「会话列表加载失败」**可点重试**（不 disabled，`onClick` 调 `loadSessions`）；`empty` → 现有禁用项。`SessionTitleBar` 从 store 取 `sessionsLoading` / `sessionsError`。
+- `ChatPanel.tsx`：`sessionItems` 收 `{ sessions, loading, error }`——**同时在同卡迁移 `chat-panel.test.tsx` 的 6 处直调**（`:357/367/373/381/386/393`）。**失败不伪装成列表项**（会话项只由真实会话构成）：`loading` → 「正在加载会话…」disabled；`empty` → 现有禁用项；`error` → **空数组**，失败面改由弹层内的 `ErrorBanner layout="row"` 承载（`message="会话列表加载失败"` + `onRetry` 就地 `loadSessions`）——**占位项必须 `disabled`**（x 的 `menu` 是整列表属性，非 `disabled` 项会白得「删除会话」触发器，见 `DESIGN.md` `chat-session-item-menu`）。`SessionTitleBar` 从 store 取 `sessionsLoading` / `sessionsError`，标题行刷新钮渲染条件仍是失败态并补 `disabled={disabled || sessionsLoading}`。
 - `HookPanel.tsx`：加 `writtenUnresolvedFailed`；**失败时保留上一次成功的数据**（不清空 → 行内徽标不会凭空消失），筛选开启且失败时列表区给 `ErrorBanner layout="row"` + 重试，不渲染「没有命中」。
 - 失败态判定抽纯函数（`hookPanelWrittenState({ failed, enabled, items })`），便于无 jsdom 断言。
 
 **判据**
 
-- `sessionItems` 三态断言 ≥4 条（loading / error / empty 三种文案互不相同 + error 项可点）。
+- `sessionItems` 断言 ≥3 条：`sessionItems({error})` = 空数组（失败态不产生「暂无历史会话」）+ loading / empty 两项仍 `disabled` 且文案不同。
+- 新增 `chat-panel-wiring.test.ts`（源码扫描）：`onActiveChange` 不再出现失败项哨兵常量、`popupRender` 区间内有 `sessionsError !== null` → `<ErrorBanner` → `onRetry={() => void loadSessions()}`、标题行刷新钮含 `aria-label="重新加载会话列表"` 与 `disabled={disabled || sessionsLoading}`、该哨兵常量全仓 0 命中。
 - `hookPanelWrittenState` 真值表含「failed 且集合为空 ≠ empty」。
 - 源码扫描：`HookPanel.tsx` 不得再出现 `.catch(() => setWrittenUnresolved([]))`。
 - 全量测试绿。
