@@ -29,7 +29,7 @@ import type {
   OutlineFileNode,
   OutlineFileTree,
 } from "@whispering233/ai-editor-shared";
-import { CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, SCHEMA_VERSION } from "@whispering233/ai-editor-shared";
+import { CHAPTER_FUNCTIONS, CHAPTER_TENSIONS } from "@whispering233/ai-editor-shared";
 import {
   type Db,
   closeDatabase,
@@ -40,6 +40,7 @@ import {
   insertDeductionRound,
   openDatabase,
   readOutlineFile,
+  SCHEMA_VERSION,
   setSelectedCandidate,
   setUserVersion,
   writeOutlineFile,
