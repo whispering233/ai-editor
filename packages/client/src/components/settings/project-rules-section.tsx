@@ -110,9 +110,7 @@ export function ProjectRulesSection() {
       <p className="mb-2 text-xs text-muted-foreground">
         可直接在文件管理器中编辑 AGENTS.md（外部修改后此处会提示刷新/重新加载）
       </p>
-      {externalModified && (
-        <p className="mb-2 text-sm text-destructive">文件已被外部修改，请刷新/重新加载</p>
-      )}
+      {externalModified && <SaveError className="mb-2">文件已被外部修改，请刷新/重新加载</SaveError>}
       <Input.TextArea
         value={agentsContent}
         onChange={(e) => setAgentsContent(e.target.value)}

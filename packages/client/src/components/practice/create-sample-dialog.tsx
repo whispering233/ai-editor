@@ -28,6 +28,7 @@ import {
 import { ApiError, createPracticeSample } from "../../lib/api";
 import { readTextFile } from "../../lib/document-io";
 import { useUiStore } from "../../stores/ui";
+import { FieldError } from "../ui/field-error";
 import {
   Dialog,
   DialogContent,
@@ -45,8 +46,6 @@ const FIELD_CLASS = "flex flex-col gap-1";
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
 /** 字段说明 / 上限提示（caption 档） */
 const FIELD_HINT_CLASS = "text-xs text-muted-foreground";
-/** 内联错误（含服务端 message 透传） */
-const FIELD_ERROR_CLASS = "text-xs text-destructive";
 
 /** 文件名去掉扩展名 = 片段说明的预填值（超上限按上限裁——控件侧同样以它 `maxLength`） */
 export function sampleExcerptLabelFromFileName(fileName: string): string {
@@ -153,16 +152,16 @@ export function CreateSampleFormBody({
           onChange={(e) => onTextChange(e.target.value)}
         />
         {textError !== null ? (
-          <p className={FIELD_ERROR_CLASS}>{textError}</p>
+          <FieldError>{textError}</FieldError>
         ) : importError !== null ? (
-          <p className={FIELD_ERROR_CLASS}>{importError}</p>
+          <FieldError>{importError}</FieldError>
         ) : (
           // 上限提示：数字由常量插值（数值单源，禁复述）
           <p className={FIELD_HINT_CLASS}>最多 {MAX_PRACTICE_SAMPLE_CHARS} 字</p>
         )}
       </div>
 
-      {submitError !== null && <p className={FIELD_ERROR_CLASS}>{submitError}</p>}
+      {submitError !== null && <p className="text-xs text-error-text">{submitError}</p>}
 
       <DialogFooter>
         <Button onClick={onCancel} disabled={submitting}>

@@ -39,6 +39,7 @@ import {
 } from "../../lib/panel-tree";
 import { ConfirmDialog } from "../outline/dialogs";
 import { DropIndicator } from "../ui/drop-indicator";
+import { FieldError } from "../ui/field-error";
 import { cn } from "../../lib/utils";
 import { useUiStore } from "../../stores/ui";
 /** 叶子值 → 输入框文本（空值 → 空串 = 空输入框；不给 `—` 占位符——占位符会被误读为已有值） */
@@ -500,7 +501,9 @@ function PanelRows({
                     }}
                   />
                   {editing.draft.trim() === "" && (
-                    <span className="shrink-0 text-xs text-destructive">名字不能为空</span>
+                    <FieldError as="span" className="shrink-0">
+                      名字不能为空
+                    </FieldError>
                   )}
                 </>
               ) : (

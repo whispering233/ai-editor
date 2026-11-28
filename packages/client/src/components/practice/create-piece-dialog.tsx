@@ -21,6 +21,7 @@ import {
 } from "@whispering233/ai-editor-shared";
 import { ApiError, createPracticePiece } from "../../lib/api";
 import { useUiStore } from "../../stores/ui";
+import { FieldError } from "../ui/field-error";
 import {
   Dialog,
   DialogContent,
@@ -35,8 +36,6 @@ const FIELD_CLASS = "flex flex-col gap-1";
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
 /** 字段说明 / 上限提示（caption 档） */
 const FIELD_HINT_CLASS = "text-xs text-muted-foreground";
-/** 内联错误（含服务端 message 透传） */
-const FIELD_ERROR_CLASS = "text-xs text-destructive";
 
 export interface CreatePieceFormBodyProps {
   topic: string;
@@ -74,7 +73,7 @@ export function CreatePieceFormBody({
           placeholder={`如：写一段雨夜的告别（最多 ${MAX_PRACTICE_TOPIC_CHARS} 字）`}
           onChange={(e) => onTopicChange(e.target.value)}
         />
-        {topicError !== null && <p className={FIELD_ERROR_CLASS}>{topicError}</p>}
+        {topicError !== null && <FieldError>{topicError}</FieldError>}
       </div>
 
       <div className={FIELD_CLASS}>
@@ -91,7 +90,7 @@ export function CreatePieceFormBody({
         <p className={FIELD_HINT_CLASS}>最多 {MAX_PRACTICE_BRIEF_CHARS} 字</p>
       </div>
 
-      {submitError !== null && <p className={FIELD_ERROR_CLASS}>{submitError}</p>}
+      {submitError !== null && <p className="text-xs text-error-text">{submitError}</p>}
 
       <DialogFooter>
         <Button onClick={onCancel} disabled={submitting}>

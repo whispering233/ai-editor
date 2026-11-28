@@ -74,7 +74,7 @@ export function CloudRemoteBooksView({
 
       {loadError !== null ? (
         <div className="flex flex-col gap-2">
-          <p className="text-sm break-all text-destructive">{loadError}</p>
+          <p className="text-sm break-all text-error-text">{loadError}</p>
           <div className="flex gap-2">
             <Button size="small" onClick={onRetry}>
               重试
@@ -125,7 +125,7 @@ export function CloudRemoteBooksView({
         </ul>
       )}
 
-      {importError !== null && <p className="text-sm break-all text-destructive">{importError}</p>}
+      {importError !== null && <p className="text-sm break-all text-error-text">{importError}</p>}
 
       <DialogFooter>
         <Button onClick={onClose} disabled={importingDir !== null}>

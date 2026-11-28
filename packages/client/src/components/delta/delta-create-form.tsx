@@ -234,7 +234,7 @@ export function DeltaCreateForm({
           {targetType === "" ? (
             <p className="py-1 text-xs text-muted-foreground">请先选择目标类型</p>
           ) : entityListError !== null ? (
-            <div className="flex items-center gap-2 text-xs text-destructive">
+            <div className="flex items-center gap-2 text-xs text-error-text">
               <span>
                 {entityListError === CLIENT_NETWORK_ERROR
                   ? "无法连接服务，请确认 ai-editor 服务已启动"

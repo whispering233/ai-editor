@@ -205,7 +205,7 @@ export function CloudBackupPanel() {
         )}
         {/* 测试连接失败的**完整**文案（可换行；toast 里长文案会被截断，用户反馈过） */}
         {testError !== null && (
-          <p className="mt-2 break-all text-xs text-destructive">测试连接失败：{testError}</p>
+          <p className="mt-2 break-all text-xs text-error-text">测试连接失败：{testError}</p>
         )}
         {configured && (
           <p className="mt-2 text-xs text-muted-foreground">

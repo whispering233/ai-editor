@@ -667,7 +667,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               新建
             </Button>
           </div>
-          {bookError && <p className="text-left text-sm text-destructive">{bookError}</p>}
+          {bookError && <p className="text-left text-sm text-error-text">{bookError}</p>}
         </form>
       );
     }
@@ -784,7 +784,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         )}
 
         {/* 打开失败：两分区的行共用同一反馈位（点练习区的行失败也显示在这里） */}
-        {bookOpenError !== null && <p className="mt-3 text-sm text-destructive">{bookOpenError}</p>}
+        {bookOpenError !== null && <p className="mt-3 text-sm text-error-text">{bookOpenError}</p>}
 
         {/* 分区 1：小说（原书架主页内容与行为不变） */}
         <section className="mt-6">
@@ -1195,7 +1195,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               </div>
               {/* 单区块失败：区块内「加载失败 [重试]」，已成功的计数照常展示（不阻塞整体） */}
               {entitiesError !== null && (
-                <div className="mt-2 flex items-center gap-2 text-xs text-destructive">
+                <div className="mt-2 flex items-center gap-2 text-xs text-error-text">
                   {entitiesError}
                   <Button size="small" onClick={() => setEntitiesTick((t) => t + 1)}>
                     重试

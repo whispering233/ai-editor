@@ -681,7 +681,7 @@ export default function HookPanel() {
             <DialogTitle>伏笔详情</DialogTitle>
           </DialogHeader>
           {detailLoading && <p className="py-4 text-sm text-muted-foreground">加载中…</p>}
-          {detailError && <p className="py-4 text-sm text-destructive">{detailError}</p>}
+          {detailError && <p className="py-4 text-sm text-error-text">{detailError}</p>}
           {detailTarget && <HookDetailView detail={detailTarget} />}
           <DialogFooter>
             <Button onClick={() => setDetailTarget(null)}>关闭</Button>
@@ -945,7 +945,7 @@ export function HookGroupSection({
                   <p className="mt-0.5 text-xs text-muted-foreground">依赖链展开中…</p>
                 )}
                 {chain?.status === "error" && (
-                  <p className="mt-0.5 text-xs text-destructive">依赖链加载失败</p>
+                  <p className="mt-0.5 text-xs text-error-text">依赖链加载失败</p>
                 )}
                 {chain?.status === "ready" && chain.nodes.length > 1 && (
                   <ul className="mt-1 space-y-0.5 border-l border-border pl-2">

@@ -49,6 +49,7 @@ import { RowContextMenu } from "../components/entity/row-context-menu";
 import { RelationsView } from "../components/entity/relations-view";
 import { SuggestionDatalist, uniqueStrings } from "../components/ui/suggestion-datalist";
 import { EmptyState } from "../components/ui/empty-state";
+import { SaveError } from "../components/ui/save-error";
 
 // 注：TYPE_LABEL.reference 已随T3 移除——实体二级 tab 不再渲染参考资料
 //（独立中栏 tab #/references，旧路由重定向）。
@@ -387,7 +388,7 @@ export default function EntityList({ type }: { type: string }) {
                   创建
                 </Button>
               </div>
-              {createError && <p className="w-full text-sm text-destructive">{createError}</p>}
+              {createError && <SaveError className="w-full">{createError}</SaveError>}
             </form>
           )}
 

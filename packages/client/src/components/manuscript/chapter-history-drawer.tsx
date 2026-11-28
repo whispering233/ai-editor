@@ -209,7 +209,7 @@ export function ChapterHistoryDrawer({
     >
       {/* 失败可见（不静默）：列表 / 预览 / 恢复三种失败共用这一行文案 */}
       {error !== null && (
-        <p className="mb-3 rounded-md border border-border px-3 py-2 text-xs text-destructive">
+        <p className="mb-3 rounded-md border border-border px-3 py-2 text-xs text-error-text">
           {error}
         </p>
       )}

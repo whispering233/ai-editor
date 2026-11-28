@@ -62,7 +62,7 @@ export function NodeDeltaList({
 
       {/* 错误态：防御分支（当前不返回 404——缺失即空态；节点已 purge / 网络失败 → 行内提示 + 重试） */}
       {error !== null && (
-        <div className="flex items-center gap-2 text-xs text-destructive">
+        <div className="flex items-center gap-2 text-xs text-error-text">
           <span>
             {error === "OUTLINE_NODE_NOT_FOUND"
               ? "节点不存在（可能已被删除），变更记录不可用"

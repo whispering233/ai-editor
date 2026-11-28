@@ -42,6 +42,7 @@ import { TypeChip } from "@/components/ui/tag-chip";
 import { TagsEditor } from "@/components/ui/tags-editor";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { SectionCard } from "@/components/ui/section-card";
+import { SaveError } from "@/components/ui/save-error";
 import { ApiError, updateOutlineNode, type UpdateOutlineBody } from "../lib/api";
 import { diffData } from "../lib/entity-detail";
 import {
@@ -487,7 +488,7 @@ export default function OutlineDetail({
                   </div>
                 ))}
               </div>
-              {saveError && <p className="mt-3 text-sm text-destructive">{saveError}</p>}
+              {saveError && <SaveError className="mt-3">{saveError}</SaveError>}
             </SectionCard>
 
             {/* 变更记录（S5.4 行内面板逻辑迁入；「+ 新建变更」S12.3：内联表单 + 成功后重拉列表）

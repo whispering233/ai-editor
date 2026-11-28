@@ -11,9 +11,9 @@
 // 4. ad-hoc-font-size   字号只有四档（20/16/14/12），手写 px/rem 字号禁
 // 5. primary-bg-token   `colorPrimaryBg` 一类「主色浅底」在深墨 seed 下派生成中灰，禁作底色
 // 6. dropdown-menu-selectable  调用点不得另起一套下拉选中态（`selectable` 命中）
-// 另 8 条独立守卫（不在 `RULES` 表内，写法各异）：antd-root-override / cssvar-scope /
+// 另 10 条独立守卫（不在 `RULES` 表内，写法各异）：antd-root-override / cssvar-scope /
 // no-dynamic-class / button-variant-color / danger-color-variant / dead-token /
-// error-banner-shell / dialog-width-prop。
+// error-banner-shell / dialog-width-prop / unsaved-guard-shell / error-text-shell。
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -204,6 +204,51 @@ const ERROR_BANNER_ALLOW = [
   "components/feedback/FeedbackHost.tsx",
   "components/delta/compute-preview.tsx",
 ];
+
+/** 错误文案色（`DESIGN.md` §Colors「交互与语义」Error text）：`--error-text` 只覆盖**裸底**上的错误文字
+ * （白 / 灰面 / 容器）。红淡底是合成面，`--error-text` 的实测值不覆盖它 ⇒ 红底块里的字仍是
+ * `text-destructive`（换色前必须先按 alpha 合成重算对比度，见 `docs/design/backlog.md`）。
+ *
+ * 豁免只有两类：① 同一字面量里同时含 `bg-destructive`（= 红底块里的字，逐行判定）；
+ * ② 文件级白名单。**为什么不用行级白名单**：`compute-preview` 的红底块把块首（带 `bg-destructive/10`）
+ * 与块内标题 / 说明 / 列表项分在不同行，行级名单要么漏掉那些行、要么逼出「为过守卫而换色」。
+ *
+ * 白名单里后两个（`ChatPanel` 的提案 `stale`、`change-summary` 的变更「跳过」）是**状态轴**，
+ * 不是错误文案：它们标的是「这条数据已失效 / 这一步被跳过」，换成错误色等于把状态说成故障。 */
+const ERROR_TEXT_ALLOW = [
+  "components/ui/error-banner.tsx",
+  "components/feedback/FeedbackHost.tsx",
+  "components/delta/compute-preview.tsx",
+  "components/ui/context-menu.tsx",
+  "components/feedback/ErrorBoundary.tsx",
+  "components/chat/ChatPanel.tsx",
+  "components/delta/change-summary.tsx",
+];
+
+/** 抹掉「红底块的字面量」后，剩下的 `text-destructive` 次数。
+ * 判定看**同一个字符串字面量**：`className="… bg-destructive/10 … text-destructive"` 是红淡底上
+ * 的字，豁免；另起一个字面量写 `text-destructive` 就是裸底文案，命中。 */
+function bareErrorTextHits(line: string): number {
+  const withoutErrorSurfaces = line.replace(/"[^"]*"|`[^`]*`/g, (whole) =>
+    whole.includes("bg-destructive") ? '""' : whole,
+  );
+  return [...withoutErrorSurfaces.matchAll(/text-destructive\b/g)].length;
+}
+
+/** 裸底错误文案的落点（带行号与截断原文，命中清单要能直接贴进 review）。
+ * 只扫 `.tsx`：这个类是写在 JSX `className` 里的，`.ts` 里出现等于抄了一份常量串（同样该拦，
+ * 但那是 `ref-chip-shell` / 组件归并的活，本规则不越界）。 */
+function bareErrorTextSites(): string[] {
+  const out: string[] = [];
+  for (const file of FILES) {
+    if (!file.path.endsWith(".tsx") || ERROR_TEXT_ALLOW.includes(file.path)) continue;
+    file.text.split("\n").forEach((text, index) => {
+      if (isCommentLine(text) || bareErrorTextHits(text) === 0) return;
+      out.push(`${file.path}:${index + 1}  ${text.trim().slice(0, 120)}`);
+    });
+  }
+  return out;
+}
 
 /** 离开闸门的调用点白名单：只剩闸门自身 + 两个薄接线层。
  * 页面级调用点一律经 `useUnsavedGuard`（叶子自注册）——任何新页面想绕开都进不来。 */
@@ -436,12 +481,36 @@ describe("视觉纪律守卫（源码扫描）", () => {
     expect(dialogMaxWidthClasses()).toEqual([]);
   });
 
+  it("error-text-shell：`text-destructive` 只留在红淡底块与白名单文件里", () => {
+    expect(bareErrorTextSites()).toEqual([]);
+  });
+
   it("unsaved-guard-shell：离开闸门只有一个入口（调用点不得直接用旧两 hook）", () => {
     expect(legacyGuardCallSites()).toEqual([]);
   });
 });
 
 describe("守卫规则自检（规则必须能识别违规样例，否则规则形同虚设）", () => {
+  it("error-text-shell 命中裸底文案、放过红底块与状态轴白名单", () => {
+    // 违规：普通页面里的裸底 12–14px 错误文案（本卡迁移前的原样）
+    expect(bareErrorTextHits(`<p className="text-sm text-destructive">{saveError}</p>`)).toBe(1);
+    // 豁免：同一字面量里含 `bg-destructive` = 红淡底块上的字（合成面，实测值不覆盖）
+    expect(bareErrorTextHits(`<p className="text-sm text-destructive bg-destructive/10" />`)).toBe(0);
+    // 同一行既有块首红底又有块内裸字：只豁免红底那一处，裸字仍算违规
+    expect(
+      bareErrorTextHits(`<div className="bg-destructive/10"><span className="text-destructive" /></div>`),
+    ).toBe(1);
+    // 文件级白名单：红底块的多行字（`compute-preview`）与状态轴（提案 stale / 变更跳过）
+    expect(ERROR_TEXT_ALLOW.includes("components/delta/compute-preview.tsx")).toBe(true);
+    expect(ERROR_TEXT_ALLOW.includes("components/chat/ChatPanel.tsx")).toBe(true);
+    expect(ERROR_TEXT_ALLOW.includes("components/delta/change-summary.tsx")).toBe(true);
+    expect(ERROR_TEXT_ALLOW.includes("pages/Dashboard.tsx")).toBe(false);
+    // 注释里写着类名不算违规（`field-error.tsx` 的说明就写了它）
+    expect(bareErrorTextSites().filter((site) => site.startsWith("components/ui/field-error.tsx"))).toEqual(
+      [],
+    );
+  });
+
   it("unsaved-guard-shell 命中旧两 hook、放过闸门入口", () => {
     expect(legacyGuardHits("useBackGuard(dirty, confirm)")).toEqual(["useBackGuard("]);
     expect(legacyGuardHits("useLeaveGuard(dirty, confirm)")).toEqual(["useLeaveGuard("]);

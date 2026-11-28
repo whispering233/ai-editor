@@ -24,6 +24,7 @@ import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
 import { Button, Input, Select } from "antd";
 import { PageHeader } from "@/components/ui/page-header";
 import { SaveStatus } from "@/components/ui/save-status";
+import { SaveError } from "@/components/ui/save-error";
 import { PanelHeader } from "@/components/ui/panel-header";
 import {
   ApiError,
@@ -578,7 +579,7 @@ export default function EntityDetail({
                 </div>
               )}
             </div>
-            {saveError && <p className="mt-3 text-sm text-destructive">{saveError}</p>}
+            {saveError && <SaveError className="mt-3">{saveError}</SaveError>}
           </SectionCard>
 
           {/* 关联区：关联（1 跳双向）——setting 类型前置「层级」区块（父子边独自分区，
@@ -617,7 +618,7 @@ export default function EntityDetail({
                       </div>
                     </div>
                     {hierarchyError && (
-                      <p className="mb-2 text-sm text-destructive">{hierarchyError}</p>
+                      <p className="mb-2 text-sm text-error-text">{hierarchyError}</p>
                     )}
                     <div className="flex flex-col gap-1.5 text-sm">
                       <span className="text-muted-foreground">
