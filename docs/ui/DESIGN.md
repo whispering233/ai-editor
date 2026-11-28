@@ -386,10 +386,10 @@ components:
 | :--- | :--- | :--- |
 | `--bn-colors-editor-text` | `{colors.primary}` | 正文文字 |
 | `--bn-colors-editor-background` | `{colors.canvas}` | 正文底（**写作面纸张偏好**经 `--paper-bg` 间接覆盖，见下节） |
-| `--bn-colors-menu-text` / `--bn-colors-tooltip-text` | `{colors.primary}` | 菜单/提示文字 |
-| `--bn-colors-menu-background` / `--bn-colors-tooltip-background` | `{colors.canvas}` | 浮层底（深色态用 `{colors.canvas}` 深色值） |
-| `--bn-colors-hovered-text` / `--bn-colors-selected-text` | `{colors.primary}` | 悬浮/选中文字 |
-| `--bn-colors-hovered-background` / `--bn-colors-selected-background` | `{colors.surface-muted}` | 悬浮/选中面（与 antd 选中面同一 token，不另起色） |
+| `--bn-colors-menu-text` | `{colors.primary}` | 菜单文字 |
+| `--bn-colors-menu-background` | `{colors.canvas}` | 菜单底（深色态用 `{colors.canvas}` 深色值） |
+| `--bn-colors-selected-text` | `{colors.primary}` | 选中文字 |
+| `--bn-colors-hovered-background` | `{colors.surface-muted}` | 悬浮面（与 antd 选中面同一 token，不另起色） |
 | `--bn-colors-border` | `{colors.hairline}` | 结构描边 |
 | `--bn-colors-side-menu` | `{colors.quaternary}` | 块手柄/加号 |
 | `--bn-colors-highlights-*` | 不映射（编辑器自有） | 高亮/颜色选项保留库默认（md 导出本丢弃，见 `backlog.md`） |

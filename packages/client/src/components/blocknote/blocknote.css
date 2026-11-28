@@ -24,12 +24,9 @@
   --bn-colors-editor-background: var(--ant-color-bg-container);
   --bn-colors-menu-text: var(--ant-color-text);
   --bn-colors-menu-background: var(--ant-color-bg-container);
-  --bn-colors-tooltip-text: var(--ant-color-text);
-  --bn-colors-tooltip-background: var(--ant-color-bg-container);
-  --bn-colors-hovered-text: var(--ant-color-text);
+  /* tooltip-text / tooltip-background / hovered-text / selected-background：@blocknote 0.54.2 只声明不读取（var() 命中 0），已删；selected-text 与 hovered-background 库内确有读取，保留。 */
   --bn-colors-hovered-background: var(--accent); /* = surface-muted（colorFillTertiary） */
   --bn-colors-selected-text: var(--ant-color-text);
-  --bn-colors-selected-background: var(--accent);
   --bn-colors-border: var(--border); /* 结构描边 = hairline（colorBorderSecondary） */
   --bn-colors-side-menu: var(--ant-color-text-quaternary); /* 块手柄/加号 */
   /* --bn-colors-highlights-*（高亮/颜色选项）：**有意不映射**——留库自带色板（DESIGN.md 登记表） */

@@ -8,7 +8,7 @@
 // **行距按行算**（该行最高卡片 + 间距）、已有手工坐标不动、新章落网格末尾。首次进入（无存量视口）
 // 按 `resolveInitialViewport` 落点：内容装得下就居中，装不下则钳到全量档下界（0.85）并从左上角起步；
 // 有存量视口则用它。卡片高度随内容（无状态无标签 = 68、有 = 92）。
-// 缩放分级（LOD）只换容器上的 `lod-full` / `lod-far` 类（跨档才 setState，不逐帧重渲染节点），
+// 缩放分级（LOD）只换容器上的 `lod-far` 类（full 档不挂类；跨档才 setState，不逐帧重渲染节点），
 // 显隐规则全在 components/outline-canvas/canvas-theme.css。
 // 筛选（组件态，刷新即清）= 左上工具条的筛选按钮 + Popover：卷 / 状态 / 剧情线标签，「同维度 OR、跨维度 AND」
 // （判定全在 lib/outline-canvas-filter）——未命中卡只降透明度（坐标与拖拽 / 选中交互保留、不重排），
@@ -122,9 +122,10 @@ const ARIA_LABEL_CONFIG = {
  */
 const FIT_VIEW_OPTIONS = { padding: 0.1, minZoom: CANVAS_MIN_ZOOM, maxZoom: 1 } as const;
 
-/** 档位 → 容器类名（字面量常量表：CSS 按类名选中，不拼接字符串） */
+/** 档位 → 容器类名（字面量常量表：CSS 按类名选中，不拼接字符串；`cn()` 忽略空串） */
 const LOD_CLASS: Record<CanvasLodLevel, string> = {
-  full: "lod-full",
+  // full 档无专属规则，`canvas-theme.css` 的规则全是 `.lod-far`
+  full: "",
   far: "lod-far",
 };
 
