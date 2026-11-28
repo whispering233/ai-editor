@@ -149,6 +149,21 @@ function walk(blocks: unknown[], depth: number, counters: number[], out: string[
 }
 
 /**
+ * 纯文本 → 段落块数组（`content` 真相的最小形态：每行一个 `paragraph`；空行 = `content: []`
+ * 的空段落，保作者摘录的空行结构）。参考资料的 `data.content`（纯文本摘录）落库前经本函数转换，
+ * 转完的块数组即 `document_records.content` 的 JSON 形态。
+ *
+ * **按 `\n` 拆行**（`\r\n` 的行尾 `\r` 保留在原行文本里）——这是既有执行口径，改动会改变存量
+ * 工具写入的块形态。
+ */
+export function plainTextToParagraphBlocks(text: string): unknown[] {
+  return text.split("\n").map((line) => ({
+    type: "paragraph",
+    content: line === "" ? [] : [{ type: "text", text: line }],
+  }));
+}
+
+/**
  * 块数组 → 轻量 md 投影（`content_text` 的唯一生成函数）。
  *
  * **绝不抛错**：非数组输入 → `""`；坏块跳过；循环引用/超深嵌套按深度上限截断；
