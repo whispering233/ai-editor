@@ -31,6 +31,7 @@ import {
   outlineUpdateReqSchema,
   OUTLINE_NODE_DATA_SCHEMAS,
 } from "@whispering233/ai-editor-shared/schemas";
+import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject } from "../middleware/project.js";
 
@@ -112,15 +113,12 @@ function cascadeSoftDelete(db: Db, subtreeIds: string[], deletedAt: string): { r
 // GET /api/v1/outline —— 完整大纲树（软删过滤；with_metadata=true 联查统计）
 outlineRoutes.get("/", (c) => {
   const project = requireCurrentProject();
-  const query = outlineGetQuerySchema.safeParse(c.req.query());
-  if (!query.success) {
-    throw query.error;
-  }
+  const query = parseQuery(c, outlineGetQuerySchema);
   const tree = readOutlineFile(project.root);
  // shared 映射（oracle 回修后支持任意顶层节点类型——卷/存量根级章均不误映射，
  // 换回 mapOutlineFileToTree，删除 S2.2 的自写 mapTreeToApi 绕过）
   const apiTree = mapOutlineFileToTree(filterDeletedTree(tree));
-  if (query.data.with_metadata === true) {
+  if (query.with_metadata === true) {
     attachMetadata(apiTree, project.db);
   }
   return c.json(ok(apiTree));
@@ -180,12 +178,9 @@ function attachMetadata(tree: OutlineTree, db: Db): void {
 // POST /api/v1/outline —— 创建节点（严格三层，parent_id 必填；data 按层级精校验）
 outlineRoutes.post("/", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null);
-  const parsed = outlineCreateReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → 400 VALIDATION_ERROR（含 fields）
-  }
-  const { type, title, parent_id, summary, data } = parsed.data;
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
+  const body = await parseJsonBody(c, outlineCreateReqSchema);
+  const { type, title, parent_id, summary, data } = body;
   if (data !== undefined) {
     validateNodeData(type, data);
   }
@@ -210,22 +205,18 @@ outlineRoutes.post("/", async (c) => {
 // PUT /api/v1/outline/:nodeId —— 更新标题/描述/结构化 data（data 部分合并）
 outlineRoutes.put("/:nodeId", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null);
-  const parsed = outlineUpdateReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error;
-  }
+  const data = await parseJsonBody(c, outlineUpdateReqSchema);
   const nodeId = c.req.param("nodeId");
  // data 精校验需要节点实际层级（请求体不含 type）：先定位节点（404 语义），再按层级校验
-  if (parsed.data.data !== undefined) {
+  if (data.data !== undefined) {
     const node = findOutlineNode(readOutlineFile(project.root), nodeId);
     if (node === undefined) {
       throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
     }
-    validateNodeData(node.type, parsed.data.data);
+    validateNodeData(node.type, data.data);
   }
   try {
-    updateOutlineNodeInfo(project.root, nodeId, parsed.data, nowIso());
+    updateOutlineNodeInfo(project.root, nodeId, data, nowIso());
   } catch (err) {
     throw mapOutlineError(err);
   }
@@ -235,17 +226,13 @@ outlineRoutes.put("/:nodeId", async (c) => {
 // PUT /api/v1/outline/:nodeId/move —— 移动/重排（严格三层约束同创建）
 outlineRoutes.put("/:nodeId/move", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null);
-  const parsed = outlineMoveReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error;
-  }
+  const data = await parseJsonBody(c, outlineMoveReqSchema);
   let result: { previousParentId: string; newParentId: string };
   try {
     result = moveOutlineNode(
       project.root,
       c.req.param("nodeId"),
-      { parentId: parsed.data.parent_id, order: parsed.data.order }, // snake_case → camelCase
+      { parentId: data.parent_id, order: data.order }, // snake_case → camelCase
       nowIso(),
     );
   } catch (err) {

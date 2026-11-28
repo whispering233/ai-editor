@@ -25,6 +25,7 @@ import type {
   CloudTestResult,
 } from "@whispering233/ai-editor-shared";
 import { MAX_DEVICE_NAME_LENGTH, parseBackupFileName, sanitizeDeviceName } from "@whispering233/ai-editor-shared";
+import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { getCurrentProject, requireCurrentProject } from "../middleware/project.js";
 import { currentDeviceName } from "../cloud/device.js";
@@ -131,16 +132,18 @@ cloudRoutes.get("/status", async (c) => {
 // 覆盖前自动快照本机当前状态（restore 管道既有行为）
 cloudRoutes.post("/pull", async (c) => {
   const project = requireCurrentProject(); // 409 NO_PROJECT_OPEN
-  const body: unknown = await c.req.json().catch(() => ({}));
-  const parsed = cloudPullReqSchema.parse(body);
+  // 空 body = {}（schema 字段全可选：不带 body 也成功）→ 否则 ZodError → 400 VALIDATION_ERROR
+  const data = await parseJsonBody(c, cloudPullReqSchema, { emptyAs: "object" });
   const result = await pullBackup(project, {
-    ...(parsed.file_name !== undefined ? { fileName: parsed.file_name } : {}),
+    ...(data.file_name !== undefined ? { fileName: data.file_name } : {}),
   });
   return c.json(ok(result));
 });
 
 // PUT /api/v1/cloud/config —— 写入账号配置/设备名/自动推送开关（合并写；响应不含凭据）
 cloudRoutes.put("/config", async (c) => {
+  // 裸读 body（不加 catch）：空 body / 坏 JSON 当前落 500 INTERNAL_ERROR（已知缺陷，
+  // 见 backlog §服务端工程）；改口径需单独一卡（统一成 400 是对外行为变更，不在本轮）
   const parsed = cloudConfigPutReqSchema.parse(await c.req.json());
 
   // url：空串 = 清空；非空 → 归一化（校验失败 400）
@@ -187,11 +190,11 @@ cloudRoutes.put("/config", async (c) => {
 // POST /api/v1/cloud/push —— 推送一份本地备份到云端（缺省取最新一份；force = 冲突时用本机覆盖云端）
 cloudRoutes.post("/push", async (c) => {
   const project = requireCurrentProject(); // 409 NO_PROJECT_OPEN
-  const body: unknown = await c.req.json().catch(() => ({}));
-  const parsed = cloudPushReqSchema.parse(body);
+  // 空 body = {}（schema 字段全可选：不带 body 也成功）→ 否则 ZodError → 400 VALIDATION_ERROR
+  const data = await parseJsonBody(c, cloudPushReqSchema, { emptyAs: "object" });
   const result = await pushBackup(project, {
-    ...(parsed.file_name !== undefined ? { fileName: parsed.file_name } : {}),
-    ...(parsed.force !== undefined ? { force: parsed.force } : {}),
+    ...(data.file_name !== undefined ? { fileName: data.file_name } : {}),
+    ...(data.force !== undefined ? { force: data.force } : {}),
   });
   return c.json(ok(result));
 });
@@ -334,43 +337,44 @@ cloudRoutes.get("/remote-books", async (c) => {
 // 刚拉下来就逼用户裁决。**不自动打开**。
 cloudRoutes.post("/import-book", async (c) => {
   const webdav = requireWebdav();
-  const parsed = cloudImportBookReqSchema.parse(await c.req.json().catch(() => ({})));
+  // 空 body = {}（schema 字段全可选：不带 body 也成功）→ 否则 ZodError → 400 VALIDATION_ERROR
+  const data = await parseJsonBody(c, cloudImportBookReqSchema, { emptyAs: "object" });
   const root = getProjectRoot();
   if (root === null) {
     throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 setProjectRoot）");
   }
   // dir_name 进云盘路径拼接，也作书名兜底 → 只接受**单段目录名**（不含路径分隔符与 `..`，
   // 且通过书名规则：纯点/控制字符同样拒——目标目录名（`<kind 目录>/<名字>`）就从它派生）
-  if (parsed.dir_name.trim() === "" || /[/\\]|\.\./.test(parsed.dir_name) || !isBookNameValid(parsed.dir_name)) {
+  if (data.dir_name.trim() === "" || /[/\\]|\.\./.test(data.dir_name) || !isBookNameValid(data.dir_name)) {
     throw new HttpError(
       400,
       "VALIDATION_ERROR",
-      `云端目录名非法（须为不含路径分隔符与 .. 的单段名）: ${parsed.dir_name}`,
+      `云端目录名非法（须为不含路径分隔符与 .. 的单段名）: ${data.dir_name}`,
     );
   }
-  if (parsed.file_name !== undefined && parseBackupFileName(parsed.file_name) === null) {
-    throw new HttpError(400, "VALIDATION_ERROR", `备份文件名不在白名单内: ${parsed.file_name}`);
+  if (data.file_name !== undefined && parseBackupFileName(data.file_name) === null) {
+    throw new HttpError(400, "VALIDATION_ERROR", `备份文件名不在白名单内: ${data.file_name}`);
   }
 
   const client = createWebdavClient(webdav);
-  const entries = await client.list(parsed.dir_name);
+  const entries = await client.list(data.dir_name);
   if (entries === null) {
-    throw new HttpError(404, "CLOUD_FILE_NOT_FOUND", `云端没有这个书目录: ${parsed.dir_name}`);
+    throw new HttpError(404, "CLOUD_FILE_NOT_FOUND", `云端没有这个书目录: ${data.dir_name}`);
   }
   const backups = toCloudBackups(entries);
   const head = backups[0] ?? null;
   const target =
-    parsed.file_name === undefined ? head : (backups.find((entry) => entry.fileName === parsed.file_name) ?? null);
+    data.file_name === undefined ? head : (backups.find((entry) => entry.fileName === data.file_name) ?? null);
   if (target === null) {
     throw new HttpError(
       404,
       "CLOUD_FILE_NOT_FOUND",
-      parsed.file_name === undefined
-        ? `云端书目录里没有可导入的备份: ${parsed.dir_name}`
-        : `云端那份备份已不存在: ${parsed.file_name}`,
+      data.file_name === undefined
+        ? `云端书目录里没有可导入的备份: ${data.dir_name}`
+        : `云端那份备份已不存在: ${data.file_name}`,
     );
   }
-  const bytes = await client.get(`${parsed.dir_name}/${target.fileName}`);
+  const bytes = await client.get(`${data.dir_name}/${target.fileName}`);
   if (bytes === null) {
     throw new HttpError(404, "CLOUD_FILE_NOT_FOUND", `云端那份备份已不存在: ${target.fileName}`);
   }
@@ -379,7 +383,7 @@ cloudRoutes.post("/import-book", async (c) => {
   const validated = validateBackupPackage(new Uint8Array(bytes));
   // 目录名解析出的 id ≠ 包内 id → 拒绝（设计文档 §10 表）。危害不是「导入错书」而是 state.dirName 取自目录名：
   // 之后推送会把这本书写进**别人的书的云端目录**（跨书污染）。解析不出 id（用户手工命名目录）无 id 声明，不算冲突。
-  const declaredId = parseCloudBookDirName(parsed.dir_name)?.projectId ?? null;
+  const declaredId = parseCloudBookDirName(data.dir_name)?.projectId ?? null;
   if (declaredId !== null && declaredId !== validated.projectId) {
     throw new HttpError(
       400,
@@ -397,15 +401,15 @@ cloudRoutes.post("/import-book", async (c) => {
 
   // 书名：目录名解析出的优先（云端目录名就是书名来源）；回退命名解析不出 → 包内 project.json 的书名；
   // 两者都不合法（包内书名只经「非空字符串」校验，拼目录前必须过同一道规则）→ 用目录名（已验单段）
-  const candidate = parseCloudBookDirName(parsed.dir_name)?.name ?? validated.projectName.trim();
+  const candidate = parseCloudBookDirName(data.dir_name)?.name ?? validated.projectName.trim();
  // 落目录按**包内 kind**（备份是权威，与 `POST /project/import` 同一口径）
-  const bookDir = uniqueBookDir(root, isBookNameValid(candidate) ? candidate : parsed.dir_name, validated.kind);
+  const bookDir = uniqueBookDir(root, isBookNameValid(candidate) ? candidate : data.dir_name, validated.kind);
   try {
     mkdirSync(bookDir, { recursive: true });
     writeProjectFilesFromBackup(bookDir, validated.entries, { name: basename(bookDir) }); // id 沿用（keepId 不传）
     writeRawBackupFile(bookDir, target.fileName, bytes);
     writeBookState(validated.projectId, {
-      dirName: parsed.dir_name,
+      dirName: data.dir_name,
       lastPushedFileName: target.fileName,
       lastSeenHeadFileName: head?.fileName ?? target.fileName,
       lastSyncAt: importSyncBaseline(bookDir),

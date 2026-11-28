@@ -19,6 +19,7 @@ import { computeState, findOutlineNode, getEntity, insertDelta, listDeltasByNode
 import type { DeltaChange, OutlineFileNode } from "@whispering233/ai-editor-shared";
 import { ENTITY_TYPES, mapRowToDelta } from "@whispering233/ai-editor-shared";
 import { deltaComputeReqSchema, deltaCreateReqSchema } from "@whispering233/ai-editor-shared/schemas";
+import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
 
@@ -120,12 +121,9 @@ function assertDeltaTargetType(targetType: string): void {
 // 触发节点存在性（404）→ 触发节点层级仅章（400，卡片 1.2）→ per-op 必填（400）→ insert
 deltaRoutes.post("/", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null);
-  const parsed = deltaCreateReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → 400 VALIDATION_ERROR（含 fields）
-  }
-  const { node_id, target_type, target_id, changes, description } = parsed.data;
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields；缺省 emptyAs: "null"）
+  const data = await parseJsonBody(c, deltaCreateReqSchema);
+  const { node_id, target_type, target_id, changes, description } = data;
   assertDeltaTargetType(target_type); // S13.3：变更目标仅实体类型（shared schema 不动，路由层收紧）
   const node = assertOutlineNode(project, node_id); // 触发节点必须存在且未软删（防死记录）
   assertDeltaAnchorChapter(node, node_id); // 卡片 1.2：触发节点仅章（卷/场景拒绝）
@@ -156,12 +154,9 @@ deltaRoutes.get("/node/:nodeId", (c) => {
 // （404 ENTITY_NOT_FOUND；computeState 对缺失/软删实体返回 null）→ computeState → 200
 deltaRoutes.post("/compute", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null);
-  const parsed = deltaComputeReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → 400 VALIDATION_ERROR（含 fields）
-  }
-  const { target_type, target_id, at_node_id } = parsed.data;
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields；缺省 emptyAs: "null"）
+  const data = await parseJsonBody(c, deltaComputeReqSchema);
+  const { target_type, target_id, at_node_id } = data;
   assertOutlineNode(project, at_node_id);
   if (getEntity(project.db, target_id) === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在: ${target_id}`);

@@ -67,6 +67,7 @@ import {
   chatSessionsResSchema,
   chatThinkingResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
+import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
 import { getModelRuntime, getSettingsManager, resolveActiveSelection } from "../model-runtime.js";
@@ -457,10 +458,9 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
     const project = requireCurrentProject();
 
     // ---- 请求校验（开流之前：失败走统一 JSON 错误，非 SSE） ----
-    const raw = await c.req.json().catch(() => null); // 空 body / 非法 JSON → 校验失败
-    const parsed = chatSendReqSchema.safeParse(raw);
-    if (!parsed.success) throw parsed.error; // → app.onError → 400 VALIDATION_ERROR（含 fields）
-    const { message, session_id, context } = parsed.data;
+    // 空 body / 非法 JSON → ZodError → app.onError → 400 VALIDATION_ERROR（含 fields）
+    const data = await parseJsonBody(c, chatSendReqSchema);
+    const { message, session_id, context } = data;
 
     // ---- 单项目单在途流：判定与占位相邻且中间无 await（不留竞态窗口） ----
     if (hasActiveChat(project.root)) {

@@ -31,6 +31,7 @@ import {
   relationQuerySchema,
   relationUpdateMetaReqSchema,
 } from "@whispering233/ai-editor-shared/schemas";
+import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
 
@@ -65,11 +66,9 @@ function assertHookRelationSourceChapter(project: ProjectContext, sourceType: st
 // GET /api/v1/relation —— 查询（depth 必填 1|2|3；过滤条件组合；响应 camelCase）
 relationRoutes.get("/", (c) => {
   const project = requireCurrentProject();
-  const parsed = relationQuerySchema.safeParse(c.req.query());
-  if (!parsed.success) {
-    throw parsed.error; // → 400 VALIDATION_ERROR（depth 缺失/非法等，含 fields）
-  }
-  const { depth, source_type, source_id, target_type, target_id, relation_type } = parsed.data;
+  // depth 缺失/非法等 → ZodError → 400 VALIDATION_ERROR（含 fields）
+  const data = parseQuery(c, relationQuerySchema);
+  const { depth, source_type, source_id, target_type, target_id, relation_type } = data;
  // snake_case（请求约定）→ camelCase（db 层接口）；undefined 字段透传（db 可选过滤）。
  // depth 经 schema min(1).max(3) 校验，收窄断言到 db 的 1|2|3 字面量联合
   const result = listRelations(
@@ -86,12 +85,9 @@ relationRoutes.get("/", (c) => {
 // 与 PUT 同口径——归一只有这一处实现，路由内不手写 trim。
 relationRoutes.post("/", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null);
-  const parsed = relationCreateReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → 400 VALIDATION_ERROR（含 relation_type 语法校验（trim 非空/≤32/禁控制字符，卡片 8.2）、字段校验）
-  }
-  const { source_type, source_id, target_type, target_id, relation_type, metadata } = parsed.data;
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 relation_type 语法校验（trim 非空/≤32/禁控制字符，卡片 8.2）、字段校验）
+  const data = await parseJsonBody(c, relationCreateReqSchema);
+  const { source_type, source_id, target_type, target_id, relation_type, metadata } = data;
  // 伏笔关系源端仅章（卡片 1.3 + 5.2）：plants/advances/resolves 无条件要求源端为章大纲节点
   if ((HOOK_RELATION_TYPES as readonly string[]).includes(relation_type)) {
     assertHookRelationSourceChapter(project, source_type, source_id);
@@ -167,12 +163,9 @@ relationRoutes.delete("/:id", (c) => {
 relationRoutes.put("/:id", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
-  const raw = await c.req.json().catch(() => null);
-  const parsed = relationUpdateMetaReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → 400 VALIDATION_ERROR（metadata 必填、strict 拒绝未知键）
-  }
-  const metadata = normalizeRelationMetadata(parsed.data.metadata);
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（metadata 必填、strict 拒绝未知键）
+  const data = await parseJsonBody(c, relationUpdateMetaReqSchema);
+  const metadata = normalizeRelationMetadata(data.metadata);
   const row = updateRelationMetadata(project.db, id, metadata, nowIso());
   if (row === null) {
     throw new HttpError(404, "RELATION_NOT_FOUND", `关系不存在: ${id}`);

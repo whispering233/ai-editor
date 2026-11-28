@@ -62,6 +62,7 @@ import {
   projectOpenReqSchema,
 } from "@whispering233/ai-editor-shared/schemas";
 import { assertBackupKindMatches, createBackupZip, listBackups, migratePromptToAgents, overwriteProjectFiles, renameBackup, restoreBackup, snapshotBookDir, validateBackupPackage, writeBackup, writeProjectFilesFromBackup } from "../backup.js";
+import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
 import {
@@ -145,12 +146,9 @@ export const projectRoutes = new Hono();
 
 // POST /api/v1/project/create —— 创建新项目（初始化三文件）
 projectRoutes.post("/create", async (c) => {
-  const raw = await c.req.json().catch(() => null); // 空 body / 非法 JSON → 校验失败
-  const parsed = projectCreateReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → app.onError → 400 VALIDATION_ERROR（含 fields）
-  }
-  const { path: rawPath, config } = parsed.data;
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
+  const data = await parseJsonBody(c, projectCreateReqSchema);
+  const { path: rawPath, config } = data;
 
  // author_id（2026-10）：仅练习工作区可传，且必须是预置作家 id（**懒创建练习工作区**的唯一写入口）——
  // novel 传入 / 值不在预置清单 → 400 VALIDATION_ERROR（不静默丢弃：静默会让练习区缺作家关联）
@@ -199,12 +197,8 @@ projectRoutes.post("/create", async (c) => {
 
 // POST /api/v1/project/open —— 打开已有项目（schema 版本检测 + 删库重建）
 projectRoutes.post("/open", async (c) => {
-  const raw = await c.req.json().catch(() => null);
-  const parsed = projectOpenReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error;
-  }
-  const dir = resolveProjectDir(parsed.data.path); // 目录不存在 / 链接跳转 → 400
+  const data = await parseJsonBody(c, projectOpenReqSchema);
+  const dir = resolveProjectDir(data.path); // 目录不存在 / 链接跳转 → 400
 
  // open 必须包含 project.json
   const config = readProjectFile(dir);
@@ -467,9 +461,8 @@ function txtHeading(label: string, title: string): string {
 projectRoutes.get("/export-novel-txt", (c) => {
   const project = requireCurrentProject();
   assertWorkspaceKind(project, "novel");
-  const query = projectExportNovelTxtQuerySchema.safeParse(c.req.query());
-  if (!query.success) throw query.error;
-  const layout = query.data.layout ?? "preserve";
+  const query = parseQuery(c, projectExportNovelTxtQuerySchema);
+  const layout = query.layout ?? "preserve";
   const numbering = numberVisibleOutline(readOutlineFile(project.root));
   if (numbering.chapters.length === 0) {
     throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
@@ -732,12 +725,8 @@ projectRoutes.get("/config", (c) => {
 // 项目规则改由 PUT /api/v1/project/agents 写入 
 projectRoutes.put("/config", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null);
-  const parsed = projectConfigUpdateReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error;
-  }
-  const { name, language, current_position, backup_frequency_minutes, deduction_nodes } = parsed.data;
+  const data = await parseJsonBody(c, projectConfigUpdateReqSchema);
+  const { name, language, current_position, backup_frequency_minutes, deduction_nodes } = data;
 
  // 工作区类型约束（卡 3）：`current_position` / `deduction_nodes` 是**小说工作区**语义 —— 练习工作区上
  // 出现即 400 KIND_MISMATCH；`null` / `[]` 同样算「出现」（全量替换语义的显式写，不是「不动」）。
@@ -854,12 +843,9 @@ projectRoutes.get("/agents", (c) => {
 // - 写入失败 → 500 INTERNAL_ERROR（errorHandler 兜底）
 projectRoutes.put("/agents", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null);
-  const parsed = projectAgentsPutReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → app.onError → 400 VALIDATION_ERROR（含 fields）
-  }
-  writeAgentsFile(project.root, parsed.data.content);
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
+  const data = await parseJsonBody(c, projectAgentsPutReqSchema);
+  writeAgentsFile(project.root, data.content);
   const updatedAt = agentsFileMtimeIso(project.root);
   return c.json(ok(projectAgentsPutResSchema.parse({ saved: true as const, updatedAt: updatedAt ?? nowIso() })));
 });
@@ -881,13 +867,10 @@ projectRoutes.get("/backups", (c) => {
 // 手动备份文件名落类型段「手动」（<时间戳>-手动-<设备>[-<标签>][-人物N-设定N-章N].zip）
 projectRoutes.post("/backup", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null);
-  const parsed = projectBackupReqSchema.safeParse(raw ?? {});
-  if (!parsed.success) {
-    throw new HttpError(400, "VALIDATION_ERROR", `备份请求体非法: ${parsed.error.issues[0]?.message ?? "参数校验失败"}`);
-  }
+  // 空 body = {}（字段全可选：不带 body 也 200）→ 否则 ZodError → 400 VALIDATION_ERROR（含 fields）
+  const data = await parseJsonBody(c, projectBackupReqSchema, { emptyAs: "object" });
  // kind 显式传 "manual"：name undefined 时 writeBackup 内部不 sanitize、无标签段
-  const backup = writeBackup(project, { name: parsed.data.name, kind: "manual" });
+  const backup = writeBackup(project, { name: data.name, kind: "manual" });
  // 自动推送（卡 7）：手动备份成功后无条件推一次（**fire-and-forget**，不 await；不受节流、不推进
  // lastAutoPushAt；推的内容 = 最新一份 = 刚生成的这份）。推送失败不影响备份响应
   void autoPushAfterManualBackup(project);
@@ -903,10 +886,9 @@ projectRoutes.post("/backup", async (c) => {
 // 幂等——新文件名与原文件名相同 → 返回当前条目（不报错）。备份不存在 → 404。
 projectRoutes.post("/backup/rename", async (c) => {
   const project = requireCurrentProject(); // 无当前项目 → 409 NO_PROJECT_OPEN（与 /backup 一致）
-  const raw = await c.req.json().catch(() => null);
- // parseAsync 失败抛 ZodError → errorHandler → 400 VALIDATION_ERROR（含 fields，与 /config PUT 同款语义）
-  const parsed = await projectBackupRenameReqSchema.parseAsync(raw);
-  return c.json(ok({ backup: renameBackup(project, parsed.fileName, parsed.name) }));
+  // 空 body / 非法 JSON → ZodError → errorHandler → 400 VALIDATION_ERROR（含 fields，与 /config PUT 同款语义）
+  const data = await parseJsonBody(c, projectBackupRenameReqSchema);
+  return c.json(ok({ backup: renameBackup(project, data.fileName, data.name) }));
 });
 
 // POST /api/v1/project/backup/restore —— 从备份恢复当前项目（覆盖恢复）
@@ -1049,11 +1031,9 @@ projectRoutes.post("/delete", async (c) => {
   if (projectRoot === null) {
     throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 setProjectRoot）");
   }
-  const parsed = projectDeleteReqSchema.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) {
-    throw parsed.error; // → 400 VALIDATION_ERROR（含 fields）
-  }
-  const dir = resolveProjectDir(parsed.data.path); // 绝对路径 + 规范化 + 链接校验（不存在/链接跳转 → 400）
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
+  const data = await parseJsonBody(c, projectDeleteReqSchema);
+  const dir = resolveProjectDir(data.path); // 绝对路径 + 规范化 + 链接校验（不存在/链接跳转 → 400）
   const config = readProjectFile(dir); // 目录不含 project.json → 400（同 open 口径）
   if (config === null) {
     throw new HttpError(400, "INVALID_PROJECT_PATH", `目标目录不含 project.json，不是工作区: ${dir}`);
@@ -1073,7 +1053,7 @@ projectRoutes.post("/delete", async (c) => {
     try {
       pushed = await pushLatestBackupBeforeDelete(dir, config);
     } catch (err) {
-      if (parsed.data.force !== true) throw err; // 不删：原错误码透传（502 CLOUD_* / 409 CLOUD_CONFLICT / 500 INTERNAL_ERROR）
+      if (data.force !== true) throw err; // 不删：原错误码透传（502 CLOUD_* / 409 CLOUD_CONFLICT / 500 INTERNAL_ERROR）
       console.error(`[cloud] 删书前置推送失败，force 继续删除: ${dir}`, err);
     }
   }
@@ -1090,7 +1070,7 @@ projectRoutes.post("/delete", async (c) => {
  // 云端书目录删除（本地删除之后；目录名只认 book state 的记录，**不猜**；失败不回退本地结果）
   let remoteDeleted = false;
   let remoteError: { code: string; message: string } | undefined;
-  if (parsed.data.delete_remote === true) {
+  if (data.delete_remote === true) {
     // 目录名在**前置推送之后**重读：原来没有 `dirName` 的书，推送成功会把这次建/用的目录名写回 state；
     // 照推送前的快照取名字就会漏掉刚推上去的那份（只回 remoteError，一次 DELETE 都不发）
     const dirName = readBookState(config.id)?.dirName ?? stateBefore?.dirName;
