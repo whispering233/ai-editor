@@ -176,7 +176,7 @@ function logStartupOpenFailure(root: string, err: unknown): void {
  * 应用层写当前 ISO 时间）→ 写 outline.json 最小空树 → openDatabase 建 data.db（自动建表）
  * → setUserVersion(SCHEMA_VERSION)（S1.1 审核建议：brand-new 库立即写版本号，
  * 避免后续 open 时 ensureSchemaCompatible 触发无意义重建并留空库 data.db.v0.bak）。
- * 注：`prompt` 已废弃——新项目不再写入该字段（项目规则改由 承载）。
+ * 注：`prompt` 已废弃——新项目不再写入该字段。
  *
  * @param configOverride 可选覆盖 {name?, language?, kind?, author_id?}（create 请求的 config 字段）；
  * 传入时 updated_at 一并刷新。

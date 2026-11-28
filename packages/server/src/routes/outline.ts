@@ -1,6 +1,6 @@
 // 大纲路由（S2.2）：GET/POST /outline、PUT /outline/:nodeId、PUT move、DELETE、GET path
 //
-// 错误映射（db OutlineError → HttpError，对照 错误码）：
+// 错误映射（db OutlineError → HttpError）：
 // NODE_NOT_FOUND → 404 OUTLINE_NODE_NOT_FOUND
 // PARENT_NOT_FOUND → 400 OUTLINE_NODE_NOT_FOUND（父不存在是参数问题，非资源访问）
 // INVALID_HIERARCHY → 400 VALIDATION_ERROR（严格三层违反）
@@ -279,7 +279,7 @@ outlineRoutes.get("/:nodeId/path", (c) => {
   return c.json(ok({ nodeId, path }));
 });
 
-/** OutlineError → HttpError 映射（对照 错误码，文件头注释表） */
+/** OutlineError → HttpError 映射（表见文件头注释） */
 export function mapOutlineError(err: unknown): never {
   if (err instanceof OutlineError) {
     switch (err.code) {

@@ -1,6 +1,6 @@
 // 提案路由（S7.5）：POST /api/v1/proposal/:proposalId/confirm | reject
 //
-// 错误映射（对照 错误码）：
+// 错误映射：
 // 提案不存在/已过期 → 404 PROPOSAL_NOT_FOUND（store.get 与 peek 均不可见）
 // 提案所属项目 ≠ 当前项目 → 409 PROPOSAL_PROJECT_MISMATCH（get 返回 null 后
 // peek 仍可见 ⇒ 跨项目误操作；防御性——正常流程切换项目时提案已被清空）
@@ -55,7 +55,7 @@ function throwProposalStale(ref: ProposalReference): never {
  * - default（防静默，oracle S1）：未知 kind 属上层调度/构造 bug（仅 4 类引用），
  * 跳过校验直接放行会让提案绕过快照重校验，按内部错误显式拒绝
  * 三种 DB 引用不查大纲可见性联动（getRelation 例外——其 API 内置端点过滤）：
- * 提案引用的是记录本身，「存在性 + 自身 updated_at」即 字面语义。
+ * 提案引用的是记录本身，以「存在性 + 自身 updated_at」为准。
  */
 function assertReferenceFresh(project: ProjectContext, tree: OutlineFileTree, ref: ProposalReference): void {
   switch (ref.kind) {

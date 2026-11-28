@@ -2,7 +2,7 @@
 //
 // （可见性联动）、S13.3 收紧（变更目标仅实体类型——大纲节点不可作为变更目标，
 // 历史 outline_node 目标数据保留展示，创建路径拒绝）。
-// 错误映射（对照 错误码）：
+// 错误映射：
 // 参数校验失败 → 400 VALIDATION_ERROR（zod 抛错由 errorHandler 统一映射，含 fields；
 // per-op 必填字段因 op 而异、zod 无法表达，路由层补校验
 // → HttpError 400 VALIDATION_ERROR，与 entity.ts validateDataByType 同思路；

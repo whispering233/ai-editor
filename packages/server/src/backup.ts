@@ -92,7 +92,7 @@ const MAX_UNZIP_BUDGET = 200 * 1024 * 1024;
 
 /**
  * mtime 变更判定容差（毫秒）：备份管道内 wal_checkpoint 会把 WAL 合并回 data.db 主文件，
- * 其 mtime 刷新到「备份时刻」（毫秒精度）。起文件名时间戳为毫秒精度，
+ * 其 mtime 刷新到「备份时刻」（毫秒精度）。文件名时间戳为毫秒精度，
  * 文件名截断误差已消除——但容差**保留 1s**：粗粒度 mtime 文件系统（如 FAT/exFAT 2s 粒度）
  * 下，严格 `mtime > lastBackupAt` 仍可能误判，1s 容差是必要防御；最小 tick 5 分钟，
  * 用户变更必然超出容差窗口。
@@ -134,7 +134,7 @@ function assertBackupFileNameFormat(fileName: string): NonNullable<ReturnType<ty
   return parsed;
 }
 
-// ============ 备份管道（复用 打包，避免复制） ============
+// ============ 备份管道（与导出共用打包管道，避免复制） ============
 
 /**
  * 打包当前项目为 zip（export 同款管道）：
@@ -951,15 +951,13 @@ export function writeProjectFilesFromBackup(
 }
 
 /**
- * 自动迁移：project.json 存在非空 `prompt` 且项目目录无 →
- * 将 prompt 内容**原样**写入 （原子写，同款），一次性——
- * 迁移后 存在，条件不再满足，prompt 不再使用（字段可保留为遗留数据，宽松读取）。
+ * 自动迁移（一次性、幂等、失败不阻塞）：project.json 存在非空 `prompt` 时把内容原样
+ * 写成项目规则文件；规则文件已存在则跳过，迁移后条件不再满足（prompt 保留为遗留数据，宽松读取）。
  *
  * 触发点：打开项目时（detectProject 启动即打开 + open 路由）+ restore/import 覆盖路径
- * （overwriteProjectFiles 同步 config 后——向无 的项目恢复含遗留 prompt 的旧备份时，
- * 内存 config 有 prompt 但 未创建，chat 读 为 null，恢复的 prompt 在下次
- * open 前不注入）。**幂等**（prompt 非空且无 才迁移），**失败不阻塞**（记录日志，
- * 下次 open 重试——「迁移在 open 流程内完成，失败不阻塞打开」）。
+ * （overwriteProjectFiles 同步 config 后——恢复含遗留 prompt 的旧备份时，内存 config 先有
+ * 提示词而规则文件尚未落地，故本次恢复期间读不到规则，要等下次 open 的迁移写出来）。
+ * 写入失败只记录日志、不阻塞打开，下次 open 重试。
  *
  * 注：本函数置于 backup.ts 而非 middleware/project.ts——backup 模块不依赖 middleware
  * （避免运行时循环依赖，见文件头注释），middleware 侧经 ../backup.js 导入复用。
@@ -969,7 +967,7 @@ export function writeProjectFilesFromBackup(
 export function migratePromptToAgents(project: ProjectContext): void {
   const prompt = project.config.prompt;
   if (typeof prompt !== "string" || prompt.trim() === "") return; // 无 prompt 无需迁移
-  if (readAgentsFile(project.root) !== null) return; // 已有 不覆盖（一次性）
+  if (readAgentsFile(project.root) !== null) return; // 已有规则文件则不覆盖（一次性）
   try {
     writeAgentsFile(project.root, prompt);
   } catch (err) {
@@ -987,7 +985,7 @@ export function migratePromptToAgents(project: ProjectContext): void {
  * 3. 重连 + 版本对齐（v < 当前且有迁移路径 → 前向迁移，v === 当前 → 原样。
  * 校验阶段已拒绝 v > 当前与无路径旧版，此处不会触发重建/拒绝）
  * 4. 同步内存 config（刚原子写入，readProjectFile 必非 null；损坏抛错由 catch 恢复连接）
- * 5. migratePromptToAgents（恢复的 project.json 含遗留 prompt 且无 → 迁移）
+ * 5. migratePromptToAgents（恢复的 project.json 含遗留 prompt 时尝试迁移；规则文件已存在则跳过）
  * 6. 重启定时器（备份包内频率可能不同：5 → 60 等）
  *
  * 调用方职责：覆盖前自动快照 + 备份包校验（validateBackupPackage）。
@@ -1033,10 +1031,10 @@ export function overwriteProjectFiles(
       throw new HttpError(500, "INTERNAL_ERROR", "覆盖后 project.json 读取失败");
     }
     project.config = restoredConfig;
- // （oracle 评审修复）：restore/import 覆盖路径同步触发 迁移——
- // 向无 的项目恢复含遗留 prompt 的旧备份时，内存 config 有 prompt 但 
- // 未创建，chat 读 为 null，恢复的 prompt 在下次 open 前不注入。
- // migratePromptToAgents 幂等（prompt 非空且无 才迁移），失败不阻塞覆盖。
+  // （oracle 评审修复）：restore/import 覆盖路径同步触发迁移——
+  // 恢复含遗留 prompt 的旧备份时，内存 config 先有提示词而规则文件尚未落地，
+  // 故本次恢复期间读不到规则，要等下次 open 的迁移写出来。
+  // migratePromptToAgents 幂等（规则文件已存在则跳过），失败不阻塞覆盖。
     migratePromptToAgents(project);
   } catch (err) {
  // P1-2：替换/重连失败——writeProjectFilesFromBackup 已记录文件替换清单（含快照名），
@@ -1124,8 +1122,8 @@ function writeFileAtomic(filePath: string, data: Uint8Array): void {
  * 4. **工作区类型校验**（assertBackupKindMatches：包内 kind ≠ 当前工作区 kind → 400
  * `KIND_MISMATCH`，不动三文件 + 项目规则；顺序在覆盖前快照之后，见 `docs/api/20-api-backup.md`）
  * 5. **原子替换**：closeDatabase（释放当前连接）→ 三文件逐文件原子写
- * （临时文件 + rename；data.db 顺带清理 -wal/-shm 残留）+ 项目规则**严格镜像**（包内有 → 原子写；
- * 包内无 → 删本机规则）→ 重新 openDatabase
+ * （临时文件 + rename；data.db 顺带清理 -wal/-shm 残留）+ 项目规则**严格镜像**（包内有规则文件 → 原子写；
+ * 包内无 → 删本机规则文件）→ 重新 openDatabase
  * + ensureSchemaCompatible（校验阶段已保证 v ≤ 当前且有迁移路径或匹配——
  * v < 有路径时此处前向迁移）→ project.config 同步新 project.json
  * 6. 项目 id 保留（当前项目引用不变）；重启定时器（频率可能随备份变化）

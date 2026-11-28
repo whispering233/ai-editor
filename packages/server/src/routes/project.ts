@@ -246,8 +246,8 @@ projectRoutes.post("/open", async (c) => {
     if (projectRoot !== null) {
       writeLastProject(projectRoot, dir);
     }
- // 自动迁移：project.json 有非空 prompt 且无 → 迁移写入（原样，一次性；
- // 失败不阻塞打开，记录日志下次 open 重试——「迁移在 open 流程内完成」）
+  // 自动迁移：project.json 有非空 prompt 且规则文件不存在 → 迁移写入（原样，一次性；
+  // 失败不阻塞打开，记录日志下次 open 重试——「迁移在 open 流程内完成」）
     migratePromptToAgents(project);
  // S4.2 启动一致性校验：打开项目即以大纲节点软删为准补标 DB 关联记录
  //（先 DB 后 JSON 崩溃窗口的幽灵形态兜底，幂等；无软删节点不输出日志）
@@ -697,7 +697,7 @@ projectRoutes.post("/import", async (c) => {
     return c.json(ok({ imported: true as const, id: projectId, path: matchedDir, name: basename(matchedDir), mode: "restored" as const }));
   }
 
- // —— 导入为新工作区（原 同名不再 409）——
+  // —— 导入为新工作区 ——
  // 目标目录 `<kind 目录>/<name>/`（kind 取自**包内 project.json**，备份是权威）冲突 →
  // 自动去重 `<kind 目录>/<名字> (N)/`（N 最小正整数，从 2 起）；project.json 内部 name
  // 同步为去重名（维持「目录名 = 名字」不变式）
@@ -838,7 +838,7 @@ projectRoutes.get("/agents", (c) => {
 //
 // 语义：
 // - 无当前项目 → 409 NO_PROJECT_OPEN
-// - **整体替换**（非追加）：content 为 完整内容；空串 = 清空规则（保留空文件不删除）
+// - **整体替换**（非追加）：content 为规则文件的完整内容；空串 = 清空规则（保留空文件不删除）
 // - 文件不存在时自动创建；写入走**原子写**（临时文件 + fsync + rename，同款）
 // - 写入后返回新 mtime，前端更新本地比对基线（外部修改检测用）
 // - 写入失败 → 500 INTERNAL_ERROR（errorHandler 兜底）

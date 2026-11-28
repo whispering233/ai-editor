@@ -120,4 +120,5 @@ export const CREATE_FIRST_FIELD: Record<ListableEntityType, CreateFirstFieldConf
   timepoint: { key: "", label: "", input: "text" },
 };
 // 注：reference 首字段配置已随T3 移除——参考资料已有独立中栏 tab（#/references），
-// 实体二级 tab 不再渲染泛型表格（旧路由重定向），此处无 reference 分支（含 过时枚举）。
+// 实体二级 tab 不再渲染泛型表格（旧路由重定向），此处无 reference 分支。
+// （含已过时的枚举项。）

@@ -37,9 +37,9 @@
 
 ### 2. 注释：清悬空从句
 
-- **范围**：`packages/server/src` 下 21 行（`backup.ts:95/137/956/959/960/961/972/990/1036-1039`、`middleware/project.ts:179`、`consistency.ts:38`、`routes/{delta:5,entity:8,outline:3,outline:282,proposal:3,relation:8}`、`routes/project.ts:700/841`、`routes/proposal.ts:58`）。
+- **范围**：全仓同类残句共 33 行 —— server 24（`backup.ts:95/137/956/959/960/961/972/990/1035-1038/1126`、`middleware/project.ts:179`、`consistency.ts:38`、`routes/{delta:5,entity:8,outline:3,outline:282,proposal:3,relation:8}`、`routes/project.ts:249/700/841`、`routes/proposal.ts:58`）、db 4（`connection.ts:3,4`、`storage/project.ts:4,6`）、client 3（`stores/project.ts:183`、`lib/entity-detail.ts:100`、`lib/entity-list.ts:123`）、shared 2（`types/entity.ts:12`、`types/project.ts:62`）。
 - **口径**：**整括号 / 整句删**，不从中间删到空格——`backup.ts:961`「（prompt 非空且无 才迁移）」截断后会变成错话（丢掉幂等条件）。删后保留的句子必须自身成立，不补任何标识符。
-- **不做**：`db` / `client` 同型残句（`db/src/storage/project.ts:83,109`、`client/src/stores/project.ts:183`、`client/src/lib/entity-detail.ts:100`）登记 `backlog.md`。
+- **不做**：无——同类残句已全清（终检 grep 零命中）；按用户口径 C 只删不补，`第 N 行` 一律不留。
 - **验证**：空洞模式 grep 零命中；`pnpm typecheck`。
 
 ### 3. 备份条目投影单源

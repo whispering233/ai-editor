@@ -96,8 +96,8 @@ export function detailFieldsForType(type: EntityType): DetailFieldConfig[] {
       return [];
   }
  // 注：reference 字段配置已随T3 移除——参考资料已有独立详情页（#/references/:id，
- // 编辑器形态），实体详情路由 #/entities/reference/:id 已重定向，此处无 reference 分支
- // （含 过时枚举）。
+  // 编辑器形态），实体详情路由 #/entities/reference/:id 已重定向，此处无 reference 分支。
+  // （含已过时的枚举项。）
   return [];
 }
 

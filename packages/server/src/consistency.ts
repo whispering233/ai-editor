@@ -35,7 +35,7 @@ export interface SoftDeleteReconcileResult {
 /**
  * 打开项目时执行软删一致性校验（S4.2）：
  * 以 outline.json 节点软删为准，补标 DB 侧缺失的级联软删——
- * - relations：source 或 target 命中已软删节点 → 置 deleted_at（含 plot_edge，同 级联口径）
+ * - relations：source 或 target 命中已软删节点 → 置 deleted_at（含 plot_edge）
  * - deltas：node_id 命中已软删节点 → 置 deleted_at
  * SQL 与 routes/outline.ts cascadeSoftDelete 同构（端点 id 按前缀域隔离：节点 vol-/ch-/sc- 与
  * 实体 char-/set-/loc-/hook- 互斥，按 id 匹配即等价于按端点类型过滤）。

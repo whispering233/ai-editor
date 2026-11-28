@@ -5,7 +5,7 @@
 // G2 修订（时间标签点实体化：timepoint 全局线性序 + occurs_at 挂载 + 跨组拖拽复合端点）。
 // reference 特例（2026-09，docs/api/30-api-entity.md）：正文是块文档——`data.content` 拆写进
 // document_records（owner_kind='reference'，单事务），详情再装回；列表摘要读 content_text 投影。
-// 错误映射（对照 错误码）：
+// 错误映射：
 // type 参数非法 / 参数校验失败 → 400 VALIDATION_ERROR（zod 抛错由 errorHandler 统一映射，含 fields）
 // 实体不存在或已软删 → 404 ENTITY_NOT_FOUND
 import { Hono } from "hono";

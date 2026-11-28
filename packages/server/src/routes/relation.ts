@@ -5,7 +5,7 @@
 // （assertHookRelationSourceChapter → 400 VALIDATION_ERROR）——卷/场景不承载伏笔标记；
 // 「源端为实体」的反向组合（如 person → outline_node）无任何消费者（分析层只认
 // outline_node → hook），落库即数据卫生问题，同样拒绝。
-// 错误映射（db RelationError → HttpError，对照 错误码）：
+// 错误映射（db RelationError → HttpError）：
 // RELATION_EXISTS → 409 RELATION_EXISTS（同三元组已存在）
 // EVENT_ALREADY_MOUNTED → 409 EVENT_ALREADY_MOUNTED（occurs_at 1:n 重复挂载，G2）
 // ENDPOINT_NOT_FOUND → 400 VALIDATION_ERROR（端点不存在/软删是参数问题）
