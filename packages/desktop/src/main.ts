@@ -25,6 +25,7 @@ import {
   writeDesktopConfig,
   writeLibraryMarker,
 } from "./config.js";
+import { buildAboutInfo } from "./about-info.js";
 import { logFilePath, redirectConsoleToFile } from "./log.js";
 import { shouldCloseServerOnBeforeQuit, shouldSkipFlushOnClose } from "./quit-sequence.js";
 import { checkForUpdatesManually, isUpdateSupported, setupAutoUpdate } from "./updater.js";
@@ -138,20 +139,39 @@ function registerZoomIpc(zoom: {
 }
 
 /**
+ * 「关于」的环境数据（`50-desktop.md` §4.2）。`root` / `logFile` 是 openWindow 的局部量，所以调用点在里面；
+ * 注册仍要**早于 `loadURL`**（同 zoom 三件：渲染层一挂载就会读）。
+ */
+function registerAboutIpc(deps: { root: string; logFile: string }): void {
+  ipcMain.handle("desktop:get-about-info", () =>
+    buildAboutInfo({
+      appVersion: app.getVersion(),
+      versions: process.versions,
+      libraryRoot: deps.root,
+      logFile: deps.logFile,
+    }),
+  );
+}
+
+/**
  * 最小应用菜单。**Edit 角色不是装饰**：macOS 上不设菜单 ⇒ Cmd+C/V 失效（输入框全废）。
- * 自有条目 = 「视图」（界面缩放三项）+ 两个目录入口（书库/日志）+ 「帮助」（版本可见性 + 检查更新）；
+ * 自有条目 = 「视图」（界面缩放三项）+ 两个目录入口（书库/日志）+ 「帮助」（版本可见性 + 检查更新 + 关于）；
  * devtools 仅在未打包态出现。`onCheckUpdates` 为 null = 当前平台没有更新能力（菜单项不出现，
  * 不留点了没反应的死项）。
  *
  * 缩放项**不挂 `accelerator`**（`50-desktop.md` §4.1）：键位由 `before-input-event` 判，两边都挂会双触发；
  * 菜单只负责可见状态（当前百分比 + 端点置灰），所以每次档位变化重建一次——`Menu.setApplicationMenu`
  * 是主进程内同步调用，零 IPC。端点判定与设置页下发同源（`zoomStateFrom`），菜单不另算上下限。
+ *
+ * 「关于」走注入回调（同 `onCheckUpdates`）：`installMenu` 不持窗口，推送由 `openWindow` 的闭包发
+ * （`50-desktop.md` §4.2「打开通道」）。它恒存在，不受更新能力影响。
  */
 function installMenu(
   libraryRoot: string,
   logDir: string,
   isDev: boolean,
   onCheckUpdates: (() => void) | null,
+  onOpenAbout: () => void,
   zoom: { state: ZoomState; intent: (intent: ZoomIntent) => void },
 ): void {
   const template: MenuItemConstructorOptions[] = [
@@ -177,6 +197,7 @@ function installMenu(
       submenu: [
         { label: `AI Editor v${app.getVersion()}`, enabled: false }, // 版本可见性：真机验证与排障的唯一抓手
         ...(onCheckUpdates === null ? [] : [{ label: "检查更新…", click: onCheckUpdates }]),
+        { label: "关于", click: onOpenAbout },
       ],
     },
     ...(isDev
@@ -360,6 +381,14 @@ async function openWindow(): Promise<void> {
     if (!win.isDestroyed()) win.webContents.send("desktop:zoom-changed", zoomState());
   };
 
+  /**
+   * 菜单「帮助 → 关于」的推送（`50-desktop.md` §4.2）。渲染层还没订阅时这一帧会静默丢掉——
+   * 那是可接受的（菜单在窗口建好后才装，用户点得到时 AppShell 已挂载）。
+   */
+  const openAbout = (): void => {
+    if (!win.isDestroyed()) win.webContents.send("desktop:open-about");
+  };
+
   // 改缩放的唯一入口（键位、菜单、设置页三处都走这里）：值没变就直接返回，**不重复写盘**——
   // 端点连按不该把 desktop.json 翻来覆去重写（`nextZoomFactor` 已在两端夹住）
   const applyZoom = (next: number): void => {
@@ -380,7 +409,7 @@ async function openWindow(): Promise<void> {
   };
 
   const rebuildMenu = (): void => {
-    installMenu(root, dirname(logFile), !app.isPackaged, onCheckUpdates, {
+    installMenu(root, dirname(logFile), !app.isPackaged, onCheckUpdates, openAbout, {
       state: zoomState(),
       intent: stepZoom,
     });
@@ -407,6 +436,9 @@ async function openWindow(): Promise<void> {
 
   // 渲染层接触缩放的三个能力（`50-desktop.md` §4.1「通道」）
   registerZoomIpc({ state: zoomState, intent: stepZoom });
+
+  // 「关于」的环境数据（`50-desktop.md` §4.2）：`logFile` / `root` 是 openWindow 的局部量 ⇒ 在这里注册
+  registerAboutIpc({ root, logFile });
 
   console.log(
     `[desktop] 菜单已就绪（视图 / 书库 / 日志目录入口；devtools 项: ${!app.isPackaged}；检查更新项: ${onCheckUpdates !== null}）；日志: ${logFile}`,

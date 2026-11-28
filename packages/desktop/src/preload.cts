@@ -1,6 +1,6 @@
 // 桌面版 preload（**必须 CJS**：沙箱 preload 不支持 ESM，见 `docs/design/50-desktop.md` §3）。
 //
-// 只经 `contextBridge` 暴露能力函数（目录选择 / 书库位置 / 关窗落盘回执 / 界面缩放三件套）——
+// 只经 `contextBridge` 暴露能力函数（目录选择 / 书库位置 / 关窗落盘回执 / 界面缩放三件套 / 关于两件）——
 // 不暴露 fs / shell / ipcRenderer 原语。
 // 通道名在这里写字面量而非 import：沙箱 preload 只能 require electron（`50-desktop.md` §3）。
 // 浏览器形态（npm CLI + 浏览器）没有这个桥，client 侧一律能力检测（见 `client/src/lib/desktop.ts`）。
@@ -12,6 +12,16 @@ interface ZoomState {
   atMin: boolean;
   atMax: boolean;
   atDefault: boolean;
+}
+
+/** 「关于」的环境数据（与主进程 `about-info.ts` 的 `AboutInfo` 同形；同样只能各自声明） */
+interface AboutInfo {
+  appVersion: string;
+  electron: string;
+  chromium: string;
+  node: string;
+  libraryRoot: string;
+  logFile: string;
 }
 
 contextBridge.exposeInMainWorld("aiEditorDesktop", {
@@ -37,6 +47,19 @@ contextBridge.exposeInMainWorld("aiEditorDesktop", {
    * 关窗前落盘（`50-desktop.md` §1.1）：主进程拦 close 后调一次 handler，把结果当回执发回。
    * 返回注销函数；handler 抛错按失败回执（不让主进程白等到超时）。
    */
+  /**
+   * 「关于」环境数据（`50-desktop.md` §4.2）：Electron / Chromium / Node 版本 + 书库位置 + 日志路径。
+   * 版本号只有这一个来源（与菜单里 disabled 版本行同源）。
+   */
+  getAboutInfo: (): Promise<AboutInfo> => ipcRenderer.invoke("desktop:get-about-info"),
+  /** 菜单「帮助 → 关于」的推送；返回注销函数（同 `onZoomChanged`，不要求回执） */
+  onOpenAbout: (handler: () => void): (() => void) => {
+    const listener = (): void => handler();
+    ipcRenderer.on("desktop:open-about", listener);
+    return () => {
+      ipcRenderer.removeListener("desktop:open-about", listener);
+    };
+  },
   onFlushRequest: (handler: () => Promise<boolean>): (() => void) => {
     const listener = (): void => {
       void (async () => {
