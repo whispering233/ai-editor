@@ -76,11 +76,14 @@
 - 工具参数 schema 用 TypeBox，放 `packages/tools`（**不放 `shared`**：client 不打包 schema）；`execute` 抛错即失败；`propose_*` 的预览细节**只走 `details`**（随 `tool_execution_end` 帧下发），`content` 只给 `proposal_id` + 一句话摘要。
 - 工作区类型（`kind`）的能力收窄与覆盖类写包入口校验见 `docs/design/60-practice.md` / `architecture.md`；实现上是 `ToolDefinition.scope` + 装配过滤（结构性边界，不靠提示词）。
 - SSE 帧集与字段以 `docs/api/80-api-chat.md` 为准；唯一实现点 = `packages/agent/src/runtime/events.ts`，不得回退旧事件名。
+- **请求解析唯一入口 = `packages/server/src/json-body.ts`**（`parseJsonBody` / `parseQuery`）：读 body、空 body 回落（`emptyAs: "null" | "object"`，显式传，不许靠 `?? {}` 事后补）、失败抛 `ZodError`（交给 `errorHandler` 出 400 + fields）三件事只此一处。路由里不得再手写 `c.req.json().catch(...)` + `safeParse` + `throw parsed.error`。三处**刻意例外**：`POST /project/backup/restore` 与 `POST /rename` 的手写字段探测（中文 400 文案）、`PUT /cloud/config` 的裸读（空 body 落 500，待定口径，见 `backlog.md`）。
+- **项目上下文没有按请求中间件**：业务一律读 `getCurrentProject()` / `requireCurrentProject()` 单例（`c.set("project")` 那套已删，不要重新引入；服务端不再有 `projectMiddleware`）。
 
 ### 数值单源
 
 - 任何上限 / 缺省 / 阈值 / 档位常量**只在定义处出现**：散文与注释引用常量名，不复述数字；模型需要看到的数字必须由常量**插值**进工具 `description`，并有测试断言两者同值。
 - 客户端派生（格式化 / 阈值 / 段优先级 / 热力档位 / 日历固定周数 `MONTH_CALENDAR_WEEKS` / 目标档位 `WRITING_GOAL_PRESETS` 与连续天数）同样单源：`client/src/lib/session-status.ts`、`client/src/lib/writing-stats.ts`、`client/src/lib/writing-goal.ts`；`--heat-*` 等 CSS 变量只定义在 `client/src/index.css`。
+- **服务端路径派生的两个单源**：工作区目录 = `packages/server/src/workspace-dirs.ts` 的 `workspaceDirOf(root, kind)`（`kind` 收 `unknown`，非法值兜底交给 shared `resolveWorkspaceKind`；参数顺序 **root 在前**，与 `routes/project.ts` 的 `listWorkspaceDir(kind, root)` 相反）；创作根配置文件相对路径 = `packages/server/src/root-config.ts` 的 `ROOT_CONFIG_RELATIVE_PATH`（`debug` / `lastProject` 是同一文件的不同键，只共享路径、不合并读写）。
 
 ### 前端
 

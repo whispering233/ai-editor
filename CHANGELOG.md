@@ -23,6 +23,12 @@
 
 ### Changed
 
+- **云盘未配置的 409 文案统一**：`POST /api/v1/cloud/test` 在未配置时由「请先填写…」改为「请先在设置页填写…」（与推送 / 拉取 / 云端备份列表 / 导入一致）；错误码 `CLOUD_NOT_CONFIGURED` 与状态码不变，设置页「测试连接」会显示该文案。
+- **服务端请求解析收敛到单一入口**：新增 `parseJsonBody` / `parseQuery`（`packages/server/src/json-body.ts`），35 处请求体 + 4 处查询解析收编，消掉「单行 vs 块式 `throw`」「空 body → `null` 还是 `{}`」两套分叉（空对象语义改为显式传参）。三处刻意保留原样：`POST /project/backup/restore` 与 `POST /rename` 的手写字段探测（中文 400 文案不改写成 zod 英文）、`PUT /cloud/config` 的裸读（空 body 今天落 500，口径待定）。
+- **实体列表的第三份分页兜底移除**：`limit ?? 50` / `offset ?? 0` 删除——缺省早由 shared schema 的 `.default()` 与 db 层 clamp 决定，响应值不变。
+- **设备名长度提示不再复述数字**：错误文案与注释改引常量 `MAX_DEVICE_NAME_LENGTH`（渲染结果仍是「1-16 字符」）。
+- **两份逐字重复的服务端实现收为单源**：块文档 content 浅校验（entity / manuscript 各一份，含同一句 400 文案）→ `src/block-content.ts`；网络错误转文案与凭据解析类型（fetch / web-search 各一份）→ `src/search-http.ts`。
+- **创作根配置文件路径的重复字面量**：`debug` 与 `lastProject` 各自手写 `.ai-editor/config.json` → 单源 `src/root-config.ts`（只共享路径，两个模块仍各读写自己的键）。
 - **未保存守卫覆盖面**：大纲 / 设定 + 地点 / 伏笔 / 时间点 / 事件五类详情，**页内切换 / 左栏导航 / 浏览器后退三路**都先确认（此前大纲 / 设定只拦后退与页内切换，点左栏直接丢；五类详情页完全无守卫）。**注册者恒为持有脏表单的叶子组件**（壳不得代注册），三路共用同一个在途确认。
 - **`SaveStatus` 扩到五类详情页**：地点 / 伏笔 / 时间点（`EntityDetail` 一组件三路由）、事件、人物页头说明行接上保存态；`pending` 复用守卫那一份 dirty，`saved` 只记本地保存完成时刻，**进页恒 `idle`**。
 - **事件详情撤销「未保存离开守卫不做（避免过度设计）」的旧决定**：机制已就位、接线成本几行，丢稿代价远高于它；dirty 直接复用保存谓词（`buildEventDetailPatch(...) !== null`），两端口径不可能分叉。
@@ -35,6 +41,7 @@
 
 ### Removed
 
+- **服务端死抽象与死导出**：`projectMiddleware`（去掉 `c.set("project", …)` 后恒等于 `await next()`，留着只会误导下一个以为它注入了什么）、`getProject`、`ProjectVariables`、`formatHttpIdleTimeoutMs` 与仅为它存在的空闲超时档位表、`middleware/project.ts` 里 `DATA_DB_FILE_NAME` 的重复定义（改用 db 包导出）；`ServerHandle.app` 随之收窄为普通 `Hono`。
 - **12 个无消费者的样式变量**：`index.css` 里 shadcn 模板残留的 `--sidebar-*` / `--secondary*` / `--card-foreground` 及其 `:root` 映射（左栏本就用 `bg-background` + `border-border`），构建产物 CSS 少约 0.5 KB。
 - **弹窗四个零使用的导出**：`DialogOverlay` / `DialogPortal` / `DialogTrigger` / `DialogClose`（换芯后遮罩由 antd `mask` 负责，关闭钮在 `DialogContent` 内部自绘）。
 - `lib/styles.ts` 的 `errorBannerClass`（唯一消费者已变成 `ErrorBanner` 组件）。
