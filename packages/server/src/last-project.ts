@@ -10,9 +10,7 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeJsonAtomic } from "@whispering233/ai-editor-db";
-
-/** 配置文件相对创作根的路径（与 debug.ts 同一文件，各自只读写自己的键） */
-const ROOT_CONFIG_RELATIVE_PATH = join(".ai-editor", "config.json");
+import { ROOT_CONFIG_RELATIVE_PATH } from "./root-config.js";
 
 function configFilePath(projectRoot: string): string {
   return join(projectRoot, ROOT_CONFIG_RELATIVE_PATH);

@@ -60,11 +60,6 @@
   - 触发条件：新增 antd 组件到守卫清单时，或再遇到「antd 无层 CSS 压掉 Tailwind 类」的实际故障。
   - 最小修法：守卫加内联 style 扫描 + 扩组件清单；存量 3 处宽度迁移到 antd 的 `size`/`style` 之外的既有档（需先确认不被无层 CSS 压掉）。
 
-- **备份响应 schema 未收敛到 shared**（卡 1 oracle 验证登记）
-  - 现状：`docs/api/*.md` 声明「响应 schema 单一来源 = shared `types/api.ts`」，但备份响应类型实际在 `client/src/lib/api.ts`（`BackupEntry`）与 `packages/server/src/backup.ts`（`BackupFileInfo`）**各写一份**（请求侧两个 zod schema 确在 shared）。
-  - 触发条件：云端批次（卡 2-7）要给备份响应加字段时——那会让第三份手抄出现。
-  - 最小修法：把备份条目响应 schema（`backups` / `backup`）提到 shared，client 与 server 共用；顺带修正 `docs/api/20-api-backup.md` 首行「响应 schema 单一来源」的表述。
-
 - **URL 校验的错路回显用户输入**（卡 2 oracle 复核残留 1）
   - 现状：`routes/cloud.ts` 的 `normalizeWebdavUrl` 两条**先于** userinfo 检查的分支仍原样回显输入（`不是合法 URL：${raw}` / `只接受 http/https：${raw}`）——`ftp://u:pw@host/dav`、`https://u:pw@`（无 host）这类串会把刚键入的整串回显进 400 body。不新增泄露面（HttpError 分支不打日志、hono logger 只打 method/path/status ⇒ 只回到同一客户端），故按小项登记。
   - 最小修法：两条分支只回显 `parsed.protocol` 或固定文案，不回显 `raw`。
@@ -605,14 +600,13 @@
 ## 开发环境（Windows，2026-11 实测登记）
 
 - **Windows 上 `pnpm dev` 直接失败** — 现状：`packages/server` 的 dev script 是 POSIX 前缀 `NODE_ENV=development tsx watch src/index.ts`，Windows 下报 `'NODE_ENV' 不是内部或外部命令`，且 `pnpm -r --parallel` 会把其它包的 dev 一并带崩。触发条件：需要在 Windows 一键起 dev（当前得手动分两处起 server / client）。最小修法：改用 `cross-env`（新增一个 devDependency）或 `node --env-file`；不新增依赖的做法是给 server 加一个 dev 入口脚本。
-- **Windows 上 server 测试仍有红（HOME 沙箱部分已修，2026-11）** — 已修：6 个用 `process.env.HOME` 做沙箱的测试文件现在**同时**设 `USERPROFILE` 并加了一条 `expect(homedir()).toBe(tmp)` 守卫（`os.homedir()` 在 Windows 只读 `USERPROFILE`，只改 `HOME` 等于没改 ⇒ 用例会静默读写真实 `~/.pi/agent` 与 `~/.ai-editor/pi-agent`）。效果：`routes/settings.test.ts` 11 → 0、`routes/chat.test.ts` 2 → 1，全量 97 → 86。**剩余红与沙箱无关**，分四类：①`EPERM` 删临时目录（sqlite 句柄未释放：`entity` 49 / `names` 9 / `project` 5 / `project-delete` 1 / `backup` 1 / `chat` 1）；②`0600` 权限断言（`cloud/state` 1）；③本地 WebDAV 测试服务 403（`webdav.integration` 12）；④端口被占用（`index.test` 1，本机跑着 `start:test-project` 时 3500/3501 拿不到）。CI 是 Linux，不受 ①~④ 影响。
+- **Windows 上 server 测试仍有红（HOME 沙箱部分已修，2026-11）** — 已修：6 个用 `process.env.HOME` 做沙箱的测试文件现在**同时**设 `USERPROFILE` 并加了一条 `expect(homedir()).toBe(tmp)` 守卫（`os.homedir()` 在 Windows 只读 `USERPROFILE`，只改 `HOME` 等于没改 ⇒ 用例会静默读写真实 `~/.pi/agent` 与 `~/.ai-editor/pi-agent`）。效果：`routes/settings.test.ts` 11 → 0、`routes/chat.test.ts` 2 → 1，全量 97 → 86。**剩余红与沙箱无关**，分四类：①`EPERM` 删临时目录（sqlite 句柄未释放：`entity` 49 / `names` 9 / `project` 5 / `project-delete` 1 / `backup` 1 / `chat` 1）；②`0600` 权限断言（`cloud/state` 1）；③本地 WebDAV 测试服务 403（`webdav.integration` 12）；④端口被占用（`index.test` 1，本机跑着 `start:test-project` 时 3500/3501 拿不到；**另一形态**：随机端口被占后「自动 +1」那次的 +1 也恰好被邻居占住 ⇒ 用例断「恰好 +1」会偶发红，实测曾出现一次、单跑该文件 20/20 过。断言不应锁死「+1 这一次尝试」，宜断「最终端口 > 被占端口 且可用」或先探测 +1/+2 再挑断言）。CI 是 Linux，不受 ①~④ 影响。
 - **Windows 本机的桌面打包链路（2026-11-26 实测登记）** — 三层，前两层已解、第三层仍属环境：① Electron 42+ 无 postinstall（懒下载）：`pnpm install` 后 `node_modules/electron/` 只有 `cli.js` 与类型，`dist/` 要等首次运行时才下载；本机 GitHub Releases 不可达（`install.js` 报 `TypeError: fetch failed`）⇒ 走镜像 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ node node_modules/electron/install.js`（实测成功，约 246 MB）。② `pack.mjs` 的 `run()` 曾对所有命令 `shell: true` ⇒ 跑 `process.execPath` 时被 `cmd /c` 在 `C:\Program Files` 的空格处截断（`'C:\Program' 不是内部或外部命令`）。**已修**：`shell` 只给 `pnpm`/`npm` 这类 `.cmd` 包装脚本，node 一律不过 shell（两侧已有探针证据：node→shell:false 通过、node→shell:true 失败、pnpm→shell:true 通过）。同类隐患仍在 `scripts/publish-packages.mjs`（`run()` 完全不走 shell，Windows 上调 `npm` 会失败）——**有意不支持**（它只服务 Linux CI；已在该脚本头注释与 `build.md`「脚本约束」里声明，要本地演练走 WSL 或 CI），不修也不加分支。③ 修好后 `pnpm desktop:dist` 能走完 deploy、拉齐 electron 与 builder 工具集（需同时给 `ELECTRON_MIRROR` 与 `ELECTRON_BUILDER_BINARIES_MIRROR` 两个镜像变量），但最后卡在 `EPERM: rename release/win-unpacked.tmp → win-unpacked`，且 `.tmp` 里的 `default_app.asar` 被某个句柄占住（`tasklist` 无 electron、`Get-Process` 无对应路径；`rm` / `rmdir` 都报「另一个程序正在使用」）。⇒ **Windows 包仍只由 CI 出**，本机不把本地出包当受支持路径；要核对桌面端改动用开发态 `electron . --user-data-dir=<临时目录> --remote-debugging-port=<端口>`（界面缩放那轮即此法验到 CDP 读数）。
 
 ## 发布前审计登记（2026-09，v0.0.52）
 
 - **REST 校验范围在 api 文档与 zod schema 两处出现（有意保留的契约镜像）** — 现状：`docs/api/*.md` 的请求体注释写明「1-100 字符」这类范围，单一来源 = shared `types/api.ts` 的 zod schema，文档是契约说明视图。触发条件：改任一校验范围时（schema 与文档同改）。**不**做「文档插值常量」——api 文档是给人读的契约，插值会降低可读性。
 - **代码注释里的历史阶段编号（`卡 N` / `S1.2` / `G2` / `F9`）** — 现状：约 300 处，作为 provenance 记号保留（不指向可变契约）；**合同文档的编号引用已在 v0.0.51 清掉**（`docs/api`、`docs/db`、`docs/ui`、`docs/design` 正文），`backlog.md` 保留（登记来源）。触发条件：若将来要求注释零历史编号，再做一次机械替换（无技术风险，纯 churn）。
-- **`packages/server/src/middleware/project.ts` 有两个无人引用的导出**（knip 审计发现，非某次改动引入）— `getProject`（导出但全仓无 import；路由实际经 `requireCurrentProject` / `getCurrentProject` 读取）与 `DATA_DB_FILE_NAME`（本文件内部使用，外部已改从 `@whispering233/ai-editor-db` 取）。**不删除的理由**：与任何行为无关，纯 churn；触发条件：下次改该文件时顺手收掉（`getProject` 若确实无调用点，直接删函数）。
 - **`packages/server` 的测试在 Windows 本机全红**（2026-11 上台基线时登记，2026-11-24 补齐两类归因）— 现状：**两类**平台问题混在一起，① `afterEach` 的 `rmSync(tmpdir)` 删不掉仍被 SQLite 句柄握着的临时库 ⇒ Windows `EPERM`（Linux 上 unlink 打开的文件无问题）② 历史端点用例靠隔离 `HOME` 制造「没有可用模型」，但 Windows 走 `USERPROFILE` ⇒ 隔离失效、`getAvailable()` 仍返回全量模型目录（Linux CI 绿、本机红，可据此判平台）。本仓开发环境是 WSL，故长期没被发现。影响：Windows 上「全量测试绿」这条护栏对 server 不可用（`client` 那批源码扫描红已随 `.gitattributes` + `fileURLToPath` 修正）。触发条件：需要在 Windows 上跑 server 测试判回归时；最小修法 = ① 各用例 `afterEach` 先关库再删目录，或在 `rmSync` 外包一层容忍 EPERM ② 隔离段同时设 `USERPROFILE`（或改用 `os.homedir()` 可注入的方式）——**不要**去改生产代码的关闭时机。
 - **flush 回执没有关联序号 / 页面未挂载时关窗固定等 3s**（2026-11 C1 复核登记，低危两项）— ① `desktop:flush-done` 只带 `ok` 布尔、主进程只按 `event.sender` 过滤 ⇒ 超时后迟到的 `ok=true` 会被下一次关窗的等待认领（两次都是「保存一次」的语义，无数据风险）；② 渲染侧没有 `onFlushRequest` 监听者时 `send` 静默丢弃，只能靠 `FLUSH_TIMEOUT_MS` 兜底 ⇒ 启动瞬间 / 页面加载失败时关窗要等满 3 秒才出确认框。
 
@@ -651,9 +645,72 @@
   - 现状：同一条 `propose_*` 调用既出现在消息内折叠工具行「调用了 …」，又出现在历史提案卡；历史卡折叠行对 create/update 还会重复动词（如「新建实体 新建实体：类型…」）。
   - 触发条件：真实反馈视觉冗余 / 需要紧凑卡片时；届时隐藏历史卡对应工具行或合并两种展示，并去掉与 label 重复的前缀（需先改 `docs/ui/DESIGN.md` 并同步测试断言）。
 - **`PROJECT_ALREADY_EXISTS` 不在 shared `ERROR_CODES` 联合里**（卡 8 登记，report-only）
-  - 现状：它是服务端补充码（`packages/server/src/middleware/error.ts` 的 `EXTRA_CODES`；客户端多处按字面量比较，如 `lib/cloud-books.ts` 与 `Dashboard.tsx` 的懒创建兼容分支），shared 的 `ERROR_CODES` 里没有它 ⇒ `ApiError.code` 的类型联合不含该值，客户端比较前必须先把码宽化（`const code: string | null = ...`）否则 TS 报“no overlap”。
+  - 现状：它是服务端补充码（`packages/server/src/middleware/error.ts` 的 `SERVER_ERROR_CODES`；客户端多处按字面量比较，如 `lib/cloud-books.ts` 与 `Dashboard.tsx` 的懒创建兼容分支），shared 的 `ERROR_CODES` 里没有它 ⇒ `ApiError.code` 的类型联合不含该值，客户端比较前必须先把码宽化（`const code: string | null = ...`）否则 TS 报“no overlap”。
   - 触发条件：下次批量整理错误码时（把服务端补充码并入 shared 联合，或给 `ApiError.code` 另立服务端码集）。
   - 最小修法：在 shared `ERROR_CODES` 补该值（并同步 `docs/api/` 的码表），客户端可去掉宽化写法。
+
+## 服务端工程（2026-11-28 治理调研登记，本轮未做）
+
+本轮只做了「零对外行为变更」的消重与删死码（见 `tasks.md`）；以下是同一轮调研确认、但按「不过早优化」推迟的结构与契约项。
+
+- **死端点 `GET /api/v1/outline/:nodeId/path`**
+  - 现状：客户端唯一封装 `getOutlinePath`（`client/src/lib/api.ts:320`）只剩 `api.test.ts` 引用；`packages/tools` 走 db 的 `getOutlinePathIds` 直读，不经 HTTP。**它有两处契约条目**（`docs/api/60-api-outline.md:143`、`00-api-index.md:120`）。
+  - 触发条件：需要对外保留该端点时；最小修法 = 删端点 + `getOutlinePath` + 两处契约行（三处同改，否则文档与实现分叉）。
+- **`routes/project.ts`（1127 行）与 `backup.ts`（1179 行）各塞 8–10 个关注点**
+  - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定 / prompt 迁移。行数本身不是理由，痛点是单次改动要跳多处。
+  - 触发条件：单次改动需同时改 5 个以上关注点时；最小修法 = 按 `docs/api` 分组拆 4–5 文件（生命周期 / 配置 / 导出 / 导入备份 / 删书；命名+zip / 保留+定时 / 覆盖+恢复）。
+- **`index.ts` 内手写 SPA 静态托管 ≈65 行**（MIME 表 + 目录穿越判定 + fallback）
+  - 现状：与路由装配无耦合，混在 `startServer` 体内；hono 已实装 `hono/serve-static`，但 `/api/*` JSON 404 与「client/dist 未构建」降级提示需保留。
+  - 触发条件：要改静态托管行为（缓存头 / 404 形态 / 降级文案）时；最小修法 = 抽 `src/static.ts`，`startServer` 只留 import。
+- **书架 / 工作区目录能力没有归属模块（route→route 依赖）**
+  - 现状：`routes/cloud.ts` 从**另一个路由文件** `routes/project.ts` 借 4 个 helper（创作根单例、路径校验、目录定位）。
+  - 触发条件：出现第二个跨 route 借用者时；最小修法 = 抽 `src/workspace.ts`（创作根单例 + `resolveProjectDir` + `listWorkspaceDir` + `findBookDirById` + 名称校验）。
+- **软删级联 SQL 两份，其中一份绕过查询层**
+  - 现状：`routes/outline.ts` 的 `cascadeSoftDelete`（路由层内联的裸 `db.prepare`，违反 `AGENTS.md`「数据库」：查询层统一经 `queryDb`）与 `consistency.ts` 的 `reconcileSoftDelete`（启动补标）逐字同形；同族的 `cascadeRestore` / `cascadePurge` 已下沉 `db/queries/trash.ts`。
+  - 触发条件：下次改软删语义时；最小修法 = `db/queries/trash.ts` 加 `cascadeSoftDeleteRelations`，两处调用。
+- **路由挂载 + kind 守卫清单被手抄 3 份**
+  - 现状：`index.ts:243-292` 的挂载表、`routes/kind-guard.test.ts:131-140` 的探针表、`routes/smoke.test.ts:69-82` 的镜像各一份；kind-guard 只覆盖 8/10 组（**漏 hook**，而 `index.ts:248` 有该守卫）。
+  - 触发条件：新增路由组或改守卫顺序时；最小修法 = `src/mounts.ts` 一张表 `{ path, routes, kind? }[]` + `mountRoutes(app, table)`，测试遍历同表。
+- **云端书目录命名两份 + 删书目录动作内联在路由**
+  - 现状：`-<id>` 约定在 `cloud/sync.ts` 的 `findExistingCloudDir`（回退扫描按该后缀找目录，函数上方的注释自述）与 `routes/cloud.ts` 的 `parseCloudBookDirName`（正则复刻同一形状）里各写一份；对称的 `renameCloudDir` 在 `cloud/sync.ts`，删除目录却在 `routes/project.ts` 的删书流程里重算 dirName。
+  - 触发条件：新增任何云端销毁 / 重命名入口时；最小修法 = `sync.ts` 加 `removeCloudBookDir(project)` 与 `parseCloudBookDirName`，命名约定单源。
+- **激活模型的解析规则两份**（`model-runtime.ts:71-82` ↔ `agent/runtime/project-runtime.ts:84-100`）
+  - 现状：同一「settings 里选的模型 → 取不到就回落首个可用」两条实现，只差一个是返回 `null`、另一个抛 `NoModelConfiguredError`。
+  - 触发条件：改回落口径时（两处必须同改，否则「设置页显示 A、聊天实际用 B」）；最小修法 = 回落规则提到 shared 纯函数，两侧只包错误语义。
+- **域错误映射器表驱动化**
+  - 现状：`routes/outline.ts` 的 `mapOutlineError` 与 `routes/relation.ts` 的 `mapRelationError` 同骨架各 13 行，8 个调用点；db 包**没有** `DomainError` 基类（只有两个无关的 `OutlineError` / `RelationError`）⇒ 现在抽只省约 10 行并多一层间接。
+  - 触发条件：出现第 3 个 DomainError 类型时；最小修法 = `mapDomainError(err, table, fallback)` 表驱动。
+- **本机 JSON 配置「防御读 + 读-合并-写」6 处同骨架**
+  - 现状：`cloud/state.ts`、`last-project.ts`、`pi-agent-dir.ts`、`search-config.ts`、`debug.ts`、`routes/settings.ts` 各写一遍；**退化语义各不相同**（是否拒数组、空对象 vs null），且各自被测试锁住。
+  - 触发条件：出现第 7 份同骨架实现时；最小修法 = `readJsonObject` / `updateJsonObject` 带显式退化选项，逐处保留现有语义。
+- **`middleware/error.ts` 名不副实**
+  - 现状：它是**错误与响应包裹单源**（`HttpError` / `ok` / `fail` / `errorHandler`），被 `cloud/*`、`backup.ts` 等 20+ 模块当 util import，不在中间件链上。
+  - 触发条件：下次动该文件时；最小修法 = 改名 `src/errors.ts` + 约 20 处 import（纯改名，零行为变更）。
+- **错误码没有机器可读的 HTTP 状态映射**
+  - 现状：`shared/types/api.ts:46-74` 的 `ERROR_CODES` 逐码用**注释**写状态（`// 400 …` / `// 409 …`），实际状态码在抛错处手写；注释与代码天然会漂移。
+  - 触发条件：下次批量整理错误码时（与已登记的 `PROJECT_ALREADY_EXISTS` 不在 shared 联合一条合并处理）；最小修法 = shared 加 `ERROR_STATUS: Record<ApiErrorCode, ContentfulStatusCode>` 表 + 抛错处 `new HttpError(ERROR_STATUS[code], code, msg)`。
+- **`PUT /api/v1/cloud/config` 空 body / 坏 JSON 返回 500**
+  - 现状：`routes/cloud.ts:147` 是唯一**裸** `c.req.json()`（无 `.catch`，行号随重构浮动）⇒ 空 body 让 Hono 抛 `SyntaxError`，落到 `errorHandler` 兜底成 500 `INTERNAL_ERROR`；而同端点契约写的是「字段全部可选；缺省 = 不修改」。其余路由级 JSON 读已收编到 `src/json-body.ts` 的 `parseJsonBody`（空 body → 400），只剩 `POST /project/backup/restore` 与 `POST /rename` 两处各自 `.catch(() => null)` + 手写字段探测。
+  - 触发条件：改该端点入参时；最小修法 = 先定「空 body = 无修改（200）」还是「400」，再按口径改（会同时改错误码，属对外行为变更，需单独一卡）。
+- **`POST /project/backup` 的 400 形状与其余端点不一致**
+  - 现状：该端点的校验失败文案是「备份请求体非法: <原因>」且**不带 `fields`**（历史契约）；其余所有端点走 `parseJsonBody` 后是「zod 首条文案 + `fields`」。保持现状 = 该端点保留一层本地转换（`routes/project.ts` 的 `parseBackupBody`），不是漏改。
+  - 触发条件：改该端点入参或统一错误文案时；最小修法 = 去掉本地转换直接用 `parseJsonBody`（对外可见文案与响应字段会变，需单独一卡 + 同步 `docs/api/20-api-backup.md`）。
+- **客户端第 6 份 `WORKSPACE_DIRS` 目录拼接**
+  - 现状：`client/src/stores/project.ts:318` 的 `buildWorkspacePath` 拼 `${root}/${WORKSPACE_DIRS[kind]}/${name}`，与 server 侧其余 5 处同形（server 侧已收敛为一个 helper）；`dashboard-partitions.test.ts:56-58` 有源码守卫禁止手写字面量。
+  - 触发条件：改目录命名或路径展示时；最小修法 = 提到 shared 纯函数，两侧同引（一次盖 6 处）。
+- **引入 knip 做「未用导出 / 未用依赖 / 未用文件」扫描**
+  - 现状：`tsc` 的 `noUnusedLocals` / `noUnusedParameters` 已覆盖局部未用变量与 import；缺的三类是导出零引用、依赖未用、文件未用。`knip` 是唯一同时覆盖三者的在维护工具（`ts-prune` / `unimported` / `ts-unused-exports` 已被官方标注归档或不支持 workspace）。
+  - 已知代价：`*.test.ts` 是 entry ⇒ **仅被测试引用的导出不会报**（本轮死导出全是人工发现的）；必须先 `pnpm -r build`；首扫结果只能当候选清单，不能当待删清单。
+  - 触发条件：需要系统性扫未用依赖 / 未用文件时；最小修法 = 根 devDependencies 加 `knip`（dev-only），配 workspace 后首扫人工过一遍。
+- **大纲 `summary` 服务端无长度上限（2026-11 数值治理时发现）**
+  - 现状：前端 `OutlineDetail` 的摘要把守 `maxLength={MAX_NODE_SUMMARY_CHARS}`（200），但 `shared/types/api.ts` 的 `outlineCreateReqSchema` / `outlineUpdateReqSchema` 对 `summary` **没有任何长度约束** ⇒ 绕过前端（直连 API / AI 提案 / 导入）可写入任意长摘要。标题（`MAX_NODE_TITLE_CHARS`）两侧都管，摘要只在前端管。
+  - 为什么本轮没补：补 `.max()` 会把「原本 200 接受」变成 400，属对外行为变更（本轮口径 = 行为不变）。
+  - 触发条件：下次动大纲入参校验时；最小修法 = zod 两侧各加 `.max(MAX_NODE_SUMMARY_CHARS)` + 同步 `docs/api/60-api-outline.md` 的字段范围 + 补一条 400 用例。
+
+- **本轮评估后判定「不做」的三项（勿再当待办）**
+  - **404 文案统一**（31 处「X 不存在: id」模板）：文案进 `docs/api/error-code.md` 与前端断言，统一措辞会动契约，收益只是少几行 `throw`。
+  - **通用 CRUD 工厂**（entity / relation / outline 三套 create+update 同骨架）：会把 `belongs_to` 防环、reference 双写、JSON 文件版本戳这类业务守卫挤出主干，可读性与调试成本上升。
+  - **`@typescript-eslint/no-magic-numbers` 规则**：仓库里 200/400/404 遍布，一刀切开会在数百处爆红；配 `ignore` 白名单等于把状态码合法化成魔法数，与目标相反。真要兜底走「映射表 + 守则测试」。
 
 ## MVP 明确不做（勿顺手实现）
 

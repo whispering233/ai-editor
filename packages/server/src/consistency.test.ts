@@ -4,13 +4,13 @@
 // (c) 幂等：二次运行零补标
 // (d) 无软删节点 → 零补标（常规启动）；无关关系不受影响
 // fixture 风格与 routes/outline.test.ts seedVolWithRelation 一致（直接 INSERT，绕过端点校验）；
-// 项目装配沿用 middleware/project.test.ts（initProject + 临时目录）。
+// 项目装配沿用 project-context.test.ts（initProject + 临时目录）。
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createOutlineNode, deleteOutlineNode, nowIso, type Db } from "@whispering233/ai-editor-db";
-import { closeProject, initProject, type ProjectContext } from "./middleware/project.js";
+import { closeProject, initProject, type ProjectContext } from "./project-context.js";
 import { reconcileSoftDelete } from "./consistency.js";
 
 const tmpDirs: string[] = [];

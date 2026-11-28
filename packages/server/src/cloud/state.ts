@@ -78,6 +78,22 @@ export function readWebdavConfig(): CloudWebdavConfig | null {
   };
 }
 
+/** 云盘未配置的统一文案（错误码 409 CLOUD_NOT_CONFIGURED；文案唯一出处，外部只能经 `requireWebdav` 得到它） */
+const CLOUD_NOT_CONFIGURED_MESSAGE = "云盘未配置：请先在设置页填写 WebDAV 地址与用户名/应用密码";
+
+/**
+ * 需要云盘的动作用：webdav 三项未齐即 409（判定与文案的唯一出处）。
+ *
+ * **只给拒绝点用**（`POST /cloud/test`、拉取、推送、云端书列表/导入）。
+ * null 容忍的降级路径（`renameCloudDir`：没配就什么都不做；`GET /cloud/status`：要回「未配置」标志；
+ * 删书前置推送判定）继续用 `readWebdavConfig()` 自己判 null——那些地方抛 409 会把可选动作变成失败。
+ */
+export function requireWebdav(): CloudWebdavConfig {
+  const webdav = readWebdavConfig();
+  if (webdav === null) throw new HttpError(409, "CLOUD_NOT_CONFIGURED", CLOUD_NOT_CONFIGURED_MESSAGE);
+  return webdav;
+}
+
 /** 自动推送开关（缺省 false；非布尔按 false——读侧宽松） */
 export function readAutoPush(): boolean {
   return readCloudFile()?.autoPush === true;
@@ -106,7 +122,7 @@ export function configuredDeviceName(): string | null {
  *
  * 为什么需要：设备名与备份标签都会进 `.backups/` 文件名、上传到云盘、并在冲突裁决框里展示；
  * 用户误把应用密码贴进「设备名」框时凭据就会被广播（2026-09 真实事故：云端出现
- * `20260917-071459587-手动-<应用密码>-人物2-设定37-章9.zip`）。语法规则（trim 后 1-16 字符、禁 `-`）
+ * `20260917-071459587-手动-<应用密码>-人物2-设定37-章9.zip`）。语法规则（trim 后 1..`MAX_DEVICE_NAME_LENGTH` 字符、禁 `-`）
  * 对 16 位小写字母数字的坚果云应用密码完全放行，所以必须单独挡一道。
  *
  * 比较口径：原值 + `trim()`（写入侧设备名/标签已 trim，密码不做 trim）。

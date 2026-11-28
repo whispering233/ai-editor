@@ -26,7 +26,7 @@ import { startServer, type ServerHandle } from "../index.js";
 import { errorHandler, ok } from "../middleware/error.js";
 import { requireKind } from "../middleware/kind.js";
 import { resetModelRuntime } from "../model-runtime.js";
-import { getCurrentProject, setCurrentProject } from "../middleware/project.js";
+import { getCurrentProject, setCurrentProject } from "../project-context.js";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
 import { buildProposal } from "@whispering233/ai-editor-tools";
 

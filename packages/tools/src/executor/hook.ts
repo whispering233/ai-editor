@@ -34,7 +34,17 @@
 // 执行类是短同步事务，不做 signal 检查（长工具才要求执行中检查；入口检查由
 // S7.5 确认路由承担）。
 
-import { createRelation, findOutlineNode, insertDelta, readOutlineFile, readProjectFile, updateEntity, withTransaction, type Db } from "@whispering233/ai-editor-db";
+import {
+  createRelation,
+  findExistingLifecycleRelation,
+  findExistingStatusDeltaId,
+  findOutlineNode,
+  insertDelta,
+  readOutlineFile,
+  readProjectFile,
+  updateEntity,
+  withTransaction,
+} from "@whispering233/ai-editor-db";
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { requireChapterNode, requireHook } from "../proposal/types.js";
@@ -55,49 +65,6 @@ function assertNotTerminal(hook: { data: Record<string, unknown> }, actionLabel:
   if ((TERMINAL_STATUSES as readonly string[]).includes(status)) {
     throw new Error(`伏笔已处于终态 ${status}，无法${actionLabel}`);
   }
-}
-
-/**
- * 幂等查询（advance/resolve）：同 (node_id, hook_id, relation_type) 已有**未软删**记录
- * → 返回其 id（复合写说明：重复确认/重复提案均不重复推进；含端点软删后还原的
- * 记录——deleted_at 置 NULL 后仍命中）。
- */
-function findExistingLifecycleRelation(db: Db, nodeId: string, hookId: string, relationType: string): string | null {
-  const row = db
-    .prepare(
-      "SELECT id FROM relation_records WHERE source_id = ? AND target_id = ? AND relation_type = ? AND deleted_at IS NULL",
-    )
-    .get(nodeId, hookId, relationType) as { id: string } | undefined;
-  return row?.id ?? null;
-}
-
-/**
- * 幂等查询（abandon）：已存在记 status=abandoned 的未软删 delta → 返回其 id
- * （abandon 无 node_id/关系可查，改按 delta 内容判重——同「不重复写」语义）。
- * changes 列为 JSON 字符串，**逐行 JSON 解析精确判定**（S6.7 修复轮：不用 LIKE 文本
- * 形态——`%"to":"abandoned"%` 会误命中任意字段的该值，如 {field:"category", to:"abandoned"}）：
- * 任一 change 为 { field: "status", to: toStatus } 即命中（新写 delta 必带该形态）；
- * 坏 JSON 行跳过（脏数据防御）。取最新一条（order DESC，与原 LIMIT 1 语义一致）。
- */
-function findExistingStatusDeltaId(db: Db, hookId: string, toStatus: string): string | null {
-  const rows = db
-    .prepare('SELECT id, changes FROM delta_records WHERE target_id = ? AND deleted_at IS NULL ORDER BY "order" DESC')
-    .all(hookId) as Array<{ id: string; changes: string }>;
-  for (const row of rows) {
-    let changes: unknown;
-    try {
-      changes = JSON.parse(row.changes);
-    } catch {
-      continue; // 坏 JSON：跳过该行继续查（不误判）
-    }
-    const hit = Array.isArray(changes) && changes.some((c) => {
-      if (c === null || typeof c !== "object") return false;
-      const change = c as Record<string, unknown>;
-      return change.field === "status" && change.to === toStatus;
-    });
-    if (hit) return row.id;
-  }
-  return null;
 }
 
 /**

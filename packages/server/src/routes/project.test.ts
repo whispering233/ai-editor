@@ -34,10 +34,9 @@ import {
   closeProject,
   detectProject,
   getCurrentProject,
-  originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { projectRoutes, setProjectRoot } from "./project.js";
 
 // 卡 7：自动推送的两条**事件路径**在路由层被 fire-and-forget 接线（服务层语义见 `cloud/auto-push.test.ts`）。
@@ -64,12 +63,11 @@ function makeTmpDir(): string {
   return dir;
 }
 
-/** 组装带中间件的测试 app（projectMiddleware 从 currentProject 单例注入） */
+/** 组装带中间件的测试 app */
 function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/project", projectRoutes);
   return app;
 }

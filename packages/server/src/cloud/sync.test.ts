@@ -24,10 +24,10 @@ import {
 } from "@whispering233/ai-editor-db";
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import { BACKUPS_DIR_NAME, writeBackup } from "../backup.js";
-import type { ProjectContext } from "../middleware/project.js";
+import type { ProjectContext } from "../project-context.js";
 import { HttpError } from "../middleware/error.js";
 import { initCloudState, writeBookState, writeCloudConfig, readBookState } from "./state.js";
-import { MAX_CLOUD_BACKUPS, cloudFileSet, computeCloudSync, pullBackup, pushBackup, renameCloudDir } from "./sync.js";
+import { cloudFileSet, computeCloudSync, pullBackup, pushBackup, renameCloudDir } from "./sync.js";
 
 const BASE = "https://dav.example.com/dav"; // 云盘根（配置值）；客户端会拼上工作根 `ai-editor`
 const USER = "u@example.com";
@@ -527,6 +527,7 @@ describe("HttpError 基本形态（防回归：码与状态成对）", () => {
 // ============ 卡 5：拉取（三文件覆盖）与三态判定 ============
 
 import { readFileSync as readFile, writeFileSync as writeFile, mkdirSync as mkdirP, utimesSync } from "node:fs";
+import { MAX_CLOUD_BACKUPS } from "@whispering233/ai-editor-shared";
 
 /**
  * 造一份「云端侧」备份 zip（真走备份管道 → 三文件）。`legacySessions` 用于模拟**存量旧包**：

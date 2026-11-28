@@ -24,7 +24,7 @@
 // （`buildEventDetailPatch(...) !== null`）——不另算一套，两端口径不可能分叉。
 import { useEffect, useState } from "react";
 import { Button, Input, Select } from "antd";
-import { formatTimestamp, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
+import { formatTimestamp, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { SaveStatus } from "@/components/ui/save-status";
@@ -411,7 +411,7 @@ export default function TimelineDetail({ id }: { id: string }) {
                 <Input
                   value={form.name}
                   onChange={(e) => setForm((f) => (f ? { ...f, name: e.target.value } : f))}
-                  maxLength={100}
+                  maxLength={MAX_ENTITY_NAME_CHARS}
                 />
               </div>
               <div>

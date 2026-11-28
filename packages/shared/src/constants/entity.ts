@@ -155,6 +155,9 @@ export const CHARACTER_PRIORITY_LABELS: Record<CharacterPriority, string> = {
   extra: "龙套",
 };
 
+/** 实体名称上限（字符）：zod 校验与前端 maxLength 同引，改这里即改契约 */
+export const MAX_ENTITY_NAME_CHARS = 100;
+
 /** 伏笔管理关系（伏笔关系约定：大纲节点 → hook） */
 export const HOOK_RELATION_TYPES = ["plants", "advances", "resolves"] as const;
 

@@ -19,11 +19,13 @@
 import { Hono } from "hono";
 import { addWritingChars, findOutlineNode, getDocument, getSnapshot, insertSnapshotIfDue, listSnapshots, readOutlineFile, trimSnapshots, upsertDocument } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
-import { blocksToPlainMd, isBlockArray } from "@whispering233/ai-editor-shared";
+import { blocksToPlainMd } from "@whispering233/ai-editor-shared";
 import { manuscriptPutReqSchema, manuscriptRestoreReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import { nowIso } from "@whispering233/ai-editor-db";
+import { parseBlockContent } from "../block-content.js";
+import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { localDateKey } from "../local-date.js";
 
 /** 章正文路由（挂载于 /api/v1/manuscript，index.ts） */
@@ -39,20 +41,6 @@ function requireChapterNode(project: ProjectContext, nodeId: string): OutlineFil
     throw new HttpError(400, "VALIDATION_ERROR", `正文只能挂在章节点上: ${nodeId}`);
   }
   return node;
-}
-
-/** 浅校验 content：JSON.parse 后必须是块数组（shared `isBlockArray`：非 null 对象数组） */
-function parseBlockContent(content: string): unknown[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
-  }
-  if (!isBlockArray(parsed)) {
-    throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
-  }
-  return parsed;
 }
 
 /** 保存入参：`forceSnapshot` = 绕过节流（恢复前强压当前内容） */
@@ -164,14 +152,11 @@ manuscriptRoutes.put("/:chapterNodeId", async (c) => {
   const project = requireCurrentProject();
   const nodeId = c.req.param("chapterNodeId");
   requireChapterNode(project, nodeId);
-  const raw = await c.req.json().catch(() => null);
-  const parsed = manuscriptPutReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → 400 VALIDATION_ERROR（content 缺失/非字符串/未知字段）
-  }
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（content 缺失/非字符串/未知字段）
+  const data = await parseJsonBody(c, manuscriptPutReqSchema);
   const { updatedAt, charCount } = saveChapterContent(project, nodeId, {
-    content: parsed.data.content,
-    baseUpdatedAt: parsed.data.base_updated_at,
+    content: data.content,
+    baseUpdatedAt: data.base_updated_at,
   });
   return c.json(ok({ updated: true as const, updatedAt, charCount }));
 });
@@ -181,14 +166,11 @@ manuscriptRoutes.post("/:chapterNodeId/restore", async (c) => {
   const project = requireCurrentProject();
   const nodeId = c.req.param("chapterNodeId");
   requireChapterNode(project, nodeId);
-  const raw = await c.req.json().catch(() => null);
-  const parsed = manuscriptRestoreReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → 400 VALIDATION_ERROR（snapshot_id 缺失/非正整数/未知字段）
-  }
-  const target = getSnapshot(project.db, "chapter", nodeId, parsed.data.snapshot_id);
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（snapshot_id 缺失/非正整数/未知字段）
+  const data = await parseJsonBody(c, manuscriptRestoreReqSchema);
+  const target = getSnapshot(project.db, "chapter", nodeId, data.snapshot_id);
   if (target === null) {
-    throw new HttpError(404, "SNAPSHOT_NOT_FOUND", `快照不存在: ${parsed.data.snapshot_id}`);
+    throw new HttpError(404, "SNAPSHOT_NOT_FOUND", `快照不存在: ${data.snapshot_id}`);
   }
  // 幂等：当前内容已是目标版本 → 不写库、不压无意义快照
   const current = getDocument(project.db, "chapter", nodeId);

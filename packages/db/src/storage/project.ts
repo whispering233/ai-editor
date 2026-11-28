@@ -1,9 +1,9 @@
 // @whispering233/ai-editor-db project.json 存储模块（T2.2）
 //
 // id/name/language/prompt/schema_version/current_position/created_at/updated_at，
-// 文件写入走 原子写同款流程（第 186 行），DeepSeek key 绝不写入本文件。
+// 文件写入走原子写同款流程，DeepSeek key 绝不写入本文件。
 // （2026-08）：项目规则文件读写也收敛于此——
-// 项目规则唯一事实源 = 项目目录 （取代 project.json `prompt` 字段，不再读写）。
+// 项目规则唯一事实源 = 项目目录下的规则文件（取代 project.json `prompt` 字段，不再读写）。
 
 import { join } from "node:path";
 import { statSync } from "node:fs";

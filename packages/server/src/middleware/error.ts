@@ -7,7 +7,7 @@
 // 记录：错误码分散（shared 枚举 + 服务端补充 + client 补充）为已知技术债，MVP 不收敛
 import { ZodError } from "zod";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
-import type { ErrorHandler } from "hono";
+import type { Context, ErrorHandler } from "hono";
 import type { ErrorCode } from "@whispering233/ai-editor-shared";
 
 /** 服务端补充错误码（不在 shared ErrorCode 枚举内） */
@@ -35,6 +35,28 @@ export type ApiErrorCode = ErrorCode | ServerErrorCode;
 /** 成功响应包裹 */
 export function ok<T>(data: T): { success: true; data: T } {
   return { success: true, data };
+}
+
+/**
+ * 响应自检出口（**唯一实现**）：schema.parse 失败 = 服务端构造的响应不符合 shared 契约，属服务端 bug
+ * —— 必须转 500 INTERNAL_ERROR，不能让 ZodError 冒泡（errorHandler 会把 ZodError 一律当入参校验
+ * 错误转 400，那会把「我们自己的 bug」报成「用户参数错」）。
+ *
+ * @param label 响应名（进文案「<label> 响应不符合契约: …」，如 sessions / messages / list）
+ */
+export function okParsed<T>(
+  c: Context,
+  schema: { parse: (input: unknown) => T },
+  payload: unknown,
+  label: string,
+): Response {
+  let parsed: T;
+  try {
+    parsed = schema.parse(payload);
+  } catch (err) {
+    throw new HttpError(500, "INTERNAL_ERROR", `${label} 响应不符合契约: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  return c.json(ok(parsed));
 }
 
 /** 错误响应包裹；fields 仅 VALIDATION_ERROR 附带（校验失败字段路径） */

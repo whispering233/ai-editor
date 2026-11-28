@@ -72,12 +72,12 @@ import {
   closeProject,
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
   type ProjectContext,
-} from "../middleware/project.js";
-import { buildFocusText, createChatRoutes, FOCUS_CHAPTER_EXCERPT_CHARS } from "./chat.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
+import { createChatRoutes } from "./chat.js";
+import { buildFocusText, FOCUS_CHAPTER_EXCERPT_CHARS } from "../chat-context.js";
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";
 
@@ -97,7 +97,6 @@ function buildApp(routes: Hono): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/chat", routes);
   return app;
 }

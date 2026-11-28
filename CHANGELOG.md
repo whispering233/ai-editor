@@ -21,9 +21,19 @@
 - **聊天「停止生成」**：输入区的 loading 态按钮此前可点但空转（`@ant-design/x` 的 `LoadingButton` 靠 `onCancel` 才接上），现与「断连」共用同一条取消链路（客户端 abort → 服务端 `AgentSession.abort()`）；停止后**保留已生成的半截正文**，思考块折回摘要，运行态工具行与未确认提案清空，并给一行「已停止生成」提示（不新增视觉语言、不加消息角标）。
 - **设置页离开前确认未保存的草稿**：七处手写保存的草稿（项目规则 / 配置文件编辑器四个文件槽 / 联网搜索 key / pi 配置目录 / 运行参数 / 云端账号 / 各家 API key）任一未保存时，左栏四处出口（书架标识 / 概览 / 一级导航 / 设置）与浏览器后退都先问一句；后退与点击并发时只弹一个框。关窗 / 刷新与「更改书库位置」（直接重启）不在范围内。
 - **五个源码守卫**：`character-leave-guard`（人物详情必须由叶子自注册离开守卫；按**所在函数体**判闸门 + 两条显式白名单：列表就绪后自动选首个 / 新建后跳转）、`styles-ledger`（4 个零消费者 `--bn-colors-*` 与画布空 `lod-full` 类不得复活）、`chat-panel-wiring`（会话列表的失败面必须是弹层内错误条、失败哨兵项不得复活）、`hook-panel-wiring`（「已写未回收」失败不得清空数据，三态判定走纯函数）、`error-text-shell`（`text-destructive` 只留在红淡底 / 危险操作字 / 图标 / 状态轴；状态轴按**行**豁免，红底只认静止态 token——变体 `hover:bg-destructive` 不算）。
+- **API 前缀源码守卫**（`packages/server/src/api-prefix.test.ts`）：断言 `index.ts` 不再出现 `"/api/v1` 字面量，并断言确实引了 shared 的 `API_BASE_PATH`——守写法而非逐个端点，新增路由漏改也会被拦。
 
 ### Changed
 
+- **服务端第二轮工程治理（行为不变）**：删死实现（`ChatRouteDeps.store` 注入字段、回收站本地查树副本）；响应自检收成 `okParsed`、覆盖失败单例自愈收成 `rethrowGuardingDanglingProject`；`middleware/project.ts` 正名为 `project-context.ts` + `origin-check.ts`（它本来就不是中间件）；聊天聚焦上下文 154 行迁到 `chat-context.ts`；`prompt` → 项目规则迁移落成叶子模块 `agents-migration.ts`（消除 `backup ↔ project-context` 反向依赖）；备份条目投影 5 处收成 shared `toBackupEntry`（`BackupEntry` 成为唯一形状，client 不再手抄）；大纲 metadata 统计由「3 × 节点数」次点查改为三条 `GROUP BY`；回收站 purge 守卫与伏笔幂等查询收编 `db/queries`；practice 五处写入口收成 `writeWithVersionStamp`。
+- **数值单源**：文本上限（实体名 / 大纲标题 / 摘要）、导入包与解压预算、云端保留份数与自动推送节流窗口收进 shared 常量；`/api/v1` 前缀抽 `API_BASE_PATH`（客户端 `API_BASE` 派生）；客户端 UI 时长（高亮 3000ms / 防抖 300ms）建 `client/src/lib/ui-timing.ts`；19 处合同文档散文改引常量名，不再复述数值。
+- **注释清理**：`d07b382f`（注释与设计文档「彻底解耦」）批量删掉标识符后留下的 33 行悬空从句按「整括号 / 整句删」清完（server 24 + db 4 + client 3 + shared 2），并修正若干与代码矛盾的过时注释；约定：代码注释不写行号引用。
+- **云盘未配置的 409 文案统一**：`POST /api/v1/cloud/test` 在未配置时由「请先填写…」改为「请先在设置页填写…」（与推送 / 拉取 / 云端备份列表 / 导入一致）；错误码 `CLOUD_NOT_CONFIGURED` 与状态码不变，设置页「测试连接」会显示该文案。
+- **服务端请求解析收敛到单一入口**：新增 `parseJsonBody` / `parseQuery`（`packages/server/src/json-body.ts`），35 处请求体 + 4 处查询解析收编，消掉「单行 vs 块式 `throw`」「空 body → `null` 还是 `{}`」两套分叉（空对象语义改为显式传参）。三处刻意保留原样：`POST /project/backup/restore` 与 `POST /rename` 的手写字段探测（中文 400 文案不改写成 zod 英文）、`PUT /cloud/config` 的裸读（空 body 今天落 500，口径待定）。
+- **实体列表的第三份分页兜底移除**：`limit ?? 50` / `offset ?? 0` 删除——缺省早由 shared schema 的 `.default()` 与 db 层 clamp 决定，响应值不变。
+- **设备名长度提示不再复述数字**：错误文案与注释改引常量 `MAX_DEVICE_NAME_LENGTH`（渲染结果仍是「1-16 字符」）。
+- **两份逐字重复的服务端实现收为单源**：块文档 content 浅校验（entity / manuscript 各一份，含同一句 400 文案）→ `src/block-content.ts`；网络错误转文案与凭据解析类型（fetch / web-search 各一份）→ `src/search-http.ts`。
+- **创作根配置文件路径的重复字面量**：`debug` 与 `lastProject` 各自手写 `.ai-editor/config.json` → 单源 `src/root-config.ts`（只共享路径，两个模块仍各读写自己的键）。
 - **未保存守卫覆盖面**：大纲 / 设定 + 地点 / 伏笔 / 时间点 / 事件五类详情，**页内切换 / 左栏导航 / 浏览器后退三路**都先确认（此前大纲 / 设定只拦后退与页内切换，点左栏直接丢；五类详情页完全无守卫）。**注册者恒为持有脏表单的叶子组件**（壳不得代注册），三路共用同一个在途确认。
 - **`SaveStatus` 扩到五类详情页**：地点 / 伏笔 / 时间点（`EntityDetail` 一组件三路由）、事件、人物页头说明行接上保存态；`pending` 复用守卫那一份 dirty，`saved` 只记本地保存完成时刻，**进页恒 `idle`**。
 - **事件详情撤销「未保存离开守卫不做（避免过度设计）」的旧决定**：机制已就位、接线成本几行，丢稿代价远高于它；dirty 直接复用保存谓词（`buildEventDetailPatch(...) !== null`），两端口径不可能分叉。
@@ -38,6 +48,7 @@
 
 ### Removed
 
+- **服务端死抽象与死导出**：`projectMiddleware`（去掉 `c.set("project", …)` 后恒等于 `await next()`，留着只会误导下一个以为它注入了什么）、`getProject`、`ProjectVariables`、`formatHttpIdleTimeoutMs` 与仅为它存在的空闲超时档位表、`middleware/project.ts` 里 `DATA_DB_FILE_NAME` 的重复定义（改用 db 包导出）；`ServerHandle.app` 随之收窄为普通 `Hono`。
 - **12 个无消费者的样式变量**：`index.css` 里 shadcn 模板残留的 `--sidebar-*` / `--secondary*` / `--card-foreground` 及其 `:root` 映射（左栏本就用 `bg-background` + `border-border`），构建产物 CSS 少约 0.5 KB。
 - **弹窗四个零使用的导出**：`DialogOverlay` / `DialogPortal` / `DialogTrigger` / `DialogClose`（换芯后遮罩由 antd `mask` 负责，关闭钮在 `DialogContent` 内部自绘）。
 - `lib/styles.ts` 的 `errorBannerClass`（唯一消费者已变成 `ErrorBanner` 组件）。

@@ -12,8 +12,9 @@ import { getEntity, findOutlineNode, readOutlineFile } from "@whispering233/ai-e
 import { ENTITY_ID_PREFIX, ENTITY_TYPE_LABELS, OUTLINE_NODE_ID_PREFIX, OUTLINE_NODE_TYPE_LABELS } from "@whispering233/ai-editor-shared";
 import { namesResolveReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
+import { parseJsonBody } from "../json-body.js";
 import { ok } from "../middleware/error.js";
-import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 /** 名称解析路由（挂载于 /api/v1/names，index.ts） */
 export const namesRoutes = new Hono();
@@ -49,13 +50,10 @@ function resolveOne(id: string, project: ProjectContext): { label: string; name:
 // POST /api/v1/names/resolve —— 批量名称解析
 namesRoutes.post("/resolve", async (c) => {
   const project = requireCurrentProject();
-  const raw = await c.req.json().catch(() => null); // 空 body / 非法 JSON → 校验失败
-  const parsed = namesResolveReqSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw parsed.error; // → app.onError → 400 VALIDATION_ERROR（含 fields）
-  }
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields；缺省 emptyAs: "null"）
+  const data = await parseJsonBody(c, namesResolveReqSchema);
  // 去重（保持请求顺序）——重复 id 只解析一次
-  const uniqueIds = [...new Set(parsed.data.ids)];
+  const uniqueIds = [...new Set(data.ids)];
   const names: Record<string, { label: string; name: string } | null> = {};
   for (const id of uniqueIds) {
     names[id] = resolveOne(id, project);

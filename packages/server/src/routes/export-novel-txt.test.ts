@@ -23,10 +23,9 @@ import { errorHandler } from "../middleware/error.js";
 import {
   closeProject,
   getCurrentProject,
-  originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { projectRoutes, setProjectRoot } from "./project.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" }; // 来源校验 host 白名单
@@ -41,12 +40,11 @@ function makeTmpDir(): string {
   return dir;
 }
 
-/** 组装带中间件的测试 app（projectMiddleware 从 currentProject 单例注入） */
+/** 组装带中间件的测试 app */
 function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/project", projectRoutes);
   return app;
 }

@@ -32,7 +32,8 @@ import {
 import { writeTextAtomic } from "@whispering233/ai-editor-db";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { hasActiveChat } from "../chat-runtime.js";
-import { getCurrentProject } from "../middleware/project.js";
+import { parseJsonBody } from "../json-body.js";
+import { getCurrentProject } from "../project-context.js";
 import { HttpError, ok } from "../middleware/error.js";
 import {
   DEFAULT_PI_AGENT_DIR,
@@ -223,10 +224,9 @@ async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: 
 
 // PUT /api/v1/settings/llm —— 写 pi settings（模型/思考强度）+ pi credential store（key）
 settingsRoutes.put("/llm", async (c) => {
-  const raw = await c.req.json().catch(() => null); // 空 body / 非法 JSON → 校验失败
-  const parsed = settingsLlmPutReqSchema.safeParse(raw);
-  if (!parsed.success) throw parsed.error; // → app.onError → 400 VALIDATION_ERROR（含 fields）
-  const { provider, model, thinking_level, api_key } = parsed.data;
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
+  const data = await parseJsonBody(c, settingsLlmPutReqSchema);
+  const { provider, model, thinking_level, api_key } = data;
 
   const modelRuntime = await getModelRuntime();
   const settings = getSettingsManager();
@@ -273,10 +273,9 @@ settingsRoutes.get("/pi/dir", (c) => c.json(ok(settingsPiDirResSchema.parse(piDi
 
 // PUT /api/v1/settings/pi/dir —— 写 pi.json 并立即生效（在途对话拒绝：换目录会重建会话运行时）
 settingsRoutes.put("/pi/dir", async (c) => {
-  const raw = await c.req.json().catch(() => null); // 空 body / 非法 JSON → 校验失败
-  const parsed = settingsPiDirPutReqSchema.safeParse(raw);
-  if (!parsed.success) throw parsed.error; // → app.onError → 400 VALIDATION_ERROR
-  const dir = parsed.data.dir.trim();
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR
+  const data = await parseJsonBody(c, settingsPiDirPutReqSchema);
+  const dir = data.dir.trim();
   if (dir === "" || !isAbsolute(dir)) {
     // 相对路径会让 pi 把凭据写到 cwd（备份包/共享目录里）——必须在写盘前拒绝
     throw new HttpError(400, "VALIDATION_ERROR", "pi 配置目录必须是绝对路径");
@@ -315,10 +314,8 @@ settingsRoutes.get("/config-file/:name", (c) => {
 // PUT /api/v1/settings/config-file/:name —— 先按 pi 的读口径校验，再原子写（失败不落盘）
 settingsRoutes.put("/config-file/:name", async (c) => {
   const name = requireConfigFileName(c.req.param("name"));
-  const raw = await c.req.json().catch(() => null);
-  const parsed = configFilePutReqSchema.safeParse(raw);
-  if (!parsed.success) throw parsed.error;
-  const content = parsed.data.content;
+  const data = await parseJsonBody(c, configFilePutReqSchema);
+  const content = data.content;
   const invalid = checkConfigFileText(name, content);
   if (invalid !== null) throw new HttpError(400, "VALIDATION_ERROR", invalid);
 

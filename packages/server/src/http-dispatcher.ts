@@ -21,15 +21,6 @@ export const DEFAULT_HTTP_IDLE_TIMEOUT_MS = 300_000;
 /** Node 默认 250ms 在高延迟/黑洞链路上会过早终止连接尝试（见文件头注释） */
 const DEFAULT_AUTO_SELECT_FAMILY_ATTEMPT_TIMEOUT_MS = 2_000;
 
-/** HTTP 空闲超时可选项（设置页/文档用；0 = 关闭超时） */
-export const HTTP_IDLE_TIMEOUT_CHOICES = [
-  { label: "30 sec", timeoutMs: 30_000 },
-  { label: "1 min", timeoutMs: 60_000 },
-  { label: "2 min", timeoutMs: 120_000 },
-  { label: "5 min", timeoutMs: 300_000 },
-  { label: "disabled", timeoutMs: 0 },
-] as const;
-
 const originalGlobalFetch = globalThis.fetch;
 const ignoreUndiciDispatcherError = (): void => {};
 
@@ -43,11 +34,6 @@ export function parseHttpIdleTimeoutMs(value: unknown): number | undefined {
   }
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0) return undefined;
   return Math.floor(value);
-}
-
-/** 空闲超时的人类可读标签（非法值 → "<n> sec" 形态） */
-export function formatHttpIdleTimeoutMs(timeoutMs: number): string {
-  return HTTP_IDLE_TIMEOUT_CHOICES.find((item) => item.timeoutMs === timeoutMs)?.label ?? `${timeoutMs / 1000} sec`;
 }
 
 /** 把 `httpProxy` 设置写入环境（仅在未设置时；供 EnvHttpProxyAgent 读取） */
@@ -83,9 +69,9 @@ function createUndiciOriginDispatcher(origin: string | URL, options: object): un
 
 /**
  * 安装全局 undici dispatcher（启动时调用一次；设置变更后可再次调用覆盖）。
- * @param timeoutMs 空闲超时（`bodyTimeout`/`headersTimeout`），缺省 5 分钟
+ * @param timeoutMs 空闲超时（`bodyTimeout`/`headersTimeout`）
  */
-export function configureHttpDispatcher(timeoutMs: number = DEFAULT_HTTP_IDLE_TIMEOUT_MS): void {
+export function configureHttpDispatcher(timeoutMs: number): void {
   const normalizedTimeoutMs = parseHttpIdleTimeoutMs(timeoutMs);
   if (normalizedTimeoutMs === undefined) {
     throw new Error(`Invalid HTTP idle timeout: ${String(timeoutMs)}`);

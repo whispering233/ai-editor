@@ -12,7 +12,9 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  MAX_CLOUD_BACKUPS,
   parseBackupFileName,
+  toBackupEntry,
   type CloudBackupEntry,
   type CloudLocalState,
   type CloudPullResult,
@@ -20,16 +22,13 @@ import {
   type CloudSyncState,
 } from "@whispering233/ai-editor-shared";
 import { HttpError } from "../middleware/error.js";
-import type { ProjectContext } from "../middleware/project.js";
+import type { ProjectContext } from "../project-context.js";
 import { BACKUPS_DIR_NAME, hasFileChangesSince, hasUnbackedChanges, restoreBackup } from "../backup.js";
-import { readBookState, readWebdavConfig, writeBookState } from "./state.js";
+import { readBookState, readWebdavConfig, requireWebdav, writeBookState } from "./state.js";
 import { createWebdavClient, type DavEntry, type WebdavClient } from "./webdav.js";
 
 /** 云盘单文件上限（实测口径：坚果云 WebDAV 500MB，见设计文档 §2 限制表） */
 export const MAX_CLOUD_FILE_BYTES = 500 * 1024 * 1024;
-
-/** 云端保留份数（**不带标签**的份；带标签的永不清理） */
-export const MAX_CLOUD_BACKUPS = 5;
 
 /** 上传中/中断遗留的临时文件名前缀（正式名与保留策略都不认它们；推送前清理） */
 export const CLOUD_TMP_PREFIX = ".tmp-";
@@ -90,15 +89,7 @@ export function toCloudBackups(entries: readonly DavEntry[]): CloudBackupEntry[]
     if (entry.isCollection) continue;
     const parsed = parseBackupFileName(entry.name);
     if (parsed === null) continue;
-    out.push({
-      fileName: entry.name,
-      createdAt: parsed.time.toISOString(),
-      kind: parsed.kind,
-      ...(parsed.name !== undefined ? { name: parsed.name } : {}),
-      device: parsed.device,
-      ...(parsed.stats !== undefined ? { stats: parsed.stats } : {}),
-      size: entry.size ?? 0,
-    });
+    out.push(toBackupEntry(entry.name, parsed, entry.size ?? 0));
   }
   // 时间倒序（最新在前；head = [0]）——与本地备份列表同口径
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -332,10 +323,7 @@ export interface PullOptions {
  *   400 KIND_MISMATCH（包内工作区类型与当前工作区不符）、409 SCHEMA_VERSION_MISMATCH（备份来自更高版本）、502 三码
  */
 export async function pullBackup(project: ProjectContext, options: PullOptions = {}): Promise<CloudPullResult> {
-  const webdav = readWebdavConfig();
-  if (webdav === null) {
-    throw new HttpError(409, "CLOUD_NOT_CONFIGURED", "云盘未配置：请先在设置页填写 WebDAV 地址与用户名/应用密码");
-  }
+  const webdav = requireWebdav();
   if (options.fileName !== undefined && parseBackupFileName(options.fileName) === null) {
     throw new HttpError(400, "VALIDATION_ERROR", `备份文件名不在白名单内: ${options.fileName}`);
   }
@@ -406,10 +394,7 @@ export async function pullBackup(project: ProjectContext, options: PullOptions =
  *   404 VALIDATION_ERROR（本地备份不存在）、502 CLOUD_AUTH_FAILED / CLOUD_UNREACHABLE / CLOUD_QUOTA_EXCEEDED
  */
 export async function pushBackup(project: ProjectContext, options: PushOptions = {}): Promise<PushResult> {
-  const webdav = readWebdavConfig();
-  if (webdav === null) {
-    throw new HttpError(409, "CLOUD_NOT_CONFIGURED", "云盘未配置：请先在设置页填写 WebDAV 地址与用户名/应用密码");
-  }
+  const webdav = requireWebdav();
   const local = resolveLocalBackup(project, options.fileName);
   const projectId = project.config.id;
   const client = createWebdavClient(webdav);
@@ -496,15 +481,7 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
   });
 
   const parsedLocal = parseBackupFileName(local.fileName) as NonNullable<ReturnType<typeof parseBackupFileName>>;
-  const pushed: CloudBackupEntry = {
-    fileName: local.fileName,
-    createdAt: parsedLocal.time.toISOString(),
-    kind: parsedLocal.kind,
-    ...(parsedLocal.name !== undefined ? { name: parsedLocal.name } : {}),
-    device: parsedLocal.device,
-    ...(parsedLocal.stats !== undefined ? { stats: parsedLocal.stats } : {}),
-    size: local.size,
-  };
+  const pushed: CloudBackupEntry = toBackupEntry(local.fileName, parsedLocal, local.size);
   return {
     pushed,
     remote: { dirName, headFileName: local.fileName },

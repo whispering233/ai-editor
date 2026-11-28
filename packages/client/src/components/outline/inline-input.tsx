@@ -4,6 +4,7 @@
 // 尺寸口径：antd `Input` small 档 = 24px（`controlHeightSM`），与行高对齐——见 `docs/ui/DESIGN.md` 行结构条目。
 import { Input } from "antd";
 import type { KeyboardEvent } from "react";
+import { MAX_NODE_TITLE_CHARS } from "@whispering233/ai-editor-shared";
 
 export interface InlineInputProps {
   value: string;
@@ -31,7 +32,7 @@ export function InlineInput({
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
-      maxLength={200}
+      maxLength={MAX_NODE_TITLE_CHARS}
       placeholder={placeholder}
     />
   );

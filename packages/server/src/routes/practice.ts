@@ -15,7 +15,7 @@
 // ① `kind ≠ "practice"` → 400 `KIND_MISMATCH`（文案与服务端 `requireKind` 同源，见 middleware/kind.ts；
 //    整组中间件 `requireKind("practice")` 另挂在 index.ts，本函数是端点级同口径兜底，不改错误语义）；
 // ② `author_id` 解析不到预置作家 → 400 `VALIDATION_ERROR`「练习工作区未关联预置作家」（存量 / 坏值工作区）。
-import { Hono, type Context } from "hono";
+import { Hono } from "hono";
 import {
   createPracticePiece,
   createPracticeSample,
@@ -47,9 +47,10 @@ import {
   practiceSampleCreateReqSchema,
   practiceStylePackPutReqSchema,
 } from "@whispering233/ai-editor-shared/schemas";
+import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
-import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 /** 练习路由（挂载于 /api/v1/practice，index.ts） */
 export const practiceRoutes = new Hono();
@@ -77,11 +78,6 @@ function requirePracticeWorkspace(): { project: ProjectContext; author: AuthorEn
     throw new HttpError(400, "VALIDATION_ERROR", "练习工作区未关联预置作家");
   }
   return { project, author };
-}
-
-/** 请求体解析：空 body / 非法 JSON → null，统一交给 schema 报校验失败（同 names.ts 口径） */
-async function readJson(c: Context): Promise<unknown> {
-  return c.req.json().catch(() => null);
 }
 
 /**
@@ -127,17 +123,17 @@ practiceRoutes.get("/samples", (c) => {
 // POST /api/v1/practice/samples —— 新建样本（粘贴或导入文本均走这里）
 practiceRoutes.post("/samples", async (c) => {
   const { project, author } = requirePracticeWorkspace();
-  const parsed = practiceSampleCreateReqSchema.safeParse(await readJson(c));
-  if (!parsed.success) throw parsed.error; // → 400 VALIDATION_ERROR（含 fields）
-  const workId = parsed.data.work_id ?? null;
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
+  const data = await parseJsonBody(c, practiceSampleCreateReqSchema);
+  const workId = data.work_id ?? null;
   // work_id 成员校验：给了就必须在预置作品清单内（未知 id 不静默落成「其他」——那会让用户以为选上了）
   if (workId !== null && resolveWork(author.id, workId) === null) {
     throw new HttpError(400, "VALIDATION_ERROR", `未知的作品 id: ${workId}（须为预置作品清单内的 id）`);
   }
   const row = createPracticeSample(project.db, {
     workId,
-    excerptLabel: parsed.data.excerpt_label,
-    text: parsed.data.text,
+    excerptLabel: data.excerpt_label,
+    text: data.text,
   });
   return c.json(ok(toSampleDetail(row)));
 });
@@ -153,9 +149,8 @@ practiceRoutes.get("/samples/:id", (c) => {
 // PUT /api/v1/practice/samples/:id —— 保存仿写稿（strict 单字段；唯一的用户写稿入口，后写覆盖）
 practiceRoutes.put("/samples/:id", async (c) => {
   const { project } = requirePracticeWorkspace();
-  const parsed = practiceDraftPutReqSchema.safeParse(await readJson(c));
-  if (!parsed.success) throw parsed.error;
-  const result = updatePracticeSampleDraft(project.db, c.req.param("id"), parsed.data.draft);
+  const data = await parseJsonBody(c, practiceDraftPutReqSchema);
+  const result = updatePracticeSampleDraft(project.db, c.req.param("id"), data.draft);
   if (result === null) throw sampleNotFound();
   return c.json(ok(result));
 });
@@ -190,9 +185,8 @@ practiceRoutes.get("/style-pack", (c) => {
 // PUT /api/v1/practice/style-pack —— 写入用户覆盖（trim 非空；清空请用 DELETE）
 practiceRoutes.put("/style-pack", async (c) => {
   const { project, author } = requirePracticeWorkspace();
-  const parsed = practiceStylePackPutReqSchema.safeParse(await readJson(c));
-  if (!parsed.success) throw parsed.error;
-  return c.json(ok(toStylePack(author, upsertStylePack(project.db, author.id, parsed.data.content))));
+  const data = await parseJsonBody(c, practiceStylePackPutReqSchema);
+  return c.json(ok(toStylePack(author, upsertStylePack(project.db, author.id, data.content))));
 });
 
 // DELETE /api/v1/practice/style-pack —— 删除用户覆盖 = 恢复预置（幂等：无覆盖也 200）
@@ -213,12 +207,11 @@ practiceRoutes.get("/free", (c) => {
 // POST /api/v1/practice/free —— 新建自由练习篇（自拟题，或建「待出题」空题行）
 practiceRoutes.post("/free", async (c) => {
   const { project } = requirePracticeWorkspace();
-  const parsed = practicePieceCreateReqSchema.safeParse(await readJson(c));
-  if (!parsed.success) throw parsed.error; // topic 与 topic_source 的一致性在 schema（superRefine）
+  const data = await parseJsonBody(c, practicePieceCreateReqSchema); // topic 与 topic_source 的一致性在 schema（superRefine）
   const row = createPracticePiece(project.db, {
-    topicSource: parsed.data.topic_source,
-    topic: parsed.data.topic,
-    brief: parsed.data.brief,
+    topicSource: data.topic_source,
+    topic: data.topic,
+    brief: data.brief,
   });
   return c.json(ok(toPieceDetail(row)));
 });
@@ -234,9 +227,8 @@ practiceRoutes.get("/free/:id", (c) => {
 // PUT /api/v1/practice/free/:id —— 保存自由练习稿（与仿写稿同一口径：strict 单字段、允许空串、后写覆盖）
 practiceRoutes.put("/free/:id", async (c) => {
   const { project } = requirePracticeWorkspace();
-  const parsed = practiceDraftPutReqSchema.safeParse(await readJson(c));
-  if (!parsed.success) throw parsed.error;
-  const result = updatePracticePieceDraft(project.db, c.req.param("id"), parsed.data.draft);
+  const data = await parseJsonBody(c, practiceDraftPutReqSchema);
+  const result = updatePracticePieceDraft(project.db, c.req.param("id"), data.draft);
   if (result === null) throw pieceNotFound();
   return c.json(ok(result));
 });

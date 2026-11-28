@@ -14,7 +14,7 @@
 // - 依赖链：行内「依赖: …」可点击展开递归链（expandDependencyChain：深度 3 + 环守卫）
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { formatTimestamp, HOOK_CATEGORIES } from "@whispering233/ai-editor-shared";
+import { formatTimestamp, HOOK_CATEGORIES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import {
   ArrowUpOutlined,
@@ -636,7 +636,7 @@ export default function HookPanel() {
                 value={createName}
                 onChange={(e) => setCreateName(e.target.value)}
                 placeholder="如：身世之谜"
-                maxLength={100}
+                maxLength={MAX_ENTITY_NAME_CHARS}
               />
             </div>
             <HookDataFields

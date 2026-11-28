@@ -1,19 +1,18 @@
-// 项目上下文中间件（T6.1 + S1.2）
+// 项目上下文与生命周期（原 middleware/project.ts 正名；**不是中间件**，也不注入任何按请求的上下文）
 //
-// 职责（第 121-122 行 middleware/project.ts「项目路径注入」）：
-// 1. detectProject：检测 project.json——存在则打开（部署场景「启动即用」）；不存在返回
-// null 待命（不初始化、不建文件，由前端 Dashboard 引导 create/open；S1.4 开/建页依赖）
-// openProjectDatabase：data.db 打开 + schema 版本对齐的**唯一管道**（开机路径与
-// POST /project/open 共用，卡 2.8——开机直达不再跳过迁移）
-// initProject：显式初始化三文件（S1.2 create 路由专用，含建目录 + user_version）
-// 2. currentProject 内存单例（S1.2）：create/open 切换、close 清空，
-// 模块级可变状态由路由（routes/project.ts）读写，projectMiddleware 从状态注入 Hono 上下文
-// 3. 来源校验：全部请求校验 Origin（缺失时退化为 Host）的 host
-// ∈ {127.0.0.1, localhost, ::1}，不匹配拒绝 403；**不校验端口**
-// （端口 +1 可变；dev 态 Vite proxy 转发后端口为 5173，校验端口会误杀开发请求）
+// 这是**进程内单例** + 打开/初始化/关闭的唯一实现处，业务一律经 `getCurrentProject()` /
+// `requireCurrentProject()` 读它（服务端没有「按请求的项目中间件」，不要重新引入）。
+//
+// 职责：
+// 1. currentProject 内存单例：create/open 切换、close 清空
+// 2. openProjectDatabase：data.db 打开 + schema 版本对齐的**唯一管道**（开机路径与
+//    POST /project/open 共用，开机直达不跳过迁移）
+// 3. detectProject（启动即用 / 不存在则待命）、initProject（显式建三文件）、closeProject
+// 4. 自动化排程的接线点：setProjectTick 在模块加载时注册一次（自动推送挂自动备份 tick 链）
+//
+// 来源校验（Origin / Host 白名单）与这里无关，在 origin-check.ts。
 import { basename, join } from "node:path";
 import { mkdirSync } from "node:fs";
-import type { Context, MiddlewareHandler } from "hono";
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import { generateProjectId, DEFAULT_BACKUP_FREQUENCY_MINUTES, resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, setUserVersion, type Db } from "@whispering233/ai-editor-db";
@@ -22,16 +21,12 @@ import { readProjectFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import { nowIso } from "@whispering233/ai-editor-db";
-import { HttpError, fail, type ApiErrorCode } from "./error.js";
-import { ensureParseableBackup, migratePromptToAgents, setProjectTick, startAutoBackup, stopAutoBackup } from "../backup.js";
-import { maybeAutoPush } from "../cloud/auto-push.js";
-import { disposeProjectRuntime } from "../chat-runtime.js";
-
-/** data.db 文件名（项目根目录） */
-export const DATA_DB_FILE_NAME = "data.db";
-
-/** 来源白名单 host（仅允许本机访问；IPv6 ::1 去括号后比对） */
-const ALLOWED_HOSTS = ["127.0.0.1", "localhost", "::1"];
+import { DATA_DB_FILE_NAME } from "@whispering233/ai-editor-db";
+import { HttpError, type ApiErrorCode } from "./middleware/error.js";
+import { ensureParseableBackup, setProjectTick, startAutoBackup, stopAutoBackup } from "./backup.js";
+import { migratePromptToAgents } from "./agents-migration.js";
+import { maybeAutoPush } from "./cloud/auto-push.js";
+import { disposeProjectRuntime } from "./chat-runtime.js";
 
 /** 项目上下文：内存中单一 currentProject（所有 API 共享） */
 export interface ProjectContext {
@@ -40,21 +35,11 @@ export interface ProjectContext {
   db: Db;
 }
 
-/** Hono 上下文变量声明（routes 里 c.get("project") 获得类型） */
-export interface ProjectVariables {
-  project: ProjectContext;
-}
-
-/** 从 Hono 上下文取项目上下文（路由内使用） */
-export function getProject(c: Context<{ Variables: ProjectVariables }>): ProjectContext {
-  return c.get("project");
-}
-
 // ============ currentProject 内存单例（S1.2） ============
 //
 // 语义：单进程内存中只有一个 currentProject，所有 API 调用共享；
 // create/open 切换它、close 清空它。多项目并发打开不在 MVP 范围（backlog）。
-// 模块级可变状态 + 显式读写函数：路由层可读可写，中间件只读注入。
+// 模块级可变状态 + 显式读写函数：路由层可读可写。
 
 /** 当前打开的项目（null = 无） */
 let currentProject: ProjectContext | null = null;
@@ -108,6 +93,18 @@ export function requireCurrentProject(): ProjectContext {
     throw new HttpError(409, "NO_PROJECT_OPEN" as ApiErrorCode, "当前无已打开的项目，请先 POST /api/v1/project/open");
   }
   return currentProject;
+}
+
+/**
+ * 覆盖类入口（open / import / restore）失败后的单例自愈：连接已悬挂（`db.open === false`）时清空单例，
+ * 让后续请求走 `requireCurrentProject` → 409 NO_PROJECT_OPEN（语义化错误，而不是落到 500）。
+ * **始终 rethrow**——调用点写 `catch (err) { rethrowGuardingDanglingProject(err); }` 即结束，
+ * 不可能「清了单例但把错误吞掉」。
+ */
+export function rethrowGuardingDanglingProject(err: unknown): never {
+  const current = currentProject;
+  if (current !== null && !current.db.open) setCurrentProject(null);
+  throw err;
 }
 
 /**
@@ -166,7 +163,7 @@ export function detectProject(root: string): ProjectContext | null {
   }
   const project: ProjectContext = { root, config: existing, db };
  // 自动迁移：project.json 有非空 prompt 且无 AGENTS.md → 迁移写入（原样，一次性）
- //（实现位于 backup.ts——backup 模块不依赖 middleware，middleware 侧经 ../backup.js 复用）
+ //（实现位于 backup.ts：它不反向依赖本模块，本文件经 ./backup.js 复用）
   migratePromptToAgents(project);
   return project;
 }
@@ -187,7 +184,7 @@ function logStartupOpenFailure(root: string, err: unknown): void {
  * 应用层写当前 ISO 时间）→ 写 outline.json 最小空树 → openDatabase 建 data.db（自动建表）
  * → setUserVersion(SCHEMA_VERSION)（S1.1 审核建议：brand-new 库立即写版本号，
  * 避免后续 open 时 ensureSchemaCompatible 触发无意义重建并留空库 data.db.v0.bak）。
- * 注：`prompt` 已废弃——新项目不再写入该字段（项目规则改由 承载）。
+ * 注：`prompt` 已废弃——新项目不再写入该字段。
  *
  * @param configOverride 可选覆盖 {name?, language?, kind?, author_id?}（create 请求的 config 字段）；
  * 传入时 updated_at 一并刷新。
@@ -226,43 +223,3 @@ export function closeProject(project: ProjectContext): void {
   closeDatabase(project.db);
 }
 
-/** 从 Origin / Host 头提取 hostname（端口剥离；IPv6 去括号） */
-function extractHostname(value: string): string {
-  try {
-    const url = new URL(value.includes("://") ? value : `http://${value}`);
-    return url.hostname.replace(/^\[|\]$/g, "");
-  } catch {
-    return "";
-  }
-}
-
-/**
- * 来源校验中间件：
- * Origin 头存在 → 校验其 host；Origin 缺失（地址栏直接导航）→ 退化为校验 Host 头 host。
- * 两者皆拒 → 403（防 CSRF / DNS rebinding；DNS rebinding 下读操作同样是敏感操作）。
- */
-export function originCheckMiddleware(): MiddlewareHandler {
-  return async (c, next) => {
-    const origin = c.req.header("origin");
-    const value = origin ?? c.req.header("host") ?? "";
-    if (!ALLOWED_HOSTS.includes(extractHostname(value))) {
-      return c.json(fail("FORBIDDEN", "来源校验失败：仅允许本机（127.0.0.1/localhost/::1）访问"), 403);
-    }
-    await next();
-  };
-}
-
-/**
- * 项目上下文注入中间件：从 currentProject 单例读取并 c.set("project", ...)，
- * 路由经 getProject / requireCurrentProject 读取。create/open 切换单例后新请求自动生效；
- * 无当前项目时 c.set 不执行（业务路由由 requireCurrentProject 兜底 409）。
- */
-export function projectMiddleware(): MiddlewareHandler {
-  return async (c, next) => {
-    const project = getCurrentProject();
-    if (project !== null) {
-      c.set("project", project);
-    }
-    await next();
-  };
-}

@@ -5,7 +5,7 @@
 // G2 修订（时间标签点实体化：timepoint 全局线性序 + occurs_at 挂载 + 跨组拖拽复合端点）。
 // reference 特例（2026-09，docs/api/30-api-entity.md）：正文是块文档——`data.content` 拆写进
 // document_records（owner_kind='reference'，单事务），详情再装回；列表摘要读 content_text 投影。
-// 错误映射（对照 错误码）：
+// 错误映射：
 // type 参数非法 / 参数校验失败 → 400 VALIDATION_ERROR（zod 抛错由 errorHandler 统一映射，含 fields）
 // 实体不存在或已软删 → 404 ENTITY_NOT_FOUND
 import { Hono } from "hono";
@@ -30,10 +30,12 @@ import {
   withTransaction,
   type Db,
 } from "@whispering233/ai-editor-db";
-import { blocksToPlainMd, isBlockArray, type EntityType } from "@whispering233/ai-editor-shared";
+import { blocksToPlainMd, type EntityType } from "@whispering233/ai-editor-shared";
 import { ENTITY_DATA_SCHEMAS, entityCreateReqSchema, entityListQuerySchema, entityMoveReqSchema, entityTypeSchema, entityUpdateReqSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
+import { parseBlockContent } from "../block-content.js";
+import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject } from "../middleware/project.js";
+import { requireCurrentProject } from "../project-context.js";
 import { mapRelationError } from "./relation.js";
 
 /** 实体路由（挂载于 /api/v1/entity，index.ts） */
@@ -54,21 +56,6 @@ function validateDataByType(type: EntityType, data: Record<string, unknown>): vo
   if (!check.success) {
     throw check.error; // → errorHandler → 400 VALIDATION_ERROR（含 fields）
   }
-}
-
-/** 浅校验块文档 content（同章正文端点口径）：JSON.parse 后必须是块数组（shared `isBlockArray`），
- * 否则 400 VALIDATION_ERROR（服务端投影前先校验，坏块不得落库） */
-function parseBlockContent(content: string): unknown[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
-  }
-  if (!isBlockArray(parsed)) {
-    throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
-  }
-  return parsed;
 }
 
 /**
@@ -121,9 +108,8 @@ function stripLegacyReferenceContent(
 entityRoutes.get("/:type", (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
-  const parsed = entityListQuerySchema.safeParse(c.req.query());
-  if (!parsed.success) throw parsed.error;
-  const { q, offset, limit, sort, order, tag, parent_id } = parsed.data;
+  const data = parseQuery(c, entityListQuerySchema);
+  const { q, offset, limit, sort, order, tag, parent_id } = data;
  // 标签筛选：走既有 matchDataFilters.tags 内部管道（S6.3 工具下沉能力挂到 REST）
   const result = listEntities(project.db, {
     type,
@@ -162,8 +148,8 @@ entityRoutes.get("/:type", (c) => {
     ok({
       items: result.items, // EntitySummary（db 已提取：id/type/name/summary/createdAt/updatedAt，camelCase）
       total: result.total,
-      offset: offset ?? 0,
-      limit: limit ?? 50,
+      offset,
+      limit,
     }),
   );
 });
@@ -216,15 +202,13 @@ entityRoutes.get("/:type/:id", (c) => {
 entityRoutes.post("/:type", async (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
-  const raw = await c.req.json().catch(() => null);
-  const parsed = entityCreateReqSchema.safeParse(raw);
-  if (!parsed.success) throw parsed.error;
-  if (parsed.data.data !== undefined) {
-    validateDataByType(type, parsed.data.data);
+  const body = await parseJsonBody(c, entityCreateReqSchema);
+  if (body.data !== undefined) {
+    validateDataByType(type, body.data);
   }
-  const { data, content } = splitReferenceContent(type, parsed.data.data);
+  const { data, content } = splitReferenceContent(type, body.data);
   const row = withTransaction(project.db, () => {
-    const created = createEntity(project.db, { type, name: parsed.data.name, data: data ?? {} });
+    const created = createEntity(project.db, { type, name: body.name, data: data ?? {} });
     if (content !== null) {
       upsertDocument(project.db, {
         ownerKind: "reference",
@@ -257,16 +241,14 @@ entityRoutes.put("/:type/:id", async (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
   const id = c.req.param("id");
-  const raw = await c.req.json().catch(() => null);
-  const parsed = entityUpdateReqSchema.safeParse(raw);
-  if (!parsed.success) throw parsed.error;
-  if (parsed.data.data !== undefined) {
-    validateDataByType(type, parsed.data.data);
+  const body = await parseJsonBody(c, entityUpdateReqSchema);
+  if (body.data !== undefined) {
+    validateDataByType(type, body.data);
   }
-  const { data, content } = splitReferenceContent(type, parsed.data.data);
+  const { data, content } = splitReferenceContent(type, body.data);
   const row = withTransaction(project.db, () => {
     const updated = updateEntity(project.db, id, {
-      name: parsed.data.name,
+      name: body.name,
       data: stripLegacyReferenceContent(project.db, type, id, data),
     });
     if (updated === null) {
@@ -293,10 +275,8 @@ entityRoutes.put("/:type/:id", async (c) => {
 entityRoutes.put("/event/:id/move", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
-  const raw = await c.req.json().catch(() => null);
-  const parsed = entityMoveReqSchema.safeParse(raw); // .strict()：未知键 → 400
-  if (!parsed.success) throw parsed.error;
-  const result = moveEvent(project.db, id, parsed.data.order, nowIso());
+  const data = await parseJsonBody(c, entityMoveReqSchema); // .strict()：未知键 → 400
+  const result = moveEvent(project.db, id, data.order, nowIso());
   if (result === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `事件不存在: ${id}`);
   }
@@ -311,10 +291,8 @@ entityRoutes.put("/event/:id/move", async (c) => {
 entityRoutes.put("/timepoint/:id/move", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
-  const raw = await c.req.json().catch(() => null);
-  const parsed = entityMoveReqSchema.safeParse(raw); // .strict()：未知键 → 400
-  if (!parsed.success) throw parsed.error;
-  const result = moveTimepoint(project.db, id, parsed.data.order, nowIso());
+  const data = await parseJsonBody(c, entityMoveReqSchema); // .strict()：未知键 → 400
+  const result = moveTimepoint(project.db, id, data.order, nowIso());
   if (result === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `时间点不存在: ${id}`);
   }
@@ -335,14 +313,12 @@ class MoveToTargetNotFoundError extends Error {}
 entityRoutes.put("/setting/:id/move", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
-  const raw = await c.req.json().catch(() => null);
-  const parsed = settingMoveReqSchema.safeParse(raw); // .strict()：未知键 → 400
-  if (!parsed.success) throw parsed.error;
+  const data = await parseJsonBody(c, settingMoveReqSchema); // .strict()：未知键 → 400
   try {
     const result = moveSetting(
       project.db,
       id,
-      { parentId: parsed.data.parent_id, order: parsed.data.order },
+      { parentId: data.parent_id, order: data.order },
       project.root,
     );
     if (result === null) {
@@ -377,9 +353,7 @@ entityRoutes.put("/setting/:id/move", async (c) => {
 entityRoutes.post("/event/:id/move_to", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
-  const raw = await c.req.json().catch(() => null);
-  const parsed = eventMoveToReqSchema.safeParse(raw); // .strict()：未知键 → 400
-  if (!parsed.success) throw parsed.error;
+  const data = await parseJsonBody(c, eventMoveToReqSchema); // .strict()：未知键 → 400
   try {
     const result = withTransaction(project.db, () => {
  // 1. 事件存在性先校验（不存在/已软删 → null → 404）——**必须在任何写操作之前**，
@@ -391,7 +365,7 @@ entityRoutes.post("/event/:id/move_to", async (c) => {
  // 2. 读当前挂载（未软删 occurs_at；无挂载 → null）
       const oldMount = eventOccursAt(project.db, id);
  // 目标与旧挂载不同（含目标为 null 移出挂载）→ 需要重建挂载；相同 → 幂等跳过（只重排）
-      const targetChanged = oldMount === null || oldMount.source_id !== parsed.data.timepoint_id;
+      const targetChanged = oldMount === null || oldMount.source_id !== data.timepoint_id;
  // 3. 改挂载：目标与旧挂载不同（或目标为 null）→ 移除旧挂载（物理删——
  // 「手动删关系 = 物理删」，改挂载即重建轻量关系）
       if (oldMount !== null && targetChanged) {
@@ -399,12 +373,12 @@ entityRoutes.post("/event/:id/move_to", async (c) => {
       }
  // 4. 建新挂载（timepoint_id 非 null 且目标已变；createRelation 校验 timepoint 端点存在性——
  // 不存在/已软删抛 RelationError ENDPOINT_NOT_FOUND → 400；旧挂载已删，不会 RELATION_EXISTS）
-      if (parsed.data.timepoint_id !== null && targetChanged) {
+      if (data.timepoint_id !== null && targetChanged) {
         createRelation(
           project.db,
           {
             sourceType: "timepoint",
-            sourceId: parsed.data.timepoint_id,
+            sourceId: data.timepoint_id,
             targetType: "event",
             targetId: id,
             relationType: "occurs_at",
@@ -413,7 +387,7 @@ entityRoutes.post("/event/:id/move_to", async (c) => {
         );
       }
  // 5. 重排全局事件序（事件存在性已在第 1 步校验——moveEvent 返回 null 理论不可达，防御保留）
-      const moved = moveEvent(project.db, id, parsed.data.order, nowIso());
+      const moved = moveEvent(project.db, id, data.order, nowIso());
       if (moved === null) {
         throw new MoveToTargetNotFoundError();
       }

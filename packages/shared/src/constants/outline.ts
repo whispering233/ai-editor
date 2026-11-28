@@ -56,6 +56,16 @@ export const CHAPTER_TENSION_LABEL: Record<ChapterTension, string> = {
  */
 export const MAX_CHAPTER_RESULT_SUMMARY_CHARS = 1000;
 
+/** 大纲节点标题上限（字符）：zod（创建/更新）与前端 maxLength 同引 */
+export const MAX_NODE_TITLE_CHARS = 200;
+
+/**
+ * 大纲节点摘要上限（字符）：**当前只有前端 maxLength 在用**——服务端 zod 对 summary 尚无长度约束
+ * （见 backlog.md 的「请求体 summary 无上限」条）；先把产品口径定下来，服务端补约束时同引。
+ * 与标题是不同概念（标题必填 / 摘要可选），故不合并成一个常量。
+ */
+export const MAX_NODE_SUMMARY_CHARS = 200;
+
 /** 大纲节点层级 → 中文标签（names/resolve 用；口径对齐 client outline 页面——卷/章/场景） */
 export const OUTLINE_NODE_TYPE_LABELS: Record<"volume" | "chapter" | "scene", string> = {
   volume: "卷",

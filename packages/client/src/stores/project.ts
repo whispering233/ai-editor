@@ -180,7 +180,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     const res = await apiOpenProject(path);
  // open 响应含完整 config（S1.2），直接用省一次请求；outline 需重新拉取（新项目树不同）
     set({ config: res.config, loadError: null });
- // 切换项目后清空 缓存（旧项目数据不串项目；设置页按项目重新加载）
+  // 切换项目后清空规则缓存（旧项目数据不串项目；设置页按项目重新加载）
     set({ agents: null, agentsProjectId: null, agentsError: null, agentsExternalModified: false });
  // L3（oracle U4 审核）：切项目后清除未消费的大纲定位目标（旧 id 对新树无意义，防残留）
     useUiStore.getState().clearFocusOutlineNode();

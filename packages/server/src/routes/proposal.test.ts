@@ -44,10 +44,9 @@ import {
   closeProject,
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { proposalRoutes } from "./proposal.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" };
@@ -66,7 +65,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/proposal", proposalRoutes);
   return app;
 }

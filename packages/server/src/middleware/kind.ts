@@ -20,7 +20,7 @@ import type { MiddlewareHandler } from "hono";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { HttpError } from "./error.js";
-import { getCurrentProject, type ProjectContext } from "./project.js";
+import { getCurrentProject, type ProjectContext } from "../project-context.js";
 
 /**
  * `KIND_MISMATCH` 的固定文案（key = **被要求**的工作区类型）；中间件与 handler 断言共用的单一定义，

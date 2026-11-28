@@ -18,7 +18,7 @@
 //
 // 幂等：UPDATE 均带 deleted_at IS NULL 过滤——一致状态返回零补标、无副作用，
 // 可安全重复执行（二次打开项目零补标）。
-import type { ProjectContext } from "./middleware/project.js";
+import type { ProjectContext } from "./project-context.js";
 import { inPlaceholders } from "./sql-placeholders.js";
 import { listDeletedNodes, nowIso } from "@whispering233/ai-editor-db";
 
@@ -35,7 +35,7 @@ export interface SoftDeleteReconcileResult {
 /**
  * 打开项目时执行软删一致性校验（S4.2）：
  * 以 outline.json 节点软删为准，补标 DB 侧缺失的级联软删——
- * - relations：source 或 target 命中已软删节点 → 置 deleted_at（含 plot_edge，同 级联口径）
+ * - relations：source 或 target 命中已软删节点 → 置 deleted_at（含 plot_edge）
  * - deltas：node_id 命中已软删节点 → 置 deleted_at
  * SQL 与 routes/outline.ts cascadeSoftDelete 同构（端点 id 按前缀域隔离：节点 vol-/ch-/sc- 与
  * 实体 char-/set-/loc-/hook- 互斥，按 id 匹配即等价于按端点类型过滤）。

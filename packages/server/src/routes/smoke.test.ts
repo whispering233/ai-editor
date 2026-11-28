@@ -2,7 +2,7 @@
 // 建项目 → 建大纲 → 建实体 → 建关系 → Delta → 回收站 → 伏笔 → 对话 → 提案确认
 //
 // 形态（任务卡既定决策）：
-// - 走 HTTP 层：Hono app.request + 真实中间件（errorHandler/originCheck/projectMiddleware）
+// - 走 HTTP 层：Hono app.request + 真实中间件（errorHandler/originCheck）
 // + 真实 tmp 项目目录（project.json/outline.json/data.db 三文件落盘），非独立 node 脚本——
 // 沿用仓库测试基建，`pnpm --filter @whispering233/ai-editor-server test` 全绿即「脚本全绿」。
 // - 对话链路用 mock produce 注入（createChatRoutes({ produce })，不经真实 DeepSeek）：
@@ -33,10 +33,9 @@ import { errorHandler, ok } from "../middleware/error.js";
 import {
   closeProject,
   getCurrentProject,
-  originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { initDebugConfig } from "../debug.js";
 import { projectRoutes, setProjectRoot } from "./project.js";
 import { createChatRoutes } from "./chat.js";
@@ -60,14 +59,14 @@ function makeTmpDir(): string {
 }
 
 /**
- * 组装全链路测试 app（镜像 index.ts 装配：错误兜底 → 来源校验 → 项目上下文 → 全部业务路由）。
+ * 组装全链路测试 app（镜像 index.ts 装配：错误兜底 → 来源校验 → 全部业务路由）。
+ * 项目上下文不经按请求中间件——业务读 `getCurrentProject()` / `requireCurrentProject()` 单例。
  * chat 路由经 createChatRoutes(deps) 注入（S11.2：mock produce 不经真实 DeepSeek）。
  */
 function buildApp(chat: Hono): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.get("/api/v1/health", (c) => c.json(ok({ status: "ok" })));
   app.route("/api/v1/settings", settingsRoutes);
   app.route("/api/v1/entity", entityRoutes);

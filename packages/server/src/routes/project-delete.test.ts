@@ -15,10 +15,9 @@ import { errorHandler } from "../middleware/error.js";
 import {
   closeProject,
   getCurrentProject,
-  originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "../cloud/state.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes, setProjectRoot } from "./project.js";
@@ -38,7 +37,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/project", projectRoutes);
   return app;
 }

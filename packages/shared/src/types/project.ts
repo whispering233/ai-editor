@@ -58,8 +58,8 @@ export interface ProjectFileConfig {
  * 缺失 / 未知值的练习工作区不在根首页列出，其练习端点 → 400 `VALIDATION_ERROR`
  */
   author_id?: string;
- /**
- * **已废弃**：项目级提示词——不再读写；项目规则改由项目目录 承载。
+  /**
+ * **已废弃**：项目级提示词——不再读写（残留字段见下条宽松读取口径）。
  * 旧文件中的残留字段宽松读取（不参与 schema_version 判定），新写入不再产生该字段
  */
   prompt?: string;

@@ -15,7 +15,8 @@
 - 每卡「实现 fixer + 独立验证 oracle」双代理；并行卡片用临时分支 + `git worktree`，验证后合回 main 并清理。
 - 并行派工硬要求：子代理必须显式 `context: "fresh"`（默认 fork 会把父会话的编排叙事当成自己的进度）；任务卡必须带硬完成判据（`git log` 含新 commit + `git status` 干净，无 commit 不许报 PASS），并要求汇报附 commit hash / 命令输出。
 - 验证命令：`pnpm typecheck` / `pnpm lint` / `pnpm -r test`。**单包测试的 filter 必须与 package.json 的 `name` 逐字一致**（桌面包名无 scope = `ai-editor-desktop`），写错会打印 `Scope: 0 of 8 workspace projects` 并静默空跑；fresh clone 先 `pnpm -r build` 再 typecheck；UI 改动额外用浏览器核一次像素（**核前必须整页重载**：`#/` 之间的 `goto` 是同文档导航，不会重新拉 bundle，曾因此得出一轮「功能没生效」的假阴性）；改桌面版主进程（依赖 / import）后必须跑打包态启动冒烟 `node packages/desktop/scripts/smoke.mjs`（先 `pack.mjs`）。**Windows 本机这两步当前不可用**（Electron 二进制懒下载需镜像、本地出包会撞文件锁），等价走法见 `backlog.md`「开发环境」。
-- 提交信息用中文、遵循 conventional commits；文档里的日期用真实日期（`date +%F`）。**合同文档（`docs/api` / `docs/db` / `docs/ui` / `docs/design` 正文）不写任务卡编号**——卡清空后编号即成悬空引用；`backlog.md` 保留登记来源，代码注释里的历史阶段编号按 provenance 保留。**冲突合并的提交要带 `GIT_MERGE_AUTOEDIT=no`**（或 `--no-edit`）：merge 状态下 `git commit` 会为了编辑 `MERGE_MSG` 开编辑器，自动化会直接挂住。
+- 提交信息用中文、遵循 conventional commits；文档里的日期用真实日期（`date +%F`）。
+- **代码注释不写行号引用**（`第 N 行` 已实证 3/3 全烂）：要指路就写函数名、文件名或文档章节名。`d07b382f` 那批「标识符被抹掉」的悬空从句已按「整括号 / 整句删」清完，新增注释不要留半句。**合同文档（`docs/api` / `docs/db` / `docs/ui` / `docs/design` 正文）不写任务卡编号**——卡清空后编号即成悬空引用；`backlog.md` 保留登记来源，代码注释里的历史阶段编号按 provenance 保留。**冲突合并的提交要带 `GIT_MERGE_AUTOEDIT=no`**（或 `--no-edit`）：merge 状态下 `git commit` 会为了编辑 `MERGE_MSG` 开编辑器，自动化会直接挂住。
 - 日常不 push、不建 PR、不新增 CI；远端与 CI 只服务发布链路（push `v*` tag 触发 `.github/workflows/`）。
 
 ## 版本发布
@@ -48,9 +49,11 @@
 ### 数据库
 
 - 查询层统一经 `queryDb` 取 drizzle 实例，禁止绕过直接 `prepare`（迁移管线除外）；JSON 列（data / changes / metadata）一律 text 模式 + 行映射防御解析，**禁用 drizzle `mode:'json'`**。
-- db 打开只有一条管道 = `packages/server/src/middleware/project.ts` 的 `openProjectDatabase`（开机 `detectProject` 与 `POST /project/open` 共用）；缺 `data.db` 的全新空库直接写 `SCHEMA_VERSION`（不重置 `outline.json`）。
+- db 打开只有一条管道 = `packages/server/src/project-context.ts` 的 `openProjectDatabase`（开机 `detectProject` 与 `POST /project/open` 共用；**该文件不是中间件**——来源校验在 `src/origin-check.ts`，项目单例/生命周期在 `src/project-context.ts`）；缺 `data.db` 的全新空库直接写 `SCHEMA_VERSION`（不重置 `outline.json`）。
 - 写文件类迁移（`up(db, ctx)`）必须幂等（整文件重写）；JSON 提取查询必须带 `json_valid` 守卫（裸 `json_extract` 遇坏 JSON 会打挂整表查询）。
 - 表结构声明单源（建表 SQL 与迁移 DDL 逐字同形，不按 `kind` 建表）；语义不同的数据各用**专属表**，禁止塞进 `entities` 或通用 kv 表。
+- 批量计数 / 守卫查询归 `db/queries`：大纲 metadata 三项计数 = `getOutlineNodeCounts`（三条 GROUP BY，**不要退回逐节点点查**）；伏笔幂等查询 = `db/queries/hook.ts`；回收站 purge 状态 = `getEntityPurgeState`（db 只报 missing/active/deleted，404/400 留在路由）。
+- practice 五处「单列写 + 版本戳」唯一实现 = 同文件私有 `writeWithVersionStamp`（存在性检查**必须在事务内**）。备份条目形状单源 = shared `types/backup.ts` 的 `BackupEntry`，投影唯一实现 = `utils/backup.ts` 的 `toBackupEntry`（`size` 由调用点给；`override` 是整体替换而非合并——改名清空标签不能回退旧值）。
 - Delta 字段白名单单一定义 = `shared/src/constants/delta.ts`（`SET_ONLY_FIELDS` / `REMOVED_CHARACTER_FIELDS` / `IMMUTABLE_FIELDS`），client / tools 禁止手抄。
 
 ### 章级正文历史
@@ -76,11 +79,20 @@
 - 工具参数 schema 用 TypeBox，放 `packages/tools`（**不放 `shared`**：client 不打包 schema）；`execute` 抛错即失败；`propose_*` 的预览细节**只走 `details`**（随 `tool_execution_end` 帧下发），`content` 只给 `proposal_id` + 一句话摘要。
 - 工作区类型（`kind`）的能力收窄与覆盖类写包入口校验见 `docs/design/60-practice.md` / `architecture.md`；实现上是 `ToolDefinition.scope` + 装配过滤（结构性边界，不靠提示词）。
 - SSE 帧集与字段以 `docs/api/80-api-chat.md` 为准；唯一实现点 = `packages/agent/src/runtime/events.ts`，不得回退旧事件名。
+- **请求解析唯一入口 = `packages/server/src/json-body.ts`**（`parseJsonBody` / `parseQuery`）：读 body、空 body 回落（`emptyAs: "null" | "object"`，显式传，不许靠 `?? {}` 事后补）、失败抛 `ZodError`（交给 `errorHandler` 出 400 + fields）三件事只此一处。路由里不得再手写 `c.req.json().catch(...)` + `safeParse` + `throw parsed.error`。三处**刻意例外**：`POST /project/backup/restore` 与 `POST /rename` 的手写字段探测（中文 400 文案）、`PUT /cloud/config` 的裸读（空 body 落 500，待定口径，见 `backlog.md`）。
+- **项目上下文没有按请求中间件**：业务一律读 `getCurrentProject()` / `requireCurrentProject()` 单例（`c.set("project")` 那套已删，不要重新引入；服务端不再有 `projectMiddleware`）。
+- 单例与 `openProjectDatabase` 的唯一归属 = `src/project-context.ts`（**不是中间件**），来源校验 = `src/origin-check.ts`；覆盖类入口失败后的单例自愈唯一实现 = `project-context.ts` 的 `rethrowGuardingDanglingProject`（返回 `never`，调用点不可能吞错）。
+- 聊天聚焦上下文（注入文本纯函数）= `src/chat-context.ts`，**不要塞回路由文件**；`prompt` → 项目规则文件的迁移 = `src/agents-migration.ts`（叶子模块：搬进 `backup.ts` 或 `project-context.ts` 都会形成运行时循环）。
+- 响应自检（schema.parse 失败 → 500）唯一实现 = `middleware/error.ts` 的 `okParsed`，不要再手写 try/catch 包 `c.json(ok(schema.parse(…)))`。
+- API 路径前缀 = shared `API_BASE_PATH`（**不加 `: string` 注解**——会让 Hono 的 `MergePath` 推导退化）；`src/index.ts` 有源码守卫禁止再写字面量，`path.startsWith("/api/")` 是根前缀例外。
 
 ### 数值单源
 
 - 任何上限 / 缺省 / 阈值 / 档位常量**只在定义处出现**：散文与注释引用常量名，不复述数字；模型需要看到的数字必须由常量**插值**进工具 `description`，并有测试断言两者同值。
 - 客户端派生（格式化 / 阈值 / 段优先级 / 热力档位 / 日历固定周数 `MONTH_CALENDAR_WEEKS` / 目标档位 `WRITING_GOAL_PRESETS` 与连续天数）同样单源：`client/src/lib/session-status.ts`、`client/src/lib/writing-stats.ts`、`client/src/lib/writing-goal.ts`；`--heat-*` 等 CSS 变量只定义在 `client/src/index.css`。
+- 文本上限 = shared `MAX_ENTITY_NAME_CHARS`（实体 name）/ `MAX_NODE_TITLE_CHARS`（大纲 title）/ `MAX_NODE_SUMMARY_CHARS`（大纲 summary，**服务端 zod 尚未约束**，见 `backlog.md`）；同值不同概念不得合并（场景 `value_from` / `value_to` 的 200 仍独立）。
+- 云端保留份数与自动推送节流 = shared `MAX_CLOUD_BACKUPS` / `AUTO_PUSH_THROTTLE_MS`（客户端列表截断与设置页文案都派生自它们）；client UI 时长 = `client/src/lib/ui-timing.ts`（`HIGHLIGHT_CLEAR_MS` / `SEARCH_DEBOUNCE_MS`，与 `TOAST_DURATION_MS` 同值不同概念）。
+- **服务端路径派生的两个单源**：工作区目录 = `packages/server/src/workspace-dirs.ts` 的 `workspaceDirOf(root, kind)`（`kind` 收 `unknown`，非法值兜底交给 shared `resolveWorkspaceKind`；参数顺序 **root 在前**，与 `routes/project.ts` 的 `listWorkspaceDir(kind, root)` 相反）；创作根配置文件相对路径 = `packages/server/src/root-config.ts` 的 `ROOT_CONFIG_RELATIVE_PATH`（`debug` / `lastProject` 是同一文件的不同键，只共享路径、不合并读写）。
 
 ### 前端
 

@@ -1,9 +1,9 @@
-// 项目上下文中间件测试（T6.1）：来源校验+ 自动初始化
+// 项目上下文与生命周期测试（原 middleware/project.ts 的 detect/init/版本对齐用例；
+// 来源校验段已拆到 origin-check.test.ts）
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Hono } from "hono";
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import {
   closeDatabase,
@@ -14,16 +14,7 @@ import {
   writeOutlineFile,
   writeProjectFile,
 } from "@whispering233/ai-editor-db";
-import { errorHandler } from "./error.js";
-import {
-  closeProject,
-  detectProject,
-  initProject,
-  originCheckMiddleware,
-  projectMiddleware,
-  setCurrentProject,
-  type ProjectVariables,
-} from "./project.js";
+import { closeProject, detectProject, initProject, setCurrentProject } from "./project-context.js";
 
 const tmpDirs: string[] = [];
 
@@ -39,60 +30,6 @@ afterEach(() => {
   for (const dir of tmpDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-/** 组装带中间件的测试 app（projectMiddleware 从 currentProject 单例注入；initProject 保证有项目） */
-function buildApp(root: string) {
-  const project = initProject(root);
-  setCurrentProject(project);
-  const app = new Hono<{ Variables: ProjectVariables }>();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
-  app.get("/api/v1/health", (c) => c.json({ ok: true, root: c.get("project").root }));
-  return { app, project };
-}
-
-describe("来源校验（host 白名单，不校验端口）", () => {
-  it("Host 为本机白名单内通过", async () => {
-    const { app } = buildApp(makeTmpDir());
-    const res = await app.request("http://127.0.0.1:3456/api/v1/health", { headers: { host: "127.0.0.1:3456" } });
-    expect(res.status).toBe(200);
-    const res2 = await app.request("http://localhost:3456/api/v1/health", { headers: { host: "localhost:3456" } });
-    expect(res2.status).toBe(200);
-  });
-
-  it("Host 白名单外拒绝 403 FORBIDDEN", async () => {
-    const { app } = buildApp(makeTmpDir());
-    const res = await app.request("http://evil.com:3456/api/v1/health");
-    expect(res.status).toBe(403);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "FORBIDDEN", message: expect.stringContaining("来源校验失败") },
-    });
-  });
-
-  it("Origin 存在时校验 Origin（白名单内端口不同也通过——dev 态 Vite proxy :5173）", async () => {
-    const { app } = buildApp(makeTmpDir());
-    const res = await app.request("http://127.0.0.1:3456/api/v1/health", {
-      headers: { Origin: "http://127.0.0.1:5173" },
-    });
-    expect(res.status).toBe(200);
-  });
-
-  it("Origin 为恶意站点时拒绝（即使 Host 合法）", async () => {
-    const { app } = buildApp(makeTmpDir());
-    const res = await app.request("http://127.0.0.1:3456/api/v1/health", {
-      headers: { Origin: "http://evil.com" },
-    });
-    expect(res.status).toBe(403);
-  });
-
-  it("IPv6 本机 ::1 通过（去括号比对）", async () => {
-    const { app } = buildApp(makeTmpDir());
-    const res = await app.request("http://[::1]:3456/api/v1/health", { headers: { host: "[::1]:3456" } });
-    expect(res.status).toBe(200);
-  });
 });
 
 describe("项目检测与初始化（启动待命，不无条件初始化）", () => {
@@ -294,4 +231,5 @@ describe("全新空库（卡 2.9：缺 data.db 的书）", () => {
     }
   });
 });
+
 

@@ -7,6 +7,7 @@ export * from "./outline.js";
 export * from "./backup.js";
 export * from "./delta.js";
 export * from "./ports.js";
+export * from "./api.js";
 export * from "./workspace.js";
 export * from "./practice.js";
 export * from "./snapshot.js";

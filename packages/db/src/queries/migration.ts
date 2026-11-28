@@ -17,7 +17,7 @@
 // 删库重建」并把**有内容的 outline.json 重置为空树**。现以「表结构 = 当前 DDL
 // 且无任何数据行」判据识别全新空库：只对齐版本号，不备份、不碰 outline.json；
 // 表结构不符的旧库（含空库）仍走既有重建兜底。
-// 触发语义（第 68-70 行）：open 时检测，重建完成后向客户端提示。
+// 触发点 = `ensureSchemaCompatible`：open 时检测，重建完成后向客户端提示。
 
 import Database from "better-sqlite3";
 import { copyFileSync, existsSync, rmSync } from "node:fs";

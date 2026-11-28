@@ -9,7 +9,7 @@ export type EntityType = "character" | "setting" | "location" | "hook" | "event"
 
 /**
  * 实体（API 响应形态，camelCase；对应 GET /api/v1/entity/:type/:id 详情）
- * data 为各类型专属字段（Record 透传，snake_case 原样），结构见 与 
+ * data 为各类型专属字段（Record 透传，snake_case 原样）
  */
 export interface Entity {
   id: string;

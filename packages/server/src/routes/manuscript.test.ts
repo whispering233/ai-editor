@@ -17,10 +17,9 @@ import {
   closeProject,
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { manuscriptRoutes } from "./manuscript.js";
 import { localDateKey } from "../local-date.js";
 import { outlineRoutes } from "./outline.js";
@@ -77,7 +76,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/manuscript", manuscriptRoutes);
   app.route("/api/v1/outline", outlineRoutes);
   app.route("/api/v1/trash", trashRoutes);

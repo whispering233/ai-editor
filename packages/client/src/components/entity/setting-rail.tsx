@@ -36,7 +36,7 @@ import {
   SearchOutlined,
   UpOutlined,
 } from "@ant-design/icons";
-import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
+import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import { RowContextMenu } from "./row-context-menu";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
@@ -72,6 +72,7 @@ import { cn } from "../../lib/utils";
 import { focusNewItem } from "../../lib/new-item-focus";
 import { useSaveShortcut } from "../../lib/save-shortcut";
 import { useUiStore } from "../../stores/ui";
+import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../../lib/ui-timing";
 
 /** 设定树拉取上限（`MAX_ENTITY_LIST_LIMIT`；超量截断提示 + 孤儿提升防御） */
 const TREE_SETTING_LIMIT = MAX_ENTITY_LIST_LIMIT;
@@ -237,14 +238,14 @@ export function SettingRail({
 
   // 搜索防抖 300ms（与列表页搜索同节奏）
   useEffect(() => {
-    const t = setTimeout(() => setQ(qInput.trim()), 300);
+    const t = setTimeout(() => setQ(qInput.trim()), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [qInput]);
 
   // 新节点高亮自动消失（3s；每次设置高亮重开定时器）
   useEffect(() => {
     if (highlightedId === null) return;
-    const t = setTimeout(() => setHighlightedId(null), 3000);
+    const t = setTimeout(() => setHighlightedId(null), HIGHLIGHT_CLEAR_MS);
     return () => clearTimeout(t);
   }, [highlightedId]);
 
@@ -685,7 +686,7 @@ export function SettingRail({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
         onBlur={onBlur}
-        maxLength={100}
+        maxLength={MAX_ENTITY_NAME_CHARS}
         placeholder={placeholder}
       />
     );

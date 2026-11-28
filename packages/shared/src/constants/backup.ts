@@ -22,6 +22,15 @@ export const MAX_DEVICE_NAME_LENGTH = 16;
 /** 备份类型：auto = 自动（定时器/覆盖前快照）/ manual = 手动（立即备份触发）；文件名 kind 标记段来源 */
 export type BackupKind = "auto" | "manual";
 
+/** 云端保留份数（**不带标签**的份；带标签的云端永不清理）——服务端保留策略与客户端列表截断同引 */
+export const MAX_CLOUD_BACKUPS = 5;
+
+/**
+ * 自动推送节流窗口（ms）：两次自动推送的最小间隔。**这不是排程间隔**——自动推送挂在自动备份
+ * tick 链上，这里只决定「距上次成功推送不足该窗口就跳过」。设置页文案据此插值小时数。
+ */
+export const AUTO_PUSH_THROTTLE_MS = 2 * 60 * 60 * 1000;
+
 /**
  * 备份包内容规模快照（**仅小说工作区**；写入文件名的尾部三段统计 `人物N-设定N-章N`）。
  * 口径：**未软删**存量（实体表不含回收站；章 = outline.json 中未软删 `chapter` 节点）。

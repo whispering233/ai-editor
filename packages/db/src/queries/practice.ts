@@ -199,21 +199,44 @@ export function createPracticeSample(
 }
 
 /**
+ * 「单列写 + 版本戳」的共用骨架（本文件五处写入口的唯一实现）。
+ *
+ * 语义（逐条对应原先各写一遍的五份）：
+ * - 存在性检查在**事务内**先做：行不存在 → 返回 `null`（路由层映射 404），不产生任何写
+ * - 存在 → 同一事务内落库并返回本次 `updatedAt`（版本戳由应用层给，模块不读时钟以外的状态）
+ * - `apply` 同时拿到 `existing`（部分更新要用旧值兜底，如 `brief` 省略即不改）与本次版本戳
+ *
+ * 为什么收成一个：这五处（样本稿 / 样本点评 / 自由练习稿 / 题目与要求 / 自由练习点评）
+ * 原先各写一遍同样的 try 结构，加字段时最容易「只改一处」——例如漏掉 `updated_at` 推进
+ * 就会让 `base_updated_at` 冲突保护与「最近编辑」排序同时失真。
+ */
+function writeWithVersionStamp<T>(
+  db: Db,
+  read: () => T | null,
+  apply: (existing: T, updatedAt: string) => void,
+): { updatedAt: string } | null {
+  return withTransaction(db, () => {
+    const existing = read();
+    if (existing === null) return null;
+    const updatedAt = nowIso();
+    apply(existing, updatedAt);
+    return { updatedAt };
+  });
+}
+
+/**
  * 保存仿写稿（`PUT /practice/samples/:id`）——样本侧**唯一的用户写稿入口**（AI 工具面没有写稿工具）。
  * 整体覆盖 `draft`（允许空串 = 清空稿件），推进 `updated_at`；范文 `text` 与 `feedback` 一概不动。
  * 并发口径 = 后写覆盖（不带版本戳，同结构化数据/参考资料）。
  * @returns `{ updatedAt }`（版本戳）；样本不存在返回 null（路由层映射 404）
  */
 export function updatePracticeSampleDraft(db: Db, id: string, draft: string): { updatedAt: string } | null {
-  return withTransaction(db, () => {
-    if (getPracticeSample(db, id) === null) return null;
-    const updatedAt = nowIso();
+  return writeWithVersionStamp(db, () => getPracticeSample(db, id), (_, updatedAt) => {
     queryDb(db)
       .update(practiceSamples)
       .set({ draft, updated_at: updatedAt })
       .where(eq(practiceSamples.id, id))
       .run();
-    return { updatedAt };
   });
 }
 
@@ -228,15 +251,12 @@ export function updatePracticeFeedback(
   id: string,
   feedback: PracticeFeedback,
 ): { updatedAt: string } | null {
-  return withTransaction(db, () => {
-    if (getPracticeSample(db, id) === null) return null;
-    const updatedAt = nowIso();
+  return writeWithVersionStamp(db, () => getPracticeSample(db, id), (_, updatedAt) => {
     queryDb(db)
       .update(practiceSamples)
       .set({ feedback: JSON.stringify(feedback), updated_at: updatedAt })
       .where(eq(practiceSamples.id, id))
       .run();
-    return { updatedAt };
   });
 }
 
@@ -332,15 +352,12 @@ export function createPracticePiece(
  * @returns `{ updatedAt }`（版本戳）；篇不存在返回 null（路由层映射 404）
  */
 export function updatePracticePieceDraft(db: Db, id: string, draft: string): { updatedAt: string } | null {
-  return withTransaction(db, () => {
-    if (getPracticePiece(db, id) === null) return null;
-    const updatedAt = nowIso();
+  return writeWithVersionStamp(db, () => getPracticePiece(db, id), (_, updatedAt) => {
     queryDb(db)
       .update(practiceFreePieces)
       .set({ draft, updated_at: updatedAt })
       .where(eq(practiceFreePieces.id, id))
       .run();
-    return { updatedAt };
   });
 }
 
@@ -356,16 +373,12 @@ export function updatePracticePieceTopic(
   id: string,
   patch: { topic: string; brief?: string },
 ): { updatedAt: string } | null {
-  return withTransaction(db, () => {
-    const existing = getPracticePiece(db, id);
-    if (existing === null) return null;
-    const updatedAt = nowIso();
+  return writeWithVersionStamp(db, () => getPracticePiece(db, id), (existing, updatedAt) => {
     queryDb(db)
       .update(practiceFreePieces)
       .set({ topic: patch.topic, brief: patch.brief ?? existing.brief, updated_at: updatedAt })
       .where(eq(practiceFreePieces.id, id))
       .run();
-    return { updatedAt };
   });
 }
 
@@ -379,15 +392,12 @@ export function updatePracticePieceFeedback(
   id: string,
   feedback: PracticeFeedback,
 ): { updatedAt: string } | null {
-  return withTransaction(db, () => {
-    if (getPracticePiece(db, id) === null) return null;
-    const updatedAt = nowIso();
+  return writeWithVersionStamp(db, () => getPracticePiece(db, id), (_, updatedAt) => {
     queryDb(db)
       .update(practiceFreePieces)
       .set({ feedback: JSON.stringify(feedback), updated_at: updatedAt })
       .where(eq(practiceFreePieces.id, id))
       .run();
-    return { updatedAt };
   });
 }
 

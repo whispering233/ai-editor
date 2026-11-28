@@ -26,7 +26,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Input, Select } from "antd";
 import { OrderedListOutlined } from "@ant-design/icons";
-import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
+import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -72,6 +72,7 @@ import { useProjectStore } from "../stores/project";
 import { useChatStore } from "../stores/chat";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
+import { HIGHLIGHT_CLEAR_MS } from "../lib/ui-timing";
 
 /** 事件表单（新建/编辑共用；G2：time_label 已移除——时间标签 = 时间点挂载；tags 为输入框字符串） */
 interface EventForm {
@@ -142,7 +143,7 @@ export default function Timeline() {
   // 新建时间点高亮自动消失（3s）
   useEffect(() => {
     if (newTimepointId === null) return;
-    const t = setTimeout(() => setNewTimepointId(null), 3000);
+    const t = setTimeout(() => setNewTimepointId(null), HIGHLIGHT_CLEAR_MS);
     return () => clearTimeout(t);
   }, [newTimepointId]);
 
@@ -663,7 +664,7 @@ export default function Timeline() {
                 value={tpName}
                 onChange={(e) => setTpName(e.target.value)}
                 placeholder="如：第二天黄昏"
-                maxLength={100}
+                maxLength={MAX_ENTITY_NAME_CHARS}
                 autoFocus
               />
             </div>
@@ -703,7 +704,7 @@ export default function Timeline() {
                 value={createForm.name}
                 onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="如：主角踏入宗门"
-                maxLength={100}
+                maxLength={MAX_ENTITY_NAME_CHARS}
               />
             </div>
             <div>

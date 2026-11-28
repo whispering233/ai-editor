@@ -13,10 +13,9 @@ import {
   closeProject,
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { entityRoutes } from "./entity.js";
 import { trashRoutes } from "./trash.js";
 
@@ -37,7 +36,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/entity", entityRoutes);
   app.route("/api/v1/trash", trashRoutes);
   return app;

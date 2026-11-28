@@ -89,7 +89,7 @@ export async function acquireProjectRuntime(
 
 /**
  * 释放运行时：中止在途流 → dispose 会话订阅 → 清空提案仓。
- * 项目切换/关闭时由 middleware/project.ts 的 setCurrentProject 单点调用。
+ * 项目切换/关闭时由 project-context.ts 的 setCurrentProject 单点调用。
  */
 export function disposeProjectRuntime(): void {
   abortActiveChats();

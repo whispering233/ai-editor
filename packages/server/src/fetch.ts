@@ -7,18 +7,15 @@
 // - 正文不落盘、不进项目文件 / 备份 / 云端；与正文 / 参考资料没有任何写入关系
 // - HTTP 走全局 `fetch`（服务启动时已安装 undici dispatcher：代理 + 连接族退避）——**不自建 Agent / 代理头**
 
-import type { AuthResult } from "@earendil-works/pi-ai";
 import type { FetchedPage, FetchPagePort } from "@whispering233/ai-editor-tools";
 import { MISSING_SEARCH_KEY_MESSAGE, resolveSearchAuth } from "./search-config.js";
+import { describeError, text, type AuthResolver } from "./search-http.js";
 
 /** 抓取超时（毫秒）：整页提取比检索慢，仍要远早于「挂住整轮对话」 */
 export const FETCH_TIMEOUT_MS = 30_000;
 
 /** DeepSeek 抓取端点（单供应商，与 web_search 同一凭据） */
 const FETCH_ENDPOINT = "https://api.deepseek.com/v1/tools/fetch";
-
-/** 凭据解析（缺省 = `search-config.ts` 的 `resolveSearchAuth`；测试注入 fake，绝不碰真实配置） */
-export type AuthResolver = (providerId: string) => Promise<AuthResult | undefined>;
 
 export interface DeepSeekFetchOptions {
   /** 凭据来源（缺省 `resolveSearchAuth`——search.json，与模型凭据无关） */
@@ -27,20 +24,6 @@ export interface DeepSeekFetchOptions {
   fetchImpl?: typeof fetch;
   /** 超时毫秒（缺省 `FETCH_TIMEOUT_MS`） */
   timeoutMs?: number;
-}
-
-/** 底层网络错误 → 可读原因（undici 顶层常是笼统 `fetch failed`，诊断信息在 `cause.code`） */
-function describeError(err: unknown): string {
-  if (err instanceof Error) {
-    const code = (err as { cause?: { code?: unknown } }).cause?.code;
-    return typeof code === "string" && code !== "" ? `${err.message}（${code}）` : err.message;
-  }
-  return String(err);
-}
-
-/** 非空字符串（纯空白按空处理） */
-function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
 /**

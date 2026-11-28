@@ -2,7 +2,7 @@
 // 响应类型沿用 @whispering233/ai-editor-shared 的导出类型（z.infer 的结果，仅类型、编译期消失）；
 // 本文件不 import zod 运行时（校验执行边界：zod 校验仅在服务端执行，避免 50KB 级依赖进浏览器包）
 import type {
-  BackupKind,
+  BackupEntry,
   ChatSessionMessage,
   CloudConfigPutResult,
   CloudImportBookResult,
@@ -42,8 +42,9 @@ import type { EntityType, HookStatus } from "@whispering233/ai-editor-shared";
 import { beginRead, endRead } from "./inflight";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import type { FocusContext } from "./focus";
+import { API_BASE_PATH } from "@whispering233/ai-editor-shared";
 
-const API_BASE = "/api/v1";
+const API_BASE = API_BASE_PATH;
 
 /** 客户端侧错误码补充（不在服务端 ErrorCode 枚举内）：网络层 / 响应解析失败 */
 export const CLIENT_NETWORK_ERROR = "CLIENT_NETWORK_ERROR" as const;
@@ -1066,20 +1067,8 @@ export async function importProjectZip(file: File, name: string): Promise<Import
 
 // ============ 备份管理（B2.4 + B2.6；「备份管理」L225-295） ============
 
-/** 备份条目（GET /project/backups 列表元素 / POST /project/backup 响应 backup） */
-export interface BackupEntry {
-  fileName: string; // 两种形态之一（毫秒精度，含类型/设备段；小说另有统计段；restore 用此引用）
-  size: number; // 字节数
-  createdAt: string; // 备份时间（ISO 8601，由文件名时间戳解析）
- /** 备份类型（必填，文件名解析：自动/快照 = auto；手动 = manual） */
-  kind: BackupKind;
- /** 用户标签（由文件名解析——自动备份/覆盖前快照无此字段） */
-  name?: string;
- /** 来源设备（必填：两种形态恒有此段） */
-  device: string;
- /** 备份内容的未软删规模快照（仅小说工作区；练习区无此字段） */
-  stats?: { characters: number; settings: number; chapters: number };
-}
+// 备份条目响应形状单源 = shared `types/backup.ts` 的 `BackupEntry`（本文件不再手抄一份，只做再导出）
+export type { BackupEntry };
 
 /** GET /api/v1/project/backups 响应（按时间倒序；.backups/ 不存在返回空数组不报错） */
 export interface BackupsListRes {

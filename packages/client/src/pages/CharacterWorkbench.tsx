@@ -29,6 +29,7 @@ import {
 } from "../lib/character-workbench";
 import { entityDetailPath, entityListPath } from "../lib/entity-paths";
 import { confirmLeave } from "../lib/leave-guard";
+import { SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
 
 const LIST_ROUTE = entityListPath("character");
 
@@ -76,7 +77,7 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
 
   // 搜索防抖 300ms（与泛型列表页同语义）
   useEffect(() => {
-    const timer = setTimeout(() => setQ(qInput.trim()), 300);
+    const timer = setTimeout(() => setQ(qInput.trim()), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [qInput]);
 

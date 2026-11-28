@@ -12,10 +12,9 @@ import {
   closeProject,
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
-  projectMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { outlineRoutes } from "./outline.js";
 import { trashRoutes } from "./trash.js";
 
@@ -36,7 +35,6 @@ function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
   app.use("*", originCheckMiddleware());
-  app.use("*", projectMiddleware());
   app.route("/api/v1/outline", outlineRoutes);
   app.route("/api/v1/trash", trashRoutes);
   return app;

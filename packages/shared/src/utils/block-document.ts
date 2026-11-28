@@ -10,7 +10,7 @@
  * 投影递归深度上限：防循环引用 / 畸形深层嵌套把投影拖爆栈。
  * 正常文档远达不到；超出即停（宁可少抽，不可抛错）。
  */
-const MAX_PROJECTION_DEPTH = 200;
+export const MAX_PROJECTION_DEPTH = 200;
 
 /** 列表项类型（其 children 缩进两空格）——唯一拼写 */
 const LIST_ITEM_TYPES = new Set(["bulletListItem", "numberedListItem", "checkListItem"]);

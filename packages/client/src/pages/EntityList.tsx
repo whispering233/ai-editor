@@ -19,7 +19,7 @@
 // 软删：服务端默认过滤；回收站入口 #/trash 由 S4 卡实现，本卡不提供入口
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ENTITY_TYPE_LABELS, ENTITY_TYPES } from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { EntitySummary, EntityType } from "@whispering233/ai-editor-shared";
 import { Alert, Button, Input, Pagination, Select, Skeleton, Typography } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
@@ -50,6 +50,7 @@ import { RelationsView } from "../components/entity/relations-view";
 import { SuggestionDatalist, uniqueStrings } from "../components/ui/suggestion-datalist";
 import { EmptyState } from "../components/ui/empty-state";
 import { SaveError } from "../components/ui/save-error";
+import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
 
 // 注：TYPE_LABEL.reference 已随T3 移除——实体二级 tab 不再渲染参考资料
 //（独立中栏 tab #/references，旧路由重定向）。
@@ -122,7 +123,7 @@ export default function EntityList({ type }: { type: string }) {
   // 新建行高亮自动消失（3s）
   useEffect(() => {
     if (newItemId === null) return;
-    const t = setTimeout(() => setNewItemId(null), 3000);
+    const t = setTimeout(() => setNewItemId(null), HIGHLIGHT_CLEAR_MS);
     return () => clearTimeout(t);
   }, [newItemId]);
 
@@ -163,7 +164,7 @@ export default function EntityList({ type }: { type: string }) {
     const t = setTimeout(() => {
       setQ(qInput.trim());
       setOffset(0);
-    }, 300);
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(t);
   }, [qInput]);
 
@@ -333,7 +334,7 @@ export default function EntityList({ type }: { type: string }) {
                   if (e.key === "Escape") cancelCreateRow();
                 }}
                 placeholder="名称"
-                maxLength={100}
+                maxLength={MAX_ENTITY_NAME_CHARS}
                 disabled={createSubmitting}
                 autoFocus
                 aria-label="名称"

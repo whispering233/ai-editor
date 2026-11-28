@@ -8,18 +8,15 @@
 //   **不自建 Agent / 代理头**，否则会丢掉全局出站行为
 // - 工具层（`packages/tools`）只有 port 接口：本文件是两者的接缝，tools 不做网络与凭据
 
-import type { AuthResult } from "@earendil-works/pi-ai";
 import type { WebSearchHit, WebSearchPort, WebSearchRequest } from "@whispering233/ai-editor-tools";
 import { MISSING_SEARCH_KEY_MESSAGE, resolveSearchAuth } from "./search-config.js";
+import { describeError, text, type AuthResolver } from "./search-http.js";
 
 /** 检索请求超时（毫秒）：模型等待之外还有 SSE 在途，宁可快速失败也不挂住整轮对话 */
 export const SEARCH_TIMEOUT_MS = 20_000;
 
 /** DeepSeek 搜索端点（单供应商，见卡片「不做」清单） */
 const SEARCH_ENDPOINT = "https://api.deepseek.com/v1/tools/search";
-
-/** 凭据解析（缺省 = `search-config.ts` 的 `resolveSearchAuth`；测试注入 fake，绝不碰真实配置） */
-export type AuthResolver = (providerId: string) => Promise<AuthResult | undefined>;
 
 export interface DeepSeekWebSearchOptions {
   /** 凭据来源（缺省 `resolveSearchAuth`——search.json，与模型凭据无关） */
@@ -28,20 +25,6 @@ export interface DeepSeekWebSearchOptions {
   fetchImpl?: typeof fetch;
   /** 超时毫秒（缺省 `SEARCH_TIMEOUT_MS`） */
   timeoutMs?: number;
-}
-
-/** 底层网络错误 → 可读原因（undici 顶层常是笼统 `fetch failed`，诊断信息在 `cause.code`） */
-function describeError(err: unknown): string {
-  if (err instanceof Error) {
-    const code = (err as { cause?: { code?: unknown } }).cause?.code;
-    return typeof code === "string" && code !== "" ? `${err.message}（${code}）` : err.message;
-  }
-  return String(err);
-}
-
-/** 非空字符串（纯空白按空处理） */
-function text(value: unknown): string | undefined {
-  return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
 /**

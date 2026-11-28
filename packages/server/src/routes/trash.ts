@@ -6,12 +6,12 @@
 // restore 祖先链校验（大纲侧）：存在软删祖先 → 409 OUTLINE_ANCESTOR_DELETED。
 // purge 语义拦截（两侧同构）：未软删对象拒绝 purge——仅用于回收站清理。
 import { Hono } from "hono";
-import { cascadePurge, cascadeRestore, deleteDocumentsByOwner, deleteSnapshotsByOwner, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
-import { listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
-import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { cascadePurge, cascadeRestore, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
+import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
+import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject } from "../middleware/project.js";
+import { requireCurrentProject } from "../project-context.js";
 import { collectSubtreeIds, mapOutlineError } from "./outline.js";
 import { parseTypeParam } from "./entity.js";
 
@@ -43,7 +43,7 @@ trashRoutes.post("/outline/:nodeId/restore", (c) => {
  // 0. 祖先链预校验：存在软删祖先 → 409，且不产生任何 DB 副作用
   const path = getOutlinePathIds(tree, nodeId);
   for (const ancestorId of path.slice(1, -1)) {
-    const ancestor = findNodeById(tree, ancestorId);
+    const ancestor = findOutlineNode(tree, ancestorId);
     if (ancestor?.deleted === true) {
       throw new HttpError(409, "OUTLINE_ANCESTOR_DELETED", `存在软删祖先 ${ancestorId}，请先还原祖先再还原本节点`);
     }
@@ -113,15 +113,13 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
   const id = c.req.param("id");
- // 存在性 + 软删状态检查（原始 SQL：路由守卫，S4.1 purgeEntity 明确不校验「必须已软删」，
- // outline purge 的 isSoftDeleted 同构——db 层只保证原子物理清除）
-  const row = project.db
-    .prepare("SELECT deleted_at FROM entities WHERE id = ? AND type = ?")
-    .get(id, type) as { deleted_at: string | null } | undefined;
-  if (row === undefined) {
+ // 存在性 + 软删状态检查（查询在 db 层 = getEntityPurgeState，HTTP 语义留在本层：
+ // purgeEntity 明确不校验「必须已软删」，outline purge 的 isSoftDeleted 同构）
+  const purgeState = getEntityPurgeState(project.db, type, id);
+  if (purgeState === "missing") {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在: ${id}`);
   }
-  if (row.deleted_at === null) {
+  if (purgeState === "active") {
     throw new HttpError(400, "VALIDATION_ERROR", `实体未软删，purge 仅用于回收站清理: ${id}`);
   }
   if (purgeEntity(project.db, type, id) === null) {
@@ -135,20 +133,7 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
   return c.json(ok({ purged: true as const }));
 });
 
-/** 从树中按 id 找节点（restore 祖先预校验 / purge 拦截用；不存在由 collectSubtreeIds 先抛 404） */
-function findNodeById(tree: OutlineFileTree, nodeId: string): OutlineFileNode | undefined {
-  const visit = (nodes: readonly OutlineFileNode[]): OutlineFileNode | undefined => {
-    for (const n of nodes) {
-      if (n.id === nodeId) return n;
-      const found = visit((n as { children?: readonly OutlineFileNode[] }).children ?? []);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  };
-  return visit(tree.children);
-}
-
 /** 判断节点是否已软删（purge 拦截校验用） */
 function isSoftDeleted(tree: OutlineFileTree, nodeId: string): boolean {
-  return findNodeById(tree, nodeId)?.deleted === true;
+  return findOutlineNode(tree, nodeId)?.deleted === true;
 }

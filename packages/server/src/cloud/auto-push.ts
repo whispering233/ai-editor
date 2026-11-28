@@ -17,19 +17,17 @@
 //   由 `pushBackup` 写入（与手动推送同一套）
 //
 // 依赖方向：本模块 → backup / cloud(state, sync)；**不得反向**（backup 模块不 import cloud，
-// tick 钩子由 middleware/project.ts 注册，见 backup.ts 的 `setProjectTick`）。
+// tick 钩子由 project-context.ts 注册，见 backup.ts 的 `setProjectTick`）。
 
+import { AUTO_PUSH_THROTTLE_MS } from "@whispering233/ai-editor-shared";
 import { hasFileChangesSince, hasUnbackedChanges } from "../backup.js";
 import { HttpError } from "../middleware/error.js";
-import type { ProjectContext } from "../middleware/project.js";
+import type { ProjectContext } from "../project-context.js";
 import { readAutoPush, readBookState, readWebdavConfig, writeBookState, type CloudBookState } from "./state.js";
 import { pushBackup } from "./sync.js";
 
-/**
- * 自动推送节流窗口（2 小时，**写死常量**）：免费云盘上传流量有限（坚果云 1GB/月），而创作数据的
- * 变更频率远高于此。与 SSE 心跳间隔、提案 TTL 同类——失控保护类数值不给用户配（见设计文档 §5）。
- */
-export const AUTO_PUSH_THROTTLE_MS = 2 * 60 * 60 * 1000;
+// 节流窗口的取值与理由见 shared 常量 AUTO_PUSH_THROTTLE_MS（免费云盘上传流量有限 = 失控保护类数值，
+// 与 SSE 心跳 / 提案 TTL 同类，不给用户配；见 docs/design/40-cloud-sync.md §5）。
 
 export interface AutoPushOptions {
   /** 节流窗口（缺省 `AUTO_PUSH_THROTTLE_MS`；测试注入小值） */

@@ -15,7 +15,7 @@ const state = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 
-vi.mock("../middleware/project.js", () => ({
+vi.mock("../project-context.js", () => ({
   getCurrentProject: () => (state.currentProjectRoot === null ? null : { root: state.currentProjectRoot }),
 }));
 

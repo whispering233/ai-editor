@@ -13,7 +13,12 @@
 import { useEffect, useState } from "react";
 import { Button, Input, Switch, Tag, Typography } from "antd";
 import { putCloudConfig, testCloudConnection } from "../../lib/api";
-import { resolveWorkspaceKind, type CloudSyncState } from "@whispering233/ai-editor-shared";
+import {
+  AUTO_PUSH_THROTTLE_MS,
+  MAX_CLOUD_BACKUPS,
+  resolveWorkspaceKind,
+  type CloudSyncState,
+} from "@whispering233/ai-editor-shared";
 import { cloudErrorText, cloudToastText, useCloudStore } from "../../stores/cloud";
 import {
   BACKUP_FRESHNESS_LABELS,
@@ -36,6 +41,9 @@ import { useUiStore } from "../../stores/ui";
 import { useProjectStore } from "../../stores/project";
 import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { SectionCard } from "../ui/section-card";
+
+/** 节流窗口的小时数（文案插值用；单源 = shared 的 AUTO_PUSH_THROTTLE_MS） */
+const AUTO_PUSH_THROTTLE_HOURS = AUTO_PUSH_THROTTLE_MS / 3_600_000;
 import { FieldError } from "@/components/ui/field-error";
 
 /** 三态文案（`state` → 一句人话；左栏按钮的提示与动作都据此派生） */
@@ -82,8 +90,8 @@ export function CloudBackupPanel() {
   const configured = status?.configured === true;
   /** 云端最新一份（head = 列表首项；无云端目录/无备份 → null） */
   const remoteHead = status?.remote?.backups[0] ?? null;
-  /** 云端份列表（≤5 行 = 云端保留上限；时间倒序） */
-  const remoteBackups = status?.remote?.backups.slice(0, 5) ?? [];
+  /** 云端份列表（≤ 云端保留上限；时间倒序） */
+  const remoteBackups = status?.remote?.backups.slice(0, MAX_CLOUD_BACKUPS) ?? [];
   const autoPush = status?.autoPush === true;
   /** 自动推送随备份频率触发（DESIGN.md）：频率为「关闭」时开关开着也不会推 → 开关下给一行提示 */
   const backupFrequencyOff = useProjectStore((s) => s.config?.backupFrequencyMinutes === null);
@@ -238,8 +246,8 @@ export function CloudBackupPanel() {
       {/* ② 自动推送 */}
       <SectionCard title="自动推送">
         <p className="mb-2 text-xs text-muted-foreground">
-          随自动备份频率触发：创作数据（正文、参考资料、大纲、项目设置、项目规则）有变更、且最新备份已涵盖时才推，两次自动推送至少间隔 2 小时；关闭项目与手动备份后各额外触发一次，
-          且不受 2 小时节流限制（关闭项目那次若「有改动未进最新备份」则跳过）；
+          随自动备份频率触发：创作数据（正文、参考资料、大纲、项目设置、项目规则）有变更、且最新备份已涵盖时才推，两次自动推送至少间隔 {AUTO_PUSH_THROTTLE_HOURS} 小时；关闭项目与手动备份后各额外触发一次，
+          且不受 {AUTO_PUSH_THROTTLE_HOURS} 小时节流限制（关闭项目那次若「有改动未进最新备份」则跳过）；
           聊天记录不进包、不会上云。备份频率关闭时不会自动推送；自动推送关闭时仍可在下方面板手动推送。
         </p>
         <div className="flex items-center gap-2">

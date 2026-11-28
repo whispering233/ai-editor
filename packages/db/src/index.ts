@@ -17,6 +17,8 @@ export * from "./queries/relation.js";
 export * from "./queries/delta.js";
 export * from "./queries/compute-state.js";
 export * from "./queries/trash.js";
+export * from "./queries/hook.js";
+export * from "./queries/outline-metadata.js";
 export * from "./queries/document.js";
 export * from "./queries/practice.js";
 export * from "./queries/writing-stats.js";
