@@ -6,8 +6,11 @@
 // 参数 = ./schemas 的 ProposeCreateReferenceArgs（name 必填 + type/content/url/tags 可选）
 // 执行：确认后 executeCreateReference 经 executeProposal 调度（executor/reference.ts）——
 // content 是**纯文本摘录**，落库时从 data 拆出写进 document_records（不写 entities.data）。
+// 来源判重（2026-11）：带 url 且命中已有参考资料时，把「（该来源已存在《X》）」追加进一句话摘要
+// （summary 恒显示，不另开 preview 字段）——**只告知不拦截**，提案照常产出。
 
-import { REFERENCE_EXCERPT_PREVIEW_CHARS, truncate } from "@whispering233/ai-editor-shared";
+import { normalizeSourceUrl, REFERENCE_EXCERPT_PREVIEW_CHARS, truncate } from "@whispering233/ai-editor-shared";
+import { listEntities } from "@whispering233/ai-editor-db";
 import type { ProposeCreateReferenceArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
 import { buildProposal, checkProposalAborted, type ToolProposalResult } from "./types.js";
@@ -21,6 +24,17 @@ function firstLineOf(text: string): string {
  * 直接落 data 会写进脏值（`data.url = null`）——预览与提案载荷两处共用这一个守卫 */
 function nonEmptyUrl(value: string | null | undefined): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
+/**
+ * 来源命中已有参考资料（未软删）的条目名——**只告知不拦截**（同一来源允许不同摘录，最终由用户确认）。
+ * 无来源（`null` / 空串 / 纯空白）或**归一后为空**时不查库：db 对归一为空的 `filters.url` 视为
+ * 「不过滤」（见 `EntityListQuery.filters`），传进去会命中任意一条参考资料而误报「该来源已存在」。
+ * 比对口径由 db 侧承担（两侧都过 shared `normalizeSourceUrl`），此处只用它判断「是否真有来源」。
+ */
+function existingReferenceName(ctx: ToolContext, url: string | undefined): string | undefined {
+  if (url === undefined || normalizeSourceUrl(url) === "") return undefined;
+  return listEntities(ctx.db, { type: "reference", filters: { url }, limit: 1 }).items[0]?.name;
 }
 
 /**
@@ -51,12 +65,15 @@ export function buildProposeCreateReference(ctx: ToolContext, args: ProposeCreat
   const url = nonEmptyUrl(args.url);
   if (url !== undefined) data.url = url;
   if (args.tags !== undefined) data.tags = args.tags;
+  // 来源命中已有条目只写进 summary（恒显示：折叠态与 tool_result 都看得到），不新增 preview 字段
+  const existingName = existingReferenceName(ctx, url);
+  const sourceHint = existingName === undefined ? "" : `（该来源已存在《${existingName}》）`;
   return buildProposal(
     ctx,
     "propose_create_reference",
     { name: args.name, data },
     [],
-    `创建参考资料「${args.name}」${args.type !== undefined ? `（${args.type}）` : ""}`,
+    `创建参考资料「${args.name}」${args.type !== undefined ? `（${args.type}）` : ""}${sourceHint}`,
     previewOf(args),
   );
 }

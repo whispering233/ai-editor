@@ -1,7 +1,7 @@
 // 参考资料工具测试
 // 覆盖：search_references（标题/摘要返回 + type 分类过滤 + 软删不可见）/ get_entity 的 reference 分支
-// （附 content = 投影文本，无块 JSON 片段）/ propose_create_reference（提案产出/不落库）
-// / executor executeCreateReference（确认后写入参考实体 + 正文文档行（卡 12.9））
+// （附 content = 投影文本，无块 JSON 片段）/ propose_create_reference（提案产出/不落库/来源命中提示
+// 「该来源已存在」且不拦截）/ executor executeCreateReference（确认后写入参考实体 + 正文文档行（卡 12.9））
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -187,6 +187,63 @@ describe("propose_create_reference", () => {
     const result = runProposeCreateReference(ctx, { name: "江湖三要素", type: "theory", content: "x" });
     expect(result.proposal_id).toMatch(/^prop_/); // 随机运行时 id
     expect(typeof result.summary).toBe("string");
+  });
+
+  it("url 命中已有参考资料 → 摘要追加「（该来源已存在《X》）」，提案照常产出（只告知不拦截）", () => {
+    createEntity(db, { type: "reference", name: "已有条目", data: { type: "material", url: "https://example.com/a" } });
+    const ctx = makeCtx();
+
+    // 归一后相等即可命中（尾斜杠 / fragment 不影响：比对口径由 db 侧承担）
+    const result = runProposeCreateReference(ctx, { name: "新摘录", type: "material", url: "https://example.com/a/#s1" });
+    expect(result.proposal_id).toMatch(/^prop_/); // 命中不拦截
+    expect(result.summary).toBe("创建参考资料「新摘录」（material）（该来源已存在《已有条目》）");
+
+    // 同一来源的另一条摘录仍可再提案（无数量限制、无抛错）
+    const second = runProposeCreateReference(ctx, { name: "另一段摘录", url: "https://example.com/a" });
+    expect(second.summary).toContain("（该来源已存在《已有条目》）");
+  });
+
+  it("url 未命中 → 摘要不含「该来源已存在」；软删的参考资料不算命中", () => {
+    const dropped = createEntity(db, { type: "reference", name: "已删条目", data: { url: "https://example.com/gone" } });
+    softDeleteEntity(db, dropped.id, "2026-11-02T00:00:00Z");
+
+    const miss = runProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/new" });
+    expect(miss.summary).toBe("创建参考资料「素材」");
+    expect(miss.summary).not.toContain("该来源已存在");
+
+    const softDeleted = runProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/gone" });
+    expect(softDeleted.summary).not.toContain("该来源已存在");
+  });
+
+  it("无 url → 不查库（prepare 零调用：url 缺失/空串/纯空白/归一为空）", () => {
+    // 计数代理：只要提案路径碰了 SQL 就会被记到（真断言，不靠语义推断）
+    let prepareCalls = 0;
+    const countingDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            prepareCalls += 1;
+            return target.prepare(sql);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const ctx: ToolContext = { ...makeCtx(), db: countingDb };
+
+    // 控制组：同一计数器在「有 url」时确实会数到查询（否则下面的 0 可能是空断言）
+    createEntity(db, { type: "reference", name: "已有条目", data: { url: "https://example.com/a" } });
+    prepareCalls = 0;
+    const hit = runProposeCreateReference(ctx, { name: "素材", url: "https://example.com/a" });
+    expect(hit.summary).toContain("（该来源已存在《已有条目》）");
+    expect(prepareCalls).toBeGreaterThan(0);
+
+    for (const url of [undefined, null, "", "   ", "  #frag  "]) {
+      prepareCalls = 0;
+      const result = runProposeCreateReference(ctx, { name: "素材", url });
+      expect(result.proposal_id, String(url)).toMatch(/^prop_/);
+      expect(prepareCalls, String(url)).toBe(0);
+    }
   });
 
   it("url 参数 → data.url（来源列唯一字段）", () => {
