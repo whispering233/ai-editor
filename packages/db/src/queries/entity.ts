@@ -638,8 +638,8 @@ export function listTimepoints(db: Db): EntityRow[] {
 export function moveTimepoint(db: Db, id: string, order: number, updatedAt: string): { moved: true } | null {
   return withTransaction(db, () => {
     const q = queryDb(db);
-    const rows = q
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
+    const rows = q
       .select()
       .from(entities)
       .where(and(eq(entities.type, "timepoint"), isNull(entities.deleted_at)))

@@ -220,21 +220,30 @@ function summarizeChapterText(
 function summarizeCreateReference(args: Record<string, unknown>): string[] {
   const rawData = args.data;
   const data = (typeof rawData === "object" && rawData !== null ? rawData : {}) as Record<string, unknown>;
-  const pick = (key: string): unknown => data[key] ?? args[key];
-  const name = pick("name");
-  const title = typeof name === "string" && name !== "" ? name : null;
+  /**
+   * 两侧都是 LLM 产出的未知值（`data.x ?? x`）⇒ 在**这里**收窄：非字符串 / 空串一律视为缺席。
+   */
+  const pickText = (key: string): string | null => {
+    const value = data[key] ?? args[key];
+    return typeof value === "string" && value !== "" ? value : null;
+  };
+  /** 标签：只留非空字符串成员；非数组或过滤后为空 ⇒ 缺席 */
+  const pickTags = (key: string): string[] | null => {
+    const value = data[key] ?? args[key];
+    if (!Array.isArray(value)) return null;
+    const tags = value.filter((tag): tag is string => typeof tag === "string" && tag !== "");
+    return tags.length > 0 ? tags : null;
+  };
+  const title = pickText("name");
   const lines = [title === null ? "新建参考资料" : `新建参考资料：${title}`];
-  const type = pick("type");
-  if (typeof type === "string" && type !== "") lines.push(`分类：${type}`);
-  const url = pick("url");
-  if (typeof url === "string" && url !== "") lines.push(`来源：${url}`);
-  const tags = pick("tags");
-  if (Array.isArray(tags)) {
-    const text = tags.filter((tag): tag is string => typeof tag === "string" && tag !== "").join("、");
-    if (text !== "") lines.push(`标签：${text}`);
-  }
-  const content = pick("content");
-  if (typeof content === "string") {
+  const type = pickText("type");
+  if (type !== null) lines.push(`分类：${type}`);
+  const url = pickText("url");
+  if (url !== null) lines.push(`来源：${url}`);
+  const tags = pickTags("tags");
+  if (tags !== null) lines.push(`标签：${tags.join("、")}`);
+  const content = pickText("content");
+  if (content !== null) {
     const firstLine = content.split(/\r?\n/)[0];
     if (firstLine !== "") lines.push(`摘录：${truncate(firstLine, REFERENCE_EXCERPT_PREVIEW_CHARS)}`);
   }

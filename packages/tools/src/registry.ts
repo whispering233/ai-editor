@@ -37,8 +37,10 @@ export interface ToolDefinition<TSchema_ extends TSchema = TSchema> {
  * 执行函数：注入 ToolContext（db/outlineDir/projectId），返回可序列化结果或抛错。
  * signal：可选取消通道（「长工具执行中检查 signal」）——分析类长任务在 executor
  * 中止在途工具时命中；同步短工具可不检查。
+ * 返回值用 `ToolRunResult`（而非 `unknown`）：形状由各工具自定，由消费侧收窄，
+ * 但「漏写 return / 返回不可序列化的东西」应当在这一层就被拦下。
  */
-  run(ctx: ToolContext, args: Static<TSchema_>, signal?: AbortSignal): unknown;
+  run(ctx: ToolContext, args: Static<TSchema_>, signal?: AbortSignal): ToolRunResult;
   /**
    * 「仅推演会话可见」标记（`submit_deduction_round` 置 true）：装配层按
    * `ToolContext.deduction` 是否注入过滤——普通聊天装配里这个工具**根本不存在**
@@ -72,12 +74,30 @@ export function isToolAckResult(value: unknown): value is ToolAckResult<unknown>
 }
 
 /**
+ * 工具执行结果的形状：各工具自有结构（ack/details 信封 / 数组 / 普通对象 / 标量）。
+ * registry **不解析**它——拆分与收窄在消费侧（agent 适配层拆 content/details，
+ * 前端按帧里的 details 读各自结构）。这里的职责只有一条：工具结果必须**可 JSON 序列化**。
+ */
+export type ToolRunResult =
+  | ToolAckResult<unknown>
+  | ReadonlyArray<unknown>
+  | object
+  | string
+  | number
+  | boolean
+  | null;
+
+/**
  * 参数校验（执行前 preflight；校验语义与 pi agent 循环一致——pi-ai 的
  * validateToolArguments：先做原始类型 coerce，再按 schema 检查，失败抛错）。
- * 校验通过返回（可能被 coerce 的）参数对象。
+ * 校验通过返回（可能被 coerce 的）参数对象；返回类型按 schema 的 `Static<>` 标注
+ * （校验通过即该形状，pi 侧签名是 `any`）。
  * @throws Error 校验失败（消息含工具名 + 字段路径 + 原始参数）
  */
-export function validateToolArgs(def: ToolDefinition, args: unknown): unknown {
+export function validateToolArgs<TSchema_ extends TSchema>(
+  def: ToolDefinition<TSchema_>,
+  args: unknown,
+): Static<TSchema_> {
   return validateToolArguments(
     { name: def.name, description: def.description, parameters: def.parameters },
     {
