@@ -13,6 +13,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  statSync,
   type Dirent,
 } from "node:fs";
 import { Hono, type Context } from "hono";
@@ -290,6 +291,18 @@ projectRoutes.get("/list", (c) => {
 });
 
 /**
+ * project.json 的 mtime（ISO 8601）：旧文件缺 `updated_at` 时的书架排序 / 展示兜底。
+ * statSync 失败（探测与 stat 之间的竞态删除）按 epoch 0 给值——排序退化可接受，绝不因此 500。
+ */
+function projectFileMtime(dir: string): string {
+  try {
+    return statSync(join(dir, PROJECT_FILE_NAME)).mtime.toISOString();
+  } catch {
+    return new Date(0).toISOString();
+  }
+}
+
+/**
  * 扫描某工作区目录（创作根/<kind 目录>/）下含 project.json 的直接子目录。
  * 目录名一律取 shared 常量表（WORKSPACE_DIRS）；`kind` 取 file 内 kind 经 shared 兜底后的值
  *（旧文件缺 kind → novel），不取目录名——目录只决定扫描范围。
@@ -320,7 +333,9 @@ function listWorkspaceDir(kind: WorkspaceKind, root: string): ProjectListBook[] 
  // authorId：有值当且仅当 kind = practice 且 author_id 命中预置作家清单（缺失 / 未知 → null；
  // 客户端据此与预置作家清单对应，解析不到的练习行不展示）
         authorId: kind === "practice" ? (resolveAuthor(config.author_id)?.id ?? null) : null,
-        updatedAt: config.updated_at,
+ // 时间戳是「声明可缺省、消费时必填」的字段：`validateProjectFile` 不拦缺失（避免旧文件误伤），
+ // 故这里不能直接透传——缺 `updated_at` 时回落 project.json 的 mtime，让旧 / 手改文件照常列出
+        updatedAt: config.updated_at ?? projectFileMtime(b.dir),
       };
     })
     .filter((b): b is ProjectListBook => b !== null);
