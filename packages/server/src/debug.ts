@@ -16,10 +16,7 @@
 // 配置文件进入配置态，initDebugConfig(undefined) 回全关态。
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-
-/** 配置文件相对创作根的路径（项目级调试配置——debug 开关的唯一载体；
- * 模型/凭据/运行参数自 K5 起全部在 pi agent dir，与本文件无关） */
-const DEBUG_CONFIG_RELATIVE_PATH = join(".ai-editor", "config.json");
+import { ROOT_CONFIG_RELATIVE_PATH } from "./root-config.js";
 
 /** 四类别清单（isCategoryEnabled 判定依据；新增类别在此扩展） */
 export const DEBUG_CATEGORIES = ["chat", "request", "usage", "http"] as const;
@@ -48,7 +45,7 @@ function loadDebugConfigFile(
 ): { enabled: boolean; categories: ReadonlySet<DebugCategory> | null } | null {
   let raw: string;
   try {
-    raw = readFileSync(join(projectRoot, DEBUG_CONFIG_RELATIVE_PATH), "utf8");
+    raw = readFileSync(join(projectRoot, ROOT_CONFIG_RELATIVE_PATH), "utf8");
   } catch {
     return null; // 文件不存在 / 读取失败
   }

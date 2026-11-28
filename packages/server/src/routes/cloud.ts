@@ -24,7 +24,7 @@ import type {
   CloudStatus,
   CloudTestResult,
 } from "@whispering233/ai-editor-shared";
-import { parseBackupFileName, sanitizeDeviceName } from "@whispering233/ai-editor-shared";
+import { MAX_DEVICE_NAME_LENGTH, parseBackupFileName, sanitizeDeviceName } from "@whispering233/ai-editor-shared";
 import { HttpError, ok } from "../middleware/error.js";
 import { getCurrentProject, requireCurrentProject } from "../middleware/project.js";
 import { currentDeviceName } from "../cloud/device.js";
@@ -152,7 +152,7 @@ cloudRoutes.put("/config", async (c) => {
         throw new HttpError(
           400,
           "VALIDATION_ERROR",
-          "设备名非法（trim 后 1-16 字符，禁连字符 `-` 与路径分隔符/保留字符）",
+          `设备名非法（trim 后 1-${MAX_DEVICE_NAME_LENGTH} 字符，禁连字符 \`-\` 与路径分隔符/保留字符）`,
         );
       }
       device = sanitized;

@@ -29,7 +29,6 @@ import {
   orderVisibleChapters,
   resolveAuthor,
   resolveWorkspaceKind,
-  WORKSPACE_DIRS,
   WORKSPACE_KINDS,
 } from "@whispering233/ai-editor-shared";
 import type { NovelTxtBlock } from "@whispering233/ai-editor-shared";
@@ -80,6 +79,7 @@ import { pushBackup, renameCloudDir } from "../cloud/sync.js";
 import { createWebdavClient } from "../cloud/webdav.js";
 import { logSoftDeleteReconcile, reconcileSoftDelete } from "../consistency.js";
 import { clearLastProject, writeLastProject } from "../last-project.js";
+import { workspaceDirOf } from "../workspace-dirs.js";
 
 // ============ 创作根（书架模式 S1.5） ============
 //
@@ -304,7 +304,7 @@ projectRoutes.get("/list", (c) => {
  * 损坏的 project.json 抛错向上传播，与 open 语义一致：坏数据不静默吞。
  */
 function listWorkspaceDir(kind: WorkspaceKind, root: string): ProjectListBook[] {
-  const kindDir = join(root, WORKSPACE_DIRS[kind]);
+  const kindDir = workspaceDirOf(root, kind);
   let entries: Dirent[];
   try {
     entries = readdirSync(kindDir, { withFileTypes: true });
@@ -548,7 +548,7 @@ function validateBookName(name: string): void {
  */
 export function findBookDirById(root: string, id: string): { dir: string; kind: WorkspaceKind } | null {
   for (const kind of WORKSPACE_KINDS) {
-    const kindDir = join(root, WORKSPACE_DIRS[kind]);
+    const kindDir = workspaceDirOf(root, kind);
     let entries: Dirent[];
     try {
       entries = readdirSync(kindDir, { withFileTypes: true });
@@ -574,7 +574,7 @@ export function findBookDirById(root: string, id: string): { dir: string; kind: 
  * `kind` 取**包内 project.json** 的值（备份是权威）——目录名一律取 shared `WORKSPACE_DIRS`。
  */
 export function uniqueBookDir(root: string, name: string, kind: WorkspaceKind): string {
-  const kindDir = join(root, WORKSPACE_DIRS[kind]);
+  const kindDir = workspaceDirOf(root, kind);
   let candidate = join(kindDir, name);
   for (let n = 2; existsSync(candidate); n++) {
     candidate = join(kindDir, `${name} (${n})`);
@@ -962,7 +962,7 @@ projectRoutes.post("/rename", async (c) => {
 
  // 仅支持移动「该工作区 kind 对应目录」下的直接子目录（创作根自身是项目时不可改名——
  // 移动创作根会破坏书架语义；目录名一律取 shared WORKSPACE_DIRS，本文件不手抄字面量）
-  const kindDir = join(projectRoot, WORKSPACE_DIRS[resolveWorkspaceKind(project.config.kind)]);
+  const kindDir = workspaceDirOf(projectRoot, project.config.kind);
   if (dirname(project.root) !== kindDir) {
     throw new HttpError(
       400,
@@ -1061,7 +1061,7 @@ projectRoutes.post("/delete", async (c) => {
  // 只删「该工作区 kind 对应目录」的**直接子目录**（创作根自身、嵌套目录、工作区目录之外一律拒——
  // 路径归一后比较，不再拼用户输入）；kind 取 project.json 的 kind 经 shared 兜底（缺 kind → novel），
  // 目录名取 shared WORKSPACE_DIRS——两处都不手抄字面量
-  if (dirname(dir) !== join(projectRoot, WORKSPACE_DIRS[resolveWorkspaceKind(config.kind)])) {
+  if (dirname(dir) !== workspaceDirOf(projectRoot, config.kind)) {
     throw new HttpError(400, "INVALID_PROJECT_PATH", `仅支持删除创作根工作区目录下的工作区: ${dir}`);
   }
 

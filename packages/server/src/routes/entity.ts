@@ -148,8 +148,8 @@ entityRoutes.get("/:type", (c) => {
     ok({
       items: result.items, // EntitySummary（db 已提取：id/type/name/summary/createdAt/updatedAt，camelCase）
       total: result.total,
-      offset: offset ?? 0,
-      limit: limit ?? 50,
+      offset,
+      limit,
     }),
   );
 });
