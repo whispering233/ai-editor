@@ -6,7 +6,8 @@ export * from "./backup.js";
 export * from "./ability-panel.js"; // 能力面板（人物）结构纯函数
 export * from "./relation-type.js"; // 关系类型自定义值语法校验（单一来源，卡片 8.2）+ 端点适用性谓词
 export * from "./relation-metadata.js"; // 关系 metadata 归一（单一实现）
-export * from "./block-document.js"; // 块文档浅校验 + 轻量 md 投影（卡片 12.3）
+export * from "./block-document.js"; // 块文档浅校验 + 纯文本→段落块 + 轻量 md 投影（卡片 12.3）
+export * from "./source-url.js"; // 资料来源归一（唯一实现；判重 / 筛选 / 提案三处共用）
 export * from "./deduction.js"; // 推演节点标记纯函数（唯一编号口径 + 标记派生）
 export * from "./outline-numbering.js"; // 大纲展示编号派生（卷号 + 章号；消费 orderVisibleChapters）
 export * from "./file-name.js"; // 文件名 sanitize（唯一实现；正文导入导出 + 小说文档导出）

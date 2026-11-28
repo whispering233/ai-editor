@@ -1,8 +1,9 @@
 // 块文档纯函数测试（卡片 12.3）
 // 覆盖：全部启用块型（段落/标题/无序/有序/任务/引用/代码/分隔/图/表格）+ 嵌套列表缩进 +
-// inline link + 未知块跳过（children 仍投影）+ 坏输入（非数组/字符串/null/缺 children/循环引用）。
+// inline link + 未知块跳过（children 仍投影）+ 坏输入（非数组/字符串/null/缺 children/循环引用）
+// + 纯文本→段落块（多行/空行/空串/`\r\n`）。
 import { describe, expect, it } from "vitest";
-import { blocksToPlainMd, isBlockArray } from "./block-document.js";
+import { blocksToPlainMd, isBlockArray, plainTextToParagraphBlocks } from "./block-document.js";
 
 /** 造文本 inline 元素（块级内容的最小合法形状） */
 function text(value: string) {
@@ -179,5 +180,39 @@ describe("blocksToPlainMd（容错）", () => {
     let deep: Record<string, unknown> = block("bulletListItem", {}, text("底"));
     for (let i = 0; i < 500; i += 1) deep = block("bulletListItem", {}, text(`层${i}`), [deep]);
     expect(() => blocksToPlainMd([deep])).not.toThrow();
+  });
+});
+
+describe("plainTextToParagraphBlocks（纯文本→段落块）", () => {
+  it("多行 → 每行一个 paragraph（块形态 = type + text inline）", () => {
+    expect(plainTextToParagraphBlocks("第一行\n第二行")).toEqual([
+      { type: "paragraph", content: [{ type: "text", text: "第一行" }] },
+      { type: "paragraph", content: [{ type: "text", text: "第二行" }] },
+    ]);
+  });
+
+  it("含空行 → 空行是 content: [] 的空段落（空行结构不被吞）", () => {
+    expect(plainTextToParagraphBlocks("第一行\n\n第三行")).toEqual([
+      { type: "paragraph", content: [{ type: "text", text: "第一行" }] },
+      { type: "paragraph", content: [] },
+      { type: "paragraph", content: [{ type: "text", text: "第三行" }] },
+    ]);
+  });
+
+  it("空串 → 一个空段落（split 的既有形态：空串也是一行）", () => {
+    expect(plainTextToParagraphBlocks("")).toEqual([{ type: "paragraph", content: [] }]);
+  });
+
+  it("`\\r\\n` 按 `\\n` 拆行，行尾 `\\r` 留在文本里（既有执行口径，不静默改）", () => {
+    expect(plainTextToParagraphBlocks("a\r\nb")).toEqual([
+      { type: "paragraph", content: [{ type: "text", text: "a\r" }] },
+      { type: "paragraph", content: [{ type: "text", text: "b" }] },
+    ]);
+  });
+
+  it("与 blocksToPlainMd 往返：单换行原文 → 块间空行的投影（投影不是原文）", () => {
+    const blocks = plainTextToParagraphBlocks("第一行\n第二行");
+    expect(blocksToPlainMd(blocks)).toBe("第一行\n\n第二行");
+    expect(isBlockArray(blocks)).toBe(true);
   });
 });

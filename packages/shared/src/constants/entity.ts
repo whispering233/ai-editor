@@ -158,6 +158,17 @@ export const CHARACTER_PRIORITY_LABELS: Record<CharacterPriority, string> = {
 /** 实体名称上限（字符）：zod 校验与前端 maxLength 同引，改这里即改契约 */
 export const MAX_ENTITY_NAME_CHARS = 100;
 
+/** 参考资料的**缺省分类**（REST 不兜底，写入侧给缺省）——**单一定义**：列表 / 详情新建、
+ * 来源卡一键落库、AI 提案执行器三处同引。分类本身仍是自由文本（缺省值不约束用户改任何值）。 */
+export const DEFAULT_REFERENCE_TYPE = "material";
+
+/**
+ * 参考资料提案预览的摘录上限（字符，含省略号）：**单一定义**——服务端提案 preview 投影
+ * （tools `proposal/reference.ts`）与 client 提案卡摘要（`lib/tool-call-summary.ts`）同引；
+ * 只约束**展示投影**，提案 args 里的正文保持完整（确认执行用它）。
+ */
+export const REFERENCE_EXCERPT_PREVIEW_CHARS = 80;
+
 /** 伏笔管理关系（伏笔关系约定：大纲节点 → hook） */
 export const HOOK_RELATION_TYPES = ["plants", "advances", "resolves"] as const;
 

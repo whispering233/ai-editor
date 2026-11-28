@@ -20,7 +20,7 @@ import {
   LinkOutlined,
   LoadingOutlined,
 } from "@ant-design/icons";
-import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
+import { DEFAULT_REFERENCE_TYPE, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
 import type { EntityDetailRes } from "../lib/api";
 import {
   ApiError,
@@ -62,9 +62,6 @@ import { referenceSaveData, referenceSource, referenceTypeLabel } from "../lib/r
 import { FieldError } from "@/components/ui/field-error";
 import { SaveError } from "@/components/ui/save-error";
 
-/** 新建条目的缺省分类（REST 不兜底，页面给缺省——见 docs/api/30-api-entity.md「reference 特例」） */
-const DEFAULT_TYPE = "material";
-
 /** 详情页表单（编辑态由详情同步填充；新建态空表单）。
  * 正文**不在表单里**：块编辑器非受控，最新内容在 `contentRef`（保存/flush/重试取它） */
 interface EditForm {
@@ -74,7 +71,7 @@ interface EditForm {
   url: string;
 }
 
-const EMPTY_FORM: EditForm = { name: "", type: DEFAULT_TYPE, tagsInput: "", url: "" };
+const EMPTY_FORM: EditForm = { name: "", type: DEFAULT_REFERENCE_TYPE, tagsInput: "", url: "" };
 
 export default function ReferenceDetail({ id, draft = false }: { id?: string; draft?: boolean }) {
   // 挂载/切换时上报页面焦点（当前参考资料作为「问 AI」上下文；新建态无实体不上报）
@@ -162,7 +159,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
         const data = d.data as Record<string, unknown>;
         setForm({
           name: d.name,
-          type: (data?.type as string | undefined) ?? DEFAULT_TYPE,
+          type: (data?.type as string | undefined) ?? DEFAULT_REFERENCE_TYPE,
           tagsInput: tagsToInput(data?.tags),
           url: typeof data?.url === "string" ? (data.url as string) : "",
         });

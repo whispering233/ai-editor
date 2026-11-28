@@ -247,7 +247,7 @@ fetch_content(url) —— **只在摘要不够时打开原文**（先 `web_searc
   作用域：**common**；无提案、无写入
 ```
 
-两者都属**只读外部检索**：没有提案工具、不写库。**UI 来源卡片直接读工具结果 `content` JSON**（`web_search` = 命中数组，`fetch_content` 取 `title` / `url` / 正文字数）——AUTO 工具的 `details` 不下发，卡片不依赖它；历史重载后卡片照旧可见（`content` 本来就在历史消息里）。
+两者都属**只读外部检索**：自身没有提案工具、不写库。**检索结果的落库入口是 `propose_create_reference`**（见下「提案类」）——读到值得留存的素材时提请作者保存，一条来源一条提案；用户也可在来源卡片上直接一键落库（不经模型，见 `../ui/DESIGN.md` `chat-source-cards`）。**UI 来源卡片直接读工具结果 `content` JSON**（`web_search` = 命中数组，`fetch_content` 取 `title` / `url` / 正文字数）——AUTO 工具的 `details` 不下发，卡片不依赖它；历史重载后卡片照旧可见（`content` 本来就在历史消息里）。
 
 ### 分析类（自动）
 
@@ -376,12 +376,20 @@ propose_reorder_timepoints(timepoint_ids)
   用途：AI 按时间标签语义（如「第二天黄昏」「少年时」）自动识别先后顺序，
         用户确认后采用——时间点是语义序的天然载体
 
-propose_create_reference(name, type, tags?, content?)
+propose_create_reference(name, type, tags?, content?, url?)
   → { proposal_id, preview, conflicts_with? }
-  用途：AI 读到灵感/素材后建议保存为参考资料（外部素材/灵感笔记）
+  用途：AI 读到灵感/素材后建议保存为参考资料（外部素材/灵感笔记）；
+    外部检索（web_search / fetch_content）读到值得留存的素材时同样走本工具
   参数说明：type 分类**自由文本**（建议沿用项目内已有分类，缺省 material 写入侧兜底）；
-    content 为**纯文本摘录**（可含换行）；tags 标签数组；url 可选（外源链接才填）
-  预览：标题 + 内容摘要 + 标签（提案仅内存 + 快照重校验）
+    content 为**纯文本摘录**（可含换行）；tags 标签数组；
+    url 来源（**外源才填**：页面地址 / 书名 / 作者等来源文本）——落 `data.url`（列表「来源」列与详情只认它，来源判重也认它）
+  预览：标题 + 分类 + 来源 + 标签 + 摘录首行（首行按 `REFERENCE_EXCERPT_PREVIEW_CHARS` 定长截断）；
+    **正文不整篇下发**（preview 只是展示投影，执行仍用服务端提案的完整正文）；
+    **来源命中已有参考资料时，一句话摘要里带「（该来源已存在《X》）」**——summary 恒显示（折叠态也看得到），
+    且模型能从 tool_result 读到，不另开 preview 字段；只告知不拦截（同一来源可以有不同摘录，最终仍由用户确认）
+  预览构建兼容两种 args 形状：**live 提案载荷 `{name, data:{type,url,tags,content}}`** 与
+    **历史只读卡的 LLM 原始扁平参数 `{name, type, url, tags, content}`**——读取一律 `data.x ?? x`（半瞎的先例：
+    只读顶层键时连分类都不显示）
   确认后：Executor 校验 references 存在性 + 快照 → create_entity(type='reference') 写入；
     content 由**服务端按行拆分**为段落块数组（不做 markdown 语义转换——标题/列表等标记
     原样作文本，作者在编辑器里自行排版）；content_text 投影由服务端派生
@@ -444,8 +452,11 @@ AI 不可以：
   ❌ 直接写入或修改数据
   ❌ 直接删除任何内容
   ❌ 调用执行类工具
-  ❌ 写入或改写正文与参考资料文档（2026-09：工具面上**不存在**任何文档写工具；
-      正文可读、可评论、可建议，落笔永远由作者完成）
+  ❌ **直接**写入或改写任何文档（2026-09：工具面上**不存在任何直接写文档的工具**）
+      —— 边界是**非对称**的：章正文只能读（get_chapter_text），不存在任何写正文的工具；
+      参考资料可由 propose_create_reference **提案新建**（正文 = 纯文本摘录，用户确认后由服务端
+      按行拆块写入 document_records），但**已有参考资料的正文不可改**（无任何编辑类提案工具）——
+      正文可读、可评论、可建议，落笔永远由作者完成
 
 用户始终是最终决策者。
 ```

@@ -685,8 +685,9 @@ const proposalToolDefs: ToolDefinition[] = [
     name: "propose_create_reference",
     description:
       "创建参考资料提案：向用户提议把读到/总结的素材、灵感或写作要点保存为参考资料（外部素材/灵感笔记，" +
-      "非本书正文）。name 标题必填，type 分类可选（自由文本，建议沿用项目内已有分类，缺省 material），" +
-      "content 纯文本摘录（可含换行；按行落为段落块，不做 markdown 转换），source 来源（URL/书名/作者）可选，tags 标签数组可选。" +
+      "非本书正文）。web_search / fetch_content 读到值得留存的素材时用本工具请作者保存，一条来源一条提案。" +
+      "name 标题必填，type 分类可选（自由文本，建议沿用项目内已有分类，缺省 material），" +
+      "content 纯文本摘录（可含换行；按行落为段落块，不做 markdown 转换），url 来源（URL/书名/作者）可选，tags 标签数组可选。" +
       "仅生成提案（返回 proposal_id + 一句话摘要），需用户在界面确认后才写入——请勿重复提案或视为已保存。",
     parameters: proposeCreateReferenceArgsSchema,
     permission: TOOL_PERMISSION.PROPOSAL,

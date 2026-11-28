@@ -114,10 +114,10 @@ describe("提案工具 schema 约束", () => {
     expect(accepts(deltaChangeSchema, { field: "power", op: "update", from: null, to: 5 })).toBe(true);
   });
 
-  it("propose_create_reference：source 可空、type/content/tags 可选", () => {
+  it("propose_create_reference：url 可空、type/content/tags 可选", () => {
     expect(accepts(proposeCreateReferenceArgsSchema, { name: "素材" })).toBe(true);
-    expect(accepts(proposeCreateReferenceArgsSchema, { name: "素材", source: null, content: "正文", tags: ["a"] })).toBe(true);
-    expect(accepts(proposeCreateReferenceArgsSchema, { name: "素材", source: "https://example.com" })).toBe(true);
+    expect(accepts(proposeCreateReferenceArgsSchema, { name: "素材", url: null, content: "正文", tags: ["a"] })).toBe(true);
+    expect(accepts(proposeCreateReferenceArgsSchema, { name: "素材", url: "https://example.com" })).toBe(true);
     expect(accepts(proposeCreateReferenceArgsSchema, { name: "素材", extra: 1 })).toBe(false);
   });
 

@@ -7,6 +7,8 @@
 
 > **实体类型（2026-08；扩展）**：`type` 现支持 **7 种**——`character` / `setting` / `location` / `hook` / **`event`（事件，时间轴）** / **`timepoint`（时间标签点，时间轴）** / **`reference`（参考资料）**。全部 7 种完全复用本章节泛型端点（列表/详情/创建/更新/软删），id 前缀 `ev-` / `tp-`；软删/回收站走 `/api/v1/trash/entity/:type/:id/*` 泛型路径（无需独立端点）。
 >
+> **来源判重（2026-11）**：参考资料**没有** `url` 唯一约束——重复来源由**写入前判重**告知，不拦截（同一来源允许不同摘录）。归一单源 = `trim` → 去 `#fragment` → 去尾部 `/`（**顺序固定**：先剥片段再去尾斜杠，否则 `https://a.com/x/#c` 会归成 `/x/`、与 `/x` 不等价；不归一协议、不剥 `utm_*`）；**比对两侧都归一**（存量 `data.url` 与查询值）；列表 `url` 筛选、客户端一键落库、AI 提案三处共用同一函数。
+>
 > **reference 特例（2026-09 起）**：参考资料正文是**块文档**——真相存 `document_records`（`owner_kind='reference'`），`entities.data` 只留短字段（`type` / `url` / `tags`）。读写对本组端点的**外部形态不变**（请求/响应仍走 `data.content`），服务端内部把 `data.content` 拆写到文档表（单事务）。**不再有项目目录文件联动**：`references/` 目录、文件扫描、frontmatter、`kind`（file/link）与 `file_name`/`file_mtime` 均已废弃（外部编辑能力改为单文件导入导出，见下）。
 
 **event 的 data 字段（shared `eventDataSchema`）**：
@@ -49,6 +51,11 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
                         //   收集后代集合，走 db JS 过滤路径（total = 过滤后总数，分页正确）；
                         //   与 q/tag/排序/分页组合过滤（AND）；指向不存在的设定（含已软删）→ 空结果
                         //   （宽松，同 tag 无匹配不 404）；不传 = 不过滤
+  url?: string;         // 来源筛选（2026-11，仅 reference 类型生效，其他类型传入忽略）：
+                        //   匹配 = **两侧都归一后相等**（口径见上文「来源判重」）；
+                        //   走 db JS 过滤路径（参考资料量小、不建索引），与 q/tag/排序/分页组合（AND），
+                        //   total = **过滤后总数**；不传或空串 = 不过滤（空串归一为 undefined，同 parent_id 先例）。
+                        //   用途 = 来源判重（**只告知，不拦截**）
 }
 
 // Res: 200

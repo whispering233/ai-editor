@@ -70,12 +70,10 @@ CREATE TABLE entities (
 | `character` | **不可变**：`role`（角色定位——**新建弹窗必填；详情页允许为空**，两者口径有意不同）, `description`（**必填**——人物概述：这个人物是谁；**校验落地 = 前端人物表单 + AI 工具约定，服务端不硬校验**）, `priority`（角色优先级——枚举档位，缺键/`null` = 未分级，见下方「人物 data 分层」）；**可变**：`alias`（假名/化名——**单值**：阅读进度时这个人的化名是什么；Delta `set`/`update` 标量而非数组）, `gender`, `age`, `race`, `motivation`, `personality[]`, `ability_panel`（能力面板树）；`custom_fields`。（**2026-09 修订**：`status` 彻底移除——详情表单/列表/AI 摘要三处早已无展示，旧残留由 `.passthrough()` 容错；`abilities[]` 经 007 迁移为 `ability_panel`，见下方「人物 data 分层」） |
 | `setting` | `description`, `tags[]`（**分类标签，统一字段**）, `rules[]`（**规则条款，仅详情页编辑**）, `custom_fields` —— **`parent_id` 与 `category` 均已废弃**：层级由 belongs_to 关系表达、分类由 tags 承接；旧字段残留由 `.passthrough()` 容错；旧 rules 分类值经 004 迁移（SCHEMA_VERSION 4）复制到 tags |
 | `location` | `type`, `parent_id`, `description`, `custom_fields` |
-| `hook` | 伏笔（关系生命周期见下方 `plants`/`advances`/`resolves` 等）；data 字段集见 shared `hookDataSchema`（status/category/expected_payoff/payoff_timing/half_life/is_core/notes/expected_resolve_node_id），服务端按 schema 校验 |
-
-> **`hook.data.expected_resolve_node_id`（预计回收节点）三层口径**：**UI 只列章**（`HookPanel` 与 `#/hooks/:id` 两处渲染器都用 `chapterNodeOptions`）；**数据层接受任意节点**（`hookDataSchema` 无章约束）；**分析层容忍非章**（`packages/tools/src/analysis/hook.ts` 的 `ready_to_resolve`：节点无章号 → `null`，不猜测——场景值按其所属章序参与判定）。注意与**伏笔关系**源端（`plants`/`advances`/`resolves`）区分：那一层是**硬校验章**（服务端 400），与本 data 字段不是同一层。
+| `hook` | 伏笔（关系生命周期见下方 `plants`/`advances`/`resolves` 等）；data 字段集见 shared `hookDataSchema`（status/category/expected_payoff/payoff_timing/half_life/is_core/notes/expected_resolve_node_id），服务端按 schema 校验；`expected_resolve_node_id` 的三层口径（UI 只列章 / 数据层任意节点 / 分析层容忍非章）见 `../design/10-data-model.md` §4 第 8 条 |
 | `event` | `description`（文本）, `tags[]`（字符串数组，分类筛选用）——**G2 修订：`time_label` 已移除**（迁移至 timepoint 实体 + occurs_at 关系，见下） |
 | `timepoint` | `{}`（无专属字段——**G2：时间标签文本 = name**，可重命名；YAGNI 不加 data） |
-| `reference` | `type`（**自由文本分类**——缺省 `material` 写入侧兜底）、`url`（可选——外源链接才填）、`tags[]`（标签数组）——参考资料是外部素材/灵感笔记，AI 可读取参考、提案写入；**正文不在 data 里**：`content` 存在 `document_records`（`owner_kind='reference'`），`data` 只留上述短字段（**`kind` / `file_name` / `file_mtime` / `source` 均已废弃**，2026-09：两类承载合并为一类；外部编辑改为单文件导入导出，不再有 `references/` 目录与扫描） |
+| `reference` | `type`（**自由文本分类**——缺省 `material` 写入侧兜底）、`url`（可选——外源链接才填）、`tags[]`（标签数组）——参考资料是外部素材/灵感笔记，AI 可读取参考、提案写入；**正文不在 data 里**：`content` 存在 `document_records`（`owner_kind='reference'`），`data` 只留上述短字段（**`kind` / `file_name` / `file_mtime` / `source` 均已废弃**，2026-09：两类承载合并为一类；外部编辑改为单文件导入导出，不再有 `references/` 目录与扫描）；**`url` 没有唯一约束、不建索引**——来源判重靠写入前归一比对（`trim` / 去尾 `/` / 去 `#fragment`），命中只告知不拦截（2026-11） |
 
 ### 人物 data 分层（2026-09）
 

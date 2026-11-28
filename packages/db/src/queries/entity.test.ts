@@ -348,6 +348,84 @@ describe("listEntities", () => {
   });
 });
 
+describe("listEntities reference 的 url 来源筛选（2026-11 来源判重）", () => {
+  /** 建一条参考资料（`url` 可选；来源归一后的比对口径见 shared `normalizeSourceUrl`） */
+  const createReference = (name: string, data?: Record<string, unknown>): string =>
+    createEntity(db, { type: "reference", name, data: { type: "material", ...data } }).id;
+
+  it("命中：两侧都归一后相等——尾斜杠 / #fragment / 前后空白差异都算同一来源", () => {
+    const plain = createReference("无尾斜杠", { url: "https://example.com/x" });
+    const tailSlash = createReference("带尾斜杠", { url: "https://example.com/x/" });
+    const fragment = createReference("带片段", { url: "https://example.com/x#sec-2" });
+    const blank = createReference("带空白", { url: "  https://example.com/x  " });
+ // 不命中：路径不同 / 查询串不归一（不剔 utm_*）/ 无来源
+    createReference("其他路径", { url: "https://example.com/y" });
+    createReference("带查询串", { url: "https://example.com/x?utm_source=feed" });
+    createReference("无来源");
+
+    const direct = listEntities(db, { type: "reference", filters: { url: "https://example.com/x" } });
+    expect(direct.total).toBe(4);
+    expect(new Set(direct.items.map((i) => i.id))).toEqual(new Set([plain, tailSlash, fragment, blank]));
+
+ // 查询值同样过归一：尾斜杠 / 片段 / 空白
+    for (const query of ["https://example.com/x/", "https://example.com/x/#sec-2", " https://example.com/x\n"]) {
+      const res = listEntities(db, { type: "reference", filters: { url: query } });
+      expect(res.total, query).toBe(4);
+    }
+
+ // 未命中 → 空结果（宽松，同 tag 无匹配不抛错）
+    const none = listEntities(db, { type: "reference", filters: { url: "https://example.com/z" } });
+    expect(none.items).toEqual([]);
+    expect(none.total).toBe(0);
+  });
+
+  it("软删不命中：软删的参考资料不再被来源筛到", () => {
+    const keep = createReference("保留", { url: "https://example.com/s" });
+    const gone = createReference("已删", { url: "https://example.com/s/" });
+    expect(listEntities(db, { type: "reference", filters: { url: "https://example.com/s" } }).total).toBe(2);
+    softDeleteEntity(db, gone, "2026-11-01T00:00:00Z");
+    const after = listEntities(db, { type: "reference", filters: { url: "https://example.com/s" } });
+    expect(after.total).toBe(1);
+    expect(after.items.map((i) => i.id)).toEqual([keep]);
+  });
+
+  it("total = 过滤后总数、分页作用于过滤后结果；与 tags 过滤 AND 组合", () => {
+    const a = createReference("甲", { url: "https://example.com/p", tags: ["素材"] });
+    const b = createReference("乙", { url: "https://example.com/p/", tags: ["素材"] });
+    createReference("丙", { url: "https://example.com/q", tags: ["素材"] });
+    createReference("丁", { url: "https://example.com/p", tags: ["其他"] });
+
+ // limit=1 只影响 items，total 恒为过滤后总数（3 条命中）；两页各一条且不重叠
+    const page1 = listEntities(db, { type: "reference", filters: { url: "https://example.com/p" }, limit: 1 });
+    expect(page1.total).toBe(3); // 甲乙 + 丁（tags 不参与本查询）
+    expect(page1.items).toHaveLength(1);
+    const page2 = listEntities(db, {
+      type: "reference",
+      filters: { url: "https://example.com/p" },
+      limit: 1,
+      offset: 1,
+    });
+    expect(page2.total).toBe(3);
+    expect(page2.items).toHaveLength(1);
+    expect(new Set([...page1.items, ...page2.items].map((i) => i.id)).size).toBe(2);
+
+ // 与 tags 组合（AND）：来源命中且标签含「素材」→ 甲乙
+    const combo = listEntities(db, {
+      type: "reference",
+      filters: { url: "https://example.com/p/", tags: ["素材"] },
+    });
+    expect(combo.total).toBe(2);
+    expect(new Set(combo.items.map((i) => i.id))).toEqual(new Set([a, b]));
+  });
+
+  it("空串 / 纯空白查询值 = 不过滤（空串归一为 undefined，同 parent_id 先例）", () => {
+    createReference("有来源", { url: "https://example.com/e" });
+    createReference("无来源");
+    expect(listEntities(db, { type: "reference", filters: { url: "" } }).total).toBe(2);
+    expect(listEntities(db, { type: "reference", filters: { url: "   " } }).total).toBe(2);
+  });
+});
+
 describe("getEntity / countDeltasForEntity", () => {
   it("详情返回完整 data；deltaCount 计数（过滤软删 Delta）", () => {
     const row = createEntity(db, { type: "character", name: "张三", data: { role: "主角" } });

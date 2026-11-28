@@ -518,6 +518,11 @@ export const entityListQuerySchema = z.object({
  // 建邻接表 DFS 收集后代集合走 db JS 过滤路径（total = 过滤后总数）；与 q/tag/排序/分页组合（AND）；
  // 指向不存在的设定（含已软删）→ 空结果（宽松，同 tag 无匹配不 404）；不传 = 不过滤
   parent_id: z.string().optional(),
+ // 来源筛选（2026-11，仅 reference 类型生效，其他类型路由层忽略）：匹配 = 两侧都归一后相等
+ // （归一单源 = shared `normalizeSourceUrl`，口径见 docs/api/30-api-entity.md「来源判重」）；
+ // 走 db JS 过滤路径（total = 过滤后总数）；不传或空串 = 不过滤（空串归一为 undefined，同 parent_id 先例）；
+ // 用途 = 来源判重（只告知，不拦截）
+  url: z.string().optional(),
 });
 
 export const entityListResSchema = z.object({

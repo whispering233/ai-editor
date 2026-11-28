@@ -1,12 +1,13 @@
 // 参考资料工具测试
 // 覆盖：search_references（标题/摘要返回 + type 分类过滤 + 软删不可见）/ get_entity 的 reference 分支
-// （附 content = 投影文本，无块 JSON 片段）/ propose_create_reference（提案产出/不落库）
-// / executor executeCreateReference（确认后写入参考实体 + 正文文档行（卡 12.9））
+// （附 content = 投影文本，无块 JSON 片段）/ propose_create_reference（提案产出/不落库/来源命中提示
+// 「该来源已存在」且不拦截）/ executor executeCreateReference（确认后写入参考实体 + 正文文档行（卡 12.9））
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { REFERENCE_EXCERPT_PREVIEW_CHARS } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 import { createEntity, softDeleteEntity, upsertDocument } from "@whispering233/ai-editor-db";
@@ -187,6 +188,101 @@ describe("propose_create_reference", () => {
     expect(result.proposal_id).toMatch(/^prop_/); // 随机运行时 id
     expect(typeof result.summary).toBe("string");
   });
+
+  it("url 命中已有参考资料 → 摘要追加「（该来源已存在《X》）」，提案照常产出（只告知不拦截）", () => {
+    createEntity(db, { type: "reference", name: "已有条目", data: { type: "material", url: "https://example.com/a" } });
+    const ctx = makeCtx();
+
+    // 归一后相等即可命中（尾斜杠 / fragment 不影响：比对口径由 db 侧承担）
+    const result = runProposeCreateReference(ctx, { name: "新摘录", type: "material", url: "https://example.com/a/#s1" });
+    expect(result.proposal_id).toMatch(/^prop_/); // 命中不拦截
+    expect(result.summary).toBe("创建参考资料「新摘录」（material）（该来源已存在《已有条目》）");
+
+    // 同一来源的另一条摘录仍可再提案（无数量限制、无抛错）
+    const second = runProposeCreateReference(ctx, { name: "另一段摘录", url: "https://example.com/a" });
+    expect(second.summary).toContain("（该来源已存在《已有条目》）");
+  });
+
+  it("url 未命中 → 摘要不含「该来源已存在」；软删的参考资料不算命中", () => {
+    const dropped = createEntity(db, { type: "reference", name: "已删条目", data: { url: "https://example.com/gone" } });
+    softDeleteEntity(db, dropped.id, "2026-11-02T00:00:00Z");
+
+    const miss = runProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/new" });
+    expect(miss.summary).toBe("创建参考资料「素材」");
+    expect(miss.summary).not.toContain("该来源已存在");
+
+    const softDeleted = runProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/gone" });
+    expect(softDeleted.summary).not.toContain("该来源已存在");
+  });
+
+  it("无 url → 不查库（prepare 零调用：url 缺失/空串/纯空白/归一为空）", () => {
+    // 计数代理：只要提案路径碰了 SQL 就会被记到（真断言，不靠语义推断）
+    let prepareCalls = 0;
+    const countingDb = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop === "prepare") {
+          return (sql: string) => {
+            prepareCalls += 1;
+            return target.prepare(sql);
+          };
+        }
+        return Reflect.get(target, prop, receiver);
+      },
+    });
+    const ctx: ToolContext = { ...makeCtx(), db: countingDb };
+
+    // 控制组：同一计数器在「有 url」时确实会数到查询（否则下面的 0 可能是空断言）
+    createEntity(db, { type: "reference", name: "已有条目", data: { url: "https://example.com/a" } });
+    prepareCalls = 0;
+    const hit = runProposeCreateReference(ctx, { name: "素材", url: "https://example.com/a" });
+    expect(hit.summary).toContain("（该来源已存在《已有条目》）");
+    expect(prepareCalls).toBeGreaterThan(0);
+
+    for (const url of [undefined, null, "", "   ", "  #frag  "]) {
+      prepareCalls = 0;
+      const result = runProposeCreateReference(ctx, { name: "素材", url });
+      expect(result.proposal_id, String(url)).toMatch(/^prop_/);
+      expect(prepareCalls, String(url)).toBe(0);
+    }
+  });
+
+  it("url 参数 → data.url（来源列唯一字段）", () => {
+    const proposal = buildProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/a" });
+    expect((proposal.args.data as Record<string, unknown>).url).toBe("https://example.com/a");
+  });
+
+  it("url 为 null / 空串 / 纯空白 → data.url 缺席（不写脏值），预览也不带", () => {
+    for (const url of [null, "", "   "]) {
+      const proposal = buildProposeCreateReference(makeCtx(), { name: "素材", url });
+      const data = proposal.args.data as Record<string, unknown>;
+      expect("url" in data, String(url)).toBe(false);
+      const preview = proposal.preview as { args: { data: Record<string, unknown> } };
+      expect("url" in preview.args.data, String(url)).toBe(false);
+    }
+  });
+
+  it("预览投影：正文只给首行截断（REFERENCE_EXCERPT_PREVIEW_CHARS），提案 args 仍是完整正文", () => {
+    const longLine = "摘".repeat(REFERENCE_EXCERPT_PREVIEW_CHARS + 40);
+    const content = `${longLine}\n第二行不该进预览`;
+    const proposal = buildProposeCreateReference(makeCtx(), {
+      name: "长摘录",
+      type: "theory",
+      url: "https://example.com/long",
+      tags: ["灵感"],
+      content,
+    });
+    // 预览 = 展示投影（自带 type/args：toProposalPayload 的 preview 是整体替换）
+    const preview = proposal.preview as { type: string; args: Record<string, unknown> };
+    expect(preview.type).toBe("propose_create_reference");
+    const previewData = preview.args.data as Record<string, unknown>;
+    expect(previewData).toMatchObject({ type: "theory", url: "https://example.com/long", tags: ["灵感"] });
+    const excerpt = previewData.content as string;
+    expect(excerpt.length).toBeLessThanOrEqual(REFERENCE_EXCERPT_PREVIEW_CHARS); // 总长含省略号不超上限
+    expect(excerpt.endsWith("…")).toBe(true);
+    expect(excerpt).not.toContain("第二行"); // 只取首行
+    // 提案 args 不反向裁剪（确认执行用完整正文）
+    expect((proposal.args.data as Record<string, unknown>).content).toBe(content);
+  });
 });
 
 describe("executeCreateReference（确认后写入）", () => {
@@ -209,7 +305,7 @@ describe("executeCreateReference（确认后写入）", () => {
       name: "素材库第一条",
       type: "摘抄",
       content: "第一行摘录\n\n第三行摘录",
-      source: "https://example.com/a",
+      url: "https://example.com/a",
       tags: ["五行"],
     });
     const result = executeCreateReference(ctx, proposal);

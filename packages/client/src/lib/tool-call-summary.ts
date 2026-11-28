@@ -7,6 +7,7 @@
 // 由调用方回退原始 JSON（不丢信息）
 // - id 字段（id: true）：解析失败/为 null → 该字段省略（解析失败字段省略不显示）
 // - 对象值（patches/data/changes 等）→ 键名列表（避免整段 JSON 刷屏）
+import { REFERENCE_EXCERPT_PREVIEW_CHARS, truncate } from "@whispering233/ai-editor-shared";
 import type { ResolvedNames } from "./api";
 
 /** 字段显示定义：label = 中文标签；id = true 时该字段值为 id 类（需 names/resolve 解析名称） */
@@ -151,7 +152,8 @@ const TOOL_DISPLAY_SPECS: Record<string, ToolDisplaySpec> = {
   propose_reorder_timepoints: { lead: "重排时间点", fields: {} },
   propose_create_reference: {
     lead: "新建参考资料",
-    fields: { name: { label: "标题" }, type: { label: "分类" } },
+    fields: {},
+    render: summarizeCreateReference,
   },
 };
 
@@ -205,6 +207,38 @@ function summarizeChapterText(
         ? null
         : `前 ${maxChars} 字`;
   return [range === null ? head : `${head}（${range}）`];
+}
+
+/**
+ * propose_create_reference 摘要：标题行 + 分类 / 来源 / 标签 / 摘录首行。
+ * **兼容两种 args 形状**（读取一律 `data.x ?? x`）：
+ * - live 提案载荷 `{ name, data: { type, url, tags, content } }`（服务端预览投影，正文已截断）
+ * - 历史只读卡的原始扁平参数 `{ name, type, url, tags, content }`（正文为全文）
+ * 摘录只给**首行**并截到 `REFERENCE_EXCERPT_PREVIEW_CHARS`（shared 单源）：提案正文完整性由
+ * 确认执行的参数保证，摘要不是正文通道。
+ */
+function summarizeCreateReference(args: Record<string, unknown>): string[] {
+  const rawData = args.data;
+  const data = (typeof rawData === "object" && rawData !== null ? rawData : {}) as Record<string, unknown>;
+  const pick = (key: string): unknown => data[key] ?? args[key];
+  const name = pick("name");
+  const title = typeof name === "string" && name !== "" ? name : null;
+  const lines = [title === null ? "新建参考资料" : `新建参考资料：${title}`];
+  const type = pick("type");
+  if (typeof type === "string" && type !== "") lines.push(`分类：${type}`);
+  const url = pick("url");
+  if (typeof url === "string" && url !== "") lines.push(`来源：${url}`);
+  const tags = pick("tags");
+  if (Array.isArray(tags)) {
+    const text = tags.filter((tag): tag is string => typeof tag === "string" && tag !== "").join("、");
+    if (text !== "") lines.push(`标签：${text}`);
+  }
+  const content = pick("content");
+  if (typeof content === "string") {
+    const firstLine = content.split(/\r?\n/)[0];
+    if (firstLine !== "") lines.push(`摘录：${truncate(firstLine, REFERENCE_EXCERPT_PREVIEW_CHARS)}`);
+  }
+  return lines;
 }
 
 /**
