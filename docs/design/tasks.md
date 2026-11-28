@@ -65,7 +65,7 @@
 
 ---
 
-### K5 · 推演会话与注入（server · 上半）
+### K5a · 推演会话 REST（server）
 
 **范围**：`packages/server/src/routes/deduction.ts`（新）、`src/chat-context.ts`（推演注入段）、`src/index.ts`（路由挂载 + `requireKind("novel")`）。
 
@@ -73,7 +73,20 @@
 - `context.deduction` 展开为注入段（起点 / 邻近骨架 / 标记边界 / 参数 / 上游链），**客户端只发 id 与结构化参数**。
 - 推演会话走 `purpose: "deduction"` 的独立装配，与聊天运行时分开。
 
-**验证**：新增 `routes/deduction.test.ts`（沙箱须同时设 `HOME` 与 `USERPROFILE` + `expect(homedir()).toBe(tmp)` 三行守卫）；`chat.test.ts` 增一条 `context.deduction` 注入断言。
+**验证**：新增 `routes/deduction.test.ts`（沙箱须同时设 `HOME` 与 `USERPROFILE` + `expect(homedir()).toBe(tmp)` 三行守卫）。
+
+---
+
+### K5b · 生成接线与注入（server）
+
+**范围**：`src/chat-runtime.ts`、`src/routes/chat.ts`、`src/chat-context.ts`。
+
+- `context.deduction` 校验（shared schema）→ 装配时**同时**给 `purpose: "deduction"` 与 `toolContext.deduction`（K4 的不变式：缺一即抛错）。
+- **每轮一个全新 `sessionFile`**（`acquireProjectRuntime` 按 `(projectRoot, sessionFile)` 复用 ⇒ 复用即同一会话），落在 `sessions/deduction`。
+- 注入段：起点章（章号 · 标题 · 计划摘要）、起点所在卷的邻近骨架、标记边界（数量与相邻区间章数）、本轮参数、上游链（起点在副大纲里时）。**上限走常量，不注入正文**。
+- 已知副作用照 `70-deduction.md` §3.1：切运行时清提案仓，不修（backlog 已登记）。
+
+**验证**：`chat.test.ts` 增 `context.deduction` 注入断言（注入段包含起点章标题、不含正文）+ `purpose`/sessionFile 接线断言。
 
 ---
 
@@ -152,12 +165,13 @@
 ## 依赖与并行
 
 ```text
-K1 → K2 → K3 → K4 ─┬→ K5 ─┬→ K6 ────┐
-                   │       └→ K7 → K8 ┴→ K9 → K10 → K11
+K1 → K2 → K3 → K4 ─┬→ K5a → K5b ─┬→ K6 ────┐
+                   │               └→ K7 → K8 ┴→ K9 → K10 → K11
 ```
 
 - **必须串行**：K1→K2→K3→K4（契约与装配是其余一切的前置）。
 - **可并行**：K6（server 下半）与 K7/K8（client 上半）互不触碰；但**同一 cwd 只允许一个写者**，并行须各开临时 worktree。
+- K5 已拆为 K5a（纯 CRUD 路由）与 K5b（chat 接线与注入）：前者机械、后者是 server 侧风险点，分开验。
 - K9 需要 K6（副大纲端点）与 K8（三列）都在，故串行。
 
 未排期项与有意不做的能力（跨卷、替换式提升、丢下游改选、重跑单条、串行独立会话生成）见 `backlog.md`。
