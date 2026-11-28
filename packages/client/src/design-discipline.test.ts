@@ -4,7 +4,7 @@
 // ——这种失效不报错、只在浏览器里肉眼可见，必须由测试兜住。
 //
 // 规则与白名单（改白名单必须先改 DESIGN.md 并说明理由）：
-// `RULES` 常量（6 条源码扫描规则，逐条自检见文件末尾）：
+// `RULES` 常量（源码扫描规则，逐条自检见文件末尾）：
 // 1. lucide-import      图标一律 @ant-design/icons（lucide 已退役）
 // 2. hardcoded-color    颜色只经 antd token / 语义变量；白名单：AntdProvider（token 定义唯一允许处）
 // 3. important-class    `!` 前缀类会掩盖「antd 无层 CSS 覆盖 Tailwind」这一事实，禁
@@ -221,18 +221,31 @@ const ERROR_TEXT_ALLOW = [
   "components/delta/compute-preview.tsx",
   "components/ui/context-menu.tsx",
   "components/feedback/ErrorBoundary.tsx",
-  "components/chat/ChatPanel.tsx",
-  "components/delta/change-summary.tsx",
 ];
+
+/** 行级豁免：**状态轴**（不是错误文案）。文件级白名单会把这两个文件里的真错误文案一起放过
+ * （`ChatPanel` 1600 行、错误面密集：独立复核实测插入一行裸底「保存失败」仍全绿），所以只放行这一行。
+ * 判据是「这行在标状态」而不是「这行属于某个文件」。 */
+const ERROR_TEXT_LINE_ALLOW: RegExp[] = [/proposal\.status === "stale"/, /isSkipped\s*\?/];
+
+/** 「静止态」红淡底的类 token：`hover:` / `group-hover:` / `focus:` 等**变体**不算
+ * （字仍悬在裸底上，依旧不达 AA；上一版用 `includes("bg-destructive")` 会把它们一起放过）。 */
+const STATIC_DESTRUCTIVE_BG = /(?:^|[\s"'`])bg-destructive(?:\/\d+)?(?=[\s"'`]|$)/;
 
 /** 抹掉「红底块的字面量」后，剩下的 `text-destructive` 次数。
  * 判定看**同一个字符串字面量**：`className="… bg-destructive/10 … text-destructive"` 是红淡底上
  * 的字，豁免；另起一个字面量写 `text-destructive` 就是裸底文案，命中。 */
 function bareErrorTextHits(line: string): number {
   const withoutErrorSurfaces = line.replace(/"[^"]*"|`[^`]*`/g, (whole) =>
-    whole.includes("bg-destructive") ? '""' : whole,
+    STATIC_DESTRUCTIVE_BG.test(whole) ? '""' : whole,
   );
   return [...withoutErrorSurfaces.matchAll(/text-destructive\b/g)].length;
+}
+
+/** 该行是否属于「裸底错误文案」：命中了 `text-destructive`，且不在红底字面量 / 状态轴行里（供自检）。 */
+function isBareErrorTextLine(line: string): boolean {
+  if (bareErrorTextHits(line) === 0) return false;
+  return !ERROR_TEXT_LINE_ALLOW.some((pattern) => pattern.test(line));
 }
 
 /** 裸底错误文案的落点（带行号与截断原文，命中清单要能直接贴进 review）。
@@ -243,7 +256,7 @@ function bareErrorTextSites(): string[] {
   for (const file of FILES) {
     if (!file.path.endsWith(".tsx") || ERROR_TEXT_ALLOW.includes(file.path)) continue;
     file.text.split("\n").forEach((text, index) => {
-      if (isCommentLine(text) || bareErrorTextHits(text) === 0) return;
+      if (isCommentLine(text) || !isBareErrorTextLine(text)) return;
       out.push(`${file.path}:${index + 1}  ${text.trim().slice(0, 120)}`);
     });
   }
@@ -502,9 +515,13 @@ describe("守卫规则自检（规则必须能识别违规样例，否则规则�
     ).toBe(1);
     // 文件级白名单：红底块的多行字（`compute-preview`）与状态轴（提案 stale / 变更跳过）
     expect(ERROR_TEXT_ALLOW.includes("components/delta/compute-preview.tsx")).toBe(true);
-    expect(ERROR_TEXT_ALLOW.includes("components/chat/ChatPanel.tsx")).toBe(true);
-    expect(ERROR_TEXT_ALLOW.includes("components/delta/change-summary.tsx")).toBe(true);
     expect(ERROR_TEXT_ALLOW.includes("pages/Dashboard.tsx")).toBe(false);
+    // 变体不算静止态红底：`hover:bg-destructive/10` 上的字仍悬在裸底上 ⇒ 违规
+    expect(bareErrorTextHits(`<p className="text-sm text-destructive hover:bg-destructive/10" />`)).toBe(1);
+    // 状态轴改**行级**豁免：同一文件里的裸底文案仍违规，只有标状态那行放过
+    expect(isBareErrorTextLine('proposal.status === "stale" && "text-destructive",')).toBe(false);
+    expect(isBareErrorTextLine('isSkipped ? "text-destructive" : "text-muted-foreground",')).toBe(false);
+    expect(isBareErrorTextLine('<p className="text-xs text-destructive">保存失败，请重试</p>')).toBe(true);
     // 注释里写着类名不算违规（`field-error.tsx` 的说明就写了它）
     expect(bareErrorTextSites().filter((site) => site.startsWith("components/ui/field-error.tsx"))).toEqual(
       [],
