@@ -1,8 +1,8 @@
 // 剧情推演 schema 测试（docs/api/140-api-deduction.md 的硬约定逐条落地）：
-// 候选数固定、起点必须是判别联合、请求体拒绝未知键、三格标签是定长元组、章数在常量区间内。
+// 起点必须是判别联合、请求体拒绝未知键、三格标签是定长元组、章数在常量区间内。
+// 提交工具的**入参**不在这里：它是 TypeBox（packages/tools），用例见 tools 包。
 import { describe, expect, it } from "vitest";
 import {
-  DEDUCTION_CANDIDATES_PER_ROUND,
   DEDUCTION_CHAPTER_COUNT_MAX,
   DEDUCTION_CHAPTER_COUNT_MIN,
 } from "../constants/deduction.js";
@@ -11,24 +11,8 @@ import {
   deductionParamsSchema,
   deductionSessionCreateReqSchema,
   deductionSessionCreateResSchema,
-  submitDeductionRoundInputSchema,
 } from "./deduction.js";
 import { chatSendReqSchema } from "./api.js";
-
-/** 一份合法候选（只有 label + chapters：`id` / `ord` 由服务端生成） */
-function candidate(label: string) {
-  return {
-    label,
-    chapters: [{ title: "第1章", summary: "主角推开门", function: "setup", tension: "low", tags: ["主线"] }],
-  };
-}
-
-/** 三条候选的合法入参 */
-function threeCandidates() {
-  return {
-    candidates: Array.from({ length: DEDUCTION_CANDIDATES_PER_ROUND }, (_unused, index) => candidate(`走向${index + 1}`)),
-  };
-}
 
 /** 合法参数（覆盖全部键）；用 overrides 局部改坏 */
 function params(overrides: Record<string, unknown> = {}) {
@@ -43,29 +27,6 @@ function params(overrides: Record<string, unknown> = {}) {
     ...overrides,
   };
 }
-
-describe("submit_deduction_round 入参：候选数必须恰好等于 DEDUCTION_CANDIDATES_PER_ROUND", () => {
-  it("三条通过", () => {
-    expect(submitDeductionRoundInputSchema.safeParse(threeCandidates()).success).toBe(true);
-  });
-
-  it("两条 / 四条被拒（不补齐、不截断）", () => {
-    const two = { candidates: threeCandidates().candidates.slice(0, DEDUCTION_CANDIDATES_PER_ROUND - 1) };
-    const four = { candidates: [...threeCandidates().candidates, candidate("多出来的一条")] };
-    expect(submitDeductionRoundInputSchema.safeParse(two).success).toBe(false);
-    expect(submitDeductionRoundInputSchema.safeParse(four).success).toBe(false);
-  });
-
-  it("候选多给 id / ord 被拒（.strict()：序号与 id 由服务端生成）", () => {
-    const withId = threeCandidates();
-    Object.assign(withId.candidates[0]!, { id: "dc-1", ord: 0 });
-    expect(submitDeductionRoundInputSchema.safeParse(withId).success).toBe(false);
-    // 章同样不接受 id / ord
-    const chapterWithOrd = threeCandidates();
-    Object.assign(chapterWithOrd.candidates[0]!.chapters[0]!, { ord: 0 });
-    expect(submitDeductionRoundInputSchema.safeParse(chapterWithOrd).success).toBe(false);
-  });
-});
 
 describe("DeductionAnchor：判别联合，禁止裸 id", () => {
   it("两种 kind 都通过", () => {

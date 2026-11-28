@@ -102,7 +102,8 @@
 draft = { anchor, chapters[] }        // 继承部分零内容：渲染时现读起点所在树
 ```
 
-- **`anchor` 显式区分两种**：`{ kind: "outline", chapterId }`（主大纲的章）或 `{ kind: "draft", draftId, chapterId }`（某份 draft 的生成章）。**不允许只存裸 id**——提升时无法判断要不要递归，只能靠猜。
+- **`anchor` 显式区分两种**：`{ kind: "outline", chapter_id }`（主大纲的章）或 `{ kind: "draft", draft_id, chapter_id }`（某份 draft 的生成章）。**不允许只存裸 id**——提升时无法判断要不要递归，只能靠猜。
+  - **这两类「输入形状」（`anchor` / `params`）内部用 snake_case**，即使它们会原样回显在响应里——否则 K3 工具落库、K5 注入展开、K6 提升解析三处各要一层字段转换，收益为零。响应侧的其它字段仍走 camelCase（`roundCount` / `parentCandidateId` / `promotedAt` …）。
 - 继承部分（起点之前的章）**一个字节都不存内容**：主大纲改了标题，draft 视图自动跟着变，不存在「副大纲里是旧标题」的漂移，也不需要「同步」按钮。
 
 ### 5.2 生成章从出生就带最终 id

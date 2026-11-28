@@ -39,7 +39,7 @@
   candidates: [              // 恰好 3 条；不等于 3 → 工具报错（模型自纠）
     {
       label: string,         // 走向标签，≤ shared MAX_DEDUCTION_LABEL_CHARS
-      chapters: [            // 条数须落在本轮 params.chapterCount 的上界内
+      chapters: [            // 条数须落在本轮 params.chapter_count 的上界内
         { title, summary, function?, tension?, tags? }
       ]
     }
@@ -216,4 +216,4 @@ type DeductionAnchor =
 - 所有 `params` 字段由 shared 的 zod schema 校验；缺省键 = 不约束（不是空值语义）。
 - **本轮新增错误码**（须同步 `error-code.md`）：`DEDUCTION_SESSION_NOT_FOUND`（404）、`DEDUCTION_DRAFT_NOT_FOUND`（404）、`DEDUCTION_ANCHOR_BROKEN`（400）、`DEDUCTION_DRAFT_PROMOTED`（400，已提升的 draft 禁止编辑）。
 - 章骨架的 `tags` 与大纲节点同 schema（`nodeTagsSchema`：trim / 单值长度 / 条数上限），服务端归一后落库。
-- 文本上限常量全部在 shared：`MAX_DEDUCTION_NAME_CHARS` / `MAX_DEDUCTION_LABEL_CHARS` / `MAX_DEDUCTION_CHAPTER_SUMMARY_CHARS` / `DEDUCTION_CHAPTER_COUNT_MIN` / `DEDUCTION_CHAPTER_COUNT_MAX`。散文与注释只引用常量名，不复述数字。
+- 文本上限常量全部在 shared：`MAX_DEDUCTION_NAME_CHARS` / `MAX_DEDUCTION_LABEL_CHARS` / `DEDUCTION_CANDIDATES_PER_ROUND` / `DEDUCTION_CHAPTER_COUNT_MIN` / `DEDUCTION_CHAPTER_COUNT_MAX`；**候选章摘要不另设常量**，复用大纲节点的 `MAX_NODE_SUMMARY_CHARS`（同值同概念：提升后它就是节点的 `summary`）。散文与注释只引用常量名，不复述数字。

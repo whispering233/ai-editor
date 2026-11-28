@@ -11,7 +11,6 @@
 
 import { z } from "zod";
 import {
-  DEDUCTION_CANDIDATES_PER_ROUND,
   DEDUCTION_CHAPTER_COUNT_MAX,
   DEDUCTION_CHAPTER_COUNT_MIN,
   MAX_DEDUCTION_LABEL_CHARS,
@@ -301,38 +300,3 @@ export const deductionPromoteResSchema = z.object({
   nodes: z.array(z.custom<OutlineNode>()),
 });
 export type DeductionPromoteRes = z.infer<typeof deductionPromoteResSchema>;
-
-// ============ 提交工具 `submit_deduction_round` 的入参 ============
-//
-// 工具入参同属「输入形状」⇒ snake_case；**候选 / 章都 `.strict()`**：模型多给一个键就失败
-// （`id` / `ord` 由服务端生成，绝不接受模型提供）。
-// K3 的 TypeBox schema 必须与本组同形（两处各自表达「工具声明」与「服务端校验」，由测试守住同值）。
-
-/** 工具入参里的章：只有大纲章的既有字段集，没有 `id` / `ord` */
-export const deductionChapterInputSchema = z
-  .object({
-    title: z.string().min(1).max(MAX_NODE_TITLE_CHARS),
-    summary: z.string().max(MAX_NODE_SUMMARY_CHARS),
-    function: z.enum(CHAPTER_FUNCTIONS).optional(),
-    tension: z.enum(CHAPTER_TENSIONS).optional(),
-    tags: nodeTagsSchema.optional(),
-  })
-  .strict();
-export type DeductionChapterInput = z.infer<typeof deductionChapterInputSchema>;
-
-/** 工具入参里的候选：只有 `label` + `chapters`（**不允许 id / ord**） */
-export const deductionCandidateInputSchema = z
-  .object({
-    label: z.string().trim().min(1).max(MAX_DEDUCTION_LABEL_CHARS),
-    chapters: z.array(deductionChapterInputSchema),
-  })
-  .strict();
-export type DeductionCandidateInput = z.infer<typeof deductionCandidateInputSchema>;
-
-/** `submit_deduction_round` 入参：候选数必须**恰好等于** `DEDUCTION_CANDIDATES_PER_ROUND` */
-export const submitDeductionRoundInputSchema = z
-  .object({
-    candidates: z.array(deductionCandidateInputSchema).length(DEDUCTION_CANDIDATES_PER_ROUND),
-  })
-  .strict();
-export type SubmitDeductionRoundInput = z.infer<typeof submitDeductionRoundInputSchema>;

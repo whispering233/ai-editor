@@ -16,7 +16,7 @@
 
 **范围**：`packages/shared/src/constants/deduction.ts`（新）、`constants/tool.ts`、`types/api.ts`、`types/index.ts`、`constants/index.ts`。
 
-- 常量：`MAX_DEDUCTION_NAME_CHARS` / `MAX_DEDUCTION_LABEL_CHARS` / `MAX_DEDUCTION_CHAPTER_SUMMARY_CHARS` / `DEDUCTION_CHAPTER_COUNT_MIN` / `DEDUCTION_CHAPTER_COUNT_MAX` / `DEDUCTION_COLUMN_MIN_WIDTH`。
+- 常量：`MAX_DEDUCTION_NAME_CHARS` / `MAX_DEDUCTION_LABEL_CHARS` / `DEDUCTION_CANDIDATES_PER_ROUND` / `DEDUCTION_CHAPTER_COUNT_MIN` / `DEDUCTION_CHAPTER_COUNT_MAX` / `DEDUCTION_COLUMN_MIN_WIDTH`。**候选章摘要复用 `MAX_NODE_SUMMARY_CHARS`**（同值同概念，不新建常量）。
 - 类型：`DeductionAnchor`（判别联合 `outline` / `draft`）、`DeductionParams`、`DeductionChapter`、`DeductionCandidate`、`DeductionRound`、`DeductionSession`、`DeductionDraft` + 各端点的请求 / 响应 zod schema（`.strict()`）。
 - `chatSendReqSchema` 的 `context` 加 `deduction?`（形状见 `80-api-chat.md`）。
 - `TOOL_DETAILS_TO_CLIENT` 加 `submit_deduction_round`；`TOOL_NAMES` 分组同步。
@@ -44,11 +44,11 @@
 
 **范围**：`packages/tools/src/index.ts`（注册）、`packages/tools/src/schemas/index.ts`、`packages/tools/src/deduction/*.ts`（新）。
 
-- `submit_deduction_round`：TypeBox schema（恰好 3 条候选、章数 ≤ 本轮上界、`function` / `tension` 枚举、标签与摘要长度），`run` 里校验 + 写库 + **`details` 携带全量候选**，`content` 只给一句 ack。
+- `submit_deduction_round`：TypeBox schema（`DEDUCTION_CANDIDATES_PER_ROUND` 条候选、章数 ≤ 本轮上界、`function` / `tension` 枚举、标签与摘要长度、**不接受 `id` / `ord`**）——**这是工具入参的唯一事实源**（shared 里不放工具 schema），`run` 里校验 + 写库 + **`details` 携带全量候选**，`content` 只给一句 ack。
 - `replace_round_id`：校验「属本推演 + 叶子轮」，同事务删旧写新；不满足 → 抛错（不写）。
 - 工具上加「仅推演可见」标记（K4 消费）。
 
-**验证**：`tools/src/index.test.ts` 的 `toolCount()` 断言与文件头口径注释同步；新增 `deduction.test.ts` 覆盖 3 条/非 3 条、章数越界、叶子轮守卫、`content` 不含候选正文。
+**验证**：`tools/src/index.test.ts` 的 `toolCount()` 断言与文件头口径注释同步；新增 `deduction.test.ts` 覆盖 3 条/非 3 条候选、候选给 `id`/`ord` 被拒、章数越界、标签空串、叶子轮守卫、`content` 不含候选正文。
 
 ---
 
