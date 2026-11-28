@@ -1,7 +1,8 @@
 // 联网来源卡片渲染走查（DESIGN.md `chat-source-cards`）：SSR `renderToString`（仓库无 jsdom，
 // 同 chat-panel.test.tsx 口径）。覆盖：搜索多卡顺序 / 缺字段省略 / 抓取卡域名与字数 /
-// 非法 JSON 与形状不符返回 null（回退普通工具行）。工具行集成断言在 chat-panel.test.tsx
-// （那边已 mock x-markdown 与 api，本文件不扯进 ChatPanel 的依赖）。
+// 行尾「存为参考资料」按钮与 `<a>` 外置结构 / 非法 JSON 与形状不符返回 null（回退普通工具行）。
+// 工具行集成断言在 chat-panel.test.tsx（那边已 mock x-markdown 与 api，本文件不扯进 ChatPanel 的依赖）；
+// 按钮点击的落库流程在 `lib/reference-source.test.ts`（依赖注入，不碰 api / store）。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { parseSourceCards, SourceCardList } from "./source-cards";
@@ -74,6 +75,39 @@ describe("来源卡 抓取卡", () => {
     expect(html).toContain("已读取：长文标题");
     expect(html).toContain("blog.test · 12,345 字");
     expect(html).toContain('href="https://www.blog.test/post"');
+  });
+});
+
+describe("来源卡 行尾动作（存为参考资料）", () => {
+  it("每张卡右侧一个图标按钮，title / aria-label = 「存为参考资料」", () => {
+    const html = renderCards("web_search", searchResult);
+    expect(html.match(/aria-label="存为参考资料"/g)).toHaveLength(2);
+    expect(html.match(/title="存为参考资料"/g)).toHaveLength(2);
+    // icon-button 契约 = antd text 变体（不是 primary、不是圆钮）
+    expect(html).toContain("ant-btn");
+    expect(html).not.toContain("ant-btn-circle");
+    expect(html).not.toContain("ant-btn-primary");
+    // 不新增常驻「已存」态（想核对再点一次，拿「已存在」提示）
+    expect(html).not.toContain("已存为");
+    // 抓取卡同样有：每张卡一枚
+    const fetchHtml = renderCards(
+      "fetch_content",
+      JSON.stringify({ title: "一篇", url: "https://a.test/p", content: "正文" }),
+    );
+    expect(fetchHtml.match(/aria-label="存为参考资料"/g)).toHaveLength(1);
+  });
+
+  it("结构：外层 div 承载卡框，<a> 只包标题/摘要/元信息，按钮在 <a> 外（<a> 不嵌 <button>）", () => {
+    const html = renderCards("web_search", searchResult);
+    const anchors = [...html.matchAll(/<a\b[\s\S]*?<\/a>/g)].map((m) => m[0]);
+    expect(anchors).toHaveLength(2);
+    for (const anchor of anchors) {
+      expect(anchor).toContain("line-clamp-2"); // 卡面内容仍在 <a> 内
+      expect(anchor).not.toContain("<button");
+      expect(anchor).not.toContain("存为参考资料");
+    }
+    // 按钮渲染在闭合标签之后（行尾），不在链接内
+    expect(html).toMatch(/<\/a><button[\s\S]*?存为参考资料/);
   });
 });
 

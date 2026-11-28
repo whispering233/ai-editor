@@ -534,7 +534,8 @@ export function purgeOutlineNode(nodeId: string): Promise<PurgeOutlineRes> {
 
 /** GET /api/v1/entity/:type 查询参数（snake_case；q 模糊匹配 name，limit 缺省/上限 = `DEFAULT_ENTITY_LIST_LIMIT` / `MAX_ENTITY_LIST_LIMIT`；
  * tag = 标签包含筛选，setting 走 data.rules、event 走 data.tags；
- * parent_id = 上级设定筛选（仅 setting）：递归子树（含所有后代、不含自身） */
+ * parent_id = 上级设定筛选（仅 setting）：递归子树（含所有后代、不含自身）；
+ * url = 来源筛选（仅 reference）：两侧都归一后比较，空串 = 不过滤（来源判重，见 docs/api/30-api-entity.md） */
 export interface ListEntitiesQuery {
   q?: string;
   offset?: number;
@@ -543,6 +544,7 @@ export interface ListEntitiesQuery {
   order?: "asc" | "desc";
   tag?: string;
   parent_id?: string;
+  url?: string;
 }
 
 /** GET /api/v1/entity/:type 响应（列表摘要，不含完整 data） */
