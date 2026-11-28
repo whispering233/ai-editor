@@ -51,6 +51,7 @@ import { namesRoutes } from "./routes/names.js"; // 批量名称解析（工具�
 import { proposalRoutes } from "./routes/proposal.js";
 import { practiceRoutes } from "./routes/practice.js"; // 作家文风练习（卡 5）
 import { deductionRoutes } from "./routes/deduction.js"; // 剧情推演会话（推演 = 小说工作区专属）
+import { deductionDraftRoutes } from "./routes/deduction-drafts.js"; // 剧情推演副大纲与提升
 import { trashRoutes } from "./routes/trash.js";
 import { relationRoutes } from "./routes/relation.js";
 import { logSoftDeleteReconcile, reconcileSoftDelete } from "./consistency.js";
@@ -290,9 +291,11 @@ export async function startServer(projectRoot: string, options: StartServerOptio
   app.use(`${API_BASE_PATH}/practice/*`, requireKind("practice"));
   app.route(`${API_BASE_PATH}/practice`, practiceRoutes);
 
- // 剧情推演路由：推演会话（推演 = 小说工作区专属；契约见 docs/api/140-api-deduction.md）
+ // 剧情推演路由：推演会话 + 副大纲与提升（推演 = 小说工作区专属；契约见 docs/api/140-api-deduction.md）
   app.use(`${API_BASE_PATH}/deduction/*`, requireKind("novel"));
   app.route(`${API_BASE_PATH}/deduction`, deductionRoutes);
+ // 副大纲与提升挂在同一前缀下（`/drafts` 与 `/sessions` 路径互不重叠，Hono 按注册序匹配）
+  app.route(`${API_BASE_PATH}/deduction`, deductionDraftRoutes);
 
  // 兜底：/api/* → JSON 404；其他 GET/HEAD → 静态文件 → SPA fallback index.html
   app.notFound(async (c) => {
