@@ -17,6 +17,12 @@ function firstLineOf(text: string): string {
   return text.split(/\r?\n/)[0];
 }
 
+/** 非空来源字符串（`null` / 空串 / 纯空白按「没填」处理）：schema 允许 `url` 为 `null`，
+ * 直接落 data 会写进脏值（`data.url = null`）——预览与提案载荷两处共用这一个守卫 */
+function nonEmptyUrl(value: string | null | undefined): string | undefined {
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
 /**
  * 预览投影（proposal-card 展示用）：短字段原样 + 正文只给**首行截断**（`REFERENCE_EXCERPT_PREVIEW_CHARS`）。
  * 提案 args 里的 content 保持完整（确认执行用它）——预览只是展示投影，不得反向裁剪提案正文。
@@ -25,7 +31,8 @@ function firstLineOf(text: string): string {
 function previewOf(args: ProposeCreateReferenceArgs): Record<string, unknown> {
   const data: Record<string, unknown> = {};
   if (args.type !== undefined) data.type = args.type;
-  if (args.url !== undefined) data.url = args.url;
+  const url = nonEmptyUrl(args.url);
+  if (url !== undefined) data.url = url;
   if (args.tags !== undefined) data.tags = args.tags;
   if (args.content !== undefined) {
     data.content = truncate(firstLineOf(args.content), REFERENCE_EXCERPT_PREVIEW_CHARS);
@@ -41,7 +48,8 @@ export function buildProposeCreateReference(ctx: ToolContext, args: ProposeCreat
   if (args.type !== undefined) data.type = args.type;
   if (args.content !== undefined) data.content = args.content;
   // url → data.url（详情/列表来源列只认 url；kind/file_name 等文件机制字段已废弃，不读）
-  if (args.url !== undefined) data.url = args.url;
+  const url = nonEmptyUrl(args.url);
+  if (url !== undefined) data.url = url;
   if (args.tags !== undefined) data.tags = args.tags;
   return buildProposal(
     ctx,

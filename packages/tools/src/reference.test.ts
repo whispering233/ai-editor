@@ -194,6 +194,16 @@ describe("propose_create_reference", () => {
     expect((proposal.args.data as Record<string, unknown>).url).toBe("https://example.com/a");
   });
 
+  it("url 为 null / 空串 / 纯空白 → data.url 缺席（不写脏值），预览也不带", () => {
+    for (const url of [null, "", "   "]) {
+      const proposal = buildProposeCreateReference(makeCtx(), { name: "素材", url });
+      const data = proposal.args.data as Record<string, unknown>;
+      expect("url" in data, String(url)).toBe(false);
+      const preview = proposal.preview as { args: { data: Record<string, unknown> } };
+      expect("url" in preview.args.data, String(url)).toBe(false);
+    }
+  });
+
   it("预览投影：正文只给首行截断（REFERENCE_EXCERPT_PREVIEW_CHARS），提案 args 仍是完整正文", () => {
     const longLine = "摘".repeat(REFERENCE_EXCERPT_PREVIEW_CHARS + 40);
     const content = `${longLine}\n第二行不该进预览`;
