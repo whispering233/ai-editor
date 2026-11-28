@@ -109,12 +109,16 @@
 | 项 | 决定 | 理由 |
 | :--- | :--- | :--- |
 | 载体 | 应用内 `Dialog`（渲染层），**不用** `app.showAboutPanel()` | Electron 在 Windows 上的实现就是一只 Win32 消息框（`browser_win.cc` 的 `ShowAboutPanel`）：只认 `applicationName` / `applicationVersion` / `copyright` / `credits` 四个字段，纯文本、无链接、无滚动 ⇒ 承载不了更新要点。主流 Electron 应用同样自绘（VS Code 走应用内 HTML 对话框、Signal 走随包 `about.html` 独立窗口） |
-| 内容通道 | **构建期**把 `CHANGELOG.md` 最近 `ABOUT_RELEASE_NOTE_LIMIT` 段的 `### Highlights` 内联进 client 包（唯一解析点 = shared 的 `extractReleaseNotes`，由 client 的构建配置读仓库根文件后注入）；版本号与桌面环境块走 preload `getAboutInfo()` | 单一读取路径：dev 与打包同路，无 asar 新增资源、无「dev 态读仓库、打包态读 asar」的两条分叉。**版本号只有一个来源 = `app.getVersion()`**（与菜单里的 disabled 版本行同源），构建期**不注入**版本 ⇒ 两处不可能对不上 |
-| 版本范围 | 当前版本 + 之前最近 `ABOUT_RELEASE_NOTE_LIMIT` 个版本；当前版本默认展开、其余折叠；缺 `### Highlights` 的版本显示一行占位（不回落工程向正文） | 桌面更新天然跨版本（真机记录有 0.0.44 → 0.0.48 的连跳），只给当前版本会漏掉中间版本的要点；构建期多切几段是零运行时代价，且**不需要任何本地状态**（不做「已见版本」记忆） |
-| 文案来源 | `CHANGELOG.md` 每个版本段的说明节 `### Highlights`（3–5 条用户向短句）；同一段也是 GitHub Release 正文 | 单源：一条条目同时进 Release 页首屏与关于弹窗；工程向的 Added / Changed 正文不进用户视野。纪律写在 `CHANGELOG.md` 头部 |
+| 内容通道 | **构建期**把 `CHANGELOG.md` **最近 `ABOUT_RELEASE_NOTE_LIMIT` 段（含当前版本）** 的 `### Highlights` 内联进 client 包（唯一解析点 = shared 的 `extractReleaseNotes`，由 client 的构建配置读仓库根文件后注入）；版本号与桌面环境块走 preload `getAboutInfo()` | 单一读取路径：dev 与打包同路，无 asar 新增资源、无「dev 态读仓库、打包态读 asar」的两条分叉。**版本号只有一个来源 = `app.getVersion()`**（与菜单里的 disabled 版本行同源），构建期**不注入**版本 ⇒ 两处不可能对不上 |
+| 版本号口径 | 解析结果里的 `version` 一律是**裸 semver**（去掉 `## [vX.Y.Z]` 的 `v`），与 `app.getVersion()` / electron-updater 的 `info.version` 同形；**只有展示与 URL 时补 `v`**（`releaseTagUrl` 负责后一半） | 同一份数据被三处消费（当前版本判定 / 版本头展示 / Release 外链），不归一就会出现「当前版本永不展开」与「Release 页 404」这类静默错 |
+| 版本范围 | 最近 `ABOUT_RELEASE_NOTE_LIMIT` 段（含当前版本）；当前版本默认展开、其余折叠；缺 `### Highlights` 的版本显示一行占位（不回落工程向正文） | 桌面更新天然跨版本（真机记录有 0.0.44 → 0.0.48 的连跳），只给当前版本会漏掉中间版本的要点；构建期多切几段是零运行时代价，且**不需要任何本地状态**（不做「已见版本」记忆） |
+| 文案来源 | `CHANGELOG.md` 每个版本段的说明节 `### Highlights`（3–5 条**纯文本**短句，不用 markdown 强调语法）；同一段也是 GitHub Release 正文 | 单源：一条条目同时进 Release 页首屏与关于弹窗；工程向的 Added / Changed 正文不进用户视野。**纯文本**是为了不把渲染器拖进这个面（按行渲染即可，`**` / 反引号会原样显示，纪律写在 `CHANGELOG.md` 头部） |
 | 打开通道 | 菜单项 → `desktop:open-about` 推送 → 渲染层订阅后打开弹窗（同 `onZoomChanged` 的推送样板）；窗口未就绪时丢弃这一次点击 | 菜单是主进程自己的事，渲染层只是订阅者；不为此新增路由或 URL 状态 |
-| 更新提示联动 | 「新版本 vX 已下载」原生对话框三枚按钮：立即重启安装 / **查看更新说明** / 稍后（默认与 Esc 仍是「稍后」）；选「查看更新说明」→ 外部浏览器打开该 tag 的 Release 页 | 用户问「这次改了什么」的时刻就是这一刻；**不**把 feed 里的 HTML 转纯文本塞进消息框（长文案撑爆网格框），也**不**为此新增「已见版本」状态 |
+| 更新提示联动 | 「新版本 vX 已下载」原生对话框三枚按钮：立即重启安装 / **查看更新说明** / 稍后（默认与 Esc 仍是「稍后」）；选「查看更新说明」→ 外部浏览器打开该 tag 的 Release 页（`.../releases/tag/vX.Y.Z`）。看完回到应用后，**再点一次「检查更新…」会从缓存秒回并重新弹安装框**（手动路径的既有行为），不另开第二次入口 | 用户问「这次改了什么」的时刻就是这一刻；**不**把 feed 里的 HTML 转纯文本塞进消息框（长文案撑爆网格框），也**不**为此新增「已见版本」状态。外链必须走 `main.ts` 的同一条 `openExternal`（协议白名单 + 日志），不在 `updater.ts` 里直调 `shell.openExternal` |
+| 完整更新日志 | 外链目标 = `.../releases`（**不是** `blob/main/CHANGELOG.md`） | CHANGELOG 即 Release 正文（`release.yml` 从它建 Release），给用户看的应该是带标题与日期的发布页，而不是一份 1521 行的工程日志 |
 | 不做（有意） | 更新后首次启动自动弹 What's new、`app.showAboutPanel()`、关于里的版本历史搜索 / 过滤 / 复制诊断 | 自动弹需要本地「已见版本」状态，与「最近 N 版」列表重叠；原生面板见「载体」；其余是未被要求的能力（优先做成一行文本而不是控件） |
+
+**首日内容（交付时的必做事）**：上线那个版本必须把 `CHANGELOG.md` 里**最近 `ABOUT_RELEASE_NOTE_LIMIT` 个已发布版本**的 `### Highlights` 补齐（补写历史段只改仓库内文本，不会回头改已发布的 GitHub Release 正文）——否则关于页首屏是「1 段要点 + N−1 段占位」，把 S2 的收益归零。之后的纪律由 `CHANGELOG.md` 头部承担（每版必写）。
 
 ## 5. 打包与发布
 
