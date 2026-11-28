@@ -13,7 +13,7 @@
 - 单包测试 filter 必须与 `package.json` 的 `name` 逐字一致（服务端 = `@whispering233/ai-editor-server`）。
 - 每卡完成判据统一为：`git log` 含新 commit + `git status` 干净 + 卡面「验证」栏命令全绿。
 
-**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层 · 6 大纲 metadata 统计改三条 GROUP BY（不再逐节点点查）· 7 `middleware/project.ts` 正名拆成 `project-context.ts` + `origin-check.ts` · 4 响应自检 `okParsed`（5→1）与覆盖失败守卫 `rethrowGuardingDanglingProject`（3→1）· 8 `migratePromptToAgents` 迁到叶子模块 `agents-migration.ts`（消除 backup ↔ project-context 反向依赖）· 9 聚焦上下文 154 行 → `chat-context.ts`（chat.ts 824 → 652 行）· 10 client UI 时长常量单源（3000×4 / 300×4）+ 快照「两个 4 同值」断言 · 11 文本上限/包大小/云端保留常量单源 + 19 处文档散文改引常量名 · 12 `/api/v1` 前缀单源（shared `API_BASE_PATH` + 源码守卫）。
+**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层 · 6 大纲 metadata 统计改三条 GROUP BY（不再逐节点点查）· 7 `middleware/project.ts` 正名拆成 `project-context.ts` + `origin-check.ts` · 4 响应自检 `okParsed`（5→1）与覆盖失败守卫 `rethrowGuardingDanglingProject`（3→1）· 8 `migratePromptToAgents` 迁到叶子模块 `agents-migration.ts`（消除 backup ↔ project-context 反向依赖）· 9 聚焦上下文 154 行 → `chat-context.ts`（chat.ts 824 → 652 行）· 10 client UI 时长常量单源（3000×4 / 300×4）+ 快照「两个 4 同值」断言 · 11 文本上限/包大小/云端保留常量单源 + 19 处文档散文改引常量名 · 12 `/api/v1` 前缀单源（shared `API_BASE_PATH` + 源码守卫）· 13 practice 五处写入口收成 `writeWithVersionStamp`。
 
 | # | 卡片 | 依赖 | 身份 |
 | :--- | :--- | :--- | :--- |
@@ -29,12 +29,7 @@
 | 10 | 数值单源 a：client 时长 + 快照同值断言 ✅ | — | 低风险 |
 | 11 | 数值单源 b：上限常量导出 + 云端保留份数与文档散文 ✅ | — | 跨包常量 |
 | 12 | API 前缀单源 ✅ | — | 机械 |
-| 13 | practice「单列写 + 版本戳」骨架收口 | — | 最低 ROI，排最后 |
-
-### 13. practice「单列写 + 版本戳」骨架收口
-
-- **范围**：`db/queries/practice.ts` 五处同骨架（`updatePracticeSampleDraft` / `updatePracticeFeedback` / `updatePracticePieceDraft` / `updatePracticePieceTopic` / `updatePracticePieceFeedback`）→ 文件内私有 helper；导出签名不变（`updatePracticePieceTopic` 需 `existing.brief` 兜底）。
-- **验证**：`pnpm -r build` → `pnpm typecheck` → `pnpm --filter @whispering233/ai-editor-db test`。
+| 13 | practice「单列写 + 版本戳」骨架收口 ✅ | — | 最低 ROI，排最后 |
 
 ## 本轮明确不做（登记 `backlog.md`）
 
