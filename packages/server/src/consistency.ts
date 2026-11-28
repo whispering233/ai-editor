@@ -61,12 +61,18 @@ export function reconcileSoftDelete(project: ProjectContext): SoftDeleteReconcil
     return { deletedNodes: 0, relations: 0, deltas: 0 };
   }
   const deletedAt = nowIso(); // ISO 8601 应用层写入
+  // 插值仅来自 inPlaceholders(deletedIds)——只产出 ? 占位符（空集为 (NULL)）；deletedIds 取自
+  // outline.json 已软删节点 id，非请求输入，值一律经 .run(...) 绑定 ⇒ 无注入面
+  // pi-lens-ignore: sql-injection
   const rel = project.db
     .prepare(
       `UPDATE relation_records SET deleted_at = ? WHERE deleted_at IS NULL AND
        (source_id IN ${inPlaceholders(deletedIds)} OR target_id IN ${inPlaceholders(deletedIds)})`,
     )
     .run(deletedAt, ...deletedIds, ...deletedIds);
+  // 插值仅来自 inPlaceholders(deletedIds) 的单段占位符（与上面 rel 那两段同源，只差列名），
+  // 值一律经 .run(...) 绑定 ⇒ 无注入面
+  // pi-lens-ignore: sql-injection
   const delta = project.db
     .prepare(
       `UPDATE delta_records SET deleted_at = ? WHERE deleted_at IS NULL AND node_id IN ${inPlaceholders(deletedIds)}`,

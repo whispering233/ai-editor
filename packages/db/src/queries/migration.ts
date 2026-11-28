@@ -139,6 +139,8 @@ function isEmptyFreshLibrary(db: Db): boolean {
   const actual = readSchemaSnapshot(db);
   if (actual.objects.join("\n") !== current.objects.join("\n")) return false;
   return current.tables.every((table) => {
+    // 插值仅来自 currentSchemaSnapshot() 的 sqlite_master 表名（内存库现建本仓 DDL 的产物，非请求输入）⇒ 无注入面
+    // pi-lens-ignore: sql-injection
     const row = db.prepare(`SELECT COUNT(*) AS c FROM "${table}"`).get() as { c: number };
     return row.c === 0;
   });

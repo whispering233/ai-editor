@@ -75,6 +75,8 @@ const T0 = "2026-01-01T00:00:00.000Z";
 
 /** 读单行 deleted_at 的辅助（断言补标结果用） */
 function deletedAtOf(db: Db, table: "relation_records" | "delta_records", id: string): string | null {
+  // 插值仅来自 table 参数的字面量联合类型（编译期固定两个表名，无运行时输入串）⇒ 无注入面
+  // pi-lens-ignore: sql-injection
   return (db.prepare(`SELECT deleted_at FROM ${table} WHERE id = ?`).get(id) as { deleted_at: string | null }).deleted_at;
 }
 
