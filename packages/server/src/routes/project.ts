@@ -16,6 +16,7 @@ import {
   type Dirent,
 } from "node:fs";
 import { Hono, type Context } from "hono";
+import { ZodError } from "zod";
 import { strToU8, zipSync } from "fflate";
 import type { ProjectFileConfig, ProjectListBook, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import {
@@ -865,10 +866,25 @@ projectRoutes.get("/backups", (c) => {
 // 请求体可选 name（手动备份自定义名称，trim 后 1-30 字符；形状校验 zod schema，
 // 名称规范化/权威校验收敛 sanitizeBackupName → writeBackup 唯一执行点）。
 // 手动备份文件名落类型段「手动」（<时间戳>-手动-<设备>[-<标签>][-人物N-设定N-章N].zip）
+//
+// 本端点的 400 文案有专属前缀且**刻意不带 fields**（历史契约）：统一成标准 ZodError 形状
+//（zod 首条文案 + fields）属对外可见变更，登记在 backlog §服务端工程，不在消重范围内改——
+// 故这里保留一层本地转换，其余端点一律直接用 `parseJsonBody`。
+async function parseBackupBody(c: Context) {
+  try {
+    // 空 body = {}（字段全可选：不带 body 也 200）
+    return await parseJsonBody(c, projectBackupReqSchema, { emptyAs: "object" });
+  } catch (err) {
+    if (err instanceof ZodError) {
+      throw new HttpError(400, "VALIDATION_ERROR", `备份请求体非法: ${err.issues[0]?.message ?? "参数校验失败"}`);
+    }
+    throw err;
+  }
+}
+
 projectRoutes.post("/backup", async (c) => {
   const project = requireCurrentProject();
-  // 空 body = {}（字段全可选：不带 body 也 200）→ 否则 ZodError → 400 VALIDATION_ERROR（含 fields）
-  const data = await parseJsonBody(c, projectBackupReqSchema, { emptyAs: "object" });
+  const data = await parseBackupBody(c);
  // kind 显式传 "manual"：name undefined 时 writeBackup 内部不 sanitize、无标签段
   const backup = writeBackup(project, { name: data.name, kind: "manual" });
  // 自动推送（卡 7）：手动备份成功后无条件推一次（**fire-and-forget**，不 await；不受节流、不推进
