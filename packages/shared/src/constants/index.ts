@@ -1,5 +1,4 @@
-// 常量聚合出口
-// 文件划分见 （constants/：entity.ts / hook.ts / tool.ts / outline.ts / backup.ts / delta.ts / ports.ts / workspace.ts / practice.ts / snapshot.ts）
+// 常量聚合出口（新增子模块在此补 `export *`；不在注释里维护文件清单——`ls` 才是事实）
 export * from "./entity.js";
 export * from "./hook.js";
 export * from "./tool.js";
@@ -11,3 +10,4 @@ export * from "./api.js";
 export * from "./workspace.js";
 export * from "./practice.js";
 export * from "./snapshot.js";
+export * from "./project.js";
