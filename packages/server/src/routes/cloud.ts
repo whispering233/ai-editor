@@ -28,7 +28,15 @@ import { MAX_DEVICE_NAME_LENGTH, parseBackupFileName, sanitizeDeviceName } from 
 import { HttpError, ok } from "../middleware/error.js";
 import { getCurrentProject, requireCurrentProject } from "../middleware/project.js";
 import { currentDeviceName } from "../cloud/device.js";
-import { configuredDeviceName, readAutoPush, readBookState, readWebdavConfig, writeBookState, writeCloudConfig } from "../cloud/state.js";
+import {
+  configuredDeviceName,
+  readAutoPush,
+  readBookState,
+  readWebdavConfig,
+  requireWebdav,
+  writeBookState,
+  writeCloudConfig,
+} from "../cloud/state.js";
 import { startAutoBackup, validateBackupPackage, writeProjectFilesFromBackup, writeRawBackupFile } from "../backup.js";
 import { cloudFileSet, computeCloudSync, findExistingCloudDir, pullBackup, pushBackup, toCloudBackups } from "../cloud/sync.js";
 import { CLOUD_WORK_DIR, createWebdavClient, type DavEntry } from "../cloud/webdav.js";
@@ -190,10 +198,7 @@ cloudRoutes.post("/push", async (c) => {
 
 // POST /api/v1/cloud/test —— 连通性 + 读/写权限探测（认证通过但无写权限是最常见的误配）
 cloudRoutes.post("/test", async (c) => {
-  const webdav = readWebdavConfig();
-  if (webdav === null) {
-    throw new HttpError(409, "CLOUD_NOT_CONFIGURED", "云盘未配置：请先填写 WebDAV 地址与用户名/应用密码");
-  }
+  const webdav = requireWebdav();
   const client = createWebdavClient(webdav);
 
   // 1) 根目录可达性：列不出来（404）→ 幂等创建 → **复核**（卡：MKCOL 可能被服务器以
@@ -249,15 +254,6 @@ cloudRoutes.post("/test", async (c) => {
 
 // ============ 新机器恢复：列云端书 + 导入为新书（`docs/design/40-cloud-sync.md` §10） ============
 
-/** 未配置云盘时两个端点的统一拒绝（码表：409 CLOUD_NOT_CONFIGURED） */
-function requireWebdavConfig() {
-  const webdav = readWebdavConfig();
-  if (webdav === null) {
-    throw new HttpError(409, "CLOUD_NOT_CONFIGURED", "云盘未配置：请先在设置页填写 WebDAV 地址与用户名/应用密码");
-  }
-  return webdav;
-}
-
 /**
  * 云端书目录名 → `{ name, projectId }`；解析不出 → null（= 目录名没带 id / 无 id 声明，**不阻止导入**；UI 只对无备份置灰）。
  *
@@ -299,7 +295,7 @@ function importSyncBaseline(bookDir: string): string {
 // 工作根不存在 → 空数组（**GET 不写云盘**：不 MKCOL，用户先配好并在本机推一份）；
 // 每书目录一次 PROPFIND（请求量 = 1 + 书目录数）；无法解析的目录也列出（backups:[] / projectId:null）
 cloudRoutes.get("/remote-books", async (c) => {
-  const webdav = requireWebdavConfig();
+  const webdav = requireWebdav();
   const client = createWebdavClient(webdav);
   const rootEntries = await client.list("");
   if (rootEntries === null) {
@@ -337,7 +333,7 @@ cloudRoutes.get("/remote-books", async (c) => {
 // `importSyncBaseline`）——不写则新机器一打开就是 `conflict`（云端有份 + 本机无同步记录），
 // 刚拉下来就逼用户裁决。**不自动打开**。
 cloudRoutes.post("/import-book", async (c) => {
-  const webdav = requireWebdavConfig();
+  const webdav = requireWebdav();
   const parsed = cloudImportBookReqSchema.parse(await c.req.json().catch(() => ({})));
   const root = getProjectRoot();
   if (root === null) {

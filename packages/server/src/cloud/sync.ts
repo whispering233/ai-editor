@@ -22,7 +22,7 @@ import {
 import { HttpError } from "../middleware/error.js";
 import type { ProjectContext } from "../middleware/project.js";
 import { BACKUPS_DIR_NAME, hasFileChangesSince, hasUnbackedChanges, restoreBackup } from "../backup.js";
-import { readBookState, readWebdavConfig, writeBookState } from "./state.js";
+import { readBookState, readWebdavConfig, requireWebdav, writeBookState } from "./state.js";
 import { createWebdavClient, type DavEntry, type WebdavClient } from "./webdav.js";
 
 /** 云盘单文件上限（实测口径：坚果云 WebDAV 500MB，见设计文档 §2 限制表） */
@@ -332,10 +332,7 @@ export interface PullOptions {
  *   400 KIND_MISMATCH（包内工作区类型与当前工作区不符）、409 SCHEMA_VERSION_MISMATCH（备份来自更高版本）、502 三码
  */
 export async function pullBackup(project: ProjectContext, options: PullOptions = {}): Promise<CloudPullResult> {
-  const webdav = readWebdavConfig();
-  if (webdav === null) {
-    throw new HttpError(409, "CLOUD_NOT_CONFIGURED", "云盘未配置：请先在设置页填写 WebDAV 地址与用户名/应用密码");
-  }
+  const webdav = requireWebdav();
   if (options.fileName !== undefined && parseBackupFileName(options.fileName) === null) {
     throw new HttpError(400, "VALIDATION_ERROR", `备份文件名不在白名单内: ${options.fileName}`);
   }
@@ -406,10 +403,7 @@ export async function pullBackup(project: ProjectContext, options: PullOptions =
  *   404 VALIDATION_ERROR（本地备份不存在）、502 CLOUD_AUTH_FAILED / CLOUD_UNREACHABLE / CLOUD_QUOTA_EXCEEDED
  */
 export async function pushBackup(project: ProjectContext, options: PushOptions = {}): Promise<PushResult> {
-  const webdav = readWebdavConfig();
-  if (webdav === null) {
-    throw new HttpError(409, "CLOUD_NOT_CONFIGURED", "云盘未配置：请先在设置页填写 WebDAV 地址与用户名/应用密码");
-  }
+  const webdav = requireWebdav();
   const local = resolveLocalBackup(project, options.fileName);
   const projectId = project.config.id;
   const client = createWebdavClient(webdav);

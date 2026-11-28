@@ -78,6 +78,22 @@ export function readWebdavConfig(): CloudWebdavConfig | null {
   };
 }
 
+/** 云盘未配置的统一文案（错误码 409 CLOUD_NOT_CONFIGURED；文案唯一出处） */
+export const CLOUD_NOT_CONFIGURED_MESSAGE = "云盘未配置：请先在设置页填写 WebDAV 地址与用户名/应用密码";
+
+/**
+ * 需要云盘的动作用：webdav 三项未齐即 409（判定与文案的唯一出处）。
+ *
+ * **只给拒绝点用**（`POST /cloud/test`、拉取、推送、云端书列表/导入）。
+ * null 容忍的降级路径（`renameCloudDir`：没配就什么都不做；`GET /cloud/status`：要回「未配置」标志；
+ * 删书前置推送判定）继续用 `readWebdavConfig()` 自己判 null——那些地方抛 409 会把可选动作变成失败。
+ */
+export function requireWebdav(): CloudWebdavConfig {
+  const webdav = readWebdavConfig();
+  if (webdav === null) throw new HttpError(409, "CLOUD_NOT_CONFIGURED", CLOUD_NOT_CONFIGURED_MESSAGE);
+  return webdav;
+}
+
 /** 自动推送开关（缺省 false；非布尔按 false——读侧宽松） */
 export function readAutoPush(): boolean {
   return readCloudFile()?.autoPush === true;
