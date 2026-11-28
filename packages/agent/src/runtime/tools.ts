@@ -8,6 +8,8 @@
 // **会话过滤（2026-11）**：`deductionExclusive` 工具（`submit_deduction_round`）只在
 // `ToolContext.deduction` 已注入时装配——同一小说工作区里的第二种会话（剧情推演）用它表达
 // 「本次运行时是为某一轮推演装配的」，不另起一根轴（见 docs/design/70-deduction.md §3.2）。
+// **装配轴 purpose（K4）**：`deduction` 用途下只注册自动权限工具（提案工具在这里没有正当用途），
+// 且必须与 `ToolContext.deduction` 同时成立——不一致即装配错误，早失败。
 //
 // 返回值契约：tools 包返回 `ToolAckResult`（`{ ack, details }`）时，content = ack、details = details
 // （信封是 tools 的返回契约，**拆分责任在这里**——`run` 只有一个返回值，tools 层无法自己拆）。
@@ -27,6 +29,7 @@ import {
   type ToolContext,
   type ToolDefinition as EditorToolDefinition,
 } from "@whispering233/ai-editor-tools";
+import { DEFAULT_SESSION_PURPOSE, type SessionPurpose } from "./system-prompt.js";
 import { stringifyToolResult, truncateToolResultText } from "./tool-result.js";
 
 /** 提案载荷（`propose_*` 工具的 details；推送前端的形态见 docs/api/80-api-chat.md） */
@@ -57,6 +60,12 @@ export interface CreateCustomToolsOptions {
    * 刻意不给缺省值——「忘了传 = 注册全量」会让收窄静默失效。
    */
   kind: WorkspaceKind;
+  /**
+   * 会话用途（**可选**，缺省 `chat`）：`deduction` = 剧情推演的一次性会话，只注册自动权限工具
+   * （报价类 / 提案类全排除——推演不改创作数据，工具面里不存在比提示词里要求它别用可靠）。
+   * 必须与 `toolContext.deduction` 同时成立，见 `assertSessionPurposeMatchesToolContext`。
+   */
+  purpose?: SessionPurpose;
   proposalSink?: ProposalSink;
 }
 
@@ -139,11 +148,35 @@ function isDeductionRuntime(options: CreateCustomToolsOptions): boolean {
   return options.toolContext.deduction !== undefined;
 }
 
+/**
+ * 装配不变式：`purpose === "deduction"` ⟺ `ToolContext.deduction` 已注入。
+ * 两者不一致就是装配错误，**早失败**：一半按推演收窄、一半仍是聊天的运行时只会静默产出一套
+ * 错的前缀（少一个或多一个工具声明）——模型会去调一个它没有的工具，或该拿到的轮次身份根本没有。
+ * 单一定义处（`createCustomTools` 与 `createProjectRuntime` 都调它，不各写一份判定）。
+ */
+export function assertSessionPurposeMatchesToolContext(options: {
+  purpose: SessionPurpose;
+  toolContext: ToolContext;
+}): void {
+  const isDeductionPurpose = options.purpose === "deduction";
+  const hasDeductionContext = options.toolContext.deduction !== undefined;
+  if (isDeductionPurpose === hasDeductionContext) return;
+  throw new Error(
+    isDeductionPurpose
+      ? "推演会话装配缺少 toolContext.deduction：轮次身份（sessionId / params）必须由服务端本请求现读注入"
+      : "toolContext.deduction 已注入但 purpose 不是 deduction：该上下文只属于推演会话，聊天会话不得携带",
+  );
+}
+
 /** registry 中属于该工作区的工具 → pi 工具定义（顺序 = listTools 的稳定序） */
 export function createCustomTools(options: CreateCustomToolsOptions): PiToolDefinition[] {
   assertRequiredOptions(options);
+  const purpose = options.purpose ?? DEFAULT_SESSION_PURPOSE;
+  assertSessionPurposeMatchesToolContext({ purpose, toolContext: options.toolContext });
   return listTools()
     .filter((tool) => isToolScopeRegistered(options.kind, tool.scope))
+    // 推演会话只留自动权限工具：提案工具在这里没有正当用途（结构性边界，不靠提示词）
+    .filter((tool) => purpose !== "deduction" || tool.permission === TOOL_PERMISSION.AUTO)
     .filter((tool) => tool.deductionExclusive !== true || isDeductionRuntime(options))
     .map((tool) => toPiTool(tool, options));
 }

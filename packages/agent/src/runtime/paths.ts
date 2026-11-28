@@ -11,6 +11,13 @@ import { AGENTS_FILE_NAME } from "@whispering233/ai-editor-shared/schemas";
 /** 项目内会话目录名（纯本地目录：不进备份/导出/云端；server 侧遗留白名单与恢复口径共用同一常量） */
 export const SESSIONS_DIR_NAME = "sessions";
 
+/**
+ * 推演一次性会话的子目录名（`<项目根>/sessions/deduction`）。
+ * **子目录 ⇒ pi 的会话发现不递归**（`SessionManager.list` → `listSessionsFromDir` 只 `readdir` 一层）
+ * ⇒ 这些会话自动不进聊天面板列表，同时留盘作「这一轮 AI 看到了什么、产出了什么」的审计记录。
+ */
+export const DEDUCTION_SESSIONS_DIR_NAME = "deduction";
+
 /** 项目规则文件名（唯一持久化上下文通道；读取只认项目根这一个文件。re-export shared 的单一事实源） */
 export { AGENTS_FILE_NAME };
 
@@ -22,6 +29,14 @@ export function resolveAgentDir(override?: string): string {
 /** 项目内会话目录绝对路径（`<项目根>/sessions`） */
 export function projectSessionsDir(projectRoot: string): string {
   return join(resolve(projectRoot), SESSIONS_DIR_NAME);
+}
+
+/**
+ * 推演一次性会话目录绝对路径（`<项目根>/sessions/deduction`）：每轮推演一个新会话文件，
+ * 不复用聊天会话（推演不是对话，见 docs/design/70-deduction.md §3.1）。
+ */
+export function projectDeductionSessionsDir(projectRoot: string): string {
+  return join(projectSessionsDir(projectRoot), DEDUCTION_SESSIONS_DIR_NAME);
 }
 
 /** 项目根 AGENTS.md 绝对路径 */

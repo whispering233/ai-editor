@@ -5,7 +5,8 @@
 //   details 原样给前端——契约写在 tools 包的 `ToolAckResult` 注释里，拆分责任在适配层
 //   （`run` 只有一个返回值，tools 层拆不开）
 // - **门控**：`deductionExclusive` 工具只在 `ToolContext.deduction` 注入时装配
-//   （普通聊天里 `submit_deduction_round` 根本不存在，见 docs/design/70-deduction.md §3.2）
+//   （普通聊天里 `submit_deduction_round` 根本不存在，见 docs/design/70-deduction.md §3.2）；
+//   推演会话还必须同时给 `purpose: "deduction"`（两者不一致即装配错误，见 K4 的 deduction-runtime.test）
 //
 // 信封用注册表里的合成工具测（真实提交工具要真 db，而 agent 包不依赖 db）；
 // 门控用注册表里的真实工具测，不 mock。
@@ -59,12 +60,13 @@ describe("deductionExclusive 门控", () => {
     expect(names).toContain("propose_create_entity");
   });
 
-  it("推演装配（注入 ToolContext.deduction）注册 submit_deduction_round", () => {
+  it("推演装配（purpose = deduction + 注入 ToolContext.deduction）注册 submit_deduction_round", () => {
     const names = createCustomTools({
       toolContext: stubContext({
         deduction: { sessionId: "dd-1", params: { chapter_count: 2, labels: [null, null, null] } },
       }),
       kind: "novel",
+      purpose: "deduction",
     }).map((tool) => tool.name);
     expect(names).toContain("submit_deduction_round");
   });
