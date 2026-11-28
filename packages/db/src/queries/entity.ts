@@ -29,7 +29,7 @@
 // 事务沿用 withTransaction（native db.transaction），连接级共享已验证（15.2 验证记录①）。
 
 import type { EntityRow, EntitySummary, EntityType, HookStatus, RelationRow } from "@whispering233/ai-editor-shared";
-import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, generateEntityId, panelTopLevelNames } from "@whispering233/ai-editor-shared";
+import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, generateEntityId, normalizeSourceUrl, panelTopLevelNames } from "@whispering233/ai-editor-shared";
 import { and, asc, count, desc, eq, inArray, isNull, like, or, sql, type SQLWrapper } from "drizzle-orm";
 import { nowIso } from "../storage/atomic.js";
 import { findOutlineNode, readOutlineFile } from "../storage/outline.js";
@@ -59,8 +59,11 @@ export interface EntityListQuery {
  * data 字段过滤（S6.3 工具 search_entities 下沉，「实体查询」filters）：
  * status 精确匹配 data.status；tags 要求 data.tags 数组包含全部指定 tags（AND）。
  * 列表摘要不含 data（toSummary 只提取关键字段），故本过滤走「全行查询 + JS 层判定」。
+ * url（2026-11，仅 reference 有该字段）= 来源判重：两侧都过 shared `normalizeSourceUrl` 后比较；
+ * 归一为空的查询值（空串 / 纯空白 / 只剩 fragment）**视为不过滤**（与路由层「空串 = 不过滤」同口径，
+ * 否则会命中所有无 url 的参考资料）。
  */
-  filters?: { tags?: string[]; status?: string };
+  filters?: { tags?: string[]; status?: string; url?: string };
  /** 分页偏移，默认 0 */
   offset?: number;
  /** 每页条数，缺省 `DEFAULT_ENTITY_LIST_LIMIT`，上限 `MAX_ENTITY_LIST_LIMIT`（超限 clamp，防恶意大页） */
@@ -192,10 +195,19 @@ function parseDataColumn(value: unknown): Record<string, unknown> {
  * data 字段过滤（S6.3 工具 search_entities 下沉，filters 语义见 EntityListQuery）：
  * status 字符串相等匹配；tags 要求 `data.tags` 为数组且包含全部指定 tags（AND）。
  * **分类字段统一为 data.tags（K2 修订）**：setting 与 event 同语义，不再按类型路由。
+ * url（来源判重）：**两侧都归一后相等**——归一单源 = shared `normalizeSourceUrl`，本层不另写一遍；
+ * 查询值归一为空 = 不过滤（见 EntityListQuery.filters 注释）。
  * 匹配失败（如非数组）一律视为不匹配——防御，不做宽松猜测。
  */
-function matchDataFilters(data: Record<string, unknown>, filters: { tags?: string[]; status?: string }): boolean {
+function matchDataFilters(
+  data: Record<string, unknown>,
+  filters: { tags?: string[]; status?: string; url?: string },
+): boolean {
   if (filters.status !== undefined && data.status !== filters.status) return false;
+  if (filters.url !== undefined) {
+    const wanted = normalizeSourceUrl(filters.url);
+    if (wanted !== "" && normalizeSourceUrl(data.url) !== wanted) return false;
+  }
   if (filters.tags !== undefined && filters.tags.length > 0) {
     const tags = data.tags;
     if (!Array.isArray(tags)) return false;
@@ -241,6 +253,8 @@ function collectSettingDescendants(db: Db, rootId: string): Set<string> {
  * type/q/软删过滤，filters + 分页在 JS 层（MVP 数据量小，全行查询可接受）；
  * parentId 语义（上层筛选）：同上——复用 listSettingHierarchyEdges 收集递归后代集合，
  * 与 filters 同款 JS 过滤路径（两者可同时存在，AND 组合；SQL 路径保持 COUNT+LIMIT 行为不变）。
+ * filters.url（来源判重，2026-11）：同样走 JS 过滤通道（参考资料量小、不建索引），
+ * total 仍是过滤后总数、分页作用于过滤后结果。
  *
  * drizzle 改造：where 动态条件 and 组合（顺序与旧 where.join 一致：
  * 软删过滤恒为首条）；排序白名单映射为**列对象**（asc/desc 包装，禁止字符串拼接；

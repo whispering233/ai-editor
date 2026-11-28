@@ -109,8 +109,13 @@ entityRoutes.get("/:type", (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
   const data = parseQuery(c, entityListQuerySchema);
-  const { q, offset, limit, sort, order, tag, parent_id } = data;
- // 标签筛选：走既有 matchDataFilters.tags 内部管道（S6.3 工具下沉能力挂到 REST）
+  const { q, offset, limit, sort, order, tag, parent_id, url } = data;
+ // 来源筛选（2026-11，来源判重）：仅 reference 生效，其他类型传 url 忽略且不报错；
+ // 空串 = 不过滤（与 parent_id 同一先例）；归一（尾斜杠 / #fragment / 空白）由 db 层 `matchDataFilters` 统一做
+  const sourceUrl = type === "reference" && url !== "" ? url : undefined;
+ // 标签筛选：走既有 matchDataFilters.tags 内部管道（S6.3 工具下沉能力挂到 REST）；
+ // 两者可同时存在（AND 组合），任一存在即走 db 的 JS 过滤路径
+  const hasFilters = tag !== undefined || sourceUrl !== undefined;
   const result = listEntities(project.db, {
     type,
     q,
@@ -118,7 +123,9 @@ entityRoutes.get("/:type", (c) => {
     limit,
     sort,
     order,
-    filters: tag !== undefined ? { tags: [tag] } : undefined,
+    filters: hasFilters
+      ? { ...(tag !== undefined ? { tags: [tag] } : {}), ...(sourceUrl !== undefined ? { url: sourceUrl } : {}) }
+      : undefined,
  // 空串防御（oracle P2）：`?parent_id=` 空串与「不传 = 不过滤」不一致——归一化为 undefined
     parentId: type === "setting" && parent_id !== "" ? parent_id : undefined,
   });

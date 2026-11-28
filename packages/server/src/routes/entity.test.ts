@@ -357,6 +357,56 @@ describe("GET /api/v1/entity/:type 列表", () => {
     const charAll = await list(`/api/v1/entity/character?parent_id=${worldId}`);
     expect(charAll.total).toBe(1);
   });
+
+  it("url 来源筛选（来源判重）：仅 reference 生效——归一后命中 / 未命中 / 空串不过滤；非 reference 传 url 被忽略且不报错", async () => {
+    openProject();
+    const app = buildApp();
+    const createReference = async (name: string, data?: Record<string, unknown>) => {
+      const res = await app.request(
+        "/api/v1/entity/reference",
+        jsonRequest("POST", "", { name, data: { type: "material", ...data } }),
+      );
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { data: { id: string } }).data.id;
+    };
+    const plainId = await createReference("来源甲", { url: "https://example.com/a" });
+    const slashedId = await createReference("来源乙", { url: " https://example.com/a/#frag " }); // 空白 + 片段 + 尾斜杠
+    await createReference("无来源");
+    await createCharacter(app, "张三");
+
+    const get = async (path: string) => {
+      const res = await app.request(path, { headers: HOST_HEADERS });
+      expect(res.status).toBe(200);
+      return (await res.json()) as {
+        success: boolean;
+        data: { items: Array<{ id: string; summary: Record<string, unknown> }>; total: number; offset: number; limit: number };
+      };
+    };
+    const q = encodeURIComponent("https://example.com/a");
+
+ // 命中：200 形状（success/data/items/total/offset/limit）+ 归一后两条都算同一来源
+    const hit = await get(`/api/v1/entity/reference?url=${q}`);
+    expect(hit.success).toBe(true);
+    expect(hit.data.total).toBe(2);
+    expect(hit.data.offset).toBe(0);
+    expect(hit.data.limit).toBe(50);
+    expect(new Set(hit.data.items.map((i) => i.id))).toEqual(new Set([plainId, slashedId]));
+ // 摘要里的 url 仍是存量原值（筛选不回写数据）
+    expect(hit.data.items.find((i) => i.id === slashedId)!.summary.url).toBe(" https://example.com/a/#frag ");
+
+ // 未命中：空结果不 404（宽松，同 tag/parent_id）
+    const none = await get(`/api/v1/entity/reference?url=${encodeURIComponent("https://example.com/zzz")}`);
+    expect(none.data.total).toBe(0);
+    expect(none.data.items).toEqual([]);
+
+ // 空串 = 不过滤（同 parent_id 先例）
+    const blank = await get("/api/v1/entity/reference?url=");
+    expect(blank.data.total).toBe(3);
+
+ // 非 reference 类型传 url：忽略且不报错（不过滤）
+    const charRes = await get(`/api/v1/entity/character?url=${q}`);
+    expect(charRes.data.total).toBe(1);
+  });
 });
 
 describe("GET /api/v1/entity/:type/:id 详情", () => {
