@@ -68,8 +68,8 @@
 写入口单一：`deduction_rounds` 的唯一写入点 = `submit_deduction_round`（AI 写自己的产出，同练习提交工具族，**不是提案**）；`deduction_sessions` / `deduction_drafts` 只由 GUI 端点写。
 
 - **章 id 出生即最终**：draft 的生成章在创建时分配 `ch-*`（与大纲节点同一 id 空间），提升时**原样写入** `outline.json`——重新分配会让正文 / 关系 / Delta 全部断掉。候选的章则**没有 id**（只有候选内序号）。
-- `anchor` 必须显式带 `kind`（`outline` | `draft`），**禁止裸 id**；提升沿 anchor 递归，上游已删 → **中止**，不许跳段落地。提升 = 纯追加（不软删任何既有节点），整链一个事务。
-- 推演会话**工具面 = 自动权限全量 + 提交工具**，**不注册任何提案工具**（推演不改创作数据）。**门控判据只有一个 = `toolContext.deduction !== undefined`**（`createCustomTools` 的第二个 filter + 工具上的 `deductionExclusive` 标记）——该字段只在这个运行时为某一轮推演装配时存在。**不要**为此给 `ToolScope` 塞第四个值（撞 shared 三值断言与「小说 40 件」名单）；`purpose` 只服务两件事：换 `DEDUCTION_KERNEL_PROMPT`、收窄到 AUTO 全量。同一判据不要写两份，装配时保证 `purpose === "deduction"` ⟺ 该字段存在。
+- `anchor` 必须显式带 `kind`（`outline` | `draft`），**禁止裸 id**；提升沿 anchor 递归，上游已删 → **中止**，不许跳段落地。提升 = 纯追加（不软删任何既有节点）；**跨存储没有共同事务**——固定顺序「一次读树 → 内存里追加整条链 → 一次原子写 → 再置 `promoted_at`」，重试按**章 id 幂等**（树里已有则跳过），不靠 409 拦截。
+- 推演会话**工具面 = 自动权限全量 + 提交工具**，**不注册任何提案工具**（推演不改创作数据）。**门控判据只有一个 = `toolContext.deduction !== undefined`**（`createCustomTools` 里判 `deductionExclusive` 的那层 filter）——该字段只在这个运行时为某一轮推演装配时存在。**不要**为此给 `ToolScope` 塞第四个值（撞 shared 三值断言与「小说 40 件」名单）；`purpose` 只服务两件事：换 `DEDUCTION_KERNEL_PROMPT`、收窄到 AUTO 全量。同一判据不要写两份，装配时保证 `purpose === "deduction"` ⟺ 该字段存在。
 - **工具返回值的 ack/details 信封**：AUTO 工具默认 `content = stringify(result)` / `details = result` **恒等**，拆分责任在 **agent 适配层**（`toPiTool` 认 `ToolAckResult` + `isToolAckResult`），不在 tools 包。要「content 只给一句话、全量走 details」就用这个信封，**不要**在 tools 里拼字符串去骗适配层。
 - 一次性会话落 `<项目根>/sessions/deduction/`：pi 的会话发现只读该目录下一层 `*.jsonl`（`listSessionsFromDir` 不递归）⇒ 自动不进聊天面板列表，不需过滤字段、也不需用完即删。
 - **前缀稳定性是成本约束**：同一模型的 `system prompt + tools 声明` 必须逐字节可复现（工具顺序固定、提示词不含日期/随机量），由装配快照测试守——一处漂移就是每轮缓存 miss。

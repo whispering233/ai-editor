@@ -36,7 +36,7 @@
 ```typescript
 // 入参（TypeBox schema 在 packages/tools）
 {
-  candidates: [              // 恰好 3 条；不等于 3 → 工具报错（模型自纠）
+  candidates: [              // 恰好 DEDUCTION_CANDIDATES_PER_ROUND 条；不等于即工具报错（模型自纠）
     {
       label: string,         // 走向标签，≤ shared MAX_DEDUCTION_LABEL_CHARS
       chapters: [            // 条数须落在本轮 params.chapter_count 的上界内
@@ -117,7 +117,8 @@ type DeductionAnchor =
 ```typescript
 // Req：{ round_id: string, candidate_id: string }（须属于本推演；round 必须是**末轮**）
 // Res data：{ round: { id, selectedCandidateId } }
-// 400 VALIDATION_ERROR —— 该轮不是末轮（已有下游轮次）
+// 404 DEDUCTION_SESSION_NOT_FOUND —— 推演不存在
+// 400 VALIDATION_ERROR —— 该轮不是末轮（已有下游轮次）/ 轮次不属于本推演 / candidate_id 不属于该轮
 ```
 
 记录「当前轮选中哪条」——树渲染与「从这里继续 / 存为副大纲」都读它。同一轮的多次选中只保留最后一次。
@@ -133,6 +134,8 @@ type DeductionAnchor =
 { session_id: string, candidate_id: string, name: string }
 // Res data
 { draft: {...} }
+// 404 DEDUCTION_SESSION_NOT_FOUND —— 推演不存在
+// 400 VALIDATION_ERROR —— 候选不属于该推演 / 路径父子链成环
 ```
 
 **存为副大纲 = 把「起点到该候选」的整条路径冻结**成一份 draft：
@@ -156,7 +159,7 @@ type DeductionAnchor =
 ```typescript
 // Res data
 {
-  draft: { id, name, anchor, chapters: [{ id, title, summary, function?, tension?, tags? }], createdAt, updatedAt },
+  draft: { id, name, anchor, chapters: [{ id, title, summary, function?, tension?, tags? }], promotedAt, createdAt, updatedAt },
   inherited: {                  // 起点之前的只读上下文（服务端现读，draft 不存内容）
     kind: "outline" | "draft",
     nodes: [{ id, title, type }],   // 只到起点章为止（含）
@@ -193,7 +196,8 @@ type DeductionAnchor =
   promoted: [{ draftId, name, createdNodeIds: string[], volumeId }],  // 从链首到本 draft（含上游连带）
   nodes: [...]                                                         // 落地后的节点投影
 }
-// 400 DEDUCTION_ANCHOR_BROKEN —— 链上任一环锚点解析失败（上游 draft 已删 / 起点章已 purge）
+// 400 DEDUCTION_ANCHOR_BROKEN —— 链上任一环锚点解析失败（上游 draft 已删 / 起点章已 purge），
+//   或起点章不属于任何卷（存量直挂 root）、所属卷已不存在（v1 不跨卷，必须能确定落点卷）
 // 409 OUTLINE_ANCESTOR_DELETED —— 起点所在卷已软删
 ```
 
@@ -216,4 +220,4 @@ type DeductionAnchor =
 - 所有 `params` 字段由 shared 的 zod schema 校验；缺省键 = 不约束（不是空值语义）。
 - **本轮新增错误码**（须同步 `error-code.md`）：`DEDUCTION_SESSION_NOT_FOUND`（404）、`DEDUCTION_DRAFT_NOT_FOUND`（404）、`DEDUCTION_ANCHOR_BROKEN`（400）、`DEDUCTION_DRAFT_PROMOTED`（400，已提升的 draft 禁止编辑）。
 - 章骨架的 `tags` 与大纲节点同 schema（`nodeTagsSchema`：trim / 单值长度 / 条数上限），服务端归一后落库。
-- 文本上限常量全部在 shared：`MAX_DEDUCTION_NAME_CHARS` / `MAX_DEDUCTION_LABEL_CHARS` / `DEDUCTION_CANDIDATES_PER_ROUND` / `DEDUCTION_CHAPTER_COUNT_MIN` / `DEDUCTION_CHAPTER_COUNT_MAX`；**候选章摘要不另设常量**，复用大纲节点的 `MAX_NODE_SUMMARY_CHARS`（同值同概念：提升后它就是节点的 `summary`）。散文与注释只引用常量名，不复述数字。
+- 文本上限常量全部在 shared：`MAX_DEDUCTION_NAME_CHARS` / `MAX_DEDUCTION_LABEL_CHARS` / `MAX_DEDUCTION_FORBIDDEN_CHARS` / `DEDUCTION_CANDIDATES_PER_ROUND` / `DEDUCTION_CHAPTER_COUNT_MIN` / `DEDUCTION_CHAPTER_COUNT_MAX`；注入段与列宽的上限不在本模块：`DEDUCTION_NEARBY_CHAPTERS_MAX`（邻近骨架列章数）与 `DEDUCTION_COLUMN_MIN_WIDTH`（三列对照列宽下限）；**候选章摘要不另设常量**，复用大纲节点的 `MAX_NODE_SUMMARY_CHARS`（同值同概念：提升后它就是节点的 `summary`）。散文与注释只引用常量名，不复述数字。

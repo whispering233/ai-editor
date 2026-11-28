@@ -10,7 +10,9 @@
 
 ---
 
-### K1 · 契约层（shared）
+### K1 · 契约层（shared） ✅
+
+**状态**：已完成（97a59be6 + 19d1c7f7）
 
 **目标**：把推演的所有对外形状一次性定死，后面每张卡只消费。
 
@@ -26,7 +28,9 @@
 
 ---
 
-### K2 · 存储层（db）
+### K2 · 存储层（db） ✅
+
+**状态**：已完成（39345165 + 3237c9aa）
 
 **目标**：三张表 + 查询函数，独立于任何上层。
 
@@ -40,7 +44,9 @@
 
 ---
 
-### K3 · 提交工具（tools）
+### K3 · 提交工具（tools） ✅
+
+**状态**：已完成（420e9304 + 49632600）
 
 **范围**：`packages/tools/src/index.ts`（注册）、`packages/tools/src/schemas/index.ts`、`packages/tools/src/deduction/*.ts`（新）。
 
@@ -53,7 +59,9 @@
 
 ---
 
-### K4 · 推演会话装配（agent）
+### K4 · 推演会话装配（agent） ✅
+
+**状态**：已完成（131327f3）
 
 **范围**：`packages/agent/src/runtime/system-prompt.ts`（`DEDUCTION_KERNEL_PROMPT`）、`runtime/tools.ts`（`purpose` 轴）、`runtime/project-runtime.ts`、`runtime/resources.ts`、`runtime/paths.ts`（推演会话子目录）。
 
@@ -65,7 +73,9 @@
 
 ---
 
-### K5a · 推演会话 REST（server）
+### K5a · 推演会话 REST（server） ✅
+
+**状态**：已完成（fc84c3b2 + 6e9cc5df）
 
 **范围**：`packages/server/src/routes/deduction.ts`（新）、`src/chat-context.ts`（推演注入段）、`src/index.ts`（路由挂载 + `requireKind("novel")`）。
 
@@ -77,7 +87,9 @@
 
 ---
 
-### K5b · 生成接线与注入（server）
+### K5b · 生成接线与注入（server） ✅
+
+**状态**：已完成（a04ac871）
 
 **范围**：`src/chat-runtime.ts`、`src/routes/chat.ts`、`src/chat-context.ts`。
 
@@ -90,7 +102,9 @@
 
 ---
 
-### K6 · 副大纲与提升（server · 下半）
+### K6 · 副大纲与提升（server · 下半） ✅
+
+**状态**：已完成（fde5ee78 + 7166f87b）
 
 **范围**：`packages/server/src/routes/deduction-drafts.ts`（新）、`packages/db/src/storage/outline.ts`（若需追加批量的纯函数）。
 
@@ -103,7 +117,9 @@
 
 ---
 
-### K7 · 页面骨架（client · 上半）
+### K7 · 页面骨架（client · 上半） ✅
+
+**状态**：已完成（6c55ed80 + d6d36ede）
 
 **范围**：`packages/client/src/pages/Deduction.tsx`（新）、`components/nav/nav-items.tsx`、`hooks/use-route.ts`、`main.tsx`、`hooks/use-deduction-rail.ts`（新）、`lib/api.ts`。
 
@@ -115,7 +131,9 @@
 
 ---
 
-### K8 · 三列对照与生成（client · 中）
+### K8 · 三列对照与生成（client · 中） ✅
+
+**状态**：已完成（b7dd7eb7 + 0f01b502）
 
 **范围**：`components/deduction/deduction-columns.tsx`、`deduction-breadcrumb.tsx`、`Deduction.tsx` 接线。
 
@@ -128,7 +146,9 @@
 
 ---
 
-### K9 · 参数与副大纲（client · 下）
+### K9 · 参数与副大纲（client · 下） ✅
+
+**状态**：已完成（776f677d + 20590aa8）
 
 **范围**：`components/deduction/deduction-params-dialog.tsx`、`deduction-draft-detail.tsx`、`Deduction.tsx`。
 
@@ -140,7 +160,9 @@
 
 ---
 
-### K10 · 提升与错误面（client · 收口）
+### K10 · 提升与错误面（client · 收口） ✅
+
+**状态**：已完成（881f4528）
 
 **范围**：`Deduction.tsx` + draft 详情的提升动作。
 
@@ -152,6 +174,8 @@
 ---
 
 ### K11 · 文档同步与守卫
+
+**状态**：进行中——文档对账已做（K11a）、浏览器走查进行中（K11b）；`CHANGELOG.md` 版本段与清卡由收尾负责。
 
 **范围**：`docs/api/00-api-index.md` 校对、`docs/docs-map.md`、`CHANGELOG.md`（版本段，**不 bump 版本**）、`docs/design/tasks.md` 清卡。
 

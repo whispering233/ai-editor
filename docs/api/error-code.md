@@ -16,7 +16,7 @@
 | `PRACTICE_NOT_FOUND` | 404 | 404 练习样本 / 自由练习篇不存在（详情、保存稿件、删除时行不存在） |
 | `DEDUCTION_SESSION_NOT_FOUND` | 404 | 404 剧情推演不存在（详情 / 改名 / 删除 / 选中候选 / 存为副大纲） |
 | `DEDUCTION_DRAFT_NOT_FOUND` | 404 | 404 副大纲不存在（详情 / 编辑 / 删除 / 提升 / 作为推演起点时） |
-| `DEDUCTION_ANCHOR_BROKEN` | 400 | 400 提升时沿 `anchor` 解析不到起点（上游副大纲已被删除、或起点章已 purge）——**中止整条链**，不跳段落地 |
+| `DEDUCTION_ANCHOR_BROKEN` | 400 | 400 提升时无法确定落点：上游副大纲已被删除、起点章已 purge，**或起点章不属于任何卷**（存量直挂 root）/ 所属卷已不存在（v1 不跨卷，必须能定出落点卷）——**中止整条链**，不跳段落地 |
 | `DEDUCTION_DRAFT_PROMOTED` | 400 | 400 已提升（`promoted_at` 非空）的副大纲禁止编辑——改了会与 `outline.json` 里同 id 的副本静默分叉 |
 | `PROPOSAL_STALE` | 409 | 409 确认时引用快照不一致 |
 | `PROPOSAL_NOT_FOUND` | 404 | 404 proposal_id 不存在 |

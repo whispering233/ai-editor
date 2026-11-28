@@ -25,6 +25,8 @@ InkOS 按 sessionKind 切换工具集（chat/play/write 各有不同工具），
 
 **按工作区类型收窄（2026-10）**：工具定义带 `scope`（`"novel"` / `"practice"` / `"common"`），装配 AgentSession 时**按当前工作区 `kind` 过滤**——小说工作区注册小说工具与提案工具，练习工作区只注册它的**四个只读工具 + 三个写 AI 自己产出的工具**（点评卡 / 题目；工具面无写稿工具）。这是**结构性边界**（靠注册过滤，不靠提示词）：非小说工作区里 `get_outline` / `propose_*` 一类**根本不存在**。
 
+**按会话用途收窄（2026-11）**：`scope` 只分工作区**类型**（`kind`）。同一本小说里还有第二种会话——**剧情推演**，它的工具面另由 `toolContext.deduction` 是否存在决定（判据只有这一个）：推演会话**只注册自动权限工具**，标了 `deductionExclusive` 的提交工具**只在推演会话里存在**；普通聊天会话里它根本不存在。
+
 ## 工具目录
 
 ### 查询类（自动）
@@ -304,6 +306,24 @@ suggest_connections(entity_id)
 
 - `overdue`（`analyze_hook_health`）= **时间衰减**：埋设龄期 > 半衰期 × 2，与写作进度无关。
 - `written_unresolved`（`analyze_hook_health` 返回字段，数据源 = `GET /api/v1/hook/written-unresolved`）= **写作进度**：预计回收的章**已写正文**却仍未回收（未软删 + `status ∈ {planted, progressing}` + 设了 `expected_resolve_node_id` + 该章 `content_text` 非空，四个条件一个 SQL 判定），每项带预计回收章号与章标题。
+
+### 剧情推演（自动，2026-11）
+
+只在**推演会话**里注册（装配门控见上节与 `AGENTS.md`「剧情推演（沙盘）」）：
+
+```typescript
+submit_deduction_round(candidates)
+  → ToolAckResult { ack, details }
+  入参只有 candidates：恰好 `DEDUCTION_CANDIDATES_PER_ROUND` 条候选，每条 = { label, chapters[] }，
+  chapter = { title, summary, function?, tension?, tags? }；**不接受 id / ord**（`additionalProperties: false`，
+  序号与 id 由服务端按数组序生成）；章数 ≤ 本轮 `params.chapter_count`
+  会话 id / 父候选 / 重跑目标 / 本轮参数**不由模型传**——它们来自服务端每请求注入的推演上下文
+  （`context.deduction` → `ToolContext.deduction`），缺失即抛错
+  返回走 **`ToolAckResult` 信封**：`content` 只给一句 ack，全量候选只走 `details`
+  （拆分责任在 agent 适配层；否则三条候选会被 `stringifyToolResult` 回灌进模型上下文）
+  `details` 随 `tool_execution_end` 帧下发（清单 = shared `TOOL_DETAILS_TO_CLIENT`）
+  重跑：请求侧带 `replace_round_id` 时同一事务删旧轮 + 写新轮；旧轮必须是叶子轮，否则抛错且库不变
+```
 
 ### 提案类（需确认）
 
