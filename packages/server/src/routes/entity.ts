@@ -30,8 +30,9 @@ import {
   withTransaction,
   type Db,
 } from "@whispering233/ai-editor-db";
-import { blocksToPlainMd, isBlockArray, type EntityType } from "@whispering233/ai-editor-shared";
+import { blocksToPlainMd, type EntityType } from "@whispering233/ai-editor-shared";
 import { ENTITY_DATA_SCHEMAS, entityCreateReqSchema, entityListQuerySchema, entityMoveReqSchema, entityTypeSchema, entityUpdateReqSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
+import { parseBlockContent } from "../block-content.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject } from "../middleware/project.js";
 import { mapRelationError } from "./relation.js";
@@ -54,21 +55,6 @@ function validateDataByType(type: EntityType, data: Record<string, unknown>): vo
   if (!check.success) {
     throw check.error; // → errorHandler → 400 VALIDATION_ERROR（含 fields）
   }
-}
-
-/** 浅校验块文档 content（同章正文端点口径）：JSON.parse 后必须是块数组（shared `isBlockArray`），
- * 否则 400 VALIDATION_ERROR（服务端投影前先校验，坏块不得落库） */
-function parseBlockContent(content: string): unknown[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
-  }
-  if (!isBlockArray(parsed)) {
-    throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
-  }
-  return parsed;
 }
 
 /**

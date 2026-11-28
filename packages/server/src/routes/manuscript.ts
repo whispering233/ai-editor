@@ -19,9 +19,10 @@
 import { Hono } from "hono";
 import { addWritingChars, findOutlineNode, getDocument, getSnapshot, insertSnapshotIfDue, listSnapshots, readOutlineFile, trimSnapshots, upsertDocument } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
-import { blocksToPlainMd, isBlockArray } from "@whispering233/ai-editor-shared";
+import { blocksToPlainMd } from "@whispering233/ai-editor-shared";
 import { manuscriptPutReqSchema, manuscriptRestoreReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import { nowIso } from "@whispering233/ai-editor-db";
+import { parseBlockContent } from "../block-content.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
 import { localDateKey } from "../local-date.js";
@@ -39,20 +40,6 @@ function requireChapterNode(project: ProjectContext, nodeId: string): OutlineFil
     throw new HttpError(400, "VALIDATION_ERROR", `正文只能挂在章节点上: ${nodeId}`);
   }
   return node;
-}
-
-/** 浅校验 content：JSON.parse 后必须是块数组（shared `isBlockArray`：非 null 对象数组） */
-function parseBlockContent(content: string): unknown[] {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(content);
-  } catch {
-    throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
-  }
-  if (!isBlockArray(parsed)) {
-    throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
-  }
-  return parsed;
 }
 
 /** 保存入参：`forceSnapshot` = 绕过节流（恢复前强压当前内容） */
