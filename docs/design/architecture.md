@@ -204,6 +204,17 @@ shared（纯类型/常量/工具，零 Node 依赖，可被 client 安全 tree-s
 - **练习工作区的单位是「一位预置作家」**（`project.json` 的 `author_id`）：作家由产品预置、不可新建；用户可改的只有**风格说明素材包**，它落 `data.db` 专属表（进三文件 ⇒ 备份 / 云端 / 导出 / 恢复自动继承）——**凡需随工作区搬运的用户内容都不落项目目录的散文件**。
 - **依赖方向不变**：`kind` 不新增包、不新增依赖边；`shared → db → tools → agent → server → desktop` 与 `client → shared` 保持原样。
 
+### 第二根轴：会话用途（`purpose`，2026-11 剧情推演引入）
+
+`kind` 回答「这个工作区是什么」，但**同一工作区里可以有不同的会话类型**——剧情推演就是小说工作区里的第二种会话：它要换内核提示词、要收窄工具面，但它与小说工作区共享同一套数据与端点。因此装配参数上多一个 `purpose`（`chat` / `deduction`），它与 `kind` **互不替代**：
+
+| 轴 | 取值 | 决定 |
+| :--- | :--- | :--- |
+| `kind`（工作区） | `novel` / `practice` | 注册哪些工具（按 `ToolDefinition.scope`）、用哪份内核提示词、哪些路由可达 |
+| `purpose`（会话） | `chat` / `deduction` | 在同 kind 已放行的集合里**再**收窄（推演下只留 AUTO 全量 + 提交工具）与换内核提示词 |
+
+**边界**：`purpose` **不得**扩成第四个 `ToolScope` 值（撞 shared 的三值断言与「小说工作区工具计数」名单）——它是装配参数，单个工具的可见性靠定义上的 `deductionExclusive` 标记，门控判据唯一 = `ToolContext.deduction` 是否存在（细节见 [`70-deduction.md`](./70-deduction.md) §3.2）。
+
 ## 为什么拆七包
 
 **核心原则：每个包只有一种理由变更。**

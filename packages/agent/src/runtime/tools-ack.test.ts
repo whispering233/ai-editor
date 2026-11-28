@@ -6,7 +6,7 @@
 //   （`run` 只有一个返回值，tools 层拆不开）
 // - **门控**：`deductionExclusive` 工具只在 `ToolContext.deduction` 注入时装配
 //   （普通聊天里 `submit_deduction_round` 根本不存在，见 docs/design/70-deduction.md §3.2）；
-//   推演会话还必须同时给 `purpose: "deduction"`（两者不一致即装配错误，见 K4 的 deduction-runtime.test）
+//   推演会话还必须同时给 `purpose: "deduction"`（两者不一致即装配错误，见 `deduction-runtime.test.ts`）
 //
 // 信封用注册表里的合成工具测（真实提交工具要真 db，而 agent 包不依赖 db）；
 // 门控用注册表里的真实工具测，不 mock。

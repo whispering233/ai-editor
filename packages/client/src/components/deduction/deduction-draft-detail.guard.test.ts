@@ -33,7 +33,7 @@ describe("副大纲详情的未保存守卫注册", () => {
   });
 });
 
-describe("提升的接线（K10）", () => {
+describe("提升的接线", () => {
   it("在途闸门：`promoting` 时早退（antd 的 loading 之外的笭二道；不发第二次请求）", () => {
     expect(SOURCE).toContain(
       "if (draft === null || promoting || readOnly || promoteBlocked !== null) return;",
