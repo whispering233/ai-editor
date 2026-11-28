@@ -9,6 +9,24 @@
 
 ## [Unreleased]
 
+### Added
+
+- **参考资料落库（AI 检索结果 → 参考资料页）**：`propose_create_reference` 的来源参数定名 `url`（原 `source`）；提案卡预览补「标题 / 分类 / 来源 / 标签 / 摘录首行」，并同时兼容 **live 载荷 `{name,data}`** 与 **历史只读卡的扁平参数**（`data.x ?? x`）；来源命中已有参考资料时，摘要追加「（该来源已存在《X》）」，**只告知不拦截**（同一来源允许不同摘录）。
+- **来源卡一键存为参考资料**：`web_search` / `fetch_content` 结果卡行尾图标按钮 = 一次判重读（`GET /entity/reference?url=`）+ 一次写入（正文 = 卡片摘要的段落块，无摘要只建条目）；命中则弹确认框「该来源已存在」；成功 `toast` + 数据变更信号，**不跳转**。**不做全文抓取入库**（全文仍归 AI 在对话里按需使用）。
+- **`GET /api/v1/entity/:type?url=`**：参考资料按来源筛选（仅 reference 生效、其他类型忽略、空串不过滤；两侧归一后精确相等，`total` 为过滤后总数）。
+- **提示词引导**：`propose_create_reference` 描述补「外部检索读到值得留存的素材时用它」（内核提示词不变）。
+
+### Changed
+
+- **单源收口**：纯文本→段落块（原 tools 私有）与来源归一回上移 shared（`plainTextToParagraphBlocks` / `normalizeSourceUrl`）；参考资料的缺省分类 `DEFAULT_REFERENCE_TYPE` 与提案预览摘录上限 `REFERENCE_EXCERPT_PREVIEW_CHARS` 同处 shared，列表 / 详情 / 来源卡 / 执行器四处不再各写 `"material"`。
+- **AI 写文档边界改为「不存在直接写文档的工具」**：章正文只读；参考资料可由提案**新建**（服务端按行拆块），已有正文不可改——`00-master-design.md` / `10-data-model.md` / `docs/api/tool-calling.md` / `README.md` 同步。
+- **文档结构**：删掉 `docs/db/schema.md` 里把 `data` 字段表拦腰截断的 blockquote（三层口径只留 `docs/design/10-data-model.md` 一处）。
+
+### Fixed
+
+- **参考资料提案的来源脏值**：`url` 为 `null` / 空串 / 纯空白时不再写入 `data.url`。
+- **提案卡分类整列缺失**：预览渲染只读顶层键，而实际值在 `args.data.*`。
+
 ## [v0.0.74] - 2026-11-28
 
 ### Added

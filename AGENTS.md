@@ -124,6 +124,9 @@
 - **工具行 = 每条 assistant 消息一条 `@ant-design/x` `ThoughtChain`**（`items` 顺序 = 调用顺序）：状态轴**只标进行中 / 失败**（成功回落序号，不整轮染绿）；**不用 x 的 `collapsible`**（它的折叠头是 `div onClick`，无键盘语义）——折叠头是我们自己的 `<button aria-expanded>` + 条件 `content`；来源卡片进**恒显的 `footer`**（不新增第二处挂载点），无卡片时不传 `footer`（空槽位白占一行高）。契约见 `DESIGN.md` `tool-row`。
 - **正文 markdown 流式口径单源 = `ChatPanel` 的 `MARKDOWN_STREAMING` / `MARKDOWN_DONE`**（`hasNextChunk` 跟随尾条流式 + `incompleteMarkdown: 'complete'`）；**不用 `streaming={true}` 布尔预设**（会一并打开 `typewriter` / `incremental`，与 delta 到达叠成双动画）。
 - 提案 UI：`PROPOSAL_TYPE_LABELS` 必须覆盖 `PROPOSAL_TOOLS` 全集；历史只读卡从 `toolCalls` 重建并按 `toolCallId` 与 live 去重，不新增表 / API。
+- **提案预览有两种 args 形状**：live 卡 = 服务端载荷 `{name, data:{…}}`，历史只读卡 = LLM 原始扁平参数；`TOOL_DISPLAY_SPECS` 的 `render` **必须两种都读**（`data.x ?? x`）——只按顶层键渲染曾让「分类」整列消失。预览是**展示投影**：服务端 preview 一旦给出就**整体替换**默认 `{type,args}`，因此它必须自带 `args`，且正文可只下发首行截断（执行仍用提案里的完整 `args`）。
+- **来源卡不是纯展示（2026-11）**：来源卡行尾「存为参考资料」= 一次判重 `GET /entity/reference?url=` + 一次写入（在途禁用、命中弹 `confirm`、`toast` + `notifyDataChanged`；**不跳转、不加常驻「已存」态**）；正文 = 摘要经 shared `plainTextToParagraphBlocks` 成块数组 JSON（**无摘要不发 `content`**，空串必 400），名称走 shared `truncate` 到 `MAX_ENTITY_NAME_CHARS`；**不要**复用「md → 块」那条隐藏 BlockNote 路径。
+- **参考资料落库的单源**：`plainTextToParagraphBlocks` / `normalizeSourceUrl` / `DEFAULT_REFERENCE_TYPE` / `REFERENCE_EXCERPT_PREVIEW_CHARS` 全在 shared，客户端与服务端不得各写一份；来源判重**没有** url 唯一约束、不建索引，口径 = `trim` → 去 `#fragment` → 去尾 `/`（顺序固定、**两侧都归一**），**只告知不拦截**（同一来源允许不同摘录）。
 - 推演标记提交基底必须用可见标记（`lib/deduction.ts` 的 `toggledDeductionNodes`）——拿 raw `config.deductionNodes` 回传会把失效 id 送回服务端，严格 400 会让该书标记操作永久锁死。
 - 写作面：工具条不得自任滚动容器（`sticky` 已是库 tooltip / 下拉的包含块）；高度链三处接通，中间不得用 `items-start` / `self-start` 截断（下游 `flex: 1` 拿不到剩余高度）。
 - 新增练习页 = 三处同改：`components/nav/nav-items.tsx` 项集 / `lib/workspace-route-guard.ts` 的练习首段常量 / 「练习区无回收站、无概览」前提。
