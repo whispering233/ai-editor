@@ -41,8 +41,11 @@ import { CREATE_TABLES_SQL } from "./tables.js";
  * v14 → v15（章正文历史快照，2026-11）：新增 `document_snapshots` 表 + owner 索引
  * （保存时压「被覆盖的旧内容」供误操作找回；纯 DDL 无数据搬移——旧项目没有历史快照，
  * migrations/015_document_snapshots.ts）。
+ * v15 → v16（剧情推演，2026-11）：新增 `deduction_sessions` / `deduction_rounds` /
+ * `deduction_drafts` 三表（推演沙盒的会话 / 轮次 / 副大纲；无外键无索引，纯 DDL 无数据搬移——
+ * 旧项目没有推演行，migrations/016_deduction.ts）。
  */
-export const SCHEMA_VERSION = 15; // +章正文历史快照表（015，纯 DDL）
+export const SCHEMA_VERSION = 16; // +剧情推演三表（016，纯 DDL）
 
 /**
  * 建表：执行全部 DDL（CREATE TABLE/INDEX IF NOT EXISTS，定义于 tables.ts），幂等，可重复调用。

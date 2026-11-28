@@ -132,7 +132,7 @@ describe("迁移 014（v13 → v14：码字日统计表）", () => {
       expect(tableNames(db)).not.toContain("writing_stats_daily"); // 前置：v13 结构无该表
 
       const { applied } = runMigrations(db, { dbPath: migratedPath });
-      expect(applied.map((m) => m.version)).toEqual([14, 15]); // v13 库补跑 014 码字日统计表 + 015 章正文历史快照表
+      expect(applied.map((m) => m.version)).toEqual([14, 15, 16]); // v13 库补跑 014 码字日统计表 + 015 快照表 + 016 推演三表
       expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
 
       expect(tableStructure(db, "writing_stats_daily")).toEqual(tableStructure(fresh, "writing_stats_daily"));
@@ -198,7 +198,7 @@ describe("迁移 014（v13 → v14：码字日统计表）", () => {
     expect(result.backups).toEqual([]);
     expect(active).toBe(db); // 连接原样（未重建）
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(15);
+    expect(SCHEMA_VERSION).toBe(16);
     expect(readOutlineFile(dir)).toEqual(outlineBefore); // 大纲未被重置
     expect(readdirSync(dir).filter((f) => f.endsWith(".bak"))).toEqual([]);
  // 表已由建库路径就位（无需迁移参与）

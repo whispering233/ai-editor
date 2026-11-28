@@ -295,9 +295,9 @@ describe("迁移 008（v7 → v8：document_records 块文档表）", () => {
     setUserVersion(db, 7);
 
     const { applied } = runMigrations(db, { dbPath });
-    expect(applied.map((m) => m.version)).toEqual([8, 9, 10, 11, 12, 13, 14, 15]); // v8 建块文档表 + v9/v10 拆解两表与并发列 + v11 移除两表 + v12 练习两表 + v13 练习模型重建 + v14 码字日统计表 + v15 章正文历史快照表（链到 SCHEMA_VERSION）
+    expect(applied.map((m) => m.version)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16]); // v8 建块文档表 + v9/v10 拆解两表与并发列 + v11 移除两表 + v12 练习两表 + v13 练习模型重建 + v14 码字日统计表 + v15 章正文历史快照表 + v16 推演三表（链到 SCHEMA_VERSION）
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-    expect(getUserVersion(db)).toBe(15);
+    expect(getUserVersion(db)).toBe(16);
  // 新表已建且可用（直插 + 计数，验证列齐全）
     insertDocument(db, "ch-1");
     expect(countDocuments(db)).toBe(1);
@@ -355,6 +355,9 @@ describe("迁移 011（v10 → v11：移除拆解两表）", () => {
  // 新库只走 createTables（当前 DDL 已不含拆解两表）——结构即全新空库，对齐版本号不建任何表
     expect(tableNames(db)).toEqual(
       [
+        "deduction_drafts",
+        "deduction_rounds",
+        "deduction_sessions",
         "delta_records",
         "document_records",
         "document_snapshots",
