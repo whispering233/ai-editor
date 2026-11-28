@@ -12,7 +12,7 @@ import { Hono } from "hono";
 import { inPlaceholders } from "../sql-placeholders.js";
 import type { Db } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
-import { getDocumentTextLengths, getDocumentUpdatedAts } from "@whispering233/ai-editor-db";
+import { countsOf, getDocumentTextLengths, getDocumentUpdatedAts, getOutlineNodeCounts } from "@whispering233/ai-editor-db";
 import { getOutlinePathIds } from "@whispering233/ai-editor-db";
 import {
   createOutlineNode,
@@ -22,7 +22,7 @@ import {
   updateOutlineNodeInfo,
 } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode, OutlineFileTree, OutlineNode, OutlineNodeType, OutlineTree } from "@whispering233/ai-editor-shared";
-import { HOOK_RELATION_TYPES, mapOutlineFileToTree } from "@whispering233/ai-editor-shared";
+import { mapOutlineFileToTree } from "@whispering233/ai-editor-shared";
 import { nowIso } from "@whispering233/ai-editor-db";
 import {
   outlineCreateReqSchema,
@@ -140,36 +140,25 @@ outlineRoutes.get("/", (c) => {
  * 均为运行时计算，不写回数据（_health 同款口径）。
  */
 function attachMetadata(tree: OutlineTree, db: Db): void {
-  // 插值仅来自 ? 占位符构造（inPlaceholders / HOOK_RELATION_TYPES.map），值一律经绑定参数传入 ⇒ 无注入面
-  // pi-lens-ignore: sql-injection
-  const hookStmt = db.prepare(
-    `SELECT COUNT(*) AS c FROM relation_records
-     WHERE source_type = 'outline_node' AND source_id = ?
-       AND relation_type IN (${HOOK_RELATION_TYPES.map(() => "?").join(",")})
-       AND deleted_at IS NULL`,
-  );
-  const charStmt = db.prepare(
-    `SELECT COUNT(*) AS c FROM relation_records
-     WHERE target_type = 'outline_node' AND target_id = ? AND relation_type = 'appears_in'
-       AND deleted_at IS NULL`,
-  );
-  const deltaStmt = db.prepare(
-    `SELECT COUNT(*) AS c FROM delta_records WHERE node_id = ? AND deleted_at IS NULL`,
-  );
- // 先收全部章 id（含存量直挂章），一次批量取正文长度
+ // 一次收全节点 id（章的正文长度另用批量接口取），三组计数 = 三条 GROUP BY（不再逐节点点查）
+  const nodeIds: string[] = [];
   const chapterIds: string[] = [];
-  const collectChapters = (node: OutlineNode): void => {
+  const collect = (node: OutlineNode): void => {
+    nodeIds.push(node.id);
     if (node.type === "chapter") chapterIds.push(node.id);
-    for (const child of (node as { children?: OutlineNode[] }).children ?? []) collectChapters(child);
+    for (const child of (node as { children?: OutlineNode[] }).children ?? []) collect(child);
   };
-  for (const vol of tree.children) collectChapters(vol);
+  for (const vol of tree.children) collect(vol);
+  const counts = getOutlineNodeCounts(db, nodeIds);
   const textLengths = getDocumentTextLengths(db, "chapter", chapterIds);
   const documentUpdatedAts = getDocumentUpdatedAts(db, "chapter", chapterIds);
   const visit = (node: OutlineNode): void => {
-    const metadata: NonNullable<OutlineNode["metadata"]> = {};
-    metadata.hookCount = (hookStmt.get(node.id, ...HOOK_RELATION_TYPES) as { c: number }).c;
-    metadata.charCount = (charStmt.get(node.id) as { c: number }).c;
-    metadata.deltaCount = (deltaStmt.get(node.id) as { c: number }).c;
+    const c = countsOf(counts, node.id);
+    const metadata: NonNullable<OutlineNode["metadata"]> = {
+      hookCount: c.hookCount,
+      charCount: c.charCount,
+      deltaCount: c.deltaCount,
+    };
     if (node.type === "chapter") {
       metadata.textLength = textLengths.get(node.id) ?? 0;
       const documentUpdatedAt = documentUpdatedAts.get(node.id);
