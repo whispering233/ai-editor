@@ -9,7 +9,7 @@
 // ③ 起点四种失败（不存在 / 已软删 / 祖先软删 / 不是章）+ `draft` 两种失败（不存在 404 / 章不属于 400）
 // ④ 详情含轮次（升序、`parentCandidateId` 成树、`params` 原样回显）⑤ 列表 `roundCount`
 // ⑥ 改名（推进 `updatedAt`、空对象幂等、空名 400）⑦ 删除（连同轮次、不级联 draft、重复删 404）
-// ⑧ select（成功 / 非末轮 400 / 候选不属于该轮 400 / 跨推演 404）。
+// ⑧ select（成功 / 非末轮 400 / 候选不属于该轮 400 / 跨推演的轮次 id 400）。
 //
 // 轮次一律用 K2 的查询函数直接写（`insertDeductionRound`）——不经 chat 链路（那属 K5b）。
 import { mkdtempSync, rmSync } from "node:fs";
@@ -177,7 +177,7 @@ async function api<T = unknown>(
 
 /** 键集断言（与文档字段名逐字对齐；顺序无关） */
 function expectKeys(actual: object, expected: string[], note?: string): void {
-  expect(Object.keys(actual).sort(), note).toEqual(expected);
+  expect(Object.keys(actual).sort(), note).toEqual([...expected].sort());
 }
 
 const SESSIONS_PATH = "/api/v1/deduction/sessions";
@@ -417,7 +417,7 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
 });
 
 describe("POST /deduction/sessions/:id/select", () => {
-  it("末轮可改选中（同轮多次取最后一次）；非末轮 400；候选不属于该轮 400；跨推演 404", async () => {
+  it("末轮可改选中（同轮多次取最后一次）；非末轮 400；候选不属于该轮 400；跨推演的轮次 id 400", async () => {
     const h = await startNovelWorkspace();
     const session = await createSession(h, { name: "选中", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const root = seedRound(h, session.id);
@@ -459,15 +459,15 @@ describe("POST /deduction/sessions/:id/select", () => {
     expect(foreignCandidate.status).toBe(400);
     expect(foreignCandidate.error?.code).toBe("VALIDATION_ERROR");
 
-    // 跨推演：另一个推演的轮次 id → 404（按 id 取不到 = 资源不存在）
+    // 跨推演：另一个推演的轮次 id → 400（推演存在，坏的是请求里的 round_id）
     const other = await createSession(h, { name: "另一个推演", anchor: { kind: "outline", chapter_id: "ch-2" } });
     const otherRound = seedRound(h, other.id);
     const crossSession = await api(h, "POST", selectPath(session.id), {
       round_id: otherRound.id,
       candidate_id: otherRound.candidateIds[0]!,
     });
-    expect(crossSession.status).toBe(404);
-    expect(crossSession.error?.code).toBe("DEDUCTION_SESSION_NOT_FOUND");
+    expect(crossSession.status).toBe(400);
+    expect(crossSession.error?.code).toBe("VALIDATION_ERROR");
 
     const missingSession = await api(h, "POST", selectPath("dd-404"), {
       round_id: child.id,

@@ -139,9 +139,19 @@ function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): vo
 }
 
 // GET /api/v1/deduction/sessions —— 全部推演（按 updatedAt 倒序；起点已失效的照常列出）
+//
+// 坏行（`anchor` 不是 JSON 对象）**跳过 + 记日志**，不让一行坏数据打挂整个列表
+// （同 `consistency.ts` 对坏 outline.json 的处置）；详情端点仍显式 500 —— 直接要它就不能编假值。
 deductionRoutes.get("/sessions", (c) => {
   const project = requireDeductionWorkspace();
-  const sessions = listDeductionSessions(project.db).map((row) => toSession(row, countRounds(project, row.id)));
+  const sessions = listDeductionSessions(project.db).flatMap((row) => {
+    try {
+      return [toSession(row, countRounds(project, row.id))];
+    } catch (err) {
+      console.error("[deduction] 推演行损坏，已从列表跳过:", row.id, err);
+      return [];
+    }
+  });
   return okParsed(c, deductionSessionsResSchema, { sessions }, "sessions");
 });
 
@@ -198,9 +208,10 @@ deductionRoutes.post("/sessions/:id/select", async (c) => {
   const data = await parseJsonBody(c, deductionSelectReqSchema);
   const rounds = listDeductionRounds(project.db, id);
   const round = rounds.find((candidate) => candidate.id === data.round_id);
-  // 轮次不属于本推演（含「轮次不存在」）→ 404：按 id 取不到就是资源不存在，与 400 语义分开
+  // 轮次不属于本推演（含「轮次不存在」）→ **400**：推演本身存在，坏的是请求里的 round_id，
+  // 属参数语义错误（借用 404 SESSION_NOT_FOUND 会让「推演不存在」与「轮次不存在」混成同一码）
   if (round === undefined) {
-    throw new HttpError(404, "DEDUCTION_SESSION_NOT_FOUND", `推演轮次不存在: ${data.round_id}`);
+    throw new HttpError(400, "VALIDATION_ERROR", `推演轮次不属于该推演: ${data.round_id}`);
   }
   // 末轮判定（唯一判据）：**没有其它轮次的 parentCandidateId 指向本轮的候选** ⇒ 本轮无下游。
   // 改非末轮的选中会让已存在的下游轮次变成树上不可达的分支（面包屑只走选中路径）⇒ 400。
