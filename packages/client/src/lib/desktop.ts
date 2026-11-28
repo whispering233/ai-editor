@@ -18,6 +18,17 @@ export interface ZoomState {
   atDefault: boolean;
 }
 
+/** 「关于」环境数据（与主进程 `about-info.ts` / preload 的 `AboutInfo` 同形；三处只能各自声明） */
+export interface AboutInfo {
+  /** 裸 semver（与菜单里 disabled 版本行同源） */
+  appVersion: string;
+  electron: string;
+  chromium: string;
+  node: string;
+  libraryRoot: string;
+  logFile: string;
+}
+
 export interface DesktopBridge {
   /** 弹原生目录选择框；返回选中路径，用户取消返回 null */
   pickDirectory(): Promise<string | null>;
@@ -34,6 +45,10 @@ export interface DesktopBridge {
   /** 关窗前落盘（`50-desktop.md` §1.1）：主进程拦 close 后调一次 handler，返回值即回执（`true` = 落盘成功）。
    * 返回注销函数 */
   onFlushRequest(handler: () => Promise<boolean>): () => void;
+  /** 「关于」环境数据（`50-desktop.md` §4.2）：Electron / Chromium / Node 版本 + 书库位置 + 日志路径 */
+  getAboutInfo(): Promise<AboutInfo>;
+  /** 菜单「帮助 → 关于」的推送（只桌面形态有）；返回注销函数（同 `onZoomChanged`） */
+  onOpenAbout(handler: () => void): () => void;
 }
 
 declare global {

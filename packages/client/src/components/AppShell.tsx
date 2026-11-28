@@ -16,6 +16,8 @@ import { useCloudStore } from "../stores/cloud";
 import { useProjectStore } from "../stores/project";
 import { useSaveArchive } from "../hooks/use-save-archive";
 import { useZoomNotice } from "../hooks/use-zoom-notice";
+import { useAboutRequest } from "../hooks/use-about-request";
+import { RELEASE_NOTES } from "../lib/release-notes";
 import { useUiStore } from "../stores/ui";
 import { cn } from "../lib/utils";
 import { desktopBridge } from "../lib/desktop";
@@ -23,6 +25,7 @@ import { flushSucceeded } from "../lib/desktop-flush";
 import { panelShortcutFor } from "../lib/panel-shortcuts";
 import { triggerSaveShortcut } from "../lib/save-shortcut";
 import { ChatPanel } from "./chat/ChatPanel";
+import { AboutDialog } from "./about-dialog";
 import { FeedbackHost } from "./feedback/FeedbackHost";
 import { CloudConflictDialog } from "./settings/cloud-conflict-dialog";
 import { CloudPullConfirm } from "./settings/cloud-pull-confirm";
@@ -58,6 +61,9 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
 
   // 界面缩放的变化提示（`50-desktop.md` §4.1「可见性」）：三个入口都经主进程推送落到这里
   useZoomNotice();
+
+  // 「帮助 → 关于」（`50-desktop.md` §4.2）：订阅主进程推送；浏览器形态没有这条通道（永不打开）
+  const about = useAboutRequest();
 
   // 整栏快捷键（卡 L2，DESIGN.md §Layout「三栏」）：仅桌面 + 非专注模式注册；
   // 可编辑区不抢键（块编辑器 Mod+B 保持加粗），口径与判定同在 lib/panel-shortcuts
@@ -188,6 +194,14 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
       <CloudPullConfirm />
       <CloudConflictDialog />
       <CloudStaleBackupDialog />
+      {/* 「帮助 → 关于」（`50-desktop.md` §4.2）：内容 = 构建期注入的更新要点 + preload 的环境数据 */}
+      <AboutDialog
+        open={about.open}
+        onOpenChange={about.setOpen}
+        notes={RELEASE_NOTES}
+        info={about.info}
+        infoError={about.infoError}
+      />
       <FeedbackHost />
     </div>
   );
