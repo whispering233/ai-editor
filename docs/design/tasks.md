@@ -13,7 +13,7 @@
 - 单包测试 filter 必须与 `package.json` 的 `name` 逐字一致（服务端 = `@whispering233/ai-editor-server`）。
 - 每卡完成判据统一为：`git log` 含新 commit + `git status` 干净 + 卡面「验证」栏命令全绿。
 
-**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）。
+**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层。
 
 | # | 卡片 | 依赖 | 身份 |
 | :--- | :--- | :--- | :--- |
@@ -21,7 +21,7 @@
 | 2 | 注释：清悬空从句（全仓 33 行） ✅ | — | 纯文本 |
 | 3 | 备份条目投影单源（含 client 类型与契约声明） ✅ | — | 跨包类型 |
 | 4 | 响应自检与覆盖失败守卫单源 | 7 | 骨架消重 |
-| 5 | 收编 `db.prepare`：purge 守卫 + tools 幂等查询 | — | 纯搬移 |
+| 5 | 收编 `db.prepare`：purge 守卫 + tools 幂等查询 ✅ | — | 纯搬移 |
 | 6 | 收编 `db.prepare`：大纲 metadata 统计改批量 | — | 含查询形态变更 |
 | 7 | `middleware/project.ts` 正名拆分 | — | 结构前置 |
 | 8 | `migratePromptToAgents` 移出备份模块 | 7 | 循环依赖规避 |
@@ -35,12 +35,6 @@
 
 - **范围**：`middleware/error.ts` 加 `okParsed(c, schema, payload, label)`（自检失败仍 500 `INTERNAL_ERROR`，文案逐字保留差异）；`chat.ts:779/787/810/818` 与 `routes/project.ts:343` 五处改调用。`project-context`（卡 7 后）加覆盖失败守卫，`routes/project.ts:681/931/273` 三处改调用（仍 rethrow，不改状态码）。
 - **验证**：`pnpm typecheck`、`pnpm --filter @whispering233/ai-editor-server test`（chat / project restore+import / smoke）。
-
-### 5. 收编 `db.prepare`：purge 守卫 + tools 幂等查询
-
-- **范围**：`routes/trash.ts:119` 的 `deleted_at` 守卫 → `db/queries/trash.ts`；`tools/executor/hook.ts:67`（`findExistingLifecycleRelation`）、`:84`（`findExistingStatusDeltaId`）→ `db/queries/hook.ts`，并复用 db 已有的 changes JSON 防御解析（`db/queries/delta.ts` 的 `parseChanges`，需导出）。
-- **判据**：SQL 语义逐字等价（含 `deleted_at IS NULL` 与 `ORDER BY "order" DESC`）；tools 侧不再直接 `.prepare(`。
-- **验证**：`pnpm -r build` → `pnpm typecheck` → `pnpm --filter @whispering233/ai-editor-server test`、`pnpm --filter @whispering233/ai-editor-tools test`。
 
 ### 6. 收编 `db.prepare`：大纲 metadata 统计
 

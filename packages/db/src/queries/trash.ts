@@ -123,6 +123,23 @@ export function purgeEntity(db: Db, type: EntityType, id: string): true | null {
   });
 }
 
+/** purge 前置守卫的三态（**查询在 db 层，HTTP 语义在路由层**：missing → 404、active → 400） */
+export type EntityPurgeState = "missing" | "active" | "deleted";
+
+/**
+ * purge 前的实体状态查询（未软删对象拒绝物理清除，防误调把未进回收站的数据删掉）。
+ * 与 outline purge 路由的 isSoftDeleted 拦截同构——本层只报状态，不抛错。
+ */
+export function getEntityPurgeState(db: Db, type: EntityType, id: string): EntityPurgeState {
+  const row = queryDb(db)
+    .select({ deletedAt: entities.deleted_at })
+    .from(entities)
+    .where(and(eq(entities.id, id), eq(entities.type, type)))
+    .get();
+  if (row === undefined) return "missing";
+  return row.deletedAt === null ? "active" : "deleted";
+}
+
 /**
  * 级联还原子树关联的 relation/delta（全部还原，不因另一端仍软删而跳过；
  * 自 server/routes/outline.ts 下沉，参数与 SQL 语义不变）：

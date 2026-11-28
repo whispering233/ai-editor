@@ -7,7 +7,7 @@
 // purge 语义拦截（两侧同构）：未软删对象拒绝 purge——仅用于回收站清理。
 import { Hono } from "hono";
 import { cascadePurge, cascadeRestore, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
-import { listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
+import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
@@ -113,15 +113,13 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
   const id = c.req.param("id");
- // 存在性 + 软删状态检查（原始 SQL：路由守卫，S4.1 purgeEntity 明确不校验「必须已软删」，
- // outline purge 的 isSoftDeleted 同构——db 层只保证原子物理清除）
-  const row = project.db
-    .prepare("SELECT deleted_at FROM entities WHERE id = ? AND type = ?")
-    .get(id, type) as { deleted_at: string | null } | undefined;
-  if (row === undefined) {
+ // 存在性 + 软删状态检查（查询在 db 层 = getEntityPurgeState，HTTP 语义留在本层：
+ // purgeEntity 明确不校验「必须已软删」，outline purge 的 isSoftDeleted 同构）
+  const purgeState = getEntityPurgeState(project.db, type, id);
+  if (purgeState === "missing") {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在: ${id}`);
   }
-  if (row.deleted_at === null) {
+  if (purgeState === "active") {
     throw new HttpError(400, "VALIDATION_ERROR", `实体未软删，purge 仅用于回收站清理: ${id}`);
   }
   if (purgeEntity(project.db, type, id) === null) {
