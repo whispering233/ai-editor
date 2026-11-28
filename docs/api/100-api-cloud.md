@@ -159,12 +159,12 @@
 
 1. 定位云端书目录：`cloud.json` 缓存 `dirName` 走快路径 → `PROPFIND` 404 时回退扫描根目录、按目录名后缀 `-<projectId>` 匹配并修正缓存；目录不存在 → `MKCOL` 幂等创建
 2. 清理遗留 `.tmp-*` → 列目录取 head → **冲突检测**（head 存在且 ≠ `lastPushedFileName` → 无 `force` 时 409 `CLOUD_CONFLICT`）
-3. **体积检查**：zip > 500MB（云盘单文件上限）→ 400 `CLOUD_BACKUP_TOO_LARGE`（不等服务器回 413）
+3. **体积检查**：zip > `MAX_CLOUD_FILE_BYTES`（云盘单文件上限）→ 400 `CLOUD_BACKUP_TOO_LARGE`（不等服务器回 413）
 4. `PUT` 到 `.tmp-<正式文件名>` → `MOVE` 成正式名（**正式名下永远是完整包**）；`MOVE` 带 **`Overwrite: T`**——
    **同一份重推幂等覆盖**（用户连点、上次清理失败再推，否则目标已存在会 412 卡死）；跨机器同名冲突由 head 判定拦在前面，
    不靠 `MOVE` 412 兜底
 5. 更新 `lastPushedFileName` / `lastSeenHeadFileName` / `lastSyncAt` / `lastSeenCloudFiles`（会话条目基线 `baseEntries` 自 2026-09 起停写——会话不再进包）
-6. **保留策略**：只保留最近 5 份 + **带用户标签的永不清理** + 只删「能解析出时间戳」的份（`.tmp-` 垃圾由第 2 步清理，不属保留策略）；**只在推送成功后执行**，清理失败不阻塞推送
+6. **保留策略**：只保留最近 `MAX_CLOUD_BACKUPS` 份 + **带用户标签的永不清理** + 只删「能解析出时间戳」的份（`.tmp-` 垃圾由第 2 步清理，不属保留策略）；**只在推送成功后执行**，清理失败不阻塞推送
 
 **错误码**：409 `NO_PROJECT_OPEN` / `CLOUD_NOT_CONFIGURED` / `CLOUD_CONFLICT`、404 `VALIDATION_ERROR`（本地备份不存在 / 本机没有任何可推送的备份——**先于任何网络动作**）、400 `VALIDATION_ERROR` / `CLOUD_BACKUP_TOO_LARGE`、502 `CLOUD_AUTH_FAILED` / `CLOUD_UNREACHABLE` / `CLOUD_QUOTA_EXCEEDED`。
 

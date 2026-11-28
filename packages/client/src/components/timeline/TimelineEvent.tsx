@@ -26,6 +26,7 @@ import { DropIndicator } from "../ui/drop-indicator";
 import { eventDescription, eventTagsOf } from "../../lib/timeline";
 import { useSaveShortcut } from "../../lib/save-shortcut";
 import { cn } from "../../lib/utils";
+import { MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 
 /** 事件行拖拽回调（容器统一装配：dragstart/dragover/drop 需结合拖拽来源与落点行判定） */
 export interface EventDragHandlers {
@@ -189,7 +190,7 @@ export function TimelineEvent({
                 }
               }}
               onBlur={() => void commitEdit()}
-              maxLength={100}
+              maxLength={MAX_ENTITY_NAME_CHARS}
               aria-label="事件名称"
             />
           ) : (

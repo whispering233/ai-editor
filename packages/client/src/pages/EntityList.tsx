@@ -19,7 +19,7 @@
 // 软删：服务端默认过滤；回收站入口 #/trash 由 S4 卡实现，本卡不提供入口
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { ENTITY_TYPE_LABELS, ENTITY_TYPES } from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { EntitySummary, EntityType } from "@whispering233/ai-editor-shared";
 import { Alert, Button, Input, Pagination, Select, Skeleton, Typography } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
@@ -333,7 +333,7 @@ export default function EntityList({ type }: { type: string }) {
                   if (e.key === "Escape") cancelCreateRow();
                 }}
                 placeholder="名称"
-                maxLength={100}
+                maxLength={MAX_ENTITY_NAME_CHARS}
                 disabled={createSubmitting}
                 autoFocus
                 aria-label="名称"

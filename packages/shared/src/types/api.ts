@@ -6,11 +6,11 @@
 // zod 版本：^4（注意 v4 API：z.record 必须两参、z.enum 接受 readonly 数组）
 
 import { z } from "zod";
-import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT } from "../constants/entity.js";
+import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "../constants/entity.js";
 import { normalizeRelationType, relationTypeSyntaxError } from "../utils/relation-type.js";
 import { NOVEL_TXT_LAYOUTS } from "../utils/novel-export.js";
 import { HOOK_STATUSES, PAYOFF_TIMING } from "../constants/hook.js";
-import { CONFLICT_LEVELS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, OUTLINE_STATUS } from "../constants/outline.js";
+import { CONFLICT_LEVELS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, OUTLINE_STATUS } from "../constants/outline.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
 import {
@@ -542,7 +542,7 @@ export const entityDetailResSchema = z.object({
 // POST /api/v1/entity/:type（Req：name 必填 1-100；data 宽松 record，按 type 的精确 schema 见 ENTITY_DATA_SCHEMAS）
 export const entityCreateReqSchema = z
   .object({
-    name: z.string().min(1).max(100),
+    name: z.string().min(1).max(MAX_ENTITY_NAME_CHARS),
     data: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
@@ -558,7 +558,7 @@ export const entityCreateResSchema = z.object({
 // PUT /api/v1/entity/:type/:id（partial update：仅合并传入的 data 字段）
 export const entityUpdateReqSchema = z
   .object({
-    name: z.string().min(1).max(100).optional(),
+    name: z.string().min(1).max(MAX_ENTITY_NAME_CHARS).optional(),
     data: z.record(z.string(), z.unknown()).optional(),
   })
   .strict();
@@ -840,7 +840,7 @@ export const outlineGetQuerySchema = z.object({
 export const outlineCreateReqSchema = z
   .object({
     type: z.enum(["volume", "chapter", "scene"]),
-    title: z.string().min(1).max(200),
+    title: z.string().min(1).max(MAX_NODE_TITLE_CHARS),
     parent_id: z.string(), // volume→root；chapter→volume（章只挂卷，2026-09）；scene→必须 chapter
     summary: z.string().optional(),
     data: z.record(z.string(), z.unknown()).optional(), // 节点结构化信息（宽松 record，按层级 schema 精校验）
@@ -858,7 +858,7 @@ export const outlineCreateResSchema = z.object({
 // PUT /api/v1/outline/:nodeId
 export const outlineUpdateReqSchema = z
   .object({
-    title: z.string().min(1).max(200).optional(),
+    title: z.string().min(1).max(MAX_NODE_TITLE_CHARS).optional(),
     summary: z.string().optional(),
     data: z.record(z.string(), z.unknown()).optional(), // 部分合并（按层级 schema 精校验）
   })

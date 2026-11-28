@@ -26,7 +26,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Input, Select } from "antd";
 import { OrderedListOutlined } from "@ant-design/icons";
-import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
+import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -664,7 +664,7 @@ export default function Timeline() {
                 value={tpName}
                 onChange={(e) => setTpName(e.target.value)}
                 placeholder="如：第二天黄昏"
-                maxLength={100}
+                maxLength={MAX_ENTITY_NAME_CHARS}
                 autoFocus
               />
             </div>
@@ -704,7 +704,7 @@ export default function Timeline() {
                 value={createForm.name}
                 onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="如：主角踏入宗门"
-                maxLength={100}
+                maxLength={MAX_ENTITY_NAME_CHARS}
               />
             </div>
             <div>

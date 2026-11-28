@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  MAX_CLOUD_BACKUPS,
   parseBackupFileName,
   toBackupEntry,
   type CloudBackupEntry,
@@ -28,9 +29,6 @@ import { createWebdavClient, type DavEntry, type WebdavClient } from "./webdav.j
 
 /** 云盘单文件上限（实测口径：坚果云 WebDAV 500MB，见设计文档 §2 限制表） */
 export const MAX_CLOUD_FILE_BYTES = 500 * 1024 * 1024;
-
-/** 云端保留份数（**不带标签**的份；带标签的永不清理） */
-export const MAX_CLOUD_BACKUPS = 5;
 
 /** 上传中/中断遗留的临时文件名前缀（正式名与保留策略都不认它们；推送前清理） */
 export const CLOUD_TMP_PREFIX = ".tmp-";

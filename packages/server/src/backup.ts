@@ -87,7 +87,7 @@ function assertNotCredential(label: string): void {
 }
 
 /** 解压总字节预算（200MB，zip 炸弹防御——与 import 同款，restore 复用） */
-const MAX_UNZIP_BUDGET = 200 * 1024 * 1024;
+export const MAX_UNZIP_BUDGET = 200 * 1024 * 1024;
 
 /**
  * mtime 变更判定容差（毫秒）：备份管道内 wal_checkpoint 会把 WAL 合并回 data.db 主文件，

@@ -36,7 +36,7 @@ import {
   SearchOutlined,
   UpOutlined,
 } from "@ant-design/icons";
-import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
+import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import { RowContextMenu } from "./row-context-menu";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
@@ -686,7 +686,7 @@ export function SettingRail({
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
         onBlur={onBlur}
-        maxLength={100}
+        maxLength={MAX_ENTITY_NAME_CHARS}
         placeholder={placeholder}
       />
     );

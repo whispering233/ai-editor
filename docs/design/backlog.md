@@ -682,10 +682,6 @@
 - **错误码没有机器可读的 HTTP 状态映射**
   - 现状：`shared/types/api.ts:46-74` 的 `ERROR_CODES` 逐码用**注释**写状态（`// 400 …` / `// 409 …`），实际状态码在抛错处手写；注释与代码天然会漂移。
   - 触发条件：下次批量整理错误码时（与已登记的 `PROJECT_ALREADY_EXISTS` 不在 shared 联合一条合并处理）；最小修法 = shared 加 `ERROR_STATUS: Record<ApiErrorCode, ContentfulStatusCode>` 表 + 抛错处 `new HttpError(ERROR_STATUS[code], code, msg)`。
-- **合同文档复述尺寸 / 保留类常量值**（违反「数值单源」）
-  - 现状：`api/10-api-project.md:382,408`（50MB）、`:410`（200MB）、`api/100-api-cloud.md:162` 与 `design/40-cloud-sync.md:49,257,333`（500MB）、`api/100-api-cloud.md:167` 与 `design/40-cloud-sync.md:241`（5 份）、`design/40-cloud-sync.md:48,180,200,212`（2 小时）、`design/10-data-model.md:132` 与 `api/20-api-backup.md:17`（20 份）。其中导入包上限（`routes/project.ts` 的 `MAX_IMPORT_SIZE`）与解压预算（`backup.ts` 的 `MAX_UNZIP_BUDGET`、`MAX_CLOUD_FILE_BYTES` 等）**是模块私有、未导出**，所以文档无法引用常量名。
-  - 与 `## 发布前审计登记` 里「REST 校验范围契约镜像（有意保留）」不同：那条只免**校验范围**，不含失控保护 / 限额类常量。
-  - 触发条件：改任一直限值时；最小修法 = 先导出两个私有常量，再把散文里的数字换成常量名（值只在定义处出现）。
 - **`PUT /api/v1/cloud/config` 空 body / 坏 JSON 返回 500**
   - 现状：`routes/cloud.ts:147` 是唯一**裸** `c.req.json()`（无 `.catch`，行号随重构浮动）⇒ 空 body 让 Hono 抛 `SyntaxError`，落到 `errorHandler` 兜底成 500 `INTERNAL_ERROR`；而同端点契约写的是「字段全部可选；缺省 = 不修改」。其余路由级 JSON 读已收编到 `src/json-body.ts` 的 `parseJsonBody`（空 body → 400），只剩 `POST /project/backup/restore` 与 `POST /rename` 两处各自 `.catch(() => null)` + 手写字段探测。
   - 触发条件：改该端点入参时；最小修法 = 先定「空 body = 无修改（200）」还是「400」，再按口径改（会同时改错误码，属对外行为变更，需单独一卡）。
@@ -699,6 +695,11 @@
   - 现状：`tsc` 的 `noUnusedLocals` / `noUnusedParameters` 已覆盖局部未用变量与 import；缺的三类是导出零引用、依赖未用、文件未用。`knip` 是唯一同时覆盖三者的在维护工具（`ts-prune` / `unimported` / `ts-unused-exports` 已被官方标注归档或不支持 workspace）。
   - 已知代价：`*.test.ts` 是 entry ⇒ **仅被测试引用的导出不会报**（本轮死导出全是人工发现的）；必须先 `pnpm -r build`；首扫结果只能当候选清单，不能当待删清单。
   - 触发条件：需要系统性扫未用依赖 / 未用文件时；最小修法 = 根 devDependencies 加 `knip`（dev-only），配 workspace 后首扫人工过一遍。
+- **大纲 `summary` 服务端无长度上限（2026-11 数值治理时发现）**
+  - 现状：前端 `OutlineDetail` 的摘要把守 `maxLength={MAX_NODE_SUMMARY_CHARS}`（200），但 `shared/types/api.ts` 的 `outlineCreateReqSchema` / `outlineUpdateReqSchema` 对 `summary` **没有任何长度约束** ⇒ 绕过前端（直连 API / AI 提案 / 导入）可写入任意长摘要。标题（`MAX_NODE_TITLE_CHARS`）两侧都管，摘要只在前端管。
+  - 为什么本轮没补：补 `.max()` 会把「原本 200 接受」变成 400，属对外行为变更（本轮口径 = 行为不变）。
+  - 触发条件：下次动大纲入参校验时；最小修法 = zod 两侧各加 `.max(MAX_NODE_SUMMARY_CHARS)` + 同步 `docs/api/60-api-outline.md` 的字段范围 + 补一条 400 用例。
+
 - **本轮评估后判定「不做」的三项（勿再当待办）**
   - **404 文案统一**（31 处「X 不存在: id」模板）：文案进 `docs/api/error-code.md` 与前端断言，统一措辞会动契约，收益只是少几行 `throw`。
   - **通用 CRUD 工厂**（entity / relation / outline 三套 create+update 同骨架）：会把 `belongs_to` 防环、reference 双写、JSON 文件版本戳这类业务守卫挤出主干，可读性与调试成本上升。

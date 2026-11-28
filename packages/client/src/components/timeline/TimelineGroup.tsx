@@ -25,6 +25,7 @@ import { DropIndicator } from "../ui/drop-indicator";
 import { cn } from "../../lib/utils";
 import { useSaveShortcut } from "../../lib/save-shortcut";
 import { TimelineEvent, type EventDragHandlers } from "./TimelineEvent";
+import { MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 
 /** 拖拽来源（G2 双轨：时间点整组 / 事件单条；容器协调用，经 dataTransfer + ref 双通道） */
 export type TimelineDragSource = { kind: "timepoint"; id: string } | { kind: "event"; id: string };
@@ -240,7 +241,7 @@ export function TimelineGroupBlock({
                       }
                     }}
                     onBlur={() => void commitRename()}
-                    maxLength={100}
+                    maxLength={MAX_ENTITY_NAME_CHARS}
                     aria-label="时间点名称"
                   />
                 </div>

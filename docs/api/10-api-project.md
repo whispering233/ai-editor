@@ -379,7 +379,7 @@ layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALID
 
 ```typescript
 // Req: multipart/form-data
-//   file: zip 备份包（必填；大小上限 50MB，超限 400 VALIDATION_ERROR）
+//   file: zip 备份包（必填；大小上限 = 服务端常量 `MAX_IMPORT_SIZE`，超限 400 VALIDATION_ERROR）
 //   name: 书名（**可选**）。留空/不传 → 用备份内 project.json 的 name（备份是权威；
 //         备份文件名是 `<时间戳>-<自动|手动>-<设备>[-<标签>][-人物N-设定N-章N]`（后三段仅小说工作区），
 //         拿它当书名会把元信息写进目录名）。显式传入时严格校验：禁路径分隔符 / \、
@@ -405,9 +405,9 @@ layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALID
 3. **id 不匹配** → 导入为新工作区：目标 `<kind 目录>/<name>/` 冲突时**不再 409**——若前端已选择重命名（name 为新名）则无冲突；若保持原样（name 与已有工作区冲突）则**目录自动去重为 `<kind 目录>/<书名> (N)/`**（N 为最小正整数，project.json 内部 name 同步为去重名，维持「目录名 = 书名」不变式）。
 
 **校验顺序**（任一步失败即拒绝，不触发删库重建逻辑）：
-1. `content-length` 预检（> 50MB 快速拒绝，防超大请求先缓冲）+ `file.size` 复核
+1. `content-length` 预检（> `MAX_IMPORT_SIZE` 快速拒绝，防超大请求先缓冲）+ `file.size` 复核
 2. 书名校验（防路径逃逸）
-3. zip 解压（fflate Unzip 流式 + **解压总字节预算 200MB**——zip 炸弹防御；解析失败/零条目 → 400 `VALIDATION_ERROR`「不是有效的项目备份包」）
+3. zip 解压（fflate Unzip 流式 + **解压总字节预算 = `MAX_UNZIP_BUDGET`**——zip 炸弹防御；解析失败/零条目 → 400 `VALIDATION_ERROR`「不是有效的项目备份包」）
 4. **条目白名单**：接受 `PROJECT_EXPORT_FILE_NAMES` 三文件名 + 可选 `AGENTS.md` + `sessions/` 前缀条目（前缀开头且不含 `..` 路径段才接受；**存量旧包含 `sessions/**`，读取时接受并在搬入时忽略**；未知条目严格拒绝——逐名比对天然防 zip 路径穿越）；**历史包内的 `references/` 条目按未知条目拒绝**（开发阶段无真实用户，不做兼容）
 5. 三文件齐全（缺任一 → 400）；`AGENTS.md` 可选（存在则接受，不校验内容）
 6. `project.json`/`outline.json` 顶层契约（JSON 可解析 + id/name/schema_version；`{id:"root",type:"root",schema_version,children[]}`）

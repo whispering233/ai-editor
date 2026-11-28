@@ -482,7 +482,7 @@ projectRoutes.get("/export-novel-txt", (c) => {
 // ============ 导入与备份管理（B2.2） ============
 
 /** 上传大小上限（50MB；ora-4 复核保留——zip 含 data.db，正常项目远小于此） */
-const MAX_IMPORT_SIZE = 50 * 1024 * 1024;
+export const MAX_IMPORT_SIZE = 50 * 1024 * 1024;
 
 /** 书名为空/非法时的兜底名（后续会被 uniqueBookDir 去重成「导入的书籍 (2)」等） */
 const FALLBACK_IMPORT_NAME = "导入的书籍";

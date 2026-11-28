@@ -25,6 +25,8 @@ import {
   formatTimestamp,
   MAX_CHAPTER_RESULT_SUMMARY_CHARS,
   type OutlineNode,
+  MAX_NODE_SUMMARY_CHARS,
+  MAX_NODE_TITLE_CHARS,
 } from "@whispering233/ai-editor-shared";
 import {
   AimOutlined,
@@ -438,7 +440,7 @@ export default function OutlineDetail({
                   <Input
                     value={titleValue}
                     onChange={(e) => setTitleValue(e.target.value)}
-                    maxLength={200}
+                    maxLength={MAX_NODE_TITLE_CHARS}
                     placeholder={`${TYPE_LABEL[node.type]}标题`}
                   />
                 </div>
@@ -447,7 +449,7 @@ export default function OutlineDetail({
                   <Input.TextArea
                     value={summaryValue}
                     onChange={(e) => setSummaryValue(e.target.value)}
-                    maxLength={200}
+                    maxLength={MAX_NODE_SUMMARY_CHARS}
                     rows={3}
                     placeholder="一句话概括本节点内容（可选）"
                   />
