@@ -67,7 +67,7 @@ import {
   chatThinkingResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { getModelRuntime, getSettingsManager, resolveActiveSelection } from "../model-runtime.js";
 import { debugLog, isCategoryEnabled } from "../debug.js";
@@ -778,11 +778,7 @@ export const chatRoutes = createChatRoutes();
  * 转 500 INTERNAL_ERROR——不让 ZodError 冒泡（否则 errorHandler 按入参语义误报 400）。
  */
 function sessionsResponse(c: Context, sessions: unknown[]): Response {
-  try {
-    return c.json(ok(chatSessionsResSchema.parse({ sessions })));
-  } catch (err) {
-    throw new HttpError(500, "INTERNAL_ERROR", `sessions 响应不符合契约: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  return okParsed(c, chatSessionsResSchema, { sessions }, "sessions");
 }
 
 function messagesResponse(
@@ -792,34 +788,18 @@ function messagesResponse(
   usage: ChatUsage,
   contextUsage: ChatContextUsage | undefined,
 ): Response {
-  try {
-    return c.json(
-      ok(
-        chatMessagesResSchema.parse({
-          sessionId,
-          messages,
-          usage,
-          ...(contextUsage === undefined ? {} : { contextUsage }),
-        }),
-      ),
-    );
-  } catch (err) {
-    throw new HttpError(500, "INTERNAL_ERROR", `messages 响应不符合契约: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  return okParsed(
+    c,
+    chatMessagesResSchema,
+    { sessionId, messages, usage, ...(contextUsage === undefined ? {} : { contextUsage }) },
+    "messages",
+  );
 }
 
 function thinkingResponse(c: Context, thinking: string): Response {
-  try {
-    return c.json(ok(chatThinkingResSchema.parse({ thinking })));
-  } catch (err) {
-    throw new HttpError(500, "INTERNAL_ERROR", `thinking 响应不符合契约: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  return okParsed(c, chatThinkingResSchema, { thinking }, "thinking");
 }
 
 function sessionDeleteResponse(c: Context): Response {
-  try {
-    return c.json(ok(chatSessionDeleteResSchema.parse({ deleted: true })));
-  } catch (err) {
-    throw new HttpError(500, "INTERNAL_ERROR", `删除会话响应不符合契约: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  return okParsed(c, chatSessionDeleteResSchema, { deleted: true }, "删除会话");
 }

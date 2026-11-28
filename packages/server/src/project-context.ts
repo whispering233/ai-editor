@@ -95,6 +95,18 @@ export function requireCurrentProject(): ProjectContext {
 }
 
 /**
+ * 覆盖类入口（open / import / restore）失败后的单例自愈：连接已悬挂（`db.open === false`）时清空单例，
+ * 让后续请求走 `requireCurrentProject` → 409 NO_PROJECT_OPEN（语义化错误，而不是落到 500）。
+ * **始终 rethrow**——调用点写 `catch (err) { rethrowGuardingDanglingProject(err); }` 即结束，
+ * 不可能「清了单例但把错误吞掉」。
+ */
+export function rethrowGuardingDanglingProject(err: unknown): never {
+  const current = currentProject;
+  if (current !== null && !current.db.open) setCurrentProject(null);
+  throw err;
+}
+
+/**
  * data.db 打开 + schema 版本对齐的**唯一管道**（卡 2.8 收敛）：
  * 开机路径（detectProject）与显式 `POST /project/open` 共用，避免两条路径语义漂移。
  *

@@ -13,14 +13,14 @@
 - 单包测试 filter 必须与 `package.json` 的 `name` 逐字一致（服务端 = `@whispering233/ai-editor-server`）。
 - 每卡完成判据统一为：`git log` 含新 commit + `git status` 干净 + 卡面「验证」栏命令全绿。
 
-**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层 · 6 大纲 metadata 统计改三条 GROUP BY（不再逐节点点查）· 7 `middleware/project.ts` 正名拆成 `project-context.ts` + `origin-check.ts`。
+**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层 · 6 大纲 metadata 统计改三条 GROUP BY（不再逐节点点查）· 7 `middleware/project.ts` 正名拆成 `project-context.ts` + `origin-check.ts` · 4 响应自检 `okParsed`（5→1）与覆盖失败守卫 `rethrowGuardingDanglingProject`（3→1）。
 
 | # | 卡片 | 依赖 | 身份 |
 | :--- | :--- | :--- | :--- |
 | 1 | 删死实现（chat 注入字段 / 回收站本地查树） ✅ | — | 零风险 |
 | 2 | 注释：清悬空从句（全仓 33 行） ✅ | — | 纯文本 |
 | 3 | 备份条目投影单源（含 client 类型与契约声明） ✅ | — | 跨包类型 |
-| 4 | 响应自检与覆盖失败守卫单源 | 7 | 骨架消重 |
+| 4 | 响应自检与覆盖失败守卫单源 ✅ | 7 | 骨架消重 |
 | 5 | 收编 `db.prepare`：purge 守卫 + tools 幂等查询 ✅ | — | 纯搬移 |
 | 6 | 收编 `db.prepare`：大纲 metadata 统计改批量 ✅ | — | 含查询形态变更 |
 | 7 | `middleware/project.ts` 正名拆分 ✅ | — | 结构前置（已解锁 4 / 8） |
@@ -30,11 +30,6 @@
 | 11 | 数值单源 b：上限常量导出 + 云端保留份数与文档散文 | — | 跨包常量 |
 | 12 | API 前缀单源 | — | 机械 |
 | 13 | practice「单列写 + 版本戳」骨架收口 | — | 最低 ROI，排最后 |
-
-### 4. 响应自检与覆盖失败守卫单源
-
-- **范围**：`middleware/error.ts` 加 `okParsed(c, schema, payload, label)`（自检失败仍 500 `INTERNAL_ERROR`，文案逐字保留差异）；`chat.ts:779/787/810/818` 与 `routes/project.ts:343` 五处改调用。`project-context`（卡 7 后）加覆盖失败守卫，`routes/project.ts:681/931/273` 三处改调用（仍 rethrow，不改状态码）。
-- **验证**：`pnpm typecheck`、`pnpm --filter @whispering233/ai-editor-server test`（chat / project restore+import / smoke）。
 
 ### 8. `migratePromptToAgents` 移出备份模块
 

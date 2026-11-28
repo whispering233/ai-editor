@@ -64,7 +64,7 @@ import {
 } from "@whispering233/ai-editor-shared/schemas";
 import { assertBackupKindMatches, createBackupZip, listBackups, migratePromptToAgents, overwriteProjectFiles, renameBackup, restoreBackup, snapshotBookDir, validateBackupPackage, writeBackup, writeProjectFilesFromBackup } from "../backup.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, ok, okParsed } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
 import {
   closeProject,
@@ -72,6 +72,7 @@ import {
   initProject,
   openProjectDatabase,
   requireCurrentProject,
+  rethrowGuardingDanglingProject,
   setCurrentProject,
   type ProjectContext,
 } from "../project-context.js";
@@ -268,14 +269,9 @@ projectRoutes.post("/open", async (c) => {
       }),
     );
   } catch (err) {
- // open 失败恢复（oracle 审核建议 1 兜底）：正常情况下当前项目连接未被触碰（见上注释）；
- // 防御性检查——若旧项目连接已被关闭（如未来 openProjectDatabase 失败路径提前关连接），
- // 清空单例，后续业务请求走 requireCurrentProject → 409 NO_PROJECT_OPEN（语义化错误而非 500）
-    const prev = getCurrentProject();
-    if (prev !== null && !prev.db.open) {
-      setCurrentProject(null);
-    }
-    throw err;
+    // open 失败恢复（oracle 审核建议 1 兜底）：正常情况下当前项目连接未被触碰（见上注释）；
+    // 连接若已悬挂（openProjectDatabase 失败路径提前关了），清空单例让后续请求走 409
+    rethrowGuardingDanglingProject(err);
   }
 });
 
@@ -329,25 +325,9 @@ function listWorkspaceDir(kind: WorkspaceKind, root: string): ProjectListBook[] 
     .filter((b): b is ProjectListBook => b !== null);
 }
 
-/**
- * list 响应统一出口：经 projectListResSchema 自检后返回（oracle 审核建议 1——
- * 「类型对应 types/api.ts 的 Zod schema」）。
- *
- * **ZodError 处理取舍**：errorHandler 对 ZodError 统一转 400 VALIDATION_ERROR（路由入参校验语义）；
- * 但此处 parse 的是**服务端自检**（构造的响应是否符合）——失败是服务端 bug 而非客户端
- * 参数错误，直接让 ZodError 冒泡会误报 400。故 catch 后重新抛 HttpError(500, INTERNAL_ERROR)，
- * 保持「入参 ZodError → 400、服务端自检 ZodError → 500」的语义边界。
- */
+/** list 响应统一出口：经 projectListResSchema 自检（自检实现见 middleware/error.ts 的 okParsed） */
 function listResponse(c: Context, result: { rootPath: string; books: ProjectListBook[] }) {
-  try {
-    return c.json(ok(projectListResSchema.parse(result)));
-  } catch (err) {
-    throw new HttpError(
-      500,
-      "INTERNAL_ERROR",
-      `list 响应不符合${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
+  return okParsed(c, projectListResSchema, result, "list");
 }
 
 // POST /api/v1/project/close —— 关闭当前项目（释放数据库连接）
@@ -677,12 +657,9 @@ projectRoutes.post("/import", async (c) => {
           snapshotFileName: snapshot.fileName,
         });
       } catch (err) {
- // P1-2：覆盖失败——overwriteProjectFiles 已尝试恢复连接；重连失败时连接悬挂，
- // 此处清空单例（与 open 路由同款防御），后续请求 409 NO_PROJECT_OPEN 而非 500
-        if (getCurrentProject() !== null && !getCurrentProject()!.db.open) {
-          setCurrentProject(null);
-        }
-        throw err;
+        // P1-2：覆盖失败——overwriteProjectFiles 已尝试恢复连接；重连失败时连接悬挂，
+        // 清空单例（与 open 路由同款防御），后续请求 409 而非 500
+        rethrowGuardingDanglingProject(err);
       }
     } else {
  // 目标是书架其他书（未打开）：无连接，临时连接快照 + 文件层替换
@@ -927,12 +904,9 @@ projectRoutes.post("/backup/restore", async (c) => {
   try {
     return c.json(ok({ restored: true as const, ...restoreBackup(project, fileName) }));
   } catch (err) {
- // P1-2：restore 失败——overwriteProjectFiles 已尝试恢复连接；重连失败时连接悬挂，
- // 此处清空单例（与 open 路由同款防御），后续请求 409 NO_PROJECT_OPEN 而非 500
-    if (getCurrentProject() !== null && !getCurrentProject()!.db.open) {
-      setCurrentProject(null);
-    }
-    throw err;
+    // P1-2：restore 失败——overwriteProjectFiles 已尝试恢复连接；重连失败时连接悬挂，
+    // 清空单例（与 open 路由同款防御），后续请求 409 而非 500
+    rethrowGuardingDanglingProject(err);
   }
 });
 
