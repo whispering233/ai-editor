@@ -20,7 +20,7 @@ import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { createAdaptorServer, type ServerType } from "@hono/node-server";
 import type { AddressInfo } from "node:net";
-import { PORT_RANGES } from "@whispering233/ai-editor-shared";
+import { PORT_RANGES, API_BASE_PATH } from "@whispering233/ai-editor-shared";
 import { errorHandler, fail, ok } from "./middleware/error.js";
 import { stopAutoBackup } from "./backup.js";
 import { initDebugConfig, isCategoryEnabled } from "./debug.js";
@@ -226,7 +226,7 @@ export async function startServer(projectRoot: string, options: StartServerOptio
   app.use("*", originCheckMiddleware());
 
  // 探活路由（本卡基础路由；切片 1 起在下方并列挂载 routes/ 业务路由）
-  app.get("/api/v1/health", (c) => c.json(ok({ status: "ok" })));
+  app.get(`${API_BASE_PATH}/health`, (c) => c.json(ok({ status: "ok" })));
 
  // 工作区类型守卫（卡 3）：**小说语义路由组**——练习工作区（kind = "practice"）访问 → 400 KIND_MISMATCH；
  // 通用组（settings / project / cloud / chat）不挂。每组一行，且**必须在同名 app.route 之前**
@@ -234,60 +234,60 @@ export async function startServer(projectRoot: string, options: StartServerOptio
  // 反向守卫（requireKind("practice")）随练习路由组一起挂载。
 
  // 设置路由（S1.3）：GET/PUT /api/v1/settings/llm（用户级配置）
-  app.route("/api/v1/settings", settingsRoutes);
+  app.route(`${API_BASE_PATH}/settings`, settingsRoutes);
 
  // 实体路由（S3.3）：GET/POST /api/v1/entity/:type、GET/PUT/DELETE /:type/:id
-  app.use("/api/v1/entity/*", requireKind("novel"));
-  app.route("/api/v1/entity", entityRoutes);
+  app.use(`${API_BASE_PATH}/entity/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/entity`, entityRoutes);
 
  // 伏笔路由（C5）：GET /api/v1/hook/expected?node_id=（写作页「本章待回收」）
  // / GET /api/v1/hook/written-unresolved（伏笔页「已写未回收」）
-  app.use("/api/v1/hook/*", requireKind("novel"));
-  app.route("/api/v1/hook", hookRoutes);
+  app.use(`${API_BASE_PATH}/hook/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/hook`, hookRoutes);
 
  // 项目路由（S1.2）：create/open/close/config（项目管理）
-  app.route("/api/v1/project", projectRoutes);
+  app.route(`${API_BASE_PATH}/project`, projectRoutes);
 
  // 大纲路由（S2.2）：整树/创建/更新/移动/软删/路径（严格三层）
-  app.use("/api/v1/outline/*", requireKind("novel"));
-  app.route("/api/v1/outline", outlineRoutes);
+  app.use(`${API_BASE_PATH}/outline/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/outline`, outlineRoutes);
 
  // 章正文路由（卡 12.4）：GET/PUT /api/v1/manuscript/:chapterNodeId（块文档进 data.db）
-  app.use("/api/v1/manuscript/*", requireKind("novel"));
-  app.route("/api/v1/manuscript", manuscriptRoutes);
+  app.use(`${API_BASE_PATH}/manuscript/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/manuscript`, manuscriptRoutes);
 
  // 码字统计路由（stats-1）：GET /api/v1/writing-stats（只读；数据来源 = 章正文 PUT 的正增量）
-  app.use("/api/v1/writing-stats/*", requireKind("novel"));
-  app.route("/api/v1/writing-stats", writingStatsRoutes);
+  app.use(`${API_BASE_PATH}/writing-stats/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/writing-stats`, writingStatsRoutes);
 
  // 名称解析路由：POST /api/v1/names/resolve 批量名称解析（工具调用展示人类可读化）
-  app.use("/api/v1/names/*", requireKind("novel"));
-  app.route("/api/v1/names", namesRoutes);
+  app.use(`${API_BASE_PATH}/names/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/names`, namesRoutes);
 
  // 回收站路由（S2.2 大纲侧；实体侧 S4 扩展）：列表/还原/物理清除
-  app.use("/api/v1/trash/*", requireKind("novel"));
-  app.route("/api/v1/trash", trashRoutes);
+  app.use(`${API_BASE_PATH}/trash/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/trash`, trashRoutes);
 
  // 关系路由（S3.4）：查询（k 跳）/创建（判重）/物理删
-  app.use("/api/v1/relation/*", requireKind("novel"));
-  app.route("/api/v1/relation", relationRoutes);
+  app.use(`${API_BASE_PATH}/relation/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/relation`, relationRoutes);
  // 云端存档路由（卡 2）：账号配置 + 连通性测试（不要求项目已打开）
-  app.route("/api/v1/cloud", cloudRoutes);
+  app.route(`${API_BASE_PATH}/cloud`, cloudRoutes);
 
  // Delta 路由（S5.3）：追加 / 按节点查询 / compute 状态计算
-  app.use("/api/v1/delta/*", requireKind("novel"));
-  app.route("/api/v1/delta", deltaRoutes);
+  app.use(`${API_BASE_PATH}/delta/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/delta`, deltaRoutes);
 
  // 对话路由（U3）：会话列表 / 消息历史（按项目隔离；POST SSE 端点属后续切片）
-  app.route("/api/v1/chat", chatRoutes);
+  app.route(`${API_BASE_PATH}/chat`, chatRoutes);
 
  // 提案路由（S7.5）：confirm/reject（仅内存提案 + 快照重校验 + 项目绑定）
-  app.use("/api/v1/proposal/*", requireKind("novel"));
-  app.route("/api/v1/proposal", proposalRoutes);
+  app.use(`${API_BASE_PATH}/proposal/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/proposal`, proposalRoutes);
 
  // 练习路由（卡 5）：范文样本 / 风格说明素材包 / 自由练习（练习工作区专属）——反向守卫**先于本组 app.route 注册**
-  app.use("/api/v1/practice/*", requireKind("practice"));
-  app.route("/api/v1/practice", practiceRoutes);
+  app.use(`${API_BASE_PATH}/practice/*`, requireKind("practice"));
+  app.route(`${API_BASE_PATH}/practice`, practiceRoutes);
 
  // 兜底：/api/* → JSON 404；其他 GET/HEAD → 静态文件 → SPA fallback index.html
   app.notFound(async (c) => {

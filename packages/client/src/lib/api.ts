@@ -42,8 +42,9 @@ import type { EntityType, HookStatus } from "@whispering233/ai-editor-shared";
 import { beginRead, endRead } from "./inflight";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import type { FocusContext } from "./focus";
+import { API_BASE_PATH } from "@whispering233/ai-editor-shared";
 
-const API_BASE = "/api/v1";
+const API_BASE = API_BASE_PATH;
 
 /** 客户端侧错误码补充（不在服务端 ErrorCode 枚举内）：网络层 / 响应解析失败 */
 export const CLIENT_NETWORK_ERROR = "CLIENT_NETWORK_ERROR" as const;
