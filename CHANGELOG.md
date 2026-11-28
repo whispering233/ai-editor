@@ -20,6 +20,7 @@
 - **三条源码守卫**：`dead-token`（`index.css` 里声明了却没人消费的样式变量直接失败）、`error-banner-shell`（禁止第二份手写错误条）、`dialog-width-prop`（`DialogContent` 不得用 `max-w-*`——antd 的无层样式会把它压掉）。
 - **聊天「停止生成」**：输入区的 loading 态按钮此前可点但空转（`@ant-design/x` 的 `LoadingButton` 靠 `onCancel` 才接上），现与「断连」共用同一条取消链路（客户端 abort → 服务端 `AgentSession.abort()`）；停止后**保留已生成的半截正文**，思考块折回摘要，运行态工具行与未确认提案清空，并给一行「已停止生成」提示（不新增视觉语言、不加消息角标）。
 - **设置页离开前确认未保存的草稿**：七处手写保存的草稿（项目规则 / 配置文件编辑器四个文件槽 / 联网搜索 key / pi 配置目录 / 运行参数 / 云端账号 / 各家 API key）任一未保存时，左栏四处出口（书架标识 / 概览 / 一级导航 / 设置）与浏览器后退都先问一句；后退与点击并发时只弹一个框。关窗 / 刷新与「更改书库位置」（直接重启）不在范围内。
+- **五个源码守卫**：`character-leave-guard`（人物详情必须由叶子自注册离开守卫；按**所在函数体**判闸门 + 两条显式白名单：列表就绪后自动选首个 / 新建后跳转）、`styles-ledger`（4 个零消费者 `--bn-colors-*` 与画布空 `lod-full` 类不得复活）、`chat-panel-wiring`（会话列表的失败面必须是弹层内错误条、失败哨兵项不得复活）、`hook-panel-wiring`（「已写未回收」失败不得清空数据，三态判定走纯函数）、`error-text-shell`（`text-destructive` 只留在红淡底 / 危险操作字 / 图标 / 状态轴；状态轴按**行**豁免，红底只认静止态 token——变体 `hover:bg-destructive` 不算）。
 
 ### Changed
 
@@ -32,12 +33,15 @@
 - **受控弹窗换芯 antd `Modal`**：焦点陷阱与「`Esc` 只关最顶层」改由 antd 提供（此前 `Tab` 会跑到弹窗背后的页面，详情抽屉 + 确认框叠层时按一次 `Esc` 会把两层一起关掉）；关闭后焦点回到打开它的控件（antd 的 `focusTriggerAfterClose` 在本仓取不到触发器，改由 `components/ui/dialog.tsx` 自己记录）。外观、调用点 API 与四条关闭路径（右上角 / `Esc` / 遮罩 / 取消）不变；**弹窗宽度改走 `DialogContent` 的 `width` 档位**（`sm` 384 / `md` 448 / `lg` 512 / `xl` 576 / `2xl` 672）。
 - **错误条收口**：页内 / 栏内的「错误说明 + 重试 / 动作」统一走 `components/ui/error-banner.tsx`（`row` / `stack` 两布局，外边距仍由调用点给），不再各页自拼几何。人物 rail 与写作页卷章栏的重试按钮随之从 32px 移到条内并降为 24px。
 - **骨架占位收口**：手写的 `animate-pulse rounded bg-muted` 统一改用 `lib/styles.ts` 的 `skeletonClass`。
+- **会话列表与伏笔检测的失败不再伪装成空态**：会话下拉原把「加载中 / 失败」并进「暂无历史会话」（store 里的 `sessionsLoading` / `sessionsError` 在面板里 0 命中），伏笔页「只看已写未回收」失败降级为空集合、行内徽标静默消失。现会话三态分离：加载 / 空态是 `disabled` 占位项（`@ant-design/x` 的 `menu` 是整列表属性，非 `disabled` 项会一律获得「删除会话」菜单），失败改成弹层内的 `error-banner` + 就地重试；伏笔失败只置标记、保留上一次数据，筛选开启时给带重试的错误条。
+- **错误文案的适用面收窄为「裸底」**：`--error-text` 只用于白 / 灰面 / 容器上的错误文字；红淡底块（合成面，实测值不覆盖）、危险操作字、图标、状态标记（提案 `stale` / 变更「跳过」）继续用 `colorError`。
 
 ### Removed
 
 - **12 个无消费者的样式变量**：`index.css` 里 shadcn 模板残留的 `--sidebar-*` / `--secondary*` / `--card-foreground` 及其 `:root` 映射（左栏本就用 `bg-background` + `border-border`），构建产物 CSS 少约 0.5 KB。
 - **弹窗四个零使用的导出**：`DialogOverlay` / `DialogPortal` / `DialogTrigger` / `DialogClose`（换芯后遮罩由 antd `mask` 负责，关闭钮在 `DialogContent` 内部自绘）。
 - `lib/styles.ts` 的 `errorBannerClass`（唯一消费者已变成 `ErrorBanner` 组件）。
+- **4 个零消费者的块编辑器映射与画布空类名**：`--bn-colors-tooltip-text` / `tooltip-background` / `hovered-text` / `selected-background`（`@blocknote@0.54.2` 内 `var()` 读取 0 次，只声明不读取）与 `LOD_CLASS.full` 产出的 `lod-full`（`canvas-theme.css` 里没有任何规则，规则全是 `.lod-far`；full 档改为不挂类）。
 
 ### Fixed
 
@@ -48,6 +52,9 @@
 - **错误文案改用专用色**：`field-error` / `save-error` 此前用 `text-destructive`（antd `colorError` `#e03131`）——12px 小字在浅色灰底只有 4.14:1、深色容器底 3.61:1，低于 WCAG AA 4.5:1。现改用 `--error-text`（浅 `#c02828` / 深 `#f06a63`，实测白底 5.87 / 灰底 5.39 / 深容器 5.39 / 深布局 5.82），**不改 `colorError` 本体**（危险按钮与警告图标仍用它，像素核对确认未被连带改色）；`antd-tokens.test.ts` 直读 `index.css` 断言两态 × 各底色。
 - **切换模型 / 思考强度失败不再静默**：此前乐观更新后 `.catch(() => {})`，且设置只在挂载时拉一次 ⇒ 用户以为已切换、下一轮仍用旧配置，重开设置页才暴露。现失败必弹错误提示，并按**字段**回读回滚（另一字段的在途值不被盖掉；回读本身失败时退回写入前的值）。
 - **大纲页写操作失败的错误条不再常驻**：红条改为每次写操作开始时清除（此前只在失败时写、成功不回清，一次网络抖动就挂到离开页面）；「节点已被并发删除」改走 toast——那条终态错误既无重试也无关闭钮，挂横幅只会污染下一次操作。
+- **人物详情的未保存编辑不再静默丢失**：人物详情持有 dirty 表单并渲染保存态，却没有离开守卫——点左栏另一行 / 窄屏返回条 / 新建后自动切人都直接换角色。现由叶子 `CharacterDetail` 注册 `useUnsavedGuard`（模块槽单槽，壳不代注册），工作台壳的三处页内切换与「新建」**开窗前**过 `confirmLeave()`（开窗后才问会让取消留下一个用户没打算切过去的角色），点已选中行同 id 早退、不白弹框。
+- **切章时最后几段正文不再无声消失**：编辑器在换 key 卸载前 `flush()`，此前失败写进已卸载组件的 state（错误条与冲突框都不会出现）。现 cleanup 先把「组件已走」置位再 flush（同一 effect——拆成两个会因 cleanup 顺序让 flush 先跑），失败改走全局 toast（含章标识与原因，`missing` 不提示）；文案明说「这次改动可能已丢失」而不是「请回到该章重试」——卸载即销毁实例、仓内无本地草稿，回章拿到的是服务端旧版本，不承诺可恢复。
+- **其余裸底 12–14px 错误文案换用 `--error-text`**：`Dashboard` / `EntityDetail` / `HookPanel` / 云端恢复框 / 章历史抽屉 / Delta 两处表单 / 云端备份面板共 14 处；`EntityDetail` / `OutlineDetail` / 项目规则 / 泛型列表 / 能力面板 / 两个练习弹窗共 9 处改挂 `FieldError` / `SaveError`，两个文件里手抄的 `FIELD_ERROR_CLASS` 删除。**字号零变化**（两态像素核对：12px 白底 5.87:1 / 深容器 5.07:1，14px 白底 5.87:1 / 深容器 5.39:1）。
 
 ## [v0.0.73] - 2026-11-26
 
