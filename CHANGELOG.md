@@ -16,6 +16,10 @@
 - **一条跨包结构边界**：工具定义新增 `deductionExclusive` 标记，装配时按 `toolContext.deduction` 是否存在门控——推演的提交工具在普通聊天会话里**根本不存在**（同练习工作区的能力收窄，靠注册过滤不靠提示词）。
 - **工具返回值的 ack/details 信封**（`ToolAckResult` + `isToolAckResult`）：AUTO 工具原本 `content` 与 `details` 恒等、只有提案工具能"只说一句"；信封让「`content` 只给一句话、全量结果只走 `details`」对普通工具也成立（拆分责任在 agent 适配层），避免长结果被回灌进模型上下文。
 
+### Fixed
+
+- **书架列表不再被一个缺时间戳的 `project.json` 打挂**：`GET /project/list` 直接透传 `config.updated_at`，而 `readProjectFile` 有意不拦 `created_at` / `updated_at` 缺失（避免旧文件误伤）——两者相接就是「一本书的文件少两个字段，整个书架 500」。改为缺 `updated_at` 时取 `project.json` 的 mtime（排序 / 最近更新都有真实依据）。
+
 ## [v0.0.74] - 2026-11-28
 
 ### Added

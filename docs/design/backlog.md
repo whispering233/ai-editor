@@ -525,6 +525,7 @@
   - **并发重复提升时 `alreadyPromoted` 可能报 false**：`promote` 对链上每份 draft 调 `markDeductionDraftPromoted` 但忽略其返回值 ⇒ 另一窗口刚提升完时，本次仍回 `alreadyPromoted: false`（数据无害：章按 id 幂等、不会重复插入）。触发条件：多标签页同时点提升成为真实用法。最小修法：按返回值聚合（全部已提升才回 true）。
   - **推演列表的轮次数是 N 次点查**：`GET /deduction/sessions` 每行调一次 `listDeductionRounds().length`（单推演几十轮、推演数十个 ⇒ 可接受）。触发条件：单书推演数量上台阶（几十 → 数百）导致列表变慢。最小修法：`db/queries/deduction.ts` 加一条 `GROUP BY session_id` 的 `getDeductionRoundCounts`，把 N 次压成 1 次。
   - **分离「运行时释放」与「提案仓清理」**：现状 `disposeProjectRuntime()` 同时 `clear()` 全局提案仓，而推演每轮换 sessionFile 必经此路径 ⇒ 开始一轮推演会作废聊天里未确认的提案。触发条件：真实出现「提案被推演徽默作废」的反馈。最小修法：`dispose` 拆成两个动作，只在项目切换 / 关闭时清提案仓。
+  - **默认布局下三列折成 2+1（走查实测）**：三列载体是 `grid auto-fit minmax(DEDUCTION_COLUMN_MIN_WIDTH, 1fr)`，1440 视口下中栏约 580px（左 rail 280 + 右聊天 460 都开着）⇒ 只能容两列，第三份候选掉到第二行，**「三份并排对照」在默认布局里落空**（收起 rail 或关右栏才三列）。触发条件：作者抱怨「要滚着对照」。三个选项：① 下调列宽常量（200px 仍不够 580/3，且摘要压得更窄）；② 本页默认收起 rail（改导航壳的默认态，影响面大于本页）；③ 接受折列，在 `DESIGN.md` 补一句「并排成立的最小视口」。需先定取舍再改。
 
 ## 桌面版（v0.0.40 已交付主功能）
 
@@ -679,6 +680,10 @@
 - **`routes/project.ts`（1127 行）与 `backup.ts`（1179 行）各塞 8–10 个关注点**
   - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定 / prompt 迁移。行数本身不是理由，痛点是单次改动要跳多处。
   - 触发条件：单次改动需同时改 5 个以上关注点时；最小修法 = 按 `docs/api` 分组拆 4–5 文件（生命周期 / 配置 / 导出 / 导入备份 / 删书；命名+zip / 保留+定时 / 覆盖+恢复）。
+- **损坏的 `project.json` 仍会打挂整个书架**（2026-11-29 走查发现；同批只修了缺时间戳那条）
+  - 现状：`listWorkspaceDir` 里 `readProjectFile` 对**解析失败 / 顶层结构不符**按约定抛错（「坏数据不静默吞」），但该抛错发生在 `books.map` 里且无人捕获 ⇒ 一本书的文件坏掉，`GET /project/list` 整体 500，书架上一本书都打不开，报错也不说是哪本。缺 `created_at` / `updated_at` 的那半已改成回落 mtime（见 `CHANGELOG`），**JSON 语法坏 / `id` 名 非字符串这半未动**。
+  - 触发条件：真实出现「一本书的文件坏了、整个书架打不开」的反馈（手改 `project.json` / 外部工具改写 / 断电截断）。
+  - 最小修法：`listWorkspaceDir` 逐书 `try/catch`，坏书**不列但记账**（`unreadable: [{ path, reason }]` 跟着 list 响应回去），客户端书架给一条错误条 + 指路目录；**不静默跳过**（静默跳过和丢书无法区分）。需先定响应字段与文案再改。
 - **`index.ts` 内手写 SPA 静态托管 ≈65 行**（MIME 表 + 目录穿越判定 + fallback）
   - 现状：与路由装配无耦合，混在 `startServer` 体内；hono 已实装 `hono/serve-static`，但 `/api/*` JSON 404 与「client/dist 未构建」降级提示需保留。
   - 触发条件：要改静态托管行为（缓存头 / 404 形态 / 降级文案）时；最小修法 = 抽 `src/static.ts`，`startServer` 只留 import。
