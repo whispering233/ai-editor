@@ -52,10 +52,14 @@ function withUndiciErrorListener<T extends undici.Dispatcher>(dispatcher: T): T 
   return dispatcher;
 }
 
+// options 必须写成 object：与 undici 的 factory / clientFactory 签名对齐（pool.d.ts / agent.d.ts / proxy-agent.d.ts 均为 opts: object），收窄会因参数逆变赋不进该字段
+// pi-lens-ignore: no-bare-object-param
 function createUndiciClient(origin: string | URL, options: object): undici.Dispatcher {
   return withUndiciErrorListener(new undici.Client(origin, options as undici.Client.Options));
 }
 
+// options 必须写成 object：与 undici 的 factory / clientFactory 签名对齐（pool.d.ts / agent.d.ts / proxy-agent.d.ts 均为 opts: object），收窄会因参数逆变赋不进该字段
+// pi-lens-ignore: no-bare-object-param
 function createUndiciOriginDispatcher(origin: string | URL, options: object): undici.Dispatcher {
   const dispatcherOptions = options as undici.Pool.Options;
   if (dispatcherOptions.connections === 1) return createUndiciClient(origin, dispatcherOptions);
