@@ -38,16 +38,21 @@ import {
   createProjectRuntime,
   defaultProposalStore,
   openProjectSessionManager,
+  projectDeductionSessionsDir,
   SPEED_MIN_DURATION_MS,
   type Proposal,
+  type SessionPurpose,
 } from "@whispering233/ai-editor-agent";
+import type { DeductionToolContext } from "@whispering233/ai-editor-tools";
 import {
+  createDeductionSession,
   createEntity,
   createPracticePiece,
   createPracticeSample,
   findOutlineNode,
   getPracticePiece,
   getPracticeSample,
+  insertDeductionRound,
   readOutlineFile,
   readProjectFile,
   SCHEMA_VERSION,
@@ -64,6 +69,7 @@ import {
   resolveWork,
   type ChatSpeed,
   type ChatUsage,
+  type DeductionParams,
   type OutlineFileTree,
 } from "@whispering233/ai-editor-shared";
 import type { RuntimeFactory } from "../chat-runtime.js";
@@ -157,7 +163,14 @@ type FauxStep = (
   options: SimpleStreamOptions | undefined,
 ) => ReturnType<typeof fauxAssistantMessage> | Promise<ReturnType<typeof fauxAssistantMessage>>;
 
-async function createFauxEnv(options: { tokensPerSecond?: number } = {}): Promise<FauxEnv> {
+interface FauxModel {
+  faux: ReturnType<typeof fauxProvider>;
+  modelRuntime: ModelRuntime;
+  model: Model<string>;
+}
+
+/** faux 模型 + 注册进独立 ModelRuntime（每个用例一份，不碰真实 provider / 凭据） */
+async function createFauxModel(options: { tokensPerSecond?: number } = {}): Promise<FauxModel> {
   const faux = fauxProvider({
     models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }],
     // 速度样本需跨过 SPEED_MIN_DURATION_MS：需要 pacing 的用例按 tokensPerSecond 节流（缺省不节流）
@@ -170,6 +183,11 @@ async function createFauxEnv(options: { tokensPerSecond?: number } = {}): Promis
   await modelRuntime.refresh({ allowNetwork: false });
   const model = modelRuntime.getModel(faux.provider.id, "faux-1");
   if (model === undefined) throw new Error("faux 模型未注册进 ModelRuntime");
+  return { faux, modelRuntime, model };
+}
+
+async function createFauxEnv(options: { tokensPerSecond?: number } = {}): Promise<FauxEnv> {
+  const { faux, modelRuntime, model } = await createFauxModel(options);
 
   const requests: TranscriptContext[] = [];
   // 与生产 defaultRuntimeFactory 同款：项目 sessions/ + 真实 SessionManager（续聊打开既有文件）
@@ -1851,5 +1869,249 @@ describe("项目切换清理", () => {
 
     release();
     await reader.cancel().catch(() => {});
+  });
+});
+
+// ============ 剧情推演生成：接线（`context.deduction`） ============
+//
+// 契约：`docs/design/70-deduction.md` §3.1（走既有聊天链路、**每轮一个一次性会话**、落 `sessions/deduction`）、
+// §3.4（注入段只给事实）、`docs/api/140-api-deduction.md`「生成」（开流前校验）、
+// `docs/api/80-api-chat.md` 的 `context.deduction`。
+//
+// 断言分两层：**装配请求**（`purpose` / `toolContext.deduction` / 会话文件）与**装配结果**
+// （工具面 / 内核提示词 / 会话目录）——只看请求会漏掉「传了但装配时没用上」这类缺陷。
+
+/** 一次运行时装配的记录（断言推演接线用） */
+interface DeductionAssembly {
+  purpose: SessionPurpose | undefined;
+  deduction: DeductionToolContext | undefined;
+  sessionFile: string | undefined;
+  /** 装配出的会话目录（推演必须是 `sessions/deduction`） */
+  sessionDir: string;
+  /** pi 侧会话文件（新会话 = 尚未落盘的路径；每轮推演必须换一个新的） */
+  runtimeSessionFile: string | undefined;
+  toolNames: string[];
+}
+
+/** faux 环境 + 装配记录；工厂与生产 `defaultRuntimeFactory` 同款（推演不注入 sessionManager，目录由 purpose 决定） */
+async function createDeductionFauxEnv(): Promise<FauxEnv & { assemblies: DeductionAssembly[] }> {
+  const { faux, modelRuntime, model } = await createFauxModel();
+  const requests: TranscriptContext[] = [];
+  const assemblies: DeductionAssembly[] = [];
+  const factory: RuntimeFactory = async ({ target, sessionFile, purpose, deduction }) => {
+    const useDeductionSessionsDir = purpose === "deduction" && sessionFile === undefined;
+    const runtime = await createProjectRuntime({
+      projectRoot: target.root,
+      kind: target.kind,
+      ...(purpose === undefined ? {} : { purpose }),
+      toolContext: {
+        db: target.db,
+        outlineDir: target.root,
+        projectId: target.projectId,
+        ...(deduction === undefined ? {} : { deduction }),
+      },
+      ...(useDeductionSessionsDir ? {} : { sessionManager: openProjectSessionManager(target.root, sessionFile) }),
+      modelRuntime,
+      model,
+    });
+    assemblies.push({
+      purpose,
+      deduction,
+      sessionFile,
+      sessionDir: runtime.sessionManager.getSessionDir(),
+      runtimeSessionFile: runtime.session.sessionFile,
+      toolNames: runtime.session.getActiveToolNames(),
+    });
+    return runtime;
+  };
+  return { factory, faux, model, requests, assemblies };
+}
+
+describe("剧情推演生成接线（context.deduction）", () => {
+  /** 小说项目 + 大纲（卷一 ch-1 / ch-2）+ 一条从 ch-1 起的推演 */
+  function openDeductionProject(): { project: ProjectContext; sessionId: string } {
+    const project = openProject();
+    writeOutlineFile(project.root, focusOutline());
+    const session = createDeductionSession(project.db, {
+      name: "从第一章往下推",
+      anchor: { kind: "outline", chapter_id: "ch-1" },
+    });
+    return { project, sessionId: session.id };
+  }
+
+  /** 一轮参数（三格标签全留空 = 让 AI 自定） */
+  function roundParams(chapterCount = 2): DeductionParams {
+    return { chapter_count: chapterCount, labels: [null, null, null] };
+  }
+
+  it("session_id 不存在 → 404 DEDUCTION_SESSION_NOT_FOUND（开流前的 JSON 错误，不是 SSE）", async () => {
+    openProject();
+    const env = await createDeductionFauxEnv();
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const res = await app.request(
+      "/api/v1/chat",
+      postChat({
+        message: "开始推演",
+        context: { deduction: { session_id: "dd-missing", params: roundParams() } },
+      }),
+    );
+
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.error.code).toBe("DEDUCTION_SESSION_NOT_FOUND");
+    expect(env.assemblies).toEqual([]); // 校验失败不开流、不装配运行时
+  });
+
+  it("正常路径：purpose 与 toolContext.deduction 都进装配（工具面 / 内核提示词 / 会话目录随之改变）", async () => {
+    const { project, sessionId } = openDeductionProject();
+    const env = await createDeductionFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("收到")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const frames = await readSseFrames(
+      await app.request(
+        "/api/v1/chat",
+        postChat({
+          message: "开始推演",
+          context: { deduction: { session_id: sessionId, params: roundParams() } },
+        }),
+      ),
+    );
+    expect(frames.at(-1)!.event).toBe("agent_end");
+
+    const assembly = env.assemblies[0]!;
+    // ① 装配请求：purpose 与轮次上下文同进（缺一会被 agent 包的装配不变式挡住）
+    expect(assembly.purpose).toBe("deduction");
+    expect(assembly.deduction).toEqual({ sessionId, params: roundParams() });
+    // ② 装配结果：工具面收窄到自动权限 + 提交工具（提案工具一件都不在）；内核提示词换成推演版
+    expect(assembly.toolNames).toContain("submit_deduction_round");
+    expect(assembly.toolNames.filter((name) => name.startsWith("propose_"))).toEqual([]);
+    const systemPrompt = getCurrentSystemPrompt(env.requests[0]!.messages);
+    expect(systemPrompt).toContain("剧情推演参谋");
+    expect(systemPrompt).not.toContain("创作顾问");
+    // ③ 会话落 `<项目根>/sessions/deduction`（pi 的会话发现不递归 ⇒ 不进聊天面板列表）
+    expect(assembly.sessionDir).toBe(projectDeductionSessionsDir(project.root));
+    // ④ 注入段进本轮用户消息：起点章（章号 · 标题）在、参数段在
+    const userTexts = userMessageText(env.requests[0]!);
+    expect(userTexts).toContain("起点：第1章 · 第一章");
+    expect(userTexts).toContain("本轮参数：");
+    expect(userTexts).toContain("当前聚焦"); // 注入是「当前聚焦」段的一部分
+  });
+
+  it("每轮一个新会话文件：连续两次请求装配出的会话文件不同，且都在 sessions/deduction 下", async () => {
+    const { project, sessionId } = openDeductionProject();
+    const env = await createDeductionFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("第一轮"), () => fauxAssistantMessage("第二轮")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    for (const message of ["第一轮推演", "第二轮推演"]) {
+      await readSseFrames(
+        await app.request(
+          "/api/v1/chat",
+          postChat({ message, context: { deduction: { session_id: sessionId, params: roundParams() } } }),
+        ),
+      );
+    }
+
+    expect(env.assemblies).toHaveLength(2);
+    const [first, second] = env.assemblies;
+    expect(first!.runtimeSessionFile).toBeDefined();
+    expect(second!.runtimeSessionFile).toBeDefined();
+    // 本轮的核心判据：两轮拿到的会话文件不同（同文件 = 上一轮的对话历史被带进新一轮）
+    expect(first!.runtimeSessionFile).not.toBe(second!.runtimeSessionFile);
+    // 两次都不续聊（不解析 session_id）且都落在推演子目录
+    for (const assembly of env.assemblies) {
+      expect(assembly.sessionFile).toBeUndefined();
+      expect(assembly.sessionDir).toBe(projectDeductionSessionsDir(project.root));
+      expect(assembly.runtimeSessionFile!.startsWith(projectDeductionSessionsDir(project.root))).toBe(true);
+    }
+    // 盘上确实是两份独立文件（每轮留档 = 审计「这一轮 AI 看到了什么、产出了什么」）
+    const files = readdirSync(projectDeductionSessionsDir(project.root)).filter((name) => name.endsWith(".jsonl"));
+    expect(files).toHaveLength(2);
+  });
+
+  it("parent_candidate_id 不属于该推演 → 400 VALIDATION_ERROR（开流前）", async () => {
+    const { sessionId } = openDeductionProject();
+    const env = await createDeductionFauxEnv();
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const res = await app.request(
+      "/api/v1/chat",
+      postChat({
+        message: "接着某个候选往下推",
+        context: { deduction: { session_id: sessionId, parent_candidate_id: "dc-other", params: roundParams() } },
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
+    expect(env.assemblies).toEqual([]);
+  });
+
+  it("replace_round_id 必须是本推演的叶子轮：非叶子轮 → 400；叶子轮可重跑", async () => {
+    const { project, sessionId } = openDeductionProject();
+    const rootRound = insertDeductionRound(project.db, {
+      sessionId,
+      params: roundParams(),
+      candidates: [
+        { label: "走向一", chapters: [{ title: "章一", summary: "摘要一" }] },
+        { label: "走向二", chapters: [{ title: "章二", summary: "摘要二" }] },
+        { label: "走向三", chapters: [{ title: "章三", summary: "摘要三" }] },
+      ],
+    });
+    const leafRound = insertDeductionRound(project.db, {
+      sessionId,
+      parentCandidateId: rootRound.candidates[0]!.id, // 首轮因此变成非叶子轮
+      params: roundParams(),
+      candidates: [
+        { label: "走向甲", chapters: [{ title: "章甲", summary: "摘要甲" }] },
+        { label: "走向乙", chapters: [{ title: "章乙", summary: "摘要乙" }] },
+        { label: "走向丙", chapters: [{ title: "章丙", summary: "摘要丙" }] },
+      ],
+    });
+    const env = await createDeductionFauxEnv();
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const notLeaf = await app.request(
+      "/api/v1/chat",
+      postChat({
+        message: "重跑首轮",
+        context: { deduction: { session_id: sessionId, replace_round_id: rootRound.id, params: roundParams() } },
+      }),
+    );
+    expect(notLeaf.status).toBe(400);
+    expect((await notLeaf.json()).error.code).toBe("VALIDATION_ERROR");
+
+    // 叶子轮可以重跑（校验通过 ⇒ 开流；真正的删旧写新在提交工具的事务里，这里只验接线）
+    scripted(env, [() => fauxAssistantMessage("收到")]);
+    const leafFrames = await readSseFrames(
+      await app.request(
+        "/api/v1/chat",
+        postChat({
+          message: "重跑末轮",
+          context: { deduction: { session_id: sessionId, replace_round_id: leafRound.id, params: roundParams() } },
+        }),
+      ),
+    );
+    expect(leafFrames.at(-1)!.event).toBe("agent_end"); // 真的开流并跑完（不是组装到一半就挂）
+    expect(env.assemblies).toHaveLength(1);
+    expect(env.assemblies[0]!.deduction?.replaceRoundId).toBe(leafRound.id);
+  });
+
+  it("普通聊天请求不带 purpose / deduction（行为不变：小说内核提示词 + 提案工具在，提交工具不在）", async () => {
+    openProject();
+    const env = await createDeductionFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("收到")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "普通问题" })));
+
+    const assembly = env.assemblies[0]!;
+    expect(assembly.purpose).toBeUndefined();
+    expect(assembly.deduction).toBeUndefined();
+    expect(assembly.toolNames).not.toContain("submit_deduction_round");
+    expect(assembly.toolNames.some((name) => name.startsWith("propose_"))).toBe(true);
+    expect(getCurrentSystemPrompt(env.requests[0]!.messages)).toContain("创作顾问");
   });
 });

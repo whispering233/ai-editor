@@ -28,5 +28,12 @@ export const DEDUCTION_CHAPTER_COUNT_MIN = 1;
 /** 一轮推演的章数上界（含）：`DeductionParams.chapter_count` 的上界，也是单次输出硬顶 */
 export const DEDUCTION_CHAPTER_COUNT_MAX = 6;
 
+/**
+ * 推演注入段「邻近骨架」列出的章数上限：起点所在卷的章清单只列前 N 章（超出时只补一行总章数）。
+ * 注入段的预算是输入 token（70-deduction.md §3.3），与 `DEDUCTION_CHAPTER_COUNT_MAX`（一轮产出量）
+ * 是两个无关的数——不得合并。
+ */
+export const DEDUCTION_NEARBY_CHAPTERS_MAX = 8;
+
 /** 三列对照的列宽下限（px）：只由客户端 `grid-template-columns` 消费（`minmax()`），页面不得写死像素 */
 export const DEDUCTION_COLUMN_MIN_WIDTH = 260;

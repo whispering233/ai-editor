@@ -2,7 +2,8 @@
 //
 // 两件事只在这里做（session 文件的读写细节全在 agent 包 runtime/sessions.ts）：
 // 1. **每项目一个 ProjectRuntime**：懒创建；切换项目/关闭项目或切换会话时释放
-//    （dispose 会话 + 中止在途流 + 清空提案仓）。
+//    （dispose 会话 + 中止在途流 + 清空提案仓）。复用键 = （项目根, 会话文件, 会话用途）。
+//    剧情推演是**每轮一个一次性会话**（恒不传会话文件 ⇒ 不复用，见 acquireProjectRuntime）。
 // 2. **单项目单在途流 + 会话级在途登记**：CHAT_BUSY / SESSION_BUSY 两个 409 的判定依据。
 //
 // 路径安全：session_id → 文件路径只经 agent 包的磁盘发现（SessionManager.list）映射，
@@ -10,13 +11,16 @@
 
 import {
   createProjectRuntime,
+  DEFAULT_SESSION_PURPOSE,
   defaultProposalStore,
   openProjectSessionManager,
   type ProjectRuntime,
   type ProjectRuntimeInput,
+  type SessionPurpose,
 } from "@whispering233/ai-editor-agent";
 import type { Db } from "@whispering233/ai-editor-db";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
+import type { DeductionToolContext } from "@whispering233/ai-editor-tools";
 import { applyActiveSettings, getModelRuntime, getSettingsManager } from "./model-runtime.js";
 import { createDeepSeekWebSearch } from "./web-search.js";
 import { createDeepSeekFetch } from "./fetch.js";
@@ -32,22 +36,41 @@ export interface ChatProjectTarget {
 
 // ============ 运行时池 ============
 
-export type RuntimeFactory = (request: { target: ChatProjectTarget; sessionFile?: string }) => Promise<ProjectRuntime>;
+/**
+ * 运行时装配请求。`purpose` / `deduction` **只在剧情推演生成时出现**，且同进同出
+ * （agent 包装配不变式 `assertSessionPurposeMatchesToolContext`：缺一即装配错误）。
+ */
+interface RuntimeRequest {
+  target: ChatProjectTarget;
+  sessionFile?: string;
+  /** 会话用途（缺省 = 聊天）；`deduction` = 剧情推演的一次性会话（换内核提示词 + 收窄工具面 + 换会话目录） */
+  purpose?: SessionPurpose;
+  /** 推演每请求上下文（写库工具 `submit_deduction_round` 的全部「本轮身份」） */
+  deduction?: DeductionToolContext;
+}
+
+export type RuntimeFactory = (request: RuntimeRequest) => Promise<ProjectRuntime>;
 
 /** 缺省工厂：项目 sessions/ 目录 + 项目根 AGENTS.md 的 pi 运行时（装配细节见 agent 包 runtime/）
  * 模型目录/凭据/settings 用 server 层单例：设置端点与对话链路看到同一份配置（docs/design/config.md）。 */
-export const defaultRuntimeFactory: RuntimeFactory = async ({ target, sessionFile }) => {
+export const defaultRuntimeFactory: RuntimeFactory = async ({ target, sessionFile, purpose, deduction }) => {
+  // 推演会话**不在这里建 SessionManager**：`createProjectRuntime` 按 `purpose` 把它落到
+  // `<项目根>/sessions/deduction`（子目录名与「不递归发现」的理由见 docs/design/70-deduction.md §3.1）；
+  // 这里注入一份只会把目录盖回聊天目录。推演从不续聊 ⇒ 不会有带 sessionFile 的推演请求。
+  const useDeductionSessionsDir = purpose === "deduction" && sessionFile === undefined;
   const input: ProjectRuntimeInput = {
     projectRoot: target.root,
     kind: target.kind,
+    ...(purpose === undefined ? {} : { purpose }),
     toolContext: {
       db: target.db,
       outlineDir: target.root,
       projectId: target.projectId,
       webSearch: createDeepSeekWebSearch(), // 联网检索：凭据与 HTTP 都在 server（tools 只持 port）
       fetchPage: createDeepSeekFetch(), // 网页抓取：同一份 DeepSeek 凭据，只读、无缓存
+      ...(deduction === undefined ? {} : { deduction }),
     },
-    sessionManager: openProjectSessionManager(target.root, sessionFile),
+    ...(useDeductionSessionsDir ? {} : { sessionManager: openProjectSessionManager(target.root, sessionFile) }),
     modelRuntime: await getModelRuntime(),
     settingsManager: getSettingsManager(),
   };
@@ -57,24 +80,38 @@ export const defaultRuntimeFactory: RuntimeFactory = async ({ target, sessionFil
 interface ActiveRuntime {
   projectRoot: string;
   sessionFile: string | undefined;
+  /** 复用键的一部分：聊天运行时绝不能被当成推演运行时复用（内核提示词与工具面都不同） */
+  purpose: SessionPurpose;
   runtime: ProjectRuntime;
 }
 
 let active: ActiveRuntime | null = null;
 
+/** 装配选项（推演生成才传；缺省 = 聊天） */
+export interface ProjectRuntimeOptions {
+  purpose?: SessionPurpose;
+  deduction?: DeductionToolContext;
+}
+
 /**
- * 取当前项目的运行时：同项目同会话复用，否则释放旧的再建。
+ * 取当前项目的运行时：同项目同会话同用途复用，否则释放旧的再建。
  * 抛出（如 NoModelConfiguredError）时调用方在开流前转 HTTP 错误。
+ *
+ * **推演每轮一个新会话文件**：推演请求恒不传 `sessionFile` ⇒ 复用键里的 `sameSession` 恒假 ⇒ 必然
+ * `disposeProjectRuntime()` + 新建 SessionManager（pi `SessionManager.create` → `newSession()` 生成新的
+ * `sessionId` 与 `<会话目录>/<时间戳>_<id>.jsonl` 路径）。会话目录随 `purpose` 换成 `sessions/deduction`。
  */
 export async function acquireProjectRuntime(
   target: ChatProjectTarget,
   sessionFile: string | undefined,
   factory: RuntimeFactory = defaultRuntimeFactory,
+  options: ProjectRuntimeOptions = {},
 ): Promise<ProjectRuntime> {
+  const purpose = options.purpose ?? DEFAULT_SESSION_PURPOSE;
   if (active !== null) {
     const sameProject = active.projectRoot === target.root;
     const sameSession = sessionFile !== undefined && active.sessionFile === sessionFile;
-    if (sameProject && sameSession) {
+    if (sameProject && sameSession && active.purpose === purpose) {
       // 复用前同步一次激活模型/思考强度：设置页的变更只影响新请求，但必须对**下一个**请求生效
       // （否则 ChatPanel 已乐观显示新模型、对话仍用旧模型）
       await applyActiveSettings(active.runtime);
@@ -82,8 +119,13 @@ export async function acquireProjectRuntime(
     }
     disposeProjectRuntime(); // 换项目/换会话：旧运行时连同其在途流一起退休
   }
-  const runtime = await factory({ target, sessionFile });
-  active = { projectRoot: target.root, sessionFile: runtime.session.sessionFile, runtime };
+  const runtime = await factory({
+    target,
+    sessionFile,
+    ...(options.purpose === undefined ? {} : { purpose: options.purpose }),
+    ...(options.deduction === undefined ? {} : { deduction: options.deduction }),
+  });
+  active = { projectRoot: target.root, sessionFile: runtime.session.sessionFile, purpose, runtime };
   return runtime;
 }
 
