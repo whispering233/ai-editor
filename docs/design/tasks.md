@@ -92,13 +92,13 @@
 
 - `components/blocknote/blocknote.css`：删 **27 `tooltip-text` / 28 `tooltip-background` / 29 `hovered-text` / 32 `selected-background`** 四行（`selected-text` 与 `hovered-background` 库内确有读取，保留），注释写明「这 4 个变量库内只声明不读取」。
 - `pages/OutlineCanvas.tsx:127`：`full: ""` + 注释「full 档无专属规则，规则全是 `.lod-far`」；`Record<CanvasLodLevel, string>` 类型不变，`cn()` 忽略空串（`lib/utils.ts` = clsx + twMerge）。
-- **`DESIGN.md:389-392` 的映射表：4 行各删一半**（这 4 行都是「活变量 / 死变量」同行登记，整行删会连带删活变量）：389 → 只剩 `menu-text`；390 → 只剩 `menu-background`；391 → 只剩 `selected-text`；392 → 只剩 `selected-background`。
+- **`DESIGN.md:389-392` 的映射表：4 行各删一半**（这 4 行都是「活变量 / 死变量」同行登记，整行删会连带删活变量）：389 → 只剩 `menu-text`；390 → 只剩 `menu-background`；391 → 只剩 `selected-text`；392 → 只剩 `hovered-background`（死的是同行的 `selected-background`）。
 
 **判据**
 
 - `pnpm -r build`（下游读上游 dist）+ `pnpm -r test` 绿。
 - 画布像素核对：`z >= CANVAS_LOD_FULL_MIN_ZOOM`（`lib/outline-canvas-layout.ts:35`，**引用常量名不复述数值**）与 `z < 常产量` 两档切换仍生效（far 档隐藏第三行 / 徽标、显示数字角标）；DOM 上容器 class 在 full 档不含 `lod-*`。
-- `DESIGN.md` 表与实际映射一致：四个死变量名（`--bn-colors-tooltip-text` / `tooltip-background` / `hovered-text` / `hovered-background`）在 `blocknote.css` 与 `DESIGN.md` 里都 0 命中，而 `selected-text` / `selected-background` / `menu-*` 两处仍在。
+- `DESIGN.md` 表与实际映射一致：四个死变量名（`--bn-colors-tooltip-text` / `tooltip-background` / `hovered-text` / **`selected-background`**）在 `blocknote.css` 与 `DESIGN.md` 里都 0 命中；`hovered-background`（库内 `var()` 读取 6 次）与 `selected-text`（1 次）仍留在两处。**判据里的名字以 `node_modules/@blocknote/*/dist` 的实测计数为准**（本卡首次登记时把 `hovered-background` / `selected-background` 写反了，已修）。
 
 ## 依赖与并行
 
