@@ -3,23 +3,45 @@
 //
 // 语义对齐 S6.6 提案工具：build 只产出提案对象（不落盘），run 返回 { proposal_id, summary }
 // （tool_result 不含预览细节，防 LLM 重复提案）；无引用对象（新实体 id 由执行时生成）。
-// 参数 = ./schemas 的 ProposeCreateReferenceArgs（name 必填 + type/content/source/tags 可选）
+// 参数 = ./schemas 的 ProposeCreateReferenceArgs（name 必填 + type/content/url/tags 可选）
 // 执行：确认后 executeCreateReference 经 executeProposal 调度（executor/reference.ts）——
 // content 是**纯文本摘录**，落库时从 data 拆出写进 document_records（不写 entities.data）。
 
+import { REFERENCE_EXCERPT_PREVIEW_CHARS, truncate } from "@whispering233/ai-editor-shared";
 import type { ProposeCreateReferenceArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
 import { buildProposal, checkProposalAborted, type ToolProposalResult } from "./types.js";
 
+/** 首行（摘录预览只看首行；`\r\n` 与 `\n` 同口径） */
+function firstLineOf(text: string): string {
+  return text.split(/\r?\n/)[0];
+}
+
+/**
+ * 预览投影（proposal-card 展示用）：短字段原样 + 正文只给**首行截断**（`REFERENCE_EXCERPT_PREVIEW_CHARS`）。
+ * 提案 args 里的 content 保持完整（确认执行用它）——预览只是展示投影，不得反向裁剪提案正文。
+ * 返回对象自带 `type` / `args`：`toProposalPayload` 的 preview 是整体替换默认 `{ type, args }` 的形状。
+ */
+function previewOf(args: ProposeCreateReferenceArgs): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  if (args.type !== undefined) data.type = args.type;
+  if (args.url !== undefined) data.url = args.url;
+  if (args.tags !== undefined) data.tags = args.tags;
+  if (args.content !== undefined) {
+    data.content = truncate(firstLineOf(args.content), REFERENCE_EXCERPT_PREVIEW_CHARS);
+  }
+  return { type: "propose_create_reference", args: { name: args.name, data } };
+}
+
 /** 产出创建参考资料提案（无引用对象——新实体 id 由执行时生成）
  * data 只带短字段（type/url/tags）+ 待拆出的 content（纯文本摘录）；
- * source 参数映射为 data.url（来源列唯一认的字段），无 source 时 url 留空 */
+ * url 参数映射为 data.url（来源列唯一认的字段），未填时 url 缺席 */
 export function buildProposeCreateReference(ctx: ToolContext, args: ProposeCreateReferenceArgs): ReturnType<typeof buildProposal> {
   const data: Record<string, unknown> = {};
   if (args.type !== undefined) data.type = args.type;
   if (args.content !== undefined) data.content = args.content;
-  // source → data.url（详情/列表来源列只认 url；kind/file_name 等文件机制字段已废弃，不读）
-  if (args.source !== undefined) data.url = args.source;
+  // url → data.url（详情/列表来源列只认 url；kind/file_name 等文件机制字段已废弃，不读）
+  if (args.url !== undefined) data.url = args.url;
   if (args.tags !== undefined) data.tags = args.tags;
   return buildProposal(
     ctx,
@@ -27,6 +49,7 @@ export function buildProposeCreateReference(ctx: ToolContext, args: ProposeCreat
     { name: args.name, data },
     [],
     `创建参考资料「${args.name}」${args.type !== undefined ? `（${args.type}）` : ""}`,
+    previewOf(args),
   );
 }
 

@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { REFERENCE_EXCERPT_PREVIEW_CHARS } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 import { createEntity, softDeleteEntity, upsertDocument } from "@whispering233/ai-editor-db";
@@ -187,6 +188,34 @@ describe("propose_create_reference", () => {
     expect(result.proposal_id).toMatch(/^prop_/); // 随机运行时 id
     expect(typeof result.summary).toBe("string");
   });
+
+  it("url 参数 → data.url（来源列唯一字段）", () => {
+    const proposal = buildProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/a" });
+    expect((proposal.args.data as Record<string, unknown>).url).toBe("https://example.com/a");
+  });
+
+  it("预览投影：正文只给首行截断（REFERENCE_EXCERPT_PREVIEW_CHARS），提案 args 仍是完整正文", () => {
+    const longLine = "摘".repeat(REFERENCE_EXCERPT_PREVIEW_CHARS + 40);
+    const content = `${longLine}\n第二行不该进预览`;
+    const proposal = buildProposeCreateReference(makeCtx(), {
+      name: "长摘录",
+      type: "theory",
+      url: "https://example.com/long",
+      tags: ["灵感"],
+      content,
+    });
+    // 预览 = 展示投影（自带 type/args：toProposalPayload 的 preview 是整体替换）
+    const preview = proposal.preview as { type: string; args: Record<string, unknown> };
+    expect(preview.type).toBe("propose_create_reference");
+    const previewData = preview.args.data as Record<string, unknown>;
+    expect(previewData).toMatchObject({ type: "theory", url: "https://example.com/long", tags: ["灵感"] });
+    const excerpt = previewData.content as string;
+    expect(excerpt.length).toBeLessThanOrEqual(REFERENCE_EXCERPT_PREVIEW_CHARS); // 总长含省略号不超上限
+    expect(excerpt.endsWith("…")).toBe(true);
+    expect(excerpt).not.toContain("第二行"); // 只取首行
+    // 提案 args 不反向裁剪（确认执行用完整正文）
+    expect((proposal.args.data as Record<string, unknown>).content).toBe(content);
+  });
 });
 
 describe("executeCreateReference（确认后写入）", () => {
@@ -209,7 +238,7 @@ describe("executeCreateReference（确认后写入）", () => {
       name: "素材库第一条",
       type: "摘抄",
       content: "第一行摘录\n\n第三行摘录",
-      source: "https://example.com/a",
+      url: "https://example.com/a",
       tags: ["五行"],
     });
     const result = executeCreateReference(ctx, proposal);

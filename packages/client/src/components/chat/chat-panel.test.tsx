@@ -1062,6 +1062,53 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
     expect(html).toContain("调整位置");
     expect(html).not.toContain("changes");
   });
+
+  it("ProposalRow：propose_create_reference live 载荷 {name, data} 渲染分类/来源/标签/摘录首行", () => {
+    const html = renderToString(
+      <ProposalRow
+        proposal={{
+          proposalId: "prop-ref-1",
+          type: "propose_create_reference",
+          status: "pending",
+          // 服务端预览投影（toProposalPayload：summary 平铺 + 自带 type/args）
+          preview: {
+            summary: "创建参考资料「江湖三要素」（theory）",
+            type: "propose_create_reference",
+            args: {
+              name: "江湖三要素",
+              data: {
+                type: "theory",
+                url: "https://example.com/a",
+                tags: ["方法论", "摘抄"],
+                content: "恩怨、情仇、得失\n第二行不该进预览",
+              },
+            },
+          },
+        }}
+        expanded
+        onToggle={() => {}}
+      />,
+    );
+    expect(html).toContain("新建参考资料：江湖三要素");
+    expect(html).toContain("分类：theory");
+    expect(html).toContain("来源：https://example.com/a");
+    expect(html).toContain("标签：方法论、摘抄");
+    expect(html).toContain("摘录：恩怨、情仇、得失");
+    expect(html).not.toContain("第二行"); // 只取首行
+  });
+
+  it("历史提案卡：propose_create_reference 扁平参数 {name, type, url…} 同样渲染分类/来源", () => {
+    const call = {
+      id: "call-ref",
+      tool: "propose_create_reference",
+      args: { name: "江湖三要素", type: "theory", url: "https://example.com/b", content: "恩怨、情仇" },
+    };
+    const html = renderToString(<HistoricalProposalRow call={call} expanded onToggle={() => {}} />);
+    expect(html).toContain("新建参考资料：江湖三要素");
+    expect(html).toContain("分类：theory");
+    expect(html).toContain("来源：https://example.com/b");
+    expect(html).toContain("摘录：恩怨、情仇");
+  });
 });
 
 describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消息重建的只读卡）", () => {

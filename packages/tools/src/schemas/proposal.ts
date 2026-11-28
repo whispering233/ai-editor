@@ -240,14 +240,15 @@ export type ProposeReorderTimepointsArgs = Static<typeof proposeReorderTimepoint
 
 /**
  * propose_create_reference 入参：name 标题（必填）+ type 分类（自由文本，缺省 material
- * 写入侧兜底）+ content 全文长文本 + source 来源（可选）+ tags 标签数组（可选）。
+ * 写入侧兜底）+ content 全文长文本 + url 来源（可选；外源才填——落 data.url，来源列与
+ * 来源判重只认它）+ tags 标签数组（可选）。
  */
 export const proposeCreateReferenceArgsSchema = Type.Object(
   {
     name: Type.String({ minLength: 1 }),
     type: Type.Optional(Type.String()),
     content: Type.Optional(Type.String()),
-    source: Type.Optional(Type.Union([Type.String(), Type.Null()])),
+    url: Type.Optional(Type.Union([Type.String(), Type.Null()])),
     tags: Type.Optional(Type.Array(Type.String())),
   },
   { additionalProperties: false },
