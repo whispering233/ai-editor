@@ -2,40 +2,8 @@
 
 只放当前 / 进行中的任务卡，完成后清卡（历史见 `CHANGELOG.md`）；未排期项进 `backlog.md`；执行纪律见 `AGENTS.md`「协作流程」。
 
-## 当前：服务端第二轮治理（12 + 1 张卡）
+## 当前
 
-**本轮口径（已与用户逐条确认）**：允许「行为不变但移动 / 改名 / 拆文件」；**不允许**改对外行为与契约。注释修复只删悬空从句、不补标识符。裸 `db.prepare` 只收 `attachMetadata` / purge 守卫 / tools 幂等查询三族。`/api/v1` 抽 shared 常量、不用 `app.basePath()`。
+**无进行中的任务卡。**
 
-**执行前提**：
-
-- 本机 `git worktree` 跑不了验证（缺 `node_modules` / `dist`，`pnpm -r exec` 直接拒跑）⇒ 卡片在本 worktree（`feature/server`）**单写者串行**执行，一卡一 commit，子代理只做只读 oracle 复核。
-- 改 `shared` / `db` / `tools` 的 `src` 的卡：先 `pnpm -r build`，再 `pnpm typecheck` / 测试。
-- 单包测试 filter 必须与 `package.json` 的 `name` 逐字一致（服务端 = `@whispering233/ai-editor-server`）。
-- 每卡完成判据统一为：`git log` 含新 commit + `git status` 干净 + 卡面「验证」栏命令全绿。
-
-**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层 · 6 大纲 metadata 统计改三条 GROUP BY（不再逐节点点查）· 7 `middleware/project.ts` 正名拆成 `project-context.ts` + `origin-check.ts` · 4 响应自检 `okParsed`（5→1）与覆盖失败守卫 `rethrowGuardingDanglingProject`（3→1）· 8 `migratePromptToAgents` 迁到叶子模块 `agents-migration.ts`（消除 backup ↔ project-context 反向依赖）· 9 聚焦上下文 154 行 → `chat-context.ts`（chat.ts 824 → 652 行）· 10 client UI 时长常量单源（3000×4 / 300×4）+ 快照「两个 4 同值」断言 · 11 文本上限/包大小/云端保留常量单源 + 19 处文档散文改引常量名 · 12 `/api/v1` 前缀单源（shared `API_BASE_PATH` + 源码守卫）· 13 practice 五处写入口收成 `writeWithVersionStamp`。
-
-| # | 卡片 | 依赖 | 身份 |
-| :--- | :--- | :--- | :--- |
-| 1 | 删死实现（chat 注入字段 / 回收站本地查树） ✅ | — | 零风险 |
-| 2 | 注释：清悬空从句（全仓 33 行） ✅ | — | 纯文本 |
-| 3 | 备份条目投影单源（含 client 类型与契约声明） ✅ | — | 跨包类型 |
-| 4 | 响应自检与覆盖失败守卫单源 ✅ | 7 | 骨架消重 |
-| 5 | 收编 `db.prepare`：purge 守卫 + tools 幂等查询 ✅ | — | 纯搬移 |
-| 6 | 收编 `db.prepare`：大纲 metadata 统计改批量 ✅ | — | 含查询形态变更 |
-| 7 | `middleware/project.ts` 正名拆分 ✅ | — | 结构前置（已解锁 4 / 8） |
-| 8 | `migratePromptToAgents` 移出备份模块 ✅ | 7 | 循环依赖规避 |
-| 9 | 聊天聚焦上下文下沉 ✅ | — | 结构 |
-| 10 | 数值单源 a：client 时长 + 快照同值断言 ✅ | — | 低风险 |
-| 11 | 数值单源 b：上限常量导出 + 云端保留份数与文档散文 ✅ | — | 跨包常量 |
-| 12 | API 前缀单源 ✅ | — | 机械 |
-| 13 | practice「单列写 + 版本戳」骨架收口 ✅ | — | 最低 ROI，排最后 |
-
-## 本轮明确不做（登记 `backlog.md`）
-
-- `serveStatic` 替掉手写 SPA 静态托管（换实现 = 换行为面）。
-- 对外口径三项：本地保留策略是否保护带标签备份、`PUT /cloud/config` 空 body、`POST /project/backup` 的 400 形状。
-- 引入 `knip`（工具链决策）。
-- 软删级联两份（`routes/outline.ts` ↔ `consistency.ts`）合并——留在 backlog，触发条件未到。
-- `db` / `client` 的同型注释残句。
-- `db/src/queries/practice.ts` 以外的泛型 CRUD 工厂、`no-magic-numbers` 规则、145 处 `HttpError` 状态码机械替换。
+上一轮（服务端第二轮工程治理）13 张卡已全部完成并逐卡验证，变更事实见 `CHANGELOG.md`；新增的代码级硬约束（项目上下文正名、聚焦上下文与迁移模块的归属、响应自检与单例自愈单源、备份条目形状、批量计数查询、数值常量单源、注释不写行号）已登记进 `AGENTS.md`；本轮**不做**的结构与契约项在 `backlog.md` §服务端工程（`serveStatic` 换芯、对外口径三项、`knip`、软删级联两份、大纲 `summary` 无服务端上限等）。

@@ -20,9 +20,13 @@
 - **三条源码守卫**：`dead-token`（`index.css` 里声明了却没人消费的样式变量直接失败）、`error-banner-shell`（禁止第二份手写错误条）、`dialog-width-prop`（`DialogContent` 不得用 `max-w-*`——antd 的无层样式会把它压掉）。
 - **聊天「停止生成」**：输入区的 loading 态按钮此前可点但空转（`@ant-design/x` 的 `LoadingButton` 靠 `onCancel` 才接上），现与「断连」共用同一条取消链路（客户端 abort → 服务端 `AgentSession.abort()`）；停止后**保留已生成的半截正文**，思考块折回摘要，运行态工具行与未确认提案清空，并给一行「已停止生成」提示（不新增视觉语言、不加消息角标）。
 - **设置页离开前确认未保存的草稿**：七处手写保存的草稿（项目规则 / 配置文件编辑器四个文件槽 / 联网搜索 key / pi 配置目录 / 运行参数 / 云端账号 / 各家 API key）任一未保存时，左栏四处出口（书架标识 / 概览 / 一级导航 / 设置）与浏览器后退都先问一句；后退与点击并发时只弹一个框。关窗 / 刷新与「更改书库位置」（直接重启）不在范围内。
+- **API 前缀源码守卫**（`packages/server/src/api-prefix.test.ts`）：断言 `index.ts` 不再出现 `"/api/v1` 字面量，并断言确实引了 shared 的 `API_BASE_PATH`——守写法而非逐个端点，新增路由漏改也会被拦。
 
 ### Changed
 
+- **服务端第二轮工程治理（行为不变）**：删死实现（`ChatRouteDeps.store` 注入字段、回收站本地查树副本）；响应自检收成 `okParsed`、覆盖失败单例自愈收成 `rethrowGuardingDanglingProject`；`middleware/project.ts` 正名为 `project-context.ts` + `origin-check.ts`（它本来就不是中间件）；聊天聚焦上下文 154 行迁到 `chat-context.ts`；`prompt` → 项目规则迁移落成叶子模块 `agents-migration.ts`（消除 `backup ↔ project-context` 反向依赖）；备份条目投影 5 处收成 shared `toBackupEntry`（`BackupEntry` 成为唯一形状，client 不再手抄）；大纲 metadata 统计由「3 × 节点数」次点查改为三条 `GROUP BY`；回收站 purge 守卫与伏笔幂等查询收编 `db/queries`；practice 五处写入口收成 `writeWithVersionStamp`。
+- **数值单源**：文本上限（实体名 / 大纲标题 / 摘要）、导入包与解压预算、云端保留份数与自动推送节流窗口收进 shared 常量；`/api/v1` 前缀抽 `API_BASE_PATH`（客户端 `API_BASE` 派生）；客户端 UI 时长（高亮 3000ms / 防抖 300ms）建 `client/src/lib/ui-timing.ts`；19 处合同文档散文改引常量名，不再复述数值。
+- **注释清理**：`d07b382f`（注释与设计文档「彻底解耦」）批量删掉标识符后留下的 33 行悬空从句按「整括号 / 整句删」清完（server 24 + db 4 + client 3 + shared 2），并修正若干与代码矛盾的过时注释；约定：代码注释不写行号引用。
 - **云盘未配置的 409 文案统一**：`POST /api/v1/cloud/test` 在未配置时由「请先填写…」改为「请先在设置页填写…」（与推送 / 拉取 / 云端备份列表 / 导入一致）；错误码 `CLOUD_NOT_CONFIGURED` 与状态码不变，设置页「测试连接」会显示该文案。
 - **服务端请求解析收敛到单一入口**：新增 `parseJsonBody` / `parseQuery`（`packages/server/src/json-body.ts`），35 处请求体 + 4 处查询解析收编，消掉「单行 vs 块式 `throw`」「空 body → `null` 还是 `{}`」两套分叉（空对象语义改为显式传参）。三处刻意保留原样：`POST /project/backup/restore` 与 `POST /rename` 的手写字段探测（中文 400 文案不改写成 zod 英文）、`PUT /cloud/config` 的裸读（空 body 今天落 500，口径待定）。
 - **实体列表的第三份分页兜底移除**：`limit ?? 50` / `offset ?? 0` 删除——缺省早由 shared schema 的 `.default()` 与 db 层 clamp 决定，响应值不变。
