@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+## [v0.0.74] - 2026-11-28
+
 ### Added
 
 - **离开闸门单一入口**：`hooks/use-unsaved-guard.ts` 的 `useUnsavedGuard(dirty, confirm)` 内部同时注册「模块级单槽」与「浏览器后退哨兵」，后退 handler **恒走** `confirmLeave()`——此前由调用点自己决定第二个参数传 raw `confirmDiscard` 还是 `confirmLeave`，参数名看不出差别，三处调用点错了两个（传错就绕过在途单槽，并发时弹两个框）。旧 `useLeaveGuard` / `useBackGuard` 降为内部接线层，新增源码守卫 `unsaved-guard-shell`。
