@@ -44,10 +44,6 @@ contextBridge.exposeInMainWorld("aiEditorDesktop", {
     };
   },
   /**
-   * 关窗前落盘（`50-desktop.md` §1.1）：主进程拦 close 后调一次 handler，把结果当回执发回。
-   * 返回注销函数；handler 抛错按失败回执（不让主进程白等到超时）。
-   */
-  /**
    * 「关于」环境数据（`50-desktop.md` §4.2）：Electron / Chromium / Node 版本 + 书库位置 + 日志路径。
    * 版本号只有这一个来源（与菜单里 disabled 版本行同源）。
    */
@@ -60,6 +56,10 @@ contextBridge.exposeInMainWorld("aiEditorDesktop", {
       ipcRenderer.removeListener("desktop:open-about", listener);
     };
   },
+  /**
+   * 关窗前落盘（`50-desktop.md` §1.1）：主进程拦 close 后调一次 handler，把结果当回执发回。
+   * 返回注销函数；handler 抛错按失败回执（不让主进程白等到超时）。
+   */
   onFlushRequest: (handler: () => Promise<boolean>): (() => void) => {
     const listener = (): void => {
       void (async () => {

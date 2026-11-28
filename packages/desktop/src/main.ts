@@ -140,7 +140,8 @@ function registerZoomIpc(zoom: {
 
 /**
  * 「关于」的环境数据（`50-desktop.md` §4.2）。`root` / `logFile` 是 openWindow 的局部量，所以调用点在里面；
- * 注册仍要**早于 `loadURL`**（同 zoom 三件：渲染层一挂载就会读）。
+ * 注册时机与 zoom 三件一致（`openWindow` 内、`loadURL` 之前）——它是 invoke 型能力，渲染层只会在打开弹窗时读，
+ * 放在这里是为了不出现「窗口已可见、handler 还没装」的窗口期。
  */
 function registerAboutIpc(deps: { root: string; logFile: string }): void {
   ipcMain.handle("desktop:get-about-info", () =>

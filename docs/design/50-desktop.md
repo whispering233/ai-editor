@@ -68,7 +68,7 @@
 | 主进程 | **ESM** | 主进程走 Node ESM loader；与全仓 ESM 一致 |
 | preload | **必须 CJS**（源文件 `preload.cts`） | 沙箱 preload 不支持 ESM（Electron 官方 ESM 文档明列）——问题 4 定了 `sandbox: true`，所以这不是风格选择而是硬约束 |
 
-窗口安全基线：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。preload 经 `contextBridge` **只暴露能力函数**（目录选择、关窗落盘回执、界面缩放三件套，见 §1.1 / §4.1），不暴露 fs / shell / ipcRenderer 原语；通道名在 `preload.cts` 里写字面量而非 import——沙箱 preload 只能 `require("electron")`。
+窗口安全基线：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。preload 经 `contextBridge` **只暴露能力函数**（目录选择、关窗落盘回执、界面缩放三件套、关于两件，见 §1.1 / §4.1 / §4.2），不暴露 fs / shell / ipcRenderer 原语；通道名在 `preload.cts` 里写字面量而非 import——沙箱 preload 只能 `require("electron")`。
 
 ## 4. 原生能力边界
 
@@ -112,7 +112,7 @@
 | 内容通道 | **构建期**把 `CHANGELOG.md` **最近 `ABOUT_RELEASE_NOTE_LIMIT` 段（含当前版本）** 的 `### Highlights` 内联进 client 包（唯一解析点 = shared 的 `extractReleaseNotes`，由 client 的构建配置读仓库根文件后注入）；版本号与桌面环境块走 preload `getAboutInfo()` | 单一读取路径：dev 与打包同路，无 asar 新增资源、无「dev 态读仓库、打包态读 asar」的两条分叉。**版本号只有一个来源 = `app.getVersion()`**（与菜单里的 disabled 版本行同源），构建期**不注入**版本 ⇒ 两处不可能对不上 |
 | 版本号口径 | 解析结果里的 `version` 一律是**裸 semver**（去掉 `## [vX.Y.Z]` 的 `v`），与 `app.getVersion()` / electron-updater 的 `info.version` 同形；**只有展示与 URL 时补 `v`**（`releaseTagUrl` 负责后一半） | 同一份数据被三处消费（当前版本判定 / 版本头展示 / Release 外链），不归一就会出现「当前版本永不展开」与「Release 页 404」这类静默错 |
 | 版本范围 | 最近 `ABOUT_RELEASE_NOTE_LIMIT` 段（含当前版本）；当前版本默认展开、其余折叠；缺 `### Highlights` 的版本显示一行占位（不回落工程向正文） | 桌面更新天然跨版本（真机记录有 0.0.44 → 0.0.48 的连跳），只给当前版本会漏掉中间版本的要点；构建期多切几段是零运行时代价，且**不需要任何本地状态**（不做「已见版本」记忆） |
-| 文案来源 | `CHANGELOG.md` 每个版本段的说明节 `### Highlights`（3–5 条**纯文本**短句，不用 markdown 强调语法）；同一段也是 GitHub Release 正文 | 单源：一条条目同时进 Release 页首屏与关于弹窗；工程向的 Added / Changed 正文不进用户视野。**纯文本**是为了不把渲染器拖进这个面（按行渲染即可，`**` / 反引号会原样显示，纪律写在 `CHANGELOG.md` 头部） |
+| 文案来源 | `CHANGELOG.md` 每个版本段的说明节 `### Highlights`（2–5 条**纯文本**短句，不用 markdown 强调语法）；同一段也是 GitHub Release 正文 | 单源：一条条目同时进 Release 页首屏与关于弹窗；工程向的 Added / Changed 正文不进用户视野。**纯文本**是为了不把渲染器拖进这个面（按行渲染即可，`**` / 反引号会原样显示，纪律写在 `CHANGELOG.md` 头部） |
 | 打开通道 | 菜单项 → `desktop:open-about` 推送 → 渲染层订阅后打开弹窗（同 `onZoomChanged` 的推送样板）；窗口未就绪时丢弃这一次点击 | 菜单是主进程自己的事，渲染层只是订阅者；不为此新增路由或 URL 状态 |
 | 更新提示联动 | 「新版本 vX 已下载」原生对话框三枚按钮：立即重启安装 / **查看更新说明** / 稍后（默认与 Esc 仍是「稍后」）；选「查看更新说明」→ 外部浏览器打开该 tag 的 Release 页（`.../releases/tag/vX.Y.Z`）。看完回到应用后，**再点一次「检查更新…」会从缓存秒回并重新弹安装框**（手动路径的既有行为），不另开第二次入口 | 用户问「这次改了什么」的时刻就是这一刻；**不**把 feed 里的 HTML 转纯文本塞进消息框（长文案撑爆网格框），也**不**为此新增「已见版本」状态。外链必须走 `main.ts` 的同一条 `openExternal`（协议白名单 + 日志），不在 `updater.ts` 里直调 `shell.openExternal` |
 | 完整更新日志 | 外链目标 = `.../releases`（**不是** `blob/main/CHANGELOG.md`） | CHANGELOG 即 Release 正文（`release.yml` 从它建 Release），给用户看的应该是带标题与日期的发布页，而不是一份 1521 行的工程日志 |
@@ -157,7 +157,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 | 项 | 决定 | 理由 |
 | :--- | :--- | :--- |
 | 检查时机 | 启动后异步一次（不阻塞窗口）+ 菜单「帮助 → 检查更新…」；**无定时器** | 关窗即退出、无托盘驻留，定时检查在真实使用里几乎不触发 |
-| 自动路径反馈 | 全静默；下载完成才弹原生对话框「立即重启安装 / 稍后」 | 网络抖动不该打扰写作；GUI 用户排障看日志 |
+| 自动路径反馈 | 全静默；下载完成才弹原生对话框（三枚按钮：立即重启安装 / 查看更新说明 / 稍后，口径见 §4.2） | 网络抖动不该打扰写作；GUI 用户排障看日志 |
 | 手动路径反馈 | 必有应答且**只弹一个框**：已是最新 vX / 新版本已下载 + 安装按钮（＋「查看更新说明」，见 §4.2）/ 检查失败（附日志路径）；仅当下载确实耗时（秒级判定窗口）时才先给一句「正在后台下载…」 | 用户主动点了却没反应 = 像坏了；反之弹两个框（「正在下载」+「已下载」）是 v0.0.44 真机实测的缺陷 |
 | 安装时机 | **只在用户确认后安装**（`autoInstallOnAppQuit = false`）；对话框默认按钮与 Esc 都是「稍后」 | 退出时静默替换撞上游 #7807（Windows 关机/注销杀掉安装器 ⇒ 卸载了没装回），这类故障用户自己修不了 |
 | 安装步骤 | 先 `await closeServer()`（收敛 WAL/备份调度，同「切换书库」姿势）→ `quitAndInstall(true, true)`（静默 + 装完拉起应用） | 不在退出中途丢数据；重启后端口与 `localStorage` 偏好不变 |
