@@ -6,9 +6,9 @@
 // restore 祖先链校验（大纲侧）：存在软删祖先 → 409 OUTLINE_ANCESTOR_DELETED。
 // purge 语义拦截（两侧同构）：未软删对象拒绝 purge——仅用于回收站清理。
 import { Hono } from "hono";
-import { cascadePurge, cascadeRestore, deleteDocumentsByOwner, deleteSnapshotsByOwner, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
+import { cascadePurge, cascadeRestore, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
 import { listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
-import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject } from "../middleware/project.js";
@@ -43,7 +43,7 @@ trashRoutes.post("/outline/:nodeId/restore", (c) => {
  // 0. 祖先链预校验：存在软删祖先 → 409，且不产生任何 DB 副作用
   const path = getOutlinePathIds(tree, nodeId);
   for (const ancestorId of path.slice(1, -1)) {
-    const ancestor = findNodeById(tree, ancestorId);
+    const ancestor = findOutlineNode(tree, ancestorId);
     if (ancestor?.deleted === true) {
       throw new HttpError(409, "OUTLINE_ANCESTOR_DELETED", `存在软删祖先 ${ancestorId}，请先还原祖先再还原本节点`);
     }
@@ -135,20 +135,7 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
   return c.json(ok({ purged: true as const }));
 });
 
-/** 从树中按 id 找节点（restore 祖先预校验 / purge 拦截用；不存在由 collectSubtreeIds 先抛 404） */
-function findNodeById(tree: OutlineFileTree, nodeId: string): OutlineFileNode | undefined {
-  const visit = (nodes: readonly OutlineFileNode[]): OutlineFileNode | undefined => {
-    for (const n of nodes) {
-      if (n.id === nodeId) return n;
-      const found = visit((n as { children?: readonly OutlineFileNode[] }).children ?? []);
-      if (found !== undefined) return found;
-    }
-    return undefined;
-  };
-  return visit(tree.children);
-}
-
 /** 判断节点是否已软删（purge 拦截校验用） */
 function isSoftDeleted(tree: OutlineFileTree, nodeId: string): boolean {
-  return findNodeById(tree, nodeId)?.deleted === true;
+  return findOutlineNode(tree, nodeId)?.deleted === true;
 }

@@ -35,7 +35,6 @@ import {
   readSessionThinking,
   sessionUsage,
   toSseFrame,
-  type ProposalStore,
   type ProjectRuntime,
   type SseFrame,
   type SseProjectionOptions,
@@ -100,8 +99,6 @@ const TOOL_RESULT_TRUNCATION_MARKER = "[工具结果已截断";
 export interface ChatRouteDeps {
   /** 运行时工厂（缺省 = 项目 sessions/ + pi 装配；测试注入 faux provider 运行时） */
   runtimeFactory?: RuntimeFactory;
-  /** 提案仓（缺省 defaultProposalStore 单例——与 confirm/reject 同仓；测试注入独立实例隔离） */
-  store?: ProposalStore;
   /** 心跳间隔覆盖 ms（缺省 15-30s 随机；测试注入毫秒级） */
   heartbeat?: { minMs: number; maxMs: number };
 }
@@ -515,7 +512,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
       }
 
       const sessionId = runtime.session.sessionId;
-      const store = deps.store ?? defaultProposalStore;
+      const store = defaultProposalStore;
       // 聚焦上下文注入为本轮用户消息的一部分（system 提示词只有内核提示词 + 项目 AGENTS.md 两层）
       const focusText = buildFocusText(project, context);
       const promptText = focusText === undefined ? message : `${FOCUS_TITLE}\n${focusText}\n\n${message}`;
