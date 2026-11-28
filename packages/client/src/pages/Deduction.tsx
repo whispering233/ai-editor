@@ -2,31 +2,43 @@
 // 契约 = docs/ui/DESIGN.md `deduction-page`）。**中栏内 master-detail**：左 = 推演 rail
 // （推演 + 副大纲两段式，无页内 tab），右 = 工作台。
 //
-// 本卡只落**页面骨架**（K7）：
-// - 路由三形态：`#/deduction` 无选中（工作台空态）；`session/:id` 推演工作台；`draft/:id` 副大纲详情
-// - rail 两段（`GET /deduction/sessions` + `GET /deduction/drafts`）+ 新建推演弹窗
-// - 宽度与收起持久化（hooks/use-deduction-rail，key `ai-editor:deduction-rail`）
-// 工作台主体留占位：三列对照 / 面包屑 / 生成（含重跑）属 K8，参数面板 / 副大纲详情 / 提升属 K9。
+// 页面形态：路由三形态（`#/deduction` 无选中 / `session/:id` 推演工作台 / `draft/:id` 副大纲详情）；
+// rail 两段（`GET /deduction/sessions` + `GET /deduction/drafts`）+ 新建推演弹窗；宽度与收起持久化
+// （hooks/use-deduction-rail，key `ai-editor:deduction-rail`）。
+//
+// 推演工作台（本卡）：页头（推演名 / 起点段 / 动作组）、路径面包屑、三列对照、生成与重跑（`POST /chat`
+// 的 `context.deduction`，结果从 `tool_execution_end` 的 `details` 认领后重拉整棵树）。
+// 仍属后续卡：参数面板 / 存为副大纲（页头里先渲染禁用态）、副大纲详情与编辑、提升。
 //
 // **选中唯一来源 = URL**：本页不存选中态，行单击 = `navigate`；刷新 / 深链 / 前进后退都按 URL 收敛。
 // 数据：rail 两段一次性并行拉（页壳持有，两段不同源）；刷新走 MainToolbar 的既有全局信号
 // （hooks/use-data-refresh），在途态由 apiFetch 自动计数（lib/inflight），本页不养 loading 布尔。
 // 窄屏（<1024px）两级互斥（同大纲 / 设定页）：`#/deduction` 显示 rail 全宽；`session/:id` /
 // `draft/:id` 显示工作台全宽 + 顶部 32px「剧情推演」返回条。
-// 未保存守卫在 K7 无草稿源（rail 只读、工作台是占位），随 K9 的副大纲表单一起接入。
-import { useCallback, useEffect, useMemo, useState } from "react";
+// 未保存守卫在本页无草稿源（rail 只读），随副大纲表单一起接入。
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
 import { Button, Input, Select } from "antd";
 import {
   ArrowLeftOutlined,
   CheckOutlined,
+  DeleteOutlined,
+  EditOutlined,
   PlusOutlined,
+  ReloadOutlined,
+  SaveOutlined,
+  SlidersOutlined,
+  ThunderboltOutlined,
 } from "@ant-design/icons";
 import type {
   DeductionDraftSummary,
+  DeductionRound,
   DeductionSession,
 } from "@whispering233/ai-editor-shared";
 import { MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
+import { DeductionBreadcrumb } from "@/components/deduction/deduction-breadcrumb";
+import { DeductionColumns } from "@/components/deduction/deduction-columns";
+import { ConfirmDialog } from "@/components/outline/dialogs";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
 import { ResizeHandle } from "@/components/ui/resize-handle";
@@ -46,14 +58,28 @@ import {
   useDeductionRail,
 } from "@/hooks/use-deduction-rail";
 import { useDataRefresh } from "@/hooks/use-data-refresh";
+import { longTaskElapsedLabel, useElapsedSeconds } from "@/hooks/use-elapsed-seconds";
 import { useOutlineLoader } from "@/hooks/use-outline-loader";
 import { navigate } from "@/hooks/use-route";
 import {
   ApiError,
   createDeductionSession,
+  deleteDeductionSession,
   getDeductionDrafts,
+  getDeductionSession,
   getDeductionSessions,
+  renameDeductionSession,
+  selectDeductionCandidate,
 } from "@/lib/api";
+import {
+  startDeductionGeneration,
+  type DeductionGenerationRequest,
+} from "@/lib/deduction-generation";
+import {
+  buildDeductionPath,
+  deductionAnchorMeta,
+  viewedPathLevel,
+} from "@/lib/deduction-path";
 import { chapterNodeOptions, numberOutline } from "@/lib/outline-tree";
 import { skeletonClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
@@ -75,14 +101,11 @@ function rowPath(view: DeductionView, id: string): string {
 
 // ============ 工作台占位 ============
 
-/**
- * 工作台占位（K7）：三列对照 / 参数 / 副大纲详情落地后由真实工作台替换。
- * 不给 TODO 注释——占位本身就是这一卡的产出，文案说明该形态已接通路由。
- */
-function WorkbenchPlaceholder({ label }: { label: string }) {
+/** 工作台占位：副大纲详情等后续形态未落地时给出路由已接通的说明（不带 TODO 注释） */
+function WorkbenchPlaceholder({ text }: { text: string }) {
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center">
-      <p className="text-sm text-muted-foreground">{label}（K8 实现）</p>
+      <p className="text-sm text-muted-foreground">{text}</p>
     </div>
   );
 }
@@ -376,6 +399,429 @@ function CreateDeductionDialog({
   );
 }
 
+// ============ 推演工作台（session/:id） ============
+
+/** 详情快照（本组件由壳按 `sessionId` 重挂，快照不会跨推演） */
+interface DeductionDetailSnapshot {
+  session: DeductionSession;
+  rounds: DeductionRound[];
+}
+
+/** 生成失败的重试载荷：重试 = 拿同一份身份再发一次（不重新推导父候选） */
+interface DeductionGenerationFailure {
+  message: string;
+  request: DeductionGenerationRequest;
+}
+
+/** 重命名弹窗（页头动作组入口；名称上限 = shared 常量，与服务端 schema 同值） */
+function RenameDeductionDialog({
+  session,
+  onOpenChange,
+  onRenamed,
+}: {
+  session: DeductionSession;
+  onOpenChange: (open: boolean) => void;
+  /** 改名成功（壳就地更新标题，不重拉整棵树） */
+  onRenamed: (session: DeductionSession) => void;
+}) {
+  const [name, setName] = useState(session.name);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    const trimmed = name.trim();
+    if (trimmed === "") {
+      setError("请填写推演名称");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await renameDeductionSession(session.id, trimmed);
+      useUiStore.getState().showToast("已重命名");
+      onOpenChange(false);
+      onRenamed(res.session);
+    } catch (err) {
+      // 不吞错：400（名称非法）与网络失败都留在框内可读
+      setError(err instanceof ApiError ? err.message : "重命名失败，请重试");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent width="md">
+        <DialogHeader>
+          <DialogTitle>重命名推演</DialogTitle>
+        </DialogHeader>
+        <form id="rename-deduction-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div className={FIELD_CLASS}>
+            <p className={FIELD_LABEL_CLASS}>名称</p>
+            <Input
+              autoFocus
+              value={name}
+              maxLength={MAX_DEDUCTION_NAME_CHARS}
+              disabled={submitting}
+              onChange={(e) => {
+                setName(e.target.value);
+                setError(null);
+              }}
+            />
+            {error !== null && <FieldError>{error}</FieldError>}
+          </div>
+          <DialogFooter>
+            <Button onClick={() => onOpenChange(false)} disabled={submitting}>
+              取消
+            </Button>
+            <Button type="primary" htmlType="submit" loading={submitting}>
+              保存
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * 推演工作台：页头（推演名 / `起点 · 第N章 章名` / 动作组）+ 面包屑 + 三列对照。
+ *
+ * 数据 = `GET /deduction/sessions/:id`（**一次拿整棵树**）；树的重建、当前展示轮次、起点文案
+ * 全部走 `lib/deduction-path` 的纯函数——本组件只做渲染与动作接线。
+ *
+ * 生成 / 重跑 = `lib/deduction-generation`（`POST /chat` + `context.deduction`）：
+ * 结果帧认领后**重拉整棵树**（新轮次 + 面包屑都在服务端事实源里，不在客户端拼），
+ * 失败 / 中止只多一条错误条——**上一轮的三列不丢**（旧快照保留）。
+ */
+function SessionWorkbench({
+  sessionId,
+  leading,
+  onMutated,
+  onDeleted,
+}: {
+  sessionId: string;
+  /** 标题行最左的 rail 展开钮（rail 收起时） */
+  leading?: ReactNode;
+  /** 生成 / 改名 / 删除成功（rail 的 `N 轮` 与名称跟着收敛） */
+  onMutated: () => void;
+  /** 推演已删除（壳据此回 `#/deduction`） */
+  onDeleted: () => void;
+}) {
+  const outline = useProjectStore((s) => s.outline);
+  const [snapshot, setSnapshot] = useState<DeductionDetailSnapshot | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [tick, setTick] = useState(0);
+  /** 回看的轮次 id；`null` = 末轮（回溯是页内导航：不进 URL、不持久化） */
+  const [viewedRoundId, setViewedRoundId] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const [generationFailure, setGenerationFailure] = useState<DeductionGenerationFailure | null>(
+    null,
+  );
+  const [renaming, setRenaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  /** 在途生成的中止函数（卸载时不再派发迟到帧） */
+  const generationAbort = useRef<(() => void) | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await getDeductionSession(sessionId);
+      setSnapshot({ session: res.session, rounds: res.rounds });
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [sessionId]);
+
+  // 首拉 / 刷新信号（MainToolbar 刷新、AI 提案写库）都走同一条：一次拿整棵树
+  useEffect(() => {
+    void load();
+  }, [load, tick]);
+  useDataRefresh(() => setTick((t) => t + 1));
+
+  // 卸载：中止在途生成（一次性生成：不等它的迟到帧）
+  useEffect(() => {
+    return () => {
+      generationAbort.current?.();
+      generationAbort.current = null;
+    };
+  }, []);
+
+  const session = snapshot?.session ?? null;
+  const path = useMemo(() => buildDeductionPath(snapshot?.rounds ?? []), [snapshot]);
+  const viewedLevel = viewedPathLevel(path, viewedRoundId);
+  /** 当前展示的就是末轮（只有末轮才有「选这条」/「重跑」） */
+  const atLeaf = viewedLevel !== null && viewedLevel.round.id === path.leafRoundId;
+  const anchorMeta = useMemo(
+    () => (session === null ? null : deductionAnchorMeta(session.anchor, outline)),
+    [session, outline],
+  );
+  const elapsedLabel = longTaskElapsedLabel(useElapsedSeconds(generating));
+
+  /** 发起一轮生成（`request` 即服务端要的 `context.deduction` 身份 + 默认参数） */
+  const startGeneration = useCallback(
+    (request: DeductionGenerationRequest) => {
+      if (generationAbort.current !== null) return; // 单在途流（与聊天共用服务端单流锁）
+      setGenerating(true);
+      setGenerationFailure(null);
+      generationAbort.current = startDeductionGeneration(request, {
+        onSubmitted: () => {
+          // 服务端已写库：视图落回末轮并重拉整棵树；**生成态等到流结束才解除**
+          // （服务端单在途流锁在流关闭前后一直持有，提前放开会让下一次点击吃 409 CHAT_BUSY）
+          setViewedRoundId(null);
+          void load();
+          onMutated();
+        },
+        onFailed: (message) => {
+          generationAbort.current = null;
+          setGenerating(false);
+          setGenerationFailure({ message, request });
+        },
+        onEnd: () => {
+          generationAbort.current = null;
+          setGenerating(false);
+        },
+      });
+    },
+    [load, onMutated],
+  );
+
+  const handleGenerate = () => {
+    const leaf = path.levels[path.levels.length - 1];
+    if (leaf === undefined) {
+      // 还没有轮次：从起点生成根轮（不带 parent_candidate_id）
+      startGeneration({ sessionId });
+      return;
+    }
+    if (leaf.selected === null) {
+      useUiStore.getState().showToast("先选一条候选，再生成下一轮", "error");
+      return;
+    }
+    startGeneration({ sessionId, parentCandidateId: leaf.selected.id });
+  };
+
+  const handleRerun = () => {
+    const leaf = path.levels[path.levels.length - 1];
+    if (leaf === undefined) return;
+    startGeneration({
+      sessionId,
+      replaceRoundId: leaf.round.id,
+      // 重跑 = 同一父候选再生成一次（根轮没有父候选）
+      ...(leaf.round.parentCandidateId === null
+        ? {}
+        : { parentCandidateId: leaf.round.parentCandidateId }),
+    });
+  };
+
+  const handleSelect = async (roundId: string, candidateId: string) => {
+    if (selecting) return;
+    setSelecting(true);
+    try {
+      const res = await selectDeductionCandidate(sessionId, {
+        round_id: roundId,
+        candidate_id: candidateId,
+      });
+      // 就地更新（不重拉整棵树）：只改这一轮的选中，面包屑末级文案随之收敛
+      setSnapshot((prev) =>
+        prev === null
+          ? prev
+          : {
+              ...prev,
+              rounds: prev.rounds.map((round) =>
+                round.id === res.round.id
+                  ? { ...round, selectedCandidateId: res.round.selectedCandidateId }
+                  : round,
+              ),
+            },
+      );
+    } catch (err) {
+      useUiStore
+        .getState()
+        .showToast(err instanceof ApiError ? err.message : "选中失败，请重试", "error");
+    } finally {
+      setSelecting(false);
+    }
+  };
+
+  /** 生成 / 生成态与起点破损共用同一条禁用判据（详情未到也不能发：那会凭空建根轮） */
+  const editBlocked = session === null || generating || anchorMeta?.broken === true;
+  /** 改名 / 删除只受「详情未到 + 生成中」阻断（与起点破损无关） */
+  const editBusy = session === null || generating;
+  const meta = (
+    <>
+      <span
+        className={cn(
+          "min-w-0 truncate text-xs",
+          anchorMeta?.broken === true ? "text-error-text" : "text-muted-foreground",
+        )}
+      >
+        {anchorMeta?.text ?? ""}
+      </span>
+      {generating && (
+        <span className={cn(CAPTION_CLASS, "ml-auto shrink-0 whitespace-nowrap tabular-nums")}>
+          AI 正在推演…{elapsedLabel === null ? "" : ` · ${elapsedLabel}`}
+        </span>
+      )}
+    </>
+  );
+
+  const actions = (
+    <>
+      {/* 参数面板 / 存为副大纲属后续卡（K9）：先渲染禁用态，`title` 说明现状（不留 TODO 注释） */}
+      <Button
+        color="default"
+        variant="text"
+        size="small"
+        disabled
+        icon={<SlidersOutlined />}
+        title="本轮参数（K9 实现）"
+        aria-label="参数"
+      />
+      <Button
+        color="default"
+        variant="text"
+        size="small"
+        disabled={editBusy}
+        icon={<EditOutlined />}
+        title="重命名"
+        aria-label="重命名"
+        onClick={() => setRenaming(true)}
+      />
+      <Button
+        color="default"
+        variant="text"
+        size="small"
+        disabled={editBusy}
+        icon={<DeleteOutlined />}
+        title="删除推演"
+        aria-label="删除推演"
+        onClick={() => setDeleting(true)}
+      />
+      <Button
+        color="default"
+        variant="text"
+        size="small"
+        disabled
+        icon={<SaveOutlined />}
+        title="存为副大纲（K9 实现）"
+        aria-label="存为副大纲"
+      />
+      {atLeaf && (
+        <Button
+          color="default"
+          variant="text"
+          size="small"
+          disabled={editBlocked}
+          icon={<ReloadOutlined />}
+          title="按当前参数重新生成本轮三条"
+          aria-label="重跑本轮"
+          onClick={handleRerun}
+        />
+      )}
+      <Button
+        type="primary"
+        size="small"
+        disabled={editBlocked}
+        icon={<ThunderboltOutlined />}
+        title={anchorMeta?.broken === true ? "起点已失效，不能再生成" : "生成下一轮"}
+        aria-label="生成下一轮"
+        onClick={handleGenerate}
+      />
+    </>
+  );
+
+  return (
+    <>
+      <PanelHeader
+        title={
+          session === null ? (
+            <span className={cn(skeletonClass, "block h-4 w-32")} />
+          ) : (
+            session.name
+          )
+        }
+        leading={leading}
+        meta={meta}
+        actions={actions}
+        className="-mx-6"
+        insetClassName="px-6"
+      />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
+        {failed && (
+          <ErrorBanner message="推演详情加载失败" onRetry={() => setTick((t) => t + 1)} />
+        )}
+        {generationFailure !== null && (
+          <ErrorBanner
+            message={generationFailure.message}
+            onRetry={() => startGeneration(generationFailure.request)}
+          />
+        )}
+        {session === null ? (
+          failed ? null : (
+            <div className="grid gap-3 md:grid-cols-3">
+              {Array.from({ length: 3 }, (_, i) => (
+                <div key={i} className={cn(skeletonClass, "h-40")} />
+              ))}
+            </div>
+          )
+        ) : path.levels.length === 0 ? (
+          <EmptyState padding="sm">还没有轮次，点右上「生成下一轮」开始推演</EmptyState>
+        ) : (
+          <>
+            <DeductionBreadcrumb
+              path={path}
+              currentRoundId={viewedLevel?.round.id ?? ""}
+              onSelectRound={setViewedRoundId}
+            />
+            {viewedLevel !== null && (
+              <DeductionColumns
+                round={viewedLevel.round}
+                selecting={selecting}
+                // 历史轮只读：不传 onSelect ⇒ 列底不渲染「选这条」
+                onSelect={
+                  atLeaf
+                    ? (candidateId) => void handleSelect(viewedLevel.round.id, candidateId)
+                    : undefined
+                }
+              />
+            )}
+          </>
+        )}
+      </div>
+
+      {renaming && session !== null && (
+        <RenameDeductionDialog
+          session={session}
+          onOpenChange={setRenaming}
+          onRenamed={(renamed) => {
+            // 就地更新标题（不重拉整棵树），rail 的名称由 onMutated 收敛
+            setSnapshot((prev) => (prev === null ? prev : { ...prev, session: renamed }));
+            onMutated();
+          }}
+        />
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title="删除推演"
+          description={`删除「${session?.name ?? ""}」？推演的整棵树（含未选的候选）会一并物理删除，不可恢复；已存的副大纲不受影响。`}
+          confirmLabel="删除"
+          danger
+          onConfirm={async () => {
+            await deleteDeductionSession(sessionId);
+            useUiStore.getState().showToast("已删除推演");
+            onMutated();
+            onDeleted();
+          }}
+          onClose={() => setDeleting(false)}
+        />
+      )}
+    </>
+  );
+}
+
 // ============ 页面壳 ============
 
 /**
@@ -474,41 +920,55 @@ export default function Deduction({
     />
   ) : undefined;
 
-  /** 工作台内容（K7 = 空态 / 占位；真实工作台见 K8 / K9） */
+  /** 工作台内容：空态 / 推演工作台 / 副大纲详情（后续卡） */
   let workbench: ReactNode;
   if (noProject) {
     workbench = (
-      <EmptyState
-        padding="sm"
-        action={
-          <a href="#/" className="text-sm text-muted-foreground underline hover:text-foreground">
-            回到首页打开或创建书籍
-          </a>
-        }
-      >
-        未打开项目，无法查看剧情推演
-      </EmptyState>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <EmptyState
+          padding="sm"
+          action={
+            <a href="#/" className="text-sm text-muted-foreground underline hover:text-foreground">
+              回到首页打开或创建书籍
+            </a>
+          }
+        >
+          未打开项目，无法查看剧情推演
+        </EmptyState>
+      </div>
     );
   } else if (!hasSelection) {
     workbench = (
-      <EmptyState
-        padding="sm"
-        action={
-          // 无推演时给主操作（有推演时新建入口在 rail header，不重复摆两枚）
-          sessions !== null && sessions.length === 0 ? (
-            <Button type="primary" onClick={() => setCreating(true)}>
-              新建推演
-            </Button>
-          ) : undefined
-        }
-      >
-        从左栏选择一次推演，或新建一次
-      </EmptyState>
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <EmptyState
+          padding="sm"
+          action={
+            // 无推演时给主操作（有推演时新建入口在 rail header，不重复摆两枚）
+            sessions !== null && sessions.length === 0 ? (
+              <Button type="primary" onClick={() => setCreating(true)}>
+                新建推演
+              </Button>
+            ) : undefined
+          }
+        >
+          从左栏选择一次推演，或新建一次
+        </EmptyState>
+      </div>
+    );
+  } else if (sessionId !== undefined) {
+    workbench = (
+      <SessionWorkbench
+        // 换推演重挂：回看位置 / 生成态 / 弹窗一律不跨推演
+        key={sessionId}
+        sessionId={sessionId}
+        // 工作台页头承载 rail 展开钮（外端锚定：最左可见列的最左端）
+        leading={railCollapsed ? railToggle : undefined}
+        onMutated={() => setTick((t) => t + 1)}
+        onDeleted={() => navigate("/deduction")}
+      />
     );
   } else {
-    workbench = (
-      <WorkbenchPlaceholder label={sessionId !== undefined ? "推演工作台" : "副大纲详情"} />
-    );
+    workbench = <WorkbenchPlaceholder text="副大纲详情（后续卡实现）" />;
   }
 
   return (
@@ -556,7 +1016,7 @@ export default function Deduction({
       {/* 工作台列：桌面常驻；窄屏只在有选中（详情形态）时渲染 → 两级互斥 */}
       {(isDesktop || hasSelection) && (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col p-6">
-          {/* 窄屏「剧情推演」返回条（32px，滚动区之外；K7 无草稿源 ⇒ 暂无未保存守卫） */}
+          {/* 窄屏「剧情推演」返回条（32px，滚动区之外；本页无草稿源 ⇒ 暂无未保存守卫） */}
           {!isDesktop && hasSelection && (
             <a
               href="#/deduction"
@@ -566,11 +1026,11 @@ export default function Deduction({
               剧情推演
             </a>
           )}
-          {/* rail 收起后的展开入口（K8 工作台页头上线后移到该 header 的 `leading`） */}
-          {isDesktop && railCollapsed && (
+          {/* rail 收起后的展开入口：推演工作台在页头 `leading`，其余形态（空态 / 副大纲）在此行 */}
+          {isDesktop && railCollapsed && sessionId === undefined && (
             <div className="flex h-8 shrink-0 items-center">{railToggle}</div>
           )}
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{workbench}</div>
+          {workbench}
         </div>
       )}
 
