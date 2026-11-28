@@ -525,7 +525,7 @@
   - **并发重复提升时 `alreadyPromoted` 可能报 false**：`promote` 对链上每份 draft 调 `markDeductionDraftPromoted` 但忽略其返回值 ⇒ 另一窗口刚提升完时，本次仍回 `alreadyPromoted: false`（数据无害：章按 id 幂等、不会重复插入）。触发条件：多标签页同时点提升成为真实用法。最小修法：按返回值聚合（全部已提升才回 true）。
   - **推演列表的轮次数是 N 次点查**：`GET /deduction/sessions` 每行调一次 `listDeductionRounds().length`（单推演几十轮、推演数十个 ⇒ 可接受）。触发条件：单书推演数量上台阶（几十 → 数百）导致列表变慢。最小修法：`db/queries/deduction.ts` 加一条 `GROUP BY session_id` 的 `getDeductionRoundCounts`，把 N 次压成 1 次。
   - **分离「运行时释放」与「提案仓清理」**：现状 `disposeProjectRuntime()` 同时 `clear()` 全局提案仓，而推演每轮换 sessionFile 必经此路径 ⇒ 开始一轮推演会作废聊天里未确认的提案。触发条件：真实出现「提案被推演徽默作废」的反馈。最小修法：`dispose` 拆成两个动作，只在项目切换 / 关闭时清提案仓。
-  - **默认布局下三列折成 2+1（走查实测）**：三列载体是 `grid auto-fit minmax(DEDUCTION_COLUMN_MIN_WIDTH, 1fr)`，1440 视口下中栏约 580px（左 rail 280 + 右聊天 460 都开着）⇒ 只能容两列，第三份候选掉到第二行，**「三份并排对照」在默认布局里落空**（收起 rail 或关右栏才三列）。触发条件：作者抱怨「要滚着对照」。三个选项：① 下调列宽常量（200px 仍不够 580/3，且摘要压得更窄）；② 本页默认收起 rail（改导航壳的默认态，影响面大于本页）；③ 接受折列，在 `DESIGN.md` 补一句「并排成立的最小视口」。需先定取舍再改。
+  - **默认布局下三列折成 2+1（走查实测，2026-11-29 定为接受）**：详见 `../ui/DESIGN.md` `deduction-page`「三列并排的成立条件」——下调列宽仍不够三列且摘要更窄，改本页 rail 默认收起会动导航壳的默认态，故**不为此改代码**。
 
 ## 桌面版（v0.0.40 已交付主功能）
 
@@ -753,8 +753,7 @@
 
 - **`PROVIDER_ICONS` 里的「非内置家」品牌映射（2026-09 pi 升级 oracle 复核后登记，**不是死键**）** — 现状：映射表 41 键里有 6 个（`moonshot` / `qwen` / `zhipu` / `cohere` / `perplexity` / `grok`）不是 pi 内置 provider id——逐版核对 0.74.2 / 0.80.5 / 0.85.1 / 0.87.1 / 1.0.4 / 1.3.0 都没有这些 id（1.3.0 实测目录 43 个 provider id，旧版里 `qwen` 的命中是 `thinkingFormat: "qwen"` 兼容标记，不是 provider）。它们随 `7288288` 从 pi-web 的同名表**整体搬入**（与该 svg 精灵一起，这 6 个 symbol 都在 `provider-icons.svg` 里）。**上游已核实（2026-10-08）**：`agegr/pi-web`（本机克隆 `~/projects/pi-web`，v0.9.1 / `8366762`）的 `components/ProviderIcon.tsx` —— 两表各 41 键、symbol 与 color **零差异**（唯一差别就是本卡的 `azure` 改名），且 `public/provider-icons.svg` 与本仓**逐字节相同（md5 `f19b29d3…`）**；pi-web 自己的 provider 列表同样来自 pi SDK（`lib/provider-listing-runtime.ts` 的 `modelRuntime.getProviders()`）并同样支持自定义 `models.json` 家 ⇒ 这 6 个在两边都是同一种东西，不是搬错的遗留。**为什么要留着**：provider 列表是数据驱动的（`modelRuntime.getProviders()`，无白名单），自定义 `models.json` 家（id 由用户起）同样走 `providerIcon(id)` ⇒ 自建一个叫 `cohere` / `grok` 的家能拿到正确品牌图标。本次升级只改了真被改名的 `azure-openai-responses` → `azure`（0.87.1 → 1.0.4 目录里被删/改名的 provider 仅此一个）。**别当死代码删**。
 
-- **REST 保持泛型**：直连 API 仍可为 `hook.status` 写 `op=update`、为 character 写已移除字段。收窄落在前端 + AI 提案层 + executor；这是**分层口径**，不是漏改（已在 `10-data-model.md` §14 不变式 1 登记）。
-- **`filters.status`**：保留给 hook 生命周期查询，character 侧不再消费。
+- **REST 保持泛型**：直连 API 仍可为 `hook.status` 写 `op=update`、为 character 写已移除字段。收窄落在前端 + AI 提案层 + executor；这是**分层口径**，不是漏改（已在 `10-data-model.md` §14 不变式 1 登记）。- **`filters.status`**：保留给 hook 生命周期查询，character 侧不再消费。
 - **数据/接口字段名 `current_position` 不改**：前端显示为「阅读进度」（UI 文案与字段名分离，见 `../ui/DESIGN.md` `character-workbench` 与 `../api/10-api-project.md`）。
 - **快捷键只读不可自定义**（2026-09）：设置页「快捷键」是说明页——键位写死在 `lib/save-shortcut.ts`（清单 `lib/shortcuts.ts` 引用同一常量）。触发条件：出现「想改键位/改组合键」的真实需求；升级路径：加一张 localStorage 覆盖表（清单与判定共读），不改现有注册栈。
 - **测试文件里的包名 typo（旧账）** — 现状：`packages/client/src/lib/character-workbench.test.ts` 的 import 写成 `@whispering2333/ai-editor-shared`（多一个 `3`）；type-only + `.test.ts` 不进 `typecheck` ⇒ 静默，测试内类型错误永不被发现（同型 typo 已在切分卡内修过一处）。触发条件：下次触碰该文件时。最小修法：改包名（一行）。
