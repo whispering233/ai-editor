@@ -45,6 +45,7 @@
 **范围**：`packages/tools/src/index.ts`（注册）、`packages/tools/src/schemas/index.ts`、`packages/tools/src/deduction/*.ts`（新）。
 
 - `submit_deduction_round`：TypeBox schema（`DEDUCTION_CANDIDATES_PER_ROUND` 条候选、章数 ≤ 本轮上界、`function` / `tension` 枚举、标签与摘要长度、**不接受 `id` / `ord`**）——**这是工具入参的唯一事实源**（shared 里不放工具 schema），`run` 里校验 + 写库 + **`details` 携带全量候选**，`content` 只给一句 ack。
+- **ack/details 信封 + 适配层拆分一并落地**（已实测：AUTO 分支的 `content`/`details` 恒等，分离原本只存在于 PROPOSAL 分支）：tools 包导出 `ToolAckResult` + `isToolAckResult`，`agent/src/runtime/tools.ts` 的 `toPiTool` 认信封；同时把 `deductionExclusive` 的**门控**落在这里（`toolContext.deduction === undefined` 时不注册）。
 - `replace_round_id`：校验「属本推演 + 叶子轮」，同事务删旧写新；不满足 → 抛错（不写）。
 - 工具上加「仅推演可见」标记（K4 消费）。
 
@@ -56,7 +57,7 @@
 
 **范围**：`packages/agent/src/runtime/system-prompt.ts`（`DEDUCTION_KERNEL_PROMPT`）、`runtime/tools.ts`（`purpose` 轴）、`runtime/project-runtime.ts`、`runtime/resources.ts`、`runtime/paths.ts`（推演会话子目录）。
 
-- `createCustomTools` 收 `purpose: "chat" | "deduction"`：`deduction` ⇒ 只注册 `permission === "auto"` 的工具；`chat` ⇒ 排除标了「仅推演可见」的工具。
+- `purpose: "chat" | "deduction"` 只做两件事：选 `DEDUCTION_KERNEL_PROMPT`、把工具面收窄到 `permission === "auto"`。**「仅推演可见」的门控已在 K3 落地**（判 `toolContext.deduction`），不要在这里再写第二份判据。
 - 推演会话的文件落 `<项目根>/sessions/deduction/`。
 - **前缀稳定性测试**：`createCustomTools` 调两次 → `JSON.stringify([name, description, parameters])` 全等；`systemPrompt` 两次全等。
 

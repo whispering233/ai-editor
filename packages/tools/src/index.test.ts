@@ -5,7 +5,7 @@
 // + 剧情推演 1（submit_deduction_round，scope = novel + deductionExclusive）= 50 个；执行 13 个不暴露）；
 // workspace 依赖 @whispering233/ai-editor-db / @whispering233/ai-editor-shared 解析由 import 在编译/运行期验证
 import { describe, expect, it } from "vitest";
-import { AUTO_TOOLS, CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, COMMON_TOOLS, DEDUCTION_CANDIDATES_PER_ROUND, DEDUCTION_CHAPTER_COUNT_MAX, DEDUCTION_CHAPTER_COUNT_MIN, DEFAULT_HALF_LIFE, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_DEDUCTION_LABEL_CHARS, MAX_ENTITY_LIST_LIMIT, MAX_FEEDBACK_DIMENSIONS, MAX_NODE_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS, PRACTICE_TOOLS, PROPOSAL_TOOLS, TOOL_SCOPES } from "@whispering233/ai-editor-shared";
+import { AUTO_TOOLS, CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, COMMON_TOOLS, DEDUCTION_CANDIDATES_PER_ROUND, DEDUCTION_TOOLS, DEDUCTION_CHAPTER_COUNT_MAX, DEDUCTION_CHAPTER_COUNT_MIN, DEFAULT_HALF_LIFE, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_DEDUCTION_LABEL_CHARS, MAX_ENTITY_LIST_LIMIT, MAX_FEEDBACK_DIMENSIONS, MAX_NODE_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS, PRACTICE_TOOLS, PROPOSAL_TOOLS, TOOL_SCOPES } from "@whispering233/ai-editor-shared";
 import * as m from "./index";
 
 describe("@whispering233/ai-editor-tools 入口冒烟", () => {
@@ -201,12 +201,12 @@ describe("@whispering233/ai-editor-tools 入口冒烟", () => {
  // 断言放本文件而非 registry.test.ts：后者会注册 4 个测试辅助工具，listTools 并非纯目录。
   it("shared 工具目录常量与 registry 注册表同集（无遗漏 / 无多余）", () => {
     const registered = new Set(m.listTools().map((tool) => tool.name));
-    expect(registered).toEqual(new Set([...AUTO_TOOLS, ...COMMON_TOOLS, ...PRACTICE_TOOLS, ...PROPOSAL_TOOLS]));
+    expect(registered).toEqual(new Set([...AUTO_TOOLS, ...COMMON_TOOLS, ...PRACTICE_TOOLS, ...DEDUCTION_TOOLS, ...PROPOSAL_TOOLS]));
   });
 
  // 工具 scope（工作区作用域，2026-10）：小说侧工具全为 novel（逐名对账，不用「长度相等」代替）
  // + 练习七个为 practice（**scope 标错任一侧，逐名集合对账即报红**）。
-  it("scope 无遗漏：每个已注册工具的 scope 合法，novel 集合 = 既有 39 个、practice 集合 = 练习七个（逐名相等）", () => {
+  it("scope 无遗漏：每个已注册工具的 scope 合法，novel 集合 = 既有 39 个 + 推演 1 个、practice 集合 = 练习七个（逐名相等）", () => {
     const legacyToolNames = [
       "analyze_consistency",
       "analyze_hook_health",
@@ -244,6 +244,7 @@ describe("@whispering233/ai-editor-tools 入口冒烟", () => {
       "search_manuscript",
       "search_outline",
       "search_references",
+      "submit_deduction_round",
       "suggest_connections",
       "suggest_hook_payoff",
       "trace_hook_lifecycle",
