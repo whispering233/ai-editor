@@ -8,10 +8,12 @@
 // 工具定义集中在本入口（name/description/parameters/permission/scope/run），
 // 参数 TypeBox schema 统一从 ./schemas 出口取（见 docs/api/tool-calling.md）。
 //
-// scope（工作区作用域，2026-10）：本入口的 39 个小说语义工具（实体/大纲/正文/伏笔/Delta/参考资料）
+// scope（工作区作用域，2026-10）：本入口的 40 个小说语义工具（实体/大纲/正文/伏笔/Delta/参考资料）
 // 一律 `scope: "novel"`——练习工作区不注册它们（含全部 propose_*）；七个练习工具
 // （四个只读 + 三个写 AI 产出）标 `scope: "practice"`；两个通用工具（web_search / fetch_content）标 `scope: "common"`
 // （装配过滤见 agent `createCustomTools`）。
+// **`submit_deduction_round` 额外带 `deductionExclusive: true`**：同一小说工作区里的第二种会话
+// （剧情推演）专用，普通聊天装配里不注册（装配轴 = `ToolContext.deduction`，见 70-deduction.md §3.2）。
 
 // 包标识常量（与 shared 包风格一致：SHARED_PKG_NAME；agent 冒烟依赖）
 export const TOOLS_PKG_NAME = "@whispering233/ai-editor-tools";
@@ -851,6 +853,65 @@ const practiceToolDefs: ToolDefinition[] = [
 ];
 
 registerTools(practiceToolDefs);
+
+import {
+  CHAPTER_FUNCTIONS,
+  CHAPTER_TENSIONS,
+  DEDUCTION_CANDIDATES_PER_ROUND,
+  DEDUCTION_CHAPTER_COUNT_MAX,
+  DEDUCTION_CHAPTER_COUNT_MIN,
+  MAX_DEDUCTION_LABEL_CHARS,
+  MAX_NODE_SUMMARY_CHARS,
+  MAX_NODE_TITLE_CHARS,
+} from "@whispering233/ai-editor-shared";
+import { submitDeductionRoundArgsSchema } from "./schemas/index.js";
+import { runSubmitDeductionRound } from "./deduction/submit-round.js";
+
+/**
+ * 剧情推演工具定义（**只注册进推演会话**，`deductionExclusive: true`）：`submit_deduction_round`
+ * 写本轮三条候选——这**不是提案**（推演不改创作数据；候选是 AI 自己的产出，同练习提交工具族），
+ * 故权限为 AUTO、`content` 只一句 ack（全量候选走 `details`，随帧下发）。
+ * 装配轴是「会话用途」而不是 `scope`：同属小说工作区，普通聊天里该工具**不存在**
+ * （装配层按 `ToolContext.deduction` 是否注入过滤，见 docs/design/70-deduction.md §3.2）。
+ * 描述里的数字全部插值自 shared 常量（数值单源）——回归断言见 index.test.ts。
+ */
+const deductionToolDefs: ToolDefinition[] = [
+  {
+    name: "submit_deduction_round",
+    description:
+      "提交本轮推演候选（剧情推演，写 deduction_rounds）：这是本轮的**正式产出**——" +
+      "三条一起交给界面渲染对照，不要只用聊天正文给结论。" +
+      "candidates 必须恰好 " +
+      DEDUCTION_CANDIDATES_PER_ROUND +
+      " 条（多一条 / 少一条都会失败）：每项只有 label（走向标签，不超过 " +
+      MAX_DEDUCTION_LABEL_CHARS +
+      " 字）与 chapters（有序章骨架，" +
+      DEDUCTION_CHAPTER_COUNT_MIN +
+      "–" +
+      DEDUCTION_CHAPTER_COUNT_MAX +
+      " 章，且不得超过本轮参数里的 chapter_count）。" +
+      "**不要提供 id / ord**（candidates[].id、chapters[].ord 会被参数校验直接拒绝）：" +
+      "章序由服务端按数组序归一、id 由服务端生成。" +
+      "章字段只用大纲章的既有字段：title（不超过 " +
+      MAX_NODE_TITLE_CHARS +
+      " 字）、summary（计划摘要，不超过 " +
+      MAX_NODE_SUMMARY_CHARS +
+      " 字）、function（" +
+      CHAPTER_FUNCTIONS.join("/") +
+      "）、tension（" +
+      CHAPTER_TENSIONS.join("/") +
+      "）、tags（剧情线标签，与大纲节点同一份校验）。" +
+      "提交会直接落库（不走提案，无需作者确认）：重跑由服务端注入的 replace_round_id 表达" +
+      "（只能替换路径末端的叶子轮），不需要也不接受你传参。",
+    parameters: submitDeductionRoundArgsSchema,
+    permission: TOOL_PERMISSION.AUTO,
+    scope: "novel",
+    deductionExclusive: true,
+    run: runSubmitDeductionRound,
+  },
+];
+
+registerTools(deductionToolDefs);
 
 import {
   DEFAULT_SEARCH_RESULT_COUNT,

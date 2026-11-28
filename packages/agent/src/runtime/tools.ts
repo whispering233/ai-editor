@@ -5,6 +5,12 @@
 //
 // 工作区过滤（2026-10）：只装配属于当前工作区 `kind` 的工具（shared `isToolScopeRegistered`）——
 // 练习工作区根本没有小说工具与 `propose_*`，这是**结构性边界**（靠注册过滤，不靠提示词）。
+// **会话过滤（2026-11）**：`deductionExclusive` 工具（`submit_deduction_round`）只在
+// `ToolContext.deduction` 已注入时装配——同一小说工作区里的第二种会话（剧情推演）用它表达
+// 「本次运行时是为某一轮推演装配的」，不另起一根轴（见 docs/design/70-deduction.md §3.2）。
+//
+// 返回值契约：tools 包返回 `ToolAckResult`（`{ ack, details }`）时，content = ack、details = details
+// （信封是 tools 的返回契约，**拆分责任在这里**——`run` 只有一个返回值，tools 层无法自己拆）。
 //
 // 契约见 docs/api/tool-calling.md：抛错即失败（不把失败编码进 content）；提案 content 只给
 // 「提案已发出」提示，预览细节在 details 里随 SSE 推给 GUI。
@@ -15,7 +21,12 @@ import {
   TOOL_PERMISSION,
   type WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
-import { listTools, type ToolContext, type ToolDefinition as EditorToolDefinition } from "@whispering233/ai-editor-tools";
+import {
+  isToolAckResult,
+  listTools,
+  type ToolContext,
+  type ToolDefinition as EditorToolDefinition,
+} from "@whispering233/ai-editor-tools";
 import { stringifyToolResult, truncateToolResultText } from "./tool-result.js";
 
 /** 提案载荷（`propose_*` 工具的 details；推送前端的形态见 docs/api/80-api-chat.md） */
@@ -102,6 +113,16 @@ function toPiTool(tool: EditorToolDefinition, options: CreateCustomToolsOptions)
         }
       }
 
+      // 信封返回（`ToolAckResult`）：content 只给 ack，结构化载荷走 details——
+      // 用途是「details 是前端真实数据面、而正文回灌模型只会白耗上下文」的写法工具
+      //（`submit_deduction_round` 的三条候选）
+      if (isToolAckResult(result)) {
+        return {
+          content: [{ type: "text" as const, text: truncateToolResultText(result.ack) }],
+          details: result.details,
+        };
+      }
+
       return {
         content: [{ type: "text" as const, text: truncateToolResultText(stringifyToolResult(result)) }],
         details: result,
@@ -110,11 +131,20 @@ function toPiTool(tool: EditorToolDefinition, options: CreateCustomToolsOptions)
   };
 }
 
+/**
+ * 本次装配是否属于推演会话（`deductionExclusive` 工具的注册条件）：唯一判据 = 服务端是否在
+ * ToolContext 上注入了推演上下文（不另起第二根轴，K4 的 `purpose` 只负责换提示词与收窄到 AUTO）。
+ */
+function isDeductionRuntime(options: CreateCustomToolsOptions): boolean {
+  return options.toolContext.deduction !== undefined;
+}
+
 /** registry 中属于该工作区的工具 → pi 工具定义（顺序 = listTools 的稳定序） */
 export function createCustomTools(options: CreateCustomToolsOptions): PiToolDefinition[] {
   assertRequiredOptions(options);
   return listTools()
     .filter((tool) => isToolScopeRegistered(options.kind, tool.scope))
+    .filter((tool) => tool.deductionExclusive !== true || isDeductionRuntime(options))
     .map((tool) => toPiTool(tool, options));
 }
 

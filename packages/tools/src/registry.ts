@@ -39,6 +39,36 @@ export interface ToolDefinition<TSchema_ extends TSchema = TSchema> {
  * 中止在途工具时命中；同步短工具可不检查。
  */
   run(ctx: ToolContext, args: Static<TSchema_>, signal?: AbortSignal): unknown;
+  /**
+   * 「仅推演会话可见」标记（`submit_deduction_round` 置 true）：装配层按
+   * `ToolContext.deduction` 是否注入过滤——普通聊天装配里这个工具**根本不存在**
+   * （能力收窄不靠提示词，见 docs/design/70-deduction.md §3.2）。
+   * 刻意**不进** `ToolScope`：`scope` 按工作区 `kind` 分，推演是同一工作区里的第二种会话，
+   * 给 `ToolScope` 塞第四个值会撞 shared 的三值断言。
+   */
+  deductionExclusive?: boolean;
+}
+
+/**
+ * 工具返回值的「ack + details」信封：`ack` 是回填模型的一句话，`details` 是结构化载荷
+ * （随 `tool_execution_end` 帧下发给 GUI）。
+ *
+ * **职责边界**：信封是 tools 包的返回契约，**拆分责任在 agent 适配层**
+ * （`packages/agent/src/runtime/tools.ts` 的 `toPiTool`：content 取 `ack`、details 取 `details`）——
+ * 在 tools 包的返回值层面无法把 content 与 details 拆开，因为 `run` 只有一个返回值。
+ * 用途：`details` 是前端真实数据面、而正文回填给模型只会浪费上下文的写入类工具
+ * （`submit_deduction_round` 的三条候选）。
+ */
+export interface ToolAckResult<TDetails> {
+  /** 回填模型的**一句话**（不含 details 里的正文） */
+  ack: string;
+  /** 结构化载荷（SSE `tool_execution_end` 的 `details`） */
+  details: TDetails;
+}
+
+/** 结构判定（不用 `instanceof` / class：工具返回值必须是可 JSON 序列化的普通对象） */
+export function isToolAckResult(value: unknown): value is ToolAckResult<unknown> {
+  return typeof value === "object" && value !== null && "ack" in value && "details" in value;
 }
 
 /**
