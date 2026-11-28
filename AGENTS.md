@@ -63,6 +63,16 @@
 - 深度由**两个上限共同**决定：`MAX_SNAPSHOTS_PER_DOCUMENT` 与 `SNAPSHOT_BUDGET_MULTIPLIER`（预算 = 该书正文总量 × 倍数）。**两者必须同值同抬**——只抬一个会被另一个静默压回，表现为「历史莫名很短」且不报错。
 - 快照表随 `data.db` 进备份 / 云端 / 导入导出（零额外代码）；**不做自动 `VACUUM`**（独占锁会撞备份 tick）。
 
+### 剧情推演（沙盘）
+
+写入口单一：`deduction_rounds` 的唯一写入点 = `submit_deduction_round`（AI 写自己的产出，同练习提交工具族，**不是提案**）；`deduction_sessions` / `deduction_drafts` 只由 GUI 端点写。
+
+- **章 id 出生即最终**：draft 的生成章在创建时分配 `ch-*`（与大纲节点同一 id 空间），提升时**原样写入** `outline.json`——重新分配会让正文 / 关系 / Delta 全部断掉。候选的章则**没有 id**（只有候选内序号）。
+- `anchor` 必须显式带 `kind`（`outline` | `draft`），**禁止裸 id**；提升沿 anchor 递归，上游已删 → **中止**，不许跳段落地。提升 = 纯追加（不软删任何既有节点），整链一个事务。
+- 推演会话**工具面 = 自动权限全量 + 提交工具**，**不注册任何提案工具**（推演不改创作数据）。装配轴是**「会话用途」**（`createCustomTools` 的 `purpose` + 工具上的「仅推演可见」标记），**不是** `ToolScope`——后者只按工作区 `kind` 分，塞第四个值会撞 shared 三值断言与「小说 40 件」名单测试。一次性会话落 `<项目根>/sessions/deduction/`：pi 的会话发现只读该目录下一层 `*.jsonl`（不递归）⇒ 自动不进聊天面板列表。
+- **前缀稳定性是成本约束**：同一模型的 `system prompt + tools 声明` 必须逐字节可复现（工具顺序固定、提示词不含日期/随机量），由装配快照测试守——一处漂移就是每轮缓存 miss。
+- 契约见 `docs/design/70-deduction.md` / `docs/api/140-api-deduction.md` / `docs/db/schema.md`「剧情推演三表」/ `docs/ui/DESIGN.md` `deduction-page`。
+
 ### 云端存档
 
 契约、协议与实测口径见 `docs/design/40-cloud-sync.md`、`docs/api/100-api-cloud.md`；实现侧单点：

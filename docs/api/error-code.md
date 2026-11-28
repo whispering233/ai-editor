@@ -14,6 +14,10 @@
 | `INVALID_PROJECT_PATH` | 400 | 400 create/open/delete 路径校验失败（含「不在该工作区类型的目录下」） |
 | `KIND_MISMATCH` | 400 | 400 工作区类型不匹配：（①）小说语义端点/字段被练习工作区（或反向）访问（如练习工作区写 `current_position` / 调 `export-novel` / `export-novel-txt` / 调小说实体端点）；（②）**覆盖类写包入口**（`POST /project/backup/restore` / `POST /cloud/pull` / `POST /project/import` 的 id 命中覆盖恢复）的包内 `kind` 与目标工作区 `kind` 不符。文案分别为「该端点仅适用于小说工作区」/「该端点仅适用于练习工作区」/「备份包的工作区类型（X）与当前工作区（Y）不符」（X / Y = 工作区类型的中文名，取 shared `WORKSPACE_KIND_LABELS`：`小说` / `文风练习`——**不用**程序侧词 `novel` / `practice`） |
 | `PRACTICE_NOT_FOUND` | 404 | 404 练习样本 / 自由练习篇不存在（详情、保存稿件、删除时行不存在） |
+| `DEDUCTION_SESSION_NOT_FOUND` | 404 | 404 剧情推演不存在（详情 / 改名 / 删除 / 选中候选 / 存为副大纲） |
+| `DEDUCTION_DRAFT_NOT_FOUND` | 404 | 404 副大纲不存在（详情 / 编辑 / 删除 / 提升 / 作为推演起点时） |
+| `DEDUCTION_ANCHOR_BROKEN` | 400 | 400 提升时沿 `anchor` 解析不到起点（上游副大纲已被删除、或起点章已 purge）——**中止整条链**，不跳段落地 |
+| `DEDUCTION_DRAFT_PROMOTED` | 400 | 400 已提升（`promoted_at` 非空）的副大纲禁止编辑——改了会与 `outline.json` 里同 id 的副本静默分叉 |
 | `PROPOSAL_STALE` | 409 | 409 确认时引用快照不一致 |
 | `PROPOSAL_NOT_FOUND` | 404 | 404 proposal_id 不存在 |
 | `PROPOSAL_PROJECT_MISMATCH` | 409 | 409 提案所属项目 ≠ 当前项目 |

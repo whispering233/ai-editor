@@ -91,6 +91,25 @@
 > 点评与出题不在本模块：触发走 `POST /api/v1/chat` + `context.practice_sample_id` / `context.practice_free_piece_id`（见 120 文档「点评 / 出题链路」）。
 > 作家介绍 / 作品清单 / 风格说明的**预置文本**没有端点（shared 常量客户端直读）；只有风格说明的**用户覆盖**走 `style-pack` 三个端点。
 
+### 剧情推演（[140-api-deduction.md](./140-api-deduction.md)）
+
+| 方法 | 路径 | 文档 |
+| :--- | :--- | :--- |
+| GET | `/api/v1/deduction/sessions` | 剧情推演（列表） |
+| POST | `/api/v1/deduction/sessions` | 剧情推演（新建） |
+| GET | `/api/v1/deduction/sessions/:id` | 剧情推演（详情含树） |
+| PATCH | `/api/v1/deduction/sessions/:id` | 剧情推演（改名） |
+| DELETE | `/api/v1/deduction/sessions/:id` | 剧情推演（删除） |
+| POST | `/api/v1/deduction/sessions/:id/select` | 剧情推演（选中候选） |
+| GET | `/api/v1/deduction/drafts` | 副大纲（列表） |
+| POST | `/api/v1/deduction/drafts` | 副大纲（存为） |
+| GET | `/api/v1/deduction/drafts/:id` | 副大纲（详情含继承段） |
+| PATCH | `/api/v1/deduction/drafts/:id` | 副大纲（改名 / 编辑生成章） |
+| DELETE | `/api/v1/deduction/drafts/:id` | 副大纲（删除） |
+| POST | `/api/v1/deduction/drafts/:id/promote` | 副大纲（提升为主大纲，连带上游） |
+
+> 生成不在本模块：触发走 `POST /api/v1/chat` + `context.deduction`（见 140 文档「生成」）。
+
 ### 关系管理（[40-api-relation.md](./40-api-relation.md)）
 
 | 方法 | 路径 | 文档 |

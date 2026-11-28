@@ -338,6 +338,53 @@ CREATE TABLE IF NOT EXISTS practice_style_packs (
 | **JSON 列防御解析** | `feedback` 读取一律防御解析（坏 JSON 不得打挂列表查询）——与既有 JSON 列同款 |
 | **不进小说语义** | 不参与 Delta / 关系表 / 回收站；表集与小说语义表互不混装 |
 
+## deduction_sessions / deduction_rounds / deduction_drafts — 剧情推演三表（2026-11）
+
+剧情推演的数据（**小说工作区专属**，设计见 `../design/70-deduction.md`，端点见 `../api/140-api-deduction.md`）：
+
+```sql
+CREATE TABLE IF NOT EXISTS deduction_sessions (
+  id                TEXT PRIMARY KEY,   -- 'dd-*'
+  name              TEXT NOT NULL,      -- 上限 = 常量 MAX_DEDUCTION_NAME_CHARS
+  anchor            TEXT NOT NULL,      -- 起点 JSON：{ kind:'outline', chapter_id } | { kind:'draft', draft_id, chapter_id }
+                                        --   两种起点都合法（可从副大纲继续推演）；形状单源 = shared DeductionAnchor
+  created_at        TEXT NOT NULL,
+  updated_at        TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS deduction_rounds (
+  id                    TEXT PRIMARY KEY,  -- 'dr-*'
+  session_id            TEXT NOT NULL,     -- 所属推演（无 FK；同推演的轮次一次全读）
+  parent_candidate_id   TEXT,              -- NULL = 根轮；否则 = 上一轮某个候选 id（'dc-*'）
+  params                TEXT NOT NULL,     -- 本轮参数快照 JSON（**随轮落档**，改标签重跑可复现）
+  candidates            TEXT NOT NULL,     -- 三条候选 JSON：[{ id, ord, label, chapters[] }]
+  selected_candidate_id TEXT,              -- 当前选中（NULL = 未选；只保留最后一次）
+  created_at            TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS deduction_drafts (
+  id          TEXT PRIMARY KEY,  -- 'df-*'
+  name        TEXT NOT NULL,     -- 上限 = 常量 MAX_DEDUCTION_NAME_CHARS（允许重名）
+  anchor      TEXT NOT NULL,     -- { kind: 'outline', chapterId } | { kind: 'draft', draftId, chapterId }
+  chapters    TEXT NOT NULL,     -- 生成章 JSON：[{ id: 'ch-*', title, summary, function?, tension?, tags? }]
+  promoted_at TEXT,              -- 非 NULL = 已提升（幂等守卫；再提升 → 409）
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+```
+
+| 不变式 | 口径 |
+| :--- | :--- |
+| **无外键、无索引** | 跨表引用（`session_id` / `parent_candidate_id` / `selected_candidate_id` / `anchor.chapterId` / 章 id）的存在性由写入侧守卫（同 practice 三表先例）；单推演几十轮、列表全扫 |
+| **无软删** | 删除 = **物理删**（推演不进回收站：它不是创作数据，是沙盒） |
+| **候选不可变** | `candidates` 落库后不更新（对照要同构、同刻）；改一个字的诉求走 draft |
+| **只有生成工具写 rounds** | `deduction_rounds` 的唯一写入点 = `submit_deduction_round`（AI 写自己的产出，同练习提交工具族）；`sessions` / `drafts` 只由 GUI 端点写 |
+| **章 id 出生即最终** | draft 的生成章在**创建时**分配 `ch-*`（与大纲节点同一 id 空间），提升时原样写入 `outline.json`——这是「正文 / 关系 / Delta 按 id 自动续上」的唯一实现方式 |
+| **draft 与树脱钩** | 存为副大纲后，树上继续推演不改已存 draft；删树不级联删 draft（锚点破损如实呈现） |
+| **JSON 列防御解析** | `params` / `candidates` / `anchor` / `chapters` 一律 text 模式 + 行映射防御解析，**禁用 drizzle `mode:'json'`**（与既有 JSON 列同款） |
+| **不进小说语义** | 不参与 Delta / 关系表 / 回收站 / **章序 `deriveChapterOrder`** / 码字统计——推演的章不在 `outline.json` 里 |
+| **随包走** | 三表在 `data.db` 内 ⇒ 备份 / 云端 / 导出 / 恢复零额外管道（同 practice 三表） |
+
 ## sessions/*.jsonl — 对话历史（文件存储）
 
 对话消息**不存 data.db**，一 session 一个 JSONL 文件，落在项目目录 `sessions/`。会话随书目录移动/整体删除自然跟随，不依赖 db；但**不进任何 zip（备份 / 导出 / 云端）**——它不会跨机器搬运，本机删书即随之消失。
