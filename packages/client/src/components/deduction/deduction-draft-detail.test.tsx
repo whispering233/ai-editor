@@ -103,7 +103,9 @@ describe("生成章：可编辑、可删", () => {
     expect(tagBefore(dirty, /保\s*存/, "button")).not.toContain("disabled");
     for (const html of [clean, dirty]) {
       expect(html).toContain("提升为主大纲（K10 实现）");
-      expect(tagBefore(html, "提升为主大纲", "button")).toContain("disabled");
+      // 用 `>提升为主大纲` 定位**文本节点**：`title` 属性里也有同一串字，
+      // 直接搜字符串会命中属性、切出一条残缺的开标签（曾如此误判）。
+      expect(tagBefore(html, ">提升为主大纲", "button")).toContain("disabled");
     }
   });
 

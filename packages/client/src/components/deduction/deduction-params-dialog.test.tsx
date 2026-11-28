@@ -125,7 +125,10 @@ describe("在途与错误面", () => {
     expect(canCloseParamsDialog(false, true)).toBe(false);
 
     const html = render({ submitting: true });
-    expect(buttonTagFor(html, /保\s*存/)).toContain("disabled");
+    // 保存走 antd 的 `loading`：它**不输出 `disabled` 属性**，而是由 Button 内部
+    // 在 handleClick 里 `if (innerLoading || mergedDisabled) return` 阻断
+    // （antd/es/button/Button.js）。别为了"让断言好写"再补一个 disabled——那会变成两套在途信号。
+    expect(buttonTagFor(html, /保\s*存/)).toContain("ant-btn-loading");
     expect(buttonTagFor(html, /取\s*消/)).toContain("disabled");
   });
 
