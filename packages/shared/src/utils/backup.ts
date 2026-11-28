@@ -18,6 +18,7 @@
 // 升级兜底（只剩旧命名时立即生成一份新格式备份）见 server 侧 `ensureParseableBackup`。
 
 import { MAX_BACKUP_NAME_LENGTH, MAX_DEVICE_NAME_LENGTH, type BackupKind, type BackupStats } from "../constants/backup.js";
+import type { BackupEntry } from "../types/backup.js";
 
 /**
  * 小说形态（设备段 + 尾部三段统计）：<时间戳>-<自动|手动>-<设备>[-<标签>]-人物N-设定N-章N.zip。
@@ -218,4 +219,30 @@ export function deviceNameFromHostname(hostname: string): string {
  // ④⑤ 截断后再去尾（截断可能把空白/`_` 切到末尾）
   const cut = trimmed.slice(0, MAX_DEVICE_NAME_LENGTH).replace(/[\s_]+$/, "");
   return cut === "" ? "unknown" : cut;
+}
+/**
+ * 备份条目投影（**唯一实现**）：本地列表 / 改名返回 / 云端列表 / 推送返回四处共用。
+ * 除 `size` 外全部字段来自文件名解析结果；`size` 由调用点决定来源
+ * （本地 statSync / 云端目录条目 / 内存字节长度）。
+ *
+ * `override` 是**整体替换**而非合并：给了 override 就以其 `name` / `stats` 为准
+ * （值可以是 undefined——表示改名后该字段**被清空**，不会回退到文件名里的旧值）。
+ */
+export function toBackupEntry(
+  fileName: string,
+  parsed: ParsedBackupFileName,
+  size: number,
+  override?: { name?: string | undefined; stats?: BackupStats | undefined },
+): BackupEntry {
+  const name = override === undefined ? parsed.name : override.name;
+  const stats = override === undefined ? parsed.stats : override.stats;
+  return {
+    fileName,
+    size,
+    createdAt: parsed.time.toISOString(),
+    kind: parsed.kind,
+    ...(name !== undefined ? { name } : {}),
+    device: parsed.device,
+    ...(stats !== undefined ? { stats } : {}),
+  };
 }

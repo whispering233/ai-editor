@@ -1,8 +1,10 @@
 // 云端存档共享类型（纯类型文件——请求 schema 见 types/api.ts，不含任何运行时代码）
 //
 // 语义与不变式：`docs/design/40-cloud-sync.md`；端点契约：`docs/api/100-api-cloud.md`。
-// 客户端与服务端**共用同一份类型**（不各写一份响应形状）——卡 1 oracle 登记的
-// 「备份响应 schema 未收敛到 shared」不在此重演（见 `docs/design/backlog.md`）。
+// 客户端与服务端**共用同一份类型**（不各写一份响应形状）；备份条目的形状单源在
+// `types/backup.ts` 的 `BackupEntry`（本文件的 `CloudBackupEntry` 只是云端语义名）。
+
+import type { BackupEntry } from "./backup.js";
 
 /**
  * `cloud.json` 的 `webdav` 段（`<创作根>/.ai-editor/cloud.json`）。
@@ -86,20 +88,12 @@ export interface CloudConfigFile {
   books?: Record<string, CloudBookSyncState>;
 }
 
-/** 云端一份备份的投影（列表与推送响应用；字段与本地 `BackupEntry` 同名同义） */
-export interface CloudBackupEntry {
-  fileName: string;
-  /** ISO 8601（由文件名时间戳解析，本地时区） */
-  createdAt: string;
-  kind: "auto" | "manual";
-  /** 用户标签（带标签的份**永不参与云端清理**） */
-  name?: string;
-  /** 来源设备（必填：两种形态恒有此段） */
-  device: string;
-  /** 尾部三段统计（仅小说工作区；练习区无此字段） */
-  stats?: { characters: number; settings: number; chapters: number };
-  size: number;
-}
+/**
+ * 云端一份备份的投影（列表与推送响应用）。
+ * **形状单源 = `types/backup.ts` 的 `BackupEntry`**（与本地 `.backups/` 列表同形，同名字段同义）；
+ * 此处保留云端语义名，供 `cloudBackupEntrySchema` / `docs/api/100-api-cloud.md` 的措辞对齐。
+ */
+export type CloudBackupEntry = BackupEntry;
 
 /** 云端侧状态（`GET /cloud/status` 的 `remote` 段；卡 4 起） */
 export interface CloudRemoteState {

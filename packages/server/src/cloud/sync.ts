@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFile
 import { join } from "node:path";
 import {
   parseBackupFileName,
+  toBackupEntry,
   type CloudBackupEntry,
   type CloudLocalState,
   type CloudPullResult,
@@ -90,15 +91,7 @@ export function toCloudBackups(entries: readonly DavEntry[]): CloudBackupEntry[]
     if (entry.isCollection) continue;
     const parsed = parseBackupFileName(entry.name);
     if (parsed === null) continue;
-    out.push({
-      fileName: entry.name,
-      createdAt: parsed.time.toISOString(),
-      kind: parsed.kind,
-      ...(parsed.name !== undefined ? { name: parsed.name } : {}),
-      device: parsed.device,
-      ...(parsed.stats !== undefined ? { stats: parsed.stats } : {}),
-      size: entry.size ?? 0,
-    });
+    out.push(toBackupEntry(entry.name, parsed, entry.size ?? 0));
   }
   // 时间倒序（最新在前；head = [0]）——与本地备份列表同口径
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -490,15 +483,7 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
   });
 
   const parsedLocal = parseBackupFileName(local.fileName) as NonNullable<ReturnType<typeof parseBackupFileName>>;
-  const pushed: CloudBackupEntry = {
-    fileName: local.fileName,
-    createdAt: parsedLocal.time.toISOString(),
-    kind: parsedLocal.kind,
-    ...(parsedLocal.name !== undefined ? { name: parsedLocal.name } : {}),
-    device: parsedLocal.device,
-    ...(parsedLocal.stats !== undefined ? { stats: parsedLocal.stats } : {}),
-    size: local.size,
-  };
+  const pushed: CloudBackupEntry = toBackupEntry(local.fileName, parsedLocal, local.size);
   return {
     pushed,
     remote: { dirName, headFileName: local.fileName },

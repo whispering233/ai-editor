@@ -13,11 +13,13 @@
 - 单包测试 filter 必须与 `package.json` 的 `name` 逐字一致（服务端 = `@whispering233/ai-editor-server`）。
 - 每卡完成判据统一为：`git log` 含新 commit + `git status` 干净 + 卡面「验证」栏命令全绿。
 
+**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）。
+
 | # | 卡片 | 依赖 | 身份 |
 | :--- | :--- | :--- | :--- |
-| 1 | 删死实现（chat 注入字段 / 回收站本地查树） | — | 零风险 |
-| 2 | 注释：清悬空从句（server 21 行） | — | 纯文本 |
-| 3 | 备份条目投影单源（含 client 类型与契约声明） | — | 跨包类型 |
+| 1 | 删死实现（chat 注入字段 / 回收站本地查树） ✅ | — | 零风险 |
+| 2 | 注释：清悬空从句（全仓 33 行） ✅ | — | 纯文本 |
+| 3 | 备份条目投影单源（含 client 类型与契约声明） ✅ | — | 跨包类型 |
 | 4 | 响应自检与覆盖失败守卫单源 | 7 | 骨架消重 |
 | 5 | 收编 `db.prepare`：purge 守卫 + tools 幂等查询 | — | 纯搬移 |
 | 6 | 收编 `db.prepare`：大纲 metadata 统计改批量 | — | 含查询形态变更 |
@@ -28,25 +30,6 @@
 | 11 | 数值单源 b：上限常量导出 + 云端保留份数与文档散文 | — | 跨包常量 |
 | 12 | API 前缀单源 | — | 机械 |
 | 13 | practice「单列写 + 版本戳」骨架收口 | — | 最低 ROI，排最后 |
-
-### 1. 删死实现
-
-- **范围**：`packages/server/src/routes/chat.ts` 删 `ChatRouteDeps.store` 字段与其文档注释、删因此未使用的 `type ProposalStore` import、`:518` 改为直接取 `defaultProposalStore`；`packages/server/src/routes/trash.ts` 删私有 `findNodeById`，改用 db 包已导出的 `findOutlineNode`（同签名 `(tree, nodeId)`），`isSoftDeleted` 随之改，清掉不再使用的 `OutlineFileNode` 类型 import。
-- **判据**：全仓无 `createChatRoutes({ … store … })` 调用、无 `findNodeById` 残留；对外行为 / 文案 / 状态码零变化。
-- **验证**：`pnpm typecheck`、`pnpm lint`、`pnpm --filter @whispering233/ai-editor-server test`。
-
-### 2. 注释：清悬空从句
-
-- **范围**：全仓同类残句共 33 行 —— server 24（`backup.ts:95/137/956/959/960/961/972/990/1035-1038/1126`、`middleware/project.ts:179`、`consistency.ts:38`、`routes/{delta:5,entity:8,outline:3,outline:282,proposal:3,relation:8}`、`routes/project.ts:249/700/841`、`routes/proposal.ts:58`）、db 4（`connection.ts:3,4`、`storage/project.ts:4,6`）、client 3（`stores/project.ts:183`、`lib/entity-detail.ts:100`、`lib/entity-list.ts:123`）、shared 2（`types/entity.ts:12`、`types/project.ts:62`）。
-- **口径**：**整括号 / 整句删**，不从中间删到空格——`backup.ts:961`「（prompt 非空且无 才迁移）」截断后会变成错话（丢掉幂等条件）。删后保留的句子必须自身成立，不补任何标识符。
-- **不做**：无——同类残句已全清（终检 grep 零命中）；按用户口径 C 只删不补，`第 N 行` 一律不留。
-- **验证**：空洞模式 grep 零命中；`pnpm typecheck`。
-
-### 3. 备份条目投影单源
-
-- **范围**：(a) shared 加 `toBackupEntry(parsed, size, override?)` 纯函数，`size` 入参化（本地 `statSync` / 云端 `entry.size ?? 0` / 内存 `bytes.length`），可选字段保持「缺省不写键」；(b) `backup.ts:385`（rename）/`:433`（list）、`cloud/sync.ts:88`（`toCloudBackups`）/`:492`（push 末尾）四处改调用；(c) client `lib/api.ts` 的 `BackupEntry` 收敛到 shared 类型；(d) 同步 `docs/api/20-api-backup.md:5` 的「响应 schema 单一来源」声明。
-- **判据**：四处投影字段集与 key 语义逐字不变；`size` 来源仍在调用点决定。
-- **验证**：`pnpm -r build` → `pnpm typecheck` → `pnpm --filter @whispering233/ai-editor-server test`（backup / cloud sync）。
 
 ### 4. 响应自检与覆盖失败守卫单源
 

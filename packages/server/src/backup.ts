@@ -26,7 +26,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, rea
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { Unzip, UnzipInflate, zipSync } from "fflate";
-import { BACKUP_FREQUENCIES, DEFAULT_BACKUP_FREQUENCY_MINUTES, formatBackupFileName, MAX_BACKUPS_PER_PROJECT, MAX_BACKUP_NAME_LENGTH, parseBackupFileName, resolveWorkspaceKind, sanitizeBackupName, WORKSPACE_KIND_LABELS, type BackupKind, type BackupStats, type WorkspaceKind } from "@whispering233/ai-editor-shared";
+import { BACKUP_FREQUENCIES, DEFAULT_BACKUP_FREQUENCY_MINUTES, formatBackupFileName, MAX_BACKUPS_PER_PROJECT, MAX_BACKUP_NAME_LENGTH, parseBackupFileName, resolveWorkspaceKind, sanitizeBackupName, toBackupEntry, WORKSPACE_KIND_LABELS, type BackupEntry, type BackupKind, type BackupStats, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { PROJECT_EXPORT_FILE_NAMES, PROJECT_EXPORT_OPTIONAL_FILE_NAMES } from "@whispering233/ai-editor-shared/schemas";
 import {
   AGENTS_FILE_NAME,
@@ -98,21 +98,6 @@ const MAX_UNZIP_BUDGET = 200 * 1024 * 1024;
  * 用户变更必然超出容差窗口。
  */
 const BACKUP_CHANGE_TOLERANCE_MS = 1000;
-
-/** 备份文件信息（GET /backups 列表项与 POST /backup 响应） */
-export interface BackupFileInfo {
-  fileName: string;
-  size: number;
-  createdAt: string; // ISO 8601，由文件名时间戳解析（无状态语义）
- /** 备份类型（由文件名类型段解析：auto = 自动/manual = 手动） */
-  kind: BackupKind;
- /** 用户自定义标签（由文件名解析，自动备份/快照无此字段） */
-  name?: string;
- /** 来源设备（必填：两种形态恒有此段） */
-  device: string;
- /** 备份内容的未软删规模快照（仅小说工作区；练习区无此字段） */
-  stats?: BackupStats;
-}
 
 /**
  * 备份文件名白名单校验（renameBackup / restoreBackup 共用，防路径穿越）：
@@ -197,7 +182,7 @@ function uniqueBackupFileName(
  * 另：名称等于 WebDAV 应用密码 → 400（标签会进文件名并随备份上传云盘，见 cloud/state.ts
  * `equalsCredential`）；自动备份/覆盖前快照不传 name，不涉该守卫。
  */
-export function writeBackup(project: ProjectContext, opts?: { name?: string; kind?: BackupKind }): BackupFileInfo {
+export function writeBackup(project: ProjectContext, opts?: { name?: string; kind?: BackupKind }): BackupEntry {
   const kind = opts?.kind ?? "auto";
   let name: string | undefined;
   if (opts?.name !== undefined) {
@@ -223,15 +208,8 @@ export function writeBackup(project: ProjectContext, opts?: { name?: string; kin
   const { fileName, date } = uniqueBackupFileName(backupsDir, new Date(), { kind, name, device, stats });
   writeFileSync(join(backupsDir, fileName), zip); // 失败抛错 → 500（不产出半截备份）
   pruneBackups(backupsDir); // 清理失败仅记日志，不阻塞备份主流程
-  return {
-    fileName,
-    size: zip.length,
-    createdAt: toIso(date), // date = 最终去重后的时间戳，与 fileName 时间戳段一致（无状态语义）
-    kind,
-    ...(name !== undefined ? { name } : {}),
-    device,
-    ...(stats !== undefined ? { stats } : {}),
-  };
+  // date = 最终去重后的时间戳，与 fileName 时间戳段一致（无状态语义）
+  return toBackupEntry(fileName, { time: date, kind, name, device, stats }, zip.length);
 }
 
 /**
@@ -310,7 +288,7 @@ export function ensureParseableBackup(project: ProjectContext): boolean {
  *
  * @throws HttpError 400（文件名非法/名称非法）、404（备份不存在）、409 BACKUP_TARGET_EXISTS
  */
-export function renameBackup(project: ProjectContext, fileName: string, name?: string): BackupFileInfo {
+export function renameBackup(project: ProjectContext, fileName: string, name?: string): BackupEntry {
  // 1. 白名单校验（assertBackupFileNameFormat：parseBackupFileName 全格式校验，防路径穿越；
  // 非法 → 400；返回解析结果直接取 time/kind）
   const parsed = assertBackupFileNameFormat(fileName);
@@ -350,15 +328,10 @@ export function renameBackup(project: ProjectContext, fileName: string, name?: s
  // 4. 幂等：名称未变 → 不移动文件，返回当前条目（重新 stat 取 size；读不到 → 404）
   if (newFileName === fileName) {
     try {
-      return {
-        fileName,
-        size: statSync(join(backupsDir, fileName)).size,
-        createdAt: toIso(parsed.time),
-        kind: parsed.kind,
-        ...(nextName !== undefined ? { name: nextName } : {}),
-        device: parsed.device,
-        ...(nextStats !== undefined ? { stats: nextStats } : {}),
-      };
+      return toBackupEntry(fileName, parsed, statSync(join(backupsDir, fileName)).size, {
+        name: nextName,
+        stats: nextStats,
+      });
     } catch {
       throw new HttpError(404, "VALIDATION_ERROR", `备份不存在: ${fileName}`);
     }
@@ -381,15 +354,7 @@ export function renameBackup(project: ProjectContext, fileName: string, name?: s
   } catch {
     throw new HttpError(404, "VALIDATION_ERROR", `备份不存在: ${fileName}`);
   }
-  return {
-    fileName: newFileName,
-    size,
-    createdAt: toIso(parsed.time),
-    kind: parsed.kind,
-    ...(nextName !== undefined ? { name: nextName } : {}),
-    device: parsed.device,
-    ...(nextStats !== undefined ? { stats: nextStats } : {}),
-  };
+  return toBackupEntry(newFileName, parsed, size, { name: nextName, stats: nextStats });
 }
 
 /**
@@ -421,7 +386,7 @@ export function pruneBackups(backupsDir: string): void {
 }
 
 /** 备份列表（GET /backups）：时间倒序（最新在前）；.backups/ 不存在 → 空数组（不报错） */
-export function listBackups(project: ProjectContext): BackupFileInfo[] {
+export function listBackups(project: ProjectContext): BackupEntry[] {
   const backupsDir = join(project.root, BACKUPS_DIR_NAME);
   let files: string[];
   try {
@@ -434,26 +399,13 @@ export function listBackups(project: ProjectContext): BackupFileInfo[] {
       const parsed = parseBackupFileName(f);
       if (parsed === null) return null; // 非法文件名（手工放入等）不展示
       try {
-        return {
-          fileName: f,
-          size: statSync(join(backupsDir, f)).size,
-          createdAt: toIso(parsed.time),
-          kind: parsed.kind,
-          ...(parsed.name !== undefined ? { name: parsed.name } : {}),
-          device: parsed.device,
-          ...(parsed.stats !== undefined ? { stats: parsed.stats } : {}),
-        };
+        return toBackupEntry(f, parsed, statSync(join(backupsDir, f)).size);
       } catch {
         return null; // 列表读取瞬间被删（竞态）→ 跳过
       }
     })
-    .filter((x): x is BackupFileInfo => x !== null)
+    .filter((x): x is BackupEntry => x !== null)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt)); // ISO 字符串字典序 = 时间序
-}
-
-/** Date → ISO 8601（文件名时间戳解析结果转列表/响应字段） */
-function toIso(date: Date): string {
-  return date.toISOString();
 }
 
 // ============ 备份包校验（restore 与 import 共用，import 校验顺序 3-7 提取） ============
@@ -1062,7 +1014,7 @@ export function overwriteProjectFiles(
  * 临时打开 data.db 连接走备份管道（wal_checkpoint 保证快照完整性），完成后关闭连接。
  * 已打开的书走 writeBackup(project)（复用现有连接，见 import 路由分流）。
  */
-export function snapshotBookDir(dir: string): BackupFileInfo {
+export function snapshotBookDir(dir: string): BackupEntry {
   const config = readProjectFile(dir);
   if (config === null) {
     throw new HttpError(500, "INTERNAL_ERROR", `目录不是项目（缺 project.json）: ${dir}`);
@@ -1133,7 +1085,7 @@ function writeFileAtomic(filePath: string, data: Uint8Array): void {
 export function restoreBackup(
   project: ProjectContext,
   fileName: string,
-): { snapshot: Pick<BackupFileInfo, "fileName" | "createdAt"> } {
+): { snapshot: Pick<BackupEntry, "fileName" | "createdAt"> } {
  // 1. 白名单校验（assertBackupFileNameFormat：parseBackupFileName 全格式校验，防路径穿越；
  // 旧命名不可解析 ⇒ 一并被拒）
   assertBackupFileNameFormat(fileName);

@@ -1,7 +1,7 @@
 # 备份管理
 
 > 自动/手动备份、重命名、恢复、书名重命名。公共约定/命名/响应结构见 [api-public.md](./api-public.md)，错误码见 [error-code.md](./error-code.md)；
-> 请求/响应 schema 单一来源：`@whispering233/ai-editor-shared` `types/api.ts`；接口索引见 [00-api-index.md](./00-api-index.md)。
+> 请求 schema 单一来源：`@whispering233/ai-editor-shared` `types/api.ts`；**备份条目响应形状**单源 = 同包 `types/backup.ts` 的 `BackupEntry`（本地列表 / 改名返回 / 云端列表与推送返回共用同一形状），投影唯一实现 = `utils/backup.ts` 的 `toBackupEntry`；接口索引见 [00-api-index.md](./00-api-index.md)。
 
 > 自动备份由服务端定时器驱动（服务运行期间生效，频率 = project.json `backup_frequency_minutes`，缺省 10 分钟）。备份文件存项目目录内 `.backups/`，命名格式**按工作区 `kind` 分两种形态（写入 = 解析）**：
 >
