@@ -196,7 +196,7 @@ function installMenu(
     {
       label: "帮助",
       submenu: [
-        { label: `AI Editor v${app.getVersion()}`, enabled: false }, // 版本可见性：真机验证与排障的唯一抓手
+        { label: `AI Editor v${app.getVersion()}`, enabled: false }, // 版本可见性：升级验证时一眼可见（完整信息在「关于」）
         ...(onCheckUpdates === null ? [] : [{ label: "检查更新…", click: onCheckUpdates }]),
         { label: "关于", click: onOpenAbout },
       ],
