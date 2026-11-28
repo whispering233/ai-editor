@@ -365,7 +365,7 @@ async function openWindow(): Promise<void> {
   // 菜单在窗口创建之后装：更新对话框要属主窗口，闭包直接引用已确定的 `win`
   // （否则得先声明 `let win` 再用非空断言，或者让菜单模板依赖一个还没有的值）
   const onCheckUpdates = isUpdateSupported()
-    ? () => void checkForUpdatesManually({ win, closeServer, logFile })
+    ? () => void checkForUpdatesManually({ win, closeServer, logFile, openExternal })
     : null;
 
   // 缩放状态的**唯一派生处**：菜单、IPC 读取、变更推送都读这个函数（客户端不重算）
@@ -457,7 +457,7 @@ async function openWindow(): Promise<void> {
 
   await win.loadURL(`http://127.0.0.1:${handle.port}`);
   // 窗口出来之后再后台检查（不阻塞启动）；失败静默，细节落 logFile
-  setupAutoUpdate({ win, closeServer, logFile });
+  setupAutoUpdate({ win, closeServer, logFile, openExternal });
 }
 
 void app.whenReady().then(async () => {

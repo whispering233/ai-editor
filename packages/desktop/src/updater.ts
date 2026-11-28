@@ -5,6 +5,8 @@
 // 其他平台不出包也不检查。两条硬约定：① 提示与安装只在 `update-downloaded` 之后（下载期间不打扰用户）；
 // ② 安装前必须先 `await closeServer()`——安装器要替换正在运行的程序文件。
 import { app, dialog, type BrowserWindow } from "electron";
+import { releaseTagUrl } from "@whispering233/ai-editor-shared";
+import { UPDATE_PROMPT_BUTTONS, UPDATE_PROMPT_DEFAULT_INDEX, updatePromptAction } from "./update-prompt.js";
 // ⚠ 不要写成 `import { autoUpdater } from "electron-updater"`：该包是 CJS（`out/main.js` 用
 // `Object.defineProperty(exports, "autoUpdater", …)` 导出），**Electron 的 ESM loader 不认这个具名导出**
 // ——打包态直接 `SyntaxError: The requested module 'electron-updater' does not provide an export named
@@ -30,6 +32,11 @@ export interface UpdateDeps {
   closeServer: () => Promise<void>;
   /** 失败对话框里给用户看日志路径 */
   logFile: string;
+  /**
+   * 外链出口（**必须由 main.ts 注入**，不在本模块直调 `shell.openExternal`）：协议白名单与日志只有
+   * `main.ts` 那一处实现，两个口子两套口径就会有一边能打开 `file:` 一类的东西。
+   */
+  openExternal: (url: string) => void;
 }
 
 /**
@@ -86,12 +93,21 @@ async function promptInstall(deps: UpdateDeps, version: string): Promise<void> {
     type: "info",
     message: `新版本 ${version} 已下载`,
     detail: `当前版本 v${app.getVersion()}。重启后自动安装，只替换程序文件，不影响你的书库数据。`,
-    buttons: ["立即重启安装", "稍后"],
-    defaultId: 1,
-    cancelId: 1,
+    // 三枚按钮与「索引 → 动作」的判定单源 = `update-prompt.ts`（默认与 Esc 恒为「稍后」）
+    buttons: [...UPDATE_PROMPT_BUTTONS],
+    defaultId: UPDATE_PROMPT_DEFAULT_INDEX,
+    cancelId: UPDATE_PROMPT_DEFAULT_INDEX,
     noLink: true,
   });
-  if (response !== 0) return;
+  const action = updatePromptAction(response);
+
+  // 「查看更新说明」= 只读动作（`50-desktop.md` §4.2）：打开该 tag 的 Release 页后**不安装**。
+  // 看完回到应用再点一次「检查更新…」会从缓存秒回、重新弹这个框（手动路径的既有行为）。
+  if (action === "notes") {
+    deps.openExternal(releaseTagUrl(version));
+    return;
+  }
+  if (action !== "install") return;
 
   await deps.closeServer(); // 收敛 WAL 与备份调度（同「切换书库」姿势），安装器要替换正在运行的程序文件
   // electron-updater 6.x 的签名是**位置参数** (isSilent, isForceRunAfter)：静默安装 + 装完拉起应用；
