@@ -37,9 +37,9 @@ import { HttpError } from "./middleware/error.js";
 import {
   closeProject,
   getCurrentProject,
-  originCheckMiddleware,
   setCurrentProject,
-} from "./middleware/project.js";
+} from "./project-context.js";
+import { originCheckMiddleware } from "./origin-check.js";
 import { projectRoutes, setProjectRoot } from "./routes/project.js";
 import { BACKUPS_DIR_NAME, createBackupZip, ensureParseableBackup, isAllowedBackupEntry, listBackups, maybeAutoBackup, pruneBackups, renameBackup, validateBackupPackage, writeBackup, writeProjectFilesFromBackup, writeRawBackupFile } from "./backup.js";
 import { unzipSync } from "fflate";

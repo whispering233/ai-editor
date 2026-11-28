@@ -17,11 +17,11 @@
 //   由 `pushBackup` 写入（与手动推送同一套）
 //
 // 依赖方向：本模块 → backup / cloud(state, sync)；**不得反向**（backup 模块不 import cloud，
-// tick 钩子由 middleware/project.ts 注册，见 backup.ts 的 `setProjectTick`）。
+// tick 钩子由 project-context.ts 注册，见 backup.ts 的 `setProjectTick`）。
 
 import { hasFileChangesSince, hasUnbackedChanges } from "../backup.js";
 import { HttpError } from "../middleware/error.js";
-import type { ProjectContext } from "../middleware/project.js";
+import type { ProjectContext } from "../project-context.js";
 import { readAutoPush, readBookState, readWebdavConfig, writeBookState, type CloudBookState } from "./state.js";
 import { pushBackup } from "./sync.js";
 

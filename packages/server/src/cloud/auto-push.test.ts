@@ -31,7 +31,7 @@ import {
   stopAutoBackup,
   writeBackup,
 } from "../backup.js";
-import type { ProjectContext } from "../middleware/project.js";
+import type { ProjectContext } from "../project-context.js";
 import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "./state.js";
 import { pushBackup } from "./sync.js";
 import { autoPushAfterManualBackup, autoPushOnClose, maybeAutoPush } from "./auto-push.js";

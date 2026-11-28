@@ -18,7 +18,7 @@
 //
 // 幂等：UPDATE 均带 deleted_at IS NULL 过滤——一致状态返回零补标、无副作用，
 // 可安全重复执行（二次打开项目零补标）。
-import type { ProjectContext } from "./middleware/project.js";
+import type { ProjectContext } from "./project-context.js";
 import { inPlaceholders } from "./sql-placeholders.js";
 import { listDeletedNodes, nowIso } from "@whispering233/ai-editor-db";
 

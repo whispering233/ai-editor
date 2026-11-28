@@ -30,9 +30,9 @@ import { errorHandler } from "../middleware/error.js";
 import {
   closeProject,
   getCurrentProject,
-  originCheckMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { BACKUPS_DIR_NAME, writeBackup } from "../backup.js";
 import { initCloudState, readBookState, writeCloudConfig } from "../cloud/state.js";
 import { cloudRoutes } from "./cloud.js";

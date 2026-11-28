@@ -74,7 +74,7 @@ import {
   requireCurrentProject,
   setCurrentProject,
   type ProjectContext,
-} from "../middleware/project.js";
+} from "../project-context.js";
 import { autoPushAfterManualBackup, autoPushOnClose } from "../cloud/auto-push.js";
 import { deleteBookState, readBookState, readWebdavConfig } from "../cloud/state.js";
 import { pushBackup, renameCloudDir } from "../cloud/sync.js";

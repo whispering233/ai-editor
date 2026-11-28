@@ -13,7 +13,7 @@
 - 单包测试 filter 必须与 `package.json` 的 `name` 逐字一致（服务端 = `@whispering233/ai-editor-server`）。
 - 每卡完成判据统一为：`git log` 含新 commit + `git status` 干净 + 卡面「验证」栏命令全绿。
 
-**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层 · 6 大纲 metadata 统计改三条 GROUP BY（不再逐节点点查）。
+**已完成**：1 删死实现 · 2 注释悬空从句（全仓 33 行）· 3 备份条目投影单源（5 处投影 → shared `toBackupEntry`；`BackupEntry` 成唯一形状）· 5 purge 守卫与 tools 幂等查询收编 db 层 · 6 大纲 metadata 统计改三条 GROUP BY（不再逐节点点查）· 7 `middleware/project.ts` 正名拆成 `project-context.ts` + `origin-check.ts`。
 
 | # | 卡片 | 依赖 | 身份 |
 | :--- | :--- | :--- | :--- |
@@ -23,7 +23,7 @@
 | 4 | 响应自检与覆盖失败守卫单源 | 7 | 骨架消重 |
 | 5 | 收编 `db.prepare`：purge 守卫 + tools 幂等查询 ✅ | — | 纯搬移 |
 | 6 | 收编 `db.prepare`：大纲 metadata 统计改批量 ✅ | — | 含查询形态变更 |
-| 7 | `middleware/project.ts` 正名拆分 | — | 结构前置 |
+| 7 | `middleware/project.ts` 正名拆分 ✅ | — | 结构前置（已解锁 4 / 8） |
 | 8 | `migratePromptToAgents` 移出备份模块 | 7 | 循环依赖规避 |
 | 9 | 聊天聚焦上下文下沉 | — | 结构 |
 | 10 | 数值单源 a：client 时长 + 快照同值断言 | — | 低风险 |
@@ -35,12 +35,6 @@
 
 - **范围**：`middleware/error.ts` 加 `okParsed(c, schema, payload, label)`（自检失败仍 500 `INTERNAL_ERROR`，文案逐字保留差异）；`chat.ts:779/787/810/818` 与 `routes/project.ts:343` 五处改调用。`project-context`（卡 7 后）加覆盖失败守卫，`routes/project.ts:681/931/273` 三处改调用（仍 rethrow，不改状态码）。
 - **验证**：`pnpm typecheck`、`pnpm --filter @whispering233/ai-editor-server test`（chat / project restore+import / smoke）。
-
-### 7. `middleware/project.ts` 正名拆分
-
-- **范围**：拆成 `src/project-context.ts`（`ProjectContext` + 单例 `get/setCurrentProject` + `openProjectDatabase` + `detectProject`/`initProject`/`closeProject`）与 `src/origin-check.ts`（`extractHostname` + `originCheckMiddleware`）；全仓 45 处 import（非测试 20 + 测试 25）与 `middleware/project.test.ts`（295 行）跟着迁。
-- **硬约束**：模块顶层副作用 `setProjectTick({ onTick: maybeAutoPush })` 必须留在 `index.ts` 实际 import 的那个模块（搬走 = 自动推送静默不排程）；`*.test.ts` 不进 typecheck，漏改只在 vitest 炸；`AGENTS.md`「db 打开只有一条管道」那句的路径必须同改。
-- **验证**：`pnpm typecheck`、`pnpm lint`、`pnpm -r test`。
 
 ### 8. `migratePromptToAgents` 移出备份模块
 

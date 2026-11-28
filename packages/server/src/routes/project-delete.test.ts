@@ -15,9 +15,9 @@ import { errorHandler } from "../middleware/error.js";
 import {
   closeProject,
   getCurrentProject,
-  originCheckMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "../cloud/state.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes, setProjectRoot } from "./project.js";

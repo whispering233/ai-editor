@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import { PORT_RANGES } from "@whispering233/ai-editor-shared";
 import { parsePortEnv, resolveClientDist, startServer } from "./index.js";
-import { closeProject, getCurrentProject, setCurrentProject } from "./middleware/project.js";
+import { closeProject, getCurrentProject, setCurrentProject } from "./project-context.js";
 import { setProjectRoot } from "./routes/project.js";
 
 /** 测试用时间戳（seedBook 构造 project.json） */

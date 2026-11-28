@@ -8,7 +8,7 @@
 // **只有可解析命名格式（两种形态）的文件参与**——parseBackupFileName 解析，旧命名份留盘但不识别）
 // - 升级兜底：打开项目时若 .backups/ 有文件但无一可解析（旧命名残留）→ ensureParseableBackup
 // 立即生成一份新格式备份（不重命名旧份：旧份无设备/统计信息，硬补会谎报）
-// - 自动定时器：跟随当前项目生命周期（middleware/project.ts setCurrentProject 挂载启停），
+// - 自动定时器：跟随当前项目生命周期（project-context.ts 的 setCurrentProject 挂载启停），
 // 有变更才备份（变更判定 = 三文件 + data.db-wal + AGENTS.md 与 .backups/ 最新备份时间比较，
 // 无状态、服务重启不丢；F2：WAL 模式写只刷新 -wal，补查避免漏检 data.db 变更；
 // **云端 dirty 与自动推送也用同一个 hasFileChangesSince**——一把尺子）；
@@ -49,7 +49,7 @@ import { SESSIONS_DIR_NAME } from "@whispering233/ai-editor-agent";
 import { currentDeviceName } from "./cloud/device.js";
 import { equalsCredential, readWebdavConfig } from "./cloud/state.js";
 import { HttpError } from "./middleware/error.js";
-import type { ProjectContext } from "./middleware/project.js";
+import type { ProjectContext } from "./project-context.js";
 
 /** 备份目录名（项目目录内 .backups/，随书籍移动自然携带） */
 export const BACKUPS_DIR_NAME = ".backups";
@@ -772,7 +772,7 @@ export interface ProjectTickHooks {
 let tickHooks: ProjectTickHooks = {};
 
 /**
- * 注册 tick 钩子（`middleware/project.ts` 启动时调用一次；**整体替换**；测试可注入 `onTick`）。
+ * 注册 tick 钩子（`project-context.ts` **模块加载时**注册一次；**整体替换**；测试可注入 `onTick`）。
  * 用模块级注册而不是每次 `startAutoBackup` 传参：`overwriteProjectFiles` 尾部那次重启
  *（restore / 导入 / 云拉取后）也必须带上同一套钩子。
  */
@@ -911,8 +911,8 @@ export function writeProjectFilesFromBackup(
  * 提示词而规则文件尚未落地，故本次恢复期间读不到规则，要等下次 open 的迁移写出来）。
  * 写入失败只记录日志、不阻塞打开，下次 open 重试。
  *
- * 注：本函数置于 backup.ts 而非 middleware/project.ts——backup 模块不依赖 middleware
- * （避免运行时循环依赖，见文件头注释），middleware 侧经 ../backup.js 导入复用。
+ * 注：本函数置于 backup.ts 而非 project-context.ts——后者**依赖本模块**（setCurrentProject 要启停
+ * 定时器），反向 import 会形成运行时循环依赖（见文件头注释）。
  *
  * @param project 已打开的项目上下文（root 指向项目目录）
  */

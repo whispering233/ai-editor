@@ -12,9 +12,9 @@ import {
   closeProject,
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { outlineRoutes } from "./outline.js";
 import { trashRoutes } from "./trash.js";
 

@@ -33,9 +33,9 @@ import { errorHandler, ok } from "../middleware/error.js";
 import {
   closeProject,
   getCurrentProject,
-  originCheckMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { initDebugConfig } from "../debug.js";
 import { projectRoutes, setProjectRoot } from "./project.js";
 import { createChatRoutes } from "./chat.js";

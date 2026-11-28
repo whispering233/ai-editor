@@ -17,9 +17,9 @@ import {
   closeProject,
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { manuscriptRoutes } from "./manuscript.js";
 import { localDateKey } from "../local-date.js";
 import { outlineRoutes } from "./outline.js";

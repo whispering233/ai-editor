@@ -24,7 +24,7 @@ import {
 } from "@whispering233/ai-editor-db";
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import { BACKUPS_DIR_NAME, writeBackup } from "../backup.js";
-import type { ProjectContext } from "../middleware/project.js";
+import type { ProjectContext } from "../project-context.js";
 import { HttpError } from "../middleware/error.js";
 import { initCloudState, writeBookState, writeCloudConfig, readBookState } from "./state.js";
 import { MAX_CLOUD_BACKUPS, cloudFileSet, computeCloudSync, pullBackup, pushBackup, renameCloudDir } from "./sync.js";

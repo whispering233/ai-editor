@@ -50,7 +50,7 @@ import {
 import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
-import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 /** 练习路由（挂载于 /api/v1/practice，index.ts） */
 export const practiceRoutes = new Hono();

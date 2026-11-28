@@ -46,7 +46,7 @@ import {
   writeProjectFile,
 } from "@whispering233/ai-editor-db";
 import { startServer, type ServerHandle } from "../index.js";
-import { setCurrentProject } from "../middleware/project.js";
+import { setCurrentProject } from "../project-context.js";
 import { resetModelRuntime } from "../model-runtime.js";
 
 const HOST_HEADERS = { host: "127.0.0.1" };

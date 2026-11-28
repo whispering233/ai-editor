@@ -13,9 +13,9 @@ import {
   closeProject,
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { hookRoutes } from "./hook.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" };

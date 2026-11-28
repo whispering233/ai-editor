@@ -24,7 +24,7 @@ import type { Proposal, ProposalReference } from "@whispering233/ai-editor-tools
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { findOutlineNode, getDeltaRow, getEntity, getRelation, readOutlineFile } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 /** 提案路由（挂载于 /api/v1/proposal，index.ts） */
 export const proposalRoutes = new Hono();

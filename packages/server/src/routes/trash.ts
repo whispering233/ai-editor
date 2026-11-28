@@ -11,7 +11,7 @@ import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject } from "../middleware/project.js";
+import { requireCurrentProject } from "../project-context.js";
 import { collectSubtreeIds, mapOutlineError } from "./outline.js";
 import { parseTypeParam } from "./entity.js";
 

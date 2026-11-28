@@ -10,7 +10,7 @@
 import { Hono } from "hono";
 import { listExpectedHooks, listHooksWrittenUnresolved } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject } from "../middleware/project.js";
+import { requireCurrentProject } from "../project-context.js";
 
 /** 伏笔路由（挂载于 /api/v1/hook，index.ts） */
 export const hookRoutes = new Hono();

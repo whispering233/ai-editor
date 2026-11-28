@@ -10,9 +10,9 @@ import { Hono } from "hono";
 import { errorHandler } from "../middleware/error.js";
 import {
   initProject,
-  originCheckMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { namesRoutes } from "./names.js";
 import { entityRoutes } from "./entity.js";
 import { outlineRoutes } from "./outline.js";

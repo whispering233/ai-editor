@@ -36,10 +36,10 @@ import { settingsRoutes } from "./routes/settings.js";
 import {
   closeProject,
   detectProject,
-  originCheckMiddleware,
   setCurrentProject,
   type ProjectContext,
-} from "./middleware/project.js";
+} from "./project-context.js";
+import { originCheckMiddleware } from "./origin-check.js";
 import { projectRoutes, setProjectRoot } from "./routes/project.js";
 import { readLastProject } from "./last-project.js";
 import { outlineRoutes } from "./routes/outline.js";

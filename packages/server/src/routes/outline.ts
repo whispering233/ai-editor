@@ -33,7 +33,7 @@ import {
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject } from "../middleware/project.js";
+import { requireCurrentProject } from "../project-context.js";
 
 /** 大纲路由（挂载于 /api/v1/outline，index.ts） */
 export const outlineRoutes = new Hono();

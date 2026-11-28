@@ -35,7 +35,7 @@ import { ENTITY_DATA_SCHEMAS, entityCreateReqSchema, entityListQuerySchema, enti
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject } from "../middleware/project.js";
+import { requireCurrentProject } from "../project-context.js";
 import { mapRelationError } from "./relation.js";
 
 /** 实体路由（挂载于 /api/v1/entity，index.ts） */

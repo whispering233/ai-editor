@@ -14,7 +14,7 @@ import { namesResolveReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
 import { parseJsonBody } from "../json-body.js";
 import { ok } from "../middleware/error.js";
-import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 /** 名称解析路由（挂载于 /api/v1/names，index.ts） */
 export const namesRoutes = new Hono();

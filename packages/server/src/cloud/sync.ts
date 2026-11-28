@@ -21,7 +21,7 @@ import {
   type CloudSyncState,
 } from "@whispering233/ai-editor-shared";
 import { HttpError } from "../middleware/error.js";
-import type { ProjectContext } from "../middleware/project.js";
+import type { ProjectContext } from "../project-context.js";
 import { BACKUPS_DIR_NAME, hasFileChangesSince, hasUnbackedChanges, restoreBackup } from "../backup.js";
 import { readBookState, readWebdavConfig, requireWebdav, writeBookState } from "./state.js";
 import { createWebdavClient, type DavEntry, type WebdavClient } from "./webdav.js";

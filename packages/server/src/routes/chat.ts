@@ -68,7 +68,7 @@ import {
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { getModelRuntime, getSettingsManager, resolveActiveSelection } from "../model-runtime.js";
 import { debugLog, isCategoryEnabled } from "../debug.js";
 import {
@@ -545,6 +545,8 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
           stream.onAbort(cancel);
           // ② 请求 signal（@hono/node-server v2 的 c.req.raw 是标准 Request）；老形态的 close/error 也挂
           c.req.raw.signal.addEventListener("abort", cancel, { once: true });
+          // SAFETY: @hono/node-server v2 的 c.req.raw 是标准 Request（无 on）；老形态的 IncomingMessage
+          // 才有 close/error —— 这里探测后调用，缺 on 时整段跳过，故双重断言不改变运行时行为。
           const rawReq = c.req.raw as unknown as { on?: (ev: string, fn: () => void) => unknown };
           if (typeof rawReq.on === "function") {
             rawReq.on("close", cancel);
@@ -585,6 +587,8 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
             enterInFlightSession(sessionId);
             entered = true;
             unsubscribe = runtime.session.subscribe((event) => {
+              // SAFETY: pi 的事件对象是判别联合，logEvent 只读 type/字段做脱敏投影；
+              // 此处按投影所需的最小子集断言，不越界访问 pi 未声明的字段。
               logEvent(event as unknown as MinimalAgentEvent);
               const frame = toSseFrame(event, projectionOptions);
               if (frame === null) return;

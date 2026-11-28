@@ -33,7 +33,7 @@ import { writeTextAtomic } from "@whispering233/ai-editor-db";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { hasActiveChat } from "../chat-runtime.js";
 import { parseJsonBody } from "../json-body.js";
-import { getCurrentProject } from "../middleware/project.js";
+import { getCurrentProject } from "../project-context.js";
 import { HttpError, ok } from "../middleware/error.js";
 import {
   DEFAULT_PI_AGENT_DIR,

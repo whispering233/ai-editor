@@ -12,9 +12,9 @@ import { errorHandler } from "../middleware/error.js";
 import {
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
   setCurrentProject,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { entityRoutes } from "./entity.js";
 import { outlineRoutes } from "./outline.js";
 import { relationRoutes } from "./relation.js";

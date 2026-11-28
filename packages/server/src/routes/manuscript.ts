@@ -25,7 +25,7 @@ import { nowIso } from "@whispering233/ai-editor-db";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
-import { requireCurrentProject, type ProjectContext } from "../middleware/project.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { localDateKey } from "../local-date.js";
 
 /** 章正文路由（挂载于 /api/v1/manuscript，index.ts） */

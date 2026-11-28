@@ -38,7 +38,7 @@ import { formatBackupFileName, generateProjectId, type ProjectFileConfig } from 
 import { initCloudState, readBookState } from "./state.js";
 import { pushBackup } from "./sync.js";
 import { BACKUPS_DIR_NAME, createBackupZip } from "../backup.js";
-import type { ProjectContext } from "../middleware/project.js";
+import type { ProjectContext } from "../project-context.js";
 import { setProjectRoot } from "../routes/project.js";
 import { createWebdavClient } from "./webdav.js";
 

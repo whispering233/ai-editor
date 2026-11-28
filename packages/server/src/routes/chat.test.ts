@@ -72,10 +72,10 @@ import {
   closeProject,
   getCurrentProject,
   initProject,
-  originCheckMiddleware,
   setCurrentProject,
   type ProjectContext,
-} from "../middleware/project.js";
+} from "../project-context.js";
+import { originCheckMiddleware } from "../origin-check.js";
 import { buildFocusText, createChatRoutes, FOCUS_CHAPTER_EXCERPT_CHARS } from "./chat.js";
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";

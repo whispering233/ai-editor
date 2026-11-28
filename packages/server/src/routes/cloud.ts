@@ -27,7 +27,7 @@ import type {
 import { MAX_DEVICE_NAME_LENGTH, parseBackupFileName, sanitizeDeviceName } from "@whispering233/ai-editor-shared";
 import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
-import { getCurrentProject, requireCurrentProject } from "../middleware/project.js";
+import { getCurrentProject, requireCurrentProject } from "../project-context.js";
 import { currentDeviceName } from "../cloud/device.js";
 import {
   configuredDeviceName,
