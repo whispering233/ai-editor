@@ -15,6 +15,11 @@ describe("topicChapterGate（短书保护）", () => {
     expect(topicChapterGate(100)).toBe(5); // ceil(5) = 5
     expect(topicChapterGate(1000)).toBe(50);
   });
+
+  it("门槛可用配置覆盖（三个值整体替换）", () => {
+    expect(topicChapterGate(1000, { minDocFreq: 5, minDocRatio: 0.1, minCount: 8 })).toBe(100);
+    expect(topicChapterGate(3, { minDocFreq: 5, minDocRatio: 0.1, minCount: 8 })).toBe(3); // 短书保护优先
+  });
 });
 
 describe("analyzeChapterTexts", () => {

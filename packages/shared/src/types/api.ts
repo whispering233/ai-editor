@@ -11,6 +11,7 @@ import { normalizeRelationType, relationTypeSyntaxError } from "../utils/relatio
 import { NOVEL_TXT_LAYOUTS } from "../utils/novel-export.js";
 import { HOOK_STATUSES, PAYOFF_TIMING } from "../constants/hook.js";
 import { CONFLICT_LEVELS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, OUTLINE_STATUS } from "../constants/outline.js";
+import { ANALYSIS_LIMITS } from "../constants/analysis.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
 import {
@@ -1045,7 +1046,8 @@ export type WritingStatsRes = z.infer<typeof writingStatsResSchema>;
 
 // ============ analysis 端点（「小说分析（纯本地文本统计）」，docs/api/150-api-analysis.md） ============
 //
-// 小说工作区专属**只读**端点：一次请求返回全书快照（词频清单 + 主题词两组），无参数、无分页、无写入口。
+// 小说工作区专属**只读**端点：一次请求返回全书快照（词频清单 + 主题词两组），无分页、无写入口。
+// 形态是**只读 POST**：唯一入参是可选统计配置（数组入参不进 URL），无副作用、可重放。
 // 口径见 docs/design/80-text-analysis.md；类型名带 `Text` 前缀，与 packages/tools 的 AI 分析工具
 //（analyze_* / find_*）区分。
 
@@ -1057,7 +1059,35 @@ export const textAnalysisKeywordSchema = z.object({
 });
 export type TextAnalysisKeyword = z.infer<typeof textAnalysisKeywordSchema>;
 
-// GET /api/v1/analysis/text（当前小说的全书文本统计快照）
+/** 关键词门槛（三个都可省；省 = `ANALYSIS_DEFAULTS.keywords`） */
+const textAnalysisKeywordsReqSchema = z
+  .object({
+    min_doc_freq: z.number().int().min(ANALYSIS_LIMITS.minDocFreq.min).max(ANALYSIS_LIMITS.minDocFreq.max).optional(),
+    min_doc_ratio: z.number().min(ANALYSIS_LIMITS.minDocRatio.min).max(ANALYSIS_LIMITS.minDocRatio.max).optional(),
+    min_count: z.number().int().min(ANALYSIS_LIMITS.minCount.min).max(ANALYSIS_LIMITS.minCount.max).optional(),
+  })
+  .strict();
+
+/** 自定义词表：元素 trim 后 1–`maxChars` 字，最多 `maxItems` 条 */
+const textAnalysisWordListSchema = z
+  .array(z.string().trim().min(1).max(ANALYSIS_LIMITS.wordList.maxChars))
+  .max(ANALYSIS_LIMITS.wordList.maxItems);
+
+// POST /api/v1/analysis/text 的请求体（全部可选；空 body = 全缺省）
+// 键名 snake_case（api-public.md 命名约定）；`.strict()` 拒绝多余键与旧 camelCase 键名。
+export const textAnalysisReqSchema = z
+  .object({
+    keywords: textAnalysisKeywordsReqSchema.optional(),
+    // 专有词豁免：开 = 清洗豁免 + 门槛豁免；关 = 两组榜单同一把尺（词典命中与 kind 不变）
+    entity_exempt: z.boolean().optional(),
+    // 自定义停用词（命中即丢） / 保留词（命中即留；与停用词同词冲突时保留词赢）
+    stopwords: textAnalysisWordListSchema.optional(),
+    keep_words: textAnalysisWordListSchema.optional(),
+  })
+  .strict();
+export type TextAnalysisReq = z.infer<typeof textAnalysisReqSchema>;
+
+// POST /api/v1/analysis/text（当前小说的全书文本统计快照）
 export const textAnalysisResSchema = z.object({
   summary: z.object({
     chapters: z.number().int().nonnegative(), // 参与统计的章数（有正文的未软删章；空章不计）

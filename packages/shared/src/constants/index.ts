@@ -12,3 +12,4 @@ export * from "./practice.js";
 export * from "./snapshot.js";
 export * from "./deduction.js";
 export * from "./project.js";
+export * from "./analysis.js";

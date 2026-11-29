@@ -31,10 +31,35 @@ describe("isDroppedPlainWord（L2.5 → L7）", () => {
     for (const word of ["了他", "两一", "了三"]) expect(isDroppedPlainWord(word), word).toBe(true);
   });
 
+  it("自定义两表压过内置规则：停用词可丢白名单词，保留词同词冲突时赢", () => {
+    const stop = new Set(["了解"]);
+    const keep = new Set(["了解"]);
+    expect(isDroppedPlainWord("了解")).toBe(false); // 内置白名单
+    expect(isDroppedPlainWord("了解", { stopwords: stop })).toBe(true); // 用户显式丢
+    expect(isDroppedPlainWord("了解", { stopwords: stop, keepWords: keep })).toBe(false); // 保留词赢
+    expect(isDroppedPlainWord("剑", { keepWords: new Set(["剑"]) })).toBe(false); // 单字也能被显式救回
+  });
+
   it("普通实词保留（不受规则误伤）", () => {
     for (const word of ["声音", "骨笛", "残卷", "月光", "推开门"]) {
       expect(isDroppedPlainWord(word), word).toBe(false);
     }
+  });
+});
+
+describe("tokenizeText 的选项（自定义两表 + 专有词豁免）", () => {
+  const dictionary = buildEntityDictionary([{ name: "沈停云" }, { name: "顾明", alias: "小明" }]);
+  const wordsOf = (text: string, options?: Parameters<typeof tokenizeText>[2]): string[] =>
+    tokenizeText(text, dictionary, options).map((token) => token.word);
+
+  it("自定义停用词可以杀掉实体词（实体豁免被用户显式名单压过）", () => {
+    expect(wordsOf("沈停云来了")).toContain("沈停云");
+    expect(wordsOf("沈停云来了", { stopwords: new Set(["沈停云"]) })).not.toContain("沈停云");
+  });
+
+  it("entityExempt = false：实体 token 仍标 entity，但按普通词过一遍规则", () => {
+    const tokens = tokenizeText("顾明", dictionary, { entityExempt: false });
+    expect(tokens).toContainEqual({ word: "顾明", kind: "entity" });
   });
 });
 

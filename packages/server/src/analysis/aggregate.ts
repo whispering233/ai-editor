@@ -6,14 +6,10 @@
 //
 // 纯函数模块：入参是「已与未软删章取交的正文列表」与词典，不碰数据库、不碰 HTTP。
 
-import {
-  ANALYSIS_KEYWORD_LIMIT,
-  ANALYSIS_TABLE_WORDS,
-  ANALYSIS_TOPIC_MIN_COUNT,
-  ANALYSIS_TOPIC_MIN_DOC_FREQ,
-  ANALYSIS_TOPIC_MIN_DOC_RATIO,
-} from "./constants.js";
+import { ANALYSIS_DEFAULTS, type AnalysisKeywordLimits } from "@whispering233/ai-editor-shared";
+import { ANALYSIS_KEYWORD_LIMIT, ANALYSIS_TABLE_WORDS } from "./constants.js";
 import type { EntityDictionary } from "./dictionary.js";
+import { DEFAULT_ANALYSIS_OPTIONS, type AnalysisOptions } from "./options.js";
 import { compareCodeUnit } from "./order.js";
 import { tokenizeText, type AnalysisWordKind } from "./tokenize.js";
 
@@ -32,7 +28,7 @@ export interface AnalysisKeyword {
   chapters: number;
 }
 
-/** 一次全书分析的完整结果（= `GET /api/v1/analysis/text` 的响应体，路由不再二次加工） */
+/** 一次全书分析的完整结果（= `POST /api/v1/analysis/text` 的响应体，路由不再二次加工） */
 export interface TextAnalysisPayload {
   summary: {
     /** 参与统计的章数（有正文的未软删章） */
@@ -63,9 +59,12 @@ function compareByCoverage(a: AnalysisWord, b: AnalysisWord): number {
 }
 
 /** 主题词门槛：`min(章数, max(最小章数, 比例 × 章数))`——短书不会被整张清空（导出供单测） */
-export function topicChapterGate(chapterCount: number): number {
-  const ratioGate = Math.ceil(chapterCount * ANALYSIS_TOPIC_MIN_DOC_RATIO);
-  return Math.min(chapterCount, Math.max(ANALYSIS_TOPIC_MIN_DOC_FREQ, ratioGate));
+export function topicChapterGate(
+  chapterCount: number,
+  limits: AnalysisKeywordLimits = ANALYSIS_DEFAULTS.keywords,
+): number {
+  const ratioGate = Math.ceil(chapterCount * limits.minDocRatio);
+  return Math.min(chapterCount, Math.max(limits.minDocFreq, ratioGate));
 }
 
 function toKeyword(word: AnalysisWord): AnalysisKeyword {
@@ -79,14 +78,21 @@ function toKeyword(word: AnalysisWord): AnalysisKeyword {
 export function analyzeChapterTexts(
   texts: readonly string[],
   dictionary: EntityDictionary,
+  options: AnalysisOptions = DEFAULT_ANALYSIS_OPTIONS,
 ): TextAnalysisPayload {
   const stats = new Map<string, { count: number; chapters: number; kind: AnalysisWordKind }>();
+  // 两张词表转 Set 只做一次（逐章调用 tokenizeText 时复用，避免每章重建）
+  const tokenOptions = {
+    stopwords: new Set(options.stopwords),
+    keepWords: new Set(options.keepWords),
+    entityExempt: options.entityExempt,
+  };
   let chars = 0;
 
   for (const text of texts) {
     chars += text.length;
     const seenInChapter = new Set<string>();
-    for (const token of tokenizeText(text, dictionary)) {
+    for (const token of tokenizeText(text, dictionary, tokenOptions)) {
       const existing = stats.get(token.word);
       if (existing === undefined) {
         stats.set(token.word, { count: 1, chapters: 0, kind: token.kind });
@@ -112,14 +118,18 @@ export function analyzeChapterTexts(
   all.sort(compareByCount);
 
   const chapterCount = texts.length;
-  const gate = topicChapterGate(chapterCount);
+  const gate = topicChapterGate(chapterCount, options.keywords);
+  /** 门槛判据：覆盖章数 + 最小次数（两组榜单共用同一把尺） */
+  const meetsGate = (word: AnalysisWord): boolean =>
+    word.chapters >= gate && word.count >= options.keywords.minCount;
   const entityKeywords = all
-    .filter((word) => word.kind === "entity") // 专名天然低频：实体词豁免门槛
+    // 专名天然低频：`entityExempt` 开时实体词豁免门槛；关时与普通词同一判据
+    .filter((word) => word.kind === "entity" && (options.entityExempt || meetsGate(word)))
     .sort(compareByCoverage)
     .slice(0, ANALYSIS_KEYWORD_LIMIT)
     .map(toKeyword);
   const plainKeywords = all
-    .filter((word) => word.kind === "plain" && word.chapters >= gate && word.count >= ANALYSIS_TOPIC_MIN_COUNT)
+    .filter((word) => word.kind === "plain" && meetsGate(word))
     .sort(compareByCoverage)
     .slice(0, ANALYSIS_KEYWORD_LIMIT)
     .map(toKeyword);
