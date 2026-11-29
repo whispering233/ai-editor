@@ -19,6 +19,7 @@
 | `50-desktop.md` | 桌面版（Electron 外壳）：进程形态、打包、图标身份、安装器与卸载清理、自动更新 |
 | `60-practice.md` | 作家文风练习（`kind = practice`）：预置作家、专属表、工具面收窄 |
 | `70-deduction.md` | 剧情推演：沙盘边界、树与副大纲的分工、生成链路与成本口径、提升语义 |
+| `80-text-analysis.md` | 小说分析（纯本地文本统计）：文本源、分词与词表、三视图口径、常量与实测边界 |
 | `build.md` | 运行、构建、打包、发布链路与验证命令 |
 | `config.md` | 配置载体与读写边界 |
 | `tasks.md` | 【临时】当前任务卡清单（完成后清空） |
@@ -43,8 +44,9 @@
 | `100-api-cloud.md` | 云端存档端点（状态 / 推送 / 拉取 / 冲突 / 导入新书） |
 | `110-api-manuscript.md` | 章正文（块文档）读写 |
 | `120-api-practice.md` | 文风练习端点 |
-| `140-api-deduction.md` | 剧情推演端点（推演会话 / 轮次选中 / 副大纲 / 提升） |
 | `130-api-writing-stats.md` | 码字统计（按天） |
+| `140-api-deduction.md` | 剧情推演端点（推演会话 / 轮次选中 / 副大纲 / 提升） |
+| `150-api-analysis.md` | 小说分析端点（全书文本统计快照） |
 | `tool-calling.md` | AI 工具目录、点名与分页常量、工具结果上限 |
 
 ## 数据与界面
@@ -53,6 +55,12 @@
 | :--- | :--- |
 | `docs/db/schema.md` | 表结构、outline.json / project.json 契约、自动备份目录命名 |
 | `docs/ui/DESIGN.md` | 视觉与布局唯一契约：色 / 字号 / 圆角 / 间距、三栏与页头结构、antd token 登记表与守卫 |
+
+## 调研（`docs/research/`）
+
+| 文件 | 内容 |
+| :--- | :--- |
+| `10-novel-analysis.md` | 小说分析的决策依据：中文分词选型、词云实现、关键词算法与停用词 provenance、竞品指标取舍 |
 
 ## 状态与演进
 

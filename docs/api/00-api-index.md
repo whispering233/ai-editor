@@ -70,6 +70,12 @@
 | :--- | :--- | :--- |
 | GET | `/api/v1/writing-stats` | 按天码字统计（小说） |
 
+### 小说分析（[150-api-analysis.md](./150-api-analysis.md)）
+
+| 方法 | 路径 | 文档 |
+| :--- | :--- | :--- |
+| GET | `/api/v1/analysis/text` | 全书文本统计快照（词频 / 主题词 / 摘要；小说） |
+
 ### 作家文风练习（[120-api-practice.md](./120-api-practice.md)）
 
 | 方法 | 路径 | 文档 |

@@ -29,7 +29,7 @@
 
 ### 依赖与运行时
 
-- **精确版本（禁 `^` / `~`）** = 与我们代码咬合的第三方包：`@earendil-works/*`、`@blocknote/core|react|ariakit`、`@ant-design/x`、`@ant-design/x-markdown`（我们依赖其内部结构——`ThoughtChain` 标题字重 / `footer` 槽位 / `div onClick` 折叠头，patch 漂移会静默改掉这些前提）、`@xyflow/react`、`drizzle-orm`、`undici`、`electron`、`electron-updater`；其余运行时库（`react` / `antd` / `hono` / `zod` / `better-sqlite3` 等）沿用 `^`。升级 = 一个显式 commit 齐抬版本 + 全量测试 + **无锁安装冒烟**（`pnpm pack:test` + `pnpm start:test`；`pnpm test` 绿不代表装得上）+ 该包的浏览器 / 打包态核对。
+- **精确版本（禁 `^` / `~`）** = 与我们代码咬合的第三方包：`@earendil-works/*`、`@blocknote/core|react|ariakit`、`@ant-design/x`、`@ant-design/x-markdown`（我们依赖其内部结构——`ThoughtChain` 标题字重 / `footer` 槽位 / `div onClick` 折叠头，patch 漂移会静默改掉这些前提）、`@xyflow/react`、`d3-cloud`（v2 才发布一个月，布局输出直接决定词云几何）、`drizzle-orm`、`undici`、`electron`、`electron-updater`；其余运行时库（`react` / `antd` / `hono` / `zod` / `better-sqlite3` 等）沿用 `^`。升级 = 一个显式 commit 齐抬版本 + 全量测试 + **无锁安装冒烟**（`pnpm pack:test` + `pnpm start:test`；`pnpm test` 绿不代表装得上）+ 该包的浏览器 / 打包态核对。
 - typebox 的 `Type` / `Static` 经 `pi-ai` 重导出，不单独装 typebox。传递依赖不需要自建解析锁（上游内部 pi 依赖均为精确版本）。**声明位置按 import 性质**：运行时 import 进 `dependencies`。
 - 升级 pi 后复查四处「与 pi 同构」断言：`packages/server/src/http-dispatcher.ts` 与 pi `core/http-dispatcher.ts` 的差异只允许「不跟踪 `installedGlobalFetch`」；pi-ai 凭据解析顺序；会话文件类型（`session-manager.d.ts`）；模型 / 运行参数表单字段源 = pi `schemas/{models,settings}.schema.json`（字段增减要同步表单，否则静默少字段）。
 - 升级后复核模型目录：provider 家集合有增删改名要同步 `PROVIDER_ICONS`；`resolveDefaultModel` 对取不到的已选模型静默回落首个可用模型（不是缺陷）。
@@ -62,6 +62,15 @@
 - **恢复必须复用保存核心**（`routes/manuscript.ts` 的 `saveChapterContent`），且恢复前**强制**压当前内容（绕过节流但不去重）；禁止为恢复复制第二份保存逻辑——那会让码字统计、`base_updated_at` 冲突保护、投影派生三处逐渐分叉。
 - 深度由**两个上限共同**决定：`MAX_SNAPSHOTS_PER_DOCUMENT` 与 `SNAPSHOT_BUDGET_MULTIPLIER`（预算 = 该书正文总量 × 倍数）。**两者必须同值同抬**——只抬一个会被另一个静默压回，表现为「历史莫名很短」且不报错。
 - 快照表随 `data.db` 进备份 / 云端 / 导入导出（零额外代码）；**不做自动 `VACUUM`**（独占锁会撞备份 tick）。
+
+### 小说分析（纯本地统计）
+
+- **口径单源 = `docs/design/80-text-analysis.md`**：文本源只含未软删章的 `content_text`；不调 LLM、不落库、不缓存、不建派生表；端点只读无参数（`GET /api/v1/analysis/text`），挂 `requireKind("novel")`。
+- **分词唯一实现 = 服务端分析内核**（`Intl.Segmenter` + 本书实体词典最长匹配覆盖：`character` / `setting` / `location` 的 name + `character.alias`）；客户端不得复刻分词 / 计数，只消费响应；**不得**为此引入中文分词原生依赖（理由见 `docs/research/10-novel-analysis.md` §1）。
+- **清洗判据只落在整词上**：单字丢弃（实体豁免）→ 停用词整词命中（**保留词白名单 `了解 / 目的 / 的确 / 着火 / 过道 / 地牢 / 得手 / 白发 / 门把手 / 似的 / 行李` 优先于停用词表**）→ 首尾功能字（`的了着过地得`）→ 全功能字 / 数词；**禁止字符级替换**（会毁掉「了解 / 着火 / 过道」）。停用词表 = 百度表（只留 CJK）+ 自建三表，合并处单源，provenance 在 `docs/research/10-novel-analysis.md` §3.4。
+- **关键词 = 覆盖率排序**（`chapters / 章数` 主序、次数次序、实体豁免门槛），**不得**改用章级 IDF 算全书主题词（语义相反：主角 `df = 章数` 会归零）；章级特征词属后续版本。
+- **词云 = `d3-cloud@2.0.1` 精确 pin + 自绘 SVG**（布局算法而非图表库，唯一例外登记在 `DESIGN.md` `text-analysis-page`；只进 `packages/client`）；精灵图与渲染必须共用 `WORD_CLOUD_FONT_FAMILY`（不一致会压字）；只用 `overflow(false)` + 「已展示 K / 共 N 词」披露，不做横向滚动。
+- **排序键平台无关**：词表与主题榜同分一律码元比较（`a < b ? -1 : a > b ? 1 : 0`），禁 `localeCompare`（Windows 与 CI 的 ICU 不同）。
 
 ### 剧情推演（沙盘）
 
