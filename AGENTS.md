@@ -65,6 +65,7 @@
 
 ### 小说分析（纯本地统计）
 
+- **页面 = 四个 tab（词云 / 词频 / 关键词 / 配置，配置恒末位）；`Tabs` 恒渲染**：加载骨架与空书空态只落在三个数据 tab 内——配置 tab 在任何状态下都可进（空书也要能先调参数）。显示参数改动只重排词云（零请求），口径参数改动防抖后重算一次。
 - **口径单源 = `docs/design/80-text-analysis.md`**：文本源只含未软删章的 `content_text`；不调 LLM、不落库、不缓存、不建派生表；端点**只读、无副作用**（`POST /api/v1/analysis/text`，body 全可选；空 body = 缺省），挂 `requireKind("novel")`。
 - **分词唯一实现 = 服务端分析内核**（`Intl.Segmenter` + 本书实体词典最长匹配覆盖：`character` / `setting` / `location` 的 name + `character.alias`）；客户端不得复刻分词 / 计数，只消费响应；**不得**为此引入中文分词原生依赖（理由见 `docs/research/10-novel-analysis.md` §1）。
 - **清洗判据只落在整词上**：自定义保留词 → 自定义停用词 → 实体豁免 → 内置保留词白名单（`了解 / 目的 / 的确 / 着火 / 过道 / 地牢 / 得手 / 白发 / 门把手 / 似的 / 行李`）→ 单字丢弃 → 停用词整词命中 → 首尾功能字（`的了着过地得`）→ 全功能字 / 数词（顺序与判定唯一实现在 `packages/server/src/analysis/tokenize.ts`）；**禁止字符级替换**（会毁掉「了解 / 着火 / 过道」）。停用词表 = 百度表（只留 CJK）+ 自建三表，合并处单源，provenance 在 `docs/research/10-novel-analysis.md` §3.4。

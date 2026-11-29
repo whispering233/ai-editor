@@ -263,7 +263,7 @@ export async function startServer(projectRoot: string, options: StartServerOptio
   app.use(`${API_BASE_PATH}/writing-stats/*`, requireKind("novel"));
   app.route(`${API_BASE_PATH}/writing-stats`, writingStatsRoutes);
 
- // 小说分析路由：GET /api/v1/analysis/text（只读、无参数；纯本地统计，不落库）
+ // 小说分析路由：POST /api/v1/analysis/text（只读、无副作用；body 全可选，纯本地统计、不落库）
   app.use(`${API_BASE_PATH}/analysis/*`, requireKind("novel"));
   app.route(`${API_BASE_PATH}/analysis`, analysisRoutes);
 
