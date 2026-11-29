@@ -155,6 +155,23 @@ export function getDocumentTexts(
 }
 
 /**
+ * 批量取某 owner 类型的**全部** `content_text`（供文本分析：不按 id 列表取，避免千级 `IN`）。
+ * - 只取投影列（不读 `content` 块 JSON）。
+ * - **不按软删过滤**：`document_records` 无 `deleted_at`，已软删章的行仍在表里——调用方负责与
+ *   「未软删章 id 集合」取交（文本分析的 `chapters` / `chars` 口径唯一来源）。
+ */
+export function listDocumentTexts(
+  db: Db,
+  ownerKind: DocumentOwnerKind,
+): Array<{ ownerId: string; contentText: string }> {
+  return queryDb(db)
+    .select({ ownerId: documentRecords.owner_id, contentText: documentRecords.content_text })
+    .from(documentRecords)
+    .where(eq(documentRecords.owner_kind, ownerKind))
+    .all();
+}
+
+/**
  * 批量取多个 owner 的 `content_text` 长度（供 `GET /outline?with_metadata=true` 的章 `metadata.textLength`）。
  * 长度口径 = JS 字符串长度，与章正文端点 `charCount` 同源；同 `getDocumentTexts` 一次查询取投影。
  */

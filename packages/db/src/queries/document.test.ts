@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
-import { deleteDocumentsByOwner, getDocument, getDocumentTextLengths, getDocumentTexts, getDocumentUpdatedAts, searchChapterIds, upsertDocument } from "./document.js";
+import { deleteDocumentsByOwner, getDocument, getDocumentTextLengths, getDocumentTexts, getDocumentUpdatedAts, listDocumentTexts, searchChapterIds, upsertDocument } from "./document.js";
 
 const T1 = "2026-10-01T10:00:00Z";
 const T2 = "2026-10-01T10:05:00Z";
@@ -122,6 +122,19 @@ describe("getDocumentTexts（实体列表 reference 摘要的批量来源，卡 
       ["ref-2", ""],
     ]); // ref-404 无行不出现；ref-3 是 chapter 行，不混入
     expect(getDocumentTexts(db, "reference", []).size).toBe(0);
+  });
+});
+
+describe("listDocumentTexts（文本分析的章正文全量来源）", () => {
+  it("只取指定 owner 类型的全部投影，不按 id 列表、不读块 JSON", () => {
+    upsertDocument(db, { ownerKind: "chapter", ownerId: "ch-1", content: doc("甲"), contentText: "甲", now: T1 });
+    upsertDocument(db, { ownerKind: "chapter", ownerId: "ch-2", content: "[]", contentText: "", now: T2 });
+    upsertDocument(db, { ownerKind: "reference", ownerId: "ref-1", content: doc("乙"), contentText: "乙", now: T1 });
+
+    const rows = listDocumentTexts(db, "chapter");
+    expect(rows.map((row) => row.ownerId).sort()).toEqual(["ch-1", "ch-2"]);
+    expect(rows.find((row) => row.ownerId === "ch-2")?.contentText).toBe(""); // 空投影照常返回
+    expect(listDocumentTexts(db, "reference").map((row) => row.ownerId)).toEqual(["ref-1"]);
   });
 });
 
