@@ -45,3 +45,43 @@ export function coverageDetail(chapters: number, totalChapters: number): string 
   if (totalChapters <= 0) return "—";
   return `出现在 ${chapters} / ${totalChapters} 章`;
 }
+
+// ============ 词云（DESIGN.md `text-analysis-page`「词云」；常量见设计文档 §5） ============
+
+/** 词云候选条数（取响应 `words` 的前 N 条，不额外请求） */
+export const WORD_CLOUD_WORDS = 60;
+/** 字号档两端（sqrt 归一映射） */
+export const WORD_CLOUD_MIN_FONT_PX = 11;
+export const WORD_CLOUD_MAX_FONT_PX = 34;
+/** 画布高度夹逼（宽 × 1 为基准，窄屏不至于挤成一条、宽屏不至于高过一屏） */
+export const WORD_CLOUD_MIN_BOX_PX = 240;
+export const WORD_CLOUD_MAX_BOX_PX = 480;
+/** 词间最小间距（像素掩码的外扩） */
+export const WORD_CLOUD_PADDING_PX = 2;
+/** 布局随机种子（固定 ⇒ 同一份数据布局可复现） */
+export const WORD_CLOUD_SEED = 42;
+/**
+ * 精灵图与渲染**共用的字体串**：两处不一致会出现压字（d3-cloud 用 canvas 掩码做碰撞）。
+ * 取全站 `--font-sans` 的 CJK 段（macOS PingFang / Windows 雅黑优先）。
+ */
+export const WORD_CLOUD_FONT_FAMILY = '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
+
+/** 取词云候选（响应已按次数降序，直接切片） */
+export function selectCloudWords(words: readonly AnalysisWord[]): AnalysisWord[] {
+  return words.slice(0, WORD_CLOUD_WORDS);
+}
+
+/** 画布高度 = `clamp(MIN, 容器宽, MAX)`（CSS `clamp(min, preferred, max)` 序） */
+export function wordCloudBoxHeight(width: number): number {
+  return Math.min(Math.max(width, WORD_CLOUD_MIN_BOX_PX), WORD_CLOUD_MAX_BOX_PX);
+}
+
+/**
+ * 字号 = `sqrt(次数)` 归一映射到 `[MIN_FONT, MAX_FONT]`（压长尾，避免一个超大词吃掉整块）。
+ * 全部等频（max = min）时统一给最大档——不制造假的差异；不产生 NaN / Infinity。
+ */
+export function wordCloudFontSize(count: number, minCount: number, maxCount: number): number {
+  if (!(maxCount > minCount)) return WORD_CLOUD_MAX_FONT_PX;
+  const ratio = Math.sqrt(Math.max(0, Math.min(1, (count - minCount) / (maxCount - minCount))));
+  return Math.round(WORD_CLOUD_MIN_FONT_PX + (WORD_CLOUD_MAX_FONT_PX - WORD_CLOUD_MIN_FONT_PX) * ratio);
+}

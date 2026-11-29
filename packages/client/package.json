@@ -22,6 +22,7 @@
     "@xyflow/react": "12.12.1",
     "antd": "^6.6.2",
     "clsx": "^2.1.1",
+    "d3-cloud": "2.0.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwind-merge": "^3.6.0",

@@ -21,11 +21,12 @@ import { PageHeader } from "@/components/ui/page-header";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
+import { WordCloud } from "@/components/analysis/word-cloud";
 import { WordFrequencyTable } from "@/components/analysis/word-frequency-table";
 import { TopicWords } from "@/components/analysis/topic-words";
 
-/** 二级 tab（顺序 = 渲染顺序；词云由后续卡插入首位并成为默认） */
-type AnalysisTab = "frequency" | "keywords";
+/** 二级 tab（顺序 = 渲染顺序；默认「词云」= 首屏给整体印象，精确清单在「词频」） */
+type AnalysisTab = "cloud" | "frequency" | "keywords";
 
 function AnalysisSkeleton() {
   return (
@@ -44,7 +45,7 @@ export default function TextAnalysis() {
   const [data, setData] = useState<TextAnalysisRes | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  const [tab, setTab] = useState<AnalysisTab>("frequency");
+  const [tab, setTab] = useState<AnalysisTab>("cloud");
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<WordKindFilter>("all");
 
@@ -101,6 +102,19 @@ export default function TextAnalysis() {
                 activeKey={tab}
                 onChange={(key) => setTab(key as AnalysisTab)}
                 items={[
+                  {
+                    key: "cloud",
+                    label: "词云",
+                    children: (
+                      <WordCloud
+                        words={data.words}
+                        onSelectWord={(word) => {
+                          setQuery(word);
+                          setTab("frequency");
+                        }}
+                      />
+                    ),
+                  },
                   {
                     key: "frequency",
                     label: "词频",
