@@ -230,6 +230,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      d3-cloud:
+        specifier: 2.0.1
+        version: 2.0.1
       react:
         specifier: ^19.0.0
         version: 19.2.8
@@ -2552,6 +2555,10 @@ packages:
   d3-chord@3.0.1:
     resolution: {integrity: sha512-VE5S6TNa+j8msksl7HwjxMHDM2yNK3XCkusIlpX5kwauBfXuyLAtNg9jCp/iHH61tgI4sb6R/EIMWCqEIdjT/g==}
     engines: {node: '>=12'}
+
+  d3-cloud@2.0.1:
+    resolution: {integrity: sha512-Tfn+qkpIrRfQ2hRxCJMTAZDz44Q+XxZDSm68arslCHncNFXrvgNYMFegxYzx9xm3ru3BHsfF0nytrw/AGnCDEQ==}
+    engines: {node: '>=20'}
 
   d3-color@3.1.0:
     resolution: {integrity: sha512-zg/chbXyeBtMQ1LbD/WSoW2DpC3I0mpmPdW+ynRTj/x2DAWYrIY7qeZIHidozwV24m4iavr15lNwIwLxRmOxhA==}
@@ -7560,6 +7567,8 @@ snapshots:
   d3-chord@3.0.1:
     dependencies:
       d3-path: 3.1.0
+
+  d3-cloud@2.0.1: {}
 
   d3-color@3.1.0: {}
 
