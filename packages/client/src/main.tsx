@@ -25,6 +25,7 @@ import ReferenceList from "./pages/ReferenceList";
 import ReferenceDetail from "./pages/ReferenceDetail";
 import Writing from "./pages/Writing";
 import WritingStats from "./pages/WritingStats";
+import TextAnalysis from "./pages/TextAnalysis";
 import AuthorIntro from "./pages/AuthorIntro";
 import Works from "./pages/Works";
 import StyleNotes from "./pages/StyleNotes";
@@ -179,6 +180,9 @@ function renderPage(route: Route): ReactNode {
     case "stats":
       // 码字统计（小说工作区专属；练习工作区的反向守卫在 workspace-route-guard）
       return <WritingStats />;
+    case "analysis":
+      // 小说分析（小说工作区专属；练习工作区由 workspace-route-guard 挡回练习首页）
+      return <TextAnalysis />;
     case "trash":
       return <Trash />;
     case "author":

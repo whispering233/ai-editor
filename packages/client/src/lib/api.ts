@@ -47,6 +47,7 @@ import type {
   ProjectImportRes,
   ProjectLanguage,
   ProjectListBook,
+  TextAnalysisRes,
   WorkspaceKind,
   WritingStatsRes,
 } from "@whispering233/ai-editor-shared";
@@ -395,6 +396,13 @@ export function getWrittenUnresolvedHooks(): Promise<WrittenUnresolvedHooksRes> 
 /** GET /api/v1/writing-stats（当前小说全部按天统计行；空库 → totalChars 0 / totalDays 0 / days []） */
 export function getWritingStats(): Promise<WritingStatsRes> {
   return apiFetch<WritingStatsRes>("/writing-stats");
+}
+
+// ============ 小说分析（docs/api/150-api-analysis.md） ============
+
+/** GET /api/v1/analysis/text（全书文本统计快照；无参数、只读、每次现算） */
+export function getTextAnalysis(): Promise<TextAnalysisRes> {
+  return apiFetch<TextAnalysisRes>("/analysis/text");
 }
 
 /** PUT /api/v1/manuscript/:chapterNodeId 响应 */
