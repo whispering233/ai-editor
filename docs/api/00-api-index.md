@@ -74,7 +74,7 @@
 
 | 方法 | 路径 | 文档 |
 | :--- | :--- | :--- |
-| GET | `/api/v1/analysis/text` | 全书文本统计快照（词频 / 主题词 / 摘要；小说） |
+| POST | `/api/v1/analysis/text` | 全书文本统计快照（词频 / 主题词 / 摘要；小说）；**只读 POST**，body 带可选统计参数（空 body = 缺省） |
 
 ### 作家文风练习（[120-api-practice.md](./120-api-practice.md)）
 

@@ -65,9 +65,9 @@
 
 ### 小说分析（纯本地统计）
 
-- **口径单源 = `docs/design/80-text-analysis.md`**：文本源只含未软删章的 `content_text`；不调 LLM、不落库、不缓存、不建派生表；端点只读无参数（`GET /api/v1/analysis/text`），挂 `requireKind("novel")`。
+- **口径单源 = `docs/design/80-text-analysis.md`**：文本源只含未软删章的 `content_text`；不调 LLM、不落库、不缓存、不建派生表；端点**只读、无副作用**（`POST /api/v1/analysis/text`，body 全可选；空 body = 缺省），挂 `requireKind("novel")`。
 - **分词唯一实现 = 服务端分析内核**（`Intl.Segmenter` + 本书实体词典最长匹配覆盖：`character` / `setting` / `location` 的 name + `character.alias`）；客户端不得复刻分词 / 计数，只消费响应；**不得**为此引入中文分词原生依赖（理由见 `docs/research/10-novel-analysis.md` §1）。
-- **清洗判据只落在整词上**：单字丢弃（实体豁免）→ 停用词整词命中（**保留词白名单 `了解 / 目的 / 的确 / 着火 / 过道 / 地牢 / 得手 / 白发 / 门把手 / 似的 / 行李` 优先于停用词表**）→ 首尾功能字（`的了着过地得`）→ 全功能字 / 数词；**禁止字符级替换**（会毁掉「了解 / 着火 / 过道」）。停用词表 = 百度表（只留 CJK）+ 自建三表，合并处单源，provenance 在 `docs/research/10-novel-analysis.md` §3.4。
+- **清洗判据只落在整词上**：自定义保留词 → 自定义停用词 → 实体豁免 → 内置保留词白名单（`了解 / 目的 / 的确 / 着火 / 过道 / 地牢 / 得手 / 白发 / 门把手 / 似的 / 行李`）→ 单字丢弃 → 停用词整词命中 → 首尾功能字（`的了着过地得`）→ 全功能字 / 数词（顺序与判定唯一实现在 `packages/server/src/analysis/tokenize.ts`）；**禁止字符级替换**（会毁掉「了解 / 着火 / 过道」）。停用词表 = 百度表（只留 CJK）+ 自建三表，合并处单源，provenance 在 `docs/research/10-novel-analysis.md` §3.4。
 - **关键词 = 覆盖率排序**（`chapters / 章数` 主序、次数次序、实体豁免门槛），**不得**改用章级 IDF 算全书主题词（语义相反：主角 `df = 章数` 会归零）；章级特征词属后续版本。
 - **词云 = `d3-cloud@2.0.1` 精确 pin + 自绘 SVG**（布局算法而非图表库，唯一例外登记在 `DESIGN.md` `text-analysis-page`；只进 `packages/client`）；精灵图与渲染必须共用 `WORD_CLOUD_FONT_FAMILY`（不一致会压字）；只用 `overflow(false)` + 「已展示 K / 共 N 词」披露，不做横向滚动。
 - **排序键平台无关**：词表与主题榜同分一律码元比较（`a < b ? -1 : a > b ? 1 : 0`），禁 `localeCompare`（Windows 与 CI 的 ICU 不同）。
@@ -100,6 +100,7 @@
 - 工具参数 schema 用 TypeBox，放 `packages/tools`（**不放 `shared`**：client 不打包 schema）；`execute` 抛错即失败；`propose_*` 的预览细节**只走 `details`**（随 `tool_execution_end` 帧下发），`content` 只给 `proposal_id` + 一句话摘要。**返回值类型单源 = `registry.ts` 的 `ToolRunResult`**（`ack+details` 信封 / 数组 / 对象 / 标量的具名联合，不收成 `unknown`——漏写 `return` 或返回不可序列化值要在编译期就被拦）；`validateToolArgs` 按 schema 返回 `Static<>`（pi 侧签名是 `any`，校验通过即该形状），调用方不得再自己 `as` 成 `Record<string, unknown>`。
 - 工作区类型（`kind`）的能力收窄与覆盖类写包入口校验见 `docs/design/60-practice.md` / `architecture.md`；实现上是 `ToolDefinition.scope` + 装配过滤（结构性边界，不靠提示词）。
 - SSE 帧集与字段以 `docs/api/80-api-chat.md` 为准；唯一实现点 = `packages/agent/src/runtime/events.ts`，不得回退旧事件名。
+- 小说分析端点是**只读 POST**（`POST /api/v1/analysis/text`）：body 只带可选统计参数（`keywords` / `entityExempt` / `stopwords` / `keepWords`），无副作用、可重放；废弃 `GET` 形态的唯一原因是数组入参不进 URL。配置只存本机，**不要**为了省掉 body 把口径参数搬进书的目录（那要同步改备份清单 / 云端变更判定 / 恢复三处）。
 - **请求解析唯一入口 = `packages/server/src/json-body.ts`**（`parseJsonBody` / `parseQuery`）：读 body、空 body 回落（`emptyAs: "null" | "object"`，显式传，不许靠 `?? {}` 事后补）、失败抛 `ZodError`（交给 `errorHandler` 出 400 + fields）三件事只此一处。路由里不得再手写 `c.req.json().catch(...)` + `safeParse` + `throw parsed.error`。三处**刻意例外**：`POST /project/backup/restore` 与 `POST /rename` 的手写字段探测（中文 400 文案）、`PUT /cloud/config` 的裸读（空 body 落 500，待定口径，见 `backlog.md`）。
 - **项目上下文没有按请求中间件**：业务一律读 `getCurrentProject()` / `requireCurrentProject()` 单例（`c.set("project")` 那套已删，不要重新引入；服务端不再有 `projectMiddleware`）。
 - 单例与 `openProjectDatabase` 的唯一归属 = `src/project-context.ts`（**不是中间件**），来源校验 = `src/origin-check.ts`；覆盖类入口失败后的单例自愈唯一实现 = `project-context.ts` 的 `rethrowGuardingDanglingProject`（返回 `never`，调用点不可能吞错）。
@@ -113,6 +114,7 @@
 - 客户端派生（格式化 / 阈值 / 段优先级 / 热力档位 / 日历固定周数 `MONTH_CALENDAR_WEEKS` / 目标档位 `WRITING_GOAL_PRESETS` 与连续天数）同样单源：`client/src/lib/session-status.ts`、`client/src/lib/writing-stats.ts`、`client/src/lib/writing-goal.ts`；`--heat-*` 等 CSS 变量只定义在 `client/src/index.css`。
 - 文本上限 = shared `MAX_ENTITY_NAME_CHARS`（实体 name）/ `MAX_NODE_TITLE_CHARS`（大纲 title）/ `MAX_NODE_SUMMARY_CHARS`（大纲 summary，**服务端 zod 尚未约束**，见 `backlog.md`）；同值不同概念不得合并（场景 `value_from` / `value_to` 的 200 仍独立）。
 - 云端保留份数与自动推送节流 = shared `MAX_CLOUD_BACKUPS` / `AUTO_PUSH_THROTTLE_MS`（客户端列表截断与设置页文案都派生自它们）；client UI 时长 = `client/src/lib/ui-timing.ts`（`HIGHLIGHT_CLEAR_MS` / `SEARCH_DEBOUNCE_MS`，与 `TOAST_DURATION_MS` 同值不同概念）。
+- 小说分析的配置缺省值与范围 = shared `constants/analysis.ts` 的 `ANALYSIS_DEFAULTS` / `ANALYSIS_LIMITS`：**显示参数**（候选数 / 字号档 / 画布高）只进客户端、**不进 body**；**口径参数**才进 body，其 zod 校验与服务端分析内核同源。**越界只在客户端夹逼，服务端只校验不夹逼**（越界即 400）。**body 键用 snake_case**（`min_doc_freq` / `min_doc_ratio` / `min_count` / `entity_exempt` / `keep_words`，符合 `docs/api/api-public.md` 命名约定），本机 `localStorage` 里存 camelCase，两者只在 `client/src/lib/analysis-config.ts` 的 `toAnalysisRequestBody` 一处转换。两个本机 key = `ai-editor:analysis-display`（全局显示）/ `ai-editor:analysis:{projectId}`（按书口径），形状与读侧宽容口径见 `config.md`。**清洗与豁免的优先级单源 = 服务端 `analysis/tokenize.ts`**（自定义保留词 > 自定义停用词 > 实体豁免 > 内置白名单），客户端与文档不得复刻一份判定。
 - **服务端路径派生的两个单源**：工作区目录 = `packages/server/src/workspace-dirs.ts` 的 `workspaceDirOf(root, kind)`（`kind` 收 `unknown`，非法值兜底交给 shared `resolveWorkspaceKind`；参数顺序 **root 在前**，与 `routes/project.ts` 的 `listWorkspaceDir(kind, root)` 相反）；创作根配置文件相对路径 = `packages/server/src/root-config.ts` 的 `ROOT_CONFIG_RELATIVE_PATH`（`debug` / `lastProject` 是同一文件的不同键，只共享路径、不合并读写）。
 
 ### 前端
