@@ -1,7 +1,7 @@
 // 小说分析客户端纯函数单测：筛选（搜索 + 类型）、覆盖率格式化（除零）、覆盖率详情。
 
 import { describe, expect, it } from "vitest";
-import type { TextAnalysisRes } from "@whispering233/ai-editor-shared";
+import { ANALYSIS_DEFAULTS, ANALYSIS_LIMITS, type TextAnalysisRes } from "@whispering233/ai-editor-shared";
 import {
   coverageDetail,
   filterAnalysisWords,
@@ -9,11 +9,7 @@ import {
   selectCloudWords,
   wordCloudBoxHeight,
   wordCloudFontSize,
-  WORD_CLOUD_MAX_BOX_PX,
-  WORD_CLOUD_MAX_FONT_PX,
   WORD_CLOUD_MIN_BOX_PX,
-  WORD_CLOUD_MIN_FONT_PX,
-  WORD_CLOUD_WORDS,
   WORD_KIND_FILTER_OPTIONS,
   type AnalysisWord,
 } from "./analysis";
@@ -71,34 +67,47 @@ describe("响应类型消费面（编译期约束的运行时影子）", () => {
 });
 
 describe("词云字号映射 / 画布高度 / 候选切片", () => {
-  it("字号落在档位内，且按 sqrt 归一（最高 = 最大档、最低 = 最小档）", () => {
-    expect(wordCloudFontSize(100, 1, 100)).toBe(WORD_CLOUD_MAX_FONT_PX);
-    expect(wordCloudFontSize(1, 1, 100)).toBe(WORD_CLOUD_MIN_FONT_PX);
-    const mid = wordCloudFontSize(50, 1, 100);
-    expect(mid).toBeGreaterThan(WORD_CLOUD_MIN_FONT_PX);
-    expect(mid).toBeLessThan(WORD_CLOUD_MAX_FONT_PX);
+  const defaultMin = ANALYSIS_DEFAULTS.display.minFont;
+  const defaultMax = ANALYSIS_DEFAULTS.display.maxFont;
+
+  it("字号落在档位内，且按 sqrt 归一（最高 = 上限档、最低 = 下限档）", () => {
+    expect(wordCloudFontSize({ count: 100, minCount: 1, maxCount: 100 })).toBe(defaultMax);
+    expect(wordCloudFontSize({ count: 1, minCount: 1, maxCount: 100 })).toBe(defaultMin);
+    const mid = wordCloudFontSize({ count: 50, minCount: 1, maxCount: 100 });
+    expect(mid).toBeGreaterThan(defaultMin);
+    expect(mid).toBeLessThan(defaultMax);
   });
 
-  it("全等次数（max = min）→ 统一最大档，不产生 NaN / Infinity", () => {
-    const size = wordCloudFontSize(7, 7, 7);
-    expect(size).toBe(WORD_CLOUD_MAX_FONT_PX);
+  it("字号档可用配置覆盖", () => {
+    expect(wordCloudFontSize({ count: 100, minCount: 1, maxCount: 100, minFont: 9, maxFont: 48 })).toBe(48);
+    expect(wordCloudFontSize({ count: 1, minCount: 1, maxCount: 100, minFont: 9, maxFont: 48 })).toBe(9);
+  });
+
+  it("全等次数（max = min）→ 统一上限档，不产生 NaN / Infinity", () => {
+    const size = wordCloudFontSize({ count: 7, minCount: 7, maxCount: 7 });
+    expect(size).toBe(defaultMax);
     expect(Number.isFinite(size)).toBe(true);
   });
 
-  it("画布高度 = clamp(MIN, 宽, MAX)（CSS clamp 参数序）", () => {
+  it("画布高度 = clamp(MIN, 宽, 配置上限)（CSS clamp 参数序）", () => {
     expect(wordCloudBoxHeight(100)).toBe(WORD_CLOUD_MIN_BOX_PX);
     expect(wordCloudBoxHeight(320)).toBe(320);
-    expect(wordCloudBoxHeight(2000)).toBe(WORD_CLOUD_MAX_BOX_PX);
+    expect(wordCloudBoxHeight(2000)).toBe(ANALYSIS_DEFAULTS.display.maxBox);
+    expect(wordCloudBoxHeight(2000, 800)).toBe(800); // 配置上限可覆盖
   });
 
-  it("候选只取前 WORD_CLOUD_WORDS 条", () => {
-    const many = Array.from({ length: WORD_CLOUD_WORDS + 5 }, (_, index) => ({
+  it("候选按配置条数切片（缺省 = 配置缺省值）", () => {
+    const many = Array.from({ length: ANALYSIS_DEFAULTS.display.words + 5 }, (_, index) => ({
       word: `词${index}`,
       count: 1,
       chapters: 1,
       kind: "plain" as const,
     }));
-    expect(selectCloudWords(many)).toHaveLength(WORD_CLOUD_WORDS);
+    expect(selectCloudWords(many)).toHaveLength(ANALYSIS_DEFAULTS.display.words);
+    expect(selectCloudWords(many, 30)).toHaveLength(30);
+    expect(selectCloudWords(many, ANALYSIS_LIMITS.words.max)).toHaveLength(
+      Math.min(many.length, ANALYSIS_LIMITS.words.max),
+    );
     expect(selectCloudWords([])).toEqual([]);
   });
 });

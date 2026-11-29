@@ -47,6 +47,7 @@ import type {
   ProjectImportRes,
   ProjectLanguage,
   ProjectListBook,
+  TextAnalysisReq,
   TextAnalysisRes,
   WorkspaceKind,
   WritingStatsRes,
@@ -400,9 +401,12 @@ export function getWritingStats(): Promise<WritingStatsRes> {
 
 // ============ 小说分析（docs/api/150-api-analysis.md） ============
 
-/** GET /api/v1/analysis/text（全书文本统计快照；无参数、只读、每次现算） */
-export function getTextAnalysis(): Promise<TextAnalysisRes> {
-  return apiFetch<TextAnalysisRes>("/analysis/text");
+/**
+ * POST /api/v1/analysis/text（全书文本统计快照；只读、每次现算）。
+ * 用 POST 的唯一原因：入参里有自定义词表（数组）；语义仍是查询，不计入在途读计数（只在 GET 计）。
+ */
+export function getTextAnalysis(body?: TextAnalysisReq): Promise<TextAnalysisRes> {
+  return apiFetch<TextAnalysisRes>("/analysis/text", { method: "POST", body });
 }
 
 /** PUT /api/v1/manuscript/:chapterNodeId 响应 */

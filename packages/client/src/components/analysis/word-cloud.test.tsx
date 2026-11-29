@@ -3,8 +3,11 @@
 
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ANALYSIS_DEFAULTS } from "@whispering233/ai-editor-shared";
 import type { AnalysisWord } from "@/lib/analysis";
 import { WordCloud } from "./word-cloud";
+
+const options = { ...ANALYSIS_DEFAULTS.display };
 
 const words: AnalysisWord[] = [
   { word: "沈停云", count: 12, chapters: 8, kind: "entity" },
@@ -12,7 +15,7 @@ const words: AnalysisWord[] = [
 ];
 
 function renderCloud(list: readonly AnalysisWord[] = words): string {
-  return renderToString(<WordCloud words={list} onSelectWord={() => {}} />).replace(/<!--[^>]*-->/g, "");
+  return renderToString(<WordCloud words={list} options={options} onSelectWord={() => {}} />).replace(/<!--[^>]*-->/g, "");
 }
 
 describe("词云组件骨架", () => {
@@ -31,14 +34,14 @@ describe("词云组件骨架", () => {
     expect(html).toContain("声音：出现 5 次");
   });
 
-  it("候选只取前 WORD_CLOUD_WORDS 条", () => {
-    const many: AnalysisWord[] = Array.from({ length: 61 }, (_, index) => ({
+  it("候选按配置条数切片（缺省 = 配置缺省值）", () => {
+    const many: AnalysisWord[] = Array.from({ length: ANALYSIS_DEFAULTS.display.words + 1 }, (_, index) => ({
       word: `词${index}`,
-      count: 100 - index,
+      count: 1000 - index,
       chapters: 1,
       kind: "plain" as const,
     }));
     const html = renderCloud(many);
-    expect(html).toContain("已展示 0 / 共 60 个候选词");
+    expect(html).toContain(`已展示 0 / 共 ${ANALYSIS_DEFAULTS.display.words} 个候选词`);
   });
 });

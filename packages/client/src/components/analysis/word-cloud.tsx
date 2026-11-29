@@ -6,7 +6,9 @@
 // - **精灵图与渲染共用 `WORD_CLOUD_FONT_FAMILY`**：字体串不一致会压字（canvas 掩码与实际字形对不上）。
 // - `overflow(false)` + 「已展示 K / 共 N 个候选词」的披露：框内放不下的词直接舍弃（长尾去词频表看）。
 // - a11y：`<title>` + 同卡 `sr-only` 有序列表（读屏拿到等价文本）；**词本身不做 Tab 停靠点**
-//   —— 60 个词 = 60 次 Tab，会把键盘用户困在选项卡里；等价操作在「词频」tab（可搜索、全键盘可达）。
+//   —— 候选数上限 = `ANALYSIS_LIMITS.words.max`，最坏上百次 Tab 会把键盘用户困住；
+//   等价操作在「词频」tab（可搜索、全键盘可达）。
+// - 候选数 / 字号档 / 画布高是**配置参数**（`options`）：改参数只触发重排，不发任何请求。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import CloudLayout, { type CloudSprite } from "d3-cloud";
@@ -20,6 +22,7 @@ import {
   WORD_CLOUD_PADDING_PX,
   WORD_CLOUD_SEED,
   type AnalysisWord,
+  type WordCloudOptions,
 } from "@/lib/analysis";
 
 /** 已放置的一个词（布局坐标以 0 为中心；`y` 是 alphabetic baseline） */
@@ -45,20 +48,22 @@ function seededRandom(seed: number): () => number {
 }
 
 export interface WordCloudProps {
-  /** 词频清单（响应 `words`；本组件只取前 `WORD_CLOUD_WORDS` 条） */
+  /** 词频清单（响应 `words`；本组件只取前 `options.words` 条） */
   words: readonly AnalysisWord[];
-  /** 点击 / 回车某个词（页面据此切到词频 tab 并把搜索框填成该词） */
+  /** 配置参数（候选数 / 字号档 / 画布高度上限）；改任一项只重排，不发请求 */
+  options: WordCloudOptions;
+  /** 点击某个词（页面据此切到词频 tab 并把搜索框填成该词） */
   onSelectWord: (word: string) => void;
 }
 
-export function WordCloud({ words, onSelectWord }: WordCloudProps) {
+export function WordCloud({ words, options, onSelectWord }: WordCloudProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   /** 布局实例与精灵图缓存跨 resize 复用：resize 只重跑 place()，不重新光栅化字形 */
   const layoutRef = useRef<CloudLayout | null>(null);
   const spriteCacheRef = useRef(new Map<string, CloudSprite<AnalysisWord, never>>());
   const [width, setWidth] = useState(0);
   const [placed, setPlaced] = useState<PlacedWord[]>([]);
-  const candidates = useMemo(() => selectCloudWords(words), [words]);
+  const candidates = useMemo(() => selectCloudWords(words, options.words), [words, options.words]);
 
   // 容器宽度（容器查询的 JS 侧：布局必须知道像素宽度，不能用 CSS 断点）
   useEffect(() => {
@@ -78,7 +83,7 @@ export function WordCloud({ words, onSelectWord }: WordCloudProps) {
       setPlaced([]);
       return;
     }
-    const height = wordCloudBoxHeight(width);
+    const height = wordCloudBoxHeight(width, options.maxBox);
     const counts = candidates.map((word) => word.count);
     const minCount = Math.min(...counts);
     const maxCount = Math.max(...counts);
@@ -95,7 +100,13 @@ export function WordCloud({ words, onSelectWord }: WordCloudProps) {
     if (cache.size > 2 * candidates.length * 8) cache.clear(); // 极端 resize 下防无限增长
     const sprites: Array<{ word: AnalysisWord; sprite: CloudSprite<AnalysisWord, never> }> = [];
     for (const word of candidates) {
-      const size = wordCloudFontSize(word.count, minCount, maxCount);
+      const size = wordCloudFontSize({
+        count: word.count,
+        minCount,
+        maxCount,
+        minFont: options.minFont,
+        maxFont: options.maxFont,
+      });
       const cacheKey = `${word.word}|${size}`;
       let sprite = cache.get(cacheKey);
       if (sprite === undefined) {
@@ -129,9 +140,9 @@ export function WordCloud({ words, onSelectWord }: WordCloudProps) {
       });
     }
     setPlaced(next);
-  }, [width, candidates]);
+  }, [width, candidates, options.minFont, options.maxFont, options.maxBox]);
 
-  const height = width > 0 ? wordCloudBoxHeight(width) : WORD_CLOUD_MIN_BOX_PX;
+  const height = width > 0 ? wordCloudBoxHeight(width, options.maxBox) : WORD_CLOUD_MIN_BOX_PX;
 
   return (
     <SectionCard title="词云">
