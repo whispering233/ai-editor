@@ -9,3 +9,6 @@ export const HIGHLIGHT_CLEAR_MS = 3000;
 
 /** 搜索输入防抖（ms）——输入停止后才提交到查询态（列表 / 选择器共用同一手感） */
 export const SEARCH_DEBOUNCE_MS = 300;
+
+/** 小说分析口径参数变更后重算的防抖窗口（ms）——连续拖动数字 / 加词只发一次请求（重算 0.4–0.6s） */
+export const ANALYSIS_RECOMPUTE_DEBOUNCE_MS = 250;
