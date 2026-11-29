@@ -97,10 +97,10 @@
 
 | 项 | 口径 |
 | :--- | :--- |
-| 数据 | 词频清单**前 `ANALYSIS_CLOUD_WORDS` 条**，同一次响应，不额外请求 |
+| 数据 | 词频清单**前 `WORD_CLOUD_WORDS` 条**，同一次响应，不额外请求 |
 | 布局 | `d3-cloud` 只出坐标（**不是图表库**，渲染 / 配色 / 交互 100% 自写）：框宽 = 容器宽，框高 = `clamp(WORD_CLOUD_MIN_BOX_PX, 容器宽, WORD_CLOUD_MAX_BOX_PX)`（CSS `clamp(min, preferred, max)` 序，不得写反），`overflow(false)`，`archimedean` 策略，**固定随机种子**（布局可复现），`padding = WORD_CLOUD_PADDING_PX` |
 | 字号 | 按 `sqrt(次数)` 归一映射到 `[WORD_CLOUD_MIN_FONT_PX, WORD_CLOUD_MAX_FONT_PX]`（压长尾，避免一个超大词吃掉整块） |
-| 放不下 | **按字号从大到小放，放不下的丢弃**（`overflow(false)` + `place()` 返回 `null`）；块底一行 `caption-text`：`已展示 K / 共 N 个候选词（前 N 个高频词）· 完整清单见「词频」`——`N` 是候选条数（`ANALYSIS_CLOUD_WORDS`），**不是全书词数** |
+| 放不下 | **按字号从大到小放，放不下的丢弃**（`overflow(false)` + `place()` 返回 `null`）；块底一行 `caption-text`：`已展示 K / 共 N 个候选词（前 N 个高频词）· 完整清单见「词频」`——`N` 是候选条数（`WORD_CLOUD_WORDS`），**不是全书词数** |
 | 配色 | 专有词 = `{colors.primary}` + **字重 600**；普通词 = `{colors.secondary}`。不新增色值（本仓 `{colors.primary}` 就是墨色 `#37352f`，与“墨字”是同一个值，**专有词仅靠颜色无法区分**，必须带上字重） |
 | 交互 | hover = `词 · 出现 N 次`；点击 = 切到「词频」tab 并把搜索框填成该词 |
 | a11y | 每个词带 `<title>`；同一张卡内给一份 `sr-only` 的有序列表（词 + 次数），让读屏拿到等价文本 |
@@ -126,7 +126,7 @@
 | 常量 | 值 | 用途 |
 | :--- | ---: | :--- |
 | `ANALYSIS_TABLE_WORDS` | 500 | 词频清单返回上限 |
-| `ANALYSIS_CLOUD_WORDS` | 60 | 词云候选条数 |
+| `WORD_CLOUD_WORDS` | 60 | 词云候选条数 |
 | `ANALYSIS_KEYWORD_LIMIT` | 20 | 关键词**每组**上限 |
 | `ANALYSIS_TOPIC_MIN_DOC_FREQ` | 3 | 主题词的最小覆盖章数 |
 | `ANALYSIS_TOPIC_MIN_DOC_RATIO` | 0.05 | 主题词的最小覆盖率（× 章数，向上取整） |

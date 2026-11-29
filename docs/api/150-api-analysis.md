@@ -48,7 +48,7 @@
 | 关键词排序 | **覆盖率**（`chapters / summary.chapters`）降序，次数次序；门槛 `chapters ≥ min(N, max(ANALYSIS_TOPIC_MIN_DOC_FREQ, ceil(ANALYSIS_TOPIC_MIN_DOC_RATIO × N)))` 且 `count ≥ ANALYSIS_TOPIC_MIN_COUNT`（`N = summary.chapters`；`min(N, …)` 是短书保护）；**实体词豁免门槛** |
 | 关键词条数 | 两组各最多 `ANALYSIS_KEYWORD_LIMIT` 条 |
 | 空数据 | 新书 / 全空章 → `chapters = 0`、`chars = 0`、两个数组均为 `[]`（仍是 200） |
-| 词云数据 | **不单独下发**：客户端取 `words` 前 `ANALYSIS_CLOUD_WORDS` 条即可（少一个字段、少一份口径） |
+| 词云数据 | **不单独下发**：客户端取 `words` 前 `WORD_CLOUD_WORDS` 条即可（少一个字段、少一份口径） |
 | 体量 | `words` 上限 `ANALYSIS_TABLE_WORDS` 条；响应体积随词表与词长变化，不另设分页 |
 | 落库 / 缓存 | **不落库、不缓存、无派生列**；每次请求现算（实测 264ms，见设计文档 §6） |
 | 备份 / 云 | 无新增存储 ⇒ 备份 / 导出 / 云端零改动；结果随正文变化（恢复旧包后统计一并回退） |
