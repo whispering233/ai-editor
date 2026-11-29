@@ -20,6 +20,7 @@ import {
   getEntity,
   getEntitySummaryStats,
   listEntities,
+  listEntityNames,
   listHooksWrittenUnresolved,
   listTimepoints,
   moveEvent,
@@ -1407,5 +1408,39 @@ describe("listHooksWrittenUnresolved（预计回收章已写正文却未回收�
     ).run("hook-bad", "hook", "坏行", "{", T0, T0);
 
     expect(listHooksWrittenUnresolved(db, dir).map((item) => item.id)).toEqual([hit.id]);
+  });
+});
+
+describe("listEntityNames（文本分析实体词典来源）", () => {
+  it("只取指定类型、未软删；假名去空白，空 / 非字符串假名为 null", () => {
+    createEntity(db, { type: "character", name: "沈停云", data: { alias: "  阿云  " } });
+    createEntity(db, { type: "character", name: "顾明", data: { alias: "" } });
+    createEntity(db, { type: "setting", name: "词条" });
+    createEntity(db, { type: "location", name: "无相塔" });
+    createEntity(db, { type: "hook", name: "密信" });
+    const deleted = createEntity(db, { type: "character", name: "旧角色" });
+    db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, deleted.id);
+    // 坏 data 不得打挂整表：假名按 null 处理
+    db.prepare("INSERT INTO entities (id, type, name, data, sort_order, created_at, updated_at) VALUES (?,?,?,?,?,?,?)").run(
+      "char-bad",
+      "character",
+      "坏行",
+      "{",
+      null,
+      T0,
+      T0,
+    );
+
+    const rows = listEntityNames(db, ["character", "setting", "location"]);
+    const byName = new Map(rows.map((row) => [row.name, row]));
+    expect(byName.get("沈停云")?.alias).toBe("阿云");
+    expect(byName.get("顾明")?.alias).toBeNull();
+    expect(byName.get("词条")?.alias).toBeNull();
+    expect(byName.get("无相塔")?.type).toBe("location");
+    expect(byName.get("坏行")?.alias).toBeNull();
+    expect(byName.has("密信")).toBe(false);
+    expect(byName.has("旧角色")).toBe(false);
+
+    expect(listEntityNames(db, [])).toEqual([]);
   });
 });

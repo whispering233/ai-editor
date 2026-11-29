@@ -1043,6 +1043,41 @@ export const writingStatsResSchema = z.object({
 });
 export type WritingStatsRes = z.infer<typeof writingStatsResSchema>;
 
+// ============ analysis 端点（「小说分析（纯本地文本统计）」，docs/api/150-api-analysis.md） ============
+//
+// 小说工作区专属**只读**端点：一次请求返回全书快照（词频清单 + 主题词两组），无参数、无分页、无写入口。
+// 口径见 docs/design/80-text-analysis.md；类型名带 `Text` 前缀，与 packages/tools 的 AI 分析工具
+//（analyze_* / find_*）区分。
+
+/** 主题词条目：只给可解释量（次数 / 覆盖章数），不暴露分值 */
+export const textAnalysisKeywordSchema = z.object({
+  word: z.string(),
+  count: z.number().int().positive(),
+  chapters: z.number().int().positive(), // 覆盖章数：1 ≤ chapters ≤ summary.chapters
+});
+export type TextAnalysisKeyword = z.infer<typeof textAnalysisKeywordSchema>;
+
+// GET /api/v1/analysis/text（当前小说的全书文本统计快照）
+export const textAnalysisResSchema = z.object({
+  summary: z.object({
+    chapters: z.number().int().nonnegative(), // 参与统计的章数（有正文的未软删章；空章不计）
+    chars: z.number().int().nonnegative(), // 这些章 content_text 的字符数之和
+  }),
+  words: z.array(
+    z.object({
+      word: z.string(),
+      count: z.number().int().positive(),
+      chapters: z.number().int().positive(),
+      kind: z.enum(["entity", "plain"]), // 命中本书实体词典 / 普通词
+    }),
+  ), // 次数降序、同分码元序；上限 ANALYSIS_TABLE_WORDS
+  keywords: z.object({
+    entities: z.array(textAnalysisKeywordSchema), // 专有词主题榜（豁免门槛）
+    plain: z.array(textAnalysisKeywordSchema), // 普通词主题榜（受门槛约束）
+  }),
+});
+export type TextAnalysisRes = z.infer<typeof textAnalysisResSchema>;
+
 // ============ chat 端点（「AI 对话」，持久化） ============
 
 // POST /api/v1/chat（POST + SSE；消息落项目目录 sessions/<session_id>.jsonl）

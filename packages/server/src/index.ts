@@ -45,6 +45,7 @@ import { readLastProject } from "./last-project.js";
 import { outlineRoutes } from "./routes/outline.js";
 import { manuscriptRoutes } from "./routes/manuscript.js"; // 章正文（块文档，卡 12.4）
 import { writingStatsRoutes } from "./routes/writing-stats.js"; // 码字日统计（只读）
+import { analysisRoutes } from "./routes/analysis.js"; // 小说分析（纯本地文本统计，只读）
 import { initCloudState } from "./cloud/state.js";
 import { cloudRoutes } from "./routes/cloud.js";
 import { namesRoutes } from "./routes/names.js"; // 批量名称解析（工具调用人类可读化）
@@ -261,6 +262,10 @@ export async function startServer(projectRoot: string, options: StartServerOptio
  // 码字统计路由（stats-1）：GET /api/v1/writing-stats（只读；数据来源 = 章正文 PUT 的正增量）
   app.use(`${API_BASE_PATH}/writing-stats/*`, requireKind("novel"));
   app.route(`${API_BASE_PATH}/writing-stats`, writingStatsRoutes);
+
+ // 小说分析路由：GET /api/v1/analysis/text（只读、无参数；纯本地统计，不落库）
+  app.use(`${API_BASE_PATH}/analysis/*`, requireKind("novel"));
+  app.route(`${API_BASE_PATH}/analysis`, analysisRoutes);
 
  // 名称解析路由：POST /api/v1/names/resolve 批量名称解析（工具调用展示人类可读化）
   app.use(`${API_BASE_PATH}/names/*`, requireKind("novel"));

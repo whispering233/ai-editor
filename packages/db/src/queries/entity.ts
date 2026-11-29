@@ -175,6 +175,38 @@ export function rowToEntityRow(row: Record<string, unknown>): EntityRow {
   };
 }
 
+/** 实体名 + 假名（文本分析词典的唯一来源；只取必要列、不分页、只含未软删） */
+export interface EntityNameEntryRow {
+  id: string;
+  type: EntityType;
+  name: string;
+ /** `character.data.alias`（单值假名；无 / 空串 → null） */
+  alias: string | null;
+}
+
+/**
+ * 列全文实体名与假名（供小说分析的实体词典）。
+ * 为什么不复用 `listEntities`：它按页返回摘要且有 `MAX_ENTITY_LIST_LIMIT` 上限，
+ * 词典需要**全量**（截断会让一部分角色名回到「被切成单字」的状态）。
+ */
+export function listEntityNames(db: Db, types: readonly EntityType[]): EntityNameEntryRow[] {
+  if (types.length === 0) return [];
+  const rows = queryDb(db)
+    .select({ id: entities.id, type: entities.type, name: entities.name, data: entities.data })
+    .from(entities)
+    .where(and(isNull(entities.deleted_at), inArray(entities.type, [...types])))
+    .all();
+  return rows.map((row) => {
+    const alias = parseDataColumn(row.data).alias;
+    return {
+      id: row.id,
+      type: row.type as EntityType,
+      name: row.name,
+      alias: typeof alias === "string" && alias.trim() !== "" ? alias.trim() : null,
+    };
+  });
+}
+
 /**
  * 解析 data 列（oracle 审核建议 1：JSON.parse 防御）：
  * 非法 JSON（手改库/异常写入）时返回 {} 而非抛错——否则 listEntities 整表查询
