@@ -11,6 +11,10 @@
 
 ## [Unreleased]
 
+### Removed
+
+- 移除 project.json 遗留 prompt 字段的自动迁移：来自 v0.0.15 及更早版本的项目，打开时不再把该字段内容导入 AGENTS.md。残留键仍留在文件中并被忽略，项目规则继续由 AGENTS.md 维护。
+
 ## [v0.0.76] - 2026-11-29
 
 ### Highlights

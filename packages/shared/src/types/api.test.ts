@@ -150,7 +150,7 @@ describe("project 端点", () => {
     expect(projectCreateReqSchema.safeParse({ path: "/x", config: { kind: "novel", extra: 1 } }).success).toBe(false);
   });
 
-  it("projectConfigUpdateReqSchema：prompt 已废弃strict 拒绝", () => {
+  it("projectConfigUpdateReqSchema：prompt 已移除，strict 拒绝", () => {
     expect(projectConfigUpdateReqSchema.safeParse({ prompt: "力量体系" }).success).toBe(false);
     expect(projectConfigUpdateReqSchema.safeParse({ name: "x", prompt: "力量体系" }).success).toBe(false);
   });

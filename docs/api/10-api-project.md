@@ -20,7 +20,7 @@
     author_id?: string;  // **仅 kind = "practice"**：预置作家 id（shared AUTHOR_CATALOG 的键），落 project.json 的 author_id
                          //   （懒创建练习工作区时由客户端传入）；kind = "novel" 传入 → 400 VALIDATION_ERROR；
                          //   给了但不在预置清单内 → 400 VALIDATION_ERROR
-    // prompt 已废弃：不再接受（strict schema 传入 → 400 VALIDATION_ERROR）；
+    // prompt 已移除：strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；
     // 项目规则改由 PUT /api/v1/project/agents 写入 AGENTS.md
   };
 }
@@ -167,8 +167,7 @@
                                //   旧 project.json 缺 kind / 未知值 → "novel"（客户端不二次兜底）
   authorId: string | null;   // **仅练习工作区有值**：预置作家 id（shared AUTHOR_CATALOG 的键）；
                              //   小说工作区 / 存量练习工作区缺 author_id → null（后者不在根首页列出，其练习端点 → 400 VALIDATION_ERROR）
-  // prompt 字段已废弃：不再返回——项目规则唯一事实源改为项目目录 AGENTS.md
-  // （见 GET /api/v1/project/agents）；旧 project.json 中的 prompt 残留字段不再读取
+  // 项目规则不在本结构里——唯一事实源 = 项目目录 AGENTS.md（见 GET /api/v1/project/agents）
   schemaVersion: number;     // schema 版本（对应 project.json 的 schema_version）
   currentPosition: string | null;  // 大纲「阅读进度」节点 id（**UI 文案 = 阅读进度；字段名不变**；project.json，伏笔健康指标/双视图依赖）——**仅章**：
                                    //   必须指向存在的非软删 chapter 节点（卷/场景不承载写作进度）
@@ -190,7 +189,7 @@
 {
   name?: string;
   language?: "zh" | "en";
-  // prompt 已废弃：不再接受（strict schema 传入 → 400 VALIDATION_ERROR）；
+  // prompt 已移除：strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；
   // 项目规则改由 PUT /api/v1/project/agents 写入 AGENTS.md
   current_position?: string | null;  // 更新「阅读进度」（UI 文案）：须指向存在的非软删 **chapter** 节点；null = 清除
                                     // 错误码分两类：不存在/已软删 → 400 OUTLINE_NODE_NOT_FOUND（既有语义，
@@ -212,7 +211,7 @@
 
 ### GET /api/v1/project/agents
 
-读取当前项目规则文件 AGENTS.md 内容（项目规则**唯一事实源**，取代 project.json `prompt` 字段）。
+读取当前项目规则文件 AGENTS.md 内容（项目规则**唯一事实源**）。
 
 ```typescript
 // Query: (none)

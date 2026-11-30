@@ -58,7 +58,6 @@ function makeConfig(
     id,
     name,
     language: "zh",
-    prompt: "",
     schema_version: SCHEMA_VERSION,
     current_position: null,
     created_at: T0,

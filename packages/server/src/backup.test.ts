@@ -106,7 +106,6 @@ function makeConfig(id: string, name: string): ProjectFileConfig {
     id,
     name,
     language: "zh",
-    prompt: "",
     schema_version: SCHEMA_VERSION,
     current_position: null,
     created_at: T0,
@@ -923,15 +922,15 @@ describe("renameBackup", () => {
 describe("POST /project/backup/restore", () => {
   it("全流程：覆盖前自动快照 → 校验 → 原子替换 → 数据回滚 + 快照留档 + 连接可用", async () => {
     const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-r", "恢复书"), prompt: "旧提示词" });
+    initProjectDir(dir, makeConfig("proj-r", "恢复书"));
     const app = await openProject(dir);
     const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
 
- // 备份当前状态（内容 = 旧提示词）
+ // 备份当前状态
     const bkp = writeBackup(project);
- // 修改内容（prompt + 大纲）
+ // 修改内容（language + 大纲）
     const changedOutline: OutlineFileTree = { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] };
-    writeProjectFile(dir, { ...makeConfig("proj-r", "恢复书"), prompt: "新提示词" });
+    writeProjectFile(dir, { ...makeConfig("proj-r", "恢复书"), language: "en" });
     writeOutlineFile(dir, changedOutline);
 
  // restore 旧备份
@@ -947,8 +946,8 @@ describe("POST /project/backup/restore", () => {
       snapshot: { fileName: expect.any(String), createdAt: expect.any(String) },
     });
 
- // 数据回滚：project.json 回到旧提示词、大纲恢复（非空树）
-    expect(readProjectFile(dir)?.prompt).toBe("旧提示词");
+ // 数据回滚：project.json 回到 zh、大纲恢复（非空树）
+    expect(readProjectFile(dir)?.language).toBe("zh");
     expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toContain("第一卷");
  // 覆盖前快照已生成并留档（后悔药，参与保留策略）
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, body.data.snapshot.fileName))).toBe(true);
@@ -1009,12 +1008,12 @@ describe("POST /project/backup/restore", () => {
 
   it("旧包（缺 kind）→ 小说工作区：正常恢复，且盘上被**补写** kind: \"novel\"（kind 引入前只存在小说工作区）", async () => {
     const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-legacy-kind", "旧包恢复"), prompt: "旧提示词" });
+    initProjectDir(dir, makeConfig("proj-legacy-kind", "旧包恢复"));
     expect(readProjectFile(dir)?.kind).toBeUndefined(); // 前置：目标自身也是旧形态
     const app = await openProject(dir);
     const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
     const bkp = writeBackup(project); // 包内 project.json 同样缺 kind（旧包）
-    writeProjectFile(dir, { ...(readProjectFile(dir) as ProjectFileConfig), prompt: "新提示词" });
+    writeProjectFile(dir, { ...(readProjectFile(dir) as ProjectFileConfig), language: "en" });
 
     const res = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
@@ -1022,7 +1021,7 @@ describe("POST /project/backup/restore", () => {
       body: JSON.stringify({ fileName: bkp.fileName }),
     });
     expect(res.status).toBe(200);
-    expect(readProjectFile(dir)?.prompt).toBe("旧提示词"); // 数据回滚（恢复真发生）
+    expect(readProjectFile(dir)?.language).toBe("zh"); // 数据回滚（恢复真发生）
     expect(readProjectFile(dir)?.kind).toBe("novel"); // 旧包被补写显式 kind（写侧只写显式值）
     expect(readProjectFile(dir)?.id).toBe("proj-legacy-kind"); // id 保留（身份不变）
     expect(getCurrentProject()?.config.kind).toBe("novel"); // 内存 config 同步为盘上值
@@ -1056,14 +1055,14 @@ describe("POST /project/backup/restore", () => {
     expect(threeFileSha256(dir)).toEqual(before);
   });
 
-  it("覆盖时保留当前项目 id（id 是书的身份）；name 归一为目录名、prompt 随备份替换", async () => {
+  it("覆盖时保留当前项目 id（id 是书的身份）；name 归一为目录名", async () => {
     const dirA = makeTmpDir();
     initProjectDir(dirA, makeConfig("proj-A", "书A"));
     await openProject(dirA);
 
  // 异项目备份：项目 B 的备份文件 copy 进 A 的 .backups/（手工构造跨项目恢复场景）
     const dirB = makeTmpDir();
-    initProjectDir(dirB, { ...makeConfig("proj-B", "书B"), prompt: "B 的提示词" });
+    initProjectDir(dirB, makeConfig("proj-B", "书B"));
     const ctxB = {
       root: dirB,
       config: readProjectFile(dirB) as ProjectFileConfig,
@@ -1082,44 +1081,10 @@ describe("POST /project/backup/restore", () => {
     });
     expect(res.status).toBe(200);
  // id 保留当前项目（proj-A）；name 归一为当前目录名（审核裁决：与 import 覆盖一致，
- // 维持「目录名 = 书名」不变式——id 是身份、name 是展示名，不再随备份包）；prompt 随备份包替换
+ // 维持「目录名 = 书名」不变式——id 是身份、name 是展示名，不再随备份包）
     expect(readProjectFile(dirA)?.id).toBe("proj-A");
     expect(readProjectFile(dirA)?.name).toBe(basename(dirA)); // 归一为目录名（makeTmpDir 随机目录）
     expect(readProjectFile(dirA)?.name).not.toBe("书B"); // 不再使用备份包内 name
-    expect(readProjectFile(dirA)?.prompt).toBe("B 的提示词");
-  });
-
-  it("restore 含遗留 prompt 的旧备份 → 覆盖路径触发 AGENTS.md 迁移（oracle 评审修复）", async () => {
-    const dirA = makeTmpDir();
-    initProjectDir(dirA, makeConfig("proj-mig-restore", "书A")); // 无 prompt、无 
-    await openProject(dirA);
-
- // 异项目备份 B：project.json 含遗留 prompt（旧备份形态—— 前创建的备份）
-    const dirB = makeTmpDir();
-    initProjectDir(dirB, { ...makeConfig("proj-B", "书B"), prompt: "B 的遗留提示词" });
-    const ctxB = {
-      root: dirB,
-      config: readProjectFile(dirB) as ProjectFileConfig,
-      db: openDatabase(join(dirB, DATA_DB_FILE_NAME)),
-    };
-    const bkpB = writeBackup(ctxB);
-    closeDatabase(ctxB.db);
-    const backupsDirA = join(dirA, BACKUPS_DIR_NAME);
-    mkdirSync(backupsDirA, { recursive: true });
-    copyFileSync(join(dirB, BACKUPS_DIR_NAME, bkpB.fileName), join(backupsDirA, bkpB.fileName));
-
- // 恢复前 A 无 （open 未触发迁移——A 的 project.json 无 prompt）
-    expect(readAgentsFile(dirA)).toBeNull();
-
-    const res = await buildApp().request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: bkpB.fileName }),
-    });
-    expect(res.status).toBe(200);
- // 覆盖路径同步迁移：已创建（内容 = 备份内遗留 prompt，原样）
-    expect(existsSync(join(dirA, AGENTS_FILE_NAME))).toBe(true);
-    expect(readAgentsFile(dirA)).toBe("B 的遗留提示词");
   });
 
   it("跨项目恢复：无会话归属迁移（会话随目录走，不再依赖 project_id）", async () => {
@@ -1293,7 +1258,7 @@ describe("POST /project/backup/restore", () => {
 
   it("自定义名称备份可恢复（可解析命名格式含标签段）", async () => {
     const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-named-restore", "命名恢复"), prompt: "旧提示词" });
+    initProjectDir(dir, makeConfig("proj-named-restore", "命名恢复"));
     const app = await openProject(dir);
     const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
 
@@ -1303,19 +1268,19 @@ describe("POST /project/backup/restore", () => {
     expect(bkp.fileName).toMatch(/^\d{8}-\d{9}-自动-.+-定稿前-人物\d+-设定\d+-章\d+\.zip$/);
 
  // 修改内容后按自定义名称恢复
-    writeProjectFile(dir, { ...readProjectFile(dir)!, prompt: "新提示词" });
+    writeProjectFile(dir, { ...readProjectFile(dir)!, language: "en" });
     const res = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
       headers: HOST_HEADERS,
       body: JSON.stringify({ fileName: bkp.fileName }),
     });
     expect(res.status).toBe(200);
-    expect(readProjectFile(dir)?.prompt).toBe("旧提示词"); // 数据回滚
+    expect(readProjectFile(dir)?.language).toBe("zh"); // 数据回滚
   });
 
   it("旧命名份不可恢复（白名单只认可解析命名格式：旧秒级 → 400）", async () => {
     const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-legacy-restore", "旧命名恢复"), prompt: "旧提示词" });
+    initProjectDir(dir, makeConfig("proj-legacy-restore", "旧命名恢复"));
     const app = await openProject(dir);
     const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
 
@@ -1325,7 +1290,7 @@ describe("POST /project/backup/restore", () => {
     renameSync(join(dir, BACKUPS_DIR_NAME, bkp.fileName), join(dir, BACKUPS_DIR_NAME, legacyName));
 
  // 按旧格式名恢复 → 400（文件留盘但不可引用），数据未被覆盖
-    writeProjectFile(dir, { ...readProjectFile(dir)!, prompt: "新提示词" });
+    writeProjectFile(dir, { ...readProjectFile(dir)!, language: "en" });
     const res = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
       headers: HOST_HEADERS,
@@ -1333,7 +1298,7 @@ describe("POST /project/backup/restore", () => {
     });
     expect(res.status).toBe(400);
     expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-    expect(readProjectFile(dir)?.prompt).toBe("新提示词");
+    expect(readProjectFile(dir)?.language).toBe("en");
   });
 });
 

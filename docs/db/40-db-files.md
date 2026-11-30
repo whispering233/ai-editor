@@ -54,7 +54,6 @@
 | language | string | 是 | 无 | `"zh"` \| `"en"` |
 | kind | string | 否 | 读侧兜底 `novel` | `"novel"` \| `"practice"`；决定目录映射、AI 工具集与内核提示词、路由守卫与左栏导航。写侧只在创建时写入，`PUT /project/config` 不接受修改；读侧兜底**不落盘** |
 | author_id | string | 否 | 省略 | 仅练习工作区：预置作家 id（shared `AUTHOR_CATALOG` 的键）；只在懒创建练习工作区时写入。缺失 / 未知值的练习工作区不在根首页列出，其练习端点 400 |
-| prompt | string | 否 | 省略 | **待下线**（见下） |
 | schema_version | number | 是 | 无 | JSON 结构版本，与 `outline.json` 顶层同步写入 |
 | current_position | string \| null | 是 | 无 | 阅读进度的章节点 id；null = 未设置。写入侧须指向存在的非软删 `chapter`（非章 400）；读侧对存量非章值沿父链兜底 |
 | deduction_nodes | string[] | 否 | 读侧兜底 `[]` | 推演节点标记的章 id 数组；顺序 = 可见章先序（写入侧去重 + 树序归一）；软删 / 失效 id 由渲染、注入、工具三处过滤，不自动清理 |
@@ -65,7 +64,7 @@
 - 索引/约束：原子写（临时文件 + fsync + rename）；`kind` / `author_id` / `deduction_nodes` / `backup_frequency_minutes` 缺省均由读侧兜底，**兜底值不写回**存量文件。
 - 关系：`current_position` / `deduction_nodes` 引用 `outline.json` 章节点（无 FK——跨存储，写入侧校验）。
 - 小说语义字段（`current_position` / `deduction_nodes`）在练习工作区不写（400 `KIND_MISMATCH`）；`kind` / `backup_frequency_minutes` 两类工作区通用。云盘凭据**不在本文件**（在 `<创作根>/.ai-editor/cloud.json`）。
-- **待下线**：`prompt`——读容忍字段，只用于打开项目时的一次性迁移（内容原样写入 `AGENTS.md`，之后不再使用），新写入不产生该键。
+- **待下线**：无
 
 ## `AGENTS.md` 项目规则
 

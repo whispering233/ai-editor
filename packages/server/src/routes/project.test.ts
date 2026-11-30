@@ -83,7 +83,6 @@ function makeConfig(id: string, name: string): ProjectFileConfig {
     id,
     name,
     language: "zh",
-    prompt: "",
     schema_version: SCHEMA_VERSION,
     current_position: null,
     created_at: T0,
@@ -240,7 +239,7 @@ describe("POST /project/create", () => {
     expect(readProjectFile(dir)?.id).toMatch(/^proj-/);
   });
 
-  it("config 覆盖参数生效：name/language 写入 project.json 且 updated_at 刷新（prompt 已废弃，strict 拒绝）", async () => {
+  it("config 覆盖参数生效：name/language 写入 project.json 且 updated_at 刷新", async () => {
     const dir = makeTmpDir();
     const res = await buildApp().request("/api/v1/project/create", {
       method: "POST",
@@ -251,11 +250,11 @@ describe("POST /project/create", () => {
     const config = readProjectFile(dir);
     expect(config?.name).toBe("指定名");
     expect(config?.language).toBe("en");
-    expect(config?.prompt).toBeUndefined(); // 新写入不再产生 prompt 字段
+    expect(Object.hasOwn(config ?? {}, "prompt")).toBe(false); // 新写入不产生 prompt 字段
     expect(config?.updated_at).not.toBe(T0);
   });
 
-  it("create config 传 prompt → 400 VALIDATION_ERROR（prompt 废弃，strict schema 拒绝）", async () => {
+  it("create config 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", async () => {
     const dir = makeTmpDir();
     const res = await buildApp().request("/api/v1/project/create", {
       method: "POST",
@@ -456,7 +455,7 @@ describe("POST /project/create", () => {
 describe("POST /project/open", () => {
   it("正常打开：返回 id/name/language/config 全量（currentPosition 映射 current_position）", async () => {
     const dir = makeTmpDir();
-    const project = { ...makeConfig("proj-9", "我的小说"), current_position: "sc-1", prompt: "提示词" };
+    const project = { ...makeConfig("proj-9", "我的小说"), current_position: "sc-1" };
     initProjectDir(dir, project);
 
     const res = await buildApp().request("/api/v1/project/open", {
@@ -805,7 +804,7 @@ describe("GET/PUT /project/config", () => {
     });
   });
 
-  it("GET 读回全量配置（camelCase 映射：schemaVersion/currentPosition/deductionNodes/backupFrequencyMinutes/createdAt/updatedAt；prompt 已废弃 不再返回）", async () => {
+  it("GET 读回全量配置（camelCase 映射：schemaVersion/currentPosition/deductionNodes/backupFrequencyMinutes/createdAt/updatedAt）", async () => {
     const dir = makeTmpDir();
     const app = await openProject(dir);
     const res = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
@@ -921,7 +920,7 @@ describe("GET/PUT /project/config", () => {
     expect(readProjectFile(dir)?.name).toBe("新名字");
   });
 
-  it("PUT 传 prompt → 400 VALIDATION_ERROR（prompt 废弃，strict schema 拒绝）", async () => {
+  it("PUT 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", async () => {
     const dir = makeTmpDir();
     const app = await openProject(dir);
     const res = await app.request("/api/v1/project/config", {
@@ -1318,7 +1317,7 @@ describe("GET/PUT /project/config", () => {
 // ============ GET/PUT /api/v1/project/agents（项目规则文件） ============
 
 describe("GET/PUT /project/agents", () => {
- /** 打开新项目并返回 app（makeConfig 无 prompt → 不触发迁移，agents 为空态） */
+ /** 打开新项目并返回 app（agents 为空态） */
   async function openProject(dir: string): Promise<Hono> {
     initProjectDir(dir, makeConfig("proj-agents", "规则项目"));
     const app = buildApp();
@@ -1419,64 +1418,6 @@ describe("GET/PUT /project/agents", () => {
       body: JSON.stringify({ content: "x" }),
     });
     expect(res.status).toBe(409);
-  });
-});
-
-// ============ 自动迁移：prompt → （打开项目时） ============
-
-describe(" 自动迁移", () => {
-  it("open 时 prompt 存在且无 AGENTS.md → 迁移写入（内容原样，一次性）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-mig", "迁移书"), prompt: "力量体系：练气→筑基" });
-    const app = buildApp();
-    const res = await app.request("/api/v1/project/open", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ path: dir }),
-    });
-    expect(res.status).toBe(200);
- // 已迁移（内容原样）
-    expect(readAgentsFile(dir)).toBe("力量体系：练气→筑基");
- // GET /agents 读回迁移内容
-    const getRes = await app.request("/api/v1/project/agents", { headers: HOST_HEADERS });
-    expect((await getRes.json()).data.content).toBe("力量体系：练气→筑基");
-  });
-
-  it("已有 AGENTS.md → 不覆盖（一次性语义）；prompt 为空 → 不迁移", async () => {
- // 已有：prompt 存在但文件已存在 → 保留文件内容
-    const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-mig2", "迁移书2"), prompt: "旧提示词" });
-    writeAgentsFile(dir, "用户手写规则");
-    const app = buildApp();
-    const res = await app.request("/api/v1/project/open", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ path: dir }),
-    });
-    expect(res.status).toBe(200);
-    expect(readAgentsFile(dir)).toBe("用户手写规则"); // 未被 prompt 覆盖
-
- // prompt 为空（makeConfig 无 prompt）→ 不创建 
-    const dir2 = makeTmpDir();
-    initProjectDir(dir2, makeConfig("proj-mig3", "迁移书3"));
-    const app2 = buildApp();
-    const res2 = await app2.request("/api/v1/project/open", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ path: dir2 }),
-    });
-    expect(res2.status).toBe(200);
-    expect(existsSync(join(dir2, AGENTS_FILE_NAME))).toBe(false);
-  });
-
-  it("detectProject（启动即打开）同样触发迁移", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-mig4", "迁移书4"), prompt: "启动迁移内容" });
- // 直接调 detectProject（startServer 启动路径），不经过 open 路由
-    const project = detectProject(dir);
-    expect(project).not.toBeNull();
-    expect(readAgentsFile(dir)).toBe("启动迁移内容");
-    closeProject(project!);
   });
 });
 
@@ -2267,7 +2208,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     const root = makeTmpDir();
     setProjectRoot(root);
     const bookDir = join(root, "books", "书A");
-    initProjectDir(bookDir, { ...makeConfig("proj-imp-cur", "书A"), prompt: "旧提示词" });
+    initProjectDir(bookDir, makeConfig("proj-imp-cur", "书A"));
     const app = buildApp();
     const openRes = await app.request("/api/v1/project/open", {
       method: "POST",
@@ -2277,8 +2218,8 @@ describe("POST /project/import（zip 导入新书）", () => {
     expect(openRes.status).toBe(200);
  // 导出当前状态（zip 内数据 = 旧提示词）
     const zip = await exportZip(app);
- // 修改数据（prompt + 大纲清空）
-    writeProjectFile(bookDir, { ...makeConfig("proj-imp-cur", "书A"), prompt: "新提示词" });
+ // 修改数据（language + 大纲清空）
+    writeProjectFile(bookDir, { ...makeConfig("proj-imp-cur", "书A"), language: "en" });
     writeOutlineFile(bookDir, { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
 
  // 导入同一 id 的 zip（请求 name 任意——覆盖场景 name 不生效，归一为目录名）
@@ -2297,7 +2238,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       mode: "restored",
     });
  // 数据回滚（覆盖恢复 = 恢复备份时点数据）
-    expect(readProjectFile(bookDir)?.prompt).toBe("旧提示词");
+    expect(readProjectFile(bookDir)?.language).toBe("zh");
     expect(readFileSync(join(bookDir, "outline.json"), "utf8")).toContain("第一卷");
  // 覆盖前快照（后悔药）：.backups/ 有备份文件
     expect(readdirSync(join(bookDir, ".backups")).length).toBeGreaterThan(0);
@@ -2313,9 +2254,9 @@ describe("POST /project/import（zip 导入新书）", () => {
     setProjectRoot(root);
  // 书A（打开）+ 书B（未打开，初始数据 B1）
     const dirA = join(root, "books", "书A");
-    initProjectDir(dirA, { ...makeConfig("proj-imp-oa", "书A"), prompt: "A 当前" });
+    initProjectDir(dirA, makeConfig("proj-imp-oa", "书A"));
     const dirB = join(root, "books", "书B");
-    initProjectDir(dirB, { ...makeConfig("proj-imp-ob", "书B"), prompt: "B 旧数据" });
+    initProjectDir(dirB, makeConfig("proj-imp-ob", "书B"));
     const app = buildApp();
     const openRes = await app.request("/api/v1/project/open", {
       method: "POST",
@@ -2325,7 +2266,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     expect(openRes.status).toBe(200);
  // 书B 备份（旧数据 B1）→ 改书B 数据为 B2 → 导入书B 的 zip（id 匹配书架书B）
     const zipB = bookZip(dirB);
-    writeProjectFile(dirB, { ...makeConfig("proj-imp-ob", "书B"), prompt: "B 新数据" });
+    writeProjectFile(dirB, { ...makeConfig("proj-imp-ob", "书B"), language: "en" });
     const res = await app.request("/api/v1/project/import", {
       method: "POST",
       headers: HOST_HEADERS,
@@ -2340,7 +2281,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       mode: "restored",
     });
  // 书B 数据回滚到 B1（覆盖恢复生效）；未打开 → 无连接可重连，文件层替换
-    expect(readProjectFile(dirB)?.prompt).toBe("B 旧数据");
+    expect(readProjectFile(dirB)?.language).toBe("zh");
  // 覆盖前快照生成（临时连接管道）
     expect(readdirSync(join(dirB, ".backups")).length).toBeGreaterThan(0);
  // 当前打开的书A 不受影响（连接与数据完好）
@@ -2428,11 +2369,11 @@ describe("POST /project/import（zip 导入新书）", () => {
     const root = makeTmpDir();
     setProjectRoot(root);
     const practiceDir = join(root, "practice", "练习区");
-    initProjectDir(practiceDir, { ...makeConfig("proj-imp-practice", "练习区"), kind: "practice", prompt: "当前数据" });
+    initProjectDir(practiceDir, { ...makeConfig("proj-imp-practice", "练习区"), kind: "practice" });
     const app = buildApp();
  // 包：同 id 但 kind = novel（手工改过 kind / 错放目录的包）——目标目录在 practice/ ⇒ 类型不符即拒
     const srcDir = makeTmpDir();
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-practice", "练习区"), kind: "novel", prompt: "包内数据" });
+    initProjectDir(srcDir, { ...makeConfig("proj-imp-practice", "练习区"), kind: "novel", language: "en" });
     const before = diskState(practiceDir);
 
     const res = await app.request("/api/v1/project/import", {
@@ -2447,7 +2388,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     });
  // 零触碰：三文件内容不变、盘上数据未回滚（覆盖前快照也未生成）
     expect(diskState(practiceDir)).toEqual(before);
-    expect(readProjectFile(practiceDir)?.prompt).toBe("当前数据");
+    expect(readProjectFile(practiceDir)?.language).toBe("zh");
     expect(existsSync(join(root, "books", "练习区"))).toBe(false); // 包内 kind 未被用来新建小说目录
   });
 
@@ -2455,11 +2396,11 @@ describe("POST /project/import（zip 导入新书）", () => {
     const root = makeTmpDir();
     setProjectRoot(root);
     const practiceDir = join(root, "practice", "练习区");
-    initProjectDir(practiceDir, { ...makeConfig("proj-imp-practice-eq", "练习区"), kind: "practice", prompt: "新数据" });
+    initProjectDir(practiceDir, { ...makeConfig("proj-imp-practice-eq", "练习区"), kind: "practice" });
     const app = buildApp();
  // 包：同 id 同 kind（practice）——覆盖恢复按 id 定位 practice/ 目录（不按 books/<名> 找）
     const srcDir = makeTmpDir();
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-practice-eq", "练习区"), kind: "practice", prompt: "旧数据" });
+    initProjectDir(srcDir, { ...makeConfig("proj-imp-practice-eq", "练习区"), kind: "practice", language: "en" });
 
     const res = await app.request("/api/v1/project/import", {
       method: "POST",
@@ -2474,7 +2415,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       name: "练习区",
       mode: "restored",
     });
-    expect(readProjectFile(practiceDir)?.prompt).toBe("旧数据"); // 数据照常随包替换
+    expect(readProjectFile(practiceDir)?.language).toBe("en"); // 数据照常随包替换
     expect(readProjectFile(practiceDir)?.kind).toBe("practice"); // kind 归一为目标目录侧
     expect(existsSync(join(root, "books", "练习区"))).toBe(false);
 
@@ -2510,12 +2451,12 @@ describe("POST /project/import（zip 导入新书）", () => {
     const root = makeTmpDir();
     setProjectRoot(root);
     const bookDir = join(root, "books", "目录名");
-    initProjectDir(bookDir, { ...makeConfig("proj-imp-name-norm", "目录名"), prompt: "当前数据" });
+    initProjectDir(bookDir, makeConfig("proj-imp-name-norm", "目录名"));
     const app = buildApp();
  // 包：同 id、kind 相符（缺省 novel），但包内 name = 「包内旧名」≠ 目标目录名「目录名」
  // ——判别「归一为目录名」与「照抄包内 name」的**唯一判别点**（既有用例的包内 name 与目录名相同，无法区分）
     const srcDir = makeTmpDir();
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-name-norm", "包内旧名"), prompt: "包内数据" });
+    initProjectDir(srcDir, { ...makeConfig("proj-imp-name-norm", "包内旧名"), language: "en" });
 
     const res = await app.request("/api/v1/project/import", {
       method: "POST",
@@ -2532,17 +2473,17 @@ describe("POST /project/import（zip 导入新书）", () => {
     });
  // 盘上 project.json 的 name = 目录名（包内旧名未被写回）
     expect(readProjectFile(bookDir)?.name).toBe("目录名");
-    expect(readProjectFile(bookDir)?.prompt).toBe("包内数据"); // 数据确实随包替换（用例非空转）
+    expect(readProjectFile(bookDir)?.language).toBe("en"); // 数据确实随包替换（用例非空转）
   });
 
   it("旧包（缺 kind）id 命中未打开的练习工作区 → 400 KIND_MISMATCH（缺字段即小说包）", async () => {
     const root = makeTmpDir();
     setProjectRoot(root);
     const practiceDir = join(root, "practice", "旧包练习区");
-    initProjectDir(practiceDir, { ...makeConfig("proj-imp-legacy-practice", "旧包练习区"), kind: "practice", prompt: "当前数据" });
+    initProjectDir(practiceDir, { ...makeConfig("proj-imp-legacy-practice", "旧包练习区"), kind: "practice" });
     const app = buildApp();
     const srcDir = makeTmpDir();
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-legacy-practice", "旧包练习区"), prompt: "包内数据" });
+    initProjectDir(srcDir, { ...makeConfig("proj-imp-legacy-practice", "旧包练习区"), language: "en" });
     expect(readProjectFile(srcDir)?.kind).toBeUndefined(); // 前置：源包确实缺 kind（旧版本程序产物）
     const before = diskState(practiceDir);
 
@@ -2557,14 +2498,14 @@ describe("POST /project/import（zip 导入新书）", () => {
       message: "备份包的工作区类型（小说）与当前工作区（文风练习）不符",
     });
     expect(diskState(practiceDir)).toEqual(before);
-    expect(readProjectFile(practiceDir)?.prompt).toBe("当前数据");
+    expect(readProjectFile(practiceDir)?.language).toBe("zh");
   });
 
   it("id 命中当前打开的书：包内 kind = practice ≠ 目录侧 novel → 400 KIND_MISMATCH（不写任何文件，连接与内存 config 不变）", async () => {
     const root = makeTmpDir();
     setProjectRoot(root);
     const bookDir = join(root, "books", "小说书");
-    initProjectDir(bookDir, { ...makeConfig("proj-imp-kind-books", "小说书"), kind: "novel", prompt: "当前数据" });
+    initProjectDir(bookDir, { ...makeConfig("proj-imp-kind-books", "小说书"), kind: "novel" });
     const app = buildApp();
     const openRes = await app.request("/api/v1/project/open", {
       method: "POST",
@@ -2574,7 +2515,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     expect(openRes.status).toBe(200);
  // 包：同 id 但 kind = practice（手工改坏/错放目录的包）→ 不得把 practice 写进 books/（卡 11 的 kind 归一残留轴）
     const srcDir = makeTmpDir();
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-kind-books", "别的名字"), kind: "practice", prompt: "包内数据" });
+    initProjectDir(srcDir, { ...makeConfig("proj-imp-kind-books", "别的名字"), kind: "practice", language: "en" });
     const before = diskState(bookDir);
 
     const res = await app.request("/api/v1/project/import", {
@@ -2589,10 +2530,10 @@ describe("POST /project/import（zip 导入新书）", () => {
     });
  // 零触碰：三文件字节 + .backups/ 清单（当时打开的书不因被拒而替换/快照）
     expect(diskState(bookDir)).toEqual(before);
-    expect(readProjectFile(bookDir)?.prompt).toBe("当前数据");
+    expect(readProjectFile(bookDir)?.language).toBe("zh");
     expect(getCurrentProject()?.root).toBe(bookDir);
     expect(getCurrentProject()?.db.open).toBe(true); // db 连接未动
-    expect(getCurrentProject()?.config.prompt).toBe("当前数据"); // 内存 config 未随包覆盖
+    expect(getCurrentProject()?.config.language).toBe("zh"); // 内存 config 未随包覆盖
     expect((await app.request("/api/v1/project/config", { headers: HOST_HEADERS })).status).toBe(200);
   });
 
@@ -2600,7 +2541,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     const root = makeTmpDir();
     setProjectRoot(root);
     const bookDir = join(root, "books", "旧包书");
-    initProjectDir(bookDir, { ...makeConfig("proj-imp-legacy-novel", "旧包书"), prompt: "当前数据" });
+    initProjectDir(bookDir, makeConfig("proj-imp-legacy-novel", "旧包书"));
     expect(readProjectFile(bookDir)?.kind).toBeUndefined(); // 前置：目标自身也是旧形态（缺 kind）
     const app = buildApp();
     const openRes = await app.request("/api/v1/project/open", {
@@ -2610,7 +2551,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     });
     expect(openRes.status).toBe(200);
     const srcDir = makeTmpDir();
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-legacy-novel", "旧包书"), prompt: "包内数据" });
+    initProjectDir(srcDir, { ...makeConfig("proj-imp-legacy-novel", "旧包书"), language: "en" });
     expect(readProjectFile(srcDir)?.kind).toBeUndefined();
 
     const res = await app.request("/api/v1/project/import", {
@@ -2626,7 +2567,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       name: "旧包书",
       mode: "restored",
     });
-    expect(readProjectFile(bookDir)?.prompt).toBe("包内数据"); // 数据随包替换
+    expect(readProjectFile(bookDir)?.language).toBe("en"); // 数据随包替换
     expect(readProjectFile(bookDir)?.kind).toBe("novel"); // 旧包被补写显式 kind（写侧只写显式值）
     expect(readProjectFile(bookDir)?.id).toBe("proj-imp-legacy-novel"); // id 保留（身份不变）
     expect(getCurrentProject()?.config.kind).toBe("novel"); // 内存 config 同步为盘上值
@@ -2665,7 +2606,7 @@ describe("POST /project/rename（重命名当前书籍）", () => {
  /** 在创作根 books/ 下造书并 open（rename 只对 books/ 下的书开放） */
   async function openBookInRoot(root: string, name: string, id = "proj-rn"): Promise<Hono> {
     const dir = join(root, "books", name);
-    initProjectDir(dir, { ...makeConfig(id, name), prompt: "提示词" });
+    initProjectDir(dir, makeConfig(id, name));
     const app = buildApp();
     const res = await app.request("/api/v1/project/open", {
       method: "POST",

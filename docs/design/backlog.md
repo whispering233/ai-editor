@@ -739,7 +739,7 @@
   - 现状：客户端唯一封装 `getOutlinePath`（`client/src/lib/api.ts:320`）只剩 `api.test.ts` 引用；`packages/tools` 走 db 的 `getOutlinePathIds` 直读，不经 HTTP。**它有两处契约条目**（`docs/api/60-api-outline.md:143`、`00-api-index.md:120`）。
   - 触发条件：需要对外保留该端点时；最小修法 = 删端点 + `getOutlinePath` + 两处契约行（三处同改，否则文档与实现分叉）。
 - **`routes/project.ts`（1127 行）与 `backup.ts`（1179 行）各塞 8–10 个关注点**
-  - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定 / prompt 迁移。行数本身不是理由，痛点是单次改动要跳多处。
+  - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定。行数本身不是理由，痛点是单次改动要跳多处。
   - 触发条件：单次改动需同时改 5 个以上关注点时；最小修法 = 按 `docs/api` 分组拆 4–5 文件（生命周期 / 配置 / 导出 / 导入备份 / 删书；命名+zip / 保留+定时 / 覆盖+恢复）。
 - **损坏的 `project.json` 仍会打挂整个书架**（2026-11-29 走查发现；同批只修了缺时间戳那条）
   - 现状：`listWorkspaceDir` 里 `readProjectFile` 对**解析失败 / 顶层结构不符**按约定抛错（「坏数据不静默吞」），但该抛错发生在 `books.map` 里且无人捕获 ⇒ 一本书的文件坏掉，`GET /project/list` 整体 500，书架上一本书都打不开，报错也不说是哪本。缺 `created_at` / `updated_at` 的那半已改成回落 mtime（见 `CHANGELOG`），**JSON 语法坏 / `id` 名 非字符串这半未动**。

@@ -24,7 +24,6 @@ import { nowIso } from "@whispering233/ai-editor-db";
 import { DATA_DB_FILE_NAME } from "@whispering233/ai-editor-db";
 import { HttpError, type ApiErrorCode } from "./middleware/error.js";
 import { ensureParseableBackup, setProjectTick, startAutoBackup, stopAutoBackup } from "./backup.js";
-import { migratePromptToAgents } from "./agents-migration.js";
 import { maybeAutoPush } from "./cloud/auto-push.js";
 import { disposeProjectRuntime } from "./chat-runtime.js";
 
@@ -162,9 +161,6 @@ export function detectProject(root: string): ProjectContext | null {
     return null;
   }
   const project: ProjectContext = { root, config: existing, db };
- // 自动迁移：project.json 有非空 prompt 且无 AGENTS.md → 迁移写入（原样，一次性）
- //（实现位于 backup.ts：它不反向依赖本模块，本文件经 ./backup.js 复用）
-  migratePromptToAgents(project);
   return project;
 }
 
@@ -184,7 +180,6 @@ function logStartupOpenFailure(root: string, err: unknown): void {
  * 应用层写当前 ISO 时间）→ 写 outline.json 最小空树 → openDatabase 建 data.db（自动建表）
  * → setUserVersion(SCHEMA_VERSION)（S1.1 审核建议：brand-new 库立即写版本号，
  * 避免后续 open 时 ensureSchemaCompatible 触发无意义重建并留空库 data.db.v0.bak）。
- * 注：`prompt` 已废弃——新项目不再写入该字段。
  *
  * @param configOverride 可选覆盖 {name?, language?, kind?, author_id?}（create 请求的 config 字段）；
  * 传入时 updated_at 一并刷新。

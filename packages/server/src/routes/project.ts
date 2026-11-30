@@ -64,7 +64,6 @@ import {
   projectOpenReqSchema,
 } from "@whispering233/ai-editor-shared/schemas";
 import { assertBackupKindMatches, createBackupZip, listBackups, overwriteProjectFiles, renameBackup, restoreBackup, snapshotBookDir, validateBackupPackage, writeBackup, writeProjectFilesFromBackup } from "../backup.js";
-import { migratePromptToAgents } from "../agents-migration.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, ok, okParsed } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
@@ -249,9 +248,6 @@ projectRoutes.post("/open", async (c) => {
     if (projectRoot !== null) {
       writeLastProject(projectRoot, dir);
     }
-  // 自动迁移：project.json 有非空 prompt 且规则文件不存在 → 迁移写入（原样，一次性；
-  // 失败不阻塞打开，记录日志下次 open 重试——「迁移在 open 流程内完成」）
-    migratePromptToAgents(project);
  // S4.2 启动一致性校验：打开项目即以大纲节点软删为准补标 DB 关联记录
  //（先 DB 后 JSON 崩溃窗口的幽灵形态兜底，幂等；无软删节点不输出日志）
     logSoftDeleteReconcile(reconcileSoftDelete(project));
@@ -715,7 +711,7 @@ projectRoutes.get("/config", (c) => {
 });
 
 // PUT /api/v1/project/config —— 更新当前项目配置
-// 注：`prompt` 已废弃——strict schema 不再接受该字段（传入 → 400 VALIDATION_ERROR）；
+// 注：`prompt` 已移除——strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；
 // 项目规则改由 PUT /api/v1/project/agents 写入 
 projectRoutes.put("/config", async (c) => {
   const project = requireCurrentProject();

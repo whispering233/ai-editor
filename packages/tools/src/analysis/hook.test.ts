@@ -91,7 +91,6 @@ function seedBase(currentPosition: string | null = "sc-5"): void {
     id: "proj-test",
     name: "测试书",
     language: "zh",
-    prompt: "",
     schema_version: 1,
     current_position: currentPosition,
     created_at: T0,
@@ -186,7 +185,7 @@ describe("computeHookHealth", () => {
     ];
     writeOutlineFile(dir, base);
     writeProjectFile(dir, {
-      id: "proj-test", name: "测试书", language: "zh", prompt: "", schema_version: 1,
+      id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
       current_position: "sc-7", created_at: T0, updated_at: T0,
     });
     const chapterIndex = buildChapterIndex(makeCtx());
@@ -343,7 +342,7 @@ describe("analyze_hook_health 聚合", () => {
     ];
     writeOutlineFile(dir, base);
     writeProjectFile(dir, {
-      id: "proj-test", name: "测试书", language: "zh", prompt: "", schema_version: 1,
+      id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
       current_position: "sc-7", created_at: T0, updated_at: T0,
     });
     const staleHook = makeHook("积压伏笔", { status: "progressing", half_life: 1 });
@@ -750,7 +749,7 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
 
  // 推进到第 3 章 → dormancy=2 > half_life=2? 否（严格大于）——half_life=1 更敏感
     writeProjectFile(dir, {
-      id: "proj-test", name: "测试书", language: "zh", prompt: "", schema_version: 1,
+      id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
       current_position: "sc-5", created_at: T0, updated_at: T0,
     });
     const after = runAnalyzeHookHealth(makeCtx(), {});
@@ -758,7 +757,7 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     expect(after.stale).toEqual([]); // dormancy=2 == half_life=2 边界不触发（严格大于）
  // 无 current_position 时退化树末章（第 3 章）——口径一致
     writeProjectFile(dir, {
-      id: "proj-test", name: "测试书", language: "zh", prompt: "", schema_version: 1,
+      id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
       current_position: null, created_at: T0, updated_at: T0,
     });
     const fallback = runAnalyzeHookHealth(makeCtx(), {});

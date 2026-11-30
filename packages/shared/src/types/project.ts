@@ -7,8 +7,7 @@ export type ProjectLanguage = "zh" | "en";
 
 /**
  * 项目配置（API 响应形态，GET /api/v1/project/config）
- * 注：`prompt` 字段已废弃——不再返回；项目规则唯一事实源改为项目目录 
- * （见 GET /api/v1/project/agents）
+ * 项目规则不在本结构里——唯一事实源 = 项目目录 AGENTS.md（见 GET /api/v1/project/agents）
  */
 export interface ProjectConfig {
   id: string;
@@ -58,11 +57,6 @@ export interface ProjectFileConfig {
  * 缺失 / 未知值的练习工作区不在根首页列出，其练习端点 → 400 `VALIDATION_ERROR`
  */
   author_id?: string;
-  /**
- * **已废弃**：项目级提示词——不再读写（残留字段见下条宽松读取口径）。
- * 旧文件中的残留字段宽松读取（不参与 schema_version 判定），新写入不再产生该字段
- */
-  prompt?: string;
   schema_version: number;
   current_position: string | null;
  /**
@@ -81,7 +75,7 @@ export interface ProjectFileConfig {
 }
 
 /**
- * 项目规则文件 （项目规则唯一事实源，取代 project.json `prompt` 字段）
+ * 项目规则文件（项目规则唯一事实源）
  * GET /api/v1/project/agents 响应形态
  */
 export interface ProjectAgents {

@@ -44,7 +44,6 @@ import {
   SCHEMA_VERSION,
 } from "@whispering233/ai-editor-db";
 import { SESSIONS_DIR_NAME } from "@whispering233/ai-editor-agent";
-import { migratePromptToAgents } from "./agents-migration.js";
 import { currentDeviceName } from "./cloud/device.js";
 import { equalsCredential, readWebdavConfig } from "./cloud/state.js";
 import { HttpError } from "./middleware/error.js";
@@ -910,8 +909,7 @@ export function writeProjectFilesFromBackup(
  * 3. 重连 + 版本对齐（v < 当前且有迁移路径 → 前向迁移，v === 当前 → 原样。
  * 校验阶段已拒绝 v > 当前与无路径旧版，此处不会触发重建/拒绝）
  * 4. 同步内存 config（刚原子写入，readProjectFile 必非 null；损坏抛错由 catch 恢复连接）
- * 5. migratePromptToAgents（恢复的 project.json 含遗留 prompt 时尝试迁移；规则文件已存在则跳过）
- * 6. 重启定时器（备份包内频率可能不同：5 → 60 等）
+ * 5. 重启定时器（备份包内频率可能不同：5 → 60 等）
  *
  * 调用方职责：覆盖前自动快照 + 备份包校验（validateBackupPackage）。
  * 失败时尝试恢复连接（原库可能未被替换或已替换为校验过的有效库），保证后续请求
@@ -950,17 +948,12 @@ export function overwriteProjectFiles(
     const out = ensureSchemaCompatible(active, project.root, dbPath);
     active = out.db;
     project.db = active;
- // 同步内存 config（覆盖后的 project.json——含 name/prompt/backup_frequency_minutes 等）
+ // 同步内存 config（覆盖后的 project.json——含 name / kind / backup_frequency_minutes 等）
     const restoredConfig = readProjectFile(project.root);
     if (restoredConfig === null) {
       throw new HttpError(500, "INTERNAL_ERROR", "覆盖后 project.json 读取失败");
     }
     project.config = restoredConfig;
-  // （oracle 评审修复）：restore/import 覆盖路径同步触发迁移——
-  // 恢复含遗留 prompt 的旧备份时，内存 config 先有提示词而规则文件尚未落地，
-  // 故本次恢复期间读不到规则，要等下次 open 的迁移写出来。
-  // migratePromptToAgents 幂等（规则文件已存在则跳过），失败不阻塞覆盖。
-    migratePromptToAgents(project);
   } catch (err) {
  // P1-2：替换/重连失败——writeProjectFilesFromBackup 已记录文件替换清单（含快照名），
  // 此处尝试恢复连接（原库可能未被替换或已替换为校验过的有效库）；重连失败时连接悬挂，

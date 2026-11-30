@@ -15,7 +15,7 @@
 
 **不变式**：
 
-- 项目设定只有 AGENTS.md 一个通道（`project.json` 的 `prompt` 字段已废弃，见 §4）。
+- 项目设定只有 AGENTS.md 一个通道（见 §4）。
 - **会话文件里的提示词快照不是编辑通道**（pi 0.86 起）：pi 把拼装结果作为会话首条 system 消息 entry 落盘（结构化 `sections`：`preamble` / `project_context` / `cwd`，加上 `toolsAdded` 的工具声明），续聊与分支导航按 transcript 重放；改提示词仍只改上表两个来源（代码常量 / 项目根 AGENTS.md），**不需要**迁移或改写存量会话（下一次请求即以新值为准）。
 - **不做祖先目录与全局搜索**：pi 默认会向上遍历父目录的 AGENTS.md 并读取 pi 配置目录（缺省 `~/.ai-editor/pi-agent/`）里的 `AGENTS.md`；本仓用 `agentsFilesOverride` 把数据源替换为「项目根 AGENTS.md 唯一文件」，避免把创作根之外的规则悄悄注进对话。
 - **内核提示词按工作区类型分叉（2026-10）**：小说工作区与练习工作区的内核提示词是**两份常量**（同层同源，仍只由开发者编辑，随 `00-master-design.md` 一起评审）；项目设定与临时指令两层不变。工作区类型还决定工具集（按工具定义的 `scope` 过滤，见 `../api/tool-calling.md`）——非小说工作区不注册小说工具与提案工具。
@@ -64,9 +64,8 @@
 
 ## 4. 项目规则文件 AGENTS.md
 
-项目目录 **AGENTS.md** 是**唯一**持久化上下文通道，取代原 project.json `prompt` 字段：
+项目目录 **AGENTS.md** 是**唯一**持久化上下文通道：
 
-- **自动迁移**：打开项目时若 `prompt` 存在且无 AGENTS.md → 自动迁移写入 AGENTS.md（内容原样，一次迁移后 prompt 不再使用；幂等，失败不阻塞打开、下次重试）。
 - **注入**：system prompt 的项目设定段数据源 = AGENTS.md 文件内容（pi `<project_instructions>` 包装）。
 - **编辑通道**：设置页直编（GET/PUT `/project/agents`，原子写）+ 用户可在文件管理器中直接编辑（web 读取 mtime 检测外部修改，提示刷新/重新加载）。
-- **为什么**：AGENTS.md 是社区广泛接受的「项目规则」惯例，可见、可版本化；prompt 字段藏于 project.json 不可见不可控。
+- **为什么**：AGENTS.md 是社区广泛接受的「项目规则」惯例，可见、可版本化、可直接在文件管理器里编辑。
