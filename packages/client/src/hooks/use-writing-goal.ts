@@ -4,11 +4,13 @@
 // 不进 data.db / 备份 / 导出 / 云端（口径 = docs/api/130-api-writing-stats.md「每日目标与连续天数」，
 // key 清单 = docs/design/config.md §1）。
 //
-// 本 hook 只做「读写 + 归一」：解析与缺省回落、周序号归一、档位常量全部在 `lib/writing-goal.ts`，
-// 有分支的逻辑不搬到这里（本仓无 jsdom，hooks 不做组件测试）。
+// 本 hook 只做「读写 + 归一」：解析与缺省回落、周序号归一、目标合法性与范围常量全部在
+// `lib/writing-goal.ts`，有分支的逻辑不搬到这里（本仓无 jsdom，hooks 不做组件测试）。
+// `setGoal` 只接收 `isValidWritingGoal` 为真的值：非法值直接忽略，不写回。
 import { useState } from "react";
 import {
   defaultWritingGoalPreference,
+  isValidWritingGoal,
   parseWritingGoalPreference,
   writingGoalStorageKey,
   type WritingGoalPreference,
@@ -72,7 +74,10 @@ export function useWritingGoal(projectId: string | null): WritingGoalSession {
 
   return {
     preference: state.preference,
-    setGoal: (goal) => update({ goal }),
+    setGoal: (goal) => {
+      if (!isValidWritingGoal(goal)) return;
+      update({ goal });
+    },
     setEnabled: (enabled) => update({ enabled }),
     setWritingDays: (writingDays) => update({ writingDays }),
   };

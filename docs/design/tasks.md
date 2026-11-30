@@ -4,20 +4,10 @@
 
 ## 当前
 
-### T01 自定义每日码字目标
-- **目标**：`#/stats` 的「今日目标」卡只保留一个数字输入框，可把日目标改成任意正整数；刷新后保持，写作页卷章栏的今日目标元信息行自动跟随；空值 / 0 / 负数 / 超界值不落盘，失焦回到上一个合法值。
-- **改动范围**：`packages/client/src/lib/writing-goal.ts`（删 `WRITING_GOAL_PRESETS`，加 `DEFAULT_WRITING_GOAL` / `WRITING_GOAL_MIN` / `WRITING_GOAL_MAX` / `WRITING_GOAL_STEP` / `clampWritingGoal` / `isValidWritingGoal`，收紧 `parseWritingGoalPreference`）、`packages/client/src/hooks/use-writing-goal.ts`（`setGoal` 用 `isValidWritingGoal` 守卫，非法值不写）、`packages/client/src/components/stats/goal-card.tsx`（`Segmented` → `InputNumber`；**不设 `min`/`max`**，范围在 `onChange` 判定，避免 antd 失焦静默夹值落盘）、`packages/client/src/lib/writing-goal.test.ts`、`packages/client/src/lib/writing-progress.test.ts`（移除 `WRITING_GOAL_PRESETS` 依赖）、`packages/client/src/components/stats/goal-card.test.tsx`；`docs/ui/DESIGN.md`、`docs/api/130-api-writing-stats.md`、`docs/design/config.md`、`AGENTS.md`、`CHANGELOG.md`；不改服务端 / 数据库。
-- **依赖**：无。
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test`、`pnpm typecheck`、`pnpm lint` 全绿；新增「750 保留 / 0 与负数回落缺省 / 小数取整 / 超界夹逼读侧 / 空值不写」用例，以及 `isValidWritingGoal` 合法 / 非法与 `setGoal` 非法值不写的纯函数守卫，`writing-progress.test.ts` 不再引用已删常量。
-  2. `pnpm -r build` 后由 ui-verifier 在 `#/stats` 实测 3 条：输入 750 后卡片文案与写作页元信息行同步；刷新后仍是 750；空值 / 0 / 200000 不落盘且失焦回填。
-- **回滚**：`git revert <sha>`；偏好 key 形状未变，旧值（200 / 500 / 1000）仍合法。
-- **参考**：`docs/ui/DESIGN.md` §码字统计页「今日目标」、`docs/api/130-api-writing-stats.md`「每日目标与连续天数」、`docs/design/config.md` §1。
-
 ### T02 统计页今日目标 10×10 网格
 - **目标**：`#/stats` 的「今日目标」卡用 10×10 = 100 格展示今日完成度；已填格数 = `goalGridFilled`（floor、封顶 100），已填格 `heat-3`、空格 `bg-accent`；宽屏两栏、窄屏堆叠；超额仍满格，文字行显示 `goalPercent` 与 `+N 字`。
 - **改动范围**：`packages/client/src/lib/writing-goal.ts`（`GOAL_GRID_SIZE` / `GOAL_GRID_CELLS` / `goalPercent` / `goalGridFilled`）、`packages/client/src/lib/writing-stats.ts`（新增 `GOAL_CARD_TWO_COLUMN_MIN_WIDTH`，不复用页面级 `STATS_TWO_COLUMN_MIN_WIDTH`）、`packages/client/src/lib/writing-goal.test.ts`、`packages/client/src/lib/writing-stats.test.ts`（源码守卫：`goal-card.tsx` 含 `@container` 与同值类字面量，且 `@container` 开标签不含 `@min-[`）、新建 `packages/client/src/components/stats/goal-grid.tsx`、新建 `packages/client/src/components/stats/goal-grid.test.tsx`、`packages/client/src/components/stats/goal-card.tsx`（横条 → 网格；主体挂 `@container`，两栏类挂子元素；同步头注释；两栏）、`packages/client/src/components/stats/goal-card.test.tsx`；`docs/ui/DESIGN.md`、`docs/api/130-api-writing-stats.md`、`AGENTS.md`、`CHANGELOG.md`；不改服务端 / 数据库。
-- **依赖**：T01。
+- **依赖**：无。
 - **验收**：
   1. 单测覆盖 0% / 50% / 100% / 120% 超额 / 目标非法；SSR 断言 100 格、已填格数、`role="img"` + `aria-label`、无 `ant-progress`、横条 `width:100%` 已消失、`@container` 与 `GOAL_CARD_TWO_COLUMN_MIN_WIDTH` 类字面量同值，且带 `@container` 的开标签不含 `@min-[`（结构断言，防同元素错挂）。
   2. `pnpm --filter @whispering233/ai-editor-client test`、`pnpm typecheck`、`pnpm lint` 全绿。

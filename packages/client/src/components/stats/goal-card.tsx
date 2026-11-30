@@ -5,24 +5,19 @@
 // ① 关闭态整卡只留标题 + 一行说明，**开关仍在**（它是唯一重开入口）；
 // ② 进度条自绘（宽度百分比 + `bg-primary`，不引 antd `Progress`）；
 // ③ 达标只把数字染主色 + 尾部 `✓`（不新增色值 / 字号），**不弹任何浮层**（无 toast / 系统通知）；
-// ④ 今日 0 字照常渲染 0 进度，不打 `EmptyState`；档位与写作日标签全部取常量表，不写数字字面量。
-import { Checkbox, Segmented, Switch } from "antd";
+// ④ 今日 0 字照常渲染 0 进度，不打 `EmptyState`；目标范围 / 步进与写作日标签全部取常量表，不写数字字面量。
+import { Checkbox, InputNumber, Switch } from "antd";
 import { useWritingGoal } from "../../hooks/use-writing-goal";
 import { cn } from "../../lib/utils";
 import {
   currentStreak,
   goalProgress,
-  WRITING_GOAL_PRESETS,
+  isValidWritingGoal,
+  WRITING_GOAL_STEP,
   WRITING_WEEKDAY_INDEXES,
 } from "../../lib/writing-goal";
 import { formatChars, WRITING_STATS_WEEKDAYS, type WritingStatsDay } from "../../lib/writing-stats";
 import { SectionCard } from "@/components/ui/section-card";
-
-/** 档位选项（值 = `WRITING_GOAL_PRESETS` 单源，标签形如「500 字」） */
-const GOAL_OPTIONS = WRITING_GOAL_PRESETS.map((preset) => ({
-  value: preset,
-  label: `${preset} 字`,
-}));
 
 /** 写作日选项（周序号取 `WRITING_WEEKDAY_INDEXES`，标签取星期表头——两处都同源） */
 const WEEKDAY_OPTIONS = WRITING_WEEKDAY_INDEXES.map((index) => ({
@@ -39,7 +34,7 @@ export interface GoalCardProps {
   projectId: string | null;
 }
 
-/** 今日目标卡（进度 / 连续天数 / 档位 / 写作日；纯展示 + 本机偏好） */
+/** 今日目标卡（进度 / 连续天数 / 目标输入 / 写作日；纯展示 + 本机偏好） */
 export function GoalCard({ days, today, projectId }: GoalCardProps) {
   const { preference, setGoal, setEnabled, setWritingDays } = useWritingGoal(projectId);
   const progress = goalProgress(days, today, preference.goal);
@@ -80,12 +75,22 @@ export function GoalCard({ days, today, projectId }: GoalCardProps) {
             {progress.reached && <span aria-hidden>✓</span>}
           </div>
 
-          <Segmented<number>
-            size="small"
-            options={GOAL_OPTIONS}
-            value={preference.goal}
-            onChange={setGoal}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-muted-foreground">每日目标</span>
+            <InputNumber
+              aria-label="每日目标字数"
+              className="w-32"
+              step={WRITING_GOAL_STEP}
+              precision={0}
+              value={preference.goal}
+              suffix="字"
+              onChange={(value) => {
+                // 不设 min/max：antd 会在失焦时静默夹值并落盘；这里只接收合法整数，
+                // 空值 / 0 / 负数 / 超界一律不写，失焦由受控 value 回填。
+                if (typeof value === "number" && isValidWritingGoal(value)) setGoal(value);
+              }}
+            />
+          </div>
 
           <div className="flex flex-col gap-1">
             <Checkbox.Group

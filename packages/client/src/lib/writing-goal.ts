@@ -2,7 +2,8 @@
 // 偏好形状与 key = docs/design/config.md；页面形态 = docs/ui/DESIGN.md「今日目标」）。
 //
 // 四条硬口径（组件不得另写一遍）：
-// ① 档位表只有 `WRITING_GOAL_PRESETS` 一处：它就是热力阈值去掉「有记录」那一档，不出现数字字面量；
+// ① 目标缺省 / 范围 / 步进只有 `DEFAULT_WRITING_GOAL` / `WRITING_GOAL_MIN` / `WRITING_GOAL_MAX` / `WRITING_GOAL_STEP` 一处；
+//    缺省 = 热力第二档（不另写数字），**不再有档位表**；
 // ② 日字数只来自服务端 `days[]` + `today`，**本模块不生成「今天」**（日键权威值 = `WritingStatsRes.today`）；
 // ③ 连续天数**严格连续**：从 `today` 往前逐日回退遇未达标即止；写作日（`writingDays`，0 = 周一 … 6 = 周日）
 //    之外的日子既不要求也不中断；空勾选按全勾处理；
@@ -17,11 +18,23 @@ import {
   type WritingStatsDay,
 } from "./writing-stats";
 
-/**
- * 目标档位（Segmented 的取值单源）：热力阈值去掉首档（首档 = 「有任何记录」，不是日目标）。
- * 首项因此恒等于 `WRITING_HEAT_THRESHOLDS[1]`——缺省目标与热力第二档同值，不另写数字。
- */
-export const WRITING_GOAL_PRESETS: readonly number[] = WRITING_HEAT_THRESHOLDS.slice(1);
+/** 缺省日目标 = 热力档位表的第二档（不另写数字） */
+export const DEFAULT_WRITING_GOAL = WRITING_HEAT_THRESHOLDS[1];
+/** 自定义目标的合法范围（正整数；空值 / 越界不写） */
+export const WRITING_GOAL_MIN = 1;
+export const WRITING_GOAL_MAX = 100_000;
+/** 输入框步进（只影响微调按钮；手输不受限） */
+export const WRITING_GOAL_STEP = 100;
+
+/** 合法 = 范围内的整数（UI 与写入口共用这一份判定） */
+export function isValidWritingGoal(value: number): boolean {
+  return Number.isInteger(value) && value >= WRITING_GOAL_MIN && value <= WRITING_GOAL_MAX;
+}
+
+/** 读侧归一：取整后夹到范围内（写入口只接收 `isValidWritingGoal` 为真的值） */
+export function clampWritingGoal(value: number): number {
+  return Math.min(WRITING_GOAL_MAX, Math.max(WRITING_GOAL_MIN, Math.round(value)));
+}
 
 /** 写作日全集（0 = 周一 … 6 = 周日，与 `weekdayIndex` 同口径；与星期表头同源） */
 export const WRITING_WEEKDAY_INDEXES: readonly number[] = WRITING_STATS_WEEKDAYS.map(
@@ -37,10 +50,10 @@ export interface WritingGoalPreference {
   writingDays: number[];
 }
 
-/** 缺省偏好 = 首档 + 开启 + 全勾（工厂而非常量：`writingDays` 数组不共享给调用方） */
+/** 缺省偏好 = 缺省目标 + 开启 + 全勾（工厂而非常量：`writingDays` 数组不共享给调用方） */
 export function defaultWritingGoalPreference(): WritingGoalPreference {
   return {
-    goal: WRITING_GOAL_PRESETS[0],
+    goal: DEFAULT_WRITING_GOAL,
     enabled: true,
     writingDays: [...WRITING_WEEKDAY_INDEXES],
   };
@@ -70,7 +83,7 @@ function normalizeWritingDays(value: unknown): number[] | null {
 /**
  * 解析持久化偏好（localStorage 防御，**也是写回前的归一入口**）：
  * 坏 JSON / 非对象 / 缺字段 / 非有限或 `goal <= 0` / 非法或重复周序号 → 整体回落缺省，不抛。
- * 未知键忽略；`writingDays` 落成升序去重的副本。
+ * `goal` 为有限正数时取整并夹到 `[WRITING_GOAL_MIN, WRITING_GOAL_MAX]`；未知键忽略。
  */
 export function parseWritingGoalPreference(raw: string | null): WritingGoalPreference {
   if (!raw) return defaultWritingGoalPreference();
@@ -88,7 +101,7 @@ export function parseWritingGoalPreference(raw: string | null): WritingGoalPrefe
   if (typeof goal !== "number" || !Number.isFinite(goal) || goal <= 0)
     return defaultWritingGoalPreference();
   if (typeof rec.enabled !== "boolean" || writingDays === null) return defaultWritingGoalPreference();
-  return { goal, enabled: rec.enabled, writingDays };
+  return { goal: clampWritingGoal(goal), enabled: rec.enabled, writingDays };
 }
 
 export interface GoalProgress {

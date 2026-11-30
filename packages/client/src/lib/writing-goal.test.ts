@@ -3,24 +3,45 @@
 // 未勾写作日 / 今天未达标 / 空 days / 空写作日）。
 import { describe, expect, it } from "vitest";
 import {
+  clampWritingGoal,
   currentStreak,
+  DEFAULT_WRITING_GOAL,
   defaultWritingGoalPreference,
   goalProgress,
+  isValidWritingGoal,
   parseWritingGoalPreference,
-  WRITING_GOAL_PRESETS,
+  WRITING_GOAL_MAX,
+  WRITING_GOAL_MIN,
   WRITING_WEEKDAY_INDEXES,
   writingGoalStorageKey,
 } from "./writing-goal";
 import { WRITING_HEAT_THRESHOLDS, WRITING_STATS_WEEKDAYS } from "./writing-stats";
 
 const day = (date: string, chars: number) => ({ date, chars });
-const GOAL = WRITING_HEAT_THRESHOLDS[1];
+const GOAL = DEFAULT_WRITING_GOAL;
 const ALL_DAYS = WRITING_WEEKDAY_INDEXES;
 
-describe("目标档位与缺省偏好", () => {
-  it("档位表 = 热力阈值去掉首档（首项与热力第二档同值，不写数字字面量）", () => {
-    expect(WRITING_GOAL_PRESETS[0]).toBe(WRITING_HEAT_THRESHOLDS[1]);
-    expect(WRITING_GOAL_PRESETS).toEqual(WRITING_HEAT_THRESHOLDS.slice(1));
+describe("目标缺省与合法范围", () => {
+  it("缺省 = 热力第二档；范围包含缺省", () => {
+    expect(DEFAULT_WRITING_GOAL).toBe(WRITING_HEAT_THRESHOLDS[1]);
+    expect(WRITING_GOAL_MIN).toBeLessThanOrEqual(DEFAULT_WRITING_GOAL);
+    expect(DEFAULT_WRITING_GOAL).toBeLessThanOrEqual(WRITING_GOAL_MAX);
+  });
+
+  it("合法 = 范围内整数；小数 / 越界 / 非有限都非法", () => {
+    expect(isValidWritingGoal(WRITING_GOAL_MIN)).toBe(true);
+    expect(isValidWritingGoal(DEFAULT_WRITING_GOAL)).toBe(true);
+    expect(isValidWritingGoal(WRITING_GOAL_MAX)).toBe(true);
+    for (const value of [0, -1, 1.5, WRITING_GOAL_MIN - 1, WRITING_GOAL_MAX + 1, NaN, Infinity]) {
+      expect(isValidWritingGoal(value)).toBe(false);
+    }
+  });
+
+  it("读侧归一：取整后夹到范围内", () => {
+    expect(clampWritingGoal(0)).toBe(WRITING_GOAL_MIN);
+    expect(clampWritingGoal(1.4)).toBe(WRITING_GOAL_MIN);
+    expect(clampWritingGoal(750.6)).toBe(751);
+    expect(clampWritingGoal(WRITING_GOAL_MAX + 1)).toBe(WRITING_GOAL_MAX);
   });
 
   it("写作日全集与星期表头同长（0 = 周一 … 6 = 周日）", () => {
@@ -28,7 +49,7 @@ describe("目标档位与缺省偏好", () => {
     expect(WRITING_WEEKDAY_INDEXES).toHaveLength(WRITING_STATS_WEEKDAYS.length);
   });
 
-  it("缺省 = 首档 + 开启 + 全勾，且每次给独立数组", () => {
+  it("缺省 = 缺省目标 + 开启 + 全勾，且每次给独立数组", () => {
     const preference = defaultWritingGoalPreference();
     expect(preference).toEqual({ goal: GOAL, enabled: true, writingDays: [0, 1, 2, 3, 4, 5, 6] });
     preference.writingDays.push(9);
@@ -70,6 +91,17 @@ describe("解析持久化偏好（归一入口）", () => {
         parseWritingGoalPreference(JSON.stringify({ goal, enabled: true, writingDays: [] })),
       ).toEqual(fallback());
     }
+  });
+
+  it("goal 越界 / 小数 → 夹到范围内并取整", () => {
+    expect(
+      parseWritingGoalPreference(
+        JSON.stringify({ goal: WRITING_GOAL_MAX + 1, enabled: true, writingDays: [] }),
+      ),
+    ).toEqual({ goal: WRITING_GOAL_MAX, enabled: true, writingDays: [] });
+    expect(
+      parseWritingGoalPreference(JSON.stringify({ goal: 750.6, enabled: true, writingDays: [] })),
+    ).toEqual({ goal: 751, enabled: true, writingDays: [] });
   });
 
   it("非法 / 越界 / 重复的周序号 → 缺省", () => {

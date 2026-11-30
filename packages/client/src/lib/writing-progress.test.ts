@@ -3,7 +3,7 @@
 // 覆盖：节流窗口边界（从未因保存刷新 / 窗口内 / 恰到窗口）与文案派生（达标 / 未达标 / 目标关闭 / 无数据）。
 import { describe, expect, it } from "vitest";
 import type { WritingStatsRes } from "@whispering233/ai-editor-shared";
-import { defaultWritingGoalPreference, WRITING_GOAL_PRESETS } from "./writing-goal";
+import { defaultWritingGoalPreference } from "./writing-goal";
 import {
   shouldRefreshProgress,
   WRITING_PROGRESS_REFRESH_MS,
@@ -68,9 +68,9 @@ describe("元信息行文案", () => {
   });
 
   it("数字走 formatChars（千分位），目标与字数同源格式化", () => {
-    const goal = WRITING_GOAL_PRESETS[WRITING_GOAL_PRESETS.length - 1];
+    const goal = 1000; // 自定义目标值（档位表已移除）
     const meta = writingProgressMeta(stats([{ date: TODAY, chars: 1234 }]), preference({ goal }));
-    // goal 末档 = 1000（`WRITING_HEAT_THRESHOLDS` 末项），字面量断言千分位（不依赖 ICU）
+    // 字面量断言千分位（不依赖 ICU）
     expect(meta?.text).toBe("今日 1,234 / 1,000 字 · 连续 1 天");
   });
 

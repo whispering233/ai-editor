@@ -42,11 +42,12 @@ describe("今日目标卡 · 开启态", () => {
     expect(html).toContain('aria-label="每日目标"');
   });
 
-  it("两个控件：档位 Segmented（档位常量取值）+ 写作日 Checkbox.Group", () => {
+  it("两个控件：目标输入框 + 写作日 Checkbox.Group", () => {
     storeGoal({ goal: 500, enabled: true, writingDays: [0, 1, 2, 3, 4, 5, 6] });
     const html = renderCard();
-    expect(html).toContain("500 字"); // 档位选项标签
-    expect(html).toContain("1000 字");
+    expect(html).toContain('aria-label="每日目标字数"');
+    expect(html).toContain("每日目标");
+    expect(html).not.toContain("ant-segmented"); // 不再有档位表
     expect(html).toContain("周一");
     expect(html).toContain("周日");
     expect(html).toContain("未勾的日子不计入连续天数");
