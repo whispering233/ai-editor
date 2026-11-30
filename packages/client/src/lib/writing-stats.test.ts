@@ -11,6 +11,7 @@ import {
   dayLabel,
   daysInMonth,
   formatChars,
+  GOAL_CARD_TWO_COLUMN_MIN_WIDTH,
   heatmapWeeks,
   heatmapWindow,
   lastNDays,
@@ -216,5 +217,16 @@ describe("页面容器查询阈值与类字面量同值（阈值单源）", () =
     const source = readFileSync(new URL("../pages/WritingStats.tsx", import.meta.url), "utf8");
     expect(source).toContain("@container");
     expect(source).toContain(`@min-[${STATS_TWO_COLUMN_MIN_WIDTH}px]`);
+  });
+
+  it("goal-card.tsx：@container 与两栏类不同元素（容器不能查询自己）", () => {
+    const source = readFileSync(
+      new URL("../components/stats/goal-card.tsx", import.meta.url),
+      "utf8",
+    );
+    expect(source).toContain("@container");
+    expect(source).toContain(`@min-[${GOAL_CARD_TWO_COLUMN_MIN_WIDTH}px]`);
+    const containerTag = source.match(/<div[^>]*@container[^>]*>/)?.[0] ?? "";
+    expect(containerTag).not.toContain("@min-");
   });
 });

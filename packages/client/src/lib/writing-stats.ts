@@ -29,6 +29,9 @@ export type WritingHeatLevel = (typeof WRITING_HEAT_LEVELS)[number];
 /** 宽中栏阈值（px）：≥ 此宽度「月历 320 + 趋势」并排；类字面量 `@min-[<该值>px]` 在页面里 */
 export const STATS_TWO_COLUMN_MIN_WIDTH = 720;
 
+/** 今日目标卡内部两栏阈值（px）：≥ 此宽度网格 + 控件并排；比页面级阈值低（卡体内容宽 = 页面内容宽 - 卡内距） */
+export const GOAL_CARD_TWO_COLUMN_MIN_WIDTH = 600;
+
 /** 趋势范围（顺序 = Segmented 顺序；`month` = 近 12 个月合计柱） */
 export const WRITING_TREND_RANGES = [
   { key: "7", label: "近7天", days: 7 },

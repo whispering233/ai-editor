@@ -4,21 +4,10 @@
 
 ## 当前
 
-### T02 统计页今日目标 10×10 网格
-- **目标**：`#/stats` 的「今日目标」卡用 10×10 = 100 格展示今日完成度；已填格数 = `goalGridFilled`（floor、封顶 100），已填格 `heat-3`、空格 `bg-accent`；宽屏两栏、窄屏堆叠；超额仍满格，文字行显示 `goalPercent` 与 `+N 字`。
-- **改动范围**：`packages/client/src/lib/writing-goal.ts`（`GOAL_GRID_SIZE` / `GOAL_GRID_CELLS` / `goalPercent` / `goalGridFilled`）、`packages/client/src/lib/writing-stats.ts`（新增 `GOAL_CARD_TWO_COLUMN_MIN_WIDTH`，不复用页面级 `STATS_TWO_COLUMN_MIN_WIDTH`）、`packages/client/src/lib/writing-goal.test.ts`、`packages/client/src/lib/writing-stats.test.ts`（源码守卫：`goal-card.tsx` 含 `@container` 与同值类字面量，且 `@container` 开标签不含 `@min-[`）、新建 `packages/client/src/components/stats/goal-grid.tsx`、新建 `packages/client/src/components/stats/goal-grid.test.tsx`、`packages/client/src/components/stats/goal-card.tsx`（横条 → 网格；主体挂 `@container`，两栏类挂子元素；同步头注释；两栏）、`packages/client/src/components/stats/goal-card.test.tsx`；`docs/ui/DESIGN.md`、`docs/api/130-api-writing-stats.md`、`AGENTS.md`、`CHANGELOG.md`；不改服务端 / 数据库。
-- **依赖**：无。
-- **验收**：
-  1. 单测覆盖 0% / 50% / 100% / 120% 超额 / 目标非法；SSR 断言 100 格、已填格数、`role="img"` + `aria-label`、无 `ant-progress`、横条 `width:100%` 已消失、`@container` 与 `GOAL_CARD_TWO_COLUMN_MIN_WIDTH` 类字面量同值，且带 `@container` 的开标签不含 `@min-[`（结构断言，防同元素错挂）。
-  2. `pnpm --filter @whispering233/ai-editor-client test`、`pnpm typecheck`、`pnpm lint` 全绿。
-  3. `pnpm -r build` 后 ui-verifier 在 1440 与 320 宽各核 2 条：两栏 / 堆叠；0 / 50% / 100% / 超额四态格数与颜色；窄端随卡片压缩、无横向滚动。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` §Colors「码字热力色」/ §码字统计页「今日目标」/「布局」、`docs/api/130-api-writing-stats.md`「客户端派生」/「进度网格」。
-
 ### T03 悬浮面板今日目标网格与数据刷新
 - **目标**：悬浮面板顶部显示「今日目标」10×10 网格 + `今日 N / M 字 · P%`，下方保留「本次」四项；只在可见且目标开启时读 `GET /writing-stats`，打开面板 + 章节保存后按节流窗口刷新；失败 / 未加载 / 目标关闭时整块不渲染；统计页改目标或关目标后，常驻面板的文字与格数同步变化。
 - **改动范围**：`packages/client/src/components/stats/stats-hud.tsx`（标题、两节、网格、数据接线、位置收敛依赖；拆 `StatsHudView` 以便 SSR）、`packages/client/src/hooks/use-writing-progress.ts`（支持 `projectId` 变化重拉；`enabled` 含 `visible && 目标开启 && 非专注 && 小说工作区`；同步文件头注释：三个消费点 / 无定时器）、`packages/client/src/hooks/use-writing-goal.ts`（模块级订阅：写回通知同 tab 其他实例，写前读最新值避免互相覆盖）、`packages/client/src/stores/writing-session.ts`（`saveVersion` / `recordSave`）、`packages/client/src/pages/Writing.tsx`（`onSaved` 调 `recordSave`）、`packages/client/src/components/stats/stats-hud.test.tsx`、`packages/client/src/stores/writing-session.test.ts`；`docs/ui/DESIGN.md`、`docs/api/130-api-writing-stats.md`、`AGENTS.md`、`CHANGELOG.md`；不改服务端端点 / 数据库。
-- **依赖**：T02。
+- **依赖**：无。
 - **验收**：
   1. 单测：`recordSave` 递增 / 换书归零；SSR 断言「码字统计」+「今日目标」「本次」两节 + 四项指标；目标数据为 null 时不渲染「今日目标」；网格存在时已填格数与文字同源。
   2. `pnpm --filter @whispering233/ai-editor-client test`、`pnpm typecheck`、`pnpm lint` 全绿。

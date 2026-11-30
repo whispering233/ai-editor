@@ -6,6 +6,10 @@ import {
   clampWritingGoal,
   currentStreak,
   DEFAULT_WRITING_GOAL,
+  GOAL_GRID_CELLS,
+  GOAL_GRID_SIZE,
+  goalGridFilled,
+  goalPercent,
   defaultWritingGoalPreference,
   goalProgress,
   isValidWritingGoal,
@@ -121,6 +125,29 @@ describe("解析持久化偏好（归一入口）", () => {
     expect(
       parseWritingGoalPreference(JSON.stringify({ goal: 300, enabled: true, writingDays: [5, 0] })),
     ).toEqual({ goal: 300, enabled: true, writingDays: [0, 5] });
+  });
+});
+
+describe("今日目标网格", () => {
+  it("格数 = 10×10；百分比 floor、可 > 100", () => {
+    expect(GOAL_GRID_CELLS).toBe(GOAL_GRID_SIZE * GOAL_GRID_SIZE);
+    expect(goalPercent(0, 500)).toBe(0);
+    expect(goalPercent(250, 500)).toBe(50);
+    expect(goalPercent(250.9, 500)).toBe(50);
+    expect(goalPercent(500, 500)).toBe(100);
+    expect(goalPercent(600, 500)).toBe(120);
+    expect(goalPercent(1, 0)).toBe(0);
+  });
+
+  it("已填格数 floor、封顶；非法目标 / 非正字数 → 0", () => {
+    expect(goalGridFilled(0, 500)).toBe(0);
+    expect(goalGridFilled(4, 500)).toBe(0);
+    expect(goalGridFilled(5, 500)).toBe(1);
+    expect(goalGridFilled(250, 500)).toBe(50);
+    expect(goalGridFilled(500, 500)).toBe(GOAL_GRID_CELLS);
+    expect(goalGridFilled(600, 500)).toBe(GOAL_GRID_CELLS);
+    expect(goalGridFilled(100, 0)).toBe(0);
+    expect(goalGridFilled(-1, 500)).toBe(0);
   });
 });
 

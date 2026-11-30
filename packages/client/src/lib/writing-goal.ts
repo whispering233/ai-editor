@@ -26,6 +26,10 @@ export const WRITING_GOAL_MAX = 100_000;
 /** 输入框步进（只影响微调按钮；手输不受限） */
 export const WRITING_GOAL_STEP = 100;
 
+/** 今日目标网格：10×10 = 100 格（格数单源；组件不得写 100） */
+export const GOAL_GRID_SIZE = 10;
+export const GOAL_GRID_CELLS = GOAL_GRID_SIZE * GOAL_GRID_SIZE;
+
 /** 合法 = 范围内的整数（UI 与写入口共用这一份判定） */
 export function isValidWritingGoal(value: number): boolean {
   return Number.isInteger(value) && value >= WRITING_GOAL_MIN && value <= WRITING_GOAL_MAX;
@@ -108,6 +112,18 @@ export interface GoalProgress {
   /** 当日字数（`days` 无该日 = 0） */
   chars: number;
   reached: boolean;
+}
+
+/** 今日目标百分比（floor，可 > 100；目标 / 字数非法 → 0） */
+export function goalPercent(chars: number, goal: number): number {
+  if (!Number.isFinite(chars) || !Number.isFinite(goal) || goal <= 0 || chars <= 0) return 0;
+  return Math.floor((chars / goal) * 100);
+}
+
+/** 今日目标已填格数（floor、封顶 `GOAL_GRID_CELLS`；目标 / 字数非法 → 0） */
+export function goalGridFilled(chars: number, goal: number): number {
+  if (!Number.isFinite(chars) || !Number.isFinite(goal) || goal <= 0 || chars <= 0) return 0;
+  return Math.min(GOAL_GRID_CELLS, Math.floor((chars / goal) * GOAL_GRID_CELLS));
 }
 
 /** 今日进度：当日字数与是否达标（`days` 只含正增量 ⇒ 删除不扣减，不另加判定） */
