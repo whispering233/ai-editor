@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 版本同步脚本（E6）：一键同步 5 个发布包 + 根 + client 的 version 字段。
+// 版本同步脚本（E6）：一键同步 5 个发布包 + 根 + client + desktop 的 version 字段。
 //
 // 用法：
 //   node scripts/sync-version.mjs 0.2.0          # 同步全部包版本为 0.2.0

@@ -1,5 +1,5 @@
-// 当日码字悬浮面板的位置持久化（`localStorage` `ai-editor:stats-panel`，只存位置、不存数字；
-// 契约 = DESIGN.md「当日码字悬浮面板」/ config.md 的 key 清单）。
+// 当日码字悬浮面板的本机偏好：位置 `ai-editor:stats-panel` + 开关 `ai-editor:stats-hud`
+// （只存展示偏好、不存数字；契约 = DESIGN.md「当日码字悬浮面板」/ config.md 的 key 清单）。
 // 坐标 = 中栏宿主矩形内的 `left/top`（宿主 = MainPanel 的 `<main>`，position: relative）。
 export const STATS_PANEL_STORAGE_KEY = "ai-editor:stats-panel";
 /** 面板宽度（px；与组件上的 `w-60` 同值） */

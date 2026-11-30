@@ -63,7 +63,7 @@ describe("今日目标卡 · 开启态", () => {
     expect(html).toContain("周一");
     expect(html).toContain("周日");
     expect(html).toContain("未勾的日子不计入连续天数");
-    expect(html).not.toContain("ant-progress"); // 自绘进度条，不引 antd Progress
+    expect(html).not.toContain("ant-progress"); // 自绘进度网格，不引 antd Progress
   });
 
   it("今日 0 字照常渲染 0 进度，不打 EmptyState", () => {

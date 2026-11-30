@@ -1,4 +1,4 @@
-// 当日码字悬浮面板（`stats-hud`；DESIGN.md「当日码字悬浮面板」/ config.md `ai-editor:stats-panel`）。
+// 当日码字悬浮面板（`stats-hud`；DESIGN.md「当日码字悬浮面板」/ config.md `ai-editor:stats-panel`、`ai-editor:stats-hud`）。
 //
 // 宿主 = MainPanel 的 `<main>`：本组件是**绝对定位直接子元素**（`absolute inset-0`），不能放进
 // `overflow-y-auto` 内容区（否则随正文滚动）。入口固定在中栏右下「问 AI」正上方（z 20 < AI 的 30）。
@@ -8,7 +8,7 @@
 //
 // 数字：本次四项来自 `stores/writing-session` 内存态（不落库 / 不发请求）；「今日目标」读既有
 // `GET /writing-stats`（该端点的第三个消费点，仅可见 + 目标开启时拉取；打开面板 + 章节保存后
-// 按 `WRITING_PROGRESS_REFRESH_MS` 节流，无定时器）。只有面板**位置**持久化（lib/stats-hud）。
+// 按 `WRITING_PROGRESS_REFRESH_MS` 节流，无定时器）。面板**位置**与开关偏好分别持久化（lib/stats-hud）。
 import {
   useEffect,
   useLayoutEffect,
