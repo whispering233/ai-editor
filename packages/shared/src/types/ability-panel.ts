@@ -1,5 +1,5 @@
 // 能力面板（character.data.ability_panel）数据类型
-// 结构契约见 docs/db/schema.md「人物 data 分层」；解析/枚举/派生纯函数见 utils/ability-panel.ts。
+// 结构契约见 docs/db/10-db-novel.md「人物 data 分层」；解析/枚举/派生纯函数见 utils/ability-panel.ts。
 //
 // 不变式（单一来源，调用方不得各写一套拼写）：
 // - **分支 ⇔ `children` 为非空数组**：有 children = 分支（**不可赋值**）；无 children = 叶子（**可赋值**）

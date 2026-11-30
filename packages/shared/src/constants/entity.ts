@@ -64,7 +64,7 @@ export type RelationTypeGroup = "character" | "structure" | "anchor" | "hook" | 
  * 新增预定义类型必须补属性，否则编译失败。
  * `symmetric` 仅对称类型（语义对等，展示层合并 + 冲突检测把单向存在报为缺口）标注——
  * 未标注即有向；自定义类型一律有向。
- * `endpoints` = 端点适用性的成对声明，逐条对齐 `docs/db/schema.md`「预定义关系类型表」的
+ * `endpoints` = 端点适用性的成对声明，逐条对齐 `docs/db/10-db-novel.md`「预定义关系类型表」的
  * 「端点」列；**缺省 = 通配**（举证不足的类型不写）。只收窄 UI 选单与 AI 工具白名单，
  * 服务端不新增校验。
  */
@@ -138,7 +138,7 @@ export const DEFAULT_ENTITY_LIST_LIMIT = 50;
 
 /**
  * 角色优先级档（character 专属，**有序**）：作者视角的档位分类。
- * **单一定义**（`docs/db/schema.md`「人物 data 分层」）——档位取值、顺序、中文标签只在此处出现：
+ * **单一定义**（`docs/db/10-db-novel.md`「人物 data 分层」）——档位取值、顺序、中文标签只在此处出现：
  * UI 下拉、AI 工具说明、列表 `sort=priority` 的 rank 一律由此派生，禁止手抄第二份表。
  * 数组顺序 = 排序 rank（主角在前）。**未分级 = 键缺失 / `null` / 未知值**，不是第五档。
  */

@@ -123,7 +123,7 @@ export type ApiError = z.infer<typeof apiErrorSchema>;
 
 /**
  * character 专属字段（**不可变**：role/description；**可变**：alias/gender/age/race/motivation/personality[]/ability_panel；
- * custom_fields）——分层与不变式见 `docs/db/schema.md`「人物 data 分层」。
+ * custom_fields）——分层与不变式见 `docs/db/10-db-novel.md`「人物 data 分层」。
  * 注意：data 嵌套对象内部字段原样透传（snake_case，如 custom_fields），顶层字段才是 camelCase
  *
  * **2026-09 修订**：`status` 彻底移除（旧残留由 `.passthrough()` 容错，不再解析/展示）；
@@ -145,7 +145,7 @@ export const characterDataSchema = z
     motivation: z.string().optional(),
     ability_panel: z.unknown().optional(), // 能力面板树（宽校验；解析见 shared parseAbilityPanel）
     custom_fields: z.record(z.string(), z.unknown()).optional(),
-    priority: z.enum(CHARACTER_PRIORITIES).nullable().optional(), // 角色优先级档（null = 未分级；见 docs/db/schema.md）
+    priority: z.enum(CHARACTER_PRIORITIES).nullable().optional(), // 角色优先级档（null = 未分级；见 docs/db/10-db-novel.md）
   })
   .passthrough(); // 允许未知字段（创作工具，用户自定义字段自由）
 
@@ -202,7 +202,7 @@ export const timepointDataSchema = z.object({}).passthrough();
  *
  * **content 只是端点对外的字段名**（2026-09 reference 特例）：真相存 `document_records`
  * （`owner_kind='reference'`，见 docs/api/30-api-entity.md「reference 特例」），entities.data 里
- * **不落** content——服务端路由层把请求里的 data.content 拆出、详情响应里再装回（存储形态见 docs/db/schema.md）。
+ * **不落** content——服务端路由层把请求里的 data.content 拆出、详情响应里再装回（存储形态见 docs/db/10-db-novel.md）。
  * `kind` / `file_name` / `file_mtime` / `source` **已废弃**（旧值不读、不迁移；`.passthrough()` 容错存量残留）。 */
 export const referenceDataSchema = z
   .object({
@@ -1027,7 +1027,7 @@ export type ManuscriptRestoreReq = z.infer<typeof manuscriptRestoreReqSchema>;
 // ============ writing-stats 端点（「码字统计（按天）」，docs/api/130-api-writing-stats.md） ============
 //
 // 小说工作区专属**只读**端点：数据来源 = `PUT /manuscript/:chapterNodeId` 的正文字数正增量，
-// 表与不变式见 docs/db/schema.md「writing_stats_daily」。无查询参数、无分页、无写 / 删 / 重算端点；
+// 表与不变式见 docs/db/10-db-novel.md「writing_stats_daily」。无查询参数、无分页、无写 / 删 / 重算端点；
 // `today` 与 `days[].date` 都是**服务端本地日** YYYY-MM-DD（客户端只展示，不自行生成日键）。
 
 // GET /api/v1/writing-stats（当前小说的全部按天统计行）

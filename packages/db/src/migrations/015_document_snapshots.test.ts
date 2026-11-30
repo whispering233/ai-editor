@@ -15,7 +15,7 @@ import { readOutlineFile, writeOutlineFile } from "../storage/outline.js";
 
 const T1 = "2026-11-01T10:00:00Z";
 
-/** 015 建出的表列名与列序（DDL / CREATE_TABLES_SQL / docs/db/schema.md 逐字同形） */
+/** 015 建出的表列名与列序（DDL / CREATE_TABLES_SQL 逐字同形） */
 const SNAPSHOT_COLUMNS = ["seq", "owner_kind", "owner_id", "content", "char_count", "created_at"];
 
 /** 表结构快照（独立比对用，不经 drizzle 声明层） */

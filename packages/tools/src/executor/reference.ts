@@ -9,7 +9,7 @@
 // - 真相 = `document_records.content`：按行拆为**段落块**（shared `plainTextToParagraphBlocks`
 //   ——每行一个 paragraph；不引 @blocknote，服务端不解析块语义，也不做 markdown 转换，
 //   作者在编辑器里自行排版）
-// - `content_text` = **由块内容重算**（shared `blocksToPlainMd`）——对齐 docs/db/schema.md
+// - `content_text` = **由块内容重算**（shared `blocksToPlainMd`）——对齐 docs/db/10-db-novel.md
 //   「投影单一写入人」：投影只能从真相派生，提交的纯文本不得直接当投影落库
 //   （提交文本的单换行 ≠ 投影的块间空行，直落会让工具读到的文本与编辑器所见不一致）
 // - 同一事务写入：实体行与文档行要么都在，要么都不在

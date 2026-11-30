@@ -22,7 +22,7 @@
 
 **timepoint 实体（G2）**：`data` 空（`{}`），`name` = 时间标签文本（可重命名）。
 
-- **排序（双独立线性序，G2）**：`GET /api/v1/entity/event` 按 `sort_order` 升序（事件全局线性序，拖拽为权威，组内排序键）；`GET /api/v1/entity/timepoint` 按 `sort_order` 升序（时间点全局线性序，拖拽为权威，组间顺序）。`sort_order` 持久化于 data.db `entities.sort_order` 列（各类型内线性，见 `../db/schema.md`），其余实体类型无该语义。
+- **排序（双独立线性序，G2）**：`GET /api/v1/entity/event` 按 `sort_order` 升序（事件全局线性序，拖拽为权威，组内排序键）；`GET /api/v1/entity/timepoint` 按 `sort_order` 升序（时间点全局线性序，拖拽为权威，组间顺序）。`sort_order` 持久化于 data.db `entities.sort_order` 列（各类型内线性，见 `../db/10-db-novel.md`），其余实体类型无该语义。
 
 ### GET /api/v1/entity/:type
 
@@ -39,7 +39,7 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
   limit?: number;       // 每页条数，缺省/上限 = shared `DEFAULT_ENTITY_LIST_LIMIT` / `MAX_ENTITY_LIST_LIMIT`
   sort?: "name" | "created_at" | "updated_at" | "priority";
   // priority（2026-09）：**角色优先级档**（档位升序：主角 → 龙套；未分级沉底；同级 updated_at 降序 → id 升序）。
-  //   档位取值/顺序/中文标签单一定义 = shared 常量（见 ../db/schema.md「人物 data 分层」）；
+  //   档位取值/顺序/中文标签单一定义 = shared 常量（见 ../db/10-db-novel.md「人物 data 分层」）；
   //   **固定升序——order 参数不参与**（同 event/timepoint 先例）；
   //   该档仅 character 有语义：其余类型全部无 priority ⇒ 退化为「最近更新降序」
   order?: "asc" | "desc";
@@ -148,7 +148,7 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
 //            （2026-09：description 必填（**仅前端校验** + AI 工具约定；**校验落地 = 前端人物表单**，
 //             服务端不硬校验，保护提案/旧数据/备份导入三条路径）；status 已移除；abilities 经 007 迁为 ability_panel；
 //             priority = 角色优先级档（shared 常量枚举，缺省 = 未分级；清除 = `null`）；
-//             分层与面板结构见 ../db/schema.md「人物 data 分层」）
+//             分层与面板结构见 ../db/10-db-novel.md「人物 data 分层」）
 // setting:   { description?, tags?: string[], rules?: string[], custom_fields? }（category/parent_id 已废弃，由 passthrough 容错）
 // location:  { type?, parent_id?, description?, custom_fields? }
 // hook:      { status?, category?, expected_payoff?, payoff_timing?, half_life?, is_core?, notes?, expected_resolve_node_id? }
@@ -233,7 +233,7 @@ id: string;
 >
 > | 载体 | 未写过 | 写过空文档（`content: "[]"`） |
 > | :--- | :--- | :--- |
-> | 参考资料详情 | `data` 无 `content` 键（`data` 是稀疏对象，见 `../db/schema.md`） | `data.content = "[]"` |
+> | 参考资料详情 | `data` 无 `content` 键（`data` 是稀疏对象，见 `../db/10-db-novel.md`） | `data.content = "[]"` |
 > | 章正文 `GET /manuscript/:id` | `content: ""`（固定字段，用空串表达） | `content: "[]"` |
 > | 两者列表 | 无 content 摘要（空投影不占位） | 同左 |
 >

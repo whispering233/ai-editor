@@ -83,7 +83,7 @@
 - **工具返回值的 ack/details 信封**：AUTO 工具默认 `content = stringify(result)` / `details = result` **恒等**，拆分责任在 **agent 适配层**（`toPiTool` 认 `ToolAckResult` + `isToolAckResult`），不在 tools 包。要「content 只给一句话、全量走 details」就用这个信封，**不要**在 tools 里拼字符串去骗适配层。
 - 一次性会话落 `<项目根>/sessions/deduction/`：pi 的会话发现只读该目录下一层 `*.jsonl`（`listSessionsFromDir` 不递归）⇒ 自动不进聊天面板列表，不需过滤字段、也不需用完即删。
 - **前缀稳定性是成本约束**：同一模型的 `system prompt + tools 声明` 必须逐字节可复现（工具顺序固定、提示词不含日期/随机量），由装配快照测试守——一处漂移就是每轮缓存 miss。
-- 契约见 `docs/design/70-deduction.md` / `docs/api/140-api-deduction.md` / `docs/db/schema.md`「剧情推演三表」/ `docs/ui/DESIGN.md` `deduction-page`。
+- 契约见 `docs/design/70-deduction.md` / `docs/api/140-api-deduction.md` / `docs/db/30-db-deduction.md`「剧情推演三表」/ `docs/ui/DESIGN.md` `deduction-page`。
 
 ### 云端存档
 

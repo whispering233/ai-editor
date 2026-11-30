@@ -1,7 +1,7 @@
 // 写作页「回填本章摘要」的领域口径（章摘要回填闭环 C2）——**消息文案 + 按钮可点性的唯一定义处**。
 //
 // 契约：`docs/ui/DESIGN.md` `writing-page`「页头『回填本章摘要』」；提案侧工具见 `docs/api/tool-calling.md`
-// （`propose_update_outline_node`），字段见 `docs/db/schema.md` / `docs/design/10-data-model.md`（章
+// （`propose_update_outline_node`），字段见 `docs/db/40-db-files.md` / `docs/design/10-data-model.md` §8（章
 // `data.result_summary`，由 C1 提供，本卡不改）。
 //
 // 链路 = 照练习页「让 AI 点评」的既有姿势（`pages/PracticeDetail.tsx`）：发一条**真实的用户消息**

@@ -7,7 +7,7 @@
 // 2. **单项目单在途流 + 会话级在途登记**：CHAT_BUSY / SESSION_BUSY 两个 409 的判定依据。
 //
 // 路径安全：session_id → 文件路径只经 agent 包的磁盘发现（SessionManager.list）映射，
-// 客户端传入值**永不参与路径拼接**（docs/db/schema.md「本仓依赖的契约面」）。
+// 客户端传入值**永不参与路径拼接**（docs/db/40-db-files.md「sessions/」）。
 
 import {
   createProjectRuntime,

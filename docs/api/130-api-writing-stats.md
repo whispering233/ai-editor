@@ -1,6 +1,6 @@
 # 码字统计（按天）
 
-> 小说工作区专属的**只读**统计端点。数据来源 = `PUT /api/v1/manuscript/:chapterNodeId` 的正文字数正增量（见 [110-api-manuscript.md](./110-api-manuscript.md)）；表与不变式见 [`../db/schema.md`](../db/schema.md)「writing_stats_daily」。
+> 小说工作区专属的**只读**统计端点。数据来源 = `PUT /api/v1/manuscript/:chapterNodeId` 的正文字数正增量（见 [110-api-manuscript.md](./110-api-manuscript.md)）；表与不变式见 [`../db/10-db-novel.md`](../db/10-db-novel.md)「writing_stats_daily」。
 > 公共约定/命名/响应结构见 [api-public.md](./api-public.md)，错误码见 [error-code.md](./error-code.md)；
 > 请求/响应 schema 单一来源：`@whispering233/ai-editor-shared` `types/api.ts`；接口索引见 [00-api-index.md](./00-api-index.md)。
 

@@ -69,7 +69,7 @@ describe("normalizeRelationType（归一）", () => {
   });
 });
 
-// 端点适用性矩阵：声明源 = docs/db/schema.md「预定义关系类型表」的「端点」列
+// 端点适用性矩阵：声明源 = docs/db/10-db-novel.md「预定义关系类型表」的「端点」列
 const character: RelationEndpointRef = { type: "character" };
 const location: RelationEndpointRef = { type: "location" };
 const setting: RelationEndpointRef = { type: "setting" };

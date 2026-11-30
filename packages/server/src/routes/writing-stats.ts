@@ -1,6 +1,6 @@
 // 码字统计路由（stats-1）：GET /api/v1/writing-stats（小说工作区专属**只读**端点）
 //
-// 契约单一来源：docs/api/130-api-writing-stats.md；表与不变式见 docs/db/schema.md「writing_stats_daily」。
+// 契约单一来源：docs/api/130-api-writing-stats.md；表与不变式见 docs/db/10-db-novel.md「writing_stats_daily」。
 // 口径：
 // - `today` / `days[].date` = 服务端本地日（`local-date.ts`，写/读共用）；客户端不提交日期
 // - `totalChars` / `totalDays` 由行集派生（不另建月表/年表）；`days` 只含有正增量的日期、按日升序

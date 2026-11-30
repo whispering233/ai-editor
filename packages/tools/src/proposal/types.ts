@@ -176,7 +176,7 @@ export function requireOutlineNode(ctx: ToolContext, nodeId: string): OutlineFil
 /**
  * 按 id 取**章**节点（存在且未软删 + `type === "chapter"`）；否则抛错。
  * **锚点仅章**：伏笔锚点（卡片 1.3：埋设 / 推进 / 回收）与变更记录锚点（卡片 1.5）
- * 一律为章——卷太粗、场景太碎（见 `docs/db/schema.md` 关系类型表、
+ * 一律为章——卷太粗、场景太碎（见 `docs/db/10-db-novel.md` 预定义关系类型表、
  * `docs/design/10-data-model.md` §14.7）。
  * 与 REST 创建路径（`server/src/routes/relation.ts` / `server/src/routes/delta.ts` 校验）同口径；
  * **executor 直写 db 绕过 REST 校验**，故提案层与 executor 层都调本函数（双管）。

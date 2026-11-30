@@ -111,7 +111,7 @@ export function rethrowGuardingDanglingProject(err: unknown): never {
  * data.db 打开 + schema 版本对齐的**唯一管道**（卡 2.8 收敛）：
  * 开机路径（detectProject）与显式 `POST /project/open` 共用，避免两条路径语义漂移。
  *
- * 语义（`docs/db/schema.md`「schema 版本与迁移」三态分流）：
+ * 语义（`docs/design/10-data-model.md` §7 三态分流）：
  * - `user_version === SCHEMA_VERSION` → 原连接返回（rebuilt=false）；
  * - 旧版本**有迁移路径** → 前向迁移（迁移前自动快照 `data.db.v{n}.{时间戳}.bak`）；
  * - 旧版本**无迁移路径** → 删库重建兜底（备份 `data.db.v{n}.bak` + outline 重置）；

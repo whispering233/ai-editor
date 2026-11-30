@@ -1,6 +1,6 @@
 # 剧情推演（140）
 
-> 设计语义与不变式见 [`../design/70-deduction.md`](../design/70-deduction.md)；表结构见 [`../db/schema.md`](../db/schema.md)「剧情推演三表」；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `deduction-page`。
+> 设计语义与不变式见 [`../design/70-deduction.md`](../design/70-deduction.md)；表结构见 [`../db/30-db-deduction.md`](../db/30-db-deduction.md)「剧情推演三表」；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `deduction-page`。
 > 公共约定 / 错误包裹见 [api-public.md](./api-public.md)，错误码见 [error-code.md](./error-code.md)。请求 / 响应 schema 单一来源 = `@whispering233/ai-editor-shared` `types/api.ts`。
 
 推演只在**小说工作区**（`kind = "novel"`）可用：整组路由挂 `requireKind("novel")`，handler 内另有一处 `assertWorkspaceKind` 兜底（与练习端点同款）。

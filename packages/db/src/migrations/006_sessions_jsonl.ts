@@ -1,6 +1,6 @@
 // 迁移 006：对话历史出库——`chat_messages` 表导出为 `sessions/<session_id>.jsonl` 后 DROP
 //
-// 背景：对话历史从 data.db 迁到项目目录（一 session 一 JSONL，契约见 docs/db/schema.md）。
+// 背景：对话历史从 data.db 迁到项目目录（一 session 一 JSONL，契约见 docs/db/40-db-files.md）。
 // 好处：会话随书目录走（备份/导入/改名/移动天然携带）、追加写可读可 diff、思维链等扩展纯追加。
 //
 // 安全性/幂等性：

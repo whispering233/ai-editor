@@ -1,6 +1,6 @@
 // 迁移 015：新增 document_snapshots 章正文历史快照表（2026-11）
 //
-// 语义与不变式见 `docs/db/schema.md`「document_snapshots」、端点为 `docs/api/110-api-manuscript.md`
+// 语义与不变式见 `docs/db/10-db-novel.md`「document_snapshots」、端点为 `docs/api/110-api-manuscript.md`
 // 「章级历史」：保存时把被覆盖的旧内容压一份用于误操作找回；`seq` 自增主键是唯一排序键
 // （同秒多次保存也稳定），`char_count` 只记字数（不存 content_text，恢复时由服务端重算）。
 // 上限（单章份数 + 全书字数预算）与节流间隔是 shared 常量，由写入 / 裁剪侧执行。

@@ -4,7 +4,7 @@
 
 ## 阅读顺序
 
-`docs/design/00-master-design.md`（产品定位与设计原则）→ `docs/design/architecture.md`（技术栈 / 分包与依赖方向 / pi 嵌入形态）→ 详细设计（`10-data-model.md` → `20-context.md` → `30-agent-loop.md`；按改动面再读 `40-cloud-sync.md` / `50-desktop.md` / `60-practice.md` / `70-deduction.md`）→ `docs/api/`（先 `00-api-index.md` + `api-public.md`）与 `docs/db/schema.md`（字段 / 端点「是什么」）→ 前端改动必读 `docs/ui/DESIGN.md`（视觉与布局唯一契约：改样式先改它）。
+`docs/design/00-master-design.md`（产品定位与设计原则）→ `docs/design/architecture.md`（技术栈 / 分包与依赖方向 / pi 嵌入形态）→ 详细设计（`10-data-model.md` → `20-context.md` → `30-agent-loop.md`；按改动面再读 `40-cloud-sync.md` / `50-desktop.md` / `60-practice.md` / `70-deduction.md`）→ `docs/api/`（先 `00-api-index.md` + `api-public.md`）与 `docs/db/`（先 `00-db-index.md`；字段与文件格式「是什么」）→ 前端改动必读 `docs/ui/DESIGN.md`（视觉与布局唯一契约：改样式先改它）。
 
 ## 设计（`docs/design/`）
 
@@ -53,7 +53,11 @@
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `docs/db/schema.md` | 表结构、outline.json / project.json 契约、自动备份目录命名 |
+| `docs/db/00-db-index.md` | 数据模型索引：事实源、12 表清单、全局字段约定、表级关系 |
+| `docs/db/10-db-novel.md` | 小说六表（`entities` / `relation_records` / `delta_records` / `document_records` / `document_snapshots` / `writing_stats_daily`） |
+| `docs/db/20-db-practice.md` | 练习三表 |
+| `docs/db/30-db-deduction.md` | 剧情推演三表 |
+| `docs/db/40-db-files.md` | 文件型契约：存储布局、`outline.json`、`project.json`、`AGENTS.md`、`sessions/`、`.backups/` |
 | `docs/ui/DESIGN.md` | 视觉与布局唯一契约：色 / 字号 / 圆角 / 间距、三栏与页头结构、antd token 登记表与守卫 |
 
 ## 调研（`docs/research/`）

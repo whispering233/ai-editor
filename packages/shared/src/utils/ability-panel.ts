@@ -1,7 +1,7 @@
 // 能力面板（character.data.ability_panel）纯函数库（卡片 2.5）
 //
 // 职责：结构防御解析 / 顶层分组名 / 叶子路径枚举 / 模板派生深拷贝 / 值类型判定。
-// 契约：docs/db/schema.md「人物 data 分层」（结构不变式）、docs/design/10-data-model.md §14
+// 契约：docs/db/10-db-novel.md「人物 data 分层」（结构不变式）、docs/design/10-data-model.md §14
 //（结构人工编辑、只有已存在叶子可被 Delta 改、模板派生 = 结构快照深拷贝）。
 //
 // 消费方：db 列表摘要与统计（2.1/2.2）、变更记录的叶子字段路径、人物页 panel-tree（批次 3）、
@@ -11,9 +11,9 @@
 // 坏 JSON 不能打挂 computeState 或列表接口（同 custom_fields 的宽松先例）。
 // **读端自动规范化（幂等）**：`panelLeafPaths` / `panelTopLevelNames` / `cloneAbilityPanel`
 // 接受 `unknown`（raw JSON 可直接传入）并在内部先过 `parseAbilityPanel`——消费方不得假定
-// `data.ability_panel` 是规范形状（见 docs/db/schema.md「人物 data 分层」宽校验段）。
+// `data.ability_panel` 是规范形状（见 docs/db/10-db-novel.md「人物 data 分层」宽校验段）。
 //
-// 路径解析口径（docs/db/schema.md「面板路径解析口径」）：点分路径的**数组段按同层 `name` 匹配、
+// 路径解析口径（docs/design/10-data-model.md §4「面板路径解析口径」）：点分路径的**数组段按同层 `name` 匹配、
 // 取先序第一个**；名字含 `.` 或同层重名属**已知歧义**（解析侧不拒绝，UI 结构编辑给防呆提示）；
 // 路径前缀由 `abilityPanelFieldPath` 统一拼接，消费方禁止手拼。
 
@@ -29,7 +29,7 @@ export const ABILITY_PANEL_DATA_KEY = "ability_panel";
  * Delta 字段路径拼接：`ability_panel.<叶子点分路径>`（如 `ability_panel.火系.等级`）。
  *
  * 接受 `panelLeafPaths` 的产物（叶子对象）或其 `path` 字符串——**消费方不得手拼 `ability_panel.` 前缀**
- * （前缀拼写漂移会让 Delta 路径静默失效，见 docs/db/schema.md「面板路径解析口径」）。
+ * （前缀拼写漂移会让 Delta 路径静默失效，见 docs/design/10-data-model.md §4「面板路径解析口径」）。
  */
 export function abilityPanelFieldPath(pathOrLeaf: string | AbilityPanelLeaf): string {
   const path = typeof pathOrLeaf === "string" ? pathOrLeaf : pathOrLeaf.path;

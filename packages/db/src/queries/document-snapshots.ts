@@ -1,6 +1,6 @@
 // @whispering233/ai-editor-db 章正文历史快照读写（document_snapshots，2026-11）
 //
-// 语义与不变式见 `docs/db/schema.md`「document_snapshots」、端点见 `docs/api/110-api-manuscript.md`「章级历史」：
+// 语义与不变式见 `docs/db/10-db-novel.md`「document_snapshots」、端点见 `docs/api/110-api-manuscript.md`「章级历史」：
 // - 快照记**被覆盖的旧内容**：保存钩子把 `document_records` 里的旧 content 压一份；当前内容不进历史
 // - **唯一排序键 = `seq`**（自增主键）：同秒多次保存也稳定，不靠 `created_at`
 // - 只存 content + char_count（不存 content_text——恢复时由服务端用 shared 派生重算）

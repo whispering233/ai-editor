@@ -1,5 +1,5 @@
 // 关系 metadata 归一测试（单一实现：POST / PUT / propose_add_relation 共用）
-// 口径：docs/db/schema.md「关系说明」——label / description 各自 trim、空串删键、非字符串丢弃，
+// 口径：docs/db/10-db-novel.md「关系说明」——label / description 各自 trim、空串删键、非字符串丢弃，
 // 其余键原样保留。
 import { describe, expect, it } from "vitest";
 import { normalizeRelationMetadata } from "./relation-metadata.js";

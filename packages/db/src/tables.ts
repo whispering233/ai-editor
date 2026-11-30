@@ -8,7 +8,7 @@
 // - JSON 列（data/changes/metadata，及推演三表的 anchor/params/candidates/chapters）一律 **text 模式**，
 // 不用 drizzle `mode:'json'`——drizzle 的 json mode 对坏 JSON 直接 JSON.parse 抛错，
 // 会打挂整表查询；防御在 queries 的行映射层（entity.ts parseDataColumn）。
-// - 对话历史**不在库内**（项目目录 `sessions/*.jsonl`，见 sessions.ts / docs/db/schema.md）。
+// - 对话历史**不在库内**（项目目录 `sessions/*.jsonl`，见 sessions.ts / docs/db/40-db-files.md）。
 // - 标识符由 drizzle escapeName 双引号包裹输出（`"order"` 关键字列安全，无需特殊转义）。
 // - CHECK 约束与部分索引两处都声明（drizzle 侧供对齐核对；真实建表以 DDL 常量为准）。
 
@@ -157,7 +157,7 @@ export const writingStatsDaily = sqliteTable(
 
 /**
  * document_snapshots：章正文历史快照（2026-11）——保存时把**被覆盖的旧内容**压一份，用于误操作找回。
- * 语义与不变式见 `docs/db/schema.md`「document_snapshots」：只存 content + char_count
+ * 语义与不变式见 `docs/db/10-db-novel.md`「document_snapshots」：只存 content + char_count
  * （不存 content_text，恢复时由服务端用 shared 派生重算）；`seq` 自增主键是唯一排序键
  * （同秒多次保存也稳定）；无软删——裁剪与章 purge 都是物理删。
  */

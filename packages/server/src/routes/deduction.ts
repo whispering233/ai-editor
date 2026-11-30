@@ -2,7 +2,7 @@
 //
 // 契约：`docs/api/140-api-deduction.md`（六个端点的 Req/Res 字段与语义）、
 // `docs/api/error-code.md`（四个推演错误码 + `OUTLINE_NODE_NOT_FOUND` / `VALIDATION_ERROR` / `KIND_MISMATCH`）；
-// 设计与不变式见 `docs/design/70-deduction.md`、表结构见 `docs/db/schema.md`「剧情推演三表」。
+// 设计与不变式见 `docs/design/70-deduction.md`、表结构见 `docs/db/30-db-deduction.md`「剧情推演三表」。
 //
 // 分工（**库读写唯一入口 = db 包 `queries/deduction.ts`，本层不碰表**）：
 // - 请求 schema 单一来源 = shared `types/deduction.ts`；响应 schema 是类型契约，**响应一律过 `okParsed` 自检**

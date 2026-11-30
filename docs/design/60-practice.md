@@ -1,6 +1,6 @@
 # 作家文风练习详细设计（2026-10 改版）
 
-> **本文档职责**：回答「练什么、一个工作区等于什么、预置素材从哪来、数据长什么样、AI 能做什么不能做什么、点评怎么产出与回溯、上下文注入了什么」。工作区抽象见 `00-master-design.md` 与 `architecture.md`；表字段见 `../db/schema.md`；端点见 `../api/120-api-practice.md`；工具见 `../api/tool-calling.md`；页面视觉见 `../ui/DESIGN.md`。
+> **本文档职责**：回答「练什么、一个工作区等于什么、预置素材从哪来、数据长什么样、AI 能做什么不能做什么、点评怎么产出与回溯、上下文注入了什么」。工作区抽象见 `00-master-design.md` 与 `architecture.md`；表字段见 `../db/20-db-practice.md`；端点见 `../api/120-api-practice.md`；工具见 `../api/tool-calling.md`；页面视觉见 `../ui/DESIGN.md`。
 
 ## 1. 定位与边界
 
@@ -79,7 +79,7 @@
 | 自由练习篇 | `practice_free_pieces` | 题目（`topic`，空串 = 待出题）+ 写作要求（`brief`，空串 = 无）+ 题目来源（`topic_source`）+ `draft` + `feedback` |
 | 风格说明素材包 | `practice_style_packs` | 用户对某作家的风格说明覆盖（`author_id` 主键 + `content`） |
 
-字段契约（含长度上限常量）见 `../db/schema.md`；删除 = **物理删**（练习数据无回收站：回收站是小说语义，联动大纲节点与实体）。
+字段契约（含长度上限常量）见 `../db/20-db-practice.md`；删除 = **物理删**（练习数据无回收站：回收站是小说语义，联动大纲节点与实体）。
 
 **不改的三条硬不变式**：范文快照不可变；用户稿唯一写入口 = `PUT /practice/samples/:id` / `PUT /practice/free/:id`（AI 工具面无写稿工具）；`feedback` 只由提交工具写。
 

@@ -1,7 +1,7 @@
 # 小说分析（纯本地文本统计）
 
 > **本文档职责**：回答「小说分析是什么、统计口径怎么定、哪些边界不可越」——文本源、分词与词表、三个视图的排序口径、常量单源、实测与已知边界。
-> 端点契约见 [`../api/150-api-analysis.md`](../api/150-api-analysis.md)；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `text-analysis-page`；调研依据与来源见 [`../research/10-novel-analysis.md`](../research/10-novel-analysis.md)；正文存储见 [`../db/schema.md`](../db/schema.md)「document_records」。
+> 端点契约见 [`../api/150-api-analysis.md`](../api/150-api-analysis.md)；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `text-analysis-page`；调研依据与来源见 [`../research/10-novel-analysis.md`](../research/10-novel-analysis.md)；正文存储见 [`../db/10-db-novel.md`](../db/10-db-novel.md)「document_records」。
 
 ## 1. 定位与边界
 

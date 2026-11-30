@@ -77,7 +77,7 @@ import {
 /** 心跳间隔（15-30s 随机；测试经 deps.heartbeat 覆盖为毫秒级） */
 export const DEFAULT_HEARTBEAT_MS = { minMs: 15_000, maxMs: 30_000 } as const;
 
-/** 会话列表 lastMessage 截断长度（与历史口径一致，见 docs/db/schema.md） */
+/** 会话列表 lastMessage 截断长度（与历史口径一致，见 docs/api/80-api-chat.md） */
 export const SESSION_LAST_MESSAGE_MAX_LEN = 50;
 
 /** 工具结果截断标记（agent 包 runtime/tool-result.ts 的同款文案；用于 TOOL_RESULT_TOO_LARGE 日志） */

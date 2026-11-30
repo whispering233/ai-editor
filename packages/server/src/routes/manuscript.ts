@@ -1,7 +1,7 @@
 // 章正文路由（卡 12.4 + 章级历史）：GET/PUT /api/v1/manuscript/:chapterNodeId、
 // GET .../snapshots、GET .../snapshots/:seq、POST .../restore
 //
-// 契约单一来源：docs/api/110-api-manuscript.md；表与派生口径见 docs/db/schema.md
+// 契约单一来源：docs/api/110-api-manuscript.md；表与派生口径见 docs/db/10-db-novel.md
 // 「document_records」与「document_snapshots」。
 // 口径：
 // - **仅 chapter**——卷/场景 → 400 VALIDATION_ERROR（与 current_position / Delta 锚点 / 伏笔锚点同宽）；

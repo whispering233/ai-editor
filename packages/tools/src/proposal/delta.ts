@@ -19,7 +19,7 @@
 // - **character 不可变字段（卡片 5.2）**：目标为 character 时，changes 不得包含
 // `role`/`description`（与前端字段下拉白名单同源）——二者是列表摘要与 AI 检索的依据，
 // 允许 Delta 改会与 `entities.name`/摘要读取面产生“同一人物两个值”（见
-// `docs/db/schema.md`「人物 data 分层」/`docs/design/10-data-model.md` §14 不变式 1）
+// `docs/db/10-db-novel.md`「人物 data 分层」/`docs/design/10-data-model.md` §14 不变式 1）
 // - **character 已移除字段（卡片 5.4 / 5.5）**：`status`/`abilities` 已从 schema 移除（status 无展示面、
 // abilities 经 007 迁为 `ability_panel`）——允许写入只是脏键残留；白名单单一事实源 = shared
 // `constants/delta.ts` 的 `REMOVED_CHARACTER_FIELDS`（提案层与 executor 同源，见下）

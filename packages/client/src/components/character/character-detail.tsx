@@ -7,7 +7,7 @@
 //   `docs/design/10-data-model.md` §14：不变式 1（不可变字段不参与 Delta、人工可编辑）、
 //   不变式 2（不可变字段两视图必然相同）、不变式 3（**只有「人物档案」可编辑**、
 //   「阅读进度」= `computeState(at_node = current_position)`、**只读**）；
-//   `docs/db/schema.md`「人物 data 分层」（字段归属 + `description` 必填仅前端校验）。
+//   `docs/db/10-db-novel.md`「人物 data 分层」（字段归属 + `description` 必填仅前端校验）。
 // 页头：复用 `PageHeader` 壳（标题 + 保存/移入回收站 + 元信息行）；**取消**元信息行「变更记录 N 条」按钮
 //   （入口被 tab 2 吸收——状态预览不再需要手动展开）。
 // 只读语义：阅读进度 tab **不渲染输入控件与面板工具条**（字段值 = 纯文本、面板 = 名称+值行）——

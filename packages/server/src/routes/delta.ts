@@ -45,7 +45,7 @@ function assertOutlineNode(project: ProjectContext, nodeId: string): OutlineFile
 
 /**
  * 变更记录锚点层级校验（卡片 1.2 收紧）：触发节点只能是**章**——卷太粗、场景太碎，
- * 一章一个状态变化点才是叙事粒度（见 `docs/db/schema.md` delta_records 节「锚点仅章」
+ * 一章一个状态变化点才是叙事粒度（见 `docs/design/10-data-model.md` §4「锚点仅章」
  * 与 `docs/design/10-data-model.md` §14.7）。
  * **只限写入侧**：`/delta/compute` 的 `at_node_id` 不限层级（「第 3 章第 2 场时他什么状态」
  * 是合法查询）。与 S13.3 target_type 白名单同模式：shared schema 不动、路由层 400；

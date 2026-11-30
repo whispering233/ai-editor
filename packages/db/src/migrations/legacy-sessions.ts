@@ -1,7 +1,7 @@
 // 旧会话格式（v1 扁平 JSONL）导出辅助 —— **仅服务已发布的迁移 006**（对话历史出库）。
 //
 // 为什么留在这里而不是 db 的公开出口：新会话格式（pi session v3）的读写全部归 pi
-// `SessionManager`（见 docs/db/schema.md「sessions/*.jsonl」），本仓生产链路**不再读写**
+// `SessionManager`（见 docs/db/40-db-files.md「sessions/」），本仓生产链路**不再读写**
 // 旧格式；只有迁移 006 需要把 `chat_messages` 表按旧格式落盘一次（已发布迁移不可改语义）。
 //
 // 因此：本模块不进 db 包入口导出、不提供读接口（读断言由测试自行用 node:fs 完成）。

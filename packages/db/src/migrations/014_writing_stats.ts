@@ -1,6 +1,6 @@
 // 迁移 014：新增 writing_stats_daily 码字日统计表（2026-11）
 //
-// 语义与不变式见 `docs/db/schema.md`「writing_stats_daily」、端点见 `docs/api/130-api-writing-stats.md`：
+// 语义与不变式见 `docs/db/10-db-novel.md`「writing_stats_daily」、端点见 `docs/api/130-api-writing-stats.md`：
 // 按作品、按天累计正文**新增正字数**（只加不扣），`chars > 0` 是表级 CHECK，空日不建行；
 // 无外键 / 无软删 / 无索引（主键即日期）。
 //
@@ -12,7 +12,7 @@
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";
 
-/** v14 码字日统计表 DDL（列序与 CREATE_TABLES_SQL / docs/db/schema.md 逐字同形） */
+/** v14 码字日统计表 DDL（列序与 CREATE_TABLES_SQL 逐字同形） */
 const WRITING_STATS_DDL = `
 CREATE TABLE IF NOT EXISTS writing_stats_daily (
   stat_date  TEXT PRIMARY KEY,   -- 服务端本地日 YYYY-MM-DD（不带时区）

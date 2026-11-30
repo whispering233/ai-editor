@@ -3,7 +3,7 @@
 //
 // 练习工作区（`kind = "practice"`，一位预置作家 = 一个工作区）专属数据：
 // **库写入唯一入口 = 本模块**（禁止绕过直接写表）。语义与不变式见 `docs/design/60-practice.md` §5、
-// 字段契约见 `docs/db/schema.md`「练习三表」、响应形状见 `docs/api/120-api-practice.md`。
+// 字段契约见 `docs/db/20-db-practice.md`、响应形状见 `docs/api/120-api-practice.md`。
 //
 // 口径（与文档逐条对应）：
 // - **物理删**：练习数据无回收站（无 deleted_at）；删除幂等（不存在 → null / false，不抛错）

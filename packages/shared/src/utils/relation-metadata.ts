@@ -1,5 +1,5 @@
 // 关系 metadata 归一的**单一实现**（POST / PUT / propose_add_relation 共用；
-// 口径见 docs/db/schema.md「关系说明」）。放 utils 而非 types/api.ts：后者含 zod 运行时，
+// 口径见 docs/db/10-db-novel.md「关系说明」）。放 utils 而非 types/api.ts：后者含 zod 运行时，
 // 根入口不得导出（zod 不进 client 包）；api.ts 的关系 schema 段再导出本模块。
 
 /** 关系 metadata 约定字段（`label` = 画布连线短标签，`description` = 长说明） */

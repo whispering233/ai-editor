@@ -1,6 +1,6 @@
 // pi 运行时：项目会话文件的读写与投影（server 只经本模块接触会话存储）
 //
-// 为什么收在这里：会话文件是 pi `SessionManager` 的所有物（v3 树状 JSONL，见 docs/db/schema.md），
+// 为什么收在这里：会话文件是 pi `SessionManager` 的所有物（v3 树状 JSONL，见 docs/db/40-db-files.md），
 // 读条目 / 开管理器 / 投影消息形态的实现细节都属「pi 集成」——server 包只拿投影后的结果，
 // 不 import pi（依赖方向：server → agent，pi 只在 agent 里）。
 //

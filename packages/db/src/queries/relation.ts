@@ -1,6 +1,6 @@
 // @whispering233/ai-editor-db 关系管理（S3.2）：查询（k 跳遍历）/ 创建（判重）/ 物理删除
 //
-// 关系端点（对齐 `docs/api/40-api-relation.md`）、关系表（定义见 `docs/db/schema.md`）、
+// 关系端点（对齐 `docs/api/40-api-relation.md`）、关系表（定义见 `docs/db/10-db-novel.md`）、
 // 关系可见性联动端点状态：任一端点软删即不可见；手动删关系 = 物理删（`plot_edge` 剧情连线同规则）。
 //
 // 可见性过滤实现：

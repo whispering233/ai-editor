@@ -5,7 +5,7 @@
 //   `tabs`（页内 tab、不进 URL）；
 //   `docs/design/10-data-model.md` §14：不变式 1（不可变字段不参与 Delta，人工可编辑）、
 //   不变式 2（两视图里不可变字段必然相同）、不变式 3（**只有「人物档案」可编辑**）；
-//   `docs/db/schema.md`「人物 data 分层」（字段归属）与 `description` 必填（**仅前端校验**）。
+//   `docs/db/10-db-novel.md`「人物 data 分层」（字段归属）与 `description` 必填（**仅前端校验**）。
 // 本模块只做判据与取值整形——不碰 DOM、不发请求（仓内无 jsdom，纯函数便于单测）。
 
 import { IMMUTABLE_FIELDS } from "@whispering233/ai-editor-shared";
@@ -102,7 +102,7 @@ export interface CharacterBasicsErrors {
 }
 
 /**
- * 必填判据（**仅前端**，服务端不硬校验——见 `docs/db/schema.md`）：`trim` 后非空即通过。
+ * 必填判据（**仅前端**，服务端不硬校验——见 `docs/db/10-db-novel.md`）：`trim` 后非空即通过。
  * `name` 一并校验：姓名入力在档案网格首位（`entities.name`），空名会被服务端 400 拦下，
  * 这里提前拦截以避免无效往返。
  */

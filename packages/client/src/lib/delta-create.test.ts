@@ -41,7 +41,7 @@ describe("entityDeltaFieldOptions（字段名 = shared ENTITY_DATA_SCHEMAS keys�
       "personality",
       "motivation",
     ]);
- // 2026-09（卡片 2.1）：不可变字段不参与 Delta（docs/db/schema.md「人物 data 分层」）
+ // 2026-09（卡片 2.1）：不可变字段不参与 Delta（docs/db/10-db-novel.md「人物 data 分层」）
     expect(opts.some((o) => o.key === "role" || o.key === "description")).toBe(false);
     expect(opts.some((o) => o.key === "ability_panel")).toBe(false); // 面板叶子走嵌套路径，整树不进下拉
     expect(opts.some((o) => o.key === "status" || o.key === "abilities")).toBe(false); // 已移除

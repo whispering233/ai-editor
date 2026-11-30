@@ -103,7 +103,7 @@ chapterNodeId: string;
 - 统计行随 `data.db` 进入备份 / 导出 / 云端 / 恢复 / 导入；恢复旧包会把统计一并回退。
 ### 章级历史（快照 + 恢复）
 
-保存正文时**服务端自动**把「被覆盖的旧内容」压一份快照（用于误操作找回），客户端保存后无需任何额外调用；历史随 `data.db` 进备份 / 云端 / 导入导出。表与不变式见 [`../db/schema.md`](../db/schema.md)「document_snapshots」。
+保存正文时**服务端自动**把「被覆盖的旧内容」压一份快照（用于误操作找回），客户端保存后无需任何额外调用；历史随 `data.db` 进备份 / 云端 / 导入导出。表与不变式见 [`../db/10-db-novel.md`](../db/10-db-novel.md)「document_snapshots」。
 
 - **三个数值的单一定义** = shared `constants/snapshot.ts`：`CHAPTER_SNAPSHOT_MIN_INTERVAL_MS`（同一章两份快照的最小间隔）/ `MAX_SNAPSHOTS_PER_DOCUMENT`（单章份数上限）/ `SNAPSHOT_BUDGET_MULTIPLIER`（全书预算 = 该书正文总量 × 该倍数）。节流、去重与裁剪**全在服务端**（同一份 `data.db` 跨标签页天然一致）。
 - **节流**：距该章最新一份快照不足最小间隔 → 本次保存不压快照。

@@ -1,7 +1,7 @@
 # 剧情推演（`deduction`）
 
 > **本文档职责**：回答「剧情推演是什么、为什么这么切、哪些不变式不可违背」——概念边界、三层数据的语义、生成链路与成本口径、提升语义的约束与理由。
-> 端点契约见 [`../api/140-api-deduction.md`](../api/140-api-deduction.md)；表结构见 [`../db/schema.md`](../db/schema.md)「剧情推演三表」；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `deduction-page`；推演节点标记本身见 [`10-data-model.md`](./10-data-model.md) §15。
+> 端点契约见 [`../api/140-api-deduction.md`](../api/140-api-deduction.md)；表结构见 [`../db/30-db-deduction.md`](../db/30-db-deduction.md)「剧情推演三表」；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `deduction-page`；推演节点标记本身见 [`10-data-model.md`](./10-data-model.md) §15。
 
 ## 1. 定位与边界
 

@@ -1,7 +1,7 @@
 # Agent 循环与提案详细设计
 
 > **本文档职责**：回答「对话链路怎么跑、失败与压缩归谁管、写操作怎么防脏写入、断连怎么取消」——循环内核、提案生命周期、SSE 取消/心跳、会话重建的约束与理由。
-> 事件契约见 `docs/api/80-api-chat.md`；工具契约见 `docs/api/tool-calling.md`；提示词与预算见 `20-context.md`；会话文件格式见 `docs/db/schema.md`。
+> 事件契约见 `docs/api/80-api-chat.md`；工具契约见 `docs/api/tool-calling.md`；提示词与预算见 `20-context.md`；会话文件格式见 `docs/db/40-db-files.md`。
 
 ## 1. 循环内核（pi `AgentSession`）
 

@@ -23,7 +23,7 @@ const LEGACY_TABLES = ["practice_targets", "practice_samples"] as const;
 /** v12 的旧索引（013 的 `DROP INDEX IF EXISTS` 目标） */
 const LEGACY_SAMPLE_INDEX = "idx_practice_samples_target";
 
-/** 013 建出的三表列名与列序（DDL / CREATE_TABLES_SQL / docs/db/schema.md 逐字同形） */
+/** 013 建出的三表列名与列序（DDL / CREATE_TABLES_SQL 逐字同形） */
 const PRACTICE_COLUMNS: Record<(typeof PRACTICE_TABLES)[number], string[]> = {
   practice_samples: ["id", "work_id", "excerpt_label", "text", "draft", "feedback", "created_at", "updated_at"],
   practice_free_pieces: ["id", "topic", "brief", "topic_source", "draft", "feedback", "created_at", "updated_at"],

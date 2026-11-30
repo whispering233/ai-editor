@@ -3,7 +3,7 @@
 // 用途：writeBackup 生成文件名时顺便算出「这份备份里有多少东西」，让用户在文件管理器 /
 // 云盘网页里一眼看出备份内容的规模（契约见 `docs/api/20-api-backup.md`「设备与统计」）。
 //
-// 口径（与 `docs/db/schema.md`、`docs/api/20-api-backup.md` 逐字一致）：
+// 口径（与 `docs/api/20-api-backup.md` 逐字一致）：
 // - 人物 / 设定 = entities 表 type 匹配且 `deleted_at IS NULL` 的行数（**不含回收站**）
 // - 章 = outline.json 中 `type === "chapter"` 且未软删的节点数（严格三层：章挂卷下，场景不计数；
 //   2026-09 前允许存量根级章——计数逻辑不区分父层级，历史数据一并计入）

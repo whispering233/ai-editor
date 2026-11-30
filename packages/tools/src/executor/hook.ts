@@ -20,7 +20,7 @@
 // 与 `update` 的「data = 初始值」前提互斥（CAS 的 from 重放时必然对不上 → 每次查询假 conflicts）；
 // set 语义与落地方式自洽，from→to 的叙事留在 description（proposal.args.description，
 // delta_records.description NOT NULL）。契约：docs/design/10-data-model.md §4
-// 「物化事实字段不用 CAS」、docs/db/schema.md（状态机字段用 set）。
+// 「物化事实字段不用 CAS」。
 // **已知边界**：at_node 落在首次转移之前时返回最新值（基座即 data，接受该近似）。
 // 终态守卫：resolved/abandoned 为生命周期终态，终态伏笔不可再推进/回收/废弃。
 //

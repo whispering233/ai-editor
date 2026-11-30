@@ -1,6 +1,6 @@
 // 能力面板树变换纯函数（卡片 3.4）
 //
-// 契约：`docs/db/schema.md`「`ability_panel` 能力面板结构」/「面板路径解析口径」、
+// 契约：`docs/db/10-db-novel.md`「人物 data 分层」/ `docs/design/10-data-model.md` §4「面板路径解析口径」、
 // `docs/design/10-data-model.md` §14 不变式 4/5/6（结构人工编辑不产生 Delta、叶子值 string|number、
 // 模板派生 = 结构快照深拷贝）。
 //
@@ -167,7 +167,7 @@ export function movePanelNode(
 /**
  * 内联警告表（`panelPathKey(索引路径) → 文案`；无问题的节点不出现在表里）。
  *
- * 两类**允许但提示**的问题（“不静默改写用户数据，由 UI 防呆”——`docs/db/schema.md` 解析口径）：
+ * 两类**允许但提示**的问题（“不静默改写用户数据，由 UI 防呆”——`docs/design/10-data-model.md` §4 解析口径）：
  * - 名字含 `.` → 变更记录的点分路径无法命中该节点
  * - 同层重名 → 变更记录只命中先序第一个同名节点
  */

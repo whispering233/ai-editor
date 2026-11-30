@@ -1,6 +1,6 @@
 // 块文档（块编辑器原生块数组）纯函数（卡片 12.3）
 //
-// 契约：docs/db/schema.md「document_records — 块文档表」、docs/api/110-api-manuscript.md。
+// 契约：docs/db/10-db-novel.md「document_records」、docs/api/110-api-manuscript.md。
 // 真相 = `content`（块数组 JSON 字符串），派生 = `content_text`（服务端从 `content` 重算的
 // 轻量 md 投影，供 AI 读取/列表摘要/搜索/字数）。
 // **投影派生必须容错**：未知块跳过、结构错乱跳过、整体 try/catch 兜底——派生失败不得阻断保存。
@@ -22,7 +22,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 /**
  * 浅校验：是数组、且每项为非 null 对象。
  *
- * **不做块级 schema 校验**（块格式归编辑器所有，见 docs/db/schema.md「写入校验」）——
+ * **不做块级 schema 校验**（块格式归编辑器所有，见 docs/db/10-db-novel.md「写入校验」）——
  * 写入侧据此回 400；投影侧不依赖本函数（走 `blocksToPlainMd` 的逐块容错）。
  */
 export function isBlockArray(value: unknown): value is unknown[] {
@@ -174,7 +174,7 @@ export function blocksToPlainMd(blocks: unknown): string {
   try {
     if (Array.isArray(blocks)) walk(blocks, 0, [], chunks);
   } catch {
-    // 兜底：投影失败不得阻断保存（docs/db/schema.md「投影单一写入人」）
+    // 兜底：投影失败不得阻断保存（docs/db/10-db-novel.md「投影单一写入人」）
   }
   return chunks.join("\n\n").trim();
 }

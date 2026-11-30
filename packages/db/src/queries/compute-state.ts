@@ -17,7 +17,7 @@
 // - readFieldPath / writeFieldPath（field-path.ts）：字段路径解析（卡片 2.4）——顶层精确键优先 /
 // 点分下钻（数组段按 name 匹配）/ 中途缺失 → 未命中（交本模块标注 skipped+conflicts）
 //
-// 字段路径（2026-09，契约：docs/db/schema.md「字段路径」+「面板路径解析口径」+「解析步骤」）：
+// 字段路径（2026-09，契约：docs/design/10-data-model.md §4「字段路径」+「面板路径解析口径」+「解析步骤」）：
 // `set`/`update` 支持点分嵌套路径（如 `ability_panel.火系.等级`）；`add`/`remove` 仅顶层字段。
 // 无分隔符的字段保持历史语义（顶层键、`set` 可新建）；含 `.` 的字段逐段必须已存在，
 // 缺失或末段落在分支上 → **不抛错**，按「跳过 + skipped/conflicts 标注」处理（不静默 inert）。

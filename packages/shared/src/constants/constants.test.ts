@@ -123,7 +123,7 @@ describe("实体 / 关系常量", () => {
 
 describe("角色优先级常量（2026-09）", () => {
   it("CHARACTER_PRIORITIES 四档有序（主角 → 龙套）；标签映射一一对应且与顺序同口径", () => {
- // 顺序即排序 rank（db 的 CASE 与 UI 下拉同源）；单一定义见 `docs/db/schema.md`「人物 data 分层」
+ // 顺序即排序 rank（db 的 CASE 与 UI 下拉同源）；单一定义见 `docs/db/10-db-novel.md`「人物 data 分层」
     expect(CHARACTER_PRIORITIES).toEqual(["protagonist", "major", "minor", "extra"]);
     expect(Object.keys(CHARACTER_PRIORITY_LABELS).sort()).toEqual([...CHARACTER_PRIORITIES].sort());
     expect(CHARACTER_PRIORITIES.map((k) => CHARACTER_PRIORITY_LABELS[k])).toEqual([
@@ -156,12 +156,12 @@ describe("伏笔常量", () => {
   it("Delta 字段约束常量（卡片 5.5）：单一定义——client 下拉与 tools 写入守卫共消费", () => {
  // 事实字段（只能用 op=set）：`docs/design/10-data-model.md` §4
     expect(SET_ONLY_FIELDS).toEqual({ hook: ["status"] });
- // character 已移除字段（schema 已删，写入只会留脏键）：`docs/db/schema.md`「人物 data 分层」
+ // character 已移除字段（schema 已删，写入只会留脏键）：`docs/db/10-db-novel.md`「人物 data 分层」
     expect(REMOVED_CHARACTER_FIELDS).toEqual(["status", "abilities"]);
   });
 
   it("不可变字段白名单（卡片 5.6）：character 为 role/description/priority——单一定义供 client 与 tools 消费", () => {
- // `docs/db/schema.md`「人物 data 分层」/`docs/design/10-data-model.md` §14 不变式 1
+ // `docs/db/10-db-novel.md`「人物 data 分层」/`docs/design/10-data-model.md` §14 不变式 1
  //（client：字段下拉排除 + 基础信息区字段集；tools：`proposal/delta` 提案层守卫）
  // priority（2026-09）：作者视角档位分类，不随阅读进度变化 → 同归不可变层
     expect(IMMUTABLE_FIELDS).toEqual({ character: ["role", "description", "priority"] });
@@ -365,7 +365,7 @@ describe("工具 scope 与工作区映射（2026-10）", () => {
 });
 
 describe("文风练习上限常量（2026-10 改版）", () => {
-  it("上限值与 docs/db/schema.md / docs/api/120-api-practice.md 同值（唯一定义处）", () => {
+  it("上限值与 docs/db/20-db-practice.md / docs/api/120-api-practice.md 同值（唯一定义处）", () => {
     expect(MAX_PRACTICE_EXCERPT_LABEL_CHARS).toBe(100);
     expect(MAX_PRACTICE_SAMPLE_CHARS).toBe(100000);
     expect(MAX_PRACTICE_DRAFT_CHARS).toBe(20000);
@@ -377,7 +377,7 @@ describe("文风练习上限常量（2026-10 改版）", () => {
 });
 
 describe("章级历史快照常量（2026-11）", () => {
-  it("三个值与 docs/db/schema.md / docs/api/110-api-manuscript.md 同值（唯一定义处）", () => {
+  it("三个值与 docs/db/10-db-novel.md / docs/api/110-api-manuscript.md 同值（唯一定义处）", () => {
     expect(CHAPTER_SNAPSHOT_MIN_INTERVAL_MS).toBe(60_000);
     expect(MAX_SNAPSHOTS_PER_DOCUMENT).toBe(4);
     expect(SNAPSHOT_BUDGET_MULTIPLIER).toBe(4);
