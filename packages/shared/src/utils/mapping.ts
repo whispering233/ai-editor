@@ -268,7 +268,7 @@ export function mapProjectFileToConfig(file: ProjectFileConfig): ProjectConfig {
 }
 
 /** ProjectConfig → ProjectFileConfig（全量映射：backup_frequency_minutes / deduction_nodes 恒写入——本函数非 patch 路径，
- * 写全对象即显式；`prompt` 已废弃不再写出——新写入不再产生该字段）。
+ * 写全对象即显式；`prompt` 已移除——新写入不产生该字段）。
  * **`kind` 不在此映射**：工作区类型只在创建时显式写入，读侧兜底不回写（见 ProjectFileConfig.kind） */
 export function mapConfigToProjectFile(config: ProjectConfig): ProjectFileConfig {
   return {

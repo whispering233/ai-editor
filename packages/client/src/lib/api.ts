@@ -184,7 +184,7 @@ export function getProjectConfig(): Promise<ProjectConfig> {
 }
 
 /** PUT /api/v1/project/config 请求体（projectConfigUpdateReqSchema，snake_case；
- * `prompt` 已废弃不再接受——项目规则改由 PUT /project/agents 写入） */
+ * `prompt` 已移除（strict 拒绝）——项目规则改由 PUT /project/agents 写入） */
 export interface UpdateProjectConfigBody {
   name?: string;
   language?: ProjectLanguage;
@@ -877,7 +877,7 @@ export function listProjects(): Promise<ProjectList> {
 // ============ 项目开/建/关（S1.4；「项目管理」+ S1.2 server 路由） ============
 
 /** POST /api/v1/project/create 请求体（snake_case；config 可选；
- * `prompt` 已废弃不再接受——项目规则改由 PUT /project/agents 写入） */
+ * `prompt` 已移除（strict 拒绝）——项目规则改由 PUT /project/agents 写入） */
 export interface CreateProjectBody {
   path: string;
   config?: {

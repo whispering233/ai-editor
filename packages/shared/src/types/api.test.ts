@@ -109,7 +109,7 @@ describe("ErrorCode 完整性", () => {
 });
 
 describe("project 端点", () => {
-  it("projectConfigSchema：示例响应 parse 通过（prompt 已废弃 不再返回）", () => {
+  it("projectConfigSchema：示例响应 parse 通过（prompt 已移除，不再返回）", () => {
     const config = projectConfigSchema.parse({
       id: "proj-1",
       name: "我的小说",
@@ -1041,7 +1041,7 @@ describe("practice 端点 schema（docs/api/120-api-practice.md；2026-10 改版
   });
 });
 
-/** 构造合法 ProjectConfig 测试数据（prompt 已废弃，不再包含） */
+/** 构造合法 ProjectConfig 测试数据（prompt 已移除，不再包含） */
 function validConfig() {
   return {
     id: "proj-1",

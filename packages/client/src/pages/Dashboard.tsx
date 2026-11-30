@@ -1162,8 +1162,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               </Button>
             </div>
           </dl>
-          {/* 项目提示词展示已移除：prompt 字段废弃不再返回——项目规则唯一事实源
-              改为项目目录 AGENTS.md（设置页编辑，见 #/preferences） */}
         </SectionCard>
 
         {/* 区块 2：创作要素（四张计数卡；GET /entity/:type limit=1 取 total，并行） */}

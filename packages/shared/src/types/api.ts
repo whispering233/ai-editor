@@ -231,7 +231,7 @@ export const ENTITY_DATA_SCHEMAS = {
 // ============ project 端点（「项目管理」） ============
 
 /** ProjectConfig 响应（GET /api/v1/project/config；与 types/project.ts 的 ProjectConfig 对齐；
- * `prompt` 已废弃不再返回——项目规则唯一事实源改为项目目录） */
+ * 项目规则不在本结构里——唯一事实源 = 项目目录 AGENTS.md） */
 export const projectConfigSchema: z.ZodType<ProjectConfig> = z.object({
   id: z.string(),
   name: z.string(),
@@ -257,7 +257,7 @@ export const projectCreateReqSchema = z
         kind: workspaceKindSchema.optional(), // 工作区类型（缺省 novel）；落 project.json，决定目录约定之外的工具集/提示词/导航
         author_id: z.string().optional(), // **仅 kind = "practice"**：预置作家 id（shared AUTHOR_CATALOG 的键）——
  //  novel 传入 / 值不在预置清单 → 400 VALIDATION_ERROR（成员校验在路由层，见 docs/api/10-api-project.md）
- // prompt 已废弃：不再接受（strict schema 传入 → 400 VALIDATION_ERROR）；
+ // prompt 已移除：strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；
  // 项目规则改由 PUT /api/v1/project/agents 写入 
       })
       .strict()
@@ -350,7 +350,7 @@ export const projectConfigUpdateReqSchema = z
   .object({
     name: z.string().optional(),
     language: projectLanguageSchema.optional(),
- // prompt 已废弃：不再接受（strict schema 传入 → 400 VALIDATION_ERROR）；
+ // prompt 已移除：strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；
  // 项目规则改由 PUT /api/v1/project/agents 写入 
     current_position: z.string().nullable().optional(), // 须指向存在的非软删大纲节点（服务端校验）
  /**
@@ -371,7 +371,7 @@ export const projectConfigUpdateResSchema = z.object({
   updated: z.literal(true),
 });
 
-// GET /api/v1/project/agents（项目规则文件 ——唯一事实源，取代 project.json `prompt`）
+// GET /api/v1/project/agents（项目规则文件——唯一事实源）
 // 语义：无当前项目 → 409 NO_PROJECT_OPEN；文件不存在不报错（exists:false + 空串）；
 // updatedAt = 文件 mtime（ISO 8601，外部修改检测依据）；读取每次实时读文件不缓存
 export const projectAgentsGetResSchema: z.ZodType<ProjectAgents> = z.object({
