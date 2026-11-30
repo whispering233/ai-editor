@@ -28,7 +28,10 @@ function makeConfig(kind: WorkspaceKind): ProjectConfig {
 }
 
 /** SSR 预置：可见面板 + 有累计（`typingMs` = 5 分钟，速率窗口已过） */
-function render(kind: WorkspaceKind, options: { focusMode?: boolean; visible?: boolean } = {}): string {
+function render(
+  kind: WorkspaceKind,
+  options: { focusMode?: boolean; visible?: boolean; hudEnabled?: boolean } = {},
+): string {
   Object.assign(useProjectStore.getInitialState(), { config: makeConfig(kind) });
   Object.assign(useWritingSessionStore.getInitialState(), {
     projectId: `${kind}-1`,
@@ -38,6 +41,7 @@ function render(kind: WorkspaceKind, options: { focusMode?: boolean; visible?: b
     visible: options.visible ?? true,
     dismissed: true,
     hasAutoOpened: true,
+    hudEnabled: options.hudEnabled ?? true,
   });
   return renderToString(<StatsHud focusMode={options.focusMode ?? false} />).replace(
     /<!--[^>]*-->/g,
@@ -55,6 +59,7 @@ afterEach(() => {
     visible: false,
     dismissed: false,
     hasAutoOpened: false,
+    hudEnabled: true,
   });
 });
 
@@ -113,5 +118,9 @@ describe("码字悬浮面板 · 小说工作区", () => {
 
   it("专注模式不渲染", () => {
     expect(render("novel", { focusMode: true })).toBe("");
+  });
+
+  it("开关关闭时不渲染入口与面板", () => {
+    expect(render("novel", { hudEnabled: false })).toBe("");
   });
 });

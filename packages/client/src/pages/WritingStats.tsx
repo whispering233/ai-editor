@@ -9,7 +9,7 @@
 //   同值断言见 lib/writing-stats.test.ts；先例 = components/chat/session-status-bar.tsx）。
 // - 无数据 = 摘要 0 + 两个 EmptyState，不渲染空轴图；「本次会话」卡归悬浮面板，本页不画。
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Skeleton } from "antd";
+import { Alert, Button, Skeleton, Switch } from "antd";
 import type { WritingStatsRes } from "@whispering233/ai-editor-shared";
 import { ApiError, getWritingStats } from "../lib/api";
 import {
@@ -30,6 +30,7 @@ import { DailyBars } from "@/components/stats/daily-bars";
 import { YearHeatmap } from "@/components/stats/year-heatmap";
 import { GoalCard } from "@/components/stats/goal-card";
 import { useProjectStore } from "../stores/project";
+import { useWritingSessionStore } from "../stores/writing-session";
 
 /** 四张摘要卡（顺序 = DESIGN.md 摘要区顺序：「今日」读服务端 today 日键） */
 const METRIC_LABELS = ["今日", "本月", "累计", "码字天数"] as const;
@@ -39,6 +40,29 @@ function StatCard({ label, value }: { label: string; value: number }) {
     <SectionCard>
       <div className="text-xs text-muted-foreground">{label}</div>
       <div className="text-xl tabular-nums">{formatChars(value)}</div>
+    </SectionCard>
+  );
+}
+
+/** 悬浮面板开关（全局偏好；不能放进数据分支——统计失败时仍要能重新打开面板） */
+function StatsHudCard() {
+  const hudEnabled = useWritingSessionStore((s) => s.hudEnabled);
+  const setHudEnabled = useWritingSessionStore((s) => s.setHudEnabled);
+  return (
+    <SectionCard
+      title="悬浮面板"
+      action={
+        <Switch
+          size="small"
+          checked={hudEnabled}
+          onChange={setHudEnabled}
+          aria-label="码字统计悬浮面板"
+        />
+      }
+    >
+      <div className="text-xs text-muted-foreground">
+        关闭后写作页右下角的统计入口与面板一起隐藏，可在本页重新打开
+      </div>
     </SectionCard>
   );
 }
@@ -147,9 +171,15 @@ export default function WritingStats() {
       )}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {stats === null
-          ? error === null && <StatsSkeleton />
-          : cursor !== null && (
+        <div className="mb-4">
+          <StatsHudCard />
+        </div>
+        {stats === null ? (
+          <>
+            {error === null && <StatsSkeleton />}
+          </>
+        ) : (
+          cursor !== null && (
               <div className="@container flex flex-col gap-4">
                 {values !== null && (
                   <div className="grid grid-cols-2 gap-3 @min-[720px]:grid-cols-4">
@@ -196,7 +226,8 @@ export default function WritingStats() {
                   )}
                 </div>
               </div>
-            )}
+            )
+        )}
       </div>
     </section>
   );

@@ -17,6 +17,13 @@ describe("码字统计页骨架", () => {
     expect(html).toContain("按天累计新增正文字数 · 删除不扣减");
   });
 
+  it("加载态也渲染「悬浮面板」开关卡（唯一重开入口不被数据失败锁死）", () => {
+    const html = renderPage();
+    expect(html).toContain("悬浮面板");
+    expect(html).toContain('aria-label="码字统计悬浮面板"');
+    expect(html).toContain("关闭后写作页右下角的统计入口与面板一起隐藏");
+  });
+
   it("加载态 = 摘要 + 两块卡骨架（Skeleton），不渲染空图表", () => {
     const html = renderPage();
     expect(html).toContain("ant-skeleton");

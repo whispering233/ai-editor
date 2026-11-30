@@ -15,6 +15,38 @@ beforeEach(() => {
     dismissed: false,
     hasAutoOpened: false,
     saveVersion: 0,
+    hudEnabled: true,
+  });
+});
+
+describe("悬浮面板开关", () => {
+  it("关闭：收起面板、记录本次不再自动弹，recordDelta 不自动开", () => {
+    store.getState().setHudEnabled(false);
+    expect(store.getState()).toMatchObject({
+      hudEnabled: false,
+      visible: false,
+      dismissed: true,
+      hasAutoOpened: true,
+    });
+    store.getState().recordDelta("book-a", 10, 1_000);
+    expect(store.getState().visible).toBe(false);
+  });
+
+  it("重开：入口恢复、重置自动弹许可，但不立刻弹出", () => {
+    store.getState().setHudEnabled(false);
+    store.getState().setHudEnabled(true);
+    expect(store.getState()).toMatchObject({
+      hudEnabled: true,
+      visible: false,
+      dismissed: false,
+      hasAutoOpened: false,
+    });
+  });
+
+  it("换书不重置开关（全局偏好）", () => {
+    store.getState().setHudEnabled(false);
+    store.getState().syncProject("book-b");
+    expect(store.getState().hudEnabled).toBe(false);
   });
 });
 

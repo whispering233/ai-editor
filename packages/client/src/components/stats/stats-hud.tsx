@@ -45,6 +45,7 @@ export function StatsHud({ focusMode }: { focusMode: boolean }) {
   const typingMs = useWritingSessionStore((s) => s.typingMs);
   const lastEditAt = useWritingSessionStore((s) => s.lastEditAt);
   const visible = useWritingSessionStore((s) => s.visible);
+  const hudEnabled = useWritingSessionStore((s) => s.hudEnabled);
   const saveVersion = useWritingSessionStore((s) => s.saveVersion);
   const open = useWritingSessionStore((s) => s.open);
   const dismiss = useWritingSessionStore((s) => s.dismiss);
@@ -70,7 +71,8 @@ export function StatsHud({ focusMode }: { focusMode: boolean }) {
   // 今日目标：仅可见 + 目标开启 + 小说工作区时拉；打开面板由 enabled 变 true 触发首拉。
   // 注意 hooks 必须在下面的 early return 之前。
   const { stats: progressStats } = useWritingProgress({
-    enabled: visible && goalPreference.enabled && !focusMode && config?.kind === "novel",
+    enabled:
+      hudEnabled && visible && goalPreference.enabled && !focusMode && config?.kind === "novel",
     tick: statsTick,
     projectId,
   });
@@ -190,8 +192,8 @@ export function StatsHud({ focusMode }: { focusMode: boolean }) {
     }
   }
 
-  // 练习工作区 / 无项目 / 专注模式：不渲染（syncProject 仍在上面的 effect 里执行）
-  if (config === null || config.kind === "practice" || focusMode) return null;
+  // 练习工作区 / 无项目 / 专注模式 / 开关关闭：不渲染入口与面板（syncProject 仍在上面的 effect 里执行）
+  if (config === null || config.kind === "practice" || focusMode || !hudEnabled) return null;
 
   const idle = lastEditAt === null ? 0 : now - lastEditAt;
 

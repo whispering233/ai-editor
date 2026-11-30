@@ -104,3 +104,51 @@ export function writeStatsPanelPosition(position: StatsPanelPosition): void {
     // 无 localStorage / 隐私模式配额异常：仅本次运行内生效
   }
 }
+// 悬浮面板开关（DESIGN.md「码字统计页」→「悬浮面板」/「当日码字悬浮面板」）。
+// 与位置分 key：拖动只写 `stats-panel`，开关只写 `stats-hud`，两个写入点互不覆写。
+// 作用域 = 全局（面板是应用级 HUD）；缺省开，坏值 / 缺字段一律按开处理。
+export const STATS_HUD_STORAGE_KEY = "ai-editor:stats-hud";
+
+export interface StatsHudPreference {
+  enabled: boolean;
+}
+
+function defaultStatsHudPreference(): StatsHudPreference {
+  return { enabled: true };
+}
+
+/** 解析持久化开关：坏 JSON / 非对象 / `enabled` 非布尔 → 缺省开；未知键忽略 */
+export function parseStatsHudPreference(raw: string | null): StatsHudPreference {
+  if (raw === null) return defaultStatsHudPreference();
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null) return defaultStatsHudPreference();
+    const { enabled } = parsed as { enabled?: unknown };
+    return typeof enabled === "boolean" ? { enabled } : defaultStatsHudPreference();
+  } catch {
+    return defaultStatsHudPreference();
+  }
+}
+
+/** 读取开关（无 localStorage / 读取异常 → 缺省开） */
+export function readStatsHudPreference(): StatsHudPreference {
+  try {
+    return parseStatsHudPreference(
+      globalThis.localStorage?.getItem(STATS_HUD_STORAGE_KEY) ?? null,
+    );
+  } catch {
+    return defaultStatsHudPreference();
+  }
+}
+
+/** 写入开关（存储失败静默：开关丢失不影响面板可用） */
+export function writeStatsHudPreference(preference: StatsHudPreference): void {
+  try {
+    globalThis.localStorage?.setItem(
+      STATS_HUD_STORAGE_KEY,
+      JSON.stringify({ enabled: preference.enabled }),
+    );
+  } catch {
+    // 无 localStorage / 隐私模式配额异常：仅本次运行内生效
+  }
+}

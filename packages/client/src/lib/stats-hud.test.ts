@@ -5,15 +5,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clampStatsPanelPosition,
   defaultStatsPanelPosition,
+  parseStatsHudPreference,
   parseStatsPanelPosition,
+  readStatsHudPreference,
   readStatsPanelPosition,
   resolveStatsPanelPosition,
   writeStatsPanelPosition,
+  STATS_HUD_STORAGE_KEY,
   STATS_PANEL_ENTRY_BOTTOM,
   STATS_PANEL_ENTRY_INSET_END,
   STATS_PANEL_MARGIN,
   STATS_PANEL_STORAGE_KEY,
   STATS_PANEL_WIDTH,
+  writeStatsHudPreference,
 } from "./stats-hud";
 
 const size = { width: STATS_PANEL_WIDTH, height: 200 };
@@ -142,5 +146,49 @@ describe("位置读写", () => {
     });
     expect(readStatsPanelPosition()).toBeNull();
     expect(() => writeStatsPanelPosition({ left: 1, top: 2 })).not.toThrow();
+  });
+});
+describe("悬浮面板开关偏好", () => {
+  it("缺省 / 坏 JSON / 非对象 / 非布尔 → 开", () => {
+    for (const raw of [
+      null,
+      "",
+      "{坏 JSON",
+      "null",
+      "[]",
+      "42",
+      '{"enabled":"false"}',
+      '{"enabled":1}',
+    ]) {
+      expect(parseStatsHudPreference(raw)).toEqual({ enabled: true });
+    }
+  });
+
+  it("false / true 原样；未知键忽略", () => {
+    expect(parseStatsHudPreference('{"enabled":false}')).toEqual({ enabled: false });
+    expect(parseStatsHudPreference('{"enabled":true,"extra":1}')).toEqual({ enabled: true });
+  });
+
+  it("写后可读；坏值回落开；无 localStorage 静默", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    });
+    writeStatsHudPreference({ enabled: false });
+    expect(readStatsHudPreference()).toEqual({ enabled: false });
+    store.set(STATS_HUD_STORAGE_KEY, "{坏 JSON");
+    expect(readStatsHudPreference()).toEqual({ enabled: true });
+
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("denied");
+      },
+      setItem: () => {
+        throw new Error("denied");
+      },
+    });
+    expect(readStatsHudPreference()).toEqual({ enabled: true });
+    expect(() => writeStatsHudPreference({ enabled: false })).not.toThrow();
   });
 });
