@@ -4,10 +4,12 @@
 // 不进 data.db / 备份 / 导出 / 云端（口径 = docs/api/130-api-writing-stats.md「每日目标与连续天数」，
 // key 清单 = docs/design/config.md §1）。
 //
-// 本 hook 只做「读写 + 归一」：解析与缺省回落、周序号归一、目标合法性与范围常量全部在
+// 本 hook 只做「读写 + 归一 + 同 tab 通知」：解析与缺省回落、周序号归一、目标合法性与范围常量全部在
 // `lib/writing-goal.ts`，有分支的逻辑不搬到这里（本仓无 jsdom，hooks 不做组件测试）。
 // `setGoal` 只接收 `isValidWritingGoal` 为真的值：非法值直接忽略，不写回。
-import { useState } from "react";
+// 三个读取面（统计页 GoalCard / 写作页元信息行 / 常驻悬浮面板）共享同一个 localStorage key；
+// 常驻面板不会因换页重挂，所以写回必须通知同 tab 的其他实例，否则面板会一直拿挂载时的旧值。
+import { useEffect, useState } from "react";
 import {
   defaultWritingGoalPreference,
   isValidWritingGoal,
@@ -31,6 +33,20 @@ function readStored(projectId: string | null): WritingGoalPreference {
   } catch {
     return defaultWritingGoalPreference();
   }
+}
+
+/** 同 tab 的跨组件订阅（常驻悬浮面板与统计页各有一份 hook 实例） */
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function notify(): void {
+  for (const listener of listeners) listener();
 }
 
 /** 写入（配额 / 隐私模式失败静默——偏好丢失不影响功能） */
@@ -63,13 +79,24 @@ export function useWritingGoal(projectId: string | null): WritingGoalSession {
     setState({ projectId, preference: readStored(projectId) });
   }
 
-  // 归一唯一入口仍是 parseWritingGoalPreference（写回与读回同一套规则）
+  // 常驻悬浮面板不会重挂：订阅其他实例的写入，收到通知后按同一 key 重读
+  useEffect(
+    () =>
+      subscribe(() => {
+        setState({ projectId, preference: readStored(projectId) });
+      }),
+    [projectId],
+  );
+
+  // 归一唯一入口仍是 parseWritingGoalPreference（写回与读回同一套规则）；
+  // 写前读最新值，避免两个实例各自基于旧闭包互相覆盖。
   const update = (patch: Partial<WritingGoalPreference>): void => {
     const next = parseWritingGoalPreference(
-      JSON.stringify({ ...state.preference, ...patch }),
+      JSON.stringify({ ...readStored(projectId), ...patch }),
     );
     setState({ projectId, preference: next });
     writeStored(projectId, next);
+    notify();
   };
 
   return {

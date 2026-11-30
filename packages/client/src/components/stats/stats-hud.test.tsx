@@ -7,6 +7,7 @@ import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ProjectConfig, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { StatsHud } from "./stats-hud";
+import { StatsHudView } from "./stats-hud-view";
 import { useProjectStore } from "../../stores/project";
 import { useWritingSessionStore } from "../../stores/writing-session";
 
@@ -58,9 +59,12 @@ afterEach(() => {
 });
 
 describe("码字悬浮面板 · 小说工作区", () => {
-  it("标题用「本次」+ 四项指标标签", () => {
+  it("标题「码字统计」+「本次」四项指标标签（统计未加载时无今日目标节）", () => {
     const html = render("novel");
-    expect(html).toContain("码字统计 · 本次");
+    expect(html).toContain("码字统计");
+    expect(html).not.toContain("码字统计 · 本次");
+    expect(html).toContain("本次");
+    expect(html).not.toContain("今日目标");
     expect(html).toContain("本次码字");
     expect(html).toContain("码字速率（字/时）");
     expect(html).toContain("码字时间");
@@ -78,6 +82,29 @@ describe("码字悬浮面板 · 小说工作区", () => {
     const html = render("novel");
     expect(html).toContain('role="region"');
     expect(html).toContain('aria-label="码字统计"');
+  });
+
+  it("今日目标节：有读数时网格 + 文案，null 时整节不渲染", () => {
+    const renderView = (goal: { chars: number; goal: number; percent: number } | null): string =>
+      renderToString(
+        <StatsHudView
+          chars={1_234}
+          typingMs={300_000}
+          idleMs={60_000}
+          goal={goal}
+          onClose={() => {}}
+        />,
+      ).replace(/<!--[^>]*-->/g, "");
+
+    const withGoal = renderView({ chars: 250, goal: 500, percent: 50 });
+    expect(withGoal).toContain("今日目标");
+    expect(withGoal).toContain("今日 250 / 500 字 · 50%");
+    expect(withGoal.match(/data-goal-cell="filled"/g) ?? []).toHaveLength(50);
+    expect(withGoal).toContain("本次");
+
+    const withoutGoal = renderView(null);
+    expect(withoutGoal).not.toContain("今日目标");
+    expect(withoutGoal).toContain("本次");
   });
 
   it("练习工作区不渲染（追踪器仍由外壳挂载）", () => {

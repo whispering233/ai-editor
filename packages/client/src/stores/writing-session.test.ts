@@ -14,6 +14,18 @@ beforeEach(() => {
     visible: false,
     dismissed: false,
     hasAutoOpened: false,
+    saveVersion: 0,
+  });
+});
+
+describe("recordSave", () => {
+  it("每次保存递增，换书归零", () => {
+    store.getState().syncProject("book-a");
+    store.getState().recordSave();
+    store.getState().recordSave();
+    expect(store.getState().saveVersion).toBe(2);
+    store.getState().syncProject("book-b");
+    expect(store.getState().saveVersion).toBe(0);
   });
 });
 

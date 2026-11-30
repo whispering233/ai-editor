@@ -1,17 +1,19 @@
-// 写作页今日目标行的数据（`GET /writing-stats`，本页是该端点的第二个消费点）。
+// 写作页 / 悬浮面板共用的今日目标数据（`GET /writing-stats`；该端点的两个消费面）。
 //
-// 触发点只有两个（DESIGN.md `writing-page`「卷章导航栏 · 今日目标元信息行」）：进页一次 +
-// 保存成功后按 `lib/writing-progress.ts` 的节流窗口刷新。**无定时器 / 轮询 / SSE**。
-// 失败静默返回 `null`（不抛、不弹提示）：rail 是附带信息块，不拿错误条盖住卷章导航。
+// 触发点由调用方给（写作页 = 进页 + 保存后节流；悬浮面板 = 可见 + 打开 + 保存后节流）；
+// 本 hook 只负责「enabled / tick / projectId 变化时重拉」。**无定时器 / 轮询 / SSE**。
+// 失败静默返回 `null`（不抛、不弹提示）：两处都是附带信息块，不拿错误条盖住主内容。
 import { useEffect, useRef, useState } from "react";
 import type { WritingStatsRes } from "@whispering233/ai-editor-shared";
 import { getWritingStats } from "../lib/api";
 
 export interface WritingProgressOptions {
-  /** false = 目标关闭 / 未打开项目：不发请求、结果恒 `null` */
+  /** false = 目标关闭 / 未打开项目 / 面板不可见：不发请求、结果恒 `null` */
   enabled: boolean;
-  /** 页面侧 bump 即重新拉一次（节流判定在页面，见 `shouldRefreshProgress`） */
+  /** 调用方 bump 即重新拉一次（节流判定在调用方，见 `shouldRefreshProgress`） */
   tick: number;
+  /** 项目变化即重拉（悬浮面板常驻，不会因换页重挂） */
+  projectId: string | null;
 }
 
 export interface WritingProgressSession {
@@ -22,12 +24,12 @@ export interface WritingProgressSession {
 export function useWritingProgress({
   enabled,
   tick,
+  projectId,
 }: WritingProgressOptions): WritingProgressSession {
   const [stats, setStats] = useState<WritingStatsRes | null>(null);
   // 关掉 / 换触发点后丢弃在途响应（不让旧结果覆盖 `null`）
   const seqRef = useRef(0);
 
-  // 依赖里没有 `projectId`：换书只发生在书架 / 首页（导航后本页重挂），页内不会换书
   useEffect(() => {
     const seq = ++seqRef.current;
     if (!enabled) {
@@ -42,7 +44,7 @@ export function useWritingProgress({
         if (seqRef.current === seq) setStats(null);
       },
     );
-  }, [enabled, tick]);
+  }, [enabled, tick, projectId]);
 
   return { stats };
 }

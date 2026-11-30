@@ -13,8 +13,11 @@ interface WritingSessionState extends WritingSessionNumbers {
   dismissed: boolean;
   /** 本次会话是否已自动弹过（自动只弹一次） */
   hasAutoOpened: boolean;
+  /** 章节保存信号（悬浮面板据此按节流窗口重拉今日统计；内存态，不落库） */
+  saveVersion: number;
   syncProject: (projectId: string | null) => void;
   recordDelta: (projectId: string, delta: number, now: number) => void;
+  recordSave: () => void;
   open: () => void;
   dismiss: () => void;
 }
@@ -27,6 +30,7 @@ const EMPTY_SESSION = {
   visible: false,
   dismissed: false,
   hasAutoOpened: false,
+  saveVersion: 0,
 } as const;
 
 export const useWritingSessionStore = create<WritingSessionState>((set, get) => ({
@@ -61,6 +65,8 @@ export const useWritingSessionStore = create<WritingSessionState>((set, get) => 
       hasAutoOpened: (sameProject && state.hasAutoOpened) || delta > 0,
     });
   },
+
+  recordSave: () => set((state) => ({ saveVersion: state.saveVersion + 1 })),
 
   open: () => set({ visible: true }),
 

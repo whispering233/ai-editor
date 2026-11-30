@@ -24,6 +24,7 @@ import { useOutlineLoader } from "../hooks/use-outline-loader";
 import { useWritingGoal } from "../hooks/use-writing-goal";
 import { useWritingProgress } from "../hooks/use-writing-progress";
 import { useWritingRail } from "../hooks/use-writing-rail";
+import { useWritingSessionStore } from "../stores/writing-session";
 import {
   getExpectedHooks,
   getWrittenUnresolvedHooks,
@@ -127,11 +128,13 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
 
   // rail 页头的今日目标元信息行（DESIGN.md `writing-page`「卷章导航栏 · 今日目标元信息行」）
   const { preference: goalPreference } = useWritingGoal(projectId);
+  const recordSave = useWritingSessionStore((s) => s.recordSave);
   const [progressTick, setProgressTick] = useState(0);
   // 触发点只有两个：进页一次 + 保存后过节流窗口（`shouldRefreshProgress`）；目标关闭 / 无项目不发请求
   const { stats: progressStats } = useWritingProgress({
     enabled: projectId !== null && goalPreference.enabled,
     tick: progressTick,
+    projectId,
   });
   // 节流基准只记「保存触发的刷新」：进页那次请求**不占**窗口，否则进页 60s 内的保存全被吞掉
   const lastProgressRefreshAt = useRef<number | null>(null);
@@ -315,6 +318,8 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
             headerLeading={railCollapsed ? railToggle : undefined}
             headerActions={!railCollapsed ? detailToggle : undefined}
             onSaved={({ charCount, updatedAt }) => {
+              // 章节保存信号：常驻悬浮面板据此按同一节流窗口重拉今日统计
+              recordSave();
               patchChapterMetadata(chapterId, {
                 textLength: charCount,
                 documentUpdatedAt: updatedAt,
