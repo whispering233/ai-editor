@@ -6,21 +6,10 @@
 
 本批全部串行（共享 `packages/server/src/chat-context.ts` / `packages/client/src/pages/Deduction.tsx`）；无并行卡。
 
-### T02 卷末起点后端
-- **目标**：推演可以从某一卷末尾开始（空卷 = 卷首）；生成注入卷起点事实；提升追加到该卷；副大纲继承卷 + 末章。
-- **改动范围**：`packages/shared/src/types/deduction.ts`（`DeductionAnchor` 加 `volume`）、`packages/server/src/routes/deduction.ts`（创建校验）、`packages/server/src/chat-context.ts`（卷起点注入）、`packages/server/src/routes/deduction-drafts.ts`（`inherited` / `promote` 卷分支）；相关测试；不改 `data.db` schema。
-- **依赖**：无
-- **验收**：
-  1. `POST /deduction/sessions` 的 `volume` 锚点（空卷 / 非空卷）返回 200；卷不存在 / 软删 → 400 `OUTLINE_NODE_NOT_FOUND`；非卷 → 400 `VALIDATION_ERROR`。
-  2. 生成注入含「第N卷 卷首 / 卷末」；`promote` 追加到 `volume.children` 末尾；`GET /deduction/drafts/:id` 的 `inherited.kind = "outline"`、nodes = 卷 + 末章；卷锚点 draft 的 `anchor` 原样回显。
-  3. `pnpm -r build && pnpm typecheck && pnpm lint && pnpm -r test` 全绿。
-- **回滚**：`git revert <sha>`；存量 session / draft 的 `anchor` 不变；无迁移。
-- **参考**：`docs/design/70-deduction.md` §3.4 / §5.1-§5.4；`docs/api/140-api-deduction.md`「生成」/「sessions」/「drafts」/`promote`；`docs/db/30-db-deduction.md`。
-
 ### T03 零大纲空态与新建推演弹窗（含 P0 死路）
 - **目标**：没有卷时不再出现「新建推演」死路；弹窗支持章之后 / 卷末，空书可一键建第 1 卷；页头显示卷起点；章分支不列根级章。
 - **改动范围**：`packages/client/src/pages/Deduction.tsx`、`packages/client/src/lib/deduction-path.ts`（卷锚点文案）、`packages/client/src/lib/deduction-draft.ts`（卷锚点继承文案判据）、`packages/client/src/lib/outline-tree.ts`（卷选项派生）、`packages/client/src/components/deduction/**`、相关测试；不改服务端。
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. 空书进入推演页显示 onboarding（建第 1 卷 CTA；讨论入口由 T05 接线）；建卷后创建推演成功，页头显示「起点 · 第 1 卷 卷首」；不再出现「请选择起点章」死路。
   2. 有卷的书：弹窗两种起点；章分支只列属于卷的可见章；卷分支显示卷首 / 卷末；根级章不出现；卷锚点的副大纲页头显示「继承自主大纲 · 到『卷名』」，不显示「上游副大纲」。
@@ -31,7 +20,7 @@
 ### T04 故事前提参数
 - **目标**：空卷第 1 卷根轮可填写故事前提，前提随轮落档并注入；未填时不能生成；重跑根轮不丢前提。
 - **改动范围**：`packages/shared/src/constants/deduction.ts`（`MAX_DEDUCTION_PREMISE_CHARS` / `DEDUCTION_OPENING_CHAPTER_COUNT`）、`packages/shared/src/types/deduction.ts`（`premise`）、`packages/server/src/chat-context.ts`（参数注入）、`packages/client/src/components/deduction/deduction-params-dialog.tsx`、`packages/client/src/lib/deduction-generation.ts`、`packages/client/src/pages/Deduction.tsx`（生成禁用 / 重跑预填）；相关测试。
-- **依赖**：T02、T03
+- **依赖**：T03
 - **验收**：
   1. 根轮 + 卷锚点 + 空卷：前提字段显示；为空时「生成下一轮」禁用；保存后启用；生成请求的 `params.premise` 落库并在注入段出现。
   2. 章锚点 / 非空卷 / 后续轮：前提不注入；根轮重跑时参数面板预填该轮前提。
