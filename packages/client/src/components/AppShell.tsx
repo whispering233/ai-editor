@@ -9,11 +9,12 @@
 // ChatPanel（展开态）；拖拽手柄仅在「桌面 + 该栏展开」时渲染（拖拽与收起互斥）。
 // <1024px 小屏不渲染手柄、也不渲染顶带开关（右栏是抽屉），三栏回退默认百分比类
 // （右栏抽屉行为不变，开关在 MainToolbar 右侧，抽屉渲染在 ChatPanel；open 状态在此持有）
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Route } from "../hooks/use-route";
 import { usePanels } from "../hooks/use-panels";
 import { useCloudStore } from "../stores/cloud";
 import { useProjectStore } from "../stores/project";
+import { useChatStore } from "../stores/chat";
 import { useSaveArchive } from "../hooks/use-save-archive";
 import { useZoomNotice } from "../hooks/use-zoom-notice";
 import { useAboutRequest } from "../hooks/use-about-request";
@@ -46,6 +47,33 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   // 右栏临时收起（C2 章历史抽屉打开期间）：瞬态，不改 `layout.collapsedChat` 偏好
   const chatSuppressed = useUiStore((s) => s.chatPanelSuppressed);
   const chatVisible = !layout.collapsedChat && !chatSuppressed;
+
+  /** 打开/展开右栏聊天的唯一实现（悬浮问 AI 与推演空态讨论入口共用）；
+   * 返回是否真的发生打开/展开（false = 右栏本就可见） */
+  const openChat = useCallback(() => {
+    if (!isDesktop) {
+      if (chatOpen) return false;
+      setChatOpen(true);
+      return true;
+    }
+    if (layout.collapsedChat) {
+      toggleCollapse("chat");
+      return true;
+    }
+    return false;
+  }, [chatOpen, isDesktop, layout.collapsedChat, toggleCollapse]);
+
+  // 跨页「打开聊天」请求（ui store 序号）：推演空态讨论入口等发出后，由外壳展开右栏并聚焦输入。
+  // 用 ref 比对只消费一次；初次挂载的 0 不触发。
+  const chatOpenRequest = useUiStore((s) => s.chatOpenRequest);
+  const requestFocusInput = useChatStore((s) => s.requestFocusInput);
+  const lastChatOpenRequest = useRef(chatOpenRequest);
+  useEffect(() => {
+    if (chatOpenRequest === lastChatOpenRequest.current) return;
+    lastChatOpenRequest.current = chatOpenRequest;
+    openChat();
+    requestFocusInput();
+  }, [chatOpenRequest, openChat, requestFocusInput]);
 
   // 全站 Ctrl/Cmd + S 的存档阶段（契约 DESIGN.md §设置页「快捷键」区）：
   // 挂在外壳层 = 任意页面（含专注模式、左栏收起）按快捷键都能生成存档；无项目时只保存不存档
@@ -139,19 +167,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
         sidebarCollapsed={layout.collapsedSidebar}
         chatCollapsed={layout.collapsedChat}
         onToggleChat={() => setChatOpen((v) => !v)}
-        onOpenChat={() => {
-          // 悬浮问 AI「点击必有反应」：小屏开抽屉；桌面右栏收起时展开（已展开则不动作 → false）
-          if (!isDesktop) {
-            if (chatOpen) return false;
-            setChatOpen(true);
-            return true;
-          }
-          if (layout.collapsedChat) {
-            toggleCollapse("chat");
-            return true;
-          }
-          return false;
-        }}
+        onOpenChat={openChat}
       >
         {children}
       </MainPanel>

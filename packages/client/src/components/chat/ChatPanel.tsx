@@ -118,6 +118,8 @@ const FOCUS_TYPE_LABELS: Record<string, string> = {
  * （不显「0 个」这种假值），也不走 names/resolve。
  */
 export function focusLabel(ctx: FocusContext, name?: string | null, deductionCount?: number): string {
+  // 筹备形态不是「对象」，没有名称可解析；它也不依赖边界集合，先于 focus_deduction 判定
+  if (ctx.deduction_prep === true) return "开篇筹备";
   if (ctx.focus_deduction === true) {
     return deductionCount === undefined ? "推演边界" : `推演边界 · ${deductionCount} 个`;
   }

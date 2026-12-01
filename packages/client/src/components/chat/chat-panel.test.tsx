@@ -1350,6 +1350,11 @@ describe("focus 小条文案（C2：不再直显裸 entity id）", () => {
     expect(focusLabel({})).toBe("当前内容");
   });
 
+  it("推演筹备形态：文案 = 「开篇筹备」，不依赖边界集合 / 名称解析", () => {
+    expect(focusLabel({ deduction_prep: true })).toBe("开篇筹备");
+    expect(focusLabel({ deduction_prep: true }, "不该出现", 2)).toBe("开篇筹备");
+  });
+
   it("推演形态：文案 = 「推演边界 · N 个」；集合无名称位；N 缺失 → 省略数字", () => {
     expect(focusLabel({ focus_deduction: true }, undefined, 2)).toBe("推演边界 · 2 个");
     // 无名称可解析（名称参数不参与）；N 缺失（大纲/配置未加载）→ 不显「0 个」假值

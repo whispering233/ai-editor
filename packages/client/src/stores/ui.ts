@@ -68,6 +68,13 @@ interface UiState {
   clearCurrentFocus: () => void;
 
  /**
+ * 打开右栏聊天的一次性请求（序号；瞬态、不持久化）：推演空态「先和 AI 讨论开篇」等入口调用；
+ * 外壳订阅序号变化后展开/打开聊天并聚焦输入框。序号只增不清，外壳用 ref 比对只消费一次。
+ */
+  chatOpenRequest: number;
+  requestOpenChat: () => void;
+
+ /**
  * 专注模式（卡 13.4，仅章正文页）：**瞬态**——与其余写作偏好不同，**不进 localStorage**
  * （刷新即回常规布局）；离开正文页（路由变化）由 MainPanel 的路由守卫归零，不跨页残留。
  */
@@ -135,6 +142,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   currentFocus: null,
   setCurrentFocus: (ctx) => set({ currentFocus: ctx }),
   clearCurrentFocus: () => set({ currentFocus: null }),
+
+  chatOpenRequest: 0,
+  requestOpenChat: () => set((s) => ({ chatOpenRequest: s.chatOpenRequest + 1 })),
 
   focusMode: false,
   setFocusMode: (on) => set({ focusMode: on }),

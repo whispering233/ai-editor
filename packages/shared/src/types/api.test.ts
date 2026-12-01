@@ -847,6 +847,14 @@ describe("chat 端点", () => {
     expect(chatSendReqSchema.safeParse({ message: "x", context: { focus_deduction: ["ch-1"] } }).success).toBe(false);
   });
 
+  it("POST /chat：context.deduction_prep 可选布尔（推演空态讨论入口只发布尔标记）", () => {
+    expect(chatSendReqSchema.parse({ message: "先聊聊开篇", context: { deduction_prep: true } }).context?.deduction_prep).toBe(
+      true,
+    );
+    expect(chatSendReqSchema.parse({ message: "先聊聊开篇" }).context?.deduction_prep).toBeUndefined();
+    expect(chatSendReqSchema.safeParse({ message: "x", context: { deduction_prep: "yes" } }).success).toBe(false);
+  });
+
   it("POST /chat：context.practice_sample_id 可选字符串（客户端只发样本 id，观察文本由服务端现读）", () => {
     expect(
       chatSendReqSchema.parse({ message: "请点评我的仿写稿", context: { practice_sample_id: "ps-1" } }).context

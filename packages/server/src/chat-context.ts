@@ -60,6 +60,8 @@ export function buildFocusText(
         focus_entity_id?: string;
         focus_node_id?: string;
         focus_deduction?: boolean;
+        /** 推演页零大纲空态的筹备讨论（只发布尔；服务端注入固定说明，不读项目数据） */
+        deduction_prep?: boolean;
         practice_sample_id?: string;
         practice_free_piece_id?: string;
         /** 剧情推演本轮（有值 = 本轮是推演生成；段内只给事实，见 deductionRoundText） */
@@ -89,6 +91,16 @@ export function buildFocusText(
   if (context?.focus_deduction === true) {
     const deduction = deductionFocusText(project);
     if (deduction !== undefined) parts.push(deduction); // 无标记 / 全部失效 → 不注入该段（不影响其余项）
+  }
+  if (context?.deduction_prep === true) {
+    // 固定说明段：不读项目数据、不写推演三表；讨论是普通聊天会话（进聊天列表）。
+    parts.push(
+      [
+        "剧情推演筹备（这本书还没有大纲）：",
+        "- 先和作者讨论故事前提、主角的欲望，以及前三章大致走向；",
+        "- 不写正文，不急着建议新建大纲节点；讨论清楚后由作者决定是否新建第 1 卷并开始推演。",
+      ].join("\n"),
+    );
   }
   if (context?.practice_sample_id !== undefined) {
     const practice = practiceSampleFocusText(project, context.practice_sample_id);

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { useUiStore } from "./ui";
 
 beforeEach(() => {
-  useUiStore.setState({ currentFocus: null, focusMode: false });
+  useUiStore.setState({ currentFocus: null, focusMode: false, chatOpenRequest: 0 });
 });
 
 describe("ui store currentFocus", () => {
@@ -38,5 +38,14 @@ describe("ui store focusMode（专注模式：瞬态标志，刷新即回常规�
     // 路由守卫（MainPanel useLayoutEffect）用的就是这一个写入口
     useUiStore.getState().setFocusMode(false);
     expect(useUiStore.getState().focusMode).toBe(false);
+  });
+});
+
+describe("ui store requestOpenChat（打开右栏的一次性请求）", () => {
+  it("每次调用递增序号；不直接打开/关闭任何面板状态", () => {
+    expect(useUiStore.getState().chatOpenRequest).toBe(0);
+    useUiStore.getState().requestOpenChat();
+    useUiStore.getState().requestOpenChat();
+    expect(useUiStore.getState().chatOpenRequest).toBe(2);
   });
 });

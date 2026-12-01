@@ -32,7 +32,7 @@ import {
   type DeductionParams,
   type OutlineFileTree,
 } from "@whispering233/ai-editor-shared";
-import { deductionRoundText } from "./chat-context.js";
+import { buildFocusText, deductionRoundText } from "./chat-context.js";
 import { closeProject, initProject, type ProjectContext } from "./project-context.js";
 
 const T0 = "2026-11-01T10:00:00Z";
@@ -434,5 +434,20 @@ describe("剧情推演本轮段：与已存在的轮次无关", () => {
     expect(text).toContain("起点：第1章 · 血夜");
     expect(text).not.toContain("旧走向一");
     expect(text).not.toContain("旧章一");
+  });
+});
+describe("推演筹备注入（deduction_prep）", () => {
+  it("固定说明段：故事前提 / 主角欲望 / 前三章走向；不写正文；不读推演边界", () => {
+    const project = openProjectWithOutline();
+    project.config = { ...project.config, deduction_nodes: ["ch-1", "ch-3"] };
+    const text = buildFocusText(project, { deduction_prep: true })!;
+    expect(text).toContain("剧情推演筹备");
+    expect(text).toContain("故事前提");
+    expect(text).toContain("主角的欲望");
+    expect(text).toContain("前三章");
+    expect(text).toContain("不写正文");
+    expect(text).not.toContain("推演边界集合");
+    // 不带 prep 时也不注入（该段不依赖项目数据）
+    expect(buildFocusText(project, {})).toBeUndefined();
   });
 });

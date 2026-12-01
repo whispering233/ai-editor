@@ -1122,6 +1122,8 @@ export const chatSendReqSchema = z
         focus_node_id: z.string().optional(),
  /** true = 注入「推演边界集合」段（服务端现读 project.json 的 deduction_nodes 展开；无标记/全失效 → 静默省略） */
         focus_deduction: z.boolean().optional(),
+        /** true = 注入「开篇筹备」固定说明段（推演页零大纲空态的讨论入口；不读项目数据） */
+        deduction_prep: z.boolean().optional(),
         /**
          * 练习样本 id（`ps-*`）= 触发一次仿写点评：服务端**现读**样本，注入「样本 id + 作家名 +
          * 作品名 + 片段说明」的事实段（**范文与用户稿绝不进 prompt**，走只读工具分页拉取）；

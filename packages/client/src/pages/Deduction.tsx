@@ -101,6 +101,7 @@ import {
   viewedPathLevel,
 } from "@/lib/deduction-path";
 import {
+  numberOutline,
   ROOT_NODE_ID,
   visibleVolumeOptions,
   volumeChapterOptions,
@@ -108,6 +109,7 @@ import {
 } from "@/lib/outline-tree";
 import { skeletonClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
+import { useChatStore } from "@/stores/chat";
 import { useProjectStore } from "@/stores/project";
 import { useUiStore } from "@/stores/ui";
 
@@ -1168,6 +1170,29 @@ export default function Deduction({
   );
   /** 起点卷候选：只列顶层可见卷（空卷 = 卷首；根级章不产生卷） */
   const volumeOptions = useMemo(() => visibleVolumeOptions(outline), [outline]);
+  /** 大纲里出现可见卷或可见章 ⇒ 筹备讨论的生命周期结束（焦点撤销；关闭小条由 FocusBar 自己清） */
+  const hasVisibleOutlineContent = useMemo(
+    () => volumeOptions.length > 0 || numberOutline(outline).chapterRows.length > 0,
+    [outline, volumeOptions],
+  );
+  useEffect(() => {
+    if (!hasVisibleOutlineContent) return;
+    const chat = useChatStore.getState();
+    if (chat.focusContext?.deduction_prep === true) chat.clearFocusContext();
+  }, [hasVisibleOutlineContent]);
+  // 离开推演页：筹备焦点不跨页残留（页面卸载即撤销；不是壳的离开守卫）
+  useEffect(() => {
+    return () => {
+      const chat = useChatStore.getState();
+      if (chat.focusContext?.deduction_prep === true) chat.clearFocusContext();
+    };
+  }, []);
+
+  /** 零大纲空态：先和 AI 讨论开篇（普通聊天会话，进聊天列表；不写推演三表） */
+  function startOpeningDiscussion(): void {
+    useChatStore.getState().setFocusContext({ deduction_prep: true });
+    useUiStore.getState().requestOpenChat();
+  }
 
   const noProject = config === null && !configLoading;
   /**
@@ -1219,9 +1244,12 @@ export default function Deduction({
         <EmptyState
           padding="sm"
           action={
-            <Button type="primary" onClick={() => setCreating(true)}>
-              从第 1 卷开始推演
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button onClick={startOpeningDiscussion}>先和 AI 讨论开篇</Button>
+              <Button type="primary" onClick={() => setCreating(true)}>
+                从第 1 卷开始推演
+              </Button>
+            </div>
           }
         >
           <p className="text-sm font-medium text-foreground">还没有可推演的起点</p>
