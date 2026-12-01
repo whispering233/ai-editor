@@ -6,21 +6,10 @@
 
 本批全部串行（共享 `packages/server/src/chat-context.ts` / `packages/client/src/pages/Deduction.tsx`）；无并行卡。
 
-### T01 推演边界改名与沙盘注入收口
-- **目标**：界面与提示词不再出现「推演节点 / 推演标记」，统一为「推演边界」；沙盘生成不再自动注入边界事实，讨论 focus 与 `get_deduction_marks` 仍可用。
-- **改动范围**：`packages/shared/src/utils/deduction.ts`（角色文案）、`packages/tools/src/query/deduction.ts`（工具描述）、`packages/server/src/chat-context.ts`（删除 `deductionBoundsText` 的调用与函数）、`packages/agent/src/runtime/system-prompt.ts`（删边界措辞）、`packages/client/src/**`（徽标 / 右键菜单 / 清除按钮 / 聊天 focus / 悬浮球文案）；相关测试；不改数据结构。
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint && pnpm -r test` 全绿（Windows 本机既有红见 `backlog.md`「开发环境」，不算基线）。
-  2. `rg -n "推演节点|推演标记" packages` 无结果；推演生成的前缀快照不含「推演边界」；`get_deduction_marks` 仍在工具面。
-  3. 浏览器整页重载后：大纲树 / 画布 / 详情 / 右键菜单 / 清除按钮、聊天 focus 小条、悬浮球 title 均为「推演边界」；讨论 focus 仍能注入边界集合。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/70-deduction.md` §1 / §3.2 / §3.4；`docs/design/10-data-model.md` §15；`docs/ui/DESIGN.md` `type-badge` / `focus-strip` / `outline-page`。
-
 ### T02 卷末起点后端
 - **目标**：推演可以从某一卷末尾开始（空卷 = 卷首）；生成注入卷起点事实；提升追加到该卷；副大纲继承卷 + 末章。
 - **改动范围**：`packages/shared/src/types/deduction.ts`（`DeductionAnchor` 加 `volume`）、`packages/server/src/routes/deduction.ts`（创建校验）、`packages/server/src/chat-context.ts`（卷起点注入）、`packages/server/src/routes/deduction-drafts.ts`（`inherited` / `promote` 卷分支）；相关测试；不改 `data.db` schema。
-- **依赖**：T01
+- **依赖**：无
 - **验收**：
   1. `POST /deduction/sessions` 的 `volume` 锚点（空卷 / 非空卷）返回 200；卷不存在 / 软删 → 400 `OUTLINE_NODE_NOT_FOUND`；非卷 → 400 `VALIDATION_ERROR`。
   2. 生成注入含「第N卷 卷首 / 卷末」；`promote` 追加到 `volume.children` 末尾；`GET /deduction/drafts/:id` 的 `inherited.kind = "outline"`、nodes = 卷 + 末章；卷锚点 draft 的 `anchor` 原样回显。
@@ -53,7 +42,7 @@
 ### T05 讨论入口与 deduction_prep 焦点
 - **目标**：零大纲空态可一键和 AI 讨论开篇；焦点注入筹备说明；讨论是普通聊天会话（进列表），离开页面 / 出现可见卷 / 关闭小条即撤销。
 - **改动范围**：`packages/shared/src/types/api.ts`（chat context）、`packages/server/src/chat-context.ts`（筹备注入）、`packages/client/src/lib/focus.ts`、`packages/client/src/components/chat/ChatPanel.tsx`（focus 文案）、`packages/client/src/pages/Deduction.tsx`（CTA 接线）、`packages/client/src/stores/ui.ts`、`packages/client/src/components/AppShell.tsx`、`packages/client/src/components/main-panel/MainPanel.tsx`（打开聊天）、`CHANGELOG.md`（`[Unreleased]`）；相关测试。
-- **依赖**：T01、T03、T04
+- **依赖**：T03、T04
 - **验收**：
   1. 点击「先和 AI 讨论开篇」打开聊天并设置 `deduction_prep`；focus 小条显示「正在讨论：开篇筹备」；首条消息注入筹备说明。
   2. 讨论会话出现在聊天列表；`sessions/deduction/` 不新增；离开推演页 / 新建卷 / 关闭小条后焦点撤销。
