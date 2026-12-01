@@ -989,6 +989,16 @@ function SessionWorkbench({
             onRetry={() => startGeneration(generationFailure.request)}
           />
         )}
+        {session !== null && premiseMissing && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted px-3 py-2">
+            <p className={cn(CAPTION_CLASS, "min-w-0 flex-1 text-pretty")}>
+              这本书还没有正文；先填写故事前提，AI 才能按它生成开篇。
+            </p>
+            <Button size="small" type="primary" onClick={() => setParamsOpen(true)}>
+              填写故事前提
+            </Button>
+          </div>
+        )}
         {session === null ? (
           failed ? null : (
             <div className="grid gap-3 md:grid-cols-3">
@@ -998,7 +1008,9 @@ function SessionWorkbench({
             </div>
           )
         ) : path.levels.length === 0 ? (
-          <EmptyState padding="sm">还没有轮次，点右上「生成下一轮」开始推演</EmptyState>
+          <EmptyState padding="sm">
+            {premiseMissing ? "先填写故事前提，再生成开篇" : "还没有轮次，点右上「生成下一轮」开始推演"}
+          </EmptyState>
         ) : (
           <>
             <DeductionBreadcrumb
