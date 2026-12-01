@@ -222,6 +222,24 @@ describe("deductionAnchorMeta", () => {
     expect(deductionAnchorMeta({ kind: "outline", chapter_id: "ch-1" }, null)).toEqual(broken);
   });
 
+  it("volume 起点：非空卷 = 卷末；空卷 = 卷首（暂无章）；卷已软删 / 找不到 → 起点已失效", () => {
+    expect(deductionAnchorMeta({ kind: "volume", volume_id: "vol-1" }, OUTLINE)).toEqual({
+      text: "起点 · 第1卷 卷末",
+      broken: false,
+    });
+    const empty: OutlineTree = {
+      ...OUTLINE,
+      children: [{ ...OUTLINE.children[0]!, children: [] }],
+    };
+    expect(deductionAnchorMeta({ kind: "volume", volume_id: "vol-1" }, empty)).toEqual({
+      text: "起点 · 第1卷 卷首（暂无章）",
+      broken: false,
+    });
+    const broken = { text: "起点已失效", broken: true };
+    expect(deductionAnchorMeta({ kind: "volume", volume_id: "vol-404" }, OUTLINE)).toEqual(broken);
+    expect(deductionAnchorMeta({ kind: "volume", volume_id: "vol-1" }, null)).toEqual(broken);
+  });
+
   it("draft 起点：章标题在那份副大纲里（不在本页数据面），只陈述起点性质", () => {
     expect(deductionAnchorMeta({ kind: "draft", draft_id: "df-1", chapter_id: "ch-x" }, OUTLINE)).toEqual({
       text: "起点 · 副大纲生成章",

@@ -21,7 +21,7 @@
 // 壳不得代注册（离开闸门是模块级单槽）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
-import { Button, Input, Select } from "antd";
+import { Button, Input, Segmented, Select } from "antd";
 import {
   ArrowLeftOutlined,
   CheckOutlined,
@@ -34,12 +34,13 @@ import {
   ThunderboltOutlined,
 } from "@ant-design/icons";
 import type {
+  DeductionAnchor,
   DeductionDraftSummary,
   DeductionParams,
   DeductionRound,
   DeductionSession,
 } from "@whispering233/ai-editor-shared";
-import { MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
+import { MAX_DEDUCTION_NAME_CHARS, MAX_NODE_TITLE_CHARS } from "@whispering233/ai-editor-shared";
 import { DeductionBreadcrumb } from "@/components/deduction/deduction-breadcrumb";
 import { DeductionColumns } from "@/components/deduction/deduction-columns";
 import { DeductionDraftDetail } from "@/components/deduction/deduction-draft-detail";
@@ -74,6 +75,7 @@ import {
   ApiError,
   createDeductionDraft,
   createDeductionSession,
+  createOutlineNode,
   deleteDeductionSession,
   getDeductionDrafts,
   getDeductionSession,
@@ -92,7 +94,12 @@ import {
   deductionAnchorMeta,
   viewedPathLevel,
 } from "@/lib/deduction-path";
-import { chapterNodeOptions, numberOutline } from "@/lib/outline-tree";
+import {
+  ROOT_NODE_ID,
+  visibleVolumeOptions,
+  volumeChapterOptions,
+  type VolumeOption,
+} from "@/lib/outline-tree";
 import { skeletonClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import { useProjectStore } from "@/stores/project";
@@ -291,46 +298,104 @@ const FIELD_CLASS = "flex flex-col gap-1";
 /** 字段标签 */
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
 
-/** 新建推演弹窗（名称 + 起点章；起点章只列**可见章**，选项文案 = `第N章 标题`）
+/** 新建推演弹窗（名称 + 起点：章之后 / 卷末）
  *
- * 起点章控件用 antd `Select`（`showSearch` + `optionFilterProp="label"`）而不是公共 `SearchableSelect`：
+ * 章分支只列**属于卷的可见章**（存量直挂 root 的章不列——服务端不接受，提升也没有落点卷）；
+ * 卷分支只列顶层可见卷，空卷显示「卷首（暂无章）」。没有可见卷时给「新建第 1 卷」入口：
+ * 建卷成功后重拉大纲并自动选中新卷。
+ *
+ * 起点控件用 antd `Select`（`showSearch` + `optionFilterProp="label"`）而不是公共 `SearchableSelect`：
  * 后者的浮层是自绘 `PopoverContent`（`fixed z-50` + portal 到 body），在 antd Modal
  * （`zIndexPopupBase` = 1000）里会被压在遮罩下面（见 DESIGN.md `deduction-page`「新建推演」的括号说明）。
  */
 function CreateDeductionDialog({
   startChapterOptions,
+  volumeOptions,
+  onReloadOutline,
   onOpenChange,
   onCreated,
 }: {
-  /** 起点章候选（章号由 `numberOutline` 派生，本弹窗不自算） */
+  /** 起点章候选（只含属于卷的可见章；章号由 `numberOutline` 派生，本弹窗不自算） */
   startChapterOptions: { value: string; label: string }[];
+  /** 起点卷候选（只含顶层可见卷；`chapterCount` = 可见章数，0 = 卷首） */
+  volumeOptions: VolumeOption[];
+  /** 新建第 1 卷后重拉大纲（新卷要进 Select 与页头） */
+  onReloadOutline: () => Promise<void>;
   onOpenChange: (open: boolean) => void;
   /** 创建成功（壳据此跳转 + 重拉 rail） */
   onCreated: (sessionId: string) => void;
 }) {
   const [name, setName] = useState("");
+  const [startType, setStartType] = useState<"chapter" | "volume">(
+    startChapterOptions.length > 0 ? "chapter" : "volume",
+  );
   const [chapterId, setChapterId] = useState("");
+  const [volumeId, setVolumeId] = useState("");
+  const [volumeName, setVolumeName] = useState("第 1 卷");
   const [nameError, setNameError] = useState<string | null>(null);
   const [chapterError, setChapterError] = useState<string | null>(null);
+  const [volumeError, setVolumeError] = useState<string | null>(null);
+  const [creatingVolume, setCreatingVolume] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const volumeSelectOptions = volumeOptions.map((volume) => ({
+    value: volume.id,
+    label: `${volume.label} · ${volume.chapterCount > 0 ? "卷末" : "卷首（暂无章）"}`,
+  }));
+
+  async function handleCreateVolume(): Promise<void> {
+    const title = volumeName.trim();
+    if (title === "") {
+      setVolumeError("请填写卷名");
+      return;
+    }
+    setCreatingVolume(true);
+    setVolumeError(null);
+    try {
+      const res = await createOutlineNode({ type: "volume", title, parent_id: ROOT_NODE_ID });
+      setVolumeId(res.id);
+      setStartType("volume");
+      await onReloadOutline();
+      useUiStore.getState().showToast(`已新建卷《${title}》`);
+    } catch (err) {
+      setVolumeError(err instanceof ApiError ? err.message : "新建卷失败，请重试");
+    } finally {
+      setCreatingVolume(false);
+    }
+  }
 
   async function handleSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
     const trimmedName = name.trim();
     const missingName = trimmedName === "";
-    const missingChapter = chapterId === "";
+    const missingChapter = startType === "chapter" && chapterId === "";
+    const missingVolume = startType === "volume" && volumeId === "";
     setNameError(missingName ? "请填写推演名称" : null);
-    setChapterError(missingChapter ? "请选择起点章" : null);
-    if (missingName || missingChapter) return;
+    setChapterError(
+      missingChapter
+        ? startChapterOptions.length === 0
+          ? "这本书还没有属于卷的章；可改用卷末起点"
+          : "请选择起点章"
+        : null,
+    );
+    setVolumeError(
+      missingVolume
+        ? volumeOptions.length === 0
+          ? "请先新建第 1 卷"
+          : "请选择起点卷"
+        : null,
+    );
+    if (missingName || missingChapter || missingVolume) return;
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const res = await createDeductionSession({
-        name: trimmedName,
-        // 起点 = 主大纲的章（`anchor` 必须显式带 `kind`，禁止裸 id）
-        anchor: { kind: "outline", chapter_id: chapterId },
-      });
+      // `anchor` 必须显式带 `kind`，禁止裸 id（服务端按 kind 决定提升链与落点卷）
+      const anchor: DeductionAnchor =
+        startType === "chapter"
+          ? { kind: "outline", chapter_id: chapterId }
+          : { kind: "volume", volume_id: volumeId };
+      const res = await createDeductionSession({ name: trimmedName, anchor });
       useUiStore.getState().showToast("已新建推演");
       onOpenChange(false);
       onCreated(res.session.id);
@@ -366,23 +431,98 @@ function CreateDeductionDialog({
           </div>
 
           <div className={FIELD_CLASS}>
-            <p className={FIELD_LABEL_CLASS}>起点章</p>
-            <Select
-              showSearch
-              optionFilterProp="label"
-              value={chapterId === "" ? undefined : chapterId}
-              options={startChapterOptions}
-              placeholder="选择起点章"
+            <p className={FIELD_LABEL_CLASS}>起点类型</p>
+            <Segmented
+              block
+              value={startType}
               disabled={submitting}
-              onChange={(value: string) => {
-                setChapterId(value);
+              options={[
+                { label: "章之后", value: "chapter" },
+                { label: "卷末", value: "volume" },
+              ]}
+              onChange={(value) => {
+                setStartType(value as "chapter" | "volume");
                 setChapterError(null);
+                setVolumeError(null);
               }}
-              aria-label="起点章"
             />
-            {chapterError !== null && <FieldError>{chapterError}</FieldError>}
-            <p className={CAPTION_CLASS}>从这一章之后开始推演（只列可见章）</p>
           </div>
+
+          {startType === "chapter" ? (
+            <div className={FIELD_CLASS}>
+              <p className={FIELD_LABEL_CLASS}>起点章</p>
+              {startChapterOptions.length === 0 ? (
+                <>
+                  <p className={CAPTION_CLASS}>这本书还没有属于卷的可见章；可改用「卷末」起点。</p>
+                  {chapterError !== null && <FieldError>{chapterError}</FieldError>}
+                </>
+              ) : (
+                <>
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    value={chapterId === "" ? undefined : chapterId}
+                    options={startChapterOptions}
+                    placeholder="选择起点章"
+                    disabled={submitting}
+                    onChange={(value: string) => {
+                      setChapterId(value);
+                      setChapterError(null);
+                    }}
+                    aria-label="起点章"
+                  />
+                  {chapterError !== null && <FieldError>{chapterError}</FieldError>}
+                  <p className={CAPTION_CLASS}>从这一章之后开始推演（只列属于卷的可见章）</p>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className={FIELD_CLASS}>
+              <p className={FIELD_LABEL_CLASS}>起点卷</p>
+              {volumeOptions.length === 0 ? (
+                <>
+                  <div className="flex gap-2">
+                    <Input
+                      value={volumeName}
+                      maxLength={MAX_NODE_TITLE_CHARS}
+                      disabled={submitting || creatingVolume}
+                      aria-label="新卷名称"
+                      onChange={(e) => {
+                        setVolumeName(e.target.value);
+                        setVolumeError(null);
+                      }}
+                    />
+                    <Button
+                      htmlType="button"
+                      onClick={() => void handleCreateVolume()}
+                      loading={creatingVolume}
+                      disabled={submitting}
+                    >
+                      新建第 1 卷
+                    </Button>
+                  </div>
+                  {volumeError !== null && <FieldError>{volumeError}</FieldError>}
+                  <p className={CAPTION_CLASS}>这本书还没有卷；新建后从卷首开始推演。</p>
+                </>
+              ) : (
+                <>
+                  <Select
+                    value={volumeId === "" ? undefined : volumeId}
+                    options={volumeSelectOptions}
+                    placeholder="选择起点卷"
+                    disabled={submitting}
+                    onChange={(value: string) => {
+                      setVolumeId(value);
+                      setVolumeError(null);
+                    }}
+                    aria-label="起点卷"
+                  />
+                  {volumeError !== null && <FieldError>{volumeError}</FieldError>}
+                  <p className={CAPTION_CLASS}>从这一卷的卷末开始推演（空卷 = 卷首）。</p>
+                </>
+              )}
+            </div>
+          )}
 
           {submitError !== null && <p className="text-xs text-error-text">{submitError}</p>}
 
@@ -914,8 +1054,9 @@ export default function Deduction({
   const config = useProjectStore((s) => s.config);
   const configLoading = useProjectStore((s) => s.configLoading);
   const outline = useProjectStore((s) => s.outline);
-  // 起点章候选要读大纲：本页自己按需拉一次（树已在 store 时 store 早退，不多发请求）
-  useOutlineLoader({ withMetadata: false });
+  // 起点候选要读大纲：本页自己按需拉一次（树已在 store 时 store 早退，不多发请求）；
+  // 新建第 1 卷成功后用 `reloadOutline` 把新卷拉进 store（弹窗 Select 与页头都靠它）
+  const { reload: reloadOutline } = useOutlineLoader({ withMetadata: false });
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const {
     layout,
@@ -968,16 +1109,26 @@ export default function Deduction({
   }, [projectId, load, tick]);
   useDataRefresh(() => setTick((t) => t + 1));
 
-  /** 起点章候选：**只列可见章**（软删跳过）；章号 = `numberOutline` 派生的展示编号，本页不自算 */
-  const startChapterOptions = useMemo(() => {
-    const labels = numberOutline(outline).labels;
-    return chapterNodeOptions(outline).map((option) => ({
-      value: option.id,
-      label: `${labels.get(option.id) ?? ""} ${option.label}`.trim(),
-    }));
-  }, [outline]);
+  /** 起点章候选：只列**属于卷**的可见章（存量直挂 root 的章不列）；章号 = `numberOutline` 派生 */
+  const startChapterOptions = useMemo(
+    () => volumeChapterOptions(outline).map((option) => ({ value: option.id, label: option.label })),
+    [outline],
+  );
+  /** 起点卷候选：只列顶层可见卷（空卷 = 卷首；根级章不产生卷） */
+  const volumeOptions = useMemo(() => visibleVolumeOptions(outline), [outline]);
 
   const noProject = config === null && !configLoading;
+  /**
+   * 空书 onboarding：没有推演 / 副大纲、且没有任何可见卷（即使有存量直挂 root 的章也算空书——
+   * 没有落点卷，提升不了）。大纲未加载完成不抢先给空态，避免闪一下再消失。
+   */
+  const showOnboarding =
+    outline !== null &&
+    sessions !== null &&
+    drafts !== null &&
+    sessions.length === 0 &&
+    drafts.length === 0 &&
+    volumeOptions.length === 0;
   const railCollapsed = isDesktop && layout.collapsed;
   const hasSelection = sessionId !== undefined || draftId !== undefined;
   // rail：桌面展开态有；窄屏只在无选中（列表页）时有；桌面收起态 = 0px（不渲染 rail）
@@ -1011,7 +1162,23 @@ export default function Deduction({
       </div>
     );
   } else if (!hasSelection) {
-    workbench = (
+    workbench = showOnboarding ? (
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <EmptyState
+          padding="sm"
+          action={
+            <Button type="primary" onClick={() => setCreating(true)}>
+              从第 1 卷开始推演
+            </Button>
+          }
+        >
+          <p className="text-sm font-medium text-foreground">还没有可推演的起点</p>
+          <p className={cn(CAPTION_CLASS, "mt-1")}>
+            推演需要从某一卷的卷末（或某一章之后）开始；这本书还没有卷。先建第 1 卷，再开始推演。
+          </p>
+        </EmptyState>
+      </div>
+    ) : (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <EmptyState
           padding="sm"
@@ -1122,6 +1289,8 @@ export default function Deduction({
       {creating && (
         <CreateDeductionDialog
           startChapterOptions={startChapterOptions}
+          volumeOptions={volumeOptions}
+          onReloadOutline={reloadOutline}
           onOpenChange={setCreating}
           onCreated={(id) => {
             setTick((t) => t + 1);

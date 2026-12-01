@@ -134,6 +134,23 @@ describe("已提升 / 页头文案", () => {
       ),
     ).toBe("起点已失效");
   });
+
+  it("卷锚点算主大纲：空卷到卷名，非空卷到末章；不落「上游副大纲」", () => {
+    const volume = { kind: "outline" as const, nodes: [{ id: "vol-1", title: "第一卷", type: "volume" as const }] };
+    expect(draftAnchorText({ kind: "volume", volume_id: "vol-1" }, volume, null)).toBe(
+      "继承自主大纲 · 到「第一卷」",
+    );
+    const nonEmpty = {
+      kind: "outline" as const,
+      nodes: [
+        { id: "vol-1", title: "第一卷", type: "volume" as const },
+        { id: "ch-2", title: "第二章", type: "chapter" as const },
+      ],
+    };
+    expect(draftAnchorText({ kind: "volume", volume_id: "vol-1" }, nonEmpty, null)).toBe(
+      "继承自主大纲 · 到「第二章」",
+    );
+  });
 });
 
 describe("存为副大纲：默认名与禁用理由", () => {

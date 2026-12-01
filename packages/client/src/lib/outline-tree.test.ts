@@ -30,6 +30,8 @@ import {
   shouldCommitSummary,
   shouldCommitTitle,
   toggleFilterValue,
+  visibleVolumeOptions,
+  volumeChapterOptions,
   type DropInsert,
 } from "./outline-tree";
 
@@ -586,6 +588,85 @@ const numberTree = (): OutlineTree => ({
     },
     { id: "ch-9", type: "chapter", title: "旧根级章", updatedAt: "t" },
   ],
+});
+
+describe("volumeChapterOptions（新建推演的章之后分支）", () => {
+  it("只列属于卷的可见章；存量直挂 root 的章不列", () => {
+    expect(volumeChapterOptions(numberTree())).toEqual([
+      { id: "ch-1", label: "第1章 第一章" },
+      { id: "ch-2", label: "第2章 第二章" },
+      { id: "ch-3", label: "第3章 第三章" },
+    ]);
+    expect(volumeChapterOptions(null)).toEqual([]);
+  });
+
+  it("软删卷 / 软删章不列（与 numberOutline 可见性同口径）", () => {
+    const tree: OutlineTree = {
+      id: "root",
+      type: "root",
+      schemaVersion: 1,
+      children: [
+        {
+          id: "vol-1",
+          type: "volume",
+          title: "第一卷",
+          updatedAt: "t",
+          children: [
+            { id: "ch-1", type: "chapter", title: "软删章", updatedAt: "t", deleted: true },
+            { id: "ch-2", type: "chapter", title: "可见章", updatedAt: "t" },
+          ],
+        },
+        {
+          id: "vol-2",
+          type: "volume",
+          title: "软删卷",
+          updatedAt: "t",
+          deleted: true,
+          children: [{ id: "ch-3", type: "chapter", title: "卷内章", updatedAt: "t" }],
+        },
+        { id: "ch-9", type: "chapter", title: "旧根级章", updatedAt: "t" },
+      ],
+    };
+    expect(volumeChapterOptions(tree)).toEqual([{ id: "ch-2", label: "第1章 可见章" }]);
+  });
+});
+
+describe("visibleVolumeOptions（新建推演的卷末分支）", () => {
+  it("只列顶层可见卷；带可见章数；根级直挂章不产生卷", () => {
+    expect(visibleVolumeOptions(numberTree())).toEqual([
+      { id: "vol-1", label: "第1卷", title: "第一卷", chapterCount: 2 },
+      { id: "vol-2", label: "第2卷", title: "第二卷", chapterCount: 1 },
+    ]);
+    expect(visibleVolumeOptions(null)).toEqual([]);
+  });
+
+  it("软删卷整卷跳过；软删章不计入可见章数；空卷 chapterCount = 0", () => {
+    const tree: OutlineTree = {
+      id: "root",
+      type: "root",
+      schemaVersion: 1,
+      children: [
+        {
+          id: "vol-deleted",
+          type: "volume",
+          title: "软删卷",
+          updatedAt: "t",
+          deleted: true,
+          children: [{ id: "ch-x", type: "chapter", title: "旧章", updatedAt: "t" }],
+        },
+        {
+          id: "vol-1",
+          type: "volume",
+          title: "第一卷",
+          updatedAt: "t",
+          children: [{ id: "ch-1", type: "chapter", title: "软删章", updatedAt: "t", deleted: true }],
+        },
+      ],
+    };
+    expect(visibleVolumeOptions(tree)).toEqual([
+      { id: "vol-1", label: "第1卷", title: "第一卷", chapterCount: 0 },
+    ]);
+  });
 });
 
 describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => {

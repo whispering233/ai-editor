@@ -348,6 +348,46 @@ export function chapterNodeOptions(tree: OutlineTree | null): FlatNodeOption[] {
   return out;
 }
 
+/** 新建推演的卷选项（只列顶层可见卷；`chapterCount` = 可见章数，0 = 卷首） */
+export interface VolumeOption {
+  id: string;
+  /** 展示编号（`第N卷`；来自 `numberOutline`，本函数不自算） */
+  label: string;
+  title: string;
+  chapterCount: number;
+}
+
+/**
+ * 卷选项（新建推演的「卷末」分支）：顶层可见卷按树序；软删卷 / 根级直挂章不产生选项。
+ * 空卷 `chapterCount = 0`（UI 显示「卷首（暂无章）」），非空卷显示「卷末」。
+ */
+export function visibleVolumeOptions(tree: OutlineTree | null): VolumeOption[] {
+  const labels = numberOutline(tree).labels;
+  const out: VolumeOption[] = [];
+  for (const node of tree?.children ?? []) {
+    if (node.deleted === true || node.type !== "volume") continue;
+    const label = labels.get(node.id);
+    if (label === undefined) continue;
+    out.push({
+      id: node.id,
+      label,
+      title: node.title,
+      chapterCount: (node.children ?? []).filter((chapter) => chapter.deleted !== true).length,
+    });
+  }
+  return out;
+}
+
+/**
+ * 章起点候选项（新建推演的「章之后」分支）：**只列属于卷的可见章**。
+ * 存量直挂 root 的章不列（服务端建推演后提升不了，没有落点卷）；章号 = `numberOutline` 派生。
+ */
+export function volumeChapterOptions(tree: OutlineTree | null): { id: string; label: string }[] {
+  return numberOutline(tree)
+    .chapterRows.filter((row) => row.volumeId !== ROOT_NODE_ID)
+    .map((row) => ({ id: row.chapter.id, label: `${row.chapterLabel} ${row.chapter.title}`.trim() }));
+}
+
 /** 章节点是否存在且未软删（`current_position` 的章级有效性判定——锚点仅章） */
 export function chapterNodeExists(tree: OutlineTree | null, nodeId: string): boolean {
   return chapterNodeOptions(tree).some((o) => o.id === nodeId);
