@@ -77,10 +77,13 @@
 
 写入口单一：`deduction_rounds` 的唯一写入点 = `submit_deduction_round`（AI 写自己的产出，同练习提交工具族，**不是提案**）；`deduction_sessions` / `deduction_drafts` 只由 GUI 端点写。
 
+- **起点与边界是两个阶段**：`DeductionAnchor` = 生成起点（章 / 卷末 / 副大纲生成章）；`project.json.deduction_nodes` = 讨论阶段的**推演边界**（UI 文案「推演边界」）。边界**不决定起点、不自动进沙盘注入**；作者要约束生成就写进 `params.goal` / `params.forbidden`。`get_deduction_marks` 仍只读；`DEDUCTION_KERNEL_PROMPT` 同步删「在边界内」措辞。
 - **章 id 出生即最终**：draft 的生成章在创建时分配 `ch-*`（与大纲节点同一 id 空间），提升时**原样写入** `outline.json`——重新分配会让正文 / 关系 / Delta 全部断掉。候选的章则**没有 id**（只有候选内序号）。
-- `anchor` 必须显式带 `kind`（`outline` | `draft`），**禁止裸 id**；提升沿 anchor 递归，上游已删 → **中止**，不许跳段落地。提升 = 纯追加（不软删任何既有节点）；**跨存储没有共同事务**——固定顺序「一次读树 → 内存里追加整条链 → 一次原子写 → 再置 `promoted_at`」，重试按**章 id 幂等**（树里已有则跳过），不靠 409 拦截。
+- `anchor` 必须显式带 `kind`（`outline` | `draft` | `volume`），**禁止裸 id**；`volume` = 该卷卷末（空卷 = 卷首），提升只追加到该卷；卷在提升前新增章时追加到当时的卷末（UI 提示），**不前插、不软删**。章 / draft 锚点沿用递归提升，上游已删 → **中止**，不许跳段落地。提升 = 纯追加（不软删任何既有节点）；**跨存储没有共同事务**——固定顺序「一次读树 → 内存里追加整条链 → 一次原子写 → 再置 `promoted_at`」，重试按**章 id 幂等**（树里已有则跳过），不靠 409 拦截。
+- **故事前提**：`DeductionParams.premise`（可选，上限 = shared `MAX_DEDUCTION_PREMISE_CHARS`）只用于「根轮 + 卷锚点 + 该卷无可见章」，随轮落档；**不是 DB 列**；该场景前提为空时客户端禁用生成。
 - 推演会话**工具面 = 自动权限全量 + 提交工具**，**不注册任何提案工具**（推演不改创作数据）。**门控判据只有一个 = `toolContext.deduction !== undefined`**（`createCustomTools` 里判 `deductionExclusive` 的那层 filter）——该字段只在这个运行时为某一轮推演装配时存在。**不要**为此给 `ToolScope` 塞第四个值（撞 shared 三值断言与「小说工作区工具名单」测试）；`purpose` 只服务两件事：换 `DEDUCTION_KERNEL_PROMPT`、收窄到 AUTO 全量。同一判据不要写两份，装配时保证 `purpose === "deduction"` ⟺ 该字段存在。
 - **工具返回值的 ack/details 信封**：AUTO 工具默认 `content = stringify(result)` / `details = result` **恒等**，拆分责任在 **agent 适配层**（`toPiTool` 认 `ToolAckResult` + `isToolAckResult`），不在 tools 包。要「content 只给一句话、全量走 details」就用这个信封，**不要**在 tools 里拼字符串去骗适配层。
+- **讨论走聊天**：`context.deduction_prep` 是普通聊天会话（进聊天列表），不写推演三表；生成仍是一次性会话（不进列表）。
 - 一次性会话落 `<项目根>/sessions/deduction/`：pi 的会话发现只读该目录下一层 `*.jsonl`（`listSessionsFromDir` 不递归）⇒ 自动不进聊天面板列表，不需过滤字段、也不需用完即删。
 - **前缀稳定性是成本约束**：同一模型的 `system prompt + tools 声明` 必须逐字节可复现（工具顺序固定、提示词不含日期/随机量），由装配快照测试守——一处漂移就是每轮缓存 miss。
 - 契约见 `docs/design/70-deduction.md` / `docs/api/140-api-deduction.md` / `docs/db/30-db-deduction.md`「剧情推演三表」/ `docs/ui/DESIGN.md` `deduction-page`。
@@ -153,7 +156,7 @@
 - **提案预览有两种 args 形状**：live 卡 = 服务端载荷 `{name, data:{…}}`，历史只读卡 = LLM 原始扁平参数；`TOOL_DISPLAY_SPECS` 的 `render` **必须两种都读**（`data.x ?? x`）——只按顶层键渲染曾让「分类」整列消失。预览是**展示投影**：服务端 preview 一旦给出就**整体替换**默认 `{type,args}`，因此它必须自带 `args`，且正文可只下发首行截断（执行仍用提案里的完整 `args`）。
 - **来源卡不是纯展示（2026-11）**：来源卡行尾「存为参考资料」= 一次判重 `GET /entity/reference?url=` + 一次写入（在途禁用、命中弹 `confirm`、`toast` + `notifyDataChanged`；**不跳转、不加常驻「已存」态**）；正文 = 摘要经 shared `plainTextToParagraphBlocks` 成块数组 JSON（**无摘要不发 `content`**，空串必 400），名称走 shared `truncate` 到 `MAX_ENTITY_NAME_CHARS`；**不要**复用「md → 块」那条隐藏 BlockNote 路径。
 - **参考资料落库的单源**：`plainTextToParagraphBlocks` / `normalizeSourceUrl` / `DEFAULT_REFERENCE_TYPE` / `REFERENCE_EXCERPT_PREVIEW_CHARS` 全在 shared，客户端与服务端不得各写一份；来源判重**没有** url 唯一约束、不建索引，口径 = `trim` → 去 `#fragment` → 去尾 `/`（顺序固定、**两侧都归一**），**只告知不拦截**（同一来源允许不同摘录）。
-- 推演标记提交基底必须用可见标记（`lib/deduction.ts` 的 `toggledDeductionNodes`）——拿 raw `config.deductionNodes` 回传会把失效 id 送回服务端，严格 400 会让该书标记操作永久锁死。
+- 推演边界提交基底必须用可见标记（`lib/deduction.ts` 的 `toggledDeductionNodes`）——拿 raw `config.deductionNodes` 回传会把失效 id 送回服务端，严格 400 会让该书标记操作永久锁死。
 - 写作面：工具条不得自任滚动容器（`sticky` 已是库 tooltip / 下拉的包含块）；高度链三处接通，中间不得用 `items-start` / `self-start` 截断（下游 `flex: 1` 拿不到剩余高度）。
 - 新增练习页 = 三处同改：`components/nav/nav-items.tsx` 项集 / `lib/workspace-route-guard.ts` 的练习首段常量 / 「练习区无回收站、无概览」前提。
 - 文本文件导入（范文等）必须走 `readTextFile`（UTF-8 → GB18030 回落，禁 `file.text()`）。

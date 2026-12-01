@@ -8,12 +8,12 @@
 | :--- | :--- | :--- | :--- | :--- |
 | id | TEXT | 是 | 无 | 主键，`dd-*` |
 | name | TEXT | 是 | 无 | 会话名；上限 = `MAX_DEDUCTION_NAME_CHARS` |
-| anchor | TEXT | 是 | 无 | 起点 JSON，两种形状：`{ kind: "outline", chapter_id }` \| `{ kind: "draft", draft_id, chapter_id }`；形状单源 = shared `DeductionAnchor` |
+| anchor | TEXT | 是 | 无 | 起点 JSON，三种形状：`{ kind: "outline", chapter_id }` \| `{ kind: "draft", draft_id, chapter_id }` \| `{ kind: "volume", volume_id }`；形状单源 = shared `DeductionAnchor` |
 | created_at | TEXT | 是 | 无 | ISO 8601，应用层写入 |
 | updated_at | TEXT | 是 | 无 | ISO 8601；只随改名推进（写轮次不碰本表） |
 
 - 索引/约束：主键 `id`；无索引。
-- 关系：`anchor` 内的 `chapter_id` → `outline.json` 章节点、`draft_id` → `deduction_drafts`（无 FK，存在性由写入侧守卫；上游已删时提升中止）。
+- 关系：`anchor` 内的 `chapter_id` / `volume_id` → `outline.json` 章 / 卷节点、`draft_id` → `deduction_drafts`（无 FK，存在性由写入侧守卫；上游已删时提升中止）。卷锚点的落点 = 该卷（空卷 = 卷首，非空卷 = 卷末）。
 - 待下线：无
 
 ## `deduction_rounds` 推演轮次
@@ -23,7 +23,7 @@
 | id | TEXT | 是 | 无 | 主键，`dr-*` |
 | session_id | TEXT | 是 | 无 | 所属推演会话（无 FK；同会话轮次一次全读） |
 | parent_candidate_id | TEXT | 否 | NULL | NULL = 根轮；否则 = 上一轮某个候选 id（`dc-*`） |
-| params | TEXT | 是 | 无 | 本轮参数快照 JSON（随轮落档，改标签重跑可复现） |
+| params | TEXT | 是 | 无 | 本轮参数快照 JSON（随轮落档，改标签重跑可复现）；含可选 `premise`（故事前提，仅根轮 + 卷锚点 + 该卷无可见章；不是独立列） |
 | candidates | TEXT | 是 | 无 | 三条候选 JSON：`[{ id, ord, label, chapters[] }]`；**落库后不可变** |
 | selected_candidate_id | TEXT | 否 | NULL | 当前选中的候选（NULL = 未选；只保留最后一次） |
 | created_at | TEXT | 是 | 无 | ISO 8601；该轮的排序键（升序 = 树生成序） |
@@ -38,7 +38,7 @@
 | :--- | :--- | :--- | :--- | :--- |
 | id | TEXT | 是 | 无 | 主键，`df-*` |
 | name | TEXT | 是 | 无 | 名称（允许重名）；上限 = `MAX_DEDUCTION_NAME_CHARS` |
-| anchor | TEXT | 是 | 无 | 与推演会话同形状（原样拷贝，不引入第三种锚点） |
+| anchor | TEXT | 是 | 无 | 与推演会话同形状（原样拷贝，不引入第四种锚点） |
 | chapters | TEXT | 是 | 无 | 生成章 JSON：`[{ id: "ch-*", title, summary, function?, tension?, tags? }]`；**章 id 创建时即最终**（与大纲节点同一 id 空间） |
 | promoted_at | TEXT | 否 | NULL | 非 NULL = 已提升（提升幂等、整页只读的判据） |
 | created_at | TEXT | 是 | 无 | ISO 8601，应用层写入 |

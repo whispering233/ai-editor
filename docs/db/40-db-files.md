@@ -56,7 +56,7 @@
 | author_id | string | 否 | 省略 | 仅练习工作区：预置作家 id（shared `AUTHOR_CATALOG` 的键）；只在懒创建练习工作区时写入。缺失 / 未知值的练习工作区不在根首页列出，其练习端点 400 |
 | schema_version | number | 是 | 无 | JSON 结构版本，与 `outline.json` 顶层同步写入 |
 | current_position | string \| null | 是 | 无 | 阅读进度的章节点 id；null = 未设置。写入侧须指向存在的非软删 `chapter`（非章 400）；读侧对存量非章值沿父链兜底 |
-| deduction_nodes | string[] | 否 | 读侧兜底 `[]` | 推演节点标记的章 id 数组；顺序 = 可见章先序（写入侧去重 + 树序归一）；软删 / 失效 id 由渲染、注入、工具三处过滤，不自动清理 |
+| deduction_nodes | string[] | 否 | 读侧兜底 `[]` | **推演边界标记**（讨论阶段）的章 id 数组；不决定推演起点、不自动进沙盘注入；顺序 = 可见章先序（写入侧去重 + 树序归一）；软删 / 失效 id 由渲染、讨论注入、工具三处过滤，不自动清理 |
 | backup_frequency_minutes | number \| null | 否 | `DEFAULT_BACKUP_FREQUENCY_MINUTES` | 自动备份频率；取值 = `BACKUP_FREQUENCIES` 之一，null / `0` = 关闭 |
 | created_at | string | 是 | 无 | ISO 8601，应用层写入 |
 | updated_at | string | 是 | 无 | ISO 8601，配置变更时更新 |
@@ -76,7 +76,8 @@
 ## `sessions/` 对话历史
 
 - 位置 `<工作区目录>/sessions/`，一 session 一个 JSONL（pi session v3 格式）；**文件名与行结构归 pi `SessionManager`**，本仓不定义、不解析。
-- 推演的一次性会话落 `sessions/deduction/`：pi 的会话发现只读该目录下一层，因此它们自动不进聊天列表。
+- 推演的一次性**生成**会话落 `sessions/deduction/`：pi 的会话发现只读该目录下一层，因此它们自动不进聊天列表。
+- 推演的**讨论**（含 `deduction_prep` 开篇筹备）是普通聊天会话，照常落 `sessions/` 并进聊天列表；它不是推演轮次，也不写推演三表。
 - **纯本地**：不进备份 / 导出 / 云端；恢复类操作（restore / import / 云 pull）不写也不删它。
 - 首条 user 消息才落盘 ⇒ `SessionManager.create()` 之后、首条消息之前盘上没有文件。
 - session id 是**不透明值**：只能经磁盘发现 + header id 映射解析路径，禁止用客户端传入值拼接。

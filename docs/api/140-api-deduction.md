@@ -18,17 +18,18 @@
       session_id: string,          // 目标推演
       parent_candidate_id?: string,// 从哪个候选继续（缺省 = 根轮）
       replace_round_id?: string,   // 重跑：要替换掉的旧轮 id（必须是**叶子轮**；见「重跑」）
-      params: DeductionParams      // 本轮参数；服务端校验后作为轮次快照落库
+      params: DeductionParams      // 本轮参数（含可选 premise）；服务端校验后作为轮次快照落库
     }
   }
 }
 ```
 
-- **服务端按 id 现读展开**：起点章（来自主大纲或上游 draft）、邻近骨架、标记边界、上游链——**客户端只发 id 与结构化参数，不发送任何展开后的文本**（同 `focus_deduction` / 练习注入口径）。
+- **服务端按 id 现读展开**：起点（章 / 卷末）、邻近骨架、本轮参数（含故事前提）、上游链——**客户端只发 id 与结构化参数，不发送任何展开后的文本**（同 `focus_deduction` / 练习注入口径）。**不注入推演边界**：`deduction_nodes` 是讨论阶段的事实；作者要把边界变成生成约束，写进本轮 `params.goal` / `params.forbidden`。
 - **重跑**：带 `replace_round_id` 时，提交工具在同一事务里**删旧轮 + 写新轮**；`replace_round_id` 不是本推演的轮次、或该轮已有下游轮次（`parent_candidate_id` 指向它的候选）→ 工具失败（不产生半截状态）。**不支持只重跑三条中的某一条**（三条必须同刻同构），但支持「只改一格标签再重跑整轮」。
 - **写入由提交工具完成**：agent 调用 `submit_deduction_round`（自动权限，非提案），服务端校验后写入轮次与三家候选；结果经 `tool_execution_end` 的 `details` 下发（工具须登记进 shared `TOOL_DETAILS_TO_CLIENT`）。
+- **故事前提**：`params.premise`（可选）只在「根轮（无 `parent_candidate_id`）+ 卷锚点 + 该卷无可见章」时使用；其余场景忽略。上限 = shared `MAX_DEDUCTION_PREMISE_CHARS`；随轮落档；**不是 DB 列**。上述场景前提为空时由客户端禁用生成并给出可读原因（服务端不做硬校验）。
 - **推演会话的工具面 = 自动权限全量 + 该提交工具**；不注册任何提案工具。
-- **每轮 = 一个一次性会话**：不续聊、**不列进 `GET /chat/sessions` 的会话列表**（`turn_end` / `agent_end` 的 `usage` 照常可用）。
+- **每轮 = 一个一次性会话**：不续聊、**不列进 `GET /chat/sessions` 的会话列表**（`turn_end` / `agent_end` 的 `usage` 照常可用）。**讨论另走聊天**：开篇筹备（`context.deduction_prep`，见 `80-api-chat.md`）或带着推演边界问 AI（`focus_deduction`）都是普通聊天会话，进聊天列表；它们不是推演轮次，也不写推演三表。
 - 失败语义沿用聊天：`409 CHAT_BUSY`（同项目单在途流）/ `400 LLM_API_KEY_MISSING` / `409 NO_PROJECT_OPEN`。
 
 ### 提交工具 `submit_deduction_round`
@@ -67,9 +68,10 @@
 type DeductionAnchor =
   | { kind: "outline", chapter_id: string }                     // 起点 = 主大纲的章
   | { kind: "draft", draft_id: string, chapter_id: string }     // 起点 = 某份副大纲的生成章
+  | { kind: "volume", volume_id: string }                       // 起点 = 某卷卷末（空卷 = 卷首）
 ```
 
-**推演可以从副大纲继续**（起点 = 该 draft 的某个生成章），这正是 `kind: "draft"` 存在的原因；下游 draft 提升时要沿这条链把上游一起落地（见 `promote`）。起点已失效的推演**照常列出**（历史可回看），只在详情里标破损。
+**推演可以从副大纲继续**（起点 = 该 draft 的某个生成章），这正是 `kind: "draft"` 存在的原因；下游 draft 提升时要沿这条链把上游一起落地（见 `promote`）。**推演也可以从某一卷的卷末开始**（空卷 = 卷首），这是 `kind: "volume"` 存在的原因；没有卷时先建第 1 卷（`70-deduction.md` §1.1）。起点已失效的推演**照常列出**（历史可回看），只在详情里标破损。
 
 ### POST /api/v1/deduction/sessions
 
@@ -78,12 +80,14 @@ type DeductionAnchor =
 { name: string, anchor: DeductionAnchor }
 // Res data
 { session: {...} }
-// 400 OUTLINE_NODE_NOT_FOUND —— kind="outline" 时：起点不存在 / 已软删 / 祖先链软删 / 不是章
+// 400 OUTLINE_NODE_NOT_FOUND —— kind="outline" 时：起点不存在 / 已软删 / 祖先链软删 / 不是章；
+//   kind="volume" 时：该卷不存在 / 已软删
 // 404 DEDUCTION_DRAFT_NOT_FOUND —— kind="draft" 时：该 draft 不存在
-// 400 VALIDATION_ERROR —— kind="draft" 时：chapter_id 不在该 draft 的生成章里
+// 400 VALIDATION_ERROR —— kind="draft" 时：chapter_id 不在该 draft 的生成章里；
+//   kind="volume" 时：节点不是卷（章/场/root 都不行）
 ```
 
-`name` 取 shared `MAX_DEDUCTION_NAME_CHARS`；空串 → 400。**起点一旦创建不可改**（改起点等于换一棵树，请新建推演）。
+`name` 取 shared `MAX_DEDUCTION_NAME_CHARS`；空串 → 400。**起点一旦创建不可改**（改起点等于换一棵树，请新建推演）。**客户端章起点只列属于卷的章**；存量直挂 root 的章可由 API 创建，但提升时必然 `DEDUCTION_ANCHOR_BROKEN`（没有落点卷）。
 
 ### GET /api/v1/deduction/sessions/:id
 
@@ -110,7 +114,7 @@ type DeductionAnchor =
 
 ### DELETE /api/v1/deduction/sessions/:id
 
-物理删（连同轮次）。**不让 draft 级联**：draft 与树在创建时即脱钩（`70-deduction.md` §2），删树不影响已存的副大纲；但 draft 的 `anchor` 若指向本树某章，那条 draft 会变成「锚点破损」——读取时如实呈现，提升时报错（见 `DEDUCTION_ANCHOR_BROKEN`）。
+物理删（连同轮次）。**不让 draft 级联**：draft 与树在创建时即脱钩（`70-deduction.md` §2），删树不影响已存的副大纲；但 draft 的 `anchor` 若指向本树的章（`kind="draft"`），那条 draft 会变成「锚点破损」——读取时如实呈现，提升时报错（见 `DEDUCTION_ANCHOR_BROKEN`）。**卷锚点的 draft 不受影响**（它锚的是卷，不是本树的章）。
 
 ### POST /api/v1/deduction/sessions/:id/select
 
@@ -141,7 +145,7 @@ type DeductionAnchor =
 **存为副大纲 = 把「起点到该候选」的整条路径冻结**成一份 draft：
 
 - `chapters` = 路径上每一轮被选中的候选的章，按顺序拼接；
-- `anchor` = **该推演的 `anchor` 原样拷贝**（`70-deduction.md` §5.1）。推演从主大纲起 ⇒ draft 锚主大纲的章；推演从某份副大纲起 ⇒ draft 锚那份副大纲的生成章。**不引入第三种锚点，也不需要推测「上游 draft」是谁**——上游就是推演的起点。
+- `anchor` = **该推演的 `anchor` 原样拷贝**（`70-deduction.md` §5.1）。推演从主大纲起 ⇒ draft 锚主大纲的章或卷；推演从某份副大纲起 ⇒ draft 锚那份副大纲的生成章。**不引入第四种锚点，也不需要推测「上游 draft」是谁**——上游就是推演的起点；卷锚点没有上游 draft。
 
 - **draft 创建即与树脱钩**：后续在树上继续推演不改已存 draft；要更新就再存一份。
 - 生成章在这里**分配 `ch-*` id**（`generateId("ch-")`，与大纲节点同一 id 空间）。
@@ -162,14 +166,16 @@ type DeductionAnchor =
   draft: { id, name, anchor, chapters: [{ id, title, summary, function?, tension?, tags? }], promotedAt, createdAt, updatedAt },
   inherited: {                  // 起点之前的只读上下文（服务端现读，draft 不存内容）
     kind: "outline" | "draft",
-    nodes: [{ id, title, type }],   // 只到起点章为止（含）
-    broken?: boolean                // 锚点解析失败（上游 draft 已删 / 章已 purge）
+    nodes: [{ id, title, type }],   // 章锚点：只到起点章为止（含）；卷锚点：该卷 + 末章（非空时）
+    broken?: boolean                // 锚点解析失败（上游 draft 已删 / 章已 purge / 卷已删）
   }
 }
 // 404 DEDUCTION_DRAFT_NOT_FOUND
 ```
 
-`inherited.broken = true` 时 `nodes` 为空数组，`promote` 会拒绝（见下）。
+`inherited.broken = true` 时 `nodes` 为空数组，`promote` 会拒绝（见下）。**卷锚点的 `inherited` 不展开整卷章清单**（只给卷 + 末章）；完整章表在大纲页，draft 详情不复制。
+
+**卷锚点的 `inherited.kind` = `"outline"`**（卷在主大纲里）；`kind` 仍只有 `"outline" | "draft"` 两个值。客户端判据必须是 `anchor.kind === "draft"` 才是「上游副大纲」，不得用 `=== "outline"` 反推——卷锚点会落空。
 
 ### PATCH /api/v1/deduction/drafts/:id
 
@@ -196,15 +202,16 @@ type DeductionAnchor =
   promoted: [{ draftId, name, createdNodeIds: string[], volumeId }],  // 从链首到本 draft（含上游连带）
   nodes: [...]                                                         // 落地后的节点投影
 }
-// 400 DEDUCTION_ANCHOR_BROKEN —— 链上任一环锚点解析失败（上游 draft 已删 / 起点章已 purge），
-//   或起点章不属于任何卷（存量直挂 root）、所属卷已不存在（v1 不跨卷，必须能确定落点卷）
-// 409 OUTLINE_ANCESTOR_DELETED —— 起点所在卷已软删
+// 400 DEDUCTION_ANCHOR_BROKEN —— 链上任一环锚点解析失败（上游 draft 已删 / 起点章已 purge / 卷已删），
+//   或起点章不属于任何卷（存量直挂 root）、所属卷已不存在（v1 不跨卷，必须能确定落点卷）；
+//   卷锚点的卷不存在 / 不是卷也走本错误
+// 409 OUTLINE_ANCESTOR_DELETED —— 起点章所在卷 / 卷锚点所在卷已软删
 ```
 
 语义（`70-deduction.md` §5.3 / §5.4）：
 
-1. 沿 `anchor` 向上解析，**未提升的上游 draft 先递归提升**（纯追加）；
-2. 落地 = 在起点章之后按序插入本 draft 的生成章（**章 id 原样写入**），更新父卷排序；
+1. 沿 `anchor` 向上解析，**未提升的上游 draft 先递归提升**（纯追加）；卷锚点没有上游 draft，链首就是本 draft；
+2. 落地 = 章锚点：在起点章之后按序插入本 draft 的生成章；卷锚点：追加到该卷 `children` 末尾（空卷 = 卷首；软删章还原后会排在新章之前）。**章 id 原样写入**，更新父卷排序；
 3. **不软删任何既有节点**；
 4. **跨存储的顺序不变式（不是事务）**：`outline.json` 只能「整树读 → 内存改 → 原子写」，SQLite 的 `promoted_at` 在另一个存储，**两者没有共同事务**。因此口径是：
    - **一次读树 → 在内存里按「链首 → 链尾」把整条链的生成章一次追加 → 一次原子写**（这是唯一的「全有全无」边界）；
@@ -213,11 +220,11 @@ type DeductionAnchor =
 5. **幂等**：`promoted_at` 已非空 → 直接返回 `alreadyPromoted: true` + 上次的落地清单，**本次不写任何东西**（不是 409——同一个动作重复点不该报错，同一个动作的结果必须可重放）；
 6. **已提升的 draft 只读**（`PATCH` 拒绝），所以「本 draft 的生成章已在树里」之后不会再变，幂等判据成立。
 
-`volumeId` = 起点章所属卷（v1 不跨卷；跨卷落地见 `../design/backlog.md`）。
+`volumeId` = 章锚点的起点章所属卷 / 卷锚点的该卷（v1 不跨卷；跨卷落地见 `../design/backlog.md`）。**卷锚点的卷在提升前新增了章时，生成的章追加到当时的卷末**（卷末语义）；UI 在卷已非空时提示，不静默。
 
 ## 请求 / 响应 schema 说明
 
 - 所有 `params` 字段由 shared 的 zod schema 校验；缺省键 = 不约束（不是空值语义）。
 - **本轮新增错误码**（须同步 `error-code.md`）：`DEDUCTION_SESSION_NOT_FOUND`（404）、`DEDUCTION_DRAFT_NOT_FOUND`（404）、`DEDUCTION_ANCHOR_BROKEN`（400）、`DEDUCTION_DRAFT_PROMOTED`（400，已提升的 draft 禁止编辑）。
 - 章骨架的 `tags` 与大纲节点同 schema（`nodeTagsSchema`：trim / 单值长度 / 条数上限），服务端归一后落库。
-- 文本上限常量全部在 shared：`MAX_DEDUCTION_NAME_CHARS` / `MAX_DEDUCTION_LABEL_CHARS` / `MAX_DEDUCTION_FORBIDDEN_CHARS` / `DEDUCTION_CANDIDATES_PER_ROUND` / `DEDUCTION_CHAPTER_COUNT_MIN` / `DEDUCTION_CHAPTER_COUNT_MAX`；注入段与列宽的上限不在本模块：`DEDUCTION_NEARBY_CHAPTERS_MAX`（邻近骨架列章数）与 `DEDUCTION_COLUMN_MIN_WIDTH`（三列对照列宽下限）；**候选章摘要不另设常量**，复用大纲节点的 `MAX_NODE_SUMMARY_CHARS`（同值同概念：提升后它就是节点的 `summary`）。散文与注释只引用常量名，不复述数字。
+- 文本上限常量全部在 shared：`MAX_DEDUCTION_NAME_CHARS` / `MAX_DEDUCTION_LABEL_CHARS` / `MAX_DEDUCTION_FORBIDDEN_CHARS` / `MAX_DEDUCTION_PREMISE_CHARS` / `DEDUCTION_CANDIDATES_PER_ROUND` / `DEDUCTION_CHAPTER_COUNT_MIN` / `DEDUCTION_CHAPTER_COUNT_MAX` / `DEDUCTION_OPENING_CHAPTER_COUNT`（空卷首轮默认章数，客户端默认值）；注入段与列宽的上限不在本模块：`DEDUCTION_NEARBY_CHAPTERS_MAX`（邻近骨架列章数）与 `DEDUCTION_COLUMN_MIN_WIDTH`（三列对照列宽下限）；**候选章摘要不另设常量**，复用大纲节点的 `MAX_NODE_SUMMARY_CHARS`（同值同概念：提升后它就是节点的 `summary`）。散文与注释只引用常量名，不复述数字。

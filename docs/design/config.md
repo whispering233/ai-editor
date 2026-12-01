@@ -35,7 +35,7 @@
 
 | 载体 | 内容 | 读写方 |
 | :--- | :--- | :--- |
-| `project.json` | id/name/language/**kind**（工作区类型：`novel`（缺省）/ `practice`，缺省即旧文件兜底）/**author_id**（仅练习工作区：预置作家 id）/schema_version/current_position/backup_frequency_minutes（自动备份频率枚举 1/5/10/15/30/60，null/0 关闭，缺省 10）/**deduction_nodes**（推演节点标记） | `docs/db/40-db-files.md` |
+| `project.json` | id/name/language/**kind**（工作区类型：`novel`（缺省）/ `practice`，缺省即旧文件兜底）/**author_id**（仅练习工作区：预置作家 id）/schema_version/current_position/backup_frequency_minutes（自动备份频率枚举 1/5/10/15/30/60，null/0 关闭，缺省 10）/**deduction_nodes**（推演边界标记，讨论阶段） | `docs/db/40-db-files.md` |
 | `AGENTS.md` | 项目规则唯一事实源：设置页直编 + 文件管理器直接编辑（mtime 检测外部修改） | `docs/design/20-context.md` §4；端点 `docs/api/10-api-project.md` |
 | `data.db` | 实体 / 关系 / 变更记录 / 章正文快照等（含迁移版本） | `docs/db/00-db-index.md` |
 | `.backups/` | 备份产物 `<时间戳>-<手动\|自动>-<设备>…zip`（命名单源 = shared `utils/backup.ts`） | `docs/api/20-api-backup.md` |

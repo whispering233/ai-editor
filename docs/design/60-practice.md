@@ -140,7 +140,7 @@
 
 ## 8. 上下文注入
 
-触发点评 / 出题时，客户端**只发** `context.practice_sample_id` 或 `context.practice_free_piece_id`；服务端**现读**数据库展开本轮注入（与「推演节点只发布尔、服务端现读 `project.json`」同款）：
+触发点评 / 出题时，客户端**只发** `context.practice_sample_id` 或 `context.practice_free_piece_id`；服务端**现读**数据库展开本轮注入（与「推演边界只发布尔、服务端现读 `project.json`」同款）：
 
 | 触发 | 注入项（**只给事实**） |
 | :--- | :--- |
