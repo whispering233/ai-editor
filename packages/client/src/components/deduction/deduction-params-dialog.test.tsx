@@ -17,6 +17,7 @@ import { deductionChapterCountOptions, type DeductionParamsForm } from "@/lib/de
 
 /** 空表单（章数取下界，三格留空） */
 const EMPTY_FORM: DeductionParamsForm = {
+  premise: "",
   chapterCount: DEDUCTION_CHAPTER_COUNT_MIN,
   goal: "",
   mustInclude: [],
@@ -54,6 +55,15 @@ function buttonTagFor(html: string, text: RegExp): string {
   expect(index).toBeGreaterThan(-1);
   return html.slice(0, index).split("<button").pop() ?? "";
 }
+
+describe("故事前提（仅空卷根轮）", () => {
+  it("premiseApplicable = true 才渲染字段；false 不渲染", () => {
+    const shown = render({ premiseApplicable: true });
+    expect(shown).toContain("故事前提");
+    expect(shown).toContain("先写一句前提，AI 才能按它开篇");
+    expect(render()).not.toContain("故事前提");
+  });
+});
 
 describe("三段结构与字段标签", () => {
   it("七个字段全在（章数 / 目标 / 必含要素 / 禁忌 / 冲突强度 / 结构功能 / 三格标签）", () => {

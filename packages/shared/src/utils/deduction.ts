@@ -16,6 +16,14 @@ export interface DeductionTreeNode {
   children?: DeductionTreeNode[];
 }
 
+/** 故事前提判据的结构视图（不 import zod 类型模块，避免把 zod 带进 utils） */
+export interface DeductionPremiseAnchor {
+  kind: string;
+  chapter_id?: string;
+  draft_id?: string;
+  volume_id?: string;
+}
+
 /** 大纲根 children 视图（本模块只需要这一层入口） */
 export interface DeductionTreeLike {
   children: DeductionTreeNode[];
@@ -57,6 +65,37 @@ export interface DeductionMark {
   /** 章号（= 可见章先序位置，全书跨卷连续） */
   chapterNumber: number;
   title: string;
+}
+
+/** 顶层可见卷（卷不存在 / 软删 / 不是卷 → undefined；合法结构里卷直接挂 root） */
+function visibleVolumeOf(tree: DeductionTreeLike | null, volumeId: string): DeductionTreeNode | undefined {
+  const volume = tree?.children.find((node) => node.id === volumeId);
+  if (volume === undefined || volume.deleted === true || volume.type !== "volume") return undefined;
+  return volume;
+}
+
+/** 卷是否还有可见章（卷不存在 / 软删 / 只含软删章 / 非章子节点 → false） */
+export function volumeHasVisibleChapter(tree: DeductionTreeLike | null, volumeId: string): boolean {
+  const volume = visibleVolumeOf(tree, volumeId);
+  if (volume === undefined) return false;
+  return (volume.children ?? []).some((child) => child.deleted !== true && child.type === "chapter");
+}
+
+/**
+ * 故事前提适用判据（**唯一实现**：根轮 + 卷锚点 + 该卷无可见章）：
+ * 客户端据此显示字段 / 禁用生成，服务端据此决定是否注入 `params.premise`。
+ * `anchor` 用结构类型（不 import zod 类型模块）；`parentCandidateId` 为 null/undefined = 根轮。
+ */
+export function deductionPremiseApplies(
+  tree: DeductionTreeLike | null,
+  anchor: DeductionPremiseAnchor | null,
+  parentCandidateId: string | null | undefined,
+): boolean {
+  if (parentCandidateId !== null && parentCandidateId !== undefined) return false;
+  if (anchor === null || anchor.kind !== "volume" || anchor.volume_id === undefined) return false;
+  const volume = visibleVolumeOf(tree, anchor.volume_id);
+  if (volume === undefined) return false;
+  return !(volume.children ?? []).some((child) => child.deleted !== true && child.type === "chapter");
 }
 
 /**

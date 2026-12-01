@@ -23,6 +23,7 @@ import {
   CHAPTER_FUNCTION_LABEL,
   CHAPTER_TENSION_LABEL,
   DEDUCTION_NEARBY_CHAPTERS_MAX,
+  deductionPremiseApplies,
   numberVisibleOutline,
   orderVisibleChapters,
   PRACTICE_OTHER_WORK_LABEL,
@@ -245,7 +246,10 @@ export function deductionRoundText(project: ProjectContext, deduction: Deduction
   if (start.upstream.length > 0) {
     lines.push("上游链（起点所在副大纲的生成章，到起点章为止：章序 · 标题 · 摘要）：", ...start.upstream);
   }
-  lines.push(deductionParamsText(project, deduction.params));
+  // 故事前提是「根轮 + 卷锚点 + 该卷无可见章」的专属事实；判据单源 = shared `deductionPremiseApplies`。
+  // 客户端在前提为空时禁用生成；服务端不做硬校验（直接 API 调用仍可按起点自由发散）。
+  const premiseApplies = deductionPremiseApplies(readOutlineFile(project.root), anchor, deduction.parent_candidate_id);
+  lines.push(deductionParamsText(project, deduction.params, premiseApplies));
   return lines.join("\n");
 }
 
@@ -327,15 +331,23 @@ function nearbyChapterLines(tree: OutlineFileTree, numbering: VisibleOutlineNumb
 }
 
 /**
- * 本轮参数段（`DeductionParams`，随每轮落档）：章数、目标、必含要素、禁忌、冲突强度 / 结构功能、三格走向标签。
+ * 本轮参数段（`DeductionParams`，随每轮落档）：故事前提（仅适用场景）、章数、目标、必含要素、禁忌、
+ * 冲突强度 / 结构功能、三格走向标签。
  * **填了的就是硬约束**（「必须遵守」）、**留空的就是交给模型**（「由你自定」）——两者必须显式区分，
  * 否则模型无法分辨「作者没填」与「作者填了但被省略」。必含要素按 id 现读实体名（客户端只发 `{type,id}`）；
  * 禁忌是作者写的**一句话**（`DeductionParams.forbidden`），原样进注入段。
+ * 故事前提只在 `premiseApplies`（根轮 + 卷锚点 + 空卷）时进注入：非空卷 / 章锚点不把它当约束。
  */
-function deductionParamsText(project: ProjectContext, params: DeductionParams): string {
+function deductionParamsText(
+  project: ProjectContext,
+  params: DeductionParams,
+  premiseApplies: boolean,
+): string {
   const goal = params.goal?.trim() ?? "";
+  const premise = params.premise?.trim() ?? "";
   const lines = [
     "本轮参数：",
+    ...(premiseApplies && premise !== "" ? [`- 故事前提：${premise}`] : []),
     `- 章数：每条候选最多 ${params.chapter_count} 章（必须遵守）`,
     `- 目标：${goal === "" ? "未指定（由你自定）" : `${goal}（必须遵守）`}`,
     `- 必含要素：${entityRefsText(project, params.must_include, "未指定（不约束）")}`,

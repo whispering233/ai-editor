@@ -237,6 +237,62 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
   });
 });
 
+describe("剧情推演本轮段：故事前提（根轮 + 卷锚点 + 空卷）", () => {
+  /** 在基础树上加一个空卷：vol-empty（可见、无章） */
+  function treeWithEmptyVolume(): OutlineFileTree {
+    const result = outline();
+    result.children.push({ id: "vol-empty", type: "volume", title: "空卷", updated_at: T0, children: [] });
+    return result;
+  }
+
+  it("空卷 + 根轮：前提进注入；未填则不注入（服务端不硬校验）", () => {
+    const project = openProjectWithOutline(treeWithEmptyVolume());
+    const session = createDeductionSession(project.db, {
+      name: "空卷开篇",
+      anchor: { kind: "volume", volume_id: "vol-empty" },
+    });
+
+    const withPremise = deductionRoundText(
+      project,
+      deductionContext(session.id, { params: params({ premise: "少年在末世醒来，只剩一枚铜钱" }) }),
+    );
+    expect(withPremise).toContain("故事前提：少年在末世醒来，只剩一枚铜钱");
+
+    const withoutPremise = deductionRoundText(project, deductionContext(session.id));
+    expect(withoutPremise).not.toContain("故事前提：");
+  });
+
+  it("章锚点 / 非空卷 / 有父候选：前提都不注入（只按起点事实）", () => {
+    const project = openProjectWithOutline(treeWithEmptyVolume());
+    const chapterSession = createDeductionSession(project.db, {
+      name: "从章继续",
+      anchor: { kind: "outline", chapter_id: "ch-1" },
+    });
+    const nonEmptyVolumeSession = createDeductionSession(project.db, {
+      name: "从非空卷末",
+      anchor: { kind: "volume", volume_id: "vol-1" },
+    });
+    const emptyVolumeSession = createDeductionSession(project.db, {
+      name: "从空卷子轮",
+      anchor: { kind: "volume", volume_id: "vol-empty" },
+    });
+    const premise = "这段前提不该进这些场景";
+    for (const text of [
+      deductionRoundText(project, deductionContext(chapterSession.id, { params: params({ premise }) })),
+      deductionRoundText(project, deductionContext(nonEmptyVolumeSession.id, { params: params({ premise }) })),
+      deductionRoundText(
+        project,
+        deductionContext(emptyVolumeSession.id, {
+          parent_candidate_id: "dc-parent",
+          params: params({ premise }),
+        }),
+      ),
+    ]) {
+      expect(text).not.toContain("故事前提：");
+    }
+  });
+});
+
 describe("剧情推演本轮段：参数（不含推演边界）", () => {
   it("不注入推演边界（边界是讨论阶段的事实）", () => {
     const project = openProjectWithOutline();

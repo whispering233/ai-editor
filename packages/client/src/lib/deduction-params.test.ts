@@ -25,6 +25,7 @@ import {
 /** 空表单（面板打开时的形态；章数取下界） */
 function emptyForm(overrides: Partial<DeductionParamsForm> = {}): DeductionParamsForm {
   return {
+    premise: "",
     chapterCount: DEDUCTION_CHAPTER_COUNT_MIN,
     goal: "",
     mustInclude: [],
@@ -70,10 +71,13 @@ describe("三格走向标签：留空 = null、填了 = trim 后的原标签", (
   it("预填（参数 → 表单 → 参数）保持形状，并把重复标签降级为空输入框", () => {
     const form = deductionParamsForm({
       chapter_count: 3,
+      premise: "  少年在末世醒来 ",
       labels: ["正面冲突", "正面冲突", null],
     });
     expect(form.labels).toEqual(["正面冲突", "", ""]);
+    expect(form.premise).toBe("  少年在末世醒来 "); // 表单保留原样，提交时才 trim
     expect(deductionParamsFromForm(form).labels).toEqual(["正面冲突", null, null]);
+    expect(deductionParamsFromForm(form).premise).toBe("少年在末世醒来");
   });
 });
 
@@ -83,6 +87,13 @@ describe("其余参数：填了才传（空串 / 空数组 = 删键）", () => {
       chapter_count: DEDUCTION_CHAPTER_COUNT_MIN,
       labels: [null, null, null],
     });
+  });
+
+  it("故事前提 trim 后提交；纯空白 = 不传键", () => {
+    expect(deductionParamsFromForm(emptyForm({ premise: "  少年在末世醒来  " }))).toMatchObject({
+      premise: "少年在末世醒来",
+    });
+    expect(deductionParamsFromForm(emptyForm({ premise: "   " }))).not.toHaveProperty("premise");
   });
 
   it("目标 / 禁忌 trim 后提交；纯空白 = 不约束", () => {
@@ -113,6 +124,7 @@ describe("其余参数：填了才传（空串 / 空数组 = 删键）", () => {
 
   it("参数 → 表单：缺失的键回落空态（缺省 = 不约束，不是空值语义）", () => {
     expect(deductionParamsForm({ chapter_count: 2, labels: [null, null, null] })).toEqual({
+      premise: "",
       chapterCount: 2,
       goal: "",
       mustInclude: [],

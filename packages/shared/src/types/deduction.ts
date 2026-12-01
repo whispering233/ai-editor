@@ -16,6 +16,7 @@ import {
   MAX_DEDUCTION_FORBIDDEN_CHARS,
   MAX_DEDUCTION_LABEL_CHARS,
   MAX_DEDUCTION_NAME_CHARS,
+  MAX_DEDUCTION_PREMISE_CHARS,
 } from "../constants/deduction.js";
 import { CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_NODE_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS } from "../constants/outline.js";
 import type { OutlineNode } from "./outline.js";
@@ -46,6 +47,8 @@ export type DeductionEntityRef = z.infer<typeof deductionEntityRefSchema>;
 export const deductionParamsSchema = z
   .object({
     chapter_count: z.number().int().min(DEDUCTION_CHAPTER_COUNT_MIN).max(DEDUCTION_CHAPTER_COUNT_MAX),
+    /** 故事前提（仅根轮 + 卷锚点 + 该卷无可见章时由服务端注入；随轮落档，不是 DB 列） */
+    premise: z.string().max(MAX_DEDUCTION_PREMISE_CHARS).optional(),
     goal: z.string().optional(), // 本轮目标（自由文本；缺省 = 不约束）
     must_include: z.array(deductionEntityRefSchema).optional(),
     forbidden: z.string().max(MAX_DEDUCTION_FORBIDDEN_CHARS).optional(), // 一句自由文本（「不要用失忆梗」），不是实体排除清单

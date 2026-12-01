@@ -9,6 +9,7 @@ import {
   DEDUCTION_GENERATE_MESSAGE,
   defaultDeductionParams,
   startDeductionGeneration,
+  withoutDeductionPremise,
 } from "./deduction-generation";
 
 vi.mock("../hooks/use-sse", () => ({ fetchSSE: vi.fn(() => () => {}) }));
@@ -205,5 +206,15 @@ describe("startDeductionGeneration · 失败与中止", () => {
     lastOptions().onTimeout?.();
     expect(h.failed).toHaveLength(1);
     expect(h.failed[0]).toContain("超时");
+  });
+});
+describe("withoutDeductionPremise（非根轮去掉前提）", () => {
+  it("删除 premise，其余参数原样保留；不改原对象", () => {
+    const params = { ...defaultDeductionParams(), premise: "少年在末世醒来", goal: "活下去" };
+    const next = withoutDeductionPremise(params);
+    expect(next).not.toHaveProperty("premise");
+    expect(next.goal).toBe("活下去");
+    expect(next.labels).toEqual(params.labels);
+    expect(params.premise).toBe("少年在末世醒来"); // 原对象不变
   });
 });

@@ -46,6 +46,8 @@ export function deductionChapterCountOptions(): number[] {
 
 /** 参数面板的草稿（受控组件状态） */
 export interface DeductionParamsForm {
+  /** 故事前提（仅空卷根轮显示；空串 = 未填写） */
+  premise: string;
   /** 本轮章数（`DEDUCTION_CHAPTER_COUNT_MIN`..`DEDUCTION_CHAPTER_COUNT_MAX`） */
   chapterCount: number;
   /** 本轮目标（自由文本；空串 = 不约束） */
@@ -106,6 +108,7 @@ export function deductionLabelsFromForm(slots: readonly string[]): DeductionPara
 /** 参数 → 表单（首次 = `defaultDeductionParams()`；面板再开 = 已保存的那份） */
 export function deductionParamsForm(params: DeductionParams): DeductionParamsForm {
   return {
+    premise: params.premise ?? "",
     chapterCount: params.chapter_count,
     goal: params.goal ?? "",
     mustInclude: params.must_include ?? [],
@@ -121,6 +124,7 @@ export function deductionParamsForm(params: DeductionParams): DeductionParamsFor
 
 /** 表单 → 参数（「不约束」= 不传键；三格恒传） */
 export function deductionParamsFromForm(form: DeductionParamsForm): DeductionParams {
+  const premise = form.premise.trim();
   const goal = form.goal.trim();
   const forbidden = form.forbidden.trim();
   const mustInclude = entityRefsFromKeys(
@@ -129,6 +133,7 @@ export function deductionParamsFromForm(form: DeductionParamsForm): DeductionPar
   );
   return {
     chapter_count: form.chapterCount,
+    ...(premise === "" ? {} : { premise }),
     ...(goal === "" ? {} : { goal }),
     ...(mustInclude.length === 0 ? {} : { must_include: mustInclude }),
     ...(forbidden === "" ? {} : { forbidden }),

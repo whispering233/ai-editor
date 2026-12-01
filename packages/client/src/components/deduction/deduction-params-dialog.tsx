@@ -1,7 +1,8 @@
-// 推演参数面板（DESIGN.md `deduction-page`「参数面板」）：受控 `Dialog`，三段分组
-//   ① 本轮章数（`Segmented`，档位派生自 shared 常量）
-//   ② 目标 / 必含要素 / 禁忌（目标与禁忌 = 自由文本；必含要素 = 实体多选）
-//   ③ 冲突强度 / 结构功能（`Segmented`，枚举复用 `CHAPTER_TENSIONS` / `CHAPTER_FUNCTIONS`）+ 三格走向标签
+// 推演参数面板（DESIGN.md `deduction-page`「参数面板」）：受控 `Dialog`，四段分组
+//   ① 故事前提（仅「卷起点 + 该卷暂无可见章 + 根轮」显示；`TextArea`）
+//   ② 本轮章数（`Segmented`，档位派生自 shared 常量）
+//   ③ 目标 / 必含要素 / 禁忌（目标与禁忌 = 自由文本；必含要素 = 实体多选）
+//   ④ 冲突强度 / 结构功能（`Segmented`，枚举复用 `CHAPTER_TENSIONS` / `CHAPTER_FUNCTIONS`）+ 三格走向标签
 //
 // 保存后作为**下一轮**的参数（页面状态），不回写已生成的轮次——参数随轮落档在服务端
 // （`DeductionRound.params` 是那轮的快照），本面板只影响下一次生成。
@@ -21,6 +22,7 @@ import {
   ENTITY_TYPES,
   MAX_DEDUCTION_FORBIDDEN_CHARS,
   MAX_DEDUCTION_LABEL_CHARS,
+  MAX_DEDUCTION_PREMISE_CHARS,
   MAX_ENTITY_LIST_LIMIT,
 } from "@whispering233/ai-editor-shared";
 import type {
@@ -131,6 +133,8 @@ function useEntityCandidates(enabled: boolean, reloadToken: number): EntityCandi
 
 export interface DeductionParamsFormBodyProps {
   form: DeductionParamsForm;
+  /** 故事前提字段是否适用（根轮 + 卷锚点 + 该卷无可见章；判定单源 = shared `deductionPremiseApplies`） */
+  premiseApplicable?: boolean;
   onChange: (next: DeductionParamsForm) => void;
   /** 实体候选（`ready` 之外都禁用必含要素的多选） */
   candidates: EntityCandidates;
@@ -146,6 +150,7 @@ export interface DeductionParamsFormBodyProps {
 /** 参数面板内容体（不含弹窗外壳：portal 在 SSR 里渲染不出来） */
 export function DeductionParamsFormBody({
   form,
+  premiseApplicable = false,
   onChange,
   candidates,
   onRetryCandidates,
@@ -176,7 +181,24 @@ export function DeductionParamsFormBody({
 
   return (
     <form id="deduction-params-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
-      {/* ① 本轮章数 */}
+      {/* ① 故事前提（仅空卷第 1 卷根轮） */}
+      {premiseApplicable && (
+        <div className={FIELD_CLASS}>
+          <p className={FIELD_LABEL_CLASS}>故事前提</p>
+          <Input.TextArea
+            value={form.premise}
+            maxLength={MAX_DEDUCTION_PREMISE_CHARS}
+            disabled={submitting}
+            rows={3}
+            placeholder="一句话说清这本书从哪开始：谁、在什么处境、想要什么"
+            onChange={(e) => onChange({ ...form, premise: e.target.value })}
+            aria-label="故事前提"
+          />
+          <p className={CAPTION_CLASS}>这本书还没有正文；先写一句前提，AI 才能按它开篇</p>
+        </div>
+      )}
+
+      {/* ② 本轮章数 */}
       <div className={FIELD_CLASS}>
         <p className={FIELD_LABEL_CLASS}>本轮章数</p>
         <Segmented<number>
@@ -305,6 +327,8 @@ export function DeductionParamsFormBody({
 export interface DeductionParamsDialogProps {
   /** 预填参数（页面状态：首轮 = 默认值，之后 = 上次保存的面板值） */
   initial: DeductionParams;
+  /** 故事前提字段是否适用（根轮 + 卷锚点 + 该卷无可见章） */
+  premiseApplicable: boolean;
   onOpenChange: (open: boolean) => void;
   /** 提交（抛错 = 失败：留在框内显示错误，不关框；K10 的重跑把生成请求挂在这里） */
   onSave: (params: DeductionParams) => Promise<void>;
@@ -313,6 +337,7 @@ export interface DeductionParamsDialogProps {
 /** 参数面板容器：弹窗外壳 + 表单状态 + 实体候选 + 在途闸门 */
 export function DeductionParamsDialog({
   initial,
+  premiseApplicable,
   onOpenChange,
   onSave,
 }: DeductionParamsDialogProps) {
@@ -350,6 +375,7 @@ export function DeductionParamsDialog({
         </DialogHeader>
         <DeductionParamsFormBody
           form={form}
+          premiseApplicable={premiseApplicable}
           onChange={setForm}
           candidates={candidates}
           onRetryCandidates={() => setReloadToken((token) => token + 1)}

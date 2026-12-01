@@ -6,6 +6,7 @@ import {
   DEDUCTION_CHAPTER_COUNT_MAX,
   DEDUCTION_CHAPTER_COUNT_MIN,
   MAX_DEDUCTION_FORBIDDEN_CHARS,
+  MAX_DEDUCTION_PREMISE_CHARS,
 } from "../constants/deduction.js";
 import {
   deductionAnchorSchema,
@@ -160,5 +161,17 @@ describe("DeductionParams.chapter_count：落在常量区间内", () => {
 
   it("非整数被拒", () => {
     expect(deductionParamsSchema.safeParse(params({ chapter_count: 2.5 })).success).toBe(false);
+  });
+});
+describe("DeductionParams.premise：故事前提", () => {
+  it("自由文本通过；空串也通过（服务端不做硬校验，客户端负责禁用）", () => {
+    expect(deductionParamsSchema.safeParse(params({ premise: "少年在末世醒来，只有一枚铜钱" })).success).toBe(true);
+    expect(deductionParamsSchema.safeParse(params({ premise: "" })).success).toBe(true);
+  });
+
+  it("超过 MAX_DEDUCTION_PREMISE_CHARS 被拒", () => {
+    expect(
+      deductionParamsSchema.safeParse(params({ premise: "前".repeat(MAX_DEDUCTION_PREMISE_CHARS + 1) })).success,
+    ).toBe(false);
   });
 });

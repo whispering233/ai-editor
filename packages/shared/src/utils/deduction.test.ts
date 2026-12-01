@@ -3,7 +3,12 @@
 // 失效 id 过滤（不存在 / 软删 / 非章）、重复 id 去重、空数组。
 import { describe, expect, it } from "vitest";
 import type { OutlineTree } from "../types/outline.js";
-import { buildDeductionMarks, orderVisibleChapters } from "./deduction.js";
+import {
+  buildDeductionMarks,
+  deductionPremiseApplies,
+  orderVisibleChapters,
+  volumeHasVisibleChapter,
+} from "./deduction.js";
 
 const T = "2026-08-01T10:00:00Z";
 
@@ -167,5 +172,58 @@ describe("buildDeductionMarks（标记集合 → 有序派生标记）", () => {
     // `deduction_nodes: 5` 这类手编脏值会一路传到本函数；直接 new Set(5) 会打挂大纲页与 AI 工具
     expect(buildDeductionMarks(tree(), 5 as unknown as string[])).toEqual([]);
     expect(buildDeductionMarks(tree(), null as unknown as string[])).toEqual([]);
+  });
+});
+
+describe("deductionPremiseApplies（唯一判据：根轮 + 卷锚点 + 该卷无可见章）", () => {
+  /** 在基础树上加一个空卷：vol-empty（可见、无章） */
+  const withEmpty = (): OutlineTree => {
+    const base = tree();
+    return {
+      ...base,
+      children: [...base.children, { id: "vol-empty", type: "volume", title: "空卷", updatedAt: T, children: [] }],
+    };
+  };
+
+  it("空卷 + 根轮（parent 缺省 / null）→ true", () => {
+    expect(deductionPremiseApplies(withEmpty(), { kind: "volume", volume_id: "vol-empty" }, undefined)).toBe(true);
+    expect(deductionPremiseApplies(withEmpty(), { kind: "volume", volume_id: "vol-empty" }, null)).toBe(true);
+  });
+
+  it("有父候选 → false（只有根轮才用故事前提）", () => {
+    expect(deductionPremiseApplies(withEmpty(), { kind: "volume", volume_id: "vol-empty" }, "dc-1")).toBe(false);
+  });
+
+  it("非空卷 / 非卷锚点 / 卷缺失或软删 → false", () => {
+    expect(deductionPremiseApplies(withEmpty(), { kind: "volume", volume_id: "vol-1" }, null)).toBe(false);
+    expect(deductionPremiseApplies(withEmpty(), { kind: "outline", chapter_id: "ch-1" }, null)).toBe(false);
+    expect(deductionPremiseApplies(withEmpty(), { kind: "draft", draft_id: "df-1", chapter_id: "ch-1" }, null)).toBe(
+      false,
+    );
+    expect(deductionPremiseApplies(withEmpty(), { kind: "volume", volume_id: "vol-404" }, null)).toBe(false);
+    expect(deductionPremiseApplies(withEmpty(), { kind: "volume", volume_id: "vol-soft" }, null)).toBe(false);
+    expect(deductionPremiseApplies(withEmpty(), null, null)).toBe(false);
+  });
+
+  it("volumeHasVisibleChapter：只认可见章；空卷 / 软删卷 / 只有软删章 → false", () => {
+    expect(volumeHasVisibleChapter(withEmpty(), "vol-1")).toBe(true);
+    expect(volumeHasVisibleChapter(withEmpty(), "vol-empty")).toBe(false);
+    expect(volumeHasVisibleChapter(withEmpty(), "vol-soft")).toBe(false);
+    const onlyDeleted: OutlineTree = {
+      id: "root",
+      type: "root",
+      schemaVersion: 1,
+      children: [
+        {
+          id: "vol-1",
+          type: "volume",
+          title: "第一卷",
+          updatedAt: T,
+          children: [{ id: "ch-1", type: "chapter", title: "软删章", updatedAt: T, deleted: true, deletedAt: T }],
+        },
+      ],
+    };
+    expect(volumeHasVisibleChapter(onlyDeleted, "vol-1")).toBe(false);
+    expect(volumeHasVisibleChapter(null, "vol-1")).toBe(false);
   });
 });

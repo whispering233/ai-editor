@@ -31,6 +31,16 @@ export function defaultDeductionParams(): DeductionParams {
   return { chapter_count: DEDUCTION_CHAPTER_COUNT_MIN, labels: [null, null, null] };
 }
 
+/**
+ * 非根轮去掉故事前提：`premise` 只在「根轮 + 卷锚点 + 该卷无可见章」适用；
+ * 子轮 / 非空卷的轮次快照里不该留一个不生效的键（服务端本来就不会注入它）。
+ */
+export function withoutDeductionPremise(params: DeductionParams): DeductionParams {
+  const next = { ...params };
+  delete next.premise;
+  return next;
+}
+
 /** 一次生成请求的身份（`parent_candidate_id` / `replace_round_id` 二选一，或都不带 = 根轮） */
 export interface DeductionGenerationRequest {
   sessionId: string;

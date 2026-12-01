@@ -40,7 +40,12 @@ import type {
   DeductionRound,
   DeductionSession,
 } from "@whispering233/ai-editor-shared";
-import { MAX_DEDUCTION_NAME_CHARS, MAX_NODE_TITLE_CHARS } from "@whispering233/ai-editor-shared";
+import {
+  DEDUCTION_OPENING_CHAPTER_COUNT,
+  MAX_DEDUCTION_NAME_CHARS,
+  MAX_NODE_TITLE_CHARS,
+  deductionPremiseApplies,
+} from "@whispering233/ai-editor-shared";
 import { DeductionBreadcrumb } from "@/components/deduction/deduction-breadcrumb";
 import { DeductionColumns } from "@/components/deduction/deduction-columns";
 import { DeductionDraftDetail } from "@/components/deduction/deduction-draft-detail";
@@ -86,6 +91,7 @@ import {
 import {
   defaultDeductionParams,
   startDeductionGeneration,
+  withoutDeductionPremise,
   type DeductionGenerationRequest,
 } from "@/lib/deduction-generation";
 import { defaultDraftName, saveAsDraftBlockedReason } from "@/lib/deduction-draft";
@@ -690,6 +696,8 @@ function SessionWorkbench({
   const [params, setParams] = useState<DeductionParams>(() => defaultDeductionParams());
   /** 在途生成的中止函数（卸载时不再派发迟到帧） */
   const generationAbort = useRef<(() => void) | null>(null);
+  /** 故事前提 / 开篇章数的种子只对每个推演做一次（之后保留用户改过的参数） */
+  const paramsSeeded = useRef<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -720,6 +728,29 @@ function SessionWorkbench({
   const viewedLevel = viewedPathLevel(path, viewedRoundId);
   /** 当前展示的就是末轮（只有末轮才有「选这条」/「重跑」） */
   const atLeaf = viewedLevel !== null && viewedLevel.round.id === path.leafRoundId;
+  const leafLevel = path.levels[path.levels.length - 1];
+  /** 故事前提唯一判据（shared）：根轮 + 卷锚点 + 该卷无可见章 */
+  const openingPremise = useMemo(
+    () => deductionPremiseApplies(outline, session?.anchor ?? null, null),
+    [outline, session],
+  );
+  /**
+   * 空卷根轮的参数种子：没有轮次 → 章数抬到 `DEDUCTION_OPENING_CHAPTER_COUNT`（前三章开篇）；
+   * 已有根轮 → 预填那一轮已存的参数（含故事前提）。每个推演只做一次，之后不覆盖用户的编辑。
+   */
+  useEffect(() => {
+    // 等大纲也到了再判定：session 可能先于 outline 加载，提前落 seed 会永久错过「空卷」判定
+    if (session === null || outline === null || paramsSeeded.current === session.id) return;
+    paramsSeeded.current = session.id;
+    if (!openingPremise) return;
+    const rootRound = path.levels.find((level) => level.round.parentCandidateId === null)?.round;
+    setParams(
+      rootRound?.params ?? {
+        ...defaultDeductionParams(),
+        chapter_count: DEDUCTION_OPENING_CHAPTER_COUNT,
+      },
+    );
+  }, [session, outline, openingPremise, path]);
   const anchorMeta = useMemo(
     () => (session === null ? null : deductionAnchorMeta(session.anchor, outline)),
     [session, outline],
@@ -765,15 +796,17 @@ function SessionWorkbench({
       useUiStore.getState().showToast("先选一条候选，再生成下一轮", "error");
       return;
     }
-    startGeneration({ sessionId, parentCandidateId: leaf.selected.id, params });
+    startGeneration({ sessionId, parentCandidateId: leaf.selected.id, params: withoutDeductionPremise(params) });
   };
 
   const handleRerun = () => {
     const leaf = path.levels[path.levels.length - 1];
     if (leaf === undefined) return;
+    // 根轮重跑保留故事前提；子轮重跑与普通子轮生成同口径去掉
+    const rerunParams = leaf.round.parentCandidateId === null ? params : withoutDeductionPremise(params);
     startGeneration({
       sessionId,
-      params,
+      params: rerunParams,
       replaceRoundId: leaf.round.id,
       // 重跑 = 同一父候选再生成一次（根轮没有父候选）
       ...(leaf.round.parentCandidateId === null
@@ -816,6 +849,15 @@ function SessionWorkbench({
   const editBlocked = session === null || generating || anchorMeta?.broken === true;
   /** 改名 / 删除只受「详情未到 + 生成中」阻断（与起点破损无关） */
   const editBusy = session === null || generating;
+  /** 下一步是否有根轮可用（无轮次 / 叶子轮没有父候选）——故事前提只在这时显示 */
+  const leafIsRoot = leafLevel === undefined || leafLevel.round.parentCandidateId === null;
+  const premiseApplicable = openingPremise && leafIsRoot;
+  const premiseMissing = premiseApplicable && (params.premise?.trim() ?? "") === "";
+  /** 首次生成（还没有轮次）缺前提时禁用；已有根轮的「生成下一轮」不受影响（那是子轮） */
+  const generateBlocked = editBlocked || (leafLevel === undefined && premiseMissing);
+  /** 根轮重跑缺前提时禁用；非根轮重跑不受影响 */
+  const rerunBlocked =
+    editBlocked || (leafLevel !== undefined && leafLevel.round.parentCandidateId === null && premiseMissing);
   const meta = (
     <>
       <span
@@ -835,7 +877,6 @@ function SessionWorkbench({
   );
 
   /** 末轮选中的候选（存为副大纲 = 把「起点到它」的整条路径冻结；没选就无路径可存） */
-  const leafLevel = path.levels[path.levels.length - 1];
   const leafCandidateId = leafLevel?.selected?.id ?? null;
   /** 存为副大纲的禁用理由（`null` = 可点）；按钮 `title` 直接给这句（判定单源 = lib/deduction-draft） */
   const saveDraftBlockedReason = saveAsDraftBlockedReason({
@@ -891,9 +932,13 @@ function SessionWorkbench({
           color="default"
           variant="text"
           size="small"
-          disabled={editBlocked}
+          disabled={rerunBlocked}
           icon={<ReloadOutlined />}
-          title="按当前参数重新生成本轮三条"
+          title={
+            premiseMissing && leafLevel !== undefined && leafLevel.round.parentCandidateId === null
+              ? "先填写故事前提"
+              : "按当前参数重新生成本轮三条"
+          }
           aria-label="重跑本轮"
           onClick={handleRerun}
         />
@@ -901,9 +946,15 @@ function SessionWorkbench({
       <Button
         type="primary"
         size="small"
-        disabled={editBlocked}
+        disabled={generateBlocked}
         icon={<ThunderboltOutlined />}
-        title={anchorMeta?.broken === true ? "起点已失效，不能再生成" : "生成下一轮"}
+        title={
+          leafLevel === undefined && premiseMissing
+            ? "先填写故事前提"
+            : anchorMeta?.broken === true
+              ? "起点已失效，不能再生成"
+              : "生成下一轮"
+        }
         aria-label="生成下一轮"
         onClick={handleGenerate}
       />
@@ -991,6 +1042,7 @@ function SessionWorkbench({
           onOpenChange={setParamsOpen}
           // 参数面板只改**下一轮**的参数（已生成的轮次读各自的 round.params，不回写）
           initial={params}
+          premiseApplicable={premiseApplicable}
           onSave={async (next) => {
             setParams(next);
             useUiStore.getState().showToast("已保存本轮参数");

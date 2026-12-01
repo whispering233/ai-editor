@@ -18,6 +18,18 @@ export const MAX_DEDUCTION_NAME_CHARS = 100;
 export const MAX_DEDUCTION_FORBIDDEN_CHARS = 200;
 
 /**
+ * 故事前提字长上限（字符）：空卷第 1 卷首轮的唯一开篇输入（`DeductionParams.premise`），
+ * 一句话到一段话即可；与「禁忌」同值也不同概念，独立定义。
+ */
+export const MAX_DEDUCTION_PREMISE_CHARS = 500;
+
+/**
+ * 空卷第 1 卷首轮的默认章数：前三章开篇（`DeductionParams.chapter_count` 的客户端默认值）。
+ * 与 `DEDUCTION_CHAPTER_COUNT_MIN` 不同概念——这是「开篇三章」的产品默认，不是值域下界。
+ */
+export const DEDUCTION_OPENING_CHAPTER_COUNT = 3;
+
+/**
  * 走向标签字长上限（字符）：**候选的属性**，不是节点的 `data.tags`
  * （后者 = 剧情线标签，校验单源 = `nodeTagsSchema`；两者不得合并，见 70-deduction.md §4）
  */

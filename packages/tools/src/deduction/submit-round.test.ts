@@ -103,6 +103,13 @@ describe("submit_deduction_round", () => {
     }
   });
 
+  it("params.premise 随轮落档（故事前提只在 params JSON 内，不是独立列）", () => {
+    const premise = "少年在末世醒来，只剩一枚铜钱";
+    const result = submit(ctx({ sessionId, params: params({ premise }) }), { candidates: threeCandidates() });
+    expect(result.details.params.premise).toBe(premise);
+    expect(listDeductionRounds(db, sessionId)[0]?.params.premise).toBe(premise);
+  });
+
   it("候选数不是三条 → 参数校验失败（服务端不补齐也不截断）", () => {
     const three = threeCandidates();
     expect(() => submit(ctx({ sessionId, params: params() }), { candidates: three.slice(0, 2) })).toThrow();
