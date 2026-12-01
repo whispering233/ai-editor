@@ -115,6 +115,8 @@ function requireDeductionWorkspace(): ProjectContext {
  *   不是「取某个资源」的 404）
  * - `kind="draft"`：副大纲必须存在（404 `DEDUCTION_DRAFT_NOT_FOUND`），且 `chapter_id` 必须是它的生成章
  *   （400 `VALIDATION_ERROR`）
+ * - `kind="volume"`：卷必须存在且未软删（400 `OUTLINE_NODE_NOT_FOUND`），`volume_id` 必须指向卷
+ *   （400 `VALIDATION_ERROR`）；卷锚点没有「祖先链」校验——合法结构里卷直接挂 root。
  */
 function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): void {
   if (anchor.kind === "draft") {
@@ -126,6 +128,16 @@ function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): vo
     return;
   }
   const tree = readOutlineFile(project.root);
+  if (anchor.kind === "volume") {
+    const volume = findOutlineNode(tree, anchor.volume_id);
+    if (volume === undefined || volume.deleted === true) {
+      throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `边界起点卷不存在或已软删: ${anchor.volume_id}`);
+    }
+    if (volume.type !== "volume") {
+      throw new HttpError(400, "VALIDATION_ERROR", `边界起点不是卷: ${anchor.volume_id}`);
+    }
+    return;
+  }
   const node = findOutlineNode(tree, anchor.chapter_id);
   if (node === undefined || node.deleted === true || node.type !== "chapter") {
     throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `边界起点不存在或不是可见章: ${anchor.chapter_id}`);

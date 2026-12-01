@@ -82,6 +82,7 @@ function makeTmpDir(prefix: string): string {
  * 小说工作区 fixture：
  * - `vol-1` 正常卷：`ch-1` / `ch-2`（提升的落地位置与卷序断言都看这一卷）
  * - `vol-2` **已软删**卷：`ch-9`（用于 409 `OUTLINE_ANCESTOR_DELETED`）
+ * - `vol-3` 正常空卷（卷锚点的空卷路径：继承只有卷、提升落卷首）
  */
 function novelOutline(): OutlineFileTree {
   return {
@@ -108,6 +109,7 @@ function novelOutline(): OutlineFileTree {
         deleted_at: T0,
         children: [{ id: "ch-9", type: "chapter", title: "第九章", updated_at: T0 }],
       },
+      { id: "vol-3", type: "volume", title: "第三卷", updated_at: T0, children: [] },
     ],
   };
 }
@@ -420,6 +422,55 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
     expect(missing.error?.code).toBe("DEDUCTION_DRAFT_NOT_FOUND");
   });
 
+  it("卷起点：inherited = 卷 + 末章（空卷只有卷）；卷缺失 / 软删 → broken", async () => {
+    const h = await startNovelWorkspace();
+    const session = await createSession(h, { name: "卷末推演", anchor: { kind: "volume", volume_id: "vol-1" } });
+    const round = seedRound(h, session.id, "RV");
+    const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+      session_id: session.id,
+      candidate_id: round.candidateIds[0]!,
+      name: "卷末副大纲",
+    });
+    expect(created.status).toBe(200);
+    expect(created.data.draft.anchor).toEqual({ kind: "volume", volume_id: "vol-1" }); // 原样拷贝
+    const detail = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${created.data.draft.id}`);
+    expect(detail.data.inherited).toEqual({
+      kind: "outline",
+      nodes: [
+        { id: "vol-1", title: "第一卷", type: "volume" },
+        { id: "ch-2", title: "第二章", type: "chapter" },
+      ],
+    });
+
+    const emptySession = await createSession(h, { name: "空卷推演", anchor: { kind: "volume", volume_id: "vol-3" } });
+    const emptyRound = seedRound(h, emptySession.id, "RE");
+    const emptyDraft = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+      session_id: emptySession.id,
+      candidate_id: emptyRound.candidateIds[0]!,
+      name: "空卷副大纲",
+    });
+    const emptyDetail = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${emptyDraft.data.draft.id}`);
+    expect(emptyDetail.data.inherited).toEqual({
+      kind: "outline",
+      nodes: [{ id: "vol-3", title: "第三卷", type: "volume" }],
+    });
+
+    for (const [volumeId, note] of [
+      ["vol-2", "卷已软删"],
+      ["vol-404", "卷不存在"],
+      ["ch-1", "不是卷"],
+    ] as const) {
+      const broken = createDeductionDraft(dbOf(h), {
+        name: `坏卷锚点：${note}`,
+        anchor: { kind: "volume", volume_id: volumeId },
+        chapters: [{ id: `ch-broken-${volumeId}`, title: "孤儿生成章", summary: "" }],
+      });
+      const brokenDetail = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${broken.id}`);
+      expect(brokenDetail.status, note).toBe(200);
+      expect(brokenDetail.data.inherited, note).toEqual({ kind: "outline", nodes: [], broken: true });
+    }
+  });
+
   it("锚点破损不抛错：上游 draft 已删 / 起点章已 purge → 200 + broken + nodes 空", async () => {
     const h = await startNovelWorkspace();
     const upstream = createDeductionDraft(dbOf(h), {
@@ -722,6 +773,105 @@ describe("POST /deduction/drafts/:id/promote", () => {
 
     expect(readOutlineFile(rootOf(h))).toEqual(treeBefore); // 树一字未动
     expect(getDeductionDraft(dbOf(h), draft.id)).toEqual(rowBefore); // promoted_at 不被改写
+  });
+
+  it("卷锚点：追加到该卷 children 末尾（提升前的既有章保持在前）；空卷落卷首", async () => {
+    const h = await startNovelWorkspace();
+    const session = await createSession(h, { name: "卷末推演", anchor: { kind: "volume", volume_id: "vol-1" } });
+    const round = seedRound(h, session.id, "V1", { chapterCount: 2 });
+    const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+      session_id: session.id,
+      candidate_id: round.candidateIds[0]!,
+      name: "卷末待提升",
+    });
+    const draft = created.data.draft;
+    const [one, two] = draft.chapters;
+
+    // 提升前作者又给该卷写了新章：卷末移动，提升必须追加到当时的卷末
+    insertChaptersInto(rootOf(h), "vol-1", "ch-2", [
+      { id: "ch-new", type: "chapter", title: "提升前新写", updated_at: T0, children: [] },
+    ]);
+
+    const promoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`);
+    expect(promoted.status).toBe(200);
+    expect(promoted.data.promoted[0]!.volumeId).toBe("vol-1");
+    expect(promoted.data.nodes.map((node) => node.id)).toEqual([one!.id, two!.id]);
+    expect(chapterIdsOf(readOutlineFile(rootOf(h)), "vol-1")).toEqual(["ch-1", "ch-2", "ch-new", one!.id, two!.id]);
+
+    // 空卷：生成的章落卷首
+    const emptySession = await createSession(h, { name: "空卷推演", anchor: { kind: "volume", volume_id: "vol-3" } });
+    const emptyRound = seedRound(h, emptySession.id, "V2");
+    const emptyDraft = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+      session_id: emptySession.id,
+      candidate_id: emptyRound.candidateIds[0]!,
+      name: "空卷待提升",
+    });
+    const emptyPromoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${emptyDraft.data.draft.id}/promote`);
+    expect(emptyPromoted.status).toBe(200);
+    expect(emptyPromoted.data.promoted[0]!.volumeId).toBe("vol-3");
+    expect(chapterIdsOf(readOutlineFile(rootOf(h)), "vol-3")).toEqual(
+      emptyDraft.data.draft.chapters.map((chapter) => chapter.id),
+    );
+  });
+
+  it("卷锚点的下游链：上游未提升 ⇒ 一起追加到卷末，链首在前", async () => {
+    const h = await startNovelWorkspace();
+    const upstreamSession = await createSession(h, {
+      name: "卷末上游",
+      anchor: { kind: "volume", volume_id: "vol-1" },
+    });
+    const upstreamRound = seedRound(h, upstreamSession.id, "VU", { chapterCount: 2 });
+    const upstreamCreated = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+      session_id: upstreamSession.id,
+      candidate_id: upstreamRound.candidateIds[0]!,
+      name: "上游卷末",
+    });
+    const upstream = upstreamCreated.data.draft;
+
+    const downstreamSession = await createSession(h, {
+      name: "从上游继续",
+      anchor: { kind: "draft", draft_id: upstream.id, chapter_id: upstream.chapters[0]!.id },
+    });
+    const downstreamRound = seedRound(h, downstreamSession.id, "VD");
+    const downstreamCreated = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+      session_id: downstreamSession.id,
+      candidate_id: downstreamRound.candidateIds[0]!,
+      name: "下游",
+    });
+    const downstream = downstreamCreated.data.draft;
+
+    const promoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${downstream.id}/promote`);
+    expect(promoted.status).toBe(200);
+    expect(promoted.data.promoted.map((one) => one.draftId)).toEqual([upstream.id, downstream.id]);
+    expect(promoted.data.promoted.every((one) => one.volumeId === "vol-1")).toBe(true);
+    expect(chapterIdsOf(readOutlineFile(rootOf(h)), "vol-1")).toEqual([
+      "ch-1",
+      "ch-2",
+      ...upstream.chapters.map((chapter) => chapter.id),
+      ...downstream.chapters.map((chapter) => chapter.id),
+    ]);
+  });
+
+  it("卷锚点破损：卷已软删 → 409；卷不存在 / 不是卷 → 400；都不写半截", async () => {
+    const h = await startNovelWorkspace();
+    const treeBefore = readOutlineFile(rootOf(h));
+    const cases = [
+      { volumeId: "vol-2", code: "OUTLINE_ANCESTOR_DELETED", status: 409, note: "卷已软删" },
+      { volumeId: "vol-404", code: "DEDUCTION_ANCHOR_BROKEN", status: 400, note: "卷不存在" },
+      { volumeId: "ch-1", code: "DEDUCTION_ANCHOR_BROKEN", status: 400, note: "不是卷" },
+    ] as const;
+    for (const one of cases) {
+      const draft = createDeductionDraft(dbOf(h), {
+        name: `坏卷锚点：${one.note}`,
+        anchor: { kind: "volume", volume_id: one.volumeId },
+        chapters: [{ id: `ch-bad-${one.volumeId}`, title: "孤儿生成章", summary: "" }],
+      });
+      const res = await api(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`);
+      expect(res.status, one.note).toBe(one.status);
+      expect(res.error?.code, one.note).toBe(one.code);
+      expect(getDeductionDraft(dbOf(h), draft.id)?.promoted_at, one.note).toBeNull();
+    }
+    expect(readOutlineFile(rootOf(h))).toEqual(treeBefore);
   });
 
   it("锚点破损 → 400 DEDUCTION_ANCHOR_BROKEN 且不写半截；卷已软删 → 409；draft 不存在 → 404", async () => {

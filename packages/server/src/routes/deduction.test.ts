@@ -73,6 +73,7 @@ function makeTmpDir(prefix: string): string {
  * - `vol-1` 正常卷：`ch-1` / `ch-2` 正常章、`ch-3` **已软删**章
  * - `vol-2` **已软删**卷：`ch-9` 本身未删但**祖先链软删**
  * - `vol-3` 正常卷：`ch-4`（其下 `sc-1` 场景，用于「不是章」）
+ * - `vol-4` 正常空卷（卷末 = 卷首，验卷锚点的空卷路径）
  */
 function novelOutline(): OutlineFileTree {
   return {
@@ -115,6 +116,7 @@ function novelOutline(): OutlineFileTree {
           },
         ],
       },
+      { id: "vol-4", type: "volume", title: "第四卷", updated_at: T0, children: [] },
     ],
   };
 }
@@ -326,6 +328,46 @@ describe("GET/POST /deduction/sessions", () => {
     const noAnchor = await api(h, "POST", SESSIONS_PATH, { name: "缺起点" });
     expect(noAnchor.status).toBe(400);
     expect(noAnchor.error?.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("volume 起点：非空卷 / 空卷成功；卷不存在或软删 400 OUTLINE_NODE_NOT_FOUND；非卷 400 VALIDATION_ERROR", async () => {
+    const h = await startNovelWorkspace();
+
+    for (const [volumeId, note] of [
+      ["vol-1", "非空卷 卷末"],
+      ["vol-4", "空卷 卷首"],
+    ] as const) {
+      const created = await api<{ session: DeductionSession }>(h, "POST", SESSIONS_PATH, {
+        name: `从${note}开始`,
+        anchor: { kind: "volume", volume_id: volumeId },
+      });
+      expect(created.status, note).toBe(200);
+      expect(created.data.session.anchor, note).toEqual({ kind: "volume", volume_id: volumeId });
+    }
+
+    const missing = await api(h, "POST", SESSIONS_PATH, {
+      name: "坏起点",
+      anchor: { kind: "volume", volume_id: "vol-404" },
+    });
+    expect(missing.status).toBe(400);
+    expect(missing.error?.code).toBe("OUTLINE_NODE_NOT_FOUND");
+
+    const deleted = await api(h, "POST", SESSIONS_PATH, {
+      name: "坏起点",
+      anchor: { kind: "volume", volume_id: "vol-2" }, // 已软删卷
+    });
+    expect(deleted.status).toBe(400);
+    expect(deleted.error?.code).toBe("OUTLINE_NODE_NOT_FOUND");
+
+    const notVolume = await api(h, "POST", SESSIONS_PATH, {
+      name: "坏起点",
+      anchor: { kind: "volume", volume_id: "ch-1" },
+    });
+    expect(notVolume.status).toBe(400);
+    expect(notVolume.error?.code).toBe("VALIDATION_ERROR");
+
+    // 两次成功落库、三次失败一枚没落库
+    expect((await api<DeductionSessionsRes>(h, "GET", SESSIONS_PATH)).data.sessions).toHaveLength(2);
   });
 });
 

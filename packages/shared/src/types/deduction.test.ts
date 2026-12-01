@@ -30,11 +30,12 @@ function params(overrides: Record<string, unknown> = {}) {
 }
 
 describe("DeductionAnchor：判别联合，禁止裸 id", () => {
-  it("两种 kind 都通过", () => {
+  it("三种 kind 都通过", () => {
     expect(deductionAnchorSchema.safeParse({ kind: "outline", chapter_id: "ch-1" }).success).toBe(true);
     expect(deductionAnchorSchema.safeParse({ kind: "draft", draft_id: "df-1", chapter_id: "ch-1" }).success).toBe(
       true,
     );
+    expect(deductionAnchorSchema.safeParse({ kind: "volume", volume_id: "vol-1" }).success).toBe(true);
   });
 
   it("kind=draft 缺 draft_id 被拒（否则提升时无从判断要不要递归上游）", () => {
@@ -45,6 +46,9 @@ describe("DeductionAnchor：判别联合，禁止裸 id", () => {
     expect(deductionAnchorSchema.safeParse("ch-1").success).toBe(false);
     expect(deductionAnchorSchema.safeParse({ chapter_id: "ch-1" }).success).toBe(false);
     expect(deductionAnchorSchema.safeParse({ kind: "outline", chapter_id: "ch-1", draft_id: "df-1" }).success).toBe(
+      false,
+    );
+    expect(deductionAnchorSchema.safeParse({ kind: "volume", volume_id: "vol-1", chapter_id: "ch-1" }).success).toBe(
       false,
     );
   });

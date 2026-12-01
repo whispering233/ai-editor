@@ -45,7 +45,7 @@ import type {
   OutlineFileVolume,
   OutlineNode,
 } from "@whispering233/ai-editor-shared";
-import { generateId } from "@whispering233/ai-editor-shared";
+import { generateId, numberVisibleOutline } from "@whispering233/ai-editor-shared";
 import {
   deductionDraftCreateReqSchema,
   deductionDraftCreateResSchema,
@@ -219,6 +219,7 @@ function mergeDraftChapters(
  *
  * - `kind="outline"`：现读大纲树的祖先链（卷 + 起点章，**含**起点章；root 不是节点故丢弃）。
  *   可见性口径与边界起点校验同宽：章不存在 / 已软删 / 祖先链软删 / 不是章 → 破损。
+ * - `kind="volume"`：该卷 + 末章（非空时；空卷只有卷）；`inherited.kind` 仍是 `outline`（卷在主大纲里）。
  * - `kind="draft"`：读上游副大纲的生成章，只到锚点章为止（含）。
  *   **不回溯上游 draft 自己的继承段**：`kind` 是单值枚举，混链无法表达（同 `chat-context.ts` 的上游链口径）。
  */
@@ -226,6 +227,11 @@ function resolveInherited(project: ProjectContext, anchor: DeductionAnchor): Ded
   if (anchor.kind === "outline") {
     const tree = readOutlineFile(project.root);
     const nodes = outlineChainTo(tree, anchor.chapter_id);
+    return nodes === null ? { kind: "outline", nodes: [], broken: true } : { kind: "outline", nodes };
+  }
+  if (anchor.kind === "volume") {
+    const tree = readOutlineFile(project.root);
+    const nodes = volumeChainTo(tree, anchor.volume_id);
     return nodes === null ? { kind: "outline", nodes: [], broken: true } : { kind: "outline", nodes };
   }
   const upstream = getDeductionDraft(project.db, anchor.draft_id);
@@ -240,6 +246,24 @@ function resolveInherited(project: ProjectContext, anchor: DeductionAnchor): Ded
       type: "chapter" as const,
     })),
   };
+}
+
+/** 卷起点的继承段：卷 + 末章（非空时）；卷不可见 / 非顶层可见卷 → null（= 破损） */
+function volumeChainTo(
+  tree: OutlineFileTree,
+  volumeId: string,
+): DeductionInherited["nodes"] | null {
+  const volume = findOutlineNode(tree, volumeId);
+  if (volume === undefined || volume.deleted === true || volume.type !== "volume") return null;
+  const numbering = numberVisibleOutline(tree);
+  if (!numbering.volumes.some((one) => one.volumeId === volumeId)) return null;
+  const nodes: DeductionInherited["nodes"] = [{ id: volume.id, title: volume.title, type: "volume" }];
+  const members = numbering.chapters.filter((chapter) => chapter.volumeId === volumeId);
+  const last = members[members.length - 1];
+  if (last !== undefined) {
+    nodes.push({ id: last.chapterId, title: last.chapterTitle, type: "chapter" });
+  }
+  return nodes;
 }
 
 /** 大纲祖先链（root 之外的全部祖先 + 起点章自身）；任一环不可见 / 不是章 → null（= 破损） */
@@ -260,9 +284,15 @@ function outlineChainTo(
   return nodes;
 }
 
+/** 提升的落地位置：章锚点 = 该章之后（同卷）；卷锚点 = 该卷 children 末尾 */
+type PromotionLanding =
+  | { kind: "chapter"; chapterId: string }
+  | { kind: "volume"; volumeId: string };
+
 /**
- * 沿 `anchor` 向上解析提升链（链首 → 目标）与**落地起点章**：
+ * 沿 `anchor` 向上解析提升链（链首 → 目标）与**落地位置**：
  * - 锚点在主大纲 ⇒ 起点 = 该章，链里只含尚未提升的 draft；
+ * - 锚点是卷（`kind="volume"`）⇒ 落地 = 该卷末尾，链首就是本 draft（卷锚点没有上游 draft）；
  * - 锚点是某份 draft（`kind="draft"`）：**未提升** ⇒ 递归排到链首方向（连带落地）；**已提升** ⇒ 它的章
  *   已在树上（同 id），起点 = 锚点章 id（该章必须在树里，否则锚点破损）。
  *
@@ -273,17 +303,24 @@ function outlineChainTo(
 function resolvePromotionChain(
   project: ProjectContext,
   target: DeductionDraftRow,
-): { drafts: DeductionDraftRow[]; startChapterId: string } {
+): { drafts: DeductionDraftRow[]; landing: PromotionLanding } {
   const drafts: DeductionDraftRow[] = [target];
   const visited = new Set<string>([target.id]);
   let anchor = draftAnchor(target);
   for (;;) {
-    if (anchor.kind === "outline") return { drafts, startChapterId: anchor.chapter_id };
+    if (anchor.kind === "outline") {
+      return { drafts, landing: { kind: "chapter", chapterId: anchor.chapter_id } };
+    }
+    if (anchor.kind === "volume") {
+      return { drafts, landing: { kind: "volume", volumeId: anchor.volume_id } };
+    }
     const upstream = getDeductionDraft(project.db, anchor.draft_id);
     if (upstream === null) {
       throw anchorBroken(`上游副大纲已删除，锚点解析失败: ${anchor.draft_id}`);
     }
-    if (upstream.promoted_at !== null) return { drafts, startChapterId: anchor.chapter_id };
+    if (upstream.promoted_at !== null) {
+      return { drafts, landing: { kind: "chapter", chapterId: anchor.chapter_id } };
+    }
     if (visited.has(upstream.id)) {
       throw anchorBroken(`副大纲派生链成环: ${upstream.id}`);
     }
@@ -314,6 +351,21 @@ function landingVolumeOf(tree: OutlineFileTree, chapterId: string): OutlineFileV
   }
   if (volume.deleted === true) {
     throw new HttpError(409, "OUTLINE_ANCESTOR_DELETED", `起点章所在卷已软删: ${volumeId}`);
+  }
+  return volume;
+}
+
+/**
+ * 卷锚点的落地卷：卷不存在 / 不是卷 → 400 `DEDUCTION_ANCHOR_BROKEN`；卷已软删 → 409 `OUTLINE_ANCESTOR_DELETED`
+ * （与章锚点的「起点所在卷已软删」同码同语义：祖先不可见，先还原）。
+ */
+function landingVolumeById(tree: OutlineFileTree, volumeId: string): OutlineFileVolume {
+  const volume = findOutlineNode(tree, volumeId);
+  if (volume === undefined || volume.type !== "volume") {
+    throw anchorBroken(`卷锚点的卷已不存在或不是卷: ${volumeId}`);
+  }
+  if (volume.deleted === true) {
+    throw new HttpError(409, "OUTLINE_ANCESTOR_DELETED", `卷锚点的卷已软删: ${volumeId}`);
   }
   return volume;
 }
@@ -462,7 +514,7 @@ deductionDraftRoutes.delete("/drafts/:id", (c) => {
 // ② 沿 anchor 向上解析，未提升的上游 draft 先递归提升（链首 → 链尾）
 // ③ 跨存储**没有事务**：一次读整树 → 内存里把整条链的章按链首→链尾一次追加 → **一次**原子写
 // ④ **先写树、后置 `promoted_at`**（顺序固定不可反）；中断窗口的重试靠**按章 id 幂等**（树里已有就跳过）
-// ⑤ 落地位置 = 起点章之后（同卷；v1 不跨卷），children 数组顺序即章序（同 `move` / 新建节点的口径）
+// ⑤ 落地位置：章锚点 = 起点章之后（同卷）；卷锚点 = 该卷 children 末尾。v1 不跨卷；children 顺序即章序
 // ⑥ 不软删任何既有节点（`mode = "append"`）
 deductionDraftRoutes.post("/drafts/:id/promote", async (c) => {
   const project = requireDeductionWorkspace();
@@ -493,8 +545,12 @@ deductionDraftRoutes.post("/drafts/:id/promote", async (c) => {
 
   // ② 链解析（只读 db；锚点破损在这里就中止，不写半截）
   const chain = resolvePromotionChain(project, target);
-  // ③ 起点校验（树已在上方**一次读入**；400 破损 / 409 祖先软删都在任何写入之前抛出）
-  const volume = landingVolumeOf(tree, chain.startChapterId);
+  // ③ 落地位置校验（树已在上方**一次读入**；400 破损 / 409 祖先软删都在任何写入之前抛出）
+  const landing = chain.landing;
+  const volume =
+    landing.kind === "volume" ? landingVolumeById(tree, landing.volumeId) : landingVolumeOf(tree, landing.chapterId);
+  // 章锚点的「插在谁之后」；卷锚点 = null（追加到卷末）。先落成常量，避免在回调里依赖判别属性的窄化
+  const insertAfterChapterId = landing.kind === "chapter" ? landing.chapterId : null;
 
   // ④ 内存改：整条链的生成章按「链首 → 链尾」一次追加，已存在的章 id 跳过（幂等重试的唯一判据）
   const children = volume.children ?? (volume.children = []);
@@ -506,9 +562,13 @@ deductionDraftRoutes.post("/drafts/:id/promote", async (c) => {
     created.push(toOutlineChapter(chapter, now));
   }
   if (created.length > 0) {
-    // 插入点 = 起点章之后；若链上已有章先落在这卷里（中断后重试），接在它们后面，链序不断档。
+    // 插入点：章锚点 = 起点章之后；卷锚点 = 卷末（children 末尾，软删章仍占位）。
+    // 若链上已有章先落在这卷里（中断后重试），接在它们后面，链序不断档。
     // children 数组顺序即章序（与 `move` / 新建节点同口径：**没有独立 order 字段**）。
-    let insertAt = children.findIndex((child) => child.id === chain.startChapterId) + 1;
+    let insertAt =
+      insertAfterChapterId === null
+        ? children.length
+        : children.findIndex((child) => child.id === insertAfterChapterId) + 1;
     for (const [index, child] of children.entries()) {
       if (chainChapterIds.has(child.id)) insertAt = Math.max(insertAt, index + 1);
     }

@@ -135,6 +135,43 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
     expect(text).not.toContain("submit_deduction_round");
   });
 
+  it("volume 起点（非空卷）：卷号 · 卷名 · 卷末（最后一章）+ 该卷邻近骨架；没有上游链", () => {
+    const project = openProjectWithOutline();
+    const session = createDeductionSession(project.db, {
+      name: "从第一卷卷末往下推",
+      anchor: { kind: "volume", volume_id: "vol-1" },
+    });
+
+    const text = deductionRoundText(project, deductionContext(session.id));
+
+    expect(text).toContain("起点：第1卷 · 第一卷 · 卷末（最后一章：第3章 归途）");
+    expect(text).toContain("邻近骨架（起点所在卷的章：章号 · 标题 · 摘要）：");
+    expect(text).toContain("第1章 · 血夜 · 家破人亡");
+    expect(text).toContain("第2章 · 晨曦 · 入宗");
+    expect(text).toContain("第3章 · 归途");
+    // 其它卷的章一字不进；卷起点没有副大纲上游链，也没有计划摘要行
+    expect(text).not.toContain("远行");
+    expect(text).not.toContain("尾声");
+    expect(text).not.toContain("上游链");
+    expect(text).not.toContain("计划摘要：");
+  });
+
+  it("volume 起点（空卷）：卷首（本卷暂无章），邻近骨架段留空", () => {
+    const tree = outline();
+    tree.children.push({ id: "vol-empty", type: "volume", title: "空卷", updated_at: T0, children: [] });
+    const project = openProjectWithOutline(tree);
+    const session = createDeductionSession(project.db, {
+      name: "从空卷开篇",
+      anchor: { kind: "volume", volume_id: "vol-empty" },
+    });
+
+    const text = deductionRoundText(project, deductionContext(session.id));
+
+    expect(text).toContain("起点：第3卷 · 空卷 · 卷首（本卷暂无章）");
+    expect(text).not.toContain("邻近骨架");
+    expect(text).not.toContain("上游链");
+  });
+
   it("邻近骨架有条数上限（DEDUCTION_NEARBY_CHAPTERS_MAX）：超出时只列前 N 章 + 一行总章数", () => {
     const total = DEDUCTION_NEARBY_CHAPTERS_MAX + 2;
     const tree: OutlineFileTree = {
@@ -288,6 +325,16 @@ describe("剧情推演本轮段：起点失效不抛错", () => {
     expect(text).toContain("起点已失效");
     expect(text).toContain("不要编造");
     expect(text).not.toContain("起点：第2章"); // 失效时不给一个看着像事实的起点行
+  });
+
+  it("卷起点已失效（卷不存在）→ 同样只给说明，不抛错", () => {
+    const project = openProjectWithOutline();
+    const session = createDeductionSession(project.db, {
+      name: "卷没了的推演",
+      anchor: { kind: "volume", volume_id: "vol-404" },
+    });
+    expect(() => deductionRoundText(project, deductionContext(session.id))).not.toThrow();
+    expect(deductionRoundText(project, deductionContext(session.id))).toContain("起点已失效");
   });
 
   it("副大纲已删（anchor 解析不到）→ 同样只给说明，不抛错", () => {

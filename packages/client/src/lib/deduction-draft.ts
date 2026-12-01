@@ -146,6 +146,7 @@ export function draftAnchorText(
   if (inherited.broken === true) return "起点已失效";
   const tail = inherited.nodes[inherited.nodes.length - 1];
   const to = tail === undefined ? "" : ` · 到「${tail.title}」`;
-  if (anchor.kind === "outline") return `继承自主大纲${to}`;
+  // 判据必须是 draft：卷锚点的主大纲归属与 outline 锚点相同（`inherited.kind` 仍是 outline）
+  if (anchor.kind !== "draft") return `继承自主大纲${to}`;
   return `继承自${upstreamDraftName ?? "上游副大纲"}${to}`;
 }

@@ -98,6 +98,7 @@ export interface DeductionAnchorMeta {
 /**
  * 起点文案：`outline` 锚点读大纲树（章号 = `numberOutline` 的展示编号，本页不自算）；
  * 章已软删 / 找不到 → `起点已失效`（历史可回看，不能再生成）。
+ * `volume` 锚点读卷号与卷内可见章（空卷 = 卷首），卷已软删 / 找不到 → 同样标失效。
  * `draft` 锚点的章标题在**那份副大纲**里（不在本页数据面，副大纲装载属下一张卡）⇒ 只陈述起点性质。
  */
 export function deductionAnchorMeta(
@@ -105,6 +106,15 @@ export function deductionAnchorMeta(
   outline: OutlineTree | null,
 ): DeductionAnchorMeta {
   if (anchor.kind === "draft") return { text: "起点 · 副大纲生成章", broken: false };
+  if (anchor.kind === "volume") {
+    const node = findNode(outline?.children ?? [], anchor.volume_id);
+    const label = numberOutline(outline).labels.get(anchor.volume_id);
+    if (node === null || node.type !== "volume" || label === undefined) {
+      return { text: "起点已失效", broken: true };
+    }
+    const hasChapter = (node.children ?? []).some((chapter) => chapter.deleted !== true);
+    return { text: `起点 · ${label} ${hasChapter ? "卷末" : "卷首（暂无章）"}`, broken: false };
+  }
   const node = findNode(outline?.children ?? [], anchor.chapter_id);
   const label = numberOutline(outline).labels.get(anchor.chapter_id);
   if (node === null || label === undefined) return { text: "起点已失效", broken: true };

@@ -192,16 +192,16 @@ function deductionFocusText(project: ProjectContext): string | undefined {
 
 // ============ 剧情推演本轮段（`context.deduction`） ============
 
-/** 已解析的起点（两类 anchor 两种来源，后续四段共用同一形状） */
+/** 已解析的起点（三种 anchor 三种来源，后续四段共用同一形状） */
 interface DeductionStart {
-  /** 起点标识（`第3章` / `副大纲《名》第2章`；章号不可得时为空串） */
+  /** 起点标识（`第3章` / `第1卷 · 卷名` / `副大纲《名》第2章`；章号不可得时为空串） */
   label: string;
   title: string;
-  /** 计划摘要（缺省 = 空串，不注入该行） */
+  /** 计划摘要（缺省 = 空串，不注入该行；卷起点没有摘要） */
   summary: string;
-  /** 邻近骨架行（仅 outline 起点有卷可言；draft 起点没有卷，故为空） */
+  /** 邻近骨架行（章 / 卷起点有所属卷；draft 起点没有卷，故为空） */
   nearby: string[];
-  /** 上游链行（仅 draft 起点有） */
+  /** 上游链行（仅 draft 起点有；卷起点没有上游链） */
   upstream: string[];
 }
 
@@ -226,7 +226,9 @@ export function deductionRoundText(project: ProjectContext, deduction: Deduction
       ? undefined
       : anchor.kind === "outline"
         ? outlineStartOf(project, anchor.chapter_id)
-        : draftStartOf(project, anchor.draft_id, anchor.chapter_id);
+        : anchor.kind === "volume"
+          ? volumeStartOf(project, anchor.volume_id)
+          : draftStartOf(project, anchor.draft_id, anchor.chapter_id);
   if (start === undefined) {
     return [
       "剧情推演（本轮）：起点已失效——现有大纲 / 副大纲里找不到这次推演的起点章（可能已被删除或改动）。",
@@ -261,6 +263,29 @@ function outlineStartOf(project: ProjectContext, chapterId: string): DeductionSt
     summary: node.summary ?? "",
     // 直挂 root 的存量章（无卷）与无编号的章：不编一个卷出来，该段留空
     nearby: numbered === undefined || numbered.volumeId === "" ? [] : nearbyChapterLines(tree, numbering, numbered.volumeId),
+    upstream: [],
+  };
+}
+
+/**
+ * 卷起点：起点 = 该卷最后一个可见章之后（空卷 = 卷首）。
+ * 卷号 / 卷名 / 末章号全部来自 shared `numberVisibleOutline`，本函数不另写卷序；
+ * 邻近骨架 = 该卷的章清单；空卷该段留空。
+ */
+function volumeStartOf(project: ProjectContext, volumeId: string): DeductionStart | undefined {
+  const tree = readOutlineFile(project.root);
+  const node = findOutlineNode(tree, volumeId);
+  if (node === undefined || node.deleted === true || node.type !== "volume") return undefined;
+  const numbering = numberVisibleOutline(tree);
+  const volume = numbering.volumes.find((one) => one.volumeId === volumeId);
+  if (volume === undefined) return undefined; // 非顶层可见卷：不编一个卷号出来
+  const members = numbering.chapters.filter((chapter) => chapter.volumeId === volumeId);
+  const last = members[members.length - 1];
+  return {
+    label: `${volume.volumeLabel} · ${volume.volumeTitle}`,
+    title: last === undefined ? "卷首（本卷暂无章）" : `卷末（最后一章：${last.chapterLabel} ${last.chapterTitle}）`,
+    summary: "",
+    nearby: nearbyChapterLines(tree, numbering, volumeId),
     upstream: [],
   };
 }

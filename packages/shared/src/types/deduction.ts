@@ -24,12 +24,14 @@ import { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
 // ============ 输入形状（snake_case；响应里原样透传） ============
 
 /**
- * 边界起点（判别联合，**禁止裸 id**）：`outline` = 主大纲的章；`draft` = 某份副大纲的生成章。
- * 提升时要按 `kind` 决定是否递归提升上游 draft——裸 id 只能靠猜，故形状上强制带 `kind`。
+ * 边界起点（判别联合，**禁止裸 id**）：`outline` = 主大纲的章；`draft` = 某份副大纲的生成章；
+ * `volume` = 某一卷的卷末（空卷 = 卷首）。
+ * 提升时要按 `kind` 决定是否递归提升上游 draft、落点在哪一卷——裸 id 只能靠猜，故形状上强制带 `kind`。
  */
 export const deductionAnchorSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("outline"), chapter_id: z.string() }).strict(),
   z.object({ kind: z.literal("draft"), draft_id: z.string(), chapter_id: z.string() }).strict(),
+  z.object({ kind: z.literal("volume"), volume_id: z.string() }).strict(),
 ]);
 export type DeductionAnchor = z.infer<typeof deductionAnchorSchema>;
 
