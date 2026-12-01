@@ -1,7 +1,7 @@
 // 工具参数 schema：剧情推演域（submit_deduction_round，2026-11）
 //
 // 术语区分：本域 = 剧情推演的**候选提交**（deduction_rounds）；
-// `query/deduction.ts` 与 `schemas/index.ts` 的 `getDeductionMarksArgsSchema` 是**推演节点标记**只读，不是一回事。
+// `query/deduction.ts` 与 `schemas/index.ts` 的 `getDeductionMarksArgsSchema` 是**推演边界标记**只读，不是一回事。
 //
 // **本文件是 `submit_deduction_round` 入参的唯一事实源**（shared 里刻意不放工具 schema，
 // 客户机不打包工具参数，见 docs/api/140-api-deduction.md「提交工具」）。

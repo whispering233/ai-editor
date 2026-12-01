@@ -3,7 +3,7 @@
 // 契约：`docs/design/70-deduction.md` §3.4「注入段（只给事实）」、`docs/design/20-context.md`「推演的注入段」、
 // `docs/api/80-api-chat.md` 的 `context.deduction`、`docs/api/140-api-deduction.md`「生成」。
 //
-// 断言口径（与练习 / 推演节点标记的注入测试同款）：
+// 断言口径（与练习 / 推演边界标记的注入测试同款）：
 // - **事实进、正文不进**：起点章号 / 标题 / 计划摘要、邻近骨架、标记数量、参数都进；章正文与全书章清单一字不进
 // - **参数三格标签**：已填 =「必须遵守」、留空 =「由你自定」（模型无法分辨「没填」与「被省略」就会跑偏）
 // - **起点失效不抛错**：章被 purge / 推演被删 → 注入一段说明（历史仍可回看），不把过期起点当成异常
@@ -200,8 +200,8 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
   });
 });
 
-describe("剧情推演本轮段：推演边界与参数", () => {
-  it("推演边界只给数量（标记数 + 相邻区间跨越章数），明细指路 get_deduction_marks", () => {
+describe("剧情推演本轮段：参数（不含推演边界）", () => {
+  it("不注入推演边界（边界是讨论阶段的事实）", () => {
     const project = openProjectWithOutline();
     project.config = { ...project.config, deduction_nodes: ["ch-1", "ch-3"] };
     const session = createDeductionSession(project.db, {
@@ -211,11 +211,9 @@ describe("剧情推演本轮段：推演边界与参数", () => {
 
     const text = deductionRoundText(project, deductionContext(session.id));
 
-    // 1→3 之间跨 1 章（ch-2），区间不含两端标记
-    expect(text).toContain("推演边界：作者标记了 2 个推演节点；相邻区间 1 段，跨越章数 1（明细用 get_deduction_marks 获取）。");
-    // 明细（标记角色 / 章号 / 标题清单）不在注入段——只给数量
-    expect(text).not.toContain("推演起点 ·");
-    expect(text).not.toContain("推演终点 ·");
+    expect(text).not.toContain("推演边界");
+    expect(text).not.toContain("边界起点 ·");
+    expect(text).not.toContain("边界终点 ·");
   });
 
   it("本轮参数：章数 / 目标 / 必含 / 禁忌 / 强度 / 功能进注入；三格标签「必须遵守」与「由你自定」分明", () => {
@@ -269,8 +267,6 @@ describe("剧情推演本轮段：推演边界与参数", () => {
     expect(text).toContain("- 冲突强度：未指定（由你自定）");
     expect(text).toContain("- 结构功能：未指定（由你自定）");
     for (const slot of ["第1格", "第2格", "第3格"]) expect(text).toContain(`  · ${slot}：由你自定`);
-    // 无标记的推演：边界段如实说「尚未标记」，不编造区间
-    expect(text).toContain("推演边界：作者尚未标记推演节点");
   });
 });
 

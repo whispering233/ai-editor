@@ -1,7 +1,7 @@
-// 查询类工具：推演节点标记只读
+// 查询类工具：推演边界标记只读
 // get_deduction_marks——作者在大纲树上标定的「推演边界」（project.json `deduction_nodes`）。
 //
-// 口径（docs/api/tool-calling.md「推演节点」、docs/design/10-data-model.md §15）：
+// 口径（docs/api/tool-calling.md「推演边界」、docs/design/10-data-model.md §15）：
 // - 标记的**角色 / 文案 / 章号 / 顺序一律来自 shared `buildDeductionMarks`**（唯一编号口径
 //   `orderVisibleChapters` 的下游），本文件不重算章号、不手抄徽标文案；软删与已 purge 的 id
 //   在读侧过滤（不变式 6：读侧过滤，不自动清理）
@@ -9,7 +9,7 @@
 // - `spans[]` = 相邻标记之间的区间骨架：`middle` = 可见章先序中**严格位于两端之间**的章
 //   （不含两端标记），`chapter_count` = `middle.length`，`written_chapters` = `middle` 中
 //   正文投影（`document_records.content_text`）非空的章数
-// - **只读**：工具面没有任何增删推演节点的提案 / 执行工具——推演边界是作者的判断
+// - **只读**：工具面没有任何增删推演边界的提案 / 执行工具——推演边界是作者的判断
 
 import {
   findOutlineNode,
@@ -22,7 +22,7 @@ import { buildDeductionMarks, orderVisibleChapters } from "@whispering233/ai-edi
 import type { DeductionMarkRole, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 
-/** 一个推演标记（get_deduction_marks `marks[]` 项；字段与工具目录逐字对齐） */
+/** 一个推演边界（get_deduction_marks `marks[]` 项；字段与工具目录逐字对齐） */
 export interface DeductionMarkEntry {
   /** 标记在本次标记集合中的位置（1-based；树序） */
   index: number;
@@ -69,7 +69,7 @@ function outlinePathTitles(tree: OutlineFileTree, nodeId: string): string[] {
 }
 
 /**
- * 推演标记与相邻区间骨架（get_deduction_marks()，无参）。
+ * 推演边界与相邻区间骨架（get_deduction_marks()，无参）。
  * 无标记 / 标记全部失效（不存在、软删、非章）→ `{ marks: [], spans: [] }`（不报错）；
  * 单标记 → `spans` 为空（开放式发散没有区间）。
  */

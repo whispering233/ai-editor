@@ -29,7 +29,7 @@ describe("@whispering233/ai-editor-tools 入口冒烟", () => {
     expect(typeof m.runProposeCreateEntity).toBe("function");
     expect(typeof m.runProposeAddDelta).toBe("function");
     expect(typeof m.runProposeAdvanceHook).toBe("function");
- // 入口副作用注册：查询 13 + 分析 5 + 伏笔 5 + 提案 17 + 练习 7 + 通用 2 + 推演 1 = 50 个（含 get_chapter_text 正文只读 + get_deduction_marks 推演标记 + search_outline 大纲检索 + search_manuscript 正文检索）
+ // 入口副作用注册：查询 13 + 分析 5 + 伏笔 5 + 提案 17 + 练习 7 + 通用 2 + 推演 1 = 50 个（含 get_chapter_text 正文只读 + get_deduction_marks 推演边界 + search_outline 大纲检索 + search_manuscript 正文检索）
     expect(m.toolCount()).toBe(50);
     expect(m.getTool("get_entity")).toBeDefined();
     expect(m.getTool("get_chapter_text")!.permission).toBe("auto"); // 正文只读：自动权限

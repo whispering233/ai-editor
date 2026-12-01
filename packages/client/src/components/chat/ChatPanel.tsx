@@ -119,7 +119,7 @@ const FOCUS_TYPE_LABELS: Record<string, string> = {
  */
 export function focusLabel(ctx: FocusContext, name?: string | null, deductionCount?: number): string {
   if (ctx.focus_deduction === true) {
-    return deductionCount === undefined ? "推演节点" : `推演节点 · ${deductionCount} 个`;
+    return deductionCount === undefined ? "推演边界" : `推演边界 · ${deductionCount} 个`;
   }
   const raw = ctx.focus_entity_id ?? ctx.focus_node_id ?? "";
   const typeLabel = ctx.focus_entity_type

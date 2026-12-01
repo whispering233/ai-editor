@@ -1,6 +1,6 @@
-// 推演节点标记的提交实现与派生文案——形态对齐 lib/current-position.ts：
+// 推演边界标记的提交实现与派生文案——形态对齐 lib/current-position.ts：
 // 纯函数（可单测）+ 收敛 toast 的提交入口，供各入口共用（大纲树右键菜单 / 节点详情页页头按钮 /
-// 大纲页页头「清除推演标记」）。
+// 大纲页页头「清除推演边界」）。
 //
 // 语义：PUT /project/config { deduction_nodes }——**全量替换**（服务端去重 + 按可见章先序归一），
 // store updateConfig 成功后自动重拉 config，联动大纲树行尾徽标、详情页元信息行。
@@ -13,7 +13,7 @@ import { useUiStore } from "../stores/ui";
 import type { OutlineNodeType } from "./api";
 
 /**
- * 节点层级是否可承载推演标记（§15 不变式 1：**仅章**——卷太粗（区间内任何推演都对得上）、
+ * 节点层级是否可承载推演边界（§15 不变式 1：**仅章**——卷太粗（区间内任何推演都对得上）、
  * 场景太碎（区间跨度会混层级））。大纲树菜单项与详情页按钮共用本判据，
  * 与服务端 `PUT /project/config` 校验同口径（UI 同向收窄，不留必定 400 的入口）。
  */
@@ -49,22 +49,22 @@ export function toggledDeductionNodes(
   );
 }
 
-/** 标记入口文案（未标记 = 标记为推演节点 / 已标记 = 移出推演节点；**不置灰**，点即切换） */
+/** 标记入口文案（未标记 = 标记推演边界 / 已标记 = 移出推演边界；**不置灰**，点即切换） */
 export function deductionMenuLabel(marked: boolean): string {
-  return marked ? "移出推演节点" : "标记为推演节点";
+  return marked ? "移出推演边界" : "标记推演边界";
 }
 
 /**
- * 徽标 hover 提示（DESIGN.md「`推演节点` 徽标」）：完整语义 = `推演起点（第3章）`，
- * 多标记再附「第 k / 共 N 个推演节点」（k = 标记序号，不是章号）。
+ * 徽标 hover 提示（DESIGN.md「`推演边界` 徽标」）：完整语义 = `边界起点（第3章）`，
+ * 多标记再附「第 k / 共 N 个推演边界」（k = 标记序号，不是章号）。
  */
 export function deductionMarkTitle(mark: DeductionMark, total: number): string {
   const base = `${mark.label}（第${mark.chapterNumber}章）`;
-  return total > 1 ? `${base} · 第 ${mark.index} / 共 ${total} 个推演节点` : base;
+  return total > 1 ? `${base} · 第 ${mark.index} / 共 ${total} 个推演边界` : base;
 }
 
 /**
- * 一键清空全部推演标记（大纲页页头入口，两视图共用）。
+ * 一键清空全部推演边界（大纲页页头入口，两视图共用）。
  *
  * **写 `[]`（不是「当前可见标记数组」）**：`PUT /project/config` 是**全量替换**，`[]` 是唯一能同时
  * 收敛「全部可见标记」与「盘上失效 id」的写法——传可见标记数组等于什么都没清，且软删 / purge 后
@@ -76,7 +76,7 @@ export function deductionMarkTitle(mark: DeductionMark, total: number): string {
 export async function clearDeductionMarks(): Promise<boolean> {
   try {
     await useProjectStore.getState().updateConfig({ deduction_nodes: [] });
-    useUiStore.getState().showToast("已清除全部推演节点标记");
+    useUiStore.getState().showToast("已清除全部推演边界");
     return true;
   } catch {
     useUiStore.getState().showToast("清除失败，请重试", "error");
@@ -95,12 +95,12 @@ export async function submitDeductionMarks(next: string[]): Promise<boolean> {
     await useProjectStore.getState().updateConfig({ deduction_nodes: next });
     useUiStore
       .getState()
-      .showToast(next.length < current.length ? "已移出推演节点" : "已标记为推演节点");
+      .showToast(next.length < current.length ? "已移出推演边界" : "已标记推演边界");
     return true;
   } catch {
     useUiStore
       .getState()
-      .showToast("标记失败：该节点可能已删除或不可见，无法标记为推演节点", "error");
+      .showToast("标记失败：该节点可能已删除或不可见，无法标记为推演边界", "error");
     return false;
   }
 }

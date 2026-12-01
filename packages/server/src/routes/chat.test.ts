@@ -992,7 +992,7 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(buildFocusText(project, { focus_node_id: "ch-1" })!).not.toContain("实际摘要");
   });
 
-  // ============ 推演节点集合注入（契约 docs/design/20-context.md §2） ============
+  // ============ 推演边界集合注入（契约 docs/design/20-context.md §2） ============
 
   /** 推演注入测试用大纲树：卷一[血夜 ch-1, 晨曦 ch-2, 归途 ch-3] + 卷二[远行 ch-4, 尾声 ch-5] */
   function deductionOutline(): OutlineFileTree {
@@ -1054,10 +1054,10 @@ describe("POST /chat SSE 事件集与过滤", () => {
   it("推演注入：单标记 → 口径说明 + 一行标记（角色 · 章号 · 标题）；无区间段", () => {
     const project = deductionProject(["ch-3"]);
     const text = buildFocusText(project, { focus_deduction: true })!;
-    expect(text).toContain("推演节点集合");
-    expect(text).toContain("单标记 = 开放式剧情发散");
+    expect(text).toContain("推演边界集合");
+    expect(text).toContain("单标记 = 开放式讨论");
     expect(text).toContain("get_deduction_marks");
-    expect(text).toContain("1. 推演节点 · 第3章 · 归途"); // 角色/章号来自 shared 派生，不手抄
+    expect(text).toContain("1. 推演边界 · 第3章 · 归途"); // 角色/章号来自 shared 派生，不手抄
     expect(text).not.toContain("相邻区间："); // 开放式发散没有区间
   });
 
@@ -1071,12 +1071,12 @@ describe("POST /chat SSE 事件集与过滤", () => {
       now: "2026-08-01T10:00:00Z",
     });
     const text = buildFocusText(project, { focus_deduction: true })!;
-    expect(text).toContain("1. 推演起点 · 第1章 · 血夜");
-    expect(text).toContain("2. 推演节点 2 · 第4章 · 远行");
-    expect(text).toContain("3. 推演终点 · 第5章 · 尾声");
+    expect(text).toContain("1. 边界起点 · 第1章 · 血夜");
+    expect(text).toContain("2. 边界 2 · 第4章 · 远行");
+    expect(text).toContain("3. 边界终点 · 第5章 · 尾声");
     // 区间 = 相邻标记之间（不含两端）：1→2 跨 ch-2 / ch-3（ch-2 已写正文）
-    expect(text).toContain("推演起点（第1章）→ 推演节点 2（第4章）：跨越 2 章 · 已写 1 章");
-    expect(text).toContain("推演节点 2（第4章）→ 推演终点（第5章）：跨越 0 章 · 已写 0 章");
+    expect(text).toContain("边界起点（第1章）→ 边界 2（第4章）：跨越 2 章 · 已写 1 章");
+    expect(text).toContain("边界 2（第4章）→ 边界终点（第5章）：跨越 0 章 · 已写 0 章");
     // 不注入章摘要 / 区间内中间章清单 / 正文（区间明细走工具）
     expect(text).not.toContain("摘要不该被注入");
     expect(text).not.toContain("正文不该被注入");
@@ -1093,11 +1093,11 @@ describe("POST /chat SSE 事件集与过滤", () => {
     const project = deductionProject(["ch-1"]);
     const both = buildFocusText(project, { focus_node_id: "ch-2", focus_deduction: true })!;
     expect(both).toContain("大纲节点：chapter「晨曦」");
-    expect(both).toContain("1. 推演节点 · 第1章 · 血夜");
+    expect(both).toContain("1. 推演边界 · 第1章 · 血夜");
     // 节点项失效（不存在）时推演段照旧注入
     const onlyDeduction = buildFocusText(project, { focus_node_id: "ch-404", focus_deduction: true })!;
     expect(onlyDeduction).not.toContain("大纲节点：");
-    expect(onlyDeduction).toContain("1. 推演节点 · 第1章 · 血夜");
+    expect(onlyDeduction).toContain("1. 推演边界 · 第1章 · 血夜");
   });
 
   it("续聊：携带 session_id → 历史喂回模型（第二轮请求含首轮消息）", async () => {

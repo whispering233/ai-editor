@@ -84,7 +84,7 @@ const makeConfig = (id: string): ProjectConfig => ({
   language: "zh",
   schemaVersion: 1,
   currentPosition: null,
-  deductionNodes: [], // （推演标记字段）
+  deductionNodes: [], // （推演边界字段）
   createdAt: "2026-08-01T10:00:00Z",
   updatedAt: "2026-08-01T10:00:00Z",
 });

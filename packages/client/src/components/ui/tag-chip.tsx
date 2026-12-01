@@ -48,7 +48,7 @@ export interface TypeChipProps {
   children: ReactNode;
   /** 上下文附加类（截断 / 伸缩 / 外边距由调用点给） */
   className?: string;
-  /** hover 提示（完整语义；如推演标记的「推演起点（第3章）」——徽标文案本身是缩写） */
+  /** hover 提示（完整语义；如推演边界的「边界起点（第3章）」——徽标文案本身是缩写） */
   title?: string;
   /** 边框档（DESIGN.md §Colors `type-badge`「大纲层级双档」）：`default` = 红褐（卷 / 状态徽标 /
    * 其它枚举类型），`soft` = 软灰（章 / 场——表达「下一级」，不是禁用）。**只给大纲层级徽标用** */

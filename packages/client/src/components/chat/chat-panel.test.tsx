@@ -99,7 +99,7 @@ const makeConfig = (id: string): ProjectConfig => ({
   authorId: null, // 预置作家 id（仅练习工作区有值）
   schemaVersion: 1,
   currentPosition: null,
-  deductionNodes: [], // （推演标记字段）
+  deductionNodes: [], // （推演边界字段）
   backupFrequencyMinutes: 10, // （B2.1 新增字段）
   createdAt: "2026-08-01T10:00:00Z",
   updatedAt: "2026-08-01T10:00:00Z",
@@ -476,7 +476,7 @@ describe("ComposerArea（底部区：focus 小条 + 输入区）", () => {
   });
 
   // SSR 预置 store：zustand 的服务端快照取 getInitialState()（setState 对 renderToString 无效）
-  /** 卷1[ch-1, ch-2] + 卷2[ch-3]（推演标记数测试用） */
+  /** 卷1[ch-1, ch-2] + 卷2[ch-3]（推演边界数测试用） */
   const DEDUCTION_OUTLINE: OutlineTree = {
     id: "root",
     type: "root",
@@ -502,7 +502,7 @@ describe("ComposerArea（底部区：focus 小条 + 输入区）", () => {
     ],
   };
 
-  it("推演形态：小条显「推演节点 · N 个」，N = 项目**可见**标记数（失效 id 不计）", () => {
+  it("推演形态：小条显「推演边界 · N 个」，N = 项目**可见**标记数（失效 id 不计）", () => {
     Object.assign(useChatStore.getInitialState(), { focusContext: { focus_deduction: true } });
     Object.assign(useProjectStore.getInitialState(), {
       config: { ...makeConfig("p-1"), deductionNodes: ["ch-1", "ch-404"] },
@@ -511,15 +511,15 @@ describe("ComposerArea（底部区：focus 小条 + 输入区）", () => {
     const out = html(<ComposerArea />);
     // SSR 在静态文本与插值之间插 `<!-- -->` 注释 → 只断言插值段自身
     expect(out).toContain("正在讨论：");
-    expect(out).toContain("推演节点 · 1 个");
+    expect(out).toContain("推演边界 · 1 个");
   });
 
   it("推演形态：大纲/配置未加载（N 缺失）→ 省略数字，不显「0 个」假值", () => {
     Object.assign(useChatStore.getInitialState(), { focusContext: { focus_deduction: true } });
     Object.assign(useProjectStore.getInitialState(), { config: null, outline: null });
     const out = html(<ComposerArea />);
-    expect(out).toContain("推演节点");
-    expect(out).not.toContain("推演节点 ·");
+    expect(out).toContain("推演边界");
+    expect(out).not.toContain("推演边界 ·");
   });
 });
 
@@ -1350,10 +1350,10 @@ describe("focus 小条文案（C2：不再直显裸 entity id）", () => {
     expect(focusLabel({})).toBe("当前内容");
   });
 
-  it("推演形态：文案 = 「推演节点 · N 个」；集合无名称位；N 缺失 → 省略数字", () => {
-    expect(focusLabel({ focus_deduction: true }, undefined, 2)).toBe("推演节点 · 2 个");
+  it("推演形态：文案 = 「推演边界 · N 个」；集合无名称位；N 缺失 → 省略数字", () => {
+    expect(focusLabel({ focus_deduction: true }, undefined, 2)).toBe("推演边界 · 2 个");
     // 无名称可解析（名称参数不参与）；N 缺失（大纲/配置未加载）→ 不显「0 个」假值
-    expect(focusLabel({ focus_deduction: true }, "不该出现", 2)).toBe("推演节点 · 2 个");
-    expect(focusLabel({ focus_deduction: true })).toBe("推演节点");
+    expect(focusLabel({ focus_deduction: true }, "不该出现", 2)).toBe("推演边界 · 2 个");
+    expect(focusLabel({ focus_deduction: true })).toBe("推演边界");
   });
 });

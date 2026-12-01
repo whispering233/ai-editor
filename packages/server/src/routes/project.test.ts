@@ -1125,9 +1125,9 @@ describe("GET/PUT /project/config", () => {
     expect(res.status).toBe(409);
   });
 
- // ============ deduction_nodes（推演节点标记，D1） ============
+ // ============ deduction_nodes（推演边界标记，D1） ============
 
- /** 推演标记用例树：vol-1 → ch-1（含场景 sc-1）/ ch-2；vol-2 → ch-3；软删章 ch-9（直挂 root）+ 软删卷 vol-3（含 ch-4） */
+ /** 推演边界用例树：vol-1 → ch-1（含场景 sc-1）/ ch-2；vol-2 → ch-3；软删章 ch-9（直挂 root）+ 软删卷 vol-3（含 ch-4） */
   function deductionTree(): OutlineFileTree {
     return {
       id: "root",

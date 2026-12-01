@@ -218,7 +218,7 @@ function mergeDraftChapters(
  * `nodes: []` + `broken: true`（**不抛错**：锚点破损是历史状态，读取要如实呈现，只有提升才拒）。
  *
  * - `kind="outline"`：现读大纲树的祖先链（卷 + 起点章，**含**起点章；root 不是节点故丢弃）。
- *   可见性口径与推演起点校验同宽：章不存在 / 已软删 / 祖先链软删 / 不是章 → 破损。
+ *   可见性口径与边界起点校验同宽：章不存在 / 已软删 / 祖先链软删 / 不是章 → 破损。
  * - `kind="draft"`：读上游副大纲的生成章，只到锚点章为止（含）。
  *   **不回溯上游 draft 自己的继承段**：`kind` 是单值枚举，混链无法表达（同 `chat-context.ts` 的上游链口径）。
  */
@@ -381,7 +381,7 @@ deductionDraftRoutes.post("/drafts", async (c) => {
   const row = createDeductionDraft(project.db, {
     name: data.name,
     // 锚点 = 该推演的 anchor **原样拷贝**（不推测「上游 draft」是谁：上游就是推演的起点）
-    anchor: requireAnchor(session.anchor, "推演起点", session.id),
+    anchor: requireAnchor(session.anchor, "边界起点", session.id),
     chapters,
   });
   return okParsed(c, deductionDraftCreateResSchema, { draft: toDraft(row) }, "draft");

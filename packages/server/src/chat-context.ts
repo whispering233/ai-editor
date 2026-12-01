@@ -44,7 +44,7 @@ import type { ProjectContext } from "./project-context.js";
 export const FOCUS_CHAPTER_EXCERPT_CHARS = 2000;
 
 /**
- * 聚焦上下文文本：focus_entity_id → 实体、focus_node_id → 大纲节点、focus_deduction → 推演节点集合，
+ * 聚焦上下文文本：focus_entity_id → 实体、focus_node_id → 大纲节点、focus_deduction → 推演边界集合，
  * practice_sample_id → 练习样本、practice_free_piece_id → 自由练习篇、deduction → 剧情推演本轮，拼成结构化文本。
  * 查询不到（已软删/不存在/跨项目/样本已删）→ 跳过该项（不报错）：客户端可能携带过期 focus。
  * 各项皆无（或均无效）→ undefined（不注入，消息原文保持干净）。
@@ -153,7 +153,7 @@ function freePracticeFocusText(project: ProjectContext, pieceId: string): string
 }
 
 /**
- * 推演节点集合段（`context.focus_deduction`，见 `docs/design/20-context.md` §2）：
+ * 推演边界集合段（`context.focus_deduction`，见 `docs/design/20-context.md` §2）：
  * 三段短文本——① 口径说明 ② 有序标记清单（角色 · 章号 · 标题）③ 相邻区间摘要（跨越章数 · 已写章数）。
  * 标记的角色 / 顺序 / 章号一律来自 shared `buildDeductionMarks`（唯一编号口径），本函数不手抄文案与章号；
  * 标记源是**服务端现读**的 `project.json` `deduction_nodes`（客户端只发布尔，见 `docs/api/80-api-chat.md`）。
@@ -166,7 +166,7 @@ function deductionFocusText(project: ProjectContext): string | undefined {
   if (marks.length === 0) return undefined;
 
   const lines = [
-    "推演节点集合（作者标定的推演边界）：单标记 = 开放式剧情发散；多标记 = 相邻标记之间的剧情线探讨；" +
+    "推演边界集合（作者标定的推演边界）：单标记 = 开放式讨论；多标记 = 相邻标记之间的剧情线探讨；" +
       "明细可用 get_deduction_marks 获取。",
     "标记（按章序）：",
     ...marks.map((mark) => `${mark.index}. ${mark.label} · 第${mark.chapterNumber}章 · ${mark.title}`),
@@ -208,7 +208,8 @@ interface DeductionStart {
 /**
  * 推演本轮段（`context.deduction`，见 `docs/design/70-deduction.md` §3.4 / `docs/design/20-context.md`「推演的注入段」）
  * —— **只给事实**：起点（章号 · 标题 · 计划摘要）、邻近骨架（起点所在卷的章，上限 `DEDUCTION_NEARBY_CHAPTERS_MAX`）、
- * 推演边界（标记数与相邻区间跨越章数）、本轮参数（三格走向标签区分「必须遵守 / 由你自定」）、上游链（起点在副大纲里时）。
+ * 本轮参数（三格走向标签区分「必须遵守 / 由你自定」）、上游链（起点在副大纲里时）。
+ * **不注入推演边界**：边界是讨论阶段的事实；作者要约束生成就写进 `params.goal` / `params.forbidden`。
  *
  * **不注入**正文与全书章清单：正文走 `get_chapter_text` 分页拉取，区间明细走 `get_deduction_marks`（同 `deductionFocusText` 口径）；
  * 「必须经 submit_deduction_round 交付」这类**指令语义唯一出处 = 推演内核提示词常量**（agent 包 `DEDUCTION_KERNEL_PROMPT`）
@@ -242,7 +243,7 @@ export function deductionRoundText(project: ProjectContext, deduction: Deduction
   if (start.upstream.length > 0) {
     lines.push("上游链（起点所在副大纲的生成章，到起点章为止：章序 · 标题 · 摘要）：", ...start.upstream);
   }
-  lines.push(deductionBoundsText(project), deductionParamsText(project, deduction.params));
+  lines.push(deductionParamsText(project, deduction.params));
   return lines.join("\n");
 }
 
@@ -298,27 +299,6 @@ function nearbyChapterLines(tree: OutlineFileTree, numbering: VisibleOutlineNumb
   });
   if (members.length > shown.length) lines.push(`（本卷共 ${members.length} 章，此处只列前 ${shown.length} 章）`);
   return lines;
-}
-
-/**
- * 推演边界段：**只给数量**（标记数 + 相邻区间跨越章数），明细（标记章号、区间内章清单）走 `get_deduction_marks`。
- * 标记集合的派生口径 = shared `buildDeductionMarks`（唯一编号口径，与 `deductionFocusText` 同源）。
- */
-function deductionBoundsText(project: ProjectContext): string {
-  const tree = readOutlineFile(project.root);
-  const marks = buildDeductionMarks(tree, project.config.deduction_nodes ?? []);
-  if (marks.length === 0) {
-    return "推演边界：作者尚未标记推演节点（没有边界约束，本轮按起点自由发散）。";
-  }
-  const order = orderVisibleChapters(tree);
-  // 区间 = 相邻标记之间（**不含两端标记**，与 get_deduction_marks 的 spans 同口径）
-  const spanChapters = marks.slice(1).map((mark, i) => {
-    const from = marks[i]!;
-    return order.slice(order.indexOf(from.nodeId) + 1, order.indexOf(mark.nodeId)).length;
-  });
-  const spans =
-    spanChapters.length === 0 ? "" : `；相邻区间 ${spanChapters.length} 段，跨越章数 ${spanChapters.join(" / ")}`;
-  return `推演边界：作者标记了 ${marks.length} 个推演节点${spans}（明细用 get_deduction_marks 获取）。`;
 }
 
 /**

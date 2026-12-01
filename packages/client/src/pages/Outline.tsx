@@ -10,8 +10,8 @@
 // 交互收敛：行级「详情」「＋ 新建」按钮移除（只留删除 + 阅读进度徽标）——单击行体进详情、
 // 选中后 Enter 新建子级（类型由父层级推导）、单击标题/摘要行内编辑、拖拽排序保留；
 // 行级 AskAiButton 已移除——右键菜单替代（RowContextMenu：注入会话上下文 + 建立关联
-// + 「设为阅读进度」/「标记为推演节点」——卡片 1.1/D2：仅章节点行传入，卷/场景行不出现；
-// 已是阅读进度则禁用，推演标记项不置灰、按当前状态切换文案）
+// + 「设为阅读进度」/「标记为推演边界」——卡片 1.1/D2：仅章节点行传入，卷/场景行不出现；
+// 已是阅读进度则禁用，推演边界项不置灰、按当前状态切换文案）
 // 2026-11（master-detail 改版）：本文件 = 中栏内分栏壳 `Outline` + 左列 `OutlineRail`（即原整页树视图）。
 // 壳：`#/outline` / `#/outline/:nodeId` 都渲染同一个壳，nodeId 只决定右列（详情 / 空态）；宽度 / 收起
 // 见 hooks/use-outline-rail。**选中唯一来源 = URL**：不另存组件选中态，行单击 = 导航 `#/outline/:id`
@@ -570,14 +570,14 @@ function OutlineRail({
    * 不改「第 N 章」（否则筛掉的章会让后面的章编号前移） */
   const labels = useMemo(() => numberOutline(outline).labels, [outline]);
 
-  /** 推演节点标记（§15）：**唯一来源 = shared `buildDeductionMarks`**（过滤失效/非章 → 树序排序 →
+  /** 推演边界标记（§15）：**唯一来源 = shared `buildDeductionMarks`**（过滤失效/非章 → 树序排序 →
    * 角色与文案），本页不自己算文案/章号；`config.deductionNodes` 由 store 重拉驱动刷新 */
   const deduction = useMemo(() => {
     const marks = buildDeductionMarks(outline, config?.deductionNodes ?? []);
     return { marks, byNode: new Map(marks.map((mark) => [mark.nodeId, mark])) };
   }, [outline, config?.deductionNodes]);
 
-  // 悬浮「问 AI」的页面焦点：项目**有可见推演标记** → 注入推演节点集合（只发布尔，服务端现读
+  // 悬浮「问 AI」的页面焦点：项目**有可见推演边界** → 注入推演边界集合（只发布尔，服务端现读
   // 配置展开）；无标记 / 标记全部失效 → null（按钮回普通语义，不注入空段）。
   // 判据用 shared 派生结果而非裸 `config.deductionNodes.length`：失效 id 在读侧原样保留，按长度门控
   // 会在「标记全失效」时留下「按钮带上下文但服务端无段可注入」。
@@ -1034,7 +1034,7 @@ function OutlineRail({
   }
 
   /**
-   * 行级「标记为推演节点 / 移出推演节点」：仅章行给入口（`isDeductionMarkHost`，
+   * 行级「标记为推演边界 / 移出推演边界」：仅章行给入口（`isDeductionMarkHost`，
    * 与服务端 `PUT /project/config` 同口径）——提交实现与详情页共用（lib/deduction.ts），
    * 全量数组一次提交，成功后 store 重拉 config ⇒ 本页徽标与详情页同步收敛（无需重拉树）。
    */
@@ -1119,7 +1119,7 @@ function OutlineRail({
       const selected = nodeId === node.id;
       // 编号徽标文案（卷/章 = `第N卷` / `第N章`；场景不编号 → undefined，徽标回落到枚举文案）
       const numberLabel = labels.get(node.id);
-      // 推演标记（§15；非章 / 未标记 → undefined，不渲染徽标）
+      // 推演边界（§15；非章 / 未标记 → undefined，不渲染徽标）
       const deductionMark = deduction.byNode.get(node.id);
       // 剧情线标签（DESIGN.md「章行标签预览」）：固定条数（`OUTLINE_TAG_PREVIEW_LIMIT`）+ `+N`，仅章行、仅非空时出第三行
       const chapterTags = node.type === "chapter" ? outlineTagsFromData(node.data) : [];
@@ -1236,7 +1236,7 @@ function OutlineRail({
                 （DESIGN.md `outline-page`：320px rail 内文字 chip 会把标题挤到不可读），完整语义进
                 title / aria-label；详情页仍保留文字 chip。 */}
             <span className="ml-auto flex shrink-0 items-center gap-1">
-              {/* 推演节点徽标：排「阅读进度」**左侧**（阅读进度是单值固定标记、恒贴右；推演标记可能多个，
+              {/* 推演边界徽标：排「阅读进度」**左侧**（阅读进度是单值固定标记、恒贴右；推演边界可能多个，
                   从左侧依次排开）——文案与章号均来自 shared 派生，本页只拼 title */}
               {deductionMark !== undefined && (
                 <TypeChip
@@ -1447,15 +1447,15 @@ function OutlineRail({
               tagOptions={filterTagOptions}
               onChange={setFilter}
             />
-            {/* 一键清空推演标记（DESIGN.md「`推演节点` 徽标」）：仅**有可见标记**时渲染
+            {/* 一键清空推演边界（DESIGN.md「`推演边界` 徽标」）：仅**有可见标记**时渲染
                 （无标记时清空无意义，也不给一个点了没反应的按钮）；无二次确认 */}
             {deduction.marks.length > 0 && (
               <Button
                 color="default"
                 variant="text"
                 size="small"
-                title="清除推演标记"
-                aria-label="清除推演标记"
+                title="清除推演边界"
+                aria-label="清除推演边界"
                 onClick={() => void clearDeductionMarks()}
                 icon={<ClearOutlined className="text-sm" />}
               />

@@ -214,12 +214,12 @@ const queryToolDefs: ToolDefinition[] = [
   {
     name: "get_deduction_marks",
     description:
-      "推演节点查询（无参）：返回作者在大纲树上标定的推演边界。marks 为有序标记（index/role/node_id/" +
+      "推演边界查询（无参）：返回作者在大纲树上标定的推演边界。marks 为有序标记（index/role/node_id/" +
       "chapter_number/path/title/summary——role 与 UI 徽标文案同源）；spans 为相邻标记之间的区间骨架" +
       "（区间内中间章清单 middle、章数 chapter_count、其中已写正文的章数 written_chapters）。" +
-      "语义：**单标记 = 开放式剧情发散**（唯一锚点）；**多标记 = 相邻标记之间的剧情线探讨**" +
+      "语义：**单标记 = 开放式讨论**（唯一标记）；**多标记 = 相邻标记之间的剧情线探讨**" +
       "（「从起点到终点这段是否成立」）。无标记或标记全部失效返回空 marks/spans（不报错）；" +
-      "软删或已失效的标记不出现。AI **不能**增删推演节点——推演边界是作者的判断。",
+      "软删或已失效的标记不出现。AI **不能**增删推演边界——边界是作者的判断。",
     parameters: getDeductionMarksArgsSchema,
     permission: TOOL_PERMISSION.AUTO,
     scope: "novel",

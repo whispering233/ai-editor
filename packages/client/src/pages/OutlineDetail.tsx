@@ -1,7 +1,7 @@
 // 大纲节点详情页（S12.2；麦基字段集；「节点详情页」；
 // S13.2：header 加「设为阅读进度」——入口自大纲页迁入，PUT /project/config { current_position }，
 // 已是阅读进度禁用；store updateConfig 自动重拉 config 联动概览页/行尾徽标/compute 默认节点）
-// D2：header 加「标记为推演节点 / 移出推演节点」（仅章节点渲染）+ 元信息行推演徽标
+// D2：header 加「标记为推演边界 / 移出推演边界」（仅章节点渲染）+ 元信息行推演徽标
 // （提交实现与大纲行右键菜单共用 = lib/deduction.ts）
 // 路由：#/outline/:nodeId（中栏大纲 tab 二级路由，main.tsx outline 分支拦截第二段，仿实体详情）
 // 数据：节点由页面壳 `findNode` 派生传入（本组件不自拉 GET /outline，也不自行重拉整树）；
@@ -138,7 +138,7 @@ export default function OutlineDetail({
   const [saveError, setSaveError] = useState<string | null>(null);
   // 设为阅读进度提交态（防重复提交）
   const [settingCurrent, setSettingCurrent] = useState(false);
-  // 推演标记提交态（防重复提交）
+  // 推演边界提交态（防重复提交）
   const [markingDeduction, setMarkingDeduction] = useState(false);
   // 相关实体：新建关系对话框 + 重载信号
   const [relationDialogOpen, setRelationDialogOpen] = useState(false);
@@ -165,7 +165,7 @@ export default function OutlineDetail({
   const isCurrent = config?.currentPosition === nodeId;
   /** 本节点是否可承载「阅读进度」（卡片 1.1 章级收窄：仅章） */
   const currentPositionHost = isCurrentPositionHost(node.type);
-  /** 本页节点的推演标记（未标记 / 非章 / 失效 id → undefined）：标记集合由 shared
+  /** 本页节点的推演边界（未标记 / 非章 / 失效 id → undefined）：标记集合由 shared
    * `buildDeductionMarks` 现算（文案与章号同源），`config.deductionNodes` 由 store 重拉驱动刷新 */
   const deduction = useMemo(
     () => buildDeductionMarks(outline, config?.deductionNodes ?? []),
@@ -173,7 +173,7 @@ export default function OutlineDetail({
   );
   const deductionMark = deduction.find((mark) => mark.nodeId === nodeId);
 
-  // 悬浮「问 AI」的页面焦点：项目**有可见推演标记** → 注入推演节点集合（只发布尔，服务端现读
+  // 悬浮「问 AI」的页面焦点：项目**有可见推演边界** → 注入推演边界集合（只发布尔，服务端现读
   // 配置展开）；无标记 / 标记全部失效 → null（按钮回普通语义，不注入空段）。
   // 判据用 shared 派生结果而非裸 `config.deductionNodes.length`：失效 id 在读侧原样保留，按长度门控
   // 会在「标记全失效」时留下「按钮带上下文但服务端无段可注入」。
@@ -297,9 +297,9 @@ export default function OutlineDetail({
   }
 
   /**
-   * 标记 / 移出推演节点：提交实现 = lib/deduction.ts 唯一入口（大纲行右键菜单共用）——
+   * 标记 / 移出推演边界：提交实现 = lib/deduction.ts 唯一入口（大纲行右键菜单共用）——
    * PUT /project/config { deduction_nodes } 全量替换，store 成功后重拉 config，联动本页元信息行徽标 /
-   * 大纲树行尾徽标。已标记 → 按钮文案变「移出推演节点」（点即切换，不置灰）；
+   * 大纲树行尾徽标。已标记 → 按钮文案变「移出推演边界」（点即切换，不置灰）；
    * 在途防重入由 markingDeduction 承担。
    */
   async function handleToggleDeduction() {
@@ -320,7 +320,7 @@ export default function OutlineDetail({
   return (
     <section className="flex min-h-0 flex-1 flex-col">
       {/* 页头（工作台子栏页头，见 DESIGN.md §Layout「工作台子栏页头」）：标题 + 操作区
-          （写正文 / 设为阅读进度 / 推演标记 / 保存）+ 单行元信息 + 全幅分割线（`-mx-6` 穿透列内边距）。
+          （写正文 / 设为阅读进度 / 推演边界 / 保存）+ 单行元信息 + 全幅分割线（`-mx-6` 穿透列内边距）。
           窄列不折行：节点动作压成 24px icon-button（`title` + `aria-label` 保留文字语义），
           保存是唯一主操作 = `type="primary"` 图标按钮。元信息行也不折行：文字与徽标 `shrink-0`，
           日期只显示 `MM-DD`（完整时间进 `title`），超宽时尾部被裁切。 */}
@@ -374,7 +374,7 @@ export default function OutlineDetail({
               }
               onClick={() => void handleSetCurrent()}
             />
-            {/* D2 推演节点标记（动作入口；状态徽标在元信息行）：仅章节点渲染（§15 不变式 1——
+            {/* D2 推演边界标记（动作入口；状态徽标在元信息行）：仅章节点渲染（§15 不变式 1——
                 卷/场景服务端 400，不留必定失败的入口），文案按当前状态切换（已标记 → 移出） */}
             {deductionHost && (
               <Button
@@ -386,8 +386,8 @@ export default function OutlineDetail({
                 aria-label={deductionMenuLabel(deductionMark !== undefined)}
                 title={
                   deductionMark !== undefined
-                    ? "从推演节点集合中移出（剧情推演不再以本章为边界）"
-                    : "标记为推演节点（剧情推演以本章为边界）"
+                    ? "从推演边界集合中移出（剧情推演不再以本章为边界）"
+                    : "标记为推演边界（剧情推演以本章为边界）"
                 }
                 onClick={() => void handleToggleDeduction()}
               />

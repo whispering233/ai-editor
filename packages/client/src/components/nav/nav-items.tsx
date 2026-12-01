@@ -58,7 +58,7 @@ export const NAV_RAIL_BY_KIND: Record<WorkspaceKind, NavRailSpec> = {
       { key: "/outline", icon: <ApartmentOutlined />, label: "大纲" },
       // 画布 = 大纲的观察面（只读呈现 + 摆位），排在大纲之后（DESIGN.md `outline-canvas`）
       { key: "/canvas", icon: <DeploymentUnitOutlined />, label: "大纲画布" },
-      // 剧情推演排在大纲画布之后、人物之前（DESIGN.md `deduction-page`）；图标与大纲页推演标记徽标
+      // 剧情推演排在大纲画布之后、人物之前（DESIGN.md `deduction-page`）；图标与大纲页推演边界徽标
       // 同一枚 `BranchesOutlined`（同一语义同一图标，不另选）
       { key: "/deduction", icon: <BranchesOutlined />, label: "剧情推演" },
       { key: "/characters", icon: <TeamOutlined />, label: "人物" },

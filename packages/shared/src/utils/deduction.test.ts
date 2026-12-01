@@ -1,4 +1,4 @@
-// 推演节点标记纯函数测试（剧情推演）
+// 推演边界标记纯函数测试（剧情推演）
 // 覆盖：可见章先序（软删子树跳过 / 存量根级章 / 空树）、单/多标记文案与序号、软删后编号重排、
 // 失效 id 过滤（不存在 / 软删 / 非章）、重复 id 去重、空数组。
 import { describe, expect, it } from "vitest";
@@ -89,33 +89,33 @@ describe("buildDeductionMarks（标记集合 → 有序派生标记）", () => {
     expect(buildDeductionMarks(tree(), [])).toEqual([]);
   });
 
-  it("单标记 → role single、文案 `推演节点`、章号 = 可见章序位置", () => {
+  it("单标记 → role single、文案 `推演边界`、章号 = 可见章序位置", () => {
     expect(buildDeductionMarks(tree(), ["ch-2"])).toEqual([
       {
         nodeId: "ch-2",
         index: 1,
         role: "single",
-        label: "推演节点",
+        label: "推演边界",
         chapterNumber: 2,
         title: "第二章",
       },
     ]);
   });
 
-  it("多标记 → 首位 `推演起点` / 末位 `推演终点` / 中间 `推演节点 k`（k = 集合内序号）", () => {
+  it("多标记 → 首位 `边界起点` / 末位 `边界终点` / 中间 `边界 k`（k = 集合内序号）", () => {
     const marks = buildDeductionMarks(tree(), ["ch-1", "ch-2", "ch-3"]);
     expect(marks.map((m) => [m.nodeId, m.index, m.role, m.label, m.chapterNumber])).toEqual([
-      ["ch-1", 1, "start", "推演起点", 1],
-      ["ch-2", 2, "node", "推演节点 2", 2],
-      ["ch-3", 3, "end", "推演终点", 3],
+      ["ch-1", 1, "start", "边界起点", 1],
+      ["ch-2", 2, "node", "边界 2", 2],
+      ["ch-3", 3, "end", "边界终点", 3],
     ]);
   });
 
   it("顺序 = 可见章先序（不取标记先后）：乱序输入 + 重复 id → 树序去重，章号取真实位置", () => {
     const marks = buildDeductionMarks(tree(), ["ch-3", "ch-1", "ch-3", "ch-1"]);
     expect(marks.map((m) => [m.nodeId, m.index, m.role, m.label, m.chapterNumber])).toEqual([
-      ["ch-1", 1, "start", "推演起点", 1],
-      ["ch-3", 2, "end", "推演终点", 3],
+      ["ch-1", 1, "start", "边界起点", 1],
+      ["ch-3", 2, "end", "边界终点", 3],
     ]);
   });
 
@@ -130,7 +130,7 @@ describe("buildDeductionMarks（标记集合 → 有序派生标记）", () => {
       "sc-1",
     ]);
     expect(marks.map((m) => m.nodeId)).toEqual(["ch-1"]);
-    expect(marks[0].label).toBe("推演节点"); // 过滤后只剩一个 → 回到单标记口径
+    expect(marks[0].label).toBe("推演边界"); // 过滤后只剩一个 → 回到单标记口径
   });
 
   it("全部失效 → []（不抛错）", () => {
@@ -158,8 +158,8 @@ describe("buildDeductionMarks（标记集合 → 有序派生标记）", () => {
     };
     const marks = buildDeductionMarks(withDeletedFirst, ["ch-1", "ch-2", "ch-3"]);
     expect(marks.map((m) => [m.nodeId, m.label, m.chapterNumber])).toEqual([
-      ["ch-2", "推演起点", 1], // 软删 ch-1 被过滤，ch-2 重排为第 1 章并升为起点
-      ["ch-3", "推演终点", 2],
+      ["ch-2", "边界起点", 1], // 软删 ch-1 被过滤，ch-2 重排为第 1 章并升为起点
+      ["ch-3", "边界终点", 2],
     ]);
   });
 

@@ -55,7 +55,7 @@ function sessionNotFound(id: string): HttpError {
   return new HttpError(404, "DEDUCTION_SESSION_NOT_FOUND", `剧情推演不存在: ${id}`);
 }
 
-/** 副大纲不存在（作为推演起点时）→ 404 `DEDUCTION_DRAFT_NOT_FOUND` */
+/** 副大纲不存在（作为边界起点时）→ 404 `DEDUCTION_DRAFT_NOT_FOUND` */
 function draftNotFound(id: string): HttpError {
   return new HttpError(404, "DEDUCTION_DRAFT_NOT_FOUND", `副大纲不存在: ${id}`);
 }
@@ -77,7 +77,7 @@ function toSession(row: DeductionSessionRow, roundCount: number): DeductionSessi
   return {
     id: row.id,
     name: row.name,
-    anchor: requireJson(row.anchor, "推演起点", row.id),
+    anchor: requireJson(row.anchor, "边界起点", row.id),
     roundCount,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -128,12 +128,12 @@ function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): vo
   const tree = readOutlineFile(project.root);
   const node = findOutlineNode(tree, anchor.chapter_id);
   if (node === undefined || node.deleted === true || node.type !== "chapter") {
-    throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `推演起点不存在或不是可见章: ${anchor.chapter_id}`);
+    throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `边界起点不存在或不是可见章: ${anchor.chapter_id}`);
   }
   // 祖先链：path[0] 是 root（恒不可删）、末位是节点自身，故取 slice(1, -1)（同 trash.ts restore 口径）
   for (const ancestorId of getOutlinePathIds(tree, anchor.chapter_id).slice(1, -1)) {
     if (findOutlineNode(tree, ancestorId)?.deleted === true) {
-      throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `推演起点的祖先已软删: ${ancestorId}`);
+      throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `边界起点的祖先已软删: ${ancestorId}`);
     }
   }
 }

@@ -24,7 +24,7 @@ import { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
 // ============ 输入形状（snake_case；响应里原样透传） ============
 
 /**
- * 推演起点（判别联合，**禁止裸 id**）：`outline` = 主大纲的章；`draft` = 某份副大纲的生成章。
+ * 边界起点（判别联合，**禁止裸 id**）：`outline` = 主大纲的章；`draft` = 某份副大纲的生成章。
  * 提升时要按 `kind` 决定是否递归提升上游 draft——裸 id 只能靠猜，故形状上强制带 `kind`。
  */
 export const deductionAnchorSchema = z.discriminatedUnion("kind", [

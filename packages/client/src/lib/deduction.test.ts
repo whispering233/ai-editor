@@ -1,4 +1,4 @@
-// 推演节点标记的切换与派生文案测试：徽标文案 / 章号一律来自 shared
+// 推演边界标记的切换与派生文案测试：徽标文案 / 章号一律来自 shared
 // `buildDeductionMarks`（唯一编号口径，§15 不变式 2/3）——本测试也经 shared 派生，防止两处手抄。
 // `submitDeductionMarks` 只在调用点触发 store action + toast（无纯逻辑），服务端契约由
 // packages/server/src/routes/project.test.ts 覆盖（非章 / 不可见 → 400）。
@@ -107,27 +107,27 @@ describe("isDeductionMarkHost（仅章，§15 不变式 1）", () => {
 });
 
 describe("deductionMenuLabel（入口文案按当前状态切换）", () => {
-  it("未标记 → 标记为推演节点；已标记 → 移出推演节点", () => {
-    expect(deductionMenuLabel(false)).toBe("标记为推演节点");
-    expect(deductionMenuLabel(true)).toBe("移出推演节点");
+  it("未标记 → 标记推演边界；已标记 → 移出推演边界", () => {
+    expect(deductionMenuLabel(false)).toBe("标记推演边界");
+    expect(deductionMenuLabel(true)).toBe("移出推演边界");
   });
 });
 
 describe("deductionMarkTitle（徽标 hover 完整语义）", () => {
   it("单标记 = 文案（第N章），不附 k / N", () => {
     const [mark] = buildDeductionMarks(TREE, ["ch-2"]);
-    expect(mark.label).toBe("推演节点"); // 文案来自 shared
-    expect(deductionMarkTitle(mark, 1)).toBe("推演节点（第2章）");
+    expect(mark.label).toBe("推演边界"); // 文案来自 shared
+    expect(deductionMarkTitle(mark, 1)).toBe("推演边界（第2章）");
   });
 
-  it("多标记 = 文案（第N章）· 第 k / 共 N 个推演节点（k = 标记序号）", () => {
+  it("多标记 = 文案（第N章）· 第 k / 共 N 个推演边界（k = 标记序号）", () => {
     const marks = buildDeductionMarks(TREE, ["ch-1", "ch-3"]);
-    expect(marks.map((m) => m.label)).toEqual(["推演起点", "推演终点"]);
+    expect(marks.map((m) => m.label)).toEqual(["边界起点", "边界终点"]);
     expect(deductionMarkTitle(marks[0], marks.length)).toBe(
-      "推演起点（第1章） · 第 1 / 共 2 个推演节点",
+      "边界起点（第1章） · 第 1 / 共 2 个推演边界",
     );
     expect(deductionMarkTitle(marks[1], marks.length)).toBe(
-      "推演终点（第3章） · 第 2 / 共 2 个推演节点",
+      "边界终点（第3章） · 第 2 / 共 2 个推演边界",
     );
   });
 });

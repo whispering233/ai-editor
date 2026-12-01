@@ -29,7 +29,7 @@ export type ChapterCardData = {
   marks: NodeHookMark[];
   /** 在读（= `config.currentPosition` 命中本章）：卡片左侧 2px 内嵌条 */
   reading: boolean;
-  /** 推演节点（= `config.deductionNodes` 命中本章）：章徽标旁的圆点 */
+  /** 推演边界（= `config.deductionNodes` 命中本章）：章徽标旁的圆点 */
   deduction: boolean;
   /** 未命中画布筛选：整卡降透明（坐标与拖拽 / 选中交互保留，不重排） */
   filtered: boolean;
@@ -76,9 +76,9 @@ export function ChapterCard({ data, selected }: NodeProps<ChapterCardNode>) {
         <TypeChip tone="soft" className="min-w-14 justify-center tabular-nums">
           {card.chapterLabel}
         </TypeChip>
-        {/* 推演标记：4px 圆点（同类型徽标边框色），语义在 title 里 */}
+        {/* 推演边界：4px 圆点（同类型徽标边框色），语义在 title 里 */}
         {deduction && (
-          <span title="推演节点" className="size-1 shrink-0 rounded-full bg-type-badge-border" />
+          <span title="推演边界" className="size-1 shrink-0 rounded-full bg-type-badge-border" />
         )}
         {marks.length > 0 && (
           <span className="ml-auto flex shrink-0 items-center gap-0.5">

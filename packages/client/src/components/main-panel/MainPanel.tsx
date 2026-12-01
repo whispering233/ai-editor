@@ -98,7 +98,7 @@ export function MainPanel({
             title: !config
               ? "打开项目后可用"
               : currentFocus?.focus_deduction === true
-                ? "带着推演节点去问 AI"
+                ? "带着推演边界去问 AI"
                 : currentFocus
                   ? "带着当前页面上下文去问 AI"
                   : "去问 AI",

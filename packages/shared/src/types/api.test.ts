@@ -1051,7 +1051,7 @@ function validConfig() {
     authorId: null as string | null, // 预置作家 id（仅练习工作区有值）
     schemaVersion: 1,
     currentPosition: "sc-42",
-    deductionNodes: [], // （推演标记字段）
+    deductionNodes: [], // （推演边界字段）
     backupFrequencyMinutes: 10,
     createdAt: "2026-08-01T10:00:00Z",
     updatedAt: "2026-08-01T10:00:00Z",

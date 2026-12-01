@@ -54,7 +54,7 @@ const sampleConfig: ProjectConfig = {
   kind: "novel", // 工作区类型（恒下发字段）
   schemaVersion: 1,
   currentPosition: null,
-  deductionNodes: [], // （推演标记字段）
+  deductionNodes: [], // （推演边界字段）
   backupFrequencyMinutes: 10, // （B2.1 新增字段）
   createdAt: "2026-08-01T10:00:00Z",
   updatedAt: "2026-08-01T10:00:00Z",

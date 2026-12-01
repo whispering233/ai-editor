@@ -81,7 +81,7 @@ export const ERROR_CODES = [
   "DOCUMENT_STALE", // 409 保存章正文时版本戳不一致（另一标签页/窗口已写入；参考资料正文无版本戳、不在本码覆盖范围）；**仅当请求携带 base_updated_at 时校验**，省略 = 覆盖保存（拒绝隐式丢失他人写入）
   "SNAPSHOT_NOT_FOUND", // 404 章级历史快照不存在（restore 指定的 snapshot_id / 单份读取的 seq 未命中该章的快照）
   "DEDUCTION_SESSION_NOT_FOUND", // 404 剧情推演不存在（详情 / 改名 / 删除 / 选中 / 存为副大纲）
-  "DEDUCTION_DRAFT_NOT_FOUND", // 404 副大纲（draft）不存在（详情 / 编辑 / 删除 / 提升；也是推演起点 kind=draft 时）
+  "DEDUCTION_DRAFT_NOT_FOUND", // 404 副大纲（draft）不存在（详情 / 编辑 / 删除 / 提升；也是边界起点 kind=draft 时）
   "DEDUCTION_ANCHOR_BROKEN", // 400 推演 / 副大纲的起点链已断（上游 draft 已删、起点章已 purge）——提升不跳段落地
   "DEDUCTION_DRAFT_PROMOTED", // 400 已提升的副大纲禁止编辑（promotedAt 非空 ⇒ 改了会与 outline.json 里同 id 的副本静默分叉）
  // ---- 废弃（保留兼容）----
@@ -240,7 +240,7 @@ export const projectConfigSchema: z.ZodType<ProjectConfig> = z.object({
   authorId: z.string().nullable(), // 预置作家 id（仅练习工作区有值；缺 author_id / 小说工作区 → null）
   schemaVersion: z.number().int(), //
   currentPosition: z.string().nullable(), // 「当前位置」节点 id；null = 未设置
-  deductionNodes: z.array(z.string()), // 推演节点标记（章节点 id 数组；顺序 = 可见章先序；缺字段 = [] 由读侧兜底）
+  deductionNodes: z.array(z.string()), // 推演边界标记（章节点 id 数组；顺序 = 可见章先序；缺字段 = [] 由读侧兜底）
   backupFrequencyMinutes: z.number().int().nullable(), // 自动备份频率；null = 关闭；缺省 10 由读侧兜底
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -354,7 +354,7 @@ export const projectConfigUpdateReqSchema = z
  // 项目规则改由 PUT /api/v1/project/agents 写入 
     current_position: z.string().nullable().optional(), // 须指向存在的非软删大纲节点（服务端校验）
  /**
- * 推演节点标记（**全量替换**；服务端去重 + 按可见章先序归一后写入）：
+ * 推演边界标记（**全量替换**；服务端去重 + 按可见章先序归一后写入）：
  * 逐 id 须存在 + 未软删 + 是 chapter（不存在/已软删 → 400 OUTLINE_NODE_NOT_FOUND，
  * 非章 → 400 VALIDATION_ERROR）；[] = 清空全部标记；省略 = 不动
  */
@@ -1120,7 +1120,7 @@ export const chatSendReqSchema = z
         focus_entity_type: entityTypeSchema.optional(),
         focus_entity_id: z.string().optional(),
         focus_node_id: z.string().optional(),
- /** true = 注入「推演节点集合」段（服务端现读 project.json 的 deduction_nodes 展开；无标记/全失效 → 静默省略） */
+ /** true = 注入「推演边界集合」段（服务端现读 project.json 的 deduction_nodes 展开；无标记/全失效 → 静默省略） */
         focus_deduction: z.boolean().optional(),
         /**
          * 练习样本 id（`ps-*`）= 触发一次仿写点评：服务端**现读**样本，注入「样本 id + 作家名 +

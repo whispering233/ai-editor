@@ -174,22 +174,22 @@ afterEach(() => {
   });
 });
 
-describe("大纲页树视图：推演节点徽标", () => {
-  it("多标记：首位「推演起点」/ 末位「推演终点」，title = 文案（第N章）· 第 k / 共 N 个推演节点", () => {
+describe("大纲页树视图：推演边界徽标", () => {
+  it("多标记：首位「边界起点」/ 末位「边界终点」，title = 文案（第N章）· 第 k / 共 N 个推演边界", () => {
     const html = render({ deductionNodes: ["ch-1", "ch-3"] });
-    expect(rowHtml(html, "ch-1")).toContain('title="推演起点（第1章） · 第 1 / 共 2 个推演节点"');
-    expect(rowHtml(html, "ch-3")).toContain('title="推演终点（第3章） · 第 2 / 共 2 个推演节点"');
-    expect(rowHtml(html, "ch-1")).toContain('aria-label="推演起点"');
-    expect(rowHtml(html, "ch-3")).toContain('aria-label="推演终点"');
+    expect(rowHtml(html, "ch-1")).toContain('title="边界起点（第1章） · 第 1 / 共 2 个推演边界"');
+    expect(rowHtml(html, "ch-3")).toContain('title="边界终点（第3章） · 第 2 / 共 2 个推演边界"');
+    expect(rowHtml(html, "ch-1")).toContain('aria-label="边界起点"');
+    expect(rowHtml(html, "ch-3")).toContain('aria-label="边界终点"');
     expect(rowHtml(html, "ch-1")).toContain("anticon-branches");
   });
 
-  it("单标记：文案 = 推演节点，不附 k / N；未标记的章行不渲染徽标", () => {
+  it("单标记：文案 = 推演边界，不附 k / N；未标记的章行不渲染徽标", () => {
     const html = render({ deductionNodes: ["ch-2"] });
-    expect(rowHtml(html, "ch-2")).toContain('title="推演节点（第2章）"');
-    expect(rowHtml(html, "ch-2")).toContain('aria-label="推演节点"');
-    expect(rowHtml(html, "ch-2")).not.toContain(">推演节点<"); // 图标态，不渲染文字 chip
-    expect(html).not.toContain("推演起点");
+    expect(rowHtml(html, "ch-2")).toContain('title="推演边界（第2章）"');
+    expect(rowHtml(html, "ch-2")).toContain('aria-label="推演边界"');
+    expect(rowHtml(html, "ch-2")).not.toContain(">推演边界<"); // 图标态，不渲染文字 chip
+    expect(html).not.toContain("边界起点");
     expect(rowHtml(html, "ch-1")).not.toContain("推演");
   });
 
@@ -203,7 +203,7 @@ describe("大纲页树视图：推演节点徽标", () => {
     expect(row).toContain("anticon-aim");
     expect(row).toContain('title="阅读进度"');
     expect(row).toContain('aria-label="阅读进度"');
-    expect(row).not.toContain(">推演起点<");
+    expect(row).not.toContain(">边界起点<");
     expect(row).not.toContain(">阅读进度<");
   });
 
@@ -211,16 +211,16 @@ describe("大纲页树视图：推演节点徽标", () => {
     expect(render({ deductionNodes: [] })).not.toContain("推演");
   });
 
-  // rail header 一键清空入口（DESIGN.md「`推演节点` 徽标」）：可见性判据与徽标同源
+  // rail header 一键清空入口（DESIGN.md「`推演边界` 徽标」）：可见性判据与徽标同源
   // （`deduction.marks.length > 0` ⇒ 无可见标记时按钮不渲染，不给「点了没反应」的入口）。
-  it("有可见标记：rail header 渲染「清除推演标记」按钮", () => {
-    expect(render({ deductionNodes: ["ch-1"] })).toContain("清除推演标记");
+  it("有可见标记：rail header 渲染「清除推演边界」按钮", () => {
+    expect(render({ deductionNodes: ["ch-1"] })).toContain("清除推演边界");
   });
 
-  it("无可见标记：rail header 不渲染「清除推演标记」按钮", () => {
-    expect(render({ deductionNodes: [] })).not.toContain("清除推演标记");
+  it("无可见标记：rail header 不渲染「清除推演边界」按钮", () => {
+    expect(render({ deductionNodes: [] })).not.toContain("清除推演边界");
     // 盘上有 id 但全部失效（章被软删）⇒ 无可见标记，按钮同样不渲染
-    expect(render({ deductionNodes: ["ghost"] })).not.toContain("清除推演标记");
+    expect(render({ deductionNodes: ["ghost"] })).not.toContain("清除推演边界");
   });
 
   it("卷行 / 场景行不给徽标（仅章行）", () => {
@@ -694,11 +694,11 @@ describe("大纲节点详情页：写正文入口指向写作页", () => {
     expect(renderDetailFor("vol-1")).not.toContain("写正文");
   });
 
-  it("页头动作压缩为 icon-button：写正文 / 阅读进度 / 推演标记带 title 与 aria-label", () => {
+  it("页头动作压缩为 icon-button：写正文 / 阅读进度 / 推演边界带 title 与 aria-label", () => {
     const html = renderDetailFor("ch-1");
     expect(html).toContain('aria-label="写正文"');
     expect(html).toContain('aria-label="设为阅读进度"');
-    expect(html).toContain('aria-label="标记为推演节点"');
+    expect(html).toContain('aria-label="标记推演边界"');
     expect(html).toContain("anticon-aim");
     expect(html).toContain("anticon-branches");
     // 保存 = 主操作图标按钮（`title` / `aria-label` 给文字语义，不再渲染文字）

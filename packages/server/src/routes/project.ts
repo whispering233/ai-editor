@@ -769,7 +769,7 @@ projectRoutes.put("/config", async (c) => {
         throw new HttpError(
           400,
           "VALIDATION_ERROR",
-          `deduction_nodes 须指向章节点（卷/场景不承载推演标记）: ${nodeId}`,
+          `deduction_nodes 须指向章节点（卷/场景不承载推演边界）: ${nodeId}`,
         );
       }
  // 章但不可见（所属卷被软删 ⇒ 整棵子树软删）：同样视为已失效
