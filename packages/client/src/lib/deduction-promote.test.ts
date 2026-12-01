@@ -123,7 +123,7 @@ describe("promoteFailure：错误码 → 人话与处置分支", () => {
       new ApiError("DEDUCTION_ANCHOR_BROKEN", "链上任一环锚点解析失败"),
     );
     expect(failure.kind).toBe("anchor");
-    expect(failure.message).toBe("起点已失效：副大纲已被删除 / 起点章已被彻底删除");
+    expect(failure.message).toBe("起点已失效：副大纲或起点章 / 卷已被彻底删除");
   });
 
   it("OUTLINE_ANCESTOR_DELETED → 指路分支（起点所在卷在回收站）", () => {

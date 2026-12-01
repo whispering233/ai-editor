@@ -81,7 +81,7 @@ function draftPromoted(id: string): HttpError {
   return new HttpError(400, "DEDUCTION_DRAFT_PROMOTED", `副大纲已提升为主大纲，不可再编辑: ${id}`);
 }
 
-/** 锚点解析失败（上游 draft 已删 / 起点章已 purge / 无卷可落）→ 400 `DEDUCTION_ANCHOR_BROKEN`（不写半截） */
+/** 锚点解析失败（上游 draft 已删 / 起点章或卷已 purge / 无卷可落）→ 400 `DEDUCTION_ANCHOR_BROKEN`（不写半截） */
 function anchorBroken(message: string): HttpError {
   return new HttpError(400, "DEDUCTION_ANCHOR_BROKEN", message);
 }

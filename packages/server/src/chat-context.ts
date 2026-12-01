@@ -244,7 +244,7 @@ export function deductionRoundText(project: ProjectContext, deduction: Deduction
           : draftStartOf(project, anchor.draft_id, anchor.chapter_id);
   if (start === undefined) {
     return [
-      "剧情推演（本轮）：起点已失效——现有大纲 / 副大纲里找不到这次推演的起点章（可能已被删除或改动）。",
+      "剧情推演（本轮）：起点已失效——现有大纲 / 副大纲里找不到这次推演的起点（章 / 卷 / 副大纲生成章，可能已被删除或改动）。",
       "本轮没有可用的既有剧情事实：直接告诉作者这次推演无法继续，不要编造章号、标题或已发生的事件。",
     ].join("\n");
   }
@@ -259,7 +259,7 @@ export function deductionRoundText(project: ProjectContext, deduction: Deduction
     lines.push("上游链（起点所在副大纲的生成章，到起点章为止：章序 · 标题 · 摘要）：", ...start.upstream);
   }
   // 故事前提是「根轮 + 卷锚点 + 该卷无可见章」的专属事实；判据单源 = shared `deductionPremiseApplies`。
-  // 客户端在前提为空时禁用生成；服务端不做硬校验（直接 API 调用仍可按起点自由发散）。
+  // 客户端在前提为空时禁用生成并给可见入口；服务端不做硬校验（直接 API 调用仍可按起点自由发散）。
   const premiseApplies = deductionPremiseApplies(readOutlineFile(project.root), anchor, deduction.parent_candidate_id);
   lines.push(deductionParamsText(project, deduction.params, premiseApplies));
   return lines.join("\n");

@@ -231,9 +231,9 @@ describe("提升的结果条（成功后 / 幂等命中）", () => {
 describe("提升的错误面", () => {
   it("锚点破损：错误条在人话文案 + 指路大纲页；页面仍可编辑（未转只读）", () => {
     const html = render({
-      promoteError: { kind: "anchor", message: "起点已失效：副大纲已被删除 / 起点章已被彻底删除" },
+      promoteError: { kind: "anchor", message: "起点已失效：副大纲或起点章 / 卷已被彻底删除" },
     });
-    expect(html).toContain("起点已失效：副大纲已被删除 / 起点章已被彻底删除");
+    expect(html).toContain("起点已失效：副大纲或起点章 / 卷已被彻底删除");
     expect(html).toContain('href="#/outline"');
     expect(html).toContain("去大纲页");
     // 不转只读：字段仍可改、删除入口仍在、没出现「内容已冻结」

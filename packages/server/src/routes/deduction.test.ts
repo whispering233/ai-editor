@@ -5,7 +5,7 @@
 // （同 practice.test.ts / kind-guard.test.ts 口径）。断言全部落在真 HTTP 响应上：
 // 状态码 + **与 `docs/api/140-api-deduction.md` 逐字对齐的字段名键集**。
 //
-// 判据覆盖：① 列表空态 ② 两种 anchor 的成功路径（`outline` 起点章 / `draft` 生成章）
+// 判据覆盖：① 列表空态 ② 三种 anchor 的成功路径（`outline` 起点章 / `draft` 生成章 / `volume` 卷末）
 // ③ 起点四种失败（不存在 / 已软删 / 祖先软删 / 不是章）+ `draft` 两种失败（不存在 404 / 章不属于 400）
 // ④ 详情含轮次（升序、`parentCandidateId` 成树、`params` 原样回显）⑤ 列表 `roundCount`
 // ⑥ 改名（推进 `updatedAt`、空对象幂等、空名 400）⑦ 删除（连同轮次、不级联 draft、重复删 404）

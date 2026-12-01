@@ -167,7 +167,7 @@ export type DeductionDraftSummary = z.infer<typeof deductionDraftSummarySchema>;
 
 /**
  * 起点之前的只读上下文（服务端现读，draft 不存内容）：
- * `nodes` 从链首到起点章（含）——链上只可能是卷与章，场景不会出现在祖先链上。
+ * `nodes` 从链首到起点章（含；卷锚点 = 该卷 + 末章，空卷只有卷）——链上只可能是卷与章，场景不会出现在祖先链上。
  * `broken = true` 时 `nodes` 为空数组，提升会被拒（`DEDUCTION_ANCHOR_BROKEN`）。
  */
 export const deductionInheritedSchema = z.object({
@@ -296,7 +296,7 @@ export const deductionPromotedEntrySchema = z.object({
   draftId: z.string(),
   name: z.string(),
   createdNodeIds: z.array(z.string()),
-  volumeId: z.string(), // = 起点章所属卷（v1 不跨卷）
+  volumeId: z.string(), // = 起点章所属卷 / 卷锚点的卷（v1 不跨卷）
 });
 export type DeductionPromotedEntry = z.infer<typeof deductionPromotedEntrySchema>;
 

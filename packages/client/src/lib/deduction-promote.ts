@@ -95,14 +95,14 @@ export interface PromoteFailure {
 
 /**
  * 失败归一（文案给人话，不把错误码抛给用户）：
- * - `DEDUCTION_ANCHOR_BROKEN`（400）= 链上任一环锚点解析失败（上游副大纲已删 / 起点章已 purge）；
+ * - `DEDUCTION_ANCHOR_BROKEN`（400）= 链上任一环锚点解析失败（上游副大纲已删 / 起点章或卷已 purge）；
  * - `OUTLINE_ANCESTOR_DELETED`（409）= 起点所在卷已在回收站；
  * - 其余（网络 / 500 / 其它码）= 透传服务端 message，给重试按钮。
  */
 export function promoteFailure(err: unknown): PromoteFailure {
   if (err instanceof ApiError) {
     if (err.code === "DEDUCTION_ANCHOR_BROKEN") {
-      return { kind: "anchor", message: "起点已失效：副大纲已被删除 / 起点章已被彻底删除" };
+      return { kind: "anchor", message: "起点已失效：副大纲或起点章 / 卷已被彻底删除" };
     }
     if (err.code === "OUTLINE_ANCESTOR_DELETED") {
       return { kind: "ancestor", message: "起点所在卷已在回收站" };
@@ -119,7 +119,7 @@ export function promoteFailure(err: unknown): PromoteFailure {
 export const PROMOTE_CONFIRM = {
   title: "提升为主大纲？",
   description:
-    "会在起点章之后追加这份副大纲的章，不删除任何既有章节；提升后这份副大纲冻结为只读。",
+    "会从起点之后追加这份副大纲的章，不删除任何既有章节；提升后这份副大纲冻结为只读。",
 } as const;
 
 /**
@@ -131,7 +131,7 @@ export function promoteBlockedReason(input: {
   loaded: boolean;
   /** 已提升（`promotedAt` 非空 = 整页只读） */
   promoted: boolean;
-  /** 起点已失效（`inherited.broken`：上游副大纲已删 / 起点章已 purge） */
+  /** 起点已失效（`inherited.broken`：上游副大纲已删 / 起点章或卷已 purge） */
   anchorBroken: boolean;
 }): string | null {
   if (!input.loaded) return "副大纲还没加载完";

@@ -82,7 +82,7 @@ export const ERROR_CODES = [
   "SNAPSHOT_NOT_FOUND", // 404 章级历史快照不存在（restore 指定的 snapshot_id / 单份读取的 seq 未命中该章的快照）
   "DEDUCTION_SESSION_NOT_FOUND", // 404 剧情推演不存在（详情 / 改名 / 删除 / 选中 / 存为副大纲）
   "DEDUCTION_DRAFT_NOT_FOUND", // 404 副大纲（draft）不存在（详情 / 编辑 / 删除 / 提升；也是边界起点 kind=draft 时）
-  "DEDUCTION_ANCHOR_BROKEN", // 400 推演 / 副大纲的起点链已断（上游 draft 已删、起点章已 purge）——提升不跳段落地
+  "DEDUCTION_ANCHOR_BROKEN", // 400 推演 / 副大纲的起点链已断（上游 draft 已删、起点章或卷已 purge）——提升不跳段落地
   "DEDUCTION_DRAFT_PROMOTED", // 400 已提升的副大纲禁止编辑（promotedAt 非空 ⇒ 改了会与 outline.json 里同 id 的副本静默分叉）
  // ---- 废弃（保留兼容）----
   "DELTA_CONFLICT", // 已废弃（2026-08 修订：computeState 以 conflicts 字段替代 409）
