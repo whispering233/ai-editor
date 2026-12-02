@@ -4,21 +4,10 @@
 
 ## 当前
 
-### T03 注释禁行号守卫（代码侧）+ 10 处清理
-- **目标**：`packages/**/src` 非测试文件的注释零行号引用，指向已删除 `doc/api/endpoints.md` 的 9 条死引用消失
-- **改动范围**：新增 `packages/client/src/comment-ledger.test.ts`；`client/src/lib/api.ts`（9 处）、`client/src/components/AntdProvider.tsx`（1 处）、`AGENTS.md`（追加守卫路径）
-- **依赖**：无
-- **验收**：
-  1. 守卫绿：扫描面 = `packages/**/src` 且排除 `*.test.ts(x)`，守卫自身注释白名单
-  2. `grep -rn '第 *[0-9]\+ *行\|\.ts:[0-9]\+' packages/*/src --include='*.ts' --include='*.tsx' | grep -v '\.test\.'` 为 0
-  3. `AntdProvider.tsx` 那处改成上游符号名（保留 provenance，不删 upstream 指路）
-- **回滚**：`git revert <sha>`
-- **参考**：`AGENTS.md`「代码注释不写行号引用」
-
 ### T04 backlog 行号引用清理 + 守卫扩到该文件
 - **目标**：`docs/design/backlog.md` 零 `file:line`（24 行 / 66 处），守卫**只对该文件**生效
 - **改动范围**：`docs/design/backlog.md`、`packages/client/src/comment-ledger.test.ts`
-- **依赖**：T03（同文件）
+- **依赖**：无
 - **验收**：
   1. 守卫绿；`grep -c '\.\(ts\|tsx\|cts\|mjs\|css\):[0-9]\+' docs/design/backlog.md` 为 0
   2. 抽 10 处确认语义未丢；其中 4 类必须**改写成语义描述**而非空删：行号本身作论据的（已清死映射的漂移实录，按「docs 不留历史实现记录」整句删）、无名 JSX 分支（改成区块描述）、扫描面外的字面量（改成「`index.css` 的 FOUC 兜底色」）
