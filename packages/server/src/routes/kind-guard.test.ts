@@ -25,6 +25,7 @@ import {
 import { startServer, type ServerHandle } from "../index.js";
 import { errorHandler, ok } from "../middleware/error.js";
 import { requireKind } from "../middleware/kind.js";
+import { KIND_GUARDED_MOUNTS } from "../mounts.js";
 import { resetModelRuntime } from "../model-runtime.js";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
@@ -138,6 +139,10 @@ const NOVEL_GROUP_PROBES: { group: string; method: string; path: string; body?: 
   { group: "delta", method: "GET", path: "/api/v1/delta/node/ch-1", novelStatus: 200 },
   { group: "trash", method: "GET", path: "/api/v1/trash", novelStatus: 200 },
   { group: "names", method: "POST", path: "/api/v1/names/resolve", body: { ids: [] }, novelStatus: 200 },
+  { group: "hook", method: "GET", path: "/api/v1/hook/written-unresolved", novelStatus: 200 },
+  // 提案先查仓（store miss → 404），不读 body ⇒ 无 body 也是确定的 404
+  { group: "proposal", method: "POST", path: "/api/v1/proposal/p-x/confirm", novelStatus: 404 },
+  { group: "deduction", method: "GET", path: "/api/v1/deduction/sessions", novelStatus: 200 },
 ];
 
 beforeEach(() => {
@@ -168,6 +173,16 @@ afterEach(async () => {
 });
 
 describe("工作区类型守卫（requireKind）", () => {
+  it("探针表覆盖挂载表里的每个 novel 组（漏一组即红）", () => {
+    const guarded = KIND_GUARDED_MOUNTS.filter((mount) => mount.kind === "novel").map((mount) =>
+      mount.path.replace(/^\//, ""),
+    );
+    const probed = NOVEL_GROUP_PROBES.map((item) => item.group);
+    expect(new Set(probed)).toEqual(new Set(guarded));
+    // 反向：探针不得指向不存在的组（拼写错会让上面那句空转）
+    expect(probed.length).toBe(guarded.length);
+  });
+
   it("练习工作区访问小说语义路由组 → 每组一条端点均 400 KIND_MISMATCH（固定文案）", async () => {
     const practice = await startWorkspace("practice");
     for (const item of NOVEL_GROUP_PROBES) {

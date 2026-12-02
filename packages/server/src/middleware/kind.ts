@@ -2,11 +2,9 @@
 //
 // 契约：`docs/design/architecture.md`「工作区类型（kind）与能力收窄」（路由守卫那一行）、
 // `docs/api/error-code.md` 的 `KIND_MISMATCH`（400）。**唯一实现**——三处消费：
-// 1. 整组中间件 `requireKind(kind)`：挂载点**只在 `index.ts`**（每组一行
-//    `app.use("/api/v1/<组>/*", requireKind(...))`，且**必须注册在该组 `app.route` 之前**——
-//    Hono 的中间件与 handler 按注册序组合，registration 顺序错了守卫不生效）。
-//    小说语义组 = entity / hook / outline / manuscript / writing-stats / analysis / relation / delta / trash / names / proposal；
-//    通用组（project / chat / backup / cloud / settings）不挂。
+// 1. 整组中间件 `requireKind(kind)`：**组清单与挂载顺序的唯一来源 = `src/mounts.ts`**（`ROUTE_MOUNTS`），
+//    `index.ts` 只遍历它——守卫恒在 `app.route` 之前注册（Hono 按注册序组合中间件与 handler，
+//    顺序错了守卫不生效）。**别再在这里抄组名**：这份清单曾经漏过 deduction（当下以 mounts.ts 为准）。
 // 2. handler 内 `assertWorkspaceKind(project, kind)`：端点级粒度不够时用——目前三处：
 //    `PUT /project/config`（`current_position` / `deduction_nodes` 是小说语义**字段**，
 //    端点本身通用）、`GET /project/export-novel`（同组内还有对两种 kind 都放行的

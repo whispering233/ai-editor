@@ -6,18 +6,6 @@
 
 本轮口径 = **零对外契约变更的治理批**（不含用户体验修复与结构重构）。执行顺序按下方排列串行（`packages/client/src` 内多张卡改动范围有交集）。
 
-### T08 路由挂载与 kind 探针同源
-
-- **目标**：挂载表与守卫探针表不再手抄，`hook` / `proposal` / `deduction` 三组补齐
-- **改动范围**：新建 `packages/server/src/mounts.ts`、`packages/server/src/index.ts`、`packages/server/src/routes/kind-guard.test.ts`（`smoke.test.ts` 若也镜像则同改）
-- **依赖**：无
-- **验收**：
-  1. `mounts.ts` **只**声明 `{ path, routes, kind }`（探针数据留在测试里，生产模块不带夹具）
-  2. 测试断言「每个 `kind` 组都有对应探针」→ 12/12（含 `practice` 的反向守卫）
-  3. `pnpm --filter @whispering233/ai-editor-server test` 绿
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/design/backlog.md` §服务端工程「路由挂载 + kind 守卫清单被手抄 3 份」
-
 ### T09 `requireJson` 单源
 
 - **目标**：两份 JSON 列 500 兜底合成一份，文案统一
