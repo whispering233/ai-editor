@@ -1,6 +1,6 @@
 // `stores/cloud.ts` 测试（卡 6）：一键状态机的分支判定 + 角标三态 + 不轮询/并发合并
 //
-// 契约：`docs/ui/DESIGN.md` §538（角标只在三种状态亮；点击 = 一键状态机；不做轮询）、
+// 契约：`docs/ui/DESIGN.md` §备份与云端存档（角标只在三种状态亮；点击 = 一键状态机；不做轮询）、
 // `docs/design/40-cloud-sync.md` §3（三态流转）、`docs/api/100-api-cloud.md`（信封与错误码）。
 // mock 方式与 `stores/project.test.ts` 一致：部分 mock `lib/api`（ApiError 保持真实实现）。
 import { beforeEach, describe, expect, it, vi } from "vitest";

@@ -118,7 +118,7 @@
 | 完整更新日志 | 外链目标 = `.../releases`（**不是** `blob/main/CHANGELOG.md`） | CHANGELOG 即 Release 正文（`release.yml` 从它建 Release），给用户看的应该是带标题与日期的发布页，而不是一份 1521 行的工程日志 |
 | 不做（有意） | 更新后首次启动自动弹 What's new、`app.showAboutPanel()`、关于里的版本历史搜索 / 过滤 / 复制诊断 | 自动弹需要本地「已见版本」状态，与「最近 N 版」列表重叠；原生面板见「载体」；其余是未被要求的能力（优先做成一行文本而不是控件） |
 
-**首日内容（交付时的必做事）**：上线那个版本必须把 `CHANGELOG.md` 里**最近 `ABOUT_RELEASE_NOTE_LIMIT` 个已发布版本**的 `### Highlights` 补齐（补写历史段只改仓库内文本，不会回头改已发布的 GitHub Release 正文）——否则关于页首屏是「1 段要点 + N−1 段占位」，把 S2 的收益归零。之后的纪律由 `CHANGELOG.md` 头部承担（每版必写）。
+**首日内容（交付时的必做事）**：上线那个版本必须把 `CHANGELOG.md` 里**最近 `ABOUT_RELEASE_NOTE_LIMIT` 个已发布版本**的 `### Highlights` 补齐（补写历史段只改仓库内文本，不会回头改已发布的 GitHub Release 正文）——否则关于页首屏是「1 段要点 + N−1 段占位」，把「最近更新」这段的收益归零。之后的纪律由 `CHANGELOG.md` 头部承担（每版必写）。
 
 ## 5. 打包与发布
 

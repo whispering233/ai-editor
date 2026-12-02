@@ -436,7 +436,7 @@ components:
 
 **行高**：正文 1.57（antd 22px/14px），标题 1.4，caption 1.67（antd 20px/12px）。
 
-**无衬线 = 界面 chrome 的规则（唯一例外 = 正文书写面）**：标题、导航、按钮、表格、书封一律禁衬线——旧 `--font-serif` / `--font-heading` 与书封取色模块 `lib/book-cover.ts` 均已删除（T10）。**唯一例外 = 用户在写作面自选的字体**（宋/楷/仿宋/等宽，见 §Colors 写作面偏好）：那是「稿纸」而不是界面，且**默认仍是无衬线栈**；「不下载 web 字体」这条对例外同样成立。
+**无衬线 = 界面 chrome 的规则（唯一例外 = 正文书写面）**：标题、导航、按钮、表格、书封一律禁衬线——旧 `--font-serif` / `--font-heading` 与书封取色模块 `lib/book-cover.ts` 均已删除。**唯一例外 = 用户在写作面自选的字体**（宋/楷/仿宋/等宽，见 §Colors 写作面偏好）：那是「稿纸」而不是界面，且**默认仍是无衬线栈**；「不下载 web 字体」这条对例外同样成立。
 
 **斜体 = 合成倾斜，不是独立字面（2026-09）**：系统栈里的中文没有真斜体，浏览器对 CJK 做合成倾斜（shear）——墨迹会**越出字宽**（16px 两字实测右 2px / 左 1px）。所以斜体标签**不得**挂 `truncate` / `overflow: hidden`（会把最后一字的右缘切掉，实例：§导航与外壳 的「书架」标签）；要防溢出用 `whitespace-nowrap`，确实需要截断的（动态长文本）则补 `pr-0.5` 把 padding 让出来。斜体只用于「占位/非正式」语义（左栏顶部标识、时间轴「未挂载」组标题），正文与按钮不用。
 
@@ -506,7 +506,7 @@ components:
 
 **与 Notion 原值的偏差（有意）**：Notion 卡片是 12px，我们取 8px——antd 的 `borderRadiusLG` 同时管 Modal/Drawer/Table 等大面，改成 12 会连带全站变圆。若日后要更圆，先评估 Modal/Drawer 的观感再改 seed。**按钮一律矩形，不用胶囊形**（Notion 的 sober-editorial 几何）。
 
-**Tailwind 圆角变量已钉到本表**：`index.css` 的 `--radius-sm/md/lg` = `4px/6px/8px`（与 antd `borderRadiusSM`/`borderRadius`/`borderRadiusLG` 同值），不再由 `calc(var(--radius) * k)` 派生（旧值 9.6/7.7/5.8 与文档不符）。xl 以上（12/16/24/32px）曾为**遗留 tail**（供未收敛到 antd 的自绘组件用），组件收敛后已无消费者，T10 已删除。
+**Tailwind 圆角变量已钉到本表**：`index.css` 的 `--radius-sm/md/lg` = `4px/6px/8px`（与 antd `borderRadiusSM`/`borderRadius`/`borderRadiusLG` 同值），不再由 `calc(var(--radius) * k)` 派生（旧值 9.6/7.7/5.8 与文档不符）。xl 以上（12/16/24/32px）曾为**遗留 tail**（供未收敛到 antd 的自绘组件用），组件收敛后已无消费者，已删除。
 
 ## Components
 
@@ -534,7 +534,7 @@ components:
 
 **`page-title`** — 每个页面一个主标题，`Typography.Title level={4}`（20px/600，`{colors.primary}`）。页面标题不再手写 `<h1 className="text-xl font-semibold">`。
 **`section-title`** — 区块标题，`level={5}`（16px/600）。区块容器用 `card`：1px `{colors.hairline}` + `{rounded.md}` + `{spacing.md}` 内边距，**不带表头底色**（antd Card 默认行为，不用 `headerBg`）。
-**`caption-text`** — metadata/表头/说明，`Typography.Text type="secondary"`（12px `{colors.tertiary}`）。
+**`caption-text`** — metadata/表头/说明，**12px `{colors.tertiary}`**；实现恒为类 `text-xs text-muted-foreground`（`index.css` 的 `--muted-foreground` = `var(--ant-color-text-tertiary)`，字号与色值都是单源）。**不用 `Typography.Text type="secondary"`**：① antd 给 Typography 注入的是**无层** `font-size`，挂 `text-xs` 也仍渲染 14px（实测）；② `type="secondary"` 取的是 `colorTextSecondary`（`#5d5b54`），与本档登记的三级字色不是同一个 token（其中 6 处 `type="secondary"` 因此实际是「14px + 二级字色」，与本节口径不一致）。
 **`inline-link`（UI 内的行内链接，2026-11）** — **不是 `Link`**：`Link`（`#0075de`）专属**正文 / 富文本**内链接（见 §Colors），本条管的是**界面文案里**的可点文本：说明句里的逃生入口（「未设置阅读进度……去大纲设进度」）、数据值跳转（概览页「阅读进度」）、外部来源 URL（参考资料「来源」）。形态 = `{colors.primary}` 墨字 + `hover:underline`，**无底色、无描边、无图标**（外部 URL 可带 `ExportOutlined` 12px 后缀——那是「会离开本应用」的信号，不参与取色）。**不建组件**：它只有两个 token（`text-primary` + `hover:underline`），按 `lib/styles.ts` 的规则（≥3 处且稳定才提取、短类不提取）抽出来反而不划算，调用点直接写这两个类（紧凑列表行可用 `text-xs`）。**判据**：① 在句子 / 字段值里、与周围文字同字号 → 本条；② 独立成行的导航动作 → `<Button href>`（`button-default`：文字型操作按钮必须带边框）；③ 在文字流里但需要描边体量 → `ref-chip`。**为什么不用蓝色**：界面内跳转与 `Button href` 是同一件事的两种体量，把内部跳转也染蓝会让「蓝 = 正文引用」这个区分失效；也**不新增色值**。
 **`empty-state`** — 空态：虚线 `{colors.hairline}` 描边 + `{rounded.md}` + 居中 `{colors.tertiary}` 说明 + 可选主操作。antd `Empty` 的插图与外层组件统一（不再各页自画虚线框）。
 **`skeleton-block`** — 区块级加载占位（**唯一实现 = `components/ui/skeleton-block.tsx`**）：入参只有 `rows`（默认 3）与 `className`，内部 = `space-y-3` + 1px `{colors.hairline}` + 16px 内边距 + N 行 `h-9`（行样式仍走 `lib/styles.ts` 的 `skeletonClass`，不复制类串）。**圆角 = `card` 档（8px），帧间不变**：`EntityDetail` / `TimelineDetail` 的 4 处真实块是 `SectionCard`（antd Card = `{rounded.md}` 8px）⇒ 本组件也 8px，加载完成瞬间不跳档。**换卡圆角档位时必须与本组件同卡改**（两处不同改的后果是圆角跳一档，而测试与类型都绿）；`skeleton-block-shell` 守卫的正则因此与圆角无关（`md|lg` 都拦）。**人物页不用本组件**：它的骨架是两列假卡、加载后是 tabs + 单卡，形态本就不一致（已登记 `backlog.md`）。**只承接「卡形」占位**：行内 / 列表 / 文字骨架（`h-4`~`h-20`、带宽度或 `bg-muted/60` 的那几十处）直接用 `skeletonClass` 拼，**不进本组件**（不给它加 `rowHeight` / `withTitle` 之类的口子）。

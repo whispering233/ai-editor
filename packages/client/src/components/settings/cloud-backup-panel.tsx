@@ -1,14 +1,14 @@
-// 设置页「备份 → 云端备份」面板（卡 3 建，卡 4/5 扩，卡 6 改接 store）
+// 设置页「备份 → 云端备份」面板（推送 / 拉取 / 两个对话框的状态已上提到 `stores/cloud.ts`）
 //
 // 契约：`docs/api/100-api-cloud.md`、`docs/ui/DESIGN.md` §备份与云端存档 的 `cloud-backup-panel`。
 // - 「清除凭据」= 清空 url + username（密码框留空即可；服务端不变式：url/username 皆空 ⇒ password 一并丢弃）
 // - 三件套要么齐、要么全无：凭据不全时不提交 password（`lib/cloud-config.ts` 收敛该判断）
 // - `/cloud/test`、`/cloud/*` 的 400/409/502 文案为中文可读，直接展示
 //
-// **卡 6 的状态归属**：`status` / 本机份 / 推送 / 拉取 / 两个对话框都已上提到 `stores/cloud.ts`
+// **状态归属**：`status` / 本机份 / 推送 / 拉取 / 两个对话框都已上提到 `stores/cloud.ts`
 //（左栏「同步云端」按钮是第二个消费者——两份消费者必须看到同一份状态，否则会出现「角标说冲突、面板说已同步」）。
 // 本面板只留**表单草稿**（url / 用户名 / 密码 / 设备名）与「保存 / 测试连接」——纯页内 UI 状态，切走即弃。
-// 推送失败的冲突分支不再走行内入口，改为打开 `cloud-conflict-dialog`（DESIGN.md §544）。
+// 推送失败的冲突分支不再走行内入口，改为打开 `cloud-conflict-dialog`（DESIGN.md §备份与云端存档）。
 
 import { useEffect, useState } from "react";
 import { Button, Input, Switch, Tag, Typography } from "antd";

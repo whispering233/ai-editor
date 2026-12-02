@@ -1,6 +1,6 @@
 // 云端（WebDAV）同步的**唯一状态源 + 一键状态机**（卡 6 上提，替代面板页内 state）
 //
-// 契约：`docs/ui/DESIGN.md` §538 `sync-cloud-button`（角标 + 一键状态机）、§548 `cloud-conflict-dialog`；
+// 契约：`docs/ui/DESIGN.md` §备份与云端存档 `sync-cloud-button` / `cloud-conflict-dialog`；
 // `docs/design/40-cloud-sync.md` §3 三态流转；`docs/api/100-api-cloud.md` 端点信封。
 //
 // 两条硬约束（卡 5 oracle 复核的债）：
@@ -34,7 +34,7 @@ export type SettingsBackupPane = "cloud";
 /** 角标语义色 = **只在需要用户动手时亮**：`conflict` = error（需人裁决）、`remote-ahead` = warning
  * （云端有更新，要不要拉由用户定）；`local-ahead` 仅**自动推送关闭**时 warning——自动推送开着时它会被
  * 自动处理、不需要动手（长期常亮的红点会失去提示意义）。其余状态不显示角标
- * （`unreachable` 明确不亮——见 DESIGN.md §538）。 */
+ * （`unreachable` 明确不亮——见 DESIGN.md §备份与云端存档）。 */
 export function cloudBadgeTone(status: CloudStatus | null): "error" | "warning" | null {
   if (status === null) return null;
   if (status.state === "conflict") return "error";
@@ -173,7 +173,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
 
   syncNow: async () => {
     if (get().busy !== null) return;
-    const next = await get().refresh(); // 每次点击实时复查（DESIGN.md §538：不做轮询）
+    const next = await get().refresh(); // 每次点击实时复查（DESIGN.md §备份与云端存档：不做轮询）
     if (next === null) {
       useUiStore.getState().showToast("云端状态读取失败，本地功能不受影响", "error");
       return;
@@ -233,7 +233,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     } catch (err) {
       const message = cloudErrorText(err, "无法连接服务，推送结果未确认（可能已在服务端执行）");
       set({ lastError: message });
-      // 冲突（409）直接开裁决框：行内入口已由 `cloud-conflict-dialog` 取代（DESIGN.md §544）
+      // 冲突（409）直接开裁决框：行内入口已由 `cloud-conflict-dialog` 取代（DESIGN.md §备份与云端存档）
       if (err instanceof ApiError && err.code === "CLOUD_CONFLICT") set({ conflictOpen: true });
       useUiStore.getState().showToast(`${cloudToastText(message)}（详见下方状态行）`, "error");
     } finally {

@@ -9,7 +9,7 @@
 // 两张表同词冲突时**保留词赢**（宁可多留，不静默丢用户要的词）。
 //
 // **不做字符级替换**：从 token 里剔「了 / 的 / 着」会毁掉「了解 / 目的 / 着火 / 过道 / 地牢 / 得手」，
-// 判据只允许落在整词上（保留词白名单 L2.5 是这条纪律的兜底）。
+// 判据只允许落在整词上（保留词白名单 L2.4 是这条纪律的兜底）。
 
 import type { EntityDictionary } from "./dictionary.js";
 import { isKeepWord, isStopword } from "./stopwords.js";

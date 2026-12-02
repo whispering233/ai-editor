@@ -74,8 +74,6 @@ export function collectSubtreeIds(tree: OutlineFileTree, nodeId: string): string
   throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
 }
 
-/** 生成 SQL IN 占位符串（唯一实现见 `../sql-placeholders.js`） */
-
 /**
  * 级联软删该节点及子树关联的 relation/delta（任一端点软删即不可见）：
  * - relations：source 或 target 命中子树任一节点 → 标 deleted_at（含 plot_edge 画布连线）

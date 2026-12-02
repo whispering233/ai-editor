@@ -7,7 +7,7 @@
 | `VALIDATION_ERROR` | 400 | 400 参数校验失败（entity/delta/outline 创建等） |
 | `ENTITY_NOT_FOUND` | 404 | 404 实体不存在（详情/更新/删除/restore） |
 | `RELATION_EXISTS` | 409 | 409 关系已存在 |
-| `EVENT_ALREADY_MOUNTED` | 409 | 409 事件已挂载时间点，occurs_at 1:n 重复挂载拒绝（G2） |
+| `EVENT_ALREADY_MOUNTED` | 409 | 409 事件已挂载时间点，occurs_at 1:n 重复挂载拒绝 |
 | `RELATION_NOT_FOUND` | 404 | 404 关系不存在 |
 | `OUTLINE_NODE_NOT_FOUND` | 404 | 404 大纲节点不存在（compute / path / restore / purge）；**例外**：`PUT /project/config` 写侧同码用 **400**（参数语义错误而非资源访问，见 `10-api-project.md`）；`POST /api/v1/deduction/sessions` 的 `kind="volume"` 起点卷不存在 / 已软删也用 **400**（见 `140-api-deduction.md`） |
 | `OUTLINE_ANCESTOR_DELETED` | 409 | 409 restore 时存在软删祖先 |

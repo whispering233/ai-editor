@@ -15,7 +15,7 @@
 //   立即备份与同步云端是动作、形态随底部区，H4 登记例外）；在途 `loading` 防连点，无项目禁用。
 //   四入口标签一律 `min-w-0 flex-1 truncate text-left`——antd Button 根是 `inline-flex +
 //   justify-content: center`，标签不 grow 时「图标 + 文字」会整组居中（用户反馈：底部区要左对齐）。
-// - 「同步云端」= 卡 6 的一键状态机入口（DESIGN.md §538 `sync-cloud-button`）：动作与角标都取
+// - 「同步云端」= 一键状态机入口（DESIGN.md §备份与云端存档 `sync-cloud-button`）：动作与角标都取
 //   `stores/cloud.ts`；角标只在「有未推改动 / 云端有更新 / 冲突」时亮（`unreachable` 明确不亮），
 //   状态在「打开项目」与「每次点击」复查，**不轮询**（/status 每次 2-3 次 PROPFIND，云盘有配额）。
 import { Badge, Button, Menu } from "antd";

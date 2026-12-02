@@ -385,8 +385,8 @@ propose_abandon_hook(hook_id, description)
      `update_entity`（hook 即 type=hook 的实体，适配器在 `executor/index.ts`）
 
 propose_reorder_timepoints(timepoint_ids)
-  → 按时间标签语义先后重排时间轴时间点（2026-08 G2 修订；
-    取代 F9 的 propose_reorder_events——G2 后事件不再带 time_label，语义序的载体
+  → 按时间标签语义先后重排时间轴时间点；
+    取代已下线的 propose_reorder_events——事件不再带 time_label，语义序的载体
     变为时间点实体）
   参数：{ timepoint_ids: string[] }——LLM 按时间点 name（时间标签文本）语义识别
         时间先后后产出的**有序时间点 id 全量序列**（须覆盖当前全部未软删时间点）
@@ -441,7 +441,7 @@ advance_hook(hook_id, node_id, description)  → id   // 复合写（2026-08 修
                                                      // node_id **仅章**（2026-09）：伏笔锚点限 chapter
 resolve_hook(hook_id, node_id, description)  → id   // 复合写：delta 记 status=resolved + relation 插 resolves
 abandon_hook(hook_id, description)          → id   // 复合写：delta 记 status=abandoned（2026-08 修订）
-reorder_timepoints(timepoint_ids)           → { reordered }  // 时间点批量重排（G2：整组线性序，不是单条移动）
+reorder_timepoints(timepoint_ids)           → { reordered }  // 时间点批量重排（整组线性序，不是单条移动）
                                                      //   校验 timepoint_ids 与库内集合相等（缺/多 → 抛错），
                                                      //   事务内按新序重写 entities.sort_order 0..n-1；无 delta/无 relation
 ```

@@ -65,7 +65,7 @@ export function CloudStaleBackupDialog() {
         )}
 
         <DialogFooter>
-          {/* 本机没有任何备份（或列表读取失败）→ 禁用「上传旧备份」（服务端会 404；DESIGN.md §549） */}
+          {/* 本机没有任何备份（或列表读取失败）→ 禁用「上传旧备份」（服务端会 404；DESIGN.md §备份与云端存档） */}
           <Button
             disabled={busy !== null || localLatest === null || localUnavailable}
             loading={busy === "push"}

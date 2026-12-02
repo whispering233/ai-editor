@@ -1,4 +1,4 @@
-// `cloud-conflict-dialog`（DESIGN.md §548）：冲突裁决框——**左栏「同步云端」与设置页面板共用同一个实例**
+// `cloud-conflict-dialog`（DESIGN.md §备份与云端存档）：冲突裁决框——**左栏「同步云端」与设置页面板共用同一个实例**
 //（开关在 `stores/cloud.ts` 的 `conflictOpen`，宿主挂在 AppShell，左栏收起时也在）。
 //
 // 形态契约：并排对比「云端那份」与「本机最新份」（时间 / 设备 / 统计 / 大小）+ 一句「两边都会各留一份备份」；

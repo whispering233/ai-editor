@@ -21,8 +21,6 @@ type EntityDataKey<T extends keyof typeof ENTITY_DATA_SCHEMAS> =
 /** 页内 tab 键（四 tab：人物档案 / 阅读进度 / 人物关系网 / 其他关联；刷新回落默认 tab——DESIGN.md `tabs` 契约） */
 export type CharacterViewTab = "initial" | "current" | "relations" | "other";
 
-/** 分区标题已删（卡 6.2）：UI 不再按可变性分块——分层只服务变更记录白名单与 AI 提案边界 */
-
 /**
  * 不可变字段（不参与 Delta；人工**仍可编辑**——`name` 是 `entities.name` 列、不在 data 字段清单里，
  * 由档案网格单独渲染，故不在此列表）。

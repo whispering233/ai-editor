@@ -3,7 +3,7 @@
 > 通用关系表查询（k 跳）/建立/元数据更新/删除（物理）。公共约定/命名/响应结构见 [api-public.md](./api-public.md)，错误码见 [error-code.md](./error-code.md)；
 > 请求/响应 schema 单一来源：`@whispering233/ai-editor-shared` `types/api.ts`；接口索引见 [00-api-index.md](./00-api-index.md)。
 
-> **端点类型**：关系端点 source_type / target_type 支持全部实体类型（含 **`event`**、**`timepoint`**）与 `outline_node`；预定义关系类型新增 **`occurs_in`**（event→outline_node，事件锚定大纲节点，多对多）与 **`occurs_at`**（timepoint→event，**1:n，G2**）——**锚定/挂载 = 关系本身，无独立字段**；occurs_at 语义：一个事件至多挂一个时间点（服务端建关系校验，重复挂载 **409 `EVENT_ALREADY_MOUNTED`**——先移除旧挂载再建新挂载请走复合端点 `POST /entity/event/:id/move_to`，勿两步分调）；事件无挂载 = 未挂载（归入时间轴「未挂载」兜底区）。
+> **端点类型**：关系端点 source_type / target_type 支持全部实体类型（含 **`event`**、**`timepoint`**）与 `outline_node`；预定义关系类型新增 **`occurs_in`**（event→outline_node，事件锚定大纲节点，多对多）与 **`occurs_at`**（timepoint→event，**1:n**）——**锚定/挂载 = 关系本身，无独立字段**；occurs_at 语义：一个事件至多挂一个时间点（服务端建关系校验，重复挂载 **409 `EVENT_ALREADY_MOUNTED`**——先移除旧挂载再建新挂载请走复合端点 `POST /entity/event/:id/move_to`，勿两步分调）；事件无挂载 = 未挂载（归入时间轴「未挂载」兜底区）。
 
 ### GET /api/v1/relation
 

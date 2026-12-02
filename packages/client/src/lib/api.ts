@@ -253,7 +253,7 @@ export function getOutline(options: { withMetadata?: boolean } = {}): Promise<Ou
 /** 大纲节点类型（严格三层：volume → chapter → scene） */
 export type OutlineNodeType = "volume" | "chapter" | "scene";
 
-/** POST /api/v1/outline 请求体（parent_id 必填：volume→root、chapter→volume/root、scene→chapter） */
+/** POST /api/v1/outline 请求体（parent_id 必填：volume→root、chapter→volume、scene→chapter） */
 export interface CreateOutlineBody {
   type: OutlineNodeType;
   title: string; // 1-200 字符

@@ -18,11 +18,11 @@
 | `description` | 否 | string | — | 事件描述文本 |
 | `tags` | 否 | string[] | — | 标签数组，分类筛选用 |
 
-**G2 修订（2026-08）**：`time_label` 字段**已移除**——时间标签实体化为 `timepoint`（name = 时间标签文本），事件经 `occurs_at` 关系挂载到时间点（1:n，见关系节）。旧数据经迁移 `003_timepoint.ts` 自动转换。
+**时间标签的载体 = `timepoint` 实体**：`event` 的 `data` 里**没有** `time_label` 字段——时间标签实体化为 `timepoint`（`name` = 时间标签文本），事件经 `occurs_at` 关系挂载到时间点（1:n，见关系节）。早期数据经迁移 `003_timepoint.ts` 转换。
 
-**timepoint 实体（G2）**：`data` 空（`{}`），`name` = 时间标签文本（可重命名）。
+**timepoint 实体**：`data` 空（`{}`），`name` = 时间标签文本（可重命名）。
 
-- **排序（双独立线性序，G2）**：`GET /api/v1/entity/event` 按 `sort_order` 升序（事件全局线性序，拖拽为权威，组内排序键）；`GET /api/v1/entity/timepoint` 按 `sort_order` 升序（时间点全局线性序，拖拽为权威，组间顺序）。`sort_order` 持久化于 data.db `entities.sort_order` 列（各类型内线性，见 `../db/10-db-novel.md`），其余实体类型无该语义。
+- **排序（双独立线性序）**：`GET /api/v1/entity/event` 按 `sort_order` 升序（事件全局线性序，拖拽为权威，组内排序键）；`GET /api/v1/entity/timepoint` 按 `sort_order` 升序（时间点全局线性序，拖拽为权威，组间顺序）。`sort_order` 持久化于 data.db `entities.sort_order` 列（各类型内线性，见 `../db/10-db-novel.md`），其余实体类型无该语义。
 
 ### GET /api/v1/entity/:type
 
@@ -83,7 +83,7 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
   //   location  → type
   //   hook      → status, payoff_timing (从 data JSON 提取)
   //   event     → description, tags (从 data JSON 提取)
-  //   timepoint → （无专属摘要字段，G2：时间标签文本 = name）
+  //   timepoint → （无专属摘要字段：时间标签文本 = name）
   //   reference → type, tags, url（可空）；content 字段 = **正文摘要定长截断**（长度单一定义 = db `toSummary`；来源 = 文档表的
   //               `content_text` 投影，非 block JSON 原文——列表/搜索不得拉入块体）
   summary: Record<string, unknown>;
@@ -99,7 +99,7 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
 }
 
 // 注意：type="event" 时列表恒按 sort_order 升序返回（事件全局线性序），
-// type="timepoint" 时列表恒按 sort_order 升序返回（时间点全局线性序，G2），
+// type="timepoint" 时列表恒按 sort_order 升序返回（时间点全局线性序），
 // sort/order 查询参数不参与两者排序
 ```
 
@@ -154,7 +154,7 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
 // hook:      { status?, category?, expected_payoff?, payoff_timing?, half_life?, is_core?, notes?, expected_resolve_node_id? }
 //             (hook data 字段 schema：shared `hookDataSchema`，服务端校验)
 // event:     { description?, tags?: string[] }（精校验 + passthrough，详见本章节开头字段表）
-// timepoint: {}（G2：时间标签文本 = name，data 无专属字段）
+// timepoint: {}（时间标签文本 = name，data 无专属字段）
 // reference: { type?, url?, tags?, content? }——**内容 = 块文档**（2026-09）；
 //   与其余类型的关键差异：`content` 不在 entities.data 里直接落库，而是拆写进 `document_records`
 //   的 `owner_kind='reference'` 行（服务端派生 content_text 投影）；
@@ -179,7 +179,7 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
 
 更新实体。使用 partial update（仅修改传入字段）。
 
-**清空语义（2026-08 用户反馈 F1 修复）**：data 字段提交**空值即清除**——`""`（字符串字段）/ `[]`（数组字段）经浅合并覆盖原值；未传入的字段不受影响（partial）。event 字段（`description`/`tags`）支持此语义（`time_label` 已随 G2 移除）。**枚举字段例外**：`character.data.priority` 用 `null` 清除（回到「未分级」）——`""` 不是合法档位，schema 拒绝。
+**清空语义**：data 字段提交**空值即清除**——`""`（字符串字段）/ `[]`（数组字段）经浅合并覆盖原值；未传入的字段不受影响（partial）。event 字段（`description`/`tags`）支持此语义（`event` 不再有 `time_label`）。**枚举字段例外**：`character.data.priority` 用 `null` 清除（回到「未分级」）——`""` 不是合法档位，schema 拒绝。
 
 ```typescript
 // Path
@@ -254,7 +254,7 @@ id: string;
 
 ### PUT /api/v1/entity/event/:id/move
 
-调整事件在时间轴上的位置（拖拽重排）。**仅 `event` 类型支持**——时间轴事件顺序是全局事件线性序，持久化到 data.db `entities.sort_order` 列（组内排序键，G2）。
+调整事件在时间轴上的位置（拖拽重排）。**仅 `event` 类型支持**——时间轴事件顺序是全局事件线性序，持久化到 data.db `entities.sort_order` 列（组内排序键）。
 
 ```typescript
 // Path
@@ -278,11 +278,11 @@ id: string;
 **语义**（与 `PUT /outline/:nodeId/move` 口径一致）：
 - `order` 超过当前事件总数 → clamp 到末尾（不返回 4xx）；**负数在 HTTP 层被 schema 拒绝（400 VALIDATION_ERROR，`z.number().int().min(0)`）**——db 层 moveEvent 对负数 clamp 至 0 仅为内部防御语义（HTTP 路径不可达）。
 - 排序为拖拽权威：移动后事件列表（`GET /api/v1/entity/event`）按新 `sort_order` 升序返回。
-- **G2 跨组拖拽**：事件拖到另一时间点区块 = 改挂载（`occurs_at` 关系移除 + 新建）+ 重排——由前端**单请求调用复合端点 `POST /entity/event/:id/move_to`**（服务端事务内一次完成，见下节；两步分调已废弃——非事务有中间态风险）。
+- **跨组拖拽**：事件拖到另一时间点区块 = 改挂载（`occurs_at` 关系移除 + 新建）+ 重排——由前端**单请求调用复合端点 `POST /entity/event/:id/move_to`**（服务端事务内一次完成，见下节；两步分调已废弃——非事务有中间态风险）。
 
 ### PUT /api/v1/entity/timepoint/:id/move
 
-调整时间点在时间轴上的位置（拖拽重排，G2 修订）。**仅 `timepoint` 类型支持**——时间点顺序是全局时间点线性序（组间顺序），持久化到 data.db `entities.sort_order` 列。
+调整时间点在时间轴上的位置（拖拽重排）。**仅 `timepoint` 类型支持**——时间点顺序是全局时间点线性序（组间顺序），持久化到 data.db `entities.sort_order` 列。
 
 ```typescript
 // Path
@@ -303,7 +303,7 @@ id: string;
 { error: { code: "ENTITY_NOT_FOUND" } }
 ```
 
-**语义**：同 event move（clamp 到末尾、负数 400）。**拖拽时间点不修改其下事件序**——仅重排时间点 sort_order（整组移动不动内部，G2 双独立线性序）。
+**语义**：同 event move（clamp 到末尾、负数 400）。**拖拽时间点不修改其下事件序**——仅重排时间点 sort_order（整组移动不动内部；双独立线性序）。
 
 
 ### PUT /api/v1/entity/setting/:id/move
@@ -332,7 +332,7 @@ id: string;   // 设定实体 id（set- 前缀）
 
 **语义**：
 
-- **复合写端点（对齐 G2 event move_to 先例）**：改父 + 重排**一次事务提交**——①目标父存在性校验（不存在/已软删 → 400 `VALIDATION_ERROR`）；②改父（parent_id ≠ 当前父）→ 事务内建新 belongs_to 边（**防环沿用层级校验**，自指/成环 → 400 `VALIDATION_ERROR`）+ 删旧边；③重排目标同级组（组内 0..n-1 重写 sort_order，仅被移行刷 updated_at——版本戳语义；组内排序键 = `sort_order IS NULL, sort_order ASC, name ASC`，存量 NULL 沉底）。
+- **复合写端点（对齐 event `move_to` 先例）**：改父 + 重排**一次事务提交**——①目标父存在性校验（不存在/已软删 → 400 `VALIDATION_ERROR`）；②改父（parent_id ≠ 当前父）→ 事务内建新 belongs_to 边（**防环沿用层级校验**，自指/成环 → 400 `VALIDATION_ERROR`）+ 删旧边；③重排目标同级组（组内 0..n-1 重写 sort_order，仅被移行刷 updated_at——版本戳语义；组内排序键 = `sort_order IS NULL, sort_order ASC, name ASC`，存量 NULL 沉底）。
 - 设定不存在/已软删 → 404 `ENTITY_NOT_FOUND`。
 - **幂等 no-op**：parent_id 与当前父相同且 order 指向当前位置 → 仅重写组内序（无副作用等价结果）。
 - 前端「设定树」：手动排序模式拖拽行间插入线 / ↑↓ 箭头按钮走本端点；拖拽改父流程由原「createRelation + deleteRelation 两步」切换为本端点（详情页 handleSetParent 流程不动，超范围）。
@@ -340,7 +340,7 @@ id: string;   // 设定实体 id（set- 前缀）
 
 ### POST /api/v1/entity/event/:id/move_to
 
-事件跨组拖拽复合端点（G2 修订：改挂载 + 重排一次提交，事务原子）。**由前端跨组拖拽单请求调用**——替代「DELETE 旧 occurs_at + POST 新 occurs_at + event move」的按序两步分调（非事务有中间态风险，已废弃）。
+事件跨组拖拽复合端点（改挂载 + 重排一次提交，事务原子）。**由前端跨组拖拽单请求调用**——替代「DELETE 旧 occurs_at + POST 新 occurs_at + event move」的按序两步分调（非事务有中间态风险，已废弃）。
 
 ```typescript
 // Path
