@@ -247,7 +247,7 @@ import { z } from "zod";
 import { nanoid } from "nanoid";
 ```
 
-`shared` 包含三类内容：**类型 + Zod**（API 契约）、**常量**（枚举值、工具名、权限级别）、**纯工具**（`generateId()` 等）。
+`shared` 包含三类内容：**类型 + Zod**（API 契约）、**常量**（枚举值、工具名、权限级别）、**纯工具**（`generateId()`、大纲可见性过滤 `utils/outline-visibility.ts` 等）。**跨端共用的判定必须留在这里**——两侧各写一份必然分叉（软删可见性、可见章遍历、JSON 列解析都已按此收口）。
 
 > **校验执行边界**：Zod 校验仅在服务端执行（server 层），client 只消费类型与常量；工具参数 schema 不在此包（见 `docs/api/tool-calling.md`）。
 

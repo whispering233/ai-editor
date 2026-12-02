@@ -798,7 +798,7 @@
 - **判定重复族（软件工程）**：推演锚点解析 / 「最新可解析备份」扫描
   - 现状：① **已收口**：软删可见谓词（`node === undefined || node.deleted === true`，13 处）单源 = shared `outline-visibility.ts` 的 `isVisibleNode`；`node.type !== "…"` 那 7 处**有意保留在调用点**——它兼管判别联合的类型收窄，收进谓词会让后续 `children` / `title` 访问退化成宽联合。② 推演「锚点 → 链」3 份（`chat-context.ts` / `routes/deduction.ts` / `routes/deduction-drafts.ts`）；③ 「扫目录取最新可解析备份」3 份（`backup.ts` 两处 + `cloud/sync.ts`）。**此前已收口两族**：可见章遍历（单源 = shared `orderVisibleChapters`）与 JSON 列防御解析（单源 = `db/src/queries/json-columns.ts`）。
   - 触发条件：任一族出现第三次修改需求（同一条口径要改却没有单点）。
-  - 最小修法：按族逐个下沉，不合并成一个大工具：① 最机械（先加 shared/`findVisibleNode` 再逐文件替换），② 需要先定「锚点链」的解析边界，③ 需先对齐「可解析」的判据。
+  - 最小修法：按族逐个下沉，不合并成一个大工具——② 需先定「锚点链」的解析边界（继承文案 / 400 口径 / `deleted` 透传三处不同），③ 需先对齐「可解析」的判据（三处对坏文件名的容忍度不同）。
 
 - **本轮评估后判定「不做」的三项（勿再当待办）**
   - **404 文案统一**（31 处「X 不存在: id」模板）：文案进 `docs/api/error-code.md` 与前端断言，统一措辞会动契约，收益只是少几行 `throw`。
