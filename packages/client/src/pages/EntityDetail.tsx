@@ -23,6 +23,7 @@ import { entityListHost } from "../lib/entity-paths";
 import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
 import { Button, Input, Select } from "antd";
 import { PageHeader } from "@/components/ui/page-header";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { SaveStatus } from "@/components/ui/save-status";
 import { SaveError } from "@/components/ui/save-error";
 import { PanelHeader } from "@/components/ui/panel-header";
@@ -542,14 +543,14 @@ export default function EntityDetail({
 
       {/* 加载失败 */}
       {!loading && !detail && loadError !== null && (
-        <div className="rounded-md border border-border p-4 text-sm text-muted-foreground">
-          {loadError === CLIENT_NETWORK_ERROR
-            ? "无法连接服务，请确认 ai-editor 服务已启动。"
-            : "详情加载失败，请重试。"}
-          <Button className="ml-3" onClick={() => void loadDetail()}>
-            重试
-          </Button>
-        </div>
+        <ErrorBanner
+          message={
+            loadError === CLIENT_NETWORK_ERROR
+              ? "无法连接服务，请确认 ai-editor 服务已启动。"
+              : "详情加载失败，请重试。"
+          }
+          onRetry={() => void loadDetail()}
+        />
       )}
 
       {detail && form && (

@@ -7,6 +7,7 @@
 // 空态：deltaCount === 0 → 轻量文案（当前状态即初始值），不展示计算控件
 import { useEffect, useState } from "react";
 import { Button, Select } from "antd";
+import { SectionCard } from "@/components/ui/section-card";
 import { WarningFilled } from "@ant-design/icons";
 import type { ComputeStateResult, DeltaChange } from "@whispering233/ai-editor-shared";
 import { ApiError, computeDeltaState } from "../../lib/api";
@@ -87,13 +88,15 @@ export function ComputePreview({
   }
 
   return (
-    <div className="mb-4 rounded-md border border-border p-4">
-      {/* 区块头 */}
-      <h2 className="mb-2 text-sm font-semibold text-foreground">
-        变更记录 · 状态预览
-        <span className="ml-2 text-xs font-normal text-muted-foreground">{deltaCount} 条</span>
-      </h2>
-
+    <SectionCard
+      className="mb-4"
+      title={
+        <>
+          变更记录 · 状态预览
+          <span className="ml-2 text-xs font-normal text-muted-foreground">{deltaCount} 条</span>
+        </>
+      }
+    >
       {deltaCount === 0 ? (
         /* 空态：无 Delta 时轻量提示（当前状态即初始值），不展示计算控件 */
         <p className="text-sm text-muted-foreground">暂无变更记录——实体当前状态即初始值</p>
@@ -158,7 +161,7 @@ export function ComputePreview({
           )}
         </>
       )}
-    </div>
+    </SectionCard>
   );
 }
 

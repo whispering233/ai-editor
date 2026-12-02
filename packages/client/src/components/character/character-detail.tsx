@@ -966,14 +966,14 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
 
   if (detail === null || form === null) {
     return (
-      <div className="rounded-md border border-border p-4 text-sm text-muted-foreground">
-        {loadError === CLIENT_NETWORK_ERROR
-          ? "无法连接服务，请确认 ai-editor 服务已启动。"
-          : "详情加载失败，请重试。"}
-        <Button className="ml-3" onClick={() => void loadDetail()}>
-          重试
-        </Button>
-      </div>
+      <ErrorBanner
+        message={
+          loadError === CLIENT_NETWORK_ERROR
+            ? "无法连接服务，请确认 ai-editor 服务已启动。"
+            : "详情加载失败，请重试。"
+        }
+        onRetry={() => void loadDetail()}
+      />
     );
   }
 

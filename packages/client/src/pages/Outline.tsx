@@ -1542,12 +1542,7 @@ function OutlineRail({
         </div>
       ) : outline === null ? (
         /* 加载失败（loadOutline 静默吞错后的兜底呈现） */
-        <div className="rounded-md border border-border p-4 text-sm text-muted-foreground">
-          大纲加载失败
-          <Button className="ml-3" onClick={retry}>
-            重试
-          </Button>
-        </div>
+        <ErrorBanner message="大纲加载失败" onRetry={retry} />
       ) : outline.children.length === 0 ? (
         /* 空态：就地新建（输入行内嵌引导卡，替代原「新建第一卷」弹窗按钮） */
         creatingAt?.parentId === ROOT_NODE_ID ? (

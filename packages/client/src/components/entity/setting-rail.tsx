@@ -967,12 +967,7 @@ export function SettingRail({
   } else if (roots === null) {
     // 树未就绪（roots 仍为 null 且非加载/失败——理论不可达，防御兜底）
     rows = (
-      <div className="rounded-md border border-border p-4 text-sm text-muted-foreground">
-        设定加载失败
-        <Button className="ml-3" onClick={() => setTick((t) => t + 1)}>
-          重试
-        </Button>
-      </div>
+      <ErrorBanner message="设定加载失败" onRetry={() => setTick((t) => t + 1)} />
     );
   } else {
     rows = (

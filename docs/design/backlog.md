@@ -477,6 +477,7 @@
   - 现状：`docs/ui/DESIGN.md` 文首与 §Iteration Guide 两处都要求「改完跑 `designmd lint docs/ui/DESIGN.md`，error 必须清零」，但 `designmd`（`@google/design.md`）既不在根 `node_modules` 也不在 PATH ⇒ 该步骤从未真正执行过。
   - 触发条件：要真正校验 DESIGN.md 的 token / prose 一致性时（如大改 §Colors）。
   - 最小修法：`pnpm dlx @google/design.md lint docs/ui/DESIGN.md`（一次性、不进 CI）；或把该要求从 §Iteration Guide 删掉——**不要留一条跑不了的纪律**。
+- **错误面收口后的失败态像素未实测（2026-12 登记）** — 现状：5 处「muted 裸卡 → `ErrorBanner`」已静态验证（签名 `grep` 为 0、守卫 `raw-error-card` + 自检、typecheck / lint / client 2393 tests 全绿），但**真实失败态没在浏览器里看到过**：本机不能拦截单个请求（`page.route` 不可用），而停掉整个服务后整页停在骨架（`config` 拉不到，组件进不了 `loadError` 分支）；`compute-preview` 的 `SectionCard` 收口还需要一本有 delta 的书。触发条件：做失败态专项，或真实用户报「错误条样式怪」。最小修法：用 CDP 拦截把单个请求改成 500（其余请求放行），逐页看一次；`compute-preview` 先造一条 delta。
 
 ## AI / 产品能力
 

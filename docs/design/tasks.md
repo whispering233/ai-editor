@@ -6,20 +6,6 @@
 
 本轮口径 = **零对外契约变更的治理批**（不含用户体验修复与结构重构）。执行顺序按下方排列串行（`packages/client/src` 内多张卡改动范围有交集）。
 
-### T04 六处裸卡收口
-
-- **目标**：5 处错误面走 `ErrorBanner`、1 处状态预览走 `SectionCard`
-- **改动范围**：`components/character/character-detail.tsx`、`components/entity/setting-rail.tsx`、`pages/EntityDetail.tsx`、`pages/Outline.tsx`、`pages/TimelineDetail.tsx`、`components/delta/compute-preview.tsx`、`packages/client/src/design-discipline.test.ts`（新增 `raw-error-card` 规则）
-- **依赖**：T03（同改 `character-detail` / `EntityDetail` / `TimelineDetail` 三个文件）
-- **验收**：
-  1. `grep -rc 'rounded-md border border-border p-4 text-sm text-muted-foreground'` = 0
-  2. 5 处的「网络不可用 / 通用失败」两分支文案与重试行为不变；外边距仍由调用点传
-  3. `compute-preview.tsx:90` 换成 `<SectionCard title={…}>`，手写 `<h2>` 删除；同文件「状态冲突」警示块（`error-banner.tsx` 文件头登记的非成员）未被改动
-  4. 像素核这 5 个页面 + 状态预览块；`pnpm typecheck` + client test 绿
-  5. 同 commit 在 `design-discipline.test.ts` 加 `raw-error-card` 规则并钉上述签名（此时已 0 命中，**零白名单**），附一条自检（命中错误面 / 放过骨架与 `ErrorBanner` 壳）
-- **回滚**：`git revert <sha>`
-- **参考**：`components/ui/error-banner.tsx` 文件头（布局与「非成员」清单）
-
 ### T05 `hairline-soft` token 与 18 处分隔线
 
 - **目标**：列表行分隔用 `{colors.hairline-soft}` 的真值，不再用 `/70` `/50` 手工近似

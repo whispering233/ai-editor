@@ -181,6 +181,13 @@ const RULES: Rule[] = [
     violationsIn: (line) => /space-y-3 rounded-(?:md|lg) border border-border p-4/.test(line),
     allow: (file) => file === "components/ui/skeleton-block.tsx" || file === "components/character/character-detail.tsx",
   },
+  {
+    // 错误面裸卡（2026-12）：同语义的 5 处「muted 提示框 + 重试」已收口到 `ErrorBanner`。
+    // 这条签名**只有**错误面在用——3 处合法骨架（人物页两列假卡 / 回收站 `Skeleton`）不含
+    // `text-sm text-muted-foreground`，所以不需要白名单；一旦有人手写新的错误面，这里就红。
+    id: "raw-error-card",
+    violationsIn: (line) => /rounded-md border border-border p-4 text-sm text-muted-foreground/.test(line),
+  },
 ];
 
 /** 动态拼接的 Tailwind 类名（`className={`bg-tag-${tint}`}`）：Tailwind 只在源码里扫**字面量**类名，
@@ -608,6 +615,30 @@ describe("守卫规则自检（规则必须能识别违规样例，否则规则�
     // 人物页例外：有意不收（见 backlog.md），改形态后必须从白名单拿掉
     expect(rule?.allow?.("components/character/character-detail.tsx")).toBe(true);
     expect(rule?.allow?.("pages/EntityDetail.tsx")).toBe(false);
+  });
+
+  it("raw-error-card 命中手写错误面、放过骨架与 ErrorBanner 壳", () => {
+    const rule = RULES.find((item) => item.id === "raw-error-card");
+    expect(
+      rule?.violationsIn(
+        `<div className="rounded-md border border-border p-4 text-sm text-muted-foreground">`,
+      ),
+    ).toBe(true);
+    // 骨架不是错误面：缺 `text-sm text-muted-foreground` 就不命中（两处已登记的例外）
+    expect(
+      rule?.violationsIn(`<div className="space-y-3 rounded-md border border-border p-4">`),
+    ).toBe(false);
+    expect(
+      rule?.violationsIn(`<div key={col} className="rounded-md border border-border p-4">`),
+    ).toBe(false);
+    // `ErrorBanner` 的壳是红淡底（`bg-destructive/10`），不是 muted 裸卡
+    expect(
+      rule?.violationsIn(
+        `"rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"`,
+      ),
+    ).toBe(false);
+    // 零白名单：这条规则不接受任何豁免（否则等于给“新抄一处”留口子）
+    expect(rule?.allow).toBeUndefined();
   });
 
   it("no-dynamic-class 命中拼接、放过字面量", () => {

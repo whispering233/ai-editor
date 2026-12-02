@@ -72,6 +72,7 @@ import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { Field } from "@/components/ui/field";
 
 export default function TimelineDetail({ id }: { id: string }) {
@@ -392,14 +393,14 @@ export default function TimelineDetail({ id }: { id: string }) {
 
       {/* 加载失败 */}
       {!loading && !detail && loadError !== null && (
-        <div className="rounded-md border border-border p-4 text-sm text-muted-foreground">
-          {loadError === CLIENT_NETWORK_ERROR
-            ? "无法连接服务，请确认 ai-editor 服务已启动。"
-            : "详情加载失败，请重试。"}
-          <Button className="ml-3" onClick={() => void loadDetail()}>
-            重试
-          </Button>
-        </div>
+        <ErrorBanner
+          message={
+            loadError === CLIENT_NETWORK_ERROR
+              ? "无法连接服务，请确认 ai-editor 服务已启动。"
+              : "详情加载失败，请重试。"
+          }
+          onRetry={() => void loadDetail()}
+        />
       )}
 
       {detail && form && (
