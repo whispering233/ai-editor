@@ -44,6 +44,7 @@ import {
   deductionSessionsResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
+import { requireJsonColumn } from "../json-column.js";
 import { HttpError, okParsed } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
@@ -61,24 +62,12 @@ function draftNotFound(id: string): HttpError {
   return new HttpError(404, "DEDUCTION_DRAFT_NOT_FOUND", `副大纲不存在: ${id}`);
 }
 
-/**
- * JSON 列坏值（db 层把它降级成 null，见 `queries/deduction.ts` 的防御解析）→ 500。
- * `anchor` / `params` 在会话契约里都是**必选对象**：宁可显式报错，也不编一份假值让前端当真。
- * 坏行只可能来自外部改库（正常写入路径只序列化合法对象）。
- */
-function requireJson<T>(value: T | null, label: string, id: string): T {
-  if (value === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", `${label} 损坏（非 JSON 对象）: ${id}`);
-  }
-  return value;
-}
-
 /** 会话投影（列表 / 详情 / 新建 / 改名**共用一个形状**，`roundCount` 由调用点给） */
 function toSession(row: DeductionSessionRow, roundCount: number): DeductionSession {
   return {
     id: row.id,
     name: row.name,
-    anchor: requireJson(row.anchor, "边界起点", row.id),
+    anchor: requireJsonColumn(row.anchor, "边界起点", row.id),
     roundCount,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -90,7 +79,7 @@ function toRound(row: DeductionRoundRow): DeductionRound {
   return {
     id: row.id,
     parentCandidateId: row.parent_candidate_id,
-    params: requireJson(row.params, "轮次参数", row.id),
+    params: requireJsonColumn(row.params, "轮次参数", row.id),
     selectedCandidateId: row.selected_candidate_id,
     createdAt: row.created_at,
     candidates: row.candidates,

@@ -59,6 +59,7 @@ import {
   type DeductionDraftPatchChapter,
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
+import { requireJsonColumn } from "../json-column.js";
 import { HttpError, okParsed } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
@@ -86,20 +87,9 @@ function anchorBroken(message: string): HttpError {
   return new HttpError(400, "DEDUCTION_ANCHOR_BROKEN", message);
 }
 
-/**
- * `anchor` 坏值（db 层把非法 JSON 降级成 null）→ 500：契约里它是**必选对象**，宁可显式报错也不编一份假值
- * （同 `routes/deduction.ts` 的 `requireJson`；坏行只可能来自外部改库）。
- */
-function requireAnchor(value: DeductionAnchor | null, label: string, id: string): DeductionAnchor {
-  if (value === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", `${label}损坏（非 JSON 对象）: ${id}`);
-  }
-  return value;
-}
-
 /** 副大纲的锚点（缺省形状里 `anchor` 恒在，坏值 → 500） */
 function draftAnchor(row: DeductionDraftRow): DeductionAnchor {
-  return requireAnchor(row.anchor, "副大纲起点", row.id);
+  return requireJsonColumn(row.anchor, "副大纲起点", row.id);
 }
 
 /** draft 投影（创建 / 详情 / 编辑响应共用一个形状；`chapters` 恒为生成章，继承段不在这里） */
@@ -433,7 +423,7 @@ deductionDraftRoutes.post("/drafts", async (c) => {
   const row = createDeductionDraft(project.db, {
     name: data.name,
     // 锚点 = 该推演的 anchor **原样拷贝**（不推测「上游 draft」是谁：上游就是推演的起点）
-    anchor: requireAnchor(session.anchor, "边界起点", session.id),
+    anchor: requireJsonColumn(session.anchor, "边界起点", session.id),
     chapters,
   });
   return okParsed(c, deductionDraftCreateResSchema, { draft: toDraft(row) }, "draft");

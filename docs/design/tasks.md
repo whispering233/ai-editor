@@ -6,18 +6,6 @@
 
 本轮口径 = **零对外契约变更的治理批**（不含用户体验修复与结构重构）。执行顺序按下方排列串行（`packages/client/src` 内多张卡改动范围有交集）。
 
-### T09 `requireJson` 单源
-
-- **目标**：两份 JSON 列 500 兜底合成一份，文案统一
-- **改动范围**：`packages/server/src/json-body.ts`、`routes/deduction.ts`、`routes/deduction-drafts.ts`
-- **依赖**：无
-- **验收**：
-  1. 两文件各删本地实现、改 import（不引入 route→route 依赖）
-  2. 500 文案统一为 `` `${label} 损坏（非 JSON 对象）: ${id}` ``（含空格）
-  3. `pnpm --filter @whispering233/ai-editor-server test` 绿
-- **回滚**：`git revert <sha>`；唯一可见变化 = 内部 500 文案多一个空格
-- **参考**：`packages/server/src/json-body.ts` 文件头（请求解析唯一入口）
-
 ### T10 `workspace.ts` 抽取
 
 - **目标**：书架 / 工作区目录能力有归属模块，`cloud.ts` 不再从 `project.ts` 借
