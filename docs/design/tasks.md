@@ -6,32 +6,6 @@
 
 本轮口径 = **零对外契约变更的治理批**（不含用户体验修复与结构重构）。执行顺序按下方排列串行（`packages/client/src` 内多张卡改动范围有交集）。
 
-### T03 `field` 组件收口 18 处重接控件标签
-
-- **目标**：「标签在上」且**控件可直接接 `id`** 的 18 处表单字段获得 `label`↔控件 的程序化关联（`htmlFor`/`id`），像素零变化
-- **改动范围**：新建 `packages/client/src/components/ui/field.tsx`；`components/character/create-character-dialog.tsx`、`pages/HookPanel.tsx`、`pages/OutlineDetail.tsx`、`pages/Timeline.tsx`、`pages/TimelineDetail.tsx`；`pages/Deduction.tsx` 两处局部常量；上述三处局部 `OutlineNodeSelect` 包装组件（加 `id` 透传）；`docs/ui/DESIGN.md` §Components 新增 `field` 条目
-- **依赖**：无
-- **验收**：
-  1. `grep -rc 'mb-1 text-sm font-medium text-foreground' packages/client/src` 只剩 **6**（2 个「自定义字段」小标题 + 4 处由字段渲染器产出的标签，后者归 T11）
-  2. 每个 `<Field id>` 对应的控件带同值 `id`，且 `id` 在单页内唯一
-  3. 只读详情网格的「label 左置 64px」形态未被改动
-  4. `DESIGN.md` 的 `field` 条目与组件**同一个 commit** 落地（不得文档先行指向不存在的文件）
-  5. `pnpm -r build` + `pnpm typecheck` + `pnpm lint` + client test 绿；浏览器核「新建人物 / 伏笔新建 / 时间轴事件」三个弹窗像素
-- **回滚**：`git revert <sha>`；纯 markup + 新组件，无数据迁移
-- **参考**：`docs/ui/DESIGN.md` §Components `field-error` / `input` / `section-card`
-
-### T11 字段渲染器接 `id`（4 处生成的标签）
-
-- **目标**：由字段配置驱动的 4 处标签（`character-detail` / `EntityDetail` / `HookPanel` / `OutlineDetail` 的 `{f.label}`）也能关联到控件
-- **改动范围**：`components/character/character-detail.tsx` 的 `FieldControl`、`pages/EntityDetail.tsx` 的 `FormField`、`pages/HookPanel.tsx` 的 `HookDataField`、`pages/OutlineDetail.tsx` 的 `FieldControl`（各加 `id?: string` 并逐分支透传）
-- **依赖**：T03（复用 `field` 组件；同改这三个页面文件）
-- **验收**：
-  1. 4 个渲染器的 `id` 在循环里由 `f.key` 派生（如 `profile-${f.key}`），`grep -rc 'mb-1 text-sm font-medium text-foreground'` 降到 **2**（只剩两个「自定义字段」小标题）
-  2. 复合控件分支（标签编辑器 / 关系选择器等无 `id` 入口的）保留旧形态并在代码里注明原因，不硬塞 `htmlFor`
-  3. `pnpm typecheck` + client test 绿；浏览器核人物页与设定详情页像素
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/ui/DESIGN.md` §Components `field`
-
 ### T04 六处裸卡收口
 
 - **目标**：5 处错误面走 `ErrorBanner`、1 处状态预览走 `SectionCard`

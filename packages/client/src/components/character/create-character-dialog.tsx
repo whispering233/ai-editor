@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/dialog";
 import { CharacterFieldsForm } from "./character-detail";
 import { FieldError } from "@/components/ui/field-error";
+import { Field } from "@/components/ui/field";
 import { SaveError } from "@/components/ui/save-error";
 
 /** 模板下拉项：排除 `blank`（与「空白面板」模式重复） */
@@ -118,11 +119,15 @@ export function CreateCharacterFormBody({
       {/* 段 1：基础信息（必填三项） */}
       <div className="flex flex-col gap-3">
         <p className={SECTION_LABEL_CLASS}>基础信息</p>
-        <div>
-          <p className="mb-1 text-sm font-medium text-foreground">姓名</p>
-          <Input value={name} onChange={(e) => onNameChange(e.target.value)} autoFocus />
+        <Field label="姓名" id="create-character-name">
+          <Input
+            id="create-character-name"
+            value={name}
+            onChange={(e) => onNameChange(e.target.value)}
+            autoFocus
+          />
           {errors.name !== null && <FieldError className="mt-1">{errors.name}</FieldError>}
-        </div>
+        </Field>
         <CharacterFieldsForm
           fields={basicsFields}
           values={values}

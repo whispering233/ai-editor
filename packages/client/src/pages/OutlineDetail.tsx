@@ -45,6 +45,7 @@ import { TagsEditor } from "@/components/ui/tags-editor";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { SectionCard } from "@/components/ui/section-card";
 import { SaveError } from "@/components/ui/save-error";
+import { Field } from "@/components/ui/field";
 import { ApiError, updateOutlineNode, type UpdateOutlineBody } from "../lib/api";
 import { diffData } from "../lib/entity-detail";
 import {
@@ -436,31 +437,31 @@ export default function OutlineDetail({
             {/* 基础信息：标题/摘要/实际摘要（仅章） */}
             <SectionCard title="基础信息">
               <div className="flex flex-col gap-3">
-                <div>
-                  <p className="mb-1 text-sm font-medium text-foreground">标题</p>
+                <Field label="标题" id="outline-title">
                   <Input
+                    id="outline-title"
                     value={titleValue}
                     onChange={(e) => setTitleValue(e.target.value)}
                     maxLength={MAX_NODE_TITLE_CHARS}
                     placeholder={`${TYPE_LABEL[node.type]}标题`}
                   />
-                </div>
-                <div>
-                  <p className="mb-1 text-sm font-medium text-foreground">摘要</p>
+                </Field>
+                <Field label="摘要" id="outline-summary">
                   <Input.TextArea
+                    id="outline-summary"
                     value={summaryValue}
                     onChange={(e) => setSummaryValue(e.target.value)}
                     maxLength={MAX_NODE_SUMMARY_CHARS}
                     rows={3}
                     placeholder="一句话概括本节点内容（可选）"
                   />
-                </div>
+                </Field>
                 {/* 实际摘要（章专有，`data.result_summary`）：作者手填 / AI 读正文后提案回填；
                     只在本表单出现（大纲树行不展示），空值由 normalizeOutlineDataForm 按基线决定吞不吞 */}
                 {node.type === "chapter" && (
-                  <div>
-                    <p className="mb-1 text-sm font-medium text-foreground">实际摘要</p>
+                  <Field label="实际摘要" id="outline-result-summary">
                     <Input.TextArea
+                      id="outline-result-summary"
                       value={
                         typeof dataForm.result_summary === "string" ? dataForm.result_summary : ""
                       }
@@ -469,7 +470,7 @@ export default function OutlineDetail({
                       rows={3}
                       placeholder="写完后本章实际发生了什么（可选）"
                     />
-                  </div>
+                  </Field>
                 )}
               </div>
             </SectionCard>

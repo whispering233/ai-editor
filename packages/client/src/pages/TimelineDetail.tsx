@@ -72,6 +72,7 @@ import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
+import { Field } from "@/components/ui/field";
 
 export default function TimelineDetail({ id }: { id: string }) {
   const [detail, setDetail] = useState<EntityDetailRes | null>(null);
@@ -406,27 +407,26 @@ export default function TimelineDetail({ id }: { id: string }) {
           {/* 信息区：基础信息表单（name + data 两字段，G2 无 time_label——时间标签 = 挂载，详情页字段编辑 + 挂载时间点选择器） */}
           <SectionCard title="基础信息">
             <div className="flex flex-col gap-3">
-              <div>
-                <p className="mb-1 text-sm font-medium text-foreground">名称（必填）</p>
+              <Field label="名称（必填）" id="event-edit-name">
                 <Input
+                  id="event-edit-name"
                   value={form.name}
                   onChange={(e) => setForm((f) => (f ? { ...f, name: e.target.value } : f))}
                   maxLength={MAX_ENTITY_NAME_CHARS}
                 />
-              </div>
-              <div>
-                <p className="mb-1 text-sm font-medium text-foreground">描述</p>
+              </Field>
+              <Field label="描述" id="event-edit-desc">
                 <Input.TextArea
+                  id="event-edit-desc"
                   value={form.description}
                   onChange={(e) => setForm((f) => (f ? { ...f, description: e.target.value } : f))}
                   rows={3}
                   placeholder="事件发生了什么"
                 />
-              </div>
+              </Field>
               {/* 挂载时间点选择器（G2）：显示当前挂载 + 选择器（可清空 = 移出未挂载）；
                   变更即保存 move_to（保位）。数据预拉失败 → 行内重试（不阻塞详情主体） */}
-              <div>
-                <p className="mb-1 text-sm font-medium text-foreground">挂载时间点</p>
+              <Field label="挂载时间点" id="event-edit-mount">
                 {timepoints === null ? (
                   mountDataFailed ? (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -440,6 +440,7 @@ export default function TimelineDetail({ id }: { id: string }) {
                   )
                 ) : (
                   <Select
+                    id="event-edit-mount"
                     className="w-full"
                     value={mountedTimepointId(detail.relations, id) ?? ""}
                     onChange={(value) => void handleMountChange(value)}
@@ -452,10 +453,10 @@ export default function TimelineDetail({ id }: { id: string }) {
                 )}
                 {mountSaving && <p className="mt-1 text-xs text-muted-foreground">保存中…</p>}
                 {mountError && <SaveError className="mt-1">{mountError}</SaveError>}
-              </div>
-              <div>
-                <p className="mb-1 text-sm font-medium text-foreground">标签</p>
+              </Field>
+              <Field label="标签" id="event-edit-tags">
                 <Input
+                  id="event-edit-tags"
                   value={form.tagsInput}
                   onChange={(e) => setForm((f) => (f ? { ...f, tagsInput: e.target.value } : f))}
                   placeholder="如：主线，战争（逗号/回车分隔）"
@@ -466,7 +467,7 @@ export default function TimelineDetail({ id }: { id: string }) {
                   visible={form.tagsInput.trim() !== ""}
                   onPick={pickTag}
                 />
-              </div>
+              </Field>
               {saveError && <SaveError>{saveError}</SaveError>}
             </div>
           </SectionCard>
@@ -492,15 +493,15 @@ export default function TimelineDetail({ id }: { id: string }) {
               >
                 <PopoverTrigger render={<Button>+ 关联场景/章节</Button>} />
                 <PopoverContent className="flex flex-col gap-3">
-                  <div>
-                    <p className="mb-1 text-sm font-medium text-foreground">大纲节点</p>
+                  <Field label="大纲节点" id="event-edit-node">
                     <OutlineNodeSelect
+                      id="event-edit-node"
                       value={relNodeId}
                       onChange={setRelNodeId}
                       nodeOptions={nodeOptions}
                       placeholder="请选择节点"
                     />
-                  </div>
+                  </Field>
                   {relError && <SaveError>{relError}</SaveError>}
                   <div className="flex justify-end gap-2">
                     <Button onClick={() => setRelationOpen(false)} disabled={relSubmitting}>
@@ -570,14 +571,18 @@ function OutlineNodeSelect({
   onChange,
   nodeOptions,
   placeholder = "未设置",
+  id,
 }: {
   value: string;
   onChange: (v: string) => void;
   nodeOptions: Array<{ id: string; label: string; depth: number }>;
   placeholder?: string;
+  /** 透传给 antd `Select`，供 `<Field>` 的 `htmlFor` 落点 */
+  id?: string;
 }) {
   return (
     <Select
+      id={id}
       className="w-full"
       value={value}
       onChange={(v) => onChange(v)}

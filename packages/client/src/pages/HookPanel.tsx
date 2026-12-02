@@ -33,6 +33,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { skeletonClass } from "@/lib/styles";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { Field } from "@/components/ui/field";
 import { RefChip } from "@/components/ui/ref-chip";
 import { SuggestionDatalist } from "@/components/ui/suggestion-datalist";
 import {
@@ -630,29 +631,29 @@ export default function HookPanel() {
             <DialogTitle>新建伏笔</DialogTitle>
           </DialogHeader>
           <form id="create-hook-form" onSubmit={handleCreate} className="flex flex-col gap-3">
-            <div>
-              <p className="mb-1 text-sm font-medium text-foreground">名称（必填）</p>
+            <Field label="名称（必填）" id="hook-create-name">
               <Input
+                id="hook-create-name"
                 value={createName}
                 onChange={(e) => setCreateName(e.target.value)}
                 placeholder="如：身世之谜"
                 maxLength={MAX_ENTITY_NAME_CHARS}
               />
-            </div>
+            </Field>
             <HookDataFields
               fields={CREATE_DATA_FIELDS}
               data={createData}
               onChange={setCreateData}
               nodeOptions={nodeOptions}
             />
-            <div>
-              <p className="mb-1 text-sm font-medium text-foreground">埋点章节点（选填，可空）</p>
+            <Field label="埋点章节点（选填，可空）" id="hook-create-plant-node">
               <OutlineNodeSelect
+                id="hook-create-plant-node"
                 value={createPlantNodeId}
                 onChange={setCreatePlantNodeId}
                 nodeOptions={nodeOptions}
               />
-            </div>
+            </Field>
             {createError && <SaveError>{createError}</SaveError>}
           </form>
           <DialogFooter>
@@ -700,21 +701,19 @@ export default function HookPanel() {
             </DialogHeader>
             <div className="flex flex-col gap-3">
               {lifecycleKind !== "abandon" && (
-                <div>
-                  <p className="mb-1 text-sm font-medium text-foreground">
-                    章节点（默认阅读进度）
-                  </p>
+                <Field label="章节点（默认阅读进度）" id="hook-lifecycle-node">
                   <OutlineNodeSelect
+                    id="hook-lifecycle-node"
                     value={lifecycleNodeId}
                     onChange={setLifecycleNodeId}
                     nodeOptions={nodeOptions}
                     placeholder="请选择章节点"
                   />
-                </div>
+                </Field>
               )}
-              <div>
-                <p className="mb-1 text-sm font-medium text-foreground">描述</p>
+              <Field label="描述" id="hook-lifecycle-desc">
                 <Input.TextArea
+                  id="hook-lifecycle-desc"
                   value={lifecycleDesc}
                   onChange={(e) => setLifecycleDesc(e.target.value)}
                   rows={2}
@@ -722,7 +721,7 @@ export default function HookPanel() {
                     lifecycleKind === "abandon" ? "说明废弃原因" : "说明伏笔如何被推进/回收"
                   }
                 />
-              </div>
+              </Field>
               {/* 将写入预览（提案式确认：确认前展示写入内容） */}
               <div className="rounded-md border border-primary/25 bg-primary/5 px-3 py-2 text-sm">
                 <p className="font-medium text-foreground">将写入：</p>
@@ -1178,14 +1177,18 @@ function OutlineNodeSelect({
   onChange,
   nodeOptions,
   placeholder = "未设置",
+  id,
 }: {
   value: string;
   onChange: (v: string) => void;
   nodeOptions: Array<{ id: string; label: string; depth: number }>;
   placeholder?: string;
+  /** 透传给 antd `Select`，供 `<Field>` 的 `htmlFor` 落点 */
+  id?: string;
 }) {
   return (
     <Select
+      id={id}
       className="w-full"
       value={value}
       onChange={(v) => onChange(v)}

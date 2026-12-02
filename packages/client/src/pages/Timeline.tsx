@@ -32,6 +32,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { skeletonClass } from "@/lib/styles";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { Field } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -658,16 +659,16 @@ export default function Timeline() {
             onSubmit={handleCreateTimepoint}
             className="flex flex-col gap-3"
           >
-            <div>
-              <p className="mb-1 text-sm font-medium text-foreground">名称（必填，时间标签文本）</p>
+            <Field label="名称（必填，时间标签文本）" id="timepoint-create-name">
               <Input
+                id="timepoint-create-name"
                 value={tpName}
                 onChange={(e) => setTpName(e.target.value)}
                 placeholder="如：第二天黄昏"
                 maxLength={MAX_ENTITY_NAME_CHARS}
                 autoFocus
               />
-            </div>
+            </Field>
             {tpError && <SaveError>{tpError}</SaveError>}
           </form>
           <DialogFooter>
@@ -698,27 +699,27 @@ export default function Timeline() {
             </DialogTitle>
           </DialogHeader>
           <form id="create-event-form" onSubmit={handleCreate} className="flex flex-col gap-3">
-            <div>
-              <p className="mb-1 text-sm font-medium text-foreground">名称（必填）</p>
+            <Field label="名称（必填）" id="event-create-name">
               <Input
+                id="event-create-name"
                 value={createForm.name}
                 onChange={(e) => setCreateForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder="如：主角踏入宗门"
                 maxLength={MAX_ENTITY_NAME_CHARS}
               />
-            </div>
-            <div>
-              <p className="mb-1 text-sm font-medium text-foreground">描述</p>
+            </Field>
+            <Field label="描述" id="event-create-desc">
               <Input.TextArea
+                id="event-create-desc"
                 value={createForm.description}
                 onChange={(e) => setCreateForm((f) => ({ ...f, description: e.target.value }))}
                 rows={2}
                 placeholder="事件发生了什么"
               />
-            </div>
-            <div>
-              <p className="mb-1 text-sm font-medium text-foreground">标签</p>
+            </Field>
+            <Field label="标签" id="event-create-tags">
               <Input
+                id="event-create-tags"
                 value={createForm.tagsInput}
                 onChange={(e) => setCreateForm((f) => ({ ...f, tagsInput: e.target.value }))}
                 placeholder="如：主线，战争（逗号/回车分隔）"
@@ -729,15 +730,15 @@ export default function Timeline() {
                 visible={createForm.tagsInput.trim() !== ""}
                 onPick={pickCreateTag}
               />
-            </div>
-            <div>
-              <p className="mb-1 text-sm font-medium text-foreground">关联大纲节点（选填，可空）</p>
+            </Field>
+            <Field label="关联大纲节点（选填，可空）" id="event-create-node">
               <OutlineNodeSelect
+                id="event-create-node"
                 value={createNodeId}
                 onChange={setCreateNodeId}
                 nodeOptions={nodeOptions}
               />
-            </div>
+            </Field>
             {createError && <SaveError>{createError}</SaveError>}
           </form>
           <DialogFooter>
@@ -765,14 +766,18 @@ function OutlineNodeSelect({
   onChange,
   nodeOptions,
   placeholder = "未设置",
+  id,
 }: {
   value: string;
   onChange: (v: string) => void;
   nodeOptions: Array<{ id: string; label: string; depth: number }>;
   placeholder?: string;
+  /** 透传给 antd `Select`，供 `<Field>` 的 `htmlFor` 落点 */
+  id?: string;
 }) {
   return (
     <Select
+      id={id}
       className="w-full"
       value={value}
       onChange={(v) => onChange(v)}
