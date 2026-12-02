@@ -125,11 +125,14 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
    git push origin vX.Y.Z
    ⤷ 纪律：tag 永远单独一条 push 命令，**不要攒着补推**（`--tags` / `--follow-tags` 一次新建 >3 个 tag
      时 GitHub 丢弃 tag 事件 → workflow 静默不跑，tag 本身却推上去了；详见「发布管道坑记录」）
-   ⤷ 自检（返回 0 = 事件被吞，按「发布管道坑记录」删 tag 后再单独推恢复）：
-     gh api "repos/whispering233/ai-editor/actions/runs?head_sha=$(git rev-parse vX.Y.Z^{commit})" --jq .total_count
-     ⤷ 必须带 `^{commit}`：annotated tag 的 `git rev-parse vX.Y.Z` 返回的是 **tag 对象 SHA**，
-       用它查 head_sha 恒为 0，会把「已触发」误判成「事件被吞」（2026-09-20 实测：v0.0.50 三个 run 均已跑，
-       不带 `^{commit}` 查得 0、带则得 3）
+   ⤷ 自检（列出命中该 commit 的 run 名；**空** = 事件被吞，按「发布管道坑记录」删 tag 后再单独推恢复）：
+     gh api "repos/whispering233/ai-editor/actions/runs?per_page=10" \
+       --jq ".workflow_runs[] | select(.head_sha==\"$(git rev-parse vX.Y.Z^{commit})\") | .name"
+     ⤷ 必须带 `^{commit}` 做比较值：annotated tag 的 `git rev-parse vX.Y.Z` 返回的是 **tag 对象 SHA**，
+       与 run 的 `head_sha`（= 提交 SHA）永不相同（2026-09-20 实测）。
+     ⤷ **不要用 `?head_sha=` 过滤参数代替上句**：2026-12-03 实测 v0.0.80 三个 run 已在跑
+       （`per_page=10` 列表里 `head_sha` 逐字等于 `v0.0.80^{commit}`），而带 `?head_sha=<同一 SHA>`
+       查询返回 `total_count: 0`——该过滤对 tag push 事件不可靠，照它判断会去删/重推已触发的 tag。
 → CI（.github/workflows/）：release.yml 从 CHANGELOG.md 按 tag 建 GitHub Release；
   publish.yml 5 包 npm 发布（OIDC Trusted Publisher）+ verify-installed 安装态冒烟
 ```
