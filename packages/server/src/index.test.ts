@@ -10,7 +10,7 @@ import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import { PORT_RANGES } from "@whispering233/ai-editor-shared";
 import { parsePortEnv, resolveClientDist, startServer } from "./index.js";
 import { closeProject, getCurrentProject, setCurrentProject } from "./project-context.js";
-import { setProjectRoot } from "./routes/project.js";
+import { setProjectRoot } from "./workspace.js";
 
 /** 测试用时间戳（seedBook 构造 project.json） */
 const T0 = "2026-08-01T10:00:00Z";

@@ -6,16 +6,7 @@
 // 备份管道/校验/恢复/重命名逻辑在 backup.ts（B2.2 提取：createBackupZip/validateBackupPackage/
 // writeBackup/listBackups/restoreBackup/renameBackup——与自动定时器同模块）。
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  realpathSync,
-  renameSync,
-  rmSync,
-  statSync,
-  type Dirent,
-} from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { ZodError } from "zod";
 import { strToU8, zipSync } from "fflate";
@@ -85,66 +76,19 @@ import { createWebdavClient } from "../cloud/webdav.js";
 import { logSoftDeleteReconcile, reconcileSoftDelete } from "../consistency.js";
 import { clearLastProject, writeLastProject } from "../last-project.js";
 import { workspaceDirOf } from "../workspace-dirs.js";
+import {
+  findBookDirById,
+  getProjectRoot,
+  isBookNameValid,
+  listWorkspaceDir,
+  requireProjectRoot,
+  resolveProjectDir,
+  uniqueBookDir,
+} from "../workspace.js";
 
-// ============ 创作根（书架模式 S1.5） ============
-//
-// 语义：启动目录 = 创作根（书架），每个工作区 = 创作根/<kind 目录>/<名字>/（含 project.json 等三文件）；
-// kind 目录名（novel = books/、practice = practice/）唯一定义 = shared 常量表 WORKSPACE_DIRS。
-// 创作根是 server 启动参数（index.ts startServer 的 projectRoot），与 currentProject（运行态）
-// 不同维度——list 端点**不依赖 currentProject**（书架模式待命时无当前项目也要能列书），
-// 因此以模块级状态持有，startServer 挂载路由前经 setProjectRoot 注入。
-
-/** 创作根绝对路径（startServer 注入；null = 未初始化，list 端点防御性 500） */
-let projectRoot: string | null = null;
-
-/** 设置创作根（index.ts startServer 调用；测试隔离用传 null 重置） */
-export function setProjectRoot(root: string | null): void {
-  projectRoot = root;
-}
-
-/** 读创作根（工作区模式：创作根 / `<kind 目录>/<名字>/`；未初始化 → null） */
-export function getProjectRoot(): string | null {
-  return projectRoot;
-}
-
-/**
- * 规范化并校验项目路径（create/open 通用）：
- *
- * 1. **必须是绝对路径**：要求绝对路径；path.resolve 对相对输入会基于
- * process.cwd 折叠，语义歧义（cwd 变化结果即变），显式拒绝
- * 2. **path.resolve 规范化**：折叠 `..` 与重复分隔符（防 `..` 逃逸——规范化后即为最终操作目录，
- * 不再拼接用户输入）
- * 3. **realpath 一致性校验**：解析后的真实路径（符号链接展开）必须与规范化路径一致，否则拒绝——
- * 校验语义（「防越权读写任意目录」）：本应用单项目根模型下「允许范围」即规范化后的
- * 路径本身，符号链接会把读写导向意外位置（链接指向任意目录即越权），故链接跳转一律拒绝
- *
- * 调用方约定：create 流程在调用前先 mkdirSync（目录可能尚不存在，realpath 需要目录存在）；
- * open 流程目录不存在时 realpath 抛错 → 同样 400。
- *
- * @param rawPath 用户提供的路径（绝对路径）
- * @returns 规范化后的项目目录绝对路径
- * @throws HttpError 400 INVALID_PROJECT_PATH
- */
-export function resolveProjectDir(rawPath: string): string {
-  if (typeof rawPath !== "string" || rawPath.trim() === "") {
-    throw new HttpError(400, "INVALID_PROJECT_PATH", "path 不能为空");
-  }
-  if (!isAbsolute(rawPath)) {
-    throw new HttpError(400, "INVALID_PROJECT_PATH", "path 必须是绝对路径");
-  }
-  const resolved = resolve(rawPath);
-  let real: string;
-  try {
-    real = realpathSync(resolved);
-  } catch {
-    throw new HttpError(400, "INVALID_PROJECT_PATH", `路径不存在或不可访问: ${resolved}`);
-  }
-  if (real !== resolved) {
-    throw new HttpError(400, "INVALID_PROJECT_PATH", `路径含符号链接跳转，已拒绝: ${resolved}`);
-  }
-  return resolved;
-}
-
+// 创作根语义（启动目录 = 书架，工作区 = <kind 目录>/<名字>/）与目录能力的**唯一来源 = `src/workspace.ts`**：
+// `setProjectRoot` / `getProjectRoot` / `requireProjectRoot` + 列表 / 定位 / 去重名都在那里，
+// 本文件只消费（`cloud.ts` 也从那里取，不再经过路由模块）。
 /** 项目路由（挂载于 /api/v1/project，index.ts） */
 export const projectRoutes = new Hono();
 
@@ -246,8 +190,9 @@ projectRoutes.post("/open", async (c) => {
     setCurrentProject(project);
  // 记住本次打开（创作根 .ai-editor/config.json 的 lastProject）：下次启动自动打开这本书
  //（服务端启动恢复，见 index.ts startServer；写入失败静默——偏好丢失不影响 open）
-    if (projectRoot !== null) {
-      writeLastProject(projectRoot, dir);
+    const lastRoot = getProjectRoot();
+    if (lastRoot !== null) {
+      writeLastProject(lastRoot, dir);
     }
  // S4.2 启动一致性校验：打开项目即以大纲节点软删为准补标 DB 关联记录
  //（先 DB 后 JSON 崩溃窗口的幽灵形态兜底，幂等；无软删节点不输出日志）
@@ -276,67 +221,13 @@ projectRoutes.post("/open", async (c) => {
 
 // GET /api/v1/project/list —— 书架列表（S1.5）：扫描创作根各工作区目录下含 project.json 的工作区
 projectRoutes.get("/list", (c) => {
-  if (projectRoot === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 setProjectRoot）");
-  }
-  const root = projectRoot; // 局部常量：闭包内保持非空窄化
+  const root = requireProjectRoot();
  // 目录不存在 → 该类型暂无工作区（不报错——新建创作根首次启动的正常状态）
   const books = WORKSPACE_KINDS.flatMap((kind) => listWorkspaceDir(kind, root))
  // 倒序：最近更新在前（ISO 8601 字符串字典序 = 时间序）——跨两个目录统一排序
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return listResponse(c, { rootPath: root, books });
 });
-
-/**
- * project.json 的 mtime（ISO 8601）：旧文件缺 `updated_at` 时的书架排序 / 展示兜底。
- * statSync 失败（探测与 stat 之间的竞态删除）按 epoch 0 给值——排序退化可接受，绝不因此 500。
- */
-function projectFileMtime(dir: string): string {
-  try {
-    return statSync(join(dir, PROJECT_FILE_NAME)).mtime.toISOString();
-  } catch {
-    return new Date(0).toISOString();
-  }
-}
-
-/**
- * 扫描某工作区目录（创作根/<kind 目录>/）下含 project.json 的直接子目录。
- * 目录名一律取 shared 常量表（WORKSPACE_DIRS）；`kind` 取 file 内 kind 经 shared 兜底后的值
- *（旧文件缺 kind → novel），不取目录名——目录只决定扫描范围。
- * 损坏的 project.json 抛错向上传播，与 open 语义一致：坏数据不静默吞。
- */
-function listWorkspaceDir(kind: WorkspaceKind, root: string): ProjectListBook[] {
-  const kindDir = workspaceDirOf(root, kind);
-  let entries: Dirent[];
-  try {
-    entries = readdirSync(kindDir, { withFileTypes: true });
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw err;
-  }
- // 过滤：仅目录 + 含 project.json（readProjectFile 探测）
-  return entries
-    .filter((e) => e.isDirectory())
-    .map((e) => ({ name: e.name, dir: join(kindDir, e.name) }))
-    .map((b) => {
-      const config = readProjectFile(b.dir);
-      if (config === null) return null;
-      const kind = resolveWorkspaceKind(config.kind); // 读侧兜底：旧文件缺 kind → novel
-      return {
-        id: config.id,
-        name: b.name,
-        path: b.dir,
-        kind,
- // authorId：有值当且仅当 kind = practice 且 author_id 命中预置作家清单（缺失 / 未知 → null；
- // 客户端据此与预置作家清单对应，解析不到的练习行不展示）
-        authorId: kind === "practice" ? (resolveAuthor(config.author_id)?.id ?? null) : null,
- // 时间戳是「声明可缺省、消费时必填」的字段：`validateProjectFile` 不拦缺失（避免旧文件误伤），
- // 故这里不能直接透传——缺 `updated_at` 时回落 project.json 的 mtime，让旧 / 手改文件照常列出
-        updatedAt: config.updated_at ?? projectFileMtime(b.dir),
-      };
-    })
-    .filter((b): b is ProjectListBook => b !== null);
-}
 
 /** list 响应统一出口：经 projectListResSchema 自检（自检实现见 middleware/error.ts 的 okParsed） */
 function listResponse(c: Context, result: { rootPath: string; books: ProjectListBook[] }) {
@@ -499,15 +390,6 @@ export const MAX_IMPORT_SIZE = 50 * 1024 * 1024;
 /** 书名为空/非法时的兜底名（后续会被 uniqueBookDir 去重成「导入的书籍 (2)」等） */
 const FALLBACK_IMPORT_NAME = "导入的书籍";
 
-/**
- * 书名合法性（纯判定，不抛）：与 client 同规则——禁路径分隔符/纯点/控制字符。
- * 导出供 `/cloud/import-book` 复用（那份书名有两种来源：云端目录名、包内 project.json——后者
- * 只经「非空字符串」校验，拼 `books/<书名>/` 前必须过同一道规则，否则可逃出 books/）。
- */
-export function isBookNameValid(name: string): boolean {
-  return name !== "" && !/[\\/]|^\.+$|[\u0000-\u001f]/.test(name);
-}
-
 /** 书名校验（与 client `lib/book-name.ts` 同规则）：禁路径分隔符/纯点/控制字符 */
 function validateBookName(name: string): void {
   if (!name) {
@@ -523,51 +405,6 @@ function validateBookName(name: string): void {
 // 注：zip 解压（unzipWithBudget，含 zip 炸弹预算）、条目白名单、三文件顶层与
 // data.db user_version 三态校验已在 backup.ts 提取为 validateBackupPackage（restore 与
 // import 共用，import 校验顺序 3-7 语义）；本文件只保留 import 专属的分流与搬入逻辑。
-
-/**
- * 按 project_id 在创作根下定位工作区目录（唯一 key = project_id）：
- * 遍历**各工作区目录**（`WORKSPACE_KINDS` 全量，不只 books/——练习工作区同在书架列表里）
- * 下各子目录的 project.json 读 id 比对；无匹配返回 null。
- * 命中时一并返回**目录位置推出的 kind**（命中路径就是该 kind 目录的直接子目录）——
- * 覆盖恢复的 kind 归一用它（目录是事实，不读包内 kind）。
- * 损坏的 project.json 抛错向上传播（与 list/open 语义一致：坏数据不静默吞）。
- * 导出供 `/cloud/remote-books`（`localExists`）与 `/cloud/import-book`（同 id 拒重复导入）复用。
- */
-export function findBookDirById(root: string, id: string): { dir: string; kind: WorkspaceKind } | null {
-  for (const kind of WORKSPACE_KINDS) {
-    const kindDir = workspaceDirOf(root, kind);
-    let entries: Dirent[];
-    try {
-      entries = readdirSync(kindDir, { withFileTypes: true });
-    } catch {
-      continue; // 该工作区目录不存在 → 此类无工作区（新建创作根的常态）
-    }
-    for (const e of entries) {
-      if (!e.isDirectory()) continue;
-      const dir = join(kindDir, e.name);
-      const config = readProjectFile(dir);
-      if (config !== null && config.id === id) return { dir, kind };
-    }
-  }
-  return null;
-}
-
-/**
- * 新工作区目标目录去重（import / 云端导入节）：`<kind 目录>/<name>/` 已存在 →
- * `<kind 目录>/<name> (N)/`（N 为最小正整数，从 2 起，避免与去重命名惯例冲突）；
- * 返回去重后的目录绝对路径。project.json 内部 name 由调用方同步为去重名
- * （「目录名 = 名字」不变式）。
- *
- * `kind` 取**包内 project.json** 的值（备份是权威）——目录名一律取 shared `WORKSPACE_DIRS`。
- */
-export function uniqueBookDir(root: string, name: string, kind: WorkspaceKind): string {
-  const kindDir = workspaceDirOf(root, kind);
-  let candidate = join(kindDir, name);
-  for (let n = 2; existsSync(candidate); n++) {
-    candidate = join(kindDir, `${name} (${n})`);
-  }
-  return candidate;
-}
 
 // POST /api/v1/project/import —— 导入备份 zip 为新工作区
 //
@@ -589,9 +426,7 @@ export function uniqueBookDir(root: string, name: string, kind: WorkspaceKind): 
 // 校验在 mkdtemp 临时目录完成（finally 清理）；目标目录由服务端拼 `<kind 目录>/<name>/`，
 // 客户端不可指定路径（防越权）。
 projectRoutes.post("/import", async (c) => {
-  if (projectRoot === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 setProjectRoot）");
-  }
+  const root = requireProjectRoot();
 
  // 0. 上传大小预检（ora-4：parseBody 缓冲前先查 content-length，快速拒绝超大请求，
  // 避免先把几十上百 MB 读进内存；与 file.size 检查双保险——content-length 可缺失/不可信）
@@ -646,7 +481,7 @@ projectRoutes.post("/import", async (c) => {
 
  // 5. 分流（import 节）：id 匹配书架已有项目 → 覆盖恢复；
  // 不匹配 → 导入为新书（同名不再 409，目录自动去重）
-  const matched = findBookDirById(projectRoot, projectId);
+  const matched = findBookDirById(root, projectId);
   if (matched !== null) {
     const matchedDir = matched.dir;
  // —— 覆盖恢复（restore 同款管道）——
@@ -691,7 +526,7 @@ projectRoutes.post("/import", async (c) => {
  // 目标目录 `<kind 目录>/<name>/`（kind 取自**包内 project.json**，备份是权威）冲突 →
  // 自动去重 `<kind 目录>/<名字> (N)/`（N 最小正整数，从 2 起）；project.json 内部 name
  // 同步为去重名（维持「目录名 = 名字」不变式）
-  const bookDir = uniqueBookDir(projectRoot, name, packageKind);
+  const bookDir = uniqueBookDir(root, name, packageKind);
   try {
     mkdirSync(bookDir, { recursive: true });
  // zip id 沿用（keepId 不传）；name 归一为最终目录名
@@ -957,9 +792,7 @@ function reopenDatabaseAt(project: ProjectContext, dir: string): void {
 
 projectRoutes.post("/rename", async (c) => {
   const project = requireCurrentProject(); // 无当前项目 → 409 NO_PROJECT_OPEN
-  if (projectRoot === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 setProjectRoot）");
-  }
+  const root = requireProjectRoot();
   const raw = await c.req.json().catch(() => null);
   const name =
     typeof raw === "object" && raw !== null && typeof (raw as Record<string, unknown>).name === "string"
@@ -969,7 +802,7 @@ projectRoutes.post("/rename", async (c) => {
 
  // 仅支持移动「该工作区 kind 对应目录」下的直接子目录（创作根自身是项目时不可改名——
  // 移动创作根会破坏书架语义；目录名一律取 shared WORKSPACE_DIRS，本文件不手抄字面量）
-  const kindDir = workspaceDirOf(projectRoot, project.config.kind);
+  const kindDir = workspaceDirOf(root, project.config.kind);
   if (dirname(project.root) !== kindDir) {
     throw new HttpError(
       400,
@@ -1056,9 +889,7 @@ async function pushLatestBackupBeforeDelete(
 // + 抹 lastProject → rm；非当前书直接 rm（不碰当前项目的任何运行态）。
 // `delete_remote` 在本地删除**之后**执行，best-effort（失败只回 `remoteError`，本地已删不回退）。
 projectRoutes.post("/delete", async (c) => {
-  if (projectRoot === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 setProjectRoot）");
-  }
+  const root = requireProjectRoot();
   // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
   const data = await parseJsonBody(c, projectDeleteReqSchema);
   const dir = resolveProjectDir(data.path); // 绝对路径 + 规范化 + 链接校验（不存在/链接跳转 → 400）
@@ -1069,7 +900,7 @@ projectRoutes.post("/delete", async (c) => {
  // 只删「该工作区 kind 对应目录」的**直接子目录**（创作根自身、嵌套目录、工作区目录之外一律拒——
  // 路径归一后比较，不再拼用户输入）；kind 取 project.json 的 kind 经 shared 兜底（缺 kind → novel），
  // 目录名取 shared WORKSPACE_DIRS——两处都不手抄字面量
-  if (dirname(dir) !== workspaceDirOf(projectRoot, config.kind)) {
+  if (dirname(dir) !== workspaceDirOf(root, config.kind)) {
     throw new HttpError(400, "INVALID_PROJECT_PATH", `仅支持删除创作根工作区目录下的工作区: ${dir}`);
   }
 
@@ -1091,7 +922,7 @@ projectRoutes.post("/delete", async (c) => {
   if (current !== null && current.root === dir) {
     closeProject(current);
     setCurrentProject(null);
-    clearLastProject(projectRoot); // 下次启动回书架，不指向已删目录
+    clearLastProject(root); // 下次启动回书架，不指向已删目录
   }
   rmSync(dir, { recursive: true, force: true });
 

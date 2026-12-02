@@ -35,7 +35,7 @@ import {
   type ProjectContext,
 } from "./project-context.js";
 import { originCheckMiddleware } from "./origin-check.js";
-import { setProjectRoot } from "./routes/project.js";
+import { setProjectRoot } from "./workspace.js";
 import { ROUTE_MOUNTS } from "./mounts.js";
 import { readLastProject } from "./last-project.js";
 import { initCloudState } from "./cloud/state.js";

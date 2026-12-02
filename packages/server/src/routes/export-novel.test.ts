@@ -26,7 +26,8 @@ import {
   setCurrentProject,
 } from "../project-context.js";
 import { originCheckMiddleware } from "../origin-check.js";
-import { projectRoutes, setProjectRoot } from "./project.js";
+import { projectRoutes } from "./project.js";
+import { setProjectRoot } from "../workspace.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" }; // 来源校验 host 白名单
 const T0 = "2026-08-01T10:00:00Z";

@@ -40,7 +40,8 @@ import {
   setCurrentProject,
 } from "./project-context.js";
 import { originCheckMiddleware } from "./origin-check.js";
-import { projectRoutes, setProjectRoot } from "./routes/project.js";
+import { projectRoutes } from "./routes/project.js";
+import { setProjectRoot } from "./workspace.js";
 import { BACKUPS_DIR_NAME, createBackupZip, ensureParseableBackup, isAllowedBackupEntry, listBackups, maybeAutoBackup, pruneBackups, renameBackup, validateBackupPackage, writeBackup, writeProjectFilesFromBackup, writeRawBackupFile } from "./backup.js";
 import { unzipSync } from "fflate";
 

@@ -36,7 +36,8 @@ import { originCheckMiddleware } from "../origin-check.js";
 import { BACKUPS_DIR_NAME, writeBackup } from "../backup.js";
 import { initCloudState, readBookState, writeCloudConfig } from "../cloud/state.js";
 import { cloudRoutes } from "./cloud.js";
-import { projectRoutes, setProjectRoot } from "./project.js";
+import { projectRoutes } from "./project.js";
+import { setProjectRoot } from "../workspace.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };

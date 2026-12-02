@@ -20,7 +20,8 @@ import {
 import { originCheckMiddleware } from "../origin-check.js";
 import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "../cloud/state.js";
 import { readLastProject } from "../last-project.js";
-import { projectRoutes, setProjectRoot } from "./project.js";
+import { projectRoutes } from "./project.js";
+import { setProjectRoot } from "../workspace.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const DAV_BASE = "https://dav.example.com/dav";

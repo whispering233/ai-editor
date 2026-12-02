@@ -39,7 +39,7 @@ import { initCloudState, readBookState } from "./state.js";
 import { pushBackup } from "./sync.js";
 import { BACKUPS_DIR_NAME, createBackupZip } from "../backup.js";
 import type { ProjectContext } from "../project-context.js";
-import { setProjectRoot } from "../routes/project.js";
+import { setProjectRoot } from "../workspace.js";
 import { createWebdavClient } from "./webdav.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" };

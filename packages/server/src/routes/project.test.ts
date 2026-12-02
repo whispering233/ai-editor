@@ -37,7 +37,8 @@ import {
   setCurrentProject,
 } from "../project-context.js";
 import { originCheckMiddleware } from "../origin-check.js";
-import { projectRoutes, setProjectRoot } from "./project.js";
+import { projectRoutes } from "./project.js";
+import { setProjectRoot } from "../workspace.js";
 
 // 卡 7：自动推送的两条**事件路径**在路由层被 fire-and-forget 接线（服务层语义见 `cloud/auto-push.test.ts`）。
 // 这里 mock 三个出口，只断言「被调用」与「reject 不影响响应」；常量与其余导出保持真实实现。

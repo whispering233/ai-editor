@@ -41,7 +41,7 @@ import {
 import { startAutoBackup, validateBackupPackage, writeProjectFilesFromBackup, writeRawBackupFile } from "../backup.js";
 import { cloudFileSet, computeCloudSync, findExistingCloudDir, pullBackup, pushBackup, toCloudBackups } from "../cloud/sync.js";
 import { CLOUD_WORK_DIR, createWebdavClient, type DavEntry } from "../cloud/webdav.js";
-import { findBookDirById, getProjectRoot, isBookNameValid, uniqueBookDir } from "./project.js";
+import { findBookDirById, getProjectRoot, isBookNameValid, requireProjectRoot, uniqueBookDir } from "../workspace.js";
 
 /** 云端存档路由（挂载于 /api/v1/cloud） */
 export const cloudRoutes = new Hono();
@@ -339,10 +339,7 @@ cloudRoutes.post("/import-book", async (c) => {
   const webdav = requireWebdav();
   // 空 body = {}（schema 字段全可选：不带 body 也成功）→ 否则 ZodError → 400 VALIDATION_ERROR
   const data = await parseJsonBody(c, cloudImportBookReqSchema, { emptyAs: "object" });
-  const root = getProjectRoot();
-  if (root === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 setProjectRoot）");
-  }
+  const root = requireProjectRoot();
   // dir_name 进云盘路径拼接，也作书名兜底 → 只接受**单段目录名**（不含路径分隔符与 `..`，
   // 且通过书名规则：纯点/控制字符同样拒——目标目录名（`<kind 目录>/<名字>`）就从它派生）
   if (data.dir_name.trim() === "" || /[/\\]|\.\./.test(data.dir_name) || !isBookNameValid(data.dir_name)) {

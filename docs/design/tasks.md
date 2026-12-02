@@ -6,14 +6,14 @@
 
 本轮口径 = **零对外契约变更的治理批**（不含用户体验修复与结构重构）。执行顺序按下方排列串行（`packages/client/src` 内多张卡改动范围有交集）。
 
-### T10 `workspace.ts` 抽取
+### T11 字段渲染器接 `id`（4 处生成的标签）
 
-- **目标**：书架 / 工作区目录能力有归属模块，`cloud.ts` 不再从 `project.ts` 借
-- **改动范围**：新建 `packages/server/src/workspace.ts`、`routes/project.ts`、`routes/cloud.ts`
-- **依赖**：无
+- **目标**：由字段配置驱动的 4 处标签（`character-detail` / `EntityDetail` / `HookPanel` / `OutlineDetail` 的 `{f.label}`）也能关联到控件
+- **改动范围**：`components/character/character-detail.tsx` 的 `FieldControl`、`pages/EntityDetail.tsx` 的 `FormField`、`pages/HookPanel.tsx` 的 `HookDataField`、`pages/OutlineDetail.tsx` 的 `FieldControl`（各加 `id?: string` 并逐分支透传）
+- **依赖**：T03（复用 `field` 组件；同改这三个页面文件）
 - **验收**：
-  1. `grep -n 'from "./project.js"' packages/server/src/routes/cloud.ts` = 0
-  2. `project.ts` 行数下降且 `GET /project/list` 行为不变（含坏 `project.json` 的现有语义）
-  3. `pnpm --filter @whispering233/ai-editor-server test` 全绿（含 `project-delete` / `cloud`）
+  1. 4 个渲染器的 `id` 在循环里由 `f.key` 派生（如 `profile-${f.key}`），`grep -rc 'mb-1 text-sm font-medium text-foreground'` 降到 **2**（只剩两个「自定义字段」小标题）
+  2. 复合控件分支（标签编辑器 / 关系选择器等无 `id` 入口的）保留旧形态并在代码里注明原因，不硬塞 `htmlFor`
+  3. `pnpm typecheck` + client test 绿；浏览器核人物页与设定详情页像素
 - **回滚**：`git revert <sha>`
-- **参考**：`docs/design/backlog.md` §服务端工程「书架 / 工作区目录能力没有归属模块」
+- **参考**：`docs/ui/DESIGN.md` §Components `field`

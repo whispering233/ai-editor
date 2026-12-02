@@ -37,7 +37,8 @@ import {
 } from "../project-context.js";
 import { originCheckMiddleware } from "../origin-check.js";
 import { initDebugConfig } from "../debug.js";
-import { projectRoutes, setProjectRoot } from "./project.js";
+import { projectRoutes } from "./project.js";
+import { setProjectRoot } from "../workspace.js";
 import { createChatRoutes } from "./chat.js";
 import { deltaRoutes } from "./delta.js";
 import { entityRoutes } from "./entity.js";
