@@ -27,8 +27,8 @@ const SELF = relative(PACKAGES, fileURLToPath(import.meta.url)).split(sep).join(
  * 真节号是两位数，如 `10-data-model.md` 的 `§14`） */
 const LINE_REF = /第\s*\d+\s*行|\.(?:ts|tsx|cts|mjs|css|md):\d+|\bL\d{3}\b|§\d{3}/;
 
-/** 批次代号：`卡 8.2` / `S13.3` / `G2` / `F9`。要求带点号或字母前缀，避免误伤 `H4` / `H22` / Amazon `S3` */
-const BATCH_CODE = /卡\s?\d|\bS\d{1,2}\.\d|\bG\d+\b|\bF\d+\b/;
+/** 批次代号：`卡 8.2` / `卡片 5.4` / `S13.3` / `G2` / `F9`。要求带点号或字母前缀，避免误伤 `H4` / `H22` / Amazon `S3` */
+const BATCH_CODE = /卡\s?片?\s?\d|\bS\d{1,2}\.\d|\bG\d+\b|\bF\d+\b/;
 
 function commentText(line: string): string | null {
   const trimmed = line.trimStart();
@@ -174,6 +174,7 @@ describe("合同文档不写批次代号（文档侧守卫）", () => {
   it("规则自检：命中四种代号，放过 H4 / H22 / Amazon S3", () => {
     expect(BATCH_CODE.test("`time_label` 字段已移除（G2）")).toBe(true);
     expect(BATCH_CODE.test("（卡 8.2 oracle 登记）")).toBe(true);
+    expect(BATCH_CODE.test("（卡片 5.4 / 5.5）")).toBe(true);
     expect(BATCH_CODE.test("与 S13.3 分层一致")).toBe(true);
     expect(BATCH_CODE.test("取代 F9 的 propose_reorder_events")).toBe(true);
     expect(BATCH_CODE.test("文字型操作按钮带边框（H4 红线）")).toBe(false);
