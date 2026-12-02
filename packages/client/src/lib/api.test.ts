@@ -24,7 +24,6 @@ import {
   getCloudRemoteBooks,
   getDeltasByNode,
   getEntityDetail,
-  getOutlinePath,
   getProjectBackups,
   getSessionMessages,
   getSessionThinking,
@@ -529,15 +528,6 @@ describe("大纲端点（S2.3，严格三层）", () => {
     expect(calls[0].url).toBe("/api/v1/outline/vol-1");
     expect(calls[0].init?.method).toBe("DELETE");
     expect(calls[0].init?.body).toBeUndefined();
-  });
-
-  it("getOutlinePath：GET /outline/:nodeId/path；path 数组透传", async () => {
-    const calls = mockFetchOnce({
-      body: { success: true, data: { nodeId: "sc-15", path: ["root", "vol-1", "ch-3", "sc-15"] } },
-    });
-    const res = await getOutlinePath("sc-15");
-    expect(res.path).toEqual(["root", "vol-1", "ch-3", "sc-15"]);
-    expect(calls[0].url).toBe("/api/v1/outline/sc-15/path");
   });
 
   it("getOutline：默认不带统计；withMetadata:true → ?with_metadata=true（字数按页开启）", async () => {

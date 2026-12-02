@@ -944,12 +944,6 @@ export const outlineDeleteResSchema = z.object({
   }),
 });
 
-// GET /api/v1/outline/:nodeId/path
-export const outlinePathResSchema = z.object({
-  nodeId: z.string(),
-  path: z.array(z.string()), // 如 ["root", "vol-1", "ch-3", "sc-15"]
-});
-
 // ============ trash 端点（「回收站」） ============
 
 // GET /api/v1/trash（deletedAt 为 camelCase——响应体约定）

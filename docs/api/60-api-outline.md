@@ -140,20 +140,3 @@ nodeId: string;
 }
 ```
 
-### GET /api/v1/outline/:nodeId/path
-
-获取从根到指定节点的路径 ID 列表。
-
-```typescript
-// Path
-nodeId: string;
-
-// Res: 200
-{
-  nodeId: string;
-  path: string[];               // 从根到目标节点的 ID 数组
-                                 // 如 ["root", "vol-1", "ch-3", "sc-15"]
-}
-```
-
----

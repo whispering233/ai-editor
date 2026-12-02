@@ -13,7 +13,6 @@ import { inPlaceholders } from "../sql-placeholders.js";
 import type { Db } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
 import { countsOf, getDocumentTextLengths, getDocumentUpdatedAts, getOutlineNodeCounts } from "@whispering233/ai-editor-db";
-import { getOutlinePathIds } from "@whispering233/ai-editor-db";
 import {
   createOutlineNode,
   deleteOutlineNode,
@@ -244,20 +243,6 @@ outlineRoutes.delete("/:nodeId", (c) => {
     throw mapOutlineError(err);
   }
   return c.json(ok({ deleted: true as const, cascaded: { children, relations, deltas } }));
-});
-
-// GET /api/v1/outline/:nodeId/path —— 根 → 节点路径
-outlineRoutes.get("/:nodeId/path", (c) => {
-  const project = requireCurrentProject();
-  const nodeId = c.req.param("nodeId");
-  const tree = readOutlineFile(project.root);
-  let path: string[];
-  try {
-    path = getOutlinePathIds(tree, nodeId);
-  } catch {
-    throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
-  }
-  return c.json(ok({ nodeId, path }));
 });
 
 /** OutlineError → HttpError 映射（表见文件头注释） */

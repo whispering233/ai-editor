@@ -338,22 +338,6 @@ describe("更新/移动/路径", () => {
     expect(bad.status).toBe(400);
   });
 
-  it("GET path 返回根 → 节点路径；节点不存在 → 404", async () => {
-    const app = buildApp();
-    await openProject();
-    const vol = (await (await app.request("/api/v1/outline", {
-      method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
-    })).json()).data;
-    const ch = (await (await app.request("/api/v1/outline", {
-      method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "chapter", title: "章", parent_id: vol.id }),
-    })).json()).data;
-
-    const res = await app.request(`/api/v1/outline/${ch.id}/path`, { headers: HOST_HEADERS });
-    expect((await res.json()).data).toEqual({ nodeId: ch.id, path: ["root", vol.id, ch.id] });
-
-    const notFound = await app.request("/api/v1/outline/sc-999/path", { headers: HOST_HEADERS });
-    expect(notFound.status).toBe(404);
-  });
 });
 
 // ============ DELETE 软删 + 回收站 ============

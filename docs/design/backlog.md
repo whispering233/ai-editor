@@ -744,9 +744,6 @@
 
 本轮只做了「零对外行为变更」的消重与删死码（见 `tasks.md`）；以下是同一轮调研确认、但按「不过早优化」推迟的结构与契约项。
 
-- **死端点 `GET /api/v1/outline/:nodeId/path`**
-  - 现状：客户端唯一封装 `getOutlinePath`（`client/src/lib/api.ts`）只剩 `api.test.ts` 引用；`packages/tools` 走 db 的 `getOutlinePathIds` 直读，不经 HTTP。**它有两处契约条目**（`docs/api/60-api-outline.md` 的端点行、`docs/api/00-api-index.md` 的索引行）。
-  - 触发条件：需要对外保留该端点时；最小修法 = 删端点 + `getOutlinePath` + 两处契约行（三处同改，否则文档与实现分叉）。
 - **`routes/project.ts`（1127 行）与 `backup.ts`（1179 行）各塞 8–10 个关注点**
   - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定。行数本身不是理由，痛点是单次改动要跳多处。
   - 触发条件：单次改动需同时改 5 个以上关注点时；最小修法 = 按 `docs/api` 分组拆 4–5 文件（生命周期 / 配置 / 导出 / 导入备份 / 删书；命名+zip / 保留+定时 / 覆盖+恢复）。

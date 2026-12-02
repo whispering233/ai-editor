@@ -142,7 +142,6 @@
 | PUT | `/api/v1/outline/:nodeId` | 大纲操作 |
 | PUT | `/api/v1/outline/:nodeId/move` | 大纲操作 |
 | DELETE | `/api/v1/outline/:nodeId` | 大纲操作 |
-| GET | `/api/v1/outline/:nodeId/path` | 大纲操作 |
 
 ### 回收站（[70-api-trash.md](./70-api-trash.md)）
 

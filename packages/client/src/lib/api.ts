@@ -324,17 +324,6 @@ export function deleteOutlineNode(nodeId: string): Promise<DeleteOutlineRes> {
   return apiFetch<DeleteOutlineRes>(`/outline/${nodeId}`, { method: "DELETE" });
 }
 
-/** GET /api/v1/outline/:nodeId/path 响应（从根到节点的 ID 链，如 ["root","vol-1","ch-3"]） */
-export interface OutlinePathRes {
-  nodeId: string;
-  path: string[];
-}
-
-/** 获取节点路径（从根到指定节点；404 = 节点已 purge） */
-export function getOutlinePath(nodeId: string): Promise<OutlinePathRes> {
-  return apiFetch<OutlinePathRes>(`/outline/${nodeId}/path`);
-}
-
 // ============ 章正文（卡 12.5；契约 docs/api/110-api-manuscript.md） ============
 
 /** GET /api/v1/manuscript/:chapterNodeId 响应（共享类型见 shared manuscriptGetResSchema） */
