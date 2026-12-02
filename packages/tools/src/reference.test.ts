@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { REFERENCE_EXCERPT_PREVIEW_CHARS } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
+import type { ToolContext } from "./context.js";
 import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 import { createEntity, softDeleteEntity, upsertDocument } from "@whispering233/ai-editor-db";
 import { runGetEntity } from "./query/entity.js";

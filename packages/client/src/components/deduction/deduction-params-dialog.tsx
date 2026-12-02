@@ -25,11 +25,7 @@ import {
   MAX_DEDUCTION_PREMISE_CHARS,
   MAX_ENTITY_LIST_LIMIT,
 } from "@whispering233/ai-editor-shared";
-import type {
-  DeductionEntityRef,
-  DeductionParams,
-  EntityType,
-} from "@whispering233/ai-editor-shared";
+import type { DeductionEntityRef, DeductionParams } from "@whispering233/ai-editor-shared";
 import { canCloseConfirm } from "@/lib/confirm-dialog";
 import { listEntities } from "@/lib/api";
 import {
@@ -388,6 +384,3 @@ export function DeductionParamsDialog({
     </Dialog>
   );
 }
-
-/** 实体类型（导出给测试断言候选分组顺序 = `ENTITY_TYPES` 声明序） */
-export type DeductionEntityType = EntityType;

@@ -86,11 +86,6 @@ function PopoverTrigger({
   return React.createElement(el.type, merged, inner);
 }
 
-/** Portal 容器（兼容导出） */
-function PopoverPortal({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
-}
-
 /** 浮层：open 时 portal fixed 于 trigger 下方（左对齐 + 视口右缘 clamp 320px 估算） */
 function PopoverContent({
   className,
@@ -135,4 +130,4 @@ function PopoverContent({
   );
 }
 
-export { Popover, PopoverContent, PopoverTrigger, PopoverPortal };
+export { Popover, PopoverContent, PopoverTrigger };

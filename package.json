@@ -13,6 +13,7 @@
     "dev": "pnpm -r --parallel run dev",
     "build": "pnpm -r build",
     "lint": "eslint .",
+    "knip": "knip",
     "typecheck": "pnpm -r exec tsc --noEmit -p tsconfig.json",
     "test": "pnpm -r test",
     "pack:test": "node scripts/pack-test-install.mjs",
@@ -24,6 +25,7 @@
   },
   "devDependencies": {
     "eslint": "^9.39.5",
+    "knip": "^6.49.0",
     "typescript": "^5.8.0",
     "typescript-eslint": "^8.65.0",
     "vitest": "^4.1.10"

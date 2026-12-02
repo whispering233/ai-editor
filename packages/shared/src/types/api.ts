@@ -342,9 +342,6 @@ export const projectListResSchema = z.object({
 });
 export type ProjectListBook = z.infer<typeof projectListResSchema>["books"][number];
 
-// GET /api/v1/project/config
-export const projectConfigResSchema = projectConfigSchema;
-
 // PUT /api/v1/project/config
 export const projectConfigUpdateReqSchema = z
   .object({

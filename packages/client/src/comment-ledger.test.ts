@@ -21,7 +21,7 @@ const PACKAGES = join(REPO_ROOT, "packages");
 const SELF = relative(PACKAGES, fileURLToPath(import.meta.url)).split(sep).join("/");
 
 /** 行号式引用：`第 12 行` / `file.ts:12` / `L123` */
-const LINE_REF = /第\s*\d+\s*行|\.(?:ts|tsx|cts|mjs|css):\d+|\bL\d{3}\b/;
+const LINE_REF = /第\s*\d+\s*行|\.(?:ts|tsx|cts|mjs|css|md):\d+|\bL\d{3}\b/;
 
 function commentText(line: string): string | null {
   const trimmed = line.trimStart();

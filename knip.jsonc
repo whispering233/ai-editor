@@ -1,0 +1,19 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  // 未用导出 / 未用依赖 / 未用文件 的**按需**扫描（`pnpm knip`）。
+  // 不进 CI：日常不新增 CI，远端与 CI 只服务发布链路（见 DESIGN.md §Rejected 的 knip 行）。
+  //
+  // `ignoreExportsUsedInFile`：本轮一次性扫描发现 83 个「只在本文件内用、却挂了 export」的
+  // 符号——它们不是死代码，只是导出面过宽。逐个去掉 export 会横跨 85 个文件、纯机械改动，
+  // 按「不过早优化」先不churn；该选项让 knip 只报**真正无人使用**的导出。
+  // 触发重评：需要收紧某包公开面（例如给 shared 做 API 冻结）时逐个去掉。
+  "ignoreExportsUsedInFile": true,
+  "ignore": [
+    // Electron preload 由主进程按文件路径加载，不进 TS import 图
+    "packages/desktop/src/preload.cts"
+  ],
+  "ignoreDependencies": [
+    // 由 scripts/*.mjs 与 electron-builder.yml 使用，不在源码 import 图里
+    "electron-builder"
+  ]
+}

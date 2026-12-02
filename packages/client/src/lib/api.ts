@@ -13,7 +13,6 @@ import type {
   CloudTestResult,
   ChatContextUsage,
   ChatSessionSummary,
-  ChatThinkingPreview,
   ChatUsage,
   ComputeStateResult,
   DeductionAnchor,
@@ -178,7 +177,7 @@ async function apiFetchInner<T>(path: string, options: ApiFetchOptions = {}): Pr
 
 // ============ 端点函数（按 shared types/api.ts 的 schema 封装，返回值类型同步同源） ============
 
-/** GET /api/v1/project/config（shared types/api.ts projectConfigResSchema） */
+/** GET /api/v1/project/config（shared types/api.ts projectConfigSchema） */
 export function getProjectConfig(): Promise<ProjectConfig> {
   return apiFetch<ProjectConfig>("/project/config");
 }
@@ -790,11 +789,6 @@ export function deleteRelation(id: string): Promise<{ deleted: true }> {
   return apiFetch<{ deleted: true }>(`/relation/${id}`, { method: "DELETE" });
 }
 
-/** PUT /api/v1/relation/:id 请求体（metadata **整体替换**；清空传 {}；label 服务端 trim） */
-export interface UpdateRelationMetaBody {
-  metadata: Record<string, unknown>;
-}
-
 /** PUT /api/v1/relation/:id 响应（200；404 RELATION_NOT_FOUND——不存在/已软删） */
 export interface UpdateRelationMetaRes {
   updated: true;
@@ -1273,7 +1267,7 @@ export function listSessions(): Promise<ChatSessionSummary[]> {
  * `thinking` = 思维链预览（全文走 `getSessionThinking` 按需拉取，见 docs/api/80-api-chat.md）；
  * `isError` = tool 消息是否失败
  */
-export type { ChatSessionMessage, ChatThinkingPreview };
+export type { ChatSessionMessage };
 
 /** GET /api/v1/chat/sessions/:id/messages 响应（U5 恢复聊天记录用）
  * `usage` / `contextUsage` 镜像 shared（`chatMessagesResSchema`）：账目与会话累计口径同源；

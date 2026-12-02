@@ -1061,7 +1061,7 @@ components:
 | `PurgeCSS` / `stylelint-config-standard` / `eslint-plugin-tailwindcss` / `cva` / `tailwind-variants` | Tailwind v4 已按用量生成（产物探针：未用类 0 命中）；`standard` 撞 v4 的 `@theme`/`@utility` at-rule；类序已由 `prettier-plugin-tailwindcss` 负责；变体复杂度集中在 antd token 而非类串分支 | 手写 CSS 超过 ~2000 行，或出现三轴以上变体组件 |
 | `knip` | 唯一有增量（未用文件 / 导出 / 依赖），但查不到 CSS 自定义属性，且 Tailwind v4 CSS-first 有已知假阳性 | 需要一次性清未用导出 / 依赖 |
 
-> `knip` 一行已于 2026-12-02 条件命中，**改按一次性扫描**处理（根目录保留配置与 `pnpm knip` 脚本，**不进 CI**——日常不新增 CI）；其余各行否决口径不变。
+> `knip` 一行已于 2026-12-02 条件命中并**执行完毕**：一次性扫描（根目录保留 `knip.jsonc` 与 `pnpm knip`，**不进 CI**）。口径：只报「无人使用」的导出 / 依赖 / 文件；「只在本文件内用、却挂了 export」的 83 处按「不过早优化」不 churn（配置项 `ignoreExportsUsedInFile`）。其余各行否决口径不变。
 
 ## Known Gaps
 

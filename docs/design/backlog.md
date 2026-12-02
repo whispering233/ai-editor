@@ -745,7 +745,7 @@
 本轮只做了「零对外行为变更」的消重与删死码（见 `tasks.md`）；以下是同一轮调研确认、但按「不过早优化」推迟的结构与契约项。
 
 - **死端点 `GET /api/v1/outline/:nodeId/path`**
-  - 现状：客户端唯一封装 `getOutlinePath`（`client/src/lib/api.ts`）只剩 `api.test.ts` 引用；`packages/tools` 走 db 的 `getOutlinePathIds` 直读，不经 HTTP。**它有两处契约条目**（`docs/api/60-api-outline.md:143`、`00-api-index.md:120`）。
+  - 现状：客户端唯一封装 `getOutlinePath`（`client/src/lib/api.ts`）只剩 `api.test.ts` 引用；`packages/tools` 走 db 的 `getOutlinePathIds` 直读，不经 HTTP。**它有两处契约条目**（`docs/api/60-api-outline.md` 的端点行、`docs/api/00-api-index.md` 的索引行）。
   - 触发条件：需要对外保留该端点时；最小修法 = 删端点 + `getOutlinePath` + 两处契约行（三处同改，否则文档与实现分叉）。
 - **`routes/project.ts`（1127 行）与 `backup.ts`（1179 行）各塞 8–10 个关注点**
   - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定。行数本身不是理由，痛点是单次改动要跳多处。
@@ -793,10 +793,6 @@
 - **客户端第 6 份 `WORKSPACE_DIRS` 目录拼接**
   - 现状：`client/src/stores/project.ts` 的 `buildWorkspacePath` 拼 `${root}/${WORKSPACE_DIRS[kind]}/${name}`，与 server 侧其余 5 处同形（server 侧已收敛为一个 helper）；`dashboard-partitions.test.ts` 有源码守卫禁止手写字面量。
   - 触发条件：改目录命名或路径展示时；最小修法 = 提到 shared 纯函数，两侧同引（一次盖 6 处）。
-- **引入 knip 做「未用导出 / 未用依赖 / 未用文件」扫描**
-  - 现状：`tsc` 的 `noUnusedLocals` / `noUnusedParameters` 已覆盖局部未用变量与 import；缺的三类是导出零引用、依赖未用、文件未用。`knip` 是唯一同时覆盖三者的在维护工具（`ts-prune` / `unimported` / `ts-unused-exports` 已被官方标注归档或不支持 workspace）。
-  - 已知代价：`*.test.ts` 是 entry ⇒ **仅被测试引用的导出不会报**（本轮死导出全是人工发现的）；必须先 `pnpm -r build`；首扫结果只能当候选清单，不能当待删清单。
-  - 触发条件：需要系统性扫未用依赖 / 未用文件时；最小修法 = 根 devDependencies 加 `knip`（dev-only），配 workspace 后首扫人工过一遍。
 - **大纲 `summary` 服务端无长度上限（2026-11 数值治理时发现）**
   - 现状：前端 `OutlineDetail` 的摘要把守 `maxLength={MAX_NODE_SUMMARY_CHARS}`（200），但 `shared/types/api.ts` 的 `outlineCreateReqSchema` / `outlineUpdateReqSchema` 对 `summary` **没有任何长度约束** ⇒ 绕过前端（直连 API / AI 提案 / 导入）可写入任意长摘要。标题（`MAX_NODE_TITLE_CHARS`）两侧都管，摘要只在前端管。
   - 为什么本轮没补：补 `.max()` 会把「原本 200 接受」变成 400，属对外行为变更（本轮口径 = 行为不变）。

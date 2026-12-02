@@ -2,7 +2,7 @@
 // 选中推导是本卡最容易出错的一环（软删当前选中 → 取下一个），用例覆盖：首帧、保持、下一个、
 // 末尾回退上一个、相邻项也已删、空列表。
 import { describe, expect, it } from "vitest";
-import type { EntitySummary } from "@whispering2333/ai-editor-shared";
+import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import {
   RAIL_DEFAULT_SORT,
   RAIL_LIMIT,
