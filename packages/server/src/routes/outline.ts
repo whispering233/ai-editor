@@ -5,13 +5,11 @@
 // PARENT_NOT_FOUND → 400 OUTLINE_NODE_NOT_FOUND（父不存在是参数问题，非资源访问）
 // INVALID_HIERARCHY → 400 VALIDATION_ERROR（严格三层违反）
 // OUTLINE_ANCESTOR_DELETED → 409 OUTLINE_ANCESTOR_DELETED
-// 说明：级联还原/物理清除（cascadeRestore/cascadePurge）已下沉 db 包 queries/trash.ts（S4.1）；
-// 级联软删（cascadeSoftDelete）保留在路由层——与软删端点同文件内联，S4.1 任务边界只下沉
-// 还原/清除两个 helper（trash.ts 路由直接 import @whispering233/ai-editor-db）。
+// 说明：级联还原 / 物理清除 / 软删（cascadeRestore / cascadePurge / cascadeSoftDeleteRelations）
+// 都在 db 包 `queries/trash.ts` —— 本文件只负责「先 DB 后 JSON」的写序与错误映射，不自己拼 SQL。
 import { Hono } from "hono";
-import { inPlaceholders } from "../sql-placeholders.js";
 import type { Db } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
+import { cascadeSoftDeleteRelations, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
 import { countsOf, getDocumentTextLengths, getDocumentUpdatedAts, getOutlineNodeCounts } from "@whispering233/ai-editor-db";
 import {
   createOutlineNode,
@@ -72,29 +70,6 @@ export function collectSubtreeIds(tree: OutlineFileTree, nodeId: string): string
   };
   if (visit(tree.children)) return ids;
   throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
-}
-
-/**
- * 级联软删该节点及子树关联的 relation/delta（任一端点软删即不可见）：
- * - relations：source 或 target 命中子树任一节点 → 标 deleted_at（含 plot_edge 画布连线）
- * - deltas：node_id 命中子树任一节点 → 标 deleted_at
- * 返回 { relations, deltas } 实际级联数（UPDATE.changes）。
- */
-function cascadeSoftDelete(db: Db, subtreeIds: string[], deletedAt: string): { relations: number; deltas: number } {
-  // 插值仅来自 inPlaceholders（只产出 ? 占位符、空集为 (NULL)），值一律经 .run(...) 绑定 ⇒ 无注入面
-  // pi-lens-ignore: sql-injection
-  const rel = db
-    .prepare(
-      `UPDATE relation_records SET deleted_at = ? WHERE deleted_at IS NULL AND
-       (source_id IN ${inPlaceholders(subtreeIds)} OR target_id IN ${inPlaceholders(subtreeIds)})`,
-    )
-    .run(deletedAt, ...subtreeIds, ...subtreeIds);
-  // 插值仅来自 inPlaceholders（只产出 ? 占位符、空集为 (NULL)），值一律经 .run(...) 绑定 ⇒ 无注入面
-  // pi-lens-ignore: sql-injection
-  const delta = db
-    .prepare(`UPDATE delta_records SET deleted_at = ? WHERE deleted_at IS NULL AND node_id IN ${inPlaceholders(subtreeIds)}`)
-    .run(deletedAt, ...subtreeIds);
-  return { relations: rel.changes, deltas: delta.changes };
 }
 
 // GET /api/v1/outline —— 完整大纲树（软删过滤；with_metadata=true 联查统计）
@@ -232,7 +207,7 @@ outlineRoutes.delete("/:nodeId", (c) => {
   const subtreeIds = collectSubtreeIds(tree, nodeId); // 404 语义
   const deletedAt = nowIso();
  // 1. DB 级联软删关联关系与 Delta（节点/端点软删即不可见）
-  const { relations, deltas } = cascadeSoftDelete(project.db, subtreeIds, deletedAt);
+  const { relations, deltas } = cascadeSoftDeleteRelations(project.db, subtreeIds, deletedAt);
  // 2. JSON 原子写（软删节点 + 递归子树，版本戳）
   let children: number;
   try {

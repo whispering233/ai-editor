@@ -6,18 +6,6 @@
 
 本轮口径 = **零对外契约变更的治理批**（不含用户体验修复与结构重构）。执行顺序按下方排列串行（`packages/client/src` 内多张卡改动范围有交集）。
 
-### T07 `cascadeSoftDeleteRelations` 下沉
-
-- **目标**：软删级联唯一实现进 `db/queries/trash.ts`，路由与启动补标共用
-- **改动范围**：`packages/db/src/queries/trash.ts`、`packages/server/src/routes/outline.ts`、`packages/server/src/consistency.ts` + 对应测试
-- **依赖**：无
-- **验收**：
-  1. `grep -n 'db.prepare' packages/server/src/routes/outline.ts packages/server/src/consistency.ts` = 0
-  2. 两处调用同一导出（与 `cascadeRestore` / `cascadePurge` 同文件）
-  3. `pnpm --filter @whispering233/ai-editor-db test` + `--filter @whispering233/ai-editor-server test` 绿；软删→恢复→清空端到端断言不变
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`AGENTS.md`「查询层统一经 `queryDb`」、`packages/db/src/queries/trash.ts`
-
 ### T08 路由挂载与 kind 探针同源
 
 - **目标**：挂载表与守卫探针表不再手抄，`hook` / `proposal` / `deduction` 三组补齐

@@ -23,7 +23,7 @@
 // 同一连接上 builder 执行的语句在事务边界内，见 15.2 验证记录①。
 
 import type { EntityType } from "@whispering233/ai-editor-shared";
-import { eq, and, isNotNull, or, desc, inArray } from "drizzle-orm";
+import { eq, and, isNull, isNotNull, or, desc, inArray } from "drizzle-orm";
 import { deltaRecords, entities, relationRecords } from "../tables.js";
 import { nowIso } from "../storage/atomic.js";
 import { withTransaction, type Db } from "../connection.js";
@@ -159,6 +159,44 @@ export function cascadeRestore(db: Db, subtreeIds: string[]): { relations: numbe
       .update(deltaRecords)
       .set({ deleted_at: null })
       .where(and(isNotNull(deltaRecords.deleted_at), inArray(deltaRecords.node_id, subtreeIds)))
+      .run();
+    return { relations: rel.changes, deltas: delta.changes };
+  });
+}
+
+/**
+ * 级联软删子树关联的 relation/delta（任一端点软删即不可见；
+ * 自 server/routes/outline.ts 下沉，参数与 SQL 语义不变）：
+ * - relations：source 或 target 命中子树任一节点 → deleted_at 置为传入时刻（含 plot_edge 画布连线）
+ * - deltas：node_id 命中子树任一节点 → deleted_at 置为传入时刻
+ * 幂等：UPDATE 限定 `deleted_at IS NULL`，重复调用零副作用；空子树 `inArray(…, [])` 恒假。
+ * 写序不变式：本函数是「先 DB 后 JSON」的第一步，JSON 侧由路由层紧接着写（跨存储无共同事务）。
+ * @returns { relations, deltas } 实际级联数（UPDATE.changes）
+ */
+export function cascadeSoftDeleteRelations(
+  db: Db,
+  subtreeIds: string[],
+  deletedAt: string,
+): { relations: number; deltas: number } {
+  return withTransaction(db, () => {
+    const q = queryDb(db);
+    const rel = q
+      .update(relationRecords)
+      .set({ deleted_at: deletedAt })
+      .where(
+        and(
+          isNull(relationRecords.deleted_at),
+          or(
+            inArray(relationRecords.source_id, subtreeIds),
+            inArray(relationRecords.target_id, subtreeIds),
+          ),
+        ),
+      )
+      .run();
+    const delta = q
+      .update(deltaRecords)
+      .set({ deleted_at: deletedAt })
+      .where(and(isNull(deltaRecords.deleted_at), inArray(deltaRecords.node_id, subtreeIds)))
       .run();
     return { relations: rel.changes, deltas: delta.changes };
   });
