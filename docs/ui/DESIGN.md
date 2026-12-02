@@ -1035,7 +1035,7 @@ components:
 - 不用衬线做界面 chrome 与标题（书封同）；**唯一例外 = 写作面的用户字体偏好**（宋/楷/仿宋/等宽，见 §Colors 写作面偏好）
 - 不硬编码色值/色类（`text-blue-500`、`#1677ff`、`rgba(...)` 手写值）——**例外两处**：`html.dark body` 的首帧 FOUC 兜底色（`index.html` 内联脚本，防深色模式闪白）；品牌资产静态文件（`public/brand-icon.svg`——字面色值即 `{colors.primary}` 的浅色值，不经运行时取色，也不被源码扫描替身）
 - 不用 `!` 前缀类压 antd 组件样式
-- **不要用 Tailwind 类去覆盖 antd 组件根元素上 antd 自己声明的属性**（`width` / `height` / `padding` / `margin` / `font-size` / `color` / `background` / `border` / `border-radius` / `display`）：antd 样式是运行时注入的**无层 CSS**，而 Tailwind 工具类在 `@layer utilities`——按 CSS 级联规范**无层胜出**，此类覆盖会静默失效（历史上满仓 `!` 就是这么来的）。正确做法：宽度/伸缩用**外层容器**承载；具体尺寸用组件 `size`；状态面用组件 `variant`（如 `variant="filled"` = `colorFillTertiary` = `{colors.surface-muted}`）或组件 token
+- **不要用 Tailwind 类去覆盖 antd 组件根元素上 antd 自己声明的属性**（`width` / `height` / `padding` / `margin` / `font-size` / `color` / `background` / `border` / `border-radius` / `display`）：antd 样式是运行时注入的**无层 CSS**，而 Tailwind 工具类在 `@layer utilities`——按 CSS 级联规范**无层胜出**，此类覆盖会静默失效（历史上满仓 `!` 就是这么来的）。正确做法：宽度/伸缩用**外层容器**承载；具体尺寸用组件 `size`；状态面用组件 `variant`（如 `variant="filled"` = `colorFillTertiary` = `{colors.surface-muted}`）或组件 token（**例外**：`InputNumber` 的外层容器拉不动它——`inline-flex` + 无层定宽，只能 `style`，见 §Known Gaps）
 - **不要让 `:root` 的语义变量失去 `--ant-*` 来源**：`cssVar.key` 与 `index.html` 的 `<html class>` 必须同值（见 §Colors 踩坑段），否则全站语义色集体失效
 - 长任务的「进行中」只用真信号（在途禁用 + 已用时），不编阶段进度、不做假进度条
 - 不用阴影、渐变、彩色 focus 环、卡片 hover 抬升
@@ -1061,12 +1061,15 @@ components:
 | `PurgeCSS` / `stylelint-config-standard` / `eslint-plugin-tailwindcss` / `cva` / `tailwind-variants` | Tailwind v4 已按用量生成（产物探针：未用类 0 命中）；`standard` 撞 v4 的 `@theme`/`@utility` at-rule；类序已由 `prettier-plugin-tailwindcss` 负责；变体复杂度集中在 antd token 而非类串分支 | 手写 CSS 超过 ~2000 行，或出现三轴以上变体组件 |
 | `knip` | 唯一有增量（未用文件 / 导出 / 依赖），但查不到 CSS 自定义属性，且 Tailwind v4 CSS-first 有已知假阳性 | 需要一次性清未用导出 / 依赖 |
 
+> `knip` 一行已于 2026-12-02 条件命中，**改按一次性扫描**处理（根目录保留配置与 `pnpm knip` 脚本，**不进 CI**——日常不新增 CI）；其余各行否决口径不变。
+
 ## Known Gaps
 
 - **深色 token 未公开**：源分析文档明示未提取 Notion 深色值，上表深色列是推断值，只保证 antd 派生一致，未与实机逐项比对。
 - **标签 tint 分配规则**：已实现（§Colors 标签色 —— 名称 hash 取模 3，同名恒同色）；**准入已收口（2026-09）：tint 只给 `data.tags` 元素，枚举类型走描边式 `type-badge`**。新增标签体系时先看现有档位为什么不够，不要另起色表。
 - **tint 深色值未与实机比对**：深色态用「同色相 20% 叠色」推断（Notion 未公开深色 token），若日后观感不对，只改 `index.css` 的 `--tag-*` 深色段。（2026-09 换色板时已验算：叠色合成底 + 81% 白字 5.96–6.18 全部达标。）
 - **antd 派生色未登记**：hover/active/禁用底、`colorFill*`、浅色色阶由算法派生，本文件不复制（避免漂移）。
+- **`InputNumber` 的宽度只能走 `style`（2026-12 实测）**：antd 给 `.ant-input-number` 注入 `width: controlWidth`（缺省 90px）且**无层**，`className="w-full"` 会被静默压掉；外层容器铺满也拉不动它（`inline-flex` + 定宽）⇒ 满宽只能 `style={{ width: "100%" }}`（静态值留内联的少数例外之一，同类先例 = `ChatPanel` 的思考块字重）。宽度类这一族**不能按类前缀一刀切**：`Input` 注入的是 `width:100%` + `min-width:0`（`w-full` 冗余无害）、`Select` 不注入宽度（类可用），只有 `InputNumber` 该禁；`max-w-*` 在 `Input` 上同样有效（antd 不注入 max-width）。
 - **块编辑器是受控的第二套表皮（2026-09，取代旧「MD 编辑器是独立表皮」）**：块编辑器自带一套排版与配色，不纳入 antd 组件体系；但**改色入口是唯一的**（`blocknote.css` 映射表，见上节），且深浅两态必须各看一遍像素。（早先的 markdown 源码编辑器已整体移除，无第二套编辑器表皮。）
 - **插件/第三方浮层未覆盖**：x-markdown 渲染出的表格/引用块样式由库自带，未做 token 映射。
 - **x 组件的内部面不可 token 化（已知边界）**：`Conversations` 的会话项选中/悬浮面取 antd 全局 `colorBgTextHover`（浅色 `rgba(0,0,0,0.06)`），该组件只开放 `creation*` 四个 token，无选中面 token——要把它换成精确的 `{colors.surface-muted}` 只能改全局 `colorBgTextHover`（连带 Menu 悬浮面、text 按钮悬浮面），代价大于收益（两值在白底上目测无差）。其他 x 组件（`Sender`/`Bubble`/`ThoughtChain`）同理：内部色由 x 自己派发。

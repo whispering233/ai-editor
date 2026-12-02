@@ -465,6 +465,9 @@
 - **定位入口族（2026-11 审计登记，能力项，本轮不做）** — 现状：千章规模下「记得章名但找不到」没有统一出口。已登记两条（画布按关键词定位、写作页 rail 搜索）；**本轮新增两条**：① 大纲树 rail 只有「筛选」（状态 / 剧情线，命中以外**隐藏**，对定位是反效果），没有搜索框（`Outline.tsx:1444` 的右端组无搜索；对照 `character-rail.tsx:69` / `setting-rail.tsx:1116` / `ReferenceList.tsx:204` 都有）；② 时间轴只能按标签筛，不能按名字找，且重排只有鼠标拖拽（`Timeline.tsx:482,499`；键盘用户既看不出可拖也无法触发，`AI 排序` 是现成兜底）。触发条件：真实书稿里出现「记得名字但找不到」。最小修法：树搜索按 `matchOutlineNodes(tree,q)` 纯函数做**定位**（命中保留祖先链、不隐藏兄弟、不改编号、不改折叠态），时间轴复用 `filterEventsByTag` 旁路按 `name` 过滤；**命令面板 / 全局跳转**（`Cmd/Ctrl+K`）单独立项——它要一次覆盖大纲 / 章节 / 人物 / 设定 / 地点 / 伏笔 / 参考资料，成本与 `DESIGN.md` 新章节都不是小卡。
 - **首访外观三件（2026-11 审计登记，P2）** — 现状：① 主题只读 `localStorage`、缺省硬编码 `light`（`hooks/use-theme.ts:12`、`index.html` 的内联 FOUC 脚本也只读 key）⇒ **首次使用不跟随系统深色**，深色用户先被闪一次白；② 全仓 0 处 `prefers-reduced-motion`，而骨架是 `animate-pulse`、折叠箭头是 `rotate-90 transition-transform`（`DESIGN.md` §Do 未登记该例外）；③ 全仓 0 处 `document.title` 赋值、`BrowserWindow` 也没传 `title`（`packages/desktop/src/main.ts:327`）⇒ 桌面窗口标题恒为「AI 小说编辑器」，多书多章 alt-tab 看不出是哪个。触发条件：有人反馈「为什么不是深色」/「窗口标题都一样」。最小修法：① 缺省值改成 `matchMedia("(prefers-color-scheme: dark)")` 的结果（**只影响首访**，有持久化值仍以 key 为准；内联 FOUC 脚本同改一处，否则首帧与挂载后不一致），口径写进 `DESIGN.md` §Colors；② `@media (prefers-reduced-motion: reduce)` 关掉骨架脉冲与过渡（一处 CSS，`index.css`）；③ `document.title = `${书名} · ${章名}``（路由与书切换时更新，单源放 `AppShell`），桌面 `BrowserWindow` 不传 title 即跟随页面。
 
+- **五个 rail hook 同构（软件工程，2026-12 审计登记）** — 现状：`use-panels` / `use-outline-rail` / `use-setting-rail` / `use-deduction-rail` / `use-writing-rail` 共 914 行，`readStorage` / `writeStorage` / `parseLayout` / `startResize` / `moveResize` / `endResize` / `toggleCollapse` 逐个同形（连注释同句）；另 `useEffect + fetch + cancelled + loading/error` 三连 39 处。触发条件：再改任一栏的拖拽/持久化口径（现在必须改 5 份）。最小修法：`usePersistedRail<T>`（各页只声明 key / 默认值 / parse / 区间），**保留** `use-panels` 的双栏 `side` 键控；fetch 三连先只抽 `useCancellableEffect`（39 处里有 7 处是「并行两端点 + 局部失败保留旧快照」，不能一次性换成单资源 hook）。
+- **antd 守卫扩名单前必须先核「该组件注入了什么」（2026-12 实测登记）** — 现状：`Select` 根只声明箭头图标宽、**不注入 `width`**（`width:100%` 落在 `-in-form-item` 分支）⇒ 现有 `w-full` 有效、不需清理；`Input` 根注入 `width:100%` + `min-width:0` ⇒ `w-full` / `min-w-*` 空转无害（`max-w-*` 仍有效，5 处）；`InputNumber` 根注入 `width: 90px` ⇒ `w-full` / `w-32` 静默失效（7 处，修法只能 `style`）。触发条件：把新组件（`DatePicker` / `Tag` / `Typography` 等）加入 `ANTD_GUARDED_COMPONENTS` 时。最小修法：逐组件读 `antd/es/<组件>/style/index.js` 的**根选择器**，只把「根元素真实注入且会被无层 CSS 压掉」的属性写进该组件规则；**不要**按类前缀一刀切（`min-w-` 与 `max-w-` 方向相反，`w-full` 在 `Input` 与 `InputNumber` 上语义相反）。
+
 - **本轮五张卡的验证残留（2026-11，均为「需要真实失败才能看到」的分支）** — ① **切章卸载 flush 的 toast**（卡 3）：只有源码扫描与纯函数单测，未真机造出「PUT 失败且组件已卸载」；要验得让保存请求返回 5xx（临时改服务端或用不存在的章 id）。② **会话列表失败面**（卡 2）：弹层内 `error-banner` + 重试的真机观感未核（需让 `GET /chat/sessions` 失败）；同一处的失败项已按契约改成不造占位项，故不做像素量测。③ **`SaveError` 的服务端拒绝路径**（卡 4）：两态像素核对走的是客户端必填校验（`请输入名称`），服务端 400 渲染的是同一组件的同一类串，未单独核。最小修法：用 CDP 拦截把这三个请求改成 500/超时，各看一眼像素；**别为它加测试钩子**。
 
 ## AI / 产品能力
@@ -798,6 +801,16 @@
   - 现状：前端 `OutlineDetail` 的摘要把守 `maxLength={MAX_NODE_SUMMARY_CHARS}`（200），但 `shared/types/api.ts` 的 `outlineCreateReqSchema` / `outlineUpdateReqSchema` 对 `summary` **没有任何长度约束** ⇒ 绕过前端（直连 API / AI 提案 / 导入）可写入任意长摘要。标题（`MAX_NODE_TITLE_CHARS`）两侧都管，摘要只在前端管。
   - 为什么本轮没补：补 `.max()` 会把「原本 200 接受」变成 400，属对外行为变更（本轮口径 = 行为不变）。
   - 触发条件：下次动大纲入参校验时；最小修法 = zod 两侧各加 `.max(MAX_NODE_SUMMARY_CHARS)` + 同步 `docs/api/60-api-outline.md` 的字段范围 + 补一条 400 用例。
+
+- **关系写入不变式只挂在 HTTP 路由，执行器直写 db 可绕过（2026-12 审计核实）**
+  - 现状：`occurs_at` 1:n（事件至多挂一个时间点）与设定 `belongs_to` 自指/防环两条不变式只写在 `routes/relation.ts` 的创建分支；`db` 的 `createRelation` 两者都不校验，而 `tools/src/executor/relation.ts` 的 `add_relation` 直接调 `createRelation` ⇒ 确认一条 AI 提案即可造出多挂载事件或设定环，REST 侧不会再拦。
+  - 触发条件：AI 提案被用于建关系，且作者确认后未核对（即已处于风险中）；补卡前不要把两条判定再复制到第三处。
+  - 最小修法：把两条不变式下沉进 `createRelation`（`db` 已有 `eventOccursAt` / `wouldCreateSettingCycle` 可用），路由侧只保留「判重先行」语义；错误码沿用 `EVENT_ALREADY_MOUNTED` / `SETTING_CYCLE`，路由层映射不变。
+
+- **判定重复族（软件工程）**：软删可见谓词 / JSON 列防御解析 / 推演锚点解析 / 可见章遍历 / 「最新可解析备份」扫描
+  - 现状：① 软删可见谓词 `node === undefined || node.deleted === true || node.type !== …` 铺在 12 个文件（`db/storage/outline.ts` 已有 `findOutlineNode`，缺 `findVisibleNode(tree,id,type?)`）；② JSON 列防御解析 6 份（`db/queries/{deduction,delta,entity,practice,relation}.ts`），`parseChanges` 与 `parseJsonArray` 逐字等价且兜底值不一致（`null` / `[]` / `{}`）；③ 推演「锚点 → 链」3 份（`chat-context.ts` / `routes/deduction.ts` / `routes/deduction-drafts.ts`）；④ 「遍历取可见章」4 份且软删口径各不相同（`analysis/chapters.ts` / `shared` 编号 / `tools/query/manuscript.ts` / `tools/analysis/utils.ts`）——章号错位高危面；⑤ 「扫目录取最新可解析备份」3 份（`backup.ts` 两处 + `cloud/sync.ts`）。
+  - 触发条件：任一族出现第三次修改需求（同一条口径要改却没有单点）。
+  - 最小修法：按族逐个下沉，不合并成一个大工具：④ 先做（章号错位会写错数据），② 次之（兜底语义需先定），① ③ ⑤ 纯机械。
 
 - **本轮评估后判定「不做」的三项（勿再当待办）**
   - **404 文案统一**（31 处「X 不存在: id」模板）：文案进 `docs/api/error-code.md` 与前端断言，统一措辞会动契约，收益只是少几行 `throw`。
