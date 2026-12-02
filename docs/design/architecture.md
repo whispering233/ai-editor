@@ -192,7 +192,7 @@ shared（纯类型/常量/工具，零 Node 依赖，可被 client 安全 tree-s
 | 表集 | 小说语义表 vs 工作区专属表 | `db` 表结构声明（单源） |
 | 工具集 | 注册进 AgentSession 的工具白名单（按工具定义的 `scope` 过滤） | `tools` 注册表 + `agent` 装配 |
 | 内核提示词 | 小说版 / 练习版 | `agent` 提示词常量 |
-| 路由守卫 | 小说语义端点（entity / hook / outline / manuscript / relation / delta / trash / names / proposal）vs 练习端点（不匹配 → 400 `KIND_MISMATCH`） | `server` 中间件 |
+| 路由守卫 | 小说语义端点（整组 `requireKind("novel")`）vs 练习端点（不匹配 → 400 `KIND_MISMATCH`） | `server` 的 `src/mounts.ts`：`ROUTE_MOUNTS` 的 `kind` 列是**唯一**组清单（含注册顺序）；`routes/kind-guard.test.ts` 的探针由同一张表派生并断言全覆盖 |
 | 导航与页面 | 左栏项集与路由表 | `client` 常量表 |
 | 预置素材 | 作家介绍 / 作品清单 / 作家风格说明预置文本 | shared 常量目录 `authors/`（**客户端与服务端同一份**；新增作家 = 加文件 + 清单一行，无迁移） |
 

@@ -51,7 +51,7 @@
   - 触发条件：无（仅在整体清理查询参数面时顺带处理）。
 
 - **书名校验两份实现**（2026-09 发布前审计发现，21.5 oracle 扩登）
-  - 现状：`client/src/lib/book-name.ts` 与 `server/src/routes/project.ts` 各有一份同正则 + 同中文文案的校验（跨包共享缺口，两处注释都只承认「客户端跳包不共享」）。
+  - 现状：`client/src/lib/book-name.ts` 与 `server/src/workspace.ts` 各有一份同正则 + 同中文文案的校验（跨包共享缺口，两处注释都只承认「客户端跳包不共享」）。
   - 触发条件：下次改书名规则或文案时。
   - 最小修法：提 shared 纯函数 + 文案常量（REST schema、两处路由校验、客户端预校验共用）；**先定错误码差异**（`INVALID_PROJECT_PATH` vs `VALIDATION_ERROR`）再收敛，别顺手改。
 
@@ -753,8 +753,8 @@
 
 本轮只做了「零对外行为变更」的消重与删死码（见 `tasks.md`）；以下是同一轮调研确认、但按「不过早优化」推迟的结构与契约项。
 
-- **`routes/project.ts`（1127 行）与 `backup.ts`（1179 行）各塞 8–10 个关注点**
-  - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定。行数本身不是理由，痛点是单次改动要跳多处。
+- **`routes/project.ts`（966 行）与 `backup.ts`（1095 行）各塞 6–10 个关注点**
+  - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书（工作区目录能力已下沉 `src/workspace.ts`）；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定。行数本身不是理由，痛点是单次改动要跳多处。
   - 触发条件：单次改动需同时改 5 个以上关注点时；最小修法 = 按 `docs/api` 分组拆 4–5 文件（生命周期 / 配置 / 导出 / 导入备份 / 删书；命名+zip / 保留+定时 / 覆盖+恢复）。
 - **损坏的 `project.json` 仍会打挂整个书架**（2026-11-29 走查发现；同批只修了缺时间戳那条）
   - 现状：`listWorkspaceDir` 里 `readProjectFile` 对**解析失败 / 顶层结构不符**按约定抛错（「坏数据不静默吞」），但该抛错发生在 `books.map` 里且无人捕获 ⇒ 一本书的文件坏掉，`GET /project/list` 整体 500，书架上一本书都打不开，报错也不说是哪本。缺 `created_at` / `updated_at` 的那半已改成回落 mtime（见 `CHANGELOG`），**JSON 语法坏 / `id` 名 非字符串这半未动**。
@@ -763,15 +763,6 @@
 - **`index.ts` 内手写 SPA 静态托管 ≈65 行**（MIME 表 + 目录穿越判定 + fallback）
   - 现状：与路由装配无耦合，混在 `startServer` 体内；hono 已实装 `hono/serve-static`，但 `/api/*` JSON 404 与「client/dist 未构建」降级提示需保留。
   - 触发条件：要改静态托管行为（缓存头 / 404 形态 / 降级文案）时；最小修法 = 抽 `src/static.ts`，`startServer` 只留 import。
-- **书架 / 工作区目录能力没有归属模块（route→route 依赖）**
-  - 现状：`routes/cloud.ts` 从**另一个路由文件** `routes/project.ts` 借 4 个 helper（创作根单例、路径校验、目录定位）。
-  - 触发条件：出现第二个跨 route 借用者时；最小修法 = 抽 `src/workspace.ts`（创作根单例 + `resolveProjectDir` + `listWorkspaceDir` + `findBookDirById` + 名称校验）。
-- **软删级联 SQL 两份，其中一份绕过查询层**
-  - 现状：`routes/outline.ts` 的 `cascadeSoftDelete`（路由层内联的裸 `db.prepare`，违反 `AGENTS.md`「数据库」：查询层统一经 `queryDb`）与 `consistency.ts` 的 `reconcileSoftDelete`（启动补标）逐字同形；同族的 `cascadeRestore` / `cascadePurge` 已下沉 `db/queries/trash.ts`。
-  - 触发条件：下次改软删语义时；最小修法 = `db/queries/trash.ts` 加 `cascadeSoftDeleteRelations`，两处调用。
-- **路由挂载 + kind 守卫清单被手抄 3 份**
-  - 现状：`index.ts` 的挂载表、`routes/kind-guard.test.ts` 的探针表、`routes/smoke.test.ts` 的镜像各一份；`index.ts` 现有 **12** 个 `requireKind("novel")` 组，探针表只覆盖 **9** 组（**漏 hook / proposal / deduction** 三组未挂进探针表；proposal 另有独立用例描述「proposal 路由组的工作区类型约束」，但不是同一张表；旧登记「8/10 组、漏 hook」已失真，2026-12 复测）。
-  - 触发条件：新增路由组或改守卫顺序时；最小修法 = `src/mounts.ts` 一张表 `{ path, routes, kind? }[]` + `mountRoutes(app, table)`，测试遍历同表。
 - **云端书目录命名两份 + 删书目录动作内联在路由**
   - 现状：`-<id>` 约定在 `cloud/sync.ts` 的 `findExistingCloudDir`（回退扫描按该后缀找目录，函数上方的注释自述）与 `routes/cloud.ts` 的 `parseCloudBookDirName`（正则复刻同一形状）里各写一份；对称的 `renameCloudDir` 在 `cloud/sync.ts`，删除目录却在 `routes/project.ts` 的删书流程里重算 dirName。
   - 触发条件：新增任何云端销毁 / 重命名入口时；最小修法 = `sync.ts` 加 `removeCloudBookDir(project)` 与 `parseCloudBookDirName`，命名约定单源。
