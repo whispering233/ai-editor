@@ -4,21 +4,10 @@
 
 ## 当前
 
-### T02 响应自检守卫 + 7 处改用 okParsed
-- **目标**：`packages/server/src` 内不存在绕过 `okParsed` 的响应构造；响应契约不符一律 500
-- **改动范围**：`packages/server/src/routes/project.ts`、`packages/server/src/routes/settings.ts`、新增 `packages/server/src/response-contract.test.ts`、`AGENTS.md`（追加守卫路径）；不改 `shared`
-- **依赖**：无
-- **验收**：
-  1. 守卫扫 `server/src`（排除 `*.test.ts`）：`ResSchema.(parse|safeParse)` 零命中（唯一允许 = `middleware/error.ts` 的 `okParsed` 内部）
-  2. `pnpm --filter @whispering233/ai-editor-server test` 绿
-  3. 7 处响应体字段与改前逐字一致（四个端点：`/project/agents` GET+PUT、`/settings/llm`、`/settings/pi/dir` GET+PUT、`/settings/config-file` GET+PUT）
-- **回滚**：`git revert <sha>`；唯一行为变化 = 契约不符时 400 → 500
-- **参考**：`AGENTS.md`「响应自检唯一实现 = `okParsed`」、`middleware/error.ts`
-
 ### T03 注释禁行号守卫（代码侧）+ 10 处清理
 - **目标**：`packages/**/src` 非测试文件的注释零行号引用，指向已删除 `doc/api/endpoints.md` 的 9 条死引用消失
 - **改动范围**：新增 `packages/client/src/comment-ledger.test.ts`；`client/src/lib/api.ts`（9 处）、`client/src/components/AntdProvider.tsx`（1 处）、`AGENTS.md`（追加守卫路径）
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. 守卫绿：扫描面 = `packages/**/src` 且排除 `*.test.ts(x)`，守卫自身注释白名单
   2. `grep -rn '第 *[0-9]\+ *行\|\.ts:[0-9]\+' packages/*/src --include='*.ts' --include='*.tsx' | grep -v '\.test\.'` 为 0
