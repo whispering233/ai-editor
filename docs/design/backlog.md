@@ -630,6 +630,10 @@
   - 现状：`#/` 页头标题 = 「书架」（描述行已改为「选择一本小说或练习区打开…」），而练习工作区左栏顶部标识是「文风练习」且也指向该页 ⇒ 同一页在两个 kind 下有两个名字。
   - 触发条件：用户/文案评审提出该页命名时；最小修法 = 改页头标题与 `DESIGN.md` 的「根首页」小节一行（**先定用词**：不要把设计侧词「工作区」直接搬进界面）。
 
+## 待修缺陷（Windows 实测暴露，2026-11）
+
+- **`POST /project/rename` 在书籍打开时必然 500（Windows）** — 证据：`routes/project.ts` 的重命名走 `renameSync(oldDir, targetDir)`，此前**不关当前项目的 `data.db` 句柄**；实测探针（better-sqlite3 打开 WAL 库 → `renameSync` 其所在目录）在 Windows 上直接 `EPERM: operation not permitted`，POSIX 则允许 ⇒ Linux CI 永远绿，Windows 桌面端重命名书籍必然失败（`expected 500 to be 200` 的 3 条 rename 用例即此缺陷的测试侧显影，不是环境噪声）。同族显影：练习区重命名、zip 导入的覆盖恢复（同样先移动目录）。**判为产品缺陷而非测试环境**：同文件里「无项目打开 → 409」这类不碰 DB 的用例在 Windows 同样红，是 `afterEach` 删临时目录的 EPERM（那是环境），两者要分开看。最小修法（待裁决）：路由内先 `closeProject(current)` → `renameSync` → 重新 `openProjectDatabase`，失败时把 name 与原目录一起回滚；不要做「复制目录再删旧目录」的降级路径（非原子、且大数据库会卡死 UI 线程）。
+
 ## 开发环境（Windows，2026-11 实测登记）
 
 - **Windows 上 `pnpm dev` 直接失败** — 现状：`packages/server` 的 dev script 是 POSIX 前缀 `NODE_ENV=development tsx watch src/index.ts`，Windows 下报 `'NODE_ENV' 不是内部或外部命令`，且 `pnpm -r --parallel` 会把其它包的 dev 一并带崩。触发条件：需要在 Windows 一键起 dev（当前得手动分两处起 server / client）。最小修法：改用 `cross-env`（新增一个 devDependency）或 `node --env-file`；不新增依赖的做法是给 server 加一个 dev 入口脚本。
@@ -798,8 +802,8 @@
   - 为什么本轮没补：补 `.max()` 会把「原本 200 接受」变成 400，属对外行为变更（本轮口径 = 行为不变）。
   - 触发条件：下次动大纲入参校验时；最小修法 = zod 两侧各加 `.max(MAX_NODE_SUMMARY_CHARS)` + 同步 `docs/api/60-api-outline.md` 的字段范围 + 补一条 400 用例。
 
-- **判定重复族（软件工程）**：软删可见谓词 / 推演锚点解析 / 「最新可解析备份」扫描
-  - 现状：① 软删可见谓词 `node === undefined || node.deleted === true || node.type !== …` 铺在 12 个文件（`db/storage/outline.ts` 已有 `findOutlineNode`，缺 `findVisibleNode(tree,id,type?)`）；② 推演「锚点 → 链」3 份（`chat-context.ts` / `routes/deduction.ts` / `routes/deduction-drafts.ts`）；③ 「扫目录取最新可解析备份」3 份（`backup.ts` 两处 + `cloud/sync.ts`）。**已收口两族**：可见章遍历（单源 = shared `orderVisibleChapters`）与 JSON 列防御解析（单源 = `db/src/queries/json-columns.ts`）。
+- **判定重复族（软件工程）**：推演锚点解析 / 「最新可解析备份」扫描
+  - 现状：① **已收口**：软删可见谓词（`node === undefined || node.deleted === true`，13 处）单源 = shared `outline-visibility.ts` 的 `isVisibleNode`；`node.type !== "…"` 那 7 处**有意保留在调用点**——它兼管判别联合的类型收窄，收进谓词会让后续 `children` / `title` 访问退化成宽联合。② 推演「锚点 → 链」3 份（`chat-context.ts` / `routes/deduction.ts` / `routes/deduction-drafts.ts`）；③ 「扫目录取最新可解析备份」3 份（`backup.ts` 两处 + `cloud/sync.ts`）。**此前已收口两族**：可见章遍历（单源 = shared `orderVisibleChapters`）与 JSON 列防御解析（单源 = `db/src/queries/json-columns.ts`）。
   - 触发条件：任一族出现第三次修改需求（同一条口径要改却没有单点）。
   - 最小修法：按族逐个下沉，不合并成一个大工具：① 最机械（先加 shared/`findVisibleNode` 再逐文件替换），② 需要先定「锚点链」的解析边界，③ 需先对齐「可解析」的判据。
 
