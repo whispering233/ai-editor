@@ -276,7 +276,7 @@ export function AutoBackupPanel() {
             value: String(opt.value),
             label: opt.label,
           }))}
-          style={{ minWidth: 130 }}
+          className="min-w-[130px]"
         />
         <Input
           autoComplete="off"

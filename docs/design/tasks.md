@@ -6,18 +6,6 @@
 
 本轮口径 = **零对外契约变更的治理批**（不含用户体验修复与结构重构）。执行顺序按下方排列串行（`packages/client/src` 内多张卡改动范围有交集）。
 
-### T06 `Select` 最小宽内联改类
-
-- **目标**：8 处 `style={{ minWidth }}` 改 `min-w-*`（`Select` 根不注入宽度，类可用）
-- **改动范围**：`pages/EntityList.tsx`、`components/entity/relations-view.tsx`、`components/settings/auto-backup-panel.tsx`、`components/settings/runtime-params-panel.tsx`
-- **依赖**：T05（同改 `relations-view` / `auto-backup-panel`）
-- **验收**：
-  1. 8 处 `style` 消失、`min-w-36` / `min-w-[140px]` 就位
-  2. `antd-root-override` 守卫绿（`Select` 不在禁项表）；像素核 3 处
-  3. `pnpm typecheck` + client test 绿
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/ui/DESIGN.md` §Known Gaps（`Input` / `InputNumber` / `Select` 的注入差异）
-
 ### T07 `cascadeSoftDeleteRelations` 下沉
 
 - **目标**：软删级联唯一实现进 `db/queries/trash.ts`，路由与启动补标共用

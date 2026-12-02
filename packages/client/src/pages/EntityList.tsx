@@ -290,7 +290,7 @@ export default function EntityList({ type }: { type: string }) {
           value={`${sort}:${order}`}
           onChange={(value) => handleSortChange(String(value))}
           options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
-          style={{ minWidth: 150 }}
+          className="min-w-[150px]"
         />
       </span>
       <span className="text-sm text-muted-foreground">共 {total} 个</span>
@@ -356,7 +356,7 @@ export default function EntityList({ type }: { type: string }) {
                     aria-label={firstField.label}
                     placeholder={`${firstField.label}（选填）`}
                     allowClear
-                    style={{ minWidth: 150 }}
+                    className="min-w-[150px]"
                     options={firstField.options?.map((opt) => ({
                       value: opt,
                       label: summaryCellText(entityType, firstField.key, opt),

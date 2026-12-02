@@ -227,7 +227,7 @@ export function RelationsView({
             prefix={<span className="text-xs text-muted-foreground">源</span>}
             placeholder="全部类型"
             allowClear
-            style={{ minWidth: 140 }}
+            className="min-w-[140px]"
             options={ENDPOINT_TYPE_FILTER_OPTIONS}
           />
           <Select
@@ -240,7 +240,7 @@ export function RelationsView({
             prefix={<span className="text-xs text-muted-foreground">目标</span>}
             placeholder="全部类型"
             allowClear
-            style={{ minWidth: 140 }}
+            className="min-w-[140px]"
             options={ENDPOINT_TYPE_FILTER_OPTIONS}
           />
           <Select
@@ -252,7 +252,7 @@ export function RelationsView({
             aria-label="关系类型过滤"
             placeholder="全部关系类型"
             allowClear
-            style={{ minWidth: 140 }}
+            className="min-w-[140px]"
             options={relationTypeFilterOptions}
           />
           <Button type="primary" className="ml-auto" onClick={onOpenCreate}>

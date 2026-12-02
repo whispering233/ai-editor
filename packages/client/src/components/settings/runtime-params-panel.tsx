@@ -154,7 +154,7 @@ export function RuntimeParamsForm({
             disabled={!editable || saving}
             aria-label="重试启用"
             options={[...TRI_STATE_OPTIONS]}
-            style={{ minWidth: 152 }}
+            className="min-w-[152px]"
           />
         </div>
         <div className="flex flex-col gap-1">
@@ -166,7 +166,7 @@ export function RuntimeParamsForm({
             disabled={!editable || saving}
             aria-label="压缩启用"
             options={[...TRI_STATE_OPTIONS]}
-            style={{ minWidth: 152 }}
+            className="min-w-[152px]"
           />
         </div>
         <div className="flex flex-col gap-1">
