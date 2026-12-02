@@ -325,7 +325,7 @@ export function RelationsView({
               <span className="w-14 shrink-0" />
             </div>
           )}
-          <ul className="divide-y divide-border">
+          <ul className="divide-y divide-hairline-soft">
             {filtered.map((r) => (
               <li key={r.id} className="flex items-center gap-2 px-3 py-2 text-sm">
                 {scope !== undefined ? (

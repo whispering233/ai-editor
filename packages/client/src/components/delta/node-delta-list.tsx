@@ -86,7 +86,7 @@ export function NodeDeltaList({
 
       {/* Delta 列表：description + 时间；次行目标徽标 + changes chips */}
       {!loading && error === null && deltas !== null && deltas.length > 0 && (
-        <ul className="divide-y divide-border/70">
+        <ul className="divide-y divide-hairline-soft">
           {deltas.map((d) => (
             <li key={d.id} className="py-2 first:pt-0 last:pb-0">
               <div className="flex items-baseline gap-2">

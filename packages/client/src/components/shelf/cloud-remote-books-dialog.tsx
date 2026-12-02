@@ -91,7 +91,7 @@ export function CloudRemoteBooksView({
       ) : books.length === 0 ? (
         <EmptyState padding="sm">云端还没有可恢复的备份</EmptyState>
       ) : (
-        <ul className="max-h-80 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+        <ul className="max-h-80 divide-y divide-hairline-soft overflow-y-auto rounded-lg border border-border">
           {books.map((book) => {
             const state = cloudRemoteBookRowState(book);
             const meta = describeCloudBookMeta(book);

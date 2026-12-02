@@ -276,7 +276,7 @@ export default function Trash() {
             {data.entities.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">暂无实体</p>
             ) : (
-              <ul className="divide-y divide-border/70">
+              <ul className="divide-y divide-hairline-soft">
                 {data.entities.map((item) => (
                   <li key={item.id} className="flex items-center gap-2 px-3 py-2">
                     <TypeBadge label={ENTITY_TYPE_LABELS[item.type]} />
@@ -318,7 +318,7 @@ export default function Trash() {
             {data.nodes.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">暂无节点</p>
             ) : (
-              <ul className="divide-y divide-border/70">
+              <ul className="divide-y divide-hairline-soft">
                 {data.nodes.map((node) => (
                   <li key={node.id} className="px-3 py-2">
                     <div className="flex items-center gap-2">

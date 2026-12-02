@@ -31,6 +31,9 @@
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
+  /* 行分隔（DESIGN.md §Colors：hairline-soft = antd `colorSplit`）——列表行 / 表格内线的**唯一** Tailwind 写法；
+     此前各处用 `divide-border/70` 手工近似，深浅两态与 `colorSplit` 不等价 */
+  --color-hairline-soft: var(--ant-color-split);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);

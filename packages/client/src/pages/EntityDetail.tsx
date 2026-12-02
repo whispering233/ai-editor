@@ -678,7 +678,7 @@ export default function EntityDetail({
                   {entityType === "setting" ? "暂无其他关联，新增一个" : "暂无关联，新增一个"}
                 </p>
               ) : (
-                <ul className="divide-y divide-border/50">
+                <ul className="divide-y divide-hairline-soft">
                   {list.map((r) => {
                     const isSource = r.sourceId === id;
                     const left = relationEndpointName(r, "source");

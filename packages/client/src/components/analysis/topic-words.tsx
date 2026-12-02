@@ -24,7 +24,7 @@ export function TopicWords({ title, words, totalChapters, emptyText }: TopicWord
       {words.length === 0 ? (
         <p className="py-1 text-sm text-muted-foreground">{emptyText}</p>
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className="divide-y divide-hairline-soft">
           {words.map((word) => (
             <li key={word.word} className="flex items-center gap-3 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate">{word.word}</span>

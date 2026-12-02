@@ -233,7 +233,7 @@ export function ComputeResult({
         {result.appliedDeltas.length === 0 ? (
           <p className="text-xs text-muted-foreground">到达该节点前没有变更被应用</p>
         ) : (
-          <ul className="divide-y divide-border/70 rounded-md border border-border">
+          <ul className="divide-y divide-hairline-soft rounded-md border border-border">
             {result.appliedDeltas.map((d, i) => (
               <li key={i} className="px-3 py-2">
                 <div className="flex flex-wrap items-baseline gap-2">

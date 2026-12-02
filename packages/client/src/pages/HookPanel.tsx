@@ -836,7 +836,7 @@ export function HookGroupSection({
       {hooks.length === 0 ? (
         <p className="px-3 py-2 text-xs text-muted-foreground/70">（空）</p>
       ) : (
-        <ul className="divide-y divide-border/70">
+        <ul className="divide-y divide-hairline-soft">
           {hooks.map((hook) => {
             const terminal = isTerminal(hook.summary.status);
             const deps = depEdgesFailed ? [] : dependencyNames(depEdges, hook.id);

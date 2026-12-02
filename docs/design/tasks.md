@@ -6,19 +6,6 @@
 
 本轮口径 = **零对外契约变更的治理批**（不含用户体验修复与结构重构）。执行顺序按下方排列串行（`packages/client/src` 内多张卡改动范围有交集）。
 
-### T05 `hairline-soft` token 与 18 处分隔线
-
-- **目标**：列表行分隔用 `{colors.hairline-soft}` 的真值，不再用 `/70` `/50` 手工近似
-- **改动范围**：`packages/client/src/index.css`（`@theme inline` 加 `--color-hairline-soft: var(--ant-color-split)`）、18 处 `divide-y divide-border*`（9 裸 + 8 `/70` + 1 `/50`）、`docs/ui/DESIGN.md` §Colors 的 Hairline Soft 行
-- **依赖**：T04（同改 `TimelineDetail` / `Trash` 等文件）
-- **验收**：
-  1. `grep -rc 'divide-border/70\|divide-border/50'` = 0；新类 `divide-hairline-soft` 有 18 处消费者
-  2. token、18 处消费者、DESIGN 那句禁令**同一个 commit**（`dead-token` 守卫要求声明即有消费者，先加 token 会直接红）
-  3. 「列表行 → soft / 结构分割 → border」的逐点判定写进 commit body
-  4. `dead-token` 守卫绿；深浅两态核 3 个列表页像素
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/ui/DESIGN.md` §Colors 描边三层、§Components `data-row`
-
 ### T06 `Select` 最小宽内联改类
 
 - **目标**：8 处 `style={{ minWidth }}` 改 `min-w-*`（`Select` 根不注入宽度，类可用）

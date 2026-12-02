@@ -802,7 +802,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               </div>
             ) : partitions.novel.length > 0 ? (
               <>
-                <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border">
+                <ul className="divide-y divide-hairline-soft overflow-hidden rounded-lg border border-border">
                   {partitions.novel.map((book) => {
                     // 当前书判定按**项目 id**（不是书名）：同名不同 id 并存时按 name 会高亮错书
                     //（纯函数 isCurrentBook，卡 23.5 收口；行为级用例见 lib/shelf.test.ts）
@@ -944,7 +944,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
             /* 加载失败：与小说分区同一错误块提供重试，这里只说「重试后可看到什么」 */
             <p className="mt-3 text-sm text-muted-foreground">加载失败，重试后可查看练习区</p>
           ) : (
-            <ul className="mt-3 divide-y divide-border overflow-hidden rounded-lg border border-border">
+            <ul className="mt-3 divide-y divide-hairline-soft overflow-hidden rounded-lg border border-border">
               {practiceCards.map((card) => {
                 // 当前工作区同样只按**项目 id** 判定（与小说分区同一判据、同一淡染面）；
                 // 范文篇数只对当前打开的那个练习工作区有意义（见 practiceCardStatus）
@@ -1277,7 +1277,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
             </div>
           ) : (
             <>
-              <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
+              <ul className="mt-3 divide-y divide-hairline-soft rounded-lg border border-border">
                 {sessions.slice(0, 5).map((s) => (
                   <li key={s.id}>
                     <button

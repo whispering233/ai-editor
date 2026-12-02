@@ -327,7 +327,7 @@ export function AutoBackupPanel() {
                 暂无备份，自动备份将在数据变更后按频率生成
               </p>
             ) : backups !== null ? (
-              <ul className="divide-y divide-border">
+              <ul className="divide-y divide-hairline-soft">
                 {backups.map((b) => {
                   const editing = renaming !== null && renaming.fileName === b.fileName;
                   // 元信息行（设备 + 规模）：小说带统计段、练习区只有设备

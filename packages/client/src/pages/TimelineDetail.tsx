@@ -525,7 +525,7 @@ export default function TimelineDetail({ id }: { id: string }) {
                 暂无关联节点，新增一个
               </p>
             ) : (
-              <ul className="divide-y divide-border/70">
+              <ul className="divide-y divide-hairline-soft">
                 {occurring.map((r) => (
                   <li key={r.id} className="flex items-center gap-2 py-2 text-sm">
                     <RefChip

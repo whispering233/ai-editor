@@ -313,7 +313,7 @@ components:
 
 - **Hairline Strong (#c8c4be)**：**交互描边**——输入框静止态、次级按钮边框（antd `colorBorder`：`input/style/variants.js` 与 `button/style/token.js` 的 `defaultBorderColor` 均取此值）——可点性信号比结构描边明确。
 - **Hairline (#e5e3df)**：**结构描边**——卡片、表格外框（antd `colorBorderSecondary`）。
-- **Hairline Soft (#ede9e4)**：**行分隔**——表格内线、列表行底线（antd `colorSplit`）。
+- **Hairline Soft (#ede9e4)**：**行分隔**——表格内线、列表行底线（antd `colorSplit`）。**Tailwind 侧唯一写法 = `divide-hairline-soft`**（`index.css` 的 `@theme inline` 里 `--color-hairline-soft: var(--ant-color-split)`）；**不要用 `divide-border/70` 这类手工透明度近似**（`/70` 只是浅色态的巧合，深色态与 `colorSplit` 不等价）。**区块级结构分割仍用 `divide-border`**——两者不是同一档（`border` = hairline，深一阶），不要互相代替。
 
 ### 交互与语义
 

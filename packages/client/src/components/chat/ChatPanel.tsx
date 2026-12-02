@@ -902,7 +902,7 @@ export function HistoricalProposalCard({ calls }: { calls: HistoricalProposalCal
           {headerText}
         </span>
       </div>
-      <div className="mt-1 divide-y divide-border/70">
+      <div className="mt-1 divide-y divide-hairline-soft">
         {calls.map((call, i) => {
           // 用调用 id 作展开键：live 行被过滤后数组下标会位移，按 index 会让展开态串行
           const rowKey = call.id ?? `hist-proposal-${i}`;
@@ -1275,7 +1275,7 @@ export function ProposalCardView({ proposals }: { proposals: ProposalCard[] }) {
           </Button>
         </span>
       </div>
-      <div className="mt-1 divide-y divide-border/70">
+      <div className="mt-1 divide-y divide-hairline-soft">
         {proposals.map((proposal) => (
           <ProposalRow
             key={proposal.proposalId}

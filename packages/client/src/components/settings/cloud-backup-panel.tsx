@@ -330,7 +330,7 @@ export function CloudBackupPanel() {
 
         {/* 云端份列表（≤5 行 = 云端保留上限；行尾标「云端最新」、行内可拉取任一份） */}
         {remoteBackups.length > 0 && (
-          <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
+          <ul className="mt-3 divide-y divide-hairline-soft rounded-lg border border-border">
             {remoteBackups.map((entry, index) => (
               <li key={entry.fileName} className="flex items-center gap-2 px-2 py-1.5">
                 <span className="min-w-0 flex-1 truncate text-sm" title={entry.fileName}>
