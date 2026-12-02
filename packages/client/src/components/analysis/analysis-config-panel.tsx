@@ -79,7 +79,7 @@ export function AnalysisConfigPanel(props: AnalysisConfigPanelProps) {
           hint="取词频表前 N 个词铺开"
           control={
             <InputNumber
-              className="w-full"
+              style={{ width: "100%" }}
               min={ANALYSIS_LIMITS.words.min}
               max={ANALYSIS_LIMITS.words.max}
               value={display.words}
@@ -94,7 +94,7 @@ export function AnalysisConfigPanel(props: AnalysisConfigPanelProps) {
           hint="想更密就压小"
           control={
             <InputNumber
-              className="w-full"
+              style={{ width: "100%" }}
               min={ANALYSIS_LIMITS.minFont.min}
               max={ANALYSIS_LIMITS.minFont.max}
               value={display.minFont}
@@ -109,7 +109,7 @@ export function AnalysisConfigPanel(props: AnalysisConfigPanelProps) {
           hint="出现最多的那个词的字号"
           control={
             <InputNumber
-              className="w-full"
+              style={{ width: "100%" }}
               min={ANALYSIS_LIMITS.maxFont.min}
               max={ANALYSIS_LIMITS.maxFont.max}
               value={display.maxFont}
@@ -145,7 +145,7 @@ export function AnalysisConfigPanel(props: AnalysisConfigPanelProps) {
           hint="关键词至少要出现在多少章里"
           control={
             <InputNumber
-              className="w-full"
+              style={{ width: "100%" }}
               min={ANALYSIS_LIMITS.minDocFreq.min}
               max={ANALYSIS_LIMITS.minDocFreq.max}
               value={book.minDocFreq}
@@ -160,7 +160,7 @@ export function AnalysisConfigPanel(props: AnalysisConfigPanelProps) {
           hint="全书章数的百分比，与上一项取较大者"
           control={
             <InputNumber
-              className="w-full"
+              style={{ width: "100%" }}
               min={Math.round(ANALYSIS_LIMITS.minDocRatio.min * 100)}
               max={Math.round(ANALYSIS_LIMITS.minDocRatio.max * 100)}
               value={Math.round(book.minDocRatio * 100)}
@@ -175,7 +175,7 @@ export function AnalysisConfigPanel(props: AnalysisConfigPanelProps) {
           hint="关键词在全书的累计次数下限"
           control={
             <InputNumber
-              className="w-full"
+              style={{ width: "100%" }}
               min={ANALYSIS_LIMITS.minCount.min}
               max={ANALYSIS_LIMITS.minCount.max}
               value={book.minCount}

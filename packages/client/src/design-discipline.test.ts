@@ -44,7 +44,15 @@ function importantClasses(line: string): string[] {
 /** antd 自身会声明的属性 —— 挂在组件根元素上会被无层 CSS 压掉（Tailwind 在 @layer utilities） */
 const ANTD_OVERRIDDEN_PROPS =
   /(?:^|\s)(?:w-\d|h-\d|px-|py-|ps-|pe-|pt-|pb-|pl-|pr-|justify-|cursor-|rounded-(?:sm|md|lg|xl|2xl|full)|text-(?:xs|sm|base|lg|xl|2xl|3xl|4xl|\[\d))/;
-const ANTD_GUARDED_COMPONENTS = ["Button", "Input"];
+
+/** 逐组件的额外禁项：**同一个类在不同组件上语义相反**，所以不能按类前缀一刀切——
+ * `w-full` 在 `Input` 上冗余无害（antd 已注入 `width:100%`），在 `InputNumber` 上却静默失效
+ * （antd 注入 `width: controlWidth` = 90px）。drop-in 写法见 `docs/ui/DESIGN.md` §Known Gaps。*/
+const ANTD_ROOT_EXTRA_PROPS: Record<string, RegExp> = {
+  InputNumber: /(?:^|\s)w-full(?:\s|$)/,
+};
+
+const ANTD_GUARDED_COMPONENTS = ["Button", "Input", "InputNumber"];
 
 /** 取出 JSX 开标签（大括号深度归零后的第一个 `>`），避免把子元素/图标上的类误判为根元素类 */
 function openingTagAt(source: string, start: number): string | null {
@@ -76,7 +84,14 @@ function antdRootOverrides(source: string): boolean {
     while (match !== null) {
       const opening = openingTagAt(source, match.index);
       const className = stripExpressions(opening ?? "").match(/className="([^"]*)"/)?.[1];
-      if (className !== undefined && ANTD_OVERRIDDEN_PROPS.test(className)) return true;
+      if (className === undefined) {
+        match = tag.exec(source);
+        continue;
+      }
+      const extra = ANTD_ROOT_EXTRA_PROPS[component];
+      if (ANTD_OVERRIDDEN_PROPS.test(className) || (extra !== undefined && extra.test(className))) {
+        return true;
+      }
       match = tag.exec(source);
     }
   }
@@ -628,6 +643,11 @@ describe("守卫规则自检（规则必须能识别违规样例，否则规则�
     // 合法类：外边距/伸缩/非 antd 组件
     expect(antdRootOverrides(`<Button className="mb-1" block />`)).toBe(false);
     expect(antdRootOverrides(`<div className="w-52 text-sm" />`)).toBe(false);
+    // 逐组件禁项必须**不对称**：`w-full` 只在 InputNumber 上无效（Input 已注入 width:100%）
+    expect(antdRootOverrides(`<InputNumber className="w-full" />`)).toBe(true);
+    expect(antdRootOverrides(`<InputNumber className="w-32" />`)).toBe(true);
+    expect(antdRootOverrides(`<Input className="w-full" />`)).toBe(false);
+    expect(antdRootOverrides(`<InputNumber style={{ width: "100%" }} />`)).toBe(false);
   });
 
   it("dead-token 命中「只声明不消费」、放过门面映射 / 字面量 / 半径与字体", () => {

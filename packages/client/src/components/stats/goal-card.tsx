@@ -86,7 +86,7 @@ export function GoalCard({ days, today, projectId }: GoalCardProps) {
                 <span className="text-xs text-muted-foreground">每日目标</span>
                 <InputNumber
                   aria-label="每日目标字数"
-                  className="w-32"
+                  style={{ width: 128 }}
                   step={WRITING_GOAL_STEP}
                   precision={0}
                   value={preference.goal}
