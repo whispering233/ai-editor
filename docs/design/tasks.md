@@ -4,21 +4,10 @@
 
 ## 当前
 
-### T01 antd 属性守卫扩到 InputNumber 并修复 7 处宽度
-- **目标**：小说分析「配置」tab 的 6 个数字输入框 = 卡片内容宽；码字统计页「每日目标」框 = 128px；同类回退由测试拦住
-- **改动范围**：`packages/client/src/design-discipline.test.ts`、`components/analysis/analysis-config-panel.tsx`、`components/stats/goal-card.tsx`、`AGENTS.md`（追加守卫路径）；不改服务端、不改 `docs/`
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test design-discipline` 绿，自检含**不对称**断言：`<InputNumber className="w-full">` 命中、`<Input className="w-full">` 放过
-  2. `pnpm -r build` 后浏览器**整页重载**：`#/analysis` → 配置 tab 六个框铺满卡片内容宽；`#/stats` 每日目标框 128px
-  3. `pnpm typecheck` 绿
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/ui/DESIGN.md` §Known Gaps「`InputNumber` 的宽度只能走 `style`」
-
 ### T02 响应自检守卫 + 7 处改用 okParsed
 - **目标**：`packages/server/src` 内不存在绕过 `okParsed` 的响应构造；响应契约不符一律 500
 - **改动范围**：`packages/server/src/routes/project.ts`、`packages/server/src/routes/settings.ts`、新增 `packages/server/src/response-contract.test.ts`、`AGENTS.md`（追加守卫路径）；不改 `shared`
-- **依赖**：T01（同改 `AGENTS.md`）
+- **依赖**：无
 - **验收**：
   1. 守卫扫 `server/src`（排除 `*.test.ts`）：`ResSchema.(parse|safeParse)` 零命中（唯一允许 = `middleware/error.ts` 的 `okParsed` 内部）
   2. `pnpm --filter @whispering233/ai-editor-server test` 绿
