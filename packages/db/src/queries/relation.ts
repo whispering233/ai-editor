@@ -31,6 +31,7 @@ import { alias } from "drizzle-orm/sqlite-core";
 import { entities, relationRecords } from "../tables.js";
 import { nowIso } from "../storage/atomic.js";
 import { queryDb } from "../query-db.js";
+import { parseJsonObjectColumn } from "./json-columns.js";
 
 /**
  * 关系操作错误码（server 层映射 HttpError：RELATION_EXISTS → 409、其余 → 400；
@@ -137,16 +138,9 @@ export function rowToRelationRow(row: Record<string, unknown>): RelationRow {
   };
 }
 
-/** metadata 列解析防御：非法 JSON / 非对象 → null（与 entity.ts 同风格） */
-function parseMetadata(value: unknown): Record<string, unknown> | null {
-  if (typeof value !== "string" || value === "") return null;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
+/** metadata 列：**对象语义**（非法 JSON / 数组 → null）；解析机制单源 = `json-columns.ts` */
+const parseMetadata = (value: unknown): Record<string, unknown> | null =>
+  parseJsonObjectColumn(value);
 
 /**
  * 关系列表 + k 跳路径（GET /api/v1/relation）：

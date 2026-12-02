@@ -26,6 +26,7 @@ import { generateId } from "@whispering233/ai-editor-shared";
 import { withTransaction, type Db } from "../connection.js";
 import { nowIso } from "../storage/atomic.js";
 import { queryDb } from "../query-db.js";
+import { parseJsonObjectColumn } from "./json-columns.js";
 import { practiceFreePieces, practiceSamples, practiceStylePacks } from "../tables.js";
 
 /** 自由练习篇的题目来源（用户自拟 / AI 出题；空题目 + `ai` = 待出题状态） */
@@ -91,21 +92,13 @@ export interface PracticePieceSummary {
 }
 
 /**
- * 解析 `feedback` 列（防御解析，同 entity.ts parseDataColumn 先例）：
- * 非法 JSON / 非对象（含数组 / JSON `null`）一律按 null——否则单条坏行会打挂读取；
- * **合法 JSON 对象一律原样返回**（含 `{}`——**卡内形状校验在写入侧**，读侧不做形状特判）。
+ * 解析 `feedback` 列：**对象语义**（非法 JSON / 非对象含数组 → null）。
+ * **合法 JSON 对象一律原样返回**（含 `{}`——卡内形状校验在写入侧，读侧不做形状特判）。
  * 坏值不静默写回（修复入口 = 重跑点评，见 docs/api/120-api-practice.md）。
+ * 解析机制单源 = `json-columns.ts` 的 `parseJsonObjectColumn`。
  */
-function parseFeedbackColumn(value: unknown): PracticeFeedback | null {
-  if (typeof value !== "string") return null;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-    return parsed as PracticeFeedback;
-  } catch {
-    return null;
-  }
-}
+const parseFeedbackColumn = (value: unknown): PracticeFeedback | null =>
+  parseJsonObjectColumn<PracticeFeedback>(value);
 
 /** 行映射：列名直映射（同 DDL）+ `feedback` 防御解析 */
 function toSampleRow(row: { feedback: string | null } & Omit<PracticeSampleRow, "feedback">): PracticeSampleRow {

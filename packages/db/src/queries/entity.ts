@@ -36,6 +36,7 @@ import { findOutlineNode, readOutlineFile } from "../storage/outline.js";
 import { withTransaction, type Db } from "../connection.js";
 import { deltaRecords, entities, relationRecords } from "../tables.js";
 import { queryDb } from "../query-db.js";
+import { parseJsonObjectColumn } from "./json-columns.js";
 import { deriveChapterOrder } from "./outline-ops.js";
 // reference 列表摘要的 content 投影来源（一次批量查询，见 listEntities）
 import { getDocumentTexts } from "./document.js";
@@ -208,20 +209,12 @@ export function listEntityNames(db: Db, types: readonly EntityType[]): EntityNam
 }
 
 /**
- * 解析 data 列（oracle 审核建议 1：JSON.parse 防御）：
- * 非法 JSON（手改库/异常写入）时返回 {} 而非抛错——否则 listEntities 整表查询
- * 会被单条坏行打挂；与 sessions.ts 的 JSON 列防御风格一致。坏行以空 data 呈现，
- * 其余行正常返回；修复入口为回收站清理/手动修正（不在本层静默写回）。
+ * 解析 data 列：**对象语义**（非法 JSON / 数组 / 非字符串 → 空对象）。
+ * 坏行以空 data 呈现而不打挂整表查询；修复入口是回收站清理 / 手动修正（本层不静默写回）。
+ * 解析机制单源 = `json-columns.ts` 的 `parseJsonObjectColumn`，这里只钉本列的兜底值。
  */
-function parseDataColumn(value: unknown): Record<string, unknown> {
-  if (typeof value !== "string") return {};
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
+const parseDataColumn = (value: unknown): Record<string, unknown> =>
+  parseJsonObjectColumn(value) ?? {};
 
 /**
  * data 字段过滤（S6.3 工具 search_entities 下沉，filters 语义见 EntityListQuery）：

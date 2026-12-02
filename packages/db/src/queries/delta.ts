@@ -31,6 +31,7 @@ import { deltaRecords, entities } from "../tables.js";
 import { nowIso } from "../storage/atomic.js";
 import { withTransaction, type Db } from "../connection.js";
 import { queryDb } from "../query-db.js";
+import { parseJsonArrayColumn } from "./json-columns.js";
 import { findOutlineNode, readOutlineFile } from "../storage/outline.js";
 
 /**
@@ -59,18 +60,11 @@ function rowToDeltaRow(row: Record<string, unknown>): DeltaRow {
 }
 
 /**
- * changes 列解析防御：非法 JSON / 非数组 → []（单条坏行不打挂整表查询；
- * 与 entity.ts parseDataColumn 防御风格一致）。导出供 `queries/hook.ts` 的判重查询复用。
+ * changes 列：**数组语义**（非法 JSON / 非数组 → `[]`；单条坏行不打挂整表查询）。
+ * 解析机制单源 = `json-columns.ts` 的 `parseJsonArrayColumn`；导出供 `queries/hook.ts` 的判重查询复用。
  */
-export function parseChanges(value: unknown): DeltaChange[] {
-  if (typeof value !== "string") return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed) ? (parsed as DeltaChange[]) : [];
-  } catch {
-    return [];
-  }
-}
+export const parseChanges = (value: unknown): DeltaChange[] =>
+  parseJsonArrayColumn<DeltaChange>(value);
 
 /** 追加入参（无 order 字段——服务端生成） */
 export interface InsertDeltaInput {

@@ -34,6 +34,10 @@ import { generateId } from "@whispering233/ai-editor-shared";
 import { withTransaction, type Db } from "../connection.js";
 import { nowIso } from "../storage/atomic.js";
 import { queryDb } from "../query-db.js";
+import {
+  parseJsonArrayColumn as parseJsonArray,
+  parseJsonObjectColumn as parseJsonObject,
+} from "./json-columns.js";
 import { deductionDrafts, deductionRounds, deductionSessions } from "../tables.js";
 
 /** deduction_sessions 行（存储形态；`anchor` 已防御解析，坏值 → null） */
@@ -77,30 +81,12 @@ export interface DeductionDraftRow {
 }
 
 /**
- * JSON 对象列防御解析：非法 JSON / 非对象（含数组 / JSON `null`）→ `null`。
+ * JSON 对象列：**对象语义**（非法 / 数组 / null → `null`）。
+ * 解析机制单源 = `json-columns.ts`（此别名只为列语义可读）。
  * 坏值不静默写回（正常写入路径只序列化合法对象，坏行只可能来自外部改库）。
  */
-function parseJsonObject<T>(value: unknown): T | null {
-  if (typeof value !== "string") return null;
-  try {
-    const parsed: unknown = JSON.parse(value);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-    return parsed as T;
-  } catch {
-    return null;
-  }
-}
 
-/** JSON 数组列防御解析：非法 JSON / 非数组 → `[]`（同 `queries/delta.ts` parseChanges 先例） */
-function parseJsonArray<T>(value: unknown): T[] {
-  if (typeof value !== "string") return [];
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return Array.isArray(parsed) ? (parsed as T[]) : [];
-  } catch {
-    return [];
-  }
-}
+/** JSON 数组列：**数组语义**（非法 / 非数组 → `[]`） */
 
 /** 行映射：列名直映射（同 DDL）+ `anchor` 防御解析 */
 function toSessionRow(
