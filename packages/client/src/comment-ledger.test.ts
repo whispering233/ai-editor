@@ -8,7 +8,9 @@
 // （行首 `//` / `*` / `/*`，或行内 `//` 之后那段），不碰字符串与代码——否则夹具、
 // URL、`index.css:7` 这类非注释串会误伤。
 //
-// `docs/design/backlog.md` 的同族清理与守卫在后续卡片追加（本文件先只覆盖代码侧）。
+// 文档侧只圈一个文件：`docs/design/backlog.md`（它是唯一大量写 `file:line` 的文档，且实测
+// 行号命中率 0/8）。其它 docs（api / db / DESIGN）全文 0 处，不设限——将来真要在那里指行级
+// 位置时不应被误伤。backlog 里「行号本身是论据」的历史实录按「docs 不留历史实现记录」整句删除。
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,5 +100,24 @@ describe("注释不写行号引用（源码守卫）", () => {
 
   it(`守卫自身被排除（SELF = ${SELF}）`, () => {
     expect(SELF).toBe("client/src/comment-ledger.test.ts");
+  });
+});
+
+describe("backlog 不写行号引用（文档侧守卫）", () => {
+  const BACKLOG = join(REPO_ROOT, "docs", "design", "backlog.md");
+
+  it("docs/design/backlog.md 不得出现 file:line / 第N行 / L###", () => {
+    const text = readFileSync(BACKLOG, "utf8");
+    const hits = text
+      .split(/\r?\n/)
+      .map((line, index) => ({ line, no: index + 1 }))
+      .filter(({ line }) => LINE_REF.test(line))
+      .map(({ line, no }) => `L${no}: ${line.trim().slice(0, 80)}`);
+    expect(hits).toEqual([]);
+  });
+
+  it("规则自检：文档里的 file:line 会被命中", () => {
+    expect(LINE_REF.test("`EntityDetail.tsx:293` 把错误塞进 saveError")).toBe(true);
+    expect(LINE_REF.test("`Outline.tsx` 的右键菜单装配")).toBe(false);
   });
 });
