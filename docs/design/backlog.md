@@ -798,10 +798,10 @@
   - 为什么本轮没补：补 `.max()` 会把「原本 200 接受」变成 400，属对外行为变更（本轮口径 = 行为不变）。
   - 触发条件：下次动大纲入参校验时；最小修法 = zod 两侧各加 `.max(MAX_NODE_SUMMARY_CHARS)` + 同步 `docs/api/60-api-outline.md` 的字段范围 + 补一条 400 用例。
 
-- **判定重复族（软件工程）**：软删可见谓词 / JSON 列防御解析 / 推演锚点解析 / 可见章遍历 / 「最新可解析备份」扫描
-  - 现状：① 软删可见谓词 `node === undefined || node.deleted === true || node.type !== …` 铺在 12 个文件（`db/storage/outline.ts` 已有 `findOutlineNode`，缺 `findVisibleNode(tree,id,type?)`）；② JSON 列防御解析 6 份（`db/queries/{deduction,delta,entity,practice,relation}.ts`），`parseChanges` 与 `parseJsonArray` 逐字等价且兜底值不一致（`null` / `[]` / `{}`）；③ 推演「锚点 → 链」3 份（`chat-context.ts` / `routes/deduction.ts` / `routes/deduction-drafts.ts`）；④ 「遍历取可见章」：**已收口**——可见性过滤单源 = shared `stripDeletedNodes` / `filterDeletedTree`，可见章序单源 = shared `orderVisibleChapters`；`tools` 两处保留（它们要的是 `deriveChapterOrder` 的稳定章号 + 父链索引，不是同一口径）；⑤ 「扫目录取最新可解析备份」3 份（`backup.ts` 两处 + `cloud/sync.ts`）。
+- **判定重复族（软件工程）**：软删可见谓词 / 推演锚点解析 / 「最新可解析备份」扫描
+  - 现状：① 软删可见谓词 `node === undefined || node.deleted === true || node.type !== …` 铺在 12 个文件（`db/storage/outline.ts` 已有 `findOutlineNode`，缺 `findVisibleNode(tree,id,type?)`）；② 推演「锚点 → 链」3 份（`chat-context.ts` / `routes/deduction.ts` / `routes/deduction-drafts.ts`）；③ 「扫目录取最新可解析备份」3 份（`backup.ts` 两处 + `cloud/sync.ts`）。**已收口两族**：可见章遍历（单源 = shared `orderVisibleChapters`）与 JSON 列防御解析（单源 = `db/src/queries/json-columns.ts`）。
   - 触发条件：任一族出现第三次修改需求（同一条口径要改却没有单点）。
-  - 最小修法：按族逐个下沉，不合并成一个大工具：② 先做（兜底语义需先定），① ③ ⑤ 纯机械。
+  - 最小修法：按族逐个下沉，不合并成一个大工具：① 最机械（先加 shared/`findVisibleNode` 再逐文件替换），② 需要先定「锚点链」的解析边界，③ 需先对齐「可解析」的判据。
 
 - **本轮评估后判定「不做」的三项（勿再当待办）**
   - **404 文案统一**（31 处「X 不存在: id」模板）：文案进 `docs/api/error-code.md` 与前端断言，统一措辞会动契约，收益只是少几行 `throw`。
