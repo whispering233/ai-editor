@@ -63,6 +63,21 @@ function makeTmpDir(): string {
   return dir;
 }
 
+/**
+ * 建符号链接；**无权限**（Windows 非特权进程需 SeCreateSymbolicLinkPrivilege）返回 false，
+ * 让用例跳过而不是红——拿不到链接就没有可测的输入，Linux CI 照常覆盖。
+ */
+function trySymlink(target: string, path: string): boolean {
+  try {
+    symlinkSync(target, path);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EPERM" || code === "EACCES") return false;
+    throw err;
+  }
+}
+
 /** 组装带中间件的测试 app */
 function buildApp(): Hono {
   const app = new Hono();
@@ -423,10 +438,12 @@ describe("POST /project/create", () => {
     });
   });
 
-  it("符号链接指向项目目录之外 → 400 INVALID_PROJECT_PATH（防越权）", async () => {
+  it("符号链接指向项目目录之外 → 400 INVALID_PROJECT_PATH（防越权）", async (ctx) => {
     const outside = makeTmpDir();
     const linkDir = join(makeTmpDir(), "link-out");
-    symlinkSync(outside, linkDir); // 链接指向外部目录
+    // Windows 非特权进程建不了符号链接（需 SeCreateSymbolicLinkPrivilege / 开发者模式）
+    // → 拿不到链接就没有可测的输入，用例跳过（Linux CI 照常验证）
+    if (!trySymlink(outside, linkDir)) return ctx.skip();
     const res = await buildApp().request("/api/v1/project/create", {
       method: "POST",
       headers: HOST_HEADERS,
@@ -1809,7 +1826,11 @@ describe("GET /project/export（zip 导出三文件）", () => {
       headers: HOST_HEADERS,
       body: JSON.stringify({ path: dir }),
     });
- // open 成功后外部删除 data.db（模拟损坏：打开的项目三文件不齐全）
+ // open 成功后先释放句柄再删 data.db（**顺序不可颠倒**）：Windows 上 sqlite 句柄会锁住
+ // data.db（rmSync → EPERM），而 export 在碰库之前先查三文件存在性 —— 「已关库 + 文件缺失」
+ // 与「打开中 + 文件缺失」走的是同一条 500 分支，先关不影响语义，且平台无关
+    const opened = getCurrentProject();
+    if (opened !== null) closeProject(opened);
     rmSync(join(dir, "data.db"), { force: true });
 
     const res = await app.request("/api/v1/project/export", { headers: HOST_HEADERS });
@@ -2648,6 +2669,11 @@ describe("POST /project/rename（重命名当前书籍）", () => {
  // 当前项目引用同步（config 端点 name + project.root 指向新目录）
     const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
     expect((await cfg.json()).data.name).toBe("新名字");
+ // 库连接已接回新目录（关闭 → 移动 → 重开）：只断文件与 config 的话「忘了重开 / 开到旧路径」
+ // 照样能过（Windows 上文件移动本身就会因句柄未关而失败，Linux 上不会）——这三条是唯一实据
+    const cur = getCurrentProject();
+    expect(cur?.db.open).toBe(true);
+    expect(cur?.db.name).toBe(join(newDir, "data.db"));
     expect(getCurrentProject()?.root).toBe(newDir);
  // rename 后备份写入新目录（定时器/管道路径跟随同一 project 引用）
     const bk2 = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });

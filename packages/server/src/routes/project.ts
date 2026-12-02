@@ -934,10 +934,27 @@ projectRoutes.post("/backup/restore", async (c) => {
 // 流程：
 // 1. 校验新名（同创建规则：禁路径分隔符/纯点/控制字符 → 400 VALIDATION_ERROR）
 // 2. 目标 books/<新名>/ 已存在且非当前书自身目录 → 409 PROJECT_ALREADY_EXISTS
-// 3. 原子移动：先更新 project.json 内 name（原目录原子写）→ renameSync 移动目录；
-// 移动失败 → 还原 name（回滚，不留下半成品）；.backups/ 随目录移动自然携带
+// 3. 原子移动：先更新 project.json 内 name（原目录原子写）→ **关库** → renameSync 移动目录
+// → 重新打开新目录的库；移动失败 → 还原 name 并把库接回原目录（回滚，不留下半成品）；
+// .backups/ 随目录移动自然携带。**关库不可省**：Windows 上 sqlite 句柄会锁住目录——
+// 移动「打开中的文件/目录」在 POSIX 合法（Linux CI 永远绿），Windows 上必报 EPERM。
 // 4. 引用同步：project.root 指向新目录（定时器持有同一 project 引用，tick 内按
 // project.root 计算路径，自动跟随）；会话/历史按 id 不受影响
+/**
+ * 把当前项目的库连接切到 `dir`（**同一条打开管道** = `openProjectDatabase`）。
+ *
+ * 配套 `POST /rename` / 任何「移动目录再继续用」的入口：移动前必须 `closeProject`
+ * （Windows 上 sqlite 句柄会锁住目录），移动后在这里重新打开。重开失败时连接已悬挂，
+ * 交给 `rethrowGuardingDanglingProject` 清空单例——后续请求 409 NO_PROJECT_OPEN，而不是落到 500。
+ */
+function reopenDatabaseAt(project: ProjectContext, dir: string): void {
+  try {
+    project.db = openProjectDatabase(dir).db;
+  } catch (err) {
+    rethrowGuardingDanglingProject(err);
+  }
+}
+
 projectRoutes.post("/rename", async (c) => {
   const project = requireCurrentProject(); // 无当前项目 → 409 NO_PROJECT_OPEN
   if (projectRoot === null) {
@@ -970,17 +987,20 @@ projectRoutes.post("/rename", async (c) => {
     throw new HttpError(409, "PROJECT_ALREADY_EXISTS", `同名工作区已存在: ${name}`);
   }
 
- // 原子移动：先写新 name 到原目录 → rename 移动目录；移动失败还原 name
+ // 原子移动：先写新 name 到原目录 → 关库 → rename 移动目录 → 接回新路径的库
   const oldName = project.config.name;
   const written = { ...project.config, name, updated_at: nowIso() };
   writeProjectFile(oldDir, written);
+  closeProject(project);
   try {
     renameSync(oldDir, targetDir);
   } catch (err) {
- // 回滚：目录未移动，还原 project.json 内 name（不留下半成品）
+ // 回滚：目录未移动，还原 project.json 内 name（不留下半成品）并把库接回原目录
     writeProjectFile(oldDir, { ...written, name: oldName, updated_at: nowIso() });
+    reopenDatabaseAt(project, oldDir);
     throw err; // → errorHandler 500 INTERNAL_ERROR
   }
+  reopenDatabaseAt(project, targetDir);
 
  // 引用同步：当前项目路径指向新目录（config 内存同步为写盘值；会话按 id 不受影响）
   project.root = targetDir;

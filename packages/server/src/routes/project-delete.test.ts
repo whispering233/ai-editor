@@ -229,6 +229,22 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
+
+/**
+ * 建符号链接；**无权限**（Windows 非特权进程需 SeCreateSymbolicLinkPrivilege）返回 false，
+ * 让用例跳过而不是红——拿不到链接就没有可测的输入，Linux CI 照常覆盖。
+ */
+function trySymlink(target: string, path: string): boolean {
+  try {
+    symlinkSync(target, path);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EPERM" || code === "EACCES") return false;
+    throw err;
+  }
+}
+
 describe("POST /project/delete —— 无云状态", () => {
   it("未配置云盘 → 直接删目录且零云端请求（响应不带 pushed/remote）", async () => {
     const dir = await createBook("无云书");
@@ -504,8 +520,9 @@ describe("POST /project/delete —— 路径与入参校验", () => {
     expect(await errorCode(draftRes)).toBe("INVALID_PROJECT_PATH");
  // books/ 下的符号链接（realpath 不一致 → 拒绝，不跟随）
     const link = join(root, "books", "链接书");
-    symlinkSync(outside, link);
-    expect(await errorCode(await request("/api/v1/project/delete", { path: link }))).toBe("INVALID_PROJECT_PATH");
+    if (trySymlink(outside, link)) {
+      expect(await errorCode(await request("/api/v1/project/delete", { path: link }))).toBe("INVALID_PROJECT_PATH");
+    }
 
  // kind 与目录不一致（practice 文件放在 books/ 下）→ 400（目录约束按**该工作区的 kind**）
     const misplaced = join(root, "books", "错位练习区");
