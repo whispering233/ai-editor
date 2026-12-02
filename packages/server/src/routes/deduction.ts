@@ -30,6 +30,7 @@ import {
   type DeductionRoundRow,
   type DeductionSessionRow,
 } from "@whispering233/ai-editor-db";
+import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import type { DeductionAnchor, DeductionRound, DeductionSession } from "@whispering233/ai-editor-shared";
 import {
   deductionSelectReqSchema,
@@ -130,7 +131,7 @@ function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): vo
   const tree = readOutlineFile(project.root);
   if (anchor.kind === "volume") {
     const volume = findOutlineNode(tree, anchor.volume_id);
-    if (volume === undefined || volume.deleted === true) {
+    if (!isVisibleNode(volume)) {
       throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `边界起点卷不存在或已软删: ${anchor.volume_id}`);
     }
     if (volume.type !== "volume") {

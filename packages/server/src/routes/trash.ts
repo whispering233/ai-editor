@@ -8,6 +8,7 @@
 import { Hono } from "hono";
 import { cascadePurge, cascadeRestore, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
 import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
+import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
@@ -135,5 +136,5 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
 
 /** 判断节点是否已软删（purge 拦截校验用） */
 function isSoftDeleted(tree: OutlineFileTree, nodeId: string): boolean {
-  return findOutlineNode(tree, nodeId)?.deleted === true;
+  return !isVisibleNode(findOutlineNode(tree, nodeId));
 }

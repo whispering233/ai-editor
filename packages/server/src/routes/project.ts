@@ -19,6 +19,7 @@ import {
 import { Hono, type Context } from "hono";
 import { ZodError } from "zod";
 import { strToU8, zipSync } from "fflate";
+import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import type { ProjectFileConfig, ProjectListBook, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import {
   buildNovelChapterMarkdown,
@@ -730,7 +731,7 @@ projectRoutes.put("/config", async (c) => {
   if (current_position !== undefined && current_position !== null) {
     const tree = readOutlineFile(project.root);
     const node = findOutlineNode(tree, current_position);
-    if (node === undefined || node.deleted === true) {
+    if (!isVisibleNode(node)) {
       throw new HttpError(
         400,
         "OUTLINE_NODE_NOT_FOUND",
@@ -758,7 +759,7 @@ projectRoutes.put("/config", async (c) => {
     const visible = new Set(visibleChapters);
     for (const nodeId of deduction_nodes) {
       const node = findOutlineNode(tree, nodeId);
-      if (node === undefined || node.deleted === true) {
+      if (!isVisibleNode(node)) {
         throw new HttpError(
           400,
           "OUTLINE_NODE_NOT_FOUND",

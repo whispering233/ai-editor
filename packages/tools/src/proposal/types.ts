@@ -28,6 +28,7 @@
 
 import { getEntity } from "@whispering233/ai-editor-db";
 import { nowIso } from "@whispering233/ai-editor-db";
+import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import { generateRuntimeId } from "@whispering233/ai-editor-shared";
 import type { EntityRow, OutlineFileNode, OutlineNodeType, RelationRow } from "@whispering233/ai-editor-shared";
 import { findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
@@ -167,7 +168,7 @@ export function resolveEndpoint(
  */
 export function requireOutlineNode(ctx: ToolContext, nodeId: string): OutlineFileNode {
   const node = findOutlineNode(readOutlineFile(ctx.outlineDir), nodeId);
-  if (node === undefined || node.deleted === true) {
+  if (!isVisibleNode(node)) {
     throw new Error(`大纲节点不存在或已软删: ${nodeId}`);
   }
   return node;

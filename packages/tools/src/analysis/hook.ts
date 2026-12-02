@@ -19,6 +19,7 @@
 // signal：全量 hook 遍历为长任务候选，循环中检查（AbortedError）。
 
 import { findOutlineNode, getEntity, listEntities, listHooksWrittenUnresolved, listRelations, readOutlineFile } from "@whispering233/ai-editor-db";
+import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import { DEFAULT_HALF_LIFE, MAX_ENTITY_LIST_LIMIT, PAYOFF_TIMING } from "@whispering233/ai-editor-shared";
 import type { EntityRow, HookStatus, OutlineFileNode, RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
@@ -443,7 +444,7 @@ export interface HookOpportunity {
 export function runFindHookOpportunities(ctx: ToolContext, args: FindHookOpportunitiesArgs, signal?: AbortSignal): { opportunities: HookOpportunity[] } | null {
   const tree = readOutlineFile(ctx.outlineDir);
   const node = findOutlineNode(tree, args.outline_node_id);
-  if (node === undefined || node.deleted === true) return null;
+  if (!isVisibleNode(node)) return null;
   throwIfAborted(signal);
   if (node.type !== "chapter") {
     throw new Error(`埋设机会分析仅支持章节点（卷/场景无章级叙事特征）: ${args.outline_node_id}`);

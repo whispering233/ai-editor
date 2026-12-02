@@ -22,6 +22,7 @@ import {
   RelationError,
   updateRelationMetadata,
 } from "@whispering233/ai-editor-db";
+import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import { HOOK_RELATION_TYPES, normalizeRelationMetadata } from "@whispering233/ai-editor-shared";
 import {
   relationCreateReqSchema,
@@ -54,7 +55,7 @@ function assertHookRelationSourceChapter(project: ProjectContext, sourceType: st
     );
   }
   const node = findOutlineNode(readOutlineFile(project.root), sourceId);
-  if (node === undefined || node.deleted === true) return;
+  if (!isVisibleNode(node)) return;
   if (node.type !== "chapter") {
     throw new HttpError(400, "VALIDATION_ERROR", `伏笔锚点须为章（卷/场景不承载伏笔标记）: ${sourceId}`);
   }

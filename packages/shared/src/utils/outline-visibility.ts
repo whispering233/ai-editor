@@ -37,3 +37,15 @@ export function filterDeletedTree<T extends { children: readonly VisibleTreeNode
 ): T {
   return { ...tree, children: stripDeletedNodes(tree.children) } as T;
 }
+
+/**
+ * 节点可见性：**存在且未软删**（`undefined` / `null` / `deleted: true` 均不可见）。
+ *
+ * **不包含类型校验**：`node.type !== "chapter"` 这类判断在调用点还兼管判别联合的类型收窄，
+ * 收进谓词会丢收窄（后续访问 `children` / `title` 会退化成宽联合），故只折旧纯可见性部分。
+ */
+export function isVisibleNode<T extends { deleted?: boolean }>(
+  node: T | null | undefined,
+): node is T {
+  return node !== null && node !== undefined && node.deleted !== true;
+}

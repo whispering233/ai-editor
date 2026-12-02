@@ -9,7 +9,7 @@
 // 响应 names 键集 = 请求 ids 去重后全集（每个 id 必有条目，未命中 = null）
 import { Hono } from "hono";
 import { getEntity, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
-import { ENTITY_ID_PREFIX, ENTITY_TYPE_LABELS, OUTLINE_NODE_ID_PREFIX, OUTLINE_NODE_TYPE_LABELS } from "@whispering233/ai-editor-shared";
+import { isVisibleNode, ENTITY_ID_PREFIX, ENTITY_TYPE_LABELS, OUTLINE_NODE_ID_PREFIX, OUTLINE_NODE_TYPE_LABELS } from "@whispering233/ai-editor-shared";
 import { namesResolveReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
 import { parseJsonBody } from "../json-body.js";
@@ -39,7 +39,7 @@ function resolveOne(id: string, project: ProjectContext): { label: string; name:
     if (id.startsWith(prefix)) {
       const tree = readOutlineFile(project.root);
       const node = findOutlineNode(tree, id) as OutlineFileNode | undefined;
-      if (node === undefined || node.deleted === true) return null;
+      if (!isVisibleNode(node)) return null;
       return { label: OUTLINE_NODE_TYPE_LABELS[node.type], name: node.title };
     }
   }

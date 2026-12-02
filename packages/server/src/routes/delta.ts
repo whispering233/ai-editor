@@ -17,7 +17,7 @@
 import { Hono } from "hono";
 import { computeState, findOutlineNode, getEntity, insertDelta, listDeltasByNode, readOutlineFile } from "@whispering233/ai-editor-db";
 import type { DeltaChange, OutlineFileNode } from "@whispering233/ai-editor-shared";
-import { ENTITY_TYPES, mapRowToDelta } from "@whispering233/ai-editor-shared";
+import { isVisibleNode, ENTITY_TYPES, mapRowToDelta } from "@whispering233/ai-editor-shared";
 import { deltaComputeReqSchema, deltaCreateReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
@@ -37,7 +37,7 @@ export const deltaRoutes = new Hono();
 function assertOutlineNode(project: ProjectContext, nodeId: string): OutlineFileNode {
   const tree = readOutlineFile(project.root);
   const node = findOutlineNode(tree, nodeId);
-  if (node === undefined || node.deleted === true) {
+  if (!isVisibleNode(node)) {
     throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
   }
   return node;

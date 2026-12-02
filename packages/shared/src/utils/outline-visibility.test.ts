@@ -1,7 +1,7 @@
 // 大纲可见性单测（软删节点整棵子树过滤的唯一实现）
 // 覆盖：软删章 / 软删卷连带整棵子树 / 未删节点不复制 / 叶子原样 / 顺序保持 / 不改原树。
 import { describe, expect, it } from "vitest";
-import { filterDeletedTree, stripDeletedNodes } from "./outline-visibility.js";
+import { filterDeletedTree, isVisibleNode, stripDeletedNodes } from "./outline-visibility.js";
 
 const T0 = "2026-11-01T00:00:00Z";
 
@@ -66,5 +66,22 @@ describe("stripDeletedNodes / filterDeletedTree", () => {
   it("空数组 / 全软删 → 空数组", () => {
     expect(stripDeletedNodes([])).toEqual([]);
     expect(stripDeletedNodes([chapter("x", true)])).toEqual([]);
+  });
+});
+
+describe("isVisibleNode", () => {
+  it("undefined / null 不可见", () => {
+    expect(isVisibleNode(undefined)).toBe(false);
+    expect(isVisibleNode(null)).toBe(false);
+  });
+
+  it("deleted 缺省或 false 可见，deleted: true 不可见", () => {
+    expect(isVisibleNode({ id: "ch-1" })).toBe(true);
+    expect(isVisibleNode({ id: "ch-1", deleted: false })).toBe(true);
+    expect(isVisibleNode({ id: "ch-1", deleted: true })).toBe(false);
+  });
+
+  it("不校验 type（类型判定留给调用点的判别联合收窄）", () => {
+    expect(isVisibleNode({ id: "vol-1", type: "volume", deleted: false })).toBe(true);
   });
 });

@@ -21,6 +21,7 @@ import { Hono } from "hono";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
 import { executeProposal } from "@whispering233/ai-editor-tools";
 import type { Proposal, ProposalReference } from "@whispering233/ai-editor-tools";
+import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { findOutlineNode, getDeltaRow, getEntity, getRelation, readOutlineFile } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
@@ -76,7 +77,7 @@ function assertReferenceFresh(project: ProjectContext, tree: OutlineFileTree, re
     }
     case "outline_node": {
       const node = findOutlineNode(tree, ref.id);
-      if (node === undefined || node.deleted === true) {
+      if (!isVisibleNode(node)) {
         throwProposalStale(ref);
       }
  // 父容器引用只校验存在性（父节点版本戳会被同父下其他新增/移入推进）

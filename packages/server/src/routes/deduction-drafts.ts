@@ -45,7 +45,7 @@ import type {
   OutlineFileVolume,
   OutlineNode,
 } from "@whispering233/ai-editor-shared";
-import { generateId, numberVisibleOutline } from "@whispering233/ai-editor-shared";
+import { generateId, isVisibleNode, numberVisibleOutline } from "@whispering233/ai-editor-shared";
 import {
   deductionDraftCreateReqSchema,
   deductionDraftCreateResSchema,
@@ -276,7 +276,7 @@ function outlineChainTo(
   const nodes: DeductionInherited["nodes"] = [];
   for (const id of getOutlinePathIds(tree, chapterId).slice(1)) {
     const node = findOutlineNode(tree, id);
-    if (node === undefined || node.deleted === true) return null;
+    if (!isVisibleNode(node)) return null;
     if (node.type === "volume" || node.type === "chapter") {
       nodes.push({ id: node.id, title: node.title, type: node.type });
     }

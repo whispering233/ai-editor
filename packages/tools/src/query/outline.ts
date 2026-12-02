@@ -13,6 +13,7 @@
 // 千章全树扫描是 ms 级；阅读序与章号一律取 db deriveChapterOrder（**不再另写一套遍历**）
 
 import { deriveChapterOrder, findOutlineNode, getDocumentTextLengths, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
+import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import { mapOutlineFileToTree, OUTLINE_STATUS, stripDeletedNodes } from "@whispering233/ai-editor-shared";
 import type { OutlineFileChapter, OutlineFileTree, OutlineNode, OutlineStatus, OutlineTree } from "@whispering233/ai-editor-shared";
 import type { Db } from "@whispering233/ai-editor-db";
@@ -145,7 +146,7 @@ export function runGetOutlinePath(ctx: ToolContext, args: GetOutlinePathArgs): s
   for (const nodeId of path) {
     if (nodeId === "root") continue; // root 非节点，无软删概念
     const node = findOutlineNode(tree, nodeId);
-    if (node?.deleted === true) return null;
+    if (!isVisibleNode(node)) return null;
   }
   return path;
 }

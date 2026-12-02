@@ -19,7 +19,7 @@
 import { Hono } from "hono";
 import { addWritingChars, findOutlineNode, getDocument, getSnapshot, insertSnapshotIfDue, listSnapshots, readOutlineFile, trimSnapshots, upsertDocument } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
-import { blocksToPlainMd } from "@whispering233/ai-editor-shared";
+import { isVisibleNode, blocksToPlainMd } from "@whispering233/ai-editor-shared";
 import { manuscriptPutReqSchema, manuscriptRestoreReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { parseBlockContent } from "../block-content.js";
@@ -34,7 +34,7 @@ export const manuscriptRoutes = new Hono();
 /** 定位章节点：不存在/已软删 → 404；非章 → 400（正文章级口径，三层同宽） */
 function requireChapterNode(project: ProjectContext, nodeId: string): OutlineFileNode {
   const node = findOutlineNode(readOutlineFile(project.root), nodeId);
-  if (node === undefined || node.deleted === true) {
+  if (!isVisibleNode(node)) {
     throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
   }
   if (node.type !== "chapter") {
