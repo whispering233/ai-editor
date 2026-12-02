@@ -109,7 +109,7 @@
 - **项目上下文没有按请求中间件**：业务一律读 `getCurrentProject()` / `requireCurrentProject()` 单例（`c.set("project")` 那套已删，不要重新引入；服务端不再有 `projectMiddleware`）。
 - 单例与 `openProjectDatabase` 的唯一归属 = `src/project-context.ts`（**不是中间件**），来源校验 = `src/origin-check.ts`；覆盖类入口失败后的单例自愈唯一实现 = `project-context.ts` 的 `rethrowGuardingDanglingProject`（返回 `never`，调用点不可能吞错）。
 - 聊天聚焦上下文（注入文本纯函数）= `src/chat-context.ts`，**不要塞回路由文件**。
-- 响应自检（schema.parse 失败 → 500）唯一实现 = `middleware/error.ts` 的 `okParsed`，不要再手写 try/catch 包 `c.json(ok(schema.parse(…)))`。
+- 响应自检（schema.parse 失败 → 500）唯一实现 = `middleware/error.ts` 的 `okParsed`，不要再手写 try/catch 包 `c.json(ok(schema.parse(…)))`；守卫 = `packages/server/src/response-contract.test.ts`（禁路由层 `*ResSchema.parse/safeParse`，`okParsed` 内部与 `*.test.ts` 除外）。
 - API 路径前缀 = shared `API_BASE_PATH`（**不加 `: string` 注解**——会让 Hono 的 `MergePath` 推导退化）；`src/index.ts` 有源码守卫禁止再写字面量，`path.startsWith("/api/")` 是根前缀例外。
 
 ### 数值单源

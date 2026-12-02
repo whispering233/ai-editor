@@ -26,6 +26,7 @@ import {
   configFilePutResSchema,
   settingsLlmGetResSchema,
   settingsLlmPutReqSchema,
+  settingsLlmPutResSchema,
   settingsPiDirPutReqSchema,
   settingsPiDirResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
@@ -34,7 +35,7 @@ import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { hasActiveChat } from "../chat-runtime.js";
 import { parseJsonBody } from "../json-body.js";
 import { getCurrentProject } from "../project-context.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, okParsed } from "../middleware/error.js";
 import {
   DEFAULT_PI_AGENT_DIR,
   applyPiConfigChange,
@@ -70,7 +71,7 @@ settingsRoutes.get("/llm", async (c) => {
 
   const selection = await resolveActiveSelection(modelRuntime, settings);
 
-  const payload = settingsLlmGetResSchema.parse({
+  const payload = {
     // 未配置任何模型 → 空串（前端展示「未配置」引导）
     provider: selection?.provider ?? "",
     model: selection?.modelId ?? "",
@@ -93,8 +94,8 @@ settingsRoutes.get("/llm", async (c) => {
         })),
       };
     }),
-  });
-  return c.json(ok(payload));
+  };
+  return okParsed(c, settingsLlmGetResSchema, payload, "GET /settings/llm");
 });
 
 /**
@@ -251,7 +252,7 @@ settingsRoutes.put("/llm", async (c) => {
 
   if (thinking_level !== undefined) settings.setDefaultThinkingLevel(thinking_level);
 
-  return c.json(ok({ saved: true })); // settingsLlmPutResSchema 形状
+  return okParsed(c, settingsLlmPutResSchema, { saved: true }, "PUT /settings/llm");
 });
 
 // =============================================================================
@@ -269,7 +270,9 @@ function piDirPayload(): { dir: string; defaultDir: string } {
   return { dir: resolvePiAgentDir(), defaultDir: DEFAULT_PI_AGENT_DIR };
 }
 
-settingsRoutes.get("/pi/dir", (c) => c.json(ok(settingsPiDirResSchema.parse(piDirPayload()))));
+settingsRoutes.get("/pi/dir", (c) =>
+  okParsed(c, settingsPiDirResSchema, piDirPayload(), "GET /settings/pi/dir"),
+);
 
 // PUT /api/v1/settings/pi/dir —— 写 pi.json 并立即生效（在途对话拒绝：换目录会重建会话运行时）
 settingsRoutes.put("/pi/dir", async (c) => {
@@ -286,7 +289,7 @@ settingsRoutes.put("/pi/dir", async (c) => {
   }
   writeConfiguredAgentDir(dir);
   applyPiConfigChange(dir);
-  return c.json(ok(settingsPiDirResSchema.parse(piDirPayload())));
+  return okParsed(c, settingsPiDirResSchema, piDirPayload(), "PUT /settings/pi/dir");
 });
 
 /** `:name` 白名单校验（不在 shared 枚举内 → 400，绝不进入路径拼接） */
@@ -300,14 +303,11 @@ settingsRoutes.get("/config-file/:name", (c) => {
   const name = requireConfigFileName(c.req.param("name"));
   const path = configFilePath(name);
   const exists = existsSync(path);
-  return c.json(
-    ok(
-      configFileGetResSchema.parse({
-        name,
-        exists,
-        content: exists ? readFileSync(path, "utf8") : "",
-      }),
-    ),
+  return okParsed(
+    c,
+    configFileGetResSchema,
+    { name, exists, content: exists ? readFileSync(path, "utf8") : "" },
+    "GET /settings/config-file/:name",
   );
 });
 
@@ -331,5 +331,5 @@ settingsRoutes.put("/config-file/:name", async (c) => {
   mkdirSync(dirname(path), { recursive: true });
   writeTextAtomic(path, content); // 保用户缩进与注释（models.json 允许注释）
   applyPiConfigChange(); // 目录未变，但 pi 必须重新读文件（凭据 / 模型 / 参数）
-  return c.json(ok(configFilePutResSchema.parse({ saved: true })));
+  return okParsed(c, configFilePutResSchema, { saved: true }, "PUT /settings/config-file/:name");
 });

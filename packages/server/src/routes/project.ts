@@ -820,7 +820,7 @@ projectRoutes.get("/agents", (c) => {
   const content = fileContent ?? "";
   const exists = fileContent !== null; // 空文件（清空规则后保留）exists 仍为 true
   const updatedAt = agentsFileMtimeIso(project.root);
-  return c.json(ok(projectAgentsGetResSchema.parse({ content, exists, updatedAt })));
+  return okParsed(c, projectAgentsGetResSchema, { content, exists, updatedAt }, "GET /project/agents");
 });
 
 // PUT /api/v1/project/agents —— 写入项目规则文件 （设置页直接编辑文件内容）
@@ -837,7 +837,12 @@ projectRoutes.put("/agents", async (c) => {
   const data = await parseJsonBody(c, projectAgentsPutReqSchema);
   writeAgentsFile(project.root, data.content);
   const updatedAt = agentsFileMtimeIso(project.root);
-  return c.json(ok(projectAgentsPutResSchema.parse({ saved: true as const, updatedAt: updatedAt ?? nowIso() })));
+  return okParsed(
+    c,
+    projectAgentsPutResSchema,
+    { saved: true as const, updatedAt: updatedAt ?? nowIso() },
+    "PUT /project/agents",
+  );
 });
 
 // ============ 备份管理（B2.2，「备份管理」节） ============
