@@ -185,6 +185,77 @@ describe("createRelation", () => {
       "ENDPOINT_NOT_FOUND",
     );
   });
+
+  it("写入不变式 occurs_at 1:n：换时间点挂同一事件 → EVENT_ALREADY_MOUNTED（同三元组仍判重优先）", () => {
+    writeOutlineFile(dir, seedOutlineTree());
+    const tp1 = createEntity(db, { type: "timepoint", name: "子时" }).id;
+    const tp2 = createEntity(db, { type: "timepoint", name: "丑时" }).id;
+    const ev = createEntity(db, { type: "event", name: "入门" }).id;
+    createRelation(
+      db,
+      { sourceType: "timepoint", sourceId: tp1, targetType: "event", targetId: ev, relationType: "occurs_at" },
+      dir,
+    );
+ // 判重先行：同三元组重复是 RELATION_EXISTS，不是 1:n 冲突
+    expectRelationError(
+      () =>
+        createRelation(
+          db,
+          { sourceType: "timepoint", sourceId: tp1, targetType: "event", targetId: ev, relationType: "occurs_at" },
+          dir,
+        ),
+      "RELATION_EXISTS",
+    );
+ // 换时间点 → 1:n 拦截（不变式在 db 层，执行器直写同样受约束）
+    expectRelationError(
+      () =>
+        createRelation(
+          db,
+          { sourceType: "timepoint", sourceId: tp2, targetType: "event", targetId: ev, relationType: "occurs_at" },
+          dir,
+        ),
+      "EVENT_ALREADY_MOUNTED",
+    );
+  });
+
+  it("写入不变式 设定层级：自指与成环 → SETTING_CYCLE（其余 belongs_to 不受影响）", () => {
+    const a = createEntity(db, { type: "setting", name: "世界" }).id;
+    const b = createEntity(db, { type: "setting", name: "大陆" }).id;
+    const person = createEntity(db, { type: "character", name: "张三" }).id;
+    createRelation(
+      db,
+      { sourceType: "setting", sourceId: b, targetType: "setting", targetId: a, relationType: "belongs_to" },
+      dir,
+    );
+ // 自指
+    expectRelationError(
+      () =>
+        createRelation(
+          db,
+          { sourceType: "setting", sourceId: a, targetType: "setting", targetId: a, relationType: "belongs_to" },
+          dir,
+        ),
+      "SETTING_CYCLE",
+    );
+ // 成环：a 的子孙 b 已是 a 的上级链 ⇒ a→b 成环
+    expectRelationError(
+      () =>
+        createRelation(
+          db,
+          { sourceType: "setting", sourceId: a, targetType: "setting", targetId: b, relationType: "belongs_to" },
+          dir,
+        ),
+      "SETTING_CYCLE",
+    );
+ // 人物 → 设定 的 belongs_to 不属层级语义，照常可建
+    expect(() =>
+      createRelation(
+        db,
+        { sourceType: "character", sourceId: person, targetType: "setting", targetId: a, relationType: "belongs_to" },
+        dir,
+      ),
+    ).not.toThrow();
+  });
 });
 
 describe("listRelations depth=1（紧邻 + 可见性）", () => {

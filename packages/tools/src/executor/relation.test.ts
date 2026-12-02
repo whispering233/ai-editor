@@ -160,6 +160,41 @@ describe("add_relation", () => {
     ).toThrow(/源端须为章大纲节点/);
   });
 
+  it("写入不变式（执行器直写也绕不过）：第二个时间点挂同一事件 → 抛错（occurs_at 1:n）", () => {
+    writeOutlineFile(dir, seedOutlineTree());
+    const tp1 = createEntity(db, { type: "timepoint", name: "子时" });
+    const tp2 = createEntity(db, { type: "timepoint", name: "丑时" });
+    const ev = createEntity(db, { type: "event", name: "入门" });
+    const args = (timepointId: string) => ({
+      source_type: "timepoint",
+      source_id: timepointId,
+      target_type: "event",
+      target_id: ev.id,
+      relation_type: "occurs_at",
+    });
+    executeAddRelation(makeCtx(), makeProposal("propose_add_relation", args(tp1.id)));
+    expect(() => executeAddRelation(makeCtx(), makeProposal("propose_add_relation", args(tp2.id)))).toThrow(/已挂载/);
+  });
+
+  it("写入不变式（执行器直写也绕不过）：设定层级成环 → 抛错（SETTING_CYCLE）", () => {
+    const parent = createEntity(db, { type: "setting", name: "世界" });
+    const child = createEntity(db, { type: "setting", name: "大陆" });
+    const belong = (sourceId: string, targetId: string) => ({
+      source_type: "setting",
+      source_id: sourceId,
+      target_type: "setting",
+      target_id: targetId,
+      relation_type: "belongs_to",
+    });
+    executeAddRelation(makeCtx(), makeProposal("propose_add_relation", belong(child.id, parent.id)));
+    expect(() =>
+      executeAddRelation(makeCtx(), makeProposal("propose_add_relation", belong(parent.id, child.id))),
+    ).toThrow(/成环/);
+    expect(() =>
+      executeAddRelation(makeCtx(), makeProposal("propose_add_relation", belong(parent.id, parent.id))),
+    ).toThrow(/自己的上级/);
+  });
+
   it("重复三元组 → 抛错（RELATION_EXISTS，db 层判重；幂等只保证 hook 复合写）", () => {
     const a = createEntity(db, { type: "character", name: "甲" });
     const b = createEntity(db, { type: "character", name: "乙" });

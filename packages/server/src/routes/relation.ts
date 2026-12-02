@@ -13,17 +13,14 @@
 // DELETE 0 影响行 → 404 RELATION_NOT_FOUND
 import { Hono } from "hono";
 import {
-  assertEventSingleOccursAt,
   createRelation,
   deleteRelation,
-  eventOccursAt,
   findOutlineNode,
   listRelations,
   nowIso,
   readOutlineFile,
   RelationError,
   updateRelationMetadata,
-  wouldCreateSettingCycle,
 } from "@whispering233/ai-editor-db";
 import { HOOK_RELATION_TYPES, normalizeRelationMetadata } from "@whispering233/ai-editor-shared";
 import {
@@ -94,26 +91,8 @@ relationRoutes.post("/", async (c) => {
   }
   let row;
   try {
- // occurs_at 1:n 挂载校验（G2，一个事件至多挂一个时间点）。
- // **判重先行语义**：同三元组重复（事件已挂载同一时间点）→ 由 createRelation 判重返回
- // RELATION_EXISTS（与泛型创建语义一致）；事件已挂载**其他**时间点 → 1:n 约束拦截
- // （assertEventSingleOccursAt 抛 EVENT_ALREADY_MOUNTED → 409，跨组改挂载请走 move_to 复合端点）
-    if (source_type === "timepoint" && relation_type === "occurs_at" && target_type === "event") {
-      const mount = eventOccursAt(project.db, target_id);
-      if (mount !== null && mount.source_id !== source_id) {
-        assertEventSingleOccursAt(project.db, target_id); // 已挂载其他时间点 → 抛 EVENT_ALREADY_MOUNTED
-      }
-    }
- // 设定层级校验（2026-08）：belongs_to 且两端均为 setting（子 → 父）——
- // 禁自指 + 防环（新父的祖先链不得含该子设定）。其余 belongs_to（人物→设定）不受影响。
-    if (relation_type === "belongs_to" && source_type === "setting" && target_type === "setting") {
-      if (source_id === target_id) {
-        throw new HttpError(400, "VALIDATION_ERROR", "设定不能作为自己的上级");
-      }
-      if (wouldCreateSettingCycle(project.db, source_id, target_id)) {
-        throw new HttpError(400, "VALIDATION_ERROR", "设定层级不能成环（上级的祖先链包含该设定）");
-      }
-    }
+ // 两条写入不变式（occurs_at 1:n、设定层级防环）已下沉到 db.createRelation——
+ // REST 与 AI 执行器共用同一实现，不在此重复判定。
     row = createRelation(
       project.db,
       {
@@ -184,6 +163,8 @@ export function mapRelationError(err: unknown): never {
         throw new HttpError(409, "EVENT_ALREADY_MOUNTED", err.message);
       case "ENDPOINT_NOT_FOUND":
       case "INVALID_RELATION_TYPE":
+      // 设定层级自指/成环：建关系时由 db.createRelation 抛出（与 moveSetting 同一错误码）
+      case "SETTING_CYCLE":
         throw new HttpError(400, "VALIDATION_ERROR", err.message);
     }
   }

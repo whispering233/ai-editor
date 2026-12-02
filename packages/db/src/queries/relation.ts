@@ -22,7 +22,7 @@
 // 事务/纯 JS 逻辑（collectPaths/buildEndpointContext 的 outline 部分/防环）不变。
 
 import { findOutlineNode, readOutlineFile } from "../storage/outline.js";
-import { getEntity } from "./entity.js";
+import { assertEventSingleOccursAt, getEntity } from "./entity.js";
 import type { Db } from "../connection.js";
 import type { OutlineFileNode, OutlineFileTree, RelationQueryResult, RelationRecord, RelationRow } from "@whispering233/ai-editor-shared";
 import { generateId, relationTypeSyntaxError } from "@whispering233/ai-editor-shared";
@@ -324,10 +324,13 @@ export function getRelation(db: Db, id: string, outlineDir: string): RelationRow
  * - relation_type **语法校验**（卡片 8.2：自由字符串 = 预定义 17 类 ∪ 自定义类型；
  *   `trim` 非空 / ≤ 32 / 禁控制字符 —— 与 REST schema、client 预校验同一 shared 纯函数）
  * - **端点存在性**：实体端点查 entities（非软删）、大纲端点读 outline.json（存在且非软删）
+ * - **写入不变式（本层唯一实现）**：`occurs_at` 1:n（一个事件至多挂一个时间点）与
+ *   设定 `belongs_to` 自指/防环——REST 路由与 AI 执行器都经本函数落库，故不能只挂路由
  * - 时间戳应用层 ISO
  *
  * @param outlineDir 大纲端点校验读 outline.json
- * @throws RelationError RELATION_EXISTS / ENDPOINT_NOT_FOUND / INVALID_RELATION_TYPE
+ * @throws RelationError RELATION_EXISTS / ENDPOINT_NOT_FOUND / INVALID_RELATION_TYPE /
+ *   EVENT_ALREADY_MOUNTED / SETTING_CYCLE
  */
 export function createRelation(
   db: Db,
@@ -359,6 +362,28 @@ export function createRelation(
     .get();
   if (dup !== undefined) {
     throw new RelationError("RELATION_EXISTS", `关系已存在: ${input.sourceId} → ${input.targetId} (${input.relationType})`);
+  }
+
+  // 写入不变式（判重已先行：同三元组重复 → RELATION_EXISTS，此处只可能撞「别处已挂 / 成环」）。
+  // 放在 db 层而不是路由层：执行器（AI 提案确认）直写 db，绕不过去。
+  if (
+    input.sourceType === "timepoint" &&
+    input.relationType === "occurs_at" &&
+    input.targetType === "event"
+  ) {
+    assertEventSingleOccursAt(db, input.targetId);
+  }
+  if (
+    input.relationType === "belongs_to" &&
+    input.sourceType === "setting" &&
+    input.targetType === "setting"
+  ) {
+    if (input.sourceId === input.targetId) {
+      throw new RelationError("SETTING_CYCLE", "设定不能作为自己的上级");
+    }
+    if (wouldCreateSettingCycle(db, input.sourceId, input.targetId)) {
+      throw new RelationError("SETTING_CYCLE", "设定层级不能成环（上级的祖先链包含该设定）");
+    }
   }
   const now = nowIso();
  // 关系 id：id 约定未列 rel- 前缀（运行时对象为 prop_/call_/会话 id），

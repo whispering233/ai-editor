@@ -798,11 +798,6 @@
   - 为什么本轮没补：补 `.max()` 会把「原本 200 接受」变成 400，属对外行为变更（本轮口径 = 行为不变）。
   - 触发条件：下次动大纲入参校验时；最小修法 = zod 两侧各加 `.max(MAX_NODE_SUMMARY_CHARS)` + 同步 `docs/api/60-api-outline.md` 的字段范围 + 补一条 400 用例。
 
-- **关系写入不变式只挂在 HTTP 路由，执行器直写 db 可绕过（2026-12 审计核实）**
-  - 现状：`occurs_at` 1:n（事件至多挂一个时间点）与设定 `belongs_to` 自指/防环两条不变式只写在 `routes/relation.ts` 的创建分支；`db` 的 `createRelation` 两者都不校验，而 `tools/src/executor/relation.ts` 的 `add_relation` 直接调 `createRelation` ⇒ 确认一条 AI 提案即可造出多挂载事件或设定环，REST 侧不会再拦。
-  - 触发条件：AI 提案被用于建关系，且作者确认后未核对（即已处于风险中）；补卡前不要把两条判定再复制到第三处。
-  - 最小修法：把两条不变式下沉进 `createRelation`（`db` 已有 `eventOccursAt` / `wouldCreateSettingCycle` 可用），路由侧只保留「判重先行」语义；错误码沿用 `EVENT_ALREADY_MOUNTED` / `SETTING_CYCLE`，路由层映射不变。
-
 - **判定重复族（软件工程）**：软删可见谓词 / JSON 列防御解析 / 推演锚点解析 / 可见章遍历 / 「最新可解析备份」扫描
   - 现状：① 软删可见谓词 `node === undefined || node.deleted === true || node.type !== …` 铺在 12 个文件（`db/storage/outline.ts` 已有 `findOutlineNode`，缺 `findVisibleNode(tree,id,type?)`）；② JSON 列防御解析 6 份（`db/queries/{deduction,delta,entity,practice,relation}.ts`），`parseChanges` 与 `parseJsonArray` 逐字等价且兜底值不一致（`null` / `[]` / `{}`）；③ 推演「锚点 → 链」3 份（`chat-context.ts` / `routes/deduction.ts` / `routes/deduction-drafts.ts`）；④ 「遍历取可见章」4 份且软删口径各不相同（`analysis/chapters.ts` / `shared` 编号 / `tools/query/manuscript.ts` / `tools/analysis/utils.ts`）——章号错位高危面；⑤ 「扫目录取最新可解析备份」3 份（`backup.ts` 两处 + `cloud/sync.ts`）。
   - 触发条件：任一族出现第三次修改需求（同一条口径要改却没有单点）。
