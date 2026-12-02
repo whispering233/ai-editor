@@ -2,6 +2,8 @@
 //
 // 为什么需要它：全仓 `htmlFor` 曾为 0——标签写成 `<p>`，读屏与键盘拿不到「这个输入框叫什么」。
 // `id` 必填、且调用点必须给控件同一个值：`htmlFor` 没有落点就只是一个排版标签。
+// 唯一例外是**没有单一可关联输入**的复合控件（多行标签编辑器 / 多选组）——那时传 `id: null`，
+// 组件不写 `htmlFor`；「能不能关联」的判据单源 = `lib/entity-detail.ts` 的 `isLabelableFieldControl`。
 //
 // 几何与旧写法**逐像素一致**：容器不带 gap，`label` 自带 `mb-1` + **`block`**（旧 `<p>` 是块级元素；
 // `<label>` 默认 inline，inline 上的 `margin-bottom` 不产生间距 ⇐ 漏 `block` 会少 4px）。
@@ -17,8 +19,11 @@ import type { ReactNode } from "react";
 
 export interface FieldProps {
   label: ReactNode;
-  /** 控件的 id；调用点必须给控件同一个值 */
-  id: string;
+  /**
+   * 控件的 id；`null` = 该控件没有可关联的单一输入（多行标签编辑器 / 多选组等复合形态），
+   * 此时不写 `htmlFor`——标签只作视觉分组（判据单源 = `lib/entity-detail.ts` 的 `isLabelableFieldControl`）。
+   */
+  id: string | null;
   /** 只承载外边距（`mb-3` / `mt-2` …） */
   className?: string;
   children: ReactNode;
@@ -27,7 +32,7 @@ export interface FieldProps {
 export function Field({ label, id, className, children }: FieldProps) {
   return (
     <div className={className}>
-      <label htmlFor={id} className="mb-1 block text-sm font-medium text-foreground">
+      <label htmlFor={id ?? undefined} className="mb-1 block text-sm font-medium text-foreground">
         {label}
       </label>
       {children}

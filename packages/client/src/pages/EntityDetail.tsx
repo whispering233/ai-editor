@@ -15,6 +15,7 @@ import type { EntityType } from "@whispering233/ai-editor-shared";
 import { ConfirmDialog } from "../components/outline/dialogs";
 import { CreateRelationDialog } from "../components/entity/create-relation-dialog";
 import { TagsEditor } from "../components/ui/tags-editor";
+import { Field } from "../components/ui/field";
 import { ParentSettingSelect } from "../components/entity/parent-setting-select";
 import { TypeChip } from "../components/ui/tag-chip";
 import { RefChip } from "../components/ui/ref-chip";
@@ -42,6 +43,7 @@ import {
 import {
   detailFieldsForType,
   diffData,
+  fieldControlId,
   relationTypeLabel,
   settingHierarchyFromRelations,
   type DetailFieldConfig,
@@ -558,17 +560,20 @@ export default function EntityDetail({
           {/* 信息区：data 表单（按类型差异化渲染） */}
           <SectionCard title="基础信息">
             <div className="flex flex-col gap-3">
-              {fields.map((f) => (
-                <div key={f.key}>
-                  <p className="mb-1 text-sm font-medium text-foreground">{f.label}</p>
-                  <FormField
-                    field={f}
-                    value={form[f.key]}
-                    onChange={(v) => setField(f.key, v)}
-                    tagPool={entityType === "setting" ? tagPool : undefined}
-                  />
-                </div>
-              ))}
+              {fields.map((f) => {
+                const controlId = fieldControlId("entity-field", f);
+                return (
+                  <Field key={f.key} label={f.label} id={controlId}>
+                    <FormField
+                      field={f}
+                      value={form[f.key]}
+                      onChange={(v) => setField(f.key, v)}
+                      tagPool={entityType === "setting" ? tagPool : undefined}
+                      id={controlId ?? undefined}
+                    />
+                  </Field>
+                );
+              })}
               {/* custom_fields：响应 data 已有该键时显示（MVP 边界：无键时不可新增，见文件头注释） */}
               {"custom_fields" in detail.data && (
                 <div>
@@ -740,17 +745,21 @@ function FormField({
   value,
   onChange,
   tagPool,
+  id,
 }: {
   field: DetailFieldConfig;
   value: unknown;
   onChange: (v: unknown) => void;
   /** 规则标签建议池（J2：仅 setting.rules 使用；datalist 候选） */
   tagPool?: readonly string[];
+  /** 控件 id（标签由调用点的 `Field` 关联；无 label 落点的分支忽略它） */
+  id?: string;
 }) {
   switch (field.control) {
     case "textarea":
       return (
         <Input.TextArea
+          id={id}
           value={fieldValue({ [field.key]: value }, field.key)}
           onChange={(e) => onChange(e.target.value)}
           rows={3}
@@ -759,11 +768,14 @@ function FormField({
     case "number":
       return (
         <Input
+          id={id}
           type="number"
           value={fieldValue({ [field.key]: value }, field.key)}
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
         />
       );
+    // tags 分支**故意不接 id**：`TagsEditor` 是多行编辑器，单个 `htmlFor` 没有落点
+    //（调用点的 `Field` 因此传 `id: null`）
     case "tags":
       return (
         <TagsEditor
@@ -777,6 +789,7 @@ function FormField({
     case "select":
       return (
         <Select
+          id={id}
           className="w-full"
           value={fieldValue({ [field.key]: value }, field.key)}
           onChange={(v) => onChange(v)}
@@ -786,6 +799,7 @@ function FormField({
           }))}
         />
       );
+    // toggle / outline-node 是复合形态，不接 id（switch 与节点选择器共用一个 label 没有意义）
     case "toggle":
       return (
         <input
@@ -805,6 +819,7 @@ function FormField({
     default:
       return (
         <Input
+          id={id}
           value={fieldValue({ [field.key]: value }, field.key)}
           onChange={(e) => onChange(e.target.value)}
         />

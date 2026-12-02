@@ -58,7 +58,7 @@ import {
   type RelationSummaryItem,
   type WrittenUnresolvedHookItem,
 } from "../lib/api";
-import { detailFieldsForType, diffData, type DetailFieldConfig } from "../lib/entity-detail";
+import { detailFieldsForType, diffData, fieldControlId, type DetailFieldConfig } from "../lib/entity-detail";
 import { HOOK_STATUS_LABEL, HOOK_TIMING_LABEL } from "../lib/entity-list";
 import {
   anchorNodeForAbandon,
@@ -1076,17 +1076,20 @@ function HookDataFields({
 }) {
   return (
     <>
-      {fields.map((f) => (
-        <div key={f.key}>
-          <p className="mb-1 text-sm font-medium text-foreground">{f.label}</p>
-          <HookDataField
-            field={f}
-            value={data[f.key]}
-            nodeOptions={nodeOptions}
-            onValue={(v) => onChange({ ...data, [f.key]: v })}
-          />
-        </div>
-      ))}
+      {fields.map((f) => {
+        const controlId = fieldControlId("hook-field", f);
+        return (
+          <Field key={f.key} label={f.label} id={controlId}>
+            <HookDataField
+              field={f}
+              value={data[f.key]}
+              nodeOptions={nodeOptions}
+              onValue={(v) => onChange({ ...data, [f.key]: v })}
+              id={controlId ?? undefined}
+            />
+          </Field>
+        );
+      })}
     </>
   );
 }
@@ -1097,16 +1100,20 @@ function HookDataField({
   value,
   nodeOptions,
   onValue,
+  id,
 }: {
   field: DetailFieldConfig;
   value: unknown;
   nodeOptions: Array<{ id: string; label: string; depth: number }>;
   onValue: (v: unknown) => void;
+  /** 控件 id（标签由调用点的 `Field` 关联；toggle / outline-node 分支无单选输入，忽略它） */
+  id?: string;
 }) {
   switch (field.control) {
     case "textarea":
       return (
         <Input.TextArea
+          id={id}
           value={fieldValue({ [field.key]: value }, field.key)}
           onChange={(e) => onValue(e.target.value)}
           rows={2}
@@ -1115,6 +1122,7 @@ function HookDataField({
     case "number":
       return (
         <Input
+          id={id}
           type="number"
           value={fieldValue({ [field.key]: value }, field.key)}
           onChange={(e) => onValue(e.target.value === "" ? undefined : Number(e.target.value))}
@@ -1123,6 +1131,7 @@ function HookDataField({
     case "select":
       return (
         <Select
+          id={id}
           className="w-full"
           value={fieldValue({ [field.key]: value }, field.key)}
           onChange={(v) => onValue(v)}
@@ -1135,6 +1144,7 @@ function HookDataField({
           ]}
         />
       );
+    // toggle（原生 checkbox）/ outline-node（节点选择器）是复合形态，不接 id
     case "toggle":
       return (
         <input
@@ -1156,6 +1166,7 @@ function HookDataField({
       return (
         <>
           <Input
+            id={id}
             value={fieldValue({ [field.key]: value }, field.key)}
             onChange={(e) => onValue(e.target.value)}
             placeholder={

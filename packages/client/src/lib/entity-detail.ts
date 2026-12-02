@@ -19,6 +19,34 @@ export interface DetailFieldConfig {
   optionsLabels?: Record<string, string>;
 }
 
+/**
+ * 该控件能否接 `Field` 的 `id`（= `htmlFor` 有落点）。**只有单一输入控件**可以：
+ * `text` / `textarea` / `number` / `select` / `scene-select`。
+ * 其余是复合形态，一个标签对应不到单个控件：`tags`（多行编辑器，一行一个 id 会产生重复 id）、
+ * `checkbox-group`（多选）、`toggle`（开关）/ `outline-node`（节点选择器）——标签只作视觉分组。
+ *
+ * 放在这里而不是各页面：实体字段（`DetailFieldConfig`）与大纲字段（`NodeFieldConfig`）两套配置
+ * 共用同一份判据，页面不得另写一套。
+ */
+export function isLabelableFieldControl(control: string): boolean {
+  return (
+    control === "text" ||
+    control === "textarea" ||
+    control === "number" ||
+    control === "select" ||
+    control === "scene-select"
+  );
+}
+
+/**
+ * 字段控件的 DOM id（`<前缀>-<字段键>`）；不可关联的控件 → `null`（调用点原样交给 `Field` 的 `id`，
+ * 由 `Field` 自己决定写不写 `htmlFor`）。前缀由页面给（`character` / `entity` / `hook` / `outline`），
+ * 只保证**同页唯一**——跨页不共存。
+ */
+export function fieldControlId(prefix: string, field: { key: string; control: string }): string | null {
+  return isLabelableFieldControl(field.control) ? `${prefix}-${field.key}` : null;
+}
+
 /** 按类型的 data 字段配置（详情页表单渲染驱动；顺序 = 展示顺序） */
 export function detailFieldsForType(type: EntityType): DetailFieldConfig[] {
   switch (type) {

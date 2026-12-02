@@ -47,7 +47,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { SaveError } from "@/components/ui/save-error";
 import { Field } from "@/components/ui/field";
 import { ApiError, updateOutlineNode, type UpdateOutlineBody } from "../lib/api";
-import { diffData } from "../lib/entity-detail";
+import { diffData, fieldControlId } from "../lib/entity-detail";
 import {
   buildOutlineDetailPatch,
   chapterTagPool,
@@ -478,18 +478,21 @@ export default function OutlineDetail({
             {/* 结构化信息：data 字段表单（按层级渲染） */}
             <SectionCard title={`结构化信息（${TYPE_LABEL[node.type]}）`}>
               <div className="flex flex-col gap-3">
-                {fields.map((f) => (
-                  <div key={f.key}>
-                    <p className="mb-1 text-sm font-medium text-foreground">{f.label}</p>
-                    <FieldControl
-                      field={f}
-                      value={dataForm[f.key]}
-                      sceneOptions={sceneOptions}
-                      tagPool={tagPool}
-                      onChange={(v) => setDataField(f.key, v)}
-                    />
-                  </div>
-                ))}
+                {fields.map((f) => {
+                  const controlId = fieldControlId("outline-field", f);
+                  return (
+                    <Field key={f.key} label={f.label} id={controlId}>
+                      <FieldControl
+                        field={f}
+                        value={dataForm[f.key]}
+                        sceneOptions={sceneOptions}
+                        tagPool={tagPool}
+                        onChange={(v) => setDataField(f.key, v)}
+                        id={controlId ?? undefined}
+                      />
+                    </Field>
+                  );
+                })}
               </div>
               {saveError && <SaveError className="mt-3">{saveError}</SaveError>}
             </SectionCard>
@@ -561,6 +564,7 @@ function FieldControl({
   sceneOptions,
   tagPool,
   onChange,
+  id,
 }: {
   field: NodeFieldConfig;
   value: unknown;
@@ -569,12 +573,15 @@ function FieldControl({
   /** tags 用：候选标签（全书已用标签） */
   tagPool: string[];
   onChange: (v: unknown) => void;
+  /** 控件 id（标签由调用点的 `Field` 关联；tags / checkbox-group 复合形态忽略它） */
+  id?: string;
 }) {
   switch (field.control) {
     case "select": {
       const current = typeof value === "string" && value !== "" ? value : (field.defaultValue ?? "");
       return (
         <Select
+          id={id}
           className="w-full"
           value={current}
           onChange={(v) => onChange(v)}
@@ -585,6 +592,7 @@ function FieldControl({
         />
       );
     }
+    // tags / checkbox-group 是复合形态，不接 id：一个标签对应不到单个输入框
     case "tags":
       return (
         <TagsEditor
@@ -598,6 +606,7 @@ function FieldControl({
     case "textarea":
       return (
         <Input.TextArea
+          id={id}
           value={typeof value === "string" ? value : ""}
           onChange={(e) => onChange(e.target.value)}
           maxLength={field.maxLength}
@@ -631,6 +640,7 @@ function FieldControl({
       const stale = current !== "" && !sceneOptions.some((o) => o.id === current);
       return (
         <Select
+          id={id}
           value={current}
           onChange={(value) => onChange(value)}
           options={[

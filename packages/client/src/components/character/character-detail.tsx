@@ -59,7 +59,7 @@ import {
   type CharacterPositionState,
   type CharacterViewTab,
 } from "../../lib/character-detail";
-import { diffData, type DetailFieldConfig } from "../../lib/entity-detail";
+import { diffData, fieldControlId, type DetailFieldConfig } from "../../lib/entity-detail";
 import { entityListPath } from "../../lib/entity-paths";
 import { chapterNodeOptions, type FlatNodeOption } from "../../lib/outline-tree";
 import { useSaveShortcut } from "../../lib/save-shortcut";
@@ -67,6 +67,7 @@ import { useProjectStore } from "../../stores/project";
 import { useUiStore } from "../../stores/ui";
 import { cn } from "../../lib/utils";
 import { skeletonClass } from "../../lib/styles";
+import { Field } from "@/components/ui/field";
 import { FieldError } from "@/components/ui/field-error";
 import { SaveError } from "@/components/ui/save-error";
 
@@ -142,15 +143,19 @@ function FieldControl({
   field,
   value,
   onChange,
+  id,
 }: {
   field: DetailFieldConfig;
   value: unknown;
   onChange: (v: unknown) => void;
+  /** 控件 id（profile 网格里由 `ProfileRow` 的 label 关联；无 label 落点的分支忽略它） */
+  id?: string;
 }) {
   switch (field.control) {
     case "textarea":
       return (
         <Input.TextArea
+          id={id}
           value={fieldValue(value)}
           onChange={(e) => onChange(e.target.value)}
           rows={3}
@@ -159,11 +164,14 @@ function FieldControl({
     case "number":
       return (
         <Input
+          id={id}
           type="number"
           value={fieldValue(value)}
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
         />
       );
+    // tags 分支**故意不接 id**：`TagsEditor` 是多行编辑器（一行一个输入框），单个 `htmlFor`
+    // 对一个动态行数控件没有落点，硬塞只会指向第一行。调用点的 `Field` 因此传 `id: null`。
     case "tags":
       return (
         <TagsEditor
@@ -178,6 +186,7 @@ function FieldControl({
     case "select":
       return (
         <Select
+          id={id}
           className="w-full"
           allowClear
           placeholder="未分级"
@@ -190,7 +199,7 @@ function FieldControl({
         />
       );
     default:
-      return <Input value={fieldValue(value)} onChange={(e) => onChange(e.target.value)} />;
+      return <Input id={id} value={fieldValue(value)} onChange={(e) => onChange(e.target.value)} />;
   }
 }
 
@@ -298,19 +307,21 @@ export function CharacterFieldsForm({
       {fields.map((f) => {
         const error = fieldErrors?.[f.key] ?? null;
         const hint = fieldHints?.[f.key] ?? null;
+        // id 与页面同源（`character-field-<key>`）；不可关联的控件得到 null → label 不写 htmlFor
+        const controlId = fieldControlId("character-field", f);
         return (
-          <div key={f.key}>
-            <p className="mb-1 text-sm font-medium text-foreground">{f.label}</p>
+          <Field key={f.key} label={f.label} id={controlId}>
             <FieldControl
               field={f}
               value={values[f.key]}
               onChange={(v) => onChange(f.key, v)}
+              id={controlId ?? undefined}
             />
             {error !== null && <FieldError className="mt-1">{error}</FieldError>}
             {error === null && hint !== null && (
               <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
             )}
-          </div>
+          </Field>
         );
       })}
     </div>
