@@ -249,7 +249,7 @@ export function getOutline(options: { withMetadata?: boolean } = {}): Promise<Ou
   });
 }
 
-// ============ 大纲操作（S2.3；「大纲操作」L514-656，严格三层） ============
+// ============ 大纲操作（S2.3；契约 = docs/api/60-api-outline.md「大纲操作」，严格三层） ============
 
 /** 大纲节点类型（严格三层：volume → chapter → scene） */
 export type OutlineNodeType = "volume" | "chapter" | "scene";
@@ -486,7 +486,7 @@ export function restoreChapterSnapshot(
   });
 }
 
-// ============ 回收站（S2.3 大纲侧 + S4.4 实体侧补齐；「回收站」L660-736） ============
+// ============ 回收站（S2.3 大纲侧 + S4.4 实体侧补齐；契约 = docs/api/70-api-trash.md「回收站」） ============
 
 /** GET /api/v1/trash 响应（实体侧条目；type 为四类实体之一） */
 export interface TrashEntity {
@@ -554,7 +554,7 @@ export function purgeOutlineNode(nodeId: string): Promise<PurgeOutlineRes> {
   return apiFetch<PurgeOutlineRes>(`/trash/outline/${nodeId}`, { method: "DELETE" });
 }
 
-// ============ 实体 CRUD（S3.5；「实体 CRUD」L150-283，软删过滤） ============
+// ============ 实体 CRUD（S3.5；契约 = docs/api/30-api-entity.md「实体 CRUD」，软删过滤） ============
 
 /** GET /api/v1/entity/:type 查询参数（snake_case；q 模糊匹配 name，limit 缺省/上限 = `DEFAULT_ENTITY_LIST_LIMIT` / `MAX_ENTITY_LIST_LIMIT`；
  * tag = 标签包含筛选，setting 走 data.rules、event 走 data.tags；
@@ -708,7 +708,7 @@ export function moveEntityEventTo(id: string, body: MoveEventToBody): Promise<Mo
   return apiFetch<MoveEventRes>(`/entity/event/${id}/move_to`, { method: "POST", body });
 }
 
-// ============ 关系（S3.6；「关系」L300-391，物理删） ============
+// ============ 关系（S3.6；契约 = docs/api/40-api-relation.md「关系」，物理删） ============
 
 /** GET /api/v1/relation 列表项（联表填充的端点名称；depth=1 紧邻展示用） */
 export interface RelationSummaryItem {
@@ -808,7 +808,7 @@ export function updateRelationMeta(
   return apiFetch<UpdateRelationMetaRes>(`/relation/${id}`, { method: "PUT", body: { metadata } });
 }
 
-// ============ Delta（S5.4；「Delta 变更追踪」L395-510 + shared delta*Schema） ============
+// ============ Delta（S5.4；契约 = docs/api/50-api-delta.md「Delta 变更追踪」 + shared delta*Schema） ============
 
 /** GET /api/v1/delta/node/:nodeId 响应（按节点查该节点触发的全部 Delta） */
 export interface DeltaByNodeRes {
@@ -1091,7 +1091,7 @@ export async function importProjectZip(file: File, name: string): Promise<Import
   return apiFetch<ImportProjectRes>("/project/import", { method: "POST", body: form });
 }
 
-// ============ 备份管理（B2.4 + B2.6；「备份管理」L225-295） ============
+// ============ 备份管理（B2.4 + B2.6；契约 = docs/api/20-api-backup.md「备份、恢复、重命名」） ============
 
 // 备份条目响应形状单源 = shared `types/backup.ts` 的 `BackupEntry`（本文件不再手抄一份，只做再导出）
 export type { BackupEntry };
@@ -1255,7 +1255,7 @@ export function resolveNames(ids: string[]): Promise<ResolveNamesRes> {
   return apiFetch<ResolveNamesRes>("/names/resolve", { method: "POST", body: { ids } });
 }
 
-// ============ 会话（U3；「chat/sessions」L795-834，按项目隔离） ============
+// ============ 会话（U3；契约 = docs/api/80-api-chat.md「会话列表」，按项目隔离） ============
 
 /** GET /api/v1/chat/sessions 响应（{sessions: ChatSessionSummary[]}，按最后活动倒序、仅当前项目） */
 export interface ChatSessionListRes {
@@ -1326,7 +1326,7 @@ export function deleteChatSession(sessionId: string): Promise<DeleteChatSessionR
   });
 }
 
-// ============ 发送消息（U5；chatSendReqSchema，「POST /api/v1/chat」L742-793） ============
+// ============ 发送消息（U5；chatSendReqSchema，契约 = docs/api/80-api-chat.md「发送消息」） ============
 
 /**
  * POST /api/v1/chat 请求体（snake_case；message 必填，session_id 不传则创建新会话）。
@@ -1341,7 +1341,7 @@ export interface SendChatMessageBody {
   context?: FocusContext;
 }
 
-// ============ 提案确认/拒绝（S8.2；「提案确认」L848-888 + shared proposalConfirmResSchema/proposalRejectResSchema） ============
+// ============ 提案确认/拒绝（S8.2；契约 = docs/api/80-api-chat.md「提案确认」 + shared proposalConfirmResSchema/proposalRejectResSchema） ============
 
 /** POST /api/v1/proposal/:proposalId/confirm 响应（字段同 shared proposalConfirmResSchema） */
 export interface ConfirmProposalRes {

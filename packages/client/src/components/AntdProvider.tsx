@@ -106,7 +106,7 @@ const TABLE_GEOMETRY = { cellPaddingBlock: 8 };
 
 /** 输入框组件默认（T6：`components/ui/input.tsx` 删除后，其 `autoComplete="off"` 默认值上收至此）——
  * 禁浏览器表单历史建议（输入提示完全由 datalist 候选/代码控制，避免 Chrome 历史值幽灵提示）；
- * InputConfig / TextAreaConfig 均含 autoComplete（antd/es/config-provider/context.d.ts:206/209），
+ * InputConfig / TextAreaConfig 均含 autoComplete（antd 的 config-provider 上下文类型），
  * 显式传 autoComplete 的调用点仍可覆盖（antd/es/input/Input.js：`autoComplete: contextAutoComplete, ...rest`） */
 const INPUT_AUTOCOMPLETE = { autoComplete: "off" };
 
