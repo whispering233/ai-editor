@@ -22,7 +22,7 @@ import {
   updateOutlineNodeInfo,
 } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode, OutlineFileTree, OutlineNode, OutlineNodeType, OutlineTree } from "@whispering233/ai-editor-shared";
-import { mapOutlineFileToTree } from "@whispering233/ai-editor-shared";
+import { filterDeletedTree, mapOutlineFileToTree } from "@whispering233/ai-editor-shared";
 import { nowIso } from "@whispering233/ai-editor-db";
 import {
   outlineCreateReqSchema,
@@ -48,20 +48,6 @@ function validateNodeData(type: Exclude<OutlineNodeType, "root">, data: Record<s
   if (!check.success) {
     throw check.error;
   }
-}
-
-/** 递归过滤软删节点（常规查询默认过滤；deleted 节点整棵子树丢弃） */
-function filterDeletedTree(tree: OutlineFileTree): OutlineFileTree {
-  const filterNodes = (nodes: readonly OutlineFileNode[]): OutlineFileNode[] =>
-    nodes
-      .filter((n) => n.deleted !== true)
-      .map((n) => {
-        const kids = (n as { children?: OutlineFileNode[] }).children;
-        return (kids === undefined ? { ...n } : { ...n, children: filterNodes(kids) }) as OutlineFileNode;
-      });
- // 递归产物为宽 OutlineFileNode[]，结构上满足严格三层（输入树合法 ⇒ 过滤后仍合法），
- // 此处断言收窄回 OutlineFileTree（storage 形态判别联合的已知递归映射限制）
-  return { ...tree, children: filterNodes(tree.children) } as OutlineFileTree;
 }
 
 /**

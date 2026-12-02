@@ -8,10 +8,10 @@
 // 每次请求现算：不落库、不缓存、不建派生列（实测 157 万字 / 1000 章 ≈ 264ms）。
 import { Hono } from "hono";
 import { listDocumentTexts, listEntityNames, readOutlineFile } from "@whispering233/ai-editor-db";
+import { orderVisibleChapters } from "@whispering233/ai-editor-shared";
 import type { EntityType } from "@whispering233/ai-editor-shared";
 import { textAnalysisReqSchema, textAnalysisResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { analyzeChapterTexts } from "../analysis/aggregate.js";
-import { visibleChapterIds } from "../analysis/chapters.js";
 import { buildEntityDictionary } from "../analysis/dictionary.js";
 import { resolveAnalysisOptions } from "../analysis/options.js";
 import { parseJsonBody } from "../json-body.js";
@@ -30,7 +30,7 @@ analysisRoutes.post("/text", async (c) => {
   // 越界 / 多余键 / 旧 camelCase 键名 → ZodError → 400 VALIDATION_ERROR（服务端只校验不夹逼）
   const body = await parseJsonBody(c, textAnalysisReqSchema, { emptyAs: "object" });
 
-  const visibleChapterIdsSet = new Set(visibleChapterIds(readOutlineFile(project.root)));
+  const visibleChapterIdsSet = new Set(orderVisibleChapters(readOutlineFile(project.root)));
   // 章范围与正文取交：document_records 无 deleted_at，软删章的行仍在表里；空正文章不计入 chapters / chars
   const texts = listDocumentTexts(project.db, "chapter")
     .filter((row) => visibleChapterIdsSet.has(row.ownerId))

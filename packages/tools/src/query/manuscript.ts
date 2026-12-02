@@ -13,6 +13,7 @@
 // - **只读**：工具面不存在任何正文/文档写工具（结构性保证，非提示词约束）
 
 import { deriveChapterOrder, getChapterNumber, getDocument, getDocumentTexts, readOutlineFile, searchChapterIds } from "@whispering233/ai-editor-db";
+import { stripDeletedNodes } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { requireChapterNode } from "../proposal/types.js";
 import type { GetChapterTextArgs, SearchManuscriptArgs } from "../schemas/index.js";
@@ -127,12 +128,12 @@ export interface SearchManuscriptResult {
  * 标题与可见性取自同一棵大纲树（软删卷下的章整批不可见，防手改 outline.json 的脏数据）。 */
 function visibleChaptersInReadingOrder(dir: string): Array<{ id: string; title: string; chapterNumber: number }> {
   const chapterNumbers = new Map(deriveChapterOrder(dir).map((entry) => [entry.chapterId, entry.chapterNumber]));
-  const chapters = readOutlineFile(dir).children.flatMap((child) =>
-    child.type === "chapter" ? [child] : child.deleted === true ? [] : (child.children ?? []),
+ // 可见性用 shared 同一实现（软删节点整棵子树丢弃，不只手写「跳过这一层」）
+  const chapters = stripDeletedNodes(readOutlineFile(dir).children).flatMap((child) =>
+    child.type === "chapter" ? [child] : (child.children ?? []),
   );
   const out: Array<{ id: string; title: string; chapterNumber: number }> = [];
   for (const chapter of chapters) {
-    if (chapter.deleted === true) continue;
     const chapterNumber = chapterNumbers.get(chapter.id);
     if (chapterNumber === undefined) continue; // 脏数据防御：章不在章序表里 → 无阅读序位置
     out.push({ id: chapter.id, title: chapter.title, chapterNumber });

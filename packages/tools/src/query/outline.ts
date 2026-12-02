@@ -13,27 +13,11 @@
 // 千章全树扫描是 ms 级；阅读序与章号一律取 db deriveChapterOrder（**不再另写一套遍历**）
 
 import { deriveChapterOrder, findOutlineNode, getDocumentTextLengths, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
-import { mapOutlineFileToTree, OUTLINE_STATUS } from "@whispering233/ai-editor-shared";
-import type { OutlineFileChapter, OutlineFileNode, OutlineFileTree, OutlineNode, OutlineStatus, OutlineTree } from "@whispering233/ai-editor-shared";
+import { mapOutlineFileToTree, OUTLINE_STATUS, stripDeletedNodes } from "@whispering233/ai-editor-shared";
+import type { OutlineFileChapter, OutlineFileTree, OutlineNode, OutlineStatus, OutlineTree } from "@whispering233/ai-editor-shared";
 import type { Db } from "@whispering233/ai-editor-db";
 import type { ToolContext } from "../context.js";
 import type { GetOutlineArgs, GetOutlinePathArgs, SearchOutlineArgs } from "../schemas/index.js";
-
-/**
- * 递归剔除软删节点：deleted === true 的节点整棵不可见——
- * 级联软删保证其子树已一并软删，但防御性仍剔除整棵子树
- * （手改 outline.json 可能产生不一致，查询层不因脏数据暴露回收站对象）。
- * 泛型 T 保持调用处的节点联合类型（root 层 volume|chapter，递归层逐级收窄）。
- */
-function stripDeletedNodes<T extends OutlineFileNode>(nodes: readonly T[]): T[] {
-  const out: T[] = [];
-  for (const node of nodes) {
-    if (node.deleted === true) continue;
-    const children = (node as { children?: readonly OutlineFileNode[] }).children;
-    out.push(children === undefined ? node : ({ ...node, children: stripDeletedNodes(children) } as T));
-  }
-  return out;
-}
 
 /** get_outline 层数（从树根算：1 = 卷，2 = 卷 + 章，3 = 卷 + 章 + 场景） */
 export type OutlineDepth = 1 | 2 | 3;
