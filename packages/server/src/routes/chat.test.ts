@@ -83,9 +83,11 @@ import {
 } from "../project-context.js";
 import { originCheckMiddleware } from "../origin-check.js";
 import { createChatRoutes } from "./chat.js";
+import { settingsRoutes } from "./settings.js";
 import { buildFocusText, FOCUS_CHAPTER_EXCERPT_CHARS } from "../chat-context.js";
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";
+import { readPromptOverrides } from "../prompts-config.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" };
 
@@ -191,11 +193,13 @@ async function createFauxEnv(options: { tokensPerSecond?: number } = {}): Promis
 
   const requests: TranscriptContext[] = [];
   // 与生产 defaultRuntimeFactory 同款：项目 sessions/ + 真实 SessionManager（续聊打开既有文件）
+  // + **内核提示词覆盖**（每次装配读一次；HOME 已沙箱化 ⇒ 未写文件时 = 全内置）
   const factory: RuntimeFactory = ({ target, sessionFile }) =>
     createProjectRuntime({
       projectRoot: target.root,
       kind: target.kind,
       toolContext: { db: target.db, outlineDir: target.root, projectId: target.projectId },
+      promptOverrides: readPromptOverrides(),
       modelRuntime,
       model,
       sessionManager: openProjectSessionManager(target.root, sessionFile),
@@ -2113,5 +2117,51 @@ describe("剧情推演生成接线（context.deduction）", () => {
     expect(assembly.toolNames).not.toContain("submit_deduction_round");
     expect(assembly.toolNames.some((name) => name.startsWith("propose_"))).toBe(true);
     expect(getCurrentSystemPrompt(env.requests[0]!.messages)).toContain("创作顾问");
+  });
+});
+
+// ============ 内核提示词覆盖（DEBUG 批 T04） ============
+//
+// 契约：docs/design/20-context.md §1.1（覆盖只改 system prompt 文本；保存后释放运行时，下一轮生效）。
+// 这条端到端用例是「sections 补丁在**同一会话**里生效」的唯一实证点：
+// 若 pi 不把补丁落进会话文件，第二轮请求的 system prompt 会仍是内置文本——此时按 T04 卡片的降级口径
+// 改成「新会话生效」并改调试页文案，**不要**让文档继续承诺「下一轮生效」。
+describe("内核提示词覆盖", () => {
+  it("同一会话：PUT 后下一轮请求的 system prompt = 覆盖文本（整份替换，不是追加）", async () => {
+    openProject();
+    const env = await createFauxEnv();
+    const app = new Hono();
+    app.onError(errorHandler());
+    app.use("*", originCheckMiddleware());
+    app.route("/api/v1/chat", createChatRoutes({ runtimeFactory: env.factory }));
+    app.route("/api/v1/settings", settingsRoutes);
+
+    scripted(env, [() => fauxAssistantMessage("第一轮")]);
+    const first = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "第一轮" })));
+    const sessionId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
+
+    const builtinPrompt = getCurrentSystemPrompt(env.requests[0]!.messages);
+    expect(builtinPrompt).toContain("创作顾问"); // 内置小说版
+    expect(builtinPrompt).not.toContain("OVERRIDE_PROMPT_TOKEN");
+
+    // 覆盖经**端点**写入（无在途对话 ⇒ 200；写后释放运行时）
+    const put = await app.request("/api/v1/settings/prompts", {
+      method: "PUT",
+      headers: { ...HOST_HEADERS, "content-type": "application/json" },
+      body: JSON.stringify({ enabled: true, prompts: { novel: "OVERRIDE_PROMPT_TOKEN 自定义小说提示词" } }),
+    });
+    expect(put.status).toBe(200);
+
+    scripted(env, [() => fauxAssistantMessage("第二轮")]);
+    await readSseFrames(
+      await app.request("/api/v1/chat", postChat({ message: "第二轮", session_id: sessionId })),
+    );
+
+    const second = env.requests.at(-1)!;
+    const prompt = getCurrentSystemPrompt(second.messages);
+    expect(prompt).toContain("OVERRIDE_PROMPT_TOKEN");
+    expect(prompt).not.toContain("创作顾问"); // 整份替换（不拼接内置）
+    // 其余段不受影响（覆盖只换 preamble；本项目没写 AGENTS.md ⇒ 没有 project_context 段）
+    expect(prompt).toContain("<cwd>");
   });
 });

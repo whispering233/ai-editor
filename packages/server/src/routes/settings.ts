@@ -29,10 +29,15 @@ import {
   settingsLlmPutResSchema,
   settingsPiDirPutReqSchema,
   settingsPiDirResSchema,
+  settingsPromptsPutReqSchema,
+  settingsPromptsResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
 import { writeTextAtomic } from "@whispering233/ai-editor-db";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
-import { hasActiveChat } from "../chat-runtime.js";
+import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
+import { MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
+import { disposeProjectRuntime, hasActiveChat } from "../chat-runtime.js";
+import { readPromptsConfig, writePromptsConfig } from "../prompts-config.js";
 import { parseJsonBody } from "../json-body.js";
 import { getCurrentProject } from "../project-context.js";
 import { HttpError, okParsed } from "../middleware/error.js";
@@ -290,6 +295,48 @@ settingsRoutes.put("/pi/dir", async (c) => {
   writeConfiguredAgentDir(dir);
   applyPiConfigChange(dir);
   return okParsed(c, settingsPiDirResSchema, piDirPayload(), "PUT /settings/pi/dir");
+});
+
+/**
+ * `GET/PUT /settings/prompts` 的响应载荷（两处同形：写后回读，前端据此更新来源徽标）。
+ * `builtin` 只能由服务端下发（客户端拿不到 agent 包），`maxChars` 与 zod 校验同值（数值单源）。
+ */
+function promptsPayload() {
+  const state = readPromptsConfig();
+  return {
+    enabled: state.enabled,
+    fileStatus: state.fileStatus,
+    ...(state.error === undefined ? {} : { error: state.error }),
+    maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+    builtin: BUILTIN_PROMPTS,
+    prompts: state.prompts,
+  };
+}
+
+// GET /api/v1/settings/prompts —— 三份内核提示词的内置原文 + 当前覆盖（无需打开项目）
+settingsRoutes.get("/prompts", (c) => {
+  return okParsed(c, settingsPromptsResSchema, promptsPayload(), "GET /settings/prompts");
+});
+
+// PUT /api/v1/settings/prompts —— 整份写入覆盖文件并立即生效（下一轮装配重读）
+settingsRoutes.put("/prompts", async (c) => {
+  // 空 body / 非法 JSON / 未知键 / 超限 → 400 VALIDATION_ERROR（zod 在解析层拦）
+  const data = await parseJsonBody(c, settingsPromptsPutReqSchema);
+  const project = getCurrentProject();
+  if (project !== null && hasActiveChat(project.root)) {
+    throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再改提示词");
+  }
+  try {
+    writePromptsConfig({ enabled: data.enabled, prompts: data.prompts });
+  } catch (err) {
+    // normalizePrompts 的上限兜底（zod 已拦一次；这里防「绕过路由直接调」的错误外泄成 500）
+    if (err instanceof RangeError) throw new HttpError(400, "VALIDATION_ERROR", err.message);
+    throw err;
+  }
+  // 释放当前项目运行时：下一轮对话重建时重读覆盖（会话里的旧提示词由 pi 的 sections 补丁替换）。
+  // 注意这是**有意**的连带效果：在途流已被上面的 409 挡住，未确认提案随运行时释放一起作废。
+  disposeProjectRuntime();
+  return okParsed(c, settingsPromptsResSchema, promptsPayload(), "PUT /settings/prompts");
 });
 
 /** `:name` 白名单校验（不在 shared 枚举内 → 400，绝不进入路径拼接） */

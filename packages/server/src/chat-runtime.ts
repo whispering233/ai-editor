@@ -22,6 +22,7 @@ import type { Db } from "@whispering233/ai-editor-db";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import type { DeductionToolContext } from "@whispering233/ai-editor-tools";
 import { applyActiveSettings, getModelRuntime, getSettingsManager } from "./model-runtime.js";
+import { readPromptOverrides } from "./prompts-config.js";
 import { createDeepSeekWebSearch } from "./web-search.js";
 import { createDeepSeekFetch } from "./fetch.js";
 
@@ -71,6 +72,9 @@ export const defaultRuntimeFactory: RuntimeFactory = async ({ target, sessionFil
       ...(deduction === undefined ? {} : { deduction }),
     },
     ...(useDeductionSessionsDir ? {} : { sessionManager: openProjectSessionManager(target.root, sessionFile) }),
+    // 内核提示词覆盖：**每次装配读一次**（装配后到释放前恒定；改文件由 PUT 端点释放运行时触发重建）。
+    // 推演每轮重新装配，但读到的是同一份稳定文件 ⇒ 前缀仍逐字节稳定（20-context.md §1.1）。
+    promptOverrides: readPromptOverrides(),
     modelRuntime: await getModelRuntime(),
     settingsManager: getSettingsManager(),
   };

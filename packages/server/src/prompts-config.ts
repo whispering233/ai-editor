@@ -16,10 +16,15 @@ import { dirname, join } from "node:path";
 import { writeJsonAtomic } from "@whispering233/ai-editor-db";
 import { BUILTIN_PROMPTS, type PromptOverrides } from "@whispering233/ai-editor-agent";
 import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "@whispering233/ai-editor-shared";
-import { PI_HOME_DIR } from "./pi-agent-dir.js";
+import { piHomeDir } from "./pi-agent-dir.js";
 
-/** 覆盖文件的绝对路径（本机级；与 `pi.json` / `search.json` 同目录） */
-export const PROMPTS_CONFIG_PATH = join(PI_HOME_DIR, "prompts.json");
+/**
+ * 覆盖文件的绝对路径（本机级；与 `pi.json` / `search.json` 同目录）。
+ * **调用时求值**（`piHomeDir()`）：路由级测试用 HOME 沙箱即可隔离，不碰真实家目录。
+ */
+export function promptsConfigPath(): string {
+  return join(piHomeDir(), "prompts.json");
+}
 
 /** 文件格式版本（读数不等于它 → 整份忽略，前向安全） */
 const PROMPTS_FILE_VERSION = 1;
@@ -52,7 +57,7 @@ function ignoredState(fileStatus: PromptsFileStatus, error?: string): PromptsCon
  * 读取并解析覆盖文件（**宽容**：任何结构问题都整份忽略，不抛错）。
  * `prompts` 只收真正生效的项：空串 / 全空白视为未覆盖；未知键忽略（前向兼容）。
  */
-export function readPromptsConfig(path: string = PROMPTS_CONFIG_PATH): PromptsConfigState {
+export function readPromptsConfig(path: string = promptsConfigPath()): PromptsConfigState {
   if (!existsSync(path)) return ignoredState("missing");
 
   let raw: string;
@@ -122,7 +127,7 @@ export function normalizePrompts(input: PromptsConfigInput): PromptsConfigInput 
  * 与 `pi.json` 的「读整份只改本键」不同——`prompts.json` 是本仓自有 schema，没有他方写入者，
  * 未知键在写侧丢弃（见 `20-context.md` §1.1）。
  */
-export function writePromptsConfig(input: PromptsConfigInput, path: string = PROMPTS_CONFIG_PATH): PromptsConfigState {
+export function writePromptsConfig(input: PromptsConfigInput, path: string = promptsConfigPath()): PromptsConfigState {
   const normalized = normalizePrompts(input);
   const payload = { version: PROMPTS_FILE_VERSION, enabled: normalized.enabled, prompts: normalized.prompts };
   mkdirSync(dirname(path), { recursive: true });
@@ -131,7 +136,7 @@ export function writePromptsConfig(input: PromptsConfigInput, path: string = PRO
 }
 
 /** 装配用覆盖：`enabled = false` 或整份无效 → 空覆盖（全用内置） */
-export function readPromptOverrides(path: string = PROMPTS_CONFIG_PATH): PromptOverrides {
+export function readPromptOverrides(path: string = promptsConfigPath()): PromptOverrides {
   const state = readPromptsConfig(path);
   return state.enabled ? state.prompts : {};
 }

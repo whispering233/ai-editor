@@ -12,7 +12,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { errorHandler } from "../middleware/error.js";
 import { resetModelRuntime } from "../model-runtime.js";
+import { beginActiveChat } from "../chat-runtime.js";
+import { closeProject, initProject, setCurrentProject } from "../project-context.js";
 import { settingsRoutes } from "./settings.js";
+import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
+import { MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" }; // 来源校验 host 白名单
 const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
@@ -392,5 +396,124 @@ describe("PUT /api/v1/settings/llm（入参校验）", () => {
     expect((await put({ api_key: { provider: "deepseek" } })).status).toBe(400);
     expect((await put({ thinking_level: "bogus" })).status).toBe(400);
     expect((await put({ model: 42 })).status).toBe(400);
+  });
+});
+
+// ============ 提示词覆盖（GET/PUT /settings/prompts，DEBUG 批 T04） ============
+//
+// 契约：docs/api/90-api-settings.md「GET/PUT /api/v1/settings/prompts」、
+// docs/design/20-context.md §1.1（宽容读 / 归一写 / 无需项目 / 在途 409）。
+// 路径在请求时求值（`piHomeDir()`），HOME 沙箱即隔离——不碰真实 ~/.ai-editor/prompts.json。
+
+function promptsFilePath(): string {
+  return join(homeDir, ".ai-editor", "prompts.json");
+}
+
+interface PromptsData {
+  enabled: boolean;
+  fileStatus: "ok" | "missing" | "invalid";
+  error?: string;
+  maxChars: number;
+  builtin: Record<string, string>;
+  prompts: Record<string, string>;
+}
+
+async function getPrompts(): Promise<PromptsData> {
+  const res = await buildApp().request("/api/v1/settings/prompts", { headers: HOST_HEADERS });
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { data: PromptsData };
+  return body.data;
+}
+
+async function putPrompts(body: unknown): Promise<{ status: number; data?: PromptsData; code?: string }> {
+  const res = await buildApp().request("/api/v1/settings/prompts", {
+    method: "PUT",
+    headers: JSON_HEADERS,
+    body: JSON.stringify(body),
+  });
+  const json = (await res.json()) as { data?: PromptsData; error?: { code: string } };
+  return { status: res.status, data: json.data, code: json.error?.code };
+}
+
+describe("提示词覆盖端点", () => {
+  it("无需打开项目：文件缺失 → missing + 三份内置原文 + 上限下发", async () => {
+    expect(existsSync(promptsFilePath())).toBe(false);
+    const data = await getPrompts();
+    expect(data.fileStatus).toBe("missing");
+    expect(data.enabled).toBe(true);
+    expect(data.prompts).toEqual({});
+    expect(Object.keys(data.builtin).sort()).toEqual(["deduction", "novel", "practice"]);
+    expect(data.builtin.novel).toBe(BUILTIN_PROMPTS.novel); // 内置原文只由服务端下发
+    expect(data.maxChars).toBe(MAX_PROMPT_OVERRIDE_CHARS);
+  });
+
+  it("写入即落盘（version + enabled + prompts），响应回读覆盖项", async () => {
+    const { status, data } = await putPrompts({ enabled: true, prompts: { novel: "  自定义小说  " } });
+    expect(status).toBe(200);
+    expect(data!.prompts).toEqual({ novel: "自定义小说" }); // 写侧 trim
+    expect(JSON.parse(readFileSync(promptsFilePath(), "utf8"))).toEqual({
+      version: 1,
+      enabled: true,
+      prompts: { novel: "自定义小说" },
+    });
+    expect((await getPrompts()).prompts).toEqual({ novel: "自定义小说" });
+  });
+
+  it("归一：与内置逐字相同 / 全空白的项不写（不留「假自定义」快照）", async () => {
+    const { status, data } = await putPrompts({
+      enabled: true,
+      prompts: { novel: `  ${BUILTIN_PROMPTS.novel}  `, practice: "   " },
+    });
+    expect(status).toBe(200);
+    expect(data!.prompts).toEqual({});
+    expect(JSON.parse(readFileSync(promptsFilePath(), "utf8")).prompts).toEqual({});
+  });
+
+  it("enabled:false 保留文本但装配口径忽略（响应仍回文本，供调试页显示与恢复）", async () => {
+    const { data } = await putPrompts({ enabled: false, prompts: { novel: "关掉也要留着" } });
+    expect(data!.enabled).toBe(false);
+    expect(data!.prompts).toEqual({ novel: "关掉也要留着" });
+  });
+
+  it("超限 / 未知键 → 400 VALIDATION_ERROR，且不落盘", async () => {
+    const over = await putPrompts({
+      enabled: true,
+      prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS + 1) },
+    });
+    expect(over.status).toBe(400);
+    expect(over.code).toBe("VALIDATION_ERROR");
+    const unknown = await putPrompts({ enabled: true, prompts: { novel: "x", nope: "y" } });
+    expect(unknown.status).toBe(400);
+    expect(existsSync(promptsFilePath())).toBe(false);
+  });
+
+  it("坏文件 → GET 报 invalid（整份忽略），保存即整份覆写修复", async () => {
+    mkdirSync(join(homeDir, ".ai-editor"), { recursive: true });
+    writeFileSync(promptsFilePath(), "{ 不是 JSON", "utf8");
+    const broken = await getPrompts();
+    expect(broken.fileStatus).toBe("invalid");
+    expect(broken.error).toBeTruthy();
+    expect(broken.prompts).toEqual({});
+
+    const fixed = await putPrompts({ enabled: true, prompts: { practice: "修好了" } });
+    expect(fixed.status).toBe(200);
+    expect(fixed.data!.fileStatus).toBe("ok");
+  });
+
+  it("有在途对话 → 409 CHAT_BUSY（释放运行时会中止在途流）", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ai-editor-prompts-busy-"));
+    const project = initProject(dir);
+    setCurrentProject(project);
+    const chat = beginActiveChat(project.root);
+    try {
+      const res = await putPrompts({ enabled: true, prompts: { novel: "不该写进去" } });
+      expect(res.status).toBe(409);
+      expect(res.code).toBe("CHAT_BUSY");
+      expect(existsSync(promptsFilePath())).toBe(false);
+    } finally {
+      chat.release();
+      closeProject(project);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

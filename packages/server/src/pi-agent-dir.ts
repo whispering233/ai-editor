@@ -26,8 +26,17 @@ import { SEARCH_CONFIG_PATH } from "./search-config.js";
  */
 const ENV_PI_AGENT_DIR = "PI_CODING_AGENT_DIR";
 
-/** 本机级配置目录（`~/.ai-editor/`；桌面版与 CLI/浏览器形态共用同一份） */
-export const PI_HOME_DIR = join(homedir(), ".ai-editor");
+/**
+ * 本机级配置目录（`~/.ai-editor/`；桌面版与 CLI/浏览器形态共用同一份）——**目录名的唯一字面量处**。
+ * 函数形态给出「调用时求值」：路由级测试用 HOME 沙箱（`expect(homedir()).toBe(tmp)`）时也能生效，
+ * 而模块顶层常量在 import 时就把路径钉死了（`PI_HOME_DIR` 保留给既有消费者）。
+ */
+export function piHomeDir(): string {
+  return join(homedir(), ".ai-editor");
+}
+
+/** 本机级配置目录（import 时求值；新代码优先用 `piHomeDir()`，见上） */
+export const PI_HOME_DIR = piHomeDir();
 
 /** pi 目录配置文件（本机级；只有 `agentDir` 一个键，未知键读侧忽略。同目录另有 `search.json` / `prompts.json`） */
 export const PI_CONFIG_PATH = join(PI_HOME_DIR, "pi.json");
