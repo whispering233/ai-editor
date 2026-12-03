@@ -44,6 +44,8 @@ import {
   relationUpdateMetaReqSchema,
   settingsLlmGetResSchema,
   settingsLlmPutReqSchema,
+  settingsPromptsPutReqSchema,
+  settingsPromptsResSchema,
   practicePieceCreateReqSchema,
   practiceSampleCreateReqSchema,
   practiceSampleDetailResSchema,
@@ -56,6 +58,7 @@ import {
   MAX_PRACTICE_STYLE_PACK_CHARS,
   MAX_PRACTICE_TOPIC_CHARS,
 } from "../constants/practice.js";
+import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "../constants/prompt.js";
 
 describe("ErrorCode 完整性", () => {
   it("包含全部现行错误码", () => {
@@ -1065,3 +1068,72 @@ function validConfig() {
     updatedAt: "2026-08-01T10:00:00Z",
   };
 }
+
+describe("提示词覆盖 schema（GET/PUT /settings/prompts，契约见 20-context.md §1.1）", () => {
+  const builtin = { novel: "小说提示词", practice: "练习提示词", deduction: "推演提示词" };
+
+  it("键集必须跟 PROMPT_KEYS 逐一对应（防止两处漂移）", () => {
+    // 固定三键的 schema 与常量表同名同数——加第四份提示词时这里先红
+    expect(Object.keys(settingsPromptsResSchema.shape.builtin.shape).sort()).toEqual([...PROMPT_KEYS].sort());
+    expect(Object.keys(settingsPromptsPutReqSchema.shape.prompts.shape).sort()).toEqual([...PROMPT_KEYS].sort());
+    expect(settingsPromptsResSchema.shape.maxChars).toBeDefined(); // 上限由服务端下发，客户端不硬编码
+  });
+
+  it("响应：fileStatus 三态可选 error，prompts 允许缺键（= 用内置）", () => {
+    const ok = settingsPromptsResSchema.safeParse({
+      enabled: true,
+      fileStatus: "missing",
+      maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+      builtin,
+      prompts: {},
+    });
+    expect(ok.success).toBe(true);
+
+    const invalid = settingsPromptsResSchema.safeParse({
+      enabled: true,
+      fileStatus: "invalid",
+      error: "第 1 行解析失败",
+      maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+      builtin,
+      prompts: { novel: "自定义" },
+    });
+    expect(invalid.success).toBe(true);
+    // 未知状态词 / 缺 builtin 键 → 拒
+    expect(
+      settingsPromptsResSchema.safeParse({
+        enabled: true,
+        fileStatus: "broken",
+        maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+        builtin,
+        prompts: {},
+      }).success,
+    ).toBe(false);
+    expect(
+      settingsPromptsResSchema.safeParse({
+        enabled: true,
+        fileStatus: "ok",
+        maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+        builtin: { novel: "只有一份" },
+        prompts: {},
+      }).success,
+    ).toBe(false);
+  });
+
+  it("请求：整份写入——三键皆可缺；超长 / 未知键 / enabled 非布尔一律拒", () => {
+    expect(settingsPromptsPutReqSchema.safeParse({ enabled: false, prompts: {} }).success).toBe(true);
+    expect(
+      settingsPromptsPutReqSchema.safeParse({ enabled: true, prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS) } })
+        .success,
+    ).toBe(true);
+    expect(
+      settingsPromptsPutReqSchema.safeParse({
+        enabled: true,
+        prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS + 1) },
+      }).success,
+    ).toBe(false);
+    expect(settingsPromptsPutReqSchema.safeParse({ enabled: true, prompts: { novel: "x", extra: "y" } }).success).toBe(
+      false,
+    );
+    expect(settingsPromptsPutReqSchema.safeParse({ enabled: "yes", prompts: {} }).success).toBe(false);
+  });
+});

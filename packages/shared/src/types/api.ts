@@ -12,6 +12,7 @@ import { NOVEL_TXT_LAYOUTS } from "../utils/novel-export.js";
 import { HOOK_STATUSES, PAYOFF_TIMING } from "../constants/hook.js";
 import { CONFLICT_LEVELS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, OUTLINE_STATUS } from "../constants/outline.js";
 import { ANALYSIS_LIMITS } from "../constants/analysis.js";
+import { MAX_PROMPT_OVERRIDE_CHARS } from "../constants/prompt.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
 import {
@@ -1329,6 +1330,44 @@ export const settingsPiDirResSchema = z.object({
 export const settingsPiDirPutReqSchema = z
   .object({
     dir: z.string(), // 绝对路径（非绝对 / 空串 → 服务端 400）
+  })
+  .strict();
+
+/**
+ * 三份内核提示词的内置原文（键 = shared `PROMPT_KEYS`；键集一致性由单测锁住）。
+ * 客户端拿不到 `packages/agent`，内置文本只能由服务端下发（`docs/api/90-api-settings.md`）。
+ */
+export const settingsPromptsBuiltinSchema = z.object({
+  novel: z.string(),
+  practice: z.string(),
+  deduction: z.string(),
+});
+
+/** `GET /settings/prompts` 响应：内置原文 + 当前覆盖 + 文件状态（无需打开项目） */
+export const settingsPromptsResSchema = z.object({
+  enabled: z.boolean(), // 文件总开关；文件缺失 / 整份忽略（invalid）→ true
+  fileStatus: z.enum(["ok", "missing", "invalid"]), // invalid = 坏 JSON / 结构不符 / version≠1（已整份忽略）
+  error: z.string().optional(), // fileStatus = "invalid" 时的可读原因（可直接展示）
+  maxChars: z.number().int().positive(), // = shared `MAX_PROMPT_OVERRIDE_CHARS`（计数与校验同值）
+  builtin: settingsPromptsBuiltinSchema,
+  prompts: z.object({
+    novel: z.string().optional(), // 仅覆盖项；缺键 = 用内置
+    practice: z.string().optional(),
+    deduction: z.string().optional(),
+  }),
+});
+
+/** `PUT /settings/prompts` 请求体：**整份写入**（没有的键 = 恢复默认） */
+export const settingsPromptsPutReqSchema = z
+  .object({
+    enabled: z.boolean(),
+    prompts: z
+      .object({
+        novel: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
+        practice: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
+        deduction: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
+      })
+      .strict(),
   })
   .strict();
 
