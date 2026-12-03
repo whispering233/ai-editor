@@ -478,6 +478,12 @@
   - 触发条件：要真正校验 DESIGN.md 的 token / prose 一致性时（如大改 §Colors）。
   - 最小修法：`pnpm dlx @google/design.md lint docs/ui/DESIGN.md`（一次性、不进 CI）；或把该要求从 §Iteration Guide 删掉——**不要留一条跑不了的纪律**。
 - **错误面收口后的失败态像素未实测（2026-12 登记）** — 现状：5 处「muted 裸卡 → `ErrorBanner`」已静态验证（签名 `grep` 为 0、守卫 `raw-error-card` + 自检、typecheck / lint / client 2393 tests 全绿），但**真实失败态没在浏览器里看到过**：本机不能拦截单个请求（`page.route` 不可用），而停掉整个服务后整页停在骨架（`config` 拉不到，组件进不了 `loadError` 分支）；`compute-preview` 的 `SectionCard` 收口还需要一本有 delta 的书。触发条件：做失败态专项，或真实用户报「错误条样式怪」。最小修法：用 CDP 拦截把单个请求改成 500（其余请求放行），逐页看一次；`compute-preview` 先造一条 delta。
+- **离开守卫在「点左栏导航离开」时留下第二个确认框（2026-12 实测，既有缺陷）**
+  - 现状：任意含草稿的页面（设置页 / 调试页都 4/4 复现）dirty 时点左栏导航 → 弹出确认 →「确认」→ 已经到目标页，但**目标页上又叠出同一个确认框**，要再点一次「取消」才消失。
+  - 根因（已定位，非猜测）：`navigate()` 用 `location.hash` 做同文档跳转，Chrome 对 fragment navigation **也派发 `popstate`**；`useBackGuard.handlePopState` 把「dirty 期间收到的任何 popstate」当成用户后退，消费哨兵后再问一次 `confirmDiscard()`——此刻旧页还没 unmount，模块槽里仍是旧页的 confirm，于是第二个框的文案来自刚离开的那页。`history.back()` 未被调用（实测无 back 日志），所以不是 disarm 的回声。
+  - 触发条件：任何 `useUnsavedGuard(dirty)` 页面 dirty 时用左栏导航离开（设置页七处草稿源、调试页提示词、大纲 / 详情页…）。
+  - 最小修法：`useBackGuard` 在 `arm()` 记录哨兵 URL，`handlePopState` 里 **URL 变了就直接返回**——哨兵是同 URL 条目，真正的「退到哨兵」URL 不变，而 fragment 跳转一定变；配一条 `back-guard` 真值表用例（fragment 导航的 popstate 不得触发确认）。
+
 - **上下文组成观察面（调试页第二批，2026-12 登记）**
   - 现状：调试页（`#/debug`）本批只做「提示词覆盖」；「会话上下文组成」未做。
   - 触发条件：作者反馈「不知道聊着聊着上下文怎么满了 / 想确认聚焦段与工具声明各占多少」，或需要排查推演轮次的上下文。
