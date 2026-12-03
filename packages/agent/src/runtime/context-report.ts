@@ -165,9 +165,8 @@ function truncateText(text: string): { text: string; chars: number; truncated: b
     : { text, chars, truncated: false };
 }
 
-interface MutableTurn extends ContextReportTurn {
-  bucketOther: number;
-}
+/** 构造期可变（累加各桶），产出时即 `ContextReportTurn` */
+type MutableTurn = ContextReportTurn;
 
 /** 报告入参（`type` 只回显，不参与计算——目录由调用方按它解析） */
 export interface ContextReportInput {
@@ -215,7 +214,6 @@ export function buildContextReport({ type, info, entries }: ContextReportInput):
           other: 0,
           toolNames: [],
           preview: preview(messageText(message)),
-          bucketOther: 0,
         };
         turns.push(current);
       }
@@ -270,10 +268,7 @@ export function buildContextReport({ type, info, entries }: ContextReportInput):
     compactions,
     system: { available: systemMessage !== undefined, chars: systemChars, sections: systemSections },
     tools: { chars: toolChars, families: familySummary(toolItems), items: toolItems },
-    turns: keptTurns.map((turn) => {
-      const { bucketOther: _bucketOther, ...rest } = turn;
-      return rest;
-    }),
+    turns: keptTurns,
     turnsOmitted: turns.length - keptTurns.length,
   };
 }

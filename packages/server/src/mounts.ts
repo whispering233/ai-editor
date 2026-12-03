@@ -13,6 +13,7 @@ import type { Hono } from "hono";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { chatRoutes } from "./routes/chat.js";
 import { cloudRoutes } from "./routes/cloud.js";
+import { contextRoutes } from "./routes/context.js";
 import { deductionDraftRoutes } from "./routes/deduction-drafts.js";
 import { deductionRoutes } from "./routes/deduction.js";
 import { deltaRoutes } from "./routes/delta.js";
@@ -55,6 +56,8 @@ export const ROUTE_MOUNTS: RouteMount[] = [
   { path: "/cloud", routes: cloudRoutes },
   { path: "/delta", routes: deltaRoutes, kind: "novel" },
   { path: "/chat", routes: chatRoutes },
+  // 上下文报告：通用组（两种工作区都能看自己的会话；不挂 kind 守卫）
+  { path: "/context", routes: contextRoutes },
   { path: "/proposal", routes: proposalRoutes, kind: "novel" },
   { path: "/practice", routes: practiceRoutes, kind: "practice" },
   { path: "/deduction", routes: deductionRoutes, kind: "novel" },
