@@ -4,23 +4,11 @@
 
 ## 当前
 
-### T03 提示词覆盖文件单源（server）
-
-- **目标**：新增 `src/prompts-config.ts`，唯一负责路径（复用 `PI_HOME_DIR`）、宽容读（坏 JSON / `version≠1` / 类型错 → 整份回落内置并报告 invalid）、归一写（空串 / 与内置逐字相同 → 不写该键）、上限校验与原子写；读取路径可注入
-- **改动范围**：`packages/server/src/prompts-config.ts`（新）+ 其测试；`packages/server/src/pi-agent-dir.ts` 仅改过时注释（「本项目唯一的本机级配置文件」）；不改路由
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-server test -- prompts-config` 全绿
-  2. 单测覆盖：文件缺失 / 坏 JSON / `version: 2` / `enabled` 非布尔 / 某项非字符串 → 全部内置且 `fileStatus = "invalid"`（缺失为 `"missing"`）；空串与逐字相同 → 不写该键
-  3. 传临时路径时不读真实 `~/.ai-editor/prompts.json`（断言 `homedir()` 无关）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/20-context.md` §1.1、`docs/design/config.md` §1
-
 ### T04 提示词端点与即时生效（server）
 
 - **目标**：`GET /api/v1/settings/prompts` 无需打开项目即可读（内置 + 覆盖 + 来源 + `fileStatus`）；`PUT` 写盘 → 释放项目运行时，下一轮装配生效；有在途对话时 409
 - **改动范围**：`packages/server/src/routes/settings.ts`、`packages/server/src/chat-runtime.ts`（`defaultRuntimeFactory` 装配前解析覆盖并传入）、`packages/server/src/prompts-config.ts`（如需导出）、对应测试；不改 client
-- **依赖**：T03
+- **依赖**：无
 - **验收**：
   1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-server test -- settings` 全绿
   2. 端到端单测（复用 `routes/chat.test.ts` 的 faux provider）：同一会话先发一轮并捕获请求的 `getCurrentSystemPrompt`，`PUT` 新覆盖后再发一轮，第二轮请求的 system prompt 含新覆盖文本（**若 pi 不把 sections 补丁落盘 ⇒ 改验收为「新会话生效」并把调试页文案改成「下次新会话生效」**）；无项目时 `GET` 200；在途对话 `PUT` → 409 `CHAT_BUSY`
