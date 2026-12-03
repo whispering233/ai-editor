@@ -186,5 +186,7 @@
 | PUT | `/api/v1/settings/llm` | 系统设置 |
 | GET | `/api/v1/settings/pi/dir` | 系统设置（pi 配置目录） |
 | PUT | `/api/v1/settings/pi/dir` | 系统设置（pi 配置目录） |
+| GET | `/api/v1/settings/prompts` | 系统设置（三份内核提示词的内置原文 + 覆盖） |
+| PUT | `/api/v1/settings/prompts` | 系统设置（三份内核提示词的覆盖） |
 | GET | `/api/v1/settings/config-file/:name` | 系统设置（本机配置文件文本） |
 | PUT | `/api/v1/settings/config-file/:name` | 系统设置（本机配置文件文本） |

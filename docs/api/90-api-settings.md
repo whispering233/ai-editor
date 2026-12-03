@@ -86,6 +86,43 @@
 // 不拷贝、不迁移旧目录内容（用户自行重配或改回 ~/.pi/agent）
 ```
 
+### GET /api/v1/settings/prompts
+
+读取三份内核提示词的**内置原文 + 当前覆盖**（调试页「提示词」卡用；**无需打开项目**，本机级配置）。载体与回落语义见 [`../design/20-context.md`](../design/20-context.md) §1.1。
+
+```typescript
+// Res: 200
+{
+  enabled: boolean;              // 文件里的总开关；文件缺失 / 整份忽略（invalid）→ true
+  fileStatus: "ok" | "missing" | "invalid"; // missing = 文件不存在（等同全内置）；invalid = 坏 JSON / 结构不符 / version≠1（已整份忽略）
+  error?: string;                // fileStatus = "invalid" 时的可读原因（可直接展示，指路文件路径）
+  maxChars: number;              // 单项上限（= shared `MAX_PROMPT_OVERRIDE_CHARS`；前端计数器与服务端校验同值）
+  builtin: { novel: string; practice: string; deduction: string };  // 内置原文（客户端拿不到 agent 包，只能由服务端下发）
+  prompts: { novel?: string; practice?: string; deduction?: string }; // 仅覆盖项；缺键 = 用内置
+}
+```
+
+### PUT /api/v1/settings/prompts
+
+整份写入覆盖文件（**不是合并**：请求里没有的键 = 恢复默认）。写后**立即释放当前项目运行时**，下一轮对话按新提示词装配（历史会话不迁移，pi 以 `sections` 补丁生效）。
+
+```typescript
+// Req
+{
+  enabled: boolean;
+  prompts: { novel?: string; practice?: string; deduction?: string };
+}
+
+// Res: 200 —— 与 GET 同形（回显落盘后的实际状态）
+// 写侧归一（不报错）：trim 后为空 / 与内置逐字相同 → 不写该键（视为恢复默认）；未知键丢弃
+// 超限：任一项超过 maxChars → 400 VALIDATION_ERROR（不落盘）
+// fileStatus = "invalid" 时保存 = 整份覆写（即修复路径）；响应里 fileStatus 回 "ok"
+// 当前项目有在途对话 → 409 CHAT_BUSY（释放运行时会中止在途流，同 PUT /settings/pi/dir）
+// 保存成功但无在途时：释放运行时也会作废当前项目未确认的提案（store.clear()，见 ../design/20-context.md §1.1）
+// 文件读取宽容：未知键忽略、坏 JSON / 类型错 / version 非 1 → 整份回落内置（GET 以 fileStatus = "invalid" 报告）
+// 写入与读取共用 `src/prompts-config.ts`（路径 / 解析 / 上限 / 原子写的唯一实现点；读取路径可注入，单测不读真实 home）
+```
+
 ### GET /api/v1/settings/config-file/:name
 
 读一份本机配置文件的**整份文本**（设置页「高级」编辑器用）。`name` 是 shared `CONFIG_FILE_NAMES` 白名单（`auth.json` / `models.json` / `settings.json` / `search.json`）→ 服务端映射为绝对路径，**绝不拼接客户端传入值**；白名单外的 name → 400 `VALIDATION_ERROR`。
