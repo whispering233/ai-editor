@@ -214,7 +214,7 @@ function renderPage(route: Route): ReactNode {
     case "preferences":
       return <Settings />;
     case "debug":
-      // 调试模式（一级页）：本机级提示词覆盖 + （第二批）会话上下文组成；无项目也可进
+      // 调试模式（一级页）：本机级提示词覆盖 + 会话上下文组成；无项目也可进
       return <Debug />;
     case "settings":
       // 旧设置页路由（设置页避让设定 #/setting → #/preferences）
