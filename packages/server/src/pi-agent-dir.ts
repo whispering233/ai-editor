@@ -29,7 +29,7 @@ const ENV_PI_AGENT_DIR = "PI_CODING_AGENT_DIR";
 /** 本机级配置目录（`~/.ai-editor/`；桌面版与 CLI/浏览器形态共用同一份） */
 export const PI_HOME_DIR = join(homedir(), ".ai-editor");
 
-/** 本项目唯一的本机级配置文件（只有 `agentDir` 一个键，未知键读侧忽略） */
+/** pi 目录配置文件（本机级；只有 `agentDir` 一个键，未知键读侧忽略。同目录另有 `search.json` / `prompts.json`） */
 export const PI_CONFIG_PATH = join(PI_HOME_DIR, "pi.json");
 
 /** pi 配置目录缺省值（与 pi CLI 的 `~/.pi/agent` 完全隔离） */
