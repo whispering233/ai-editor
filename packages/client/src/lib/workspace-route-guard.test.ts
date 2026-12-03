@@ -26,8 +26,8 @@ describe("练习专属首段清单（单一定义，两侧共用）", () => {
     expect(PRACTICE_SEGMENTS).toEqual(["author", "works", "style", "practice", "free"]);
   });
 
-  it("允许清单 = 练习五段 + preferences（根路由 `#/` 由空 segments 单独允许）", () => {
-    expect(PRACTICE_ALLOWED_SEGMENTS).toEqual([...PRACTICE_SEGMENTS, "preferences"]);
+  it("允许清单 = 练习五段 + 两个通用页（preferences / debug）（根路由 `#/` 由空 segments 单独允许）", () => {
+    expect(PRACTICE_ALLOWED_SEGMENTS).toEqual([...PRACTICE_SEGMENTS, "preferences", "debug"]);
   });
 });
 
@@ -44,6 +44,7 @@ describe("练习工作区的允许清单（kind = practice）", () => {
       "#/free",
       "#/free/piece-1",
       "#/preferences",
+      "#/debug", // 调试模式：本机级配置，两种工作区都可达
     ]) {
       expect(workspaceRedirectPath("practice", route(hash)), hash).toBeNull();
     }

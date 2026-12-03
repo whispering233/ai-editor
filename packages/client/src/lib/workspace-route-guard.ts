@@ -34,10 +34,15 @@ export const PRACTICE_SEGMENTS: readonly string[] = [
   "free",
 ];
 
-/** 练习工作区允许的 hash 首段（根路由 `#/` 由空 segments 表达，单独允许） */
+/**
+ * 练习工作区允许的 hash 首段（根路由 `#/` 由空 segments 表达，单独允许）。
+ * 最后两项是**两种工作区共用的页面**（不随 kind 收窄）：设置 `#/preferences`、调试模式 `#/debug`
+ * ——fail-closed 清单，漏一个就是「练习工作区进不去那个页面」。
+ */
 export const PRACTICE_ALLOWED_SEGMENTS: readonly string[] = [
   ...PRACTICE_SEGMENTS,
   "preferences",
+  "debug",
 ];
 
 /** 练习工作区的落点（被挡下的 hash 一律去这里——它唯一的页面） */

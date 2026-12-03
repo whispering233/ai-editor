@@ -123,16 +123,18 @@ export function PromptOverrideView({
           {dirty && <span className="text-xs text-muted-foreground">· 未保存</span>}
         </div>
 
-        <Input.TextArea
-          value={shown}
-          readOnly={!editing}
-          onChange={(e) => onTextChange(e.target.value)}
-          maxLength={data.maxChars}
-          showCount={editing}
-          autoSize={{ minRows: 10, maxRows: 20 }}
-          className="font-mono text-xs"
-          aria-label={`${PROMPT_KEY_LABELS[active]}提示词`}
-        />
+        {/* 等宽挂外层：antd 根元素上的 `font-*` / `text-*` 会被它后注入的无层 CSS 压掉（design-discipline 守卫） */}
+        <div className="font-mono text-xs">
+          <Input.TextArea
+            value={shown}
+            readOnly={!editing}
+            onChange={(e) => onTextChange(e.target.value)}
+            maxLength={data.maxChars}
+            showCount={editing}
+            autoSize={{ minRows: 10, maxRows: 20 }}
+            aria-label={`${PROMPT_KEY_LABELS[active]}提示词`}
+          />
+        </div>
         {saveError !== null && <FieldError>{saveError}</FieldError>}
 
         <div className="flex flex-wrap items-center gap-2">
@@ -305,12 +307,9 @@ export function PromptOverrideCard() {
           <DialogHeader>
             <DialogTitle>{PROMPT_KEY_LABELS[active]} · 内置原文</DialogTitle>
           </DialogHeader>
-          <Input.TextArea
-            value={data.builtin[active]}
-            readOnly
-            autoSize={{ minRows: 12, maxRows: 22 }}
-            className="font-mono text-xs"
-          />
+          <div className="font-mono text-xs">
+            <Input.TextArea value={data.builtin[active]} readOnly autoSize={{ minRows: 12, maxRows: 22 }} />
+          </div>
           <DialogFooter>
             <Button onClick={() => setPreviewing(false)}>关闭</Button>
           </DialogFooter>

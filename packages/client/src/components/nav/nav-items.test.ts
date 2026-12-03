@@ -117,6 +117,23 @@ describe("NavRail 消费常量表（形态不在组件里手写第二份）", ()
     expect(navRail).toContain("(item) => ({\n    ...item,");
   });
 
+  it("底部区顺序 = 立即备份 → 同步云端 → 设置 → 调试模式 → 主题（调试模式夹在设置与主题之间）", () => {
+    const order = ["立即备份", "同步云端", "设置", "调试模式", "深色模式"].map((label) =>
+      navRail.indexOf(label),
+    );
+    expect(order.every((index) => index > -1)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order); // 出现顺序即声明顺序
+  });
+
+  it("调试模式与设置一样：无项目不禁用（本机级页面）+ 走 leaveTo（离开守卫）", () => {
+    // 以点击目标为锚取按钮块（「调试模式」字样也出现在文件头注释里，不能用它定位）
+    const anchor = navRail.indexOf('leaveTo("/debug")');
+    expect(anchor).toBeGreaterThan(-1);
+    const block = navRail.slice(anchor - 500, anchor + 200);
+    expect(block).toContain("调试模式");
+    expect(block).not.toContain("disabled={config === null}");
+  });
+
   it("导航高亮仍按路由首段 → `/` + key（练习的 `/practice` 因此能选中自己那项）", () => {
     expect(navRail).toContain("return `/${first}`");
   });

@@ -7,7 +7,7 @@
 // #/writing[/:chapterId]（写作页；旧章正文路由 #/manuscript/:chapterId 保留为已知段，由 main.tsx 的
 // `ReplaceTo` 重定向到写作页——入表是为了不被当成未知 hash 回退成 `#/`）、#/stats、
 // #/analysis（小说分析：纯本地文本统计，页内三 tab 不进 URL）、
-// #/trash、#/preferences、
+// #/trash、#/preferences、#/debug（调试模式：本机级提示词覆盖，无项目也可用）、
 // 练习工作区五页：#/author、#/works、#/style、#/practice[/:sampleId]、#/free[/:pieceId]
 // （工作区类型路由守卫见 lib/workspace-route-guard.ts——它由 main.tsx 在渲染前判定）
 // （#/chat、#/entities/* 与 #/settings 仅作旧址重定向；未知 hash 回退 #/ 兜底）
@@ -51,6 +51,7 @@ export const KNOWN_ROUTE_SEGMENTS = [
   "trash",
   "settings",
   "preferences",
+  "debug",
   "author",
   "works",
   "style",

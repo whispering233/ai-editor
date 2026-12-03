@@ -35,6 +35,7 @@ import Free from "./pages/Free";
 import FreeDetail from "./pages/FreeDetail";
 import Trash from "./pages/Trash";
 import Settings from "./pages/Settings";
+import Debug from "./pages/Debug";
 import "./index.css";
 
 /** 旧路由重定向（路由一级化；hash 不出浏览器，服务端零感知）
@@ -212,6 +213,9 @@ function renderPage(route: Route): ReactNode {
       );
     case "preferences":
       return <Settings />;
+    case "debug":
+      // 调试模式（一级页）：本机级提示词覆盖 + （第二批）会话上下文组成；无项目也可进
+      return <Debug />;
     case "settings":
       // 旧设置页路由（设置页避让设定 #/setting → #/preferences）
       return <RedirectTo to="/preferences" />;

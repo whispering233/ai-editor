@@ -1,6 +1,6 @@
 // 左栏 NavRail（重构，替代原书架树 Sidebar），**形态按当前工作区类型（`kind`）取**：
 // 顶部标识（根首页 `#/` 入口）+ [书名按钮（项目概览入口 `#/overview`）] + 一级导航
-// （antd Menu）+ [工具区（回收站）] + 底部四入口。项集 / 标识文案 / 是否渲染回收站与书名按钮一律取自
+// （antd Menu）+ [工具区（回收站）] + 底部五入口。项集 / 标识文案 / 是否渲染回收站与书名按钮一律取自
 // `./nav-items.tsx` 的 `NAV_RAIL_BY_KIND`（kind → 形态的唯一定义处，见 DESIGN.md §导航与外壳
 // 「左栏按工作区类型渲染」）——小说 = 八项 + 回收站 + 书名按钮；练习 = 仅「文风练习」（`#/practice`）、
 // 无回收站、无书名按钮（练习工作区没有项目概览页）。
@@ -11,9 +11,11 @@
 // 书架路由 #/ 下左栏无选中面（书架自身就是当前页）。
 // 主题/色纪律：颜色一律取语义 token 类（bg-background / border-border / bg-accent，均为 index.css 对 antd token 的转发）；
 // 禁止内联 style 与硬编码色值（旧版 selected 态用 inline `token.colorPrimaryBg` 已改为 `bg-accent` = `{colors.surface-muted}`）。
-// - 底部区「立即备份」/「同步云端」/ 设置 / 主题四入口同为无边框文字按钮（DESIGN.md §导航与外壳 `sidebar`：
-//   立即备份与同步云端是动作、形态随底部区，H4 登记例外）；在途 `loading` 防连点，无项目禁用。
-//   四入口标签一律 `min-w-0 flex-1 truncate text-left`——antd Button 根是 `inline-flex +
+// - 底部区「立即备份 / 同步云端 / 设置 / 调试模式 / 主题」五入口同为无边框文字按钮（DESIGN.md §导航与外壳
+//   `sidebar`：立即备份与同步云端是动作、形态随底部区，H4 登记例外）；在途 `loading` 防连点，无项目禁用
+//   （**设置与调试模式例外**：两者都不依赖已打开的项目，无项目时不禁用）。设置 / 调试模式是页面入口、
+//   无选中面（靠页头标题识别当前页）。
+//   五入口标签一律 `min-w-0 flex-1 truncate text-left`——antd Button 根是 `inline-flex +
 //   justify-content: center`，标签不 grow 时「图标 + 文字」会整组居中（用户反馈：底部区要左对齐）。
 // - 「同步云端」= 一键状态机入口（DESIGN.md §备份与云端存档 `sync-cloud-button`）：动作与角标都取
 //   `stores/cloud.ts`；角标只在「有未推改动 / 云端有更新 / 冲突」时亮（`unreachable` 明确不亮），
@@ -22,6 +24,7 @@ import { Badge, Button, Menu } from "antd";
 import { useState } from "react";
 import {
   BookOutlined,
+  BugOutlined,
   CloudSyncOutlined,
   MoonOutlined,
   SaveOutlined,
@@ -237,6 +240,16 @@ export function NavRail({
           onClick={() => void leaveTo("/preferences")}
         >
           <span className="min-w-0 flex-1 truncate text-left">设置</span>
+        </Button>
+        {/* 调试模式（一级页）：本机级提示词覆盖，与项目无关 ⇒ 无项目也不禁用（同「设置」） */}
+        <Button
+          color="default" variant="text"
+          block
+          icon={<BugOutlined />}
+          onClick={() => void leaveTo("/debug")}
+        >
+          {/* 标签 flex-1：antd Button 根为 inline-flex + justify-center，标签不 grow 则「图标+文字」整组居中 */}
+          <span className="min-w-0 flex-1 truncate text-left">调试模式</span>
         </Button>
         <Button
           color="default" variant="text"

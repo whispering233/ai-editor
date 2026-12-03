@@ -52,6 +52,7 @@ describe("parseHashRoute", () => {
     ["#/hooks/hook-abc", ["hooks", "hook-abc"]],
     ["#/timepoints/tp-abc", ["timepoints", "tp-abc"]],
     ["#/preferences", ["preferences"]],
+    ["#/debug", ["debug"]], // 调试模式（一级页；无子路径）
     ["#/overview", ["overview"]],
     // 写作页：无选中章 + 章正文两态（写作页 = 一级页，见 DESIGN.md `writing-page`）
     ["#/writing", ["writing"]],

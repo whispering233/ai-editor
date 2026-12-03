@@ -78,7 +78,7 @@ export const NAV_RAIL_BY_KIND: Record<WorkspaceKind, NavRailSpec> = {
   practice: {
     brandLabel: "文风练习",
     // 练习工作区五项（顺序 = 素材 → 两种练习页面，见 DESIGN.md §导航与外壳「左栏按工作区类型渲染」）；
-    // 顶部标识回根首页 `#/`，工具区与书名按钮不渲染，底部四入口保持不变
+    // 顶部标识回根首页 `#/`，工具区与书名按钮不渲染，底部五入口保持不变
     items: [
       { key: "/author", icon: <UserOutlined />, label: "作家介绍" },
       { key: "/works", icon: <ReadOutlined />, label: "作品介绍" },
