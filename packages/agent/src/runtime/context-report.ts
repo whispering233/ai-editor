@@ -181,7 +181,7 @@ export function buildContextReport({ type, info, entries }: ContextReportInput):
   const systemMessage = getCurrentSystemMessage(projection.messages);
   const tools = getCurrentTools(projection.messages);
 
-  const systemSections = systemMessage === undefined ? [] : sectionList(systemMessage, entries);
+  const systemSections = systemMessage === undefined ? [] : sectionList(systemMessage);
   const systemChars = systemSections.reduce((sum, section) => sum + section.chars, 0);
 
   const toolItems = tools.map((tool) => measureTool(tool));
@@ -274,10 +274,10 @@ export function buildContextReport({ type, info, entries }: ContextReportInput):
 }
 
 /** system 段清单：段值为 null 的段不出现（null = 该段被后续补丁删除） */
-function sectionList(
-  systemMessage: { content: unknown; sections?: Record<string, string | null> },
-  entries: readonly SessionEntry[],
-): Array<{ name: string; label: string; chars: number; preview: string }> {
+function sectionList(systemMessage: {
+  content: unknown;
+  sections?: Record<string, string | null>;
+}): Array<{ name: string; label: string; chars: number; preview: string }> {
   const sections: Array<{ name: string; label: string; chars: number; preview: string }> = [];
   const push = (name: string, text: string): void => {
     sections.push({
@@ -293,11 +293,8 @@ function sectionList(
   for (const [name, value] of Object.entries(systemMessage.sections ?? {})) {
     if (typeof value === "string") push(name, value);
   }
-  if (sections.length === 0) {
-    // 投影里没有段 ≠ 没有系统提示：旧格式压缩条目没存 `systemMessage` 时整段丢失，
-    // 这里只按「投影为空」如实回报（`available` 由调用方判定），不再猜原始文件里有什么。
-    void entries;
-  }
+  // 投影里没有段 ≠ 没有系统提示：旧格式压缩条目没存 `systemMessage` 时整段丢失，
+  // 这里只按「投影为空」如实回报（`available` 由调用方判定），不猜原始文件里有什么。
   return sections;
 }
 
@@ -376,7 +373,7 @@ export function renderContextText(entries: readonly SessionEntry[], query: Conte
       | { content: unknown; sections?: Record<string, string | null> }
       | undefined;
     if (systemMessage === undefined || query.name === undefined) return null;
-    const section = sectionList(systemMessage, entries).find((item) => item.name === query.name);
+    const section = sectionList(systemMessage).find((item) => item.name === query.name);
     if (section === undefined) return null;
     const content = systemMessage.content;
     if (query.name === "content" && typeof content === "string") return dump(content);
