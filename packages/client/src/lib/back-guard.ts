@@ -16,6 +16,8 @@ export interface BackGuardHistory {
   pushSentinel(): void;
   /** 当前条目是否就是哨兵——「退一条」只在确认是它时才安全（URL 不变） */
   onSentinel(): boolean;
+  /** 当前地址（哨兵挂载时记下，用来区分「退到哨兵」与「fragment 跳转」） */
+  currentHref(): string;
   /** 真正后退一条 */
   back(): void;
 }
@@ -34,6 +36,8 @@ export function createBackGuard(
   confirmDiscard: () => Promise<boolean>,
 ): BackGuard {
   let armed = false;
+  /** 哨兵条目的 URL（`arm()` 时记下）：只有落回这个 URL 的 popstate 才是「退到哨兵」 */
+  let sentinelHref: string | null = null;
   let suppressed = false;
   let pending = false;
   let stale = false;
@@ -44,6 +48,7 @@ export function createBackGuard(
     if (disposed || armed) return;
     armed = true;
     suppressed = false;
+    sentinelHref = history.currentHref();
     history.pushSentinel();
   }
 
@@ -77,6 +82,10 @@ export function createBackGuard(
         return;
       }
       if (!armed) return; // 没有哨兵：不是我们拦的那次后退（前进 / 守卫未覆盖的历史操作）
+      // `navigate()` 用 `location.hash` 做同文档跳转，Chrome 对 fragment navigation **也派发 popstate**。
+      // 哨兵是「同 URL」条目 ⇒ 真正的后退落回哨兵时 URL 不变；URL 变了说明这是跳转，不是后退：
+      // 不确认、不消费哨兵、不动历史（旧写法会在这里再问一次 confirmDiscard，叠出第二个确认框）。
+      if (sentinelHref !== null && history.currentHref() !== sentinelHref) return;
       armed = false; // 哨兵被这次后退消费掉了
       pending = true;
       void confirmDiscard().then((ok) => {

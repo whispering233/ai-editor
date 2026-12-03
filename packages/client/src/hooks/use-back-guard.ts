@@ -16,6 +16,7 @@ export function useBackGuard(dirty: boolean, confirmDiscard: () => Promise<boole
       {
         pushSentinel: () => window.history.pushState(SENTINEL_STATE, "", window.location.href),
         onSentinel: () => (window.history.state as { backGuard?: boolean } | null)?.backGuard === true,
+        currentHref: () => window.location.href,
         back: () => window.history.back(),
       },
       () => confirmRef.current(),

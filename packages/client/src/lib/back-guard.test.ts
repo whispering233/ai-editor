@@ -3,22 +3,38 @@
 import { describe, expect, it, vi } from "vitest";
 import { createBackGuard, type BackGuardHistory } from "./back-guard";
 
-/** 假历史：记录 push / back 流水，onSentinel 可手动摆（模拟「已离开哨兵」） */
-function fakeHistory(onSentinel = false) {
+/** 假历史：记录 push / back 流水，onSentinel / 地址都可手动摆（模拟「已离开哨兵」与 fragment 跳转） */
+function fakeHistory(onSentinel = false, initialHref = "http://x/#/page") {
   const calls: string[] = [];
   let sentinel = onSentinel;
+  let href = initialHref;
   const history: BackGuardHistory = {
     pushSentinel: () => {
       calls.push("push");
       sentinel = true;
     },
     onSentinel: () => sentinel,
+    currentHref: () => href,
     back: () => {
       calls.push("back");
       sentinel = false;
     },
   };
-  return { calls, history, leaveSentinel: () => (sentinel = false) };
+  return {
+    calls,
+    history,
+    leaveSentinel: () => (sentinel = false),
+    /** 跳转到别的 hash（fragment 导航：新条目压栈，URL 变） */
+    navigateTo: (next: string) => {
+      sentinel = false;
+      href = next;
+    },
+    /** 真的退到哨兵：落点 URL = 哨兵地址 */
+    backToSentinel: () => {
+      sentinel = true;
+      href = "http://x/#/page";
+    },
+  };
 }
 
 /** 可手动落地的确认框（模拟用户点在弹框上） */
@@ -104,6 +120,45 @@ describe("popstate", () => {
     answer(true);
     await settle();
     expect(calls).toEqual([]); // 再 back() 就是一次决定退两页
+  });
+
+  it("fragment 导航的 popstate（URL 已变）：不确认、不消费哨兵、不动历史", async () => {
+    const { calls, history, navigateTo, backToSentinel } = fakeHistory();
+    const { confirm } = pendingConfirm();
+    const guard = createBackGuard(history, confirm);
+    guard.setDirty(true);
+    calls.length = 0;
+
+    // 点左栏导航 = location.hash 跳转：新条目压栈（URL 变），Chrome 对 fragment navigation 也派发 popstate。
+    // 旧写法会把它当成「退到哨兵」，消费哨兵后再问一次 → 目标页上叠出第二个确认框。
+    navigateTo("http://x/#/writing");
+    guard.handlePopState();
+    await settle();
+
+    expect(confirm).not.toHaveBeenCalled();
+    expect(calls).toEqual([]); // 既不 back，也不重复 push
+
+    // 哨兵没被消费：之后真的退到哨兵（落点 URL 与哨兵一致）仍然要问
+    backToSentinel();
+    guard.handlePopState();
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("在途期间又退一格（URL 已变）：仍记 stale，确认落地后不再 back", async () => {
+    const { calls, history, navigateTo } = fakeHistory();
+    const { confirm, answer } = pendingConfirm();
+    const guard = createBackGuard(history, confirm);
+    guard.setDirty(true);
+    calls.length = 0;
+
+    guard.handlePopState(); // 第一次后退：落到哨兵，问
+    navigateTo("http://x/#/previous");
+    guard.handlePopState(); // 在途期间又退一格（落点 URL 与哨兵不同）
+    answer(true);
+    await settle();
+
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(calls).toEqual([]); // 再 back() 就退两页
   });
 
   it("在途期间再按后退 + 取消：仍复位哨兵（取消路径不受 stale 影响）", async () => {
