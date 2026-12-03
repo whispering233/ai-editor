@@ -37,6 +37,16 @@ export interface SessionUsageOptions {
   isUsingSubscription: (provider: string) => boolean;
 }
 
+/**
+ * prompt 规模（= 该次请求真正发出去的 token）：`input + cacheRead + cacheWrite`，**不含 output**。
+ * 唯一定义处——会话累计账目（本文件 `sessionUsage`）与调试页的「最近一次真实请求」共用它；
+ * **不要**改用 pi 的 `calculateContextTokens` / `usage.totalTokens`：那两个**含 output**
+ *（它们答的是「加上这次回复后上下文多大」，不是「这次请求发了多少」）。
+ */
+export function promptTokensOf(usage: Pick<Usage, "input" | "cacheRead" | "cacheWrite">): number {
+  return usage.input + usage.cacheRead + usage.cacheWrite;
+}
+
 /** 单条 entry 计入账目的 usage（user / 状态类 entry 不产生费用） */
 function entryUsage(entry: SessionEntry): Usage | undefined {
   // pi 0.86 起新增独立的 `usage` 条目（cache warming 的 `kind: "cache_warm"`）：
@@ -75,7 +85,7 @@ export function sessionUsage(entries: readonly SessionEntry[], options: SessionU
     },
     { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, cost: 0 },
   );
-  const promptTokens = totals.input + totals.cacheRead + totals.cacheWrite;
+  const promptTokens = promptTokensOf(totals);
   const lastProvider = entries.reduce<string | undefined>((acc, entry) => assistantProvider(entry) ?? acc, undefined);
   return {
     input: totals.input,

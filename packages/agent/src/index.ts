@@ -52,8 +52,11 @@ export {
   resolveAgentDir,
   resolveDefaultModel,
   sessionUsage,
+  buildContextReport,
+  renderContextText,
   SESSIONS_DIR_NAME,
   SPEED_MIN_DURATION_MS,
+  sessionSummaryFields,
   stringifyToolResult,
   THINKING_PREVIEW_MAX_CHARS,
   toProposalPayload,
@@ -63,6 +66,7 @@ export {
 } from "./runtime/index.js";
 
 export type {
+  ContextReportInput,
   CreateCustomToolsOptions,
   CreateProposalSinkOptions,
   ProjectRuntime,

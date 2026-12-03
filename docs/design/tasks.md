@@ -4,23 +4,11 @@
 
 ## 当前
 
-### T01 工具家族与报告契约（shared）
-
-- **目标**：`toolFamilyOf` 对每个工具名给出**唯一**家族（由既有清单派生），报告常量与三个响应 schema 可从 shared 导入
-- **改动范围**：`packages/shared/src/constants/tool.ts`、`packages/shared/src/constants/context-report.ts`（新）、`packages/shared/src/types/api.ts`、`packages/shared/src/constants/index.ts`；不改其它包
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-shared test` 全绿，新增用例断言：家族两两互斥、`TOOL_NAMES` 全覆盖、执行类工具归 `executor`、未知名归 `other`
-  2. 源码守卫：`toolFamilyOf` 的函数体只引用既有清单常量（不得内联工具名字面量）
-  3. `pnpm typecheck` 绿
-- **回滚**：`git revert <sha>`；纯常量与类型，无数据迁移
-- **参考**：`docs/design/20-context.md` §2.2、`docs/api/160-api-context.md`
-
 ### T02 会话报告与按会话类型读取（agent）
 
 - **目标**：对给定会话返回报告（三层字数 / 按轮 / 压缩 / `lastRequest`）与四类全文；会话读写可按 `chat` / `deduction` 定位；会话清单字段与聊天路由共用同一实现
 - **改动范围**：`packages/agent/src/runtime/sessions.ts`、`usage.ts`、`context-report.ts`（新）、`packages/server/src/routes/chat.ts`（只把私有投影换成 agent 的实现）；不新增路由
-- **依赖**：T01
+- **依赖**：无（T01 已完成）
 - **验收**：
   1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-agent test` 与 `pnpm --filter @whispering233/ai-editor-server test` 全绿；`GET /chat/sessions` 行为不变
   2. 新增用例覆盖：压缩会话按压缩后计、`leading` 与 `other` 桶、「三层字符和 = 前缀 + Σ 各轮」、图片计张不计数、`system.available=false`、usage 不在投影时整项省略、`CONTEXT_REPORT_MAX_TURNS` 只截断行不改合计、四类全文与 `truncated`

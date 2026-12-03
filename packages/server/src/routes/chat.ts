@@ -27,12 +27,12 @@ import {
   defaultProposalStore,
   findProjectSession,
   FOCUS_TITLE,
-  lastVisibleSessionText,
   listProjectSessions,
   NoModelConfiguredError,
   projectSessionMessages,
   readProjectSession,
   readSessionThinking,
+  sessionSummaryFields,
   sessionUsage,
   toSseFrame,
   type ProjectRuntime,
@@ -43,7 +43,6 @@ import type { DeductionToolContext } from "@whispering233/ai-editor-tools";
 import { getDeductionSession, listDeductionRounds } from "@whispering233/ai-editor-db";
 import {
   resolveWorkspaceKind,
-  truncate,
   type ChatContextUsage,
   type ChatUsage,
   type DeductionContext,
@@ -76,9 +75,6 @@ import {
 
 /** 心跳间隔（15-30s 随机；测试经 deps.heartbeat 覆盖为毫秒级） */
 export const DEFAULT_HEARTBEAT_MS = { minMs: 15_000, maxMs: 30_000 } as const;
-
-/** 会话列表 lastMessage 截断长度（与历史口径一致，见 docs/api/80-api-chat.md） */
-export const SESSION_LAST_MESSAGE_MAX_LEN = 50;
 
 /** 工具结果截断标记（agent 包 runtime/tool-result.ts 的同款文案；用于 TOOL_RESULT_TOO_LARGE 日志） */
 const TOOL_RESULT_TRUNCATION_MARKER = "[工具结果已截断";
@@ -547,24 +543,6 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
 // ============ 会话端点辅助 ============
 
 /**
- * 会话列表投影：末条可见文本（列表摘要，截断到 `SESSION_LAST_MESSAGE_MAX_LEN`）+ **可见消息数**。
- * 计数**不用** pi `SessionInfo.messageCount`——它把 pi 自己写入的首条 system 消息 entry 也算进去，
- * 而列表是给用户看的（界面文案「N 条消息」）⇒ 与历史接口同源，数 `projectSessionMessages` 的长度。
- * 两个值共用同一次 `readProjectSession`（列表本来就要读全量 entries 取末条文本）。
- */
-async function sessionListFields(
-  target: ChatProjectTarget,
-  sessionId: string,
-): Promise<{ lastMessage: string; messageCount: number }> {
-  const opened = await readProjectSession(target.root, sessionId);
-  if (opened === null) return { lastMessage: "", messageCount: 0 };
-  return {
-    lastMessage: truncate(lastVisibleSessionText(opened.entries), SESSION_LAST_MESSAGE_MAX_LEN),
-    messageCount: projectSessionMessages(opened.entries).length,
-  };
-}
-
-/**
  * 历史响应的 `contextUsage`：**只带窗口，不重建占用**（占用建在 pi 未导出的估算函数上，见
  * `docs/design/20-context.md` §2.1）。窗口取**当前激活模型**目录——与 GET /settings/llm 同一条解析
  * （`resolveActiveSelection` + 模型目录）。无模型 / 窗口非正 → 返回 undefined（响应省该键，不给 0）。
@@ -599,7 +577,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
       sessions.map(async (info) => ({
         id: info.id,
         name: info.name, // pi `session_info` 条目（普通 chat 会话没有 ⇒ undefined 被 JSON 序列化丢掉）
-        ...(await sessionListFields(target, info.id)),
+        ...(await sessionSummaryFields(target.root, "chat", info.id)),
         createdAt: info.created.toISOString(),
         updatedAt: info.modified.toISOString(),
       })),

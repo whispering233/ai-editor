@@ -8,8 +8,10 @@
 // 调用方按 id 命中；客户端传入值永不参与路径拼接（旧 `sess_` 白名单校验随格式一并退休）。
 
 import { SessionManager, type SessionEntry, type SessionInfo } from "@earendil-works/pi-coding-agent";
+import type { ContextSessionType } from "@whispering233/ai-editor-shared";
+import { truncate } from "@whispering233/ai-editor-shared";
 import { projectMessageForWire, type WireMessage } from "./message-projection.js";
-import { projectSessionsDir } from "./paths.js";
+import { projectDeductionSessionsDir, projectSessionsDir } from "./paths.js";
 
 export type { SessionEntry, SessionInfo } from "@earendil-works/pi-coding-agent";
 
@@ -19,18 +21,40 @@ export interface WireSessionMessage extends WireMessage {
 }
 
 /**
+ * 会话列表摘要的截断长度（字符）。
+ * 与上下文报告的预览长度（`CONTEXT_REPORT_PREVIEW_CHARS`）是**两个概念**：这个服务「会话标题 / 列表末条」，
+ * 那个服务「上下文报告的行内预览」，不要互相借值。
+ */
+export const SESSION_LAST_MESSAGE_MAX_LEN = 50;
+
+/**
+ * 会话目录（**唯一定义处**）：`chat` = `<项目根>/sessions`，`deduction` = `<项目根>/sessions/deduction`。
+ * 读侧三个入口（list / find / read）都经它取目录——各传一次目录就是三个会各自漂移的口径。
+ */
+export function sessionDirOf(projectRoot: string, type: ContextSessionType): string {
+  return type === "deduction" ? projectDeductionSessionsDir(projectRoot) : projectSessionsDir(projectRoot);
+}
+
+/**
  * 项目会话列表（pi 发现）：
  * - 只认 `<项目根>/sessions` 下的 v3 会话文件（旧 v1 文件无 `cwd` 头字段 → 被 pi 的 cwd 过滤丢弃）
  * - 头部异常（时间不可解析）的候选跳过，避免后续 `toISOString()` 抛错
  */
-export async function listProjectSessions(projectRoot: string): Promise<SessionInfo[]> {
-  const infos = await SessionManager.list(projectRoot, projectSessionsDir(projectRoot));
+export async function listProjectSessions(
+  projectRoot: string,
+  type: ContextSessionType = "chat",
+): Promise<SessionInfo[]> {
+  const infos = await SessionManager.list(projectRoot, sessionDirOf(projectRoot, type));
   return infos.filter((info) => !Number.isNaN(info.created.getTime()) && !Number.isNaN(info.modified.getTime()));
 }
 
 /** 按 id 找会话（磁盘发现映射；未命中 → null） */
-export async function findProjectSession(projectRoot: string, sessionId: string): Promise<SessionInfo | null> {
-  const sessions = await listProjectSessions(projectRoot);
+export async function findProjectSession(
+  projectRoot: string,
+  sessionId: string,
+  type: ContextSessionType = "chat",
+): Promise<SessionInfo | null> {
+  const sessions = await listProjectSessions(projectRoot, type);
   return sessions.find((info) => info.id === sessionId) ?? null;
 }
 
@@ -38,11 +62,12 @@ export async function findProjectSession(projectRoot: string, sessionId: string)
 export async function readProjectSession(
   projectRoot: string,
   sessionId: string,
+  type: ContextSessionType = "chat",
 ): Promise<{ info: SessionInfo; entries: SessionEntry[] } | null> {
-  const info = await findProjectSession(projectRoot, sessionId);
+  const info = await findProjectSession(projectRoot, sessionId, type);
   if (info === null) return null;
   try {
-    return { info, entries: SessionManager.open(info.path, projectSessionsDir(projectRoot)).getEntries() };
+    return { info, entries: SessionManager.open(info.path, sessionDirOf(projectRoot, type)).getEntries() };
   } catch {
     return null;
   }
@@ -105,4 +130,23 @@ export function readSessionThinking(
   const block = content[blockIndex] as { type?: string; thinking?: unknown } | undefined;
   if (block === undefined || block.type !== "thinking" || typeof block.thinking !== "string") return null;
   return block.thinking;
+}
+
+/**
+ * 会话列表字段（`lastMessage` + `messageCount`）——**唯一定义处**。
+ * 两个消费点：`GET /chat/sessions`（聊天面板）与 `GET /context/sessions`（调试页清单）。
+ * 计数**不用** pi `SessionInfo.messageCount`：它把 pi 写入的 system 条目也算进去，
+ * 而界面文案「N 条消息」指的是用户可见消息 ⇒ 数 `projectSessionMessages` 的长度。
+ */
+export async function sessionSummaryFields(
+  projectRoot: string,
+  type: ContextSessionType,
+  sessionId: string,
+): Promise<{ lastMessage: string; messageCount: number }> {
+  const opened = await readProjectSession(projectRoot, sessionId, type);
+  if (opened === null) return { lastMessage: "", messageCount: 0 };
+  return {
+    lastMessage: truncate(lastVisibleSessionText(opened.entries), SESSION_LAST_MESSAGE_MAX_LEN),
+    messageCount: projectSessionMessages(opened.entries).length,
+  };
 }
