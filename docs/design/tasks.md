@@ -4,23 +4,11 @@
 
 ## 当前
 
-### T04 提示词端点与即时生效（server）
-
-- **目标**：`GET /api/v1/settings/prompts` 无需打开项目即可读（内置 + 覆盖 + 来源 + `fileStatus`）；`PUT` 写盘 → 释放项目运行时，下一轮装配生效；有在途对话时 409
-- **改动范围**：`packages/server/src/routes/settings.ts`、`packages/server/src/chat-runtime.ts`（`defaultRuntimeFactory` 装配前解析覆盖并传入）、`packages/server/src/prompts-config.ts`（如需导出）、对应测试；不改 client
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-server test -- settings` 全绿
-  2. 端到端单测（复用 `routes/chat.test.ts` 的 faux provider）：同一会话先发一轮并捕获请求的 `getCurrentSystemPrompt`，`PUT` 新覆盖后再发一轮，第二轮请求的 system prompt 含新覆盖文本（**若 pi 不把 sections 补丁落盘 ⇒ 改验收为「新会话生效」并把调试页文案改成「下次新会话生效」**）；无项目时 `GET` 200；在途对话 `PUT` → 409 `CHAT_BUSY`
-  3. 源码守卫：`prompts-config.ts` 不 import `@whispering233/ai-editor-tools`（覆盖不得影响工具注册）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/api/90-api-settings.md`「GET/PUT /api/v1/settings/prompts」、`docs/design/20-context.md` §1.1
-
 ### T05 调试页与提示词卡（client）
 
 - **目标**：`#/debug` 渲染「提示词」卡：`Segmented` 三项、只读态（内置 / 覆盖）与编辑态、「自定义 / 编辑 / 恢复默认 / 查看内置原文」、来源徽标与字数、超限就地报错、保存 toast「下一轮对话生效」；草稿脏态注册离开守卫
 - **改动范围**：`packages/client/src/pages/Debug.tsx`（新）、`packages/client/src/components/debug/prompt-override-card.tsx`（新）、`packages/client/src/lib/api.ts`、相关测试；不改导航与路由
-- **依赖**：T01、T04
+- **依赖**：无
 - **验收**：
   1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-client test -- debug` 全绿
   2. 组件测试：未覆盖时只读且「自定义」可点；进编辑态后未改动时「保存」禁用；超限显示 `FieldError` 且不清空输入；「恢复默认」只在只读态出现
