@@ -1,0 +1,67 @@
+// 上下文组成卡的展示派生（契约 = docs/ui/DESIGN.md `context-inspector`）
+//
+// 为什么单独成文件：三段占比条的宽度、「推演 · MM-DD HH:mm」的派生名、字符数千分位都是
+// **展示口径**，组件只消费它们（不手写百分比 / 不各写一份格式化）——与 `lib/writing-goal.ts`
+// 相同的分工。数字格式刻意不用 `toLocaleString`：它依赖运行环境的 ICU，Windows 与 CI 输出
+// 可能不同（AGENTS.md「排序键必须平台无关」同一条理由）。
+import type { ChatSessionSummary, ContextReport, ContextSessionType } from "@whispering233/ai-editor-shared";
+
+/** 三层（系统提示 / 工具声明 / 历史消息）的展示段 */
+export interface LayerShare {
+  key: "system" | "tools" | "messages";
+  label: string;
+  chars: number;
+  /** 占三层字符的整数百分比（三段之和恒 = 100；总量为 0 时全是 0） */
+  percent: number;
+}
+
+/** 千分位（确定性实现：不用 `toLocaleString`，见文件头） */
+export function formatChars(chars: number): string {
+  const digits = String(Math.max(0, Math.trunc(chars)));
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+/**
+ * 三层占比：历史消息段 = `leading` + 各轮（即 `totals.chars - system - tools`），
+ * 保证「三段之和 = 报告总量」，不会因为少算前缀而对不上。
+ */
+export function layerShares(report: ContextReport): LayerShare[] {
+  const messages = Math.max(0, report.totals.chars - report.system.chars - report.tools.chars);
+  const layers: Array<{ key: LayerShare["key"]; label: string; chars: number }> = [
+    { key: "system", label: "系统提示", chars: report.system.chars },
+    { key: "tools", label: "工具声明", chars: report.tools.chars },
+    { key: "messages", label: "历史消息", chars: messages },
+  ];
+  const total = layers.reduce((sum, layer) => sum + layer.chars, 0);
+  const shares = layers.map((layer) => ({
+    ...layer,
+    percent: total === 0 ? 0 : Math.round((layer.chars / total) * 100),
+  }));
+  // 四舍五入可能让总和偏离 100：把差额补给占比最大的那段（只影响显示，不改字数）
+  const delta = (total === 0 ? 0 : 100) - shares.reduce((sum, share) => sum + share.percent, 0);
+  if (delta !== 0) {
+    const biggest = shares.reduce((a, b) => (b.chars > a.chars ? b : a), shares[0]!);
+    biggest.percent += delta;
+  }
+  return shares;
+}
+
+/** 会话在清单里的显示名：聊天 = pi 名字或末条消息；推演 = 派生名（会话文件没有名字） */
+export function sessionLabel(
+  type: ContextSessionType,
+  session: Pick<ChatSessionSummary, "name" | "lastMessage" | "updatedAt">,
+): string {
+  if (type === "deduction") return `推演 · ${formatMonthDayHourMinute(session.updatedAt)}`;
+  const name = session.name?.trim();
+  if (name !== undefined && name !== "") return name;
+  const last = session.lastMessage.trim();
+  return last === "" ? "未命名会话" : last;
+}
+
+/** `MM-DD HH:mm`（本地时区；推演会话的派生名） */
+export function formatMonthDayHourMinute(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  const pad = (value: number): string => String(value).padStart(2, "0");
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}

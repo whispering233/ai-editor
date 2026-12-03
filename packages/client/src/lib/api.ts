@@ -51,7 +51,16 @@ import type {
   WorkspaceKind,
   WritingStatsRes,
 } from "@whispering233/ai-editor-shared";
-import type { EntityType, HookStatus, PromptKey } from "@whispering233/ai-editor-shared";
+import type {
+  ContextReport,
+  ContextSessionsRes,
+  ContextSessionType,
+  ContextTextKind,
+  ContextTextRes,
+  EntityType,
+  HookStatus,
+  PromptKey,
+} from "@whispering233/ai-editor-shared";
 import { beginRead, endRead } from "./inflight";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import type { FocusContext } from "./focus";
@@ -1650,6 +1659,29 @@ export function savePrompts(body: {
 /** 整份保存一份本机配置文件（服务端按 pi 读口径校验，失败 400 且不落盘） */
 export function saveConfigFile(name: ConfigFileName, content: string): Promise<{ saved: true }> {
   return apiFetch<{ saved: true }>(`/settings/config-file/${name}`, { method: "PUT", body: { content } });
+}
+
+// ============ 上下文报告（docs/api/160-api-context.md；调试页只读） ============
+// 三个端点都只读、不调 LLM、不落库；报告只给字数与预览，全文按需拉（`getContextText`）。
+// 无项目 → 409 NO_PROJECT_OPEN（调用方当空态处理，不是错误），会话未命中 → 404 SESSION_NOT_FOUND。
+
+/** GET /api/v1/context/sessions —— 会话清单（聊天 + 剧情推演两组） */
+export function getContextSessions(): Promise<ContextSessionsRes> {
+  return apiFetch<ContextSessionsRes>("/context/sessions");
+}
+
+/** GET /api/v1/context/sessions/:type/:id —— 会话上下文组成报告 */
+export function getContextReport(type: ContextSessionType, id: string): Promise<ContextReport> {
+  return apiFetch<ContextReport>(`/context/sessions/${type}/${encodeURIComponent(id)}`);
+}
+
+/** GET /api/v1/context/sessions/:type/:id/text —— 按需全文（段 / 工具 / 某轮 / 压缩摘要） */
+export function getContextText(
+  type: ContextSessionType,
+  id: string,
+  query: { kind: ContextTextKind; name?: string; key?: string },
+): Promise<ContextTextRes> {
+  return apiFetch<ContextTextRes>(`/context/sessions/${type}/${encodeURIComponent(id)}/text`, { query });
 }
 
 // ============ 剧情推演（docs/api/140-api-deduction.md；仅小说工作区） ============

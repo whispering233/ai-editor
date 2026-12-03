@@ -1,8 +1,10 @@
 // 调试页（一级页 `#/debug`；契约 = docs/ui/DESIGN.md `debug-page`）
 //
-// 本批只有「提示词」卡；「上下文组成」卡属第二批（docs/design/backlog.md「上下文组成观察面」）。
+// 两张卡：「提示词」（本机级覆盖，与项目无关）与「会话上下文」（读当前项目的会话文件）。
+// 契约见 docs/ui/DESIGN.md `debug-page`；观察面口径见 docs/design/20-context.md §2.2。
 // 页面结构对齐设置页：`PageHeader` + 纵向 `SectionCard` 列表（全站统一内边距与页头分割线）。
 import { PageHeader } from "@/components/ui/page-header";
+import { ContextInspector } from "@/components/debug/context-inspector";
 import { PromptOverrideCard } from "@/components/debug/prompt-override-card";
 
 export default function Debug() {
@@ -11,6 +13,7 @@ export default function Debug() {
       <PageHeader title="调试模式" className="mb-3" />
       <div className="flex flex-col gap-3">
         <PromptOverrideCard />
+        <ContextInspector />
       </div>
     </section>
   );
