@@ -194,3 +194,51 @@ export const TOOL_DETAILS_TO_CLIENT = [
   // 剧情推演：本轮三条候选随帧下发，前端据此渲染三列对照（`content` 只有一句 ack，不重复候选正文）
   "submit_deduction_round",
 ] as const satisfies readonly ToolName[];
+
+/**
+ * 观察面（调试页「会话上下文」）的工具**家族**——**与 `ToolScope` 是两个轴**：
+ * scope = 工具注册范围（`novel` / `practice` / `common`），家族 = 报告里的分组（同名的
+ * `common` / `practice` 不表示同一件事，代码里靠类型区分，文档里不互相借词）。
+ *
+ * 家族的**唯一来源 = 下面这个函数对既有清单的判定**：另立一张「工具名 → 家族」名单就是第二事实源。
+ * 判定顺序即优先级（清单本身两两不重叠，顺序只影响可读性）：
+ * 查询 / 分析（含伏笔分析）/ 提案 / 执行 / 通用 / 练习 / 推演 / 其它。
+ */
+export const TOOL_FAMILIES = [
+  "query",
+  "analysis",
+  "proposal",
+  "executor",
+  "common",
+  "practice",
+  "deduction",
+  "other",
+] as const;
+
+/** 工具家族（观察面分组；见 `TOOL_FAMILIES`） */
+export type ToolFamily = (typeof TOOL_FAMILIES)[number];
+
+/** 家族中文标签（界面用；新增家族必须同时给标签） */
+export const TOOL_FAMILY_LABELS: Record<ToolFamily, string> = {
+  query: "查询",
+  analysis: "分析",
+  proposal: "提案",
+  executor: "执行（确认后）",
+  common: "通用（联网）",
+  practice: "练习",
+  deduction: "剧情推演",
+  other: "其它",
+};
+
+/** 工具名 → 家族（由既有清单派生；未知名归 `other`，不抛错） */
+export function toolFamilyOf(name: string): ToolFamily {
+  const is = (list: readonly string[]): boolean => list.includes(name);
+  if (is(QUERY_TOOLS)) return "query";
+  if (is(ANALYSIS_TOOLS) || is(HOOK_ANALYSIS_TOOLS)) return "analysis";
+  if (is(PROPOSAL_TOOLS)) return "proposal";
+  if (is(EXECUTOR_TOOLS)) return "executor";
+  if (is(COMMON_TOOLS)) return "common";
+  if (is(PRACTICE_TOOLS)) return "practice";
+  if (is(DEDUCTION_TOOLS)) return "deduction";
+  return "other";
+}

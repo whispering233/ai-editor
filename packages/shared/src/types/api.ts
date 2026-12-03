@@ -27,6 +27,8 @@ import type { ComputeStateResult, DeltaRecord, EntitySummary, ProjectAgents, Pro
 import type { CloudBackupEntry, CloudImportBookResult, CloudRemoteBooksResult } from "./cloud.js";
 import { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
 import { deductionContextSchema } from "./deduction.js";
+import { CONTEXT_SESSION_TYPES, CONTEXT_TEXT_KINDS } from "../constants/context-report.js";
+import { TOOL_FAMILIES } from "../constants/tool.js";
 
 /**
  * 剧情推演的 schema 定义在 `deduction.ts`（本文件要引用它的 `deductionContextSchema`，单文件会成循环）。
@@ -1677,3 +1679,125 @@ export const cloudImportBookResSchema: z.ZodType<CloudImportBookResult> = z.obje
 // 事件集（服务端→客户端的 pi 事件投影）以 docs/api/80-api-chat.md 为契约。本文件**不再镜像**
 // 一份可能漂移的帧 schema：旧的 text/tool_call/tool_result/proposal/done/error 事件集已随内核更换退场，
 // 客户端在自有 SSE 解析层（fetch + ReadableStream，非 EventSource）按文档帧表消费。
+
+// ============ 上下文报告（调试页「会话上下文」；只读，docs/api/160-api-context.md） ============
+
+/** GET /api/v1/context/sessions（两组；条目形状与 `GET /chat/sessions` 同一个 schema） */
+export const contextSessionsResSchema = z.object({
+  chat: z.array(chatSessionSummarySchema),
+  deduction: z.array(chatSessionSummarySchema),
+});
+export type ContextSessionsRes = z.infer<typeof contextSessionsResSchema>;
+
+/** 系统提示的具名段（`name` = pi 的段名；未知段原样回显） */
+export const contextSystemSectionSchema = z.object({
+  name: z.string(),
+  label: z.string(),
+  chars: z.number().int().nonnegative(),
+  preview: z.string(),
+});
+
+/** 工具家族汇总（只列实际出现的家族） */
+export const contextToolFamilyEntrySchema = z.object({
+  family: z.enum(TOOL_FAMILIES),
+  label: z.string(),
+  count: z.number().int().nonnegative(),
+  chars: z.number().int().nonnegative(),
+});
+
+/** 单个工具的声明 */
+export const contextToolEntrySchema = z.object({
+  name: z.string(),
+  family: z.enum(TOOL_FAMILIES),
+  chars: z.number().int().nonnegative(),
+  descriptionChars: z.number().int().nonnegative(),
+  paramsChars: z.number().int().nonnegative(),
+  preview: z.string(),
+});
+
+/** 一轮（首条 user 消息起；`entryId` 供按需全文定位） */
+export const contextTurnSchema = z.object({
+  entryId: z.string(),
+  index: z.number().int().positive(),
+  chars: z.number().int().nonnegative(),
+  messages: z.number().int().nonnegative(),
+  images: z.number().int().nonnegative(),
+  user: z.number().int().nonnegative(),
+  assistant: z.number().int().nonnegative(),
+  toolResult: z.number().int().nonnegative(),
+  thinking: z.number().int().nonnegative(),
+  other: z.number().int().nonnegative(),
+  toolNames: z.array(z.string()),
+  preview: z.string(),
+});
+export type ContextReportTurn = z.infer<typeof contextTurnSchema>;
+
+/** GET /api/v1/context/sessions/:type/:id */
+export const contextReportResSchema = z.object({
+  session: z.object({
+    id: z.string(),
+    type: z.enum(CONTEXT_SESSION_TYPES),
+    name: z.string().optional(),
+    model: z.string().nullable(),
+    thinkingLevel: z.string(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+    entries: z.number().int().nonnegative(),
+  }),
+  totals: z.object({
+    chars: z.number().int().nonnegative(),
+    images: z.number().int().nonnegative(),
+    turns: z.number().int().nonnegative(),
+    messages: z.number().int().nonnegative(),
+    leading: z.object({
+      chars: z.number().int().nonnegative(),
+      messages: z.number().int().nonnegative(),
+    }),
+  }),
+  lastRequest: z
+    .object({
+      tokens: z.number().int().nonnegative(),
+      input: z.number().int().nonnegative(),
+      cacheRead: z.number().int().nonnegative(),
+      cacheWrite: z.number().int().nonnegative(),
+      trailingMessages: z.number().int().nonnegative(),
+    })
+    .optional(),
+  compactions: z.array(
+    z.object({
+      entryId: z.string(),
+      tokensBefore: z.number().int().nonnegative(),
+      summaryChars: z.number().int().nonnegative(),
+    }),
+  ),
+  system: z.object({
+    available: z.boolean(),
+    chars: z.number().int().nonnegative(),
+    sections: z.array(contextSystemSectionSchema),
+  }),
+  tools: z.object({
+    chars: z.number().int().nonnegative(),
+    families: z.array(contextToolFamilyEntrySchema),
+    items: z.array(contextToolEntrySchema),
+  }),
+  turns: z.array(contextTurnSchema),
+  turnsOmitted: z.number().int().nonnegative(),
+});
+export type ContextReport = z.infer<typeof contextReportResSchema>;
+
+/** GET /api/v1/context/sessions/:type/:id/text（查询参数 snake_case） */
+export const contextTextQuerySchema = z.object({
+  kind: z.enum(CONTEXT_TEXT_KINDS),
+  name: z.string().optional(),
+  key: z.string().optional(),
+});
+export type ContextTextQuery = z.infer<typeof contextTextQuerySchema>;
+
+/** 按需全文（`truncated` = 原文超过 `CONTEXT_REPORT_TEXT_MAX_CHARS`） */
+export const contextTextResSchema = z.object({
+  kind: z.enum(CONTEXT_TEXT_KINDS),
+  text: z.string(),
+  chars: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+});
+export type ContextTextRes = z.infer<typeof contextTextResSchema>;

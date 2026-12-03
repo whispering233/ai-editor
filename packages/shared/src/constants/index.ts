@@ -14,3 +14,4 @@ export * from "./deduction.js";
 export * from "./project.js";
 export * from "./analysis.js";
 export * from "./prompt.js";
+export * from "./context-report.js";
