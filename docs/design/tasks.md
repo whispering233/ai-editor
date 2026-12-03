@@ -4,23 +4,11 @@
 
 ## 当前
 
-### T01 提示词键与端点 schema（shared）
-
-- **目标**：shared 导出 `PROMPT_KEYS` / `PromptKey` / `PROMPT_KEY_LABELS` / `MAX_PROMPT_OVERRIDE_CHARS` 与 `settingsPromptsResSchema` / `settingsPromptsPutReqSchema`；client 与 server 构建后能 import 同一份
-- **改动范围**：`packages/shared/src/constants/prompt.ts`（新）、`constants/index.ts`、`types/api.ts`、`packages/shared/src/**/*.test.ts`；不改其它包
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-shared test` 全绿
-  2. 单测：三键与标签一一对应；res schema 允许 `prompts` 缺键；put schema 拒绝未知键、超长值、`enabled` 非布尔
-  3. `pnpm typecheck` 全绿
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/20-context.md` §1.1、`docs/api/90-api-settings.md`「GET/PUT /api/v1/settings/prompts」
-
 ### T02 装配注入覆盖与提示词零插值（agent）
 
 - **目标**：`createProjectRuntime` 接受 `promptOverrides`，装配出的 `session.systemPrompt` 在有覆盖时用覆盖文本、缺键回落内置；`DEDUCTION_KERNEL_PROMPT` 不再含数值插值，候选条数由本轮注入段给出
 - **改动范围**：`packages/agent/src/runtime/{system-prompt.ts,resources.ts,project-runtime.ts}`、`packages/agent/src/index.ts`、`packages/server/src/chat-context.ts`（仅 `deductionParamsText` 补「候选条数」一行）、对应测试；不改 db / tools / client
-- **依赖**：T01
+- **依赖**：无
 - **验收**：
   1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-agent test` 全绿
   2. 新单测：`promptOverrides = { novel: "OVERRIDE_TOKEN" }` 时 `session.systemPrompt` 含该 token；不传时含内置首句（`创作顾问`）；`deduction` 键只在 `purpose = "deduction"` 时生效
@@ -32,7 +20,7 @@
 
 - **目标**：新增 `src/prompts-config.ts`，唯一负责路径（复用 `PI_HOME_DIR`）、宽容读（坏 JSON / `version≠1` / 类型错 → 整份回落内置并报告 invalid）、归一写（空串 / 与内置逐字相同 → 不写该键）、上限校验与原子写；读取路径可注入
 - **改动范围**：`packages/server/src/prompts-config.ts`（新）+ 其测试；`packages/server/src/pi-agent-dir.ts` 仅改过时注释（「本项目唯一的本机级配置文件」）；不改路由
-- **依赖**：T01
+- **依赖**：无
 - **验收**：
   1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-server test -- prompts-config` 全绿
   2. 单测覆盖：文件缺失 / 坏 JSON / `version: 2` / `enabled` 非布尔 / 某项非字符串 → 全部内置且 `fileStatus = "invalid"`（缺失为 `"missing"`）；空串与逐字相同 → 不写该键
