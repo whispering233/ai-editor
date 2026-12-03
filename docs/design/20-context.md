@@ -83,6 +83,43 @@
 - **速度 = 解码速度**：首个流式增量 → `message_end`；区间起点**刻意避开首字延迟与排队**（否则同一模型的速度会随网络抖动）；分子 = 该条消息的 `usage.output`（含思考 token）。守卫（任一命中即不下发）：无增量到达（非流式回退）/ `output <= 0` / 时长小于最小时长常量 / `stopReason` 为 `error` · `aborted`。**只报最近一轮**：不做实时估算（需自建 chars→token 估算 = 第二套口径）、不做会话平均。
 - **历史会话只回账目，不回占用百分比**：pi 的 `getContextUsage()` 建在 `estimateContextTokens(当前上下文消息)` 上，而该函数**未导出** ⇒ 历史重建等于复刻一套估算口径，故不做。历史会话的占用段按「窗口已知 / 占用未知」渲染（`? · 窗口`）：窗口由**服务端**在历史响应里带上（取当前激活模型目录，与 `/settings/llm` 同一条解析；无模型 → 省略该键 ⇒ 整段隐藏），占用百分比不重建；速度同理无值（时序不落盘）。
 
+### 2.2 上下文组成报告（调试页，2026-12）
+
+**它回答的问题**：这次会话的上下文由什么组成、各层各占多少、系统提示与工具声明谁是大头。**它不是**「下一次请求会带什么」的预演。
+
+**锚点 = 历史会话快照**：读会话文件，用 pi 的 `buildSessionProjection` 重放（压缩感知），展示**该会话最后一次请求实际带的上下文**——`getCurrentSystemMessage` / `getCurrentTools` 取系统段与工具声明，`getLastAssistantUsage` 取**上一次请求的真实 usage**。**不复刻装配逻辑**：预演是我们自己拼的一份"当前配置"，它对应不到任何真实请求，一旦与 pi 的实际装配漂移，给出的是**看起来精确的错数**，比不给更糟。
+
+| 层 | 内容 | 取法 |
+| :--- | :--- | :--- |
+| 系统提示 | 具名段：`preamble`（内核提示词正文，含本机覆盖）/ `project_context`（项目 AGENTS.md）/ `cwd` / `addendum`；段名 → 中文标签走一张固定表，**未知名原样显示**（不猜） | `getCurrentSystemMessage(messages).sections` |
+| 工具声明 | 每个工具的 `description` + 参数 schema，按 shared 工具家族分组（查询 / 分析 / 提案 / 通用 / 练习 / 推演；家族单源 = `constants/tool.ts`） | `getCurrentTools(messages)` |
+| 历史消息 | **按轮**聚合：用户 / 助手 / 工具结果 / 思考 / 其它各自字数 + 消息数 + 本轮预览；首个 user 消息之前的投影消息（压缩摘要、分支摘要）单列为「上下文前缀」；点开某轮再按需拉该轮全文 | `projection.entries` |
+| 压缩 | 只展示**当前投影**（摘要 + 保留起点之后），并标注压缩次数与最近一次 `tokensBefore` | `compaction` 条目 |
+
+**数字口径**：
+
+- 分段与分层只给**字符数**（"字" = 字符，与提示词卡同口径）：`text` / `thinking` 取原文长度，`toolCall` 取 `JSON.stringify(arguments)`（并入 assistant 桶），`toolResult` 取其文本内容；**图片记张数、不计字符**——这是**本报告的口径**（图片吃 token 不吃字符，混进字符数会让占比失真），不是 pi 的行为（pi 的 `estimateTokens` 会按 `ESTIMATED_IMAGE_CHARS` 计入图片）。
+- **桶是穷尽的**：投影消息除 user / assistant / toolResult 外还有 `custom` / 分支摘要 / 压缩摘要（`core/messages`）⇒ 每轮带一个「其它」桶，压缩摘要等前缀消息进 `leading`，保证「三层字符和 = 前缀 + Σ 各轮」。
+- 总量给**最近一次真实请求**的 `input + cacheRead + cacheWrite`（provider 上报；**不含 output**——pi 的 `calculateContextTokens` 含 output、`totalTokens` 也含，故两者都不直接采用），并注明**当前投影里**该条回复之后还有多少条消息（它们不在那次请求里）。判定"哪条算最近一次"以 pi `getLastAssistantUsage` 为准，再按**对象同一性**在投影里定位；定位不到（usage 来自已被分支切换剔除的消息）⇒ 整项省略。
+- **基底 = 当前上下文（压缩后）**：投影会剔除压缩条目之前的条目 ⇒ 合计指"现在还在上下文里的部分"，不是文件全部条目（文件条目数另给，不含会话头）。**「读不到系统提示」与「系统提示为空」必须可区分**：旧格式压缩条目没存 `systemMessage` 时，投影里可能没有 system 消息。
+- **不给 chars/4 估算**：pi 的 `estimateTokens` 是 `ceil(chars/4)`，中文场景系统性低估 3–4×，一旦上屏就会被当成事实。**不重建占用百分比**（同 §2.1 的历史口径：占用百分比需要未导出的估算器，本页不新起第二套）。
+- 聚焦段 / 推演参数段**不单列**：它们在发送时就是那条 user 消息正文的一部分（`chat-context.ts`），按原文计——从消息文本里按标题切分会把用户自己写的同名标题切错，且不报错。
+
+**压缩怎么呈现**：只给当前投影 + 摘要行（压缩次数、最近一次 `tokensBefore`）。**不提供「压缩前」视图**——那是另一个时点，会让人误以为被丢掉的那段仍在上下文里；真要核对压缩质量是开发视角，等有需求再加（`buildSessionProjection` 接受 leaf id，届时只多一个参数，数据源不变）。
+
+**边界**：
+
+- 只读、无 LLM 调用、不落库、不缓存；每次请求按磁盘上的会话文件现算。
+- 会话清单两组：聊天（`sessions/`）与剧情推演（`sessions/deduction/`，**每轮一个一次性会话**；pi 的发现不递归 ⇒ 不在聊天列表里，调试页是唯一能看到它的地方）。推演轮的上下文结构与聊天不同（另一份内核 + 收窄的工具面），正是观察占比最有信息量的样本。
+- 会话 id 是短 uuid，**跨目录不保证唯一** ⇒ 类型进路径（`/context/sessions/:type/:id`），不靠"扫两个目录取第一个匹配"。**读取入口按"会话类型"传参**（`chat` / `deduction`），目录在函数内派生：`list` / `find` / `read` 三处各传一次目录就是三个会各自漂移的口径（漏一处 = 静默空列表 / 404）。
+- **三处口径复用现成实现，不新起第二份**：①「prompt 规模 = input + cacheRead + cacheWrite」已有实现（agent `usage.ts` 的会话累计），本页复用它、不另写一遍三数相加；②工具家族**由既有清单派生**（`QUERY_TOOLS` / `ANALYSIS_TOOLS` / `HOOK_ANALYSIS_TOOLS` / `PROPOSAL_TOOLS` / `COMMON_TOOLS` / `PRACTICE_TOOLS` / `DEDUCTION_TOOLS` + 不对模型暴露的 `EXECUTOR_TOOLS`），**另立名单 = 第二事实源**；③**「家族」与 `ToolScope` 是两个轴**（scope = 工具注册范围 novel/practice/common，家族 = 观察面分组），同名的 `common` / `practice` 不表示同一件事，代码里靠类型区分、文档里不许互相借词。
+- **会话清单字段不另写一份**：`lastMessage` / `messageCount` 的投影现在长在聊天路由里，观察面复用它的唯一办法是把它下沉到 agent 包（同一函数服务 `GET /chat/sessions` 与 `GET /context/sessions`）。
+- 大文本两段式：列表只给字数 + 预览（`CONTEXT_REPORT_PREVIEW_CHARS`），全文按需拉一次（`CONTEXT_REPORT_TEXT_MAX_CHARS` 上限，超出标 `truncated`）；轮行数上限 `CONTEXT_REPORT_MAX_TURNS`（超出只截断行，**合计仍覆盖全部**并标注"只列最近 N 轮，共 M 轮"）。
+- 不做：逐轮时间线、跨会话对比、导出、工具声明配置（`description` 与执行契约同源，见 §3 与 `backlog.md`）。
+- 页面**无草稿、无离开守卫**（纯只读，没有可丢的输入）。
+
+契约：`docs/api/160-api-context.md`、`docs/ui/DESIGN.md` `context-inspector`。
+
 ## 3. 提示词落点
 
 - 内核提示词是**产品定位的代码化**（「AI 是创作顾问不是代笔」、只基于结构化数据提建议、不生成正文；**正文与参考资料可读、但绝不改写**——写入工具在工具面上根本不存在）——**内置版**改它等于改产品行为，需随 `00-master-design.md` 一起评审；用户覆盖只改文本、不改工具面（§1.1）。

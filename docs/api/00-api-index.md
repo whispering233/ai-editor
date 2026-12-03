@@ -76,6 +76,16 @@
 | :--- | :--- | :--- |
 | POST | `/api/v1/analysis/text` | 全书文本统计快照（词频 / 主题词 / 摘要；小说）；**只读 POST**，body 带可选统计参数（空 body = 缺省） |
 
+### 上下文报告（[160-api-context.md](./160-api-context.md)）
+
+| 方法 | 路径 | 文档 |
+| :--- | :--- | :--- |
+| GET | `/api/v1/context/sessions` | 会话清单（聊天 + 剧情推演两组） |
+| GET | `/api/v1/context/sessions/:type/:id` | 会话上下文组成报告（元数据 + 字数 + 预览） |
+| GET | `/api/v1/context/sessions/:type/:id/text` | 按需全文（系统段 / 工具声明 / 某轮消息 / 压缩摘要） |
+
+> 调试页专用，**全只读**：不调 LLM、不落库、不缓存；路由组**不按工作区类型收窄**（两种工作区都能看），但要求项目已打开。
+
 ### 作家文风练习（[120-api-practice.md](./120-api-practice.md)）
 
 | 方法 | 路径 | 文档 |

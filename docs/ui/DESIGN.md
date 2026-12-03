@@ -859,7 +859,20 @@ components:
 - **草稿纪律**：本页是叶子草稿源，注册 `useUnsavedGuard(dirty, confirm)`（与设置页同一套机制）——**不要**自己调 `confirmLeave()`（那是给页内切换动作用的，本页没有）；切 `Segmented` **不**丢弃当前项草稿。
 - **无需新建样式**：全部复用 `card` / `section-title` / `caption-text` / `button-default` / `button-primary` / `FieldError` / `ErrorBanner` / `Segmented`。
 
-**`context-inspector`（上下文组成卡）**：**本批不实现**（观察面属第二批，登记于 `../design/backlog.md`）。
+**`context-inspector`（上下文组成卡，2026-12）** — `section-title`「会话上下文」。**只读页内无草稿**（不注册离开守卫）。卡内自上而下：
+
+1. **选择器行**：`Select`（antd）+ 行尾 `icon-button`「刷新」。选项按**两组**分组（`聊天` / `剧情推演`）；推演一侧没有 `name`，显示名由客户端派生 `推演 · MM-DD HH:mm`（会话名不改写）。默认选中清单里**最新的聊天会话**（无聊天会话 → 最新的推演轮；都没有 → 空态「还没有会话」）。选中会话 = 组件态，不写 `localStorage`、不进 URL（刷新回落默认项，与大纲页筛选同口径）。
+2. **摘要行**（`caption-text`，`tabular-nums`）：类型徽标（`复用 type-badge`：聊天 / 推演）+ 名称 + 模型 + 更新时间；右侧 `真实输入 N tokens`（来自 `lastRequest`，**没有就整项不渲染**，不写 0 也不写"估算"）。其后若 `lastRequest.trailingMessages > 0`，补一句「其后又有 N 条消息」。
+3. **压缩提示行**（有压缩时才有，`caption-text`）：「已压缩 N 次 · 最近一次压缩前 N tokens」。**不给「压缩前」开关**（设计文档 §2.2）。
+4. **三段占比条**：一条 `h-2` 圆角横条，按**字符数**分三段（系统提示 / 工具声明 / 历史消息），宽度由 `lib/context-report.ts` 的 `layerShares` 派生（**不手写百分比**）；**颜色 = 主色的三档不透明度**（100% / 60% / 30%），**不新增色值**，三段各带一个图例点 + 名称 + 字数。
+5. **三个折叠组**（`系统提示` / `工具声明` / `历史消息`）：组头 = 我们自己的 `<button aria-expanded>`（与 `tool-row` 同语义，**不用 antd `Collapse`**：它的头是 `div onClick`），右侧「N 段/个/轮 · X 字 · 占三层字符 N%」（**写「占三层字符」而不是「占比」**：后者会被读成上下文窗口占用，与「本页不给占用百分比」的口径打架）；**默认全部收起**。
+   - 系统提示：段行 = 中文标签（未知名回显原名）+ 字数 + 预览 + 行尾「查看全文」。
+   - 工具声明：**先按家族一行**（家族标签 + 个数 + 字数），家族下再列工具（`name` 用等宽字体 + 字数 + `description` 预览 + 「查看全文」）。
+   - 历史消息：组内最上方**恒有一行「上下文前缀」**（`leading`：压缩摘要 / 分支摘要等，0 字时不渲染）；轮行 = `第 N 轮` + `用户 X · 助手 Y · 工具 Z` + 消息数与工具名（`caption-text` 截断）；行尾「查看全文」= 该轮逐条消息。
+
+- **全文 = 行内展开，不用 `Dialog`**：`Dialog` 最大档 `DIALOG_WIDTHS["2xl"]`（672px）读不下单行 JSON 参数 schema，会变成横向无限滚；行内展开直接在原位置给出 `pre` 块（`max-h-80 overflow-auto`、等宽、`whitespace-pre-wrap` 关掉横向折行，**等宽字体类挂外层 `div`**——antd 根元素禁 `font-*`），右上角「复制」→ `showToast("已复制", "success")`。全文按需向服务端拉一次（报告里只有预览），`truncated` 时块底给一行 `caption-text`「已截断（原文 N 字）」。
+- **空态与失败**：无项目（端点 409 `NO_PROJECT_OPEN`，调试页本身无项目也可达）→ `EmptyState`「先打开一本书」，**不是错误样式**；报告拉取失败 → `ErrorBanner`（`onRetry`）；清单为空 → `EmptyState`「还没有会话」。**无会话不是错误**，同样不用错误样式。系统提示读不到（`system.available === false`）→ 组内一行 `caption-text`「本会话没有系统提示快照（旧格式压缩）」，**不显示 0 字**——「读不到」与「空」必须可分辨。
+- **状态**：正在用的会话不进 `useChatStore`（本卡**不接管** `sessionId`）；读请求走 `apiFetch` 的 GET（自动计入在途读计数，刷新按钮转圈即由此来）。
 
 ### 备份与云端存档（设置页「备份」+ 左栏底部）
 
