@@ -4,18 +4,6 @@
 
 ## 当前
 
-### T02 装配注入覆盖与提示词零插值（agent）
-
-- **目标**：`createProjectRuntime` 接受 `promptOverrides`，装配出的 `session.systemPrompt` 在有覆盖时用覆盖文本、缺键回落内置；`DEDUCTION_KERNEL_PROMPT` 不再含数值插值，候选条数由本轮注入段给出
-- **改动范围**：`packages/agent/src/runtime/{system-prompt.ts,resources.ts,project-runtime.ts}`、`packages/agent/src/index.ts`、`packages/server/src/chat-context.ts`（仅 `deductionParamsText` 补「候选条数」一行）、对应测试；不改 db / tools / client
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-agent test` 全绿
-  2. 新单测：`promptOverrides = { novel: "OVERRIDE_TOKEN" }` 时 `session.systemPrompt` 含该 token；不传时含内置首句（`创作顾问`）；`deduction` 键只在 `purpose = "deduction"` 时生效
-  3. `packages/server/src/chat-context.test.ts` 断言推演本轮参数段含 `DEDUCTION_CANDIDATES_PER_ROUND`（由常量插值）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/20-context.md` §1.1、`docs/design/70-deduction.md` §3.2/§3.4
-
 ### T03 提示词覆盖文件单源（server）
 
 - **目标**：新增 `src/prompts-config.ts`，唯一负责路径（复用 `PI_HOME_DIR`）、宽容读（坏 JSON / `version≠1` / 类型错 → 整份回落内置并报告 invalid）、归一写（空串 / 与内置逐字相同 → 不写该键）、上限校验与原子写；读取路径可注入
@@ -32,7 +20,7 @@
 
 - **目标**：`GET /api/v1/settings/prompts` 无需打开项目即可读（内置 + 覆盖 + 来源 + `fileStatus`）；`PUT` 写盘 → 释放项目运行时，下一轮装配生效；有在途对话时 409
 - **改动范围**：`packages/server/src/routes/settings.ts`、`packages/server/src/chat-runtime.ts`（`defaultRuntimeFactory` 装配前解析覆盖并传入）、`packages/server/src/prompts-config.ts`（如需导出）、对应测试；不改 client
-- **依赖**：T02、T03
+- **依赖**：T03
 - **验收**：
   1. `pnpm -r build` 后 `pnpm --filter @whispering233/ai-editor-server test -- settings` 全绿
   2. 端到端单测（复用 `routes/chat.test.ts` 的 faux provider）：同一会话先发一轮并捕获请求的 `getCurrentSystemPrompt`，`PUT` 新覆盖后再发一轮，第二轮请求的 system prompt 含新覆盖文本（**若 pi 不把 sections 补丁落盘 ⇒ 改验收为「新会话生效」并把调试页文案改成「下次新会话生效」**）；无项目时 `GET` 200；在途对话 `PUT` → 409 `CHAT_BUSY`
