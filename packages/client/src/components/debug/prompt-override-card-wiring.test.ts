@@ -1,0 +1,24 @@
+// 容器接线的源码守卫（本仓无 jsdom：行为面只能靠读源码断言；`.test.ts` 不进 typecheck，
+// 所以这里可以 import `node:fs` —— 与 `lib/session-status.test.ts` 读组件源码同款）。
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const source = readFileSync(new URL("./prompt-override-card.tsx", import.meta.url), "utf8");
+
+describe("PromptOverrideCard 容器接线", () => {
+  it("脏态注册离开守卫（叶子注册 useUnsavedGuard；本页无页内切换，不调 confirmLeave）", () => {
+    expect(source).toContain("useUnsavedGuard(dirty, confirmDiscard)");
+    expect(source).not.toContain("confirmLeave(");
+  });
+
+  it("「恢复默认」是立即落盘的服务端写（不是本地清草稿）", () => {
+    expect(source).toContain("async function handleReset");
+    expect(source).toContain("await savePrompts({ enabled: data.enabled, prompts })");
+  });
+
+  it("保存走整份写入（编辑态发草稿、未编辑保留既有覆盖）", () => {
+    expect(source).toContain("await savePrompts({ enabled, prompts })");
+    expect(source).toContain("prompts[key] = draft.text");
+    expect(source).toContain("prompts[key] = data.prompts[key]");
+  });
+});

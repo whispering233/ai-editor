@@ -51,7 +51,7 @@ import type {
   WorkspaceKind,
   WritingStatsRes,
 } from "@whispering233/ai-editor-shared";
-import type { EntityType, HookStatus } from "@whispering233/ai-editor-shared";
+import type { EntityType, HookStatus, PromptKey } from "@whispering233/ai-editor-shared";
 import { beginRead, endRead } from "./inflight";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import type { FocusContext } from "./focus";
@@ -1617,6 +1617,34 @@ export interface ConfigFileText {
 /** 读一份本机配置文件（明文：只在本机回环端点回传） */
 export function getConfigFile(name: ConfigFileName): Promise<ConfigFileText> {
   return apiFetch<ConfigFileText>(`/settings/config-file/${name}`);
+}
+
+// ============ 调试页：三份内核提示词的覆盖（docs/api/90-api-settings.md；契约 20-context.md §1.1） ============
+
+/** 覆盖文件状态：`missing` = 文件不存在（等同全内置）；`invalid` = 已整份忽略并带可读原因 */
+export type PromptsFileStatus = "ok" | "missing" | "invalid";
+
+/** GET/PUT /settings/prompts 的响应（同形；内置原文只由服务端下发——客户端拿不到 agent 包） */
+export interface SettingsPromptsPayload {
+  enabled: boolean;
+  fileStatus: PromptsFileStatus;
+  error?: string;
+  maxChars: number;
+  builtin: Record<PromptKey, string>;
+  prompts: Partial<Record<PromptKey, string>>;
+}
+
+/** 读三份内核提示词的内置原文 + 当前覆盖（无需打开项目） */
+export function getPrompts(): Promise<SettingsPromptsPayload> {
+  return apiFetch<SettingsPromptsPayload>("/settings/prompts");
+}
+
+/** 整份写入覆盖（没有的键 = 恢复默认）；服务端写后释放运行时，下一轮对话生效 */
+export function savePrompts(body: {
+  enabled: boolean;
+  prompts: Partial<Record<PromptKey, string>>;
+}): Promise<SettingsPromptsPayload> {
+  return apiFetch<SettingsPromptsPayload>("/settings/prompts", { method: "PUT", body });
 }
 
 /** 整份保存一份本机配置文件（服务端按 pi 读口径校验，失败 400 且不落盘） */
