@@ -22,6 +22,7 @@ import {
   buildDeductionMarks,
   CHAPTER_FUNCTION_LABEL,
   CHAPTER_TENSION_LABEL,
+  DEDUCTION_CANDIDATES_PER_ROUND,
   DEDUCTION_NEARBY_CHAPTERS_MAX,
   deductionPremiseApplies,
   numberVisibleOutline,
@@ -343,8 +344,10 @@ function nearbyChapterLines(tree: OutlineFileTree, numbering: VisibleOutlineNumb
 }
 
 /**
- * 本轮参数段（`DeductionParams`，随每轮落档）：故事前提（仅适用场景）、章数、目标、必含要素、禁忌、
- * 冲突强度 / 结构功能、三格走向标签。
+ * 本轮参数段（`DeductionParams`，随每轮落档）：故事前提（仅适用场景）、**候选条数**、章数、目标、
+ * 必含要素、禁忌、冲突强度 / 结构功能、三格走向标签。
+ * 候选条数是**事实**而不是提示词文字：内核提示词是零插值的纯文本（可被用户整份覆盖），
+ * 数字只在注入段出现（数值单源 = `DEDUCTION_CANDIDATES_PER_ROUND`，提交工具 schema 同源）。
  * **填了的就是硬约束**（「必须遵守」）、**留空的就是交给模型**（「由你自定」）——两者必须显式区分，
  * 否则模型无法分辨「作者没填」与「作者填了但被省略」。必含要素按 id 现读实体名（客户端只发 `{type,id}`）；
  * 禁忌是作者写的**一句话**（`DeductionParams.forbidden`），原样进注入段。
@@ -360,6 +363,7 @@ function deductionParamsText(
   const lines = [
     "本轮参数：",
     ...(premiseApplies && premise !== "" ? [`- 故事前提：${premise}`] : []),
+    `- 候选条数：${DEDUCTION_CANDIDATES_PER_ROUND} 条（必须遵守）`,
     `- 章数：每条候选最多 ${params.chapter_count} 章（必须遵守）`,
     `- 目标：${goal === "" ? "未指定（由你自定）" : `${goal}（必须遵守）`}`,
     `- 必含要素：${entityRefsText(project, params.must_include, "未指定（不约束）")}`,

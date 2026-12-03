@@ -12,8 +12,9 @@ import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { projectAgentsFilePath } from "./paths.js";
 import {
   DEFAULT_SESSION_PURPOSE,
-  DEDUCTION_KERNEL_PROMPT,
-  KERNEL_PROMPTS,
+  promptKeyFor,
+  resolvePromptText,
+  type PromptOverrides,
   type SessionPurpose,
 } from "./system-prompt.js";
 
@@ -35,18 +36,20 @@ export function readProjectAgentsFile(projectRoot: string): { path: string; cont
  * 资源加载选项：内核提示词作 system prompt 主体 + 只注入项目根 AGENTS.md。
  * 内核提示词按「工作区类型 + 会话用途」取：聊天按 `kind` 分叉（小说版 / 练习版），
  * `deduction` = 推演专用那一份（三份常量同层并列，不拼接）。
+ * `promptOverrides` = 本机级覆盖（server 解析后传入）：缺键回落内置，**只改文本、不改工具面**。
  * `agentsFilesOverride` 忽略 pi 的发现结果（祖先目录 + agent dir），只回项目根文件。
  */
 export function buildResourceLoaderOptions(
   projectRoot: string,
   kind: WorkspaceKind,
   purpose: SessionPurpose = DEFAULT_SESSION_PURPOSE,
+  promptOverrides?: PromptOverrides,
 ): ResourceLoaderOptions {
   return {
     noExtensions: true,
     noSkills: true,
     noPromptTemplates: true,
-    systemPrompt: purpose === "deduction" ? DEDUCTION_KERNEL_PROMPT : KERNEL_PROMPTS[kind],
+    systemPrompt: resolvePromptText(promptKeyFor(kind, purpose), promptOverrides),
     agentsFilesOverride: () => {
       const agentsFile = readProjectAgentsFile(projectRoot);
       return { agentsFiles: agentsFile === null ? [] : [agentsFile] };

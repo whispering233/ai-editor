@@ -11,6 +11,7 @@ export const TOOLS_DEP = TOOLS_PKG_NAME;
 
 export {
   AGENTS_FILE_NAME,
+  BUILTIN_PROMPTS,
   contextUsageField,
   createCustomTools,
   createPingFrame,
@@ -39,6 +40,8 @@ export {
   projectMessageForWire,
   projectSessionMessages,
   projectSessionsDir,
+  promptKeyFor,
+  resolvePromptText,
   PROPOSAL_BUILDERS,
   PROPOSAL_MAX_COUNT,
   PROPOSAL_TTL_MS,
@@ -70,6 +73,7 @@ export type {
   ProposalPayload,
   ProposalSink,
   ProposalSinkInput,
+  PromptOverrides,
   ResourceLoaderOptions,
   SessionEntry,
   SessionInfo,

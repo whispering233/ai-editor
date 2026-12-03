@@ -27,6 +27,7 @@ import {
   writeOutlineFile,
 } from "@whispering233/ai-editor-db";
 import {
+  DEDUCTION_CANDIDATES_PER_ROUND,
   DEDUCTION_NEARBY_CHAPTERS_MAX,
   type DeductionContext,
   type DeductionParams,
@@ -329,6 +330,8 @@ describe("剧情推演本轮段：参数（不含推演边界）", () => {
 
     const text = deductionRoundText(project, context);
 
+    // 候选条数是**注入段的事实**（内核提示词零插值、可被整份覆盖）：数字只在参数段出现
+    expect(text).toContain(`- 候选条数：${DEDUCTION_CANDIDATES_PER_ROUND} 条（必须遵守）`);
     expect(text).toContain("- 章数：每条候选最多 3 章（必须遵守）");
     expect(text).toContain("- 目标：让他付出代价（必须遵守）");
     // 必含要素按 id 现读实体名（客户端只发 {type,id}）；禁忌是作者写的一句话，原样进注入段

@@ -22,7 +22,7 @@ import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { projectDeductionSessionsDir, projectSessionsDir, resolveAgentDir } from "./paths.js";
 import { createProposalSink, defaultProposalStore, type ProposalStore } from "./proposals.js";
 import { buildResourceLoaderOptions } from "./resources.js";
-import { DEFAULT_SESSION_PURPOSE, type SessionPurpose } from "./system-prompt.js";
+import { DEFAULT_SESSION_PURPOSE, type PromptOverrides, type SessionPurpose } from "./system-prompt.js";
 import { assertSessionPurposeMatchesToolContext, createCustomTools, type ProposalSink } from "./tools.js";
 
 /** 思考强度（取自 AgentSession 的公开签名，避免直接依赖 pi-agent-core 类型） */
@@ -64,6 +64,11 @@ export interface ProjectRuntimeInput {
   model?: Model<Api>;
   /** 初始思考强度；缺省按 pi settings 与模型能力解析 */
   thinkingLevel?: ThinkingLevel;
+  /**
+   * 内核提示词覆盖（本机级 `prompts.json`，由 server 解析后传入；缺省 = 全用内置）。
+   * **只在装配期读一次**：装配后到本运行时释放之前提示词恒定（前缀稳定性，见 20-context.md §1.1）。
+   */
+  promptOverrides?: PromptOverrides;
   /** 提案仓（缺省 defaultProposalStore 单例——与 confirm/reject 路由同仓消费） */
   proposalStore?: ProposalStore;
   /** 覆写提案登记回调（缺省 = createProposalSink(proposalStore)；测试/特殊装配用） */
@@ -131,7 +136,7 @@ export async function createProjectRuntime(input: ProjectRuntimeInput): Promise<
     agentDir,
     settingsManager,
     ...(input.modelRuntime === undefined ? {} : { modelRuntime: input.modelRuntime }),
-    resourceLoaderOptions: buildResourceLoaderOptions(projectRoot, input.kind, purpose),
+    resourceLoaderOptions: buildResourceLoaderOptions(projectRoot, input.kind, purpose, input.promptOverrides),
   });
 
   const model = input.model ?? (await resolveDefaultModel(services.modelRuntime, settingsManager));

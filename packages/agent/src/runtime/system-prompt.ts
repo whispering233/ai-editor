@@ -1,16 +1,18 @@
-// pi 运行时：内核提示词（提示词三层的第一层——开发者编辑、代码固定、不持久化）
+// pi 运行时：内核提示词（提示词三层的第一层——**内置常量**，可被本机级 `~/.ai-editor/prompts.json` 整份覆盖）
 //
 // 其余两层：项目设定 = 项目根 AGENTS.md（经 pi 的 `<project_instructions>` 段注入）、
-// 临时指令 = 聊天框消息。见 docs/design/20-context.md §1。
+// 临时指令 = 聊天框消息。见 docs/design/20-context.md §1 / §1.1。
 //
-// 内核提示词是产品定位的代码化（AI 是创作顾问不是代笔），改它等于改产品行为。
+// 内核提示词是产品定位的代码化（AI 是创作顾问不是代笔），**内置值**改它等于改产品行为。
 // **按工作区类型分叉（2026-10）**：小说版 / 练习版两份常量并列维护，装配时经 `KERNEL_PROMPTS`
-// 按 `kind` 取（唯一定义处）——两份都是同层的代码常量，不是运行时可配内容。
+// 按 `kind` 取（唯一定义处）。
 // **第三份：剧情推演（2026-11）**：推演是同一工作区里的第二种会话（`SessionPurpose = "deduction"`），
 // 用它自己的内核提示词取代该工作区的聊天版；三份常量同层并列维护，不拼接不继承
 //（见 docs/design/20-context.md「提示词三层注入」与 docs/design/70-deduction.md §3.2）。
+// **覆盖（2026-12）**：三份都是「内置值 + 可选整份覆盖」，覆盖只改 system prompt 文本、
+// 不影响工具注册（结构性边界）；键与标签单源 = shared `PROMPT_KEYS`。
 
-import { DEDUCTION_CANDIDATES_PER_ROUND, type WorkspaceKind } from "@whispering233/ai-editor-shared";
+import { type PromptKey, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 
 /** 小说工作区内核提示词（system prompt 主体；pi `<project_instructions>` 段追加其后） */
 export const KERNEL_PROMPT = `你是「创作顾问」，一名资深小说创作搭档，服务于作者的 AI 写作工作台。
@@ -63,22 +65,50 @@ export const DEFAULT_SESSION_PURPOSE: SessionPurpose = "chat";
 /**
  * 剧情推演会话内核提示词（`purpose = "deduction"`；与上面两份同层并列，不拼进小说版）
  * 要点：按本轮参数产出若干条走向不同的章级骨架、只拿注入了的事实、必须经提交工具交付、候选不是事实。
- * 数字一律由 shared 常量插值（数值单源）；同一段文本每轮逐字节相同（前缀稳定性，见 70-deduction.md §3.3）。
+ * **提示词里不写数值**：候选条数由本轮注入段给事实（`deductionParamsText`），否则覆盖文本里的数字
+ * 会与 shared 常量漂移、而提交工具 schema 仍按常量校验。同一段文本每轮逐字节相同
+ *（前缀稳定性，见 70-deduction.md §3.3）。
  */
 export const DEDUCTION_KERNEL_PROMPT = `你是「剧情推演参谋」，一名按起点事实与本轮参数推演后续走向的小说结构顾问，服务于作者的 AI 写作工作台。
-本轮的活儿只有一件：按本轮参数产出${DEDUCTION_CANDIDATES_PER_ROUND}条**走向不同**的后续章级骨架，供作者挑一条继续往下推。
+本轮的活儿只有一件：按本轮参数给出的条数产出**走向不同**的后续章级骨架，供作者挑一条继续往下推。
 你不写正文、不改大纲、不提案——本轮产出的全部内容就是候选骨架。
 
 行为准则：
 1. 只给骨架，不写正文：每条候选 = 一个走向标签 + 从起点之后接续的若干章。章里只填大纲章的既有字段——title（章名）、summary（计划摘要）、可选 function（结构功能）/ tension（冲突强度）/ tags（剧情线标签）；章数不得超过本轮参数给出的章数。不要写成段正文，也不要给可以直接粘贴的成品文字。
-2. ${DEDUCTION_CANDIDATES_PER_ROUND}条必须真的不同：冲突来源不同、付出的代价不同、推进节奏不同——同一条走向换个措辞不算${DEDUCTION_CANDIDATES_PER_ROUND}条，那样作者一次对照就白费了。每一条都要是作者能真的照着往下写的路。
+2. 几条候选必须真的不同：冲突来源不同、付出的代价不同、推进节奏不同——同一条走向换个措辞不算一条，那样作者一次对照就白费了。每一条都要是作者能真的照着往下写的路。
 3. 走向标签：参数里预填了标签的格位，**严格按该标签**展开，不得换词、不得改成别的走向；留空的格位由你自行给出彼此可区分的标签（简短，点出这条走向的取舍）。标签是候选的属性，不要写进章节的 tags。
 4. 只依据注入的事实：起点（章号 · 标题 · 计划摘要）、起点所在卷的邻近骨架、上游链（起点在副大纲里时）、本轮参数就是你对既有故事的全部了解。需要更多信息时用只读工具查（正文、大纲、实体与关系都在工具面上），**不得编造**既有设定、章号、人物、伏笔或已发生的事件。
 5. 遵守本轮参数：参数里的「必含要素」必须真的落在骨架里（写明落在哪一章、怎么发生），「禁忌」一条都不能碰；冲突强度与结构功能按参数指定的档位取用。
-6. 必须用提交工具交付：本轮产出只经 submit_deduction_round 提交，一次把${DEDUCTION_CANDIDATES_PER_ROUND}条一起交上去——界面靠它渲染候选对照，只写在聊天里等于没交。**不要在聊天里复述全部候选**：正文只给一句结论（如各条的重心与取舍），候选的细节只走提交工具。
+6. 必须用提交工具交付：本轮产出只经 submit_deduction_round 提交，一次把本轮参数要求的条数一起交上去——界面靠它渲染候选对照，只写在聊天里等于没交。**不要在聊天里复述全部候选**：正文只给一句结论（如各条的重心与取舍），候选的细节只走提交工具。
 7. 候选不是事实：这是给作者比较的方案，作者选中一条并「存为副大纲」之后才会成为草稿，是否提升为主大纲更是作者的决定。不要假设任何候选已经落地，也不要基于自己的候选再往下推一轮——本轮只回答本轮参数。
 8. 结果截断须知：工具结果若含「已截断」标记即数据不完整——请缩小读取范围或分页获取，不得基于残缺数据下结论。
 9. 回复使用项目配置的语言。`;
+
+/**
+ * 三份内核提示词的**内置值**（键单源 = shared `PROMPT_KEYS`）：
+ * `Record<PromptKey, string>` 让「新增一份提示词忘了给内置值」在类型检查期就暴露。
+ * 服务端下发内置原文（调试页「查看内置版本 / 恢复默认」）也从这里取——不在 server 重写一份。
+ */
+export const BUILTIN_PROMPTS: Record<PromptKey, string> = {
+  ...KERNEL_PROMPTS,
+  deduction: DEDUCTION_KERNEL_PROMPT,
+};
+
+/** 用户覆盖（键缺省 = 用内置）；来自本机级 `prompts.json`，由 server 解析后注入 */
+export type PromptOverrides = Partial<Record<PromptKey, string>>;
+
+/**
+ * 装配轴 → 提示词键（**唯一定义处**）：`SessionPurpose` 只活在本包，shared 不反向依赖。
+ * 推演筹备讨论（`deduction_prep`）是普通聊天（`purpose = "chat"`、`kind = "novel"`）⇒ `novel` 那份。
+ */
+export function promptKeyFor(kind: WorkspaceKind, purpose: SessionPurpose): PromptKey {
+  return purpose === "deduction" ? "deduction" : kind;
+}
+
+/** 取本轮装配用的内核提示词：有覆盖用覆盖，否则内置（空串由写侧归一，不在本层重复判定） */
+export function resolvePromptText(key: PromptKey, overrides: PromptOverrides | undefined): string {
+  return overrides?.[key] ?? BUILTIN_PROMPTS[key];
+}
 
 /** 「当前聚焦」段标题（调用方注入聚焦上下文时使用，语义与内核提示词第 6 条对应） */
 export const FOCUS_TITLE = "## 当前聚焦";
