@@ -8,7 +8,7 @@
 //
 // 用法（服务需先跑起来且已打开目标书，端口默认 3459）：
 //   node scripts/eval-inline-completion.mjs --capture [--base http://127.0.0.1:3459] [--samples 12]
-//   node scripts/eval-inline-completion.mjs --run     [--base ...] [--out docs/research/....md]
+//   node scripts/eval-inline-completion.mjs --run     [--base ...]
 //
 // 已知边界（不是缺陷）：**C 臂（带只读工具）当前跑不了**——它需要服务端一个「补全也带只读工具」的
 // 开发期开关，而产品面没有这个开关（Q4 裁决：C 臂只活在评测里，先不暴露）。脚本遇到 `--arm c` 会
@@ -27,7 +27,6 @@ const valueOf = (flag, fallback) => {
 // 开发服务通常落在 3500（共享常量是首选端口，被占用时会顺延）⇒ 显式传 --base 更稳
 const BASE = valueOf("--base", "http://127.0.0.1:3500");
 const SAMPLES_PATH = join("test-project", "eval-completion-samples.json");
-const OUT_PATH = valueOf("--out", "docs/research/11-inline-completion.md");
 const SAMPLE_COUNT = Number(valueOf("--samples", "12"));
 const ARM = valueOf("--arm", "b");
 /** 单次请求的超时（补全正常应在数秒内出首字） */
@@ -196,12 +195,7 @@ async function run() {
     ),
   ].join("\n");
   console.log(`\n${table}\n`);
-  const target = OUT_PATH;
-  if (existsSync(target)) {
-    console.log(`表已生成；请手工并入 ${target} §2（脚本不自动改写文档，避免冲掉人工结论）`);
-  } else {
-    console.log(`表已生成；目标文档不存在：${target}`);
-  }
+  console.log("表已生成；请手工并入 docs/research/11-inline-completion.md §2（脚本不改文档，避免冲掉人工结论）");
 }
 
 try {

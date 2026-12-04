@@ -9,9 +9,6 @@ import {
   trimCompletionText,
 } from "@whispering233/ai-editor-shared";
 
-/** 触发键的展示文案（键位判定见 `isInlineSuggestionTrigger`；设置页与命令帮助同源） */
-export const INLINE_SUGGESTION_TRIGGER_LABEL = "Ctrl + Enter";
-
 /** 触发键：`Ctrl/Cmd + Enter`（`Ctrl+Space` 是 Windows 中文输入法的中英切换，禁用） */
 export function isInlineSuggestionTrigger(event: {
   key: string;

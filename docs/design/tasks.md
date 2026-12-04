@@ -4,5 +4,4 @@
 
 ## 当前
 
-本批 = **章正文行内补全**（设计见 `docs/design/90-inline-completion.md`）。串行拆分。
-
+无。

@@ -61,11 +61,6 @@ export function writeInlineSuggestionPrefs(patch: Partial<InlineSuggestionPrefs>
   for (const listener of listeners) listener();
 }
 
-/** 测试用：丢弃缓存（换 localStorage 内容后重读） */
-export function resetInlineSuggestionPrefsCache(): void {
-  current = null;
-}
-
 export function useInlineSuggestionPrefs(): {
   prefs: InlineSuggestionPrefs;
   setPref: <K extends keyof InlineSuggestionPrefs>(key: K, value: InlineSuggestionPrefs[K]) => void;
