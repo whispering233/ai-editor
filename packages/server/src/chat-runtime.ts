@@ -62,10 +62,11 @@ export type RuntimeFactory = (request: RuntimeRequest) => Promise<ProjectRuntime
 /** 缺省工厂：项目 sessions/ 目录 + 项目根 AGENTS.md 的 pi 运行时（装配细节见 agent 包 runtime/）
  * 模型目录/凭据/settings 用 server 层单例：设置端点与对话链路看到同一份配置（docs/design/config.md）。 */
 export const defaultRuntimeFactory: RuntimeFactory = async ({ target, sessionFile, purpose, deduction }) => {
-  // 推演会话**不在这里建 SessionManager**：`createProjectRuntime` 按 `purpose` 把它落到
-  // `<项目根>/sessions/deduction`（子目录名与「不递归发现」的理由见 docs/design/70-deduction.md §3.1）；
-  // 这里注入一份只会把目录盖回聊天目录。推演从不续聊 ⇒ 不会有带 sessionFile 的推演请求。
-  const useDeductionSessionsDir = purpose === "deduction" && sessionFile === undefined;
+  // 一次性会话（推演 / 补全）**不在这里建 SessionManager**：`createProjectRuntime` 按 `purpose`
+  // 把它落到对应子目录（`sessions/deduction` · `sessions/completion`，子目录名与「不递归发现」的
+  // 理由见 docs/design/70-deduction.md §3.1 与 docs/design/90-inline-completion.md §3）；
+  // 这里注入一份只会把目录盖回聊天目录。两者都不续聊 ⇒ 不会有带 sessionFile 的一次性请求。
+  const usePurposeSessionsDir = purpose !== undefined && purpose !== "chat" && sessionFile === undefined;
   const input: ProjectRuntimeInput = {
     projectRoot: target.root,
     kind: target.kind,
@@ -78,7 +79,7 @@ export const defaultRuntimeFactory: RuntimeFactory = async ({ target, sessionFil
       fetchPage: createDeepSeekFetch(), // 网页抓取：同一份 DeepSeek 凭据，只读、无缓存
       ...(deduction === undefined ? {} : { deduction }),
     },
-    ...(useDeductionSessionsDir ? {} : { sessionManager: openProjectSessionManager(target.root, sessionFile) }),
+    ...(usePurposeSessionsDir ? {} : { sessionManager: openProjectSessionManager(target.root, sessionFile) }),
     // 内核提示词覆盖：**每次装配读一次**（装配后到释放前恒定；改文件由 PUT 端点释放运行时触发重建）。
     // 推演每轮重新装配，但读到的是同一份稳定文件 ⇒ 前缀仍逐字节稳定（20-context.md §1.1）。
     promptOverrides: readPromptOverrides(),

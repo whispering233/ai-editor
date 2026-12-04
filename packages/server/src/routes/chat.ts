@@ -63,13 +63,16 @@ import { debugLog, isCategoryEnabled } from "../debug.js";
 import {
   acquireProjectRuntime,
   beginActiveChat,
+  beginActiveStream,
   enterInFlightSession,
   hasActiveChat,
   isSessionInFlight,
   leaveInFlightSession,
   type ChatProjectTarget,
+  type ProjectRuntimeOptions,
   type RuntimeFactory,
 } from "../chat-runtime.js";
+import { buildCompletionInjection, CompletionStopGuard } from "../inline-completion.js";
 
 // ============ 常量 ============
 
@@ -312,18 +315,27 @@ function subscriptionPredicate(modelRuntime: ProjectRuntime["modelRuntime"]): (p
 // ============ POST /api/v1/chat（POST + SSE） ============
 
 /**
- * 装配本轮运行时：推演请求带 `purpose: "deduction"` + `toolContext.deduction`（两者必须同进，
- * 否则 agent 包的装配不变式会抛），聊天请求维持原样（两个参数都不传）。
+ * 取 assistant 的**正文**增量（其余事件 / 思维链增量 → null）。
+ * 补全的止损守卫用它累计输出；`thinking_delta` 也带 `delta`，先按内层 `type` 收窄，否则思维链会被算进正文。
+ */
+function textDeltaOf(event: { type: string; assistantMessageEvent?: { type?: unknown; delta?: unknown } }): string | null {
+  if (event.type !== "message_update") return null;
+  const update = event.assistantMessageEvent;
+  if (update?.type !== "text_delta") return null;
+  return typeof update.delta === "string" ? update.delta : null;
+}
+
+/**
+ * 装配本轮运行时：推演带 `purpose: "deduction"` + `toolContext.deduction`（两者必须同进，
+ * 否则 agent 包的装配不变式会抛）；补全带 `purpose: "completion"`（工具面恒空）；聊天两者都不传。
  */
 function acquireRuntimeFor(
   target: ChatProjectTarget,
   sessionFile: string | undefined,
   factory: RuntimeFactory | undefined,
-  deduction: DeductionToolContext | undefined,
+  options: ProjectRuntimeOptions,
 ): Promise<ProjectRuntime> {
-  return deduction === undefined
-    ? acquireProjectRuntime(target, sessionFile, factory)
-    : acquireProjectRuntime(target, sessionFile, factory, { purpose: "deduction", deduction });
+  return acquireProjectRuntime(target, sessionFile, factory, options);
 }
 
 /**
@@ -342,12 +354,17 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
     // 剧情推演生成（`context.deduction`）：有值 = 本轮不是聊天，而是「按参数产出三条候选」的一次性会话
     const deduction = context?.deduction;
     if (deduction !== undefined) assertDeductionRequestValid(project, deduction);
+    // 行内补全（`context.completion`）：有值 = 本轮是一次性补全（恒开新会话、工具面恒空）
+    const completion = context?.completion;
 
-    // ---- 单项目单在途流：判定与占位相邻且中间无 await（不留竞态窗口） ----
-    if (hasActiveChat(project.root)) {
+    // ---- 在途流登记：判定与占位相邻且中间无 await（不留竞态窗口） ----
+    // 聊天与推演互斥（单项目单聊天流）；**补全自成一路**——写作与问答要能并行（设计 §7），
+    // 它不占 `409 CHAT_BUSY` 名额，只登记在「全部在途流」里供设置守卫与运行时释放看得见。
+    if (completion === undefined && hasActiveChat(project.root)) {
       throw new HttpError(409, "CHAT_BUSY", "当前项目已有在途对话流，请等待本轮结束或停止生成后再发送");
     }
-    const chat = beginActiveChat(project.root);
+    const chat =
+      completion === undefined ? beginActiveChat(project.root) : beginActiveStream(project.root, "completion");
     let released = false;
     const release = (): void => {
       if (released) return;
@@ -367,7 +384,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
       // **推演恒开新会话**：推演不是对话（不续聊、不进会话列表），客户端传来的 session_id 对它没有意义
       // ⇒ 一律不解析、不传递（`sessionFile` 留空 = 不复用运行时 = 新会话文件，见 acquireProjectRuntime）。
       let sessionFile: string | undefined;
-      if (deduction === undefined && session_id !== undefined) {
+      if (deduction === undefined && completion === undefined && session_id !== undefined) {
         const info = await findProjectSession(target.root, session_id);
         if (info === null) {
           throw new HttpError(404, "SESSION_NOT_FOUND", `会话不存在: ${session_id}（客户端应改为新会话重试）`);
@@ -390,8 +407,14 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
               params: deduction.params,
             };
       let runtime: ProjectRuntime;
+      const runtimeOptions: ProjectRuntimeOptions =
+        deduction !== undefined && deductionToolContext !== undefined
+          ? { purpose: "deduction", deduction: deductionToolContext }
+          : completion === undefined
+            ? {}
+            : { purpose: "completion" };
       try {
-        runtime = await acquireRuntimeFor(target, sessionFile, deps.runtimeFactory, deductionToolContext);
+        runtime = await acquireRuntimeFor(target, sessionFile, deps.runtimeFactory, runtimeOptions);
       } catch (err) {
         if (err instanceof NoModelConfiguredError) {
           throw new HttpError(400, "LLM_API_KEY_MISSING", err.message);
@@ -413,8 +436,19 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
       const sessionId = runtime.session.sessionId;
       const store = defaultProposalStore;
       // 聚焦上下文注入为本轮用户消息的一部分（system 提示词只有内核提示词 + 项目 AGENTS.md 两层）
-      const focusText = buildFocusText(project, context);
-      const promptText = focusText === undefined ? message : `${FOCUS_TITLE}\n${focusText}\n\n${message}`;
+      // 行内补全：本轮消息**就是注入段本身**（`message` 不参与）；章不存在 / 已软删在开流前就 404
+      const focusText = completion === undefined ? buildFocusText(project, context) : undefined;
+      const promptText =
+        completion !== undefined
+          ? buildCompletionInjection(project, {
+              chapterId: completion.chapter_id,
+              beforeCursor: completion.before_cursor,
+            })
+          : focusText === undefined
+            ? message
+            : `${FOCUS_TITLE}\n${focusText}\n\n${message}`;
+      // 补全的止损守卫：累计模型输出，越过「不跨段 / 字面上限」即中止生成（省 token，不是省显示）
+      const completionGuard = completion === undefined ? null : new CompletionStopGuard();
       const logEvent = createChatDebugLogger(runtime);
       // 状态栏投影（每流一份）：占用 = pi getContextUsage()，账目 = sessionUsage()，速度 = 每流一个 meter
       const projectionOptions: SseProjectionOptions = {
@@ -489,6 +523,11 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
               // SAFETY: pi 的事件对象是判别联合，logEvent 只读 type/字段做脱敏投影；
               // 此处按投影所需的最小子集断言，不越界访问 pi 未声明的字段。
               logEvent(event as unknown as MinimalAgentEvent);
+              if (completionGuard !== null) {
+                const delta = textDeltaOf(event);
+                // 越界即中止：模型的后续输出一个字也不再付费（显示截断由 shared 纯函数两端共用）
+                if (delta !== null && completionGuard.onDelta(delta)) void runtime.session.abort();
+              }
               const frame = toSseFrame(event, projectionOptions);
               if (frame === null) return;
               void writeFrame(frame); // 排入 writer（FIFO 保证顺序），不阻塞循环

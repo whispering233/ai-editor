@@ -15,3 +15,4 @@ export * from "./file-name.js"; // 文件名 sanitize（唯一实现；正文导
 export * from "./novel-export.js"; // 小说文档导出（zip 条目 / 章正文组装 / 下载文件名）
 export * from "./jsonc.js"; // jsonc 宽松 JSON（去注释 / 尾逗号 + 解析 + 丢失处数；pi models.json 同口径）
 export * from "./release-notes.js"; // 版本更新说明抽取（「关于」构建期切片，唯一实现）
+export * from "./inline-suggestion.js"; // 行内补全的输出规则（不跨段 + 字面上限；服务端止损与客户端显示共用）

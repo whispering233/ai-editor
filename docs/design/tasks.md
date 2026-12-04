@@ -6,17 +6,6 @@
 
 本批 = **章正文行内补全**（设计见 `docs/design/90-inline-completion.md`）。串行拆分。
 
-### T04 server：`context.completion` 端点分支与注入段
-- **目标**：`POST /chat` 带 `context.completion` 时走一次性补全会话并下发合规文本；注入段按文档口径拼装（含本章出场实体名录）；调试页能按 `completion` 类型读到该会话报告。
-- **改动范围**：`packages/server/src/routes/chat.ts`、`packages/server/src/inline-completion.ts`（新建）、`packages/server/src/chat-runtime.ts`（`defaultRuntimeFactory` 的会话目录注入随 purpose 泛化——现只识 `deduction`，否则补全会话会落进聊天目录）、对应 `*.test.ts`；不改 `routes/context.ts`（T02 已改）、不改 client
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-server test` 绿；新增用例覆盖：注入段包含章摘要 / 上章结尾 / 实体名录，且**不含**光标之后的正文
-  2. 下行文本恒合规：输入一段含换行 / 超长的模型输出，响应文本不跨段且 ≤ `MAX_INLINE_SUGGESTION_CHARS`
-  3. `GET /api/v1/context/sessions` 的 `completion` 组返回本次会话；`GET /context/sessions/completion/:id` 200
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/90-inline-completion.md#2-上下文送什么不送什么`、`docs/api/160-api-context.md`
-
 ### T05 编辑器灰字能力（假数据，不接模型）
 - **目标**：光标处能出现灰字、`Tab` 插入、`Esc` 丢弃、IME 组合态不抢键、灰字不进文档；一次接受 = 一个 undo step。全部用写死的假文本验证。
 - **改动范围**：`packages/client/package.json`（新增 prosemirror 两个精确版本依赖）、`packages/client/src/components/blocknote/{inline-suggestion.ts（新建）,document-editor.tsx,blocknote.css}`、`packages/client/src/index.css`、对应 `*.test.ts(x)`

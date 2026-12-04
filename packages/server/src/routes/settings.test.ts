@@ -436,13 +436,13 @@ async function putPrompts(body: unknown): Promise<{ status: number; data?: Promp
 }
 
 describe("提示词覆盖端点", () => {
-  it("无需打开项目：文件缺失 → missing + 三份内置原文 + 上限下发", async () => {
+  it("无需打开项目：文件缺失 → missing + 四份内置原文 + 上限下发", async () => {
     expect(existsSync(promptsFilePath())).toBe(false);
     const data = await getPrompts();
     expect(data.fileStatus).toBe("missing");
     expect(data.enabled).toBe(true);
     expect(data.prompts).toEqual({});
-    expect(Object.keys(data.builtin).sort()).toEqual(["deduction", "novel", "practice"]);
+    expect(Object.keys(data.builtin).sort()).toEqual(["completion", "deduction", "novel", "practice"]);
     expect(data.builtin.novel).toBe(BUILTIN_PROMPTS.novel); // 内置原文只由服务端下发
     expect(data.maxChars).toBe(MAX_PROMPT_OVERRIDE_CHARS);
   });
