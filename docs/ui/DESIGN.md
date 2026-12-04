@@ -538,6 +538,7 @@ components:
 **`inline-link`（UI 内的行内链接，2026-11）** — **不是 `Link`**：`Link`（`#0075de`）专属**正文 / 富文本**内链接（见 §Colors），本条管的是**界面文案里**的可点文本：说明句里的逃生入口（「未设置阅读进度……去大纲设进度」）、数据值跳转（概览页「阅读进度」）、外部来源 URL（参考资料「来源」）。形态 = `{colors.primary}` 墨字 + `hover:underline`，**无底色、无描边、无图标**（外部 URL 可带 `ExportOutlined` 12px 后缀——那是「会离开本应用」的信号，不参与取色）。**不建组件**：它只有两个 token（`text-primary` + `hover:underline`），按 `lib/styles.ts` 的规则（≥3 处且稳定才提取、短类不提取）抽出来反而不划算，调用点直接写这两个类（紧凑列表行可用 `text-xs`）。**判据**：① 在句子 / 字段值里、与周围文字同字号 → 本条；② 独立成行的导航动作 → `<Button href>`（`button-default`：文字型操作按钮必须带边框）；③ 在文字流里但需要描边体量 → `ref-chip`。**为什么不用蓝色**：界面内跳转与 `Button href` 是同一件事的两种体量，把内部跳转也染蓝会让「蓝 = 正文引用」这个区分失效；也**不新增色值**。
 **`empty-state`** — 空态：虚线 `{colors.hairline}` 描边 + `{rounded.md}` + 居中 `{colors.tertiary}` 说明 + 可选主操作。antd `Empty` 的插图与外层组件统一（不再各页自画虚线框）。
 **`skeleton-block`** — 区块级加载占位（**唯一实现 = `components/ui/skeleton-block.tsx`**）：入参只有 `rows`（默认 3）与 `className`，内部 = `space-y-3` + 1px `{colors.hairline}` + 16px 内边距 + N 行 `h-9`（行样式仍走 `lib/styles.ts` 的 `skeletonClass`，不复制类串）。**圆角 = `card` 档（8px），帧间不变**：`EntityDetail` / `TimelineDetail` 的 4 处真实块是 `SectionCard`（antd Card = `{rounded.md}` 8px）⇒ 本组件也 8px，加载完成瞬间不跳档。**换卡圆角档位时必须与本组件同卡改**（两处不同改的后果是圆角跳一档，而测试与类型都绿）；`skeleton-block-shell` 守卫的正则因此与圆角无关（`md|lg` 都拦）。**人物页不用本组件**：它的骨架是两列假卡、加载后是 tabs + 单卡，形态本就不一致（已登记 `backlog.md`）。**只承接「卡形」占位**：行内 / 列表 / 文字骨架（`h-4`~`h-20`、带宽度或 `bg-muted/60` 的那几十处）直接用 `skeletonClass` 拼，**不进本组件**（不给它加 `rowHeight` / `withTitle` 之类的口子）。
+**`text-block`（只读长文本块，2026-12）** — **唯一实现 = `components/ui/text-block.tsx`**，服务调试页两处（提示词「原文」视图、会话上下文全文；**「与内置对比」不是它的消费者**——那是行级 diff，需逐行标色与折叠，自绘）。形态 = `{colors.surface-soft}` 底（`bg-muted/40`）+ 1px `{colors.hairline}` + `{rounded.sm}` + 8px 内边距 + 等宽 12px（**`font-mono text-xs` 挂外层 `div`**——antd 根元素禁 `font-*`）+ 限高内滚（缺省 `max-h-96`，调用点可换）。三件能力：**行号槽**（`tabular-nums` + `{colors.tertiary}`；按**逻辑行**编号，软折的续行不重复编号）、**换行开关**（`Switch size="small"`「换行」，缺省开 = `whitespace-pre-wrap` 软折；关 = `whitespace-pre` 逐行不折、横向滚）、**复制**（右上角 `icon-button`，复制**它拿到的字符串**、不含行号；调用点传 `onCopy` 才渲染，toast 由调用点发）。**不做**搜索框 / 折叠 / 语法高亮 / 字号调节：搜索交给浏览器 Ctrl+F，折叠由**调用点控制传入文本的行数**（组件只渲染给定的字符串，不认识行结构），后两项是编辑器能力而非阅读能力（否决登记见 §Rejected）。**`TextArea` 只出现在编辑态；调试页的只读长文本不得再写裸 `<pre>`**（例外：聊天里三处限高兜底面——工具参数、提案原文、审批预览——不是本组件的消费者）。
 
 ### 浮层与反馈
 
@@ -862,14 +863,18 @@ components:
 
 **`debug-page`** — 一级页（入口 = 左栏底部区「调试模式」，不是设置页的 tab：调试是特殊场景，不与通用设置混在一起）。**两种工作区类型都可达**（路由登记三处必须同改：`use-route` 的 `KNOWN_ROUTE_SEGMENTS`（漏 ↦ `#/debug` 被当未知 hash 回退 `#/`）、`workspace-route-guard` 的练习允许清单（fail-closed，漏 ↦ 练习工作区进不去）、`main.tsx` 的 `renderPage`）；**无项目打开也不禁用**（提示词卡是本机级配置，与项目无关）。页头 = `PageHeader`（标题「调试模式」+ 分割线）；内容 = 纵向 `flex flex-col gap-3` 的 `SectionCard` 列表。**本页不在左栏 Menu 里，没有选中面**（与「设置」同款：靠页头标题识别）。
 
-**`prompt-override`（提示词卡，2026-12）** — `section-title`「提示词」+ 标题行右侧**唯一** `primary`「保存」（`dirty && !saving` 才可点）+ 次行 `Switch size="small"`「启用自定义提示词」（= 覆盖文件的 `enabled`；关闭后四份都使用内置，但**文本保留**）+ `Segmented`（**恒四项**：小说 / 练习 / 剧情推演 / 行内补全；不按当前工作区过滤——你可能在小说工作区里调练习提示词）。
+**`prompt-override`（提示词卡，2026-12）** — `section-title`「提示词」+ 标题行右侧**唯一** `primary`「保存」（`dirty && !saving` 才可点）+ 次行 `Switch size="small"`「启用自定义提示词」（= 覆盖文件的 `enabled`；关闭后**全部**使用内置，但**文本保留**）+ `Segmented`（**恒四项**：小说 / 练习 / 剧情推演 / 行内补全；不按当前工作区过滤——你可能在小说工作区里调练习提示词）。
 
-- **两态（必分）**：**只读态**（内部两块：未覆盖 = 内置原文 + `button-default`「自定义」；已覆盖 = 覆盖文本 + 「编辑」/「恢复默认」/「查看内置原文」）与**编辑态**（内置原文或覆盖文本复制进可编辑 `TextArea`，只有「保存」与「取消」）。**不预填可编辑态**：没改就保存会静默生成一份不再跟随版本更新的快照（服务端已把「与内置逐字相同」归一为不写该键）。
-- **状态行**：`内置 / 自定义 / 已停用` 来源徽标 + `内置 N 字 · 当前 N 字`（`tabular-nums`）。
-- **「恢复默认」只在只读态出现**（= 删除该键，`ConfirmDialog` 二次确认）：放进编辑态会自我撤销（服务端已删、草稿还在，下一次保存又写回）。`fileStatus = "invalid"` 时卡片顶部 `ErrorBanner`（`onRetry` = 重新读取）说明「覆盖文件已整份忽略」并指路文件路径；**保存就是修复路径**（整份覆写）。
+- **开关说明不写份数**：固定文案「关闭后全部使用内置文本（自定义内容保留，可随时再打开）」。**份数的唯一出处 = shared `PROMPT_KEYS`**——第 4 份上线时这里还写着「三份」，文案里的数字必漂。
+- **两态（必分）**：**只读态**（正文 = `排版` / `原文` 两档视图，默认 `排版`；按钮 = 未覆盖时 `button-default`「自定义」，已覆盖时「编辑」/「恢复默认」/「与内置对比」）+ **编辑态**（内置原文或覆盖文本复制进可编辑 `TextArea`，只有「保存」与「取消」）。**不预填可编辑态**：没改就保存会静默生成一份不再跟随版本更新的快照（服务端已把「与内置逐字相同」归一为不写该键）。
+- **只读态的两档视图**：`排版` = `@ant-design/x-markdown` 渲染；`原文` = `text-block`（行号 + 换行开关）。默认 `排版`。**切换只影响展示**：不落盘、不进 `prompts.json`、不改字数统计。**复制入口每个面只一处**：本卡的复制在视图切换行右端（两档视图共用，复制的是**底层文本**——排版态也拿到 Markdown 原文，不是渲染结果）；上下文卡的复制在 `text-block` 右上角（那一面没有视图切换，复制所见即所得的美化文本）。**已知代价（不治）**：markdown 会解释覆盖文本里的 `#` / `*` / 链接等记号——内置四份是「编号列表为主、练习与推演两份含少量加粗」的受控文本，用户自写文本不一定；要保真就切「原文」。
+- **状态行**：`内置 / 自定义 / 已停用` 来源徽标 + `内置 N 字 · 当前 N 字`（`tabular-nums`；`当前` = `prompts[key] ?? builtin[key]`，与正文显示的字符串同源）+ 右端视图切换（`排版` / `原文`）+ `dirty` 时的「未保存」。
+- **「恢复默认」恒显示**（= 删除该键，`ConfirmDialog` 二次确认）：未覆盖时 `disabled` + `title`「当前就在用内置」——它原先只在已覆盖时渲染，结果是「想恢复的人找不到按钮」（徽标是「内置」时整行只剩「自定义」）。**状态行徽标与 `title` 两处都可读**，不只靠 disabled 按钮的 `title`（同 AGENTS.md 对「空卷前提」那条的口径）。**只读态可点 + 未保存改动时禁用**（含 `enabled` 开关的脏态）：恢复是立即落盘的写，而 `handleReset` 提交的是**已落盘的 `enabled`**——若用户拨了开关未保存就点恢复，开关会默默弹回，toast 却说「已恢复」。放进编辑态还多一层自我撤销（服务端已删、草稿还在，下一次保存又写回）。`fileStatus = "invalid"` 时卡片顶部 `ErrorBanner`（`onRetry` = 重新读取）说明「覆盖文件已整份忽略」并指路文件路径；**保存就是修复路径**（整份覆写）。
+- **「全部恢复内置」（卡片级）**：**≥1 份覆盖才渲染**（0 份时是死按钮），点击 `ConfirmDialog` 逐项列出将清空的键名（Chrome 式「说清影响面」，不写「全部设置」这种含糊话）。请求体 = `{ enabled, prompts: {} }`（`prompts` 为空对象合法，不删任何 `enabled` 设置）；**禁用条件与单键完全相同**（`dirty` 即禁）。
+- **「与内置对比」（仅覆盖项）**：只读态里的一个**行内**展开块（与 `context-inspector` 的「查看全文 / 收起」同构、默认收起；不建并排视图——中栏 ≈ 692px，两栏各约 17 汉字/行；**不新建弹窗**——`Dialog` 最大档 672px 读不下中文长行，本页已有「全文行内展开」的约定）。**自绘组件 `components/debug/prompt-diff.tsx`**（**不是 `text-block`**：它需要逐行 `+`/`-` 底色、未变段折叠、行内字符级高亮——折叠与着色都在 diff 层，不往 `text-block` 里塞行结构），视觉几何（限高 / 等宽 / 描边 / 圆角 / 行号）与 `text-block` 同一套。内容 = unified diff：**行级差异 + 变更行内的字符级高亮**（一条准则正好一行，只做行级时改三个字会把整行 200 字标成「变了」）；未变段折叠为「… 未变 N 行 …」可展开；`+` / `-` 行前缀 + **极淡底色**（两个 `@theme inline` 色槽 `--color-diff-add-bg` / `--color-diff-remove-bg`，值只映射到 antd 的 `colorSuccessBg` / `colorErrorBg`——**深色态自动跟随算法切换，不为 diff 另存一套深浅值、不新增字面色值**；`dead-token` 守卫会盯消费者）。块头 = 「复制内置原文」（复制**紧凑原文**，不是渲染后的 diff）+ 展开/折叠未变段。**它取代原「查看内置原文」弹窗**（`-` 行即内置原文）。切换提示词 / 单键恢复成功 / 进入编辑态时对比块自动收起（覆盖已删或上下文已换）。
 - **校验失败**（只可能超限）用 `FieldError` 就地展示服务端文案，**不清空输入**；失败态不退出编辑态。
 - **草稿纪律**：本页是叶子草稿源，注册 `useUnsavedGuard(dirty, confirm)`（与设置页同一套机制）——**不要**自己调 `confirmLeave()`（那是给页内切换动作用的，本页没有）；切 `Segmented` **不**丢弃当前项草稿。
-- **无需新建样式**：全部复用 `card` / `section-title` / `caption-text` / `button-default` / `button-primary` / `FieldError` / `ErrorBanner` / `Segmented`。
+- **样式**：复用 `card` / `section-title` / `caption-text` / `button-default` / `button-primary` / `FieldError` / `ErrorBanner` / `Segmented`；新增两件：`components/ui/text-block.tsx`（见 §Components「排版与容器」）与 `components/debug/prompt-diff.tsx`（调试页专用，不往 `components/ui` 放——只有这一处集 diff）；diff 两档底色 = `index.css` `@theme inline` 的两个色槽（值映射 antd token），**不新增字面色值**。
 
 **`context-inspector`（上下文组成卡，2026-12）** — `section-title`「会话上下文」。**只读页内无草稿**（不注册离开守卫）。卡内自上而下：
 
@@ -878,11 +883,14 @@ components:
 3. **压缩提示行**（有压缩时才有，`caption-text`）：「已压缩 N 次 · 最近一次压缩前 N tokens」。**不给「压缩前」开关**（设计文档 §2.2）。
 4. **三段占比条**：一条 `h-2` 圆角横条，按**字符数**分三段（系统提示 / 工具声明 / 历史消息），宽度由 `lib/context-report.ts` 的 `layerShares` 派生（**不手写百分比**）；**颜色 = 主色的三档不透明度**（100% / 60% / 30%），**不新增色值**，三段各带一个图例点 + 名称 + 字数。
 5. **三个折叠组**（`系统提示` / `工具声明` / `历史消息`）：组头 = 我们自己的 `<button aria-expanded>`（与 `tool-row` 同语义，**不用 antd `Collapse`**：它的头是 `div onClick`），右侧「N 段/个/轮 · X 字 · 占三层字符 N%」（**写「占三层字符」而不是「占比」**：后者会被读成上下文窗口占用，与「本页不给占用百分比」的口径打架）；**默认全部收起**。
-   - 系统提示：段行 = 中文标签（未知名回显原名）+ 字数 + 预览 + 行尾「查看全文」。
-   - 工具声明：**先按家族一行**（家族标签 + 个数 + 字数），家族下再列工具（`name` 用等宽字体 + 字数 + `description` 预览 + 「查看全文」）。
-   - 历史消息：组内最上方**恒有一行「上下文前缀」**（`leading`：压缩摘要 / 分支摘要等，0 字时不渲染）；轮行 = `第 N 轮` + `用户 X · 助手 Y · 工具 Z` + 消息数与工具名（`caption-text` 截断）；行尾「查看全文」= 该轮逐条消息。
+   - 系统提示：段行 = 中文标签（未知名回显原名）+ 字数 + 「占本层 N%」 + 预览 + 行尾「查看全文」。**段序保持 pi 的语义顺序**（`preamble` → `project_context` → `cwd`），**不按字数重排**——重排会被读成「顺序可改」。
+   - 工具声明：**先按家族一行**（家族标签 + 个数 + 字数），家族下再列工具（`name` 用等宽字体 + 字数 + 「占本层 N%」 + `description` 预览 + 「查看全文」）。**家族内按字数降序**（家族本身已按字数降序）：本卡回答的是「谁是大头」，不是查工具名录。
+   - 历史消息：组内最上方**恒有一行「上下文前缀」**（`leading`：压缩摘要 / 分支摘要等，0 字时不渲染）；轮行 = `第 N 轮` + `用户 X · 助手 Y · 工具 Z` + 消息数与工具名（`caption-text` 截断）+ 「占本层 N%」（分母 = 历史消息层，含前缀）；行尾「查看全文」= 该轮逐条消息。**轮次保持时间顺序**（不排序）。
 
-- **全文 = 行内展开，不用 `Dialog`**：`Dialog` 最大档 `DIALOG_WIDTHS["2xl"]`（672px）读不下单行 JSON 参数 schema，会变成横向无限滚；行内展开直接在原位置给出 `pre` 块（`max-h-80 overflow-auto`、等宽、`whitespace-pre-wrap` 关掉横向折行，**等宽字体类挂外层 `div`**——antd 根元素禁 `font-*`），右上角「复制」→ `showToast("已复制", "success")`。全文按需向服务端拉一次（报告里只有预览），`truncated` 时块底给一行 `caption-text`「已截断（原文 N 字）」。
+> 「占本层 N%」的分母是各自那一层（系统 / 工具 / 历史），所以三组之间不可相加；组内各行**也不求和到 100%**（各自四舍五入 + 轮次行不含前缀）。需要「占整体多少」时看组头的「占三层字符 N%」。
+
+- **全文 = 行内展开 + `text-block`，不用 `Dialog`**：`Dialog` 最大档 `DIALOG_WIDTHS["2xl"]`（672px）读不下单行 JSON 参数 schema，会变成横向无限滚；行内展开就在原位置给一个 `text-block`（行号 + 换行开关 + 右上角「复制」→ `showToast("已复制", "success")`；**复制的内容 = 屏幕上看到的那份**，即美化后的文本）——本节没有视图切换，所以复制按钮就住在块里。全文按需向服务端拉一次（报告里只有预览），`truncated` 时块底给一行 `caption-text`「已截断（原文 N 字）」。
+- **JSON 美化是展示投影**（2026-12）：`kind = tool` 的全文按「说明 + 空行 + JSON」拆开，JSON 走 `JSON.parse` → `JSON.stringify(…, 2)` 缩进后默认只展开前 N 行、给「展开全部」（**截断由调用点控制传入 `text-block` 的文本行数**，组件不认识行结构）；`turn` 里的 `[调用 <name>] {…}` 行同样**行首标记命中 + parse 成功**才美化。**任何一步不成立（`truncated = true` / parse 失败 / 结构不符）就原样展示，不猜、不修补**。美化**不改变字数口径**：行旁的「N 字」恒取**报告里的测量值**（服务端口径，`measureTool`：工具名 + description + 紧凑参数，**不含那个 `\n\n` 分隔符**），与全文 `text` 的 `.length` **本就不等**——不要写 `chars === text.length` 这类断言，也不要把美化后的行数当字数。
 - **空态与失败**：无项目（端点 409 `NO_PROJECT_OPEN`，调试页本身无项目也可达）→ `EmptyState`「先打开一本书」，**不是错误样式**；报告拉取失败 → `ErrorBanner`（`onRetry`）；清单为空 → `EmptyState`「还没有会话」。**无会话不是错误**，同样不用错误样式。系统提示读不到（`system.available === false`）→ 组内一行 `caption-text`「本会话没有系统提示快照（旧格式压缩）」，**不显示 0 字**——「读不到」与「空」必须可分辨。
 - **状态**：正在用的会话不进 `useChatStore`（本卡**不接管** `sessionId`）；读请求走 `apiFetch` 的 GET（自动计入在途读计数，刷新按钮转圈即由此来）。
 
@@ -1095,6 +1103,8 @@ components:
 | antd `Statistic` / `Timeline` / `Calendar` | 统计与故事时间线是自绘语义（热力档位单源 `lib/writing-stats.ts`；`Timeline` 页是**故事**时间线，与 antd 展示型同名不同义） | 出现 antd 能力面内、且不自建的新展示需求 |
 | antd `Tree` / `TreeSelect` | 大纲 / 设定树要就地编辑、自定义拖拽落点与行尾控件，rc-tree 承载不了（完整评估见 `../design/backlog.md`「有意保留」） | 单书节点数百且展开卡顿，或明确要键盘树导航 |
 | antd `Splitter` | 三栏与 rail 宽度已有 `resize-handle.tsx` + 持久化 key；换受控 `size` 等于重写高度链与存储时序 | 需要「双击复位 / 折叠动画」之外的能力 |
+| CodeMirror 6 / Monaco / shiki（只读代码查看器，2026-12） | 三件能力（行号 / 搜索 / 折叠）已由 `text-block` + 浏览器查找 + 调用点折叠覆盖：`@uiw/react-codemirror` 入口 +53 KB gzip、`lang-markdown` 链 **+176 KB gzip**（拉进 html/js/css 与 lezer），Monaco 主体 1.03 MB gzip 且默认 CDN loader 与桌面离线冲突；且它们是**编辑器语义**（keymap / `contenteditable`），不是只读查看（体积数据：bundlephobia + npm registry，2026-12-04） | 需要**可编辑**的代码 / JSON 高亮（配置文件编辑器升级），或出现千行级大文本的虚拟化需求 |
+| `@ant-design/charts`（treemap / sunburst 占比图，2026-12） | 单入口 546 KB gzip（G2 + G6 全家桶）换一张图；占比问题已由三段堆叠条 + 组内字数降序 + 「占本层 N%」回答；中栏 ≈692px，一屏只容得下一种主视图（体积数据同上） | 上下文层数从 3 层增到需要层级化面积图，或出现多书 / 多会话对比需求 |
 | antd `Form` | 表单状态已有单一模式（每页 `form` + `diffData` 判 dirty），`Form.Item` 会引入第二套校验 / dirty 真相 | 出现跨字段联动校验、手写成本明显更高 |
 | antd `Tour` / `Result` / `Watermark` / `Transfer` / `Descriptions` / `Collapse` / `Popconfirm` | 分别撞「不做新手引导」「错误面已由 `error-banner` 收口」「无防泄漏需求」「无穿梭场景」「详情页是单列手排」「折叠头必须 `<button aria-expanded>`」「确认面单源 = `ui.confirm()`」 | 各自场景首次出现时单独提案 |
 | `@ant-design/x` `Prompts` / `Welcome` / `Suggestion` / `Think` / `Sources` | 空会话 / 折叠头 / 来源卡都已自研且带本项目语义（异步全文拉取、http(s) 白名单解析、恒显不折叠）；库内折叠头是 `div onClick`，无键盘语义 | 自研件出现维护负担 |
