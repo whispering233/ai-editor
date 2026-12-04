@@ -20,7 +20,9 @@ vi.mock("../project-context.js", () => ({
 }));
 
 vi.mock("../chat-runtime.js", () => ({
+  // 设置变更守卫看「全部在途流」（含补全）；这里两种判定同源（无补全流时等价）
   hasActiveChat: (root: string) => state.activeChat && root === state.currentProjectRoot,
+  hasActiveStream: (root: string) => state.activeChat && root === state.currentProjectRoot,
 }));
 
 vi.mock("../pi-agent-dir.js", async () => {

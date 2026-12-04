@@ -1,10 +1,17 @@
 // server：对话运行时池 + 在途流登记
 //
 // 两件事只在这里做（session 文件的读写细节全在 agent 包 runtime/sessions.ts）：
-// 1. **每项目一个 ProjectRuntime**：懒创建；切换项目/关闭项目或切换会话时释放
-//    （dispose 会话 + 中止在途流 + 清空提案仓）。复用键 = （项目根, 会话文件, 会话用途）。
-//    剧情推演是**每轮一个一次性会话**（恒不传会话文件 ⇒ 不复用，见 acquireProjectRuntime）。
-// 2. **单项目单在途流 + 会话级在途登记**：CHAT_BUSY / SESSION_BUSY 两个 409 的判定依据。
+// 1. **每个会话用途一个 ProjectRuntime 槽**：懒创建，按用途复用 / 淘汰。
+//    复用键 = （项目根, 会话文件）——**会话文件为空时不复用**，所以推演这类「每轮一个一次性会话」
+//    的用途必然新建（见 acquireProjectRuntime）。**为什么按用途分槽**：写作与问答要能同时在途
+//    （行内补全与聊天并行，见 docs/design/90-inline-completion.md §7），单槽会让新建一路把
+//    另一路的在途流掐掉；槽数上限 = 会话用途数，不随会话数量增长。
+// 2. **两层在途流登记 + 会话级在途登记**：
+//    - 全部在途流 → 设置变更 / 运行时释放的守卫（任何一类在跑都不许拆运行时）；
+//    - 仅在途 chat 流 → `409 CHAT_BUSY`（补全流不占这个名额）；
+//    - 会话级 → `409 SESSION_BUSY`。
+//    未确认提案仓**只在整池释放时作废**（项目切换 / 关闭 / 显式改配置），槽淘汰不动它——
+//    否则「开一次补全就把聊天里未确认的提案清空」会在自动模式下变成常态。
 //
 // 路径安全：session_id → 文件路径只经 agent 包的磁盘发现（SessionManager.list）映射，
 // 客户端传入值**永不参与路径拼接**（docs/db/40-db-files.md「sessions/」）。
@@ -84,12 +91,19 @@ export const defaultRuntimeFactory: RuntimeFactory = async ({ target, sessionFil
 interface ActiveRuntime {
   projectRoot: string;
   sessionFile: string | undefined;
-  /** 复用键的一部分：聊天运行时绝不能被当成推演运行时复用（内核提示词与工具面都不同） */
+  /** 槽的键：一种会话用途一个槽（复用与淘汰都只发生在自己这一槽里） */
   purpose: SessionPurpose;
   runtime: ProjectRuntime;
 }
 
-let active: ActiveRuntime | null = null;
+/** 槽 → 它在途流的种类。**新增会话用途必须在这里给映射**（Record 让漏写变成编译错误） */
+const STREAM_KIND_BY_PURPOSE: Record<SessionPurpose, ActiveStreamKind> = {
+  chat: "chat",
+  deduction: "chat",
+};
+
+/** 运行时槽（按会话用途；上限 = 会话用途数） */
+const runtimeSlots = new Map<SessionPurpose, ActiveRuntime>();
 
 /** 装配选项（推演生成才传；缺省 = 聊天） */
 export interface ProjectRuntimeOptions {
@@ -112,24 +126,27 @@ export async function acquireProjectRuntime(
   options: ProjectRuntimeOptions = {},
 ): Promise<ProjectRuntime> {
   const purpose = options.purpose ?? DEFAULT_SESSION_PURPOSE;
-  if (active !== null) {
-    const sameProject = active.projectRoot === target.root;
-    const sameSession = sessionFile !== undefined && active.sessionFile === sessionFile;
-    if (sameProject && sameSession && active.purpose === purpose) {
+  const existing = runtimeSlots.get(purpose);
+  if (existing !== undefined) {
+    // 复用判据：同项目 + **同会话文件**（会话文件为空 = 一次性会话，永不复用）
+    if (existing.projectRoot === target.root && sessionFile !== undefined && existing.sessionFile === sessionFile) {
       // 复用前同步一次激活模型/思考强度：设置页的变更只影响新请求，但必须对**下一个**请求生效
       // （否则 ChatPanel 已乐观显示新模型、对话仍用旧模型）
-      await applyActiveSettings(active.runtime);
-      return active.runtime;
+      await applyActiveSettings(existing.runtime);
+      return existing.runtime;
     }
-    disposeProjectRuntime(); // 换项目/换会话：旧运行时连同其在途流一起退休
+    // 淘汰**同类**槽：先中止该类在途流，再释放运行时。其它用途的槽不受影响，提案仓也不动。
+    abortActiveStreams(existing.projectRoot, STREAM_KIND_BY_PURPOSE[purpose]);
+    existing.runtime.dispose();
+    runtimeSlots.delete(purpose);
   }
   const runtime = await factory({
     target,
-    sessionFile,
+    ...(sessionFile === undefined ? {} : { sessionFile }),
     ...(options.purpose === undefined ? {} : { purpose: options.purpose }),
     ...(options.deduction === undefined ? {} : { deduction: options.deduction }),
   });
-  active = { projectRoot: target.root, sessionFile: runtime.session.sessionFile, purpose, runtime };
+  runtimeSlots.set(purpose, { projectRoot: target.root, sessionFile: runtime.session.sessionFile, purpose, runtime });
   return runtime;
 }
 
@@ -137,56 +154,79 @@ export async function acquireProjectRuntime(
  * 释放运行时：中止在途流 → dispose 会话订阅 → 清空提案仓。
  * 项目切换/关闭时由 project-context.ts 的 setCurrentProject 单点调用。
  */
+/**
+ * 释放**全部**运行时槽 + 中止全部在途流 + 清空提案仓。
+ * 调用点 = 项目切换 / 关闭（project-context）、显式改配置（pi 目录 / 提示词覆盖）。
+ * **不要用在槽淘汰路径上**：那里只释放自己那一槽，否则开一次补全就会把聊天运行时与提案一起清掉。
+ */
 export function disposeProjectRuntime(): void {
-  abortActiveChats();
-  const previous = active;
-  active = null;
-  previous?.runtime.dispose();
-  // 未确认提案随项目/会话切换作废（docs/design/30-agent-loop.md §2）
+  abortActiveStreams();
+  for (const slot of runtimeSlots.values()) slot.runtime.dispose();
+  runtimeSlots.clear();
+  // 未确认提案随项目切换/关闭 / 显式改配置作废（docs/design/30-agent-loop.md §2）
   defaultProposalStore.clear();
 }
 
-// ============ 在途流登记（单项目单流 + 项目切换可中止） ============
+// ============ 在途流登记（两层：全部 / 仅聊天；项目切换可中止） ============
 
-interface ActiveChat {
+/** 在途流的种类：聊天与推演互斥（共用 chat 这一路）；补全自成一路（写作与问答并行） */
+export type ActiveStreamKind = "chat" | "completion";
+
+interface ActiveStream {
   projectRoot: string;
+  kind: ActiveStreamKind;
   abort: (() => void) | null;
 }
 
-const activeChats = new Set<ActiveChat>();
+const activeStreams = new Set<ActiveStream>();
 
-export interface ActiveChatHandle {
+export interface ActiveStreamHandle {
   /** 运行时就绪后登记中止回调（`() => session.abort()`） */
   setAbort(abort: () => void): void;
   /** 流结束（任何退出路径）时释放占位 */
   release(): void;
 }
 
-/** 该项目的在途流是否已存在（重复进入 → 409 CHAT_BUSY） */
+/** 该项目是否已有**聊天类**在途流（重复进入 → 409 CHAT_BUSY）；补全流不占这个名额 */
 export function hasActiveChat(projectRoot: string): boolean {
-  for (const chat of activeChats) {
-    if (chat.projectRoot === projectRoot) return true;
+  return hasActiveStream(projectRoot, "chat");
+}
+
+/** 该项目是否有在途流（`kind` 缺省 = 任意种类）：设置变更 / 运行时释放的守卫看这一面 */
+export function hasActiveStream(projectRoot: string, kind?: ActiveStreamKind): boolean {
+  for (const stream of activeStreams) {
+    if (stream.projectRoot !== projectRoot) continue;
+    if (kind === undefined || stream.kind === kind) return true;
   }
   return false;
 }
 
-/** 占用「本项目在途流」名额（**同步**：与 hasActiveChat 相邻调用即可避免竞态窗口） */
-export function beginActiveChat(projectRoot: string): ActiveChatHandle {
-  const chat: ActiveChat = { projectRoot, abort: null };
-  activeChats.add(chat);
+/** 占用「本项目在途流」名额（**同步**：与 hasActive* 相邻调用即可避免竞态窗口） */
+export function beginActiveStream(projectRoot: string, kind: ActiveStreamKind): ActiveStreamHandle {
+  const stream: ActiveStream = { projectRoot, kind, abort: null };
+  activeStreams.add(stream);
   return {
     setAbort: (abort) => {
-      chat.abort = abort;
+      stream.abort = abort;
     },
     release: () => {
-      activeChats.delete(chat);
+      activeStreams.delete(stream);
     },
   };
 }
 
-/** 中止全部在途流（项目切换/关闭时；未就绪的占位跳过） */
-export function abortActiveChats(): void {
-  for (const chat of [...activeChats]) chat.abort?.();
+/** 聊天链路的占位（= `beginActiveStream(root, "chat")`）：既有调用点保持原样 */
+export function beginActiveChat(projectRoot: string): ActiveStreamHandle {
+  return beginActiveStream(projectRoot, "chat");
+}
+
+/** 中止在途流（`projectRoot` / `kind` 缺省 = 不限；未就绪的占位跳过） */
+export function abortActiveStreams(projectRoot?: string, kind?: ActiveStreamKind): void {
+  for (const stream of [...activeStreams]) {
+    if (projectRoot !== undefined && stream.projectRoot !== projectRoot) continue;
+    if (kind !== undefined && stream.kind !== kind) continue;
+    stream.abort?.();
+  }
 }
 
 // ============ 会话级在途登记（DELETE 的并发防线） ============

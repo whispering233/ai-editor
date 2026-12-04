@@ -4,18 +4,7 @@
 
 ## 当前
 
-本批 = **章正文行内补全**（设计见 `docs/design/90-inline-completion.md`）。串行拆分，T01 是硬前提（运行时池单槽会让补全掐掉在途聊天）。
-
-### T01 运行时池多槽与在途流分层登记
-- **目标**：同一项目内聊天流与补全流可同时在途；新建一路不中止另一路、不清空未确认提案；切项目仍一次性释放全部槽。附一份「两个 AgentSession 并发 `prompt()` 可行」的实测记录。
-- **改动范围**：`packages/server/src/chat-runtime.ts`、`packages/server/src/routes/settings.ts`（守卫口径）、对应 `*.test.ts`、`docs/research/11-inline-completion.md`（新建，T08 追加到同一文件）；不改 `routes/chat.ts`、不改 `packages/agent/**`
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-server test` 绿，新增用例覆盖：两路在途各自完整、互不中止；一路在途时新建另一路不 `clear()` 提案仓
-  2. 切项目后无残留槽（断言所有槽均已释放）
-  3. `docs/research/11-inline-completion.md` 有真凭据手工冒烟记录：两路并发文本不交叉、`disposeProjectRuntime()` 行为可预期
-- **回滚**：`git revert <sha>`；无数据迁移。若验收 3 证明并发不安全，则本卡结论改为「回退单锁」并同步改 `90-inline-completion.md` §7
-- **参考**：`docs/design/90-inline-completion.md#7-与聊天流的关系锁拆两层`
+本批 = **章正文行内补全**（设计见 `docs/design/90-inline-completion.md`）。串行拆分。
 
 ### T02 shared：常量、补全上下文 schema、第 4 份提示词键、会话类型
 - **目标**：`context.completion` 可被 shared schema 校验；六个常量单源就位；`completion` 成为第 4 个提示词键与第 3 种上下文会话类型。
@@ -42,7 +31,7 @@
 ### T04 server：`context.completion` 端点分支与注入段
 - **目标**：`POST /chat` 带 `context.completion` 时走一次性补全会话并下发合规文本；注入段按文档口径拼装（含本章出场实体名录）；调试页能按 `completion` 类型读到该会话报告。
 - **改动范围**：`packages/server/src/routes/chat.ts`、`packages/server/src/routes/context.ts`、`packages/server/src/inline-completion.ts`（新建）、对应 `*.test.ts`；不改 `chat-runtime.ts`（T01 已改）、不改 client
-- **依赖**：T01、T03
+- **依赖**：T03（运行时多槽已在 T01 交付）
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-server test` 绿；新增用例覆盖：注入段包含章摘要 / 上章结尾 / 实体名录，且**不含**光标之后的正文
   2. 下行文本恒合规：输入一段含换行 / 超长的模型输出，响应文本不跨段且 ≤ `MAX_INLINE_SUGGESTION_CHARS`

@@ -36,7 +36,7 @@ import { writeTextAtomic } from "@whispering233/ai-editor-db";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
 import { MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
-import { disposeProjectRuntime, hasActiveChat } from "../chat-runtime.js";
+import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";
 import { readPromptsConfig, writePromptsConfig } from "../prompts-config.js";
 import { parseJsonBody } from "../json-body.js";
 import { getCurrentProject } from "../project-context.js";
@@ -289,7 +289,7 @@ settingsRoutes.put("/pi/dir", async (c) => {
     throw new HttpError(400, "VALIDATION_ERROR", "pi 配置目录必须是绝对路径");
   }
   const project = getCurrentProject();
-  if (project !== null && hasActiveChat(project.root)) {
+  if (project !== null && hasActiveStream(project.root)) {
     throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再改配置目录");
   }
   writeConfiguredAgentDir(dir);
@@ -323,7 +323,7 @@ settingsRoutes.put("/prompts", async (c) => {
   // 空 body / 非法 JSON / 未知键 / 超限 → 400 VALIDATION_ERROR（zod 在解析层拦）
   const data = await parseJsonBody(c, settingsPromptsPutReqSchema);
   const project = getCurrentProject();
-  if (project !== null && hasActiveChat(project.root)) {
+  if (project !== null && hasActiveStream(project.root)) {
     throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再改提示词");
   }
   try {
