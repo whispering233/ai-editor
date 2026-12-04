@@ -54,6 +54,8 @@
 | 输入法组合态不触发 | 通过 | 真实 `compositionstart` / `update` 下 `Ctrl+Enter`：`isComposing=true`、`chatRequests=[]`、无灰字 |
 | 关总闸不请求 + 偏好持久化 | 通过 | `chatRequestsAfterOff=[]`；重载后仍 `{"enabled":false,"auto":false}`；`Ctrl+Enter` 未被拦截 |
 | Esc 断流 | 首轮失败 → 已修 → 复验通过 | 修复前：120ms 消失、3s 后又被增量填回 191 字。修复后：按 Esc 后 120ms / 1.5s / 4s 三处全空，且 `Network.loadingFailed` 在 **Esc 后 4ms** 以 `net::ERR_ABORTED` 断开 |
+| 首字未到按 Esc 能取消 | 首轮漏掉 → 已修 → 复验通过 | 触发→Esc 间隔 77ms；Esc 后 125ms / 1.5s / 4s / 8s 四次采样灰字**全空**；该次 `POST /chat` 在 **Esc 后 2ms** 以 `net::ERR_ABORTED` 结束。阳性对照（同会话不按 Esc）灰字在 2656ms 出现、41 字 ⇒ 不是「凭据异常导致压根没出」的假绿 |
+| 首字前 Esc 之后，专注模式 Esc 仍可退出 | 通过 | 做过一次中断后进专注模式，**第 1 次** Esc 即退回三栏（未被吞键）⇒ 在途标记没有泄漏 |
 | 采纳字不计码字 | 首轮失败 → 已修 → 复验通过 | 修复前：采纳 145 字 → HUD「本次码字 145」。修复后：灰字 158 字（三笔增量 41/113/158）→ 采纳后正文 `1544 → 1702`、HUD `0 → 0`、章字数 `1.6 千字 → 1.7 千字`（含采纳字，符合预期） |
 
 两处缺陷的根因（供后人不要重犯）：
