@@ -39,3 +39,26 @@
 
 1. C 臂是否值得做成用户可见设置（是 → 登记候选卡，见 `../design/backlog.md`）。
 2. `INLINE_SUGGESTION_AUTO_COOLDOWN_MS` 的实测单位成本 → 冷却是否要从当前值上调。
+
+## 3. 浏览器实测（2026-12，真实 Chrome over CDP）
+
+验证方式：`chrome-headless-shell` + 自建 CDP 脚本驱动真实页面（无 Playwright 依赖），逐条 DOM 取证 + 截图，共 35 张。两轮：首轮跑全套 8 项，第二轮窄范围复验两处修复。
+
+| 条目 | 结论 | 关键实测值 |
+| :--- | :--- | :--- |
+| 开关位置与默认值 | 通过 | 页头 `actions` 组首个子节点，`aria-label` = `行内补全` / `停顿后自动出现`，`checked=false` |
+| 总闸关时「自动」禁用 | 通过 | `autoDisabled=true`；打开总闸后 `false` |
+| 灰字形态 | 通过 | `color: rgb(93,91,84)`、`contenteditable=false`、`userSelect:none`、`pointer-events:none`；点击灰字后光标不进灰字（`anchorInsideGhost=false`） |
+| Tab 采纳 + 一次撤销 | 通过 | 正文 `1544 → 1647`（+103 = 灰字长度），采纳字变 `rgb(55,53,47)`；一次 `Ctrl+Z`：`1689 → 1544`（精确 -145） |
+| 保存 / 重载无残留 | 通过 | 保存时文档长度不变；重载后 `docAfterReload=1544`；DB 正文逐条搜灰字片段全 `false` |
+| 输入法组合态不触发 | 通过 | 真实 `compositionstart` / `update` 下 `Ctrl+Enter`：`isComposing=true`、`chatRequests=[]`、无灰字 |
+| 关总闸不请求 + 偏好持久化 | 通过 | `chatRequestsAfterOff=[]`；重载后仍 `{"enabled":false,"auto":false}`；`Ctrl+Enter` 未被拦截 |
+| Esc 断流 | 首轮失败 → 已修 → 复验通过 | 修复前：120ms 消失、3s 后又被增量填回 191 字。修复后：按 Esc 后 120ms / 1.5s / 4s 三处全空，且 `Network.loadingFailed` 在 **Esc 后 4ms** 以 `net::ERR_ABORTED` 断开 |
+| 采纳字不计码字 | 首轮失败 → 已修 → 复验通过 | 修复前：采纳 145 字 → HUD「本次码字 145」。修复后：灰字 158 字（三笔增量 41/113/158）→ 采纳后正文 `1544 → 1702`、HUD `0 → 0`、章字数 `1.6 千字 → 1.7 千字`（含采纳字，符合预期） |
+
+两处缺陷的根因（供后人不要重犯）：
+
+1. **Esc 只清灰字不断流**——页面从没被告知「按了 Esc」，SSE 继续跑，下一笔增量又把灰字填回来，表现为「消失了又冒出来」。修法 = 装饰层发 `onDismiss` 通知，页面据此作废流身份并 `abort()`。
+2. **采纳字算进码字**——`accept()` 先 `view.dispatch()` 再通知监听者，而 `dispatch` 会**同步**触发 BlockNote 的 `onChange`，「这一笔是采纳」的标记还没设上。修法 = 先通知后 dispatch，且页面侧**按长度记账**（一次采纳可能被拆成多笔增量，只跳第一笔会漏）。
+
+一处首轮观察未复现：总闸关闭 + 整页重载时曾见 1 次 `POST /chat`；复验重载后 15s 内 `/api/v1` 请求共 10 条全为 GET，无 `POST /chat`。按「未复现」记录，未做进一步推测。
