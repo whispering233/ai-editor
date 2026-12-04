@@ -1,8 +1,8 @@
 // 上下文组成卡的展示派生（契约 = docs/ui/DESIGN.md `context-inspector`）
 //
-// 为什么单独成文件：三段占比条的宽度、「推演 · MM-DD HH:mm」的派生名、字符数千分位都是
-// **展示口径**，组件只消费它们（不手写百分比 / 不各写一份格式化）——与 `lib/writing-goal.ts`
-// 相同的分工。数字格式刻意不用 `toLocaleString`：它依赖运行环境的 ICU，Windows 与 CI 输出
+// 为什么单独成文件：三段占比条的宽度、本层占比、「推演 · MM-DD HH:mm」的派生名、字符数千分位、
+// 工具行排序、工具/轮次全文的 JSON 美化都是**展示口径**，组件只消费它们（不手写百分比 /
+// 不各写一份格式化 / 不在 JSX 里 parse JSON）——与 `lib/writing-goal.ts` 相同的分工。数字格式刻意不用 `toLocaleString`：它依赖运行环境的 ICU，Windows 与 CI 输出
 // 可能不同（AGENTS.md「排序键必须平台无关」同一条理由）。
 import type {
   ChatSessionSummary,
