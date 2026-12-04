@@ -873,8 +873,8 @@ components:
 
 **`context-inspector`（上下文组成卡，2026-12）** — `section-title`「会话上下文」。**只读页内无草稿**（不注册离开守卫）。卡内自上而下：
 
-1. **选择器行**：`Select`（antd）+ 行尾 `icon-button`「刷新」。选项按**三组**分组（`聊天` / `剧情推演` / `行内补全`；组集从 shared `CONTEXT_SESSION_TYPES` 派生，**不手写类型数组**）；推演与补全两侧没有 `name`，显示名由客户端派生 `推演 · MM-DD HH:mm` / `补全 · MM-DD HH:mm`（会话名不改写）。默认选中清单里**最新的聊天会话**（无聊天会话 → 最新的推演轮；都没有 → 空态「还没有会话」）。选中会话 = 组件态，不写 `localStorage`、不进 URL（刷新回落默认项，与大纲页筛选同口径）。
-2. **摘要行**（`caption-text`，`tabular-nums`）：类型徽标（`复用 type-badge`：聊天 / 推演）+ 名称 + 模型 + 更新时间；右侧 `真实输入 N tokens`（来自 `lastRequest`，**没有就整项不渲染**，不写 0 也不写"估算"）。其后若 `lastRequest.trailingMessages > 0`，补一句「其后又有 N 条消息」。
+1. **选择器行**：`Select`（antd）+ 行尾 `icon-button`「刷新」。选项按**三组**分组（`聊天` / `剧情推演` / `行内补全`；组集从 shared `CONTEXT_SESSION_TYPES` 派生，**不手写类型数组**）；推演与补全两侧没有 `name`，显示名由客户端派生 `推演 · MM-DD HH:mm` / `补全 · MM-DD HH:mm`（会话名不改写）。默认选中按 `CONTEXT_SESSION_TYPES` 的顺序取第一个非空组的**最新一条**（聊天 → 剧情推演 → 行内补全；都没有 → 空态「还没有会话」；派生单源 = `lib/context-report.ts` 的 `firstContextSessionKey`，**不要**在组件里另写判断链）。选中会话 = 组件态，不写 `localStorage`、不进 URL（刷新回落默认项，与大纲页筛选同口径）。
+2. **摘要行**（`caption-text`，`tabular-nums`）：类型徽标（`复用 type-badge`：聊天 / 剧情推演 / 行内补全，取自 shared `CONTEXT_SESSION_TYPE_LABELS`）+ 名称 + 模型 + 更新时间；右侧 `真实输入 N tokens`（来自 `lastRequest`，**没有就整项不渲染**，不写 0 也不写"估算"）。其后若 `lastRequest.trailingMessages > 0`，补一句「其后又有 N 条消息」。
 3. **压缩提示行**（有压缩时才有，`caption-text`）：「已压缩 N 次 · 最近一次压缩前 N tokens」。**不给「压缩前」开关**（设计文档 §2.2）。
 4. **三段占比条**：一条 `h-2` 圆角横条，按**字符数**分三段（系统提示 / 工具声明 / 历史消息），宽度由 `lib/context-report.ts` 的 `layerShares` 派生（**不手写百分比**）；**颜色 = 主色的三档不透明度**（100% / 60% / 30%），**不新增色值**，三段各带一个图例点 + 名称 + 字数。
 5. **三个折叠组**（`系统提示` / `工具声明` / `历史消息`）：组头 = 我们自己的 `<button aria-expanded>`（与 `tool-row` 同语义，**不用 antd `Collapse`**：它的头是 `div onClick`），右侧「N 段/个/轮 · X 字 · 占三层字符 N%」（**写「占三层字符」而不是「占比」**：后者会被读成上下文窗口占用，与「本页不给占用百分比」的口径打架）；**默认全部收起**。

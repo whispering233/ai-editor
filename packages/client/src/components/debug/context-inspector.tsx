@@ -1,6 +1,6 @@
 // 调试页「会话上下文」卡的容器（契约 = docs/ui/DESIGN.md `context-inspector`）
 //
-// 职责：拉清单 → 默认选最新聊天会话（没有聊天会话就选最新推演轮）→ 拉报告；
+// 职责：拉清单 → 按 shared 类型顺序默认选中（聊天 → 推演 → 补全，单源 `firstContextSessionKey`）→ 拉报告；
 // 全文按需拉一次并缓存到 `rows`（行内展开，再点「收起」直接丢弃）。
 // 展示层是 `ContextInspectorView`（纯展示，SSR 走查）；这里不写任何样式口径。
 //
