@@ -1104,7 +1104,7 @@ components:
 | antd `Tree` / `TreeSelect` | 大纲 / 设定树要就地编辑、自定义拖拽落点与行尾控件，rc-tree 承载不了（完整评估见 `../design/backlog.md`「有意保留」） | 单书节点数百且展开卡顿，或明确要键盘树导航 |
 | antd `Splitter` | 三栏与 rail 宽度已有 `resize-handle.tsx` + 持久化 key；换受控 `size` 等于重写高度链与存储时序 | 需要「双击复位 / 折叠动画」之外的能力 |
 | CodeMirror 6 / Monaco / shiki（只读代码查看器，2026-12） | 三件能力（行号 / 搜索 / 折叠）已由 `text-block` + 浏览器查找 + 调用点折叠覆盖：`@uiw/react-codemirror` 入口 +53 KB gzip、`lang-markdown` 链 **+176 KB gzip**（拉进 html/js/css 与 lezer），Monaco 主体 1.03 MB gzip 且默认 CDN loader 与桌面离线冲突；且它们是**编辑器语义**（keymap / `contenteditable`），不是只读查看（体积数据：bundlephobia + npm registry，2026-12-04） | 需要**可编辑**的代码 / JSON 高亮（配置文件编辑器升级），或出现千行级大文本的虚拟化需求 |
-| `@ant-design/charts`（treemap / sunburst 占比图，2026-12） | 单入口 546 KB gzip（G2 + G6 全家桶）换一张图；占比问题已由三段堆叠条 + 组内字数降序 + 「占本层 N%」回答；中栏 ≈692px，一屏只容得下一种主视图（体积数据同上） | 上下文层数从 3 层增到需要层级化面积图，或出现多书 / 多会话对比需求 |
+| `@ant-design/charts`（treemap / sunburst 占比图，2026-12） | 单入口 546 KB gzip（整条 AntV 图表栈：图表引擎 + 图分析引擎）换一张图；占比问题已由三段堆叠条 + 组内字数降序 + 「占本层 N%」回答；中栏 ≈692px，一屏只容得下一种主视图（体积数据同上） | 上下文层数从 3 层增到需要层级化面积图，或出现多书 / 多会话对比需求 |
 | antd `Form` | 表单状态已有单一模式（每页 `form` + `diffData` 判 dirty），`Form.Item` 会引入第二套校验 / dirty 真相 | 出现跨字段联动校验、手写成本明显更高 |
 | antd `Tour` / `Result` / `Watermark` / `Transfer` / `Descriptions` / `Collapse` / `Popconfirm` | 分别撞「不做新手引导」「错误面已由 `error-banner` 收口」「无防泄漏需求」「无穿梭场景」「详情页是单列手排」「折叠头必须 `<button aria-expanded>`」「确认面单源 = `ui.confirm()`」 | 各自场景首次出现时单独提案 |
 | `@ant-design/x` `Prompts` / `Welcome` / `Suggestion` / `Think` / `Sources` | 空会话 / 折叠头 / 来源卡都已自研且带本项目语义（异步全文拉取、http(s) 白名单解析、恒显不折叠）；库内折叠头是 `div onClick`，无键盘语义 | 自研件出现维护负担 |
