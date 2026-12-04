@@ -84,7 +84,7 @@
 - 推演会话**工具面 = 自动权限全量 + 提交工具**，**不注册任何提案工具**（推演不改创作数据）。**门控判据只有一个 = `toolContext.deduction !== undefined`**（`createCustomTools` 里判 `deductionExclusive` 的那层 filter）——该字段只在这个运行时为某一轮推演装配时存在。**不要**为此给 `ToolScope` 塞第四个值（撞 shared 三值断言与「小说工作区工具名单」测试）；`purpose` 只服务两件事：换 `DEDUCTION_KERNEL_PROMPT`、收窄到 AUTO 全量。同一判据不要写两份，装配时保证 `purpose === "deduction"` ⟺ 该字段存在。
 - **工具返回值的 ack/details 信封**：AUTO 工具默认 `content = stringify(result)` / `details = result` **恒等**，拆分责任在 **agent 适配层**（`toPiTool` 认 `ToolAckResult` + `isToolAckResult`），不在 tools 包。要「content 只给一句话、全量走 details」就用这个信封，**不要**在 tools 里拼字符串去骗适配层。
 - **讨论走聊天**：`context.deduction_prep` 是普通聊天会话（进聊天列表），不写推演三表；生成仍是一次性会话（不进列表）。筹备焦点生命周期 = 推演页零大纲空态页内常驻，出现可见卷 / 章、离开推演页、关闭 focus 小条即撤销；从页面打开右栏唯一请求 = ui store `requestOpenChat()`（外壳消费序号并聚焦输入），不要再造第二套打开逻辑。
-- 一次性会话落 `<项目根>/sessions/deduction/`：pi 的会话发现只读该目录下一层 `*.jsonl`（`listSessionsFromDir` 不递归）⇒ 自动不进聊天面板列表，不需过滤字段、也不需用完即删。
+- 一次性会话落 `<项目根>/sessions/<类型>/`（推演 = `deduction`、行内补全 = `completion`）：pi 的会话发现只读该目录下一层 `*.jsonl`（`listSessionsFromDir` 不递归）⇒ 自动不进聊天面板列表，不需过滤字段、也不需用完即删。
 - **前缀稳定性是成本约束**：同一模型的 `system prompt + tools 声明` 必须逐字节可复现（工具顺序固定、提示词不含日期/随机量），由装配快照测试守——一处漂移就是每轮缓存 miss。
 - 契约见 `docs/design/70-deduction.md` / `docs/api/140-api-deduction.md` / `docs/db/30-db-deduction.md`「剧情推演三表」/ `docs/ui/DESIGN.md` `deduction-page`。
 
@@ -115,7 +115,7 @@
 
 ### 数值单源
 
-- 任何上限 / 缺省 / 阈值 / 档位常量**只在定义处出现**：散文与注释引用常量名，不复述数字；模型需要看到的数字必须由常量**插值**进工具 `description`，并有测试断言两者同值。
+- 行内补全的六个数值 = shared `constants/inline-suggestion.ts`，**两端共用同一把截断尺子** = shared `utils/inline-suggestion.ts`（服务端流中 abort 省 token、客户端按同一函数显示）；本机偏好 `ai-editor:inline-suggestion`（默认两个都关，不进项目文件 / 备份 / 云端）。任何上限 / 缺省 / 阈值 / 档位常量**只在定义处出现**：散文与注释引用常量名，不复述数字；模型需要看到的数字必须由常量**插值**进工具 `description`，并有测试断言两者同值。
 - 客户端派生（格式化 / 阈值 / 段优先级 / 热力档位 / 日历固定周数 `MONTH_CALENDAR_WEEKS` / 目标缺省 / 范围 / 步进 `DEFAULT_WRITING_GOAL` / `WRITING_GOAL_MIN` / `WRITING_GOAL_MAX` / `WRITING_GOAL_STEP`、今日目标网格 `GOAL_GRID_*` / `goalGridFilled` / `GOAL_CARD_TWO_COLUMN_MIN_WIDTH` 与连续天数）同样单源：`client/src/lib/session-status.ts`、`client/src/lib/writing-stats.ts`、`client/src/lib/writing-goal.ts`；`--heat-*` 等 CSS 变量只定义在 `client/src/index.css`。
 - 文本上限 = shared `MAX_ENTITY_NAME_CHARS`（实体 name）/ `MAX_NODE_TITLE_CHARS`（大纲 title）/ `MAX_NODE_SUMMARY_CHARS`（大纲 summary，**服务端 zod 尚未约束**，见 `backlog.md`）；同值不同概念不得合并（场景 `value_from` / `value_to` 的 200 仍独立）。
 - **行内补全的六个常量 = shared `constants/inline-suggestion.ts`**（单次字面上限 / 光标前上限 / 上章结尾 / 实体名录 / 空闲阈值 / 自动冷却；口径与取义见 `docs/design/90-inline-completion.md` §8）。散文与注释只引常量名不复述数字；`INLINE_SUGGESTION_IDLE_MS` **不得**借 `AUTOSAVE_DELAY_MS`（同值不同概念，也不应同值）。
@@ -159,7 +159,7 @@
 - **来源卡不是纯展示（2026-11）**：来源卡行尾「存为参考资料」= 一次判重 `GET /entity/reference?url=` + 一次写入（在途禁用、命中弹 `confirm`、`toast` + `notifyDataChanged`；**不跳转、不加常驻「已存」态**）；正文 = 摘要经 shared `plainTextToParagraphBlocks` 成块数组 JSON（**无摘要不发 `content`**，空串必 400），名称走 shared `truncate` 到 `MAX_ENTITY_NAME_CHARS`；**不要**复用「md → 块」那条隐藏 BlockNote 路径。
 - **参考资料落库的单源**：`plainTextToParagraphBlocks` / `normalizeSourceUrl` / `DEFAULT_REFERENCE_TYPE` / `REFERENCE_EXCERPT_PREVIEW_CHARS` 全在 shared，客户端与服务端不得各写一份；来源判重**没有** url 唯一约束、不建索引，口径 = `trim` → 去 `#fragment` → 去尾 `/`（顺序固定、**两侧都归一**），**只告知不拦截**（同一来源允许不同摘录）。
 - 推演边界提交基底必须用可见标记（`lib/deduction.ts` 的 `toggledDeductionNodes`）——拿 raw `config.deductionNodes` 回传会把失效 id 送回服务端，严格 400 会让该书标记操作永久锁死。
-- 写作面：工具条不得自任滚动容器（`sticky` 已是库 tooltip / 下拉的包含块）；高度链三处接通，中间不得用 `items-start` / `self-start` 截断（下游 `flex: 1` 拿不到剩余高度）。
+- 写作面：行内补全的灰字是 ProseMirror `Decoration.widget`（`contenteditable="false"`，**不进文档 / 不落盘 / 不计字数**），`Tab` 采纳是**一个事务**（一次撤销整段退掉）且**不计入码字统计**（章字数照常含）；工具条不得自任滚动容器（`sticky` 已是库 tooltip / 下拉的包含块）；高度链三处接通，中间不得用 `items-start` / `self-start` 截断（下游 `flex: 1` 拿不到剩余高度）。
 - 新增练习页 = 三处同改：`components/nav/nav-items.tsx` 项集 / `lib/workspace-route-guard.ts` 的练习首段常量 / 「练习区无回收站、无概览」前提。
 - 文本文件导入（范文等）必须走 `readTextFile`（UTF-8 → GB18030 回落，禁 `file.text()`）。
 - 桌面能力检测唯一入口 = `client/src/lib/desktop.ts` 的 `desktopBridge()`（浏览器形态 / SSR 返回 null）；禁止在组件里直接摸 `window.aiEditorDesktop`。

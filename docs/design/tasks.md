@@ -6,13 +6,3 @@
 
 本批 = **章正文行内补全**（设计见 `docs/design/90-inline-completion.md`）。串行拆分。
 
-### T09 收尾：CHANGELOG 与文档一致性
-- **目标**：用户可见变更进 `CHANGELOG.md`（`[Unreleased]` 的 Highlights 一句话说明「AI 补全默认关闭、按 Tab 才落笔」）；`AGENTS.md` 与实现逐条对上（四份提示词 / 两个开关例外 / 六个常量）。
-- **改动范围**：`CHANGELOG.md`、`AGENTS.md`、`docs/design/backlog.md`（迁移已由 T08 决定去留的条目）；不改 `packages/**`
-- **依赖**：无
-- **验收**：
-  1. `CHANGELOG.md` 的 `[Unreleased]` 有该功能条目，且不含任务卡编号
-  2. 逐条核对 `AGENTS.md` 新增约束与代码一致（不一致的以代码为准改文档），核对记录写在交付说明里
-  3. 仓库根 `pnpm lint` + `pnpm typecheck` + `pnpm -r test` 绿（已知 Windows 本机红不算基线，见 `backlog.md`「开发环境」）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`CHANGELOG.md` 头部格式说明、`AGENTS.md`「代码级硬约束」
