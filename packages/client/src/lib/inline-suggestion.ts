@@ -3,6 +3,7 @@
 // 只做三件事：把请求体拼对（含光标前截断）、把流式增量整理成可显示的提议、判断什么时候该中止。
 // **不碰编辑器**（`chapter-editor` 负责把结果交给装饰层句柄）——这样这些规则都能在 node 里测。
 import {
+  INLINE_SUGGESTION_AUTO_COOLDOWN_MS,
   INLINE_SUGGESTION_BEFORE_CHARS,
   isCompletionOverflow,
   trimCompletionText,
@@ -79,4 +80,44 @@ export function textDeltaOfFrame(data: unknown): string | null {
 export function acceptableSuggestion(raw: string): string | null {
   const text = trimCompletionText(raw);
   return text === "" ? null : text;
+}
+
+// ============ 自动触发的判定（纯函数：页面只喂状态，不各写一份判据） ============
+
+/** 自动触发的全部输入（页面负责把「现在」与「上一次」量好） */
+export interface AutoTriggerState {
+  /** 总闸 / 自动子开关 */
+  enabled: boolean;
+  auto: boolean;
+  /** 专注模式：屏蔽干扰，自动暂停（手动仍可用） */
+  focusMode: boolean;
+  /** 中文输入法组合态 */
+  composing: boolean;
+  /** 有选区（非折叠）时不自动 */
+  hasSelection: boolean;
+  /** 现在（毫秒时间戳） */
+  now: number;
+  /** 上一次**自动**触发的时刻（0 = 从未） */
+  lastAutoAt: number;
+  /** 上一次自动触发时的光标位置（便于「同一位置只自动一次」） */
+  lastAutoPos: number;
+  /** 当前光标位置（用光标前文本长度当位置标尺） */
+  pos: number;
+}
+
+/**
+ * 该不该自动要一次提议。
+ *
+ * 四条硬规则（任一条不满足都静默跳过，不弹提示）：
+ * 1. 总闸 + 自动子开关都开，且不在专注模式；
+ * 2. 无选区、不在输入法组合态；
+ * 3. 距上次自动触发 ≥ `INLINE_SUGGESTION_AUTO_COOLDOWN_MS`；
+ * 4. **光标位置与上次不同**——同位置只自动一次；`Esc` 忽略后只要不再输入就不会重新计时，
+ *    所以「按掉又冒出来」在这一条里天然不会发生（不需要额外的时间常量）。
+ */
+export function shouldAutoTrigger(state: AutoTriggerState): boolean {
+  if (!state.enabled || !state.auto || state.focusMode) return false;
+  if (state.composing || state.hasSelection) return false;
+  if (state.lastAutoAt !== 0 && state.now - state.lastAutoAt < INLINE_SUGGESTION_AUTO_COOLDOWN_MS) return false;
+  return state.pos !== state.lastAutoPos;
 }

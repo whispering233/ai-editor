@@ -23,8 +23,8 @@
 // 导入落地必须换 key 重挂编辑器（BlockNote 非受控），再把新内容交给自动保存落盘。
 // 样式纪律：颜色只走 token / 语义变量；块编辑器的改色只在 components/blocknote/blocknote.css。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { API_BASE_PATH, type NovelTxtLayout, type OutlineTree } from "@whispering233/ai-editor-shared";
-import { Button, Dropdown } from "antd";
+import { API_BASE_PATH, INLINE_SUGGESTION_IDLE_MS, type NovelTxtLayout, type OutlineTree } from "@whispering233/ai-editor-shared";
+import { Button, Dropdown, Switch } from "antd";
 import {
   ArrowLeftOutlined,
   ArrowRightOutlined,
@@ -84,8 +84,10 @@ import {
   buildInlineSuggestionBody,
   createSuggestionAccumulator,
   isInlineSuggestionTrigger,
+  shouldAutoTrigger,
   textDeltaOfFrame,
 } from "../../lib/inline-suggestion";
+import { useInlineSuggestionPrefs } from "../../hooks/use-inline-suggestion-prefs";
 import { useProjectStore } from "../../stores/project";
 import { useWritingSessionStore } from "../../stores/writing-session";
 import { useUiStore } from "../../stores/ui";
@@ -167,6 +169,10 @@ export function ChapterEditor({
   const suggestionAbortRef = useRef<(() => void) | null>(null);
   const suggestionSeqRef = useRef(0);
   const suppressDeltaRef = useRef(false);
+  /** 自动触发的两个标尺：上次自动的时刻 / 上一次自动时的光标位置（「同一位置只自动一次」） */
+  const lastAutoAtRef = useRef(0);
+  const lastAutoPosRef = useRef(-1);
+  const { prefs: suggestionPrefs, setPref: setSuggestionPref } = useInlineSuggestionPrefs();
 
   const node = outline === null ? null : findNode(outline.children, chapterId);
   const chapterTitle = node !== null && node.type === "chapter" ? node.title : null;
@@ -375,15 +381,22 @@ export function ChapterEditor({
    * 失效面 = 切章 / 卸载 / 关闭开关 / 再次触发：统一 `suggestionAbortRef.current?.()` 撤销在途流，
    * 序号守卫丢弃旧流的迟到帧（同 chat 的流身份守卫）。失败只弹一次 toast，不打断输入。
    */
-  const requestSuggestion = useCallback(() => {
+  const requestSuggestion = useCallback(
+    (manual: boolean) => {
     if (editorApi === null || chapterId === undefined) return;
+    if (!suggestionPrefs.enabled) return; // 总闸关：连请求都不发
     const handle = editorApi.inlineSuggestion;
     suggestionAbortRef.current?.();
+    const beforeCursorText = handle.beforeCursor();
+    if (!manual) {
+      lastAutoAtRef.current = Date.now();
+      lastAutoPosRef.current = beforeCursorText.length;
+    }
     const seq = ++suggestionSeqRef.current;
     const accumulator = createSuggestionAccumulator();
     handle.setText("");
     suggestionAbortRef.current = fetchSSE(`${API_BASE_PATH}/chat`, {
-      body: buildInlineSuggestionBody(chapterId, handle.beforeCursor()),
+      body: buildInlineSuggestionBody(chapterId, beforeCursorText),
       onEvent: (event, data) => {
         if (seq !== suggestionSeqRef.current) return;
         if (event === "error") {
@@ -403,19 +416,62 @@ export function ChapterEditor({
         if (acceptableSuggestion(accumulator.raw) === null) handle.setText("");
       },
     });
-  }, [chapterId, editorApi]);
+    },
+    [chapterId, editorApi, suggestionPrefs.enabled],
+  );
 
   /** 触发键（`Ctrl/Cmd + Enter`）：判定单源 = lib/inline-suggestion 的 `isInlineSuggestionTrigger` */
   useEffect(() => {
     if (editorApi === null || chapterId === undefined) return;
     const onKeyDown = (event: KeyboardEvent): void => {
       if (!isInlineSuggestionTrigger(event)) return;
+      if (!suggestionPrefs.enabled) return; // 总闸关：Ctrl/Cmd+Enter 不拦（保持浏览器默认）
       event.preventDefault();
-      requestSuggestion();
+      requestSuggestion(true);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [chapterId, editorApi, requestSuggestion]);
+  }, [chapterId, editorApi, requestSuggestion, suggestionPrefs.enabled]);
+
+  /**
+   * 自动触发：进页 / 每次内容变化都重新计一次空闲；到点按 `shouldAutoTrigger` 的规则决定要不要发。
+   *
+   * **只由内容变化重新计时**（不轮询、不挂全局定时器）：没有输入就不会有新提议，
+   * 「按 Esc 后不会立刻再冒出来」也由此天然成立（再次计时要等作者继续写）。
+   */
+  const armAutoTrigger = useCallback(() => {
+    if (!suggestionPrefs.enabled || !suggestionPrefs.auto || focusMode) return;
+    if (editorApi === null) return;
+    const handle = editorApi.inlineSuggestion;
+    const fire = (): void => {
+      const ok = shouldAutoTrigger({
+        enabled: suggestionPrefs.enabled,
+        auto: suggestionPrefs.auto,
+        focusMode,
+        composing: false,
+        hasSelection: false,
+        now: Date.now(),
+        lastAutoAt: lastAutoAtRef.current,
+        lastAutoPos: lastAutoPosRef.current,
+        pos: handle.beforeCursor().length,
+      });
+      if (ok) requestSuggestion(false);
+    };
+    const timer = window.setTimeout(fire, INLINE_SUGGESTION_IDLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [editorApi, focusMode, requestSuggestion, suggestionPrefs.auto, suggestionPrefs.enabled]);
+  const autoTriggerCleanupRef = useRef<(() => void) | null>(null);
+  const rearmAutoTrigger = useCallback(() => {
+    autoTriggerCleanupRef.current?.();
+    autoTriggerCleanupRef.current = armAutoTrigger() ?? null;
+  }, [armAutoTrigger]);
+  useEffect(() => {
+    rearmAutoTrigger();
+    return () => {
+      autoTriggerCleanupRef.current?.();
+      autoTriggerCleanupRef.current = null;
+    };
+  }, [rearmAutoTrigger]);
 
   // 卸载 / 切章：撤销在途补全（灰字与失败 toast 不能落到另一章）
   useEffect(() => () => suggestionAbortRef.current?.(), []);
@@ -562,6 +618,26 @@ export function ChapterEditor({
           insetClassName="px-6"
           actions={
             <>
+              {/* 行内补全的两个开关（**跨章的本机偏好**，所以放跨章常驻的页头而不是编辑器工具条）：
+                  位置 = actions 组最左（「上一章」之前）；总闸关时自动子开关禁用。
+                  契约见 DESIGN.md `inline-suggestion` */}
+              <span className="flex items-center gap-1 pr-1">
+                <Switch
+                  size="small"
+                  checked={suggestionPrefs.enabled}
+                  onChange={(next) => setSuggestionPref("enabled", next)}
+                  aria-label="行内补全"
+                />
+                <span className="text-xs text-muted-foreground">补全</span>
+                <Switch
+                  size="small"
+                  checked={suggestionPrefs.auto}
+                  disabled={!suggestionPrefs.enabled}
+                  onChange={(next) => setSuggestionPref("auto", next)}
+                  aria-label="停顿后自动出现"
+                />
+                <span className="text-xs text-muted-foreground">自动</span>
+              </span>
               {/* 导入入口：隐藏文件框（浏览器与桌面同一套；按钮触发，选完清空 value 以便重复选同一文件） */}
               <input
                 ref={fileInputRef}
@@ -694,7 +770,10 @@ export function ChapterEditor({
           <DocumentEditor
             key={editorEpoch}
             initialContent={content}
-            onChange={handleChange}
+            onChange={(next) => {
+              handleChange(next);
+              rearmAutoTrigger();
+            }}
             onTextDelta={(delta) => {
               // 采纳的那一笔不计入码字：章字数含它（事实），码字统计是「作者今天写了多少」
               if (suppressDeltaRef.current) {
