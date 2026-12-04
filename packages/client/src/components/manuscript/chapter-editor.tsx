@@ -82,6 +82,7 @@ import { fetchSSE } from "../../hooks/use-sse";
 import {
   acceptableSuggestion,
   buildInlineSuggestionBody,
+  consumeAcceptance,
   createSuggestionAccumulator,
   isInlineSuggestionTrigger,
   shouldAutoTrigger,
@@ -387,7 +388,7 @@ export function ChapterEditor({
     if (editorApi === null || chapterId === undefined) return;
     if (!suggestionPrefs.enabled) return; // 总闸关：连请求都不发
     const handle = editorApi.inlineSuggestion;
-    suggestionAbortRef.current?.();
+    abortSuggestion();
     const beforeCursorText = handle.beforeCursor();
     if (!manual) {
       lastAutoAtRef.current = Date.now();
@@ -396,6 +397,7 @@ export function ChapterEditor({
     const seq = ++suggestionSeqRef.current;
     const accumulator = createSuggestionAccumulator();
     handle.setText("");
+    handle.setPending(true);
     suggestionAbortRef.current = fetchSSE(`${API_BASE_PATH}/chat`, {
       body: buildInlineSuggestionBody(chapterId, beforeCursorText),
       onEvent: (event, data) => {
@@ -403,6 +405,7 @@ export function ChapterEditor({
         if (event === "error") {
           useUiStore.getState().showToast("补全失败：请检查模型配置后重试", "error", "inline-suggestion");
           handle.setText("");
+          handle.setPending(false);
           return;
         }
         const delta = textDeltaOfFrame(data);
@@ -413,6 +416,7 @@ export function ChapterEditor({
         if (next.abort) suggestionAbortRef.current?.();
       },
       onEnd: () => {
+        handle.setPending(false);
         if (seq !== suggestionSeqRef.current) return;
         if (acceptableSuggestion(accumulator.raw) === null) handle.setText("");
       },
@@ -420,6 +424,19 @@ export function ChapterEditor({
     },
     [chapterId, editorApi, suggestionPrefs.enabled],
   );
+
+  /**
+   * 撤销在途补全的**唯一入口**：断流 + 作废流身份 + 清「在途」标记。
+   *
+   * `onEnd` 在**手动 abort 时不触发**（`fetchSSE` 的 `!manualAbort` 分支），所以标记不能只靠
+   * `onEnd` 清——否则一次 abort 之后 Esc 会永远被吃掉，专注模式的 Esc 退出生效都没了。
+   */
+  const abortSuggestion = useCallback(() => {
+    suggestionSeqRef.current += 1;
+    suggestionAbortRef.current?.();
+    suggestionAbortRef.current = null;
+    editorApi?.inlineSuggestion.setPending(false);
+  }, [editorApi]);
 
   /** 触发键（`Ctrl/Cmd + Enter`）：判定单源 = lib/inline-suggestion 的 `isInlineSuggestionTrigger` */
   useEffect(() => {
@@ -477,15 +494,11 @@ export function ChapterEditor({
   // `Esc` 忽略 = 连流一起断（只清灰字会让下一笔增量把它填回来）
   useEffect(() => {
     if (editorApi === null) return;
-    return editorApi.inlineSuggestion.onDismiss(() => {
-      suggestionSeqRef.current += 1;
-      suggestionAbortRef.current?.();
-      suggestionAbortRef.current = null;
-    });
-  }, [editorApi]);
+    return editorApi.inlineSuggestion.onDismiss(abortSuggestion);
+  }, [abortSuggestion]);
 
   // 卸载 / 切章：撤销在途补全（灰字与失败 toast 不能落到另一章）
-  useEffect(() => () => suggestionAbortRef.current?.(), []);
+  useEffect(() => () => abortSuggestion(), []);
 
   /** 「回填本章摘要」（C2）：一条普通用户消息 + 本次发送的 `focus_node_id`，并聚焦右栏输入框
    *  （照练习页「让 AI 点评」的姿势；AI 读库里的本章正文，提案更新 `data.result_summary`） */
@@ -789,13 +802,11 @@ export function ChapterEditor({
               // 采纳的字不计入码字：章字数含它（事实），码字统计是「作者今天写了多少」。
               // 按**长度**记账而不是一个布尔：一次采纳可能被 BlockNote 拆成多笔增量，
               // 只跳过第一笔会漏掉其余（实测：采纳 145 字 → 本次码字 145）。
-              let countable = delta;
-              if (suppressRemainingRef.current > 0) {
-                const used = Math.min(suppressRemainingRef.current, delta);
-                suppressRemainingRef.current -= used;
-                countable = delta - used;
+              const credited = consumeAcceptance(suppressRemainingRef.current, delta);
+              suppressRemainingRef.current = credited.remaining;
+              if (credited.countable !== 0 && projectId !== null) {
+                recordDelta(projectId, credited.countable, Date.now());
               }
-              if (countable !== 0 && projectId !== null) recordDelta(projectId, countable, Date.now());
             }}
             onInlineSuggestionAccepted={(text) => {
               suppressRemainingRef.current += text.length;

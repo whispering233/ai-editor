@@ -35,6 +35,8 @@ export interface GhostTextHandle {
   clear(): void;
   /** 当前提议文本（没有 = 空串）；Esc 优先级判定要用 */
   current(): string;
+  /** 告知装饰层「有一次请求在途」：首字未到也该吃 Esc（否则取消不掉，灰字 1s 后照样冒出） */
+  setPending(value: boolean): void;
   /** 订阅「作者按 Esc 忽略了提议」（页面据此撤销在途流）；返回取消订阅 */
   onDismiss(listener: () => void): () => void;
   /** 订阅「作者采纳了提议」（回调参数 = 落进正文的文本）；返回取消订阅 */
@@ -62,6 +64,8 @@ export function createGhostTextExtension(): {
   let view: EditorView | null = null;
   const acceptListeners = new Set<(text: string) => void>();
   const dismissListeners = new Set<() => void>();
+  /** 有在途请求（首字可能还没到）：决定 Esc 该不该被吃掉 */
+  let pending = false;
 
   const dispatch = (update: GhostStateUpdate | null): void => {
     if (view === null) return;
@@ -75,6 +79,9 @@ export function createGhostTextExtension(): {
     },
     clear: () => dispatch(null),
     current: () => (view === null ? "" : (stateOf(view.state)?.text ?? "")),
+    setPending: (value) => {
+      pending = value;
+    },
     onDismiss: (listener) => {
       dismissListeners.add(listener);
       return () => dismissListeners.delete(listener);
@@ -105,10 +112,16 @@ export function createGhostTextExtension(): {
     return true;
   };
 
-  /** 忽略：有提议才吃 Esc，否则让事件继续冒泡（专注模式的 Esc 退出生效） */
+  /**
+   * 忽略：有提议**或有在途请求**才吃 Esc，否则让事件继续冒泡（专注模式的 Esc 退出生效）。
+   *
+   * 「在途」这一支不能省：首字实测 1–3 秒才到，作者在这段时间按 Esc 就是「我不要了」，
+   * 若只认已显示的灰字，请求会继续跑、1 秒后灰字照样冒出（= 按了没反应）。
+   */
   const dismiss = (): boolean => {
     if (view === null) return false;
-    if (stateOf(view.state) === null) return false;
+    const hasGhost = stateOf(view.state) !== null;
+    if (!hasGhost && !pending) return false;
     dispatch(null);
     // 忽略 ≠ 只是不显示：在途流必须断，否则下一笔增量会把灰字重新填回来（实测 120ms 消失、3s 复现）
     for (const listener of dismissListeners) listener();
