@@ -5,6 +5,15 @@
 // 相同的分工。数字格式刻意不用 `toLocaleString`：它依赖运行环境的 ICU，Windows 与 CI 输出
 // 可能不同（AGENTS.md「排序键必须平台无关」同一条理由）。
 import type { ChatSessionSummary, ContextReport, ContextSessionType } from "@whispering233/ai-editor-shared";
+import { CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
+
+/** 空清单（每个会话类型一条空数组）：分组集从 shared 派生 ⇒ 新增会话类型不会漏建键 */
+export function emptyContextSessions(): Record<ContextSessionType, ChatSessionSummary[]> {
+  return Object.fromEntries(CONTEXT_SESSION_TYPES.map((type) => [type, [] as ChatSessionSummary[]])) as Record<
+    ContextSessionType,
+    ChatSessionSummary[]
+  >;
+}
 
 /** 三层（系统提示 / 工具声明 / 历史消息）的展示段 */
 export interface LayerShare {
@@ -52,13 +61,15 @@ export function sessionLabel(
   session: Pick<ChatSessionSummary, "name" | "lastMessage" | "updatedAt">,
 ): string {
   if (type === "deduction") return `推演 · ${formatMonthDayHourMinute(session.updatedAt)}`;
+  // 补全是一性的（每次一句 / 一段），没有用户可见的名字 ⇒ 仍用派生名
+  if (type === "completion") return `补全 · ${formatMonthDayHourMinute(session.updatedAt)}`;
   const name = session.name?.trim();
   if (name !== undefined && name !== "") return name;
   const last = session.lastMessage.trim();
   return last === "" ? "未命名会话" : last;
 }
 
-/** `MM-DD HH:mm`（本地时区；推演会话的派生名） */
+/** `MM-DD HH:mm`（本地时区；推演 / 补全会话的派生名） */
 export function formatMonthDayHourMinute(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

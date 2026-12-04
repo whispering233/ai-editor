@@ -100,6 +100,7 @@ interface ActiveRuntime {
 const STREAM_KIND_BY_PURPOSE: Record<SessionPurpose, ActiveStreamKind> = {
   chat: "chat",
   deduction: "chat",
+  completion: "completion",
 };
 
 /** 运行时槽（按会话用途；上限 = 会话用途数） */

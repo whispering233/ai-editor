@@ -9,7 +9,10 @@
 // **第三份：剧情推演（2026-11）**：推演是同一工作区里的第二种会话（`SessionPurpose = "deduction"`），
 // 用它自己的内核提示词取代该工作区的聊天版；三份常量同层并列维护，不拼接不继承
 //（见 docs/design/20-context.md「提示词三层注入」与 docs/design/70-deduction.md §3.2）。
-// **覆盖（2026-12）**：三份都是「内置值 + 可选整份覆盖」，覆盖只改 system prompt 文本、
+// **第四份：行内补全（2026-12）**：章正文的行内提议（`SessionPurpose = "completion"`）也有
+// 自己的内核提示词。**不能复用小说版**：后者的行为准则第 1 条逐字写着「不生成正文……绝不改写正文」，
+// 与本轮任务直接相反（见 docs/design/90-inline-completion.md §3）。
+// **覆盖（2026-12）**：四份都是「内置值 + 可选整份覆盖」，覆盖只改 system prompt 文本、
 // 不影响工具注册（结构性边界）；键与标签单源 = shared `PROMPT_KEYS`。
 
 import { type PromptKey, type WorkspaceKind } from "@whispering233/ai-editor-shared";
@@ -55,9 +58,11 @@ export const KERNEL_PROMPTS: Record<WorkspaceKind, string> = {
 /**
  * 会话用途（装配的第二根轴 = 「同一工作区里的哪种会话」，与 `kind` 正交）：
  * `chat` = 聊天（缺省，按 `kind` 取内核提示词）；`deduction` = 剧情推演的一次性会话
- * （换内核提示词 + 工具面收窄到自动权限全量，见 docs/design/70-deduction.md §3.2）。
+ * （换内核提示词 + 工具面收窄到自动权限全量，见 docs/design/70-deduction.md §3.2）；
+ * `completion` = 章正文行内补全的一次性会话（换内核提示词 + **工具面恒为空**，
+ * 见 docs/design/90-inline-completion.md §3）。
  */
-export type SessionPurpose = "chat" | "deduction";
+export type SessionPurpose = "chat" | "deduction" | "completion";
 
 /** 会话用途缺省值（**唯一的字面量出处**：装配入口不各写一份 `"chat"`） */
 export const DEFAULT_SESSION_PURPOSE: SessionPurpose = "chat";
@@ -85,13 +90,36 @@ export const DEDUCTION_KERNEL_PROMPT = `你是「剧情推演参谋」，一名�
 9. 回复使用项目配置的语言。`;
 
 /**
- * 三份内核提示词的**内置值**（键单源 = shared `PROMPT_KEYS`）：
+ * 章正文行内补全的内核提示词（`purpose = "completion"`；与前三份同层并列，**不拼接不继承**）。
+ *
+ * 要点：只要一段、不换行；不留任何痕迹（无解释 / 引号 / markdown / 前缀）；不重复前文、不倒退改写；
+ * 只依据注入的事实（工具面为空，没有自查能力）；风格跟着光标前的文字走。
+ * **提示词里不写数值**：字数上界与「不跨段」由服务端截断 + 客户端 abort 止损（见
+ * docs/design/90-inline-completion.md §4）；写进这里会与常量漂移，而覆盖文本改不动代码。
+ * 同一段文本必须**逐字节可复现**（前缀稳定性，见同文档 §3）。
+ */
+export const COMPLETION_KERNEL_PROMPT = `你是「行内续写」的执笔者，服务于作者的 AI 写作工作台。本轮只做一件事：从作者光标处往下接**一段**正文。
+
+行为准则：
+1. 只接一段、段内不换行：输出的全部内容就是正文本身，不要写成两个自然段。
+2. 不留痕迹：不写解释、不写“以下是续写”之类的话、不加引号包裹、不用 markdown 标记、不加“AI：”这类前缀。第一句话必须能直接接在作者已有的最后一句话后面。
+3. 不重复已有内容：不要复述光标前已经写过的句子。接不上时宁可写一句短的收尾，也不要拆词作句。
+4. 只往前走：不纠正、不重写、不评价前文，也不交给作者选择。
+5. 只依据注入的事实：光标前正文、本章的计划摘要与实际摘要、章的结构字段、上一章结尾、本章出场实体名录就是你对这个故事的全部了解。你没有查询工具（工具面为空），**不得编造**未注入的设定、人物、地名或已发生的事件；需要的人名 / 地名只能从实体名录里取。
+6. 服从本章计划：计划摘要里写的事按它走，不要另起一条情节线。
+7. 风格跟随前文：人称、时态、叙述距离、句长节奏都接着光标前的文字走，不要突然换语气。
+8. 写完这一段就停：不要问作者问题，也不要在末尾附加任何说明。
+9. 回复使用项目配置的语言。`;
+
+/**
+ * 四份内核提示词的**内置值**（键单源 = shared `PROMPT_KEYS`）：
  * `Record<PromptKey, string>` 让「新增一份提示词忘了给内置值」在类型检查期就暴露。
  * 服务端下发内置原文（调试页「查看内置版本 / 恢复默认」）也从这里取——不在 server 重写一份。
  */
 export const BUILTIN_PROMPTS: Record<PromptKey, string> = {
   ...KERNEL_PROMPTS,
   deduction: DEDUCTION_KERNEL_PROMPT,
+  completion: COMPLETION_KERNEL_PROMPT,
 };
 
 /** 用户覆盖（键缺省 = 用内置）；来自本机级 `prompts.json`，由 server 解析后注入 */
@@ -102,6 +130,8 @@ export type PromptOverrides = Partial<Record<PromptKey, string>>;
  * 推演筹备讨论（`deduction_prep`）是普通聊天（`purpose = "chat"`、`kind = "novel"`）⇒ `novel` 那份。
  */
 export function promptKeyFor(kind: WorkspaceKind, purpose: SessionPurpose): PromptKey {
+  // `completion` 与 `kind` 正交（写作页只在小说工作区，但不回落 `kind`）：它有自己的那份
+  if (purpose === "completion") return "completion";
   return purpose === "deduction" ? "deduction" : kind;
 }
 

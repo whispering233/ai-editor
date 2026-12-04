@@ -13,6 +13,7 @@ import { HOOK_STATUSES, PAYOFF_TIMING } from "../constants/hook.js";
 import { CONFLICT_LEVELS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, OUTLINE_STATUS } from "../constants/outline.js";
 import { ANALYSIS_LIMITS } from "../constants/analysis.js";
 import { MAX_PROMPT_OVERRIDE_CHARS } from "../constants/prompt.js";
+import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
 import {
@@ -1105,6 +1106,20 @@ export type TextAnalysisRes = z.infer<typeof textAnalysisResSchema>;
 // ============ chat 端点（「AI 对话」，持久化） ============
 
 // POST /api/v1/chat（POST + SSE；消息落项目目录 sessions/<session_id>.jsonl）
+/**
+ * 行内补全的请求上下文（`context.completion`）——它是唯一接受客户端自由文本的上下文入参。
+ *
+ * - `chapter_id`：服务端据此**现读**章摘要 / 结构字段 / 上章结尾 / 本章出场实体名录；
+ * - `before_cursor`：光標前正文。**空串合法**（章首 / 刚清空）；上限 = `INLINE_SUGGESTION_BEFORE_CHARS`，
+ *   客户端截断留尾，服务端越界即 400（只校验不夹逼）。
+ */
+export const completionContextSchema = z
+  .object({
+    chapter_id: z.string().min(1),
+    before_cursor: z.string().max(INLINE_SUGGESTION_BEFORE_CHARS),
+  })
+  .strict();
+
 export const chatSendReqSchema = z
   .object({
     message: z.string(),
@@ -1134,6 +1149,12 @@ export const chatSendReqSchema = z
          * 注入段（起点 / 邻近骨架 / 标记边界 / 上游链），写入由 `submit_deduction_round` 工具完成。
          */
         deduction: deductionContextSchema.optional(),
+        /**
+         * 章正文行内补全（`docs/api/80-api-chat.md`）：有值 = 本轮是一次性补全会话（恒开新会话，
+         * 客户端传的 `session_id` 被忽略；工具面恒空；会话落 `sessions/completion/`）。
+         * 口径与止损见 docs/design/90-inline-completion.md §2 / §4。
+         */
+        completion: completionContextSchema.optional(),
       })
       .optional(),
   })
@@ -1343,6 +1364,7 @@ export const settingsPromptsBuiltinSchema = z.object({
   novel: z.string(),
   practice: z.string(),
   deduction: z.string(),
+  completion: z.string(),
 });
 
 /** `GET /settings/prompts` 响应：内置原文 + 当前覆盖 + 文件状态（无需打开项目） */
@@ -1356,6 +1378,7 @@ export const settingsPromptsResSchema = z.object({
     novel: z.string().optional(), // 仅覆盖项；缺键 = 用内置
     practice: z.string().optional(),
     deduction: z.string().optional(),
+    completion: z.string().optional(),
   }),
 });
 
@@ -1368,6 +1391,7 @@ export const settingsPromptsPutReqSchema = z
         novel: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
         practice: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
         deduction: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
+        completion: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
       })
       .strict(),
   })
@@ -1686,6 +1710,7 @@ export const cloudImportBookResSchema: z.ZodType<CloudImportBookResult> = z.obje
 export const contextSessionsResSchema = z.object({
   chat: z.array(chatSessionSummarySchema),
   deduction: z.array(chatSessionSummarySchema),
+  completion: z.array(chatSessionSummarySchema),
 });
 export type ContextSessionsRes = z.infer<typeof contextSessionsResSchema>;
 

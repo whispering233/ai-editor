@@ -1,6 +1,7 @@
 // API schema 测试（T1.4）：按 示例做 parse 通过与拒绝用例
 import { describe, expect, it } from "vitest";
 import { CHARACTER_PRIORITIES } from "../constants/entity.js";
+import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
 import {
   ENTITY_DATA_SCHEMAS,
   ERROR_CODES,
@@ -850,6 +851,29 @@ describe("chat 端点", () => {
     expect(chatSendReqSchema.safeParse({ message: "x", context: { focus_deduction: ["ch-1"] } }).success).toBe(false);
   });
 
+  it("POST /chat：context.completion 只在带 chapter_id 时成立（空 before_cursor 合法、超上界拒）", () => {
+    const base = { message: "接着写", context: { completion: { chapter_id: "ch-1", before_cursor: "他推开门" } } };
+    expect(chatSendReqSchema.parse(base).context?.completion?.before_cursor).toBe("他推开门");
+    // 章首 / 刚清空：空串必须合法（要么就写不出第一句）
+    expect(
+      chatSendReqSchema.parse({ message: "接着写", context: { completion: { chapter_id: "ch-1", before_cursor: "" } } })
+        .context?.completion?.before_cursor,
+    ).toBe("");
+    // 上界 = shared 常量，越界即拒（服务端只校验不夹逼）
+    expect(
+      chatSendReqSchema.safeParse({
+        message: "x",
+        context: { completion: { chapter_id: "ch-1", before_cursor: "字".repeat(INLINE_SUGGESTION_BEFORE_CHARS + 1) } },
+      }).success,
+    ).toBe(false);
+    // chapter_id 为空 / 未知键 → 拒（strict）
+    expect(chatSendReqSchema.safeParse({ message: "x", context: { completion: { chapter_id: "", before_cursor: "a" } } }).success).toBe(false);
+    expect(
+      chatSendReqSchema.safeParse({ message: "x", context: { completion: { chapter_id: "ch-1", before_cursor: "a", extra: 1 } } })
+        .success,
+    ).toBe(false);
+  });
+
   it("POST /chat：context.deduction_prep 可选布尔（推演空态讨论入口只发布尔标记）", () => {
     expect(chatSendReqSchema.parse({ message: "先聊聊开篇", context: { deduction_prep: true } }).context?.deduction_prep).toBe(
       true,
@@ -1070,10 +1094,10 @@ function validConfig() {
 }
 
 describe("提示词覆盖 schema（GET/PUT /settings/prompts，契约见 20-context.md §1.1）", () => {
-  const builtin = { novel: "小说提示词", practice: "练习提示词", deduction: "推演提示词" };
+  const builtin = { novel: "小说提示词", practice: "练习提示词", deduction: "推演提示词", completion: "补全提示词" };
 
   it("键集必须跟 PROMPT_KEYS 逐一对应（防止两处漂移）", () => {
-    // 固定三键的 schema 与常量表同名同数——加第四份提示词时这里先红
+    // 固定四键的 schema 与常量表同名同数——加第五份提示词时这里先红
     expect(Object.keys(settingsPromptsResSchema.shape.builtin.shape).sort()).toEqual([...PROMPT_KEYS].sort());
     expect(Object.keys(settingsPromptsPutReqSchema.shape.prompts.shape).sort()).toEqual([...PROMPT_KEYS].sort());
     expect(settingsPromptsResSchema.shape.maxChars).toBeDefined(); // 上限由服务端下发，客户端不硬编码

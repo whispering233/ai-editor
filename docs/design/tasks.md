@@ -6,21 +6,10 @@
 
 本批 = **章正文行内补全**（设计见 `docs/design/90-inline-completion.md`）。串行拆分。
 
-### T02 shared：常量、补全上下文 schema、第 4 份提示词键、会话类型
-- **目标**：`context.completion` 可被 shared schema 校验；六个常量单源就位；`completion` 成为第 4 个提示词键与第 3 种上下文会话类型。
-- **改动范围**：`packages/shared/src/constants/{inline-suggestion,prompt,context-report}.ts`、`packages/shared/src/types/api.ts`、对应 `*.test.ts`；不改其它包
+### T03 agent：零工具白名单与补全会话目录
+- **目标**：`purpose = "completion"` 能装配出「空工具列表 + `sessions/completion/`」的运行时，且前缀逐字节稳定（同一项目两次装配完全相同）。
+- **改动范围**：`packages/agent/src/runtime/{tools,paths,sessions,project-runtime}.ts`、`packages/agent/src/index.ts`、对应 `*.test.ts`；不改 server / client
 - **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-shared test` 绿；`PROMPT_KEYS` / `CONTEXT_SESSION_TYPES` 的键集断言已含 `completion`
-  2. 六个常量各有断言锁定字面值（改值必须同时改设计文档）
-  3. `chatSendReqSchema` 用例：`completion` 带 `chapter_id` + 空串 `before_cursor` 通过；超 `INLINE_SUGGESTION_BEFORE_CHARS` 被拒（400 语义）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/90-inline-completion.md#8-常量数值单源--shared-constantsinline-suggestionts`、`docs/api/80-api-chat.md`
-
-### T03 agent：第 4 份内核提示词、零工具白名单、补全会话目录
-- **目标**：`purpose = "completion"` 能装配出「COMPLETION_KERNEL_PROMPT + 空工具列表 + `sessions/completion/`」的运行时；前缀逐字节稳定（同一项目两次装配完全相同）。
-- **改动范围**：`packages/agent/src/runtime/{system-prompt,tools,paths,sessions,project-runtime}.ts`、`packages/agent/src/index.ts`、对应 `*.test.ts`；不改 server / client
-- **依赖**：T02
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-agent test` 绿；新增用例：`createCustomTools({ includeTools: [] })` 返回空数组，且不传 `includeTools` 时工具集合与本次改动前**逐项相同**（白名单与既有三层过滤正交）
   2. 装配快照：`purpose = "completion"` 的 system prompt 与工具声明两次装配逐字节相同；且**不含**「不生成正文」那句（断言「不得复用小说版」）
@@ -42,7 +31,7 @@
 ### T05 编辑器灰字能力（假数据，不接模型）
 - **目标**：光标处能出现灰字、`Tab` 插入、`Esc` 丢弃、IME 组合态不抢键、灰字不进文档；一次接受 = 一个 undo step。全部用写死的假文本验证。
 - **改动范围**：`packages/client/package.json`（新增 prosemirror 两个精确版本依赖）、`packages/client/src/components/blocknote/{inline-suggestion.ts（新建）,document-editor.tsx,blocknote.css}`、`packages/client/src/index.css`、对应 `*.test.ts(x)`
-- **依赖**：T02（读常量）
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-client test` + `pnpm typecheck` 绿；`pnpm -r build` 后浏览器实测（子代理）：灰字只在有假数据时抢占 `Tab`，无假数据时 `Tab` 仍是缩进；`Esc` 丢弃；`Ctrl+Z` 一次撤销整段
   2. 中文输入法组合态（`isComposing`）期间灰字不出现、`Tab` 不被抢

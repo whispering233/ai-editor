@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { ContextReport, ContextSessionsRes } from "@whispering233/ai-editor-shared";
 import { layerShares } from "../../lib/context-report";
 import { ContextInspectorView, type ContextInspectorViewProps, type RowTextState } from "./context-report-view";
+import { emptyContextSessions } from "../../lib/context-report";
 
 /** SSR 在相邻文本节点间插 `<!-- -->`，断言前归一掉 */
 const clean = (html: string): string => html.replace(/<!-- -->/g, "");
@@ -29,6 +30,7 @@ const SESSIONS: ContextSessionsRes = {
       updatedAt: "2026-12-03T09:05:00.000Z",
     },
   ],
+  completion: [],
 };
 
 function report(overrides: Partial<ContextReport> = {}): ContextReport {
@@ -202,8 +204,8 @@ describe("ContextInspectorView", () => {
   });
 
   it("无项目 → 空态（不是错误条）；空清单 → 还没有会话；失败 → 错误条", () => {
-    expect(render({ noProject: true, sessions: { chat: [], deduction: [] }, report: null })).toContain("先打开一本书");
-    expect(render({ sessions: { chat: [], deduction: [] }, report: null })).toContain("还没有会话");
+    expect(render({ noProject: true, sessions: emptyContextSessions(), report: null })).toContain("先打开一本书");
+    expect(render({ sessions: emptyContextSessions(), report: null })).toContain("还没有会话");
     const failed = render({ sessions: null, report: null, sessionsError: "读取会话清单失败" });
     expect(failed).toContain("读取会话清单失败");
   });

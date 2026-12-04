@@ -11,8 +11,8 @@ export const CONTEXT_REPORT_MAX_TURNS = 200;
 /** 按需全文端点单次返回的字符上限（超出则截断并置 `truncated`） */
 export const CONTEXT_REPORT_TEXT_MAX_CHARS = 100_000;
 
-/** 会话类型（路径参数 `:type`）：聊天会话 / 剧情推演的一次性会话 */
-export const CONTEXT_SESSION_TYPES = ["chat", "deduction"] as const;
+/** 会话类型（路径参数 `:type`）：聊天会话 / 剧情推演的一次性会话 / 行内补全的一次性会话 */
+export const CONTEXT_SESSION_TYPES = ["chat", "deduction", "completion"] as const;
 
 /** 会话类型（见 `CONTEXT_SESSION_TYPES`） */
 export type ContextSessionType = (typeof CONTEXT_SESSION_TYPES)[number];
@@ -21,6 +21,7 @@ export type ContextSessionType = (typeof CONTEXT_SESSION_TYPES)[number];
 export const CONTEXT_SESSION_TYPE_LABELS: Record<ContextSessionType, string> = {
   chat: "聊天",
   deduction: "剧情推演",
+  completion: "行内补全",
 };
 
 /** 按需全文的种类（`kind` 查询参数） */

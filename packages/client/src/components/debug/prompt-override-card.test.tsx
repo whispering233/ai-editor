@@ -11,6 +11,7 @@ const BUILTIN = {
   novel: "内置小说提示词 NOVEL_BUILTIN",
   practice: "内置练习提示词",
   deduction: "内置推演提示词",
+  completion: "内置补全提示词",
 };
 
 const DATA: SettingsPromptsPayload = {

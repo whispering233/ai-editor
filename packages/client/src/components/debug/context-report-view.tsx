@@ -15,7 +15,7 @@ import type {
   ContextSessionType,
   ContextTextKind,
 } from "@whispering233/ai-editor-shared";
-import { CONTEXT_SESSION_TYPE_LABELS } from "@whispering233/ai-editor-shared";
+import { CONTEXT_SESSION_TYPE_LABELS, CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
 import { formatChars, layerShares, sessionLabel } from "../../lib/context-report";
 import { SectionCard } from "../ui/section-card";
 import { EmptyState } from "../ui/empty-state";
@@ -143,14 +143,14 @@ function DetailRow(props: {
 /** 会话上下文卡（纯展示） */
 export function ContextInspectorView(props: ContextInspectorViewProps) {
   const { sessions, report } = props;
-  const options = (sessions === null ? [] : (["chat", "deduction"] as const)).map((type: ContextSessionType) => ({
+  const options = (sessions === null ? [] : CONTEXT_SESSION_TYPES).map((type: ContextSessionType) => ({
     label: CONTEXT_SESSION_TYPE_LABELS[type],
     options: (sessions?.[type] ?? []).map((item) => ({
       value: `${type}:${item.id}`,
       label: sessionLabel(type, item),
     })),
   }));
-  const empty = sessions !== null && sessions.chat.length === 0 && sessions.deduction.length === 0;
+  const empty = sessions !== null && CONTEXT_SESSION_TYPES.every((type) => (sessions[type] ?? []).length === 0);
   const shares = report === null ? [] : layerShares(report);
 
   return (

@@ -13,6 +13,7 @@ import type {
   ContextTextKind,
 } from "@whispering233/ai-editor-shared";
 import { ApiError, getContextReport, getContextSessions, getContextText } from "../../lib/api";
+import { emptyContextSessions } from "../../lib/context-report";
 import { useUiStore } from "../../stores/ui";
 import { ContextInspectorView, type GroupKey, type RowRequest, type RowTextState } from "./context-report-view";
 
@@ -86,7 +87,7 @@ export function ContextInspector() {
         // `NO_PROJECT_OPEN` 是服务端扩展码（不在 shared ErrorCode 枚举里）⇒ 运行时按字符串判
         if (err instanceof ApiError && (err.code as string) === "NO_PROJECT_OPEN") {
           setNoProject(true);
-          setSessions({ chat: [], deduction: [] });
+          setSessions(emptyContextSessions());
           selectedRef.current = null;
           setSelectedKey(null);
           setReport(null);

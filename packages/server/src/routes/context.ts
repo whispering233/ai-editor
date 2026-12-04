@@ -44,7 +44,7 @@ async function openSession(root: string, type: ContextSessionType, sessionId: st
   return opened;
 }
 
-// GET /api/v1/context/sessions —— 会话清单（聊天 + 剧情推演两组；条目形状与 /chat/sessions 同 schema）
+// GET /api/v1/context/sessions —— 会话清单（分组集从 shared `CONTEXT_SESSION_TYPES` 派生，不手写类型数组）
 contextRoutes.get("/sessions", async (c) => {
   const project = requireCurrentProject();
   const summariesOf = async (type: ContextSessionType) => {
@@ -52,15 +52,15 @@ contextRoutes.get("/sessions", async (c) => {
     return Promise.all(
       sessions.map(async (info) => ({
         id: info.id,
-        name: info.name, // 普通 chat / 推演会话没有 `session_info` 名字 ⇒ undefined 被 JSON 丢掉
+        name: info.name, // 普通 chat / 推演 / 补全会话没有 `session_info` 名字 ⇒ undefined 被 JSON 丢掉
         ...(await sessionSummaryFields(project.root, type, info.id)),
         createdAt: info.created.toISOString(),
         updatedAt: info.modified.toISOString(),
       })),
     );
   };
-  const [chat, deduction] = await Promise.all([summariesOf("chat"), summariesOf("deduction")]);
-  return okParsed(c, contextSessionsResSchema, { chat, deduction }, "context sessions");
+  const groups = await Promise.all(CONTEXT_SESSION_TYPES.map(async (type) => [type, await summariesOf(type)] as const));
+  return okParsed(c, contextSessionsResSchema, Object.fromEntries(groups), "context sessions");
 });
 
 // GET /api/v1/context/sessions/:type/:id/text —— 按需全文（列表只给字数与预览）
