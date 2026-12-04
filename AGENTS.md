@@ -187,7 +187,7 @@
   凡进入**断言**或**接口契约**（列表返回顺序）的排序一律用码元比较（`a < b ? -1 : a > b ? 1 : 0`）或 ASCII 键；
   中文名排序只允许出现在纯展示层，且不得被测试固定。已因此红过两次 CI（v0.0.66 前后各一次）。
 - 变异 / 探针验证只能用 `cp -r` 真副本或 `git worktree`，禁止硬链接副本 + 就地截断写（会写穿 inode 污染源仓库）；恢复后复跑全量回归。**本机不要在 `git worktree` 里跑验证**：新检出没有根 `node_modules` 与 `packages/*/dist`（都在 `.gitignore`），`pnpm -r exec` 直接拒跑（`ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH`），补齐要 `pnpm install` + `pnpm -r build`——顺序卡因此在 main 里单写者执行，worktree 只用于临时隔离改动本身。
-- **测试沙箱必须同时设 `HOME` 与 `USERPROFILE`**（Windows 的 `os.homedir()` 只读后者；只改 `HOME` 会让用例静默读写真实 `~/.pi/agent` / `~/.ai-editor/pi-agent`）。已内置 `expect(homedir()).toBe(tmp)` 守卫的 6 个文件：`routes/{chat,settings,kind-guard,practice,smoke}.test.ts`、`web-search.test.ts`；新建靠家目录隔离的用例照抄该三行。Windows 本机剩余的既有红（`EPERM` / `0600` / 本地 WebDAV 403 / 端口占用）见 `backlog.md`「开发环境」——**不能当基线**。
+- **测试沙箱必须同时设 `HOME` 与 `USERPROFILE`**（Windows 的 `os.homedir()` 只读后者；只改 `HOME` 会让用例静默读写真实 `~/.pi/agent` / `~/.ai-editor/pi-agent`）。已内置 `expect(homedir()).toBe(tmp)` 守卫的 6 个文件：`routes/{chat,settings,kind-guard,practice,smoke}.test.ts`、`web-search.test.ts`；新建靠家目录隔离的用例照抄该三行。Windows 本机剩余的既有红只剩「权限位 / 外部服务」两类（`0600` 断言 / 本地 WebDAV 403），清单见 `backlog.md`「开发环境」；临时目录清理的约定（`maxRetries` 与「为什么 `force` 不管用」）见 `build.md`——**不能当基线**。
 - **工具阻塞项的注释口径**（2026-11）：`pi-lens-ignore: <rule>` 只允许用于「结构已保证、工具无法验证」的两类固定形状——SQL 占位符插值（如 `IN (?,?,?)` 的拼接）、schema 快照 / 字面量联合表名；抑制必须同级写一句真实来源，禁当兜底。`SAFETY:` 沿用 `relation.ts` / `entity.ts` 同族措辞（无投影 `select()` 返回全列 ↔ 行映射器假设足够），不新起第二种说法。undici `factory` / `clientFactory` 的 `opts: object` 是上游签名（`pool.d.ts` / `agent.d.ts` / `proxy-agent.d.ts`），禁为过 lint 收窄成 `Pool.Options`（参数逆变会赋不进该字段）。无投影 `select()` 需要 widen 断言、投影 `select()` 不需要——差别以 `pnpm typecheck` 实断为准，不靠记忆。
 
 ## 产品非目标与延期项
