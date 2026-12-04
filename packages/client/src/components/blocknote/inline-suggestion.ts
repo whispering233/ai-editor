@@ -14,6 +14,8 @@ import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
 
 /** 灰字节点的类名（样式唯一入口 = `blocknote.css`；`design-discipline.test.ts` 锁色值不越界） */
 export const GHOST_TEXT_CLASS = "ai-inline-suggestion";
+/** 「等待中」占位的类名（样式唯一入口同 `blocknote.css`）。**不是**可采纳内容 */
+export const PENDING_TEXT_CLASS = "ai-inline-suggestion-pending";
 
 /** 插件状态：当前提议文本（`null` = 没有提议） */
 interface GhostState {
@@ -35,6 +37,8 @@ export interface GhostTextHandle {
   clear(): void;
   /** 当前提议文本（没有 = 空串）；Esc 优先级判定要用 */
   current(): string;
+  /** 订阅「正文或光标有变化」（自动触发据此重新计时）；返回取消订阅 */
+  onActivity(listener: () => void): () => void;
   /** 告知装饰层「有一次请求在途」：首字未到也该吃 Esc（否则取消不掉，灰字 1s 后照样冒出） */
   setPending(value: boolean): void;
   /** 订阅「作者按 Esc 忽略了提议」（页面据此撤销在途流）；返回取消订阅 */
@@ -64,8 +68,16 @@ export function createGhostTextExtension(): {
   let view: EditorView | null = null;
   const acceptListeners = new Set<(text: string) => void>();
   const dismissListeners = new Set<() => void>();
-  /** 有在途请求（首字可能还没到）：决定 Esc 该不该被吃掉 */
-  let pending = false;
+  const activityListeners = new Set<() => void>();
+  /**
+   * 「有在途请求」的**唯一事实源** = 插件状态（不是闭包变量）。
+   *
+   * 因为它要驱动装饰：首字 1–3 秒才到，这段时间光标处得有个极轻的占位，
+   * 否则作者不知道按键生效没有，会再按一次（第二次会 abort 第一次）。
+   * 用状态才能让装饰跟着重算；Esc 也从这里读「该不该吃掉自己」。
+   */
+  const pendingKey = new PluginKey<boolean>("aiInlineSuggestionPending");
+  const PENDING_TEXT = "…";
 
   const dispatch = (update: GhostStateUpdate | null): void => {
     if (view === null) return;
@@ -75,12 +87,21 @@ export function createGhostTextExtension(): {
   const handle: GhostTextHandle = {
     setText: (text) => {
       // 单段约束由调用方的 shared 纯函数负责；这里只负责「有没有字可显示」
-      dispatch(text === "" ? null : { text });
+      if (view === null) return;
+      const tr = view.state.tr.setMeta(ghostKey, text === "" ? null : { text });
+      // 有字了就不该再显示「等待中」占位（同一事务里一起改，避免闪一下两样都在）
+      if (text !== "") tr.setMeta(pendingKey, false);
+      view.dispatch(tr);
     },
     clear: () => dispatch(null),
     current: () => (view === null ? "" : (stateOf(view.state)?.text ?? "")),
     setPending: (value) => {
-      pending = value;
+      if (view === null) return;
+      view.dispatch(view.state.tr.setMeta(pendingKey, value));
+    },
+    onActivity: (listener) => {
+      activityListeners.add(listener);
+      return () => activityListeners.delete(listener);
     },
     onDismiss: (listener) => {
       dismissListeners.add(listener);
@@ -121,7 +142,7 @@ export function createGhostTextExtension(): {
   const dismiss = (): boolean => {
     if (view === null) return false;
     const hasGhost = stateOf(view.state) !== null;
-    if (!hasGhost && !pending) return false;
+    if (!hasGhost && pendingKey.getState(view.state) !== true) return false;
     dispatch(null);
     // 忽略 ≠ 只是不显示：在途流必须断，否则下一笔增量会把灰字重新填回来（实测 120ms 消失、3s 复现）
     for (const listener of dismissListeners) listener();
@@ -169,10 +190,42 @@ export function createGhostTextExtension(): {
         view: (editorView) => {
           view = editorView;
           return {
+            // 每次事务后比较：文档或选区变了就视为「作者有动作」，自动触发据此重新计时
+            update: (current, previous) => {
+              if (current.state.doc.eq(previous.doc) && current.state.selection.eq(previous.selection)) return;
+              for (const listener of activityListeners) listener();
+            },
             destroy: () => {
               view = null;
             },
           };
+        },
+      }),
+      // 「等待中」占位：只有存在在途请求且还没有灰字时才显示
+      new Plugin<boolean>({
+        key: pendingKey,
+        state: {
+          init: () => false,
+          apply: (tr, value) => {
+            const meta = tr.getMeta(pendingKey) as boolean | undefined;
+            if (meta !== undefined) return meta;
+            // 一旦有输入或光标移动，就不再是「等着AI」的状态
+            if (tr.docChanged || tr.selectionSet) return false;
+            return value;
+          },
+        },
+        props: {
+          decorations: (state) => {
+            if (pendingKey.getState(state) !== true) return DecorationSet.empty;
+            const node = document.createElement("span");
+            node.className = PENDING_TEXT_CLASS;
+            node.setAttribute("contenteditable", "false");
+            node.setAttribute("aria-label", "正在生成补全");
+            node.textContent = PENDING_TEXT;
+            return DecorationSet.create(state.doc, [
+              Decoration.widget(state.selection.from, node, { side: 1, ignoreSelection: true }),
+            ]);
+          },
         },
       }),
     ],

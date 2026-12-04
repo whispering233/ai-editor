@@ -438,6 +438,13 @@ export function ChapterEditor({
     editorApi?.inlineSuggestion.setPending(false);
   }, [editorApi]);
 
+  // 关总闸 = **立刻**收掉灰字与在途请求（不是「下次触发才生效」）
+  useEffect(() => {
+    if (suggestionPrefs.enabled || editorApi === null) return;
+    abortSuggestion();
+    editorApi.inlineSuggestion.clear();
+  }, [abortSuggestion, editorApi, suggestionPrefs.enabled]);
+
   /** 触发键（`Ctrl/Cmd + Enter`）：判定单源 = lib/inline-suggestion 的 `isInlineSuggestionTrigger` */
   useEffect(() => {
     if (editorApi === null || chapterId === undefined) return;
@@ -490,6 +497,15 @@ export function ChapterEditor({
       autoTriggerCleanupRef.current = null;
     };
   }, [rearmAutoTrigger]);
+
+  /**
+   * 光标移动也算「动作」：作者点进某一段停住，就该按「光标停顿」计时，
+   * 而不是必须打字（只认 docChanged 会让「点进去等」永远不触发）。
+   */
+  useEffect(() => {
+    if (editorApi === null) return;
+    return editorApi.inlineSuggestion.onActivity(rearmAutoTrigger);
+  }, [editorApi, rearmAutoTrigger]);
 
   // `Esc` 忽略 = 连流一起断（只清灰字会让下一笔增量把它填回来）
   useEffect(() => {
@@ -810,6 +826,10 @@ export function ChapterEditor({
             }}
             onInlineSuggestionAccepted={(text) => {
               suppressRemainingRef.current += text.length;
+              // 采纳后光标落在「刚长出的那段末尾」：把它记成「上一次自动的位置」，
+              // 于是同处不会再自动冒第二段（红线：**不做链式续写**；继续打字才会换位置）。
+              lastAutoAtRef.current = Date.now();
+              lastAutoPosRef.current = editorApi?.inlineSuggestion.beforeCursor().length ?? 0;
             }}
             onReady={setEditorApi}
             /* 字数 · 保存态（含保存时刻）：专注模式下页头已隐藏 ⇒ 改由工具条右端承载同一份 statusText
