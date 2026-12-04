@@ -60,7 +60,7 @@ afterEach(() => {
   else delete process.env.HOME;
   if (originalUserProfile !== undefined) process.env.USERPROFILE = originalUserProfile;
   else delete process.env.USERPROFILE;
-  rmSync(homeDir, { recursive: true, force: true });
+  rmSync(homeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 // ============ pi agent dir 辅助（断言落盘与预置状态） ============
@@ -291,7 +291,7 @@ describe("PUT /api/v1/settings/llm（写 pi settings）", () => {
 
     // 无任何凭据 / 无激活模型 → 切 provider 无从消歧
     resetModelRuntime();
-    rmSync(agentDirPath(), { recursive: true, force: true });
+    rmSync(agentDirPath(), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     const none = await put({ provider: "deepseek" });
     expect(none.status).toBe(400);
     expect(none.body.error?.message).toContain("当前无激活模型");
@@ -513,7 +513,7 @@ describe("提示词覆盖端点", () => {
     } finally {
       chat.release();
       closeProject(project);
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 });

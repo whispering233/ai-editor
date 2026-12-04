@@ -267,7 +267,7 @@ afterEach(() => {
   setProjectRoot(null);
   initCloudState(null);
   vi.unstubAllGlobals();
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("GET /api/v1/cloud/remote-books", () => {
@@ -378,7 +378,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const zip = makeBackupZip(local.dir);
     const dirName = `云端来的书-${local.id}`;
     seedCloudBook(dav, dirName, [zip]);
-    rmSync(local.dir, { recursive: true, force: true }); // 模拟新机器：本机没有这本书
+    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); // 模拟新机器：本机没有这本书
 
     const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
 
@@ -417,7 +417,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const zip = makeBackupZip(local.dir);
     const dirName = `刚拉下的书-${local.id}`;
     seedCloudBook(dav, dirName, [zip]);
-    rmSync(local.dir, { recursive: true, force: true });
+    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     expect((await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName })).status).toBe(200);
     const bookDir = importedBookDir("刚拉下的书");
@@ -437,7 +437,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const local = makeLocalBook("原名很长的书");
     const zip = makeBackupZip(local.dir);
     seedCloudBook(dav, `ai-editor-${local.id}`, [zip]); // 云盘拒长名后的回退命名
-    rmSync(local.dir, { recursive: true, force: true });
+    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: `ai-editor-${local.id}` });
 
@@ -458,7 +458,7 @@ describe("POST /api/v1/cloud/import-book", () => {
       { fileName: older, bytes: zip.bytes },
       { fileName: newer, bytes: zip.bytes },
     ]);
-    rmSync(local.dir, { recursive: true, force: true });
+    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName, file_name: older });
 
@@ -484,7 +484,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const zip = makeBackupZip(local.dir);
     const dirName = `基准书-${local.id}`;
     seedCloudBook(dav, dirName, [zip]);
-    rmSync(local.dir, { recursive: true, force: true });
+    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     expect((await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName })).status).toBe(200);
     const bookDir = importedBookDir("基准书");
@@ -529,7 +529,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const zip = makeBackupZip(local.dir);
     const dirName = "我手工建的目录";
     seedCloudBook(dav, dirName, [zip]);
-    rmSync(local.dir, { recursive: true, force: true });
+    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
 
@@ -546,7 +546,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const zip = makeBackupZip(local.dir);
     const dirName = `重名书-${local.id}`;
     seedCloudBook(dav, dirName, [zip]);
-    rmSync(local.dir, { recursive: true, force: true });
+    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     const first = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
 
@@ -569,7 +569,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const zip = makeBackupZip(local.dir);
     const dirName = `云里的练习区-${local.id}`;
     seedCloudBook(dav, dirName, [zip]);
-    rmSync(local.dir, { recursive: true, force: true });
+    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
 
@@ -622,7 +622,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     const futureZip = zipSync({ ...entries, "data.db": readFileSync(join(futureDir, DATA_DB_FILE_NAME)) });
     const dirName = `未来版书-${local.id}`;
     seedCloudBook(dav, dirName, [{ fileName: zip.fileName, bytes: futureZip }]);
-    rmSync(local.dir, { recursive: true, force: true });
+    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
     const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
 

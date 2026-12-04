@@ -93,6 +93,13 @@ const HOST_HEADERS = { host: "127.0.0.1:3456" };
 
 let tmpRoot: string;
 const tmpDirs: string[] = [];
+/**
+ * 本用例开过的项目（含**已被 setCurrentProject(null) 摘下来**的那些）。
+ *
+ * 只按 `getCurrentProject()` 清理是不够的：摘单例不等于关库——Windows 上那意味着临时目录
+ * 仍被 SQLite 句柄占着，`rmSync` 报 EPERM（POSIX 允许 unlink 打开的文件，所以 CI 看不出）。
+ */
+const openedProjects: ProjectContext[] = [];
 
 function makeTmpDir(): string {
   const dir = mkdtempSync(join(tmpRoot, "chat-"));
@@ -114,6 +121,7 @@ function openProject(): ProjectContext {
   const prev = getCurrentProject();
   if (prev) closeProject(prev);
   const project = initProject(makeTmpDir());
+  openedProjects.push(project);
   setCurrentProject(project);
   return project;
 }
@@ -385,6 +393,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // 先关「开过的」（含被摘下来的），再兜底当前项目——漏一个就是临时目录删不掉
+  for (const project of openedProjects.splice(0)) closeProject(project);
   const cur = getCurrentProject();
   if (cur !== null) {
     closeProject(cur);
@@ -402,8 +412,8 @@ afterEach(() => {
   if (originalOpencodeKey !== undefined) process.env.OPENCODE_API_KEY = originalOpencodeKey;
   else delete process.env.OPENCODE_API_KEY;
   resetModelRuntime(); // 单例随环境重建：避免上一个用例的凭据/目录快照漏进下一个（见 model-runtime.ts）
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-  rmSync(tmpRoot, { recursive: true, force: true });
+  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 // ============ GET /api/v1/chat/sessions ============

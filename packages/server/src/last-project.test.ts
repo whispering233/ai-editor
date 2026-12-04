@@ -27,7 +27,7 @@ function readRootConfig(root: string): Record<string, unknown> {
 }
 
 afterEach(() => {
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("lastProject 读写", () => {

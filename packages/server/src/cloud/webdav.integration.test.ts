@@ -189,7 +189,7 @@ async function startFakeDav(root: string, options: FakeDavOptions = {}): Promise
           res.writeHead(404).end("not found");
           return;
         }
-        if (statSync(target).isDirectory()) rmSync(target, { recursive: true, force: true });
+        if (statSync(target).isDirectory()) rmSync(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
         else unlinkSync(target);
         res.writeHead(204).end();
         return;
@@ -234,7 +234,7 @@ afterEach(async () => {
   }
   initCloudState(null);
   setProjectRoot(null); // 创作根是模块级状态（用例内注入，用后复位）
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 /** 配置云盘指向当前假服务（走真实端点，顺带覆盖写入路径） */
@@ -404,7 +404,7 @@ describe("pullBackup × 真 HTTP 服务", () => {
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, result.pulled.fileName))).toBe(true);
 
     closeDatabase(project.db);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 });
 
@@ -428,7 +428,7 @@ describe("重复推送同一份 = 幂等跳过上传（坚果云 409 DuplicateNa
     expect(after - before).toBe(0);
 
     closeDatabase(project.db);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 });
 
@@ -448,7 +448,7 @@ describe("书目录名被云盘拒绝 → 回退短名（坚果云实测口径�
     expect(readBookState("proj-dirname-fallback")?.dirName).toBe("proj-dirname-fallback");
 
     closeDatabase(project.db);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 });
 
@@ -478,7 +478,7 @@ describe("pushBackup × 真 HTTP 服务", () => {
     expect(state?.baseEntries).toBeUndefined();
 
     closeDatabase(project.db);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   it("冲突与强推端到端：云端更新的份 → 409；force → 云端那份被存档进本地 .backups/ 后覆盖", async () => {
@@ -506,7 +506,7 @@ describe("pushBackup × 真 HTTP 服务", () => {
     expect(readFileSync(join(backupDir, otherName), "utf8")).toBe("CLOUD-FROM-OTHER-MACHINE");
 
     closeDatabase(project.db);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 });
 
@@ -576,6 +576,6 @@ describe("云端书架端点 × 真 HTTP 服务（列 + 导入新书，中文目
     });
 
     closeDatabase(project.db);
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 });

@@ -26,7 +26,7 @@ beforeEach(() => {
 afterEach(() => {
   initDebugConfig(undefined); // 回全关态（模块状态重置，防用例间泄漏）
   vi.restoreAllMocks();
-  rmSync(tmpRoot, { recursive: true, force: true });
+  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("initDebugConfig 配置文件解析", () => {

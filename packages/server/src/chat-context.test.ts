@@ -99,7 +99,7 @@ function deductionContext(sessionId: string, overrides: Partial<DeductionContext
 
 afterEach(() => {
   for (const project of openProjects.splice(0)) closeProject(project); // 先释放 data.db，再删目录
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("剧情推演本轮段：起点与邻近骨架", () => {

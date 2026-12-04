@@ -106,7 +106,7 @@ describe("createDeepSeekWebSearch", () => {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }
-      rmSync(home, { recursive: true, force: true });
+      rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       vi.resetModules();
     }
   });

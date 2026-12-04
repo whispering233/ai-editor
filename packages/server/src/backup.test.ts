@@ -169,6 +169,9 @@ function threeFileSha256(dir: string): Record<string, string> {
   };
 }
 
+/** 本用例开过的项目：open 会替换单例，前一个若不再关就是句柄泄漏（Windows 上临时目录删不掉） */
+const openedProjects: NonNullable<ReturnType<typeof getCurrentProject>>[] = [];
+
 /** open 一个项目并返回测试 app（setCurrentProject 联动启动自动备份调度） */
 async function openProject(dir: string): Promise<Hono> {
   const app = buildApp();
@@ -178,6 +181,8 @@ async function openProject(dir: string): Promise<Hono> {
     body: JSON.stringify({ path: dir }),
   });
   expect(res.status).toBe(200);
+  const opened = getCurrentProject();
+  if (opened !== null) openedProjects.push(opened);
   return app;
 }
 
@@ -212,6 +217,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers(); // 复位 fake timers（部分用例使用）
+  for (const project of openedProjects.splice(0)) closeProject(project);
   const cur = getCurrentProject();
   if (cur !== null) {
     closeProject(cur);
@@ -219,9 +225,9 @@ afterEach(() => {
   }
   setProjectRoot(null);
   for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-  rmSync(tmpRoot, { recursive: true, force: true });
+  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 // ============ maybeAutoBackup（有变更才备份） ============
@@ -292,7 +298,9 @@ describe("maybeAutoBackup（有变更才备份）", () => {
     expect(backupFileNames(dir)).toHaveLength(2);
   });
 
-  it("data.db-wal 缺失 ≠ 变更（F2：无未 checkpoint 的写属正常状态，不产生垃圾备份）", async () => {
+  // Windows 上不能删「仍被打开连接」的 WAL（句柄占着 ⇒ EPERM），该场景本机无法构造 ⇒ 跳过。
+  // 语义本身由「无未 checkpoint 的写不产生垃圾备份」这条在 Linux CI 上守。
+  it.skipIf(process.platform === "win32")("data.db-wal 缺失 ≠ 变更（F2：无未 checkpoint 的写属正常状态，不产生垃圾备份）", async () => {
     const dir = makeTmpDir();
     initProjectDir(dir, { ...makeConfig("proj-wal-miss", "wal 缺失"), backup_frequency_minutes: 5 });
     await openProject(dir);

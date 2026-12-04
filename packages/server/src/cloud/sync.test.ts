@@ -136,7 +136,7 @@ function stubDav() {
       }
       case "GET":
         return Promise.resolve(
-          node === undefined || node.isDir ? new Response(null, { status: 404 }) : new Response(node.bytes, { status: 200 }),
+          node === undefined || node.isDir ? new Response(null, { status: 404 }) : new Response(new Uint8Array(node.bytes), { status: 200 }),
         );
       case "MOVE": {
         if (node === undefined) return Promise.resolve(new Response(null, { status: 404 }));
@@ -215,8 +215,8 @@ beforeEach(() => {
 
 afterEach(() => {
   closeDatabase(project.db);
-  rmSync(project.root, { recursive: true, force: true });
-  rmSync(root, { recursive: true, force: true });
+  rmSync(project.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   initCloudState(null);
   vi.unstubAllGlobals();
 });
@@ -586,7 +586,7 @@ describe("pullBackup：三文件覆盖（sessions/ 是纯本地目录，不写�
   });
 
   it("本机没有 sessions/ 目录也不被创建（旧包条目不会让它复活）", async () => {
-    rmSync(join(project.root, "sessions"), { recursive: true, force: true });
+    rmSync(join(project.root, "sessions"), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     const cloud = makeCloudZip({ legacySessions: ["a.jsonl"] });
     const dirName = `测试书-${project.config.id}`;
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
@@ -751,7 +751,7 @@ describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含
       expect(computeCloudSync(fresh, true, files([])).state).toBe("local-ahead"); // 无记录 + 云端空 → 本机先推
     } finally {
       closeDatabase(fresh.db);
-      rmSync(fresh.root, { recursive: true, force: true });
+      rmSync(fresh.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 

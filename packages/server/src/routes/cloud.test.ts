@@ -45,7 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   initCloudState(null);
   vi.unstubAllGlobals();
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 /** 写入一份配置（走真实端点，顺带验证写入路径） */

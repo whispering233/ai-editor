@@ -241,8 +241,8 @@ afterEach(() => {
   stopAutoBackup();
   setProjectTick({});
   closeDatabase(project.db);
-  rmSync(project.root, { recursive: true, force: true });
-  rmSync(cloudRoot, { recursive: true, force: true });
+  rmSync(project.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(cloudRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   initCloudState(null);
   vi.unstubAllGlobals();
   vi.useRealTimers();

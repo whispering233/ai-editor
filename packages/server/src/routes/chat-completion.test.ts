@@ -205,7 +205,7 @@ afterEach(() => {
   const current = getCurrentProject();
   if (current !== null) closeProject(current);
   setCurrentProject(null);
-  rmSync(root, { recursive: true, force: true });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("POST /chat（context.completion）", () => {

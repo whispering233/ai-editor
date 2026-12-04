@@ -232,7 +232,7 @@ describe("两个 AgentSession 并发 prompt", () => {
     roots.push(base);
   });
   afterEach(() => {
-    for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
+    for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
   it("一路被挂起时另一路仍能跑完，且两路文本不交叉", async () => {

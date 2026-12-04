@@ -10,9 +10,11 @@ import { Hono } from "hono";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { errorHandler } from "../middleware/error.js";
 import {
+  closeProject,
   getCurrentProject,
   initProject,
   setCurrentProject,
+  type ProjectContext,
 } from "../project-context.js";
 import { originCheckMiddleware } from "../origin-check.js";
 import { entityRoutes } from "./entity.js";
@@ -43,9 +45,14 @@ function buildApp(): Hono {
   return app;
 }
 
+/** 本用例开过的项目：`setCurrentProject(null)` 只摘单例**不关库**，漏关在 Windows 上就是临时目录删不掉 */
+const openedProjects: ProjectContext[] = [];
+
 /** 构造并打开项目（initProject：三文件 + user_version），注入 currentProject 单例 */
 function openProject(): void {
-  setCurrentProject(initProject(makeTmpDir()));
+  const project = initProject(makeTmpDir());
+  openedProjects.push(project);
+  setCurrentProject(project);
 }
 
 /** JSON 请求辅助 */
@@ -70,9 +77,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // 先关「开过的」（单例被摘下来时它仍是打开的），再清单例
+  for (const project of openedProjects.splice(0)) closeProject(project);
   setCurrentProject(null);
   for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 

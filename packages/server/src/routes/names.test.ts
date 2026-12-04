@@ -9,8 +9,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { errorHandler } from "../middleware/error.js";
 import {
+  closeProject,
   initProject,
   setCurrentProject,
+  type ProjectContext,
 } from "../project-context.js";
 import { originCheckMiddleware } from "../origin-check.js";
 import { namesRoutes } from "./names.js";
@@ -39,13 +41,18 @@ function buildApp(): Hono {
   return app;
 }
 
+/** 本用例开过的项目：`setCurrentProject(null)` 只摘单例**不关库**，漏关在 Windows 上就是临时目录删不掉 */
+const openedProjects: ProjectContext[] = [];
+
 /** 构造并打开项目（initProject：三文件 + user_version），注入 currentProject 单例 */
 function openProject(): void {
-  setCurrentProject(initProject(makeTmpDir()));
+  const project = initProject(makeTmpDir());
+  openedProjects.push(project);
+  setCurrentProject(project);
 }
 
 /** JSON 请求辅助 */
-function jsonRequest(method: string, path: string, body?: unknown): RequestInit {
+function jsonRequest(method: string, _path: string, body?: unknown): RequestInit {
   return {
     method,
     headers: { ...HOST_HEADERS, "content-type": "application/json" },
@@ -81,10 +88,12 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // 先关「开过的」（单例被摘下来时它仍是打开的），再清单例
+  for (const project of openedProjects.splice(0)) closeProject(project);
   setCurrentProject(null); // 清理单例，防用例间串扰（无项目用例依赖）
-  for (const dir of tmpDirs) rmSync(dir, { recursive: true, force: true });
+  for (const dir of tmpDirs) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   tmpDirs.length = 0;
-  rmSync(tmpRoot, { recursive: true, force: true });
+  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("POST /api/v1/names/resolve", () => {

@@ -28,7 +28,7 @@ afterEach(() => {
   setCurrentProject(null); // 清理模块级 currentProject 单例（S1.2），防跨测试泄漏
   vi.clearAllMocks();
   for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 

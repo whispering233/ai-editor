@@ -86,9 +86,9 @@ afterEach(() => {
   if (project) closeProject(project);
   setCurrentProject(null);
   for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-  rmSync(tmpRoot, { recursive: true, force: true });
+  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("GET /api/v1/trash 列表（S4.3 entities 填充）", () => {

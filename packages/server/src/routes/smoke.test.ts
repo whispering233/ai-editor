@@ -221,9 +221,9 @@ afterEach(() => {
   if (originalKey !== undefined) process.env.DEEPSEEK_API_KEY = originalKey;
   else delete process.env.DEEPSEEK_API_KEY;
   for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-  rmSync(tmpRoot, { recursive: true, force: true });
+  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 // ============ S11.2 端到端冒烟链路（8 步） ============

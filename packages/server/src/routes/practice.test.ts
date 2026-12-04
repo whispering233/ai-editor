@@ -238,9 +238,9 @@ afterEach(async () => {
   else delete process.env.HOME;
   if (originalUserProfile !== undefined) process.env.USERPROFILE = originalUserProfile;
   else delete process.env.USERPROFILE;
-  rmSync(homeDir, { recursive: true, force: true });
+  rmSync(homeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
