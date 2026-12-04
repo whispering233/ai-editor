@@ -175,3 +175,15 @@
   padding-inline: 0.25rem;
   border-radius: var(--bn-border-radius-small);
 }
+
+/* ── 行内补全的灰字（契约 = docs/ui/DESIGN.md `inline-suggestion`）────────────────────────
+   装饰层节点（`Decoration.widget` + contenteditable=false）：**不在文档里**，不可选中、不吃点击。
+   色 = `--ant-color-text-secondary`（不用 tertiary：它在纸张预设上只有约 4.2:1 / 4.0:1，
+   而灰字必须读得清才敢按 Tab）；深浅两态由 antd cssVar 跟随，**不写任何色值**。 */
+.ai-inline-suggestion {
+  color: var(--ant-color-text-secondary);
+  font-style: normal;
+  pointer-events: none;
+  user-select: none;
+  white-space: pre-wrap;
+}

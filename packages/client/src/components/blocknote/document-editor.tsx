@@ -28,6 +28,7 @@ import { blocksToPlainMd, isBlockArray } from "@whispering233/ai-editor-shared";
 import { useThemeMode } from "../../hooks/use-theme-mode";
 import { toWritingCssVars, useWritingPrefs } from "../../hooks/use-writing-prefs";
 import { EditorToolbar, type ToolbarFocus, type ToolbarSave } from "./editor-toolbar";
+import { createGhostTextExtension, type GhostTextHandle } from "./inline-suggestion";
 import "@blocknote/ariakit/style.css";
 import "./blocknote.css";
 
@@ -61,6 +62,8 @@ export interface DocumentEditorApi {
   toMarkdown(content: string): string;
  /** markdown → { content: 块数组 JSON, roundTripped: 解析后回写的 md }（导入先解析，回写供往返比对） */
   parseMarkdown(markdown: string): { content: string; roundTripped: string };
+ /** 行内补全的装饰层句柄（灰字不进文档：`setText` 只是显示，`Tab` 才落笔） */
+  inlineSuggestion: GhostTextHandle;
 }
 
 export interface DocumentEditorProps {
@@ -83,6 +86,9 @@ export interface DocumentEditorProps {
   /** 只读预览（章历史抽屉）：锁编辑（`editable={false}`）+ **不渲染写作工具条**；
    * 恢复前的「看一眼旧版」用它，不另写一套 markdown 渲染 */
   readOnly?: boolean;
+  /** 行内提议被采纳（`Tab`）：参数 = 落进正文的文本。页面据此**抑制那一笔**的码字增量
+   *（章字数照常含它——章字数是事实，码字统计是「作者今天写了多少」） */
+  onInlineSuggestionAccepted?: (text: string) => void;
 }
 
 /** 块数组 → 纯文本长度（码字增量的唯一口径，与保存/导出共用 shared 投影） */
@@ -99,14 +105,18 @@ export function DocumentEditor({
   focus,
   save,
   readOnly = false,
+  onInlineSuggestionAccepted,
 }: DocumentEditorProps) {
   const theme = useThemeMode();
   const { prefs, setPref } = useWritingPrefs();
   // UI 语言 = 中文（项目语言恒 zh，页头「语言: zh」）：不传 dictionary 时 placeholder / 斜杠菜单 /
   // 工具栏走 @blocknote/core 的英文默认。边界：本仓无 i18n 切换，将来引入多语言时这里改成按项目语言选择。
+  // 行内补全的装饰层：一个编辑器实例一个（重挂 = 新实例 ⇒ 句柄跟着换）
+  const ghost = useMemo(() => createGhostTextExtension(), []);
   const editor = useCreateBlockNote({
     initialContent: parseBlockContent(initialContent),
     dictionary: zh,
+    extensions: [ghost.extension],
   });
 
   // 码字增量基线（仅传 onTextDelta 时维护）：挂载时从初始内容取，之后每次 onChange 前移
@@ -126,12 +136,18 @@ export function DocumentEditor({
         const blocks = editor.tryParseMarkdownToBlocks(markdown);
         return { content: JSON.stringify(blocks), roundTripped: editor.blocksToMarkdownLossy(blocks) };
       },
+      inlineSuggestion: ghost.handle,
     }),
-    [editor],
+    [editor, ghost],
   );
   useEffect(() => {
     onReady?.(api);
   }, [api, onReady]);
+  // 采纳通知（页面据此抑制码字增量）：订阅随回调变化重建
+  useEffect(
+    () => ghost.handle.onAccept((text) => onInlineSuggestionAccepted?.(text)),
+    [ghost, onInlineSuggestionAccepted],
+  );
 
   return (
     <BlockNoteView

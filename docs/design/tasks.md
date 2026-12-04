@@ -6,21 +6,10 @@
 
 本批 = **章正文行内补全**（设计见 `docs/design/90-inline-completion.md`）。串行拆分。
 
-### T05 编辑器灰字能力（假数据，不接模型）
-- **目标**：光标处能出现灰字、`Tab` 插入、`Esc` 丢弃、IME 组合态不抢键、灰字不进文档；一次接受 = 一个 undo step。全部用写死的假文本验证。
-- **改动范围**：`packages/client/package.json`（新增 prosemirror 两个精确版本依赖）、`packages/client/src/components/blocknote/{inline-suggestion.ts（新建）,document-editor.tsx,blocknote.css}`、`packages/client/src/index.css`、对应 `*.test.ts(x)`
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` + `pnpm typecheck` 绿；`pnpm -r build` 后浏览器实测（子代理）：灰字只在有假数据时抢占 `Tab`，无假数据时 `Tab` 仍是缩进；`Esc` 丢弃；`Ctrl+Z` 一次撤销整段
-  2. 中文输入法组合态（`isComposing`）期间灰字不出现、`Tab` 不被抢
-  3. 灰度对比：灰字与正文在默认 / 米黄 / 暖灰三种纸底上肉眼可分；保存后刷新页面灰字不残留（说明未进文档）
-- **回滚**：`git revert <sha>`；无数据迁移（新增依赖随 revert 一并移除）
-- **参考**：`docs/design/90-inline-completion.md#6-编辑器装饰层`、`docs/ui/DESIGN.md#components`（`inline-suggestion`）
-
 ### T06 手动链路端到端
 - **目标**：`Ctrl/Cmd + Enter` 在章正文里发起补全，灰字流式增长，`Tab` 落笔并走既有自动保存 / 冲突 / 字数链路；失败可见但不打断输入。
 - **改动范围**：`packages/client/src/lib/inline-suggestion.ts`（新建）、`packages/client/src/components/manuscript/chapter-editor.tsx`、对应 `*.test.ts`
-- **依赖**：T04、T05
+- **依赖**：无（T04 / T05 已交付）
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-client test` 绿；纯函数用例：段落截断（含换行 / 超长 / 空串）、尾部重叠去重、格式清洗
   2. 浏览器实测（子代理，最多 3 个章 × 每次 2 次触发）：有模型凭据时出灰字并可 Tab 接受；无凭据时一次 toast 且开关不被关掉；切章后旧灰字不残留
