@@ -9,30 +9,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ContextReport,
   ContextSessionsRes,
-  ContextSessionType,
   ContextTextKind,
 } from "@whispering233/ai-editor-shared";
 import { ApiError, getContextReport, getContextSessions, getContextText } from "../../lib/api";
-import { emptyContextSessions } from "../../lib/context-report";
+import {
+  emptyContextSessions,
+  firstContextSessionKey,
+  splitContextSessionKey,
+} from "../../lib/context-report";
 import { useUiStore } from "../../stores/ui";
 import { ContextInspectorView, type GroupKey, type RowRequest, type RowTextState } from "./context-report-view";
-
-/** 清单里第一个会话（两组按各自倒序，已排序） */
-function firstSession(sessions: ContextSessionsRes): string | null {
-  const chat = sessions.chat[0];
-  if (chat !== undefined) return `chat:${chat.id}`;
-  const deduction = sessions.deduction[0];
-  return deduction === undefined ? null : `deduction:${deduction.id}`;
-}
-
-function splitKey(key: string): { type: ContextSessionType; id: string } | null {
-  const index = key.indexOf(":");
-  if (index <= 0) return null;
-  const type = key.slice(0, index);
-  const id = key.slice(index + 1);
-  if ((type !== "chat" && type !== "deduction") || id === "") return null;
-  return { type, id };
-}
 
 function messageOf(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
@@ -55,7 +41,7 @@ export function ContextInspector() {
   const selectedRef = useRef<string | null>(null);
 
   const loadReport = useCallback(async (key: string): Promise<void> => {
-    const target = splitKey(key);
+    const target = splitContextSessionKey(key);
     if (target === null) return;
     setReportLoading(true);
     setReportError(null);
@@ -77,7 +63,7 @@ export function ContextInspector() {
         const res = await getContextSessions();
         setNoProject(false);
         setSessions(res);
-        const fallback = firstSession(res);
+        const fallback = firstContextSessionKey(res);
         const next = keepSelection && selectedRef.current !== null ? selectedRef.current : fallback;
         selectedRef.current = next;
         setSelectedKey(next);
@@ -131,7 +117,7 @@ export function ContextInspector() {
         });
         return;
       }
-      const target = selectedKey === null ? null : splitKey(selectedKey);
+      const target = selectedKey === null ? null : splitContextSessionKey(selectedKey);
       if (target === null) return;
       setRows((current) => ({ ...current, [request.rowKey]: { loading: true } }));
       const kind: ContextTextKind = request.kind;

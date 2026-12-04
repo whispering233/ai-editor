@@ -1,7 +1,15 @@
 // 三段占比 / 显示名 / 千分位的展示派生（口径见 docs/ui/DESIGN.md `context-inspector`）
 import { describe, expect, it } from "vitest";
 import type { ContextReport } from "@whispering233/ai-editor-shared";
-import { formatChars, formatMonthDayHourMinute, layerShares, sessionLabel } from "./context-report";
+import {
+  contextSessionKey,
+  firstContextSessionKey,
+  formatChars,
+  formatMonthDayHourMinute,
+  layerShares,
+  sessionLabel,
+  splitContextSessionKey,
+} from "./context-report";
 
 function report(chars: { system: number; tools: number; messages: number }): ContextReport {
   const total = chars.system + chars.tools + chars.messages;
@@ -77,5 +85,40 @@ describe("formatMonthDayHourMinute", () => {
   it("两位补零；坏日期原样回显", () => {
     expect(formatMonthDayHourMinute("2026-01-02T03:04:00.000Z")).toMatch(/^\d{2}-\d{2} \d{2}:\d{2}$/);
     expect(formatMonthDayHourMinute("not-a-date")).toBe("not-a-date");
+  });
+});
+
+describe("会话清单的 key（类型集合必须从 shared 派生）", () => {
+  it("补全会话也能解析——手写 chat|deduction 曾让它返回 null", () => {
+    expect(splitContextSessionKey("completion:abc-123")).toEqual({ type: "completion", id: "abc-123" });
+    expect(splitContextSessionKey("deduction:x")).toEqual({ type: "deduction", id: "x" });
+    expect(splitContextSessionKey("chat:y")).toEqual({ type: "chat", id: "y" });
+  });
+
+  it("坏值一律 null（不猜类型、不吞冒号）", () => {
+    expect(splitContextSessionKey("unknown:1")).toBeNull();
+    expect(splitContextSessionKey("chat:")).toBeNull();
+    expect(splitContextSessionKey(":1")).toBeNull();
+    expect(splitContextSessionKey("nocolon")).toBeNull();
+  });
+
+  it("key 往返", () => {
+    const key = contextSessionKey("completion", "id-1");
+    expect(key).toBe("completion:id-1");
+    expect(splitContextSessionKey(key)).toEqual({ type: "completion", id: "id-1" });
+  });
+});
+
+describe("默认选中", () => {
+  const empty = { chat: [], deduction: [], completion: [] };
+
+  it("按 shared 声明的类型顺序取第一个非空组", () => {
+    expect(firstContextSessionKey({ ...empty, chat: [{ id: "c1" }] })).toBe("chat:c1");
+    expect(firstContextSessionKey({ ...empty, deduction: [{ id: "d1" }] })).toBe("deduction:d1");
+    expect(firstContextSessionKey({ ...empty, completion: [{ id: "p1" }] })).toBe("completion:p1");
+  });
+
+  it("全空 → null（页面走空态，不瞎选）", () => {
+    expect(firstContextSessionKey(empty)).toBeNull();
   });
 });

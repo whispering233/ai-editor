@@ -76,3 +76,34 @@ export function formatMonthDayHourMinute(iso: string): string {
   const pad = (value: number): string => String(value).padStart(2, "0");
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
+
+/**
+ * 会话清单里一项的 key（下拉选项值）：`<type>:<id>`。
+ *
+ * 类型集合**只能从 shared `CONTEXT_SESSION_TYPES` 派生**——手写 `chat|deduction` 曾让补全会话
+ * 选不中：`splitContextSessionKey` 返回 null ⇒ 报告不刷新（停在上一份聊天报告上，看起来像
+ * 「补全会话显示的是创作顾问提示词 + 37 个工具」）、「查看全文」也静默无反应。
+ */
+export function contextSessionKey(type: ContextSessionType, id: string): string {
+  return `${type}:${id}`;
+}
+
+/** 反向解析（未知类型 = null，不猜） */
+export function splitContextSessionKey(key: string): { type: ContextSessionType; id: string } | null {
+  const index = key.indexOf(":");
+  if (index <= 0) return null;
+  const rawType = key.slice(0, index);
+  const id = key.slice(index + 1);
+  if (id === "") return null;
+  const type = CONTEXT_SESSION_TYPES.find((candidate) => candidate === rawType);
+  return type === undefined ? null : { type, id };
+}
+
+/** 默认选中：按 shared 声明的类型顺序取第一个有内容的组 */
+export function firstContextSessionKey(sessions: Record<ContextSessionType, { id: string }[]>): string | null {
+  for (const type of CONTEXT_SESSION_TYPES) {
+    const first = sessions[type][0];
+    if (first !== undefined) return contextSessionKey(type, first.id);
+  }
+  return null;
+}
