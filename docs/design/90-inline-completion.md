@@ -135,14 +135,17 @@
 
 ## 8. 常量（数值单源 = shared `constants/inline-suggestion.ts`）
 
-| 常量 | 值 | 用途 |
-| :--- | :--- | :--- |
-| `MAX_INLINE_SUGGESTION_CHARS` | 240 | 单次输出上界（截断 + 评测判据）；「一段」的字面兜底 |
-| `INLINE_SUGGESTION_BEFORE_CHARS` | 2000 | `before_cursor` 上限（客户端截断、服务端校验同值） |
-| `INLINE_SUGGESTION_PREV_TAIL_CHARS` | 300 | 上一章结尾注入长度 |
-| `INLINE_SUGGESTION_MAX_ENTITIES` | 20 | 实体名录条数上限 |
-| `INLINE_SUGGESTION_IDLE_MS` | 2000 | 自动触发的空闲阈值。**不借 `AUTOSAVE_DELAY_MS`**（同值不同概念，也不该同值） |
-| `INLINE_SUGGESTION_AUTO_COOLDOWN_MS` | 8000 | 两次自动触发的最小间隔；真实值由评测定（§9），改只改这一处 |
+| 常量 | 用途 |
+| :--- | :--- |
+| `MAX_INLINE_SUGGESTION_CHARS` | 单次输出上界（截断 + 评测判据）；「一段」的字面兜底 |
+| `INLINE_SUGGESTION_BEFORE_CHARS` | `before_cursor` 上限（客户端截断、服务端校验同值） |
+| `INLINE_SUGGESTION_PREV_TAIL_CHARS` | 上一章结尾注入长度 |
+| `INLINE_SUGGESTION_MAX_ENTITIES` | 实体名录条数上限 |
+| `INLINE_SUGGESTION_IDLE_MS` | 自动触发的空闲阈值；取值由**实测首字延迟**反推（§9）。**不借 `AUTOSAVE_DELAY_MS`**（同值不同概念，也不该同值） |
+| `INLINE_SUGGESTION_AUTO_COOLDOWN_MS` | 两次自动触发的最小间隔；真实值由评测定（§9），改只改这一处 |
+| `INLINE_SUGGESTION_FIRST_TOKEN_MS` | 首字等待上限：到点仍无字即**静默放弃**（不弹错误——作者没做错事，红字只打断写作）。必须显著大于空闲阈值，否则自动模式形同失效 |
+
+数值本身只在常量定义处出现；本表只列语义与约束（根 `AGENTS.md`「数值单源」）。
 
 本机偏好（不进项目文件 / 备份 / 云端）：`ai-editor:inline-suggestion` = `{ enabled, auto }`，**默认两个都关**（成本闸门 + 红线例外的谨慎），开关常驻可见所以发现路径不受影响。key 清单见 `config.md`。
 

@@ -1,7 +1,7 @@
 // 章正文行内补全的数值单源（契约见 docs/design/90-inline-completion.md §8）
 //
-// 六个常量各自服务一件事，**不要合并**：单次输出上界 / 光标前输入上界 / 上章结尾注入长度 /
-// 实体名录条数 / 自动触发的空闲阈值 / 两次自动触发的最小间隔。
+// 七个常量各自服务一件事，**不要合并**：单次输出上界 / 光标前输入上界 / 上章结尾注入长度 /
+// 实体名录条数 / 自动触发的空闲阈值 / 两次自动触发的最小间隔 / 首字等待上限。
 //
 // 纪律（根 AGENTS.md「数值单源」）：
 // - 散文与注释只引常量名，不复述数字；模型需要看到的量由常量插值进注入段。
@@ -26,8 +26,14 @@ export const INLINE_SUGGESTION_PREV_TAIL_CHARS = 300;
 /** 本章出场实体名录的条数上限（只给名字 / 别名，不含档案） */
 export const INLINE_SUGGESTION_MAX_ENTITIES = 20;
 
-/** 自动触发的空闲阈值（毫秒）：光标停住多久算「停下来了」 */
-export const INLINE_SUGGESTION_IDLE_MS = 2000;
+/**
+ * 自动触发的空闲阈值（毫秒）：光标停住多久算「停下来了」。
+ *
+ * 取值由**实测首字延迟**反推（`../research/11-inline-completion.md` §3：本机 3.1s / 12.8s 两档）：
+ * 阈值低于首字延迟时，作者只是句中想一下就会白发一次全量前缀请求，而那些请求多半在下一次按键时被
+ * abort —— 白烧 token、还让占位在光标处闪一下。
+ */
+export const INLINE_SUGGESTION_IDLE_MS = 4000;
 
 /**
  * 两次**自动**触发之间的最小间隔（毫秒，跨光标位置）。
@@ -36,3 +42,12 @@ export const INLINE_SUGGESTION_IDLE_MS = 2000;
  * （`../research/11-inline-completion.md` §2），调整只改这一处。
  */
 export const INLINE_SUGGESTION_AUTO_COOLDOWN_MS = 8000;
+
+/**
+ * 首字等待上限（毫秒）：从发出请求到这个上限还没见到第一个字符，就**静默放弃**。
+ *
+ * 没有它，慢模型下光标处的「等待中」占位会一直转（实测见过 12.8s，历史观测到过 20s），
+ * 那是「是不是卡死了」的焦虑源，而不是「按到了」的反馈。静默而非报错：
+ * 作者并没有做错事，弹一条红字只会打断写作。
+ */
+export const INLINE_SUGGESTION_FIRST_TOKEN_MS = 15000;

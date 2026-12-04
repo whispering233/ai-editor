@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   INLINE_SUGGESTION_AUTO_COOLDOWN_MS,
   INLINE_SUGGESTION_BEFORE_CHARS,
+  INLINE_SUGGESTION_FIRST_TOKEN_MS,
   INLINE_SUGGESTION_IDLE_MS,
   INLINE_SUGGESTION_MAX_ENTITIES,
   INLINE_SUGGESTION_PREV_TAIL_CHARS,
@@ -32,8 +33,10 @@ describe("行内补全常量", () => {
   });
 
   it("空闲阈值与冷却都是正毫秒，且冷却 > 空闲（否则冷却形同虚设）", () => {
-    expect(INLINE_SUGGESTION_IDLE_MS).toBe(2000);
+    expect(INLINE_SUGGESTION_IDLE_MS).toBe(4000);
     expect(INLINE_SUGGESTION_AUTO_COOLDOWN_MS).toBe(8000);
     expect(INLINE_SUGGESTION_AUTO_COOLDOWN_MS).toBeGreaterThan(INLINE_SUGGESTION_IDLE_MS);
+    // 首字上限必须显著大于空闲阈值：否则「刚发出去就超时」，等于自动模式失效
+    expect(INLINE_SUGGESTION_FIRST_TOKEN_MS).toBeGreaterThan(INLINE_SUGGESTION_IDLE_MS * 2);
   });
 });

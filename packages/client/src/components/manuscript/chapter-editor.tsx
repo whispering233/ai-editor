@@ -23,7 +23,13 @@
 // 导入落地必须换 key 重挂编辑器（BlockNote 非受控），再把新内容交给自动保存落盘。
 // 样式纪律：颜色只走 token / 语义变量；块编辑器的改色只在 components/blocknote/blocknote.css。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { API_BASE_PATH, INLINE_SUGGESTION_IDLE_MS, type NovelTxtLayout, type OutlineTree } from "@whispering233/ai-editor-shared";
+import {
+  API_BASE_PATH,
+  INLINE_SUGGESTION_FIRST_TOKEN_MS,
+  INLINE_SUGGESTION_IDLE_MS,
+  type NovelTxtLayout,
+  type OutlineTree,
+} from "@whispering233/ai-editor-shared";
 import { Button, Dropdown, Switch } from "antd";
 import {
   ArrowLeftOutlined,
@@ -172,6 +178,7 @@ export function ChapterEditor({
   /** 采纳进正文但**不计入码字**的字数（按长度记账，扛得住一笔被拆成多笔增量） */
   const suppressRemainingRef = useRef(0);
   /** 自动触发的两个标尺：上次自动的时刻 / 上一次自动时的光标位置（「同一位置只自动一次」） */
+  const firstTokenTimerRef = useRef<number | null>(null);
   const lastAutoAtRef = useRef(0);
   const lastAutoPosRef = useRef(-1);
   const { prefs: suggestionPrefs, setPref: setSuggestionPref } = useInlineSuggestionPrefs();
@@ -378,6 +385,30 @@ export function ChapterEditor({
   }
 
   /**
+   * 撤销在途补全的**唯一入口**：断流 + 作废流身份 + 清「在途」标记。
+   *
+   * `onEnd` 在**手动 abort 时不触发**（`fetchSSE` 的 `!manualAbort` 分支），所以标记不能只靠
+   * `onEnd` 清——否则一次 abort 之后 Esc 会永远被吃掉，专注模式的 Esc 退出生效都没了。
+   */
+  const abortSuggestion = useCallback(() => {
+    if (firstTokenTimerRef.current !== null) {
+      window.clearTimeout(firstTokenTimerRef.current);
+      firstTokenTimerRef.current = null;
+    }
+    suggestionSeqRef.current += 1;
+    suggestionAbortRef.current?.();
+    suggestionAbortRef.current = null;
+    editorApi?.inlineSuggestion.setPending(false);
+  }, [editorApi]);
+
+  // 关总闸 = **立刻**收掉灰字与在途请求（不是「下次触发才生效」）
+  useEffect(() => {
+    if (suggestionPrefs.enabled || editorApi === null) return;
+    abortSuggestion();
+    editorApi.inlineSuggestion.clear();
+  }, [abortSuggestion, editorApi, suggestionPrefs.enabled]);
+
+  /**
    * 行内补全：发一次补全请求并把流式增量交给装饰层（灰字不在文档里，`Tab` 才落笔）。
    *
    * 失效面 = 切章 / 卸载 / 关闭开关 / 再次触发：统一 `suggestionAbortRef.current?.()` 撤销在途流，
@@ -398,6 +429,12 @@ export function ChapterEditor({
     const accumulator = createSuggestionAccumulator();
     handle.setText("");
     handle.setPending(true);
+    // 首字超时：慢模型下别让「等待中」占位无限转（静默放弃，不弹错）
+    firstTokenTimerRef.current = window.setTimeout(() => {
+      firstTokenTimerRef.current = null;
+      if (accumulator.raw !== "") return; // 已有字，正常在写
+      abortSuggestion();
+    }, INLINE_SUGGESTION_FIRST_TOKEN_MS);
     suggestionAbortRef.current = fetchSSE(`${API_BASE_PATH}/chat`, {
       body: buildInlineSuggestionBody(chapterId, beforeCursorText),
       onEvent: (event, data) => {
@@ -411,39 +448,27 @@ export function ChapterEditor({
         const delta = textDeltaOfFrame(data);
         if (delta === null) return;
         const next = accumulator.push(delta);
+        if (next.text !== "" && firstTokenTimerRef.current !== null) {
+          window.clearTimeout(firstTokenTimerRef.current);
+          firstTokenTimerRef.current = null;
+        }
         if (next.text !== "") handle.setText(next.text);
         // 客户端这半边的止损：越过「不跨段 / 字面上限」立刻断流（服务端也会 abort）
         if (next.abort) suggestionAbortRef.current?.();
       },
       onEnd: () => {
+        if (firstTokenTimerRef.current !== null) {
+          window.clearTimeout(firstTokenTimerRef.current);
+          firstTokenTimerRef.current = null;
+        }
         handle.setPending(false);
         if (seq !== suggestionSeqRef.current) return;
         if (acceptableSuggestion(accumulator.raw) === null) handle.setText("");
       },
     });
     },
-    [chapterId, editorApi, suggestionPrefs.enabled],
+    [abortSuggestion, chapterId, editorApi, suggestionPrefs.enabled],
   );
-
-  /**
-   * 撤销在途补全的**唯一入口**：断流 + 作废流身份 + 清「在途」标记。
-   *
-   * `onEnd` 在**手动 abort 时不触发**（`fetchSSE` 的 `!manualAbort` 分支），所以标记不能只靠
-   * `onEnd` 清——否则一次 abort 之后 Esc 会永远被吃掉，专注模式的 Esc 退出生效都没了。
-   */
-  const abortSuggestion = useCallback(() => {
-    suggestionSeqRef.current += 1;
-    suggestionAbortRef.current?.();
-    suggestionAbortRef.current = null;
-    editorApi?.inlineSuggestion.setPending(false);
-  }, [editorApi]);
-
-  // 关总闸 = **立刻**收掉灰字与在途请求（不是「下次触发才生效」）
-  useEffect(() => {
-    if (suggestionPrefs.enabled || editorApi === null) return;
-    abortSuggestion();
-    editorApi.inlineSuggestion.clear();
-  }, [abortSuggestion, editorApi, suggestionPrefs.enabled]);
 
   /** 触发键（`Ctrl/Cmd + Enter`）：判定单源 = lib/inline-suggestion 的 `isInlineSuggestionTrigger` */
   useEffect(() => {
