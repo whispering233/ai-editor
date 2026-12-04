@@ -24,7 +24,8 @@ const valueOf = (flag, fallback) => {
   return index === -1 ? fallback : args[index + 1];
 };
 
-const BASE = valueOf("--base", "http://127.0.0.1:3459");
+// 开发服务通常落在 3500（共享常量是首选端口，被占用时会顺延）⇒ 显式传 --base 更稳
+const BASE = valueOf("--base", "http://127.0.0.1:3500");
 const SAMPLES_PATH = join("test-project", "eval-completion-samples.json");
 const OUT_PATH = valueOf("--out", "docs/research/11-inline-completion.md");
 const SAMPLE_COUNT = Number(valueOf("--samples", "12"));
@@ -38,7 +39,9 @@ async function api(path, init) {
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   if (!res.ok) throw new Error(`${path} → HTTP ${res.status}: ${await res.text()}`);
-  return res.json();
+  // 服务端统一信封 { success, data }：脚本只关心 data，别把信封当业务字段
+  const body = await res.json();
+  return body?.data ?? body;
 }
 
 /** 大纲里按阅读序取章（只要章；卷/场景跳过） */
@@ -46,6 +49,34 @@ function chaptersInOrder(node, out = []) {
   if (node.type === "chapter") out.push(node);
   for (const child of node.children ?? []) chaptersInOrder(child, out);
   return out;
+}
+
+/** 块 JSON → 纯文本（每块一行；块内联文本递归取 `type: "text"` 节点） */
+function plainTextOf(rawContent) {
+  let blocks;
+  try {
+    blocks = JSON.parse(rawContent);
+  } catch {
+    return "";
+  }
+  const inlineText = (block) => {
+    let out = "";
+    const walk = (node) => {
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+        return;
+      }
+      if (!node || typeof node !== "object") return;
+      if (node.type === "text" && typeof node.text === "string") out += node.text;
+      if (Array.isArray(node.content)) walk(node.content);
+    };
+    walk(block.content ?? []);
+    return out;
+  };
+  return blocks
+    .map(inlineText)
+    .filter((line) => line.trim() !== "")
+    .join("\n\n");
 }
 
 /** 把章正文切成「段末」候选：保留到段号 + 段尾位置，样本 = 该段之前的全部文本 */
@@ -60,12 +91,14 @@ function cutSample(fullText) {
 async function capture() {
   const config = await api("/project/config");
   const outline = await api("/outline");
-  const chapters = chaptersInOrder(outline.tree ?? outline);
+  // 大纲根是 `{type:"root", children:[卷…]}`；也兼容直接给 children 数组的形态
+  const root = outline.tree ?? outline;
+  const chapters = Array.isArray(root) ? root.flatMap((node) => chaptersInOrder(node)) : chaptersInOrder(root);
   const picked = [];
   for (const chapter of chapters) {
     if (picked.length >= SAMPLE_COUNT) break;
-    const doc = await api(`/manuscript/chapter/${encodeURIComponent(chapter.id)}`);
-    const before = cutSample(doc.content_text ?? "");
+    const doc = await api(`/manuscript/${encodeURIComponent(chapter.id)}`);
+    const before = cutSample(plainTextOf(doc.content ?? ""));
     if (before === null) continue;
     picked.push({ chapter_id: chapter.id, title: chapter.title, before_cursor: before });
   }

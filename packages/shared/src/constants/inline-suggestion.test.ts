@@ -38,5 +38,7 @@ describe("行内补全常量", () => {
     expect(INLINE_SUGGESTION_AUTO_COOLDOWN_MS).toBeGreaterThan(INLINE_SUGGESTION_IDLE_MS);
     // 首字上限必须显著大于空闲阈值：否则「刚发出去就超时」，等于自动模式失效
     expect(INLINE_SUGGESTION_FIRST_TOKEN_MS).toBeGreaterThan(INLINE_SUGGESTION_IDLE_MS * 2);
+    // 实测首字延迟最大约 31s（research §2）⇒ 上限必须留出余量，否则会静默丢掉成功结果
+    expect(INLINE_SUGGESTION_FIRST_TOKEN_MS).toBeGreaterThanOrEqual(40000);
   });
 });
