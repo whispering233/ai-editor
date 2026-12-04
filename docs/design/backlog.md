@@ -566,7 +566,6 @@
 > 已交付部分（书库位置 / 目录选择闭环 / 菜单与日志 / 安全与导航 / 设置页通用 tab / Windows 打包 workflow）见根 `CHANGELOG.md` 的 `## [v0.0.40]` 与 `## [v0.0.41]`；设计契约见 `docs/design/50-desktop.md`。下列是**仍未做**的顺延项与待验证项：
 
 - **`log.ts` 只接管 `console.log/warn/error`（未接管 `info`/`debug`）** — 现状：桌面版日志落盘的唯一实现只替换这三个方法（`console.info !== console.log`，实测），任何用 `console.info`/`console.debug` 输出的库都不落盘；当前靠调用方显式接 logger 绕过（2026-09 更新器即如此：`autoUpdater.logger = { info: (m) => console.log(m), … }`）。影响：真机排障时库的 info 级上下文丢失（只留 error/warn）。触发条件：下一次某个依赖的 info/debug 输出成为排障必需。最小修法：`log.ts` 的 levels 表加 `["info", "info"]` / `["debug", "debug"]`；**副作用要先想清楚**——Chromium/依赖的 debug 噪声会进水，可能需要按前缀过滤或另开 verbose 开关。
-- **窗口尺寸/位置记忆** — 现状：每次启动回默认尺寸。触发条件：有用户抱怨布局丢失（与 `localStorage` 面板偏好丢失同源体验问题，一起做）。最小修法：写进 `desktop.json`（一个 `window` 字段），窗口 `resize`/`move` 防抖写入。
 - **Windows 代码签名 + macOS 公证** — 现状：不签名（Windows 有 SmartScreen 提示、macOS 首次需右键打开）。**不再是自动更新的前置**：Windows 更新已在未签名下跑通，代价是信任锚仅为「GitHub Releases + sha512」且 SmartScreen 提示不消（安全边界见 `50-desktop.md` §5.2）。触发条件：SmartScreen/安全提示成为反馈主题，或分发规模需要用户侧验签。升级路径：Windows 代码签名证书（或 Azure Trusted Signing）→ `electron-builder` 的 `signtool` / `win.publisherName`（写上后会**自动启用**更新包的 Authenticode 校验）；macOS 另需 Apple Developer（$99/年）+ `notarize` 配置。
 - **手动检查在慢网下会先弹一个「正在后台下载…」框（两个框的观感）**（2026-09-16 真机）— 现状：v0.0.45+ 已修「已下完还说正在下载」的假话（下载秒回时只弹安装框），但下载确实耗时（>1.2s 判定窗口）时仍会先弹「正在后台下载…」、用户关闭后再弹「已下载」——两句都是真话但观感啰嗦。触发条件：用户反馈这一点。最小修法：去掉中间框（代价：慢网下点菜单后长时间无任何回应）；或做非模态进度（要 client UI，见「设置页内嵌更新面板」条）。
 

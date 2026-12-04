@@ -36,7 +36,7 @@
 
 | 载体 | 内容 | 归属 |
 | :--- | :--- | :--- |
-| `<userData>/desktop.json`（应用级） | `projectRoot`（书库位置，绝对路径）、`zoom`（界面缩放 factor，见 §4.1） | 桌面版专属，见 `config.md` |
+| `<userData>/desktop.json`（应用级） | `projectRoot`（书库位置，绝对路径）、`zoom`（界面缩放 factor，见 §4.1）、`window`（窗口尺寸 / 位置 / 最大化，可缺省，见 §4.3） | 桌面版专属，见 `config.md` |
 | `<userData>/logs/ai-editor.log` | 主进程 console 输出（含 server 启动日志） | 桌面版专属；GUI 用户没有终端，日志是唯一排障线索 |
 | `<创作根>/.ai-editor/config.json` | `debug` / `lastProject` | 服务端，语义不变 |
 | pi 配置目录（缺省 `~/.ai-editor/pi-agent/`） | 凭据 / 模型 / settings | 本机级，**桌面版与 CLI/浏览器形态共用同一份**——桌面版不发明第二份凭据真相源；与用户自己的 pi CLI 目录（`~/.pi/agent`）隔离，见 `config.md` §1 |
@@ -90,8 +90,8 @@
 | :--- | :--- | :--- |
 | 档位 | `80 / 90 / 100 / 110 / 125 / 150 / 175 / 200`（%）—— `packages/desktop/src/zoom.ts` 的 `ZOOM_FACTORS` 是唯一定义处，本表是契约（改档位必须同步；`zoom.test.ts` 断言字面值） | 直接取 Chromium 自己的 `kPresetZoomFactors`（`components/zoom/page_zoom_constants.cc`）在 80%–200% 的那一段——没有理由发明第二套；靠近 100% 步长更细，200% 满足 WCAG 1.4.4「放大 200% 不丢内容」。⚠ 不要照抄 `1.2^level` 的连乘链（`0.83 / 1.2 / 1.44`）：那是 Electron 菜单 role 的 ±0.5 level 与 VS Code 整数 level 的工程产物，Chromium 自己的 UI 档位就是上面这张整齐表 |
 | 键位 | `Ctrl/Cmd + =` 放大、`Ctrl/Cmd + -` 缩小、`Ctrl/Cmd + 0` 回 100%。判定在**主进程** `before-input-event`：`input.type === "keyDown"`、`input.key` ∈ `=` `+` `-` `0`（含小键盘 `NumpadAdd` / `NumpadSubtract` / `Numpad0`，按 `input.code` 兜住）、须 Ctrl 或 Cmd、非 Alt。**在可编辑区内同样生效**（与整栏快捷键的「可编辑区不抢键」相反：正文里按 `Ctrl+=` 没反应只会被当成坏了） | 按 `input.key` 判天生吃各键盘布局（德语 `+` 是不带 Shift 的独立键），且避开 Electron accelerator 的三个已知坑：`CommandOrControl+Plus` 曾整条不触发（electron#14742）、macOS 显示成 `Shift Cmd =`（#1507）、非美布局绑不上。**菜单项因此不挂 accelerator**（挂了会与 `before-input-event` 双触发） |
-| 持久化 | `<userData>/desktop.json` 的必填键 `zoom`（factor 数值；缺失 / 不在阶梯上 → `1`），每次档位变化后原子写一次；写失败只落日志、不影响本次生效 | 缩放是长期偏好不是会话瞬态；`desktop.json` 已是桌面版唯一应用级载体。**写入是整对象覆写** ⇒ 换书库（`resolveLibraryRoot` 的自愈分支与 `change-library-root`）必须带上当前 `zoom`，否则会静默重置回 100% |
-| 应用时机 | 建窗时 `show: false`；在 `did-finish-load` 里先 `setZoomFactor(zoom)` 再 `win.show()`（`did-fail-load` 也 show，避免加载失败时窗口永不出现） | 已实测（Electron 44.3.0，隐藏窗口探针）：① `loadURL` **之前**的 `setZoomFactor` 是**空操作**（读回仍 1）；② **每次导航都会把缩放重置回 100%**（Chromium 按 host 记的缩放与渲染进程重建）；③ `did-finish-load` 早于 `ready-to-show` ⇒ 「先重放再显示」用户看不到那一帧 100%。**不要**把 `setZoomFactor` 写在 `loadURL` 前当作预热——它是死代码 |
+| 持久化 | `<userData>/desktop.json` 的可省键 `zoom`（factor 数值；缺失 / 不在阶梯上 → `1`），每次档位变化后原子写一次；写失败只落日志、不影响本次生效 | 缩放是长期偏好不是会话瞬态；`desktop.json` 已是桌面版唯一应用级载体。**写入只有一条管道**（`writeDesktopConfig`，入参只写调用方拥有的键，省略的键由 writer 从盘上读回携带，口径见 §4.3）⇒ 换书库与启动自愈都不必手动带 `zoom`，也就不会漏带 |
+| 应用时机 | 建窗时 `show: false`；在 `did-finish-load` 里先 `setZoomFactor(zoom)`、再按需恢复窗口最大化（§4.3）、最后 `win.show()`（`did-fail-load` 也 show，避免加载失败时窗口永不出现）。缩放与 `show()` **每次加载都执行**（Chromium 每次导航都会把缩放重置）；最大化恢复只执行**一次** | 已实测（Electron 44.3.0，隐藏窗口探针）：① `loadURL` **之前**的 `setZoomFactor` 是**空操作**（读回仍 1）；② **每次导航都会把缩放重置回 100%**；③ `did-finish-load` 早于 `ready-to-show` ⇒ 「先重放再显示」用户看不到那一帧 100%。⚠ 不要写成「`loadURL` 前预热」。最大化是一次性恢复态，`did-finish-load` 在 reload / 后续导航时重复触发，用一次性标志隔开（不能只比 `isMaximized()`：用户还原后 reload 会以为自己还在最大化） | 已实测（Electron 44.3.0，隐藏窗口探针）：① `loadURL` **之前**的 `setZoomFactor` 是**空操作**（读回仍 1）；② **每次导航都会把缩放重置回 100%**（Chromium 按 host 记的缩放与渲染进程重建）；③ `did-finish-load` 早于 `ready-to-show` ⇒ 「先重放再显示」用户看不到那一帧 100%。**不要**把 `setZoomFactor` 写在 `loadURL` 前当作预热——它是死代码 |
 | 入口 | 应用菜单「视图」：`放大` / `缩小` / `实际大小 · 125%`（第三项标签带当前百分比；到端点时对应项 `enabled: false`；每次档位变化重建一次菜单） | `Menu.setApplicationMenu` 是主进程内同步调用，**零 IPC**——菜单是主进程自己的事，不走通道 |
 | 可见性（2026-11） | 三处同源：① 设置页「通用 → 界面缩放」卡常驻显示当前百分比（`aria-live="polite"` 的文本）；② 每次档位变化弹一条 toast（`界面缩放 125%`，`kind: info`，`key: "zoom"` ⇒ 连按只升级同一条、3s 自动消失）；③ 应用菜单第三项标签。**「快捷键」tab 不显示当前值**（纯说明页，见 `../ui/DESIGN.md` 设置页「快捷键」区） | 原实现只有菜单标签，用快捷键改档后用户没有任何可见反馈（2026-11 用户反馈「没有一处显示缩放比例」）。toast 复用既有 `showToast(msg, kind, key)` 的同槽位升级语义，**零新组件**；不新建常驻底栏（会让全站布局让位，收益不匹配） |
 | 设置页控制（2026-11） | 「通用 → 界面缩放」卡内 `− \| N% \| +` 步进（端点置灰）+「恢复 100%」（已在 100% 时置灰）。**client 不持档位表**：`percent / atMin / atMax / atDefault` 全部由主进程给（与菜单同一份端点判定），客户端代码里不出现 `80` / `200` 字面量 | 不引第二条档位真相源（数值单源）；步进与菜单同形，零新交互词汇，误触最多跨一档。8 档 `Segmented` 被否：仓内现役最大 5 项、antd 不换行，200% 窄屏（中栏 ≈320 CSS px）会截断——恰好在最需要它的场景失效 |
@@ -119,6 +119,33 @@
 | 不做（有意） | 更新后首次启动自动弹 What's new、`app.showAboutPanel()`、关于里的版本历史搜索 / 过滤 / 复制诊断 | 自动弹需要本地「已见版本」状态，与「最近 N 版」列表重叠；原生面板见「载体」；其余是未被要求的能力（优先做成一行文本而不是控件） |
 
 **首日内容（交付时的必做事）**：上线那个版本必须把 `CHANGELOG.md` 里**最近 `ABOUT_RELEASE_NOTE_LIMIT` 个已发布版本**的 `### Highlights` 补齐（补写历史段只改仓库内文本，不会回头改已发布的 GitHub Release 正文）——否则关于页首屏是「1 段要点 + N−1 段占位」，把「最近更新」这段的收益归零。之后的纪律由 `CHANGELOG.md` 头部承担（每版必写）。
+
+### 4.3 窗口几何记忆（2026-12）
+
+启动时恢复上次的**尺寸 / 位置 / 最大化**状态。此前建窗只写死默认尺寸、几何从不落盘 ⇒ 每次重开都回到默认大小与居中位置（最大化用户同样回默认）。
+
+| 项 | 决定 | 理由 |
+| :--- | :--- | :--- |
+| 记什么 | `x` / `y` / `width` / `height` / `maximized` 五项；**不记全屏** | 单窗口写作应用几乎不用全屏，而全屏恢复要连 `display.id` 一起存并做多屏回落（VS Code 那段代码的复杂度主要在此）；收益不匹配 |
+| 载体 | `<userData>/desktop.json` 的**可省键** `window`（缺省 = 从未存过 ⇒ 默认尺寸居中） | 桌面版唯一应用级载体（§2）；不另起 `window-state.json`——那会在同一目录制造第二份真相源 |
+| 写入契约 | `writeDesktopConfig` 的入参只写调用方拥有的键（`projectRoot` 必填，`zoom` / `window` 可省），**省略的键由 writer 从盘上读回携带**；盘上文件读不出时未提供的键回落缺省 | 「改缩放」那段代码里不再出现 `window`、「窗口落盘」那段里不出现 `zoom` ⇒ 「漏带键 = 静默重置」在**结构上**不可能发生（`zoom` 当年正是栽在整对象覆写上） |
+| 几何读取 | 一律 `getNormalBounds()`；只在 `isNormal()`（非最大化 / 非最小化 / 非全屏）时更新内存几何；坐标 `Math.round()` | 官方说明：任何状态下 `getNormalBounds()` 都返回 normal 几何；`isNormal()` 是最省事的「此刻几何可信」判据（最小化时不会拿异常值覆盖）；Electron 不喜欢非整数坐标 |
+| 落盘时机 | `resize` / `move` / `resized` → 内存更新 + 防抖落盘；`maximize` / `unmaximize` **立写**；`blur` 与关窗前各补写一次；**值未变不写盘** | 官方 NOTE：`before-quit` 在系统关机 / 重启时**不发** ⇒ 不能只靠退出路径；最大化是离散状态，防抖会让「最大化后马上关」丢状态；两处补写都带「值未变跳过」，正常使用不增加写盘次数，只为崩溃 / 强杀 / 系统重启兜底。⚠ 关窗补写必须挂**独立的 `close` 监听**：flush 通道那个监听在「服务端已主动关闭」与用户选「留在这里」两处都会提前返回，把补写吞掉（`preventDefault` 不影响同事件的其他监听） |
+| 越界兜底 | 目标屏 = `screen.getDisplayMatching(存的几何)`，然后三支：①**完全落在**该屏 `workArea` 内 → 只把宽高夹到 `[最小尺寸, workArea]`，再按夹后的宽高重新夹一次 `x` / `y`（宽度被抬到最小尺寸时右边缘会溢出）；②**跨屏或溢出**该屏 → 不动尺寸位置，只要求与某块 `workArea` 的交集 ≥ 可抓阈值；③交集不足 → 丢弃存储值，回落「主屏 `workArea` 居中 + 默认尺寸（再夹进 `workArea`）」 | ①处理分辨率 / 缩放变小；②双屏拉通是**正常用法**，一律夹进单屏就是每次启动把窗口压小（修 bug 修出回归）；③副屏被拔时存的坐标可能落在已不存在的坐标系里（多屏坐标可为负），必须能救回来 |
+| 数据源 | `screen.getAllDisplays()` 的 **`workArea`**（扣任务栏 / dock），不用 `bounds` | 用 `bounds` 会让恢复后的窗口压在任务栏下面；`screen` 只能在 `ready` 之后用，而建窗本来就在 `whenReady` 里 |
+| 恢复次序 | 与界面缩放共用 `did-finish-load`：`setZoomFactor(zoom)` → 若存的是最大化则 `maximize()` → `show()` | `maximize()` **会顺带显示还没显示的窗口**（官方原文）⇒ 放在 `loadURL` 之前或 `show: false` 期间调用，用户会先看到一帧 100% 缩放的窗口，缩放重放就白做了 |
+| 不做（有意） | 全屏记忆、「重置窗口大小与位置」入口、暴露给渲染层的窗口状态能力 | 夹逼已保证窗口永远抓得到（≥ 可抓阈值）；重置入口还带一组新语义（是否同时清最大化、清完再最大化算不算新状态），为低频操作不划算；渲染层不需要知道窗口多大 |
+
+**数值（契约；常量单源 = `packages/desktop/src/window-state.ts`，改值必须同步本表并更新 `window-state.test.ts` 的字面值断言）**：
+
+| 数值 | 值 | 理由 |
+| :--- | :--- | :--- |
+| 默认尺寸 | `1280 × 860` | 与既有观感一致；只在首启 / 配置损坏 / 交集不足时用 |
+| 最小尺寸 | `960 × 640` | 界面缩放改变的是 CSS px 而不是窗口 DIP 尺寸（§4.1）⇒ `minWidth` **不能**用来保证「桌面三栏形态」（1024 DIP 的窗口在 125% 缩放下已只有 819 CSS px）。它唯一能保护的是「窄屏形态没被压烂」，故按「100% 缩放下落在窄屏形态但功能完整、80% 缩放下回到桌面形态」给，不对齐 1024 断点。⚠ **两处必须自己夹**：恢复值要夹到不小于最小尺寸（官方注明 `minWidth`/`minHeight` 只约束用户手动拖动、不阻止代码 `setBounds` 出格），而建窗时的 `minWidth`/`minHeight` 还要按目标屏 `workArea` 再夹一次（800×600 的小屏上 960 的下限会把窗口顶出屏外） |
+| 可抓阈值 | 横 ≥ `160`、纵 ≥ `120`（DIP） | 只要保证标题栏与窗口边框抓得到；对齐单边 128px 那一档的工程惯例（VS Code 用 128px 单边） |
+| 防抖 | `600ms` | 落盘是 tmp + rename 的原子写，比非原子实现可以更省；600ms 内用户无感，拖动时的写盘次数压到个位数 |
+
+**已知边界（有意，非缺陷）**：① 窗口被拖成「只有边缘一条露在屏上」按 ②支是**合法状态**，重启后依旧如此——用户能自己拖回来，且不做重置入口（见上表「不做」）；② 两个实例同时跑（单实例锁见 §1）时各自写 `window`，最后写的赢；③ 跨不同 `scaleFactor` 的显示器移动窗口时 Electron 是否补发 `resize` **官方文档未提**，故不在代码注释里当事实写；几何本来就取 `getNormalBounds()`，不依赖那条事件；④ **服务端已被主动关闭时不写**（换书库与更新安装都是「先 `closeServer()` 再退出」）：那两条路径上内存里的书库路径已不是将要生效的那一份，补写会把 `projectRoot` 覆回旧值——宁丢最后 600ms 的几何，不可丢换书库。
 
 ## 5. 打包与发布
 
@@ -235,4 +262,4 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 ## 9. 顺延项（不进首版）
 
-窗口尺寸/位置记忆、macOS 公证与 Windows 代码签名、macOS 自动更新（签名是硬前置）、端口 +1 时的偏好丢失兜底、Linux deb/rpm 包、开机自启。触发条件见 `backlog.md`。
+macOS 公证与 Windows 代码签名、macOS 自动更新（签名是硬前置）、端口 +1 时的偏好丢失兜底、Linux deb/rpm 包、开机自启。触发条件见 `backlog.md`。
