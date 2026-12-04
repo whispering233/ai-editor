@@ -8,7 +8,7 @@
 - 路由组 `/api/v1/context` **不按工作区类型收窄**（小说与练习工作区都能看自己的聊天上下文）；但**要求项目已打开**（无项目 → 409 `NO_PROJECT_OPEN`，与 `/chat` 一致）。
 - 会话 id 是**不透明值**（pi 的短 uuid，跨目录不保证唯一）⇒ **类型进路径**。服务端只按 `:type` 指定的目录做磁盘发现，**禁止**用客户端传入值拼路径。
 - **基底 = 当前上下文（压缩后）**：报告按 pi 的会话投影（`buildSessionProjection`）算——**压缩条目之前的条目已被重放剔除**，所以"总计"指的是**现在还在上下文里的部分**，不是磁盘文件的全部条目。文件条目数另由 `session.entries` 给出（`getEntries()` 长度，**不含会话头**）。
-- 会话清单两组来源不同：`chat` = `<项目根>/sessions/`；`deduction` = `<项目根>/sessions/deduction/`（推演**每轮一个一次性会话**，pi 的会话发现不递归 ⇒ 不在聊天列表里）。
+- 会话清单三组来源不同：`chat` = `<项目根>/sessions/`；`deduction` = `<项目根>/sessions/deduction/`（推演**每轮一个一次性会话**）；`completion` = `<项目根>/sessions/completion/`（行内补全**每次一个一次性会话**）。两者 pi 的会话发现不递归于目录 ⇒ 都不在聊天列表里；列在调试页是为了能逐次回看「这次补全到底送了什么」（调优闭环，见 `../design/90-inline-completion.md` §9）。
 
 ## GET /api/v1/context/sessions
 
@@ -17,13 +17,15 @@
 {
   chat: ChatSessionSummary[];       // 形状与 GET /chat/sessions 的条目**同一个 schema**（不另立一份）
   deduction: ChatSessionSummary[];  // 推演一次性会话；`name` 恒缺省（pi 只在 session_info 条目里给名字）
+  completion: ChatSessionSummary[]; // 行内补全一次性会话（2026-12）；形状同上（客户端下拉从 shared
+                                    // `CONTEXT_SESSION_TYPES` 派生，不得手写类型数组）
 }
-// 两组各自按 updatedAt 倒序；某组无会话 → 空数组（不是 null）
+// 三组各自按 updatedAt 倒序；某组无会话 → 空数组（不是 null）
 ```
 
 ## GET /api/v1/context/sessions/:type/:id
 
-`:type` ∈ `chat` | `deduction`（其他值 → 400 `VALIDATION_ERROR`）。会话不存在 / 文件在发现与读取之间损坏 → 404 `SESSION_NOT_FOUND`。
+`:type` ∈ `chat` | `deduction` | `completion`（其他值 → 400 `VALIDATION_ERROR`；枚举单源 = shared `CONTEXT_SESSION_TYPES`）。会话不存在 / 文件在发现与读取之间损坏 → 404 `SESSION_NOT_FOUND`。
 
 报告只给**元数据 + 预览**，全文走下一个端点（两段式：大文本不随报告下发）。
 
@@ -32,7 +34,7 @@
 {
   session: {
     id: string;
-    type: "chat" | "deduction";
+    type: "chat" | "deduction" | "completion";
     name?: string;            // 缺省 = 该会话没有 session_info 名字（推演恒缺省）
     model: string | null;     // "provider/modelId"；会话头没有模型信息 → null
     thinkingLevel: string;    // 会话记录的思考档位（pi 的值，原样透出）

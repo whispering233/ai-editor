@@ -77,6 +77,7 @@
 
 - 位置 `<工作区目录>/sessions/`，一 session 一个 JSONL（pi session v3 格式）；**文件名与行结构归 pi `SessionManager`**，本仓不定义、不解析。
 - 推演的一次性**生成**会话落 `sessions/deduction/`：pi 的会话发现只读该目录下一层，因此它们自动不进聊天列表。
+- 行内补全的每一次会话落 `sessions/completion/`：同上不进聊天列表（只在调试页的上下文报告里看得到）；每次一个文件，不自动清理。
 - 推演的**讨论**（含 `deduction_prep` 开篇筹备）是普通聊天会话，照常落 `sessions/` 并进聊天列表；它不是推演轮次，也不写推演三表。
 - **纯本地**：不进备份 / 导出 / 云端；恢复类操作（restore / import / 云 pull）不写也不删它。
 - 首条 user 消息才落盘 ⇒ `SessionManager.create()` 之后、首条消息之前盘上没有文件。

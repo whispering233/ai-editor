@@ -88,7 +88,7 @@
 
 ### GET /api/v1/settings/prompts
 
-读取三份内核提示词的**内置原文 + 当前覆盖**（调试页「提示词」卡用；**无需打开项目**，本机级配置）。载体与回落语义见 [`../design/20-context.md`](../design/20-context.md) §1.1。
+读取四份内核提示词的**内置原文 + 当前覆盖**（调试页「提示词」卡用；**无需打开项目**，本机级配置）。载体与回落语义见 [`../design/20-context.md`](../design/20-context.md) §1.1。
 
 ```typescript
 // Res: 200
@@ -97,8 +97,8 @@
   fileStatus: "ok" | "missing" | "invalid"; // missing = 文件不存在（等同全内置）；invalid = 坏 JSON / 结构不符 / version≠1（已整份忽略）
   error?: string;                // fileStatus = "invalid" 时的可读原因（可直接展示，指路文件路径）
   maxChars: number;              // 单项上限（= shared `MAX_PROMPT_OVERRIDE_CHARS`；前端计数器与服务端校验同值）
-  builtin: { novel: string; practice: string; deduction: string };  // 内置原文（客户端拿不到 agent 包，只能由服务端下发）
-  prompts: { novel?: string; practice?: string; deduction?: string }; // 仅覆盖项；缺键 = 用内置
+  builtin: { novel: string; practice: string; deduction: string; completion: string };  // 内置原文（客户端拿不到 agent 包，只能由服务端下发）
+  prompts: { novel?: string; practice?: string; deduction?: string; completion?: string }; // 仅覆盖项；缺键 = 用内置
 }
 ```
 
@@ -110,7 +110,7 @@
 // Req
 {
   enabled: boolean;
-  prompts: { novel?: string; practice?: string; deduction?: string };
+  prompts: { novel?: string; practice?: string; deduction?: string; completion?: string };
 }
 
 // Res: 200 —— 与 GET 同形（回显落盘后的实际状态）
