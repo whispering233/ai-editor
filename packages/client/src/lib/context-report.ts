@@ -4,7 +4,12 @@
 // **展示口径**，组件只消费它们（不手写百分比 / 不各写一份格式化）——与 `lib/writing-goal.ts`
 // 相同的分工。数字格式刻意不用 `toLocaleString`：它依赖运行环境的 ICU，Windows 与 CI 输出
 // 可能不同（AGENTS.md「排序键必须平台无关」同一条理由）。
-import type { ChatSessionSummary, ContextReport, ContextSessionType } from "@whispering233/ai-editor-shared";
+import type {
+  ChatSessionSummary,
+  ContextReport,
+  ContextSessionType,
+  ContextTextKind,
+} from "@whispering233/ai-editor-shared";
 import { CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
 
 /** 空清单（每个会话类型一条空数组）：分组集从 shared 派生 ⇒ 新增会话类型不会漏建键 */
@@ -106,4 +111,71 @@ export function firstContextSessionKey(sessions: Record<ContextSessionType, { id
     if (first !== undefined) return contextSessionKey(type, first.id);
   }
   return null;
+}
+
+/**
+ * 本层占比（整数百分比）：分母 = 各自那一层（系统 / 工具 / 历史）。
+ * 分母为 0 时返回 0（不是 NaN）：空会话（`available = false`）也要能渲染。
+ * **各组之间不可相加、组内也不求和到 100%**——轮次行不含 `leading`、各行各自四舍五入。
+ */
+export function layerPercentOf(chars: number, layerChars: number): number {
+  if (layerChars <= 0) return 0;
+  return Math.round((Math.max(0, chars) / layerChars) * 100);
+}
+
+/**
+ * 工具行按字数降序（家族内），同值按名称**码元序**——`localeCompare` 的结果取决于 ICU
+ * （Windows zh-CN 与 CI 的 C locale 不同），排序一旦进入断言就会两平台打架（AGENTS.md 同名纪律）。
+ */
+export function sortToolsByChars<T extends { chars: number; name: string }>(items: readonly T[]): T[] {
+  return [...items].sort((a, b) => b.chars - a.chars || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
+
+/** 尝试把一个字符串当 JSON 对象解析（数组 / 标量不算；失败返回 null） */
+function asJsonObject(text: string): object | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 工具全文的美化（**只影响展示**，服务端响应与 `chars` 口径都不变）：
+ * 服务端把 `kind = tool` 拼成 `description + "\n\n" + 紧凑 JSON`，这里把尾部 JSON 缩进。
+ * 说明文字本身可能含 `"\n\n{"` ⇒ 从**最后一个**分隔符往前逐个试，第一个能解析成对象的分割点胜出；
+ * 全都不成立（`truncated = true` / 说明里恰好有花括号）就原样返回，不猜、不修补。
+ */
+export function prettyToolText(text: string): string {
+  let from = text.length;
+  for (;;) {
+    const at = text.lastIndexOf("\n\n", from);
+    if (at < 0) return text;
+    const head = text.slice(0, at);
+    const tail = text.slice(at + 2);
+    const parsed = asJsonObject(tail);
+    if (parsed !== null) return `${head}\n\n${JSON.stringify(parsed, null, 2)}`;
+    from = at - 1;
+  }
+}
+
+/** 轮次全文里的 `[调用 <name>] {…}` 行：行首标记命中**且** JSON 能解析才换行缩进，否则原样 */
+export function prettyTurnText(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const match = /^\[调用 (.+?)\] (\{.*\})$/.exec(line);
+      if (match === null) return line;
+      const parsed = asJsonObject(match[2]!);
+      return parsed === null ? line : `[调用 ${match[1]}]\n${JSON.stringify(parsed, null, 2)}`;
+    })
+    .join("\n");
+}
+
+/** 按全文种类选美化方式（`section` / `summary` 是纯文本，不动） */
+export function prettyContextText(kind: ContextTextKind, text: string): string {
+  if (kind === "tool") return prettyToolText(text);
+  if (kind === "turn") return prettyTurnText(text);
+  return text;
 }

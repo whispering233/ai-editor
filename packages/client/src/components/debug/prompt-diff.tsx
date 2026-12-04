@@ -58,7 +58,7 @@ function Row({ row }: { row: DiffRow }) {
       <span aria-hidden className="w-3 shrink-0 select-none text-muted-foreground">
         {PREFIX[row.type]}
       </span>
-      <span className="min-w-0 flex-1 whitespace-pre-wrap">
+      <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
         <Segmented segments={row.segments} />
         {row.segments.length === 0 ? row.text : null}
       </span>

@@ -76,7 +76,9 @@ export function TextBlock({ text, label, onCopy, defaultWrap = true, className }
             <span aria-hidden className={LINE_NUMBER_CLASS}>
               {index + 1}
             </span>
-            <span className="min-w-0 flex-1">{line}</span>
+            {/* `break-words`：`pre-wrap` 只在空格/换行处折，遇到长英文串（JSON 的键名、URL）仍会横向滚出——
+                换行开关的语义是「不出现横向滚动」，所以补一条按词内断行的兜底 */}
+            <span className="min-w-0 flex-1 break-words">{line}</span>
           </div>
         ))}
       </div>

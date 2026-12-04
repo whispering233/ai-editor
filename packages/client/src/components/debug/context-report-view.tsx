@@ -16,11 +16,19 @@ import type {
   ContextTextKind,
 } from "@whispering233/ai-editor-shared";
 import { CONTEXT_SESSION_TYPE_LABELS, CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
-import { formatChars, layerShares, sessionLabel } from "../../lib/context-report";
+import {
+  formatChars,
+  layerPercentOf,
+  layerShares,
+  prettyContextText,
+  sessionLabel,
+  sortToolsByChars,
+} from "../../lib/context-report";
 import { SectionCard } from "../ui/section-card";
 import { EmptyState } from "../ui/empty-state";
 import { ErrorBanner } from "../ui/error-banner";
 import { SkeletonBlock } from "../ui/skeleton-block";
+import { TextBlock } from "../ui/text-block";
 
 /** 三个折叠组 */
 export type GroupKey = "system" | "tools" | "messages";
@@ -97,6 +105,8 @@ function GroupHeader(props: {
 function DetailRow(props: {
   label: string;
   chars: number;
+  /** 占本层百分比（分母 = 各自那一层；组间不可相加、组内不求和） */
+  percent: number;
   preview: string;
   rowKey: string;
   request: Omit<RowRequest, "rowKey">;
@@ -112,6 +122,7 @@ function DetailRow(props: {
       <div className="flex items-center gap-2">
         <span className={props.mono === true ? "font-mono text-xs" : "text-xs"}>{props.label}</span>
         <span className="text-xs tabular-nums text-muted-foreground">{formatChars(props.chars)} 字</span>
+        <span className="text-xs tabular-nums text-muted-foreground/80">占本层 {props.percent}%</span>
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground/80">{props.preview}</span>
         <Button
           size="small"
@@ -125,14 +136,13 @@ function DetailRow(props: {
       {state?.error != null && <Caption>读取失败：{state.error}</Caption>}
       {state?.text !== undefined && (
         <div className="mt-1">
-          <div className="mb-1 flex justify-end">
-            <Button size="small" type="text" onClick={() => props.onCopy(state.text ?? "")}>
-              复制
-            </Button>
-          </div>
-          <pre className="max-h-80 overflow-auto rounded-md border border-border bg-muted/40 p-2 font-mono text-xs whitespace-pre">
-            {state.text}
-          </pre>
+          {/* 美化只在展示层：服务端 `text` 与 `chars` 口径都不变（见 20-context.md §2.2） */}
+          <TextBlock
+            // 截断过的文本不美化（可能正好切在合法 JSON 边界），原样展示
+            text={state.truncated === true ? state.text : prettyContextText(props.request.kind, state.text)}
+            label={`${props.label} 全文`}
+            onCopy={props.onCopy}
+          />
           {state.truncated === true && <Caption>已截断（原文 {formatChars(state.chars ?? 0)} 字）</Caption>}
         </div>
       )}
@@ -243,6 +253,7 @@ export function ContextInspectorView(props: ContextInspectorViewProps) {
                         key={section.name}
                         label={section.label}
                         chars={section.chars}
+                        percent={layerPercentOf(section.chars, report.system.chars)}
                         preview={section.preview}
                         rowKey={`section:${section.name}`}
                         request={{ kind: "section", name: section.name }}
@@ -272,14 +283,13 @@ export function ContextInspectorView(props: ContextInspectorViewProps) {
                       <Caption>
                         {family.label} · {family.count} 个 · {formatChars(family.chars)} 字
                       </Caption>
-                      {report.tools.items
-                        .filter((tool) => tool.family === family.family)
-                        .map((tool) => (
+                      {sortToolsByChars(report.tools.items.filter((tool) => tool.family === family.family)).map((tool) => (
                           <DetailRow
                             key={tool.name}
                             label={tool.name}
                             mono
                             chars={tool.chars}
+                            percent={layerPercentOf(tool.chars, report.tools.chars)}
                             preview={tool.preview}
                             rowKey={`tool:${tool.name}`}
                             request={{ kind: "tool", name: tool.name }}
@@ -315,6 +325,7 @@ export function ContextInspectorView(props: ContextInspectorViewProps) {
                       key={turn.entryId}
                       label={`第 ${turn.index} 轮`}
                       chars={turn.chars}
+                      percent={layerPercentOf(turn.chars, shares[2]!.chars)}
                       preview={turn.preview}
                       rowKey={`turn:${turn.entryId}`}
                       request={{ kind: "turn", key: turn.entryId }}

@@ -164,12 +164,23 @@ describe("ContextInspectorView", () => {
     expect(html).toContain("其后又有 2 条消息");
   });
 
-  it("展开工具组：家族汇总 + 工具行 + 查看全文按钮", () => {
+  it("展开工具组：家族汇总 + 工具行 + 查看全文按钮 + 占本层占比", () => {
     const html = render({ openGroups: { tools: true } });
     expect(html).toContain("查询 · 1 个 · 9,000 字");
     expect(html).toContain("get_chapter_text");
     expect(html).toContain("web_search");
     expect(html).toContain("查看全文");
+    // 9,000 / 18,000 = 50%（分母是工具层，不是三层总和）
+    expect(html.match(/占本层 50%/g)?.length).toBe(2);
+  });
+
+  it("系统段与轮次的占比各自按本层算", () => {
+    const sections = render({ openGroups: { system: true } });
+    expect(sections).toContain("占本层 67%"); // 600 / 900
+    expect(sections).toContain("占本层 33%"); // 300 / 900
+    const turns = render({ openGroups: { messages: true } });
+    expect(turns).toContain("占本层 71%"); // 1,500 / 2,100
+    expect(turns).toContain("占本层 29%"); // 600 / 2,100
   });
 
   it("系统提示「读不到」与「空」可分辨", () => {
@@ -192,15 +203,34 @@ describe("ContextInspectorView", () => {
     expect(html).toContain("另有 5 轮更早的消息未列出");
   });
 
-  it("行内全文：展开后渲染 pre + 复制 + 截断标注", () => {
+  it("行内全文：展开后给 TextBlock（行号 / 换行 / 复制），不再是裸 pre", () => {
+    const rows: Record<string, RowTextState> = {
+      "tool:get_chapter_text": { text: '{"type":"object"}', chars: 99_999, truncated: true },
+    };
+    const html = render({ openGroups: { tools: true }, rows });
+    expect(html).not.toContain("<pre");
+    expect(html).toContain('role="region"');
+    expect(html).toContain("换行");
+    expect(html).toContain("复制");
+    expect(html).toContain("已截断（原文 99,999 字）");
+    expect(html).toContain("收起");
+  });
+
+  it("截断过的全文**不美化**（可能正好切在合法 JSON 边界），原样展示", () => {
     const rows: Record<string, RowTextState> = {
       "tool:get_chapter_text": { text: '{"type":"object"}', chars: 99_999, truncated: true },
     };
     const html = render({ openGroups: { tools: true }, rows });
     expect(html).toContain("{&quot;type&quot;:&quot;object&quot;}");
-    expect(html).toContain("复制");
-    expect(html).toContain("已截断（原文 99,999 字）");
-    expect(html).toContain("收起");
+  });
+
+  it("未截断的工具全文：JSON 缩进后展示（美化只在展示层）", () => {
+    const rows: Record<string, RowTextState> = {
+      "tool:get_chapter_text": { text: '读章节正文\n\n{"type":"object"}', chars: 40, truncated: false },
+    };
+    const html = render({ openGroups: { tools: true }, rows });
+    expect(html).toContain('&quot;type&quot;: &quot;object&quot;');
+    expect(html).toContain("读章节正文");
   });
 
   it("无项目 → 空态（不是错误条）；空清单 → 还没有会话；失败 → 错误条", () => {

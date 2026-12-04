@@ -6,8 +6,13 @@ import {
   firstContextSessionKey,
   formatChars,
   formatMonthDayHourMinute,
+  layerPercentOf,
   layerShares,
+  prettyContextText,
+  prettyToolText,
+  prettyTurnText,
   sessionLabel,
+  sortToolsByChars,
   splitContextSessionKey,
 } from "./context-report";
 
@@ -120,5 +125,82 @@ describe("默认选中", () => {
 
   it("全空 → null（页面走空态，不瞎选）", () => {
     expect(firstContextSessionKey(empty)).toBeNull();
+  });
+});
+
+describe("本层占比（layerPercentOf）", () => {
+  it("分母是各自那一层；四舍五入到整数", () => {
+    expect(layerPercentOf(600, 900)).toBe(67);
+    expect(layerPercentOf(900, 900)).toBe(100);
+    expect(layerPercentOf(0, 900)).toBe(0);
+  });
+
+  it("分母为 0 → 0（不是 NaN，空会话也要能渲染）", () => {
+    expect(layerPercentOf(123, 0)).toBe(0);
+    expect(layerPercentOf(0, 0)).toBe(0);
+  });
+
+  it("负数按 0 处理（脏数据不产生负百分号）", () => {
+    expect(layerPercentOf(-5, 100)).toBe(0);
+  });
+});
+
+describe("工具行排序（sortToolsByChars）", () => {
+  it("按字数降序，同值按名称码元序（不用 localeCompare）", () => {
+    const sorted = sortToolsByChars([
+      { name: "b", chars: 10 },
+      { name: "a", chars: 10 },
+      { name: "c", chars: 30 },
+    ]);
+    expect(sorted.map((item) => item.name)).toEqual(["c", "a", "b"]);
+  });
+
+  it("不改原数组（页面按家族过滤后排序，不影响报告本身）", () => {
+    const items = [{ name: "b", chars: 1 }, { name: "a", chars: 9 }];
+    sortToolsByChars(items);
+    expect(items.map((item) => item.name)).toEqual(["b", "a"]);
+  });
+});
+
+describe("JSON 美化（只在展示层）", () => {
+  it("工具全文：说明 + 空行 + 紧凑 JSON → 尾部 JSON 缩进", () => {
+    const pretty = prettyToolText('读章节正文\n\n{"type":"object","properties":{"offset":{"type":"number"}}}');
+    expect(pretty.startsWith("读章节正文\n\n{\n  \"type\": \"object\"")).toBe(true);
+    expect(pretty).toContain('\n    "offset"');
+  });
+
+  it("说明里恰好有 `\n\n{` 时仍能找对分割点（从最后一个分隔符往前试）", () => {
+    const text = '示例不要照抄：\n\n{} 只是占位\n\n{"type":"object"}';
+    const pretty = prettyToolText(text);
+    expect(pretty).toContain("{} 只是占位");
+    expect(pretty).toContain('\n  "type": "object"');
+  });
+
+  it("JSON 解析失败 / 尾段不是对象 → 原样返回（截断与坏数据都不猜）", () => {
+    const broken = '说明\n\n{"type":"object","properties":{';
+    expect(prettyToolText(broken)).toBe(broken);
+    const scalar = "说明\n\n[1,2,3]";
+    expect(prettyToolText(scalar)).toBe(scalar);
+    expect(prettyToolText("没有 JSON 的纯说明")).toBe("没有 JSON 的纯说明");
+  });
+
+  it("轮次：`[调用 <name>] {…}` 行转成两行（标记 + 缩进 JSON），其它行不动", () => {
+    const text = 'user\n你好\n[调用 get_chapter_text] {"offset":0}';
+    const pretty = prettyTurnText(text);
+    expect(pretty).toContain("[调用 get_chapter_text]\n{\n  \"offset\": 0\n}");
+    expect(pretty).toContain("你好");
+  });
+
+  it("轮次里解析不了的行保持原样（不整段降级）", () => {
+    const text = '[调用 broken] {not json}\n[调用 ok] {"a":1}';
+    const pretty = prettyTurnText(text);
+    expect(pretty).toContain("[调用 broken] {not json}");
+    expect(pretty).toContain('"a": 1');
+  });
+
+  it("按 kind 派发：section / summary 是纯文本，不动", () => {
+    expect(prettyContextText("section", 'a\n\n{"x":1}')).toBe('a\n\n{"x":1}');
+    expect(prettyContextText("summary", 'a\n\n{"x":1}')).toBe('a\n\n{"x":1}');
+    expect(prettyContextText("tool", 'a\n\n{"x":1}')).toContain('\n  "x": 1');
   });
 });

@@ -102,7 +102,7 @@
 **数字口径**：
 
 - 分段与分层只给**字符数**（"字" = 字符，与提示词卡同口径）：`text` / `thinking` 取原文长度，`toolCall` 取 `JSON.stringify(arguments)`（并入 assistant 桶），`toolResult` 取其文本内容；**图片记张数、不计字符**——这是**本报告的口径**（图片吃 token 不吃字符，混进字符数会让占比失真），不是 pi 的行为（pi 的 `estimateTokens` 会按 `ESTIMATED_IMAGE_CHARS` 计入图片）。
-- **JSON 美化只在展示层（2026-12）**：工具全文的 `parameters` 与轮次里的 `[调用 <name>] {…}` 默认是紧凑的一行 JSON，客户端先 `JSON.parse` → 缩进展示、可折叠；**服务端响应一字不改**（`text` 仍是实际发送的原文）。行旁的「N 字」取**报告里的测量值**（`measureTool` 口径：工具名 + description + 紧凑参数），**与全文 `text.length` 本就不等**（不含 `\n\n` 分隔符）——不得写 `chars === text.length` 断言，也不得用美化后的行数/字数。`truncated = true` / parse 失败时原样展示——美化是为了看清，不是为了变成第二道数据加工。
+- **JSON 美化只在展示层（2026-12）**：工具全文的 `parameters` 与轮次里的 `[调用 <name>] {…}` 默认是紧凑的一行 JSON，客户端先 `JSON.parse` → 缩进展示（靠块内滚动，不二次折叠）；**服务端响应一字不改**（`text` 仍是实际发送的原文）。行旁的「N 字」取**报告里的测量值**（`measureTool` 口径：工具名 + description + 紧凑参数），**与全文 `text.length` 本就不等**（不含 `\n\n` 分隔符）——不得写 `chars === text.length` 断言，也不得用美化后的行数/字数。`truncated = true` / parse 失败时原样展示——美化是为了看清，不是为了变成第二道数据加工。
 - **组内排序（2026-12）**：工具按字数降序（家族内也降序，家族本身已按字数降序）；**系统段保持 pi 的语义顺序、轮次保持时间顺序**——这两种顺序本身就是信息，不以「大小」打乱。每行给「占本层 N%」（分母 = 各自那一层，组间不可相加、组内不求和到 100%），与组头的「占三层字符 N%」是两个分母，不得互相借词。
 - **桶是穷尽的**：投影消息除 user / assistant / toolResult 外还有 `custom` / 分支摘要 / 压缩摘要（`core/messages`）⇒ 每轮带一个「其它」桶，压缩摘要等前缀消息进 `leading`，保证「三层字符和 = 前缀 + Σ 各轮」。
 - 总量给**最近一次真实请求**的 `input + cacheRead + cacheWrite`（provider 上报；**不含 output**——pi 的 `calculateContextTokens` 含 output、`totalTokens` 也含，故两者都不直接采用），并注明**当前投影里**该条回复之后还有多少条消息（它们不在那次请求里）。判定"哪条算最近一次"以 pi `getLastAssistantUsage` 为准，再按**对象同一性**在投影里定位；定位不到（usage 来自已被分支切换剔除的消息）⇒ 整项省略。

@@ -19,6 +19,10 @@ describe("TextBlock 接线", () => {
     expect(source).toContain("onChange={setWrap}");
   });
 
+  it("换行态下不出现横向滚动：`pre-wrap` 不拆长英文串，必须补 `break-words`", () => {
+    expect(source).toContain("break-words");
+  });
+
   it("行号不进无障碍树（`aria-hidden`），且按逻辑行切分", () => {
     expect(source).toContain("<span aria-hidden");
     expect(source).toContain('text.split("\\n")');
