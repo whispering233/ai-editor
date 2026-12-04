@@ -49,6 +49,18 @@ let libraryRoot: string | null = null;
 /** 服务关闭防重入：切换书库会先关再 quit，`before-quit` 还会再喊一次 */
 let closing = false;
 
+/** 主窗口（单实例唤起要 restore + focus；`closed` 后置空，避免对已销毁窗口操作） */
+let mainWindow: BrowserWindow | null = null;
+
+/**
+ * 单实例（`50-desktop.md` §1「单实例」）：拿不到锁的第二个实例**不建窗、不启 server**，
+ * 把这次启动交给已有实例的 `second-instance` 处理器后立即退出。
+ *
+ * 申请必须早于 `whenReady`：晚申请等于让后来者先把 server 与窗口建出来再退出，
+ * 那段窗口期正是「端口段被自己占用 ⇒ origin 变化 ⇒ `localStorage` 偏好重置」的来源。
+ */
+const singleInstance = app.requestSingleInstanceLock();
+
 async function closeServer(): Promise<void> {
   if (closing) return;
   closing = true;
@@ -129,6 +141,14 @@ function guardCloseFlush(win: BrowserWindow): void {
       }
     })();
   });
+}
+
+/** 第二个实例启动时唤起已有窗口：托盘 / 任务栏之外，这是用户能看到的唯一反馈 */
+function focusMainWindow(): void {
+  if (mainWindow === null || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+  console.log("[desktop] 第二个实例已唤起：聚焦已有窗口");
 }
 
 /**
@@ -473,6 +493,10 @@ async function openWindow(): Promise<void> {
   });
   guardNavigation(win, handle.port);
   guardCloseFlush(win);
+  mainWindow = win;
+  win.on("closed", () => {
+    mainWindow = null;
+  });
   trackWindowState(win, { state: { ...restored.bounds, maximized: restored.maximized }, persisted: savedConfig?.window ?? null });
   console.log(
     `[desktop] 窗口几何 ${restored.bounds.width}×${restored.bounds.height} @ (${restored.bounds.x},${restored.bounds.y})` +
@@ -585,7 +609,18 @@ async function openWindow(): Promise<void> {
   setupAutoUpdate({ win, closeServer, logFile, openExternal });
 }
 
+if (!singleInstance) {
+  // 第二个实例：锁没拿到 ⇒ 已有实例的 `second-instance` 处理器负责唤起，这里直接退出。
+  // 此处还没有 `redirectConsoleToFile`（它在 `openWindow` 里），所以不打日志——回执看在跑的
+  // 那个实例日志里的「第二个实例已唤起」。
+  app.quit();
+} else {
+  app.on("second-instance", focusMainWindow);
+}
+
 void app.whenReady().then(async () => {
+  // `quit()` 是异步的，`whenReady` 仍可能先到：拿不到锁就什么都不建（不启 server、不建窗）
+  if (!singleInstance) return;
   // 渲染层「浏览…」入口：经 preload 桥 invoke（能力检测在 client 侧；浏览器形态无此通道）
   ipcMain.handle("desktop:pick-directory", () => pickDirectory({ title: "选择项目目录" }));
   ipcMain.handle("desktop:get-library-root", () => libraryRoot);
@@ -597,8 +632,7 @@ void app.whenReady().then(async () => {
     if (chosen === null || chosen === libraryRoot) return null;
 
     mkdirSync(chosen, { recursive: true });
-    // 整对象覆写：zoom 取盘上的当前值（每次档位变化都已写过盘，盘上就是权威值），
-    // 重新读一次而不是写常量 1——否则换书库会把缩放重置回 100%。
+    // 只写书库位置：缩放与窗口几何由 writer 从盘上携带（盘上就是权威值）
     const configFile = desktopConfigPath(app.getPath("userData"));
     writeDesktopConfig(configFile, { projectRoot: chosen });
     console.log(`[desktop] 书库位置切换为 ${chosen}，重启应用`);
