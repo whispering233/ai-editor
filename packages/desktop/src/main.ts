@@ -406,8 +406,7 @@ function resolveLibraryRoot(): string {
       continue;
     }
     if (saved?.projectRoot !== candidate) {
-      // 整对象覆写 ⇒ 必须带上盘上的 zoom（`saved === null` 才是真没有值，回落 1）；
-      // 否则启动自愈 / 换书库会把用户设过的缩放静默重置回 100%。
+      // 只写书库位置：缩放与窗口几何由 writer 从盘上携带（盘上读不出时才回落缺省）
       writeDesktopConfig(configFile, { projectRoot: candidate });
       console.log(
         saved === null
