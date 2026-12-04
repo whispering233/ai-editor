@@ -22,8 +22,8 @@
 // TXT 取编辑器最新块 JSON（`latestRef`，**含未保存改动**），排版 / 文件名复用整本 TXT 的 shared 函数。
 // 导入落地必须换 key 重挂编辑器（BlockNote 非受控），再把新内容交给自动保存落盘。
 // 样式纪律：颜色只走 token / 语义变量；块编辑器的改色只在 components/blocknote/blocknote.css。
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { NovelTxtLayout, OutlineTree } from "@whispering233/ai-editor-shared";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { API_BASE_PATH, type NovelTxtLayout, type OutlineTree } from "@whispering233/ai-editor-shared";
 import { Button, Dropdown } from "antd";
 import {
   ArrowLeftOutlined,
@@ -78,6 +78,14 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { canRequestChapterSummary, CHAPTER_SUMMARY_MESSAGE } from "../../lib/writing-summary";
 import { navigate } from "../../hooks/use-route";
 import { useChatStore } from "../../stores/chat";
+import { fetchSSE } from "../../hooks/use-sse";
+import {
+  acceptableSuggestion,
+  buildInlineSuggestionBody,
+  createSuggestionAccumulator,
+  isInlineSuggestionTrigger,
+  textDeltaOfFrame,
+} from "../../lib/inline-suggestion";
 import { useProjectStore } from "../../stores/project";
 import { useWritingSessionStore } from "../../stores/writing-session";
 import { useUiStore } from "../../stores/ui";
@@ -155,6 +163,10 @@ export function ChapterEditor({
   const latestRef = useRef<string | null>(null);
   /** 组件是否已走（切章 = 换 key 重挂）：失败分支据此判断错误还能不能由本组件呈现 */
   const unmountedRef = useRef(false);
+  /** 行内补全：在途流的 abort（切章 / 卸载 / 关开关都要撤销）、流身份序号、以及「这一笔是采纳」标记 */
+  const suggestionAbortRef = useRef<(() => void) | null>(null);
+  const suggestionSeqRef = useRef(0);
+  const suppressDeltaRef = useRef(false);
 
   const node = outline === null ? null : findNode(outline.children, chapterId);
   const chapterTitle = node !== null && node.type === "chapter" ? node.title : null;
@@ -356,6 +368,57 @@ export function ChapterEditor({
     setEditorEpoch((epoch) => epoch + 1);
     onSaved?.({ charCount: info.charCount, updatedAt: info.updatedAt });
   }
+
+  /**
+   * 行内补全：发一次补全请求并把流式增量交给装饰层（灰字不在文档里，`Tab` 才落笔）。
+   *
+   * 失效面 = 切章 / 卸载 / 关闭开关 / 再次触发：统一 `suggestionAbortRef.current?.()` 撤销在途流，
+   * 序号守卫丢弃旧流的迟到帧（同 chat 的流身份守卫）。失败只弹一次 toast，不打断输入。
+   */
+  const requestSuggestion = useCallback(() => {
+    if (editorApi === null || chapterId === undefined) return;
+    const handle = editorApi.inlineSuggestion;
+    suggestionAbortRef.current?.();
+    const seq = ++suggestionSeqRef.current;
+    const accumulator = createSuggestionAccumulator();
+    handle.setText("");
+    suggestionAbortRef.current = fetchSSE(`${API_BASE_PATH}/chat`, {
+      body: buildInlineSuggestionBody(chapterId, handle.beforeCursor()),
+      onEvent: (event, data) => {
+        if (seq !== suggestionSeqRef.current) return;
+        if (event === "error") {
+          useUiStore.getState().showToast("补全失败：请检查模型配置后重试", "error", "inline-suggestion");
+          handle.setText("");
+          return;
+        }
+        const delta = textDeltaOfFrame(data);
+        if (delta === null) return;
+        const next = accumulator.push(delta);
+        if (next.text !== "") handle.setText(next.text);
+        // 客户端这半边的止损：越过「不跨段 / 字面上限」立刻断流（服务端也会 abort）
+        if (next.abort) suggestionAbortRef.current?.();
+      },
+      onEnd: () => {
+        if (seq !== suggestionSeqRef.current) return;
+        if (acceptableSuggestion(accumulator.raw) === null) handle.setText("");
+      },
+    });
+  }, [chapterId, editorApi]);
+
+  /** 触发键（`Ctrl/Cmd + Enter`）：判定单源 = lib/inline-suggestion 的 `isInlineSuggestionTrigger` */
+  useEffect(() => {
+    if (editorApi === null || chapterId === undefined) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!isInlineSuggestionTrigger(event)) return;
+      event.preventDefault();
+      requestSuggestion();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [chapterId, editorApi, requestSuggestion]);
+
+  // 卸载 / 切章：撤销在途补全（灰字与失败 toast 不能落到另一章）
+  useEffect(() => () => suggestionAbortRef.current?.(), []);
 
   /** 「回填本章摘要」（C2）：一条普通用户消息 + 本次发送的 `focus_node_id`，并聚焦右栏输入框
    *  （照练习页「让 AI 点评」的姿势；AI 读库里的本章正文，提案更新 `data.result_summary`） */
@@ -633,7 +696,15 @@ export function ChapterEditor({
             initialContent={content}
             onChange={handleChange}
             onTextDelta={(delta) => {
+              // 采纳的那一笔不计入码字：章字数含它（事实），码字统计是「作者今天写了多少」
+              if (suppressDeltaRef.current) {
+                suppressDeltaRef.current = false;
+                return;
+              }
               if (projectId !== null) recordDelta(projectId, delta, Date.now());
+            }}
+            onInlineSuggestionAccepted={() => {
+              suppressDeltaRef.current = true;
             }}
             onReady={setEditorApi}
             /* 字数 · 保存态（含保存时刻）：专注模式下页头已隐藏 ⇒ 改由工具条右端承载同一份 statusText

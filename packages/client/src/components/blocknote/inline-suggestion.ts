@@ -37,6 +37,8 @@ export interface GhostTextHandle {
   current(): string;
   /** 订阅「作者采纳了提议」（回调参数 = 落进正文的文本）；返回取消订阅 */
   onAccept(listener: (text: string) => void): () => void;
+  /** 光标前的纯文本（块间以换行分隔）；编辑器未挂载 = 空串。注入段由调用方按上界裁 */
+  beforeCursor(): string;
 }
 
 /** 取插件状态（`undefined` 也是「没有提议」） */
@@ -73,6 +75,11 @@ export function createGhostTextExtension(): {
     onAccept: (listener) => {
       acceptListeners.add(listener);
       return () => acceptListeners.delete(listener);
+    },
+    beforeCursor: () => {
+      if (view === null) return "";
+      const { doc, selection } = view.state;
+      return doc.textBetween(0, selection.from, "\n", "\n");
     },
   };
 

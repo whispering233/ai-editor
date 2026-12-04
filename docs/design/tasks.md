@@ -6,17 +6,6 @@
 
 本批 = **章正文行内补全**（设计见 `docs/design/90-inline-completion.md`）。串行拆分。
 
-### T06 手动链路端到端
-- **目标**：`Ctrl/Cmd + Enter` 在章正文里发起补全，灰字流式增长，`Tab` 落笔并走既有自动保存 / 冲突 / 字数链路；失败可见但不打断输入。
-- **改动范围**：`packages/client/src/lib/inline-suggestion.ts`（新建）、`packages/client/src/components/manuscript/chapter-editor.tsx`、对应 `*.test.ts`
-- **依赖**：无（T04 / T05 已交付）
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 绿；纯函数用例：段落截断（含换行 / 超长 / 空串）、尾部重叠去重、格式清洗
-  2. 浏览器实测（子代理，最多 3 个章 × 每次 2 次触发）：有模型凭据时出灰字并可 Tab 接受；无凭据时一次 toast 且开关不被关掉；切章后旧灰字不残留
-  3. 接受后：章字数增加、`Ctrl+S` 保存成功、当日码字增量**不含**这次插入
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/90-inline-completion.md#4-输出与止损`、`#5-触发与节流`
-
 ### T07 自动触发与两个开关
 - **目标**：页头两个滑动开关（补全 / 自动，默认关、后者依赖前者）生效；自动模式在光标停顿时按阈值出现、按冷却与位置规则节流；专注模式下自动暂停、手动可用。
 - **改动范围**：`packages/client/src/hooks/use-inline-suggestion-prefs.ts`（新建）、`packages/client/src/lib/inline-suggestion-trigger.ts`（新建）、`packages/client/src/components/manuscript/chapter-editor.tsx`、`packages/client/src/components/blocknote/command-help.tsx`、对应 `*.test.ts(x)`（与 T06 同文件，**必须串行**）
