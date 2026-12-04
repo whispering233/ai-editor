@@ -2,7 +2,13 @@
 // 请求与状态机由容器 `PromptOverrideCard` 承担）。契约 = docs/ui/DESIGN.md `debug-page`：
 // 只读态 / 编辑态分离、「自定义」显式动作、「恢复默认」恒显示（未覆盖时禁用）、脏才可保存、坏文件报警。
 import { renderToString } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// x-markdown 的 CJS lib 包内 require css，vitest node 直跑会 SyntaxError——mock 为纯文本渲染
+// （真实渲染路径由 vite build 与浏览器核对，先例见 `chat-panel.test.tsx` / `author-intro.test.tsx`）
+vi.mock("@ant-design/x-markdown", () => ({
+  default: ({ children }: { children?: string }) => children ?? null,
+}));
 import { PROMPT_KEYS, type PromptKey } from "@whispering233/ai-editor-shared";
 import type { SettingsPromptsPayload } from "../../lib/api";
 import { PromptOverrideView, sourceLabel, type KeyDraft } from "./prompt-override-card";
@@ -29,6 +35,8 @@ interface ViewOptions {
   saving?: boolean;
   saveError?: string | null;
   restoreDisabled?: boolean;
+  view?: "rendered" | "raw";
+  diffOpen?: boolean;
   overrides?: Partial<SettingsPromptsPayload>;
 }
 
@@ -48,15 +56,20 @@ function render(options: ViewOptions = {}): string {
       overridden={data.prompts[options.active ?? "novel"] !== undefined}
       overrideCount={overrideCount}
       restoreDisabled={options.restoreDisabled ?? false}
+      view={options.view ?? "rendered"}
+      diffOpen={options.diffOpen ?? false}
       onEnabledChange={() => {}}
       onActiveChange={() => {}}
+      onViewChange={() => {}}
+      onToggleDiff={() => {}}
       onStartEditing={() => {}}
       onCancelEditing={() => {}}
       onTextChange={() => {}}
       onSave={() => {}}
       onResetRequest={() => {}}
       onResetAllRequest={() => {}}
-      onPreviewRequest={() => {}}
+      onCopyCurrent={() => {}}
+      onCopyBuiltin={() => {}}
     />,
   ).replace(/<!--[^>]*-->/g, "");
 }
@@ -77,13 +90,21 @@ function textareaTag(html: string): string {
 }
 
 describe("PromptOverrideView · 只读态", () => {
-  it("无覆盖：展示内置原文 + 「自定义」，且文本框只读", () => {
+  it("无覆盖：默认「排版」视图展示内置原文 + 「自定义」，不再有只读 TextArea", () => {
     const html = render();
-    expect(textareaTag(html)).toMatch(/readOnly/i);
     expect(html).toContain("NOVEL_BUILTIN");
     expect(html).toContain("内置");
     expect(html).toContain("自定义");
-    expect(html).not.toContain("查看内置原文");
+    // 只读面 = 排版/原文两档，TextArea 只出现在编辑态（AGENTS.md 的 text-block 口径）
+    expect(html).not.toContain("<textarea");
+    expect(html).not.toContain("与内置对比");
+  });
+
+  it("「原文」视图走 TextBlock（行号 + 换行开关），切换只影响展示", () => {
+    const html = render({ view: "raw" });
+    expect(html).toContain("whitespace-pre-wrap");
+    expect(html).toContain("换行");
+    expect(html).toContain("NOVEL_BUILTIN");
   });
 
   it("无覆盖时「恢复默认」**仍然渲染**但禁用（以前隐藏 ⇒ 想恢复的人找不到按钮）", () => {
@@ -104,14 +125,29 @@ describe("PromptOverrideView · 只读态", () => {
     expect(html).toContain("当前 1 字");
   });
 
-  it("有覆盖：展示覆盖文本 + 「编辑 / 恢复默认 / 查看内置原文」，徽标为「自定义」", () => {
+  it("有覆盖：展示覆盖文本 + 「编辑 / 恢复默认 / 与内置对比」，徽标为「自定义」", () => {
     const html = render({ overrides: { prompts: { novel: "我的自定义 OVERRIDE_TEXT" } } });
     expect(html).toContain("OVERRIDE_TEXT");
     expect(html).not.toContain("NOVEL_BUILTIN");
     expect(html).toContain("自定义");
     expect(buttonTag(html, "编辑")).toBeTruthy();
     expect(buttonTag(html, "恢复默认")).toBeTruthy();
-    expect(buttonTag(html, "查看内置原文")).toBeTruthy();
+    expect(buttonTag(html, "与内置对比")).toBeTruthy();
+    // 原「查看内置原文」弹窗已删除（- 行即内置原文）
+    expect(html).not.toContain("查看内置原文");
+  });
+
+  it("展开对比：行内块给 `+N / -M` 与逐行差异，未变段默认折叠", () => {
+    const builtin = "一\n二\n三\n四\n五";
+    const custom = "一\n二改\n三\n四\n五";
+    const html = render({
+      diffOpen: true,
+      overrides: { builtin: { ...BUILTIN, novel: builtin }, prompts: { novel: custom } },
+    });
+    expect(html).toContain("与内置原文的差异");
+    expect(html).toContain("+1 · -1");
+    expect(html).toContain("二改");
+    expect(html).toContain("复制内置原文");
   });
 
   it("开关关闭：徽标变「已停用」，仍展示覆盖文本（可再打开）", () => {
@@ -134,7 +170,10 @@ describe("PromptOverrideView · 编辑态与校验", () => {
     expect(html).toContain("过滤掉旧值");
     expect(html).toMatch(/取\s*消/); // antd 两字按钮插空格：`取 消`
     expect(html).toContain("保存后下一轮对话生效");
-    expect(html).not.toContain("查看内置原文");
+    // 编辑态：不出现视图切换 / 对比 / 恢复（它们都是只读态的事）
+    expect(html).not.toContain("与内置对比");
+    expect(html).not.toContain("恢复默认");
+    expect(html).not.toContain("原文");
   });
 
   it("保存按钮：脏才可点（未改动 / 保存中均禁用）", () => {

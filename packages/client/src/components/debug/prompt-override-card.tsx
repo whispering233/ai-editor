@@ -15,6 +15,8 @@
 // （SSR 走查用——本仓无 jsdom，展示态只能直渲染，见 `search-key-panel` 同款先例）。
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Input, Segmented, Switch } from "antd";
+import { CopyOutlined } from "@ant-design/icons";
+import Markdown from "@ant-design/x-markdown";
 import { PROMPT_KEY_LABELS, PROMPT_KEYS, type PromptKey } from "@whispering233/ai-editor-shared";
 import { ApiError, getPrompts, savePrompts, type SettingsPromptsPayload } from "../../lib/api";
 import { useUnsavedGuard } from "../../hooks/use-unsaved-guard";
@@ -23,8 +25,9 @@ import { SectionCard } from "../ui/section-card";
 import { ErrorBanner } from "../ui/error-banner";
 import { FieldError } from "../ui/field-error";
 import { SkeletonBlock } from "../ui/skeleton-block";
+import { TextBlock } from "../ui/text-block";
 import { TypeChip } from "../ui/tag-chip";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { PromptDiff } from "./prompt-diff";
 import { ConfirmDialog } from "../outline/dialogs";
 
 /** 某项的编辑草稿（`editing = false` 时 text 不参与判定） */
@@ -44,6 +47,9 @@ export function sourceLabel(override: string | undefined, enabled: boolean): str
   return enabled ? "自定义" : "已停用";
 }
 
+/** 只读态的两档视图（默认排版；切换只影响展示，不落盘） */
+export type PromptView = "rendered" | "raw";
+
 export interface PromptOverrideViewProps {
   data: SettingsPromptsPayload;
   enabled: boolean;
@@ -53,21 +59,28 @@ export interface PromptOverrideViewProps {
   dirty: boolean;
   saving: boolean;
   saveError: string | null;
-  /** 只读态：该项已有覆盖（决定「编辑 / 查看内置原文」是否出现） */
+  /** 只读态：该项已有覆盖（决定「编辑 / 与内置对比」是否出现） */
   overridden: boolean;
   /** 有覆盖的份数（≥1 才渲染「全部恢复内置」） */
   overrideCount: number;
   /** 两个恢复按钮共用：有未保存改动（草稿 / `enabled` 脏）时禁用——它们都是立即落盘的服务端写 */
   restoreDisabled: boolean;
+  /** 只读态的视图（`排版` / `原文`） */
+  view: PromptView;
+  /** 对比块是否展开 */
+  diffOpen: boolean;
   onEnabledChange: (next: boolean) => void;
   onActiveChange: (next: PromptKey) => void;
+  onViewChange: (next: PromptView) => void;
+  onToggleDiff: () => void;
   onStartEditing: () => void;
   onCancelEditing: () => void;
   onTextChange: (text: string) => void;
   onSave: () => void;
   onResetRequest: () => void;
   onResetAllRequest: () => void;
-  onPreviewRequest: () => void;
+  onCopyCurrent: (text: string) => void;
+  onCopyBuiltin: (text: string) => void;
 }
 
 /** 纯展示层（SSR 走查入口；不含请求与弹窗） */
@@ -82,15 +95,20 @@ export function PromptOverrideView({
   overridden,
   overrideCount,
   restoreDisabled,
+  view,
+  diffOpen,
   onEnabledChange,
   onActiveChange,
+  onViewChange,
+  onToggleDiff,
   onStartEditing,
   onCancelEditing,
   onTextChange,
   onSave,
   onResetRequest,
   onResetAllRequest,
-  onPreviewRequest,
+  onCopyCurrent,
+  onCopyBuiltin,
 }: PromptOverrideViewProps) {
   const builtin = data.builtin[active];
   const editing = draft?.editing === true;
@@ -134,20 +152,50 @@ export function PromptOverrideView({
             内置 {builtin.length} 字 · 当前 {current.length} 字
           </span>
           {dirty && <span className="text-xs text-muted-foreground">· 未保存</span>}
+          {/* 复制与视图切换同处右端：两个视图共用同一个复制入口（复制的是底层文本） */}
+          {!editing && (
+            <div className="ml-auto flex items-center gap-2">
+              <Segmented
+                size="small"
+                value={view}
+                onChange={(value) => onViewChange(value as PromptView)}
+                options={[
+                  { value: "rendered", label: "排版" },
+                  { value: "raw", label: "原文" },
+                ]}
+              />
+              <Button
+                size="small"
+                type="text"
+                icon={<CopyOutlined />}
+                aria-label={`复制${PROMPT_KEY_LABELS[active]}提示词`}
+                title="复制提示词"
+                onClick={() => onCopyCurrent(current)}
+              />
+            </div>
+          )}
         </div>
 
-        {/* 等宽挂外层：antd 根元素上的 `font-*` / `text-*` 会被它后注入的无层 CSS 压掉（design-discipline 守卫） */}
-        <div className="font-mono text-xs">
-          <Input.TextArea
-            value={shown}
-            readOnly={!editing}
-            onChange={(e) => onTextChange(e.target.value)}
-            maxLength={data.maxChars}
-            showCount={editing}
-            autoSize={{ minRows: 10, maxRows: 20 }}
-            aria-label={`${PROMPT_KEY_LABELS[active]}提示词`}
-          />
-        </div>
+        {editing ? (
+          // 等宽挂外层：antd 根元素上的 `font-*` / `text-*` 会被它后注入的无层 CSS 压掉（design-discipline 守卫）
+          <div className="font-mono text-xs">
+            <Input.TextArea
+              value={shown}
+              onChange={(e) => onTextChange(e.target.value)}
+              maxLength={data.maxChars}
+              showCount
+              autoSize={{ minRows: 10, maxRows: 20 }}
+              aria-label={`${PROMPT_KEY_LABELS[active]}提示词`}
+            />
+          </div>
+        ) : view === "rendered" ? (
+          /* 排版视图：与 `StyleNotes` 同一条分工——只读看排版、编辑看源码 */
+          <div className="rounded-md border border-border p-3 text-sm">
+            <Markdown>{current}</Markdown>
+          </div>
+        ) : (
+          <TextBlock text={current} label={`${PROMPT_KEY_LABELS[active]}提示词`} />
+        )}
         {saveError !== null && <FieldError>{saveError}</FieldError>}
 
         <div className="flex flex-wrap items-center gap-2">
@@ -157,7 +205,7 @@ export function PromptOverrideView({
               <Button danger disabled={!overridden || restoreDisabled} title={restoreTitle} onClick={onResetRequest}>
                 恢复默认
               </Button>
-              {overridden && <Button onClick={onPreviewRequest}>查看内置原文</Button>}
+              {overridden && <Button onClick={onToggleDiff}>{diffOpen ? "收起对比" : "与内置对比"}</Button>}
               {overrideCount > 0 && (
                 <Button className="ml-auto" disabled={restoreDisabled} title={restoreTitle} onClick={onResetAllRequest}>
                   全部恢复内置
@@ -172,6 +220,10 @@ export function PromptOverrideView({
             </>
           )}
         </div>
+
+        {!editing && overridden && diffOpen && (
+          <PromptDiff builtin={builtin} custom={current} onCopyBuiltin={() => onCopyBuiltin(builtin)} />
+        )}
       </div>
     </SectionCard>
   );
@@ -188,7 +240,10 @@ export function PromptOverrideCard() {
   const [active, setActive] = useState<PromptKey>("novel");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [previewing, setPreviewing] = useState(false);
+  /** 只读态视图（展示偏好，不落盘）：换键 / 重新读取都不重置 */
+  const [view, setView] = useState<PromptView>("rendered");
+  /** 对比块（默认收起；换键 / 进编辑态 / 恢复成功都收起） */
+  const [diffOpen, setDiffOpen] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [confirmingResetAll, setConfirmingResetAll] = useState(false);
 
@@ -279,6 +334,7 @@ export function PromptOverrideCard() {
     setData(res);
     setEnabled(res.enabled);
     setDrafts({});
+    setDiffOpen(false); // 覆盖已删：对比对象不存在了
     showToast("已恢复内置提示词", "success", "prompts");
   }
 
@@ -289,8 +345,23 @@ export function PromptOverrideCard() {
     setData(res);
     setEnabled(res.enabled);
     setDrafts({});
+    setDiffOpen(false);
     showToast("已全部恢复内置", "success", "prompts");
   }
+
+  /** 复制：两个面（当前提示词 / 内置原文）共用同一个 toast key，连点不会叠条。
+   * **必须在 `data === null` 早退之前定义**：早退分支里也要跑同一批 hooks，否则首帧（数据未到）
+   * 会比后续帧少跑一个 hook，React 直接抛「Rendered fewer hooks than expected」把整页炸成兜底页
+   * （2026-12 已实测发生过：SSR 走查只渲染视图层，看不见容器里的 hooks 顺序问题）。 */
+  const copyText = useCallback(
+    (text: string): void => {
+      void navigator.clipboard
+        .writeText(text)
+        .then(() => showToast("已复制", "success", "prompts-copy"))
+        .catch(() => showToast("复制失败，请手动选择文本", "error", "prompts-copy"));
+    },
+    [showToast],
+  );
 
   if (data === null) {
     return (
@@ -317,12 +388,18 @@ export function PromptOverrideCard() {
         overridden={data.prompts[active] !== undefined}
         overrideCount={overrideCount}
         restoreDisabled={restoreDisabled}
+        view={view}
+        diffOpen={diffOpen}
         onEnabledChange={setEnabled}
         onActiveChange={(key) => {
           setActive(key);
+          setDiffOpen(false); // 换提示词 = 对比对象换了，收起来（不把上一份的差异留在屏幕上）
           setSaveError(null);
         }}
+        onViewChange={setView}
+        onToggleDiff={() => setDiffOpen((open) => !open)}
         onStartEditing={() => {
+          setDiffOpen(false); // 进编辑态 = 看草稿，不是看差异
           setDrafts((prev) => ({ ...prev, [active]: { editing: true, text: data.prompts[active] ?? data.builtin[active] } }));
           setSaveError(null);
         }}
@@ -338,22 +415,9 @@ export function PromptOverrideCard() {
         onSave={() => void handleSave()}
         onResetRequest={() => setConfirmingReset(true)}
         onResetAllRequest={() => setConfirmingResetAll(true)}
-        onPreviewRequest={() => setPreviewing(true)}
+        onCopyCurrent={copyText}
+        onCopyBuiltin={copyText}
       />
-
-      <Dialog open={previewing} onOpenChange={setPreviewing}>
-        <DialogContent width="2xl">
-          <DialogHeader>
-            <DialogTitle>{PROMPT_KEY_LABELS[active]} · 内置原文</DialogTitle>
-          </DialogHeader>
-          <div className="font-mono text-xs">
-            <Input.TextArea value={data.builtin[active]} readOnly autoSize={{ minRows: 12, maxRows: 22 }} />
-          </div>
-          <DialogFooter>
-            <Button onClick={() => setPreviewing(false)}>关闭</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       {confirmingReset && (
         <ConfirmDialog

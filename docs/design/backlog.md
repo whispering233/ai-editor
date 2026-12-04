@@ -478,6 +478,13 @@
   - 触发条件：要真正校验 DESIGN.md 的 token / prose 一致性时（如大改 §Colors）。
   - 最小修法：`pnpm dlx @google/design.md lint docs/ui/DESIGN.md`（一次性、不进 CI）；或把该要求从 §Iteration Guide 删掉——**不要留一条跑不了的纪律**。
 - **错误面收口后的失败态像素未实测（2026-12 登记）** — 现状：5 处「muted 裸卡 → `ErrorBanner`」已静态验证（签名 `grep` 为 0、守卫 `raw-error-card` + 自检、typecheck / lint / client 2393 tests 全绿），但**真实失败态没在浏览器里看到过**：本机不能拦截单个请求（`page.route` 不可用），而停掉整个服务后整页停在骨架（`config` 拉不到，组件进不了 `loadError` 分支）；`compute-preview` 的 `SectionCard` 收口还需要一本有 delta 的书。触发条件：做失败态专项，或真实用户报「错误条样式怪」。最小修法：用 CDP 拦截把单个请求改成 500（其余请求放行），逐页看一次；`compute-preview` 先造一条 delta。
+- **`react-hooks/rules-of-hooks` 没有 lint 守卫（2026-12 实测事故登记）**
+  - 现状：调试页 `PromptOverrideCard` 把 `copyText` 的 `useCallback` 写在 `if (data === null) return` 之后，
+    首帧（数据未到）比后续帧少跑一个 hook ⇒ React 抛「Rendered fewer hooks than expected」，整页变兜底页。
+    当轮 `pnpm lint` 与 client 2400+ 例全绿：SSR 走查只渲染视图层（`PromptOverrideView`），看不到容器里的 hooks 顺序。
+  - 触发条件：下一次在「有早退分支的容器」里加 hook 时；或再出现一次同类整页崩溃。
+  - 最小修法：加 `eslint-plugin-react-hooks`（先只开 `rules-of-hooks`，`exhaustive-deps` 保持 off，避免一次性几十条告警），
+    先跑一遍看全仓命中数；本轮已给 `prompt-override-card-wiring.test.ts` 补一条「早退前不漏 hook」的源码守卫，作为过渡。
 - **工具声明不可配（有意保留，2026-12）** — `description` 与参数 schema 不进提示词覆盖文件：它与执行契约同源（改它等于改工具语义），且英文描述维护成本远高于收益。调试页只读展示（`docs/design/20-context.md` §2.2、`docs/api/160-api-context.md`）。
 - **提示词覆盖的「内置已更新」漂移提醒（候选，2026-12 设计时登记）**
   - 现状：覆盖只在**保存那一刻**做归一（与当前内置逐字相同则不落键），此后内置常量改进、覆盖文本原地不动，**界面无从告知**——用户只能靠「记得自己改过」或逐条眼对。本轮新增的「与内置对比」只能看「现在差多少」，无法区分「我改的」与「内置改的」。

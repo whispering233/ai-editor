@@ -4,23 +4,11 @@
 
 ## 当前
 
-### T02 恢复内置默认（可达性 + 批量）与零计数文案
-
-- **目标**：开关说明不再出现任何份数；「恢复默认」在未覆盖的提示词上也可见（禁用 + 说明）；有覆盖时可一键「全部恢复内置」且弹框逐项列出将被清空的键；状态行同时显示「内置 N 字 · 当前 N 字」。
-- **改动范围**：`packages/client/src/components/debug/prompt-override-card.tsx`、`prompt-override-card.test.tsx`、`prompt-override-card-wiring.test.ts`；`packages/client/src/lib/api.ts`、`packages/server/src/routes/settings.ts`、`packages/server/src/prompts-config.ts`、`packages/shared/src/types/api.ts` 中「三份」注释/文案改为零计数措辞；**不改** API 契约、不改 `prompts.json` 结构
-- **依赖**：无
-- **验收**：
-  1. `pnpm -C packages/client exec vitest run src/components/debug` 全绿，含新增用例：未覆盖时「恢复默认」存在且 `disabled`；`dirty`（含只改 `enabled` 未保存）时两个恢复按钮都 `disabled`；「全部恢复内置」发出 `{ enabled, prompts: {} }` 且 `enabled` 取当前落盘值；仅 1 份覆盖时按钮仍渲染、0 份时不渲染
-  2. `git grep -n "三份" -- packages/client/src packages/server/src packages/shared/src` 零命中（`packages/agent/**` 的历史 provenance 注释不动）
-  3. `pnpm typecheck` 通过；`grep -n "关闭后全部使用内置文本" packages/client/src/components/debug/prompt-override-card.tsx` 命中
-- **回滚**：`git revert <sha>`（无数据迁移）
-- **参考**：`docs/ui/DESIGN.md` `prompt-override`、`docs/design/20-context.md` §1.1
-
 ### T03 提示词阅读面（排版 / 原文 + 与内置对比）
 
 - **目标**：提示词只读态默认按 markdown 排版、可一键切「原文」（`TextBlock`）；覆盖项可展开行内 unified diff（行级 + 行内字符级高亮、未变段折叠、`-`/`+` 两档底色），原「查看内置原文」弹窗不再存在。
 - **改动范围**：`packages/client/src/components/debug/prompt-override-card.tsx`、`prompt-override-card.test.tsx`、`prompt-override-card-wiring.test.ts`；新增 `packages/client/src/components/debug/prompt-diff.tsx` 与 `packages/client/src/lib/prompt-diff.ts`(+test)；`packages/client/package.json`（`diff`）；`packages/client/src/index.css`（`@theme inline` 两个 diff 色槽）；`docs/design/architecture.md`（客户端依赖块补 `diff`，并把已漂移的 `d3-cloud` / `prosemirror-state` / `prosemirror-view` 一并补齐）
-- **依赖**：T02（同一文件，必须串行）
+- **依赖**：无（T02 已完成，同一文件的串行约束已解除）
 - **验收**：
   1. `pnpm -C packages/client exec vitest run src/components/debug src/lib/prompt-diff.test.ts` 全绿，含用例：纯函数 diff（新增/删除/未变段折叠边界/字符级切分）；视图切换不触发任何写请求（`savePrompts` 调用次数 = 0）；切换提示词后对比块收起；`vi.mock("@ant-design/x-markdown")` 已加（照 `author-intro.test.tsx`）
   2. `pnpm -C packages/client build` 通过；`git grep -n "\"diff\"" -- packages/*/package.json` 只命中 client

@@ -6,6 +6,16 @@ import { describe, expect, it } from "vitest";
 const source = readFileSync(new URL("./prompt-override-card.tsx", import.meta.url), "utf8");
 
 describe("PromptOverrideCard 容器接线", () => {
+  it("早退之前不漏 hooks：数据未到时也要跑同一批 hook（漏了首帧就崩整页）", () => {
+    // 2026-12 实测事故：`copyText` 的 useCallback 写在 `if (data === null) return` 之后
+    // ⇒ 首帧少跑一个 hook，React 抛「Rendered fewer hooks than expected」，整页变兜底页。
+    // SSR 走查只渲染视图层（`PromptOverrideView`），看不到容器里的 hooks 顺序 ⇒ 用源码守卫。
+    const container = source.slice(source.indexOf("function PromptOverrideCard"));
+    expect(container.length).toBeGreaterThan(0);
+    const earlyReturn = container.indexOf("if (data === null) {");
+    expect(earlyReturn, "容器应保留 data === null 的早退分支（本守卫不空跑）").toBeGreaterThan(0);
+    expect(container.slice(earlyReturn)).not.toMatch(/\buse[A-Z]\w*\(/);
+  });
   it("脏态注册离开守卫（叶子注册 useUnsavedGuard；本页无页内切换，不调 confirmLeave）", () => {
     expect(source).toContain("useUnsavedGuard(dirty, confirmDiscard)");
     expect(source).not.toContain("confirmLeave(");

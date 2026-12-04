@@ -159,6 +159,10 @@ shared（纯类型/常量/工具，零 Node 依赖，可被 client 安全 tree-s
     "@blocknote/react": "0.54.2",             // React 绑定（useCreateBlockNote / BlockNoteView）
     "@blocknote/ariakit": "0.54.2",           // 表皮变体（自带 54KB CSS；无额外 UI 库 peer）
     "@xyflow/react": "12.12.1",               // 大纲画布（exact pin；只引 dist/base.css，--xy-* 映射见 DESIGN.md `outline-canvas`）
+    "d3-cloud": "2.0.1",                      // 词云布局（exact pin；只算坐标，SVG 自绘）
+    "diff": "^9.0.0",                          // 提示词「与内置对比」的差异计算（行级 + 字符级；非咬合包）
+    "prosemirror-state": "1.4.4",              // 行内补全的 Decoration.widget（写入面，见 90-inline-completion.md）
+    "prosemirror-view": "1.42.3",              // 同上（ProseMirror 视图层，与 blocknote 同版本线）
     "clsx": "^2.1.1",                          // 类名拼接（cn = clsx + tailwind-merge）
     "tailwind-merge": "^3.6.0",
     "tw-animate-css": "^1.4.0",                // Tailwind 4 动画工具类（index.css 引入）

@@ -23,6 +23,7 @@
     "antd": "^6.6.2",
     "clsx": "^2.1.1",
     "d3-cloud": "2.0.1",
+    "diff": "^9.0.0",
     "prosemirror-state": "1.4.4",
     "prosemirror-view": "1.42.3",
     "react": "^19.0.0",
