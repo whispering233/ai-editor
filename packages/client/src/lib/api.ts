@@ -1628,7 +1628,7 @@ export function getConfigFile(name: ConfigFileName): Promise<ConfigFileText> {
   return apiFetch<ConfigFileText>(`/settings/config-file/${name}`);
 }
 
-// ============ 调试页：三份内核提示词的覆盖（docs/api/90-api-settings.md；契约 20-context.md §1.1） ============
+// ============ 调试页：内核提示词的覆盖（docs/api/90-api-settings.md；契约 20-context.md §1.1） ============
 
 /** 覆盖文件状态：`missing` = 文件不存在（等同全内置）；`invalid` = 已整份忽略并带可读原因 */
 export type PromptsFileStatus = "ok" | "missing" | "invalid";
@@ -1643,7 +1643,7 @@ export interface SettingsPromptsPayload {
   prompts: Partial<Record<PromptKey, string>>;
 }
 
-/** 读三份内核提示词的内置原文 + 当前覆盖（无需打开项目） */
+/** 读内核提示词的内置原文 + 当前覆盖（无需打开项目；份数不写进文案，键集 = `PROMPT_KEYS`） */
 export function getPrompts(): Promise<SettingsPromptsPayload> {
   return apiFetch<SettingsPromptsPayload>("/settings/prompts");
 }

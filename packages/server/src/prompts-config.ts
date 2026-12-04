@@ -1,4 +1,4 @@
-// server：三份内核提示词的覆盖文件（本机级；契约见 `docs/design/20-context.md` §1.1）
+// server：内核提示词的覆盖文件（本机级；契约见 `docs/design/20-context.md` §1.1）
 //
 // **唯一读写 / 解析点**（`docs/design/config.md` §1）：
 // - 路径 = `PI_HOME_DIR` 下的 `prompts.json`（不另造第三份 home 解析）。

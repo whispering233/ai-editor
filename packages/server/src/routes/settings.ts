@@ -313,7 +313,7 @@ function promptsPayload() {
   };
 }
 
-// GET /api/v1/settings/prompts —— 三份内核提示词的内置原文 + 当前覆盖（无需打开项目）
+// GET /api/v1/settings/prompts —— 内核提示词的内置原文 + 当前覆盖（无需打开项目）
 settingsRoutes.get("/prompts", (c) => {
   return okParsed(c, settingsPromptsResSchema, promptsPayload(), "GET /settings/prompts");
 });

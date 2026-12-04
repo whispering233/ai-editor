@@ -16,6 +16,15 @@ describe("PromptOverrideCard 容器接线", () => {
     expect(source).toContain("await savePrompts({ enabled: data.enabled, prompts })");
   });
 
+  it("「全部恢复内置」= 整份写入 `prompts: {}`（`enabled` 保留落盘值，不跟着重置）", () => {
+    expect(source).toContain("async function handleResetAll");
+    expect(source).toContain("await savePrompts({ enabled: data.enabled, prompts: {} })");
+  });
+
+  it("两个恢复按钮共用一条禁用判据：编辑态或 `enabled` 脏时都禁（避免立即落盘与未保存状态互踩）", () => {
+    expect(source).toContain("const restoreDisabled = anyEditing || (data !== null && enabled !== data.enabled)");
+  });
+
   it("保存走整份写入（编辑态发草稿、未编辑保留既有覆盖）", () => {
     expect(source).toContain("await savePrompts({ enabled, prompts })");
     expect(source).toContain("prompts[key] = draft.text");

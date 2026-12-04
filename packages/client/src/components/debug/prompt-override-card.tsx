@@ -1,6 +1,7 @@
 // 调试页「提示词」卡（契约 = docs/ui/DESIGN.md `debug-page` / docs/design/20-context.md §1.1）
 //
-// 三份内核提示词（小说 / 练习 / 剧情推演）= 内置常量 + 可选整份覆盖（`~/.ai-editor/prompts.json`）。
+// 四份内核提示词（小说 / 练习 / 剧情推演 / 行内补全）= 内置常量 + 可选整份覆盖（`~/.ai-editor/prompts.json`）。
+// **份数不进文案**：文案写「全部」，份数的唯一出处是 shared `PROMPT_KEYS`。
 // 本卡只管「写」与「显示来源」，不做任何提示词拼装：内置原文由服务端下发（客户端拿不到 agent 包），
 // 覆盖语义（归一 / 上限 / 回落）全在服务端，这里只提交整份状态。
 //
@@ -52,9 +53,12 @@ export interface PromptOverrideViewProps {
   dirty: boolean;
   saving: boolean;
   saveError: string | null;
-  /** 只读态：该项已有覆盖（决定「编辑 / 恢复默认 / 查看内置原文」是否出现） */
+  /** 只读态：该项已有覆盖（决定「编辑 / 查看内置原文」是否出现） */
   overridden: boolean;
-  anyEditing: boolean;
+  /** 有覆盖的份数（≥1 才渲染「全部恢复内置」） */
+  overrideCount: number;
+  /** 两个恢复按钮共用：有未保存改动（草稿 / `enabled` 脏）时禁用——它们都是立即落盘的服务端写 */
+  restoreDisabled: boolean;
   onEnabledChange: (next: boolean) => void;
   onActiveChange: (next: PromptKey) => void;
   onStartEditing: () => void;
@@ -62,6 +66,7 @@ export interface PromptOverrideViewProps {
   onTextChange: (text: string) => void;
   onSave: () => void;
   onResetRequest: () => void;
+  onResetAllRequest: () => void;
   onPreviewRequest: () => void;
 }
 
@@ -75,7 +80,8 @@ export function PromptOverrideView({
   saving,
   saveError,
   overridden,
-  anyEditing,
+  overrideCount,
+  restoreDisabled,
   onEnabledChange,
   onActiveChange,
   onStartEditing,
@@ -83,11 +89,16 @@ export function PromptOverrideView({
   onTextChange,
   onSave,
   onResetRequest,
+  onResetAllRequest,
   onPreviewRequest,
 }: PromptOverrideViewProps) {
   const builtin = data.builtin[active];
   const editing = draft?.editing === true;
-  const shown = editing ? (draft?.text ?? "") : (data.prompts[active] ?? builtin);
+  /** 「当前」= 落盘后真正会用的文本（草稿只在编辑态正文里，不算当前） */
+  const current = data.prompts[active] ?? builtin;
+  const shown = editing ? (draft?.text ?? "") : current;
+  /** 恢复按钮的禁用理由（未覆盖 / 有未保存改动），写进 `title`——不只靠禁用态自己解释 */
+  const restoreTitle = !overridden ? "当前就在用内置" : restoreDisabled ? "有未保存的修改，先保存或取消" : undefined;
 
   return (
     <SectionCard
@@ -103,7 +114,7 @@ export function PromptOverrideView({
           <Switch size="small" checked={enabled} onChange={onEnabledChange} aria-label="启用自定义提示词" />
           <span className="text-sm">启用自定义提示词</span>
           <span className="text-xs text-muted-foreground">
-            关闭后三份都使用内置文本（自定义内容保留，可随时再打开）
+            关闭后全部使用内置文本（自定义内容保留，可随时再打开）
           </span>
         </div>
 
@@ -119,7 +130,9 @@ export function PromptOverrideView({
 
         <div className="flex items-center gap-2">
           <TypeChip>{sourceLabel(data.prompts[active], enabled)}</TypeChip>
-          <span className="text-xs text-muted-foreground tabular-nums">内置 {builtin.length} 字</span>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            内置 {builtin.length} 字 · 当前 {current.length} 字
+          </span>
           {dirty && <span className="text-xs text-muted-foreground">· 未保存</span>}
         </div>
 
@@ -138,14 +151,18 @@ export function PromptOverrideView({
         {saveError !== null && <FieldError>{saveError}</FieldError>}
 
         <div className="flex flex-wrap items-center gap-2">
-          {!editing && !overridden && <Button onClick={onStartEditing}>自定义</Button>}
-          {!editing && overridden && (
+          {!editing && (
             <>
-              <Button onClick={onStartEditing}>编辑</Button>
-              <Button danger disabled={anyEditing} onClick={onResetRequest}>
+              {overridden ? <Button onClick={onStartEditing}>编辑</Button> : <Button onClick={onStartEditing}>自定义</Button>}
+              <Button danger disabled={!overridden || restoreDisabled} title={restoreTitle} onClick={onResetRequest}>
                 恢复默认
               </Button>
-              <Button onClick={onPreviewRequest}>查看内置原文</Button>
+              {overridden && <Button onClick={onPreviewRequest}>查看内置原文</Button>}
+              {overrideCount > 0 && (
+                <Button className="ml-auto" disabled={restoreDisabled} title={restoreTitle} onClick={onResetAllRequest}>
+                  全部恢复内置
+                </Button>
+              )}
             </>
           )}
           {editing && (
@@ -173,6 +190,7 @@ export function PromptOverrideCard() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [confirmingResetAll, setConfirmingResetAll] = useState(false);
 
   const load = useCallback(async (): Promise<void> => {
     setLoading(true);
@@ -205,6 +223,15 @@ export function PromptOverrideCard() {
   }, [data, enabled, drafts]);
 
   const anyEditing = PROMPT_KEYS.some((key) => drafts[key]?.editing === true);
+  /** 有覆盖的份数（≥1 才渲染「全部恢复内置」） */
+  const overrideCount = PROMPT_KEYS.filter((key) => data?.prompts[key] !== undefined).length;
+  /**
+   * 两个恢复按钮共用一条禁用判据：它们是**立即落盘**的服务端写，不能跟未保存状态互相踩。
+   * - 任一键在编辑态（就算文本没改）：避免「服务端已删、草稿还在，下一次保存又写回」；
+   * - `enabled` 开关脏时也不能点：`handleReset` 提交的是**已落盘**的 `enabled`，
+   *   否则用户拨了开关再点恢复，开关会默默弹回而 toast 只说「已恢复」。
+   */
+  const restoreDisabled = anyEditing || (data !== null && enabled !== data.enabled);
 
   /** 离开守卫：本卡是叶子草稿源（注册模块槽；页内没有切换动作，不需要 confirmLeave） */
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
@@ -255,6 +282,16 @@ export function PromptOverrideCard() {
     showToast("已恢复内置提示词", "success", "prompts");
   }
 
+  /** 全部恢复 = 清空所有覆盖（`prompts: {}` 合法；`enabled` 保留落盘值，不跟着重置） */
+  async function handleResetAll(): Promise<void> {
+    if (data === null) return;
+    const res = await savePrompts({ enabled: data.enabled, prompts: {} });
+    setData(res);
+    setEnabled(res.enabled);
+    setDrafts({});
+    showToast("已全部恢复内置", "success", "prompts");
+  }
+
   if (data === null) {
     return (
       <SectionCard title="提示词">
@@ -278,7 +315,8 @@ export function PromptOverrideCard() {
         saving={saving}
         saveError={saveError}
         overridden={data.prompts[active] !== undefined}
-        anyEditing={anyEditing}
+        overrideCount={overrideCount}
+        restoreDisabled={restoreDisabled}
         onEnabledChange={setEnabled}
         onActiveChange={(key) => {
           setActive(key);
@@ -299,6 +337,7 @@ export function PromptOverrideCard() {
         onTextChange={(text) => setDrafts((prev) => ({ ...prev, [active]: { editing: true, text } }))}
         onSave={() => void handleSave()}
         onResetRequest={() => setConfirmingReset(true)}
+        onResetAllRequest={() => setConfirmingResetAll(true)}
         onPreviewRequest={() => setPreviewing(true)}
       />
 
@@ -324,6 +363,19 @@ export function PromptOverrideCard() {
           danger
           onConfirm={handleReset}
           onClose={() => setConfirmingReset(false)}
+        />
+      )}
+
+      {confirmingResetAll && (
+        <ConfirmDialog
+          title="全部恢复内置提示词？"
+          description={`将删除全部自定义内容：${PROMPT_KEYS.filter((key) => data.prompts[key] !== undefined)
+            .map((key) => PROMPT_KEY_LABELS[key])
+            .join("、")}。之后全部跟随版本更新的内置文本，此操作不可撤销。`}
+          confirmLabel="全部恢复"
+          danger
+          onConfirm={handleResetAll}
+          onClose={() => setConfirmingResetAll(false)}
         />
       )}
     </>

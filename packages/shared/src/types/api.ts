@@ -1357,8 +1357,9 @@ export const settingsPiDirPutReqSchema = z
   .strict();
 
 /**
- * 三份内核提示词的内置原文（键 = shared `PROMPT_KEYS`；键集一致性由单测锁住）。
+ * 内核提示词的内置原文（键 = shared `PROMPT_KEYS`；键集一致性由单测锁住）。
  * 客户端拿不到 `packages/agent`，内置文本只能由服务端下发（`docs/api/90-api-settings.md`）。
+ * 份数不写在这里：它只能是 `PROMPT_KEYS` 的长度，写死一个数就是第二事实源。
  */
 export const settingsPromptsBuiltinSchema = z.object({
   novel: z.string(),
