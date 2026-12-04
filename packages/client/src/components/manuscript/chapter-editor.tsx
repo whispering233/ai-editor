@@ -168,7 +168,8 @@ export function ChapterEditor({
   /** 行内补全：在途流的 abort（切章 / 卸载 / 关开关都要撤销）、流身份序号、以及「这一笔是采纳」标记 */
   const suggestionAbortRef = useRef<(() => void) | null>(null);
   const suggestionSeqRef = useRef(0);
-  const suppressDeltaRef = useRef(false);
+  /** 采纳进正文但**不计入码字**的字数（按长度记账，扛得住一笔被拆成多笔增量） */
+  const suppressRemainingRef = useRef(0);
   /** 自动触发的两个标尺：上次自动的时刻 / 上一次自动时的光标位置（「同一位置只自动一次」） */
   const lastAutoAtRef = useRef(0);
   const lastAutoPosRef = useRef(-1);
@@ -473,6 +474,16 @@ export function ChapterEditor({
     };
   }, [rearmAutoTrigger]);
 
+  // `Esc` 忽略 = 连流一起断（只清灰字会让下一笔增量把它填回来）
+  useEffect(() => {
+    if (editorApi === null) return;
+    return editorApi.inlineSuggestion.onDismiss(() => {
+      suggestionSeqRef.current += 1;
+      suggestionAbortRef.current?.();
+      suggestionAbortRef.current = null;
+    });
+  }, [editorApi]);
+
   // 卸载 / 切章：撤销在途补全（灰字与失败 toast 不能落到另一章）
   useEffect(() => () => suggestionAbortRef.current?.(), []);
 
@@ -775,15 +786,19 @@ export function ChapterEditor({
               rearmAutoTrigger();
             }}
             onTextDelta={(delta) => {
-              // 采纳的那一笔不计入码字：章字数含它（事实），码字统计是「作者今天写了多少」
-              if (suppressDeltaRef.current) {
-                suppressDeltaRef.current = false;
-                return;
+              // 采纳的字不计入码字：章字数含它（事实），码字统计是「作者今天写了多少」。
+              // 按**长度**记账而不是一个布尔：一次采纳可能被 BlockNote 拆成多笔增量，
+              // 只跳过第一笔会漏掉其余（实测：采纳 145 字 → 本次码字 145）。
+              let countable = delta;
+              if (suppressRemainingRef.current > 0) {
+                const used = Math.min(suppressRemainingRef.current, delta);
+                suppressRemainingRef.current -= used;
+                countable = delta - used;
               }
-              if (projectId !== null) recordDelta(projectId, delta, Date.now());
+              if (countable !== 0 && projectId !== null) recordDelta(projectId, countable, Date.now());
             }}
-            onInlineSuggestionAccepted={() => {
-              suppressDeltaRef.current = true;
+            onInlineSuggestionAccepted={(text) => {
+              suppressRemainingRef.current += text.length;
             }}
             onReady={setEditorApi}
             /* 字数 · 保存态（含保存时刻）：专注模式下页头已隐藏 ⇒ 改由工具条右端承载同一份 statusText

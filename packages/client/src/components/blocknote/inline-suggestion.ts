@@ -35,6 +35,8 @@ export interface GhostTextHandle {
   clear(): void;
   /** 当前提议文本（没有 = 空串）；Esc 优先级判定要用 */
   current(): string;
+  /** 订阅「作者按 Esc 忽略了提议」（页面据此撤销在途流）；返回取消订阅 */
+  onDismiss(listener: () => void): () => void;
   /** 订阅「作者采纳了提议」（回调参数 = 落进正文的文本）；返回取消订阅 */
   onAccept(listener: (text: string) => void): () => void;
   /** 光标前的纯文本（块间以换行分隔）；编辑器未挂载 = 空串。注入段由调用方按上界裁 */
@@ -59,6 +61,7 @@ export function createGhostTextExtension(): {
 } {
   let view: EditorView | null = null;
   const acceptListeners = new Set<(text: string) => void>();
+  const dismissListeners = new Set<() => void>();
 
   const dispatch = (update: GhostStateUpdate | null): void => {
     if (view === null) return;
@@ -72,6 +75,10 @@ export function createGhostTextExtension(): {
     },
     clear: () => dispatch(null),
     current: () => (view === null ? "" : (stateOf(view.state)?.text ?? "")),
+    onDismiss: (listener) => {
+      dismissListeners.add(listener);
+      return () => dismissListeners.delete(listener);
+    },
     onAccept: (listener) => {
       acceptListeners.add(listener);
       return () => acceptListeners.delete(listener);
@@ -89,10 +96,12 @@ export function createGhostTextExtension(): {
     const ghost = stateOf(view.state);
     if (ghost === null || ghost.text.trim() === "") return false;
     const { state } = view;
+    // **先通知、后 dispatch**：`view.dispatch` 会同步触发 BlockNote 的 `onChange`，若此时还没标记
+    // 「这一笔是采纳」，码字统计会把 AI 的字算成作者写的（实测：采纳 145 字 → 本次码字 145）。
+    for (const listener of acceptListeners) listener(ghost.text);
     const tr = state.tr.insertText(ghost.text, state.selection.from);
     tr.setMeta(ghostKey, null);
     view.dispatch(tr.scrollIntoView());
-    for (const listener of acceptListeners) listener(ghost.text);
     return true;
   };
 
@@ -101,6 +110,8 @@ export function createGhostTextExtension(): {
     if (view === null) return false;
     if (stateOf(view.state) === null) return false;
     dispatch(null);
+    // 忽略 ≠ 只是不显示：在途流必须断，否则下一笔增量会把灰字重新填回来（实测 120ms 消失、3s 复现）
+    for (const listener of dismissListeners) listener();
     return true;
   };
 
