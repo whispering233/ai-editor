@@ -9,6 +9,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  screen,
   shell,
   type IpcMainEvent,
   type MenuItemConstructorOptions,
@@ -29,6 +30,13 @@ import { buildAboutInfo } from "./about-info.js";
 import { logFilePath, redirectConsoleToFile } from "./log.js";
 import { shouldCloseServerOnBeforeQuit, shouldSkipFlushOnClose } from "./quit-sequence.js";
 import { checkForUpdatesManually, isUpdateSupported, setupAutoUpdate } from "./updater.js";
+import {
+  WINDOW_MIN_SIZE,
+  WINDOW_STATE_DEBOUNCE_MS,
+  resolveWindowBounds,
+  windowStateEqual,
+  type WindowState,
+} from "./window-state.js";
 import { nextZoomFactor, zoomKeyIntent, zoomPercent, zoomStateFrom, type ZoomIntent, type ZoomState } from "./zoom.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -120,6 +128,95 @@ function guardCloseFlush(win: BrowserWindow): void {
         flushing = false; // 「留在这里」后复位：下次关窗重新走一遍落盘
       }
     })();
+  });
+}
+
+/**
+ * 窗口几何的落盘接线（`50-desktop.md` §4.3）：`state` 是本次会话的**唯一权威值**，值未变不写盘。
+ *
+ * - 采集一律 `getNormalBounds()`：最大化 / 最小化 / 全屏下它都返回还原态几何；最小化与全屏时
+ *   干脆不采集（几何不可信，且我们根本不记全屏），避免拿异常值覆盖。
+ * - 拖动 = 连续事件 ⇒ 防抖；最大化 / 还原 = 离散状态 ⇒ 立即写（防抖会让「最大化后马上关」丢状态）。
+ * - `blur` 与关窗前各补写一次：`before-quit` 在系统关机 / 重启时**不发**（Electron 官方 NOTE），
+ *   只靠退出路径会丢最后一次调整。
+ * - 关窗补写挂在**独立**的 `close` 监听上：flush 通道那个监听在「服务端已主动关闭」与用户选
+ *   「留在这里」两处都会提前返回，挂进去就会被吞掉（`preventDefault` 不影响同事件的其他监听）。
+ */
+function trackWindowState(
+  win: BrowserWindow,
+  initial: { state: WindowState; persisted: WindowState | null },
+): void {
+  const configFile = desktopConfigPath(app.getPath("userData"));
+  let state = initial.state;
+  let persisted = initial.persisted;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const capture = (): void => {
+    if (win.isDestroyed()) return;
+    if (!win.isNormal() && !win.isMaximized()) return;
+    const bounds = win.getNormalBounds();
+    state = {
+      x: Math.round(bounds.x),
+      y: Math.round(bounds.y),
+      width: Math.round(bounds.width),
+      height: Math.round(bounds.height),
+      maximized: win.isMaximized(),
+    };
+  };
+
+  const persist = (): void => {
+    if (windowStateEqual(state, persisted)) return;
+    // 服务端已主动关闭（换书库 / 更新安装）时，内存里的书库路径已不是将要生效的那一份，
+    // 补写会把 projectRoot 覆回旧值 —— 宁丢最后一段几何，不可丢换书库。
+    if (closing || libraryRoot === null) return;
+    try {
+      writeDesktopConfig(configFile, { projectRoot: libraryRoot, window: state });
+      persisted = state;
+    } catch (err) {
+      // 写失败不影响本次会话（几何已作用在窗口上）；下一个事件 / 关窗会再试
+      console.warn(
+        `[desktop] 窗口几何写入 desktop.json 失败（下次再试）：${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  };
+
+  const schedule = (): void => {
+    if (timer !== null) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      persist();
+    }, WINDOW_STATE_DEBOUNCE_MS);
+  };
+
+  const flush = (): void => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    capture();
+    persist();
+  };
+
+  const onGeometryEvent = (): void => {
+    capture();
+    schedule();
+  };
+
+  win.on("resize", onGeometryEvent);
+  win.on("move", onGeometryEvent);
+  win.on("resized", onGeometryEvent); // macOS / Windows 的「拖完」收尾信号（位置仍靠防抖）
+  win.on("maximize", () => {
+    capture();
+    persist();
+  });
+  win.on("unmaximize", () => {
+    capture();
+    persist();
+  });
+  win.on("blur", flush);
+  win.on("close", () => {
+    if (win.isDestroyed()) return;
+    flush();
   });
 }
 
@@ -291,7 +388,7 @@ function resolveLibraryRoot(): string {
     if (saved?.projectRoot !== candidate) {
       // 整对象覆写 ⇒ 必须带上盘上的 zoom（`saved === null` 才是真没有值，回落 1）；
       // 否则启动自愈 / 换书库会把用户设过的缩放静默重置回 100%。
-      writeDesktopConfig(configFile, { projectRoot: candidate, zoom: saved?.zoom ?? 1 });
+      writeDesktopConfig(configFile, { projectRoot: candidate });
       console.log(
         saved === null
           ? `[desktop] 首次启动：使用默认书库位置 ${candidate}（可在 设置 → 通用 → 书库位置 更改）`
@@ -344,11 +441,25 @@ async function openWindow(): Promise<void> {
   // 缩放起点 = 盘上的值（`resolveLibraryRoot` 的自愈分支刚可能写过盘，所以在那之后读）。
   // 本次会话的权威值只在内存 `currentZoom`；可见面（菜单 / 设置页卡 / toast）都读下面的 `zoomState()`。
   const configFile = desktopConfigPath(userData);
-  let currentZoom = readDesktopConfig(configFile)?.zoom ?? 1;
+  const savedConfig = readDesktopConfig(configFile);
+  let currentZoom = savedConfig?.zoom ?? 1;
+
+  // 盘上的窗口几何先过一遍显示器可见性校验（拔副屏 / 分辨率变小 / 手改坏值三个分支，
+  // 口径 = `window-state.ts` 的 `resolveWindowBounds`）。`screen` 只能在 ready 之后用 —— 这里已是 whenReady。
+  const primaryId = screen.getPrimaryDisplay().id;
+  const screens = screen.getAllDisplays().map((display) => ({
+    workArea: display.workArea,
+    primary: display.id === primaryId,
+  }));
+  const restored = resolveWindowBounds(savedConfig?.window ?? null, screens);
+  // 最小尺寸也要服从目标屏：800×600 的小屏上 960 的 minWidth 会把窗口顶出屏外
+  const targetArea = screen.getDisplayMatching(restored.bounds).workArea;
 
   const win = new BrowserWindow({
-    width: 1280,
-    height: 860,
+    // 几何来自盘上值（已夹进屏）；最小尺寸按目标屏再夹一次
+    ...restored.bounds,
+    minWidth: Math.min(WINDOW_MIN_SIZE.width, targetArea.width),
+    minHeight: Math.min(WINDOW_MIN_SIZE.height, targetArea.height),
     // 先不显示：缩放只能在 `did-finish-load` 里生效（导航后 Chromium 会把缩放重置回 100%），
     // 先显示会让设过缩放的用户看到一帧 100% 再跳到目标值。见下方 `did-finish-load` 里的 show。
     show: false,
@@ -362,6 +473,11 @@ async function openWindow(): Promise<void> {
   });
   guardNavigation(win, handle.port);
   guardCloseFlush(win);
+  trackWindowState(win, { state: { ...restored.bounds, maximized: restored.maximized }, persisted: savedConfig?.window ?? null });
+  console.log(
+    `[desktop] 窗口几何 ${restored.bounds.width}×${restored.bounds.height} @ (${restored.bounds.x},${restored.bounds.y})` +
+      `${restored.maximized ? " 最大化" : ""}${savedConfig?.window == null ? "（默认）" : ""}`,
+  );
 
   // 菜单在窗口创建之后装：更新对话框要属主窗口，闭包直接引用已确定的 `win`
   // （否则得先声明 `let win` 再用非空断言，或者让菜单模板依赖一个还没有的值）
@@ -397,7 +513,7 @@ async function openWindow(): Promise<void> {
     currentZoom = next;
     win.webContents.setZoomFactor(next);
     try {
-      // 整对象覆写：带上同一个 `root`（书库位置不因缩放而变）
+      // 只写缩放：窗口几何由 writer 从盘上携带（`config.ts` 的 `DesktopConfigPatch`）
       writeDesktopConfig(configFile, { projectRoot: root, zoom: next });
     } catch (err) {
       // 写失败不影响本次生效（缩放已经作用在 webContents 上）；下次启动回落盘上的旧值
@@ -450,8 +566,16 @@ async function openWindow(): Promise<void> {
   // ① `loadURL` 之前的 `setZoomFactor` 是空操作（读回仍 1）；② 每次导航都会把缩放重置回 100%；
   // ③ `did-finish-load` 早于 `ready-to-show` ⇒ 先重放再 `show()`，用户看不到那一帧 100%。
   // `did-fail-load` 也 show：否则页面加载失败就只剩一个永远不出现的窗口（比白屏更难排障）。
+  let maximizedRestored = false;
   win.webContents.on("did-finish-load", () => {
     win.webContents.setZoomFactor(currentZoom);
+    // 最大化只恢复**一次**：`did-finish-load` 在 reload / 后续导航时会重复触发，而比对
+    // `isMaximized()` 不安全（用户还原后 reload 会以为盘上还该是最大化）。
+    // `maximize()` 会顺带显示尚未显示的窗口 ⇒ 必须在缩放重放之后、`show()` 之前。
+    if (!maximizedRestored) {
+      maximizedRestored = true;
+      if (restored.maximized) win.maximize();
+    }
     win.show();
   });
   win.webContents.on("did-fail-load", () => win.show());
@@ -476,8 +600,7 @@ void app.whenReady().then(async () => {
     // 整对象覆写：zoom 取盘上的当前值（每次档位变化都已写过盘，盘上就是权威值），
     // 重新读一次而不是写常量 1——否则换书库会把缩放重置回 100%。
     const configFile = desktopConfigPath(app.getPath("userData"));
-    const zoom = readDesktopConfig(configFile)?.zoom ?? 1;
-    writeDesktopConfig(configFile, { projectRoot: chosen, zoom });
+    writeDesktopConfig(configFile, { projectRoot: chosen });
     console.log(`[desktop] 书库位置切换为 ${chosen}，重启应用`);
 
     await closeServer(); // 先收敛 WAL/备份调度再重启，不靠进程猝死

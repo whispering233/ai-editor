@@ -29,6 +29,7 @@ describe("parseDesktopConfig", () => {
     expect(parseDesktopConfig('{"projectRoot":"/home/me/AI Editor"}')).toEqual({
       projectRoot: "/home/me/AI Editor",
       zoom: 1,
+      window: null,
     });
   });
 
@@ -36,6 +37,7 @@ describe("parseDesktopConfig", () => {
     expect(parseDesktopConfig('{"projectRoot":"/x","zoom":1.5}')).toEqual({
       projectRoot: "/x",
       zoom: 1.5,
+      window: null,
     });
   });
 
@@ -47,10 +49,12 @@ describe("parseDesktopConfig", () => {
     expect(parseDesktopConfig('{"projectRoot":"/x","zoom":1.37}')).toEqual({
       projectRoot: "/x",
       zoom: 1,
+      window: null,
     });
     expect(parseDesktopConfig('{"projectRoot":"/x","zoom":"1.1"}')).toEqual({
       projectRoot: "/x",
       zoom: 1,
+      window: null,
     });
     expect(parseDesktopConfig('{"projectRoot":"/x","zoom":null}')?.zoom).toBe(1);
   });
@@ -59,6 +63,7 @@ describe("parseDesktopConfig", () => {
     expect(parseDesktopConfig('{"projectRoot":"/x","future":1}')).toEqual({
       projectRoot: "/x",
       zoom: 1,
+      window: null,
     });
   });
 
@@ -79,17 +84,17 @@ describe("readDesktopConfig / writeDesktopConfig", () => {
     const dir = tempDir();
     const file = desktopConfigPath(dir);
     writeDesktopConfig(file, { projectRoot: "/books/mine", zoom: 1 });
-    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/books/mine", zoom: 1 });
+    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/books/mine", zoom: 1, window: null });
     const raw = readFileSync(file, "utf-8");
     expect(raw.endsWith("\n")).toBe(true);
     expect(() => readFileSync(`${file}.tmp`, "utf-8")).toThrow();
   });
 
-  it("写后读回保留合法 zoom（整对象覆写不丢值）", () => {
+  it("写后读回保留合法 zoom（未传的键不被覆写）", () => {
     const dir = tempDir();
     const file = desktopConfigPath(dir);
     writeDesktopConfig(file, { projectRoot: "/books/mine", zoom: 1.5 });
-    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/books/mine", zoom: 1.5 });
+    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/books/mine", zoom: 1.5, window: null });
   });
 
   it("文件不存在 / 内容损坏 → null（不抛）", () => {
@@ -104,7 +109,7 @@ describe("readDesktopConfig / writeDesktopConfig", () => {
     const dir = tempDir();
     const file = join(dir, "nested", "deeper", "desktop.json");
     writeDesktopConfig(file, { projectRoot: "/books/x", zoom: 1 });
-    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/books/x", zoom: 1 });
+    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/books/x", zoom: 1, window: null });
   });
 });
 
@@ -160,5 +165,65 @@ describe("libraryRootCandidates（3 级回退）", () => {
   it("去重（home 与 documents 同值时不留重复项）", () => {
     const c = libraryRootCandidates({ documents: "/x", home: "/x", userData: "/x" });
     expect(c.map(posix)).toEqual(["/x/AI Editor"]);
+  });
+});
+
+describe("parseDesktopConfig 的 window 键", () => {
+  it("接受完整几何；maximized 缺失按 false", () => {
+    expect(
+      parseDesktopConfig('{"projectRoot":"/x","window":{"x":10,"y":20,"width":1200,"height":800,"maximized":true}}')
+        ?.window,
+    ).toEqual({ x: 10, y: 20, width: 1200, height: 800, maximized: true });
+    expect(
+      parseDesktopConfig('{"projectRoot":"/x","window":{"x":10,"y":20,"width":1200,"height":800}}')?.window,
+    ).toEqual({ x: 10, y: 20, width: 1200, height: 800, maximized: false });
+  });
+
+  it("window 坏掉只丢 window，不连累 projectRoot 与 zoom", () => {
+    expect(parseDesktopConfig('{"projectRoot":"/x","zoom":1.5,"window":{"width":0}}')).toEqual({
+      projectRoot: "/x",
+      zoom: 1.5,
+      window: null,
+    });
+  });
+});
+
+describe("写入契约：省略的键从盘上携带", () => {
+  const WIN = { x: 100, y: 50, width: 1200, height: 800, maximized: true };
+
+  it("只传 projectRoot：zoom 与 window 原样保留（启动自愈 / 换书库）", () => {
+    const file = desktopConfigPath(tempDir());
+    writeDesktopConfig(file, { projectRoot: "/a", zoom: 1.5, window: WIN });
+    writeDesktopConfig(file, { projectRoot: "/b" });
+    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/b", zoom: 1.5, window: WIN });
+  });
+
+  it("只传 zoom：window 不受影响（改界面缩放）", () => {
+    const file = desktopConfigPath(tempDir());
+    writeDesktopConfig(file, { projectRoot: "/a", zoom: 1, window: WIN });
+    writeDesktopConfig(file, { projectRoot: "/a", zoom: 1.25 });
+    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/a", zoom: 1.25, window: WIN });
+  });
+
+  it("只传 window：zoom 不受影响（窗口几何落盘）", () => {
+    const file = desktopConfigPath(tempDir());
+    writeDesktopConfig(file, { projectRoot: "/a", zoom: 1.5 });
+    writeDesktopConfig(file, { projectRoot: "/a", window: WIN });
+    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/a", zoom: 1.5, window: WIN });
+  });
+
+  it("显式传 window: null 会清掉旧值（入参优先于盘上值）", () => {
+    const file = desktopConfigPath(tempDir());
+    writeDesktopConfig(file, { projectRoot: "/a", window: WIN });
+    writeDesktopConfig(file, { projectRoot: "/a", window: null });
+    expect(readDesktopConfig(file)?.window).toBeNull();
+  });
+
+  it("盘上文件读不出时，未提供的键回落缺省（不抛）", () => {
+    const dir = tempDir();
+    const file = desktopConfigPath(dir);
+    writeFileSync(file, "{broken", "utf-8");
+    writeDesktopConfig(file, { projectRoot: "/a" });
+    expect(readDesktopConfig(file)).toEqual({ projectRoot: "/a", zoom: 1, window: null });
   });
 });
