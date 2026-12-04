@@ -66,6 +66,13 @@ export interface CreateCustomToolsOptions {
    * 必须与 `toolContext.deduction` 同时成立，见 `assertSessionPurposeMatchesToolContext`。
    */
   purpose?: SessionPurpose;
+  /**
+   * 显式工具白名单（**缺省 = 不额外收窄**）：只注册名字在名单里的工具。
+   * 空数组 = 零工具——行内补全会话用（`docs/design/90-inline-completion.md` §3：模型没有自查能力，
+   * 上下文全靠注入段；工具声明是输入成本的大头，空名单直接砍掉这块前缀）。
+   * 与既有三层过滤（`scope` / `purpose` / `deductionExclusive`）**正交**：先收窄再过滤。
+   */
+  includeTools?: readonly string[];
   proposalSink?: ProposalSink;
 }
 
@@ -173,7 +180,9 @@ export function createCustomTools(options: CreateCustomToolsOptions): PiToolDefi
   assertRequiredOptions(options);
   const purpose = options.purpose ?? DEFAULT_SESSION_PURPOSE;
   assertSessionPurposeMatchesToolContext({ purpose, toolContext: options.toolContext });
+  const allow = options.includeTools === undefined ? null : new Set(options.includeTools);
   return listTools()
+    .filter((tool) => allow === null || allow.has(tool.name))
     .filter((tool) => isToolScopeRegistered(options.kind, tool.scope))
     // 推演会话只留自动权限工具：提案工具在这里没有正当用途（结构性边界，不靠提示词）
     .filter((tool) => purpose !== "deduction" || tool.permission === TOOL_PERMISSION.AUTO)

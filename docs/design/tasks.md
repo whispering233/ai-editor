@@ -6,21 +6,10 @@
 
 本批 = **章正文行内补全**（设计见 `docs/design/90-inline-completion.md`）。串行拆分。
 
-### T03 agent：零工具白名单与补全会话目录
-- **目标**：`purpose = "completion"` 能装配出「空工具列表 + `sessions/completion/`」的运行时，且前缀逐字节稳定（同一项目两次装配完全相同）。
-- **改动范围**：`packages/agent/src/runtime/{tools,paths,sessions,project-runtime}.ts`、`packages/agent/src/index.ts`、对应 `*.test.ts`；不改 server / client
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-agent test` 绿；新增用例：`createCustomTools({ includeTools: [] })` 返回空数组，且不传 `includeTools` 时工具集合与本次改动前**逐项相同**（白名单与既有三层过滤正交）
-  2. 装配快照：`purpose = "completion"` 的 system prompt 与工具声明两次装配逐字节相同；且**不含**「不生成正文」那句（断言「不得复用小说版」）
-  3. `sessionDirOf(root, "completion")` 落在 `<root>/sessions/completion/`，且 `listProjectSessions(root, "chat")` 不包含它
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/90-inline-completion.md#3-提示词与装配`、`docs/design/20-context.md#1-提示词三层注入`
-
 ### T04 server：`context.completion` 端点分支与注入段
 - **目标**：`POST /chat` 带 `context.completion` 时走一次性补全会话并下发合规文本；注入段按文档口径拼装（含本章出场实体名录）；调试页能按 `completion` 类型读到该会话报告。
-- **改动范围**：`packages/server/src/routes/chat.ts`、`packages/server/src/routes/context.ts`、`packages/server/src/inline-completion.ts`（新建）、对应 `*.test.ts`；不改 `chat-runtime.ts`（T01 已改）、不改 client
-- **依赖**：T03（运行时多槽已在 T01 交付）
+- **改动范围**：`packages/server/src/routes/chat.ts`、`packages/server/src/inline-completion.ts`（新建）、`packages/server/src/chat-runtime.ts`（`defaultRuntimeFactory` 的会话目录注入随 purpose 泛化——现只识 `deduction`，否则补全会话会落进聊天目录）、对应 `*.test.ts`；不改 `routes/context.ts`（T02 已改）、不改 client
+- **依赖**：无
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-server test` 绿；新增用例覆盖：注入段包含章摘要 / 上章结尾 / 实体名录，且**不含**光标之后的正文
   2. 下行文本恒合规：输入一段含换行 / 超长的模型输出，响应文本不跨段且 ≤ `MAX_INLINE_SUGGESTION_CHARS`

@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { ToolContext } from "@whispering233/ai-editor-tools";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
-import { projectDeductionSessionsDir, projectSessionsDir, resolveAgentDir } from "./paths.js";
+import { resolveAgentDir, sessionsDirOf } from "./paths.js";
 import { createProposalSink, defaultProposalStore, type ProposalStore } from "./proposals.js";
 import { buildResourceLoaderOptions } from "./resources.js";
 import { DEFAULT_SESSION_PURPOSE, type PromptOverrides, type SessionPurpose } from "./system-prompt.js";
@@ -122,11 +122,8 @@ export async function createProjectRuntime(input: ProjectRuntimeInput): Promise<
 
   const sessionManager =
     input.sessionManager ??
-    SessionManager.create(
-      projectRoot,
-      // 推演用子目录：pi 的会话发现不递归 ⇒ 一次性会话不进聊天面板列表（70-deduction.md §3.1）
-      purpose === "deduction" ? projectDeductionSessionsDir(projectRoot) : projectSessionsDir(projectRoot),
-    );
+    // 会话目录按用途落到对应子目录（推演 / 补全都是一次性会话，pi 的发现不递归 ⇒ 不进聊天面板列表）
+    SessionManager.create(projectRoot, sessionsDirOf(projectRoot, purpose));
   // 项目配置不参与：项目目录可能来自他人（备份包/共享目录），不接受其中携带的配置
   const settingsManager =
     input.settingsManager ?? SettingsManager.create(projectRoot, agentDir, { projectTrusted: false });
@@ -151,7 +148,15 @@ export async function createProjectRuntime(input: ProjectRuntimeInput): Promise<
     ...(input.thinkingLevel === undefined ? {} : { thinkingLevel: input.thinkingLevel }),
     // builtin（read/bash/edit/write…）全关：本项目不是编码 agent；领域工具是自定义工具，不受此开关影响
     noTools: "builtin",
-    customTools: createCustomTools({ toolContext: input.toolContext, proposalSink, kind: input.kind, purpose }),
+    customTools: createCustomTools({
+      toolContext: input.toolContext,
+      proposalSink,
+      kind: input.kind,
+      purpose,
+      // 行内补全会话的**工具面恒为空**：模型没有自查能力，上下文全靠注入段（
+      // docs/design/90-inline-completion.md §3）；也省下工具声明这块前缀成本。
+      ...(purpose === "completion" ? { includeTools: [] as const } : {}),
+    }),
   });
 
   return {

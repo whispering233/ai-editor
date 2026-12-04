@@ -11,7 +11,7 @@ import { SessionManager, type SessionEntry, type SessionInfo } from "@earendil-w
 import type { ContextSessionType } from "@whispering233/ai-editor-shared";
 import { truncate } from "@whispering233/ai-editor-shared";
 import { projectMessageForWire, type WireMessage } from "./message-projection.js";
-import { projectDeductionSessionsDir, projectSessionsDir } from "./paths.js";
+import { projectSessionsDir, sessionsDirOf } from "./paths.js";
 
 export type { SessionEntry, SessionInfo } from "@earendil-works/pi-coding-agent";
 
@@ -27,13 +27,8 @@ export interface WireSessionMessage extends WireMessage {
  */
 export const SESSION_LAST_MESSAGE_MAX_LEN = 50;
 
-/**
- * 会话目录（**唯一定义处**）：`chat` = `<项目根>/sessions`，`deduction` = `<项目根>/sessions/deduction`。
- * 读侧三个入口（list / find / read）都经它取目录——各传一次目录就是三个会各自漂移的口径。
- */
-export function sessionDirOf(projectRoot: string, type: ContextSessionType): string {
-  return type === "deduction" ? projectDeductionSessionsDir(projectRoot) : projectSessionsDir(projectRoot);
-}
+// 会话目录的唯一映射在 `paths.ts`（类型 → 子目录表）：list / find / read 三处都经它取目录，
+// 各传一次目录就是三个会各自漂移的口径。
 
 /**
  * 项目会话列表（pi 发现）：
@@ -44,7 +39,7 @@ export async function listProjectSessions(
   projectRoot: string,
   type: ContextSessionType = "chat",
 ): Promise<SessionInfo[]> {
-  const infos = await SessionManager.list(projectRoot, sessionDirOf(projectRoot, type));
+  const infos = await SessionManager.list(projectRoot, sessionsDirOf(projectRoot, type));
   return infos.filter((info) => !Number.isNaN(info.created.getTime()) && !Number.isNaN(info.modified.getTime()));
 }
 
@@ -67,7 +62,7 @@ export async function readProjectSession(
   const info = await findProjectSession(projectRoot, sessionId, type);
   if (info === null) return null;
   try {
-    return { info, entries: SessionManager.open(info.path, sessionDirOf(projectRoot, type)).getEntries() };
+    return { info, entries: SessionManager.open(info.path, sessionsDirOf(projectRoot, type)).getEntries() };
   } catch {
     return null;
   }
