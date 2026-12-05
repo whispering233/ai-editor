@@ -1,11 +1,11 @@
 // 调试页「提示词」卡（契约 = docs/ui/DESIGN.md `debug-page` / docs/design/20-context.md §1.1）
 //
-// 四份内核提示词（小说 / 练习 / 剧情推演 / 行内补全）= 内置常量 + 可选整份覆盖（`~/.ai-editor/prompts.json`）。
-// **份数不进文案**：文案写「全部」，份数的唯一出处是 shared `PROMPT_KEYS`。
+// 内核提示词（小说 / 练习 / 剧情推演 / 行内补全）= 内置常量 + **本书**可选整份覆盖（`<工作区>/prompts.json`，随书进备份 / 导出 / 云端）。
+// **份数不进文案**：文案写「全部」，份数的唯一出处是服务端下发的本书适用键集（= shared `PROMPT_KEYS_BY_KIND`）。
 // 本卡只管「写」与「显示」，不做任何提示词拼装：内置原文由服务端下发（客户端拿不到 agent 包），
-// 覆盖语义（归一 / 上限 / 回落）全在服务端，这里只提交整份状态。
+// 覆盖语义（归一 / 上限 / 回落 / 越界键忽略）全在服务端，这里只提交整份状态。
 //
-// 三条交互红线（契约 = DESIGN.md `prompt-override`）：
+// 交互红线（契约 = DESIGN.md `prompt-override`）：
 // 1. **「自定义」是显式动作**：默认只读展示当前生效的文本，点了才把文本复制进可编辑框——
 //    避免「点开看看顺手保存」生成一份不再跟随版本更新的快照。
 // 2. **恢复类动作只在只读态可点，且有未保存改动时禁用**：它们是立即落盘的服务端写；放进编辑态会出现
@@ -15,15 +15,17 @@
 //
 // 分层：`PromptOverrideCard` = 容器（请求 / 状态机 / 守卫 / 弹窗）；`PromptOverrideView` = 纯展示
 // （SSR 走查用——本仓无 jsdom，展示态只能直渲染，见 `search-key-panel` 同款先例）。
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Input, Segmented, Switch } from "antd";
 import { CopyOutlined } from "@ant-design/icons";
 import Markdown from "@ant-design/x-markdown";
-import { PROMPT_KEY_LABELS, PROMPT_KEYS, type PromptKey } from "@whispering233/ai-editor-shared";
-import { ApiError, getPrompts, savePrompts, type SettingsPromptsPayload } from "../../lib/api";
+import { PROMPT_KEY_LABELS, type PromptKey } from "@whispering233/ai-editor-shared";
+import { ApiError, getProjectPrompts, saveProjectPrompts, type ProjectPromptsPayload } from "../../lib/api";
 import { useUnsavedGuard } from "../../hooks/use-unsaved-guard";
 import { useUiStore } from "../../stores/ui";
+import { useProjectStore } from "../../stores/project";
 import { SectionCard } from "../ui/section-card";
+import { EmptyState } from "../ui/empty-state";
 import { ErrorBanner } from "../ui/error-banner";
 import { FieldError } from "../ui/field-error";
 import { SkeletonBlock } from "../ui/skeleton-block";
@@ -53,7 +55,7 @@ export function sourceLabel(override: string | undefined, enabled: boolean): str
 export type PromptView = "rendered" | "raw";
 
 export interface PromptOverrideViewProps {
-  data: SettingsPromptsPayload;
+  data: ProjectPromptsPayload;
   enabled: boolean;
   active: PromptKey;
   /** 当前项的草稿（缺省 = 只读态） */
@@ -130,22 +132,31 @@ export function PromptOverrideView({
       }
     >
       <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <Switch size="small" checked={enabled} onChange={onEnabledChange} aria-label="启用自定义提示词" />
-          <span className="text-sm">启用自定义提示词</span>
+        <div
+          className="flex items-center gap-2"
+          title={overrideCount === 0 ? "还没有自定义内容，启停没有意义" : undefined}
+        >
+          <Switch
+            size="small"
+            checked={enabled}
+            disabled={overrideCount === 0}
+            onChange={onEnabledChange}
+            aria-label="启用本书自定义提示词"
+          />
+          <span className="text-sm">启用本书自定义提示词</span>
           <span className="text-xs text-muted-foreground">
             关闭后全部使用内置文本（自定义内容保留，可随时再打开）
           </span>
         </div>
 
         {data.fileStatus === "invalid" && (
-          <ErrorBanner message={`覆盖文件已整份忽略，当前全部使用内置：${data.error ?? "结构不符"}`} />
+          <ErrorBanner message={`本书提示词覆盖文件已整份忽略，当前全部使用内置：${data.error ?? "结构不符"}`} />
         )}
 
         <Segmented
           value={active}
           onChange={(value) => onActiveChange(value as PromptKey)}
-          options={PROMPT_KEYS.map((key) => ({ value: key, label: PROMPT_KEY_LABELS[key] }))}
+          options={data.keys.map((key) => ({ value: key, label: PROMPT_KEY_LABELS[key] }))}
         />
 
         <div className="flex items-center gap-2">
@@ -234,9 +245,12 @@ export function PromptOverrideView({
 /** 容器：请求 / 状态机 / 离开守卫 / 两个弹窗 */
 export function PromptOverrideCard() {
   const showToast = useUiStore((s) => s.showToast);
-  const [data, setData] = useState<SettingsPromptsPayload | null>(null);
+  const projectId = useProjectStore((s) => s.config?.id ?? null);
+  const [data, setData] = useState<ProjectPromptsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  /** 未打开项目（409 NO_PROJECT_OPEN）= 空态，不是错误（提示词属于书） */
+  const [noProject, setNoProject] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [drafts, setDrafts] = useState<Partial<Record<PromptKey, KeyDraft>>>({});
   const [active, setActive] = useState<PromptKey>("novel");
@@ -248,16 +262,33 @@ export function PromptOverrideCard() {
   const [diffOpen, setDiffOpen] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [confirmingResetAll, setConfirmingResetAll] = useState(false);
+  /** 本次请求发起的项目 id（换书判定 + 丢弃草稿提示用） */
+  const projectIdRef = useRef<string | null>(null);
+  projectIdRef.current = projectId;
+  /** 上次 load 命中的项目（`undefined` = 尚未跑完第一次，`null` = 当时无项目）：换书才重拉，首帧不重复拉 */
+  const loadedForRef = useRef<string | null | undefined>(undefined);
+  /** 换书 effect 读最新脏值（不把 dirty 写进依赖，免得每次输入都重订一次） */
+  const dirtyRef = useRef(false);
 
   const load = useCallback(async (): Promise<void> => {
+    const requestProject = projectIdRef.current;
     setLoading(true);
     setLoadError(null);
+    setNoProject(false);
     try {
-      const res = await getPrompts();
+      const res = await getProjectPrompts();
+      loadedForRef.current = requestProject;
       setData(res);
       setEnabled(res.enabled);
-      setDrafts({}); // 重新读取 = 丢弃草稿（用户显式动作）
+      setDrafts({}); // 重新读取 = 丢弃草稿（用户显式动作 / 换书）
     } catch (err) {
+      // 无项目 = 空态（不是错误样式）：没书就没有可编辑对象
+      if (err instanceof ApiError && (err.code as string) === "NO_PROJECT_OPEN") {
+        loadedForRef.current = requestProject;
+        setNoProject(true);
+        setData(null);
+        return;
+      }
       setLoadError(messageOf(err, "读取提示词配置失败，请重试"));
     } finally {
       setLoading(false);
@@ -272,16 +303,38 @@ export function PromptOverrideCard() {
   const dirty = useMemo(() => {
     if (data === null) return false;
     if (enabled !== data.enabled) return true;
-    return PROMPT_KEYS.some((key) => {
+    return data.keys.some((key) => {
       const draft = drafts[key];
       if (draft === undefined || !draft.editing) return false;
       return draft.text !== (data.prompts[key] ?? data.builtin[key]);
     });
   }, [data, enabled, drafts]);
+  dirtyRef.current = dirty;
 
-  const anyEditing = PROMPT_KEYS.some((key) => drafts[key]?.editing === true);
+  /**
+   * 换书：旧草稿属于上一本书，不能带过去。**页面离开守卫是第一道闸**（真正的丢稿确认在导航时），
+   * 这里只做防御性重拉 + 一句可见提示，不弹「取消后仍把草稿留在新书上」的假选择。
+   */
+  useEffect(() => {
+    if (loadedForRef.current === undefined) return; // 首次 load 还在途：挂载 effect 已经发过了
+    if (projectId === loadedForRef.current) return;
+    if (loadedForRef.current !== null && dirtyRef.current) {
+      showToast("已切换书籍，未保存的提示词修改已丢弃", "info", "prompts-switch");
+    }
+    void load();
+  }, [projectId, load, showToast]);
+
+  /** 换书后适用键集可能变了（小说三份 / 练习一份）：选中项落到新书的第一份 */
+  useEffect(() => {
+    if (data === null) return;
+    if (!data.keys.includes(active)) setActive(data.keys[0] ?? "novel");
+  }, [data, active]);
+
+  /** 本书适用的键（服务端下发，= shared `PROMPT_KEYS_BY_KIND`）——所有循环都只走它 */
+  const keys = data?.keys ?? [];
+  const anyEditing = keys.some((key) => drafts[key]?.editing === true);
   /** 有覆盖的份数（≥1 才渲染「全部恢复内置」） */
-  const overrideCount = PROMPT_KEYS.filter((key) => data?.prompts[key] !== undefined).length;
+  const overrideCount = keys.filter((key) => data?.prompts[key] !== undefined).length;
   /**
    * 两个恢复按钮共用一条禁用判据：它们是**立即落盘**的服务端写，不能跟未保存状态互相踩。
    * - 任一键在编辑态（就算文本没改）：避免「服务端已删、草稿还在，下一次保存又写回」；
@@ -307,12 +360,12 @@ export function PromptOverrideCard() {
     setSaveError(null);
     try {
       const prompts: Partial<Record<PromptKey, string>> = {};
-      for (const key of PROMPT_KEYS) {
+      for (const key of data.keys) {
         const draft = drafts[key];
         if (draft?.editing === true) prompts[key] = draft.text;
         else if (data.prompts[key] !== undefined) prompts[key] = data.prompts[key];
       }
-      const res = await savePrompts({ enabled, prompts });
+      const res = await saveProjectPrompts({ enabled, prompts });
       setData(res);
       setEnabled(res.enabled);
       setDrafts({});
@@ -328,11 +381,11 @@ export function PromptOverrideCard() {
   async function handleReset(): Promise<void> {
     if (data === null) return;
     const prompts: Partial<Record<PromptKey, string>> = {};
-    for (const key of PROMPT_KEYS) {
+    for (const key of data.keys) {
       const value = key === active ? undefined : data.prompts[key];
       if (value !== undefined) prompts[key] = value;
     }
-    const res = await savePrompts({ enabled: data.enabled, prompts });
+    const res = await saveProjectPrompts({ enabled: data.enabled, prompts });
     setData(res);
     setEnabled(res.enabled);
     setDrafts({});
@@ -343,7 +396,7 @@ export function PromptOverrideCard() {
   /** 全部恢复 = 清空所有覆盖（`prompts: {}` 合法；`enabled` 保留落盘值，不跟着重置） */
   async function handleResetAll(): Promise<void> {
     if (data === null) return;
-    const res = await savePrompts({ enabled: data.enabled, prompts: {} });
+    const res = await saveProjectPrompts({ enabled: data.enabled, prompts: {} });
     setData(res);
     setEnabled(res.enabled);
     setDrafts({});
@@ -352,7 +405,7 @@ export function PromptOverrideCard() {
   }
 
   /** 复制：两个面（当前提示词 / 内置原文）共用同一个 toast key，连点不会叠条。
-   * **必须在 `data === null` 早退之前定义**：早退分支里也要跑同一批 hooks，否则首帧（数据未到）
+   * **必须在早退分支之前定义**：早退分支里也要跑同一批 hooks，否则首帧（数据未到）
    * 会比后续帧少跑一个 hook，React 直接抛「Rendered fewer hooks than expected」把整页炸成兜底页
    * （2026-12 已实测发生过：SSR 走查只渲染视图层，看不见容器里的 hooks 顺序问题）。 */
   const copyText = useCallback(
@@ -364,6 +417,14 @@ export function PromptOverrideCard() {
     },
     [showToast],
   );
+
+  if (noProject) {
+    return (
+      <SectionCard title="提示词">
+        <EmptyState padding="sm">先打开一本书，再编辑本书提示词。</EmptyState>
+      </SectionCard>
+    );
+  }
 
   if (data === null) {
     return (
@@ -435,7 +496,8 @@ export function PromptOverrideCard() {
       {confirmingResetAll && (
         <ConfirmDialog
           title="全部恢复内置提示词？"
-          description={`将删除全部自定义内容：${PROMPT_KEYS.filter((key) => data.prompts[key] !== undefined)
+          description={`将删除本书全部自定义内容：${keys
+            .filter((key) => data.prompts[key] !== undefined)
             .map((key) => PROMPT_KEY_LABELS[key])
             .join("、")}。之后全部跟随版本更新的内置文本，此操作不可撤销。`}
           confirmLabel="全部恢复"

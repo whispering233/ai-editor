@@ -955,7 +955,7 @@ export function deleteProject(body: {
 }
 
 // ============ 导出/导入（「项目管理」段末尾 + shared types/api.ts
-// PROJECT_EXPORT_FILE_NAMES 注释——zip 内三文件 project.json/outline.json/data.db + 可选 AGENTS.md（存在才含）） ============
+// PROJECT_EXPORT_FILE_NAMES 注释——zip 内三文件 project.json/outline.json/data.db + 可选项目文件 AGENTS.md / prompts.json（存在才含）） ============
 
 /**
  * 解析 Content-Disposition 的文件名（RFC 5987，服务端格式
@@ -1034,7 +1034,7 @@ async function fetchDownload(
   throw new ApiError(CLIENT_NETWORK_ERROR, `非预期响应（HTTP ${res.status}）`);
 }
 
-/** 导出当前项目为 zip 备份包（「GET /project/export」：三文件 project.json/outline.json/data.db + 可选 AGENTS.md，存在才含） */
+/** 导出当前项目为 zip 备份包（「GET /project/export」：三文件 project.json/outline.json/data.db + 可选项目文件 AGENTS.md / prompts.json，存在才含） */
 export function exportProjectZip(): Promise<ExportDownloadRes> {
   return fetchDownload("/project/export", {
     accept: ARCHIVE_CONTENT_TYPE,
@@ -1127,7 +1127,7 @@ export interface RestoreBackupRes {
 
 /**
  * 从备份列表恢复当前项目（覆盖恢复）：
- * - 覆盖前服务端自动快照当前状态 → 原子替换三文件 + 项目规则（包内没有规则则删本机规则）
+ * - 覆盖前服务端自动快照当前状态 → 原子替换三文件 + 可选项目文件（包内没有对应文件则删本机文件）
  *   （`sessions/` 是纯本地目录，不写不删）
  * - 错误：404 VALIDATION_ERROR（备份不存在）、409 SCHEMA_VERSION_MISMATCH（备份来自更高版本，
  * 前端阻断提示——message 已按相对版本分流，透传展示）
@@ -1404,7 +1404,7 @@ export function testCloudConnection(): Promise<CloudTestResult> {
 
 /**
  * POST /api/v1/cloud/pull —— 从云端拉取一份备份应用到当前项目（缺省 = 云端 head；卡 5）。
- * 语义：三文件 + 项目规则覆盖（包内没有规则则删本机规则；`sessions/` 是纯本地目录，不写不删）；
+ * 语义：三文件 + 可选项目文件覆盖（包内没有对应文件则删本机文件；`sessions/` 是纯本地目录，不写不删）；
  * 覆盖前自动快照本机当前状态。
  * 失败：409 CLOUD_NOT_CONFIGURED / NO_PROJECT_OPEN / SCHEMA_VERSION_MISMATCH、404 CLOUD_FILE_NOT_FOUND、
  *      400 VALIDATION_ERROR（坏包/文件名非法）、502 三码。
@@ -1628,32 +1628,34 @@ export function getConfigFile(name: ConfigFileName): Promise<ConfigFileText> {
   return apiFetch<ConfigFileText>(`/settings/config-file/${name}`);
 }
 
-// ============ 调试页：内核提示词的覆盖（docs/api/90-api-settings.md；契约 20-context.md §1.1） ============
+// ============ 调试页：内核提示词的覆盖（书级，docs/api/10-api-project.md；契约 20-context.md §1.1） ============
 
 /** 覆盖文件状态：`missing` = 文件不存在（等同全内置）；`invalid` = 已整份忽略并带可读原因 */
 export type PromptsFileStatus = "ok" | "missing" | "invalid";
 
-/** GET/PUT /settings/prompts 的响应（同形；内置原文只由服务端下发——客户端拿不到 agent 包） */
-export interface SettingsPromptsPayload {
+/** GET/PUT /project/prompts 的响应（同形；内置原文只由服务端下发——客户端拿不到 agent 包） */
+export interface ProjectPromptsPayload {
   enabled: boolean;
   fileStatus: PromptsFileStatus;
   error?: string;
   maxChars: number;
+  /** 本书适用的键（= shared `PROMPT_KEYS_BY_KIND`，顺序即分段控件顺序） */
+  keys: PromptKey[];
   builtin: Record<PromptKey, string>;
   prompts: Partial<Record<PromptKey, string>>;
 }
 
-/** 读内核提示词的内置原文 + 当前覆盖（无需打开项目；份数不写进文案，键集 = `PROMPT_KEYS`） */
-export function getPrompts(): Promise<SettingsPromptsPayload> {
-  return apiFetch<SettingsPromptsPayload>("/settings/prompts");
+/** 读本书提示词的内置原文 + 当前覆盖（需当前项目；没书就没可编辑对象） */
+export function getProjectPrompts(): Promise<ProjectPromptsPayload> {
+  return apiFetch<ProjectPromptsPayload>("/project/prompts");
 }
 
-/** 整份写入覆盖（没有的键 = 恢复默认）；服务端写后释放运行时，下一轮对话生效 */
-export function savePrompts(body: {
+/** 整份写入本书覆盖（没有的键 = 恢复默认）；服务端写后释放运行时，下一轮对话生效 */
+export function saveProjectPrompts(body: {
   enabled: boolean;
   prompts: Partial<Record<PromptKey, string>>;
-}): Promise<SettingsPromptsPayload> {
-  return apiFetch<SettingsPromptsPayload>("/settings/prompts", { method: "PUT", body });
+}): Promise<ProjectPromptsPayload> {
+  return apiFetch<ProjectPromptsPayload>("/project/prompts", { method: "PUT", body });
 }
 
 /** 整份保存一份本机配置文件（服务端按 pi 读口径校验，失败 400 且不落盘） */

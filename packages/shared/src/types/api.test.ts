@@ -45,8 +45,9 @@ import {
   relationUpdateMetaReqSchema,
   settingsLlmGetResSchema,
   settingsLlmPutReqSchema,
-  settingsPromptsPutReqSchema,
-  settingsPromptsResSchema,
+  projectPromptsPutReqSchema,
+  projectPromptsResSchema,
+  promptsBuiltinSchema,
   practicePieceCreateReqSchema,
   practiceSampleCreateReqSchema,
   practiceSampleDetailResSchema,
@@ -1093,71 +1094,87 @@ function validConfig() {
   };
 }
 
-describe("提示词覆盖 schema（GET/PUT /settings/prompts，契约见 20-context.md §1.1）", () => {
+describe("提示词覆盖 schema（GET/PUT /project/prompts，契约见 20-context.md §1.1）", () => {
   const builtin = { novel: "小说提示词", practice: "练习提示词", deduction: "推演提示词", completion: "补全提示词" };
+  const keys = ["novel", "deduction", "completion"];
 
   it("键集必须跟 PROMPT_KEYS 逐一对应（防止两处漂移）", () => {
     // 固定四键的 schema 与常量表同名同数——加第五份提示词时这里先红
-    expect(Object.keys(settingsPromptsResSchema.shape.builtin.shape).sort()).toEqual([...PROMPT_KEYS].sort());
-    expect(Object.keys(settingsPromptsPutReqSchema.shape.prompts.shape).sort()).toEqual([...PROMPT_KEYS].sort());
-    expect(settingsPromptsResSchema.shape.maxChars).toBeDefined(); // 上限由服务端下发，客户端不硬编码
+    expect(Object.keys(promptsBuiltinSchema.shape).sort()).toEqual([...PROMPT_KEYS].sort());
+    expect(Object.keys(projectPromptsPutReqSchema.shape.prompts.shape).sort()).toEqual([...PROMPT_KEYS].sort());
+    expect(projectPromptsResSchema.shape.maxChars).toBeDefined(); // 上限由服务端下发，客户端不硬编码
   });
 
-  it("响应：fileStatus 三态可选 error，prompts 允许缺键（= 用内置）", () => {
-    const ok = settingsPromptsResSchema.safeParse({
+  it("响应：fileStatus 三态可选 error，prompts 允许缺键（= 用内置），keys 只收已知提示词键", () => {
+    const ok = projectPromptsResSchema.safeParse({
       enabled: true,
       fileStatus: "missing",
       maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+      keys,
       builtin,
       prompts: {},
     });
     expect(ok.success).toBe(true);
 
-    const invalid = settingsPromptsResSchema.safeParse({
+    const invalid = projectPromptsResSchema.safeParse({
       enabled: true,
       fileStatus: "invalid",
       error: "第 1 行解析失败",
       maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+      keys: ["practice"],
       builtin,
-      prompts: { novel: "自定义" },
+      prompts: { practical: "拼错" },
     });
+    // prompts 的未知键被 strip（schema 不 strict）：真正的越界键校验在服务端按 kind 做
     expect(invalid.success).toBe(true);
-    // 未知状态词 / 缺 builtin 键 → 拒
+    // 未知状态词 / 缺 builtin 键 / keys 里出现非提示词键 → 拒
     expect(
-      settingsPromptsResSchema.safeParse({
+      projectPromptsResSchema.safeParse({
         enabled: true,
         fileStatus: "broken",
         maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+        keys,
         builtin,
         prompts: {},
       }).success,
     ).toBe(false);
     expect(
-      settingsPromptsResSchema.safeParse({
+      projectPromptsResSchema.safeParse({
         enabled: true,
         fileStatus: "ok",
         maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+        keys,
         builtin: { novel: "只有一份" },
+        prompts: {},
+      }).success,
+    ).toBe(false);
+    expect(
+      projectPromptsResSchema.safeParse({
+        enabled: true,
+        fileStatus: "ok",
+        maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+        keys: ["novel", "nope"],
+        builtin,
         prompts: {},
       }).success,
     ).toBe(false);
   });
 
-  it("请求：整份写入——三键皆可缺；超长 / 未知键 / enabled 非布尔一律拒", () => {
-    expect(settingsPromptsPutReqSchema.safeParse({ enabled: false, prompts: {} }).success).toBe(true);
+  it("请求：整份写入——四键皆可缺；超长 / 未知键 / enabled 非布尔一律拒", () => {
+    expect(projectPromptsPutReqSchema.safeParse({ enabled: false, prompts: {} }).success).toBe(true);
     expect(
-      settingsPromptsPutReqSchema.safeParse({ enabled: true, prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS) } })
+      projectPromptsPutReqSchema.safeParse({ enabled: true, prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS) } })
         .success,
     ).toBe(true);
     expect(
-      settingsPromptsPutReqSchema.safeParse({
+      projectPromptsPutReqSchema.safeParse({
         enabled: true,
         prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS + 1) },
       }).success,
     ).toBe(false);
-    expect(settingsPromptsPutReqSchema.safeParse({ enabled: true, prompts: { novel: "x", extra: "y" } }).success).toBe(
+    expect(projectPromptsPutReqSchema.safeParse({ enabled: true, prompts: { novel: "x", extra: "y" } }).success).toBe(
       false,
     );
-    expect(settingsPromptsPutReqSchema.safeParse({ enabled: "yes", prompts: {} }).success).toBe(false);
+    expect(projectPromptsPutReqSchema.safeParse({ enabled: "yes", prompts: {} }).success).toBe(false);
   });
 });

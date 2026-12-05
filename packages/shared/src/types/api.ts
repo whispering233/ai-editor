@@ -12,7 +12,7 @@ import { NOVEL_TXT_LAYOUTS } from "../utils/novel-export.js";
 import { HOOK_STATUSES, PAYOFF_TIMING } from "../constants/hook.js";
 import { CONFLICT_LEVELS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, OUTLINE_STATUS } from "../constants/outline.js";
 import { ANALYSIS_LIMITS } from "../constants/analysis.js";
-import { MAX_PROMPT_OVERRIDE_CHARS } from "../constants/prompt.js";
+import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "../constants/prompt.js";
 import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
@@ -429,13 +429,16 @@ export const PROJECT_EXPORT_FILE_NAMES = ["project.json", "outline.json", "data.
 /** 项目规则文件名（项目根目录，与 project.json 同级；唯一持久化上下文通道） */
 export const AGENTS_FILE_NAME = "AGENTS.md";
 
+/** 书级内核提示词覆盖文件名（工作区根目录，与 AGENTS.md 同级；可选文件） */
+export const PROMPTS_FILE_NAME = "prompts.json";
+
 /**
- * 包内**可选**条目（与上面的「必需三文件」相对）：`AGENTS.md` = 项目规则，**存在才打包**，
- * 故一个包内条目数为 3 或 4。备份 / 导出 / 云端同一个包；读侧按**严格镜像**——包内缺该条目
- * = 该项目当时没有规则文件（旧包亦然），恢复 / 拉取 / 导入会删除本机规则（见
- * `docs/design/40-cloud-sync.md` §3）。
+ * 包内**可选**条目（与上面的「必需三文件」相对）：`AGENTS.md` = 项目规则、`prompts.json` = 书级提示词，
+ * **存在才打包**，故一个包内条目数为 3–5。备份 / 导出 / 云端同一个包；读侧按**严格镜像**——
+ * 包内缺该条目 = 该项目当时没有那份文件（旧包亦然），恢复 / 拉取 / 导入会删除本机对应文件
+ * （见 `docs/design/40-cloud-sync.md` §3）。
  */
-export const PROJECT_EXPORT_OPTIONAL_FILE_NAMES = [AGENTS_FILE_NAME] as const;
+export const PROJECT_EXPORT_OPTIONAL_FILE_NAMES = [AGENTS_FILE_NAME, PROMPTS_FILE_NAME] as const;
 
 /**
  * GET /api/v1/project/export：
@@ -1358,23 +1361,24 @@ export const settingsPiDirPutReqSchema = z
 
 /**
  * 内核提示词的内置原文（键 = shared `PROMPT_KEYS`；键集一致性由单测锁住）。
- * 客户端拿不到 `packages/agent`，内置文本只能由服务端下发（`docs/api/90-api-settings.md`）。
+ * 客户端拿不到 `packages/agent`，内置文本只能由服务端下发（`docs/api/10-api-project.md`）。
  * 份数不写在这里：它只能是 `PROMPT_KEYS` 的长度，写死一个数就是第二事实源。
  */
-export const settingsPromptsBuiltinSchema = z.object({
+export const promptsBuiltinSchema = z.object({
   novel: z.string(),
   practice: z.string(),
   deduction: z.string(),
   completion: z.string(),
 });
 
-/** `GET /settings/prompts` 响应：内置原文 + 当前覆盖 + 文件状态（无需打开项目） */
-export const settingsPromptsResSchema = z.object({
-  enabled: z.boolean(), // 文件总开关；文件缺失 / 整份忽略（invalid）→ true
+/** `GET /api/v1/project/prompts` 响应：内置原文 + 本书覆盖 + 文件状态（需当前项目） */
+export const projectPromptsResSchema = z.object({
+  enabled: z.boolean(), // 书的 enabled；文件缺失 / 整份忽略（invalid）→ true
   fileStatus: z.enum(["ok", "missing", "invalid"]), // invalid = 坏 JSON / 结构不符 / version≠1（已整份忽略）
   error: z.string().optional(), // fileStatus = "invalid" 时的可读原因（可直接展示）
   maxChars: z.number().int().positive(), // = shared `MAX_PROMPT_OVERRIDE_CHARS`（计数与校验同值）
-  builtin: settingsPromptsBuiltinSchema,
+  keys: z.array(z.enum(PROMPT_KEYS)), // = shared `PROMPT_KEYS_BY_KIND[kind]`（本书适用键，顺序即界面顺序）
+  builtin: promptsBuiltinSchema,
   prompts: z.object({
     novel: z.string().optional(), // 仅覆盖项；缺键 = 用内置
     practice: z.string().optional(),
@@ -1383,8 +1387,8 @@ export const settingsPromptsResSchema = z.object({
   }),
 });
 
-/** `PUT /settings/prompts` 请求体：**整份写入**（没有的键 = 恢复默认） */
-export const settingsPromptsPutReqSchema = z
+/** `PUT /api/v1/project/prompts` 请求体：**整份写入**（没有的键 = 恢复默认） */
+export const projectPromptsPutReqSchema = z
   .object({
     enabled: z.boolean(),
     prompts: z

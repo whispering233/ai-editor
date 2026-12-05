@@ -23,6 +23,7 @@ import {
   orderVisibleChapters,
   resolveAuthor,
   resolveWorkspaceKind,
+  MAX_PROMPT_OVERRIDE_CHARS,
   WORKSPACE_KINDS,
 } from "@whispering233/ai-editor-shared";
 import type { NovelTxtBlock } from "@whispering233/ai-editor-shared";
@@ -54,7 +55,12 @@ import {
   projectExportNovelTxtQuerySchema,
   projectListResSchema,
   projectOpenReqSchema,
+  projectPromptsPutReqSchema,
+  projectPromptsResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
+import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
+import { readBookPrompts, writeBookPrompts, promptKeysFor } from "../prompts-config.js";
+import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";
 import { assertBackupKindMatches, createBackupZip, listBackups, overwriteProjectFiles, renameBackup, restoreBackup, snapshotBookDir, validateBackupPackage, writeBackup, writeProjectFilesFromBackup } from "../backup.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, ok, okParsed } from "../middleware/error.js";
@@ -495,7 +501,12 @@ projectRoutes.post("/import", async (c) => {
  // **不写任何文件**（含覆盖前快照）；相等则照旧覆盖（kind 归一为目标目录侧）。
     assertBackupKindMatches(packageKind, dirKind);
     const cur = getCurrentProject();
-    if (cur !== null && cur.root === matchedDir) {
+    const overwritesCurrent = cur !== null && cur.root === matchedDir;
+    // 在途对话 → 409：覆盖当前书会释放运行时（中止在途流），先拦一次
+    if (overwritesCurrent && hasActiveStream(cur.root)) {
+      throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再导入覆盖");
+    }
+    if (overwritesCurrent) {
  // 目标是当前打开的书：复用现有连接快照 + 覆盖管道（重连 data.db + 定时器重启）
       try {
         const snapshot = writeBackup(cur); // 覆盖前自动快照（后悔药）
@@ -504,6 +515,8 @@ projectRoutes.post("/import", async (c) => {
           kind: dirKind,
           snapshotFileName: snapshot.fileName,
         });
+        // 覆盖成功后释放运行时：否则复用中的旧提示词 / 旧项目规则会继续生效（20-context.md §1.1）
+        disposeProjectRuntime();
       } catch (err) {
         // P1-2：覆盖失败——overwriteProjectFiles 已尝试恢复连接；重连失败时连接悬挂，
         // 清空单例（与 open 路由同款防御），后续请求 409 而非 500
@@ -681,6 +694,70 @@ projectRoutes.put("/agents", async (c) => {
   );
 });
 
+// ============ 内核提示词覆盖（书级 `prompts.json`，2026-12） ============
+//
+// 契约：`docs/api/10-api-project.md`（GET/PUT /project/prompts）、`docs/design/20-context.md` §1.1。
+// 与 `AGENTS.md` 同款的可选项目文件：存在才进包、恢复严格镜像、进变更判定。
+
+/** 工作区类型（读侧兜底单源）——`kind` 决定本书适用的提示词键集 */
+function promptsKindOf(project: ProjectContext): WorkspaceKind {
+  return resolveWorkspaceKind(project.config.kind);
+}
+
+/**
+ * `GET/PUT /project/prompts` 响应载荷（两处同形：写后回读，前端据此更新来源徽标）。
+ * `builtin` 只能由服务端下发（客户端拿不到 agent 包）；`maxChars` 与 zod 校验同值；
+ * `keys` = 本书适用键（shared `PROMPT_KEYS_BY_KIND`，客户端据此渲染分段控件）。
+ */
+function promptsPayload(project: ProjectContext) {
+  const kind = promptsKindOf(project);
+  const state = readBookPrompts(project.root, kind);
+  return {
+    enabled: state.enabled,
+    fileStatus: state.fileStatus,
+    ...(state.error === undefined ? {} : { error: state.error }),
+    maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+    keys: [...promptKeysFor(kind)],
+    builtin: BUILTIN_PROMPTS,
+    prompts: state.prompts,
+  };
+}
+
+// GET /api/v1/project/prompts —— 本书的内核提示词覆盖状态
+// 无当前项目 → 409 NO_PROJECT_OPEN（提示词属于书，没书就没有可编辑对象）
+projectRoutes.get("/prompts", (c) => {
+  const project = requireCurrentProject();
+  return okParsed(c, projectPromptsResSchema, promptsPayload(project), "GET /project/prompts");
+});
+
+// PUT /api/v1/project/prompts —— 整份写入本书覆盖文件并立即生效（下一轮装配重读）
+projectRoutes.put("/prompts", async (c) => {
+  const project = requireCurrentProject();
+  // 空 body / 非法 JSON / 未知键 / 超限 → 400 VALIDATION_ERROR（zod 在解析层拦）
+  const data = await parseJsonBody(c, projectPromptsPutReqSchema);
+  if (hasActiveStream(project.root)) {
+    throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再改提示词");
+  }
+  const kind = promptsKindOf(project);
+  const allowed = promptKeysFor(kind) as readonly string[];
+  // 越界键 → 400：存了也永远不会生效，早暴露客户端 bug（文件读取侧则是忽略）
+  const stray = Object.keys(data.prompts).filter((key) => !allowed.includes(key));
+  if (stray.length > 0) {
+    throw new HttpError(400, "VALIDATION_ERROR", `提示词「${stray.join(" / ")}」不属于该工作区，不能覆盖`);
+  }
+  try {
+    writeBookPrompts(project.root, { enabled: data.enabled, prompts: data.prompts }, kind);
+  } catch (err) {
+    // normalizePrompts 的上限兜底（zod 已拦一次；这里防「绕过路由直接调」的错误外泄成 500）
+    if (err instanceof RangeError) throw new HttpError(400, "VALIDATION_ERROR", err.message);
+    throw err;
+  }
+  // 释放当前项目运行时：下一轮对话重建时重读书级覆盖（会话里的旧提示词由 pi 的 sections 补丁替换）。
+  // 这是**有意**的连带效果：在途流已被上面的 409 挡住，未确认提案随运行时释放一起作废。
+  disposeProjectRuntime();
+  return okParsed(c, projectPromptsResSchema, promptsPayload(project), "PUT /project/prompts");
+});
+
 // ============ 备份管理（B2.2，「备份管理」节） ============
 //
 // 备份管道/保留策略/校验/恢复逻辑集中 backup.ts（与自动定时器同模块）；
@@ -746,6 +823,10 @@ projectRoutes.post("/backup/rename", async (c) => {
 // 4. 原子替换三文件 + 项目规则 + 重连 data.db + 同步内存 config + 重启定时器（restoreBackup）
 projectRoutes.post("/backup/restore", async (c) => {
   const project = requireCurrentProject();
+  // 在途对话 → 409：覆盖会释放运行时（中止在途流），先拦一次，不让一轮回复被静默掐断
+  if (hasActiveStream(project.root)) {
+    throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再恢复备份");
+  }
   const raw = await c.req.json().catch(() => null);
   const fileName =
     typeof raw === "object" && raw !== null && typeof (raw as Record<string, unknown>).fileName === "string"
@@ -755,7 +836,10 @@ projectRoutes.post("/backup/restore", async (c) => {
     throw new HttpError(400, "VALIDATION_ERROR", "缺少文件名字段 fileName（备份文件名）");
   }
   try {
-    return c.json(ok({ restored: true as const, ...restoreBackup(project, fileName) }));
+    const result = restoreBackup(project, fileName);
+    // 覆盖成功后释放运行时：否则复用中的旧提示词 / 旧项目规则会继续生效（20-context.md §1.1）
+    disposeProjectRuntime();
+    return c.json(ok({ restored: true as const, ...result }));
   } catch (err) {
     // P1-2：restore 失败——overwriteProjectFiles 已尝试恢复连接；重连失败时连接悬挂，
     // 清空单例（与 open 路由同款防御），后续请求 409 而非 500

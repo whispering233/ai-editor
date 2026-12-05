@@ -246,7 +246,7 @@ export function CloudBackupPanel() {
       {/* ② 自动推送 */}
       <SectionCard title="自动推送">
         <p className="mb-2 text-xs text-muted-foreground">
-          随自动备份频率触发：创作数据（正文、参考资料、大纲、项目设置、项目规则）有变更、且最新备份已涵盖时才推，两次自动推送至少间隔 {AUTO_PUSH_THROTTLE_HOURS} 小时；关闭项目与手动备份后各额外触发一次，
+          随自动备份频率触发：创作数据（正文、参考资料、大纲、项目设置、项目规则、本书提示词）有变更、且最新备份已涵盖时才推，两次自动推送至少间隔 {AUTO_PUSH_THROTTLE_HOURS} 小时；关闭项目与手动备份后各额外触发一次，
           且不受 {AUTO_PUSH_THROTTLE_HOURS} 小时节流限制（关闭项目那次若「有改动未进最新备份」则跳过）；
           聊天记录不进包、不会上云。备份频率关闭时不会自动推送；自动推送关闭时仍可在下方面板手动推送。
         </p>
@@ -363,8 +363,8 @@ export function CloudBackupPanel() {
           </Button>
           {remoteHead !== null && (
             <span className="text-xs text-muted-foreground">
-              云端已有 {status?.remote?.backups.length ?? 0} 份（保留最近 5 份）；拉取会用云端那份覆盖三文件与项目规则
-              （AGENTS.md 同属覆盖组；包内没有规则时本机规则会被清除），本机对话历史不受影响（会话是纯本地目录）
+              云端已有 {status?.remote?.backups.length ?? 0} 份（保留最近 5 份）；拉取会用云端那份覆盖三文件与可选项目文件
+              （AGENTS.md / prompts.json 同属覆盖组；包内没有对应文件时本机文件会被清除），本机对话历史不受影响（会话是纯本地目录）
             </span>
           )}
         </div>

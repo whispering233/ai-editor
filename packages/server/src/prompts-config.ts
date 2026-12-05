@@ -1,30 +1,29 @@
-// server：内核提示词的覆盖文件（本机级；契约见 `docs/design/20-context.md` §1.1）
+// server：内核提示词的**书级**覆盖文件（契约见 `docs/design/20-context.md` §1.1）
 //
-// **唯一读写 / 解析点**（`docs/design/config.md` §1）：
-// - 路径 = `PI_HOME_DIR` 下的 `prompts.json`（不另造第三份 home 解析）。
+// **唯一解析点**（`docs/design/config.md` §3 / `docs/db/40-db-files.md`）：
+// - 路径 = `<工作区>/prompts.json`（与 `AGENTS.md` 同款可选项目文件；随包、严格镜像）。
 // - **读**：宽容。文件缺失 → `missing`；坏 JSON / 顶层非对象 / `prompts` 非对象 / 某项非字符串 /
 //   `version` 非当前值 / `enabled` 非布尔 → **整份忽略**（回落内置）并报 `invalid` + 可读原因。
-//   未知键忽略；空串 / 全空白视为「该项未覆盖」。
+//   未知键忽略；空串 / 全空白视为「该项未覆盖」；**本书不适用**的键（`PROMPT_KEYS_BY_KIND`）忽略。
+//   坏文件**不阻塞开书**——它是可选数据，不是 `project.json` 那种身份文件。
 // - **写**：归一。`trim` 后为空、或与内置逐字相同 → **不写该键**（= 恢复默认）；超限抛错
-//   （路由层 zod 已拦，这层再拦一次防直调）；父目录自动创建 + 原子写。
-// - **顶层零 I/O**：路径是常量、真正读写在函数里；函数收 `path` 参数
-//   （测试隔离范式同 `pi-agent-dir` 的 `readConfiguredAgentDir(path = …)`，不靠改 HOME）。
+//   （路由层 zod 已拦，这层再拦一次防直调）；父目录不建（工作区根必然存在）；
+//   **归一后一份覆盖也不剩 → 删掉文件**（回到 `missing`：空文件会白白进包、点亮 dirty）。
+// - **顶层零 I/O**：路径由调用方传根目录拼；函数收 `root` / `kind` 参数（测试用临时目录）。
 // - **不得 import `@whispering233/ai-editor-tools`**：覆盖只能改 system prompt 文本，
 //   不能成为工具注册的输入（「AI 不写正文」是工具面的结构性边界）。有源码守卫盯这一条。
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
 import { writeJsonAtomic } from "@whispering233/ai-editor-db";
 import { BUILTIN_PROMPTS, type PromptOverrides } from "@whispering233/ai-editor-agent";
-import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "@whispering233/ai-editor-shared";
-import { piHomeDir } from "./pi-agent-dir.js";
-
-/**
- * 覆盖文件的绝对路径（本机级；与 `pi.json` / `search.json` 同目录）。
- * **调用时求值**（`piHomeDir()`）：路由级测试用 HOME 沙箱即可隔离，不碰真实家目录。
- */
-export function promptsConfigPath(): string {
-  return join(piHomeDir(), "prompts.json");
-}
+import {
+  MAX_PROMPT_OVERRIDE_CHARS,
+  PROMPT_KEYS_BY_KIND,
+  type PromptKey,
+  type WorkspaceKind,
+} from "@whispering233/ai-editor-shared";
+import { PROMPTS_FILE_NAME } from "@whispering233/ai-editor-shared/schemas";
+export { PROMPTS_FILE_NAME };
 
 /** 文件格式版本（读数不等于它 → 整份忽略，前向安全） */
 const PROMPTS_FILE_VERSION = 1;
@@ -48,6 +47,16 @@ export interface PromptsConfigInput {
   prompts: PromptOverrides;
 }
 
+/** 书级覆盖文件的绝对路径 */
+export function bookPromptsPath(root: string): string {
+  return join(root, PROMPTS_FILE_NAME);
+}
+
+/** 该书适用的提示词键（唯一派生点：shared `PROMPT_KEYS_BY_KIND`） */
+export function promptKeysFor(kind: WorkspaceKind): readonly PromptKey[] {
+  return PROMPT_KEYS_BY_KIND[kind];
+}
+
 /** 整份忽略时的状态（enabled 按「无覆盖」语义取 true） */
 function ignoredState(fileStatus: PromptsFileStatus, error?: string): PromptsConfigState {
   return { enabled: true, prompts: {}, fileStatus, ...(error === undefined ? {} : { error }) };
@@ -55,9 +64,9 @@ function ignoredState(fileStatus: PromptsFileStatus, error?: string): PromptsCon
 
 /**
  * 读取并解析覆盖文件（**宽容**：任何结构问题都整份忽略，不抛错）。
- * `prompts` 只收真正生效的项：空串 / 全空白视为未覆盖；未知键忽略（前向兼容）。
+ * `prompts` 只收真正生效的项：空串 / 全空白视为未覆盖；未知键与本书不适用的键忽略（前向兼容）。
  */
-export function readPromptsConfig(path: string = promptsConfigPath()): PromptsConfigState {
+function parsePromptsFile(path: string, keys: readonly PromptKey[]): PromptsConfigState {
   if (!existsSync(path)) return ignoredState("missing");
 
   let raw: string;
@@ -93,7 +102,8 @@ export function readPromptsConfig(path: string = promptsConfigPath()): PromptsCo
 
   const rawPrompts = (record.prompts ?? {}) as Record<string, unknown>;
   const prompts: PromptOverrides = {};
-  for (const key of PROMPT_KEYS) {
+  // 只遍历本书适用的键：越界键在读侧静默忽略（手编 / 旧文件都不炸），不把整份判坏
+  for (const key of keys) {
     const value = rawPrompts[key];
     if (value === undefined) continue;
     if (typeof value !== "string") return ignoredState("invalid", `prompts.${key} 必须是字符串`);
@@ -104,13 +114,19 @@ export function readPromptsConfig(path: string = promptsConfigPath()): PromptsCo
   return { enabled: record.enabled ?? true, prompts, fileStatus: "ok" };
 }
 
+/** 读取书级覆盖（`kind` 决定适用键集） */
+export function readBookPrompts(root: string, kind: WorkspaceKind): PromptsConfigState {
+  return parsePromptsFile(bookPromptsPath(root), promptKeysFor(kind));
+}
+
 /**
  * 写侧归一：`trim` 后为空 / 与内置逐字相同 → 丢弃该键（= 恢复默认）。
  * 超限抛错（错误码由路由层转 400；这里防「绕过路由直接调」）。
+ * 只处理本书适用的键——越界键由路由层 400 拦截，这里再丢一次是防御。
  */
-export function normalizePrompts(input: PromptsConfigInput): PromptsConfigInput {
+export function normalizePrompts(input: PromptsConfigInput, keys: readonly PromptKey[]): PromptsConfigInput {
   const prompts: PromptOverrides = {};
-  for (const key of PROMPT_KEYS) {
+  for (const key of keys) {
     const value = input.prompts[key]?.trim();
     if (value === undefined || value === "") continue;
     if (value.length > MAX_PROMPT_OVERRIDE_CHARS) {
@@ -124,19 +140,31 @@ export function normalizePrompts(input: PromptsConfigInput): PromptsConfigInput 
 
 /**
  * 整份写入（不是合并：请求里没有的键 = 恢复默认）并回读落盘结果。
- * 与 `pi.json` 的「读整份只改本键」不同——`prompts.json` 是本仓自有 schema，没有他方写入者，
- * 未知键在写侧丢弃（见 `20-context.md` §1.1）。
+ * **归一后没有任何覆盖 → 删除文件**（`missing`）：文件是我们自己的产物，没有覆盖就没有它。
  */
-export function writePromptsConfig(input: PromptsConfigInput, path: string = promptsConfigPath()): PromptsConfigState {
-  const normalized = normalizePrompts(input);
+export function writeBookPrompts(
+  root: string,
+  input: PromptsConfigInput,
+  kind: WorkspaceKind,
+): PromptsConfigState {
+  const keys = promptKeysFor(kind);
+  const normalized = normalizePrompts(input, keys);
+  const path = bookPromptsPath(root);
+  if (Object.keys(normalized.prompts).length === 0) {
+    try {
+      unlinkSync(path);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+    return ignoredState("missing");
+  }
   const payload = { version: PROMPTS_FILE_VERSION, enabled: normalized.enabled, prompts: normalized.prompts };
-  mkdirSync(dirname(path), { recursive: true });
   writeJsonAtomic(path, payload);
-  return readPromptsConfig(path);
+  return parsePromptsFile(path, keys);
 }
 
 /** 装配用覆盖：`enabled = false` 或整份无效 → 空覆盖（全用内置） */
-export function readPromptOverrides(path: string = promptsConfigPath()): PromptOverrides {
-  const state = readPromptsConfig(path);
+export function readBookPromptOverrides(root: string, kind: WorkspaceKind): PromptOverrides {
+  const state = readBookPrompts(root, kind);
   return state.enabled ? state.prompts : {};
 }

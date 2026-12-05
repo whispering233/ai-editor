@@ -42,6 +42,7 @@ import {
 import { originCheckMiddleware } from "./origin-check.js";
 import { projectRoutes } from "./routes/project.js";
 import { setProjectRoot } from "./workspace.js";
+import { beginActiveChat } from "./chat-runtime.js";
 import { BACKUPS_DIR_NAME, createBackupZip, ensureParseableBackup, isAllowedBackupEntry, listBackups, maybeAutoBackup, pruneBackups, renameBackup, validateBackupPackage, writeBackup, writeProjectFilesFromBackup, writeRawBackupFile } from "./backup.js";
 import { unzipSync } from "fflate";
 
@@ -1662,6 +1663,107 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
 
     expect(res.status).toBe(200);
     expect(readAgentsFile(dir)).toBeNull();
+  });
+});
+
+// ============ 书级提示词随包搬运（prompts.json 存在才打包；恢复严格镜像） ============
+
+describe("书级提示词随包搬运（prompts.json）", () => {
+  const PROMPTS = "prompts.json";
+
+  it("createBackupZip：存在 → 条目含提示词内容；不存在 → 不含该条目", async () => {
+    const dir = makeTmpDir();
+    initProjectDir(dir, makeConfig("proj-prompts-pack", "提示词打包"));
+    await openProject(dir);
+    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+
+    expect(Object.keys(unzipSync(createBackupZip(project)))).not.toContain(PROMPTS);
+
+    writeFileSync(join(dir, PROMPTS), JSON.stringify({ version: 1, enabled: true, prompts: { novel: "书级覆盖" } }));
+    const entries = unzipSync(createBackupZip(project));
+    expect(Object.keys(entries).sort()).toEqual(
+      [DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, PROMPTS].sort(),
+    );
+    expect(new TextDecoder().decode(entries[PROMPTS])).toContain("书级覆盖");
+  });
+
+  it("白名单：prompts.json 放行，变体与大小写差异拒绝", () => {
+    expect(isAllowedBackupEntry(PROMPTS)).toBe(true);
+    expect(isAllowedBackupEntry("prompts.json.bak")).toBe(false);
+    expect(isAllowedBackupEntry("Prompts.json")).toBe(false);
+  });
+
+  it("validateBackupPackage：带 prompts.json 的包有效（不报未知条目）", () => {
+    const dir = makeTmpDir();
+    initProjectDir(dir, makeConfig("proj-prompts-valid", "带提示词包"));
+    const zip = zipSync({
+      [PROJECT_FILE_NAME]: readFileSync(join(dir, PROJECT_FILE_NAME)),
+      [OUTLINE_FILE_NAME]: readFileSync(join(dir, OUTLINE_FILE_NAME)),
+      [DATA_DB_FILE_NAME]: readFileSync(join(dir, DATA_DB_FILE_NAME)),
+      [PROMPTS]: new TextEncoder().encode(JSON.stringify({ prompts: { novel: "x" } })),
+    });
+    expect(validateBackupPackage(zip).kind).toBe("novel");
+  });
+
+  it("restore：包内有 → 覆盖本机；包内无 → 删除本机（严格镜像）", async () => {
+    const src = makeTmpDir();
+    initProjectDir(src, makeConfig("proj-prompts-mirror", "源"));
+    writeFileSync(join(src, PROMPTS), JSON.stringify({ version: 1, enabled: true, prompts: { novel: "包内提示词" } }));
+    const dst = makeTmpDir();
+    initProjectDir(dst, makeConfig("proj-prompts-mirror", "目标"));
+    writeFileSync(join(dst, PROMPTS), JSON.stringify({ version: 1, enabled: true, prompts: { novel: "本机旧" } }));
+    const app = await openProject(dst);
+
+    const withPrompts = fakeBackupName(21);
+    mkdirSync(join(dst, BACKUPS_DIR_NAME), { recursive: true });
+    writeFileSync(
+      join(dst, BACKUPS_DIR_NAME, withPrompts),
+      zipSync({
+        [PROJECT_FILE_NAME]: readFileSync(join(src, PROJECT_FILE_NAME)),
+        [OUTLINE_FILE_NAME]: readFileSync(join(src, OUTLINE_FILE_NAME)),
+        [DATA_DB_FILE_NAME]: readFileSync(join(src, DATA_DB_FILE_NAME)),
+        [PROMPTS]: readFileSync(join(src, PROMPTS)),
+      }),
+    );
+    const restored = await app.request("/api/v1/project/backup/restore", {
+      method: "POST",
+      headers: HOST_HEADERS,
+      body: JSON.stringify({ fileName: withPrompts }),
+    });
+    expect(restored.status).toBe(200);
+    expect(JSON.parse(readFileSync(join(dst, PROMPTS), "utf8")).prompts).toEqual({ novel: "包内提示词" });
+
+    const noPrompts = fakeBackupName(22);
+    writeFileSync(join(dst, BACKUPS_DIR_NAME, noPrompts), bookZipBytes(dst));
+    const restoredOld = await app.request("/api/v1/project/backup/restore", {
+      method: "POST",
+      headers: HOST_HEADERS,
+      body: JSON.stringify({ fileName: noPrompts }),
+    });
+    expect(restoredOld.status).toBe(200);
+    expect(existsSync(join(dst, PROMPTS))).toBe(false);
+  });
+
+  it("有在途对话 → 409 CHAT_BUSY（覆盖会消费运行时，不许静默掐断一轮回复）", async () => {
+    const dir = makeTmpDir();
+    initProjectDir(dir, makeConfig("proj-prompts-busy", "在途恢复"));
+    const app = await openProject(dir);
+    const fileName = fakeBackupName(23);
+    mkdirSync(join(dir, BACKUPS_DIR_NAME), { recursive: true });
+    writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir));
+
+    const chat = beginActiveChat(dir);
+    try {
+      const res = await app.request("/api/v1/project/backup/restore", {
+        method: "POST",
+        headers: HOST_HEADERS,
+        body: JSON.stringify({ fileName }),
+      });
+      expect(res.status).toBe(409);
+      expect((await res.json()).error.code).toBe("CHAT_BUSY");
+    } finally {
+      chat.release();
+    }
   });
 });
 

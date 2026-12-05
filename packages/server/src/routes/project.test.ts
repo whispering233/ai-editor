@@ -39,6 +39,9 @@ import {
 import { originCheckMiddleware } from "../origin-check.js";
 import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
+import { beginActiveChat } from "../chat-runtime.js";
+import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
+import { AUTHOR_IDS, MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
 
 // 卡 7：自动推送的两条**事件路径**在路由层被 fire-and-forget 接线（服务层语义见 `cloud/auto-push.test.ts`）。
 // 这里 mock 三个出口，只断言「被调用」与「reject 不影响响应」；常量与其余导出保持真实实现。
@@ -53,6 +56,7 @@ import {
 } from "../cloud/auto-push.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" }; // 来源校验 host 白名单
+const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
 const T0 = "2026-08-01T10:00:00Z";
 
 let tmpRoot: string;
@@ -1436,6 +1440,169 @@ describe("GET/PUT /project/agents", () => {
       body: JSON.stringify({ content: "x" }),
     });
     expect(res.status).toBe(409);
+  });
+});
+
+// ============ GET/PUT /project/prompts（书级内核提示词覆盖，2026-12） ============
+
+describe("GET/PUT /project/prompts", () => {
+  /** 打开新项目（小说 / 练习）并返回 app */
+  async function openProject(dir: string, kind: "novel" | "practice" = "novel"): Promise<Hono> {
+    const config =
+      kind === "practice"
+        ? { ...makeConfig("proj-prompts-practice", "练习提示词"), kind, author_id: AUTHOR_IDS[0]! }
+        : makeConfig("proj-prompts", "提示词项目");
+    initProjectDir(dir, config);
+    const app = buildApp();
+    const res = await app.request("/api/v1/project/open", {
+      method: "POST",
+      headers: HOST_HEADERS,
+      body: JSON.stringify({ path: dir }),
+    });
+    expect(res.status).toBe(200);
+    return app;
+  }
+
+  it("无当前项目 → GET/PUT 都 409 NO_PROJECT_OPEN（提示词属于书）", async () => {
+    const get = await buildApp().request("/api/v1/project/prompts", { headers: HOST_HEADERS });
+    expect(get.status).toBe(409);
+    expect((await get.json()).error.code).toBe("NO_PROJECT_OPEN");
+    const put = await buildApp().request("/api/v1/project/prompts", {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: true, prompts: { novel: "x" } }),
+    });
+    expect(put.status).toBe(409);
+  });
+
+  it("小说书：文件缺失 → missing + 三份适用键 + 四份内置原文 + 上限下发", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+    const res = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    const data = (await res.json()).data;
+    expect(data.fileStatus).toBe("missing");
+    expect(data.enabled).toBe(true);
+    expect(data.prompts).toEqual({});
+    expect(data.keys).toEqual(["novel", "deduction", "completion"]);
+    expect(Object.keys(data.builtin).sort()).toEqual(["completion", "deduction", "novel", "practice"]);
+    expect(data.builtin.novel).toBe(BUILTIN_PROMPTS.novel);
+    expect(data.maxChars).toBe(MAX_PROMPT_OVERRIDE_CHARS);
+  });
+
+  it("写入即落盘（version + enabled + prompts），响应回读归一后的覆盖项", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+    const put = await app.request("/api/v1/project/prompts", {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: true, prompts: { novel: "  自定义小说  " } }),
+    });
+    expect(put.status).toBe(200);
+    expect((await put.json()).data.prompts).toEqual({ novel: "自定义小说" });
+    expect(JSON.parse(readFileSync(join(dir, "prompts.json"), "utf8"))).toEqual({
+      version: 1,
+      enabled: true,
+      prompts: { novel: "自定义小说" },
+    });
+    const get = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
+    expect((await get.json()).data.prompts).toEqual({ novel: "自定义小说" });
+  });
+
+  it("归一后一份覆盖也不剩 → 删掉文件（fileStatus 回 missing）", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+    await app.request("/api/v1/project/prompts", {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: true, prompts: { novel: "先写一份" } }),
+    });
+    expect(existsSync(join(dir, "prompts.json"))).toBe(true);
+    const put = await app.request("/api/v1/project/prompts", {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: true, prompts: { novel: `  ${BUILTIN_PROMPTS.novel}  ` } }),
+    });
+    expect(put.status).toBe(200);
+    expect((await put.json()).data.fileStatus).toBe("missing");
+    expect(existsSync(join(dir, "prompts.json"))).toBe(false);
+  });
+
+  it("越界键（小说书写 practice）→ 400 且不落盘；练习书反向同理，且 keys 只有一份", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+    const stray = await app.request("/api/v1/project/prompts", {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: true, prompts: { practice: "越界" } }),
+    });
+    expect(stray.status).toBe(400);
+    expect((await stray.json()).error.code).toBe("VALIDATION_ERROR");
+    expect(existsSync(join(dir, "prompts.json"))).toBe(false);
+
+    const practiceDir = makeTmpDir();
+    const practiceApp = await openProject(practiceDir, "practice");
+    const getPractice = await practiceApp.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
+    expect((await getPractice.json()).data.keys).toEqual(["practice"]);
+    const practiceStray = await practiceApp.request("/api/v1/project/prompts", {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: true, prompts: { novel: "越界" } }),
+    });
+    expect(practiceStray.status).toBe(400);
+  });
+
+  it("超限 / 未知键 → 400 VALIDATION_ERROR，且不落盘", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+    const over = await app.request("/api/v1/project/prompts", {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: true, prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS + 1) } }),
+    });
+    expect(over.status).toBe(400);
+    const unknown = await app.request("/api/v1/project/prompts", {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: true, prompts: { novel: "x", nope: "y" } }),
+    });
+    expect(unknown.status).toBe(400);
+    expect(existsSync(join(dir, "prompts.json"))).toBe(false);
+  });
+
+  it("坏文件 → GET 报 invalid（整份忽略，不影响开书），保存即整份覆写修复", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+    writeFileSync(join(dir, "prompts.json"), "{ 不是 JSON", "utf8");
+    const broken = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
+    const brokenData = (await broken.json()).data;
+    expect(brokenData.fileStatus).toBe("invalid");
+    expect(brokenData.error).toBeTruthy();
+    expect(brokenData.prompts).toEqual({});
+    const fixed = await app.request("/api/v1/project/prompts", {
+      method: "PUT",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ enabled: true, prompts: { deduction: "修好了" } }),
+    });
+    expect((await fixed.json()).data.fileStatus).toBe("ok");
+  });
+
+  it("有在途对话 → 409 CHAT_BUSY（释放运行时会中止在途流）", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+    const chat = beginActiveChat(dir);
+    try {
+      const res = await app.request("/api/v1/project/prompts", {
+        method: "PUT",
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ enabled: true, prompts: { novel: "不该写进去" } }),
+      });
+      expect(res.status).toBe(409);
+      expect((await res.json()).error.code).toBe("CHAT_BUSY");
+      expect(existsSync(join(dir, "prompts.json"))).toBe(false);
+    } finally {
+      chat.release();
+    }
   });
 });
 

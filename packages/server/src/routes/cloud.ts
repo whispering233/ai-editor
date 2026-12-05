@@ -39,6 +39,7 @@ import {
   writeCloudConfig,
 } from "../cloud/state.js";
 import { startAutoBackup, validateBackupPackage, writeProjectFilesFromBackup, writeRawBackupFile } from "../backup.js";
+import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";
 import { cloudFileSet, computeCloudSync, findExistingCloudDir, pullBackup, pushBackup, toCloudBackups } from "../cloud/sync.js";
 import { CLOUD_WORK_DIR, createWebdavClient, type DavEntry } from "../cloud/webdav.js";
 import { findBookDirById, getProjectRoot, isBookNameValid, requireProjectRoot, uniqueBookDir } from "../workspace.js";
@@ -134,9 +135,15 @@ cloudRoutes.post("/pull", async (c) => {
   const project = requireCurrentProject(); // 409 NO_PROJECT_OPEN
   // 空 body = {}（schema 字段全可选：不带 body 也成功）→ 否则 ZodError → 400 VALIDATION_ERROR
   const data = await parseJsonBody(c, cloudPullReqSchema, { emptyAs: "object" });
+  // 在途对话 → 409：覆盖会释放运行时（中止在途流），先拦一次
+  if (hasActiveStream(project.root)) {
+    throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再从云端拉取");
+  }
   const result = await pullBackup(project, {
     ...(data.file_name !== undefined ? { fileName: data.file_name } : {}),
   });
+  // 覆盖成功后释放运行时：否则复用中的旧提示词 / 旧项目规则会继续生效（20-context.md §1.1）
+  disposeProjectRuntime();
   return c.json(ok(result));
 });
 

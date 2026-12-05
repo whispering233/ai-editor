@@ -83,11 +83,11 @@ import {
 } from "../project-context.js";
 import { originCheckMiddleware } from "../origin-check.js";
 import { createChatRoutes } from "./chat.js";
-import { settingsRoutes } from "./settings.js";
+import { projectRoutes } from "./project.js";
 import { buildFocusText, FOCUS_CHAPTER_EXCERPT_CHARS } from "../chat-context.js";
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";
-import { readPromptOverrides } from "../prompts-config.js";
+import { readBookPromptOverrides } from "../prompts-config.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" };
 
@@ -201,13 +201,13 @@ async function createFauxEnv(options: { tokensPerSecond?: number } = {}): Promis
 
   const requests: TranscriptContext[] = [];
   // 与生产 defaultRuntimeFactory 同款：项目 sessions/ + 真实 SessionManager（续聊打开既有文件）
-  // + **内核提示词覆盖**（每次装配读一次；HOME 已沙箱化 ⇒ 未写文件时 = 全内置）
+  // + **书级内核提示词覆盖**（每次装配读一次；工作区里没写文件时 = 全内置）
   const factory: RuntimeFactory = ({ target, sessionFile }) =>
     createProjectRuntime({
       projectRoot: target.root,
       kind: target.kind,
       toolContext: { db: target.db, outlineDir: target.root, projectId: target.projectId },
-      promptOverrides: readPromptOverrides(),
+      promptOverrides: readBookPromptOverrides(target.root, target.kind),
       modelRuntime,
       model,
       sessionManager: openProjectSessionManager(target.root, sessionFile),
@@ -2144,7 +2144,7 @@ describe("内核提示词覆盖", () => {
     app.onError(errorHandler());
     app.use("*", originCheckMiddleware());
     app.route("/api/v1/chat", createChatRoutes({ runtimeFactory: env.factory }));
-    app.route("/api/v1/settings", settingsRoutes);
+    app.route("/api/v1/project", projectRoutes);
 
     scripted(env, [() => fauxAssistantMessage("第一轮")]);
     const first = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "第一轮" })));
@@ -2155,7 +2155,7 @@ describe("内核提示词覆盖", () => {
     expect(builtinPrompt).not.toContain("OVERRIDE_PROMPT_TOKEN");
 
     // 覆盖经**端点**写入（无在途对话 ⇒ 200；写后释放运行时）
-    const put = await app.request("/api/v1/settings/prompts", {
+    const put = await app.request("/api/v1/project/prompts", {
       method: "PUT",
       headers: { ...HOST_HEADERS, "content-type": "application/json" },
       body: JSON.stringify({ enabled: true, prompts: { novel: "OVERRIDE_PROMPT_TOKEN 自定义小说提示词" } }),

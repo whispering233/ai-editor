@@ -29,7 +29,6 @@ import { Unzip, UnzipInflate, zipSync } from "fflate";
 import { BACKUP_FREQUENCIES, DEFAULT_BACKUP_FREQUENCY_MINUTES, formatBackupFileName, MAX_BACKUPS_PER_PROJECT, MAX_BACKUP_NAME_LENGTH, parseBackupFileName, resolveWorkspaceKind, sanitizeBackupName, toBackupEntry, WORKSPACE_KIND_LABELS, type BackupEntry, type BackupKind, type BackupStats, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { PROJECT_EXPORT_FILE_NAMES, PROJECT_EXPORT_OPTIONAL_FILE_NAMES } from "@whispering233/ai-editor-shared/schemas";
 import {
-  AGENTS_FILE_NAME,
   closeDatabase,
   checkpointWal,
   DATA_DB_FILE_NAME,
@@ -135,11 +134,14 @@ export function createBackupZip(project: ProjectContext): Uint8Array<ArrayBuffer
     [OUTLINE_FILE_NAME]: readFileSync(join(dir, OUTLINE_FILE_NAME)),
     [DATA_DB_FILE_NAME]: readFileSync(join(dir, DATA_DB_FILE_NAME)),
   };
- // 项目规则是可选文件：不存在（ENOENT）= 该书没有规则，不多出空条目；其余读错照旧上抛
-  try {
-    zipEntries[AGENTS_FILE_NAME] = readFileSync(join(dir, AGENTS_FILE_NAME));
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+ // 可选项目文件（项目规则 / 书级提示词）：**存在才进包**；不存在（ENOENT）= 该书没有那份文件，
+ // 不多出空条目；其余读错照旧上抛
+  for (const name of PROJECT_EXPORT_OPTIONAL_FILE_NAMES) {
+    try {
+      zipEntries[name] = readFileSync(join(dir, name));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
   }
   return zipSync(zipEntries, { level: 6 });
 }
@@ -662,7 +664,7 @@ function latestBackupTime(backupsDir: string): Date | null {
  * 容差口径见 `hasChangesSince`（只给 `data.db` / `-wal`）。
  */
 export function hasFileChangesSince(project: ProjectContext, since: Date): boolean {
-  return hasChangesSince(project, since, { extraFiles: [AGENTS_FILE_NAME] });
+  return hasChangesSince(project, since, { extraFiles: PROJECT_EXPORT_OPTIONAL_FILE_NAMES });
 }
 
 /**
@@ -859,7 +861,7 @@ export function writeProjectFilesFromBackup(
 ): void {
  // 替换顺序：JSON 两文件在前，data.db 最后——db 替换失败时其余已替换
  // （校验已通过，文件内容本身有效，部分替换可经重新恢复修复）；replaced 清单供失败日志使用（P1-2）
-  const targetNames = [PROJECT_FILE_NAME, OUTLINE_FILE_NAME, DATA_DB_FILE_NAME, AGENTS_FILE_NAME];
+  const targetNames = [...PROJECT_EXPORT_FILE_NAMES, ...PROJECT_EXPORT_OPTIONAL_FILE_NAMES];
   const replaced: string[] = [];
   try {
     const parsedProject = JSON.parse(new TextDecoder().decode(entries[PROJECT_FILE_NAME])) as Record<string, unknown>;
@@ -875,18 +877,20 @@ export function writeProjectFilesFromBackup(
     replaced.push(OUTLINE_FILE_NAME);
     writeFileAtomic(join(dir, DATA_DB_FILE_NAME), entries[DATA_DB_FILE_NAME]);
     replaced.push(DATA_DB_FILE_NAME);
- // 项目规则严格镜像（放在三文件之后：它是最容易因权限/占位失败的一步，放最后让三文件先落定）
-    const agents = entries[AGENTS_FILE_NAME];
-    if (agents !== undefined) {
-      writeFileAtomic(join(dir, AGENTS_FILE_NAME), agents);
-    } else {
-      try {
-        unlinkSync(join(dir, AGENTS_FILE_NAME));
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+ // 可选项目文件严格镜像（放在三文件之后：它们是最容易因权限/占位失败的一步，放最后让三文件先落定）
+    for (const name of PROJECT_EXPORT_OPTIONAL_FILE_NAMES) {
+      const bytes = entries[name];
+      if (bytes !== undefined) {
+        writeFileAtomic(join(dir, name), bytes);
+      } else {
+        try {
+          unlinkSync(join(dir, name));
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        }
       }
+      replaced.push(name);
     }
-    replaced.push(AGENTS_FILE_NAME);
   } catch (err) {
  // P1-2：失败路径日志（对齐「记日志暴露部分替换」承诺）——已替换/未替换文件清单 + 覆盖前快照名
     const notReplaced = targetNames.filter((n) => !replaced.includes(n));

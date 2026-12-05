@@ -9,8 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@ant-design/x-markdown", () => ({
   default: ({ children }: { children?: string }) => children ?? null,
 }));
-import { PROMPT_KEYS, type PromptKey } from "@whispering233/ai-editor-shared";
-import type { SettingsPromptsPayload } from "../../lib/api";
+import type { PromptKey } from "@whispering233/ai-editor-shared";
+import type { ProjectPromptsPayload } from "../../lib/api";
 import { PromptOverrideView, sourceLabel, type KeyDraft } from "./prompt-override-card";
 
 const BUILTIN = {
@@ -20,10 +20,13 @@ const BUILTIN = {
   completion: "内置补全提示词",
 };
 
-const DATA: SettingsPromptsPayload = {
+const KEYS: PromptKey[] = ["novel", "deduction", "completion"];
+
+const DATA: ProjectPromptsPayload = {
   enabled: true,
   fileStatus: "ok",
   maxChars: 8000,
+  keys: KEYS,
   builtin: BUILTIN,
   prompts: {},
 };
@@ -37,13 +40,13 @@ interface ViewOptions {
   restoreDisabled?: boolean;
   view?: "rendered" | "raw";
   diffOpen?: boolean;
-  overrides?: Partial<SettingsPromptsPayload>;
+  overrides?: Partial<ProjectPromptsPayload>;
 }
 
 /** 渲染视图（SSR 在相邻文本节点间插 `<!-- -->`，断言前归一掉） */
 function render(options: ViewOptions = {}): string {
-  const data: SettingsPromptsPayload = { ...DATA, ...options.overrides };
-  const overrideCount = PROMPT_KEYS.filter((key) => data.prompts[key] !== undefined).length;
+  const data: ProjectPromptsPayload = { ...DATA, ...options.overrides };
+  const overrideCount = data.keys.filter((key) => data.prompts[key] !== undefined).length;
   return renderToString(
     <PromptOverrideView
       data={data}
@@ -203,6 +206,19 @@ describe("PromptOverrideView · 编辑态与校验", () => {
 });
 
 describe("sourceLabel（来源徽标单源）", () => {
+  it("键集由服务端下发：练习书只渲染「练习」一份（小说/推演/补全不出现）", () => {
+    const html = render({ overrides: { keys: ["practice"] }, active: "practice" });
+    expect(html).toContain("练习");
+    expect(html).not.toContain("剧情推演");
+    expect(html).not.toContain("行内补全");
+  });
+
+  it("零覆盖时开关禁用（没有可停用的内容），文案是「启用本书自定义提示词」", () => {
+    const html = render();
+    expect(html).toContain("启用本书自定义提示词");
+    expect(html).toContain("ant-switch-disabled");
+  });
+
   it("无覆盖一律「内置」；有覆盖按开关分「自定义 / 已停用」", () => {
     expect(sourceLabel(undefined, true)).toBe("内置");
     expect(sourceLabel(undefined, false)).toBe("内置"); // 没覆盖时开关无意义，不谎报「已停用」

@@ -424,7 +424,7 @@ describe("自动推送：开关与三条触发路径", () => {
     expect(putCount()).toBeGreaterThan(before); // 真的推了
   });
 
-describe("hasFileChangesSince：唯一一把尺子（三文件 + data.db-wal + AGENTS.md，排除 sessions/）", () => {
+describe("hasFileChangesSince：唯一一把尺子（三文件 + data.db-wal + 可选项目文件，排除 sessions/）", () => {
   it("只动 sessions/ → **不算**变更（会话是纯本地目录，不进包）", () => {
     const base = makeBackupAndBaseline();
     writeAfter(join("sessions", "s2.jsonl"), base);
@@ -447,6 +447,19 @@ describe("hasFileChangesSince：唯一一把尺子（三文件 + data.db-wal + A
   });
 
   it("AGENTS.md 缺失（从未有规则）→ 不算变更（不能每 tick 都备份/推送）", () => {
+    const base = makeBackupAndBaseline();
+
+    expect(hasFileChangesSince(project, new Date(base))).toBe(false);
+  });
+
+  it("动 prompts.json（书级提示词）→ 算变更（改提示词等同写正文）", () => {
+    const base = makeBackupAndBaseline();
+    writeAfter("prompts.json", base);
+
+    expect(hasFileChangesSince(project, new Date(base))).toBe(true);
+  });
+
+  it("prompts.json 缺失 → 不算变更", () => {
     const base = makeBackupAndBaseline();
 
     expect(hasFileChangesSince(project, new Date(base))).toBe(false);
