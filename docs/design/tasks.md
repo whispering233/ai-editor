@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 参考资料元信息判脏与守卫
-- **目标**：参考资料详情改名称 / 分类 / 标签 / URL 时页头转「编辑中…」（不再显示「已保存」），离开页面先确认；正文自动保存不受影响。
-- **改动范围**：`packages/client/src/lib/reference.ts`（新增判脏纯函数）、`packages/client/src/pages/ReferenceDetail.tsx`、对应测试；不改 `EditorToolbar` / `ToolbarSave`（工具条保存仍恒可点）。
-- **依赖**：无
-- **验收**：
-  1. 纯函数用例：`url` 两侧 `trim`、`tags` 两侧走 `parseTagsInput(tagsToInput(...))`、`type` 用 `?? DEFAULT_REFERENCE_TYPE`；存量带尾随空格 / 重复标签的详情进页不判脏。
-  2. `pnpm --filter @whispering233/ai-editor-client test` 全绿；源码断言 `ReferenceDetail.tsx` 含 `useUnsavedGuard(metadataDirty`（或等价接线）。
-  3. 浏览器：改分类 → 页头「编辑中…」→ 点左栏离开 → 弹确认；取消后仍在本页且改动还在。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` §Components `save-status`「保存按钮的脏门禁」；`AGENTS.md`「离开守卫」。
-
 ### T04 设置备份子导航过守卫
 - **目标**：设置页「备份」在两个子项间切换时，若当前面板有未保存草稿先确认；点已选中项不弹；跨页意图（`pendingSettingsPane`）仍直接切。
 - **改动范围**：`packages/client/src/components/settings/backup-section.tsx`、`packages/client/src/components/settings/settings-leave-guard.test.ts`；不改 `cloud-backup-panel.tsx`。

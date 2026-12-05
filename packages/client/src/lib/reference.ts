@@ -4,7 +4,8 @@
 import type { DocumentImportPlan } from "./document-io";
 import { planDocumentImport } from "./document-io";
 import { parseReferenceFrontmatter } from "./reference-frontmatter";
-import { parseTagsInput } from "./timeline";
+import { parseTagsInput, tagsToInput } from "./timeline";
+import { DEFAULT_REFERENCE_TYPE } from "@whispering233/ai-editor-shared";
 
 /**
  * 参考资料分类中文名映射（**仅存量回显**——`material` 等旧枚举值回显中文名，非可选建议；
@@ -51,6 +52,48 @@ export function referenceSaveData(
     ...(tags.length === 0 ? {} : { tags }),
     ...(content === "" ? {} : { content }),
   };
+}
+
+/** 参考资料元信息判脏的基线（`detail` 只需要 name + data 两字段，纯函数不依赖 API 类型） */
+export interface ReferenceMetadataBaseline {
+  name: string;
+  data: Record<string, unknown> | undefined | null;
+}
+
+/** 参考资料元信息判脏的表单值（与 `ReferenceDetail` 的 EditForm 同形） */
+export interface ReferenceMetadataForm {
+  name: string;
+  type: string;
+  tagsInput: string;
+  url: string;
+}
+
+/**
+ * 参考资料元信息（名称 / 分类 / 标签 / URL）是否有未提交改动。
+ *
+ * **两侧都按提交口径归一**（少归一＝一进页就报脏）：
+ * - `url`：两侧 `trim`（表单初值是原值，提交侧 trim）；
+ * - `tags`：基线走 `parseTagsInput(tagsToInput(data.tags))`，与表单同一条 trim + 去重管道；
+ * - `type`：基线缺失回落 `DEFAULT_REFERENCE_TYPE`（不是空串）。
+ *
+ * 正文（`content`）不在判据内——它由块编辑器的自动保存负责，本函数只服务状态行与离开守卫。
+ */
+export function referenceMetadataDirty(
+  detail: ReferenceMetadataBaseline,
+  form: ReferenceMetadataForm,
+): boolean {
+  const data = detail.data ?? {};
+  const originalType = typeof data.type === "string" ? data.type : DEFAULT_REFERENCE_TYPE;
+  const originalUrl = typeof data.url === "string" ? data.url.trim() : "";
+  const originalTags = parseTagsInput(tagsToInput(data.tags));
+  const formTags = parseTagsInput(form.tagsInput);
+  return (
+    form.name.trim() !== detail.name ||
+    form.type !== originalType ||
+    form.url.trim() !== originalUrl ||
+    formTags.length !== originalTags.length ||
+    formTags.some((tag, i) => tag !== originalTags[i])
+  );
 }
 
 /** 「导入 md 新建」判定结果（列表页按 action 分派：直接建条目 / 先弹有损确认 / 报可见错误） */

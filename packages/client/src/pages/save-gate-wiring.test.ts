@@ -39,3 +39,12 @@ describe("详情保存按钮的脏门禁（源码扫描）", () => {
     expect(code("pages/ReferenceDetail.tsx")).not.toContain("disabled={!metadataDirty");
   });
 });
+
+describe("参考资料元信息的判脏与守卫（源码扫描）", () => {
+  it("状态行读 metadataDirty，且元信息脏时注册离开守卫", () => {
+    const source = code("pages/ReferenceDetail.tsx");
+    expect(source).toContain("referenceMetadataDirty(detail, form)");
+    expect(source).toContain("useUnsavedGuard(metadataDirty");
+    expect(source).toContain("state={displayedSaveState}");
+  });
+});

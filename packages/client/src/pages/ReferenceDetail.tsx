@@ -33,6 +33,7 @@ import {
 import { applyTagSuggestion, suggestTags, tagsToInput } from "../lib/timeline";
 import { navigate } from "../hooks/use-route";
 import { useSaveShortcut } from "../lib/save-shortcut";
+import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
 import { useUiStore } from "../stores/ui";
 import { cn } from "../lib/utils";
 import { skeletonClass } from "../lib/styles";
@@ -58,7 +59,7 @@ import {
   planDocumentImport,
   readTextFile,
 } from "../lib/document-io";
-import { referenceSaveData, referenceSource, referenceTypeLabel } from "../lib/reference";
+import { referenceMetadataDirty, referenceSaveData, referenceSource, referenceTypeLabel } from "../lib/reference";
 import { FieldError } from "@/components/ui/field-error";
 import { SaveError } from "@/components/ui/save-error";
 
@@ -228,6 +229,23 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
   /** 详情元信息（来源列 / 页头展示）：只认 url */
   const source = referenceSource(detail?.data as Record<string, unknown> | undefined);
 
+  /** 元信息未提交判定（与保存提交面同一口径；正文不在内）——状态行与离开守卫共读 */
+  const metadataDirty =
+    !draft && detail !== null && referenceMetadataDirty(detail, form);
+
+  /** 保存态：元信息脏优先于正文的 saved（否则页头会在元信息未提交时谎报「已保存」） */
+  const displayedSaveState = saving ? "saving" : metadataDirty ? "pending" : saveState;
+
+  /** 离开守卫：只有元信息脏才拦（正文由自动保存 + 切路由 flush 兜底；新建态不拦） */
+  async function confirmDiscardMetadata(): Promise<boolean> {
+    if (!metadataDirty) return true;
+    return useUiStore.getState().confirm({
+      title: "放弃未保存的修改？",
+      description: "当前参考资料的元信息修改尚未保存，离开后将丢失",
+    });
+  }
+  useUnsavedGuard(metadataDirty, confirmDiscardMetadata);
+
   /** 保存成功后刷新详情元信息（名称/更新时间）；**不碰正文与编辑器**——正文真相 = 本页编辑器内容 */
   async function refreshDetail(): Promise<void> {
     if (id === undefined) return;
@@ -250,6 +268,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
     setNameError(null);
     try {
       await updateEntity("reference", detail.id, { name });
+      setDetail((d) => (d ? { ...d, name } : d)); // 基线前移：刷新回来之前不闪一下「编辑中…」
       useUiStore.getState().showToast("已保存", "success", "save");
       setTitleEditing(false);
       void refreshDetail();
@@ -282,6 +301,10 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
         navigate(`#/references/${res.id}`);
       } else if (detail !== null) {
         await updateEntity("reference", detail.id, { name, data });
+        // 基线前移：服务端是 data 浅合并，本地同样合并（清空字段不发 = 保持，与提交面一致）
+        setDetail((prev) =>
+          prev ? { ...prev, name, data: { ...prev.data, ...data } } : prev,
+        );
         autosave.reset(); // 手动保存已含最新正文：丢弃待存内容（不重复 PUT、不让旧内容回写）
         setSaveError(null);
         setSaveState("saved");
@@ -522,7 +545,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
                 <span>更新 {formatTime(detail.updatedAt)}</span>
               </>
             )}
-            <SaveStatus state={saveState} savedAt={savedAt} />
+            <SaveStatus state={displayedSaveState} savedAt={savedAt} />
           </div>
         }
       />

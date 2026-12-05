@@ -2,7 +2,13 @@
 // 页面组件不参与单测（仓内无 jsdom），故这里覆盖页面里**会出错但看不见**的分支：
 // 只认 url 的来源列、空 content 不可发送（服务端 400）、导入有损必须走确认分支。
 import { describe, expect, it, vi } from "vitest";
-import { planReferenceImport, referenceSaveData, referenceSource, referenceTypeLabel } from "./reference";
+import {
+  planReferenceImport,
+  referenceMetadataDirty,
+  referenceSaveData,
+  referenceSource,
+  referenceTypeLabel,
+} from "./reference";
 
 describe("referenceTypeLabel（分类展示文案：列表列与详情页头共用）", () => {
   it("存量枚举回显中文名（分类徽标与筛选下拉同源）", () => {
@@ -13,6 +19,36 @@ describe("referenceTypeLabel（分类展示文案：列表列与详情页头共�
   it("自定义分类原样返回；空串仍是空串（调用点据此不渲染空徽标）", () => {
     expect(referenceTypeLabel("人物设定考据")).toBe("人物设定考据");
     expect(referenceTypeLabel("")).toBe("");
+  });
+});
+
+describe("referenceMetadataDirty（元信息判脏：两侧归一）", () => {
+  const detail = {
+    name: "笔记",
+    data: { type: "material", url: " https://a.test ", tags: ["a", "a", "b"] },
+  };
+  const form = { name: " 笔记 ", type: "material", tagsInput: "a，b", url: "https://a.test" };
+
+  it("存量尾随空格 / 重复标签 / 全角逗号 → 不脏", () => {
+    expect(referenceMetadataDirty(detail, form)).toBe(false);
+  });
+
+  it("type 缺键 → 与缺省分类等价（不是空串）", () => {
+    expect(
+      referenceMetadataDirty(
+        { name: "x", data: {} },
+        { name: "x", type: "material", tagsInput: "", url: "" },
+      ),
+    ).toBe(false);
+  });
+
+  it.each<[string, typeof form]>([
+    ["名称", { ...form, name: "笔记 2" }],
+    ["分类", { ...form, type: "inspiration" }],
+    ["标签", { ...form, tagsInput: "a，c" }],
+    ["URL", { ...form, url: "https://b.test" }],
+  ])("改动%s → 脏", (_label, next) => {
+    expect(referenceMetadataDirty(detail, next)).toBe(true);
   });
 });
 
