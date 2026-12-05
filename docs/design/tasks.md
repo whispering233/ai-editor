@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T04 设置备份子导航过守卫
-- **目标**：设置页「备份」在两个子项间切换时，若当前面板有未保存草稿先确认；点已选中项不弹；跨页意图（`pendingSettingsPane`）仍直接切。
-- **改动范围**：`packages/client/src/components/settings/backup-section.tsx`、`packages/client/src/components/settings/settings-leave-guard.test.ts`；不改 `cloud-backup-panel.tsx`。
-- **依赖**：无
-- **验收**：
-  1. `settings-leave-guard.test.ts` 新增源码断言：`backup-section.tsx` 含 `confirmLeave(`。
-  2. 浏览器：云端备份表单填一半 → 点「自动备份」→ 弹确认；取消后仍在云端面板且输入还在；点已选中的「云端备份」不弹。
-  3. `pnpm --filter @whispering233/ai-editor-client test` 全绿。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` `backup-pane` / `settings-leave-guard`。
-
 ### T05 坏 project.json 不锁书架
 - **目标**：某个 `project.json` 损坏时，`GET /project/list` 仍 200 并列出其余工作区；根首页两分区之上显示一条可重试的提示，列出坏书目录。
 - **改动范围**：`packages/shared/src/types/api.ts`（`projectListResSchema` + 根类型）、`packages/server/src/workspace.ts`、`packages/server/src/routes/project.ts`（仅 list）、`packages/client/src/lib/api.ts`（`ProjectList` 镜像）、`packages/client/src/pages/Dashboard.tsx`（含把现有书架失败面换成 `ErrorBanner`）、`packages/server/src/routes/project.test.ts`；不含 `findBookDirById`（云端恢复面，另条已登记）。

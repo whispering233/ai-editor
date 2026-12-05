@@ -11,6 +11,7 @@ import { Menu } from "antd";
 import { AutoBackupPanel } from "./auto-backup-panel";
 import { CloudBackupPanel } from "./cloud-backup-panel";
 import { useCloudStore } from "../../stores/cloud";
+import { confirmLeave } from "../../lib/leave-guard";
 
 /** 面板键（缺省「自动备份」——数据安全的第一落点） */
 type BackupPanelKey = "auto" | "cloud";
@@ -40,7 +41,14 @@ export function BackupSection() {
         <Menu
           mode="inline"
           selectedKeys={[panel]}
-          onClick={({ key }) => setPanel(key as BackupPanelKey)}
+          onClick={({ key }) => {
+            const next = key as BackupPanelKey;
+            if (next === panel) return; // 点已选中项：不弹、不切
+            // 切走即卸载当前面板（条件渲染）⇒ 有草稿先问；程序化切换（pendingSettingsPane）不拦
+            void confirmLeave().then((ok) => {
+              if (ok) setPanel(next);
+            });
+          }}
           items={PANEL_ITEMS.map((item) => ({ key: item.key, label: item.label }))}
         />
       </div>

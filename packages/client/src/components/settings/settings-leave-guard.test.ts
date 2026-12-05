@@ -31,4 +31,10 @@ describe("设置页离开守卫", () => {
     const source = readFileSync(DIR + "config-file-editor.tsx", "utf8");
     expect(source).toContain("useRegisterDirty(Object.values(files).some(fileDirty))");
   });
+
+  it("备份三级 sub-nav 切项先过 confirmLeave（点已选中项早退）", () => {
+    const source = readFileSync(DIR + "backup-section.tsx", "utf8");
+    expect(source).toContain("if (next === panel) return;");
+    expect(source).toContain("void confirmLeave().then");
+  });
 });
