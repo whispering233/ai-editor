@@ -45,7 +45,7 @@ import type {
   ProjectDeleteRes,
   ProjectImportRes,
   ProjectLanguage,
-  ProjectListBook,
+  ProjectListRes,
   TextAnalysisReq,
   TextAnalysisRes,
   WorkspaceKind,
@@ -853,13 +853,9 @@ export function createDelta(body: CreateDeltaBody): Promise<CreateDeltaRes> {
 
 // ============ 书架（S1.5；GET /api/v1/project/list，服务端扫描 books/ 子目录） ============
 
-/** GET /api/v1/project/list 响应（books 元素类型复用 shared ProjectListBook——单一来源；
- * shared 未导出响应根类型命名，本地组合 ProjectList，字段同 projectListResSchema） */
-export interface ProjectList {
- /** 创作根（启动目录）绝对路径 */
-  rootPath: string;
-  books: ProjectListBook[];
-}
+/** GET /api/v1/project/list 响应：**直接复用 shared 的 schema 根类型**
+ *（字段增减只改 schema，不在客户端镜像一份） */
+export type ProjectList = ProjectListRes;
 
 /** 列出书架书籍（扫描 创作根/books/ 下含 project.json 的子目录） */
 export function listProjects(): Promise<ProjectList> {

@@ -11,7 +11,9 @@ import {
   resolveAuthor,
   resolveWorkspaceKind,
   WORKSPACE_KINDS,
+  type ProjectFileConfig,
   type ProjectListBook,
+  type ProjectListUnreadable,
   type WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
 import { PROJECT_FILE_NAME, readProjectFile } from "@whispering233/ai-editor-db";
@@ -97,42 +99,56 @@ function projectFileMtime(dir: string): string {
  * 扫描某工作区目录（创作根/<kind 目录>/）下含 project.json 的直接子目录。
  * 目录名一律取 shared 常量表（WORKSPACE_DIRS）；`kind` 取 file 内 kind 经 shared 兜底后的值
  * （旧文件缺 kind → novel），不取目录名——目录只决定扫描范围。
- * 损坏的 project.json 抛错向上传播，与 open 语义一致：坏数据不静默吞。
+ * 损坏的 project.json **不抛错**：该书不列出，但记入 `unreadable`（列表必须让其余书可打开；
+ * open 那条路径仍按坏数据报错）。
  *
  * 参数顺序是 `(kind, root)`（与 `workspaceDirOf(root, kind)` 相反）：调用点都写作
- * `WORKSPACE_KINDS.flatMap((kind) => listWorkspaceDir(kind, root))`，改动顺序会牵动全部调用点。
+ * `WORKSPACE_KINDS.map((kind) => listWorkspaceDir(kind, root))`，改动顺序会牵动全部调用点。
  */
-export function listWorkspaceDir(kind: WorkspaceKind, root: string): ProjectListBook[] {
+export function listWorkspaceDir(
+  kind: WorkspaceKind,
+  root: string,
+): { books: ProjectListBook[]; unreadable: ProjectListUnreadable[] } {
   const kindDir = workspaceDirOf(root, kind);
   let entries: Dirent[];
   try {
     entries = readdirSync(kindDir, { withFileTypes: true });
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { books: [], unreadable: [] };
     throw err;
   }
-  // 过滤：仅目录 + 含 project.json（readProjectFile 探测）
-  return entries
-    .filter((e) => e.isDirectory())
-    .map((e) => ({ name: e.name, dir: join(kindDir, e.name) }))
-    .map((b) => {
-      const config = readProjectFile(b.dir);
-      if (config === null) return null;
-      const kind = resolveWorkspaceKind(config.kind); // 读侧兜底：旧文件缺 kind → novel
-      return {
-        id: config.id,
-        name: b.name,
-        path: b.dir,
-        kind,
-        // authorId：有值当且仅当 kind = practice 且 author_id 命中预置作家清单（缺失 / 未知 → null；
-        // 客户端据此与预置作家清单对应，解析不到的练习行不展示）
-        authorId: kind === "practice" ? (resolveAuthor(config.author_id)?.id ?? null) : null,
-        // 时间戳是「声明可缺省、消费时必填」的字段：`validateProjectFile` 不拦缺失（避免旧文件误伤），
-        // 故这里不能直接透传——缺 `updated_at` 时回落 project.json 的 mtime，让旧 / 手改文件照常列出
-        updatedAt: config.updated_at ?? projectFileMtime(b.dir),
-      };
-    })
-    .filter((b): b is ProjectListBook => b !== null);
+  const books: ProjectListBook[] = [];
+  const unreadable: ProjectListUnreadable[] = [];
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const dir = join(kindDir, entry.name);
+    let config: ProjectFileConfig | null;
+    try {
+      config = readProjectFile(dir);
+    } catch (err) {
+      unreadable.push({
+        name: entry.name,
+        path: dir,
+        reason: err instanceof Error ? err.message : String(err),
+      });
+      continue;
+    }
+    if (config === null) continue; // 无 project.json = 不是工作区
+    const bookKind = resolveWorkspaceKind(config.kind); // 读侧兜底：旧文件缺 kind → novel
+    books.push({
+      id: config.id,
+      name: entry.name,
+      path: dir,
+      kind: bookKind,
+      // authorId：有值当且仅当 kind = practice 且 author_id 命中预置作家清单（缺失 / 未知 → null；
+      // 客户端据此与预置作家清单对应，解析不到的练习行不展示）
+      authorId: bookKind === "practice" ? (resolveAuthor(config.author_id)?.id ?? null) : null,
+      // 时间戳是「声明可缺省、消费时必填」的字段：`validateProjectFile` 不拦缺失（避免旧文件误伤），
+      // 故这里不能直接透传——缺 `updated_at` 时回落 project.json 的 mtime，让旧 / 手改文件照常列出
+      updatedAt: config.updated_at ?? projectFileMtime(dir),
+    });
+  }
+  return { books, unreadable };
 }
 
 /**

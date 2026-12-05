@@ -343,8 +343,21 @@ export const projectListResSchema = z.object({
       updatedAt: z.string(),
     }),
   ),
+ /** 有 project.json 但读不出来的目录（不列进 books；客户端据此给可重试提示） */
+  unreadable: z.array(
+    z.object({
+ /** 目录名（读不出 name，只能用目录名） */
+      name: z.string(),
+ /** 目录绝对路径 */
+      path: z.string(),
+ /** 原始错误消息（排障用，非稳定契约） */
+      reason: z.string(),
+    }),
+  ),
 });
-export type ProjectListBook = z.infer<typeof projectListResSchema>["books"][number];
+export type ProjectListRes = z.infer<typeof projectListResSchema>;
+export type ProjectListBook = ProjectListRes["books"][number];
+export type ProjectListUnreadable = ProjectListRes["unreadable"][number];
 
 // PUT /api/v1/project/config
 export const projectConfigUpdateReqSchema = z

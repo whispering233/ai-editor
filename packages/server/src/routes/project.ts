@@ -11,7 +11,7 @@ import { Hono, type Context } from "hono";
 import { ZodError } from "zod";
 import { strToU8, zipSync } from "fflate";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import type { ProjectFileConfig, ProjectListBook, WorkspaceKind } from "@whispering233/ai-editor-shared";
+import type { ProjectFileConfig, ProjectListBook, ProjectListUnreadable, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import {
   buildNovelChapterMarkdown,
   buildNovelExportEntries,
@@ -229,14 +229,20 @@ projectRoutes.post("/open", async (c) => {
 projectRoutes.get("/list", (c) => {
   const root = requireProjectRoot();
  // 目录不存在 → 该类型暂无工作区（不报错——新建创作根首次启动的正常状态）
-  const books = WORKSPACE_KINDS.flatMap((kind) => listWorkspaceDir(kind, root))
+  const scanned = WORKSPACE_KINDS.map((kind) => listWorkspaceDir(kind, root));
+  const books = scanned
+    .flatMap((result) => result.books)
  // 倒序：最近更新在前（ISO 8601 字符串字典序 = 时间序）——跨两个目录统一排序
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  return listResponse(c, { rootPath: root, books });
+  const unreadable = scanned.flatMap((result) => result.unreadable);
+  return listResponse(c, { rootPath: root, books, unreadable });
 });
 
 /** list 响应统一出口：经 projectListResSchema 自检（自检实现见 middleware/error.ts 的 okParsed） */
-function listResponse(c: Context, result: { rootPath: string; books: ProjectListBook[] }) {
+function listResponse(
+  c: Context,
+  result: { rootPath: string; books: ProjectListBook[]; unreadable: ProjectListUnreadable[] },
+) {
   return okParsed(c, projectListResSchema, result, "list");
 }
 

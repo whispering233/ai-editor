@@ -48,6 +48,20 @@ describe("书架行结构（卡 23.5）", () => {
   });
 });
 
+// 坏 project.json（T05）：不静默跳过、也不让一本坏书挡住整张书架。
+describe("读不出的工作区提示（T05）", () => {
+  it("根首页读 bookshelf.unreadable，提示渲染在两分区之上", () => {
+    expect(dashboard).toContain("bookshelf?.unreadable ?? []");
+    expect(dashboard).toContain("<UnreadableShelfBanner");
+    expect(dashboard).toContain("onRetry={() => void loadBookshelf()}");
+  });
+
+  it("书架加载失败面走 error-banner（不再手写灰卡 + 裸 p）", () => {
+    expect(dashboard).toContain("<ErrorBanner");
+    expect(dashboard).not.toContain("rounded-md border border-border bg-card p-3");
+  });
+});
+
 // 导出入口（卡 E5）：点「导出」不再直接下载，先弹类型选择框（三条产物三条端点 + 同一落盘管道）。
 describe("当前书条导出入口（卡 E5）", () => {
   it("「导出」按钮开弹窗（不再直接发起下载）", () => {

@@ -36,9 +36,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { SectionCard } from "@/components/ui/section-card";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { BookDeleteDialog } from "@/components/shelf/book-delete-dialog";
 import type { BookDeleteTarget } from "@/components/shelf/book-delete-dialog";
 import { CloudRemoteBooksDialog } from "@/components/shelf/cloud-remote-books-dialog";
+import { UnreadableShelfBanner } from "@/components/shelf/unreadable-banner";
 import { ExportBookDialog, exportBookToast } from "@/components/shelf/export-book-dialog";
 import type { ExportBookKind } from "@/components/shelf/export-book-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -643,6 +645,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     const shelfError = bookshelfError !== null;
     // 分区（只分组、不重排：服务端已按 updatedAt 倒序跨目录统一排序）
     const partitions = partitionWorkspaces(bookshelf?.books ?? null);
+    // 坏 project.json 的工作区（不列表但记账）：两个 kind 目录共用一张表 ⇒ 提示渲染在两分区之上
+    const unreadable = bookshelf?.unreadable ?? [];
     // 练习分区的卡片 = 全部预置作家 ∪ 已有练习工作区（未识别 authorId 的存量工作区不列出）
     const practiceCards = practiceAuthorCards(bookshelf?.books ?? null);
     // 当前工作区在列表里的那一条（删除入口需要目录绝对路径，走 isCurrentBook 同一判据）：
@@ -701,17 +705,18 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         />
 
         {bookshelfError !== null && (
-          <div className="mt-4 rounded-md border border-border bg-card p-3">
-            <p className="text-sm text-muted-foreground">
-              {bookshelfError === CLIENT_NETWORK_ERROR
+          <ErrorBanner
+            className="mt-4"
+            layout="stack"
+            message={
+              bookshelfError === CLIENT_NETWORK_ERROR
                 ? "无法连接服务，请确认 ai-editor 服务已启动后重试。"
-                : "书架加载失败，请重试。"}
-            </p>
-            <Button className="mt-2" onClick={() => void loadBookshelf()}>
-              重试
-            </Button>
-          </div>
+                : "书架加载失败，请重试。"
+            }
+            onRetry={() => void loadBookshelf()}
+          />
         )}
+        <UnreadableShelfBanner items={unreadable} onRetry={() => void loadBookshelf()} />
 
         {/* 当前打开的工作区条（页级：根首页是聚合入口，两种 kind 都可能处于打开态）：
             继续创作按 kind 落点（WORKSPACE_ENTRY_PATH）；行内导出/重命名/删除直显（红线） */}

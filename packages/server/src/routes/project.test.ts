@@ -1735,7 +1735,32 @@ describe("GET /project/list（书架：创作根各工作区目录扫描）", ()
     setProjectRoot(root);
     const res = await buildApp().request("/api/v1/project/list", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ success: true, data: { rootPath: root, books: [] } });
+    expect(await res.json()).toEqual({ success: true, data: { rootPath: root, books: [], unreadable: [] } });
+  });
+
+  it("坏 project.json → 不列出但记入 unreadable，其余书照常返回（两种 kind 同表）", async () => {
+    const root = makeTmpDir();
+    setProjectRoot(root);
+    seedBook(root, "好书", "2026-08-01T10:00:00Z");
+    const brokenJson = join(root, "books", "坏书");
+    mkdirSync(brokenJson, { recursive: true });
+    writeFileSync(join(brokenJson, PROJECT_FILE_NAME), "{ 这不是 JSON", "utf8");
+    const brokenShape = join(root, "books", "结构坏");
+    mkdirSync(brokenShape, { recursive: true });
+    writeFileSync(join(brokenShape, PROJECT_FILE_NAME), JSON.stringify({ name: "缺 id" }), "utf8");
+    const brokenPractice = join(root, "practice", "坏练习");
+    mkdirSync(brokenPractice, { recursive: true });
+    writeFileSync(join(brokenPractice, PROJECT_FILE_NAME), "{ 坏", "utf8");
+
+    const res = await buildApp().request("/api/v1/project/list", { headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.books.map((b: { name: string }) => b.name)).toEqual(["好书"]);
+    const unreadable = body.data.unreadable as Array<{ name: string; path: string; reason: string }>;
+    expect(unreadable.map((u) => u.name).sort()).toEqual(["坏书", "坏练习", "结构坏"]);
+    expect(unreadable.find((u) => u.name === "坏书")?.path).toBe(brokenJson);
+    expect(unreadable.find((u) => u.name === "坏练习")?.path).toBe(brokenPractice);
+    expect(unreadable.every((u) => u.reason.length > 0)).toBe(true);
   });
 
   it("非工作区目录（无 project.json）与普通文件被过滤（两个目录同口径）", async () => {
