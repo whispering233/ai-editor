@@ -1,4 +1,4 @@
-// pi 运行时：内核提示词（提示词三层的第一层——**内置常量**，可被本机级 `~/.ai-editor/prompts.json` 整份覆盖）
+// pi 运行时：内核提示词（提示词三层的第一层——**内置常量**，可被书级 `<工作区>/prompts.json` 逐键覆盖）
 //
 // 其余两层：项目设定 = 项目根 AGENTS.md（经 pi 的 `<project_instructions>` 段注入）、
 // 临时指令 = 聊天框消息。见 docs/design/20-context.md §1 / §1.1。
@@ -122,7 +122,7 @@ export const BUILTIN_PROMPTS: Record<PromptKey, string> = {
   completion: COMPLETION_KERNEL_PROMPT,
 };
 
-/** 用户覆盖（键缺省 = 用内置）；来自本机级 `prompts.json`，由 server 解析后注入 */
+/** 用户覆盖（键缺省 = 用内置）；来自书级 `prompts.json`（server 每次装配现读后注入，随书走） */
 export type PromptOverrides = Partial<Record<PromptKey, string>>;
 
 /**

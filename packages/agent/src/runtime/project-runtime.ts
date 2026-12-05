@@ -65,7 +65,7 @@ export interface ProjectRuntimeInput {
   /** 初始思考强度；缺省按 pi settings 与模型能力解析 */
   thinkingLevel?: ThinkingLevel;
   /**
-   * 内核提示词覆盖（本机级 `prompts.json`，由 server 解析后传入；缺省 = 全用内置）。
+   * 内核提示词覆盖（**书级** `<工作区>/prompts.json`，由 server 解析后传入；缺省 = 全用内置）。
    * **只在装配期读一次**：装配后到本运行时释放之前提示词恒定（前缀稳定性，见 20-context.md §1.1）。
    */
   promptOverrides?: PromptOverrides;

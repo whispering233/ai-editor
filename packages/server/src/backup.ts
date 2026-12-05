@@ -122,7 +122,7 @@ function assertBackupFileNameFormat(fileName: string): NonNullable<ReturnType<ty
  * 打包当前项目为 zip（export 同款管道）：
  * wal_checkpoint(TRUNCATE) 把 WAL 合并回主文件（zip 内 data.db 为完整快照，
  * 无需附带 -wal/-shm）→ zipSync 打包（键序稳定：project.json → outline.json → data.db → AGENTS.md）。
- * **条目 = 三文件 + 可选 `AGENTS.md`（存在才追加，包内条数 3 或 4）**——`sessions/` 是纯本地目录，
+ * **条目 = 三文件 + 可选项目文件（`AGENTS.md` / `prompts.json`，各自存在才追加，包内条数 3–5）**——`sessions/` 是纯本地目录，
  * 不进任何 zip（备份/导出/云端）；正文与参考资料在 data.db 内。
  * 三文件缺失任一 → 抛错（打开的项目三文件必然齐全，缺失即损坏，不导出半成品包）。
  */

@@ -24,7 +24,6 @@ import {
 } from "@whispering233/ai-editor-shared";
 import { PROMPTS_FILE_NAME } from "@whispering233/ai-editor-shared/schemas";
 import { piHomeDir } from "./pi-agent-dir.js";
-export { PROMPTS_FILE_NAME };
 
 /** 文件格式版本（读数不等于它 → 整份忽略，前向安全） */
 const PROMPTS_FILE_VERSION = 1;

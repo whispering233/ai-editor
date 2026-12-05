@@ -241,7 +241,7 @@ export function NavRail({
         >
           <span className="min-w-0 flex-1 truncate text-left">设置</span>
         </Button>
-        {/* 调试模式（一级页）：本机级提示词覆盖，与项目无关 ⇒ 无项目也不禁用（同「设置」） */}
+        {/* 调试模式（一级页）：提示词属于书（无项目 = 空态）+ 会话上下文；页面本身无项目也可进（同「设置」） */}
         <Button
           color="default" variant="text"
           block

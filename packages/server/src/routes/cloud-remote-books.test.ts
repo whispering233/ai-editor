@@ -480,7 +480,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     configureCloud();
     const dav = stubDav();
     const local = makeLocalBook("基准书");
-    writeAgentsFile(local.dir, "导入带来的规则"); // 包内带规则 → 包内多一个条目（3 或 4）
+    writeAgentsFile(local.dir, "导入带来的规则"); // 包内带规则 → 包内多一个条目（3–5）
     const zip = makeBackupZip(local.dir);
     const dirName = `基准书-${local.id}`;
     seedCloudBook(dav, dirName, [zip]);
