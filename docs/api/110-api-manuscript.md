@@ -105,11 +105,16 @@ chapterNodeId: string;
 
 保存正文时**服务端自动**把「被覆盖的旧内容」压一份快照（用于误操作找回），客户端保存后无需任何额外调用；历史随 `data.db` 进备份 / 云端 / 导入导出。表与不变式见 [`../db/10-db-novel.md`](../db/10-db-novel.md)「document_snapshots」。
 
-- **三个数值的单一定义** = shared `constants/snapshot.ts`：`CHAPTER_SNAPSHOT_MIN_INTERVAL_MS`（同一章两份快照的最小间隔）/ `MAX_SNAPSHOTS_PER_DOCUMENT`（单章份数上限）/ `SNAPSHOT_BUDGET_MULTIPLIER`（全书预算 = 该书正文总量 × 该倍数）。节流、去重与裁剪**全在服务端**（同一份 `data.db` 跨标签页天然一致）。
+- **数值单一定义** = shared `constants/snapshot.ts`：`CHAPTER_SNAPSHOT_MIN_INTERVAL_MS`（同一章两份快照的最小间隔）/ `SNAPSHOT_RECENT_KEEP`（最近保留份数）/ `SNAPSHOT_DAILY_BUCKET_MS` + `SNAPSHOT_DAILY_BUCKETS`（每日桶窗口与桶数）/ `SNAPSHOT_WEEKLY_BUCKET_MS` + `SNAPSHOT_WEEKLY_BUCKETS`（每周桶窗口与桶数）/ `MAX_SNAPSHOTS_PER_DOCUMENT`（单章份数上限）/ `SNAPSHOT_BUDGET_MULTIPLIER`（全书预算 = 该书正文总量 × 该倍数）。节流、去重与裁剪**全在服务端**（同一份 `data.db` 跨标签页天然一致）。
 - **节流**：距该章最新一份快照不足最小间隔 → 本次保存不压快照。
 - **去重**：内容与旧值相同（没有「被覆盖的旧内容」）不压；最新一份快照内容与待压内容相同也不压。
-- **裁剪**：两份上限都**从最旧删**（唯一排序键 = 自增 `seq`，与 `created_at` 无关——同秒多次保存也不会打乱顺序）。
+- **保留（按年龄分桶）**：最近 `SNAPSHOT_RECENT_KEEP` 份无条件保留；其余按「距本次保存的年龄」滚动分桶——`SNAPSHOT_DAILY_BUCKETS` 个 `SNAPSHOT_DAILY_BUCKET_MS` 桶内每桶保留最新 1 份，其后 `SNAPSHOT_WEEKLY_BUCKETS` 个 `SNAPSHOT_WEEKLY_BUCKET_MS` 桶内每桶保留最新 1 份，更旧丢弃。桶以保存时刻为基准**滚动**计算（不按日历日，避免时区边界）。
+- **裁剪**：每章先按上述分桶选保留集（上限 `MAX_SNAPSHOTS_PER_DOCUMENT`）；再按全书预算从最旧删（唯一排序键 = 自增 `seq`，与 `created_at` 无关——同秒多次保存也不会打乱顺序）。**全局预算优先**：极端大书 / 高频编辑时，周份可能被预算裁掉。
+- **桶内留最新**：快照存的是被覆盖的旧内容，桶内最新一份 ≈ 该时间窗末尾的状态（与当前正文差异最小）；留最旧会让用户先看到「一周前刚开写」的版本，反而更难找回。
+- **坏时间戳防御**：`created_at` 无法解析 / 晚于本次保存时刻 → 该份不参与年龄分桶，按「保留」处理（宁可多留，不因坏值删历史）；但**每章上限优先**——超过 `MAX_SNAPSHOTS_PER_DOCUMENT` 时仍按 `seq` 从旧到新裁，坏值行不豁免。
+- **开销口径**：每次真正压入后仍要重算全书预算（`SUM(LENGTH(content_text))`）并跑一次全局裁剪；深度从 4 抬到 15 会让快照行数约 3.75×，库 / 备份 zip / 云端体积随之增长。实现卡必须记录「保存 p50 前后对照 + 千章书快照表行数 / 体积」，不达标先优化（复用保存路径的 `statsDelta` 维护正文累计量），不要静默接受。
 - **不做自动 `VACUUM`**：上限管的是活跃数据量，不是库文件大小。
+- **客户端对比（2026-12）**：历史抽屉的「对比」是纯客户端 unified diff（快照 → 当前），不新增端点；超过上限时只显示字数差并提示切换「原文」。
 
 #### GET /api/v1/manuscript/:chapterNodeId/snapshots
 

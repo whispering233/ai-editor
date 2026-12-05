@@ -46,6 +46,7 @@
 | :--- | :--- | :--- |
 | GET | `/api/v1/entity/:type` | 实体 CRUD |
 | GET | `/api/v1/entity/:type/:id` | 实体 CRUD |
+| GET | `/api/v1/entity/character/:id/mentions` | 实体 CRUD（人物正文提及，仅人物） |
 | POST | `/api/v1/entity/:type` | 实体 CRUD |
 | PUT | `/api/v1/entity/:type/:id` | 实体 CRUD |
 | DELETE | `/api/v1/entity/:type/:id` | 实体 CRUD |

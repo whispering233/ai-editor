@@ -60,7 +60,7 @@
 
 - 快照记的是**被覆盖的旧内容**（保存钩子里把 `existing.content` 压入），当前内容永不进历史；节流（同一章最小间隔）与去重（内容未变跳过）**只在服务端**判定——客户端零改动，跨标签页天然一致。唯一执行点 = `packages/db/src/queries/document-snapshots.ts` 的 `insertSnapshotIfDue`。
 - **恢复必须复用保存核心**（`routes/manuscript.ts` 的 `saveChapterContent`），且恢复前**强制**压当前内容（绕过节流但不去重）；禁止为恢复复制第二份保存逻辑——那会让码字统计、`base_updated_at` 冲突保护、投影派生三处逐渐分叉。
-- 深度由**两个上限共同**决定：`MAX_SNAPSHOTS_PER_DOCUMENT` 与 `SNAPSHOT_BUDGET_MULTIPLIER`（预算 = 该书正文总量 × 倍数）。**两者必须同值同抬**——只抬一个会被另一个静默压回，表现为「历史莫名很短」且不报错。
+- 保留由**三段分桶 + 两个上限**共同决定：`SNAPSHOT_RECENT_KEEP`（最近份数）/ `SNAPSHOT_DAILY_BUCKET_MS` + `SNAPSHOT_DAILY_BUCKETS`（每日滚动桶）/ `SNAPSHOT_WEEKLY_BUCKET_MS` + `SNAPSHOT_WEEKLY_BUCKETS`（每周滚动桶）定义分桶；`MAX_SNAPSHOTS_PER_DOCUMENT` 必须等于三段之和（防单章独占预算），`SNAPSHOT_BUDGET_MULTIPLIER` 必须与它同值（预算 = 该书正文总量 × 倍数）。**改任一项都要同步断言三者关系**——只抬上限或只抬预算会被另一个静默压回，表现为「历史莫名很短」且不报错。分桶按保存时刻滚动计算，不按日历日；`created_at` 坏值按「保留」防御（不因坏时间戳删历史）。
 - 快照表随 `data.db` 进备份 / 云端 / 导入导出（零额外代码）；**不做自动 `VACUUM`**（独占锁会撞备份 tick）。
 
 ### 小说分析（纯本地统计）

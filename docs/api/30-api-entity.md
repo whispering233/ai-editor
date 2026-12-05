@@ -129,6 +129,60 @@ id: string;
 { error: { code: "ENTITY_NOT_FOUND", message: "..." } }
 ```
 
+### GET /api/v1/entity/character/:id/mentions
+
+人物在**章正文**里的出现位置（只读派生，不落库）。第一版**只支持人物**（`name` + `character.data.alias`）；设定 / 地点 / 其他实体暂不开放——通用词（`AI` / `组织` / `政府机构`）会把结果淹没，等有通用词守卫再扩。
+
+```typescript
+// Path
+id: string; // 人物实体 id（char-*）
+
+// Query
+{
+  offset?: number; // 默认 0
+  limit?: number;  // 缺省 / 上限 = shared `MENTION_DEFAULT_CHAPTER_LIMIT` / `MENTION_MAX_CHAPTER_LIMIT`
+}
+
+// Res: 200
+{
+  items: Array<{
+    chapterId: string;
+    chapterLabel: string;   // 第N章（展示编号 = shared `numberVisibleOutline`）
+    chapterTitle: string;
+    chapterNumber: number;  // 与 chapterLabel 同源，1-based
+    count: number;          // 该章出现次数（不是章数）
+    snippets: string[];     // 最多 `MENTION_SNIPPETS_PER_CHAPTER` 条；已压空白，非 HTML
+  }>;
+  totalChapters: number;    // 有命中的可见章数
+  totalMentions: number;    // 全部命中次数之和
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+  first: {                  // 首次出场；无命中 = null
+    chapterId: string;
+    chapterLabel: string;
+    chapterTitle: string;
+    chapterNumber: number;
+  } | null;
+  indexable: boolean;       // false = 名称 / 别名都短于 `MIN_ENTITY_WORD_LENGTH`，未参与索引
+}
+
+// Res: 400 VALIDATION_ERROR（offset / limit 越界）
+// Res: 404 ENTITY_NOT_FOUND（人物不存在 / 已软删 / id 不是人物）
+```
+
+**口径**：
+
+- 文本源 = 未软删章的 `document_records.content_text`；**不含章标题、摘要、参考资料、设定正文**。
+- 章序 = shared `numberVisibleOutline`（可见章先序，与大纲展示编号同源）；只读、不写库、不做跨请求缓存。
+- 匹配 = 人物 `name` + `character.data.alias`（单值）的**整词最长匹配**；为避免「顾明」误命中「顾明远」，词典包含**全部未软删人物**的名字 / 别名，命中词等于目标人物才算一次。
+- 名称 / 别名**逐词**过滤：短于 `MIN_ENTITY_WORD_LENGTH` 的词不入词典；两个词都短于该值 → `indexable: false`，不返回命中（单字在正文里误报过高；`MIN_ENTITY_WORD_LENGTH` 定义在 `analysis/dictionary.ts`，分析词典与提及索引共用）。一个词够长、另一个短 → `indexable: true`，只索引够长的那个。
+- ASCII 名称首尾做字母 / 数字边界检查（`Ann` 不命中 `Anna`）；中文按整词匹配。**已知边界**：若正文里的更长名字没有对应实体（词典里没有该词），短名仍可能命中它的子串——最长匹配只能解决「词典内有更长词」的情况。
+- `snippets` 是命中位置前后各 `MENTION_SNIPPET_CONTEXT_CHARS` 个字符的纯文本；同章最多 `MENTION_SNIPPETS_PER_CHAPTER` 条，重复片段去重。
+- 返回顺序 = 章序升序；`offset` / `limit` 作用于章列表，不作用于片段。**分页只切返回列表，不降低全扫成本**（`totalChapters` / `totalMentions` / `first` 都要求扫完）；客户端页头与第五 tab 共用同一次响应，加载更多才追加请求。
+- 查询参数走 `json-body.ts` 的 `parseQuery`，响应经 `okParsed` + shared schema 自检；schema 定义在 `shared/types/api.ts`。
+- 不新增持久化索引 / 不建表；每次请求按需扫描（第一版**不做跨请求缓存**）。千章级实测阈值由实现卡记录；若 p50 超过阈值，先评估进程内 LRU 或派生索引，再改本契约。
+
 ### POST /api/v1/entity/:type
 
 创建实体。

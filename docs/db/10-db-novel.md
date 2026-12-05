@@ -145,7 +145,8 @@
 - 索引/约束：主键 `seq`（`AUTOINCREMENT`）；`idx_document_snapshots_owner (owner_kind, owner_id, seq)`。
 - 关系：`owner_id` → `outline.json` 章节点（无 FK）。
 - 无软删：章软删期间行保留（端点 404），章 purge 时与 `document_records` 行一并物理删。**不存 `content_text`**（恢复时由服务端重算，避免两份投影漂移）。
-- 节流、去重、两个上限与恢复语义见 `../api/110-api-manuscript.md`「章级历史」；数值单源 = shared `constants/snapshot.ts`。
+- 节流、去重、按年龄分桶保留、两个上限与恢复语义见 `../api/110-api-manuscript.md`「章级历史」；数值单源 = shared `constants/snapshot.ts`。
+- 保留 = 最近 `SNAPSHOT_RECENT_KEEP` 份 + 每日 / 每周滚动桶各一份；分桶不建表、不改列，只在保存钩子的裁剪里判定（同一份 `data.db` 跨标签页一致）。
 - 待下线：无
 
 ## `writing_stats_daily` 码字日统计表

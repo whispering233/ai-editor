@@ -15,7 +15,7 @@ Node ≥ 22.12（engines 声明；CI 用 22）、**全仓 ESM**、pnpm 由根 pa
 ```
 pnpm dev            # pnpm -r --parallel run dev
   packages/client:  Vite dev server (port 5173) → proxy /api → dev 分段起点（shared `PORT_RANGES.dev`）
-  packages/server:  NODE_ENV=development tsx watch src/index.ts（默认 = dev 分段起点）
+  packages/server:  cross-env NODE_ENV=development tsx watch src/index.ts（默认 = dev 分段起点；Windows 同一条命令可用）
   shared/db/tools/agent: tsc --watch
 ```
 
