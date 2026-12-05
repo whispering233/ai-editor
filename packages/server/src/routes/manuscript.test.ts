@@ -3,14 +3,18 @@
 // 409 DOCUMENT_STALE、省略 base 即覆盖、空块数组合法（charCount 0）、
 // charCount 与派生投影一致（直查 SQLite）、保存无 Delta 副作用、purge 级联删正文行；
 // 以及 stats-1 的码字日统计副作用（正差累加 / 缩短不扣 / best-effort 失败仍 200）；
-// 章级历史（快照写入钩子 / 读端点 / 恢复端点 / purge 级联）：节流、去重、每章裁剪、
+// 章级历史（快照写入钩子 / 读端点 / 恢复端点 / purge 级联）：节流、去重、年龄分桶、
 // 全局预算、恢复可逆、同秒排序、恢复后版本戳与码字统计。
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import { MAX_SNAPSHOTS_PER_DOCUMENT, SNAPSHOT_BUDGET_MULTIPLIER } from "@whispering233/ai-editor-shared";
+import {
+  MAX_SNAPSHOTS_PER_DOCUMENT,
+  SNAPSHOT_BUDGET_MULTIPLIER,
+  SNAPSHOT_RECENT_KEEP,
+} from "@whispering233/ai-editor-shared";
 import { readProjectFile } from "@whispering233/ai-editor-db";
 import { errorHandler } from "../middleware/error.js";
 import {
@@ -571,50 +575,44 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
     expect(snapshotRows(ch).map((r) => r.content)).toEqual([textBlocks("定稿"), textBlocks("修订")]);
   });
 
-  it("③ 每章裁剪：超过 MAX_SNAPSHOTS_PER_DOCUMENT 份时从最旧删", async () => {
+  it("③ 同一时间连续保存：年龄桶只留最近 N 份（每章上限不先触发）", async () => {
     const app = buildApp();
     openProject();
-    const { vol, ch } = await seedChapter(app);
-    // 全书正文总量放大（10 章 × 8 字）：本用例只让「每章份数」先触发，全局预算不参与
-    for (let i = 1; i <= 10; i++) {
-      const created = await app.request("/api/v1/outline", {
-        method: "POST",
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ type: "chapter", title: `补${i}`, parent_id: vol }),
-      });
-      await putBody(app, (await created.json()).data.id, { content: textBlocks("占位正文八个字") });
-    }
-
-    await saveMany(app, ch, MAX_SNAPSHOTS_PER_DOCUMENT + 5);
+    const { ch } = await seedChapter(app);
+    const saves = MAX_SNAPSHOTS_PER_DOCUMENT + 5;
+    await saveMany(app, ch, saves);
 
     const rows = snapshotRows(ch);
-    expect(rows).toHaveLength(MAX_SNAPSHOTS_PER_DOCUMENT);
-    // 删掉的是最旧的 5 份：留下的第一份是第 5 次保存前的内容
-    expect(rows[0]!.content).toBe(textBlocks("正文4"));
-    expect(rows[rows.length - 1]!.content).toBe(textBlocks(`正文${MAX_SNAPSHOTS_PER_DOCUMENT + 3}`));
+    expect(rows).toHaveLength(SNAPSHOT_RECENT_KEEP);
+    // 删掉的是较旧的份：留下的第一份是第 saves - N - 1 次保存前的内容
+    expect(rows[0]!.content).toBe(textBlocks(`正文${saves - SNAPSHOT_RECENT_KEEP - 1}`));
+    expect(rows[rows.length - 1]!.content).toBe(textBlocks(`正文${saves - 2}`));
   });
 
-  it("④ 全局预算：全书快照字数超 SNAPSHOT_BUDGET_MULTIPLIER × 正文总量时从最旧删", async () => {
+  it("④ 全局预算：快照总字数超预算时从最旧删", async () => {
     const app = buildApp();
     const dir = openProject();
     const { ch } = await seedChapter(app);
-    const text = "十个字的正"; // 单章 = 全书正文总量
-    const pad = (i: number): string => String(i).padStart(2, "0"); // 固定宽度：每份快照字数恒定
-    const charsPerSnapshot = text.length + pad(0).length;
-    // 预算 = 正文总量 × 倍数 字，每份快照也正好这么多字 → 装得下的份数 = 倍数
-    const fitsInBudget = SNAPSHOT_BUDGET_MULTIPLIER;
-
-    for (let i = 0; i < fitsInBudget + 5; i++) {
+    const longText = "长".repeat(50);
+    const short1 = "短".repeat(10);
+    const short2 = "微".repeat(10);
+    // 先留 4 份 51 字快照；正文缩到 10 字。全局预算在下一次保存时才按新正文量重算，
+    // 因此再存一版，让 10 + 51 + 51 + 51 > 150，验证从最旧删。
+    for (let i = 0; i < SNAPSHOT_RECENT_KEEP + 1; i++) {
       ageSnapshots(ch);
-      await putBody(app, ch, { content: textBlocks(`${text}${pad(i)}`) });
+      await putBody(app, ch, { content: textBlocks(`${longText}${i}`) });
     }
+    ageSnapshots(ch);
+    await putBody(app, ch, { content: textBlocks(short1) });
+    ageSnapshots(ch);
+    await putBody(app, ch, { content: textBlocks(short2) });
 
     const rows = snapshotRows(ch);
-    expect(rows).toHaveLength(fitsInBudget);
-    expect(rows.reduce((sum, r) => sum + r.char_count, 0)).toBeLessThanOrEqual(
-      charsPerSnapshot * SNAPSHOT_BUDGET_MULTIPLIER,
-    );
-    expect(rows[0]!.content).toBe(textBlocks(`${text}${pad(4)}`)); // 最旧的 4 份被删（首写没有旧内容可压）
+    const budgetChars = short1.length * SNAPSHOT_BUDGET_MULTIPLIER;
+    expect(rows).toHaveLength(SNAPSHOT_RECENT_KEEP - 1); // 10 + 3 × 51 > 150 → 从最旧删 1 份
+    expect(rows.reduce((sum, r) => sum + r.char_count, 0)).toBeLessThanOrEqual(budgetChars);
+    expect(rows[0]!.content).toBe(textBlocks(`${longText}3`)); // 最旧的 long2 已删
+    expect(rows[rows.length - 1]!.content).toBe(textBlocks(short1));
     expect(readProjectFile(dir)!.current_position).toBeNull(); // 裁剪不动正文状态
   });
 });

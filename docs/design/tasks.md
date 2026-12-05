@@ -4,26 +4,13 @@
 
 ## 当前
 
-并行：T01 / T03 / T04 可并行；T02 依赖 T01。
-
-### T01 章级历史按年龄分桶保留
-
-- **目标**：保存后历史覆盖「最近 `SNAPSHOT_RECENT_KEEP` 份 + 近 `SNAPSHOT_DAILY_BUCKETS` 天每日 1 份 + 近 `SNAPSHOT_WEEKLY_BUCKETS` 周每周 1 份」；旧快照按滚动年龄桶裁剪，表结构不变。
-- **改动范围**：`packages/shared/src/constants/snapshot.ts`、`packages/shared/src/constants/constants.test.ts`、`packages/db/src/queries/document-snapshots.ts` 及其测试、`packages/server/src/routes/manuscript.ts`；不改表结构，不改 `packages/shared/src/constants/index.ts`（barrel 已导出 snapshot）。
-- **依赖**：无
-- **验收**：
-  1. 改 shared `src` 后先 `pnpm -r build`；`pnpm --filter @whispering233/ai-editor-shared test`、`pnpm --filter @whispering233/ai-editor-db test` 全绿；server 只跑受影响文件 `pnpm --filter @whispering233/ai-editor-server exec vitest run src/routes/manuscript.test.ts`（全量 server 在 Windows 本机有已登记的 14 条既有红，不作为本卡基线）。
-  2. 用例覆盖：最近 4 份无条件保留；7 个 24h 桶各 1 份；4 个 7d 桶各 1 份；更旧丢弃；同刻 10 份只留 4 份；桶内留最新；`created_at` 坏值 / 未来时间在份数小于上限时保留；坏值份数超上限时仍按 `seq` 从旧裁；全局预算仍从最旧删；60s 节流 / 去重 / force 不变。
-  3. `MAX_SNAPSHOTS_PER_DOCUMENT === SNAPSHOT_RECENT_KEEP + SNAPSHOT_DAILY_BUCKETS + SNAPSHOT_WEEKLY_BUCKETS` 与 `MAX_SNAPSHOTS_PER_DOCUMENT === SNAPSHOT_BUDGET_MULTIPLIER` 两条断言同时存在；`constants.test.ts` 现有 `toBe(4)` 字面量同步改为 15。
-  4. 千章样本记录保存 p50 前后对照、快照表行数与 `data.db` 体积；p50 回退 >20% 或 >10ms 时停卡分析（优先复用 `statsDelta` 维护正文累计量），不在卡内静默接受。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/api/110-api-manuscript.md#章级历史快照--恢复`、`docs/db/10-db-novel.md#document_snapshots-章正文历史快照表`、`AGENTS.md`「章级正文历史」。
+T01 已完成。当前：T02 / T03 / T04 可并行。
 
 ### T02 通用 TextDiff + 历史对比
 
 - **目标**：历史抽屉里能把任一快照与当前正文做 unified diff；diff 渲染只有一份实现，调试页提示词对比改为薄壳复用。
 - **改动范围**：`packages/client/src/lib/prompt-diff.ts` → `text-diff.ts`、`packages/client/src/components/ui/text-diff.tsx`、`packages/client/src/components/debug/prompt-diff.tsx`、`packages/client/src/components/manuscript/chapter-history-drawer.tsx`、`packages/client/src/components/manuscript/chapter-editor.tsx`、`packages/client/src/lib/chapter-history.ts`、`packages/client/src/lib/document-io.ts` 及对应测试。
-- **依赖**：T01（保留说明使用新常量）
+- **依赖**：T01（已完成）
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-client test`、`pnpm typecheck`、`pnpm lint` 全绿。
   2. SSR：抽屉默认「对比」、可切「原文」；快照与当前一致时显示一致文案；超过 `maxChars` / `maxRows` 只显示上限提示；调试页 `PromptDiff` 输出不变。

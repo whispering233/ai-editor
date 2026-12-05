@@ -47,6 +47,11 @@ import {
   SET_ONLY_FIELDS,
   IMMUTABLE_FIELDS,
   SNAPSHOT_BUDGET_MULTIPLIER,
+  SNAPSHOT_DAILY_BUCKETS,
+  SNAPSHOT_DAILY_BUCKET_MS,
+  SNAPSHOT_RECENT_KEEP,
+  SNAPSHOT_WEEKLY_BUCKETS,
+  SNAPSHOT_WEEKLY_BUCKET_MS,
   TOOL_NAMES,
   TOOL_DETAILS_TO_CLIENT,
   TOOL_PERMISSION,
@@ -376,16 +381,24 @@ describe("文风练习上限常量（2026-10 改版）", () => {
   });
 });
 
-describe("章级历史快照常量（2026-11）", () => {
-  it("三个值与 docs/db/10-db-novel.md / docs/api/110-api-manuscript.md 同值（唯一定义处）", () => {
+describe("章级历史快照常量（2026-11，2026-12 分桶）", () => {
+  it("分桶与上限取值和文档 / AGENTS.md 一致（唯一定义处）", () => {
     expect(CHAPTER_SNAPSHOT_MIN_INTERVAL_MS).toBe(60_000);
-    expect(MAX_SNAPSHOTS_PER_DOCUMENT).toBe(4);
-    expect(SNAPSHOT_BUDGET_MULTIPLIER).toBe(4);
+    expect(SNAPSHOT_RECENT_KEEP).toBe(4);
+    expect(SNAPSHOT_DAILY_BUCKET_MS).toBe(24 * 60 * 60 * 1000);
+    expect(SNAPSHOT_DAILY_BUCKETS).toBe(7);
+    expect(SNAPSHOT_WEEKLY_BUCKET_MS).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(SNAPSHOT_WEEKLY_BUCKETS).toBe(4);
+    expect(MAX_SNAPSHOTS_PER_DOCUMENT).toBe(15);
+    expect(SNAPSHOT_BUDGET_MULTIPLIER).toBe(15);
   });
 
-  // 深度由两个上限共同决定（每章份数 + 全书预算倍数）。只抬一个会被另一个静默压回，
-  // 表现为「历史莫名很短」且不报错——此前只有 AGENTS.md 的散文约束，这里把它变成红绿信号。
-  it("两个上限同值（AGENTS.md「必须同值同抬」的可执行版本）", () => {
+  // 三段分桶之和 = 单章上限；预算倍数 = 单章上限。只改其中一项会被另一项静默压回，
+  // 表现为「历史莫名很短」且不报错——这里把 AGENTS.md 的散文约束变成红绿信号。
+  it("单章上限 = 三段之和，且预算倍数与上限同值", () => {
+    expect(MAX_SNAPSHOTS_PER_DOCUMENT).toBe(
+      SNAPSHOT_RECENT_KEEP + SNAPSHOT_DAILY_BUCKETS + SNAPSHOT_WEEKLY_BUCKETS,
+    );
     expect(MAX_SNAPSHOTS_PER_DOCUMENT).toBe(SNAPSHOT_BUDGET_MULTIPLIER);
   });
 });

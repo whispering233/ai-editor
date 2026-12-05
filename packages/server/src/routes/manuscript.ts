@@ -70,6 +70,7 @@ function saveChapterContent(
     throw new HttpError(409, "DOCUMENT_STALE", "正文已被其他窗口修改");
   }
   const contentText = blocksToPlainMd(blocks); // 容错投影（绝不抛错）；失败退化为尽力抽取的文本
+  const savedAt = nowIso(); // 快照 created_at / 裁剪基准 / upsert 版本戳共用同一时刻
  // 正增量：保存前后 content_text 长度的正差（缩短 / 清空 / 覆盖为空 不扣减）
   const statsDelta = contentText.length - (existing?.content_text.length ?? 0);
  // 快照钩子（upsert 之前）：只压「被覆盖的旧内容」——内容未变不压（去重）、过不了节流不压
@@ -80,10 +81,10 @@ function saveChapterContent(
         ownerId: nodeId,
         content: existing.content,
         charCount: existing.content_text.length,
-        now: nowIso(),
+        now: savedAt,
         force: input.forceSnapshot === true,
       });
-      if (inserted) trimSnapshots(project.db, "chapter", nodeId);
+      if (inserted) trimSnapshots(project.db, "chapter", nodeId, savedAt);
     } catch (err) {
       console.error("[snapshots] 历史快照写入失败（正文照常保存）:", err); // best-effort：不回滚、不改 200
     }
@@ -93,7 +94,7 @@ function saveChapterContent(
     ownerId: nodeId,
     content: input.content, // 真相原样存（不重新序列化）
     contentText,
-    now: nowIso(),
+    now: savedAt,
   });
   if (statsDelta > 0) {
     try {
