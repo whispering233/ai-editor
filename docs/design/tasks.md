@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T01 设定详情引用 chip 过离开守卫
-- **目标**：设定详情表单有未保存修改时，点「上级 / 子设定」引用 chip 先确认；取消则留在原设定，确认才跳转。普通左键才拦，修饰键 / 中键照旧开新标签页。
-- **改动范围**：`packages/client/src/pages/EntityDetail.tsx`、`packages/client/src/pages/SettingWorkbench.tsx`（返回条的修饰键早退）、新增 `packages/client/src/lib/click.ts` 及其测试；不改服务端，不改 `RefChip` 组件本身。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿；`isPlainLeftClick` 真值表覆盖中键与四类修饰键。
-  2. 浏览器：设定详情改一个字段 → 点「上级」chip → 出现「放弃未保存的修改？」；取消后 URL 未变，确认后才跳；`Ctrl/Cmd+点击` 不弹框。
-  3. 源码断言：`EntityDetail.tsx` 的层级 chip 同时给 `to` 与 `onClick`，且 `onClick` 调用 `confirmLeave`。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` §Components `ref-chip` / `setting-page`「未保存守卫」；`AGENTS.md`「离开守卫」。
-
 ### T02 参考资料元信息判脏与守卫
 - **目标**：参考资料详情改名称 / 分类 / 标签 / URL 时页头转「编辑中…」（不再显示「已保存」），离开页面先确认；正文自动保存不受影响。
 - **改动范围**：`packages/client/src/lib/reference.ts`（新增判脏纯函数）、`packages/client/src/pages/ReferenceDetail.tsx`、对应测试；不改 `EditorToolbar` / `ToolbarSave`（工具条保存仍恒可点）。

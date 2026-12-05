@@ -8,7 +8,7 @@
 // 边界：custom_fields 仅在响应 data 已有该键时显示（MVP 无法新增键）；「问 AI」入口待 chat store
 // 就绪后补（带上下文进聊天）
 import { useEffect, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { DeleteOutlined, SaveOutlined } from "@ant-design/icons";
 import { formatMonthDay, formatTimestamp, ENTITY_TYPE_LABELS, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
 import type { EntityType } from "@whispering233/ai-editor-shared";
@@ -54,6 +54,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
 import { SkeletonBlock } from "../components/ui/skeleton-block";
 import { navigate } from "../hooks/use-route";
+import { confirmLeave } from "../lib/leave-guard";
+import { isPlainLeftClick } from "../lib/click";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
@@ -268,6 +270,16 @@ export default function EntityDetail({
     });
   }
   useUnsavedGuard(dirty, confirmDiscard);
+
+  /** 层级引用 chip 的跳转：普通左键先过离开守卫，确认后才跳；修饰键 / 中键交给浏览器开新标签页。
+   * 走模块级 `confirmLeave()` 而不是本组件的 `confirmDiscard`——与左栏导航 / 后退共享同一个在途确认。 */
+  function openSettingWithGuard(to: string, event: ReactMouseEvent<HTMLElement>): void {
+    if (!isPlainLeftClick(event)) return;
+    event.preventDefault();
+    void confirmLeave().then((ok) => {
+      if (ok) navigate(to);
+    });
+  }
 
   // 保存态四态（单源 = components/ui/save-status）：进页 idle、改字段 pending、提交中 saving、
   // 成功后 saved + 本地时刻。不拿服务端 updated_at 冒充「刚保存过」。
@@ -634,6 +646,9 @@ export default function EntityDetail({
                             className="ml-1"
                             title="打开上级设定"
                             to={`/setting/${h.parent.parentId}`}
+                            onClick={(e) =>
+                              openSettingWithGuard(`/setting/${h.parent!.parentId}`, e)
+                            }
                           >
                             {h.parent.parentName ?? h.parent.parentId}
                           </RefChip>
@@ -654,6 +669,7 @@ export default function EntityDetail({
                               className="ml-1"
                               title="打开子设定"
                               to={`/setting/${c.childId}`}
+                              onClick={(e) => openSettingWithGuard(`/setting/${c.childId}`, e)}
                             >
                               {c.childName ?? c.childId}
                             </RefChip>

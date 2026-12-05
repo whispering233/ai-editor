@@ -28,6 +28,7 @@ import {
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { navigate } from "../hooks/use-route";
 import { confirmLeave } from "../lib/leave-guard";
+import { isPlainLeftClick } from "../lib/click";
 import { cn } from "../lib/utils";
 import EntityDetail from "./EntityDetail";
 import { useUiStore } from "../stores/ui";
@@ -208,6 +209,8 @@ export default function SettingWorkbench({ id }: { id?: string }) {
             <a
               href="#/setting"
               onClick={(e) => {
+                // 修饰键 / 中键 = 交给浏览器开新标签页（不拦，也就不问）
+                if (!isPlainLeftClick(e)) return;
                 e.preventDefault();
                 void confirmDiscard().then((ok) => {
                   if (ok) navigate("/setting");
