@@ -7,7 +7,6 @@
 | 载体 | 内容 | 读写方 |
 | :--- | :--- | :--- |
 | `~/.ai-editor/pi.json` | **本应用自己的本机级配置文件**（与 pi 配置目录内的文件分开）。`agentDir` = pi 配置目录（绝对路径；键缺失 / 空串 = 默认 `~/.ai-editor/pi-agent`）。未知键忽略；文件不存在 / 非法 JSON / 结构不符 → 一律按缺省 | server 包 `src/pi-agent-dir.ts`（**唯一读写入口**）；`agentDir` 由设置页写 |
-| `~/.ai-editor/prompts.json` | **四份内核提示词的覆盖文件**（可选）：`{ version, enabled, prompts: { novel?, practice?, deduction?, completion? } }`。缺键 / 空串 = 用内置；`enabled:false` = 全局忽略但保留文本；坏 JSON / 结构不符 = 整份忽略并在调试页报警。单项上限 = shared `MAX_PROMPT_OVERRIDE_CHARS`。**只影响 system prompt 文本，不影响工具注册**（契约见 `20-context.md` §1.1） | server 包 `src/prompts-config.ts`（**唯一读写 / 解析点**）；写 = 调试页「提示词」卡（`PUT /settings/prompts`）；读 = **每次装配一次**（聊天会话复用运行时 ⇒ 新会话或释放后重建时重读；推演每轮重新装配） |
 | pi 配置目录（缺省 `~/.ai-editor/pi-agent/`）的 `auth.json` | 各 provider 凭据（API key / OAuth）；**一家一条**，值可以是字面 key、`$ENV_VAR` 引用或 `!命令`（pi `resolveConfigValue` 语义）。**存量凭据优先**：仅当该家在 auth.json 无条目时才回落到 provider 内置环境变量（`DEEPSEEK_API_KEY` 等）——环境变量是兜底，不是与凭据并存的第二个来源 | pi 凭据存储；本仓经 `ModelRuntime` 读写；设置页写入 = 唯一写入口 |
 | 同上目录的 `models.json` | 自定义 provider / 模型覆盖（baseUrl、api 形态、模型元数据、`$ENV` 取值） | pi `models.json` 语义；本仓经 `ModelRuntime` 读；写 = 设置页「高级 → 自定义模型」表单或 JSON 编辑器（同一端点；写前滚动备份 `models.json.bak`，备份失败不改主文件） |
 | 同上目录的 `settings.json` | 模型与运行参数：`defaultModel` / `enabledModels`（可见模型作用域）/ 重试（`retry`）/ 压缩（`compaction`）/ 思考预算（`thinkingBudgets`）/ 出站代理与空闲超时 | pi settings；本仓经 `SettingsManager` 读；写 = 设置页「高级 → 运行参数」只写 `retry.enabled` / `compaction.enabled` / `httpIdleTimeoutMs` 三键，其余经 JSON 编辑器（同一文本端点） |
@@ -37,6 +36,7 @@
 | 载体 | 内容 | 读写方 |
 | :--- | :--- | :--- |
 | `project.json` | id/name/language/**kind**（工作区类型：`novel`（缺省）/ `practice`，缺省即旧文件兜底）/**author_id**（仅练习工作区：预置作家 id）/schema_version/current_position/backup_frequency_minutes（自动备份频率枚举 1/5/10/15/30/60，null/0 关闭，缺省 10）/**deduction_nodes**（推演边界标记，讨论阶段） | `docs/db/40-db-files.md` |
+| `<工作区>/prompts.json` | **书级内核提示词覆盖**（可选文件，与 `AGENTS.md` 同款：存在才进备份 / 导出 / 云端包，恢复按严格镜像）：`{ version, enabled, prompts: { … } }`。缺键 / 空串 = 用内置；`enabled:false` = 本书忽略覆盖但保留文本；坏 JSON / 结构不符 = 整份忽略并在调试页报警（**不影响开书**）。单项上限 = shared `MAX_PROMPT_OVERRIDE_CHARS`，适用键集 = shared `PROMPT_KEYS_BY_KIND`。**只影响 system prompt 文本，不影响工具注册**（契约见 `20-context.md` §1.1、字段表见 `../db/40-db-files.md`） | server 包 `src/prompts-config.ts`（**唯一解析点**）；写 = 调试页「提示词」卡（`PUT /project/prompts`）；读 = **每次装配一次**（聊天会话复用运行时 ⇒ 新会话或释放后重建时重读；推演每轮重新装配） |
 | `AGENTS.md` | 项目规则唯一事实源：设置页直编 + 文件管理器直接编辑（mtime 检测外部修改） | `docs/design/20-context.md` §4；端点 `docs/api/10-api-project.md` |
 | `data.db` | 实体 / 关系 / 变更记录 / 章正文快照等（含迁移版本） | `docs/db/00-db-index.md` |
 | `.backups/` | 备份产物 `<时间戳>-<手动\|自动>-<设备>…zip`（命名单源 = shared `utils/backup.ts`） | `docs/api/20-api-backup.md` |
@@ -60,7 +60,8 @@
 - **可配**（pi settings）：模型与可见模型作用域、重试次数与退避、压缩阈值（`reserveTokens`/`keepRecentTokens`）、思考预算。这些是「体验与成本曲线」参数，且载体是用户自己的 pi 配置——本仓不设 UI 门槛，也不复制一份。
 - **可配**（设置页）：pi 配置目录（换目录只影响「读哪份配置」，不影响数据与项目文件）。
 - **可配**（创作根 `.ai-editor/config.json`）：`debug` 日志开关。
-- **可配**（本机级 `~/.ai-editor/prompts.json`）：四份内核提示词的**整份覆盖**——上限 `MAX_PROMPT_OVERRIDE_CHARS`、与内置逐字相同拒写、`enabled` 可一键回到出厂行为。它是「产品行为偏好」，不随书、不进备份。
+- **可配**（书级 `<工作区>/prompts.json`，随书走）：四份内核提示词的**逐键覆盖**——上限 `MAX_PROMPT_OVERRIDE_CHARS`、与内置逐字相同拒写、`enabled` 可一键回到出厂行为。它是「这本书的 AI 行为偏好」，进备份 / 导出 / 云端，换机器跟随。
+- **不再可配**（2026-12 退役）：本机级覆盖 `~/.ai-editor/prompts.json` 不参与装配，只作旧配置的一次性导入来源。
 - **刻意不可配**：工具声明（`description` 与参数 schema）——它与工具执行契约同源，改它等于改工具语义（「结构性边界不靠提示词」）；工具声明只在调试页**只读展示**。
 - **刻意不可配**（代码常量，仅测试可注入）：单条工具结果上限（`TOOL_RESULT_MAX_TOKENS`）、SSE 心跳间隔（`DEFAULT_HEARTBEAT_MS`）、提案 TTL（`PROPOSAL_TTL_MS`）与条数上限、端口分段（`PORT_RANGES`）。这些是**失控保护与协议常量**——能配就等于让用户拆保险丝。
 - 上下文压缩由 pi 的 compaction 承担（参数见上一行）；本仓不设自算的上下文总闸与历史预算比例。

@@ -254,6 +254,50 @@
 - 写入后返回新 mtime，前端更新本地比对基线（外部修改检测用）。
 - 写入失败 → 500 `INTERNAL_ERROR`。
 
+### GET /api/v1/project/prompts
+
+读取当前这本书的内核提示词覆盖状态（调试页「提示词」卡用）。层级与回落语义见 [`../design/20-context.md`](../design/20-context.md) §1.1；文件字段见 [`../db/40-db-files.md`](../db/40-db-files.md)。
+
+```typescript
+// Res: 200
+{
+  enabled: boolean;              // 书的 enabled；文件缺失 / 整份忽略（invalid）→ true
+  fileStatus: "ok" | "missing" | "invalid"; // missing = 没有该文件（等同全内置）；invalid = 坏 JSON / 结构不符 / version≠1（已整份忽略）
+  error?: string;                // fileStatus = "invalid" 时的可读原因（指路文件路径）
+  maxChars: number;              // 单项上限（= shared `MAX_PROMPT_OVERRIDE_CHARS`；客户端计数器与服务端校验同值）
+  keys: ("novel" | "practice" | "deduction" | "completion")[]; // = shared `PROMPT_KEYS_BY_KIND[kind]`（本书适用键；顺序即分段控件顺序）
+  builtin: { novel: string; practice: string; deduction: string; completion: string }; // 内置原文（客户端拿不到 agent 包，只能服务端下发）
+  prompts: { novel?: string; practice?: string; deduction?: string; completion?: string }; // 仅覆盖项；缺键 = 用内置；越界键已忽略
+  legacy?: { prompts: { ... } }; // 已退役的本机旧配置里**本书适用**的键；无可用内容时省略（只读、不生效，仅供一次性导入）
+}
+```
+
+**语义**：
+- 无当前项目 → 409 `NO_PROJECT_OPEN`（与 `/config` 一致）——提示词属于书，没书就没有可编辑对象。
+- 无该文件不报错：是可选文件，返回 `fileStatus: "missing"` + 空 `prompts`（等同全内置）。
+- 读取为**每次实时读文件**（不缓存）；**坏文件不影响开书**——整份忽略并在卡片顶部报警，实际生效的仍是内置文本。
+- `legacy` 只服务一次性导入：文本来自 `~/.ai-editor/prompts.json`（不再参与装配），导入 = 客户端把它填进编辑草稿，落盘仍走 `PUT`。
+
+### PUT /api/v1/project/prompts
+
+整份写入本书的覆盖文件（**不是合并**：请求里没有的键 = 恢复默认）。写后**立即释放当前项目运行时**，下一轮对话按新提示词装配（历史会话不迁移，pi 以 `sections` 补丁生效）。
+
+```typescript
+// Req
+{
+  enabled: boolean;
+  prompts: { novel?: string; practice?: string; deduction?: string; completion?: string };
+}
+
+// Res: 200 —— 与 GET 同形（回显落盘后的实际状态）
+// 写侧归一（不报错）：trim 后为空 / 与内置逐字相同 → 不写该键（视为恢复默认）；**归一后一份覆盖也不剩 → 删掉该文件**（回 `fileStatus: "missing"`——空文件会白白进包、点亮 dirty）
+// 请求 strict：未知键 → 400；**越界键 → 400**（键不在本书适用集 `PROMPT_KEYS_BY_KIND[kind]` 内——避免「存了永远不生效」的死键）
+// 超限：任一项超过 maxChars → 400 VALIDATION_ERROR（不落盘）
+// fileStatus = "invalid" 时保存 = 整份覆写（即修复路径）；响应里 fileStatus 回 "ok"
+// 当前项目有在途对话 → 409 CHAT_BUSY（释放运行时会中止在途流，同 PUT /settings/pi/dir）
+// 写入与读取共用 `src/prompts-config.ts`（路径 / 解析 / 上限 / 原子写的唯一实现点；读取路径可注入，单测不碰真实工作区）
+```
+
 ### GET /api/v1/project/export
 
 导出当前项目完整数据为 zip 备份包（产品承诺「数据主权归用户」的载体，见 `../design/00-master-design.md`）。
@@ -273,16 +317,17 @@
 //   data.db        // 导出前服务端 wal_checkpoint(TRUNCATE)——主文件为完整快照，无需附带 -wal/-shm
 //                  // **含正文与参考资料**（document_records）与全部结构化数据
 //   AGENTS.md      // 项目规则（**可选**：文件存在才在包内；不存在则无此条目）
+//   prompts.json   // 书级内核提示词覆盖（**可选**：同上）
 // （2026-09：不再有 references/** 条目——参考资料正文已进 data.db；**也不再含 `sessions/**`**
-//   ——会话是纯本地目录，不进任何 zip。2026-11：项目规则存在时进包，条目数为 3 或 4）
+//   ——会话是纯本地目录，不进任何 zip。包内条目数 = 3–5：两个可选项目文件都在时为 5）
 ```
 
 **语义**：
 - 导出**当前打开项目**（无项目 → 409 `NO_PROJECT_OPEN`，与 `/config` 一致）。
 - zip 天然不含 DeepSeek key（key 存 pi 配置目录的 `auth.json`，不入项目文件；目录口径见 `../design/config.md`）。
 - 三文件缺失任一 → 500 `INTERNAL_ERROR`（打开的项目三文件必然齐全，缺失即损坏，不导出半成品包）。
-- 包内条目 = 三文件 + **可选** `AGENTS.md`（存在才含；旧包无此条目照常可导入）。
-- **`sessions/` 目录不在包内**（2026-09）：会话是纯本地目录，不进导出 zip（也不进备份/云端）——导出包只剩三文件（+ 可选规则）；正文与参考资料随 `data.db` 走，无额外目录。
+- 包内条目 = 三文件 + **可选**项目文件（`AGENTS.md` 项目规则 / `prompts.json` 书级提示词，均存在才含；旧包无这些条目照常可导入）。
+- **`sessions/` 目录不在包内**（2026-09）：会话是纯本地目录，不进导出 zip（也不进备份/云端）——导出包只剩三文件（+ 可选项目文件）；正文与参考资料随 `data.db` 走，无额外目录。
 
 ### GET /api/v1/project/export-novel
 
@@ -326,7 +371,7 @@
 - **无可见章 → 400 `VALIDATION_ERROR`**（不产出空包）。
 - 只读项目数据（`outline.json` 派生编号 + `data.db` 批量取 `content_text` 投影，不读块 JSON），**不做 wal_checkpoint**、不写项目目录任何文件。
 - 只含**正文**：参考资料 / 人物 / 设定 / 伏笔 / 时间轴 / 对话历史都不进包（`sessions/` 从不进任何 zip）。
-- **产物不可再导入**：`POST /project/import` 只认 `/project/export` 的三文件 + 可选规则包。
+- **产物不可再导入**：`POST /project/import` 只认 `/project/export` 的三文件 + 可选项目文件包。
 - 客户端落盘 = 与 `/project/export` 同一条 `<a download>` 管道（默认下载目录；**zip 内才是目录树**，不解压不是磁盘目录树）。
 
 ### GET /api/v1/project/export-novel-txt
@@ -369,7 +414,7 @@ layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALID
 - **无可见章 → 400 `VALIDATION_ERROR`**（不产空文件）。
 - 只读项目数据（`outline.json` 派生编号 + `data.db` 批量取 `content_text` 投影，不读块 JSON），**不做 wal_checkpoint**、不写项目目录任何文件。
 - 只含**正文**：参考资料 / 人物 / 设定 / 伏笔 / 时间轴 / 对话历史都不进文件（`sessions/` 从不进任何导出）。
-- **产物不可再导入**：`POST /project/import` 只认 `/project/export` 的三文件 + 可选规则包。
+- **产物不可再导入**：`POST /project/import` 只认 `/project/export` 的三文件 + 可选项目文件包。
 - 单章 TXT 不走本端点（纯客户端，见 [`110-api-manuscript.md`](./110-api-manuscript.md) §导入导出）。
 
 ### POST /api/v1/project/import
@@ -400,15 +445,15 @@ layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALID
 
 **分流逻辑（在校验通过后）**：
 1. 解压校验完成后读取 zip 内 `project.json` 的 `id` 与 `kind`（缺省 `novel`）；
-2. **id 与已有工作区匹配**（遍历各工作区目录的 `project.json` 比对）→ **覆盖恢复**：先做**工作区类型校验**——包内 `kind`（经 shared 兜底：缺失/未知 → `novel`）必须等于**目标工作区**的 `kind`，不等 → **400 `KIND_MISMATCH`**（不写任何文件）；通过后走 restore 同款管道（覆盖前自动快照当前状态 → 原子替换三文件 + 规则 → 返回 `mode: "restored"`）；覆盖目标按 id 定位目录（不是按 name）；**覆盖时 project.json 内 `name` 与 `kind` 都归一到目标目录**：`name` → 「目录名 = 书名」不变式（id 是身份、name 是展示名，恢复的是数据不是身份）；`kind` → 目标目录所在的工作区目录（**目录是事实**——包内 `kind` 只在「新建导入」时决定落哪个目录，见第 3 条）。两边同一原则：**覆盖恢复只在包内 `kind` 与目录侧相符时发生**（异 kind 的包已在写盘前被 400 `KIND_MISMATCH` 拒掉）⇒ 不会产出新的「目录与 `kind` 不符」工作区；存量错位工作区（手工改坏 `kind` 的旧产物）的自助收敛路径 = 用一份 `kind` 与目录侧相符的包覆盖恢复，或手工把 `kind` 改回目录侧值。改名需求走 `/project/rename`；覆盖目标是当前打开的书 → data.db 重连 + 定时器重启（同 restore 语义），未打开的书无连接无需重连；
+2. **id 与已有工作区匹配**（遍历各工作区目录的 `project.json` 比对）→ **覆盖恢复**：先做**工作区类型校验**——包内 `kind`（经 shared 兜底：缺失/未知 → `novel`）必须等于**目标工作区**的 `kind`，不等 → **400 `KIND_MISMATCH`**（不写任何文件）；通过后走 restore 同款管道（覆盖前自动快照当前状态 → 原子替换三文件 + 可选项目文件 → 返回 `mode: "restored"`）；覆盖目标按 id 定位目录（不是按 name）；**覆盖时 project.json 内 `name` 与 `kind` 都归一到目标目录**：`name` → 「目录名 = 书名」不变式（id 是身份、name 是展示名，恢复的是数据不是身份）；`kind` → 目标目录所在的工作区目录（**目录是事实**——包内 `kind` 只在「新建导入」时决定落哪个目录，见第 3 条）。两边同一原则：**覆盖恢复只在包内 `kind` 与目录侧相符时发生**（异 kind 的包已在写盘前被 400 `KIND_MISMATCH` 拒掉）⇒ 不会产出新的「目录与 `kind` 不符」工作区；存量错位工作区（手工改坏 `kind` 的旧产物）的自助收敛路径 = 用一份 `kind` 与目录侧相符的包覆盖恢复，或手工把 `kind` 改回目录侧值。改名需求走 `/project/rename`；覆盖目标是当前打开的书 → data.db 重连 + 定时器重启（同 restore 语义），未打开的书无连接无需重连；
 3. **id 不匹配** → 导入为新工作区：目标 `<kind 目录>/<name>/` 冲突时**不再 409**——若前端已选择重命名（name 为新名）则无冲突；若保持原样（name 与已有工作区冲突）则**目录自动去重为 `<kind 目录>/<书名> (N)/`**（N 为最小正整数，project.json 内部 name 同步为去重名，维持「目录名 = 书名」不变式）。
 
 **校验顺序**（任一步失败即拒绝，不触发删库重建逻辑）：
 1. `content-length` 预检（> `MAX_IMPORT_SIZE` 快速拒绝，防超大请求先缓冲）+ `file.size` 复核
 2. 书名校验（防路径逃逸）
 3. zip 解压（fflate Unzip 流式 + **解压总字节预算 = `MAX_UNZIP_BUDGET`**——zip 炸弹防御；解析失败/零条目 → 400 `VALIDATION_ERROR`「不是有效的项目备份包」）
-4. **条目白名单**：接受 `PROJECT_EXPORT_FILE_NAMES` 三文件名 + 可选 `AGENTS.md` + `sessions/` 前缀条目（前缀开头且不含 `..` 路径段才接受；**存量旧包含 `sessions/**`，读取时接受并在搬入时忽略**；未知条目严格拒绝——逐名比对天然防 zip 路径穿越）；**历史包内的 `references/` 条目按未知条目拒绝**（开发阶段无真实用户，不做兼容）
-5. 三文件齐全（缺任一 → 400）；`AGENTS.md` 可选（存在则接受，不校验内容）
+4. **条目白名单**：接受 `PROJECT_EXPORT_FILE_NAMES` 三文件名 + 可选 `AGENTS.md` / `prompts.json` + `sessions/` 前缀条目（前缀开头且不含 `..` 路径段才接受；**存量旧包含 `sessions/**`，读取时接受并在搬入时忽略**；未知条目严格拒绝——逐名比对天然防 zip 路径穿越）；**历史包内的 `references/` 条目按未知条目拒绝**（开发阶段无真实用户，不做兼容）
+5. 三文件齐全（缺任一 → 400）；可选项目文件（`AGENTS.md` / `prompts.json`）存在则接受，不校验内容
 6. `project.json`/`outline.json` 顶层契约（JSON 可解析 + id/name/schema_version；`{id:"root",type:"root",schema_version,children[]}`）
 7. `data.db`：**文件大小 > 0 → 打开成功（非 SQLite/空文件 → 400 坏包）→ `user_version` === 当前版本，或 < 当前版本且有迁移路径**（搬入后首次 open 自动前向迁移）
 
@@ -417,6 +462,6 @@ layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALID
 - **400 `KIND_MISMATCH`：包内工作区类型与目标工作区不符（仅 id 命中的覆盖恢复分支；新建导入不做此校验）**
 - 409 `SCHEMA_VERSION_MISMATCH`：data.db `user_version` 与当前程序版本不匹配且**无迁移路径**（`v > 当前` → 「备份来自更高版本程序」，零触碰；`v < 当前` 但有迁移路径 → 放行，搬入后 open 自动前向迁移）；**一律不静默重建**
 
-**原子搬入/覆盖**：校验在 `mkdtemp` 临时目录完成（无论成败清理）；通过后 `mkdir` + 复制三文件（+ 可选规则）到 `<kind 目录>/<name>/`（或覆盖目标目录，覆盖前先快照），任一失败清理半成品（不留下残缺书）。导入**不自动打开**（与 create 一致，前端刷新书架）。**覆盖恢复分支与 restore 同口径：只覆盖三文件与规则，不触碰本机 `sessions/`**（会话是纯本地目录；存量旧包内的 `sessions/**` 条目接受但搬入时忽略）。
+**原子搬入/覆盖**：校验在 `mkdtemp` 临时目录完成（无论成败清理）；通过后 `mkdir` + 复制三文件（+ 可选项目文件）到 `<kind 目录>/<name>/`（或覆盖目标目录，覆盖前先快照），任一失败清理半成品（不留下残缺书）。导入**不自动打开**（与 create 一致，前端刷新书架）。**覆盖恢复分支与 restore 同口径：只覆盖三文件与可选项目文件，不触碰本机 `sessions/`**（会话是纯本地目录；存量旧包内的 `sessions/**` 条目接受但搬入时忽略）。
 
 ---

@@ -262,7 +262,7 @@
 | 仿写点评触发 | `POST /api/v1/chat`，`context.practice_sample_id = <ps-*>`，`message` = 用户可见的触发文案（如「请点评我的仿写稿」） |
 | 自由练习点评触发 | `POST /api/v1/chat`，`context.practice_free_piece_id = <pf-*>`，`message` = 如「请点评我的自由练习稿」 |
 | 自由练习出题触发 | `POST /api/v1/chat`，`context.practice_free_piece_id = <pf-*>`（该篇为**空题行**），`message` = 如「请出一道练习题目」 |
-| 服务端注入 | **现读**样本 / 篇 + 作家名注入本轮，**只给事实**；「点评必须走提交工具 / 出题必须走提交工具」这类指令语义唯一出处 = 练习内核提示词（内置常量，可被整份覆盖）（注入段不复述）；范文 / 稿件 / 风格说明**不进 prompt**，由只读工具分页拉取 |
+| 服务端注入 | **现读**样本 / 篇 + 作家名注入本轮，**只给事实**；「点评必须走提交工具 / 出题必须走提交工具」这类指令语义唯一出处 = 练习内核提示词（内置常量，可被该书 `prompts.json` 覆盖）（注入段不复述）；范文 / 稿件 / 风格说明**不进 prompt**，由只读工具分页拉取 |
 | AI 产出 | 点评经 `submit_style_feedback` / `submit_free_feedback` 写 `feedback`（引用逐条校验子串，不匹配即丢弃；空串 / 纯空白同口径）；出题经 `submit_practice_topic` 写 `topic` / `brief`（题目非空 → 抛错拒写） |
 | 前端 | `tool_execution_end` 帧的 `details`（写库结果：点评 = `{ saved, dimension_count, dropped_quotes }`；出题 = `{ saved, piece_id }`）= **即时刷新信号**；卡体与题目从 `GET /practice/samples/:id` / `GET /practice/free/:id` 读（刷新/重载同此——帧里没有卡体与题目） |
 | 留痕 | 触发消息与整轮对话落在该工作区的 `sessions/`（点评与出题可回溯、可追问） |

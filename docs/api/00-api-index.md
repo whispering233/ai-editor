@@ -23,6 +23,8 @@
 | PUT | `/api/v1/project/config` | 项目管理 |
 | GET | `/api/v1/project/agents` | 项目管理 |
 | PUT | `/api/v1/project/agents` | 项目管理 |
+| GET | `/api/v1/project/prompts` | 项目管理（书级内核提示词覆盖） |
+| PUT | `/api/v1/project/prompts` | 项目管理（书级内核提示词覆盖） |
 | GET | `/api/v1/project/export` | 项目管理 |
 | GET | `/api/v1/project/export-novel` | 项目管理 |
 | GET | `/api/v1/project/export-novel-txt` | 项目管理 |
@@ -196,7 +198,5 @@
 | PUT | `/api/v1/settings/llm` | 系统设置 |
 | GET | `/api/v1/settings/pi/dir` | 系统设置（pi 配置目录） |
 | PUT | `/api/v1/settings/pi/dir` | 系统设置（pi 配置目录） |
-| GET | `/api/v1/settings/prompts` | 系统设置（四份内核提示词的内置原文 + 覆盖） |
-| PUT | `/api/v1/settings/prompts` | 系统设置（四份内核提示词的覆盖） |
 | GET | `/api/v1/settings/config-file/:name` | 系统设置（本机配置文件文本） |
 | PUT | `/api/v1/settings/config-file/:name` | 系统设置（本机配置文件文本） |

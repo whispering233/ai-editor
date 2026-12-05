@@ -14,6 +14,7 @@
 │   ├── project.json             # 项目配置（本文件）
 │   ├── outline.json             # 大纲树（本文件）
 │   ├── AGENTS.md                # 项目规则（可选；存在才进包）
+│   ├── prompts.json             # 书级内核提示词覆盖（可选；存在才进包）
 │   ├── data.db                  # 表结构见 00/10/20/30
 │   ├── .backups/                # 备份 zip（本文件）
 │   └── sessions/                # 对话历史（本文件）
@@ -73,6 +74,19 @@
 - 随包：存在才进备份 / 导出 / 云端包；恢复 / 导入 / 云端拉取按**严格镜像**——包内无该条目即删本机规则文件。
 - 外部编辑：文件管理器直接改文件，`GET /project/agents` 回传 mtime 供前端检测；端点见 `../api/10-api-project.md`，注入口径见 `../design/20-context.md` §4。
 
+## `prompts.json` 书级提示词覆盖
+
+| 字段 | 数据类型 | 是否必选 | 默认值 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| version | number | 否 | `1` | 格式版本；不等于 `1` → 整份忽略 |
+| enabled | boolean | 否 | `true` | `false` = 本书忽略覆盖但保留文本（调试 A/B 用） |
+| prompts | object | 否 | 无 | 键 = `novel` / `practice` / `deduction` / `completion`（只认该书适用键集 shared `PROMPT_KEYS_BY_KIND`），值 = 覆盖文本，单项上限 = shared `MAX_PROMPT_OVERRIDE_CHARS` |
+
+- 索引/约束：无唯一约束；原子写（临时文件 + fsync + rename）；写侧归一——`trim` 后为空 / 与内置逐字相同 → 不写该键、**一份覆盖也不剩则删文件**（回到「没有这个文件」），越界键 400；读侧宽容——坏 JSON / 结构不符 / `version` 不符 → 整份忽略（回落内置，**不影响开书**），越界键忽略。
+- 关系：无（不引用 `outline.json` / `data.db` 的任何 id）。
+- 随包：**可选条目**——存在才进备份 / 导出 / 云端包；恢复 / 导入 / 云拉取按**严格镜像**（包内无该条目 → 删本机这份）；进变更判定（改它即触发自动备份与云端 `dirty`）。语义与层级见 `../design/20-context.md` §1.1。
+- 待下线：无
+
 ## `sessions/` 对话历史
 
 - 位置 `<工作区目录>/sessions/`，一 session 一个 JSONL（pi session v3 格式）；**文件名与行结构归 pi `SessionManager`**，本仓不定义、不解析。
@@ -87,6 +101,6 @@
 
 ## `.backups/` 备份包
 
-- 位置 `<工作区目录>/.backups/`；包内条目 = `project.json` + `outline.json` + `data.db` + 可选 `AGENTS.md`（不含 `sessions/**`）。
+- 位置 `<工作区目录>/.backups/`；包内条目 = `project.json` + `outline.json` + `data.db` + 可选 `AGENTS.md` + 可选 `prompts.json`（不含 `sessions/**`）。
 - 每项目保留 `MAX_BACKUPS_PER_PROJECT` 份，超出删最旧（清理失败不阻塞备份主流程）。
 - 命名格式、变更判定、重命名与恢复语义见 `../api/20-api-backup.md` 与 `../design/10-data-model.md` §11；命名解析唯一实现 = shared `utils/backup.ts`。
