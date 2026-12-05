@@ -142,6 +142,11 @@
                                   //   客户端据此把练习行与预置作家清单对应；**解析不到预置作家的练习行客户端不展示**（存量目录留盘）
     updatedAt: string; // project.json 的 updated_at（ISO 8601）
   }>;
+  unreadable: Array<{ // 有 project.json 但读不出来（JSON 语法坏 / 顶层结构不符）的目录：不列入 books，但必须让用户看见
+    name: string;     // 目录名（读不出 name，只能用目录名）
+    path: string;     // 目录绝对路径（创作根/<kind 目录>/<名字>/）
+    reason: string;   // 原始错误消息（给人排障用，非稳定契约）
+  }>;
 }
 ```
 
@@ -149,6 +154,7 @@
 - **不依赖当前项目**——待命（无 currentProject）时同样可用；目录不存在返回空数组（不报错）。
 - 排序按 `updatedAt` 倒序（最近更新在前）；**分区渲染由客户端做**（服务端不做分组逻辑；练习分区与预置作家清单的合并（未开始卡）也在客户端——服务端只报盘上已有工作区）。
 - 过滤规则：仅目录 + 含 `project.json`（`readProjectFile` 探测）；无 project.json 的目录（如草稿箱）与普通文件不列出。
+- **坏 `project.json` 不拖垮列表**：某个目录的 `project.json` 存在但解析失败 / 顶层结构不符 → 该书**不列入 `books`**，记入 `unreadable`（`name` = 目录名、`path` = 绝对路径、`reason` = 原始错误消息）；其余工作区照常返回 200。无 `project.json` 的目录仍静默跳过（那不是工作区）。客户端据此在书架给一条可重试的提示，不静默隐藏坏书。
 - 兼容旧语义：创作根自身若有 `project.json`（旧部署模式）仍按 `detectProject` 打开，`list` 只列工作区子目录（根自身不是工作区）。
 
 ### GET /api/v1/project/config
