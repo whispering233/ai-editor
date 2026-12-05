@@ -211,9 +211,7 @@
   - 触发条件：同类写法再增 ≥3 处，或「已打开」这类状态需要统一态语。
   - 最小修法：① 状态胶囊先定它和 `type-badge` 的边界（描边色用 hairline 还是 `type-badge-border`），再决定给 `TypeChip` 加第三档还是新建 `status-pill`；② 灰底 token 归「内联代码 / 键名」语义，单独组件，不要与 chip 合并。
 
-- **设定详情页的两个引用 chip 绕过未保存守卫（2026-11 复核发现，存量缺陷）** — 现状：`EntityDetail.tsx` 的「上级 / 子设定」chip 直接 `navigate()`，而它们渲染在 `SettingWorkbench` 里、该壳持有 `confirmDiscard()`（rail 切换 / 后退 / 收起详情都过了它）——从 chip 切到另一个设定时**不经确认就丢弃当前表单编辑**。同文件已有正确写法（`SettingWorkbench.tsx` 的「设定树」返回条：`<a href>` + `e.preventDefault()` + `confirmDiscard().then`）。
-  - 触发条件：用户从设定详情的上级 / 子设定 chip 跳走且表单 dirty。
-  - 最小修法：给 `EntityDetail` 加 `onNavigate?: (to: string) => void`（`SettingWorkbench` 传 `confirmDiscard` 版），chip 改成 `ref-chip` 的 `to` + `onClick` 共存形态；**不要**在 `EntityDetail` 里直接读 leave-guard 模块单槽（壳与内层两级守卫会弹两次）。
+- **伏笔编辑弹窗关闭即丢草稿（2026-12 复核登记）** — 现状：`HookPanel.tsx` 的编辑弹窗（`editTarget`）在 `Esc` / 遮罩 / 「取消」时直接 `setEditTarget(null)`，表单有改动也静默丢弃。触发条件：用户填了半页伏笔字段后按 `Esc`。最小修法：关闭入口先过 `useUiStore.confirm`（dirty 与保存按钮同一份 `diffData` 判定），或改走受控 `Dialog` 的 `canCloseConfirm` 口径；**不要**另起第二套 dirty 判定。
 
 - **人物页的加载骨架与加载后形态不一致（2026-11 复核发现）** — 现状：`character-detail.tsx` 的骨架是**两列 6px 假卡**（`grid md:grid-cols-2` + 2 个 `p-4` 盒），而加载完成后是 **tabs + 单个 `SectionCard`（antd Card = 8px）**（`CharacterDetailView` 的两块）——骨架既数不对（2 vs 1），圆角也不对（6 vs 8）。这也是它**不**并入 `skeleton-block` 的原因（组件只服务 EntityDetail / TimelineDetail 那 4 处）。
   - 触发条件：做下一轮样式治理，或有人反馈「人物页加载完会跳一下」。
@@ -223,13 +221,9 @@
   - 触发条件：下次改回收站，或统一圆角口径时。
   - 最小修法：圆角改 `rounded-lg`（一处字符）；若要完全收口则改 `SkeletonBlock` + `className` 带两列布局，但需先确认 antd `Skeleton` 的 title/paragraph 形态要不要保留（`SkeletonBlock` 是等宽行条，观感不同）。
 
-- **设置页「备份」子导航切换会丢云端账号草稿（2026-11 离开守卫落地后登记）** — 现状：离开守卫覆盖「离开设置页」（左栏四处出口 + 浏览器后退），但「备份」tab 内三级导航（自动备份 ↔ 云端备份）是条件渲染（`panel === "auto" ? <AutoBackupPanel/> : <CloudBackupPanel/>`），切走即卸载云端表单，未保存的账号 / 密码草稿仍静默丢失。同类面里 `config-file-editor` 的四个文件槽**不丢**（已按全槽判 dirty 覆盖）。触发条件：用户填完账号未保存就切到自动备份，或反向。最小修法：子导航 `onClick` 先过同一个 `confirmLeave()`（守卫已就位，只需在切 pane 的入口问一句）；或让两个面板同时挂载（代价 = 进 tab 就拉两份数据）。
-
 - **`models.json` / `settings.json` 两个写入口的旧快照覆盖（2026-11 自定义模型、运行参数两卡登记）** — 现状：两张表单卡都只持有挂载时 GET 的快照（`original` / `loadedText`），而同页下方「本机配置文件」的 JSON 编辑器能直接改同一份文件且不发任何刷新信号；不点「重新读取」就用旧快照整份回写，编辑器的改动被静默抹掉（`models.json` 写前有 `.bak` 可抢回一代；`settings.json` 无备份）。触发条件：出现真实的手编 JSON 后表单覆盖反馈，或同页两入口成为常用路径。最小修法：保存前先 GET 当前文本与快照比对，不一致就提示「文件已被其他入口修改，先重新读」并中止；不要引入 mtime/ETag 第二套真相。
 
 - **单个坏 provider 锁死整张自定义模型卡（2026-11 有意不静默丢弃）** — 现状：`readCustomProviders` 把「某个 provider 不是对象 / `models` 不是数组 / 模型行不是对象」判为整份解析失败，卡片禁用编辑，用户必须去 JSON 分页修（避免静默丢字段）。触发条件：真实反馈「我只想改另一家却被整页拦住」。最小修法：降级为「只禁用该家 + 行内标记原因」，其余家可编辑；保存时只重写可解析的那几家（需先定「坏家是否原样透传」口径）。
-
-- **参考资料详情的「只改元信息不置 pending」（2026-11 保存态单源卡的已知残留）** — 现状：`ReferenceDetail` 的保存态只跟正文（编辑器 `onChange` 置 `pending`、正文自动保存成功置 `saved`；手动保存另发 toast），名称 / 分类 / 标签 / URL 的改动不置 pending——页面没有「元信息 dirty」判定，页头可能显示「已保存 · HH:MM」而元信息尚未提交。触发条件：出现「改了分类没保存却显示已保存」的真实反馈。最小修法：加 `metadataDirty`（form 与 detail 逐字段比较 name / type / tags / url），状态派生与练习页同款（dirty 优先于 saved）；顺带让「保存」按钮在无改动时禁用，并补一条 SSR 断言。
 
 - **升级 `@xyflow/react` 13（2026-11 画布选型时登记）** — 现状：锁 12.12.1（2026-11-02 稳定线）；13.0.1 已发布但仅一天，且有意随之引入 zustand 5 对齐与 `react-compiler-runtime`。触发条件：13.1+ 稳定，或 12 线出现安全 / React 兼容问题。最小修法：一个显式 commit 齐抬版本 + 全量测试 + 浏览器像素核对（base.css 与 `--xy-*` 变量集两版有差异，重点看 `xy-theme.css` 的 `light-dark()` 是否与主题切换冲突）。
 
@@ -448,7 +442,6 @@
 - **失败提示两套形态：`Alert` ×7 vs `ErrorBanner` ×12（2026-11 审计登记）** — 现状：列表页用 antd `Alert`（`EntityList.tsx`、`Free.tsx`、`Practice.tsx`、`ReferenceList.tsx`、`StyleNotes.tsx`、`Trash.tsx`、`WritingStats.tsx`），详情 / rail 用 `ErrorBanner`；`DESIGN.md` §Components 只登记了后者。**注意**：`WritingStats` 那条是「§码字统计页 状态」明文登记的形态，归并前必须先改 `DESIGN.md`。触发条件：做错误面统一。最小修法：`ErrorBanner layout="row"` + 调用点 className 调尺寸，或反向在 `DESIGN.md` 登记两种形态的适用面。
 - **空态两种形态（2026-11 审计登记）** — 现状：写作页「有章但未选中」用裸 `<p>`（`Writing.tsx`），回收站子栏空表用 `<p>暂无实体</p>`（`Trash` 的两个子栏），而同页其它分支走 `EmptyState`。触发条件：下次改这两页。最小修法：统一 `EmptyState padding="sm"`。
 - **大纲 / 设定树行键盘不可达（2026-11 审计登记）** — 现状：树行是 `div` + `tabIndex={-1}`、无 `role`（`Outline.tsx`、`setting-rail.tsx`），Tab 进不去；对照写作页卷章栏行是 `<a href>`（`chapter-rail.tsx`）。触发条件：无障碍收口，或出现键盘用户反馈。最小修法：选中行 `tabIndex={0}` + `role="treeitem"` + 上下键移动（先做最小可达，不换引擎）。
-- **`保存` 在无改动时仍可点（2026-11 审计登记）** — 现状：`EntityDetail.tsx`、`OutlineDetail.tsx`、`HookPanel.tsx` 用 `showToast("没有变更")` 播报，按钮视觉上不区分 dirty。触发条件：出现「点了保存以为存了」的反馈。最小修法：`!dirty` 时禁用保存按钮（详情页头保存已是唯一主操作，dirty 判定现成）。
 - **聊天消息无复制 / 编辑重发 / 重试（2026-11 审计登记）** — 现状：`components/chat/` 下没有消息级的复制 / 编辑重发 / 重试动作（「重试」「自动重试」只出现在会话列表刷新与 pi 自动重试的注释里；不再写文件数与行数——它们每轮都在漂）；已装 `@ant-design/x@2.10` 的 `BubbleProps.editable` + `onEditConfirm`（`interface.d.ts`）与 `Actions`（含 `running`/`error` 状态轴）正好对应。触发条件：用户要求改上一句重问，或复制 AI 正文。最小修法：`Bubble` 开 `editable`（仅 user 消息）+ `Actions` 下沿操作条；不要自绘第三套。**已装版本核实（2026-11）**：`Bubble.editable` 只对 string `content` 生效（assistant 是 ReactNode，不适用），`onEditConfirm` / `onEditCancel` 见 `@ant-design/x@2.10` 的 `bubble/interface.d.ts`；`Actions` 带 `running` / `error` 状态轴，但内部面不可 token 化（§Known Gaps）⇒ 动作条仍用 `icon-button` 表皮。
 
 - **样式死码与档位漂移的收尾清单（2026-11 审计实测，P3，全部零行为影响）** — ① 四个 `--bn-colors-*` 映射（`tooltip-text` / `tooltip-background` / `hovered-text` / `selected-background`）在 `@blocknote@0.54.2` 里 `var()` 读取 **0 次**，删掉视觉零影响（**已清**，`styles-ledger.test.ts` 防复活）；② `ui/dialog.tsx` 的 `rounded-b-xl` 在 `--radius-xl` 删除后**静默回落 Tailwind 默认 12px**，超过 §Shapes 上限 8px；③ `canvas-theme.css` 3 处圆角字面量（`6px`×2、`9999px`）与 3 处字号字面量（`26px` **不在四档**、`12px`、`14px`）；④ 阴影漂移：`ChatPanel.tsx` `shadow-xl`、`FeedbackHost.tsx` `shadow-lg`，而浮层阴影唯一值 = `--float-shadow`；⑤ 栏宽比例两处各写一份（`ChatPanel.tsx` `flex-[4_1_40%]` / `MainPanel.tsx` `flex-[5_1_50%]`）。触发条件：下一轮样式卡，或任何一项被改动。最小修法：逐项换 token / 删行；③ 的 26px 改动需像素核对。
@@ -646,11 +639,6 @@
 - **`POST /project/delete` 的错误码顺序：`project.json` 损坏时先撞 500**（卡 11 oracle 登记，非某次改动引入，可达性极低）
   - 现状：`readProjectFile` 对损坏 JSON 是**抛错**（不是返回 null）⇒ 「不在该 kind 目录下」那条 400 `INVALID_PROJECT_PATH` 判定够不到，响应变成 500 `INTERNAL_ERROR`（实测：`books/` 之外 + 损坏 `project.json` → 500；同目录 + 合法文件 → 400）。仅错误码差异，不删任何东西。
   - 触发条件：有人要求「坏 `project.json` 一律 400」时；最小修法 = delete 内把读取抛错映射为 400 `INVALID_PROJECT_PATH`（与 open 的「不存在/损坏」口径一并定）。
-- **`POST /project/rename` 后 `lastProject` 不更新**（卡 11 oracle 登记，两种 kind 同况）
-  - 现状：`writeLastProject` 只在 `POST /project/open` 成功时调用（`routes/project.ts`）；rename 只改 `project.root` 与目录名 ⇒ 创作根 `.ai-editor/config.json` 的 `lastProject` 仍指旧路径。
-  - 影响：重启后 `detectLastProject` 找不到目录 → 落回书架/待命，不直达刚改名的那个工作区（数据无损，只多一步手工打开）。
-  - 最小修法：rename 成功后 `writeLastProject(projectRoot, targetDir)`（一行，同 open 语义）。
-
 - **根首页标题仍为「书架」，与「工作区聚合入口」的定位略偏**（卡 11 浏览器核对时的措辞观察，低）
   - 现状：`#/` 页头标题 = 「书架」（描述行已改为「选择一本小说或练习区打开…」），而练习工作区左栏顶部标识是「文风练习」且也指向该页 ⇒ 同一页在两个 kind 下有两个名字。
   - 触发条件：用户/文案评审提出该页命名时；最小修法 = 改页头标题与 `DESIGN.md` 的「根首页」小节一行（**先定用词**：不要把设计侧词「工作区」直接搬进界面）。
@@ -773,10 +761,6 @@
 - **`routes/project.ts`（966 行）与 `backup.ts`（1095 行）各塞 6–10 个关注点**
   - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书（工作区目录能力已下沉 `src/workspace.ts`）；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定。行数本身不是理由，痛点是单次改动要跳多处。
   - 触发条件：单次改动需同时改 5 个以上关注点时；最小修法 = 按 `docs/api` 分组拆 4–5 文件（生命周期 / 配置 / 导出 / 导入备份 / 删书；命名+zip / 保留+定时 / 覆盖+恢复）。
-- **损坏的 `project.json` 仍会打挂整个书架**（2026-11-29 走查发现；同批只修了缺时间戳那条）
-  - 现状：`listWorkspaceDir` 里 `readProjectFile` 对**解析失败 / 顶层结构不符**按约定抛错（「坏数据不静默吞」），但该抛错发生在 `books.map` 里且无人捕获 ⇒ 一本书的文件坏掉，`GET /project/list` 整体 500，书架上一本书都打不开，报错也不说是哪本。缺 `created_at` / `updated_at` 的那半已改成回落 mtime（见 `CHANGELOG`），**JSON 语法坏 / `id` 名 非字符串这半未动**。
-  - 触发条件：真实出现「一本书的文件坏了、整个书架打不开」的反馈（手改 `project.json` / 外部工具改写 / 断电截断）。
-  - 最小修法：`listWorkspaceDir` 逐书 `try/catch`，坏书**不列但记账**（`unreadable: [{ path, reason }]` 跟着 list 响应回去），客户端书架给一条错误条 + 指路目录；**不静默跳过**（静默跳过和丢书无法区分）。需先定响应字段与文案再改。
 - **`index.ts` 内手写 SPA 静态托管 ≈65 行**（MIME 表 + 目录穿越判定 + fallback）
   - 现状：与路由装配无耦合，混在 `startServer` 体内；hono 已实装 `hono/serve-static`，但 `/api/*` JSON 404 与「client/dist 未构建」降级提示需保留。
   - 触发条件：要改静态托管行为（缓存头 / 404 形态 / 降级文案）时；最小修法 = 抽 `src/static.ts`，`startServer` 只留 import。
