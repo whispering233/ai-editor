@@ -166,7 +166,7 @@ export function isBookNameValid(name: string): boolean {
  * 下各子目录的 project.json 读 id 比对；无匹配返回 null。
  * 命中时一并返回**目录位置推出的 kind**（命中路径就是该 kind 目录的直接子目录）——
  * 覆盖恢复的 kind 归一用它（目录是事实，不读包内 kind）。
- * 损坏的 project.json 抛错向上传播（与 list/open 语义一致：坏数据不静默吞）。
+ * 损坏的 project.json 抛错向上传播（云端恢复面：坏数据不静默吞；书架 list 另走 `unreadable` 容错）。
  * 导出供 `/cloud/remote-books`（`localExists`）与 `/cloud/import-book`（同 id 拒重复导入）复用。
  */
 export function findBookDirById(root: string, id: string): { dir: string; kind: WorkspaceKind } | null {

@@ -47,6 +47,7 @@ import { SectionCard } from "@/components/ui/section-card";
 import { SaveError } from "@/components/ui/save-error";
 import { Field } from "@/components/ui/field";
 import { ApiError, updateOutlineNode, type UpdateOutlineBody } from "../lib/api";
+import { isPlainLeftClick } from "../lib/click";
 import { diffData, fieldControlId } from "../lib/entity-detail";
 import {
   buildOutlineDetailPatch,
@@ -345,7 +346,7 @@ export default function OutlineDetail({
                   onNavigate &&
                   ((e) => {
                     // 带修饰键 / 非主键 = 浏览器原生链接行为（新标签页 / 新窗口）；新页不会清当前页表单，无需守卫
-                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
                     void onNavigate(`/writing/${node.id}`);
                   })

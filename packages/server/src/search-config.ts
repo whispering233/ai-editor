@@ -1,6 +1,6 @@
 // server：搜索 / 网页抓取凭据的唯一来源（`~/.ai-editor/search.json` 的 `apiKey`）
 //
-// 口径（docs/design/tasks.md「已定设计」）：
+// 口径（docs/design/config.md）：
 // - **不复用模型凭据**：pi 的 `auth.json` / `DEEPSEEK_API_KEY` 一律不读、不读任何环境变量、无回退——
 //   对话 key 与搜索 key 是两份独立配置，后者缺失就是未配置（调用方抛可读错误）
 // - 读取失败（文件缺失 / 坏 JSON / 顶层非对象 / `apiKey` 非字符串 / 空串）**整份忽略**、绝不抛错：

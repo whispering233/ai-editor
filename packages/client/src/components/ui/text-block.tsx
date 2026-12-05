@@ -1,4 +1,4 @@
-// 只读长文本块（契约：DESIGN.md §Components `text-block`；任务卡见 `docs/design/tasks.md` T01）
+// 只读长文本块（契约：DESIGN.md §Components `text-block`）
 //
 // 为什么要有它：调试页原先用只读 `TextArea`（提示词）与裸 `<pre>`（上下文全文）展示长文本，
 // 两者都有同一个毛病——**表单控件的值不属于文档文本**，浏览器 Ctrl+F 搜不到，且没有行号可指认。

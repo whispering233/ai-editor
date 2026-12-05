@@ -48,8 +48,8 @@ describe("书架行结构（卡 23.5）", () => {
   });
 });
 
-// 坏 project.json（T05）：不静默跳过、也不让一本坏书挡住整张书架。
-describe("读不出的工作区提示（T05）", () => {
+// 坏 project.json：不静默跳过、也不让一本坏书挡住整张书架。
+describe("读不出的工作区提示", () => {
   it("根首页读 bookshelf.unreadable，提示渲染在两分区之上", () => {
     expect(dashboard).toContain("bookshelf?.unreadable ?? []");
     expect(dashboard).toContain("<UnreadableShelfBanner");

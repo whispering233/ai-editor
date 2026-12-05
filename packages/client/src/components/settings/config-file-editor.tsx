@@ -1,4 +1,4 @@
-// 设置页「高级 → 本机配置文件」编辑器（docs/design/tasks.md 卡 5）
+// 设置页「高级 → 本机配置文件」编辑器（契约见 docs/api/90-api-settings.md）
 //
 // 不为每份 pi 配置做表单：整份 JSON 文本直编（JSON 的结构差异太大，表单会立刻变形为「半个 pi」）。
 // 契约要点（docs/api/90-api-settings.md）：

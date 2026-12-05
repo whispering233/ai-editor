@@ -1,4 +1,4 @@
-// server：pi 配置目录内核的单测（docs/design/tasks.md 卡 1）
+// server：pi 配置目录内核的单测
 //
 // 隔离纪律：**不依赖 HOME 重定向**（Windows 的 `os.homedir()` 读 `USERPROFILE`，改 HOME 不生效），
 // 一律用 mkdtemp 的临时路径注入；`process.env.PI_CODING_AGENT_DIR` 用例后原样恢复。

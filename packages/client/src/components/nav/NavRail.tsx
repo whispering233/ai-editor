@@ -35,6 +35,7 @@ import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { AppMark } from "../brand/app-mark";
 import { NAV_RAIL_BY_KIND, TRASH_ITEM } from "./nav-items";
 import { ApiError, CLIENT_NETWORK_ERROR, createProjectBackup } from "../../lib/api";
+import { isPlainLeftClick } from "../../lib/click";
 import { confirmLeave } from "../../lib/leave-guard";
 import { cn } from "../../lib/utils";
 import { cloudBadgeTone, useCloudStore } from "../../stores/cloud";
@@ -148,7 +149,7 @@ export function NavRail({
           className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1.5"
           onClick={(e) => {
             // 修饰键 / 中键 = 交给浏览器开新标签页（不拦，也就不问）
-            if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+            if (!isPlainLeftClick(e)) return;
             e.preventDefault();
             void leaveTo("/");
           }}

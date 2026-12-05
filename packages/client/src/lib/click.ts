@@ -5,8 +5,8 @@
 // - 非主键（中键 / 右键）同理。
 //
 // 判定只读事件上的五个字段，不依赖 DOM：单测直接喂真值表（仓内无 jsdom）。
-// 调用点：`EntityDetail` 的层级引用 chip、`SettingWorkbench` 的窄屏返回条；
-// 同类写法（`OutlineDetail` 写正文外链 / `NavRail` 书架 logo）在下次触碰时一并收口。
+// 调用点：`EntityDetail` 的层级引用 chip、`SettingWorkbench` 的窄屏返回条、
+// `OutlineDetail` 的「写正文」外链、`NavRail` 的书架 logo——新增守卫跳转一律走这里，不再手写五字段判定。
 export interface PlainLeftClickEvent {
   button: number;
   metaKey: boolean;
