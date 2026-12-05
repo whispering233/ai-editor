@@ -22,6 +22,15 @@ export interface DocumentFile {
   body: string;
 }
 
+/** 块 JSON → 正文字数投影（与 `content_text` 同源）；空串 / 坏 JSON / 非块数组 → 空文本，不抛 */
+export function documentJsonToPlainText(content: string): string {
+  try {
+    return blocksToPlainMd(JSON.parse(content));
+  } catch {
+    return "";
+  }
+}
+
 /** 导出块 JSON（**无损**：原样导出，可再导入）；空串 = 空文档 → `"[]"`（空串不是合法 JSON，导回去会报错） */
 export function exportDocumentJson(content: string, title: string): DocumentFile {
   return {
@@ -72,15 +81,12 @@ export function exportDocumentTxt(
   chapterLabel: string,
   layout: NovelTxtLayout,
 ): DocumentFile {
-  let blocks: unknown = [];
-  try {
-    blocks = JSON.parse(content);
-  } catch {
-    // 空串 / 坏 JSON：按空文档处理（`blocksToPlainMd` 对非数组也返回空串），导出不抛
-  }
   return {
     fileName: novelTxtFileName(title, layout),
-    body: buildNovelTxt([{ kind: "chapter", label: chapterLabel, text: blocksToPlainMd(blocks) }], layout),
+    body: buildNovelTxt(
+      [{ kind: "chapter", label: chapterLabel, text: documentJsonToPlainText(content) }],
+      layout,
+    ),
   };
 }
 

@@ -1,7 +1,7 @@
-// 差异计算的单测（纯函数；渲染在 `components/debug/prompt-diff.tsx`）
-// 口径见 `lib/prompt-diff.ts` 文件头：行级差异 + 删除块/新增块按行号对齐后的字符级分段。
+// 差异计算的单测（纯函数；渲染在 `components/ui/text-diff.tsx`）
+// 口径见 `lib/text-diff.ts` 文件头：行级差异 + 删除块/新增块按行号对齐后的字符级分段。
 import { describe, expect, it } from "vitest";
-import { collapseDiff, diffPromptRows, diffStats, type DiffRow } from "./prompt-diff";
+import { collapseDiff, diffStats, diffTextRows, type DiffRow } from "./text-diff";
 
 const kinds = (rows: readonly DiffRow[]): string => rows.map((row) => row.type).join(",");
 
@@ -9,37 +9,37 @@ const kinds = (rows: readonly DiffRow[]): string => rows.map((row) => row.type).
 const changedText = (row: DiffRow): string =>
   row.segments.filter((segment) => segment.changed).map((segment) => segment.text).join("");
 
-describe("diffPromptRows · 行级差异", () => {
+describe("diffTextRows · 行级差异", () => {
   it("两段相同 → 全是 same，没有增删", () => {
-    const rows = diffPromptRows("第一行\n第二行", "第一行\n第二行");
+    const rows = diffTextRows("第一行\n第二行", "第一行\n第二行");
     expect(kinds(rows)).toBe("same,same");
     expect(diffStats(rows)).toEqual({ added: 0, removed: 0, same: 2 });
   });
 
   it("末尾新增一行 → 一个 add（行序保持先删后增）", () => {
-    const rows = diffPromptRows("甲", "甲\n乙");
+    const rows = diffTextRows("甲", "甲\n乙");
     expect(kinds(rows)).toBe("same,add");
     expect(rows[1]!.text).toBe("乙");
   });
 
   it("删除一行 → 一个 del", () => {
-    const rows = diffPromptRows("甲\n乙", "甲");
+    const rows = diffTextRows("甲\n乙", "甲");
     expect(kinds(rows)).toBe("same,del");
     expect(rows[1]!.text).toBe("乙");
   });
 
   it("空内置 → 全文都是 add（首次自定义的真实形态）", () => {
-    const rows = diffPromptRows("", "甲\n乙");
+    const rows = diffTextRows("", "甲\n乙");
     expect(kinds(rows)).toBe("add,add");
     for (const row of rows) expect(row.segments).toEqual([]);
   });
 });
 
-describe("diffPromptRows · 字符级分段", () => {
+describe("diffTextRows · 字符级分段", () => {
   it("改一行中间几个字：删除行与新增行配对，只有改动的字符被标出来", () => {
     const builtin = "5. 只依据注入的事实：光标前正文与章摘要。";
     const custom = "5. 只依据注入的事实：光标前正文与章摘要，外加实体名录。";
-    const rows = diffPromptRows(builtin, custom);
+    const rows = diffTextRows(builtin, custom);
     expect(kinds(rows)).toBe("del,add");
     const [removed, added] = rows;
     // 新增的那半：标出来的正是多出来的那段
@@ -50,14 +50,14 @@ describe("diffPromptRows · 字符级分段", () => {
   });
 
   it("删除块比新增块长时，多出来的删除行没有配对分段（不猜）", () => {
-    const rows = diffPromptRows("甲\n乙\n丙", "甲\n丙X");
+    const rows = diffTextRows("甲\n乙\n丙", "甲\n丙X");
     expect(kinds(rows)).toBe("same,del,del,add");
     expect(rows[1]!.segments.length).toBeGreaterThan(0); // 甲 vs 丙X 之外的配对行
     expect(rows[2]!.segments).toEqual([]);
   });
 
   it("`same` 行不带分段（整行未变，不需要端点标记）", () => {
-    const rows = diffPromptRows("甲\n乙", "甲\n丙");
+    const rows = diffTextRows("甲\n乙", "甲\n丙");
     expect(rows[0]!.segments).toEqual([]);
   });
 });

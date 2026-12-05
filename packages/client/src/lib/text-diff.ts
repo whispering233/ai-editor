@@ -1,15 +1,21 @@
-// 「自定义 vs 内置」的差异计算（纯函数；契约 = docs/ui/DESIGN.md `prompt-override`）
+// 通用 unified diff 的纯数据层（契约 = docs/ui/DESIGN.md `text-diff`）
 //
-// 分层：本文件只算数据（行级差异 + 变更行内的字符级分段），渲染在 `components/debug/prompt-diff.tsx`。
-// 为什么要有行内字符级：一条行为准则正好是一行，只做行级时改三个字会把整行 200 字都标成「变了」，
-// 读者得自己逐字找——那正是这一屏要省掉的事。
+// 消费者：调试页提示词对比（`components/debug/prompt-diff.tsx` 薄壳）与章历史抽屉（快照 → 当前）。
+// 为什么要有行内字符级：中文长行改三个字时只做行级会把整行 200 字都标成「变了」，
+// 读者得自己逐字找——那正是对比要省掉的事。
 //
 // 口径：
-// - 行级差异用 jsdiff 的 `diffLines`（要求两段文本用 `\n` 分行，本仓的提示词常量就是）；
+// - 行级差异用 jsdiff 的 `diffLines`（两段文本用 `\n` 分行）；
 // - **删除块与紧随其后的新增块按行号对齐配对**，配上的行再做 `diffChars` 取字符级分段
 //   （配对是启发式：两块的正文未必一一对应，但那比不配对更接近「我改了第 5 条」的真实意图）；
 // - 输出顺序保持「先删后增」（与 git / GitHub 同一阅读习惯），配对只影响分段、不改行序。
 import { diffChars, diffLines } from "diff";
+
+/** 单次对比的文本长度上限（只在这里定义；调用点只传覆盖值） */
+export const TEXT_DIFF_MAX_CHARS = 100_000;
+
+/** 单次对比的差异行上限（只在这里定义；调用点只传覆盖值） */
+export const TEXT_DIFF_MAX_ROWS = 3_000;
 
 /** 一行里的一段字符：`changed` = 这段是改动处（渲染成加粗 + 下划线） */
 export interface DiffSegment {
@@ -62,12 +68,12 @@ function pairSegments(left: string, right: string): { left: DiffSegment[]; right
 
 /**
  * 行级差异（先删后增）；删除块与紧邻的新增块按行号对齐后补上字符级分段。
- * 两段完全相同时返回全是 `same` 的行（调用方据此显示「与内置一致」）。
+ * 两段完全相同时返回全是 `same` 的行（调用方据此显示「两段文本一致」）。
  */
-export function diffPromptRows(builtin: string, custom: string): DiffRow[] {
+export function diffTextRows(oldText: string, newText: string): DiffRow[] {
   // `ignoreNewlineAtEof`：末尾换行不该把整段最后一行判成「删 + 增」
   // （用户覆盖由服务端 `trim` 过，仍可能出现两侧一个带尾换行、一个不带）
-  const changes = diffLines(builtin, custom, { ignoreNewlineAtEof: true });
+  const changes = diffLines(oldText, newText, { ignoreNewlineAtEof: true });
   const rows: DiffRow[] = [];
 
   for (let index = 0; index < changes.length; index += 1) {

@@ -4,20 +4,7 @@
 
 ## 当前
 
-T01 已完成。当前：T02 / T03 / T04 可并行。
-
-### T02 通用 TextDiff + 历史对比
-
-- **目标**：历史抽屉里能把任一快照与当前正文做 unified diff；diff 渲染只有一份实现，调试页提示词对比改为薄壳复用。
-- **改动范围**：`packages/client/src/lib/prompt-diff.ts` → `text-diff.ts`、`packages/client/src/components/ui/text-diff.tsx`、`packages/client/src/components/debug/prompt-diff.tsx`、`packages/client/src/components/manuscript/chapter-history-drawer.tsx`、`packages/client/src/components/manuscript/chapter-editor.tsx`、`packages/client/src/lib/chapter-history.ts`、`packages/client/src/lib/document-io.ts` 及对应测试。
-- **依赖**：T01（已完成）
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test`、`pnpm typecheck`、`pnpm lint` 全绿。
-  2. SSR：抽屉默认「对比」、可切「原文」；快照与当前一致时显示一致文案；超过 `maxChars` / `maxRows` 只显示上限提示；调试页 `PromptDiff` 输出不变。
-  3. 列表「比当前少/多 N 字」与 diff 使用同一份 `currentContent`；构造未保存改动样本时两者不矛盾。
-  4. 浏览器像素：写作页历史 → 选版本 → diff 浅 / 深两态可读；恢复链不变。
-- **回滚**：`git revert <sha>`；纯客户端改动。
-- **参考**：`docs/ui/DESIGN.md` §Components「`text-diff`」、`docs/ui/DESIGN.md`「页头「历史」抽屉」、`docs/api/110-api-manuscript.md`「章级历史」。
+T01 / T02 已完成。当前：T03 / T04 可并行。
 
 ### T03 人物正文提及端点 + 第五 tab
 

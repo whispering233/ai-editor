@@ -10,7 +10,11 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { chapterHistoryRows, HISTORY_EMPTY_TEXT } from "../../lib/chapter-history";
+import {
+  chapterHistoryRows,
+  HISTORY_EMPTY_TEXT,
+  HISTORY_RETENTION_TEXT,
+} from "../../lib/chapter-history";
 import { ChapterHistoryList } from "./chapter-history-drawer";
 
 const drawerSource = readFileSync(
@@ -48,6 +52,16 @@ describe("空历史 → 抽屉空态（本卡选择：抽屉空态，入口不�
   it("抽屉不因空列表失败 / 报错：列表渲染只按 rows.length 分叉", () => {
     expect(drawerSource).toContain("if (rows.length === 0)");
     expect(drawerSource).toContain("{snapshots === null ? (");
+  });
+});
+
+describe("列表上方保留策略 caption", () => {
+  it("caption 由 shared 常量插值，渲染在列表之前", () => {
+    expect(drawerSource).toContain("{HISTORY_RETENTION_TEXT}");
+    expect(drawerSource.indexOf("{HISTORY_RETENTION_TEXT}")).toBeLessThan(
+      drawerSource.indexOf("<ChapterHistoryList"),
+    );
+    expect(HISTORY_RETENTION_TEXT).toContain("自动保留");
   });
 });
 
@@ -120,7 +134,18 @@ describe("恢复链路（顺序不可颠倒）", () => {
   });
 });
 
-describe("只读预览（BlockNote editable={false}，不另写 md 渲染）", () => {
+describe("只读预览（对比 / 原文；BlockNote editable={false}，不另写 md 渲染）", () => {
+  it("默认对比，可切原文；对比复用通用 TextDiff，原文才交给 DocumentEditor", () => {
+    expect(drawerSource).toContain('useState<"diff" | "text">("diff")');
+    expect(drawerSource).toContain('{ label: "对比", value: "diff" }');
+    expect(drawerSource).toContain('{ label: "原文", value: "text" }');
+    expect(drawerSource).toContain("<TextDiff");
+    expect(drawerSource).toContain('ariaLabel="与当前正文的差异"');
+    expect(drawerSource).toContain('bodyClassName="max-h-[60vh]"');
+    expect(drawerSource).toContain("oldText={previewText}");
+    expect(drawerSource).toContain("newText={currentText}");
+  });
+
   it("预览把正文交给 DocumentEditor 的 readOnly，且按 seq 换 key 重挂（BlockNote 非受控）", () => {
     expect(drawerSource).toContain("<DocumentEditor key={preview.seq}");
     expect(drawerSource).toContain("readOnly");
@@ -172,6 +197,13 @@ describe("恢复后正文与版本戳在本地立即更新（不刷新页面）"
   it("抽屉接上编辑器的 autosave.flush（恢复前落盘）与 onRestored", () => {
     expect(chapterEditorSource).toContain("flushPending={() => autosave.flush()}");
     expect(chapterEditorSource).toContain("onRestored={applyRestoredContent}");
+  });
+
+  it("列表 delta 与 diff 的「当前」同源 = 编辑器最新块 JSON（不读已落库 charCount）", () => {
+    expect(chapterEditorSource).toContain('currentContent={latestRef.current ?? content ?? ""}');
+    expect(drawerSource).not.toContain("currentCharCount:");
+    expect(drawerSource).toContain("const currentText = useMemo");
+    expect(drawerSource).toContain("chapterHistoryRows(snapshots, currentCharCount");
   });
 });
 

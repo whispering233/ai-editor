@@ -3,6 +3,11 @@
 // 抽屉组件本身（含只读预览）不参与渲染单测——仓内无 jsdom（同 lib/manuscript.test.ts 口径）；
 // 叶子列表组件 `ChapterHistoryList` 的 SSR 走查见 components/manuscript/chapter-history-drawer.test.tsx。
 import { describe, expect, it } from "vitest";
+import {
+  SNAPSHOT_DAILY_BUCKETS,
+  SNAPSHOT_RECENT_KEEP,
+  SNAPSHOT_WEEKLY_BUCKETS,
+} from "@whispering233/ai-editor-shared";
 import { ApiError } from "./api";
 import {
   chapterHistoryRows,
@@ -11,6 +16,7 @@ import {
   formatSnapshotRelative,
   historyErrorText,
   HISTORY_EMPTY_TEXT,
+  HISTORY_RETENTION_TEXT,
   restoreErrorText,
 } from "./chapter-history";
 
@@ -111,6 +117,12 @@ describe("空态文案（本卡选择「抽屉空态」而非「入口禁用」�
   it("文案说明历史从哪来（不是只写「暂无」）", () => {
     expect(HISTORY_EMPTY_TEXT).toContain("还没有历史版本");
     expect(HISTORY_EMPTY_TEXT).toContain("保存");
+  });
+
+  it("保留策略 caption 由 shared 常量插值（不手写数字）", () => {
+    expect(HISTORY_RETENTION_TEXT).toContain(`最近 ${SNAPSHOT_RECENT_KEEP} 份`);
+    expect(HISTORY_RETENTION_TEXT).toContain(`每日 1 份（${SNAPSHOT_DAILY_BUCKETS} 天）`);
+    expect(HISTORY_RETENTION_TEXT).toContain(`每周 1 份（${SNAPSHOT_WEEKLY_BUCKETS} 周）`);
   });
 });
 

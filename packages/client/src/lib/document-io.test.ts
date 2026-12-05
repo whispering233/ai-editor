@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   chapterTxtLabel,
   decodeTextFileBytes,
+  documentJsonToPlainText,
   exportDocumentJson,
   exportDocumentMarkdown,
   exportDocumentTxt,
@@ -74,6 +75,22 @@ describe("chapterTxtLabel（单章 TXT 的标题行：编号 / 章名回退）",
   it("都空 → `正文`", () => {
     expect(chapterTxtLabel(null, null)).toBe("正文");
     expect(chapterTxtLabel("", "  ")).toBe("正文");
+  });
+});
+
+describe("documentJsonToPlainText（块 JSON → 正文投影）", () => {
+  it("段落间空行；与 content_text 同源", () => {
+    const blocks = JSON.stringify([
+      { type: "paragraph", content: [{ type: "text", text: "第一段" }] },
+      { type: "paragraph", content: [{ type: "text", text: "第二段" }] },
+    ]);
+    expect(documentJsonToPlainText(blocks)).toBe("第一段\n\n第二段");
+  });
+
+  it("空串 / 坏 JSON / 非块数组 → 空文本，不抛", () => {
+    expect(documentJsonToPlainText("")).toBe("");
+    expect(documentJsonToPlainText("{坏 JSON")).toBe("");
+    expect(documentJsonToPlainText('{"a":1}')).toBe("");
   });
 });
 

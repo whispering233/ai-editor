@@ -890,7 +890,7 @@ export function ChapterEditor({
       {historyOpen && (
         <ChapterHistoryDrawer
           chapterId={chapterId}
-          currentCharCount={charCount}
+          currentContent={latestRef.current ?? content ?? ""}
           flushPending={() => autosave.flush()}
           onRestored={applyRestoredContent}
           onClose={() => setHistoryOpen(false)}

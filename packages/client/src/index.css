@@ -34,8 +34,8 @@
   /* 行分隔（DESIGN.md §Colors：hairline-soft = antd `colorSplit`）——列表行 / 表格内线的**唯一** Tailwind 写法；
      此前各处用 `divide-border/70` 手工近似，深浅两态与 `colorSplit` 不等价 */
   --color-hairline-soft: var(--ant-color-split);
-  /* 提示词对比（调试页 `prompt-diff`）的两档行底色：只映射 antd 的语义背景档，
-     深色态随算法重注入 `--ant-*` 自动跟随——不另存深色值（DESIGN.md §Components `prompt-override`）*/
+  /* 通用 diff（`text-diff`：提示词对比与章历史）的两档行底色：只映射 antd 的语义背景档，
+     深色态随算法重注入 `--ant-*` 自动跟随——不另存深色值（DESIGN.md §Components `text-diff`）*/
   --color-diff-add-bg: var(--ant-color-success-bg);
   --color-diff-remove-bg: var(--ant-color-error-bg);
   --color-destructive: var(--destructive);

@@ -1,6 +1,11 @@
 // 章级历史抽屉（C2）的可测逻辑：列表行文案（相对时间 + 绝对时间 + 字数 + 与当前字数之差）、
 // 空态文案、列表 / 恢复两类失败的可见文案。纯函数、无 DOM（node 环境可测）。
 // 契约：docs/api/110-api-manuscript.md「章级历史（快照 + 恢复）」。
+import {
+  SNAPSHOT_DAILY_BUCKETS,
+  SNAPSHOT_RECENT_KEEP,
+  SNAPSHOT_WEEKLY_BUCKETS,
+} from "@whispering233/ai-editor-shared";
 import { ApiError, type ChapterSnapshotSummary } from "./api";
 import { formatTextLength } from "./manuscript";
 
@@ -10,6 +15,9 @@ import { formatTextLength } from "./manuscript";
  * 空态顺带说明来源，入口常显、行为可预测。
  */
 export const HISTORY_EMPTY_TEXT = "还没有历史版本：每次保存会自动留存改动前的正文";
+
+/** 列表上方保留策略说明（数字由 shared 常量插值，不手写） */
+export const HISTORY_RETENTION_TEXT = `自动保留：最近 ${SNAPSHOT_RECENT_KEEP} 份 + 每日 1 份（${SNAPSHOT_DAILY_BUCKETS} 天）+ 每周 1 份（${SNAPSHOT_WEEKLY_BUCKETS} 周）`;
 
 /** 列表行的展示文案（时间与字数都在这一层算好，组件只摆样式） */
 export interface ChapterHistoryRow {

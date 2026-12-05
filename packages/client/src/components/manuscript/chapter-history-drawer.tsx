@@ -5,13 +5,14 @@
 // - **打开时右栏（AI 聊天）临时收起**：写 `ui` store 的瞬态标志（`chatPanelSuppressed`），外壳据此不渲染右栏，
 //   正文列吸收宽度；关闭 / 卸载即还原，**不改用户的栏位偏好**（`ai-editor:panels` 一个字节都不动）。
 // - 列表行 = 相对时间 + 绝对时间 + 字数 + 「比当前少/多 N 字」（文案全在 `lib/chapter-history`）；
-//   点行 → 单份正文**只读预览**（`DocumentEditor readOnly` = BlockNote `editable={false}`，不另写 md 渲染）。
+//   点行 → 预览默认「对比」（通用 `TextDiff`，快照 → 当前），可切「原文」
+//   （`DocumentEditor readOnly` = BlockNote `editable={false}`，不另写 md 渲染）。
 // - 恢复 = 二次确认 → 先把本地待存内容落盘（不 flush 的话它会被覆盖且进不了历史）→ `POST restore`
 //   → `onRestored` 把正文 / 版本戳 / 字数交回章编辑器（换 key 重挂编辑器 ⇒ 正文立即刷新，不刷新页面）
 //   → **重拉列表**（服务端在恢复前强压过当前内容 ⇒ 列表多出一项 = 恢复前那一版，可再退回去）。
 // - 失败（404 / 409 / 网络）一律在抽屉内可见，不静默；404 SNAPSHOT_NOT_FOUND 同时刷新列表（该版已被裁剪）。
-import { useCallback, useEffect, useState } from "react";
-import { Button, Drawer } from "antd";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Button, Drawer, Segmented } from "antd";
 import {
   ApiError,
   getChapterSnapshot,
@@ -25,12 +26,15 @@ import {
   formatSnapshotAbsolute,
   historyErrorText,
   HISTORY_EMPTY_TEXT,
+  HISTORY_RETENTION_TEXT,
   restoreErrorText,
   type ChapterHistoryRow,
 } from "../../lib/chapter-history";
+import { documentJsonToPlainText } from "../../lib/document-io";
 import { useUiStore } from "../../stores/ui";
 import { cn } from "../../lib/utils";
 import { DocumentEditor } from "../blocknote/document-editor";
+import { TextDiff } from "../ui/text-diff";
 
 /** 抽屉宽度（右栏；历史行四段文案在 360 下会换行，480 够一行放完） */
 const DRAWER_WIDTH = 480;
@@ -82,8 +86,8 @@ export function ChapterHistoryList({
 
 export interface ChapterHistoryDrawerProps {
   chapterId: string;
-  /** 当前正文字数（「比当前少/多 N 字」的比较基准） */
-  currentCharCount: number;
+  /** 编辑器最新块 JSON（「比当前」与 diff 的「当前」同源；含未保存改动） */
+  currentContent: string;
   /** 恢复前把编辑器待存内容落盘（章编辑器的 autosave.flush） */
   flushPending: () => Promise<void>;
   /** 恢复成功：目标内容 + 服务端新版本戳 + 字数（章编辑器据此重挂编辑器、前移基准） */
@@ -93,7 +97,7 @@ export interface ChapterHistoryDrawerProps {
 
 export function ChapterHistoryDrawer({
   chapterId,
-  currentCharCount,
+  currentContent,
   flushPending,
   onRestored,
   onClose,
@@ -107,10 +111,16 @@ export function ChapterHistoryDrawer({
     charCount: number;
     content: string;
   } | null>(null);
+  /** 预览视图：对比（默认）/ 原文 */
+  const [previewMode, setPreviewMode] = useState<"diff" | "text">("diff");
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const setChatPanelSuppressed = useUiStore((s) => s.setChatPanelSuppressed);
+
+  /** 列表 delta 与 diff 共用这一份文本（同源，避免「字数相同但 diff 一堆 +」） */
+  const currentText = useMemo(() => documentJsonToPlainText(currentContent), [currentContent]);
+  const currentCharCount = currentText.length;
 
   // 右栏临时收起（瞬态）：卸载 = 抽屉关闭 / 换章 / 离开写作页，一律还原用户的栏位偏好
   useEffect(() => {
@@ -141,6 +151,7 @@ export function ChapterHistoryDrawer({
     try {
       const detail = await getChapterSnapshot(chapterId, seq);
       setPreview(detail);
+      setPreviewMode("diff");
     } catch (err) {
       setError(historyErrorText(err));
       await reload();
@@ -167,6 +178,7 @@ export function ChapterHistoryDrawer({
       onRestored({ content: preview.content, ...res });
       useUiStore.getState().showToast("已恢复到该版本");
       setPreview(null);
+      setPreviewMode("diff");
       await reload(); // 列表多出一项 = 恢复前那一版（可再退回去）
     } catch (err) {
       setError(restoreErrorText(err));
@@ -181,6 +193,10 @@ export function ChapterHistoryDrawer({
 
   const rows =
     snapshots === null ? [] : chapterHistoryRows(snapshots, currentCharCount, Date.now());
+  const previewText = useMemo(
+    () => (preview === null ? "" : documentJsonToPlainText(preview.content)),
+    [preview],
+  );
 
   return (
     <Drawer
@@ -215,6 +231,7 @@ export function ChapterHistoryDrawer({
       )}
       {preview === null ? (
         <>
+          <p className="mb-1 text-xs text-muted-foreground">{HISTORY_RETENTION_TEXT}</p>
           <p className="mb-2 text-xs text-muted-foreground">
             点一条查看该版本内容；保存时服务端自动留存被覆盖的正文。
           </p>
@@ -230,13 +247,16 @@ export function ChapterHistoryDrawer({
         </>
       ) : (
         <>
-          <div className="mb-2 flex items-center gap-2">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
             <Button
               color="default"
               variant="text"
               size="small"
               disabled={previewing}
-              onClick={() => setPreview(null)}
+              onClick={() => {
+                setPreview(null);
+                setPreviewMode("diff");
+              }}
             >
               返回列表
             </Button>
@@ -244,11 +264,31 @@ export function ChapterHistoryDrawer({
               {formatSnapshotAbsolute(preview.createdAt)} ·{" "}
               {describeCharDelta(preview.charCount, currentCharCount)}
             </span>
+            <Segmented
+              size="small"
+              value={previewMode}
+              options={[
+                { label: "对比", value: "diff" },
+                { label: "原文", value: "text" },
+              ]}
+              onChange={(value) => setPreviewMode(value as "diff" | "text")}
+            />
           </div>
-          {/* 只读预览：固定高度让块编辑器自己有滚动区（写作面高度链在抽屉里不成立） */}
-          <div className="flex h-[60vh] min-h-0 flex-col overflow-y-auto rounded-md border border-border p-3">
-            <DocumentEditor key={preview.seq} initialContent={preview.content} readOnly />
-          </div>
+          {previewMode === "diff" ? (
+            <TextDiff
+              oldText={previewText}
+              newText={currentText}
+              ariaLabel="与当前正文的差异"
+              identicalText="与当前正文完全一致"
+              tooLargeHint="可切换「原文」查看。"
+              bodyClassName="max-h-[60vh]"
+            />
+          ) : (
+            /* 只读预览：固定高度让块编辑器自己有滚动区（写作面高度链在抽屉里不成立） */
+            <div className="flex h-[60vh] min-h-0 flex-col overflow-y-auto rounded-md border border-border p-3">
+              <DocumentEditor key={preview.seq} initialContent={preview.content} readOnly />
+            </div>
+          )}
         </>
       )}
     </Drawer>
