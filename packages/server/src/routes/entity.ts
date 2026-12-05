@@ -17,12 +17,15 @@ import {
   eventOccursAt,
   getDocument,
   getEntity,
+  listDocumentTexts,
   listEntities,
+  listEntityNames,
   listRelations,
   moveEvent,
   moveSetting,
   moveTimepoint,
   nowIso,
+  readOutlineFile,
   RelationError,
   softDeleteEntity,
   updateEntity,
@@ -30,11 +33,18 @@ import {
   withTransaction,
   type Db,
 } from "@whispering233/ai-editor-db";
-import { blocksToPlainMd, type EntityType } from "@whispering233/ai-editor-shared";
-import { ENTITY_DATA_SCHEMAS, entityCreateReqSchema, entityListQuerySchema, entityMoveReqSchema, entityTypeSchema, entityUpdateReqSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
+import {
+  blocksToPlainMd,
+  MENTION_SNIPPET_CONTEXT_CHARS,
+  MENTION_SNIPPETS_PER_CHAPTER,
+  numberVisibleOutline,
+  type EntityType,
+} from "@whispering233/ai-editor-shared";
+import { characterMentionsQuerySchema, characterMentionsResSchema, ENTITY_DATA_SCHEMAS, entityCreateReqSchema, entityListQuerySchema, entityMoveReqSchema, entityTypeSchema, entityUpdateReqSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { okParsed, HttpError, ok } from "../middleware/error.js";
+import { collectCharacterMentions } from "../mentions.js";
 import { requireCurrentProject } from "../project-context.js";
 import { mapRelationError } from "./relation.js";
 
@@ -198,6 +208,66 @@ entityRoutes.get("/:type/:id", (c) => {
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     }),
+  );
+});
+
+// GET /api/v1/entity/character/:id/mentions —— 人物正文提及（只读派生；仅人物）
+// 文本源 = 未软删章的 content_text；章序 = shared numberVisibleOutline；不建索引 / 不跨请求缓存。
+entityRoutes.get("/character/:id/mentions", (c) => {
+  const project = requireCurrentProject();
+  const id = c.req.param("id");
+  const row = getEntity(project.db, id);
+  if (row === null || row.type !== "character") {
+    throw new HttpError(404, "ENTITY_NOT_FOUND", `人物不存在: ${id}`);
+  }
+  const query = parseQuery(c, characterMentionsQuerySchema);
+
+  const textByChapter = new Map(
+    listDocumentTexts(project.db, "chapter").map((item) => [item.ownerId, item.contentText]),
+  );
+  const chapters = numberVisibleOutline(readOutlineFile(project.root)).chapters.flatMap((chapter) => {
+    const text = textByChapter.get(chapter.chapterId);
+    if (text === undefined || text === "") return [];
+    return [{ ...chapter, text }];
+  });
+  const entities = listEntityNames(project.db, ["character"]).map((entity) => ({
+    name: entity.name,
+    ...(entity.alias !== null ? { alias: entity.alias } : {}),
+  }));
+  const alias = typeof row.data.alias === "string" ? row.data.alias : null;
+  const scan = collectCharacterMentions({
+    target: { name: row.name, alias },
+    entities,
+    chapters,
+    snippetsPerChapter: MENTION_SNIPPETS_PER_CHAPTER,
+    snippetContextChars: MENTION_SNIPPET_CONTEXT_CHARS,
+  });
+
+  const items = scan.items.slice(query.offset, query.offset + query.limit);
+  const firstChapter = scan.items[0];
+  const first =
+    firstChapter === undefined
+      ? null
+      : {
+          chapterId: firstChapter.chapterId,
+          chapterLabel: firstChapter.chapterLabel,
+          chapterTitle: firstChapter.chapterTitle,
+          chapterNumber: firstChapter.chapterNumber,
+        };
+  return okParsed(
+    c,
+    characterMentionsResSchema,
+    {
+      items,
+      totalChapters: scan.totalChapters,
+      totalMentions: scan.totalMentions,
+      offset: query.offset,
+      limit: query.limit,
+      hasMore: query.offset + items.length < scan.items.length,
+      first,
+      indexable: scan.indexable,
+    },
+    "character mentions",
   );
 });
 

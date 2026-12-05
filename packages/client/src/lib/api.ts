@@ -11,6 +11,7 @@ import type {
   CloudRemoteBooksResult,
   CloudStatus,
   CloudTestResult,
+  CharacterMentionsRes,
   ChatContextUsage,
   ChatSessionSummary,
   ChatUsage,
@@ -601,6 +602,22 @@ export interface EntityDetailRes {
 /** 获取实体详情（S3.6 详情页同样使用） */
 export function getEntityDetail(type: EntityType, id: string): Promise<EntityDetailRes> {
   return apiFetch<EntityDetailRes>(`/entity/${type}/${id}`);
+}
+
+/** GET /api/v1/entity/character/:id/mentions 查询（分页只作用于章列表；扫描成本不随分页降低） */
+export interface CharacterMentionsQuery {
+  offset?: number;
+  limit?: number;
+}
+
+/** 人物正文提及（仅人物；第一版按需扫描，不建索引） */
+export function listCharacterMentions(
+  id: string,
+  query: CharacterMentionsQuery = {},
+): Promise<CharacterMentionsRes> {
+  return apiFetch<CharacterMentionsRes>(`/entity/character/${id}/mentions`, {
+    query: query as ApiQuery,
+  });
 }
 
 /** POST /api/v1/entity/:type 请求体（name 必填 1-100；data 按 type 的字段 schema） */

@@ -1,7 +1,7 @@
 // 人物详情纯函数与判据（卡 3.2；卡 3.3 补：必填判据、tab 判据三态；卡 3.3 修复轮：对象值只读渲染 /
 // 描述为空提示 / 大纲加载文案单一来源；卡 6.2 改：删可变性分区标题、立详情页字段顺序单一清单；
 // 卡 8.3 补：字段清单加 shared `characterDataSchema` 编译期一致性断言——字段名（`satisfies`）+ 穷尽性（`never`））
-// 契约：`docs/ui/DESIGN.md` §数据展示 `character-workbench`（四 tab / 档案式字段网格 / 只读纯文本值）与
+// 契约：`docs/ui/DESIGN.md` §数据展示 `character-workbench`（五 tab / 档案式字段网格 / 只读纯文本值）与
 //   `tabs`（页内 tab、不进 URL）；
 //   `docs/design/10-data-model.md` §14：不变式 1（不可变字段不参与 Delta，人工可编辑）、
 //   不变式 2（两视图里不可变字段必然相同）、不变式 3（**只有「人物档案」可编辑**）；
@@ -18,8 +18,8 @@ import { detailFieldsForType, type DetailFieldConfig } from "./entity-detail";
 type EntityDataKey<T extends keyof typeof ENTITY_DATA_SCHEMAS> =
   keyof (typeof ENTITY_DATA_SCHEMAS)[T]["shape"];
 
-/** 页内 tab 键（四 tab：人物档案 / 阅读进度 / 人物关系网 / 其他关联；刷新回落默认 tab——DESIGN.md `tabs` 契约） */
-export type CharacterViewTab = "initial" | "current" | "relations" | "other";
+/** 页内 tab 键（五 tab：人物档案 / 阅读进度 / 人物关系网 / 其他关联 / 正文提及；刷新回落默认 tab——DESIGN.md `tabs` 契约） */
+export type CharacterViewTab = "initial" | "current" | "relations" | "other" | "mentions";
 
 /**
  * 不可变字段（不参与 Delta；人工**仍可编辑**——`name` 是 `entities.name` 列、不在 data 字段清单里，

@@ -1,4 +1,4 @@
-// 人物详情（卡 3.2）：四 tab（人物档案 / 阅读进度 / 人物关系网 / 其他关联）——替换工作台右栏原来的泛型 `EntityDetail`。// 卡 3.3：`description` 必填（**仅前端**）+ `current_position` 失效回落与「配置未加载不误判」三态判据。
+// 人物详情（卡 3.2）：五 tab（人物档案 / 阅读进度 / 人物关系网 / 其他关联 / 正文提及）——替换工作台右栏原来的泛型 `EntityDetail`。// 卡 3.3：`description` 必填（**仅前端**）+ `current_position` 失效回落与「配置未加载不误判」三态判据。
 // 卡 6.2：**删「基础信息 / 可变数据」分区**（数据层可变性分层不进 UI）——一个 card 内档案式字段网格
 //   （label 左置、单行字段两列、长文本/标签列表整行）；阅读进度 tab **同一网格、值画纯文本**（非 disabled 输入框）。
 // 契约：`docs/ui/DESIGN.md` §数据展示 `character-workbench`（页头壳保持 + tab 行 + 只读语义 + 档案网格）与 `tabs`
@@ -15,15 +15,16 @@
 // 卡 3.3 修复轮（oracle 三条打磨）：对象值只读渲染不再 `[object Object]`（`readOnlyFieldValue` 走紧凑 JSON + 截断）；
 //   「描述为空」提示（硬必填的前置提示，仅可编辑态）；大纲在途加载时 tab 2 在位置提示位补同一句加载文案。
 // 关系区块：卡 3.6 建（人↔人关系网 + 其他关联）；卡 6.3 改为**彼此独立的 tab**（与两个字段 tab 平级——
-//   关系不参与 `computeState`，但不放在字段 tab 之下、也不共享折叠壳：四个 tab = 四个数据集）。
+//   关系不参与 `computeState`，但不放在字段 tab 之下、也不共享折叠壳：五个 tab = 五个数据集）。
 // 数据：GET /entity/character/:id（含 relations + deltaCount）、PUT partial（diffData 只提交变更字段 + 姓名）、
 //   DELETE（软删 + 级联计数 → 跳 `#/characters`）、POST /delta/compute（tab 2 自动计算）、POST/DELETE /relation。
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { formatTimestamp } from "@whispering233/ai-editor-shared";
-import type { ComputeStateResult } from "@whispering233/ai-editor-shared";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { formatTimestamp, MENTION_DEFAULT_CHAPTER_LIMIT } from "@whispering233/ai-editor-shared";
+import type { CharacterMentionsRes, ComputeStateResult } from "@whispering233/ai-editor-shared";
 import { Button, Input, Select, Tabs } from "antd";
 import { ComputeResult } from "../delta/compute-preview";
 import { PanelTree } from "./panel-tree";
+import { CharacterMentions } from "./character-mentions";
 import { CharacterRelations } from "./character-relations";
 import { partitionCharacterRelations } from "../../lib/character-relations";
 import { EmptyState } from "../ui/empty-state";
@@ -35,12 +36,14 @@ import { TagsEditor } from "../ui/tags-editor";
 import { navigate } from "../../hooks/use-route";
 import { useDataRefresh } from "../../hooks/use-data-refresh";
 import { useUnsavedGuard } from "../../hooks/use-unsaved-guard";
+import { confirmLeave } from "../../lib/leave-guard";
 import {
   ApiError,
   CLIENT_NETWORK_ERROR,
   computeDeltaState,
   deleteEntity,
   getEntityDetail,
+  listCharacterMentions,
   updateEntity,
   type EntityDetailRes,
 } from "../../lib/api";
@@ -619,6 +622,17 @@ function CharacterCurrentTab({
   );
 }
 
+/** 「正文提及」tab 的数据与动作（容器拉取；页头元信息与 tab 共用同一份 `data`） */
+export interface CharacterMentionsState {
+  data: CharacterMentionsRes | null;
+  loading: boolean;
+  loadingMore: boolean;
+  error: string | null;
+  onRetry: () => void;
+  onLoadMore: () => void;
+  onOpenChapter: (chapterId: string) => void;
+}
+
 export interface CharacterDetailViewProps {
   detail: EntityDetailRes;
   /** 姓名（`entities.name`；与 `form`（data）分开——`diffData` 只比 data） */
@@ -653,6 +667,8 @@ export interface CharacterDetailViewProps {
   /** 大纲在途加载（容器自动拉取时给加载文案，不给重复按钮） */
   outlineLoading: boolean;
   onLoadOutline: () => void;
+  /** 正文提及（缺省 = 测试 / 独立走查不渲染该 tab 的数据） */
+  mentions?: CharacterMentionsState;
 }
 
 /**
@@ -682,6 +698,7 @@ export function CharacterDetailView({
   outlineLoaded,
   outlineLoading,
   onLoadOutline,
+  mentions,
 }: CharacterDetailViewProps) {
   // 「其他关联 · N」标签条数：与关系区容器同一分区函数（纯函数单一来源，不另写一份判据）
   const otherCount = useMemo(
@@ -692,6 +709,7 @@ export function CharacterDetailView({
       }).other.length,
     [detail.relations, detail.id, detail.name],
   );
+  const mentionSummary = mentions?.data ?? null;
 
   return (
     <section>
@@ -713,17 +731,23 @@ export function CharacterDetailView({
           </>
         }
         description={
-          /* 元信息行：只留时间戳——「变更记录 N 条」按钮已取消（入口被 tab 2 吸收） */
+          /* 元信息行：时间戳 + 出场摘要（提及未加载 / 失败 / 不可索引时不显示，不阻塞详情） */
           <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
             <span className="min-w-0 truncate">
               创建于 {formatTimestamp(detail.createdAt)} · 更新于 {formatTimestamp(detail.updatedAt)}
             </span>
+            {mentionSummary?.indexable === true && (
+              <span className="shrink-0">
+                出场 {mentionSummary.totalChapters} 章 · 首次{" "}
+                {mentionSummary.first?.chapterLabel ?? "—"}
+              </span>
+            )}
             <SaveStatus state={saveState} savedAt={savedAt} />
           </div>
         }
       />
 
-      {/* 阅读进度已失效（已软删/被删）：回落人物档案 tab + 提示重设（在 tab 行之上，四个 tab 都可见） */}
+      {/* 阅读进度已失效（已软删/被删）：回落人物档案 tab + 提示重设（在 tab 行之上，五个 tab 都可见） */}
       {positionState === "invalid" && (
         <p className="mb-3 text-xs text-muted-foreground">
           阅读进度已失效（节点已删除）——
@@ -783,6 +807,11 @@ export function CharacterDetailView({
             label: `其他关联 · ${otherCount}`,
             children: <CharacterRelations detail={detail} onChanged={onReload} pane="other" />,
           },
+          {
+            key: "mentions",
+            label: "正文提及",
+            children: mentions === undefined ? null : <CharacterMentions {...mentions} />,
+          },
         ]}
       />
     </section>
@@ -818,6 +847,13 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
   const [saveError, setSaveError] = useState<string | null>(null);
   /** 用户手动切换的 tab（null = 尚未切换 → 用默认判据） */
   const [userTab, setUserTab] = useState<CharacterViewTab | null>(null);
+  /** 正文提及（页头元信息与第五 tab 共用这一份响应） */
+  const [mentions, setMentions] = useState<CharacterMentionsRes | null>(null);
+  const [mentionsLoading, setMentionsLoading] = useState(false);
+  const [mentionsLoadingMore, setMentionsLoadingMore] = useState(false);
+  const [mentionsError, setMentionsError] = useState<string | null>(null);
+  /** 提及请求序号：切人 / 刷新后丢弃迟到的旧响应或旧分页 */
+  const mentionsSeqRef = useRef(0);
 
   // 挂载/切换角色时上报页面焦点（右下「问 AI」携带当前实体上下文）
   useEffect(() => {
@@ -848,13 +884,49 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
     }
   }
 
+  /** 拉正文提及：首屏 / 刷新取第一页，加载更多只追加；分页不降低服务端扫描成本 */
+  async function loadMentions(offset = 0, append = false): Promise<void> {
+    const seq = ++mentionsSeqRef.current;
+    if (append) {
+      setMentionsLoadingMore(true);
+    } else {
+      setMentionsLoading(true);
+      setMentionsLoadingMore(false);
+    }
+    try {
+      const res = await listCharacterMentions(id, {
+        offset,
+        limit: MENTION_DEFAULT_CHAPTER_LIMIT,
+      });
+      if (seq !== mentionsSeqRef.current) return;
+      setMentions((prev) =>
+        append && prev !== null ? { ...res, items: [...prev.items, ...res.items] } : res,
+      );
+      setMentionsError(null);
+    } catch (err) {
+      if (seq !== mentionsSeqRef.current) return;
+      setMentionsError(err instanceof ApiError ? err.message : "网络请求失败，无法读取正文提及");
+    } finally {
+      if (seq === mentionsSeqRef.current) {
+        setMentionsLoading(false);
+        setMentionsLoadingMore(false);
+      }
+    }
+  }
+
   useEffect(() => {
+    setMentions(null);
+    setMentionsError(null);
     void loadDetail();
-    // 依赖仅 [id]：换角色才重载（loadDetail 每次渲染重建，与既有详情页同取舍）
+    void loadMentions(0, false);
+    // 依赖仅 [id]：换角色才重载（loadDetail / loadMentions 每次渲染重建，与既有详情页同取舍）
   }, [id]);
 
   // 数据变更信号（MainToolbar 刷新 / AI 提案确认写库）→ 重拉（表单以服务端权威为准整体重置）
-  useDataRefresh(() => void loadDetail());
+  useDataRefresh(() => {
+    void loadDetail();
+    void loadMentions(0, false);
+  });
 
   // 阅读进度 tab 需要大纲（进度节点选项）：直达人物页时 store 里可能还没拉——**自动兜底拉取**
   // （同 HookPanel「大纲未加载时兜底拉取」先例：项目打开时通常已加载，此处防直达路由场景）
@@ -907,6 +979,7 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
       useUiStore.getState().showToast("已保存");
       setSavedAt(new Date());
       await loadDetail();
+      void loadMentions(0, false); // 姓名 / 假名可能变了，页头摘要与第五 tab 一起刷新
       onSaved?.();
     } catch (err) {
       if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
@@ -922,6 +995,12 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
 
   // Ctrl/Cmd+S 保存（与既有详情页同语义）
   useSaveShortcut(() => handleSave(), detail !== null && form !== null);
+
+  /** 点提及行 → 写作页；与页内切人同口径，先过离开守卫再导航 */
+  async function handleOpenChapter(chapterId: string): Promise<void> {
+    if (!(await confirmLeave())) return;
+    navigate(`/writing/${chapterId}`);
+  }
 
   /** 软删直接执行（不弹二次确认——与既有交互一致）：DELETE → toast（级联计数）→ 跳回列表 */
   async function handleDelete() {
@@ -1023,6 +1102,19 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
       outlineLoaded={outline !== null}
       outlineLoading={outlineLoading}
       onLoadOutline={() => void loadOutline()}
+      mentions={{
+        data: mentions,
+        loading: mentionsLoading,
+        loadingMore: mentionsLoadingMore,
+        error: mentionsError,
+        onRetry: () => void loadMentions(0, false),
+        onLoadMore: () => {
+          if (mentions?.hasMore === true && !mentionsLoadingMore) {
+            void loadMentions(mentions.items.length, true);
+          }
+        },
+        onOpenChapter: (chapterId) => void handleOpenChapter(chapterId),
+      }}
     />
   );
 }

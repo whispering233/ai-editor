@@ -2,12 +2,12 @@
 // 仓内无 jsdom/@testing-library（既有纪律：不引新依赖），用 react-dom/server renderToString 直渲染展示层
 // （`CharacterDetailView`——数据/副作用在容器，SSR 不跑 effect；且 SSR 读的是 store 的 server snapshot，
 // 故阅读进度/大纲一律由 props 注入，不依赖 setState 播种）。
-// 覆盖：页头壳（元信息行无「变更记录」入口）/ tab 行四 tab / 档案字段网格与顺序（**无分区标题**）/
+// 覆盖：页头壳（元信息行无「变更记录」入口）/ tab 行五 tab / 档案字段网格与顺序（**无分区标题**）/
 //       `description` 必填内联错误 / 人物档案 tab 可编辑 / 阅读进度 tab 纯文本值（无输入控件）/
 //       未设置与已失效两种提示 / 关系两个 tab（卡 6.3：人物关系网 + 其他关联 · N，各自独立内容）。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
-import { CharacterDetailView } from "./character-detail";
+import { CharacterDetailView, type CharacterMentionsState } from "./character-detail";
 import type { FlatNodeOption } from "../../lib/outline-tree";
 import type { CharacterBasicsErrors, CharacterPositionState } from "../../lib/character-detail";
 import type { EntityDetailRes, RelationSummaryItem } from "../../lib/api";
@@ -117,12 +117,81 @@ describe("CharacterDetailView（页头 + tab 行）", () => {
     expect(html).not.toContain("展开状态预览");
   });
 
-  it("tab 行渲染四个 tab（人物档案 / 阅读进度 / 人物关系网 / 其他关联 · N）", () => {
+  it("tab 行渲染五个 tab（人物档案 / 阅读进度 / 人物关系网 / 其他关联 · N / 正文提及）", () => {
     const html = render("initial");
     expect(html).toContain("人物档案");
     expect(html).toContain("阅读进度");
     expect(html).toContain("人物关系网");
     expect(html).toContain("其他关联 · 0"); // DETAIL.relations 为空
+    expect(html).toContain("正文提及");
+  });
+});
+
+const MENTIONS: CharacterMentionsState = {
+  data: {
+    items: [
+      {
+        chapterId: "ch-1",
+        chapterLabel: "第1章",
+        chapterTitle: "八角笼",
+        chapterNumber: 1,
+        count: 2,
+        snippets: ["顾明看着顾明远。"],
+      },
+      {
+        chapterId: "ch-2",
+        chapterLabel: "第2章",
+        chapterTitle: "雨夜",
+        chapterNumber: 2,
+        count: 1,
+        snippets: ["顾明离开了。"],
+      },
+    ],
+    totalChapters: 2,
+    totalMentions: 3,
+    offset: 0,
+    limit: 50,
+    hasMore: false,
+    first: { chapterId: "ch-1", chapterLabel: "第1章", chapterTitle: "八角笼", chapterNumber: 1 },
+    indexable: true,
+  },
+  loading: false,
+  loadingMore: false,
+  error: null,
+  onRetry: () => {},
+  onLoadMore: () => {},
+  onOpenChapter: () => {},
+};
+
+const plainHtml = (html: string): string => html.replace(/<!-- -->/g, "");
+
+describe("CharacterDetailView（正文提及 tab + 页头元信息）", () => {
+  it("页头显示「出场 N 章 · 首次 第X章」（数据加载后）", () => {
+    const html = plainHtml(renderWith({ mentions: MENTIONS }));
+    expect(html).toContain("出场 2 章 · 首次 第1章");
+  });
+
+  it("未加载 / 失败 / 不可索引时不显示页头摘要（不阻塞详情）", () => {
+    const noData = plainHtml(renderWith({
+      mentions: { ...MENTIONS, data: null, loading: true },
+    }));
+    expect(noData).not.toContain("出场 2 章");
+    const notIndexable = plainHtml(renderWith({
+      mentions: {
+        ...MENTIONS,
+        data: { ...MENTIONS.data!, items: [], totalChapters: 0, totalMentions: 0, first: null, indexable: false },
+      },
+    }));
+    expect(notIndexable).not.toContain("出场 0 章");
+  });
+
+  it("正文提及 tab 渲染章号 + 章名 + 次数 + 摘录", () => {
+    const html = plainHtml(renderWith({ tab: "mentions", mentions: MENTIONS }));
+    expect(html).toContain("出场 2 章 · 共 3 次");
+    expect(html).toContain("第1章");
+    expect(html).toContain("八角笼");
+    expect(html).toContain("2 次");
+    expect(html).toContain("顾明看着顾明远。");
   });
 });
 
@@ -430,7 +499,7 @@ describe("CharacterDetailView（阅读进度 tab 只读：纯文本值）", () =
 });
 
 describe("CharacterDetailView（阅读进度已失效）", () => {
-  it("失效 → tab 行之上给提示 + 「去大纲重设」入口（四个 tab 都可见）", () => {
+  it("失效 → tab 行之上给提示 + 「去大纲重设」入口（五个 tab 都可见）", () => {
     const html = render("initial", { currentPosition: "ch-9", positionState: "invalid" });
     expect(html).toContain("阅读进度已失效");
     expect(html).toContain("去大纲重设");
@@ -448,11 +517,12 @@ describe("CharacterDetailView（阅读进度已失效）", () => {
 
 /** 修复轮断言用：可覆盖 form / tab 的直渲染（harness `render` 用模块级 FORM 常量） */
 function renderWith(opts: {
-  tab?: "initial" | "current" | "relations" | "other";
+  tab?: "initial" | "current" | "relations" | "other" | "mentions";
   form?: Record<string, unknown>;
   detail?: EntityDetailRes;
   outlineLoaded?: boolean;
   outlineLoading?: boolean;
+  mentions?: CharacterMentionsState;
 }): string {
   return renderToString(
     <CharacterDetailView
@@ -476,6 +546,7 @@ function renderWith(opts: {
       outlineLoaded={opts.outlineLoaded ?? true}
       outlineLoading={opts.outlineLoading ?? false}
       onLoadOutline={() => {}}
+      mentions={opts.mentions}
     />,
   );
 }

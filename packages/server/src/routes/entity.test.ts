@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { createRelation } from "@whispering233/ai-editor-db";
+import { createRelation, upsertDocument } from "@whispering233/ai-editor-db";
 import { errorHandler } from "../middleware/error.js";
 import {
   closeProject,
@@ -1333,5 +1333,171 @@ describe("设定 move（同级重排 / 改父 + 重排复合写）", () => {
     expect(
       (await app.request(`/api/v1/entity/setting/${a}/move`, jsonRequest("PUT", "", { parent_id: null, order: 0, extra: 1 }))).status,
     ).toBe(400);
+  });
+});
+
+describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", () => {
+  /** 创建卷 / 章（outline 路由已在该测试 app 中挂载） */
+  async function createOutlineNode(
+    app: Hono,
+    type: "volume" | "chapter",
+    title: string,
+    parent_id: string,
+  ): Promise<{ id: string }> {
+    const res = await app.request(
+      "/api/v1/outline",
+      jsonRequest("POST", "", { type, title, parent_id }),
+    );
+    expect(res.status).toBe(201);
+    return (await res.json()).data as { id: string };
+  }
+
+  /** 写章正文投影（提及只看 `content_text`，不需要块 JSON） */
+  function seedChapterText(chapterId: string, text: string): void {
+    upsertDocument(getCurrentProject()!.db, {
+      ownerKind: "chapter",
+      ownerId: chapterId,
+      content: "[]",
+      contentText: text,
+      now: "2026-11-01T00:00:00Z",
+    });
+  }
+
+  async function getMentions(app: Hono, id: string, query = ""): Promise<Response> {
+    return app.request(`/api/v1/entity/character/${id}/mentions${query}`, {
+      headers: HOST_HEADERS,
+    });
+  }
+
+  it("最长优先 + 章序 + first + 分页（limit / offset）", async () => {
+    openProject();
+    const app = buildApp();
+    const vol = await createOutlineNode(app, "volume", "第一卷", "root");
+    const ch1 = await createOutlineNode(app, "chapter", "第一章", vol.id);
+    const ch2 = await createOutlineNode(app, "chapter", "第二章", vol.id);
+    const gu = await createCharacter(app, "顾明");
+    await createCharacter(app, "顾明远");
+    seedChapterText(ch1.id, "顾明远看着顾明。");
+    seedChapterText(ch2.id, "顾明又来了。");
+
+    const res = await getMentions(app, gu.id);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: {
+        items: Array<{ chapterId: string; chapterLabel: string; count: number; snippets: string[] }>;
+        totalChapters: number;
+        totalMentions: number;
+        first: { chapterId: string; chapterLabel: string; chapterNumber: number } | null;
+        indexable: boolean;
+        hasMore: boolean;
+      };
+    };
+    expect(body.data).toMatchObject({
+      totalChapters: 2,
+      totalMentions: 2,
+      indexable: true,
+      hasMore: false,
+    });
+    expect(body.data.items.map((item) => item.chapterId)).toEqual([ch1.id, ch2.id]);
+    expect(body.data.items[0]).toMatchObject({ chapterLabel: "第1章", count: 1 });
+    expect(body.data.items[0]!.snippets[0]).toContain("顾明远看着顾明");
+    expect(body.data.first).toMatchObject({ chapterId: ch1.id, chapterLabel: "第1章", chapterNumber: 1 });
+
+    const page1 = (await (await getMentions(app, gu.id, "?limit=1")).json()) as {
+      data: { items: Array<{ chapterId: string }>; hasMore: boolean; totalChapters: number };
+    };
+    expect(page1.data.items.map((item) => item.chapterId)).toEqual([ch1.id]);
+    expect(page1.data.hasMore).toBe(true);
+    expect(page1.data.totalChapters).toBe(2);
+
+    const page2 = (await (await getMentions(app, gu.id, "?limit=1&offset=1")).json()) as {
+      data: { items: Array<{ chapterId: string }>; hasMore: boolean; totalChapters: number };
+    };
+    expect(page2.data.items.map((item) => item.chapterId)).toEqual([ch2.id]);
+    expect(page2.data.hasMore).toBe(false);
+    expect(page2.data.totalChapters).toBe(2);
+  });
+
+  it("软删章不参与；只剩可见章的命中", async () => {
+    openProject();
+    const app = buildApp();
+    const vol = await createOutlineNode(app, "volume", "第一卷", "root");
+    const ch1 = await createOutlineNode(app, "chapter", "第一章", vol.id);
+    const ch2 = await createOutlineNode(app, "chapter", "第二章", vol.id);
+    const gu = await createCharacter(app, "顾明");
+    seedChapterText(ch1.id, "顾明在第一章。");
+    seedChapterText(ch2.id, "顾明在第二章。");
+
+    const deleted = await app.request(`/api/v1/outline/${ch1.id}`, {
+      method: "DELETE",
+      headers: HOST_HEADERS,
+    });
+    expect(deleted.status).toBe(200);
+
+    const body = (await (await getMentions(app, gu.id)).json()) as {
+      data: { items: Array<{ chapterId: string; chapterLabel: string }> };
+    };
+    expect(body.data.items).toHaveLength(1);
+    expect(body.data.items[0]).toMatchObject({ chapterId: ch2.id, chapterLabel: "第1章" });
+  });
+
+  it("ASCII 边界：Ann 不命中 Anna", async () => {
+    openProject();
+    const app = buildApp();
+    const vol = await createOutlineNode(app, "volume", "第一卷", "root");
+    const ch = await createOutlineNode(app, "chapter", "第一章", vol.id);
+    const ann = await createCharacter(app, "Ann");
+    seedChapterText(ch.id, "Anna and Ann");
+
+    const body = (await (await getMentions(app, ann.id)).json()) as {
+      data: { items: Array<{ count: number }>; totalMentions: number };
+    };
+    expect(body.data.totalMentions).toBe(1);
+    expect(body.data.items[0]!.count).toBe(1);
+  });
+
+  it("名称和别名都短于最小词长 → indexable:false", async () => {
+    openProject();
+    const app = buildApp();
+    const vol = await createOutlineNode(app, "volume", "第一卷", "root");
+    await createOutlineNode(app, "chapter", "第一章", vol.id);
+    const short = await createCharacter(app, "甲", { alias: "乙" });
+
+    const body = (await (await getMentions(app, short.id)).json()) as {
+      data: { items: unknown[]; totalChapters: number; totalMentions: number; first: unknown; indexable: boolean };
+    };
+    expect(body.data).toMatchObject({
+      items: [],
+      totalChapters: 0,
+      totalMentions: 0,
+      first: null,
+      indexable: false,
+    });
+  });
+
+  it("非人物 / 已软删人物 → 404 ENTITY_NOT_FOUND；limit 越界 → 400", async () => {
+    openProject();
+    const app = buildApp();
+    const setting = (await (
+      await app.request("/api/v1/entity/setting", jsonRequest("POST", "", { name: "某设定" }))
+    ).json()) as { data: { id: string } };
+    const gone = await createCharacter(app, "顾明");
+    await app.request(`/api/v1/entity/character/${gone.id}`, {
+      method: "DELETE",
+      headers: HOST_HEADERS,
+    });
+
+    for (const id of [setting.data.id, gone.id, "char-nope"]) {
+      const res = await getMentions(app, id);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
+    }
+
+    const bad = await getMentions(app, gone.id, "?limit=201");
+    expect(bad.status).toBe(404); // 先查人物存在：已软删 → 404，不暴露参数校验
+    const alive = await createCharacter(app, "顾明远");
+    const badAlive = await getMentions(app, alive.id, "?limit=201");
+    expect(badAlive.status).toBe(400);
+    expect(((await badAlive.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
   });
 });

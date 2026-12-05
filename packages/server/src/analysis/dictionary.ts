@@ -6,6 +6,7 @@
 //
 // 纯函数模块：入参是「实体名 + 可选假名」列表（由调用方从 db 取、已按未软删过滤），不碰数据库。
 
+import { MIN_ENTITY_WORD_LENGTH } from "@whispering233/ai-editor-shared";
 import { compareCodeUnit } from "./order.js";
 
 /** 词典条目（调用方只传未软删的 character / setting / location；`alias` 为人物假名，单值） */
@@ -23,9 +24,6 @@ export interface EntityDictionary {
   /** 词条集合（O(1) 判定） */
   readonly wordSet: ReadonlySet<string>;
 }
-
-/** 入典的最小长度：单字实体名不入典（单字候选在清洗 L3 一律丢弃，入典也无法生效） */
-const MIN_ENTITY_WORD_LENGTH = 2;
 
 /** 转义正则元字符（实体名按字面匹配；`A.B` / `x(y)` 这类名字不得被当成模式） */
 export function escapeRegExpLiteral(text: string): string {

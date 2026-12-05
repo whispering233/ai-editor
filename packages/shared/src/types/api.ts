@@ -13,6 +13,7 @@ import { HOOK_STATUSES, PAYOFF_TIMING } from "../constants/hook.js";
 import { CONFLICT_LEVELS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, OUTLINE_STATUS } from "../constants/outline.js";
 import { ANALYSIS_LIMITS } from "../constants/analysis.js";
 import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "../constants/prompt.js";
+import { MENTION_DEFAULT_CHAPTER_LIMIT, MENTION_MAX_CHAPTER_LIMIT } from "../constants/mentions.js";
 import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
@@ -577,6 +578,35 @@ export const entityDetailResSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
 });
+
+// GET /api/v1/entity/character/:id/mentions（人物正文提及；仅人物）
+export const characterMentionsQuerySchema = z.object({
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(MENTION_MAX_CHAPTER_LIMIT).default(MENTION_DEFAULT_CHAPTER_LIMIT),
+});
+
+const characterMentionChapterSchema = z.object({
+  chapterId: z.string(),
+  chapterLabel: z.string(),
+  chapterTitle: z.string(),
+  chapterNumber: z.number().int(),
+  count: z.number().int(),
+  snippets: z.array(z.string()),
+});
+
+export const characterMentionsResSchema = z.object({
+  items: z.array(characterMentionChapterSchema),
+  totalChapters: z.number().int(),
+  totalMentions: z.number().int(),
+  offset: z.number().int(),
+  limit: z.number().int(),
+  hasMore: z.boolean(),
+  first: characterMentionChapterSchema
+    .pick({ chapterId: true, chapterLabel: true, chapterTitle: true, chapterNumber: true })
+    .nullable(),
+  indexable: z.boolean(),
+});
+export type CharacterMentionsRes = z.infer<typeof characterMentionsResSchema>;
 
 // POST /api/v1/entity/:type（Req：name 必填 1-100；data 宽松 record，按 type 的精确 schema 见 ENTITY_DATA_SCHEMAS）
 export const entityCreateReqSchema = z
