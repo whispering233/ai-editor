@@ -306,6 +306,7 @@ describe("project 端点", () => {
           updatedAt: "2026-08-01T10:00:00Z",
         },
       ],
+      unreadable: [],
     });
     expect(res.rootPath).toBe("/home/me/bookshelf");
     expect(res.books).toHaveLength(2);
@@ -313,11 +314,12 @@ describe("project 端点", () => {
     expect(res.books[0].id).toBe("proj-2");
     expect(res.books[0].kind).toBe("novel");
     expect(res.books[0].authorId).toBeNull(); // 小说工作区恒 null（客户端据此不列练习行）
+    expect(res.unreadable).toEqual([]);
   });
 
   it("projectListResSchema：books 为空数组合法；缺字段（id / name / path / kind / updatedAt）/ 类型不符拒绝", () => {
  // 空书架合法
-    expect(projectListResSchema.parse({ rootPath: "/x", books: [] }).books).toEqual([]);
+    expect(projectListResSchema.parse({ rootPath: "/x", books: [], unreadable: [] }).books).toEqual([]);
  // 工作区类型（kind）必填：练习工作区带预置作家 id（authorId 回传，客户端据此与作家清单对应）
     expect(
       projectListResSchema.parse({
@@ -332,6 +334,7 @@ describe("project 端点", () => {
             updatedAt: "2026-08-01T10:00:00Z",
           },
         ],
+        unreadable: [],
       }).books[0],
     ).toMatchObject({ kind: "practice", authorId: "jiangnan" });
  // 练习行缺 authorId（响应形态必填，无值用 null）→ 拒绝
@@ -341,6 +344,7 @@ describe("project 端点", () => {
         books: [
           { id: "proj-p", name: "练习区", path: "/x/practice/练习区", kind: "practice", updatedAt: "2026-08-01T10:00:00Z" },
         ],
+        unreadable: [],
       }).success,
     ).toBe(false);
  // 书缺 kind → 拒绝（服务端兜底后恒下发；缺值 = 服务端 bug）
@@ -348,6 +352,7 @@ describe("project 端点", () => {
       projectListResSchema.safeParse({
         rootPath: "/x",
         books: [{ id: "proj-1", name: "书", path: "/x/books/书", authorId: null, updatedAt: "2026-08-01T10:00:00Z" }],
+        unreadable: [],
       }).success,
     ).toBe(false);
  // kind 未知值 → 拒绝
@@ -357,6 +362,7 @@ describe("project 端点", () => {
         books: [
           { id: "proj-1", name: "书", path: "/x/books/书", kind: "x", authorId: null, updatedAt: "2026-08-01T10:00:00Z" },
         ],
+        unreadable: [],
       }).success,
     ).toBe(false);
  // 书缺 updatedAt → 拒绝
@@ -364,6 +370,7 @@ describe("project 端点", () => {
       projectListResSchema.safeParse({
         rootPath: "/x",
         books: [{ id: "proj-1", name: "书", path: "/x/books/书", kind: "novel", authorId: null }],
+        unreadable: [],
       }).success,
     ).toBe(false);
  // 书缺 id（项目身份，不得缺失）→ 拒绝
@@ -371,6 +378,7 @@ describe("project 端点", () => {
       projectListResSchema.safeParse({
         rootPath: "/x",
         books: [{ name: "书", path: "/x/books/书", kind: "novel", authorId: null, updatedAt: "2026-08-01T10:00:00Z" }],
+        unreadable: [],
       }).success,
     ).toBe(false);
  // id 非 string → 拒绝
@@ -378,10 +386,29 @@ describe("project 端点", () => {
       projectListResSchema.safeParse({
         rootPath: "/x",
         books: [{ id: 1, name: "书", path: "/x/books/书", kind: "novel", authorId: null, updatedAt: "2026-08-01T10:00:00Z" }],
+        unreadable: [],
       }).success,
     ).toBe(false);
+ // 坏书条目完整三元组通过（客户端据此渲染「读不出的工作区」提示）
+    expect(
+      projectListResSchema.parse({
+        rootPath: "/x",
+        books: [],
+        unreadable: [{ name: "坏书", path: "/x/books/坏书", reason: "bad json" }],
+      }).unreadable[0],
+    ).toEqual({ name: "坏书", path: "/x/books/坏书", reason: "bad json" });
+ // 坏书条目缺 reason → 拒绝（提示要能说明原因）
+    expect(
+      projectListResSchema.safeParse({
+        rootPath: "/x",
+        books: [],
+        unreadable: [{ name: "坏书", path: "/x/books/坏书" }],
+      }).success,
+    ).toBe(false);
+ // 整个 unreadable 字段缺失 → 拒绝（服务端恒下发；缺值 = 服务端 bug）
+    expect(projectListResSchema.safeParse({ rootPath: "/x", books: [] }).success).toBe(false);
  // rootPath 非 string → 拒绝
-    expect(projectListResSchema.safeParse({ rootPath: 1, books: [] }).success).toBe(false);
+    expect(projectListResSchema.safeParse({ rootPath: 1, books: [], unreadable: [] }).success).toBe(false);
   });
 });
 
