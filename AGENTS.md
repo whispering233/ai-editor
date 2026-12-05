@@ -105,6 +105,7 @@
 - 工作区类型（`kind`）的能力收窄与覆盖类写包入口校验见 `docs/design/60-practice.md` / `architecture.md`；实现上是 `ToolDefinition.scope` + 装配过滤（结构性边界，不靠提示词）。
 - SSE 帧集与字段以 `docs/api/80-api-chat.md` 为准；唯一实现点 = `packages/agent/src/runtime/events.ts`，不得回退旧事件名。
 - 小说分析端点是**只读 POST**（`POST /api/v1/analysis/text`）：body 只带可选统计参数（`keywords` / `entityExempt` / `stopwords` / `keepWords`），无副作用、可重放；废弃 `GET` 形态的唯一原因是数组入参不进 URL。配置只存本机，**不要**为了省掉 body 把口径参数搬进书的目录（那要同步改备份清单 / 云端变更判定 / 恢复三处）。
+- **人物正文提及 / 通用 diff**：`GET /api/v1/entity/character/:id/mentions` 只读、仅人物；文本源只含未软删章的 `content_text`；匹配唯一实现 = `server/src/mentions.ts`（全书人物词典最长优先 + ASCII 边界 + shared `MIN_ENTITY_WORD_LENGTH`）；分页只切列表、不降低扫描成本；客户端页头与第五 tab 共用一次响应；不建索引表 / 不跨请求缓存。diff 渲染唯一实现 = `components/ui/text-diff.tsx`（`components/debug/prompt-diff.tsx` 薄壳 + 章历史共用），`maxChars` / `maxRows` 只定义在 `client/src/lib/text-diff.ts`；不得再写第二套逐行渲染。
 - **请求解析唯一入口 = `packages/server/src/json-body.ts`**（`parseJsonBody` / `parseQuery`）：读 body、空 body 回落（`emptyAs: "null" | "object"`，显式传，不许靠 `?? {}` 事后补）、失败抛 `ZodError`（交给 `errorHandler` 出 400 + fields）三件事只此一处。路由里不得再手写 `c.req.json().catch(...)` + `safeParse` + `throw parsed.error`。三处**刻意例外**：`POST /project/backup/restore` 与 `POST /rename` 的手写字段探测（中文 400 文案）、`PUT /cloud/config` 的裸读（空 body 落 500，待定口径，见 `backlog.md`）。**已落库 JSON 列**的坏值兜底是另一件事 = `src/json-column.ts` 的 `requireJsonColumn`（500，文案 `<label> 损坏（非 JSON 对象）: <id>`），别再混回 `json-body.ts`。
 - **上下文报告（调试页）的唯一实现点 = `agent` 的 `runtime/context-report.ts`**：`buildSessionProjection` 重放 + `getCurrentSystemMessage` / `getCurrentTools` 取解析后的段与工具声明，**不得自建装配或估算**；prompt 规模单源 = `usage.ts` 的 `promptTokensOf`（是 `input+cacheRead+cacheWrite`，不是 pi 含 output 的 `totalTokens`）；`/context` 路由组**不挂 kind 守卫**，会话类型进路径（短 uuid 不保证跨目录唯一）；会话清单字段单源 = agent `sessionSummaryFields`（聊天列表与调试页共用一个函数）。
 - **项目上下文没有按请求中间件**：业务一律读 `getCurrentProject()` / `requireCurrentProject()` 单例（`c.set("project")` 那套已删，不要重新引入；服务端不再有 `projectMiddleware`）。
@@ -115,10 +116,9 @@
 
 ### 数值单源
 
-- 行内补全的六个数值 = shared `constants/inline-suggestion.ts`，**两端共用同一把截断尺子** = shared `utils/inline-suggestion.ts`（服务端流中 abort 省 token、客户端按同一函数显示）；本机偏好 `ai-editor:inline-suggestion`（默认两个都关，不进项目文件 / 备份 / 云端）。任何上限 / 缺省 / 阈值 / 档位常量**只在定义处出现**：散文与注释引用常量名，不复述数字；模型需要看到的数字必须由常量**插值**进工具 `description`，并有测试断言两者同值。
+- 行内补全的六个数值 = shared `constants/inline-suggestion.ts`（单次字面上限 / 光标前上限 / 上章结尾 / 实体名录 / 空闲阈值 / 自动冷却），**两端共用同一把截断尺子** = shared `utils/inline-suggestion.ts`（服务端流中 abort 省 token、客户端按同一函数显示）；本机偏好 `ai-editor:inline-suggestion`（默认两个都关，不进项目文件 / 备份 / 云端）。任何上限 / 缺省 / 阈值 / 档位常量**只在定义处出现**：散文与注释引用常量名，不复述数字；模型需要看到的数字必须由常量**插值**进工具 `description`，并有测试断言两者同值；`INLINE_SUGGESTION_IDLE_MS` **不得**借 `AUTOSAVE_DELAY_MS`（同值不同概念，也不应同值）。
 - 客户端派生（格式化 / 阈值 / 段优先级 / 热力档位 / 日历固定周数 `MONTH_CALENDAR_WEEKS` / 目标缺省 / 范围 / 步进 `DEFAULT_WRITING_GOAL` / `WRITING_GOAL_MIN` / `WRITING_GOAL_MAX` / `WRITING_GOAL_STEP`、今日目标网格 `GOAL_GRID_*` / `goalGridFilled` / `GOAL_CARD_TWO_COLUMN_MIN_WIDTH` 与连续天数）同样单源：`client/src/lib/session-status.ts`、`client/src/lib/writing-stats.ts`、`client/src/lib/writing-goal.ts`；`--heat-*` 等 CSS 变量只定义在 `client/src/index.css`。
 - 文本上限 = shared `MAX_ENTITY_NAME_CHARS`（实体 name）/ `MAX_NODE_TITLE_CHARS`（大纲 title）/ `MAX_NODE_SUMMARY_CHARS`（大纲 summary，**服务端 zod 尚未约束**，见 `backlog.md`）；同值不同概念不得合并（场景 `value_from` / `value_to` 的 200 仍独立）。
-- **行内补全的六个常量 = shared `constants/inline-suggestion.ts`**（单次字面上限 / 光标前上限 / 上章结尾 / 实体名录 / 空闲阈值 / 自动冷却；口径与取义见 `docs/design/90-inline-completion.md` §8）。散文与注释只引常量名不复述数字；`INLINE_SUGGESTION_IDLE_MS` **不得**借 `AUTOSAVE_DELAY_MS`（同值不同概念，也不应同值）。
 - 云端保留份数与自动推送节流 = shared `MAX_CLOUD_BACKUPS` / `AUTO_PUSH_THROTTLE_MS`（客户端列表截断与设置页文案都派生自它们）；client UI 时长 = `client/src/lib/ui-timing.ts`（`HIGHLIGHT_CLEAR_MS` / `SEARCH_DEBOUNCE_MS`，与 `TOAST_DURATION_MS` 同值不同概念）。
 - 小说分析的配置缺省值与范围 = shared `constants/analysis.ts` 的 `ANALYSIS_DEFAULTS` / `ANALYSIS_LIMITS`：**显示参数**（候选数 / 字号档 / 画布高）只进客户端、**不进 body**；**口径参数**才进 body，其 zod 校验与服务端分析内核同源。**越界只在客户端夹逼，服务端只校验不夹逼**（越界即 400）。**body 键用 snake_case**（`min_doc_freq` / `min_doc_ratio` / `min_count` / `entity_exempt` / `keep_words`，符合 `docs/api/api-public.md` 命名约定），本机 `localStorage` 里存 camelCase，两者只在 `client/src/lib/analysis-config.ts` 的 `toAnalysisRequestBody` 一处转换。两个本机 key = `ai-editor:analysis-display`（全局显示）/ `ai-editor:analysis:{projectId}`（按书口径），形状与读侧宽容口径见 `config.md`。**清洗与豁免的优先级单源 = 服务端 `analysis/tokenize.ts`**（自定义保留词 > 自定义停用词 > 实体豁免 > 内置白名单），客户端与文档不得复刻一份判定。
 - **服务端路径派生的两个单源**：工作区目录 = `packages/server/src/workspace-dirs.ts` 的 `workspaceDirOf(root, kind)`（`kind` 收 `unknown`，非法值兜底交给 shared `resolveWorkspaceKind`；参数顺序 **root 在前**，与 `workspace.ts` 的 `listWorkspaceDir(kind, root)` 相反；`listWorkspaceDir` 返回 `{books, unreadable}`，坏 `project.json` 收进 `unreadable` 不抛错（open / `findBookDirById` 仍抛，`projectListResSchema.unreadable` 必填）；创作根配置文件相对路径 = `packages/server/src/root-config.ts` 的 `ROOT_CONFIG_RELATIVE_PATH`（`debug` / `lastProject` 是同一文件的不同键，只共享路径、不合并读写）。
@@ -182,7 +182,7 @@
 ### 测试与验证
 
 - 各包 `test` script = `vitest run`；各包 tsconfig 已 `exclude: ["src/**/*.test.ts"]`，不要改回——**`*.test.ts` 不进 `pnpm typecheck`**，编译期断言（`satisfies` / 穷尽性检查）必须写在 src 模块里；`.test.tsx` 仍会被 typecheck（有意保留）。
-- 改 shared / db / tools 的 `src` 后先 `pnpm -r build` 再 typecheck / 下游测试（下游读上游 **dist**，不重建会给假绿）。
+- 改 shared / db / tools 的 `src` 后先 `pnpm -r build` 再 typecheck / 下游测试（下游读上游 **dist**，不重建会给假绿）。server dev script 用 `cross-env`（Windows 可跑）；ESLint 只开 `react-hooks/rules-of-hooks`（不引 exhaustive-deps）。
 - **排序键必须平台无关**：`localeCompare` 的结果取决于 ICU（Windows zh-CN）与 C locale（Linux/CI）——
   凡进入**断言**或**接口契约**（列表返回顺序）的排序一律用码元比较（`a < b ? -1 : a > b ? 1 : 0`）或 ASCII 键；
   中文名排序只允许出现在纯展示层，且不得被测试固定。已因此红过两次 CI（v0.0.66 前后各一次）。
