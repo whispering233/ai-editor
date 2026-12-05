@@ -37,6 +37,7 @@ import {
   setCurrentProject,
 } from "../project-context.js";
 import { originCheckMiddleware } from "../origin-check.js";
+import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
 import { beginActiveChat } from "../chat-runtime.js";
@@ -2878,6 +2879,23 @@ describe("POST /project/rename（重命名当前书籍）", () => {
     expect((await list.json()).data.books.map((b: { name: string }) => b.name)).toContain("新名字");
   });
 
+  it("lastProject 跟随新目录：重命名后重启恢复指向新路径（不是已消失的旧目录）", async () => {
+    const root = makeTmpDir();
+    setProjectRoot(root);
+    const app = await openBookInRoot(root, "旧名字");
+    // open 已记下旧路径（同一键，rename 负责前移）
+    expect(readLastProject(root)).toBe(join(root, "books", "旧名字"));
+
+    const res = await app.request("/api/v1/project/rename", {
+      method: "POST",
+      headers: HOST_HEADERS,
+      body: JSON.stringify({ name: "新名字" }),
+    });
+    expect(res.status).toBe(200);
+    expect(readLastProject(root)).toBe(join(root, "books", "新名字"));
+    expect(existsSync(join(root, "books", "旧名字"))).toBe(false);
+  });
+
   it("目标目录已被其他书占用 → 409 PROJECT_ALREADY_EXISTS，当前书不动", async () => {
     const root = makeTmpDir();
     setProjectRoot(root);
@@ -2897,6 +2915,8 @@ describe("POST /project/rename（重命名当前书籍）", () => {
  // 当前书未被移动（目录与 name 原样）
     expect(existsSync(join(root, "books", "旧名字"))).toBe(true);
     expect(readProjectFile(join(root, "books", "旧名字"))?.name).toBe("旧名字");
+    // 失败分支不写 lastProject（仍是 open 记下的旧路径）
+    expect(readLastProject(root)).toBe(join(root, "books", "旧名字"));
   });
 
   it("校验：非法书名（路径分隔符/纯点/空）→ 400 VALIDATION_ERROR", async () => {

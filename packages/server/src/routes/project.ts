@@ -928,9 +928,11 @@ projectRoutes.post("/rename", async (c) => {
   }
   reopenDatabaseAt(project, targetDir);
 
- // 引用同步：当前项目路径指向新目录（config 内存同步为写盘值；会话按 id 不受影响）
+  // 引用同步：当前项目路径指向新目录（config 内存同步为写盘值；会话按 id 不受影响）
   project.root = targetDir;
   project.config = written;
+  // lastProject 跟随新目录：否则重启后按旧路径直达——目录已不在，启动恢复只能退回书架
+  writeLastProject(root, targetDir);
 
  // 云端书目录跟随改名（卡 4）：**不阻塞本地改名**（云端慢/不可达时改名照常成功）；
  // 失败只记日志——下一轮同步按 `-<projectId>` 回退扫描仍能定位（云端目录名暂时落后）
