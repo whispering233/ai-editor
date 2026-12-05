@@ -17,6 +17,7 @@ import {
   promptKeysFor,
   readBookPromptOverrides,
   readBookPrompts,
+  readLegacyPrompts,
   writeBookPrompts,
 } from "./prompts-config.js";
 
@@ -135,6 +136,36 @@ describe("归一写入", () => {
     expect(() =>
       normalizePrompts({ enabled: true, prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS + 1) } }, ["novel"]),
     ).toThrow(RangeError);
+  });
+});
+
+describe("旧本机配置（已退役，只读导入源）", () => {
+  it("只返回本书适用、非空、且与内置不同的文本（不搬 enabled）", () => {
+    const dir = mkTempDir();
+    const path = join(dir, "prompts.json");
+    writeFileSync(
+      path,
+      JSON.stringify({
+        enabled: false, // 旧开关不参与导入
+        prompts: {
+          novel: "  旧小说文本  ",
+          practice: "练习键（小说书不适用）",
+          deduction: BUILTIN_PROMPTS.deduction, // 与内置相同 → 不算可导入
+          completion: "   ",
+        },
+      }),
+      "utf8",
+    );
+    expect(readLegacyPrompts("novel", path)).toEqual({ novel: "旧小说文本" });
+    expect(readLegacyPrompts("practice", path)).toEqual({ practice: "练习键（小说书不适用）" });
+  });
+
+  it("文件缺失 / 坏 JSON → 无可用内容（不影响开书）", () => {
+    const dir = mkTempDir();
+    expect(readLegacyPrompts("novel", join(dir, "absent.json"))).toEqual({});
+    const bad = join(dir, "bad.json");
+    writeFileSync(bad, "{ nope", "utf8");
+    expect(readLegacyPrompts("novel", bad)).toEqual({});
   });
 });
 

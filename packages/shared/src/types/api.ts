@@ -1385,6 +1385,19 @@ export const projectPromptsResSchema = z.object({
     deduction: z.string().optional(),
     completion: z.string().optional(),
   }),
+  // 旧本机覆盖（已退役）里**本书适用**的键：只读、不生效，供客户端一次性填入草稿；无可用内容时省略
+  legacy: z
+    .object({
+      prompts: z
+        .object({
+          novel: z.string().optional(),
+          practice: z.string().optional(),
+          deduction: z.string().optional(),
+          completion: z.string().optional(),
+        })
+        .strict(),
+    })
+    .optional(),
 });
 
 /** `PUT /api/v1/project/prompts` 请求体：**整份写入**（没有的键 = 恢复默认） */

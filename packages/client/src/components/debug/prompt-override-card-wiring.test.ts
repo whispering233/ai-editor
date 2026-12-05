@@ -34,6 +34,13 @@ describe("PromptOverrideCard 容器接线", () => {
     expect(source).not.toContain("confirmLeave(");
   });
 
+  it("旧配置导入只填草稿：入口按 legacy 可用性渲染，导入本身不写服务端", () => {
+    expect(source).toContain("function handleImportLegacy");
+    expect(source).toContain("已填入草稿");
+    const body = source.slice(source.indexOf("function handleImportLegacy"), source.indexOf("const copyText"));
+    expect(body).not.toContain("saveProjectPrompts(");
+  });
+
   it("「恢复默认」是立即落盘的服务端写（不是本地清草稿）", () => {
     expect(source).toContain("async function handleReset");
     expect(source).toContain("await saveProjectPrompts({ enabled: data.enabled, prompts })");

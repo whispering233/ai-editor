@@ -1643,6 +1643,8 @@ export interface ProjectPromptsPayload {
   keys: PromptKey[];
   builtin: Record<PromptKey, string>;
   prompts: Partial<Record<PromptKey, string>>;
+  /** 旧本机覆盖（已退役）里本书适用的键：只读、不生效，供一次性导入草稿；无内容时缺省 */
+  legacy?: { prompts: Partial<Record<PromptKey, string>> };
 }
 
 /** 读本书提示词的内置原文 + 当前覆盖（需当前项目；没书就没可编辑对象） */

@@ -69,6 +69,8 @@ export interface PromptOverrideViewProps {
   overrideCount: number;
   /** 两个恢复按钮共用：有未保存改动（草稿 / `enabled` 脏）时禁用——它们都是立即落盘的服务端写 */
   restoreDisabled: boolean;
+  /** 本机旧配置里还有本书适用的文本（渲染「导入本机旧配置」入口） */
+  legacyAvailable: boolean;
   /** 只读态的视图（`排版` / `原文`） */
   view: PromptView;
   /** 对比块是否展开 */
@@ -83,6 +85,7 @@ export interface PromptOverrideViewProps {
   onSave: () => void;
   onResetRequest: () => void;
   onResetAllRequest: () => void;
+  onImportLegacy: () => void;
   onCopyCurrent: (text: string) => void;
   onCopyBuiltin: (text: string) => void;
 }
@@ -99,6 +102,7 @@ export function PromptOverrideView({
   overridden,
   overrideCount,
   restoreDisabled,
+  legacyAvailable,
   view,
   diffOpen,
   onEnabledChange,
@@ -111,6 +115,7 @@ export function PromptOverrideView({
   onSave,
   onResetRequest,
   onResetAllRequest,
+  onImportLegacy,
   onCopyCurrent,
   onCopyBuiltin,
 }: PromptOverrideViewProps) {
@@ -165,6 +170,16 @@ export function PromptOverrideView({
             内置 {builtin.length} 字 · 当前 {current.length} 字
           </span>
           {dirty && <span className="text-xs text-muted-foreground">· 未保存</span>}
+          {legacyAvailable && (
+            <Button
+              size="small"
+              type="link"
+              title="把本机旧配置里本书适用的提示词填进编辑草稿（保存后才生效）"
+              onClick={onImportLegacy}
+            >
+              导入本机旧配置
+            </Button>
+          )}
           {/* 复制与视图切换同处右端：两个视图共用同一个复制入口（复制的是底层文本） */}
           {!editing && (
             <div className="ml-auto flex items-center gap-2">
@@ -332,6 +347,9 @@ export function PromptOverrideCard() {
 
   /** 本书适用的键（服务端下发，= shared `PROMPT_KEYS_BY_KIND`）——所有循环都只走它 */
   const keys = data?.keys ?? [];
+  /** 本机旧配置（已退役）里还有本书适用的文本 → 渲染一次性导入入口 */
+  const legacy = data?.legacy?.prompts;
+  const legacyAvailable = legacy !== undefined && Object.keys(legacy).length > 0;
   const anyEditing = keys.some((key) => drafts[key]?.editing === true);
   /** 有覆盖的份数（≥1 才渲染「全部恢复内置」） */
   const overrideCount = keys.filter((key) => data?.prompts[key] !== undefined).length;
@@ -404,6 +422,28 @@ export function PromptOverrideCard() {
     showToast("已全部恢复内置", "success", "prompts");
   }
 
+  /**
+   * 导入本机旧配置：**只填编辑草稿、不落盘**（保存仍是一次显式动作），只搬文本不搬旧 `enabled`。
+   * 当前项没有旧文本时跳到第一份有旧文本的键，免得「点了没反应」。
+   */
+  function handleImportLegacy(): void {
+    if (data === null || !legacyAvailable) return;
+    const source = data.legacy?.prompts ?? {};
+    setDrafts((prev) => {
+      const next = { ...prev };
+      for (const key of data.keys) {
+        const text = source[key];
+        if (text !== undefined) next[key] = { editing: true, text };
+      }
+      return next;
+    });
+    const firstWithText = data.keys.find((key) => source[key] !== undefined);
+    if (source[active] === undefined && firstWithText !== undefined) setActive(firstWithText);
+    setDiffOpen(false);
+    setSaveError(null);
+    showToast("已填入草稿", "info", "prompts-import");
+  }
+
   /** 复制：两个面（当前提示词 / 内置原文）共用同一个 toast key，连点不会叠条。
    * **必须在早退分支之前定义**：早退分支里也要跑同一批 hooks，否则首帧（数据未到）
    * 会比后续帧少跑一个 hook，React 直接抛「Rendered fewer hooks than expected」把整页炸成兜底页
@@ -451,6 +491,7 @@ export function PromptOverrideCard() {
         overridden={data.prompts[active] !== undefined}
         overrideCount={overrideCount}
         restoreDisabled={restoreDisabled}
+        legacyAvailable={legacyAvailable}
         view={view}
         diffOpen={diffOpen}
         onEnabledChange={setEnabled}
@@ -478,6 +519,7 @@ export function PromptOverrideCard() {
         onSave={() => void handleSave()}
         onResetRequest={() => setConfirmingReset(true)}
         onResetAllRequest={() => setConfirmingResetAll(true)}
+        onImportLegacy={handleImportLegacy}
         onCopyCurrent={copyText}
         onCopyBuiltin={copyText}
       />

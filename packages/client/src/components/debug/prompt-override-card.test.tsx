@@ -38,6 +38,7 @@ interface ViewOptions {
   saving?: boolean;
   saveError?: string | null;
   restoreDisabled?: boolean;
+  legacyAvailable?: boolean;
   view?: "rendered" | "raw";
   diffOpen?: boolean;
   overrides?: Partial<ProjectPromptsPayload>;
@@ -59,6 +60,7 @@ function render(options: ViewOptions = {}): string {
       overridden={data.prompts[options.active ?? "novel"] !== undefined}
       overrideCount={overrideCount}
       restoreDisabled={options.restoreDisabled ?? false}
+      legacyAvailable={options.legacyAvailable ?? false}
       view={options.view ?? "rendered"}
       diffOpen={options.diffOpen ?? false}
       onEnabledChange={() => {}}
@@ -71,6 +73,7 @@ function render(options: ViewOptions = {}): string {
       onSave={() => {}}
       onResetRequest={() => {}}
       onResetAllRequest={() => {}}
+      onImportLegacy={() => {}}
       onCopyCurrent={() => {}}
       onCopyBuiltin={() => {}}
     />,
@@ -206,6 +209,11 @@ describe("PromptOverrideView · 编辑态与校验", () => {
 });
 
 describe("sourceLabel（来源徽标单源）", () => {
+  it("旧本机配置有可导入内容才渲染「导入本机旧配置」入口", () => {
+    expect(render()).not.toContain("导入本机旧配置");
+    expect(render({ legacyAvailable: true })).toContain("导入本机旧配置");
+  });
+
   it("键集由服务端下发：练习书只渲染「练习」一份（小说/推演/补全不出现）", () => {
     const html = render({ overrides: { keys: ["practice"] }, active: "practice" });
     expect(html).toContain("练习");

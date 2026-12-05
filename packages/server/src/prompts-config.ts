@@ -23,6 +23,7 @@ import {
   type WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
 import { PROMPTS_FILE_NAME } from "@whispering233/ai-editor-shared/schemas";
+import { piHomeDir } from "./pi-agent-dir.js";
 export { PROMPTS_FILE_NAME };
 
 /** 文件格式版本（读数不等于它 → 整份忽略，前向安全） */
@@ -167,4 +168,24 @@ export function writeBookPrompts(
 export function readBookPromptOverrides(root: string, kind: WorkspaceKind): PromptOverrides {
   const state = readBookPrompts(root, kind);
   return state.enabled ? state.prompts : {};
+}
+
+/**
+ * 旧本机覆盖（`~/.ai-editor/prompts.json`，**已退役、只读**）：只返回本书适用、非空、
+ * 且与当前内置不同的文本——与写侧归一同口径（导入的是一份「真覆盖」，不是内置快照）。
+ * 不返回 `enabled`：旧文件的停用是「那台机器上暂时关掉」的调试态，不是内容。
+ */
+export function readLegacyPrompts(
+  kind: WorkspaceKind,
+  path: string = join(piHomeDir(), PROMPTS_FILE_NAME),
+): PromptOverrides {
+  const state = parsePromptsFile(path, promptKeysFor(kind));
+  const prompts: PromptOverrides = {};
+  for (const key of promptKeysFor(kind)) {
+    const value = state.prompts[key]?.trim();
+    if (value === undefined || value === "") continue;
+    if (value === BUILTIN_PROMPTS[key]) continue;
+    prompts[key] = value;
+  }
+  return prompts;
 }

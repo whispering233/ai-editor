@@ -59,7 +59,7 @@ import {
   projectPromptsResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
-import { readBookPrompts, writeBookPrompts, promptKeysFor } from "../prompts-config.js";
+import { readBookPrompts, readLegacyPrompts, writeBookPrompts, promptKeysFor } from "../prompts-config.js";
 import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";
 import { assertBackupKindMatches, createBackupZip, listBackups, overwriteProjectFiles, renameBackup, restoreBackup, snapshotBookDir, validateBackupPackage, writeBackup, writeProjectFilesFromBackup } from "../backup.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
@@ -712,6 +712,8 @@ function promptsKindOf(project: ProjectContext): WorkspaceKind {
 function promptsPayload(project: ProjectContext) {
   const kind = promptsKindOf(project);
   const state = readBookPrompts(project.root, kind);
+  // 旧本机配置（已退役）只作一次性导入来源：有可导入内容才下发（只读、不生效、不搬 enabled）
+  const legacy = readLegacyPrompts(kind);
   return {
     enabled: state.enabled,
     fileStatus: state.fileStatus,
@@ -720,6 +722,7 @@ function promptsPayload(project: ProjectContext) {
     keys: [...promptKeysFor(kind)],
     builtin: BUILTIN_PROMPTS,
     prompts: state.prompts,
+    ...(Object.keys(legacy).length === 0 ? {} : { legacy: { prompts: legacy } }),
   };
 }
 
