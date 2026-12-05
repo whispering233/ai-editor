@@ -15,17 +15,6 @@
 - **回滚**：`git revert <sha>`；无数据迁移。
 - **参考**：`docs/ui/DESIGN.md` §Components `save-status`「保存按钮的脏门禁」；`AGENTS.md`「离开守卫」。
 
-### T03 详情保存按钮脏门禁
-- **目标**：地点 / 伏笔 / 时间点 / 设定 / 大纲节点 / 人物 / 时间轴事件详情（含 `HookPanel` 编辑弹窗）在无未提交修改时保存按钮禁用；有改动即可点。`Ctrl/Cmd+S` 干净态仍提示「没有变更」。
-- **改动范围**：`packages/client/src/pages/EntityDetail.tsx`（两套页头）、`OutlineDetail.tsx`、`TimelineDetail.tsx`、`HookPanel.tsx`、`packages/client/src/components/character/character-detail.tsx`（新增 `dirty` prop）及其测试夹具；不改 `ReferenceDetail` / `EditorToolbar`；不改服务端。
-- **依赖**：T01（同文件 `EntityDetail`）
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿；`CharacterDetailView` 夹具补齐并断言「`dirty=false` → 保存禁用」「`dirty=true` → 可点」。
-  2. 源码断言：五处保存按钮的 `disabled` 表达式含 `dirty`（或 `saveDisabled`），`ReferenceDetail` 不在扫描面。
-  3. 浏览器：进大纲节点详情不改字段 → 保存灰；改标题 → 可点；干净态按 `Ctrl+S` 仍 toast「没有变更」。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` §Components `save-status`「保存按钮的脏门禁」/ `panel-header` 操作口径。
-
 ### T04 设置备份子导航过守卫
 - **目标**：设置页「备份」在两个子项间切换时，若当前面板有未保存草稿先确认；点已选中项不弹；跨页意图（`pendingSettingsPane`）仍直接切。
 - **改动范围**：`packages/client/src/components/settings/backup-section.tsx`、`packages/client/src/components/settings/settings-leave-guard.test.ts`；不改 `cloud-backup-panel.tsx`。

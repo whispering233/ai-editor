@@ -457,7 +457,7 @@ export default function EntityDetail({
                 size="small"
                 icon={<SaveOutlined />}
                 loading={saving}
-                disabled={!detail}
+                disabled={!detail || !dirty || saving}
                 title="保存"
                 aria-label="保存"
                 onClick={() => void handleSave()}
@@ -505,7 +505,7 @@ export default function EntityDetail({
           truncateTitle
           action={
             <>
-              <Button onClick={() => void handleSave()} disabled={!detail || saving}>
+              <Button onClick={() => void handleSave()} disabled={!detail || !dirty || saving}>
                 {saving ? "保存中…" : "保存"}
               </Button>
               <Button danger disabled={!detail} onClick={() => void handleDelete()}>

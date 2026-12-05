@@ -632,6 +632,8 @@ export interface CharacterDetailViewProps {
   /** 基础信息必填判据（仅 tab 1 内联展示；tab 2 只读不校验） */
   basicsErrors: CharacterBasicsErrors;
   saving: boolean;
+  /** 未提交判定（容器派生，与未保存守卫 / `save-status` 同一份）——保存按钮据此门禁 */
+  dirty: boolean;
   /** 保存态（单源 = `ui/save-status`）：容器派生，展示层不重算；缺省 = `idle`（不渲染） */
   saveState?: SaveState;
   savedAt?: Date | null;
@@ -667,6 +669,7 @@ export function CharacterDetailView({
   onTabChange,
   basicsErrors,
   saving,
+  dirty,
   saveState = "idle",
   savedAt = null,
   saveError,
@@ -701,7 +704,7 @@ export function CharacterDetailView({
         className="mb-3"
         action={
           <>
-            <Button onClick={onSave} disabled={saving}>
+            <Button onClick={onSave} disabled={saving || !dirty}>
               {saving ? "保存中…" : "保存"}
             </Button>
             <Button danger onClick={onDelete}>
@@ -1010,6 +1013,7 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
       savedAt={savedAt}
       positionState={tabState.positionState}
       saving={saving}
+      dirty={dirty}
       saveError={saveError}
       onSave={() => void handleSave()}
       onDelete={() => void handleDelete()}

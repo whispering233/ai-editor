@@ -50,6 +50,7 @@ function render(
     outlineLoading?: boolean;
     name?: string;
     basicsErrors?: CharacterBasicsErrors;
+    dirty?: boolean;
   } = {},
 ): string {
   return renderToString(
@@ -63,6 +64,7 @@ function render(
       onTabChange={() => {}}
       basicsErrors={opts.basicsErrors ?? NO_ERRORS}
       saving={false}
+      dirty={opts.dirty ?? true}
       saveError={null}
       onSave={() => {}}
       onDelete={() => {}}
@@ -96,6 +98,13 @@ function renderWithEmptyRace(): string {
 }
 
 describe("CharacterDetailView（页头 + tab 行）", () => {
+  it("保存按钮：无未提交修改时禁用，有改动时可点", () => {
+    const clean = render("initial", { dirty: false });
+    const dirty = render("initial", { dirty: true });
+    // 干净态只多一个禁用控件 = 保存按钮
+    expect(countDisabled(clean)).toBe(countDisabled(dirty) + 1);
+  });
+
   it("页头保持：标题 + 保存/移入回收站 + 元信息行；元信息行的「变更记录 N 条」按钮已取消", () => {
     const html = render("initial");
     expect(html).toContain("张三");
@@ -247,6 +256,7 @@ describe("CharacterDetailView（档案字段网格：单一 card、无分区标�
         onTabChange={() => {}}
         basicsErrors={NO_ERRORS}
         saving={false}
+        dirty={true}
         saveError={null}
         onSave={() => {}}
         onDelete={() => {}}
@@ -275,6 +285,7 @@ describe("CharacterDetailView（档案字段网格：单一 card、无分区标�
         onTabChange={() => {}}
         basicsErrors={NO_ERRORS}
         saving={false}
+        dirty={true}
         saveError={null}
         onSave={() => {}}
         onDelete={() => {}}
@@ -454,6 +465,7 @@ function renderWith(opts: {
       onTabChange={() => {}}
       basicsErrors={NO_ERRORS}
       saving={false}
+      dirty={true}
       saveError={null}
       onSave={() => {}}
       onDelete={() => {}}
@@ -516,6 +528,7 @@ describe("CharacterDetailView（修复轮②：大纲在途加载时 阅读进�
         onTabChange={() => {}}
         basicsErrors={NO_ERRORS}
         saving={false}
+        dirty={true}
         saveError={null}
         onSave={() => {}}
         onDelete={() => {}}

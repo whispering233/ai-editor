@@ -398,6 +398,7 @@ export default function OutlineDetail({
               size="small"
               icon={<SaveOutlined />}
               loading={saving}
+              disabled={!dirty || saving}
               title="保存"
               aria-label="保存"
               onClick={() => void handleSave()}

@@ -362,7 +362,7 @@ export default function TimelineDetail({ id }: { id: string }) {
         truncateTitle
         action={
           <>
-            <Button onClick={() => void handleSave()} disabled={!detail || saving}>
+            <Button onClick={() => void handleSave()} disabled={!detail || !dirty || saving}>
               {saving ? "保存中…" : "保存"}
             </Button>
             <Button danger disabled={!detail} onClick={() => void handleDelete()}>

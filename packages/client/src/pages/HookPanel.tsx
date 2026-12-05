@@ -152,6 +152,9 @@ export default function HookPanel() {
   // 编辑对话框（data 表单，同 EntityDetail）
   const [editTarget, setEditTarget] = useState<EntityDetailRes | null>(null);
   const [editForm, setEditForm] = useState<Record<string, unknown> | null>(null);
+  /** 编辑弹窗的未提交判定（与保存按钮同一份 `diffData` 口径，不另算一套） */
+  const editDirty =
+    editTarget !== null && editForm !== null && diffData(editTarget.data, editForm) !== null;
   const [editError, setEditError] = useState<string | null>(null);
   const [editSaving, setEditSaving] = useState(false);
 
@@ -781,7 +784,11 @@ export default function HookPanel() {
               <Button onClick={() => setEditTarget(null)} disabled={editSaving}>
                 取消
               </Button>
-              <Button type="primary" onClick={() => void handleEditSave()} disabled={editSaving}>
+              <Button
+                type="primary"
+                onClick={() => void handleEditSave()}
+                disabled={editSaving || !editDirty}
+              >
                 {editSaving ? "保存中…" : "保存"}
               </Button>
             </DialogFooter>
