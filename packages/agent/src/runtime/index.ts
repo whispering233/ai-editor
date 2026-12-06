@@ -13,3 +13,4 @@ export * from "./speed.js";
 export * from "./events.js";
 export * from "./proposals.js";
 export * from "./project-runtime.js";
+export * from "./model-selection.js";

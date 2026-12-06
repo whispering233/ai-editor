@@ -8,7 +8,7 @@
 // 不缓存、不镜像任何自建配置；项目目录内的 `.pi/` 一律不参与（`projectTrusted: false`）。
 
 import { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
-import { resolveAgentDir, type ProjectRuntime } from "@whispering233/ai-editor-agent";
+import { resolveAgentDir, resolveModelRef, type ProjectRuntime } from "@whispering233/ai-editor-agent";
 
 /**
  * 思考强度类型：直接从 pi 的 setter 签名取（pi-coding-agent 包根不导出该类型），
@@ -61,19 +61,20 @@ export interface ActiveModelSelection {
 
 /**
  * 激活模型解析（GET /settings/llm 展示与 PUT 校验共用）：
- * pi settings 的 defaultProvider+defaultModel → 首个有凭据的可用模型 → null（什么都没配）。
+ * 回落规则单源 = agent 的 `resolveModelRef`（与 `resolveDefaultModel` 同一份判定）；
+ * 取不到可用模型 → null（与 agent 侧抛 `NoModelConfiguredError` 只差错误语义）。
  */
 export async function resolveActiveSelection(
   runtime: ModelRuntime,
   settings: SettingsManager,
 ): Promise<ActiveModelSelection | null> {
-  const provider = settings.getDefaultProvider();
-  const modelId = settings.getDefaultModel();
-  if (provider !== undefined && modelId !== undefined && runtime.getModel(provider, modelId) !== undefined) {
-    return { provider, modelId };
-  }
-  const first = (await runtime.getAvailable())[0];
-  return first === undefined ? null : { provider: first.provider, modelId: first.id };
+  const available = await runtime.getAvailable();
+  return resolveModelRef({
+    defaultProvider: settings.getDefaultProvider(),
+    defaultModel: settings.getDefaultModel(),
+    isConfigured: (provider, modelId) => runtime.getModel(provider, modelId) !== undefined,
+    available: available.map((model) => ({ provider: model.provider, modelId: model.id })),
+  });
 }
 
 /**

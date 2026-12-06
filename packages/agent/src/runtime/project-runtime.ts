@@ -24,6 +24,7 @@ import { createProposalSink, defaultProposalStore, type ProposalStore } from "./
 import { buildResourceLoaderOptions } from "./resources.js";
 import { DEFAULT_SESSION_PURPOSE, type PromptOverrides, type SessionPurpose } from "./system-prompt.js";
 import { assertSessionPurposeMatchesToolContext, createCustomTools, type ProposalSink } from "./tools.js";
+import { resolveModelRef } from "./model-selection.js";
 
 /** 思考强度（取自 AgentSession 的公开签名，避免直接依赖 pi-agent-core 类型） */
 export type ThinkingLevel = Parameters<AgentSession["setThinkingLevel"]>[0];
@@ -90,19 +91,21 @@ export interface ProjectRuntime {
 
 /**
  * 缺省模型解析：pi settings 的 defaultProvider+defaultModel → 首个可用模型（已配凭据者）→ 抛错。
+ * 回落规则单源 = `model-selection.ts` 的 `resolveModelRef`（server 的 `resolveActiveSelection` 同源）。
  * 不在本函数兜底到任何硬编码模型——「用哪个模型」归用户配置。
  * 导出供 K5（settings 端点）复用与单测注入（stub runtime）。
  */
 export async function resolveDefaultModel(runtime: ModelRuntime, settings: SettingsManager): Promise<Model<Api>> {
-  const provider = settings.getDefaultProvider();
-  const modelId = settings.getDefaultModel();
-  if (provider !== undefined && modelId !== undefined) {
-    const configured = runtime.getModel(provider, modelId);
-    if (configured !== undefined) return configured;
-  }
   const available = await runtime.getAvailable();
-  const first = available[0];
-  if (first !== undefined) return first;
+  const ref = resolveModelRef({
+    defaultProvider: settings.getDefaultProvider(),
+    defaultModel: settings.getDefaultModel(),
+    isConfigured: (provider, modelId) => runtime.getModel(provider, modelId) !== undefined,
+    available: available.map((model) => ({ provider: model.provider, modelId: model.id })),
+  });
+  // 目录在两次读取之间理论上可变（配置热更新）：取不到就与「无可用模型」同语义
+  const resolved = ref === null ? undefined : runtime.getModel(ref.provider, ref.modelId);
+  if (resolved !== undefined) return resolved;
   throw new NoModelConfiguredError(
     "未配置可用模型：请先在 设置 → AI 模型 录入 API key，或在 设置 → 高级 的 auth.json / models.json 里配置 provider 凭据",
   );
