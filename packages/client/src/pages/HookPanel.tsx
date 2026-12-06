@@ -364,6 +364,23 @@ export default function HookPanel() {
     }
   }
 
+  /**
+   * 关闭编辑弹窗的**唯一**入口（`Esc` / 遮罩 / 「取消」三条路共用）：在途不可关；
+   * 有未保存改动先确认，不静默丢草稿（脏判定复用保存侧的 `diffData`，不另算一套）。
+   */
+  async function requestCloseEdit(): Promise<void> {
+    if (editSaving) return;
+    if (editDirty) {
+      const ok = await useUiStore.getState().confirm({
+        title: "放弃未保存的修改？",
+        description: "伏笔编辑内容尚未保存，关闭后会丢失。",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setEditTarget(null);
+  }
+
   // Ctrl/Cmd+S 保存（B2）：仅编辑对话框打开时参与（其余情况快捷键落到下层/原生）
   useSaveShortcut(() => handleEditSave(), editTarget !== null);
 
@@ -766,7 +783,12 @@ export default function HookPanel() {
 
       {/* 编辑对话框：data 表单（同 EntityDetail，含 status 受控枚举） */}
       {editTarget && editForm && (
-        <Dialog open onOpenChange={(v) => !v && !editSaving && setEditTarget(null)}>
+        <Dialog
+          open
+          onOpenChange={(v) => {
+            if (!v) void requestCloseEdit();
+          }}
+        >
           <DialogContent width="md">
             <DialogHeader>
               <DialogTitle>编辑伏笔《{editTarget.name}》</DialogTitle>
@@ -781,7 +803,7 @@ export default function HookPanel() {
               {editError && <SaveError>{editError}</SaveError>}
             </div>
             <DialogFooter>
-              <Button onClick={() => setEditTarget(null)} disabled={editSaving}>
+              <Button onClick={() => void requestCloseEdit()} disabled={editSaving}>
                 取消
               </Button>
               <Button

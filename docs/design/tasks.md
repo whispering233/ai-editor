@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T01 伏笔编辑弹窗的未保存确认
-- **目标**：伏笔编辑弹窗有未保存改动时，`Esc` / 点遮罩 / 「取消」先弹确认；选「继续编辑」留在框内且字段值保留；`editSaving` 在途仍不可关。
-- **改动范围**：`packages/client/src/pages/HookPanel.tsx`（三条关闭路径合并为一个关闭函数，复用 `diffData`）、`packages/client/src/pages/hook-panel-wiring.test.ts`；不改服务端、不改 `dialog.tsx`（`canCloseConfirm` 只管在途）。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test hook-panel` 全绿；新增源码守卫断言：`onOpenChange` 与「取消」调用同一关闭函数，函数内「在途早退」与「dirty 时 `confirm`」两段都在，且 `confirm` 为 `await`。
-  2. 浏览器实测三条：改一个字段 → `Esc` → 确认 → 「继续编辑」→ 框仍在且字段值保留；再 `Esc` → 「放弃」→ 框关；点「保存」在途时 `Esc` → 不关。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` §Components `dialog`（关闭前的脏确认归调用点）。
-
 ### T02 本机配置表单的旧快照覆盖守卫
 - **目标**：`models.json` / `settings.json` 的表单保存前若发现文件原文已变（JSON 编辑器或外部编辑器改过），中止并提示先「重新读取」；原文未变则照常保存；保存成功后快照等于实际写出的文本；「重新读取」在表单 dirty 时先确认。
 - **改动范围**：`packages/client/src/components/settings/models-providers-panel.tsx`、`packages/client/src/components/settings/runtime-params-panel.tsx`（state 补原文快照）、`packages/client/src/lib/models-config.ts`、`packages/client/src/lib/runtime-params.ts`（纯函数 `snapshotChanged`）、两份面板 SSR 测试与对应 lib 测试、一个源码接线守卫；不改服务端 `saveConfigFile` 语义。

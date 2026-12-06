@@ -83,3 +83,29 @@ describe("伏笔页「已写未回收」失败态接线（源码扫描）", () =
     expect(lib).toContain('if (input.count === 0) return "empty";');
   });
 });
+
+describe("伏笔编辑弹窗的未保存确认（源码扫描）", () => {
+  it("① 三条关闭路径共用一个关闭函数（Esc / 遮罩 / 取消）", () => {
+    expect(page).toContain("async function requestCloseEdit(");
+    expect(page).toContain("if (!v) void requestCloseEdit();");
+    expect(page).toContain("onClick={() => void requestCloseEdit()}");
+    // 旧入口（各自直接 setEditTarget(null)）不得复活
+    expect(page).not.toContain("!v && !editSaving && setEditTarget(null)");
+    expect(page).not.toContain('<Button onClick={() => setEditTarget(null)} disabled={editSaving}>');
+  });
+
+  it("② 在途早退 + 脏时 confirm（不静默丢草稿）", () => {
+    const start = page.indexOf("async function requestCloseEdit(");
+    expect(start).toBeGreaterThan(-1);
+    const body = page.slice(start, page.indexOf("useSaveShortcut(", start));
+    expect(body).toContain("if (editSaving) return;");
+    expect(body).toContain("if (editDirty) {");
+    expect(body).toContain("await useUiStore.getState().confirm(");
+    expect(body).toContain("if (!ok) return;");
+    expect(body).toContain("setEditTarget(null);");
+  });
+
+  it("③ 脏判定复用保存侧 diffData（页面不另算一套）", () => {
+    expect(page).toContain("diffData(editTarget.data, editForm) !== null");
+  });
+});
