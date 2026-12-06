@@ -87,6 +87,7 @@
 
 ```typescript
 // Req（字段全部可选；缺省 = 不修改）
+// **空 body = 不修改**（仍回 200 {saved:true}）；**非法 JSON → 400 VALIDATION_ERROR**（不是 500）
 {
   url?: string;       // 用户云盘根 URL（如 https://dav.jianguoyun.com/dav）；实际读写在其下 <云盘根>/ai-editor/
                       // 空串 = 清空该项（与 username 皆空 = 回到「未配置」）
@@ -108,7 +109,7 @@
 { saved: true }
 ```
 
-**语义**：写入 `<创作根>/.ai-editor/cloud.json`（原子写；文件权限 0600，创建时设置）；只改传入的字段。`url` 不做连通性校验（连通性走 `/test`，避免保存被网络问题阻塞）。
+**语义**：写入 `<创作根>/.ai-editor/cloud.json`（原子写；文件权限 0600，创建时设置）；只改传入的字段。`url` 不做连通性校验（连通性走 `/test`，避免保存被网络问题阻塞）。空 body 与坏 JSON 的口径见 [api-public.md](./api-public.md)「空 body 与坏 JSON 是两件事」。
 
 ### POST /api/v1/cloud/test
 

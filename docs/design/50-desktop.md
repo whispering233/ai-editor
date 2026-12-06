@@ -147,6 +147,8 @@
 
 **已知边界（有意，非缺陷）**：① 窗口被拖成「只有边缘一条露在屏上」按 ②支是**合法状态**，重启后依旧如此——用户能自己拖回来，且不做重置入口（见上表「不做」）；② 两个实例同时跑（单实例锁见 §1）时各自写 `window`，最后写的赢；③ 跨不同 `scaleFactor` 的显示器移动窗口时 Electron 是否补发 `resize` **官方文档未提**，故不在代码注释里当事实写；几何本来就取 `getNormalBounds()`，不依赖那条事件；④ **服务端已被主动关闭时不写**（换书库与更新安装都是「先 `closeServer()` 再退出」）：那两条路径上内存里的书库路径已不是将要生效的那一份，补写会把 `projectRoot` 覆回旧值——宁丢最后 600ms 的几何，不可丢换书库。
 
+**窗口标题**：不设 `BrowserWindow.title`，跟随渲染层 `document.title`（「书名 · 页名或章名」；派生单源 = `packages/client/src/lib/document-title.ts`）。菜单 / 更新对话框的标题仍由主进程给（它们不是窗口标题）。
+
 ## 5. 打包与发布
 
 - **工具**：electron-builder（多平台安装包格式开箱即用）+ `pnpm deploy --prod` 生成扁平部署目录（pnpm 符号链接树会让打包器漏收 `@whispering233/*` workspace 依赖）。兜底方案 = esbuild 把主进程与 workspace 依赖 bundle 成单文件 + better-sqlite3 external + 手工拷 `.node`。

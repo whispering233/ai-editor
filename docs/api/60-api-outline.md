@@ -59,7 +59,7 @@
                                  // volume → 挂 root
                                  // chapter → 只能挂 volume（2026-09：root 不再接纳章）
                                  // scene → 必须挂 chapter
-  summary?: string;
+  summary?: string;              // ≤ MAX_NODE_SUMMARY_CHARS（200 字符）
   data?: Record<string, unknown>; // 可选，节点结构化信息（按层级 schema 校验）
 }
 
@@ -87,7 +87,7 @@ nodeId: string;
 // Req
 {
   title?: string;
-  summary?: string;
+  summary?: string;              // ≤ MAX_NODE_SUMMARY_CHARS（200 字符）；空串 = 清空
   data?: Record<string, unknown>; // 部分合并（按层级 schema 校验，失败 400 VALIDATION_ERROR）
 }
 
@@ -96,6 +96,8 @@ nodeId: string;
   updated: true;
 }
 ```
+
+> **`summary` 长度上限（2026-12）**：新建与更新两个请求体都按 shared `MAX_NODE_SUMMARY_CHARS`（200 字符）校验，超限 → 400 `VALIDATION_ERROR`（`fields` 指明 `summary`）；AI 提案的 `patches.summary` 走同一上限（TypeBox `maxLength`）。**读侧不设限**：`outlineNodeSchema` 不加上限，历史文件里已有的超长摘要照常返回——上限只约束新写入，不把旧数据打成 500。
 
 ### PUT /api/v1/outline/:nodeId/move
 

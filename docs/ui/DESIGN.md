@@ -418,6 +418,10 @@ components:
 
 **纹理不再当「纸」卖**：横线/网格只做纸张质感，间距与线色都按装饰级调（默认关闭）——这是与「正文可读性优先」的取舍。
 
+### 首访主题（2026-12）
+
+无 `ai-editor:theme` 持久化值时，缺省跟随系统 `prefers-color-scheme`（首次使用、深色系统的用户不再先闪一帧白）；一旦手动切换，就只认 localStorage。`index.html` 的内联 FOUC 脚本与 `hooks/use-theme.ts` 必须同口径（读同一 key、同一判定）；守卫 = `lib/theme.test.ts` 的真值表 + 一条「FOUC 脚本含 `prefers-color-scheme`」的源码断言。首次跟随只在**无持久化值**时发生——不做「跟随系统」开关，也不在用户切换后继续跟随。
+
 ## Typography
 
 **族**：全站单一无衬线系统栈（`system-ui` → `PingFang SC` → `Microsoft YaHei`）。**不下载 web 字体**（本地优先、离线可用、首帧零 FOIT）。
@@ -551,6 +555,7 @@ components:
 - **焦点陷阱**（`focusable.trap`）：浏览器实测 30 次 `Tab` 不出 `.ant-modal-wrap`（折返边界会有一帧落在 `body`，是 antd lock-focus 哨兵的正常行为）。
 - **关闭后焦点归还**在 antd 侧**不生效**：模态内容的聚焦早于它保存 `activeElement` 的 effect ⇒ 它存进 ref 的是模态内元素，关闭后焦点落回 `body`。因此本组件自己记——document 级 `focusin` 记住「最后一个在弹窗外获得焦点的元素」，在 `afterClose` **与卸载时各归还一次**（调用点有 `<Dialog open>` 常挂 与 `{open && <Dialog open>}` 两种形态，后者关闭 = 整棵子树卸载，不会触发 `afterClose`）。卸载路径带一道「本次实例真的打开过」的闸（`wasOpenRef`）：`<StrictMode>` 下常挂实例会挂载→卸载→再挂载跑一遍，没这道闸会在 dev 里每次挂载抢一次焦点；生产下切路由也会把焦点挪回壳里的导航。
 - **`Esc` 只关最顶层 —— 仅限 antd portal 栈内的浮层**（rc-dialog 的 `onEsc({ top })`：`@rc-component/dialog/es/DialogWrap.js` 把 `top` 交给 `@rc-component/portal` 的栈）。**自绘 `popover` / 右键菜单仍是各自的 `window` `keydown`**，而 `stopPropagation` 拦不住同一 target 上的其他监听 ⇒ **弹窗 + Popover（或右键菜单）同时打开时，按一次 `Esc` 仍会关掉两个**。这是已知残留，收口前不得把本条目当成全局承诺。
+- **关闭前的脏确认归调用点（2026-12）**：`canCloseConfirm` 只表达「在途不可关」，**不表达「有未保存草稿」**——持有脏表单的调用点必须在 `onOpenChange` 里先 `confirm`，且 `Esc` / 遮罩 / 「取消」三条路走**同一个**关闭函数（先例 = 伏笔编辑弹窗）；在途与脏分别判，不合并成一个布尔。
 
 **几何与内容层的钉子**（不钉就是静默错位）：
 
@@ -634,7 +639,11 @@ components:
 
 **`sidebar`** — 左栏底 `{colors.surface}`（比内容面板暗一档），右侧 1px `{colors.hairline}`；**顶部标识 = `app-mark` 品牌标记 + 「书架」（根首页入口，`#/`）**（固定两字、**不挂 `truncate`**——合成斜体（`italic` 无真斜体字面可用）的墨迹会越出字宽，`overflow: hidden` 会切掉「架」右缘）、其下**书名按钮**（`#/overview` 项目概览入口）、**十三项一级导航**（写作 / 大纲 / 大纲画布 / **剧情推演** / 人物 / 设定 / 地点 / 伏笔 / 时间轴 / 关联 / 参考资料 / 码字统计 / **小说分析**；`#/canvas` 见 `outline-canvas`、`#/deduction` 见 `deduction-page`、`#/analysis` 见 `text-analysis-page`）、工具区（回收站）、底部五快捷入口（立即备份 / 同步云端 / 设置 / **调试模式** / 主题）。**「概览」不再占一级导航位**（入口收敛到书名按钮，`#/overview` 时书名按钮用选中面；书架路由 `#/` 下左栏无选中面——书架自身就是当前页）。
 **左栏按工作区类型渲染（2026-10 改版）**：小说工作区（`kind = "novel"`）= 上方形态；**练习工作区（`kind = "practice"`）= 顶部标识文案改「文风练习」（仍回根首页 `#/`）+ 一级导航五项（顺序：作家介绍 `#/author` / 作品介绍 `#/works` / 作家风格说明 `#/style` / 文风练习 `#/practice` / 自由练习 `#/free`）+ 工具区不渲染（无回收站概念）+ 书名按钮不渲染**（它指向 `#/overview` 项目概览，练习工作区没有概览页——`#/overview` 在练习工作区被路由守卫挡回 `#/practice`，留着就是死按钮）+ **底部五入口中「立即备份 / 同步云端 / 设置 / 调试模式 / 主题」保持不变**（备份与云端对两种工作区同样适用）。顶部标识保持**分区身份**（不是作家名）；**作家身份由各页内容表达（如作家介绍页的作家名）**。导航项集是 client 常量表（kind → 项集），**不是插件式注册表**。
-**导航入口不受「文字按钮必须带边框」约束**：左栏导航项（Menu 十三项 + 书名 / 设置 / 调试模式 / 主题四个入口）与 Menu 项同级——无边框、选中态用 `{colors.surface-muted}` 灰面（Tailwind `bg-accent` = `colorFillTertiary`）、文字不变色，禁用 H4 只约束操作按钮（新建/重命名/重试/删除等）。**左栏底部区形态单一**：立即备份 / 同步云端 / 设置 / 调试模式 / 主题五入口同为 `block` + `color="default" variant="text"` 的无边框文字按钮（**五行固定顺序**，「同步云端」在「立即备份」与「设置」之间，「调试模式」在「设置」与「主题」之间）；「立即备份」「同步云端」是动作而非导航，形态随底部区（**H4 登记例外，仅此两处**）；「设置」「调试模式」是页面入口、**无选中面**（靠页头标题识别当前页，不另造底部区选中态）；禁用/加载态由 antd Button 派发（无项目 → 禁用；在途 → `loading` 防连点），失败经 `message` 提示（**设置与调试模式不随无项目禁用**：两者都不依赖已打开的项目）。**`menu-item`** / **`menu-item-selected`** — 菜单项 32px 高、`{rounded.sm}`；**选中 = `{colors.surface-muted}` 灰面 + 文字不变色**（antd 默认的彩色选中项要显式覆盖：`itemSelectedBg` / `itemSelectedColor`）。**`main-toolbar`（中栏工具栏）** — 中栏顶部 1px 底线；**只承载全局操作，不承载项目信息**——品牌标记 / 项目名 / 阅读进度 / 语言已删除（项目名见左栏书名按钮，阅读进度与语言见概览页 / 大纲页）。**不含整栏开关**（整栏收起/展开锚定视口顶带两角，见 §Layout「三栏」）——桌面态右端组 = 刷新（`ReloadOutlined`，`ml-auto` 起右对齐；全中栏统一数据刷新入口）；左 / 右栏收起时该端让出 48px 槽位（`pl-12` / `pr-12`）给顶带开关。窄屏右端组 = 刷新 + `MessageOutlined` 聊天开关（抽屉打开时 `variant="filled"`，其余 `text`）。**两种工作区类型（`novel` / `practice`）形态一致**：工具栏不读项目配置、不按 `kind` 分叉。图标静态，`aria-expanded` + 动态 `aria-label` / `title`（`收起左栏` / `展开左栏`、`收起右栏` / `展开右栏`），不加选中面。
+**导航入口不受「文字按钮必须带边框」约束**：左栏导航项（Menu 十三项 + 书名 / 设置 / 调试模式 / 主题四个入口）与 Menu 项同级——无边框、选中态用 `{colors.surface-muted}` 灰面（Tailwind `bg-accent` = `colorFillTertiary`）、文字不变色，禁用 H4 只约束操作按钮（新建/重命名/重试/删除等）。**左栏底部区形态单一**：立即备份 / 同步云端 / 设置 / 调试模式 / 主题五入口同为 `block` + `color="default" variant="text"` 的无边框文字按钮（**五行固定顺序**，「同步云端」在「立即备份」与「设置」之间，「调试模式」在「设置」与「主题」之间）；「立即备份」「同步云端」是动作而非导航，形态随底部区（**H4 登记例外，仅此两处**）；「设置」「调试模式」是页面入口、**无选中面**（靠页头标题识别当前页，不另造底部区选中态）；禁用/加载态由 antd Button 派发（无项目 → 禁用；在途 → `loading` 防连点），失败经 `message` 提示（**设置与调试模式不随无项目禁用**：两者都不依赖已打开的项目）。
+
+**窗口 / 标签标题（2026-12）** — `document.title` = 「书名 · 页名或章名」，无项目时 = 应用名「AI 小说编辑器」。派生纯函数 = `client/src/lib/document-title.ts`：`PAGE_LABELS` 覆盖 `KNOWN_ROUTE_SEGMENTS` **全部首段**（导航页与非导航页共用这一张表，导航项 label 与它同值；章名从大纲树按路由 id 查，`outline` 到达后 effect 再跑一次）。**外壳单点设置**（`AppShell`），页面组件不得各自写 `document.title`；守卫 = 一条枚举 `KNOWN_ROUTE_SEGMENTS` 的「每个首段都有标题」真值表 + 一条「导航项 label ≡ `PAGE_LABELS`」断言。桌面版 `BrowserWindow` 不传 `title`，跟随页面标题。
+
+**`menu-item`** / **`menu-item-selected`** — 菜单项 32px 高、`{rounded.sm}`；**选中 = `{colors.surface-muted}` 灰面 + 文字不变色**（antd 默认的彩色选中项要显式覆盖：`itemSelectedBg` / `itemSelectedColor`）。**`main-toolbar`（中栏工具栏）** — 中栏顶部 1px 底线；**只承载全局操作，不承载项目信息**——品牌标记 / 项目名 / 阅读进度 / 语言已删除（项目名见左栏书名按钮，阅读进度与语言见概览页 / 大纲页）。**不含整栏开关**（整栏收起/展开锚定视口顶带两角，见 §Layout「三栏」）——桌面态右端组 = 刷新（`ReloadOutlined`，`ml-auto` 起右对齐；全中栏统一数据刷新入口）；左 / 右栏收起时该端让出 48px 槽位（`pl-12` / `pr-12`）给顶带开关。窄屏右端组 = 刷新 + `MessageOutlined` 聊天开关（抽屉打开时 `variant="filled"`，其余 `text`）。**两种工作区类型（`novel` / `practice`）形态一致**：工具栏不读项目配置、不按 `kind` 分叉。图标静态，`aria-expanded` + 动态 `aria-label` / `title`（`收起左栏` / `展开左栏`、`收起右栏` / `展开右栏`），不加选中面。
 
 **`tabs`（二级 tab）** — 页面内分区导航（设置页二级 tab / 人物页五 tab）：antd `Tabs` line 型（`items` 数组，`activeKey` 受控）。未选中 `{colors.secondary}`，选中与悬浮 `{colors.primary}`（`itemSelectedColor` / `itemHoverColor` / `inkBarColor` 的 antd 默认值就是 `colorPrimary`，**不重复覆盖**），选中指示条 2px `{colors.primary}`，底线 1px `{colors.hairline}` = 页头分割线（见 §Layout「中栏页头结构」）。**页内 tab 不进 URL、不参与左栏导航高亮**，选中态是页面 state（刷新回落默认 tab）。
 
@@ -794,9 +803,11 @@ components:
 **`chat-message-stream`（消息流顺序与滚动跟随，2026-09）** — 一条 assistant 消息内部的顺序 = **思维链 → 工具调用行（按调用顺序）→ 正文**；**流式期与重载后同序**（运行时不得另起一份「消息之后的工具行」列表——两份渲染会出现「答案在工具行上方」的错序与同 id 重复行）。运行态与落库后同一份数据：`tool_execution_start` 把内部形状 `{id, tool, args}` 并入流式消息的 `toolCalls`（按 id 防重），`message_end` 按 id **合并**（不是覆盖）。两种形状由 `asToolCall` 归一——**服务端投影形状** `{id, name, arguments}`（SSE `message_end` 帧与历史接口的**同一份**投影：pi 原生 toolCall 块 `{type:"toolCall",id,name,arguments}` 只去掉 `type`）与**运行态内部形状** `{id, tool, args}`；**新增工具行来源一律走这个归一入口**，否则展开态摘要拿不到 args（只显动词短语，2026-09 oracle 实测）。
 - **贴底跟随**：内容增长只在「用户当前贴底」时把滚动条带到末尾（阈值 = `STICK_BOTTOM_THRESHOLD_PX`，单一来源在 `ChatPanel.tsx`，此处不复述数字）；用户上滚即脱离跟随、停在原地读完，滚回底部自动恢复；发送新一轮 / 切换会话与历史加载时**强制恢复跟随**。**不设「回到底部」按钮**（滚到底即恢复，有意不加）。
 - **为什么不是「工具行放思维链上方」**：真实时序是 思考→工具→思考→工具→正文，倒置只把尾巴换成思维链，抖动根因（无条件贴底 + 逐次调用折/展思维链）仍在。
+**`chat-message-actions`（assistant 消息动作条，2026-12）** — 每条**有正文**的 assistant 消息在正文之后渲染一行动作（顺序 = 思维链 → 工具行 → 正文 → 动作条 → 历史提案卡）：目前只有「复制正文」一枚 `icon-button`（`size="small"`，`aria-label` / `title` =「复制正文」；复制的是**原始 markdown 字符串**，不是渲染后的可见文本）。成功 `showToast("已复制", "success", "copy")`（同一 key 升级同一条）；流式期间也可复制（复制当下已有的半截正文）。**不用 x 的 `Actions.Copy`**：其内部面不可 token 化（§Known Gaps），与 `chat-source-cards` 的「存为参考资料」同款用 `icon-button` 表皮。**编辑重发 / 重新生成不在本形态内**：两者要改会话历史（pi 会话树 append-only，重问需 `branch()` + 新端点），单独立项。
 **`tool-row`（工具调用行，2026-11）** — 一条 assistant 消息的**全部工具调用由一条 `@ant-design/x` `ThoughtChain` 承载**（`items` 顺序 = 调用顺序，链线把本轮调用串起来）：
 - **状态轴只给「进行中 / 失败」**：`loading` / `error`（x 会把该行文字染成 `colorPrimary` / `colorError`），**成功不传 `status`**——成功是常态，传 `success` 会把一整轮每行都染绿，在 40% 宽右栏里变成视觉噪音。不传 `status` 时 gutter 回落**序号**（1、2、3…），本身即「第几次调用」（`colorFillContent` 底的小圆，跟本轮调用数走）。
 - **折叠头是我们自己的 `<button aria-expanded>`**（`工具图标 + 调用了 {tool} + 箭头`），**不用 x 的 `collapsible`**：它的折叠头是 `<div onClick>`，无 `role`/`tabIndex`/`aria-expanded`（键盘不可操作）。因此展开态由消息组件持有（`openKeys`）+ 条件 `content` 承担，**让掉 x 的折叠动画**。x 的标题容器是**内容宽**而非整行宽 ⇒ 箭头**跟文字就地**对齐（不再像 antd `Collapse` 那样顶到面板最右），已实测接受。
+- **可访问名带状态（2026-12）**：折叠头 `<button>` 的 `aria-label` = `调用了 {tool}，{进行中|失败|成功}`——x 的状态轴只有英文图标名（`loading` / `close-circle`），视觉上成功又刻意不染色，读屏与「刚才那次成了没有」只能从这里得知；**视觉不变**（成功仍不染绿）。
 - **展开区 = 参数摘要**：**挂载即解析**（展开才请求 id → 名称，收起即卸载重置）；未知工具 / 解析失败 → 原始 JSON 兜底（不丢信息）；限高 + 内滚。
 - **`footer` = 来源卡片**（`chat-source-cards`）——该槽位**恒显**，正好满足「无需展开即可见」；无卡片时**不传 `footer`**（空槽位会白占一行高度）。
 - 标题容器由 x 给 `font-weight: 500`：字重压回常规走**内联 `style`**，**不覆盖 x 内部类**（同 §已知边界）。
@@ -824,7 +835,7 @@ components:
 **`proposal-card`（提案组卡，2026-11）** — 一轮的全部提案合并为一张组卡（单条也同形态）：头部 = 灯泡图标 + `本轮提案 · N 条（M 待处理）` + 右侧「全部确认 / 全部拒绝」（仅有 pending 时可用）；行 = 图标 + 类型中文名 + 摘要首行（truncate）+ 状态 + 行尾逐条「确认 / 拒绝」；点行展开该提案的完整预览。组卡沿用现有 1px `{colors.primary}` 25% 描边 + primary 5% 淡底；确认按钮 `button-primary`，拒绝 `button-default`。批量执行 = 客户端串行调用现有 confirm/reject 端点（无服务端批量端点），逐条记账、失败继续、成功只刷新一次数据、结束一条汇总 toast。YOLO 自动确认走同一条批量路径。
 
 **历史提案卡（2026-11）** — 每条 assistant 消息的正文之后，若该消息的 `toolCalls` 含 `propose_*`，渲染一张只读历史卡：头部 = 灯泡 + `历史提案 · N 条（只读）`；行 = 类型中文名 + 摘要首行（truncate），点行展开参数摘要；**不显示确认/拒绝状态、不提供按钮、不做名称解析**（参数里的 id 原样展示）。历史卡只从会话消息的 `toolCalls` 重建，不新增持久化；live 组卡按 `toolCallId` 去重（live 提案对应的历史行不渲染），不按消息位置猜测。消息内顺序扩展为 思考 → 工具行 → 正文 → 历史提案卡；历史卡沿用组卡的描边/淡底，不再引入新色。
-**`toast`** — 全局提示走 antd `message`（`App.useApp()`），顶部居中；`success/error/info` 对应 store 的 `ToastKind`，时长由 store 的 3s 定时器决定（`duration: 3` 对齐）。**命令式反馈的上下文入口**：`AntdProvider` 在 `ConfigProvider` 内部包 `<App component={false}>`（`component={false}` 不渲染包裹 div，不插进三栏 flex 链）——`message`/`notification`/`modal` 需经 `App.useApp()` 取实例才能继承本 Provider 的主题与 locale，不要用静态方法。**同槽位升级（2026-11）**：`showToast(text, kind?, key?)` 的 `key` 透传 `message.open({ key, type, content, duration })`——同 key 的提示**替换**而非叠加；使用方两处：手动保存（保存入口弹「已保存」，存档阶段用同一 `key` 把它升级为「已保存并生成存档」/ 节流文案 / 存档错误 ⇒ 一次 `Ctrl/Cmd+S` 只有一条提示）与界面缩放（`key: "zoom"`，每次档位变化把它升级为当前百分比，见 `zoom-panel`；连按 `Ctrl/Cmd + =` 只看到一条在跳数字）。**自动保存不弹 toast**（1.5s 一次的噪音），它的反馈由 `save-status` 的文字承担。
+**`toast`** — 全局提示走 antd `message`（`App.useApp()`），顶部居中；`success/error/info` 对应 store 的 `ToastKind`，时长由 store 的 3s 定时器决定（`duration: 3` 对齐）。**命令式反馈的上下文入口**：`AntdProvider` 在 `ConfigProvider` 内部包 `<App component={false}>`（`component={false}` 不渲染包裹 div，不插进三栏 flex 链）——`message`/`notification`/`modal` 需经 `App.useApp()` 取实例才能继承本 Provider 的主题与 locale，不要用静态方法。**同槽位升级（2026-11）**：`showToast(text, kind?, key?)` 的 `key` 透传 `message.open({ key, type, content, duration })`——同 key 的提示**替换**而非叠加；**现有 key 四处**：手动保存（保存入口弹「已保存」，存档阶段用同一个 key 升级为「已保存并生成存档」/ 节流文案 / 存档错误 ⇒ 一次 `Ctrl/Cmd+S` 只有一条提示）、界面缩放（`key: "zoom"`，每次档位变化升级为当前百分比，见 `zoom-panel`）、调试页复制（`prompts-copy`）、聊天复制（`chat-copy`）。新增同槽位提示沿用既有 key，不要另造第二个。**自动保存不弹 toast**（1.5s 一次的噪音），它的反馈由 `save-status` 的文字承担。
 
 **`settings-leave-guard`（设置页离开守卫，2026-11）** — 设置页有**七处手写保存的草稿源**：项目规则（`AGENTS.md` 文本）、高级 → 配置文件编辑器（**四个文件槽共用一份草稿表，任一槽 dirty 即算**）、高级 → 联网搜索 key、高级 → pi 配置目录、高级 → 运行参数（三个控件）、备份 → 云端账号表单、AI 模型 → 各家 API key 输入框（非空即算）。任一 dirty 时，**离开设置页**先 `confirm`「有未保存的修改，离开后将丢失」；覆盖出口 = 左栏导航五处（书架 / 概览 / 菜单项 / **调试模式** / 设置自身回跳；**书签是原生 `<a href="#/">`，需 `preventDefault` 后走同一守卫**）+ 浏览器后退（复用 `back-guard` 哨兵，confirm 回调即本守卫）。**不覆盖**：关窗 / 刷新（桌面版关窗已被「flush 握手」占用——关窗先拦一次、请渲染侧落盘，见 `../design/50-desktop.md`；再叠 `beforeunload` 会与握手冲突且让两形态行为分叉）、以及「通用 → 更改书库位置」（直接重启进程）；两类都单独立项（`../design/backlog.md`）。**二级 tab 切换不拦**（antd Tabs 首次挂载后保活，草稿不丢）；**三级 sub-nav 要拦**——「备份 → 自动备份 / 云端备份」是条件渲染（切走即卸载），切项前先 `confirmLeave()`；由 `pendingSettingsPane` 驱动的程序化切换不拦。机制 = `lib/leave-guard.ts`（纯逻辑：注册 + `confirmLeave()`，**同一时刻只允许一个在途确认**）+ `hooks/use-unsaved-guard.ts` 的 `useUnsavedGuard(dirty, confirm)`（注册模块槽 + 后退哨兵，**后退 handler 恒走 `confirmLeave()`** —— 注册者恒为「持有脏表单的叶子组件」，设置页自身即叶子，壳不得代注册）+ 设置页内的 `LeaveGuardContext`（七处草稿源各自 `useRegisterDirty(dirty)`，不 prop 打洞穿过 `PiConfigSection` / `BackupSection` 两层壳）。
 
@@ -1084,6 +1095,7 @@ components:
 - 文字型**操作**按钮带边框（H4 红线）；操作按钮一律直接展示，不收进 `⋯` 菜单。导航入口（左栏 Navigation/Menu 项）不属此列
 - 思维链默认折叠（流式期间临时展开），不占正文视线
 - 中文排版靠系统字体栈；不引入 web 字体
+- 尊重 `prefers-reduced-motion`：系统开启「减少动态效果」时关掉骨架脉冲与过渡（唯一实现 = `index.css` 的 `@media (prefers-reduced-motion: reduce)` 块；不逐组件加 `motion-reduce:` 类）
 - 写作面偏好只落 `localStorage` 的 `ai-editor:writing`（全局一份，两处书写面共用）；下传只经 `--writing-*` / `--paper-*` 变量，调用点不得写 `--bn-*`
 
 ### Don't

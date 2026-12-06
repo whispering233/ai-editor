@@ -38,7 +38,7 @@ interface UiState {
 
   toast: Toast | null;
  /** 轻提示（保存成功、已移入回收站等）；3s 自动消失；info = 中性引导提示；
-  * key = 同槽位升级（同 key 替换旧提示，见 `Toast.key`） */
+  * key = 同槽位升级（同 key 替换旧提示，见 `Toast.key`；现有 key 四处 = 保存链路 / 缩放 / 调试页复制 / 聊天复制） */
   showToast: (text: string, kind?: ToastKind, key?: string) => void;
   clearToast: () => void;
 
