@@ -23,6 +23,7 @@ import Timeline from "./pages/Timeline";
 import TimelineDetail from "./pages/TimelineDetail";
 import ReferenceList from "./pages/ReferenceList";
 import ReferenceDetail from "./pages/ReferenceDetail";
+import Reading from "./pages/Reading";
 import Writing from "./pages/Writing";
 import WritingStats from "./pages/WritingStats";
 import TextAnalysis from "./pages/TextAnalysis";
@@ -159,6 +160,15 @@ function renderPage(route: Route): ReactNode {
         <ReferenceDetail key={second} id={second} />
       ) : (
         <ReferenceList />
+      );
+    case "reading":
+      // 阅读页（2026-12）：#/reading = 目录（桌面 replace 到第一个可见章）；#/reading/:chapterId = 单章；
+      // 更深段归一回 #/reading。页面不挂 key（换章只重挂正文请求，目录折叠态不随换章重置）
+      if (second === undefined) return <Reading />;
+      return third === undefined ? (
+        <Reading chapterId={second} />
+      ) : (
+        <RedirectTo to="/reading" />
       );
     case "writing":
       // 写作页（2026-11）：#/writing = 页面壳（本卡为无选中章空态）；#/writing/:chapterId = 章正文；

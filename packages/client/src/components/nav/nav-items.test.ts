@@ -17,10 +17,11 @@ describe("NAV_RAIL_BY_KIND（kind → 左栏形态的唯一定义处）", () => 
     expect(Object.keys(NAV_RAIL_BY_KIND).sort()).toEqual([...WORKSPACE_KINDS].sort());
   });
 
-  it("小说：十三项一级导航 + 回收站 + 书名按钮（「写作」在「大纲」之前、「画布」在大纲之后、「剧情推演」夹在画布与人物之间、「码字统计」在参考资料之后、「小说分析」在码字统计之后）", () => {
+  it("小说：十四项一级导航 + 回收站 + 书名按钮（「写作」「阅读」在大纲之前、「画布」在大纲之后、「剧情推演」夹在画布与人物之间、「码字统计」在参考资料之后、「小说分析」在码字统计之后）", () => {
     const novel = NAV_RAIL_BY_KIND.novel;
     expect(novel.items.map((item) => item.key)).toEqual([
       "/writing",
+      "/reading",
       "/outline",
       "/canvas",
       "/deduction",
@@ -36,6 +37,7 @@ describe("NAV_RAIL_BY_KIND（kind → 左栏形态的唯一定义处）", () => 
     ]);
     expect(novel.items.map((item) => item.label)).toEqual([
       "写作",
+      "阅读",
       "大纲",
       "大纲画布",
       "剧情推演",

@@ -748,15 +748,15 @@ components:
 - **空态 / 加载 / 错误**：大纲加载中 rail 给骨架；章 id 已知但大纲未就绪时正文列给骨架、**不先挂编辑器**（避免坏 `chapterId` 先发 404）；无章行（只有 0 章卷也算）→ 正文列 `panel-header` 标题「写作」+ 空态「还没有章节」+ `去大纲新建第一卷`（导航链接，不在此页新建）；有章但无选中（桌面且无最近目标）→ 正文列 `panel-header` 标题「写作」+「从左侧选择一章开始写作」；大纲失败 → 正文列错误条 + 重试（rail 保持骨架；不挂编辑器）；显式 `#/writing/:chapterId` 不在可见大纲 → 正文列错误条「章节不存在或已删除」+ `返回章节目录`（不自动回退；最近打开失效已在解析阶段回退）；章的正文加载 / 保存错误沿用章正文的错误条与 `DOCUMENT_STALE` 处理（见 §写作面）。**窄屏目录页没有正文列** ⇒ 错误条 + 重试与「还没有章节」空态挂在 rail 内（`去大纲新建第一卷` CTA 仅在桌面正文列；窄屏走左栏「大纲」）；桌面 rail 仍保持骨架。
 - **旧路由**：`#/manuscript/:id` → `#/writing/:id`、`#/manuscript` → `#/outline`，一律 `location.replace`；旧书签可用，历史里不多一层。
 **`reading-page`（阅读页，2026-12）** — 一级导航「阅读」（排在「写作」之后、仅小说工作区；图标 `BookOutlined`——`ReadOutlined` 已归「参考资料」与练习「作品介绍」）的页面；路由 `#/reading` / `#/reading/:chapterId`。**中栏内 master-detail**（同 `writing-page`）：左 = 目录 rail（复用 `use-writing-rail` 的宽度 / 收起；行 = 可见卷 / 章，标签取 `numberVisibleOutline`；**无字数 / 今日目标 / 搜索行 / 伏笔块**），右 = 阅读列（**无工具条、无保存态、无编辑控件**）。
-- **正文来源 = `GET /api/v1/manuscript/:chapterNodeId/text`**（`content_text` 单源；不在客户端解析块 JSON、不重算投影），响应 schema = shared `manuscriptTextResSchema`。段落 = 按 `\n` 切分、纯空白行丢弃；**`text === ""`（200）才是空章**，显示「这一章还没有正文」；**404 显示错误条 + 返回目录**（「章节不存在或已删除」），不得降级成空章文案。
+- **正文来源 = `GET /api/v1/manuscript/:chapterNodeId/text`**（`content_text` 单源；不在客户端解析块 JSON、不重算投影），响应 schema = shared `manuscriptTextResSchema`。块切分 = `content_text`（Markdown 投影）按 `\n` 切分：`#{1,6} ` 开头 → 标题（去标记、按层级字号），其余非空白行 → 段落，纯空白行丢弃；行内标记（`**` / 反引号等）按原文显示（不做富文本解析）。**`text === ""`（200）才是空章**，显示「这一章还没有正文」；**404 显示错误条 + 返回目录**（「章节不存在或已删除」），不得降级成空章文案。
 - **排版复用写作面偏好，但变量必须挂到阅读列上**：`font` / `fontSize` / `lineHeight` / `paper` / `paperTexture` 由 `toWritingCssVars` 产出，而现有消费者只在 `.bn-*` 作用域内（`blocknote.css`）。阅读列挂 `style={toWritingCssVars(prefs)}` + `data-writing-paper`，并在 `blocknote.css` 补一组 `.reading-surface` 规则（纸张底色 / 字体 / 字号 / 行高 / 纹理与 `.bn-*` 同源同值）——**不补这组规则就是白底 + 默认字体**。**不新增阅读偏好、不新增 localStorage key**；**不套 `data-writing-indent`**（阅读列用段间距，不用首行缩进）。阅读列 = 居中纸张列（约 38em，窄屏吸收全宽）；**不做分页 / 翻页动画 / 双栏 / 整本连续滚动**。
-- **页头**：`PanelHeader` 标题 = 章名（`第N章` 用 `TypeChip`），元信息行 = `第N章 · N 字`（`charCount` 经 `lib/manuscript.ts` 的 `formatTextLength`；0 字省略字数段），动作 = 「写这一章」+ 面板开关；**不放保存态 / 正文字数输入 / 工具条**。
+- **页头**：`PanelHeader` 标题 = 章名（`第N章` 用 `TypeChip`），元信息行 = `第N章 · N 字`（`charCount` 经 `lib/manuscript.ts` 的 `formatTextLength`；0 字省略字数段），动作 = 「写这一章」（`EditOutlined` 图标按钮，`aria-label` 表达）+ 面板开关；**不放保存态 / 正文字数输入 / 工具条**。
 - **目录与前后章**：目录与写作页同一份 `numberVisibleOutline`；上一章 / 下一章 = `lib/manuscript.ts` 的 `chapterNeighbors`（与写作页页头同一单源，**不要另用 `orderVisibleChapters`**——畸形树上两者会分叉）。正文末尾两个按钮（没有则禁用），页头「写这一章」→ `#/writing/:id`。**换章滚到顶部**；阅读进度不持久化（backlog）；**不写 `ai-editor:writing-last-opened`**（那是写作页的最近导航）。
 - **大纲与加载**：`useOutlineLoader({ withMetadata: false })`（与写作页共享 store 的同一份 outline，不重复请求；不带统计就不拉 metadata）。章文本请求带 **seq / AbortController 守卫**（渲染侧只认当前章，切章迟到的响应丢弃）。
 - **`#/reading` 无 id 的落点**：桌面端 `window.location.replace("#/reading/" + 第一个可见章)`（**不进历史**，同写作页）；窄屏**不自动跳**（先显示目录）；无可见章 → 空态「还没有可读的章节」。
 - **响应式（<1024px）**：两级互斥（目录全宽 / 正文全宽 + 顶部「目录」返回条），同 `writing-page`。
 - **无离开守卫**：只读页面没有未保存状态。
-- **目录宽度复用 `ai-editor:writing-rail`**：与写作页共用 `{ width, collapsed }`（阅读页改宽会同时影响写作页，有意复用；阅读页不读写 `detailCollapsed`）。
+- **目录宽度复用 `ai-editor:writing-rail`**：与写作页共用 `{ width, collapsed, detailCollapsed }`（阅读页改宽 / 收起会同时影响写作页，有意复用）。
 - **不做**：阅读进度条 / 书签 / 记住上次读到哪（见 `backlog.md`）。
 
 **`setting-page`（设定页，2026-11 改版）** — 一级导航「设定」的页面；路由 `#/setting` / `#/setting/:id`。**中栏内 master-detail**：左 = **设定树 rail**（设定结构 / 名字 / 描述 / 排序的唯一编辑入口），右 = **设定详情**（`EntityDetail`，内容仍是单列）。地点详情 `#/locations/:id` 继续整页呈现，不挂本页壳。**选中唯一来源 = URL**：`#/setting` 无选中（右侧空态），`#/setting/:id` 选中并显示详情；刷新 / 深链 / 前进后退按 URL 收敛，**不自动选中首个设定**（否则「清空选中」不成立）。

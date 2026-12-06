@@ -5,7 +5,7 @@
 // #/characters[/:id]、#/setting[/:id]、#/locations[/:id]、#/relations、#/hooks[/:id]、
 // #/timeline、#/timeline/:id、#/timepoints/:id、#/references[/:id]、
 // #/writing[/:chapterId]（写作页；旧章正文路由 #/manuscript/:chapterId 保留为已知段，由 main.tsx 的
-// `ReplaceTo` 重定向到写作页——入表是为了不被当成未知 hash 回退成 `#/`）、#/stats、
+// `ReplaceTo` 重定向到写作页——入表是为了不被当成未知 hash 回退成 `#/`）、#/reading[/:chapterId]、#/stats、
 // #/analysis（小说分析：纯本地文本统计，页内三 tab 不进 URL）、
 // #/trash、#/preferences、#/debug（调试模式：本书提示词卡 + 会话上下文，无项目也可进）、
 // 练习工作区五页：#/author、#/works、#/style、#/practice[/:sampleId]、#/free[/:pieceId]
@@ -27,11 +27,13 @@ export interface Route {
  * author/works/style/free = 练习工作区其余四页（`60-practice.md` §9）；
  * entities/settings 仍属已知段——仅作旧址重定向（main.tsx 处理），避免老书签被误判回退
  * writing = 写作页一级段（`#/writing` 无选中章 + `#/writing/:chapterId` 章正文）；
+ * reading = 阅读页一级段（`#/reading` 无选中章 + `#/reading/:chapterId` 单章正文）；
  * canvas = 大纲画布（`#/canvas`，无深链、选中态不进 URL）；
  * deduction = 剧情推演（`#/deduction` 无选中；`#/deduction/session/:id` / `#/deduction/draft/:id`
  * 两种带 id 形态——中段是判别键，不是第二套解析）。 */
 export const KNOWN_ROUTE_SEGMENTS = [
   "writing",
+  "reading",
   "outline",
   "canvas",
   "deduction",

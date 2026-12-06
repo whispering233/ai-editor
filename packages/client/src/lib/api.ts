@@ -353,6 +353,23 @@ export function getManuscript(chapterNodeId: string): Promise<ManuscriptRes> {
   return apiFetch<ManuscriptRes>(`/manuscript/${chapterNodeId}`);
 }
 
+/**
+ * 阅读页读取章**纯文本**（`GET /manuscript/:id/text`；`content_text` 投影）。
+ * 与块正文同一前置：404 / 400 语义相同；空章 = 200 + 空串。`signal` 供切章中止。
+ */
+export interface ManuscriptTextRes {
+  chapterNodeId: string;
+  text: string;
+  charCount: number;
+}
+
+export function getManuscriptText(
+  chapterNodeId: string,
+  signal?: AbortSignal,
+): Promise<ManuscriptTextRes> {
+  return apiFetch<ManuscriptTextRes>(`/manuscript/${chapterNodeId}/text`, { signal });
+}
+
 /** 「本章待回收」条目（`GET /api/v1/hook/expected`：只需 rail 一行展示的字段） */
 export interface ExpectedHookItem {
   id: string;

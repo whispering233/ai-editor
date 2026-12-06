@@ -154,12 +154,15 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   const projectId = useProjectStore((s) => s.config?.id ?? null);
 
   // 窗口 / 标签标题（DESIGN.md §导航与外壳）：单点设置，页面组件不得各自写 document.title。
-  // 章名：写作 / 大纲 / 旧 manuscript 路由的 id 段去大纲树里查（outline 到达后 effect 重跑一次）。
+  // 章名：写作 / 阅读 / 大纲 / 旧 manuscript 路由的 id 段去大纲树里查（outline 到达后 effect 重跑一次）。
   const projectName = useProjectStore((s) => s.config?.name ?? null);
   const outline = useProjectStore((s) => s.outline);
   const pageTitle = useMemo(() => {
     const [first, second] = route.segments;
-    const nodeId = first === "writing" || first === "outline" || first === "manuscript" ? second : undefined;
+    const nodeId =
+      first === "writing" || first === "reading" || first === "outline" || first === "manuscript"
+        ? second
+        : undefined;
     const node = nodeId !== undefined && outline !== null ? findNode(outline.children, nodeId) : null;
     return documentTitleForRoute({
       segments: route.segments,

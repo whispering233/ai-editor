@@ -12,6 +12,7 @@ export const APP_TITLE = "AI 小说编辑器";
 /** 首段 → 页名（与左栏导航项 label 同值；旧址重定向段也给它要去的那一页的名字） */
 export const PAGE_LABELS: Readonly<Record<string, string>> = {
   writing: "写作",
+  reading: "阅读",
   outline: "大纲",
   canvas: "大纲画布",
   deduction: "剧情推演",
