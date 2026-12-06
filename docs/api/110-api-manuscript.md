@@ -32,6 +32,32 @@ chapterNodeId: string;
 { error: { code: "OUTLINE_NODE_NOT_FOUND" } }
 ```
 
+### GET /api/v1/manuscript/:chapterNodeId/text
+
+阅读模式取某章**纯文本**（`content_text` 投影：与 AI 读取 / 导出 / 字数统计同源，**不读块 JSON**）。只读、无副作用；响应 schema = shared `manuscriptTextResSchema`。
+
+```typescript
+// Path
+chapterNodeId: string;
+
+// Res: 200
+{
+  chapterNodeId: string;
+  text: string;        // content_text 原样投影；从未写过 = ""；段落以 \n 分隔（不重排）
+  charCount: number;   // = text.length（JS 字符串长度，与 GET /manuscript/:id 同口径）
+}
+
+// Res: 400（节点类型不是章）
+{ error: { code: "VALIDATION_ERROR", message: "正文只能挂在章节点上: sc-9" } }
+
+// Res: 404（节点不存在 / 已软删，与 GET /manuscript/:id 同语义）
+{ error: { code: "OUTLINE_NODE_NOT_FOUND" } }
+```
+
+- 仅小说工作区（路由组挂 `requireKind("novel")`，练习 → 400 `KIND_MISMATCH`）。
+- 不返回块 JSON / 版本戳：阅读页不进入编辑与保存路径，不带编辑态字段。
+- **空章 ≠ 404**：200 且 `text === ""` 才是「还没有正文」；404 是「章节不存在或已删除」，客户端不得降级成空章文案。
+
 ### PUT /api/v1/manuscript/:chapterNodeId
 
 保存某章正文（整篇覆盖；客户端把编辑器文档序列化为块数组 JSON 字符串提交）。

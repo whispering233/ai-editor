@@ -63,6 +63,7 @@
 | 方法 | 路径 | 文档 |
 | :--- | :--- | :--- |
 | GET | `/api/v1/manuscript/:chapterNodeId` | 章正文（块文档） |
+| GET | `/api/v1/manuscript/:chapterNodeId/text` | 章正文（纯文本；阅读页用） |
 | PUT | `/api/v1/manuscript/:chapterNodeId` | 章正文（块文档） |
 | GET | `/api/v1/manuscript/:chapterNodeId/snapshots` | 章级历史（列表） |
 | GET | `/api/v1/manuscript/:chapterNodeId/snapshots/:seq` | 章级历史（单份正文） |
