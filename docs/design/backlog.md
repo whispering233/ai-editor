@@ -291,12 +291,13 @@
   - 现状：rail 只有「卷折叠 / 选章 / 字数 / 宽度拖拽 / 收起」，新建章 / 卷、改名、删除、结构拖拽排序全在大纲树。写作页是持续写作面，**有意把结构编辑留给大纲页**（rail 是导航，不是第二个大纲页）。
   - 触发条件：用户反馈「在写作页要能新建下一章 / 调整卷内顺序」。
   - 最小修法：新建章 / 卷走大纲 `POST /outline`（章只能挂卷）；改名 = `PUT /outline/:id`；**拖拽需先定义跨卷语义**（rail 是卷组嵌套，跨卷拖动会同时改 parent 与 order）——实现前先扩 `DESIGN.md` 的 rail 行交互契约并补 SSR 测试。
-- **写作页 rail 的扩展能力（2026-11 登记；搜索已交付）**
-  - 现状：**搜索已交付**（定位型，逐字不 navigate、点命中的章才跳，见 `DESIGN.md` `writing-page`）；仍未排期 = 草稿筛选 / 卷章统计 / 虚拟滚动 / roving tabindex（章数上千时全量渲染）/ 「计划剩余字数」（无数据模型）；宽度拖拽 / 收起已落地（6px 手柄 + 0 宽收起）。
+- **写作页 rail 的扩展能力（2026-11 登记）**
+  - 现状：仍未排期 = 草稿筛选 / 卷章统计 / 虚拟滚动 / roving tabindex（章数上千时全量渲染）/ 「计划剩余字数」（无数据模型）；宽度拖拽与收起已在。
   - 触发条件：真实项目章数 / 卷数导致 rail 卡顿，或出现草稿筛选的真实需求。
   - 最小修法：虚拟滚动先量测再引依赖——**已装组件里有现成件可评估**（antd 6.6.2 自带 `Listy`（固定行高）与 `Tree.virtual`，2026-12 实测），不必默认「无依赖」；键盘导航按 roving tabindex 实现（`aria-current` 已在选中行）；草稿筛选先定数据来源（客户端过滤 vs 服务端查询）。
-- **大纲树按标签 / 状态筛选（2026-11 已交付）** — 现状：rail 页头「筛选」+ `Popover`（状态 / 剧情线标签），命中节点连同祖先链**隐藏**未命中整枝；生效时整树强制展开、禁用拖拽、编号恒按全树；组件态不持久化。判定单源 = `filterOutlineNodes`；契约见 `DESIGN.md` `outline-page`。
-  - 仍未做：筛选态下的**存储/回访**（有意不做——组件态）与**筛选时的空态引导**（现为一行「无命中」）。
+- **大纲树筛选的两个尾巴（2026-11 登记）** — 现状：筛选态下的**存储 / 回访**有意不做（组件态）；**筛选时的空态**现为一行「无命中」，没有引导。
+  - 触发条件：真实书稿筛出空结果时用户不知道该改哪个条件，或明确提出筛选态要跨会话保留。
+  - 最小修法：空态给一句「按当前条件无命中，清空可看全书」+ 一键清空；存储要先把「筛选态是组件态」这条契约改掉（`DESIGN.md` `outline-page`）。
 - **大纲树筛选：勾选生效链未做真机核验（2026-11 登记）**
   - 现状：纯函数（`filterOutlineNodes`）与接线（`onChange={setFilter}` 源码扫描）都有测试，弹层也能打开；但**「在真实浏览器里点勾选 → 树真的隐藏未命中行」这一步没验成**——headless 会节流页面定时器，弹层里的复选框点不到（实测两次都未生效，非功能缺陷）。
   - 触发条件：下次改这块 UI，或真实用户反馈「筛选没反应」。
@@ -326,8 +327,6 @@
   - 触发条件：下次触碰设定树数据派生时。
   - 最小修法：删 `SettingTreeNode.category` + 输入映射 + `setting-tree.test.ts` 对应断言。
 
-- **关联页端点类型徽标的中文名（卡 5 已修）**
-  - 现状：**已全部收敛**（2026-11）——关系视图 / Delta 徽标 / 回收站 / 关系对话框 / 概览卡 / 实体列表一律派生 shared `ENTITY_TYPE_LABELS`（`outline_node` 这类非实体端点类型在各处单独映射）。守卫 = `design-discipline.test.ts` 的「源码里不得出现手抄的类型→中文名表」（扫 `character: "人物"`）。
 - **关联对话框其余下拉的浮层宽度**（卡 8.2 oracle 登记，既有）
   - 现状：`select-free-input`（关系类型）已加 `popupMatchSelectWidth={false}`；同弹窗另 4 个 `Select` 与通用关联页三个过滤 `Select` 仍跟触发器宽度（长实体名会截断）。
   - 触发条件：再次触碰这两个文件时。
@@ -370,8 +369,9 @@
   - **rail 行优先级徽标 / 摘要字段 / `search_entities` 过滤 / `byPriority` 分布**：现口径 = 优先级只影响排序，`get_entity`（详情）已能让 AI 读到；rail 行不显示（与 `role` 文本视觉重复且 240px 拥挤）。触发条件：出现「左栏看不出谁是主角」的真实反馈。
   - **优先级驱动 AI 上下文注入权重**（主角优先灌入）：属 `20-context.md` 的设计面，未排期。
 
-- **伏笔「已写未回收」已交付（2026-11）** — 现状：判定口径 = 未软删 + `status ∈ {planted, progressing}` + 有 `expected_resolve_node_id` + **该章已写过正文**（`content_text` 非空）；端点 `GET /hook/written-unresolved`（信封 `items`），工具侧 `analyze_hook_health` 多一个 `written_unresolved` 字段（注意与既有 `overdue` = 龄期 > 两倍半衰期 不是一回事）。伏笔页有行标记 + 筛选，写作 rail 有计数行。
-  - 仍未做：「已写未回收」的**跨卷排序解释**（现按章序）与「写了几个字才算写过」的字数阈值（现为非空即算）。
+- **伏笔「已写未回收」的两个口径尾巴（2026-11 登记）** — 现状：现按章序排，且「写了几个字才算写过」= 正文非空即算。
+  - 触发条件：跨卷伏笔被埋在章序靠后、一字草稿就被算成「已写」，开始影响判断时。
+  - 最小修法：跨卷排序解释（卷序 + 章序）与字数阈值（先定常量 + 插值文案）各一处；判定单源 = `GET /hook/written-unresolved` 的服务端查询。
 
 - **后退守卫的两个历史栈残差（2026-11 复核登记，报告级）**
   - ① **离开哨兵后残留一条同 URL 死条目**：dirty 时点另一行并确认放弃 ⇒ `navigate()` 在哨兵之上压新条目、dirty 复位，哨兵留在栈里；之后那次后退落到它、`armed` 已失效 ⇒ 视觉「按了没反应」。根治要改 `navigate` 时机（先撤哨兵并等回声），收益不抵复杂度。
@@ -439,7 +439,7 @@
 - **红淡底上的错误文案还没换色（2026-11 复核后收窄的残留）** — 现状：错误**文案**的单源是 `text-error-text`（`--error-text`）；裸底（白 / 灰 / 容器）上的 12–14px 错误文字已在本轮收口，**仍留在 `text-destructive` 的只剩「红淡底 + 红字」这一类**：`components/ui/error-banner.tsx` 的 `SHELL`（服务在全站页内 / 栏内错误条上）、`components/feedback/FeedbackHost.tsx` 的全局横幅、`components/delta/compute-preview.tsx` 的「状态冲突」警示块，以及**整页崩溃兜底卡**（`ErrorBoundary` 的 `bg-destructive/10` 卡内，带 `/80` 透明）。**不能直接换**：底色是 `bg-destructive/10` 的合成面，`--error-text` 的实测值（白 / 灰 / 容器 / 布局 / 首帧）都不覆盖这个底，换了要先重算对比度（`/80` 那行带透明度，需先把不透明度叠进去）。注：`cloud-backup-panel.tsx` 的实际底色是**裸底**（该文件 0 处 `bg-destructive`），已归本轮换色卡，不在本条。另有一条**未验**的同类面：状态标记压 `bg-muted` 的对比度（`ChatPanel` 的提案 `stale`、`change-summary.tsx` 的跳过标注）——底色是 `colorFillAlter`，不在已测底色集内，暂不动。触发条件：做无障碍收口，或改这四处任一面。最小修法：先在 `antd-tokens.test.ts` 补一条「`--error-text` 叠 `destructive/10` 后的合成底」对比度断言（按 alpha 合成算），过了再换类；红底块也可以反向改成中性底 + 红字（形态变更需先改 `DESIGN.md`）。
 - **错误文案的「不适用面」已有守卫（2026-11 收口）** — 现状：`text-destructive` 从 34 行收到 **16 行**，全部落在四类合规面（危险操作字 / 图标 / 红淡底块 / 状态轴）；守卫 `error-text-shell` = 五文件白名单 + 状态轴**行级**豁免（`proposal.status === "stale"` / `isSkipped ?`）+ 静止态 `bg-destructive` 判定。**补这两条前是假绿**：独立复核实测，往 `ChatPanel.tsx` 插一行裸底「保存失败」、或把 `Dashboard` 那处写成 `text-destructive hover:bg-destructive/10`，两种写法原本都能全绿混过（前者因文件级白名单、后者因 `includes("bg-destructive")` 把变体也算红底）。仍未做：红淡底块与 `bg-muted` 状态标记的**实际对比度**未验（见上一条）。
 - **键盘可达性族（2026-11 审计登记，能力项，本轮不做）** — 现状四条，同一根因（**自绘浮层与自绘行都只有鼠标路径**）：① 右键菜单只有 `onContextMenu`，`ContextMenu` 键 / `Shift+F10` 打不开，打开后焦点也不进浮层（`components/ui/context-menu.tsx`），而「注入会话上下文 / 建立关联 / 设为阅读进度 / 标记推演边界」都只在这个菜单里；② 重命名只有「点标题就地编辑」一条路（`Outline.tsx`、`setting-rail.tsx`、`TimelineEvent.tsx`、`TimelineGroup.tsx`），行上的 `Enter` 已被占成「新建子级」，没有 `F2`；③ `SearchableSelect` 是自绘下拉却没有 `role="listbox"` / `aria-selected` / 方向键 / `aria-expanded`（`ui/searchable-select.tsx`，设定树两处筛选在用）；④ 画布卡片 `Tab` 可达但**没有焦点视觉**（`canvas-theme.css` 无 `:focus` 规则，`@xyflow/react` 的 focus 规则只覆盖内置四种节点），且方向键微移**不落盘**（唯一写入口是 `onNodeDragStop`，下一次 `flowNodes` 重算就回弹）；⑤ **两处 antd `Popover` 筛选**（`components/outline/outline-filter-control.tsx`、`components/outline-canvas/CanvasFilterControl.tsx`）**打开不把焦点移入、`Esc` 关闭后焦点落回 `body`**（portal 挂在文档末尾 ⇒ Tab 要绕过整页才够到复选框；旧登记只列了自绘浮层与 `SearchableSelect`，漏了这两处）。触发条件：无障碍专项，或真实键盘用户反馈。最小修法：① 补 `onKeyDown`（`ContextMenu` / `Shift+F10`）+ 浮层 focus 首项 + 上下键循环；② 行 `onKeyDown` 补 `F2`（复用现成 editing state，不引 roving tabindex）；③ 纯属性 + 一段 keydown，不换组件；④ 二选一——加 `:focus-visible` 描边档并让 position 变更也防抖落盘，或 `disableKeyboardA11y` 并把「卡片不做键盘摆位」写进 `DESIGN.md` §Rejected；⑤ 打开聚焦首项 + `Esc` 归还给 `anchorEl`（antd `Popover` 无内建焦点管理，两处同改）。**四条都不引新依赖**；树行 roving tabindex（`AGENTS.md` 已登记的更大面）仍是独立议题。
-- **命令面板与时间轴键盘重排**（2026-11 登记）— 现状：大纲树 / 写作 rail / 画布搜索与时间轴按名过滤**已交付**（见 `CHANGELOG.md`）；仍未排期 = **命令面板 / 全局跳转**（`Cmd/Ctrl+K`，要一次覆盖大纲 / 章节 / 人物 / 设定 / 地点 / 伏笔 / 参考资料）与**时间轴重排的键盘路径**（现在只有鼠标拖拽，`AI 排序` 是现成兜底）。触发条件：四处搜索用过一轮后仍嫌「一页一搜」。最小修法：命令面板单独立项（新键位 + 跨实体结果列表 + 每类落点），**不要**在某个页面的搜索框里硬塞跨域结果。
+- **命令面板与时间轴键盘重排**（2026-11 登记）— 现状：仍未排期 = **命令面板 / 全局跳转**（`Cmd/Ctrl+K`，覆盖大纲 / 章节 / 人物 / 设定 / 地点 / 伏笔 / 参考资料）与**时间轴重排的键盘路径**（现在只有鼠标拖拽，`AI 排序` 是现成兜底）。触发条件：页内搜索四路用过一轮后仍嫌「一页一搜」，或键盘用户反馈。最小修法：命令面板单独立项（新键位 + 跨实体结果列表 + 每类落点），**不要**在某个页面的搜索框里硬塞跨域结果；时间轴复用现有排序端点 + `Alt+↑/↓`。
 - **五个 rail hook 同构（软件工程，2026-12 审计登记）** — 现状：`use-panels` / `use-outline-rail` / `use-setting-rail` / `use-deduction-rail` / `use-writing-rail` 共 914 行，`readStorage` / `writeStorage` / `parseLayout` / `startResize` / `moveResize` / `endResize` / `toggleCollapse` 逐个同形（连注释同句）；另 `useEffect + fetch + cancelled + loading/error` 三连 39 处。触发条件：再改任一栏的拖拽/持久化口径（现在必须改 5 份）。最小修法：`usePersistedRail<T>`（各页只声明 key / 默认值 / parse / 区间），**保留** `use-panels` 的双栏 `side` 键控；fetch 三连先只抽 `useCancellableEffect`（39 处里有 7 处是「并行两端点 + 局部失败保留旧快照」，不能一次性换成单资源 hook）。
 - **antd 守卫扩名单前必须先核「该组件注入了什么」（2026-12 实测登记）** — 现状：`Select` 根只声明箭头图标宽、**不注入 `width`**（`width:100%` 落在 `-in-form-item` 分支）⇒ 现有 `w-full` 有效、不需清理；`Input` 根注入 `width:100%` + `min-width:0` ⇒ `w-full` / `min-w-*` 空转无害（`max-w-*` 仍有效，5 处）；`InputNumber` 根注入 `width: 90px` ⇒ `w-full` / `w-32` 静默失效（7 处，修法只能 `style`）。触发条件：把新组件（`DatePicker` / `Tag` / `Typography` 等）加入 `ANTD_GUARDED_COMPONENTS` 时。最小修法：逐组件读 `antd/es/<组件>/style/index.js` 的**根选择器**，只把「根元素真实注入且会被无层 CSS 压掉」的属性写进该组件规则；**不要**按类前缀一刀切（`min-w-` 与 `max-w-` 方向相反，`w-full` 在 `Input` 与 `InputNumber` 上语义相反）。
 
@@ -470,7 +470,7 @@
   - 现状：两个只读工具（搜索摘要 + 按需抓正文），共用 DeepSeek 凭据、按次计费、都不落盘；结果在聊天里以来源卡片呈现。
   - 未做（各有明确触发条件）：
     - **结果缓存与分页**（`responseId` + `get_search_content` 形态）：当前每次调用都重新检索 / 重新抓取。触发条件：搜索成为高频动作、token 成本可见地上升。
-    - **来源卡片 → 参考资料实体**（一键落库，已交付 2026-11）：卡片行尾一枚「存为参考资料」图标按钮——名称 = 标题截断到 `MAX_ENTITY_NAME_CHARS`、分类 `material`、来源 = `url`、正文 = 卡片摘要经 shared 纯文本→段落块转成块数组 JSON 字符串（无摘要只建条目）；点击先发一次判重读（命中弹「该来源已存在」，确认 = 仍新建 / 取消 = 不新建），成功 `toast` + `notifyDataChanged()`，不跳转、无预览弹窗、无常驻「已存」态。判重单源 = shared `normalizeSourceUrl`（归一为空不查重）。**仍未做三项**：① **「打开已有」按钮**（命中确认框里给一个直接跳到那条已存在参考资料的出口）——触发条件：真实出现「点了确认才发现是同一份、要手改」的重复条目；② **批量多选存库**（一次点击存多张卡）——触发条件：一次检索要存三条以上；③ **存全文**（按 `url` 抓正文再落 `content`）——触发条件：作者明确要「存下来离线读」，且愿意接受一次抓取的费用与失败重试面。
+    - **来源卡片落库的三个尾巴**：① **「打开已有」按钮**（命中确认框里给一个直接跳到那条已存在参考资料的出口）——触发条件：真实出现「点了确认才发现是同一份、要手改」的重复条目；② **批量多选存库**（一次点击存多张卡）——触发条件：一次检索要存三条以上；③ **存全文**（按 `url` 抓正文再落 `content`）——触发条件：作者明确要「存下来离线读」，且愿意接受一次抓取的费用与失败重试面。
     - **多供应商回退**：有意不做（YAGNI）——单供应商失败时直接报错，比隐式切换更容易诊断。
     - **搜索 / 抓取费用计入会话账目**：需要把按次计费换算成金额并与 pi 的 token 账目并表，口径未定；当前只在文档里声明不进账。
     - **`count` 只是期望条数**：`runWebSearch` 不按请求条数硬切，上游若多返回就会全部进上下文，最终只剩工具结果 token 闸门兜底。触发条件：实测上游不遵守 `count`。最小修法：`hits.slice(0, count)`（保留上游顺序）。
@@ -521,7 +521,7 @@
   - **副大纲起点的章标题不解析**：起点 `kind="draft"` 时页头元信息显示「起点 · 副大纲生成章」而非章名（避免本页跨表读副大纲）。触发条件：作者反馈这条元信息不够用。最小修法：会话详情响应带上起点章的标题（服务端现读）。
   - **并发重复提升时 `alreadyPromoted` 可能报 false**：`promote` 对链上每份 draft 调 `markDeductionDraftPromoted` 但忽略其返回值 ⇒ 另一窗口刚提升完时，本次仍回 `alreadyPromoted: false`（数据无害：章按 id 幂等、不会重复插入）。触发条件：多标签页同时点提升成为真实用法。最小修法：按返回值聚合（全部已提升才回 true）。
   - **推演列表的轮次数是 N 次点查**：`GET /deduction/sessions` 每行调一次 `listDeductionRounds().length`（单推演几十轮、推演数十个 ⇒ 可接受）。触发条件：单书推演数量上台阶（几十 → 数百）导致列表变慢。最小修法：`db/queries/deduction.ts` 加一条 `GROUP BY session_id` 的 `getDeductionRoundCounts`，把 N 次压成 1 次。
-  - ~~**分离「运行时释放」与「提案仓清理」**~~ — **已交付（行内补全引入的多槽改造顺带修掉）**：`disposeProjectRuntime()` 现在只在项目切换 / 关闭 / 显式改配置时清空提案仓；运行时槽淘汰（换会话 / 开一轮推演 / 开一次补全）只释放本轮那一槽，不动提案仓。契约 = `90-inline-completion.md` §7。
+
   - **默认布局下三列折成 2+1（走查实测，2026-11-29 定为接受）**：详见 `../ui/DESIGN.md` `deduction-page`「三列并排的成立条件」——下调列宽仍不够三列且摘要更窄，改本页 rail 默认收起会动导航壳的默认态，故**不为此改代码**。
   - **无卷的 seed 起点**：v1 要求先建第 1 卷（卷末 = 卷首）；真正的「无卷无章也能建推演」登记在此。价值：完全零结构起步（同 Sudowrite Braindump）；来源：`70-deduction.md` §1.1 / §7。触发条件：作者明确不想先建卷。最小修法：`DeductionAnchor` 加 `seed` 形状（带前提）+ 提升时选/建落点卷；表结构不动，但提升多一个分支。
   - **推演页内嵌聊天**：v1 讨论走右侧聊天面板（`deduction_prep`）；页内聊天需第二套会话 UI / 历史。价值：讨论与三列同屏；来源：`70-deduction.md` §3.1。触发条件：作者反馈「必须在两个面板之间来回切」。最小修法：先做会话级推演焦点（下条），仍不造页内聊天；页内聊天作为更后的备选。
@@ -533,9 +533,9 @@
   - **行内补全评测的 C 臂需要服务端开发期开关**（2026-12 登记）：C 臂 = 补全时也带只读工具子集（`get_entity` / `get_outline` / `get_chapter_text`），当前产品面按裁决只有零工具那一臂，评测脚本 `--arm c` 因此跑不了。最小修法：`createProjectRuntime` 的补全分支从 `process.env` 读一个开发期白名单（不进 API 面、不进用户设置），脚本带环境变量启动服务即可；风险 = 一个只想活在本机的开关，必须写清「不是产品能力」。触发条件：需要拿 C 臂数据决定去留。来源：`90-inline-completion.md` §9。
   - **行内补全的「对照臂」做成用户可见设置**（2026-12 登记）：产品面只有一臂 = 上下文包 + 零工具（`90-inline-completion.md` §2）；「带只读工具」那臂先只活在离线评测脚本里。价值：评测数据证明工具臂在质量上明显胜出（或「聊天在途时不能补全」成为主要抱怨）时，再把它做成「快 / 准」类开关；现在做就是拿还没量化的收益换一个用户不知道怎么选的功能面。触发条件：评测表跑完且 C 臂胜出。来源：`../design/90-inline-completion.md` §9。
 
-## 桌面版（v0.0.40 已交付主功能）
+## 桌面版
 
-> 已交付部分（书库位置 / 目录选择闭环 / 菜单与日志 / 安全与导航 / 设置页通用 tab / Windows 打包 workflow）见根 `CHANGELOG.md` 的 `## [v0.0.40]` 与 `## [v0.0.41]`；设计契约见 `docs/design/50-desktop.md`。下列是**仍未做**的顺延项与待验证项：
+> 书库位置 / 目录选择闭环 / 菜单与日志 / 安全与导航 / 设置页通用 tab / Windows 打包 workflow 见根 `CHANGELOG.md` 的 `## [v0.0.40]` 与 `## [v0.0.41]`；设计契约见 `docs/design/50-desktop.md`。下列是**仍未做**的顺延项与待验证项：
 
 - **`log.ts` 只接管 `console.log/warn/error`（未接管 `info`/`debug`）** — 现状：桌面版日志落盘的唯一实现只替换这三个方法（`console.info !== console.log`，实测），任何用 `console.info`/`console.debug` 输出的库都不落盘；当前靠调用方显式接 logger 绕过（2026-09 更新器即如此：`autoUpdater.logger = { info: (m) => console.log(m), … }`）。影响：真机排障时库的 info 级上下文丢失（只留 error/warn）。触发条件：下一次某个依赖的 info/debug 输出成为排障必需。最小修法：`log.ts` 的 levels 表加 `["info", "info"]` / `["debug", "debug"]`；**副作用要先想清楚**——Chromium/依赖的 debug 噪声会进水，可能需要按前缀过滤或另开 verbose 开关。
 - **Windows 代码签名 + macOS 公证** — 现状：不签名（Windows 有 SmartScreen 提示、macOS 首次需右键打开）。**不再是自动更新的前置**：Windows 更新已在未签名下跑通，代价是信任锚仅为「GitHub Releases + sha512」且 SmartScreen 提示不消（安全边界见 `50-desktop.md` §5.2）。触发条件：SmartScreen/安全提示成为反馈主题，或分发规模需要用户侧验签。升级路径：Windows 代码签名证书（或 Azure Trusted Signing）→ `electron-builder` 的 `signtool` / `win.publisherName`（写上后会**自动启用**更新包的 Authenticode 校验）；macOS 另需 Apple Developer（$99/年）+ `notarize` 配置。
@@ -565,7 +565,7 @@
 
 - **打包态冒烟的判据档位**（2026-11-24 v0.0.66 首发已实测）— 主判据 = 日志含「菜单已就绪」（真建出窗口 + 装好菜单）；退路 = 只含 server 启动行（打 `::warning::` 后仍以 0 退出）。**首发那一次 windows-latest 命中主判据**（日志：「主进程建出窗口并装好菜单」）⇒ Windows runner 能建窗，退路不是常态，不必再假设它长期生效。触发条件：冒烟开始出现 `::warning::`（= 走了退路）或 runner 镜像变动时——先核是不是窗口创建退化了，再决定是否收敛成单一判据。
 
-- **Windows 自动更新的真机闭环** — ✅ **已完成（2026-09-16/17，连续五跳：0.0.44→0.45→0.46→0.47→0.48）**；明细与「代码新旧指纹」见 `50-desktop.md` §5.2 与 `CHANGELOG.md`。**残留两个未专门观测的小项**：升级时是否弹 UAC（预期不弹，per-user）、安装对话框的 Esc/Enter 是否都走「稍后」——真机顺手验。
+- **Windows 自动更新闭环的两个未观测小项** — 升级时是否弹 UAC（预期不弹，per-user）、安装对话框的 Esc/Enter 是否都走「稍后」——真机顺手验。明细与「代码新旧指纹」见 `50-desktop.md` §5.2。
 - **macOS / Linux 安装包的恢复** — 现状：matrix 里两项已注释（无真实用户需求 + 无 mac 环境可验）。触发条件：出现相应平台的真实用户。（Linux 包本机可随时出；macOS 需 mac runner。）
 - **原生文件对话框的真实桌面验收（只能人工）** — 现状：WSLg 下 GTK 文件对话框挂起，开发机无法断言其可见性与交互（最小 Electron 对照实验同样挂起 → 环境问题，非本仓代码）。影响：首次启动选目录、书架页「浏览…」、设置页「更改书库位置」三处的真实体验未验证。触发条件：有 macOS / Windows / 真实 Linux 桌面环境可用时。最小验证：首次启动点一次选目录 + 选完确认重启后是否直达该书库。
 
@@ -576,8 +576,7 @@
 - **小说文档导出的 md 保真度（2026-09 登记）** — 现状：全书导出（`GET /project/export-novel`）走 shared `blocksToPlainMd`（= `content_text` 投影），**内联斜体/粗体/下划线/高亮丢失**（该投影只看 `text` / `link`）；单章页头「导出 markdown」走 BlockNote 序列化器，两者对同一份正文可能产出不同文本。触发条件：用户抱怨导出的正文丢了加粗/斜体。升级路径：客户端 BlockNote 序列化 + 批量取章正文端点 + 客户端 zip 依赖（fflate，目前只在 server）+ 无头编辑器实例（详情页才有实例）。**不得**为了导出而给 `blocksToPlainMd` 加样式标记——那会改 `content_text` 本身，连带改字数统计与 AI 读取口径。
 - **TXT 网文排版的非段落块判定（2026-11 登记）** — 现状：整本 TXT 只读 `content_text`（不读块 JSON），网文排版按「段首标记」启发式区分普通段落与非段落块（`#` / `- ` / `1. ` / `> ` / `|` / 代码围栏 / `![` / `---`）；不是块级精确判定，正文里以这些字符开头的普通段落可能被误判，代码 / 表格内部行也可能被错误缩进。v1 不清理非段落块的轻量 md 标记（`- ` / `> ` / 围栏 / `|` / `[文字](url)`）。触发条件：用户抱怨 TXT 里出现 md 标记或缩进错位。升级路径：shared `blocksToPlainText` 按块类型输出纯文本 + 整本改读块 JSON（新增批量 `content` 查询）+ 单章复用；不得改 `content_text` 本身。
 - **TXT 导出的 GB18030 / BOM 选项（2026-11 登记）** — 现状：TXT 固定 UTF-8 无 BOM + CRLF；`TextEncoder` 只支持 UTF-8，不引 `iconv-lite`。触发条件：旧平台 / 阅读器明确要求 GBK / GB18030 或 BOM。升级路径：服务端输出前用 `iconv-lite` 转码 + 显式编码选项；默认仍 UTF-8 无 BOM（BOM 会破坏「首行 = 第一章标题」的解析）。
-- **参考资料正文检索已交付（2026-11）** — 现状：`search_references` 新增 `body?: boolean`（缺省 false = 旧行为逐字不变）；`body: true` 时命中面加 `content_text`（LIKE，不上 FTS5），正文命中项带 `snippet`（窗宽常量 `REFERENCE_SNIPPET_WINDOW_CHARS`）。**工具数不变**。
-  - 仍未做：参考资料正文与章正文**合并检索**（跨 `owner_kind` 一次查）；测过的 LIKE 成本（157 万字 5–9ms）表明需要时再加并不困难。
+- **参考资料正文与章正文的合并检索** — 现状：`search_references` 的 `body: true` 与 `search_manuscript` 是两条查询，跨 `owner_kind` 一次查未做；测过的 LIKE 成本（157 万字 5–9ms）表明需要时再加并不困难。触发条件：作者希望在同一个查询里同时命中参考资料与正文。
 - **AI 建议落库（章级批注）** — 现状：AI 对正文的建议只活在对话里（L1）。触发条件：用户反复问「刚才那条建议呢」。升级路径：新表（章级 suggestion：锚点可为块 id/纯章级）+ 采纳/忽略状态 + 正文页侧栏列表；**不得**演进为「AI 直写正文」。
 - **正文只读模式** — 现状：**专注模式（2026-09）已落地**（只收三栏外壳 / `main-toolbar` / 页头），但**编辑器仍是可编辑态**（无只读切换）；阅读与打印体验仍缺。触发条件：需要纯净阅读/打印（或导出打印稿）。最小修法：同一个编辑器 `editable={false}` + 隐工具条的浮动条（入口已收在常显工具条右侧，只读 = 那里多一个开关；**注意** `editable` 变更会让 BlockNote 重挂 contenteditable，切换时不得丢失未保存输入）。
 - **「页头常驻」尚未全站统一（2026-09 登记）** — 现状：参考资料列表/详情、人物工作台、时间轴、写作页、大纲页（2026-11 改版）为**常驻**；概览 / 实体列表 / 设置 / 回收站仍走**外壳滚动**（页头随内容离开）。口径与实现方式已写进 `DESIGN.md` §中栏页头结构「页头常驻」。触发条件：逐页改造时（视觉同步做，不要一次全仓翻）或用户抱怨某页找不到操作按钮。最小修法：该页 `section` 改 `flex h-full min-h-0 flex-col` + 内容进内层 `flex min-h-0 flex-1 flex-col overflow-y-auto`。
