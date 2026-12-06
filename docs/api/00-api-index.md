@@ -28,6 +28,7 @@
 | GET | `/api/v1/project/export` | 项目管理 |
 | GET | `/api/v1/project/export-novel` | 项目管理 |
 | GET | `/api/v1/project/export-novel-txt` | 项目管理 |
+| GET | `/api/v1/project/export-novel-epub` | 项目管理 |
 | POST | `/api/v1/project/import` | 项目管理 |
 
 ### 备份管理（[20-api-backup.md](./20-api-backup.md)）

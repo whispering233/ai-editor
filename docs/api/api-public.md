@@ -9,7 +9,7 @@
 - HTTP 状态码约定：200 成功 / 201 创建 / 400 参数错误（`VALIDATION_ERROR` 等）/ 404 不存在 / 409 冲突 / 500 服务端错误。
 - **空 body 与坏 JSON 是两件事（2026-12）**：字段全部可选的端点允许「不带 body」——视为 `{}`、不修改任何值；**JSON 语法非法一律 400 `VALIDATION_ERROR`**（不再被当成空 body 静默放行，也不再落 500）。唯一实现 = 服务端 `src/json-body.ts` 的 `parseJsonBody`，`emptyAs` 只决定「空」的回落值。
 - 错误码统一枚举 `ErrorCode`（见 [error-code.md](./error-code.md)），REST 响应与工具结果使用；SSE 流内错误以 `agent_end` 帧表达（不再发 `error` 事件）。
-- 显式例外：导出原始响应（`GET /project/export` 三文件包 / `GET /project/export-novel` 小说文档 zip = `application/zip`；`GET /project/export-novel-txt` 纯文本 = `text/plain; charset=utf-8`），不走 `{ success, data }` 包裹。
+- 显式例外：导出原始响应（`GET /project/export` 三文件包 / `GET /project/export-novel` 小说文档 zip = `application/zip`；`GET /project/export-novel-epub` EPUB = `application/epub+zip`；`GET /project/export-novel-txt` 纯文本 = `text/plain; charset=utf-8`），不走 `{ success, data }` 包裹。
 - **探活**：`GET /api/v1/health` → `{ success: true, data: { status: "ok" } }`（不依赖项目上下文，供启动/就绪探测）。
 
 ## 命名约定

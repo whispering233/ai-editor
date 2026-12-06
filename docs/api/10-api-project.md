@@ -423,6 +423,35 @@ layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALID
 - **产物不可再导入**：`POST /project/import` 只认 `/project/export` 的三文件 + 可选项目文件包。
 - 单章 TXT 不走本端点（纯客户端，见 [`110-api-manuscript.md`](./110-api-manuscript.md) §导入导出）。
 
+### GET /api/v1/project/export-novel-epub
+
+导出当前项目**正文**为 **EPUB 3 电子书**（用户侧入口与 `/project/export-novel` 并列，见 [`../ui/DESIGN.md`](../ui/DESIGN.md) §书架主页 `export-book-dialog`；包结构与会话口径见 [`../design/100-epub-export.md`](../design/100-epub-export.md)）。
+
+> **同 `/project/export`：响应为二进制 zip（`application/epub+zip`），不走 `{success, data}` 包裹**；`Content-Disposition: attachment; filename="book.epub"; filename*=UTF-8''<书名>.epub`（RFC 5987）。
+
+```typescript
+// Query: (none)
+
+// Res: 200 —— application/epub+zip
+// Body: EPUB 3 包（条目顺序固定）
+//   mimetype                                  // application/epub+zip，**stored（level 0）且必须是第一项**
+//   META-INF/container.xml                    // full-path = OEBPS/content.opf
+//   OEBPS/content.opf                         // dc:title / dc:language / dc:identifier = urn:ai-editor:<projectId>
+//                                             // 修改时间 = <meta property="dcterms:modified">（秒级 UTC，值取项目 updated_at）
+//                                             // 小说工作区无作者字段 ⇒ 不写 dc:creator
+//   OEBPS/nav.xhtml                           // TOC 两级：卷 → 章；直挂 root 的章在顶层；空卷只留卷名
+//   OEBPS/styles/book.css
+//   OEBPS/text/chapter-001.xhtml …            // 每可见章一个；文件名用全书连续章序（补零口径见设计文档 §3）
+//
+// 章 XHTML：<h1>第M章 章名</h1> + 每个非空行一个 <p>（content_text 投影，XML 转义）；空章只有标题行。
+
+// Res: 409 NO_PROJECT_OPEN
+// Res: 400 KIND_MISMATCH —— 练习工作区（服务端 assertWorkspaceKind）
+// Res: 400 VALIDATION_ERROR —— 无可见章（不产空包）
+```
+
+**语义**：与 `/project/export-novel` 同——只读（不做 `wal_checkpoint`、不写项目目录任何文件）；仅小说工作区；无可见章 400。**有损**：内联样式 / 颜色 / 对齐 / 媒体在 `content_text` 投影里不存在；无封面、无卷标题页（卷只在 TOC 表达）、无 `toc.ncx`（EPUB 3 nav 即可）。**产物不可再导入**。
+
 ### POST /api/v1/project/import
 
 导入备份 zip（校验 + 原子搬入；分流：**id 匹配书架已有项目 → 覆盖恢复，不匹配 → 导入为新书**）。
