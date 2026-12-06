@@ -10,6 +10,8 @@
 //   keydown 顺序 = 先 await 栈顶保存动作 → **成功才**触发存档；失败（promise 拒绝 **或 handler 返回 `false`**）
 //   沿用该页错误 UI、不存档。本页无保存动作时直接存档；两种情况都 preventDefault
 //   （全站拦下浏览器原生「保存网页」对话框）
+// - **`false` 有两种来历**：保存失败（错误 UI 已由页面给），或**保存条件不具备**（已有保存在途 /
+//   表单未就绪）。后者不是为了报错，而是为了不拿磁盘上的旧内容生成一份「看起来是最新」的备份。
 // - **为什么还需要 `false` 信号**：各页保存动作自己 catch 错误并给可见 UI（错误条/冲突框），
 //   promise 一律 resolve ⇒ 只看 rejection 会把「保存失败」当成成功（实测：校验失败/断网/409
 //   都会跟着生成一份旧内容备份 + 谎报 toast）。失败分支显式 `return false` 是各页的**契约义务**。
@@ -29,8 +31,8 @@ export function isSaveShortcut(e: {
   return (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === SAVE_SHORTCUT_KEY;
 }
 
-/** 保存动作：允许返回 Promise；**`false` = 本次保存失败**（页面失败分支的契约义务——各页自己 catch 后
- * promise 会 resolve，只有这个信号能把「失败」传给快捷键流程） */
+/** 保存动作：允许返回 Promise；**`false` = 本次不存档**（保存失败 / 已有保存在途 / 表单未就绪）。
+ * 失败分支各页自己 catch 后 promise 会 resolve，只有这个信号能把「别存档」传给快捷键流程 */
 export type SaveHandler = () => void | boolean | Promise<void | boolean>;
 const handlers: SaveHandler[] = [];
 
