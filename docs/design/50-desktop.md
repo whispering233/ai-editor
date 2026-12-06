@@ -30,7 +30,7 @@
 
 6. **服务端已被主动关掉时不再拦**：更新安装（`closeServer()` → `quitAndInstall`）与切换书库（`closeServer()` → `app.relaunch()` + `app.quit()`）都是「先关服务端再 quit」——此时 flush 的 HTTP 必然失败，拦下去只会弹假警报，还可能让「留在这里」取消掉正在进行的安装。判定单源 = `quit-sequence.ts` 的 `shouldSkipFlushOnClose`（复用 `closing` 标志）。
 
-**不做**（有意）：浏览器形态的 `pagehide` 兜底（flush 通道只属桌面版）、崩溃 / 断电恢复（另一个问题域）——两者触发条件见 `backlog.md`。
+**不做**（有意）：浏览器形态的 `pagehide` 兜底（flush 通道只属桌面版；浏览器形态改由 `beforeunload` 在**有未落盘改动**时给原生确认，见 `DESIGN.md` `settings-leave-guard`）、崩溃 / 断电恢复（另一个问题域）——后者的触发条件见 `backlog.md`。
 
 ## 2. 配置与数据位置
 

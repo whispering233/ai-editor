@@ -227,8 +227,6 @@
 
 - **画布手动「重新布局」按钮（2026-11 有意不做）** — 现状：缺失坐标的章自动落网格末尾，已有坐标永不覆盖；一旦手工挪乱，没有一键恢复入口。触发条件：用户反馈摆位乱且无法收拾，或增加「恢复默认布局」需求。最小修法：画布工具栏加按钮 → 清空该书 `ai-editor:canvas:{projectId}.nodes` 后重跑网格 + `fitView`（需二次确认：会抹掉全部手工摆位）。
 
-- **画布按卷筛选已交付（2026-11）；仍缺搜索** — 现状：筛选现为三维（卷 / 状态 / 剧情线，同对象、未命中淡化不重排、组件态不持久化）；**按关键词定位到章**仍未做（千章下只能靠缩放入眼）。触发条件：真实书稿里「记得章名但找不到卡」。最小修法：工具条加 `search-input`，命中即 `fitView` 到节点；不要把它做成筛选（搜索是定位，不是过滤）。
-
 - **画布交互矩阵扩张（2026-11 有意不做）** — 现状：只有单卡选中、拖摆、拖连、删边、MiniMap / Controls；无框选、多选、对齐吸附、边重连（改端点）。触发条件：用户要求批量整理（移动 / 删除 / 改连）。最小修法：先评估库自带能力（`selectionOnDrag` / `snapToGrid` / `reconnectable`）是否够用，够则开关 + token 调整，不够再补自研——不为此换库。**已装版本核实（2026-11）**：`selectionOnDrag` + `selectionMode`（`@xyflow/react@12.12.1` 的 `component-props.d.ts`）可用，多选后 `Delete` 走 `onNodesChange` 的 remove（已被 `OutlineCanvas.tsx` 的 remove 过滤挡住，不会误删结构）；`nodeDragThreshold` 设 3–4px 可消掉「双击卡片进大纲前的小抖动误写坐标」；`snapToGrid` 必须先与 `layoutCanvasChapters` 的行距单源对齐再启用。
 
 - **画布远档恒定屏幕字号（2026-11-19 有意不做）** — 现状：far 档 26px 章名 / 14px 数字角标在 0.25 倍率下屏幕约 6.5 / 3.5px，仍不可读；等比缩放的物理下限。触发条件：用户在 0.25 附近仍需要读章名 / 章号。最小修法：far 档标题与角标按 `calc(1 / zoom)` 反向缩放并夹上限（需把 zoom 写到 CSS 变量或节点级 `useStore` 订阅），先做像素核对，不要先加第三档。
@@ -298,10 +296,10 @@
   - 现状：rail 只有「卷折叠 / 选章 / 字数 / 宽度拖拽 / 收起」，新建章 / 卷、改名、删除、结构拖拽排序全在大纲树。写作页是持续写作面，**有意把结构编辑留给大纲页**（rail 是导航，不是第二个大纲页）。
   - 触发条件：用户反馈「在写作页要能新建下一章 / 调整卷内顺序」。
   - 最小修法：新建章 / 卷走大纲 `POST /outline`（章只能挂卷）；改名 = `PUT /outline/:id`；**拖拽需先定义跨卷语义**（rail 是卷组嵌套，跨卷拖动会同时改 parent 与 order）——实现前先扩 `DESIGN.md` 的 rail 行交互契约并补 SSR 测试。
-- **写作页 rail 的扩展能力（2026-11 有意不做）**
-  - 现状：无搜索 / 草稿筛选 / 卷章统计，无虚拟滚动与 roving tabindex（章数上千时全量渲染），无「计划剩余字数」（无数据模型）；宽度拖拽 / 收起已落地（6px 手柄 + 0 宽收起，见 `DESIGN.md`）。
-  - 触发条件：真实项目章数 / 卷数导致 rail 卡顿，或出现搜索 / 草稿筛选的真实需求。
-  - 最小修法：虚拟滚动先量测再引依赖（仓内无虚拟列表库，**不新增**）；键盘导航按 roving tabindex 实现（`aria-current` 已在选中行）；搜索 / 草稿筛选先定数据来源（客户端过滤 vs 服务端查询）。
+- **写作页 rail 的扩展能力（2026-11 登记；搜索已排期）**
+  - 现状：**搜索已排期**（定位型，点命中项才 navigate，见 `DESIGN.md` `writing-page`）；仍未排期 = 草稿筛选 / 卷章统计 / 虚拟滚动 / roving tabindex（章数上千时全量渲染）/ 「计划剩余字数」（无数据模型）；宽度拖拽 / 收起已落地（6px 手柄 + 0 宽收起）。
+  - 触发条件：真实项目章数 / 卷数导致 rail 卡顿，或出现草稿筛选的真实需求。
+  - 最小修法：虚拟滚动先量测再引依赖——**已装组件里有现成件可评估**（antd 6.6.2 自带 `Listy`（固定行高）与 `Tree.virtual`，2026-12 实测），不必默认「无依赖」；键盘导航按 roving tabindex 实现（`aria-current` 已在选中行）；草稿筛选先定数据来源（客户端过滤 vs 服务端查询）。
 - **大纲树按标签 / 状态筛选（2026-11 已交付）** — 现状：rail 页头「筛选」+ `Popover`（状态 / 剧情线标签），命中节点连同祖先链**隐藏**未命中整枝；生效时整树强制展开、禁用拖拽、编号恒按全树；组件态不持久化。判定单源 = `filterOutlineNodes`；契约见 `DESIGN.md` `outline-page`。
   - 仍未做：筛选态下的**存储/回访**（有意不做——组件态）与**筛选时的空态引导**（现为一行「无命中」）。
 - **大纲树筛选：勾选生效链未做真机核验（2026-11 登记）**
@@ -362,10 +360,7 @@
   - 现状口径（有意）：泛型 `EntityList`/`EntityDetail` **已冻结**只服务 setting/location，人物页独立演化；`FieldControl` / `TagsEditor` / `CustomFieldsEditor` 因此有近似两份实现。
   - 触发条件：第三处页面也要这套字段控件时（两处不值得）。
   - 升级路径：把字段控件与标签编辑器上提为独立组件，泛型页与人物页同时改用它。
-- **Ctrl+S 存档的窄窗口与未证实项**（2026-09 快捷键卡 oracle 登记，非阻塞）
-  - 现状：① 结构化页的「保存中」重入门禁（`if (saving)` 类）直接返回 undefined ⇒ 在途保存未落定时按 Ctrl+S 会不等它落盘就进存档阶段（备份可能缺这一次改动；窗口 ≈ 一次 PUT RTT，写作页的章正文编辑面板已用 `saveNow` 串行链避开）；② `keydown` 的 `e.repeat` 早退帧不做 `preventDefault`（长按是否会重开浏览器原生保存对话框**未证实**）；③ 同步抛错的保存动作会绕过存档阶段（现注册点均 async/返回 promise，无现实路径）。
-  - 触发条件：出现「快速连按保存 + Ctrl+S 后备份内容陈旧」的真实反馈；或在真机验证长按 Ctrl+S 的原生行为。
-  - 最小修法：门禁分支改成「返回在途保存的 promise」（需各页持有在途引用）或返回 `false`（本次按键未产生保存 → 不存档）；② 把 `preventDefault` 提到 `e.repeat` 判断之前；③ `triggerSaveShortcut` 用 `try/catch` 包住同步调用。
+- **Ctrl+S 存档：同步抛错的保存动作会绕过存档阶段**（2026-09 登记；门禁返回 `undefined` 与 repeat 帧两处已排期）— 现状：同步抛错的保存动作会绕过存档阶段（现注册点均 async / 返回 promise，无现实路径）。触发条件：新增同步抛错的保存注册点时。最小修法：`triggerSaveShortcut` 用 `try/catch` 包住同步调用。
 - **时间轴「未挂载」组标题 = 斜体 + `truncate`（同类裁字风险，未复现）**（2026-09 全站扫描登记，低危）
   - 现状：`components/timeline/TimelineGroup.tsx` 的组标题是 `min-w-0 truncate …`，未挂载态另加 `italic`——与左栏顶部「书架」标识（斜体标签）同款组合（合成斜体墨迹越出字宽 ⇒ `overflow: hidden` 切右缘）。该 span 宽度取决于兄弟节点，且本机样本（`test-project`）无未挂载时间点 ⇒ 元素未渲染（8 页扫描 `overflow-x: hidden` + `font-style: italic` 零命中，故未修）。
   - 触发条件：有未挂载时间点的样本上看到「未挂载」右缘被切，或该行被压到文本宽度时。
@@ -393,8 +388,8 @@
   - 最小修法：把模型侧查询包成 best-effort（失败 → `subscription: false`、`contextUsage` 省略），不让只读端点因模型运行时故障而不可用。
 
 - **历史会话的占用百分比**
-  - 现状：打开历史会话时占用段显示 `? · 窗口`（只知窗口、不知占用）——重建需要 pi 未导出的 `estimateContextTokens`（`getContextUsage()` 的内部口径），自建等于复刻一套估算。
-  - 触发条件：上游导出该函数，或用户反馈「打开旧会话看不到占用」影响判断。
+  - 现状：打开历史会话时占用段显示 `? · 窗口`（只知窗口、不知占用）。**2026-12 复核**：pi 1.4.0 根导出已含 `getLastAssistantUsage` + `calculateContextTokens`（`estimateTokens` 在 compaction 子路径），可组合出粗估——「必须先等上游导出 `estimateContextTokens`」的旧前提不再成立；缺口变成「粗估口径要不要与实时值分开标注」。
+  - 触发条件：用户反馈「打开旧会话看不到占用」影响判断。
 - **状态栏实时速度估算与首字延迟（TTFT）**
   - 现状：速度只在每条 assistant 消息生成完后报一次（解码速度），生成中无数字。实时数字需对增量做 chars→token 估算，会把同一个字段变成两套口径。
   - 触发条件：用户要求「生成中就能看到快不快」。
@@ -413,7 +408,7 @@
 
 - **大纲页：整树展开仍是卡顿入口**（2026-11 实测后收窄的遗留面）
   - 已做：节点数 > `OUTLINE_AUTO_COLLAPSE_NODE_LIMIT` 时首屏只展开卷（渲染期派生，无全量白渲染）。千章书实测（**修正口径见下条**）：DOM 58,579 → **842**；主线程 990 → **346ms**（脚本 498 → 219ms）；最长单次 long task **306 → 85ms**。展开单卷（170 行）= 不新增 long task。
-  - 剩余：页头「全部展开」一键仍会把 3,020 行全挂上（实测一次 **306ms** 长任务 + 主线程 +644ms；不崩，但有可见停顿）。触发条件：真实用户在大书上频繁点它。最小修法：大字书下把该钮语义改为「展开当前卷」并改名（名与行为必须一致），或上虚拟滚动（行高可变 + 拖拽/折叠/右键，成本高，无现成依赖）。
+  - 剩余：页头「全部展开」一键仍会把 3,020 行全挂上（实测一次 **306ms** 长任务 + 主线程 +644ms；不崩，但有可见停顿）。触发条件：真实用户在大书上频繁点它。最小修法：大字书下把该钮语义改为「展开当前卷」并改名（名与行为必须一致），或上虚拟滚动（行高可变 + 拖拽/折叠/右键；**「无现成依赖」的旧结论已过期**：antd 6.6.2 自带 `Listy`（固定行高）与 `Tree.virtual`，2026-12 实测；行高可变仍是 `Listy` 的硬限制））。
   - 测量方法：`test-project/measure-ui.mjs`（CDP 直连 headless Chrome，只取数字、不产生截图）——后续 UI 规模问题可复用它，勿再靠外推。
 - **大纲画布：已视口化渲染，剩余为 MiniMap 全量方块**（2026-11 实测后收窄）
   - 已做：`onlyRenderVisibleElements`（千章书 DOM 12,699 → **1,680**、实际挂载卡片 1,000 → **32**；修正口径后主线程 **878ms**、最长单次长任务 179ms——本页仍是全应用第二重，MiniMap 占 1,000 个 SVG rect）+ 节点改传显式 `width/height`（库的尺寸口径是 `measured ?? width ?? initialWidth`，**不读 `style`**——只写 style 时视口外节点尺寸为 0，`fitView` / 边定位不准，且每张已挂载卡片都要装 ResizeObserver）。
@@ -435,7 +430,7 @@
 - **失败提示两套形态：`Alert` ×7 vs `ErrorBanner` ×12（2026-11 审计登记）** — 现状：列表页用 antd `Alert`（`EntityList.tsx`、`Free.tsx`、`Practice.tsx`、`ReferenceList.tsx`、`StyleNotes.tsx`、`Trash.tsx`、`WritingStats.tsx`），详情 / rail 用 `ErrorBanner`；`DESIGN.md` §Components 只登记了后者。**注意**：`WritingStats` 那条是「§码字统计页 状态」明文登记的形态，归并前必须先改 `DESIGN.md`。触发条件：做错误面统一。最小修法：`ErrorBanner layout="row"` + 调用点 className 调尺寸，或反向在 `DESIGN.md` 登记两种形态的适用面。
 - **空态两种形态（2026-11 审计登记）** — 现状：写作页「有章但未选中」用裸 `<p>`（`Writing.tsx`），回收站子栏空表用 `<p>暂无实体</p>`（`Trash` 的两个子栏），而同页其它分支走 `EmptyState`。触发条件：下次改这两页。最小修法：统一 `EmptyState padding="sm"`。
 - **大纲 / 设定树行键盘不可达（2026-11 审计登记）** — 现状：树行是 `div` + `tabIndex={-1}`、无 `role`（`Outline.tsx`、`setting-rail.tsx`），Tab 进不去；对照写作页卷章栏行是 `<a href>`（`chapter-rail.tsx`）。触发条件：无障碍收口，或出现键盘用户反馈。最小修法：选中行 `tabIndex={0}` + `role="treeitem"` + 上下键移动（先做最小可达，不换引擎）。
-- **聊天消息无编辑重发 / 重新生成（2026-11 审计登记，2026-12 收窄）** — 现状：「复制正文」已随 `chat-message-actions` 交付；**编辑重发 / 重新生成**仍未做。技术前提（2026-12 核实）：pi 会话树 append-only，`SessionManager` 有 `branch(branchFromId)` / `createBranchedSession(leafId)` / `resetLeaf()`，但本仓 `POST /chat` 没有「从某条消息重开」的参数，历史投影也不暴露 entry id ⇒ 需要新端点字段 + 分支语义（旧答案留档、上下文按新叶走）+ 测试；**不能**用「再发一遍」模拟重试（用户消息会在会话里出现两次）。
+- **聊天消息无编辑重发 / 重新生成（2026-11 审计登记，2026-12 收窄）** — 现状：「复制正文」已随 `chat-message-actions` 交付；**编辑重发 / 重新生成**仍未做。技术前提（2026-12 核实）：pi 会话树 append-only，`SessionManager` 有 `branch(branchFromId)` / `createBranchedSession(leafId)` / `resetLeaf()`，`AgentSession` 另有 `navigateTree(targetId)` 与 `getUserMessagesForForking()`；UI 面 `@ant-design/x` 的 `Bubble` 提供 `editable` + `onEditConfirm`（仅 string content，正好是 user 消息）⇒ **能力缺口已不存在**，成本落在契约（`POST /chat` 没有「从某条消息重开」的参数、历史投影不暴露 entry id）+ 分支语义（旧答案留档、上下文按新叶走）+ 测试；**不能**用「再发一遍」模拟重试（用户消息会在会话里出现两次）。
   - 触发条件：用户要求改上一句重问，或失败后想原地重来。
   - 最小修法：先出分支设计（端点字段 + 历史面板如何展示分叉），再开卡；`Bubble.editable` 只对 string `content` 生效（assistant 是 ReactNode），且 `Actions` 内部面不可 token 化（§Known Gaps）。
 
@@ -443,14 +438,13 @@
 - **样式守卫的扫描面缺口（2026-11 实测）** — 现状：`design-discipline.test.ts` 的 `hardcoded-color` / `ad-hoc-font-size` **只扫 ts/tsx** ⇒ `index.css` 的 `#141414`（FOUC 兜底）与 `canvas-theme.css` 的字号字面量完全在扫描面外；`dead-token` 只覆盖 `index.css` 的变量，`--bn-*` / `--xy-*` 两张库映射表无消费者核对（本次 4 个死映射靠手跑脚本才发现）；4 个死映射与 `lod-full` 空类已随本轮清账删除（`styles-ledger.test.ts` 是**手维护清单**，防它们复活）。触发条件：新增 CSS 文件 / 新增库映射变量。最小修法：给守卫加 CSS 扫描面（白名单 = `index.css` 的 token 定义段），并把两张映射表的消费者核对接进 `dead-token`。
 - **Prettier 配了但从来不跑（2026-11 实测）** — 现状：`packages/client/.prettierrc.json` 已启用 `prettier-plugin-tailwindcss`，但任何 `package.json` 都没有 `format` / `format:check`，无 husky / lint-staged，`.git/hooks` 只有 `*.sample` ⇒ 类序规范化事实上没生效；`gap-1.5` 实测 36 处（非档间距 4/8/12/16/24/32 之外）。触发条件：下一次全仓格式化。最小修法：只加脚本（**不加 CI**），首次全量格式化单独 commit；非档间距逐处改档须像素核对，不批量。
 - **Tailwind 扫描面含测试文件（2026-11 实测，可忽略）** — 现状：9 个只出现在测试文件里的类进产物（合计 467 B ≈ 全 CSS 0.39%），其中包含守卫**明令禁止**的 `text-[13px]` / `text-[#1677ff]` / `!mb-0`（来自 `design-discipline.test.ts` 的违规样例），会让 grep 型排查误判。触发条件：有人按产物 grep 反查类名来源。最小修法：`@source not "**/*.test.*"`（一处）。
-- **Web 形态刷新 / 关窗丢稿不在守卫范围（2026-11 登记）** — 现状：`lib/leave-guard.ts` 头注明确「关窗 / 刷新与更改书库位置不在范围内」；桌面版有关窗 flush 通道（`50-desktop.md`），浏览器形态刷新仍会静默丢草稿。触发条件：有人在 Web 形态反馈刷新丢稿。最小修法：`beforeunload` 只做浏览器原生提示（不接管），先评估与块编辑器自动保存的竞态。
 
 - **两处像素核对未覆盖的分支（2026-11 登记）** — ① 长任务「已用时 N 秒」：本机测试库导出全程 ≈ 250ms，未达 `LONG_TASK_ELAPSED_HINT_MS`，该分支目前只有单测覆盖；② 详情页时间戳截断：1440×900、右栏展开时中栏 644px，时间戳 292px 未超宽，`truncate` 形态未真正触发。触发条件：核大库导出 / 拖窄中栏时。最小修法：用 CDP 节流把导出拖过阈值；把右栏拖宽到中栏 < 320px 再看说明行。
 
 - **红淡底上的错误文案还没换色（2026-11 复核后收窄的残留）** — 现状：错误**文案**的单源是 `text-error-text`（`--error-text`）；裸底（白 / 灰 / 容器）上的 12–14px 错误文字已在本轮收口，**仍留在 `text-destructive` 的只剩「红淡底 + 红字」这一类**：`components/ui/error-banner.tsx` 的 `SHELL`（服务在全站页内 / 栏内错误条上）、`components/feedback/FeedbackHost.tsx` 的全局横幅、`components/delta/compute-preview.tsx` 的「状态冲突」警示块，以及**整页崩溃兜底卡**（`ErrorBoundary` 的 `bg-destructive/10` 卡内，带 `/80` 透明）。**不能直接换**：底色是 `bg-destructive/10` 的合成面，`--error-text` 的实测值（白 / 灰 / 容器 / 布局 / 首帧）都不覆盖这个底，换了要先重算对比度（`/80` 那行带透明度，需先把不透明度叠进去）。注：`cloud-backup-panel.tsx` 的实际底色是**裸底**（该文件 0 处 `bg-destructive`），已归本轮换色卡，不在本条。另有一条**未验**的同类面：状态标记压 `bg-muted` 的对比度（`ChatPanel` 的提案 `stale`、`change-summary.tsx` 的跳过标注）——底色是 `colorFillAlter`，不在已测底色集内，暂不动。触发条件：做无障碍收口，或改这四处任一面。最小修法：先在 `antd-tokens.test.ts` 补一条「`--error-text` 叠 `destructive/10` 后的合成底」对比度断言（按 alpha 合成算），过了再换类；红底块也可以反向改成中性底 + 红字（形态变更需先改 `DESIGN.md`）。
 - **错误文案的「不适用面」已有守卫（2026-11 收口）** — 现状：`text-destructive` 从 34 行收到 **16 行**，全部落在四类合规面（危险操作字 / 图标 / 红淡底块 / 状态轴）；守卫 `error-text-shell` = 五文件白名单 + 状态轴**行级**豁免（`proposal.status === "stale"` / `isSkipped ?`）+ 静止态 `bg-destructive` 判定。**补这两条前是假绿**：独立复核实测，往 `ChatPanel.tsx` 插一行裸底「保存失败」、或把 `Dashboard` 那处写成 `text-destructive hover:bg-destructive/10`，两种写法原本都能全绿混过（前者因文件级白名单、后者因 `includes("bg-destructive")` 把变体也算红底）。仍未做：红淡底块与 `bg-muted` 状态标记的**实际对比度**未验（见上一条）。
 - **键盘可达性族（2026-11 审计登记，能力项，本轮不做）** — 现状四条，同一根因（**自绘浮层与自绘行都只有鼠标路径**）：① 右键菜单只有 `onContextMenu`，`ContextMenu` 键 / `Shift+F10` 打不开，打开后焦点也不进浮层（`components/ui/context-menu.tsx`），而「注入会话上下文 / 建立关联 / 设为阅读进度 / 标记推演边界」都只在这个菜单里；② 重命名只有「点标题就地编辑」一条路（`Outline.tsx`、`setting-rail.tsx`、`TimelineEvent.tsx`、`TimelineGroup.tsx`），行上的 `Enter` 已被占成「新建子级」，没有 `F2`；③ `SearchableSelect` 是自绘下拉却没有 `role="listbox"` / `aria-selected` / 方向键 / `aria-expanded`（`ui/searchable-select.tsx`，设定树两处筛选在用）；④ 画布卡片 `Tab` 可达但**没有焦点视觉**（`canvas-theme.css` 无 `:focus` 规则，`@xyflow/react` 的 focus 规则只覆盖内置四种节点），且方向键微移**不落盘**（唯一写入口是 `onNodeDragStop`，下一次 `flowNodes` 重算就回弹）；⑤ **两处 antd `Popover` 筛选**（`components/outline/outline-filter-control.tsx`、`components/outline-canvas/CanvasFilterControl.tsx`）**打开不把焦点移入、`Esc` 关闭后焦点落回 `body`**（portal 挂在文档末尾 ⇒ Tab 要绕过整页才够到复选框；旧登记只列了自绘浮层与 `SearchableSelect`，漏了这两处）。触发条件：无障碍专项，或真实键盘用户反馈。最小修法：① 补 `onKeyDown`（`ContextMenu` / `Shift+F10`）+ 浮层 focus 首项 + 上下键循环；② 行 `onKeyDown` 补 `F2`（复用现成 editing state，不引 roving tabindex）；③ 纯属性 + 一段 keydown，不换组件；④ 二选一——加 `:focus-visible` 描边档并让 position 变更也防抖落盘，或 `disableKeyboardA11y` 并把「卡片不做键盘摆位」写进 `DESIGN.md` §Rejected；⑤ 打开聚焦首项 + `Esc` 归还给 `anchorEl`（antd `Popover` 无内建焦点管理，两处同改）。**四条都不引新依赖**；树行 roving tabindex（`AGENTS.md` 已登记的更大面）仍是独立议题。
-- **定位入口族（2026-11 审计登记，能力项，本轮不做）** — 现状：千章规模下「记得章名但找不到」没有统一出口。已登记两条（画布按关键词定位、写作页 rail 搜索）；**本轮新增两条**：① 大纲树 rail 只有「筛选」（状态 / 剧情线，命中以外**隐藏**，对定位是反效果），没有搜索框（`Outline.tsx` 的右端组无搜索；对照 `character-rail.tsx` / `setting-rail.tsx` / `ReferenceList.tsx` 都有）；② 时间轴只能按标签筛，不能按名字找，且重排只有鼠标拖拽（`Timeline.tsx`；键盘用户既看不出可拖也无法触发，`AI 排序` 是现成兜底）。触发条件：真实书稿里出现「记得名字但找不到」。最小修法：树搜索按 `matchOutlineNodes(tree,q)` 纯函数做**定位**（命中保留祖先链、不隐藏兄弟、不改编号、不改折叠态），时间轴复用 `filterEventsByTag` 旁路按 `name` 过滤；**命令面板 / 全局跳转**（`Cmd/Ctrl+K`）单独立项——它要一次覆盖大纲 / 章节 / 人物 / 设定 / 地点 / 伏笔 / 参考资料，成本与 `DESIGN.md` 新章节都不是小卡。
+- **定位入口族：仅剩命令面板与时间轴键盘**（2026-11 登记）— 现状：大纲树 / 写作 rail / 画布搜索与时间轴按名过滤**已排期**（见 `tasks.md`）；仍未排期 = **命令面板 / 全局跳转**（`Cmd/Ctrl+K`，要一次覆盖大纲 / 章节 / 人物 / 设定 / 地点 / 伏笔 / 参考资料）与**时间轴重排的键盘路径**（现在只有鼠标拖拽，`AI 排序` 是现成兜底）。触发条件：四处搜索用过一轮后仍嫌「一页一搜」。最小修法：命令面板单独立项（新键位 + 跨实体结果列表 + 每类落点），**不要**在某个页面的搜索框里硬塞跨域结果。
 - **五个 rail hook 同构（软件工程，2026-12 审计登记）** — 现状：`use-panels` / `use-outline-rail` / `use-setting-rail` / `use-deduction-rail` / `use-writing-rail` 共 914 行，`readStorage` / `writeStorage` / `parseLayout` / `startResize` / `moveResize` / `endResize` / `toggleCollapse` 逐个同形（连注释同句）；另 `useEffect + fetch + cancelled + loading/error` 三连 39 处。触发条件：再改任一栏的拖拽/持久化口径（现在必须改 5 份）。最小修法：`usePersistedRail<T>`（各页只声明 key / 默认值 / parse / 区间），**保留** `use-panels` 的双栏 `side` 键控；fetch 三连先只抽 `useCancellableEffect`（39 处里有 7 处是「并行两端点 + 局部失败保留旧快照」，不能一次性换成单资源 hook）。
 - **antd 守卫扩名单前必须先核「该组件注入了什么」（2026-12 实测登记）** — 现状：`Select` 根只声明箭头图标宽、**不注入 `width`**（`width:100%` 落在 `-in-form-item` 分支）⇒ 现有 `w-full` 有效、不需清理；`Input` 根注入 `width:100%` + `min-width:0` ⇒ `w-full` / `min-w-*` 空转无害（`max-w-*` 仍有效，5 处）；`InputNumber` 根注入 `width: 90px` ⇒ `w-full` / `w-32` 静默失效（7 处，修法只能 `style`）。触发条件：把新组件（`DatePicker` / `Tag` / `Typography` 等）加入 `ANTD_GUARDED_COMPONENTS` 时。最小修法：逐组件读 `antd/es/<组件>/style/index.js` 的**根选择器**，只把「根元素真实注入且会被无层 CSS 压掉」的属性写进该组件规则；**不要**按类前缀一刀切（`min-w-` 与 `max-w-` 方向相反，`w-full` 在 `Input` 与 `InputNumber` 上语义相反）。
 
@@ -652,6 +646,8 @@
 - **flush 回执没有关联序号 / 页面未挂载时关窗固定等 3s**（2026-11 C1 复核登记，低危两项）— ① `desktop:flush-done` 只带 `ok` 布尔、主进程只按 `event.sender` 过滤 ⇒ 超时后迟到的 `ok=true` 会被下一次关窗的等待认领（两次都是「保存一次」的语义，无数据风险）；② 渲染侧没有 `onFlushRequest` 监听者时 `send` 静默丢弃，只能靠 `FLUSH_TIMEOUT_MS` 兜底 ⇒ 启动瞬间 / 页面加载失败时关窗要等满 3 秒才出确认框。
 
 ## 作家文风练习（2026-10，改版后的升级路径）
+
+- **练习稿 / 自由练习的草稿不进关窗/刷新提示（2026-12 登记）** — 现状：浏览器形态的 `beforeunload`（见 `DESIGN.md` `settings-leave-guard`）只覆盖章正文与 `useUnsavedGuard` 的注册者；练习稿 / 自由练习是「手动保存 + 无自动保存」，草稿只活在组件 state，刷新即丢。触发条件：真实反馈「练习时刷新丢稿」。最小修法：两页已有的 `dirty` 判定（保存按钮的 disabled 已用它）接 `setUnsavedChanges`，两行。
 
 - **风格说明素材包的结构化统计（NLP 画像）**
   - 现状：素材包 = markdown 文本（`practice_style_packs` 单列 `content`）+ 预置常量；**统计信息不落库**（有意不预留空列）。
