@@ -1,5 +1,5 @@
 // 子栏面板开关 `PanelToggleButton`（DESIGN.md §Components `icon-button` / `panel-toggle-icon`）。
-// 落点 = 写作 / 大纲 / 设定三页的面板内子栏（卷章栏、大纲树、设定树、以及三页右侧详情）：
+// 落点 = 写作 / 阅读 / 大纲 / 设定四页的面板内子栏（卷章栏、阅读目录、大纲树、设定树、以及四页右侧详情）：
 // 内部 = 普通 `icon-button` 表皮（`color="default" variant="text" size="small"`，**不是圆钮**）+ 静态
 // `PanelToggleIcon`，与外壳顶带两角的整栏开关（`ShellPanelToggles`）**共用同一面板图形**（同形 = 同一语义
 // 「收 / 展一整栏」），靠位置区分控制哪一栏。`side` 由栏位决定（左栏 / 右栏），**图标不随收起态换向**——
