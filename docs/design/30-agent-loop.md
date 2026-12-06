@@ -51,7 +51,7 @@
 
 - **重建**：续聊由 pi `SessionManager` 载入会话文件（首条 system 消息 entry = 提示词与工具声明快照、压缩 entry、model/thinking 变更 entry）重建上下文；坏行跳过、不猜不修，读到的前缀即有效历史。
 - **会话归属**：会话文件在项目目录 `sessions/` 内，归属由目录表达，不依赖 data.db（改名/移动目录天然携带；但它是**纯本地目录**——不进备份/导出/云端，不跨机器搬运）。
-- **历史读取 = 活动分支**：`GET /chat/sessions/:id/messages` 与列表的 `messageCount` / `lastMessage` 一律按**活动分支**投影（`SessionManager.buildContextEntries()`：当前叶子上溯 + compaction 裁剪），**不是**整份文件条目；否则编辑重发 / 重新生成留下的旁支会在刷新、切走再切回后「复活」。pi 重新打开会话文件时叶子 = 文件末条 = 最新分支的尾，故重载天然落在新分支上。`sessionUsage` 仍按**全文件**累计（成本是真实计费，不随分支消失）。
+- **历史读取 = 活动分支**：`GET /chat/sessions/:id/messages` 与列表的 `messageCount` / `lastMessage` 一律按**活动分支**投影（`SessionManager.getBranch()`：当前叶子上溯，**不做 compaction 裁剪**——压缩前的消息仍留在历史里），**不是**整份文件条目；否则编辑重发 / 重新生成留下的旁支会在刷新、切走再切回后「复活」。pi 重新打开会话文件时叶子 = 文件末条 = 最新分支的尾，故重载天然落在新分支上。`sessionUsage` 仍按**全文件**累计（成本是真实计费，不随分支消失）。
 - **启动一致性校验**：打开项目时比对 outline.json 节点软删标记与 data.db 中 relation/delta 软删状态，**以大纲节点软删为准**补标 DB 侧缺失的 `deleted_at`（单向不变式：节点软删 ⇒ 关联记录必软删）并写日志；反向推断受实体侧级联干扰不可靠，不在补标范围。
 
 **为什么**：两存储无法事务性回滚，故不承诺回滚，改为固定写序 + 一致性校验兜底。

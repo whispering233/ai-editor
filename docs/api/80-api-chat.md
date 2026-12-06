@@ -203,7 +203,7 @@ id: string;                  // 会话 ID（不透明值；服务端经磁盘发
   }[];
   usage: { ... };              // 会话累计用量（形状见 §会话用量字段；与帧侧同一实现）
 }
-// **只返回活动分支**（`SessionManager.buildContextEntries()`：从当前叶子上溯 + compaction 裁剪），
+// **只返回活动分支**（`SessionManager.getBranch()`：从当前叶子上溯，**不做 compaction 裁剪**——压缩前的消息仍留在历史里），
 // 不是整份文件 —— 编辑重发 / 重新生成留下的旁支（旧 user 消息 + 旧回答）不出现；顺序 = 分支上的时间升序。
 // 会话列表的 `messageCount` / `lastMessage` 同口径（见 `docs/design/30-agent-loop.md` §4）。
 // 仅当前项目的会话；未知 id → 404 SESSION_NOT_FOUND
