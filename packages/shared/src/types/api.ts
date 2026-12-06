@@ -15,6 +15,7 @@ import { ANALYSIS_LIMITS } from "../constants/analysis.js";
 import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "../constants/prompt.js";
 import { MENTION_DEFAULT_CHAPTER_LIMIT, MENTION_MAX_CHAPTER_LIMIT } from "../constants/mentions.js";
 import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
+import { SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_QUERY_MAX_CHARS } from "../constants/search.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
 import {
@@ -1887,3 +1888,52 @@ export const contextTextResSchema = z.object({
   truncated: z.boolean(),
 });
 export type ContextTextRes = z.infer<typeof contextTextResSchema>;
+
+// ============ 检索（命令面板，docs/api/170-api-search.md）============
+
+/** GET /api/v1/search（查询参数 snake_case）：`q` trim 后 1–`SEARCH_QUERY_MAX_CHARS`，`limit` = 每组上限 */
+export const searchQuerySchema = z.object({
+  q: z
+    .string()
+    .transform((value) => value.trim())
+    .pipe(z.string().min(1).max(SEARCH_QUERY_MAX_CHARS)),
+  limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT_MAX).default(SEARCH_LIMIT_DEFAULT),
+});
+export type SearchQuery = z.infer<typeof searchQuerySchema>;
+
+/** 正文命中章（`chapterId` 沿用 tools 的 `runSearchManuscript` 字段名） */
+export const searchChapterHitSchema = z.object({
+  chapterId: z.string(),
+  title: z.string(),
+  chapterNumber: z.number().int(),
+  snippet: z.string(),
+});
+export type SearchChapterHit = z.infer<typeof searchChapterHitSchema>;
+
+/** 实体名称命中（七类实体共用；只回类型 / id / 名称——不搜 data / 标签 / 正文） */
+export const searchEntityHitSchema = z.object({
+  type: entityTypeSchema,
+  id: z.string(),
+  name: z.string(),
+});
+export type SearchEntityHit = z.infer<typeof searchEntityHitSchema>;
+
+/** 一组命中：`total` = 命中总数，`truncated = total > items.length` */
+export const searchChaptersGroupSchema = z.object({
+  items: z.array(searchChapterHitSchema),
+  total: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+});
+export const searchEntitiesGroupSchema = z.object({
+  items: z.array(searchEntityHitSchema),
+  total: z.number().int().nonnegative(),
+  truncated: z.boolean(),
+});
+
+/** GET /api/v1/search 响应 */
+export const searchResSchema = z.object({
+  q: z.string(),
+  chapters: searchChaptersGroupSchema,
+  entities: searchEntitiesGroupSchema,
+});
+export type SearchRes = z.infer<typeof searchResSchema>;

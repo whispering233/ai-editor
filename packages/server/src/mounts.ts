@@ -30,6 +30,7 @@ import { settingsRoutes } from "./routes/settings.js";
 import { trashRoutes } from "./routes/trash.js";
 import { writingStatsRoutes } from "./routes/writing-stats.js";
 import { analysisRoutes } from "./routes/analysis.js";
+import { searchRoutes } from "./routes/search.js";
 
 export interface RouteMount {
   /** 挂载前缀（相对 `API_BASE_PATH`），如 `"/outline"` */
@@ -50,6 +51,7 @@ export const ROUTE_MOUNTS: RouteMount[] = [
   { path: "/manuscript", routes: manuscriptRoutes, kind: "novel" },
   { path: "/writing-stats", routes: writingStatsRoutes, kind: "novel" },
   { path: "/analysis", routes: analysisRoutes, kind: "novel" },
+  { path: "/search", routes: searchRoutes, kind: "novel" },
   { path: "/names", routes: namesRoutes, kind: "novel" },
   { path: "/trash", routes: trashRoutes, kind: "novel" },
   { path: "/relation", routes: relationRoutes, kind: "novel" },

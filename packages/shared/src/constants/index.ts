@@ -17,3 +17,4 @@ export * from "./mentions.js";
 export * from "./prompt.js";
 export * from "./context-report.js";
 export * from "./inline-suggestion.js";
+export * from "./search.js";
