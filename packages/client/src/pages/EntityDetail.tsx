@@ -287,7 +287,8 @@ export default function EntityDetail({
 
   /** 保存：diffData 只提交变更字段（partial 浅合并）；成功后重拉（服务端权威） */
   async function handleSave() {
-    if (!detail || !form || saving) return;
+    // 未就绪 / 保存中：本次不产生保存 ⇒ 返回 false，Ctrl+S 据此不存档（undefined 会被当成成功）
+    if (!detail || !form || saving) return false;
     const changed = diffData(detail.data, form);
     if (!changed) {
       useUiStore.getState().showToast("没有变更");

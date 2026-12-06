@@ -4,6 +4,7 @@ import {
   isSaveShortcut,
   registerArchiveHandler,
   registerSaveHandler,
+  resolveSaveKeydown,
   runSaveShortcut,
   SAVE_SHORTCUT_KEY,
   triggerArchive,
@@ -163,3 +164,39 @@ describe("runSaveShortcut（keydown 的流程）", () => {
 
 // hook 层（useSaveShortcut 的 ref 转发 + enabled 门禁）与存档 toast 文案依赖 React/浏览器运行时，
 // 由纯函数层契约 + 各页面 typecheck 覆盖；vitest 未引入 @testing-library，不做 renderHook。
+
+describe("resolveSaveKeydown（keydown 判定）", () => {
+  const event = (
+    over: { repeat?: boolean } & Partial<Parameters<typeof isSaveShortcut>[0]> = {},
+  ) => {
+    const preventDefault = vi.fn();
+    return {
+      preventDefault,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      shiftKey: false,
+      key: "s",
+      repeat: false,
+      ...over,
+    };
+  };
+
+  it("命中快捷键 → preventDefault 并继续保存", () => {
+    const e = event({ ctrlKey: true });
+    expect(resolveSaveKeydown(e)).toBe(true);
+    expect(e.preventDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it("长按重复帧 → 仍 preventDefault，但不再保存（否则重复帧会落出浏览器原生保存框）", () => {
+    const e = event({ ctrlKey: true, repeat: true });
+    expect(resolveSaveKeydown(e)).toBe(false);
+    expect(e.preventDefault).toHaveBeenCalledTimes(1);
+  });
+
+  it("非快捷键 → 不 preventDefault、不保存", () => {
+    const e = event();
+    expect(resolveSaveKeydown(e)).toBe(false);
+    expect(e.preventDefault).not.toHaveBeenCalled();
+  });
+});

@@ -208,7 +208,8 @@ export default function TimelineDetail({ id }: { id: string }) {
 
   /** 保存：buildEventDetailPatch 只提交变更字段（partial 浅合并，与 C3 编辑对话框同语义）；成功后重拉 */
   async function handleSave() {
-    if (!detail || !form || saving) return;
+    // 未就绪 / 保存中：本次不产生保存 ⇒ 返回 false，Ctrl+S 据此不存档（undefined 会被当成成功）
+    if (!detail || !form || saving) return false;
     const patch = buildEventDetailPatch({ name: detail.name, data: detail.data }, form);
     if (patch === null) {
       useUiStore.getState().showToast("没有变更");

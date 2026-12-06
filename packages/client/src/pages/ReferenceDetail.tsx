@@ -281,7 +281,8 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
 
   /** 手动保存（编辑态 PUT / 新建态 POST + 跳转）：名称 + 分类/标签/URL + 正文一次提交 */
   async function handleSave() {
-    if (saving) return; // 重入门禁（快捷键可绕过「保存」按钮的 disabled）
+    // 重入门禁（快捷键可绕过「保存」按钮的 disabled）；本次不产生保存 ⇒ 返回 false，Ctrl+S 据此不存档
+    if (saving) return false;
     const name = form.name.trim();
     if (name === "") {
       // 字段级：就地报错 + 回到标题编辑态（autoFocus），不让用户在页脚的一句「名称必填」里找字段

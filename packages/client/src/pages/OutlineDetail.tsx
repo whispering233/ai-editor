@@ -228,7 +228,8 @@ export default function OutlineDetail({
 
   /** 保存：diff 只提交变更字段（title/summary/data 一次提交，服务端部分更新 + data 浅合并） */
   async function handleSave() {
-    if (saving) return;
+    // 保存中：本次不产生保存 ⇒ 返回 false，Ctrl+S 据此不存档（undefined 会被当成成功）
+    if (saving) return false;
     const title = titleValue.trim();
     if (title === "") {
       setSaveError("标题不能为空");

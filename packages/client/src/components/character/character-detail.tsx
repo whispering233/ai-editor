@@ -957,7 +957,8 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
   useUnsavedGuard(dirty, confirmDiscard);
 
   async function handleSave() {
-    if (!detail || !form || saving) return;
+    // 未就绪 / 保存中：本次不产生保存 ⇒ 返回 false，Ctrl+S 据此不存档（undefined 会被当成成功）
+    if (!detail || !form || saving) return false;
     // 基础信息必填（**仅前端**）：先拦下空姓名/空描述，避免无谓的服务端往返
     const errors = validateCharacterBasics({ name: formName, description: form.description });
     setBasicsErrors(errors);

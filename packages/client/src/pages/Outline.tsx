@@ -737,7 +737,8 @@ function OutlineRail({
    * 节点已不存在（NOT_FOUND）→ 放弃编辑 + 重拉树；其余 → 保持编辑态与输入值（不重拉树），
    * 用户可修正后重试（Enter 再提交）。busy 防重入（提交中重复 Enter/blur 不重复请求） */
   async function commitEdit(node: OutlineNode, field: "title" | "summary") {
-    if (!editing || editing.nodeId !== node.id || editing.field !== field || busy) return;
+    // 不在编辑态 / 目标不符 / 写操作在途：本次不产生保存 ⇒ 返回 false，Ctrl+S 据此不存档
+    if (!editing || editing.nodeId !== node.id || editing.field !== field || busy) return false;
     const value = editingValue;
     const commit =
       field === "title"

@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T01 Ctrl+S 不再抢在在途保存之前
-
-- **目标**：保存进行中按 Ctrl+S 不会生成缺少这次改动的存档；长按 Ctrl+S 不再漏出浏览器原生保存框。
-- **改动范围**：`packages/client/src/lib/save-shortcut.ts`（`preventDefault` 提到 `e.repeat` 判断之前）、`packages/client/src/lib/save-shortcut.test.ts`、五处「保存中」门禁改为 `return false`：`pages/OutlineDetail.tsx`、`pages/EntityDetail.tsx`、`pages/TimelineDetail.tsx`、`pages/ReferenceDetail.tsx`、`components/character/character-detail.tsx`；不改 `SaveHandler` 契约、不改各页失败 UI。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿；`save-shortcut.test.ts` 新增「handler 返回 `undefined` 时不触发存档」「`e.repeat` 帧也 `preventDefault`」两条用例。
-  2. 五处门禁分支返回 `false`：`rg "if \(.*saving\) return false" packages/client/src` 命中 5 处，`rg "if \(.*saving\) return;" packages/client/src` 命中 0 处。
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/ui/DESIGN.md` §Components `save-status`；`docs/design/backlog.md`「Ctrl+S 存档」
-
 ### T02 浏览器形态关窗 / 刷新提示未落盘改动
 
 - **目标**：浏览器形态下有未落盘改动时，刷新 / 关标签页被浏览器原生提示拦一次；桌面形态行为不变（仍走 flush 握手）；无改动时不打扰。

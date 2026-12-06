@@ -67,11 +67,23 @@ export function triggerArchive(): boolean {
   return true;
 }
 
+/**
+ * keydown 判定：命中保存快捷键就 `preventDefault`（**含长按的重复帧**——否则重复帧会落到
+ * 浏览器原生「保存网页」对话框），但只有首次按下才继续保存（一次按键只保存一次）。
+ * 抽成纯函数是为了单测：模块内的 keydown 监听依赖 `window`，vitest 无 DOM 环境。
+ *
+ * @returns true = 继续走 `runSaveShortcut()`；false = 本次不保存（非快捷键 / 长按重复帧）
+ */
+export function resolveSaveKeydown(
+  e: Parameters<typeof isSaveShortcut>[0] & { repeat: boolean; preventDefault: () => void },
+): boolean {
+  if (!isSaveShortcut(e)) return false;
+  e.preventDefault();
+  return !e.repeat;
+}
+
 function handleKeyDown(e: KeyboardEvent): void {
-  if (e.repeat) return; // 长按重复触发：一次按键只保存一次
-  if (!isSaveShortcut(e)) return;
-  e.preventDefault(); // 本页无保存动作也拦：存档仍要跑，浏览器原生保存对话框不再出现
-  runSaveShortcut();
+  if (resolveSaveKeydown(e)) runSaveShortcut();
 }
 
 /**
