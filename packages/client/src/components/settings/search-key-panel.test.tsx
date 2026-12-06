@@ -28,6 +28,17 @@ function saveButtonTag(html: string): string {
   return html.slice(0, index).split("<button").pop() ?? "";
 }
 
+/** 「重新读取」图标按钮的完整起始标签（标题行常备，加载中禁用） */
+function reloadButtonTag(html: string): string {
+  const index = html.indexOf('aria-label="重新读取"');
+  expect(index).toBeGreaterThan(-1);
+  const start = html.lastIndexOf("<button", index);
+  const end = html.indexOf(">", index);
+  expect(start).toBeGreaterThan(-1);
+  expect(end).toBeGreaterThan(start);
+  return html.slice(start, end + 1);
+}
+
 /** 那个密码框的 `<input` 标签（`disabled` 落在这里） */
 function keyInputTag(html: string): string {
   const match = /<input[^>]*aria-label="联网搜索 API key"[^>]*>/.exec(html);
@@ -35,16 +46,22 @@ function keyInputTag(html: string): string {
   return match?.[0] ?? "";
 }
 
-const READY: SearchKeyState = { status: "ready", loadedKey: "sk-deepseek" };
+const READY: SearchKeyState = {
+  status: "ready",
+  loadedKey: "sk-deepseek",
+  loadedText: '{"apiKey":"sk-deepseek"}',
+};
 
 describe("SearchKeyForm · 读取态", () => {
-  it("加载中：占位符「读取中…」、输入与保存都禁用、不给「重新读取」", () => {
+  it("加载中：占位符「读取中…」、输入与保存都禁用、「重新读取」不可点", () => {
     const html = render({ status: "loading" }, "");
 
     expect(html).toContain("读取中…");
     expect(keyInputTag(html)).toContain('disabled=""');
     expect(saveButtonTag(html)).toContain("disabled");
-    expect(html).not.toContain("重新读取");
+    // 标题行常备「重新读取」：加载中渲染但禁用（失败态就要靠它重来，不能只在失败态才出现）
+    expect(html).toContain("重新读取");
+    expect(reloadButtonTag(html)).toContain("disabled");
   });
 
   it("已就绪：回显已存 key（密码框 + 眼睛切换），未改动时「保存」禁用", () => {

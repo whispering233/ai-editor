@@ -6,6 +6,7 @@ import {
   fileFailed,
   fileLoaded,
   fileLoading,
+  fileReloaded,
   fileSaveFailed,
   fileSaved,
   initialFileState,
@@ -35,6 +36,20 @@ describe("配置文件草稿状态", () => {
     expect(reloaded.draft).toBe("local-edit");
     expect(reloaded.saved).toBe("server-2"); // 基准跟随服务端，脏判定仍然正确
     expect(fileDirty(reloaded)).toBe(true);
+  });
+
+  it("显式重新读取：用磁盘原文覆盖草稿（与再次加载相反），基准同步且不改入参", () => {
+    const edited = fileEdited(fileLoaded(initialFileState, { exists: true, content: "old" }), "local-edit");
+    const reloaded = fileReloaded({ exists: true, content: "server-2" });
+    expect(reloaded.status).toBe("ready");
+    expect(reloaded.draft).toBe("server-2");
+    expect(reloaded.saved).toBe("server-2");
+    expect(fileDirty(reloaded)).toBe(false);
+    expect(edited.draft).toBe("local-edit"); // 纯函数：不就地改写旧 state
+
+    const missing = fileReloaded({ exists: false, content: "" });
+    expect(missing.exists).toBe(false);
+    expect(fileDirty(missing)).toBe(false);
   });
 
   it("保存失败保留 draft，只挂错误文案", () => {

@@ -16,6 +16,8 @@ const SRC = fileURLToPath(new URL("../../", import.meta.url));
 
 const MODELS = "components/settings/models-providers-panel.tsx";
 const RUNTIME = "components/settings/runtime-params-panel.tsx";
+const SEARCH_KEY = "components/settings/search-key-panel.tsx";
+const CONFIG_EDITOR = "components/settings/config-file-editor.tsx";
 
 /** 去掉注释行（`//` / `*` / `/*` 开头）——注释里提到函数名不算接线 */
 function code(rel: string): string {
@@ -94,5 +96,61 @@ describe("运行参数表单的旧快照守卫（源码扫描）", () => {
     expect(reload).toContain("await useUiStore.getState().confirm(");
     expect(runtime).toContain("onReload={() => void requestReload()}");
     expect(runtime).not.toContain("onReload={() => setAttempt(");
+  });
+});
+
+describe("联网搜索表单的旧快照守卫（源码扫描）", () => {
+  const search = code(SEARCH_KEY);
+
+  it("① 快照是原始文件文本，保存前重读并逐字比对", () => {
+    const save = section(search, "async function handleSave(", "async function requestReload(");
+    expect(save).toContain('getConfigFile("search.json")');
+    expect(save).toContain("configFileChanged(state.loadedText, current.content)");
+    expect(search).toContain('from "../../lib/config-file"');
+  });
+
+  it("② 不一致中止并给指路文案（不静默回写）", () => {
+    const save = section(search, "async function handleSave(", "async function requestReload(");
+    expect(save).toContain("setSaveError(CONFIG_STALE_MESSAGE);");
+  });
+
+  it("③ 保存成功后把写出的文本回写成快照（loadedKey 与 loadedText 同时前移）", () => {
+    const save = section(search, "async function handleSave(", "async function requestReload(");
+    expect(save).toContain("const text = composeSearchConfigText(draft);");
+    expect(save).toContain('await saveConfigFile("search.json", text);');
+    expect(save).toContain("loadedKey: saved, loadedText: text");
+  });
+
+  it("④ 重新读取在表单 dirty 时先确认，且不走裸 setAttempt", () => {
+    const reload = section(search, "async function requestReload(", "  return (");
+    expect(reload).toContain("if (searchKeyDirty(state, draft))");
+    expect(reload).toContain("await useUiStore.getState().confirm(");
+    expect(search).toContain("onReload={() => void requestReload()}");
+    expect(search).not.toContain("onReload={() => setAttempt(");
+    // 常备按钮：失败态 / 就绪态都渲染（不得只在 canReload 分支里）
+    expect(search).not.toContain("canReload");
+  });
+});
+
+describe("本机配置文件编辑器的旧快照守卫（源码扫描）", () => {
+  const editor = code(CONFIG_EDITOR);
+
+  it("① 保存前重读当前槽位并与 saved 逐字比对", () => {
+    const save = section(editor, "async function handleSave(", "async function requestReload(");
+    expect(save).toContain("getConfigFile(active)");
+    expect(save).toContain("configFileChanged(state.saved, current.content)");
+    expect(editor).toContain('from "../../lib/config-file"');
+  });
+
+  it("② 不一致中止并给指路文案（不静默回写）", () => {
+    const save = section(editor, "async function handleSave(", "async function requestReload(");
+    expect(save).toContain("fileSaveFailed(prev, CONFIG_STALE_MESSAGE)");
+  });
+
+  it("③ 重新读取：dirty 时先确认，确认后用磁盘原文覆盖草稿", () => {
+    const reload = section(editor, "async function requestReload(", "  return (");
+    expect(reload).toContain("await useUiStore.getState().confirm(");
+    expect(reload).toContain("fileReloaded({ exists: res.exists, content: res.content })");
+    expect(editor).toContain("onClick={() => void requestReload()}");
   });
 });

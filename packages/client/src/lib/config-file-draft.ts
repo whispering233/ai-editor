@@ -1,6 +1,8 @@
 // 「高级 → 配置文件」每份文件的草稿状态（纯函数：与渲染分离，便于测「切换不打乱草稿」）
 //
-// 口径：草稿只在本文件的 state 里活着——切 tab 不丢、保存失败不丢、保存成功才把 saved 推到 draft。
+// 口径：草稿只在本文件的 state 里活着——切 tab 不丢、保存失败不丢、保存成功才把 saved 推到 draft；
+// **显式「重新读取」是唯一的覆盖入口**（`fileReloaded`），它与首拉的 `fileLoaded`（保留已有草稿）
+// 语义相反：重读就是要拿磁盘原文替换草稿，所以调用点必须先确认。
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 
 export interface FileState {
@@ -41,6 +43,11 @@ export function fileLoaded(state: FileState, res: { exists: boolean; content: st
     draft: keepDraft ? state.draft : res.content,
     error: null,
   };
+}
+
+/** 显式「重新读取」：用磁盘原文覆盖该槽位草稿（与 `fileLoaded` 的「保留草稿」相反） */
+export function fileReloaded(res: { exists: boolean; content: string }): FileState {
+  return { status: "ready", exists: res.exists, saved: res.content, draft: res.content, error: null };
 }
 
 /** 拉取失败 */

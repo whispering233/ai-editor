@@ -7,7 +7,9 @@
 // 客户端不替用户改文件。
 import { useEffect, useState } from "react";
 import { Button, Input } from "antd";
+import { ReloadOutlined } from "@ant-design/icons";
 import { ApiError, getConfigFile, saveConfigFile } from "../../lib/api";
+import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import { composeSearchConfigText, parseSearchKey } from "../../lib/search-key";
 import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { useUiStore } from "../../stores/ui";
@@ -17,7 +19,8 @@ import { FieldError } from "@/components/ui/field-error";
 /** 表单侧的读取态（loading / ready / 两种失败都只能重读） */
 export type SearchKeyState =
   | { status: "loading" }
-  | { status: "ready"; loadedKey: string }
+  /** `loadedKey` = 解析后的 key（dirty 基准）；`loadedText` = 原文快照（保存前逐字比对用） */
+  | { status: "ready"; loadedKey: string; loadedText: string }
   | { status: "load-failed"; reason: string }
   | { status: "parse-failed"; reason: string };
 
@@ -45,15 +48,26 @@ function messageOf(err: unknown, fallback: string): string {
 export function SearchKeyForm({ state, draft, saving, saveError, onDraftChange, onSave, onReload }: SearchKeyFormProps) {
   const dirty = searchKeyDirty(state, draft);
   const editable = state.status === "ready";
-  const canReload = state.status === "load-failed" || state.status === "parse-failed";
 
   return (
     <SectionCard
       title="联网搜索"
       action={
-        <Button type="primary" size="small" loading={saving} disabled={!dirty || saving} onClick={onSave}>
-          保存
-        </Button>
+        <div className="flex items-center gap-1">
+          <Button
+            color="default"
+            variant="text"
+            size="small"
+            icon={<ReloadOutlined />}
+            aria-label="重新读取"
+            title="重新读取"
+            disabled={state.status === "loading"}
+            onClick={onReload}
+          />
+          <Button type="primary" size="small" loading={saving} disabled={!dirty || saving} onClick={onSave}>
+            保存
+          </Button>
+        </div>
       }
     >
       {/* 弹性宽度挂外层：antd Input 会给自身注入 min-width: 0（见 AGENTS.md） */}
@@ -81,13 +95,6 @@ export function SearchKeyForm({ state, draft, saving, saveError, onDraftChange, 
         </FieldError>
       )}
       {saveError !== null && <FieldError className="mt-1">{saveError}</FieldError>}
-      {canReload && (
-        <div className="mt-2">
-          <Button size="small" onClick={onReload}>
-            重新读取
-          </Button>
-        </div>
-      )}
 
       <p className="mt-2 text-xs text-muted-foreground">
         key 只存本机 ~/.ai-editor/search.json；搜索按次计费，与对话用的模型 key 是两份独立配置。未配置时联网搜索工具会报错并指回这里。
@@ -121,7 +128,7 @@ export function SearchKeyPanel() {
           return;
         }
         setDraft(parsed.apiKey);
-        setState({ status: "ready", loadedKey: parsed.apiKey });
+        setState({ status: "ready", loadedKey: parsed.apiKey, loadedText: res.content });
       })
       .catch((err: unknown) => {
         if (!cancelled) setState({ status: "load-failed", reason: messageOf(err, "读取失败，请重试") });
@@ -136,10 +143,17 @@ export function SearchKeyPanel() {
     setSaving(true);
     setSaveError(null);
     try {
-      await saveConfigFile("search.json", composeSearchConfigText(draft));
+      // 保存前先重读：JSON 编辑器 / 别的窗口可能刚改过别的键或同一个键，旧草稿整份回写会静默覆盖
+      const current = await getConfigFile("search.json");
+      if (configFileChanged(state.loadedText, current.content)) {
+        setSaveError(CONFIG_STALE_MESSAGE);
+        return;
+      }
+      const text = composeSearchConfigText(draft);
+      await saveConfigFile("search.json", text);
       const saved = draft.trim();
       setDraft(saved);
-      setState({ status: "ready", loadedKey: saved });
+      setState({ status: "ready", loadedKey: saved, loadedText: text });
       showToast("已保存，立即生效");
     } catch (err) {
       // 保存失败（校验 / 网络）：保留输入，就地展示服务端原文；本表单产物恒为单键 `{ apiKey }`，未知键不会由这里产生
@@ -147,6 +161,19 @@ export function SearchKeyPanel() {
     } finally {
       setSaving(false);
     }
+  }
+
+  /** 显式重新读取：dirty 时先确认（确认后用磁盘原文覆盖草稿，不保留本地输入） */
+  async function requestReload(): Promise<void> {
+    if (searchKeyDirty(state, draft)) {
+      const ok = await useUiStore.getState().confirm({
+        title: "重新读取会丢弃未保存的修改",
+        description: "联网搜索表单有未保存的修改，重新读取后这些修改会丢失。",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setAttempt((n) => n + 1);
   }
 
   return (
@@ -157,7 +184,7 @@ export function SearchKeyPanel() {
       saveError={saveError}
       onDraftChange={setDraft}
       onSave={() => void handleSave()}
-      onReload={() => setAttempt((n) => n + 1)}
+      onReload={() => void requestReload()}
     />
   );
 }

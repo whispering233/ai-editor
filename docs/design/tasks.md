@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 配置文本的两处写入口接快照守卫
-- **目标**：`search.json` 单字段表单与「本机配置文件」原始编辑器保存前重读原文比对，冲突则中止并指路「重新读取」；两处「重新读取」dirty 时先确认、确认后用磁盘原文覆盖草稿。
-- **改动范围**：`packages/client/src/components/settings/search-key-panel.tsx`、`packages/client/src/components/settings/config-file-editor.tsx`、`packages/client/src/lib/config-file-draft.ts`（新增 `fileReloaded`）、`packages/client/src/lib/config-file.ts`（头注释扩到三个入口）、`components/settings/settings-snapshot-wiring.test.ts`、`lib/config-file-draft.test.ts`；不改服务端端点与校验语义。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿；`settings-snapshot-wiring.test.ts` 新增两组断言：两处保存前都含 `configFileChanged(` 与 `CONFIG_STALE_MESSAGE`；两处 `onReload` 都是 `requestReload()`（`not.toContain("onReload={() => setAttempt(")`）。
-  2. `config-file-draft.test.ts` 覆盖 `fileReloaded`：覆盖当前槽位草稿、不动其它槽位、更新 `saved`；`search-key` 的 dirty 仍按 `loadedKey`（trim）判定，`loadedText` 只作快照。
-  3. 浏览器实测：JSON 编辑器改 `search.json` 的另一个键 → 表单保存被中止并提示「文件已被其他入口修改…」；点重读（确认）→ 草稿变为磁盘内容；原始编辑器走通同一路径（另一表单保存后再存 → 中止）。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/config.md`「配置文本的写入口与快照守卫」、`docs/ui/DESIGN.md` `tab-advanced`。
-
 ### T03 模型回落规则单源
 - **目标**：server `resolveActiveSelection` 与 agent `resolveDefaultModel` 共用同一份回落规则；同一 runtime / settings 下解析出同一 provider + modelId。
 - **改动范围**：`packages/agent/src/runtime/model-selection.ts`（新增）、`packages/agent/src/runtime/project-runtime.ts`、`packages/agent/src/index.ts`、`packages/server/src/model-runtime.ts`、`packages/server/src/model-runtime.test.ts`（新增）；不改端点、错误码与展示文案。
