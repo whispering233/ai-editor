@@ -168,3 +168,17 @@
 html.dark body {
   background-color: #141414;
 }
+
+/* 减少动态效果（DESIGN.md §Do）：系统开启「减少动态效果」时关掉骨架脉冲与过渡。
+   唯一实现 = 这一块，不逐组件加 `motion-reduce:` 类（散落会漏、且 antd 自身的过渡管不到）。
+   时长取 0.01ms 而不是 0：保留 transitionend / animationend 事件的触发语义。 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

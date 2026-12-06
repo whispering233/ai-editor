@@ -9,7 +9,7 @@
 // ChatPanel（展开态）；拖拽手柄仅在「桌面 + 该栏展开」时渲染（拖拽与收起互斥）。
 // <1024px 小屏不渲染手柄、也不渲染顶带开关（右栏是抽屉），三栏回退默认百分比类
 // （右栏抽屉行为不变，开关在 MainToolbar 右侧，抽屉渲染在 ChatPanel；open 状态在此持有）
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Route } from "../hooks/use-route";
 import { usePanels } from "../hooks/use-panels";
 import { useCloudStore } from "../stores/cloud";
@@ -25,6 +25,8 @@ import { desktopBridge } from "../lib/desktop";
 import { flushSucceeded } from "../lib/desktop-flush";
 import { panelShortcutFor } from "../lib/panel-shortcuts";
 import { triggerSaveShortcut } from "../lib/save-shortcut";
+import { documentTitleForRoute } from "../lib/document-title";
+import { findNode } from "../lib/outline-tree";
 import { ChatPanel } from "./chat/ChatPanel";
 import { AboutDialog } from "./about-dialog";
 import { FeedbackHost } from "./feedback/FeedbackHost";
@@ -119,6 +121,24 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   // 不能只挂在那里——自动推送会改服务端同步状态，收起左栏同样需要复查与清理。
   // 不做轮询：/status 每次 2-3 次 PROPFIND，云盘免费额度 600 次/30 分钟；并发由 store 合并。
   const projectId = useProjectStore((s) => s.config?.id ?? null);
+
+  // 窗口 / 标签标题（DESIGN.md §导航与外壳）：单点设置，页面组件不得各自写 document.title。
+  // 章名：写作 / 大纲 / 旧 manuscript 路由的 id 段去大纲树里查（outline 到达后 effect 重跑一次）。
+  const projectName = useProjectStore((s) => s.config?.name ?? null);
+  const outline = useProjectStore((s) => s.outline);
+  const pageTitle = useMemo(() => {
+    const [first, second] = route.segments;
+    const nodeId = first === "writing" || first === "outline" || first === "manuscript" ? second : undefined;
+    const node = nodeId !== undefined && outline !== null ? findNode(outline.children, nodeId) : null;
+    return documentTitleForRoute({
+      segments: route.segments,
+      bookName: projectName,
+      chapterTitle: node?.title ?? null,
+    });
+  }, [route, projectName, outline]);
+  useEffect(() => {
+    if (typeof document !== "undefined") document.title = pageTitle;
+  }, [pageTitle]);
   const refreshCloud = useCloudStore((s) => s.refresh);
   const clearCloudStatus = useCloudStore((s) => s.clearStatus);
   useEffect(() => {
