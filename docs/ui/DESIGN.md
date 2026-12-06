@@ -580,6 +580,8 @@ components:
 
 **`long-task`（长任务反馈，2026-11）** — 导出 / 导入 / 备份 / 云推拉四处都是**单次请求、无服务端进度**，统一三件：① 在途文案带对象与动词（「正在导出《书名》…」）；② 超过 `LONG_TASK_ELAPSED_HINT_MS` 追加已用时（`hooks/use-elapsed-seconds.ts`）；③ 在途禁连点、禁关闭，失败 toast 带对象名。**不做百分比、不做阶段动画**——客户端没有中间态可观测，造假进度第二次就会被识破；要真进度就得把端点改成任务化 + 轮询（单独立项）。
 
+**`command-palette`（跨域检索面板，2026-12）** — **唯一实现 = `components/search/command-palette.tsx`**；`AppShell` 在**小说工作区**注册 `Cmd/Ctrl+K`（判定单源 = `lib/command-palette.ts` 的 `isCommandPaletteShortcut`，可编辑区判定复用 `lib/panel-shortcuts.ts` 已导出的 `isEditableShortcutTarget`；练习工作区不注册——端点挂 `requireKind("novel")`，否则两组会一起 400）。形态 = `Dialog`（`DialogContent width="xl"`）+ 顶部 `Input`（自动聚焦、可清空）+ 三组结果（`结构` / `正文` / `创作要素`）+ 底部一行 `caption-text`（↑↓ 选择 · Enter 打开 · Esc 关闭）；↑↓ 恒 `preventDefault` 并移动**结果选中项**，不移动输入框光标。**结构组**（卷 / 章 / 场）由已加载的大纲树本地匹配（`matchOutlineNodes`，**不请求**），打开即出；**正文 / 创作要素**两组走 `GET /api/v1/search`（`SEARCH_DEBOUNCE_MS` 防抖；空查询不发请求），按返回序。每组最多 8 条（结构组 = `OUTLINE_SEARCH_LIMIT`，服务端组 = 请求 `limit`），超出只显示「共 N 条」、不做翻页。**结构组与正文组不互相去重**：同一章可以同时出现（结构行给位置、正文行给片段），两组的「共 N 条」各自是本组命中总数。**跳转先过离开守卫**：选中 → `confirmLeave()`（同一动作只问一次；取消则面板保持打开、选中不变）→ `navigate()` → 关闭。落点：章 → `#/writing/:id`、卷 / 场 → `#/outline/:id`、实体 → `entityDetailPath(type,id)`；不写持久化状态。**可编辑区一律不抢键**（与 `Mod+B` 同口径，**不依赖**编辑器内部绑定是否与它的链接工具条文案一致）。**空查询**只显示一句引导、不渲染空分组；**请求失败**只在该组内给一行错误与重试，不砸掉结构组。本次不补 `role="listbox"` / `aria-activedescendant`，与树行 / 右键菜单同归 `backlog.md`「键盘可达性族」。面板**不替代**页内搜索（定位型 / 过滤型归各自页面），也不承载「搜到正文后批量操作」。键位登记于设置页「快捷键」清单（`lib/shortcuts.ts`，唯一数据源）。
+
 ### 写作面（工具条 / 专注模式）
 
 **`writing-toolbar`** — 章正文与参考资料正文共用的一行常显工具条（**唯一实现 = `components/blocknote/editor-toolbar.tsx`**，随块编辑器组件内置，两页自动获得）：
