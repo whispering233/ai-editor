@@ -18,6 +18,7 @@ import { PanelHeader } from "../components/ui/panel-header";
 import { PanelToggleButton } from "../components/ui/panel-toggle-button";
 import { ReadingToc } from "../components/reading/reading-toc";
 import { ResizeHandle } from "../components/ui/resize-handle";
+import { toWritingCssVars, useWritingPrefs } from "../hooks/use-writing-prefs";
 import { useMediaQuery } from "../hooks/use-media-query";
 import { useOutlineLoader } from "../hooks/use-outline-loader";
 import { useWritingRail } from "../hooks/use-writing-rail";
@@ -42,6 +43,8 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
   // 大纲按页加载（页壳持有生命周期；目录不自行发请求）。阅读页不需要统计 ⇒ 不带 metadata
   const { retry } = useOutlineLoader({ withMetadata: false });
   const isDesktop = useMediaQuery("(min-width: 1024px)");
+  // 排版偏好 = 与写作面**同一份**（`ai-editor:writing`）：阅读页不新增自己的偏好 / localStorage key
+  const { prefs: writingPrefs } = useWritingPrefs();
   // 目录宽度 / 收起态：与写作页共用一份（`ai-editor:writing-rail`；改宽会同时影响写作页，有意复用）
   const {
     layout: railLayout,
@@ -280,7 +283,11 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
               actions={<Button href="#/reading">返回目录</Button>}
             />
           ) : (
-            <article className="reading-surface mx-auto w-full max-w-[38em] px-2 py-4">
+            <article
+              className="reading-surface mx-auto w-full max-w-[38em] px-2 py-4"
+              style={toWritingCssVars(writingPrefs)}
+              data-writing-paper={writingPrefs.paperTexture}
+            >
               {view.kind === "empty" && (
                 <p className="text-sm text-muted-foreground">这一章还没有正文</p>
               )}

@@ -82,9 +82,14 @@
      深浅两态同源，**不另造灰**。
    - 段首缩进：只作用于段落块（`data-content-type="paragraph"` 下的 `.bn-inline-content`，
      装包核实的 DOM 形状：`div.bn-block-content[data-content-type=paragraph] > p.bn-inline-content`）。 */
-.bn-container {
-  /* 纹理间距常量（唯一出现处）：固定值，不随字号/行高变——装饰不参与排版（DESIGN.md：「不与文本行对齐」） */
+/* 纹理间距常量（唯一出现处）：固定值，不随字号/行高变——装饰不参与排版（DESIGN.md：「不与文本行对齐」）。
+   `.reading-surface`（阅读页正文容器）与 `.bn-container` 共用同一常量：两处纹理几何由这一条声明统一。 */
+.bn-container,
+.reading-surface {
   --writing-paper-step: 28px;
+}
+
+.bn-container {
   background-color: var(--paper-bg, var(--bn-colors-editor-background));
 }
 
@@ -93,7 +98,8 @@
 }
 
 /* 横线（to bottom = 每格顶部一条线） */
-.bn-container[data-writing-paper="ruled"] .bn-editor {
+.bn-container[data-writing-paper="ruled"] .bn-editor,
+.reading-surface[data-writing-paper="ruled"] {
   background-image: repeating-linear-gradient(
     to bottom,
     var(--ant-color-border-secondary) 0 1px,
@@ -102,7 +108,8 @@
 }
 
 /* 网格 = 两层。CSS 里排在前面的层画在上面（同色 1px 线，交叉点无差别），两层同间距常量 */
-.bn-container[data-writing-paper="grid"] .bn-editor {
+.bn-container[data-writing-paper="grid"] .bn-editor,
+.reading-surface[data-writing-paper="grid"] {
   background-image:
     repeating-linear-gradient(
       to bottom,
@@ -114,6 +121,19 @@
       var(--ant-color-border-secondary) 0 1px,
       transparent 1px var(--writing-paper-step)
     );
+}
+
+/* ── 阅读页排版（2026-12）────────────────────────────────────────────────
+   契约：DESIGN.md `reading-page`「排版复用写作面偏好」。`.reading-surface` = 阅读页正文容器（普通 div，
+   不是块编辑器）：变量由页面经 `toWritingCssVars` 挂到本元素上（字体 / 字号 / 行高 / 可选 `--paper-bg`），
+   这里做**间接引用**。写作面上这些消费者只存在于 `.bn-*` 作用域，阅读列不补这组规则 ⇒ 变量声明了也没有
+   消费者（白底 + 默认字体，功能测试全绿）。**不套段首缩进**（阅读列用段间距，不应用 `data-writing-indent`）。
+   纸张底色 fallback 用 `--ant-color-bg-container`（`--bn-colors-editor-background` 只在 `.bn-root` 内有定义）。 */
+.reading-surface {
+  background-color: var(--paper-bg, var(--ant-color-bg-container));
+  font-family: var(--writing-font, var(--font-sans));
+  font-size: var(--writing-font-size, 16px);
+  line-height: var(--writing-line-height, 1.5);
 }
 
 /* 段首缩进两字符（中文小说惯例）：只段落，标题 / 列表 / 引用不受影响（属性值约定见 document-editor.tsx） */

@@ -1119,7 +1119,7 @@ components:
 - 思维链默认折叠（流式期间临时展开），不占正文视线
 - 中文排版靠系统字体栈；不引入 web 字体
 - 尊重 `prefers-reduced-motion`：系统开启「减少动态效果」时关掉骨架脉冲与过渡（唯一实现 = `index.css` 的 `@media (prefers-reduced-motion: reduce)` 块；不逐组件加 `motion-reduce:` 类）
-- 写作面偏好只落 `localStorage` 的 `ai-editor:writing`（全局一份，两处书写面共用）；下传只经 `--writing-*` / `--paper-*` 变量，调用点不得写 `--bn-*`
+- 写作面偏好只落 `localStorage` 的 `ai-editor:writing`（全局一份，三处共用：写作面 / 练习「我的稿」/ 阅读页）；下传只经 `--writing-*` / `--paper-*` 变量，调用点不得写 `--bn-*`（阅读页的消费者 = `blocknote.css` 的 `.reading-surface`）
 
 ### Don't
 
