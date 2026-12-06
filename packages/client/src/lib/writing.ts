@@ -194,3 +194,39 @@ export function resolveWritingTarget(outline: OutlineTree | null, lastOpenedId: 
   }
   return pickRecentChapter(outline);
 }
+
+/** 写作 rail 搜索命中 → 落地动作（纯函数，可单测） */
+export interface WritingRailSearchPick {
+  /** 需要先展开的卷（null = 已在展开态 / 命中卷没有子章） */
+  expandVolumeId: string | null;
+  /** 需要跳转的章（null = 命中的是卷，不切章） */
+  navigateChapterId: string | null;
+  /** 需要滚动到的卷行（卷命中；章节命中由选中行的既有 scrollIntoView 负责） */
+  scrollVolumeId: string | null;
+}
+
+/**
+ * 写作页 rail 的搜索命中该做什么：
+ * - **卷命中** = 展开该卷（若收起）+ 滚动到卷行，**不切章**（rail 是导航，卷不是文档）
+ * - **章命中** = 先展开它所在的卷（否则折叠态下行不在 DOM），再跳 `#/writing/:id`
+ *   （滚动由页面按选中行 `scrollIntoView` 完成，不在这里重复一套）
+ */
+export function resolveWritingRailSearchPick(
+  hit: { id: string; type: "volume" | "chapter" | "scene"; path: readonly string[] },
+  collapsed: ReadonlySet<string>,
+): WritingRailSearchPick {
+  if (hit.type === "volume") {
+    return {
+      expandVolumeId: collapsed.has(hit.id) ? hit.id : null,
+      navigateChapterId: null,
+      scrollVolumeId: hit.id,
+    };
+  }
+  // 章 / 场的倒数第二段 = 所属卷（根级章没有卷段）
+  const volumeId = hit.path.length >= 2 ? hit.path[hit.path.length - 2]! : null;
+  return {
+    expandVolumeId: volumeId !== null && collapsed.has(volumeId) ? volumeId : null,
+    navigateChapterId: hit.id,
+    scrollVolumeId: null,
+  };
+}

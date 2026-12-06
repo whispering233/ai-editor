@@ -9,16 +9,19 @@
 //
 // 行几何与大纲树同密度：32px 行高、24px 折叠箭头盒、编号徽标 `min-w-14`（对齐口径见 DESIGN.md
 // §大纲页「缩进列对齐」）；章行是 `<a href="#/writing/:id">`，点击直接进正文，不渲染「写正文」按钮。
-import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RightOutlined } from "@ant-design/icons";
+import type { OutlineTree } from "@whispering233/ai-editor-shared";
 import type { ExpectedHookItem, WrittenUnresolvedHookItem } from "../../lib/api";
 import { entityDetailPath } from "../../lib/entity-paths";
 import { HOOK_STATUS_LABEL } from "../../lib/entity-list";
 import { formatTextLength } from "../../lib/manuscript";
 import { skeletonClass } from "../../lib/styles";
 import { ErrorBanner } from "@/components/ui/error-banner";
+import { OutlineSearchRow } from "../outline/outline-search-row";
+import { matchOutlineNodes, type OutlineSearchHit } from "../../lib/outline-search";
 import { cn } from "../../lib/utils";
-import type { WritingRailRow } from "../../lib/writing";
+import { resolveWritingRailSearchPick, type WritingRailRow } from "../../lib/writing";
 import { PanelHeader } from "../ui/panel-header";
 import { PanelToggleButton } from "../ui/panel-toggle-button";
 import { TypeChip } from "../ui/tag-chip";
@@ -26,6 +29,8 @@ import { TypeChip } from "../ui/tag-chip";
 export interface ChapterRailProps {
   /** `buildWritingRailRows` 的扁平行（卷行 + 其章行 / 根级章原位） */
   rows: WritingRailRow[];
+  /** 大纲树（搜索命中用；`matchOutlineNodes` 与大纲页共用）。null = 未加载，搜索不显示命中 */
+  outline?: OutlineTree | null;
   /** 当前选中章 id（路由已解析；未选中 = null） */
   selectedId: string | null;
   /** 折叠的卷 id 集合（页面 state，刷新复位、切章不重置） */
@@ -60,6 +65,7 @@ export interface ChapterRailProps {
 
 export function ChapterRail({
   rows,
+  outline = null,
   selectedId,
   collapsed,
   onToggleVolume,
@@ -82,6 +88,43 @@ export function ChapterRail({
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: "nearest" });
   }, [selectedId]);
+
+  // 搜索（定位型）：逐字输入只算命中、**不 navigate**（否则每敲一个字都切章 + 保存 flush + 正文加载）；
+  // 点命中才展开卷 / 跳章。命中列表复用大纲页的 `OutlineSearchRow`（同一形态、同一匹配内核）。
+  const [search, setSearch] = useState("");
+  const searchHits = useMemo(
+    () => matchOutlineNodes(outline?.children ?? [], search, { types: ["volume", "chapter"] }),
+    [outline, search],
+  );
+  const railLabels = useMemo(() => new Map(rows.map((row) => [row.id, row.label])), [rows]);
+  /** 卷命中附「N 章命中」：统计命中章所属卷（根级章不计入任何卷） */
+  const volumeHitCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const hit of searchHits) {
+      if (hit.type !== "chapter" || hit.path.length < 2) continue;
+      const volumeId = hit.path[hit.path.length - 2]!;
+      counts.set(volumeId, (counts.get(volumeId) ?? 0) + 1);
+    }
+    return counts;
+  }, [searchHits]);
+
+  function pickSearchHit(hit: OutlineSearchHit): void {
+    const pick = resolveWritingRailSearchPick(hit, collapsed);
+    if (pick.expandVolumeId !== null) onToggleVolume(pick.expandVolumeId);
+    setSearch("");
+    if (pick.navigateChapterId !== null) {
+      window.location.hash = `#/writing/${pick.navigateChapterId}`;
+      return;
+    }
+    if (pick.scrollVolumeId !== null) {
+      // 展开是异步 state 更新：下一帧再滚（卷行本身已在 DOM 里，展开只影响子行）
+      requestAnimationFrame(() => {
+        document
+          .querySelector(`[data-volume-id="${pick.scrollVolumeId}"]`)
+          ?.scrollIntoView({ block: "nearest" });
+      });
+    }
+  }
 
   // 折叠卷只隐其章行；根级章（volumeId = null）恒显示
   const visibleRows = rows.filter(
@@ -116,6 +159,20 @@ export function ChapterRail({
             />
           )
         }
+      />
+
+      <OutlineSearchRow
+        value={search}
+        onChange={setSearch}
+        hits={searchHits}
+        labels={railLabels}
+        placeholder="搜索卷章…"
+        hintOf={(hit) => {
+          if (hit.type === "volume") return `${volumeHitCount.get(hit.id) ?? 0} 章命中`;
+          const volumeId = hit.path.length >= 2 ? hit.path[hit.path.length - 2]! : null;
+          return volumeId !== null ? (railLabels.get(volumeId) ?? null) : null;
+        }}
+        onPick={pickSearchHit}
       />
 
       {/* 行区：独立纵向滚动；p-2 = 8px */}

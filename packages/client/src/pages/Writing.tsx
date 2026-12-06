@@ -210,6 +210,7 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
     !focusMode && (isDesktop || chapterId === undefined) && !railCollapsed ? (
       <ChapterRail
         rows={rows}
+        outline={outline}
         selectedId={chapterId ?? null}
         collapsed={collapsed}
         onToggleVolume={toggleVolume}

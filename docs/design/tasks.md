@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T04 写作页卷章栏搜索（定位型，点选才跳）
-
-- **目标**：写作页 rail 能按卷名 / 章名找到章；逐字输入不切章，点命中项才跳。
-- **改动范围**：`packages/client/src/components/writing/chapter-rail.tsx`（搜索行 + 命中列表，状态由页面传入）、`packages/client/src/pages/Writing.tsx`（state + `matchOutlineNodes(outline.children, q, { types: ["volume", "chapter"] })` + 点卷命中展开卷、点章命中 navigate）。
-- **依赖**：T03
-- **验收**：
-  1. 命中按阅读序；章命中带卷号、卷命中带「N 章命中」；点卷只展开不 navigate。
-  2. 浏览器实测：逐字输入时不产生 `GET /manuscript/*`；点章命中才切章。
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/ui/DESIGN.md` `writing-page`「卷章导航栏 · 搜索行」
-
 ### T05 大纲画布搜索（定位型，fitView）
 
 - **目标**：画布按章名定位卡片：点命中项后视口 fit 到该卡并选中，不改变筛选与摆位。

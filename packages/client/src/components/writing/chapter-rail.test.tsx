@@ -133,8 +133,15 @@ describe("ChapterRail · 几何与行内容", () => {
     const html = render({ rows });
     expect(html).toContain("空卷");
     expect(html).toContain("0章");
-    expect(html).not.toContain("<button");
+    // 不画可点折叠箭头：按可访问名断言（搜索框的 allowClear 自带一个 <button>，不能再用「整页无 button」）
     expect(html).not.toContain('aria-label="折叠"');
+    expect(html).not.toContain('aria-label="展开"');
+  });
+
+  it("搜索行常驻：输入框与占位文案（定位型，不隐藏任何行）", () => {
+    const html = render({});
+    expect(html).toContain("搜索卷章…");
+    expect(html).toContain('aria-label="搜索卷章"');
   });
 });
 

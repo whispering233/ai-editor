@@ -14,9 +14,13 @@ export interface OutlineSearchRowProps {
   onChange: (value: string) => void;
   hits: readonly OutlineSearchHit[];
   /** 筛选是否生效（生效时命中只在筛选结果内，给一行说明） */
-  filterActive: boolean;
+  filterActive?: boolean;
   /** 卷 / 章编号徽标映射（`numberOutline(outline).labels`；场没有） */
   labels: ReadonlyMap<string, string>;
+  /** 输入框占位文案（缺省「搜索大纲…」；写作 rail 用「搜索卷章…」） */
+  placeholder?: string;
+  /** 命中行尾的附加提示（如卷命中的「N 章命中」）；null = 不显示 */
+  hintOf?: (hit: OutlineSearchHit) => string | null;
   onPick: (hit: OutlineSearchHit) => void;
 }
 
@@ -24,8 +28,10 @@ export function OutlineSearchRow({
   value,
   onChange,
   hits,
-  filterActive,
+  filterActive = false,
   labels,
+  placeholder = "搜索大纲…",
+  hintOf,
   onPick,
 }: OutlineSearchRowProps): ReactNode {
   const open = value.trim() !== "";
@@ -35,8 +41,8 @@ export function OutlineSearchRow({
         size="small"
         allowClear
         prefix={<SearchOutlined className="text-muted-foreground" />}
-        placeholder="搜索大纲…"
-        aria-label="搜索大纲"
+        placeholder={placeholder}
+        aria-label={placeholder.replace(/…$/, "")}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -50,6 +56,7 @@ export function OutlineSearchRow({
           ) : (
             hits.slice(0, OUTLINE_SEARCH_LIMIT).map((hit) => {
               const label = labels.get(hit.id);
+              const hint = hintOf?.(hit) ?? null;
               return (
                 <button
                   key={hit.id}
@@ -63,6 +70,9 @@ export function OutlineSearchRow({
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{label}</span>
                   )}
                   <span className="min-w-0 flex-1 truncate">{hit.title}</span>
+                  {hint !== null && (
+                    <span className="shrink-0 text-xs text-muted-foreground">{hint}</span>
+                  )}
                   {hit.field === "summary" && (
                     <span className="shrink-0 text-xs text-muted-foreground">摘要</span>
                   )}
