@@ -20,11 +20,15 @@ import { Hono } from "hono";
 import { addWritingChars, findOutlineNode, getDocument, getSnapshot, insertSnapshotIfDue, listSnapshots, readOutlineFile, trimSnapshots, upsertDocument } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
 import { isVisibleNode, blocksToPlainMd } from "@whispering233/ai-editor-shared";
-import { manuscriptPutReqSchema, manuscriptRestoreReqSchema } from "@whispering233/ai-editor-shared/schemas";
+import {
+  manuscriptPutReqSchema,
+  manuscriptRestoreReqSchema,
+  manuscriptTextResSchema,
+} from "@whispering233/ai-editor-shared/schemas";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, ok, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { localDateKey } from "../local-date.js";
 
@@ -120,6 +124,20 @@ manuscriptRoutes.get("/:chapterNodeId", (c) => {
       charCount: row?.content_text.length ?? 0,
     }),
   );
+});
+
+// GET /api/v1/manuscript/:chapterNodeId/text —— 阅读页取单章纯文本（content_text 投影，只读）
+//
+// 契约：`docs/api/110-api-manuscript.md` §GET /api/v1/manuscript/:chapterNodeId/text。
+// 与上面的 GET 共用同一前置（`requireChapterNode`：不存在 / 软删 404、非章 400）与同一把字数尺子
+// （`charCount = content_text.length`）；不读块 JSON、不进保存路径。空章 = 200 + 空串（不是 404）。
+manuscriptRoutes.get("/:chapterNodeId/text", (c) => {
+  const project = requireCurrentProject();
+  const nodeId = c.req.param("chapterNodeId");
+  requireChapterNode(project, nodeId);
+  const row = getDocument(project.db, "chapter", nodeId);
+  const text = row?.content_text ?? "";
+  return okParsed(c, manuscriptTextResSchema, { chapterNodeId: nodeId, text, charCount: text.length }, "GET /manuscript/:chapterNodeId/text");
 });
 
 // GET /api/v1/manuscript/:chapterNodeId/snapshots —— 历史列表（seq 降序 = 新→旧，不带正文）

@@ -1055,6 +1055,14 @@ export const manuscriptPutResSchema = z.object({
   updatedAt: z.string(), // 本次写入后的新版本戳
   charCount: z.number().int(), // 重算后的字数
 });
+/** GET /api/v1/manuscript/:chapterNodeId/text（阅读页：`content_text` 投影，只读） */
+export const manuscriptTextResSchema = z.object({
+  chapterNodeId: z.string(),
+  text: z.string(), // content_text 原样投影；从未写过 = ""；段落以 \n 分隔
+  charCount: z.number().int().nonnegative(), // = text.length（与 GET /manuscript/:id 同口径）
+});
+export type ManuscriptTextRes = z.infer<typeof manuscriptTextResSchema>;
+
 export type ManuscriptGetRes = z.infer<typeof manuscriptGetResSchema>;
 export type ManuscriptPutReq = z.infer<typeof manuscriptPutReqSchema>;
 export type ManuscriptPutRes = z.infer<typeof manuscriptPutResSchema>;

@@ -795,3 +795,58 @@ describe("章级历史：purge 级联", () => {
     expect(snapshotRows(ch)).toEqual([]);
   });
 });
+describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）", () => {
+  it("有正文 → text 与 server 投影一致、charCount = text.length", async () => {
+    const app = buildApp();
+    openProject();
+    const { ch } = await seedChapter(app);
+    expect((await putBody(app, ch, { content: BLOCKS_JSON })).status).toBe(200);
+
+    const res = await app.request(`/api/v1/manuscript/${ch}/text`, { headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({
+      chapterNodeId: ch,
+      text: PLAIN_MD,
+      charCount: PLAIN_MD.length,
+    });
+  });
+
+  it("从未写过 → 200 + 空串 + 0（空章不是 404）", async () => {
+    const app = buildApp();
+    openProject();
+    const { ch } = await seedChapter(app);
+    const res = await app.request(`/api/v1/manuscript/${ch}/text`, { headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    expect((await res.json()).data).toEqual({ chapterNodeId: ch, text: "", charCount: 0 });
+  });
+
+  it("软删章 / 不存在 → 404；场景 → 400（与 GET 章正文同语义）", async () => {
+    const app = buildApp();
+    openProject();
+    const { ch } = await seedChapter(app);
+    const sc = (await (await app.request("/api/v1/outline", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ type: "scene", title: "场景一", parent_id: ch }),
+    })).json()).data;
+    const scene = await app.request(`/api/v1/manuscript/${sc.id}/text`, { headers: HOST_HEADERS });
+    expect(scene.status).toBe(400);
+    expect((await scene.json()).error.code).toBe("VALIDATION_ERROR");
+
+    // 软删章（级联软删其场景）——先验 400 再删
+    await app.request(`/api/v1/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS });
+
+    const deleted = await app.request(`/api/v1/manuscript/${ch}/text`, { headers: HOST_HEADERS });
+    expect(deleted.status).toBe(404);
+    expect((await deleted.json()).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
+
+    const missing = await app.request("/api/v1/manuscript/ch-404/text", { headers: HOST_HEADERS });
+    expect(missing.status).toBe(404);
+  });
+
+  it("无项目 → 409 NO_PROJECT_OPEN", async () => {
+    const res = await buildApp().request("/api/v1/manuscript/ch-1/text", { headers: HOST_HEADERS });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
+  });
+});
