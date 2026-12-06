@@ -128,6 +128,22 @@ describe("PUT /api/v1/cloud/config", () => {
     expect(readWebdavConfig()).toEqual({ url: "https://dav.example.com/dav", username: "u", password: PASSWORD });
   });
 
+  it("空 body = 不修改（200）；坏 JSON → 400 VALIDATION_ERROR，且不落盘", async () => {
+    await putConfig({ url: "https://dav.example.com/dav", username: "u", password: PASSWORD });
+
+    const empty = await app.request("/api/v1/cloud/config", { method: "PUT", headers: HOST_HEADERS });
+    expect(empty.status).toBe(200);
+    expect((await empty.json()).data).toEqual({ saved: true });
+    expect(readWebdavConfig()).toEqual({ url: "https://dav.example.com/dav", username: "u", password: PASSWORD });
+
+    const bad = await app.request("/api/v1/cloud/config", { method: "PUT", headers: JSON_HEADERS, body: "{" });
+    expect(bad.status).toBe(400);
+    const body = await bad.json();
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+    expect(body.error.message).toContain("请求体不是合法 JSON");
+    expect(readWebdavConfig()).toEqual({ url: "https://dav.example.com/dav", username: "u", password: PASSWORD });
+  });
+
   it("url 归一化：去尾斜杠；**三项齐空 → 回到未配置且密码一并丢弃**（oracle 卡 2 F3）", async () => {
     await putConfig({ url: "https://dav.example.com/dav/ai-editor///", username: "u", password: "SECRET-PW" });
     expect(readWebdavConfig()?.url).toBe("https://dav.example.com/dav/ai-editor");

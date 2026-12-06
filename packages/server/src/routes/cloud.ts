@@ -149,9 +149,8 @@ cloudRoutes.post("/pull", async (c) => {
 
 // PUT /api/v1/cloud/config —— 写入账号配置/设备名/自动推送开关（合并写；响应不含凭据）
 cloudRoutes.put("/config", async (c) => {
-  // 裸读 body（不加 catch）：空 body / 坏 JSON 当前落 500 INTERNAL_ERROR（已知缺陷，
-  // 见 backlog §服务端工程）；改口径需单独一卡（统一成 400 是对外行为变更，不在本轮）
-  const parsed = cloudConfigPutReqSchema.parse(await c.req.json());
+  // 空 body = {}（字段全可选 ⇒ 不改任何值，仍 200）；坏 JSON → ZodError → 400（见 src/json-body.ts）
+  const parsed = await parseJsonBody(c, cloudConfigPutReqSchema, { emptyAs: "object" });
 
   // url：空串 = 清空；非空 → 归一化（校验失败 400）
   const url = parsed.url === undefined ? undefined : parsed.url.trim() === "" ? null : normalizeWebdavUrl(parsed.url.trim());

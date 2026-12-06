@@ -3288,3 +3288,37 @@ describe("卡 7 自动推送接线", () => {
     expect(vi.mocked(mockAutoPushOnClose)).not.toHaveBeenCalled();
   });
 });
+
+// ============ POST /project/backup 的请求体口径（2026-12） ============
+
+describe("POST /project/backup 的请求体口径（空 body / 坏 JSON）", () => {
+  it("空 body 仍成功；坏 JSON → 400，且保留「备份请求体非法:」前缀（本端点不带 fields）", async () => {
+    const root = makeTmpDir();
+    setProjectRoot(root);
+    const dir = join(root, "books", "备份口径");
+    initProjectDir(dir, makeConfig("proj-bk", "备份口径"));
+    const app = buildApp();
+    const open = await app.request("/api/v1/project/open", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ path: dir }),
+    });
+    expect(open.status).toBe(200);
+
+    // 空 body 是契约内的形态（字段全可选：不带 body 也成功）
+    const empty = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
+    expect(empty.status).toBe(200);
+
+    const bad = await app.request("/api/v1/project/backup", {
+      method: "POST",
+      headers: JSON_HEADERS,
+      body: "{",
+    });
+    expect(bad.status).toBe(400);
+    const body = await bad.json();
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+    expect(body.error.message).toContain("备份请求体非法:");
+    expect(body.error.message).toContain("请求体不是合法 JSON");
+    expect(body.error.fields).toBeUndefined();
+  });
+});

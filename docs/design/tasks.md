@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T04 空 body 与坏 JSON 的区分
-- **目标**：`PUT /cloud/config` 空 body → 200 且不改任何值；JSON 语法非法 → 400 `VALIDATION_ERROR`（不再 500、不再静默成功）。同一口径覆盖全部 8 个 `emptyAs: "object"` 端点（analysis / cloud pull·push·import-book / deduction 两个 patch / deduction-drafts 两个），且 `POST /project/backup` 的「备份请求体非法:」前缀继续生效。
-- **改动范围**：`packages/server/src/json-body.ts`（空 body 与坏 JSON 分开；坏 JSON 用 `ZodError`（`path: []`）表达，保住 `parseBackupBody` 的前缀转换）、`packages/server/src/routes/cloud.ts`（改用 `parseJsonBody`）、新增 `packages/server/src/json-body.test.ts`、`packages/server/src/routes/cloud.test.ts`、`packages/server/src/routes/project.test.ts`；不改各端点的成功响应形状。
-- **依赖**：无
-- **验收**：
-  1. `json-body` 单测：`emptyAs:"object"` 空 body → `{}`；`emptyAs:"null"` 空 body → 400；坏 JSON 两种模式 → 400 `VALIDATION_ERROR`；`parseBackupBody` 仍带「备份请求体非法:」前缀。
-  2. 端点级：`PUT /cloud/config` 空 body → 200 且配置不变；坏 JSON → 400；`POST /cloud/pull` 坏 JSON → 400（原先静默 200）。
-  3. `pnpm --filter @whispering233/ai-editor-server test cloud project` 全绿。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/api/api-public.md`「空 body 与坏 JSON 是两件事」、`docs/api/100-api-cloud.md` §PUT /config。
-
 ### T05 聊天消息动作条
 - **目标**：有正文的 assistant 消息可一键复制原始 markdown（toast「已复制」）；工具行折叠头带中文状态可访问名（进行中 / 失败 / 成功）；剪贴板写入全仓只保留一份实现。
 - **改动范围**：`packages/client/src/components/chat/ChatPanel.tsx`、新增 `packages/client/src/lib/clipboard.ts`、`packages/client/src/components/debug/context-inspector.tsx` 与 `prompt-override-card.tsx`（两处内联 `navigator.clipboard` 收编）、`packages/client/src/stores/ui.ts`（toast key 注释已在文档提交同步，代码改动仅限必要处）、chat 的 SSR / 源码用例；不改 SSE 契约与会话文件。
