@@ -4,10 +4,14 @@
 // `{"author_id":"jiangnan","author_name":"江南",…}`——以工具调用收尾的轮次（练习点评 / 出题、
 // 小说侧提案类工具）会把工具输出当成「末条可见文本」。
 // 契约：`docs/api/80-api-chat.md`（会话列表 `lastMessage` = 最后一条**非工具**可见文本摘要）。
-import { describe, expect, it } from "vitest";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "./sessions.js";
-import { lastVisibleSessionText } from "./sessions.js";
+import { lastVisibleSessionText, projectSessionMessages, readProjectSession, sessionSummaryFields } from "./sessions.js";
 
 const USAGE = {
   input: 0,
@@ -97,5 +101,60 @@ describe("lastVisibleSessionText（末条可见文本，列表摘要 / 会话标
       entry("e4", assistantText("最后一句")),
     ];
     expect(lastVisibleSessionText(entries)).toBe("最后一句");
+  });
+});
+
+// ============ 活动分支口径（编辑重发 / 重新生成留下的旁支不参与历史与计数） ============
+
+describe("readProjectSession / sessionSummaryFields 的活动分支口径", () => {
+  const roots: string[] = [];
+
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+
+  /** 造一个带旁支的真实会话文件：user → 旧回答；再把叶子移回 user、追加新回答（旧回答成旁支） */
+  function branchFixture(): { root: string; sessionId: string } {
+    const root = mkdtempSync(join(tmpdir(), "ai-editor-session-branch-"));
+    roots.push(root);
+    const sessionsDir = join(root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const manager = SessionManager.create(root, sessionsDir);
+    const userId = manager.appendMessage(userMessage("旧问题"));
+    manager.appendMessage(assistantText("旧回答"));
+    manager.branch(userId);
+    manager.appendMessage(assistantText("新回答"));
+    return { root, sessionId: manager.getSessionId() };
+  }
+
+  it("branchEntries 只含活动分支；entries 仍是整份文件（计费 / 思维链定位用）", async () => {
+    const { root, sessionId } = branchFixture();
+    const opened = await readProjectSession(root, sessionId);
+    expect(opened).not.toBeNull();
+    expect(opened!.entries.filter((candidate) => candidate.type === "message")).toHaveLength(3);
+    expect(projectSessionMessages(opened!.branchEntries).map((message) => message.content)).toEqual([
+      "旧问题",
+      "新回答",
+    ]);
+  });
+
+  it("sessionSummaryFields：messageCount / lastMessage 都按活动分支（旁支不计入、不当标题）", async () => {
+    const { root, sessionId } = branchFixture();
+    expect(await sessionSummaryFields(root, "chat", sessionId)).toEqual({ lastMessage: "新回答", messageCount: 2 });
+  });
+
+  it("线性会话不变：branchEntries 与 entries 同集合同顺序", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ai-editor-session-linear-"));
+    roots.push(root);
+    const sessionsDir = join(root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const manager = SessionManager.create(root, sessionsDir);
+    manager.appendMessage(userMessage("问"));
+    manager.appendMessage(assistantText("答"));
+    const opened = await readProjectSession(root, manager.getSessionId());
+    expect(opened!.branchEntries.map((candidate) => candidate.id)).toEqual(
+      opened!.entries.map((candidate) => candidate.id),
+    );
+    expect(await sessionSummaryFields(root, "chat", manager.getSessionId())).toEqual({ lastMessage: "答", messageCount: 2 });
   });
 });

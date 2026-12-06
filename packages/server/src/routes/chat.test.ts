@@ -29,11 +29,13 @@ import {
   fauxToolCall,
   getCurrentSystemPrompt,
   InMemoryCredentialStore,
+  type AssistantMessage,
   type Model,
   type SimpleStreamOptions,
   type TranscriptContext,
+  type UserMessage,
 } from "@earendil-works/pi-ai";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import {
   createProjectRuntime,
   defaultProposalStore,
@@ -556,6 +558,52 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
       blockIndex: expect.any(Number),
       length: "先看大纲".length,
     });
+  });
+
+  it("带旁支的会话：历史只返回活动分支，列表 messageCount / lastMessage 同口径", async () => {
+    const project = openProject();
+    const env = await createFauxEnv();
+    const sessionsDir = join(project.root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const usage = {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    };
+    const userMessage = (content: string): UserMessage => ({ role: "user", content, timestamp: 1_700_000_000_000 });
+    const assistantMessage = (text: string): AssistantMessage => ({
+      role: "assistant",
+      content: [{ type: "text", text }],
+      api: "openai-completions",
+      provider: "faux",
+      model: "faux-1",
+      usage,
+      stopReason: "stop",
+      timestamp: 1_700_000_000_000,
+    });
+    // 真实 pi 会话文件：user → 旧回答；叶子移回 user 后追加新回答（旧回答成旁支、文件里仍在）
+    const manager = SessionManager.create(project.root, sessionsDir);
+    const userId = manager.appendMessage(userMessage("旧问题"));
+    manager.appendMessage(assistantMessage("旧回答"));
+    manager.branch(userId);
+    manager.appendMessage(assistantMessage("新回答"));
+    const sessionId = manager.getSessionId();
+
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const res = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    const { data } = await res.json();
+    expect(data.messages.map((m: { role: string }) => m.role)).toEqual(["user", "assistant"]);
+    expect(data.messages.map((m: { content: string }) => m.content)).toEqual(["旧问题", "新回答"]);
+
+    const list = await app.request("/api/v1/chat/sessions", { headers: HOST_HEADERS });
+    const sessions = (await list.json()).data.sessions as { id: string; messageCount: number; lastMessage: string }[];
+    const target = sessions.find((session) => session.id === sessionId);
+    expect(target?.messageCount).toBe(2);
+    expect(target?.lastMessage).toBe("新回答");
   });
 
   // 历史会话只回窗口、不重建占用（docs/design/20-context.md §2.1）：窗口取**当前激活模型**目录

@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T07 历史消息与 messageCount 走活动分支
-- **目标**：有旁支的会话里，`GET /chat/sessions/:id/messages` 只返回活动分支的消息，会话列表的 `messageCount` / `lastMessage` 与之一致；线性会话结果不变。
-- **改动范围**：`packages/agent/src/runtime/sessions.ts`、`packages/agent/src/runtime/sessions.test.ts`、`packages/server/src/routes/chat.ts`（messages 端点）、`packages/server/src/routes/chat.test.ts`；不改客户端。
-- **依赖**：无
-- **验收**：
-  1. 新增用例：用 pi `SessionManager` 写一个**带旁支**的会话文件（同一 user 消息两个回答分支、文件末条在 B 分支）→ `/messages` 只返回 B 分支；`messageCount` 与返回条数一致；既有线性会话用例全绿。
-  2. `pnpm --filter @whispering233/ai-editor-server exec vitest run src/routes/chat.test.ts`、`pnpm --filter @whispering233/ai-editor-agent test`、`pnpm typecheck` 全绿。
-- **回滚**：`git revert <sha>`；无数据迁移（会话文件格式不变）。
-- **参考**：`docs/api/80-api-chat.md`「GET /chat/sessions/:id/messages」、`docs/design/30-agent-loop.md` §4。
-
 ### T08 服务端会话分支（edit / regenerate）
 - **目标**：`POST /chat` 带 `branch` 时，活动分支最后一条 user 消息成为回退点：`edit` 用新文本、`regenerate` 用其原文重跑；旧分支留档，模型请求只看到新分支。
 - **改动范围**：`packages/shared/src/types/api.ts`（`chatSendReqSchema` + `ERROR_CODES`）、`packages/shared/src/types/api.test.ts`、`packages/server/src/routes/chat.ts`、`packages/server/src/routes/chat.test.ts`。

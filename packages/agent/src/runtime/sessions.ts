@@ -54,15 +54,24 @@ export async function findProjectSession(
 }
 
 /** 打开会话读条目；会话不存在 / 文件在发现与打开之间损坏 → null（调用方转 404，不 500） */
+export interface OpenedProjectSession {
+  info: SessionInfo;
+  /** 整份文件条目：计费（`sessionUsage`）与思维链定位用——成本不随分支消失 */
+  entries: SessionEntry[];
+  /** 活动分支路径（叶子 → 根，不含旁支；**不**做 compaction 裁剪）：历史消息与列表摘要按它投影 */
+  branchEntries: SessionEntry[];
+}
+
 export async function readProjectSession(
   projectRoot: string,
   sessionId: string,
   type: ContextSessionType = "chat",
-): Promise<{ info: SessionInfo; entries: SessionEntry[] } | null> {
+): Promise<OpenedProjectSession | null> {
   const info = await findProjectSession(projectRoot, sessionId, type);
   if (info === null) return null;
   try {
-    return { info, entries: SessionManager.open(info.path, sessionsDirOf(projectRoot, type)).getEntries() };
+    const manager = SessionManager.open(info.path, sessionsDirOf(projectRoot, type));
+    return { info, entries: manager.getEntries(), branchEntries: manager.getBranch() };
   } catch {
     return null;
   }
@@ -132,6 +141,7 @@ export function readSessionThinking(
  * 两个消费点：`GET /chat/sessions`（聊天面板）与 `GET /context/sessions`（调试页清单）。
  * 计数**不用** pi `SessionInfo.messageCount`：它把 pi 写入的 system 条目也算进去，
  * 而界面文案「N 条消息」指的是用户可见消息 ⇒ 数 `projectSessionMessages` 的长度。
+ * **按活动分支**（`branchEntries`）：旁支（编辑重发 / 重新生成留下的旧回答）不计入。
  */
 export async function sessionSummaryFields(
   projectRoot: string,
@@ -141,7 +151,7 @@ export async function sessionSummaryFields(
   const opened = await readProjectSession(projectRoot, sessionId, type);
   if (opened === null) return { lastMessage: "", messageCount: 0 };
   return {
-    lastMessage: truncate(lastVisibleSessionText(opened.entries), SESSION_LAST_MESSAGE_MAX_LEN),
-    messageCount: projectSessionMessages(opened.entries).length,
+    lastMessage: truncate(lastVisibleSessionText(opened.branchEntries), SESSION_LAST_MESSAGE_MAX_LEN),
+    messageCount: projectSessionMessages(opened.branchEntries).length,
   };
 }

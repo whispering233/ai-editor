@@ -637,7 +637,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
       isUsingSubscription: subscriptionPredicate(modelRuntime),
     });
     const contextUsage = await historyContextUsage(modelRuntime);
-    return messagesResponse(c, sessionId, projectSessionMessages(opened.entries), usage, contextUsage);
+    return messagesResponse(c, sessionId, projectSessionMessages(opened.branchEntries), usage, contextUsage);
   });
 
   // GET /api/v1/chat/sessions/:id/messages/:messageId/thinking —— 思维链全文（按块按需拉取）
