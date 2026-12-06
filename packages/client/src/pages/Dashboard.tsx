@@ -49,6 +49,7 @@ import { skeletonClass } from "@/lib/styles";
 import {
   ApiError,
   CLIENT_NETWORK_ERROR,
+  exportNovelEpubZip,
   exportNovelTxt,
   exportNovelZip,
   exportProjectZip,
@@ -429,7 +430,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
 
   // ============ 书架行能力（Sidebar 迁入） ============
 
-  /** 导出当前项目（产物 → 临时 <a> 下载）；三条产物按 kind 分派端点（纯文本带排版参数），
+  /** 导出当前项目（产物 → 临时 <a> 下载）；四条产物按 kind 分派端点（纯文本带排版参数），
    * 落盘管道与错误分流共用 */
   async function handleExportBook(name: string, kind: ExportBookKind, layout: NovelTxtLayout) {
     if (exporting) return;
@@ -440,7 +441,9 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           ? await exportNovelZip()
           : kind === "txt"
             ? await exportNovelTxt(layout)
-            : await exportProjectZip();
+            : kind === "epub"
+              ? await exportNovelEpubZip()
+              : await exportProjectZip();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

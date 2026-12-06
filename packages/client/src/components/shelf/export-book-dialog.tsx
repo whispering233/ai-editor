@@ -23,14 +23,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** 导出类型（三个产物互斥：三文件备份包 / markdown 小说文档 / 整本纯文本） */
-export type ExportBookKind = "project" | "novel" | "txt";
+/** 导出类型（四个产物互斥：三文件备份包 / markdown 小说文档 / 整本纯文本 / EPUB 电子书） */
+export type ExportBookKind = "project" | "novel" | "txt" | "epub";
 
 /** 默认选中项 = 项目压缩文件（**无损**的那条不作默认是相反的错误——有损产物必须是用户的显式选择） */
 export const DEFAULT_EXPORT_BOOK_KIND: ExportBookKind = "project";
 
 /** 单选项（顺序 = 展示顺序，首项即默认）：label + caption 文案（`{书名}` 由调用方传入）；
- * `novel` / `txt` 项只对小说工作区可见（见 `exportBookOptions`） */
+ * `novel` / `txt` / `epub` 项只对小说工作区可见（见 `exportBookOptions`） */
 export const EXPORT_BOOK_OPTIONS: readonly {
   kind: ExportBookKind;
   label: string;
@@ -51,29 +51,34 @@ export const EXPORT_BOOK_OPTIONS: readonly {
     label: "纯文本",
     caption: (name) => `${name}.txt · 整本单文件 · UTF-8 · 有损`,
   },
+  {
+    kind: "epub",
+    label: "电子书（EPUB）",
+    caption: (name) => `${name}.epub · EPUB 3 · 卷/章目录 · 有损`,
+  },
 ];
 
 /** 「纯文本」的排版勾选文案（DESIGN.md 逐字；只影响该次导出） */
 export const WEBNOVEL_LAYOUT_LABEL = "网文排版（段首缩进、段间不空行；文件名加 -网文）";
 
 /**
- * 该工作区可用的导出项：练习工作区只给 `项目压缩文件`——`小说文档` / `纯文本` 是小说语义
- * （服务端 `/project/export-novel` / `/project/export-novel-txt` 对练习工作区 400
- * `KIND_MISMATCH`，故 UI 不给这两个选项）。
+ * 该工作区可用的导出项：练习工作区只给 `项目压缩文件`——`小说文档` / `纯文本` / `电子书（EPUB）`
+ * 是小说语义（服务端三个导端点对练习工作区 400 `KIND_MISMATCH`，故 UI 不给这些选项）。
  */
 export function exportBookOptions(workspaceKind: WorkspaceKind) {
   return EXPORT_BOOK_OPTIONS.filter((option) => workspaceKind === "novel" || option.kind === "project");
 }
 
-/** 导出成功 toast（三种产物三句话；文案单一定义，调用点不手抄） */
+/** 导出成功 toast（四种产物四句话；文案单一定义，调用点不手抄） */
 export function exportBookToast(kind: ExportBookKind, name: string): string {
   if (kind === "novel") return `已导出《${name}》小说文档`;
   if (kind === "txt") return `已导出《${name}》纯文本`;
+  if (kind === "epub") return `已导出《${name}》电子书`;
   return `已导出《${name}》备份`;
 }
 
 export interface ExportBookFormBodyProps {
-  /** 书名（进标题与三处 caption） */
+  /** 书名（进标题与各处 caption） */
   name: string;
   /** 当前工作区类型（决定可选导出项：练习工作区只留「项目压缩文件」） */
   workspaceKind: WorkspaceKind;

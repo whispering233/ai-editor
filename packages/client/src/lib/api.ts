@@ -1078,6 +1078,17 @@ export function exportNovelTxt(layout: NovelTxtLayout): Promise<ExportDownloadRe
   });
 }
 
+/**
+ * 导出当前项目正文为 EPUB 3 电子书（「GET /project/export-novel-epub」：卷/章目录 + 章正文，
+ * `{书名}.epub`）。响应 = `application/epub+zip`（`ARCHIVE_CONTENT_TYPE` 已匹配），错误仍是 JSON 包裹。
+ */
+export function exportNovelEpubZip(): Promise<ExportDownloadRes> {
+  return fetchDownload("/project/export-novel-epub", {
+    accept: ARCHIVE_CONTENT_TYPE,
+    filenameFallback: "book.epub",
+  });
+}
+
 /** POST /api/v1/project/import 响应（类型同 shared projectImportResSchema，含 mode 分流字段） */
 export type ImportProjectRes = ProjectImportRes;
 

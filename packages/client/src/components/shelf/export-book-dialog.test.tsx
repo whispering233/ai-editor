@@ -114,23 +114,24 @@ describe("ExportBookFormBody（导出类型框内容体）", () => {
 });
 
 describe("exportBookOptions（按工作区 kind 收窄导出项）", () => {
-  it("小说工作区 = 三项（三文件包 + 小说文档 + 纯文本），与 EXPORT_BOOK_OPTIONS 逐项同源", () => {
+  it("小说工作区 = 四项（三文件包 + 小说文档 + 纯文本 + EPUB），与 EXPORT_BOOK_OPTIONS 逐项同源", () => {
     expect(exportBookOptions("novel")).toEqual(EXPORT_BOOK_OPTIONS);
     expect(exportBookOptions("novel").map((option) => option.kind)).toEqual([
       "project",
       "novel",
       "txt",
+      "epub",
     ]);
   });
 
-  it("练习工作区 = 只有三文件包一项（小说文档 / 纯文本是小说语义）", () => {
+  it("练习工作区 = 只有三文件包一项（小说文档 / 纯文本 / EPUB 是小说语义）", () => {
     expect(exportBookOptions("practice").map((option) => option.kind)).toEqual(["project"]);
   });
 
   it("内容体：练习工作区只渲染一个单选项，小说文档 / 纯文本的 label 与 caption 都不出现", () => {
     const practiceHtml = renderBody({ workspaceKind: "practice" });
     expect(practiceHtml).toContain(EXPORT_BOOK_OPTIONS[0].caption("青云记"));
-    for (const kind of ["novel", "txt"] as const) {
+    for (const kind of ["novel", "txt", "epub"] as const) {
       const option = EXPORT_BOOK_OPTIONS.find((item) => item.kind === kind)!;
       expect(practiceHtml).not.toContain(option.label);
       expect(practiceHtml).not.toContain(option.caption("青云记"));
@@ -142,10 +143,11 @@ describe("exportBookOptions（按工作区 kind 收窄导出项）", () => {
   });
 });
 
-describe("exportBookToast（三种产物三句话）", () => {
-  it("项目压缩文件 → 「备份」；小说文档 → 「小说文档」；纯文本 → 「纯文本」", () => {
+describe("exportBookToast（四种产物四句话）", () => {
+  it("项目压缩文件 → 「备份」；小说文档 → 「小说文档」；纯文本 → 「纯文本」；EPUB → 「电子书」", () => {
     expect(exportBookToast("project", "青云记")).toBe("已导出《青云记》备份");
     expect(exportBookToast("novel", "青云记")).toBe("已导出《青云记》小说文档");
     expect(exportBookToast("txt", "青云记")).toBe("已导出《青云记》纯文本");
+    expect(exportBookToast("epub", "青云记")).toBe("已导出《青云记》电子书");
   });
 });
