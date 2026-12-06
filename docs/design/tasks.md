@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T03 大纲树搜索（定位型，共享纯函数）
-
-- **目标**：千章书里按标题 / 摘要找到卷、章、场并跳到该节点（选中 + 展开祖先 + 3s 高亮），不改变树的可见性与折叠基线。
-- **改动范围**：新增 `packages/client/src/lib/outline-search.ts`（`matchOutlineNodes(nodes, query, options?)`：匹配 title + summary、大小写不敏感、跳过 `deleted`、`options.types` 收窄、返回 `{ id, type, title, path, field }`、最多 8 条）及测试；`packages/client/src/pages/Outline.tsx`（rail header 下搜索行 + 内联命中列表 + 复用 `focusOutlineNodeId`）。不改 `lib/outline-tree.ts` 的筛选语义、不改树结构编辑。
-- **依赖**：无
-- **验收**：
-  1. `outline-search.test.ts`：标题 / 摘要命中、大小写、空查询空结果、跳过软删、`types` 收窄、路径可用于展开祖先。
-  2. 浏览器实测：输入章名 → 点命中项 → 树展开祖先 + 高亮 + URL 变 `#/outline/:id`；清空搜索不移动滚动、不改折叠；筛选生效时只在筛选结果内命中并显示提示行。
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/ui/DESIGN.md` `outline-page`「rail 搜索行」、`search-input`
-
 ### T04 写作页卷章栏搜索（定位型，点选才跳）
 
 - **目标**：写作页 rail 能按卷名 / 章名找到章；逐字输入不切章，点命中项才跳。

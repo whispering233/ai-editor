@@ -48,6 +48,7 @@ import { CHILD_TYPE, TYPE_LABEL } from "../components/outline/dialogs";
 import { InlineInput } from "../components/outline/inline-input";
 import { NodeHookMarkBadge } from "../components/outline/node-hook-badge";
 import { OutlineFilterControl } from "../components/outline/outline-filter-control";
+import { OutlineSearchRow } from "../components/outline/outline-search-row";
 import { TypeChip } from "@/components/ui/tag-chip";
 import { DropIndicator } from "@/components/ui/drop-indicator";
 import { PanelHeader } from "@/components/ui/panel-header";
@@ -117,6 +118,7 @@ import { useOutlineLoader } from "../hooks/use-outline-loader";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
+import { matchOutlineNodes } from "../lib/outline-search";
 import { HIGHLIGHT_CLEAR_MS } from "../lib/ui-timing";
 
 /** 就地编辑目标（一次只编辑一个字段） */
@@ -518,6 +520,9 @@ function OutlineRail({
   const setCurrentFocus = useUiStore((s) => s.setCurrentFocus);
 
   const [error, setError] = useState<string | null>(null);
+  /** 树搜索（定位型）：组件态，不写 localStorage / 不进 URL；换书即清 */
+  const [search, setSearch] = useState("");
+  useEffect(() => setSearch(""), [config?.id]);
   // 千章书首屏：节点过多时初始只展开卷（全展开会一次挂三千行，实测 4.3s long task）。
   // 必须在**渲染期**就派生好，不能用 state + effect 事后修：那样会先把三千行挂上去再收起
   // （实测白渲染≈1.3s）。`userCollapsed = null` = 还没手动操作过，跟自动值走；
@@ -562,6 +567,8 @@ function OutlineRail({
     () => filterOutlineNodes(outline?.children ?? [], filter),
     [outline, filter],
   );
+  /** 搜索命中（筛选生效时只在筛选后的树上找——命中行必然在 DOM 里，跳转不会静默失败） */
+  const searchHits = useMemo(() => matchOutlineNodes(visibleNodes, search), [visibleNodes, search]);
 
   const noProject = config === null && !configLoading;
 
@@ -1499,6 +1506,20 @@ function OutlineRail({
             )}
           </>
         }
+      />
+
+      {/* 搜索行（定位型，2026-12）：header 下常驻、不随行区滚动。筛选生效时只在筛选后的树上匹配；
+          点命中 = 设 focusOutlineNodeId，展开祖先 + 滚动 + 高亮 + URL 收敛复用同一条链路。 */}
+      <OutlineSearchRow
+        value={search}
+        onChange={setSearch}
+        hits={searchHits}
+        filterActive={filterActive}
+        labels={labels}
+        onPick={(hit) => {
+          useUiStore.getState().setFocusOutlineNode(hit.id);
+          setSearch("");
+        }}
       />
 
       {/* 行区：自身纵向滚动（p-2 = 8px）；错误横幅挂在这里，不撑高 rail */}
