@@ -25,7 +25,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Input, Select } from "antd";
-import { OrderedListOutlined } from "@ant-design/icons";
+import { OrderedListOutlined, SearchOutlined } from "@ant-design/icons";
 import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import { PageHeader } from "@/components/ui/page-header";
@@ -58,6 +58,7 @@ import {
   applyTagSuggestion,
   collectEventTags,
   filterEventsByTag,
+  filterEventsByName,
   parseTagsInput,
   suggestTags,
 } from "../lib/timeline";
@@ -107,6 +108,8 @@ export default function Timeline() {
 
   // 标签筛选（tag 从当前列表聚合；activeTag null = 全部）
   const [activeTag, setActiveTag] = useState<string | null>(null);
+  // 按名筛选（与标签筛选 AND；空串 = 不过滤）
+  const [nameQuery, setNameQuery] = useState("");
 
   // 标签建议池（F8：已存在标签全集，供表单 tags 输入建议；列表不足满页直接聚合已拉数据，
   // 达到默认 limit 说明可能截断 → 补拉上限量；补拉失败静默降级用已拉列表聚合）
@@ -481,7 +484,12 @@ export default function Timeline() {
   // ============ 渲染 ============
 
   const tagOptions = items === null ? [] : collectEventTags(items);
-  const visible = items === null ? null : filterEventsByTag(items, activeTag);
+  const visible =
+    items === null
+      ? null
+      : filterEventsByName(filterEventsByTag(items, activeTag), nameQuery);
+  /** 两个筛选（标签 / 按名）任一命中「筛了但没结果」——列表区让位给空态 */
+  const filterEmpty = visible !== null && visible.length === 0 && (activeTag !== null || nameQuery.trim() !== "");
   const occursCount = (id: string): number =>
     occursEdgesFailed ? 0 : occursEdges.filter((r) => r.sourceId === id).length;
   const hasOccursData = !occursEdgesFailed;
@@ -504,6 +512,17 @@ export default function Timeline() {
         title="时间轴"
         controls={
           <>
+            {/* 按名筛选（最左，`search-input` 形态）：与标签筛选 AND 叠加 */}
+            <div className="w-48 shrink-0">
+              <Input
+                prefix={<SearchOutlined />}
+                allowClear
+                value={nameQuery}
+                onChange={(e) => setNameQuery(e.target.value)}
+                placeholder="搜索事件…"
+                aria-label="搜索事件"
+              />
+            </div>
             {items !== null && items.length > 0 && (
               <>
                 <button
@@ -615,7 +634,7 @@ export default function Timeline() {
         {timepoints !== null &&
           items !== null &&
           visible !== null &&
-          !(activeTag !== null && visible.length === 0) && (
+          !filterEmpty && (
             <TimelineView
               timepoints={timepoints}
               events={visible}
@@ -638,14 +657,14 @@ export default function Timeline() {
             />
           )}
 
-        {/* 标签筛选无匹配（状态：「没有匹配「{tag}」的事件」） */}
-        {!loading &&
-          items !== null &&
-          items.length > 0 &&
-          visible !== null &&
-          visible.length === 0 && (
-            <EmptyState padding="sm">没有匹配「{activeTag}」的事件</EmptyState>
-          )}
+        {/* 筛选无匹配（标签 / 按名任一） */}
+        {!loading && items !== null && items.length > 0 && visible !== null && filterEmpty && (
+          <EmptyState padding="sm">
+            {nameQuery.trim() !== ""
+              ? `没有匹配「${nameQuery.trim()}」的事件`
+              : `没有匹配「${activeTag}」的事件`}
+          </EmptyState>
+        )}
       </div>
 
       {/* 新建时间点对话框（G2：name = 时间标签文本 → POST /entity/timepoint） */}

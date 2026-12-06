@@ -17,6 +17,7 @@ import {
   eventOrderIntoGroup,
   eventTagsOf,
   filterEventsByTag,
+  filterEventsByName,
   parseTagsInput,
   suggestTags,
   tagsToInput,
@@ -232,6 +233,36 @@ describe("filterEventsByTag（标签筛选）", () => {
 
   it("无匹配 → 空数组（「没有匹配」态）；再次点击取消由调用方传 null", () => {
     expect(filterEventsByTag(items, "不存在")).toEqual([]);
+  });
+});
+
+describe("filterEventsByName（按名筛选）", () => {
+  const named = (id: string, name: string, tags?: string[]): EntitySummary => ({
+    ...eventOf(id, tags),
+    name,
+  });
+
+  it("空查询 / 纯空白 → 原列表", () => {
+    const items = [named("a", "雨夜相遇"), named("b", "旧信")];
+    expect(filterEventsByName(items, "")).toHaveLength(2);
+    expect(filterEventsByName(items, "   ")).toHaveLength(2);
+  });
+
+  it("子串 + 大小写不敏感", () => {
+    const items = [named("a", "Rain Night"), named("b", "旧信")];
+    expect(filterEventsByName(items, "rain").map((i) => i.id)).toEqual(["a"]);
+    expect(filterEventsByName(items, "旧").map((i) => i.id)).toEqual(["b"]);
+  });
+
+  it("与标签筛选 AND 叠加（先标签后名）", () => {
+    const items = [named("a", "雨夜相遇", ["主线"]), named("b", "雨夜告别", ["支线"])];
+    expect(filterEventsByName(filterEventsByTag(items, "主线"), "雨夜").map((i) => i.id)).toEqual([
+      "a",
+    ]);
+  });
+
+  it("无匹配 → 空数组（「没有匹配」态）", () => {
+    expect(filterEventsByName([named("a", "雨夜相遇")], "不存在")).toEqual([]);
   });
 });
 

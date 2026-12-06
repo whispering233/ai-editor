@@ -309,3 +309,14 @@ export function buildEventDetailPatch(
   if (Object.keys(changed).length > 0) patch.data = changed;
   return patch.name === undefined && patch.data === undefined ? null : patch;
 }
+
+/**
+ * 按事件名过滤（trim + 大小写不敏感；空查询 = 不过滤）。
+ * 与 `filterEventsByTag` 组合即 AND：页面先标签后名，两者都生效。
+ * **不含时间点分组标题**（分组名是渲染层的组标题，不是事件的字段；搜时间点走左侧 rail 的时间点详情）。
+ */
+export function filterEventsByName(items: EntitySummary[], query: string): EntitySummary[] {
+  const q = query.trim().toLowerCase();
+  if (q === "") return items;
+  return items.filter((item) => item.name.toLowerCase().includes(q));
+}
