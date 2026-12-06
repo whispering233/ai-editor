@@ -83,6 +83,7 @@ export const ERROR_CODES = [
   "SESSION_NOT_FOUND", // 404 会话不存在（消息/思维链/删除端点：id 经磁盘发现未命中）
   "SESSION_BUSY", // 409 删除会话时该会话有在途 SSE 流（拒删）
   "CHAT_BUSY", // 409 当前项目已有在途 chat 流（单项目单流约束，docs/api/80-api-chat.md）
+  "BRANCH_TARGET_MISSING", // 400 编辑重发 / 重新生成时活动分支没有 user 消息可回退（空会话 / 只有系统消息）
   "THINKING_NOT_FOUND", // 404 思维链全文端点：blockIndex 越界或该块非 thinking
   "DOCUMENT_STALE", // 409 保存章正文时版本戳不一致（另一标签页/窗口已写入；参考资料正文无版本戳、不在本码覆盖范围）；**仅当请求携带 base_updated_at 时校验**，省略 = 覆盖保存（拒绝隐式丢失他人写入）
   "SNAPSHOT_NOT_FOUND", // 404 章级历史快照不存在（restore 指定的 snapshot_id / 单份读取的 seq 未命中该章的快照）
@@ -1171,6 +1172,12 @@ export const chatSendReqSchema = z
   .object({
     message: z.string(),
     session_id: z.string().optional(), // 不传则创建新会话
+    /**
+     * 编辑重发 / 重新生成（`docs/api/80-api-chat.md`、`docs/design/30-agent-loop.md` §5）：
+     * 把活动分支回退到**最后一条 user 消息之前**再重跑——`edit` 用 message 替换它，`regenerate` 用它的原文重跑。
+     * 旧分支留档不删；仅对已有会话有效，且与 `context` 互斥（不重新注入聚焦段）。
+     */
+    branch: z.enum(["edit", "regenerate"]).optional(),
     context: z
       .object({
         focus_entity_type: entityTypeSchema.optional(),
@@ -1205,7 +1212,19 @@ export const chatSendReqSchema = z
       })
       .optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.branch === undefined) return;
+    if (value.session_id === undefined) {
+      ctx.addIssue({ code: "custom", path: ["session_id"], message: "branch 需要 session_id（新会话没有可回退的消息）" });
+    }
+    if (value.context !== undefined) {
+      ctx.addIssue({ code: "custom", path: ["context"], message: "branch 与 context 互斥（编辑历史消息不重新注入聚焦段）" });
+    }
+    if (value.branch === "edit" && value.message.trim() === "") {
+      ctx.addIssue({ code: "custom", path: ["message"], message: "branch=edit 的 message 不能为空" });
+    }
+  });
 
 // GET /api/v1/chat/sessions（按最后活动时间倒序，仅当前项目会话）
 export const chatSessionSummarySchema = z.object({

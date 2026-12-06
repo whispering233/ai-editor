@@ -32,6 +32,7 @@ import {
   type AssistantMessage,
   type Model,
   type SimpleStreamOptions,
+  type SystemMessage,
   type TranscriptContext,
   type UserMessage,
 } from "@earendil-works/pi-ai";
@@ -40,6 +41,7 @@ import {
   createProjectRuntime,
   defaultProposalStore,
   openProjectSessionManager,
+  readProjectSession,
   projectDeductionSessionsDir,
   SPEED_MIN_DURATION_MS,
   type Proposal,
@@ -1180,6 +1182,142 @@ describe("POST /chat SSE 事件集与过滤", () => {
     const texts = secondRequest.messages.map((m) => JSON.stringify(m.content)).join("\n");
     expect(texts).toContain("第一问");
     expect(texts).toContain("第二问");
+  });
+
+  it("branch=edit：回退到最后一轮 user 之前重跑；旧回答留档但不再进上下文 / 历史", async () => {
+    const project = openProject();
+    const env = await createFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("旧回答")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const first = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "旧问题" })));
+    const sessionId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
+
+    appendScripted(env, [() => fauxAssistantMessage("新回答")]);
+    const second = await readSseFrames(
+      await app.request("/api/v1/chat", postChat({ message: "新问题", session_id: sessionId, branch: "edit" })),
+    );
+    expect((second.find((f) => f.event === "session")!.data as { session_id: string }).session_id).toBe(sessionId);
+
+    // 模型只看到新分支：旧问题 / 旧回答都不在上下文里
+    const texts = env.requests[1]!.messages.map((m) => JSON.stringify(m.content)).join("\n");
+    expect(texts).toContain("新问题");
+    expect(texts).not.toContain("旧问题");
+    expect(texts).not.toContain("旧回答");
+
+    // 历史 = 新分支（T07 口径）
+    const history = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
+    const { data } = await history.json();
+    expect(data.messages.map((m: { content: string }) => m.content)).toEqual(["新问题", "新回答"]);
+
+    // 旧分支留档：文件里仍是两轮对话（不重写、不删除）
+    const opened = await readProjectSession(project.root, sessionId);
+    const roles = (opened?.entries ?? []).flatMap((entry) =>
+      entry.type === "message" ? [(entry.message as { role?: string }).role] : [],
+    );
+    expect(roles.filter((role) => role === "user" || role === "assistant")).toHaveLength(4);
+  });
+
+  it("branch=regenerate：用最后一条 user 原文重跑，同一问题只出现一次", async () => {
+    openProject();
+    const env = await createFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("第一版")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const first = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "同一问题" })));
+    const sessionId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
+
+    appendScripted(env, [() => fauxAssistantMessage("第二版")]);
+    await readSseFrames(
+      await app.request("/api/v1/chat", postChat({ message: "", session_id: sessionId, branch: "regenerate" })),
+    );
+
+    const texts = env.requests[1]!.messages.map((m) => JSON.stringify(m.content)).join("\n");
+    expect(texts.match(/同一问题/g)).toHaveLength(1);
+    expect(texts).not.toContain("第一版");
+
+    const history = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
+    const { data } = await history.json();
+    expect(data.messages.map((m: { content: string }) => m.content)).toEqual(["同一问题", "第二版"]);
+  });
+
+  it("上一轮 assistant 未落盘（叶子就是 user 消息）→ 重跑不产生重复 user", async () => {
+    const project = openProject();
+    const sessionsDir = join(project.root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const systemMessage = (text: string): SystemMessage => ({
+      role: "system",
+      content: [{ type: "text", text }],
+      timestamp: 1_700_000_000_000,
+    });
+    const userMessage = (content: string): UserMessage => ({ role: "user", content, timestamp: 1_700_000_000_000 });
+    // 首条 system entry + 一条 user entry，**没有 assistant**：叶子就是那条 user 消息（navigateTree 目标本身）
+    const manager = SessionManager.create(project.root, sessionsDir);
+    manager.appendMessage(systemMessage("sys"));
+    manager.appendMessage(userMessage("唯一问题"));
+    const sessionId = manager.getSessionId();
+
+    const env = await createFauxEnv();
+    appendScripted(env, [() => fauxAssistantMessage("重跑回答")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const frames = await readSseFrames(
+      await app.request("/api/v1/chat", postChat({ message: "", session_id: sessionId, branch: "regenerate" })),
+    );
+    expect(frames.some((frame) => frame.event === "agent_end")).toBe(true);
+
+    const texts = env.requests[0]!.messages.map((m) => JSON.stringify(m.content)).join("\n");
+    expect(texts.match(/唯一问题/g)).toHaveLength(1);
+
+    const history = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
+    const { data } = await history.json();
+    expect(data.messages.map((m: { content: string }) => m.content)).toEqual(["唯一问题", "重跑回答"]);
+  });
+
+  it("branch 校验：缺 session_id / 空会话 / 与 context 互斥 → 400", async () => {
+    const project = openProject();
+    const env = await createFauxEnv();
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const noSession = await app.request("/api/v1/chat", postChat({ message: "x", branch: "edit" }));
+    expect(noSession.status).toBe(400);
+    expect((await noSession.json()).error.code).toBe("VALIDATION_ERROR");
+
+    // 只有 assistant 条目的会话（文件确实落盘，但没有 user 消息可回退）
+    const sessionsDir = join(project.root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const manager = SessionManager.create(project.root, sessionsDir);
+    manager.appendMessage({
+      role: "assistant",
+      content: [{ type: "text", text: "没有提问的回答" }],
+      api: "openai-completions",
+      provider: "faux",
+      model: "faux-1",
+      usage: {
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        totalTokens: 0,
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+      },
+      stopReason: "stop",
+      timestamp: 1_700_000_000_000,
+    } satisfies AssistantMessage);
+    const emptySessionId = manager.getSessionId();
+    const missing = await app.request(
+      "/api/v1/chat",
+      postChat({ message: "", session_id: emptySessionId, branch: "regenerate" }),
+    );
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).error.code).toBe("BRANCH_TARGET_MISSING");
+
+    scripted(env, [() => fauxAssistantMessage("答")]);
+    const first = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "问" })));
+    const sessionId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
+    const both = await app.request(
+      "/api/v1/chat",
+      postChat({ message: "改", session_id: sessionId, branch: "edit", context: { focus_node_id: "ch-1" } }),
+    );
+    expect(both.status).toBe(400);
+    expect((await both.json()).error.code).toBe("VALIDATION_ERROR");
   });
 
   it("断开取消：provider signal 被 abort + 未确认提案作废 + 在途登记释放", async () => {

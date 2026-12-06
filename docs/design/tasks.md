@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T08 服务端会话分支（edit / regenerate）
-- **目标**：`POST /chat` 带 `branch` 时，活动分支最后一条 user 消息成为回退点：`edit` 用新文本、`regenerate` 用其原文重跑；旧分支留档，模型请求只看到新分支。
-- **改动范围**：`packages/shared/src/types/api.ts`（`chatSendReqSchema` + `ERROR_CODES`）、`packages/shared/src/types/api.test.ts`、`packages/server/src/routes/chat.ts`、`packages/server/src/routes/chat.test.ts`。
-- **依赖**：T07
-- **验收**：
-  1. faux runtime 用例：`edit` 后第二次请求的 `TranscriptContext` 只含新 user 文本（旧问题 / 旧回答不出现），会话文件里旧 assistant 条目仍在且条目数增加；`regenerate` 只出现一份同样的 user 文本；「叶子已是目标」（assistant 未落盘）的中止轮不产生重复 user；缺 `session_id` → 400 `VALIDATION_ERROR`，空会话 → 400 `BRANCH_TARGET_MISSING`，`branch` + `context` → 400 `VALIDATION_ERROR`，在途 → 409 `CHAT_BUSY`。
-  2. `ERROR_CODES` 含 `BRANCH_TARGET_MISSING`（shared 测试断言）；`pnpm --filter @whispering233/ai-editor-server exec vitest run src/routes/chat.test.ts` 与 `pnpm typecheck` 全绿。
-- **回滚**：`git revert <sha>`；无数据库迁移。
-- **参考**：`docs/api/80-api-chat.md`「POST /api/v1/chat」、`docs/design/30-agent-loop.md` §5、`docs/api/error-code.md`。
-
 ### T09 重新生成（客户端）
 - **目标**：最后一条 assistant 消息（含正文为空的中止轮）出现「重新生成」，点击后视图丢弃该条并原地重跑，新回答照常流式回填；HTTP 失败回滚到发送前快照。
 - **改动范围**：`packages/client/src/stores/chat.ts`、`packages/client/src/components/chat/ChatPanel.tsx`、`packages/client/src/stores/chat.test.ts`、`packages/client/src/components/chat/chat-panel.test.tsx`。

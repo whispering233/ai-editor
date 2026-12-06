@@ -343,6 +343,39 @@ function acquireRuntimeFor(
  * 流程：项目/请求校验（JSON 错误，不开流）→ 会话解析（磁盘发现或新建）→ 运行时装配 + 凭据预检
  * → 开流：首帧 session + 事件投影帧 + 心跳 → `session.prompt()` → 收尾（取消则作废提案）。
  */
+/**
+ * 编辑重发 / 重新生成：把活动分支回退到最后一轮 user 消息之前，返回本轮要发送的文本。
+ *
+ * **目标由服务端从活动分支自己取**：客户端流式期的消息 id 是 `local-*`，不可定位；旧分支留档不删
+ *（pi 会话树 append-only）。语义与两处实现约束见 `docs/design/30-agent-loop.md` §5。
+ */
+async function resolveBranchPromptText(
+  runtime: ProjectRuntime,
+  branch: "edit" | "regenerate",
+  message: string,
+): Promise<string> {
+  const manager = runtime.session.sessionManager;
+  const target = [...manager.getBranch()]
+    .reverse()
+    .find((entry) => entry.type === "message" && (entry.message as { role?: unknown }).role === "user");
+  if (target === undefined) {
+    throw new HttpError(400, "BRANCH_TARGET_MISSING", "会话里没有可回退的用户消息");
+  }
+  // 「叶子已是目标」（上一轮 assistant 未落盘）：navigateTree 早退不动叶子，直接把新消息挂成它的子节点
+  // 会让同一个问题在活动分支出现两次 ⇒ 改以其父节点为分支点。
+  const branchFrom = manager.getLeafId() === target.id ? target.parentId : target.id;
+  if (branchFrom === null) {
+    throw new HttpError(400, "BRANCH_TARGET_MISSING", "会话里没有可回退的用户消息");
+  }
+  await runtime.session.navigateTree(branchFrom);
+  const original = projectSessionMessages([target])[0]?.content ?? "";
+  const text = branch === "edit" ? message : original;
+  if (text.trim() === "") {
+    throw new HttpError(400, "BRANCH_TARGET_MISSING", "该用户消息没有可重跑的文本");
+  }
+  return text;
+}
+
 export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promise<Response> {
   return async (c) => {
     const project = requireCurrentProject();
@@ -438,15 +471,19 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
       // 聚焦上下文注入为本轮用户消息的一部分（system 提示词只有内核提示词 + 项目 AGENTS.md 两层）
       // 行内补全：本轮消息**就是注入段本身**（`message` 不参与）；章不存在 / 已软删在开流前就 404
       const focusText = completion === undefined ? buildFocusText(project, context) : undefined;
+      // 编辑重发 / 重新生成：先把活动分支回退到最后一轮 user 消息之前，再按普通一轮 prompt
+      //（聚焦段随原文存在会话里；schema 已禁 branch + context，不会二次注入）
       const promptText =
-        completion !== undefined
-          ? buildCompletionInjection(project, {
-              chapterId: completion.chapter_id,
-              beforeCursor: completion.before_cursor,
-            })
-          : focusText === undefined
-            ? message
-            : `${FOCUS_TITLE}\n${focusText}\n\n${message}`;
+        data.branch !== undefined
+          ? await resolveBranchPromptText(runtime, data.branch, message)
+          : completion !== undefined
+            ? buildCompletionInjection(project, {
+                chapterId: completion.chapter_id,
+                beforeCursor: completion.before_cursor,
+              })
+            : focusText === undefined
+              ? message
+              : `${FOCUS_TITLE}\n${focusText}\n\n${message}`;
       // 补全的止损守卫：累计模型输出，越过「不跨段 / 字面上限」即中止生成（省 token，不是省显示）
       const completionGuard = completion === undefined ? null : new CompletionStopGuard();
       const logEvent = createChatDebugLogger(runtime);
