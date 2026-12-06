@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 浏览器形态关窗 / 刷新提示未落盘改动
-
-- **目标**：浏览器形态下有未落盘改动时，刷新 / 关标签页被浏览器原生提示拦一次；桌面形态行为不变（仍走 flush 握手）；无改动时不打扰。
-- **改动范围**：新增 `packages/client/src/lib/unsaved-changes.ts`（多来源登记 + `hasUnsavedChanges()` + 仅浏览器形态挂 `beforeunload`，source 键避免多处互相覆盖）及其测试；`packages/client/src/hooks/use-leave-guard.ts` 在 dirty 变化时同步 `setUnsavedChanges("guard", dirty)`；`packages/client/src/components/manuscript/chapter-editor.tsx` 按 `saveState ∈ {pending, saving}` 上报（四态单源 = `components/ui/save-status.tsx`）。不改桌面主进程 / preload / flush 通道；练习稿与自由练习不在本批（已登记 `backlog.md`）。
-- **依赖**：无
-- **验收**：
-  1. `unsaved-changes.test.ts`：多源任一脏即真、全干净为假、源撤销后回落；源码断言「`beforeunload` 只在 `desktopBridge() === null` 时注册」。
-  2. 浏览器实测（`pnpm -r build` 后整页重载）：写作页输入后直接刷新 → 出现原生离开提示；等自动保存落盘后再刷新 → 不提示；桌面形态不出现该提示。
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/ui/DESIGN.md` `settings-leave-guard`（关窗 / 刷新分形态）；`docs/design/50-desktop.md` §1.1
-
 ### T03 大纲树搜索（定位型，共享纯函数）
 
 - **目标**：千章书里按标题 / 摘要找到卷、章、场并跳到该节点（选中 + 展开祖先 + 3s 高亮），不改变树的可见性与折叠基线。

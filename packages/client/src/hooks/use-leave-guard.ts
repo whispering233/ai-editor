@@ -7,6 +7,7 @@
 // 三件事同一个文件：都在描述「谁登记 dirty、离开时问谁」，拆开只会让上下文与 hook 分居两处。
 import { createContext, useContext, useEffect, useRef } from "react";
 import { setLeaveGuard } from "../lib/leave-guard";
+import { setUnsavedChanges } from "../lib/unsaved-changes";
 
 /** 草稿源报到：`token` 区分来源（同一源重复报到按最后一次为准），`dirty = false` 即取消 */
 export type DirtyReporter = (token: symbol, dirty: boolean) => void;
@@ -24,6 +25,13 @@ export function useLeaveGuard(dirty: boolean, confirm: () => Promise<boolean>): 
     setLeaveGuard(() => confirmRef.current());
     return () => setLeaveGuard(null);
   }, [dirty]);
+
+  // 浏览器形态的关窗 / 刷新提示（`lib/unsaved-changes.ts`）与离开守卫同源：dirty 即未落盘。
+  // 报到与卸载分两条 effect：合并会在 dirty 变化时先报 false 再报 true，白抖一次聚合态。
+  useEffect(() => {
+    setUnsavedChanges("guard", dirty);
+  }, [dirty]);
+  useEffect(() => () => setUnsavedChanges("guard", false), []);
 }
 
 /** 草稿源报到自己的 dirty（各组件用它已有的 dirty 判定，不另写一套） */

@@ -41,6 +41,7 @@ import {
 } from "@ant-design/icons";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { SaveStatus, type SaveState } from "@/components/ui/save-status";
+import { setUnsavedChanges } from "@/lib/unsaved-changes";
 import {
   DocumentEditor,
   type DocumentEditorApi,
@@ -148,6 +149,13 @@ export function ChapterEditor({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   /** 保存态（四态单源 = components/ui/save-status）：`pending` = 有输入未落盘（自动保存防抖期间） */
   const [saveState, setSaveState] = useState<SaveState>("idle");
+  // 浏览器形态的关窗 / 刷新提示（`lib/unsaved-changes.ts`）：防抖中与提交中都算未落盘。
+  // 章正文不在 `useUnsavedGuard` 的注册者里（它有自动保存与自己的冲突框），必须单独上报。
+  const unsavedForUnload = saveState === "pending" || saveState === "saving";
+  useEffect(() => {
+    setUnsavedChanges("chapter", unsavedForUnload);
+  }, [unsavedForUnload]);
+  useEffect(() => () => setUnsavedChanges("chapter", false), []);
   /** 最近一次保存**完成**的本地时刻（卡 13.6）：瞬态，不持久化；null = 本页尚未保存过（无时间戳） */
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
