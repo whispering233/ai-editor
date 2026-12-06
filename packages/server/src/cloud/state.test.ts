@@ -94,12 +94,16 @@ describe("云端配置读取（宽松语义）", () => {
 });
 
 describe("云端配置写入（合并写 + 0600）", () => {
-  it("创建即 0600，且**重写后仍是 0600**（原子写临时文件按 0600 创建，rename 保持模式）", () => {
-    writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "pw" });
-    expect(statSync(configPath()).mode & 0o777).toBe(0o600);
-    writeCloudConfig({ autoPush: true });
-    expect(statSync(configPath()).mode & 0o777).toBe(0o600);
-  });
+  // NTFS 不映射 POSIX 权限位：Windows 上 `statSync().mode & 0o777` 恒为 0666，这条断言只能在 POSIX 上验
+  it.skipIf(process.platform === "win32")(
+    "创建即 0600，且**重写后仍是 0600**（原子写临时文件按 0600 创建，rename 保持模式）",
+    () => {
+      writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "pw" });
+      expect(statSync(configPath()).mode & 0o777).toBe(0o600);
+      writeCloudConfig({ autoPush: true });
+      expect(statSync(configPath()).mode & 0o777).toBe(0o600);
+    },
+  );
 
   it("写入后三项齐备 → 已配置；响应对象只含配置项（password 属调用方零回传）", () => {
     writeCloudConfig({ url: "https://dav.example.com/dav/", username: "u", password: "pw" });

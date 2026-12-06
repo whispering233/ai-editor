@@ -124,7 +124,10 @@ describe("PUT /api/v1/cloud/config", () => {
     const text = await res.text();
     expect(JSON.parse(text).data).toEqual({ saved: true });
     expect(text).not.toContain(PASSWORD);
-    expect(statSync(join(root, ".ai-editor", "cloud.json")).mode & 0o777).toBe(0o600);
+    // NTFS 不映射 POSIX 权限位（`mode & 0o777` 恒为 0666）：权限断言只在 POSIX 上有意义
+    if (process.platform !== "win32") {
+      expect(statSync(join(root, ".ai-editor", "cloud.json")).mode & 0o777).toBe(0o600);
+    }
     expect(readWebdavConfig()).toEqual({ url: "https://dav.example.com/dav", username: "u", password: PASSWORD });
   });
 
