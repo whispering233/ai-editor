@@ -23,6 +23,7 @@
 | `PROPOSAL_PROJECT_MISMATCH` | 409 | 409 提案所属项目 ≠ 当前项目 |
 | `SESSION_NOT_FOUND` | 404 | 404 会话不存在（消息/思维链/删除端点：id 经磁盘发现解析未命中，或会话文件已被删除） |
 | `SESSION_BUSY` | 409 | 409 删除会话时该会话有在途 SSE 流（拒绝删除） |
+| `BRANCH_TARGET_MISSING` | 400 | 400 编辑重发 / 重新生成时活动分支没有 user 消息可回退（空会话 / 只有系统消息） |
 | `THINKING_NOT_FOUND` | 404 | 404 思维链全文端点：blockIndex 越界或该块非 thinking |
 | `CHAT_BUSY` | 409 | 409 当前项目已有在途 chat 流（单项目单流约束） |
 | `SCHEMA_VERSION_MISMATCH` | 409 | 409 导入 zip 的 data.db user_version 与当前程序版本不匹配（拒绝导入，不静默重建） |

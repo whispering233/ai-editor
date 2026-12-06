@@ -51,6 +51,18 @@
 
 - **重建**：续聊由 pi `SessionManager` 载入会话文件（首条 system 消息 entry = 提示词与工具声明快照、压缩 entry、model/thinking 变更 entry）重建上下文；坏行跳过、不猜不修，读到的前缀即有效历史。
 - **会话归属**：会话文件在项目目录 `sessions/` 内，归属由目录表达，不依赖 data.db（改名/移动目录天然携带；但它是**纯本地目录**——不进备份/导出/云端，不跨机器搬运）。
+- **历史读取 = 活动分支**：`GET /chat/sessions/:id/messages` 与列表的 `messageCount` / `lastMessage` 一律按**活动分支**投影（`SessionManager.buildContextEntries()`：当前叶子上溯 + compaction 裁剪），**不是**整份文件条目；否则编辑重发 / 重新生成留下的旁支会在刷新、切走再切回后「复活」。pi 重新打开会话文件时叶子 = 文件末条 = 最新分支的尾，故重载天然落在新分支上。`sessionUsage` 仍按**全文件**累计（成本是真实计费，不随分支消失）。
 - **启动一致性校验**：打开项目时比对 outline.json 节点软删标记与 data.db 中 relation/delta 软删状态，**以大纲节点软删为准**补标 DB 侧缺失的 `deleted_at`（单向不变式：节点软删 ⇒ 关联记录必软删）并写日志；反向推断受实体侧级联干扰不可靠，不在补标范围。
 
 **为什么**：两存储无法事务性回滚，故不承诺回滚，改为固定写序 + 一致性校验兜底。
+
+## 5. 编辑重发与重新生成（2026-12）
+
+- **语义**：只作用于活动分支**最后一条 user 消息**——`edit` 用新文本替换它，`regenerate` 用它的原文重跑；两者都从该条**之前**重新开始，旧 user 消息与旧回答成为旁支。UI 入口见 `docs/ui/DESIGN.md` `chat-message-actions`。
+- **机制唯一实现**：pi `AgentSession.navigateTree(最后一条 user entry id)`（叶子 → 其父节点，user 消息「放回编辑器」）+ `prompt(edit ? 新文本 : 原文本)`。**禁止**物理截断 / 重写会话 JSONL（树是 append-only，旧分支要留档）；**禁止**用客户端消息 id 定位——流式期的消息是 `local-*` 临时 id，唯一可靠的目标由服务端从活动分支自己取。
+- **「叶子已是目标」的 no-op 不能忽略**：上一轮在 assistant 落盘前中止时，叶子就是最后一条 user entry，`navigateTree` 早退既不移动叶子也不给 `editorText`，直接 `prompt` 会把新 user 消息挂成旧 user 消息的**子节点**（同一问题在活动分支出现两次）。实现必须先判 `getLeafId() === 目标 id`：改以其**父节点**为分支点（父为 null → `resetLeaf()`），原文从 `getEntry(目标)` 读。
+- **compaction 代价（有意接受）**：若最新 compaction 是目标 user 消息**之后**追加的（该轮结束后压缩），回退会把这条 compaction 移出活动分支，重跑的上下文回到压缩前规模、必要时下一轮再压缩一次。不为此重建 compaction（摘要的 `firstKeptEntryId` 指向旧分支条目，重建会制造第二份可漂移的摘要）。
+- **时机**：分支在开流前完成（失败 = 普通 JSON 400 / 404，不是 SSE 帧）；复用 `CHAT_BUSY` 单项目单流守卫。开流后 `prompt` 失败仍是 `agent_end` error：叶子已回退、客户端已截断，两侧一致，不回滚。
+- **客户端截断**：`edit` 从最后一条 user 起截断、`regenerate` 从最后一条 assistant 起截断（user 气泡保留），随后按普通发送流程起流；发送前存快照，**HTTP 错误**（400 / 404 / 409）回滚快照并报错，`agent_end` error 不回滚。
+- **聚焦段**：焦点注入是拼在 user 消息文本里的（`## 当前聚焦`），随原文存在会话里——`regenerate` 原样重跑（不重复注入）；`edit` 的服务端文本 = 编辑框全文（含聚焦段时原样保留）；`branch` 与 `context` 互斥，禁止对历史消息追加新的聚焦。
+- **不做的**：分支浏览 / 回退 / 旧分支摘要（pi `branchWithSummary`）第一版不做，见 `backlog.md`。

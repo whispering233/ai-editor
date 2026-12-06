@@ -14,6 +14,10 @@
 {
   message: string;              // 用户消息
   session_id?: string;          // 会话 ID（pi session id）；不传则新建会话
+  branch?: "edit" | "regenerate"; // 编辑重发 / 重新生成（2026-12）：把活动分支回退到**最后一条 user 消息之前**再重跑
+                                  //   edit       = 用本次 message 作为新的 user 消息（message 必填，trim 后非空）
+                                  //   regenerate = 用该条 user 消息的原文重跑（message 忽略，传空串即可）
+                                  //   仅对已有 session_id 有效（缺 session_id → 400 VALIDATION_ERROR）；与 context 互斥（编辑历史消息不重新注入聚焦段）
   context?: {
     focus_entity_type?: string;  // 当前聚焦的实体类型（注入本轮上下文）
     focus_entity_id?: string;    // 当前聚焦的实体 ID
@@ -60,12 +64,21 @@
 // 服务端流中越界即 abort（省 token），客户端按同一套规则截断显示与采纳。
 // 口径与常量见 design/90-inline-completion.md §2 / §4。
 
+// **编辑重发 / 重新生成（2026-12）**：两者都是**会话分支**，不是「再发一遍」——服务端把活动分支的叶子回退到
+// 最后一条 user 消息的父节点（pi `AgentSession.navigateTree`），随后 `prompt()` 追加新的一轮；旧 user 消息与旧回答
+// 成为旁支，**会话文件不重写、旧条目不删除**（pi 树 append-only）。视图侧由客户端截断到新起点，第一版不提供分支浏览 / 回退。
+// 分支在开流**之前**完成 ⇒ 目标不存在是普通 JSON 400，不是 SSE 帧；开流后 prompt 失败仍是 `agent_end`
+//（此时叶子已回退、客户端已截断，两侧一致）。
 // 对话历史持久化：本会话的消息写入项目目录 sessions/（格式 = pi session v3，见 docs/db/40-db-files.md）；
 // **文件在首条用户消息落盘**（pi 1.0.4 起；此前为首条 assistant 消息）⇒ 开窗未发消息不产文件；
 // 服务重启后携带同一 session_id 即可继续上次对话。
 
 // Res: 404 SESSION_NOT_FOUND —— session_id 已给出但磁盘上不存在（客户端应改为新会话重试）
 // Res: 409 CHAT_BUSY —— 当前项目已有在途 chat 流（行内补全流不占这个名额，见下文「并发约束」）
+// Res: 400 BRANCH_TARGET_MISSING —— 指定了 branch，但活动分支没有 user 消息可回退（空会话 / 只有系统消息）
+// Res: 400 VALIDATION_ERROR —— branch 与 context 同时给出、缺 session_id，或 branch="edit" 的 message 为空
+// Res: 500 INTERNAL_ERROR —— 分支执行失败（pi 会话树拒绝：在途 / 压缩中 / 目标条目消失）。目标由服务端自己从活动分支取，
+//   正常路径不会出现；客户端按普通失败提示（不是 SSE 帧）
 // Res: 400 LLM_API_KEY_MISSING —— 当前模型所属 provider 未配置凭据
 // Res: 409 NO_PROJECT_OPEN —— 无当前项目
 
@@ -190,7 +203,10 @@ id: string;                  // 会话 ID（不透明值；服务端经磁盘发
   }[];
   usage: { ... };              // 会话累计用量（形状见 §会话用量字段；与帧侧同一实现）
 }
-// 按时间升序；仅当前项目的会话；未知 id → 404 SESSION_NOT_FOUND
+// **只返回活动分支**（`SessionManager.buildContextEntries()`：从当前叶子上溯 + compaction 裁剪），
+// 不是整份文件 —— 编辑重发 / 重新生成留下的旁支（旧 user 消息 + 旧回答）不出现；顺序 = 分支上的时间升序。
+// 会话列表的 `messageCount` / `lastMessage` 同口径（见 `docs/design/30-agent-loop.md` §4）。
+// 仅当前项目的会话；未知 id → 404 SESSION_NOT_FOUND
 // 历史回看不带 speed（时序不落盘，无法重建）；`contextUsage` **只带窗口**（`tokens` / `percent` 为 `null` = 占用未知，不重建；UI 渲染 `? · 窗口`），**无模型时省略该键**（见 ../design/20-context.md §2.1）
 ```
 

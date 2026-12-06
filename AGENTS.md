@@ -42,8 +42,8 @@
 ### pi 会话侧口径
 
 - 模型请求入参是 `TranscriptContext`：提示词与工具声明在 `messages` 首条 system 消息里，**顶层 `systemPrompt` 不存在**；断言提示词用 pi-ai 的 `getCurrentSystemPrompt(messages)`。
-- 会话列表 `messageCount` 必须是可见消息数（`projectSessionMessages(entries).length`），禁用 pi `SessionInfo.messageCount`（它含首条 system 条目）；会话文件在**首条 user 消息**落盘 ⇒ `SessionManager.create()` 之后盘上暂无文件，首轮中止会留只含 user 消息的会话（历史面板照常列出，不是缺陷）。
-- 会话 id 是**不透明值**：服务端只能经「磁盘发现 + header id 映射」解析路径，禁止用客户端传入值拼接路径；旧 v1 扁平文件留盘但不读取。
+- 会话列表 `messageCount` 必须是可见消息数（`projectSessionMessages(活动分支 entries).length`），禁用 pi `SessionInfo.messageCount`（它含首条 system 条目）；会话文件在**首条 user 消息**落盘 ⇒ `SessionManager.create()` 之后盘上暂无文件，首轮中止会留只含 user 消息的会话（历史面板照常列出，不是缺陷）。
+- 会话 id 是**不透明值**：服务端只能经「磁盘发现 + header id 映射」解析路径，禁止用客户端传入值拼接路径；旧 v1 扁平文件留盘但不读取。**会话分支**：禁止物理改写会话 JSONL、禁止用客户端消息 id 定位（流式期是 `local-*`）——语义见 `docs/design/30-agent-loop.md` §5。
 - **内核提示词覆盖是书级的**：载体 = 可选项目文件 `<工作区>/prompts.json`（随包、严格镜像、进变更判定），生效链只有两层**本书覆盖 > 内置**；解析 / 归一 / 上限 / 越界键忽略的**唯一实现点 = `packages/server/src/prompts-config.ts`**，适用键集单源 = shared `PROMPT_KEYS_BY_KIND`。写入口 = `PUT /project/prompts`（无项目 409、越界键 400、在途 409，**写后释放运行时**）；**本机级 `~/.ai-editor/prompts.json` 已退役**，只作一次性导入来源（不参与装配、不可写）。恢复 / 导入 / 云拉取覆盖当前书后必须释放运行时，否则复用中的旧提示词会继续生效；这些覆盖类入口在有对话在途时直接 409（不许静默中止一轮回复）。零覆盖（归一后 `prompts` 为空）→ 删除该文件，不留空文件进包。语义见 `docs/design/20-context.md` §1.1。
 
 ### 数据库
