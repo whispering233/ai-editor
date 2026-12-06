@@ -4,7 +4,7 @@
 // 练习工具（分页下限 / 点评卡卡形 / 出题长度上限 = shared 常量）
 import { describe, expect, it } from "vitest";
 import { type TSchema } from "@earendil-works/pi-ai";
-import { MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, TOOL_PERMISSION } from "@whispering233/ai-editor-shared";
+import { MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_SUMMARY_CHARS, TOOL_PERMISSION } from "@whispering233/ai-editor-shared";
 import { validateToolArgs } from "../registry.js";
 import {
   deltaChangeSchema,
@@ -88,6 +88,14 @@ describe("提案工具 schema 约束", () => {
     expect(accepts(proposeUpdateOutlineNodeArgsSchema, { node_id: "ch-1", patches: { result_summary: atLimit } })).toBe(true);
     expect(
       accepts(proposeUpdateOutlineNodeArgsSchema, { node_id: "ch-1", patches: { result_summary: atLimit + "字" } }),
+    ).toBe(false);
+  });
+
+  it("propose_update_outline_node：summary 长度上限 = shared 常量（边界：上限通过、上限+1 拒）", () => {
+    const atLimit = "字".repeat(MAX_NODE_SUMMARY_CHARS);
+    expect(accepts(proposeUpdateOutlineNodeArgsSchema, { node_id: "ch-1", patches: { summary: atLimit } })).toBe(true);
+    expect(
+      accepts(proposeUpdateOutlineNodeArgsSchema, { node_id: "ch-1", patches: { summary: atLimit + "字" } }),
     ).toBe(false);
   });
 

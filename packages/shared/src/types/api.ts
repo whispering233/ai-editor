@@ -10,7 +10,7 @@ import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, MAX_ENTITY_LIST_LIMIT,
 import { normalizeRelationType, relationTypeSyntaxError } from "../utils/relation-type.js";
 import { NOVEL_TXT_LAYOUTS } from "../utils/novel-export.js";
 import { HOOK_STATUSES, PAYOFF_TIMING } from "../constants/hook.js";
-import { CONFLICT_LEVELS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, OUTLINE_STATUS } from "../constants/outline.js";
+import { CONFLICT_LEVELS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, OUTLINE_STATUS } from "../constants/outline.js";
 import { ANALYSIS_LIMITS } from "../constants/analysis.js";
 import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "../constants/prompt.js";
 import { MENTION_DEFAULT_CHAPTER_LIMIT, MENTION_MAX_CHAPTER_LIMIT } from "../constants/mentions.js";
@@ -906,7 +906,7 @@ export const outlineCreateReqSchema = z
     type: z.enum(["volume", "chapter", "scene"]),
     title: z.string().min(1).max(MAX_NODE_TITLE_CHARS),
     parent_id: z.string(), // volume→root；chapter→volume（章只挂卷，2026-09）；scene→必须 chapter
-    summary: z.string().optional(),
+    summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
     data: z.record(z.string(), z.unknown()).optional(), // 节点结构化信息（宽松 record，按层级 schema 精校验）
   })
   .strict();
@@ -923,7 +923,7 @@ export const outlineCreateResSchema = z.object({
 export const outlineUpdateReqSchema = z
   .object({
     title: z.string().min(1).max(MAX_NODE_TITLE_CHARS).optional(),
-    summary: z.string().optional(),
+    summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
     data: z.record(z.string(), z.unknown()).optional(), // 部分合并（按层级 schema 精校验）
   })
   .strict();

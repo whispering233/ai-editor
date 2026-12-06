@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { SCHEMA_VERSION, readOutlineFile, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { MAX_NODE_SUMMARY_CHARS } from "@whispering233/ai-editor-shared";
 import { errorHandler } from "../middleware/error.js";
 import {
   closeProject,
@@ -297,6 +298,64 @@ describe("更新/移动/路径", () => {
 
     const tree = (await (await app.request("/api/v1/outline", { headers: HOST_HEADERS })).json()).data;
     expect(tree.children[0].title).toBe("新名");
+  });
+
+  it("POST summary 超上限 → 400 VALIDATION_ERROR（fields 含 summary）；上限值成功", async () => {
+    const app = buildApp();
+    await openProject();
+    const atLimit = "字".repeat(MAX_NODE_SUMMARY_CHARS);
+    const body = (summary: string) => ({ type: "volume", title: "卷", parent_id: "root", summary });
+
+    const okRes = await app.request("/api/v1/outline", {
+      method: "POST", headers: HOST_HEADERS, body: JSON.stringify(body(atLimit)),
+    });
+    expect(okRes.status).toBe(201);
+
+    const badRes = await app.request("/api/v1/outline", {
+      method: "POST", headers: HOST_HEADERS, body: JSON.stringify(body(atLimit + "字")),
+    });
+    expect(badRes.status).toBe(400);
+    const err = await badRes.json();
+    expect(err.error.code).toBe("VALIDATION_ERROR");
+    expect(err.error.fields).toContain("summary");
+  });
+
+  it("PUT summary 超上限 → 400；历史超长摘要可读，只改标题仍 200", async () => {
+    const app = buildApp();
+    await openProject();
+    const vol = (await (await app.request("/api/v1/outline", {
+      method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
+    })).json()).data;
+    const atLimit = "字".repeat(MAX_NODE_SUMMARY_CHARS);
+
+    const okRes = await app.request(`/api/v1/outline/${vol.id}`, {
+      method: "PUT", headers: HOST_HEADERS, body: JSON.stringify({ summary: atLimit }),
+    });
+    expect(okRes.status).toBe(200);
+
+    const badRes = await app.request(`/api/v1/outline/${vol.id}`, {
+      method: "PUT", headers: HOST_HEADERS, body: JSON.stringify({ summary: atLimit + "字" }),
+    });
+    expect(badRes.status).toBe(400);
+    const err = await badRes.json();
+    expect(err.error.code).toBe("VALIDATION_ERROR");
+    expect(err.error.fields).toContain("summary");
+
+    // 历史数据：直接改盘上文件造一条超长摘要（导入 / 旧版本产物），读与局部更新都不得被打挂
+    const dir = getCurrentProject()!.root;
+    const tree = readOutlineFile(dir);
+    tree.children[0]!.summary = "旧".repeat(MAX_NODE_SUMMARY_CHARS + 100);
+    writeOutlineFile(dir, tree);
+
+    const getRes = await app.request("/api/v1/outline", { headers: HOST_HEADERS });
+    expect(getRes.status).toBe(200);
+    const getBody = await getRes.json();
+    expect(getBody.data.children[0].summary.length).toBeGreaterThan(MAX_NODE_SUMMARY_CHARS);
+
+    const titleRes = await app.request(`/api/v1/outline/${vol.id}`, {
+      method: "PUT", headers: HOST_HEADERS, body: JSON.stringify({ title: "只改标题" }),
+    });
+    expect(titleRes.status).toBe(200);
   });
 
   it("PUT 更新不存在的节点 → 404 OUTLINE_NODE_NOT_FOUND", async () => {

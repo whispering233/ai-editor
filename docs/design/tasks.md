@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T03 大纲摘要的服务端上限
-- **目标**：更新大纲节点的 `summary` 超过 200 字符返回 400（`fields` 指明 `summary`，文案可读），AI 提案同口径；历史超长摘要的读取与「只改标题」的局部更新不受影响。
-- **改动范围**：`packages/shared/src/types/api.ts`（`outlineCreateReqSchema` / `outlineUpdateReqSchema`）、`packages/tools/src/schemas/proposal.ts`（`patches.summary` 的 `maxLength`；`propose_outline_node` 无 summary，不动）、`packages/server/src/routes/*.test.ts`、`packages/tools/src/schemas/*.test.ts`；**不改** `outlineNodeSchema`（读侧）与 db 写入层。
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build` 后 `pnpm typecheck` 全绿；server 新增边界用例：201 字 → 400 且 `fields` 含 `summary`，200 字 → 成功。
-  2. `pnpm --filter @whispering233/ai-editor-server test outline` 与 `pnpm --filter @whispering233/ai-editor-tools test schemas` 全绿（含 tools 超限用例）。
-  3. 造一份 300 字 `summary` 的 `outline.json`：`GET /outline` 仍 200；只改该节点 `title` 的 `PUT` 仍 200。
-- **回滚**：`git revert <sha>`；无迁移（旧数据不改写）。
-- **参考**：`docs/api/60-api-outline.md` §POST / §PUT（`summary` 长度上限）。
-
 ### T04 空 body 与坏 JSON 的区分
 - **目标**：`PUT /cloud/config` 空 body → 200 且不改任何值；JSON 语法非法 → 400 `VALIDATION_ERROR`（不再 500、不再静默成功）。同一口径覆盖全部 8 个 `emptyAs: "object"` 端点（analysis / cloud pull·push·import-book / deduction 两个 patch / deduction-drafts 两个），且 `POST /project/backup` 的「备份请求体非法:」前缀继续生效。
 - **改动范围**：`packages/server/src/json-body.ts`（空 body 与坏 JSON 分开；坏 JSON 用 `ZodError`（`path: []`）表达，保住 `parseBackupBody` 的前缀转换）、`packages/server/src/routes/cloud.ts`（改用 `parseJsonBody`）、新增 `packages/server/src/json-body.test.ts`、`packages/server/src/routes/cloud.test.ts`、`packages/server/src/routes/project.test.ts`；不改各端点的成功响应形状。

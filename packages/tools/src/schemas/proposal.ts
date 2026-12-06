@@ -6,7 +6,7 @@
 // patches（部分更新字段）以 `minProperties: 1` 表达「拒绝空对象」（等价原 zod `.refine`）。
 
 import { Type, type Static } from "@earendil-works/pi-ai";
-import { MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
+import { MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_ENTITY_LIST_LIMIT, MAX_NODE_SUMMARY_CHARS } from "@whispering233/ai-editor-shared";
 import { entityTypeSchema } from "./entity.js";
 import { relationTypeSchema } from "./relation.js";
 import { outlineNodeTypeSchema } from "./outline.js";
@@ -149,7 +149,7 @@ export const proposeUpdateOutlineNodeArgsSchema = Type.Object(
     patches: Type.Object(
       {
         title: Type.Optional(Type.String({ minLength: 1 })),
-        summary: Type.Optional(Type.String()),
+        summary: Type.Optional(Type.String({ maxLength: MAX_NODE_SUMMARY_CHARS })),
         result_summary: Type.Optional(Type.String({ maxLength: MAX_CHAPTER_RESULT_SUMMARY_CHARS })),
       },
       { additionalProperties: false, minProperties: 1 },
