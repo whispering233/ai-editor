@@ -20,6 +20,7 @@ pnpm dev            # pnpm -r --parallel run dev
 ```
 
 - dev 态端口被占**直接报错**（不自动 +1：dev 分段 `attempts` = 严格单端口）——Vite proxy 固定指向 dev 分段起点，自动 +1 会造成 proxy 与实际监听不一致（与生产态行为不同）。
+- ⚠ **开发态的书库根 = `packages/server`**（server 以自身包目录为 cwd 启动）⇒ `pnpm dev` 的浏览器形态书架为空，而浏览器形态没有「更换书库」（桌面专属）⇒ 要看 `test-project` 用 `pnpm start:test-project`（构建后生产态启动），或拆两进程：client dev + `cd packages/server && NODE_ENV=development pnpm exec tsx watch src/index.ts <测试库>`；Vite 7 只监听 `localhost`（`http://localhost:5173`，`127.0.0.1` 打不通）。
 - Vite proxy 无需 changeOrigin（转发后 Origin/Host 端口为 5173；来源校验不校验端口，见 api-public.md）。
 - 质量门：`pnpm typecheck` / `pnpm lint`（ESLint 9 flat config + typescript-eslint）/ `pnpm test`（vitest；单包 `pnpm --filter <包> test`）。
 - ⚠ **跨包测试的 dist 陷阱（2026-09 实测踩坑）**：`server` 测试经 `@whispering233/ai-editor-tools` 的 **dist** 消费、`tools` 经 `db` 的 dist 消费——改了上游包的 `src` 而不重建，下游套件会**对着旧实现给出假绿灯**（曾导致一张卡的「锚点仅章」守卫在 tools 测试里绿、server 里实际 2 条 fixture 已废却未暴露）。**约定**：凡改动 shared/db/tools 的 `src`，跑下游测试前先 `pnpm --filter @whispering233/ai-editor-db build && pnpm --filter @whispering233/ai-editor-tools build`（或直接用 `pnpm test:packed` 级别的全量重建）。

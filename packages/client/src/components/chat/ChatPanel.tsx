@@ -3,7 +3,7 @@
 // 见 DESIGN.md §Layout），<1024px 折叠为抽屉（fixed + 遮罩，开关在 main-toolbar 右侧）
 // 结构（自上而下）：会话标题行（下拉切换同项目会话 + 新会话）→ 断连横幅 → 错误条 →
 // 消息流（user 气泡 / assistant 无气泡宋体排版 / 历史与运行态工具行同位置（一条 ThoughtChain）——
-// 消息内 思考 → 工具行 → 正文 → 历史提案卡，见 DESIGN.md `chat-message-stream` / 提案卡）→
+// 消息内 思考 → 工具行 → 正文 → 动作条（有正文时）→ 历史提案卡，见 DESIGN.md `chat-message-stream` / 动作条 / 提案卡）→
 // focus 小条 → 输入区（Enter 发送 / Shift+Enter 换行）
 // 无项目打开时整体禁用（灰显 + 「打开项目后可用」，不请求会话数据，「位置与形态」）
 // S7 数据源已接入（S8.1 联调完成）：proposals（提案卡）/ streamTools（运行态工具结果与状态）
@@ -968,7 +968,7 @@ const MARKDOWN_DONE = { hasNextChunk: false, incompleteMarkdown: "complete" } as
  * - 历史 `toolResults`（`role === "tool"` 消息成对重组，重载后才有）。
  * 运行态优先（本轮无 tool 消息，落库后 liveTools 已清空）。
  *
- * 消息内顺序 = 思考 → 工具行 → 正文 → 历史提案卡；历史卡从本消息 `propose_*` 调用重建，
+ * 消息内顺序 = 思考 → 工具行 → 正文 → 动作条（有正文时）→ 历史提案卡；历史卡从本消息 `propose_*` 调用重建，
  * `liveProposalToolCallIds` 命中的调用已由 live 组卡承载，不再重复渲染。 */
 export function MessageItem({
   message,
