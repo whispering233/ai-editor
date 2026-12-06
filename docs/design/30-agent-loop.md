@@ -51,7 +51,7 @@
 
 - **重建**：续聊由 pi `SessionManager` 载入会话文件（首条 system 消息 entry = 提示词与工具声明快照、压缩 entry、model/thinking 变更 entry）重建上下文；坏行跳过、不猜不修，读到的前缀即有效历史。
 - **会话归属**：会话文件在项目目录 `sessions/` 内，归属由目录表达，不依赖 data.db（改名/移动目录天然携带；但它是**纯本地目录**——不进备份/导出/云端，不跨机器搬运）。
-- **历史读取 = 活动分支**：`GET /chat/sessions/:id/messages` 与列表的 `messageCount` / `lastMessage` 一律按**活动分支**投影（`SessionManager.getBranch()`：当前叶子上溯，**不做 compaction 裁剪**——压缩前的消息仍留在历史里），**不是**整份文件条目；否则编辑重发 / 重新生成留下的旁支会在刷新、切走再切回后「复活」。pi 重新打开会话文件时叶子 = 文件末条 = 最新分支的尾，故重载天然落在新分支上。`sessionUsage` 仍按**全文件**累计（成本是真实计费，不随分支消失）。
+- **历史读取缺省 = 活动分支**（`?leaf=` 只读预览旁支见 §6）：`GET /chat/sessions/:id/messages` 与列表的 `messageCount` / `lastMessage` 一律按**活动分支**投影（`SessionManager.getBranch()`：当前叶子上溯，**不做 compaction 裁剪**——压缩前的消息仍留在历史里），**不是**整份文件条目；否则编辑重发 / 重新生成留下的旁支会在刷新、切走再切回后「复活」。pi 重新打开会话文件时叶子 = 文件末条 = 最新分支的尾，故重载天然落在新分支上。`sessionUsage` 仍按**全文件**累计（成本是真实计费，不随分支消失）。
 - **启动一致性校验**：打开项目时比对 outline.json 节点软删标记与 data.db 中 relation/delta 软删状态，**以大纲节点软删为准**补标 DB 侧缺失的 `deleted_at`（单向不变式：节点软删 ⇒ 关联记录必软删）并写日志；反向推断受实体侧级联干扰不可靠，不在补标范围。
 
 **为什么**：两存储无法事务性回滚，故不承诺回滚，改为固定写序 + 一致性校验兜底。
@@ -65,4 +65,16 @@
 - **时机**：分支在开流前完成（失败 = 普通 JSON 400 / 404，不是 SSE 帧）；复用 `CHAT_BUSY` 单项目单流守卫。开流后 `prompt` 失败仍是 `agent_end` error：叶子已回退、客户端已截断，两侧一致，不回滚。
 - **客户端截断**：`edit` 从最后一条 user 起截断、`regenerate` 从最后一条 assistant 起截断（user 气泡保留），随后按普通发送流程起流；发送前存快照，**HTTP 错误**（400 / 404 / 409）回滚快照并报错，`agent_end` error 不回滚。
 - **聚焦段**：焦点注入是拼在 user 消息文本里的（`## 当前聚焦`），随原文存在会话里——`regenerate` 原样重跑（不重复注入）；`edit` 的服务端文本 = 编辑框全文（含聚焦段时原样保留）；`branch` 与 `context` 互斥，禁止对历史消息追加新的聚焦。
-- **不做的**：分支浏览 / 回退 / 旧分支摘要（pi `branchWithSummary`）第一版不做，见 `backlog.md`。
+- **不做的**：分支摘要（pi `branchWithSummary`）不做；分支浏览 / 从旧分支继续见 §6。
+
+## 6. 分支浏览与从旧分支继续（2026-12）
+
+- **语义**：会话文件是 pi 的 append-only 树。编辑重发 / 重新生成 / 从旧分支继续，都会在某个父节点下新增一条 user 消息，旧 user 消息 + 旧回答整段成为旁支。**浏览是只读的；切换发生在发送时**——`POST /chat` 带 `branch_from` 时，服务端先 `navigateTree(branch_from)` 再 `prompt()`；新 user 消息落盘后，该分支才成为活动分支。
+- **为什么不「点一下就切」**：`SessionManager.branch()` 只改内存里的 leaf 指针；重新打开会话文件时 leaf = 文件末条。要让「点一下」跨重载保持，必须追加一条不可见标记（新增文件约定）或物理改写 JSONL（禁止）。因此预览是客户端状态，活动分支只在新消息落盘时改变；重载后仍落在最后一条分支。
+- **分支单位与入口**：分支单位 = 一条 user 提问及其回答子树。入口固定在 **user 气泡**（`旁支 N`，N = 其它提问版本数，不含当前）；不挂 assistant 气泡——本项目 regenerate 也会生成新 user 消息，assistant 兄弟不是稳定形态。弹层按时间升序列其它提问版本：提问首行 + 该版本最后一个可见回答的预览 + 时间。
+- **数据面**：服务端从 `entries + byId + children` 计算 `branchPoints`（只按 user 消息 id 给出其它提问版本；每条旁支的 `leafId` = 该子树**文件中最后追加的子节点**一路走到末端，另给提问 / 末条回答预览）。`branchPoints` 顺序 = 活动路径顺序（旧 → 新）；客户端只对**最后一条** branchPoint 做乐观 user id 对齐。投影是纯函数，不为预览再读一次磁盘。`leafId` 未知 / 不属于该会话 / 指向会话首条 system 条目 → 400 `BRANCH_TARGET_MISSING`。
+- **客户端身份对齐**：发送时的 user 气泡是 `local-*` 临时 id。**编辑重发 / 重新生成**后，新 user 消息是旧消息的兄弟 ⇒ 最后一条 branchPoint 就是当前气泡，客户端把它的 `messageId` 换成乐观气泡的 id（只对当前轮那一条）。**`branch_from` 的新消息挂在旧分支末端的子节点下，通常没有兄弟、不是 branchPoint**；例外 = 末端是未回答的 user 提问（`navigateTree` 回到其父节点，新消息仍成兄弟），此时按最后一条 branchPoint 的 `questionPreview` 与当前气泡内容匹配后再对齐。替换只影响展示身份，不改会话文件；历史重载后天然使用服务端 id。
+- **预览**：`GET /chat/sessions/:id/messages?leaf=` 用 `getBranch(leaf)` 投影（与历史同口径，**不做 compaction 裁剪**）；客户端替换主消息区并显示「正在查看旧分支」提示，composer 禁用；「回到当前对话」重拉活动分支。预览不写会话列表摘要（`messageCount` / `lastMessage` / `updatedAt` 仍按活动分支）；`usage` 仍是全文件累计，`contextUsage` 省略（占用百分比是活动上下文的指标）。
+- **刷新**：分支元数据只在本轮可能产生新旁支时变化——编辑重发 / 重新生成 / `branch_from`。客户端在本轮 `agent_end` 或 `stopStreaming` 后拉一次 `GET /chat/sessions/:id/branches`；普通发送不拉。生成中「旁支」置灰：预览会替换消息列表，而 SSE 仍在往活动列表打补丁。**继续后的新消息通常没有旁支入口**（它是旧分支末端的子节点），分支点在上游分歧处；这是树的真实形态，不另造“最近一次切换”标记。
+- **不做**：分支摘要（`branchWithSummary`）、compaction 重建、物理改写会话 JSONL、对历史消息追加聚焦段（`branch_from` 与 `branch` 互斥，但与 `context` 可同现——它是新消息，不是重跑旧消息；`context.deduction` / `context.completion` 恒开一次性会话，与 `branch_from` 互斥）。
+- **边界**：分支末端是未回答的提问 → 继续 = 在父节点下发一条新提问，旧提问留作旁支（与编辑重发同路径）；末端有悬空工具调用 → 预览可用，继续返回 400 `BRANCH_TARGET_MISSING`（判据 = 叶子链末条可见 assistant 的 toolCall 无配对 toolResult），不静默改分支；compaction 可能被移出活动分支（与 §5 同一代价，接受）。

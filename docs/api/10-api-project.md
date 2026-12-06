@@ -452,6 +452,35 @@ layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALID
 
 **语义**：与 `/project/export-novel` 同——只读（不做 `wal_checkpoint`、不写项目目录任何文件）；仅小说工作区；无可见章 400。**有损**：内联样式 / 颜色 / 对齐 / 媒体在 `content_text` 投影里不存在；无封面、无卷标题页（卷只在 TOC 表达）、无 `toc.ncx`（EPUB 3 nav 即可）。**产物不可再导入**。
 
+### GET /api/v1/project/export-novel-docx
+
+导出当前项目**正文**为 Word（`.docx`）投稿稿（用户侧入口与 `/project/export-novel` 并列，见 [`../ui/DESIGN.md`](../ui/DESIGN.md) §书架主页 `export-book-dialog`；包结构与排版口径见 [`../design/110-docx-export.md`](../design/110-docx-export.md)）。
+
+> **同 `/project/export`：响应为二进制 zip（`application/vnd.openxmlformats-officedocument.wordprocessingml.document`），不走 `{success, data}` 包裹**；`Content-Disposition: attachment; filename="book.docx"; filename*=UTF-8''<书名>.docx`（RFC 5987）。
+
+```typescript
+// Query: (none)
+
+// Res: 200 —— application/vnd.openxmlformats-officedocument.wordprocessingml.document
+// Body: OPC 包（条目顺序固定；见设计文档 §2）
+//   [Content_Types].xml
+//   _rels/.rels
+//   docProps/core.xml
+//   docProps/app.xml
+//   word/document.xml
+//   word/styles.xml
+//   word/footer1.xml
+//   word/_rels/document.xml.rels
+//
+// 文档：卷标题 Heading 1 / 章标题 Heading 2；每章正文按非空行切段；A4；页脚 PAGE 域。
+
+// Res: 409 NO_PROJECT_OPEN
+// Res: 400 KIND_MISMATCH —— 练习工作区（服务端 assertWorkspaceKind）
+// Res: 400 VALIDATION_ERROR —— 无可见章（不产空包）
+```
+
+**语义**：与 `/project/export-novel` 同——只读（不做 `wal_checkpoint`、不写项目目录任何文件）；仅小说工作区；无可见章 400。**有损**：内联样式 / 颜色 / 对齐 / 媒体在 `content_text` 投影里不存在；不写书名页 / 自动目录 / 页眉；正文按行切段、行首尾空白归一。**产物不可再导入**。
+
 ### POST /api/v1/project/import
 
 导入备份 zip（校验 + 原子搬入；分流：**id 匹配书架已有项目 → 覆盖恢复，不匹配 → 导入为新书**）。

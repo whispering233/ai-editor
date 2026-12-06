@@ -29,6 +29,7 @@
 | GET | `/api/v1/project/export-novel` | 项目管理 |
 | GET | `/api/v1/project/export-novel-txt` | 项目管理 |
 | GET | `/api/v1/project/export-novel-epub` | 项目管理 |
+| GET | `/api/v1/project/export-novel-docx` | 项目管理 |
 | POST | `/api/v1/project/import` | 项目管理 |
 
 ### 备份管理（[20-api-backup.md](./20-api-backup.md)）
@@ -181,6 +182,7 @@
 | POST | `/api/v1/chat` | AI 对话与提案确认（SSE） |
 | GET | `/api/v1/chat/sessions` | AI 对话与提案确认 |
 | GET | `/api/v1/chat/sessions/:id/messages` | AI 对话与提案确认 |
+| GET | `/api/v1/chat/sessions/:id/branches` | AI 对话与提案确认（分支元数据） |
 | GET | `/api/v1/chat/sessions/:id/messages/:messageId/thinking` | 思维链全文（按块按需拉取） |
 | DELETE | `/api/v1/chat/sessions/:id` | 删除会话（物理删文件；404/409） |
 | POST | `/api/v1/names/resolve` | AI 对话与提案确认 |

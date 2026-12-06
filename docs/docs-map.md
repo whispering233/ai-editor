@@ -22,6 +22,7 @@
 | `80-text-analysis.md` | 小说分析（纯本地文本统计）：文本源、分词与词表、三视图口径、常量与实测边界 |
 | `90-inline-completion.md` | 章正文行内补全：红线例外的边界、上下文口径、零工具装配、输出止损、触发与节流、评测闭环 |
 | `100-epub-export.md` | EPUB 3 导出：包结构、卷/章在 TOC 的表达、命名与有损边界 |
+| `110-docx-export.md` | Word（.docx）导出：OPC 包结构、投稿稿式排版、分页与页码 |
 | `build.md` | 运行、构建、打包、发布链路与验证命令 |
 | `config.md` | 配置载体与读写边界 |
 | `tasks.md` | 【临时】当前任务卡清单（完成后清空） |
@@ -34,7 +35,7 @@
 | `00-api-index.md` | 端点总索引（快速查找） |
 | `api-public.md` | 公共请求 / 响应约定、公共头、错误包裹 |
 | `error-code.md` | 错误码说明 |
-| `10-api-project.md` | 项目 / 工作区、导入与导出（zip / 小说文档 / 纯文本 / EPUB） |
+| `10-api-project.md` | 项目 / 工作区、导入与导出（zip / 小说文档 / 纯文本 / EPUB / Word） |
 | `20-api-backup.md` | 备份、恢复、重命名（命名格式与统计段） |
 | `30-api-entity.md` | 实体 CRUD |
 | `40-api-relation.md` | 关系管理 |

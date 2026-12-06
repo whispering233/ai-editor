@@ -820,10 +820,13 @@ components:
 **`chat-message-stream`（消息流顺序与滚动跟随，2026-09）** — 一条 assistant 消息内部的顺序 = **思维链 → 工具调用行（按调用顺序）→ 正文 → 动作条（有正文时，见 `chat-message-actions`）**；**流式期与重载后同序**（运行时不得另起一份「消息之后的工具行」列表——两份渲染会出现「答案在工具行上方」的错序与同 id 重复行）。运行态与落库后同一份数据：`tool_execution_start` 把内部形状 `{id, tool, args}` 并入流式消息的 `toolCalls`（按 id 防重），`message_end` 按 id **合并**（不是覆盖）。两种形状由 `asToolCall` 归一——**服务端投影形状** `{id, name, arguments}`（SSE `message_end` 帧与历史接口的**同一份**投影：pi 原生 toolCall 块 `{type:"toolCall",id,name,arguments}` 只去掉 `type`）与**运行态内部形状** `{id, tool, args}`；**新增工具行来源一律走这个归一入口**，否则展开态摘要拿不到 args（只显动词短语，2026-09 oracle 实测）。
 - **贴底跟随**：内容增长只在「用户当前贴底」时把滚动条带到末尾（阈值 = `STICK_BOTTOM_THRESHOLD_PX`，单一来源在 `ChatPanel.tsx`，此处不复述数字）；用户上滚即脱离跟随、停在原地读完，滚回底部自动恢复；发送新一轮 / 切换会话与历史加载时**强制恢复跟随**。**不设「回到底部」按钮**（滚到底即恢复，有意不加）。
 - **为什么不是「工具行放思维链上方」**：真实时序是 思考→工具→思考→工具→正文，倒置只把尾巴换成思维链，抖动根因（无条件贴底 + 逐次调用折/展思维链）仍在。
-**`chat-message-actions`（assistant 消息动作条，2026-12）** — 每条**有正文**的 assistant 消息在正文之后渲染一行动作（顺序 = 思维链 → 工具行 → 正文 → 动作条 → 历史提案卡）：两枚 `icon-button`（`size="small"`）：**复制正文**（`aria-label` / `title` =「复制正文」；复制的是**原始 markdown 字符串**，不是渲染后的可见文本）与 **重新生成**（见下条）。成功 `showToast("已复制", "success", "copy")`（同一 key 升级同一条）；流式期间也可复制（复制当下已有的半截正文）。**不用 x 的 `Actions.Copy`**：其内部面不可 token 化（§Known Gaps），与 `chat-source-cards` 的「存为参考资料」同款用 `icon-button` 表皮。
+**`chat-message-actions`（消息动作条：assistant 正文 / user 提问，2026-12）** — 每条**有正文**的 assistant 消息在正文之后渲染一行动作（顺序 = 思维链 → 工具行 → 正文 → 动作条 → 历史提案卡）：两枚 `icon-button`（`size="small"`）：**复制正文**（`aria-label` / `title` =「复制正文」；复制的是**原始 markdown 字符串**，不是渲染后的可见文本）与 **重新生成**（见下条）。成功 `showToast("已复制", "success", "copy")`（同一 key 升级同一条）；流式期间也可复制（复制当下已有的半截正文）。**不用 x 的 `Actions.Copy`**：其内部面不可 token 化（§Known Gaps），与 `chat-source-cards` 的「存为参考资料」同款用 `icon-button` 表皮。
 - **重新生成（2026-12）**：最后一条 assistant 消息恒有动作条（**正文为空也渲染**，中止轮 / 只有工具调用的轮次要能重生成；为空时只有「重新生成」，没有可复制的正文），多一枚「重新生成」`icon-button`（与复制同排，`!streaming && !messagesLoading` 才可点）。点击 = 丢弃该条及之后的视图并原地重跑（服务端会话分支，旧回答留档不删，见 `../design/30-agent-loop.md` §5）——**不是**「再发一遍」（那会让同一条用户消息在会话里出现两次）。
 - **编辑重发（2026-12）**：**最后一条** user 消息在非流式时于气泡下缘右侧显示「编辑」`icon-button`；点击进入 `Bubble.editable={{ editing: true }}` 就地编辑（antd X 自带确定 / 取消，**不新增弹窗**），确定 = 从该条起截断视图并用新文本重跑。user 气泡因此第一次有动作行，复用的仍是 `icon-button` 表皮，不引入第二套按钮观感。
-- **失败口径**：HTTP 错误（400 / 404 / 409）回滚到发送前快照并报错，旧回答不会凭空消失；`agent_end` error 不回滚（叶子已回退）。分支浏览 / 回退不在本形态内（`backlog.md`）。
+- **旁支浏览（2026-12）**：**每条 user 消息**（不只是最后一条）在存在其它提问版本时，气泡下缘动作行显示一枚文字型 `size="small"` `variant="text"` 按钮（`ForkOutlined` + `旁支 N`；N = 其它版本数，不含当前；`aria-label` / `title` = `查看旁支（还有 N 条提问版本）`）。点击打开 antd `Popover`（`trigger="click"`，右对齐，窄宽 + 纵向滚动），按时间升序列出其它版本：提问首行（单行截断）+ 该版本最后一个可见回答的预览（单行、`caption-text`）+ 时间；当前版本不列。**不挂 assistant 气泡**（regenerate 也生成新 user 消息，assistant 兄弟不是稳定形态）。
+- **预览旧分支（2026-12）**：选中一条旁支 → 主消息区替换为该分支的只读投影，顶部一条中性提示条（`surface-muted` 底 + hairline，**不新增色值**）：「正在查看旧分支 · 不会改变当前对话」，右侧 `[回到当前对话]`（文字按钮）+ `[从这条分支继续]`（primary）。预览态 composer 禁用；「回到当前对话」重拉活动分支；「从这条分支继续」= **保留该分支投影、解除 composer 禁用**，在输入框上方给一枚可关闭的「将从旧分支继续」chip（中性 `TypeChip` 形，不新增色值），发送时带 `branch_from`；发送成功 / `agent_start` 后 chip 清除（此时活动分支已切到该分支）；取消 chip = 重拉活动分支；切会话清除；HTTP 失败保留预览与 chip 并报错。
+- **刷新与禁用（2026-12）**：编辑重发 / 重新生成 / `branch_from` 结束后（`agent_end` 或 `stopStreaming`）刷新一次旁支；普通问答不刷新。`streaming || messagesLoading` 时旁支按钮 disabled（`title` = 本轮生成中，结束后可查看）；空正文的中止 assistant 不影响入口（入口在 user 气泡）。预览 / 回到活动分支的 messages 装载复用 store 的 `loadSeq` 竞态守卫，不另起第二套请求状态。
+- **失败口径**：HTTP 错误（400 / 404 / 409）回滚到发送前快照并报错，旧回答不会凭空消失；`agent_end` error 不回滚（叶子已回退）。预览 / 继续的失败按同一条报错路径，不静默改活动分支。
 **`tool-row`（工具调用行，2026-11）** — 一条 assistant 消息的**全部工具调用由一条 `@ant-design/x` `ThoughtChain` 承载**（`items` 顺序 = 调用顺序，链线把本轮调用串起来）：
 - **状态轴只给「进行中 / 失败」**：`loading` / `error`（x 会把该行文字染成 `colorPrimary` / `colorError`），**成功不传 `status`**——成功是常态，传 `success` 会把一整轮每行都染绿，在 40% 宽右栏里变成视觉噪音。不传 `status` 时 gutter 回落**序号**（1、2、3…），本身即「第几次调用」（`colorFillContent` 底的小圆，跟本轮调用数走）。
 - **折叠头是我们自己的 `<button aria-expanded>`**（`工具图标 + 调用了 {tool} + 箭头`），**不用 x 的 `collapsible`**：它的折叠头是 `<div onClick>`，无 `role`/`tabIndex`/`aria-expanded`（键盘不可操作）。因此展开态由消息组件持有（`openKeys`）+ 条件 `content` 承担，**让掉 x 的折叠动画**。x 的标题容器是**内容宽**而非整行宽 ⇒ 箭头**跟文字就地**对齐（不再像 antd `Collapse` 那样顶到面板最右），已实测接受。
@@ -980,7 +983,7 @@ components:
 
 **`cloud-remote-books-dialog`（从云端恢复，新机器路径）** — 书架「导入备份」旁并列 `button-default`「从云端恢复…」（打开即拉 `GET /cloud/remote-books`；未配置云盘由服务端 409 引导去设置页云端面板，复用跨页意图）：可滚动行列表（`data-row`）= 书名（解析不出回退目录名）+ `caption-text` 元信息（最近备份时间 · 份数 · 大小）+ 行尾状态——「本机已有」置灰（`type-badge`）/ 该目录无备份置灰 / 可导入行给 `button-default`「导入」；导入成功关框 + toast + 刷新书架（**不自动打开**，与导入备份一致）。
 
-**`export-book-dialog`（导出类型，2026-09；2026-11 加纯文本；2026-12 加 EPUB）** — 当前工作区条「导出」不再直接下载，先弹受控 Dialog：标题 `导出《书名》` + **竖排单选项**（antd `Radio.Group`，默认选中第一项）+ Footer `[取消]` + `[导出]`（primary；在途 disabled + loading，沿用导出防连点）。
+**`export-book-dialog`（导出类型，2026-09；2026-11 加纯文本；2026-12 加 EPUB / Word）** — 当前工作区条「导出」不再直接下载，先弹受控 Dialog：标题 `导出《书名》` + **竖排单选项**（antd `Radio.Group`，默认选中第一项）+ Footer `[取消]` + `[导出]`（primary；在途 disabled + loading，沿用导出防连点）。
 
 | 选项 | caption（`caption-text`） | 产物 |
 | :--- | :--- | :--- |
@@ -988,12 +991,13 @@ components:
 | `小说文档` | `{书名}-小说文档.zip · 卷/章 markdown 目录树 · 有损` | `GET /project/export-novel` |
 | `纯文本` | `{书名}.txt · 整本单文件 · UTF-8 · 有损` | `GET /project/export-novel-txt` |
 | `电子书（EPUB）` | `{书名}.epub · EPUB 3 · 卷/章目录 · 有损` | `GET /project/export-novel-epub` |
+| `Word 文档（.docx）` | `{书名}.docx · Word · 投稿稿式（A4 / 宋体小四 / 首行缩进）· 有损` | `GET /project/export-novel-docx` |
 
-**「纯文本」的排版勾选（2026-11）**：选中第三项后，在单选组下方（`Radio.Group` 之外）显示 antd `Checkbox`「网文排版（段首缩进、段间不空行；文件名加 -网文）」，默认不勾选、不记忆、在途随导出禁用；勾选只影响该次导出。`exportBookOptions(workspaceKind)` 的可选集口径不变：练习工作区仍只有 `项目压缩文件`，小说工作区四项。
+**「纯文本」的排版勾选（2026-11）**：选中第三项后，在单选组下方（`Radio.Group` 之外）显示 antd `Checkbox`「网文排版（段首缩进、段间不空行；文件名加 -网文）」，默认不勾选、不记忆、在途随导出禁用；勾选只影响该次导出。`exportBookOptions(workspaceKind)` 的可选集口径不变：练习工作区仍只有 `项目压缩文件`，小说工作区五项。
 
-**落盘 = 默认下载目录**（四条都走同一 `<a download>` 管道，**框内无目录选择控件**；桌面版直写目录树属未排期项，见 `../design/backlog.md`）。有损提示写在第二、三、四项的 caption 里，**不另弹二次确认**（选项本身就是用户的选择；单章页头「导出 markdown」那次确认是另一条路径）。无可见章时服务端 400，框内 toast 报错（「本书还没有章节」）。
+**落盘 = 默认下载目录**（五条都走同一 `<a download>` 管道，**框内无目录选择控件**；桌面版直写目录树属未排期项，见 `../design/backlog.md`）。有损提示写在第二、三、四、五项的 caption 里，**不另弹二次确认**（选项本身就是用户的选择；单章页头「导出 markdown」那次确认是另一条路径）。无可见章时服务端 400，框内 toast 报错（「本书还没有章节」）。
 
-**可选导出项按工作区类型收窄（2026-10）**：`小说文档` / `纯文本` / `电子书（EPUB）` 是小说语义（服务端 `export-novel` / `export-novel-txt` / `export-novel-epub` 对练习工作区 400 `KIND_MISMATCH`）⇒ **练习工作区只给 `项目压缩文件` 一项**（唯一实现 = `exportBookOptions(workspaceKind)`，调用点不另写过滤）；小说工作区四项。
+**可选导出项按工作区类型收窄（2026-10）**：`小说文档` / `纯文本` / `电子书（EPUB）` / `Word 文档（.docx）` 是小说语义（服务端 `export-novel` / `export-novel-txt` / `export-novel-epub` / `export-novel-docx` 对练习工作区 400 `KIND_MISMATCH`）⇒ **练习工作区只给 `项目压缩文件` 一项**（唯一实现 = `exportBookOptions(workspaceKind)`，调用点不另写过滤）；小说工作区五项。
 
 > 本小节**不新增色值 / 字号 / 圆角**：沿用 `button-default` / `button-primary` / `card` / `data-row` / `icon-button` / `type-badge` / `caption-text` / `section-title` / 受控 Dialog（复选项与单选组都沿用 antd `Checkbox` / `Radio` 走全局 seed 派生；导出类型框不引 Tooltip、不写死样式）。
 
