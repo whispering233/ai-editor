@@ -313,6 +313,8 @@ interface ChatState {
  * （练习页「让 AI 点评」用——它不写 focus 小条，只在这一条消息上带 `practice_sample_id`）。
  * 请求体形状见 `lib/api.ts` 的 `SendChatMessageBody`（字段 snake_case）。 */
   sendMessage: (text: string, context?: FocusContext) => void;
+  /** 重新生成最后一条 assistant 回复（服务端会话分支重跑；正文为空的中止轮也可用） */
+  regenerateLast: () => void;
  /** 断连横幅 [重新发送]：移除断连残留的重复消息后重发上一条用户消息 */
   resendLast: () => void;
  /** 用户主动停止生成（`Sender` 的 loading 态停止按钮）：abort 在途请求 ⇒ 服务端走同一条断连取消链路，
@@ -579,6 +581,280 @@ export const useChatStore = create<ChatState>((set, get) => {
     }));
   };
 
+  /** 起流 + 事件投影：发送 / 重新生成 / 编辑重发共用同一份帧处理（`body` 决定本轮语义）。
+   * `onHttpError` 只给分支轮：HTTP 失败时回滚到发送前快照（普通发送没有快照可回滚）。 */
+  const startChatStream = (options: {
+    streamMsgId: string;
+    body: SendChatMessageBody;
+    onHttpError?: () => void;
+  }): void => {
+    const { streamMsgId, body } = options;
+    abortCurrentStream = fetchSSE("/api/v1/chat", {
+      body,
+      onEvent: (event, data) => {
+        // 流身份守卫（不变式 3 的事件级落点）：旧流的迟到帧不得污染新视图
+        // （重发/切会话/切项目只置位 abort，同 chunk 内已排队的帧仍会派发到此处）
+        if (currentStreamMsgId !== streamMsgId) return;
+        switch (event) {
+          case "ping":
+            break; // 心跳：忽略（超时重置由 fetchSSE 内部处理）
+
+          case "session": {
+ // 首帧：本流所属会话（新建或续聊）——客户端持久化「当前会话」身份
+            const sid = asRecord(data)?.session_id;
+            if (typeof sid === "string" && sid !== "") set({ currentSessionId: sid });
+            break;
+          }
+
+          case "agent_start":
+          case "turn_start":
+            break; // 轮次边界：状态无变化（工具/文本事件自带信息）
+
+          case "message_update": {
+ // assistant 增量（服务端已剥离 partial）：text/thinking 累积；toolcall_* 仅元数据（卡片由 execution 事件建）
+            const deltaEvent = asRecord(asRecord(data)?.assistantMessageEvent) as AssistantDelta | null;
+            if (deltaEvent === null) break;
+            if (deltaEvent.type === "thinking_start") {
+              patchStreamMessage(streamMsgId, (m) => ({ ...m, thinkingStreaming: true }));
+              break;
+            }
+            if (deltaEvent.type === "thinking_delta") {
+              const delta = typeof deltaEvent.delta === "string" ? deltaEvent.delta : "";
+              patchStreamMessage(streamMsgId, (m) => ({
+                ...m,
+                thinkingText: (m.thinkingText ?? "") + delta,
+                thinkingStreaming: true,
+              }));
+              break;
+            }
+            if (deltaEvent.type === "thinking_end") {
+              // 不折叠：折叠发生在本轮结束（thinking_end 是「每次 LLM 调用」的末尾，逐次折叠 =
+              // 思考块高度反复跳变、下方工具行跟着上下窜；DESIGN.md `thinking-block` 轮级口径）
+              break;
+            }
+            if (deltaEvent.type === "text_delta") {
+              const delta = typeof deltaEvent.delta === "string" ? deltaEvent.delta : "";
+              patchStreamMessage(streamMsgId, (m) => ({
+                ...m,
+                content: (m.content ?? "") + delta,
+              }));
+            }
+            break;
+          }
+
+          case "message_start":
+            break; // 占位消息已由 sendMessage 建立/或为 user/tool 消息（后者由工具卡与历史渲染覆盖）
+
+          case "message_end": {
+ // assistant 终态投影为权威（正文拼接、工具调用、思维链预览）；保留本轮累积的 thinkingText
+            const frame = asRecord(data);
+            const message = asRecord(frame?.message);
+            if (message === null || message.role !== "assistant") break;
+            const content = typeof message.content === "string" ? message.content : "";
+            const thinking = Array.isArray(message.thinking)
+              ? (message.thinking as ThinkingPreview[])
+              : undefined;
+            const toolCalls = Array.isArray(message.toolCalls) ? message.toolCalls : undefined;
+            patchStreamMessage(streamMsgId, (m) => {
+              const merged = mergeToolCalls(m.toolCalls, toolCalls);
+              return {
+                ...m,
+                content,
+                ...(thinking === undefined ? {} : { thinking }),
+                ...(merged === undefined ? {} : { toolCalls: merged }),
+                // 不收尾折叠：thinkingStreaming 保持到本轮结束（见上「thinking_end」注）
+              };
+            });
+ // 解码速度（仅 assistant 帧下发；本轮未下发/非法 ⇒ 保留旧值）
+            const speed = parseSpeed(frame?.speed);
+            if (speed !== null) set({ speed });
+            break;
+          }
+
+          case "tool_execution_start": {
+ // 运行时工具卡（折叠行「调用了 {tool}」）：状态表 + 并入流式消息的 toolCalls
+ // （渲染位置 = 消息内、思维链之后正文之前——运行态与重载后同序，见 DESIGN.md `chat-message-stream`）
+            const frame = asRecord(data);
+            const id = frame?.toolCallId;
+            const tool = frame?.toolName;
+            if (typeof id !== "string" || typeof tool !== "string") break;
+            set((s) => ({
+              streamTools: [...s.streamTools, { id, tool, args: frame?.args, status: "running" }],
+            }));
+            patchStreamMessage(streamMsgId, (m) => {
+              // 同 id 已有（message_end 先到）→ 保留已有条目，仅补未到达过的调用
+              const merged = mergeToolCalls(m.toolCalls, [{ id, tool, args: frame?.args }]);
+              return merged === undefined ? m : { ...m, toolCalls: merged };
+            });
+            break;
+          }
+
+          case "tool_execution_update":
+            break; // 进度帧：卡片无展示位（结果由 end 定终态）
+
+          case "tool_execution_end": {
+            const frame = asRecord(data);
+            const id = frame?.toolCallId;
+            if (typeof id !== "string") break;
+            const tool = typeof frame?.toolName === "string" ? frame.toolName : "";
+            const isError = frame?.isError === true;
+            const result = toolResultText(frame?.result);
+            set((s) => ({
+              streamTools: s.streamTools.map((t) =>
+                t.id === id ? { ...t, result, isError, status: isError ? "error" : "ok" } : t,
+              ),
+            }));
+ // 提案载荷（仅 PROPOSAL 工具下发 details）
+            const proposal = proposalFromToolResult(frame?.result);
+            if (proposal !== null) {
+              set((s) => ({
+                proposals: [
+                  ...s.proposals,
+                  {
+                    proposalId: proposal.proposalId,
+                    type: proposal.type,
+                    preview: proposal.preview,
+                    status: "pending" as const,
+                    // 同帧工具调用 id：历史只读卡按此去重（同一轮不重复渲染）
+                    toolCallId: id,
+                  },
+                ],
+              }));
+            }
+ // 随帧下发的工具 details（提案工具 ∪ shared TOOL_DETAILS_TO_CLIENT，如练习点评卡）→ 写入
+ // `lastToolDetails` 供页面消费（练习页据此重拉卡体）；args 从同 id 的 start 帧取（details 里没有对象 id）
+            const details = asRecord(frame?.result)?.details;
+            if (details !== undefined) {
+              set((s) => ({
+                lastToolDetails: {
+                  tool,
+                  args: s.streamTools.find((t) => t.id === id)?.args,
+                  details,
+                  seq: ++toolDetailsSeq,
+                },
+              }));
+            }
+            break;
+          }
+
+          case "turn_end": {
+ // 轮次结束：占用条数据（口径 = getContextUsage）+ 会话累计账目（口径 = sessionUsage）
+            const frame = asRecord(data);
+            const contextUsage = parseContextUsage(frame?.contextUsage);
+            const usage = parseChatUsage(frame?.usage);
+            set({
+              ...(contextUsage === null ? {} : { contextUsage }),
+              ...(usage === null ? {} : { usage }),
+            });
+            break;
+          }
+
+          case "compaction_start":
+            set({ statusNote: "正在压缩上下文…" });
+            break;
+
+          case "compaction_end": {
+            const aborted = asRecord(data)?.aborted === true;
+            set({ statusNote: aborted ? "上下文压缩已取消" : "上下文已压缩" });
+            break;
+          }
+
+          case "auto_retry_start": {
+            const frame = asRecord(data);
+            const attempt = typeof frame?.attempt === "number" ? frame.attempt : 0;
+            const maxAttempts = typeof frame?.maxAttempts === "number" ? frame.maxAttempts : 0;
+            set({ statusNote: `请求失败，正在重试（${attempt}/${maxAttempts}）…` });
+            break;
+          }
+
+          case "auto_retry_end": {
+            const frame = asRecord(data);
+            set({
+              statusNote: frame?.success === true ? null : (typeof frame?.finalError === "string" ? frame.finalError : "重试失败"),
+            });
+            break;
+          }
+
+          case "agent_end": {
+            if (currentStreamMsgId !== streamMsgId) break; // 流已作废：不污染新流状态
+            const frame = asRecord(data);
+            const contextUsage = parseContextUsage(frame?.contextUsage);
+            const usage = parseChatUsage(frame?.usage);
+            const stopReason = frame?.stopReason;
+            const errorMessage = typeof frame?.errorMessage === "string" ? frame.errorMessage : "";
+            // 本轮结束：思维链收尾折叠（轮级口径——无论是否收到 thinking_end，折叠都发生在这里）
+            patchStreamMessage(streamMsgId, (m) =>
+              m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
+            );
+            currentStreamMsgId = null;
+            set({
+              streaming: false,
+              statusNote: null,
+              ...(contextUsage === null ? {} : { contextUsage }),
+              ...(usage === null ? {} : { usage }),
+              // 失败/中止：错误条提示（aborted 由断连横幅/主动停止表达，不重复报错）
+              ...(stopReason === "error"
+                ? { streamError: describeStreamError("AGENT_ERROR", errorMessage || "模型调用失败") }
+                : {}),
+            });
+            void get().loadSessions(); // 本轮已落库：刷新列表（摘要/条数/最近活动）
+ // YOLO：仅正常结束（无 stopReason）自动确认；error/aborted 留给用户
+            if (
+              stopReason === undefined &&
+              readYoloPreference() &&
+              get().proposals.some(isProposalActionable)
+            ) {
+              void get().confirmAllProposals();
+            }
+            break;
+          }
+
+          case "error": {
+ // HTTP 级错误（fetchSSE 在非 2xx / 网络失败时补发）：错误条 + 输入恢复
+            const frame = asRecord(data);
+            const code = typeof frame?.code === "string" ? frame.code : "";
+            const message = typeof frame?.message === "string" ? frame.message : "";
+            patchStreamMessage(streamMsgId, (m) =>
+              m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
+            );
+            currentStreamMsgId = null;
+            set({
+              streaming: false,
+              statusNote: null,
+              streamError: describeStreamError(code, message),
+              // 会话已不存在（他处删除/文件被外部删除）：丢掉会话身份，下一条消息新建会话
+              ...(code === "SESSION_NOT_FOUND" ? { currentSessionId: null } : {}),
+            });
+            // 分支轮：HTTP 失败回滚到发送前快照（旧回答不凭空消失）
+            options.onHttpError?.();
+            break;
+          }
+        }
+      },
+      onTimeout: () => {
+ // 60s 无任何事件（半开连接兜底）：横幅「上次会话已取消」+ 清空未确认提案
+ // 身份守卫：done 后微窗口内新发一轮时旧流已过期，其超时回调不得污染新流
+        if (currentStreamMsgId !== streamMsgId) return;
+        patchStreamMessage(streamMsgId, (m) =>
+          m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
+        );
+        currentStreamMsgId = null;
+        cancelProposalBatch();
+        set({ streaming: false, disconnected: true, proposals: [], streamTools: [], statusNote: null });
+      },
+      onEnd: () => {
+ // 流正常关闭（服务端 EOF / error 事件终止）：幂等收尾（agent_end/error 已复位 streaming）
+ // 身份守卫：同上——旧流的 onEnd 不得复位新流的 streaming / 清空新流身份
+        if (currentStreamMsgId !== streamMsgId) return;
+        patchStreamMessage(streamMsgId, (m) =>
+          m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
+        );
+        currentStreamMsgId = null;
+        set((s) => (s.streaming ? { streaming: false, statusNote: null } : {}));
+      },
+    });
+  };
+
   return {
     sessions: null,
     sessionsLoading: false,
@@ -796,267 +1072,39 @@ export const useChatStore = create<ChatState>((set, get) => {
       if (currentSessionId) body.session_id = currentSessionId;
       if (context) body.context = context;
 
-      abortCurrentStream = fetchSSE("/api/v1/chat", {
-        body,
-        onEvent: (event, data) => {
-          // 流身份守卫（不变式 3 的事件级落点）：旧流的迟到帧不得污染新视图
-          // （重发/切会话/切项目只置位 abort，同 chunk 内已排队的帧仍会派发到此处）
-          if (currentStreamMsgId !== streamMsgId) return;
-          switch (event) {
-            case "ping":
-              break; // 心跳：忽略（超时重置由 fetchSSE 内部处理）
+      startChatStream({ streamMsgId, body });
+    },
 
-            case "session": {
- // 首帧：本流所属会话（新建或续聊）——客户端持久化「当前会话」身份
-              const sid = asRecord(data)?.session_id;
-              if (typeof sid === "string" && sid !== "") set({ currentSessionId: sid });
-              break;
-            }
-
-            case "agent_start":
-            case "turn_start":
-              break; // 轮次边界：状态无变化（工具/文本事件自带信息）
-
-            case "message_update": {
- // assistant 增量（服务端已剥离 partial）：text/thinking 累积；toolcall_* 仅元数据（卡片由 execution 事件建）
-              const deltaEvent = asRecord(asRecord(data)?.assistantMessageEvent) as AssistantDelta | null;
-              if (deltaEvent === null) break;
-              if (deltaEvent.type === "thinking_start") {
-                patchStreamMessage(streamMsgId, (m) => ({ ...m, thinkingStreaming: true }));
-                break;
-              }
-              if (deltaEvent.type === "thinking_delta") {
-                const delta = typeof deltaEvent.delta === "string" ? deltaEvent.delta : "";
-                patchStreamMessage(streamMsgId, (m) => ({
-                  ...m,
-                  thinkingText: (m.thinkingText ?? "") + delta,
-                  thinkingStreaming: true,
-                }));
-                break;
-              }
-              if (deltaEvent.type === "thinking_end") {
-                // 不折叠：折叠发生在本轮结束（thinking_end 是「每次 LLM 调用」的末尾，逐次折叠 =
-                // 思考块高度反复跳变、下方工具行跟着上下窜；DESIGN.md `thinking-block` 轮级口径）
-                break;
-              }
-              if (deltaEvent.type === "text_delta") {
-                const delta = typeof deltaEvent.delta === "string" ? deltaEvent.delta : "";
-                patchStreamMessage(streamMsgId, (m) => ({
-                  ...m,
-                  content: (m.content ?? "") + delta,
-                }));
-              }
-              break;
-            }
-
-            case "message_start":
-              break; // 占位消息已由 sendMessage 建立/或为 user/tool 消息（后者由工具卡与历史渲染覆盖）
-
-            case "message_end": {
- // assistant 终态投影为权威（正文拼接、工具调用、思维链预览）；保留本轮累积的 thinkingText
-              const frame = asRecord(data);
-              const message = asRecord(frame?.message);
-              if (message === null || message.role !== "assistant") break;
-              const content = typeof message.content === "string" ? message.content : "";
-              const thinking = Array.isArray(message.thinking)
-                ? (message.thinking as ThinkingPreview[])
-                : undefined;
-              const toolCalls = Array.isArray(message.toolCalls) ? message.toolCalls : undefined;
-              patchStreamMessage(streamMsgId, (m) => {
-                const merged = mergeToolCalls(m.toolCalls, toolCalls);
-                return {
-                  ...m,
-                  content,
-                  ...(thinking === undefined ? {} : { thinking }),
-                  ...(merged === undefined ? {} : { toolCalls: merged }),
-                  // 不收尾折叠：thinkingStreaming 保持到本轮结束（见上「thinking_end」注）
-                };
-              });
- // 解码速度（仅 assistant 帧下发；本轮未下发/非法 ⇒ 保留旧值）
-              const speed = parseSpeed(frame?.speed);
-              if (speed !== null) set({ speed });
-              break;
-            }
-
-            case "tool_execution_start": {
- // 运行时工具卡（折叠行「调用了 {tool}」）：状态表 + 并入流式消息的 toolCalls
- // （渲染位置 = 消息内、思维链之后正文之前——运行态与重载后同序，见 DESIGN.md `chat-message-stream`）
-              const frame = asRecord(data);
-              const id = frame?.toolCallId;
-              const tool = frame?.toolName;
-              if (typeof id !== "string" || typeof tool !== "string") break;
-              set((s) => ({
-                streamTools: [...s.streamTools, { id, tool, args: frame?.args, status: "running" }],
-              }));
-              patchStreamMessage(streamMsgId, (m) => {
-                // 同 id 已有（message_end 先到）→ 保留已有条目，仅补未到达过的调用
-                const merged = mergeToolCalls(m.toolCalls, [{ id, tool, args: frame?.args }]);
-                return merged === undefined ? m : { ...m, toolCalls: merged };
-              });
-              break;
-            }
-
-            case "tool_execution_update":
-              break; // 进度帧：卡片无展示位（结果由 end 定终态）
-
-            case "tool_execution_end": {
-              const frame = asRecord(data);
-              const id = frame?.toolCallId;
-              if (typeof id !== "string") break;
-              const tool = typeof frame?.toolName === "string" ? frame.toolName : "";
-              const isError = frame?.isError === true;
-              const result = toolResultText(frame?.result);
-              set((s) => ({
-                streamTools: s.streamTools.map((t) =>
-                  t.id === id ? { ...t, result, isError, status: isError ? "error" : "ok" } : t,
-                ),
-              }));
- // 提案载荷（仅 PROPOSAL 工具下发 details）
-              const proposal = proposalFromToolResult(frame?.result);
-              if (proposal !== null) {
-                set((s) => ({
-                  proposals: [
-                    ...s.proposals,
-                    {
-                      proposalId: proposal.proposalId,
-                      type: proposal.type,
-                      preview: proposal.preview,
-                      status: "pending" as const,
-                      // 同帧工具调用 id：历史只读卡按此去重（同一轮不重复渲染）
-                      toolCallId: id,
-                    },
-                  ],
-                }));
-              }
- // 随帧下发的工具 details（提案工具 ∪ shared TOOL_DETAILS_TO_CLIENT，如练习点评卡）→ 写入
- // `lastToolDetails` 供页面消费（练习页据此重拉卡体）；args 从同 id 的 start 帧取（details 里没有对象 id）
-              const details = asRecord(frame?.result)?.details;
-              if (details !== undefined) {
-                set((s) => ({
-                  lastToolDetails: {
-                    tool,
-                    args: s.streamTools.find((t) => t.id === id)?.args,
-                    details,
-                    seq: ++toolDetailsSeq,
-                  },
-                }));
-              }
-              break;
-            }
-
-            case "turn_end": {
- // 轮次结束：占用条数据（口径 = getContextUsage）+ 会话累计账目（口径 = sessionUsage）
-              const frame = asRecord(data);
-              const contextUsage = parseContextUsage(frame?.contextUsage);
-              const usage = parseChatUsage(frame?.usage);
-              set({
-                ...(contextUsage === null ? {} : { contextUsage }),
-                ...(usage === null ? {} : { usage }),
-              });
-              break;
-            }
-
-            case "compaction_start":
-              set({ statusNote: "正在压缩上下文…" });
-              break;
-
-            case "compaction_end": {
-              const aborted = asRecord(data)?.aborted === true;
-              set({ statusNote: aborted ? "上下文压缩已取消" : "上下文已压缩" });
-              break;
-            }
-
-            case "auto_retry_start": {
-              const frame = asRecord(data);
-              const attempt = typeof frame?.attempt === "number" ? frame.attempt : 0;
-              const maxAttempts = typeof frame?.maxAttempts === "number" ? frame.maxAttempts : 0;
-              set({ statusNote: `请求失败，正在重试（${attempt}/${maxAttempts}）…` });
-              break;
-            }
-
-            case "auto_retry_end": {
-              const frame = asRecord(data);
-              set({
-                statusNote: frame?.success === true ? null : (typeof frame?.finalError === "string" ? frame.finalError : "重试失败"),
-              });
-              break;
-            }
-
-            case "agent_end": {
-              if (currentStreamMsgId !== streamMsgId) break; // 流已作废：不污染新流状态
-              const frame = asRecord(data);
-              const contextUsage = parseContextUsage(frame?.contextUsage);
-              const usage = parseChatUsage(frame?.usage);
-              const stopReason = frame?.stopReason;
-              const errorMessage = typeof frame?.errorMessage === "string" ? frame.errorMessage : "";
-              // 本轮结束：思维链收尾折叠（轮级口径——无论是否收到 thinking_end，折叠都发生在这里）
-              patchStreamMessage(streamMsgId, (m) =>
-                m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
-              );
-              currentStreamMsgId = null;
-              set({
-                streaming: false,
-                statusNote: null,
-                ...(contextUsage === null ? {} : { contextUsage }),
-                ...(usage === null ? {} : { usage }),
-                // 失败/中止：错误条提示（aborted 由断连横幅/主动停止表达，不重复报错）
-                ...(stopReason === "error"
-                  ? { streamError: describeStreamError("AGENT_ERROR", errorMessage || "模型调用失败") }
-                  : {}),
-              });
-              void get().loadSessions(); // 本轮已落库：刷新列表（摘要/条数/最近活动）
- // YOLO：仅正常结束（无 stopReason）自动确认；error/aborted 留给用户
-              if (
-                stopReason === undefined &&
-                readYoloPreference() &&
-                get().proposals.some(isProposalActionable)
-              ) {
-                void get().confirmAllProposals();
-              }
-              break;
-            }
-
-            case "error": {
- // HTTP 级错误（fetchSSE 在非 2xx / 网络失败时补发）：错误条 + 输入恢复
-              const frame = asRecord(data);
-              const code = typeof frame?.code === "string" ? frame.code : "";
-              const message = typeof frame?.message === "string" ? frame.message : "";
-              patchStreamMessage(streamMsgId, (m) =>
-                m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
-              );
-              currentStreamMsgId = null;
-              set({
-                streaming: false,
-                statusNote: null,
-                streamError: describeStreamError(code, message),
-                // 会话已不存在（他处删除/文件被外部删除）：丢掉会话身份，下一条消息新建会话
-                ...(code === "SESSION_NOT_FOUND" ? { currentSessionId: null } : {}),
-              });
-              break;
-            }
-          }
-        },
-        onTimeout: () => {
- // 60s 无任何事件（半开连接兜底）：横幅「上次会话已取消」+ 清空未确认提案
- // 身份守卫：done 后微窗口内新发一轮时旧流已过期，其超时回调不得污染新流
-          if (currentStreamMsgId !== streamMsgId) return;
-          patchStreamMessage(streamMsgId, (m) =>
-            m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
-          );
-          currentStreamMsgId = null;
-          cancelProposalBatch();
-          set({ streaming: false, disconnected: true, proposals: [], streamTools: [], statusNote: null });
-        },
-        onEnd: () => {
- // 流正常关闭（服务端 EOF / error 事件终止）：幂等收尾（agent_end/error 已复位 streaming）
- // 身份守卫：同上——旧流的 onEnd 不得复位新流的 streaming / 清空新流身份
-          if (currentStreamMsgId !== streamMsgId) return;
-          patchStreamMessage(streamMsgId, (m) =>
-            m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
-          );
-          currentStreamMsgId = null;
-          set((s) => (s.streaming ? { streaming: false, statusNote: null } : {}));
-        },
+    regenerateLast: () => {
+      const { streaming, messagesLoading, messages, currentSessionId } = get();
+      if (streaming || messagesLoading || currentSessionId === null) return;
+      let index = messages.length - 1;
+      while (index >= 0 && messages[index]?.role !== "assistant") index -= 1;
+      if (index < 0) return;
+      abortCurrentStream?.();
+      abortCurrentStream = null;
+      cancelProposalBatch();
+      const snapshot = messages;
+      const streamMsgId = `local-${++clientMsgSeq}`;
+      currentStreamMsgId = streamMsgId;
+      const now = new Date().toISOString();
+      set({
+        // 截断到该条之前（user 气泡保留）；服务端从最后一轮 user 消息重新开始，旧回答留档
+        messages: [
+          ...messages.slice(0, index),
+          { id: streamMsgId, sessionId: currentSessionId, role: "assistant", content: "", createdAt: now },
+        ],
+        streaming: true,
+        streamError: null,
+        statusNote: null,
+        disconnected: false,
+        proposals: [],
+        streamTools: [],
+      });
+      startChatStream({
+        streamMsgId,
+        body: { message: "", session_id: currentSessionId, branch: "regenerate" },
+        onHttpError: () => set({ messages: snapshot }),
       });
     },
 

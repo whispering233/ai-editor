@@ -1817,3 +1817,63 @@ describe("项目切换联动（U5：清空消息/运行态 + 中止在途流）"
   });
 });
 
+
+describe("regenerateLast（会话分支重跑最后一条 assistant；契约 = docs/api/80-api-chat.md）", () => {
+  const seed = (): void => {
+    useChatStore.setState({
+      currentSessionId: "sess-1",
+      messages: [
+        makeMsg({ id: "u1", role: "user", content: "问题" }),
+        makeMsg({ id: "a1", role: "assistant", content: "第一版" }),
+        makeMsg({ id: "u2", role: "user", content: "追问" }),
+        makeMsg({ id: "a2", role: "assistant", content: "第二版" }),
+      ],
+    });
+  };
+
+  it("截断最后一条 assistant（user 气泡保留）→ body 带 branch=regenerate、message 为空", () => {
+    seed();
+    useChatStore.getState().regenerateLast();
+    const s = useChatStore.getState();
+    expect(s.streaming).toBe(true);
+    // u1 / a1 / u2 + 新 assistant 占位（旧「第二版」被丢弃）
+    expect(s.messages.map((m) => m.content)).toEqual(["问题", "第一版", "追问", ""]);
+    expect(s.messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
+    expect(sseOptions().body).toEqual({ message: "", session_id: "sess-1", branch: "regenerate" });
+  });
+
+  it("正文为空的中止轮也可重生成（最后一条 assistant content 为空）", () => {
+    useChatStore.setState({
+      currentSessionId: "sess-1",
+      messages: [makeMsg({ id: "u1", role: "user", content: "问题" }), makeMsg({ id: "a1", role: "assistant", content: "" })],
+    });
+    useChatStore.getState().regenerateLast();
+    expect(useChatStore.getState().streaming).toBe(true);
+    expect(sseOptions().body).toEqual({ message: "", session_id: "sess-1", branch: "regenerate" });
+  });
+
+  it("HTTP 级失败 → 回滚到发送前快照（旧回答不凭空消失）", () => {
+    seed();
+    useChatStore.getState().regenerateLast();
+    const { onEvent } = sseOptions();
+    onEvent("error", { code: "BRANCH_TARGET_MISSING", message: "会话里没有可回退的用户消息" });
+    const s = useChatStore.getState();
+    expect(s.streaming).toBe(false);
+    expect(s.messages.map((m) => m.content)).toEqual(["问题", "第一版", "追问", "第二版"]);
+    expect(s.streamError).toContain("会话里没有可回退的用户消息");
+  });
+
+  it("不满足条件（流式中 / 历史加载中 / 无会话 / 无 assistant）→ 不发请求", () => {
+    for (const state of [
+      { streaming: true },
+      { messagesLoading: true },
+      { currentSessionId: null },
+      { currentSessionId: "s", messages: [makeMsg({ id: "u1", role: "user", content: "问" })] },
+    ]) {
+      vi.clearAllMocks();
+      useChatStore.setState({ messages: [], streaming: false, messagesLoading: false, currentSessionId: "s", ...state });
+      useChatStore.getState().regenerateLast();
+      expect(mocked.fetchSSE).not.toHaveBeenCalled();
+    }
+  });
+});

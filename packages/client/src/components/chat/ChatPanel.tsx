@@ -976,6 +976,8 @@ export function MessageItem({
   liveTools,
   liveProposalToolCallIds,
   streaming = false,
+  canRegenerate = false,
+  onRegenerate,
 }: {
   message: ChatMessageView;
   toolResults: Map<string, ChatMessageView>;
@@ -983,6 +985,9 @@ export function MessageItem({
   liveProposalToolCallIds?: ReadonlySet<string>;
   /** 本条还在流式生成（只有尾条可能为真）：决定正文 markdown 的 `hasNextChunk` */
   streaming?: boolean;
+  /** 最后一条 assistant + 非流式：动作条里给「重新生成」（正文为空的中止轮也要能重生成） */
+  canRegenerate?: boolean;
+  onRegenerate?: () => void;
 }) {
   const { token } = theme.useToken();
   // 工具行展开态：每条调用一个 key（收进 ThoughtChain 的 items 后，展开态只能由本组件持有）
@@ -1059,26 +1064,40 @@ export function MessageItem({
         />
       ) : // 空内容（流式占位 / 空消息）：不渲染（流式思考指示器由 MessageList 提供）
       null}
-      {/* 正文动作条（DESIGN.md `chat-message-actions`）：复制的是原始 markdown，不是渲染后的可见文本 */}
-      {content.trim() !== "" && (
+      {/* 正文动作条（DESIGN.md `chat-message-actions`）：复制的是原始 markdown，不是渲染后的可见文本。
+          正文为空但可重生成（最后一条 assistant / 中止轮）时动作条仍渲染，只给「重新生成」。 */}
+      {(content.trim() !== "" || canRegenerate) && (
         <div className="flex items-center gap-1">
-          <Button
-            color="default"
-            variant="text"
-            size="small"
-            icon={<CopyOutlined />}
-            aria-label="复制正文"
-            title="复制正文"
-            onClick={() => {
-              void copyText(content).then((ok) => {
-                useUiStore.getState().showToast(
-                  ok ? "已复制" : "复制失败，请手动选择文本",
-                  ok ? "success" : "error",
-                  "chat-copy",
-                );
-              });
-            }}
-          />
+          {content.trim() !== "" && (
+            <Button
+              color="default"
+              variant="text"
+              size="small"
+              icon={<CopyOutlined />}
+              aria-label="复制正文"
+              title="复制正文"
+              onClick={() => {
+                void copyText(content).then((ok) => {
+                  useUiStore.getState().showToast(
+                    ok ? "已复制" : "复制失败，请手动选择文本",
+                    ok ? "success" : "error",
+                    "chat-copy",
+                  );
+                });
+              }}
+            />
+          )}
+          {canRegenerate && (
+            <Button
+              color="default"
+              variant="text"
+              size="small"
+              icon={<ReloadOutlined />}
+              aria-label="重新生成"
+              title="重新生成"
+              onClick={() => onRegenerate?.()}
+            />
+          )}
         </div>
       )}
       {/* 历史提案卡：正文之后（只读；live 组卡按 toolCallId 去重） */}
@@ -1466,6 +1485,7 @@ function MessageList({ disabled }: { disabled: boolean }) {
   const messages = useChatStore((s) => s.messages);
   const messagesLoading = useChatStore((s) => s.messagesLoading);
   const streaming = useChatStore((s) => s.streaming);
+  const regenerateLast = useChatStore((s) => s.regenerateLast);
   const statusNote = useChatStore((s) => s.statusNote);
   const streamTools = useChatStore((s) => s.streamTools);
   const proposals = useChatStore((s) => s.proposals);
@@ -1474,6 +1494,14 @@ function MessageList({ disabled }: { disabled: boolean }) {
   const stickRef = useRef(true);
   const prevStreamingRef = useRef(streaming);
   const prevLoadingRef = useRef(messagesLoading);
+
+  /** 最后一条 assistant 的下标（「重新生成」的唯一落点；正文为空的中止轮也算） */
+  const lastAssistantIndex = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.role === "assistant") return index;
+    }
+    return -1;
+  }, [messages]);
 
   // 历史 tool 消息按 toolCallId 索引（成对：assistant.toolCalls ↔ tool.tool_call_id）
   const toolResults = useMemo(() => {
@@ -1565,10 +1593,15 @@ function MessageList({ disabled }: { disabled: boolean }) {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          {messages.map((m) => (
+          {messages.map((m, index) => (
             <MessageItem
               key={m.id}
               message={m}
+              // 「重新生成」只挂在最后一条 assistant 上（非流式 / 非历史加载中）
+              canRegenerate={
+                !streaming && !messagesLoading && m.role === "assistant" && index === lastAssistantIndex
+              }
+              onRegenerate={regenerateLast}
               // 正文 markdown 的流式标记只对尾条生效（历史消息已是定稿，不需要渲染期缓存）
               streaming={streaming && m.id === messages[messages.length - 1]?.id}
               toolResults={toolResults}

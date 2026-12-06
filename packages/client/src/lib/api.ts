@@ -1345,6 +1345,8 @@ export interface SendChatMessageBody {
   session_id?: string;
   /** 聚焦 / 练习上下文（跨页「问 AI」注入与练习点评 / 出题触发；形状见 lib/focus.ts） */
   context?: FocusContext;
+  /** 编辑重发 / 重新生成（会话分支；契约 = docs/api/80-api-chat.md「POST /api/v1/chat」） */
+  branch?: "edit" | "regenerate";
 }
 
 // ============ 提案确认/拒绝（S8.2；契约 = docs/api/80-api-chat.md「提案确认」 + shared proposalConfirmResSchema/proposalRejectResSchema） ============

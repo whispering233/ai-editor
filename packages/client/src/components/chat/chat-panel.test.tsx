@@ -1410,3 +1410,34 @@ describe("focus 小条文案（C2：不再直显裸 entity id）", () => {
     expect(focusLabel({ focus_deduction: true })).toBe("推演边界");
   });
 });
+
+describe("MessageItem 动作条（chat-message-actions：复制正文 / 重新生成）", () => {
+  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
+  const assistant = (content: string): ChatMessageView => ({
+    id: "a1",
+    sessionId: "sess-1",
+    role: "assistant",
+    content,
+    createdAt: "2026-08-01T10:00:00Z",
+  });
+  const renderItem = (message: ChatMessageView, canRegenerate: boolean) =>
+    html(<MessageItem message={message} toolResults={new Map()} canRegenerate={canRegenerate} onRegenerate={() => {}} />);
+
+  it("最后一条 assistant：复制正文 + 重新生成两枚动作", () => {
+    const out = renderItem(assistant("答案"), true);
+    expect(out).toContain('aria-label="复制正文"');
+    expect(out).toContain('aria-label="重新生成"');
+  });
+
+  it("正文为空但可重生成（中止轮）：动作条仍渲染，只有重新生成", () => {
+    const out = renderItem(assistant(""), true);
+    expect(out).toContain('aria-label="重新生成"');
+    expect(out).not.toContain('aria-label="复制正文"');
+  });
+
+  it("正文为空且不可重生成（非最后一条）：动作条不渲染", () => {
+    const out = renderItem(assistant(""), false);
+    expect(out).not.toContain('aria-label="重新生成"');
+    expect(out).not.toContain('aria-label="复制正文"');
+  });
+});
