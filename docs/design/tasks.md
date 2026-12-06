@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T12 EPUB 导出端点
-- **目标**：`GET /api/v1/project/export-novel-epub` 返回可被阅读器接受的 EPUB 3（`mimetype` 为第一项且 stored），小说专属、无可见章 400、只读。
-- **改动范围**：`packages/server/src/routes/project.ts`、`packages/server/src/routes/export-novel-epub.test.ts`（新）、`packages/server/src/middleware/kind.ts`（头注释「三处」→「四处」）。
-- **依赖**：T11
-- **验收**：
-  1. 解压断言条目集与顺序、`mimetype` 内容且 local header 压缩方法 = 0、章文件序号连续；无项目 409 / 练习工作区 400 `KIND_MISMATCH` / 无可见章 400 `VALIDATION_ERROR`；导出前后项目文件内容不变。
-  2. `pnpm --filter @whispering233/ai-editor-server exec vitest run src/routes/export-novel-epub.test.ts` 与 `pnpm typecheck` 全绿。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/api/10-api-project.md`「GET /api/v1/project/export-novel-epub」、设计 §2 / §7 / §8。
-
 ### T13 导出框第 4 项（EPUB）
 - **目标**：小说工作区导出框出现「电子书（EPUB）」，练习工作区仍只有项目包；选中导出走新端点、文件名与 toast 正确。
 - **改动范围**：`packages/client/src/lib/api.ts`、`packages/client/src/components/shelf/export-book-dialog.tsx`、`packages/client/src/components/shelf/export-book-dialog.test.tsx`、`packages/client/src/pages/Dashboard.tsx`、`packages/client/src/pages/dashboard-shelf.test.ts`。

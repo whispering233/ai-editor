@@ -9,14 +9,16 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { ZodError } from "zod";
-import { strToU8, zipSync } from "fflate";
+import { strToU8, zipSync, type Zippable } from "fflate";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import type { ProjectFileConfig, ProjectListBook, ProjectListUnreadable, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import {
+  buildEpubEntries,
   buildNovelChapterMarkdown,
   buildNovelExportEntries,
   buildNovelTxt,
   mapProjectFileToConfig,
+  novelEpubFileName,
   novelExportZipFileName,
   novelTxtFileName,
   numberVisibleOutline,
@@ -392,6 +394,50 @@ projectRoutes.get("/export-novel-txt", (c) => {
     `attachment; filename="book.txt"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
   );
   return c.body(buildNovelTxt(blocks, layout));
+});
+
+// GET /api/v1/project/export-novel-epub —— 导出当前项目正文为 EPUB 3 电子书
+//
+// 契约：`docs/api/10-api-project.md` §GET /api/v1/project/export-novel-epub；包结构 / 边界见
+// `docs/design/100-epub-export.md`。条目组装**一律走 shared**（`buildEpubEntries`）——服务端只做：
+// 派生编号（`numberVisibleOutline`）、批量取 `content_text` 投影、按条目标记打包（`mimetype`
+// 必须 **stored（level 0）且第一项**，OCF 硬要求）。只读项目数据：不做 wal_checkpoint、
+// 不写项目目录任何文件（同 /export-novel）。
+projectRoutes.get("/export-novel-epub", (c) => {
+  const project = requireCurrentProject();
+  assertWorkspaceKind(project, "novel");
+  const outline = readOutlineFile(project.root);
+  const numbering = numberVisibleOutline(outline);
+  if (numbering.chapters.length === 0) {
+    throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
+  }
+  const texts = getDocumentTexts(
+    project.db,
+    "chapter",
+    numbering.chapters.map((chapter) => chapter.chapterId),
+  );
+  const zipEntries: Zippable = {};
+  for (const entry of buildEpubEntries({
+    bookName: project.config.name,
+    projectId: project.config.id,
+    language: project.config.language,
+    updatedAt: project.config.updated_at,
+    numbering,
+    outline,
+    chapterTexts: texts,
+  })) {
+    zipEntries[entry.path] =
+      entry.store === true ? [strToU8(entry.content), { level: 0 }] : strToU8(entry.content);
+  }
+  const zipData = zipSync(zipEntries, { level: 6 });
+  // Content-Disposition：ASCII fallback + RFC 5987 filename*（同 /export、/export-novel）
+  const fileName = novelEpubFileName(project.config.name);
+  c.header("Content-Type", "application/epub+zip");
+  c.header(
+    "Content-Disposition",
+    `attachment; filename="book.epub"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+  );
+  return c.body(zipData);
 });
 
 // ============ 导入与备份管理（B2.2） ============
