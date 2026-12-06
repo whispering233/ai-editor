@@ -12,7 +12,7 @@
 ## 协作流程
 
 - 任务以 `docs/design/tasks.md` 为清单：垂直切片、一次一张、一卡一 commit、独立验证；卡内不做卡外顺手改动，完成后清卡并汇报。
-- 每卡「实现 fixer + 独立验证 oracle」双代理；并行卡片用临时分支 + `git worktree`（**一 cwd / 一 worktree 只允许一个写者**），**worktree 里只编辑并 commit，不跑 `pnpm` / `tsc` / 测试**（新检出缺 `node_modules` 与 `dist`，只会得假绿 / 假红），验证统一回 main 串行跑（`cherry-pick` 后 typecheck / lint / 测试 / lens），验证后合回 main 并删临时分支。
+- 每卡「实现 fixer + 独立验证 oracle」双代理；并行卡片用临时分支 + `git worktree`（**一 cwd / 一 worktree 只允许一个写者**）。**worktree 里可以直接跑验证，但必须先 `pnpm -r build`**：pnpm 12 首次 `exec` 会在 store 命中时自动 install（不再报 `ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH`），而未 build 时下游只读上游 `dist` ⇒ 得到 `Cannot find module` 假红（2026-12 实测：`pnpm -r build` ≈27s，随后 client typecheck 通过）；验证结论仍以 main 复跑为准（两处 `dist` 口径可能不一致），验证后合回 main 并删临时分支。
 - 并行派工硬要求：子代理必须显式 `context: "fresh"`（默认 fork 会把父会话的编排叙事当成自己的进度）；任务卡必须带硬完成判据（`git log` 含新 commit + `git status` 干净，无 commit 不许报 PASS），并要求汇报附 commit hash / 命令输出。
 - 验证命令：`pnpm typecheck` / `pnpm lint` / `pnpm -r test`。**单包测试的 filter 必须与 package.json 的 `name` 逐字一致**（桌面包名无 scope = `ai-editor-desktop`），写错会打印 `Scope: 0 of 8 workspace projects` 并静默空跑；fresh clone 先 `pnpm -r build` 再 typecheck；UI 改动额外用浏览器核一次像素（**核前必须整页重载**：`#/` 之间的 `goto` 是同文档导航，不会重新拉 bundle，曾因此得出一轮「功能没生效」的假阴性；**重载前必须 `pnpm -r build`**：服务端发的是 `packages/client/dist`，不重建就是对着上一版 bundle 验收——已实测过一次（`dist` 里还留着源码早删掉的字样），半条链路白验）；改桌面版主进程（依赖 / import）后必须跑打包态启动冒烟 `node packages/desktop/scripts/smoke.mjs`（先 `pack.mjs`）。**Windows 本机这两步当前不可用**（Electron 二进制懒下载需镜像、本地出包会撞文件锁），等价走法见 `backlog.md`「开发环境」。
 - 提交信息用中文、遵循 conventional commits；文档里的日期用真实日期（`date +%F`）。
@@ -187,14 +187,13 @@
 - **排序键必须平台无关**：`localeCompare` 的结果取决于 ICU（Windows zh-CN）与 C locale（Linux/CI）——
   凡进入**断言**或**接口契约**（列表返回顺序）的排序一律用码元比较（`a < b ? -1 : a > b ? 1 : 0`）或 ASCII 键；
   中文名排序只允许出现在纯展示层，且不得被测试固定。已因此红过两次 CI（v0.0.66 前后各一次）。
-- 变异 / 探针验证只能用 `cp -r` 真副本或 `git worktree`，禁止硬链接副本 + 就地截断写（会写穿 inode 污染源仓库）；恢复后复跑全量回归。**本机不要在 `git worktree` 里跑验证**：新检出没有根 `node_modules` 与 `packages/*/dist`（都在 `.gitignore`），`pnpm -r exec` 直接拒跑（`ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH`），补齐要 `pnpm install` + `pnpm -r build`——顺序卡因此在 main 里单写者执行，worktree 只用于临时隔离改动本身。
+- 变异 / 探针验证只能用 `cp -r` 真副本或 `git worktree`，禁止硬链接副本 + 就地截断写（会写穿 inode 污染源仓库）；恢复后复跑全量回归。**`git worktree` 里跑验证要先前置 build**：新检出没有根 `node_modules` 与 `packages/*/dist`（都在 `.gitignore`）；pnpm 12 首次 `exec` 在 store 命中时自动 install（不再报 `ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH`），**未 build 时下游只读上游 `dist`** ⇒ `Cannot find module` 假红（2026-12 实测：`pnpm -r build` ≈27s 即消除）。顺序卡仍默认在 main 单写者执行（两处 `dist` 口径不一致 + 合并成本），worktree 用于隔离改动时也可自验。
 - **测试沙箱必须同时设 `HOME` 与 `USERPROFILE`**（Windows 的 `os.homedir()` 只读后者；只改 `HOME` 会让用例静默读写真实 `~/.pi/agent` / `~/.ai-editor/pi-agent`）。已内置 `expect(homedir()).toBe(tmp)` 守卫的 6 个文件：`routes/{chat,settings,kind-guard,practice,smoke}.test.ts`、`web-search.test.ts`；新建靠家目录隔离的用例照抄该三行。Windows 本机剩余的既有红只剩「权限位 / 外部服务」两类（`0600` 断言 / 本地 WebDAV 403），清单见 `backlog.md`「开发环境」；临时目录清理的约定（`maxRetries` 与「为什么 `force` 不管用」）见 `build.md`——**不能当基线**。
 - **工具阻塞项的注释口径**（2026-11）：`pi-lens-ignore: <rule>` 只允许用于「结构已保证、工具无法验证」的两类固定形状——SQL 占位符插值（如 `IN (?,?,?)` 的拼接）、schema 快照 / 字面量联合表名；抑制必须同级写一句真实来源，禁当兜底。`SAFETY:` 沿用 `relation.ts` / `entity.ts` 同族措辞（无投影 `select()` 返回全列 ↔ 行映射器假设足够），不新起第二种说法。undici `factory` / `clientFactory` 的 `opts: object` 是上游签名（`pool.d.ts` / `agent.d.ts` / `proxy-agent.d.ts`），禁为过 lint 收窄成 `Pool.Options`（参数逆变会赋不进该字段）。无投影 `select()` 需要 widen 断言、投影 `select()` 不需要——差别以 `pnpm typecheck` 实断为准，不靠记忆。
 
 ## 产品非目标与延期项
 
-- 非目标（理由见 `docs/design/00-master-design.md`「批量导入边界」）：不做超长小说正文生成、不做批量拆解导入——重新引入前必须先改设计文档。
-- 延期项与有意口径：`docs/design/backlog.md`（多标签页、undo、token 聚合面、跨书参考资料导入等）。
+- 非目标（理由见 `docs/design/00-master-design.md`「批量导入边界」）：不做超长小说正文生成、不做批量拆解导入——重新引入前必须先改设计文档；延期项与有意口径见 `docs/design/backlog.md`（多标签页、undo、token 聚合面、跨书参考资料导入等）。
 
 ## 仓库与目录
 
