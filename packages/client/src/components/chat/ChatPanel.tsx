@@ -18,6 +18,7 @@ import type { MenuProps } from "antd";
 import {
   BulbOutlined,
   CloseOutlined,
+  CopyOutlined,
   DownOutlined,
   MessageOutlined,
   PlusOutlined,
@@ -28,6 +29,7 @@ import {
 import Markdown from "@ant-design/x-markdown";
 import { useMediaQuery } from "../../hooks/use-media-query";
 import { useYoloPreference } from "../../hooks/use-yolo";
+import { copyText } from "../../lib/clipboard";
 import { CHAT_MIN_WIDTH } from "../../hooks/use-panels";
 import { useProjectStore } from "../../stores/project";
 import { useUiStore } from "../../stores/ui";
@@ -657,6 +659,20 @@ function ToolArgs({ toolName, args }: { toolName: string; args?: unknown }) {
  * **不用 x 的 `collapsible`**：它的折叠头是 `<div onClick>`，无 `role`/`tabIndex`/`aria-expanded`
  * （键盘不可操作）⇒ 折叠态由我们自己的 `<button>` + 条件 `content` 承担（让掉它的折叠动画）。
  * 折叠头之下另有联网来源卡片（`chat-source-cards`）：进 `footer`——该槽位**恒显**，无需展开。 */
+/** 工具行状态的中文可访问名（x 的状态轴只有英文图标名；成功在视觉上刻意不染色，读屏只能从这里得知） */
+export function toolStatusLabel(status: "running" | "ok" | "error" | undefined): string {
+  switch (status) {
+    case "running":
+      return "进行中";
+    case "error":
+      return "失败";
+    case "ok":
+      return "成功";
+    default:
+      return "已结束";
+  }
+}
+
 function toolChainItems({
   calls,
   toolResults,
@@ -689,6 +705,7 @@ function toolChainItems({
         <button
           type="button"
           aria-expanded={open}
+          aria-label={`调用了 ${toolName}，${toolStatusLabel(status)}`}
           onClick={() => onToggle(callId)}
           className="flex w-full min-w-0 items-center gap-1.5 text-left text-xs text-muted-foreground"
         >
@@ -1042,6 +1059,28 @@ export function MessageItem({
         />
       ) : // 空内容（流式占位 / 空消息）：不渲染（流式思考指示器由 MessageList 提供）
       null}
+      {/* 正文动作条（DESIGN.md `chat-message-actions`）：复制的是原始 markdown，不是渲染后的可见文本 */}
+      {content.trim() !== "" && (
+        <div className="flex items-center gap-1">
+          <Button
+            color="default"
+            variant="text"
+            size="small"
+            icon={<CopyOutlined />}
+            aria-label="复制正文"
+            title="复制正文"
+            onClick={() => {
+              void copyText(content).then((ok) => {
+                useUiStore.getState().showToast(
+                  ok ? "已复制" : "复制失败，请手动选择文本",
+                  ok ? "success" : "error",
+                  "chat-copy",
+                );
+              });
+            }}
+          />
+        </div>
+      )}
       {/* 历史提案卡：正文之后（只读；live 组卡按 toolCallId 去重） */}
       {proposalCalls.length > 0 && <HistoricalProposalCard calls={proposalCalls} />}
     </div>

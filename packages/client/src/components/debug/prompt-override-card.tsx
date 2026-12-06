@@ -21,6 +21,7 @@ import { CopyOutlined } from "@ant-design/icons";
 import Markdown from "@ant-design/x-markdown";
 import { PROMPT_KEY_LABELS, type PromptKey } from "@whispering233/ai-editor-shared";
 import { ApiError, getProjectPrompts, saveProjectPrompts, type ProjectPromptsPayload } from "../../lib/api";
+import { copyText } from "../../lib/clipboard";
 import { useUnsavedGuard } from "../../hooks/use-unsaved-guard";
 import { useUiStore } from "../../stores/ui";
 import { useProjectStore } from "../../stores/project";
@@ -448,12 +449,11 @@ export function PromptOverrideCard() {
    * **必须在早退分支之前定义**：早退分支里也要跑同一批 hooks，否则首帧（数据未到）
    * 会比后续帧少跑一个 hook，React 直接抛「Rendered fewer hooks than expected」把整页炸成兜底页
    * （2026-12 已实测发生过：SSR 走查只渲染视图层，看不见容器里的 hooks 顺序问题）。 */
-  const copyText = useCallback(
+  const onCopy = useCallback(
     (text: string): void => {
-      void navigator.clipboard
-        .writeText(text)
-        .then(() => showToast("已复制", "success", "prompts-copy"))
-        .catch(() => showToast("复制失败，请手动选择文本", "error", "prompts-copy"));
+      void copyText(text).then((ok) => {
+        showToast(ok ? "已复制" : "复制失败，请手动选择文本", ok ? "success" : "error", "prompts-copy");
+      });
     },
     [showToast],
   );
@@ -520,8 +520,8 @@ export function PromptOverrideCard() {
         onResetRequest={() => setConfirmingReset(true)}
         onResetAllRequest={() => setConfirmingResetAll(true)}
         onImportLegacy={handleImportLegacy}
-        onCopyCurrent={copyText}
-        onCopyBuiltin={copyText}
+        onCopyCurrent={onCopy}
+        onCopyBuiltin={onCopy}
       />
 
       {confirmingReset && (

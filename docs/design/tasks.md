@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T05 聊天消息动作条
-- **目标**：有正文的 assistant 消息可一键复制原始 markdown（toast「已复制」）；工具行折叠头带中文状态可访问名（进行中 / 失败 / 成功）；剪贴板写入全仓只保留一份实现。
-- **改动范围**：`packages/client/src/components/chat/ChatPanel.tsx`、新增 `packages/client/src/lib/clipboard.ts`、`packages/client/src/components/debug/context-inspector.tsx` 与 `prompt-override-card.tsx`（两处内联 `navigator.clipboard` 收编）、`packages/client/src/stores/ui.ts`（toast key 注释已在文档提交同步，代码改动仅限必要处）、chat 的 SSR / 源码用例；不改 SSE 契约与会话文件。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test chat prompt-override` 全绿；SSR 断言「有正文 → 渲染复制按钮且 `aria-label` 正确」「工具行 `aria-label` 含中文状态词」。
-  2. 源码守卫（放 `chat-panel-wiring.test.ts`）断言三处剪贴板写入都走 `copyText`（不得再有裸 `navigator.clipboard.writeText`）。
-  3. 浏览器：点复制 → 剪贴板为原始 markdown，toast 出现；无正文的 assistant 消息不渲染动作条。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` §Components `chat-message-stream` / `tool-row`（`chat-message-actions`）。
-
 ### T06 首访外观三件
 - **目标**：首访无主题偏好时跟随系统深浅色；`document.title` 随书 / 页 / 章变化且 outline 到达后更新；系统开启「减少动态效果」时关掉骨架脉冲与过渡。
 - **改动范围**：`packages/client/index.html`、`packages/client/src/hooks/use-theme.ts`、`packages/client/src/components/AppShell.tsx`、`packages/client/src/index.css`、新增 `packages/client/src/lib/theme.ts` 与 `packages/client/src/lib/document-title.ts`、对应纯函数与 SSR 用例。

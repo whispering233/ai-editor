@@ -12,6 +12,7 @@ import type {
   ContextTextKind,
 } from "@whispering233/ai-editor-shared";
 import { ApiError, getContextReport, getContextSessions, getContextText } from "../../lib/api";
+import { copyText } from "../../lib/clipboard";
 import {
   emptyContextSessions,
   firstContextSessionKey,
@@ -144,10 +145,9 @@ export function ContextInspector() {
 
   const onCopy = useCallback(
     (text: string) => {
-      void navigator.clipboard
-        .writeText(text)
-        .then(() => showToast("已复制", "success"))
-        .catch(() => showToast("复制失败，请手动选择文本", "error"));
+      void copyText(text).then((ok) => {
+        showToast(ok ? "已复制" : "复制失败，请手动选择文本", ok ? "success" : "error");
+      });
     },
     [showToast],
   );

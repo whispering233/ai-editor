@@ -85,3 +85,34 @@ describe("会话列表失败态接线（源码扫描）", () => {
     expect(panel).toContain("SESSION_LOADING_ITEM_KEY");
   });
 });
+
+// ============ 正文动作条与剪贴板单源（2026-12） ============
+
+describe("正文动作条与剪贴板单源（源码扫描）", () => {
+  const CLIPBOARD = "lib/clipboard.ts";
+  const DEBUG_FILES = [
+    "components/debug/context-inspector.tsx",
+    "components/debug/prompt-override-card.tsx",
+  ];
+
+  it("复制动作条：原始 content + chat-copy 同槽位 key + 可访问名", () => {
+    expect(panel).toContain("copyText(content)");
+    expect(panel).toContain('"chat-copy"');
+    expect(panel).toContain('aria-label="复制正文"');
+  });
+
+  it("工具行可访问名带中文状态（不是只靠英文图标名）", () => {
+    expect(panel).toContain("aria-label={`调用了 ${toolName}，${toolStatusLabel(status)}`}");
+  });
+
+  it("剪贴板写入单源：只有 lib/clipboard.ts 直接摸 navigator.clipboard", () => {
+    const clipboard = code(readFileSync(join(SRC, CLIPBOARD), "utf8"));
+    expect(clipboard).toContain("clipboard.writeText");
+
+    for (const rel of [PANEL, ...DEBUG_FILES]) {
+      const source = code(readFileSync(join(SRC, rel), "utf8"));
+      expect(source).not.toContain("navigator.clipboard");
+      expect(source).toContain("copyText(");
+    }
+  });
+});

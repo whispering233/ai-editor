@@ -72,6 +72,7 @@ import {
   MENU_KEY_DELETE_SESSION,
   sessionItemMenu,
   sessionItems,
+  toolStatusLabel,
 } from "./ChatPanel";
 import type { StreamToolRecord } from "../../stores/chat";
 import { SessionStatusBar, SessionStatusBarView } from "./session-status-bar";
@@ -612,6 +613,53 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
     // 成功不染绿（成功 = 常态，gutter 回落序号），失败才走 error 状态轴
     expect(html).not.toContain("ant-thought-chain-status-success");
     expect(html.split("ant-thought-chain-status-error").length - 1).toBe(1);
+  });
+
+  it("MessageItem：工具行可访问名带中文状态（进行中 / 失败 / 成功）", () => {
+    const message: ChatMessageView = {
+      id: "m6",
+      sessionId: "sess-1",
+      role: "assistant",
+      content: "",
+      toolCalls: [
+        { id: "c-run", tool: "get_entity", args: {} },
+        { id: "c-err", tool: "get_outline", args: {} },
+        { id: "c-ok", tool: "get_entity", args: {} },
+      ],
+      createdAt: "t5",
+    };
+    const liveTools = new Map<string, StreamToolRecord>([
+      ["c-run", { id: "c-run", tool: "get_entity", status: "running" }],
+      ["c-err", { id: "c-err", tool: "get_outline", isError: true, status: "error" }],
+      ["c-ok", { id: "c-ok", tool: "get_entity", result: "{}", status: "ok" }],
+    ]);
+    const html = renderToString(
+      <MessageItem message={message} toolResults={new Map()} liveTools={liveTools} />,
+    );
+    expect(html).toContain("调用了 get_entity，进行中");
+    expect(html).toContain("调用了 get_outline，失败");
+    expect(html).toContain("调用了 get_entity，成功");
+  });
+
+  it("toolStatusLabel：状态词映射（无结果记录 = 已结束，不冒称成功）", () => {
+    expect(toolStatusLabel("running")).toBe("进行中");
+    expect(toolStatusLabel("error")).toBe("失败");
+    expect(toolStatusLabel("ok")).toBe("成功");
+    expect(toolStatusLabel(undefined)).toBe("已结束");
+  });
+
+  it("MessageItem：有正文的 assistant 渲染「复制正文」动作条，空白正文不渲染", () => {
+    const base = { id: "m7", sessionId: "sess-1", role: "assistant" as const, createdAt: "t6" };
+    const withContent = renderToString(
+      <MessageItem message={{ ...base, content: "## 标题" }} toolResults={new Map()} />,
+    );
+    expect(withContent).toContain('aria-label="复制正文"');
+    expect(withContent).toContain("## 标题"); // 复制源是原始 markdown（此处 markdown 组件被 mock 为纯文本）
+
+    const blank = renderToString(
+      <MessageItem message={{ ...base, content: "   " }} toolResults={new Map()} />,
+    );
+    expect(blank).not.toContain('aria-label="复制正文"');
   });
 });
 
