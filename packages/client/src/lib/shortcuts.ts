@@ -6,6 +6,7 @@
 //   `panel-shortcuts.ts` 的 PANEL_SHORTCUT_KEY）：键位改了清单跟着改，禁止两处各写一份字面量
 // - 界面缩放三键（Ctrl/Cmd + = / - / 0）的判定在主进程 `before-input-event`（不在渲染层），
 //   这里只登记展示文案与可见性；档位阶梯见 `docs/design/50-desktop.md` §4.1
+import { COMMAND_PALETTE_KEY } from "./command-palette";
 import { PANEL_SHORTCUT_KEY } from "./panel-shortcuts";
 import { SAVE_SHORTCUT_KEY } from "./save-shortcut";
 
@@ -34,6 +35,7 @@ export interface ShortcutEntry {
 /** 当前支持的快捷键（顺序 = 展示序）；键位引用真实绑定常量，见文件头 */
 export const SHORTCUTS: readonly ShortcutEntry[] = [
   { id: "save", key: SAVE_SHORTCUT_KEY, description: "保存当前内容并生成本地存档" },
+  { id: "command-palette", key: COMMAND_PALETTE_KEY, description: "打开检索面板（章 / 正文 / 创作要素）" },
   { id: "toggle-sidebar", key: PANEL_SHORTCUT_KEY, description: "收起 / 展开左栏（桌面态）" },
   {
     id: "toggle-chat",

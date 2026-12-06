@@ -47,6 +47,7 @@ import type {
   ProjectImportRes,
   ProjectLanguage,
   ProjectListRes,
+  SearchRes,
   TextAnalysisReq,
   TextAnalysisRes,
   WorkspaceKind,
@@ -1798,4 +1799,12 @@ export function promoteDeductionDraft(id: string): Promise<DeductionPromoteRes> 
     method: "POST",
     body: {},
   });
+}
+
+/**
+ * GET /api/v1/search —— 命令面板的「正文 + 创作要素」两组（结构组走本地 `matchOutlineNodes`，不发请求）。
+ * 只读、可重放；`signal` 由调用点按输入变化中止上一次。契约 = `docs/api/170-api-search.md`。
+ */
+export function searchAll(query: string, limit: number, signal?: AbortSignal): Promise<SearchRes> {
+  return apiFetch<SearchRes>("/search", { query: { q: query, limit }, signal });
 }

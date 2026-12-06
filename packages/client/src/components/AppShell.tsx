@@ -10,6 +10,7 @@
 // <1024px 小屏不渲染手柄、也不渲染顶带开关（右栏是抽屉），三栏回退默认百分比类
 // （右栏抽屉行为不变，开关在 MainToolbar 右侧，抽屉渲染在 ChatPanel；open 状态在此持有）
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import type { Route } from "../hooks/use-route";
 import { usePanels } from "../hooks/use-panels";
 import { useCloudStore } from "../stores/cloud";
@@ -19,6 +20,7 @@ import { useSaveArchive } from "../hooks/use-save-archive";
 import { useZoomNotice } from "../hooks/use-zoom-notice";
 import { useAboutRequest } from "../hooks/use-about-request";
 import { RELEASE_NOTES } from "../lib/release-notes";
+import { isCommandPaletteShortcut } from "../lib/command-palette";
 import { useUiStore } from "../stores/ui";
 import { cn } from "../lib/utils";
 import { desktopBridge } from "../lib/desktop";
@@ -36,11 +38,14 @@ import { CloudStaleBackupDialog } from "./settings/cloud-stale-backup-dialog";
 import { MainPanel } from "./main-panel/MainPanel";
 import { ShellPanelToggles } from "./main-panel/shell-panel-toggles";
 import { NavRail } from "./nav/NavRail";
+import { CommandPalette } from "./search/command-palette";
 import { ResizeHandle } from "./ui/resize-handle";
 
 export function AppShell({ route, children }: { route: Route; children: ReactNode }) {
   // 小屏抽屉开关状态（桌面态恒显示静态右栏，该状态不生效）
   const [chatOpen, setChatOpen] = useState(false);
+  // 命令面板（`Mod+K`）：仅在小说工作区注册（练习工作区的检索端点会 400）
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const { layout, isDesktop, dragSide, toggleCollapse, startResize, moveResize, endResize } =
     usePanels();
   const isDragging = dragSide !== null;
@@ -116,6 +121,32 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [isDesktop, focusMode, toggleCollapse]);
+
+  // 命令面板快捷键（DESIGN.md §Components「command-palette」）：Ctrl/Cmd+K，可编辑区不抢键；
+  // 判定单源 = lib/command-palette 的 isCommandPaletteShortcut（与设置页清单同源常量）。
+  const workspaceKind = useProjectStore((s) => resolveWorkspaceKind(s.config?.kind ?? null));
+  useEffect(() => {
+    if (workspaceKind !== "novel") return;
+    function onKeyDown(e: KeyboardEvent) {
+      // 逐字段取值：DOM 事件字段在原型上，展开（`{...e}`）会丢
+      if (
+        !isCommandPaletteShortcut({
+          key: e.key,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          shiftKey: e.shiftKey,
+          target: e.target instanceof Element ? e.target : null,
+        })
+      ) {
+        return;
+      }
+      e.preventDefault();
+      setPaletteOpen(true);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [workspaceKind]);
 
   // 云端状态的「打开项目时那次检查」挂在外壳层（卡 C）：左栏收起时 NavRail 不挂载，
   // 不能只挂在那里——自动推送会改服务端同步状态，收起左栏同样需要复查与清理。
@@ -225,6 +256,8 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
           onToggleChat={() => toggleCollapse("chat")}
         />
       )}
+      {/* 命令面板（`Mod+K`）：只在小说工作区挂载；练习工作区既不注册快捷键也不请求 */}
+      {workspaceKind === "novel" && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
       {/* 云端两个对话框的单点宿主（卡 6）：左栏「同步云端」与设置页云端面板共用同一份状态；
           挂在外壳层——左栏收起（NavRail 不渲染）时也能弹 */}
       <CloudPullConfirm />
