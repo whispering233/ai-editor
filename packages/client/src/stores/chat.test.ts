@@ -1877,3 +1877,44 @@ describe("regenerateLast（会话分支重跑最后一条 assistant；契约 = d
     }
   });
 });
+
+describe("editLastUser（编辑最后一条 user 消息后重发；服务端会话分支）", () => {
+  const seed = (): void => {
+    useChatStore.setState({
+      currentSessionId: "sess-1",
+      messages: [
+        makeMsg({ id: "u1", role: "user", content: "问题" }),
+        makeMsg({ id: "a1", role: "assistant", content: "第一版" }),
+      ],
+    });
+  };
+
+  it("截断该条 user 及其后的消息 → body 带 branch=edit 与新文本", () => {
+    seed();
+    useChatStore.getState().editLastUser("改后的问题");
+    const s = useChatStore.getState();
+    expect(s.streaming).toBe(true);
+    expect(s.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(s.messages.map((m) => m.content)).toEqual(["改后的问题", ""]);
+    expect(sseOptions().body).toEqual({ message: "改后的问题", session_id: "sess-1", branch: "edit" });
+  });
+
+  it("空白文本 / 与原文相同 → 不分支、不发请求", () => {
+    seed();
+    useChatStore.getState().editLastUser("   ");
+    useChatStore.getState().editLastUser("问题");
+    expect(mocked.fetchSSE).not.toHaveBeenCalled();
+    expect(useChatStore.getState().messages.map((m) => m.content)).toEqual(["问题", "第一版"]);
+  });
+
+  it("HTTP 级失败 → 回滚到发送前快照", () => {
+    seed();
+    useChatStore.getState().editLastUser("改后的问题");
+    const { onEvent } = sseOptions();
+    onEvent("error", { code: "VALIDATION_ERROR", message: "branch 与 context 互斥" });
+    const s = useChatStore.getState();
+    expect(s.streaming).toBe(false);
+    expect(s.messages.map((m) => m.content)).toEqual(["问题", "第一版"]);
+    expect(s.streamError).toContain("branch 与 context 互斥");
+  });
+});

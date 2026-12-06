@@ -1441,3 +1441,35 @@ describe("MessageItem 动作条（chat-message-actions：复制正文 / 重新�
     expect(out).not.toContain('aria-label="复制正文"');
   });
 });
+
+describe("MessageItem user 气泡「编辑」入口（chat-message-actions）", () => {
+  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
+  const user = (content: string): ChatMessageView => ({
+    id: "u1",
+    sessionId: "sess-1",
+    role: "user",
+    content,
+    createdAt: "2026-08-01T10:00:00Z",
+  });
+
+  it("最后一条 user（canEdit）→ 气泡下缘渲染「编辑」", () => {
+    const out = html(<MessageItem message={user("问题")} toolResults={new Map()} canEdit onEditSubmit={() => {}} />);
+    expect(out).toContain('aria-label="编辑"');
+  });
+
+  it("非最后一条 user（canEdit=false）→ 不渲染「编辑」", () => {
+    const out = html(<MessageItem message={user("问题")} toolResults={new Map()} canEdit={false} />);
+    expect(out).not.toContain('aria-label="编辑"');
+  });
+
+  it("assistant 消息 → 不渲染「编辑」", () => {
+    const out = html(
+      <MessageItem
+        message={{ ...user("问题"), id: "a1", role: "assistant", content: "答案" }}
+        toolResults={new Map()}
+        canEdit
+      />,
+    );
+    expect(out).not.toContain('aria-label="编辑"');
+  });
+});

@@ -315,6 +315,8 @@ interface ChatState {
   sendMessage: (text: string, context?: FocusContext) => void;
   /** 重新生成最后一条 assistant 回复（服务端会话分支重跑；正文为空的中止轮也可用） */
   regenerateLast: () => void;
+  /** 编辑最后一条 user 消息后重发（服务端会话分支；空文本 / 与原文相同则不发） */
+  editLastUser: (text: string) => void;
  /** 断连横幅 [重新发送]：移除断连残留的重复消息后重发上一条用户消息 */
   resendLast: () => void;
  /** 用户主动停止生成（`Sender` 的 loading 态停止按钮）：abort 在途请求 ⇒ 服务端走同一条断连取消链路，
@@ -1104,6 +1106,44 @@ export const useChatStore = create<ChatState>((set, get) => {
       startChatStream({
         streamMsgId,
         body: { message: "", session_id: currentSessionId, branch: "regenerate" },
+        onHttpError: () => set({ messages: snapshot }),
+      });
+    },
+
+    editLastUser: (text) => {
+      const { streaming, messagesLoading, messages, currentSessionId } = get();
+      const trimmed = text.trim();
+      if (trimmed === "" || streaming || messagesLoading || currentSessionId === null) return;
+      let index = messages.length - 1;
+      while (index >= 0 && messages[index]?.role !== "user") index -= 1;
+      if (index < 0) return;
+      // 与原文相同：不分支、不发请求（编辑框里只是改了空格也算没改）
+      if (messages[index]?.content?.trim() === trimmed) return;
+      abortCurrentStream?.();
+      abortCurrentStream = null;
+      cancelProposalBatch();
+      const snapshot = messages;
+      const streamMsgId = `local-${++clientMsgSeq}`;
+      currentStreamMsgId = streamMsgId;
+      lastSentText = trimmed;
+      const now = new Date().toISOString();
+      set({
+        // 截断该条 user 及其后的全部消息；服务端从最后一轮 user 消息之前重新开始，旧回答留档
+        messages: [
+          ...messages.slice(0, index),
+          { id: `local-${++clientMsgSeq}`, sessionId: currentSessionId, role: "user", content: trimmed, createdAt: now },
+          { id: streamMsgId, sessionId: currentSessionId, role: "assistant", content: "", createdAt: now },
+        ],
+        streaming: true,
+        streamError: null,
+        statusNote: null,
+        disconnected: false,
+        proposals: [],
+        streamTools: [],
+      });
+      startChatStream({
+        streamMsgId,
+        body: { message: trimmed, session_id: currentSessionId, branch: "edit" },
         onHttpError: () => set({ messages: snapshot }),
       });
     },

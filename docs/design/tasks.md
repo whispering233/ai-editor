@@ -3,14 +3,3 @@
 只放当前 / 进行中的任务卡；完成即删除（用户可见变更见 `CHANGELOG.md`，未排期项进 `backlog.md`，协作纪律见 `AGENTS.md`「协作流程」）。
 
 ## 当前
-
-### T10 编辑重发（客户端）
-- **目标**：最后一条 user 消息出现「编辑」，就地编辑确认后从该条起截断并用新文本重跑；取消不改动；HTTP 失败回滚。
-- **改动范围**：`packages/client/src/stores/chat.ts`、`packages/client/src/components/chat/ChatPanel.tsx`、`packages/client/src/stores/chat.test.ts`、`packages/client/src/components/chat/chat-panel.test.tsx`。
-- **依赖**：T09（共用截断 / 快照 helper）
-- **验收**：
-  1. store 用例：请求体含 `branch: "edit"` 与新文本；`messages` 截断到该 user 之前再乐观追加；`error` 帧恢复快照。
-  2. SSR：只有最后一条 user 消息有「编辑」；流式中没有；进入编辑态时气泡渲染为可编辑区（`Bubble.editable` 受控）。
-  3. 浏览器实测（`ui-verifier`）：点编辑 → 改文字 → 确定 → 旧回答消失、新回答流入；点取消 → 消息列表与选中不变。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` `chat-message-actions`、`docs/design/30-agent-loop.md` §5。

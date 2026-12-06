@@ -20,6 +20,7 @@ import {
   CloseOutlined,
   CopyOutlined,
   DownOutlined,
+  EditOutlined,
   MessageOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -978,6 +979,8 @@ export function MessageItem({
   streaming = false,
   canRegenerate = false,
   onRegenerate,
+  canEdit = false,
+  onEditSubmit,
 }: {
   message: ChatMessageView;
   toolResults: Map<string, ChatMessageView>;
@@ -988,10 +991,15 @@ export function MessageItem({
   /** 最后一条 assistant + 非流式：动作条里给「重新生成」（正文为空的中止轮也要能重生成） */
   canRegenerate?: boolean;
   onRegenerate?: () => void;
+  /** 最后一条 user + 非流式：气泡下缘给「编辑」（就地编辑后重发） */
+  canEdit?: boolean;
+  onEditSubmit?: (text: string) => void;
 }) {
   const { token } = theme.useToken();
   // 工具行展开态：每条调用一个 key（收进 ThoughtChain 的 items 后，展开态只能由本组件持有）
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
+  // user 气泡就地编辑态（Bubble.editable 受控；确认 = 截断该轮重发）
+  const [editing, setEditing] = useState(false);
   const toggleTool = (key: string): void =>
     setOpenKeys((prev) => {
       const next = new Set(prev);
@@ -1004,16 +1012,35 @@ export function MessageItem({
     // {colors.surface-muted}（= colorFillTertiary）。⚠ 不用 colorPrimaryBg：主色 seed 是深墨
     // #37352f，antd 派生的 colorPrimaryBg 实测为 #787771（中灰）——灰底压墨字对比度 ~1.9:1，不可读；
     // design-discipline.test.ts 有 primary-bg-token 守卫拦这个坑），字色随双算法切换。
+    const content = message.content ?? "";
     return (
-      <div className="flex justify-end">
+      <div className="flex flex-col items-end gap-1">
         <Bubble
           placement="end"
-          content={message.content ?? ""}
+          content={content}
+          // 就地编辑（DESIGN.md `chat-message-actions`）：antd X 自带确定 / 取消，不新增弹窗
+          editable={{ editing, okText: "重发", cancelText: "取消" }}
+          onEditConfirm={(text) => {
+            setEditing(false);
+            if (text.trim() !== "" && text.trim() !== content.trim()) onEditSubmit?.(text);
+          }}
+          onEditCancel={() => setEditing(false)}
           styles={{
             content: { background: token.colorFillTertiary, color: token.colorText },
             root: { maxWidth: "85%" },
           }}
         />
+        {canEdit && !editing && (
+          <Button
+            color="default"
+            variant="text"
+            size="small"
+            icon={<EditOutlined />}
+            aria-label="编辑"
+            title="编辑"
+            onClick={() => setEditing(true)}
+          />
+        )}
       </div>
     );
   }
@@ -1486,6 +1513,7 @@ function MessageList({ disabled }: { disabled: boolean }) {
   const messagesLoading = useChatStore((s) => s.messagesLoading);
   const streaming = useChatStore((s) => s.streaming);
   const regenerateLast = useChatStore((s) => s.regenerateLast);
+  const editLastUser = useChatStore((s) => s.editLastUser);
   const statusNote = useChatStore((s) => s.statusNote);
   const streamTools = useChatStore((s) => s.streamTools);
   const proposals = useChatStore((s) => s.proposals);
@@ -1499,6 +1527,14 @@ function MessageList({ disabled }: { disabled: boolean }) {
   const lastAssistantIndex = useMemo(() => {
     for (let index = messages.length - 1; index >= 0; index -= 1) {
       if (messages[index]?.role === "assistant") return index;
+    }
+    return -1;
+  }, [messages]);
+
+  /** 最后一条 user 的下标（「编辑」的唯一落点） */
+  const lastUserIndex = useMemo(() => {
+    for (let index = messages.length - 1; index >= 0; index -= 1) {
+      if (messages[index]?.role === "user") return index;
     }
     return -1;
   }, [messages]);
@@ -1602,6 +1638,9 @@ function MessageList({ disabled }: { disabled: boolean }) {
                 !streaming && !messagesLoading && m.role === "assistant" && index === lastAssistantIndex
               }
               onRegenerate={regenerateLast}
+              // 「编辑」只挂在最后一条 user 上（非流式 / 非历史加载中）
+              canEdit={!streaming && !messagesLoading && m.role === "user" && index === lastUserIndex}
+              onEditSubmit={editLastUser}
               // 正文 markdown 的流式标记只对尾条生效（历史消息已是定稿，不需要渲染期缓存）
               streaming={streaming && m.id === messages[messages.length - 1]?.id}
               toolResults={toolResults}
