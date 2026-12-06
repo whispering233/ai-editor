@@ -198,7 +198,7 @@
 
 ## 前端 / UI
 
-- **6 处正文链接用的是墨色（与 `colorLink` 契约冲突，2026-11 登记）** — 现状：`character-detail.tsx` ×3、`Dashboard.tsx`、`ReferenceDetail.tsx`、`ReferenceList.tsx` 写的是 `<a className="text-primary hover:underline">`；而 `DESIGN.md` §Colors 明确「Link `#0075de` … **链接是蓝的，按钮是墨的**」，`AntdProvider.tsx` 也确实配了 `colorLink`（浅 `#0075de` / 深 `#529cca`）——`text-primary` 取到的是深墨 `#37352f`。
+- **7 处正文链接用的是墨色（与 `colorLink` 契约冲突，2026-11 登记，2026-12 复核修正为 7 处）** — 现状：`character-detail.tsx` ×3、`Dashboard.tsx`、`ReferenceDetail.tsx`、`ReferenceList.tsx`、`about-dialog.tsx` 写的是纯 `text-primary hover:underline`；另有 2 处「常态墨字 + hover 变蓝」（`relations-view.tsx` / `node-hook-badge.tsx`）与「链接是蓝的」也不一致。而 `DESIGN.md` §Colors 明确「Link `#0075de` … **链接是蓝的，按钮是墨的**」，`AntdProvider.tsx` 也确实配了 `colorLink`（浅 `#0075de` / 深 `#529cca`）——`text-primary` 取到的是深墨 `#37352f`。
   - 触发条件：做链接 / 焦点口径收口时，或有用户反馈「分不清哪句是可点的」。
   - 最小修法：先在 `index.css` 的 `@theme inline` 补一行 `--color-link: var(--ant-color-link)`（当前没有 `text-link` 这个类），再把 6 处换成 `text-link`；`dead-token` 守卫会验证新变量有消费者。
 
@@ -206,7 +206,6 @@
   - 触发条件：同类写法再增 ≥3 处，或「已打开」这类状态需要统一态语。
   - 最小修法：① 状态胶囊先定它和 `type-badge` 的边界（描边色用 hairline 还是 `type-badge-border`），再决定给 `TypeChip` 加第三档还是新建 `status-pill`；② 灰底 token 归「内联代码 / 键名」语义，单独组件，不要与 chip 合并。
 
-- **伏笔编辑弹窗关闭即丢草稿（2026-12 复核登记）** — 现状：`HookPanel.tsx` 的编辑弹窗（`editTarget`）在 `Esc` / 遮罩 / 「取消」时直接 `setEditTarget(null)`，表单有改动也静默丢弃。触发条件：用户填了半页伏笔字段后按 `Esc`。最小修法：关闭入口先过 `useUiStore.confirm`（dirty 与保存按钮同一份 `diffData` 判定），或改走受控 `Dialog` 的 `canCloseConfirm` 口径；**不要**另起第二套 dirty 判定。
 
 - **人物页的加载骨架与加载后形态不一致（2026-11 复核发现）** — 现状：`character-detail.tsx` 的骨架是**两列 6px 假卡**（`grid md:grid-cols-2` + 2 个 `p-4` 盒），而加载完成后是 **tabs + 单个 `SectionCard`（antd Card = 8px）**（`CharacterDetailView` 的两块）——骨架既数不对（2 vs 1），圆角也不对（6 vs 8）。这也是它**不**并入 `skeleton-block` 的原因（组件只服务 EntityDetail / TimelineDetail 那 4 处）。
   - 触发条件：做下一轮样式治理，或有人反馈「人物页加载完会跳一下」。
@@ -216,7 +215,6 @@
   - 触发条件：下次改回收站，或统一圆角口径时。
   - 最小修法：圆角改 `rounded-lg`（一处字符）；若要完全收口则改 `SkeletonBlock` + `className` 带两列布局，但需先确认 antd `Skeleton` 的 title/paragraph 形态要不要保留（`SkeletonBlock` 是等宽行条，观感不同）。
 
-- **`models.json` / `settings.json` 两个写入口的旧快照覆盖（2026-11 自定义模型、运行参数两卡登记）** — 现状：两张表单卡都只持有挂载时 GET 的快照（`original` / `loadedText`），而同页下方「本机配置文件」的 JSON 编辑器能直接改同一份文件且不发任何刷新信号；不点「重新读取」就用旧快照整份回写，编辑器的改动被静默抹掉（`models.json` 写前有 `.bak` 可抢回一代；`settings.json` 无备份）。触发条件：出现真实的手编 JSON 后表单覆盖反馈，或同页两入口成为常用路径。最小修法：保存前先 GET 当前文本与快照比对，不一致就提示「文件已被其他入口修改，先重新读」并中止；不要引入 mtime/ETag 第二套真相。
 
 - **单个坏 provider 锁死整张自定义模型卡（2026-11 有意不静默丢弃）** — 现状：`readCustomProviders` 把「某个 provider 不是对象 / `models` 不是数组 / 模型行不是对象」判为整份解析失败，卡片禁用编辑，用户必须去 JSON 分页修（避免静默丢字段）。触发条件：真实反馈「我只想改另一家却被整页拦住」。最小修法：降级为「只禁用该家 + 行内标记原因」，其余家可编辑；保存时只重写可解析的那几家（需先定「坏家是否原样透传」口径）。
 
@@ -258,11 +256,6 @@
   - 现状：`stores/chat.ts` 的 `onEvent` 顶部有流身份守卫，而 `agent_end` 把 `currentStreamMsgId` 置 null ⇒ 同一流上后到的 `auto_retry_*` 及其后的正文 / 思考帧全被丢弃（只能重载会话才看得到）。静态阅读证据充分，**帧序未真机验证**。
   - 触发条件：真机遇到「报错重试后回答不上屏」。
   - 最小修法：先真机复现确认帧序，再定是延后清 `currentStreamMsgId`（守卫改成「本轮序号」）还是让重试事件在清空后仍被接受。
-
-- **工具行状态无可读中文文案（2026-09 登记，2026-11 部分收口）**
-  - 现状：工具行改用 x `ThoughtChain` 的状态轴后，失败 / 进行中带的是 antd 图标自带的 `role="img"` + `aria-label`（`close-circle` / `loading`，英文）；**成功有意不发任何信号**（回落序号），因此「这次调用成功了吗」仍只能从「不是红叉/不是转圈」反推。
-  - 触发条件：做无障碍收口，或用户反馈「看不出这次调用成功没有」。
-  - 最小修法：在工具行标题里给状态补充中文可访问名（`aria-label` / `sr-only` 文案），测试断可访问名而非类名。
 
 - **停止生成按钮无可访问名（2026-11 真机实测登记，低）**
   - 现状：`Sender` 的 `loading` 态按钮由 x 内部渲染（`LoadingButton` → `ActionButton`，图标是自绘 SVG），既无 `aria-label` 也无 `title`；真机读到 `aria-label = null`，读屏只能报「按钮」。`Sender` 只认 `onCancel`、不透传该按钮的属性 ⇒ 无法从调用点补名。
@@ -437,7 +430,9 @@
 - **失败提示两套形态：`Alert` ×7 vs `ErrorBanner` ×12（2026-11 审计登记）** — 现状：列表页用 antd `Alert`（`EntityList.tsx`、`Free.tsx`、`Practice.tsx`、`ReferenceList.tsx`、`StyleNotes.tsx`、`Trash.tsx`、`WritingStats.tsx`），详情 / rail 用 `ErrorBanner`；`DESIGN.md` §Components 只登记了后者。**注意**：`WritingStats` 那条是「§码字统计页 状态」明文登记的形态，归并前必须先改 `DESIGN.md`。触发条件：做错误面统一。最小修法：`ErrorBanner layout="row"` + 调用点 className 调尺寸，或反向在 `DESIGN.md` 登记两种形态的适用面。
 - **空态两种形态（2026-11 审计登记）** — 现状：写作页「有章但未选中」用裸 `<p>`（`Writing.tsx`），回收站子栏空表用 `<p>暂无实体</p>`（`Trash` 的两个子栏），而同页其它分支走 `EmptyState`。触发条件：下次改这两页。最小修法：统一 `EmptyState padding="sm"`。
 - **大纲 / 设定树行键盘不可达（2026-11 审计登记）** — 现状：树行是 `div` + `tabIndex={-1}`、无 `role`（`Outline.tsx`、`setting-rail.tsx`），Tab 进不去；对照写作页卷章栏行是 `<a href>`（`chapter-rail.tsx`）。触发条件：无障碍收口，或出现键盘用户反馈。最小修法：选中行 `tabIndex={0}` + `role="treeitem"` + 上下键移动（先做最小可达，不换引擎）。
-- **聊天消息无复制 / 编辑重发 / 重试（2026-11 审计登记）** — 现状：`components/chat/` 下没有消息级的复制 / 编辑重发 / 重试动作（「重试」「自动重试」只出现在会话列表刷新与 pi 自动重试的注释里；不再写文件数与行数——它们每轮都在漂）；已装 `@ant-design/x@2.10` 的 `BubbleProps.editable` + `onEditConfirm`（`interface.d.ts`）与 `Actions`（含 `running`/`error` 状态轴）正好对应。触发条件：用户要求改上一句重问，或复制 AI 正文。最小修法：`Bubble` 开 `editable`（仅 user 消息）+ `Actions` 下沿操作条；不要自绘第三套。**已装版本核实（2026-11）**：`Bubble.editable` 只对 string `content` 生效（assistant 是 ReactNode，不适用），`onEditConfirm` / `onEditCancel` 见 `@ant-design/x@2.10` 的 `bubble/interface.d.ts`；`Actions` 带 `running` / `error` 状态轴，但内部面不可 token 化（§Known Gaps）⇒ 动作条仍用 `icon-button` 表皮。
+- **聊天消息无编辑重发 / 重新生成（2026-11 审计登记，2026-12 收窄）** — 现状：「复制正文」已随 `chat-message-actions` 交付；**编辑重发 / 重新生成**仍未做。技术前提（2026-12 核实）：pi 会话树 append-only，`SessionManager` 有 `branch(branchFromId)` / `createBranchedSession(leafId)` / `resetLeaf()`，但本仓 `POST /chat` 没有「从某条消息重开」的参数，历史投影也不暴露 entry id ⇒ 需要新端点字段 + 分支语义（旧答案留档、上下文按新叶走）+ 测试；**不能**用「再发一遍」模拟重试（用户消息会在会话里出现两次）。
+  - 触发条件：用户要求改上一句重问，或失败后想原地重来。
+  - 最小修法：先出分支设计（端点字段 + 历史面板如何展示分叉），再开卡；`Bubble.editable` 只对 string `content` 生效（assistant 是 ReactNode），且 `Actions` 内部面不可 token 化（§Known Gaps）。
 
 - **样式死码与档位漂移的收尾清单（2026-11 审计实测，P3，全部零行为影响）** — ① 四个 `--bn-colors-*` 映射（`tooltip-text` / `tooltip-background` / `hovered-text` / `selected-background`）在 `@blocknote@0.54.2` 里 `var()` 读取 **0 次**，删掉视觉零影响（**已清**，`styles-ledger.test.ts` 防复活）；② `ui/dialog.tsx` 的 `rounded-b-xl` 在 `--radius-xl` 删除后**静默回落 Tailwind 默认 12px**，超过 §Shapes 上限 8px；③ `canvas-theme.css` 3 处圆角字面量（`6px`×2、`9999px`）与 3 处字号字面量（`26px` **不在四档**、`12px`、`14px`）；④ 阴影漂移：`ChatPanel.tsx` `shadow-xl`、`FeedbackHost.tsx` `shadow-lg`，而浮层阴影唯一值 = `--float-shadow`；⑤ 栏宽比例两处各写一份（`ChatPanel.tsx` `flex-[4_1_40%]` / `MainPanel.tsx` `flex-[5_1_50%]`）。触发条件：下一轮样式卡，或任何一项被改动。最小修法：逐项换 token / 删行；③ 的 26px 改动需像素核对。
 - **样式守卫的扫描面缺口（2026-11 实测）** — 现状：`design-discipline.test.ts` 的 `hardcoded-color` / `ad-hoc-font-size` **只扫 ts/tsx** ⇒ `index.css` 的 `#141414`（FOUC 兜底）与 `canvas-theme.css` 的字号字面量完全在扫描面外；`dead-token` 只覆盖 `index.css` 的变量，`--bn-*` / `--xy-*` 两张库映射表无消费者核对（本次 4 个死映射靠手跑脚本才发现）；4 个死映射与 `lod-full` 空类已随本轮清账删除（`styles-ledger.test.ts` 是**手维护清单**，防它们复活）。触发条件：新增 CSS 文件 / 新增库映射变量。最小修法：给守卫加 CSS 扫描面（白名单 = `index.css` 的 token 定义段），并把两张映射表的消费者核对接进 `dead-token`。
@@ -451,8 +446,6 @@
 - **错误文案的「不适用面」已有守卫（2026-11 收口）** — 现状：`text-destructive` 从 34 行收到 **16 行**，全部落在四类合规面（危险操作字 / 图标 / 红淡底块 / 状态轴）；守卫 `error-text-shell` = 五文件白名单 + 状态轴**行级**豁免（`proposal.status === "stale"` / `isSkipped ?`）+ 静止态 `bg-destructive` 判定。**补这两条前是假绿**：独立复核实测，往 `ChatPanel.tsx` 插一行裸底「保存失败」、或把 `Dashboard` 那处写成 `text-destructive hover:bg-destructive/10`，两种写法原本都能全绿混过（前者因文件级白名单、后者因 `includes("bg-destructive")` 把变体也算红底）。仍未做：红淡底块与 `bg-muted` 状态标记的**实际对比度**未验（见上一条）。
 - **键盘可达性族（2026-11 审计登记，能力项，本轮不做）** — 现状四条，同一根因（**自绘浮层与自绘行都只有鼠标路径**）：① 右键菜单只有 `onContextMenu`，`ContextMenu` 键 / `Shift+F10` 打不开，打开后焦点也不进浮层（`components/ui/context-menu.tsx`），而「注入会话上下文 / 建立关联 / 设为阅读进度 / 标记推演边界」都只在这个菜单里；② 重命名只有「点标题就地编辑」一条路（`Outline.tsx`、`setting-rail.tsx`、`TimelineEvent.tsx`、`TimelineGroup.tsx`），行上的 `Enter` 已被占成「新建子级」，没有 `F2`；③ `SearchableSelect` 是自绘下拉却没有 `role="listbox"` / `aria-selected` / 方向键 / `aria-expanded`（`ui/searchable-select.tsx`，设定树两处筛选在用）；④ 画布卡片 `Tab` 可达但**没有焦点视觉**（`canvas-theme.css` 无 `:focus` 规则，`@xyflow/react` 的 focus 规则只覆盖内置四种节点），且方向键微移**不落盘**（唯一写入口是 `onNodeDragStop`，下一次 `flowNodes` 重算就回弹）；⑤ **两处 antd `Popover` 筛选**（`components/outline/outline-filter-control.tsx`、`components/outline-canvas/CanvasFilterControl.tsx`）**打开不把焦点移入、`Esc` 关闭后焦点落回 `body`**（portal 挂在文档末尾 ⇒ Tab 要绕过整页才够到复选框；旧登记只列了自绘浮层与 `SearchableSelect`，漏了这两处）。触发条件：无障碍专项，或真实键盘用户反馈。最小修法：① 补 `onKeyDown`（`ContextMenu` / `Shift+F10`）+ 浮层 focus 首项 + 上下键循环；② 行 `onKeyDown` 补 `F2`（复用现成 editing state，不引 roving tabindex）；③ 纯属性 + 一段 keydown，不换组件；④ 二选一——加 `:focus-visible` 描边档并让 position 变更也防抖落盘，或 `disableKeyboardA11y` 并把「卡片不做键盘摆位」写进 `DESIGN.md` §Rejected；⑤ 打开聚焦首项 + `Esc` 归还给 `anchorEl`（antd `Popover` 无内建焦点管理，两处同改）。**四条都不引新依赖**；树行 roving tabindex（`AGENTS.md` 已登记的更大面）仍是独立议题。
 - **定位入口族（2026-11 审计登记，能力项，本轮不做）** — 现状：千章规模下「记得章名但找不到」没有统一出口。已登记两条（画布按关键词定位、写作页 rail 搜索）；**本轮新增两条**：① 大纲树 rail 只有「筛选」（状态 / 剧情线，命中以外**隐藏**，对定位是反效果），没有搜索框（`Outline.tsx` 的右端组无搜索；对照 `character-rail.tsx` / `setting-rail.tsx` / `ReferenceList.tsx` 都有）；② 时间轴只能按标签筛，不能按名字找，且重排只有鼠标拖拽（`Timeline.tsx`；键盘用户既看不出可拖也无法触发，`AI 排序` 是现成兜底）。触发条件：真实书稿里出现「记得名字但找不到」。最小修法：树搜索按 `matchOutlineNodes(tree,q)` 纯函数做**定位**（命中保留祖先链、不隐藏兄弟、不改编号、不改折叠态），时间轴复用 `filterEventsByTag` 旁路按 `name` 过滤；**命令面板 / 全局跳转**（`Cmd/Ctrl+K`）单独立项——它要一次覆盖大纲 / 章节 / 人物 / 设定 / 地点 / 伏笔 / 参考资料，成本与 `DESIGN.md` 新章节都不是小卡。
-- **首访外观三件（2026-11 审计登记，P2）** — 现状：① 主题只读 `localStorage`、缺省硬编码 `light`（`hooks/use-theme.ts`、`index.html` 的内联 FOUC 脚本也只读 key）⇒ **首次使用不跟随系统深色**，深色用户先被闪一次白；② 全仓 0 处 `prefers-reduced-motion`，而骨架是 `animate-pulse`、折叠箭头是 `rotate-90 transition-transform`（`DESIGN.md` §Do 未登记该例外）；③ 全仓 0 处 `document.title` 赋值、`BrowserWindow` 也没传 `title`（`packages/desktop/src/main.ts`）⇒ 桌面窗口标题恒为「AI 小说编辑器」，多书多章 alt-tab 看不出是哪个。触发条件：有人反馈「为什么不是深色」/「窗口标题都一样」。最小修法：① 缺省值改成 `matchMedia("(prefers-color-scheme: dark)")` 的结果（**只影响首访**，有持久化值仍以 key 为准；内联 FOUC 脚本同改一处，否则首帧与挂载后不一致），口径写进 `DESIGN.md` §Colors；② `@media (prefers-reduced-motion: reduce)` 关掉骨架脉冲与过渡（一处 CSS，`index.css`）；③ `document.title = `${书名} · ${章名}``（路由与书切换时更新，单源放 `AppShell`），桌面 `BrowserWindow` 不传 title 即跟随页面。
-
 - **五个 rail hook 同构（软件工程，2026-12 审计登记）** — 现状：`use-panels` / `use-outline-rail` / `use-setting-rail` / `use-deduction-rail` / `use-writing-rail` 共 914 行，`readStorage` / `writeStorage` / `parseLayout` / `startResize` / `moveResize` / `endResize` / `toggleCollapse` 逐个同形（连注释同句）；另 `useEffect + fetch + cancelled + loading/error` 三连 39 处。触发条件：再改任一栏的拖拽/持久化口径（现在必须改 5 份）。最小修法：`usePersistedRail<T>`（各页只声明 key / 默认值 / parse / 区间），**保留** `use-panels` 的双栏 `side` 键控；fetch 三连先只抽 `useCancellableEffect`（39 处里有 7 处是「并行两端点 + 局部失败保留旧快照」，不能一次性换成单资源 hook）。
 - **antd 守卫扩名单前必须先核「该组件注入了什么」（2026-12 实测登记）** — 现状：`Select` 根只声明箭头图标宽、**不注入 `width`**（`width:100%` 落在 `-in-form-item` 分支）⇒ 现有 `w-full` 有效、不需清理；`Input` 根注入 `width:100%` + `min-width:0` ⇒ `w-full` / `min-w-*` 空转无害（`max-w-*` 仍有效，5 处）；`InputNumber` 根注入 `width: 90px` ⇒ `w-full` / `w-32` 静默失效（7 处，修法只能 `style`）。触发条件：把新组件（`DatePicker` / `Tag` / `Typography` 等）加入 `ANTD_GUARDED_COMPONENTS` 时。最小修法：逐组件读 `antd/es/<组件>/style/index.js` 的**根选择器**，只把「根元素真实注入且会被无层 CSS 压掉」的属性写进该组件规则；**不要**按类前缀一刀切（`min-w-` 与 `max-w-` 方向相反，`w-full` 在 `Input` 与 `InputNumber` 上语义相反）。
 
@@ -776,20 +769,12 @@
 - **错误码没有机器可读的 HTTP 状态映射**
   - 现状：`shared/types/api.ts` 的 `ERROR_CODES` 逐码用**注释**写状态（`// 400 …` / `// 409 …`），实际状态码在抛错处手写；注释与代码天然会漂移。
   - 触发条件：下次批量整理错误码时（与已登记的 `PROJECT_ALREADY_EXISTS` 不在 shared 联合一条合并处理）；最小修法 = shared 加 `ERROR_STATUS: Record<ApiErrorCode, ContentfulStatusCode>` 表 + 抛错处 `new HttpError(ERROR_STATUS[code], code, msg)`。
-- **`PUT /api/v1/cloud/config` 空 body / 坏 JSON 返回 500**
-  - 现状：`PUT /cloud/config`（`routes/cloud.ts`）是唯一**裸** `c.req.json()`（无 `.catch`）⇒ 空 body 让 Hono 抛 `SyntaxError`，落到 `errorHandler` 兜底成 500 `INTERNAL_ERROR`；而同端点契约写的是「字段全部可选；缺省 = 不修改」。其余路由级 JSON 读已收编到 `src/json-body.ts` 的 `parseJsonBody`（空 body → 400），只剩 `POST /project/backup/restore` 与 `POST /rename` 两处各自 `.catch(() => null)` + 手写字段探测。
-  - 触发条件：改该端点入参时；最小修法 = 先定「空 body = 无修改（200）」还是「400」，再按口径改（会同时改错误码，属对外行为变更，需单独一卡）。
 - **`POST /project/backup` 的 400 形状与其余端点不一致**
   - 现状：该端点的校验失败文案是「备份请求体非法: <原因>」且**不带 `fields`**（历史契约）；其余所有端点走 `parseJsonBody` 后是「zod 首条文案 + `fields`」。保持现状 = 该端点保留一层本地转换（`routes/project.ts` 的 `parseBackupBody`），不是漏改。
   - 触发条件：改该端点入参或统一错误文案时；最小修法 = 去掉本地转换直接用 `parseJsonBody`（对外可见文案与响应字段会变，需单独一卡 + 同步 `docs/api/20-api-backup.md`）。
 - **客户端第 6 份 `WORKSPACE_DIRS` 目录拼接**
   - 现状：`client/src/stores/project.ts` 的 `buildWorkspacePath` 拼 `${root}/${WORKSPACE_DIRS[kind]}/${name}`，与 server 侧其余 5 处同形（server 侧已收敛为一个 helper）；`dashboard-partitions.test.ts` 有源码守卫禁止手写字面量。
   - 触发条件：改目录命名或路径展示时；最小修法 = 提到 shared 纯函数，两侧同引（一次盖 6 处）。
-- **大纲 `summary` 服务端无长度上限（2026-11 数值治理时发现）**
-  - 现状：前端 `OutlineDetail` 的摘要把守 `maxLength={MAX_NODE_SUMMARY_CHARS}`（200），但 `shared/types/api.ts` 的 `outlineCreateReqSchema` / `outlineUpdateReqSchema` 对 `summary` **没有任何长度约束** ⇒ 绕过前端（直连 API / AI 提案 / 导入）可写入任意长摘要。标题（`MAX_NODE_TITLE_CHARS`）两侧都管，摘要只在前端管。
-  - 为什么本轮没补：补 `.max()` 会把「原本 200 接受」变成 400，属对外行为变更（本轮口径 = 行为不变）。
-  - 触发条件：下次动大纲入参校验时；最小修法 = zod 两侧各加 `.max(MAX_NODE_SUMMARY_CHARS)` + 同步 `docs/api/60-api-outline.md` 的字段范围 + 补一条 400 用例。
-
 - **判定重复族（软件工程）**：推演锚点解析 / 「最新可解析备份」扫描
   - 现状：① **已收口**：软删可见谓词（`node === undefined || node.deleted === true`，13 处）单源 = shared `outline-visibility.ts` 的 `isVisibleNode`；`node.type !== "…"` 那 7 处**有意保留在调用点**——它兼管判别联合的类型收窄，收进谓词会让后续 `children` / `title` 访问退化成宽联合。② 推演「锚点 → 链」3 份（`chat-context.ts` / `routes/deduction.ts` / `routes/deduction-drafts.ts`）；③ 「扫目录取最新可解析备份」3 份（`backup.ts` 两处 + `cloud/sync.ts`）。**此前已收口两族**：可见章遍历（单源 = shared `orderVisibleChapters`）与 JSON 列防御解析（单源 = `db/src/queries/json-columns.ts`）。
   - 触发条件：任一族出现第三次修改需求（同一条口径要改却没有单点）。
