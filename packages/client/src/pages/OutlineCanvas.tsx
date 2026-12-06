@@ -47,9 +47,11 @@ import {
   type Viewport,
 } from "@xyflow/react";
 import { ConfigProvider } from "antd";
+import type { OutlineTree } from "@whispering233/ai-editor-shared";
 import { EmptyState } from "../components/ui/empty-state";
 import { ChapterCard, type ChapterCardNode } from "../components/outline-canvas/ChapterCard";
 import { CanvasFilterControl } from "../components/outline-canvas/CanvasFilterControl";
+import { CanvasSearchControl } from "../components/outline-canvas/CanvasSearchControl";
 import { PlotEdgeDrawer } from "../components/outline-canvas/PlotEdgeDrawer";
 import { ConfirmDialog } from "../components/outline/dialogs";
 import { useOutlineLoader } from "../hooks/use-outline-loader";
@@ -159,6 +161,8 @@ function CanvasLodTracker({ onChange }: { onChange: (zoom: number) => void }) {
 interface CanvasFlowProps {
   projectId: string | null;
   cards: readonly CanvasChapterCard[];
+  /** 大纲树（搜索命中用；`matchOutlineNodes` 与大纲页共用） */
+  outline: OutlineTree | null;
   marks: Map<string, NodeHookMark[]> | null;
   /** 在读章 id（`config.currentPosition`；null = 未设置） */
   readingId: string | null;
@@ -167,7 +171,7 @@ interface CanvasFlowProps {
 }
 
 /** 画布本体：坐标 / 视口只在挂载时读一次（换书 → 外层以 projectId 为 key 重挂） */
-function CanvasFlow({ projectId, cards, marks, readingId, deductionIds }: CanvasFlowProps) {
+function CanvasFlow({ projectId, cards, outline, marks, readingId, deductionIds }: CanvasFlowProps) {
   const [saved, setSaved] = useState<CanvasSavedState>(() => readCanvasState(projectId));
   // 首帧视口二选一后**冻结**：`defaultViewport` 与「是否挂首屏落点控制器」都以它为判据——
   // 落盘回写 `saved.viewport` 后不能让这两者翻转（否则控制器会在用户平移后二次落点）
@@ -425,6 +429,7 @@ function CanvasFlow({ projectId, cards, marks, readingId, deductionIds }: Canvas
           <Background variant={BackgroundVariant.Dots} gap={24} size={1} />
           {/* 左上竖向工具条：筛选按钮在上、缩放组在下（内层 Panel 的外距 / 绝对定位在 canvas-theme.css 归零） */}
           <Panel position="top-left" className="canvas-toolbar flex flex-col items-start gap-2">
+            <CanvasSearchControl outline={outline} onPick={setFocusedNodeId} />
             <CanvasFilterControl
               filter={filter}
               volumeOptions={volumeOptions}
@@ -569,6 +574,7 @@ export default function OutlineCanvas() {
         key={projectId ?? "none"}
         projectId={projectId}
         cards={cards}
+        outline={outline}
         marks={hookMarks}
         readingId={readingId}
         deductionIds={deductionIds}

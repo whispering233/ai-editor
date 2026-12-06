@@ -8,6 +8,7 @@ import { SearchOutlined } from "@ant-design/icons";
 import { Input } from "antd";
 import { TYPE_LABEL } from "./dialogs";
 import { OUTLINE_SEARCH_LIMIT, type OutlineSearchHit } from "../../lib/outline-search";
+import { cn } from "../../lib/utils";
 
 export interface OutlineSearchRowProps {
   value: string;
@@ -21,6 +22,8 @@ export interface OutlineSearchRowProps {
   placeholder?: string;
   /** 命中行尾的附加提示（如卷命中的「N 章命中」）；null = 不显示 */
   hintOf?: (hit: OutlineSearchHit) => string | null;
+  /** 覆盖外层容器（画布工具条里用 `w-48 px-0 pb-0` 收掉 rail 的内距） */
+  className?: string;
   onPick: (hit: OutlineSearchHit) => void;
 }
 
@@ -32,11 +35,12 @@ export function OutlineSearchRow({
   labels,
   placeholder = "搜索大纲…",
   hintOf,
+  className,
   onPick,
 }: OutlineSearchRowProps): ReactNode {
   const open = value.trim() !== "";
   return (
-    <div className="shrink-0 px-3 pb-1">
+    <div className={cn("shrink-0 px-3 pb-1", className)}>
       <Input
         size="small"
         allowClear

@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T05 大纲画布搜索（定位型，fitView）
-
-- **目标**：画布按章名定位卡片：点命中项后视口 fit 到该卡并选中，不改变筛选与摆位。
-- **改动范围**：`packages/client/src/pages/OutlineCanvas.tsx`（左上工具条顶部搜索格 + 命中列表 + `useReactFlow().fitView({ nodes: [{ id }], maxZoom: 1 })` + 选中态）。
-- **依赖**：T03
-- **验收**：
-  1. 命中按阅读序；空查询不改视口、不改筛选。
-  2. 浏览器实测：点命中项后该卡进入视口且带选中描边；刷新后视口停在该卡（fit 与手动平移等价，写回 `ai-editor:canvas:{projectId}`）。
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/ui/DESIGN.md` `outline-canvas`「搜索」
-
 ### T06 时间轴按名过滤
 
 - **目标**：时间轴可按事件名 / 时间点标签过滤，与现有标签筛选 AND 叠加，清空即复原。
