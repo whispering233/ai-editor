@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T11 EPUB 条目组装（shared 纯函数）
-- **目标**：给定书名 / 编号 / 大纲 / 章节正文，产出完整 EPUB 3 条目序列（含 `mimetype` 首项与 `store` 标记），不依赖 fflate、可在 shared 单测。
-- **改动范围**：`packages/shared/src/utils/epub-export.ts`（新）、`packages/shared/src/utils/epub-export.test.ts`（新）、`packages/shared/src/utils/index.ts`。
-- **依赖**：无
-- **验收**：
-  1. 单测覆盖 `docs/design/100-epub-export.md` §8 的 shared 条目：`epubModifiedStamp` 秒级 / 正则、XML 转义 + 非法控制字符剔除、`\r\n` 归一、全空白行不产 `<p>`、空章 / 空卷 / 直挂章、manifest 与 spine 对齐、TOC 嵌套、`mimetype` 首项且 `store: true`、不写 `dc:creator`、`dc:language` / `xml:lang` 跟项目语言。
-  2. `pnpm --filter @whispering233/ai-editor-shared test` 与 `pnpm typecheck` 全绿。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/100-epub-export.md` §2–§6、§8。
-
 ### T12 EPUB 导出端点
 - **目标**：`GET /api/v1/project/export-novel-epub` 返回可被阅读器接受的 EPUB 3（`mimetype` 为第一项且 stored），小说专属、无可见章 400、只读。
 - **改动范围**：`packages/server/src/routes/project.ts`、`packages/server/src/routes/export-novel-epub.test.ts`（新）、`packages/server/src/middleware/kind.ts`（头注释「三处」→「四处」）。
