@@ -49,7 +49,7 @@ function disabledControls(html: string): { selects: number; numbers: number } {
 }
 
 const LOADED: RuntimeParams = { retryEnabled: false, compactionEnabled: undefined, httpIdleTimeoutMs: 60_000 };
-const READY: RuntimeParamsState = { status: "ready", params: LOADED, original: {} };
+const READY: RuntimeParamsState = { status: "ready", params: LOADED, original: {}, text: "" };
 
 describe("RuntimeParamsForm · 读取态与控件", () => {
   it("加载中：读取中文案、三个控件禁用、保存禁用（「重新读取」常备）", () => {
@@ -81,7 +81,7 @@ describe("RuntimeParamsForm · 读取态与控件", () => {
   it("空闲超时 = 0：回显 0（不是空），且 0 是「有值」——同值不 dirty、不同于加载值才可保存", () => {
     // 下界就是 0（pi schema），`0 → undefined` 的 `||` 写法会把它误当成「留空 = 删键」
     const zero: RuntimeParams = { ...LOADED, httpIdleTimeoutMs: 0 };
-    const same = render({ status: "ready", params: zero, original: {} }, draftOf(zero));
+    const same = render({ status: "ready", params: zero, original: {}, text: "" }, draftOf(zero));
 
     expect(same).toContain('aria-label="出站空闲超时（毫秒）" value="0"');
     expect(same).not.toContain('aria-label="出站空闲超时（毫秒）" value=""');
@@ -90,7 +90,7 @@ describe("RuntimeParamsForm · 读取态与控件", () => {
     // 加载值非 0、草稿改成 0 ⇒ 是改动（0 没被当成「空」抹掉）
     expect(saveButtonTag(render(READY, draftOf(zero)))).not.toContain("disabled");
     // 加载值 0、草稿改成留空 ⇒ 也是改动（删键）
-    expect(saveButtonTag(render({ status: "ready", params: zero, original: {} }, draftOf(LOADED)))).not.toContain("disabled");
+    expect(saveButtonTag(render({ status: "ready", params: zero, original: {}, text: "" }, draftOf(LOADED)))).not.toContain("disabled");
   });
 
   it("读取失败：行内原因 + 控件与保存禁用（可「重新读取」）", () => {

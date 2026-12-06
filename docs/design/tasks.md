@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 本机配置表单的旧快照覆盖守卫
-- **目标**：`models.json` / `settings.json` 的表单保存前若发现文件原文已变（JSON 编辑器或外部编辑器改过），中止并提示先「重新读取」；原文未变则照常保存；保存成功后快照等于实际写出的文本；「重新读取」在表单 dirty 时先确认。
-- **改动范围**：`packages/client/src/components/settings/models-providers-panel.tsx`、`packages/client/src/components/settings/runtime-params-panel.tsx`（state 补原文快照）、`packages/client/src/lib/models-config.ts`、`packages/client/src/lib/runtime-params.ts`（纯函数 `snapshotChanged`）、两份面板 SSR 测试与对应 lib 测试、一个源码接线守卫；不改服务端 `saveConfigFile` 语义。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test models-config runtime-params models-providers` 全绿；纯函数真值表覆盖「原文相同 → 继续」「原文不同 → 中止」。
-  2. 源码守卫断言：两个 `handleSave` 都先 `getConfigFile` 比对、不一致直接 `return` 并写 `saveError`；两个「重新读取」在 dirty 时先 `confirm`；保存成功后快照被回写。
-  3. 浏览器：在「本机配置文件」JSON 编辑器保存一次 → 回表单保存 → 出现「先重新读取」提示且文件未被旧快照回写；dirty 时点「重新读取」→ 先弹确认。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/config.md` §「配置文本的两个表单入口」。
-
 ### T03 大纲摘要的服务端上限
 - **目标**：更新大纲节点的 `summary` 超过 200 字符返回 400（`fields` 指明 `summary`，文案可读），AI 提案同口径；历史超长摘要的读取与「只改标题」的局部更新不受影响。
 - **改动范围**：`packages/shared/src/types/api.ts`（`outlineCreateReqSchema` / `outlineUpdateReqSchema`）、`packages/tools/src/schemas/proposal.ts`（`patches.summary` 的 `maxLength`；`propose_outline_node` 无 summary，不动）、`packages/server/src/routes/*.test.ts`、`packages/tools/src/schemas/*.test.ts`；**不改** `outlineNodeSchema`（读侧）与 db 写入层。

@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { Button, InputNumber, Select } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import { ApiError, getConfigFile, saveConfigFile } from "../../lib/api";
+import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import {
   HTTP_IDLE_TIMEOUT_MIN_MS,
   composeSettingsText,
@@ -26,7 +27,7 @@ import { FieldError } from "@/components/ui/field-error";
 /** 表单侧的读取态（loading / ready / 两种失败都只能重读） */
 export type RuntimeParamsState =
   | { status: "loading" }
-  | { status: "ready"; params: RuntimeParams; original: Record<string, unknown> }
+  | { status: "ready"; params: RuntimeParams; original: Record<string, unknown>; text: string }
   | { status: "load-failed"; reason: string }
   | { status: "parse-failed"; reason: string };
 
@@ -224,7 +225,7 @@ export function RuntimeParamsPanel() {
           return;
         }
         setDraft(draftFrom(parsed.params));
-        setState({ status: "ready", params: parsed.params, original: parsed.original });
+        setState({ status: "ready", params: parsed.params, original: parsed.original, text: res.content });
       })
       .catch((err: unknown) => {
         if (!cancelled) setState({ status: "load-failed", reason: messageOf(err, "读取失败，请重试") });
@@ -236,6 +237,18 @@ export function RuntimeParamsPanel() {
 
   async function handleSave(): Promise<void> {
     if (saving || state.status !== "ready") return;
+    // 旧快照守卫：JSON 编辑器 / 外部编辑器可能已改过同一份文件
+    let current: string;
+    try {
+      current = (await getConfigFile("settings.json")).content;
+    } catch (err) {
+      setSaveError(messageOf(err, "读取失败，请重试"));
+      return;
+    }
+    if (configFileChanged(state.text, current)) {
+      setSaveError(CONFIG_STALE_MESSAGE);
+      return;
+    }
     const next = paramsFrom(draft);
     if (next.httpIdleTimeoutMs !== undefined) {
       const problem = httpIdleTimeoutProblem(next.httpIdleTimeoutMs);
@@ -247,10 +260,11 @@ export function RuntimeParamsPanel() {
     setValidationError(null);
     setSaveError(null);
     setSaving(true);
+    const text = composeSettingsText(state.original, next);
     try {
       // 服务端按 pi 读口径严格 parse → 原子写 → 立即生效；原文里的其它字段由浅合并保住
-      await saveConfigFile("settings.json", composeSettingsText(state.original, next));
-      setState({ status: "ready", params: next, original: state.original });
+      await saveConfigFile("settings.json", text);
+      setState({ status: "ready", params: next, original: state.original, text });
       showToast("已保存，立即生效");
     } catch (err) {
       // 保存失败（校验 / 网络）：保留草稿，就地展示服务端原文
@@ -258,6 +272,19 @@ export function RuntimeParamsPanel() {
     } finally {
       setSaving(false);
     }
+  }
+
+  /** 重新读取：表单 dirty 时先确认（否则一键丢掉刚输入的内容） */
+  async function requestReload(): Promise<void> {
+    if (runtimeParamsDirty(state, draft)) {
+      const ok = await useUiStore.getState().confirm({
+        title: "重新读取会丢弃未保存的修改",
+        description: "运行参数表单有未保存的修改，重新读取后这些修改会丢失。",
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    setAttempt((n) => n + 1);
   }
 
   return (
@@ -272,7 +299,7 @@ export function RuntimeParamsPanel() {
         setValidationError(null);
       }}
       onSave={() => void handleSave()}
-      onReload={() => setAttempt((n) => n + 1)}
+      onReload={() => void requestReload()}
     />
   );
 }

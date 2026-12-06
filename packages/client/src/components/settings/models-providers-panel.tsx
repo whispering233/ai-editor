@@ -27,6 +27,7 @@ import {
   type CustomProviderForm,
   type ProviderFormErrors,
 } from "../../lib/models-config";
+import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import { useUiStore } from "../../stores/ui";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
 import { EmptyState } from "../ui/empty-state";
@@ -442,8 +443,18 @@ export function ModelsProvidersPanel() {
     return catalogIds !== null && trimmed !== "" && !loadedIds.has(trimmed) && catalogIds.has(trimmed);
   }
 
-  /** 组装 → 注释确认 → 保存 → toast + 重读（服务端会落格式化结果，本地不自己改列表） */
+  /** 组装 → 旧快照守卫 → 注释确认 → 保存 → toast + 重读（服务端原样落盘，本地不自己改列表） */
   async function commit(next: readonly CustomProviderForm[]): Promise<CommitOutcome> {
+    // 旧快照守卫：JSON 编辑器 / 外部编辑器可能已改过同一份文件
+    let current: string;
+    try {
+      current = (await getConfigFile("models.json")).content;
+    } catch (err) {
+      return { status: "failed", error: messageOf(err, "读取失败，请重试") };
+    }
+    if (configFileChanged(loadedText, current)) {
+      return { status: "failed", error: CONFIG_STALE_MESSAGE };
+    }
     const losses = commentsLostOnSave(loadedText);
     if (losses > 0) {
       const ok = await useUiStore.getState().confirm({
@@ -452,11 +463,13 @@ export function ModelsProvidersPanel() {
       });
       if (!ok) return { status: "cancelled" };
     }
+    const text = composeModelsText(original, next);
     try {
-      await saveConfigFile("models.json", composeModelsText(original, next));
+      await saveConfigFile("models.json", text);
     } catch (err) {
       return { status: "failed", error: messageOf(err, "保存失败，请重试") };
     }
+    setLoadedText(text);
     showToast("已保存，立即生效");
     setAttempt((n) => n + 1);
     return { status: "saved" };
@@ -481,6 +494,20 @@ export function ModelsProvidersPanel() {
   function closeDialog(): void {
     setDraft(null);
     setSaveError(null);
+  }
+
+  /** 重新读取：弹窗有未保存修改时先确认（否则旧草稿会叠到新快照上） */
+  async function requestReload(): Promise<void> {
+    if (draft !== null) {
+      const ok = await useUiStore.getState().confirm({
+        title: "重新读取会丢弃弹窗里的修改",
+        description: "当前弹窗有未保存的 provider 修改，重新读取后这些修改会丢失。",
+        danger: true,
+      });
+      if (!ok) return;
+      closeDialog();
+    }
+    setAttempt((n) => n + 1);
   }
 
   async function handleSave(): Promise<void> {
@@ -521,7 +548,7 @@ export function ModelsProvidersPanel() {
         onAdd={openNew}
         onEdit={openEdit}
         onDelete={(id) => void handleDelete(id)}
-        onReload={() => setAttempt((n) => n + 1)}
+        onReload={() => void requestReload()}
       />
       {draft !== null && (
         <ProviderDialog
