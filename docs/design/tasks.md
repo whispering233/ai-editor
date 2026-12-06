@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T01 练习与自由练习的草稿守卫
-- **目标**：练习 / 自由练习写稿页有未保存输入时，左栏导航与浏览器后退先确认、浏览器形态刷新 / 关标签弹原生确认；保存成功即解除，删除 / 返回列表不误弹。
-- **改动范围**：`packages/client/src/pages/PracticeDetail.tsx`、`packages/client/src/pages/FreeDetail.tsx`、两页的测试文件；不改服务端与数据模型（设计文档已随 `94b75d1f` 收口）。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿；新增源码守卫断言两页都调用 `useUnsavedGuard(`，且 dirty 派生同时含 `saveState === "pending"` 与 `"saving"`。
-  2. 浏览器实测：练习页写一句不保存 → 左栏点「概览」→ 出现「放弃未保存的修改？」；取消后仍在原页；`Ctrl/Cmd+S` 保存后再点导航不弹。
-  3. 浏览器实测：有未保存输入时刷新 → 出现浏览器原生确认；删除该样本 → 直接回列表、不弹确认。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` `settings-leave-guard` 与练习页「我的稿」条、`docs/design/60-practice.md` §9–§10。
-
 ### T02 配置文本的两处写入口接快照守卫
 - **目标**：`search.json` 单字段表单与「本机配置文件」原始编辑器保存前重读原文比对，冲突则中止并指路「重新读取」；两处「重新读取」dirty 时先确认、确认后用磁盘原文覆盖草稿。
 - **改动范围**：`packages/client/src/components/settings/search-key-panel.tsx`、`packages/client/src/components/settings/config-file-editor.tsx`、`packages/client/src/lib/config-file-draft.ts`（新增 `fileReloaded`）、`packages/client/src/lib/config-file.ts`（头注释扩到三个入口）、`components/settings/settings-snapshot-wiring.test.ts`、`lib/config-file-draft.test.ts`；不改服务端端点与校验语义。

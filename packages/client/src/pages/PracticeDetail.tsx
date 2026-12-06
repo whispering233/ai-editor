@@ -42,6 +42,7 @@ import {
 } from "../lib/practice";
 import { formatTextLength } from "../lib/manuscript";
 import { useSaveShortcut } from "../lib/save-shortcut";
+import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { PageHeader } from "@/components/ui/page-header";
 import { SaveStatus, type SaveState } from "@/components/ui/save-status";
@@ -438,6 +439,22 @@ export default function PracticeDetail({ sampleId }: { sampleId: string }) {
       : savedAt !== null
         ? "saved"
         : "idle";
+
+  /**
+   * 未落盘 = 编辑中或保存中（与章正文同口径：保存中关页会打断在途 PUT）。
+   * 练习页是「手动保存 + 无自动保存」，所以它必须自己注册全站离开守卫——
+   * 左栏导航 / 浏览器后退走 `confirmDiscardDraft`，浏览器形态的刷新 / 关标签由 `beforeunload` 拦，
+   * 桌面版关窗由外壳的 flush 握手触发一次保存（`54-desktop` 口径，不叠确认）。
+   */
+  const unsaved = saveState === "pending" || saveState === "saving";
+  async function confirmDiscardDraft(): Promise<boolean> {
+    if (!unsaved) return true;
+    return useUiStore.getState().confirm({
+      title: "放弃未保存的修改？",
+      description: "这篇练习稿尚未保存，离开后将丢失",
+    });
+  }
+  useUnsavedGuard(unsaved, confirmDiscardDraft);
 
   const missing = loadError?.code === "PRACTICE_NOT_FOUND";
   if (missing) return <PracticeSampleMissing />;
