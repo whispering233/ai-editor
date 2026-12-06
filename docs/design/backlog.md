@@ -16,11 +16,6 @@
   - 升级路径：时长需新增按会话或按日的**时长表**（当前表只有字数，不预留空列）；逐章需在保存时同时写章维度；周报 / 月报仍是日行的派生视图，先补 UI 再评估是否落表；设备合并需要一个客户端设备标识 + 冲突口径，先改 `docs/design/40-cloud-sync.md`；统计编辑 / 导入会破坏「统计是正文派生」的不变式，必须先在 `10-data-model.md` §13.1 重新拍板。
   - 已知边界（不是缺陷）：恢复旧备份 / 云拉取会连统计一起回退；文件导入计入当日、但面板「本次」不计；删除正文不扣减；窄中栏的年度热力横向滚动。
 
-- **配置文本的另外两个写入口未接快照守卫（2026-12 复核登记）**
-  - 现状：`models.json` / `settings.json` 的两张表单已接「保存前重读原文比对」（单源 = `client/src/lib/config-file.ts`）；同一类覆盖风险还有两处**未接**：① 设置页「高级 → 联网搜索」的单字段表单（写整份 `search.json`，只带 `apiKey`；JSON 编辑器里若改了别的键或同键新值，会被旧草稿整份覆盖）；② 「本机配置文件」原始编辑器（四槽位草稿只持 `saved` / `draft`，其它表单保存后草稿变旧，再保存会覆盖；且该卡**没有「重新读取」入口**，只加守卫不加恢复入口会把用户卡住）。
-  - 触发条件：出现「表单 / 编辑器互相覆盖」的真实反馈，或给原始编辑器加「重新读取」时一并做。
-  - 最小修法：单字段表单直接复用 `configFileChanged` + `CONFIG_STALE_MESSAGE`（与另两张同形，约 15 行）；原始编辑器需**先补每槽位「重新读取」**（dirty 时确认），再在保存前比对 `state.saved` 与当前原文——**两半一起做**。
-
 - **关系类型 R2 互斥对仍是字面量**（tools `analysis/conflict.ts`；卡 8.1 oracle 登记）
   - 现状：不对称性（`symmetric`）已收进 shared 注册表，但「互斥对」`MUTUALLY_EXCLUSIVE_PAIRS = [["ally","rival"]]` 仍是本文件字面量——互斥是**类型对**语义，不是单类型属性，未纳入注册表。
   - 触发条件：出现第二对互斥关系（或想在前端表达互斥提示）时。
@@ -453,10 +448,6 @@
   - 现状：① `components/ui/searchable-select.tsx`（唯一使用者 = `setting-rail.tsx` 的筛选）在 `DESIGN.md` 的 `components:` 表与 §Components 正文里**都没有条目**，只有 `deduction-page` 条目里一句括号脚注说它「`fixed z-50` + portal，在 Modal 里会被压住」；而同段又写「全站下拉统一 antd `Select`」——两处口径相互矛盾；`Deduction.tsx` 的起点控件已改用 antd `Select showSearch`（该文件注释给了理由），第四条路径随时会再分叉。② 自绘 `ui/popover.tsx`（3 处：`TimelineDetail` / `parent-setting-select` / `searchable-select`）与 antd `Popover`（`writing-settings.tsx` 在用，理由是「portal 不受工具条 sticky 盒裁切」）并存，**没有「何时用哪套」的判据**。
   - 触发条件：再新增一处下拉 / 浮层，或 `searchable-select` 出现第二处使用者。
   - 最小修法：在 `DESIGN.md` §Components `select` 段补一句判据（「Modal 内 / 需自由输入 / 触发器几何特殊 → 用哪套，其余 antd `Select`」），并给 `ui/popover.tsx` 与 antd `Popover` 各写一行适用面。**先定判据，不急着删组件**（`searchable-select` 的触发器几何与 antd `Select` 不同，换掉需一次像素核对）。
-- **`designmd lint` 实际跑不了（2026-12 实测）**
-  - 现状：`docs/ui/DESIGN.md` 文首与 §Iteration Guide 两处都要求「改完跑 `designmd lint docs/ui/DESIGN.md`，error 必须清零」，但 `designmd`（`@google/design.md`）既不在根 `node_modules` 也不在 PATH ⇒ 该步骤从未真正执行过。
-  - 触发条件：要真正校验 DESIGN.md 的 token / prose 一致性时（如大改 §Colors）。
-  - 最小修法：`pnpm dlx @google/design.md lint docs/ui/DESIGN.md`（一次性、不进 CI）；或把该要求从 §Iteration Guide 删掉——**不要留一条跑不了的纪律**。
 - **错误面收口后的失败态像素未实测（2026-12 登记）** — 现状：5 处「muted 裸卡 → `ErrorBanner`」已静态验证（签名 `grep` 为 0、守卫 `raw-error-card` + 自检、typecheck / lint / client 2393 tests 全绿），但**真实失败态没在浏览器里看到过**：本机不能拦截单个请求（`page.route` 不可用），而停掉整个服务后整页停在骨架（`config` 拉不到，组件进不了 `loadError` 分支）；`compute-preview` 的 `SectionCard` 收口还需要一本有 delta 的书。触发条件：做失败态专项，或真实用户报「错误条样式怪」。最小修法：用 CDP 拦截把单个请求改成 500（其余请求放行），逐页看一次；`compute-preview` 先造一条 delta。
 - **`react-hooks/rules-of-hooks` 没有 lint 守卫（2026-12 实测事故登记）**
   - 现状：调试页 `PromptOverrideCard` 把 `copyText` 的 `useCallback` 写在 `if (data === null) return` 之后，
@@ -647,8 +638,6 @@
 
 ## 作家文风练习（2026-10，改版后的升级路径）
 
-- **练习稿 / 自由练习的草稿不进关窗/刷新提示（2026-12 登记）** — 现状：浏览器形态的 `beforeunload`（见 `DESIGN.md` `settings-leave-guard`）只覆盖章正文与 `useUnsavedGuard` 的注册者；练习稿 / 自由练习是「手动保存 + 无自动保存」，草稿只活在组件 state，刷新即丢。触发条件：真实反馈「练习时刷新丢稿」。最小修法：两页已有的 `dirty` 判定（保存按钮的 disabled 已用它）接 `setUnsavedChanges`，两行。
-
 - **风格说明素材包的结构化统计（NLP 画像）**
   - 现状：素材包 = markdown 文本（`practice_style_packs` 单列 `content`）+ 预置常量；**统计信息不落库**（有意不预留空列）。
   - 升级路径：**用代码算全文**（词频 / 句长分布 / 段落长度 / 对话与描写配比 / 标点密度 / 人称 / 词汇丰富度），以**后续迁移加列或加表**接入；读写仍走同一处（db helper + `style-pack` 端点族）。
@@ -757,9 +746,6 @@
 - **云端书目录命名两份 + 删书目录动作内联在路由**
   - 现状：`-<id>` 约定在 `cloud/sync.ts` 的 `findExistingCloudDir`（回退扫描按该后缀找目录，函数上方的注释自述）与 `routes/cloud.ts` 的 `parseCloudBookDirName`（正则复刻同一形状）里各写一份；对称的 `renameCloudDir` 在 `cloud/sync.ts`，删除目录却在 `routes/project.ts` 的删书流程里重算 dirName。
   - 触发条件：新增任何云端销毁 / 重命名入口时；最小修法 = `sync.ts` 加 `removeCloudBookDir(project)` 与 `parseCloudBookDirName`，命名约定单源。
-- **激活模型的解析规则两份**（`server/src/model-runtime.ts` ↔ `agent/src/runtime/project-runtime.ts`）
-  - 现状：`resolveActiveSelection`（server，取不到 → 首个可用 → 返回 `null`）与 `resolveDefaultModel`（agent，取不到 → 首个可用 → 抛 `NoModelConfiguredError`）是**同一条回落规则的两份实现**，shared 里没有对应纯函数。**2026-12 复核**：此前曾误记为「已收口」（grep 只得 server 侧无 `resolveDefaultModel`，漏了 agent 侧），实际两份都在。
-  - 触发条件：改回落口径时（两处必须同改，否则「设置页显示 A、聊天实际用 B」）；最小修法 = 回落规则提到 shared 纯函数，两侧只包错误语义。
 - **域错误映射器表驱动化**
   - 现状：`routes/outline.ts` 的 `mapOutlineError` 与 `routes/relation.ts` 的 `mapRelationError` 同骨架各 13 行，8 个调用点；db 包**没有** `DomainError` 基类（只有两个无关的 `OutlineError` / `RelationError`）⇒ 现在抽只省约 10 行并多一层间接。
   - 触发条件：出现第 3 个 DomainError 类型时；最小修法 = `mapDomainError(err, table, fallback)` 表驱动。

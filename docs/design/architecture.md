@@ -36,6 +36,8 @@
 | 系统提示词 / AGENTS.md 注入 | pi resource loader | 内核提示词 + `agentsFilesOverride`（只读项目根 AGENTS.md，见 `20-context.md`） |
 | 领域工具（实体/关系/大纲/伏笔/提案；练习工作区为 7 件练习工具） | 本仓 `tools` 包（TypeBox `AgentTool` + `scope` 按 kind 过滤） | 装配进 AgentSession（清单见 `../api/tool-calling.md`） |
 
+**模型激活与回落规则单源（2026-12）**：`agent/src/runtime/model-selection.ts` 的纯函数负责「pi settings 的 `defaultProvider` + `defaultModel` 命中则用它，否则取首个可用模型」；server 的 `resolveActiveSelection`（取不到 → `null`，供设置页展示与展示态校验）与 agent 的 `resolveDefaultModel`（取不到 → `NoModelConfiguredError`，供装配会话）都只包错误语义，不再各写一份判定——两份实现分叉的可见症状是「设置页显示 A、聊天实际用 B」。
+
 **显式不启用**：pi 的编码工具（read/bash/edit/write/…）、扩展加载（`noExtensions`）、技能与提示词模板（`noSkills`/`noPromptTemplates`）、项目信任门、TUI 交互模式。理由：本项目是创作顾问，不是编码 agent；项目目录内的可执行扩展是安全面而非能力面。
 
 **版本纪律**：`@earendil-works/*` 一律 exact pin（上游 pi 自身也用 `check-pinned-deps` 强制精确版本）。升级 = 显式 commit 齐抬版本 + 全量测试 + **无锁安装冒烟**（`pnpm pack:test` + `pnpm start:test`；`pnpm test` 绿不代表装得上——只有 npm 全新安装能暴露上游传递包的破坏）——本仓依赖的是 pi 的内部形态（事件名、session v3 格式、loader options），不是稳定公共契约语义。**传递包不需要本仓写解析锁**：上游 1.3.0 起对内部 pi 包（`pi-agent-core`/`pi-codemode`/`pi-tui`/`pi-mcp`）同样 exact pin ⇒ 本仓只为**运行时 import 到的包**声明直接依赖（清单见下），不为解析形状额外钉钉子。
@@ -70,6 +72,7 @@ packages/
 - 依赖只许沿 `shared → db → tools → agent → server → desktop`，`client → shared`（仅类型+常量）；禁止反向或旁路依赖。
 - **前端页面组织与后端 API 路由完全解耦**：API 按数据对象类型划分，页面形状/导航层级/hash 路由名变更只动 client。
 - **Zod 校验仅在服务端执行**——client 不打包校验函数（避免 50KB 级依赖进浏览器包）。
+- 模型回落规则（已选模型取不到 → 首个可用）单源 = `agent/src/runtime/model-selection.ts` 的纯函数；server 与 agent 只包错误语义。
 - server 是**服务端装配包**（依赖任一下层方向均合规、无环）；`desktop` 是**顶层外壳**——只依赖 server，不被任何包依赖。
 
 ## 包依赖链与方向
