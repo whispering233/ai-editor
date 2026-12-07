@@ -11,13 +11,23 @@ import { Hono, type Context } from "hono";
 import { ZodError } from "zod";
 import { strToU8, zipSync, type Zippable } from "fflate";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import type { ProjectFileConfig, ProjectListBook, ProjectListUnreadable, WorkspaceKind } from "@whispering233/ai-editor-shared";
+import type {
+  OutlineFileTree,
+  ProjectFileConfig,
+  ProjectListBook,
+  ProjectListUnreadable,
+  VisibleOutlineNumbering,
+  WorkspaceKind,
+} from "@whispering233/ai-editor-shared";
 import {
   buildEpubEntries,
+  buildNovelDocxEntries,
+  DOCX_MIME_TYPE,
   buildNovelChapterMarkdown,
   buildNovelExportEntries,
   buildNovelTxt,
   mapProjectFileToConfig,
+  novelDocxFileName,
   novelEpubFileName,
   novelExportZipFileName,
   novelTxtFileName,
@@ -396,6 +406,93 @@ projectRoutes.get("/export-novel-txt", (c) => {
   return c.body(buildNovelTxt(blocks, layout));
 });
 
+/**
+ * DOCX 块序列：按**大纲树先序**（含空卷）组装，不复用 TXT 的「按章遍历、跳过空卷」循环。
+ * 卷块 + 卷内章块（第一章标 `firstOfVolume`，用于「与卷标题同页」）；直挂 root 的章不标记。
+ */
+function buildNovelDocxBlocks(
+  outline: OutlineFileTree,
+  numbering: VisibleOutlineNumbering,
+  texts: ReadonlyMap<string, string>,
+): NovelTxtBlock[] {
+  const volumes = new Map(numbering.volumes.map((volume) => [volume.volumeId, volume]));
+  const chapters = new Map(numbering.chapters.map((chapter) => [chapter.chapterId, chapter]));
+  const chaptersOfVolume = new Map<string, typeof numbering.chapters>();
+  for (const chapter of numbering.chapters) {
+    if (chapter.volumeId === "") continue;
+    const list = chaptersOfVolume.get(chapter.volumeId);
+    if (list === undefined) chaptersOfVolume.set(chapter.volumeId, [chapter]);
+    else list.push(chapter);
+  }
+  const blocks: NovelTxtBlock[] = [];
+  for (const node of outline.children ?? []) {
+    if (!isVisibleNode(node)) continue;
+    if (node.type === "chapter") {
+      const chapter = chapters.get(node.id);
+      if (chapter !== undefined) {
+        blocks.push({
+          kind: "chapter",
+          label: txtHeading(chapter.chapterLabel, chapter.chapterTitle),
+          text: texts.get(chapter.chapterId) ?? "",
+        });
+      }
+      continue;
+    }
+    if (node.type !== "volume") continue;
+    const volume = volumes.get(node.id);
+    if (volume === undefined) continue;
+    blocks.push({ kind: "volume", label: txtHeading(volume.volumeLabel, volume.volumeTitle) });
+    const volumeChapters = chaptersOfVolume.get(volume.volumeId) ?? [];
+    volumeChapters.forEach((chapter, index) => {
+      blocks.push({
+        kind: "chapter",
+        label: txtHeading(chapter.chapterLabel, chapter.chapterTitle),
+        text: texts.get(chapter.chapterId) ?? "",
+        ...(index === 0 ? { firstOfVolume: true } : {}),
+      });
+    });
+  }
+  return blocks;
+}
+
+// GET /api/v1/project/export-novel-docx —— 导出当前项目正文为 Word（.docx）
+//
+// 契约：`docs/api/10-api-project.md` §GET /api/v1/project/export-novel-docx；包结构 / 排版见
+// `docs/design/110-docx-export.md`。条目组装**一律走 shared**（`buildNovelDocxEntries`）——服务端只做：
+// 按大纲树先序组装 `NovelTxtBlock`（空卷也出卷标题；卷内第一章标 `firstOfVolume`）、批量取
+// `content_text`、`fflate` 打包。只读项目数据：不做 wal_checkpoint、不写项目目录任何文件。
+projectRoutes.get("/export-novel-docx", (c) => {
+  const project = requireCurrentProject();
+  assertWorkspaceKind(project, "novel");
+  const outline = readOutlineFile(project.root);
+  const numbering = numberVisibleOutline(outline);
+  if (numbering.chapters.length === 0) {
+    throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
+  }
+  const texts = getDocumentTexts(
+    project.db,
+    "chapter",
+    numbering.chapters.map((chapter) => chapter.chapterId),
+  );
+  const zipEntries: Zippable = {};
+  for (const entry of buildNovelDocxEntries(
+    project.config.name,
+    buildNovelDocxBlocks(outline, numbering, texts),
+    project.config.updated_at,
+  )) {
+    zipEntries[entry.path] = strToU8(entry.content);
+  }
+  const zipData = zipSync(zipEntries, { level: 6 });
+  const fileName = novelDocxFileName(project.config.name);
+  c.header("Content-Type", DOCX_MIME_TYPE);
+  c.header(
+    "Content-Disposition",
+    `attachment; filename="book.docx"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+  );
+  return c.body(zipData);
+});
+
+// ============ 导入与备份管理（B2.2） ============
 // GET /api/v1/project/export-novel-epub —— 导出当前项目正文为 EPUB 3 电子书
 //
 // 契约：`docs/api/10-api-project.md` §GET /api/v1/project/export-novel-epub；包结构 / 边界见
