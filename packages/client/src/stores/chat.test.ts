@@ -334,7 +334,7 @@ describe("loadMessages（U5：会话历史恢复）", () => {
     expect(useChatStore.getState().usage).toBeNull();
   });
 
-  it("历史响应带 contextUsage（只带窗口）→ 写入占用（未知态：tokens/percent 为 null）", async () => {
+  it("历史响应带 contextUsage（估算值：estimated + tokens/percent 有值）→ 写入占用", async () => {
     useChatStore.setState({ contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 } }); // 旧会话残留
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",

@@ -2,7 +2,7 @@
 //
 // 钉住四件事：只认可见章、编号不重编（切片不产生新编号）、to 早于 from 拒、范围内空拒。
 import { describe, expect, it } from "vitest";
-import { resolveNovelRange, volumeChaptersInRange } from "./novel-range";
+import { resolveNovelRange } from "./novel-range";
 import type { VisibleOutlineNumbering } from "./outline-numbering";
 
 /** 两卷五章：vol-1[ch-1..ch-3] / vol-2[ch-4, ch-5] */
@@ -33,13 +33,13 @@ function numbering(): VisibleOutlineNumbering {
 
 describe("resolveNovelRange", () => {
   it("都不给 = 全书；只给起点 / 只给终点各取一半（含端点）", () => {
-    expect([...resolveNovelRange(numbering(), {}).ok ? (resolveNovelRange(numbering(), {}) as { chapterIds: Set<string> }).chapterIds : []]).toEqual([
-      "ch-1", "ch-2", "ch-3", "ch-4", "ch-5",
-    ]);
-    const fromOnly = resolveNovelRange(numbering(), { fromChapterId: "ch-3" });
-    expect(fromOnly.ok && [...fromOnly.chapterIds]).toEqual(["ch-3", "ch-4", "ch-5"]);
-    const toOnly = resolveNovelRange(numbering(), { toChapterId: "ch-2" });
-    expect(toOnly.ok && [...toOnly.chapterIds]).toEqual(["ch-1", "ch-2"]);
+    const ids = (range: Parameters<typeof resolveNovelRange>[1]): string[] | null => {
+      const result = resolveNovelRange(numbering(), range);
+      return result.ok ? [...result.chapterIds] : null;
+    };
+    expect(ids({})).toEqual(["ch-1", "ch-2", "ch-3", "ch-4", "ch-5"]);
+    expect(ids({ fromChapterId: "ch-3" })).toEqual(["ch-3", "ch-4", "ch-5"]);
+    expect(ids({ toChapterId: "ch-2" })).toEqual(["ch-1", "ch-2"]);
   });
 
   it("中段：ch-2 → ch-4（跨卷）", () => {
@@ -62,22 +62,5 @@ describe("resolveNovelRange", () => {
   it("同一章 → 只含该章的合法区间（不是空区间）", () => {
     const result = resolveNovelRange(numbering(), { fromChapterId: "ch-3", toChapterId: "ch-3" });
     expect(result.ok && [...result.chapterIds]).toEqual(["ch-3"]);
-  });
-});
-
-describe("volumeChaptersInRange", () => {
-  it("只列命中章的卷；卷内顺序 = 阅读序", () => {
-    const result = resolveNovelRange(numbering(), { fromChapterId: "ch-3", toChapterId: "ch-4" });
-    if (!result.ok) throw new Error("expected ok");
-    const byVolume = volumeChaptersInRange(numbering(), result.chapterIds);
-    expect([...byVolume.keys()]).toEqual(["vol-1", "vol-2"]);
-    expect(byVolume.get("vol-1")).toEqual(["ch-3"]);
-    expect(byVolume.get("vol-2")).toEqual(["ch-4"]);
-  });
-
-  it("整卷落在区间外 ⇒ 该卷不出现", () => {
-    const result = resolveNovelRange(numbering(), { fromChapterId: "ch-1", toChapterId: "ch-2" });
-    if (!result.ok) throw new Error("expected ok");
-    expect([...volumeChaptersInRange(numbering(), result.chapterIds).keys()]).toEqual(["vol-1"]);
   });
 });

@@ -1103,7 +1103,7 @@ export const useChatStore = create<ChatState>((set, get) => {
           sessionId: res.sessionId,
         }));
  // 历史账目：整会话视图重载 ⇒ 本次响应为准（非法/缺失 → null，不保留上一个会话的值）；
- // 占用只带窗口（服务端不重建占用 ⇒ tokens/percent 为 null = 未知态，UI 渲染 `? · 窗口`）；
+ // 占用是**估算值**（历史会话服务端现算并置 `estimated: true`，UI 渲染 `~12% · 窗口`）；
  // 速度无历史样本（时序不落盘）⇒ 恒 null。取键与写入都待在 `seq` 守卫内（旧响应不得污染新视图）
         const usage = parseChatUsage(res.usage);
         const contextUsage = parseContextUsage(res.contextUsage);

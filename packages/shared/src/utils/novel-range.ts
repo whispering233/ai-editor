@@ -48,18 +48,3 @@ export function resolveNovelRange(
   // 两端都是合法索引 ⇒ 切片长度必然 ≥ 1（「全书没有可见章」由调用方在更早处拦：本书还没有章节）
   return { ok: true, chapterIds: new Set(order.slice(start, end + 1)) };
 }
-
-/** 卷 → 该卷在区间内的章（顺序 = 阅读序）；没有命中章的卷不出现在结果里 */
-export function volumeChaptersInRange(
-  numbering: VisibleOutlineNumbering,
-  chapterIds: ReadonlySet<string>,
-): Map<string, string[]> {
-  const byVolume = new Map<string, string[]>();
-  for (const chapter of numbering.chapters) {
-    if (!chapterIds.has(chapter.chapterId)) continue;
-    const list = byVolume.get(chapter.volumeId);
-    if (list === undefined) byVolume.set(chapter.volumeId, [chapter.chapterId]);
-    else list.push(chapter.chapterId);
-  }
-  return byVolume;
-}

@@ -548,11 +548,6 @@ export function patchAnnotation(id: string, status: AnnotationStatus): Promise<{
   return apiFetch(`/annotation/${id}`, { method: "PATCH", body: { status } });
 }
 
-/** 物理删一条批注（不进回收站） */
-export function deleteAnnotation(id: string): Promise<{ deleted: true }> {
-  return apiFetch(`/annotation/${id}`, { method: "DELETE" });
-}
-
 // ============ 回收站（S2.3 大纲侧 + S4.4 实体侧补齐；契约 = docs/api/70-api-trash.md「回收站」） ============
 
 /** GET /api/v1/trash 响应（实体侧条目；type 为四类实体之一） */
@@ -1403,7 +1398,7 @@ export interface ChatBranchesRes {
 
 /** GET /api/v1/chat/sessions/:id/messages 响应（U5 恢复聊天记录用）
  * `usage` / `contextUsage` 镜像 shared（`chatMessagesResSchema`）：账目与会话累计口径同源；
- * `contextUsage` 只带窗口（`tokens`/`percent` 为 `null` = 占用未知，见 docs/api/80-api-chat.md）；
+ * `contextUsage` 是**估算值**（`estimated: true`；服务端用 pi 的估算器现算，见 docs/api/80-api-chat.md），
  * `?leaf=` 预览旧分支时 `contextUsage` 省略（占用是活动上下文指标） */
 export interface ChatSessionMessagesRes extends ChatBranchesRes {
   sessionId: string;
