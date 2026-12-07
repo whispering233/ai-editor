@@ -22,7 +22,7 @@
 ### T01 批注表与查询层
 
 - **目标**：`annotation_records` 落库可用——`SCHEMA_VERSION` 抬到 17，按章列 / 建 / 改状态 / 删四条查询就位且坏数据不打挂
-- **改动范围**：`packages/db/src/tables.ts`、`schema.ts`、`migrations/`（新增 017 并登记）、`queries/annotation.ts`；不改其它包
+- **改动范围**：`packages/db/src/tables.ts`、`schema.ts`、`migrations/`（新增 017 并登记）、`queries/annotation.ts`、`packages/shared/src/constants/annotation.ts`（新建：状态枚举 + 上限常量，单一出处）；不改其它包
 - **依赖**：无
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-db test` 全绿，新增用例覆盖：迁移 16→17 幂等、`CREATE_TABLES_SQL` 与 017 DDL 去注释后逐字相等
@@ -44,7 +44,7 @@
 ### T03 `submit_annotations` 工具
 
 - **目标**：AI 能一次提交 ≤ N 条批注；编造原句 / 跨段引用 / 超上限一律抛错且不写半批，重复原句静默跳过
-- **改动范围**：`packages/tools/src/**`、`packages/shared/src/constants/tool.ts`（新增 `ANNOTATION_TOOLS` 与 `TOOL_DETAILS_TO_CLIENT` 一条）、`packages/shared/src/constants/annotation.ts`（新）；不改路由
+- **改动范围**：`packages/tools/src/**`、`packages/shared/src/constants/tool.ts`（新增 `ANNOTATION_TOOLS` 与 `TOOL_DETAILS_TO_CLIENT` 一条）；`constants/annotation.ts` 由 T01 建，本卡只消费；不改路由
 - **依赖**：T01
 - **验收**：
   1. 工具单测覆盖四条校验（非子串 / 含空行跨段 / 超上限 / 空字段）各自抛错且库内零新增；重复 `quote` 返回 `skipped` 且不报错
