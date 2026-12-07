@@ -14,7 +14,7 @@
 // POST /entity/event + POST /relation（timepoint → event，occurs_at 挂载该时间点）
 // - 拖拽（双轨）：时间点整组 = PUT /entity/timepoint/:id/move（只重排组间序，内部事件不动）；
 // 事件单条 = 同组 PUT /entity/event/:id/move；跨组 POST /entity/event/:id/move_to（改挂载+重排）
-// - 行级交互：双击事件行 = 详情（#/timeline/:id）、双击组标题行 = 时间点详情
+// - 行级交互：单击事件行 = 详情（#/timeline/:id）、单击组标题行 = 时间点详情
 // （#/timepoints/:id 通用实体详情页，一级化）、点击事件名/时间点名 = 行内编辑
 // （PUT /entity/event/:id { name } / PUT /entity/timepoint/:id { name }）；「详情/编辑/重命名」
 // 按钮已移除（只留删除；AskAiButton 已移除——右键菜单替代）

@@ -135,7 +135,7 @@ function renderPage(route: Route): ReactNode {
         <HookPanel />
       );
     case "timepoints":
-      // 时间点无列表导航（管理在时间轴页）；详情段承接旧泛型时间点详情（时间轴行双击进入）
+      // 时间点无列表导航（管理在时间轴页）；详情段承接旧泛型时间点详情（时间轴行单击进入）
       return second !== undefined ? (
         <EntityDetail key={`timepoint:${second}`} type="timepoint" id={second} />
       ) : (

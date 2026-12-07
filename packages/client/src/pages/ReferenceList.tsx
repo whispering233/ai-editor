@@ -1,5 +1,5 @@
 // 参考资料列表页（卡 12.8）
-// - 点击标题 = 行内编辑（Enter 提交 / Esc 取消 / 失焦保存）；双击行 = 进详情页（编辑态即编辑器）
+// - 点击标题 = 行内编辑（Enter 提交 / Esc 取消 / 失焦保存）；单击行（标题 / 按钮区以外）= 进详情页
 // - 行信息 = [标题、分类、标签、来源]（来源列**只认 `url`**——kind / file_name / source 是文件机制遗留字段，不读）
 // - 新建入口收敛为**一个**（#/references/new）：名称 + 可选 URL + 分类 + 标签 + 正文块编辑器；
 //   旧草稿双路由 #/references/new/md、#/references/new/link 由 main.tsx 重定向到新入口
@@ -357,14 +357,14 @@ interface RefRowProps {
   /** 行内编辑标题提交（页面 PUT name + 刷新；失败 rethrow——组件保持编辑态） */
   onRename: (id: string, name: string) => Promise<void>;
   onDelete: (item: EntitySummary) => void;
-  /** 双击行进详情页 */
+  /** 单击行进详情页（标题与按钮区除外） */
   onGoto: () => void;
   /** 建立关联成功后的数据刷新（页面 reloadTick+1） */
   onRelationCreated: () => void;
 }
 
 /** 列表行（卡 11.1 + R3 表格平铺）：单行 tr，四列 [标题（点击行内编辑）、分类、标签、来源] + 删除；
- * 来源列只认 `url`（有 url → 可点击链接，否则不显示来源）；双击行 = 进详情页；
+ * 来源列只认 `url`（有 url → 可点击链接，否则不显示来源）；单击行 = 进详情页；
  * 右键菜单 [注入会话上下文、建立关联] 复用 */
 function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowProps) {
   const type = (item.summary?.type as string | undefined) ?? DEFAULT_REFERENCE_TYPE;
@@ -409,8 +409,8 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
     }
   }
 
-  /** 行双击：双击 = 详情；冲突防护：双击标题 = 编辑（第一击已把 span 换成输入框，
-   * dblclick target 是输入框被 closest 拦截；极端时序由 editing 守卫拦截）；双击按钮区不跳详情 */
+  /** 行单击：单击 = 详情；冲突防护：标题是 `<button>`（点击 = 行内编辑），被 `closest` 守卫拦住；
+   * 已进编辑态时 `editing` 再兜一层，点按钮区同样不跳详情 */
   function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
     if (editing) return;
