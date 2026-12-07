@@ -1131,8 +1131,22 @@ export function exportProjectZip(): Promise<ExportDownloadRes> {
  * 导出当前项目正文为 markdown 小说文档 zip（「GET /project/export-novel」：卷/章目录树 +
  * 章正文投影，`{书名}-小说文档.zip`）。响应契约与 `/project/export` 同口径（二进制 + JSON 错误）。
  */
-export function exportNovelZip(): Promise<ExportDownloadRes> {
-  return fetchDownload("/project/export-novel", {
+export interface NovelExportRange {
+  fromChapterId?: string;
+  toChapterId?: string;
+}
+
+/** 章区间 → query 串（四条正文出口共用；都省略 = 全书，返回空串） */
+function novelRangeQuery(range: NovelExportRange | undefined): string {
+  if (range === undefined) return "";
+  const parts: string[] = [];
+  if (range.fromChapterId !== undefined) parts.push(`from_chapter_id=${encodeURIComponent(range.fromChapterId)}`);
+  if (range.toChapterId !== undefined) parts.push(`to_chapter_id=${encodeURIComponent(range.toChapterId)}`);
+  return parts.length === 0 ? "" : `?${parts.join("&")}`;
+}
+
+export function exportNovelZip(range?: NovelExportRange): Promise<ExportDownloadRes> {
+  return fetchDownload(`/project/export-novel${novelRangeQuery(range)}`, {
     accept: ARCHIVE_CONTENT_TYPE,
     filenameFallback: "project.zip",
   });
@@ -1142,8 +1156,10 @@ export function exportNovelZip(): Promise<ExportDownloadRes> {
  * 导出当前项目正文为整本单文件 TXT（「GET /project/export-novel-txt」：UTF-8 无 BOM + CRLF，
  * `{书名}.txt` / `{书名}-网文.txt`）。响应 = `text/plain; charset=utf-8`，错误仍是 JSON 包裹。
  */
-export function exportNovelTxt(layout: NovelTxtLayout): Promise<ExportDownloadRes> {
-  return fetchDownload(`/project/export-novel-txt?layout=${encodeURIComponent(layout)}`, {
+export function exportNovelTxt(layout: NovelTxtLayout, range?: NovelExportRange): Promise<ExportDownloadRes> {
+  const extra = novelRangeQuery(range);
+  const query = extra === "" ? `?layout=${encodeURIComponent(layout)}` : `${extra}&layout=${encodeURIComponent(layout)}`;
+  return fetchDownload(`/project/export-novel-txt${query}`, {
     accept: PLAIN_TEXT_CONTENT_TYPE,
     filenameFallback: "book.txt",
   });
@@ -1153,8 +1169,8 @@ export function exportNovelTxt(layout: NovelTxtLayout): Promise<ExportDownloadRe
  * 导出当前项目正文为 EPUB 3 电子书（「GET /project/export-novel-epub」：卷/章目录 + 章正文，
  * `{书名}.epub`）。响应 = `application/epub+zip`（`ARCHIVE_CONTENT_TYPE` 已匹配），错误仍是 JSON 包裹。
  */
-export function exportNovelEpubZip(): Promise<ExportDownloadRes> {
-  return fetchDownload("/project/export-novel-epub", {
+export function exportNovelEpubZip(range?: NovelExportRange): Promise<ExportDownloadRes> {
+  return fetchDownload(`/project/export-novel-epub${novelRangeQuery(range)}`, {
     accept: ARCHIVE_CONTENT_TYPE,
     filenameFallback: "book.epub",
   });
@@ -1165,8 +1181,8 @@ export function exportNovelEpubZip(): Promise<ExportDownloadRes> {
  * 响应 MIME = `application/vnd.openxmlformats-officedocument.wordprocessingml.document`；
  * **独立的 MIME 白名单**（不复用 zip / octet-stream，避免把备份包误认成 docx 或反过来）。
  */
-export function exportNovelDocx(): Promise<ExportDownloadRes> {
-  return fetchDownload("/project/export-novel-docx", {
+export function exportNovelDocx(range?: NovelExportRange): Promise<ExportDownloadRes> {
+  return fetchDownload(`/project/export-novel-docx${novelRangeQuery(range)}`, {
     accept: DOCX_CONTENT_TYPE,
     filenameFallback: "book.docx",
   });

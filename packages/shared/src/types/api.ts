@@ -485,7 +485,22 @@ export const PROJECT_EXPORT_OPTIONAL_FILE_NAMES = [AGENTS_FILE_NAME, PROMPTS_FIL
  */
 export const projectExportNovelTxtQuerySchema = z.object({
   layout: z.enum(NOVEL_TXT_LAYOUTS).optional(),
+  /** 章区间（四条正文出口共用）：起点 / 终点章 id（含），都省略 = 全书；须是可见章 */
+  from_chapter_id: z.string().min(1).optional(),
+  to_chapter_id: z.string().min(1).optional(),
 });
+
+/**
+ * 四条正文出口（md / TXT / EPUB / DOCX）共用的章区间 Query 片段：
+ * 语义单源 = shared `resolveNovelRange`（按全书可见章序切片）；**项目包导出不接受范围**。
+ */
+export const novelRangeQueryFields = {
+  from_chapter_id: z.string().min(1).optional(),
+  to_chapter_id: z.string().min(1).optional(),
+} as const;
+
+/** GET /api/v1/project/export-novel-zip / export-novel-epub / export-novel-docx 的 Query */
+export const projectExportNovelRangeQuerySchema = z.object(novelRangeQueryFields);
 export type ProjectExportNovelTxtQuery = z.infer<typeof projectExportNovelTxtQuerySchema>;
 
 // POST /api/v1/project/import（已落）

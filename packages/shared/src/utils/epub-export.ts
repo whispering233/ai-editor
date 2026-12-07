@@ -34,6 +34,11 @@ export interface EpubBuildInput {
   outline: DeductionTreeLike | null;
   /** chapterId → `content_text`；缺省 = 空正文 */
   chapterTexts: ReadonlyMap<string, string>;
+  /**
+   * 章区间（缺省 = 全书）：只导出这些章，**编号仍取 `numbering`（全书编号，不重编）**。
+   * 区间内没有章的卷在目录里整体省略（不得留下只有卷名的空条目）。
+   */
+  keepChapterIds?: ReadonlySet<string>;
 }
 
 /** EPUB 的固定媒体类型（zip 首条目内容，无换行、无 BOM） */
@@ -124,6 +129,8 @@ export function buildContentOpf(input: {
   language: string;
   updatedAt: string;
   numbering: VisibleOutlineNumbering;
+  /** 章区间（缺省 = 全书）：只列这些章（编号不变） */
+  keepChapterIds?: ReadonlySet<string>;
 }): string {
   const files = chapterFiles(input.numbering);
   const manifest = [
@@ -163,6 +170,8 @@ export function buildNavXhtml(input: {
   language: string;
   numbering: VisibleOutlineNumbering;
   outline: DeductionTreeLike | null;
+  /** 章区间（缺省 = 全书）：区间内没有章的卷整体省略（不退化成只有卷名的空条目） */
+  keepChapterIds?: ReadonlySet<string>;
 }): string {
   const files = chapterFiles(input.numbering);
   const volumes = new Map<string, OutlineVolumeNumber>(
@@ -195,6 +204,8 @@ export function buildNavXhtml(input: {
     if (volume === undefined) continue;
     const children = chaptersOfVolume.get(volume.volumeId) ?? [];
     const label = escapeXml(labeled(volume.volumeLabel, volume.volumeTitle));
+    // 全书模式：空卷也留一行卷名；区间模式：区间内没有章的卷不出现
+    if (children.length === 0 && input.keepChapterIds !== undefined) continue;
     items.push(
       children.length === 0
         ? `<li><span>${label}</span></li>`
@@ -225,7 +236,15 @@ p { margin: 0.4em 0; text-indent: 2em; }
  * → `OEBPS/styles/book.css` → 每可见章一个 `OEBPS/text/chapter-NNN.xhtml`。
  */
 export function buildEpubEntries(input: EpubBuildInput): EpubEntry[] {
-  const files = chapterFiles(input.numbering);
+  // 章区间：只在**取数层**过滤；`numbering` 仍是全书编号（章号不重编），卷号也不变
+  const kept =
+    input.keepChapterIds === undefined
+      ? input.numbering
+      : {
+          ...input.numbering,
+          chapters: input.numbering.chapters.filter((chapter) => input.keepChapterIds!.has(chapter.chapterId)),
+        };
+  const files = chapterFiles(kept);
   return [
     { path: "mimetype", content: EPUB_MEDIA_TYPE, store: true },
     { path: "META-INF/container.xml", content: buildContainerXml() },
@@ -236,15 +255,21 @@ export function buildEpubEntries(input: EpubBuildInput): EpubEntry[] {
         projectId: input.projectId,
         language: input.language,
         updatedAt: input.updatedAt,
-        numbering: input.numbering,
+        numbering: kept,
+        ...(input.keepChapterIds === undefined ? {} : { keepChapterIds: input.keepChapterIds }),
       }),
     },
     {
       path: "OEBPS/nav.xhtml",
-      content: buildNavXhtml({ language: input.language, numbering: input.numbering, outline: input.outline }),
+      content: buildNavXhtml({
+        language: input.language,
+        numbering: kept,
+        outline: input.outline,
+        ...(input.keepChapterIds === undefined ? {} : { keepChapterIds: input.keepChapterIds }),
+      }),
     },
     { path: "OEBPS/styles/book.css", content: EPUB_BOOK_CSS },
-    ...input.numbering.chapters.map((chapter) => ({
+    ...kept.chapters.map((chapter) => ({
       path: `OEBPS/text/${fileOf(files, chapter.chapterId)}`,
       content: buildChapterXhtml({
         language: input.language,

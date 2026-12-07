@@ -70,9 +70,9 @@ describe("当前书条导出入口（卡 E5）", () => {
     expect(dashboard).toContain("<ExportBookDialog");
   });
 
-  it("弹窗只上报所选类型与排版（onExport(kind, layout)），不自己下载", () => {
+  it("弹窗只上报所选类型 / 排版 / 章区间（onExport(kind, layout, range)），不自己下载", () => {
     expect(dashboard).toMatch(
-      /<ExportBookDialog[\s\S]{0,360}?onExport=\{\(kind, layout\) => void handleExportBook\(/,
+      /<ExportBookDialog[\s\S]{0,520}?onExport=\{\(kind, layout, range\) => void handleExportBook\(/,
     );
   });
 
@@ -82,10 +82,10 @@ describe("当前书条导出入口（卡 E5）", () => {
 
   it("handleExportBook 按 kind 分派五个端点（纯文本带 layout 参数），成功关框、失败留框", () => {
     expect(dashboard).toMatch(
-      /kind === "novel"\s*\? await exportNovelZip\(\)\s*:\s*kind === "txt"\s*\? await exportNovelTxt\(layout\)\s*:\s*kind === "epub"\s*\? await exportNovelEpubZip\(\)\s*:\s*kind === "docx"\s*\? await exportNovelDocx\(\)\s*:\s*await exportProjectZip\(\)/,
+      /kind === "novel"\s*\? await exportNovelZip\(range\)\s*:\s*kind === "txt"\s*\? await exportNovelTxt\(layout, range\)\s*:\s*kind === "epub"\s*\? await exportNovelEpubZip\(range\)\s*:\s*kind === "docx"\s*\? await exportNovelDocx\(range\)\s*:\s*await exportProjectZip\(\)/,
     );
     expect(dashboard).toMatch(
-      /async function handleExportBook\(name: string, kind: ExportBookKind, layout: NovelTxtLayout\)/,
+      /async function handleExportBook\(\s*name: string,\s*kind: ExportBookKind,\s*layout: NovelTxtLayout,\s*range: \{ fromChapterId\?: string; toChapterId\?: string \} = \{\},\s*\)/,
     );
     expect(dashboard).toContain("setExportOpen(false)");
   });

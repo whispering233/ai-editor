@@ -20,6 +20,7 @@ import type {
   WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
 import {
+  resolveNovelRange,
   attachmentDisposition,
   buildEpubEntries,
   buildNovelDocxEntries,
@@ -65,6 +66,7 @@ import {
   projectConfigUpdateReqSchema,
   projectCreateReqSchema,
   projectDeleteReqSchema,
+  projectExportNovelRangeQuerySchema,
   projectExportNovelTxtQuerySchema,
   projectListResSchema,
   projectOpenReqSchema,
@@ -325,13 +327,15 @@ projectRoutes.get("/export-novel", (c) => {
   if (numbering.chapters.length === 0) {
     throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
   }
+  // 章区间（2026-12）：过滤只在取数层，编号仍取全书 `numbering`
+  const keep = resolveExportRange(numbering, parseQuery(c, projectExportNovelRangeQuerySchema));
   const texts = getDocumentTexts(
     project.db,
     "chapter",
     numbering.chapters.map((chapter) => chapter.chapterId),
   );
   const zipEntries: Record<string, Uint8Array> = {};
-  for (const entry of buildNovelExportEntries(project.config.name, numbering, outline)) {
+  for (const entry of buildNovelExportEntries(project.config.name, numbering, outline, keep)) {
     zipEntries[entry.path] =
       entry.kind === "dir"
         ? new Uint8Array(0) // 无可见章的卷：显式空目录条目（条目名隐含目录）
@@ -384,9 +388,12 @@ projectRoutes.get("/export-novel-txt", (c) => {
   );
   const blocks: NovelTxtBlock[] = [];
   const emittedVolumes = new Set<string>();
+  // 章区间：跳过区间外的章；卷标题只在遍历到该卷**区间内**第一章时产出（空卷自然不出现）
+  const keep = resolveExportRange(numbering, parseQuery(c, projectExportNovelTxtQuerySchema));
   // 顺序 = `numbering.chapters` 的阅读序（含存量直挂 root 的章）：卷标题只在遍历到该卷的第一章时
   // 产出 ⇒ **无可见章的卷不输出卷标题**；直挂 root 的章（volumeId = ""）没有卷标题。
   for (const chapter of numbering.chapters) {
+    if (keep !== undefined && !keep.has(chapter.chapterId)) continue;
     if (chapter.volumeId !== "" && !emittedVolumes.has(chapter.volumeId)) {
       emittedVolumes.add(chapter.volumeId);
       blocks.push({ kind: "volume", label: txtHeading(chapter.volumeLabel, chapter.volumeTitle) });
@@ -405,6 +412,30 @@ projectRoutes.get("/export-novel-txt", (c) => {
 });
 
 /**
+ * 章区间解析（四条正文出口共用）：失败一律 400，文案按原因区分（id 不可见 / 倒序 / 空区间）。
+ * 语义单源 = shared `resolveNovelRange`（按**全书可见章序**切片，编号不重编）。
+ */
+function resolveExportRange(
+  numbering: VisibleOutlineNumbering,
+  query: { from_chapter_id?: string; to_chapter_id?: string },
+): ReadonlySet<string> | undefined {
+  // 未指定范围 ⇒ **不传集合**（而不是传全集）：md / EPUB 的「空卷出空目录条目」只在全书模式生效，
+  // 传全集会把全书模式也当成范围模式（空卷目录被静默吞掉）
+  if (query.from_chapter_id === undefined && query.to_chapter_id === undefined) return undefined;
+  const result = resolveNovelRange(numbering, {
+    ...(query.from_chapter_id === undefined ? {} : { fromChapterId: query.from_chapter_id }),
+    ...(query.to_chapter_id === undefined ? {} : { toChapterId: query.to_chapter_id }),
+  });
+  if (result.ok) return result.chapterIds;
+  const messages = {
+    chapter_not_found: "章区间指向的章不存在或不可见（只能选可见章）",
+    reversed: "章区间的终点早于起点",
+    empty: "所选范围内没有正文章节",
+  } as const;
+  throw new HttpError(400, "VALIDATION_ERROR", messages[result.reason]);
+}
+
+/**
  * DOCX 块序列：按**大纲树先序**（含空卷）组装，不复用 TXT 的「按章遍历、跳过空卷」循环。
  * 卷块 + 卷内章块（第一章标 `firstOfVolume`，用于「与卷标题同页」）；直挂 root 的章不标记。
  */
@@ -412,6 +443,7 @@ function buildNovelDocxBlocks(
   outline: OutlineFileTree,
   numbering: VisibleOutlineNumbering,
   texts: ReadonlyMap<string, string>,
+  keep?: ReadonlySet<string>,
 ): NovelTxtBlock[] {
   const volumes = new Map(numbering.volumes.map((volume) => [volume.volumeId, volume]));
   const chapters = new Map(numbering.chapters.map((chapter) => [chapter.chapterId, chapter]));
@@ -427,7 +459,7 @@ function buildNovelDocxBlocks(
     if (!isVisibleNode(node)) continue;
     if (node.type === "chapter") {
       const chapter = chapters.get(node.id);
-      if (chapter !== undefined) {
+      if (chapter !== undefined && (keep === undefined || keep.has(chapter.chapterId))) {
         blocks.push({
           kind: "chapter",
           label: txtHeading(chapter.chapterLabel, chapter.chapterTitle),
@@ -439,8 +471,12 @@ function buildNovelDocxBlocks(
     if (node.type !== "volume") continue;
     const volume = volumes.get(node.id);
     if (volume === undefined) continue;
+    const allVolumeChapters = chaptersOfVolume.get(volume.volumeId) ?? [];
+    const volumeChapters =
+      keep === undefined ? allVolumeChapters : allVolumeChapters.filter((chapter) => keep.has(chapter.chapterId));
+    // 带区间时：卷内一章都没命中 ⇒ 连卷标题一起省略（契约要求）
+    if (keep !== undefined && volumeChapters.length === 0) continue;
     blocks.push({ kind: "volume", label: txtHeading(volume.volumeLabel, volume.volumeTitle) });
-    const volumeChapters = chaptersOfVolume.get(volume.volumeId) ?? [];
     volumeChapters.forEach((chapter, index) => {
       blocks.push({
         kind: "chapter",
@@ -467,6 +503,7 @@ projectRoutes.get("/export-novel-docx", (c) => {
   if (numbering.chapters.length === 0) {
     throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
   }
+  const keep = resolveExportRange(numbering, parseQuery(c, projectExportNovelRangeQuerySchema));
   const texts = getDocumentTexts(
     project.db,
     "chapter",
@@ -475,7 +512,7 @@ projectRoutes.get("/export-novel-docx", (c) => {
   const zipEntries: Zippable = {};
   for (const entry of buildNovelDocxEntries(
     project.config.name,
-    buildNovelDocxBlocks(outline, numbering, texts),
+    buildNovelDocxBlocks(outline, numbering, texts, keep),
     project.config.updated_at,
   )) {
     zipEntries[entry.path] = strToU8(entry.content);
@@ -512,6 +549,7 @@ projectRoutes.get("/export-novel-epub", (c) => {
     numbering.chapters.map((chapter) => chapter.chapterId),
   );
   const zipEntries: Zippable = {};
+  const keep = resolveExportRange(numbering, parseQuery(c, projectExportNovelRangeQuerySchema));
   for (const entry of buildEpubEntries({
     bookName: project.config.name,
     projectId: project.config.id,
@@ -520,6 +558,7 @@ projectRoutes.get("/export-novel-epub", (c) => {
     numbering,
     outline,
     chapterTexts: texts,
+    keepChapterIds: keep,
   })) {
     zipEntries[entry.path] =
       entry.store === true ? [strToU8(entry.content), { level: 0 }] : strToU8(entry.content);

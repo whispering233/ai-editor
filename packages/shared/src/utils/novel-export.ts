@@ -54,6 +54,9 @@ export function buildNovelExportEntries(
   bookName: string,
   numbering: VisibleOutlineNumbering,
   outline: DeductionTreeLike | null,
+  /** 章区间（缺省 = 全书）：只导出这些章，**编号仍取 `numbering`（全书编号，不重编）**；
+   *  区间内无章的卷整体不输出（连同它原有的空目录条目） */
+  keepChapterIds?: ReadonlySet<string>,
 ): NovelExportEntry[] {
   const bookDir = sanitizeDocumentFileName(bookName);
   const volumes = new Map<string, OutlineVolumeNumber>(
@@ -84,16 +87,23 @@ export function buildNovelExportEntries(
     if (node.type === "chapter") {
       // 存量直挂 root 的章：按其在树中的位置产出（章号取编号侧，照常参与连续编号）
       const chapter = chapters.get(node.id);
-      if (chapter !== undefined) entries.push(chapterEntry(chapter, null));
+      if (chapter !== undefined && (keepChapterIds === undefined || keepChapterIds.has(chapter.chapterId))) {
+        entries.push(chapterEntry(chapter, null));
+      }
       continue;
     }
     if (node.type !== "volume") continue; // 场景 / 畸形根节点不产出文件
     const volume = volumes.get(node.id);
     if (volume === undefined) continue; // 无编号归属的卷（畸形树）不产出
     const volumeDir = labeledSegment(volume.volumeLabel, volume.volumeTitle);
-    const volumeChapters = chaptersOfVolume.get(volume.volumeId) ?? [];
+    const allVolumeChapters = chaptersOfVolume.get(volume.volumeId) ?? [];
+    const volumeChapters =
+      keepChapterIds === undefined
+        ? allVolumeChapters
+        : allVolumeChapters.filter((chapter) => keepChapterIds.has(chapter.chapterId));
     if (volumeChapters.length === 0) {
-      entries.push({ kind: "dir", path: `${bookDir}/${volumeDir}/` });
+      // 全书的空卷要出空目录条目；但**带区间时**，区间内没有章的卷整体省略（含空目录条目）
+      if (keepChapterIds === undefined) entries.push({ kind: "dir", path: `${bookDir}/${volumeDir}/` });
       continue;
     }
     for (const chapter of volumeChapters) entries.push(chapterEntry(chapter, volumeDir));

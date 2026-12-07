@@ -8,12 +8,13 @@
 // 交互：阅读进度/去大纲 → #/outline 并定位节点（ui store focusOutlineNodeId 跨页传参）；
 // 会话行 → chat store setCurrentSession(id)（右栏恢复会话）；[开始新对话] → setCurrentSession(null)
 // 错误/加载/空态按：区块级骨架、区块内「加载失败 [重试]」、空态一句说明 + 主操作
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import {
   ENTITY_TYPE_LABELS,
   MAX_PROJECT_PREMISE_CHARS,
   formatRelativeTime,
+  numberVisibleOutline,
 } from "@whispering233/ai-editor-shared";
 import type {
   AuthorEntry,
@@ -181,6 +182,16 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   const [importConflictBase, setImportConflictBase] = useState("");
   // 导出清单选类型框（先弹框选「项目压缩文件 / 小说文档 / 纯文本」，不再点一下直接下载）
   const [exportOpen, setExportOpen] = useState(false);
+  // 章区间候选（导出用）：可见章 + 全书编号（编号单源 = shared numberVisibleOutline）
+  const exportRangeChapters = useMemo(() => {
+    if (outline === null) return null;
+    const numbering = numberVisibleOutline(outline);
+    if (numbering.chapters.length === 0) return null;
+    return numbering.chapters.map((chapter) => ({
+      id: chapter.chapterId,
+      label: `${chapter.volumeLabel}${chapter.chapterLabel} ${chapter.chapterTitle}`.trim(),
+    }));
+  }, [outline]);
   // 导出进行态（防连点）
   const [exporting, setExporting] = useState(false);
   // 删书确认框（卡 23.5）：非 null = 打开；目标恒带项目 id（删的是不是当前书按 id 判定）
@@ -466,19 +477,24 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
 
   /** 导出当前项目（产物 → 临时 <a> 下载）；五种产物按 kind 分派端点（纯文本带排版参数），
    * 落盘管道与错误分流共用 */
-  async function handleExportBook(name: string, kind: ExportBookKind, layout: NovelTxtLayout) {
+  async function handleExportBook(
+    name: string,
+    kind: ExportBookKind,
+    layout: NovelTxtLayout,
+    range: { fromChapterId?: string; toChapterId?: string } = {},
+  ) {
     if (exporting) return;
     setExporting(true);
     try {
       const { blob, filename } =
         kind === "novel"
-          ? await exportNovelZip()
+          ? await exportNovelZip(range)
           : kind === "txt"
-            ? await exportNovelTxt(layout)
+            ? await exportNovelTxt(layout, range)
             : kind === "epub"
-              ? await exportNovelEpubZip()
+              ? await exportNovelEpubZip(range)
               : kind === "docx"
-                ? await exportNovelDocx()
+                ? await exportNovelDocx(range)
                 : await exportProjectZip();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -1131,7 +1147,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           name={config?.name ?? ""}
           workspaceKind={config?.kind ?? "novel"}
           exporting={exporting}
-          onExport={(kind, layout) => void handleExportBook(config?.name ?? "", kind, layout)}
+          {...(exportRangeChapters === null ? {} : { rangeChapters: exportRangeChapters })}
+          onExport={(kind, layout, range) => void handleExportBook(config?.name ?? "", kind, layout, range)}
           onOpenChange={setExportOpen}
         />
 

@@ -279,4 +279,45 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
     expect(res.status).toBe(409);
     expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
   });
+
+  it("章区间：只导出区间内章（编号仍是全书章号）；区间内无章的卷不出现", async () => {
+    const dir = makeTmpDir();
+    setProjectRoot(makeTmpDir());
+    const app = await openProject(dir, makeExportOutline(), [
+      ["ch-1", "初见正文"],
+      ["ch-3", "第三章正文"],
+    ]);
+
+    // ch-3 是全书第 2 个可见章（ch-2 软删）——编号不重编
+    const res = await app.request("/api/v1/project/export-novel?from_chapter_id=ch-3&to_chapter_id=ch-4", {
+      headers: HOST_HEADERS,
+    });
+    expect(res.status).toBe(200);
+    const unzipped = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const names = Object.keys(unzipped);
+    expect(names.some((name) => name.includes("第2章 空白"))).toBe(true);
+    expect(names.some((name) => name.includes("第3章 直挂"))).toBe(true);
+    expect(names.some((name) => name.includes("第1章"))).toBe(false); // 区间外的章不来
+    // 直挂 root 的章不进卷目录（与全书模式同一条）
+    expect(names.some((name) => name === "测试书/第3章 直挂.md")).toBe(true);
+  });
+
+  it("章区间非法：id 不可见 / 倒序 / 空区间 → 400 VALIDATION_ERROR（文案区分）", async () => {
+    const dir = makeTmpDir();
+    setProjectRoot(makeTmpDir());
+    const app = await openProject(dir, makeExportOutline(), [["ch-1", "正文"]]);
+
+    const cases: { query: string; expectText: RegExp }[] = [
+      { query: "from_chapter_id=ch-2", expectText: /不存在或不可见/ }, // 软删章
+      { query: "from_chapter_id=vol-1", expectText: /不存在或不可见/ }, // 卷 id
+      { query: "from_chapter_id=ch-4&to_chapter_id=ch-1", expectText: /终点早于起点/ },
+    ];
+    for (const { query, expectText } of cases) {
+      const res = await app.request(`/api/v1/project/export-novel?${query}`, { headers: HOST_HEADERS });
+      expect(res.status, query).toBe(400);
+      const body = (await res.json()) as { error: { code: string; message: string } };
+      expect(body.error.code).toBe("VALIDATION_ERROR");
+      expect(body.error.message).toMatch(expectText);
+    }
+  });
 });

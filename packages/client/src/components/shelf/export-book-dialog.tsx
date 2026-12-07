@@ -13,7 +13,7 @@
 // 渲染，仓内无 jsdom ⇒ 拆出本层供 `renderToString` 走查，同 `character-create-dialog` 先例）。
 import { useEffect, useState } from "react";
 import { useElapsedSeconds, longTaskElapsedLabel } from "../../hooks/use-elapsed-seconds";
-import { Button, Checkbox, Radio } from "antd";
+import { Button, Checkbox, Radio, Select } from "antd";
 import type { NovelTxtLayout, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import {
   Dialog,
@@ -94,6 +94,12 @@ export interface ExportBookFormBodyProps {
   /** 「网文排版」勾选（受控；只在 `纯文本` 选中时渲染，默认不勾、不记忆） */
   webnovel: boolean;
   onWebnovelChange: (webnovel: boolean) => void;
+  /** 章区间候选（可见章，阅读序；空 = 不显示范围选择器） */
+  rangeChapters?: { id: string; label: string }[];
+  /** 章区间（受控；null = 不限） */
+  rangeFrom?: string | null;
+  rangeTo?: string | null;
+  onRangeChange?: (from: string | null, to: string | null) => void;
   /** 导出在途：单选项与 `[取消]` 禁用、`[导出]` loading（防连点） */
   exporting: boolean;
   /** 已用时文案（容器派生；阀值之前为 null = 不渲染） */
@@ -110,6 +116,10 @@ export function ExportBookFormBody({
   onKindChange,
   webnovel,
   onWebnovelChange,
+  rangeChapters,
+  rangeFrom = null,
+  rangeTo = null,
+  onRangeChange,
   exporting,
   elapsedHint = null,
   onExport,
@@ -120,6 +130,35 @@ export function ExportBookFormBody({
       <DialogHeader>
         <DialogTitle>导出《{name}》</DialogTitle>
       </DialogHeader>
+      {/* 章区间（2026-12）：只对四条正文出口显示；项目包导出是全量备份，不接受范围 */}
+      {kind !== "project" && rangeChapters !== undefined && rangeChapters.length > 0 && onRangeChange !== undefined && (
+        <div className="flex flex-col gap-1">
+          <span className="text-xs text-muted-foreground">
+            章区间（不选 = 全文；编号仍是全书章号）
+          </span>
+          <div className="flex items-center gap-2">
+            <Select
+              allowClear
+              className="min-w-0 flex-1"
+              placeholder="从这一章"
+              value={rangeFrom ?? undefined}
+              disabled={exporting}
+              options={rangeChapters.map((chapter) => ({ value: chapter.id, label: chapter.label }))}
+              onChange={(value) => onRangeChange(value ?? null, rangeTo)}
+            />
+            <span className="shrink-0 text-xs text-muted-foreground">到</span>
+            <Select
+              allowClear
+              className="min-w-0 flex-1"
+              placeholder="到这一章"
+              value={rangeTo ?? undefined}
+              disabled={exporting}
+              options={rangeChapters.map((chapter) => ({ value: chapter.id, label: chapter.label }))}
+              onChange={(value) => onRangeChange(rangeFrom, value ?? null)}
+            />
+          </div>
+        </div>
+      )}
       <Radio.Group
         value={kind}
         onChange={(e) => onKindChange(e.target.value as ExportBookKind)}
@@ -170,8 +209,10 @@ export interface ExportBookDialogProps {
   workspaceKind: WorkspaceKind;
   /** 导出在途（调用方持有） */
   exporting: boolean;
-  /** 只上报所选类型与排版——下载/错误提示由调用方负责 */
-  onExport: (kind: ExportBookKind, layout: NovelTxtLayout) => void;
+  /** 章区间候选（可见章；由调用方从大纲派生） */
+  rangeChapters?: { id: string; label: string }[];
+  /** 只上报所选类型 / 排版 / 章区间——下载/错误提示由调用方负责 */
+  onExport: (kind: ExportBookKind, layout: NovelTxtLayout, range: { fromChapterId?: string; toChapterId?: string }) => void;
   onOpenChange: (open: boolean) => void;
 }
 
@@ -180,12 +221,15 @@ export function ExportBookDialog({
   open,
   name,
   workspaceKind,
+  rangeChapters,
   exporting,
   onExport,
   onOpenChange,
 }: ExportBookDialogProps) {
   const [kind, setKind] = useState<ExportBookKind>(DEFAULT_EXPORT_BOOK_KIND);
   const [webnovel, setWebnovel] = useState(false);
+  const [rangeFrom, setRangeFrom] = useState<string | null>(null);
+  const [rangeTo, setRangeTo] = useState<string | null>(null);
   // 长任务反馈：只给「在跑 + 跑了多久」（无服务端进度，不编阶段与百分比）
   const elapsedHint = longTaskElapsedLabel(useElapsedSeconds(exporting));
 
@@ -194,6 +238,8 @@ export function ExportBookDialog({
     if (!open) return;
     setKind(DEFAULT_EXPORT_BOOK_KIND);
     setWebnovel(false);
+    setRangeFrom(null);
+    setRangeTo(null);
   }, [open]);
 
   /** 关闭路径（Esc / 遮罩 / X / `[取消]`）；在途不许关（关框与请求错位会让 toast 落到看不见的框上） */
@@ -217,9 +263,21 @@ export function ExportBookDialog({
           onKindChange={setKind}
           webnovel={webnovel}
           onWebnovelChange={setWebnovel}
+          {...(rangeChapters === undefined ? {} : { rangeChapters })}
+          rangeFrom={rangeFrom}
+          rangeTo={rangeTo}
+          onRangeChange={(from, to) => {
+            setRangeFrom(from);
+            setRangeTo(to);
+          }}
           exporting={exporting}
           elapsedHint={elapsedHint}
-          onExport={() => onExport(kind, kind === "txt" && webnovel ? "webnovel" : "preserve")}
+          onExport={() =>
+            onExport(kind, kind === "txt" && webnovel ? "webnovel" : "preserve", {
+              ...(rangeFrom === null ? {} : { fromChapterId: rangeFrom }),
+              ...(rangeTo === null ? {} : { toChapterId: rangeTo }),
+            })
+          }
           onCancel={close}
         />
       </DialogContent>
