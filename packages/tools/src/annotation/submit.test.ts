@@ -22,6 +22,8 @@ import {
   type Db,
 } from "@whispering233/ai-editor-db";
 import type { ToolContext } from "../context.js";
+import { validateToolArgs } from "../registry.js";
+import { submitAnnotationsArgsSchema } from "../schemas/index.js";
 import { runSubmitAnnotations } from "./submit.js";
 
 const CHAPTER_TEXT = [
@@ -157,13 +159,32 @@ describe("runSubmitAnnotations", () => {
     ).toThrow(/不是本章正文里的原句/);
   });
 
-  it("单次条数上限 = ANNOTATION_MAX_PER_SUBMISSION（schema 挡，run 不截断）", () => {
-    // 上限本身由 schema 表达；此处固化常量存在的意义：超上限的批次不会被「悄悄截断成 N 条」
-    const items = Array.from({ length: ANNOTATION_MAX_PER_SUBMISSION }, (_, index) => ({
-      quote: `他推开门，风灌了进来。`.slice(0, 1) + "风".repeat(index),
+  it("超条数 / 空字段由 schema 挡（走 validateToolArgs，证明不是「run 里没截断」而已）", () => {
+    // 直接拿本域 schema 走同一校验入口（不依赖 registry 的注册副作用）
+    const tool = { name: "submit_annotations", description: "", parameters: submitAnnotationsArgsSchema };
+    const items = Array.from({ length: ANNOTATION_MAX_PER_SUBMISSION + 1 }, (_, index) => ({
+      quote: `第 ${index} 句`,
       body: `第 ${index} 条`,
     }));
-    // 这些 quote 都不在正文里 ⇒ 必然报错（证明没有「先截断再校验」的路径）
-    expect(() => runSubmitAnnotations(ctx(), { items })).toThrow(/不是本章正文里的原句/);
+    // 超一条即失败（不静默截断成 N 条——截断会让模型以为都写进去了）
+    expect(() => validateToolArgs(tool, { items })).toThrow(/submit_annotations/);
+    expect(() => validateToolArgs(tool, { items: items.slice(0, ANNOTATION_MAX_PER_SUBMISSION) })).not.toThrow();
+
+    // 空 quote / 空 body 同样是参数校验失败（不在 run 里兜）
+    expect(() => validateToolArgs(tool, { items: [{ quote: "", body: "意见" }] })).toThrow(/submit_annotations/);
+    expect(() => validateToolArgs(tool, { items: [{ quote: "一句话", body: "" }] })).toThrow(/submit_annotations/);
+    // 超长原句（> ANNOTATION_QUOTE_MAX_CHARS）也在 schema 层挡掉
+    expect(() =>
+      validateToolArgs(tool, { items: [{ quote: "甲".repeat(ANNOTATION_QUOTE_MAX_CHARS + 1), body: "意见" }] }),
+    ).toThrow(/submit_annotations/);
+  });
+
+  it("空批次也被拒（items 至少一条：工具调用不该是空转）", () => {
+    expect(() =>
+      validateToolArgs(
+        { name: "submit_annotations", description: "", parameters: submitAnnotationsArgsSchema },
+        { items: [] },
+      ),
+    ).toThrow(/submit_annotations/);
   });
 });
