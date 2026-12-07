@@ -74,6 +74,28 @@ describe("estimateSessionContextTokens", () => {
     expect(estimateSessionContextTokens(entries)).toBeGreaterThan(0);
   });
 
+  it("含压缩摘要的会话不抛错（compactionSummary 不是 pi-ai 的 Message，须先 convertToLlm）", () => {
+    // 回归：直接喂 AgentMessage 会 TypeError: message.content is not iterable（summary 是字符串字段）
+    const entries: SessionEntry[] = [
+      { ...userEntry("e1", "早先的问题"), parentId: null },
+      { ...assistantEntry("e2", "早先的回答", makeUsage()), parentId: "e1" },
+      {
+        ...BASE,
+        id: "e3",
+        parentId: "e2",
+        type: "compaction",
+        summary: "这里是一段压缩摘要".repeat(20),
+        firstKeptEntryId: "e1",
+        tokensBefore: 9000,
+        usage: makeUsage(),
+      } as SessionEntry,
+      { ...userEntry("e4", "压缩后的新问题"), parentId: "e3" },
+    ];
+
+    expect(() => estimateSessionContextTokens(entries)).not.toThrow();
+    expect(estimateSessionContextTokens(entries)).toBeGreaterThan(0);
+  });
+
   it("leafId 决定看哪条分支（历史预览不得串到活动分支）", () => {
     // e1 用户 → [旧分支] e2a 回答 + e3a 长追问（叶子）；e1 → [活动分支] e2b 新回答（最后追加 = 活动叶子）
     const tail = "这一段追问很长，".repeat(40);

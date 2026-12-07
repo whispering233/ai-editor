@@ -1165,6 +1165,18 @@ export type TextAnalysisRes = z.infer<typeof textAnalysisResSchema>;
 
 // POST /api/v1/chat（POST + SSE；消息落项目目录 sessions/<session_id>.jsonl）
 /**
+ * 段落批注审稿的请求上下文（`context.annotation_review`）：只带章 id。
+ * **不接受任何客户端文本**（意见由模型自己写，正文由模型用 `get_chapter_text` 现读）。
+ */
+export const annotationReviewContextSchema = z
+  .object({
+    chapter_id: z.string().min(1),
+  })
+  .strict();
+
+export type AnnotationReviewContext = z.infer<typeof annotationReviewContextSchema>;
+
+/**
  * 行内补全的请求上下文（`context.completion`）——它是唯一接受客户端自由文本的上下文入参。
  *
  * - `chapter_id`：服务端据此**现读**章摘要 / 结构字段 / 上章结尾 / 本章出场实体名录；
@@ -1225,11 +1237,28 @@ export const chatSendReqSchema = z
          * 口径与止损见 docs/design/90-inline-completion.md §2 / §4。
          */
         completion: completionContextSchema.optional(),
+        /**
+         * 段落批注审稿（`docs/design/95-annotations.md` §3.2）：有值 = 本轮是「审这一章」——
+         * 服务端现读该章注入事实段，并**只在这一轮**注册 `submit_annotations`（追问轮不注册）。
+         * 仍是普通聊天会话（进聊天列表、可追问）。章不存在 / 已软删 / 不是章 → 400 / 404。
+         */
+        annotation_review: annotationReviewContextSchema.optional(),
       })
       .optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
+    // 审稿轮与两类一次性会话（推演 / 补全）互斥：它们的工具面与内核提示词各自不同，
+    // 同时给只会产出一份谁也说不清的装配
+    const review = value.context?.annotation_review;
+    if (review !== undefined) {
+      if (value.context?.deduction !== undefined) {
+        ctx.addIssue({ code: "custom", path: ["context", "annotation_review"], message: "annotation_review 与 deduction 互斥" });
+      }
+      if (value.context?.completion !== undefined) {
+        ctx.addIssue({ code: "custom", path: ["context", "annotation_review"], message: "annotation_review 与 completion 互斥" });
+      }
+    }
     if (value.branch !== undefined && value.branch_from !== undefined) {
       ctx.addIssue({ code: "custom", path: ["branch_from"], message: "branch 与 branch_from 互斥" });
       return;
@@ -1252,11 +1281,16 @@ export const chatSendReqSchema = z
       if (value.message.trim() === "") {
         ctx.addIssue({ code: "custom", path: ["message"], message: "branch_from 的 message 不能为空" });
       }
-      if (value.context?.deduction !== undefined || value.context?.completion !== undefined) {
+      if (
+        value.context?.deduction !== undefined ||
+        value.context?.completion !== undefined ||
+        value.context?.annotation_review !== undefined
+      ) {
         ctx.addIssue({
           code: "custom",
           path: ["context"],
-          message: "branch_from 与 context.deduction / context.completion 互斥（一次性会话不续聊）",
+          message:
+            "branch_from 与 context.deduction / context.completion / context.annotation_review 互斥（回退分支不重新注入本轮上下文）",
         });
       }
     }

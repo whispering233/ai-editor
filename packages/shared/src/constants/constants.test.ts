@@ -14,6 +14,7 @@ import {
   CHARACTER_PRIORITY_LABELS,
   CONFLICT_LEVELS,
   DEDUCTION_TOOLS,
+  ANNOTATION_TOOLS,
   DEFAULT_BACKUP_FREQUENCY_MINUTES,
   DEFAULT_HALF_LIFE,
   DEFAULT_WORKSPACE_KIND,
@@ -302,6 +303,7 @@ describe("工具常量", () => {
       "submit_free_feedback",
       "submit_practice_topic",
       "submit_deduction_round",
+      "submit_annotations",
     ]);
     // 提案工具的 details 另行由 PROPOSAL_TOOLS 表达（投影层取并集）：两份清单不重叠
     expect(TOOL_DETAILS_TO_CLIENT.filter((name) => (PROPOSAL_TOOLS as readonly string[]).includes(name))).toEqual(
@@ -315,12 +317,19 @@ describe("工具常量", () => {
     expect(AUTO_TOOLS.filter((name) => (DEDUCTION_TOOLS as readonly string[]).includes(name))).toEqual([]);
   });
 
-  it("分组无重叠且全量 63 个", () => {
+  it("批注工具 1 个、独立成组、不属于 AUTO_TOOLS（写自己的产出，不是只读查询）", () => {
+    expect(ANNOTATION_TOOLS).toEqual(["submit_annotations"]);
+    // 不并入 DEDUCTION_TOOLS：两组门控字段不同（推演会话 vs 审稿那一轮）
+    expect(DEDUCTION_TOOLS.filter((name) => (ANNOTATION_TOOLS as readonly string[]).includes(name))).toEqual([]);
+    expect(AUTO_TOOLS.filter((name) => (ANNOTATION_TOOLS as readonly string[]).includes(name))).toEqual([]);
+  });
+
+  it("分组无重叠且全量 64 个", () => {
     expect(AUTO_TOOLS).toHaveLength(23); // +get_chapter_text（卡 12.9）、get_deduction_marks（剧情推演）、search_outline / search_manuscript（千章导航）
     expect(COMMON_TOOLS).toEqual(["web_search", "fetch_content"]); // 通用工具：两种工作区都注册
-    expect(TOOL_NAMES).toHaveLength(63); // 50 + 练习七个（四只读 + 三写 AI 产出，均自动）+ 推演一个 + 通用两个 + 大纲文本更新提案 + 千章导航两个
+    expect(TOOL_NAMES).toHaveLength(64); // 44 + 练习七个（四只读 + 三写 AI 产出，均自动）+ 推演一个 + 批注一个 + 通用两个 + 大纲文本更新提案 + 千章导航两个
  // 各分组互不重叠
-    const all = [...QUERY_TOOLS, ...ANALYSIS_TOOLS, ...HOOK_ANALYSIS_TOOLS, ...COMMON_TOOLS, ...PRACTICE_TOOLS, ...DEDUCTION_TOOLS, ...PROPOSAL_TOOLS, ...EXECUTOR_TOOLS];
+    const all = [...QUERY_TOOLS, ...ANALYSIS_TOOLS, ...HOOK_ANALYSIS_TOOLS, ...COMMON_TOOLS, ...PRACTICE_TOOLS, ...DEDUCTION_TOOLS, ...ANNOTATION_TOOLS, ...PROPOSAL_TOOLS, ...EXECUTOR_TOOLS];
     expect(new Set(all).size).toBe(all.length);
  // 全量集合 = 各分组之和
     expect(new Set(TOOL_NAMES)).toEqual(new Set(all));
