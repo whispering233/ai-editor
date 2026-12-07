@@ -1186,6 +1186,12 @@ export const chatSendReqSchema = z
      * 旧分支留档不删；仅对已有会话有效，且与 `context` 互斥（不重新注入聚焦段）。
      */
     branch: z.enum(["edit", "regenerate"]).optional(),
+    /**
+     * 从旧分支继续（`docs/api/80-api-chat.md`、`docs/design/30-agent-loop.md` §6）：
+     * 服务端在开流前 `navigateTree(branch_from)` 再 `prompt(message)`；目标必须是本会话树里的条目，
+     * 不得指向首条 system 条目；末端有悬空工具调用时拒绝。与 branch 互斥，与一次性会话上下文互斥。
+     */
+    branch_from: z.string().min(1).optional(),
     context: z
       .object({
         focus_entity_type: entityTypeSchema.optional(),
@@ -1222,15 +1228,35 @@ export const chatSendReqSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    if (value.branch === undefined) return;
-    if (value.session_id === undefined) {
-      ctx.addIssue({ code: "custom", path: ["session_id"], message: "branch 需要 session_id（新会话没有可回退的消息）" });
+    if (value.branch !== undefined && value.branch_from !== undefined) {
+      ctx.addIssue({ code: "custom", path: ["branch_from"], message: "branch 与 branch_from 互斥" });
+      return;
     }
-    if (value.context !== undefined) {
-      ctx.addIssue({ code: "custom", path: ["context"], message: "branch 与 context 互斥（编辑历史消息不重新注入聚焦段）" });
+    if (value.branch !== undefined) {
+      if (value.session_id === undefined) {
+        ctx.addIssue({ code: "custom", path: ["session_id"], message: "branch 需要 session_id（新会话没有可回退的消息）" });
+      }
+      if (value.context !== undefined) {
+        ctx.addIssue({ code: "custom", path: ["context"], message: "branch 与 context 互斥（编辑历史消息不重新注入聚焦段）" });
+      }
+      if (value.branch === "edit" && value.message.trim() === "") {
+        ctx.addIssue({ code: "custom", path: ["message"], message: "branch=edit 的 message 不能为空" });
+      }
     }
-    if (value.branch === "edit" && value.message.trim() === "") {
-      ctx.addIssue({ code: "custom", path: ["message"], message: "branch=edit 的 message 不能为空" });
+    if (value.branch_from !== undefined) {
+      if (value.session_id === undefined) {
+        ctx.addIssue({ code: "custom", path: ["session_id"], message: "branch_from 需要 session_id" });
+      }
+      if (value.message.trim() === "") {
+        ctx.addIssue({ code: "custom", path: ["message"], message: "branch_from 的 message 不能为空" });
+      }
+      if (value.context?.deduction !== undefined || value.context?.completion !== undefined) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["context"],
+          message: "branch_from 与 context.deduction / context.completion 互斥（一次性会话不续聊）",
+        });
+      }
     }
   });
 
@@ -1300,6 +1326,28 @@ export type ChatThinkingPreview = z.infer<typeof chatThinkingPreviewSchema>;
 /** 会话列表项命名类型（schema 派生） */
 export type ChatSessionSummary = z.infer<typeof chatSessionSummarySchema>;
 
+/** 某条旁支的分支点：提问版本 + 该版本的最后一个可见回答预览（2026-12） */
+export const chatBranchAlternativeSchema = z.object({
+  leafId: z.string(), // 该旁支末端条目 id（预览 / 继续的目标）
+  questionPreview: z.string(), // 该旁支 user 提问首行（截断）
+  answerPreview: z.string(), // 该旁支最后一个可见回答预览（截断；未回答 → 空串）
+  createdAt: z.string(), // 该旁支 user 消息的 ISO 时间
+});
+export type ChatBranchAlternative = z.infer<typeof chatBranchAlternativeSchema>;
+
+export const chatBranchPointSchema = z.object({
+  messageId: z.string(), // 活动路径上的 user 消息条目 id
+  alternatives: z.array(chatBranchAlternativeSchema).min(1), // 其它提问版本（不含当前）
+});
+export type ChatBranchPoint = z.infer<typeof chatBranchPointSchema>;
+
+/** GET /messages 与 GET /branches 共用的分支元数据（字段单源） */
+export const chatBranchMetaSchema = z.object({
+  leafId: z.string().nullable(), // 本次投影的叶子（缺省 = 活动 leaf）
+  activeLeafId: z.string().nullable(), // 会话文件当前的活动 leaf
+  branchPoints: z.array(chatBranchPointSchema), // 只列本次投影路径上的分支点；无旁支 = []
+});
+
 export const chatMessagesResSchema = z.object({
   sessionId: z.string(),
   messages: z.array(
@@ -1317,7 +1365,10 @@ export const chatMessagesResSchema = z.object({
   usage: chatUsageSchema, // 会话累计用量（与帧侧同一实现；形状见「会话用量」）
   // 历史会话只回窗口（`tokens` / `percent` 为 `null` = 占用未知，**不重建**）；无模型 / 无窗口 → 省略该键
   contextUsage: chatContextUsageSchema.optional(),
-});
+}).extend(chatBranchMetaSchema.shape);
+
+/** GET /api/v1/chat/sessions/:id/branches（只读分支元数据；不返回消息 / usage） */
+export const chatBranchesResSchema = chatBranchMetaSchema;
 
 // GET /api/v1/chat/sessions/:id/messages/:messageId/thinking
 // 按需读取某条 assistant 消息的思维链全文（列表接口只回预览）

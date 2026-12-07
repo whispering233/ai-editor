@@ -8,7 +8,7 @@
 // 调用方按 id 命中；客户端传入值永不参与路径拼接（旧 `sess_` 白名单校验随格式一并退休）。
 
 import { SessionManager, type SessionEntry, type SessionInfo } from "@earendil-works/pi-coding-agent";
-import type { ContextSessionType } from "@whispering233/ai-editor-shared";
+import type { ChatBranchPoint, ContextSessionType } from "@whispering233/ai-editor-shared";
 import { truncate } from "@whispering233/ai-editor-shared";
 import { projectMessageForWire, type WireMessage } from "./message-projection.js";
 import { projectSessionsDir, sessionsDirOf } from "./paths.js";
@@ -75,6 +75,181 @@ export async function readProjectSession(
   } catch {
     return null;
   }
+}
+
+/** 分支点预览截断长度（提问 / 回答各自首行；与会话摘要 / 上下文报告的预览常量是不同概念） */
+export const BRANCH_PREVIEW_MAX_CHARS = 80;
+
+/** 分支目标无效（不存在 / 不属于该会话 / 首条 system / 不可继续）——server 映射 400 BRANCH_TARGET_MISSING */
+export class BranchTargetMissingError extends Error {
+  constructor(message = "分支目标不存在或不可继续") {
+    super(message);
+    this.name = "BranchTargetMissingError";
+  }
+}
+
+/** 打开会话并读取指定分支（缺省 = 活动分支）；显式 leaf 无效时抛 BranchTargetMissingError */
+export interface OpenedProjectSessionBranch extends OpenedProjectSession {
+  /** 本次投影的叶子（缺省 = 活动 leaf；空会话 = null） */
+  leafId: string | null;
+  /** 会话文件当前的活动 leaf */
+  activeLeafId: string | null;
+  /** 本次投影路径上的分支点（旧 → 新；无旁支 = []） */
+  branchPoints: ChatBranchPoint[];
+}
+
+export async function readProjectSessionBranch(
+  projectRoot: string,
+  sessionId: string,
+  leafId?: string,
+  type: ContextSessionType = "chat",
+): Promise<OpenedProjectSessionBranch | null> {
+  const info = await findProjectSession(projectRoot, sessionId, type);
+  if (info === null) return null;
+  try {
+    const manager = SessionManager.open(info.path, sessionsDirOf(projectRoot, type));
+    const entries = manager.getEntries();
+    const activeLeafId = manager.getLeafId();
+    const targetLeaf = leafId ?? activeLeafId;
+    if (targetLeaf === null) {
+      return { info, entries, branchEntries: [], leafId: null, activeLeafId, branchPoints: [] };
+    }
+    if (leafId !== undefined) assertBranchTarget(entries, leafId);
+    return {
+      info,
+      entries,
+      branchEntries: manager.getBranch(targetLeaf),
+      leafId: targetLeaf,
+      activeLeafId,
+      branchPoints: buildBranchPoints(entries, targetLeaf),
+    };
+  } catch (err) {
+    if (err instanceof BranchTargetMissingError) throw err;
+    return null;
+  }
+}
+
+function entryWireMessage(entry: SessionEntry): WireMessage | null {
+  return entry.type === "message" ? projectMessageForWire(entry.message) : null;
+}
+
+/** 会话首条 system 消息（pi transcript 快照）不可作为分支目标 */
+function isSystemEntry(entry: SessionEntry): boolean {
+  if (entry.type !== "message") return false;
+  return (entry.message as { role?: unknown }).role === "system";
+}
+
+function buildTreeMaps(entries: readonly SessionEntry[]): {
+  byId: Map<string, SessionEntry>;
+  children: Map<string, SessionEntry[]>;
+} {
+  const byId = new Map<string, SessionEntry>();
+  const children = new Map<string, SessionEntry[]>();
+  for (const entry of entries) {
+    byId.set(entry.id, entry);
+    const key = entry.parentId ?? "";
+    const list = children.get(key);
+    if (list === undefined) children.set(key, [entry]);
+    else list.push(entry);
+  }
+  return { byId, children };
+}
+
+/** leaf → root 的条目链（root → leaf 顺序）；坏父链在缺失处截断，不抛错 */
+function pathToRoot(byId: Map<string, SessionEntry>, leafId: string): SessionEntry[] {
+  const path: SessionEntry[] = [];
+  const seen = new Set<string>();
+  let current = byId.get(leafId);
+  while (current !== undefined && !seen.has(current.id)) {
+    seen.add(current.id);
+    path.push(current);
+    current = current.parentId === null ? undefined : byId.get(current.parentId);
+  }
+  return path.slice().reverse();
+}
+
+/** 沿“文件中最后追加的子节点”走到叶子（含 label / compaction 等非消息条目） */
+function lastDescendant(children: Map<string, SessionEntry[]>, entry: SessionEntry): SessionEntry {
+  let current = entry;
+  for (;;) {
+    const list = children.get(current.id);
+    if (list === undefined || list.length === 0) return current;
+    const next = list[list.length - 1];
+    if (next === undefined) return current;
+    current = next;
+  }
+}
+
+/** 路径上最后一个可见 assistant 文本（未回答 → 空串） */
+function lastAssistantText(path: readonly SessionEntry[]): string {
+  for (let index = path.length - 1; index >= 0; index -= 1) {
+    const candidate = path[index];
+    if (candidate === undefined) continue;
+    const projected = entryWireMessage(candidate);
+    if (projected?.role === "assistant" && projected.content.trim() !== "") return projected.content;
+  }
+  return "";
+}
+
+function previewText(text: string): string {
+  const firstLine = text.trimStart().split(/\r\n|\r|\n/, 1)[0] ?? "";
+  return truncate(firstLine.trimEnd(), BRANCH_PREVIEW_MAX_CHARS);
+}
+
+/** 显式 leaf 必须存在且不是首条 system 消息（预览允许 tool / 非消息条目） */
+export function assertBranchTarget(entries: readonly SessionEntry[], leafId: string): void {
+  const { byId } = buildTreeMaps(entries);
+  const entry = byId.get(leafId);
+  if (entry === undefined) throw new BranchTargetMissingError("分支目标不存在或不属于该会话");
+  if (isSystemEntry(entry)) throw new BranchTargetMissingError("不能把会话首条 system 消息作为分支目标");
+}
+
+/** 从该 leaf 继续是否合法：目标存在、不是 system / tool、路径上没有未配对的 toolCall */
+export function assertBranchContinuable(entries: readonly SessionEntry[], leafId: string): void {
+  const { byId } = buildTreeMaps(entries);
+  const entry = byId.get(leafId);
+  if (entry === undefined) throw new BranchTargetMissingError("分支目标不存在或不属于该会话");
+  if (isSystemEntry(entry)) throw new BranchTargetMissingError("不能把会话首条 system 消息作为分支目标");
+  if (entryWireMessage(entry)?.role === "tool") {
+    throw new BranchTargetMissingError("不能从工具结果继续分支");
+  }
+  const pending = new Set<string>();
+  for (const candidate of pathToRoot(byId, leafId)) {
+    const projected = entryWireMessage(candidate);
+    if (projected === null) continue;
+    if (projected.role === "assistant") {
+      for (const call of projected.toolCalls ?? []) pending.add(call.id);
+    } else if (projected.role === "tool" && projected.toolCallId !== undefined && projected.toolCallId !== null) {
+      pending.delete(projected.toolCallId);
+    }
+  }
+  if (pending.size > 0) throw new BranchTargetMissingError("分支末端有未完成的工具调用，不能从这里继续");
+}
+
+/** 计算某条路径上的分支点：只按 user 消息聚合其它提问版本（旧 → 新） */
+export function buildBranchPoints(entries: readonly SessionEntry[], leafId: string): ChatBranchPoint[] {
+  const { byId, children } = buildTreeMaps(entries);
+  if (!byId.has(leafId)) throw new BranchTargetMissingError("分支目标不存在或不属于该会话");
+  const points: ChatBranchPoint[] = [];
+  for (const entry of pathToRoot(byId, leafId)) {
+    if (entry.type !== "message" || entry.message.role !== "user") continue;
+    const siblings = (children.get(entry.parentId ?? "") ?? []).filter(
+      (candidate) =>
+        candidate.id !== entry.id && candidate.type === "message" && candidate.message.role === "user",
+    );
+    if (siblings.length === 0) continue;
+    const alternatives = siblings.map((sibling) => {
+      const tip = lastDescendant(children, sibling);
+      return {
+        leafId: tip.id,
+        questionPreview: previewText(entryWireMessage(sibling)?.content ?? ""),
+        answerPreview: previewText(lastAssistantText(pathToRoot(byId, tip.id))),
+        createdAt: sibling.timestamp,
+      };
+    });
+    points.push({ messageId: entry.id, alternatives });
+  }
+  return points;
 }
 
 /**

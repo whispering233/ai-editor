@@ -9,9 +9,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
+import type { AssistantMessage, SystemMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "./sessions.js";
-import { lastVisibleSessionText, projectSessionMessages, readProjectSession, sessionSummaryFields } from "./sessions.js";
+import {
+  assertBranchContinuable,
+  assertBranchTarget,
+  BranchTargetMissingError,
+  buildBranchPoints,
+  lastVisibleSessionText,
+  projectSessionMessages,
+  readProjectSession,
+  readProjectSessionBranch,
+  sessionSummaryFields,
+} from "./sessions.js";
 
 const USAGE = {
   input: 0,
@@ -156,5 +166,108 @@ describe("readProjectSession / sessionSummaryFields 的活动分支口径", () =
       opened!.entries.map((candidate) => candidate.id),
     );
     expect(await sessionSummaryFields(root, "chat", manager.getSessionId())).toEqual({ lastMessage: "答", messageCount: 2 });
+  });
+});
+
+// ============ 分支点与从旧分支继续（2026-12） ============
+
+describe("buildBranchPoints / readProjectSessionBranch", () => {
+  const roots: string[] = [];
+
+  afterEach(() => {
+    for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+
+  function systemMessage(text: string): SystemMessage {
+    return { role: "system", content: [{ type: "text", text }], timestamp: 1_700_000_000_000 };
+  }
+
+  /** 模拟 edit / regenerate：旧 user + 旧回答；leaf 回到父节点后追加新 user + 新回答（user 兄弟） */
+  function siblingUserFixture(): {
+    root: string;
+    sessionId: string;
+    oldUserId: string;
+    oldAssistantId: string;
+    newUserId: string;
+    newAssistantId: string;
+  } {
+    const root = mkdtempSync(join(tmpdir(), "ai-editor-session-branches-"));
+    roots.push(root);
+    const sessionsDir = join(root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const manager = SessionManager.create(root, sessionsDir);
+    const oldUserId = manager.appendMessage(userMessage("旧问题"));
+    const oldAssistantId = manager.appendMessage(assistantText("旧回答"));
+    manager.resetLeaf();
+    const newUserId = manager.appendMessage(userMessage("新问题"));
+    const newAssistantId = manager.appendMessage(assistantText("新回答"));
+    return { root, sessionId: manager.getSessionId(), oldUserId, oldAssistantId, newUserId, newAssistantId };
+  }
+
+  it("user 兄弟 → 活动分支与预览各算一份 branchPoints；预览不改变 active leaf", async () => {
+    const fixture = siblingUserFixture();
+    const active = await readProjectSessionBranch(fixture.root, fixture.sessionId);
+    expect(active).not.toBeNull();
+    expect(active!.leafId).toBe(fixture.newAssistantId);
+    expect(active!.activeLeafId).toBe(fixture.newAssistantId);
+    expect(active!.branchPoints).toEqual([
+      {
+        messageId: fixture.newUserId,
+        alternatives: [
+          {
+            leafId: fixture.oldAssistantId,
+            questionPreview: "旧问题",
+            answerPreview: "旧回答",
+            createdAt: expect.any(String),
+          },
+        ],
+      },
+    ]);
+    expect(projectSessionMessages(active!.branchEntries).map((message) => message.content)).toEqual([
+      "新问题",
+      "新回答",
+    ]);
+    expect(buildBranchPoints(active!.entries, active!.leafId!)).toEqual(active!.branchPoints);
+
+    const preview = await readProjectSessionBranch(fixture.root, fixture.sessionId, fixture.oldAssistantId);
+    expect(preview!.leafId).toBe(fixture.oldAssistantId);
+    expect(preview!.activeLeafId).toBe(fixture.newAssistantId);
+    expect(projectSessionMessages(preview!.branchEntries).map((message) => message.content)).toEqual([
+      "旧问题",
+      "旧回答",
+    ]);
+    expect(preview!.branchPoints).toEqual([
+      {
+        messageId: fixture.oldUserId,
+        alternatives: [
+          {
+            leafId: fixture.newAssistantId,
+            questionPreview: "新问题",
+            answerPreview: "新回答",
+            createdAt: expect.any(String),
+          },
+        ],
+      },
+    ]);
+  });
+
+  it("system / 悬空 toolCall / tool 结果不可继续；预览仍可读", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ai-editor-session-continue-"));
+    roots.push(root);
+    const sessionsDir = join(root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const manager = SessionManager.create(root, sessionsDir);
+    const systemId = manager.appendMessage(systemMessage("sys"));
+    expect(() => assertBranchTarget(manager.getEntries(), systemId)).toThrow(BranchTargetMissingError);
+    manager.appendMessage(userMessage("问"));
+    const assistantId = manager.appendMessage(assistantToolCall("get_outline"));
+    expect(() => assertBranchContinuable(manager.getEntries(), assistantId)).toThrow(BranchTargetMissingError);
+
+    const preview = await readProjectSessionBranch(root, manager.getSessionId(), assistantId);
+    expect(preview).not.toBeNull();
+    expect(projectSessionMessages(preview!.branchEntries).map((message) => message.content)).toEqual(["问", ""]);
+
+    const toolId = manager.appendMessage(toolResult("{}"));
+    expect(() => assertBranchContinuable(manager.getEntries(), toolId)).toThrow(BranchTargetMissingError);
   });
 });

@@ -873,6 +873,22 @@ describe("chat 端点", () => {
     ).toBe("张三在第30章战力如何");
   });
 
+  it("POST /chat：branch_from 需 session_id / 非空 message，与 branch 和一次性 context 互斥", () => {
+    const base = { message: "继续", session_id: "sess_1", branch_from: "entry-1" };
+    expect(chatSendReqSchema.parse(base).branch_from).toBe("entry-1");
+    expect(chatSendReqSchema.safeParse({ message: "继续", branch_from: "entry-1" }).success).toBe(false);
+    expect(chatSendReqSchema.safeParse({ ...base, message: "   " }).success).toBe(false);
+    expect(chatSendReqSchema.safeParse({ ...base, branch_from: "" }).success).toBe(false);
+    expect(chatSendReqSchema.safeParse({ ...base, branch: "edit" }).success).toBe(false);
+    expect(
+      chatSendReqSchema.safeParse({
+        ...base,
+        context: { completion: { chapter_id: "ch-1", before_cursor: "" } },
+      }).success,
+    ).toBe(false);
+    expect(chatSendReqSchema.safeParse({ ...base, context: { focus_node_id: "ch-1" } }).success).toBe(true);
+  });
+
   it("POST /chat：context.focus_deduction 可选布尔（非布尔拒绝）——客户端只发布尔标记，不传 id 数组", () => {
     expect(chatSendReqSchema.parse({ message: "推演一下", context: { focus_deduction: true } }).context?.focus_deduction).toBe(true);
     expect(chatSendReqSchema.parse({ message: "推演一下" }).context?.focus_deduction).toBeUndefined();

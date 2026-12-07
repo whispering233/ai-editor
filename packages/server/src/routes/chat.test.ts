@@ -645,6 +645,236 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
   });
 });
 
+// ============ 分支元数据 / 预览 / 从旧分支继续（2026-12） ============
+
+describe("GET branches / messages?leaf / POST branch_from", () => {
+  const USAGE = {
+    input: 0,
+    output: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  };
+  const userMessage = (content: string): UserMessage => ({ role: "user", content, timestamp: 1_700_000_000_000 });
+  const assistantMessage = (text: string): AssistantMessage => ({
+    role: "assistant",
+    content: [{ type: "text", text }],
+    api: "openai-completions",
+    provider: "faux",
+    model: "faux-1",
+    usage: USAGE,
+    stopReason: "stop",
+    timestamp: 1_700_000_000_000,
+  });
+
+  /** 旧分支（旧问题 / 旧回答）+ 活动分支（新问题 / 新回答）：模拟 edit / regenerate 的 user 兄弟 */
+  function seedSiblingSession(project: ProjectContext): {
+    sessionId: string;
+    oldUserId: string;
+    oldAssistantId: string;
+    newUserId: string;
+    newAssistantId: string;
+  } {
+    const sessionsDir = join(project.root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const manager = SessionManager.create(project.root, sessionsDir);
+    const oldUserId = manager.appendMessage(userMessage("旧问题"));
+    const oldAssistantId = manager.appendMessage(assistantMessage("旧回答"));
+    manager.resetLeaf();
+    const newUserId = manager.appendMessage(userMessage("新问题"));
+    const newAssistantId = manager.appendMessage(assistantMessage("新回答"));
+    return { sessionId: manager.getSessionId(), oldUserId, oldAssistantId, newUserId, newAssistantId };
+  }
+
+  it("活动分支带 branchPoints；?leaf= 预览旧分支且不改变 active / 不返回占用", async () => {
+    const project = openProject();
+    const fixture = seedSiblingSession(project);
+    process.env.DEEPSEEK_API_KEY = "chat-test-key";
+    resetModelRuntime();
+    const app = buildApp(createChatRoutes());
+
+    const active = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/messages`, { headers: HOST_HEADERS });
+    expect(active.status).toBe(200);
+    const activeData = (await active.json()).data;
+    expect(activeData.leafId).toBe(fixture.newAssistantId);
+    expect(activeData.activeLeafId).toBe(fixture.newAssistantId);
+    expect(activeData.contextUsage).toBeTruthy(); // 活动分支保留占用
+    expect(activeData.branchPoints).toEqual([
+      {
+        messageId: fixture.newUserId,
+        alternatives: [
+          {
+            leafId: fixture.oldAssistantId,
+            questionPreview: "旧问题",
+            answerPreview: "旧回答",
+            createdAt: expect.any(String),
+          },
+        ],
+      },
+    ]);
+
+    const branches = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/branches`, {
+      headers: HOST_HEADERS,
+    });
+    expect(branches.status).toBe(200);
+    const branchesData = (await branches.json()).data;
+    expect(branchesData).toEqual({
+      leafId: fixture.newAssistantId,
+      activeLeafId: fixture.newAssistantId,
+      branchPoints: activeData.branchPoints,
+    });
+
+    const preview = await app.request(
+      `/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=${fixture.oldAssistantId}`,
+      { headers: HOST_HEADERS },
+    );
+    expect(preview.status).toBe(200);
+    const previewData = (await preview.json()).data;
+    expect(previewData.leafId).toBe(fixture.oldAssistantId);
+    expect(previewData.activeLeafId).toBe(fixture.newAssistantId);
+    expect(previewData.messages.map((m: { content: string }) => m.content)).toEqual(["旧问题", "旧回答"]);
+    expect("contextUsage" in previewData).toBe(false); // 预览不冒充活动上下文占用
+    expect(previewData.branchPoints[0].messageId).toBe(fixture.oldUserId);
+
+    const unknown = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=missing`, {
+      headers: HOST_HEADERS,
+    });
+    expect(unknown.status).toBe(400);
+    expect((await unknown.json()).error.code).toBe("BRANCH_TARGET_MISSING");
+  });
+
+  it("branch_from：从旧分支继续 → 新消息挂在旧末端下，旧分支留档，branchPoints 更新", async () => {
+    const project = openProject();
+    const fixture = seedSiblingSession(project);
+    const env = await createFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("续写回答")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const frames = await readSseFrames(
+      await app.request(
+        "/api/v1/chat",
+        postChat({ message: "从旧分支继续", session_id: fixture.sessionId, branch_from: fixture.oldAssistantId }),
+      ),
+    );
+    expect(frames.some((frame) => frame.event === "agent_end")).toBe(true);
+
+    const texts = env.requests[0]!.messages.map((message) => JSON.stringify(message.content)).join("\n");
+    expect(texts).toContain("旧问题");
+    expect(texts).toContain("旧回答");
+    expect(texts).toContain("从旧分支继续");
+    expect(texts).not.toContain("新问题");
+    expect(texts).not.toContain("新回答");
+
+    const history = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/messages`, { headers: HOST_HEADERS });
+    const historyData = (await history.json()).data;
+    expect(historyData.messages.map((m: { content: string }) => m.content)).toEqual([
+      "旧问题",
+      "旧回答",
+      "从旧分支继续",
+      "续写回答",
+    ]);
+
+    const branches = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/branches`, {
+      headers: HOST_HEADERS,
+    });
+    const branchesData = (await branches.json()).data;
+    expect(branchesData.branchPoints).toHaveLength(1);
+    const branchPoint = branchesData.branchPoints[0];
+    expect(branchPoint.messageId).toBe(fixture.oldUserId);
+    expect(branchPoint.alternatives).toHaveLength(1);
+    const alternative = branchPoint.alternatives[0];
+    // leafId 是分支末端条目（可能是 assistant 之后的 label / session_info；投影仍只出可见消息）
+    expect(alternative.leafId).not.toBe(fixture.oldAssistantId);
+    expect(alternative.questionPreview).toBe("新问题");
+    expect(alternative.answerPreview).toBe("新回答");
+    expect(alternative.createdAt).toEqual(expect.any(String));
+    const alternativePreview = await app.request(
+      `/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=${alternative.leafId}`,
+      { headers: HOST_HEADERS },
+    );
+    expect(alternativePreview.status).toBe(200);
+    expect((await alternativePreview.json()).data.messages.map((m: { content: string }) => m.content)).toEqual([
+      "新问题",
+      "新回答",
+    ]);
+
+    const opened = await readProjectSession(project.root, fixture.sessionId);
+    const roles = (opened?.entries ?? []).flatMap((entry) =>
+      entry.type === "message" ? [(entry.message as { role?: string }).role] : [],
+    );
+    expect(roles.filter((role) => role === "user" || role === "assistant")).toHaveLength(6); // 三条分支的六条消息都在盘上
+  });
+
+  it("branch_from 校验：未知目标 / 与 branch 或一次性 context 互斥 → 400", async () => {
+    const project = openProject();
+    const fixture = seedSiblingSession(project);
+    const env = await createFauxEnv();
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const missing = await app.request(
+      "/api/v1/chat",
+      postChat({ message: "继续", session_id: fixture.sessionId, branch_from: "missing" }),
+    );
+    expect(missing.status).toBe(400);
+    expect((await missing.json()).error.code).toBe("BRANCH_TARGET_MISSING");
+
+    const both = await app.request(
+      "/api/v1/chat",
+      postChat({ message: "继续", session_id: fixture.sessionId, branch: "edit", branch_from: fixture.oldAssistantId }),
+    );
+    expect(both.status).toBe(400);
+    expect((await both.json()).error.code).toBe("VALIDATION_ERROR");
+
+    const noSession = await app.request("/api/v1/chat", postChat({ message: "继续", branch_from: "entry-1" }));
+    expect(noSession.status).toBe(400);
+    expect((await noSession.json()).error.code).toBe("VALIDATION_ERROR");
+
+    const completion = await app.request(
+      "/api/v1/chat",
+      postChat({
+        message: "继续",
+        session_id: fixture.sessionId,
+        branch_from: fixture.oldAssistantId,
+        context: { completion: { chapter_id: "ch-1", before_cursor: "" } },
+      }),
+    );
+    expect(completion.status).toBe(400);
+    expect((await completion.json()).error.code).toBe("VALIDATION_ERROR");
+
+    // system 首条 / 悬空 toolCall：预览与继续都应 400（预览 leaf 也拒绝 system）
+    const sessionsDir = join(project.root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const manager = SessionManager.create(project.root, sessionsDir);
+    const systemId = manager.appendMessage({
+      role: "system",
+      content: [{ type: "text", text: "sys" }],
+      timestamp: 1_700_000_000_000,
+    } satisfies SystemMessage);
+    manager.appendMessage(userMessage("用工具"));
+    const danglingAssistantId = manager.appendMessage({
+      ...assistantMessage(""),
+      content: [{ type: "toolCall", id: "call-1", name: "get_outline", arguments: {} }],
+      stopReason: "toolUse",
+    } satisfies AssistantMessage);
+    const dangerousSessionId = manager.getSessionId();
+
+    const systemLeaf = await app.request(
+      `/api/v1/chat/sessions/${dangerousSessionId}/messages?leaf=${systemId}`,
+      { headers: HOST_HEADERS },
+    );
+    expect(systemLeaf.status).toBe(400);
+    expect((await systemLeaf.json()).error.code).toBe("BRANCH_TARGET_MISSING");
+
+    const dangling = await app.request(
+      "/api/v1/chat",
+      postChat({ message: "继续", session_id: dangerousSessionId, branch_from: danglingAssistantId }),
+    );
+    expect(dangling.status).toBe(400);
+    expect((await dangling.json()).error.code).toBe("BRANCH_TARGET_MISSING");
+  });
+});
+
 // ============ GET .../messages/:messageId/thinking ============
 
 describe("GET 思维链全文", () => {

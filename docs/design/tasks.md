@@ -4,21 +4,10 @@
 
 ## 当前
 
-### T01 聊天分支数据面与切换
-- **目标**：编辑重发 / 重新生成产生的旧提问与旧回答可通过 API 只读查看，并可从任一分支继续；非法目标返回 400，在途返回 409。
-- **改动范围**：`packages/agent/src/runtime/sessions.ts`（+test）、`packages/server/src/routes/chat.ts`（+test）、`packages/shared/src/types/api.ts`（+test）；不改会话文件格式、数据库与客户端。
-- **依赖**：无。
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-agent test` 与 `pnpm --filter @whispering233/ai-editor-server test` 全绿；新增 fixture 覆盖 edit / regenerate 产生 sibling user 的 `branchPoints`（`messageId`、`leafId`、首尾预览、顺序旧→新）与无旁支会话 `[]`。
-  2. `GET /messages?leaf=<旧分支末端>` 返回该分支消息且不改变活动 leaf；`GET /branches` 只回 `{ leafId, activeLeafId, branchPoints }`；`branch_from` 成功后会话文件新增一条 user 消息且旧分支条目仍在（文件不被重写）。
-  3. 未知 leaf / 首条 system 条目 / 悬空 toolCall → 400 `BRANCH_TARGET_MISSING`；`branch_from` 与 `branch` 或与 `context.deduction` / `context.completion` 同给 → 400 `VALIDATION_ERROR`；在途 → 409 `CHAT_BUSY`。
-- **回滚**：`git revert <sha>`；无数据迁移（会话文件只追加）。
-- **参考**：`docs/design/30-agent-loop.md` §6、`docs/api/80-api-chat.md`（POST /chat、GET messages、GET branches）、`docs/api/error-code.md`。
-
 ### T02 聊天分支 UI
 - **目标**：用户能在消息上看到旁支、预览旧分支并从它继续；活动分支只在新消息落盘时切换。
 - **改动范围**：`packages/client/src/components/chat/**`、`packages/client/src/stores/chat.ts`、`packages/client/src/lib/api.ts`（+tests）；不改服务端与会话文件。
-- **依赖**：T01。
+- **依赖**：无。
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-client test` 全绿；断言覆盖：无旁支不渲染、有旁支渲染「旁支 N」、弹层预览、预览态 composer 禁用、继续发送带 `branch_from`、`agent_end` / `stopStreaming` 后刷新一次、`streaming` 禁用。
   2. 浏览器（先 `pnpm -r build`，整页重载）：用同一提问连续编辑两次的会话，旧提问旁显示「旁支 1」→ 预览旧回答 → 从旧分支继续 → 输入并发送 → 新回答落在该分支，重载后仍在；停止生成后按钮恢复；`local-*` 气泡在 edit / regenerate 后能命中 `branchPoints`，`branch_from` 不走误对齐。
@@ -41,7 +30,7 @@
 - **改动范围**：`packages/server/src/routes/project.ts`（+test）；不改 shared（T03 已给）、数据库与导出框。
 - **依赖**：T03。
 - **验收**：
-  1. 先 `pnpm -r build`，再 `pnpm --filter @whispering233/ai-editor-server test` 全绿；新增用例断言 Content-Type、`Content-Disposition` 文件名、解压条目集、409 / 400 / `KIND_MISMATCH`。
+  1. 先 `pnpm -r build`，再 `pnpm --filter @whispering233/ai-editor-server exec vitest run src/routes/project.test.ts` 全绿；全量 server 测试除本机既有 WebDAV 12 条外无新增红；新增用例断言 Content-Type、`Content-Disposition` 文件名、解压条目集、409 / 400 / `KIND_MISMATCH`。
   2. 导出前后 `project.json` / `outline.json` / `data.db` 内容与 mtime 不变（只读，不做 `wal_checkpoint`）；无可见章返回 400 而非空包。
 - **回滚**：`git revert <sha>`；无数据迁移。
 - **参考**：`docs/api/10-api-project.md` docx 节、`docs/design/110-docx-export.md` §7–§8。

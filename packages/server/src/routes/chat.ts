@@ -25,12 +25,15 @@ import {
   createSessionFrame,
   createSpeedMeter,
   defaultProposalStore,
+  assertBranchContinuable,
+  BranchTargetMissingError,
   findProjectSession,
   FOCUS_TITLE,
   listProjectSessions,
   NoModelConfiguredError,
   projectSessionMessages,
   readProjectSession,
+  readProjectSessionBranch,
   readSessionThinking,
   sessionSummaryFields,
   sessionUsage,
@@ -43,11 +46,13 @@ import type { DeductionToolContext } from "@whispering233/ai-editor-tools";
 import { getDeductionSession, listDeductionRounds } from "@whispering233/ai-editor-db";
 import {
   resolveWorkspaceKind,
+  type ChatBranchPoint,
   type ChatContextUsage,
   type ChatUsage,
   type DeductionContext,
 } from "@whispering233/ai-editor-shared";
 import {
+  chatBranchesResSchema,
   chatMessagesResSchema,
   chatSendReqSchema,
   chatSessionDeleteResSchema,
@@ -376,6 +381,16 @@ async function resolveBranchPromptText(
   return text;
 }
 
+/**
+ * 从旧分支继续（2026-12）：校验目标（存在 / 非 system / 非 tool / 路径无未配对 toolCall）后
+ * 把 leaf 移到目标，随后由普通 prompt 追加新消息。目标无效 → 400 BRANCH_TARGET_MISSING。
+ */
+async function resolveBranchFrom(runtime: ProjectRuntime, branchFrom: string): Promise<void> {
+  const entries = runtime.session.sessionManager.getEntries();
+  assertBranchContinuable(entries, branchFrom);
+  await runtime.session.navigateTree(branchFrom);
+}
+
 export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promise<Response> {
   return async (c) => {
     const project = requireCurrentProject();
@@ -464,6 +479,18 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
           "LLM_API_KEY_MISSING",
           `未配置 ${model.provider} 的凭据：请在设置页填写 API key，或设置对应环境变量`,
         );
+      }
+
+      // 从旧分支继续：在开流前校验并移动 leaf；失败是普通 JSON 400，不是 SSE 帧
+      if (data.branch_from !== undefined) {
+        try {
+          await resolveBranchFrom(runtime, data.branch_from);
+        } catch (err) {
+          if (err instanceof BranchTargetMissingError) {
+            throw new HttpError(400, "BRANCH_TARGET_MISSING", err.message);
+          }
+          throw err;
+        }
       }
 
       const sessionId = runtime.session.sessionId;
@@ -661,11 +688,15 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     return sessionsResponse(c, items);
   });
 
-  // GET /api/v1/chat/sessions/:id/messages —— 消息历史（含思维链预览）
+  // GET /api/v1/chat/sessions/:id/messages —— 消息历史（含思维链预览；`?leaf=` 只读预览旁支）
   routes.get("/sessions/:id/messages", async (c) => {
     const project = requireCurrentProject();
     const sessionId = c.req.param("id");
-    const opened = await readProjectSession(project.root, sessionId);
+    const leaf = c.req.query("leaf");
+    const opened = await readProjectSessionBranch(project.root, sessionId, leaf).catch((err: unknown) => {
+      if (err instanceof BranchTargetMissingError) throw new HttpError(400, "BRANCH_TARGET_MISSING", err.message);
+      throw err;
+    });
     if (opened === null) {
       throw new HttpError(404, "SESSION_NOT_FOUND", `会话不存在: ${sessionId}`);
     }
@@ -673,8 +704,33 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     const usage: ChatUsage = sessionUsage(opened.entries, {
       isUsingSubscription: subscriptionPredicate(modelRuntime),
     });
-    const contextUsage = await historyContextUsage(modelRuntime);
-    return messagesResponse(c, sessionId, projectSessionMessages(opened.branchEntries), usage, contextUsage);
+    const isActiveBranch = opened.leafId === opened.activeLeafId;
+    const contextUsage = isActiveBranch ? await historyContextUsage(modelRuntime) : undefined;
+    return messagesResponse(
+      c,
+      sessionId,
+      projectSessionMessages(opened.branchEntries),
+      usage,
+      contextUsage,
+      opened.leafId,
+      opened.activeLeafId,
+      opened.branchPoints,
+    );
+  });
+
+  // GET /api/v1/chat/sessions/:id/branches —— 只读分支元数据（轻量刷新；不返回消息 / usage）
+  routes.get("/sessions/:id/branches", async (c) => {
+    const project = requireCurrentProject();
+    const sessionId = c.req.param("id");
+    const leaf = c.req.query("leaf");
+    const opened = await readProjectSessionBranch(project.root, sessionId, leaf).catch((err: unknown) => {
+      if (err instanceof BranchTargetMissingError) throw new HttpError(400, "BRANCH_TARGET_MISSING", err.message);
+      throw err;
+    });
+    if (opened === null) {
+      throw new HttpError(404, "SESSION_NOT_FOUND", `会话不存在: ${sessionId}`);
+    }
+    return branchesResponse(c, opened.leafId, opened.activeLeafId, opened.branchPoints);
   });
 
   // GET /api/v1/chat/sessions/:id/messages/:messageId/thinking —— 思维链全文（按块按需拉取）
@@ -744,13 +800,33 @@ function messagesResponse(
   messages: unknown[],
   usage: ChatUsage,
   contextUsage: ChatContextUsage | undefined,
+  leafId: string | null,
+  activeLeafId: string | null,
+  branchPoints: ChatBranchPoint[],
 ): Response {
   return okParsed(
     c,
     chatMessagesResSchema,
-    { sessionId, messages, usage, ...(contextUsage === undefined ? {} : { contextUsage }) },
+    {
+      sessionId,
+      messages,
+      usage,
+      ...(contextUsage === undefined ? {} : { contextUsage }),
+      leafId,
+      activeLeafId,
+      branchPoints,
+    },
     "messages",
   );
+}
+
+function branchesResponse(
+  c: Context,
+  leafId: string | null,
+  activeLeafId: string | null,
+  branchPoints: ChatBranchPoint[],
+): Response {
+  return okParsed(c, chatBranchesResSchema, { leafId, activeLeafId, branchPoints }, "branches");
 }
 
 function thinkingResponse(c: Context, thinking: string): Response {
