@@ -20,3 +20,20 @@ export function sanitizeDocumentFileName(name: string): string {
     .trim();
   return cleaned === "" ? "未命名" : cleaned;
 }
+
+/**
+ * `Content-Disposition: attachment` 头的唯一生成器（下载端点共用）。
+ *
+ * RFC 6266 + RFC 5987：ASCII `filename` 只作兜底，真实文件名走 `filename*=UTF-8''...`。
+ * `encodeURIComponent` **不转义** `'` `(` `)` `*`，而它们不在 RFC 5987 的 attr-char 内
+ * （书名里合法会出现），因此必须补转义；否则头不合法，只是客户端解析器宽容。
+ * `asciiFallback` 由调用点给（如 `book.zip`），只做引号 / 反斜杠转义。
+ */
+export function attachmentDisposition(fileName: string, asciiFallback: string): string {
+  const fallback = asciiFallback.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  const encoded = encodeURIComponent(fileName).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${fallback}"; filename*=UTF-8''${encoded}`;
+}

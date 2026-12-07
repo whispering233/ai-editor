@@ -11,7 +11,7 @@ export * from "./source-url.js"; // 资料来源归一（唯一实现；判重 /
 export * from "./deduction.js"; // 推演边界标记纯函数（唯一编号口径 + 标记派生）
 export * from "./outline-numbering.js"; // 大纲展示编号派生（卷号 + 章号；消费 orderVisibleChapters）
 export * from "./outline-visibility.js"; // 软删节点整棵子树过滤（唯一实现；server 查询 / tools 查询共用）
-export * from "./file-name.js"; // 文件名 sanitize（唯一实现；正文导入导出 + 小说文档导出）
+export * from "./file-name.js"; // 文件名 sanitize + Content-Disposition（唯一实现；正文导入导出 + 小说文档导出 + 下载头）
 export * from "./novel-export.js"; // 小说文档导出（zip 条目 / 章正文组装 / 下载文件名）
 export * from "./xml.js"; // XML 文本安全 / W3C 时间戳（EPUB / DOCX 共用）
 export * from "./epub-export.js"; // EPUB 3 条目组装（纯文本条目；zip 由 server 完成）

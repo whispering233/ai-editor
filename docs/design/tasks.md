@@ -4,18 +4,6 @@
 
 ## 当前
 
-### T07 Content-Disposition 单源
-
-- **目标**：五个下载端点共用一个纯函数，`'()*` 正确转义。
-- **改动范围**：`packages/shared/src/utils/file-name.ts`（新增 `attachmentDisposition`）、`packages/server/src/routes/project.ts` ×5、shared / server 测试；`docs/api/10-api-project.md` 已写。
-- **依赖**：无
-- **验收**：
-  1. 纯函数对 `我的书(二)` / `张三's` / 中文 + 扩展名生成合法 RFC 5987 头；`'` `(` `)` `*` 额外转义。
-  2. 五个端点响应头与现有客户端解析兼容（产物文件名不变）。
-  3. `pnpm --filter @whispering233/ai-editor-shared test` 与 server 测试绿。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/api/10-api-project.md`。
-
 ### T08 分析器全量扫描 + 关系矛盾 severity
 
 - **目标**：体检与 AI 工具不再被列表 200 上限截断；`detect_conflicts` 输出 `rule` / `severity`；排序码元化。
@@ -56,7 +44,7 @@
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T07–T10
+- **依赖**：T08–T10
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。

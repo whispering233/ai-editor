@@ -20,6 +20,7 @@ import type {
   WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
 import {
+  attachmentDisposition,
   buildEpubEntries,
   buildNovelDocxEntries,
   DOCX_MIME_TYPE,
@@ -302,7 +303,7 @@ projectRoutes.get("/export", (c) => {
   // Content-Disposition：ASCII fallback + RFC 5987 filename*（中文/空格书名编码安全）
   const fileName = `${project.config.name}.zip`;
   c.header("Content-Type", "application/zip");
-  c.header("Content-Disposition", `attachment; filename="book.zip"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+  c.header("Content-Disposition", attachmentDisposition(fileName, "book.zip"));
   return c.body(zipData);
 });
 
@@ -346,7 +347,7 @@ projectRoutes.get("/export-novel", (c) => {
   // Content-Disposition：ASCII fallback + RFC 5987 filename*（中文/空格书名编码安全，同 /export）
   const fileName = novelExportZipFileName(project.config.name);
   c.header("Content-Type", "application/zip");
-  c.header("Content-Disposition", `attachment; filename="book.zip"; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+  c.header("Content-Disposition", attachmentDisposition(fileName, "book.zip"));
   return c.body(zipData);
 });
 
@@ -399,10 +400,7 @@ projectRoutes.get("/export-novel-txt", (c) => {
   // Content-Disposition：ASCII fallback + RFC 5987 filename*（同 /export、/export-novel）
   const fileName = novelTxtFileName(project.config.name, layout);
   c.header("Content-Type", "text/plain; charset=utf-8");
-  c.header(
-    "Content-Disposition",
-    `attachment; filename="book.txt"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
-  );
+  c.header("Content-Disposition", attachmentDisposition(fileName, "book.txt"));
   return c.body(buildNovelTxt(blocks, layout));
 });
 
@@ -487,7 +485,7 @@ projectRoutes.get("/export-novel-docx", (c) => {
   c.header("Content-Type", DOCX_MIME_TYPE);
   c.header(
     "Content-Disposition",
-    `attachment; filename="book.docx"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    attachmentDisposition(fileName, "book.docx"),
   );
   return c.body(zipData);
 });
@@ -532,7 +530,7 @@ projectRoutes.get("/export-novel-epub", (c) => {
   c.header("Content-Type", "application/epub+zip");
   c.header(
     "Content-Disposition",
-    `attachment; filename="book.epub"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    attachmentDisposition(fileName, "book.epub"),
   );
   return c.body(zipData);
 });
