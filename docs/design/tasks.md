@@ -10,31 +10,21 @@
 
 | wave | 可并行 | 说明 |
 | :--- | :--- | :--- |
-| 1 | T01、T10、T11 | 互不重叠（db / client hooks / client 组件+css） |
-| 2 | T02、T08 | `api.ts`（批注段）vs 服务端 chat（历史占用） |
-| 3 | T03、T07 | tools+常量 vs `api.ts`（project 段）+ `routes/project.ts` |
-| 4 | T04 | `api.ts`（context 段）+ `chat.ts`，须等 T02 与 T08 |
-| 5 | T09 | `routes/project.ts` + `api.ts`（export 段），须等 T07 |
-| 6 | T05 | client 批注面，须等 T02 与 T04，且等 T10 / T11 收尾（同目录） |
-| 7 | T06 | 生命周期收尾 |
-| 8 | T12 | 批次收尾 |
+| 1 | T02、T08 | `api.ts`（批注段）vs 服务端 chat（历史占用） |
+| 2 | T03、T07 | tools+常量 vs `api.ts`（project 段）+ `routes/project.ts` |
+| 3 | T04 | `api.ts`（context 段）+ `chat.ts`，须等 T02 与 T08 |
+| 4 | T09 | `routes/project.ts` + `api.ts`（export 段），须等 T07 |
+| 5 | T05 | client 批注面，须等 T02 与 T04，且 T11 已合入（同目录） |
+| 6 | T06 | 生命周期收尾 |
+| 7 | T12 | 批次收尾 |
 
-### T01 批注表与查询层
-
-- **目标**：`annotation_records` 落库可用——`SCHEMA_VERSION` 抬到 17，按章列 / 建 / 改状态 / 删四条查询就位且坏数据不打挂
-- **改动范围**：`packages/db/src/tables.ts`、`schema.ts`、`migrations/`（新增 017 并登记）、`queries/annotation.ts`、`packages/shared/src/constants/annotation.ts`（新建：状态枚举 + 上限常量，单一出处）；不改其它包
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-db test` 全绿，新增用例覆盖：迁移 16→17 幂等、`CREATE_TABLES_SQL` 与 017 DDL 去注释后逐字相等
-  2. 查询用例覆盖排序（`open` 优先 → 其余按 `updated_at` 降序 → 同档 `id` 码元升序）与「章软删 ⇒ 列表为空」
-- **回滚**：`git revert <sha>`；纯 DDL 无数据搬移，手工回退 `user_version` 到 16 即无残留（表留着不报错）
-- **参考**：`docs/db/10-db-novel.md`「`annotation_records` 段落批注表」、`docs/design/95-annotations.md` §2
+已合入并清卡：T01（批注表与查询层）、T10（五栏 hook 收敛）。T11 已实现、独立复核进行中（通过后删卡）。
 
 ### T02 批注端点
 
 - **目标**：`GET /annotation?chapter_id` / `PATCH /annotation/:id` / `DELETE /annotation/:id` 按契约可用，小说工作区外一律 400
 - **改动范围**：`packages/server/src/routes/annotation.ts`（新）、`mounts.ts`、`packages/shared/src/types/api.ts`（仅 annotation 段）；不改前端
-- **依赖**：T01
+- **依赖**：无
 - **验收**：
   1. 新增 `routes/annotation.test.ts` 全绿，覆盖三端点的 200 / 400（缺 `chapter_id`、非章）/ 404（`ANNOTATION_NOT_FOUND`）/ 409（无项目）/ 章软删（GET 空列表、PATCH/DELETE 404）
   2. `kind-guard.test.ts` 通过（`/annotation` 已登记进 `ROUTE_MOUNTS` 并从同一张表派生探针）
@@ -45,7 +35,7 @@
 
 - **目标**：AI 能一次提交 ≤ N 条批注；编造原句 / 跨段引用 / 超上限一律抛错且不写半批，重复原句静默跳过
 - **改动范围**：`packages/tools/src/**`、`packages/shared/src/constants/tool.ts`（新增 `ANNOTATION_TOOLS` 与 `TOOL_DETAILS_TO_CLIENT` 一条）；`constants/annotation.ts` 由 T01 建，本卡只消费；不改路由
-- **依赖**：T01
+- **依赖**：无
 - **验收**：
   1. 工具单测覆盖四条校验（非子串 / 含空行跨段 / 超上限 / 空字段）各自抛错且库内零新增；重复 `quote` 返回 `skipped` 且不报错
   2. `shared/constants` 的分组断言更新为 64，且工具 `description` 里的上限与常量插值同值（有断言）
@@ -67,7 +57,7 @@
 
 - **目标**：写作页能从页头进批注抽屉、点「审这一章」拿回意见、正文出现可点的高亮，失效锚点不静默消失
 - **改动范围**：`packages/client/src/**`（`lib/annotation-anchor.ts` 新、`components/manuscript/annotation-*` 新、`pages/Writing.tsx`、相关 store / api）；不改服务端
-- **依赖**：T02、T04，且 T10 / T11 已合入（同目录串行）
+- **依赖**：T02、T04，且 T11 已合入（同目录串行）
 - **验收**：
   1. 锚点纯函数真值表：精确命中 / 空白归一后命中 / 两段文本都不匹配 ⇒ orphan 三类各有断言
   2. 抽屉用例：无批注时仍可点「审这一章」、生成中按钮禁用；orphan 行落在末尾并标「位置已失效」
@@ -119,17 +109,6 @@
 - **回滚**：`git revert <sha>`；无迁移
 - **参考**：`docs/api/10-api-project.md`「章区间范围」节、`docs/design/00-master-design.md` 导出出口段
 
-### T10 五栏 hook 收敛
-
-- **目标**：五个 rail hook 的存储 / 解析 / 拖拽 / 收起逻辑收成一处，行为与持久化格式不变
-- **改动范围**：`packages/client/src/hooks/**`（`use-persisted-rail.ts` 新 + 五个 hook 改调用）；不改页面与 localStorage key
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿，`*rail*.test.ts` 与 `use-panels.test.ts` 零改动通过
-  2. 五个 key 名与默认值 / 上下限字面量在源码中各仍只出现一次（源码扫描断言）
-- **回滚**：`git revert <sha>`；纯重构无数据迁移
-- **参考**：`docs/ui/DESIGN.md`「`writing-page`」的「宽度与收起」一栏、`BACKLOG` 已清条目（本批排期）
-
 ### T11 一致性四件套
 
 - **目标**：链接是蓝的、行是单击进的、列表失败统一成一种错误条、空态只剩一种形态
@@ -145,7 +124,7 @@
 
 - **目标**：批次交付可发布——CHANGELOG 的 Highlights 面向用户、文档与实现一致、无残留任务卡
 - **改动范围**：`CHANGELOG.md`、`docs/**`（仅一致性修正）、`docs/design/tasks.md`
-- **依赖**：T01–T11
+- **依赖**：T02–T11
 - **验收**：
   1. `pnpm typecheck` / `pnpm lint` / `pnpm -r test` 全绿
   2. `CHANGELOG.md` 的 `## [Unreleased]` 内含 `### Highlights`（2–5 条、纯文本、无强调语法）；`docs/` 中不再有「未排期」与本批实现矛盾的表述
