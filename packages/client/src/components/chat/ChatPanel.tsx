@@ -13,7 +13,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import { Bubble, Conversations, Sender, ThoughtChain } from "@ant-design/x";
 import type { ConversationItemType, ThoughtChainItemType } from "@ant-design/x";
-import { Alert, Button, Dropdown as AntDropdown, Select, Switch, Tag, theme } from "antd";
+import { Alert, Button, Dropdown as AntDropdown, Popover, Select, Switch, Tag, theme } from "antd";
 import type { MenuProps } from "antd";
 import {
   BulbOutlined,
@@ -21,6 +21,7 @@ import {
   CopyOutlined,
   DownOutlined,
   EditOutlined,
+  ForkOutlined,
   MessageOutlined,
   PlusOutlined,
   ReloadOutlined,
@@ -60,7 +61,7 @@ import {
 } from "../../stores/chat";
 import { SessionStatusBar } from "./session-status-bar";
 import { parseSourceCards, SourceCardList } from "./source-cards";
-import type { ChatSessionSummary } from "@whispering233/ai-editor-shared";
+import type { ChatBranchPoint, ChatSessionSummary } from "@whispering233/ai-editor-shared";
 
 import {
   buildDeductionMarks,
@@ -962,6 +963,38 @@ function historicalProposalCalls(
 const MARKDOWN_STREAMING = { hasNextChunk: true, incompleteMarkdown: "complete" } as const;
 const MARKDOWN_DONE = { hasNextChunk: false, incompleteMarkdown: "complete" } as const;
 
+/** 旁支弹层内容（纯展示，导出供 SSR 走查）：按服务端顺序列出其它提问版本。
+ * 每行 = 提问首行 / 该版本末条回答预览 / 时间；选中只回调叶子 id（预览请求由 store 接管）。 */
+export function BranchAlternatives({
+  alternatives,
+  onSelect,
+}: {
+  alternatives: ChatBranchPoint["alternatives"];
+  onSelect: (leafId: string) => void;
+}) {
+  return (
+    <div className="flex max-h-64 w-64 flex-col overflow-y-auto">
+      {alternatives.map((alternative) => (
+        <button
+          key={alternative.leafId}
+          type="button"
+          className="flex flex-col gap-0.5 rounded px-2 py-1.5 text-left hover:bg-primary/10"
+          aria-label={`预览旁支：${alternative.questionPreview || "空提问"}`}
+          onClick={() => onSelect(alternative.leafId)}
+        >
+          <span className="truncate text-sm text-foreground">
+            {alternative.questionPreview || "（空提问）"}
+          </span>
+          <span className="truncate text-xs text-muted-foreground">
+            {alternative.answerPreview || "（无回答）"}
+          </span>
+          <span className="text-xs text-muted-foreground">{formatRelativeTime(alternative.createdAt)}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** 历史 tool 消息按 toolCallId 挂到 assistant.toolCalls 行（成对；孤儿半对不渲染；导出供渲染走查测试）
  *
  * 工具行的结果/状态有**两个来源**（同一条消息两种时期）：
@@ -981,6 +1014,9 @@ export function MessageItem({
   onRegenerate,
   canEdit = false,
   onEditSubmit,
+  branchPoint,
+  branchDisabled = false,
+  onPreviewBranch,
 }: {
   message: ChatMessageView;
   toolResults: Map<string, ChatMessageView>;
@@ -994,6 +1030,12 @@ export function MessageItem({
   /** 最后一条 user + 非流式：气泡下缘给「编辑」（就地编辑后重发） */
   canEdit?: boolean;
   onEditSubmit?: (text: string) => void;
+  /** 本条 user 的其它提问版本（有旁支才给；入口固定在 user 气泡） */
+  branchPoint?: ChatBranchPoint;
+  /** 生成中 / 历史加载中：旁支入口置灰（预览会替换消息列表，不能与流式补丁并发） */
+  branchDisabled?: boolean;
+  /** 选中一条旁支 → 只读预览（store.openBranchPreview） */
+  onPreviewBranch?: (leafId: string) => void;
 }) {
   const { token } = theme.useToken();
   // 工具行展开态：每条调用一个 key（收进 ThoughtChain 的 items 后，展开态只能由本组件持有）
@@ -1030,17 +1072,49 @@ export function MessageItem({
             root: { maxWidth: "85%" },
           }}
         />
-        {canEdit && !editing && (
-          <Button
-            color="default"
-            variant="text"
-            size="small"
-            icon={<EditOutlined />}
-            aria-label="编辑"
-            title="编辑"
-            onClick={() => setEditing(true)}
-          />
-        )}
+        {(canEdit && !editing) || (branchPoint !== undefined && branchPoint.alternatives.length > 0) && !editing ? (
+          <div className="flex items-center gap-1">
+            {canEdit && !editing && (
+              <Button
+                color="default"
+                variant="text"
+                size="small"
+                icon={<EditOutlined />}
+                aria-label="编辑"
+                title="编辑"
+                onClick={() => setEditing(true)}
+              />
+            )}
+            {branchPoint !== undefined && branchPoint.alternatives.length > 0 && !editing && (
+              <Popover
+                trigger="click"
+                placement="bottomRight"
+                content={
+                  <BranchAlternatives
+                    alternatives={branchPoint.alternatives}
+                    onSelect={(leafId) => onPreviewBranch?.(leafId)}
+                  />
+                }
+              >
+                <Button
+                  color="default"
+                  variant="text"
+                  size="small"
+                  icon={<ForkOutlined />}
+                  disabled={branchDisabled}
+                  aria-label={`查看旁支（还有 ${branchPoint.alternatives.length} 条提问版本）`}
+                  title={
+                    branchDisabled
+                      ? "本轮生成中，结束后可查看"
+                      : `查看旁支（还有 ${branchPoint.alternatives.length} 条提问版本）`
+                  }
+                >
+                  旁支 {branchPoint.alternatives.length}
+                </Button>
+              </Popover>
+            )}
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -1430,6 +1504,72 @@ function FocusBar() {
   );
 }
 
+// ============ 分支预览提示条 / 继续 chip ============
+
+/** 预览提示条（纯展示，导出供 SSR 走查）：只读预览不改变活动分支；继续 = 保留投影并解锁 composer */
+export function BranchPreviewBannerView({
+  continuing,
+  busy,
+  onClose,
+  onContinue,
+}: {
+  continuing: boolean;
+  busy: boolean;
+  onClose: () => void;
+  onContinue: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-b border-border bg-muted px-3 py-1.5">
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        正在查看旧分支 · 不会改变当前对话
+      </span>
+      <Button color="default" variant="text" size="small" disabled={busy} onClick={onClose}>
+        回到当前对话
+      </Button>
+      <Button type="primary" size="small" disabled={busy || continuing} onClick={onContinue}>
+        从这条分支继续
+      </Button>
+    </div>
+  );
+}
+
+/** 分支预览提示条（store 连接层）：预览态才渲染；「回到当前对话」重拉活动分支 */
+function BranchPreviewBanner() {
+  const previewLeafId = useChatStore((s) => s.previewLeafId);
+  const continuingFromLeafId = useChatStore((s) => s.continuingFromLeafId);
+  const streaming = useChatStore((s) => s.streaming);
+  const messagesLoading = useChatStore((s) => s.messagesLoading);
+  const closeBranchPreview = useChatStore((s) => s.closeBranchPreview);
+  const continueFromPreview = useChatStore((s) => s.continueFromPreview);
+  if (previewLeafId === null) return null;
+  return (
+    <BranchPreviewBannerView
+      continuing={continuingFromLeafId !== null}
+      busy={streaming || messagesLoading}
+      onClose={closeBranchPreview}
+      onContinue={continueFromPreview}
+    />
+  );
+}
+
+/** 「将从旧分支继续」chip（纯展示，导出供 SSR 走查）：关闭 = 重拉活动分支 */
+export function BranchContinueChip({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="flex shrink-0 items-center gap-1 px-1 pb-1.5">
+      <Tag
+        closable
+        onClose={(e) => {
+          e.preventDefault(); // 受控：不自动移除，由 store 重拉活动分支驱动
+          onClose();
+        }}
+        style={{ marginInlineEnd: 0 }}
+      >
+        将从旧分支继续
+      </Tag>
+    </div>
+  );
+}
+
 // ============ 底部区：focus 小条 + 输入区 ============
 
 /**
@@ -1456,6 +1596,11 @@ function InputArea() {
   const sendMessage = useChatStore((s) => s.sendMessage);
   const stopStreaming = useChatStore((s) => s.stopStreaming);
   const focusInputSeq = useChatStore((s) => s.focusInputSeq);
+  const previewLeafId = useChatStore((s) => s.previewLeafId);
+  const continuingFromLeafId = useChatStore((s) => s.continuingFromLeafId);
+  const cancelBranchContinue = useChatStore((s) => s.cancelBranchContinue);
+  // 预览态只读：未选「从这条分支继续」时 composer 禁用；继续后保留投影、允许输入
+  const previewLocked = previewLeafId !== null && continuingFromLeafId === null;
   const senderRef = useRef<ComponentRef<typeof Sender> | null>(null);
   // 中栏右下「问 AI」悬浮按钮点击触发聚焦（SenderRef.inputElement = 原生 textarea）
   useEffect(() => {
@@ -1464,17 +1609,25 @@ function InputArea() {
 
   return (
     <div className="shrink-0 border-t border-border px-3 py-3">
+      {continuingFromLeafId !== null && <BranchContinueChip onClose={cancelBranchContinue} />}
       <Sender
         ref={senderRef}
         value={text}
         onChange={(value) => setText(value)}
         onSubmit={(value) => {
           const trimmed = value.trim();
-          if (trimmed === "" || streaming) return;
+          if (trimmed === "" || streaming || previewLocked) return;
           sendMessage(trimmed);
           setText(""); // 乐观追加后清空输入（失败由错误条承接，文本可重输）
         }}
-        placeholder={streaming ? "AI 思考中…" : "输入消息…"}
+        disabled={previewLocked}
+        placeholder={
+          previewLocked
+            ? "正在查看旧分支 · 回到当前对话或从这条分支继续后可输入"
+            : streaming
+              ? "AI 思考中…"
+              : "输入消息…"
+        }
         loading={streaming}
         // 停止按钮 = `loading` 态的 x `LoadingButton`（action 固定 onCancel、未传时是空转的死按钮）：
         // 客户端 abort ⇒ 服务端走断连取消链路（DESIGN.md `chat-stop` / api 80「取消语义」）
@@ -1515,6 +1668,10 @@ function MessageList({ disabled }: { disabled: boolean }) {
   const regenerateLast = useChatStore((s) => s.regenerateLast);
   const editLastUser = useChatStore((s) => s.editLastUser);
   const statusNote = useChatStore((s) => s.statusNote);
+  const branchPoints = useChatStore((s) => s.branchPoints);
+  const previewLeafId = useChatStore((s) => s.previewLeafId);
+  const openBranchPreview = useChatStore((s) => s.openBranchPreview);
+  const previewing = previewLeafId !== null;
   const streamTools = useChatStore((s) => s.streamTools);
   const proposals = useChatStore((s) => s.proposals);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1550,6 +1707,12 @@ function MessageList({ disabled }: { disabled: boolean }) {
 
   // 本轮运行态工具记录按 id 索引（结果/状态来源之一；渲染位置在消息内，见 MessageItem）
   const liveTools = useMemo(() => new Map(streamTools.map((t) => [t.id, t])), [streamTools]);
+
+  // 分支点按当前视图消息 id 索引（store 已把乐观 user 气泡的展示身份对齐进来）
+  const branchPointByMessageId = useMemo(
+    () => new Map(branchPoints.map((point) => [point.messageId, point])),
+    [branchPoints],
+  );
 
   // live 提案对应的工具调用 id：历史卡按此去重（同一轮 live 行与历史行不重复；不按消息位置猜测）
   const liveProposalToolCallIds = useMemo(() => {
@@ -1635,12 +1798,22 @@ function MessageList({ disabled }: { disabled: boolean }) {
               message={m}
               // 「重新生成」只挂在最后一条 assistant 上（非流式 / 非历史加载中）
               canRegenerate={
-                !streaming && !messagesLoading && m.role === "assistant" && index === lastAssistantIndex
+                !streaming &&
+                !messagesLoading &&
+                !previewing &&
+                m.role === "assistant" &&
+                index === lastAssistantIndex
               }
               onRegenerate={regenerateLast}
-              // 「编辑」只挂在最后一条 user 上（非流式 / 非历史加载中）
-              canEdit={!streaming && !messagesLoading && m.role === "user" && index === lastUserIndex}
+              // 「编辑」只挂在最后一条 user 上（非流式 / 非历史加载 / 非预览态）
+              canEdit={
+                !streaming && !messagesLoading && !previewing && m.role === "user" && index === lastUserIndex
+              }
               onEditSubmit={editLastUser}
+              // 旁支入口固定在 user 气泡；生成中 / 历史加载中置灰
+              branchPoint={m.role === "user" ? branchPointByMessageId.get(m.id) : undefined}
+              branchDisabled={streaming || messagesLoading}
+              onPreviewBranch={openBranchPreview}
               // 正文 markdown 的流式标记只对尾条生效（历史消息已是定稿，不需要渲染期缓存）
               streaming={streaming && m.id === messages[messages.length - 1]?.id}
               toolResults={toolResults}
@@ -1688,6 +1861,7 @@ function ChatPanelBody({
         <>
           <DisconnectBanner />
           <ErrorBar />
+          <BranchPreviewBanner />
         </>
       )}
       <MessageList disabled={disabled} />

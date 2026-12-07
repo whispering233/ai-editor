@@ -225,7 +225,7 @@ leaf?: string;               // 可选（2026-12）：按该条目为叶子投�
                                // 顺序 = 本次投影路径顺序（旧 → 新）
                                // 客户端只在编辑重发 / 重新生成后对最后一条做乐观 user id 对齐；
                                // branch_from 的新消息通常不是 branchPoint（旧分支末端的子节点）；
-                               // 例外 = 末端为未回答 user 提问时按 questionPreview 匹配后再对齐
+                               // 例外 = 末端为未回答 user 提问时，最后一条 branchPoint 的 alternatives 含目标 leafId 才对齐
     messageId: string;         // 活动路径上的 user 消息条目 id
     alternatives: {
       leafId: string;          // 该旁支末端条目 id（= 该子树文件中最后追加的子节点一路到底；传给 GET messages?leaf= 或 POST chat.branch_from）

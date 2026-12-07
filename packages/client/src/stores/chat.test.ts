@@ -16,6 +16,7 @@ vi.mock("../lib/api", async (importOriginal) => {
     ...actual,
     listSessions: vi.fn(),
     getSessionMessages: vi.fn(),
+    getSessionBranches: vi.fn(),
     deleteChatSession: vi.fn(),
     confirmProposal: vi.fn(),
     rejectProposal: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("../hooks/use-yolo", async (importOriginal) => {
 import {
   confirmProposal as apiConfirmProposal,
   deleteChatSession as apiDeleteChatSession,
+  getSessionBranches as apiGetSessionBranches,
   getSessionMessages as apiGetSessionMessages,
   listSessions as apiListSessions,
   rejectProposal as apiRejectProposal,
@@ -56,6 +58,7 @@ import { useUiStore } from "./ui";
 const mocked = {
   listSessions: vi.mocked(apiListSessions),
   getSessionMessages: vi.mocked(apiGetSessionMessages),
+  getSessionBranches: vi.mocked(apiGetSessionBranches),
   deleteChatSession: vi.mocked(apiDeleteChatSession),
   confirmProposal: vi.mocked(apiConfirmProposal),
   rejectProposal: vi.mocked(apiRejectProposal),
@@ -121,6 +124,7 @@ const sampleSpeed = { outputTokens: 300, ms: 6000, tps: 50 };
 beforeEach(() => {
  // 默认 mock：历史为空、fetchSSE 返回空 abort 函数（用例内按需覆盖）
   mocked.getSessionMessages.mockResolvedValue({ sessionId: "sess-x", messages: [] });
+  mocked.getSessionBranches.mockResolvedValue({ leafId: null, activeLeafId: null, branchPoints: [] });
   mocked.fetchSSE.mockReturnValue(() => {});
   mocked.readYoloPreference.mockReturnValue(false);
 });
@@ -145,6 +149,11 @@ afterEach(() => {
     currentSessionId: null,
     messages: [],
     messagesLoading: false,
+    leafId: null,
+    activeLeafId: null,
+    branchPoints: [],
+    previewLeafId: null,
+    continuingFromLeafId: null,
     streaming: false,
     streamError: null,
     focusContext: null,
@@ -379,6 +388,167 @@ describe("loadMessages（U5：会话历史恢复）", () => {
     resolveA({ sessionId: "sess-a", messages: [], usage: { ...sampleUsage, cost: 9 } });
     await pA;
     expect(useChatStore.getState().usage).toEqual({ ...sampleUsage, cost: 1 });
+  });
+});
+
+describe("分支浏览 / 从旧分支继续（2026-12）", () => {
+  const makeUser = (id: string, content: string): ChatMessageView => ({
+    id,
+    sessionId: "sess-1",
+    role: "user",
+    content,
+    createdAt: "t",
+  });
+  const makeAssistant = (id: string, content: string): ChatMessageView => ({
+    id,
+    sessionId: "sess-1",
+    role: "assistant",
+    content,
+    createdAt: "t",
+  });
+  const branchPoint = (messageId: string, leafId: string) => ({
+    messageId,
+    alternatives: [
+      {
+        leafId,
+        questionPreview: "新问题",
+        answerPreview: "新回答",
+        createdAt: "2026-08-01T10:00:00Z",
+      },
+    ],
+  });
+
+  beforeEach(() => {
+    mocked.listSessions.mockResolvedValue([]);
+  });
+
+  it("loadMessages ?leaf= → 写入预览 / 活动叶与旁支；预览响应没有 contextUsage", async () => {
+    mocked.getSessionMessages.mockResolvedValue({
+      sessionId: "sess-1",
+      messages: [makeUser("u-old", "旧问题"), makeAssistant("a-old", "旧回答")],
+      leafId: "a-old",
+      activeLeafId: "a-new",
+      branchPoints: [branchPoint("u-new", "a-old")],
+    });
+    await useChatStore.getState().loadMessages("sess-1", "a-old");
+    const s = useChatStore.getState();
+    expect(s.previewLeafId).toBe("a-old");
+    expect(s.leafId).toBe("a-old");
+    expect(s.activeLeafId).toBe("a-new");
+    expect(s.branchPoints).toHaveLength(1);
+    expect(s.branchPoints[0].messageId).toBe("u-new");
+    expect(s.contextUsage).toBeNull();
+  });
+
+  it("从预览继续 → 发送带 branch_from；session 帧清预览与 chip；agent_end 刷新一次旁支", async () => {
+    mocked.getSessionMessages.mockResolvedValue({
+      sessionId: "sess-1",
+      messages: [makeUser("u-old", "旧问题"), makeAssistant("a-old", "旧回答")],
+      leafId: "a-old",
+      activeLeafId: "a-new",
+      branchPoints: [branchPoint("u-new", "a-old")],
+    });
+    await useChatStore.getState().loadMessages("sess-1", "a-old");
+    useChatStore.getState().continueFromPreview();
+    expect(useChatStore.getState().continuingFromLeafId).toBe("a-old");
+
+    useChatStore.getState().sendMessage("从旧分支继续");
+    const body = sseOptions().body;
+    expect(body).toMatchObject({ message: "从旧分支继续", branch_from: "a-old" });
+
+    sseOptions().onEvent("session", { session_id: "sess-1" });
+    expect(useChatStore.getState().previewLeafId).toBeNull();
+    expect(useChatStore.getState().continuingFromLeafId).toBeNull();
+
+    mocked.getSessionBranches.mockResolvedValue({
+      leafId: "a-continued",
+      activeLeafId: "a-continued",
+      branchPoints: [],
+    });
+    sseOptions().onEvent("agent_end", {});
+    await vi.waitFor(() => expect(mocked.getSessionBranches).toHaveBeenCalledTimes(1));
+  });
+
+  it("普通问答 agent_end 不拉分支元数据；stopStreaming 只在分支动作后拉一次", async () => {
+    useChatStore.setState({
+      currentSessionId: "sess-1",
+      messages: [makeUser("u1", "旧问题"), makeAssistant("a1", "旧回答")],
+    });
+    useChatStore.getState().sendMessage("普通提问");
+    sseOptions().onEvent("agent_end", {});
+    await Promise.resolve();
+    expect(mocked.getSessionBranches).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    useChatStore.setState({
+      streaming: false,
+      currentSessionId: "sess-1",
+      messages: [makeUser("u1", "旧问题"), makeAssistant("a1", "旧回答")],
+    });
+    mocked.listSessions.mockResolvedValue([]);
+    useChatStore.getState().regenerateLast();
+    useChatStore.getState().stopStreaming();
+    await vi.waitFor(() => expect(mocked.getSessionBranches).toHaveBeenCalledTimes(1));
+  });
+
+  it("编辑重发 → 最后一条 branchPoint 的展示 id 对齐到乐观 user 气泡", async () => {
+    useChatStore.setState({
+      currentSessionId: "sess-1",
+      messages: [makeUser("u1", "旧问题"), makeAssistant("a1", "旧回答")],
+    });
+    mocked.getSessionBranches.mockResolvedValue({
+      leafId: "a2",
+      activeLeafId: "a2",
+      branchPoints: [branchPoint("server-u2", "a-old")],
+    });
+    useChatStore.getState().editLastUser("新问题");
+    const localUserId = useChatStore.getState().messages.find((m) => m.role === "user")?.id;
+    expect(localUserId).toMatch(/^local-/);
+    sseOptions().onEvent("agent_end", {});
+    await vi.waitFor(() =>
+      expect(useChatStore.getState().branchPoints[0]?.messageId).toBe(localUserId),
+    );
+  });
+
+  it("重新生成 → 保留的 user 气泡 id 对齐到服务端新 user 分支点", async () => {
+    useChatStore.setState({
+      currentSessionId: "sess-1",
+      messages: [makeUser("u1", "旧问题"), makeAssistant("a1", "旧回答")],
+    });
+    mocked.getSessionBranches.mockResolvedValue({
+      leafId: "a2",
+      activeLeafId: "a2",
+      branchPoints: [branchPoint("server-u2", "a-old")],
+    });
+    useChatStore.getState().regenerateLast();
+    sseOptions().onEvent("agent_end", {});
+    await vi.waitFor(() => expect(useChatStore.getState().branchPoints[0]?.messageId).toBe("u1"));
+  });
+
+  it("branch_from 末端未回答提问：alternatives 含目标叶子才对齐；否则不动上游分支点", async () => {
+    mocked.getSessionMessages.mockResolvedValue({
+      sessionId: "sess-1",
+      messages: [makeUser("u-old", "旧问题"), makeUser("u-last", "未回答")],
+      leafId: "u-last",
+      activeLeafId: "a-old",
+      branchPoints: [],
+    });
+    await useChatStore.getState().loadMessages("sess-1", "u-last");
+    useChatStore.getState().continueFromPreview();
+    useChatStore.getState().sendMessage("继续问");
+    const localUserId = useChatStore.getState().messages.at(-2)?.id;
+    expect(localUserId).toMatch(/^local-/);
+
+    mocked.getSessionBranches.mockResolvedValue({
+      leafId: "a-continued",
+      activeLeafId: "a-continued",
+      branchPoints: [branchPoint("server-u2", "u-last")],
+    });
+    sseOptions().onEvent("session", { session_id: "sess-1" });
+    sseOptions().onEvent("agent_end", {});
+    await vi.waitFor(() =>
+      expect(useChatStore.getState().branchPoints[0]?.messageId).toBe(localUserId),
+    );
   });
 });
 

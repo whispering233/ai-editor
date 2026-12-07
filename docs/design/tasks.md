@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 聊天分支 UI
-- **目标**：用户能在消息上看到旁支、预览旧分支并从它继续；活动分支只在新消息落盘时切换。
-- **改动范围**：`packages/client/src/components/chat/**`、`packages/client/src/stores/chat.ts`、`packages/client/src/lib/api.ts`（+tests）；不改服务端与会话文件。
-- **依赖**：无。
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿；断言覆盖：无旁支不渲染、有旁支渲染「旁支 N」、弹层预览、预览态 composer 禁用、继续发送带 `branch_from`、`agent_end` / `stopStreaming` 后刷新一次、`streaming` 禁用。
-  2. 浏览器（先 `pnpm -r build`，整页重载）：用同一提问连续编辑两次的会话，旧提问旁显示「旁支 1」→ 预览旧回答 → 从旧分支继续 → 输入并发送 → 新回答落在该分支，重载后仍在；停止生成后按钮恢复；`local-*` 气泡在 edit / regenerate 后能命中 `branchPoints`，`branch_from` 不走误对齐。
-  3. 预览 / 回到活动分支复用 store 的 `loadSeq` 守卫，不引入第二套请求状态；预览不改变会话列表 `messageCount` / `lastMessage`。
-- **回滚**：`git revert <sha>`；纯前端状态，无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` `chat-message-actions`、`docs/design/30-agent-loop.md` §6、`docs/api/80-api-chat.md`。
-
 ### T03 docx 条目组装
 - **目标**：shared 能产出可被 Word 打开的最小 OOXML 条目集（含投稿稿排版），下游 server 可直接 zip。
 - **改动范围**：`packages/shared/src/utils/docx-export.ts`（新增）、`packages/shared/src/utils/xml.ts`（新增，EPUB 迁移）、`packages/shared/src/utils/epub-export.ts`（改为引用 XML 工具）、`packages/shared/src/index.ts`、相关 tests（含 `epub-export.test.ts` import 迁移）；不改 server 与 client。
@@ -38,7 +27,7 @@
 ### T05 docx 导出入口
 - **目标**：导出框可导出 Word，文件名与 MIME 正确；练习工作区不多出选项。
 - **改动范围**：`packages/client/src/components/shelf/export-book-dialog.tsx`（+test）、`packages/client/src/pages/Dashboard.tsx`（+`dashboard-shelf.test.ts`）、`packages/client/src/lib/api.ts`；不改服务端与 shared。
-- **依赖**：T02、T04（T02 与 T05 都改 `lib/api.ts`，必须串行）。
+- **依赖**：T04。
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-client test` 全绿；更新既有「四项 / 四种产物」断言为五项，并新增 docx 选项 / URL / toast / 练习收窄断言。
   2. 浏览器（先 `pnpm -r build`，整页重载）：小说导出框 5 项，选 Word 下载 `.docx`，响应 MIME 为 `application/vnd.openxmlformats-officedocument.wordprocessingml.document`，文件魔数 `PK`；练习工作区仅 1 项。

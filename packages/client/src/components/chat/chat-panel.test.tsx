@@ -16,7 +16,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
-import type { ChatSessionSummary, OutlineTree, ProjectConfig } from "@whispering233/ai-editor-shared";
+import type {
+  ChatBranchPoint,
+  ChatSessionSummary,
+  OutlineTree,
+  ProjectConfig,
+} from "@whispering233/ai-editor-shared";
 import { ErrorBoundary } from "../feedback/ErrorBoundary";
 
 vi.mock("../../lib/api", async (importOriginal) => {
@@ -25,6 +30,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     ...actual,
     listSessions: vi.fn(),
     getSessionMessages: vi.fn(),
+    getSessionBranches: vi.fn(),
     confirmProposal: vi.fn(),
     rejectProposal: vi.fn(),
     resolveNames: vi.fn(),
@@ -47,6 +53,7 @@ vi.mock("@ant-design/x-markdown", () => ({
 }));
 
 import {
+  getSessionBranches as apiGetSessionBranches,
   getSessionMessages as apiGetSessionMessages,
   listSessions as apiListSessions,
 } from "../../lib/api";
@@ -54,6 +61,9 @@ import { useChatStore } from "../../stores/chat";
 import { useProjectStore } from "../../stores/project";
 import {
   asToolCall,
+  BranchAlternatives,
+  BranchContinueChip,
+  BranchPreviewBannerView,
   ChatPanel,
   ComposerArea,
   focusLabel,
@@ -82,6 +92,7 @@ import type { ChatMessageView, ProposalCard } from "../../stores/chat";
 const mocked = {
   listSessions: vi.mocked(apiListSessions),
   getSessionMessages: vi.mocked(apiGetSessionMessages),
+  getSessionBranches: vi.mocked(apiGetSessionBranches),
 };
 
 const sampleSession: ChatSessionSummary = {
@@ -122,10 +133,14 @@ const buttonTagBefore = (html: string, label: string): string => {
 beforeEach(() => {
   vi.stubGlobal("window", windowStub);
   mocked.listSessions.mockResolvedValue([sampleSession]);
+  mocked.getSessionBranches.mockResolvedValue({ leafId: null, activeLeafId: null, branchPoints: [] });
   mocked.getSessionMessages.mockResolvedValue({
     sessionId: "sess-1",
     messages: [],
     usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0, cost: 0, subscription: false },
+    leafId: null,
+    activeLeafId: null,
+    branchPoints: [],
   });
   // 打开项目：触发 chat store 订阅联动（clearSessions + loadSessions——问题 2 行为自动激活最近会话）
   useProjectStore.setState({ config: makeConfig("proj-a"), configLoading: false });
@@ -1471,5 +1486,76 @@ describe("MessageItem user 气泡「编辑」入口（chat-message-actions）", 
       />,
     );
     expect(out).not.toContain('aria-label="编辑"');
+  });
+});
+
+describe("分支浏览 UI（chat-message-actions）", () => {
+  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
+  const user = (content: string): ChatMessageView => ({
+    id: "u1",
+    sessionId: "sess-1",
+    role: "user",
+    content,
+    createdAt: "2026-08-01T10:00:00Z",
+  });
+  const point: ChatBranchPoint = {
+    messageId: "u1",
+    alternatives: [
+      {
+        leafId: "a-old",
+        questionPreview: "旧提问",
+        answerPreview: "旧回答",
+        createdAt: "2026-08-01T10:00:00Z",
+      },
+    ],
+  };
+
+  it("无旁支 → 不渲染「旁支」；有旁支 → 显示数量与可访问名称", () => {
+    const without = html(<MessageItem message={user("问题")} toolResults={new Map()} />);
+    expect(without).not.toContain("旁支 1");
+    const withBranch = html(
+      <MessageItem message={user("问题")} toolResults={new Map()} branchPoint={point} />,
+    );
+    expect(withBranch).toContain("旁支 1");
+    expect(withBranch).toContain('aria-label="查看旁支（还有 1 条提问版本）"');
+  });
+
+  it("生成中 / 加载中 → 旁支按钮 disabled 且 title 说明结束后可查看", () => {
+    const out = html(
+      <MessageItem
+        message={user("问题")}
+        toolResults={new Map()}
+        branchPoint={point}
+        branchDisabled
+      />,
+    );
+    expect(out).toContain("disabled");
+    expect(out).toContain('title="本轮生成中，结束后可查看"');
+  });
+
+  it("BranchAlternatives：提问首行 + 回答预览 + 相对时间，按服务端顺序渲染", () => {
+    const out = html(<BranchAlternatives alternatives={point.alternatives} onSelect={() => {}} />);
+    expect(out).toContain("旧提问");
+    expect(out).toContain("旧回答");
+    expect(out).toContain('aria-label="预览旁支：旧提问"');
+  });
+
+  it("预览提示条：只读文案 + 回到当前对话 / 从这条分支继续", () => {
+    const out = html(
+      <BranchPreviewBannerView
+        continuing={false}
+        busy={false}
+        onClose={() => {}}
+        onContinue={() => {}}
+      />,
+    );
+    expect(out).toContain("正在查看旧分支 · 不会改变当前对话");
+    expect(out).toContain("回到当前对话");
+    expect(out).toContain("从这条分支继续");
+  });
+
+  it("继续 chip：可关闭且文案明确", () => {
+    const out = html(<BranchContinueChip onClose={() => {}} />);
+    expect(out).toContain("将从旧分支继续");
   });
 });

@@ -28,6 +28,7 @@
 //    思考块永久停在展开态；本轮不会再收到 agent_end（流已关），收尾全在客户端做完
 import { create } from "zustand";
 import type {
+  ChatBranchPoint,
   ChatContextUsage,
   ChatSessionMessage,
   ChatSessionSummary,
@@ -40,6 +41,7 @@ import {
   CLIENT_NETWORK_ERROR,
   confirmProposal as confirmProposalApi,
   deleteChatSession,
+  getSessionBranches,
   getSessionMessages,
   listSessions,
   rejectProposal as rejectProposalApi,
@@ -269,7 +271,29 @@ interface ChatState {
   messages: ChatMessageView[];
   messagesLoading: boolean;
  /** 加载会话历史（GET /chat/sessions/:id/messages → messages；调用前清空重载，含竞态保护） */
-  loadMessages: (sessionId: string) => Promise<void>;
+  loadMessages: (sessionId: string, leaf?: string) => Promise<void>;
+
+ // ---- 分支浏览（2026-12；契约 = docs/design/30-agent-loop.md §6） ----
+ /** 本次投影的叶子（预览时 = 预览分支末端；活动时 = 活动叶子） */
+  leafId: string | null;
+ /** 会话文件当前活动叶子（预览时用于判断是否已回到活动分支） */
+  activeLeafId: string | null;
+ /** 本次投影路径上的分支点（旧 → 新；客户端已按乐观 user id 做展示身份对齐） */
+  branchPoints: ChatBranchPoint[];
+ /** 正在预览的分支叶子（null = 活动分支） */
+  previewLeafId: string | null;
+ /** 已选「从这条分支继续」的目标叶子（非 null = composer 解锁，发送时带 branch_from） */
+  continuingFromLeafId: string | null;
+ /** 只读预览一条旁支（GET messages?leaf=；替换主消息区，不改活动 leaf） */
+  openBranchPreview: (leafId: string) => void;
+ /** 回到当前对话（重拉活动分支） */
+  closeBranchPreview: () => void;
+ /** 从当前预览分支继续：保留投影、解锁 composer；发送成功（session / agent_start）后清除 */
+  continueFromPreview: () => void;
+ /** 取消「从旧分支继续」：清 chip 并重拉活动分支 */
+  cancelBranchContinue: () => void;
+ /** 轻量刷新分支元数据（只在 branch / branch_from 轮结束或停止生成后调用） */
+  refreshBranches: () => Promise<void>;
 
  // ---- SSE 运行态 ----
  /** 是否正在流式生成（发送中；输入框禁用 + 「AI 思考中…」） */
@@ -454,6 +478,47 @@ let toolDetailsSeq = 0;
 /** 批量动作代次：切会话/切项目/新轮次时自增，旧批在下一个 await 后自行退出 */
 let proposalBatchSeq = 0;
 
+/** 分支展示身份别名：服务端分支点的 user message id → 当前视图里的乐观 `local-*` / 历史 id。
+ * 编辑重发 / 重新生成后新 user 消息是旧消息的兄弟，服务端只认自己的 id；客户端只做展示映射，
+ * 不改会话文件、不改持久化 id（见 docs/design/30-agent-loop.md §6「客户端身份对齐」）。 */
+let localUserAliases = new Map<string, string>();
+/** 本轮分支动作结束后，把最后一条 branchPoint 对齐到哪条当前气泡（一次性）：
+ * - last = edit / regenerate 新 user 消息是当前视图气泡
+ * - branch_from = 末端未回答提问时新消息成兄弟；最后一条 branchPoint 的 alternatives
+ *   必须包含目标叶子（说明新消息正是该旁支的兄弟）才对 齐 */
+let pendingBranchAlign:
+  | { kind: "last"; localId: string }
+  | { kind: "branch_from"; localId: string; leafId: string }
+  | null = null;
+/** 分支动作（edit / regenerate / branch_from）在途：agent_end / stopStreaming 后刷新一次分支元数据 */
+let branchRefreshPending = false;
+
+/** 切会话 / 历史重载时清分支展示身份（重载后用服务端 id，别名不得跨视图残留） */
+function resetBranchAlignment(): void {
+  localUserAliases = new Map();
+  pendingBranchAlign = null;
+}
+
+/** 把服务端 branchPoints 映射到当前视图 id；一次性消费 pendingBranchAlign。 */
+function applyBranchAlignment(points: ChatBranchPoint[]): ChatBranchPoint[] {
+  const align = pendingBranchAlign;
+  const last = points[points.length - 1];
+  if (align !== null) {
+    pendingBranchAlign = null;
+    if (last !== undefined) {
+      const alignsToTarget =
+        align.kind === "last" ||
+        last.alternatives.some((alternative) => alternative.leafId === align.leafId);
+      if (alignsToTarget) localUserAliases.set(last.messageId, align.localId);
+    }
+  }
+  if (localUserAliases.size === 0) return points;
+  return points.map((point) => {
+    const localId = localUserAliases.get(point.messageId);
+    return localId === undefined ? point : { ...point, messageId: localId };
+  });
+}
+
 /**
  * 单条提案动作结果（批量动作的记账依据）：
  * - confirmed / rejected = 成功终态
@@ -604,7 +669,14 @@ export const useChatStore = create<ChatState>((set, get) => {
           case "session": {
  // 首帧：本流所属会话（新建或续聊）——客户端持久化「当前会话」身份
             const sid = asRecord(data)?.session_id;
-            if (typeof sid === "string" && sid !== "") set({ currentSessionId: sid });
+            if (typeof sid === "string" && sid !== "") {
+              // 分支发送成功：活动 leaf 已切到目标分支，预览/继续 chip 的使命结束
+              set({
+                currentSessionId: sid,
+                previewLeafId: null,
+                continuingFromLeafId: null,
+              });
+            }
             break;
           }
 
@@ -800,6 +872,11 @@ export const useChatStore = create<ChatState>((set, get) => {
                 : {}),
             });
             void get().loadSessions(); // 本轮已落库：刷新列表（摘要/条数/最近活动）
+            // 分支动作（edit / regenerate / branch_from）结束后刷新一次旁支；普通问答不拉
+            if (branchRefreshPending) {
+              branchRefreshPending = false;
+              void get().refreshBranches();
+            }
  // YOLO：仅正常结束（无 stopReason）自动确认；error/aborted 留给用户
             if (
               stopReason === undefined &&
@@ -864,6 +941,11 @@ export const useChatStore = create<ChatState>((set, get) => {
     currentSessionId: null,
     messages: [],
     messagesLoading: false,
+    leafId: null,
+    activeLeafId: null,
+    branchPoints: [],
+    previewLeafId: null,
+    continuingFromLeafId: null,
 
     loadSessions: async () => {
  // 并发防抖：已在加载中则跳过（订阅切换项目时先复位 loading 再调用，不受此限）
@@ -898,10 +980,17 @@ export const useChatStore = create<ChatState>((set, get) => {
       abortCurrentStream = null;
       currentStreamMsgId = null;
       lastSentText = null;
+      resetBranchAlignment();
+      branchRefreshPending = false;
       set({
         currentSessionId: id,
         messages: [],
         messagesLoading: false,
+        leafId: null,
+        activeLeafId: null,
+        branchPoints: [],
+        previewLeafId: null,
+        continuingFromLeafId: null,
         streaming: false,
         streamError: null,
         statusNote: null,
@@ -932,6 +1021,8 @@ export const useChatStore = create<ChatState>((set, get) => {
       abortCurrentStream = null;
       currentStreamMsgId = null;
       lastSentText = null;
+      resetBranchAlignment();
+      branchRefreshPending = false;
       set({
         sessions: null,
         sessionsLoading: false,
@@ -939,6 +1030,11 @@ export const useChatStore = create<ChatState>((set, get) => {
         currentSessionId: null,
         messages: [],
         messagesLoading: false,
+        leafId: null,
+        activeLeafId: null,
+        branchPoints: [],
+        previewLeafId: null,
+        continuingFromLeafId: null,
         streaming: false,
         streamError: null,
         statusNote: null,
@@ -983,12 +1079,16 @@ export const useChatStore = create<ChatState>((set, get) => {
       useUiStore.getState().showToast("会话已删除");
     },
 
-    loadMessages: async (sessionId) => {
+    loadMessages: async (sessionId, leaf) => {
       const seq = ++msgSeq;
       set({ messagesLoading: true });
       try {
-        const res = await getSessionMessages(sessionId);
+        const res =
+          leaf === undefined
+            ? await getSessionMessages(sessionId)
+            : await getSessionMessages(sessionId, leaf);
         if (seq !== msgSeq) return; // 请求期间已切会话/项目，旧响应作废
+        resetBranchAlignment(); // 权威历史重载：视图改用服务端 id，展示别名不得跨视图残留
  // 响应条目不含 sessionId：补全为 ChatMessageView（组件渲染与思维链按需拉取用）
         const messages: ChatMessageView[] = res.messages.map((m) => ({
           ...m,
@@ -999,12 +1099,89 @@ export const useChatStore = create<ChatState>((set, get) => {
  // 速度无历史样本（时序不落盘）⇒ 恒 null。取键与写入都待在 `seq` 守卫内（旧响应不得污染新视图）
         const usage = parseChatUsage(res.usage);
         const contextUsage = parseContextUsage(res.contextUsage);
-        set({ messages, contextUsage, usage, speed: null });
-      } catch {
+        const leafId = res.leafId ?? null;
+        const activeLeafId = res.activeLeafId ?? null;
+        const branchPoints = res.branchPoints ?? [];
+        // 预览态 = 本次投影叶子与会话活动叶子不同；回到活动分支时自动收起提示条
+        const previewLeafId =
+          leafId !== null && activeLeafId !== null && leafId !== activeLeafId ? leafId : null;
+        branchRefreshPending = false;
+        set({
+          messages,
+          contextUsage,
+          usage,
+          speed: null,
+          leafId,
+          activeLeafId,
+          branchPoints,
+          previewLeafId,
+          continuingFromLeafId: null,
+        });
+      } catch (err) {
         if (seq !== msgSeq) return;
-        set({ messages: [], usage: null, speed: null }); // 加载失败静默 → 空态引导语（账目一并清）
+        if (leaf !== undefined) {
+          // 预览失败：保留当前视图（不要用空列表把活动分支冲掉），错误交给同一错误条
+          const code = err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR;
+          const message = err instanceof Error ? err.message : "预览旧分支失败";
+          set({ streamError: describeStreamError(code, message) });
+          return;
+        }
+        set({
+          messages: [],
+          usage: null,
+          speed: null,
+          branchPoints: [],
+          leafId: null,
+          activeLeafId: null,
+          previewLeafId: null,
+          continuingFromLeafId: null,
+        }); // 加载失败静默 → 空态引导语（账目/分支一并清）
       } finally {
         if (seq === msgSeq) set({ messagesLoading: false });
+      }
+    },
+
+    openBranchPreview: (leafId) => {
+      const sessionId = get().currentSessionId;
+      if (sessionId === null || get().streaming || get().messagesLoading) return;
+      void get().loadMessages(sessionId, leafId);
+    },
+
+    closeBranchPreview: () => {
+      const sessionId = get().currentSessionId;
+      if (sessionId === null || get().previewLeafId === null) return;
+      void get().loadMessages(sessionId);
+    },
+
+    continueFromPreview: () => {
+      const previewLeafId = get().previewLeafId;
+      if (previewLeafId === null || get().streaming || get().messagesLoading) return;
+      set({ continuingFromLeafId: previewLeafId });
+    },
+
+    cancelBranchContinue: () => {
+      const sessionId = get().currentSessionId;
+      if (sessionId === null || get().continuingFromLeafId === null) return;
+      set({ continuingFromLeafId: null });
+      void get().loadMessages(sessionId);
+    },
+
+    refreshBranches: async () => {
+      const sessionId = get().currentSessionId;
+      if (sessionId === null) return;
+      const seq = msgSeq; // 与消息装载共用竞态代次：视图变了，旧分支元数据不得回写
+      try {
+        const res = await getSessionBranches(sessionId);
+        if (seq !== msgSeq || get().currentSessionId !== sessionId || get().previewLeafId !== null) {
+          return;
+        }
+        set({
+          leafId: res.leafId ?? null,
+          activeLeafId: res.activeLeafId ?? null,
+          branchPoints: applyBranchAlignment(res.branchPoints ?? []),
+        });
+      } catch {
+        // 分支元数据是辅助信息：刷新失败保留旧旁支，不打断对话（真正的分支动作错误在开流前已报）
       }
     },
 
@@ -1031,19 +1208,32 @@ export const useChatStore = create<ChatState>((set, get) => {
     lastToolDetails: null,
 
     sendMessage: (text, sentContext) => {
-      const { streaming, messagesLoading, currentSessionId, focusContext } = get();
+      const {
+        streaming,
+        messagesLoading,
+        currentSessionId,
+        focusContext,
+        messages,
+        previewLeafId,
+        continuingFromLeafId,
+      } = get();
       const trimmed = text.trim();
  // 空文本 / 已在生成中 / 历史加载中：忽略（输入区与按钮在 UI 层已禁用，此处为状态层防御；
  // 加载中拒绝：乐观消息会被 loadMessages 的 set({ messages }) 整体覆盖、流式 delta 静默丢弃）
       if (!trimmed || streaming || messagesLoading) return;
+ // 预览态只读：未点「从这条分支继续」时不允许发送（UI 已禁用 composer，这里兜底）
+      if (previewLeafId !== null && continuingFromLeafId === null) return;
  // 防御性终止旧流（正常流程中 sendMessage 前不会有在途流）
       abortCurrentStream?.();
       abortCurrentStream = null;
       cancelProposalBatch();
 
+      const branchFrom = continuingFromLeafId;
+      const snapshot = messages; // branch_from 的 HTTP 失败回滚点（无分支时不用）
  // 乐观追加 user 消息 + AI 流式占位（临时 id；切换会话重载历史后得到真实 id）
       const now = new Date().toISOString();
       const sessionId = currentSessionId ?? "";
+      const userId = `local-${++clientMsgSeq}`;
       const streamMsgId = `local-${++clientMsgSeq}`;
       currentStreamMsgId = streamMsgId;
       lastSentText = trimmed;
@@ -1051,7 +1241,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         messages: [
           ...s.messages,
           {
-            id: `local-${++clientMsgSeq}`,
+            id: userId,
             sessionId,
             role: "user",
             content: trimmed,
@@ -1068,21 +1258,44 @@ export const useChatStore = create<ChatState>((set, get) => {
       }));
 
  // 请求体（POST /chat）：新会话不带 session_id；本次显式给的 context 优先于 focus 小条的
- //（两者不同时携带：显式 context 只描述「这一次发送的对象」）
+ //（两者不同时携带：显式 context 只描述「这一次发送的对象」）。branch_from 与 context 可同现
+ //（它是新消息，不是重跑旧消息；服务端只禁止与 branch / 一次性 context 同给）。
       const context = sentContext ?? focusContext ?? null;
       const body: SendChatMessageBody = { message: trimmed };
       if (currentSessionId) body.session_id = currentSessionId;
       if (context) body.context = context;
+      if (branchFrom !== null) {
+        body.branch_from = branchFrom;
+        // 新消息通常挂在旧分支末端下（不是 branchPoint）；仅当末端是未回答提问时才成为兄弟。
+        // 服务端回来后再按「最后一条 branchPoint 的 alternatives 是否含目标叶子」确认对齐。
+        pendingBranchAlign = { kind: "branch_from", localId: userId, leafId: branchFrom };
+        branchRefreshPending = true;
+      }
 
-      startChatStream({ streamMsgId, body });
+      startChatStream({
+        streamMsgId,
+        body,
+        onHttpError:
+          branchFrom === null
+            ? undefined
+            : () => {
+                set({ messages: snapshot });
+                pendingBranchAlign = null;
+                branchRefreshPending = false;
+              },
+      });
     },
 
     regenerateLast: () => {
-      const { streaming, messagesLoading, messages, currentSessionId } = get();
-      if (streaming || messagesLoading || currentSessionId === null) return;
+      const { streaming, messagesLoading, messages, currentSessionId, previewLeafId } = get();
+      if (streaming || messagesLoading || currentSessionId === null || previewLeafId !== null) return;
       let index = messages.length - 1;
       while (index >= 0 && messages[index]?.role !== "assistant") index -= 1;
       if (index < 0) return;
+      // 新 user 消息由服务端重跑生成、与旧 user 成兄弟；当前视图保留的是那条 user 气泡
+      let userIndex = index - 1;
+      while (userIndex >= 0 && messages[userIndex]?.role !== "user") userIndex -= 1;
+      const alignUserId = userIndex >= 0 ? messages[userIndex].id : null;
       abortCurrentStream?.();
       abortCurrentStream = null;
       cancelProposalBatch();
@@ -1103,17 +1316,33 @@ export const useChatStore = create<ChatState>((set, get) => {
         proposals: [],
         streamTools: [],
       });
+      if (alignUserId !== null) {
+        pendingBranchAlign = { kind: "last", localId: alignUserId };
+        branchRefreshPending = true;
+      }
       startChatStream({
         streamMsgId,
         body: { message: "", session_id: currentSessionId, branch: "regenerate" },
-        onHttpError: () => set({ messages: snapshot }),
+        onHttpError: () => {
+          set({ messages: snapshot });
+          pendingBranchAlign = null;
+          branchRefreshPending = false;
+        },
       });
     },
 
     editLastUser: (text) => {
-      const { streaming, messagesLoading, messages, currentSessionId } = get();
+      const { streaming, messagesLoading, messages, currentSessionId, previewLeafId } = get();
       const trimmed = text.trim();
-      if (trimmed === "" || streaming || messagesLoading || currentSessionId === null) return;
+      if (
+        trimmed === "" ||
+        streaming ||
+        messagesLoading ||
+        currentSessionId === null ||
+        previewLeafId !== null
+      ) {
+        return;
+      }
       let index = messages.length - 1;
       while (index >= 0 && messages[index]?.role !== "user") index -= 1;
       if (index < 0) return;
@@ -1124,14 +1353,17 @@ export const useChatStore = create<ChatState>((set, get) => {
       cancelProposalBatch();
       const snapshot = messages;
       const streamMsgId = `local-${++clientMsgSeq}`;
+      const userId = `local-${++clientMsgSeq}`;
       currentStreamMsgId = streamMsgId;
       lastSentText = trimmed;
+      pendingBranchAlign = { kind: "last", localId: userId };
+      branchRefreshPending = true;
       const now = new Date().toISOString();
       set({
         // 截断该条 user 及其后的全部消息；服务端从最后一轮 user 消息之前重新开始，旧回答留档
         messages: [
           ...messages.slice(0, index),
-          { id: `local-${++clientMsgSeq}`, sessionId: currentSessionId, role: "user", content: trimmed, createdAt: now },
+          { id: userId, sessionId: currentSessionId, role: "user", content: trimmed, createdAt: now },
           { id: streamMsgId, sessionId: currentSessionId, role: "assistant", content: "", createdAt: now },
         ],
         streaming: true,
@@ -1144,7 +1376,11 @@ export const useChatStore = create<ChatState>((set, get) => {
       startChatStream({
         streamMsgId,
         body: { message: trimmed, session_id: currentSessionId, branch: "edit" },
-        onHttpError: () => set({ messages: snapshot }),
+        onHttpError: () => {
+          set({ messages: snapshot });
+          pendingBranchAlign = null;
+          branchRefreshPending = false;
+        },
       });
     },
 
@@ -1180,6 +1416,11 @@ export const useChatStore = create<ChatState>((set, get) => {
       currentStreamMsgId = null;
       cancelProposalBatch();
       set({ streaming: false, statusNote: "已停止生成", proposals: [], streamTools: [] });
+      // 本轮不会收到 agent_end（流已关）：分支动作的旁支刷新在客户端收尾
+      if (branchRefreshPending) {
+        branchRefreshPending = false;
+        void get().refreshBranches();
+      }
     },
 
     confirmProposal: async (proposalId) => {

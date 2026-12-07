@@ -12,6 +12,7 @@ import type {
   CloudStatus,
   CloudTestResult,
   CharacterMentionsRes,
+  ChatBranchPoint,
   ChatContextUsage,
   ChatSessionSummary,
   ChatUsage,
@@ -1309,19 +1310,37 @@ export function listSessions(): Promise<ChatSessionSummary[]> {
  */
 export type { ChatSessionMessage };
 
+/** 会话分支元数据（GET /messages 与 GET /branches 共形；见 docs/api/80-api-chat.md） */
+export interface ChatBranchesRes {
+  /** 本次投影的叶子（缺省 = 活动分支） */
+  leafId: string | null;
+  /** 会话文件当前活动叶子（预览时用于判断是否已回到活动分支） */
+  activeLeafId: string | null;
+  /** 本次投影路径上的分支点（旧 → 新；无旁支 = []） */
+  branchPoints: ChatBranchPoint[];
+}
+
 /** GET /api/v1/chat/sessions/:id/messages 响应（U5 恢复聊天记录用）
  * `usage` / `contextUsage` 镜像 shared（`chatMessagesResSchema`）：账目与会话累计口径同源；
- * `contextUsage` 只带窗口（`tokens`/`percent` 为 `null` = 占用未知，见 docs/api/80-api-chat.md） */
-export interface ChatSessionMessagesRes {
+ * `contextUsage` 只带窗口（`tokens`/`percent` 为 `null` = 占用未知，见 docs/api/80-api-chat.md）；
+ * `?leaf=` 预览旧分支时 `contextUsage` 省略（占用是活动上下文指标） */
+export interface ChatSessionMessagesRes extends ChatBranchesRes {
   sessionId: string;
   messages: ChatSessionMessage[];
   usage: ChatUsage;
   contextUsage?: ChatContextUsage;
 }
 
-/** 获取会话消息历史（按 created_at 升序；仅当前项目会话） */
-export function getSessionMessages(sessionId: string): Promise<ChatSessionMessagesRes> {
-  return apiFetch<ChatSessionMessagesRes>(`/chat/sessions/${sessionId}/messages`);
+/** 获取会话消息历史（缺省 = 活动分支；`leaf` = 只读预览该分支） */
+export function getSessionMessages(sessionId: string, leaf?: string): Promise<ChatSessionMessagesRes> {
+  const query = leaf === undefined ? "" : `?leaf=${encodeURIComponent(leaf)}`;
+  return apiFetch<ChatSessionMessagesRes>(`/chat/sessions/${encodeURIComponent(sessionId)}/messages${query}`);
+}
+
+/** 获取会话分支元数据（只读；`leaf` 可选，缺省 = 活动分支） */
+export function getSessionBranches(sessionId: string, leaf?: string): Promise<ChatBranchesRes> {
+  const query = leaf === undefined ? "" : `?leaf=${encodeURIComponent(leaf)}`;
+  return apiFetch<ChatBranchesRes>(`/chat/sessions/${encodeURIComponent(sessionId)}/branches${query}`);
 }
 
 /** GET /api/v1/chat/sessions/:id/messages/:messageId/thinking 响应 */
@@ -1375,6 +1394,8 @@ export interface SendChatMessageBody {
   context?: FocusContext;
   /** 编辑重发 / 重新生成（会话分支；契约 = docs/api/80-api-chat.md「POST /api/v1/chat」） */
   branch?: "edit" | "regenerate";
+  /** 从旧分支继续（会话分支；与 branch / 一次性 context 互斥） */
+  branch_from?: string;
 }
 
 // ============ 提案确认/拒绝（S8.2；契约 = docs/api/80-api-chat.md「提案确认」 + shared proposalConfirmResSchema/proposalRejectResSchema） ============
