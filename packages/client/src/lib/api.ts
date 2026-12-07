@@ -1026,6 +1026,8 @@ export interface ExportDownloadRes {
 /** 成功响应的 Content-Type 白名单（白名单式判定，**零误伤**：其余 2xx 一律不当下载产物） */
 const ARCHIVE_CONTENT_TYPE = /zip|octet-stream/i;
 const PLAIN_TEXT_CONTENT_TYPE = /^text\/plain\b/i;
+/** DOCX 独立白名单（不复用 ARCHIVE_CONTENT_TYPE：zip 分支不能把 docx 当备份包） */
+const DOCX_CONTENT_TYPE = /^application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document\b/i;
 
 /**
  * 下载类端点的响应分流主体（`exportProjectZip` / `exportNovelZip` / `exportNovelTxt` 共用）。
@@ -1104,6 +1106,18 @@ export function exportNovelEpubZip(): Promise<ExportDownloadRes> {
   return fetchDownload("/project/export-novel-epub", {
     accept: ARCHIVE_CONTENT_TYPE,
     filenameFallback: "book.epub",
+  });
+}
+
+/**
+ * 导出当前项目正文为 Word（「GET /project/export-novel-docx」：投稿稿排版，`{书名}.docx`）。
+ * 响应 MIME = `application/vnd.openxmlformats-officedocument.wordprocessingml.document`；
+ * **独立的 MIME 白名单**（不复用 zip / octet-stream，避免把备份包误认成 docx 或反过来）。
+ */
+export function exportNovelDocx(): Promise<ExportDownloadRes> {
+  return fetchDownload("/project/export-novel-docx", {
+    accept: DOCX_CONTENT_TYPE,
+    filenameFallback: "book.docx",
   });
 }
 

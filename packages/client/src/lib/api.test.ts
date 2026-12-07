@@ -18,6 +18,7 @@ import {
   deleteEntity,
   deleteOutlineNode,
   deleteProject,
+  exportNovelDocx,
   exportNovelTxt,
   exportNovelZip,
   exportProjectZip,
@@ -1176,6 +1177,42 @@ describe("exportNovelTxt（GET /project/export-novel-txt：text/plain 分流 + l
       { "Content-Type": "application/json" },
     );
     await expect(exportNovelTxt("preserve")).rejects.toMatchObject({ code: "KIND_MISMATCH" });
+  });
+});
+
+describe("exportNovelDocx（GET /project/export-novel-docx：独立 MIME 白名单）", () => {
+  const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+  it("docx MIME → blob + `{书名}.docx` 文件名；请求路径固定", async () => {
+    const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00]);
+    mockRawResponse(new Blob([bytes]), 200, {
+      "Content-Type": DOCX_MIME,
+      "Content-Disposition": `attachment; filename="book.docx"; filename*=UTF-8''${encodeURIComponent("血与火.docx")}`,
+    });
+    const res = await exportNovelDocx();
+    expect(res.filename).toBe("血与火.docx");
+    const downloaded = new Uint8Array(await res.blob.arrayBuffer());
+    expect(Array.from(downloaded.slice(0, 2))).toEqual([0x50, 0x4b]);
+    expect(globalThis.fetch).toHaveBeenCalledWith("/api/v1/project/export-novel-docx");
+  });
+
+  it("zip / 备份包 MIME 不被当作 docx（独立白名单，不复用 ARCHIVE_CONTENT_TYPE）", async () => {
+    mockRawResponse(new Blob(["not-docx"]), 200, { "Content-Type": "application/zip" });
+    await expect(exportNovelDocx()).rejects.toMatchObject({ code: CLIENT_NETWORK_ERROR });
+  });
+
+  it("无 Content-Disposition → 回退 book.docx；JSON 错误包裹透传", async () => {
+    mockRawResponse(new Blob(["docx"]), 200, { "Content-Type": DOCX_MIME });
+    await expect(exportNovelDocx().then((r) => r.filename)).resolves.toBe("book.docx");
+    mockRawResponse(
+      JSON.stringify({ success: false, error: { code: "VALIDATION_ERROR", message: "本书还没有章节" } }),
+      400,
+      { "Content-Type": "application/json" },
+    );
+    await expect(exportNovelDocx()).rejects.toMatchObject({
+      code: "VALIDATION_ERROR",
+      message: "本书还没有章节",
+    });
   });
 });
 

@@ -49,6 +49,7 @@ import { skeletonClass } from "@/lib/styles";
 import {
   ApiError,
   CLIENT_NETWORK_ERROR,
+  exportNovelDocx,
   exportNovelEpubZip,
   exportNovelTxt,
   exportNovelZip,
@@ -443,7 +444,9 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
             ? await exportNovelTxt(layout)
             : kind === "epub"
               ? await exportNovelEpubZip()
-              : await exportProjectZip();
+              : kind === "docx"
+                ? await exportNovelDocx()
+                : await exportProjectZip();
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
