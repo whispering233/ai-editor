@@ -7,6 +7,7 @@
 
 import type { DeductionTreeLike } from "./deduction.js";
 import { sanitizeDocumentFileName } from "./file-name.js";
+import { escapeXml, toW3cDateStamp } from "./xml.js";
 import type {
   OutlineChapterNumber,
   OutlineVolumeNumber,
@@ -40,28 +41,12 @@ export const EPUB_MEDIA_TYPE = "application/epub+zip";
 
 /** EPUB 3 的修改时间：`CCYY-MM-DDThh:mm:ssZ`（秒级 UTC，无毫秒）；坏值回落 epoch，不抛错 */
 export function epubModifiedStamp(value: string): string {
-  const date = new Date(value);
-  const iso = Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString();
-  return iso.replace(/\.\d{3}Z$/, "Z");
+  return toW3cDateStamp(value);
 }
 
 /** 下载文件名：`{sanitize(书名)}.epub` */
 export function novelEpubFileName(bookName: string): string {
   return `${sanitizeDocumentFileName(bookName)}.epub`;
-}
-
-/** XML 1.0 非法控制字符（转义救不了，必须先剔除） */
-const XML_ILLEGAL_CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g;
-
-/** XML 文本 / 属性转义（先剔除非法控制字符，再做实体替换） */
-export function escapeXml(value: string): string {
-  return value
-    .replace(XML_ILLEGAL_CONTROL, "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&apos;");
 }
 
 /** 标题行：`label` + trim 后的名字；名字为空 → 只留 label（与 markdown 导出同口径） */

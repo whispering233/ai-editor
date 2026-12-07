@@ -6,12 +6,12 @@ import {
   buildChapterXhtml,
   buildEpubEntries,
   epubModifiedStamp,
-  escapeXml,
   novelEpubFileName,
   EPUB_BOOK_CSS,
   EPUB_MEDIA_TYPE,
 } from "./epub-export.js";
 import { numberVisibleOutline } from "./outline-numbering.js";
+import { escapeXml } from "./xml.js";
 
 const OUTLINE: DeductionTreeLike = {
   children: [

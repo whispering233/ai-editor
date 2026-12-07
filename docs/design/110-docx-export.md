@@ -48,7 +48,7 @@
 
 ## 4. 正文
 
-- **块序列：数据形状复用 TXT，遍历源不走 TXT 路由**：`NovelTxtBlock`（`volume` = 卷标签；`chapter` = 章标签 + 正文）由服务端按**大纲树先序**组装（同 EPUB `buildNavXhtml`；`numbering.volumes` 含空卷），**不复用** `/project/export-novel-txt` 的块循环（那个循环跳过无可见章的卷，与本节「空卷只有卷标题」不一致）。卷 / 章编号 = `numberVisibleOutline`，章序 = `orderVisibleChapters`；docx 不重算编号。
+- **块序列：数据形状复用 TXT，遍历源不走 TXT 路由**：`NovelTxtBlock`（`volume` = 卷标签；`chapter` = 章标签 + 正文 + 可选 `firstOfVolume`）由服务端按**大纲树先序**组装（同 EPUB `buildNavXhtml`；`numbering.volumes` 含空卷），**不复用** `/project/export-novel-txt` 的块循环（那个循环跳过无可见章的卷，与本节「空卷只有卷标题」不一致）。卷 / 章编号 = `numberVisibleOutline`，章序 = `orderVisibleChapters`；docx 不重算编号。`firstOfVolume` 由服务端按卷归属标记（卷内第一章 = `true`；直挂 root 的章不标记）——块序列本身无法区分「卷的第一章」与「空卷后的直挂章」，分页判定依赖它。
 - **卷标题**：一个 `Heading1` 段落，文本 = 卷标签（trim 后空名 → 只留 `第N卷`）。每个可见卷都输出（空卷只有标题）。
 - **章标题**：一个 `Heading2` 段落，文本 = 章标签（空名 → 只留 `第M章`）；有正文时紧跟正文段落。
 - **正文**：按 `\r\n|\r|\n` 切行，`trim()` 后为空的行丢弃，其余一行一个普通段落（`BodyText`）；行首尾空白归一（见 §1）。空章只有标题。

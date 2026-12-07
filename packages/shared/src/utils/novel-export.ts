@@ -128,7 +128,7 @@ export function novelExportZipFileName(bookName: string): string {
  */
 export type NovelTxtBlock =
   | { kind: "volume"; label: string }
-  | { kind: "chapter"; label: string; text: string };
+  | { kind: "chapter"; label: string; text: string; /** docx 分页提示：该章是所属卷的第一章（TXT 忽略） */ firstOfVolume?: boolean };
 
 /** 代码围栏起始行（围栏内行原样保留、不缩进） */
 const FENCE_LINE = /^\s*(```|~~~)/;
