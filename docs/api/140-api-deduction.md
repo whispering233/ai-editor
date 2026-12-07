@@ -225,6 +225,6 @@ type DeductionAnchor =
 ## 请求 / 响应 schema 说明
 
 - 所有 `params` 字段由 shared 的 zod schema 校验；缺省键 = 不约束（不是空值语义）。
-- **本轮新增错误码**（须同步 `error-code.md`）：`DEDUCTION_SESSION_NOT_FOUND`（404）、`DEDUCTION_DRAFT_NOT_FOUND`（404）、`DEDUCTION_ANCHOR_BROKEN`（400）、`DEDUCTION_DRAFT_PROMOTED`（400，已提升的 draft 禁止编辑）。
+- **剧情推演新增错误码（2026-11）**（须同步 `error-code.md`）：`DEDUCTION_SESSION_NOT_FOUND`（404）、`DEDUCTION_DRAFT_NOT_FOUND`（404）、`DEDUCTION_ANCHOR_BROKEN`（400）、`DEDUCTION_DRAFT_PROMOTED`（400，已提升的 draft 禁止编辑）。
 - 章骨架的 `tags` 与大纲节点同 schema（`nodeTagsSchema`：trim / 单值长度 / 条数上限），服务端归一后落库。
 - 文本上限常量全部在 shared：`MAX_DEDUCTION_NAME_CHARS` / `MAX_DEDUCTION_LABEL_CHARS` / `MAX_DEDUCTION_FORBIDDEN_CHARS` / `MAX_DEDUCTION_PREMISE_CHARS` / `DEDUCTION_CANDIDATES_PER_ROUND` / `DEDUCTION_CHAPTER_COUNT_MIN` / `DEDUCTION_CHAPTER_COUNT_MAX` / `DEDUCTION_OPENING_CHAPTER_COUNT`（空卷首轮默认章数，客户端默认值）；注入段与列宽的上限不在本模块：`DEDUCTION_NEARBY_CHAPTERS_MAX`（邻近骨架列章数）与 `DEDUCTION_COLUMN_MIN_WIDTH`（三列对照列宽下限）；**候选章摘要不另设常量**，复用大纲节点的 `MAX_NODE_SUMMARY_CHARS`（同值同概念：提升后它就是节点的 `summary`）。散文与注释只引用常量名，不复述数字。

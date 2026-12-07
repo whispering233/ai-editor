@@ -71,7 +71,7 @@
 - **清洗判据只落在整词上**：自定义保留词 → 自定义停用词 → 实体豁免 → 内置保留词白名单（`了解 / 目的 / 的确 / 着火 / 过道 / 地牢 / 得手 / 白发 / 门把手 / 似的 / 行李`）→ 单字丢弃 → 停用词整词命中 → 首尾功能字（`的了着过地得`）→ 全功能字 / 数词（顺序与判定唯一实现在 `packages/server/src/analysis/tokenize.ts`）；**禁止字符级替换**（会毁掉「了解 / 着火 / 过道」）。停用词表 = 百度表（只留 CJK）+ 自建三表，合并处单源，provenance 在 `docs/research/10-novel-analysis.md` §3.4。
 - **关键词 = 覆盖率排序**（`chapters / 章数` 主序、次数次序、实体豁免门槛），**不得**改用章级 IDF 算全书主题词（语义相反：主角 `df = 章数` 会归零）；章级特征词属后续版本。
 - **词云 = `d3-cloud@2.0.1` 精确 pin + 自绘 SVG**（布局算法而非图表库，唯一例外登记在 `DESIGN.md` `text-analysis-page`；只进 `packages/client`）；精灵图与渲染必须共用 `WORD_CLOUD_FONT_FAMILY`（不一致会压字）；只用 `overflow(false)` + 「已展示 K / 共 N 词」披露，不做横向滚动。
-- **排序键平台无关**：词表与主题榜同分一律码元比较（`a < b ? -1 : a > b ? 1 : 0`），禁 `localeCompare`（Windows 与 CI 的 ICU 不同）；作品体检的聚合层与分析器不得复用列表 200 上限（按实体全量遍历；`analyze_consistency` 仍按单实体），规则与 severity 单源 = `packages/tools/src/analysis/*`。
+- **排序键平台无关**：词表与主题榜同分一律码元比较（`a < b ? -1 : a > b ? 1 : 0`），禁 `localeCompare`（Windows 与 CI 的 ICU 不同）；作品体检的聚合层与分析器不得复用列表 200 上限（按实体全量遍历；`analyze_consistency` 仍按单实体），规则与 severity 单源 = `packages/tools/src/analysis/*`；`#/health` 只读页 + `GET /diagnostics/health`（取数 / 上限 / 计数只在 `server/src/diagnostics/health.ts`），`--warning-text` 的唯一消费者（token 见 `DESIGN.md`）。
 
 ### 剧情推演（沙盘）
 
