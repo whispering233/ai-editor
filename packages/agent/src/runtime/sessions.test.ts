@@ -231,6 +231,7 @@ describe("buildBranchPoints / readProjectSessionBranch", () => {
             leafId: fixture.oldAssistantId,
             questionPreview: "旧问题",
             answerPreview: "旧回答",
+            continuable: true,
             createdAt: expect.any(String),
           },
         ],
@@ -257,6 +258,7 @@ describe("buildBranchPoints / readProjectSessionBranch", () => {
             leafId: fixture.newAssistantId,
             questionPreview: "新问题",
             answerPreview: "新回答",
+            continuable: true,
             createdAt: expect.any(String),
           },
         ],
@@ -282,5 +284,32 @@ describe("buildBranchPoints / readProjectSessionBranch", () => {
 
     const toolId = manager.appendMessage(toolResult("{}"));
     expect(() => assertBranchContinuable(manager.getEntries(), toolId)).toThrow(BranchTargetMissingError);
+  });
+
+  it("工具结果末端的旁支：continuable=false，预览仍可读", async () => {
+    const root = mkdtempSync(join(tmpdir(), "ai-editor-session-tool-tip-"));
+    roots.push(root);
+    const sessionsDir = join(root, "sessions");
+    mkdirSync(sessionsDir, { recursive: true });
+    const manager = SessionManager.create(root, sessionsDir);
+    manager.appendMessage(userMessage("旧问题"));
+    manager.appendMessage(assistantToolCall("get_outline"));
+    manager.appendMessage(toolResult("{}"));
+    manager.resetLeaf();
+    manager.appendMessage(userMessage("新问题"));
+    const newAssistantId = manager.appendMessage(assistantText("新回答"));
+
+    const points = buildBranchPoints(manager.getEntries(), newAssistantId);
+    expect(points).toHaveLength(1);
+    const alternative = points[0]!.alternatives[0]!;
+    expect(alternative).toMatchObject({ questionPreview: "旧问题", continuable: false });
+
+    const preview = await readProjectSessionBranch(root, manager.getSessionId(), alternative.leafId);
+    expect(preview).not.toBeNull();
+    expect(projectSessionMessages(preview!.branchEntries).map((message) => message.content)).toEqual([
+      "旧问题",
+      "",
+      "{}",
+    ]);
   });
 });

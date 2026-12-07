@@ -239,6 +239,16 @@ export function assertBranchContinuable(entries: readonly SessionEntry[], leafId
   if (pending.size > 0) throw new BranchTargetMissingError("分支末端有未完成的工具调用，不能从这里继续");
 }
 
+/** 能否从该 leaf 继续：直接复用 `assertBranchContinuable` 的判定（不另写一份） */
+function isBranchContinuable(entries: readonly SessionEntry[], leafId: string): boolean {
+  try {
+    assertBranchContinuable(entries, leafId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 计算某条路径上的分支点：只按 user 消息聚合其它提问版本（旧 → 新） */
 export function buildBranchPoints(entries: readonly SessionEntry[], leafId: string): ChatBranchPoint[] {
   const { byId, children } = buildTreeMaps(entries);
@@ -257,6 +267,7 @@ export function buildBranchPoints(entries: readonly SessionEntry[], leafId: stri
         leafId: tip.id,
         questionPreview: previewText(entryWireMessage(sibling)?.content ?? ""),
         answerPreview: previewText(lastAssistantText(pathToRoot(byId, tip.id))),
+        continuable: isBranchContinuable(entries, tip.id),
         createdAt: sibling.timestamp,
       };
     });

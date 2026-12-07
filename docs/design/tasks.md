@@ -4,23 +4,11 @@
 
 ## 当前
 
-### T03 旁支 continuable
-
-- **目标**：末端是 toolResult 的旁支不再显示「可继续」；预览保持可用。
-- **改动范围**：`packages/shared/src/types/api.ts`、`packages/agent/src/runtime/sessions.ts`、`packages/server/src/routes/chat.ts`、`packages/client/src/components/chat/ChatPanel.tsx`、对应测试；不改会话文件。
-- **依赖**：无
-- **验收**：
-  1. `buildBranchPoints` 为每条 alternative 输出 `continuable`（判据与 `assertBranchContinuable` 同源）；toolResult 末端的 leaf 仍可预览、但 `continuable=false`。
-  2. `/messages` 与 `/branches` 响应含该字段，shared schema 同步；服务端 400 兜底不变。
-  3. 客户端 SSR：`continuable=false` 时「从这条分支继续」disabled + title，预览入口仍可用。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/30-agent-loop.md` §6、`docs/api/80-api-chat.md`。
-
 ### T04 停止按钮可访问名
 
 - **目标**：流式态的停止按钮有可访问名。
 - **改动范围**：`packages/client/src/components/chat/ChatPanel.tsx`、对应 SSR 测试；`docs/ui/DESIGN.md` 已写。
-- **依赖**：T03（同文件串行）
+- **依赖**：无
 - **验收**：
   1. `Sender` 的 `suffix` 在流式时渲染 `components.LoadingButton` 并带 `aria-label` / `title`「停止生成」，非流式回 `ori`；不自绘停止按钮。
   2. SSR 断言可访问名存在；`pnpm --filter @whispering233/ai-editor-client test` 绿。
@@ -102,7 +90,7 @@
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T03–T10
+- **依赖**：T04–T10
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。

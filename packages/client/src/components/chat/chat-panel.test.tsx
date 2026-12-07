@@ -1505,6 +1505,7 @@ describe("分支浏览 UI（chat-message-actions）", () => {
         leafId: "a-old",
         questionPreview: "旧提问",
         answerPreview: "旧回答",
+        continuable: true,
         createdAt: "2026-08-01T10:00:00Z",
       },
     ],
@@ -1544,6 +1545,7 @@ describe("分支浏览 UI（chat-message-actions）", () => {
     const out = html(
       <BranchPreviewBannerView
         continuing={false}
+        continuable
         busy={false}
         onClose={() => {}}
         onContinue={() => {}}
@@ -1552,6 +1554,20 @@ describe("分支浏览 UI（chat-message-actions）", () => {
     expect(out).toContain("正在查看旧分支 · 不会改变当前对话");
     expect(out).toContain("回到当前对话");
     expect(out).toContain("从这条分支继续");
+  });
+
+  it("末端不可继续 → 「从这条分支继续」disabled 且 title 说明原因", () => {
+    const out = html(
+      <BranchPreviewBannerView
+        continuing={false}
+        continuable={false}
+        busy={false}
+        onClose={() => {}}
+        onContinue={() => {}}
+      />,
+    );
+    expect(out).toContain("disabled");
+    expect(out).toContain('title="该分支末端是工具结果或未完成的工具调用，不能继续"');
   });
 
   it("继续 chip：可关闭且文案明确", () => {

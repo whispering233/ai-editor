@@ -413,6 +413,7 @@ describe("分支浏览 / 从旧分支继续（2026-12）", () => {
         leafId,
         questionPreview: "新问题",
         answerPreview: "新回答",
+        continuable: true,
         createdAt: "2026-08-01T10:00:00Z",
       },
     ],
@@ -448,7 +449,11 @@ describe("分支浏览 / 从旧分支继续（2026-12）", () => {
       activeLeafId: "a-new",
       branchPoints: [branchPoint("u-new", "a-old")],
     });
-    await useChatStore.getState().loadMessages("sess-1", "a-old");
+    useChatStore.setState({ currentSessionId: "sess-1" });
+    useChatStore.getState().openBranchPreview("a-old", true);
+    await vi.waitFor(() => expect(useChatStore.getState().messagesLoading).toBe(false));
+    expect(useChatStore.getState().previewLeafId).toBe("a-old");
+    expect(useChatStore.getState().previewContinuable).toBe(true);
     useChatStore.getState().continueFromPreview();
     expect(useChatStore.getState().continuingFromLeafId).toBe("a-old");
 
@@ -533,7 +538,9 @@ describe("分支浏览 / 从旧分支继续（2026-12）", () => {
       activeLeafId: "a-old",
       branchPoints: [],
     });
-    await useChatStore.getState().loadMessages("sess-1", "u-last");
+    useChatStore.setState({ currentSessionId: "sess-1" });
+    useChatStore.getState().openBranchPreview("u-last", true);
+    await vi.waitFor(() => expect(useChatStore.getState().messagesLoading).toBe(false));
     useChatStore.getState().continueFromPreview();
     useChatStore.getState().sendMessage("继续问");
     const localUserId = useChatStore.getState().messages.at(-2)?.id;

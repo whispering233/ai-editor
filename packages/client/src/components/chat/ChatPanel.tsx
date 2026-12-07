@@ -970,7 +970,7 @@ export function BranchAlternatives({
   onSelect,
 }: {
   alternatives: ChatBranchPoint["alternatives"];
-  onSelect: (leafId: string) => void;
+  onSelect: (leafId: string, continuable: boolean) => void;
 }) {
   return (
     <div className="flex max-h-64 w-64 flex-col overflow-y-auto">
@@ -980,7 +980,7 @@ export function BranchAlternatives({
           type="button"
           className="flex flex-col gap-0.5 rounded px-2 py-1.5 text-left hover:bg-primary/10"
           aria-label={`预览旁支：${alternative.questionPreview || "空提问"}`}
-          onClick={() => onSelect(alternative.leafId)}
+          onClick={() => onSelect(alternative.leafId, alternative.continuable)}
         >
           <span className="truncate text-sm text-foreground">
             {alternative.questionPreview || "（空提问）"}
@@ -1034,8 +1034,8 @@ export function MessageItem({
   branchPoint?: ChatBranchPoint;
   /** 生成中 / 历史加载中：旁支入口置灰（预览会替换消息列表，不能与流式补丁并发） */
   branchDisabled?: boolean;
-  /** 选中一条旁支 → 只读预览（store.openBranchPreview） */
-  onPreviewBranch?: (leafId: string) => void;
+  /** 选中一条旁支 → 只读预览（store.openBranchPreview）；`continuable` 来自服务端判定，决定提示条「继续」是否可用 */
+  onPreviewBranch?: (leafId: string, continuable: boolean) => void;
 }) {
   const { token } = theme.useToken();
   // 工具行展开态：每条调用一个 key（收进 ThoughtChain 的 items 后，展开态只能由本组件持有）
@@ -1092,7 +1092,7 @@ export function MessageItem({
                 content={
                   <BranchAlternatives
                     alternatives={branchPoint.alternatives}
-                    onSelect={(leafId) => onPreviewBranch?.(leafId)}
+                    onSelect={(leafId, continuable) => onPreviewBranch?.(leafId, continuable)}
                   />
                 }
               >
@@ -1509,11 +1509,14 @@ function FocusBar() {
 /** 预览提示条（纯展示，导出供 SSR 走查）：只读预览不改变活动分支；继续 = 保留投影并解锁 composer */
 export function BranchPreviewBannerView({
   continuing,
+  continuable,
   busy,
   onClose,
   onContinue,
 }: {
   continuing: boolean;
+  /** 该分支末端能否继续（toolResult / 未完成 toolCall → false；预览仍可看） */
+  continuable: boolean;
   busy: boolean;
   onClose: () => void;
   onContinue: () => void;
@@ -1526,7 +1529,13 @@ export function BranchPreviewBannerView({
       <Button color="default" variant="text" size="small" disabled={busy} onClick={onClose}>
         回到当前对话
       </Button>
-      <Button type="primary" size="small" disabled={busy || continuing} onClick={onContinue}>
+      <Button
+        type="primary"
+        size="small"
+        disabled={busy || continuing || !continuable}
+        title={continuable ? undefined : "该分支末端是工具结果或未完成的工具调用，不能继续"}
+        onClick={onContinue}
+      >
         从这条分支继续
       </Button>
     </div>
@@ -1536,6 +1545,7 @@ export function BranchPreviewBannerView({
 /** 分支预览提示条（store 连接层）：预览态才渲染；「回到当前对话」重拉活动分支 */
 function BranchPreviewBanner() {
   const previewLeafId = useChatStore((s) => s.previewLeafId);
+  const previewContinuable = useChatStore((s) => s.previewContinuable);
   const continuingFromLeafId = useChatStore((s) => s.continuingFromLeafId);
   const streaming = useChatStore((s) => s.streaming);
   const messagesLoading = useChatStore((s) => s.messagesLoading);
@@ -1545,6 +1555,7 @@ function BranchPreviewBanner() {
   return (
     <BranchPreviewBannerView
       continuing={continuingFromLeafId !== null}
+      continuable={previewContinuable}
       busy={streaming || messagesLoading}
       onClose={closeBranchPreview}
       onContinue={continueFromPreview}

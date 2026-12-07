@@ -1331,6 +1331,9 @@ export const chatBranchAlternativeSchema = z.object({
   leafId: z.string(), // 该旁支末端条目 id（预览 / 继续的目标）
   questionPreview: z.string(), // 该旁支 user 提问首行（截断）
   answerPreview: z.string(), // 该旁支最后一个可见回答预览（截断；未回答 → 空串）
+  // 能否从该旁支继续（判据与 assertBranchContinuable 同源）：toolResult 末端 / 悬空 toolCall → false；
+  // 预览仍允许，只是「从这条分支继续」禁用
+  continuable: z.boolean(),
   createdAt: z.string(), // 该旁支 user 消息的 ISO 时间
 });
 export type ChatBranchAlternative = z.infer<typeof chatBranchAlternativeSchema>;

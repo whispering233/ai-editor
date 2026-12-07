@@ -708,6 +708,7 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
             leafId: fixture.oldAssistantId,
             questionPreview: "旧问题",
             answerPreview: "旧回答",
+            continuable: true,
             createdAt: expect.any(String),
           },
         ],
@@ -788,6 +789,7 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     expect(alternative.leafId).not.toBe(fixture.oldAssistantId);
     expect(alternative.questionPreview).toBe("新问题");
     expect(alternative.answerPreview).toBe("新回答");
+    expect(alternative.continuable).toBe(true);
     expect(alternative.createdAt).toEqual(expect.any(String));
     const alternativePreview = await app.request(
       `/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=${alternative.leafId}`,

@@ -282,10 +282,12 @@ interface ChatState {
   branchPoints: ChatBranchPoint[];
  /** 正在预览的分支叶子（null = 活动分支） */
   previewLeafId: string | null;
+ /** 当前预览叶子的旁支是否可继续（来自 `alternatives[].continuable`；预览入口唯一，直接沿用服务端判定） */
+  previewContinuable: boolean;
  /** 已选「从这条分支继续」的目标叶子（非 null = composer 解锁，发送时带 branch_from） */
   continuingFromLeafId: string | null;
  /** 只读预览一条旁支（GET messages?leaf=；替换主消息区，不改活动 leaf） */
-  openBranchPreview: (leafId: string) => void;
+  openBranchPreview: (leafId: string, continuable: boolean) => void;
  /** 回到当前对话（重拉活动分支） */
   closeBranchPreview: () => void;
  /** 从当前预览分支继续：保留投影、解锁 composer；发送成功（session / agent_start）后清除 */
@@ -674,6 +676,7 @@ export const useChatStore = create<ChatState>((set, get) => {
               set({
                 currentSessionId: sid,
                 previewLeafId: null,
+                previewContinuable: false,
                 continuingFromLeafId: null,
               });
             }
@@ -945,6 +948,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     activeLeafId: null,
     branchPoints: [],
     previewLeafId: null,
+    previewContinuable: false,
     continuingFromLeafId: null,
 
     loadSessions: async () => {
@@ -990,6 +994,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         activeLeafId: null,
         branchPoints: [],
         previewLeafId: null,
+        previewContinuable: false,
         continuingFromLeafId: null,
         streaming: false,
         streamError: null,
@@ -1034,6 +1039,7 @@ export const useChatStore = create<ChatState>((set, get) => {
         activeLeafId: null,
         branchPoints: [],
         previewLeafId: null,
+        previewContinuable: false,
         continuingFromLeafId: null,
         streaming: false,
         streamError: null,
@@ -1115,6 +1121,7 @@ export const useChatStore = create<ChatState>((set, get) => {
           activeLeafId,
           branchPoints,
           previewLeafId,
+          previewContinuable: leaf === undefined ? false : get().previewContinuable,
           continuingFromLeafId: null,
         });
       } catch (err) {
@@ -1134,6 +1141,7 @@ export const useChatStore = create<ChatState>((set, get) => {
           leafId: null,
           activeLeafId: null,
           previewLeafId: null,
+          previewContinuable: false,
           continuingFromLeafId: null,
         }); // 加载失败静默 → 空态引导语（账目/分支一并清）
       } finally {
@@ -1141,21 +1149,23 @@ export const useChatStore = create<ChatState>((set, get) => {
       }
     },
 
-    openBranchPreview: (leafId) => {
+    openBranchPreview: (leafId, continuable) => {
       const sessionId = get().currentSessionId;
       if (sessionId === null || get().streaming || get().messagesLoading) return;
+      set({ previewContinuable: continuable });
       void get().loadMessages(sessionId, leafId);
     },
 
     closeBranchPreview: () => {
       const sessionId = get().currentSessionId;
       if (sessionId === null || get().previewLeafId === null) return;
+      set({ previewContinuable: false });
       void get().loadMessages(sessionId);
     },
 
     continueFromPreview: () => {
       const previewLeafId = get().previewLeafId;
-      if (previewLeafId === null || get().streaming || get().messagesLoading) return;
+      if (previewLeafId === null || get().streaming || get().messagesLoading || !get().previewContinuable) return;
       set({ continuingFromLeafId: previewLeafId });
     },
 
