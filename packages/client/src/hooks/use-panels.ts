@@ -11,6 +11,7 @@
 // - 纯函数（clampPanelLayout 系列）从 hook 抽出供测试；hook 本体依赖 window，node 环境不渲染
 import { useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "./use-media-query";
+import { readRailStorage, writeRailStorage } from "./use-persisted-rail";
 
 /** 左栏宽度下限（Sidebar 内容紧凑布局 + truncate，160px 可用；仅约束拖拽与持久化值） */
 export const SIDEBAR_MIN_WIDTH = 160;
@@ -110,35 +111,6 @@ export function parsePanelLayout(raw: string | null, viewport: number): PanelLay
   };
 }
 
-/** 序列化持久化 JSON（扁平形状，见文件头说明） */
-function serializeLayout(layout: PanelLayout): string {
-  return JSON.stringify({
-    sidebarWidth: layout.sidebarWidth,
-    chatWidth: layout.chatWidth,
-    collapsedSidebar: layout.collapsedSidebar,
-    collapsedChat: layout.collapsedChat,
-  });
-}
-
-/** 安全读取 localStorage（隐私模式 / SSR 等异常 → null 回退默认） */
-function readStorage(): string | null {
-  if (typeof window === "undefined") return null; // SSR / node 环境防御（同 getViewport）
-  try {
-    return window.localStorage.getItem(PANELS_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-/** 写入 localStorage（配额 / 隐私模式失败静默——偏好丢失不影响功能） */
-function writeStorage(json: string): void {
-  try {
-    window.localStorage.setItem(PANELS_STORAGE_KEY, json);
-  } catch {
- // 忽略：纯展示层偏好，写失败不影响功能
-  }
-}
-
 /** 安全读取视口宽度（SSR / 测试 window stub 无 innerWidth 时回退默认，防 NaN 污染状态） */
 function getViewport(): number {
   if (typeof window === "undefined") return FALLBACK_VIEWPORT;
@@ -153,7 +125,7 @@ function getViewport(): number {
  */
 export function usePanels() {
   const [layout, setLayout] = useState<PanelLayout>(() =>
-    parsePanelLayout(readStorage(), getViewport()),
+    parsePanelLayout(readRailStorage(PANELS_STORAGE_KEY), getViewport()),
   );
   const [dragSide, setDragSide] = useState<SideKey | null>(null);
   const isDesktop = useMediaQuery("(min-width: 1024px)");
@@ -219,7 +191,7 @@ export function usePanels() {
         ...prev,
         ...(drag.side === "sidebar" ? { sidebarWidth: next } : { chatWidth: next }),
       };
-      writeStorage(serializeLayout(nextLayout));
+      writeRailStorage(PANELS_STORAGE_KEY, nextLayout);
       return nextLayout;
     });
   }
@@ -231,7 +203,7 @@ export function usePanels() {
         side === "sidebar"
           ? { ...prev, collapsedSidebar: !prev.collapsedSidebar }
           : { ...prev, collapsedChat: !prev.collapsedChat };
-      writeStorage(serializeLayout(next));
+      writeRailStorage(PANELS_STORAGE_KEY, next);
       return next;
     });
   }

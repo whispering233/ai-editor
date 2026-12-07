@@ -9,7 +9,8 @@
 //
 // 与 `use-outline-rail` 的差别：本页右侧工作台不折叠（K8 页头没有右侧详情开关）⇒ 只有一档收起，
 // 持久化形状是 `{ width, collapsed }` 两字段（不做 `detailCollapsed`）。
-import { useEffect, useRef, useState } from "react";
+// 拖拽机 / 存储读写 / 跨断点清理 = `use-persisted-rail`（本文件只声明本页的形状与区间）。
+import { usePersistedRail } from "./use-persisted-rail";
 import { clampPanelWidth } from "./use-panels";
 
 /** localStorage key（唯一 key，勿手抄字面量） */
@@ -60,105 +61,30 @@ export function parseDeductionRailLayout(raw: string | null): DeductionRailLayou
   };
 }
 
-/** 安全读取 localStorage（隐私模式 / SSR 等异常 → null 回退默认） */
-function readStorage(): string | null {
-  if (typeof window === "undefined") return null; // SSR / node 环境防御（同 use-outline-rail）
-  try {
-    return window.localStorage.getItem(DEDUCTION_RAIL_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-/** 写入 localStorage（配额 / 隐私模式失败静默——偏好丢失不影响功能） */
-function writeStorage(layout: DeductionRailLayout): void {
-  try {
-    window.localStorage.setItem(DEDUCTION_RAIL_STORAGE_KEY, JSON.stringify(layout));
-  } catch {
-    // 忽略：纯展示层偏好，写失败不影响功能
-  }
-}
-
 /**
  * rail 状态 hook：宽度（CSS 默认值或像素）+ 收起态，localStorage 持久化。
- * 拖拽采用「起始快照 + 增量」模型：startResize 记录起点与起始宽（默认宽度要量一次 DOM），
- * moveResize 每帧只更新内存态，endResize 用 dragRef 的 lastX 算最终宽度并一次写入存储。
- * desktop 仅用于跨断点兜底：拖拽中视口缩到 <1024px 时手柄卸载、pointerup 不再到达它。
+ * 默认宽度是 CSS 表达式 ⇒ 拖拽起点要量一次 DOM（`railRef`）。
  */
 export function useDeductionRail(desktop: boolean) {
-  const [layout, setLayout] = useState<DeductionRailLayout>(() =>
-    parseDeductionRailLayout(readStorage()),
-  );
-  const [resizing, setResizing] = useState(false);
-  /** rail 元素（默认宽度是 CSS 值，拖拽起点要读它的实际像素宽） */
-  const railRef = useRef<HTMLElement | null>(null);
-  // 拖拽起点快照（pointerdown 记录；move/up 期间由手柄持续回调，移出窗口也不丢事件）
-  const dragRef = useRef<{ startX: number; startWidth: number; lastX: number } | null>(null);
-
-  // 跨断点清理（同 use-outline-rail）：拖拽中视口缩到 <1024px ⇒ 手柄卸载、pointerup 不再到达手柄；
-  // 兜底清拖拽态，避免根容器 select-none 永久生效。
-  useEffect(() => {
-    if (!desktop && dragRef.current !== null) {
-      dragRef.current = null;
-      setResizing(false);
-    }
-  }, [desktop]);
-
-  /** 拖拽宽度计算：起点 + 增量（手柄 = rail 右边界，右拖变宽），静态 [min, max] 收敛 */
-  function dragWidth(drag: NonNullable<typeof dragRef.current>): number {
-    return clampPanelWidth(
-      drag.startWidth + (drag.lastX - drag.startX),
-      DEDUCTION_RAIL_MIN_WIDTH,
-      DEDUCTION_RAIL_MAX_WIDTH,
-    );
-  }
-
-  /** 开始拖拽（手柄 pointerdown）：量出当前渲染宽作起点，标记拖拽中（页面据此禁文本选择） */
-  function startResize(clientX: number) {
-    const startWidth = railRef.current?.getBoundingClientRect().width ?? DEDUCTION_RAIL_MIN_WIDTH;
-    dragRef.current = { startX: clientX, startWidth, lastX: clientX };
-    setResizing(true);
-  }
-
-  /** 拖拽中（手柄 pointermove）：增量更新内存态，不写 localStorage */
-  function moveResize(clientX: number) {
-    const drag = dragRef.current;
-    if (!drag) return;
-    drag.lastX = clientX;
-    const width = dragWidth(drag);
-    setLayout((prev) => ({ ...prev, width }));
-  }
-
-  /** 拖拽结束（手柄 pointerup / pointercancel）：取最新宽度一次写入存储，清拖拽态 */
-  function endResize() {
-    const drag = dragRef.current;
-    if (!drag) return;
-    const width = dragWidth(drag);
-    dragRef.current = null;
-    setResizing(false);
-    setLayout((prev) => {
-      const next = { ...prev, width };
-      writeStorage(next);
-      return next;
-    });
-  }
-
-  /** 切换收起态（收起 = 0px、整栏不渲染；宽度保留，展开恢复原宽）；立即持久化 */
-  function toggleCollapse() {
-    setLayout((prev) => {
-      const next = { ...prev, collapsed: !prev.collapsed };
-      writeStorage(next);
-      return next;
-    });
-  }
+  const rail = usePersistedRail<DeductionRailLayout>({
+    storageKey: DEDUCTION_RAIL_STORAGE_KEY,
+    parse: parseDeductionRailLayout,
+    desktop,
+    min: DEDUCTION_RAIL_MIN_WIDTH,
+    max: DEDUCTION_RAIL_MAX_WIDTH,
+    startWidth: (_layout, el) =>
+      el?.getBoundingClientRect().width ?? DEDUCTION_RAIL_MIN_WIDTH,
+    withWidth: (layout, width) => ({ ...layout, width }),
+  });
 
   return {
-    layout,
-    resizing,
-    railRef,
-    startResize,
-    moveResize,
-    endResize,
-    toggleCollapse,
+    layout: rail.layout,
+    resizing: rail.resizing,
+    railRef: rail.railRef,
+    startResize: rail.startResize,
+    moveResize: rail.moveResize,
+    endResize: rail.endResize,
+    /** 切换收起态（收起 = 0px、整栏不渲染；宽度保留，展开恢复原宽）；立即持久化 */
+    toggleCollapse: () => rail.commit((prev) => ({ ...prev, collapsed: !prev.collapsed })),
   };
 }
