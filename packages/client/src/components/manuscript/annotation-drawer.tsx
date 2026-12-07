@@ -35,12 +35,15 @@ export function AnnotationList({
   onSelect,
   onStatusChange,
   busyId,
+  selectedId,
 }: {
   rows: AnnotationRow[];
   onSelect: (id: string) => void;
   onStatusChange: (id: string, status: AnnotationStatus) => void;
   /** 该行正在提交状态变更（按钮禁用，防连点） */
   busyId: string | null;
+  /** 当前选中的行（点正文高亮 / 点行都会置它；抽屉关闭即清空） */
+  selectedId: string | null;
 }) {
   if (rows.length === 0) {
     return <p className="text-sm text-muted-foreground">{ANNOTATION_EMPTY_TEXT}</p>;
@@ -61,6 +64,7 @@ export function AnnotationList({
               onSelect={onSelect}
               onStatusChange={onStatusChange}
               busy={busyId === row.id}
+              selected={selectedId === row.id}
             />
           </li>
         ))}
@@ -74,21 +78,24 @@ function AnnotationRowItem({
   onSelect,
   onStatusChange,
   busy,
+  selected,
 }: {
   row: AnnotationRow;
   onSelect: (id: string) => void;
   onStatusChange: (id: string, status: AnnotationStatus) => void;
   busy: boolean;
+  selected: boolean;
 }) {
   return (
     <li className="rounded-md border border-border">
       <button
         type="button"
+        aria-current={selected ? "true" : undefined}
         onClick={() => onSelect(row.id)}
         title={row.orphan ? "这一条在当前正文里找不到位置" : "跳到正文"}
         className={cn(
           "flex w-full flex-col gap-0.5 rounded-t-md px-2 py-1.5 text-left",
-          "hover:bg-accent",
+          selected ? "bg-accent" : "hover:bg-accent",
         )}
       >
         <span className="flex items-center gap-2">
@@ -127,6 +134,8 @@ export interface AnnotationDrawerProps {
   reviewing: boolean;
   /** 状态变更在途的行 id */
   busyId: string | null;
+  /** 选中的行（点正文高亮或点行时置位） */
+  selectedId: string | null;
   error: string | null;
   onRequestReview: () => void;
   onSelect: (id: string) => void;
@@ -140,6 +149,7 @@ export function AnnotationDrawer({
   loading,
   reviewing,
   busyId,
+  selectedId,
   error,
   onRequestReview,
   onSelect,
@@ -179,7 +189,13 @@ export function AnnotationDrawer({
       {loading ? (
         <p className="text-sm text-muted-foreground">加载中…</p>
       ) : (
-        <AnnotationList rows={rows} onSelect={onSelect} onStatusChange={onStatusChange} busyId={busyId} />
+        <AnnotationList
+          rows={rows}
+          onSelect={onSelect}
+          onStatusChange={onStatusChange}
+          busyId={busyId}
+          selectedId={selectedId}
+        />
       )}
     </Drawer>
   );

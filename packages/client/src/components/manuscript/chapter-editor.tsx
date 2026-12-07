@@ -175,6 +175,8 @@ export function ChapterEditor({
   const [annotationOpen, setAnnotationOpen] = useState(false);
   /** 本轮「审这一章」是否由本页发起（判定 details 帧归属 + 按钮 loading；流结束即复位） */
   const [reviewRequested, setReviewRequested] = useState(false);
+  /** 抽屉里选中的批注（点正文高亮或点行都会置位；关抽屉即清空） */
+  const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
   // 专注模式（卡 13.4）：**瞬态**全局标志（不持久化，路由变化由 MainPanel 的守卫归零）
   const focusMode = useUiStore((s) => s.focusMode);
   const setFocusMode = useUiStore((s) => s.setFocusMode);
@@ -222,6 +224,7 @@ export function ChapterEditor({
   /** 点抽屉行 / 点高亮：定位到正文那一段（orphan 没有位置 ⇒ 只开抽屉，不跳） */
   const focusAnnotation = useCallback((id: string): void => {
     setAnnotationOpen(true);
+    setSelectedAnnotationId(id); // 抽屉里选中该行（点高亮与点行同一条路径）
     const element = annotationRootRef.current?.querySelector(`[data-annotation-id="${id}"]`);
     if (element === null || element === undefined) return;
     element.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -988,11 +991,15 @@ export function ChapterEditor({
           loading={annotations.loading && annotations.items.length === 0}
           reviewing={reviewing}
           busyId={annotations.busyId}
+          selectedId={selectedAnnotationId}
           error={annotations.error}
           onRequestReview={requestAnnotationReview}
           onSelect={focusAnnotation}
           onStatusChange={(id, status) => void annotations.setStatus(id, status)}
-          onClose={() => setAnnotationOpen(false)}
+          onClose={() => {
+            setAnnotationOpen(false);
+            setSelectedAnnotationId(null); // 关抽屉 = 取消选中（下次打开不残留）
+          }}
         />
       )}
 

@@ -36,7 +36,13 @@ function row(overrides: Partial<AnnotationRow> = {}): AnnotationRow {
 
 function renderList(rows: AnnotationRow[]): string {
   return renderToString(
-    createElement(AnnotationList, { rows, onSelect: () => {}, onStatusChange: () => {}, busyId: null }),
+    createElement(AnnotationList, {
+      rows,
+      onSelect: () => {},
+      onStatusChange: () => {},
+      busyId: null,
+      selectedId: null,
+    }),
   );
 }
 
@@ -45,6 +51,22 @@ describe("空批注 → 抽屉空态（不隐藏「审这一章」）", () => {
     const html = renderList([]);
     expect(html).toContain(ANNOTATION_EMPTY_TEXT);
     expect(html).not.toContain("<ul");
+  });
+});
+
+describe("选中态（点正文高亮 = 选中该行）", () => {
+  it("传了 selectedId 的那一行带 aria-current，其它行不带", () => {
+    const html = renderToString(
+      createElement(AnnotationList, {
+        rows: [row({ id: "ann-1" }), row({ id: "ann-2" })],
+        onSelect: () => {},
+        onStatusChange: () => {},
+        busyId: null,
+        selectedId: "ann-2",
+      }),
+    );
+    expect(html.match(/aria-current="true"/g) ?? []).toHaveLength(1);
+    expect(html).toContain("bg-accent");
   });
 });
 
