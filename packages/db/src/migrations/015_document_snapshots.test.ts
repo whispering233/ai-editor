@@ -131,7 +131,7 @@ describe("迁移 015（v14 → v15：章正文历史快照表）", () => {
       expect(tableNames(db)).not.toContain("document_snapshots"); // 前置：v14 结构无该表
 
       const { applied } = runMigrations(db, { dbPath: migratedPath });
-      expect(applied.map((m) => m.version)).toEqual([15, 16]); // v14 库补跑 015 快照表 + 016 推演三表
+      expect(applied.map((m) => m.version)).toEqual([15, 16, 17]); // v14 库补跑 015 快照表 + 016 推演三表
       expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
 
       expect(tableStructure(db, "document_snapshots")).toEqual(tableStructure(fresh, "document_snapshots"));
@@ -200,7 +200,7 @@ describe("迁移 015（v14 → v15：章正文历史快照表）", () => {
     expect(result.backups).toEqual([]);
     expect(active).toBe(db); // 连接原样（未重建）
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(16);
+    expect(SCHEMA_VERSION).toBe(17);
     expect(readOutlineFile(dir)).toEqual(outlineBefore); // 大纲未被重置
     expect(readdirSync(dir).filter((f) => f.endsWith(".bak"))).toEqual([]);
  // 表已由建库路径就位（无需迁移参与）

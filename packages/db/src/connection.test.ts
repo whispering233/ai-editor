@@ -46,12 +46,13 @@ describe("connection.ts openDatabase", () => {
     expect(db.pragma("synchronous", { simple: true })).toBe(2);
   });
 
-  it("打开后自动建表（12 张业务表已存在；对话历史已出库为 sessions/*.jsonl）", () => {
+  it("打开后自动建表（13 张业务表已存在；对话历史已出库为 sessions/*.jsonl）", () => {
     const tables = db
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
       .all() as Array<{ name: string }>;
     expect(tables.map((t) => t.name).sort()).toEqual(
       [
+        "annotation_records",
         "deduction_drafts",
         "deduction_rounds",
         "deduction_sessions",

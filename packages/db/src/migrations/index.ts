@@ -37,7 +37,8 @@
 // 015（v14→v15：新增 document_snapshots 章正文历史快照表 + owner 索引，纯 DDL——
 // 旧项目没有历史快照，无需回填）、
 // 016（v15→v16：新增 deduction_sessions / deduction_rounds / deduction_drafts 剧情推演三表，
-// 纯 DDL——旧项目没有推演行，无需回填）。
+// 纯 DDL——旧项目没有推演行，无需回填）、
+// 017（v16→v17：新增 annotation_records 段落批注表，纯 DDL——旧项目没有批注行，无需回填）。
 // v0 库无 0→1 迁移条目，仍走删库重建兜底。
 
 import type { Db } from "../connection.js";
@@ -56,6 +57,7 @@ import migration013 from "./013_author_practice.js";
 import migration014 from "./014_writing_stats.js";
 import migration015 from "./015_document_snapshots.js";
 import migration016 from "./016_deduction.js";
+import migration017 from "./017_annotations.js";
 
 /** 迁移运行上下文（写文件类迁移需要项目目录：006 的会话 JSONL 导出） */
 export interface MigrationContext {
@@ -96,4 +98,5 @@ export const MIGRATIONS: readonly Migration[] = [
   migration014,
   migration015,
   migration016,
+  migration017,
 ];

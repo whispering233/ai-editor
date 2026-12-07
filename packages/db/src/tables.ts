@@ -175,6 +175,26 @@ export const documentSnapshots = sqliteTable(
 );
 
 /**
+ * annotation_records：段落批注（小说工作区专属，2026-12）——AI 审稿意见的**锚点 + 一句话意见**。
+ * 语义与不变式见 `docs/design/95-annotations.md`、`docs/db/10-db-novel.md`「annotation_records」：
+ * - 锚点唯一依据 = `quote`（AI 引用的原句）；**不存位置**（无 block_id / from / to——位置由客户端按当前
+ *   文档现算，存下来就会与正文漂移、成为第二份真相）
+ * - `author` 先留（v1 只有 `ai`；作者写批注是未排期能力）；`status` 三态见 shared `ANNOTATION_STATUSES`
+ * - 无软删：生命周期跟随章（章软删期间不可见、章 purge 时物理删，同 `document_records`）
+ * - 无索引：单书量级 = 章数 × 每轮上限，全扫可接受（与 `entities` 同口径）
+ */
+export const annotationRecords = sqliteTable("annotation_records", {
+  id: text("id").primaryKey(), // 'ann-*'
+  chapter_id: text("chapter_id").notNull(), // 章节点 id（只收 chapter，写入侧守卫）
+  quote: text("quote").notNull(), // 锚点原句（AI 实际读到的文本；客户端据此现算位置）
+  body: text("body").notNull(), // 意见正文（纯文本；上限 = 常量 ANNOTATION_BODY_MAX_CHARS）
+  author: text("author").notNull(), // 'ai'（v1 唯一值；列先留）
+  status: text("status").notNull().default("open"), // open / resolved / dismissed
+  created_at: text("created_at").notNull(), // ISO 8601，应用层写入
+  updated_at: text("updated_at").notNull(), // ISO 8601；状态切换也推进
+});
+
+/**
  * deduction_sessions：剧情推演会话（小说工作区专属，2026-11）——**沙盒数据结构**，不进小说语义
  * （不参与 Delta / 关系表 / 回收站 / 章序 / 码字统计）。`anchor` 无外键（`chapter_id` 指主大纲的章、
  * `draft_id` 指副大纲，存在性由写入侧守卫）；无 deleted_at（删除 = 物理删）；
@@ -330,6 +350,18 @@ CREATE TABLE IF NOT EXISTS document_snapshots (
 );
 
 CREATE INDEX IF NOT EXISTS idx_document_snapshots_owner ON document_snapshots (owner_kind, owner_id, seq);
+
+-- annotation_records：段落批注（小说工作区专属，2026-12）
+CREATE TABLE IF NOT EXISTS annotation_records (
+  id         TEXT PRIMARY KEY,     -- 'ann-*'
+  chapter_id TEXT NOT NULL,        -- 章节点 id（只收 chapter）
+  quote      TEXT NOT NULL,        -- 锚点原句（位置由客户端现算，不存偏移）
+  body       TEXT NOT NULL,        -- 意见正文（纯文本）
+  author     TEXT NOT NULL,        -- 'ai'（v1 唯一值）
+  status     TEXT NOT NULL DEFAULT 'open',  -- open / resolved / dismissed
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 
 -- deduction_sessions：剧情推演会话（小说工作区专属，2026-11）
 CREATE TABLE IF NOT EXISTS deduction_sessions (

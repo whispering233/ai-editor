@@ -123,7 +123,7 @@ describe("迁移 016（v15 → v16：剧情推演三表）", () => {
       expect(entityCount(db)).toBe(1);
 
       const { applied } = runMigrations(db, { dbPath: migratedPath });
-      expect(applied.map((m) => m.version)).toEqual([16]);
+      expect(applied.map((m) => m.version)).toEqual([16, 17]); // 016 建三表 + 017 建批注表（同一次 open 顺带补齐）
       expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
 
       for (const [table, columns] of Object.entries(DEDUCTION_COLUMNS)) {
