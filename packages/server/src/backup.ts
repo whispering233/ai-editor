@@ -206,7 +206,7 @@ export function writeBackup(project: ProjectContext, opts?: { name?: string; kin
   const backupsDir = join(project.root, BACKUPS_DIR_NAME);
   mkdirSync(backupsDir, { recursive: true });
   const { fileName, date } = uniqueBackupFileName(backupsDir, new Date(), { kind, name, device, stats });
-  writeFileSync(join(backupsDir, fileName), zip); // 失败抛错 → 500（不产出半截备份）
+  writeRawBackupFile(project.root, fileName, zip); // 原子写；失败抛错 → 500（不产出半截备份）
   pruneBackups(backupsDir); // 清理失败仅记日志，不阻塞备份主流程
   // date = 最终去重后的时间戳，与 fileName 时间戳段一致（无状态语义）
   return toBackupEntry(fileName, { time: date, kind, name, device, stats }, zip.length);

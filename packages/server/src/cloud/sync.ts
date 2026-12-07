@@ -9,7 +9,7 @@
 // - 云端书目录按 `project.id` 定位（缓存 `dirName` 快路径 → 404 回退扫描根目录按 `-<id>` 后缀匹配）
 // - 推送前本地体积检查（云盘单文件上限），不等服务器回 413
 
-import { existsSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import {
   MAX_CLOUD_BACKUPS,
@@ -23,7 +23,7 @@ import {
 } from "@whispering233/ai-editor-shared";
 import { HttpError } from "../middleware/error.js";
 import type { ProjectContext } from "../project-context.js";
-import { BACKUPS_DIR_NAME, hasFileChangesSince, hasUnbackedChanges, restoreBackup } from "../backup.js";
+import { BACKUPS_DIR_NAME, hasFileChangesSince, hasUnbackedChanges, restoreBackup, writeRawBackupFile } from "../backup.js";
 import { readBookState, readWebdavConfig, requireWebdav, writeBookState } from "./state.js";
 import { createWebdavClient, type DavEntry, type WebdavClient } from "./webdav.js";
 
@@ -216,8 +216,7 @@ export async function pruneCloudBackups(
 
 /** 把云端 head 原样下载存进本地 `.backups/`（强推前的「两边都留档」；本地已有同名则保留本地那份） */
 function archiveCloudHead(project: ProjectContext, fileName: string, bytes: Uint8Array): { fileName: string } {
-  const path = join(project.root, BACKUPS_DIR_NAME, fileName);
-  if (!existsSync(path)) writeFileSync(path, bytes);
+  writeRawBackupFile(project.root, fileName, bytes); // 原子写；同名保留
   return { fileName };
 }
 
@@ -353,10 +352,9 @@ export async function pullBackup(project: ProjectContext, options: PullOptions =
 
   // 原样落进本地 .backups/（成为一份普通本地备份，参与保留策略；校验失败则回收，不留坏包）
   const backupsDir = join(project.root, BACKUPS_DIR_NAME);
-  mkdirSync(backupsDir, { recursive: true });
   const localPath = join(backupsDir, target.fileName);
   const createdLocally = !existsSync(localPath);
-  if (createdLocally) writeFileSync(localPath, bytes);
+  if (createdLocally) writeRawBackupFile(project.root, target.fileName, bytes);
 
   let restored: ReturnType<typeof restoreBackup>;
   try {

@@ -4,18 +4,6 @@
 
 ## 当前
 
-### T02 备份落盘原子化
-
-- **目标**：主备 / 云端留档 / 拉取落盘三处不再直写最终文件名；半截 zip 不进入 `.backups/`。
-- **改动范围**：`packages/server/src/backup.ts`、`packages/server/src/cloud/sync.ts`、对应测试；不改 API 与包格式。
-- **依赖**：无
-- **验收**：
-  1. 三处写入统一调用已导出的 `writeRawBackupFile`（原子写、同名保留），生产路径不再有 `writeFileSync` 直写 `.backups/`。
-  2. 拉取份仍用 `validateBackupPackage` 校验，失败 unlink；单测覆盖截断 / 非法 zip 不留下可选备份。
-  3. `pnpm --filter @whispering233/ai-editor-server test` 绿（已知 WebDAV 环境红除外）。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/10-data-model.md` §11、`docs/design/40-cloud-sync.md` §4。
-
 ### T03 旁支 continuable
 
 - **目标**：末端是 toolResult 的旁支不再显示「可继续」；预览保持可用。
@@ -114,7 +102,7 @@
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T02–T10
+- **依赖**：T03–T10
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。
