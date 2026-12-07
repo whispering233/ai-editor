@@ -74,6 +74,7 @@ import {
   PROPOSAL_TYPE_LABELS,
   ProposalCardView,
   ProposalRow,
+  renderSenderSuffix,
   SESSION_EMPTY_ITEM_KEY,
   SESSION_LOADING_ITEM_KEY,
   STICK_BOTTOM_THRESHOLD_PX,
@@ -1573,5 +1574,20 @@ describe("分支浏览 UI（chat-message-actions）", () => {
   it("继续 chip：可关闭且文案明确", () => {
     const out = html(<BranchContinueChip onClose={() => {}} />);
     expect(out).toContain("将从旧分支继续");
+  });
+});
+
+describe("停止按钮可访问名（chat-stop）", () => {
+  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
+  const StubLoadingButton = (props: { "aria-label"?: string; title?: string }) => <button {...props} />;
+  const components = { LoadingButton: StubLoadingButton as never };
+
+  it("流式态：停止按钮带 aria-label / title；非流式回原动作节点", () => {
+    const streaming = html(renderSenderSuffix(<span>发送</span>, components, true));
+    expect(streaming).toContain('aria-label="停止生成"');
+    expect(streaming).toContain('title="停止生成"');
+    const idle = html(renderSenderSuffix(<span>发送</span>, components, false));
+    expect(idle).toContain("发送");
+    expect(idle).not.toContain("停止生成");
   });
 });

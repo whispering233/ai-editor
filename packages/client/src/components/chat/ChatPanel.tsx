@@ -10,11 +10,11 @@
 // 由 SSE 事件经 store 瞬态字段自动填充渲染；提案确认/拒绝已接 S7.5 真实 API（S8.2 解锁，
 // store 驱动状态迁移：confirmed/rejected/stale 终态 + 404 移除卡片）
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ComponentRef } from "react";
+import type { ComponentRef, ComponentType, ReactNode } from "react";
 import { Bubble, Conversations, Sender, ThoughtChain } from "@ant-design/x";
 import type { ConversationItemType, ThoughtChainItemType } from "@ant-design/x";
 import { Alert, Button, Dropdown as AntDropdown, Popover, Select, Switch, Tag, theme } from "antd";
-import type { MenuProps } from "antd";
+import type { ButtonProps, MenuProps } from "antd";
 import {
   BulbOutlined,
   CloseOutlined,
@@ -1601,6 +1601,18 @@ export function ComposerArea() {
 // 行为修订注记：原实现 streaming 期间禁用输入框；x Sender 无 disabled 透传，改为
 // streaming 仅禁发送（loading），允许预输入下一条消息（主流聊天产品同款，无红线约束）。
 
+/** Sender 动作区的后缀（纯函数，导出供 SSR 走查）：流式时把默认动作节点换成带可访问名的停止按钮。
+ * `components.LoadingButton` 由 x 注入（action 固定 onCancel，经 Sender 的 onCancel 触达 stopStreaming）。 */
+export function renderSenderSuffix(
+  oriNode: ReactNode,
+  components: { LoadingButton: ComponentType<ButtonProps> },
+  streaming: boolean,
+): ReactNode {
+  if (!streaming) return oriNode;
+  const LoadingButton = components.LoadingButton;
+  return <LoadingButton aria-label="停止生成" title="停止生成" />;
+}
+
 function InputArea() {
   const [text, setText] = useState("");
   const streaming = useChatStore((s) => s.streaming);
@@ -1643,6 +1655,7 @@ function InputArea() {
         // 停止按钮 = `loading` 态的 x `LoadingButton`（action 固定 onCancel、未传时是空转的死按钮）：
         // 客户端 abort ⇒ 服务端走断连取消链路（DESIGN.md `chat-stop` / api 80「取消语义」）
         onCancel={() => stopStreaming()}
+        suffix={(ori, { components }) => renderSenderSuffix(ori, components, streaming)}
       />
       {/* 配置行：输入框下方（模型在左端、思考强度在右端）；状态栏另起一行（只读观测层） */}
       <ComposerConfigRow />

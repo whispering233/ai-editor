@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T04 停止按钮可访问名
-
-- **目标**：流式态的停止按钮有可访问名。
-- **改动范围**：`packages/client/src/components/chat/ChatPanel.tsx`、对应 SSR 测试；`docs/ui/DESIGN.md` 已写。
-- **依赖**：无
-- **验收**：
-  1. `Sender` 的 `suffix` 在流式时渲染 `components.LoadingButton` 并带 `aria-label` / `title`「停止生成」，非流式回 `ori`；不自绘停止按钮。
-  2. SSR 断言可访问名存在；`pnpm --filter @whispering233/ai-editor-client test` 绿。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` `chat-stop`。
-
 ### T05 开发态创作根
 
 - **目标**：`AI_EDITOR_PROJECT_ROOT` 在开发态生效，优先级 argv > env > cwd；生产 / 桌面忽略。
@@ -90,7 +79,7 @@
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T04–T10
+- **依赖**：T05–T10
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。
