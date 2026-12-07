@@ -13,6 +13,7 @@ export const getDeductionMarksArgsSchema = Type.Object({}, { additionalPropertie
 
 export * from "./entity.js";
 export * from "./deduction.js";
+export * from "./annotation.js";
 export * from "./relation.js";
 export * from "./outline.js";
 export * from "./delta.js";

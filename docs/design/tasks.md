@@ -24,7 +24,7 @@ T04 的依赖含 T08（同一响应字段的相邻改动），T03 → T04 → T0
 ### T03 `submit_annotations` 工具
 
 - **目标**：AI 能一次提交 ≤ N 条批注；编造原句 / 跨段引用 / 超上限一律抛错且不写半批，重复原句静默跳过
-- **改动范围**：`packages/tools/src/**`、`packages/shared/src/constants/tool.ts`（新增 `ANNOTATION_TOOLS` 与 `TOOL_DETAILS_TO_CLIENT` 一条）；`constants/annotation.ts` 由 T01 建，本卡只消费；不改路由
+- **改动范围**：`packages/tools/src/**`、`packages/shared/src/constants/tool.ts`（新增 `ANNOTATION_TOOLS` / `annotation` 家族 / `TOOL_DETAILS_TO_CLIENT` 一条 + 总数注释 63→64）、`packages/agent/src/runtime/tools.ts`（门控一行 + 注释：`annotationExclusive` 只在 `ToolContext.annotationReview` 注入时装配）；`constants/annotation.ts` 由 T01 建，本卡只消费；不改路由
 - **依赖**：无
 - **验收**：
   1. 工具单测覆盖四条校验（非子串 / 含空行跨段 / 超上限 / 空字段）各自抛错且库内零新增；重复 `quote` 返回 `skipped` 且不报错

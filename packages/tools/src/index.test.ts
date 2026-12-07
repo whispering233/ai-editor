@@ -2,10 +2,12 @@
 // 冒烟断言为新入口形态：注册表 API + 工具副作用注册（查询 12 + 分析 5 +
 // S6.5 伏笔 5 + S6.6 提案 17 + S6.7 卡 12.9（get_chapter_text）1 + D4（get_deduction_marks）1
 // + 练习 7（四读三写，scope = practice）+ 通用 2（web_search / fetch_content，scope = common）
-// + 剧情推演 1（submit_deduction_round，scope = novel + deductionExclusive）= 50 个；执行 13 个不暴露）；
+// + 剧情推演 1（submit_deduction_round，scope = novel + deductionExclusive）
+// + 段落批注 1（submit_annotations，scope = novel + annotationExclusive）= 51 个；执行 13 个不暴露）；
 // workspace 依赖 @whispering233/ai-editor-db / @whispering233/ai-editor-shared 解析由 import 在编译/运行期验证
 import { describe, expect, it } from "vitest";
-import { AUTO_TOOLS, CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, COMMON_TOOLS, DEDUCTION_CANDIDATES_PER_ROUND, DEDUCTION_TOOLS, DEDUCTION_CHAPTER_COUNT_MAX, DEDUCTION_CHAPTER_COUNT_MIN, DEFAULT_HALF_LIFE, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_DEDUCTION_LABEL_CHARS, MAX_ENTITY_LIST_LIMIT, MAX_FEEDBACK_DIMENSIONS, MAX_NODE_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS, PRACTICE_TOOLS, PROPOSAL_TOOLS, TOOL_SCOPES } from "@whispering233/ai-editor-shared";
+import {ANNOTATION_BODY_MAX_CHARS, ANNOTATION_MAX_PER_SUBMISSION, ANNOTATION_QUOTE_MAX_CHARS, AUTO_TOOLS, CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, COMMON_TOOLS, DEDUCTION_CANDIDATES_PER_ROUND, ANNOTATION_TOOLS,
+  DEDUCTION_TOOLS, DEDUCTION_CHAPTER_COUNT_MAX, DEDUCTION_CHAPTER_COUNT_MIN, DEFAULT_HALF_LIFE, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_DEDUCTION_LABEL_CHARS, MAX_ENTITY_LIST_LIMIT, MAX_FEEDBACK_DIMENSIONS, MAX_NODE_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS, PRACTICE_TOOLS, PROPOSAL_TOOLS, TOOL_SCOPES } from "@whispering233/ai-editor-shared";
 import * as m from "./index";
 
 describe("@whispering233/ai-editor-tools 入口冒烟", () => {
@@ -29,8 +31,8 @@ describe("@whispering233/ai-editor-tools 入口冒烟", () => {
     expect(typeof m.runProposeCreateEntity).toBe("function");
     expect(typeof m.runProposeAddDelta).toBe("function");
     expect(typeof m.runProposeAdvanceHook).toBe("function");
- // 入口副作用注册：查询 13 + 分析 5 + 伏笔 5 + 提案 17 + 练习 7 + 通用 2 + 推演 1 = 50 个（含 get_chapter_text 正文只读 + get_deduction_marks 推演边界 + search_outline 大纲检索 + search_manuscript 正文检索）
-    expect(m.toolCount()).toBe(50);
+ // 入口副作用注册：查询 13 + 分析 5 + 伏笔 5 + 提案 17 + 练习 7 + 通用 2 + 推演 1 + 批注 1 = 51 个（含 get_chapter_text 正文只读 + get_deduction_marks 推演边界 + search_outline 大纲检索 + search_manuscript 正文检索）
+    expect(m.toolCount()).toBe(51);
     expect(m.getTool("get_entity")).toBeDefined();
     expect(m.getTool("get_chapter_text")!.permission).toBe("auto"); // 正文只读：自动权限
     expect(m.getTool("search_manuscript")!.permission).toBe("auto"); // 正文检索：只读、自动权限
@@ -142,6 +144,21 @@ describe("@whispering233/ai-editor-tools 入口冒烟", () => {
     expect(m.getTool("submit_deduction_round")!.deductionExclusive).toBe(true);
     expect(m.getTool("submit_deduction_round")!.permission).toBe("auto");
     expect(m.getTool("submit_deduction_round")!.scope).toBe("novel");
+ // 批注提交工具：三个上限全部由 shared 常量插值——描述里的任何数字必须 ⊆ 该常量集合
+    const submitAnnotationsDescription = m.getTool("submit_annotations")!.description;
+    expect(new Set(submitAnnotationsDescription.match(/\d+/g) ?? [])).toEqual(
+      new Set([
+        String(ANNOTATION_QUOTE_MAX_CHARS),
+        String(ANNOTATION_BODY_MAX_CHARS),
+        String(ANNOTATION_MAX_PER_SUBMISSION),
+      ]),
+    );
+    // 「不要用工具改写正文」是模型唯一的告知渠道（工具面里没有写正文的工具，但要说清楚）
+    expect(submitAnnotationsDescription).toContain("不要用工具改写正文");
+    // 装配标记：只在带 context.annotation_review 的那一轮存在（判据不是 scope）
+    expect(m.getTool("submit_annotations")!.annotationExclusive).toBe(true);
+    expect(m.getTool("submit_annotations")!.permission).toBe("auto");
+    expect(m.getTool("submit_annotations")!.scope).toBe("novel");
  // 半衰期缺省映射防漂移：description 由 shared DEFAULT_HALF_LIFE 插值生成——
  // 改成手写数字 / 值改了没同步，逐项比对即报红
     const hookHealthDescription = m.getTool("analyze_hook_health")!.description;
@@ -201,12 +218,21 @@ describe("@whispering233/ai-editor-tools 入口冒烟", () => {
  // 断言放本文件而非 registry.test.ts：后者会注册 4 个测试辅助工具，listTools 并非纯目录。
   it("shared 工具目录常量与 registry 注册表同集（无遗漏 / 无多余）", () => {
     const registered = new Set(m.listTools().map((tool) => tool.name));
-    expect(registered).toEqual(new Set([...AUTO_TOOLS, ...COMMON_TOOLS, ...PRACTICE_TOOLS, ...DEDUCTION_TOOLS, ...PROPOSAL_TOOLS]));
+    expect(registered).toEqual(
+      new Set([
+        ...AUTO_TOOLS,
+        ...COMMON_TOOLS,
+        ...PRACTICE_TOOLS,
+        ...DEDUCTION_TOOLS,
+        ...ANNOTATION_TOOLS,
+        ...PROPOSAL_TOOLS,
+      ]),
+    );
   });
 
  // 工具 scope（工作区作用域，2026-10）：小说侧工具全为 novel（逐名对账，不用「长度相等」代替）
  // + 练习七个为 practice（**scope 标错任一侧，逐名集合对账即报红**）。
-  it("scope 无遗漏：每个已注册工具的 scope 合法，novel 集合 = 既有 39 个 + 推演 1 个、practice 集合 = 练习七个（逐名相等）", () => {
+  it("scope 无遗漏：每个已注册工具的 scope 合法，novel 集合 = 既有 39 个 + 推演 1 个 + 批注 1 个、practice 集合 = 练习七个（逐名相等）", () => {
     const legacyToolNames = [
       "analyze_consistency",
       "analyze_hook_health",
@@ -244,6 +270,7 @@ describe("@whispering233/ai-editor-tools 入口冒烟", () => {
       "search_manuscript",
       "search_outline",
       "search_references",
+      "submit_annotations",
       "submit_deduction_round",
       "suggest_connections",
       "suggest_hook_payoff",

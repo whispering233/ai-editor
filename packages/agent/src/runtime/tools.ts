@@ -8,6 +8,9 @@
 // **会话过滤（2026-11）**：`deductionExclusive` 工具（`submit_deduction_round`）只在
 // `ToolContext.deduction` 已注入时装配——同一小说工作区里的第二种会话（剧情推演）用它表达
 // 「本次运行时是为某一轮推演装配的」，不另起一根轴（见 docs/design/70-deduction.md §3.2）。
+// **轮次过滤（2026-12）**：`annotationExclusive` 工具（`submit_annotations`）只在
+// `ToolContext.annotationReview` 已注入时装配——同一聊天会话里「这一轮是审稿」也这样表达
+//（docs/design/95-annotations.md §3.2）：追问轮没有该上下文 ⇒ 工具不在工具面里。
 // **装配轴 purpose（K4）**：`deduction` 用途下只注册自动权限工具（提案工具在这里没有正当用途），
 // 且必须与 `ToolContext.deduction` 同时成立——不一致即装配错误，早失败。
 //
@@ -187,6 +190,8 @@ export function createCustomTools(options: CreateCustomToolsOptions): PiToolDefi
     // 推演会话只留自动权限工具：提案工具在这里没有正当用途（结构性边界，不靠提示词）
     .filter((tool) => purpose !== "deduction" || tool.permission === TOOL_PERMISSION.AUTO)
     .filter((tool) => tool.deductionExclusive !== true || isDeductionRuntime(options))
+    // 批注工具只在带 `context.annotation_review` 的那一轮存在（追问轮 = 纯讨论，不写批注）
+    .filter((tool) => tool.annotationExclusive !== true || options.toolContext.annotationReview !== undefined)
     .map((tool) => toPiTool(tool, options));
 }
 

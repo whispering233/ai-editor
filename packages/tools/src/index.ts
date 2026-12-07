@@ -915,6 +915,49 @@ const deductionToolDefs: ToolDefinition[] = [
 registerTools(deductionToolDefs);
 
 import {
+  ANNOTATION_BODY_MAX_CHARS,
+  ANNOTATION_MAX_PER_SUBMISSION,
+  ANNOTATION_QUOTE_MAX_CHARS,
+} from "@whispering233/ai-editor-shared";
+import { submitAnnotationsArgsSchema } from "./schemas/index.js";
+import { runSubmitAnnotations } from "./annotation/submit.js";
+
+/**
+ * 段落批注工具定义（**只在带 `context.annotation_review` 的那一轮注册**，`annotationExclusive: true`）：
+ * `submit_annotations` 写 AI 对本章的批注——**不是提案**（不改创作数据，批注是 AI 自己的产出，
+ * 同练习 / 推演提交工具族），故权限 AUTO、`content` 只一句 ack（落库结果走 `details`，随帧下发）。
+ * 装配判据唯一 = `ToolContext.annotationReview` 是否注入；同一会话的追问轮没有它 ⇒ 工具不存在
+ *（追问是纯讨论，见 docs/design/95-annotations.md §3.2）。
+ * 描述里的数字全部插值自 shared 常量（数值单源）——回归断言见 index.test.ts。
+ */
+const annotationToolDefs: ToolDefinition[] = [
+  {
+    name: "submit_annotations",
+    description:
+      "提交对本章的段落批注（写批注表，作者在写作页逐条处理）：这是本轮审稿的**正式产出**——" +
+      "不要只在聊天正文里给意见。每条只有 quote（你确实读到的**原句**，逐字、不超过 " +
+      ANNOTATION_QUOTE_MAX_CHARS +
+      " 字、且必须落在同一个段落内）与 body（一句话意见，不超过 " +
+      ANNOTATION_BODY_MAX_CHARS +
+      " 字）。" +
+      "quote 会被拿去在当前正文里定位：" +
+      "必须是本章正文里真实存在的子串（改写、拼接、跨段都会被拒，整批一起失败、一条都不会写入）。" +
+      "单次最多 " +
+      ANNOTATION_MAX_PER_SUBMISSION +
+      " 条；同一句如果已经有未处理的批注会被**跳过**（不报错，改完再提即可）。" +
+      "章 id 不需要你提供——它来自本轮请求。" +
+      "不要用工具改写正文：改不改、怎么改由作者决定。",
+    parameters: submitAnnotationsArgsSchema,
+    permission: TOOL_PERMISSION.AUTO,
+    scope: "novel",
+    annotationExclusive: true,
+    run: runSubmitAnnotations,
+  },
+];
+
+registerTools(annotationToolDefs);
+
+import {
   DEFAULT_SEARCH_RESULT_COUNT,
   MAX_SEARCH_QUERY_CHARS,
   MAX_SEARCH_RESULT_COUNT,

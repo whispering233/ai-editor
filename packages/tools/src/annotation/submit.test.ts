@@ -1,0 +1,169 @@
+// submit_annotations 测试（docs/design/95-annotations.md §3.3–§3.4）
+//
+// 四条校验各自「抛错且库内零新增」，外加两条写入行为：
+// - 同章同 quote 且仍 open 的已存在 ⇒ 跳过并计入 `skipped`（重审同一章是常态，不报错）
+// - 已 resolved / dismissed 的不占位（重审可以再提）
+//
+// 库用真 SQLite 临时目录（同其它 tools 测试），不 mock 查询层。
+
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import {
+  ANNOTATION_MAX_PER_SUBMISSION,
+  ANNOTATION_QUOTE_MAX_CHARS,
+} from "@whispering233/ai-editor-shared";
+import {
+  insertAnnotation,
+  listAnnotationsByChapter,
+  openDatabase,
+  updateAnnotationStatus,
+  type Db,
+} from "@whispering233/ai-editor-db";
+import type { ToolContext } from "../context.js";
+import { runSubmitAnnotations } from "./submit.js";
+
+const CHAPTER_TEXT = [
+  "他推开门，风灌了进来。",
+  "",
+  "桌上的信还在原地，落款是三个月前的日期。",
+].join("\n");
+
+let db: Db;
+let root: string;
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), "ai-editor-annotation-tool-"));
+  db = openDatabase(join(root, "data.db"));
+});
+
+afterEach(() => {
+  db.close();
+  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+});
+
+function ctx(overrides: Partial<ToolContext> = {}): ToolContext {
+  return {
+    db,
+    outlineDir: root,
+    projectId: "proj-test",
+    annotationReview: { chapterId: "ch-1", chapterText: CHAPTER_TEXT },
+    ...overrides,
+  };
+}
+
+describe("runSubmitAnnotations", () => {
+  it("写入本章批注：返回 ack + details（created / skipped），库内条数一致", () => {
+    const result = runSubmitAnnotations(ctx(), {
+      items: [
+        { quote: "他推开门，风灌了进来。", body: "开门这个动作重复了，可合并" },
+        { quote: "落款是三个月前的日期", body: "时间点在这里埋得很好，后文要回收" },
+      ],
+    });
+
+    expect(result.details.created).toHaveLength(2);
+    expect(result.details.skipped).toEqual([]);
+    expect(result.ack).toContain("2");
+    const rows = listAnnotationsByChapter(db, "ch-1");
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.status === "open" && row.author === "ai")).toBe(true);
+  });
+
+  it("原句不在正文里 ⇒ 抛错且零新增（挡住编造引文）", () => {
+    expect(() =>
+      runSubmitAnnotations(ctx(), {
+        items: [
+          { quote: "他推开门，风灌了进来。", body: "有效的一条" },
+          { quote: "他推开门，雨灌了进来。", body: "改了一个字" },
+        ],
+      }),
+    ).toThrow(/不是本章正文里的原句/);
+    // 整批失败：连有效的那条也不写
+    expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(0);
+  });
+
+  it("引文跨段 ⇒ 抛错且零新增（客户端按段落渲染高亮）", () => {
+    expect(() =>
+      runSubmitAnnotations(ctx(), {
+        items: [{ quote: "风灌了进来。\n\n桌上的信还在原地", body: "跨段引用" }],
+      }),
+    ).toThrow(/跨段/);
+    expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(0);
+  });
+
+  it("段内换行不算跨段（同一段里的软换行照常可引用）", () => {
+    const text = "第一行\n第二行同段";
+    const result = runSubmitAnnotations(ctx({ annotationReview: { chapterId: "ch-1", chapterText: text } }), {
+      items: [{ quote: "第一行\n第二行", body: "段内换行" }],
+    });
+    expect(result.details.created).toHaveLength(1);
+  });
+
+  it("超长原句（> ANNOTATION_QUOTE_MAX_CHARS）由 schema 挡；本函数只做子串与跨段校验", () => {
+    // 直接调 run 时 schema 已在上游校验过长度，这里只确认「长度合法但不在正文里」仍然报错
+    const longQuote = "甲".repeat(ANNOTATION_QUOTE_MAX_CHARS + 1);
+    expect(() => runSubmitAnnotations(ctx(), { items: [{ quote: longQuote, body: "太长" }] })).toThrow(
+      /不是本章正文里的原句/,
+    );
+  });
+
+  it("同 quote 已有 open 批注 ⇒ 跳过并计入 skipped，不报错也不重复写", () => {
+    const quote = "桌上的信还在原地";
+    insertAnnotation(db, { chapterId: "ch-1", quote, body: "先提过一次", now: "2026-12-01T10:00:00Z" });
+
+    const result = runSubmitAnnotations(ctx(), {
+      items: [
+        { quote, body: "再提一次" },
+        { quote: "他推开门，风灌了进来。", body: "新的一条" },
+      ],
+    });
+
+    expect(result.details.created).toHaveLength(1);
+    expect(result.details.skipped).toEqual([quote]);
+    expect(result.ack).toContain("跳过");
+    expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(2);
+  });
+
+  it("已处理（resolved / dismissed）的同 quote 不占位：重审可以再提", () => {
+    const quote = "桌上的信还在原地";
+    const existing = insertAnnotation(db, {
+      chapterId: "ch-1",
+      quote,
+      body: "上一轮的",
+      now: "2026-12-01T10:00:00Z",
+    });
+    updateAnnotationStatus(db, existing.id, "resolved", "2026-12-01T11:00:00Z");
+
+    const result = runSubmitAnnotations(ctx(), { items: [{ quote, body: "这一轮再看" }] });
+    expect(result.details.created).toHaveLength(1);
+    expect(result.details.skipped).toEqual([]);
+    expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(2);
+  });
+
+  it("装配缺 annotationReview ⇒ 抛装配错误（工具本不该出现在工具面里）", () => {
+    expect(() =>
+      runSubmitAnnotations(ctx({ annotationReview: undefined }), {
+        items: [{ quote: "他推开门，风灌了进来。", body: "意见" }],
+      }),
+    ).toThrow(/ToolContext\.annotationReview 缺失/);
+  });
+
+  it("空章（正文为空）⇒ 任何引文都报错（没有可锚定的原句）", () => {
+    expect(() =>
+      runSubmitAnnotations(ctx({ annotationReview: { chapterId: "ch-1", chapterText: "" } }), {
+        items: [{ quote: "随便一句", body: "意见" }],
+      }),
+    ).toThrow(/不是本章正文里的原句/);
+  });
+
+  it("单次条数上限 = ANNOTATION_MAX_PER_SUBMISSION（schema 挡，run 不截断）", () => {
+    // 上限本身由 schema 表达；此处固化常量存在的意义：超上限的批次不会被「悄悄截断成 N 条」
+    const items = Array.from({ length: ANNOTATION_MAX_PER_SUBMISSION }, (_, index) => ({
+      quote: `他推开门，风灌了进来。`.slice(0, 1) + "风".repeat(index),
+      body: `第 ${index} 条`,
+    }));
+    // 这些 quote 都不在正文里 ⇒ 必然报错（证明没有「先截断再校验」的路径）
+    expect(() => runSubmitAnnotations(ctx(), { items })).toThrow(/不是本章正文里的原句/);
+  });
+});

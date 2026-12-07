@@ -51,4 +51,21 @@ export interface ToolContext {
    * （server 注入）。缺失时该工具直接抛错——工具只应在推演会话里被调用。
    */
   deduction?: DeductionToolContext;
+  /**
+   * 批注审稿上下文（`submit_annotations` 用；**可选**）：只有带 `context.annotation_review`
+   * 的那一轮才有（server 注入）。缺失时该工具直接抛错——工具本就不该在这一轮存在。
+   */
+  annotationReview?: AnnotationReviewToolContext;
+}
+
+/**
+ * 批注审稿的**每请求**上下文：章 id 来自服务端解析的 `context.annotation_review`，
+ * **不由模型传参**（模型只给原文引用与意见）。`chapterText` 是本章 `content_text` 快照，
+ * 用于校验「引用的原句确实在正文里」。
+ */
+export interface AnnotationReviewToolContext {
+  /** 目标章（ch-*） */
+  chapterId: string;
+  /** 该章 `content_text`（校验 quote 是否真在正文里；空章 = 无法锚定任何批注） */
+  chapterText: string;
 }

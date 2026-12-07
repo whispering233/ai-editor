@@ -7,6 +7,9 @@
 // - **门控**：`deductionExclusive` 工具只在 `ToolContext.deduction` 注入时装配
 //   （普通聊天里 `submit_deduction_round` 根本不存在，见 docs/design/70-deduction.md §3.2）；
 //   推演会话还必须同时给 `purpose: "deduction"`（两者不一致即装配错误，见 `deduction-runtime.test.ts`）
+// - **轮次门控**：`annotationExclusive` 工具只在 `ToolContext.annotationReview` 注入时装配
+//   （同一聊天会话的追问轮没有该上下文 ⇒ `submit_annotations` 不在工具面里，
+//   见 docs/design/95-annotations.md §3.2）
 //
 // 信封用注册表里的合成工具测（真实提交工具要真 db，而 agent 包不依赖 db）；
 // 门控用注册表里的真实工具测，不 mock。
@@ -59,6 +62,30 @@ describe("deductionExclusive 门控", () => {
     expect(names).toContain("get_outline");
     expect(names).toContain("propose_create_entity");
   });
+
+describe("annotationExclusive 门控", () => {
+  it("普通聊天装配（无 ToolContext.annotationReview）不注册 submit_annotations", () => {
+    const names = createCustomTools({ toolContext: stubContext(), kind: "novel" }).map((tool) => tool.name);
+    expect(names).not.toContain("submit_annotations");
+    expect(names).toContain("get_chapter_text"); // 别的小说工具不受影响
+  });
+
+  it("审稿那一轮（注入 ToolContext.annotationReview）注册 submit_annotations", () => {
+    const names = createCustomTools({
+      toolContext: stubContext({ annotationReview: { chapterId: "ch-1", chapterText: "正文" } }),
+      kind: "novel",
+    }).map((tool) => tool.name);
+    expect(names).toContain("submit_annotations");
+  });
+
+  it("练习工作区即使注入了 annotationReview 也不装配（scope 仍是 novel）", () => {
+    const names = createCustomTools({
+      toolContext: stubContext({ annotationReview: { chapterId: "ch-1", chapterText: "正文" } }),
+      kind: "practice",
+    }).map((tool) => tool.name);
+    expect(names).not.toContain("submit_annotations");
+  });
+});
 
   it("推演装配（purpose = deduction + 注入 ToolContext.deduction）注册 submit_deduction_round", () => {
     const names = createCustomTools({

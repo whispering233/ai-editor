@@ -131,9 +131,11 @@ describe("推演工具面", () => {
     const toolContext = deductionToolContext(mkTempDir("ai-editor-k4-tools-"));
     const names = createCustomTools({ toolContext, kind: "novel", purpose: "deduction" }).map((tool) => tool.name);
 
-    // 期望集 = 小说工作区的 AUTO 工具（逐名对账，不用「长度相等」代替）
+    // 期望集 = 小说工作区的 AUTO 工具（逐名对账，不用「长度相等」代替）；
+    // 批注工具只属于审稿那一轮，推演运行时里不存在
     const expected = NOVEL_SCOPE_TOOLS()
       .filter((def) => def.permission === TOOL_PERMISSION.AUTO)
+      .filter((def) => def.annotationExclusive !== true)
       .map((def) => def.name);
     expect(names).toEqual(expected);
 
@@ -154,6 +156,7 @@ describe("推演工具面", () => {
     expect(names).toEqual(
       NOVEL_SCOPE_TOOLS()
         .filter((def) => def.deductionExclusive !== true)
+        .filter((def) => def.annotationExclusive !== true) // 批注工具只在审稿那一轮存在
         .map((def) => def.name),
     );
   });

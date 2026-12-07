@@ -49,6 +49,13 @@ export interface ToolDefinition<TSchema_ extends TSchema = TSchema> {
    * 给 `ToolScope` 塞第四个值会撞 shared 的三值断言。
    */
   deductionExclusive?: boolean;
+  /**
+   * 「仅批注审稿那一轮可见」标记（`submit_annotations` 置 true）：装配层按
+   * `ToolContext.annotationReview` 是否注入过滤——同一会话的追问轮没有该上下文，
+   * 工具**不存在**（追问是纯讨论，不再写批注；见 docs/design/95-annotations.md §3.2）。
+   * 与 `deductionExclusive` 同一范式：刻意**不进** `ToolScope`（scope 仍三值）。
+   */
+  annotationExclusive?: boolean;
 }
 
 /**

@@ -166,12 +166,20 @@ export const PRACTICE_TOOLS = [
  */
 export const DEDUCTION_TOOLS = ["submit_deduction_round"] as const;
 
-/** 全部工具名（自动 23 + 通用 2 + 练习 7 + 推演 1 + 提案 17 + 执行 13 = 63 个） */
+/**
+ * 段落批注（2026-12）：`submit_annotations` 写 AI 对本章的批注（独立一组，**不并入** `DEDUCTION_TOOLS`
+ * ——那组的语义是「推演会话专属」，两组门控字段不同）。同属「AI 写自己的产出」：直接写库、
+ * `details` 随帧下发，故不出现在 `AUTO_TOOLS`（那组的语义是只读查询 / 分析）。
+ */
+export const ANNOTATION_TOOLS = ["submit_annotations"] as const;
+
+/** 全部工具名（自动 23 + 通用 2 + 练习 7 + 推演 1 + 批注 1 + 提案 17 + 执行 13 = 64 个） */
 export const TOOL_NAMES = [
   ...AUTO_TOOLS,
   ...COMMON_TOOLS,
   ...PRACTICE_TOOLS,
   ...DEDUCTION_TOOLS,
+  ...ANNOTATION_TOOLS,
   ...PROPOSAL_TOOLS,
   ...EXECUTOR_TOOLS,
 ] as const;
@@ -193,6 +201,8 @@ export const TOOL_DETAILS_TO_CLIENT = [
   "submit_practice_topic",
   // 剧情推演：本轮三条候选随帧下发，前端据此渲染三列对照（`content` 只有一句 ack，不重复候选正文）
   "submit_deduction_round",
+  // 段落批注：本章批注随帧下发，前端据 details 即时刷新抽屉与页头徽标（正文只有一句 ack）
+  "submit_annotations",
 ] as const satisfies readonly ToolName[];
 
 /**
@@ -202,7 +212,7 @@ export const TOOL_DETAILS_TO_CLIENT = [
  *
  * 家族的**唯一来源 = 下面这个函数对既有清单的判定**：另立一张「工具名 → 家族」名单就是第二事实源。
  * 判定顺序即优先级（清单本身两两不重叠，顺序只影响可读性）：
- * 查询 / 分析（含伏笔分析）/ 提案 / 执行 / 通用 / 练习 / 推演 / 其它。
+ * 查询 / 分析（含伏笔分析）/ 提案 / 执行 / 通用 / 练习 / 推演 / 批注 / 其它。
  */
 export const TOOL_FAMILIES = [
   "query",
@@ -212,6 +222,7 @@ export const TOOL_FAMILIES = [
   "common",
   "practice",
   "deduction",
+  "annotation",
   "other",
 ] as const;
 
@@ -227,6 +238,7 @@ export const TOOL_FAMILY_LABELS: Record<ToolFamily, string> = {
   common: "通用（联网）",
   practice: "练习",
   deduction: "剧情推演",
+  annotation: "段落批注",
   other: "其它",
 };
 
@@ -240,5 +252,6 @@ export function toolFamilyOf(name: string): ToolFamily {
   if (is(COMMON_TOOLS)) return "common";
   if (is(PRACTICE_TOOLS)) return "practice";
   if (is(DEDUCTION_TOOLS)) return "deduction";
+  if (is(ANNOTATION_TOOLS)) return "annotation";
   return "other";
 }
