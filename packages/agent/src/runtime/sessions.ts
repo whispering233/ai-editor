@@ -69,6 +69,19 @@ export async function readProjectSession(
 ): Promise<OpenedProjectSession | null> {
   const info = await findProjectSession(projectRoot, sessionId, type);
   if (info === null) return null;
+  return openProjectSessionInfo(projectRoot, info, type);
+}
+
+/**
+ * 按**已发现的** `SessionInfo` 打开会话（不再反查目录）。
+ * 列表摘要必须走这里：`findProjectSession` 会重扫 `sessions/` 目录，N 个会话就是 N 次扫描（O(N²)）。
+ * 打开失败（发现与打开之间损坏）→ null，与原 `readProjectSession` 同口径。
+ */
+async function openProjectSessionInfo(
+  projectRoot: string,
+  info: SessionInfo,
+  type: ContextSessionType,
+): Promise<OpenedProjectSession | null> {
   try {
     const manager = SessionManager.open(info.path, sessionsDirOf(projectRoot, type));
     return { info, entries: manager.getEntries(), branchEntries: manager.getBranch() };
@@ -317,13 +330,15 @@ export function readSessionThinking(
  * 计数**不用** pi `SessionInfo.messageCount`：它把 pi 写入的 system 条目也算进去，
  * 而界面文案「N 条消息」指的是用户可见消息 ⇒ 数 `projectSessionMessages` 的长度。
  * **按活动分支**（`branchEntries`）：旁支（编辑重发 / 重新生成留下的旧回答）不计入。
+ * 接收已发现的 `SessionInfo`（不是 id）：调用方已经 `list` 过一次，这里只 `open(info.path)`；
+ * 再按 id 反查会重扫目录，会话上百后列表变 O(N²)（2026-12 实测）。
  */
 export async function sessionSummaryFields(
   projectRoot: string,
   type: ContextSessionType,
-  sessionId: string,
+  info: SessionInfo,
 ): Promise<{ lastMessage: string; messageCount: number }> {
-  const opened = await readProjectSession(projectRoot, sessionId, type);
+  const opened = await openProjectSessionInfo(projectRoot, info, type);
   if (opened === null) return { lastMessage: "", messageCount: 0 };
   return {
     lastMessage: truncate(lastVisibleSessionText(opened.branchEntries), SESSION_LAST_MESSAGE_MAX_LEN),

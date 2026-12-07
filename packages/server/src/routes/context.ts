@@ -53,7 +53,7 @@ contextRoutes.get("/sessions", async (c) => {
       sessions.map(async (info) => ({
         id: info.id,
         name: info.name, // 普通 chat / 推演 / 补全会话没有 `session_info` 名字 ⇒ undefined 被 JSON 丢掉
-        ...(await sessionSummaryFields(project.root, type, info.id)),
+        ...(await sessionSummaryFields(project.root, type, info)),
         createdAt: info.created.toISOString(),
         updatedAt: info.modified.toISOString(),
       })),

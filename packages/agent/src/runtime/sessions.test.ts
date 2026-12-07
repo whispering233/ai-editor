@@ -7,7 +7,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, SystemMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "./sessions.js";
@@ -17,6 +17,7 @@ import {
   BranchTargetMissingError,
   buildBranchPoints,
   lastVisibleSessionText,
+  listProjectSessions,
   projectSessionMessages,
   readProjectSession,
   readProjectSessionBranch,
@@ -149,8 +150,19 @@ describe("readProjectSession / sessionSummaryFields 的活动分支口径", () =
   });
 
   it("sessionSummaryFields：messageCount / lastMessage 都按活动分支（旁支不计入、不当标题）", async () => {
-    const { root, sessionId } = branchFixture();
-    expect(await sessionSummaryFields(root, "chat", sessionId)).toEqual({ lastMessage: "新回答", messageCount: 2 });
+    const { root } = branchFixture();
+    const info = (await listProjectSessions(root))[0]!;
+    expect(await sessionSummaryFields(root, "chat", info)).toEqual({ lastMessage: "新回答", messageCount: 2 });
+  });
+
+  it("sessionSummaryFields 按 info 打开，不再按 id 重扫目录", async () => {
+    const { root } = branchFixture();
+    const info = (await listProjectSessions(root))[0]!;
+    const spy = vi.spyOn(SessionManager, "list");
+    spy.mockClear();
+    await sessionSummaryFields(root, "chat", info);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
   });
 
   it("线性会话不变：branchEntries 与 entries 同集合同顺序", async () => {
@@ -161,11 +173,12 @@ describe("readProjectSession / sessionSummaryFields 的活动分支口径", () =
     const manager = SessionManager.create(root, sessionsDir);
     manager.appendMessage(userMessage("问"));
     manager.appendMessage(assistantText("答"));
+    const info = (await listProjectSessions(root))[0]!;
     const opened = await readProjectSession(root, manager.getSessionId());
     expect(opened!.branchEntries.map((candidate) => candidate.id)).toEqual(
       opened!.entries.map((candidate) => candidate.id),
     );
-    expect(await sessionSummaryFields(root, "chat", manager.getSessionId())).toEqual({ lastMessage: "答", messageCount: 2 });
+    expect(await sessionSummaryFields(root, "chat", info)).toEqual({ lastMessage: "答", messageCount: 2 });
   });
 });
 

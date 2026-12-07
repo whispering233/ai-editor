@@ -4,18 +4,6 @@
 
 ## 当前
 
-### T01 会话列表去 O(N²)
-
-- **目标**：`GET /chat/sessions` 与 `/context/sessions` 的列表摘要不再按会话重扫目录；120 会话从秒级降到线性。
-- **改动范围**：`packages/agent/src/runtime/sessions.ts`、`packages/server/src/routes/{chat,context}.ts`、`packages/agent/src/runtime/sessions.test.ts`；不改 API 契约、不改可见消息数口径。
-- **依赖**：无
-- **验收**：
-  1. 摘要函数接收 `SessionInfo`，只用 `info.path` 打开会话（禁止再 `findProjectSession` 扫目录）；可见消息数仍从 `getBranch()` 算，禁用 `SessionInfo.messageCount`；`sessions.test.ts` 现有 messageCount / lastMessage 断言保留（只改调用形态，不改期望值）。
-  2. 单测断言 N 个会话时 `SessionManager.list` 只被调用 1 次；`pnpm --filter @whispering233/ai-editor-agent test` 绿。
-  3. 本机 120 会话夹具列表耗时 < 500ms，命令与数字记入 commit message（不作断言）。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/30-agent-loop.md` 会话列表口径、`AGENTS.md`「pi 会话侧口径」。
-
 ### T02 备份落盘原子化
 
 - **目标**：主备 / 云端留档 / 拉取落盘三处不再直写最终文件名；半截 zip 不进入 `.backups/`。
@@ -32,7 +20,7 @@
 
 - **目标**：末端是 toolResult 的旁支不再显示「可继续」；预览保持可用。
 - **改动范围**：`packages/shared/src/types/api.ts`、`packages/agent/src/runtime/sessions.ts`、`packages/server/src/routes/chat.ts`、`packages/client/src/components/chat/ChatPanel.tsx`、对应测试；不改会话文件。
-- **依赖**：T01（同文件串行）
+- **依赖**：无
 - **验收**：
   1. `buildBranchPoints` 为每条 alternative 输出 `continuable`（判据与 `assertBranchContinuable` 同源）；toolResult 末端的 leaf 仍可预览、但 `continuable=false`。
   2. `/messages` 与 `/branches` 响应含该字段，shared schema 同步；服务端 400 兜底不变。
@@ -126,7 +114,7 @@
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T01–T10
+- **依赖**：T02–T10
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。

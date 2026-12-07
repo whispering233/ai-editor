@@ -680,7 +680,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
       sessions.map(async (info) => ({
         id: info.id,
         name: info.name, // pi `session_info` 条目（普通 chat 会话没有 ⇒ undefined 被 JSON 序列化丢掉）
-        ...(await sessionSummaryFields(target.root, "chat", info.id)),
+        ...(await sessionSummaryFields(target.root, "chat", info)),
         createdAt: info.created.toISOString(),
         updatedAt: info.modified.toISOString(),
       })),
