@@ -9,10 +9,11 @@
 // 数据：listEntities("reference", { limit: MAX_ENTITY_LIST_LIMIT }) 一次全量拉取（参考资料量小），
 // 分类/标签/关键词过滤在前端（列表摘要 summary.type/tags/url/content 由 db toSummary 提供）
 import { useEffect, useMemo, useRef, useState } from "react";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import type { MouseEvent } from "react";
 import { DEFAULT_REFERENCE_TYPE, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
-import { Alert, Button, Input, Select, Skeleton } from "antd";
+import { Button, Input, Select, Skeleton } from "antd";
 import { PageHeader } from "@/components/ui/page-header";
 import { TagChip, TypeChip } from "@/components/ui/tag-chip";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -281,16 +282,10 @@ export default function ReferenceList() {
 
       {/* 错误条（单区块失败不阻塞其他） */}
       {error !== null && (
-        <Alert
+        <ErrorBanner
           className="mb-2"
-          type="error"
-          showIcon
           message={error}
-          action={
-            <Button size="small" onClick={() => setReloadTick((t) => t + 1)}>
-              重试
-            </Button>
-          }
+          onRetry={() => setReloadTick((t) => t + 1)}
         />
       )}
 
@@ -416,7 +411,7 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
 
   /** 行双击：双击 = 详情；冲突防护：双击标题 = 编辑（第一击已把 span 换成输入框，
    * dblclick target 是输入框被 closest 拦截；极端时序由 editing 守卫拦截）；双击按钮区不跳详情 */
-  function handleRowDoubleClick(e: MouseEvent<HTMLDivElement>) {
+  function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
     if (editing) return;
     onGoto();
@@ -430,8 +425,8 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
       trigger={
         <tr
           className="group cursor-default border-b border-border/50 transition-colors last:border-0 hover:bg-muted"
-          onDoubleClick={handleRowDoubleClick}
-          title="双击查看详情"
+          onClick={handleRowClick}
+          title="单击查看详情"
         />
       }
     >
@@ -459,7 +454,7 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
           <button
             type="button"
             onClick={startEdit}
-            className="block w-full truncate text-left text-sm font-medium text-foreground hover:text-primary"
+            className="block w-full cursor-text truncate text-left text-sm font-medium text-foreground hover:underline"
             title="点击编辑标题"
           >
             {item.name}
@@ -491,7 +486,7 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
               href={source}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex max-w-full items-center gap-1 text-xs text-primary hover:underline"
+              className="inline-flex max-w-full items-center gap-1 text-xs text-link hover:underline"
               title={source}
             >
               <span className="truncate">{source}</span>

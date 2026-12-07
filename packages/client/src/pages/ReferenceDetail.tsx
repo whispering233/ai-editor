@@ -534,7 +534,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
                 href={/^https?:\/\//.test(source) ? source : undefined}
                 target={/^https?:\/\//.test(source) ? "_blank" : undefined}
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-primary hover:underline"
+                className="inline-flex items-center gap-1 text-link hover:underline"
               >
                 {source}
                 {/^https?:\/\//.test(source) && <ExportOutlined className="text-xs" />}

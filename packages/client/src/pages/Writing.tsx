@@ -356,11 +356,11 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
               还没有章节
             </EmptyState>
           ) : (
-            <p className="text-sm text-muted-foreground">
+            <EmptyState padding="sm">
               {railCollapsed
                 ? "从页头左侧展开卷章导航栏，选择一章开始写作"
                 : "从左侧选择一章开始写作"}
-            </p>
+            </EmptyState>
           )}
         </div>
       </section>

@@ -573,7 +573,7 @@ function CharacterCurrentTab({
       {showUnsetHint && (
         <p className="text-xs text-muted-foreground">
           未设置阅读进度，显示人物档案初始值——
-          <a href="#/outline" className="text-primary hover:underline">
+          <a href="#/outline" className="text-link hover:underline">
             去大纲设进度
           </a>
         </p>
@@ -582,7 +582,7 @@ function CharacterCurrentTab({
       {showInvalidHint && (
         <p className="text-xs text-muted-foreground">
           阅读进度已失效（节点已删除），显示人物档案初始值——
-          <a href="#/outline" className="text-primary hover:underline">
+          <a href="#/outline" className="text-link hover:underline">
             去大纲重设
           </a>
         </p>
@@ -751,7 +751,7 @@ export function CharacterDetailView({
       {positionState === "invalid" && (
         <p className="mb-3 text-xs text-muted-foreground">
           阅读进度已失效（节点已删除）——
-          <a href="#/outline" className="text-primary hover:underline">
+          <a href="#/outline" className="text-link hover:underline">
             去大纲重设
           </a>
         </p>

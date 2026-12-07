@@ -9,7 +9,8 @@
 //   同值断言见 lib/writing-stats.test.ts；先例 = components/chat/session-status-bar.tsx）。
 // - 无数据 = 摘要 0 + 两个 EmptyState，不渲染空轴图；「本次会话」卡归悬浮面板，本页不画。
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Button, Skeleton, Switch } from "antd";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { Skeleton, Switch } from "antd";
 import type { WritingStatsRes } from "@whispering233/ai-editor-shared";
 import { ApiError, getWritingStats } from "../lib/api";
 import {
@@ -157,16 +158,10 @@ export default function WritingStats() {
       />
 
       {error !== null && (
-        <Alert
+        <ErrorBanner
           className="mb-2"
-          type="error"
-          showIcon
           message={error}
-          action={
-            <Button size="small" onClick={() => setReloadTick((tick) => tick + 1)}>
-              重试
-            </Button>
-          }
+          onRetry={() => setReloadTick((tick) => tick + 1)}
         />
       )}
 

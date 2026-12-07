@@ -34,7 +34,7 @@ export function NodeHookMarkBadge({ mark }: { mark: NodeHookMark }) {
       /* 跳伏笔详情；hash 路由 href 必须带 `#`（裸路径会整页导航，同 lib/character-relations 口径） */
       href={`#${entityDetailPath("hook", mark.hookId)}`}
       draggable={false}
-      className="shrink-0 rounded px-0.5 text-muted-foreground hover:text-primary hover:underline"
+      className="shrink-0 rounded px-0.5 text-link hover:underline"
       title={`${label}（点击查看）`}
       aria-label={label}
     >

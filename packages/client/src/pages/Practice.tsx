@@ -16,8 +16,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PracticeSampleSummary } from "@whispering233/ai-editor-shared";
 import { formatRelativeTime, resolveAuthor } from "@whispering233/ai-editor-shared";
-import { Alert, Button, Skeleton, Typography } from "antd";
+import { Button, Skeleton, Typography } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { ApiError, getPracticeSamples } from "../lib/api";
 import { practiceSampleGroups, practiceSampleStatus, type PracticeSampleGroup } from "../lib/practice";
 import { PageHeader } from "@/components/ui/page-header";
@@ -198,16 +199,10 @@ export default function Practice() {
 
       {/* 错误条（页头之下、滚动区之上：页头常驻模板，见 DESIGN.md §Layout） */}
       {error !== null && (
-        <Alert
+        <ErrorBanner
           className="mb-2"
-          type="error"
-          showIcon
           message={error}
-          action={
-            <Button size="small" onClick={reload}>
-              重试
-            </Button>
-          }
+          onRetry={reload}
         />
       )}
 

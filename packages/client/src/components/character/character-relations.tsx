@@ -48,7 +48,7 @@ function RelationOtherName({ row }: { row: CharacterRelationRow }) {
   const href = relationEndpointHref(row.other.type, row.other.id);
   if (href === null) return <span className="truncate text-foreground">{row.other.name}</span>;
   return (
-    <a href={href} title={`打开「${row.other.name}」`} className="truncate text-foreground hover:text-primary">
+    <a href={href} title={`打开「${row.other.name}」`} className="truncate text-link">
       {row.other.name}
     </a>
   );

@@ -133,10 +133,10 @@ export function TimelineEvent({
     }
   }
 
-  /** 行双击：双击 = 详情（#/timeline/:id）；
-   * 冲突防护：双击标题 = 编辑（第一击已把 span 换成输入框，dblclick 的 target 是输入框被 closest 拦截；
-   * 极端时序下 target 仍是标题 span 时由 editing 守卫拦截）；双击按钮区同样不跳详情 */
-  function handleRowDoubleClick(e: MouseEvent<HTMLDivElement>) {
+  /** 行单击：单击 = 详情（#/timeline/:id；与大纲页 / 设定页同一手势口径）。
+   * 冲突防护：点标题 = 编辑（标题是 button，命中 closest 守卫）；按钮区 / 输入框 / 链接同样不跳详情；
+   * 拖拽后浏览器不派发 click，故拖动排序不会误跳 */
+  function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
     if (editing) return;
     onDetail(ev);
@@ -149,8 +149,8 @@ export function TimelineEvent({
     onDragEnd: eventDrag.onDragEnd,
     onDragOver: (e: DragEvent<HTMLDivElement>) => eventDrag.onDragOver(e, ev),
     onDrop: (e: DragEvent<HTMLDivElement>) => eventDrag.onDrop(e, ev),
-    onDoubleClick: handleRowDoubleClick,
-    title: "拖拽调整事件顺序/挂载；双击查看详情",
+    onClick: handleRowClick,
+    title: "拖拽调整事件顺序/挂载；单击查看详情",
     className: cn("relative flex items-start", dragging && "opacity-50"),
   };
   // 事件行内容（插入指示线 + 圆点列 + 内容卡）

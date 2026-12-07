@@ -148,10 +148,9 @@ export function TimelineGroupBlock({
   /** 组标题行双击：双击 = 时间点详情（#/timepoints/:id——通用实体详情页承载，
    * 无独立时间点详情路由；不用 #/timeline/:id 是因为 TimelineDetail 会把 timepoint 当事件渲染
    * （eventFormFromDetail），而通用实体详情页可正常渲染 timepoint 纯名称表单）；
-   * 冲突防护：双击标题 = 编辑（第一击已把 span 换成输入框，dblclick 的
-   * target 是输入框被 closest 拦截；极端时序下 target 仍是标题 span 时由 editing 守卫拦截）；
-   * 双击按钮区同样不跳详情；未挂载区无详情 */
-  function handleRowDoubleClick(e: MouseEvent<HTMLDivElement>) {
+   * 冲突防护：点标题 = 编辑（标题是 button，命中 closest 守卫）；
+   * 按钮区同样不跳详情；未挂载区无详情 */
+  function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if (timepoint === null) return;
     if ((e.target as HTMLElement).closest("button, input, a")) return;
     if (editing) return;
@@ -164,7 +163,7 @@ export function TimelineGroupBlock({
       {showInsertBefore && <DropIndicator position="top" />}
       {showInsertAfter && <DropIndicator position="bottom" />}
       {/* 组标题行（draggable：时间点整组拖拽，无视觉拖拽柄（O3）；未挂载区/编辑态不 draggable；
-          双击 = 时间点详情（onDoubleClick，编辑态/按钮区/未挂载区不触发）；
+          单击 = 时间点详情（onClick，编辑态/按钮区/未挂载区不触发）；
           行级右键菜单（RowContextMenu）——注入会话上下文（focus_entity_type=timepoint）+
           建立关联（timepoint 源端点）；未挂载区无时间点实体（无焦点/关联语义）、编辑态不干扰输入，
           两种情况退化为普通 div */}
@@ -179,7 +178,7 @@ export function TimelineGroupBlock({
           onDragEnd,
           onDragOver,
           onDrop,
-          onDoubleClick: handleRowDoubleClick,
+          onClick: handleRowClick,
           title: !isUngrouped ? "拖拽调整时间点顺序（组内事件不动）" : undefined,
           className: cn(
             "flex items-start",

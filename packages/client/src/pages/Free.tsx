@@ -18,8 +18,9 @@
 import { useEffect, useRef, useState } from "react";
 import type { PracticePieceSummary } from "@whispering233/ai-editor-shared";
 import { formatRelativeTime, resolveAuthor } from "@whispering233/ai-editor-shared";
-import { Alert, Button, Skeleton } from "antd";
+import { Button, Skeleton } from "antd";
 import { PlusOutlined, RobotOutlined } from "@ant-design/icons";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { ApiError, createPracticePiece, getPracticePieces } from "../lib/api";
 import {
   FREE_TOPIC_MESSAGE,
@@ -185,16 +186,10 @@ export default function Free() {
 
       {/* 错误条（页头之下、滚动区之上：页头常驻模板，见 DESIGN.md §Layout） */}
       {error !== null && (
-        <Alert
+        <ErrorBanner
           className="mb-2"
-          type="error"
-          showIcon
           message={error}
-          action={
-            <Button size="small" onClick={reload}>
-              重试
-            </Button>
-          }
+          onRetry={reload}
         />
       )}
 

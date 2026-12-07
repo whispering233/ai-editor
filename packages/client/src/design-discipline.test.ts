@@ -11,9 +11,10 @@
 // 4. ad-hoc-font-size   字号只有四档（20/16/14/12），手写 px/rem 字号禁
 // 5. primary-bg-token   `colorPrimaryBg` 一类「主色浅底」在深墨 seed 下派生成中灰，禁作底色
 // 6. dropdown-menu-selectable  调用点不得另起一套下拉选中态（`selectable` 命中）
-// 另 10 条独立守卫（不在 `RULES` 表内，写法各异）：antd-root-override / cssvar-scope /
+// 另 12 条独立守卫（不在 `RULES` 表内，写法各异）：antd-root-override / cssvar-scope /
 // no-dynamic-class / button-variant-color / danger-color-variant / dead-token /
-// error-banner-shell / dialog-width-prop / unsaved-guard-shell / error-text-shell。
+// error-banner-shell / dialog-width-prop / unsaved-guard-shell / error-text-shell /
+// link-shell / alert-error-shell。
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -219,6 +220,15 @@ const FILES = sourceFiles();
 
 /** 错误条壳串（`components/ui/error-banner.tsx` 内部常量）与允许出现它的文件——
  * 三处豁免按 DESIGN.md `error-banner` 点名：整页崩溃兜底 / 全局 fixed 横幅 / 状态冲突警示块 */
+/** 旧「墨色链接」写法（DESIGN.md §Colors「Link」）：链接是蓝的（`text-link`），墨色链接一律不许再写。
+ * 两种历史形态都收：`text-primary hover:underline`（7 处）与 `hover:text-primary`（3 处）。 */
+const LEGACY_LINK_SITES = ["text-primary hover:underline", "hover:text-primary"];
+
+/** `Alert type="error"` 的唯一豁免：`ChatPanel` 的流式错误条（`banner` + `showIcon` + `closable`，
+ * 可关闭的瞬态信号，不是加载失败；`ErrorBanner` 没有关闭动作也不带图标，硬套会丢能力）。
+ * 其余错误面一律走 `components/ui/error-banner.tsx`（DESIGN.md `error-banner`）。 */
+const ALERT_ERROR_ALLOW = ["components/chat/ChatPanel.tsx"];
+
 const SHELL_CLASS = "border-destructive/30 bg-destructive/10";
 const ERROR_BANNER_ALLOW = [
   "components/ui/error-banner.tsx",
@@ -518,6 +528,22 @@ describe("视觉纪律守卫（源码扫描）", () => {
 
   it("error-text-shell：`text-destructive` 只留在红淡底块与白名单文件里", () => {
     expect(bareErrorTextSites()).toEqual([]);
+  });
+
+  it("link-shell：正文链接不得回退成墨色（链接是蓝的、按钮是墨的）", () => {
+    const hits = FILES.flatMap((file) =>
+      LEGACY_LINK_SITES.filter((site) => file.text.includes(site)).map(
+        (site) => `${file.path} · ${site}`,
+      ),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("alert-error-shell：`Alert type=\"error\"` 只允许 ChatPanel 的流式错误条", () => {
+    const hits = FILES.filter(
+      (file) => !ALERT_ERROR_ALLOW.includes(file.path) && /type=\"error\"/.test(file.text),
+    ).map((file) => file.path);
+    expect(hits).toEqual([]);
   });
 
   it("unsaved-guard-shell：离开闸门只有一个入口（调用点不得直接用旧两 hook）", () => {

@@ -130,7 +130,7 @@ function AboutBody({ notes, info, infoError }: { notes: ReleaseNoteEntry[]; info
           href={releaseNotesPageUrl()}
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+          className="inline-flex items-center gap-1 text-xs text-link hover:underline"
         >
           完整更新日志
           <ExportOutlined aria-hidden className="text-xs" />

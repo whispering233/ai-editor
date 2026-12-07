@@ -22,10 +22,11 @@ import { EditRelationDialog } from "./edit-relation-dialog";
 import { EmptyState } from "../ui/empty-state";
 import { entityDetailPath } from "../../lib/entity-paths";
 import type { EntityType } from "@whispering233/ai-editor-shared";
-import { Alert, Button, Input, Select, Skeleton } from "antd";
+import { Button, Input, Select, Skeleton } from "antd";
 import { TypeChip } from "@/components/ui/tag-chip";
 import { PageDivider } from "@/components/ui/page-header";
 import { DeleteOutlined, EditOutlined, SearchOutlined } from "@ant-design/icons";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { navigate } from "../../hooks/use-route";
 import { useUiStore } from "../../stores/ui";
 
@@ -117,7 +118,7 @@ export function EndpointLink({ type, id, name }: { type: string; id: string; nam
         type="button"
         onClick={() => navigate(href)}
         title={`打开《${label}》`}
-        className="min-w-0 truncate font-medium text-foreground underline-offset-2 hover:text-primary hover:underline"
+        className="min-w-0 truncate font-medium text-link underline-offset-2 hover:underline"
       >
         {label}
       </button>
@@ -267,20 +268,14 @@ export function RelationsView({
 
       {/* 错误态：请求失败 → 区块内重试 */}
       {error !== null && (
-        <Alert
+        <ErrorBanner
           className="mb-3"
-          type="error"
-          showIcon
           message={
             error === CLIENT_NETWORK_ERROR
               ? "无法连接服务，请确认 ai-editor 服务已启动。"
               : "关系加载失败，请重试。"
           }
-          action={
-            <Button size="small" onClick={() => setTick((t) => t + 1)}>
-              重试
-            </Button>
-          }
+          onRetry={() => setTick((t) => t + 1)}
         />
       )}
 

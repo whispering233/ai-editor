@@ -24,8 +24,9 @@ import {
   type PracticeStylePack,
 } from "@whispering233/ai-editor-shared";
 import Markdown from "@ant-design/x-markdown";
-import { Alert, Button, Input, Skeleton } from "antd";
+import { Button, Input, Skeleton } from "antd";
 import { EditOutlined, ImportOutlined } from "@ant-design/icons";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import {
   ApiError,
   getPracticeStylePack,
@@ -146,16 +147,7 @@ export function StyleNotesBody({
           </SectionCard>
         ) : pack === null ? (
           loadError !== null ? (
-            <Alert
-              type="error"
-              showIcon
-              message={loadError}
-              action={
-                <Button size="small" onClick={onRetry}>
-                  重试
-                </Button>
-              }
-            />
+            <ErrorBanner message={loadError} onRetry={onRetry} />
           ) : (
             <Skeleton active title={false} paragraph={{ rows: 4 }} />
           )

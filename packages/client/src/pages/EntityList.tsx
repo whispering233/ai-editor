@@ -21,8 +21,9 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { EntitySummary, EntityType } from "@whispering233/ai-editor-shared";
-import { Alert, Button, Input, Pagination, Select, Skeleton, Typography } from "antd";
+import { Button, Input, Pagination, Select, Skeleton, Typography } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
+import { ErrorBanner } from "@/components/ui/error-banner";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   ApiError,
@@ -395,20 +396,14 @@ export default function EntityList({ type }: { type: string }) {
 
           {/* 错误横幅（列表请求失败） */}
           {error !== null && (
-            <Alert
+            <ErrorBanner
               className="mb-3"
-              type="error"
-              showIcon
               message={
                 error === CLIENT_NETWORK_ERROR
                   ? "无法连接服务，请确认 ai-editor 服务已启动。"
                   : "列表加载失败，请重试。"
               }
-              action={
-                <Button size="small" onClick={() => setReloadTick((t) => t + 1)}>
-                  重试
-                </Button>
-              }
+              onRetry={() => setReloadTick((t) => t + 1)}
             />
           )}
 

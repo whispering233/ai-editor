@@ -36,6 +36,9 @@
   --color-hairline-soft: var(--ant-color-split);
   /* 通用 diff（`text-diff`：提示词对比与章历史）的两档行底色：只映射 antd 的语义背景档，
      深色态随算法重注入 `--ant-*` 自动跟随——不另存深色值（DESIGN.md §Components `text-diff`）*/
+  /* 正文 / UI 文案里的**链接**字色（DESIGN.md §Colors「Link」）——链接是蓝的、按钮是墨的。
+     此前多处写成 `text-primary`（墨），与 `colorLink` 契约相反；单向语义值，深色态随 antd 算法重注入。*/
+  --color-link: var(--ant-color-link);
   --color-diff-add-bg: var(--ant-color-success-bg);
   --color-diff-remove-bg: var(--ant-color-error-bg);
   --color-destructive: var(--destructive);

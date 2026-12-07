@@ -1161,7 +1161,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               <dt className="w-16 shrink-0 text-muted-foreground">阅读进度</dt>
               <dd className="min-w-0 flex-1 truncate">
                 {config?.currentPosition != null ? (
-                  <a href="#/outline" onClick={goOutline} className="text-primary hover:underline">
+                  <a href="#/outline" onClick={goOutline} className="text-link hover:underline">
                     {positionTitle ?? config.currentPosition}
                   </a>
                 ) : (

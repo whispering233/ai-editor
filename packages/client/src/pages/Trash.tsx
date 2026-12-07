@@ -13,7 +13,7 @@
 // → 行移除 + toast「已彻底删除」；404 残留同还原（刷新 + toast）；其他错误冒泡 ConfirmDialog 内联显示
 import { useEffect, useState } from "react";
 import { ENTITY_TYPE_LABELS, formatRelativeTime } from "@whispering233/ai-editor-shared";
-import { Alert, Button, Skeleton, Typography } from "antd";
+import { Button, Skeleton, Typography } from "antd";
 import { PageHeader } from "@/components/ui/page-header";
 import { TypeChip, type TypeChipProps } from "@/components/ui/tag-chip";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -234,20 +234,14 @@ export default function Trash() {
 
       {/* 列表请求失败：横幅 + 重试 */}
       {error !== null && (
-        <Alert
+        <ErrorBanner
           className="mb-3"
-          type="error"
-          showIcon
           message={
             error === CLIENT_NETWORK_ERROR
               ? "无法连接服务，请确认 ai-editor 服务已启动。"
               : "回收站加载失败，请重试。"
           }
-          action={
-            <Button size="small" onClick={() => void reload()}>
-              重试
-            </Button>
-          }
+          onRetry={() => void reload()}
         />
       )}
 
@@ -274,7 +268,7 @@ export default function Trash() {
               <Typography.Text strong>实体 ({data.entities.length})</Typography.Text>
             </div>
             {data.entities.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">暂无实体</p>
+              <EmptyState padding="sm">暂无实体</EmptyState>
             ) : (
               <ul className="divide-y divide-hairline-soft">
                 {data.entities.map((item) => (
@@ -316,7 +310,7 @@ export default function Trash() {
               <Typography.Text strong>大纲节点 ({data.nodes.length})</Typography.Text>
             </div>
             {data.nodes.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">暂无节点</p>
+              <EmptyState padding="sm">暂无节点</EmptyState>
             ) : (
               <ul className="divide-y divide-hairline-soft">
                 {data.nodes.map((node) => (
