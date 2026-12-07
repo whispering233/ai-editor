@@ -20,7 +20,7 @@ pnpm dev            # pnpm -r --parallel run dev
 ```
 
 - dev 态端口被占**直接报错**（不自动 +1：dev 分段 `attempts` = 严格单端口）——Vite proxy 固定指向 dev 分段起点，自动 +1 会造成 proxy 与实际监听不一致（与生产态行为不同）。
-- ⚠ **开发态的书库根 = `packages/server`**（server 以自身包目录为 cwd 启动）⇒ `pnpm dev` 的浏览器形态书架为空，而浏览器形态没有「更换书库」（桌面专属）⇒ 要看 `test-project` 用 `pnpm start:test-project`（构建后生产态启动），或拆两进程：client dev + `cd packages/server && NODE_ENV=development pnpm exec tsx watch src/index.ts <测试库>`；Vite 7 只监听 `localhost`（`http://localhost:5173`，`127.0.0.1` 打不通）。
+- **开发态的书库根**：默认 = `packages/server`（server 以自身包目录为 cwd 启动）；要显式指定，设 `AI_EDITOR_PROJECT_ROOT=<创作根>`（优先级：**argv 第 2 参 > 环境变量 > cwd**；**仅开发态读取**，生产/桌面忽略，避免环境变量改变真实书库）。例：`AI_EDITOR_PROJECT_ROOT=/abs/path/to/test-project pnpm dev`（**必须绝对路径**：相对路径按 `packages/server` 的 cwd 解析，会落到 `packages/server/...`；空串按未设置处理）。PowerShell：`$env:AI_EDITOR_PROJECT_ROOT="$PWD\test-project"; pnpm dev`。浏览器形态没有「更换书库」（桌面专属）⇒ 也可拆两进程：client dev + `cd packages/server && NODE_ENV=development pnpm exec tsx watch src/index.ts <测试库>`。Vite 7 只监听 `localhost`（`http://localhost:5173`，`127.0.0.1` 打不通）。
 - Vite proxy 无需 changeOrigin（转发后 Origin/Host 端口为 5173；来源校验不校验端口，见 api-public.md）。
 - 质量门：`pnpm typecheck` / `pnpm lint`（ESLint 9 flat config + typescript-eslint）/ `pnpm test`（vitest；单包 `pnpm --filter <包> test`）。
 - ⚠ **跨包测试的 dist 陷阱（2026-09 实测踩坑）**：`server` 测试经 `@whispering233/ai-editor-tools` 的 **dist** 消费、`tools` 经 `db` 的 dist 消费——改了上游包的 `src` 而不重建，下游套件会**对着旧实现给出假绿灯**（曾导致一张卡的「锚点仅章」守卫在 tools 测试里绿、server 里实际 2 条 fixture 已废却未暴露）。**约定**：凡改动 shared/db/tools 的 `src`，跑下游测试前先 `pnpm --filter @whispering233/ai-editor-db build && pnpm --filter @whispering233/ai-editor-tools build`（或直接用 `pnpm test:packed` 级别的全量重建）。
@@ -45,7 +45,7 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 node packages/server/dist/index.js [projectRoot]   # 或安装态 npx ai-editor <目录>
 ```
 
-- `projectRoot` = 创作根（缺省 process.cwd()）。
+- `projectRoot` = 创作根（优先级：argv 第 2 参 > `AI_EDITOR_PROJECT_ROOT` > `process.cwd()`）。
 - `detectProject`：根自身有 `project.json` → 打开（旧单项目部署兼容）；**无 → 读 `<创作根>/.ai-editor/config.json` 的 `lastProject`**（上次 open 成功的目录绝对路径）→ 该目录仍含 `project.json` 则直接打开（「开机回到上次那本书」）；路径已被删除/移动、`project.json` 损坏不可读 → **静默回待命**（书架页）。**打开/迁移失败（含未来版本库、data.db 损坏）→ 记日志 + 回待命**（与「宁回书架也不让坏数据把服务起不起来」语义一致；未来版本另有明确文案）——**绝不静默重建/删库**。开始/显式 open 均走**同一条开放管道**（迁移前快照、无路径删库重建、未来版本拒绝三态一致）。两者皆空 → 待命（不初始化、不建任何文件，前端引导 create/open）。
 - 书架模式：创建书 = `创作根/books/<书名>/` 子目录（三数据文件）；`GET /api/v1/project/list` 扫描列书（待命态可用）。练习工作区（`kind = "practice"`）= `创作根/practice/<作家名>/`（`project.json` 带 `author_id`），三文件结构同构，`list` 一并列出（带 `kind` 与 `authorId`）。
 - **端口策略 = 分段隔离**：分段唯一定义 = shared `PORT_RANGES`（守卫测试 = shared `constants.test.ts`，断言窗口两两不相交且落在合法端口区间）；三形态各自独占窗口，任何形态被占用后的 +1 兜底都出不了自己窗口：

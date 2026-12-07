@@ -51,7 +51,7 @@
   - 最小修法：提 shared 纯函数 + 文案常量（REST schema、两处路由校验、客户端预校验共用）；**先定错误码差异**（`INVALID_PROJECT_PATH` vs `VALIDATION_ERROR`）再收敛，别顺手改。
 
 - **视觉守卫的两处盲区**（卡 3 oracle 复核登记）
-  - 现状：`design-discipline.test.ts` 的 `antd-root-override` 只扫 `className`（不扫内联 `style={{}}`），且 `ANTD_GUARDED_COMPONENTS` 只覆盖 `Button` / `Input`（`Select` / `Input.Password` 根元素未覆盖）。既有 3 处内联宽度（`auto-backup-panel.tsx` 的频率下拉 `minWidth`、备份名与重命名输入框 `width`）因此长期存在。
+  - 现状：`design-discipline.test.ts` 的 `antd-root-override` 只扫 `className`（不扫内联 `style={{}}`），组件名单已扩到 `Button` / `Input` / `InputNumber`（`Select` / `Input.Password` 根元素仍未覆盖）。既有 3 处内联宽度（`auto-backup-panel.tsx` 的频率下拉 `minWidth`、备份名与重命名输入框 `width`）因此长期存在。
   - 触发条件：新增 antd 组件到守卫清单时，或再遇到「antd 无层 CSS 压掉 Tailwind 类」的实际故障。
   - 最小修法：守卫加内联 style 扫描 + 扩组件清单；存量 3 处宽度迁移到 antd 的 `size`/`style` 之外的既有档（需先确认不被无层 CSS 压掉）。
 
@@ -107,14 +107,6 @@
 - **自动路径撞冲突时缺行动指引**（卡 7 oracle 反例 7，已部分收口）
   - 自动路径不传 `force`，换机 / `cloud.json` 丢失 / 另一台推过时三条自动路径一律记 `CLOUD_CONFLICT`；面板那行现补了指引文案（卡 7 收口），但「自动推送长期失败」的用户可见体验（是否需要角标/更强提示）未定。
 
-- **卡 6 复核遗留（8 条中未处理者，卡 7 未覆盖）**
-  - **status 刷新/清理只挂 `NavRail`**：左栏收起时 NavRail 不挂载 → 无人复查；自动推送已改服务端状态，需要事件点刷新或把宿主上移 `AppShell`。
-  - **`refresh()` 的 `busy` 归属**：`finally { set({ busy: null }) }` 会清掉 `push`/`pull` 刚设的 `busy`（窗口落在一个微任务内，现网点不到）→ 改成「谁设的谁清」或引用计数。
-  - **`clearStatus()` 未清 `conflictOpen`/`pullTarget`/`pendingSettingsPane`**：关闭项目/切书后旧对话框状态残留（模态遮罩挡住入口，可达性低）。
-  - **失败文案的「未执行」断言**：网络超时可能服务端**已执行**（`无法连接服务，推送/拉取未执行`）→ 去掉断言、只说「未确认」。
-  - **冲突框「保留云端」应带上框里展示的那份 `fileName`**（当前 `pull()` 无参 = 服务端当下 head）。
-  - **`DESIGN.md` 失败态口径已对齐（2026-09 兑现）**：文档现写「刻意不做独立「重试」按钮与 `empty-state`」，与代码（纯文案）一致。
-  - **`getProjectBackups()` 失败与「真的没有备份」不可区分**（`.catch(() => null)` → 冲突框禁用强推并说「本机还没有备份」，可能不实）。
 - **真云盘（坚果云）人工验收清单**（自动化环境只到「本地 WebDAV + mock fetch」；真实云盘的认证/配额/时区三项无法在 CI 覆盖）
   1. 坚果云网页端 → 安全选项 → **添加应用密码**（不是账号主密码）；在设置页「备份 → 云端备份」填**云盘根** `https://dav.jianguoyun.com/dav` + 注册邮箱 + 应用密码 → **保存** → **测试连接**（期望 toast「连接成功，已写入并删除测试文件」；应用会在其下自动建立并使用 `ai-editor/` 工作目录）。
   2. 点「立即备份」→ 点「推送到云端」：坚果云网页端应出现 `ai-editor/书名-<完整 projectId>/…-手动-<设备>-人物N-设定N-章N.zip`（工作根 `ai-editor/` 由应用自动创建；书目录名带 id，不是只按书名；名字过长被云盘拒时会回退为 `ai-editor-<id>` 或纯 `<id>`）。
@@ -198,9 +190,9 @@
 
 ## 前端 / UI
 
-- **7 处正文链接用的是墨色（与 `colorLink` 契约冲突，2026-11 登记，2026-12 复核修正为 7 处）** — 现状：`character-detail.tsx` ×3、`Dashboard.tsx`、`ReferenceDetail.tsx`、`ReferenceList.tsx`、`about-dialog.tsx` 写的是纯 `text-primary hover:underline`；另有 2 处「常态墨字 + hover 变蓝」（`relations-view.tsx` / `node-hook-badge.tsx`）与「链接是蓝的」也不一致。而 `DESIGN.md` §Colors 明确「Link `#0075de` … **链接是蓝的，按钮是墨的**」，`AntdProvider.tsx` 也确实配了 `colorLink`（浅 `#0075de` / 深 `#529cca`）——`text-primary` 取到的是深墨 `#37352f`。
+- **9 处正文链接用的是墨色（与 `colorLink` 契约冲突，2026-11 登记，2026-12 复核修正为 9 处）** — 现状：`character-detail.tsx` ×3、`Dashboard.tsx`、`ReferenceDetail.tsx`、`ReferenceList.tsx`、`about-dialog.tsx` 写的是纯 `text-primary hover:underline`；另有 2 处「常态墨字 + hover 变蓝」（`relations-view.tsx` / `node-hook-badge.tsx`）与「链接是蓝的」也不一致。而 `DESIGN.md` §Colors 明确「Link `#0075de` … **链接是蓝的，按钮是墨的**」，`AntdProvider.tsx` 也确实配了 `colorLink`（浅 `#0075de` / 深 `#529cca`）——`text-primary` 取到的是深墨 `#37352f`。
   - 触发条件：做链接 / 焦点口径收口时，或有用户反馈「分不清哪句是可点的」。
-  - 最小修法：先在 `index.css` 的 `@theme inline` 补一行 `--color-link: var(--ant-color-link)`（当前没有 `text-link` 这个类），再把 6 处换成 `text-link`；`dead-token` 守卫会验证新变量有消费者。
+  - 最小修法：先在 `index.css` 的 `@theme inline` 补一行 `--color-link: var(--ant-color-link)`（当前没有 `text-link` 这个类），再把 9 处换成 `text-link`；`dead-token` 守卫会验证新变量有消费者。
 
 - **另两个 chip 语义未收口（2026-11 样式治理时登记）** — 现状：① **静态状态胶囊** 2 处（`Dashboard.tsx` 的书架行 / 作家卡「已打开」：`rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground`）；② **灰底内联 token** 4 处（`change-summary.tsx`、`node-delta-list.tsx`、`HookPanel.tsx` ×2，含 1 处 `font-mono`：`rounded bg-muted px-1.5 py-0.5 text-xs`）。两者都与 `type-badge` 相邻但形态不同（前者描边 hairline + 灰字、后者灰底无描边），因此 **未** 并入 `ref-chip`。
   - 触发条件：同类写法再增 ≥3 处，或「已打开」这类状态需要统一态语。
@@ -449,13 +441,6 @@
 - **错误面收口后的失败态像素未实测（2026-12 登记）** — 现状：5 处「muted 裸卡 → `ErrorBanner`」已静态验证（签名 `grep` 为 0、守卫 `raw-error-card` + 自检、typecheck / lint / client 2393 tests 全绿），但**真实失败态没在浏览器里看到过**：本机不能拦截单个请求（`page.route` 不可用），而停掉整个服务后整页停在骨架（`config` 拉不到，组件进不了 `loadError` 分支）；`compute-preview` 的 `SectionCard` 收口还需要一本有 delta 的书。触发条件：做失败态专项，或真实用户报「错误条样式怪」。最小修法：用 CDP 拦截把单个请求改成 500（其余请求放行），逐页看一次；`compute-preview` 先造一条 delta。
 - **聊天分支与 docx 的两处人工核验残留（2026-12 登记）** — ① docx 未用 Word / WPS 打开核验 A4 / 宋体小四 / 行距 / 分页 / 页码的实际渲染（包结构 / XML / 分页规则已由单测与实际导出文件校验）；② 生成中「旁支」按钮 disabled / title 只有组件单测，未在真实流式态浏览器核过（本机当前无可用模型）。触发条件：下一次发布前或用户反馈对应观感。最小验证：打开一份实际导出的 `.docx` 看排版；配置可用模型后发送长回答，在生成中查看旁支按钮。来源：`110-docx-export.md` §8、`DESIGN.md` `chat-message-actions`。
 
-- **`react-hooks/rules-of-hooks` 没有 lint 守卫（2026-12 实测事故登记）**
-  - 现状：调试页 `PromptOverrideCard` 把 `copyText` 的 `useCallback` 写在 `if (data === null) return` 之后，
-    首帧（数据未到）比后续帧少跑一个 hook ⇒ React 抛「Rendered fewer hooks than expected」，整页变兜底页。
-    当轮 `pnpm lint` 与 client 2400+ 例全绿：SSR 走查只渲染视图层（`PromptOverrideView`），看不到容器里的 hooks 顺序。
-  - 触发条件：下一次在「有早退分支的容器」里加 hook 时；或再出现一次同类整页崩溃。
-  - 最小修法：加 `eslint-plugin-react-hooks`（先只开 `rules-of-hooks`，`exhaustive-deps` 保持 off，避免一次性几十条告警），
-    先跑一遍看全仓命中数；本轮已给 `prompt-override-card-wiring.test.ts` 补一条「早退前不漏 hook」的源码守卫，作为过渡。
 - **工具声明不可配（有意保留，2026-12）** — `description` 与参数 schema 不进提示词覆盖文件：它与执行契约同源（改它等于改工具语义），且英文描述维护成本远高于收益。调试页只读展示（`docs/design/20-context.md` §2.2、`docs/api/160-api-context.md`）。
 - **提示词覆盖的「内置已更新」漂移提醒（候选，2026-12 设计时登记）**
   - 现状：覆盖只在**保存那一刻**做归一（与当前内置逐字相同则不落键），此后内置常量改进、覆盖文本原地不动，**界面无从告知**——用户只能靠「记得自己改过」或逐条眼对。本轮新增的「与内置对比」只能看「现在差多少」，无法区分「我改的」与「内置改的」。
@@ -576,6 +561,11 @@
 - **小说文档导出的 md 保真度（2026-09 登记）** — 现状：全书导出（`GET /project/export-novel`）走 shared `blocksToPlainMd`（= `content_text` 投影），**内联斜体/粗体/下划线/高亮丢失**（该投影只看 `text` / `link`）；单章页头「导出 markdown」走 BlockNote 序列化器，两者对同一份正文可能产出不同文本。触发条件：用户抱怨导出的正文丢了加粗/斜体。升级路径：客户端 BlockNote 序列化 + 批量取章正文端点 + 客户端 zip 依赖（fflate，目前只在 server）+ 无头编辑器实例（详情页才有实例）。**不得**为了导出而给 `blocksToPlainMd` 加样式标记——那会改 `content_text` 本身，连带改字数统计与 AI 读取口径。
 - **TXT 网文排版的非段落块判定（2026-11 登记）** — 现状：整本 TXT 只读 `content_text`（不读块 JSON），网文排版按「段首标记」启发式区分普通段落与非段落块（`#` / `- ` / `1. ` / `> ` / `|` / 代码围栏 / `![` / `---`）；不是块级精确判定，正文里以这些字符开头的普通段落可能被误判，代码 / 表格内部行也可能被错误缩进。v1 不清理非段落块的轻量 md 标记（`- ` / `> ` / 围栏 / `|` / `[文字](url)`）。触发条件：用户抱怨 TXT 里出现 md 标记或缩进错位。升级路径：shared `blocksToPlainText` 按块类型输出纯文本 + 整本改读块 JSON（新增批量 `content` 查询）+ 单章复用；不得改 `content_text` 本身。
 - **TXT 导出的 GB18030 / BOM 选项（2026-11 登记）** — 现状：TXT 固定 UTF-8 无 BOM + CRLF；`TextEncoder` 只支持 UTF-8，不引 `iconv-lite`。触发条件：旧平台 / 阅读器明确要求 GBK / GB18030 或 BOM。升级路径：服务端输出前用 `iconv-lite` 转码 + 显式编码选项；默认仍 UTF-8 无 BOM（BOM 会破坏「首行 = 第一章标题」的解析）。
+- **整本导出的「大纲树 → 卷/章」遍历有三份实现**（2026-12 只读审计登记，F3）
+  - 现状：TXT 走**编号结果**遍历并跳过空卷（`routes/project.ts`）；DOCX 走**树先序**、空卷也出标题（同文件）；EPUB 在 shared `utils/epub-export.ts` 再遍历一遍，软删判定写成 `node.deleted === true`——绕开 AGENTS 指定的 `isVisibleNode`；`chaptersOfVolume` 分组也在两处各写一遍。
+  - 影响：空卷 / 直挂 root 的章 / 软删章三条口径要改时必须同时改三处；可见性谓词演进（如父级软删传播）时 EPUB 会静默留下已删卷章。
+  - 触发条件：再加一种整本导出（md / 打印稿），或改「空卷 / 直挂 root 章」的呈现口径。
+  - 最小修法：shared 增 `outlineExportBlocks(outline, numbering)`（返回 `{kind:"volume"|"chapter"}` 序列 + `firstOfVolume`），三个端点只决定「怎么渲染」；EPUB 判定改 `isVisibleNode`。
 - **参考资料正文与章正文的合并检索** — 现状：`search_references` 的 `body: true` 与 `search_manuscript` 是两条查询，跨 `owner_kind` 一次查未做；测过的 LIKE 成本（157 万字 5–9ms）表明需要时再加并不困难。触发条件：作者希望在同一个查询里同时命中参考资料与正文。
 - **AI 建议落库（章级批注）** — 现状：AI 对正文的建议只活在对话里（L1）。触发条件：用户反复问「刚才那条建议呢」。升级路径：新表（章级 suggestion：锚点可为块 id/纯章级）+ 采纳/忽略状态 + 正文页侧栏列表；**不得**演进为「AI 直写正文」。
 - **正文只读模式** — 现状：**专注模式（2026-09）已落地**（只收三栏外壳 / `main-toolbar` / 页头），但**编辑器仍是可编辑态**（无只读切换）；阅读与打印体验仍缺。触发条件：需要纯净阅读/打印（或导出打印稿）。最小修法：同一个编辑器 `editable={false}` + 隐工具条的浮动条（入口已收在常显工具条右侧，只读 = 那里多一个开关；**注意** `editable` 变更会让 BlockNote 重挂 contenteditable，切换时不得丢失未保存输入）。
@@ -773,6 +763,18 @@
   - **通用 CRUD 工厂**（entity / relation / outline 三套 create+update 同骨架）：会把 `belongs_to` 防环、reference 双写、JSON 文件版本戳这类业务守卫挤出主干，可读性与调试成本上升。
   - **`@typescript-eslint/no-magic-numbers` 规则**：仓库里 200/400/404 遍布，一刀切开会在数百处爆红；配 `ignore` 白名单等于把状态码合法化成魔法数，与目标相反。真要兜底走「映射表 + 守则测试」。
 
+## 2026-12 竞品调研候选（未排期）
+
+> 依据与来源见 [`../research/12-writing-companion.md`](../research/12-writing-companion.md)。只登记候选，不排期；进 `tasks.md` 前补六字段。
+
+- **候选：内联实体高亮** — 价值：写作时在正文里直接看到人物 / 设定 / 地点名并可悬停查档，不离开书写面；来源：`../research/12-writing-companion.md` §4（作家助手 / Novelcrafter 有同类能力）。
+- **候选：工具结果引用卡** — 价值：`search_manuscript` / `search_entities` / `get_entity` 的结果渲染成可点章 / 实体 chip，让 AI 的断言可核查；来源：同上 §4。
+- **候选：AI 可见性开关** — 价值：实体级 / 章级 hide-from-AI，作者掌控上下文（未登场人物、草稿）；来源：同上 §3（Sudowrite Visibility / Novelcrafter Exclude from AI）。
+- **候选：按章状态快照** — 价值：按任意章查看 `computeState` 的只读结果（现在只有全局 `current_position` 的「阅读进度」tab）；来源：同上 §4（Novelcrafter Progressions）。
+- **候选：中文校对 / 敏感词自检** — 价值：发布前纯本地规则自检（标点 / 重复 / 自定义禁忌词），不调 LLM、不改正文；来源：同上 §4（作家助手自动纠错 / 橙瓜敏感词检测）。词表维护责任是决策点，先做用户自定义表。
+- **候选：关系图可视化** — 价值：人物 / 设定 / 地点 + 关系的一屏关系网，点击进详情；来源：同上 §4（Campfire / 墨者）。需布局方案（自写径向或引 dagre / elk），不与 `@xyflow/react` 画布混用。
+- **候选：AI 批注层** — 价值：把 AI 的建议锚定到段落（作者可回复 / 关闭，AI 不改正文），是最贴合「顾问」的下一步；来源：同上 §3（Sudowrite Chat 评论 / Novelcrafter Marker）。量级 L：新表 + 新端点 + 块 id 锚点，须先定锚点方案。
+
 ## MVP 明确不做（勿顺手实现）
 
 多标签页并发、undo、token 统计、跨书参考资料导入——为 MVP 边界，实现前需先改产品口径。**章级正文历史同样不对 AI 开放**：快照表无工具、不进提示词（AI 只读当前正文与两侧摘要），「让 AI 看看我昨天那版」属有意非目标——放开前要先定「模型如何区分版本」与「回写权威性」两个口径（见 `00-master-design.md`）。**正文侧的「多标签页并发」已有局部防守**：块文档保存携带 `base_updated_at`，不一致回 409 `DOCUMENT_STALE`（防覆盖，不做协同合并）。**「token 统计」的会话级用量已随状态栏落地**（占用 / 费用 / 解码速度 / 缓存命中率 / 累计 tokens），仍未做的是聚合与审计面（会话列表成本列、全库汇总——见「会话状态栏的延期项」）。
@@ -792,8 +794,7 @@
 - **REST 保持泛型**：直连 API 仍可为 `hook.status` 写 `op=update`、为 character 写已移除字段。收窄落在前端 + AI 提案层 + executor；这是**分层口径**，不是漏改（已在 `10-data-model.md` §14 不变式 1 登记）。- **`filters.status`**：保留给 hook 生命周期查询，character 侧不再消费。
 - **数据/接口字段名 `current_position` 不改**：前端显示为「阅读进度」（UI 文案与字段名分离，见 `../ui/DESIGN.md` `character-workbench` 与 `../api/10-api-project.md`）。
 - **快捷键只读不可自定义**（2026-09）：设置页「快捷键」是说明页——键位写死在 `lib/save-shortcut.ts`（清单 `lib/shortcuts.ts` 引用同一常量）。触发条件：出现「想改键位/改组合键」的真实需求；升级路径：加一张 localStorage 覆盖表（清单与判定共读），不改现有注册栈。
-- **测试文件里的包名 typo（旧账）** — 现状：`packages/client/src/lib/character-workbench.test.ts` 的 import 写成 `@whispering2333/ai-editor-shared`（多一个 `3`）；type-only + `.test.ts` 不进 `typecheck` ⇒ 静默，测试内类型错误永不被发现（同型 typo 已在切分卡内修过一处）。触发条件：下次触碰该文件时。最小修法：改包名（一行）。
-- **`Typography` 不在 antd 根元素守卫名单里（盲区）**（21.8 oracle 登记） — 现状：`design-discipline.test.ts` 的 `ANTD_GUARDED_COMPONENTS` 只扫 `Button` / `Input`，`Typography.Text` 上挂的 Tailwind 字号类会被 antd 无层 CSS 压掉（实测 `text-xs` 挂上、渲染仍是 14px）。触发条件：新增 antd 组件到守卫清单时（扩名单会连带扫描既有 13 处 `Typography` 用法，需一张独立卡）。最小修法：评估扩名单，并清理存量被无层 CSS 压掉的字号类。
+- **`Typography` 不在 antd 根元素守卫名单里（盲区）**（21.8 oracle 登记） — 现状：`design-discipline.test.ts` 的 `ANTD_GUARDED_COMPONENTS` 已扩到 `Button` / `Input` / `InputNumber`，但 `Typography.Text` 上挂的 Tailwind 字号类仍会被 antd 无层 CSS 压掉（实测 `text-xs` 挂上、渲染仍是 14px）。触发条件：新增 antd 组件到守卫清单时（扩名单会连带扫描既有 13 处 `Typography` 用法，需一张独立卡）。最小修法：评估扩名单，并清理存量被无层 CSS 压掉的字号类。
 - **antd `Typography` 自带字体栈与 `--font-sans` 不一致**（21.8 oracle 登记，非本卡引入） — 现状：antd 字体栈是 Latin+Emoji 栈，Linux 上数字与空格会落到彩色 emoji 字体（实测警告行「39」字形异常），Windows/macOS 命中系统字体无影响；既有先例（`Trash.tsx` 计数、云备份面板时间）同款。触发条件：出现 Linux 用户抱怨字体怪异。最小修法：给 antd 字体栈补 `PingFang SC` / `Microsoft YaHei`（或给 `--font-sans` 对齐），需全站核一遗像素。
 - **延期项≠技术债记录**：真正"必须做但没做"的项请写进本文件的相应小节，并在触发条件写清"何时必须做"。
 - **大纲页 / 设定页不迁移 antd `Tree`（2026-09 考察结论）**

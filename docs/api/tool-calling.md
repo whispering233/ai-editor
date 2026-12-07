@@ -266,7 +266,9 @@ detect_conflicts(opts: {
   types?: string[],
   relation_filter?: string[]
 })
-  → { conflicts: [{ entity_a, entity_b, field, description }] }
+  → { conflicts: [{ rule, severity, entity_a, entity_b, field, description }] }
+  rule = symmetric_missing | mutually_exclusive | mutual_kill；severity = error | warning
+  （与作品体检同一份判定；规则与严重级见 docs/design/85-diagnostics.md §2.1）
   用途：AI 自动发现设定矛盾
 
 // === 路径分析 ===
@@ -279,6 +281,7 @@ trace_plot_paths(from_node_id, to_node_id)
 find_orphan_elements()
   → { unused_characters: [], unresolved_deltas: [], dangling_relations: [], inconsistent_soft_deletes: [] }
   用途：发现"写到第30章，但角色C第10章后就没出现"
+  **全量扫描**：detect_conflicts / find_orphan_elements / analyze_hook_health 对各自范围的未软删实体全量读取（不走列表端点 200 条分页上限）；analyze_consistency 仍按单个 entity_id 检查；作品体检聚合层用同一份全量行遍历（见 docs/design/85-diagnostics.md §3）。
   inconsistent_soft_deletes：诊断跨存储软删不一致（outline.json 节点已标 deleted 但关联
       relation/delta 未软删——「可见记录指向已软删节点」的幽灵形态）。兜底修复已由**启动
       一致性校验**承担（打开项目时自动比对，以大纲节点软删为准补标 DB 记录

@@ -24,6 +24,7 @@
                                   //   与 branch（edit / regenerate）互斥；与 context.deduction / context.completion 互斥
                                   //   （后两者恒开一次性会话、不续聊）；可与其它 context 同现
                                   //   分支末端有悬空工具调用（末条可见 assistant 的 toolCall 无配对 toolResult）→ 400 BRANCH_TARGET_MISSING
+                                  //   末端是已配对 toolResult（停止生成后常见）同样 400；alternatives 带 continuable，客户端据此禁用继续
                                   //   message trim 后为空 → 400 VALIDATION_ERROR
                                   //   预览 / 浏览走 GET /chat/sessions/:id/messages?leaf= 与 GET /chat/sessions/:id/branches
   context?: {
@@ -232,6 +233,8 @@ leaf?: string;               // 可选（2026-12）：按该条目为叶子投�
       questionPreview: string; // 该旁支 user 提问的首行（截断）
       answerPreview: string;   // 该旁支最后一个可见回答的预览（截断；没有回答 → 空串）
       createdAt: string;       // 该旁支 user 消息的 ISO 时间
+      continuable: boolean;    // 该旁支末端是否可继续（false = 末端是 system / tool 或路径有悬空工具调用；
+                               //   预览仍允许，branch_from 会被 400 BRANCH_TARGET_MISSING 拒）
     }[];
   }[];
 }
@@ -264,6 +267,7 @@ leaf?: string;               // 可选；缺省 = 活动分支；未知 / 不属
       questionPreview: string;
       answerPreview: string;
       createdAt: string;
+      continuable: boolean;    // 与 GET /messages 同源（见上节）
     }[];
   }[];
 }

@@ -328,6 +328,8 @@
 //   ——会话是纯本地目录，不进任何 zip。包内条目数 = 3–5：两个可选项目文件都在时为 5）
 ```
 
+> **`Content-Disposition` 统一出口（2026-12 起）**：新增 / 触碰的下载端点一律经 shared `attachmentDisposition(fileName, asciiFallback)` 生成（本轮新增该函数，存量五处手拼随之收敛；RFC 5987 的 `filename*` 必须额外转义 `'` `(` `)` `*`——`encodeURIComponent` 不转义它们，而书名里合法会出现）。**不得**在各路由手拼头；客户端解析器只是宽容，不代表头合法。
+
 **语义**：
 - 导出**当前打开项目**（无项目 → 409 `NO_PROJECT_OPEN`，与 `/config` 一致）。
 - zip 天然不含 DeepSeek key（key 存 pi 配置目录的 `auth.json`，不入项目文件；目录口径见 `../design/config.md`）。

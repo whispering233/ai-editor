@@ -42,7 +42,7 @@
 ### pi 会话侧口径
 
 - 模型请求入参是 `TranscriptContext`：提示词与工具声明在 `messages` 首条 system 消息里，**顶层 `systemPrompt` 不存在**；断言提示词用 pi-ai 的 `getCurrentSystemPrompt(messages)`。
-- 会话列表 `messageCount` 必须是可见消息数（`projectSessionMessages(活动分支 entries).length`），禁用 pi `SessionInfo.messageCount`（它含首条 system 条目）；会话文件在**首条 user 消息**落盘 ⇒ `SessionManager.create()` 之后盘上暂无文件，首轮中止会留只含 user 消息的会话（历史面板照常列出，不是缺陷）。
+- 会话列表 `messageCount` 必须是可见消息数（`projectSessionMessages(活动分支 entries).length`），禁用 pi `SessionInfo.messageCount`（它含首条 system 条目）；会话文件在**首条 user 消息**落盘 ⇒ `SessionManager.create()` 之后盘上暂无文件，首轮中止会留只含 user 消息的会话（历史面板照常列出，不是缺陷）；**列表摘要必须复用已扫出的 `info.path`（一次 `list`）打开会话，禁止按 id 再扫目录（O(N²)）；可见消息数仍从 `getBranch()` 算（禁用 `SessionInfo.messageCount`）；调试页 `/context/sessions` 同口径**。
 - 会话 id 是**不透明值**：服务端只能经「磁盘发现 + header id 映射」解析路径，禁止用客户端传入值拼接路径；旧 v1 扁平文件留盘但不读取。**会话分支**：禁止物理改写会话 JSONL、禁止用客户端消息 id 定位（流式期是 `local-*`）；浏览/预览只读，活动 leaf 只在新消息落盘时切换（`branch_from`），`branchPoints` 唯一实现 = agent `sessions.ts`，客户端只做展示 id 对齐（`branch_from` 仅当 alternatives 含目标叶子）——语义见 `docs/design/30-agent-loop.md` §5–§6。
 - **内核提示词覆盖是书级的**：载体 = 可选项目文件 `<工作区>/prompts.json`（随包、严格镜像、进变更判定），生效链只有两层**本书覆盖 > 内置**；解析 / 归一 / 上限 / 越界键忽略的**唯一实现点 = `packages/server/src/prompts-config.ts`**，适用键集单源 = shared `PROMPT_KEYS_BY_KIND`。写入口 = `PUT /project/prompts`（无项目 409、越界键 400、在途 409，**写后释放运行时**）；**本机级 `~/.ai-editor/prompts.json` 已退役**，只作一次性导入来源（不参与装配、不可写）。恢复 / 导入 / 云拉取覆盖当前书后必须释放运行时，否则复用中的旧提示词会继续生效；这些覆盖类入口在有对话在途时直接 409（不许静默中止一轮回复）。零覆盖（归一后 `prompts` 为空）→ 删除该文件，不留空文件进包。语义见 `docs/design/20-context.md` §1.1。
 
@@ -71,7 +71,7 @@
 - **清洗判据只落在整词上**：自定义保留词 → 自定义停用词 → 实体豁免 → 内置保留词白名单（`了解 / 目的 / 的确 / 着火 / 过道 / 地牢 / 得手 / 白发 / 门把手 / 似的 / 行李`）→ 单字丢弃 → 停用词整词命中 → 首尾功能字（`的了着过地得`）→ 全功能字 / 数词（顺序与判定唯一实现在 `packages/server/src/analysis/tokenize.ts`）；**禁止字符级替换**（会毁掉「了解 / 着火 / 过道」）。停用词表 = 百度表（只留 CJK）+ 自建三表，合并处单源，provenance 在 `docs/research/10-novel-analysis.md` §3.4。
 - **关键词 = 覆盖率排序**（`chapters / 章数` 主序、次数次序、实体豁免门槛），**不得**改用章级 IDF 算全书主题词（语义相反：主角 `df = 章数` 会归零）；章级特征词属后续版本。
 - **词云 = `d3-cloud@2.0.1` 精确 pin + 自绘 SVG**（布局算法而非图表库，唯一例外登记在 `DESIGN.md` `text-analysis-page`；只进 `packages/client`）；精灵图与渲染必须共用 `WORD_CLOUD_FONT_FAMILY`（不一致会压字）；只用 `overflow(false)` + 「已展示 K / 共 N 词」披露，不做横向滚动。
-- **排序键平台无关**：词表与主题榜同分一律码元比较（`a < b ? -1 : a > b ? 1 : 0`），禁 `localeCompare`（Windows 与 CI 的 ICU 不同）。
+- **排序键平台无关**：词表与主题榜同分一律码元比较（`a < b ? -1 : a > b ? 1 : 0`），禁 `localeCompare`（Windows 与 CI 的 ICU 不同）；作品体检的聚合层与分析器不得复用列表 200 上限（按实体全量遍历；`analyze_consistency` 仍按单实体），规则与 severity 单源 = `packages/tools/src/analysis/*`。
 
 ### 剧情推演（沙盘）
 
@@ -93,13 +93,13 @@
 契约、协议与实测口径见 `docs/design/40-cloud-sync.md`、`docs/api/100-api-cloud.md`；实现侧单点：
 
 - 凭据与同步状态唯一载体 = `<创作根>/.ai-editor/cloud.json`（不进项目文件 / 备份 zip / 任何 API 响应），读写唯一入口 = `packages/server/src/cloud/state.ts`。
-- 变更判定只有一把尺子 `hasFileChangesSince`（备份 tick / 云端 `dirty` / 自动推送共用）；自动推送复用备份 tick 链，**不得新增第二套定时器**（`AUTO_PUSH_THROTTLE_MS` 是节流窗口，不是排程间隔）。
+- 变更判定只有一把尺子 `hasFileChangesSince`（备份 tick / 云端 `dirty` / 自动推送共用）；自动推送复用备份 tick 链，**不得新增第二套定时器**（`AUTO_PUSH_THROTTLE_MS` 是节流窗口，不是排程间隔）；备份 zip / 云端留档 / 拉取落盘一律原子写 + zip 完整性校验（**禁止**直写最终文件名）。
 - 备份命名写入 = 解析，唯一实现 = `shared/utils/backup.ts`。**凭据不得进文件名段**：新增任何「用户文本进文件名」的入口都要挂同一守卫（写侧 `writeCloudConfig` / `writeBackup` / `renameBackup`，读侧 `configuredDeviceName` 把坏值当未配置）。
 - 删书前若 `cloud.json` 有该书 book state → 先推送一份最新状态，失败默认中止（`force` 才继续）；不得绕过这套口径直接 `rm -rf` 书目录。
 
 ### API / 工具 / SSE
 
-- 导出出口契约见 `docs/api/10-api-project.md`。实现侧单源：卷号 / 章号 / 文件名 / TXT 组装一律消费 shared（`outline-numbering.ts` 的 `numberVisibleOutline`、`orderVisibleChapters`、`sanitizeDocumentFileName`、`novel-export.ts`、`epub-export.ts`），服务端与客户端不得复刻（EPUB 条目组装 = shared 纯函数、**不 import fflate**；zip 只在 server，`mimetype` 必须 stored 且第一项）；DOCX 条目 = shared `docx-export.ts` 手写最小 OOXML（**不引 `docx` 包**；`[Content_Types].xml` 第一项、MIME 独立白名单；`firstOfVolume` 由 server 按卷归属标记，决定卷首章同页）；与服务端 `deriveChapterOrder`（含软删、保引用稳定）不是同一口径，不得互为替代。**软删判定同样单源 = shared `utils/outline-visibility.ts` 的 `stripDeletedNodes` / `filterDeletedTree` / `isVisibleNode`**（server 查询层与 tools 查询层共用；新增查询不要再手写「递归跳 deleted」或 `x === undefined || x.deleted === true`；`isVisibleNode` **不含 type 校验**——`x.type !== "chapter"` 兼管判别联合收窄，留在调用点）。
+- 导出出口契约见 `docs/api/10-api-project.md`。实现侧单源：卷号 / 章号 / 文件名 / TXT 组装一律消费 shared（`outline-numbering.ts` 的 `numberVisibleOutline`、`orderVisibleChapters`、`sanitizeDocumentFileName`、`novel-export.ts`、`epub-export.ts`），服务端与客户端不得复刻（EPUB 条目组装 = shared 纯函数、**不 import fflate**；zip 只在 server，`mimetype` 必须 stored 且第一项）；DOCX 条目 = shared `docx-export.ts` 手写最小 OOXML（**不引 `docx` 包**；`[Content_Types].xml` 第一项、MIME 独立白名单；`firstOfVolume` 由 server 按卷归属标记，决定卷首章同页）；与服务端 `deriveChapterOrder`（含软删、保引用稳定）不是同一口径，不得互为替代。**软删判定同样单源 = shared `utils/outline-visibility.ts` 的 `stripDeletedNodes` / `filterDeletedTree` / `isVisibleNode`**（server 查询层与 tools 查询层共用；新增查询不要再手写「递归跳 deleted」或 `x === undefined || x.deleted === true`；`isVisibleNode` **不含 type 校验**——`x.type !== "chapter"` 兼管判别联合收窄，留在调用点）；下载响应头文件名统一出口 = shared `attachmentDisposition`（RFC 5987；新增端点不得手拼）。
 - 关系端点适用性与说明的单源：`RELATION_TYPE_META[*].endpoints`（成对 `{from,to}`，缺省 = 通配，`"*"` 只在声明侧生效）与 shared `relationTypeAllowedFor` / `allowedRelationTypes`；它只收窄 UI 选单与 AI 提案，**服务端不新增端点校验**。`metadata` 归一一处 = shared `normalizeRelationMetadata`（POST / PUT / 工具执行侧共用，客户端不得手抄 trim / 删键）；客户端提交判定单源 = `lib/relation-types.ts` 的 `dialogRelationTypeAllowed` / `relationSubmitError`（`relation-submit-wiring.test.ts` 守接线）。**两条写入不变式（`occurs_at` 1:n / 设定 `belongs_to` 自指防环）唯一实现 = `db/src/queries/relation.ts` 的 `createRelation`**（REST 与 AI 执行器都经它落库；勿在路由或 executor 再写一份，后者直写 db 绕得了路由但绕不了它）。
 - 工具参数 schema 用 TypeBox，放 `packages/tools`（**不放 `shared`**：client 不打包 schema）；`execute` 抛错即失败；`propose_*` 的预览细节**只走 `details`**（随 `tool_execution_end` 帧下发），`content` 只给 `proposal_id` + 一句话摘要。**返回值类型单源 = `registry.ts` 的 `ToolRunResult`**（`ack+details` 信封 / 数组 / 对象 / 标量的具名联合，不收成 `unknown`——漏写 `return` 或返回不可序列化值要在编译期就被拦）；`validateToolArgs` 按 schema 返回 `Static<>`（pi 侧签名是 `any`，校验通过即该形状），调用方不得再自己 `as` 成 `Record<string, unknown>`。
 - 工作区类型（`kind`）的能力收窄与覆盖类写包入口校验见 `docs/design/60-practice.md` / `architecture.md`；实现上是 `ToolDefinition.scope` + 装配过滤（结构性边界，不靠提示词）。

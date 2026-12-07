@@ -82,6 +82,12 @@
 | :--- | :--- | :--- |
 | POST | `/api/v1/analysis/text` | 全书文本统计快照（词频 / 主题词 / 摘要；小说）；**只读 POST**，body 带可选统计参数（空 body = 缺省） |
 
+### 作品体检（[180-api-diagnostics.md](./180-api-diagnostics.md)）
+
+| 方法 | 路径 | 文档 |
+| :--- | :--- | :--- |
+| GET | `/api/v1/diagnostics/health` | 确定性规则诊断（关系矛盾 / 档案矛盾 / 孤立幽灵 / 伏笔健康；小说）；**只读 GET**，无入参 |
+
 ### 检索（[170-api-search.md](./170-api-search.md)）
 
 | 方法 | 路径 | 文档 |
