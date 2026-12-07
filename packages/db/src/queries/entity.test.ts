@@ -21,6 +21,7 @@ import {
   getEntitySummaryStats,
   listEntities,
   listEntityNames,
+  listEntityRows,
   listHooksWrittenUnresolved,
   listTimepoints,
   moveEvent,
@@ -1442,5 +1443,19 @@ describe("listEntityNames（文本分析实体词典来源）", () => {
     expect(byName.has("旧角色")).toBe(false);
 
     expect(listEntityNames(db, [])).toEqual([]);
+  });
+});
+
+describe("listEntityRows（分析工具全量扫描来源）", () => {
+  it("只取指定类型、未软删；data 已解析；空类型 → []", () => {
+    const a = createEntity(db, { type: "character", name: "甲", data: { role: "主角" } });
+    createEntity(db, { type: "setting", name: "设定" });
+    const deleted = createEntity(db, { type: "character", name: "旧角色" });
+    softDeleteEntity(db, deleted.id, T0);
+
+    const rows = listEntityRows(db, ["character"]);
+    expect(rows.map((row) => row.id)).toEqual([a.id]);
+    expect(rows[0]?.data.role).toBe("主角");
+    expect(listEntityRows(db, [])).toEqual([]);
   });
 });

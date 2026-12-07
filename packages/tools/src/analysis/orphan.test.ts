@@ -138,6 +138,16 @@ describe("find_orphan_elements unused_characters", () => {
     expect(byName.has("幽灵角色")).toBe(false); // 软删不参与
   });
 
+  it("超过实体列表上限（200）的角色仍被扫描", () => {
+    writeOutlineFile(dir, seedOutlineTree());
+    for (let i = 0; i < 201; i += 1) {
+      createEntity(db, { type: "character", name: `角色${String(i).padStart(3, "0")}` });
+    }
+
+    const { unused_characters } = runFindOrphanElements(makeCtx(), {});
+    expect(unused_characters).toHaveLength(201);
+  });
+
   it("「当前最新章」口径 = current_position：规划未写章节的活跃角色不误报", () => {
  // 三章树：ch-1[sc-1]（第 1 章）/ ch-2[sc-2]（第 2 章）/ ch-3[sc-3]（第 3 章）
     writeOutlineFile(dir, {

@@ -4,23 +4,11 @@
 
 ## 当前
 
-### T08 分析器全量扫描 + 关系矛盾 severity
-
-- **目标**：体检与 AI 工具不再被列表 200 上限截断；`detect_conflicts` 输出 `rule` / `severity`；排序码元化。
-- **改动范围**：`packages/db/src/queries/entity.ts`（新增全量非软删行查询）、`packages/tools/src/analysis/{conflict,orphan,hook}.ts`、`packages/tools/src/index.ts` 工具描述、对应测试。
-- **依赖**：无
-- **验收**：
-  1. 新增全量行查询（含解析后 `data`），`conflict.ts` / `hook.ts` / `orphan.ts` 三个取数点改用它；构造 > 200 实体的用例断言第 201 个之后的实体仍被检查。
-  2. `detect_conflicts` 每条带 `rule`（`symmetric_missing` / `mutually_exclusive` / `mutual_kill`）与 `severity`（R1/R3 error、R2 warning）；工具描述同步返回形状。
-  3. `conflict` / `orphan` / `hook` 内 `localeCompare` 改码元比较；`pnpm --filter @whispering233/ai-editor-tools test` 与 db 测试绿。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/85-diagnostics.md` §2.1/§3、`docs/api/tool-calling.md`。
-
 ### T09 体检聚合端点
 
 - **目标**：`GET /api/v1/diagnostics/health` 返回四组 + `scanned` + `truncated` + `counts`，只读、无缓存。
 - **改动范围**：`packages/shared/src/types/api.ts`（schema）、`packages/server/src/routes/diagnostics.ts`、`packages/server/src/diagnostics/*`、`packages/server/src/mounts.ts`、`packages/server/src/routes/kind-guard.test.ts`（新增探针）、路由测试。
-- **依赖**：T08
+- **依赖**：无
 - **验收**：
   1. 200 形状、空书 200、练习工作区 400 `KIND_MISMATCH`、未打开项目 409；`NOVEL_GROUP_PROBES` 覆盖新组。
   2. 取数层一次读取实体行 / 关系 / 树并截断，`scanned` / `truncated` 从同一集合数出；`entityIssues` / `relationConflicts` / 八个 orphan / hook 数组的每个条目都带 `severity`；`danglingRelations` 不给 name。
@@ -44,7 +32,7 @@
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T08–T10
+- **依赖**：T09–T10
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。

@@ -8,7 +8,7 @@
 // 4. inconsistent_soft_deletes：跨存储软删不一致——大纲节点已软删但关联 relation/delta
 // 未级联软删（「可见记录指向已软删节点」的幽灵形态；诊断用途，兜底修复由启动一致性校验承担，
 // ——本工具只诊断与引导修复）
-// 数据访问：db 查询层（listEntities/listRelations/listDeltasByTarget/listDanglingDeltas/
+// 数据访问：db 查询层（listEntityRows/listRelations/listDeltasByTarget/listDanglingDeltas/
 // listDanglingRelations/deriveChapterOrder/getChapterNumber）+ 纯函数分析，无原生 SQL。
 // signal：多角色 × 多记录的遍历为长任务候选，循环中检查。
 
@@ -16,10 +16,9 @@ import {
   listDanglingDeltas,
   listDanglingRelations,
   listDeltasByTarget,
-  listEntities,
+  listEntityRows,
   listRelations,
 } from "@whispering233/ai-editor-db";
-import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { buildChapterIndex, throwIfAborted } from "./utils.js";
 import type { FindOrphanElementsArgs } from "../schemas/index.js";
@@ -108,7 +107,7 @@ function activityOf(
  * 输出按 id 升序（稳定排序，跨维度可预测）。
  */
 function collectUnusedCharacters(ctx: ToolContext, signal?: AbortSignal): UnusedCharacter[] {
-  const characters = listEntities(ctx.db, { type: "character", limit: MAX_ENTITY_LIST_LIMIT }).items;
+  const characters = listEntityRows(ctx.db, ["character"]);
  // appears_in（角色 → 大纲节点）按 sourceId 分组
   const appearsIn = new Map<string, string[]>();
   for (const r of listRelations(ctx.db, { sourceType: "character", relationType: "appears_in" }, 1, ctx.outlineDir).relations) {
@@ -136,7 +135,7 @@ function collectUnusedCharacters(ctx: ToolContext, signal?: AbortSignal): Unused
       });
     }
   }
-  out.sort((a, b) => a.id.localeCompare(b.id)); // 稳定排序（输出可预测）
+  out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)); // 稳定排序（码元序；不随 ICU 漂移）
   return out;
 }
 
@@ -207,7 +206,9 @@ export function runFindOrphanElements(ctx: ToolContext, _args: FindOrphanElement
       });
     }
   }
-  inconsistentSoftDeletes.sort((a, b) => a.recordId.localeCompare(b.recordId)); // 稳定排序（输出可预测）
+  inconsistentSoftDeletes.sort((a, b) =>
+    a.recordId < b.recordId ? -1 : a.recordId > b.recordId ? 1 : 0,
+  ); // 稳定排序（码元序；不随 ICU 漂移）
 
   return {
     unused_characters: unusedCharacters,

@@ -14,13 +14,13 @@
 // - blocked：本 hook 依赖（depends_on 的 target）尚未 resolved
 // - **`_health` 不入库**：运行时计算，绝不写回 data（本模块不修改实体行）
 //
-// 数据访问：db 查询层（listEntities/listRelations/getEntity）+ 纯函数分析，**零原生 SQL**。
-// 软删过滤：listEntities/listRelations/getEntity 默认过滤。
+// 数据访问：db 查询层（listEntityRows/listRelations/getEntity）+ 纯函数分析，**零原生 SQL**。
+// 软删过滤：listEntityRows/listRelations/getEntity 默认过滤。
 // signal：全量 hook 遍历为长任务候选，循环中检查（AbortedError）。
 
-import { findOutlineNode, getEntity, listEntities, listHooksWrittenUnresolved, listRelations, readOutlineFile } from "@whispering233/ai-editor-db";
+import { findOutlineNode, getEntity, listEntityRows, listHooksWrittenUnresolved, listRelations, readOutlineFile } from "@whispering233/ai-editor-db";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import { DEFAULT_HALF_LIFE, MAX_ENTITY_LIST_LIMIT, PAYOFF_TIMING } from "@whispering233/ai-editor-shared";
+import { DEFAULT_HALF_LIFE, PAYOFF_TIMING } from "@whispering233/ai-editor-shared";
 import type { EntityRow, HookStatus, OutlineFileNode, RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import {
@@ -55,19 +55,17 @@ export interface HookRecord {
 }
 
 /**
- * 收集全部非软删伏笔及其生命周期关系（一次 listEntities + 两次 listRelations 查询层调用）。
+ * 收集全部非软删伏笔及其生命周期关系（一次 listEntityRows + 两次 listRelations 查询层调用）。
  * status 缺失的 hook 视为 planted（生命周期：创建即埋设）——hookStatuses 供 blocked 判定。
  */
 function collectHooks(ctx: ToolContext, signal?: AbortSignal): { hooks: Map<string, HookRecord>; hookStatuses: Map<string, string> } {
   const hooks = new Map<string, HookRecord>();
   const hookStatuses = new Map<string, string>();
-  for (const summary of listEntities(ctx.db, { type: "hook", limit: MAX_ENTITY_LIST_LIMIT }).items) {
+  for (const entity of listEntityRows(ctx.db, ["hook"])) {
     throwIfAborted(signal);
-    const entity = getEntity(ctx.db, summary.id);
-    if (entity === null) continue; // 防御：摘要与详情不一致（不应出现）
-    hooks.set(summary.id, { entity, plants: [], advances: [], resolves: [], dependsOn: [], dependedOnBy: [] });
+    hooks.set(entity.id, { entity, plants: [], advances: [], resolves: [], dependsOn: [], dependedOnBy: [] });
     const status = entity.data.status;
-    hookStatuses.set(summary.id, typeof status === "string" && status !== "" ? status : "planted");
+    hookStatuses.set(entity.id, typeof status === "string" && status !== "" ? status : "planted");
   }
  // 指向 hook 的关系（plants/advances/resolves 的 target 均为 hook；depends_on 单独处理）
   for (const r of listRelations(ctx.db, { targetType: "hook" }, 1, ctx.outlineDir).relations) {
@@ -283,7 +281,7 @@ export function runAnalyzeHookHealth(ctx: ToolContext, _args: AnalyzeHookHealthA
  // 稳定排序（输出可预测）
   overview.stale.sort();
   overview.overdue.sort();
-  overview.blocked_chains.sort((a, b) => a.hookId.localeCompare(b.hookId));
+  overview.blocked_chains.sort((a, b) => (a.hookId < b.hookId ? -1 : a.hookId > b.hookId ? 1 : 0));
   return overview;
 }
 
@@ -601,6 +599,7 @@ export function runDetectHookConflicts(ctx: ToolContext, _args: DetectHookConfli
     }
   }
 
-  conflicts.sort((a, b) => (a.hook_a === b.hook_a ? a.hook_b.localeCompare(b.hook_b) : a.hook_a.localeCompare(b.hook_a)));
+  const byCodeUnit = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
+  conflicts.sort((a, b) => byCodeUnit(a.hook_a, b.hook_a) || byCodeUnit(a.hook_b, b.hook_b));
   return { conflicts };
 }

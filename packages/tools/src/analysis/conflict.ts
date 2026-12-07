@@ -3,12 +3,12 @@
 // - R1 对称缺失（error）：对称关系（注册表 `RELATION_TYPE_META[*].symmetric` = ally/rival/family）单向存在即矛盾
 // - R2 互斥并存（warning）：同一对实体同时互为盟友与对手（ally + rival 并存）
 // - R3 互杀（error）：A kills B 且 B kills A（双方互相击杀）
-// 数据访问：db 查询层（listEntities 全量非软删实体 + listRelations 全量可见关系）+ 纯函数图分析，无原生 SQL。
+// 数据访问：db 查询层（listEntityRows 全量非软删实体行 + listRelations 全量可见关系）+ 纯函数图分析，无原生 SQL。
 // signal：全量关系遍历为长任务候选，循环中检查。
 
-import { listEntities, listRelations } from "@whispering233/ai-editor-db";
-import { MAX_ENTITY_LIST_LIMIT, RELATION_TYPES, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
-import type { EntitySummary } from "@whispering233/ai-editor-shared";
+import { listEntityRows, listRelations } from "@whispering233/ai-editor-db";
+import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
+import type { EntityRow, EntityType } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { isEntityType, throwIfAborted } from "./utils.js";
 import type { DetectConflictsArgs } from "../schemas/index.js";
@@ -18,8 +18,14 @@ export interface ConflictIssue {
   entity_a: string;
   entity_b: string;
   field: string; // 矛盾所在字段（本实现固定 "relations"——关系图矛盾）
+  rule: ConflictRule; // 命中的规则（体检按规则分组 / 展示同源）
+  severity: ConflictSeverity; // R1/R3 = error，R2 = warning；与体检响应同一口径
   description: string;
 }
+
+/** 关系矛盾规则标识（与文档 / 体检响应同值） */
+export type ConflictRule = "symmetric_missing" | "mutually_exclusive" | "mutual_kill";
+export type ConflictSeverity = "error" | "warning";
 
 /** 对称关系类型（R1：单向存在即矛盾）= 注册表 `symmetric` 派生（ally/rival/family），禁止手抄 */
 const SYMMETRIC_RELATION_TYPES: readonly string[] = RELATION_TYPES.filter(
@@ -33,7 +39,7 @@ const MUTUALLY_EXCLUSIVE_PAIRS: ReadonlyArray<readonly [string, string]> = [["al
 const KILLS_RELATION_TYPE = "kills" as const;
 
 /** 实体 id → 名字（矛盾描述可读化） */
-function nameOf(entities: readonly EntitySummary[], id: string): string {
+function nameOf(entities: readonly EntityRow[], id: string): string {
   return entities.find((e) => e.id === id)?.name ?? id;
 }
 
@@ -57,7 +63,7 @@ export function runDetectConflicts(ctx: ToolContext, args: DetectConflictsArgs, 
   const relFilter = args.relation_filter !== undefined ? new Set<string>(args.relation_filter) : null;
 
  // 1. 全量非软删实体 + 全量可见关系（一次查询层调用各一）
-  const entities = listEntities(ctx.db, { limit: MAX_ENTITY_LIST_LIMIT }).items;
+  const entities = listEntityRows(ctx.db, args.types ?? ENTITY_TYPES);
   const relations = listRelations(ctx.db, {}, 1, ctx.outlineDir).relations;
   throwIfAborted(signal);
 
@@ -67,8 +73,8 @@ export function runDetectConflicts(ctx: ToolContext, args: DetectConflictsArgs, 
     (r) =>
       isEntityType(r.sourceType) &&
       isEntityType(r.targetType) &&
-      (typeFilter === null || typeFilter.has(r.sourceType as EntitySummary["type"])) &&
-      (typeFilter === null || typeFilter.has(r.targetType as EntitySummary["type"])) &&
+      (typeFilter === null || typeFilter.has(r.sourceType as EntityType)) &&
+      (typeFilter === null || typeFilter.has(r.targetType as EntityType)) &&
       (relFilter === null || relFilter.has(r.relationType)),
   );
   throwIfAborted(signal);
@@ -102,6 +108,8 @@ export function runDetectConflicts(ctx: ToolContext, args: DetectConflictsArgs, 
           entity_a: pair.a,
           entity_b: pair.b,
           field: "relations",
+          rule: "symmetric_missing",
+          severity: "error",
           description: `「${nameA}」对「${nameB}」存在单向 ${sym} 关系，反向缺失（对称关系应双向建立）`,
         });
       } else if (hasBa && !hasAb) {
@@ -109,6 +117,8 @@ export function runDetectConflicts(ctx: ToolContext, args: DetectConflictsArgs, 
           entity_a: pair.b,
           entity_b: pair.a,
           field: "relations",
+          rule: "symmetric_missing",
+          severity: "error",
           description: `「${nameB}」对「${nameA}」存在单向 ${sym} 关系，反向缺失（对称关系应双向建立）`,
         });
       }
@@ -122,6 +132,8 @@ export function runDetectConflicts(ctx: ToolContext, args: DetectConflictsArgs, 
           entity_a: pair.a,
           entity_b: pair.b,
           field: "relations",
+          rule: "mutually_exclusive",
+          severity: "warning",
           description: `「${nameA}」与「${nameB}」同时存在 ${x} 与 ${y} 关系（互斥关系并存，设定矛盾）`,
         });
       }
@@ -133,6 +145,8 @@ export function runDetectConflicts(ctx: ToolContext, args: DetectConflictsArgs, 
           entity_a: pair.a,
           entity_b: pair.b,
           field: "relations",
+          rule: "mutual_kill",
+          severity: "error",
           description: `「${nameA}」与「${nameB}」互相击杀（双向 ${KILLS_RELATION_TYPE}），死亡设定矛盾`,
         });
       }
@@ -140,6 +154,7 @@ export function runDetectConflicts(ctx: ToolContext, args: DetectConflictsArgs, 
   }
 
  // 5. 稳定排序（entity_a 升序，再 entity_b 升序）——可预测输出
-  conflicts.sort((x, y) => (x.entity_a === y.entity_a ? x.entity_b.localeCompare(y.entity_b) : x.entity_a.localeCompare(y.entity_a)));
+  const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+  conflicts.sort((x, y) => byCodeUnit(x.entity_a, y.entity_a) || byCodeUnit(x.entity_b, y.entity_b));
   return { conflicts };
 }

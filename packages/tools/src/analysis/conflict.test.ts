@@ -83,7 +83,13 @@ describe("detect_conflicts 规则检出", () => {
 
     const { conflicts } = runDetectConflicts(makeCtx(), {});
     expect(conflicts).toHaveLength(1);
-    expect(conflicts[0]).toMatchObject({ entity_a: a, entity_b: b, field: "relations" });
+    expect(conflicts[0]).toMatchObject({
+      entity_a: a,
+      entity_b: b,
+      field: "relations",
+      rule: "symmetric_missing",
+      severity: "error",
+    });
     expect(conflicts[0].description).toContain("单向 ally");
   });
 
@@ -109,7 +115,11 @@ describe("detect_conflicts 规则检出", () => {
 
     const { conflicts } = runDetectConflicts(makeCtx(), {});
     expect(conflicts).toHaveLength(1);
-    expect(conflicts[0]).toMatchObject({ field: "relations" });
+    expect(conflicts[0]).toMatchObject({
+      field: "relations",
+      rule: "mutually_exclusive",
+      severity: "warning",
+    });
     expect(conflicts[0].description).toContain("互斥");
     expect(conflicts[0].description).toContain("ally");
     expect(conflicts[0].description).toContain("rival");
@@ -125,6 +135,7 @@ describe("detect_conflicts 规则检出", () => {
     expect(conflicts).toHaveLength(1);
  // pair 按 id 字典序归一，entity_a/entity_b 顺序不依赖创建顺序
     expect(new Set([conflicts[0].entity_a, conflicts[0].entity_b])).toEqual(new Set([a, b]));
+    expect(conflicts[0]).toMatchObject({ rule: "mutual_kill", severity: "error" });
     expect(conflicts[0].description).toContain("互相击杀");
   });
 });

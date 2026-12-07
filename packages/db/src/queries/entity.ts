@@ -209,6 +209,25 @@ export function listEntityNames(db: Db, types: readonly EntityType[]): EntityNam
 }
 
 /**
+ * 全量非软删实体行（含解析后的 `data`），供分析工具（关系矛盾 / 孤立元素 / 伏笔健康）扫描。
+ *
+ * 为什么不复用 `listEntities`：它按页返回摘要且有 `MAX_ENTITY_LIST_LIMIT` 上限——分析工具用它
+ * 会静默漏检第 201 个之后的实体（2026-12 实测）。本查询不分页、不投影；类型过滤走 IN。
+ * 排序按 id 码元序，保证输出可复现（`localeCompare` 在 Windows / CI 的 ICU 下不同）。
+ */
+export function listEntityRows(db: Db, types: readonly EntityType[]): EntityRow[] {
+  if (types.length === 0) return [];
+// SAFETY: 无投影 select() 返回 entities 全列，widen 成列名映射的记录类型与 rowToEntityRow 的假设一致
+  const rows = queryDb(db)
+    .select()
+    .from(entities)
+    .where(and(isNull(entities.deleted_at), inArray(entities.type, [...types])))
+    .orderBy(asc(entities.id))
+    .all() as unknown as Array<Record<string, unknown>>;
+  return rows.map(rowToEntityRow);
+}
+
+/**
  * 解析 data 列：**对象语义**（非法 JSON / 数组 / 非字符串 → 空对象）。
  * 坏行以空 data 呈现而不打挂整表查询；修复入口是回收站清理 / 手动修正（本层不静默写回）。
  * 解析机制单源 = `json-columns.ts` 的 `parseJsonObjectColumn`，这里只钉本列的兜底值。
