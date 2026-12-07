@@ -181,6 +181,8 @@
                              //   不决定推演起点、不自动进沙盘注入；字段缺失 = []；**读侧原样返回**（磁盘事实保真）——软删/已失效 id 的过滤
                              //   发生在渲染、讨论注入、AI 工具三处（见 ../design/10-data-model.md §15）
   backupFrequencyMinutes: number | null;  // 自动备份频率（分钟；null = 关闭；缺省 10）
+  premise: string;           // **项目级故事前提**（2026-12；project.json 的可选键 premise，缺键 / 非字符串 → ""）；
+                             //   注入 system prompt 的 preamble 段（见 ../design/20-context.md §4），练习工作区恒 ""
   createdAt: string;         // ISO datetime
   updatedAt: string;
 }
@@ -205,6 +207,9 @@
   deduction_nodes?: string[];  // **推演边界标记**（讨论阶段；**全量替换**）：服务端去重 + 按可见章先序归一后写入；
                                //   每个 id 须**可见**（自身与祖先链均未软删）+ 是 chapter——不存在/已软删/不可见 → 400 OUTLINE_NODE_NOT_FOUND（同 current_position 口径），
                                //   非章 → 400 VALIDATION_ERROR；[] = 清空全部标记；省略 = 不动
+  premise?: string;            // **项目级故事前提**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_PREMISE_CHARS，越界 400
+                               //   （只校验不夹逼）；**仅小说工作区**——练习工作区写入（含空串）→ 400 KIND_MISMATCH
+                               //   （练习区没有「项目概览页」，也没有要注入的前提）
 }
 
 // Res: 200
@@ -344,7 +349,9 @@
 > **同 `/project/export`：响应为二进制 zip（`application/zip`），不走 `{success, data}` 包裹**；`Content-Disposition: attachment; filename="book.zip"; filename*=UTF-8''<书名>-小说文档.zip`（RFC 5987）。
 
 ```typescript
-// Query: (none)
+// Query
+from_chapter_id?: string;  // 章区间起点（含）：须是**可见章**；省略 = 从首章起
+ to_chapter_id?: string;    // 章区间终点（含）：须是**可见章**且不早于起点；省略 = 到末章止；两者都不传 = 全书
 
 // Res: 200 —— application/zip 二进制
 //  Body: zip 内条目（目录由条目名隐含；`/` 结尾 = 目录条目）
@@ -382,15 +389,24 @@
 - **产物不可再导入**：`POST /project/import` 只认 `/project/export` 的三文件 + 可选项目文件包。
 - 客户端落盘 = 与 `/project/export` 同一条 `<a download>` 管道（默认下载目录；**zip 内才是目录树**，不解压不是磁盘目录树）。
 
+**章区间范围（2026-12，四条正文出口共用 md / TXT / EPUB / DOCX）**：
+
+- 过滤只发生在**导出取数层**（对 `numberVisibleOutline` 的可见章序列按章序切片，唯一实现 = shared 纯函数），四个端点共用同一判据；**项目包（`/project/export`）不接受范围**（它是全量备份，不是出版面）。
+- **编号不重编**：范围内章的章号仍是**全书章号**（`第7章` 就是第 7 章），卷号同样是全书卷号——导出的是「这本书的一部分」，不是一本新书。
+- **卷的呈现（带范围时，覆盖上面「无可见章的卷」那条规则）**：按全书树分组，**区间内至少命中一章的卷照常输出卷目录 / 卷标题**（哪怕只有部分章落在区间内，否则 `第7章` 会失去卷上下文）；**区间内一章都没命中的卷整体不输出**（连同它原有的空目录条目一起省略）。TXT / DOCX / EPUB 同口径：卷标题照出，DOCX 的 `firstOfVolume` = **区间内该卷的第一章**（仍决定卷首章同页）。
+- 范围解析失败（id 不存在 / 已软删 / 不可见 / 不是章 / `to` 早于 `from`）→ 400 `VALIDATION_ERROR`；**范围内无可见章** → 400 `VALIDATION_ERROR`，文案区分「所选范围内没有正文章节」。
+- 文件名不因范围而变（仍是 `{书名}-小说文档.zip` / `{书名}.txt` / `{书名}.epub` / `{书名}.docx`）——范围是「取哪几章」，不是新书名。
+
 ### GET /api/v1/project/export-novel-txt
 
 导出当前项目**正文**为单个纯文本文件（`.txt`；用户侧入口与 `/project/export-novel` 并列，见 [`../ui/DESIGN.md`](../ui/DESIGN.md) §书架主页 `export-book-dialog`）。
-
 > **同 `/project/export`：响应为原始文本（`text/plain; charset=utf-8`），不走 `{success, data}` 包裹**；`Content-Disposition: attachment; filename="book.txt"; filename*=UTF-8''<书名>.txt`（RFC 5987；网文排版为 `<书名>-网文.txt`）。
 
 ```typescript
 // Query
 layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALIDATION_ERROR
+from_chapter_id?: string;        // 章区间（含）；省略 = 从首章起；范围语义见 /export-novel 「章区间范围」
+ to_chapter_id?: string;         // 章区间（含）；省略 = 到末章止
 
 // Res: 200 —— text/plain; charset=utf-8
 //  Body: 单个 .txt（UTF-8 无 BOM、CRLF、末尾一个换行）
@@ -432,7 +448,9 @@ layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALID
 > **同 `/project/export`：响应为二进制 zip（`application/epub+zip`），不走 `{success, data}` 包裹**；`Content-Disposition: attachment; filename="book.epub"; filename*=UTF-8''<书名>.epub`（RFC 5987）。
 
 ```typescript
-// Query: (none)
+// Query
+from_chapter_id?: string;  // 章区间（含）；省略 = 从首章起；范围语义见 /export-novel 「章区间范围」
+ to_chapter_id?: string;    // 章区间（含）；省略 = 到末章止
 
 // Res: 200 —— application/epub+zip
 // Body: EPUB 3 包（条目顺序固定）
@@ -461,7 +479,9 @@ layout?: "preserve" | "webnovel"; // 缺省 "preserve"；其他值 → 400 VALID
 > **同 `/project/export`：响应为二进制 zip（`application/vnd.openxmlformats-officedocument.wordprocessingml.document`），不走 `{success, data}` 包裹**；`Content-Disposition: attachment; filename="book.docx"; filename*=UTF-8''<书名>.docx`（RFC 5987）。
 
 ```typescript
-// Query: (none)
+// Query
+from_chapter_id?: string;  // 章区间（含）；省略 = 从首章起；范围语义见 /export-novel 「章区间范围」
+ to_chapter_id?: string;    // 章区间（含）；省略 = 到末章止
 
 // Res: 200 —— application/vnd.openxmlformats-officedocument.wordprocessingml.document
 // Body: OPC 包（条目顺序固定；见设计文档 §2）

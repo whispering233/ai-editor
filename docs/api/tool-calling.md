@@ -27,6 +27,8 @@ InkOS 按 sessionKind 切换工具集（chat/play/write 各有不同工具），
 
 **按会话用途收窄（2026-11）**：`scope` 只分工作区**类型**（`kind`）。同一本小说里还有第二种会话——**剧情推演**，它的工具面另由 `toolContext.deduction` 是否存在决定（判据只有这一个）：推演会话**只注册自动权限工具**，标了 `deductionExclusive` 的提交工具**只在推演会话里存在**；普通聊天会话里它根本不存在。
 
+**批注审稿的门控（2026-12）**：`submit_annotations` 只在**本轮带 `context.annotation_review`** 时注册（判据 = `toolContext.annotationReview !== undefined`，同推演的单字段范式）。同一会话的追问轮不带该 context ⇒ 工具不存在，追问是纯讨论。**不新增 `ToolScope` 值**（scope 仍三值），也不靠提示词要求「不要随便写批注」。**归组**：`TOOL_NAMES` 新增独立组 `ANNOTATION_TOOLS = ["submit_annotations"]`（插在 `DEDUCTION_TOOLS` 与 `PROPOSAL_TOOLS` 之间；**不并入** `DEDUCTION_TOOLS`——那组的语义是推演会话专属，两组门控字段不同）；总数 63 → 64，`TOOL_NAMES` 上方注释的「自动 23 + 通用 2 + 练习 7 + 推演 1 + 提案 17 + 执行 13」需同改，且 `shared/constants/tool.ts` 的分组断言测试必须同步。
+
 ## 工具目录
 
 ### 查询类（自动）
@@ -327,6 +329,24 @@ submit_deduction_round(candidates)
   （拆分责任在 agent 适配层；否则三条候选会被 `stringifyToolResult` 回灌进模型上下文）
   `details` 随 `tool_execution_end` 帧下发（清单 = shared `TOOL_DETAILS_TO_CLIENT`）
   重跑：请求侧带 `replace_round_id` 时同一事务删旧轮 + 写新轮；旧轮必须是叶子轮，否则抛错且库不变
+```
+
+### 段落批注（自动，2026-12）
+
+只在**带 `context.annotation_review` 的那一轮**注册（门控见上节）；语义见 `../design/95-annotations.md`：
+
+```typescript
+submit_annotations(items)
+  → ToolAckResult { ack, details }
+  入参只有 items：{ quote, body }[]，条数 ≤ shared ANNOTATION_MAX_PER_SUBMISSION
+  quote = AI 确实读到的**原句**（模型看不到块 id，筹点只能靠原文）；body = 一句话意见
+  逐条校验（整批任一失败即抛错，不写半批）：
+    - quote 必须 **是该章 `content_text` 的子串**（挡住“编造一句没写过的话来锚定”）
+    - quote 还必须**落在同一个块内**（不含空行）——客户端高亮按块渲染，跨段引文必落 orphan
+    - 同章同 quote 且 status=open 的已存在 → **跳过并计入 skipped**（重审同一章是常态）
+  章 id 不由模型传——它来自服务端本请求的 `context.annotation_review`（缺失即抛错）
+  返回走 ToolAckResult 信封：content 只给一句（写入 N / 跳过 M），details = 落库结果
+  details 随 tool_execution_end 帧下发（清单 = shared TOOL_DETAILS_TO_CLIENT）
 ```
 
 ### 提案类（需确认）

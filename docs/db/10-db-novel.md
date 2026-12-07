@@ -1,6 +1,6 @@
 # 小说工作区数据表（docs/db）
 
-六张表只服务小说语义（`entities` / `relation_records` / `delta_records` / 正文与统计）。表集、全局字段约定与表级关系见 [`00-db-index.md`](./00-db-index.md)。
+七张表只服务小说语义（`entities` / `relation_records` / `delta_records` / 正文、快照、统计与批注）。表集、全局字段约定与表级关系见 [`00-db-index.md`](./00-db-index.md)。
 
 ## `entities` 实体表
 
@@ -147,6 +147,25 @@
 - 无软删：章软删期间行保留（端点 404），章 purge 时与 `document_records` 行一并物理删。**不存 `content_text`**（恢复时由服务端重算，避免两份投影漂移）。
 - 节流、去重、按年龄分桶保留、两个上限与恢复语义见 `../api/110-api-manuscript.md`「章级历史」；数值单源 = shared `constants/snapshot.ts`。
 - 保留 = 最近 `SNAPSHOT_RECENT_KEEP` 份 + 每日 / 每周滚动桶各一份；分桶不建表、不改列，只在保存钩子的裁剪里判定（同一份 `data.db` 跨标签页一致）。
+- 待下线：无
+
+## `annotation_records` 段落批注表
+
+| 字段 | 数据类型 | 是否必选 | 默认值 | 说明 |
+| :--- | :--- | :--- | :--- | :--- |
+| id | TEXT | 是 | 无 | 主键，`ann-*` |
+| chapter_id | TEXT | 是 | 无 | 章节点 id（`ch-*`）；**只收 `chapter`**，写入侧守卫 |
+| quote | TEXT | 是 | 无 | AI 引用的**原句**——锚点唯一依据（位置由客户端现算，不存偏移） |
+| body | TEXT | 是 | 无 | 意见正文（纯文本，不存 markdown） |
+| author | TEXT | 是 | 无 | `ai`；列先留，作者写批注未排期 |
+| status | TEXT | 是 | `open` | `open` / `resolved` / `dismissed`（枚举值少且稳定，不加 CHECK） |
+| created_at | TEXT | 是 | 无 | ISO 8601，应用层写入 |
+| updated_at | TEXT | 是 | 无 | ISO 8601；状态切换也推进 |
+
+- 索引/约束：主键 `id`；**无索引**（单书批注量级 = 章数 × 每轮上限，全扫可接受，同 `entities` 口径）。触发条件：单书万条级或按章查询出现可感知延迟。
+- 关系：`chapter_id` → `outline.json` 章节点（无 FK，存在性与类型由写入侧守卫）。
+- 无软删：生命周期跟随章——章软删期间行保留但不可见，章 purge 时物理删（同 `document_records`）。
+- **不存位置**（无 `block_id` / `from` / `to`）：位置是按 `quote` 现算的派生值，存下来就会与正文漂移、成为第二份真相。语义见 `../design/95-annotations.md`。
 - 待下线：无
 
 ## `writing_stats_daily` 码字日统计表

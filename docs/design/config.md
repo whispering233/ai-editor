@@ -35,7 +35,7 @@
 
 | 载体 | 内容 | 读写方 |
 | :--- | :--- | :--- |
-| `project.json` | id/name/language/**kind**（工作区类型：`novel`（缺省）/ `practice`，缺省即旧文件兜底）/**author_id**（仅练习工作区：预置作家 id）/schema_version/current_position/backup_frequency_minutes（自动备份频率枚举 1/5/10/15/30/60，null/0 关闭，缺省 10）/**deduction_nodes**（推演边界标记，讨论阶段） | `docs/db/40-db-files.md` |
+| `project.json` | id/name/language/**kind**（工作区类型：`novel`（缺省）/ `practice`，缺省即旧文件兜底）/**premise**（项目级故事前提，2026-12；只对小说工作区可写）/**author_id**（仅练习工作区：预置作家 id）/schema_version/current_position/backup_frequency_minutes（自动备份频率枚举 1/5/10/15/30/60，null/0 关闭，缺省 10）/**deduction_nodes**（推演边界标记，讨论阶段） | `docs/db/40-db-files.md` |
 | `<工作区>/prompts.json` | **书级内核提示词覆盖**（可选文件，与 `AGENTS.md` 同款：存在才进备份 / 导出 / 云端包，恢复按严格镜像）：`{ version, enabled, prompts: { … } }`。缺键 / 空串 = 用内置；`enabled:false` = 本书忽略覆盖但保留文本；坏 JSON / 结构不符 = 整份忽略并在调试页报警（**不影响开书**）。单项上限 = shared `MAX_PROMPT_OVERRIDE_CHARS`，适用键集 = shared `PROMPT_KEYS_BY_KIND`。**只影响 system prompt 文本，不影响工具注册**（契约见 `20-context.md` §1.1、字段表见 `../db/40-db-files.md`） | server 包 `src/prompts-config.ts`（**唯一解析点**）；写 = 调试页「提示词」卡（`PUT /project/prompts`）；读 = **每次装配一次**（聊天会话复用运行时 ⇒ 新会话或释放后重建时重读；推演每轮重新装配） |
 | `AGENTS.md` | 项目规则唯一事实源：设置页直编 + 文件管理器直接编辑（mtime 检测外部修改） | `docs/design/20-context.md` §4；端点 `docs/api/10-api-project.md` |
 | `data.db` | 实体 / 关系 / 变更记录 / 章正文快照等（含迁移版本） | `docs/db/00-db-index.md` |

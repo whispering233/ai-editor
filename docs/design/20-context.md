@@ -10,12 +10,12 @@
 | 层 | 编辑者 | 来源（编辑处） | 注入方式 |
 | :--- | :--- | :--- | :--- |
 | 内核提示词 | 开发者（内置）/ 用户（可整份覆盖） | 内置 = agent 包常量（**按工作区类型 + 会话用途两根轴分叉**：小说版 / 练习版 / 推演版 / 补全版）；覆盖 = 这本书自己的 `prompts.json`（书级，随书走，见 §1.1） | pi resource loader 的 `systemPrompt` → 作为 `customPrompt` 主体 |
-| 项目设定 | 用户 | 项目目录 **AGENTS.md（唯一来源）** | pi 的 `<project_context>` / `<project_instructions path="...">` 段（数据源被显式覆盖为**仅项目根 AGENTS.md**） |
+| 项目设定 | 用户 | 项目根 **AGENTS.md**（规则，唯一来源）+ `project.json` 的 **`premise`**（故事前提，2026-12） | 规则 → pi 的 `<project_context>` / `<project_instructions path="...">` 段（数据源被显式覆盖为**仅项目根 AGENTS.md**）；前提 → **追加在内核提示词之后**（独立一段，不经 `agentsFilesOverride`） |
 | 临时指令 | 用户 | 不落盘 | 聊天框消息（不单独设字段） |
 
 **不变式**：
 
-- 项目设定只有 AGENTS.md 一个通道（见 §4）。
+- 项目设定有且只有**两个**通道（见 §4）：① 项目规则 `AGENTS.md`（经 pi 的项目设定段）；② 项目级故事前提 `project.json.premise`（作为 `preamble` 段的追加文本）。**除这两个之外不得再开第三个**——新增「想塞进 system prompt 的书内文本」必须先改本节。
 - **会话文件里的提示词快照不是编辑通道**（pi 0.86 起）：pi 把拼装结果作为会话首条 system 消息 entry 落盘（结构化 `sections`：`preamble` / `project_context` / `cwd`，加上 `toolsAdded` 的工具声明），续聊与分支导航按 transcript 重放；改提示词仍只改上表两个来源（内置常量与项目根 `prompts.json` / 项目根 AGENTS.md），**不需要**迁移或改写存量会话（下一次请求即以新值为准）。
 - **不做祖先目录与全局搜索**：pi 默认会向上遍历父目录的 AGENTS.md 并读取 pi 配置目录（缺省 `~/.ai-editor/pi-agent/`）里的 `AGENTS.md`；本仓用 `agentsFilesOverride` 把数据源替换为「项目根 AGENTS.md 唯一文件」，避免把创作根之外的规则悄悄注进对话。
 - **内核提示词按工作区类型分叉（2026-10）**：小说工作区与练习工作区的内核提示词是**两份常量**（同层同源；内置版只由开发者编辑、随 `00-master-design.md` 一起评审，可被项目根 `prompts.json` 整份替换，见 §1.1）；项目设定与临时指令两层不变。工作区类型还决定工具集（按工具定义的 `scope` 过滤，见 `../api/tool-calling.md`）——非小说工作区不注册小说工具与提案工具。
@@ -64,10 +64,10 @@
 
 | 层 | 内容 | 预算与超限行为 |
 | :--- | :--- | :--- |
-| 系统指令 | 内核提示词 + 项目设定 | 固定预算；超限仅记录不裁剪（用户内容不可裁） |
+| 系统指令 | 内核提示词 + 项目设定（书名 / 项目规则 `AGENTS.md` / 项目级故事前提 `premise`） | 固定预算；超限仅记录不裁剪（用户内容不可裁） |
 | 对话历史 | 由 pi 自动压缩管理（阈值 + 溢出两种触发） | 压缩参数归 pi settings：`reserveTokens` **只控制压缩开始时机**（摘要输出长度用模型输出上限，pi 1.4.0 起；分支摘要的历史选取预算仍用该值），`keepRecentTokens` 语义不变；压缩摘要 + 保留最近轮次作为新上下文起点 |
 | 工具结果 | AI 按需拉取（工具调用） | 单条上限 = `TOOL_RESULT_MAX_TOKENS`（agent 包常量，按外部网页正文规模设定：`fetch_content` 一次抓取要尽量完整）；超限截断 + 结构化提示，**不终止对话** |
-| 聚焦上下文 | 请求携带的 focus（当前视图实体/节点/**推演边界集合**/**推演筹备**/**练习样本或自由练习篇**/**剧情推演参数**/**行内补全的光标前正文 + 章 id**） | 由前端决定注入内容（推演边界集合只发布尔标记 `focus_deduction`，由服务端现读 `project.json` 展开；推演筹备只发布尔标记 `deduction_prep`，注入固定说明段；练习侧只发 `practice_sample_id` / `practice_free_piece_id`，由服务端现读展开；补全侧只发 `chapter_id` + `before_cursor`，其余字段由服务端现读），作为本轮消息的一部分；不做单独预算 |
+| 聚焦上下文 | 请求携带的 focus（当前视图实体/节点/**推演边界集合**/**推演筹备**/**练习样本或自由练习篇**/**剧情推演参数**/**行内补全的光标前正文 + 章 id**/**批注审稿的章 id**） | 由前端决定注入内容（推演边界集合只发布尔标记 `focus_deduction`，由服务端现读 `project.json` 展开；推演筹备只发布尔标记 `deduction_prep`，注入固定说明段；练习侧只发 `practice_sample_id` / `practice_free_piece_id`，由服务端现读展开；补全侧只发 `chapter_id` + `before_cursor`，其余字段由服务端现读），作为本轮消息的一部分；不做单独预算 |
 
 **不变式**：
 
@@ -77,6 +77,7 @@
 - **正文只读、按需拉取（2026-09）**：聚焦章时只注入「章标题 + 计划摘要 `summary` + 实际摘要 `data.result_summary`（有且非空才注入）+ 正文前 `FOCUS_CHAPTER_EXCERPT_CHARS` 字符（显式标注「节选」）」，完整正文由模型调只读工具按 `offset`/`max_chars`（缺省 `DEFAULT_TEXT_PAGE_CHARS`、上限 `MAX_TEXT_PAGE_CHARS`——**与练习文本分页同一对常量**，预算单源）分页拉取，截断时告知续读起点。**不做整章自动入上下文、不做全书正文预载**——正文预算与对话历史共享同一个上下文窗口，预载会挤掉推理空间。
 - **占用条口径**：前端占用段数据 = pi `getContextUsage()`（`percent` / `tokens` / `contextWindow`），随 `turn_end` / `agent_end` 帧下发；**不再是「历史预算 + 各层之和」的自算分母**（旧口径下 1M 窗口占比永远是假指标）。**`tokens` / `percent` 可为 `null`**（压缩后到下一次模型响应之间占用未知）：帧照发，UI 渲染为 `? · 窗口` ——「未知」与「空」必须可区分。账目类指标（累计 tokens / 缓存 / 成本 / 速度）的口径见 §2.1。
 - **推演边界集合的注入段（2026-09）**：只在大纲组页面（`#/outline` / `#/outline/:nodeId`）且项目存在可见推演边界时由悬浮「问 AI」触发，注入三段短文本——① 口径说明（单标记 = 开放式讨论；多标记 = 相邻标记之间的剧情线探讨；明细可用 `get_deduction_marks` 获取）② **有序标记清单**（每标记一行：角色 · 章号 · 标题）③ **相邻区间摘要**（每段一行：跨越章数 · 已写章数）。**不注入**章摘要、区间内中间章清单与正文（正文按既定口径走只读工具分页拉取；区间明细走工具）——推演段只回答「作者把推演边界画在哪」，不预载剧情内容。**它不自动进沙盘生成**：沙盘的起点与参数由 `context.deduction` 现读，边界要变成生成约束就写进 `params.goal` / `params.forbidden`。
+- **批注审稿的注入段（2026-12）**：`context.annotation_review` 存在时注入**只给事实**的一段（章号 / 章名 / 「只锚定你确实读到的原句」/ 单轮条数上限），**不注入正文**（模型用 `get_chapter_text` 分页读）；写入只经 `submit_annotations`（直接写批注表，不是提案），工具只在这一轮注册。口径见 `95-annotations.md` §3。
 - **练习的注入段（2026-10）**：练习工作区触发点评 / 出题时，客户端只发 `context.practice_sample_id`（仿写）或 `context.practice_free_piece_id`（自由练习点评 / 出题），服务端现读展开注入——**只给事实**：仿写 = 样本 id + 作家名 + 作品名 + 片段说明；自由练习 = 篇 id + 作家名 + 题目 + 写作要求；**范文 / 稿件 / 风格说明不进 prompt**，由四个只读工具（`get_practice_sample` / `get_practice_draft` / `get_free_draft` / `get_style_notes`）按 `offset`/`max_chars`（缺省 `DEFAULT_TEXT_PAGE_CHARS`、上限 `MAX_TEXT_PAGE_CHARS`）分页拉取。**「点评必须走提交工具 / 出题必须走提交工具」这类指令语义唯一出处 = 练习内核提示词**（内置常量 `PRACTICE_KERNEL_PROMPT`，可整份覆盖，见 §1.1）——注入段不复述，否则 = 第二事实源。**不接受客户端传入的任何文本**（否则是任意上下文注入）。口径见 `60-practice.md` §8。
 
 ## 2.1 会话用量观测口径（状态栏）
@@ -88,7 +89,8 @@
 - **命中率 = `cacheRead / (input + cacheRead + cacheWrite)`**：会话累计口径（不是「最近一条」），分母为 0 时省略该字段而**不是**报 0%。
 - **成本是账目不是账单**：pi 按模型目录价格累加；模型无价格配置 → 恒 0（UI 隐藏该项）；订阅制凭据 → 数值仅为估算，UI 标「订阅 · 估算」。订阅判定用**末条 assistant 消息的 provider**（历史会话中途换过模型也按当时那家算，不用「当前设置里的模型」），谓词 = pi `ModelRuntime.isUsingSubscription()`（OAuth 且该家 `auth.oauth.isSubscription`）**或** API-key 认证的订阅家 `kimi-coding`；**不用 `isUsingOAuth`**（它把 openrouter / radius 这类「OAuth 但按量计费」的家也算进来，会把真实账单标成估算）。
 - **速度 = 解码速度**：首个流式增量 → `message_end`；区间起点**刻意避开首字延迟与排队**（否则同一模型的速度会随网络抖动）；分子 = 该条消息的 `usage.output`（含思考 token）。守卫（任一命中即不下发）：无增量到达（非流式回退）/ `output <= 0` / 时长小于最小时长常量 / `stopReason` 为 `error` · `aborted`。**只报最近一轮**：不做实时估算（需自建 chars→token 估算 = 第二套口径）、不做会话平均。
-- **历史会话只回账目，不回占用百分比**：pi 的 `getContextUsage()` 建在 `estimateContextTokens(当前上下文消息)` 上，而该函数**未导出** ⇒ 历史重建等于复刻一套估算口径，故不做。历史会话的占用段按「窗口已知 / 占用未知」渲染（`? · 窗口`）：窗口由**服务端**在历史响应里带上（取当前激活模型目录，与 `/settings/llm` 同一条解析；无模型 → 省略该键 ⇒ 整段隐藏），占用百分比不重建；速度同理无值（时序不落盘）。
+- **历史会话给估算占用（2026-12 重开，取代「不回占用百分比」）**：原口径的拒绝理由是「`getContextUsage()` 建在 `estimateContextTokens` 上，而该函数未导出」——**该前提在 pi-ai 1.4.0 已不成立**：`estimateContextTokens(context)` 经 `exports["./utils/*"]` 公开（`@earendil-works/pi-ai/utils/estimate`，签名 `(TranscriptContext | readonly Message[]) => ContextUsageEstimate`）。因此历史会话的占用段不再显示 `? · 窗口`，而是回一个**估算值**（`contextUsage.estimated = true`）：服务端用 pi 的实现算，**不自建第二套估算器**；压缩后仍未知时 `tokens`/`percent` 仍可为 `null`。
+- **估算不得冒充实测**：示波上必须分开（实时帧无 `estimated` 键 = provider 上报；历史会话 `estimated: true`）——`~12%` vs `12%` 与 tooltip 文案见 `../ui/DESIGN.md` `session-status-bar`。估算器的口径是 chars/3.5 启发式，**中文场景会系统性偏离**，一旦与实测混在一起就会被当成事实。
 
 ### 2.2 上下文组成报告（调试页，2026-12）
 
@@ -111,7 +113,7 @@
 - **桶是穷尽的**：投影消息除 user / assistant / toolResult 外还有 `custom` / 分支摘要 / 压缩摘要（`core/messages`）⇒ 每轮带一个「其它」桶，压缩摘要等前缀消息进 `leading`，保证「三层字符和 = 前缀 + Σ 各轮」。
 - 总量给**最近一次真实请求**的 `input + cacheRead + cacheWrite`（provider 上报；**不含 output**——pi 的 `calculateContextTokens` 含 output、`totalTokens` 也含，故两者都不直接采用），并注明**当前投影里**该条回复之后还有多少条消息（它们不在那次请求里）。判定"哪条算最近一次"以 pi `getLastAssistantUsage` 为准，再按**对象同一性**在投影里定位；定位不到（usage 来自已被分支切换剔除的消息）⇒ 整项省略。
 - **基底 = 当前上下文（压缩后）**：投影会剔除压缩条目之前的条目 ⇒ 合计指"现在还在上下文里的部分"，不是文件全部条目（文件条目数另给，不含会话头）。**「读不到系统提示」与「系统提示为空」必须可区分**：旧格式压缩条目没存 `systemMessage` 时，投影里可能没有 system 消息。
-- **不给 chars/4 估算**：pi 的 `estimateTokens` 是 `ceil(chars/4)`，中文场景系统性低估 3–4×，一旦上屏就会被当成事实。**不重建占用百分比**（同 §2.1 的历史口径：占用百分比需要未导出的估算器，本页不新起第二套）。
+- **不做字符数近似估算**：pi 的 `estimateTextTokens` 是 `ceil(chars / CHARS_PER_TOKEN)`（`CHARS_PER_TOKEN = 3.5`），中文场景会系统性偏离（§2.1 因此要求估算值必须带 `estimated` 标记），一旦上屏就会被当成事实。**历史会话的占用（§2.1）是唯一的估算例外**，且必须带 `estimated` 标记；本页自己不另算占用。
 - 聚焦段 / 推演参数段**不单列**：它们在发送时就是那条 user 消息正文的一部分（`chat-context.ts`），按原文计——从消息文本里按标题切分会把用户自己写的同名标题切错，且不报错。
 
 **压缩怎么呈现**：只给当前投影 + 摘要行（压缩次数、最近一次 `tokensBefore`）。**不提供「压缩前」视图**——那是另一个时点，会让人误以为被丢掉的那段仍在上下文里；真要核对压缩质量是开发视角，等有需求再加（`buildSessionProjection` 接受 leaf id，届时只多一个参数，数据源不变）。
@@ -138,8 +140,9 @@
 
 ## 4. 项目规则文件 AGENTS.md
 
-项目目录 **AGENTS.md** 是**唯一**持久化上下文通道：
+项目目录 **AGENTS.md** 是**规则**的**唯一**持久化上下文通道（`project.json` 的 `premise` 是另一类：书的元信息，不是规则）：
 
 - **注入**：system prompt 的项目设定段数据源 = AGENTS.md 文件内容（pi `<project_instructions>` 包装）。
+- **故事前提 `premise` 的注入位置（2026-12）**：**不并入** AGENTS.md、不走 `agentsFilesOverride`、不进 `<project_instructions>` 段——它是**内核提示词（`preamble`）之后的追加段**（固定标题 + 文本，如「## 本书故事前提」），空串则整段不出现。拼接次序固定「内核提示词 → 故事前提 → （pi 自行生成的项目设定 / cwd / addendum）」。**前缀逐字节可复现是成本约束**：装配断言须覆盖「同一前提两次装配的 system prompt 逐字节相同」——现成先例 = `packages/agent/src/runtime/completion-runtime.test.ts` 的 `expect(prompt).toBe(second.session.systemPrompt)`，本段照该范式补一条。**练习工作区不注入**（它没有「这本书讲什么」，写侧也拒绝该字段，见 `../api/10-api-project.md`）。
 - **编辑通道**：设置页直编（GET/PUT `/project/agents`，原子写）+ 用户可在文件管理器中直接编辑（web 读取 mtime 检测外部修改，提示刷新/重新加载）。
 - **为什么**：AGENTS.md 是社区广泛接受的「项目规则」惯例，可见、可版本化、可直接在文件管理器里编辑。

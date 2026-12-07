@@ -58,6 +58,10 @@
                                  //   不进 system prompt、不作为项目事实）。**空串合法**（章首 / 刚清空）；
                                  //   上限 = shared `INLINE_SUGGESTION_BEFORE_CHARS`：**客户端截断留尾**，服务端越界即 400（只校验不夹逼，同 AGENTS.md 口径）
     };                            //   工具面恒为空（includeTools: []）；恒开新会话，落 sessions/completion/，不进聊天列表
+    annotation_review?: {         // 段落批注审稿（2026-12）：见 design/95-annotations.md
+      chapter_id: string;         //   现读该章节点（存在 / 未软删 / type=chapter），注入只给事实的审稿段
+    };                            //   普通聊天会话（进列表、可追问）；本轮额外注册 submit_annotations（追问轮不注册）
+                                  //   与 branch / branch_from 互斥（它是新的一轮起手，不是重跑旧消息）
   };
 }
 
@@ -72,6 +76,9 @@
 // 服务端现读章上下文拼成注入段；**止损分两层、同一把尺子**（shared `isCompletionOverflow` / `trimCompletionText`）：
 // 服务端流中越界即 abort（省 token），客户端按同一套规则截断显示与采纳。
 // 口径与常量见 design/90-inline-completion.md §2 / §4。
+// **批注审稿（2026-12）**：`annotation_review` 有值 = 本轮是「审这一章」——服务端现读章节点并注入
+// 事实段（章 id / 章号 / 章名 / 「只锚定你确实读到的原句」/ 单轮上限）；正文**不入 prompt**（模型用
+// `get_chapter_text` 分页读）；写入只经 `submit_annotations`（直接写批注表，不是提案）。
 
 // **编辑重发 / 重新生成（2026-12）**：两者都是**会话分支**，不是「再发一遍」——服务端把活动分支的叶子回退到
 // 最后一条 user 消息的父节点（pi `AgentSession.navigateTree`），随后 `prompt()` 追加新的一轮；旧 user 消息与旧回答
@@ -89,7 +96,8 @@
 //   branch_from / leaf 指向不存在 / 不属于该会话 / 会话首条 system 条目；或 branch_from 的末端有悬空工具调用
 //   （末条可见 assistant 的 toolCall 无配对 toolResult）
 // Res: 400 VALIDATION_ERROR —— branch 与 context 同时给出、branch 与 branch_from 同时给出、
-//   branch_from 与 context.deduction / context.completion 同时给出、branch / branch_from 缺 session_id，
+//   branch_from 与 context.deduction / context.completion / context.annotation_review 同时给出、
+//   annotation_review 与 context.deduction / context.completion 同时给出、branch / branch_from 缺 session_id，
 //   或 branch="edit" 的 message 为空
 // Res: 500 INTERNAL_ERROR —— 分支执行失败（pi 会话树拒绝：在途 / 压缩中 / 目标条目消失）。目标由服务端自己从活动分支取，
 //   正常路径不会出现；客户端按普通失败提示（不是 SSE 帧）
@@ -113,7 +121,7 @@
 | `message_update` | `{ assistantMessageEvent: {...} }` | assistant 流式增量：`text_delta` / `thinking_delta` / `toolcall_delta` 等（**已剥离 `partial` 全文对象**；`toolcall_*` 附带 `id` / `toolName` 便于前端提前渲染）。`thinking_end` 的 `content` 降为 `THINKING_PREVIEW_MAX_CHARS` 字预览并附 `contentLength`（全文走按需端点，客户端已从 `thinking_delta` 拿到增量） |
 | `tool_execution_start` | `{ toolCallId, toolName, args }` | 工具开始执行 |
 | `tool_execution_update` | `{ toolCallId, toolName, partialResult }` | 工具流式进度（可选） |
-| `tool_execution_end` | `{ toolCallId, toolName, result: { content, details? }, isError }` | 工具结束；**AUTO 工具的 `details` 不下发**（与 `content` 重复且可能极大）；**PROPOSAL 工具的 `details` 携带提案载荷**（见 §提案确认）；**例外：练习提交工具（两类点评 + 出题）与剧情推演提交工具（`submit_deduction_round`）的 `details` 随帧下发**（写库结果，前端据此即时刷新点评卡 / 题目 / 本轮三条候选——清单唯一出处 = shared `TOOL_DETAILS_TO_CLIENT`，不是「全放行」） |
+| `tool_execution_end` | `{ toolCallId, toolName, result: { content, details? }, isError }` | 工具结束；**AUTO 工具的 `details` 不下发**（与 `content` 重复且可能极大）；**PROPOSAL 工具的 `details` 携带提案载荷**（见 §提案确认）；**例外：练习提交工具（两类点评 + 出题）、剧情推演提交工具（`submit_deduction_round`）与批注提交工具（`submit_annotations`）的 `details` 随帧下发**（写库结果，前端据此即时刷新点评卡 / 题目 / 本轮三条候选 / 本章批注徽标与抽屉——清单唯一出处 = shared `TOOL_DETAILS_TO_CLIENT`，不是「全放行」） |
 | `turn_end` | `{ toolResults: [...], contextUsage?: { percent, tokens, contextWindow }, usage? }` | 轮次结束（= 一次模型请求 + 其工具执行全部完成）；`contextUsage` 供占用段、`usage` 供状态栏账目（见 §会话用量字段 + `../design/20-context.md` §2） |
 | `compaction_start` / `compaction_end` | `{ reason }` / `{ reason, result?, aborted, willRetry, errorMessage? }` | 上下文自动压缩状态（可展示提示） |
 | `auto_retry_start` / `auto_retry_end` | `{ attempt, maxAttempts, delayMs, errorMessage }` / `{ success, attempt, finalError? }` | 自动重试状态（可展示提示） |
@@ -147,6 +155,8 @@
 **`speed` 不下发的情形**（服务端守卫，四项）：无增量到达（非流式回退）/ `output <= 0` / 生成时长小于最小时长常量 / `stopReason` 为 `error` · `aborted`。
 
 **`contextUsage` 的 `tokens` / `percent` 允许 `null`**（pi 语义：压缩后到下一次模型响应之间占用未知）——该帧照发不丢，客户端按「未知」渲染（占用段显示 `? · 窗口`），**不得因未知而整段静默消失**；`contextWindow` 为正整数时必给。
+
+**估算 vs 实测（2026-12）**：`contextUsage` 多一个可选 `estimated: true`——**仅历史会话**置位（服务端用 pi-ai 的 `estimateContextTokens` 对磁盘重放后的上下文估算），实时帧不带该键 = provider 上报的实测值。两者同形、但**不得混用展示**（见 `../ui/DESIGN.md` `session-status-bar`）：估算值前缀 `~` 且 tooltip 写「估算，非 provider 上报」。
 
 **过滤约定**（服务端唯一实现点）：
 
@@ -245,7 +255,8 @@ leaf?: string;               // 可选（2026-12）：按该条目为叶子投�
 // alternatives 不含当前版本。预览只用于识别分支，不作为事实源。
 // 会话列表的 `messageCount` / `lastMessage` 同口径（见 `docs/design/30-agent-loop.md` §4）；预览不改变它们。
 // 仅当前项目的会话；未知 id → 404 SESSION_NOT_FOUND
-// 历史回看不带 speed（时序不落盘，无法重建）；`contextUsage` **只带窗口**（`tokens` / `percent` 为 `null` = 占用未知，不重建；UI 渲染 `? · 窗口`），**无模型时省略该键**（见 ../design/20-context.md §2.1）
+// 历史回看不带 speed（时序不落盘，无法重建）；`contextUsage` **带窗口 + 估算占用**（`estimated: true`，
+// 服务端用 pi-ai `estimateContextTokens` 对重放后的上下文估算；估算不出时 `tokens`/`percent` 为 null），**无模型时省略该键**（见 ../design/20-context.md §2.1）
 ```
 
 ### GET /api/v1/chat/sessions/:id/branches

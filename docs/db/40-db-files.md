@@ -58,6 +58,7 @@
 | schema_version | number | 是 | 无 | JSON 结构版本，与 `outline.json` 顶层同步写入 |
 | current_position | string \| null | 是 | 无 | 阅读进度的章节点 id；null = 未设置。写入侧须指向存在的非软删 `chapter`（非章 400）；读侧对存量非章值沿父链兜底 |
 | deduction_nodes | string[] | 否 | 读侧兜底 `[]` | **推演边界标记**（讨论阶段）的章 id 数组；不决定推演起点、不自动进沙盘注入；顺序 = 可见章先序（写入侧去重 + 树序归一）；软删 / 失效 id 由渲染、讨论注入、工具三处过滤，不自动清理 |
+| premise | string | 否 | 读侧兜底 `""` | **项目级故事前提**（2026-12）：作者在项目概览页维护的「这本书讲什么」；进系统提示的 preamble 追加段（`../design/20-context.md` §4）；只对小说工作区可写（练习工作区 400 `KIND_MISMATCH`） |
 | backup_frequency_minutes | number \| null | 否 | `DEFAULT_BACKUP_FREQUENCY_MINUTES` | 自动备份频率；取值 = `BACKUP_FREQUENCIES` 之一，null / `0` = 关闭 |
 | created_at | string | 是 | 无 | ISO 8601，应用层写入 |
 | updated_at | string | 是 | 无 | ISO 8601，配置变更时更新 |

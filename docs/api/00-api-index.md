@@ -94,6 +94,14 @@
 | :--- | :--- | :--- |
 | GET | `/api/v1/search` | 检索（命令面板：章正文 + 实体名称；结构命中在客户端本地） |
 
+### 段落批注（[190-api-annotations.md](./190-api-annotations.md)）
+
+| 方法 | 路径 | 文档 |
+| :--- | :--- | :--- |
+| GET | `/api/v1/annotation?chapter_id=` | 段落批注（按章列出；小说、只读） |
+| PATCH | `/api/v1/annotation/:id` | 段落批注（切换 open / resolved / dismissed） |
+| DELETE | `/api/v1/annotation/:id` | 段落批注（物理删） |
+
 ### 上下文报告（[160-api-context.md](./160-api-context.md)）
 
 | 方法 | 路径 | 文档 |
