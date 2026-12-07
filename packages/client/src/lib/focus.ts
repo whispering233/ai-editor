@@ -21,4 +21,10 @@ export interface FocusContext {
    * 见 `docs/api/120-api-practice.md`「点评 / 出题链路」）：与样本同款——服务端**现读**篇与作家名
    * 展开注入（只给事实，稿件与风格说明走只读工具拉取），客户端不传任何内容 */
   practice_free_piece_id?: string;
+  /**
+   * 段落批注审稿（写作页批注抽屉「审这一章」随该次发送携带；见 `docs/design/95-annotations.md` §3.2）：
+   * 服务端现读该章注入事实段，并**只在这一轮**注册 `submit_annotations`。
+   * 与上面几个一样：只描述「这一次发送的对象」，不是常驻 focus 小条。
+   */
+  annotation_review?: { chapter_id: string };
 }

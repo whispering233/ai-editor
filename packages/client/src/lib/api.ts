@@ -2,6 +2,7 @@
 // 响应类型沿用 @whispering233/ai-editor-shared 的导出类型（z.infer 的结果，仅类型、编译期消失）；
 // 本文件不 import zod 运行时（校验执行边界：zod 校验仅在服务端执行，避免 50KB 级依赖进浏览器包）
 import type {
+  AnnotationStatus,
   BackupEntry,
   ChatSessionMessage,
   CloudConfigPutResult,
@@ -509,6 +510,45 @@ export function restoreChapterSnapshot(
     method: "POST",
     body: { snapshot_id: snapshotId },
   });
+}
+
+// ============ 段落批注（契约 = docs/api/190-api-annotations.md） ============
+
+/** 一条批注（响应形态；`quote` 是锚点原句，位置由客户端现算） */
+export interface AnnotationItem {
+  id: string;
+  chapterId: string;
+  quote: string;
+  body: string;
+  author: "ai";
+  status: AnnotationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** GET /api/v1/annotation?chapter_id= 响应（按章全量 + 三态计数） */
+export interface AnnotationListRes {
+  items: AnnotationItem[];
+  counts: Record<AnnotationStatus, number>;
+}
+
+/** 列出该章批注（404 = 章不存在；400 = 不是章；章软删 = 空列表） */
+export function listAnnotations(chapterId: string): Promise<AnnotationListRes> {
+  return apiFetch<AnnotationListRes>(`/annotation?chapter_id=${encodeURIComponent(chapterId)}`);
+}
+
+/** 切换批注状态（三态可互切；404 ANNOTATION_NOT_FOUND = 不存在或章已不可见） */
+export function patchAnnotation(id: string, status: AnnotationStatus): Promise<{
+  id: string;
+  status: AnnotationStatus;
+  updatedAt: string;
+}> {
+  return apiFetch(`/annotation/${id}`, { method: "PATCH", body: { status } });
+}
+
+/** 物理删一条批注（不进回收站） */
+export function deleteAnnotation(id: string): Promise<{ deleted: true }> {
+  return apiFetch(`/annotation/${id}`, { method: "DELETE" });
 }
 
 // ============ 回收站（S2.3 大纲侧 + S4.4 实体侧补齐；契约 = docs/api/70-api-trash.md「回收站」） ============

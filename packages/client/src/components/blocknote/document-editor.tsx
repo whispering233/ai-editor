@@ -29,6 +29,8 @@ import { useThemeMode } from "../../hooks/use-theme-mode";
 import { toWritingCssVars, useWritingPrefs } from "../../hooks/use-writing-prefs";
 import { EditorToolbar, type ToolbarFocus, type ToolbarSave } from "./editor-toolbar";
 import { createGhostTextExtension, type GhostTextHandle } from "./inline-suggestion";
+import { createAnnotationMarksExtension, type AnnotationMarksHandle } from "./annotation-marks";
+import type { AnchorTarget } from "../../lib/annotation-anchor";
 import "@blocknote/ariakit/style.css";
 import "./blocknote.css";
 
@@ -64,6 +66,8 @@ export interface DocumentEditorApi {
   parseMarkdown(markdown: string): { content: string; roundTripped: string };
  /** 行内补全的装饰层句柄（灰字不进文档：`setText` 只是显示，`Tab` 才落笔） */
   inlineSuggestion: GhostTextHandle;
+  /** 批注高亮句柄（页面换章时可直接 set；正常路径用 `annotations` prop） */
+  annotations: AnnotationMarksHandle;
 }
 
 export interface DocumentEditorProps {
@@ -89,6 +93,11 @@ export interface DocumentEditorProps {
   /** 行内提议被采纳（`Tab`）：参数 = 落进正文的文本。页面据此**抑制那一笔**的码字增量
    *（章字数照常含它——章字数是事实，码字统计是「作者今天写了多少」） */
   onInlineSuggestionAccepted?: (text: string) => void;
+  /** 批注内联高亮的数据（只给 `{ id, quote }`）：装饰层按当前文档现算位置，不改文档
+   *（`docs/design/95-annotations.md` §4–§5） */
+  annotations?: readonly AnchorTarget[];
+  /** 点中批注高亮（页面据此打开抽屉并选中那一行） */
+  onAnnotationClick?: (id: string) => void;
 }
 
 /** 块数组 → 纯文本长度（码字增量的唯一口径，与保存/导出共用 shared 投影） */
@@ -106,6 +115,8 @@ export function DocumentEditor({
   save,
   readOnly = false,
   onInlineSuggestionAccepted,
+  annotations,
+  onAnnotationClick,
 }: DocumentEditorProps) {
   const theme = useThemeMode();
   const { prefs, setPref } = useWritingPrefs();
@@ -113,10 +124,12 @@ export function DocumentEditor({
   // 工具栏走 @blocknote/core 的英文默认。边界：本仓无 i18n 切换，将来引入多语言时这里改成按项目语言选择。
   // 行内补全的装饰层：一个编辑器实例一个（重挂 = 新实例 ⇒ 句柄跟着换）
   const ghost = useMemo(() => createGhostTextExtension(), []);
+  // 批注高亮：同一实例一个句柄（重挂 = 新实例 ⇒ 跟随新编辑器）
+  const annotationMarks = useMemo(() => createAnnotationMarksExtension(), []);
   const editor = useCreateBlockNote({
     initialContent: parseBlockContent(initialContent),
     dictionary: zh,
-    extensions: [ghost.extension],
+    extensions: [ghost.extension, annotationMarks.extension],
   });
 
   // 码字增量基线（仅传 onTextDelta 时维护）：挂载时从初始内容取，之后每次 onChange 前移
@@ -137,8 +150,9 @@ export function DocumentEditor({
         return { content: JSON.stringify(blocks), roundTripped: editor.blocksToMarkdownLossy(blocks) };
       },
       inlineSuggestion: ghost.handle,
+      annotations: annotationMarks.handle,
     }),
-    [editor, ghost],
+    [editor, ghost, annotationMarks],
   );
   useEffect(() => {
     onReady?.(api);
@@ -148,6 +162,15 @@ export function DocumentEditor({
     () => ghost.handle.onAccept((text) => onInlineSuggestionAccepted?.(text)),
     [ghost, onInlineSuggestionAccepted],
   );
+  // 批注数据变化 → 重算装饰（只影响显示层）
+  useEffect(() => {
+    annotationMarks.handle.set(annotations ?? []);
+  }, [annotationMarks, annotations]);
+  // 点高亮 → 页面回调
+  useEffect(() => {
+    if (onAnnotationClick === undefined) return;
+    return annotationMarks.handle.onClick(onAnnotationClick);
+  }, [annotationMarks, onAnnotationClick]);
 
   return (
     <BlockNoteView

@@ -35,6 +35,7 @@ import {
   ArrowLeftOutlined,
   ArrowRightOutlined,
   ExportOutlined,
+  HighlightOutlined,
   HistoryOutlined,
   ImportOutlined,
   ThunderboltOutlined,
@@ -47,6 +48,14 @@ import {
   type DocumentEditorApi,
 } from "../blocknote/document-editor";
 import { ChapterHistoryDrawer } from "./chapter-history-drawer";
+import { AnnotationDrawer } from "./annotation-drawer";
+import { quoteExistsInText, type AnchorTarget } from "../../lib/annotation-anchor";
+import { useAnnotations } from "../../hooks/use-annotations";
+import {
+  ANNOTATION_REVIEW_MESSAGE,
+  annotationRows as toAnnotationRows,
+} from "../../lib/annotation-review";
+import { documentJsonToPlainText } from "../../lib/document-io";
 import { ManuscriptLoadFailure, ManuscriptMissing } from "../blocknote/manuscript-states";
 import {
   Dialog,
@@ -162,6 +171,10 @@ export function ChapterEditor({
   const [conflictOpen, setConflictOpen] = useState(false);
   /** 历史抽屉（C2）：打开时抽屉自己把右栏临时收起（见 chapter-history-drawer.tsx） */
   const [historyOpen, setHistoryOpen] = useState(false);
+  /** 批注抽屉：打开时同样把右栏临时收起（抽屉内部处理） */
+  const [annotationOpen, setAnnotationOpen] = useState(false);
+  /** 本轮「审这一章」是否由本页发起（判定 details 帧归属 + 按钮 loading；流结束即复位） */
+  const [reviewRequested, setReviewRequested] = useState(false);
   // 专注模式（卡 13.4）：**瞬态**全局标志（不持久化，路由变化由 MainPanel 的守卫归零）
   const focusMode = useUiStore((s) => s.focusMode);
   const setFocusMode = useUiStore((s) => s.setFocusMode);
@@ -178,6 +191,52 @@ export function ChapterEditor({
   const baseRef = useRef<string | null>(null);
   /** 编辑器最新内容——覆盖保存 / 重试 / 卸载 flush 都取它，避免闭包里的旧值 */
   const latestRef = useRef<string | null>(null);
+
+
+  // ============ 批注面（docs/design/95-annotations.md §4–§5） ============
+  // 列表 / 三态 / 刷新信号（`submit_annotations` 的 details 帧）都在 hook 里；组件只管渲染两处：
+  // 页头徽标与抽屉。位置是派生值：装饰层按当前文档现算，抽屉的 orphan 分组按同一份正文判定。
+  const reviewing = reviewRequested && streaming;
+  useEffect(() => {
+    if (!streaming) setReviewRequested(false); // 流结束（成功 / 失败 / 中止）都复位
+  }, [streaming]);
+  const annotations = useAnnotations(chapterId, reviewing);
+  /** 抽屉的 orphan 判定基准 = 当前正文（保存后 `charCount` 变化会重算，打字期间不逐键重算） */
+  const annotationPlainText = useMemo(
+    () => documentJsonToPlainText(latestRef.current ?? content ?? ""),
+    // 打字期间不逐键重算：`charCount` 只在保存后变化，那时才重新判定 orphan
+    [content, charCount],
+  );
+  const annotationRows = useMemo(() => {
+    const orphanIds = annotations.items
+      .filter((item) => !quoteExistsInText(annotationPlainText, item.quote))
+      .map((item) => item.id);
+    return toAnnotationRows(annotations.items, orphanIds);
+  }, [annotations.items, annotationPlainText]);
+  const annotationTargets = useMemo<AnchorTarget[]>(
+    () => annotations.items.map((item) => ({ id: item.id, quote: item.quote })),
+    [annotations.items],
+  );
+  const annotationRootRef = useRef<HTMLElement | null>(null);
+
+  /** 点抽屉行 / 点高亮：定位到正文那一段（orphan 没有位置 ⇒ 只开抽屉，不跳） */
+  const focusAnnotation = useCallback((id: string): void => {
+    setAnnotationOpen(true);
+    const element = annotationRootRef.current?.querySelector(`[data-annotation-id="${id}"]`);
+    if (element === null || element === undefined) return;
+    element.scrollIntoView({ block: "center", behavior: "smooth" });
+    element.classList.add("annotation-mark-flash");
+    window.setTimeout(() => element.classList.remove("annotation-mark-flash"), 1200);
+  }, []);
+
+  /** 发一轮「审这一章」：普通用户消息 + 本轮 `context.annotation_review`（不新增端点 / 通道） */
+  function requestAnnotationReview(): void {
+    if (streaming) return;
+    setReviewRequested(true);
+    sendMessage(ANNOTATION_REVIEW_MESSAGE, { annotation_review: { chapter_id: chapterId } });
+    requestFocusInput();
+  }
+
   /** 组件是否已走（切章 = 换 key 重挂）：失败分支据此判断错误还能不能由本组件呈现 */
   const unmountedRef = useRef(false);
   /** 行内补全：在途流的 abort（切章 / 卸载 / 关开关都要撤销）、流身份序号、以及「这一笔是采纳」标记 */
@@ -679,7 +738,7 @@ export function ChapterEditor({
        内层 `flex min-h-0 flex-1 flex-col` → `.bn-container` / `.bn-editor` 的 `flex: 1 1 auto`
        （blocknote.css）据此吸收剩余高度 ⇒ 写作面仍铺满；工具条 `sticky` 贴的是内层容器顶（页头之下）。
        内层容器**不得**写 `items-start`/`self-start`（交叉轴截断会让 `flex:1` 失效，见卡 16.1）。 */
-    <section className="flex h-full min-h-0 flex-col">
+    <section ref={annotationRootRef} className="flex h-full min-h-0 flex-col">
       {/* 子栏页头：章标题 + 上/下一章 / 导入 / 导出（24px 图标按钮，窄列不折行）+ 元信息行（字数/保存态）。
           专注模式下整没（契约 DESIGN.md §Layout「专注模式」）——字号/保存态改由工具条右端承载；
           下面是**保存失败错误条**，不受专注模式影响（失败必须可见，不静默） */}
@@ -810,6 +869,18 @@ export function ChapterEditor({
                 aria-label="历史"
                 onClick={() => setHistoryOpen(true)}
               />
+              {/* 批注（2026-12）：紧接「历史」的 24px 图标按钮；待处理数进 title，不做独立徽标 */}
+              <Button
+                color="default"
+                variant="text"
+                size="small"
+                icon={<HighlightOutlined className="text-sm" />}
+                title={
+                  annotations.counts.open > 0 ? `批注 · 待处理 ${annotations.counts.open} 条` : "批注"
+                }
+                aria-label="批注"
+                onClick={() => setAnnotationOpen(true)}
+              />
               {headerActions}
             </>
           }
@@ -843,6 +914,8 @@ export function ChapterEditor({
           <DocumentEditor
             key={editorEpoch}
             initialContent={content}
+            annotations={annotationTargets}
+            onAnnotationClick={focusAnnotation}
             onChange={(next) => {
               handleChange(next);
               rearmAutoTrigger();
@@ -902,6 +975,22 @@ export function ChapterEditor({
           flushPending={() => autosave.flush()}
           onRestored={applyRestoredContent}
           onClose={() => setHistoryOpen(false)}
+        />
+      )}
+
+      {/* 批注抽屉（2026-12）：与章历史同款（右贴边 / 无遮罩 / 打开期间右栏临时收起） */}
+      {annotationOpen && (
+        <AnnotationDrawer
+          chapterTitle={chapterTitle ?? "本章"}
+          rows={annotationRows}
+          loading={annotations.loading && annotations.items.length === 0}
+          reviewing={reviewing}
+          busyId={annotations.busyId}
+          error={annotations.error}
+          onRequestReview={requestAnnotationReview}
+          onSelect={focusAnnotation}
+          onStatusChange={(id, status) => void annotations.setStatus(id, status)}
+          onClose={() => setAnnotationOpen(false)}
         />
       )}
 
