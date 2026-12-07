@@ -29,6 +29,7 @@ export const PAGE_LABELS: Readonly<Record<string, string>> = {
   manuscript: "写作", // 旧址重定向（#/manuscript/:id → 写作页）
   stats: "码字统计",
   analysis: "小说分析",
+  health: "作品体检",
   trash: "回收站",
   settings: "设置",
   preferences: "设置",

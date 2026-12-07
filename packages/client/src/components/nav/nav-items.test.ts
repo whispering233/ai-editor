@@ -17,7 +17,7 @@ describe("NAV_RAIL_BY_KIND（kind → 左栏形态的唯一定义处）", () => 
     expect(Object.keys(NAV_RAIL_BY_KIND).sort()).toEqual([...WORKSPACE_KINDS].sort());
   });
 
-  it("小说：十四项一级导航 + 回收站 + 书名按钮（「写作」「阅读」在大纲之前、「画布」在大纲之后、「剧情推演」夹在画布与人物之间、「码字统计」在参考资料之后、「小说分析」在码字统计之后）", () => {
+  it("小说：十五项一级导航 + 回收站 + 书名按钮（「写作」「阅读」在大纲之前、「画布」在大纲之后、「剧情推演」夹在画布与人物之间、「码字统计」在参考资料之后、「小说分析」在码字统计之后、「作品体检」在小说分析之后）", () => {
     const novel = NAV_RAIL_BY_KIND.novel;
     expect(novel.items.map((item) => item.key)).toEqual([
       "/writing",
@@ -34,6 +34,7 @@ describe("NAV_RAIL_BY_KIND（kind → 左栏形态的唯一定义处）", () => 
       "/references",
       "/stats",
       "/analysis",
+      "/health",
     ]);
     expect(novel.items.map((item) => item.label)).toEqual([
       "写作",
@@ -50,6 +51,7 @@ describe("NAV_RAIL_BY_KIND（kind → 左栏形态的唯一定义处）", () => 
       "参考资料",
       "码字统计",
       "小说分析",
+      "作品体检",
     ]);
     // 「写作」= 一级页入口，排在大纲之前；「概览」不占一级导航位（入口 = 书名按钮）
     expect(novel.items[0]?.label).toBe("写作");

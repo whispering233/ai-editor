@@ -27,6 +27,7 @@ import Reading from "./pages/Reading";
 import Writing from "./pages/Writing";
 import WritingStats from "./pages/WritingStats";
 import TextAnalysis from "./pages/TextAnalysis";
+import Diagnostics from "./pages/Diagnostics";
 import AuthorIntro from "./pages/AuthorIntro";
 import Works from "./pages/Works";
 import StyleNotes from "./pages/StyleNotes";
@@ -194,6 +195,9 @@ function renderPage(route: Route): ReactNode {
     case "analysis":
       // 小说分析（小说工作区专属；练习工作区由 workspace-route-guard 挡回练习首页）
       return <TextAnalysis />;
+    case "health":
+      // 作品体检（小说工作区专属；练习工作区由 workspace-route-guard 挡回练习首页）
+      return <Diagnostics />;
     case "trash":
       return <Trash />;
     case "author":

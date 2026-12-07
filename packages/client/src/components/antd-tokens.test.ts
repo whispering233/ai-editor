@@ -198,3 +198,42 @@ describe("错误文案色（field-error / save-error）的对比度", () => {
     }
   });
 });
+
+describe("警告文案色（作品体检 warning 行）的对比度", () => {
+  // 与错误文案色同源问题：`colorWarning`（#dd5b00）在白底只有 3.77:1，不达 12px 小字 4.5:1；
+  // 体检页的 warning 行改用 `--warning-text`（浅 / 深两态各一份，只在 index.css 定义）。
+  // 本页是该变量唯一消费者；色值改动必须同步本断言。
+  const CSS = readFileSync(new URL("../index.css", import.meta.url), "utf8").replace(
+    /\/\*[\s\S]*?\*\//g,
+    "",
+  );
+  const hexes = [...CSS.matchAll(/--warning-text:\s*(#[0-9a-f]{6})/gi)].map((m) => m[1]!);
+
+  function solidContrast(fg: string, bg: string): number {
+    const [fr, fgG, fb] = parseColor(fg);
+    const [br, bgG, bb] = parseColor(bg);
+    const a = luminance([fr!, fgG!, fb!]);
+    const b = luminance([br!, bgG!, bb!]);
+    const [hi, lo] = a > b ? [a, b] : [b, a];
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  it("index.css 里正好一对（浅色在前、深色在后），且两态不同值", () => {
+    expect(hexes, `index.css 的 --warning-text：${hexes.join(" / ")}`).toHaveLength(2);
+    expect(hexes[0]).not.toBe(hexes[1]);
+  });
+
+  it("浅色态：白底（卡片）与页面灰底都 ≥ 4.5:1", () => {
+    const light = hexes[0]!;
+    for (const bg of ["#ffffff", "#f6f5f4"]) {
+      expect(solidContrast(light, bg), `${light} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("深色态：容器 / 布局 / 首帧兜底底都 ≥ 4.5:1", () => {
+    const dark = hexes[1]!;
+    for (const bg of ["#202020", "#191919", "#141414"]) {
+      expect(solidContrast(dark, bg), `${dark} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});

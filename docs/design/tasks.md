@@ -4,23 +4,11 @@
 
 ## 当前
 
-### T10 作品体检页
-
-- **目标**：`#/health` 页面可用（四区块、摘要、加载 / 错误 / 空态 / truncated、引用跳转）。
-- **改动范围**：`packages/client/src/pages/Diagnostics.tsx`、`packages/client/src/components/diagnostics/*`、`packages/client/src/hooks/use-route.ts`、`packages/client/src/lib/document-title.ts`、`packages/client/src/components/nav/nav-items.tsx`、`packages/client/src/main.tsx`、`packages/client/src/index.css`（`--warning-text`）、`packages/client/src/components/antd-tokens.test.ts`、presenter 测试。
-- **依赖**：T09
-- **验收**：
-  1. 路由 / 标题 / 导航三处 label 同值，`nav-items.test` 与 `document-title.test` 绿；练习工作区挡回。
-  2. 四区块 + 每块空态 + 全页空态 + `ErrorBanner` + `SkeletonBlock`；`truncated` 提示与引用 href 正确；`--warning-text` 两态对比度 ≥ 4.5:1（`antd-tokens.test` 断言）。
-  3. `pnpm --filter @whispering233/ai-editor-client typecheck` / test 绿；浏览器像素核对一次。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` `diagnostics-page`、`docs/api/180-api-diagnostics.md`。
-
 ### T11 全量验收与收尾
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T10
+- **依赖**：无
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。

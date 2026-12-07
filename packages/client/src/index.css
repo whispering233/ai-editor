@@ -77,6 +77,10 @@
      首帧底 6.09。**不改 `colorError` 本体**（它还管危险按钮与警告图标）。
      对比度断言见 `components/antd-tokens.test.ts`（直读本文件的变量，不另存一份色值）*/
   --color-error-text: var(--error-text);
+  /* 警告文案色（作品体检页 warning 行）：白底 3.77:1 的 `colorWarning` 不能当 12px 字色；
+     本对值实测：浅 `#a34700` → 白底 6.07 / 页面灰底 5.58 / 卡片灰底 5.25；深 `#f0a252` →
+     容器 7.75 / 布局 8.37 / 首帧底 7.20。只在体检页消费（DESIGN.md §Colors「Warning text」）*/
+  --color-warning-text: var(--warning-text);
 }
 
 /* 标签 tint 色值（浅色 = DESIGN.md §Colors 登记值；深色 = 同色相 20% 不透明度叠在深色面板上
@@ -101,6 +105,8 @@
   --character-role: #b4551f;
   /* 错误文案色（深浅两态的分工见 `@theme inline` 的说明）*/
   --error-text: #c02828;
+  /* 警告文案色（作品体检页 warning 行；对比度断言见 antd-tokens.test.ts）*/
+  --warning-text: #a34700;
   /* 写作面纸张（DESIGN.md §Colors「写作面偏好」，浅色 = 登记值 colors.paper-cream / paper-warm）——
      色值唯一定义处就在这里（同 --tag-* 口径）；CSS 侧只有 blocknote.css 消费（`--paper-bg` 的间接引用），
      变量本体由 use-writing-prefs 经 style 下传，
@@ -126,6 +132,8 @@
   --character-role: #ef8354;
   /* 错误文案色（深色态）：容器底 #202020 上 5.39:1、布局底 #191919 上 5.82:1 */
   --error-text: #f06a63;
+  /* 警告文案色（深色态）：容器底 7.75:1、布局底 8.37:1、首帧底 7.20:1 */
+  --warning-text: #f0a252;
   /* 章节层级徽标软灰：深底上浅灰（vs 深底 4.84:1）；浅色态见 :root */
   --type-badge-border-soft: rgba(255, 255, 255, 0.51);
   /* 纸张深色值 = 「暖色深色纸」推断值（DESIGN.md §Known gaps：「纸张深色值未与实机比对」）——

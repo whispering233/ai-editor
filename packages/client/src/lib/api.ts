@@ -31,6 +31,7 @@ import type {
   DeductionSessionsRes,
   DeltaChange,
   DeltaRecord,
+  DiagnosticsHealthRes,
   EntitySummary,
   ErrorCode,
   NovelTxtLayout,
@@ -414,6 +415,13 @@ export function getWrittenUnresolvedHooks(): Promise<WrittenUnresolvedHooksRes> 
 /** GET /api/v1/writing-stats（当前小说全部按天统计行；空库 → totalChars 0 / totalDays 0 / days []） */
 export function getWritingStats(): Promise<WritingStatsRes> {
   return apiFetch<WritingStatsRes>("/writing-stats");
+}
+
+// ============ 作品体检（docs/api/180-api-diagnostics.md） ============
+
+/** GET /api/v1/diagnostics/health（只读、无入参；空书也是 200 + 空数组）。 */
+export function getDiagnosticsHealth(): Promise<DiagnosticsHealthRes> {
+  return apiFetch<DiagnosticsHealthRes>("/diagnostics/health");
 }
 
 // ============ 小说分析（docs/api/150-api-analysis.md） ============

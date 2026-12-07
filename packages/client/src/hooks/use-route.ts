@@ -50,6 +50,7 @@ export const KNOWN_ROUTE_SEGMENTS = [
   "manuscript",
   "stats",
   "analysis",
+  "health",
   "trash",
   "settings",
   "preferences",

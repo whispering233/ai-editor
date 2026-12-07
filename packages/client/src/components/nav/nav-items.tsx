@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import {
   ApartmentOutlined,
   AreaChartOutlined,
+  AuditOutlined,
   BarChartOutlined,
   BookOutlined,
   BranchesOutlined,
@@ -74,6 +75,8 @@ export const NAV_RAIL_BY_KIND: Record<WorkspaceKind, NavRailSpec> = {
       { key: "/stats", icon: <BarChartOutlined />, label: "码字统计" },
       // 小说分析排在码字统计之后（DESIGN.md `text-analysis-page`）：纯本地统计，与码字统计的「按天字数」互补
       { key: "/analysis", icon: <AreaChartOutlined />, label: "小说分析" },
+      // 作品体检排在小说分析之后（DESIGN.md `diagnostics-page`）：确定性规则检查，只读、不调 LLM
+      { key: "/health", icon: <AuditOutlined />, label: "作品体检" },
     ],
     trash: true,
     projectOverview: true,
