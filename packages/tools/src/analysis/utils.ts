@@ -1,7 +1,7 @@
 // 分析类工具共享辅助（S6.4/S6.5）：中止检查 + 实体关系图 + 章节序索引
 // 纯函数模块，单一职责：被 analysis/ 各工具与测试复用，不持有状态。
 
-import { deriveChapterOrder, findOutlineNode, readOutlineFile, readProjectFile } from "@whispering233/ai-editor-db";
+import { deriveChapterOrderFromTree, findOutlineNode, readOutlineFile, readProjectFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode, OutlineFileTree, RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 
@@ -95,8 +95,12 @@ export interface ChapterIndex {
  * 避免 N 次文件读取（getChapterNumber 逐次读文件）。
  */
 export function buildChapterIndex(ctx: ToolContext): ChapterIndex {
-  const tree = readOutlineFile(ctx.outlineDir);
-  const order = deriveChapterOrder(ctx.outlineDir);
+  return buildChapterIndexFrom(readOutlineFile(ctx.outlineDir), readProjectFile(ctx.outlineDir)?.current_position ?? null);
+}
+
+/** 纯树 + current_position 版本（体检端点一次读树后复用；`current_position` 缺省 null）。 */
+export function buildChapterIndexFrom(tree: OutlineFileTree, currentPosition: string | null): ChapterIndex {
+  const order = deriveChapterOrderFromTree(tree);
   const chapterNumbers = new Map(order.map((c) => [c.chapterId, c.chapterNumber]));
  // 软删节点集合（不可见 → 无章号）
   const deletedNodeIds = new Set<string>();
@@ -132,9 +136,8 @@ export function buildChapterIndex(ctx: ToolContext): ChapterIndex {
 // 软删章、不重排），可见性必须由退化分支自己处理——否则末章软删后 currentChapter 仍指被
 // 删章的章号，虚报写作进度一章，连带 Hook age/dormancy 与孤儿诊断基准偏移）
   let currentChapter: number | null = null;
-  const config = readProjectFile(ctx.outlineDir);
-  if (config !== null && config.current_position !== null && config.current_position !== "") {
-    currentChapter = chapterOf(config.current_position);
+  if (currentPosition !== null && currentPosition !== "") {
+    currentChapter = chapterOf(currentPosition);
   }
   if (currentChapter === null) {
     for (let i = order.length - 1; i >= 0; i--) {

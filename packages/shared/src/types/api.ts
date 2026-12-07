@@ -2018,3 +2018,130 @@ export const searchResSchema = z.object({
   entities: searchEntitiesGroupSchema,
 });
 export type SearchRes = z.infer<typeof searchResSchema>;
+
+// ============ 作品体检（确定性规则诊断，2026-12） ============
+// 语义见 docs/design/85-diagnostics.md；端点契约见 docs/api/180-api-diagnostics.md。
+// 所有数组条目都带 severity（客户端不按数组身份再映射一次）；实体引用带 id + 展示名 + 类型。
+
+export const diagnosticsSeveritySchema = z.enum(["error", "warning"]);
+export type DiagnosticsSeverity = z.infer<typeof diagnosticsSeveritySchema>;
+
+export const diagnosticsRelationRuleSchema = z.enum([
+  "symmetric_missing",
+  "mutually_exclusive",
+  "mutual_kill",
+]);
+export type DiagnosticsRelationRule = z.infer<typeof diagnosticsRelationRuleSchema>;
+
+const diagnosticsEntityRefSchema = z.object({
+  id: z.string(),
+  type: entityTypeSchema,
+  name: z.string(),
+});
+
+export const diagnosticsHealthResSchema = z.object({
+  generatedAt: z.string(), // ISO 8601；本次计算时刻
+  scanned: z.object({
+    entities: z.number().int().nonnegative(), // 实际扫描的未软删实体数（截断后）
+    relations: z.number().int().nonnegative(),
+    chapters: z.number().int().nonnegative(), // 未软删章数
+    hooks: z.number().int().nonnegative(), // 全部未软删伏笔（≠ hookHealth.activeCount）
+  }),
+  truncated: z.boolean(), // true = 实体扫描达到 DIAGNOSTICS_MAX_ENTITIES
+  counts: z.object({
+    error: z.number().int().nonnegative(),
+    warning: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+  }),
+  groups: z.object({
+    entityIssues: z.array(
+      z.object({
+        entityId: z.string(),
+        entityType: entityTypeSchema,
+        entityName: z.string(),
+        severity: diagnosticsSeveritySchema,
+        field: z.string(),
+        description: z.string(),
+      }),
+    ),
+    relationConflicts: z.array(
+      z.object({
+        rule: diagnosticsRelationRuleSchema,
+        severity: diagnosticsSeveritySchema,
+        entityA: diagnosticsEntityRefSchema,
+        entityB: diagnosticsEntityRefSchema,
+        field: z.literal("relations"),
+        description: z.string(),
+      }),
+    ),
+    orphans: z.object({
+      unusedCharacters: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          lastActiveChapter: z.number().int().nullable(),
+          severity: diagnosticsSeveritySchema,
+          description: z.string(),
+        }),
+      ),
+      unresolvedDeltas: z.array(
+        z.object({
+          id: z.string(),
+          nodeId: z.string(),
+          targetType: z.string(),
+          targetId: z.string(),
+          reason: z.string(),
+          severity: diagnosticsSeveritySchema,
+          description: z.string(),
+        }),
+      ),
+      danglingRelations: z.array(
+        z.object({
+          id: z.string(),
+          sourceId: z.string(),
+          targetId: z.string(),
+          relationType: z.string(),
+          reason: z.string(),
+          severity: diagnosticsSeveritySchema,
+          // 端点已物理删除：不给 name / description，也不渲染引用 chip
+        }),
+      ),
+      inconsistentSoftDeletes: z.array(
+        z.object({
+          kind: z.enum(["relation", "delta"]),
+          recordId: z.string(),
+          nodeId: z.string().nullable(),
+          endpointId: z.string().nullable(),
+          severity: diagnosticsSeveritySchema,
+          description: z.string(),
+        }),
+      ),
+    }),
+    hookHealth: z.object({
+      currentChapter: z.number().int().nullable(),
+      activeCount: z.number().int().nonnegative(),
+      stale: z.array(z.object({ id: z.string(), name: z.string(), severity: z.literal("warning") })),
+      overdue: z.array(z.object({ id: z.string(), name: z.string(), severity: z.literal("warning") })),
+      blockedChains: z.array(
+        z.object({
+          hookId: z.string(),
+          hookName: z.string(),
+          blockedBy: z.array(z.object({ id: z.string(), name: z.string() })),
+          severity: z.literal("warning"),
+        }),
+      ),
+      writtenUnresolved: z.array(
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          status: z.string(),
+          expectedResolveNodeId: z.string(),
+          expectedResolveChapterNumber: z.number().int(),
+          expectedResolveChapterTitle: z.string(),
+          severity: z.literal("warning"),
+        }),
+      ),
+    }),
+  }),
+});
+export type DiagnosticsHealthRes = z.infer<typeof diagnosticsHealthResSchema>;

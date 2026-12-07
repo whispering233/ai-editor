@@ -8,7 +8,7 @@
 
 import { listEntityRows, listRelations } from "@whispering233/ai-editor-db";
 import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
-import type { EntityRow, EntityType } from "@whispering233/ai-editor-shared";
+import type { EntityRow, EntityType, RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { isEntityType, throwIfAborted } from "./utils.js";
 import type { DetectConflictsArgs } from "../schemas/index.js";
@@ -51,20 +51,27 @@ interface DirectedPair {
   ba: Set<string>; // b → a 方向的关系类型
 }
 
+/** 关系矛盾检测参数（纯函数与工具共用） */
+export interface DetectConflictsOptions {
+  types?: readonly EntityType[];
+  relation_filter?: readonly string[];
+}
+
 /**
- * 关系矛盾检测（detect_conflicts）。
+ * 关系矛盾检测的纯规则函数（体检端点与工具共用同一份判定）。
  * types 限定参与检测的实体类型（缺省全部）；relation_filter 限定参与检测的关系类型
  * （缺省全部——规则按交集生效：R1 只查集合内的对称类型、R2 只查互斥对均在集合内、R3 只查集合含 kills）。
- * 软删对象不可见（listEntities/listRelations 默认过滤）。
+ * 调用方负责传入**未软删**实体行 / 可见关系（体检取数层已过滤）。
  * 返回按 (entity_a, entity_b) 稳定排序。
  */
-export function runDetectConflicts(ctx: ToolContext, args: DetectConflictsArgs, signal?: AbortSignal): { conflicts: ConflictIssue[] } {
-  const types = args.types;
-  const relFilter = args.relation_filter !== undefined ? new Set<string>(args.relation_filter) : null;
-
- // 1. 全量非软删实体 + 全量可见关系（一次查询层调用各一）
-  const entities = listEntityRows(ctx.db, args.types ?? ENTITY_TYPES);
-  const relations = listRelations(ctx.db, {}, 1, ctx.outlineDir).relations;
+export function detectConflictsFrom(
+  entities: readonly EntityRow[],
+  relations: readonly RelationRecord[],
+  options: DetectConflictsOptions = {},
+  signal?: AbortSignal,
+): { conflicts: ConflictIssue[] } {
+  const types = options.types;
+  const relFilter = options.relation_filter !== undefined ? new Set<string>(options.relation_filter) : null;
   throwIfAborted(signal);
 
  // 2. 过滤：两端均为实体、类型在 types 内、关系类型在 relFilter 内（或缺省全量）
@@ -157,4 +164,21 @@ export function runDetectConflicts(ctx: ToolContext, args: DetectConflictsArgs, 
   const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   conflicts.sort((x, y) => byCodeUnit(x.entity_a, y.entity_a) || byCodeUnit(x.entity_b, y.entity_b));
   return { conflicts };
+}
+
+/** 工具入口：取全量实体行 + 可见关系后交给纯规则函数（全量扫描，不走列表 200 条分页上限）。 */
+export function runDetectConflicts(
+  ctx: ToolContext,
+  args: DetectConflictsArgs,
+  signal?: AbortSignal,
+): { conflicts: ConflictIssue[] } {
+  const entities = listEntityRows(ctx.db, args.types ?? ENTITY_TYPES);
+  const relations = listRelations(ctx.db, {}, 1, ctx.outlineDir).relations;
+  throwIfAborted(signal);
+  return detectConflictsFrom(
+    entities,
+    relations,
+    { types: args.types, relation_filter: args.relation_filter },
+    signal,
+  );
 }

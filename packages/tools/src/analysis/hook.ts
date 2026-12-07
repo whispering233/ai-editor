@@ -58,17 +58,22 @@ export interface HookRecord {
  * 收集全部非软删伏笔及其生命周期关系（一次 listEntityRows + 两次 listRelations 查询层调用）。
  * status 缺失的 hook 视为 planted（生命周期：创建即埋设）——hookStatuses 供 blocked 判定。
  */
-function collectHooks(ctx: ToolContext, signal?: AbortSignal): { hooks: Map<string, HookRecord>; hookStatuses: Map<string, string> } {
+export function collectHooksFrom(
+  hookRows: readonly EntityRow[],
+  hookTargetRelations: readonly RelationRecord[],
+  dependsRelations: readonly RelationRecord[],
+  signal?: AbortSignal,
+): { hooks: Map<string, HookRecord>; hookStatuses: Map<string, string> } {
   const hooks = new Map<string, HookRecord>();
   const hookStatuses = new Map<string, string>();
-  for (const entity of listEntityRows(ctx.db, ["hook"])) {
+  for (const entity of hookRows) {
     throwIfAborted(signal);
     hooks.set(entity.id, { entity, plants: [], advances: [], resolves: [], dependsOn: [], dependedOnBy: [] });
     const status = entity.data.status;
     hookStatuses.set(entity.id, typeof status === "string" && status !== "" ? status : "planted");
   }
  // 指向 hook 的关系（plants/advances/resolves 的 target 均为 hook；depends_on 单独处理）
-  for (const r of listRelations(ctx.db, { targetType: "hook" }, 1, ctx.outlineDir).relations) {
+  for (const r of hookTargetRelations) {
     const rec = hooks.get(r.targetId);
     if (rec === undefined) continue;
     if (r.relationType === "plants") rec.plants.push(r);
@@ -76,13 +81,21 @@ function collectHooks(ctx: ToolContext, signal?: AbortSignal): { hooks: Map<stri
     else if (r.relationType === "resolves") rec.resolves.push(r);
   }
  // depends_on 全量：双向登记（source=依赖方、target=被依赖方）
-  for (const r of listRelations(ctx.db, { relationType: "depends_on" }, 1, ctx.outlineDir).relations) {
+  for (const r of dependsRelations) {
     const source = hooks.get(r.sourceId);
     const target = hooks.get(r.targetId);
     if (source !== undefined) source.dependsOn.push(r);
     if (target !== undefined) target.dependedOnBy.push(r);
   }
   return { hooks, hookStatuses };
+}
+
+/** 取数入口（工具面）：全量 hook 实体行 + 两类关系查询，交给 `collectHooksFrom`。 */
+function collectHooks(ctx: ToolContext, signal?: AbortSignal): { hooks: Map<string, HookRecord>; hookStatuses: Map<string, string> } {
+  const hookRows = listEntityRows(ctx.db, ["hook"]);
+  const hookTargetRelations = listRelations(ctx.db, { targetType: "hook" }, 1, ctx.outlineDir).relations;
+  const dependsRelations = listRelations(ctx.db, { relationType: "depends_on" }, 1, ctx.outlineDir).relations;
+  return collectHooksFrom(hookRows, hookTargetRelations, dependsRelations, signal);
 }
 
 // ============ _health 指标 ============
@@ -238,23 +251,19 @@ function isActive(hookStatuses: ReadonlyMap<string, string>, hookId: string): bo
  * 各自独立——同名不同义会让模型误改。
  * 输出按 hook id 升序（稳定排序）；signal：循环中检查。
  */
-export function runAnalyzeHookHealth(ctx: ToolContext, _args: AnalyzeHookHealthArgs, signal?: AbortSignal): HookHealthOverview {
-  const chapterIndex = buildChapterIndex(ctx);
-  const { hooks, hookStatuses } = collectHooks(ctx, signal);
-
+export function analyzeHookHealthFrom(
+  chapterIndex: ChapterIndex,
+  hooks: ReadonlyMap<string, HookRecord>,
+  hookStatuses: ReadonlyMap<string, string>,
+  writtenUnresolved: readonly WrittenUnresolvedHook[],
+  signal?: AbortSignal,
+): HookHealthOverview {
   const overview: HookHealthOverview = {
     current_chapter: chapterIndex.currentChapter,
     active_count: 0,
     stale: [],
     overdue: [],
-    written_unresolved: listHooksWrittenUnresolved(ctx.db, ctx.outlineDir).map((hook) => ({
-      id: hook.id,
-      name: hook.name,
-      status: hook.status,
-      expected_resolve_node_id: hook.expectedResolveNodeId,
-      expected_resolve_chapter_number: hook.expectedResolveChapterNumber,
-      expected_resolve_chapter_title: hook.expectedResolveChapterTitle,
-    })),
+    written_unresolved: [...writtenUnresolved],
     blocked_chains: [],
     warnings: [],
   };
@@ -283,6 +292,20 @@ export function runAnalyzeHookHealth(ctx: ToolContext, _args: AnalyzeHookHealthA
   overview.overdue.sort();
   overview.blocked_chains.sort((a, b) => (a.hookId < b.hookId ? -1 : a.hookId > b.hookId ? 1 : 0));
   return overview;
+}
+
+export function runAnalyzeHookHealth(ctx: ToolContext, _args: AnalyzeHookHealthArgs, signal?: AbortSignal): HookHealthOverview {
+  const chapterIndex = buildChapterIndex(ctx);
+  const { hooks, hookStatuses } = collectHooks(ctx, signal);
+  const written = listHooksWrittenUnresolved(ctx.db, ctx.outlineDir).map((hook) => ({
+    id: hook.id,
+    name: hook.name,
+    status: hook.status,
+    expected_resolve_node_id: hook.expectedResolveNodeId,
+    expected_resolve_chapter_number: hook.expectedResolveChapterNumber,
+    expected_resolve_chapter_title: hook.expectedResolveChapterTitle,
+  }));
+  return analyzeHookHealthFrom(chapterIndex, hooks, hookStatuses, written, signal);
 }
 
 // ============ trace_hook_lifecycle（生命周期追踪） ============

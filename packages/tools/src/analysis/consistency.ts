@@ -90,10 +90,13 @@ function checkResolveNodeReference(data: Record<string, unknown>, tree: OutlineF
 /** R5：location.data.parent_id 指向不存在/已软删的实体 → 悬空引用（warning）。
  * （2026-08）：setting 的 parent_id 已废弃（层级改由 belongs_to 关系表达，
  * 防环/存在性由 POST /relation 集中校验），R5 仅保留 location */
-function checkParentReference(data: Record<string, unknown>, db: Db): ConsistencyIssue[] {
+function checkParentReference(
+  data: Record<string, unknown>,
+  entityExists: (id: string) => boolean,
+): ConsistencyIssue[] {
   const parentId = data.parent_id;
   if (typeof parentId !== "string" || parentId === "") return [];
-  if (getEntity(db, parentId) === null) {
+  if (!entityExists(parentId)) {
     return [{ severity: "warning", field: "parent_id", description: `parent_id 指向的实体 ${parentId} 不存在或已软删，层级引用悬空` }];
   }
   return [];
@@ -108,7 +111,11 @@ function checkParentReference(data: Record<string, unknown>, db: Db): Consistenc
  * （层级 = belongs_to 关系，由 POST /relation 校验），R5 仅适用 location
  * 实体不存在/已软删 → null（查询无结果，LLM 自纠）。
  */
-export function analyzeEntityConsistency(row: EntityRow, tree: OutlineFileTree, db: Db): ConsistencyIssue[] {
+export function analyzeEntityConsistencyFrom(
+  row: EntityRow,
+  tree: OutlineFileTree,
+  entityExists: (id: string) => boolean,
+): ConsistencyIssue[] {
   const data = row.data;
   switch (row.type) {
     case "character":
@@ -119,7 +126,7 @@ export function analyzeEntityConsistency(row: EntityRow, tree: OutlineFileTree, 
  // setting 层级走 belongs_to 关系（POST /relation 防环校验），data.parent_id 废弃——无遗留规则
       return [];
     case "location":
-      return checkParentReference(data, db);
+      return checkParentReference(data, entityExists);
  // C1 类型补全（event 时间轴事件：暂无一致性规则，返回空集；后续卡按需增补）
     case "event":
       return [];
@@ -131,6 +138,11 @@ export function analyzeEntityConsistency(row: EntityRow, tree: OutlineFileTree, 
     case "reference":
       return [];
   }
+}
+
+/** 单实体版本（工具面）：parent_id 存在性经 db 查询；体检端点改用 `analyzeEntityConsistencyFrom` 传预载集合。 */
+export function analyzeEntityConsistency(row: EntityRow, tree: OutlineFileTree, db: Db): ConsistencyIssue[] {
+  return analyzeEntityConsistencyFrom(row, tree, (id) => getEntity(db, id) !== null);
 }
 
 /** 工具执行入口（注册表 run 形态：signal 供长任务取消；中止优先于参数校验） */

@@ -28,7 +28,7 @@
 // parseDataColumn 防御解析不动（坏行返回 {}，.2 验证）
 // 事务沿用 withTransaction（native db.transaction），连接级共享已验证（15.2 验证记录①）。
 
-import type { EntityRow, EntitySummary, EntityType, HookStatus, RelationRow } from "@whispering233/ai-editor-shared";
+import type { EntityRow, EntitySummary, EntityType, HookStatus, OutlineFileTree, RelationRow } from "@whispering233/ai-editor-shared";
 import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, generateEntityId, normalizeSourceUrl, panelTopLevelNames } from "@whispering233/ai-editor-shared";
 import { and, asc, count, desc, eq, inArray, isNull, like, or, sql, type SQLWrapper } from "drizzle-orm";
 import { nowIso } from "../storage/atomic.js";
@@ -37,7 +37,7 @@ import { withTransaction, type Db } from "../connection.js";
 import { deltaRecords, entities, relationRecords } from "../tables.js";
 import { queryDb } from "../query-db.js";
 import { parseJsonObjectColumn } from "./json-columns.js";
-import { deriveChapterOrder } from "./outline-ops.js";
+import { deriveChapterOrderFromTree } from "./outline-ops.js";
 // reference 列表摘要的 content 投影来源（一次批量查询，见 listEntities）
 import { getDocumentTexts } from "./document.js";
 // relation.ts ↔ entity.ts 循环引用（relation.ts import getEntity）：仅函数调用期使用
@@ -481,6 +481,14 @@ export interface WrittenUnresolvedHookItem {
  *   本查询是「预计回收的章已经写了、伏笔却仍未回收」的写作进度口径
  */
 export function listHooksWrittenUnresolved(db: Db, outlineDir: string): WrittenUnresolvedHookItem[] {
+  return listHooksWrittenUnresolvedFromTree(db, readOutlineFile(outlineDir));
+}
+
+/** 纯树版本（体检端点已读树一次，避免本查询再读 outline.json）。 */
+export function listHooksWrittenUnresolvedFromTree(
+  db: Db,
+  tree: OutlineFileTree,
+): WrittenUnresolvedHookItem[] {
   const expectedNodeId = (): ReturnType<typeof sql> =>
     sql`CASE WHEN json_valid(${entities.data}) THEN json_extract(${entities.data}, '$.expected_resolve_node_id') END`;
   const rows = queryDb(db)
@@ -501,9 +509,8 @@ export function listHooksWrittenUnresolved(db: Db, outlineDir: string): WrittenU
     .all();
 
   const chapterNumbers = new Map(
-    deriveChapterOrder(outlineDir).map((entry) => [entry.chapterId, entry.chapterNumber]),
+    deriveChapterOrderFromTree(tree).map((entry) => [entry.chapterId, entry.chapterNumber]),
   );
-  const tree = readOutlineFile(outlineDir);
   const items: WrittenUnresolvedHookItem[] = [];
   for (const row of rows) {
     const data = parseDataColumn(row.data);

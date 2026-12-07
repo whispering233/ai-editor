@@ -20,6 +20,7 @@ import {
   listRelations,
 } from "@whispering233/ai-editor-db";
 import type { ToolContext } from "../context.js";
+import type { EntityRow, RelationRecord } from "@whispering233/ai-editor-shared";
 import { buildChapterIndex, throwIfAborted } from "./utils.js";
 import type { FindOrphanElementsArgs } from "../schemas/index.js";
 
@@ -106,16 +107,21 @@ function activityOf(
  * （未写章节）的角色不算闲置；大纲无章或角色活跃点无章号时不下结论——不做宽松猜测）
  * 输出按 id 升序（稳定排序，跨维度可预测）。
  */
-function collectUnusedCharacters(ctx: ToolContext, signal?: AbortSignal): UnusedCharacter[] {
-  const characters = listEntityRows(ctx.db, ["character"]);
- // appears_in（角色 → 大纲节点）按 sourceId 分组
+function collectUnusedCharacters(
+  ctx: ToolContext,
+  characters: readonly EntityRow[],
+  relations: readonly RelationRecord[],
+  chapterIndex: ReturnType<typeof buildChapterIndex>,
+  signal?: AbortSignal,
+): UnusedCharacter[] {
+ // appears_in（角色 → 大纲节点）按 sourceId 分组（从调用方传入的同一份可见关系派生）
   const appearsIn = new Map<string, string[]>();
-  for (const r of listRelations(ctx.db, { sourceType: "character", relationType: "appears_in" }, 1, ctx.outlineDir).relations) {
+  for (const r of relations) {
+    if (r.sourceType !== "character" || r.relationType !== "appears_in") continue;
     const list = appearsIn.get(r.sourceId) ?? [];
     list.push(r.targetId);
     appearsIn.set(r.sourceId, list);
   }
-  const chapterIndex = buildChapterIndex(ctx); // 一次读树支撑全量活跃度查询
   const latestChapter = chapterIndex.currentChapter;
 
   const out: UnusedCharacter[] = [];
@@ -152,9 +158,15 @@ function collectUnusedCharacters(ctx: ToolContext, signal?: AbortSignal): Unused
  * target）——该形态归 unresolved_deltas（reason=target_deleted），不列为本维度；
  * 维护者不得将 target_deleted 移入本维度（否则与 S4.2 修复范围脱节）
  */
-export function runFindOrphanElements(ctx: ToolContext, _args: FindOrphanElementsArgs, signal?: AbortSignal): OrphanElementsResult {
- // 1. 闲置角色
-  const unusedCharacters = collectUnusedCharacters(ctx, signal);
+export function findOrphanElementsFrom(
+  ctx: ToolContext,
+  characters: readonly EntityRow[],
+  relations: readonly RelationRecord[],
+  chapterIndex: ReturnType<typeof buildChapterIndex>,
+  signal?: AbortSignal,
+): OrphanElementsResult {
+ // 1. 闲置角色（只扫描调用方传入的角色行——体检端点按实体上限截断后传入）
+  const unusedCharacters = collectUnusedCharacters(ctx, characters, relations, chapterIndex, signal);
 
  // 2-4. 悬空记录（db 诊断层：delta 自身/关系自身均未软删，只报不可见/悬空形态）
   const danglingDeltas = listDanglingDeltas(ctx.db, ctx.outlineDir);
@@ -216,4 +228,16 @@ export function runFindOrphanElements(ctx: ToolContext, _args: FindOrphanElement
     dangling_relations: danglingRelationList,
     inconsistent_soft_deletes: inconsistentSoftDeletes,
   };
+}
+
+/** 工具入口：取全量角色行 + 可见关系 + 一次章节序索引，再交给纯聚合函数。 */
+export function runFindOrphanElements(
+  ctx: ToolContext,
+  _args: FindOrphanElementsArgs,
+  signal?: AbortSignal,
+): OrphanElementsResult {
+  const characters = listEntityRows(ctx.db, ["character"]);
+  const relations = listRelations(ctx.db, {}, 1, ctx.outlineDir).relations;
+  const chapterIndex = buildChapterIndex(ctx);
+  return findOrphanElementsFrom(ctx, characters, relations, chapterIndex, signal);
 }

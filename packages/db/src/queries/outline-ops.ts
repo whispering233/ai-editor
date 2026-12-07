@@ -368,7 +368,11 @@ export interface ChapterOrderInfo {
  * scene 归入所属章，不单独编号（见 getChapterNumber）。
  */
 export function deriveChapterOrder(dir: string): ChapterOrderInfo[] {
-  const tree = readOutlineFile(dir);
+  return deriveChapterOrderFromTree(readOutlineFile(dir));
+}
+
+/** 纯树版本（体检端点已读树一次，避免 `deriveChapterOrder(dir)` 再读文件）。 */
+export function deriveChapterOrderFromTree(tree: OutlineFileTree): ChapterOrderInfo[] {
   const result: ChapterOrderInfo[] = [];
   let number = 0;
  // root.children 类型已放宽为 (volume|chapter) 联合（允许 chapter 直挂 root，

@@ -4,18 +4,6 @@
 
 ## 当前
 
-### T09 体检聚合端点
-
-- **目标**：`GET /api/v1/diagnostics/health` 返回四组 + `scanned` + `truncated` + `counts`，只读、无缓存。
-- **改动范围**：`packages/shared/src/types/api.ts`（schema）、`packages/server/src/routes/diagnostics.ts`、`packages/server/src/diagnostics/*`、`packages/server/src/mounts.ts`、`packages/server/src/routes/kind-guard.test.ts`（新增探针）、路由测试。
-- **依赖**：无
-- **验收**：
-  1. 200 形状、空书 200、练习工作区 400 `KIND_MISMATCH`、未打开项目 409；`NOVEL_GROUP_PROBES` 覆盖新组。
-  2. 取数层一次读取实体行 / 关系 / 树并截断，`scanned` / `truncated` 从同一集合数出；`entityIssues` / `relationConflicts` / 八个 orphan / hook 数组的每个条目都带 `severity`；`danglingRelations` 不给 name。
-  3. 纯函数测试覆盖分组 / 计数 / 排序 / 空数据；1000 章 / 500 实体夹具 < 200ms（记录命令与数字）。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/85-diagnostics.md`、`docs/api/180-api-diagnostics.md`。
-
 ### T10 作品体检页
 
 - **目标**：`#/health` 页面可用（四区块、摘要、加载 / 错误 / 空态 / truncated、引用跳转）。
@@ -32,7 +20,7 @@
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T09–T10
+- **依赖**：T10
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。
