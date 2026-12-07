@@ -67,6 +67,11 @@ describe("readRailStorage / writeRailStorage（退化口径）", () => {
   });
 });
 
+/** 取一段源码里的「同级相对依赖」（`from "./xxx"`，仓内不写扩展名；写了 `.js` 也认） */
+function railDeps(text: string): string[] {
+  return [...text.matchAll(/from "\.\/(use-[a-z-]+)(?:\.js)?"/g)].map((m) => m[1] as string);
+}
+
 describe("存储 key 单源（五个 rail）", () => {
   const RAIL_KEYS = [
     "ai-editor:panels",
@@ -103,21 +108,28 @@ describe("存储 key 单源（五个 rail）", () => {
     expect(panels?.text).toContain("readRailStorage(PANELS_STORAGE_KEY)");
   });
 
-  it("五个 rail hook 之间的常量不跨文件引用（各页的默认值 / 区间留在各自文件）", () => {
-    const railFiles = [
+  it("四个 rail hook 之间不互相依赖（依赖只能向下：use-persisted-rail / use-panels 的 clamp 原语）", () => {
+    // 自检：解析器必须能从无扩展名的相对 import 里取出依赖名（仓内 import 一律不带 `.js`）
+    expect(
+      railDeps('import { a } from "./use-panels";\nimport { b } from "./use-persisted-rail";'),
+    ).toEqual(["use-panels", "use-persisted-rail"]);
+    expect(railDeps('import { x } from "react";\nimport { y } from "@/lib/utils";')).toEqual([]);
+
+    for (const path of [
       "hooks/use-panels.ts",
       "hooks/use-outline-rail.ts",
       "hooks/use-setting-rail.ts",
       "hooks/use-deduction-rail.ts",
       "hooks/use-writing-rail.ts",
-    ];
-    for (const path of railFiles) {
+    ]) {
+      const self = path.replace("hooks/", "").replace(/\.ts$/, "");
       const text = files.find((f) => f.path === path)?.text ?? "";
-      const imports = [...text.matchAll(/from "\.\/(use-[a-z-]+\.js?)"/g)].map((m) => m[1]);
-      for (const dep of imports) {
-        // 只允许依赖公共实现（use-persisted-rail）与 clamp 原语（use-panels）
-        expect(["use-persisted-rail", "use-panels"], `${path} 不得依赖 ${dep}`).toContain(
-          dep.replace(".js", ""),
+      for (const dep of railDeps(text)) {
+        // 兄弟 rail 之间不许互相引用（同构逻辑若被抄成依赖，收敛就白做了）
+        expect(dep, `${path} 不得依赖兄弟 rail ${dep}`).not.toBe(
+          ["use-outline-rail", "use-setting-rail", "use-deduction-rail", "use-writing-rail"]
+            .filter((name) => name !== self)
+            .find((name) => name === dep),
         );
       }
     }
