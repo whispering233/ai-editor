@@ -143,6 +143,13 @@ describe("GET /api/v1/annotation", () => {
     }
   });
 
+  it("没有打开的项目 ⇒ 409 NO_PROJECT_OPEN", async () => {
+    setCurrentProject(null);
+    const res = await buildApp().request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("NO_PROJECT_OPEN");
+  });
+
   it("缺 chapter_id ⇒ 400；章软删 ⇒ 200 + 空列表（写作页持过期 id 时降级而非报错）", async () => {
     openProject(true);
     const db = getCurrentProject()!.db;
@@ -230,8 +237,10 @@ describe("PATCH /api/v1/annotation/:id", () => {
     });
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("ANNOTATION_NOT_FOUND");
-    // 行仍在表里（软删不删批注；purge 才删）
-    expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(1);
+    // 行仍在表里（软删不删批注；purge 才删），且**状态一字未改**——可见性必须在写库之前判定
+    const rows = listAnnotationsByChapter(db, "ch-1");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.status).toBe("open");
   });
 });
 

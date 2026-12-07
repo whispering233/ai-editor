@@ -82,7 +82,8 @@ annotationRoutes.get("/", (c) => {
   if (node.type !== "chapter") {
     throw new HttpError(400, "VALIDATION_ERROR", "批注只能挂在章上（卷 / 场不支持）");
   }
-  // 章软删（自身或祖先链）⇒ 整批不可见：空列表，不报错
+  // 章软删 ⇒ 整批不可见：空列表，不报错（`isVisibleNode` 只判自身；卷软删会级联标记子树，
+  // 正常写入路径下已覆盖，手改 outline.json 的畸形树不在此兜底）
   if (!isVisibleNode(node)) {
     return okParsed(
       c,
@@ -107,14 +108,20 @@ annotationRoutes.patch("/:id", async (c) => {
   const body = await parseJsonBody(c, annotationPatchReqSchema, { emptyAs: "object" });
   const id = c.req.param("id");
 
-  const updated = updateAnnotationStatus(project.db, id, body.status, nowIso());
-  if (updated === null) {
+  // **先查后写**：可见性判定必须在写库之前——否则软删章上会先落状态、再回 404，
+  // 章还原后批注被静默改掉（「不可见对象按不存在处理」就不成立了）
+  const existing = findAnnotationById(project.db, id);
+  if (existing === null) {
     throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
   }
-  // 章已不可见 ⇒ 与不存在同码（不可见对象一律按不存在处理）
   const outline = readOutlineFile(project.root);
-  const node = outline === null ? null : findNode(outline.children, updated.chapter_id);
+  const node = outline === null ? null : findNode(outline.children, existing.chapter_id);
   if (node === null || !isVisibleNode(node)) {
+    throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
+  }
+
+  const updated = updateAnnotationStatus(project.db, id, body.status, nowIso());
+  if (updated === null) {
     throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
   }
 
