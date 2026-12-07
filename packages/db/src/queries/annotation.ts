@@ -83,6 +83,13 @@ export function listAnnotationsByChapter(db: Db, chapterId: string): AnnotationR
   return rows.map((r) => rowToAnnotation(r as Record<string, unknown>)).sort(compareAnnotations);
 }
 
+/** 按 id 取一条（端点判可见性前要先知道它挂哪一章）；不存在 → null */
+export function findAnnotationById(db: Db, id: string): AnnotationRow | null {
+  const rows = queryDb(db).select().from(annotationRecords).where(eq(annotationRecords.id, id)).all();
+  const row = rows[0];
+  return row === undefined ? null : rowToAnnotation(row as Record<string, unknown>);
+}
+
 /** 同章同 `quote` 且仍为 `open` 的批注（写入侧去重：重审同一章是常态，不重复堆条目） */
 export function findOpenAnnotationByQuote(
   db: Db,

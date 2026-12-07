@@ -15,6 +15,7 @@ import { ANALYSIS_LIMITS } from "../constants/analysis.js";
 import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "../constants/prompt.js";
 import { MENTION_DEFAULT_CHAPTER_LIMIT, MENTION_MAX_CHAPTER_LIMIT } from "../constants/mentions.js";
 import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
+import { ANNOTATION_STATUSES } from "../constants/annotation.js";
 import { SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_QUERY_MAX_CHARS } from "../constants/search.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
@@ -91,6 +92,7 @@ export const ERROR_CODES = [
   "DEDUCTION_DRAFT_NOT_FOUND", // 404 副大纲（draft）不存在（详情 / 编辑 / 删除 / 提升；也是边界起点 kind=draft 时）
   "DEDUCTION_ANCHOR_BROKEN", // 400 推演 / 副大纲的起点链已断（上游 draft 已删、起点章或卷已 purge）——提升不跳段落地
   "DEDUCTION_DRAFT_PROMOTED", // 400 已提升的副大纲禁止编辑（promotedAt 非空 ⇒ 改了会与 outline.json 里同 id 的副本静默分叉）
+  "ANNOTATION_NOT_FOUND", // 404 批注不存在（或它挂的章已不可见——不可见对象一律按不存在处理）
  // ---- 废弃（保留兼容）----
   "DELTA_CONFLICT", // 已废弃（2026-08 修订：computeState 以 conflicts 字段替代 409）
  // ---- 命名（调试日志用）----
@@ -2038,6 +2040,62 @@ const diagnosticsEntityRefSchema = z.object({
   type: entityTypeSchema,
   name: z.string(),
 });
+
+// ============ 段落批注（190-api-annotations.md） ============
+
+/** 批注状态：三态单源 = shared `ANNOTATION_STATUSES`（db 守卫 / REST / 客户端共用） */
+export const annotationStatusSchema = z.enum(ANNOTATION_STATUSES);
+
+/** 一条批注（响应形态，camelCase） */
+export const annotationItemSchema = z.object({
+  id: z.string(),
+  chapterId: z.string(),
+  quote: z.string(), // 锚点原句（客户端据此现算位置，不存偏移）
+  body: z.string(),
+  author: z.literal("ai"), // v1 只有 AI 写；作者写批注未排期
+  status: annotationStatusSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+/** GET /annotation?chapter_id= 的响应（按章全量，不分页） */
+export const annotationListResSchema = z.object({
+  items: z.array(annotationItemSchema),
+  counts: z.object({
+    open: z.number().int().nonnegative(),
+    resolved: z.number().int().nonnegative(),
+    dismissed: z.number().int().nonnegative(),
+  }),
+});
+
+/** PATCH /annotation/:id 的请求体（只允许切状态） */
+export const annotationPatchReqSchema = z
+  .object({
+    status: annotationStatusSchema,
+  })
+  .strict();
+
+/** PATCH /annotation/:id 的响应（只回变化的部分 + 时间戳） */
+export const annotationPatchResSchema = z.object({
+  id: z.string(),
+  status: annotationStatusSchema,
+  updatedAt: z.string(),
+});
+
+/** DELETE /annotation/:id 的响应 */
+export const annotationDeleteResSchema = z.object({ deleted: z.literal(true) });
+
+/** GET /annotation 的查询参数（`chapter_id` 必填——全库批次会把「跨章收件箱」提前拖进来） */
+export const annotationListQuerySchema = z.object({
+  chapter_id: z.string().min(1),
+});
+
+export type AnnotationItem = z.infer<typeof annotationItemSchema>;
+export type AnnotationListRes = z.infer<typeof annotationListResSchema>;
+export type AnnotationPatchReq = z.infer<typeof annotationPatchReqSchema>;
+export type AnnotationPatchRes = z.infer<typeof annotationPatchResSchema>;
+export type AnnotationDeleteRes = z.infer<typeof annotationDeleteResSchema>;
+export type AnnotationListQuery = z.infer<typeof annotationListQuerySchema>;
 
 export const diagnosticsHealthResSchema = z.object({
   generatedAt: z.string(), // ISO 8601；本次计算时刻

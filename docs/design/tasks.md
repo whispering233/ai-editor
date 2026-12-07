@@ -23,7 +23,7 @@
 ### T02 批注端点
 
 - **目标**：`GET /annotation?chapter_id` / `PATCH /annotation/:id` / `DELETE /annotation/:id` 按契约可用，小说工作区外一律 400
-- **改动范围**：`packages/server/src/routes/annotation.ts`（新）、`mounts.ts`、`packages/shared/src/types/api.ts`（仅 annotation 段）；不改前端
+- **改动范围**：`packages/server/src/routes/annotation.ts`（新）、`mounts.ts`、`packages/shared/src/types/api.ts`（annotation 段 + `ERROR_CODES` 加 `ANNOTATION_NOT_FOUND`）、`packages/server/src/routes/kind-guard.test.ts`（探针表加一行）、`packages/db/src/queries/annotation.ts`（仅新增 `findAnnotationById`）+ `packages/db/src/index.ts` 导出；不改前端
 - **依赖**：无
 - **验收**：
   1. 新增 `routes/annotation.test.ts` 全绿，覆盖三端点的 200 / 400（缺 `chapter_id`、非章）/ 404（`ANNOTATION_NOT_FOUND`）/ 409（无项目）/ 章软删（GET 空列表、PATCH/DELETE 404）

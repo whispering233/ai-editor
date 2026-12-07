@@ -19,6 +19,7 @@ import { deductionRoutes } from "./routes/deduction.js";
 import { deltaRoutes } from "./routes/delta.js";
 import { entityRoutes } from "./routes/entity.js";
 import { hookRoutes } from "./routes/hook.js";
+import { annotationRoutes } from "./routes/annotation.js";
 import { manuscriptRoutes } from "./routes/manuscript.js";
 import { namesRoutes } from "./routes/names.js";
 import { outlineRoutes } from "./routes/outline.js";
@@ -50,6 +51,7 @@ export const ROUTE_MOUNTS: RouteMount[] = [
   { path: "/project", routes: projectRoutes },
   { path: "/outline", routes: outlineRoutes, kind: "novel" },
   { path: "/manuscript", routes: manuscriptRoutes, kind: "novel" },
+  { path: "/annotation", routes: annotationRoutes, kind: "novel" },
   { path: "/writing-stats", routes: writingStatsRoutes, kind: "novel" },
   { path: "/analysis", routes: analysisRoutes, kind: "novel" },
   { path: "/diagnostics", routes: diagnosticsRoutes, kind: "novel" },

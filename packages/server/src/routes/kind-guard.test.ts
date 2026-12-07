@@ -133,6 +133,8 @@ const NOVEL_GROUP_PROBES: { group: string; method: string; path: string; body?: 
   { group: "entity", method: "GET", path: "/api/v1/entity/character", novelStatus: 200 },
   { group: "outline", method: "GET", path: "/api/v1/outline", novelStatus: 200 },
   { group: "manuscript", method: "GET", path: "/api/v1/manuscript/ch-1", novelStatus: 200 },
+  // 批注按章查：fixture 里有 ch-1 ⇒ 200（空列表）
+  { group: "annotation", method: "GET", path: "/api/v1/annotation?chapter_id=ch-1", novelStatus: 200 },
   { group: "writing-stats", method: "GET", path: "/api/v1/writing-stats", novelStatus: 200 },
   { group: "analysis", method: "POST", path: "/api/v1/analysis/text", novelStatus: 200 },
   { group: "diagnostics", method: "GET", path: "/api/v1/diagnostics/health", novelStatus: 200 },
