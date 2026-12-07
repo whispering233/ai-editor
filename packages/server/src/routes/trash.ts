@@ -6,7 +6,7 @@
 // restore 祖先链校验（大纲侧）：存在软删祖先 → 409 OUTLINE_ANCESTOR_DELETED。
 // purge 语义拦截（两侧同构）：未软删对象拒绝 purge——仅用于回收站清理。
 import { Hono } from "hono";
-import { cascadePurge, cascadeRestore, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
+import { cascadePurge, cascadeRestore, deleteAnnotationsByChapter, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
 import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -80,6 +80,9 @@ trashRoutes.delete("/outline/:nodeId", (c) => {
   for (const id of subtreeIds) {
     deleteDocumentsByOwner(project.db, "chapter", id);
     deleteSnapshotsByOwner(project.db, "chapter", id);
+    // 批注（2026-12）：生命周期跟随章——软删期间保留（列表为空、PATCH/DELETE 404），
+    // 还原后原样可见；purge 才物理删，不留孤儿行（docs/design/95-annotations.md §6）
+    deleteAnnotationsByChapter(project.db, id);
   }
  // 2. JSON 原子写（移除整棵子树；物理删除的极端崩溃窗口：DB 已清、JSON 未清，
  // 不在 S4.2 一致性校验范围——其只兜软删联动，同步操作中途

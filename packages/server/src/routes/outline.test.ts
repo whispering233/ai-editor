@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { SCHEMA_VERSION, readOutlineFile, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { insertAnnotation, listAnnotationsByChapter, SCHEMA_VERSION, readOutlineFile, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { MAX_NODE_SUMMARY_CHARS } from "@whispering233/ai-editor-shared";
 import { errorHandler } from "../middleware/error.js";
 import {
@@ -18,6 +18,7 @@ import {
 import { originCheckMiddleware } from "../origin-check.js";
 import { outlineRoutes } from "./outline.js";
 import { trashRoutes } from "./trash.js";
+import { annotationRoutes } from "./annotation.js";
 
 const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const T0 = "2026-08-01T10:00:00Z";
@@ -38,6 +39,7 @@ function buildApp(): Hono {
   app.use("*", originCheckMiddleware());
   app.route("/api/v1/outline", outlineRoutes);
   app.route("/api/v1/trash", trashRoutes);
+  app.route("/api/v1/annotation", annotationRoutes); // 批注生命周期用例要打真端点
   return app;
 }
 
@@ -589,6 +591,38 @@ describe("软删与回收站", () => {
     expect((await trash.json()).data.nodes).toEqual([]);
     const tree = (await (await app.request("/api/v1/outline", { headers: HOST_HEADERS })).json()).data;
     expect(tree.children).toEqual([]);
+  });
+
+  it("批注随章走：软删后列表为空但行保留，purge 后零残留（docs/design/95-annotations.md §6）", async () => {
+    const app = buildApp();
+    await openProject();
+    const project = getCurrentProject()!;
+    // 建"卷 + 章"（initProject 给的是空项目，不经 API 就没有章）
+    const vol = (await (await app.request("/api/v1/outline", {
+      method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
+    })).json()).data;
+    const ch = (await (await app.request("/api/v1/outline", {
+      method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "chapter", title: "章", parent_id: vol.id }),
+    })).json()).data;
+    const row = insertAnnotation(project.db, { chapterId: ch.id, quote: "原句在这里", body: "意见", now: "2026-12-01T10:00:00Z" });
+
+    // 软删章：列表空（端点降级），但表里还在
+    await app.request(`/api/v1/outline/${ch.id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const listAfterSoftDelete = await app.request(`/api/v1/annotation?chapter_id=${ch.id}`, { headers: HOST_HEADERS });
+    expect(listAfterSoftDelete.status).toBe(200);
+    expect((await listAfterSoftDelete.json()).data.items).toEqual([]);
+    expect(listAnnotationsByChapter(project.db, ch.id)).toHaveLength(1);
+
+    // 还原：原样可见
+    await app.request(`/api/v1/trash/outline/${ch.id}/restore`, { method: "POST", headers: HOST_HEADERS });
+    const listAfterRestore = await app.request(`/api/v1/annotation?chapter_id=${ch.id}`, { headers: HOST_HEADERS });
+    expect((await listAfterRestore.json()).data.items.map((item: { id: string }) => item.id)).toEqual([row.id]);
+
+    // purge：物理删，零残留
+    await app.request(`/api/v1/outline/${ch.id}`, { method: "DELETE", headers: HOST_HEADERS });
+    const purge = await app.request(`/api/v1/trash/outline/${ch.id}`, { method: "DELETE", headers: HOST_HEADERS });
+    expect(purge.status).toBe(200);
+    expect(listAnnotationsByChapter(project.db, ch.id)).toEqual([]);
   });
 
   it("purge 不存在的节点 → 404", async () => {
