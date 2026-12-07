@@ -1015,7 +1015,7 @@ export function parseContentDispositionFilename(
   return fallback;
 }
 
-/** 下载端点共用响应形态（zip 备份包 / 小说文档 zip / 整本 TXT；二进制 / 纯文本例外：
+/** 下载端点共用响应形态（备份 zip / 小说文档 zip / TXT / EPUB / DOCX；二进制或纯文本例外：
  * 不走 apiFetch 的 JSON 解析） */
 export interface ExportDownloadRes {
   blob: Blob;
@@ -1030,12 +1030,13 @@ const PLAIN_TEXT_CONTENT_TYPE = /^text\/plain\b/i;
 const DOCX_CONTENT_TYPE = /^application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document\b/i;
 
 /**
- * 下载类端点的响应分流主体（`exportProjectZip` / `exportNovelZip` / `exportNovelTxt` 共用）。
+ * 下载类端点的响应分流主体（`exportProjectZip` / `exportNovelZip` / `exportNovelTxt` /
+ * `exportNovelEpubZip` / `exportNovelDocx` 共用）。
  * **不走 apiFetch**——成功响应是二进制 zip 或纯文本（通用约定「成功 {success,data}
  * JSON 包裹」的显式例外），错误响应仍是 JSON 包裹（409 NO_PROJECT_OPEN / 400 VALIDATION_ERROR 等）。
  * 响应分流（ora-1 守卫收紧）：
  * - **白名单式判定成功响应**：仅 2xx 且 Content-Type 命中 `accept` 才当下载产物
- * （服务端恒发 application/zip / text/plain，octet-stream 为中间层改写兼容）——
+ * （服务端恒发 application/zip / text/plain / epub+zip / docx，octet-stream 为中间层改写兼容）——
  * 其余 2xx（如中间层 200 text/html）抛 CLIENT_NETWORK_ERROR，不把 HTML 当产物下载
  * - JSON（或非 2xx）：复用统一错误包裹解析抛 ApiError（错误码透传）
  */

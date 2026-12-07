@@ -461,7 +461,7 @@ function proposalFromToolResult(result: unknown): { proposalId: string; type: st
 
 /** 会话列表请求序号：项目切换时递增使在途列表请求作废（旧响应不得覆盖新项目状态） */
 let loadSeq = 0;
-/** 消息历史请求序号：切会话/切项目时递增作废在途请求（同 loadSeq 竞态保护） */
+/** 消息历史请求序号：切会话/切项目时递增作废在途请求（消息装载自有代次，与会话列表 loadSeq 分离） */
 let msgSeq = 0;
 /** 本地临时消息 id 序号（user 乐观追加 / AI 流式占位） */
 let clientMsgSeq = 0;

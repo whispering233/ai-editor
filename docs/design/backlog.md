@@ -447,6 +447,8 @@
   - 触发条件：再新增一处下拉 / 浮层，或 `searchable-select` 出现第二处使用者。
   - 最小修法：在 `DESIGN.md` §Components `select` 段补一句判据（「Modal 内 / 需自由输入 / 触发器几何特殊 → 用哪套，其余 antd `Select`」），并给 `ui/popover.tsx` 与 antd `Popover` 各写一行适用面。**先定判据，不急着删组件**（`searchable-select` 的触发器几何与 antd `Select` 不同，换掉需一次像素核对）。
 - **错误面收口后的失败态像素未实测（2026-12 登记）** — 现状：5 处「muted 裸卡 → `ErrorBanner`」已静态验证（签名 `grep` 为 0、守卫 `raw-error-card` + 自检、typecheck / lint / client 2393 tests 全绿），但**真实失败态没在浏览器里看到过**：本机不能拦截单个请求（`page.route` 不可用），而停掉整个服务后整页停在骨架（`config` 拉不到，组件进不了 `loadError` 分支）；`compute-preview` 的 `SectionCard` 收口还需要一本有 delta 的书。触发条件：做失败态专项，或真实用户报「错误条样式怪」。最小修法：用 CDP 拦截把单个请求改成 500（其余请求放行），逐页看一次；`compute-preview` 先造一条 delta。
+- **聊天分支与 docx 的两处人工核验残留（2026-12 登记）** — ① docx 未用 Word / WPS 打开核验 A4 / 宋体小四 / 行距 / 分页 / 页码的实际渲染（包结构 / XML / 分页规则已由单测与实际导出文件校验）；② 生成中「旁支」按钮 disabled / title 只有组件单测，未在真实流式态浏览器核过（本机当前无可用模型）。触发条件：下一次发布前或用户反馈对应观感。最小验证：打开一份实际导出的 `.docx` 看排版；配置可用模型后发送长回答，在生成中查看旁支按钮。来源：`110-docx-export.md` §8、`DESIGN.md` `chat-message-actions`。
+
 - **`react-hooks/rules-of-hooks` 没有 lint 守卫（2026-12 实测事故登记）**
   - 现状：调试页 `PromptOverrideCard` 把 `copyText` 的 `useCallback` 写在 `if (data === null) return` 之后，
     首帧（数据未到）比后续帧少跑一个 hook ⇒ React 抛「Rendered fewer hooks than expected」，整页变兜底页。

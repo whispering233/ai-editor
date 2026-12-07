@@ -1,10 +1,10 @@
 // `export-book-dialog` 渲染走查（卡 E5）：仓内无 jsdom，用 react-dom/server 直渲染
 // **内容体** `ExportBookFormBody`（弹窗外壳走 `createPortal`，SSR 不支持，见 `ui/dialog.test.tsx`）。
 // 契约 = docs/ui/DESIGN.md §书架主页 `export-book-dialog`：标题 `导出《书名》` + 竖排单选项
-// （默认 `项目压缩文件`，小说工作区三项）+ 三处 caption + Footer `[取消]` / `[导出]`；
+// （默认 `项目压缩文件`，小说工作区五项）+ 五处 caption + Footer `[取消]` / `[导出]`；
 // 选中 `纯文本` 时在单选组**之外**多一个「网文排版」勾选（默认不勾、在途禁用）；
-// 练习工作区**只给三文件包一项**（`小说文档` / `纯文本` 是小说语义，服务端 `export-novel` /
-// `export-novel-txt` 对练习 400 `KIND_MISMATCH`）——`exportBookOptions(workspaceKind)` 是这层过滤的
+// 练习工作区**只给三文件包一项**（四个 `export-novel*` 端点是小说语义，对练习 400
+// `KIND_MISMATCH`）——`exportBookOptions(workspaceKind)` 是这层过滤的
 // 唯一实现。注意：antd `Button` 会在两字中文之间插空格（「导 出」/「取 消」）⇒ 这些断言用正则。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";

@@ -431,7 +431,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
 
   // ============ 书架行能力（Sidebar 迁入） ============
 
-  /** 导出当前项目（产物 → 临时 <a> 下载）；四条产物按 kind 分派端点（纯文本带排版参数），
+  /** 导出当前项目（产物 → 临时 <a> 下载）；五种产物按 kind 分派端点（纯文本带排版参数），
    * 落盘管道与错误分流共用 */
   async function handleExportBook(name: string, kind: ExportBookKind, layout: NovelTxtLayout) {
     if (exporting) return;
@@ -1091,7 +1091,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           </DialogContent>
         </Dialog>
 
-        {/* 导出类型框（受控）：三条产物共用同一 <a download> 管道；成功关框、失败留框；
+        {/* 导出类型框（受控）：五种产物共用同一 <a download> 管道；成功关框、失败留框；
             可选导出项按当前工作区 kind（练习工作区只留「项目压缩文件」） */}
         <ExportBookDialog
           open={exportOpen}
