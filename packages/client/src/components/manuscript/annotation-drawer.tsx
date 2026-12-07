@@ -45,39 +45,26 @@ export function AnnotationList({
   if (rows.length === 0) {
     return <p className="text-sm text-muted-foreground">{ANNOTATION_EMPTY_TEXT}</p>;
   }
-  const visible = rows.filter((row) => !row.orphan);
-  const orphans = rows.filter((row) => row.orphan);
+  // 顺序由 lib 的 `annotationRows` 决定（orphan 已沉底）：这里只在第一条 orphan 前插分组标题，
+  // 不再二次 filter——两处各分一次区就是两份排序口径（谁改一处都不报错）
+  const firstOrphanIndex = rows.findIndex((row) => row.orphan);
   return (
     <div className="flex flex-col gap-3">
-      {visible.length > 0 && (
-        <ul className="flex flex-col gap-1">
-          {visible.map((row) => (
+      <ul className="flex flex-col gap-1">
+        {rows.map((row, index) => (
+          <li key={`group-${row.id}`} className="contents">
+            {index === firstOrphanIndex && (
+              <p className="px-1 pt-1 text-xs text-muted-foreground">{ANNOTATION_ORPHAN_LABEL}</p>
+            )}
             <AnnotationRowItem
-              key={row.id}
               row={row}
               onSelect={onSelect}
               onStatusChange={onStatusChange}
               busy={busyId === row.id}
             />
-          ))}
-        </ul>
-      )}
-      {orphans.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <p className="text-xs text-muted-foreground">{ANNOTATION_ORPHAN_LABEL}</p>
-          <ul className="flex flex-col gap-1">
-            {orphans.map((row) => (
-              <AnnotationRowItem
-                key={row.id}
-                row={row}
-                onSelect={onSelect}
-                onStatusChange={onStatusChange}
-                busy={busyId === row.id}
-              />
-            ))}
-          </ul>
-        </div>
-      )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

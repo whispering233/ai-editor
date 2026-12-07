@@ -13,32 +13,10 @@
 
 import { ANNOTATION_QUOTE_MIN_MATCH_CHARS } from "@whispering233/ai-editor-shared";
 
-/** 参与匹配的一个文本块（blockId 由编辑器给；`text` 是该块纯文本） */
-export interface AnchorBlock {
-  blockId: string;
-  text: string;
-}
-
 /** 一条待锚定的批注（只需要 id 与原句） */
 export interface AnchorTarget {
   id: string;
   quote: string;
-}
-
-/** 命中：块 + 块内区间（`to` 不含） */
-export interface AnchorHit {
-  id: string;
-  blockId: string;
-  from: number;
-  to: number;
-  /** true = 归一空白后才命中（正文与引文的空白不同；仍按原块偏移定位） */
-  normalized: boolean;
-}
-
-export interface AnchorResult {
-  hits: AnchorHit[];
-  /** 按当前文档找不到位置的批注 id（顺序 = 入参顺序 = 列表顺序） */
-  orphanIds: string[];
 }
 
 /**
@@ -101,34 +79,4 @@ export function quoteExistsInText(text: string, quote: string): boolean {
   const normalizedQuote = normalizeWithIndex(quote).text;
   if (normalizedQuote.length < ANNOTATION_QUOTE_MIN_MATCH_CHARS) return false;
   return normalizedText.includes(normalizedQuote);
-}
-
-/**
- * 锚定一批批注。
- *
- * 匹配顺序：按块顺序找，第一个命中的块即归属（引文跨块 = 服务端已拒；这里取首个命中块，
- * 保证「同一条批注只画一处高亮」）。
- */
-export function anchorAnnotations(annotations: readonly AnchorTarget[], blocks: readonly AnchorBlock[]): AnchorResult {
-  const hits: AnchorHit[] = [];
-  const orphanIds: string[] = [];
-  for (const annotation of annotations) {
-    let matched: AnchorHit | null = null;
-    for (const block of blocks) {
-      const found = findQuoteInBlock(block.text, annotation.quote);
-      if (found !== null) {
-        matched = {
-          id: annotation.id,
-          blockId: block.blockId,
-          from: found.from,
-          to: found.to,
-          normalized: found.normalized,
-        };
-        break;
-      }
-    }
-    if (matched === null) orphanIds.push(annotation.id);
-    else hits.push(matched);
-  }
-  return { hits, orphanIds };
 }

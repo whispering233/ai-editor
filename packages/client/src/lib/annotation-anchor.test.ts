@@ -6,12 +6,8 @@
 
 import { describe, expect, it } from "vitest";
 import { ANNOTATION_QUOTE_MIN_MATCH_CHARS } from "@whispering233/ai-editor-shared";
-import { anchorAnnotations, findQuoteInBlock, normalizeWithIndex, quoteExistsInText } from "./annotation-anchor";
+import { findQuoteInBlock, normalizeWithIndex, quoteExistsInText } from "./annotation-anchor";
 
-const blocks = [
-  { blockId: "b1", text: "他推开门，风灌了进来。" },
-  { blockId: "b2", text: "桌上的信还在原地，落款是三个月前的日期。" },
-];
 
 describe("findQuoteInBlock", () => {
   it("精确命中：给出块内区间，normalized = false", () => {
@@ -60,38 +56,6 @@ describe("normalizeWithIndex", () => {
   it("空串与纯空白：不产生前导空格", () => {
     expect(normalizeWithIndex("").text).toBe("");
     expect(normalizeWithIndex("   ").text).toBe("");
-  });
-});
-
-describe("anchorAnnotations", () => {
-  it("分别锚到各自块；找不到的进 orphanIds（顺序 = 入参顺序）", () => {
-    const result = anchorAnnotations(
-      [
-        { id: "ann-1", quote: "风灌了进来" },
-        { id: "ann-2", quote: "这段正文里根本没有" },
-        { id: "ann-3", quote: "落款是三个月前" },
-      ],
-      blocks,
-    );
-    expect(result.hits.map((hit) => [hit.id, hit.blockId])).toEqual([
-      ["ann-1", "b1"],
-      ["ann-3", "b2"],
-    ]);
-    expect(result.orphanIds).toEqual(["ann-2"]);
-  });
-
-  it("同一条批注只画一处：跨两个块都能命中时取第一个块", () => {
-    const duplicated = [
-      { blockId: "b1", text: "重复出现的一句话" },
-      { blockId: "b2", text: "重复出现的一句话" },
-    ];
-    const result = anchorAnnotations([{ id: "ann-1", quote: "重复出现的一句话" }], duplicated);
-    expect(result.hits).toHaveLength(1);
-    expect(result.hits[0]?.blockId).toBe("b1");
-  });
-
-  it("空批注列表 → 两个空数组（不抛错）", () => {
-    expect(anchorAnnotations([], blocks)).toEqual({ hits: [], orphanIds: [] });
   });
 });
 

@@ -9,7 +9,7 @@
 //   不等 `agent_end`——工具一落库，抽屉与徽标立刻更新
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AnnotationStatus } from "@whispering233/ai-editor-shared";
-import { deleteAnnotation, listAnnotations, patchAnnotation, type AnnotationItem } from "../lib/api";
+import { listAnnotations, patchAnnotation, type AnnotationItem } from "../lib/api";
 import {
   annotationDetailsChapterId,
   shouldRefreshAnnotations,
@@ -26,7 +26,6 @@ export interface UseAnnotationsResult {
   busyId: string | null;
   reload: () => Promise<void>;
   setStatus: (id: string, status: AnnotationStatus) => Promise<void>;
-  remove: (id: string) => Promise<void>;
 }
 
 const EMPTY_COUNTS: Record<AnnotationStatus, number> = { open: 0, resolved: 0, dismissed: 0 };
@@ -84,22 +83,6 @@ export function useAnnotations(chapterId: string | undefined, reviewing: boolean
     [reload],
   );
 
-  const remove = useCallback(
-    async (id: string): Promise<void> => {
-      setBusyId(id);
-      try {
-        await deleteAnnotation(id);
-        setError(null);
-        await reload();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : "删除失败");
-      } finally {
-        setBusyId(null);
-      }
-    },
-    [reload],
-  );
-
   // 刷新信号：`submit_annotations` 的 details 帧（首帧不消费——挂载时的旧帧与本章无关）
   const detailsFrame = useChatStore((s) => s.lastToolDetails);
   const detailsSeq = detailsFrame?.seq ?? null;
@@ -122,5 +105,5 @@ export function useAnnotations(chapterId: string | undefined, reviewing: boolean
     void reload();
   }, [chapterId, detailsFrame, detailsSeq, reload, reviewing]);
 
-  return { items, counts, loading, error, busyId, reload, setStatus, remove };
+  return { items, counts, loading, error, busyId, reload, setStatus };
 }

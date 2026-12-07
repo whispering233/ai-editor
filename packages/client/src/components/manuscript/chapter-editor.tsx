@@ -232,8 +232,10 @@ export function ChapterEditor({
   /** 发一轮「审这一章」：普通用户消息 + 本轮 `context.annotation_review`（不新增端点 / 通道） */
   function requestAnnotationReview(): void {
     if (streaming) return;
-    setReviewRequested(true);
     sendMessage(ANNOTATION_REVIEW_MESSAGE, { annotation_review: { chapter_id: chapterId } });
+    // `sendMessage` 在历史加载中 / 预览态会**静默 return**：只有真的开流了才置「审稿中」，
+    // 否则标记会滞留到下一轮无关对话（那一轮会被误判成本章的审稿）
+    if (useChatStore.getState().streaming) setReviewRequested(true);
     requestFocusInput();
   }
 
