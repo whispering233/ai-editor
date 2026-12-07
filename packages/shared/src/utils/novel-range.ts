@@ -18,8 +18,7 @@ export interface NovelRangeInput {
 /** 解析失败的原因（server 按它出 400 文案；shared 不认 HTTP） */
 export type NovelRangeFailureReason =
   | "chapter_not_found" // id 不在可见章序列里（不存在 / 已软删 / 不是章 / 不可见）
-  | "reversed" // to 早于 from
-  | "empty"; // 区间内没有可见章
+  | "reversed"; // to 早于 from
 
 export type NovelRangeResult =
   | { ok: true; chapterIds: ReadonlySet<string> }
@@ -46,9 +45,8 @@ export function resolveNovelRange(
     return { ok: false, reason: "chapter_not_found" };
   }
   if (end < start) return { ok: false, reason: "reversed" };
-  const chapterIds = new Set(order.slice(start, end + 1));
-  if (chapterIds.size === 0) return { ok: false, reason: "empty" };
-  return { ok: true, chapterIds };
+  // 两端都是合法索引 ⇒ 切片长度必然 ≥ 1（「全书没有可见章」由调用方在更早处拦：本书还没有章节）
+  return { ok: true, chapterIds: new Set(order.slice(start, end + 1)) };
 }
 
 /** 卷 → 该卷在区间内的章（顺序 = 阅读序）；没有命中章的卷不出现在结果里 */

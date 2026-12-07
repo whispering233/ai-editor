@@ -73,10 +73,12 @@ describe("故事前提（2026-12）：内核提示词之后的固定段", () => 
     expect(prompt.indexOf("一个铸剑师的故事")).toBeGreaterThan(kernel.length);
   });
 
-  it("前提为空 / 只有空白 ⇒ 与不传完全相同（不留空标题行）", () => {
+  it("前提为空 / 只有空白 ⇒ 与内核原文**逐字节相同**（不留空标题行）", () => {
     const none = buildResourceLoaderOptions(dir, "novel").systemPrompt;
-    expect(buildResourceLoaderOptions(dir, "novel", "chat", undefined, "").systemPrompt).toBe(none);
-    expect(buildResourceLoaderOptions(dir, "novel", "chat", undefined, "   \n ").systemPrompt).toBe(none);
+    // 绝对断言（不能只比「两次装配相等」：两侧都追加标题时那条相对断言仍会通过）
+    expect(none).toBe(kernel);
+    expect(buildResourceLoaderOptions(dir, "novel", "chat", undefined, "").systemPrompt).toBe(kernel);
+    expect(buildResourceLoaderOptions(dir, "novel", "chat", undefined, "   \n ").systemPrompt).toBe(kernel);
   });
 
   it("同一份前提两次装配逐字节相同（前缀稳定性：缓存不因装配抖动而失效）", () => {

@@ -1136,8 +1136,8 @@ export interface NovelExportRange {
   toChapterId?: string;
 }
 
-/** 章区间 → query 串（四条正文出口共用；都省略 = 全书，返回空串） */
-function novelRangeQuery(range: NovelExportRange | undefined): string {
+/** 章区间 → query 串（四条正文出口共用；都省略 = 全书，返回空串）。导出供单测直测拼装 */
+export function novelRangeQuery(range: NovelExportRange | undefined): string {
   if (range === undefined) return "";
   const parts: string[] = [];
   if (range.fromChapterId !== undefined) parts.push(`from_chapter_id=${encodeURIComponent(range.fromChapterId)}`);

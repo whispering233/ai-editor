@@ -430,7 +430,6 @@ function resolveExportRange(
   const messages = {
     chapter_not_found: "章区间指向的章不存在或不可见（只能选可见章）",
     reversed: "章区间的终点早于起点",
-    empty: "所选范围内没有正文章节",
   } as const;
   throw new HttpError(400, "VALIDATION_ERROR", messages[result.reason]);
 }
@@ -758,6 +757,12 @@ projectRoutes.put("/config", async (c) => {
  // name / language / backup_frequency_minutes 对所有工作区通用，照常放行。
   if (current_position !== undefined || deduction_nodes !== undefined || premise !== undefined) {
     assertWorkspaceKind(project, "novel");
+  }
+
+  // 故事前提进系统提示 ⇒ 保存后要释放运行时（重建前缀）。与 prompts 覆盖同一条纪律：
+  // 有在途对话时**直接 409**，不许静默中止一轮回复（释放运行时内部会 abort 在途流）
+  if (premise !== undefined && hasActiveStream(project.root)) {
+    throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再改故事前提");
   }
 
  // current_position 校验：须指向存在的**非软删**大纲节点；

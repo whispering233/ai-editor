@@ -40,7 +40,7 @@ import { originCheckMiddleware } from "../origin-check.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
-import { beginActiveChat } from "../chat-runtime.js";
+import { beginActiveStream, beginActiveChat } from "../chat-runtime.js";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
 import { MAX_PROJECT_PREMISE_CHARS, AUTHOR_IDS, MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
 
@@ -916,6 +916,21 @@ describe("GET/PUT /project/config", () => {
     const cleared = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
     expect(((await cleared.json()) as { data: { premise: string } }).data.premise).toBe("");
 
+    // 在途对话时改前提 → 409（释放运行时会 abort 在途流 ⇒ 不许静默中止），且不落盘
+    const stream = beginActiveStream(dir, "chat");
+    try {
+      const busy = await app.request("/api/v1/project/config", {
+        method: "PUT",
+        headers: HOST_HEADERS,
+        body: JSON.stringify({ premise: "改到一半的对话" }),
+      });
+      expect(busy.status).toBe(409);
+      expect(((await busy.json()) as { error: { code: string } }).error.code).toBe("CHAT_BUSY");
+      expect(readProjectFile(dir)?.premise).toBe(""); // 清空后的值没被覆盖
+    } finally {
+      stream.release();
+    }
+
     // 越界 → 400（上限来自 shared 常量）
     const tooLong = await app.request("/api/v1/project/config", {
       method: "PUT",
@@ -924,6 +939,24 @@ describe("GET/PUT /project/config", () => {
     });
     expect(tooLong.status).toBe(400);
     expect(((await tooLong.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+
+    // 练习工作区没有「这本书讲什么」⇒ 400 KIND_MISMATCH（不静默忽略）
+    const practiceDir = makeTmpDir();
+    initProjectDir(practiceDir, { ...makeConfig("proj-practice", "练习区"), kind: "practice" });
+    const practiceApp = buildApp();
+    const opened = await practiceApp.request("/api/v1/project/open", {
+      method: "POST",
+      headers: HOST_HEADERS,
+      body: JSON.stringify({ path: practiceDir }),
+    });
+    expect(opened.status).toBe(200);
+    const practice = await practiceApp.request("/api/v1/project/config", {
+      method: "PUT",
+      headers: HOST_HEADERS,
+      body: JSON.stringify({ premise: "练习区不该有前提" }),
+    });
+    expect(practice.status).toBe(400);
+    expect(((await practice.json()) as { error: { code: string } }).error.code).toBe("KIND_MISMATCH");
   });
 
   it("PUT /config 传 kind → 400 VALIDATION_ERROR（strict 拒绝：改 kind 会破坏目录语义）", async () => {

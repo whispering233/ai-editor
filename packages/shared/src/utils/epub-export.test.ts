@@ -189,4 +189,27 @@ describe("buildChapterXhtml（换行 / 空白 / 控制字符）", () => {
   it("非法控制字符被剔除", () => {
     expect(buildChapter("A\u0001B\u001fC")).toContain("<p>ABC</p>");
   });
+
+  it("章区间：只出区间内章（章号不重编），区间内无章的卷**整卷省略**（含空卷）", () => {
+    const numbering = numberVisibleOutline(OUTLINE);
+    const entries = buildEpubEntries({
+      bookName: "区间书",
+      projectId: "proj-range",
+      language: "zh",
+      updatedAt: "2026-12-07T10:00:00Z",
+      numbering,
+      outline: OUTLINE,
+      chapterTexts: TEXTS,
+      keepChapterIds: new Set(["ch-3"]), // 直挂章：vol-1 / vol-2 都落空
+    });
+    const nav = entries.find((entry) => entry.path === "OEBPS/nav.xhtml")!.content;
+    // 区间内没有章的卷不出现（不能退化成只有卷名的空条目）
+    expect(nav).not.toContain("山门");
+    expect(nav).not.toContain("空卷");
+    expect(nav).toContain("直挂章");
+    // 章号仍是全书第 3 章（ch-1 / ch-2 在前）——不因区间重编
+    expect(nav).toContain("第3章 直挂章");
+    // 章节条目只出区间内那一篇
+    expect(entries.filter((entry) => entry.path.startsWith("OEBPS/text/"))).toHaveLength(1);
+  });
 });
