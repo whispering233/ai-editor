@@ -10,26 +10,16 @@
 
 | wave | 可并行 | 说明 |
 | :--- | :--- | :--- |
-| 1 | T02、T08 | `api.ts`（批注段）vs 服务端 chat（历史占用） |
-| 2 | T03、T07 | tools+常量 vs `api.ts`（project 段）+ `routes/project.ts` |
-| 3 | T04 | `api.ts`（context 段）+ `chat.ts`，须等 T02 与 T08 |
-| 4 | T09 | `routes/project.ts` + `api.ts`（export 段），须等 T07 |
-| 5 | T05 | client 批注面，须等 T02 与 T04，且 T11 已合入（同目录） |
-| 6 | T06 | 生命周期收尾 |
-| 7 | T12 | 批次收尾 |
+| 1 | T03、T07、T08 | tools+常量 / `api.ts`（project 段）+ `routes/project.ts` / agent 用量 |
+| 2 | T04 | `api.ts`（context 段）+ `chat.ts` |
+| 3 | T09 | `routes/project.ts` + `api.ts`（export 段），须等 T07 |
+| 4 | T05 | client 批注面，须等 T04（端点 T02 已合入） |
+| 5 | T06 | 生命周期收尾 |
+| 6 | T12 | 批次收尾 |
 
-已合入并清卡：T01（批注表与查询层）、T10（五栏 hook 收敛）。T11 已实现、独立复核进行中（通过后删卡）。
+已合入并清卡：T01（批注表与查询层）、T02（批注端点）、T10（五栏 hook 收敛）、T11（一致性四件套）。
 
-### T02 批注端点
-
-- **目标**：`GET /annotation?chapter_id` / `PATCH /annotation/:id` / `DELETE /annotation/:id` 按契约可用，小说工作区外一律 400
-- **改动范围**：`packages/server/src/routes/annotation.ts`（新）、`mounts.ts`、`packages/shared/src/types/api.ts`（annotation 段 + `ERROR_CODES` 加 `ANNOTATION_NOT_FOUND`）、`packages/server/src/routes/kind-guard.test.ts`（探针表加一行）、`packages/db/src/queries/annotation.ts`（仅新增 `findAnnotationById`）+ `packages/db/src/index.ts` 导出；不改前端
-- **依赖**：无
-- **验收**：
-  1. 新增 `routes/annotation.test.ts` 全绿，覆盖三端点的 200 / 400（缺 `chapter_id`、非章）/ 404（`ANNOTATION_NOT_FOUND`）/ 409（无项目）/ 章软删（GET 空列表、PATCH/DELETE 404）
-  2. `kind-guard.test.ts` 通过（`/annotation` 已登记进 `ROUTE_MOUNTS` 并从同一张表派生探针）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/api/190-api-annotations.md`、`docs/api/error-code.md`（`ANNOTATION_NOT_FOUND`）
+T04 的依赖含 T08（同一响应字段的相邻改动），T03 → T04 → T05 → T06 → T12 是主线。
 
 ### T03 `submit_annotations` 工具
 
@@ -108,17 +98,6 @@
   2. 纯函数真值表单测覆盖「只给 from」「只给 to」「都不给 = 全书」
 - **回滚**：`git revert <sha>`；无迁移
 - **参考**：`docs/api/10-api-project.md`「章区间范围」节、`docs/design/00-master-design.md` 导出出口段
-
-### T11 一致性四件套
-
-- **目标**：链接是蓝的、行是单击进的、列表失败统一成一种错误条、空态只剩一种形态
-- **改动范围**：`packages/client/src/**`（9 处链接 / 4 处双击 / 8 处 `Alert` / 2 处空态）、`index.css`（`--color-link`）、`design-discipline.test.ts`（两条守卫）
-- **依赖**：无
-- **验收**：
-  1. 新增守卫探针：往任一正文链接写回 `text-primary hover:underline` ⇒ `link-shell` 红；在 `ChatPanel.tsx` 之外写 `Alert type="error"` ⇒ `alert-error-shell` 红
-  2. `pnpm --filter @whispering233/ai-editor-client test` 全绿；浏览器核对链接字色与四处单击进入（截图 ≤3 张）
-- **回滚**：`git revert <sha>`；无迁移
-- **参考**：`docs/ui/DESIGN.md` §Colors「Link」、`error-banner`、`data-row`、`empty-state`
 
 ### T12 批次收尾
 
