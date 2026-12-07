@@ -33,6 +33,7 @@ import {
   resolveWork,
 } from "@whispering233/ai-editor-shared";
 import type {
+  AnnotationReviewContext,
   DeductionContext,
   DeductionEntityRef,
   DeductionParams,
@@ -74,7 +75,7 @@ export function buildFocusText(
          * 段落批注审稿（有值 = 本轮「审这一章」；见 docs/design/95-annotations.md §3.2）。
          * 段内只给事实：章号 / 章名 / 「只锚定你确实读到的原句」/ 单轮上限——**正文不进 prompt**。
          */
-        annotation_review?: { chapter_id: string };
+        annotation_review?: AnnotationReviewContext;
       }
     | undefined,
 ): string | undefined {

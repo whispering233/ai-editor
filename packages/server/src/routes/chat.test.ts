@@ -2485,6 +2485,32 @@ describe("段落批注审稿接线（context.annotation_review）", () => {
     expect(env.requests[1]!.messages.some((m) => m.role === "assistant")).toBe(true); // 第一轮回答在历史里
   });
 
+  it("同一章改过正文后再审一次 → 仍重建运行时（门控键含正文快照）", async () => {
+    const project = openAnnotationProject();
+    const env = await createAnnotationFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("第一轮"), () => fauxAssistantMessage("第二轮")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const reviewBody = { message: "审这一章", context: { annotation_review: { chapter_id: "ch-1" } } };
+
+    const first = await readSseFrames(await app.request("/api/v1/chat", postChat(reviewBody)));
+    const sessionId = (first.find((frame) => frame.event === "session")!.data as { session_id: string }).session_id;
+
+    // 作者改了这一章的正文：旧快照不能再拿去校验 quote
+    upsertDocument(project.db, {
+      ownerKind: "chapter",
+      ownerId: "ch-1",
+      content: "[]",
+      contentText: "他推开门，风灌了进来。桌上多了一封信。",
+      now: "2026-08-02T10:00:00Z",
+    });
+
+    await readSseFrames(await app.request("/api/v1/chat", postChat({ ...reviewBody, session_id: sessionId })));
+
+    expect(env.assemblies).toHaveLength(2);
+    expect(env.assemblies[0]!.annotationReview?.chapterText).toBe("他推开门，风灌了进来。");
+    expect(env.assemblies[1]!.annotationReview?.chapterText).toContain("桌上多了一封信");
+  });
+
   it("章不存在 → 404 OUTLINE_NODE_NOT_FOUND（开流前的 JSON 错误，不装配运行时）", async () => {
     openAnnotationProject();
     const env = await createAnnotationFauxEnv();

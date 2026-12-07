@@ -101,6 +101,8 @@
 //   或 branch="edit" 的 message 为空
 // Res: 500 INTERNAL_ERROR —— 分支执行失败（pi 会话树拒绝：在途 / 压缩中 / 目标条目消失）。目标由服务端自己从活动分支取，
 //   正常路径不会出现；客户端按普通失败提示（不是 SSE 帧）
+// Res: 404 OUTLINE_NODE_NOT_FOUND —— context.annotation_review.chapter_id 指向的章不存在或已软删
+// Res: 400 VALIDATION_ERROR（同上清单）—— context.annotation_review.chapter_id 指向的不是章（卷 / 场）
 // Res: 400 LLM_API_KEY_MISSING —— 当前模型所属 provider 未配置凭据
 // Res: 409 NO_PROJECT_OPEN —— 无当前项目
 

@@ -104,8 +104,12 @@ interface ActiveRuntime {
   sessionFile: string | undefined;
   /** 槽的键：一种会话用途一个槽（复用与淘汰都只发生在自己这一槽里） */
   purpose: SessionPurpose;
-  /** 装配时的批注门控键（章 id；`undefined` = 非审稿轮）：与本次不同就必须重建 */
-  annotationChapterId: string | undefined;
+  /**
+   * 装配时的批注门控键（`undefined` = 非审稿轮）：与本次不同就必须重建。
+   * **含正文快照**，不只章 id——同一章改过正文后再审一次，`submit_annotations` 必须拿到新的正文，
+   * 否则 quote 的子串校验会对着过期文本判定（误拒真引文 / 放过已删的句子）。
+   */
+  annotationGateKey: string | undefined;
   runtime: ProjectRuntime;
 }
 
@@ -131,6 +135,11 @@ export interface ProjectRuntimeOptions {
   annotationReview?: AnnotationReviewToolContext;
 }
 
+/** 批注门控键：章 id + 正文快照（两者任一变化都必须重建运行时，见 `ActiveRuntime.annotationGateKey`） */
+function annotationGateKeyOf(review: AnnotationReviewToolContext | undefined): string | undefined {
+  return review === undefined ? undefined : `${review.chapterId}\u0000${review.chapterText}`;
+}
+
 /**
  * 取当前项目的运行时：同项目同会话同用途复用，否则释放旧的再建。
  * 抛出（如 NoModelConfiguredError）时调用方在开流前转 HTTP 错误。
@@ -149,7 +158,7 @@ export async function acquireProjectRuntime(
   const existing = runtimeSlots.get(purpose);
   if (existing !== undefined) {
     // 复用判据：同项目 + **同会话文件**（会话文件为空 = 一次性会话，永不复用）
-    const sameGate = existing.annotationChapterId === options.annotationReview?.chapterId;
+    const sameGate = existing.annotationGateKey === annotationGateKeyOf(options.annotationReview);
     if (
       existing.projectRoot === target.root &&
       sessionFile !== undefined &&
@@ -177,7 +186,7 @@ export async function acquireProjectRuntime(
     projectRoot: target.root,
     sessionFile: runtime.session.sessionFile,
     purpose,
-    annotationChapterId: options.annotationReview?.chapterId,
+    annotationGateKey: annotationGateKeyOf(options.annotationReview),
     runtime,
   });
   return runtime;
