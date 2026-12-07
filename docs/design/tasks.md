@@ -4,18 +4,6 @@
 
 ## 当前
 
-### T05 开发态创作根
-
-- **目标**：`AI_EDITOR_PROJECT_ROOT` 在开发态生效，优先级 argv > env > cwd；生产 / 桌面忽略。
-- **改动范围**：`packages/server/src/index.ts`（抽纯函数）、`packages/server/src/index.test.ts`、`docs/design/build.md` 已写。
-- **依赖**：无
-- **验收**：
-  1. 纯函数真值表覆盖 argv / env / cwd / 空串 / 相对路径；空串按未设置处理。
-  2. `AI_EDITOR_PROJECT_ROOT=<绝对路径> pnpm dev` 启动日志显示该书库；相对路径被拒绝并给出可读提示（不静默落到 `packages/server/...`）。
-  3. 生产态设置该变量不改变 cwd 行为。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/build.md`。
-
 ### T06 迁移 016 结构对照
 
 - **目标**：空库与迁移路径建出的推演三表结构一致。
@@ -79,7 +67,7 @@
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T05–T10
+- **依赖**：T06–T10
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。

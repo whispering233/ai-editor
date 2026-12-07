@@ -8,7 +8,7 @@ import { join, relative, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import { PORT_RANGES } from "@whispering233/ai-editor-shared";
-import { parsePortEnv, resolveClientDist, startServer } from "./index.js";
+import { parsePortEnv, resolveClientDist, resolveProjectRoot, startServer } from "./index.js";
 import { closeProject, getCurrentProject, setCurrentProject } from "./project-context.js";
 import { setProjectRoot } from "./workspace.js";
 
@@ -360,5 +360,31 @@ describe("启动恢复上次书籍（lastProject）", () => {
     } finally {
       await handle.close();
     }
+  });
+});
+
+describe("resolveProjectRoot（直接执行入口）", () => {
+  const cwd = resolve("packages/server");
+  const envRoot = join(tmpdir(), "ai-editor-env-book");
+
+  it("argv > env > cwd", () => {
+    expect(resolveProjectRoot({ argvRoot: "test-project", envRoot, cwd, dev: true })).toBe("test-project");
+    expect(resolveProjectRoot({ argvRoot: undefined, envRoot, cwd, dev: true })).toBe(envRoot);
+    expect(resolveProjectRoot({ argvRoot: undefined, envRoot: undefined, cwd, dev: true })).toBe(cwd);
+  });
+
+  it("生产 / 桌面形态不读 env", () => {
+    expect(resolveProjectRoot({ argvRoot: undefined, envRoot, cwd, dev: false })).toBe(cwd);
+  });
+
+  it("空串 / 纯空白按未设置处理", () => {
+    expect(resolveProjectRoot({ argvRoot: "", envRoot: "", cwd, dev: true })).toBe(cwd);
+    expect(resolveProjectRoot({ argvRoot: "  ", envRoot: "  ", cwd, dev: true })).toBe(cwd);
+  });
+
+  it("相对路径 env 被拒绝并给出可读提示", () => {
+    expect(() => resolveProjectRoot({ argvRoot: undefined, envRoot: "test-project", cwd, dev: true })).toThrow(
+      /AI_EDITOR_PROJECT_ROOT 必须是绝对路径/,
+    );
   });
 });

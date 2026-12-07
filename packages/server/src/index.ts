@@ -14,7 +14,7 @@
 import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
-import { dirname, extname, join, resolve, sep } from "node:path";
+import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
@@ -340,6 +340,37 @@ export function parsePortEnv(value: string | undefined): number | undefined {
   return n;
 }
 
+/** 直接执行入口的创作根候选（纯函数，便于真值表测试） */
+export interface ProjectRootInput {
+  /** argv 第 2 参（可相对；startServer 内部再 resolve） */
+  argvRoot: string | undefined;
+  /** AI_EDITOR_PROJECT_ROOT（仅开发态读取） */
+  envRoot: string | undefined;
+  cwd: string;
+  /** NODE_ENV === "development" */
+  dev: boolean;
+}
+
+/**
+ * 解析直接执行入口的创作根：**argv > env（仅开发态）> cwd**。
+ * env 必须是绝对路径（相对路径按 `packages/server` 的 cwd 解析会静默指错书库）；
+ * 空串 / 纯空白按未设置处理。生产 / 桌面形态不读 env（`dev=false`），避免环境变量改变真实书库。
+ */
+export function resolveProjectRoot(input: ProjectRootInput): string {
+  const argvRoot = input.argvRoot?.trim();
+  if (argvRoot !== undefined && argvRoot !== "") return argvRoot;
+  if (input.dev) {
+    const envRoot = input.envRoot?.trim();
+    if (envRoot !== undefined && envRoot !== "") {
+      if (!isAbsolute(envRoot)) {
+        throw new Error(`AI_EDITOR_PROJECT_ROOT 必须是绝对路径（收到: ${envRoot}）`);
+      }
+      return envRoot;
+    }
+  }
+  return input.cwd;
+}
+
 //
 // isDirectRun 判定（打包安装实测修复）：npm 安装 bin 后 node_modules/.bin/ai-editor 是指向
 // dist/index.js 的**符号链接**——经 bin 执行时 process.argv[1] 是 symlink 路径而非真实文件路径，
@@ -362,8 +393,13 @@ function isDirectExecution(): boolean {
 const isDirectRun = isDirectExecution();
 
 if (isDirectRun) {
-  const projectRoot = process.argv[2] ?? process.cwd();
   const dev = process.env.NODE_ENV === "development";
+  const projectRoot = resolveProjectRoot({
+    argvRoot: process.argv[2],
+    envRoot: process.env.AI_EDITOR_PROJECT_ROOT,
+    cwd: process.cwd(),
+    dev,
+  });
  // AI_EDITOR_PORT 环境变量可覆盖默认端口（端口策略；测试/多实例场景用，
  // 如打包安装冒烟与 dev server 并存时指定独立端口）——覆盖即绕过分段隔离；
  // 非法值（NaN/越界）回退当前形态的分段起点
