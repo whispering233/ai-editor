@@ -70,6 +70,12 @@ export interface ProjectRuntimeInput {
    * **只在装配期读一次**：装配后到本运行时释放之前提示词恒定（前缀稳定性，见 20-context.md §1.1）。
    */
   promptOverrides?: PromptOverrides;
+  /**
+   * 项目级故事前提（`project.json` 的 `premise`，server 现读后传入；**仅小说工作区**）：
+   * 拼在内核提示词之后进系统提示，见 `docs/design/10-data-model.md` §17。
+   * 空串 / 缺省 = 不追加任何字节。
+   */
+  premise?: string;
   /** 提案仓（缺省 defaultProposalStore 单例——与 confirm/reject 路由同仓消费） */
   proposalStore?: ProposalStore;
   /** 覆写提案登记回调（缺省 = createProposalSink(proposalStore)；测试/特殊装配用） */
@@ -136,7 +142,13 @@ export async function createProjectRuntime(input: ProjectRuntimeInput): Promise<
     agentDir,
     settingsManager,
     ...(input.modelRuntime === undefined ? {} : { modelRuntime: input.modelRuntime }),
-    resourceLoaderOptions: buildResourceLoaderOptions(projectRoot, input.kind, purpose, input.promptOverrides),
+    resourceLoaderOptions: buildResourceLoaderOptions(
+      projectRoot,
+      input.kind,
+      purpose,
+      input.promptOverrides,
+      input.premise ?? "",
+    ),
   });
 
   const model = input.model ?? (await resolveDefaultModel(services.modelRuntime, settingsManager));

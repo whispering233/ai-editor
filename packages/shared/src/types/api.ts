@@ -17,6 +17,7 @@ import { MENTION_DEFAULT_CHAPTER_LIMIT, MENTION_MAX_CHAPTER_LIMIT } from "../con
 import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
 import { ANNOTATION_STATUSES } from "../constants/annotation.js";
 import { SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_QUERY_MAX_CHARS } from "../constants/search.js";
+import { MAX_PROJECT_PREMISE_CHARS } from "../constants/project.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
 import {
@@ -251,6 +252,7 @@ export const projectConfigSchema: z.ZodType<ProjectConfig> = z.object({
   currentPosition: z.string().nullable(), // 「当前位置」节点 id；null = 未设置
   deductionNodes: z.array(z.string()), // 推演边界标记（章节点 id 数组；顺序 = 可见章先序；缺字段 = [] 由读侧兜底）
   backupFrequencyMinutes: z.number().int().nullable(), // 自动备份频率；null = 关闭；缺省 10 由读侧兜底
+  premise: z.string(), // 项目级故事前提（缺键 / 非字符串 → 空串，由读侧兜底）
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -383,6 +385,11 @@ export const projectConfigUpdateReqSchema = z
  * VALIDATION_ERROR；null = 关闭（写入 null）——0 仅读侧兼容旧数据语义，写侧一律用 null 表示关闭
  */
     backup_frequency_minutes: z.union(BACKUP_FREQUENCIES.map((v) => z.literal(v))).nullable().optional(),
+ /**
+ * 项目级故事前提（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_PREMISE_CHARS`，越界 400；
+ * 省略 = 不动。仅小说工作区可写（练习工作区 → 400 KIND_MISMATCH）
+ */
+    premise: z.string().max(MAX_PROJECT_PREMISE_CHARS).optional(),
   })
   .strict();
 

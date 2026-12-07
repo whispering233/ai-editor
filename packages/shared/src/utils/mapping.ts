@@ -262,6 +262,7 @@ export function mapProjectFileToConfig(file: ProjectFileConfig): ProjectConfig {
     currentPosition: file.current_position,
     deductionNodes: file.deduction_nodes ?? [], // 旧文件缺字段 → 空数组（读侧兜底，不落盘）
     backupFrequencyMinutes: resolveBackupFrequencyMinutes(file.backup_frequency_minutes),
+    premise: typeof file.premise === "string" ? file.premise : "", // 旧文件缺键 / 坏值 → 空串（读侧兜底，不落盘）
     createdAt: file.created_at,
     updatedAt: file.updated_at,
   };
@@ -279,6 +280,7 @@ export function mapConfigToProjectFile(config: ProjectConfig): ProjectFileConfig
     current_position: config.currentPosition,
     deduction_nodes: config.deductionNodes,
     backup_frequency_minutes: config.backupFrequencyMinutes,
+    premise: config.premise,
     created_at: config.createdAt,
     updated_at: config.updatedAt,
   };

@@ -207,6 +207,8 @@ export interface UpdateProjectConfigBody {
  /** 推演边界标记（**全量替换**）：须为可见的 **chapter** 节点 id（非章/不可见 → 400）；
   *  [] = 清空全部标记；省略 = 不动。服务端去重 + 按可见章先序归一（见 docs/api/10-api-project.md） */
   deduction_nodes?: string[];
+  /** 项目级故事前提（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_PREMISE_CHARS`，越界 400 */
+  premise?: string;
 }
 
 export interface UpdateProjectConfigRes {

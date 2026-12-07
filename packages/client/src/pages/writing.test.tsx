@@ -72,6 +72,7 @@ const CONFIG: ProjectConfig = {
   currentPosition: null,
   deductionNodes: [],
   backupFrequencyMinutes: null,
+  premise: "",
   createdAt: "t",
   updatedAt: "t",
 };

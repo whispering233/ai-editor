@@ -437,6 +437,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
         projectId: project.config.id,
         db: project.db,
         kind: resolveWorkspaceKind(project.config.kind),
+        premise: project.config.premise ?? "",
       };
 
       // ---- 目标会话：session_id 只经磁盘发现映射（未命中 → 404） ----
@@ -696,6 +697,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
       projectId: project.config.id,
       db: project.db,
       kind: resolveWorkspaceKind(project.config.kind),
+      premise: project.config.premise ?? "",
     };
     const sessions = await listProjectSessions(target.root);
     const items = await Promise.all(

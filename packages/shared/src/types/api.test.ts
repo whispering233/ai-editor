@@ -126,6 +126,7 @@ describe("project 端点", () => {
       currentPosition: "sc-42",
       deductionNodes: [],
       backupFrequencyMinutes: 10,
+      premise: "",
       createdAt: "2026-08-01T10:00:00Z",
       updatedAt: "2026-08-01T10:00:00Z",
     });
@@ -234,6 +235,7 @@ describe("project 端点", () => {
         schemaVersion: 1,
         currentPosition: null,
         backupFrequencyMinutes: 10,
+        premise: "",
         createdAt: "2026-08-01T10:00:00Z",
         updatedAt: "2026-08-01T10:00:00Z",
       }).success,
@@ -1133,6 +1135,7 @@ function validConfig() {
     currentPosition: "sc-42",
     deductionNodes: [], // （推演边界字段）
     backupFrequencyMinutes: 10,
+    premise: "",
     createdAt: "2026-08-01T10:00:00Z",
     updatedAt: "2026-08-01T10:00:00Z",
   };

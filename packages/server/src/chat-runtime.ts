@@ -40,6 +40,8 @@ export interface ChatProjectTarget {
   db: Db;
   /** 工作区类型（已经 shared `resolveWorkspaceKind` 归一）：决定 AI 工具集与内核提示词 */
   kind: WorkspaceKind;
+  /** 项目级故事前提（`premise`；空串 = 不注入）：拼在内核提示词之后进系统提示 */
+  premise: string;
 }
 
 // ============ 运行时池 ============
@@ -93,6 +95,8 @@ export const defaultRuntimeFactory: RuntimeFactory = async ({
     // 推演每轮重新装配，但读到的是同一份稳定文件 ⇒ 前缀仍逐字节稳定（20-context.md §1.1）。
     // 本机级 `~/.ai-editor/prompts.json` 已退役（不再读入装配）。
     promptOverrides: readBookPromptOverrides(target.root, target.kind),
+    // 故事前提（2026-12）：只在小说工作区注入（练习工作区没有「这本书讲什么」）
+    ...(target.kind === "novel" ? { premise: target.premise } : {}),
     modelRuntime: await getModelRuntime(),
     settingsManager: getSettingsManager(),
   };

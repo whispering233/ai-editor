@@ -10,7 +10,11 @@
 // 错误/加载/空态按：区块级骨架、区块内「加载失败 [重试]」、空态一句说明 + 主操作
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import { ENTITY_TYPE_LABELS, formatRelativeTime } from "@whispering233/ai-editor-shared";
+import {
+  ENTITY_TYPE_LABELS,
+  MAX_PROJECT_PREMISE_CHARS,
+  formatRelativeTime,
+} from "@whispering233/ai-editor-shared";
 import type {
   AuthorEntry,
   EntityType,
@@ -47,6 +51,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { skeletonClass } from "@/lib/styles";
 import {
+  updateProjectConfig,
   ApiError,
   CLIENT_NETWORK_ERROR,
   exportNovelDocx,
@@ -186,6 +191,10 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renamingSubmitting, setRenamingSubmitting] = useState(false);
   const renameInputRef = useRef<InputRef>(null);
+  // 故事前提（2026-12）：草稿态（null = 未编辑，跟随 config）+ 保存中 + 字段级错误
+  const [premiseDraft, setPremiseDraft] = useState<string | null>(null);
+  const [premiseSaving, setPremiseSaving] = useState(false);
+  const [premiseError, setPremiseError] = useState<string | null>(null);
 
   // 创作要素统计状态（四类型并行；任一失败 → 区块内「加载失败 [重试]」，不阻塞其他区块）
   const [entityCounts, setEntityCounts] = useState<Partial<Record<EntityType, number>> | null>(
@@ -306,6 +315,30 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   /** 新建小说工作区（根首页小说分区两处入口共用）：
    * 目录 = 创作根/<kind 目录>/<名字>（目录映射单源 = shared `WORKSPACE_DIRS`，经 buildWorkspacePath 拼）；
    * 创建后直接进入（原书架行为不变） */
+  /** 故事前提的值与保存（空串 = 清空；口径见 docs/design/10-data-model.md §17） */
+  const premiseValue = premiseDraft ?? config?.premise ?? "";
+  const premiseTooLong = premiseValue.length > MAX_PROJECT_PREMISE_CHARS;
+
+  async function savePremise(): Promise<void> {
+    if (premiseDraft === null) return;
+    if (premiseTooLong) {
+      setPremiseError(`故事前提最多 ${MAX_PROJECT_PREMISE_CHARS} 字`);
+      return;
+    }
+    setPremiseSaving(true);
+    try {
+      await updateProjectConfig({ premise: premiseValue });
+      await useProjectStore.getState().loadConfig(); // 服务端是事实源：保存后重拉，草稿归零
+      setPremiseDraft(null);
+      setPremiseError(null);
+      useUiStore.getState().showToast("已保存故事前提", "success", "save");
+    } catch (err) {
+      setPremiseError(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setPremiseSaving(false);
+    }
+  }
+
   async function handleCreateWorkspace(e: FormEvent) {
     e.preventDefault();
     const name = bookName.trim();
@@ -1173,6 +1206,47 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               </Button>
             </div>
           </dl>
+        </SectionCard>
+
+        {/* 区块 1b：故事前提（2026-12）：进系统提示的固定段，改动对**新的一轮对话**生效 */}
+        <SectionCard title="故事前提">
+          <p className="mt-1 text-xs text-muted-foreground">
+            一段「这本书讲什么」的自述（logline / 主角欲望 / 结局方向）。它会随每轮对话带给 AI，
+            改动后从下一轮开始生效。
+          </p>
+          <Input.TextArea
+            className="mt-2"
+            rows={4}
+            value={premiseValue}
+            placeholder="例：一个不愿继承家业的铸剑师，被迫在亡国前夜交出最后一把剑。"
+            onChange={(event) => {
+              setPremiseDraft(event.target.value);
+              setPremiseError(null);
+            }}
+            maxLength={MAX_PROJECT_PREMISE_CHARS + 200}
+          />
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {premiseValue.length} / {MAX_PROJECT_PREMISE_CHARS}
+            </span>
+            <div className="flex items-center gap-2">
+              {premiseDraft !== null && (
+                <Button size="small" onClick={() => setPremiseDraft(null)} disabled={premiseSaving}>
+                  撤销
+                </Button>
+              )}
+              <Button
+                size="small"
+                type="primary"
+                loading={premiseSaving}
+                disabled={premiseDraft === null || premiseTooLong}
+                onClick={() => void savePremise()}
+              >
+                保存
+              </Button>
+            </div>
+          </div>
+          {premiseError !== null && <p className="mt-2 text-sm text-error-text">{premiseError}</p>}
         </SectionCard>
 
         {/* 区块 2：创作要素（四张计数卡；GET /entity/:type limit=1 取 total，并行） */}

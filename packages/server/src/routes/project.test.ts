@@ -42,7 +42,7 @@ import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
 import { beginActiveChat } from "../chat-runtime.js";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
-import { AUTHOR_IDS, MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
+import { MAX_PROJECT_PREMISE_CHARS, AUTHOR_IDS, MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
 
 // 卡 7：自动推送的两条**事件路径**在路由层被 fire-and-forget 接线（服务层语义见 `cloud/auto-push.test.ts`）。
 // 这里 mock 三个出口，只断言「被调用」与「reject 不影响响应」；常量与其余导出保持真实实现。
@@ -502,6 +502,7 @@ describe("POST /project/open", () => {
       currentPosition: "sc-1",
       deductionNodes: [], // 旧文件缺字段 → 读侧兜底空数组
       backupFrequencyMinutes: 10, // 旧文件缺字段 → 读侧缺省兜底 10
+      premise: "", // 旧文件缺字段 → 读侧兜底空串
       createdAt: T0,
       updatedAt: T0,
     });
@@ -844,6 +845,7 @@ describe("GET/PUT /project/config", () => {
         currentPosition: null,
         deductionNodes: [], // makeConfig 缺字段 → 读侧兜底空数组
         backupFrequencyMinutes: 10, // makeConfig 缺字段 → 读侧缺省兜底 10
+        premise: "", // makeConfig 缺字段 → 读侧兜底空串
         createdAt: T0,
         updatedAt: T0,
       },
@@ -887,6 +889,41 @@ describe("GET/PUT /project/config", () => {
  // kind 不被凭空添加，也不把脏值写回
       expect(file, c.label).not.toHaveProperty("kind");
     }
+  });
+
+  it("故事前提：PUT 写入 → GET 读回；空串清空；越界 400；练习工作区 400 KIND_MISMATCH", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+
+    // 写入 → 读回（响应形态 camelCase）
+    const put = await app.request("/api/v1/project/config", {
+      method: "PUT",
+      headers: HOST_HEADERS,
+      body: JSON.stringify({ premise: "一个铸剑师的故事" }),
+    });
+    expect(put.status).toBe(200);
+    const got = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
+    expect(((await got.json()) as { data: { premise: string } }).data.premise).toBe("一个铸剑师的故事");
+    // 落盘形态是 snake_case 的 premise
+    expect(readProjectFile(dir)?.premise).toBe("一个铸剑师的故事");
+
+    // 空串 = 清空（不是「不动」）
+    await app.request("/api/v1/project/config", {
+      method: "PUT",
+      headers: HOST_HEADERS,
+      body: JSON.stringify({ premise: "" }),
+    });
+    const cleared = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
+    expect(((await cleared.json()) as { data: { premise: string } }).data.premise).toBe("");
+
+    // 越界 → 400（上限来自 shared 常量）
+    const tooLong = await app.request("/api/v1/project/config", {
+      method: "PUT",
+      headers: HOST_HEADERS,
+      body: JSON.stringify({ premise: "甲".repeat(MAX_PROJECT_PREMISE_CHARS + 1) }),
+    });
+    expect(tooLong.status).toBe(400);
+    expect(((await tooLong.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
   });
 
   it("PUT /config 传 kind → 400 VALIDATION_ERROR（strict 拒绝：改 kind 会破坏目录语义）", async () => {

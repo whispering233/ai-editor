@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { buildResourceLoaderOptions } from "./resources.js";
+import { buildResourceLoaderOptions, composeSystemPrompt } from "./resources.js";
 import { BUILTIN_PROMPTS } from "./system-prompt.js";
 
 const tmpDirs: string[] = [];
@@ -59,5 +59,30 @@ describe("内核提示词的选取", () => {
     expect(options.noPromptTemplates).toBe(true);
     // 空项目根 → 没有任何 AGENTS.md（不向上遍历、不读 agent dir）
     expect(options.agentsFilesOverride?.({ agentsFiles: [] })?.agentsFiles).toEqual([]);
+  });
+});
+
+describe("故事前提（2026-12）：内核提示词之后的固定段", () => {
+  const dir = mkTempDir();
+  const kernel = BUILTIN_PROMPTS.novel;
+
+  it("前提非空 ⇒ 在内核提示词之后追加；内核原文一字不改", () => {
+    const prompt = buildResourceLoaderOptions(dir, "novel", "chat", undefined, "一个铸剑师的故事").systemPrompt!;
+    expect(prompt.startsWith(kernel)).toBe(true);
+    expect(prompt).toContain("一个铸剑师的故事");
+    expect(prompt.indexOf("一个铸剑师的故事")).toBeGreaterThan(kernel.length);
+  });
+
+  it("前提为空 / 只有空白 ⇒ 与不传完全相同（不留空标题行）", () => {
+    const none = buildResourceLoaderOptions(dir, "novel").systemPrompt;
+    expect(buildResourceLoaderOptions(dir, "novel", "chat", undefined, "").systemPrompt).toBe(none);
+    expect(buildResourceLoaderOptions(dir, "novel", "chat", undefined, "   \n ").systemPrompt).toBe(none);
+  });
+
+  it("同一份前提两次装配逐字节相同（前缀稳定性：缓存不因装配抖动而失效）", () => {
+    const once = composeSystemPrompt(kernel, "同一份前提");
+    const twice = composeSystemPrompt(kernel, "同一份前提");
+    expect(once).toBe(twice);
+    expect(once.split("\n")).toEqual(twice.split("\n"));
   });
 });

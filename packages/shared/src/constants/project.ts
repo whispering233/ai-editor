@@ -15,3 +15,12 @@ export const RELEASES_PAGE_URL = `${REPO_URL}/releases`;
  * 版本的要点；而多切几段是零运行时代价（构建期切片），叠再多则变成一份翻不动的历史。
  */
 export const ABOUT_RELEASE_NOTE_LIMIT = 5;
+
+/**
+ * 项目级故事前提的字数上限（`project.json` 的 `premise`，见 `docs/design/10-data-model.md` §17）。
+ *
+ * 为什么给上限：它**每轮都在系统提示里**（固定预算层，不是聚焦段）——写成一整章就变成
+ * 「每轮都付一遍这份长文的钱」，而这件事本来该写成大纲摘要。写入侧校验（越界 400），
+ * 读侧不夹逼（旧文件原样读）。
+ */
+export const MAX_PROJECT_PREMISE_CHARS = 1000;

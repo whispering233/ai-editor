@@ -231,11 +231,11 @@ describe("项目映射", () => {
   });
 
   it("往返一致：显式字段的文件往返不丢（含 null 关闭 / 枚举值 / 推演边界）", () => {
-    const withFreq = { ...file, backup_frequency_minutes: null, deduction_nodes: [] };
+    const withFreq = { ...file, backup_frequency_minutes: null, deduction_nodes: [], premise: "" };
     expect(mapConfigToProjectFile(mapProjectFileToConfig(withFreq))).toEqual(withFreq);
-    const withEnum = { ...file, backup_frequency_minutes: 30, deduction_nodes: [] };
+    const withEnum = { ...file, backup_frequency_minutes: 30, deduction_nodes: [], premise: "" };
     expect(mapConfigToProjectFile(mapProjectFileToConfig(withEnum))).toEqual(withEnum);
-    const withMarks = { ...file, backup_frequency_minutes: null, deduction_nodes: ["ch-3", "ch-7"] };
+    const withMarks = { ...file, backup_frequency_minutes: null, deduction_nodes: ["ch-3", "ch-7"], premise: "" };
     expect(mapConfigToProjectFile(mapProjectFileToConfig(withMarks))).toEqual(withMarks);
   });
 
@@ -244,6 +244,7 @@ describe("项目映射", () => {
       ...file,
       backup_frequency_minutes: 10,
       deduction_nodes: [],
+      premise: "", // 旧文件缺 premise → 读侧兜底空串，写侧恒写（全量映射）
     });
   });
 });

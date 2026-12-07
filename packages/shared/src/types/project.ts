@@ -32,6 +32,8 @@ export interface ProjectConfig {
   deductionNodes: string[];
  /** 自动备份频率（分钟）；null = 关闭；缺省 10（新项目默认开启，读侧兜底） */
   backupFrequencyMinutes: number | null;
+  /** 项目级故事前提（缺键 / 非字符串 → 空串；仅小说工作区注入系统提示，见 10-data-model.md §17） */
+  premise: string;
   createdAt: string; // ISO 8601
   updatedAt: string;
 }
@@ -59,6 +61,12 @@ export interface ProjectFileConfig {
   author_id?: string;
   schema_version: number;
   current_position: string | null;
+  /**
+   * 项目级故事前提（**可选键**，2026-12）：作者在概览页写的一段「这本书讲什么」，
+   * 作为内核提示词之后的追加段进系统提示（口径见 `docs/design/10-data-model.md` §17）。
+   * 缺键 / 非字符串 → 空串；上限 = shared `MAX_PROJECT_PREMISE_CHARS`（写入侧校验，读侧不夹逼）。
+   */
+  premise?: string;
  /**
  * 推演边界标记（**可选字段**，2026-09）：章节点 id 数组；顺序 = 可见章先序（写入侧去重 + 归一）；
  * 缺失 = 空数组（旧文件兜底）；软删 / 已失效 id 由渲染、注入、工具三处过滤，不自动清理

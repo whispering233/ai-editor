@@ -16,6 +16,7 @@ const config: ProjectConfig = {
   currentPosition: null,
   deductionNodes: [], // （推演边界字段）
   backupFrequencyMinutes: 10,
+  premise: "",
   createdAt: "2026-08-01T10:00:00Z",
   updatedAt: "2026-08-01T10:00:00Z",
 };

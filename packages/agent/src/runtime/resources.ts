@@ -32,6 +32,19 @@ export function readProjectAgentsFile(projectRoot: string): { path: string; cont
   }
 }
 
+/** 故事前提段的标题（固定文案：同一份前提拼出来的前缀逐字节相同，缓存才不会平白失效） */
+const PREMISE_TITLE = "本书的故事前提（作者自述，优先级低于内核规则）：";
+
+/**
+ * system prompt 组合：**内核提示词 → 故事前提**，其余段（项目 AGENTS.md / cwd / addendum）由 pi 追加。
+ * 前提为空（缺键 / 清空）⇒ 原样返回内核提示词，一个字节都不加——空前提不得留下空标题行，
+ * 否则「没写前提」的书与「写了前提」的书前缀不同却看不出差别。
+ */
+export function composeSystemPrompt(kernelPrompt: string, premise: string): string {
+  const text = premise.trim();
+  return text === "" ? kernelPrompt : `${kernelPrompt}\n\n${PREMISE_TITLE}\n${text}`;
+}
+
 /**
  * 资源加载选项：内核提示词作 system prompt 主体 + 只注入项目根 AGENTS.md。
  * 内核提示词按「工作区类型 + 会话用途」取：聊天按 `kind` 分叉（小说版 / 练习版），
@@ -44,12 +57,16 @@ export function buildResourceLoaderOptions(
   kind: WorkspaceKind,
   purpose: SessionPurpose = DEFAULT_SESSION_PURPOSE,
   promptOverrides?: PromptOverrides,
+  premise: string = "",
 ): ResourceLoaderOptions {
   return {
     noExtensions: true,
     noSkills: true,
     noPromptTemplates: true,
-    systemPrompt: resolvePromptText(promptKeyFor(kind, purpose), promptOverrides),
+    systemPrompt: composeSystemPrompt(
+      resolvePromptText(promptKeyFor(kind, purpose), promptOverrides),
+      premise,
+    ),
     agentsFilesOverride: () => {
       const agentsFile = readProjectAgentsFile(projectRoot);
       return { agentsFiles: agentsFile === null ? [] : [agentsFile] };

@@ -712,12 +712,12 @@ projectRoutes.get("/config", (c) => {
 projectRoutes.put("/config", async (c) => {
   const project = requireCurrentProject();
   const data = await parseJsonBody(c, projectConfigUpdateReqSchema);
-  const { name, language, current_position, backup_frequency_minutes, deduction_nodes } = data;
+  const { name, language, current_position, backup_frequency_minutes, deduction_nodes, premise } = data;
 
  // 工作区类型约束（卡 3）：`current_position` / `deduction_nodes` 是**小说工作区**语义 —— 练习工作区上
  // 出现即 400 KIND_MISMATCH；`null` / `[]` 同样算「出现」（全量替换语义的显式写，不是「不动」）。
  // name / language / backup_frequency_minutes 对所有工作区通用，照常放行。
-  if (current_position !== undefined || deduction_nodes !== undefined) {
+  if (current_position !== undefined || deduction_nodes !== undefined || premise !== undefined) {
     assertWorkspaceKind(project, "novel");
   }
 
@@ -793,10 +793,15 @@ projectRoutes.put("/config", async (c) => {
     ...(current_position !== undefined ? { current_position } : {}),
     ...(backup_frequency_minutes !== undefined ? { backup_frequency_minutes } : {}),
     ...(normalizedDeductionNodes !== undefined ? { deduction_nodes: normalizedDeductionNodes } : {}),
+    // 故事前提（空串 = 清空；**零覆盖也保留空串**——它不是「可选文件」，删键会让读侧兜底与写侧不一致）
+    ...(premise !== undefined ? { premise } : {}),
     updated_at: nowIso(),
   };
   writeProjectFile(project.root, next);
   project.config = next;
+  // 前提进系统提示（内核提示词之后的固定段）：改了它必须释放运行时，否则复用中的旧前缀会继续生效
+  //（与 prompts 覆盖同一条纪律：前缀变了就得重建，见 docs/design/20-context.md §1.1）
+  if (premise !== undefined) disposeProjectRuntime();
 
   return c.json(ok({ updated: true as const }));
 });
