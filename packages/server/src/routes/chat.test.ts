@@ -608,9 +608,10 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     expect(target?.lastMessage).toBe("新回答");
   });
 
-  // 历史会话只回窗口、不重建占用（docs/design/20-context.md §2.1）：窗口取**当前激活模型**目录
-  // （与 GET /settings/llm 同一条解析）。测试里进程级单例读隔离 HOME，激活模型由 provider env key 摆上。
-  it("有激活模型 → 历史响应带 contextUsage（tokens/percent 为 null + 正数窗口）", async () => {
+  // 历史会话回**估算**占用（docs/design/20-context.md §2.1，2026-12）：窗口取**当前激活模型**目录
+  // （与 GET /settings/llm 同一条解析），tokens 由 pi 的估算器现算并置 `estimated: true`。
+  // 测试里进程级单例读隔离 HOME，激活模型由 provider env key 摆上。
+  it("有激活模型 → 历史响应带 contextUsage（估算值 + estimated 标记 + 正数窗口）", async () => {
     openProject();
     const env = await createFauxEnv();
     scripted(env, [() => fauxAssistantMessage("收到")]);
@@ -623,9 +624,25 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     const res = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     const { data } = await res.json();
-    expect(data.contextUsage.tokens).toBeNull();
-    expect(data.contextUsage.percent).toBeNull();
+    // 有真实消息 ⇒ 估算值 > 0；标记必须为 true（估算不得冒充实测）
+    expect(data.contextUsage.tokens).toBeGreaterThan(0);
+    expect(data.contextUsage.percent).toBeGreaterThan(0);
+    expect(data.contextUsage.estimated).toBe(true);
     expect(data.contextUsage.contextWindow).toBeGreaterThan(0);
+  });
+
+  it("历史估算与实时实测分得开：turn_end / agent_end 帧不带 estimated 键", async () => {
+    openProject();
+    const env = await createFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("收到")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const frames = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "你好" })));
+
+    const turnEnd = frames.find((f) => f.event === "turn_end")?.data as {
+      contextUsage?: Record<string, unknown>;
+    };
+    expect(turnEnd.contextUsage).toBeDefined();
+    expect("estimated" in (turnEnd.contextUsage ?? {})).toBe(false);
   });
 
   it("无激活模型 → 历史响应不含 contextUsage 键（不给 0）", async () => {

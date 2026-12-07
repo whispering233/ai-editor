@@ -8,6 +8,7 @@ export * from "./system-prompt.js";
 export * from "./tool-result.js";
 export * from "./tools.js";
 export * from "./message-projection.js";
+export * from "./context-estimate.js";
 export * from "./usage.js";
 export * from "./speed.js";
 export * from "./events.js";

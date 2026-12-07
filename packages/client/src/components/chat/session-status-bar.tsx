@@ -32,7 +32,8 @@ export function SessionStatusBarView({ view }: { view: SessionStatusView }) {
     >
       {view.context !== null && (
         <span className="flex shrink-0 items-center gap-1.5">
-          {view.context.percent !== null && (
+          {/* 估算值不画条：chars/3.5 的启发式画成条就等于把它当实测占比 */}
+          {view.context.percent !== null && view.context.estimated !== true && (
             <span className="block h-0.5 w-16 overflow-hidden rounded-full bg-accent">
               <span
                 className="block h-full rounded-full"

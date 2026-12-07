@@ -1284,6 +1284,11 @@ export const chatContextUsageSchema = z.object({
   tokens: z.number().nonnegative().nullable(),
   percent: z.number().nonnegative().nullable(),
   contextWindow: z.number().int().positive(), // 正整数时必给
+  /**
+   * `true` = 服务端按 pi 的估算器算出来的**估算值**（仅历史会话：`GET /chat/sessions/:id/messages`）。
+   * 实时帧不带该键 = provider 上报的实测值。**两者不得混用展示**（UI 给估算值加 `~` 前缀）。
+   */
+  estimated: z.literal(true).optional(),
 });
 export type ChatContextUsage = z.infer<typeof chatContextUsageSchema>;
 

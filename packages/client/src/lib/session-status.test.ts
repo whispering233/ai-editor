@@ -74,6 +74,21 @@ describe("占用段三态（口径 = pi getContextUsage）", () => {
     });
   });
 
+  it("估算值（历史会话）→ 数字前加 `~` 且带 estimated 标记（组件据此不画条）", () => {
+    expect(usageBarView({ percent: 12, tokens: 120_000, contextWindow: 1_000_000, estimated: true })).toEqual({
+      percent: 12,
+      text: "~12% · 1M",
+      estimated: true,
+    });
+  });
+
+  it("估算且占用未知 → `~? · 1M`（与实测的 `? · 1M` 可区分）", () => {
+    expect(usageBarView({ percent: null, tokens: null, contextWindow: 1_000_000, estimated: true })).toEqual({
+      percent: null,
+      text: "~? · 1M",
+    });
+  });
+
   it("连窗口都没有（无模型 / 设置未加载）→ null（整段隐藏）", () => {
     expect(usageBarView(null)).toBeNull();
   });

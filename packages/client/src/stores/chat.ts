@@ -194,9 +194,11 @@ export function parseContextUsage(raw: unknown): ContextUsage | null {
     contextWindow?: unknown;
   };
   if (!isPositive(contextWindow)) return null;
-  const known = { percent: null, tokens: null, contextWindow };
+  // `estimated` 只在服务端明确置 true 时透传（历史会话）；实时帧不带该键 = 实测值
+  const estimated = (raw as { estimated?: unknown }).estimated === true ? { estimated: true as const } : {};
+  const known = { percent: null, tokens: null, contextWindow, ...estimated };
   if (tokens === null && percent === null) return known;
-  if (isNonNegative(tokens) && isNonNegative(percent)) return { percent, tokens, contextWindow };
+  if (isNonNegative(tokens) && isNonNegative(percent)) return { percent, tokens, contextWindow, ...estimated };
   if ((tokens === null && isNonNegative(percent)) || (percent === null && isNonNegative(tokens))) return known;
   return null;
 }

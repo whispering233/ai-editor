@@ -1177,6 +1177,26 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     });
   });
 
+  it("parseContextUsage：estimated 只在明确为 true 时透传（历史会话 = 估算，实时帧 = 实测）", () => {
+    expect(parseContextUsage({ percent: 12, tokens: 1200, contextWindow: 10000, estimated: true })).toEqual({
+      percent: 12,
+      tokens: 1200,
+      contextWindow: 10000,
+      estimated: true,
+    });
+    // 非 true（缺键 / false / 非布尔）⇒ 不带该键，按实测处理
+    expect("estimated" in (parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10 }) ?? {})).toBe(false);
+    expect("estimated" in (parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10, estimated: false }) ?? {})).toBe(false);
+    expect("estimated" in (parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10, estimated: "true" }) ?? {})).toBe(false);
+    // 未知态同样透传（历史会话估不出时仍是估算口径）
+    expect(parseContextUsage({ percent: null, tokens: null, contextWindow: 10000, estimated: true })).toEqual({
+      percent: null,
+      tokens: null,
+      contextWindow: 10000,
+      estimated: true,
+    });
+  });
+
   it("parseContextUsage：tokens / percent 同为 null → 未知态（保留窗口，不丢帧）", () => {
     expect(parseContextUsage({ percent: null, tokens: null, contextWindow: 10000 })).toEqual({
       percent: null,

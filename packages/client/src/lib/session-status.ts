@@ -35,10 +35,12 @@ export interface SessionStatusSegment {
 
 /** 占用段视图 */
 export interface ContextBarView {
-  /** 条占比（0..100；null = 占用未知：压缩后 `tokens` / `percent` 为 null，只显示 `? · 窗口`，不画条） */
+  /** 条占比（0..100；null = 占用未知或估算值：两种情况都不画条，只显示文字） */
   percent: number | null;
-  /** 行内文案：`42% · 1M` / `? · 1M` */
+  /** 行内文案：`42% · 1M` / `? · 1M` / 估算值 `~12% · 1M` */
   text: string;
+  /** true = 估算值（历史会话）⇒ 不画条；缺省 = 实测占比 */
+  estimated?: true;
 }
 
 /** 状态栏整行视图（null = 无任何可见内容 → 整行不渲染） */
@@ -101,13 +103,18 @@ export function contextBarColor(percent: number): "colorError" | "colorWarning" 
  * - `percent` + `tokens` 有值 → 条（占比 clamp 到 0..100，服务端四舍五入可能略微越界）+ `42% · 1M`
  * - 只有窗口（压缩后占用未知）→ `? · 1M`，**不画条**（percent = null）
  * - 连窗口都没有（无模型 / 设置未加载）→ null（整段隐藏）
+ *
+ * 估算值（历史会话 `estimated: true`）两处都要显形：数字前加 `~`、**不画条**——估算器的口径是
+ * chars/3.5 启发式，画成条就等于把它当实测占比。`? · 窗口` 与 `~? · 窗口` 也必须可区分。
  */
 export function usageBarView(usage: ChatContextUsage | null): ContextBarView | null {
   if (usage === null) return null;
   const window = compactTokens(usage.contextWindow);
-  if (usage.percent === null || usage.tokens === null) return { percent: null, text: `? · ${window}` };
+  const mark = usage.estimated === true ? "~" : "";
+  if (usage.percent === null || usage.tokens === null) return { percent: null, text: `${mark}? · ${window}` };
   const percent = Math.min(100, Math.max(0, Math.round(usage.percent)));
-  return { percent, text: `${percent}% · ${window}` };
+  const view: ContextBarView = { percent, text: `${mark}${percent}% · ${window}` };
+  return usage.estimated === true ? { ...view, estimated: true } : view;
 }
 
 // ============ 行内段文案（无数据 → null，段不渲染） ============
@@ -134,11 +141,11 @@ function segmentText(key: SessionStatusSegmentKey, input: SessionStatusInput): s
 
 // ============ 占用 / 账目 / 速度的 hover 明细行 ============
 
-/** 占用明细（未知态必须可区分——不报假百分比） */
+/** 占用明细（未知态必须可区分——不报假百分比；估算值必须写明来源） */
 function contextTitleLine(usage: ChatContextUsage): string {
-  return usage.tokens === null
-    ? `上下文占用：未知（窗口 ${usage.contextWindow} tokens）`
-    : `上下文占用：${usage.tokens} / ${usage.contextWindow} tokens`;
+  const suffix = usage.estimated === true ? "（估算，非 provider 上报）" : "";
+  if (usage.tokens === null) return `上下文占用：未知（窗口 ${usage.contextWindow} tokens）${suffix}`;
+  return `上下文占用：${usage.tokens} / ${usage.contextWindow} tokens${suffix}`;
 }
 
 /** 多行 title 组装（只收有数据的行；空数组 = 无任何数据，调用方据此整行不渲染） */

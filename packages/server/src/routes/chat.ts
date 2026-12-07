@@ -36,9 +36,11 @@ import {
   readProjectSessionBranch,
   readSessionThinking,
   sessionSummaryFields,
+  estimateSessionContextTokens,
   sessionUsage,
   toSseFrame,
   type ProjectRuntime,
+  type SessionEntry,
   type SseFrame,
   type SseProjectionOptions,
 } from "@whispering233/ai-editor-agent";
@@ -646,16 +648,25 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
 // ============ 会话端点辅助 ============
 
 /**
- * 历史响应的 `contextUsage`：**只带窗口，不重建占用**（占用建在 pi 未导出的估算函数上，见
- * `docs/design/20-context.md` §2.1）。窗口取**当前激活模型**目录——与 GET /settings/llm 同一条解析
- * （`resolveActiveSelection` + 模型目录）。无模型 / 窗口非正 → 返回 undefined（响应省该键，不给 0）。
+ * 历史响应的 `contextUsage`：窗口取**当前激活模型**目录（与 GET /settings/llm 同一条解析），
+ * 占用用 pi 的估算器现算并**标记 `estimated: true`**（口径见 `docs/design/20-context.md` §2.1：
+ * 估算不得冒充实测——实时帧才是不带该键的实测值）。
+ *
+ * 无模型 / 窗口非正 → 返回 undefined（响应省该键，不给 0）；估不出（空投影）→ 仍回窗口，
+ * `tokens` / `percent` 为 null（与「压缩后占用未知」同一形态，UI 渲染 `? · 窗口`）。
  */
-async function historyContextUsage(modelRuntime: ModelRuntime): Promise<ChatContextUsage | undefined> {
+async function historyContextUsage(
+  modelRuntime: ModelRuntime,
+  entries: readonly SessionEntry[],
+  leafId: string | null,
+): Promise<ChatContextUsage | undefined> {
   const selection = await resolveActiveSelection(modelRuntime, getSettingsManager());
   const contextWindow =
     selection === null ? undefined : modelRuntime.getModel(selection.provider, selection.modelId)?.contextWindow;
   if (contextWindow === undefined || !Number.isFinite(contextWindow) || contextWindow <= 0) return undefined;
-  return { tokens: null, percent: null, contextWindow };
+  const tokens = estimateSessionContextTokens(entries, leafId);
+  if (tokens === null) return { tokens: null, percent: null, contextWindow, estimated: true };
+  return { tokens, percent: (tokens / contextWindow) * 100, contextWindow, estimated: true };
 }
 
 // ============ 路由装配 ============
@@ -705,7 +716,9 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
       isUsingSubscription: subscriptionPredicate(modelRuntime),
     });
     const isActiveBranch = opened.leafId === opened.activeLeafId;
-    const contextUsage = isActiveBranch ? await historyContextUsage(modelRuntime) : undefined;
+    const contextUsage = isActiveBranch
+      ? await historyContextUsage(modelRuntime, opened.entries, opened.leafId)
+      : undefined;
     return messagesResponse(
       c,
       sessionId,

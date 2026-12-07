@@ -58,6 +58,7 @@ export {
   resolveAgentDir,
   resolveDefaultModel,
   resolveModelRef,
+  estimateSessionContextTokens,
   sessionUsage,
   buildContextReport,
   renderContextText,
