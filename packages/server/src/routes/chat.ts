@@ -62,7 +62,7 @@ import {
   chatThinkingResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
-import { buildFocusText } from "../chat-context.js";
+import { buildFocusText, resolveAnnotationReviewTarget } from "../chat-context.js";
 import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { getModelRuntime, getSettingsManager, resolveActiveSelection } from "../model-runtime.js";
@@ -406,6 +406,15 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
     if (deduction !== undefined) assertDeductionRequestValid(project, deduction);
     // 行内补全（`context.completion`）：有值 = 本轮是一次性补全（恒开新会话、工具面恒空）
     const completion = context?.completion;
+    // 段落批注审稿（`context.annotation_review`）：**开流前**解析目标——章不存在 / 软删 → 404，
+    // 不是章 → 400（流已经开了就没法改成 JSON 错误）。解析结果同时用于注入段与工具上下文。
+    const annotationReview =
+      context?.annotation_review === undefined
+        ? undefined
+        : (() => {
+            const target = resolveAnnotationReviewTarget(project, context.annotation_review.chapter_id);
+            return { chapterId: target.chapterId, chapterText: target.chapterText };
+          })();
 
     // ---- 在途流登记：判定与占位相邻且中间无 await（不留竞态窗口） ----
     // 聊天与推演互斥（单项目单聊天流）；**补全自成一路**——写作与问答要能并行（设计 §7），
@@ -461,7 +470,9 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
         deduction !== undefined && deductionToolContext !== undefined
           ? { purpose: "deduction", deduction: deductionToolContext }
           : completion === undefined
-            ? {}
+            ? annotationReview === undefined
+              ? {}
+              : { annotationReview }
             : { purpose: "completion" };
       try {
         runtime = await acquireRuntimeFor(target, sessionFile, deps.runtimeFactory, runtimeOptions);

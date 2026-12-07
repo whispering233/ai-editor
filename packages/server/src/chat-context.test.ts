@@ -8,6 +8,9 @@
 // - **参数三格标签**：已填 =「必须遵守」、留空 =「由你自定」（模型无法分辨「没填」与「被省略」就会跑偏）
 // - **起点失效不抛错**：章被 purge / 推演被删 → 注入一段说明（历史仍可回看），不把过期起点当成异常
 //
+// 本文件另含**段落批注审稿**（`context.annotation_review`）的注入段与目标解析：
+// 只给事实（章号 / 章名 / 单轮上限），正文不进 prompt；目标不存在 → 404、不是章 → 400（不静默省略）。
+//
 // 这里直接调注入纯函数（SSE 链路与 `context.deduction` 的接线在 `routes/chat.test.ts` 覆盖）——
 // 与 `routes/chat.test.ts` 既有「聚焦章注入」用例同一分工（纯函数直接调，不穿 SSE）。
 
@@ -27,13 +30,15 @@ import {
   writeOutlineFile,
 } from "@whispering233/ai-editor-db";
 import {
+  ANNOTATION_MAX_PER_SUBMISSION,
   DEDUCTION_CANDIDATES_PER_ROUND,
   DEDUCTION_NEARBY_CHAPTERS_MAX,
   type DeductionContext,
   type DeductionParams,
   type OutlineFileTree,
 } from "@whispering233/ai-editor-shared";
-import { buildFocusText, deductionRoundText } from "./chat-context.js";
+import { buildFocusText, deductionRoundText, resolveAnnotationReviewTarget } from "./chat-context.js";
+import { HttpError } from "./middleware/error.js";
 import { closeProject, initProject, type ProjectContext } from "./project-context.js";
 
 const T0 = "2026-11-01T10:00:00Z";
@@ -452,5 +457,72 @@ describe("推演筹备注入（deduction_prep）", () => {
     expect(text).not.toContain("推演边界集合");
     // 不带 prep 时也不注入（该段不依赖项目数据）
     expect(buildFocusText(project, {})).toBeUndefined();
+  });
+});
+
+describe("段落批注审稿注入（annotation_review）", () => {
+  it("只给事实：章号 + 章名 + 章 id + 「只锚定你确实读到的原句」+ 单轮上限；正文不进", () => {
+    const project = openProjectWithOutline();
+    upsertDocument(project.db, {
+      ownerKind: "chapter",
+      ownerId: "ch-2",
+      content: JSON.stringify({ blocks: [] }),
+      contentText: `${CHAPTER_TEXT_MARK}他推开门。`,
+      now: T0,
+    });
+
+    const text = buildFocusText(project, { annotation_review: { chapter_id: "ch-2" } })!;
+    expect(text).toContain("段落批注：");
+    expect(text).toContain("第1卷第2章"); // 卷号 + 章号前缀（编号单源 = numberVisibleOutline）
+    expect(text).toContain("「晨曦」");
+    expect(text).toContain("id=ch-2");
+    expect(text).toContain("只锚定你确实读到的原句");
+    expect(text).toContain(`单次最多 ${ANNOTATION_MAX_PER_SUBMISSION} 条`);
+    expect(text).toContain("submit_annotations");
+    // 正文不进 prompt（走 get_chapter_text 分页读）
+    expect(text).not.toContain(CHAPTER_TEXT_MARK);
+  });
+
+  it("目标章不存在 / 已软删 → 404 OUTLINE_NODE_NOT_FOUND（不静默省略）", () => {
+    const project = openProjectWithOutline();
+    expect(() => buildFocusText(project, { annotation_review: { chapter_id: "ch-missing" } })).toThrow(
+      /章不存在/,
+    );
+  });
+
+  it("目标不是章（卷）→ 400 VALIDATION_ERROR", () => {
+    const project = openProjectWithOutline();
+    let caught: unknown;
+    try {
+      buildFocusText(project, { annotation_review: { chapter_id: "vol-1" } });
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toBeInstanceOf(HttpError);
+    expect((caught as HttpError).status).toBe(400);
+  });
+
+  it("resolveAnnotationReviewTarget：返回章名 / 编号前缀 / 正文快照（工具校验 quote 用）", () => {
+    const project = openProjectWithOutline();
+    upsertDocument(project.db, {
+      ownerKind: "chapter",
+      ownerId: "ch-1",
+      content: JSON.stringify({ blocks: [] }),
+      contentText: "正文原句甲。",
+      now: T0,
+    });
+
+    const target = resolveAnnotationReviewTarget(project, "ch-1");
+    expect(target).toEqual({
+      chapterId: "ch-1",
+      chapterTitle: "血夜",
+      label: "第1卷第1章 ",
+      chapterText: "正文原句甲。",
+    });
+  });
+
+  it("从未写过正文的章：正文快照为空串（不是 undefined）", () => {
+    const project = openProjectWithOutline();
+    expect(resolveAnnotationReviewTarget(project, "ch-3").chapterText).toBe("");
   });
 });

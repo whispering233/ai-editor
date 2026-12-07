@@ -2376,6 +2376,165 @@ async function createDeductionFauxEnv(): Promise<FauxEnv & { assemblies: Deducti
   return { factory, faux, model, requests, assemblies };
 }
 
+// ============ 段落批注审稿接线（context.annotation_review，2026-12） ============
+
+/** 装配快照：门控值 + 工具面（断言「工具只在这一轮存在」用） */
+interface AnnotationAssembly {
+  annotationReview: { chapterId: string; chapterText: string } | undefined;
+  toolNames: string[];
+  sessionFile: string | undefined;
+}
+
+/** faux 环境（额外记录每次装配的门控值与工具面） */
+async function createAnnotationFauxEnv(): Promise<FauxEnv & { assemblies: AnnotationAssembly[] }> {
+  const { faux, modelRuntime, model } = await createFauxModel();
+  const requests: TranscriptContext[] = [];
+  const assemblies: AnnotationAssembly[] = [];
+  const factory: RuntimeFactory = async ({ target, sessionFile, annotationReview }) => {
+    const runtime = await createProjectRuntime({
+      projectRoot: target.root,
+      kind: target.kind,
+      toolContext: {
+        db: target.db,
+        outlineDir: target.root,
+        projectId: target.projectId,
+        ...(annotationReview === undefined ? {} : { annotationReview }),
+      },
+      modelRuntime,
+      model,
+      sessionManager: openProjectSessionManager(target.root, sessionFile),
+    });
+    assemblies.push({
+      annotationReview,
+      toolNames: runtime.session.getActiveToolNames(),
+      sessionFile,
+    });
+    return runtime;
+  };
+  return { factory, faux, model, requests, assemblies };
+}
+
+describe("段落批注审稿接线（context.annotation_review）", () => {
+  /** 小说项目 + 大纲（卷一 ch-1 / ch-2） + ch-1 的正文（工具校验 quote 用） */
+  function openAnnotationProject(): ProjectContext {
+    const project = openProject();
+    writeOutlineFile(project.root, focusOutline());
+    upsertDocument(project.db, {
+      ownerKind: "chapter",
+      ownerId: "ch-1",
+      content: "[]",
+      contentText: "他推开门，风灌了进来。",
+      now: "2026-08-01T10:00:00Z",
+    });
+    return project;
+  }
+
+  it("审稿轮：装配带 annotationReview、工具面含 submit_annotations、注入段进本轮用户消息", async () => {
+    openAnnotationProject();
+    const env = await createAnnotationFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("收到")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const frames = await readSseFrames(
+      await app.request(
+        "/api/v1/chat",
+        postChat({ message: "审这一章", context: { annotation_review: { chapter_id: "ch-1" } } }),
+      ),
+    );
+    expect(frames.at(-1)!.event).toBe("agent_end");
+
+    const assembly = env.assemblies[0]!;
+    expect(assembly.annotationReview).toEqual({ chapterId: "ch-1", chapterText: "他推开门，风灌了进来。" });
+    expect(assembly.toolNames).toContain("submit_annotations");
+    // 提案工具照常（审稿是普通聊天会话，不是一次性会话）
+    expect(assembly.toolNames).toContain("propose_create_entity");
+
+    const userTexts = userMessageText(env.requests[0]!);
+    expect(userTexts).toContain("段落批注：");
+    expect(userTexts).toContain("「第一章」");
+    expect(userTexts).toContain("只锚定你确实读到的原句");
+    expect(userTexts).toContain("当前聚焦"); // 注入走同一段「当前聚焦」
+  });
+
+  it("追问轮：同一会话不带该 context ⇒ 工具被拿掉、装配重建（同一会话文件）", async () => {
+    openAnnotationProject();
+    const env = await createAnnotationFauxEnv();
+    scripted(env, [() => fauxAssistantMessage("意见如下"), () => fauxAssistantMessage("因为……")]);
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const first = await readSseFrames(
+      await app.request(
+        "/api/v1/chat",
+        postChat({ message: "审这一章", context: { annotation_review: { chapter_id: "ch-1" } } }),
+      ),
+    );
+    const sessionId = (first.find((frame) => frame.event === "session")!.data as { session_id: string }).session_id;
+
+    const second = await readSseFrames(
+      await app.request("/api/v1/chat", postChat({ message: "为什么这段拖沓？", session_id: sessionId })),
+    );
+    expect(second.at(-1)!.event).toBe("agent_end");
+
+    expect(env.assemblies).toHaveLength(2); // 门控值变了 ⇒ 必须重建（否则工具会留在追问轮）
+    expect(env.assemblies[0]!.toolNames).toContain("submit_annotations");
+    expect(env.assemblies[1]!.annotationReview).toBeUndefined();
+    expect(env.assemblies[1]!.toolNames).not.toContain("submit_annotations");
+    // 仍然是同一个会话（追问接在同一段历史后面：第二轮带上了第一轮建出的会话文件）
+    expect(env.assemblies[0]!.sessionFile).toBeUndefined(); // 第一轮是新会话
+    expect(env.assemblies[1]!.sessionFile).toBeDefined();
+    expect(env.requests[1]!.messages.some((m) => m.role === "assistant")).toBe(true); // 第一轮回答在历史里
+  });
+
+  it("章不存在 → 404 OUTLINE_NODE_NOT_FOUND（开流前的 JSON 错误，不装配运行时）", async () => {
+    openAnnotationProject();
+    const env = await createAnnotationFauxEnv();
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    const res = await app.request(
+      "/api/v1/chat",
+      postChat({ message: "审这一章", context: { annotation_review: { chapter_id: "ch-missing" } } }),
+    );
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
+    expect(env.assemblies).toEqual([]);
+  });
+
+  it("卷 / 场 → 400 VALIDATION_ERROR（批注只能挂章）", async () => {
+    openAnnotationProject();
+    const env = await createAnnotationFauxEnv();
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+
+    for (const chapterId of ["vol-1", "sc-focus"]) {
+      const res = await app.request(
+        "/api/v1/chat",
+        postChat({ message: "审这一章", context: { annotation_review: { chapter_id: chapterId } } }),
+      );
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    }
+    expect(env.assemblies).toEqual([]);
+  });
+
+  it("与 branch_from / deduction / completion 互斥（400 VALIDATION_ERROR）", async () => {
+    openAnnotationProject();
+    const env = await createAnnotationFauxEnv();
+    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const review = { chapter_id: "ch-1" };
+
+    const cases: { body: Record<string, unknown>; note: string }[] = [
+      { body: { message: "x", session_id: "s-1", branch_from: "e-1", context: { annotation_review: review } }, note: "branch_from" },
+      { body: { message: "x", context: { annotation_review: review, deduction: { session_id: "dd-1", params: { chapter_count: 2, labels: [null, null, null] } } } }, note: "deduction" },
+      { body: { message: "x", context: { annotation_review: review, completion: { chapter_id: "ch-1", before_cursor: "" } } }, note: "completion" },
+    ];
+    for (const { body, note } of cases) {
+      const res = await app.request("/api/v1/chat", postChat(body));
+      expect(res.status, note).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code, note).toBe("VALIDATION_ERROR");
+    }
+    expect(env.assemblies).toEqual([]);
+  });
+});
+
 describe("剧情推演生成接线（context.deduction）", () => {
   /** 小说项目 + 大纲（卷一 ch-1 / ch-2）+ 一条从 ch-1 起的推演 */
   function openDeductionProject(): { project: ProjectContext; sessionId: string } {

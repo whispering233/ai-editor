@@ -27,7 +27,7 @@ import {
 } from "@whispering233/ai-editor-agent";
 import type { Db } from "@whispering233/ai-editor-db";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
-import type { DeductionToolContext } from "@whispering233/ai-editor-tools";
+import type { AnnotationReviewToolContext, DeductionToolContext } from "@whispering233/ai-editor-tools";
 import { applyActiveSettings, getModelRuntime, getSettingsManager } from "./model-runtime.js";
 import { readBookPromptOverrides } from "./prompts-config.js";
 import { createDeepSeekWebSearch } from "./web-search.js";
@@ -55,13 +55,21 @@ interface RuntimeRequest {
   purpose?: SessionPurpose;
   /** 推演每请求上下文（写库工具 `submit_deduction_round` 的全部「本轮身份」） */
   deduction?: DeductionToolContext;
+  /** 批注审稿上下文（只有带 `context.annotation_review` 的那一轮有；决定 `submit_annotations` 是否装配） */
+  annotationReview?: AnnotationReviewToolContext;
 }
 
 export type RuntimeFactory = (request: RuntimeRequest) => Promise<ProjectRuntime>;
 
 /** 缺省工厂：项目 sessions/ 目录 + 项目根 AGENTS.md 的 pi 运行时（装配细节见 agent 包 runtime/）
  * 模型目录/凭据/settings 用 server 层单例：设置端点与对话链路看到同一份配置（docs/design/config.md）。 */
-export const defaultRuntimeFactory: RuntimeFactory = async ({ target, sessionFile, purpose, deduction }) => {
+export const defaultRuntimeFactory: RuntimeFactory = async ({
+  target,
+  sessionFile,
+  purpose,
+  deduction,
+  annotationReview,
+}) => {
   // 一次性会话（推演 / 补全）**不在这里建 SessionManager**：`createProjectRuntime` 按 `purpose`
   // 把它落到对应子目录（`sessions/deduction` · `sessions/completion`，子目录名与「不递归发现」的
   // 理由见 docs/design/70-deduction.md §3.1 与 docs/design/90-inline-completion.md §3）；
@@ -78,6 +86,7 @@ export const defaultRuntimeFactory: RuntimeFactory = async ({ target, sessionFil
       webSearch: createDeepSeekWebSearch(), // 联网检索：凭据与 HTTP 都在 server（tools 只持 port）
       fetchPage: createDeepSeekFetch(), // 网页抓取：同一份 DeepSeek 凭据，只读、无缓存
       ...(deduction === undefined ? {} : { deduction }),
+      ...(annotationReview === undefined ? {} : { annotationReview }),
     },
     ...(usePurposeSessionsDir ? {} : { sessionManager: openProjectSessionManager(target.root, sessionFile) }),
     // 内核提示词覆盖：**每次装配读一次书级 `prompts.json`**（装配后到释放前恒定；改文件由 PUT 端点释放运行时触发重建）。
@@ -95,6 +104,8 @@ interface ActiveRuntime {
   sessionFile: string | undefined;
   /** 槽的键：一种会话用途一个槽（复用与淘汰都只发生在自己这一槽里） */
   purpose: SessionPurpose;
+  /** 装配时的批注门控键（章 id；`undefined` = 非审稿轮）：与本次不同就必须重建 */
+  annotationChapterId: string | undefined;
   runtime: ProjectRuntime;
 }
 
@@ -112,6 +123,12 @@ const runtimeSlots = new Map<SessionPurpose, ActiveRuntime>();
 export interface ProjectRuntimeOptions {
   purpose?: SessionPurpose;
   deduction?: DeductionToolContext;
+  /**
+   * 批注审稿上下文（`context.annotation_review` 展开后的章 id + 本章正文快照）。
+   * 它同时是**装配门控键**：值变了就必须重建运行时——工具面按它决定 `submit_annotations` 在不在
+   *（追问轮没有它 ⇒ 必须把工具从工具面里拿掉，不能靠提示词要求模型别调）。
+   */
+  annotationReview?: AnnotationReviewToolContext;
 }
 
 /**
@@ -132,7 +149,13 @@ export async function acquireProjectRuntime(
   const existing = runtimeSlots.get(purpose);
   if (existing !== undefined) {
     // 复用判据：同项目 + **同会话文件**（会话文件为空 = 一次性会话，永不复用）
-    if (existing.projectRoot === target.root && sessionFile !== undefined && existing.sessionFile === sessionFile) {
+    const sameGate = existing.annotationChapterId === options.annotationReview?.chapterId;
+    if (
+      existing.projectRoot === target.root &&
+      sessionFile !== undefined &&
+      existing.sessionFile === sessionFile &&
+      sameGate
+    ) {
       // 复用前同步一次激活模型/思考强度：设置页的变更只影响新请求，但必须对**下一个**请求生效
       // （否则 ChatPanel 已乐观显示新模型、对话仍用旧模型）
       await applyActiveSettings(existing.runtime);
@@ -148,8 +171,15 @@ export async function acquireProjectRuntime(
     ...(sessionFile === undefined ? {} : { sessionFile }),
     ...(options.purpose === undefined ? {} : { purpose: options.purpose }),
     ...(options.deduction === undefined ? {} : { deduction: options.deduction }),
+    ...(options.annotationReview === undefined ? {} : { annotationReview: options.annotationReview }),
   });
-  runtimeSlots.set(purpose, { projectRoot: target.root, sessionFile: runtime.session.sessionFile, purpose, runtime });
+  runtimeSlots.set(purpose, {
+    projectRoot: target.root,
+    sessionFile: runtime.session.sessionFile,
+    purpose,
+    annotationChapterId: options.annotationReview?.chapterId,
+    runtime,
+  });
   return runtime;
 }
 

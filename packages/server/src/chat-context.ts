@@ -19,6 +19,7 @@ import {
   readOutlineFile,
 } from "@whispering233/ai-editor-db";
 import {
+  ANNOTATION_MAX_PER_SUBMISSION,
   buildDeductionMarks,
   CHAPTER_FUNCTION_LABEL,
   CHAPTER_TENSION_LABEL,
@@ -35,9 +36,11 @@ import type {
   DeductionContext,
   DeductionEntityRef,
   DeductionParams,
+  DeductionTreeLike,
   OutlineFileTree,
   VisibleOutlineNumbering,
 } from "@whispering233/ai-editor-shared";
+import { HttpError } from "./middleware/error.js";
 import type { ProjectContext } from "./project-context.js";
 
 // ============ 聚焦上下文（本轮消息的一部分，见 docs/design/20-context.md §2） ============
@@ -67,6 +70,11 @@ export function buildFocusText(
         practice_free_piece_id?: string;
         /** 剧情推演本轮（有值 = 本轮是推演生成；段内只给事实，见 deductionRoundText） */
         deduction?: DeductionContext;
+        /**
+         * 段落批注审稿（有值 = 本轮「审这一章」；见 docs/design/95-annotations.md §3.2）。
+         * 段内只给事实：章号 / 章名 / 「只锚定你确实读到的原句」/ 单轮上限——**正文不进 prompt**。
+         */
+        annotation_review?: { chapter_id: string };
       }
     | undefined,
 ): string | undefined {
@@ -110,6 +118,10 @@ export function buildFocusText(
   if (context?.practice_free_piece_id !== undefined) {
     const free = freePracticeFocusText(project, context.practice_free_piece_id);
     if (free !== undefined) parts.push(free); // 篇不存在 / 工作区未关联作家 → 不注入该段（不影响其余项）
+  }
+  if (context?.annotation_review !== undefined) {
+    // 章不存在 / 不是章 ⇒ 抛 404 / 400（审稿目标必须真实可见，不静默省略）
+    parts.push(annotationReviewText(resolveAnnotationReviewTarget(project, context.annotation_review.chapter_id)));
   }
   if (context?.deduction !== undefined) {
     parts.push(deductionRoundText(project, context.deduction)); // 推演本轮：**恒注入**（失效也有说明段，不报错）
@@ -217,6 +229,58 @@ interface DeductionStart {
   nearby: string[];
   /** 上游链行（仅 draft 起点有；卷起点没有上游链） */
   upstream: string[];
+}
+
+/**
+ * 批注审稿的目标（`context.annotation_review`）：**唯一解析点**——章是否存在 / 可见 / 是章、
+ * 章号与章名、本章正文快照，都在这里取（routes/chat 用它建工具上下文，注入段用它出事实）。
+ * 章不存在 / 已软删 ⇒ 404；不是章 ⇒ 400（**早失败**：静默省略会让模型对着一个不存在的章写批注）。
+ */
+export interface AnnotationReviewTarget {
+  chapterId: string;
+  chapterTitle: string;
+  /** 展示编号前缀（`第一卷第一章 `；存量直挂 root 的章为空串） */
+  label: string;
+  /** 本章 `content_text`（工具校验 quote 是否真在正文里） */
+  chapterText: string;
+}
+
+export function resolveAnnotationReviewTarget(
+  project: ProjectContext,
+  chapterId: string,
+): AnnotationReviewTarget {
+  const tree = readOutlineFile(project.root);
+  const node = findOutlineNode(tree, chapterId);
+  if (node === undefined || node.deleted === true) {
+    throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `章不存在: ${chapterId}`);
+  }
+  if (node.type !== "chapter") {
+    throw new HttpError(400, "VALIDATION_ERROR", "批注只能针对章（卷 / 场不支持）");
+  }
+  const numbering = numberVisibleOutline(tree as DeductionTreeLike | null).chapters.find(
+    (chapter) => chapter.chapterId === chapterId,
+  );
+  return {
+    chapterId: node.id,
+    chapterTitle: node.title,
+    label: numbering === undefined ? "" : `${numbering.volumeLabel}${numbering.chapterLabel} `,
+    chapterText: getDocument(project.db, "chapter", chapterId)?.content_text ?? "",
+  };
+}
+
+/**
+ * 批注审稿段：**只给事实**——章号 / 章名 / 「只锚定你确实读到的原句」/ 单轮条数上限。
+ * 正文**不注入**（模型用 `get_chapter_text` 分页读，与「不做整章自动入上下文」同一条纪律）。
+ * 纯函数（入参已解析好）：请求侧只解析一次，注入与工具上下文共用同一份事实。
+ */
+export function annotationReviewText(target: AnnotationReviewTarget): string {
+  return [
+    `段落批注：${target.label}「${target.chapterTitle}」（id=${target.chapterId}）`,
+    "- 正文不在这里，用 get_chapter_text 按 offset 分页读全章（一次读不完就读多次，别凭印象写批注）。",
+    "- quote 只锚定你确实读到的原句：逐字复制，不要改写、不要拼接、不要跨段。",
+    `- 一条意见一条批注，一句话说清问题或改法；单次最多 ${ANNOTATION_MAX_PER_SUBMISSION} 条。`,
+    "- 用 submit_annotations 提交（不要只在正文里给意见）；改不改、怎么改由作者决定。",
+  ].join("\n");
 }
 
 /**
