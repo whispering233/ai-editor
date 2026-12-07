@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T06 迁移 016 结构对照
-
-- **目标**：空库与迁移路径建出的推演三表结构一致。
-- **改动范围**：`packages/db/src/migrations/016_deduction.test.ts`（新增）；不改结构。
-- **依赖**：无
-- **验收**：
-  1. 新测试对照 `tables.ts` 的三表列 / 索引与迁移路径结构，覆盖列序与「无索引」断言。
-  2. 故意在 `tables.ts` 改一列时该测试变红（手动记录）。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/db/30-db-deduction.md`、`015_document_snapshots.test.ts` 的对照形状。
-
 ### T07 Content-Disposition 单源
 
 - **目标**：五个下载端点共用一个纯函数，`'()*` 正确转义。
@@ -67,7 +56,7 @@
 
 - **目标**：批次回归、性能实测、CHANGELOG 与任务卡收口。
 - **改动范围**：`CHANGELOG.md`、`docs/design/tasks.md`（清卡）、验收中发现的小修；不改产品能力。
-- **依赖**：T06–T10
+- **依赖**：T07–T10
 - **验收**：
   1. `pnpm typecheck && pnpm lint && pnpm -r test` 通过（server 仅剩已知 WebDAV 环境红，写明条数）。
   2. 120 会话列表 < 500ms、1000 章 / 500 实体体检 < 200ms，命令与数字记录。
