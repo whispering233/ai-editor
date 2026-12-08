@@ -182,6 +182,8 @@ export function ChapterEditor({
   const [historyOpen, setHistoryOpen] = useState(false);
   /** 批注抽屉：打开时同样把右栏临时收起（抽屉内部处理） */
   const [annotationOpen, setAnnotationOpen] = useState(false);
+  /** 查找条开合（编辑器上报）：`Esc` 三态链的第一档——条开着时只关条、不退专注 */
+  const [findOpen, setFindOpen] = useState(false);
   /** 本轮「审这一章」是否由本页发起（判定 details 帧归属 + 按钮 loading；流结束即复位） */
   const [reviewRequested, setReviewRequested] = useState(false);
   /** 抽屉里选中的批注（点正文高亮或点行都会置位；关抽屉即清空） */
@@ -482,19 +484,27 @@ export function ChapterEditor({
   //（不先 flush：会双发），在途保存由 saveNow 串行化；返回 Promise 让快捷键等本次保存落定。
   useSaveShortcut(() => saveNow(), content !== null);
 
-  // Esc 退出专注（DESIGN.md §Components「专注模式入口」：退出 = 同一按钮或 Esc；不新增全局快捷键）。
+  // Esc 优先级链（三态，契约 = DESIGN.md `inline-suggestion`「Esc 优先级」与
+  // 97-find-replace §2）：**查找条 > 灰字 > 专注**——前两档只消费本次 Esc，不退专注。
   // - **捕获阶段**监听：开层守卫必须先于浮层自己的关闭动作看到 DOM——antd/ariakit 的 Esc 在冒泡阶段，
   //   而 React 离散事件会同步刷 DOM ⇒ 等冒泡到 window 时下拉已经关了，守卫就形同虚设。
   // - 有可见浮层在场 ⇒ 这次 Esc 归它（否则「关写作设置下拉」会顺手把专注模式也退掉）。
   useEffect(() => {
-    if (!focusMode) return;
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== "Escape" || hasVisibleOverlay()) return;
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key !== "Escape") return;
+      // 第一档：查找条开着 → 只消费本次 Esc（关条由编辑器自己的监听器做），不退专注
+      if (findOpen) {
+        event.preventDefault();
+        return;
+      }
+      if (!focusMode) return;
+      // 第二档：有灰字时 Esc 只忽略灰字（判据与编辑器插件共用同一个纯函数，见 inline-suggestion）
+      if (hasVisibleOverlay()) return;
       setFocusMode(false);
-    };
+    }
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [focusMode, setFocusMode]);
+  }, [findOpen, focusMode, setFocusMode]);
 
   /** 编辑器内容变化：记录最新内容 + 排入自动保存 + 状态置 `pending`（输入即「编辑中…」，不谎报已保存） */
   function handleChange(text: string): void {
@@ -1036,6 +1046,7 @@ export function ChapterEditor({
               lastAutoPosRef.current = editorApi?.inlineSuggestion.beforeCursor().length ?? 0;
             }}
             onReady={setEditorApi}
+            onFindOpenChange={setFindOpen}
             /* 字数 · 保存态（含保存时刻）：专注模式下页头已隐藏 ⇒ 改由工具条右端承载同一份 statusText
                （非专注时仍在页头，不同时显示；时间字符串不在工具条另算） */
             status={focusMode ? statusText : undefined}

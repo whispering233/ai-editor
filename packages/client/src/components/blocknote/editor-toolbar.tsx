@@ -31,6 +31,7 @@ import {
   QuestionCircleOutlined,
   RedoOutlined,
   SaveOutlined,
+  SearchOutlined,
   UndoOutlined,
 } from "@ant-design/icons";
 import {
@@ -46,6 +47,8 @@ import {
 } from "@blocknote/react";
 import type { WritingPrefs } from "../../hooks/use-writing-prefs";
 import { CommandHelpDialog } from "./command-help";
+import { FindBar } from "./find-bar";
+import type { FindReplaceHandle } from "./find-replace";
 import { WritingSettings } from "./writing-settings";
 
 interface EditorToolbarProps {
@@ -60,6 +63,21 @@ interface EditorToolbarProps {
   focus?: ToolbarFocus;
   /** 手动保存（章正文页 / 参考资料详情页编辑态各自注入；不传 = 工具条不渲染保存按钮） */
   save?: ToolbarSave;
+  /** 查找条（可编辑态注入；只读预览不传 = 无查找入口） */
+  find?: ToolbarFind;
+}
+
+/** 查找条（开合状态在 `DocumentEditor`：`Mod+F` 由它监听，条只负责显示与输入） */
+export interface ToolbarFind {
+  handle: FindReplaceHandle;
+  /** 条是否展开（第二行） */
+  open: boolean;
+  /** 每次 +1 = 请求聚焦输入框（首次打开 / 再按 `Mod+F`） */
+  focusSeq: number;
+  /** 打开时带入的选区文本（空串 = 不带入） */
+  initialQuery: string;
+  onOpen: () => void;
+  onClose: () => void;
 }
 
 /** 专注模式开关（页面注入给工具条的那一份状态） */
@@ -78,7 +96,7 @@ export interface ToolbarSave {
   saving: boolean;
 }
 
-export function EditorToolbar({ prefs, setPref, status, focus, save }: EditorToolbarProps) {
+export function EditorToolbar({ prefs, setPref, status, focus, save, find }: EditorToolbarProps) {
   const editor = useBlockNoteEditor();
   const components = useComponentsContext();
   // 命令帮助弹窗的开合（本组件私有：弹窗受控，状态不往上传）
@@ -118,6 +136,15 @@ export function EditorToolbar({ prefs, setPref, status, focus, save }: EditorToo
         icon={<RedoOutlined />}
         onClick={() => editor.redo()}
       />
+      {/* 查找（可编辑态才注入）：展开工具条下方的第二行；完整交互见 find-bar.tsx */}
+      {find !== undefined && (
+        <FormattingToolbar.Button
+          label="查找"
+          mainTooltip="查找"
+          icon={<SearchOutlined />}
+          onClick={find.onOpen}
+        />
+      )}
       {/* 手动保存（章正文页 / 参考资料详情页编辑态注入，卡 14.1）：与撤销/重做同一套库按钮构件 */}
       {save !== undefined && (
         <FormattingToolbar.Button
@@ -151,6 +178,15 @@ export function EditorToolbar({ prefs, setPref, status, focus, save }: EditorToo
       )}
       {/* 状态区（右端最右）：字数 · 保存态——与页头说明行同一份文案，两处不同时显示 */}
       {status !== undefined && <div className="ml-2">{status}</div>}
+      {/* 查找条：`basis-full` 把它折到工具条第二行（同一 sticky 容器内，不另起悬浮条） */}
+      {find !== undefined && find.open && (
+        <FindBar
+          handle={find.handle}
+          focusSeq={find.focusSeq}
+          initialQuery={find.initialQuery}
+          onClose={find.onClose}
+        />
+      )}
     </FormattingToolbar.Root>
   );
 }

@@ -208,6 +208,18 @@
   white-space: pre-wrap;
 }
 
+/* 查找命中（`find-replace.ts` 的 `Decoration.inline`）：第四层临时装饰，压在其他三层之上。
+   其余命中 = 警示色淡底；当前命中 = 同色更深 + 1px 描边。**不新增色值**（色相取自 antd warning，
+   与批注的主色淡底不撞）；不吃点击 / 悬停（不挂事件，点击仍归批注、悬浮仍归实体）。 */
+.find-match {
+  background-color: color-mix(in srgb, var(--ant-color-warning) 16%, transparent);
+  border-radius: 2px;
+}
+.find-match-current {
+  background-color: color-mix(in srgb, var(--ant-color-warning) 32%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ant-color-warning) 60%, transparent);
+}
+
 /* 批注高亮（`annotation-marks.ts` 的 Decoration.inline）：淡底 + 虚线，不落文档、不计字数。
    色值全部走 token（`blocknote.css` 是 `--bn-*` 映射的唯一入口）；点中高亮 = 打开抽屉并定位 */
 .annotation-mark {

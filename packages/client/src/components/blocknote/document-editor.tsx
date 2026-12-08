@@ -19,7 +19,7 @@
 //   本组件**不持有**专注状态（源头 = ui store，外壳与页头各自订阅）。
 // - 卡 14.1：`save`（手动保存）同样原样透传；不传 = 工具条不渲染该按钮
 //   （章正文页与参考资料详情页（编辑态）各自注入，草稿态不注入）。
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PartialBlock } from "@blocknote/core";
 import { zh } from "@blocknote/core/locales";
 import { useCreateBlockNote } from "@blocknote/react";
@@ -28,11 +28,13 @@ import { blocksToPlainMd, isBlockArray } from "@whispering233/ai-editor-shared";
 import { useThemeMode } from "../../hooks/use-theme-mode";
 import { toWritingCssVars, useWritingPrefs } from "../../hooks/use-writing-prefs";
 import { EditorToolbar, type ToolbarFocus, type ToolbarSave } from "./editor-toolbar";
+import { createFindReplaceExtension } from "./find-replace";
 import { createGhostTextExtension, type GhostTextHandle } from "./inline-suggestion";
 import { createAnnotationMarksExtension, type AnnotationMarksHandle } from "./annotation-marks";
 import { createEntityMarksExtension, type EntityHoverPayload, type EntityMarksHandle } from "./entity-marks";
 import type { AnchorTarget } from "../../lib/annotation-anchor";
 import type { EntityMarkTarget } from "../../lib/entity-highlight";
+import { clampQuery, isFindShortcut } from "../../lib/find-replace";
 import "@blocknote/ariakit/style.css";
 import "./blocknote.css";
 
@@ -106,6 +108,8 @@ export interface DocumentEditorProps {
   entities?: readonly EntityMarkTarget[];
   /** 悬停实体名（离开 = null）；卡片由页面渲染 */
   onEntityHover?: (hover: EntityHoverPayload | null) => void;
+  /** 查找条开合上报（页面只用它做 `Esc` 三态链的判据，见 97-find-replace §2） */
+  onFindOpenChange?: (open: boolean) => void;
 }
 
 /** 块数组 → 纯文本长度（码字增量的唯一口径，与保存/导出共用 shared 投影） */
@@ -127,6 +131,7 @@ export function DocumentEditor({
   onAnnotationClick,
   entities,
   onEntityHover,
+  onFindOpenChange,
 }: DocumentEditorProps) {
   const theme = useThemeMode();
   const { prefs, setPref } = useWritingPrefs();
@@ -138,10 +143,16 @@ export function DocumentEditor({
   const annotationMarks = useMemo(() => createAnnotationMarksExtension(), []);
   // 实体高亮：同一实例一个句柄（与批注层并存，互不抢点击）
   const entityMarks = useMemo(() => createEntityMarksExtension(), []);
+  // 查找 / 替换：同一实例一个句柄（不落文档；关条即清装饰）
+  const find = useMemo(() => createFindReplaceExtension(), []);
+  // 查找条开合（本组件持有：`Mod+F` 只在这里监听，工具条只负责显示）
+  const [findOpen, setFindOpen] = useState(false);
+  const [findFocusSeq, setFindFocusSeq] = useState(0);
+  const [findSeed, setFindSeed] = useState("");
   const editor = useCreateBlockNote({
     initialContent: parseBlockContent(initialContent),
     dictionary: zh,
-    extensions: [ghost.extension, annotationMarks.extension, entityMarks.extension],
+    extensions: [ghost.extension, annotationMarks.extension, entityMarks.extension, find.extension],
   });
 
   // 码字增量基线（仅传 onTextDelta 时维护）：挂载时从初始内容取，之后每次 onChange 前移
@@ -194,6 +205,68 @@ export function DocumentEditor({
     return entityMarks.handle.onHover(onEntityHover);
   }, [entityMarks, onEntityHover]);
 
+  // 查找条开关上报（页面用它做 Esc 三态链的第一档）
+  useEffect(() => {
+    onFindOpenChange?.(findOpen);
+  }, [findOpen, onFindOpenChange]);
+  useEffect(() => () => onFindOpenChange?.(false), [onFindOpenChange]);
+
+  /** 打开时的带入文本：编辑器有选区、单块内、不超上限（跨块不取——匹配粒度就是块内） */
+  function selectionSeed(): string {
+    const { from, to } = editor.prosemirrorView.state.selection;
+    if (from === to) return "";
+    const text = editor.prosemirrorView.state.doc.textBetween(from, to, "\n");
+    return text.includes("\n") ? "" : clampQuery(text);
+  }
+
+  const openFind = useCallback(() => {
+    setFindSeed(selectionSeed());
+    setFindOpen(true);
+    setFindFocusSeq((seq) => seq + 1);
+  }, [editor]);
+
+  const closeFind = useCallback(() => {
+    setFindOpen(false);
+    editor.prosemirrorView.focus(); // 焦点还给正文（不退专注，那条由页面判）
+  }, [editor]);
+
+  // `Mod+F`：**只在编辑器内接管**（判据单源 = lib/find-replace 的 isFindShortcut；
+  // 其余位置放行浏览器原生查找——调试页 text-block 靠它）。IME 组合期间不抢键。
+  useEffect(() => {
+    if (readOnly) return;
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.isComposing) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!isFindShortcut({
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        shiftKey: event.shiftKey,
+        target,
+      })) {
+        return;
+      }
+      event.preventDefault();
+      openFind();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [readOnly, openFind]);
+
+  // 查找条开着时的 `Esc`：关条 + 焦点还正文。捕获阶段注册，且页面侧只**消费**不处理
+  //（ChapterEditor 看到 `findOpen` 就 preventDefault 后退出，不退专注）⇒ 两边谁先跑都不会错。
+  useEffect(() => {
+    if (!findOpen) return;
+    function onKeyDown(event: KeyboardEvent): void {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      closeFind();
+    }
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [findOpen, closeFind]);
+
   return (
     <BlockNoteView
       editor={editor}
@@ -215,7 +288,21 @@ export function DocumentEditor({
       }}
     >
       {!readOnly && (
-        <EditorToolbar prefs={prefs} setPref={setPref} status={status} focus={focus} save={save} />
+        <EditorToolbar
+          prefs={prefs}
+          setPref={setPref}
+          status={status}
+          focus={focus}
+          save={save}
+          find={{
+            handle: find.handle,
+            open: findOpen,
+            focusSeq: findFocusSeq,
+            initialQuery: findSeed,
+            onOpen: openFind,
+            onClose: closeFind,
+          }}
+        />
       )}
     </BlockNoteView>
   );

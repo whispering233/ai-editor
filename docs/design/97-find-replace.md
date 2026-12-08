@@ -67,7 +67,7 @@
 | 装饰层 + 替换命令 + 句柄 | `components/blocknote/find-replace.ts`（同三处既有装饰扩展：`createExtension({ prosemirrorPlugins })` + 句柄） |
 | 查找条 UI | `components/blocknote/find-bar.tsx` |
 | 第二行挂载 | `components/blocknote/editor-toolbar.tsx` |
-| 能力出口 | `document-editor.tsx` 的 `DocumentEditorApi` 增查找句柄（页面只用它做 `Esc` 判据） |
+| 开关态上报 | `document-editor.tsx` 的 `onFindOpenChange`（页面只用它做 `Esc` 三态链判据；**不扩** `DocumentEditorApi`——没有第二个消费者） |
 | 强制压快照 | `server/src/routes/manuscript.ts` 的 `saveChapterContent`（已有 `forceSnapshot`，只把 PUT 字段透出来） |
 
 **命名注意**：客户端 `saveContent(text, { force })` 的 `force` = **略过 `base_updated_at` 冲突检查**（覆盖保存）；本特性的 `force_snapshot` = **为被覆盖内容强压快照**。两者同名不同义，接线时不得互相兼用。
