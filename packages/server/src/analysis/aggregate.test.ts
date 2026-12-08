@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 import { analyzeChapterTexts, topicChapterGate } from "./aggregate.js";
-import { buildEntityDictionary } from "./dictionary.js";
+import { buildEntityDictionary } from "@whispering233/ai-editor-shared";
 
 describe("topicChapterGate（短书保护）", () => {
   it("min(章数, max(最小章数, 比例 × 章数))", () => {

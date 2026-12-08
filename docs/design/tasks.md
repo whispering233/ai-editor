@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T01 实体词典与匹配下沉 shared
-- **目标**：`buildEntityDictionary` / `findEntityMatches` / `compareCodeUnit` 单源到 shared；server 的分析、人物提及、行内补全行为不变（既有测试全绿）。
-- **改动范围**：`packages/shared/src/utils/entity-dictionary.ts`（新，含 `findEntityMatches`）、`packages/shared/src/utils/compare.ts`（新）、`packages/shared/src/utils/index.ts`、`packages/shared/src/constants/entity.ts`（`DICTIONARY_ENTITY_TYPES`）、`packages/server/src/analysis/dictionary.ts` / `order.ts`（删除或改 re-export）、`packages/server/src/analysis/{aggregate,tokenize}.ts`、`packages/server/src/{mentions,inline-completion}.ts`、`packages/server/src/routes/analysis.ts`、上述模块的测试。不改 client / UI / DB。
-- **依赖**：无。
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck` 绿；shared 新增测试覆盖最长优先、ASCII 边界、alias、空词典、`findEntityMatches` 连续两次结果相等且 `matcher.lastIndex === 0`。
-  2. `pnpm --filter @whispering233/ai-editor-shared test` 与 `pnpm --filter @whispering233/ai-editor-server exec vitest run src/mentions.test.ts src/analysis/tokenize.test.ts src/analysis/aggregate.test.ts` 全绿（既有行为锁）。
-  3. 变异探针：把 ASCII 边界判定改坏、把 `findEntityMatches` 改用 `exec` 循环，至少各红一次；恢复后绿。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/96-entity-highlight.md` §3、`docs/design/80-text-analysis.md` §3.2。
-
 ### T02 全量实体名录端点
 - **目标**：`GET /api/v1/entity/directory` 返回未软删三类全量条目（无 200 上限），含 alias 与摘要（地点摘要补 `description`）；`/directory` 先于 `/:type` 注册。
 - **改动范围**：`packages/db/src/queries/entity.ts` + 测试；`packages/shared/src/types/api.ts` / `types/entity.ts`（`EntityDirectoryItem` 与 schema 组合）；`packages/server/src/routes/entity.ts` + `entity.test.ts`；`packages/client/src/lib/api.ts`（`getEntityDirectory` + 类型）；`docs/api/30-api-entity.md` / `00-api-index.md` 仅在契约有偏差时同步。不改 UI。

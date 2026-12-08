@@ -11,7 +11,7 @@
 // **不做字符级替换**：从 token 里剔「了 / 的 / 着」会毁掉「了解 / 目的 / 着火 / 过道 / 地牢 / 得手」，
 // 判据只允许落在整词上（保留词白名单 L2.4 是这条纪律的兜底）。
 
-import type { EntityDictionary } from "./dictionary.js";
+import type { EntityDictionary } from "@whispering233/ai-editor-shared";
 import { isKeepWord, isStopword } from "./stopwords.js";
 
 /** 词条类型：命中本书实体词典 = `entity`，其余 = `plain` */

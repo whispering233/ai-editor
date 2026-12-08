@@ -8,18 +8,13 @@
 // 每次请求现算：不落库、不缓存、不建派生列（实测 157 万字 / 1000 章 ≈ 264ms）。
 import { Hono } from "hono";
 import { listDocumentTexts, listEntityNames, readOutlineFile } from "@whispering233/ai-editor-db";
-import { orderVisibleChapters } from "@whispering233/ai-editor-shared";
-import type { EntityType } from "@whispering233/ai-editor-shared";
+import { buildEntityDictionary, DICTIONARY_ENTITY_TYPES, orderVisibleChapters } from "@whispering233/ai-editor-shared";
 import { textAnalysisReqSchema, textAnalysisResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { analyzeChapterTexts } from "../analysis/aggregate.js";
-import { buildEntityDictionary } from "../analysis/dictionary.js";
 import { resolveAnalysisOptions } from "../analysis/options.js";
 import { parseJsonBody } from "../json-body.js";
 import { okParsed } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
-
-/** 词典来源的实体类型：hook / event / timepoint / reference 不进词典（事件名是整句、时间点是日期） */
-const DICTIONARY_ENTITY_TYPES: readonly EntityType[] = ["character", "setting", "location"];
 
 /** 小说分析路由（挂载于 /api/v1/analysis，index.ts） */
 export const analysisRoutes = new Hono();

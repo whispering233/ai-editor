@@ -13,21 +13,19 @@ import {
   readOutlineFile,
 } from "@whispering233/ai-editor-db";
 import {
+  buildEntityDictionary,
+  DICTIONARY_ENTITY_TYPES,
   INLINE_SUGGESTION_MAX_ENTITIES,
   INLINE_SUGGESTION_PREV_TAIL_CHARS,
   isCompletionOverflow,
   orderVisibleChapters,
   truncate,
-  type EntityType,
 } from "@whispering233/ai-editor-shared";
-import { buildEntityDictionary } from "./analysis/dictionary.js";
 import { tokenizeText } from "./analysis/tokenize.js";
 import { HttpError } from "./middleware/error.js";
 import type { ProjectContext } from "./project-context.js";
 
 /** 入词典的实体类型：与分析内核同一口径（人物 / 设定 / 地点） */
-const DICTIONARY_ENTITY_TYPES: readonly EntityType[] = ["character", "setting", "location"];
-
 /** 注入段里「只出现过的名字」这一节的上限提示（数值单源在 shared，此处只做展示） */
 function entityLine(names: readonly string[]): string | undefined {
   if (names.length === 0) return undefined;

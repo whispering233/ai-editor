@@ -9,6 +9,12 @@ export const ENTITY_TYPES = ["character", "setting", "location", "hook", "event"
 /** 实体类型（单数，从常量派生；与 types/entity.ts 的 EntityType 一致，测试断言保证） */
 export type EntityTypeValue = (typeof ENTITY_TYPES)[number];
 
+/** 实体词典三类（人物 / 设定 / 地点）——小说分析、行内补全、内联实体高亮共用（单源） */
+export const DICTIONARY_ENTITY_TYPES = ["character", "setting", "location"] as const;
+
+/** 实体词典类型（从常量派生；`EntityType` 的子集） */
+export type DictionaryEntityType = (typeof DICTIONARY_ENTITY_TYPES)[number];
+
 /** 实体类型 → 中文标签（names/resolve 与前端徽标共用；口径对齐 client 主流页面——character 用「人物」） */
 export const ENTITY_TYPE_LABELS: Record<EntityTypeValue, string> = {
   character: "人物",

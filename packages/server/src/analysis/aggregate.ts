@@ -6,11 +6,14 @@
 //
 // 纯函数模块：入参是「已与未软删章取交的正文列表」与词典，不碰数据库、不碰 HTTP。
 
-import { ANALYSIS_DEFAULTS, type AnalysisKeywordLimits } from "@whispering233/ai-editor-shared";
+import {
+  ANALYSIS_DEFAULTS,
+  compareCodeUnit,
+  type AnalysisKeywordLimits,
+  type EntityDictionary,
+} from "@whispering233/ai-editor-shared";
 import { ANALYSIS_KEYWORD_LIMIT, ANALYSIS_TABLE_WORDS } from "./constants.js";
-import type { EntityDictionary } from "./dictionary.js";
 import { DEFAULT_ANALYSIS_OPTIONS, type AnalysisOptions } from "./options.js";
-import { compareCodeUnit } from "./order.js";
 import { tokenizeText, type AnalysisWordKind } from "./tokenize.js";
 
 /** 词频条目（响应 `words` 的元素） */

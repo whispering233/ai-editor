@@ -4,7 +4,7 @@
 // —— ICU 词典随运行时升级会静默改切片，锚在切片上的测试会假红 / 假绿。
 
 import { describe, expect, it } from "vitest";
-import { buildEntityDictionary } from "./dictionary.js";
+import { buildEntityDictionary } from "@whispering233/ai-editor-shared";
 import { KEEP_WORDS_SET } from "./stopwords.js";
 import { isDroppedPlainWord, tokenizeText } from "./tokenize.js";
 

@@ -5,7 +5,7 @@ import {
   type MentionChapterInput,
   type MentionTarget,
 } from "./mentions.js";
-import type { EntityNameEntry } from "./analysis/dictionary.js";
+import type { EntityNameEntry } from "@whispering233/ai-editor-shared";
 
 const chapter = (id: string, text: string, number = 1): MentionChapterInput => ({
   chapterId: id,
