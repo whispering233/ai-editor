@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T01 主题存储的失败面守卫
-- **目标**：localStorage 被禁（企业策略 / 隐私模式）时，主题读不抛错（回落系统偏好）、写不抛错（静默，DOM 与 state 仍切换）；FOUC 首帧与挂载后同口径。
-- **改动范围**：`packages/client/src/lib/theme.ts`、`packages/client/src/hooks/use-theme.ts`、`packages/client/index.html`、`packages/client/src/lib/theme.test.ts`。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿；`theme.test.ts` 新增用例覆盖：读正常 / `getItem` 抛 / `window` 缺失 / 写正常 / `setItem` 抛（写法照既有 `vi.stubGlobal` 口径）。
-  2. `theme.test.ts` 新增源码顺序断言：`index.html` 内联脚本的 `prefersDark` 赋值在 `try {` 之前（存储失败时仍跟随系统）。
-  3. 变异探针（临时副本）：去掉 `readStoredTheme` 的 `try` 后对应用例变红。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/ui/DESIGN.md` 主题段（FOUC 脚本与 `use-theme` 同口径）。
-
 ### T02 桌面桥契约守卫
 - **目标**：`AboutInfo` / `ZoomState` / `ZoomIntent` 三处形状、`desktop:*` 通道名或 `DesktopBridge` 方法名任一处漂移时测试红，把「只有打包态才炸」的缺陷前移到单测。
 - **改动范围**：新增 `packages/desktop/src/bridge-contract.test.ts`；不改主进程 / preload / client 的生产代码。
