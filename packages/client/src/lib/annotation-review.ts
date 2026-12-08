@@ -6,7 +6,12 @@
 // `context.annotation_review`，再聚焦右栏输入框——**不新增端点、不新增通道**；
 // 落库由 AI 的 `submit_annotations` 完成，客户端收到 `tool_execution_end` 的 `details` 即刷新列表。
 
-import type { AnnotationStatus } from "@whispering233/ai-editor-shared";
+import {
+  ANNOTATION_TOOL_KINDS,
+  type AnnotationKind,
+  type AnnotationStatus,
+  type AnnotationToolKind,
+} from "@whispering233/ai-editor-shared";
 
 /** 触发「审这一章」的**用户可见**消息文案（透明可回溯，不引入隐藏语义） */
 export const ANNOTATION_REVIEW_MESSAGE = "请审这一章的正文，把意见写成批注";
@@ -19,6 +24,21 @@ export const ANNOTATION_EMPTY_TEXT = "这一章还没有批注。点「审这一
 
 /** orphan 分组标题（位置已失效但**保留**：意见本身可能仍有价值，见设计 §4.3） */
 export const ANNOTATION_ORPHAN_LABEL = "位置已失效";
+
+/** 类型筛选的「全部」档（不是具体 kind） */
+export const ANNOTATION_KIND_ALL = "all" as const;
+
+/** 抽屉类型筛选值：全部 + 4 类（`general` 只在「全部」里出现） */
+export type AnnotationKindFilter = AnnotationToolKind | typeof ANNOTATION_KIND_ALL;
+
+/** 筛选行的「全部」文案 */
+export const ANNOTATION_KIND_ALL_LABEL = "全部";
+
+/** 筛选行的档位顺序（全部 → 4 类；`general` 不做独立档） */
+export const ANNOTATION_KIND_FILTERS: readonly AnnotationKindFilter[] = [ANNOTATION_KIND_ALL, ...ANNOTATION_TOOL_KINDS];
+
+/** 筛选后 0 条的专用文案（不能复用「这一章还没有批注」） */
+export const ANNOTATION_KIND_EMPTY_TEXT = "这一类型还没有批注。";
 
 /** 状态 → 中文标签（三态；不做第四态） */
 export const ANNOTATION_STATUS_LABELS: Record<AnnotationStatus, string> = {
@@ -78,6 +98,8 @@ export interface AnnotationRow {
   quote: string;
   body: string;
   status: AnnotationStatus;
+  /** 意见类型（`general` = 未分类 / 旧数据） */
+  kind: AnnotationKind;
   /** true = 当前正文里找不到这段引文（渲染在末尾分组、正文不画高亮） */
   orphan: boolean;
 }
@@ -88,7 +110,7 @@ export interface AnnotationRow {
  * 混在中间会让「点行定位」出现空跳。
  */
 export function annotationRows(
-  items: readonly { id: string; quote: string; body: string; status: AnnotationStatus }[],
+  items: readonly { id: string; quote: string; body: string; status: AnnotationStatus; kind: AnnotationKind }[],
   orphanIds: readonly string[],
 ): AnnotationRow[] {
   const orphans = new Set(orphanIds);
@@ -100,9 +122,38 @@ export function annotationRows(
       quote: item.quote,
       body: item.body,
       status: item.status,
+      kind: item.kind,
       orphan: orphans.has(item.id),
     };
     (row.orphan ? lost : hits).push(row);
   }
   return [...hits, ...lost];
+}
+
+/** 按类型筛选（客户端本地；`general` 只在「全部」里出现） */
+export function filterAnnotationRows(
+  rows: readonly AnnotationRow[],
+  filter: AnnotationKindFilter,
+): AnnotationRow[] {
+  return filter === ANNOTATION_KIND_ALL ? [...rows] : rows.filter((row) => row.kind === filter);
+}
+
+/** 各筛选档的条数（= 该类型全部状态的行数；`全部` = 总行数） */
+export function countAnnotationRows(rows: readonly AnnotationRow[]): Record<AnnotationKindFilter, number> {
+  const counts = Object.fromEntries(
+    ANNOTATION_KIND_FILTERS.map((filter) => [filter, 0]),
+  ) as Record<AnnotationKindFilter, number>;
+  counts[ANNOTATION_KIND_ALL] = rows.length;
+  for (const row of rows) {
+    if (row.kind !== "general") counts[row.kind] += 1;
+  }
+  return counts;
+}
+
+/** 选中行不在当前筛选内 ⇒ 抽屉应回到「全部」（否则「点高亮 = 选中该行」静默失效） */
+export function shouldResetAnnotationKindFilter(
+  filter: AnnotationKindFilter,
+  selectedKind: AnnotationKind | null,
+): boolean {
+  return filter !== ANNOTATION_KIND_ALL && selectedKind !== null && selectedKind !== filter;
 }

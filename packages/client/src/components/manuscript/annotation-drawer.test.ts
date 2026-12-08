@@ -8,11 +8,15 @@ import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { ANNOTATION_KIND_LABELS } from "@whispering233/ai-editor-shared";
 import type { AnnotationRow } from "../../lib/annotation-review";
 import {
   ANNOTATION_EMPTY_TEXT,
+  ANNOTATION_KIND_EMPTY_TEXT,
   ANNOTATION_ORPHAN_LABEL,
   ANNOTATION_STATUS_LABELS,
+  countAnnotationRows,
+  type AnnotationKindFilter,
 } from "../../lib/annotation-review";
 import { AnnotationList } from "./annotation-drawer";
 
@@ -29,19 +33,27 @@ function row(overrides: Partial<AnnotationRow> = {}): AnnotationRow {
     quote: "他推开门",
     body: "开门这个动作与上一段重复",
     status: "open",
+    kind: "general",
     orphan: false,
     ...overrides,
   };
 }
 
-function renderList(rows: AnnotationRow[]): string {
+function renderList(
+  rows: AnnotationRow[],
+  filter: AnnotationKindFilter = "all",
+  selectedId: string | null = null,
+): string {
   return renderToString(
     createElement(AnnotationList, {
       rows,
+      filter,
+      counts: countAnnotationRows(rows),
+      onFilterChange: () => {},
       onSelect: () => {},
       onStatusChange: () => {},
       busyId: null,
-      selectedId: null,
+      selectedId,
     }),
   );
 }
@@ -56,15 +68,7 @@ describe("空批注 → 抽屉空态（不隐藏「审这一章」）", () => {
 
 describe("选中态（点正文高亮 = 选中该行）", () => {
   it("传了 selectedId 的那一行带 aria-current，其它行不带", () => {
-    const html = renderToString(
-      createElement(AnnotationList, {
-        rows: [row({ id: "ann-1" }), row({ id: "ann-2" })],
-        onSelect: () => {},
-        onStatusChange: () => {},
-        busyId: null,
-        selectedId: "ann-2",
-      }),
-    );
+    const html = renderList([row({ id: "ann-1" }), row({ id: "ann-2" })], "all", "ann-2");
     expect(html.match(/aria-current="true"/g) ?? []).toHaveLength(1);
     expect(html).toContain("bg-accent");
   });
@@ -90,7 +94,44 @@ describe("orphan 分组（失效不删除）", () => {
   });
 });
 
+describe("类型 chip 与筛选行", () => {
+  it("行内显示中文类型文案（general = 未分类）", () => {
+    const html = renderList([row({ kind: "dialogue" }), row({ id: "ann-2", kind: "general" })]);
+    expect(html).toContain(ANNOTATION_KIND_LABELS.dialogue);
+    expect(html).toContain(ANNOTATION_KIND_LABELS.general);
+  });
+
+  it("筛选行 = 全部 + 4 类，各带条数（general 不占类型档）", () => {
+    const html = renderList([
+      row({ kind: "structure" }),
+      row({ id: "ann-2", kind: "dialogue" }),
+      row({ id: "ann-3", kind: "general" }),
+    ]);
+    const text = html.replace(/<!-- -->/g, "");
+    expect(text).toContain("全部 · 3");
+    expect(text).toContain("结构与节奏 · 1");
+    expect(text).toContain("对话 · 1");
+    expect(html).not.toContain("未分类 ·");
+  });
+
+  it("筛选后 0 条用专用文案（不是「这一章还没有批注」）", () => {
+    const html = renderList([], "dialogue");
+    expect(html).toContain(ANNOTATION_KIND_EMPTY_TEXT);
+    expect(html).not.toContain(ANNOTATION_EMPTY_TEXT);
+  });
+});
+
 describe("接线（源码断言）", () => {
+  it("选中行被筛选挡住时回到全部（不静默丢选中）", () => {
+    expect(drawerSource).toContain("shouldResetAnnotationKindFilter");
+    expect(drawerSource).toContain("setFilter(ANNOTATION_KIND_ALL)");
+  });
+
+  it("列表吃的是筛选后的行（不是全量），计数用全量", () => {
+    expect(drawerSource).toContain("rows={filteredRows}");
+    expect(drawerSource).toContain("counts={counts}");
+  });
+
   it("抽屉打开时把右栏临时收起，卸载即还原（不动栏位偏好）", () => {
     expect(drawerSource).toContain("setChatPanelSuppressed(true)");
     expect(drawerSource).toContain("setChatPanelSuppressed(false)");

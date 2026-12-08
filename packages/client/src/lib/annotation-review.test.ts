@@ -5,10 +5,14 @@
 // - 帧归属（别的章的落库行不得刷本页）
 // - 全部被跳过（details.created 为空）时只有本页正在审才刷
 import { describe, expect, it } from "vitest";
+import type { AnnotationKind } from "@whispering233/ai-editor-shared";
 import {
   annotationDetailsChapterId,
   annotationRows,
+  countAnnotationRows,
+  filterAnnotationRows,
   shouldRefreshAnnotations,
+  shouldResetAnnotationKindFilter,
 } from "./annotation-review";
 
 const base = {
@@ -61,14 +65,15 @@ describe("annotationDetailsChapterId", () => {
   });
 });
 
-describe("annotationRows", () => {
-  const item = (id: string, status: "open" | "resolved" | "dismissed" = "open") => ({
-    id,
-    quote: `quote-${id}`,
-    body: `body-${id}`,
-    status,
-  });
+const item = (id: string, status: "open" | "resolved" | "dismissed" = "open", kind: AnnotationKind = "general") => ({
+  id,
+  quote: `quote-${id}`,
+  body: `body-${id}`,
+  status,
+  kind,
+});
 
+describe("annotationRows", () => {
   it("orphan 一律沉底（保持各自相对顺序）", () => {
     const rows = annotationRows([item("a"), item("b"), item("c")], ["c"]);
     expect(rows.map((row) => row.id)).toEqual(["a", "b", "c"]);
@@ -78,5 +83,47 @@ describe("annotationRows", () => {
   it("没有 orphan 时顺序完全按服务端（open 优先已由后端排好）", () => {
     const rows = annotationRows([item("a"), item("b", "resolved")], []);
     expect(rows.map((row) => row.id)).toEqual(["a", "b"]);
+  });
+
+  it("kind 原样带进行（chip 与筛选都消费它）", () => {
+    const rows = annotationRows([item("a", "open", "dialogue")], []);
+    expect(rows.map((row) => row.kind)).toEqual(["dialogue"]);
+  });
+});
+
+describe("类型筛选与计数", () => {
+  const rows = annotationRows(
+    [
+      item("a", "open", "structure"),
+      item("b", "open", "dialogue"),
+      item("c", "open", "general"),
+      item("d", "resolved", "dialogue"),
+    ],
+    [],
+  );
+
+  it("filter：all 全量；单类只留该类；general 只在 all 里出现", () => {
+    expect(filterAnnotationRows(rows, "all").map((row) => row.id)).toEqual(["a", "b", "c", "d"]);
+    expect(filterAnnotationRows(rows, "dialogue").map((row) => row.id)).toEqual(["b", "d"]);
+    expect(filterAnnotationRows(rows, "structure").map((row) => row.id)).toEqual(["a"]);
+    expect(filterAnnotationRows(rows, "prose")).toEqual([]);
+  });
+
+  it("counts：全部 = 总行数；4 类各自计数（含已处理）；general 不占类型档", () => {
+    expect(countAnnotationRows(rows)).toEqual({
+      all: 4,
+      structure: 1,
+      character: 0,
+      dialogue: 2,
+      prose: 0,
+    });
+  });
+
+  it("shouldReset：选中行与当前筛选不同才回全部", () => {
+    expect(shouldResetAnnotationKindFilter("all", "structure")).toBe(false);
+    expect(shouldResetAnnotationKindFilter("structure", "structure")).toBe(false);
+    expect(shouldResetAnnotationKindFilter("structure", "dialogue")).toBe(true);
+    expect(shouldResetAnnotationKindFilter("structure", "general")).toBe(true);
+    expect(shouldResetAnnotationKindFilter("structure", null)).toBe(false);
   });
 });
