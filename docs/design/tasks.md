@@ -4,20 +4,9 @@
 
 ## 当前
 
-### T01 批注类型的数据层（kind + 迁移 018）
-- **目标**：`kind` 进 shared 常量与 `annotation_records`；旧行 = `general`，坏值读出时回落 `general` 不 500；`SCHEMA_VERSION` 18 与全部版本断言同步。
-- **改动范围**：`packages/shared/src/constants/annotation.ts`、新增 `packages/db/src/migrations/018_annotation_kind.ts` 与测试、`packages/db/src/migrations/index.ts`、`packages/db/src/schema.ts`、`packages/db/src/tables.ts`、`packages/db/src/queries/annotation.ts` 与测试、`packages/db/src/migrations/017_annotations.test.ts`、`packages/db/src/schema.test.ts`、`packages/db/src/queries/migration.test.ts`、`packages/db/src/migrations/{002_event_timeline,003_timepoint,007_character_ability_panel,009_decompose,010_decompose_concurrency,012_practice,013_author_practice,014_writing_stats,015_document_snapshots,016_deduction}.test.ts`、`docs/db/10-db-novel.md`。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-db test` 全绿；018 测试覆盖 v17→v18（`kind` 是**末列**、旧行回填 `general`、重跑幂等）以及 fresh 与 migrated 结构逐项相等。
-  2. `pnpm -r build` + `pnpm typecheck` 全绿；`insertAnnotation` 省略 `kind` → `general`；`rowToAnnotation` 遇未知 `kind` → `general`（有用例）。
-  3. `docs/db/10-db-novel.md` 有 `kind` 行且注明「无 CHECK」；仓内与 `SCHEMA_VERSION` / 完整链 `applied` 相关的断言全部为 18（自定义迁移夹具 `version: 17` 不动）。
-- **回滚**：`git revert <sha>`；**已迁移的库不能回退到 v17**（旧程序 `SchemaVersionError`），需用迁移前快照 `data.db.v17.*.bak`。
-- **参考**：`docs/design/95-annotations.md` §2.1、`docs/db/10-db-novel.md`「annotation_records」。
-
 ### T02 提交工具与提示词（kind 必填）
 - **目标**：`submit_annotations` 的每条必填 `kind`（4 类），注入段给出中文类型目录；`general` 被 schema 拒。
-- **改动范围**：`packages/tools/src/schemas/annotation.ts`、`packages/tools/src/annotation/submit.ts`、`packages/tools/src/annotation/submit.test.ts`、`packages/tools/src/index.test.ts`、`packages/server/src/chat-context.ts`、`packages/server/src/chat-context.test.ts`。
+- **改动范围**：`packages/tools/src/schemas/annotation.ts`、`packages/tools/src/annotation/submit.ts`、`packages/tools/src/annotation/submit.test.ts`、`packages/tools/src/index.ts`（工具描述加类型目录）、`packages/tools/src/index.test.ts`、`packages/server/src/chat-context.ts`、`packages/server/src/chat-context.test.ts`。
 - **依赖**：T01
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-tools test` 全绿；所有「应通过」夹具带 `kind`，新增 `kind: "general"` 被拒用例。
