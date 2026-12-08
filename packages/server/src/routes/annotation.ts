@@ -55,6 +55,7 @@ function toItem(row: AnnotationRow) {
     body: row.body,
     author: "ai" as const,
     status: row.status,
+    kind: row.kind,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };

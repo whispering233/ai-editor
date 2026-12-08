@@ -95,7 +95,13 @@ describe("GET /api/v1/annotation", () => {
     openProject();
     const db = getCurrentProject()!.db;
     // created_at 乱序写入：open 组按 created_at 升序 ⇒ a < b
-    const a = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "1", now: "2026-12-01T10:00:02Z" });
+    const a = insertAnnotation(db, {
+      chapterId: "ch-1",
+      quote: "甲",
+      body: "1",
+      kind: "dialogue",
+      now: "2026-12-01T10:00:02Z",
+    });
     const b = insertAnnotation(db, { chapterId: "ch-1", quote: "乙", body: "2", now: "2026-12-01T10:00:01Z" });
     const c = insertAnnotation(db, { chapterId: "ch-1", quote: "丙", body: "3", now: "2026-12-01T10:00:03Z" });
     const d = insertAnnotation(db, { chapterId: "ch-1", quote: "丁", body: "4", now: "2026-12-01T10:00:04Z" });
@@ -111,9 +117,14 @@ describe("GET /api/v1/annotation", () => {
 
     const res = await buildApp().request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: { items: { id: string }[]; counts: Record<string, number> } };
+    const body = (await res.json()) as {
+      data: { items: { id: string; kind: string }[]; counts: Record<string, number> };
+    };
     // open 组按 created_at 升序（b 01 → a 02），非 open 组按 updated_at 降序（d 05 → c 04）
     expect(body.data.items.map((item) => item.id)).toEqual([b.id, a.id, d.id, c.id]);
+    // kind 原样返回：显式值保留、未传时落库缺省 general
+    expect(body.data.items.find((item) => item.id === a.id)?.kind).toBe("dialogue");
+    expect(body.data.items.find((item) => item.id === b.id)?.kind).toBe("general");
     expect(body.data.counts).toEqual({ open: 2, resolved: 1, dismissed: 1 });
   });
 

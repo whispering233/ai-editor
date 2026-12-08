@@ -15,7 +15,7 @@ import { ANALYSIS_LIMITS } from "../constants/analysis.js";
 import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "../constants/prompt.js";
 import { MENTION_DEFAULT_CHAPTER_LIMIT, MENTION_MAX_CHAPTER_LIMIT } from "../constants/mentions.js";
 import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
-import { ANNOTATION_STATUSES } from "../constants/annotation.js";
+import { ANNOTATION_KINDS, ANNOTATION_STATUSES } from "../constants/annotation.js";
 import { SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_QUERY_MAX_CHARS } from "../constants/search.js";
 import { MAX_PROJECT_PREMISE_CHARS } from "../constants/project.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
@@ -2107,6 +2107,9 @@ const diagnosticsEntityRefSchema = z.object({
 /** 批注状态：三态单源 = shared `ANNOTATION_STATUSES`（db 守卫 / REST / 客户端共用） */
 export const annotationStatusSchema = z.enum(ANNOTATION_STATUSES);
 
+/** 批注意见类型：单源 = shared `ANNOTATION_KINDS`（4 类 + `general`；旧行 / 兜底为 general） */
+export const annotationKindSchema = z.enum(ANNOTATION_KINDS);
+
 /** 一条批注（响应形态，camelCase） */
 export const annotationItemSchema = z.object({
   id: z.string(),
@@ -2115,6 +2118,7 @@ export const annotationItemSchema = z.object({
   body: z.string(),
   author: z.literal("ai"), // v1 只有 AI 写；作者写批注未排期
   status: annotationStatusSchema,
+  kind: annotationKindSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
 });

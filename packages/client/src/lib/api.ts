@@ -2,6 +2,7 @@
 // 响应类型沿用 @whispering233/ai-editor-shared 的导出类型（z.infer 的结果，仅类型、编译期消失）；
 // 本文件不 import zod 运行时（校验执行边界：zod 校验仅在服务端执行，避免 50KB 级依赖进浏览器包）
 import type {
+  AnnotationKind,
   AnnotationStatus,
   BackupEntry,
   ChatSessionMessage,
@@ -524,6 +525,8 @@ export interface AnnotationItem {
   body: string;
   author: "ai";
   status: AnnotationStatus;
+  /** 意见类型（4 类 + general；旧数据 / 兜底 = general） */
+  kind: AnnotationKind;
   createdAt: string;
   updatedAt: string;
 }
