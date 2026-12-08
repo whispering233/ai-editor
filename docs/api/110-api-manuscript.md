@@ -71,6 +71,8 @@ chapterNodeId: string;
   content: string;              // 块数组 JSON 字符串（服务端浅校验：JSON.parse 后必须是数组，否则 400）
   base_updated_at?: string;     // 保存前读到的版本戳；提供时不一致 → 409 DOCUMENT_STALE
                                 // 省略 = 不做冲突检查（「覆盖保存」与导入路径显式使用）
+  force_snapshot?: boolean;     // 可选，默认 false。true = 为「被覆盖的旧内容」强制压一份章快照
+                                // （绕过节流，去重与预算照旧）；仅在内容确实变化时生效，409 时不压
 }
 
 // Res: 200
@@ -103,6 +105,14 @@ chapterNodeId: string;
 | 版本戳 | 每次写入更新 `updated_at`；多标签页/多窗口共用同一章时靠 `base_updated_at` 拦截覆盖 |
 | 并发 | 同项目单进程写；无需乐观锁之外的保护（多标签页为已登记延期项，此处只做防覆盖） |
 
+**`force_snapshot`（2026-12）**：给「整章覆盖」类客户端动作留退路，当前唯一消费者 = 正文「全部替换」。语义与边界：
+
+- **只绕过节流，不去重、不绕预算**：内容未变（`existing.content === content`）根本不压；最新一份快照与待压内容相同也不压；`MAX_SNAPSHOTS_PER_DOCUMENT` 与全书预算照常裁剪。
+- **在版本戳比对之后执行**：400 / 404 / 409 时不产生快照。
+- **best-effort 不变**：快照写失败只记日志，不改变 200。
+- **一次性语义**：客户端只在触发「全部替换」的那次保存上带 `true`，该次保存结束（成功或失败）即清除，不进入后续自动保存。
+- 口径详见 [`../design/97-find-replace.md`](../design/97-find-replace.md) §4。
+
 ### 与大纲接口的关系
 
 `GET /api/v1/outline?with_metadata=true`（见 [60-api-outline.md](./60-api-outline.md)）的章节点 `metadata` 增 `textLength`（= `document_records.content_text` 长度；无文档 = 0）与 `documentUpdatedAt`（= `document_records.updated_at`；无文档 = 字段缺省）——大纲树与写作页卷章导航栏据此显示「已写 / 字数」，写作页在最近打开失效时据此回退解析最近编辑的章，**不读取正文全文**。
@@ -130,6 +140,8 @@ chapterNodeId: string;
 ### 章级历史（快照 + 恢复）
 
 保存正文时**服务端自动**把「被覆盖的旧内容」压一份快照（用于误操作找回），客户端保存后无需任何额外调用；历史随 `data.db` 进备份 / 云端 / 导入导出。表与不变式见 [`../db/10-db-novel.md`](../db/10-db-novel.md)「document_snapshots」。
+
+- **显式强制留档 = `PUT` 的 `force_snapshot`**（同一条保存核心，不是第二条写路径）：客户端「整章覆盖」动作（当前 = 全部替换）用它绕过节流，保证关窗后仍能回退。
 
 - **数值单一定义** = shared `constants/snapshot.ts`：`CHAPTER_SNAPSHOT_MIN_INTERVAL_MS`（同一章两份快照的最小间隔）/ `SNAPSHOT_RECENT_KEEP`（最近保留份数）/ `SNAPSHOT_DAILY_BUCKET_MS` + `SNAPSHOT_DAILY_BUCKETS`（每日桶窗口与桶数）/ `SNAPSHOT_WEEKLY_BUCKET_MS` + `SNAPSHOT_WEEKLY_BUCKETS`（每周桶窗口与桶数）/ `MAX_SNAPSHOTS_PER_DOCUMENT`（单章份数上限）/ `SNAPSHOT_BUDGET_MULTIPLIER`（全书预算 = 该书正文总量 × 该倍数）。节流、去重与裁剪**全在服务端**（同一份 `data.db` 跨标签页天然一致）。
 - **节流**：距该章最新一份快照不足最小间隔 → 本次保存不压快照。
