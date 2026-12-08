@@ -5,6 +5,7 @@
 // 不改任何创作数据。工具**只写批注表**，不写正文（红线的结构保证：本文件里没有 `writeFile`）。
 //
 // 四条校验（**整批任一失败即抛错，不写半批**）：
+// 0. `kind` 由 schema 枚举挡（4 类；`general` 不在枚举）
 // 1. `quote` 必须是该章 `content_text` 的子串 —— 挡住「编造一句没写过的话来锚定」
 // 2. `quote` 必须**落在同一个块内**（不含空行）—— 客户端按块渲染高亮，跨段引文必落 orphan
 // 3. 条数 1..N 由 schema 挡；空字段同理（`minLength: 1`）
@@ -60,6 +61,7 @@ export function runSubmitAnnotations(ctx: ToolContext, args: SubmitAnnotationsAr
         chapterId: review.chapterId,
         quote: item.quote,
         body: item.body,
+        kind: item.kind,
         now,
       }),
     );

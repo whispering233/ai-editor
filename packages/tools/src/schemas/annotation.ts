@@ -4,8 +4,9 @@
 // 工具参数，同其它域）。
 //
 // 口径（docs/design/95-annotations.md §3.3、docs/api/tool-calling.md「段落批注」）：
-// - 只有 `items`：`{ quote, body }[]`。**章 id 不由模型传**——它来自服务端本请求注入的
+// - 只有 `items`：`{ kind, quote, body }[]`。**章 id 不由模型传**——它来自服务端本请求注入的
 //   `context.annotation_review`，模型看得见正文却看不到块 id，锚点只能靠引用原句
+// - `kind` 必填，枚举 = shared `ANNOTATION_TOOL_KINDS`（4 类；`general` 只给旧数据/兜底，不在枚举）
 // - 条数 1..`ANNOTATION_MAX_PER_SUBMISSION`（超出 = 参数校验失败，不静默截断：截断会让模型
 //   以为都写进去了）
 // - `quote` / `body` 的长度上限全部插值自 shared 常量（数值单源）
@@ -16,11 +17,14 @@ import {
   ANNOTATION_BODY_MAX_CHARS,
   ANNOTATION_MAX_PER_SUBMISSION,
   ANNOTATION_QUOTE_MAX_CHARS,
+  ANNOTATION_TOOL_KINDS,
 } from "@whispering233/ai-editor-shared";
+import { stringEnum } from "./helpers.js";
 
 /** 单条批注入参 */
 const annotationItemArgsSchema = Type.Object(
   {
+    kind: stringEnum(ANNOTATION_TOOL_KINDS),
     quote: Type.String({
       minLength: 1,
       maxLength: ANNOTATION_QUOTE_MAX_CHARS,

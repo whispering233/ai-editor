@@ -19,7 +19,9 @@ import {
   readOutlineFile,
 } from "@whispering233/ai-editor-db";
 import {
+  ANNOTATION_KIND_LABELS,
   ANNOTATION_MAX_PER_SUBMISSION,
+  ANNOTATION_TOOL_KINDS,
   buildDeductionMarks,
   CHAPTER_FUNCTION_LABEL,
   CHAPTER_TENSION_LABEL,
@@ -270,7 +272,7 @@ export function resolveAnnotationReviewTarget(
 }
 
 /**
- * 批注审稿段：**只给事实**——章号 / 章名 / 「只锚定你确实读到的原句」/ 单轮条数上限。
+ * 批注审稿段：**只给事实**——章号 / 章名 / 类型目录（4 类 + 中文文案）/ 「只锚定你确实读到的原句」/ 单轮条数上限。
  * 正文**不注入**（模型用 `get_chapter_text` 分页读，与「不做整章自动入上下文」同一条纪律）。
  * 纯函数（入参已解析好）：请求侧只解析一次，注入与工具上下文共用同一份事实。
  */
@@ -279,6 +281,7 @@ export function annotationReviewText(target: AnnotationReviewTarget): string {
     `段落批注：${target.label}「${target.chapterTitle}」（id=${target.chapterId}）`,
     "- 正文不在这里，用 get_chapter_text 按 offset 分页读全章（一次读不完就读多次，别凭印象写批注）。",
     "- quote 只锚定你确实读到的原句：逐字复制，不要改写、不要拼接、不要跨段。",
+    `- 每条必须带 kind（四类）：${ANNOTATION_TOOL_KINDS.map((kind) => `${kind}=${ANNOTATION_KIND_LABELS[kind]}`).join(" / ")}；general 只给旧数据，不要选。`,
     `- 一条意见一条批注，一句话说清问题或改法；单次最多 ${ANNOTATION_MAX_PER_SUBMISSION} 条。`,
     "- 用 submit_annotations 提交（不要只在正文里给意见）；改不改、怎么改由作者决定。",
   ].join("\n");

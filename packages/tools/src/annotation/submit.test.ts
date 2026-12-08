@@ -59,16 +59,18 @@ describe("runSubmitAnnotations", () => {
   it("写入本章批注：返回 ack + details（created / skipped），库内条数一致", () => {
     const result = runSubmitAnnotations(ctx(), {
       items: [
-        { quote: "他推开门，风灌了进来。", body: "开门这个动作重复了，可合并" },
-        { quote: "落款是三个月前的日期", body: "时间点在这里埋得很好，后文要回收" },
+        { kind: "structure", quote: "他推开门，风灌了进来。", body: "开门这个动作重复了，可合并" },
+        { kind: "prose", quote: "落款是三个月前的日期", body: "时间点在这里埋得很好，后文要回收" },
       ],
     });
 
     expect(result.details.created).toHaveLength(2);
+    expect(result.details.created.map((row) => row.kind)).toEqual(["structure", "prose"]);
     expect(result.details.skipped).toEqual([]);
     expect(result.ack).toContain("2");
     const rows = listAnnotationsByChapter(db, "ch-1");
     expect(rows).toHaveLength(2);
+    expect(rows.map((row) => row.kind).sort()).toEqual(["prose", "structure"]);
     expect(rows.every((row) => row.status === "open" && row.author === "ai")).toBe(true);
   });
 
@@ -76,8 +78,8 @@ describe("runSubmitAnnotations", () => {
     expect(() =>
       runSubmitAnnotations(ctx(), {
         items: [
-          { quote: "他推开门，风灌了进来。", body: "有效的一条" },
-          { quote: "他推开门，雨灌了进来。", body: "改了一个字" },
+          { kind: "structure", quote: "他推开门，风灌了进来。", body: "有效的一条" },
+          { kind: "structure", quote: "他推开门，雨灌了进来。", body: "改了一个字" },
         ],
       }),
     ).toThrow(/不是本章正文里的原句/);
@@ -88,7 +90,7 @@ describe("runSubmitAnnotations", () => {
   it("引文跨段 ⇒ 抛错且零新增（客户端按段落渲染高亮）", () => {
     expect(() =>
       runSubmitAnnotations(ctx(), {
-        items: [{ quote: "风灌了进来。\n\n桌上的信还在原地", body: "跨段引用" }],
+        items: [{ kind: "structure", quote: "风灌了进来。\n\n桌上的信还在原地", body: "跨段引用" }],
       }),
     ).toThrow(/跨段/);
     expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(0);
@@ -97,7 +99,7 @@ describe("runSubmitAnnotations", () => {
   it("段内换行不算跨段（同一段里的软换行照常可引用）", () => {
     const text = "第一行\n第二行同段";
     const result = runSubmitAnnotations(ctx({ annotationReview: { chapterId: "ch-1", chapterText: text } }), {
-      items: [{ quote: "第一行\n第二行", body: "段内换行" }],
+      items: [{ kind: "structure", quote: "第一行\n第二行", body: "段内换行" }],
     });
     expect(result.details.created).toHaveLength(1);
   });
@@ -105,7 +107,7 @@ describe("runSubmitAnnotations", () => {
   it("超长原句（> ANNOTATION_QUOTE_MAX_CHARS）由 schema 挡；本函数只做子串与跨段校验", () => {
     // 直接调 run 时 schema 已在上游校验过长度，这里只确认「长度合法但不在正文里」仍然报错
     const longQuote = "甲".repeat(ANNOTATION_QUOTE_MAX_CHARS + 1);
-    expect(() => runSubmitAnnotations(ctx(), { items: [{ quote: longQuote, body: "太长" }] })).toThrow(
+    expect(() => runSubmitAnnotations(ctx(), { items: [{ kind: "structure", quote: longQuote, body: "太长" }] })).toThrow(
       /不是本章正文里的原句/,
     );
   });
@@ -116,8 +118,8 @@ describe("runSubmitAnnotations", () => {
 
     const result = runSubmitAnnotations(ctx(), {
       items: [
-        { quote, body: "再提一次" },
-        { quote: "他推开门，风灌了进来。", body: "新的一条" },
+        { kind: "structure", quote, body: "再提一次" },
+        { kind: "structure", quote: "他推开门，风灌了进来。", body: "新的一条" },
       ],
     });
 
@@ -137,7 +139,7 @@ describe("runSubmitAnnotations", () => {
     });
     updateAnnotationStatus(db, existing.id, "resolved", "2026-12-01T11:00:00Z");
 
-    const result = runSubmitAnnotations(ctx(), { items: [{ quote, body: "这一轮再看" }] });
+    const result = runSubmitAnnotations(ctx(), { items: [{ kind: "structure", quote, body: "这一轮再看" }] });
     expect(result.details.created).toHaveLength(1);
     expect(result.details.skipped).toEqual([]);
     expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(2);
@@ -146,7 +148,7 @@ describe("runSubmitAnnotations", () => {
   it("装配缺 annotationReview ⇒ 抛装配错误（工具本不该出现在工具面里）", () => {
     expect(() =>
       runSubmitAnnotations(ctx({ annotationReview: undefined }), {
-        items: [{ quote: "他推开门，风灌了进来。", body: "意见" }],
+        items: [{ kind: "structure", quote: "他推开门，风灌了进来。", body: "意见" }],
       }),
     ).toThrow(/ToolContext\.annotationReview 缺失/);
   });
@@ -154,7 +156,7 @@ describe("runSubmitAnnotations", () => {
   it("空章（正文为空）⇒ 任何引文都报错（没有可锚定的原句）", () => {
     expect(() =>
       runSubmitAnnotations(ctx({ annotationReview: { chapterId: "ch-1", chapterText: "" } }), {
-        items: [{ quote: "随便一句", body: "意见" }],
+        items: [{ kind: "structure", quote: "随便一句", body: "意见" }],
       }),
     ).toThrow(/不是本章正文里的原句/);
   });
@@ -163,6 +165,7 @@ describe("runSubmitAnnotations", () => {
     // 直接拿本域 schema 走同一校验入口（不依赖 registry 的注册副作用）
     const tool = { name: "submit_annotations", description: "", parameters: submitAnnotationsArgsSchema };
     const items = Array.from({ length: ANNOTATION_MAX_PER_SUBMISSION + 1 }, (_, index) => ({
+      kind: "structure",
       quote: `第 ${index} 句`,
       body: `第 ${index} 条`,
     }));
@@ -171,12 +174,20 @@ describe("runSubmitAnnotations", () => {
     expect(() => validateToolArgs(tool, { items: items.slice(0, ANNOTATION_MAX_PER_SUBMISSION) })).not.toThrow();
 
     // 空 quote / 空 body 同样是参数校验失败（不在 run 里兜）
-    expect(() => validateToolArgs(tool, { items: [{ quote: "", body: "意见" }] })).toThrow(/submit_annotations/);
-    expect(() => validateToolArgs(tool, { items: [{ quote: "一句话", body: "" }] })).toThrow(/submit_annotations/);
+    expect(() => validateToolArgs(tool, { items: [{ kind: "structure", quote: "", body: "意见" }] })).toThrow(/submit_annotations/);
+    expect(() => validateToolArgs(tool, { items: [{ kind: "structure", quote: "一句话", body: "" }] })).toThrow(/submit_annotations/);
     // 超长原句（> ANNOTATION_QUOTE_MAX_CHARS）也在 schema 层挡掉
     expect(() =>
-      validateToolArgs(tool, { items: [{ quote: "甲".repeat(ANNOTATION_QUOTE_MAX_CHARS + 1), body: "意见" }] }),
+      validateToolArgs(tool, { items: [{ kind: "structure", quote: "甲".repeat(ANNOTATION_QUOTE_MAX_CHARS + 1), body: "意见" }] }),
     ).toThrow(/submit_annotations/);
+  });
+
+  it("kind 必填且只收 4 类：缺失 / general 都被 schema 拒", () => {
+    const tool = { name: "submit_annotations", description: "", parameters: submitAnnotationsArgsSchema };
+    const item = { quote: "一句话", body: "意见" };
+    expect(() => validateToolArgs(tool, { items: [item] })).toThrow(/submit_annotations/);
+    expect(() => validateToolArgs(tool, { items: [{ ...item, kind: "general" }] })).toThrow(/submit_annotations/);
+    expect(() => validateToolArgs(tool, { items: [{ ...item, kind: "structure" }] })).not.toThrow();
   });
 
   it("空批次也被拒（items 至少一条：工具调用不该是空转）", () => {

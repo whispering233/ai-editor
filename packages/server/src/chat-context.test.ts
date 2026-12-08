@@ -461,7 +461,7 @@ describe("推演筹备注入（deduction_prep）", () => {
 });
 
 describe("段落批注审稿注入（annotation_review）", () => {
-  it("只给事实：章号 + 章名 + 章 id + 「只锚定你确实读到的原句」+ 单轮上限；正文不进", () => {
+  it("只给事实：章号 + 章名 + 章 id + 类型目录 + 「只锚定你确实读到的原句」+ 单轮上限；正文不进", () => {
     const project = openProjectWithOutline();
     upsertDocument(project.db, {
       ownerKind: "chapter",
@@ -479,6 +479,9 @@ describe("段落批注审稿注入（annotation_review）", () => {
     expect(text).toContain("只锚定你确实读到的原句");
     expect(text).toContain(`单次最多 ${ANNOTATION_MAX_PER_SUBMISSION} 条`);
     expect(text).toContain("submit_annotations");
+    expect(text).toContain("structure=结构与节奏");
+    expect(text).toContain("prose=句子与文笔");
+    expect(text).toContain("general 只给旧数据");
     // 正文不进 prompt（走 get_chapter_text 分页读）
     expect(text).not.toContain(CHAPTER_TEXT_MARK);
   });

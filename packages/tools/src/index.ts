@@ -935,7 +935,8 @@ const annotationToolDefs: ToolDefinition[] = [
     name: "submit_annotations",
     description:
       "提交对本章的段落批注（写批注表，作者在写作页逐条处理）：这是本轮审稿的**正式产出**——" +
-      "不要只在聊天正文里给意见。每条只有 quote（你确实读到的**原句**，逐字、不超过 " +
+      "不要只在聊天正文里给意见。每条必须带 kind（四类）：structure=结构与节奏 / " +
+      "character=人物与动机 / dialogue=对话 / prose=句子与文笔。每条只有 quote（你确实读到的**原句**，逐字、不超过 " +
       ANNOTATION_QUOTE_MAX_CHARS +
       " 字、且必须落在同一个段落内）与 body（一句话意见，不超过 " +
       ANNOTATION_BODY_MAX_CHARS +
