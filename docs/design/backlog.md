@@ -139,6 +139,11 @@
   - ② **当前会话仍用旧规则**：恢复 / 导入 / 云端拉取替换了文件，但运行中的会话在装配时已把规则读进 `agentsFilesOverride`（`packages/agent/src/runtime/resources.ts`），要换会话或重开项目才生效。
   - ③ **外部删除规则文件不触发备份**：变更判定把「基准之后从有到无」视为未变更（否则从未有规则的项目每 tick 都备份一次）；在文件管理器里删掉规则后需手动备份一次才会进包（包内无条目 ⇒ 他机恢复时删本机规则）。
 
+- **`annotationDetailsChapterId` 读 camelCase，而 details 回传的是 snake_case**（2026-12-08 复核登记，既有缺陷）
+  - 现状：`submit_annotations` 的 `details.created` 是 `AnnotationRow[]`（列名 `chapter_id`），客户端 `lib/annotation-review.ts` 读 `created[0].chapterId` ⇒ 生产恒 `null`，刷新信号退化为「仅 `reviewing` 为真时生效」。当前审稿帧在 reviewing 期间到达，故未爆。
+  - 触发条件：details 帧在 `reviewing` 转 false 之后到达（慢模型 / 重连），或以后新增第二个消费点。
+  - 最小修法：客户端改读 `chapter_id`（或 tools 侧映射 camelCase）；`annotation-review.test.ts` 的夹具与真实形状对齐。
+
 ## 云端存档（2026-09，MVP 已发布后的遗留项）
 
 - **导入的书首次打开后变 `local-ahead`（2026-09 浏览器端到端实测登记，体验型）**
