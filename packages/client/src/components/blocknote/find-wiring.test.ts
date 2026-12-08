@@ -43,6 +43,32 @@ describe("查找条挂在工具条第二行", () => {
   });
 });
 
+describe("全部替换的留档接线", () => {
+  it("条：只有替换成功（count > 0）才通知页面，且替换不动 tooltip / 提示形态", () => {
+    const bar = read("./find-bar.tsx");
+    expect(bar).toContain("handle.replaceAll(replacement)");
+    expect(bar).toContain("if (count > 0) onReplacedAll?.();");
+    expect(bar).toContain("handle.replaceCurrent(replacement)");
+  });
+
+  it("章页：force 标志读到即清除，并随下一次自动保存发出；参考资料页不传 onReplaceAll", () => {
+    expect(chapterEditor).toContain("forceSnapshotRef.current = true");
+    const from = chapterEditor.indexOf("forceSnapshotRef.current = false");
+    expect(from).toBeGreaterThan(-1);
+    expect(chapterEditor.slice(from, from + 200)).toContain("saveRef.current(text, { forceSnapshot })");
+    expect(chapterEditor).toContain("replaceDisabled={saveState === \"saving\"}");
+    // 参考资料详情不注入 onReplaceAll ⇒ 不发 force_snapshot（无快照体系，见 97 §1）
+    const referenceDetail = read("../../pages/ReferenceDetail.tsx");
+    expect(referenceDetail).not.toContain("onReplaceAll");
+  });
+
+  it("装配链：DocumentEditor 把 onReplacedAll / replaceDisabled 透传给工具条", () => {
+    expect(documentEditor).toContain("onReplacedAll: onReplaceAll");
+    expect(documentEditor).toContain("replaceDisabled,");
+    expect(toolbar).toContain("onReplacedAll={find.onReplacedAll}");
+  });
+});
+
 describe("Esc 三态链：查找条先于专注", () => {
   it("chapter-editor 的捕获阶段处理里 `findOpen` 分支在 `setFocusMode(false)` 之前", () => {
     const from = chapterEditor.indexOf("window.addEventListener(\"keydown\", onKeyDown, true)");

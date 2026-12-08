@@ -460,13 +460,15 @@ export interface SaveManuscriptRes {
  */
 export function saveManuscript(
   chapterNodeId: string,
-  body: { content: string; baseUpdatedAt?: string },
+  body: { content: string; baseUpdatedAt?: string; forceSnapshot?: boolean },
 ): Promise<SaveManuscriptRes> {
   return apiFetch<SaveManuscriptRes>(`/manuscript/${chapterNodeId}`, {
     method: "PUT",
     body: {
       content: body.content,
       ...(body.baseUpdatedAt !== undefined ? { base_updated_at: body.baseUpdatedAt } : {}),
+      // 一次性：只为「整章覆盖」类动作（全部替换）留退路，见 docs/api/110-api-manuscript.md
+      ...(body.forceSnapshot === true ? { force_snapshot: true } : {}),
     },
   });
 }

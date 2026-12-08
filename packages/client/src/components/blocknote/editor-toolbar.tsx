@@ -76,6 +76,10 @@ export interface ToolbarFind {
   focusSeq: number;
   /** 打开时带入的选区文本（空串 = 不带入） */
   initialQuery: string;
+  /** 触发过「全部替换」（章节页给下一次保存带 `force_snapshot`；参考资料页不传） */
+  onReplacedAll?: () => void;
+  /** 「全部替换」额外禁用（章节页传 `saving`） */
+  replaceDisabled?: boolean;
   onOpen: () => void;
   onClose: () => void;
 }
@@ -184,6 +188,8 @@ export function EditorToolbar({ prefs, setPref, status, focus, save, find }: Edi
           handle={find.handle}
           focusSeq={find.focusSeq}
           initialQuery={find.initialQuery}
+          onReplacedAll={find.onReplacedAll}
+          replaceDisabled={find.replaceDisabled}
           onClose={find.onClose}
         />
       )}

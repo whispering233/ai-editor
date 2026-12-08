@@ -390,13 +390,18 @@ export function ChapterEditor({
    *   且此时不存在可被覆盖的他人写入
    * 返回值 = 本次是否保存成功（`false` 供 Ctrl+S 判定不生成备份；自动保存/重试忽略它）
    */
-  async function saveContent(text: string, options: { force?: boolean } = {}): Promise<boolean> {
+  async function saveContent(
+    text: string,
+    options: { force?: boolean; forceSnapshot?: boolean } = {},
+  ): Promise<boolean> {
     setSaveState("saving");
     const base = options.force === true ? null : baseRef.current;
     try {
       const res = await saveManuscript(chapterId, {
         content: text,
         ...(base !== null ? { baseUpdatedAt: base } : {}),
+        // 一次性：只服务「全部替换」那一次覆盖（服务端内容未变 / 409 不压，见 api 文档）
+        ...(options.forceSnapshot === true ? { forceSnapshot: true } : {}),
       });
       baseRef.current = res.updatedAt; // 本地基准前移（后续保存以新版本戳比对）
       setCharCount(res.charCount);
@@ -455,13 +460,17 @@ export function ChapterEditor({
   useEffect(() => {
     saveRef.current = saveContent;
   });
+  /** 「全部替换」待留档标志：读到即清除（一次性）；服务端在内容未变 / 409 时不压 */
+  const forceSnapshotRef = useRef(false);
   const autosave = useMemo(
     () =>
       createAutosave({
         delayMs: AUTOSAVE_DELAY_MS,
         // 自动保存不关心保存结果（失败由页面错误 UI 呈现）→ 归一成 void 给调度器
         save: async (text) => {
-          await saveRef.current(text);
+          const forceSnapshot = forceSnapshotRef.current;
+          forceSnapshotRef.current = false;
+          await saveRef.current(text, { forceSnapshot });
         },
       }),
     [],
@@ -1047,6 +1056,12 @@ export function ChapterEditor({
             }}
             onReady={setEditorApi}
             onFindOpenChange={setFindOpen}
+            /* 全部替换 → 下一次保存带 force_snapshot（服务端内容未变 / 409 不压）；
+               saving 期间按钮禁用（与工具条保存同一门禁，防同章双发） */
+            onReplaceAll={() => {
+              forceSnapshotRef.current = true;
+            }}
+            replaceDisabled={saveState === "saving"}
             /* 字数 · 保存态（含保存时刻）：专注模式下页头已隐藏 ⇒ 改由工具条右端承载同一份 statusText
                （非专注时仍在页头，不同时显示；时间字符串不在工具条另算） */
             status={focusMode ? statusText : undefined}

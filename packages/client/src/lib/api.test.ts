@@ -164,6 +164,23 @@ describe("章正文端点（卡 12.5；docs/api/110-api-manuscript.md）", () =>
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ content: "[{}]" });
   });
 
+  it("saveManuscript：forceSnapshot 仅在 true 时写 force_snapshot（一次性留档）", async () => {
+    const calls = mockFetchOnce({
+      body: { success: true, data: { updated: true, updatedAt: "t4", charCount: 1 } },
+    });
+    await saveManuscript("ch-1", { content: "[{}]", forceSnapshot: true });
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      content: "[{}]",
+      force_snapshot: true,
+    });
+
+    const plain = mockFetchOnce({
+      body: { success: true, data: { updated: true, updatedAt: "t5", charCount: 1 } },
+    });
+    await saveManuscript("ch-1", { content: "[{}]", forceSnapshot: false });
+    expect(JSON.parse(String(plain[0].init?.body))).toEqual({ content: "[{}]" });
+  });
+
   it("saveManuscript：409 DOCUMENT_STALE → ApiError code 透传（冲突对话框分支）", async () => {
     mockFetchOnce({
       status: 409,

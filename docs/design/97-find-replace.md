@@ -68,6 +68,7 @@
 | 查找条 UI | `components/blocknote/find-bar.tsx` |
 | 第二行挂载 | `components/blocknote/editor-toolbar.tsx` |
 | 开关态上报 | `document-editor.tsx` 的 `onFindOpenChange`（页面只用它做 `Esc` 三态链判据；**不扩** `DocumentEditorApi`——没有第二个消费者） |
+| 全部替换留档 | `chapter-editor.tsx` 的 `forceSnapshotRef`（**读到即清除**，随下一次自动保存发出）+ `lib/api.ts` 的 `saveManuscript` → `force_snapshot`；参考资料页不注入（无快照体系） |
 | 强制压快照 | `server/src/routes/manuscript.ts` 的 `saveChapterContent`（已有 `forceSnapshot`，只把 PUT 字段透出来） |
 
 **命名注意**：客户端 `saveContent(text, { force })` 的 `force` = **略过 `base_updated_at` 冲突检查**（覆盖保存）；本特性的 `force_snapshot` = **为被覆盖内容强压快照**。两者同名不同义，接线时不得互相兼用。

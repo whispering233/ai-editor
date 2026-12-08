@@ -32,6 +32,10 @@ export interface FindReplaceHandle {
   /** 下一个 / 上一个（会选中并滚动到命中处） */
   next(): void;
   prev(): void;
+  /** 替换当前命中（单事务）；返回替换处数（0 = 无命中） */
+  replaceCurrent(replacement: string): number;
+  /** 全部替换（**一个事务** = 一次撤销）；返回替换处数 */
+  replaceAll(replacement: string): number;
   /** 订阅命中变化（输入改动导致命中数变化时也会推送） */
   subscribe(listener: (snapshot: FindSnapshot) => void): () => void;
 }
@@ -184,6 +188,46 @@ export function createFindReplaceExtension() {
     },
     prev() {
       move(-1);
+    },
+    replaceCurrent(replacement) {
+      if (view === null) return 0;
+      const hits = collect(view.state);
+      if (hits.length === 0) {
+        current = -1;
+        notify();
+        return 0;
+      }
+      clampCurrent(hits.length);
+      const target = hits[current];
+      if (target === undefined) return 0;
+      // 单事务：一次 Ctrl+Z 退掉这一次替换
+      view.dispatch(view.state.tr.insertText(replacement, target.from, target.to));
+      notify();
+      return 1;
+    },
+    replaceAll(replacement) {
+      if (view === null) return 0;
+      const hits = collect(view.state);
+      if (hits.length === 0) {
+        notify();
+        return 0;
+      }
+      // **一个事务**：按位置降序写进同一个 tr（前面的位置不会被后面的替换推漂），
+      // 因此一次 Ctrl+Z 能整体回退（docs/design/97-find-replace.md §4）。
+      const tr = view.state.tr;
+      for (let index = hits.length - 1; index >= 0; index -= 1) {
+        const hit = hits[index];
+        if (hit !== undefined) tr.insertText(replacement, hit.from, hit.to);
+      }
+      const first = hits[0];
+      if (first !== undefined) {
+        // 光标落第一处替换末尾（不丢到文首）
+        tr.setSelection(TextSelection.create(tr.doc, first.from + replacement.length));
+      }
+      view.dispatch(tr.scrollIntoView());
+      current = -1;
+      notify();
+      return hits.length;
     },
     subscribe(listener) {
       listeners.add(listener);

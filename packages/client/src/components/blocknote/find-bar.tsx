@@ -16,13 +16,27 @@ export interface FindBarProps {
   focusSeq: number;
   /** 打开时带入的选区文本（单块内、已按上限截断；空串 = 不带入） */
   initialQuery: string;
+  /** 触发过「全部替换」：章节页据此给下一次保存带上 `force_snapshot`（参考资料页不传） */
+  onReplacedAll?: () => void;
+  /** 「全部替换」额外禁用（章节页传 `saving`：与工具条保存同一门禁，防同章双发） */
+  replaceDisabled?: boolean;
   onClose: () => void;
   className?: string;
 }
 
-export function FindBar({ handle, focusSeq, initialQuery, onClose, className }: FindBarProps) {
+export function FindBar({
+  handle,
+  focusSeq,
+  initialQuery,
+  onReplacedAll,
+  replaceDisabled = false,
+  onClose,
+  className,
+}: FindBarProps) {
   const [query, setQuery] = useState(initialQuery);
+  const [replacement, setReplacement] = useState("");
   const [caseSensitive, setCaseSensitive] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<FindSnapshot>({ total: 0, current: -1 });
   const inputRef = useRef<InputRef | null>(null);
 
@@ -30,9 +44,10 @@ export function FindBar({ handle, focusSeq, initialQuery, onClose, className }: 
   useEffect(() => handle.subscribe(setSnapshot), [handle]);
   // 关条时清掉装饰（组件卸载 = 条关闭）
   useEffect(() => () => handle.clear(), [handle]);
-  // 查询 / 大小写口径变化 → 下发给扩展（失败 / 空查询由扩展侧静默处理）
+  // 查询 / 大小写口径变化 → 下发给扩展（失败 / 空查询由扩展侧静默处理）；结果行随之清空
   useEffect(() => {
     handle.setQuery(query, { caseSensitive });
+    setResult(null);
   }, [handle, query, caseSensitive]);
   // 聚焦请求：`focusSeq` 只在打开 / 重复按 Mod+F 时前进
   useEffect(() => {
@@ -41,6 +56,21 @@ export function FindBar({ handle, focusSeq, initialQuery, onClose, className }: 
   }, [focusSeq]);
 
   const noHit = snapshot.total === 0;
+
+  /** 单次替换：替换当前命中（光标留在这里，便于连续替换下一处） */
+  function replaceOne(): void {
+    const count = handle.replaceCurrent(replacement);
+    setResult(count > 0 ? "已替换 1 处" : "没有可替换的命中");
+  }
+
+  /** 全部替换：单事务（可一次撤销）；章节页据此给下一次保存带上 `force_snapshot` */
+  function replaceEvery(): void {
+    if (replaceDisabled) return;
+    const count = handle.replaceAll(replacement);
+    if (count > 0) onReplacedAll?.();
+    setResult(count > 0 ? `已替换 ${count} 处` : "没有可替换的命中");
+  }
+
   const countText =
     query === ""
       ? "输入要查找的内容"
@@ -108,6 +138,48 @@ export function FindBar({ handle, focusSeq, initialQuery, onClose, className }: 
         aria-label="下一处"
         onClick={() => handle.next()}
       />
+      {/* 替换：单次 = 一个事务；全部替换 = 一个事务（一次撤销）；空替换串 = 删除 */}
+      <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
+      <div className="w-44 min-w-0">
+        <Input
+          size="small"
+          value={replacement}
+          placeholder="替换为"
+          aria-label="替换内容"
+          onChange={(event) => {
+            setReplacement(event.target.value);
+            setResult(null);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              replaceOne();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              onClose();
+            }
+          }}
+        />
+      </div>
+      <Button
+        color="default"
+        variant="text"
+        size="small"
+        disabled={noHit}
+        onClick={replaceOne}
+      >
+        替换
+      </Button>
+      <Button
+        color="default"
+        variant="text"
+        size="small"
+        disabled={noHit || replaceDisabled}
+        onClick={replaceEvery}
+      >
+        全部替换
+      </Button>
+      {result !== null && <span className="text-xs text-muted-foreground">{result}</span>}
       <div className="flex-1" />
       <Button
         color="default"

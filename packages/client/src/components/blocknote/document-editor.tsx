@@ -108,6 +108,10 @@ export interface DocumentEditorProps {
   entities?: readonly EntityMarkTarget[];
   /** 悬停实体名（离开 = null）；卡片由页面渲染 */
   onEntityHover?: (hover: EntityHoverPayload | null) => void;
+  /** 触发过「全部替换」（章节页用它给下一次保存带 `force_snapshot`；参考资料页不传） */
+  onReplaceAll?: () => void;
+  /** 「全部替换」额外禁用（章节页传 `saving`） */
+  replaceDisabled?: boolean;
   /** 查找条开合上报（页面只用它做 `Esc` 三态链的判据，见 97-find-replace §2） */
   onFindOpenChange?: (open: boolean) => void;
 }
@@ -131,6 +135,8 @@ export function DocumentEditor({
   onAnnotationClick,
   entities,
   onEntityHover,
+  onReplaceAll,
+  replaceDisabled = false,
   onFindOpenChange,
 }: DocumentEditorProps) {
   const theme = useThemeMode();
@@ -299,6 +305,8 @@ export function DocumentEditor({
             open: findOpen,
             focusSeq: findFocusSeq,
             initialQuery: findSeed,
+            onReplacedAll: onReplaceAll,
+            replaceDisabled,
             onOpen: openFind,
             onClose: closeFind,
           }}
