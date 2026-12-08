@@ -70,6 +70,8 @@
 
 窗口安全基线：`contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`。preload 经 `contextBridge` **只暴露能力函数**（目录选择、关窗落盘回执、界面缩放三件套、关于两件，见 §1.1 / §4.1 / §4.2），不暴露 fs / shell / ipcRenderer 原语；通道名在 `preload.cts` 里写字面量而非 import——沙箱 preload 只能 `require("electron")`。
 
+**三处形状与通道名的守卫**：`AboutInfo` / `ZoomState` 在主进程、preload、client 三处各自声明（preload 是沙箱 CJS，只能 `require("electron")`；client 不依赖 desktop 包，也不该为此新增依赖），`desktop:*` 通道名在 `preload.cts` 与 `main.ts` 各写一遍——加字段 / 改通道时漏一处**不会报错**，只会让那一侧静默拿到 `undefined`，或直到打包态才撞 `No handler registered`（Windows 本机打包冒烟当前不可用，见 `backlog.md`「开发环境」）。唯一守卫 = `packages/desktop/src/bridge-contract.test.ts`：只读源码文本，断言①三处 `AboutInfo` 键集相同；②三处 `ZoomState` 键集相同；③三处 `ZoomIntent` 字面量联合相同（preload 内联 / `zoom.ts` / client `desktop.ts`）；④`desktop:*` 字面量集合在 `preload.cts` 与 `main.ts` 相等；⑤`DesktopBridge` 方法名与 preload `exposeInMainWorld` 的顶层键相等；⑥`ipcMain.handle` ↔ `ipcRenderer.invoke`、`webContents.send` ↔ `ipcRenderer.on`、`ipcRenderer.send` ↔ `ipcMain.on` 三个方向的通道配对（`flush-request` / `flush-done` 在 `main.ts` 是常量，守卫必须先解析 `const` 再比对）。它不替代类型检查（`.test.ts` 不进 `pnpm typecheck`），只防跨进程双写漂移。
+
 ## 4. 原生能力边界
 
 | 能力 | 处理 |
