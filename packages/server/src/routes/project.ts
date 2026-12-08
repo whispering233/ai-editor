@@ -757,7 +757,7 @@ projectRoutes.put("/config", async (c) => {
     backup_frequency_minutes,
     deduction_nodes,
     premise,
-    storyConcept,
+    story_concept,
     logline,
   } = data;
 
@@ -768,7 +768,7 @@ projectRoutes.put("/config", async (c) => {
     current_position !== undefined ||
     deduction_nodes !== undefined ||
     premise !== undefined ||
-    storyConcept !== undefined ||
+    story_concept !== undefined ||
     logline !== undefined
   ) {
     assertWorkspaceKind(project, "novel");
@@ -776,7 +776,7 @@ projectRoutes.put("/config", async (c) => {
 
  // 「进系统提示」的两个字段（logline / premise）一旦**值发生变化**，前缀就变了 ⇒ 释放运行时重建。
  // 与 prompts 覆盖同一条纪律：有在途对话时**直接 409**，不许静默中止一轮回复（释放运行时内部会 abort 在途流）。
- // **值未变化的显式写不触发这两件事**（前端全量提交时传回旧值不该把对话打掉）；`storyConcept` 不进提示，永不触发。
+ // **值未变化的显式写不触发这两件事**（前端全量提交时传回旧值不该把对话打掉）；`story_concept` 不进提示，永不触发。
   const loglineChanged = logline !== undefined && logline !== (project.config.logline ?? "");
   const premiseChanged = premise !== undefined && premise !== (project.config.premise ?? "");
   if ((loglineChanged || premiseChanged) && hasActiveStream(project.root)) {
@@ -857,7 +857,7 @@ projectRoutes.put("/config", async (c) => {
     ...(normalizedDeductionNodes !== undefined ? { deduction_nodes: normalizedDeductionNodes } : {}),
     // 书级故事字段（空串 = 清空；**零覆盖也保留空串**——它们不是「可选文件」，删键会让读侧兜底与写侧不一致）
     ...(premise !== undefined ? { premise } : {}),
-    ...(storyConcept !== undefined ? { story_concept: storyConcept } : {}),
+    ...(story_concept !== undefined ? { story_concept } : {}),
     ...(logline !== undefined ? { logline } : {}),
     updated_at: nowIso(),
   };

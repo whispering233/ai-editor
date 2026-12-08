@@ -212,6 +212,10 @@ export interface UpdateProjectConfigBody {
   deduction_nodes?: string[];
   /** 项目级故事前提（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_PREMISE_CHARS`，越界 400 */
   premise?: string;
+  /** 故事构思（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_STORY_CONCEPT_CHARS`，越界 400；不进系统提示 */
+  story_concept?: string;
+  /** 一句话主线（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_LOGLINE_CHARS`，越界 400；与 premise 同权（值变化 → 在途 409） */
+  logline?: string;
 }
 
 export interface UpdateProjectConfigRes {

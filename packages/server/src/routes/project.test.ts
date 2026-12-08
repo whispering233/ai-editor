@@ -916,7 +916,7 @@ describe("GET/PUT /project/config", () => {
       method: "PUT",
       headers: HOST_HEADERS,
       body: JSON.stringify({
-        storyConcept: "一个铸剑师的三十年",
+        story_concept: "一个铸剑师的三十年",
         premise: "一个铸剑师的故事",
         logline: "铸剑师找回了师门",
       }),
@@ -961,7 +961,7 @@ describe("GET/PUT /project/config", () => {
 
     // 越界 → 400（三个字段各有各的上限，不得共用一个数）
     const overflows: Array<{ key: string; body: Record<string, string> }> = [
-      { key: "storyConcept", body: { storyConcept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS + 1) } },
+      { key: "story_concept", body: { story_concept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS + 1) } },
       { key: "premise", body: { premise: "甲".repeat(MAX_PROJECT_PREMISE_CHARS + 1) } },
       { key: "logline", body: { logline: "甲".repeat(MAX_PROJECT_LOGLINE_CHARS + 1) } },
     ];
@@ -987,7 +987,7 @@ describe("GET/PUT /project/config", () => {
     expect(opened.status).toBe(200);
     const practiceBodies: Array<Record<string, string>> = [
       { premise: "练习区不该有前提" },
-      { storyConcept: "练习区不该有构思" },
+      { story_concept: "练习区不该有构思" },
       { logline: "练习区不该有主线" },
       { logline: "" },
     ];
@@ -1023,8 +1023,8 @@ describe("GET/PUT /project/config", () => {
       expect(readProjectFile(dir)?.logline).toBe("既有主线");
       expect(readProjectFile(dir)?.premise).toBe("既有前提");
 
-      // 仅改 storyConcept：不进提示 ⇒ 不 409（也不释放运行时）
-      const conceptOnly = await put({ storyConcept: "在途期间写下的构思" });
+      // 仅改 story_concept：不进提示 ⇒ 不 409（也不释放运行时）
+      const conceptOnly = await put({ story_concept: "在途期间写下的构思" });
       expect(conceptOnly.status).toBe(200);
       expect(readProjectFile(dir)?.story_concept).toBe("在途期间写下的构思");
 

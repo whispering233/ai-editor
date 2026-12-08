@@ -212,7 +212,7 @@
   premise?: string;            // **故事前提**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_PREMISE_CHARS，越界 400
                                 //   （只校验不夹逼）；**仅小说工作区**——练习工作区写入（含空串）→ 400 KIND_MISMATCH
                                 //   （练习区没有「项目概览页」，也没有要注入的前提）；**值与已存不同**且命中在途对话 → 409（改前缀），值变化后释放运行时
-  storyConcept?: string;       // **故事构思**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_STORY_CONCEPT_CHARS，越界 400；
+  story_concept?: string;       // **故事构思**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_STORY_CONCEPT_CHARS，越界 400；
                                 //   **不进系统提示**，因此永不触发「在途对话 409」与运行时释放；仅小说工作区可写（同 premise）
   logline?: string;            // **一句话主线**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_LOGLINE_CHARS，越界 400；
                                 //   注入 preamble 段、排在最前——与 premise 同权：**值与已存不同**且在途 → 409，值变化后释放运行时；仅小说工作区可写

@@ -280,14 +280,14 @@ describe("project 端点", () => {
 
   it("projectConfigUpdateReqSchema：故事三字段各自 optional + 各自上限（越界拒绝；省略 = 不动）", () => {
     // 省略 = 不动
-    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).storyConcept).toBeUndefined();
+    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).story_concept).toBeUndefined();
     expect(projectConfigUpdateReqSchema.parse({ name: "x" }).logline).toBeUndefined();
     // 上限边界：恰好上限通过、上限 +1 拒绝（三个字段上限不同，不得共用一把尺子）
     expect(
-      projectConfigUpdateReqSchema.safeParse({ storyConcept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS) }).success,
+      projectConfigUpdateReqSchema.safeParse({ story_concept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS) }).success,
     ).toBe(true);
     expect(
-      projectConfigUpdateReqSchema.safeParse({ storyConcept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS + 1) })
+      projectConfigUpdateReqSchema.safeParse({ story_concept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS + 1) })
         .success,
     ).toBe(false);
     expect(projectConfigUpdateReqSchema.safeParse({ logline: "甲".repeat(MAX_PROJECT_LOGLINE_CHARS) }).success).toBe(
@@ -299,8 +299,8 @@ describe("project 端点", () => {
     // logline 比 premise 窄：premise 上限内的文本在 logline 上仍可能越界
     expect(MAX_PROJECT_LOGLINE_CHARS).toBeLessThan(MAX_PROJECT_PREMISE_CHARS);
     // 空串 = 清空（合法）
-    expect(projectConfigUpdateReqSchema.parse({ storyConcept: "", logline: "" })).toEqual({
-      storyConcept: "",
+    expect(projectConfigUpdateReqSchema.parse({ story_concept: "", logline: "" })).toEqual({
+      story_concept: "",
       logline: "",
     });
   });

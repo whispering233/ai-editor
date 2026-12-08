@@ -401,7 +401,7 @@ export const projectConfigUpdateReqSchema = z
  * 故事构思（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_STORY_CONCEPT_CHARS`，越界 400；
  * 省略 = 不动。**不进系统提示** ⇒ 永不触发「在途对话 409」与运行时释放；仅小说工作区可写
  */
-    storyConcept: z.string().max(MAX_PROJECT_STORY_CONCEPT_CHARS).optional(),
+    story_concept: z.string().max(MAX_PROJECT_STORY_CONCEPT_CHARS).optional(),
  /**
  * 一句话主线（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_LOGLINE_CHARS`，越界 400；
  * 省略 = 不动。与 `premise` 同权：**值与已存不同**且在途 → 409，值变化后释放运行时；仅小说工作区可写
