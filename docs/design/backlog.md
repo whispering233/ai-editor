@@ -726,6 +726,7 @@
 
 本轮只做了「零对外行为变更」的消重与删死码（见 `tasks.md`）；以下是同一轮调研确认、但按「不过早优化」推迟的结构与契约项。
 
+- **候选：补齐书级故事字段的两处测试强度** — 价值：① `PUT /project/config` 值变化后的「释放运行时」目前无 spy 断言（只测 200 + 落盘），删掉 `disposeProjectRuntime()` 不会有测试变红；② `server/src/chat-runtime.test.ts` 的 `targetOf` fixture 未含 `premise` / `logline`，novel 分支注入没有测试证据。来源：书级三字段收尾复核（2026-12）。最小修法 = `vi.mock` / spy 该模块 + fixture 补两字段并断言透传。
 - **`routes/project.ts`（966 行）与 `backup.ts`（1095 行）各塞 6–10 个关注点**
   - 现状：`project.ts` = 生命周期 / 配置 / 导出 / 导入 / 备份 / 删书（工作区目录能力已下沉 `src/workspace.ts`）；`backup.ts` = 命名 / zip / 保留 / 定时器 / 校验 / 覆盖 / 变更判定。行数本身不是理由，痛点是单次改动要跳多处。
   - 触发条件：单次改动需同时改 5 个以上关注点时；最小修法 = 按 `docs/api` 分组拆 4–5 文件（生命周期 / 配置 / 导出 / 导入备份 / 删书；命名+zip / 保留+定时 / 覆盖+恢复）。
