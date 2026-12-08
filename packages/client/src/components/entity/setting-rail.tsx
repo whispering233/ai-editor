@@ -9,7 +9,9 @@
 // 数据：全量 setting（limit 取 `MAX_ENTITY_LIST_LIMIT` + 名称排序）+ 全量 belongs_to 层级边 →
 // buildSettingTree（lib/setting-tree）组装递归树；溢出防御见 buildSettingTree（父截断提升为根）。
 // 行级交互（与大纲页同一口径，2026-11）：
-// - 折叠/展开：父节点箭头切换 + header「全部折叠 / 全部展开」（全部折叠 = 仅保留根级）
+// - 折叠/展开：父节点箭头切换 + header「全部折叠 / 全部展开」（全部折叠 = 仅保留根级）；
+//   折叠态**按书持久化**（`ai-editor:setting-tree:{projectId}`，纯函数单源 = lib/setting-tree-collapse）：
+//   树加载后按当前可折叠集合剪枝、筛选生效时强制展开 + 禁用拖拽（与大纲页同口径）
 // - **单击行体 = 选中并进详情**（`#/setting/:id`，同 id 幂等）；空白区单击 = 清选中（回 `#/setting`）
 // - **单击标题 / 描述 = 只就地编辑**（`stopPropagation`，不切换选中 / 详情）；**双击不再进详情**
 //   （Enter 确认 PUT /entity/setting/:id { name }、Esc 取消、失焦保存）
@@ -71,6 +73,13 @@ import {
 import { cn } from "../../lib/utils";
 import { focusNewItem } from "../../lib/new-item-focus";
 import { useSaveShortcut } from "../../lib/save-shortcut";
+import {
+  effectiveCollapsedIds,
+  pruneSettingTreeCollapsed,
+  readSettingTreeCollapsed,
+  writeSettingTreeCollapsed,
+} from "../../lib/setting-tree-collapse";
+import { useProjectStore } from "../../stores/project";
 import { useUiStore } from "../../stores/ui";
 import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../../lib/ui-timing";
 
@@ -127,6 +136,8 @@ export function SettingRail({
   /** 写操作成功（改名 / 新建 / 删除 / 移动）后通知宿主刷新外部视图（如已打开的详情页头） */
   onMutated?: () => void;
 }) {
+  /** 当前项目 id（折叠态按书持久化；未打开项目 = null ⇒ 只活在内存里） */
+  const projectId = useProjectStore((s) => s.config?.id ?? null);
   const [roots, setRoots] = useState<SettingTreeNode[] | null>(null);
   const [truncated, setTruncated] = useState(false);
   const [hasOrphanEdges, setHasOrphanEdges] = useState(false);
@@ -134,8 +145,17 @@ export function SettingRail({
   const [failed, setFailed] = useState(false);
   /** 内部重载计数（操作成功后刷新 / 错误重试）；壳的重拉入口是 `reloadKey` */
   const [tick, setTick] = useState(0);
-  /** 折叠节点 id 集合（缺省空 = 全展开；重拉后指向已删 id 的残留无害、不清空） */
-  const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+  /** 折叠节点 id 集合 + 它归属的书（缺省空 = 全展开）。存的是一份 state：换书时**渲染期重读**
+   * （不用 effect，避免先把上一本书的折叠态渲染一帧再纠正，也避免把旧书的 id 写进新书的 key）；
+   * 与 `hooks/use-analysis-config` 同款做法。落盘 / 剪枝见 `commitCollapsed` 与加载效应 */
+  const [collapsedState, setCollapsedState] = useState<{
+    projectId: string | null;
+    ids: Set<string>;
+  }>(() => ({ projectId, ids: new Set(readSettingTreeCollapsed(projectId)) }));
+  if (collapsedState.projectId !== projectId) {
+    setCollapsedState({ projectId, ids: new Set(readSettingTreeCollapsed(projectId)) });
+  }
+  const collapsedIds = collapsedState.ids;
   /** 行内编辑（点击标题）目标 id；null = 未编辑 */
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingValue, setEditingValue] = useState("");
@@ -225,6 +245,16 @@ export function SettingRail({
         setEditingValue("");
         setCreatingAt(null);
         setCreateValue("");
+        // 折叠态剪枝（写侧清理：已删 / 已变成叶子的 id 退出状态与存储；集合没变就保留原引用，不触发重渲染）
+        setCollapsedState((prev) => {
+          const pruned = pruneSettingTreeCollapsed(
+            prev.ids,
+            expandableSettingNodeIds(tree.roots),
+          );
+          return pruned.length === prev.ids.size
+            ? prev
+            : { projectId: prev.projectId, ids: new Set(pruned) };
+        });
       } catch {
         if (!cancelled) setFailed(true);
       } finally {
@@ -264,36 +294,44 @@ export function SettingRail({
     return () => clearTimeout(t);
   }, [highlightedId, roots, nodeId, onSelect]);
 
-  // ============ 折叠/展开 ============
+  // ============ 折叠/展开（按书持久化，DESIGN.md `setting-page`「节点折叠态」） ============
+
+  /** 折叠态唯一写入点：先按当前整树的可折叠集合剪枝（叶子 / 已删 id 不入存储），再落状态；
+   * 落盘由下面的持久化效应统一做——状态里带着归属的书，换书不会把旧书的 id 写进新书的键 */
+  function commitCollapsed(next: Iterable<string>) {
+    const ids = new Set(pruneSettingTreeCollapsed(next, expandableSettingNodeIds(roots ?? [])));
+    setCollapsedState((prev) => ({ projectId: prev.projectId, ids }));
+  }
+
+  // 折叠态落盘：状态变化即写（写入值已剪枝）；未打开项目时 writer 自己是 no-op
+  useEffect(() => {
+    writeSettingTreeCollapsed(collapsedState.projectId, [...collapsedState.ids]);
+  }, [collapsedState]);
 
   function toggleCollapse(id: string) {
-    setCollapsedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(collapsedIds);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    commitCollapsed(next);
   }
 
   /** 展开节点（collapsed 中移除该 id） */
   function expand(id: string) {
-    setCollapsedIds((prev) => {
-      if (!prev.has(id)) return prev;
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
+    if (!collapsedIds.has(id)) return;
+    const next = new Set(collapsedIds);
+    next.delete(id);
+    commitCollapsed(next);
   }
 
   /** 全部折叠：收集当前可见（过滤后）树的所有非叶子 id，仅保留根级 */
   function collapseAll() {
     if (roots === null) return;
-    setCollapsedIds(new Set(expandableSettingNodeIds(filterSettingTree(roots, q, tagFilter))));
+    commitCollapsed(expandableSettingNodeIds(filterSettingTree(roots, q, tagFilter)));
   }
 
   /** 全部展开：清空折叠集合 */
   function expandAll() {
-    setCollapsedIds(new Set());
+    commitCollapsed([]);
   }
 
   // ============ 行内编辑（点击标题：Enter 确认 / Esc 取消 / 失焦保存） ============
@@ -473,6 +511,9 @@ export function SettingRail({
   // 后删旧边（对齐 EntityDetail.handleSetParent）；设定无 sort_order，同父拖拽为 no-op。
 
   function handleDragStart(e: DragEvent, node: SettingTreeNode) {
+    // 筛选生效时禁用拖拽（与大纲页同一口径）：落点在隐藏行上必然歧义——
+    // 这是所有行拖拽的唯一入口（行 `draggable` 同时置 false，本守卫兼防原生 DnD 残余事件）
+    if (filterActive) return;
     e.dataTransfer.setData("text/plain", node.id);
     e.dataTransfer.effectAllowed = "move";
     setDragNodeId(node.id);
@@ -667,6 +708,8 @@ export function SettingRail({
   // ============ 渲染 ============
 
   const filterActive = q !== "" || tagFilter !== "";
+  /** 生效折叠集合：筛选生效时整树强制展开（命中不能藏在折叠父下）；用户折叠态不清，退出筛选即恢复 */
+  const effectiveCollapsed = effectiveCollapsedIds(collapsedIds, filterActive);
 
   /** 就地输入框（行内编辑/新建共用；autoFocus 进入即聚焦；small 档 = 24px 对齐行高） */
   function inlineInput(
@@ -700,7 +743,7 @@ export function SettingRail({
     const ordered = sortSettingChildren(nodes, sortMode);
     return ordered.map((node) => {
       const hasChildren = node.children.length > 0;
-      const isCollapsed = collapsedIds.has(node.id);
+      const isCollapsed = effectiveCollapsed.has(node.id);
       const editing = editingId === node.id;
       const selected = nodeId === node.id;
       const creatingHere = creatingAt?.parentId === node.id;
@@ -722,7 +765,7 @@ export function SettingRail({
       // 节点行根 props（右键菜单 trigger 与普通 div 共用）
       const rowProps = {
         "data-setting-id": node.id,
-        draggable: !editing && !isDragging && !busy,
+        draggable: !filterActive && !editing && !isDragging && !busy,
         tabIndex: -1,
         onDragStart: (e: DragEvent) => handleDragStart(e, node),
         onDragEnd: clearDrag,
@@ -763,7 +806,10 @@ export function SettingRail({
             {/* 折叠箭头（叶子占位保缩进对齐）；点击切展开态，不选中/不跳转。
                 方向 = 折叠横指 / 展开下指（DESIGN.md §数据展示「缩进列对齐」）。
                 图标按钮统一走 antd text 变体——DESIGN.md §Components `icon-button` */}
-            {hasChildren ? (
+            {hasChildren && filterActive ? (
+              /* 筛选态：整树强制展开，折叠箭头无从生效 ⇒ 换回同几何占位（不给暗示；与大纲页同一口径） */
+              <span className="-ml-1 w-6 shrink-0" aria-hidden="true" />
+            ) : hasChildren ? (
               <Button
                 color="default" variant="text"
                 size="small"
