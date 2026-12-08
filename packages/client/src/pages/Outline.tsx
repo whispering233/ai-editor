@@ -785,7 +785,7 @@ function OutlineRail({
   }
 
   // Ctrl/Cmd+S（B2）：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
-  // （返回 Promise：快捷键会等保存落定再走存档阶段）
+  // （返回 Promise：快捷键会等本次保存落定）
   useSaveShortcut(() => {
     if (editing === null) return;
     const node = findNode(outline?.children ?? [], editing.nodeId);

@@ -12,7 +12,7 @@
 // 手动「保存」（卡 14.1）：工具条右端按钮**恒发一次 PUT**（即使无待存内容也重发，保证点击必有
 // 可见反应）——是用户侧保底入口，**不是**关页面/退出桌面版的自动兜底（已登记 backlog）。
 // Ctrl/Cmd + S（契约 DESIGN.md §设置页「快捷键」区）：与本页「保存」同语义（`saveNow`，串行化在途保存），
-// 落盘后由外壳的存档阶段生成一份本地备份（快捷键链路见 lib/save-shortcut + hooks/use-save-archive）。
+// 快捷键只做保存（不生成存档、不推云端；链路见 lib/save-shortcut）。
 // 冲突（409 DOCUMENT_STALE）：对话框二选一——「重新加载（丢弃本地）」重拉服务端版本并换 key 重挂
 // 编辑器，「覆盖保存」重发且**不带 base_updated_at**（服务端据此跳过冲突检查）。
 // 章节不存在 / 已软删（404 OUTLINE_NODE_NOT_FOUND）→ 页面 404 态（写法同 OutlineDetail）。
@@ -440,7 +440,7 @@ export function ChapterEditor({
   function saveNow(): Promise<void | boolean> {
     const run = saveChainRef.current.then(async () => {
       const ok = await saveContent(latestRef.current ?? "");
-      // 手动保存（按钮 / Ctrl+S）必给可见反馈：toast 与存档阶段同槽位 key（同 key 替换、不叠加）
+      // 手动保存（按钮 / Ctrl+S）必给可见反馈：toast 用 save 同槽位 key（同 key 替换、不叠加）
       if (ok === true) useUiStore.getState().showToast("已保存", "success", "save");
       return ok;
     });
@@ -479,7 +479,7 @@ export function ChapterEditor({
   }, [autosave]);
 
   // Ctrl/Cmd + S（契约 DESIGN.md §设置页「快捷键」区）：与工具条「保存」同语义——恒发一次 PUT
-  //（不先 flush：会双发），在途保存由 saveNow 串行化；返回 Promise 让快捷键等落盘后再走存档阶段。
+  //（不先 flush：会双发），在途保存由 saveNow 串行化；返回 Promise 让快捷键等本次保存落定。
   useSaveShortcut(() => saveNow(), content !== null);
 
   // Esc 退出专注（DESIGN.md §Components「专注模式入口」：退出 = 同一按钮或 Esc；不新增全局快捷键）。

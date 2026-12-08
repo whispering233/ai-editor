@@ -185,7 +185,7 @@ export interface PracticeSaveDeps {
  * 为什么是布尔而不是抛错：快捷键流程只认两种失败信号——promise 拒绝与 handler 返回 `false`；
  * 而各页保存动作都在本地 catch 并给可见 UI（错误条 / 404 态）⇒ promise 恒 resolve，
  * **只有这个布尔能把「失败」传回去阻断存档**（否则失败后照旧生成一份旧内容备份，见
- * `lib/save-shortcut.ts` 的 `SaveHandler` 契约与 `use-save-archive` 的 toast）。
+ * `lib/save-shortcut.ts` 的 `SaveHandler` 契约）。
  * 错误码原样带出（不吞码）——页面按码分流，不在这里决定 UI。
  */
 export async function savePracticeDraft(deps: PracticeSaveDeps): Promise<boolean> {

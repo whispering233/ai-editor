@@ -344,7 +344,7 @@ export default function FreeDetail({ pieceId }: { pieceId: string }) {
           setSaveError(failure.message);
         },
       });
-      // 手动保存必给可见反馈：与存档阶段同槽位 key（同 key 替换、不叠加）
+      // 手动保存必给可见反馈：toast 用 save 同槽位 key（同 key 替换、不叠加）
       if (ok) showToast("已保存", "success", "save");
       return ok;
     } finally {
@@ -353,7 +353,7 @@ export default function FreeDetail({ pieceId }: { pieceId: string }) {
   }
 
   // 全站 Ctrl/Cmd + S：与页内「保存」同语义（键位常量唯一出处 = lib/save-shortcut）。
-  // enabled = 详情已加载（无可保存对象时让快捷键落到存档阶段，同章正文页口径）。
+  // enabled = 详情已加载（无可保存对象时快捷键落到下层注册者，同章正文页口径）。
   useSaveShortcut(() => saveDraft(), detail !== null);
 
   /**
