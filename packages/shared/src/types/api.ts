@@ -1110,6 +1110,7 @@ export const manuscriptPutReqSchema = z
   .object({
     content: z.string(), // 块数组 JSON 字符串（服务端浅校验：JSON.parse 后必须是块数组，否则 400）
     base_updated_at: z.string().optional(), // 保存前读到的版本戳；提供时不一致 → 409 DOCUMENT_STALE；省略 = 不做冲突检查（覆盖保存/导入路径显式使用）
+    force_snapshot: z.boolean().optional(), // true = 为「被覆盖的旧内容」强制压一份章快照（绕过节流，去重照旧）；省略 = 默认节流
   })
   .strict();
 

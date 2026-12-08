@@ -176,6 +176,7 @@ manuscriptRoutes.put("/:chapterNodeId", async (c) => {
   const { updatedAt, charCount } = saveChapterContent(project, nodeId, {
     content: data.content,
     baseUpdatedAt: data.base_updated_at,
+    forceSnapshot: data.force_snapshot,
   });
   return c.json(ok({ updated: true as const, updatedAt, charCount }));
 });

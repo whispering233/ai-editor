@@ -553,6 +553,41 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
     expect(rows[1]!.char_count).toBe("三".length);
   });
 
+  it("③ force_snapshot：绕过节流强压被覆盖内容；内容未变 / 409 / 类型错不压", async () => {
+    const app = buildApp();
+    openProject();
+    const { ch } = await seedChapter(app);
+
+    await putBody(app, ch, { content: textBlocks("一") });
+    await putBody(app, ch, { content: textBlocks("二") }); // 压「一」
+    expect(snapshotRows(ch)).toHaveLength(1);
+
+    // 节流窗口内，带 force_snapshot → 压「二」
+    await putBody(app, ch, { content: textBlocks("三"), force_snapshot: true });
+    const forced = snapshotRows(ch);
+    expect(forced).toHaveLength(2);
+    expect(forced[1]!.content).toBe(textBlocks("二"));
+
+    // 同内容再强制：没有「被覆盖的旧内容」→ 不压
+    await putBody(app, ch, { content: textBlocks("三"), force_snapshot: true });
+    expect(snapshotRows(ch)).toHaveLength(2);
+
+    // 409：版本戳不一致 → 零副作用（不压快照、不落内容）
+    const conflict = await putBody(app, ch, {
+      content: textBlocks("四"),
+      base_updated_at: "2020-01-01T00:00:00Z",
+      force_snapshot: true,
+    });
+    expect(conflict.status).toBe(409);
+    expect(snapshotRows(ch)).toHaveLength(2);
+    expect(docRow(ch)!.content).toBe(textBlocks("三"));
+
+    // 类型错：进 schema 层 400（.strict() 字段类型）
+    const badType = await putBody(app, ch, { content: textBlocks("五"), force_snapshot: "yes" });
+    expect(badType.status).toBe(400);
+    expect(snapshotRows(ch)).toHaveLength(2);
+  });
+
   it("② 去重：内容未变不产快照（同一内容反复保存、跨节流窗口也一样）", async () => {
     const app = buildApp();
     openProject();
