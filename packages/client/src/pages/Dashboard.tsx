@@ -3,24 +3,21 @@
 //   当前工作区「继续创作」按 kind 落点）+ 文风练习（**预置作家卡**：全部预置作家 ∪ 已有练习工作区，
 //   未开始的也能点 = 懒创建；无「新建练习区」入口）+ 小说分区内的新建入口 +
 //   打开其他路径（折叠，小说卡内）+ 错误/加载/空态四态；打开落点 = lib/workspace 的 WORKSPACE_ENTRY_PATH
-// - overview（`#/overview`，仅小说工作区）：项目概览四区块——项目信息（config）/ 创作要素（×4 并行 total）/
-//   大纲概览（递归统计卷章场 + 最近更新）/ 最近会话（chat store 前 5 条）；无项目 → 回书架引导卡
-// 交互：阅读进度/去大纲 → #/outline 并定位节点（ui store focusOutlineNodeId 跨页传参）；
+// - overview（`#/overview`，仅小说工作区）：**单栅格 bento**（`lg:grid-cols-3`）——故事卡（`col-span-2`，
+//   唯一 hero：一句话主线 / 故事前提 / 故事构思，整卡编辑只发变更键）+ 右列（继续写作 + 最近会话 3 条）；
+//   底部状态行（语言 · 卷/章/场 · 四类实体计数 · 最近更新）在栅格之外；无项目 → 回书架引导卡
+// 交互：页内出口（继续写作 / 阅读进度链接 / 最近会话行）先过 `confirmLeave`（故事卡草稿 dirty 时确认）；
+// 阅读进度 → #/outline/:id 并定位节点（ui store focusOutlineNodeId 跨页传参）；
 // 会话行 → chat store setCurrentSession(id)（右栏恢复会话）；[开始新对话] → setCurrentSession(null)
 // 错误/加载/空态按：区块级骨架、区块内「加载失败 [重试]」、空态一句说明 + 主操作
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
-import {
-  ENTITY_TYPE_LABELS,
-  MAX_PROJECT_PREMISE_CHARS,
-  formatRelativeTime,
-  numberVisibleOutline,
-} from "@whispering233/ai-editor-shared";
+import { formatRelativeTime, numberVisibleOutline } from "@whispering233/ai-editor-shared";
 import type {
   AuthorEntry,
   EntityType,
   NovelTxtLayout,
-  OutlineNode,
+  OutlineTree,
   WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
 import {
@@ -40,7 +37,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { SectionCard } from "@/components/ui/section-card";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { BookDeleteDialog } from "@/components/shelf/book-delete-dialog";
 import type { BookDeleteTarget } from "@/components/shelf/book-delete-dialog";
@@ -50,9 +46,22 @@ import { ExportBookDialog, exportBookToast } from "@/components/shelf/export-boo
 import type { ExportBookKind } from "@/components/shelf/export-book-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
+import { StoryCard } from "@/components/overview/story-card";
+import { ContinueWritingCard } from "@/components/overview/continue-writing-card";
+import { RecentSessionsCard } from "@/components/overview/recent-sessions-card";
+import { OverviewStatusRow } from "@/components/overview/status-row";
+import { leaveAfterConfirm } from "@/components/overview/guarded-exit";
 import { skeletonClass } from "@/lib/styles";
 import {
-  updateProjectConfig,
+  OVERVIEW_ENTITY_ORDER,
+  continueWritingInfo,
+  overviewStatusItems,
+  readingProgressInfo,
+  recentSessionItems,
+  summarizeOutline,
+} from "../lib/overview";
+import { readLastOpenedChapter } from "../lib/writing";
+import {
   ApiError,
   CLIENT_NETWORK_ERROR,
   exportNovelDocx,
@@ -65,7 +74,7 @@ import {
   listEntities,
   renameProject,
 } from "../lib/api";
-import { describeExportError, describeImportError } from "../lib/error-messages";
+import { describeExportError, describeImportError, describeOpenError } from "../lib/error-messages";
 import { validateBookName } from "../lib/book-name";
 import { isCurrentBook } from "../lib/shelf";
 import {
@@ -75,51 +84,16 @@ import {
   WORKSPACE_ENTRY_PATH,
   WORKSPACE_SECTION_TITLE,
 } from "../lib/workspace";
-import { entityListHost } from "../lib/entity-paths";
-import { describeOpenError } from "../lib/error-messages";
 import { desktopBridge } from "../lib/desktop";
 import { cn } from "../lib/utils";
 import { navigate } from "../hooks/use-route";
-import {
-  buildWorkspacePath,
-  findOutlineNodeTitle,
-  useProjectStore,
-} from "../stores/project";
+import { buildWorkspacePath, useProjectStore } from "../stores/project";
 import { useChatStore } from "../stores/chat";
 import { useCloudStore } from "../stores/cloud";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useElapsedSeconds, longTaskElapsedLabel } from "../hooks/use-elapsed-seconds";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
-
-/** 创作要素卡类型中文名（与 EntityList 本地映射一致；四卡顺序 = 统计请求顺序） */
-
-const ENTITY_ORDER: EntityType[] = ["character", "setting", "location", "hook"];
-
-/** 大纲概览统计结果（「信息层级」：无现成汇总字段，前端自算） */
-interface OutlineSummary {
-  volumes: number;
-  chapters: number;
-  scenes: number;
-  /** 树中最大 updatedAt（ISO 字符串字典序比较，时间格式统一由应用层保证）；空树 → null */
-  updatedAt: string | null;
-}
-
-/** 递归统计大纲树：卷/章/场景计数 + 最近更新（树最大 updatedAt） */
-function summarizeOutline(nodes: OutlineNode[]): OutlineSummary {
-  const acc: OutlineSummary = { volumes: 0, chapters: 0, scenes: 0, updatedAt: null };
-  const walk = (list: OutlineNode[]): void => {
-    for (const n of list) {
-      if (n.type === "volume") acc.volumes += 1;
-      else if (n.type === "chapter") acc.chapters += 1;
-      else acc.scenes += 1;
-      if (acc.updatedAt === null || n.updatedAt > acc.updatedAt) acc.updatedAt = n.updatedAt;
-      if (n.type !== "scene" && n.children) walk(n.children);
-    }
-  };
-  walk(nodes);
-  return acc;
-}
 
 /** 从任意错误提取错误码（ApiError → 服务端/客户端码；未知 → null 走兜底文案） */
 function openErrorCode(err: unknown): string | null {
@@ -134,6 +108,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   const configLoading = useProjectStore((s) => s.configLoading);
   const outline = useProjectStore((s) => s.outline);
   const outlineLoading = useProjectStore((s) => s.outlineLoading);
+  // 当前树是否带了联查统计（章 `metadata.textLength`）：概览的「继续写作」要显示章字数
+  const outlineWithMetadata = useProjectStore((s) => s.outlineWithMetadata);
   const loadOutline = useProjectStore((s) => s.loadOutline);
   // 列表用于 rootPath（buildWorkspacePath 拼新建目录）+ 根首页两分区的行数据（S13.4：有书时列出可打开）
   const bookshelf = useProjectStore((s) => s.bookshelf);
@@ -147,10 +123,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   const sessionsLoading = useChatStore((s) => s.sessionsLoading);
   const sessionsError = useChatStore((s) => s.sessionsError);
   const loadSessions = useChatStore((s) => s.loadSessions);
-  const setCurrentSession = useChatStore((s) => s.setCurrentSession);
-  const currentSessionId = useChatStore((s) => s.currentSessionId);
-  // 跨页定位（方案 A）：点击阅读进度/去大纲 → 设置 transient 目标后跳 #/outline，Outline 页消费
-  const setFocusOutlineNode = useUiStore((s) => s.setFocusOutlineNode);
 
   // 引导表单状态
   const [bookName, setBookName] = useState("");
@@ -202,30 +174,21 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renamingSubmitting, setRenamingSubmitting] = useState(false);
   const renameInputRef = useRef<InputRef>(null);
-  // 故事前提（2026-12）：草稿态（null = 未编辑，跟随 config）+ 保存中 + 字段级错误
-  const [premiseDraft, setPremiseDraft] = useState<string | null>(null);
-  const [premiseSaving, setPremiseSaving] = useState(false);
-  const [premiseError, setPremiseError] = useState<string | null>(null);
-
-  // 创作要素统计状态（四类型并行；任一失败 → 区块内「加载失败 [重试]」，不阻塞其他区块）
+  // 创作要素计数（四类型并行 limit=1 取 total；缺键 = 该类请求失败 → 状态行给占位）
   const [entityCounts, setEntityCounts] = useState<Partial<Record<EntityType, number>> | null>(
     null,
   );
-  const [entitiesLoading, setEntitiesLoading] = useState(false);
-  const [entitiesError, setEntitiesError] = useState<string | null>(null);
   const [entitiesTick, setEntitiesTick] = useState(0);
 
-  // 大纲概览：outline 已在 project store（openProjectAt 会加载）；未加载则补拉，
+  // 大纲概要：outline 已在 project store（openProjectAt 会加载）；未加载则补拉，
   // 失败用本地 attempted 标记呈现「加载失败 [重试]」（store 的 loadOutline 静默吞错）
   const [outlineAttempted, setOutlineAttempted] = useState(false);
+  // 树已在 store 但没带统计（其他页加载的）→ 本页补拉一次（章字数要 metadata.textLength）；
+  // 记的是「已经为哪一棵树补过」，换树（别的页重拉 / 换项目）才会再补，失败也不无限重试
+  const [metadataRepairedTree, setMetadataRepairedTree] = useState<OutlineTree | null>(null);
 
   const noProject = config === null && !configLoading;
   const outlineSummary = outline ? summarizeOutline(outline.children) : null;
-  // 阅读进度标题（id→title 映射；outline 未加载时回退 id 占位）
-  const positionTitle =
-    config?.currentPosition != null
-      ? (findOutlineNodeTitle(outline, config.currentPosition) ?? config.currentPosition)
-      : null;
 
   // 书架加载（home 常驻：无项目与已打开项目均需展示书架列表；失败由 bookshelfError 呈现 + 重试）
   useEffect(() => {
@@ -262,10 +225,11 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   }, [mode, config?.id]);
 
   // 数据变更信号（问题 1）：AI 提案确认写库 / MainToolbar 刷新按钮 → 重拉各区块（overview 专属）
+  // 大纲仍要带统计（与首拉同口径，否则刷新后章字数凭空消失）
   useDataRefresh(() => {
     if (mode !== "overview") return;
     setEntitiesTick((t) => t + 1);
-    void loadOutline();
+    void loadOutline({ withMetadata: true });
     void loadSessions();
   });
 
@@ -274,41 +238,54 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     setBookOpenError(null);
   }, [config?.id]);
 
-  // 概览态：大纲树未加载则补拉（outlineLoading 由 store 管理；attempted 防重复）
+  // 概览态：大纲树未加载则补拉（outlineLoading 由 store 管理；attempted 防重复）。
+  // 本页要章字数（`metadata.textLength`）⇒ 首拉就要 withMetadata。
   // mode 必须在依赖里：`#/` → `#/overview` 是同实例改 prop（useEnterLastBook 自动进书），
-  // 漏了它本 effect 就不再跑，概览进度节点只剩原始 id、大纲概览永远骨架
+  // 漏了它本 effect 就不再跑，概览的继续写作卡永远骨架
   useEffect(() => {
     if (mode !== "overview" || config === null) return;
     if (outline === null && !outlineLoading && !outlineAttempted) {
       setOutlineAttempted(true);
-      void loadOutline();
+      void loadOutline({ withMetadata: true });
     }
   }, [mode, config, outline, outlineLoading, outlineAttempted, loadOutline]);
 
-  // 概览态：创作要素四类型并行统计（limit=1 仅取 total，「各取 total」）；
-  // entitiesTick 变化 = 区块内重试；任一失败记录 entitiesError，成功类型照常展示
+  // 概览态：树已在 store 但没带统计（其他页加载的）→ 本页补拉一次（与 useOutlineLoader 的判定同口径）：
+  // 在途加载结束后重跑（outlineLoading 在依赖里），否则 store 的并发早退会让本页永远停在无统计的树上
+  useEffect(() => {
+    if (mode !== "overview" || config === null) return;
+    if (outlineLoading || outline === null || outlineWithMetadata) return;
+    if (metadataRepairedTree === outline) return; // 这棵树已经补过（失败时 outline 会变 null，交给首拉分支）
+    setMetadataRepairedTree(outline);
+    void loadOutline({ withMetadata: true });
+  }, [
+    mode,
+    config,
+    outline,
+    outlineLoading,
+    outlineWithMetadata,
+    metadataRepairedTree,
+    loadOutline,
+  ]);
+
+  // 概览态：创作要素四类型并行计数（limit=1 仅取 total）；失败的类型不阻断其他类型，
+  // 状态行按缺失展示为占位（不另做重试按钮——刷新信号会重拉）
   useEffect(() => {
     if (mode !== "overview" || config === null) return;
     let cancelled = false;
     setEntityCounts(null);
-    setEntitiesLoading(true);
-    setEntitiesError(null);
     Promise.allSettled(
-      ENTITY_ORDER.map(async (type) => ({
+      OVERVIEW_ENTITY_ORDER.map(async (type) => ({
         type,
         total: (await listEntities(type, { limit: 1 })).total,
       })),
     ).then((results) => {
       if (cancelled) return;
       const counts: Partial<Record<EntityType, number>> = {};
-      let failed = false;
-      for (const r of results) {
-        if (r.status === "fulfilled") counts[r.value.type] = r.value.total;
-        else failed = true;
+      for (const result of results) {
+        if (result.status === "fulfilled") counts[result.value.type] = result.value.total;
       }
       setEntityCounts(counts);
-      setEntitiesError(failed ? "要素统计加载失败" : null);
-      setEntitiesLoading(false);
     });
     return () => {
       cancelled = true;
@@ -326,30 +303,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   /** 新建小说工作区（根首页小说分区两处入口共用）：
    * 目录 = 创作根/<kind 目录>/<名字>（目录映射单源 = shared `WORKSPACE_DIRS`，经 buildWorkspacePath 拼）；
    * 创建后直接进入（原书架行为不变） */
-  /** 故事前提的值与保存（空串 = 清空；口径见 docs/design/10-data-model.md §17） */
-  const premiseValue = premiseDraft ?? config?.premise ?? "";
-  const premiseTooLong = premiseValue.length > MAX_PROJECT_PREMISE_CHARS;
-
-  async function savePremise(): Promise<void> {
-    if (premiseDraft === null) return;
-    if (premiseTooLong) {
-      setPremiseError(`故事前提最多 ${MAX_PROJECT_PREMISE_CHARS} 字`);
-      return;
-    }
-    setPremiseSaving(true);
-    try {
-      await updateProjectConfig({ premise: premiseValue });
-      await useProjectStore.getState().loadConfig(); // 服务端是事实源：保存后重拉，草稿归零
-      setPremiseDraft(null);
-      setPremiseError(null);
-      useUiStore.getState().showToast("已保存故事前提", "success", "save");
-    } catch (err) {
-      setPremiseError(err instanceof Error ? err.message : "保存失败");
-    } finally {
-      setPremiseSaving(false);
-    }
-  }
-
   async function handleCreateWorkspace(e: FormEvent) {
     e.preventDefault();
     const name = bookName.trim();
@@ -677,11 +630,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     setRenameError(null);
     setRenaming(true);
     window.setTimeout(() => renameInputRef.current?.focus(), 0);
-  }
-
-  /** 跳大纲并定位阅读进度节点（阅读进度未设置时仅跳转；「操作流」） */
-  function goOutline() {
-    if (config?.currentPosition != null) setFocusOutlineNode(config.currentPosition);
   }
 
   // ============ 加载态（config 拉取中：未判定形态前不渲染引导/概览） ============
@@ -1191,226 +1139,70 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     );
   }
 
+  // configLoading 与 noProject 两支都已返回 ⇒ 概览态下 config 必非空（这里窄化一次，下面不再 `?.`）
+  if (config === null) return null;
+
+  // 概览的派生口径全在 lib/overview.ts（纯函数，单测覆盖）：继续写作目标（解析单源 =
+  // lib/writing.ts 的 resolveWritingTarget）/ 阅读进度 / 状态行条目 / 会话行
+  const writingChapter = continueWritingInfo(outline, readLastOpenedChapter(config.id));
+  const readingProgress = readingProgressInfo(outline, config.currentPosition);
+  // 大纲首拉中（骨架）与首拉失败（给重试）是两件事：store 的 loadOutline 静默吞错，attempted 是唯一痕迹
+  const outlinePending = outline === null && (outlineLoading || !outlineAttempted);
+  const outlineFailed = outline === null && !outlineLoading && outlineAttempted;
+  const sessionItems = recentSessionItems(sessions ?? []);
+  const statusItems = overviewStatusItems({
+    language: config.language,
+    summary: outlineSummary,
+    entityTotals: entityCounts,
+  });
+
   return (
-    <section>
-      <PageHeader title="项目概览" />
-
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* 区块 1：项目信息（数据 config，无失败态——项目已打开） */}
-        <SectionCard title="项目信息">
-          <dl className="mt-3 space-y-2 text-sm">
-            <div className="flex items-baseline gap-2">
-              <dt className="w-16 shrink-0 text-muted-foreground">名称</dt>
-              <dd className="min-w-0 truncate font-medium text-foreground">{config?.name}</dd>
-            </div>
-            <div className="flex items-baseline gap-2">
-              <dt className="w-16 shrink-0 text-muted-foreground">语言</dt>
-              <dd className="text-foreground">{config?.language === "zh" ? "中文" : "English"}</dd>
-            </div>
-            <div className="flex items-center gap-2">
-              <dt className="w-16 shrink-0 text-muted-foreground">阅读进度</dt>
-              <dd className="min-w-0 flex-1 truncate">
-                {config?.currentPosition != null ? (
-                  <a href="#/outline" onClick={goOutline} className="text-link hover:underline">
-                    {positionTitle ?? config.currentPosition}
-                  </a>
-                ) : (
-                  <span className="text-muted-foreground">未设置</span>
-                )}
-              </dd>
-              <Button href="#/outline" onClick={goOutline} size="small">
-                去大纲
-              </Button>
-            </div>
-          </dl>
-        </SectionCard>
-
-        {/* 区块 1b：故事前提（2026-12）：进系统提示的固定段，改动对**新的一轮对话**生效 */}
-        <SectionCard title="故事前提">
-          <p className="mt-1 text-xs text-muted-foreground">
-            一段「这本书讲什么」的自述（logline / 主角欲望 / 结局方向）。它会随每轮对话带给 AI，
-            改动后从下一轮开始生效。
-          </p>
-          <Input.TextArea
-            className="mt-2"
-            rows={4}
-            value={premiseValue}
-            placeholder="例：一个不愿继承家业的铸剑师，被迫在亡国前夜交出最后一把剑。"
-            onChange={(event) => {
-              setPremiseDraft(event.target.value);
-              setPremiseError(null);
+    <section className="flex h-full min-h-0 flex-col">
+      <PageHeader
+        title="项目概览"
+        action={
+          <Button
+            disabled={writingChapter === null}
+            title={writingChapter === null ? "还没有可继续的章" : undefined}
+            onClick={() => {
+              if (writingChapter === null) return;
+              const target = writingChapter.id;
+              leaveAfterConfirm(() => navigate(`/writing/${target}`));
             }}
-            maxLength={MAX_PROJECT_PREMISE_CHARS + 200}
+          >
+            继续写作
+          </Button>
+        }
+      />
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+        {/* 单栅格 bento（不嵌套第二套栅格）：故事卡 2/3 列（唯一 hero）+ 右列 1/3 列（继续写作 + 最近会话） */}
+        <div className="grid gap-4 lg:grid-cols-3">
+          <StoryCard
+            className="lg:col-span-2"
+            baseline={{
+              logline: config.logline,
+              premise: config.premise,
+              storyConcept: config.storyConcept,
+            }}
           />
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {premiseValue.length} / {MAX_PROJECT_PREMISE_CHARS}
-            </span>
-            <div className="flex items-center gap-2">
-              {premiseDraft !== null && (
-                <Button size="small" onClick={() => setPremiseDraft(null)} disabled={premiseSaving}>
-                  撤销
-                </Button>
-              )}
-              <Button
-                size="small"
-                type="primary"
-                loading={premiseSaving}
-                disabled={premiseDraft === null || premiseTooLong}
-                onClick={() => void savePremise()}
-              >
-                保存
-              </Button>
-            </div>
+          <div className="flex flex-col gap-4 lg:col-span-1">
+            <ContinueWritingCard
+              chapter={writingChapter}
+              readingProgress={readingProgress}
+              loading={outlinePending}
+              failed={outlineFailed}
+              onRetry={() => setOutlineAttempted(false)}
+            />
+            <RecentSessionsCard
+              items={sessionItems}
+              loading={sessions === null && sessionsError === null}
+              error={sessions === null && sessionsError !== null}
+              onRetry={() => void loadSessions()}
+            />
           </div>
-          {premiseError !== null && <p className="mt-2 text-sm text-error-text">{premiseError}</p>}
-        </SectionCard>
-
-        {/* 区块 2：创作要素（四张计数卡；GET /entity/:type limit=1 取 total，并行） */}
-        <SectionCard title="创作要素">
-          {entitiesLoading && entityCounts === null ? (
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {[0, 1, 2, 3].map((i) => (
-                <div key={i} className={cn(skeletonClass, "h-20 rounded-lg")} />
-              ))}
-            </div>
-          ) : (
-            <>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                {ENTITY_ORDER.map((t) => (
-                  <a
-                    key={t}
-                    href={`#${entityListHost(t)}`}
-                    className="group rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary/40 hover:bg-muted"
-                    title={`查看${ENTITY_TYPE_LABELS[t]}列表`}
-                  >
-                    <p className="text-xl font-semibold text-foreground">
-                      {entityCounts?.[t] ?? "–"}
-                    </p>
-                    <p className="mt-0.5 text-xs text-muted-foreground transition-colors group-hover:text-foreground">
-                      {ENTITY_TYPE_LABELS[t]}
-                    </p>
-                  </a>
-                ))}
-              </div>
-              {/* 单区块失败：区块内「加载失败 [重试]」，已成功的计数照常展示（不阻塞整体） */}
-              {entitiesError !== null && (
-                <div className="mt-2 flex items-center gap-2 text-xs text-error-text">
-                  {entitiesError}
-                  <Button size="small" onClick={() => setEntitiesTick((t) => t + 1)}>
-                    重试
-                  </Button>
-                </div>
-              )}
-            </>
-          )}
-        </SectionCard>
-
-        {/* 区块 3：大纲概览（前端递归统计卷/章/场 + 最近更新 = 树最大 updatedAt） */}
-        <SectionCard title="大纲概览" className="lg:col-span-2">
-          {outline === null && (outlineLoading || !outlineAttempted) ? (
-            /* 骨架：加载中或尚未尝试拉取（L2，oracle U4 审核：首帧不闪「加载失败」） */
-            <div className="mt-3 space-y-2">
-              <div className={cn(skeletonClass, "h-5 w-2/5")} />
-              <div className={cn(skeletonClass, "h-4 w-1/3")} />
-            </div>
-          ) : outline === null ? (
-            /* 加载失败（loadOutline 静默吞错，attempted 标记兜底呈现） */
-            <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-              大纲加载失败
-              <Button size="small" onClick={() => setOutlineAttempted(false)}>
-                重试
-              </Button>
-            </div>
-          ) : (
-            <>
-              <p className="mt-3 text-sm text-foreground">
-                卷 {outlineSummary?.volumes ?? 0} · 章 {outlineSummary?.chapters ?? 0} · 场景{" "}
-                {outlineSummary?.scenes ?? 0}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                最近更新:{" "}
-                {outlineSummary?.updatedAt ? formatRelativeTime(outlineSummary.updatedAt) : "—"}
-              </p>
-              {outline.children.length === 0 && (
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <p className="text-xs text-muted-foreground">大纲还是空的</p>
-                  {/* M1（oracle U4 审核）：新项目空态（「空态」）——[先搭大纲] 主操作 +
-                      [和 AI 聊聊设定] 次操作（setCurrentSession(null) 注入右栏新会话） */}
-                  <Button size="small" onClick={() => setCurrentSession(null)}>
-                    和 AI 聊聊设定
-                  </Button>
-                </div>
-              )}
-              <div className="mt-3">
-                <Button href="#/outline" onClick={goOutline} size="small">
-                  去大纲编辑
-                </Button>
-              </div>
-            </>
-          )}
-        </SectionCard>
-
-        {/* 区块 4：最近会话（chat store 前 5 条；点击 → 右栏恢复该会话） */}
-        <SectionCard title="最近会话" className="lg:col-span-2">
-          {sessions === null ? (
-            sessionsError !== null ? (
-              /* 加载失败：区块内重试（NO_PROJECT_OPEN 在概览形态不会出现，兜底走通用文案） */
-              <div className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
-                会话加载失败
-                <Button size="small" onClick={() => void loadSessions()}>
-                  重试
-                </Button>
-              </div>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className={cn(skeletonClass, "h-8 rounded-md")} />
-                ))}
-              </div>
-            )
-          ) : sessions.length === 0 ? (
-            /* 空态：一句说明 + 主操作 */
-            <div className="mt-3">
-              <p className="text-sm text-muted-foreground">还没有会话，和 AI 聊聊设定吧</p>
-              <Button className="mt-3" onClick={() => setCurrentSession(null)}>
-                开始新对话
-              </Button>
-            </div>
-          ) : (
-            <>
-              <ul className="mt-3 divide-y divide-hairline-soft rounded-lg border border-border">
-                {sessions.slice(0, 5).map((s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      title={s.lastMessage || "空会话"}
-                      onClick={() => setCurrentSession(s.id)}
-                      className={cn(
-                        "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-muted",
-                        // 当前会话：primary 淡染面（同上）
-                        currentSessionId === s.id && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
-                      )}
-                    >
-                      <span className="min-w-0 flex-1 truncate text-sm text-foreground">
-                        {s.lastMessage || "（空会话）"}
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {s.messageCount} 条消息
-                      </span>
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {formatRelativeTime(s.updatedAt)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <div className="mt-3">
-                <Button onClick={() => setCurrentSession(null)}>开始新对话</Button>
-              </div>
-            </>
-          )}
-        </SectionCard>
+        </div>
+        {/* 底部状态行：栅格之外的独立一行（不占 col-span） */}
+        <OverviewStatusRow items={statusItems} />
       </div>
     </section>
   );
