@@ -10,6 +10,8 @@
 // - `httpIdleTimeoutMs`：`Type.Number({ minimum: 0 })` 或字面量 `"disabled"`；
 //   `SettingsManager.setHttpIdleTimeoutMs` 只拒 `< 0`，getter 把 0 当「关闭空闲超时」
 // ⇒ 表单能写的是**数字毫秒、下界 0**；字符串形态 `"disabled"` 表单不表达，读到时指路下方 JSON。
+import { isRecord } from "@whispering233/ai-editor-shared";
+
 export interface RuntimeParams {
   retryEnabled: boolean | undefined;
   compactionEnabled: boolean | undefined;
@@ -29,10 +31,6 @@ export const EMPTY_RUNTIME_PARAMS: RuntimeParams = {
 export type RuntimeParamsParseResult =
   | { ok: true; params: RuntimeParams; original: Record<string, unknown> }
   | { ok: false; reason: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** 表单侧校验（读文件与保存前共用）：合法返回 null。下界由 schema 常量插值，不手抄数字 */
 export function httpIdleTimeoutProblem(value: number): string | null {

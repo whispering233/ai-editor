@@ -10,7 +10,7 @@
 //
 // `parse → stringify` 天然会丢注释 / 尾逗号：调用方保存前用 `commentsLostOnSave` 决定是否弹确认
 // （服务端另留 `models.json.bak`，见 docs/api/90-api-settings.md）。
-import { countJsoncLosses, parseJsonc } from "@whispering233/ai-editor-shared";
+import { countJsoncLosses, isRecord, parseJsonc } from "@whispering233/ai-editor-shared";
 
 /** 表单里的一个模型行（数字字段留字符串：空 = 不写该键，便于「清空 = 删键」） */
 export interface CustomModelRowForm {
@@ -46,10 +46,6 @@ const PROVIDER_FORM_KEYS = ["name", "baseUrl", "api", "authHeader", "apiKey", "m
 
 /** 模型行表单负责的键（其余进 `extra`） */
 const MODEL_FORM_KEYS = ["id", "name", "contextWindow", "maxTokens", "reasoning"] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function textOf(value: unknown): string {
   return typeof value === "string" ? value : "";

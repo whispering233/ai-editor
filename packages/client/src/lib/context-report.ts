@@ -10,7 +10,7 @@ import type {
   ContextSessionType,
   ContextTextKind,
 } from "@whispering233/ai-editor-shared";
-import { CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
+import { asRecord, CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
 
 /** 空清单（每个会话类型一条空数组）：分组集从 shared 派生 ⇒ 新增会话类型不会漏建键 */
 export function emptyContextSessions(): Record<ContextSessionType, ChatSessionSummary[]> {
@@ -134,8 +134,7 @@ export function sortToolsByChars<T extends { chars: number; name: string }>(item
 /** 尝试把一个字符串当 JSON 对象解析（数组 / 标量不算；失败返回 null） */
 function asJsonObject(text: string): object | null {
   try {
-    const parsed: unknown = JSON.parse(text);
-    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed : null;
+    return asRecord(JSON.parse(text));
   } catch {
     return null;
   }

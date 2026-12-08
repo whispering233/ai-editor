@@ -8,7 +8,7 @@
 // ① 坏 JSON / 类型不对 / 缺字段 → **逐字段**回落缺省（不整份丢弃、不抛错、不弹提示）；
 // ② 连续值越界 → 夹逼到 `ANALYSIS_LIMITS`；**离散档（画布高）取最近档**（手改成 700 → 640）；
 // ③ 两表冲突（同词同时在停用与保留）→ **保留词赢**，直接从停用表剔掉，别让用户自己解矛盾。
-import { ANALYSIS_DEFAULTS, ANALYSIS_LIMITS, type AnalysisKeywordLimits } from "@whispering233/ai-editor-shared";
+import { ANALYSIS_DEFAULTS, ANALYSIS_LIMITS, isRecord, type AnalysisKeywordLimits } from "@whispering233/ai-editor-shared";
 
 /** 词云侧显示参数（全局一份） */
 export interface AnalysisDisplayConfig {
@@ -57,10 +57,6 @@ function browserStorage(): AnalysisStorage | null {
   } catch {
     return null;
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** 整数夹逼：非有限数 / 类型错 → 缺省；越界 → 夹到区间 */

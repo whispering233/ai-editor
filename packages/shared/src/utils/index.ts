@@ -2,6 +2,7 @@
 export * from "./id.js";
 export * from "./format.js";
 export * from "./mapping.js";
+export * from "./object.js"; // 对象判定（isRecord / asRecord；反向内联形态的清单见 backlog）
 export * from "./backup.js";
 export * from "./ability-panel.js"; // 能力面板（人物）结构纯函数
 export * from "./relation-type.js"; // 关系类型自定义值语法校验（单一来源，卡片 8.2）+ 端点适用性谓词

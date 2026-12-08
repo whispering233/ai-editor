@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { writeJsonAtomic, writeTextAtomic } from "@whispering233/ai-editor-db";
-import { stripJsonComments } from "@whispering233/ai-editor-shared";
+import { isRecord, stripJsonComments } from "@whispering233/ai-editor-shared";
 import { CONFIG_FILE_NAMES, searchConfigFileSchema, type ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { disposeProjectRuntime } from "./chat-runtime.js";
 import { applyHttpProxySettings, configureHttpDispatcher } from "./http-dispatcher.js";
@@ -51,8 +51,8 @@ const AGENT_DIR_KEY = "agentDir";
 function readConfig(path: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
+    if (isRecord(parsed)) {
+      return parsed;
     }
   } catch {
     // 缺失 / 读取失败 / 坏 JSON：退化为未配置
@@ -159,7 +159,7 @@ export function checkConfigFileText(name: ConfigFileName, text: string): string 
       ? null
       : `search.json 只接受 { "apiKey": "..." }（未知键会被拒绝）：${result.error.issues.map((i) => i.path.join(".") || "顶层").join("、")}`;
   }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+  if (!isRecord(parsed)) {
     return `${name} 的顶层必须是 JSON 对象`;
   }
   return null;

@@ -14,6 +14,7 @@
 // 且已到最后一段 → 未命中（分支不可赋值，交调用方标注冲突，不静默写坏结构）。
 //
 // 歧义（已知，见 docs/design/10-data-model.md §4）：名字含 `.` 或同层重名 → 都按先序第一个匹配；解析侧不拒绝。
+import { isRecord } from "@whispering233/ai-editor-shared";
 
 /** 字段路径定位结果（可读写位置；`key` 同时承载「顶层精确键」与「对象段键」——两者仅优先级不同） */
 type FieldLocation =
@@ -29,15 +30,10 @@ export interface FieldPathResolution {
   value: unknown;
 }
 
-/** 纯对象判定（排除 null / 数组） */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** 数组段匹配：同层按 `name` 取**先序第一个**对象元素（宽校验：坏元素跳过） */
 function matchNodeByName(nodes: readonly unknown[], name: string): Record<string, unknown> | null {
   for (const item of nodes) {
-    if (isPlainObject(item) && item.name === name) return item;
+    if (isRecord(item) && item.name === name) return item;
   }
   return null;
 }
@@ -79,7 +75,7 @@ function locateFieldPath(state: Record<string, unknown>, field: string): FieldLo
       continue;
     }
 
-    if (isPlainObject(container)) {
+    if (isRecord(container)) {
  // ② 对象段：按键（末段同样要求键已存在——「只有已存在的字段可被 Delta 改」）
       if (!Object.hasOwn(container, segment)) return null;
       if (isLast) return { kind: "key", container, key: segment };
