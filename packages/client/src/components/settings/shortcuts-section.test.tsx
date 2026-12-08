@@ -11,7 +11,7 @@ describe("ShortcutsSection", () => {
     expect(html).toContain("快捷键");
     expect(html).toContain("以下快捷键在应用内任意页面生效");
     expect(html).toContain("Ctrl + S");
-    expect(html).toContain("保存当前内容并生成本地存档");
+    expect(html).toContain("保存当前内容");
   });
 
   it("列出整栏快捷键两行（左栏 Ctrl + B、右栏 Ctrl + Shift + B）", () => {

@@ -34,7 +34,7 @@ export interface ShortcutEntry {
 
 /** 当前支持的快捷键（顺序 = 展示序）；键位引用真实绑定常量，见文件头 */
 export const SHORTCUTS: readonly ShortcutEntry[] = [
-  { id: "save", key: SAVE_SHORTCUT_KEY, description: "保存当前内容并生成本地存档" },
+  { id: "save", key: SAVE_SHORTCUT_KEY, description: "保存当前内容" },
   { id: "command-palette", key: COMMAND_PALETTE_KEY, description: "打开检索面板（章 / 正文 / 创作要素）" },
   { id: "toggle-sidebar", key: PANEL_SHORTCUT_KEY, description: "收起 / 展开左栏（桌面态）" },
   {
