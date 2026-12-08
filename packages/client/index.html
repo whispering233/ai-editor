@@ -8,14 +8,16 @@
     <script>
       // FOUC 防护（DESIGN.md「Do's and Don'ts」登记的唯一硬编码色例外）：深色主题用户在首帧渲染前加 .dark class，避免闪白；
       // 无持久化值时跟随系统 prefers-color-scheme（与 hooks/use-theme.ts 同口径，改一处必须同改另一处——theme.test.ts 有断言）
+      // prefersDark 必须在 try 之外：localStorage 被禁时也要跟随系统（与 hooks/use-theme.ts 的读失败 → null 同口径）
+      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var stored = null;
       try {
-        var stored = localStorage.getItem("ai-editor:theme");
-        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        var dark = stored === "dark" || (stored !== "light" && prefersDark);
-        dark && document.documentElement.classList.add("dark");
+        stored = localStorage.getItem("ai-editor:theme");
       } catch {
-        // localStorage 不可用（隐私模式等）时静默跳过，默认浅色
+        // localStorage 不可用（隐私模式等）：按「没有持久化值」处理，继续跟随系统
       }
+      var dark = stored === "dark" || (stored !== "light" && prefersDark);
+      dark && document.documentElement.classList.add("dark");
     </script>
   </head>
   <body>
