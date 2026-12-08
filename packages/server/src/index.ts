@@ -4,14 +4,13 @@
 // 职责：
 // - startServer(projectRoot, opts?)：检测/初始化项目→ 装配 Hono（错误中间件 +
 // 来源校验 + /api/v1/health 探活）→ 端口策略监听（按形态分段，见 `PORT_RANGES`）→
-// 可选打开浏览器（127.0.0.1，禁 localhost）
+// 启动日志打印地址（127.0.0.1，禁 localhost；不拉起系统浏览器）
 // - SPA 静态托管：client/dist 静态文件 + 非 /api GET fallback 到 index.html（单进程架构）
 // - 直接执行（node packages/server/dist/index.js [projectRoot]）时自动启动；业务路由（routes/）
 // 留到切片 1 挂载（结构预留：health 旁并列注册即可）
 // - bin 入口（打包安装）：package.json "bin": {"ai-editor": "dist/index.js"}——
 // shebang 必须是文件首行（tsc 构建保留），npm 全局/本地安装后生成 ai-editor 命令；
 // argv[2] 为项目根（缺省 cwd），NODE_ENV 非 development 即生产态（端口在 web 分段内自动 +1）
-import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
@@ -69,8 +68,6 @@ export interface StartServerOptions {
  * proxy 与实际监听不一致）；默认取 NODE_ENV === "development"
  */
   dev?: boolean;
- /** 启动后打开浏览器（默认非 dev 态开启；测试传 false） */
-  openBrowser?: boolean;
  /** client/dist 目录覆盖（默认从 server 包相对位置推导；测试用临时 fixture） */
   clientDist?: string;
 }
@@ -142,14 +139,13 @@ async function readFileSafe(filePath: string): Promise<Buffer | null> {
  * 无 project.json → 待命（不初始化、不建文件——前端 Dashboard 引导 create/open，S1.4）
  * 2. 装配 Hono：errorHandler → originCheck → 路由（health + project + settings + SPA）
  * 3. 监听端口：dev 被占直接报错；生产被占自动 +1 重试
- * 4. 非 dev 且 openBrowser 默认开启时，打开 http://127.0.0.1:{实际端口}
+ * 启动后不拉起系统浏览器：地址由调用方打印（bin 入口启动日志 / 桌面版窗口 / 测试）
  */
 export async function startServer(projectRoot: string, options: StartServerOptions = {}): Promise<ServerHandle> {
   const dev = options.dev ?? process.env.NODE_ENV === "development";
   const range = dev ? PORT_RANGES.dev : PORT_RANGES.web;
   const port = options.port ?? range.base;
   const attempts = options.maxAttempts ?? range.attempts;
-  const openBrowser = options.openBrowser ?? !dev;
   const clientDist = options.clientDist ?? defaultClientDist();
 
  // 创作根归一化（2026-08 修复）：CLI 以相对路径启动（node packages/server/dist/index.js
@@ -279,10 +275,6 @@ export async function startServer(projectRoot: string, options: StartServerOptio
   }
   if (server === null) throw new Error("端口监听失败（不可达）");
 
-  if (openBrowser) {
-    await openBrowserUrl(`http://127.0.0.1:${actualPort}`); // 127.0.0.1 而非 localhost
-  }
-
   return {
     app,
     server,
@@ -308,20 +300,6 @@ function listenOnce(fetchHandler: Parameters<typeof createAdaptorServer>[0]["fet
       resolveListen(server);
     });
   });
-}
-
-/** 打开浏览器（xdg-open/open/start，失败静默——无图形环境不阻塞） */
-export async function openBrowserUrl(url: string): Promise<void> {
-  const platform = process.platform;
-  const cmd = platform === "win32" ? "cmd" : platform === "darwin" ? "open" : "xdg-open";
-  const args = platform === "win32" ? ["/c", "start", "", url] : [url];
-  try {
-    await new Promise<void>((resolveOpen, reject) => {
-      execFile(cmd, args, (err) => (err ? reject(err) : resolveOpen()));
-    });
-  } catch {
- // 打开失败静默（无图形环境等）
-  }
 }
 
 // ============ 直接执行入口（bin/生产态：ai-editor [projectRoot]） ============
