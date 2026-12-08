@@ -1066,6 +1066,15 @@ export const trashPurgeResSchema = z.object({
   purged: z.literal(true),
 });
 
+// POST /api/v1/trash/clear（一次性清空回收站；两侧计数 = 实际清除量，空回收站 = 0/0，幂等）
+export const trashClearResSchema = z.object({
+  purgedEntities: z.number().int(),
+  purgedNodes: z.number().int(),
+});
+
+/** POST /api/v1/trash/clear 响应 */
+export type TrashClearRes = z.infer<typeof trashClearResSchema>;
+
 // ============ manuscript 端点（「章正文」） ============
 //
 // 载荷 = 块编辑器原生文档（块数组）的 **JSON 字符串**：真相存 data.db 的 document_records

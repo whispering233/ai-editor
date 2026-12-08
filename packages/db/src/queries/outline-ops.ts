@@ -330,6 +330,45 @@ export function purgeOutlineNode(dir: string, nodeId: string): void {
   writeOutlineFile(dir, tree);
 }
 
+/** 递归统计 node 自身 + 全部后代的节点数 */
+function countSubtreeNodes(node: OutlineFileNode): number {
+  let count = 1;
+  for (const child of childrenOf(node) ?? []) count += countSubtreeNodes(child);
+  return count;
+}
+
+/**
+ * 批量物理删除大纲节点（POST /api/v1/trash/clear）：**一次读树 + 一次原子写**，移除给定节点
+ * 及其整棵子树（递归物理清除，不可恢复），返回实际移除的节点数（含随父级一起消失的子孙）。
+ *
+ * 与逐条 `purgeOutlineNode` 的差别只在 I/O 次数：语义同构（不涉及 data.db，关系 / Delta / 正文行
+ * 的物理清除由上层组合；不更新父节点 updated_at）。
+ * 幂等：`nodeIds` 里不存在 / 已被移除的 id 静默跳过；一个都没命中时不写文件（返回 0）。
+ */
+export function purgeOutlineNodes(dir: string, nodeIds: readonly string[]): number {
+  const targets = new Set(nodeIds);
+  if (targets.size === 0) return 0;
+  const tree = readOutlineFile(dir);
+  let removed = 0;
+  // 就地剪枝：命中即整棵子树消失（不再深入，子树节点数一次算完）
+  const prune = (nodes: OutlineFileNode[]): void => {
+    for (let i = nodes.length - 1; i >= 0; i -= 1) {
+      const node = nodes[i];
+      if (targets.has(node.id)) {
+        removed += countSubtreeNodes(node);
+        nodes.splice(i, 1);
+        continue;
+      }
+      const kids = childrenOf(node);
+      if (kids !== undefined) prune(kids);
+    }
+  };
+  prune(tree.children);
+  if (removed === 0) return 0;
+  writeOutlineFile(dir, tree);
+  return removed;
+}
+
 /** 回收站节点条目（GET /api/v1/trash nodes 项） */
 export interface DeletedOutlineNodeInfo {
   id: string;

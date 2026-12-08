@@ -1,15 +1,16 @@
-// 回收站路由（S2.2 大纲侧 + S4.3 实体侧）：GET /trash、restore 实体/节点、purge 实体/节点
+// 回收站路由（S2.2 大纲侧 + S4.3 实体侧）：GET /trash、restore 实体/节点、purge 实体/节点、clear 全部清空
 //
 // 组织说明：大纲侧（S2.2）与实体侧（S4.3）同文件；relation/delta 级联 helper 在 db 包
 // queries/trash.ts（S4.1 下沉）；实体 restore/purge 为纯 DB 操作（无 outline.json 侧），
 // 写序天然满足「先 DB 后 JSON」。
 // restore 祖先链校验（大纲侧）：存在软删祖先 → 409 OUTLINE_ANCESTOR_DELETED。
 // purge 语义拦截（两侧同构）：未软删对象拒绝 purge——仅用于回收站清理。
+// clear（全部清空）：一次读树 + 一次原子写（db 的 purgeOutlineNodes），空回收站幂等返回 0/0。
 import { Hono } from "hono";
 import { cascadePurge, cascadeRestore, deleteAnnotationsByChapter, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
-import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
+import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, purgeOutlineNodes, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
+import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
@@ -135,6 +136,66 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
     deleteDocumentsByOwner(project.db, "reference", id);
   }
   return c.json(ok({ purged: true as const }));
+});
+
+/**
+ * 回收站清空的大纲目标（一次遍历）：命中软删标记且父未软删的节点 = 顶层，连同它的**整棵子树 id**
+ * 一起返回（子孙随父物理消失，不论其自身 deleted 标记）。已软删节点不再深入——子树已整棵收集。
+ */
+function collectPurgeTargets(tree: OutlineFileTree): { topLevelIds: string[]; subtreeIds: string[] } {
+  const topLevelIds: string[] = [];
+  const subtreeIds: string[] = [];
+  const kidsOf = (node: OutlineFileNode): OutlineFileNode[] =>
+    (node as { children?: OutlineFileNode[] }).children ?? [];
+  const collectSubtree = (node: OutlineFileNode): void => {
+    subtreeIds.push(node.id);
+    for (const child of kidsOf(node)) collectSubtree(child);
+  };
+  const visit = (nodes: readonly OutlineFileNode[]): void => {
+    for (const node of nodes) {
+      if (node.deleted === true) {
+        topLevelIds.push(node.id);
+        collectSubtree(node);
+        continue;
+      }
+      visit(kidsOf(node));
+    }
+  };
+  visit(tree.children);
+  return { topLevelIds, subtreeIds };
+}
+
+// POST /api/v1/trash/clear —— 一次性清空回收站（物理清除，不可恢复）
+// 写序与单条 purge 一致（**先 DB 后 JSON**）：一次读树 → 取顶层软删节点 + 收集整棵子树 id →
+// 一次 cascadePurge → 按 id 清正文行 / 历史快照 / 批注 → **一次原子写**移除这些顶层节点；
+// 实体侧逐个 purgeEntity 并清 reference 正文行。空回收站（或已被并发清掉）→ 200 { 0, 0 }，
+// 幂等、不返回 400 / 404（docs/api/70-api-trash.md §POST /trash/clear）。
+trashRoutes.post("/clear", (c) => {
+  const project = requireCurrentProject();
+  const tree = readOutlineFile(project.root);
+  const { topLevelIds, subtreeIds } = collectPurgeTargets(tree);
+  if (subtreeIds.length > 0) {
+    // 1. DB 物理清除关联关系与 Delta（一次 IN 查询）
+    cascadePurge(project.db, subtreeIds);
+    // 2. 正文行 / 历史快照 / 批注连带物理删（与单条 purge 同口径；非章 id 命中 0 行，幂等）
+    for (const id of subtreeIds) {
+      deleteDocumentsByOwner(project.db, "chapter", id);
+      deleteSnapshotsByOwner(project.db, "chapter", id);
+      deleteAnnotationsByChapter(project.db, id);
+    }
+  }
+  // 3. 一次原子写：移除全部顶层软删节点及其子树（并发已清掉的 id 静默跳过）
+  const purgedNodes = purgeOutlineNodes(project.root, topLevelIds);
+  // 4. 实体侧：逐个物理清除（含 reference 正文行）；purgeEntity 返回 null = 已被并发清掉
+  let purgedEntities = 0;
+  for (const entity of listDeletedEntities(project.db)) {
+    if (purgeEntity(project.db, entity.type, entity.id) === null) continue;
+    purgedEntities += 1;
+    if (entity.type === "reference") {
+      deleteDocumentsByOwner(project.db, "reference", entity.id);
+    }
+  }
+  return c.json(ok({ purgedEntities, purgedNodes }));
 });
 
 /** 判断节点是否已软删（purge 拦截校验用） */
