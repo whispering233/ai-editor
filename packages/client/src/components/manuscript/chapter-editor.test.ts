@@ -123,3 +123,12 @@ describe("保存态与手动保存提醒（DESIGN.md §Components「save-status�
     expect(chapterEditor).toContain("<SaveStatus state={saveState} savedAt={savedAt} />");
   });
 });
+
+describe("实体高亮开关（源码断言）", () => {
+  it("页头第三个文字开关 + 名录装饰目标透传", () => {
+    expect(chapterEditor).toContain('aria-label="实体高亮"');
+    expect(chapterEditor).toContain('setEntityHighlightPref("enabled", next)');
+    expect(chapterEditor).toContain("entities={visibleEntityMarkTargets}");
+    expect(chapterEditor).toContain("entityDirectory");
+  });
+});

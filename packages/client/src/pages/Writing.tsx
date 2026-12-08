@@ -24,6 +24,8 @@ import { useOutlineLoader } from "../hooks/use-outline-loader";
 import { useWritingGoal } from "../hooks/use-writing-goal";
 import { useWritingProgress } from "../hooks/use-writing-progress";
 import { useWritingRail } from "../hooks/use-writing-rail";
+import { useEntityDirectory } from "../hooks/use-entity-directory";
+import { useEntityHighlightPrefs } from "../hooks/use-entity-highlight-prefs";
 import { useWritingSessionStore } from "../stores/writing-session";
 import {
   getExpectedHooks,
@@ -67,6 +69,10 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
     toggleCollapse: toggleRailCollapse,
     toggleDetail: toggleRailDetail,
   } = useWritingRail(isDesktop);
+
+  // 实体高亮（96）：名录挂页面层（切章只重挂编辑器子树，不重拉名录）；开关关闭 = 不拉、不画
+  const { prefs: entityHighlightPrefs } = useEntityHighlightPrefs();
+  const entityDirectory = useEntityDirectory(entityHighlightPrefs.enabled);
 
   // 卷折叠 state = 页面 state（session；不写 localStorage，刷新复位、切章不重置）
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
@@ -318,6 +324,7 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
             basePath="/writing"
             headerLeading={railCollapsed ? railToggle : undefined}
             headerActions={!railCollapsed ? detailToggle : undefined}
+            entityDirectory={entityDirectory.items}
             onSaved={({ charCount, updatedAt }) => {
               // 章节保存信号：常驻悬浮面板据此按同一节流窗口重拉今日统计
               recordSave();

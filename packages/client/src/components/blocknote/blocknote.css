@@ -216,6 +216,14 @@
   cursor: pointer;
 }
 
+/* 实体高亮（`entity-marks.ts` 的 Decoration.inline）：点状下划线，不落文档、不计字数。
+   与批注的淡底 + 虚线区分（批注看底、实体看字下点线）；色值走 token。 */
+.entity-mark {
+  text-decoration: underline dotted var(--ant-color-text-tertiary);
+  text-underline-offset: 2px;
+  cursor: help;
+}
+
 /* 从抽屉点行跳过来时闪一下：正文可能很长，只靠 scrollIntoView 作者看不出来落在哪 */
 .annotation-mark-flash {
   background-color: color-mix(in srgb, var(--ant-color-primary) 28%, transparent);

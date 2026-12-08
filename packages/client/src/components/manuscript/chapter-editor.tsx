@@ -27,6 +27,7 @@ import {
   API_BASE_PATH,
   INLINE_SUGGESTION_FIRST_TOKEN_MS,
   INLINE_SUGGESTION_IDLE_MS,
+  type EntityDirectoryItem,
   type NovelTxtLayout,
   type OutlineTree,
 } from "@whispering233/ai-editor-shared";
@@ -51,6 +52,8 @@ import { ChapterHistoryDrawer } from "./chapter-history-drawer";
 import { AnnotationDrawer } from "./annotation-drawer";
 import { quoteExistsInText, type AnchorTarget } from "../../lib/annotation-anchor";
 import { useAnnotations } from "../../hooks/use-annotations";
+import { useEntityHighlightPrefs } from "../../hooks/use-entity-highlight-prefs";
+import { toEntityMarkTargets } from "../../lib/entity-highlight";
 import {
   ANNOTATION_REVIEW_MESSAGE,
   annotationRows as toAnnotationRows,
@@ -136,6 +139,8 @@ export interface ChapterEditorProps {
   headerLeading?: ReactNode;
   /** 追加到页头操作组末尾的元素（右栏可见时 = 右侧详情收起钮），透传给 `PanelHeader` 的 `actions` */
   headerActions?: ReactNode;
+  /** 实体名录（写作页页面层加载；只用于正文高亮，空 = 不画） */
+  entityDirectory?: readonly EntityDirectoryItem[];
 }
 
 export function ChapterEditor({
@@ -145,6 +150,7 @@ export function ChapterEditor({
   onSaved,
   headerLeading,
   headerActions,
+  entityDirectory,
 }: ChapterEditorProps) {
   // 正文：content 为 null = 尚未取到（加载中 / 加载失败）；loadError 非 null = 加载失败（码 + 文案）
   const [content, setContent] = useState<string | null>(null);
@@ -203,6 +209,16 @@ export function ChapterEditor({
     if (!streaming) setReviewRequested(false); // 流结束（成功 / 失败 / 中止）都复位
   }, [streaming]);
   const annotations = useAnnotations(chapterId, reviewing);
+  // 实体高亮（96）：名录来自写作页页面层；开关关闭时传空数组（装饰层清空；不发请求由页面 hook 负责）
+  const { prefs: entityHighlightPrefs, setPref: setEntityHighlightPref } = useEntityHighlightPrefs();
+  const entityMarkTargets = useMemo(
+    () => toEntityMarkTargets(entityDirectory ?? []),
+    [entityDirectory],
+  );
+  const visibleEntityMarkTargets = useMemo(
+    () => (entityHighlightPrefs.enabled ? entityMarkTargets : []),
+    [entityHighlightPrefs.enabled, entityMarkTargets],
+  );
   /** 抽屉的 orphan 判定基准 = 当前正文（保存后 `charCount` 变化会重算，打字期间不逐键重算） */
   const annotationPlainText = useMemo(
     () => documentJsonToPlainText(latestRef.current ?? content ?? ""),
@@ -755,9 +771,9 @@ export function ChapterEditor({
           insetClassName="px-6"
           actions={
             <>
-              {/* 行内补全的两个开关（**跨章的本机偏好**，所以放跨章常驻的页头而不是编辑器工具条）：
+              {/* 行内补全两个开关 + 实体高亮开关（都是跨章的本机偏好，所以放跨章常驻的页头）：
                   位置 = actions 组最左（「上一章」之前）；总闸关时自动子开关禁用。
-                  契约见 DESIGN.md `inline-suggestion` */}
+                  契约见 DESIGN.md `inline-suggestion` / `writing-page` */}
               <span className="flex items-center gap-1 pr-1">
                 <Switch
                   size="small"
@@ -774,6 +790,15 @@ export function ChapterEditor({
                   aria-label="停顿后自动出现"
                 />
                 <span className="text-xs text-muted-foreground">自动</span>
+              </span>
+              <span className="flex items-center gap-1 pr-1">
+                <Switch
+                  size="small"
+                  checked={entityHighlightPrefs.enabled}
+                  onChange={(next) => setEntityHighlightPref("enabled", next)}
+                  aria-label="实体高亮"
+                />
+                <span className="text-xs text-muted-foreground">实体</span>
               </span>
               {/* 导入入口：隐藏文件框（浏览器与桌面同一套；按钮触发，选完清空 value 以便重复选同一文件） */}
               <input
@@ -921,6 +946,7 @@ export function ChapterEditor({
             initialContent={content}
             annotations={annotationTargets}
             onAnnotationClick={focusAnnotation}
+            entities={visibleEntityMarkTargets}
             onChange={(next) => {
               handleChange(next);
               rearmAutoTrigger();

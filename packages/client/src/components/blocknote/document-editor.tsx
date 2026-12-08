@@ -30,7 +30,9 @@ import { toWritingCssVars, useWritingPrefs } from "../../hooks/use-writing-prefs
 import { EditorToolbar, type ToolbarFocus, type ToolbarSave } from "./editor-toolbar";
 import { createGhostTextExtension, type GhostTextHandle } from "./inline-suggestion";
 import { createAnnotationMarksExtension, type AnnotationMarksHandle } from "./annotation-marks";
+import { createEntityMarksExtension, type EntityHoverPayload, type EntityMarksHandle } from "./entity-marks";
 import type { AnchorTarget } from "../../lib/annotation-anchor";
+import type { EntityMarkTarget } from "../../lib/entity-highlight";
 import "@blocknote/ariakit/style.css";
 import "./blocknote.css";
 
@@ -68,6 +70,8 @@ export interface DocumentEditorApi {
   inlineSuggestion: GhostTextHandle;
   /** 批注高亮句柄（页面换章时可直接 set；正常路径用 `annotations` prop） */
   annotations: AnnotationMarksHandle;
+  /** 实体高亮句柄（与批注同构；页面正常路径用 `entities` prop） */
+  entities: EntityMarksHandle;
 }
 
 export interface DocumentEditorProps {
@@ -98,6 +102,10 @@ export interface DocumentEditorProps {
   annotations?: readonly AnchorTarget[];
   /** 点中批注高亮（页面据此打开抽屉并选中那一行） */
   onAnnotationClick?: (id: string) => void;
+  /** 实体高亮数据（只给 `{ id, name, alias? }`）：装饰层按当前文档现算位置，不改文档 */
+  entities?: readonly EntityMarkTarget[];
+  /** 悬停实体名（离开 = null）；卡片由页面渲染 */
+  onEntityHover?: (hover: EntityHoverPayload | null) => void;
 }
 
 /** 块数组 → 纯文本长度（码字增量的唯一口径，与保存/导出共用 shared 投影） */
@@ -117,6 +125,8 @@ export function DocumentEditor({
   onInlineSuggestionAccepted,
   annotations,
   onAnnotationClick,
+  entities,
+  onEntityHover,
 }: DocumentEditorProps) {
   const theme = useThemeMode();
   const { prefs, setPref } = useWritingPrefs();
@@ -126,10 +136,12 @@ export function DocumentEditor({
   const ghost = useMemo(() => createGhostTextExtension(), []);
   // 批注高亮：同一实例一个句柄（重挂 = 新实例 ⇒ 跟随新编辑器）
   const annotationMarks = useMemo(() => createAnnotationMarksExtension(), []);
+  // 实体高亮：同一实例一个句柄（与批注层并存，互不抢点击）
+  const entityMarks = useMemo(() => createEntityMarksExtension(), []);
   const editor = useCreateBlockNote({
     initialContent: parseBlockContent(initialContent),
     dictionary: zh,
-    extensions: [ghost.extension, annotationMarks.extension],
+    extensions: [ghost.extension, annotationMarks.extension, entityMarks.extension],
   });
 
   // 码字增量基线（仅传 onTextDelta 时维护）：挂载时从初始内容取，之后每次 onChange 前移
@@ -151,8 +163,9 @@ export function DocumentEditor({
       },
       inlineSuggestion: ghost.handle,
       annotations: annotationMarks.handle,
+      entities: entityMarks.handle,
     }),
-    [editor, ghost, annotationMarks],
+    [editor, ghost, annotationMarks, entityMarks],
   );
   useEffect(() => {
     onReady?.(api);
@@ -171,6 +184,15 @@ export function DocumentEditor({
     if (onAnnotationClick === undefined) return;
     return annotationMarks.handle.onClick(onAnnotationClick);
   }, [annotationMarks, onAnnotationClick]);
+  // 实体名录变化 → 重算装饰（只影响显示层；空名录 = 全部清除）
+  useEffect(() => {
+    entityMarks.handle.set(entities ?? []);
+  }, [entityMarks, entities]);
+  // 悬停实体名 → 页面回调（卡片在页面层，装饰层不渲染 React）
+  useEffect(() => {
+    if (onEntityHover === undefined) return;
+    return entityMarks.handle.onHover(onEntityHover);
+  }, [entityMarks, onEntityHover]);
 
   return (
     <BlockNoteView
