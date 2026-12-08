@@ -90,12 +90,14 @@ describe("页头「回填本章摘要」（C2）", () => {
     expect(summaryButtonSource()).toContain("onClick={requestChapterSummary}");
   });
 
-  it("生成中 + 空章都禁点：disabled 同时含 streaming 与 canRequestChapterSummary", () => {
+  it("生成中 + 空章都禁点：判据单源 = actionsState.canSummary（宽列按钮与窄列菜单共用）", () => {
     // streaming 来自 chat store（`sendMessage` 在生成中直接 return，点了只会静默无反应）
     expect(chapterEditor).toContain("const streaming = useChatStore((s) => s.streaming);");
+    expect(chapterEditor).toContain(
+      "canSummary: !streaming && canRequestChapterSummary(charCount),",
+    );
     const disabled = /disabled=\{[^}]*\}/.exec(summaryButtonSource())?.[0] ?? "";
-    expect(disabled).toContain("streaming");
-    expect(disabled).toContain("canRequestChapterSummary(charCount)");
+    expect(disabled).toContain("actionsState.canSummary");
   });
 });
 
@@ -125,7 +127,7 @@ describe("保存态与手动保存提醒（DESIGN.md §Components「save-status�
 });
 
 describe("实体高亮开关（源码断言）", () => {
-  it("页头第三个文字开关 + 名录装饰目标透传", () => {
+  it("页头「AI 辅助」Popover 第三行 + 名录装饰目标透传", () => {
     expect(chapterEditor).toContain('aria-label="实体高亮"');
     expect(chapterEditor).toContain('setEntityHighlightPref("enabled", next)');
     expect(chapterEditor).toContain("entities={visibleEntityMarkTargets}");

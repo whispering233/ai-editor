@@ -31,7 +31,7 @@ import {
   type NovelTxtLayout,
   type OutlineTree,
 } from "@whispering233/ai-editor-shared";
-import { Button, Dropdown, Switch } from "antd";
+import { Button, Dropdown, Popover, Switch } from "antd";
 import {
   ArrowLeftOutlined,
   ArrowRightOutlined,
@@ -40,6 +40,8 @@ import {
   HistoryOutlined,
   ImportOutlined,
   ThunderboltOutlined,
+  ControlOutlined,
+  EllipsisOutlined,
 } from "@ant-design/icons";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { SaveStatus, type SaveState } from "@/components/ui/save-status";
@@ -55,6 +57,8 @@ import type { EntityHoverPayload } from "../blocknote/entity-marks";
 import { ENTITY_HOVER_CLOSE_GRACE_MS, ENTITY_HOVER_OPEN_DELAY_MS } from "../../lib/entity-card";
 import { quoteExistsInText, type AnchorTarget } from "../../lib/annotation-anchor";
 import { useAnnotations } from "../../hooks/use-annotations";
+import { useElementWidth } from "../../hooks/use-element-width";
+import { chapterHeaderDensity } from "../../lib/chapter-header";
 import { useEntityHighlightPrefs } from "../../hooks/use-entity-highlight-prefs";
 import { toEntityMarkTargets } from "../../lib/entity-highlight";
 import {
@@ -145,6 +149,14 @@ export interface ChapterEditorProps {
   /** 实体名录（写作页页面层加载；只用于正文高亮，空 = 不画） */
   entityDirectory?: readonly EntityDirectoryItem[];
 }
+
+/** 导出菜单四项（宽列下拉与窄列「更多」的子菜单共用同一份；`key` 同时进 handleExportKey） */
+const EXPORT_MENU_ITEMS = [
+  { key: "json", label: "导出块 JSON（无损）" },
+  { key: "markdown", label: "导出 markdown（有损）" },
+  { key: "txt-preserve", label: "导出纯文本（保真）" },
+  { key: "txt-webnovel", label: "导出纯文本（网文排版）" },
+];
 
 export function ChapterEditor({
   outline,
@@ -304,6 +316,24 @@ export function ChapterEditor({
     [annotations.items],
   );
   const annotationRootRef = useRef<HTMLElement | null>(null);
+  /** 正文列可用宽（页头折叠判据；与 T05 的 rail 让位共用同一把尺子）= section 内容宽 */
+  const [sectionWidthRef, sectionWidth] = useElementWidth<HTMLElement>();
+  const headerDensity = chapterHeaderDensity(sectionWidth);
+  /** 页头动作的统一禁用判据（宽列按钮与窄列「更多」菜单共用，禁止两处各算） */
+  const actionsState = {
+    canImport: editorApi !== null,
+    canExport: editorApi !== null,
+    canSummary: !streaming && canRequestChapterSummary(charCount),
+    canHistory: content !== null,
+  };
+  /** 同一个 section 节点要喂两个 ref（批注定位 + 宽度测量） */
+  const onSectionRef = useCallback(
+    (node: HTMLElement | null) => {
+      annotationRootRef.current = node;
+      sectionWidthRef(node);
+    },
+    [sectionWidthRef],
+  );
 
   /** 点抽屉行 / 点高亮：定位到正文那一段（orphan 没有位置 ⇒ 只开抽屉，不跳） */
   const focusAnnotation = useCallback((id: string): void => {
@@ -784,6 +814,14 @@ export function ChapterEditor({
   }
 
   /** 导入（按扩展名分派；有损 md 必须先确认——判定在 lib/document-io，对话框用全局 confirm） */
+  /** 导出四项的统一入口（宽列下拉 / 窄列「更多」子菜单共用，不各写一份） */
+  function handleExportKey(key: string): void {
+    if (key === "json") exportBlocksJson();
+    else if (key === "txt-preserve") exportPlainText("preserve");
+    else if (key === "txt-webnovel") exportPlainText("webnovel");
+    else void exportMarkdown();
+  }
+
   async function importFile(file: File): Promise<void> {
     if (editorApi === null) return;
     let text: string;
@@ -844,7 +882,7 @@ export function ChapterEditor({
        内层 `flex min-h-0 flex-1 flex-col` → `.bn-container` / `.bn-editor` 的 `flex: 1 1 auto`
        （blocknote.css）据此吸收剩余高度 ⇒ 写作面仍铺满；工具条 `sticky` 贴的是内层容器顶（页头之下）。
        内层容器**不得**写 `items-start`/`self-start`（交叉轴截断会让 `flex:1` 失效，见卡 16.1）。 */
-    <section ref={annotationRootRef} className="flex h-full min-h-0 flex-col">
+    <section ref={onSectionRef} className="flex h-full min-h-0 flex-col">
       {/* 子栏页头：章标题 + 上/下一章 / 导入 / 导出（24px 图标按钮，窄列不折行）+ 元信息行（字数/保存态）。
           专注模式下整没（契约 DESIGN.md §Layout「专注模式」）——字号/保存态改由工具条右端承载；
           下面是**保存失败错误条**，不受专注模式影响（失败必须可见，不静默） */}
@@ -856,36 +894,54 @@ export function ChapterEditor({
           insetClassName="px-6"
           actions={
             <>
-              {/* 行内补全两个开关 + 实体高亮开关（都是跨章的本机偏好，所以放跨章常驻的页头）：
-                  位置 = actions 组最左（「上一章」之前）；总闸关时自动子开关禁用。
-                  契约见 DESIGN.md `inline-suggestion` / `writing-page` */}
-              <span className="flex items-center gap-1 pr-1">
-                <Switch
+              {/* AI 辅助（2026-12）：三个本机开关收进一枚图标 + Popover（页头回到「一律 24px 图标」；
+                  任一开关开启时图标走主色，不新增色值）。契约见 DESIGN.md `inline-suggestion` */}
+              <Popover
+                trigger="click"
+                placement="bottomRight"
+                content={
+                  <div className="flex flex-col gap-2">
+                    <label className="flex items-center justify-between gap-8 text-sm">
+                      <span>行内补全</span>
+                      <Switch
+                        size="small"
+                        checked={suggestionPrefs.enabled}
+                        onChange={(next) => setSuggestionPref("enabled", next)}
+                        aria-label="行内补全"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-8 text-sm">
+                      <span>停顿自动</span>
+                      <Switch
+                        size="small"
+                        checked={suggestionPrefs.auto}
+                        disabled={!suggestionPrefs.enabled}
+                        onChange={(next) => setSuggestionPref("auto", next)}
+                        aria-label="停顿自动"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between gap-8 text-sm">
+                      <span>实体高亮</span>
+                      <Switch
+                        size="small"
+                        checked={entityHighlightPrefs.enabled}
+                        onChange={(next) => setEntityHighlightPref("enabled", next)}
+                        aria-label="实体高亮"
+                      />
+                    </label>
+                  </div>
+                }
+              >
+                <Button
+                  color="default"
+                  variant="text"
                   size="small"
-                  checked={suggestionPrefs.enabled}
-                  onChange={(next) => setSuggestionPref("enabled", next)}
-                  aria-label="行内补全"
+                  icon={<ControlOutlined className="text-sm" />}
+                  title="AI 辅助"
+                  aria-label="AI 辅助"
                 />
-                <span className="text-xs text-muted-foreground">补全</span>
-                <Switch
-                  size="small"
-                  checked={suggestionPrefs.auto}
-                  disabled={!suggestionPrefs.enabled}
-                  onChange={(next) => setSuggestionPref("auto", next)}
-                  aria-label="停顿后自动出现"
-                />
-                <span className="text-xs text-muted-foreground">自动</span>
-              </span>
-              <span className="flex items-center gap-1 pr-1">
-                <Switch
-                  size="small"
-                  checked={entityHighlightPrefs.enabled}
-                  onChange={(next) => setEntityHighlightPref("enabled", next)}
-                  aria-label="实体高亮"
-                />
-                <span className="text-xs text-muted-foreground">实体</span>
-              </span>
-              {/* 导入入口：隐藏文件框（浏览器与桌面同一套；按钮触发，选完清空 value 以便重复选同一文件） */}
+              </Popover>
+              {/* 导入入口：隐藏文件框（浏览器与桌面同一套；按钮 / 菜单触发，选完清空 value 以便重复选同一文件） */}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -922,80 +978,128 @@ export function ChapterEditor({
                   neighbors.next !== null && navigate(`${basePath}/${neighbors.next.chapter.id}`)
                 }
               />
-              <Button
-                color="default"
-                variant="text"
-                size="small"
-                disabled={editorApi === null}
-                icon={<ImportOutlined className="text-sm" />}
-                title="导入"
-                aria-label="导入"
-                onClick={() => fileInputRef.current?.click()}
-              />
-              <Dropdown
-                disabled={editorApi === null}
-                trigger={["click"]}
-                menu={{
-                  items: [
-                    { key: "json", label: "导出块 JSON（无损）" },
-                    { key: "markdown", label: "导出 markdown（有损）" },
-                    { key: "txt-preserve", label: "导出纯文本（保真）" },
-                    { key: "txt-webnovel", label: "导出纯文本（网文排版）" },
-                  ],
-                  onClick: ({ key }) => {
-                    if (key === "json") exportBlocksJson();
-                    else if (key === "txt-preserve") exportPlainText("preserve");
-                    else if (key === "txt-webnovel") exportPlainText("webnovel");
-                    else void exportMarkdown();
-                  },
-                }}
-              >
-                <Button
-                  color="default"
-                  variant="text"
-                  size="small"
-                  disabled={editorApi === null}
-                  icon={<ExportOutlined className="text-sm" />}
-                  title="导出"
-                  aria-label="导出"
-                />
-              </Dropdown>
-              {/* 回填本章摘要（C2）：发一条普通用户消息 + 本章 focus_node_id（不新增端点 / 通道）；
-                  窄屏同样渲染——它在本页头动作组里，与 rail 是否可见无关 */}
-              <Button
-                color="default"
-                variant="text"
-                size="small"
-                disabled={streaming || !canRequestChapterSummary(charCount)}
-                icon={<ThunderboltOutlined className="text-sm" />}
-                title="回填本章摘要"
-                aria-label="回填本章摘要"
-                onClick={requestChapterSummary}
-              />
-              {/* 历史版本（C2）：与导入导出 / 回填摘要同排的 24px 图标按钮；正文未加载时不可点
-                  （「比当前少/多 N 字」要拿当前字数做基准） */}
-              <Button
-                color="default"
-                variant="text"
-                size="small"
-                disabled={content === null}
-                icon={<HistoryOutlined className="text-sm" />}
-                title="历史"
-                aria-label="历史"
-                onClick={() => setHistoryOpen(true)}
-              />
-              {/* 批注（2026-12）：紧接「历史」的 24px 图标按钮；待处理数进 title，不做独立徽标 */}
-              <Button
-                color="default"
-                variant="text"
-                size="small"
-                icon={<HighlightOutlined className="text-sm" />}
-                title={
-                  annotations.counts.open > 0 ? `批注 · 待处理 ${annotations.counts.open} 条` : "批注"
-                }
-                aria-label="批注"
-                onClick={() => setAnnotationOpen(true)}
-              />
+              {headerDensity === "full" ? (
+                <>
+                  <Button
+                    color="default"
+                    variant="text"
+                    size="small"
+                    disabled={!actionsState.canImport}
+                    icon={<ImportOutlined className="text-sm" />}
+                    title="导入"
+                    aria-label="导入"
+                    onClick={() => fileInputRef.current?.click()}
+                  />
+                  <Dropdown
+                    disabled={!actionsState.canExport}
+                    trigger={["click"]}
+                    menu={{
+                      items: EXPORT_MENU_ITEMS,
+                      onClick: ({ key }) => handleExportKey(key),
+                    }}
+                  >
+                    <Button
+                      color="default"
+                      variant="text"
+                      size="small"
+                      disabled={!actionsState.canExport}
+                      icon={<ExportOutlined className="text-sm" />}
+                      title="导出"
+                      aria-label="导出"
+                    />
+                  </Dropdown>
+                  <Button
+                    color="default"
+                    variant="text"
+                    size="small"
+                    disabled={!actionsState.canSummary}
+                    icon={<ThunderboltOutlined className="text-sm" />}
+                    title="回填本章摘要"
+                    aria-label="回填本章摘要"
+                    onClick={requestChapterSummary}
+                  />
+                  <Button
+                    color="default"
+                    variant="text"
+                    size="small"
+                    disabled={!actionsState.canHistory}
+                    icon={<HistoryOutlined className="text-sm" />}
+                    title="历史"
+                    aria-label="历史"
+                    onClick={() => setHistoryOpen(true)}
+                  />
+                  <Button
+                    color="default"
+                    variant="text"
+                    size="small"
+                    icon={<HighlightOutlined className="text-sm" />}
+                    title={
+                      annotations.counts.open > 0
+                        ? `批注 · 待处理 ${annotations.counts.open} 条`
+                        : "批注"
+                    }
+                    aria-label="批注"
+                    onClick={() => setAnnotationOpen(true)}
+                  />
+                </>
+              ) : (
+                <Dropdown
+                  trigger={["click"]}
+                  menu={{
+                    items: [
+                      {
+                        key: "import",
+                        label: "导入",
+                        icon: <ImportOutlined />,
+                        disabled: !actionsState.canImport,
+                      },
+                      {
+                        key: "export",
+                        label: "导出",
+                        icon: <ExportOutlined />,
+                        disabled: !actionsState.canExport,
+                        children: EXPORT_MENU_ITEMS,
+                      },
+                      { type: "divider" as const },
+                      {
+                        key: "summary",
+                        label: "回填本章摘要",
+                        icon: <ThunderboltOutlined />,
+                        disabled: !actionsState.canSummary,
+                      },
+                      {
+                        key: "history",
+                        label: "历史版本",
+                        icon: <HistoryOutlined />,
+                        disabled: !actionsState.canHistory,
+                      },
+                      {
+                        key: "annotation",
+                        label:
+                          annotations.counts.open > 0
+                            ? `批注（待处理 ${annotations.counts.open} 条）`
+                            : "批注",
+                        icon: <HighlightOutlined />,
+                      },
+                    ],
+                    onClick: ({ key }) => {
+                      if (key === "import") fileInputRef.current?.click();
+                      else if (key === "summary") requestChapterSummary();
+                      else if (key === "history") setHistoryOpen(true);
+                      else if (key === "annotation") setAnnotationOpen(true);
+                    },
+                  }}
+                >
+                  <Button
+                    color="default"
+                    variant="text"
+                    size="small"
+                    icon={<EllipsisOutlined className="text-sm" />}
+                    title="更多"
+                    aria-label="更多"
+                  />
+                </Dropdown>
+              )}
               {headerActions}
             </>
           }

@@ -204,9 +204,11 @@ describe("写作页 · 桌面（rail + 正文列）", () => {
     expect(html).toContain(">旧盟友</");
     expect(html).toContain('aria-label="上一章"');
     expect(html).toContain('aria-label="下一章"');
-    expect(html).toContain('aria-label="导入"');
-    expect(html).toContain('aria-label="导出"');
-    expect(html).not.toContain("anticon-down"); // 导出改为纯图标触发（去掉下拉箭头）
+    // 页头折叠：SSR 拿不到正文列宽度 ⇒ 渲染折叠态（导入 / 导出 / 摘要 / 历史 / 批注都在「更多」里）
+    expect(html).toContain('aria-label="AI 辅助"');
+    expect(html).toContain('aria-label="更多"');
+    expect(html).not.toContain('aria-label="导入"');
+    expect(html).not.toContain('aria-label="导出"');
     expect(html).toContain("h-5"); // 正文加载骨架（SSR 不跑 effect，拿不到正文）
     expect(html).not.toContain("从左侧选择一章开始写作");
   });
