@@ -104,7 +104,7 @@ describe("保存态与手动保存提醒（DESIGN.md §Components「save-status�
     expect(functionSource("function handleChange")).toContain('setSaveState("pending")');
   });
 
-  it("手动保存（按钮 / Ctrl+S）成功后弹「已保存」，走存档同槽位 key", () => {
+  it("手动保存（按钮 / Ctrl+S）成功后弹「已保存」，与手动保存同槽位 key", () => {
     const source = functionSource("function saveNow");
     expect(source).toContain('showToast("已保存", "success", "save")');
   });

@@ -319,7 +319,7 @@ export default function FreeDetail({ pieceId }: { pieceId: string }) {
 
   /**
    * 提交保存（页内「保存」按钮与 Ctrl/Cmd+S 同一入口）：`false` = 本次保存失败。
-   * 失败信号必须原样传回给 `useSaveShortcut`（阻断存档）——详见 `lib/free-practice.saveFreeDraft`。
+   * 失败信号必须原样传回给 `useSaveShortcut`（本次未保存）——详见 `lib/free-practice.saveFreeDraft`。
    */
   async function saveDraft(): Promise<boolean> {
     setSaving(true);

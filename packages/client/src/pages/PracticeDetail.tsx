@@ -12,7 +12,7 @@
 // - 作品名 / 作家名来自 shared 常量（`resolveAuthor` + `practiceWorkLabel`——服务端不复制作品名）
 // - 保存 = 页内「保存」按钮 + 全站 `Ctrl/Cmd+S`（既有注册栈 `useSaveShortcut`；键位常量单一来源 =
 //   `lib/save-shortcut.ts`）；动作本体 = `lib/practice.savePracticeDraft`（页面把它的布尔**原样返回**：
-//   `false` = 失败，各页自己 catch ⇒ promise 恒 resolve，只有这个信号能阻断存档）
+//   `false` = 失败，各页自己 catch ⇒ promise 恒 resolve，只有这个信号能表示「本次未保存」）
 // - 点评 = `POST /chat` + `context.practice_sample_id`（发一条**普通用户消息**，留痕在会话历史、
 //   不引入隐藏语义）；卡体即时刷新来自 `tool_execution_end` 的 `details` 帧（聊天 store 的
 //   `lastToolDetails`）= **刷新信号**，卡体仍从 `GET /practice/samples/:id` 读（帧里只有写库结果）
@@ -381,7 +381,7 @@ export default function PracticeDetail({ sampleId }: { sampleId: string }) {
 
   /**
    * 提交保存（页内「保存」按钮与 Ctrl/Cmd+S 同一入口）：`false` = 本次保存失败。
-   * 失败信号必须原样违背给 `useSaveShortcut`（阻断存档）——详见 `lib/practice.savePracticeDraft`。
+   * 失败信号必须原样传回给 `useSaveShortcut`（本次未保存）——详见 `lib/practice.savePracticeDraft`。
    */
   async function saveDraft(): Promise<boolean> {
     setSaving(true);

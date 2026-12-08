@@ -27,7 +27,7 @@ import {
 const mockedSave = vi.mocked(updatePracticeSampleDraft);
 
 describe("savePracticeDraft（稿件保存动作）", () => {
-  it("成功：`updatedAt` 交给 onSaved 并返回 true（快捷键据此继续存档）", async () => {
+  it("成功：`updatedAt` 交给 onSaved 并返回 true（本次保存成功）", async () => {
     mockedSave.mockResolvedValue({ updatedAt: "2026-10-01T12:00:00.000Z" });
     const onSaved = vi.fn();
     const onFailed = vi.fn();
@@ -39,7 +39,7 @@ describe("savePracticeDraft（稿件保存动作）", () => {
     expect(onFailed).not.toHaveBeenCalled();
   });
 
-  it("服务端失败 → **返回 false**（页面据此阻断存档）+ 错误码/文案原样交给 onFailed，不抛错", async () => {
+  it("服务端失败 → **返回 false**（本次未保存）+ 错误码/文案原样交给 onFailed，不抛错", async () => {
     mockedSave.mockRejectedValue(new ApiError("VALIDATION_ERROR", "参数校验失败"));
     const onSaved = vi.fn();
     const onFailed = vi.fn();

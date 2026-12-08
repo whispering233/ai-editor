@@ -96,7 +96,7 @@ describe("「让 AI 点评」的 canReview 接线（FreeDetail 容器 → 展示
 });
 
 // 容器接线（无 jsdom 渲不出容器，故用源码级咬合：删掉接线即红）
-describe("自由练习详情容器的两条接线（帧刷新 / 保存阻断存档）", () => {
+describe("自由练习详情容器的两条接线（帧刷新 / 保存失败信号）", () => {
   it("点评 / 出题帧刷新：本篇的新帧才重拉，且首帧守卫 ref 已同步当前序号", () => {
     expect(freeDetail).toContain("useRef<number | null>(detailsSeq)");
     expect(freeDetail).toContain("!shouldRefreshFreePiece({");

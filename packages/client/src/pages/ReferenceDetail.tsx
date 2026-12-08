@@ -281,7 +281,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
 
   /** 手动保存（编辑态 PUT / 新建态 POST + 跳转）：名称 + 分类/标签/URL + 正文一次提交 */
   async function handleSave() {
-    // 重入门禁（快捷键可绕过「保存」按钮的 disabled）；本次不产生保存 ⇒ 返回 false，Ctrl+S 据此不存档
+    // 重入门禁（快捷键可绕过「保存」按钮的 disabled）；本次不产生保存 ⇒ 返回 false（本次未保存）
     if (saving) return false;
     const name = form.name.trim();
     if (name === "") {

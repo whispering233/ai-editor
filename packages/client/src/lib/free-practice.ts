@@ -94,7 +94,7 @@ export interface FreeSaveDeps {
  *
  * 为什么是布尔而不是抛错：快捷键流程只认两种失败信号——promise 拒绝与 handler 返回 `false`；
  * 页面保存动作都在本地 catch 并给可见 UI ⇒ promise 恒 resolve，**只有这个布尔能把「失败」传回去
- * 阻断存档**（否则失败后照旧生成一份旧内容备份，见 `lib/save-shortcut.ts` 的 `SaveHandler` 契约）。
+ * 本次未保存（见 `lib/save-shortcut.ts` 的 `SaveHandler` 契约）。
  * 错误码原样带出（不吞码）——页面按码分流，不在这里决定 UI。
  */
 export async function saveFreeDraft(deps: FreeSaveDeps): Promise<boolean> {

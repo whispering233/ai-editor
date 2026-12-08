@@ -11,7 +11,7 @@ export interface SectionCardProps {
   title?: ReactNode;
   /** 标题行右侧操作区 */
   action?: ReactNode;
-  /** 覆盖类（如 lg:col-span-2 网格占位） */
+  /** 覆盖类（如 `@min-[…]:col-span-2` 网格占位） */
   className?: string;
   children: ReactNode;
 }

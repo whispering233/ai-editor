@@ -342,7 +342,7 @@ export default function HookPanel() {
 
   /** 编辑保存：diffData 只提交变更字段（PUT partial 浅合并） */
   async function handleEditSave() {
-    // 未就绪 / 保存中：本次不产生保存 ⇒ 返回 false，Ctrl+S 据此不存档（undefined 会被当成成功）
+    // 未就绪 / 保存中：本次不产生保存 ⇒ 返回 false（本次未保存）
     if (!editTarget || !editForm || editSaving) return false;
     const changed = diffData(editTarget.data, editForm);
     if (!changed) {

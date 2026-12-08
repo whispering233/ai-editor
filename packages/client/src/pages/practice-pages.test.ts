@@ -2,7 +2,7 @@
 //
 // 为什么用源码扫描：这三页里有两类断言 SSR 看不到——（a）风格说明页的破坏性动作确认框只在打开时挂载
 //（关着时不进 SSR 树）；（b）「保存失败必须 `return false`」是 `useSaveShortcut` 的契约
-//（prmise 恒 resolve，只有布尔能阻断存档），要跑起来得有 jsdom 点击。
+//（promise 恒 resolve，只有布尔能表示本次未保存），要跑起来得有 jsdom 点击。
 // 与 `pages/dashboard-partitions.test.ts` 同一手法；`.ts` 才能读文件——client 的 `.test.tsx` 会被
 // typecheck，而 tsconfig 不含 @types/node。
 import { readFileSync } from "node:fs";
@@ -72,7 +72,7 @@ describe("新建样本弹窗的导入预填（#/practice）", () => {
 });
 
 // 容器接线（无 jsdom 渲不出容器，故用源码级咬合：删掉接线即红）
-describe("练习详情容器的两条接线（帧刷新 / 保存阻断存档）", () => {
+describe("练习详情容器的两条接线（帧刷新 / 保存失败信号）", () => {
   it("点评卡刷新：本样本的新帧才重拉，且首帧守卫 ref 已同步当前序号", () => {
     expect(practiceDetail).toContain("useRef<number | null>(detailsSeq)");
     expect(practiceDetail).toContain("!shouldRefreshPracticeCard({");

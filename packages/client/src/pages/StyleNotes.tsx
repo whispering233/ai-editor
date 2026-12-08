@@ -11,7 +11,7 @@
 // - **导入与恢复预置都会丢弃当前生效内容** ⇒ 一律先过受控确认框（复用 `components/ui/dialog.tsx`；
 //   `[确认]` 走 `type="primary" danger`——与删书确认框同口径）
 // - 保存 = 页内「保存」按钮 + 全站 `Ctrl/Cmd+S`（既有注册栈 `useSaveShortcut`）：失败必须
-//   `return false` 阻断存档；导入 / 恢复不是「保存当前编辑」，**不接快捷键**
+//   `return false`（本次未保存）；导入 / 恢复不是「保存当前编辑」，**不接快捷键**
 // - 作家未解析（存量工作区 `author_id` 缺失 / 未知）→ 空态且**不给任何动作按钮**（端点必然 400）
 //
 // 分层：`StyleNotesBody` = 纯展示（无 effect、无请求，导出供 SSR 走查——仓内无 jsdom）；
