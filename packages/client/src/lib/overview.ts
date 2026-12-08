@@ -21,6 +21,18 @@ import type {
 import type { UpdateProjectConfigBody } from "./api";
 import { resolveWritingTarget } from "./writing";
 
+// ============ 栅格断点 ============
+
+/**
+ * 三列 bento 的最小**容器**宽度（px）：低于它退化为单列。
+ * 用容器查询（`@container` + `@min-[...]`）而不是视口 `lg:`——右栏聊天展开时中栏只剩 ~309px，
+ * 视口断点仍判「宽屏」就会把三列压成 201/92 并出现横向滚动。
+ * 算法：右列 ≥ ~142px 才放得下 `data-row`（消息截断 + 时间）⇒ 3 × 142 + 2 × 16 ≈ 458，取 460。
+ * **字面量同步**：`Dashboard.tsx` 的 `@min-[460px]:` 由 `dashboard-overview.test.ts` 与本常量对齐
+ * （Tailwind 只扫字面量类名，不能写成模板串）。
+ */
+export const OVERVIEW_THREE_COLUMN_MIN_WIDTH = 460;
+
 // ============ 底部状态行 ============
 
 /** 状态行的实体计数顺序（人物 · 设定 · 地点 · 伏笔）：并行取 `total` 的请求同序，别处不再手抄一遍 */

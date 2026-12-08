@@ -7,6 +7,7 @@
 // 结构不被改回去」。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { OVERVIEW_THREE_COLUMN_MIN_WIDTH } from "../lib/overview";
 
 const read = (path: string): string => readFileSync(new URL(path, import.meta.url), "utf8");
 
@@ -19,11 +20,14 @@ const statusRow = read("../components/overview/status-row.tsx");
 const guardedExit = read("../components/overview/guarded-exit.ts");
 
 describe("概览页的栅格（单栅格 bento）", () => {
-  it("一套栅格：`lg:grid-cols-3` + 故事卡 `lg:col-span-2` + 右列 `lg:col-span-1`", () => {
-    expect(dashboard).toContain("lg:grid-cols-3");
-    expect(dashboard).toContain("lg:col-span-2");
-    expect(dashboard).toContain("lg:col-span-1");
-    // 旧的两列布局（右侧留空的根因）不得回退
+  it("一套容器栅格：`@min-[460px]:grid-cols-3` + 故事卡 `col-span-2` + 右列 `col-span-1`", () => {
+    const bp = `@min-[${OVERVIEW_THREE_COLUMN_MIN_WIDTH}px]`;
+    expect(dashboard).toContain("@container");
+    expect(dashboard).toContain(`${bp}:grid-cols-3`);
+    expect(dashboard).toContain(`${bp}:col-span-2`);
+    expect(dashboard).toContain(`${bp}:col-span-1`);
+    // 旧的两列布局（右侧留空的根因）不得回退；视口断点也不得回退（聊天展开时中栏只有 ~309px）
+    expect(dashboard).not.toContain("lg:grid-cols-3");
     expect(dashboard).not.toContain("lg:grid-cols-2");
   });
 
@@ -35,7 +39,7 @@ describe("概览页的栅格（单栅格 bento）", () => {
   });
 
   it("故事卡是唯一 hero：跨列卡只有它一张（不存在第二处 col-span-2）", () => {
-    expect(dashboard.match(/lg:col-span-2/g)).toHaveLength(1);
+    expect(dashboard.match(/@min-\[\d+px\]:col-span-2/g)).toHaveLength(1);
   });
 });
 

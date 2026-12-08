@@ -3,7 +3,8 @@
 //   当前工作区「继续创作」按 kind 落点）+ 文风练习（**预置作家卡**：全部预置作家 ∪ 已有练习工作区，
 //   未开始的也能点 = 懒创建；无「新建练习区」入口）+ 小说分区内的新建入口 +
 //   打开其他路径（折叠，小说卡内）+ 错误/加载/空态四态；打开落点 = lib/workspace 的 WORKSPACE_ENTRY_PATH
-// - overview（`#/overview`，仅小说工作区）：**单栅格 bento**（`lg:grid-cols-3`）——故事卡（`col-span-2`，
+// - overview（`#/overview`，仅小说工作区）：**单栅格 bento**（容器查询 `@container` + `@min-[460px]:grid-cols-3`，
+//   按内容区宽度而不是视口断点）——故事卡（`col-span-2`，
 //   唯一 hero：一句话主线 / 故事前提 / 故事构思，整卡编辑只发变更键）+ 右列（继续写作 + 最近会话 3 条）；
 //   底部状态行（语言 · 卷/章/场 · 四类实体计数 · 最近更新）在栅格之外；无项目 → 回书架引导卡
 // 交互：页内出口（继续写作 / 阅读进度链接 / 最近会话行）先过 `confirmLeave`（故事卡草稿 dirty 时确认）；
@@ -1174,18 +1175,19 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           </Button>
         }
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-        {/* 单栅格 bento（不嵌套第二套栅格）：故事卡 2/3 列（唯一 hero）+ 右列 1/3 列（继续写作 + 最近会话） */}
-        <div className="grid gap-4 lg:grid-cols-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto @container">
+        {/* 单栅格 bento（不嵌套第二套栅格）：故事卡 2/3 列（唯一 hero）+ 右列 1/3 列（继续写作 + 最近会话）。
+            断点用**容器**宽度（`@min-[460px]`）而不是视口 `lg:`——右栏聊天展开时中栏只剩 ~309px。 */}
+        <div className="grid grid-cols-1 gap-4 @min-[460px]:grid-cols-3">
           <StoryCard
-            className="lg:col-span-2"
+            className="min-w-0 @min-[460px]:col-span-2"
             baseline={{
               logline: config.logline,
               premise: config.premise,
               storyConcept: config.storyConcept,
             }}
           />
-          <div className="flex flex-col gap-4 lg:col-span-1">
+          <div className="flex min-w-0 flex-col gap-4 @min-[460px]:col-span-1">
             <ContinueWritingCard
               chapter={writingChapter}
               readingProgress={readingProgress}
