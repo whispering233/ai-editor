@@ -180,6 +180,7 @@ export const documentSnapshots = sqliteTable(
  * - 锚点唯一依据 = `quote`（AI 引用的原句）；**不存位置**（无 block_id / from / to——位置由客户端按当前
  *   文档现算，存下来就会与正文漂移、成为第二份真相）
  * - `author` 先留（v1 只有 `ai`；作者写批注是未排期能力）；`status` 三态见 shared `ANNOTATION_STATUSES`
+ * - `kind` = 意见类型（4 类 + `general`；无 CHECK，加类型只改 shared 常量、不需要迁移）
  * - 无软删：生命周期跟随章（章软删期间不可见、章 purge 时物理删，同 `document_records`）
  * - 无索引：单书量级 = 章数 × 每轮上限，全扫可接受（与 `entities` 同口径）
  */
@@ -192,6 +193,7 @@ export const annotationRecords = sqliteTable("annotation_records", {
   status: text("status").notNull().default("open"), // open / resolved / dismissed
   created_at: text("created_at").notNull(), // ISO 8601，应用层写入
   updated_at: text("updated_at").notNull(), // ISO 8601；状态切换也推进
+  kind: text("kind").notNull().default("general"), // structure / character / dialogue / prose / general（无 CHECK）
 });
 
 /**
@@ -360,7 +362,8 @@ CREATE TABLE IF NOT EXISTS annotation_records (
   author     TEXT NOT NULL,        -- 'ai'（v1 唯一值）
   status     TEXT NOT NULL DEFAULT 'open',  -- open / resolved / dismissed
   created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'general'  -- 意见类型（无 CHECK；加类型不迁移）
 );
 
 -- deduction_sessions：剧情推演会话（小说工作区专属，2026-11）

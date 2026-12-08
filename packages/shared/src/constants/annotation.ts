@@ -13,6 +13,30 @@ export const ANNOTATION_STATUSES = ["open", "resolved", "dismissed"] as const;
 /** 批注状态（从常量派生，勿手写联合） */
 export type AnnotationStatus = (typeof ANNOTATION_STATUSES)[number];
 
+/**
+ * 批注意见类型（4 类 + `general`）：4 类由 AI 在提交时选，`general` = 未分类，
+ * **只给旧数据与异常兜底**（工具枚举不含它）。列无 CHECK ⇒ 以后加类型只改本文件与文案，不需要迁移。
+ */
+export const ANNOTATION_KINDS = ["structure", "character", "dialogue", "prose", "general"] as const;
+
+/** 批注意见类型（从常量派生，勿手写联合） */
+export type AnnotationKind = (typeof ANNOTATION_KINDS)[number];
+
+/** 模型可选的类型（不含 `general`）：工具 schema 与注入段的类型目录都消费这一份 */
+export const ANNOTATION_TOOL_KINDS = ["structure", "character", "dialogue", "prose"] as const;
+
+/** 工具可选类型（从常量派生） */
+export type AnnotationToolKind = (typeof ANNOTATION_TOOL_KINDS)[number];
+
+/** 类型 → 中文文案（工具提示词 / 抽屉 chip / 筛选行共用；不要在客户端另写一份） */
+export const ANNOTATION_KIND_LABELS: Record<AnnotationKind, string> = {
+  structure: "结构与节奏",
+  character: "人物与动机",
+  dialogue: "对话",
+  prose: "句子与文笔",
+  general: "未分类",
+};
+
 /** 单次工具调用的条数上限（超出 → 抛错，不做静默截断：截断会让模型以为都写进去了） */
 export const ANNOTATION_MAX_PER_SUBMISSION = 10;
 

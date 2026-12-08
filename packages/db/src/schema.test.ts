@@ -204,12 +204,12 @@ describe("schema.ts 建表", () => {
     }
   });
 
-  it("user_version 读写往返（SCHEMA_VERSION = 17，v1→v17 走增量迁移 002→…→017）", () => {
+  it("user_version 读写往返（SCHEMA_VERSION = 18，v1→v18 走增量迁移 002→…→018）", () => {
  // 新库默认 0
     expect(getUserVersion(db)).toBe(0);
     setUserVersion(db, SCHEMA_VERSION);
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(17);
+    expect(SCHEMA_VERSION).toBe(18);
   });
 
   it("entities 有 sort_order 列（时间轴事件全局线性序，仅 event 使用，其余类型 NULL）", () => {

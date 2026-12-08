@@ -295,7 +295,7 @@ describe("迁移 008（v7 → v8：document_records 块文档表）", () => {
     setUserVersion(db, 7);
 
     const { applied } = runMigrations(db, { dbPath });
-    expect(applied.map((m) => m.version)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17]); // v8 建块文档表 + v9/v10 拆解两表与并发列 + v11 移除两表 + v12 练习两表 + v13 练习模型重建 + v14 码字日统计表 + v15 章正文历史快照表 + v16 推演三表 + v17 段落批注表（链到 SCHEMA_VERSION）
+    expect(applied.map((m) => m.version)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]); // v8 建块文档表 + v9/v10 拆解两表与并发列 + v11 移除两表 + v12 练习两表 + v13 练习模型重建 + v14 码字日统计表 + v15 章正文历史快照表 + v16 推演三表 + v17 段落批注表 + v18 批注 kind 列（链到 SCHEMA_VERSION）
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
  // 新表已建且可用（直插 + 计数，验证列齐全）
     insertDocument(db, "ch-1");
@@ -334,7 +334,7 @@ describe("迁移 011（v10 → v11：移除拆解两表）", () => {
     expect(tableNames(db)).toEqual(expect.arrayContaining(["decompose_jobs", "decompose_batches"])); // 前置：v10 结构确实有两表
 
     const { applied } = runMigrations(db, { dbPath });
-    expect(applied.map((m) => m.version)).toEqual([11, 12, 13, 14, 15, 16, 17]); // 009/010 已由 seedV10 跑过（011 移除两表后继续 012 练习两表 + 013 练习模型重建 + 014 码字日统计表 + 015 章正文历史快照表 + 016 推演三表 + 017 段落批注表：链到 SCHEMA_VERSION）
+    expect(applied.map((m) => m.version)).toEqual([11, 12, 13, 14, 15, 16, 17, 18]); // 009/010 已由 seedV10 跑过（011 移除两表后继续 012 练习两表 + 013 练习模型重建 + 014 码字日统计表 + 015 章正文历史快照表 + 016 推演三表 + 017 段落批注表 + 018 批注 kind 列：链到 SCHEMA_VERSION）
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
     expect(tableNames(db)).not.toContain("decompose_jobs");
     expect(tableNames(db)).not.toContain("decompose_batches");
@@ -399,6 +399,7 @@ describe("ensureSchemaCompatible 旧版本有迁移路径", () => {
       { version: 15, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fifteenth TEXT") },
       { version: 16, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN sixteenth TEXT") },
       { version: 17, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN seventeenth TEXT") },
+      { version: 18, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN eighteenth TEXT") },
     ];
     insertOldEntity(db, "char-1");
     writeOutlineFile(dir, oldTree());
@@ -464,6 +465,7 @@ describe("ensureSchemaCompatible 旧版本有迁移路径", () => {
       { version: 15, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fifteenth TEXT") },
       { version: 16, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN sixteenth TEXT") },
       { version: 17, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN seventeenth TEXT") },
+      { version: 18, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN eighteenth TEXT") },
     ];
     insertOldEntity(db, "char-1");
 

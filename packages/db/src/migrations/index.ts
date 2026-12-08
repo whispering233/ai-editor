@@ -16,7 +16,7 @@
 // - 失败 → 该迁移回滚 + 版本停在前一迁移后，下次 open 重试
 // - 无迁移路径的旧版本（如 v0 且无 0→1 条目）保持删库重建兜底
 //
-// **当前状态**：SCHEMA_VERSION = 16；真实迁移 002（v1→v2：entities 表 CHECK 扩为 5 种 +
+// **当前状态**：SCHEMA_VERSION = 18；真实迁移 002（v1→v2：entities 表 CHECK 扩为 5 种 +
 // sort_order 列，时间轴）、003（v2→v3：entities CHECK 扩 6 种含 timepoint +
 // event.data.time_label 迁移为 timepoint 实体 + occurs_at 挂载关系，G2）、
 // 004（v3→v4：setting 旧 rules 分类值 → data.tags，仅 data JSON）、005（v4→v5：CHECK 扩
@@ -38,7 +38,8 @@
 // 旧项目没有历史快照，无需回填）、
 // 016（v15→v16：新增 deduction_sessions / deduction_rounds / deduction_drafts 剧情推演三表，
 // 纯 DDL——旧项目没有推演行，无需回填）、
-// 017（v16→v17：新增 annotation_records 段落批注表，纯 DDL——旧项目没有批注行，无需回填）。
+// 017（v16→v17：新增 annotation_records 段落批注表，纯 DDL——旧项目没有批注行，无需回填）、
+// 018（v17→v18：annotation_records 新增 kind 列（意见类型），纯 DDL——存量行回填 general）。
 // v0 库无 0→1 迁移条目，仍走删库重建兜底。
 
 import type { Db } from "../connection.js";
@@ -58,6 +59,7 @@ import migration014 from "./014_writing_stats.js";
 import migration015 from "./015_document_snapshots.js";
 import migration016 from "./016_deduction.js";
 import migration017 from "./017_annotations.js";
+import migration018 from "./018_annotation_kind.js";
 
 /** 迁移运行上下文（写文件类迁移需要项目目录：006 的会话 JSONL 导出） */
 export interface MigrationContext {
@@ -81,7 +83,9 @@ export interface Migration {
  * 013 练习模型重建（旧两表 → practice_samples / practice_free_pieces / practice_style_packs 三表，2026-10）、
  * 014 码字日统计表（writing_stats_daily，2026-11）、
  * 015 章正文历史快照表（document_snapshots，2026-11）、
- * 016 剧情推演三表（deduction_sessions / deduction_rounds / deduction_drafts，2026-11）） */
+ * 016 剧情推演三表（deduction_sessions / deduction_rounds / deduction_drafts，2026-11）、
+ * 017 段落批注表（annotation_records，2026-12）、
+ * 018 段落批注类型列（annotation_records.kind，2026-12）） */
 export const MIGRATIONS: readonly Migration[] = [
   migration002,
   migration003,
@@ -99,4 +103,5 @@ export const MIGRATIONS: readonly Migration[] = [
   migration015,
   migration016,
   migration017,
+  migration018,
 ];

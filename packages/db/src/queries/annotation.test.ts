@@ -31,6 +31,7 @@ function row(partial: Partial<AnnotationRow> & Pick<AnnotationRow, "id">): Annot
     status: "open",
     created_at: "2026-12-01T00:00:00Z",
     updated_at: "2026-12-01T00:00:00Z",
+    kind: "general",
     ...partial,
   };
 }
@@ -84,6 +85,7 @@ describe("annotation_records 读写", () => {
     expect(created.author).toBe("ai");
     expect(created.created_at).toBe("2026-12-02T10:00:00Z");
     expect(created.updated_at).toBe("2026-12-02T10:00:00Z");
+    expect(created.kind).toBe("general");
     expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(1);
   });
 
@@ -153,5 +155,30 @@ describe("annotation_records 读写", () => {
     });
     db.prepare("UPDATE annotation_records SET status = ? WHERE id = ?").run("weird", created.id);
     expect(listAnnotationsByChapter(db, "ch-1")[0]?.status).toBe("open");
+  });
+
+  it("kind：省略 → general；显式 4 类原样落库", () => {
+    insertAnnotation(db, { chapterId: "ch-1", quote: "q-default", body: "b", now: "2026-12-02T10:00:00Z" });
+    insertAnnotation(db, {
+      chapterId: "ch-1",
+      quote: "q-dialogue",
+      body: "b",
+      kind: "dialogue",
+      now: "2026-12-02T10:00:00Z",
+    });
+    const listed = listAnnotationsByChapter(db, "ch-1");
+    expect(listed.find((r) => r.quote === "q-default")?.kind).toBe("general");
+    expect(listed.find((r) => r.quote === "q-dialogue")?.kind).toBe("dialogue");
+  });
+
+  it("坏 kind 值按 general 兜底（坏数据不得让整章列表 500）", () => {
+    const created = insertAnnotation(db, {
+      chapterId: "ch-1",
+      quote: "q",
+      body: "b",
+      now: "2026-12-02T10:00:00Z",
+    });
+    db.prepare("UPDATE annotation_records SET kind = ? WHERE id = ?").run("weird", created.id);
+    expect(listAnnotationsByChapter(db, "ch-1")[0]?.kind).toBe("general");
   });
 });

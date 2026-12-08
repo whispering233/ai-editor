@@ -22,6 +22,7 @@ const ANNOTATION_COLUMNS = [
   "status",
   "created_at",
   "updated_at",
+  "kind",
 ] as const;
 
 interface TableStructure {
@@ -117,7 +118,7 @@ describe("迁移 017（v16 → v17：段落批注表）", () => {
       expect(entityCount(db)).toBe(1);
 
       const { applied } = runMigrations(db, { dbPath: migratedPath });
-      expect(applied.map((m) => m.version)).toEqual([17]);
+      expect(applied.map((m) => m.version)).toEqual([17, 18]); // 017 建表 + 018 加 kind（同一次 run 顺带补齐）
       expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
 
       const migrated = tableStructure(db, "annotation_records");
@@ -125,6 +126,7 @@ describe("迁移 017（v16 → v17：段落批注表）", () => {
       expect(migrated.columns.map((c) => c.name)).toEqual([...ANNOTATION_COLUMNS]);
       expect(migrated.indexes).toEqual([]); // 无外键、无索引（同 practice / deduction 先例）
       expect(migrated.columns.find((c) => c.name === "status")?.defaultValue).toBe("'open'");
+      expect(migrated.columns.find((c) => c.name === "kind")?.defaultValue).toBe("'general'");
       expect(entityCount(db)).toBe(1); // 纯 DDL：存量数据不动
     } finally {
       closeDatabase(fresh);

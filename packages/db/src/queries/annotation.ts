@@ -2,7 +2,8 @@
 //
 // 语义与不变式见 `docs/design/95-annotations.md`、表结构见 `docs/db/10-db-novel.md`「annotation_records」：
 // - 锚点唯一依据 = `quote`（AI 引用的原句）；**不存位置**——位置由客户端按当前文档现算
-// - `author` v1 只有 `ai`；`status` 三态单源 = shared `ANNOTATION_STATUSES`
+// - `author` v1 只有 `ai`；`status` 三态单源 = shared `ANNOTATION_STATUSES`；`kind` 单源 = `ANNOTATION_KINDS`
+//   （`general` = 旧数据 / 异常兜底：读侧未知值统一回落 general，坏数据不得打挂列表）
 // - 无软删：生命周期跟随章（软删期间不可见、purge 时物理删，同 document_records）
 // - 排序在 JS 里做（单章量级 = 每轮上限 × 重审次数）：`open` 优先（`created_at` 升序）→
 //   其余按 `updated_at` 降序 → 同档 `id` 码元升序（**不用 localeCompare**，平台无关）
@@ -10,7 +11,7 @@
 // 时间约定：ISO 8601 由调用方传入（`now`），模块内不生成时间。
 
 import { eq } from "drizzle-orm";
-import { ANNOTATION_STATUSES, generateId, type AnnotationStatus } from "@whispering233/ai-editor-shared";
+import { ANNOTATION_KINDS, ANNOTATION_STATUSES, generateId, type AnnotationKind, type AnnotationStatus } from "@whispering233/ai-editor-shared";
 import type { Db } from "../connection.js";
 import { queryDb } from "../query-db.js";
 import { annotationRecords } from "../tables.js";
@@ -25,6 +26,8 @@ export interface AnnotationRow {
   status: AnnotationStatus;
   created_at: string;
   updated_at: string;
+  /** 意见类型（缺省 / 坏值 → general；工具枚举不含 general） */
+  kind: AnnotationKind;
 }
 
 /** 新建入参（id 与时间由调用方或本模块生成，见 insertAnnotation） */
@@ -34,6 +37,8 @@ export interface InsertAnnotationInput {
   body: string;
   /** v1 恒 'ai'（作者写批注未排期） */
   author?: string;
+  /** 意见类型；缺省 general（T02 起工具必传） */
+  kind?: AnnotationKind;
   now: string;
 }
 
@@ -43,6 +48,8 @@ function rowToAnnotation(row: Record<string, unknown>): AnnotationRow {
   const status = ANNOTATION_STATUSES.includes(raw as AnnotationStatus)
     ? (raw as AnnotationStatus)
     : "open";
+  const rawKind = row.kind;
+  const kind = ANNOTATION_KINDS.includes(rawKind as AnnotationKind) ? (rawKind as AnnotationKind) : "general";
   return {
     id: row.id as string,
     chapter_id: row.chapter_id as string,
@@ -52,6 +59,7 @@ function rowToAnnotation(row: Record<string, unknown>): AnnotationRow {
     status,
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
+    kind,
   };
 }
 
@@ -118,6 +126,7 @@ export function insertAnnotation(db: Db, input: InsertAnnotationInput): Annotati
     status: "open",
     created_at: input.now,
     updated_at: input.now,
+    kind: input.kind ?? "general",
   };
   queryDb(db).insert(annotationRecords).values(row).run();
   return row;

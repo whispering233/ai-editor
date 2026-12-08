@@ -161,8 +161,10 @@
 | status | TEXT | 是 | `open` | `open` / `resolved` / `dismissed`（枚举值少且稳定，不加 CHECK） |
 | created_at | TEXT | 是 | 无 | ISO 8601，应用层写入 |
 | updated_at | TEXT | 是 | 无 | ISO 8601；状态切换也推进 |
+| kind | TEXT | 是 | `general` | 意见类型：`structure` / `character` / `dialogue` / `prose` / `general`（列序在表末） |
 
 - 索引/约束：主键 `id`；**无索引**（单书批注量级 = 章数 × 每轮上限，全扫可接受，同 `entities` 口径）。触发条件：单书万条级或按章查询出现可感知延迟。
+- **`kind` 无 CHECK**：4 类由 AI 在提交时选，`general` = 旧数据 / 异常兜底；加类型只改 shared `ANNOTATION_KINDS` 与文案，不需要迁移。
 - 关系：`chapter_id` → `outline.json` 章节点（无 FK，存在性与类型由写入侧守卫）。
 - 无软删：生命周期跟随章——章软删期间行保留但不可见，章 purge 时物理删（同 `document_records`）。
 - **不存位置**（无 `block_id` / `from` / `to`）：位置是按 `quote` 现算的派生值，存下来就会与正文漂移、成为第二份真相。语义见 `../design/95-annotations.md`。

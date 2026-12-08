@@ -47,8 +47,10 @@ import { CREATE_TABLES_SQL } from "./tables.js";
  * v16 → v17（段落批注，2026-12）：新增 `annotation_records` 表（AI 审稿意见的锚点 + 一句话意见；
  * 锚点只存引用原句、不存位置；无外键无索引，纯 DDL 无数据搬移——旧项目没有批注行，
  * migrations/017_annotations.ts）。
+ * v17 → v18（批注类型，2026-12）：`annotation_records` 新增 `kind` 列（structure / character /
+ * dialogue / prose / general；纯 DDL，存量行回填 general——migrations/018_annotation_kind.ts）。
  */
-export const SCHEMA_VERSION = 17; // +段落批注表（017，纯 DDL）
+export const SCHEMA_VERSION = 18; // +段落批注 kind 列（018，纯 DDL）
 
 /**
  * 建表：执行全部 DDL（CREATE TABLE/INDEX IF NOT EXISTS，定义于 tables.ts），幂等，可重复调用。
