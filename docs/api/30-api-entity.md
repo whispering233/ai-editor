@@ -24,6 +24,35 @@
 
 - **排序（双独立线性序）**：`GET /api/v1/entity/event` 按 `sort_order` 升序（事件全局线性序，拖拽为权威，组内排序键）；`GET /api/v1/entity/timepoint` 按 `sort_order` 升序（时间点全局线性序，拖拽为权威，组间顺序）。`sort_order` 持久化于 data.db `entities.sort_order` 列（各类型内线性，见 `../db/10-db-novel.md`），其余实体类型无该语义。
 
+### GET /api/v1/entity/directory
+
+全量实体名录用（写作页内联实体高亮，2026-12）：一次返回当前书**未软删**的 `character` / `setting` / `location` 全量条目，**不分页、不受 `MAX_ENTITY_LIST_LIMIT` 上限约束**（分页列表端点不能拿来拼名录——第 201 个之后的实体会静默漏掉）。只读、无副作用。
+
+```typescript
+// Path / Query：无
+
+// Res: 200
+{
+  items: EntityDirectoryItem[];
+}
+
+// EntityDirectoryItem = EntitySummary + alias
+{
+  id: string;
+  type: "character" | "setting" | "location";
+  name: string;
+  alias?: string;       // data.alias（人物常用；词典口径同分析层，三类都按 data.alias 读取）
+  summary: Record<string, unknown>; // 同 EntitySummary 摘要口径（含 location.description，见下）
+  createdAt: string;
+  updatedAt: string;
+}
+```
+
+- **路由顺序**：`/directory` 必须注册在 `/:type` 之前，否则会被当作非法实体类型（`非法实体类型: directory`）。
+- **schema 组合**：`type` 三值 = shared `DICTIONARY_ENTITY_TYPES`；条目由 `entitySummaryObject.extend({ type, alias })` 派生（`type` 收窄为三值，`alias` 为 `data.alias` 单值）。
+- **排序**：按 `id` 码元升序（稳定、可复现；客户端不依赖顺序，仅同名冲突时取第一条）。
+- **摘要**：复用列表的 `toSummary`；`location` 自本次起也提取 `description`（100 字截断），列表端点同步得到该字段。
+
 ### GET /api/v1/entity/:type
 
 列出指定类型的所有实体。
@@ -80,7 +109,8 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
   //   setting   → tags (data.tags 定条数：分类统一字段，与 event 同语义),
   //               description (M2，2026-08：data.description 定长截断——列表行展示；
   //               截断防 search_entities 工具上下文膨胀，完整文本在详情页)
-  //   location  → type
+  //   location  → type, description (2026-12：data.description 定长截断 100 字；
+  //               列表与全量名录共用，供内联实体高亮的悬停卡展示)
   //   hook      → status, payoff_timing (从 data JSON 提取)
   //   event     → description, tags (从 data JSON 提取)
   //   timepoint → （无专属摘要字段：时间标签文本 = name）

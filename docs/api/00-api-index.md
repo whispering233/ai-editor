@@ -46,6 +46,7 @@
 
 | 方法 | 路径 | 文档 |
 | :--- | :--- | :--- |
+| GET | `/api/v1/entity/directory` | 实体 CRUD（全量名录：人物 / 设定 / 地点，只读） |
 | GET | `/api/v1/entity/:type` | 实体 CRUD |
 | GET | `/api/v1/entity/:type/:id` | 实体 CRUD |
 | GET | `/api/v1/entity/character/:id/mentions` | 实体 CRUD（人物正文提及，仅人物） |
