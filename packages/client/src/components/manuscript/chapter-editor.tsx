@@ -50,6 +50,9 @@ import {
 } from "../blocknote/document-editor";
 import { ChapterHistoryDrawer } from "./chapter-history-drawer";
 import { AnnotationDrawer } from "./annotation-drawer";
+import { EntityHoverCard } from "./entity-hover-card";
+import type { EntityHoverPayload } from "../blocknote/entity-marks";
+import { ENTITY_HOVER_CLOSE_GRACE_MS, ENTITY_HOVER_OPEN_DELAY_MS } from "../../lib/entity-card";
 import { quoteExistsInText, type AnchorTarget } from "../../lib/annotation-anchor";
 import { useAnnotations } from "../../hooks/use-annotations";
 import { useEntityHighlightPrefs } from "../../hooks/use-entity-highlight-prefs";
@@ -219,6 +222,69 @@ export function ChapterEditor({
     () => (entityHighlightPrefs.enabled ? entityMarkTargets : []),
     [entityHighlightPrefs.enabled, entityMarkTargets],
   );
+
+  /** 实体悬停（96）：打开延迟 / 关闭宽限都在页面层；卡片本身只负责渲染与鼠标进入取消 */
+  const [entityHover, setEntityHover] = useState<{ id: string; rect: DOMRect } | null>(null);
+  const entityHoverTimers = useRef<{
+    open: ReturnType<typeof setTimeout> | null;
+    close: ReturnType<typeof setTimeout> | null;
+  }>({ open: null, close: null });
+  const closeEntityHover = useCallback(() => {
+    if (entityHoverTimers.current.open !== null) clearTimeout(entityHoverTimers.current.open);
+    if (entityHoverTimers.current.close !== null) clearTimeout(entityHoverTimers.current.close);
+    entityHoverTimers.current = { open: null, close: null };
+    setEntityHover(null);
+  }, []);
+  const handleEntityHover = useCallback(
+    (hover: EntityHoverPayload | null) => {
+      if (entityHoverTimers.current.open !== null) clearTimeout(entityHoverTimers.current.open);
+      if (entityHoverTimers.current.close !== null) clearTimeout(entityHoverTimers.current.close);
+      entityHoverTimers.current = { open: null, close: null };
+      if (hover === null) {
+        entityHoverTimers.current.close = setTimeout(closeEntityHover, ENTITY_HOVER_CLOSE_GRACE_MS);
+        return;
+      }
+      entityHoverTimers.current.open = setTimeout(
+        () => setEntityHover(hover),
+        ENTITY_HOVER_OPEN_DELAY_MS,
+      );
+    },
+    [closeEntityHover],
+  );
+  const cancelEntityHoverClose = useCallback(() => {
+    if (entityHoverTimers.current.close !== null) clearTimeout(entityHoverTimers.current.close);
+    entityHoverTimers.current.close = null;
+  }, []);
+  const scheduleEntityHoverClose = useCallback(() => {
+    if (entityHoverTimers.current.close !== null) clearTimeout(entityHoverTimers.current.close);
+    entityHoverTimers.current.close = setTimeout(
+      () => setEntityHover(null),
+      ENTITY_HOVER_CLOSE_GRACE_MS,
+    );
+  }, []);
+  const hoveredEntity = useMemo(() => {
+    if (entityHover === null) return null;
+    return (entityDirectory ?? []).find((item) => item.id === entityHover.id) ?? null;
+  }, [entityDirectory, entityHover]);
+
+  // 关开关 / 滚动 / 缩放 / 卸载都要收掉卡片与定时器（卡片是 fixed，滚动后会脱锚）
+  useEffect(() => {
+    if (!entityHighlightPrefs.enabled) closeEntityHover();
+  }, [entityHighlightPrefs.enabled, closeEntityHover]);
+  useEffect(() => {
+    if (entityHover === null) return;
+    const close = () => closeEntityHover();
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [entityHover, closeEntityHover]);
+  useEffect(() => () => {
+    if (entityHoverTimers.current.open !== null) clearTimeout(entityHoverTimers.current.open);
+    if (entityHoverTimers.current.close !== null) clearTimeout(entityHoverTimers.current.close);
+  }, []);
   /** 抽屉的 orphan 判定基准 = 当前正文（保存后 `charCount` 变化会重算，打字期间不逐键重算） */
   const annotationPlainText = useMemo(
     () => documentJsonToPlainText(latestRef.current ?? content ?? ""),
@@ -947,6 +1013,7 @@ export function ChapterEditor({
             annotations={annotationTargets}
             onAnnotationClick={focusAnnotation}
             entities={visibleEntityMarkTargets}
+            onEntityHover={handleEntityHover}
             onChange={(next) => {
               handleChange(next);
               rearmAutoTrigger();
@@ -1047,6 +1114,15 @@ export function ChapterEditor({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {hoveredEntity !== null && entityHover !== null && entityHighlightPrefs.enabled && (
+        <EntityHoverCard
+          entity={hoveredEntity}
+          anchor={entityHover.rect}
+          onMouseEnter={cancelEntityHoverClose}
+          onMouseLeave={scheduleEntityHoverClose}
+          onClose={closeEntityHover}
+        />
+      )}
     </section>
   );
 }

@@ -131,4 +131,12 @@ describe("实体高亮开关（源码断言）", () => {
     expect(chapterEditor).toContain("entities={visibleEntityMarkTargets}");
     expect(chapterEditor).toContain("entityDirectory");
   });
+
+  it("悬停卡挂载 + onEntityHover 接线 + 滚动 / 缩放关闭", () => {
+    expect(chapterEditor).toContain("<EntityHoverCard");
+    expect(chapterEditor).toContain("onEntityHover={handleEntityHover}");
+    expect(chapterEditor).toContain("ENTITY_HOVER_OPEN_DELAY_MS");
+    expect(chapterEditor).toContain('window.addEventListener("scroll", close, true)');
+    expect(chapterEditor).toContain("entityHighlightPrefs.enabled &&");
+  });
 });
