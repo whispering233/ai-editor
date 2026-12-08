@@ -608,7 +608,7 @@ components:
 
 **`inline-suggestion`（章正文行内补全，2026-12）** — 设计树与上下文口径 = `../design/90-inline-completion.md`；本段是**视觉与交互契约**。
 
-- **两个开关在页头，不在工具条**：`PanelHeader` 的 `actions` 组**最左**（「上一章」之前）= antd `Switch size="small"`「补全」+ `Switch size="small"`「自动」（后者在总闸关时 `disabled`）。放在页头而不是编辑器工具条的理由：它是**跨章的本机偏好**，而页头跨章常驻（切章只重挂编辑器子树）。图标组仍是 24px 图标按钮；页头另有第三个「实体」开关（实体高亮，见 `writing-page`），三个开关共同构成页头唯一的文字型控件。
+- **三个开关在页头，不在工具条**：`PanelHeader` 的 `actions` 组**最左**（「上一章」之前）= antd `Switch size="small"`「补全」+ `Switch size="small"`「自动」（后者在总闸关时 `disabled`）。放在页头而不是编辑器工具条的理由：它是**跨章的本机偏好**，而页头跨章常驻（切章只重挂编辑器子树）。图标组仍是 24px 图标按钮；页头另有第三个「实体」开关（实体高亮，见 `writing-page`），三个开关共同构成页头唯一的文字型控件。
 - **灰字**：`Decoration.widget` + `contenteditable=false` 的 `<span>`；字号跟正文基准（`--writing-font-size`）、**不斜体**、不走弱化 opacity（用色阶）、**不可选中**、无边框无底色；颜色 = **`--ant-color-text-secondary`**。**不用 tertiary**：它压在纸张预设上只有约 4.2:1（米黄）/ 4.0:1（暖灰），不达本仓文案 ≥ 4.5:1 的口径，而灰字必须读得清才敢按 Tab；secondary 是仍能写出差异档、又能过阈值的最近一档。深浅两态由 antd cssVar 跟随，**不新增色值**（§Colors 硬约束 ①）。
 - **键位**：`Ctrl/Cmd + Enter` 生成、`Tab` 接受、`Esc` 忽略。**`Esc` 的优先级规则**：有灰字时 `Esc` = 忽略灰字（**不退专注**）；无灰字时 `Esc` 仍 = 退出专注。**实现约束**：专注模式的 `Esc` 现在是页面的**捕获阶段** `window keydown`（先于 ProseMirror keymap）⇒ 它必须先问“现在有没有灰字”再决定退不退专注，**判据必须与编辑器插件共用同一个纯函数**（不能两处各写一份“有没有灰字”）；否则现实行为与本节相反（专注模式先被退出）。
 - **键位登记位置**：这三个键进**工具条「命令帮助」弹窗**（编辑器内快捷键的既有去处，与工具条同卡维护），**不进设置页「快捷键」清单**——那份的口径是「在应用内任意页面生效」，而补全只在章正文编辑器的正文里生效。绑定用的字面量单源 = `lib/inline-suggestion.ts` 导出的键位常量（同 `save-shortcut.ts` / `panel-shortcuts.ts` 的做法）。
@@ -1196,6 +1196,7 @@ components:
 - **插件/第三方浮层未覆盖**：x-markdown 渲染出的表格/引用块样式由库自带，未做 token 映射。
 - **x 组件的内部面不可 token 化（已知边界）**：`Conversations` 的会话项选中/悬浮面取 antd 全局 `colorBgTextHover`（浅色 `rgba(0,0,0,0.06)`），该组件只开放 `creation*` 四个 token，无选中面 token——要把它换成精确的 `{colors.surface-muted}` 只能改全局 `colorBgTextHover`（连带 Menu 悬浮面、text 按钮悬浮面），代价大于收益（两值在白底上目测无差）。其他 x 组件（`Sender`/`Bubble`/`ThoughtChain`）同理：内部色由 x 自己派发。
 - **写作面的已知代价（`.bn-container` 改 flex）**：工具条是 `BlockNoteView` 的 children（DOM 序在 contentEditable **之后**），靠 `order:-1` 提到视觉最前 ⇒ **视觉序 ≠ DOM/焦点序**（Tab 仍先入正文）；且 `.bn-container{display:flex}` 是**无层 CSS**——将来不要给 `BlockNoteView` 的 `className` 挂 Tailwind `display` 工具类（无层胜出会静默失效）。
+- **写作页窄列页头 / 正文列最小宽度（2026-12 实测，既有外壳缺陷）**：默认窗口 1280×860 + 卷章 rail + 右栏聊天展开时，正文列约 238px、页头 actions 约 408px，7 个既有按钮被裁；1024（125% 缩放断点）正文列约 26px、11 个按钮全裁、正文每行 1–3 字。实体高亮开关在 1280 可见、1024 不可达；整页在 1024 已不可用。修复属外壳 / 页头响应式，登记 `backlog.md`。
 - **响应式未细化**：只定义 `<1024px` 的抽屉回退，触屏尺寸与最小点击区未定义。
 - **写作面纸张纹理不与文本对齐（有意）**：纹理是装饰级纸张感（间距固定、线色 1.13–1.23:1、默认关闭）。真对齐需锁死行高与段距并放弃标题类块，未做。
 - **写作面字体在缺字族的系统上会退化**：Linux 常见发行版无宋/楷/仿宋族，回落 `serif` 通用族（观感不保证）；「不下载 web 字体」优先于字体一致性。
