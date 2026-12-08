@@ -4,21 +4,10 @@
 
 ## 当前
 
-### T04 页头动作重排（AI 辅助 Popover + 折叠 + 更多）
-- **目标**：宽列动作全部直接展示；正文列窄于阈值时五枚低频动作改由「更多」承载且全部可达；三个本机开关收进「AI 辅助」Popover；页头不再有文字型控件、按钮不被裁切。
-- **改动范围**：`components/manuscript/chapter-editor.tsx`、`hooks/use-element-width.ts`（新，`ResizeObserver` 单源）、`lib/chapter-header.ts`（新，阈值 + 折叠纯函数）、`AGENTS.md`（§数值单源登记新常量）；`components/ui/panel-header.tsx` **不改**。
-- **依赖**：无
-- **验收**：
-  1. 1280（rail + 右栏展开）与 1024（会话宽 960 持久化）：页头无裁切，五枚动作均可从「更多」触发，且与按钮产生同一请求 / 同一 toast、`disabled` 同源。
-  2. 拉宽窗口后自动恢复直接展示；`ai-editor:*` 无新增 key（折叠态不持久化）。
-  3. `WRITING_HEADER_FOLD_MIN_WIDTH` 与 `DESIGN.md` 同值断言。
-- **回滚**：`git revert <sha>`；无持久化残留。
-- **参考**：`docs/ui/DESIGN.md` `writing-page`「页头动作组与『更多』」「页头按正文列宽折叠」
-
 ### T05 中栏内部保底与 rail 瞬态让位
 - **目标**：默认态正文列不小于 `WRITING_CONTENT_MIN_WIDTH`；rail 拖拽上限随中栏宽收敛；放不下时 rail 瞬态让位、宽度恢复后自动回来且不写偏好。
 - **改动范围**：`hooks/use-writing-rail.ts`、`lib/writing-rail.ts`（或同层纯函数）、`pages/Writing.tsx`、`hooks/use-element-width.ts`（与 T04 共用）、`AGENTS.md`（§数值单源登记新常量）；不改表结构。
-- **依赖**：T04（共用测量 hook）
+- **依赖**：无
 - **验收**：
   1. 1024 + 会话宽 960：打开写作页 rail 默认让位、正文列 ≥ 最小宽；拉宽视口后 rail 自动恢复。
   2. 让位期间点左钮 = 手动展开（取消自动态）；`ai-editor:writing-rail` 未被让位改写（前后 JSON 相等）。
