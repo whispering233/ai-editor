@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T03 替换与强制留档接线
-- **目标**：单次替换与全部替换各为一个事务（一次撤销回退）；章正文「全部替换」的那次保存带 `force_snapshot` 且一次性清除；`saving` 期间禁用全部替换；参考资料页不发该字段。
-- **改动范围**：`packages/client/src/lib/find-replace.ts`、`components/blocknote/find-replace.ts`、`find-bar.tsx`、`chapter-editor.tsx`、`document-editor.tsx`；不改表结构。
-- **依赖**：无
-- **验收**：
-  1. 单章 20 处全部替换 → 一次 `Ctrl+Z` 逐字回原文；单次替换各自一步。
-  2. 全部替换 + 自动保存 → 历史 +1；防抖窗口内撤销 → 不增；409 → 不增。
-  3. 参考资料页全部替换的请求体不含 `force_snapshot`（断言请求体）。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/97-find-replace.md` §4
-
 ### T04 页头动作重排（AI 辅助 Popover + 折叠 + 更多）
 - **目标**：宽列动作全部直接展示；正文列窄于阈值时五枚低频动作改由「更多」承载且全部可达；三个本机开关收进「AI 辅助」Popover；页头不再有文字型控件、按钮不被裁切。
 - **改动范围**：`components/manuscript/chapter-editor.tsx`、`hooks/use-element-width.ts`（新，`ResizeObserver` 单源）、`lib/chapter-header.ts`（新，阈值 + 折叠纯函数）、`AGENTS.md`（§数值单源登记新常量）；`components/ui/panel-header.tsx` **不改**。
