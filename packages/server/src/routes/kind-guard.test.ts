@@ -93,7 +93,7 @@ async function startWorkspace(kind: WorkspaceKind, outline: OutlineFileTree = em
   } finally {
     closeDatabase(db);
   }
-  const handle = await startServer(dir, { port: 0, openBrowser: false });
+  const handle = await startServer(dir, { port: 0 });
   handles.push(handle);
   expect(handle.project?.config.kind, "前置：服务已打开该工作区").toBe(kind);
   return handle;

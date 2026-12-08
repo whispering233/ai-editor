@@ -142,7 +142,7 @@ async function startNovelWorkspace(): Promise<ServerHandle> {
   } finally {
     closeDatabase(db);
   }
-  const handle = await startServer(dir, { port: 0, openBrowser: false });
+  const handle = await startServer(dir, { port: 0 });
   handles.push(handle);
   expect(handle.project?.config.kind, "前置：服务已打开该小说工作区").toBe("novel");
   return handle;

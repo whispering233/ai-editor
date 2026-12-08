@@ -87,7 +87,7 @@ function seedWorkspace(kind: WorkspaceKind, seed: boolean): string {
 }
 
 async function start(dir: string): Promise<ServerHandle> {
-  const handle = await startServer(dir, { port: 0, openBrowser: false });
+  const handle = await startServer(dir, { port: 0 });
   handles.push(handle);
   return handle;
 }

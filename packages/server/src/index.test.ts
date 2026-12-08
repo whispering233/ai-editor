@@ -55,7 +55,7 @@ afterEach(async () => {
 
 describe("startServer 基础路由", () => {
   it("health 探活返回 ok 包裹", async () => {
-    const handle = await startServer(makeTmpDir(), { port: 0, openBrowser: false });
+    const handle = await startServer(makeTmpDir(), { port: 0 });
     try {
       const res = await handle.app.request("http://127.0.0.1/api/v1/health", { headers: { host: "127.0.0.1" } });
       expect(res.status).toBe(200);
@@ -66,7 +66,7 @@ describe("startServer 基础路由", () => {
   });
 
   it("未知 /api 端点 → 404 JSON 包裹", async () => {
-    const handle = await startServer(makeTmpDir(), { port: 0, openBrowser: false });
+    const handle = await startServer(makeTmpDir(), { port: 0 });
     try {
       const res = await handle.app.request("http://127.0.0.1/api/v1/unknown", { headers: { host: "127.0.0.1" } });
       expect(res.status).toBe(404);
@@ -84,7 +84,7 @@ describe("startServer 基础路由", () => {
  // 绝对路径（基于 process.cwd resolve），否则 list 返回相对 rootPath → 前端
  // buildWorkspacePath 拼出相对路径 → POST /project/create 的 resolveProjectDir 400 拒绝
     const dir = makeTmpDir();
-    const handle = await startServer(relative(process.cwd(), dir), { port: 0, openBrowser: false });
+    const handle = await startServer(relative(process.cwd(), dir), { port: 0 });
     try {
       const res = await handle.app.request("http://127.0.0.1/api/v1/project/list", { headers: { host: "127.0.0.1" } });
       expect(res.status).toBe(200);
@@ -101,7 +101,6 @@ describe("SPA 静态服务（单进程架构）", () => {
   it("非 /api GET → fallback 到 index.html", async () => {
     const handle = await startServer(makeTmpDir(), {
       port: 0,
-      openBrowser: false,
       clientDist: makeClientDist(makeTmpDir()),
     });
     try {
@@ -117,7 +116,6 @@ describe("SPA 静态服务（单进程架构）", () => {
   it("/assets/* 静态文件按 MIME 返回", async () => {
     const handle = await startServer(makeTmpDir(), {
       port: 0,
-      openBrowser: false,
       clientDist: makeClientDist(makeTmpDir()),
     });
     try {
@@ -133,7 +131,6 @@ describe("SPA 静态服务（单进程架构）", () => {
   it("clientDist 缺失时优雅降级 404 提示先构建", async () => {
     const handle = await startServer(makeTmpDir(), {
       port: 0,
-      openBrowser: false,
       clientDist: join(makeTmpDir(), "不存在"),
     });
     try {
@@ -150,7 +147,7 @@ describe("SPA 静态服务（单进程架构）", () => {
 
   it("目录穿越被拦截（解析路径必须在 clientDist 内）", async () => {
     const dist = makeClientDist(makeTmpDir());
-    const handle = await startServer(makeTmpDir(), { port: 0, openBrowser: false, clientDist: dist });
+    const handle = await startServer(makeTmpDir(), { port: 0, clientDist: dist });
     try {
       const res = await handle.app.request("http://127.0.0.1/../../etc/passwd", { headers: { host: "127.0.0.1" } });
  // 不返回文件内容（回退到 index.html 或 404）
@@ -210,7 +207,7 @@ describe("AI_EDITOR_PORT 解析（parsePortEnv）", () => {
 describe("端口策略", () => {
   it("生产态端口被占自动 +1", async () => {
     const occupiedPort = await occupyPort();
-    const handle = await startServer(makeTmpDir(), { port: occupiedPort, openBrowser: false });
+    const handle = await startServer(makeTmpDir(), { port: occupiedPort });
     try {
       expect(handle.port).toBe(occupiedPort + 1);
  // 实际可访问
@@ -224,14 +221,14 @@ describe("端口策略", () => {
   it("dev 态端口被占直接报错（不自动 +1）", async () => {
     const occupiedPort = await occupyPort();
     await expect(
-      startServer(makeTmpDir(), { port: occupiedPort, openBrowser: false, dev: true }),
+      startServer(makeTmpDir(), { port: occupiedPort, dev: true }),
     ).rejects.toThrow(/已被占用/);
   });
 
   it("maxAttempts = 1（非 dev）也严格单端口：被占直接报错", async () => {
     const occupiedPort = await occupyPort();
     await expect(
-      startServer(makeTmpDir(), { port: occupiedPort, maxAttempts: 1, openBrowser: false }),
+      startServer(makeTmpDir(), { port: occupiedPort, maxAttempts: 1 }),
     ).rejects.toThrow(/已被占用/);
   });
 
@@ -239,7 +236,7 @@ describe("端口策略", () => {
     const base = PORT_RANGES.web.base;
     await occupyPort(base);
     await occupyPort(base + 1);
-    const handle = await startServer(makeTmpDir(), { openBrowser: false });
+    const handle = await startServer(makeTmpDir());
     try {
       expect(handle.port).toBe(base + 2);
     } finally {
@@ -293,7 +290,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
     const book = seedBook(root, "上次那本");
     writeLastProject(root, book);
 
-    const handle = await startServer(root, { port: 0, openBrowser: false });
+    const handle = await startServer(root, { port: 0 });
     try {
       expect(handle.project?.root).toBe(book);
       const res = await handle.app.request("http://127.0.0.1/api/v1/project/config", {
@@ -309,7 +306,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
     const root = makeTmpDir();
     writeLastProject(root, join(root, "books", "已删除"));
 
-    const handle = await startServer(root, { port: 0, openBrowser: false });
+    const handle = await startServer(root, { port: 0 });
     try {
       expect(handle.project).toBeNull();
       const res = await handle.app.request("http://127.0.0.1/api/v1/project/config", {
@@ -328,7 +325,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
     writeFileSync(join(dir, "project.json"), "{ 坏 json", "utf8");
     writeLastProject(root, dir);
 
-    const handle = await startServer(root, { port: 0, openBrowser: false });
+    const handle = await startServer(root, { port: 0 });
     try {
       expect(handle.project).toBeNull();
     } finally {
@@ -354,7 +351,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
       "utf8",
     );
 
-    const handle = await startServer(root, { port: 0, openBrowser: false });
+    const handle = await startServer(root, { port: 0 });
     try {
       expect(handle.project?.root).toBe(root);
     } finally {
