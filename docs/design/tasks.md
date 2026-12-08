@@ -4,21 +4,10 @@
 
 ## 当前
 
-### T02 查找条与只读查找
-- **目标**：章正文与参考资料正文的工具条可展开查找条；`Ctrl/Cmd+F` 只在编辑器焦点内接管；命中计数、上下跳、`Esc` 关闭并还焦点可用；本卡不写入正文。
-- **改动范围**：`packages/client/src/lib/find-replace.ts`（新）、`packages/client/src/components/blocknote/find-replace.ts`（新）、`find-bar.tsx`（新）、`document-editor.tsx`、`editor-toolbar.tsx`、`AGENTS.md`（§数值单源登记 `FIND_*` 与 `isEditorTarget`）；不改数据库。
-- **依赖**：无
-- **验收**：
-  1. 纯函数单测：大小写两态、空查询、单块内不跨块、`FIND_MAX_MATCHES` 截断、连续调用无残留状态。
-  2. `isEditorTarget` 只认 `.bn-container`（写作 rail 搜索框 / 页头输入不接管）；条已开时再按 `Mod+F` = 聚焦全选。
-  3. `pnpm --filter @whispering233/ai-editor-client test` 全绿；1280 / 360 两档浏览器核对：条不裁切、不与库 tooltip 互裁、`Esc` 关条不退专注（无灰字时仍退专注）。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/design/97-find-replace.md` §2–§3、`docs/ui/DESIGN.md` `writing-toolbar`
-
 ### T03 替换与强制留档接线
 - **目标**：单次替换与全部替换各为一个事务（一次撤销回退）；章正文「全部替换」的那次保存带 `force_snapshot` 且一次性清除；`saving` 期间禁用全部替换；参考资料页不发该字段。
 - **改动范围**：`packages/client/src/lib/find-replace.ts`、`components/blocknote/find-replace.ts`、`find-bar.tsx`、`chapter-editor.tsx`、`document-editor.tsx`；不改表结构。
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. 单章 20 处全部替换 → 一次 `Ctrl+Z` 逐字回原文；单次替换各自一步。
   2. 全部替换 + 自动保存 → 历史 +1；防抖窗口内撤销 → 不增；409 → 不增。
