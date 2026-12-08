@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T01 `PUT /manuscript` 支持 `force_snapshot`
-- **目标**：请求带 `force_snapshot: true` 时，该次保存为**被覆盖的正文**强制压一份章快照；省略或默认行为不变；内容未变 / 409 时不产生快照。
-- **改动范围**：`packages/shared/src/types/api.ts`（`manuscriptSaveReqSchema` 加可选布尔）、`packages/server/src/routes/manuscript.ts`（PUT 透传 `forceSnapshot`）、`packages/server/src/routes/manuscript.test.ts`；不改表结构。
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-server test` 全绿；新增用例：两次不同内容保存的间隔小于 `CHAPTER_SNAPSHOT_MIN_INTERVAL_MS`，第二次带 `force_snapshot` → 快照 +1；不带 → 0 增量。
-  2. 内容未变、`base_updated_at` 不一致（409）→ 快照份数不变。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/api/110-api-manuscript.md` §PUT、`docs/design/97-find-replace.md` §4
-
 ### T02 查找条与只读查找
 - **目标**：章正文与参考资料正文的工具条可展开查找条；`Ctrl/Cmd+F` 只在编辑器焦点内接管；命中计数、上下跳、`Esc` 关闭并还焦点可用；本卡不写入正文。
 - **改动范围**：`packages/client/src/lib/find-replace.ts`（新）、`packages/client/src/components/blocknote/find-replace.ts`（新）、`find-bar.tsx`（新）、`document-editor.tsx`、`editor-toolbar.tsx`、`AGENTS.md`（§数值单源登记 `FIND_*` 与 `isEditorTarget`）；不改数据库。
@@ -28,7 +18,7 @@
 ### T03 替换与强制留档接线
 - **目标**：单次替换与全部替换各为一个事务（一次撤销回退）；章正文「全部替换」的那次保存带 `force_snapshot` 且一次性清除；`saving` 期间禁用全部替换；参考资料页不发该字段。
 - **改动范围**：`packages/client/src/lib/find-replace.ts`、`components/blocknote/find-replace.ts`、`find-bar.tsx`、`chapter-editor.tsx`、`document-editor.tsx`；不改表结构。
-- **依赖**：T01、T02
+- **依赖**：T02
 - **验收**：
   1. 单章 20 处全部替换 → 一次 `Ctrl+Z` 逐字回原文；单次替换各自一步。
   2. 全部替换 + 自动保存 → 历史 +1；防抖窗口内撤销 → 不增；409 → 不增。
