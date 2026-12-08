@@ -17,7 +17,11 @@ import { MENTION_DEFAULT_CHAPTER_LIMIT, MENTION_MAX_CHAPTER_LIMIT } from "../con
 import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
 import { ANNOTATION_KINDS, ANNOTATION_STATUSES } from "../constants/annotation.js";
 import { SEARCH_LIMIT_DEFAULT, SEARCH_LIMIT_MAX, SEARCH_QUERY_MAX_CHARS } from "../constants/search.js";
-import { MAX_PROJECT_PREMISE_CHARS } from "../constants/project.js";
+import {
+  MAX_PROJECT_LOGLINE_CHARS,
+  MAX_PROJECT_PREMISE_CHARS,
+  MAX_PROJECT_STORY_CONCEPT_CHARS,
+} from "../constants/project.js";
 import { BACKUP_FREQUENCIES } from "../constants/backup.js";
 import { WORKSPACE_KINDS } from "../constants/workspace.js";
 import {
@@ -254,6 +258,8 @@ export const projectConfigSchema: z.ZodType<ProjectConfig> = z.object({
   deductionNodes: z.array(z.string()), // 推演边界标记（章节点 id 数组；顺序 = 可见章先序；缺字段 = [] 由读侧兜底）
   backupFrequencyMinutes: z.number().int().nullable(), // 自动备份频率；null = 关闭；缺省 10 由读侧兜底
   premise: z.string(), // 项目级故事前提（缺键 / 非字符串 → 空串，由读侧兜底）
+  storyConcept: z.string(), // 故事构思（缺键 / 坏值 → 空串，由读侧兜底；不进系统提示）
+  logline: z.string(), // 一句话主线（缺键 / 坏值 → 空串，由读侧兜底；进系统提示，排在前提之前）
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -391,6 +397,16 @@ export const projectConfigUpdateReqSchema = z
  * 省略 = 不动。仅小说工作区可写（练习工作区 → 400 KIND_MISMATCH）
  */
     premise: z.string().max(MAX_PROJECT_PREMISE_CHARS).optional(),
+ /**
+ * 故事构思（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_STORY_CONCEPT_CHARS`，越界 400；
+ * 省略 = 不动。**不进系统提示** ⇒ 永不触发「在途对话 409」与运行时释放；仅小说工作区可写
+ */
+    storyConcept: z.string().max(MAX_PROJECT_STORY_CONCEPT_CHARS).optional(),
+ /**
+ * 一句话主线（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_LOGLINE_CHARS`，越界 400；
+ * 省略 = 不动。与 `premise` 同权：**值与已存不同**且在途 → 409，值变化后释放运行时；仅小说工作区可写
+ */
+    logline: z.string().max(MAX_PROJECT_LOGLINE_CHARS).optional(),
   })
   .strict();
 

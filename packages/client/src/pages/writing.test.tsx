@@ -73,6 +73,8 @@ const CONFIG: ProjectConfig = {
   deductionNodes: [],
   backupFrequencyMinutes: null,
   premise: "",
+  storyConcept: "",
+  logline: "",
   createdAt: "t",
   updatedAt: "t",
 };

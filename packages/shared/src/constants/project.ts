@@ -24,3 +24,19 @@ export const ABOUT_RELEASE_NOTE_LIMIT = 5;
  * 读侧不夹逼（旧文件原样读）。
  */
 export const MAX_PROJECT_PREMISE_CHARS = 1000;
+
+/**
+ * 一句话主线的字数上限（`project.json` 的 `logline`，见 `docs/design/10-data-model.md` §17）。
+ *
+ * 比故事前提收得更窄：它同样**每轮都在系统提示里**，但这一格要求的是一句话——写成一段就说明
+ * 内容该进 `premise`。写入侧校验（越界 400），读侧不夹逼（旧文件原样读）。
+ */
+export const MAX_PROJECT_LOGLINE_CHARS = 80;
+
+/**
+ * 故事构思的字数上限（`project.json` 的 `story_concept`，见 `docs/design/10-data-model.md` §17）。
+ *
+ * 给到与提示无关的宽档：它**不进系统提示**（每轮付一遍长文的成本不可接受），只给作者留足写作空间。
+ * 写入侧校验（越界 400），读侧不夹逼（旧文件原样读）。
+ */
+export const MAX_PROJECT_STORY_CONCEPT_CHARS = 5000;

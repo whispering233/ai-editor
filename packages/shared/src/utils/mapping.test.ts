@@ -230,21 +230,43 @@ describe("项目映射", () => {
     expect(mapProjectFileToConfig({ ...file, backup_frequency_minutes: 30 }).backupFrequencyMinutes).toBe(30);
   });
 
-  it("往返一致：显式字段的文件往返不丢（含 null 关闭 / 枚举值 / 推演边界）", () => {
-    const withFreq = { ...file, backup_frequency_minutes: null, deduction_nodes: [], premise: "" };
+  it("往返一致：显式字段的文件往返不丢（含 null 关闭 / 枚举值 / 推演边界 / 故事三字段）", () => {
+    const defaulted = { premise: "", story_concept: "", logline: "" };
+    const withFreq = { ...file, ...defaulted, backup_frequency_minutes: null, deduction_nodes: [] };
     expect(mapConfigToProjectFile(mapProjectFileToConfig(withFreq))).toEqual(withFreq);
-    const withEnum = { ...file, backup_frequency_minutes: 30, deduction_nodes: [], premise: "" };
+    const withEnum = { ...file, ...defaulted, backup_frequency_minutes: 30, deduction_nodes: [] };
     expect(mapConfigToProjectFile(mapProjectFileToConfig(withEnum))).toEqual(withEnum);
-    const withMarks = { ...file, backup_frequency_minutes: null, deduction_nodes: ["ch-3", "ch-7"], premise: "" };
+    const withMarks = { ...file, ...defaulted, backup_frequency_minutes: null, deduction_nodes: ["ch-3", "ch-7"] };
     expect(mapConfigToProjectFile(mapProjectFileToConfig(withMarks))).toEqual(withMarks);
+    const withStory = {
+      ...file,
+      premise: "一个铸剑师的故事",
+      story_concept: "长文构思",
+      logline: "铸剑师找回了师门",
+      backup_frequency_minutes: null,
+      deduction_nodes: [],
+    };
+    expect(mapConfigToProjectFile(mapProjectFileToConfig(withStory))).toEqual(withStory);
   });
 
-  it("旧文件（缺字段）往返：mapConfigToProjectFile 全量映射写出缺省值（备份频率 10 / 推演边界空数组；写侧规范化，非 patch 路径）", () => {
+  it("故事三字段读侧兜底：缺键 / 非字符串 → 空串（读侧不夹逼、不落盘）", () => {
+    const config = mapProjectFileToConfig(file);
+    expect(config.premise).toBe("");
+    expect(config.storyConcept).toBe(""); // 旧文件缺键
+    expect(config.logline).toBe("");
+    const broken = { ...file, premise: 42, story_concept: null, logline: [] } as unknown as ProjectFileConfig;
+    expect(mapProjectFileToConfig(broken)).toMatchObject({ premise: "", storyConcept: "", logline: "" });
+  });
+
+  it("旧文件（缺字段）往返：mapConfigToProjectFile 全量映射写出缺省值（备份频率 10 / 推演边界空数组 / 故事三字段空串；写侧规范化，非 patch 路径）", () => {
     expect(mapConfigToProjectFile(mapProjectFileToConfig(file))).toEqual({
       ...file,
       backup_frequency_minutes: 10,
       deduction_nodes: [],
-      premise: "", // 旧文件缺 premise → 读侧兜底空串，写侧恒写（全量映射）
+      // 旧文件缺三个故事键 → 读侧兜底空串，写侧恒写（全量映射）
+      premise: "",
+      story_concept: "",
+      logline: "",
     });
   });
 });

@@ -437,6 +437,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
         projectId: project.config.id,
         db: project.db,
         kind: resolveWorkspaceKind(project.config.kind),
+        logline: project.config.logline ?? "",
         premise: project.config.premise ?? "",
       };
 
@@ -697,6 +698,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
       projectId: project.config.id,
       db: project.db,
       kind: resolveWorkspaceKind(project.config.kind),
+      logline: project.config.logline ?? "",
       premise: project.config.premise ?? "",
     };
     const sessions = await listProjectSessions(target.root);

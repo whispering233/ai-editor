@@ -3,6 +3,11 @@ import { describe, expect, it } from "vitest";
 import { CHARACTER_PRIORITIES } from "../constants/entity.js";
 import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
 import {
+  MAX_PROJECT_LOGLINE_CHARS,
+  MAX_PROJECT_PREMISE_CHARS,
+  MAX_PROJECT_STORY_CONCEPT_CHARS,
+} from "../constants/project.js";
+import {
   ENTITY_DATA_SCHEMAS,
   ERROR_CODES,
   OUTLINE_NODE_DATA_SCHEMAS,
@@ -127,6 +132,8 @@ describe("project 端点", () => {
       deductionNodes: [],
       backupFrequencyMinutes: 10,
       premise: "",
+      storyConcept: "",
+      logline: "",
       createdAt: "2026-08-01T10:00:00Z",
       updatedAt: "2026-08-01T10:00:00Z",
     });
@@ -269,6 +276,33 @@ describe("project 端点", () => {
     expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: 5.5 }).success).toBe(false);
     expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: "10" }).success).toBe(false);
     expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: true }).success).toBe(false);
+  });
+
+  it("projectConfigUpdateReqSchema：故事三字段各自 optional + 各自上限（越界拒绝；省略 = 不动）", () => {
+    // 省略 = 不动
+    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).storyConcept).toBeUndefined();
+    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).logline).toBeUndefined();
+    // 上限边界：恰好上限通过、上限 +1 拒绝（三个字段上限不同，不得共用一把尺子）
+    expect(
+      projectConfigUpdateReqSchema.safeParse({ storyConcept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS) }).success,
+    ).toBe(true);
+    expect(
+      projectConfigUpdateReqSchema.safeParse({ storyConcept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS + 1) })
+        .success,
+    ).toBe(false);
+    expect(projectConfigUpdateReqSchema.safeParse({ logline: "甲".repeat(MAX_PROJECT_LOGLINE_CHARS) }).success).toBe(
+      true,
+    );
+    expect(
+      projectConfigUpdateReqSchema.safeParse({ logline: "甲".repeat(MAX_PROJECT_LOGLINE_CHARS + 1) }).success,
+    ).toBe(false);
+    // logline 比 premise 窄：premise 上限内的文本在 logline 上仍可能越界
+    expect(MAX_PROJECT_LOGLINE_CHARS).toBeLessThan(MAX_PROJECT_PREMISE_CHARS);
+    // 空串 = 清空（合法）
+    expect(projectConfigUpdateReqSchema.parse({ storyConcept: "", logline: "" })).toEqual({
+      storyConcept: "",
+      logline: "",
+    });
   });
 
   it("projectBackupReqSchema：仅形状校验（oracle P2-1——名称规则权威判定在 sanitizeBackupName，schema 不重复判长）", () => {
@@ -1136,6 +1170,8 @@ function validConfig() {
     deductionNodes: [], // （推演边界字段）
     backupFrequencyMinutes: 10,
     premise: "",
+    storyConcept: "",
+    logline: "",
     createdAt: "2026-08-01T10:00:00Z",
     updatedAt: "2026-08-01T10:00:00Z",
   };
