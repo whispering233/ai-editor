@@ -16,7 +16,6 @@ import { usePanels } from "../hooks/use-panels";
 import { useCloudStore } from "../stores/cloud";
 import { useProjectStore } from "../stores/project";
 import { useChatStore } from "../stores/chat";
-import { useSaveArchive } from "../hooks/use-save-archive";
 import { useZoomNotice } from "../hooks/use-zoom-notice";
 import { useAboutRequest } from "../hooks/use-about-request";
 import { RELEASE_NOTES } from "../lib/release-notes";
@@ -81,10 +80,6 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
     openChat();
     requestFocusInput();
   }, [chatOpenRequest, openChat, requestFocusInput]);
-
-  // 全站 Ctrl/Cmd + S 的存档阶段（契约 DESIGN.md §设置页「快捷键」区）：
-  // 挂在外壳层 = 任意页面（含专注模式、左栏收起）按快捷键都能生成存档；无项目时只保存不存档
-  useSaveArchive();
 
   // 桌面关窗前落盘（卡 C1，`50-desktop.md` §1.1）：主进程拦 close → 跑一次栈顶保存动作 → 回执 ok。
   // 挂外壳层 = 任意页面（含左栏/右栏收起、专注模式）关窗都能落盘；浏览器形态没有这条通道
