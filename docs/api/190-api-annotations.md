@@ -19,6 +19,7 @@ chapter_id: string;              // 必填（ch-*）；缺失 → 400 VALIDATION
     body: string;
     author: "ai";
     status: "open" | "resolved" | "dismissed";
+    kind: "structure" | "character" | "dialogue" | "prose" | "general";
     createdAt: string;           // ISO 8601
     updatedAt: string;
   }[];
@@ -27,6 +28,8 @@ chapter_id: string;              // 必填（ch-*）；缺失 → 400 VALIDATION
 ```
 
 **语义**：
+
+- **类型（`kind`）**：`structure` / `character` / `dialogue` / `prose` / `general`。前四类由 AI 在提交时选（`docs/api/tool-calling.md`）；`general` = 旧数据 / 兜底。**筛选是客户端本地行为**，不新增 query 参数。
 
 - 排序 = `open` 优先（`created_at` 升序）→ `resolved` / `dismissed`（`updated_at` 降序）→ 同组内 `id` 升序（**码元比较**，不用 `localeCompare`）。**orphan 不在这里判定**（位置是客户端的派生结果，服务端不知道锚点是否仍然存在）。
 - **只返回可见章的批注**：章软删 ⇒ 该章整批不可见（不报 404，返回空列表 `items: []`）；章不存在 / 不是 `chapter` ⇒ 404 `OUTLINE_NODE_NOT_FOUND` / 400 `VALIDATION_ERROR`（两者都按「查询目标是否合法」处理，不返回空列表——空列表会让客户端把「章 id 打错」误当成「这章没有批注」）。

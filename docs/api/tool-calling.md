@@ -338,8 +338,9 @@ submit_deduction_round(candidates)
 ```typescript
 submit_annotations(items)
   → ToolAckResult { ack, details }
-  入参只有 items：{ quote, body }[]，条数 ≤ shared ANNOTATION_MAX_PER_SUBMISSION
-  quote = AI 确实读到的**原句**（模型看不到块 id，筹点只能靠原文）；body = 一句话意见
+  入参只有 items：{ quote, body, kind }[]，条数 ≤ shared ANNOTATION_MAX_PER_SUBMISSION
+  kind = structure / character / dialogue / prose（4 选 1，必填；general 只给旧数据，工具枚举不含）
+  quote = AI 确实读到的**原句**（模型看不到块 id，锚点只能靠原文）；body = 一句话意见
   逐条校验（整批任一失败即抛错，不写半批）：
     - quote 必须 **是该章 `content_text` 的子串**（挡住“编造一句没写过的话来锚定”）
     - quote 还必须**落在同一个块内**（不含空行）——客户端高亮按块渲染，跨段引文必落 orphan
