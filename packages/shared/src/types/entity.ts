@@ -4,6 +4,8 @@
 
 // ============ 实体 ============
 
+import type { DictionaryEntityType } from "../constants/entity.js";
+
 /** 实体类型（entities 表 type 列；event 为时间轴事件；timepoint 为 G2 时间标签点，name=时间标签文本；reference 为参考资料） */
 export type EntityType = "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "reference";
 
@@ -40,6 +42,13 @@ export interface EntitySummary {
   sortOrder?: number;
   createdAt: string;
   updatedAt: string;
+}
+
+/** 全量名录条目（GET /api/v1/entity/directory）：与 EntitySummary 同形，type 收窄为三类 + alias */
+export interface EntityDirectoryItem extends EntitySummary {
+  type: DictionaryEntityType;
+  /** data.alias（人物常用；单值，trim 后非空才出现） */
+  alias?: string;
 }
 
 /** entities 表行（存储形态 snake_case） */

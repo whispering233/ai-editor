@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 全量实体名录端点
-- **目标**：`GET /api/v1/entity/directory` 返回未软删三类全量条目（无 200 上限），含 alias 与摘要（地点摘要补 `description`）；`/directory` 先于 `/:type` 注册。
-- **改动范围**：`packages/db/src/queries/entity.ts` + 测试；`packages/shared/src/types/api.ts` / `types/entity.ts`（`EntityDirectoryItem` 与 schema 组合）；`packages/server/src/routes/entity.ts` + `entity.test.ts`；`packages/client/src/lib/api.ts`（`getEntityDirectory` + 类型）；`docs/api/30-api-entity.md` / `00-api-index.md` 仅在契约有偏差时同步。不改 UI。
-- **依赖**：T01（shared `DICTIONARY_ENTITY_TYPES` / barrel）。
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-db test` 与 `pnpm --filter @whispering233/ai-editor-server exec vitest run src/routes/entity.test.ts` 全绿；新增用例：> `MAX_ENTITY_LIST_LIMIT` 仍返回全量、软删不出现、alias、地点 `summary.description`、`/entity/location` 仍返回列表形状（路由正反）。
-  2. `pnpm -r build && pnpm typecheck` 绿；`getEntityDirectory` 返回类型与 shared schema 同形，`okParsed` 不因缺字段 500。
-  3. 变异探针：把 `/directory` 路由移到 `/:type` 之后（或删掉）→ 路由测试红；恢复后绿。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/api/30-api-entity.md`「GET /api/v1/entity/directory」、`docs/design/96-entity-highlight.md` §2。
-
 ### T03 实体高亮装饰层与开关
 - **目标**：写作页正文三类实体名显示点状下划线（不落文档、不计字数）；页头第三个「实体」开关可关（关闭不拉名录、不画装饰）；名录 hook 挂 `Writing.tsx` 页面层（挂载首拉 + 数据变更刷新）。
 - **改动范围**：`packages/client/src/components/blocknote/entity-marks.ts`（新）、`document-editor.tsx`、`packages/client/src/hooks/use-entity-directory.ts`（新）、`packages/client/src/hooks/use-entity-highlight-prefs.ts`（新）、`packages/client/src/lib/entity-highlight.ts`（词 → 实体映射纯函数，新）、`pages/Writing.tsx`、`components/manuscript/chapter-editor.tsx`、`components/blocknote/blocknote.css`、相关测试。不改 shared / server / db。

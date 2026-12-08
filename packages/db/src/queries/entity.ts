@@ -6,7 +6,7 @@
 //
 // 摘要字段提取：**行内解析**（SELECT 整行 → JSON.parse → JS 提取）——
 // character → role/description/motivation/personality/ability_panel（2026-09：面板顶层分组名截断）、
-// setting → tags/description（M2）、location → type、hook → status/payoff_timing、
+// setting → tags/description（M2）、location → type/description、hook → status/payoff_timing、
 // event → description/tags；
 // 取舍：json_extract 免全量 parse 但需按类型动态列，SQL 复杂化；MVP 数据量小，行内解析
 // 与 better-sqlite3 字符串列一致（chat.ts 同款风格），数据量大后再优化。
@@ -28,7 +28,7 @@
 // parseDataColumn 防御解析不动（坏行返回 {}，.2 验证）
 // 事务沿用 withTransaction（native db.transaction），连接级共享已验证（15.2 验证记录①）。
 
-import type { EntityRow, EntitySummary, EntityType, HookStatus, OutlineFileTree, RelationRow } from "@whispering233/ai-editor-shared";
+import type { DictionaryEntityType, EntityDirectoryItem, EntityRow, EntitySummary, EntityType, HookStatus, OutlineFileTree, RelationRow } from "@whispering233/ai-editor-shared";
 import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, generateEntityId, normalizeSourceUrl, panelTopLevelNames } from "@whispering233/ai-editor-shared";
 import { and, asc, count, desc, eq, inArray, isNull, like, or, sql, type SQLWrapper } from "drizzle-orm";
 import { nowIso } from "../storage/atomic.js";
@@ -126,6 +126,9 @@ function toSummary(row: EntityRow, contentText?: string): EntitySummary {
       break;
     case "location":
       if (data.type !== undefined) summary.type = data.type;
+      if (typeof data.description === "string" && data.description !== "") {
+        summary.description = data.description.slice(0, 100);
+      }
       break;
     case "hook":
       if (data.status !== undefined) summary.status = data.status;
@@ -225,6 +228,22 @@ export function listEntityRows(db: Db, types: readonly EntityType[]): EntityRow[
     .orderBy(asc(entities.id))
     .all() as unknown as Array<Record<string, unknown>>;
   return rows.map(rowToEntityRow);
+}
+
+/**
+ * 全量实体名录（写作页内联实体高亮）：三类未软删实体的摘要 + alias，不分页、无 200 上限。
+ * 复用 `listEntityRows`（全量行，id 码元升序）与 `toSummary`（摘要单源）；坏 data 由行映射兜底为空对象。
+ */
+export function listEntityDirectory(db: Db, types: readonly DictionaryEntityType[]): EntityDirectoryItem[] {
+  return listEntityRows(db, types).map((row) => {
+    const alias = row.data.alias;
+    return {
+      ...toSummary(row),
+      // SAFETY: types 已限定 DICTIONARY_ENTITY_TYPES 三类；SQL IN 过滤保证 row.type 落在其中
+      type: row.type as DictionaryEntityType,
+      ...(typeof alias === "string" && alias.trim() !== "" ? { alias: alias.trim() } : {}),
+    };
+  });
 }
 
 /**

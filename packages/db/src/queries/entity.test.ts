@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { DICTIONARY_ENTITY_TYPES, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { writeOutlineFile } from "../storage/outline.js";
 import { upsertDocument } from "./document.js";
@@ -21,6 +21,7 @@ import {
   getEntitySummaryStats,
   listEntities,
   listEntityNames,
+  listEntityDirectory,
   listEntityRows,
   listHooksWrittenUnresolved,
   listTimepoints,
@@ -1457,5 +1458,30 @@ describe("listEntityRows（分析工具全量扫描来源）", () => {
     expect(rows.map((row) => row.id)).toEqual([a.id]);
     expect(rows[0]?.data.role).toBe("主角");
     expect(listEntityRows(db, [])).toEqual([]);
+  });
+});
+
+describe("listEntityDirectory（写作页内联实体高亮名录）", () => {
+  it("三类全量、alias trim、地点 description、软删与其他类型过滤", () => {
+    const char = createEntity(db, { type: "character", name: "温河清", data: { alias: " 阿河 ", description: "主角" } });
+    const setting = createEntity(db, { type: "setting", name: "符纹", data: { description: "纹路" } });
+    const loc = createEntity(db, { type: "location", name: "无相塔", data: { type: "塔", description: "塔内无风" } });
+    const gone = createEntity(db, { type: "character", name: "删掉的人" });
+    softDeleteEntity(db, gone.id, T0);
+    createEntity(db, { type: "hook", name: "不出现" });
+
+    const items = listEntityDirectory(db, DICTIONARY_ENTITY_TYPES);
+    expect(items.map((item) => item.id)).toEqual([char.id, setting.id, loc.id].sort());
+    expect(items.find((item) => item.id === char.id)?.alias).toBe("阿河");
+    expect(items.find((item) => item.id === char.id)?.summary.description).toBe("主角");
+    expect(items.find((item) => item.id === setting.id)?.summary).toEqual({ description: "纹路" });
+    expect(items.find((item) => item.id === loc.id)?.summary).toEqual({ type: "塔", description: "塔内无风" });
+    expect(items.some((item) => item.name === "删掉的人")).toBe(false);
+    expect(items.some((item) => item.name === "不出现")).toBe(false);
+  });
+
+  it("超过 MAX_ENTITY_LIST_LIMIT 也不截断", () => {
+    for (let i = 0; i < 201; i += 1) createEntity(db, { type: "character", name: `角色${i}` });
+    expect(listEntityDirectory(db, DICTIONARY_ENTITY_TYPES)).toHaveLength(201);
   });
 });

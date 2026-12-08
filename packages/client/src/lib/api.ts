@@ -34,6 +34,7 @@ import type {
   DeltaChange,
   DeltaRecord,
   DiagnosticsHealthRes,
+  EntityDirectoryItem,
   EntitySummary,
   ErrorCode,
   NovelTxtLayout,
@@ -651,6 +652,15 @@ export function listEntities(
 ): Promise<EntityListRes> {
  // ListEntitiesQuery（interface）无索引签名，赋给 ApiQuery（Record）需断言——字段均为 ApiQuery 值子集
   return apiFetch<EntityListRes>(`/entity/${type}`, { query: query as ApiQuery });
+}
+
+/** GET /api/v1/entity/directory（全量名录：写作页内联实体高亮；无分页） */
+export interface EntityDirectoryRes {
+  items: EntityDirectoryItem[];
+}
+
+export function getEntityDirectory(): Promise<EntityDirectoryRes> {
+  return apiFetch<EntityDirectoryRes>("/entity/directory");
 }
 
 /** GET /api/v1/entity/:type/:id 响应（详情：完整 data + 紧邻 1 跳关系 + Delta 计数；404 ENTITY_NOT_FOUND） */

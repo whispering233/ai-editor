@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
-import { createRelation, upsertDocument } from "@whispering233/ai-editor-db";
+import { createEntity, createRelation, softDeleteEntity, upsertDocument } from "@whispering233/ai-editor-db";
 import { errorHandler } from "../middleware/error.js";
 import {
   closeProject,
@@ -1499,5 +1499,47 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
     const badAlive = await getMentions(app, alive.id, "?limit=201");
     expect(badAlive.status).toBe(400);
     expect(((await badAlive.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+  });
+});
+
+describe("GET /api/v1/entity/directory（全量名录）", () => {
+  it("三类全量 + alias + 地点 description；软删与其他类型不出现", async () => {
+    openProject();
+    const app = buildApp();
+    const db = getCurrentProject()!.db;
+    const char = createEntity(db, { type: "character", name: "温河清", data: { alias: " 阿河 ", description: "主角" } });
+    const setting = createEntity(db, { type: "setting", name: "符纹", data: { description: "纹路" } });
+    const loc = createEntity(db, { type: "location", name: "无相塔", data: { type: "塔", description: "塔内无风" } });
+    const gone = createEntity(db, { type: "character", name: "删掉的人" });
+    softDeleteEntity(db, gone.id, "2026-12-08T00:00:00Z");
+    createEntity(db, { type: "hook", name: "不出现" });
+
+    const res = await app.request("/api/v1/entity/directory", { headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      data: { items: Array<{ id: string; name: string; type: string; alias?: string; summary: Record<string, unknown> }> };
+    };
+    expect(body.data.items.map((item) => item.id)).toEqual([char.id, setting.id, loc.id].sort());
+    expect(body.data.items.find((item) => item.id === char.id)?.alias).toBe("阿河");
+    expect(body.data.items.find((item) => item.id === loc.id)?.summary).toEqual({ type: "塔", description: "塔内无风" });
+    expect(body.data.items.some((item) => item.name === "删掉的人")).toBe(false);
+    expect(body.data.items.some((item) => item.name === "不出现")).toBe(false);
+  });
+
+  it("超过 MAX_ENTITY_LIST_LIMIT 仍全量；/entity/location 仍走列表", async () => {
+    openProject();
+    const app = buildApp();
+    const db = getCurrentProject()!.db;
+    for (let i = 0; i < 201; i += 1) createEntity(db, { type: "character", name: `角色${i}` });
+
+    const res = await app.request("/api/v1/entity/directory", { headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: { items: unknown[] } };
+    expect(body.data.items).toHaveLength(201);
+
+    const listRes = await app.request("/api/v1/entity/location", { headers: HOST_HEADERS });
+    expect(listRes.status).toBe(200);
+    const listBody = (await listRes.json()) as { data: Record<string, unknown> };
+    expect(listBody.data).toHaveProperty("offset");
   });
 });

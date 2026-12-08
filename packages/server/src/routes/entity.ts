@@ -19,6 +19,7 @@ import {
   getEntity,
   listDocumentTexts,
   listEntities,
+  listEntityDirectory,
   listEntityNames,
   listRelations,
   moveEvent,
@@ -35,12 +36,13 @@ import {
 } from "@whispering233/ai-editor-db";
 import {
   blocksToPlainMd,
+  DICTIONARY_ENTITY_TYPES,
   MENTION_SNIPPET_CONTEXT_CHARS,
   MENTION_SNIPPETS_PER_CHAPTER,
   numberVisibleOutline,
   type EntityType,
 } from "@whispering233/ai-editor-shared";
-import { characterMentionsQuerySchema, characterMentionsResSchema, ENTITY_DATA_SCHEMAS, entityCreateReqSchema, entityListQuerySchema, entityMoveReqSchema, entityTypeSchema, entityUpdateReqSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
+import { characterMentionsQuerySchema, characterMentionsResSchema, entityCreateReqSchema, entityDirectoryResSchema, ENTITY_DATA_SCHEMAS, entityListQuerySchema, entityMoveReqSchema, entityTypeSchema, entityUpdateReqSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { okParsed, HttpError, ok } from "../middleware/error.js";
@@ -113,6 +115,18 @@ function stripLegacyReferenceContent(
   if (existing === null || !("content" in existing.data)) return data;
   return { ...(data ?? {}), content: undefined };
 }
+
+// GET /api/v1/entity/directory —— 全量三类名录（写作页内联实体高亮；只读、无分页）
+// 必须注册在 `/:type` 之前：Hono 按注册序匹配，否则 "directory" 会被当成非法实体类型。
+entityRoutes.get("/directory", (c) => {
+  const project = requireCurrentProject();
+  return okParsed(
+    c,
+    entityDirectoryResSchema,
+    { items: listEntityDirectory(project.db, DICTIONARY_ENTITY_TYPES) },
+    "entity directory",
+  );
+});
 
 // GET /api/v1/entity/:type —— 列表（q/offset/limit/sort/order；响应 camelCase）
 entityRoutes.get("/:type", (c) => {

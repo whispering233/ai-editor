@@ -6,7 +6,7 @@
 // zod 版本：^4（注意 v4 API：z.record 必须两参、z.enum 接受 readonly 数组）
 
 import { z } from "zod";
-import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "../constants/entity.js";
+import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, DICTIONARY_ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "../constants/entity.js";
 import { normalizeRelationType, relationTypeSyntaxError } from "../utils/relation-type.js";
 import { NOVEL_TXT_LAYOUTS } from "../utils/novel-export.js";
 import { HOOK_STATUSES, PAYOFF_TIMING } from "../constants/hook.js";
@@ -29,6 +29,7 @@ import {
   MAX_PRACTICE_TOPIC_CHARS,
 } from "../constants/practice.js";
 import type { ComputeStateResult, DeltaRecord, EntitySummary, ProjectAgents, ProjectConfig, RelationRecord } from "./index.js";
+import type { EntityDirectoryItem } from "./entity.js";
 import type { CloudBackupEntry, CloudImportBookResult, CloudRemoteBooksResult } from "./cloud.js";
 import { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
 import { deductionContextSchema } from "./deduction.js";
@@ -547,8 +548,8 @@ export const relationRecordSchema: z.ZodType<RelationRecord> = z.object({
   createdAt: z.string(),
 });
 
-/** EntitySummary（GET /api/v1/entity/:type 列表项；与 types/entity.ts 对齐） */
-export const entitySummarySchema: z.ZodType<EntitySummary> = z.object({
+/** EntitySummary 对象字面量（不带注解，供名录 schema `.extend`；对外 schema 见下） */
+const entitySummaryObject = z.object({
   id: z.string(),
   type: entityTypeSchema,
   name: z.string(),
@@ -560,6 +561,19 @@ export const entitySummarySchema: z.ZodType<EntitySummary> = z.object({
   sortOrder: z.number().int().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
+});
+
+/** EntitySummary（GET /api/v1/entity/:type 列表项；与 types/entity.ts 对齐） */
+export const entitySummarySchema: z.ZodType<EntitySummary> = entitySummaryObject;
+
+/** 全量名录条目（GET /api/v1/entity/directory）：type 收窄为三类 + alias */
+export const entityDirectoryItemSchema: z.ZodType<EntityDirectoryItem> = entitySummaryObject.extend({
+  type: z.enum(DICTIONARY_ENTITY_TYPES),
+  alias: z.string().optional(),
+});
+
+export const entityDirectoryResSchema = z.object({
+  items: z.array(entityDirectoryItemSchema),
 });
 
 // GET /api/v1/entity/:type（Query：snake_case）
