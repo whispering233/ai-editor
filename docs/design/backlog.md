@@ -752,6 +752,11 @@
   - 触发条件：任一族出现第三次修改需求（同一条口径要改却没有单点）。
   - 最小修法：按族逐个下沉，不合并成一个大工具——② 需先定「锚点链」的解析边界（继承文案 / 400 口径 / `deleted` 透传三处不同），③ 需先对齐「可解析」的判据（三处对坏文件名的容忍度不同）。
 
+- **`prepack` 中断自愈只覆盖「下一次运行脚本」**（2026-12-08 登记）
+  - 现状：`prepare-package-for-publish.mjs` 的 `exit` / `SIGINT` / `SIGTERM` 回调覆盖 Ctrl-C 与未捕获异常；**SIGKILL / 断电不会触发回调**，残留的 `.package.json.publish-backup` 要等下一次 `prepack` 才被恢复。若在这之前直接 `pnpm install`，同仓兄弟包仍会按 registry 解析（表现为「改了代码没生效 / 装不上」）。
+  - 触发条件：真实出现「中断打包后先 install，装到旧版」的反馈。
+  - 最小修法：`pack-test-install.mjs` 开头扫各包是否存在 `.package.json.publish-backup`，命中即报错并指路 `git checkout -- package.json`；**不加** `preinstall` 钩子（每次安装都跑，副作用大）。
+
 - **`isRecord` 的反向内联形态仍有约 20 处**（2026-12-08 登记）
   - 现状：shared `utils/object.ts` 已提供 `isRecord` / `asRecord`；这一轮只收口 6 处重复的**正谓词** + `pi-agent-dir.ts` 同文件的第二处反向条件（共 7 处）。其余 `typeof x !== "object" || x === null || Array.isArray(x)` 形态（grep 实测 21 处，收口后剩 20 处）散在 `shared/utils`、`db/queries`、`tools/executor`、`client/hooks` 与迁移脚本里。
   - 为什么留着：它们是**内联条件**而不是重复的谓词函数，逐处替换只是风格统一；一次性改 20 处会把「零行为变更」卡的风险面放大。
