@@ -115,6 +115,8 @@ const makeConfig = (id: string): ProjectConfig => ({
   deductionNodes: [], // （推演边界字段）
   backupFrequencyMinutes: 10, // （B2.1 新增字段）
   premise: "", // 项目级故事前提（2026-12）
+  storyConcept: "", // 故事构思（不进系统提示）
+  logline: "", // 一句话主线（进系统提示，排在前提之前）
   createdAt: "2026-08-01T10:00:00Z",
   updatedAt: "2026-08-01T10:00:00Z",
 });

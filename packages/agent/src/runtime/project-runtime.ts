@@ -76,6 +76,12 @@ export interface ProjectRuntimeInput {
    * 空串 / 缺省 = 不追加任何字节。
    */
   premise?: string;
+  /**
+   * 一句话主线（`project.json` 的 `logline`，server 现读后传入；**仅小说工作区**）：
+   * 与 `premise` 同渠道、固定排在它之前，见 `docs/design/10-data-model.md` §17。
+   * 空串 / 缺省 = 不追加任何字节。
+   */
+  logline?: string;
   /** 提案仓（缺省 defaultProposalStore 单例——与 confirm/reject 路由同仓消费） */
   proposalStore?: ProposalStore;
   /** 覆写提案登记回调（缺省 = createProposalSink(proposalStore)；测试/特殊装配用） */
@@ -147,6 +153,7 @@ export async function createProjectRuntime(input: ProjectRuntimeInput): Promise<
       input.kind,
       purpose,
       input.promptOverrides,
+      input.logline ?? "",
       input.premise ?? "",
     ),
   });

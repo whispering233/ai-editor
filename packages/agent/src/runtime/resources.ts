@@ -35,14 +35,24 @@ export function readProjectAgentsFile(projectRoot: string): { path: string; cont
 /** 故事前提段的标题（固定文案：同一份前提拼出来的前缀逐字节相同，缓存才不会平白失效） */
 const PREMISE_TITLE = "本书的故事前提（作者自述，优先级低于内核规则）：";
 
+/** 一句话主线段的标题（同上：固定文案，且固定排在故事前提之前） */
+export const LOGLINE_TITLE = "本书的一句话主线（作者自述，优先级低于内核规则）：";
+
 /**
- * system prompt 组合：**内核提示词 → 故事前提**，其余段（项目 AGENTS.md / cwd / addendum）由 pi 追加。
- * 前提为空（缺键 / 清空）⇒ 原样返回内核提示词，一个字节都不加——空前提不得留下空标题行，
- * 否则「没写前提」的书与「写了前提」的书前缀不同却看不出差别。
+ * system prompt 组合：**内核提示词 → 一句话主线 → 故事前提**，其余段（项目 AGENTS.md / cwd / addendum）
+ * 由 pi 追加。任一为空（缺键 / 清空）⇒ 整段（含标题）不出现：空值不得留下空标题行，
+ * 否则「没写」的书与「写了」的书前缀不同却看不出差别。
+ * 次序固定（不按有无值重排）——同一份内容拼出来的前缀要逐字节可复现，缓存才不会平白失效。
  */
-export function composeSystemPrompt(kernelPrompt: string, premise: string): string {
-  const text = premise.trim();
-  return text === "" ? kernelPrompt : `${kernelPrompt}\n\n${PREMISE_TITLE}\n${text}`;
+export function composeSystemPrompt(kernelPrompt: string, logline: string, premise: string): string {
+  const loglineText = logline.trim();
+  const premiseText = premise.trim();
+  const sections = [
+    kernelPrompt,
+    ...(loglineText === "" ? [] : [`${LOGLINE_TITLE}\n${loglineText}`]),
+    ...(premiseText === "" ? [] : [`${PREMISE_TITLE}\n${premiseText}`]),
+  ];
+  return sections.join("\n\n");
 }
 
 /**
@@ -50,6 +60,7 @@ export function composeSystemPrompt(kernelPrompt: string, premise: string): stri
  * 内核提示词按「工作区类型 + 会话用途」取：聊天按 `kind` 分叉（小说版 / 练习版），
  * `deduction` = 推演专用那一份（三份常量同层并列，不拼接）。
  * `promptOverrides` = 书级覆盖（server 每次装配现读后传入）：缺键回落内置，**只改文本、不改工具面**。
+ * `logline` / `premise` = 书级故事字段（仅小说工作区由 server 传入）：固定次序追加在内核提示词之后。
  * `agentsFilesOverride` 忽略 pi 的发现结果（祖先目录 + agent dir），只回项目根文件。
  */
 export function buildResourceLoaderOptions(
@@ -57,6 +68,7 @@ export function buildResourceLoaderOptions(
   kind: WorkspaceKind,
   purpose: SessionPurpose = DEFAULT_SESSION_PURPOSE,
   promptOverrides?: PromptOverrides,
+  logline: string = "",
   premise: string = "",
 ): ResourceLoaderOptions {
   return {
@@ -65,6 +77,7 @@ export function buildResourceLoaderOptions(
     noPromptTemplates: true,
     systemPrompt: composeSystemPrompt(
       resolvePromptText(promptKeyFor(kind, purpose), promptOverrides),
+      logline,
       premise,
     ),
     agentsFilesOverride: () => {

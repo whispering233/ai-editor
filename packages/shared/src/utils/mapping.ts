@@ -263,6 +263,8 @@ export function mapProjectFileToConfig(file: ProjectFileConfig): ProjectConfig {
     deductionNodes: file.deduction_nodes ?? [], // 旧文件缺字段 → 空数组（读侧兜底，不落盘）
     backupFrequencyMinutes: resolveBackupFrequencyMinutes(file.backup_frequency_minutes),
     premise: typeof file.premise === "string" ? file.premise : "", // 旧文件缺键 / 坏值 → 空串（读侧兜底，不落盘）
+    storyConcept: typeof file.story_concept === "string" ? file.story_concept : "", // 同上（不进系统提示）
+    logline: typeof file.logline === "string" ? file.logline : "", // 同上（进系统提示，排在前提之前）
     createdAt: file.created_at,
     updatedAt: file.updated_at,
   };
@@ -281,6 +283,8 @@ export function mapConfigToProjectFile(config: ProjectConfig): ProjectFileConfig
     deduction_nodes: config.deductionNodes,
     backup_frequency_minutes: config.backupFrequencyMinutes,
     premise: config.premise,
+    story_concept: config.storyConcept,
+    logline: config.logline,
     created_at: config.createdAt,
     updated_at: config.updatedAt,
   };

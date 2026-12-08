@@ -25,6 +25,8 @@ import { ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/p
 import { COMMON_TOOLS, PRACTICE_TOOLS, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { type ToolContext } from "@whispering233/ai-editor-tools";
 import { projectSessionsDir } from "./paths.js";
+import { LOGLINE_TITLE } from "./resources.js";
+import { BUILTIN_PROMPTS } from "./system-prompt.js";
 import {
   createProjectRuntime,
   NoModelConfiguredError,
@@ -105,6 +107,8 @@ async function setupRuntime(options: {
   env: FauxEnv;
   agentDir: string;
   kind?: WorkspaceKind;
+  logline?: string;
+  premise?: string;
 }): Promise<ProjectRuntime> {
   return createProjectRuntime({
     projectRoot: options.projectRoot,
@@ -113,6 +117,8 @@ async function setupRuntime(options: {
     agentDir: options.agentDir,
     modelRuntime: options.env.modelRuntime,
     model: options.env.model,
+    ...(options.logline === undefined ? {} : { logline: options.logline }),
+    ...(options.premise === undefined ? {} : { premise: options.premise }),
   });
 }
 
@@ -384,6 +390,74 @@ describe("系统提示词", () => {
       expect(prompt).not.toContain("bash");
     } finally {
       runtime.dispose();
+    }
+  });
+});
+
+// ============ 7.1 书级故事字段的注入段 ============
+
+describe("书级故事字段（logline / premise）", () => {
+  it("两字段都非空 ⇒ 内核提示词之后按「一句话主线 → 故事前提」固定次序追加；内核原文一字不改", async () => {
+    const env = await createFauxEnv();
+    const projectRoot = mkTempDir("ai-editor-k2-story-");
+    const agentDir = mkTempDir("ai-editor-k2-agentsdir-story-");
+    const kernel = BUILTIN_PROMPTS.novel;
+
+    const runtime = await setupRuntime({
+      projectRoot,
+      env,
+      agentDir,
+      logline: "铸剑师找回了师门",
+      premise: "一个铸剑师的故事",
+    });
+    try {
+      const prompt = runtime.session.systemPrompt;
+      expect(prompt.startsWith(kernel)).toBe(true);
+      const loglineAt = prompt.indexOf("铸剑师找回了师门");
+      const premiseAt = prompt.indexOf("一个铸剑师的故事");
+      // 两个都读到了，且次序固定（一句话主线在前）
+      expect(loglineAt).toBeGreaterThan(kernel.length);
+      expect(premiseAt).toBeGreaterThan(loglineAt);
+      // 段标题逐字（与 resources.ts 的常量同源）
+      expect(prompt).toContain(LOGLINE_TITLE);
+      expect(prompt).toContain("本书的故事前提（作者自述，优先级低于内核规则）：");
+    } finally {
+      runtime.dispose();
+    }
+  });
+
+  it("同一份内容两次装配逐字节相同（前缀稳定性 = 缓存命中的前提）", async () => {
+    const env = await createFauxEnv();
+    const projectRoot = mkTempDir("ai-editor-k2-story-prefix-");
+    const agentDir = mkTempDir("ai-editor-k2-agentdir-story-prefix-");
+    const fields = { logline: "铸剑师找回了师门", premise: "一个铸剑师的故事" };
+
+    const first = await setupRuntime({ projectRoot, env, agentDir, ...fields });
+    const second = await setupRuntime({ projectRoot, env, agentDir, ...fields });
+    try {
+      expect(first.session.systemPrompt).toBe(second.session.systemPrompt);
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
+  it("两字段都为空串 ⇒ system prompt 与完全不传字段逐字节相同（不留空标题行）", async () => {
+    const env = await createFauxEnv();
+    const projectRoot = mkTempDir("ai-editor-k2-story-empty-");
+    const agentDir = mkTempDir("ai-editor-k2-agentdir-story-empty-");
+
+    const without = await setupRuntime({ projectRoot, env, agentDir });
+    const empty = await setupRuntime({ projectRoot, env, agentDir, logline: "", premise: "   " });
+    try {
+      // 整份 system prompt 还含 pi 追加的 cwd 段 ⇒ 只断言「两字段不添任何字节」
+      expect(empty.session.systemPrompt).toBe(without.session.systemPrompt);
+      expect(without.session.systemPrompt.startsWith(BUILTIN_PROMPTS.novel)).toBe(true);
+      expect(without.session.systemPrompt).not.toContain(LOGLINE_TITLE);
+      expect(without.session.systemPrompt).not.toContain("本书的故事前提");
+    } finally {
+      without.dispose();
+      empty.dispose();
     }
   });
 });

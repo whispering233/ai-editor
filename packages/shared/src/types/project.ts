@@ -34,6 +34,13 @@ export interface ProjectConfig {
   backupFrequencyMinutes: number | null;
   /** 项目级故事前提（缺键 / 非字符串 → 空串；仅小说工作区注入系统提示，见 10-data-model.md §17） */
   premise: string;
+ /**
+ * 故事构思（缺键 / 非字符串 → 空串；**不进系统提示**，见 10-data-model.md §17）：
+ * 作者自用的长文，上限 = `MAX_PROJECT_STORY_CONCEPT_CHARS`
+ */
+  storyConcept: string;
+  /** 一句话主线（缺键 / 非字符串 → 空串；注入系统提示，排在故事前提之前） */
+  logline: string;
   createdAt: string; // ISO 8601
   updatedAt: string;
 }
@@ -67,6 +74,16 @@ export interface ProjectFileConfig {
    * 缺键 / 非字符串 → 空串；上限 = shared `MAX_PROJECT_PREMISE_CHARS`（写入侧校验，读侧不夹逼）。
    */
   premise?: string;
+ /**
+ * 故事构思（**可选键**，2026-12）：作者自用的长文构思，**不进系统提示**；
+ * 缺键 / 非字符串 → 空串；上限 = shared `MAX_PROJECT_STORY_CONCEPT_CHARS`（写入侧校验，读侧不夹逼）
+ */
+  story_concept?: string;
+ /**
+ * 一句话主线（**可选键**，2026-12）：作为内核提示词之后的追加段进系统提示（排在 `premise` 之前）；
+ * 缺键 / 非字符串 → 空串；上限 = shared `MAX_PROJECT_LOGLINE_CHARS`（写入侧校验，读侧不夹逼）
+ */
+  logline?: string;
  /**
  * 推演边界标记（**可选字段**，2026-09）：章节点 id 数组；顺序 = 可见章先序（写入侧去重 + 归一）；
  * 缺失 = 空数组（旧文件兜底）；软删 / 已失效 id 由渲染、注入、工具三处过滤，不自动清理

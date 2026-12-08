@@ -42,7 +42,13 @@ import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
 import { beginActiveStream, beginActiveChat } from "../chat-runtime.js";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
-import { MAX_PROJECT_PREMISE_CHARS, AUTHOR_IDS, MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
+import {
+  AUTHOR_IDS,
+  MAX_PROJECT_LOGLINE_CHARS,
+  MAX_PROJECT_PREMISE_CHARS,
+  MAX_PROJECT_STORY_CONCEPT_CHARS,
+  MAX_PROMPT_OVERRIDE_CHARS,
+} from "@whispering233/ai-editor-shared";
 
 // 卡 7：自动推送的两条**事件路径**在路由层被 fire-and-forget 接线（服务层语义见 `cloud/auto-push.test.ts`）。
 // 这里 mock 三个出口，只断言「被调用」与「reject 不影响响应」；常量与其余导出保持真实实现。
@@ -503,6 +509,8 @@ describe("POST /project/open", () => {
       deductionNodes: [], // 旧文件缺字段 → 读侧兜底空数组
       backupFrequencyMinutes: 10, // 旧文件缺字段 → 读侧缺省兜底 10
       premise: "", // 旧文件缺字段 → 读侧兜底空串
+      storyConcept: "", // 同上（不进系统提示）
+      logline: "", // 同上（进系统提示，排在前提之前）
       createdAt: T0,
       updatedAt: T0,
     });
@@ -846,6 +854,8 @@ describe("GET/PUT /project/config", () => {
         deductionNodes: [], // makeConfig 缺字段 → 读侧兜底空数组
         backupFrequencyMinutes: 10, // makeConfig 缺字段 → 读侧缺省兜底 10
         premise: "", // makeConfig 缺字段 → 读侧兜底空串
+        storyConcept: "", // 缺字段 → 读侧兜底空串
+        logline: "", // 缺字段 → 读侧兜底空串
         createdAt: T0,
         updatedAt: T0,
       },
@@ -891,20 +901,38 @@ describe("GET/PUT /project/config", () => {
     }
   });
 
-  it("故事前提：PUT 写入 → GET 读回；空串清空；越界 400；练习工作区 400 KIND_MISMATCH", async () => {
+  it("书级故事三字段：PUT 写入 → GET 读回；空串清空；越界 400；练习工作区 400 KIND_MISMATCH", async () => {
     const dir = makeTmpDir();
     const app = await openProject(dir);
+
+    // 三个字段缺省都是空串（读侧兜底，不是 undefined）
+    const initial = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
+    expect((await initial.json()) as { data: Record<string, unknown> }).toMatchObject({
+      data: { storyConcept: "", premise: "", logline: "" },
+    });
 
     // 写入 → 读回（响应形态 camelCase）
     const put = await app.request("/api/v1/project/config", {
       method: "PUT",
       headers: HOST_HEADERS,
-      body: JSON.stringify({ premise: "一个铸剑师的故事" }),
+      body: JSON.stringify({
+        storyConcept: "一个铸剑师的三十年",
+        premise: "一个铸剑师的故事",
+        logline: "铸剑师找回了师门",
+      }),
     });
     expect(put.status).toBe(200);
     const got = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect(((await got.json()) as { data: { premise: string } }).data.premise).toBe("一个铸剑师的故事");
-    // 落盘形态是 snake_case 的 premise
+    expect((await got.json()) as { data: Record<string, unknown> }).toMatchObject({
+      data: {
+        storyConcept: "一个铸剑师的三十年",
+        premise: "一个铸剑师的故事",
+        logline: "铸剑师找回了师门",
+      },
+    });
+    // 落盘形态是 snake_case
+    expect(readProjectFile(dir)?.story_concept).toBe("一个铸剑师的三十年");
+    expect(readProjectFile(dir)?.logline).toBe("铸剑师找回了师门");
     expect(readProjectFile(dir)?.premise).toBe("一个铸剑师的故事");
 
     // 空串 = 清空（不是「不动」）
@@ -931,16 +959,23 @@ describe("GET/PUT /project/config", () => {
       stream.release();
     }
 
-    // 越界 → 400（上限来自 shared 常量）
-    const tooLong = await app.request("/api/v1/project/config", {
-      method: "PUT",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ premise: "甲".repeat(MAX_PROJECT_PREMISE_CHARS + 1) }),
-    });
-    expect(tooLong.status).toBe(400);
-    expect(((await tooLong.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
+    // 越界 → 400（三个字段各有各的上限，不得共用一个数）
+    const overflows: Array<{ key: string; body: Record<string, string> }> = [
+      { key: "storyConcept", body: { storyConcept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS + 1) } },
+      { key: "premise", body: { premise: "甲".repeat(MAX_PROJECT_PREMISE_CHARS + 1) } },
+      { key: "logline", body: { logline: "甲".repeat(MAX_PROJECT_LOGLINE_CHARS + 1) } },
+    ];
+    for (const c of overflows) {
+      const tooLong = await app.request("/api/v1/project/config", {
+        method: "PUT",
+        headers: HOST_HEADERS,
+        body: JSON.stringify(c.body),
+      });
+      expect(tooLong.status, c.key).toBe(400);
+      expect(((await tooLong.json()) as { error: { code: string } }).error.code, c.key).toBe("VALIDATION_ERROR");
+    }
 
-    // 练习工作区没有「这本书讲什么」⇒ 400 KIND_MISMATCH（不静默忽略）
+    // 练习工作区没有「这本书讲什么」⇒ 400 KIND_MISMATCH（不静默忽略；空串也算写入）
     const practiceDir = makeTmpDir();
     initProjectDir(practiceDir, { ...makeConfig("proj-practice", "练习区"), kind: "practice" });
     const practiceApp = buildApp();
@@ -950,13 +985,70 @@ describe("GET/PUT /project/config", () => {
       body: JSON.stringify({ path: practiceDir }),
     });
     expect(opened.status).toBe(200);
-    const practice = await practiceApp.request("/api/v1/project/config", {
+    const practiceBodies: Array<Record<string, string>> = [
+      { premise: "练习区不该有前提" },
+      { storyConcept: "练习区不该有构思" },
+      { logline: "练习区不该有主线" },
+      { logline: "" },
+    ];
+    for (const body of practiceBodies) {
+      const practice = await practiceApp.request("/api/v1/project/config", {
+        method: "PUT",
+        headers: HOST_HEADERS,
+        body: JSON.stringify(body),
+      });
+      expect(practice.status, JSON.stringify(body)).toBe(400);
+      expect(((await practice.json()) as { error: { code: string } }).error.code).toBe("KIND_MISMATCH");
+    }
+  });
+
+  it("在途对话：logline / premise 值变化 → 409 且不落盘；仅改 storyConcept 或传回等值 → 200", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+    const put = (body: Record<string, string>) =>
+      app.request("/api/v1/project/config", { method: "PUT", headers: HOST_HEADERS, body: JSON.stringify(body) });
+
+    // 先落一份基线（无在途流）
+    expect((await put({ premise: "既有前提", logline: "既有主线" })).status).toBe(200);
+
+    const stream = beginActiveStream(dir, "chat");
+    try {
+      // 值变化 → 409（前缀会变，释放运行时会 abort 在途流）
+      const loglineBusy = await put({ logline: "改到一半的主线" });
+      expect(loglineBusy.status).toBe(409);
+      expect(((await loglineBusy.json()) as { error: { code: string } }).error.code).toBe("CHAT_BUSY");
+      const premiseBusy = await put({ premise: "改到一半的前提" });
+      expect(premiseBusy.status).toBe(409);
+      // 不落盘（两次都被挡下）
+      expect(readProjectFile(dir)?.logline).toBe("既有主线");
+      expect(readProjectFile(dir)?.premise).toBe("既有前提");
+
+      // 仅改 storyConcept：不进提示 ⇒ 不 409（也不释放运行时）
+      const conceptOnly = await put({ storyConcept: "在途期间写下的构思" });
+      expect(conceptOnly.status).toBe(200);
+      expect(readProjectFile(dir)?.story_concept).toBe("在途期间写下的构思");
+
+      // 显式传回等值：不算「值变化」⇒ 不 409
+      const unchanged = await put({ logline: "既有主线", premise: "既有前提" });
+      expect(unchanged.status).toBe(200);
+    } finally {
+      stream.release();
+    }
+  });
+
+  it("值变化后释放运行时：无在途流时 PUT 新主线 → 200 且落盘（下一次装配用新前缀）", async () => {
+    const dir = makeTmpDir();
+    const app = await openProject(dir);
+    const res = await app.request("/api/v1/project/config", {
       method: "PUT",
       headers: HOST_HEADERS,
-      body: JSON.stringify({ premise: "练习区不该有前提" }),
+      body: JSON.stringify({ logline: "铸剑师找回了师门" }),
     });
-    expect(practice.status).toBe(400);
-    expect(((await practice.json()) as { error: { code: string } }).error.code).toBe("KIND_MISMATCH");
+    expect(res.status).toBe(200);
+    expect(readProjectFile(dir)?.logline).toBe("铸剑师找回了师门");
+    // 读侧恒下发（空串兜底只在缺键时）
+    const got = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
+    expect(((await got.json()) as { data: { logline: string } }).data.logline).toBe("铸剑师找回了师门");
   });
 
   it("PUT /config 传 kind → 400 VALIDATION_ERROR（strict 拒绝：改 kind 会破坏目录语义）", async () => {

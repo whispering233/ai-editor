@@ -23,6 +23,8 @@ function makeConfig(kind: WorkspaceKind): ProjectConfig {
     deductionNodes: [],
     backupFrequencyMinutes: 10,
     premise: "",
+    storyConcept: "",
+    logline: "",
     createdAt: "2026-08-01T10:00:00Z",
     updatedAt: "2026-08-01T10:00:00Z",
   };
