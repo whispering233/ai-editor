@@ -777,7 +777,6 @@
 
 > 依据与来源见 [`../research/12-writing-companion.md`](../research/12-writing-companion.md)。只登记候选，不排期；进 `tasks.md` 前补六字段。
 
-- **候选：内联实体高亮** — 价值：写作时在正文里直接看到人物 / 设定 / 地点名并可悬停查档，不离开书写面；来源：`../research/12-writing-companion.md` §4（作家助手 / Novelcrafter 有同类能力）。
 - **候选：工具结果引用卡** — 价值：`search_manuscript` / `search_entities` / `get_entity` 的结果渲染成可点章 / 实体 chip，让 AI 的断言可核查；来源：同上 §4。
 - **候选：AI 可见性开关** — 价值：实体级 / 章级 hide-from-AI，作者掌控上下文（未登场人物、草稿）；来源：同上 §3（Sudowrite Visibility / Novelcrafter Exclude from AI）。
 - **候选：按章状态快照** — 价值：按任意章查看 `computeState` 的只读结果（现在只有全局 `current_position` 的「阅读进度」tab）；来源：同上 §4（Novelcrafter Progressions）。
