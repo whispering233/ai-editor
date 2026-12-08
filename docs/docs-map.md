@@ -77,6 +77,7 @@
 | `10-novel-analysis.md` | 小说分析的决策依据：中文分词选型、词云实现、关键词算法与停用词 provenance、竞品指标取舍 |
 | `11-inline-completion.md` | 行内补全的实测：并发可行性（已验证）、两臂离线评测的指标表与结论 |
 | `12-writing-companion.md` | 写作陪伴与诊断的竞品调研：Story Bible / Review / 可见性 / 中文校对，候选清单与不采纳理由 |
+| `13-overview-page.md` | 项目概览页竞品参考与书级故事字段（premise / logline / concept）的语义层级与采纳理由 |
 
 ## 状态与演进
 

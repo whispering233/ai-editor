@@ -13,7 +13,7 @@
 | `outline.json` | 大纲树（整树 JSON） | 天然树形结构，整树读写、无需拼接 |
 | `data.db` | 实体/关系/Delta/**块文档**/**码字日统计**（SQLite） | 需要结构化查询、关联追踪、Delta 累积计算；块文档（章正文/参考资料载荷）与实体同库事务读写；码字日统计随作品整体走备份/云/恢复 |
 | `sessions/` | 对话历史（一 session 一 JSONL，格式由 pi 定义） | **纯本地目录**：随书目录改名/移动，但**不进任何 zip（备份/导出/云端）**；追加写、可读可 diff；行格式 = pi session v3（消息/压缩/模型变更等 entry），本仓不定义、不解析行结构 |
-| `project.json` | 项目配置（id/name/language/schema_version/current_position/**premise** 等） | 轻量元信息，与大纲同款原子写 |
+| `project.json` | 项目配置（id/name/language/schema_version/current_position/**story_concept** / **premise** / **logline** 等） | 轻量元信息，与大纲同款原子写 |
 
 **不变式**：大纲树与剧情图是**同一数据的两种投影**（树与图共享同一数据中心），不是需同步的两份数据——图上的剧情连线是关系数据 `plot_edge`，不是独立存储。**画布 UI（2026-11 回归）**：`plot_edge` 承载章与章的剧情连线，画布只读大纲、不写结构；节点坐标与视口是**展示层偏好**（`localStorage` 按书，key 见 [`config.md`](./config.md)），**不入 `outline.json` / 备份 / 云端包**。客户端 `localStorage` 只承载展示层偏好，key 清单与语义见 [`config.md`](./config.md)——**不在本文档复述清单**（避免「文档列四个、实现六个」这类漂移）。
 
@@ -254,13 +254,23 @@
 
 详细设计（流程、点评卡结构、AI 边界、注入与工具面）见 `60-practice.md`；字段契约见 `../db/20-db-practice.md`。
 
-## 17. 项目级故事前提（2026-12）
+## 17. 书级故事元信息（2026-12）
 
-`project.json` 的可选键 `premise`（API 形态 `premise: string`，缺省空串）= 「这本书讲什么」的一段自述（logline / 故事前提 / 结局方向），由作者在项目概览页维护。
+`project.json` 的三个可选键描述「这本书讲什么」，由作者在项目概览页维护，读侧缺键 / 坏值一律兜底空串：
 
-**为什么放在 `project.json`**：它是书的元信息，不是大纲节点、也不是实体——放这里就自动随备份 / 云端 / 导入导出搬运，**零管道改动**（三文件包本来就含它）。
+| 键（API / 文件） | UI 文案 | 上限常量 | 进系统提示 |
+| :--- | :--- | :--- | :--- |
+| `storyConcept` / `story_concept` | 故事构思 | `MAX_PROJECT_STORY_CONCEPT_CHARS` | 否 |
+| `premise` / `premise` | 故事前提 | `MAX_PROJECT_PREMISE_CHARS` | 是（排在 `logline` 之后） |
+| `logline` / `logline` | 一句话主线 | `MAX_PROJECT_LOGLINE_CHARS` | 是（排在最前） |
 
-**注入口径**：作为**内核提示词（`preamble`）之后的追加段**进系统提示（固定预算层），**不是**聚焦段——它的存在不取决于作者当前看哪个页。**不并入 `AGENTS.md`、不走 `agentsFilesOverride`、不进 `<project_instructions>` 段**（那一段的数据源仍是 AGENTS.md 单文件）；拼接次序固定「内核提示词 → 故事前提 → pi 生成的项目设定 / cwd / addendum」，保证同一份前提的提示词前缀逐字节可复现。因此：改动它会改变本轮前缀、使该会话的 prompt cache 一次失效（有意接受：低频操作）。
+**三者互不自动同步**：只做作者手工的单向收敛（构思 → 前提 → 主线），**不提供自动生成、不互相回写**——静默覆盖原文会丢稿，且每次改写都会让提示词前缀漂移一次。
+
+**为什么放在 `project.json`**：它们是书的元信息，不是大纲节点、也不是实体——放这里就自动随备份 / 云端 / 导入导出搬运，**零管道改动**（三文件包本来就含它）。
+
+**注入口径（只有短的两个进提示）**：`logline` 与 `premise` 作为**内核提示词（`preamble`）之后的追加段**进系统提示（固定预算层），**不是**聚焦段——它们的存在不取决于作者当前看哪个页。**不并入 `AGENTS.md`、不走 `agentsFilesOverride`、不进 `<project_instructions>` 段**（那一段的数据源仍是 AGENTS.md 单文件）；拼接次序固定「内核提示词 → 一句话主线 → 故事前提 → pi 生成的项目设定 / cwd / addendum」，段标题固定，任一为空则整段（含标题）不出现，保证同一份内容的提示词前缀逐字节可复现。因此：改动这两个字段会改变本轮前缀、使该会话的 prompt cache 一次失效（有意接受：低频操作）；`storyConcept` **不进提示**（长文，每轮注入等于每轮付一遍长文成本，其内容应沉淀进 `AGENTS.md` 或设定实体），改动它不触发前缀变化。
+
+**写入语义**：`logline` / `premise` **值发生变化**且存在在途对话时 `PUT /project/config` → 409，值变化后释放项目运行时（否则旧前缀继续生效）；`storyConcept` 与「值未变的键」不触发这两件事。
 
 **范围**：仅**小说工作区**可写（练习工作区写入 → 400 `KIND_MISMATCH`；练习区没有项目概览页，也没有「这本书讲什么」），读侧练习工作区恒空串、不注入。
 

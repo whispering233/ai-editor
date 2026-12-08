@@ -473,9 +473,9 @@ components:
 - **间距**：页头与内容区块之间 `{spacing.md}`（16px）；页头内部三段之间 `{spacing.sm}`（12px）。
 - **标题行窄于操作组时（带 `leading` 的页面，2026-11）**：标题行允许换行，操作组落到第二行；操作组自身空间不足时也换行（按钮不得被裁切）。标题不得被压成 0 宽；不传 `leading` 的页面保持单行。**例外 = `panel-header`（见下条「工作台子栏页头」）：固定 40px、不换行。**
 - **覆盖范围 = 全部中栏页面**：列表/富页、概览、书架、回收站、设置，以及各详情页——详情页的页头 = 标题行 + 操作按钮 + 元信息行，分割线落在元信息行**之下**。加载态/空态/错误态同样保留（分割线属于页头，不随数据变）。
-- **页头常驻（2026-09 口径）**：页头（标题行 + 操作 + 元信息 + 分割线）**固定在内容区上方，只有内容区滚动**——避免滚动后找不到标题与页面级操作（章正文原先跟着正文滚走，与参考资料页不一致）。**实现 = 页面 `section` 用 `flex h-full min-h-0 flex-col`，内容（含各自的错误条之下的部分）放进内层 `flex min-h-0 flex-1 flex-col overflow-y-auto`**；`h-full` 让 section 恰好等于中栏滚动容器的内容区 ⇒ 外壳不滚、内层滚（参考资料详情 / 参考资料列表 / 人物工作台 / 时间轴 / **写作页** / **大纲页（rail header 与详情页头分别常驻）** 采用）。
+- **页头常驻（2026-09 口径）**：页头（标题行 + 操作 + 元信息 + 分割线）**固定在内容区上方，只有内容区滚动**——避免滚动后找不到标题与页面级操作（章正文原先跟着正文滚走，与参考资料页不一致）。**实现 = 页面 `section` 用 `flex h-full min-h-0 flex-col`，内容（含各自的错误条之下的部分）放进内层 `flex min-h-0 flex-1 flex-col overflow-y-auto`**；`h-full` 让 section 恰好等于中栏滚动容器的内容区 ⇒ 外壳不滚、内层滚（参考资料详情 / 参考资料列表 / 人物工作台 / 时间轴 / **写作页** / **大纲页（rail header 与详情页头分别常驻）** / **概览页（2026-12 改版）** 采用）。
   - **写作面的高度链在内层滚动容器里续接**：写作页 = 正文列内的 section（`h-full`）→ 内层滚动容器（`flex min-h-0 flex-1 flex-col overflow-y-auto`）→ `.bn-container`（`flex: 1 1 auto`，blocknote.css）⇒ 写作面仍铺满剩余高度，工具条 `sticky` 贴的是**内层**滚动容器顶（页头之下）。
-  - **尚未统一**：概览 / 实体列表 / 设置 / 回收站等仍走外壳滚动（页头随内容离开）——列入 `backlog.md`，逐页改造时按上面同一条实现口径。
+  - **尚未统一**：实体列表 / 设置 / 回收站等仍走外壳滚动（页头随内容离开）——列入 `backlog.md`，逐页改造时按上面同一条实现口径（概览页已在 2026-12 改版时收口）。
 - **实现唯一入口 = `components/ui/page-header.tsx`**（标题行 / tab 行 / 控件行 / 分割线一次给全）：页面不自画页头分割线（表格行、分组头等区块内部的 `border-b border-border` 不属此列）。
 
 - **工作台子栏页头（`panel-header`，2026-11；写作 / 阅读 / 大纲 / 设定四页的中栏两列）**：master-detail 的两列各有一条页头，几何逐像素同构——**标题行 40px + 元信息行 24px（4 + 16 + 4）+ 1px 分割线**，两列分割线都落在内容顶下方 64px。标题 = `section-title`（16px / 600），单行截断、**不换行**（不适用上条「带 leading 允许换行」）；标题行左 `leading`（24px 图标；承载面板开关时 = 当前最左可见列的左钮）与右侧操作组（24px 图标按钮，`title` / `aria-label`）全部垂直居中。**元信息行两侧都预留**：rail 留 24px 空带（无占位符）；详情放单行元信息（空态 / 加载态也保留空带），**不折行**——日期只显示 `MM-DD`、完整时间进 `title`，右端入口（如「变更记录」）`shrink-0`，超宽尾部截断。分割线全幅：详情列桌面端 `pt-0`、页头 `-mx-6` 穿透列内边距（窄屏返回条与内边距保持原状）。内容起点：详情分割线后 16px；rail 行区 / 控件行紧随分割线（标题下多 24px 预留带）。**实现唯一入口 = `components/ui/panel-header.tsx`**；普通中栏页面继续用 `PageHeader`，两者不得互串（rail 的 40px 标题条也不再手写）。
@@ -767,6 +767,7 @@ components:
 **`setting-page`（设定页，2026-11 改版）** — 一级导航「设定」的页面；路由 `#/setting` / `#/setting/:id`。**中栏内 master-detail**：左 = **设定树 rail**（设定结构 / 名字 / 描述 / 排序的唯一编辑入口），右 = **设定详情**（`EntityDetail`，内容仍是单列）。地点详情 `#/locations/:id` 继续整页呈现，不挂本页壳。**选中唯一来源 = URL**：`#/setting` 无选中（右侧空态），`#/setting/:id` 选中并显示详情；刷新 / 深链 / 前进后退按 URL 收敛，**不自动选中首个设定**（否则「清空选中」不成立）。
 - **rail header（`PanelHeader`，`px-3`；承载开关时 `px-6`；标题行 40px + 预留元信息行 24px + 1px 分割线，元信息行留空）**：`section-title`「设定」；左端 `leading` = 左钮（`PanelToggleButton side="left"`；仅详情列可见时）；右端组 = `[全部折叠 / 全部展开] [+ 新建]`，一律 `icon-button` + `title` / `aria-label`（折叠 = `MinusSquareOutlined` / `PlusSquareOutlined`、新建 = `PlusOutlined`）；**右详情收起时右钮改在本 header 右端组最右端**（`PanelToggleButton side="right"`；详情展开时在详情页头动作组末尾；页内子栏统一用 `PanelToggleButton`，不落 `main-toolbar` 的整栏开关）。header 下常驻一行控件：搜索（`search-input`，`flex-1 min-w-40`）+ 标签 + 排序（三态）+ 描述开关（默认开，`localStorage` `ai-editor:setting-desc`），不随行区滚动。行区 `p-2`、自身纵向滚动；行高 / 缩进 / 占位链与 `data-row` 同一套几何（32px、折叠箭头 24px 盒、摘要第二行同占位）。**树外层不再有圆角卡边框**（rail 已是栏，再套一层卡会在分栏处留双线）。
 - **宽度与两档收起**：默认 `max(320px, 中栏 1/2)`、拖拽 280–720px（`ResizeHandle`，`aria-label="调整设定树宽度"`，不画线）；**左侧 rail 收起**由外端左钮控制：两栏都开时在 rail 页头标题左侧，左栏收起后在详情列页头 `leading`（同一枚 `PanelToggleButton side="left"`，静态面板图标，`aria-label` / `title` = `收起设定树` / `展开设定树`；常显，不靠 hover；窄屏不渲染），收起 = 0px（不渲染 rail、不渲染手柄、详情列吸收宽度，保留原宽）。**右侧详情收起**由外端右钮控制：详情开时在详情页头动作组末尾，详情收起时回到 rail 页头最右端；详情列不渲染、rail 吸收全宽、不改存宽度、URL 选中保留；**不自动展开**——点行只更新 `#/setting/:id`，用户再点展开按钮才看到详情；两栏不会同时收起，右详情收起时左钮隐藏、左栏收起时右钮隐藏。宽度 / 两档收起态全局一份（`localStorage` `ai-editor:setting-rail` 的 `{ width, collapsed, detailCollapsed }`），不随书；窄屏（<1024px）不渲染拖拽 / 两档收起。
+- **节点折叠态（2026-12）**：按书持久化 `ai-editor:setting-tree:{projectId}`（`string[]` 折叠节点 id）；缺键 / 坏值 = 全展开；树加载后按当前可折叠集合**剪枝**（已删 / 已变叶子不入存储）；**筛选生效时强制展开 + 禁用拖拽**（命中不能藏在折叠父下；落点在隐藏行上必然歧义）、退出筛选恢复用户折叠态；「全部折叠 / 全部展开」写同一份存储；新建子级自动展开父节点仍即时生效。
 - **行手势（与 `outline-page` 同一条，2026-11 改版）**：**单击行体 = 选中并进详情**（`#/setting/:id`；同 id 幂等、不重复 push）；**单击标题 / 摘要 = 只就地编辑，不切换选中 / 详情**（`stopPropagation`）；**双击不再承担「进详情」**（旧「单击标题 + 双击进详情」互斥取消）。空白区单击 = 清选中（回 `#/setting`）；拖拽行到空白区 = 移到根级。
 - **树行能力 = 原设定树全量**：新建（根 / 行尾子级 / Enter 链式）/ 改名 / 描述编辑 / 拖拽嵌套与手动同级排序 / 软删 / 右键菜单（注入上下文、建立关联）/ 全部折叠展开 / 搜索与标签过滤 / 排序三态 / 描述开关 / 标签 chip 与子设定计数 / 新建 3s 高亮。**只把容器变窄，不删能力。** 选中 = `bg-accent`（`surface-muted`）+ 文字不变色 + `aria-current="page"`；新建 = 选中 + 展开祖先链 + 3s 淡染 + 焦点落新行 + 打开右侧详情。
 - **详情列**：`EntityDetail` 的紧凑页头变体（`PanelHeader`，标题 = 设定名、16px 单行截断；`compact` 仅本页启用——地点 / 伏笔 / 时间轴三页仍是 `PageHeader`）+ 单列（基础信息 / 自定义字段 / 标签 / 上级设定 / 关联）；操作 = 保存（`type="primary"` 24px 图标）/ 移入回收站（24px 图标，**常规色**——软删不是不可撤销操作）/ 右钮（`PanelToggleButton side="right"`，详情可见且左栏展开时排动作组末尾）；元信息 = `创建于 MM-DD · 更新于 MM-DD` + 「变更记录 N 条」入口（完整时间进 `title`，单行）。**空态**：`#/setting` → 页头「详情」+「从左侧选择一个设定查看详情」；空树 → 详情列仍给通用空态（rail 内已有「新建设定」按钮，不重复 CTA）；坏 id / 已删 → 「该实体不存在或已被删除」+ 返回设定 / 去回收站；未打开项目 → 回首页引导。
@@ -863,7 +864,7 @@ components:
 **`proposal-card`（提案组卡，2026-11）** — 一轮的全部提案合并为一张组卡（单条也同形态）：头部 = 灯泡图标 + `本轮提案 · N 条（M 待处理）` + 右侧「全部确认 / 全部拒绝」（仅有 pending 时可用）；行 = 图标 + 类型中文名 + 摘要首行（truncate）+ 状态 + 行尾逐条「确认 / 拒绝」；点行展开该提案的完整预览。组卡沿用现有 1px `{colors.primary}` 25% 描边 + primary 5% 淡底；确认按钮 `button-primary`，拒绝 `button-default`。批量执行 = 客户端串行调用现有 confirm/reject 端点（无服务端批量端点），逐条记账、失败继续、成功只刷新一次数据、结束一条汇总 toast。YOLO 自动确认走同一条批量路径。
 
 **历史提案卡（2026-11）** — 每条 assistant 消息的正文之后，若该消息的 `toolCalls` 含 `propose_*`，渲染一张只读历史卡：头部 = 灯泡 + `历史提案 · N 条（只读）`；行 = 类型中文名 + 摘要首行（truncate），点行展开参数摘要；**不显示确认/拒绝状态、不提供按钮、不做名称解析**（参数里的 id 原样展示）。历史卡只从会话消息的 `toolCalls` 重建，不新增持久化；live 组卡按 `toolCallId` 去重（live 提案对应的历史行不渲染），不按消息位置猜测。消息内顺序扩展为 思考 → 工具行 → 正文 → 动作条（有正文时）→ 历史提案卡；历史卡沿用组卡的描边/淡底，不再引入新色。
-**`toast`** — 全局提示走 antd `message`（`App.useApp()`），顶部居中；`success/error/info` 对应 store 的 `ToastKind`，时长由 store 的 3s 定时器决定（`duration: 3` 对齐）。**命令式反馈的上下文入口**：`AntdProvider` 在 `ConfigProvider` 内部包 `<App component={false}>`（`component={false}` 不渲染包裹 div，不插进三栏 flex 链）——`message`/`notification`/`modal` 需经 `App.useApp()` 取实例才能继承本 Provider 的主题与 locale，不要用静态方法。**同槽位升级（2026-11）**：`showToast(text, kind?, key?)` 的 `key` 透传 `message.open({ key, type, content, duration })`——同 key 的提示**替换**而非叠加；**现有 key 四处**：手动保存（保存入口弹「已保存」，存档阶段用同一个 key 升级为「已保存并生成存档」/ 节流文案 / 存档错误 ⇒ 一次 `Ctrl/Cmd+S` 只有一条提示）、界面缩放（`key: "zoom"`，每次档位变化升级为当前百分比，见 `zoom-panel`）、调试页复制（`prompts-copy`）、聊天复制（`chat-copy`）。新增同槽位提示沿用既有 key，不要另造第二个。**自动保存不弹 toast**（1.5s 一次的噪音），它的反馈由 `save-status` 的文字承担。
+**`toast`** — 全局提示走 antd `message`（`App.useApp()`），顶部居中；`success/error/info` 对应 store 的 `ToastKind`，时长由 store 的 3s 定时器决定（`duration: 3` 对齐）。**命令式反馈的上下文入口**：`AntdProvider` 在 `ConfigProvider` 内部包 `<App component={false}>`（`component={false}` 不渲染包裹 div，不插进三栏 flex 链）——`message`/`notification`/`modal` 需经 `App.useApp()` 取实例才能继承本 Provider 的主题与 locale，不要用静态方法。**同槽位升级（2026-11）**：`showToast(text, kind?, key?)` 的 `key` 透传 `message.open({ key, type, content, duration })`——同 key 的提示**替换**而非叠加；**现有 key 四处**：手动保存（保存入口弹「已保存」）、界面缩放（`key: "zoom"`，每次档位变化升级为当前百分比，见 `zoom-panel`）、调试页复制（`prompts-copy`）、聊天复制（`chat-copy`）。新增同槽位提示沿用既有 key，不要另造第二个。**自动保存不弹 toast**（1.5s 一次的噪音），它的反馈由 `save-status` 的文字承担。
 
 **`settings-leave-guard`（设置页离开守卫，2026-11）** — 设置页有**七处手写保存的草稿源**：项目规则（`AGENTS.md` 文本）、高级 → 配置文件编辑器（**四个文件槽共用一份草稿表，任一槽 dirty 即算**）、高级 → 联网搜索 key、高级 → pi 配置目录、高级 → 运行参数（三个控件）、备份 → 云端账号表单、AI 模型 → 各家 API key 输入框（非空即算）。任一 dirty 时，**离开设置页**先 `confirm`「有未保存的修改，离开后将丢失」；覆盖出口 = 左栏导航五处（书架 / 概览 / 菜单项 / **调试模式** / 设置自身回跳；**书签是原生 `<a href="#/">`，需 `preventDefault` 后走同一守卫**）+ 浏览器后退（复用 `back-guard` 哨兵，confirm 回调即本守卫）。**关窗 / 刷新分形态（2026-12 收口）**：桌面版由「flush 握手」负责（关窗先拦一次、请渲染侧落盘，见 `../design/50-desktop.md`；该形态**不挂** `beforeunload`，叠上去会与握手冲突）；浏览器形态挂 `beforeunload`，**仅当有未落盘改动时**触发浏览器原生确认（判定单源 = `lib/unsaved-changes.ts` 的 `hasUnsavedChanges()`，生产者 = `useUnsavedGuard` 的注册者 + 章正文 `saveState ∈ {pending, saving}`（四态单源 = `components/ui/save-status.tsx` 的 `SaveState`）），不做无条件拦截、不接管提示 UI。「通用 → 更改书库位置」（直接重启进程）仍不在范围内（`../design/backlog.md`）。**二级 tab 切换不拦**（antd Tabs 首次挂载后保活，草稿不丢）；**三级 sub-nav 要拦**——「备份 → 自动备份 / 云端备份」是条件渲染（切走即卸载），切项前先 `confirmLeave()`；由 `pendingSettingsPane` 驱动的程序化切换不拦。机制 = `lib/leave-guard.ts`（纯逻辑：注册 + `confirmLeave()`，**同一时刻只允许一个在途确认**）+ `hooks/use-unsaved-guard.ts` 的 `useUnsavedGuard(dirty, confirm)`（注册模块槽 + 后退哨兵，**后退 handler 恒走 `confirmLeave()`** —— 注册者恒为「持有脏表单的叶子组件」，设置页自身即叶子，壳不得代注册）+ 设置页内的 `LeaveGuardContext`（七处草稿源各自 `useRegisterDirty(dirty)`，不 prop 打洞穿过 `PiConfigSection` / `BackupSection` 两层壳）。
 
@@ -895,15 +896,11 @@ components:
 
 **界面缩放（仅桌面形态，2026-11）** — 清单追加三条：`Ctrl + =` 放大界面 / `Ctrl + -` 缩小界面 / `Ctrl + 0` 恢复 100%。条目带 `desktopOnly` 标记，渲染时按 `desktopBridge()` 非空过滤——浏览器形态不出现（免得用户以为键坏了），与「通用」tab 只在桌面形态出现的口径一致。**键位判定不在渲染层**（主进程 `before-input-event`，不挂菜单 accelerator）；档位阶梯、持久化与窄屏翻档口径见 `../design/50-desktop.md` §4.1，本文件只管清单文案与可见性。**本页不显示当前比例**（纯说明页仍是纯说明页）：比例的显示面只有「通用 → `zoom-panel`」卡片与缩放变化时的 toast。
 
-**Ctrl/Cmd + S（全站「保存 + 本地存档」，2026-09）** — 任意页面按 Ctrl/Cmd + S = 先执行当前页面的保存动作（正文页 = 用最新内容立即 PUT，不等自动保存计时器；行内编辑态 = 先提交该行；本页无保存动作 = 直接进入下一步），**保存成功后再**生成一份手动备份（与设置页「立即备份」同管道，落 `.backups/`；开云端自动推送时随之推送）。四条边界：
+**Ctrl/Cmd + S（全站「保存」，2026-12 收口）** — 任意页面按 Ctrl/Cmd + S = 执行当前页面的保存动作（正文页 = 用最新内容立即 PUT，不等自动保存计时器；行内编辑态 = 先提交该行；概览页故事卡编辑态 = 提交三字段）。**不生成存档**（不写 `.backups/`、不触发云端推送；备份由自动备份与「立即备份」负责）。边界：
 
-- **节流**：距上次快捷键存档不足 `SHORTCUT_BACKUP_THROTTLE_MINUTES` 时只保存、不生成新备份——连按不会把保留窗口刷成同一分钟的快照、也不会连推云端。节流键是进程内时间戳（刷新即重置，不入 localStorage：存档是磁盘事实，不是用户偏好）。
-- **保存失败不存档**：保存失败（网络错 / 409 `DOCUMENT_STALE` / 校验拦下）沿用该页既有错误 UI，不生成备份——页面保存动作以 **返回 `false`** 表示失败（各页失败分支的契约义务：它们自己 catch 后 promise 一律 resolve，快捷键流程拿不到 rejection）；**存档失败**才弹错误 toast「已保存，但生成存档失败：…」（保存成功与存档失败必须分开说，不得谎报「已存档」）。
-- **无项目打开**：只保存、不存档、不提示（备份端点本就要求项目已打开）。
-- **在途保存不存档**：页面正在保存（或输入尚未共识）时按快捷键不生成备份——注册的保存动作**返回 `false`**（与「保存失败」同一个契约：`false` = 本次不存档），因为此时磁盘上还是旧内容，存档会与正文不一致；待本次保存完成后重按即可。
-- **重复帧只拦默认行为**：按住不放时 `preventDefault` 每帧都执行（否则浏览器会弹出自己的保存网页框），但**只有首帧触发保存 / 存档**（`e.repeat` 判断在存档之后）。
-- **反馈**：存档成功 toast「已保存并生成存档」；被节流跳过 toast「已保存 · 距上次存档不足 N 分钟，未生成新存档」——**文案里的分钟数由常量插值**，不手抄数字。
-- **浏览器原生「保存网页」被拦下**：全站 Ctrl/Cmd + S 一律 `preventDefault`（即使本页无保存动作——存档仍要跑），不再弹出浏览器保存对话框。
+- **无保存动作的页面**：只 `preventDefault`（全站拦下浏览器原生「保存网页」对话框），不做事、不提示。
+- **反馈由页面自己给**：`save-status` + 成功 toast（`key: "save"`）；快捷键本身不另发提示。
+- **备份入口有三条**：设置页 / 左栏底部「立即备份」（`POST /project/backup`，成功后无条件推送云端）、按 `backup_frequency_minutes` 的自动备份 tick、关闭项目时的收尾推送。快捷键不参与备份。
 
 ### 调试页（`#/debug`，一级导航页，2026-12）
 
@@ -1006,6 +1003,21 @@ components:
 
 > 本小节**不新增色值 / 字号 / 圆角**：沿用 `button-default` / `button-primary` / `card` / `data-row` / `icon-button` / `type-badge` / `caption-text` / `section-title` / 受控 Dialog（复选项与单选组都沿用 antd `Checkbox` / `Radio` 走全局 seed 派生；导出类型框不引 Tooltip、不写死样式）。
 
+### 项目概览页（`#/overview`，2026-12）
+
+**单栅格 bento**（`lg:grid-cols-3`，gap 单值；**不嵌套第二套栅格**）：故事卡 `col-span-2`（一屏**唯一 hero**）、右列 `col-span-1`（继续写作 + 最近会话）；底部状态与计数是**栅格之外的独立一行**（不占 `col-span`）。**不设「项目信息」卡**（书名在左栏书名按钮、语言降级进底部一行）。**页头常驻**（`section` = `flex h-full min-h-0 flex-col`，内容进内层 `flex min-h-0 flex-1 flex-col overflow-y-auto`；见 §Layout「中栏页头结构」），页头 action = `button-default`「继续写作」（目标 = `resolveWritingTarget(outline, readLastOpenedChapter(config.id))`——单源 = `lib/writing.ts`，含「已软删 / 换书残留 → 回退最近更新」；**解析为 null 时按钮 disabled**，`title` 给「还没有可继续的章」）。**栅格内 span 只允许 {1×1, 2×1, 2×2}，跨列卡成对出现，不得制造空位**。
+
+- **故事卡**（唯一 hero，`SectionCard`）：三字段自上而下 = 一句话主线（单行）/ 故事前提（只读 2–4 行摘要 + 「展开」）/ 故事构思（默认折叠，只显示首行）。**整卡「编辑 → 取消 / 保存」**：默认只读；点 `icon-button`「编辑」后三字段同时变输入控件，Footer `[取消] [保存]`，**只发变更的键（patch 语义；三键都未改则不发请求）**。字段留空 + 保存 = 清空（不另设清空按钮）。草稿 dirty 时：卡头 `save-status`、`Ctrl/Cmd + S` 走注册栈保存；**页内出口（继续写作 / 阅读进度链接 / 最近会话行）先过一次 `confirmLeave()`**，离开页面由 `useUnsavedGuard` 兜底；保存失败用 `save-error` 落在卡底（**不弹成功 toast**）。**上限只在写入侧校验（越界 400），卡内只显示字数计数、不夹逼输入**。`logline` / `premise` **值发生变化**且命中在途对话 → 409（错误文案落在卡底、草稿保留）；**仅改故事构思不会 409**（未提交那两个键）。
+- **继续写作卡**：章标题（`section-title` 单行截断 + 「第 N 章」`type-badge`）+ 本章字数（`metadata.textLength` 经 `formatTextLength`）+ `[去写作]`；下方一行 `inline-link`「阅读进度：第 N 章」→ `#/outline/:id`（未设置给「未设置阅读进度 · 去大纲设进度」）。
+- **最近会话卡**：3 条（`data-row`：最后一条消息单行截断 + 相对时间；点击 = `setCurrentSession(id)`）；底部「开始新对话」。加载 / 失败 / 空态分别用 `skeleton-block` / `error-banner`（带重试）/ `empty-state`，都落在卡内。
+- **底部一行**（栅格外；`caption-text` + `tabular-nums`，项间 `·`）：语言 · 卷 N · 章 N · 场 N · 人物 N · 设定 N · 地点 N · 伏笔 N · 最近更新（`formatRelativeTime`）。计数沿用现有请求（outline + 四个实体 `total`），**不新增端点、不显示「全书字数」**（口径见 §Rejected）。
+
+**为什么这样切**：写作工具的项目首页不是数据仪表盘（参考与反模式见 `../research/13-overview-page.md`）——一屏只留一张 hero 卡，其余按「我接下来做什么」排序，计数与状态压成一行；计数不占卡、跨列卡成对出现（右侧不留空格）。
+
+### 回收站（`#/trash`，2026-12）
+
+页头 action = 刷新 + **「全部清空」**（`icon-button` + `color="danger" variant="text"`，`title` / `aria-label` = 全部清空回收站；两侧列表都为空时 disabled）。点击开 `ConfirmDialog`（danger）：描述带两侧**确切数量**（「将永久删除 N 个实体与 M 个大纲节点（含正文、历史、批注与关联），不可恢复」）；确认后在途不可关（`canCloseConfirm`），成功关闭并**就地刷新为空态**（不跳转），失败在框内用 `save-error`。逐条 purge 的图标按钮仍用 `color="danger" variant="text"`（不可恢复操作），软删 / 还原保持常规色。
+
 ### 作家文风练习区（练习工作区，2026-10）
 
 **设计契约见 `../design/60-practice.md`；本节只定视觉与几何，不新增色值 / 字号 / 圆角。**
@@ -1022,7 +1034,7 @@ components:
 | **新建题目弹窗** | 受控 Dialog：题目（必填 `input`）+ 写作要求（可空 `Input.TextArea`；上限取常量） |
 | **自由练习详情（`#/free/:pieceId`）** | 页头 title = 题目（空则不挂标题，页头写「待出题」）；三段 = **题目卡**（题目 + 写作要求；空题态给 `[让 AI 出题]` 按钮 + 一行 `caption-text` 引导）→ **我的稿** → **点评卡**；页头右端 `action` = 删除入口（`icon-button`，`color="danger" variant="text"`，`title` / `aria-label` = 删除这篇自由练习；详情未加载时不渲染）——「不满意 AI 出的题」的唯一恢复路径 ⇒ 受控确认框（danger）先过，成功后回 `#/free` 列表 |
 | **范文块 / 题目卡** | `card` 面 + 只读文本（`whitespace-pre-wrap`，不渲染 markdown）；不给编辑入口 |
-| **我的稿** | 纯文本 `TextArea`（**不引块编辑器**）；字体 / 字号 / 行高**间接引用 `--writing-*` 变量**（与写作面一致，**不引 `--paper-bg`**）；页内「保存」按钮（`button-primary`）+ 全站 `Ctrl/Cmd+S`（接入既有保存注册栈，失败 `return false` 阻断存档）；字数 + 已保存时刻；**有未保存输入（`saveState ∈ {pending, saving}`）时注册全站离开守卫**（`useUnsavedGuard`）——**左栏导航 / 浏览器后退先确认；浏览器形态刷新 / 关标签由 `beforeunload` 原生确认；桌面版关窗走 flush 握手（`triggerSaveShortcut()` = 就地保存，保存失败才中止关闭，不弹确认）**；保存成功即解除；删除后跳列表走 `navigate()`（不查守卫），不会误弹 |
+| **我的稿** | 纯文本 `TextArea`（**不引块编辑器**）；字体 / 字号 / 行高**间接引用 `--writing-*` 变量**（与写作面一致，**不引 `--paper-bg`**）；页内「保存」按钮（`button-primary`）+ 全站 `Ctrl/Cmd+S`（接入既有保存注册栈，失败由页面错误 UI 承担）；字数 + 已保存时刻；**有未保存输入（`saveState ∈ {pending, saving}`）时注册全站离开守卫**（`useUnsavedGuard`）——**左栏导航 / 浏览器后退先确认；浏览器形态刷新 / 关标签由 `beforeunload` 原生确认；桌面版关窗走 flush 握手（`triggerSaveShortcut()` = 就地保存，保存失败才中止关闭，不弹确认）**；保存成功即解除；删除后跳列表走 `navigate()`（不查守卫），不会误弹 |
 | **「让 AI 点评」** | 页内 `button-default`（**有已保存且非空的稿件才可点**）→ 发一条普通用户消息 + 聚焦右栏聊天（流式可见；留痕在会话历史） |
 | **「让 AI 出题」** | 空题篇的 `button-default` → 发一条普通用户消息 + 聚焦右栏聊天；AI 经工具写题目与写作要求，客户端收到写库帧后重拉详情 |
 | **点评卡** | `card` 面：`summary`（`caption-text`）+ 每个维度一组——维度名（`section-title` 级）+ 四行（**仿写 = 「范文特征」/ 自由练习 = 「风格特征」** / 你的写法 / 引用 / 建议）；引用以引号列成行内文本（`{colors.secondary}`），**不做原文高亮定位**；无卡片时给一行 `caption-text` 空态（「还没点评」） |
@@ -1175,6 +1187,7 @@ components:
 | antd `Tree` / `TreeSelect` | 大纲 / 设定树要就地编辑、自定义拖拽落点与行尾控件，rc-tree 承载不了（完整评估见 `../design/backlog.md`「有意保留」） | 单书节点数百且展开卡顿，或明确要键盘树导航 |
 | antd `Splitter` | 三栏与 rail 宽度已有 `resize-handle.tsx` + 持久化 key；换受控 `size` 等于重写高度链与存储时序 | 需要「双击复位 / 折叠动画」之外的能力 |
 | CodeMirror 6 / Monaco / shiki（只读代码查看器，2026-12） | 三件能力（行号 / 搜索 / 折叠）已由 `text-block` + 浏览器查找 + 调用点折叠覆盖：`@uiw/react-codemirror` 入口 +53 KB gzip、`lang-markdown` 链 **+176 KB gzip**（拉进 html/js/css 与 lezer），Monaco 主体 1.03 MB gzip 且默认 CDN loader 与桌面离线冲突；且它们是**编辑器语义**（keymap / `contenteditable`），不是只读查看（体积数据：bundlephobia + npm registry，2026-12-04） | 需要**可编辑**的代码 / JSON 高亮（配置文件编辑器升级），或出现千行级大文本的虚拟化需求 |
+| 概览页「全书字数」 | 无廉价来源：`writing-stats.totalChars` 是**累计码字正增量**，不是当前正文总长；真书长需遍历全部章正文（新增端点） | 统计页出现权威的「当前全书字数」口径，或概览需要它做进度判断 |
 | `@ant-design/charts`（treemap / sunburst 占比图，2026-12） | 单入口 546 KB gzip（整条 AntV 图表栈：图表引擎 + 图分析引擎）换一张图；占比问题已由三段堆叠条 + 组内字数降序 + 「占本层 N%」回答；中栏 ≈692px，一屏只容得下一种主视图（体积数据同上） | 上下文层数从 3 层增到需要层级化面积图，或出现多书 / 多会话对比需求 |
 | antd `Form` | 表单状态已有单一模式（每页 `form` + `diffData` 判 dirty），`Form.Item` 会引入第二套校验 / dirty 真相 | 出现跨字段联动校验、手写成本明显更高 |
 | antd `Tour` / `Result` / `Watermark` / `Transfer` / `Descriptions` / `Collapse` / `Popconfirm` | 分别撞「不做新手引导」「错误面已由 `error-banner` 收口」「无防泄漏需求」「无穿梭场景」「详情页是单列手排」「折叠头必须 `<button aria-expanded>`」「确认面单源 = `ui.confirm()`」 | 各自场景首次出现时单独提案 |

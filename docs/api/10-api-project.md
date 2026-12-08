@@ -181,8 +181,10 @@
                              //   不决定推演起点、不自动进沙盘注入；字段缺失 = []；**读侧原样返回**（磁盘事实保真）——软删/已失效 id 的过滤
                              //   发生在渲染、讨论注入、AI 工具三处（见 ../design/10-data-model.md §15）
   backupFrequencyMinutes: number | null;  // 自动备份频率（分钟；null = 关闭；缺省 10）
-  premise: string;           // **项目级故事前提**（2026-12；project.json 的可选键 premise，缺键 / 非字符串 → ""）；
-                             //   注入 system prompt 的 preamble 段（见 ../design/20-context.md §4），练习工作区恒 ""
+  premise: string;           // **故事前提**（2026-12；project.json 的可选键 premise，缺键 / 非字符串 → ""）；
+                             //   注入 system prompt 的 preamble 段、排在 logline 之后（见 ../design/20-context.md §4），练习工作区恒 ""
+  storyConcept: string;      // **故事构思**（2026-12；project.json 的 story_concept，缺键 / 坏值 → ""）；**不进系统提示**；练习工作区恒 ""
+  logline: string;           // **一句话主线**（2026-12；project.json 的 logline，缺键 / 坏值 → ""）；注入 preamble 段、排在最前；练习工作区恒 ""
   createdAt: string;         // ISO datetime
   updatedAt: string;
 }
@@ -207,9 +209,13 @@
   deduction_nodes?: string[];  // **推演边界标记**（讨论阶段；**全量替换**）：服务端去重 + 按可见章先序归一后写入；
                                //   每个 id 须**可见**（自身与祖先链均未软删）+ 是 chapter——不存在/已软删/不可见 → 400 OUTLINE_NODE_NOT_FOUND（同 current_position 口径），
                                //   非章 → 400 VALIDATION_ERROR；[] = 清空全部标记；省略 = 不动
-  premise?: string;            // **项目级故事前提**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_PREMISE_CHARS，越界 400
-                               //   （只校验不夹逼）；**仅小说工作区**——练习工作区写入（含空串）→ 400 KIND_MISMATCH
-                               //   （练习区没有「项目概览页」，也没有要注入的前提）
+  premise?: string;            // **故事前提**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_PREMISE_CHARS，越界 400
+                                //   （只校验不夹逼）；**仅小说工作区**——练习工作区写入（含空串）→ 400 KIND_MISMATCH
+                                //   （练习区没有「项目概览页」，也没有要注入的前提）；**值与已存不同**且命中在途对话 → 409（改前缀），值变化后释放运行时
+  storyConcept?: string;       // **故事构思**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_STORY_CONCEPT_CHARS，越界 400；
+                                //   **不进系统提示**，因此永不触发「在途对话 409」与运行时释放；仅小说工作区可写（同 premise）
+  logline?: string;            // **一句话主线**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_LOGLINE_CHARS，越界 400；
+                                //   注入 preamble 段、排在最前——与 premise 同权：**值与已存不同**且在途 → 409，值变化后释放运行时；仅小说工作区可写
 }
 
 // Res: 200

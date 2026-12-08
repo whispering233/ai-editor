@@ -79,4 +79,26 @@ nodeId: string;
 { purged: true }
 ```
 
+### POST /api/v1/trash/clear
+
+清空回收站（一次性物理清除两侧全部软删对象，不可恢复）。
+
+```typescript
+// Req: (none)
+
+// Res: 200
+{
+  purgedEntities: number; // 实际清除的软删实体数（按回收站列表条目计）
+  purgedNodes: number;    // 实际清除的软删大纲节点数（含随父级一起消失的子孙）
+}
+```
+
+**语义**：
+
+- 服务端一次读树 → 取「父未软删」的顶层软删节点 → 收集整棵子树 id → 一次 `cascadePurge` 清关系 / Delta → 清正文行 / 历史快照 / 批注 → **一次原子写**移除这些顶层节点；实体侧逐个 `purgeEntity` 并清理 reference 正文行。
+- **幂等**：回收站为空（或已被并发清掉）→ 200 `{ purgedEntities: 0, purgedNodes: 0 }`，**不返回 400 / 404**。
+- 只删**已软删**对象；未软删数据不受影响。
+- 部分失败（IO / DB 错误）→ 500；客户端重拉列表即可（已清除的部分不会回来）。
+- 写序与单条 purge 一致（先 DB 后 JSON）；极端崩溃窗口（DB 已清、JSON 未写）也与单条 purge 相同，属已知边界。
+
 ---

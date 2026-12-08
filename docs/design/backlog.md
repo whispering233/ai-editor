@@ -195,6 +195,8 @@
 
 ## 前端 / UI
 
+- **候选：清理保存注册栈的 `false` 契约** — 价值：`SaveHandler` 返回 `false`（「本次不存档」）**当前已无消费者**，但各页失败分支仍照抄这一返回值，注释与 `AGENTS.md` 也在讲一条不存在的规则；来源：`docs/ui/DESIGN.md` §快捷键（2026-12 收口）。清理 = 类型收窄为 `void | Promise<void>` + 删除各页 `return false`（编译期会点名全部落点），属一次性机械改动，不与其他功能混做。
+
 - **另两个 chip 语义未收口（2026-11 样式治理时登记）** — 现状：① **静态状态胶囊** 2 处（`Dashboard.tsx` 的书架行 / 作家卡「已打开」：`rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground`）；② **灰底内联 token** 4 处（`change-summary.tsx`、`node-delta-list.tsx`、`HookPanel.tsx` ×2，含 1 处 `font-mono`：`rounded bg-muted px-1.5 py-0.5 text-xs`）。两者都与 `type-badge` 相邻但形态不同（前者描边 hairline + 灰字、后者灰底无描边），因此 **未** 并入 `ref-chip`。
   - 触发条件：同类写法再增 ≥3 处，或「已打开」这类状态需要统一态语。
   - 最小修法：① 状态胶囊先定它和 `type-badge` 的边界（描边色用 hairline 还是 `type-badge-border`），再决定给 `TypeChip` 加第三档还是新建 `status-pill`；② 灰底 token 归「内联代码 / 键名」语义，单独组件，不要与 chip 合并。
@@ -347,7 +349,6 @@
   - 现状口径（有意）：泛型 `EntityList`/`EntityDetail` **已冻结**只服务 setting/location，人物页独立演化；`FieldControl` / `TagsEditor` / `CustomFieldsEditor` 因此有近似两份实现。
   - 触发条件：第三处页面也要这套字段控件时（两处不值得）。
   - 升级路径：把字段控件与标签编辑器上提为独立组件，泛型页与人物页同时改用它。
-- **Ctrl+S 存档：同步抛错的保存动作会绕过存档阶段**（2026-09 登记）— 现状：同步抛错的保存动作会绕过存档阶段（现注册点均 async / 返回 promise，无现实路径）。触发条件：新增同步抛错的保存注册点时。最小修法：`triggerSaveShortcut` 用 `try/catch` 包住同步调用。
 - **时间轴「未挂载」组标题 = 斜体 + `truncate`（同类裁字风险，未复现）**（2026-09 全站扫描登记，低危）
   - 现状：`components/timeline/TimelineGroup.tsx` 的组标题是 `min-w-0 truncate …`，未挂载态另加 `italic`——与左栏顶部「书架」标识（斜体标签）同款组合（合成斜体墨迹越出字宽 ⇒ `overflow: hidden` 切右缘）。该 span 宽度取决于兄弟节点，且本机样本（`test-project`）无未挂载时间点 ⇒ 元素未渲染（8 页扫描 `overflow-x: hidden` + `font-style: italic` 零命中，故未修）。
   - 触发条件：有未挂载时间点的样本上看到「未挂载」右缘被切，或该行被压到文本宽度时。
@@ -568,7 +569,7 @@
 - **参考资料正文与章正文的合并检索** — 现状：`search_references` 的 `body: true` 与 `search_manuscript` 是两条查询，跨 `owner_kind` 一次查未做；测过的 LIKE 成本（157 万字 5–9ms）表明需要时再加并不困难。触发条件：作者希望在同一个查询里同时命中参考资料与正文。
 - **AI 建议落库（章级批注）** — 现状：AI 对正文的建议只活在对话里（L1）。触发条件：用户反复问「刚才那条建议呢」。升级路径：新表（章级 suggestion：锚点可为块 id/纯章级）+ 采纳/忽略状态 + 正文页侧栏列表；**不得**演进为「AI 直写正文」。
 - **正文只读模式** — 现状：**专注模式（2026-09）已落地**（只收三栏外壳 / `main-toolbar` / 页头），但**编辑器仍是可编辑态**（无只读切换）；阅读与打印体验仍缺。触发条件：需要纯净阅读/打印（或导出打印稿）。最小修法：同一个编辑器 `editable={false}` + 隐工具条的浮动条（入口已收在常显工具条右侧，只读 = 那里多一个开关；**注意** `editable` 变更会让 BlockNote 重挂 contenteditable，切换时不得丢失未保存输入）。
-- **「页头常驻」尚未全站统一（2026-09 登记）** — 现状：参考资料列表/详情、人物工作台、时间轴、写作页、大纲页（2026-11 改版）为**常驻**；概览 / 实体列表 / 设置 / 回收站仍走**外壳滚动**（页头随内容离开）。口径与实现方式已写进 `DESIGN.md` §中栏页头结构「页头常驻」。触发条件：逐页改造时（视觉同步做，不要一次全仓翻）或用户抱怨某页找不到操作按钮。最小修法：该页 `section` 改 `flex h-full min-h-0 flex-col` + 内容进内层 `flex min-h-0 flex-1 flex-col overflow-y-auto`。
+- **「页头常驻」尚未全站统一（2026-09 登记）** — 现状：参考资料列表/详情、人物工作台、时间轴、写作页、大纲页（2026-11 改版）与**概览页（2026-12 改版）**为**常驻**；实体列表 / 设置 / 回收站仍走**外壳滚动**（页头随内容离开）。口径与实现方式已写进 `DESIGN.md` §中栏页头结构「页头常驻」。触发条件：逐页改造时（视觉同步做，不要一次全仓翻）或用户抱怨某页找不到操作按钮。最小修法：该页 `section` 改 `flex h-full min-h-0 flex-col` + 内容进内层 `flex min-h-0 flex-1 flex-col overflow-y-auto`。
 - **写作面的剩余旋钮（行宽 / 选中字数 / 阅读模式）** — 现状：2026-09 写作面批次只做「字体 / 字号 / 行高 / 纸张 / 纹理 / 段首缩进 + 专注模式」；**行宽档位**（窄/默认/宽/全宽）与**选中字数**当时评估后被削；**只读模式**见上一条。触发条件：写作时长上来后出现「行太宽难扫行」或「想知道这段多少字」的真实抱怨。最小修法：行宽 = `[data-writing-width]` 给 `.bn-editor` 上 `max-width` + `margin-inline: auto`（一行 CSS）；选中字数 = 监听 selection 变化（`onSelectionChange`）算选中文本长度。
 - **纸张纹理与文本行对齐** — 现状：横线/网格是固定间距的装饰纹理（默认关闭），**不随正文行盒高对齐**（`DESIGN.md` §写作面偏好 / Known Gaps 已登记）。触发条件：用户按「稿纸」预期用它写字并抱怨错位。升级路径（需先定口径）：把行高锁成整数倍（24px 的倍数）+ 段距归零，并对标题类块单独补相位——代价是牺牲自选行高与部分排版自由度，**不确认要写稿纸不启动**。
 - **写作工具条的 a11y 名字（卡 13.5 登记，已试过一遍）** — 现状：工具条根元素只有 `role="toolbar"`、无 `aria-label`（库自带浮动条同样）。**不可用「多传一个属性」解决**：`Components.FormattingToolbar.Root` 只收 `className/children/onMouseEnter/onMouseLeave/variant`，其余键会被 core 的 `assertEmpty` 抛错（fixer 用探针实证：typecheck 绿、运行时崩）。触发条件：真需要屏幕阅读器识别该区域时。升级路径：自绘 Root（拿走 ariakit `Toolbar` 的那层包装）或给库提 PR；**别再走传属性那条路**。
@@ -782,7 +783,7 @@
 - **候选：按章状态快照** — 价值：按任意章查看 `computeState` 的只读结果（现在只有全局 `current_position` 的「阅读进度」tab）；来源：同上 §4（Novelcrafter Progressions）。
 - **候选：中文校对 / 敏感词自检** — 价值：发布前纯本地规则自检（标点 / 重复 / 自定义禁忌词），不调 LLM、不改正文；来源：同上 §4（作家助手自动纠错 / 橙瓜敏感词检测）。词表维护责任是决策点，先做用户自定义表。
 - **候选：关系图可视化** — 价值：人物 / 设定 / 地点 + 关系的一屏关系网，点击进详情；来源：同上 §4（Campfire / 墨者）。需布局方案（自写径向或引 dagre / elk），不与 `@xyflow/react` 画布混用。
-- **候选：故事前提的注入面收窄** — 价值：`project.json.premise` 现在进**所有**小说会话的系统提示前缀（含行内补全与推演生成），每触发一次补全都带上一段 ≤1000 字；若成本成为问题，可收窄到聊天 / 审稿轮；来源：`../design/10-data-model.md` §17、`../design/90-inline-completion.md` §3。
+- **候选：书级故事字段的注入面收窄** — 价值：`logline` / `premise` 现在进**所有**小说会话的系统提示前缀（含行内补全与推演生成），每触发一次补全都带上这两个短字段；若成本成为问题，可收窄到聊天 / 审稿轮；来源：`../design/10-data-model.md` §17、`../design/90-inline-completion.md` §3。
 
 ## 2026-12 已知布局缺陷（未排期）
 

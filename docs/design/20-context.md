@@ -10,12 +10,12 @@
 | 层 | 编辑者 | 来源（编辑处） | 注入方式 |
 | :--- | :--- | :--- | :--- |
 | 内核提示词 | 开发者（内置）/ 用户（可整份覆盖） | 内置 = agent 包常量（**按工作区类型 + 会话用途两根轴分叉**：小说版 / 练习版 / 推演版 / 补全版）；覆盖 = 这本书自己的 `prompts.json`（书级，随书走，见 §1.1） | pi resource loader 的 `systemPrompt` → 作为 `customPrompt` 主体 |
-| 项目设定 | 用户 | 项目根 **AGENTS.md**（规则，唯一来源）+ `project.json` 的 **`premise`**（故事前提，2026-12） | 规则 → pi 的 `<project_context>` / `<project_instructions path="...">` 段（数据源被显式覆盖为**仅项目根 AGENTS.md**）；前提 → **追加在内核提示词之后**（独立一段，不经 `agentsFilesOverride`） |
+| 项目设定 | 用户 | 项目根 **AGENTS.md**（规则，唯一来源）+ `project.json` 的 **`logline`**（一句话主线）/ **`premise`**（故事前提）（2026-12） | 规则 → pi 的 `<project_context>` / `<project_instructions path="...">` 段（数据源被显式覆盖为**仅项目根 AGENTS.md**）；故事字段 → **追加在内核提示词之后**（按 logline → premise 固定次序，独立段，不经 `agentsFilesOverride`；`storyConcept` 不进提示） |
 | 临时指令 | 用户 | 不落盘 | 聊天框消息（不单独设字段） |
 
 **不变式**：
 
-- 项目设定有且只有**两个**通道（见 §4）：① 项目规则 `AGENTS.md`（经 pi 的项目设定段）；② 项目级故事前提 `project.json.premise`（作为 `preamble` 段的追加文本）。**除这两个之外不得再开第三个**——新增「想塞进 system prompt 的书内文本」必须先改本节。
+- 项目设定有且只有**两个**通道（见 §4）：① 项目规则 `AGENTS.md`（经 pi 的项目设定段）；② 书级故事元信息（`project.json` 的 `logline` / `premise`，作为 `preamble` 段的追加文本；`storyConcept` **不进提示**，只属作者自用）。**除这两个之外不得再开第三个**——新增「想塞进 system prompt 的书内文本」必须先改本节。
 - **会话文件里的提示词快照不是编辑通道**（pi 0.86 起）：pi 把拼装结果作为会话首条 system 消息 entry 落盘（结构化 `sections`：`preamble` / `project_context` / `cwd`，加上 `toolsAdded` 的工具声明），续聊与分支导航按 transcript 重放；改提示词仍只改上表两个来源（内置常量与项目根 `prompts.json` / 项目根 AGENTS.md），**不需要**迁移或改写存量会话（下一次请求即以新值为准）。
 - **不做祖先目录与全局搜索**：pi 默认会向上遍历父目录的 AGENTS.md 并读取 pi 配置目录（缺省 `~/.ai-editor/pi-agent/`）里的 `AGENTS.md`；本仓用 `agentsFilesOverride` 把数据源替换为「项目根 AGENTS.md 唯一文件」，避免把创作根之外的规则悄悄注进对话。
 - **内核提示词按工作区类型分叉（2026-10）**：小说工作区与练习工作区的内核提示词是**两份常量**（同层同源；内置版只由开发者编辑、随 `00-master-design.md` 一起评审，可被项目根 `prompts.json` 整份替换，见 §1.1）；项目设定与临时指令两层不变。工作区类型还决定工具集（按工具定义的 `scope` 过滤，见 `../api/tool-calling.md`）——非小说工作区不注册小说工具与提案工具。
@@ -64,7 +64,7 @@
 
 | 层 | 内容 | 预算与超限行为 |
 | :--- | :--- | :--- |
-| 系统指令 | 内核提示词 + 项目设定（书名 / 项目规则 `AGENTS.md` / 项目级故事前提 `premise`） | 固定预算；超限仅记录不裁剪（用户内容不可裁） |
+| 系统指令 | 内核提示词 + 项目设定（书名 / 项目规则 `AGENTS.md` / 一句话主线 `logline` / 故事前提 `premise`；`storyConcept` 不进提示） | 固定预算；超限仅记录不裁剪（用户内容不可裁） |
 | 对话历史 | 由 pi 自动压缩管理（阈值 + 溢出两种触发） | 压缩参数归 pi settings：`reserveTokens` **只控制压缩开始时机**（摘要输出长度用模型输出上限，pi 1.4.0 起；分支摘要的历史选取预算仍用该值），`keepRecentTokens` 语义不变；压缩摘要 + 保留最近轮次作为新上下文起点 |
 | 工具结果 | AI 按需拉取（工具调用） | 单条上限 = `TOOL_RESULT_MAX_TOKENS`（agent 包常量，按外部网页正文规模设定：`fetch_content` 一次抓取要尽量完整）；超限截断 + 结构化提示，**不终止对话** |
 | 聚焦上下文 | 请求携带的 focus（当前视图实体/节点/**推演边界集合**/**推演筹备**/**练习样本或自由练习篇**/**剧情推演参数**/**行内补全的光标前正文 + 章 id**/**批注审稿的章 id**） | 由前端决定注入内容（推演边界集合只发布尔标记 `focus_deduction`，由服务端现读 `project.json` 展开；推演筹备只发布尔标记 `deduction_prep`，注入固定说明段；练习侧只发 `practice_sample_id` / `practice_free_piece_id`，由服务端现读展开；补全侧只发 `chapter_id` + `before_cursor`，其余字段由服务端现读），作为本轮消息的一部分；不做单独预算 |
@@ -140,9 +140,9 @@
 
 ## 4. 项目规则文件 AGENTS.md
 
-项目目录 **AGENTS.md** 是**规则**的**唯一**持久化上下文通道（`project.json` 的 `premise` 是另一类：书的元信息，不是规则）：
+项目目录 **AGENTS.md** 是**规则**的**唯一**持久化上下文通道（`project.json` 的 `logline` / `premise` 是另一类：书的元信息，不是规则；`storyConcept` 不进上下文）：
 
 - **注入**：system prompt 的项目设定段数据源 = AGENTS.md 文件内容（pi `<project_instructions>` 包装）。
-- **故事前提 `premise` 的注入位置（2026-12）**：**不并入** AGENTS.md、不走 `agentsFilesOverride`、不进 `<project_instructions>` 段——它是**内核提示词（`preamble`）之后的追加段**（固定标题 + 文本，如「## 本书故事前提」），空串则整段不出现。拼接次序固定「内核提示词 → 故事前提 → （pi 自行生成的项目设定 / cwd / addendum）」。**前缀逐字节可复现是成本约束**：装配断言须覆盖「同一前提两次装配的 system prompt 逐字节相同」——现成先例 = `packages/agent/src/runtime/completion-runtime.test.ts` 的 `expect(prompt).toBe(second.session.systemPrompt)`，本段照该范式补一条。**练习工作区不注入**（它没有「这本书讲什么」，写侧也拒绝该字段，见 `../api/10-api-project.md`）。
+- **书级故事字段的注入位置（2026-12）**：`logline` / `premise` **不并入** AGENTS.md、不走 `agentsFilesOverride`、不进 `<project_instructions>` 段——它们是**内核提示词（`preamble`）之后的追加段**（两个固定标题行 + 文本：`本书的一句话主线（作者自述，优先级低于内核规则）：` / `本书的故事前提（作者自述，优先级低于内核规则）：`，与 `resources.ts` 的标题常量逐字一致），空串则对应整段（含标题）不出现。拼接次序固定「内核提示词 → 一句话主线 → 故事前提 → （pi 自行生成的项目设定 / cwd / addendum）」。**前缀逐字节可复现是成本约束**：装配断言须覆盖「同一内容两次装配的 system prompt 逐字节相同」——现成先例 = `packages/agent/src/runtime/completion-runtime.test.ts` 的 `expect(prompt).toBe(second.session.systemPrompt)`，本段照该范式补一条。`storyConcept` **不进提示**（长文：每轮付一遍长文成本，且每次编辑都会让前缀失效）。**练习工作区不注入**（它没有「这本书讲什么」，写侧也拒绝这三个字段，见 `../api/10-api-project.md`）。
 - **编辑通道**：设置页直编（GET/PUT `/project/agents`，原子写）+ 用户可在文件管理器中直接编辑（web 读取 mtime 检测外部修改，提示刷新/重新加载）。
 - **为什么**：AGENTS.md 是社区广泛接受的「项目规则」惯例，可见、可版本化、可直接在文件管理器里编辑。

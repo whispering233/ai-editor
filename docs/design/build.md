@@ -53,15 +53,15 @@ node packages/server/dist/index.js [projectRoot]   # 或安装态 npx ai-editor 
 | 形态 | 分段 | 被占时 |
 | :--- | :--- | :--- |
 | 桌面端（`packages/desktop` 显式传入） | `PORT_RANGES.desktop` | 窗口内 +1 |
-| web 生产（bin / `npx ai-editor`） | `PORT_RANGES.web` | 窗口内 +1，并打开实际端口 |
+| web 生产（bin / `npx ai-editor`） | `PORT_RANGES.web` | 窗口内 +1；实际端口由终端打印 |
 | web 开发态（`pnpm dev` 的 server） | `PORT_RANGES.dev` | **严格单端口**（报错；Vite proxy 固定指向它） |
 
   - 为什么分段：三形态共用同一份 server 代码，兜底若跨形态游走会出现「Vite proxy 打到别的形态的 server」的**静默串数据**（dev proxy 是固定目标，无法跟随 +1）。桌面端分段刻意不动——已发布用户的 `localStorage` 偏好锚在其起点上。
   - 窗口选址（2026-09 核对 IANA 注册表）：三段都落在 IANA 已废弃登记项区间（`vat` / `rtmp-port` 一类无实现的遗留协议），真实数据库与中间件端口（MySQL 3306 / PostgreSQL 5432 / Redis 6379 / MongoDB 27017…）与系统临时端口区（Linux ≥ 32768 / Windows·macOS ≥ 49152）均在外；邻近**真在用**的协议（NVIDIA nppmp 3476 / STUN·TURN 3478 / NUT 3493）都落在桌面端窗口之外。服务只绑 `127.0.0.1`，跨机服务不构成冲突。
   - 环境变量 `AI_EDITOR_PORT` 仍可覆盖默认端口（仅 bin 直接执行入口读取，测试/多实例场景用）——**覆盖即绕过分段隔离**（有意保留的逃生口）。
-- **绑定与访问**：默认绑定 `127.0.0.1`（不对外网开放）；提示 URL / 打开浏览器一律用 `127.0.0.1` 而非 `localhost`（IPv6 优先系统上 localhost 可能解析为 `::1` 导致连接被拒）。
+- **绑定与访问**：默认绑定 `127.0.0.1`（不对外网开放）；启动提示的 URL 一律用 `127.0.0.1` 而非 `localhost`（IPv6 优先系统上 localhost 可能解析为 `::1` 导致连接被拒）。**不再自动打开浏览器**（服务启动只打印地址，由用户自己贴进浏览器）。
 - SPA：`defaultClientDist` 双路径（monorepo 开发态 `../../client/dist` / 打包安装态包内 `client-dist`）挂载为 fallback；单进程 Hono 同时服务 `/api/v1` 与静态文件。
-- 本地看界面：`pnpm start:test-project`（= `pnpm -r build` + 生产态启动 test-project，自动打开浏览器）。
+- 本地看界面：`pnpm start:test-project`（= `pnpm -r build` + 生产态启动 test-project；启动后终端打印实际端口，需手动在浏览器打开）。
 - 调试日志：创作根 `.ai-editor/config.json` 的 `debug` 段（chat/request/usage/http 四类别；纯配置文件无 env 开关），见 config.md。
 - 客户端首帧：服务端已代为先打开了上次的书 → 前端首帧若落在书架路由（`#/`）则直接进该书概览（`#/overview`）；点左栏顶部「书架」本身不弹回（仅首帧判定一次）。
 

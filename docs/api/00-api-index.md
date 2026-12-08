@@ -189,6 +189,7 @@
 | POST | `/api/v1/trash/outline/:nodeId/restore` | 回收站 |
 | DELETE | `/api/v1/trash/entity/:type/:id` | 回收站 |
 | DELETE | `/api/v1/trash/outline/:nodeId` | 回收站 |
+| POST | `/api/v1/trash/clear` | 回收站（全部清空） |
 
 ### AI 对话与提案确认（[80-api-chat.md](./80-api-chat.md)）
 

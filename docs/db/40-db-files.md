@@ -58,14 +58,16 @@
 | schema_version | number | 是 | 无 | JSON 结构版本，与 `outline.json` 顶层同步写入 |
 | current_position | string \| null | 是 | 无 | 阅读进度的章节点 id；null = 未设置。写入侧须指向存在的非软删 `chapter`（非章 400）；读侧对存量非章值沿父链兜底 |
 | deduction_nodes | string[] | 否 | 读侧兜底 `[]` | **推演边界标记**（讨论阶段）的章 id 数组；不决定推演起点、不自动进沙盘注入；顺序 = 可见章先序（写入侧去重 + 树序归一）；软删 / 失效 id 由渲染、讨论注入、工具三处过滤，不自动清理 |
-| premise | string | 否 | 读侧兜底 `""` | **项目级故事前提**（2026-12）：作者在项目概览页维护的「这本书讲什么」；进系统提示的 preamble 追加段（`../design/20-context.md` §4）；只对小说工作区可写（练习工作区 400 `KIND_MISMATCH`） |
+| story_concept | string | 否 | 读侧兜底 `""` | **故事构思**（2026-12）：作者自用的长文构思，**不进系统提示**；上限 = `MAX_PROJECT_STORY_CONCEPT_CHARS`；只对小说工作区可写（练习工作区 400 `KIND_MISMATCH`） |
+| premise | string | 否 | 读侧兜底 `""` | **故事前提**（2026-12）：作者在项目概览页维护的一段「这本书讲什么」；进系统提示的 preamble 追加段、排在 `logline` 之后（`../design/20-context.md` §4）；上限 = `MAX_PROJECT_PREMISE_CHARS`；只对小说工作区可写（练习工作区 400 `KIND_MISMATCH`） |
+| logline | string | 否 | 读侧兜底 `""` | **一句话主线**（2026-12）：单行摘要，进系统提示、排在最前（`../design/20-context.md` §4）；上限 = `MAX_PROJECT_LOGLINE_CHARS`；只对小说工作区可写（练习工作区 400 `KIND_MISMATCH`） |
 | backup_frequency_minutes | number \| null | 否 | `DEFAULT_BACKUP_FREQUENCY_MINUTES` | 自动备份频率；取值 = `BACKUP_FREQUENCIES` 之一，null / `0` = 关闭 |
 | created_at | string | 是 | 无 | ISO 8601，应用层写入 |
 | updated_at | string | 是 | 无 | ISO 8601，配置变更时更新 |
 
-- 索引/约束：原子写（临时文件 + fsync + rename）；`kind` / `author_id` / `deduction_nodes` / `backup_frequency_minutes` 缺省均由读侧兜底，**兜底值不写回**存量文件。
+- 索引/约束：原子写（临时文件 + fsync + rename）；`kind` / `author_id` / `deduction_nodes` / `backup_frequency_minutes` / 三个故事字段缺省均由读侧兜底，**兜底值不写回**存量文件；故事字段写入是**全量替换**（空串 = 清空）。
 - 关系：`current_position` / `deduction_nodes` 引用 `outline.json` 章节点（无 FK——跨存储，写入侧校验）。
-- 小说语义字段（`current_position` / `deduction_nodes`）在练习工作区不写（400 `KIND_MISMATCH`）；`kind` / `backup_frequency_minutes` 两类工作区通用。云盘凭据**不在本文件**（在 `<创作根>/.ai-editor/cloud.json`）。
+- 小说语义字段（`current_position` / `deduction_nodes` / `story_concept` / `premise` / `logline`）在练习工作区不写（400 `KIND_MISMATCH`）；`kind` / `backup_frequency_minutes` 两类工作区通用。云盘凭据**不在本文件**（在 `<创作根>/.ai-editor/cloud.json`）。
 - **待下线**：无
 
 ## `AGENTS.md` 项目规则
