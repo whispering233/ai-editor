@@ -23,6 +23,7 @@ import { ConfirmDialog } from "../components/outline/dialogs";
 import {
   ApiError,
   CLIENT_NETWORK_ERROR,
+  clearTrash,
   getTrashList,
   purgeOutlineNode,
   purgeTrashEntity,
@@ -67,6 +68,8 @@ export default function Trash() {
   // （AI 软删实体/节点会级联入回收站；ref 守卫防首帧重复拉）
   useDataRefresh(() => setReloadTick((t) => t + 1));
   const [purgeTarget, setPurgeTarget] = useState<PurgeTarget | null>(null);
+  /** 全部清空确认框（danger；在途不可关由 ConfirmDialog 的 canCloseConfirm 保证） */
+  const [clearOpen, setClearOpen] = useState(false);
   /** 节点还原 409 祖先冲突（行内展示：最近一个软删祖先 + 还原快捷按钮） */
   const [ancestorConflict, setAncestorConflict] = useState<{
     node: TrashOutlineNode;
@@ -215,6 +218,14 @@ export default function Trash() {
 
   const isEmpty = data !== null && data.entities.length === 0 && data.nodes.length === 0;
 
+  /** 全部清空确认执行：成功 → 关框 + **就地刷新为空态**（不跳转）；失败抛给 ConfirmDialog 内联显示 */
+  async function handleClearConfirm() {
+    await clearTrash();
+    // 大纲 tab 联动：节点被物理清除，全局树重拉（与逐条 purge 同口径）
+    useProjectStore.getState().loadOutline();
+    await reload();
+  }
+
   return (
     <section>
       {/* 页头（统一壳）：标题 + 刷新（标题行右侧）+ 说明行 + 分割线 */}
@@ -226,9 +237,21 @@ export default function Trash() {
           </p>
         }
         action={
-          <Button onClick={() => void reload()} disabled={loading} icon={<ReloadOutlined />}>
-            刷新
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button onClick={() => void reload()} disabled={loading} icon={<ReloadOutlined />}>
+              刷新
+            </Button>
+            {/* 全部清空（不可恢复）：icon-button 表皮；两侧都空时 disabled（DESIGN.md §回收站） */}
+            <Button
+              color="danger" variant="text"
+              size="small"
+              aria-label="全部清空回收站"
+              title="全部清空回收站"
+              icon={<DeleteOutlined />}
+              disabled={data === null || isEmpty}
+              onClick={() => setClearOpen(true)}
+            />
+          </div>
         }
       />
 
@@ -382,6 +405,18 @@ export default function Trash() {
           danger
           onConfirm={handlePurgeConfirm}
           onClose={() => setPurgeTarget(null)}
+        />
+      )}
+
+      {/* 全部清空二次确认（danger；描述带两侧确切数量；失败在框内显示，在途不可关） */}
+      {clearOpen && data !== null && (
+        <ConfirmDialog
+          title="全部清空回收站"
+          description={`将永久删除 ${data.entities.length} 个实体与 ${data.nodes.length} 个大纲节点（含正文、历史、批注与关联），不可恢复。`}
+          confirmLabel="确认全部清空"
+          danger
+          onConfirm={handleClearConfirm}
+          onClose={() => setClearOpen(false)}
         />
       )}
     </section>

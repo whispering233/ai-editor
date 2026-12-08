@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { createRelation } from "@whispering233/ai-editor-db";
+import { createOutlineNode, deleteOutlineNode, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
 import { errorHandler } from "../middleware/error.js";
 import {
   closeProject,
@@ -215,5 +216,55 @@ describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
     expect(((await staleRestore.json()) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
     const stalePurge = await app.request(`/api/v1/trash/entity/character/${a}`, { method: "DELETE", headers: HOST_HEADERS });
     expect(stalePurge.status).toBe(404);
+  });
+});
+
+describe("POST /api/v1/trash/clear（全部清空）", () => {
+  it("空回收站 → 200 { purgedEntities: 0, purgedNodes: 0 }（幂等，不 400/404）", async () => {
+    const app = buildApp();
+    openProject();
+    await createCharacter(app, "张三"); // 未软删：不属回收站条目
+
+    const res = await app.request("/api/v1/trash/clear", { method: "POST", headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, data: { purgedEntities: 0, purgedNodes: 0 } });
+  });
+
+  it("软删卷挂 2 软删章 + 1 软删实体 → 计数含子树，outline.json 整棵消失，未软删对象不动", async () => {
+    const app = buildApp();
+    openProject();
+    const project = getCurrentProject()!;
+
+    // 大纲树：软删卷（2 章，级联软删）+ 在册卷（1 章）
+    const volume = createOutlineNode(project.root, { type: "volume", title: "软删卷", parentId: "root", updatedAt: T0 });
+    createOutlineNode(project.root, { type: "chapter", title: "章一", parentId: volume.id, updatedAt: T0 });
+    createOutlineNode(project.root, { type: "chapter", title: "章二", parentId: volume.id, updatedAt: T0 });
+    const liveVolume = createOutlineNode(project.root, { type: "volume", title: "在册卷", parentId: "root", updatedAt: T0 });
+    const liveChapter = createOutlineNode(project.root, { type: "chapter", title: "在册章", parentId: liveVolume.id, updatedAt: T0 });
+    deleteOutlineNode(project.root, volume.id, T0); // 软删整棵（卷 + 2 章）
+
+    // 实体：软删张三 + 在册李四
+    const { id: deletedId } = await createCharacter(app, "张三");
+    const { id: liveId } = await createCharacter(app, "李四");
+    await app.request(`/api/v1/entity/character/${deletedId}`, { method: "DELETE", headers: HOST_HEADERS });
+
+    const res = await app.request("/api/v1/trash/clear", { method: "POST", headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    // purgedNodes 含随父一起消失的 2 章（顶层节点只有 1 个）
+    expect(await res.json()).toEqual({ success: true, data: { purgedEntities: 1, purgedNodes: 3 } });
+
+    // outline.json：软删整棵消失，未软删卷 / 章保留
+    const tree = readOutlineFile(project.root);
+    expect(tree.children.map((n) => n.id)).toEqual([liveVolume.id]);
+    expect(findOutlineNode(tree, liveChapter.id)).toBeDefined();
+    expect(findOutlineNode(tree, volume.id)).toBeUndefined();
+
+    // 实体：软删的已物理清除（常规查询 404），在册的照旧 200
+    expect((await app.request(`/api/v1/entity/character/${deletedId}`, { headers: HOST_HEADERS })).status).toBe(404);
+    expect((await app.request(`/api/v1/entity/character/${liveId}`, { headers: HOST_HEADERS })).status).toBe(200);
+
+    // 回收站已空（两侧都清完）
+    const trash = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
+    expect(((await trash.json()) as { data: unknown }).data).toEqual({ entities: [], nodes: [] });
   });
 });

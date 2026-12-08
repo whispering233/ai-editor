@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
+import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
 import {
   createOutlineNode,
   deleteOutlineNode,
@@ -15,6 +16,7 @@ import {
   listDeletedNodes,
   moveOutlineNode,
   purgeOutlineNode,
+  purgeOutlineNodes,
   OutlineError,
   restoreOutlineNode,
   updateOutlineNodeInfo,
@@ -408,6 +410,54 @@ describe("purgeOutlineNode（物理删除）", () => {
 
   it("节点不存在 → NODE_NOT_FOUND", () => {
     expectOutlineError(() => purgeOutlineNode(dir, "sc-999"), "NODE_NOT_FOUND");
+  });
+});
+
+describe("purgeOutlineNodes（批量物理删除）", () => {
+  /** 子节点列表（容器挡掉 scene 叶子） */
+  const kidsOf = (node: OutlineFileNode | undefined): OutlineFileNode[] =>
+    (node as { children?: OutlineFileNode[] } | undefined)?.children ?? [];
+
+  it("一次读树一次写：多个顶层节点连同子树一并移除，计数含子孙", () => {
+    seedTree();
+    const tree0 = readOutlineFile(dir);
+    const v1 = tree0.children[0];
+    const v2 = tree0.children[1];
+    const ch1 = kidsOf(v1)[0];
+    const sc1 = kidsOf(ch1)[0];
+    const ch2 = kidsOf(v2)[0];
+
+    // 卷1[章1[场景1]] + 卷2[章2]：一次删两个卷 → 5 个节点全部移除
+    expect(purgeOutlineNodes(dir, [v1.id, v2.id])).toBe(5);
+    const tree = readOutlineFile(dir);
+    expect(tree.children).toEqual([]);
+    for (const id of [v1.id, ch1.id, sc1.id, v2.id, ch2.id]) {
+      expect(findOutlineNode(tree, id)).toBeUndefined();
+    }
+  });
+
+  it("只删命中节点：兄弟卷与其章保留；未知 / 已移除 id 静默跳过", () => {
+    seedTree();
+    const tree0 = readOutlineFile(dir);
+    const v1 = tree0.children[0];
+    const v2 = tree0.children[1];
+    const ch1 = kidsOf(v1)[0];
+    const sc1 = kidsOf(ch1)[0];
+
+    // 命中【章1】（子树含场景1）+ 未知 id：计数 = 2，卷1 仍在（只剩空 children）
+    expect(purgeOutlineNodes(dir, [ch1.id, "sc-999"])).toBe(2);
+    const tree = readOutlineFile(dir);
+    expect(findOutlineNode(tree, sc1.id)).toBeUndefined();
+    expect(kidsOf(findOutlineNode(tree, v1.id))).toEqual([]);
+    expect(findOutlineNode(tree, v2.id)).toBeDefined();
+    // 已移除的 id 再次传入：幂等，计数 0
+    expect(purgeOutlineNodes(dir, [ch1.id])).toBe(0);
+  });
+
+  it("空 id 列表 → 0（不读失败、不报错）", () => {
+    seedTree();
+    expect(purgeOutlineNodes(dir, [])).toBe(0);
+    expect(readOutlineFile(dir).children).toHaveLength(2);
   });
 });
 

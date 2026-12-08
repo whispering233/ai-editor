@@ -55,6 +55,7 @@ import type {
   SearchRes,
   TextAnalysisReq,
   TextAnalysisRes,
+  TrashClearRes,
   WorkspaceKind,
   WritingStatsRes,
 } from "@whispering233/ai-editor-shared";
@@ -618,6 +619,11 @@ export interface PurgeOutlineRes {
 /** 彻底删除大纲节点（仅回收站清理用；物理清除不可恢复） */
 export function purgeOutlineNode(nodeId: string): Promise<PurgeOutlineRes> {
   return apiFetch<PurgeOutlineRes>(`/trash/outline/${nodeId}`, { method: "DELETE" });
+}
+
+/** 清空回收站（两侧一次性物理清除；响应 = 实际清除量，空回收站 = 0/0，幂等；不可恢复） */
+export function clearTrash(): Promise<TrashClearRes> {
+  return apiFetch<TrashClearRes>("/trash/clear", { method: "POST" });
 }
 
 // ============ 实体 CRUD（S3.5；契约 = docs/api/30-api-entity.md「实体 CRUD」，软删过滤） ============
