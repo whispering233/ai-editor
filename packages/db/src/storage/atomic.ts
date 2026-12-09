@@ -87,7 +87,7 @@ function fsyncDir(dir: string): void {
       try {
         closeSync(dfd);
       } catch {
- // 忽略
+        // closeSync 失败无从处置：目录 fsync 已按降级忽略，关闭错误不得覆盖原结果
       }
     }
   }
