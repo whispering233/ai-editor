@@ -9,24 +9,13 @@
 - 装配约定与边界见 `docs/design/build.md`「测试装配（test-support）」；延后手段与已否决项见 `docs/design/backlog.md`「减代码治理」。
 - 度量：每卡以 `git diff --numstat` 按本卡文件清单汇总（净减 = 删 − 增），并核对「同一 `it` 的 `expect` 序列不变」。
 - 统一验收命令：`pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（包名逐字：`@whispering233/ai-editor-{server,db,tools,client,agent,shared}`）。
-- 串行链：`T01 → T02 → T11`、`T01 → T03 → T11`、`T04 → T05`、`T07 → T08 → T09`；`T12` 恒末位。
+- 串行链：`T02 → T11`、`T03 → T11`、`T04 → T05`、`T07 → T08 → T09`；`T12` 恒末位。
 - 可并行组（改动范围无交集）：`{T02, T03}`、`{T04, T06, T07, T10}`。
-
-### T01 server `test-support` 基座与试点迁移
-- **目标**：`packages/server/src/test-support/` 提供沙箱 / 临时目录 / 书籍 fixture / 项目周期 / boot / 信封六个装配入口，三个试点用例改用它，净减 ≥120 行且断言不变
-- **改动范围**：`packages/server/src/test-support/**`、`packages/server/tsconfig.json`、`packages/server/src/project-context.test.ts`、`packages/server/src/routes/{annotation,kind-guard}.test.ts`；不改生产代码
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-server test && pnpm lint` 全绿
-  2. 三个试点文件的 `git diff --numstat` 净减 ≥120，且 `git diff -w` 中同一 `it` 的 `expect` 序列无改动
-  3. `packages/server/dist` 内不含 `test-support`；harness 每个导出参数 ≤2（出现 `{mode, force, skipX}` 类开关即未完成）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/build.md#测试装配test-support`
 
 ### T02 server 路由测试迁移
 - **目标**：`packages/server/src/routes/**` 的 32 个测试文件全部改走 harness，净减 ≥1,300 行
 - **改动范围**：`packages/server/src/routes/*.test.ts`（32 个）；不改测试断言与生产代码
-- **依赖**：T01
+- **依赖**：无（harness 基座已落地）
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-server test` 全绿，`it(` 数量不减
   2. 本卡文件清单 `git diff --numstat` 净减 ≥1,300
@@ -36,8 +25,8 @@
 
 ### T03 server cloud / backup / index 迁移
 - **目标**：`packages/server/src/{cloud/**,backup.test.ts,index.test.ts}` 改走 harness，净减 ≥350 行
-- **改动范围**：上述文件 + 复用 T01 的 harness
-- **依赖**：T01
+- **改动范围**：上述文件 + 复用已落地的 harness
+- **依赖**：无（harness 基座已落地）
 - **验收**：
   1. `pnpm --filter @whispering233/ai-editor-server test` 全绿
   2. 本卡文件清单净减 ≥350
@@ -77,7 +66,7 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/build.md#测试装配test-support`
 
-### T07 client `renderSsr` / `useGlobals` 与迁移
+### T07 client `renderSsr` / `stubGlobals` 与迁移
 - **目标**：SSR 渲染用例与 `vi.stubGlobal` 用例改走 harness，净减 ≥900 行
 - **改动范围**：`packages/client/src/test-support/**`、`packages/client/tsconfig.json`、`packages/client/src/**/*.test.tsx`
 - **依赖**：无
