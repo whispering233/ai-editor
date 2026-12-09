@@ -61,7 +61,7 @@ export const MAX_NODE_TITLE_CHARS = 200;
 
 /**
  * 大纲节点摘要上限（字符）：**当前只有前端 maxLength 在用**——服务端 zod 对 summary 尚无长度约束
- * （见 backlog.md 的「请求体 summary 无上限」条）；先把产品口径定下来，服务端补约束时同引。
+ * （见 `docs/design/backlog.md`「大纲 summary 的服务端 zod 没有上限」）；先把产品口径定下来，服务端补约束时同引。
  * 与标题是不同概念（标题必填 / 摘要可选），故不合并成一个常量。
  */
 export const MAX_NODE_SUMMARY_CHARS = 200;

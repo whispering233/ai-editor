@@ -994,7 +994,7 @@ projectRoutes.get("/backups", (c) => {
 // 手动备份文件名落类型段「手动」（<时间戳>-手动-<设备>[-<标签>][-人物N-设定N-章N].zip）
 //
 // 本端点的 400 文案有专属前缀且**刻意不带 fields**（历史契约）：统一成标准 ZodError 形状
-//（zod 首条文案 + fields）属对外可见变更，登记在 backlog §服务端工程，不在消重范围内改——
+//（zod 首条文案 + fields）属对外可见变更，见 `docs/design/backlog.md`「`POST /project/backup` 的 400 形状与其余端点不一致」，不在消重范围内改——
 // 故这里保留一层本地转换，其余端点一律直接用 `parseJsonBody`。
 async function parseBackupBody(c: Context) {
   try {

@@ -4,7 +4,7 @@
 // GET /api/v1/relation?source_type=hook&relation_type=depends_on&depth=1（全量依赖边，行内「依赖:」展示）；
 // 详情 GET /api/v1/entity/hook/:id（relations：plants/advances/resolves/depends_on/involves）
 // （布局线框/信息层级/关键交互/状态）
-// MVP 简化（backlog #13）：不展示 _health 指标与章节序（埋点章/预计回收章）——位置展示为详情
+// MVP 简化：不展示 _health 指标与章节序（埋点章/预计回收章）——位置展示为详情
 // relations 的节点 id（plants source_id / resolves / data.expected_resolve_node_id）
 // 关键交互：
 // - 新建：POST /entity/hook + 有埋点节点再 POST /relation（outline_node → hook，plants）
@@ -1030,7 +1030,7 @@ function HookDetailView({ detail }: { detail: EntityDetailRes }) {
       <p className="text-xs text-muted-foreground">
         创建于 {formatTimestamp(detail.createdAt)} · 更新于 {formatTimestamp(detail.updatedAt)}
       </p>
-      {/* 埋点/回收位置（MVP：节点 id；章节序后续迭代服务端现推——backlog #13） */}
+      {/* 埋点/回收位置（MVP：节点 id；章节序后续迭代由服务端现推） */}
       <RelationBlock
         title="埋点节点"
         items={plants.map((r) => r.sourceName ?? r.sourceId)}

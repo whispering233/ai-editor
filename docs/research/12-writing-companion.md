@@ -1,7 +1,7 @@
 # 写作陪伴与诊断：2025–2026 竞品调研
 
 > **本文档职责**：记录「作品体检 / 写作陪伴 / 上手导入」三条候选主线的竞品依据与取舍，供排期与设计引用。只保留结论、关键证据与被否候选的一句话理由；完整抓取过程不入库。
-> 关联：作品体检设计见 [`../design/85-diagnostics.md`](../design/85-diagnostics.md)；候选登记见 [`../design/backlog.md`](../design/backlog.md)。
+> 关联：作品体检设计见 [`../design/85-diagnostics.md`](../design/85-diagnostics.md)。候选清单即本文 §4，被否候选的 One-liner 理由见 §6。
 
 ## 1. 口径
 

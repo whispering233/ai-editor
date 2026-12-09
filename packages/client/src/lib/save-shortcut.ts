@@ -11,7 +11,7 @@
 // - 本页无保存动作时只 preventDefault（全站拦下浏览器原生「保存网页」对话框），不做事、不提示
 // - **`false` = 本次未保存**（保存失败 / 已有保存在途 / 表单未就绪）：各页保存动作自己 catch 错误并给
 //   可见 UI，promise 一律 resolve ⇒ 只看 rejection 会把「保存失败」当成成功。快捷键已无后续阶段消费
-//   这个信号（清理 `SaveHandler` 收窄 + 各页 `return false` 登记在 `docs/design/backlog.md`）。
+//   这个信号（清理 `SaveHandler` 收窄 + 各页 `return false` 当前已无消费者；收窄它是一步机械改动（未立项）。
 import { useEffect, useRef } from "react";
 
 /** 保存快捷键主键（`KeyboardEvent.key` 小写；设置页「快捷键」清单的唯一键位来源） */

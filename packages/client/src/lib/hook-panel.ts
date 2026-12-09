@@ -1,5 +1,5 @@
 // 伏笔面板辅助纯函数与复合写编排（S9.1）
-// MVP 简化（backlog #13）：本模块不消费 _health 字段、不计算章节序——只处理基础字段与生命周期
+// MVP 简化：本模块不消费 _health 字段、不计算章节序——只处理基础字段与生命周期
 import type {
   DeltaChange,
   EntitySummary,

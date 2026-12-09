@@ -103,7 +103,7 @@ export interface RelationTypeUsage {
 /**
  * 本项目已用的**自定义**关系类型 + 条数（不在 `RELATION_TYPES` 里的即作者自由输入的类型）。
  * 稳定序：条数降序，同条数按类型名码点序（不依赖 locale，测试可锁）。
- * 自定义类型无中心记录（backlog「自定义关系类型改名/合并」），下拉只能从存量关系派生。
+ * 自定义类型无中心记录（见 `docs/design/backlog.md`「自定义关系类型没有改名 / 合并入口」），下拉只能从存量关系派生。
  */
 export function customRelationTypeUsages(
   relations: readonly { relationType: string }[],

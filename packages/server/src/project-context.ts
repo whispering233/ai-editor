@@ -37,7 +37,7 @@ export interface ProjectContext {
 // ============ currentProject 内存单例（S1.2） ============
 //
 // 语义：单进程内存中只有一个 currentProject，所有 API 调用共享；
-// create/open 切换它、close 清空它。多项目并发打开不在 MVP 范围（backlog）。
+// create/open 切换它、close 清空它。多项目并发打开不在 MVP 范围（见 `docs/design/00-master-design.md`「不做的能力」）。
 // 模块级可变状态 + 显式读写函数：路由层可读可写。
 
 /** 当前打开的项目（null = 无） */

@@ -2,7 +2,7 @@
 //
 // 为什么单独成文件：同一判定原先在 client / db / server 各写一份（`isRecord` / `isPlainObject` /
 // 内联条件），改口径时没有任何一处会报错。反向内联形态（`typeof x !== "object" || …`）尚未收口，
-// 清单见 `docs/design/backlog.md`「`isRecord` 的反向内联形态」。
+// 反向内联形态（`typeof x !== "object" || x === null || Array.isArray(x)`）散在 shared/db/tools/client，逐文件改成 `if (!isRecord(x))` 即可，不单独立项。
 //
 // 语义边界：函数按 `typeof` 不算对象；类实例算（字段可索引）。不要把本函数当成「纯数据」校验——
 // 它只回答「能不能按对象取键」，不校验原型、可枚举性或字段类型。

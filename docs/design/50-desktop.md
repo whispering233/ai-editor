@@ -81,7 +81,7 @@
 | 界面缩放 | preload `getZoomState()` / `setZoom(intent)` / `onZoomChanged(handler)` → 主进程 `setZoomFactor` + 写 `desktop.json`；只收**意图**（`"in"` / `"out"` / `"reset"` 白名单），**不收数字**，档位表与 clamp 留在主进程。可见性与控件口径见 §4.1 |
 | 应用菜单 | 最小模板：Edit 角色（undo/redo/cut/copy/paste/selectAll）+ 视图（界面缩放三项，见 §4.1）+ reload + devtools（仅 dev）+ 打开书库目录 + 打开日志目录 + 帮助（版本行 + 检查更新… + 关于，见 §4.2）+ quit/close。**macOS 上不设菜单 ⇒ Cmd+C/V 失效**（输入框粘贴全废），菜单是刚需不是装饰 |
 | 外链与导航 | `setWindowOpenHandler` → **一律 deny** + `shell.openExternal`；`will-navigate` 只放行同源 `http://127.0.0.1:<端口>`（含 SPA hash 变化），其余 `preventDefault` 后转外部浏览器；**非 http(s) 协议直接丢弃**（不调 openExternal）。参考资料页有 `target="_blank"` 外链，不拦就弹出无地址栏的怪窗口 |
-| 导出下载（项目 zip / 小说文档 zip / 纯文本 TXT） | **零改动**：Electron 默认弹保存对话框（只有显式调 `setSavePath` 才会静默落盘）；三条导出共用同一 `<a download>` 管道，「目录选择」属未排期项（见 `backlog.md`） |
+| 导出下载（项目 zip / 小说文档 zip / 纯文本 TXT） | **零改动**：Electron 默认弹保存对话框（只有显式调 `setSavePath` 才会静默落盘）；三条导出共用同一 `<a download>` 管道，「目录选择」见 `backlog.md`「桌面版导出不能直写目录」 |
 | 不做 | 「在浏览器中打开」入口（web 能力由 CLI 形态承担）、API key 首配向导、托盘、多窗口、拖拽导入、`showDirectoryPicker`（Chromium 的 File System Access API 拿不到绝对路径，对「打开项目」无用） |
 
 ### 4.1 界面缩放（整站，2026-11）
@@ -198,7 +198,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 **三条硬约定**：① 提示与安装只在 `update-downloaded` 之后（下载期间不打扰用户）；② 安装前必须先 `await closeServer()`——安装器要替换正在运行的程序文件；③ **手动检查期间对话框由手动流程独占**（`manualCheckInFlight`），事件路径不弹框——否则真机实测会出现「正在后台下载」+「已下载」两个框（差分 0 字节时几乎是瞬间叠在一起）。
 
-**信任锚与安全边界（未签名 + GitHub Releases）**：可执行文件的可信性 = GitHub Releases 的 TLS + 仓库写权限（2FA）+ `latest.yml` 里的 sha512。**sha512 与安装包同源**：挡得住下载损坏/中间人，**挡不住 Release 被篡改**；用户侧 SmartScreen 提示依旧（与首版一致，不新增问题）。消除这条边界的唯一办法 = 代码签名（触发条件见 `backlog.md`）。
+**信任锚与安全边界（未签名 + GitHub Releases）**：可执行文件的可信性 = GitHub Releases 的 TLS + 仓库写权限（2FA）+ `latest.yml` 里的 sha512。**sha512 与安装包同源**：挡得住下载损坏/中间人，**挡不住 Release 被篡改**；用户侧 SmartScreen 提示依旧（与首版一致，不新增问题）。消除这条边界的唯一办法 = 代码签名（触发条件见 §9）。
 
 **首次升级路径（不可自动化的一跳）**：第一个带更新能力的版本**必须手动下载安装一次**——老版本里没有更新器。README / CHANGELOG 要写明，否则用户会以为「早该自动升上来」。
 

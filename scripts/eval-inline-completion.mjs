@@ -164,7 +164,7 @@ function judge(sample, text, limit) {
 async function run() {
   if (ARM === "c") {
     throw new Error(
-      "C 臂（补全也带只读工具）跑不了：它需要服务端一个开发期开关，产品面没有（见 docs/design/backlog.md 的候选卡）。先跑 --arm b。",
+      "C 臂（补全也带只读工具）跑不了：它需要服务端一个开发期开关，产品面没有（C 臂未立项，理由与数据见 docs/research/11-inline-completion.md）。先跑 --arm b。",
     );
   }
   if (!existsSync(SAMPLES_PATH)) throw new Error(`没有样本文件：先跑 --capture（期望 ${SAMPLES_PATH}）`);

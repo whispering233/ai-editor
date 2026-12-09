@@ -188,12 +188,12 @@
   凡进入**断言**或**接口契约**（列表返回顺序）的排序一律用码元比较（`a < b ? -1 : a > b ? 1 : 0`）或 ASCII 键；
   中文名排序只允许出现在纯展示层，且不得被测试固定。已因此红过两次 CI（v0.0.66 前后各一次）。
 - 变异 / 探针验证只能用 `cp -r` 真副本或 `git worktree`，禁止硬链接副本 + 就地截断写（会写穿 inode 污染源仓库）；恢复后复跑全量回归；worktree 验证的前置条件见「协作流程」。
-- **测试装配一律走各包 `src/test-support/**`**（已落地 server / db / tools / agent / shared 五包；入口 = `sandboxHome` / `tempDirs` / `projectCycle` / `tempDb` / `createTestBook` / `bootTestServer` / `createTestApp` / `readEnvelope`；清单与边界见 `build.md`「测试装配（test-support）」）。**client 侧不做**（已测量无正收益，见 `docs/research/21-code-metrics.md`）。harness 导出**最多 2 个参数**、变体传数据不传开关（`{mode, force, skipX}` 视为未完成）、**名字不得以 `use` 开头**（`react-hooks/rules-of-hooks` 会把顶层调用误判成 Hook）；**留在用例内、不进 harness**：文件头契约注释、文档逐字键集表（断言本体）、端点点位清单、`vi.mock`（hoisted 约束）。Windows 本机剩余的既有红只剩「本地 WebDAV 403」一类（`webdav.integration` 12；`0600` 权限断言已按平台跳过——NTFS 不映射 POSIX 位），清单见 `backlog.md`「开发环境」；临时目录清理的约定（`maxRetries` 与「为什么 `force` 不管用」）见 `build.md`——**不能当基线**。
+- **测试装配一律走各包 `src/test-support/**`**（已落地 server / db / tools / agent / shared 五包；入口 = `sandboxHome` / `tempDirs` / `projectCycle` / `tempDb` / `createTestBook` / `bootTestServer` / `createTestApp` / `readEnvelope`；清单与边界见 `build.md`「测试装配（test-support）」）。**client 侧不做**（已测量无正收益，见 `docs/research/21-code-metrics.md`）。harness 导出**最多 2 个参数**、变体传数据不传开关（`{mode, force, skipX}` 视为未完成）、**名字不得以 `use` 开头**（`react-hooks/rules-of-hooks` 会把顶层调用误判成 Hook）；**留在用例内、不进 harness**：文件头契约注释、文档逐字键集表（断言本体）、端点点位清单、`vi.mock`（hoisted 约束）。Windows 本机剩余的既有红只剩「本地 WebDAV 403」一类（`webdav.integration` 12；`0600` 权限断言已按平台跳过——NTFS 不映射 POSIX 位），清单见 `build.md`「本地开发」；临时目录清理的约定（`maxRetries` 与「为什么 `force` 不管用」）见 `build.md`——**不能当基线**。
 - **工具阻塞项的注释口径**（2026-11）：`pi-lens-ignore: <rule>` 只允许用于「结构已保证、工具无法验证」的两类固定形状——SQL 占位符插值（如 `IN (?,?,?)` 的拼接）、schema 快照 / 字面量联合表名；抑制必须同级写一句真实来源，禁当兜底。`SAFETY:` 沿用 `relation.ts` / `entity.ts` 同族措辞（无投影 `select()` 返回全列 ↔ 行映射器假设足够），不新起第二种说法。undici `factory` / `clientFactory` 的 `opts: object` 是上游签名（`pool.d.ts` / `agent.d.ts` / `proxy-agent.d.ts`），禁为过 lint 收窄成 `Pool.Options`（参数逆变会赋不进该字段）。无投影 `select()` 需要 widen 断言、投影 `select()` 不需要——差别以 `pnpm typecheck` 实断为准，不靠记忆。
 
 ## 产品非目标与延期项
 
-- 非目标（理由见 `docs/design/00-master-design.md`「批量导入边界」）：不做超长小说正文生成、不做批量拆解导入——重新引入前必须先改设计文档；延期项与有意口径见 `docs/design/backlog.md`（多标签页、undo、token 聚合面、跨书参考资料导入等）。
+- 非目标（理由见 `docs/design/00-master-design.md`「批量导入边界」）：不做超长小说正文生成、不做批量拆解导入——重新引入前必须先改设计文档；延期项与有意口径见 `docs/design/00-master-design.md`「不做的能力」（多标签页、undo、token 聚合等）。
 
 ## 仓库与目录
 

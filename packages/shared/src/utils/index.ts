@@ -2,7 +2,7 @@
 export * from "./id.js";
 export * from "./format.js";
 export * from "./mapping.js";
-export * from "./object.js"; // 对象判定（isRecord / asRecord；反向内联形态的清单见 backlog）
+export * from "./object.js"; // 对象判定（isRecord / asRecord）
 export * from "./compare.js"; // 码元序比较（平台无关；词典 / 排序 / 稳定分页共用）
 export * from "./entity-dictionary.js"; // 实体词典构建与最长优先匹配（分析 / 提及 / 补全 / 内联高亮共用）
 export * from "./backup.js";

@@ -168,7 +168,7 @@ const RULES: Rule[] = [
   {
     // 可点内联引用（`DESIGN.md` §Components `ref-chip`）的家族串：只允许出现在唯一实现里。
     // ⚠ 不要写成 `rounded-*`——那是「`rounded` + 零个或多个连字符」，会漏掉全部 `rounded-md` 站点，
-    // 反而命中书架「已打开」的静态胶囊（裸 `rounded`，有意不迁移，见 `backlog.md`）。
+    // 反而命中书架「已打开」的静态胶囊（裸 `rounded`，有意不迁移——形态与 `type-badge` 不同，不并进 `ref-chip`）。
     id: "ref-chip-shell",
     violationsIn: (line) => /rounded-(?:sm|md) border border-border px-1\.5 py-0\.5/.test(line),
     allow: (file) => file === "components/ui/ref-chip.tsx",
@@ -177,7 +177,7 @@ const RULES: Rule[] = [
     // 卡形加载占位（`DESIGN.md` §Components `skeleton-block`）：壳串只允许出现在唯一实现里。
     // **正则与圆角无关**（`md|lg`）：骨架圆角跟着 `card` 档位走，只钉一个档位就会在换档后
     // 对新抄的另一个档位漏报。人物页那两处是**有意不收**的例外（它是两列假卡、加载后是
-    // tabs + 单卡，形态本就不一致，已登记 `backlog.md`）——它一旦改成真卡形态，就从白名单里拿掉。
+    // tabs + 单卡，形态本就不一致）——它一旦改成真卡形态，就从白名单里拿掉。
     id: "skeleton-block-shell",
     violationsIn: (line) => /space-y-3 rounded-(?:md|lg) border border-border p-4/.test(line),
     allow: (file) => file === "components/ui/skeleton-block.tsx" || file === "components/character/character-detail.tsx",
@@ -239,7 +239,7 @@ const ERROR_BANNER_ALLOW = [
 
 /** 错误文案色（`DESIGN.md` §Colors「交互与语义」Error text）：`--error-text` 只覆盖**裸底**上的错误文字
  * （白 / 灰面 / 容器）。红淡底是合成面，`--error-text` 的实测值不覆盖它 ⇒ 红底块里的字仍是
- * `text-destructive`（换色前必须先按 alpha 合成重算对比度，见 `docs/design/backlog.md`）。
+ * `text-destructive`（换色前必须先按 alpha 合成重算对比度，见 `docs/design/backlog.md`「红淡底上的错误文案仍是 `text-destructive`」）。
  *
  * 豁免只有两类：① 同一字面量里同时含 `bg-destructive`（= 红底块里的字，逐行判定）；
  * ② 文件级白名单。**为什么不用行级白名单**：`compute-preview` 的红底块把块首（带 `bg-destructive/10`）
@@ -638,7 +638,7 @@ describe("守卫规则自检（规则必须能识别违规样例，否则规则�
       rule?.violationsIn(`<div className="space-y-2 rounded-md border border-border p-4">`),
     ).toBe(false);
     expect(rule?.allow?.("components/ui/skeleton-block.tsx")).toBe(true);
-    // 人物页例外：有意不收（见 backlog.md），改形态后必须从白名单拿掉
+    // 人物页例外：有意不收（骨架与加载后形态不一致），改形态后必须从白名单拿掉
     expect(rule?.allow?.("components/character/character-detail.tsx")).toBe(true);
     expect(rule?.allow?.("pages/EntityDetail.tsx")).toBe(false);
   });
