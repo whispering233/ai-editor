@@ -30,7 +30,7 @@
 
 6. **服务端已被主动关掉时不再拦**：更新安装（`closeServer()` → `quitAndInstall`）与切换书库（`closeServer()` → `app.relaunch()` + `app.quit()`）都是「先关服务端再 quit」——此时 flush 的 HTTP 必然失败，拦下去只会弹假警报，还可能让「留在这里」取消掉正在进行的安装。判定单源 = `quit-sequence.ts` 的 `shouldSkipFlushOnClose`（复用 `closing` 标志）。
 
-**不做**（有意）：浏览器形态的 `pagehide` 兜底（flush 通道只属桌面版；浏览器形态改由 `beforeunload` 在**有未落盘改动**时给原生确认，见 `DESIGN.md` `settings-leave-guard`）、崩溃 / 断电恢复（另一个问题域）——后者的触发条件见 `backlog.md`。
+**不做**（有意）：浏览器形态的 `pagehide` 兜底（flush 通道只属桌面版；浏览器形态改由 `beforeunload` 在**有未落盘改动**时给原生确认，见 `DESIGN.md` `settings-leave-guard`）、崩溃 / 断电恢复（另一个问题域）——触发条件 = 出现「断电 / 崩溃丢一段字」的真实反馈；方向 = localStorage 草稿 + 启动恢复提示，但先要定「草稿与服务端哪份更新」（等于引入第二份真相）。
 
 ## 2. 配置与数据位置
 
@@ -204,13 +204,13 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 **发布侧前置**：每个 Release 必须同时挂 `AI-Editor-<v>-win-x64.exe` + `latest.yml` + `<同名>.exe.blockmap`。**资产名不得含空格**——自动更新要求「磁盘文件名 = 上传后的资产名 = `latest.yml` 里的 `url`」**逐字一致**：GitHub 上传会把空格换成**点**（v0.0.43 实测资产名 = `AI.Editor-0.0.43-win-x64.exe`），而 electron-builder 写进 `latest.yml` 的是把空格换成**短横**的名字，更新器又按 yml 的 `url` 直拼 `/releases/download/<tag>/<名>`（`GitHubProvider.resolveFiles`，**不做资产清单回退**）⇒ 差一个字符就 404、更新全断。因此 `win.artifactName` / `linux.artifactName` / `mac.artifactName` 固定为无空格的 `AI-Editor-…`（macOS 暂不出包，但配置不得留空格——恢复出包时不用再修）。**缺 `latest.yml` ⇒ 所有旧版的检查更新直接失败**（`ERR_UPDATER_CHANNEL_FILE_NOT_FOUND`）；缺 blockmap 只影响带宽。electron-builder 只负责产出这三样与包内 `resources/app-update.yml`（`electron-builder.yml` 的 `publish` 段是这两份元数据的前提），**上传唯一路径仍是 `softprops/action-gh-release`**，`pack.mjs` 显式传 `--publish never` 防两条上传路径打架（CI 也没有 GH_TOKEN 可交给 electron-builder）。完整发布纪律见 `build.md`。
 
-**验证状态（真机，2026-09-16/17）**：连续五跳升级全部成功——v0.0.44→0.0.45（差分 2%）、v0.0.44→0.0.46（1%）、v0.0.46→影子 0.0.47（同载荷，验「无清除数据框」与单框逻辑）、v0.0.46→0.0.47（1%）、v0.0.47→0.0.48（2%，98 个变更块 / 2,115 KB of 132,598 KB）。共同结论：差分下载真的生效（不是全量）、`--updated,/S,--force-run` 静默安装成功、应用自动拉起、版本号确实变化（日志 `Update for version 0.0.48 is not available`）、v0.0.45 起全程无清除数据框；下载时旧缓存 sha512 不匹配会自愈（`Directory for cached update will be cleaned`）。**代码新旧的可靠指纹**：旧代码会打 `disableWebInstaller is set to false …`，v0.0.45+ 不应出现。未专门观测：安装时是否弹 UAC、对话框 Esc/Enter 语义（真机顺手验，登记于 `backlog.md`）。
+**验证状态（真机，2026-09-16/17）**：连续五跳升级全部成功——v0.0.44→0.0.45（差分 2%）、v0.0.44→0.0.46（1%）、v0.0.46→影子 0.0.47（同载荷，验「无清除数据框」与单框逻辑）、v0.0.46→0.0.47（1%）、v0.0.47→0.0.48（2%，98 个变更块 / 2,115 KB of 132,598 KB）。共同结论：差分下载真的生效（不是全量）、`--updated,/S,--force-run` 静默安装成功、应用自动拉起、版本号确实变化（日志 `Update for version 0.0.48 is not available`）、v0.0.45 起全程无清除数据框；下载时旧缓存 sha512 不匹配会自愈（`Directory for cached update will be cleaned`）。**代码新旧的可靠指纹**：旧代码会打 `disableWebInstaller is set to false …`，v0.0.45+ 不应出现。未专门观测：安装时是否弹 UAC、对话框 Esc/Enter 语义（真机顺手验，见 `build.md`「只能人工验的清单」）。
 
 **差分 base 的位置**：`%LOCALAPPDATA%\ai-editor-desktop-updater\installer.exe`（安装器安装时写出的自身副本）。卸载会清掉它（§5.1）⇒ 卸载后重装的第一次更新回退全量下载，无功能影响。⚠ **差分失败会自动回退全量**（日志形如 `Cannot download differentially, fallback to full download: sha512 checksum mismatch`）——这是上游的设计回退，不是故障；根因是 base 与当前已装版本不一致（中间做过同版本重装 / 卸载清了缓存 / 影子实验）。诊断差分是否真的生效：看 `To download: … KB (N%)` 的比例与 `File has … changed blocks`。
 
-**网络路径（排障口径）**：更新请求走 **Electron 的 `net` 模块**（Chromium 网络栈，跟随系统代理），**不经过** server 侧安装的 undici dispatcher（那是 Node 出站 HTTP 的路径）——两者排障不能混为一谈。实测：网络直连 GitHub 不稳时，自动检查会静默失败（只落日志，见 `backlog.md`「自动检查失败对网络不稳的用户完全不可见」）。
+**网络路径（排障口径）**：更新请求走 **Electron 的 `net` 模块**（Chromium 网络栈，跟随系统代理），**不经过** server 侧安装的 undici dispatcher（那是 Node 出站 HTTP 的路径）——两者排障不能混为一谈。实测：网络直连 GitHub 不稳时，自动检查会静默失败（只落日志）。**这是已知缺口**：用户既看不到失败、也永远收不到更新（只有手动点检查才会看到提示）；触发条件 = 出现「版本一直不更新」类反馈，届时在菜单项旁加状态标识或连续失败 N 次后提示一次。
 
-**不做**（有意）：设置页内嵌更新面板（要扩 `DesktopBridge` + client UI）、**更新后首次启动自动弹 What's new**（要新增本地「已见版本」状态，与 §4.2 的「最近 N 版」列表重叠）、灰度 staging、macOS/Linux 自动更新、静默自动安装。延期项与触发条件见 `backlog.md`。
+**不做**（有意）：设置页内嵌更新面板（要扩 `DesktopBridge` + client UI）、**更新后首次启动自动弹 What's new**（要新增本地「已见版本」状态，与 §4.2 的「最近 N 版」列表重叠）、灰度 staging、macOS/Linux 自动更新、静默自动安装。**触发重评**：内嵌面板 = 用户反馈找不到检查入口或要看下载进度；灰度 = 需要先给部分人验版本（⚠ 届时 beta 版 Release **必须勾 prerelease**，否则 `/releases/latest` 会把 beta 推给所有正式用户）；macOS/Linux 自动更新 = 相应平台恢复出包（macOS 另需签名与公证，是 electron-updater 的硬前置）；静默自动安装 = 不做。
 
 ### 5.3 应用图标（2026-09 起有品牌图标）
 
@@ -266,4 +266,4 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 ## 9. 顺延项（不进首版）
 
-macOS 公证与 Windows 代码签名、macOS 自动更新（签名是硬前置）、端口 +1 时的偏好丢失兜底、Linux deb/rpm 包、开机自启。触发条件见 `backlog.md`。
+macOS 公证与 Windows 代码签名（触发 = SmartScreen / 安全提示成为反馈主题，或分发规模需要用户侧验签；Windows 签名一旦写进 `win.publisherName` 会**自动启用**更新包的 Authenticode 校验）、macOS 自动更新（触发 = 恢复 mac 出包；签名与公证是硬前置）、端口 +1 时的偏好丢失兜底（触发 = 真实反馈重复出现；根治要 `app://` 自定义协议反代 `/api/*`，需先验 SSE 透传）、Linux deb/rpm 包（触发 = Linux 用户量起来）、开机自启（不做；触发 = 用户要求，常与「自动备份需要进程活着」的期待相关）。真机验收动作见 `build.md`「只能人工验的清单」。

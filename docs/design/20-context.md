@@ -126,7 +126,7 @@
 - **三处口径复用现成实现，不新起第二份**：①「prompt 规模 = input + cacheRead + cacheWrite」已有实现（agent `usage.ts` 的会话累计），本页复用它、不另写一遍三数相加；②工具家族**由既有清单派生**（`QUERY_TOOLS` / `ANALYSIS_TOOLS` / `HOOK_ANALYSIS_TOOLS` / `PROPOSAL_TOOLS` / `COMMON_TOOLS` / `PRACTICE_TOOLS` / `DEDUCTION_TOOLS` + 不对模型暴露的 `EXECUTOR_TOOLS`），**另立名单 = 第二事实源**；③**「家族」与 `ToolScope` 是两个轴**（scope = 工具注册范围 novel/practice/common，家族 = 观察面分组），同名的 `common` / `practice` 不表示同一件事，代码里靠类型区分、文档里不许互相借词。
 - **会话清单字段不另写一份**：`lastMessage` / `messageCount` 的投影现在长在聊天路由里，观察面复用它的唯一办法是把它下沉到 agent 包（同一函数服务 `GET /chat/sessions` 与 `GET /context/sessions`）。
 - 大文本两段式：列表只给字数 + 预览（`CONTEXT_REPORT_PREVIEW_CHARS`），全文按需拉一次（`CONTEXT_REPORT_TEXT_MAX_CHARS` 上限，超出标 `truncated`）；轮行数上限 `CONTEXT_REPORT_MAX_TURNS`（超出只截断行，**合计仍覆盖全部**并标注"只列最近 N 轮，共 M 轮"）。
-- 不做：逐轮时间线、跨会话对比、导出、工具声明配置（`description` 与执行契约同源，见 §3 与 `backlog.md`）。
+- 不做：逐轮时间线、跨会话对比、导出、工具声明配置（`description` 与参数 schema 不进提示词覆盖文件——它与执行契约同源，改它等于改工具语义，且英文描述维护成本高于收益；调试页只读展示，见 `../api/160-api-context.md`）。
 - 页面**无草稿、无离开守卫**（纯只读，没有可丢的输入）。
 
 契约：`docs/api/160-api-context.md`、`docs/ui/DESIGN.md` `context-inspector`。

@@ -1179,14 +1179,14 @@ components:
 
 ## Rejected（能力否决登记，2026-11）
 
-**为什么单列一节**：否决理由原先散落在组件描述、`../design/backlog.md` 与代码注释里，结果每换一轮审计者就把同一批能力重提一遍（antd `Tooltip`、`Tree`、`Splitter`、`Tour` 都被重提过）。**新能力 / 新依赖提案必须先在本节落一行**（能力 | 否决理由 | 触发重评条件），没落行的提案不予评审；重评 = 触发条件成立后改这一行，不另起评估文档。
+**为什么单列一节**：否决理由原先散落在组件描述、`../design/backlog.md` 与代码注释里，结果每换一轮审计者就把同一批能力重提一遍（antd `Tooltip`、`Tree`、`Splitter`、`Tour` 都被重提过）。**新能力 / 新依赖提案必须先在本节落一行**（能力 | 否决理由 | 触发重评条件），没落行的提案不予评审；重评 = 触发条件成立后改这一行，不另起评估文档。**分域**：UI 能力与前端依赖进本节；**非 UI** 的能力 / 依赖 / 工程口径否决进 `../design/00-master-design.md`「不做的能力（跳域否决）」表——两处都是「先落一行再评审」，不在 PR 描述里口头否决。
 
 | 能力 | 否决理由 | 触发重评 |
 |---|---|---|
 | antd `Tooltip` | 全站 hover 提示 = 原生 `title`（`ref-chip.test.tsx` 有断言守着）；`Tooltip` 会引入第二套浮层与延迟语义 | 需要展示多行 / 富内容提示 |
 | antd `Progress` | 长任务只有起止两点，进度只能造假（见 §Components `long-task`） | 服务端提供任务化进度 |
 | antd `Statistic` / `Timeline` / `Calendar` | 统计与故事时间线是自绘语义（热力档位单源 `lib/writing-stats.ts`；`Timeline` 页是**故事**时间线，与 antd 展示型同名不同义） | 出现 antd 能力面内、且不自建的新展示需求 |
-| antd `Tree` / `TreeSelect` | 大纲 / 设定树要就地编辑、自定义拖拽落点与行尾控件，rc-tree 承载不了（完整评估见 `../design/backlog.md`「有意保留」） | 单书节点数百且展开卡顿，或明确要键盘树导航 |
+| antd `Tree` / `TreeSelect` | 大纲 / 设定树要就地编辑、自定义拖拽落点与行尾控件，rc-tree 承载不了：它的拖拽用鼠标**水平位置**（`dropLevelOffset`）决定层级，与现有「行上下半 = 同级前后 / 行中段 = 成为子级 / 空白区 = 排根末尾」三套语义不对应，且空片区落点无对应；`dropIndicatorRender` 写在 props 展开之后（**不可注入**）。收益只有键盘导航与虚拟滚动两项 | 单书节点数百且展开卡顿，或明确要键盘树导航 |
 | antd `Splitter` | 三栏与 rail 宽度已有 `resize-handle.tsx` + 持久化 key；换受控 `size` 等于重写高度链与存储时序 | 需要「双击复位 / 折叠动画」之外的能力 |
 | CodeMirror 6 / Monaco / shiki（只读代码查看器，2026-12） | 三件能力（行号 / 搜索 / 折叠）已由 `text-block` + 浏览器查找 + 调用点折叠覆盖：`@uiw/react-codemirror` 入口 +53 KB gzip、`lang-markdown` 链 **+176 KB gzip**（拉进 html/js/css 与 lezer），Monaco 主体 1.03 MB gzip 且默认 CDN loader 与桌面离线冲突；且它们是**编辑器语义**（keymap / `contenteditable`），不是只读查看（体积数据：bundlephobia + npm registry，2026-12-04） | 需要**可编辑**的代码 / JSON 高亮（配置文件编辑器升级），或出现千行级大文本的虚拟化需求 |
 | 概览页「全书字数」 | 无廉价来源：`writing-stats.totalChars` 是**累计码字正增量**，不是当前正文总长；真书长需遍历全部章正文（新增端点） | 统计页出现权威的「当前全书字数」口径，或概览需要它做进度判断 |
