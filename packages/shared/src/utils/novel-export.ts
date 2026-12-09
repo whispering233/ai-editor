@@ -20,10 +20,8 @@ export const NOVEL_TXT_LAYOUTS = ["preserve", "webnovel"] as const;
 /** 纯文本排版：`preserve` = 正文原样；`webnovel` = 段首两个全角空格、段间不空行 */
 export type NovelTxtLayout = (typeof NOVEL_TXT_LAYOUTS)[number];
 
-/**
- * zip 条目：`dir` = 目录（**只有无可见章的卷**才显式产出，`path` 以 `/` 结尾）；
- * `chapter` = 章文件（`path` 以 `.md` 结尾，其余字段供调用点取正文投影）。
- */
+/** zip 条目：`dir` = 目录（**只有无可见章的卷**才显式产出，`path` 以 `/` 结尾）；
+ * `chapter` = 章文件（`path` 以 `.md` 结尾，其余字段供调用点取正文投影）。 */
 export type NovelExportEntry =
   | { kind: "dir"; path: string }
   | {
@@ -111,10 +109,8 @@ export function buildNovelExportEntries(
   return entries;
 }
 
-/**
- * 章文件正文：`# 第M章 章名` + **一个空行** + 正文原样；正文为空（含纯空白）→ 只留标题行（无尾随换行）。
- * 标题用**原始章名**（trim 后，不走 sanitize——md 标题不是文件名）；章名空 → `# 第M章`。
- */
+/** 章文件正文：`# 第M章 章名` + **一个空行** + 正文原样；正文为空（含纯空白）→ 只留标题行（无尾随换行）。
+ * 标题用**原始章名**（trim 后，不走 sanitize——md 标题不是文件名）；章名空 → `# 第M章`。 */
 export function buildNovelChapterMarkdown(
   chapterLabel: string,
   chapterTitle: string,
@@ -149,10 +145,8 @@ const FENCE_LINE = /^\s*(```|~~~)/;
  */
 const NON_PARAGRAPH_LINE = /^(#|-\s|\d+[.)]\s|>\s?|\||!\[|---)/;
 
-/**
- * 网文排版：普通段落去行首空白 + 两个全角空格，连续段落之间不空行；非段落块原样保留（不缩进）
- * 且与前后内容空一行；空行本身不输出（由段落 / 块分组决定）。
- */
+/** 网文排版：普通段落去行首空白 + 两个全角空格，连续段落之间不空行；非段落块原样保留（不缩进）且与前后内容空一行；
+ * 空行本身不输出（由段落 / 块分组决定）。 */
 function formatWebnovel(text: string): string {
   const out: string[] = [];
   /** 上一个输出单元的类别：`null` = 尚无输出（块首不插空行） */

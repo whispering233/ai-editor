@@ -6,11 +6,8 @@
 
 import type { BackupEntry } from "./backup.js";
 
-/**
- * `cloud.json` 的 `webdav` 段（`<创作根>/.ai-editor/cloud.json`）。
- * **凭据永不进项目文件**（`project.json` / `outline.json` / `data.db` / `sessions/` / 备份 zip
- * 天然不含），也**永不进任何 API 响应**。
- */
+/** `cloud.json` 的 `webdav` 段（`<创作根>/.ai-editor/cloud.json`）。
+ * **凭据永不进项目文件**（`project.json` / `outline.json` / `data.db` / `sessions/` / 备份 zip 天然不含），也**永不进任何 API 响应**。 */
 export interface CloudWebdavConfig {
   /** WebDAV 根 URL（含用户自定义前缀），如 `https://dav.jianguoyun.com/dav/ai-editor` */
   url: string;
@@ -21,11 +18,8 @@ export interface CloudWebdavConfig {
   device?: string;
 }
 
-/**
- * 自动推送最近一次失败（`cloud.json` book state 的 `lastAutoPushError`）。
- * 自动路径（定时 / 关闭项目 / 手动备份后）失败时写入，**成功即清**；
- * `GET /cloud/status` 的 `local` 段原样透出，面板显示一行，不弹窗、不阻塞请求。
- */
+/** 自动推送最近一次失败（`cloud.json` book state 的 `lastAutoPushError`）。自动路径（定时 / 关闭项目 / 手动备份后）失败时写入，
+ * **成功即清**； `GET /cloud/status` 的 `local` 段原样透出，面板显示一行，不弹窗、不阻塞请求。 */
 export interface CloudAutoPushError {
   /** 错误码（如 `CLOUD_UNREACHABLE`）；非 HttpError 的意外错误记 `INTERNAL_ERROR` */
   code: string;
@@ -56,10 +50,7 @@ export interface CloudBookSyncState {
   lastSeenHeadFileName?: string;
   /** 上次同步成功时刻（ISO 8601） */
   lastSyncAt?: string;
-  /**
-   * 上次同步时云端书目录内的**文件集合**（排序）。**「云端有更新」的判定基准**：
-   * 集合变化 = 别的机器动过（与时间戳/时钟无关，故比 head 比较更可靠）。
-   */
+  /** 上次同步时云端书目录内的**文件集合**（排序）。**「云端有更新」的判定基准**：集合变化 = 别的机器动过（与时间戳/时钟无关，故比 head 比较更可靠）。 */
   lastSeenCloudFiles?: string[];
   /**
    * **已停写**（历史字段）：曾是 `sessions/` 的条目名单（拉取并集的三方比较基线）。
@@ -76,10 +67,7 @@ export interface CloudBookSyncState {
   lastAutoPushError?: CloudAutoPushError;
 }
 
-/**
- * `cloud.json` 顶层形态（宽松读取：缺失/非法 → 视为未配置）。
- * 未知顶层键在读改写时原样保留（合并写）。
- */
+/** `cloud.json` 顶层形态（宽松读取：缺失/非法 → 视为未配置）。未知顶层键在读改写时原样保留（合并写）。 */
 export interface CloudConfigFile {
   webdav?: CloudWebdavConfig;
   /** 自动推送开关（本机级；缺省 false） */
@@ -88,11 +76,8 @@ export interface CloudConfigFile {
   books?: Record<string, CloudBookSyncState>;
 }
 
-/**
- * 云端一份备份的投影（列表与推送响应用）。
- * **形状单源 = `types/backup.ts` 的 `BackupEntry`**（与本地 `.backups/` 列表同形，同名字段同义）；
- * 此处保留云端语义名，供 `cloudBackupEntrySchema` / `docs/api/100-api-cloud.md` 的措辞对齐。
- */
+/** 云端一份备份的投影（列表与推送响应用）。 **形状单源 = `types/backup.ts` 的 `BackupEntry`**（与本地 `.backups/` 列表同形，
+ * 同名字段同义）；此处保留云端语义名，供 `cloudBackupEntrySchema` / `docs/api/100-api-cloud.md` 的措辞对齐。 */
 export type CloudBackupEntry = BackupEntry;
 
 /** 云端侧状态（`GET /cloud/status` 的 `remote` 段；卡 4 起） */
@@ -162,11 +147,8 @@ export interface CloudLocalState {
   dirty: boolean;
   /** 最新一份本地备份（推送缺省目标） */
   latestBackupFileName: string | null;
-  /**
-   * 「有改动未进最新备份」= 最新一份本地备份的时间早于最新创作改动（创作数据口径：三文件 + `AGENTS.md`）。
-   * **不随同步前移**：推完旧包后 `state` 会变 `synced`，但它仍为真——用它把「已同步」与
-   * 「云端内容不落后」分开表达（卡 B：自动路径在此状态下跳过不推，面板提示先「立即备份」）。
-   */
+  /** 「有改动未进最新备份」= 最新一份本地备份的时间早于最新创作改动（创作数据口径：三文件 + `AGENTS.md`）。 **不随同步前移**：推完旧包后 `state` 会变 `synced`，
+   * 但它仍为真——用它把「已同步」与「云端内容不落后」分开表达（卡 B：自动路径在此状态下跳过不推，面板提示先「立即备份」）。 */
   backupStale: boolean;
   /** 自动推送最近一次失败（book state 透出；成功即消失，缺省不出现） */
   lastAutoPushError?: CloudAutoPushError;
@@ -197,11 +179,8 @@ export interface CloudStatus {
   username: string | null;
   /** **生效**设备名（`cloud.json` 里用户设的值；没设过 → 简化 hostname 派生） */
   device: string;
-  /**
-   * 用户**是否显式设过**设备名（`cloud.json` 的 `webdav.device` 存在且合法）。
-   * 为什么需要它：面板预填只能用「设过的值」——若拿生效值（= 派生值）去预填，用户
-   * **没碰设备名只点保存**就会把这个派生值钉进配置，从此不再跟随 hostname（本卡（a）修的就是这个）。
-   */
+  /** 用户**是否显式设过**设备名（`cloud.json` 的 `webdav.device` 存在且合法）。为什么需要它：面板预填只能用「设过的值」——若拿生效值（= 派生值）去预填，
+   * 用户 **没碰设备名只点保存**就会把这个派生值钉进配置，从此不再跟随 hostname（本卡（a）修的就是这个）。 */
   deviceConfigured: boolean;
   autoPush: boolean;
   /** 当前打开的项目 id（无项目打开 → null） */
@@ -228,9 +207,7 @@ export interface CloudTestResult {
   baseUrl: string;
   /** 本次测试创建了根目录（原先不存在） */
   created: boolean;
-  /**
-   * 云盘不允许删除（DELETE 403/405…）：写测试文件已写入但删不掉（卡 C 收口）。
-   * 凭据有效（读 + 写都通过），UI 只需提示「云盘根目录残留一个 `.tmp-` 测试文件，可手动删除」。
-   */
+  /** 云盘不允许删除（DELETE 403/405…）：写测试文件已写入但删不掉（卡 C 收口）。凭据有效（读 + 写都通过），
+   * UI 只需提示「云盘根目录残留一个 `.tmp-` 测试文件，可手动删除」。 */
   leftoverWriteTestFile?: boolean;
 }

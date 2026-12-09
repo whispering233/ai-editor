@@ -30,10 +30,8 @@ function endpointMatches(declared: RelationEndpointRef, actual: RelationEndpoint
   );
 }
 
-/**
- * 关系类型是否适用于该端点对（单一实现；消费方 = 对话框/关联页筛选、AI 工具白名单）。
- * 未知 / 自定义类型（不在 `RELATION_TYPE_META`）与无 `endpoints` 声明的类型恒通过。
- */
+/** 关系类型是否适用于该端点对（单一实现；消费方 = 对话框/关联页筛选、AI 工具白名单）。
+ * 未知 / 自定义类型（不在 `RELATION_TYPE_META`）与无 `endpoints` 声明的类型恒通过。 */
 export function relationTypeAllowedFor(type: string, from: RelationEndpointRef, to: RelationEndpointRef): boolean {
   if (!Object.hasOwn(RELATION_TYPE_META, type)) return true;
   const endpoints = RELATION_TYPE_META[type as RelationType].endpoints;
@@ -57,10 +55,7 @@ export function normalizeRelationType(value: string): string {
   return value.trim();
 }
 
-/**
- * 语法校验：合法 → null；非法 → 中文错误消息（直接可回显给作者）。
- * 顺序：trim 后为空 → 控制字符 → 长度（按 trim 后计）。
- */
+/** 语法校验：合法 → null；非法 → 中文错误消息（直接可回显给作者）。顺序：trim 后为空 → 控制字符 → 长度（按 trim 后计）。 */
 export function relationTypeSyntaxError(value: unknown): string | null {
   if (typeof value !== "string") return "关系类型必须是字符串";
   const trimmed = value.trim();

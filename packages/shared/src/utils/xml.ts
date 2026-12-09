@@ -15,10 +15,7 @@ export function escapeXml(value: string): string {
     .replace(/'/g, "&apos;");
 }
 
-/**
- * ISO 时间 → W3C 时间戳（秒级 UTC，无毫秒）：`CCYY-MM-DDThh:mm:ssZ`。
- * 坏值回落 epoch，不抛错（导出不应因一条脏时间戳失败）。
- */
+/** ISO 时间 → W3C 时间戳（秒级 UTC，无毫秒）：`CCYY-MM-DDThh:mm:ssZ`。坏值回落 epoch，不抛错（导出不应因一条脏时间戳失败）。 */
 export function toW3cDateStamp(value: string): string {
   const date = new Date(value);
   const iso = Number.isNaN(date.getTime()) ? new Date(0).toISOString() : date.toISOString();

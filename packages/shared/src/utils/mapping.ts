@@ -237,11 +237,8 @@ export function mapTreeToOutlineFile(tree: OutlineTree): OutlineFileTree {
 
 // ============ 项目（project.json ↔ API） ============
 
-/**
- * 备份频率读侧语义（/ project.json，宽松读取）：
- * 字段缺失 → 缺省 10（新项目默认开启）；显式 null / 0 → null（关闭）；
- * 其余数值原样透传（枚举校验只在写侧执行，旧数据脏值不在此拦截）
- */
+/** 备份频率读侧语义（/ project.json，宽松读取）：字段缺失 → 缺省 10（新项目默认开启）；显式 null / 0 → null（关闭）；
+ * 其余数值原样透传（枚举校验只在写侧执行，旧数据脏值不在此拦截） */
 function resolveBackupFrequencyMinutes(value: number | null | undefined): number | null {
   if (value === undefined) return DEFAULT_BACKUP_FREQUENCY_MINUTES;
   if (value === null || value === 0) return null;
@@ -271,8 +268,7 @@ export function mapProjectFileToConfig(file: ProjectFileConfig): ProjectConfig {
 }
 
 /** ProjectConfig → ProjectFileConfig（全量映射：backup_frequency_minutes / deduction_nodes 恒写入——本函数非 patch 路径，
- * 写全对象即显式；`prompt` 已移除——新写入不产生该字段）。
- * **`kind` 不在此映射**：工作区类型只在创建时显式写入，读侧兜底不回写（见 ProjectFileConfig.kind） */
+ * 写全对象即显式；`prompt` 已移除——新写入不产生该字段）。 **`kind` 不在此映射**：工作区类型只在创建时显式写入，读侧兜底不回写（见 ProjectFileConfig.kind） */
 export function mapConfigToProjectFile(config: ProjectConfig): ProjectFileConfig {
   return {
     id: config.id,

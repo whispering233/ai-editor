@@ -43,10 +43,7 @@ function visibleChapters(tree: DeductionTreeLike | null): { id: string; title: s
   return out;
 }
 
-/**
- * 可见章先序 id 列表（**唯一编号口径**：章号 = 下标 + 1）。
- * 只计未软删章；含存量直挂 root 的章；软删节点的整棵子树跳过；`null` / 空树 → `[]`。
- */
+/** 可见章先序 id 列表（**唯一编号口径**：章号 = 下标 + 1）。只计未软删章；含存量直挂 root 的章；软删节点的整棵子树跳过；`null` / 空树 → `[]`。 */
 export function orderVisibleChapters(tree: DeductionTreeLike | null): string[] {
   return visibleChapters(tree).map((chapter) => chapter.id);
 }
@@ -81,11 +78,8 @@ export function volumeHasVisibleChapter(tree: DeductionTreeLike | null, volumeId
   return (volume.children ?? []).some((child) => child.deleted !== true && child.type === "chapter");
 }
 
-/**
- * 故事前提适用判据（**唯一实现**：根轮 + 卷锚点 + 该卷无可见章）：
- * 客户端据此显示字段 / 禁用生成，服务端据此决定是否注入 `params.premise`。
- * `anchor` 用结构类型（不 import zod 类型模块）；`parentCandidateId` 为 null/undefined = 根轮。
- */
+/** 故事前提适用判据（**唯一实现**：根轮 + 卷锚点 + 该卷无可见章）：客户端据此显示字段 / 禁用生成，服务端据此决定是否注入 `params.premise`。
+ * `anchor` 用结构类型（不 import zod 类型模块）；`parentCandidateId` 为 null/undefined = 根轮。 */
 export function deductionPremiseApplies(
   tree: DeductionTreeLike | null,
   anchor: DeductionPremiseAnchor | null,
@@ -98,11 +92,8 @@ export function deductionPremiseApplies(
   return !(volume.children ?? []).some((child) => child.deleted !== true && child.type === "chapter");
 }
 
-/**
- * 标记集合 → 有序推演边界（渲染 / 注入 / 工具共用的唯一形状）：
- * 过滤「树中不存在 / 已软删 / 非章」的 id（不变式 6：读侧过滤，不自动清理）→ 按可见章先序排序 →
- * 去重（顺序取树序，不取标记先后）；空集合 / 全部失效 → `[]`。
- */
+/** 标记集合 → 有序推演边界（渲染 / 注入 / 工具共用的唯一形状）：过滤「树中不存在 / 已软删 / 非章」的 id（不变式 6：读侧过滤，
+ * 不自动清理）→ 按可见章先序排序 → 去重（顺序取树序，不取标记先后）；空集合 / 全部失效 → `[]`。 */
 export function buildDeductionMarks(
   tree: DeductionTreeLike | null,
   nodeIds: readonly string[],

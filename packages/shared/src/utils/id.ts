@@ -32,10 +32,7 @@ export const RUNTIME_ID_PREFIX = {
 /** 运行时对象种类（prop_/call_） */
 export type RuntimeIdKind = keyof typeof RUNTIME_ID_PREFIX;
 
-/**
- * 生成 `{prefix}{nanoid}` 形式 id（nanoid 默认 21 字符，URL 安全字母表）
- * 示例：generateId("char-") → "char-9f3k2m..."
- */
+/** 生成 `{prefix}{nanoid}` 形式 id（nanoid 默认 21 字符，URL 安全字母表）示例：generateId("char-") → "char-9f3k2m..." */
 export function generateId(prefix: string): string {
   return `${prefix}${nanoid()}`;
 }

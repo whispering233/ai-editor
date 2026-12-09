@@ -20,19 +20,12 @@
 import { MAX_BACKUP_NAME_LENGTH, MAX_DEVICE_NAME_LENGTH, type BackupKind, type BackupStats } from "../constants/backup.js";
 import type { BackupEntry } from "../types/backup.js";
 
-/**
- * 小说形态（设备段 + 尾部三段统计）：<时间戳>-<自动|手动>-<设备>[-<标签>]-人物N-设定N-章N.zip。
- * 设备与标签两组均排除路径分隔符（`/` 与 `\\`）——解析结果是 restore/rename 的文件名白名单，
- * 含分隔符即路径穿越。设备段另禁 `-`（与写入侧 sanitizeDeviceName 同口径）；标签自由文本
- * （可含 `-`，故统计段从尾部固定倒切）。
- */
+/** 小说形态（设备段 + 尾部三段统计）：<时间戳>-<自动|手动>-<设备>[-<标签>]-人物N-设定N-章N.zip。设备与标签两组均排除路径分隔符（`/` 与 `\\`）——解析结果是 restore/rename 的文件名白名单，
+ * 含分隔符即路径穿越。设备段另禁 `-`（与写入侧 sanitizeDeviceName 同口径）；标签自由文本（可含 `-`，故统计段从尾部固定倒切）。 */
 const NOVEL_BACKUP_FILE_NAME_PATTERN =
   /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(\d{3})-(手动|自动)-([^-/\\]+?)(?:-([^/\\]+?))?-人物(\d+)-设定(\d+)-章(\d+)\.zip$/;
 
-/**
- * 练习区形态（无统计段）：<时间戳>-<自动|手动>-<设备>[-<标签>].zip。
- * 设备段禁 `-`，故设备之后到 `.zip` 为止整段即标签（标签可含 `-`）。
- */
+/** 练习区形态（无统计段）：<时间戳>-<自动|手动>-<设备>[-<标签>].zip。设备段禁 `-`，故设备之后到 `.zip` 为止整段即标签（标签可含 `-`）。 */
 const PRACTICE_BACKUP_FILE_NAME_PATTERN =
   /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(\d{3})-(手动|自动)-([^-/\\]+?)(?:-([^/\\]+?))?\.zip$/;
 
@@ -50,10 +43,7 @@ export interface ParsedBackupFileName {
   stats?: BackupStats;
 }
 
-/**
- * 时间戳 1-7 组（两种形态同序）→ 本地时间；越界日期回读不一致 → null。
- * Date 构造会对越界值滚动进位（20261301 → 2027-01-01），回读比对即拒绝。
- */
+/** 时间戳 1-7 组（两种形态同序）→ 本地时间；越界日期回读不一致 → null。 Date 构造会对越界值滚动进位（20261301 → 2027-01-01），回读比对即拒绝。 */
 function parseBackupTimestamp(m: RegExpExecArray): Date | null {
   const y = Number(m[1]);
   const mo = Number(m[2]);

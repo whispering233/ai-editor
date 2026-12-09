@@ -34,10 +34,7 @@ export interface EpubBuildInput {
   outline: DeductionTreeLike | null;
   /** chapterId → `content_text`；缺省 = 空正文 */
   chapterTexts: ReadonlyMap<string, string>;
-  /**
-   * 章区间（缺省 = 全书）：只导出这些章，**编号仍取 `numbering`（全书编号，不重编）**。
-   * 区间内没有章的卷在目录里整体省略（不得留下只有卷名的空条目）。
-   */
+  /** 章区间（缺省 = 全书）：只导出这些章，**编号仍取 `numbering`（全书编号，不重编）**。区间内没有章的卷在目录里整体省略（不得留下只有卷名的空条目）。 */
   keepChapterIds?: ReadonlySet<string>;
 }
 

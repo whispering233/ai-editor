@@ -2,10 +2,7 @@
 
 import type { WorkspaceKind } from "./workspace.js";
 
-/**
- * 工具权限级别（「工具分级」两级：自动 / 提案确认）
- * 自动：直接执行，结果返回 LLM；提案确认：展示提案卡片，用户审阅确认后再执行
- */
+/** 工具权限级别（「工具分级」两级：自动 / 提案确认）自动：直接执行，结果返回 LLM；提案确认：展示提案卡片，用户审阅确认后再执行 */
 export const TOOL_PERMISSION = {
   AUTO: "auto",
   PROPOSAL: "proposal",
@@ -14,31 +11,22 @@ export const TOOL_PERMISSION = {
 /** 工具权限级别 */
 export type ToolPermission = (typeof TOOL_PERMISSION)[keyof typeof TOOL_PERMISSION];
 
-/**
- * 工具作用域（2026-10）：工具归哪个工作区类型可用——`novel` / `practice` 为各自专属，
- * `common` = 两种工作区都注册。装配层按当前工作区 `kind` 过滤（见 `isToolScopeRegistered`），
- * 语义与不变式见 `docs/design/architecture.md`「工作区类型（kind）与能力收窄」。
- */
+/** 工具作用域（2026-10）：工具归哪个工作区类型可用——`novel` / `practice` 为各自专属， `common` = 两种工作区都注册。装配层按当前工作区 `kind` 过滤（见 `isToolScopeRegistered`），
+ * 语义与不变式见 `docs/design/architecture.md`「工作区类型（kind）与能力收窄」。 */
 export const TOOL_SCOPES = ["novel", "practice", "common"] as const;
 
 /** 工具作用域 */
 export type ToolScope = (typeof TOOL_SCOPES)[number];
 
-/**
- * 工作区类型 → 允许注册的工具 `scope` 集合（**唯一定义处**）：装配层只经
- * `isToolScopeRegistered` 判定，任何消费方（agent / tools / server）不得复写这份映射。
- * 不变式：非小说工作区不注册小说工具与提案工具（结构性边界，靠注册过滤，不靠提示词）。
- */
+/** 工作区类型 → 允许注册的工具 `scope` 集合（**唯一定义处**）：装配层只经 `isToolScopeRegistered` 判定，任何消费方（agent / tools / server）不得复写这份映射。
+ * 不变式：非小说工作区不注册小说工具与提案工具（结构性边界，靠注册过滤，不靠提示词）。 */
 export const WORKSPACE_TOOL_SCOPES: Record<WorkspaceKind, readonly ToolScope[]> = {
   novel: ["novel", "common"],
   practice: ["practice", "common"],
 };
 
-/**
- * 该 `scope` 的工具在指定工作区是否注册——**装配层唯一判定入口**。
- * 未知 `kind`（类型层之外的值，如漏传参数）直接抛错：**不退化为「注册全量」**，
- * 否则收窄会静默失效（工具集按 kind 收窄是结构性边界）。
- */
+/** 该 `scope` 的工具在指定工作区是否注册——**装配层唯一判定入口**。未知 `kind`（类型层之外的值，如漏传参数）直接抛错：**不退化为「注册全量」**，
+ * 否则收窄会静默失效（工具集按 kind 收窄是结构性边界）。 */
 export function isToolScopeRegistered(kind: WorkspaceKind, scope: ToolScope): boolean {
   const allowed: readonly ToolScope[] | undefined = WORKSPACE_TOOL_SCOPES[kind];
   if (allowed === undefined) {
@@ -82,11 +70,8 @@ export const HOOK_ANALYSIS_TOOLS = [
   "detect_hook_conflicts",
 ] as const;
 
-/**
- * 提案类工具（需确认，「提案类」+ 「工具扩展」提案类 + 大纲文本更新，共 17 个）
- * AI 不能直接修改数据，propose_* 仅发出提案（proposal_id + 一句话摘要），
- * tool_result 不含预览细节；完整预览随 tool_execution_end 帧的 result.details 推送 GUI
- */
+/** 提案类工具（需确认，「提案类」+ 「工具扩展」提案类 + 大纲文本更新，共 17 个） AI 不能直接修改数据，propose_* 仅发出提案（proposal_id + 一句话摘要），
+ * tool_result 不含预览细节；完整预览随 tool_execution_end 帧的 result.details 推送 GUI */
 export const PROPOSAL_TOOLS = [
   "propose_create_entity",
   "propose_update_entity",
@@ -132,11 +117,8 @@ export const EXECUTOR_TOOLS = [
 /** 自动级工具（查询 13 + 分析 5 + 伏笔分析 5，共 23 个） */
 export const AUTO_TOOLS = [...QUERY_TOOLS, ...ANALYSIS_TOOLS, ...HOOK_ANALYSIS_TOOLS] as const;
 
-/**
- * 通用工具（自动级，`scope = "common"`，共 2 个）：**两种工作区都注册**——
- * 外部检索 `web_search` 与网页抓取 `fetch_content`（联网能力，与工作区语义无关，
- * 见 docs/api/tool-calling.md「外部检索（自动）」）。
- */
+/** 通用工具（自动级，`scope = "common"`，共 2 个）：**两种工作区都注册**—— 外部检索 `web_search` 与网页抓取 `fetch_content`（联网能力，
+ * 与工作区语义无关，见 docs/api/tool-calling.md「外部检索（自动）」）。 */
 export const COMMON_TOOLS = [
   "web_search", // DeepSeek 联网检索（只读、无提案；凭据由 server 注入）
   "fetch_content", // DeepSeek 网页抓取（只读、无缓存；先搜索后抓取）
@@ -166,11 +148,8 @@ export const PRACTICE_TOOLS = [
  */
 export const DEDUCTION_TOOLS = ["submit_deduction_round"] as const;
 
-/**
- * 段落批注（2026-12）：`submit_annotations` 写 AI 对本章的批注（独立一组，**不并入** `DEDUCTION_TOOLS`
- * ——那组的语义是「推演会话专属」，两组门控字段不同）。同属「AI 写自己的产出」：直接写库、
- * `details` 随帧下发，故不出现在 `AUTO_TOOLS`（那组的语义是只读查询 / 分析）。
- */
+/** 段落批注（2026-12）：`submit_annotations` 写 AI 对本章的批注（独立一组，**不并入** `DEDUCTION_TOOLS` ——那组的语义是「推演会话专属」，
+ * 两组门控字段不同）。同属「AI 写自己的产出」：直接写库、 `details` 随帧下发，故不出现在 `AUTO_TOOLS`（那组的语义是只读查询 / 分析）。 */
 export const ANNOTATION_TOOLS = ["submit_annotations"] as const;
 
 /** 全部工具名（自动 23 + 通用 2 + 练习 7 + 推演 1 + 批注 1 + 提案 17 + 执行 13 = 64 个） */

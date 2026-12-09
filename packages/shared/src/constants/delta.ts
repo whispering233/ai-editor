@@ -32,9 +32,6 @@ export const IMMUTABLE_FIELDS: Record<string, readonly string[]> = {
   character: ["role", "description", "priority"],
 };
 
-/**
- * character 已移除字段（schema 已删——`status` 无展示面、`abilities` 经 007 迁移为 `ability_panel`）：
- * 写入只会留下脏键（不参与展示与状态累积），故提案层与 executor 均拒绝；
- * 旧项目的存量脏值由 `.passthrough()` 容错，不迁移。
- */
+/** character 已移除字段（schema 已删——`status` 无展示面、`abilities` 经 007 迁移为 `ability_panel`）：写入只会留下脏键（不参与展示与状态累积），
+ * 故提案层与 executor 均拒绝；旧项目的存量脏值由 `.passthrough()` 容错，不迁移。 */
 export const REMOVED_CHARACTER_FIELDS: readonly string[] = ["status", "abilities"];

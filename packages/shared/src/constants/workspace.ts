@@ -19,11 +19,8 @@ export const WORKSPACE_DIRS: Record<WorkspaceKind, string> = {
 /** 全部工作区类型（顺序 = 目录表键序；zod 枚举与 list 扫描同源） */
 export const WORKSPACE_KINDS = Object.keys(WORKSPACE_DIRS) as WorkspaceKind[];
 
-/**
- * 工作区类型的**中文名**（用户可见文案的唯一定义处：服务端 `KIND_MISMATCH` 文案、客户端分区标题
- * 都取这里）。程序设计侧词（`novel` / `practice`）**不得进用户侧文案**——它们是目录映射与
- * 工具集收窄的实现词，用户看到的是「小说」/「文风练习」。
- */
+/** 工作区类型的**中文名**（用户可见文案的唯一定义处：服务端 `KIND_MISMATCH` 文案、客户端分区标题都取这里）。
+ * 程序设计侧词（`novel` / `practice`）**不得进用户侧文案**——它们是目录映射与工具集收窄的实现词，用户看到的是「小说」/「文风练习」。 */
 export const WORKSPACE_KIND_LABELS: Record<WorkspaceKind, string> = {
   novel: "小说",
   practice: "文风练习",

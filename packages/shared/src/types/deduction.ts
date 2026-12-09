@@ -24,11 +24,8 @@ import { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
 
 // ============ 输入形状（snake_case；响应里原样透传） ============
 
-/**
- * 边界起点（判别联合，**禁止裸 id**）：`outline` = 主大纲的章；`draft` = 某份副大纲的生成章；
- * `volume` = 某一卷的卷末（空卷 = 卷首）。
- * 提升时要按 `kind` 决定是否递归提升上游 draft、落点在哪一卷——裸 id 只能靠猜，故形状上强制带 `kind`。
- */
+/** 边界起点（判别联合，**禁止裸 id**）：`outline` = 主大纲的章；`draft` = 某份副大纲的生成章； `volume` = 某一卷的卷末（空卷 = 卷首）。
+ * 提升时要按 `kind` 决定是否递归提升上游 draft、落点在哪一卷——裸 id 只能靠猜，故形状上强制带 `kind`。 */
 export const deductionAnchorSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("outline"), chapter_id: z.string() }).strict(),
   z.object({ kind: z.literal("draft"), draft_id: z.string(), chapter_id: z.string() }).strict(),
@@ -40,10 +37,8 @@ export type DeductionAnchor = z.infer<typeof deductionAnchorSchema>;
 export const deductionEntityRefSchema = z.object({ type: entityTypeSchema, id: z.string() }).strict();
 export type DeductionEntityRef = z.infer<typeof deductionEntityRefSchema>;
 
-/**
- * 一轮推演的参数（**随轮落档**，不是推演级设置）：缺省键 = 不约束（不是空值语义）。
- * `labels` = 三格走向标签，每格可为 `null`（= 让 AI 自定）；固定三元组（"混合标签"要能只改一格）。
- */
+/** 一轮推演的参数（**随轮落档**，不是推演级设置）：缺省键 = 不约束（不是空值语义）。 `labels` = 三格走向标签，
+ * 每格可为 `null`（= 让 AI 自定）；固定三元组（"混合标签"要能只改一格）。 */
 export const deductionParamsSchema = z
   .object({
     chapter_count: z.number().int().min(DEDUCTION_CHAPTER_COUNT_MIN).max(DEDUCTION_CHAPTER_COUNT_MAX),
@@ -122,10 +117,7 @@ export type DeductionSession = z.infer<typeof deductionSessionSchema>;
 
 // ============ 副大纲（draft） ============
 
-/**
- * draft 的**生成章**：出生即带最终 `ch-*` id（提升时原样写入 outline.json，不重新分配），
- * 字段集 = 大纲章的既有字段集（不新增枚举）。
- */
+/** draft 的**生成章**：出生即带最终 `ch-*` id（提升时原样写入 outline.json，不重新分配），字段集 = 大纲章的既有字段集（不新增枚举）。 */
 export const deductionDraftChapterSchema = z.object({
   id: z.string(), // 'ch-*'（与大纲节点同一 id 空间）
   title: z.string().min(1).max(MAX_NODE_TITLE_CHARS),
@@ -165,11 +157,8 @@ export const deductionDraftSummarySchema = z.object({
 });
 export type DeductionDraftSummary = z.infer<typeof deductionDraftSummarySchema>;
 
-/**
- * 起点之前的只读上下文（服务端现读，draft 不存内容）：
- * `nodes` 从链首到起点章（含；卷锚点 = 该卷 + 末章，空卷只有卷）——链上只可能是卷与章，场景不会出现在祖先链上。
- * `broken = true` 时 `nodes` 为空数组，提升会被拒（`DEDUCTION_ANCHOR_BROKEN`）。
- */
+/** 起点之前的只读上下文（服务端现读，draft 不存内容）： `nodes` 从链首到起点章（含；卷锚点 = 该卷 + 末章，空卷只有卷）——链上只可能是卷与章，
+ * 场景不会出现在祖先链上。 `broken = true` 时 `nodes` 为空数组，提升会被拒（`DEDUCTION_ANCHOR_BROKEN`）。 */
 export const deductionInheritedSchema = z.object({
   kind: z.enum(["outline", "draft"]),
   nodes: z.array(z.object({ id: z.string(), title: z.string(), type: z.enum(["volume", "chapter"]) })),
@@ -256,10 +245,7 @@ export const deductionDraftDetailResSchema = z.object({
 });
 export type DeductionDraftDetailRes = z.infer<typeof deductionDraftDetailResSchema>;
 
-/**
- * PATCH /api/v1/deduction/drafts/:id 的生成章条目：
- * **部分合并**（未传字段保留原值），`chapters` 里缺省的章 = 删除；章 `id` 不可改（它是落地身份）。
- */
+/** PATCH /api/v1/deduction/drafts/:id 的生成章条目： **部分合并**（未传字段保留原值），`chapters` 里缺省的章 = 删除；章 `id` 不可改（它是落地身份）。 */
 export const deductionDraftPatchChapterSchema = z
   .object({
     id: z.string(),

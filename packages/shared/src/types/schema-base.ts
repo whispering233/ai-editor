@@ -14,8 +14,6 @@ import { ENTITY_TYPES } from "../constants/entity.js";
 /** 实体类型（entities 表 CHECK 约束；与 ENTITY_TYPES 常量对齐） */
 export const entityTypeSchema = z.enum(ENTITY_TYPES);
 
-/**
- * 节点剧情线标签（章 / 场景共用）：≤5 个、单值 trim 后 1–24 字（docs/design/10-data-model.md §8）。
- * 剧情推演的候选章同用这一份（`deduction.ts`），**不新增第二套标签校验**。
- */
+/** 节点剧情线标签（章 / 场景共用）：≤5 个、单值 trim 后 1–24 字（docs/design/10-data-model.md §8）。
+ * 剧情推演的候选章同用这一份（`deduction.ts`），**不新增第二套标签校验**。 */
 export const nodeTagsSchema = z.array(z.string().trim().min(1).max(24)).max(5);

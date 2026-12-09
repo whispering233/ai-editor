@@ -40,17 +40,12 @@ import { deductionContextSchema } from "./deduction.js";
 import { CONTEXT_SESSION_TYPES, CONTEXT_TEXT_KINDS } from "../constants/context-report.js";
 import { TOOL_FAMILIES } from "../constants/tool.js";
 
-/**
- * 剧情推演的 schema 定义在 `deduction.ts`（本文件要引用它的 `deductionContextSchema`，单文件会成循环）。
- * 这里原样转出，使 `/schemas` 子路径仍是**唯一的运行时 schema 入口**（服务端不再需要第二个子路径）。
- */
+/** 剧情推演的 schema 定义在 `deduction.ts`（本文件要引用它的 `deductionContextSchema`，单文件会成循环）。
+ * 这里原样转出，使 `/schemas` 子路径仍是**唯一的运行时 schema 入口**（服务端不再需要第二个子路径）。 */
 export * from "./deduction.js";
 
-/**
- * 基础 schema（`entityTypeSchema` / `nodeTagsSchema`）定义在叶子模块 `schema-base.ts`：
- * 本文件与 `deduction.ts` 都要用，同文件会形成 `api.ts ↔ deduction.ts` 的循环初始化；
- * 此处原样转出，`/schemas` 子路径的既有导入面不变。
- */
+/** 基础 schema（`entityTypeSchema` / `nodeTagsSchema`）定义在叶子模块 `schema-base.ts`：本文件与 `deduction.ts` 都要用，
+ * 同文件会形成 `api.ts ↔ deduction.ts` 的循环初始化；此处原样转出，`/schemas` 子路径的既有导入面不变。 */
 export { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
 
 // ============ 基础 schema ============
@@ -63,12 +58,8 @@ export const workspaceKindSchema = z.enum(WORKSPACE_KINDS);
 
 // ============ ErrorCode（单一来源：REST / SSE / 工具共用，「错误码」） ============
 
-/**
- * 错误码全量枚举
- * 文档出处：各端点错误响应；DELTA_CONFLICT 为 2026-08 修订废弃码
- * （computeState 改为 skipped/conflicts 字段呈现，不再返回 409——保留枚举兼容历史引用）；
- * 末尾四个为 命名（文档未给具体码名，按语义命名，供 SSE error 事件使用）
- */
+/** 错误码全量枚举文档出处：各端点错误响应；DELTA_CONFLICT 为 2026-08 修订废弃码（computeState 改为 skipped/conflicts 字段呈现，
+ * 不再返回 409——保留枚举兼容历史引用）；末尾四个为 命名（文档未给具体码名，按语义命名，供 SSE error 事件使用） */
 export const ERROR_CODES = [
  // ---- 提取（现行）----
   "VALIDATION_ERROR", // 400 参数校验失败（entity/delta/outline 创建等）
@@ -164,10 +155,8 @@ export const characterDataSchema = z
   })
   .passthrough(); // 允许未知字段（创作工具，用户自定义字段自由）
 
-/** setting 专属字段（description/tags/rules/custom_fields；
- * `tags` = 分类标签（K2，2026-08：分类统一字段，前后端同名）；
- * `rules` = 规则条款（恢复原始语义，仅设定详情页编辑）；
- * `parent_id`（层级 belongs_to）与 `category`（废弃）不参与新字段，旧残留 passthrough 容错） */
+/** setting 专属字段（description/tags/rules/custom_fields； `tags` = 分类标签（K2，2026-08：分类统一字段，前后端同名）； `rules` = 规则条款（恢复原始语义，
+ * 仅设定详情页编辑）； `parent_id`（层级 belongs_to）与 `category`（废弃）不参与新字段，旧残留 passthrough 容错） */
 export const settingDataSchema = z
   .object({
     description: z.string().optional(),
@@ -228,11 +217,8 @@ export const referenceDataSchema = z
   })
   .passthrough(); // 允许未知字段（创作工具，用户自定义字段自由）
 
-/**
- * 各类型 data schema 注册表（服务端按实体 type 选用精确 schema 校验）
- * 创建/更新请求中的 data 本体使用宽松 record（entityCreateReqSchema），
- * 精确校验在服务端 route 层按 type 调用对应 schema
- */
+/** 各类型 data schema 注册表（服务端按实体 type 选用精确 schema 校验）创建/更新请求中的 data 本体使用宽松 record（entityCreateReqSchema），
+ * 精确校验在服务端 route 层按 type 调用对应 schema */
 export const ENTITY_DATA_SCHEMAS = {
   character: characterDataSchema,
   setting: settingDataSchema,
@@ -381,31 +367,20 @@ export const projectConfigUpdateReqSchema = z
  // prompt 已移除：strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；
  // 项目规则改由 PUT /api/v1/project/agents 写入 
     current_position: z.string().nullable().optional(), // 须指向存在的非软删大纲节点（服务端校验）
- /**
- * 推演边界标记（**全量替换**；服务端去重 + 按可见章先序归一后写入）：
- * 逐 id 须存在 + 未软删 + 是 chapter（不存在/已软删 → 400 OUTLINE_NODE_NOT_FOUND，
- * 非章 → 400 VALIDATION_ERROR）；[] = 清空全部标记；省略 = 不动
- */
+ /** 推演边界标记（**全量替换**；服务端去重 + 按可见章先序归一后写入）：逐 id 须存在 + 未软删 + 是 chapter（不存在/已软删 → 400 OUTLINE_NODE_NOT_FOUND，
+  * 非章 → 400 VALIDATION_ERROR）；[] = 清空全部标记；省略 = 不动 */
     deduction_nodes: z.array(z.string()).optional(),
- /**
- * 自动备份频率（修订）：仅接受枚举 1/5/10/15/30/60（BACKUP_FREQUENCIES），其他（含 0）→ 400
- * VALIDATION_ERROR；null = 关闭（写入 null）——0 仅读侧兼容旧数据语义，写侧一律用 null 表示关闭
- */
+ /** 自动备份频率（修订）：仅接受枚举 1/5/10/15/30/60（BACKUP_FREQUENCIES），其他（含 0）→ 400 VALIDATION_ERROR；
+  * null = 关闭（写入 null）——0 仅读侧兼容旧数据语义，写侧一律用 null 表示关闭 */
     backup_frequency_minutes: z.union(BACKUP_FREQUENCIES.map((v) => z.literal(v))).nullable().optional(),
- /**
- * 项目级故事前提（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_PREMISE_CHARS`，越界 400；
- * 省略 = 不动。仅小说工作区可写（练习工作区 → 400 KIND_MISMATCH）
- */
+ /** 项目级故事前提（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_PREMISE_CHARS`，
+  * 越界 400；省略 = 不动。仅小说工作区可写（练习工作区 → 400 KIND_MISMATCH） */
     premise: z.string().max(MAX_PROJECT_PREMISE_CHARS).optional(),
- /**
- * 故事构思（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_STORY_CONCEPT_CHARS`，越界 400；
- * 省略 = 不动。**不进系统提示** ⇒ 永不触发「在途对话 409」与运行时释放；仅小说工作区可写
- */
+ /** 故事构思（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_STORY_CONCEPT_CHARS`，
+  * 越界 400；省略 = 不动。**不进系统提示** ⇒ 永不触发「在途对话 409」与运行时释放；仅小说工作区可写 */
     story_concept: z.string().max(MAX_PROJECT_STORY_CONCEPT_CHARS).optional(),
- /**
- * 一句话主线（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_LOGLINE_CHARS`，越界 400；
- * 省略 = 不动。与 `premise` 同权：**值与已存不同**且在途 → 409，值变化后释放运行时；仅小说工作区可写
- */
+ /** 一句话主线（**全量替换**；空串 = 清空）：上限 = shared `MAX_PROJECT_LOGLINE_CHARS`，越界 400；
+  * 省略 = 不动。与 `premise` 同权：**值与已存不同**且在途 → 409，值变化后释放运行时；仅小说工作区可写 */
     logline: z.string().max(MAX_PROJECT_LOGLINE_CHARS).optional(),
   })
   .strict();
@@ -462,10 +437,7 @@ export type ProjectBackupRenameReq = z.infer<typeof projectBackupRenameReqSchema
 
 // ============ 导出/导入端点（产品承诺「数据主权归用户」） ============
 
-/**
- * 导出 zip 内固定三文件名（GET /api/v1/project/export 的 zip 条目名与数据文件
- * 原名一致——import 侧按此固定名校验，缺失即坏包）
- */
+/** 导出 zip 内固定三文件名（GET /api/v1/project/export 的 zip 条目名与数据文件原名一致——import 侧按此固定名校验，缺失即坏包） */
 export const PROJECT_EXPORT_FILE_NAMES = ["project.json", "outline.json", "data.db"] as const;
 
 /** 项目规则文件名（项目根目录，与 project.json 同级；唯一持久化上下文通道） */
@@ -494,10 +466,8 @@ export const PROJECT_EXPORT_OPTIONAL_FILE_NAMES = [AGENTS_FILE_NAME, PROMPTS_FIL
  * - 二进制响应不走 Zod parse——以本注释 + PROJECT_EXPORT_FILE_NAMES 常量表达
  */
 
-/**
- * 四条正文出口（md / TXT / EPUB / DOCX）共用的章区间 Query 片段：
- * 语义单源 = shared `resolveNovelRange`（按全书可见章序切片）；**项目包导出不接受范围**。
- */
+/** 四条正文出口（md / TXT / EPUB / DOCX）共用的章区间 Query 片段：语义单源 = shared `resolveNovelRange`（按全书可见章序切片）；
+ * **项目包导出不接受范围**。 */
 export const novelRangeQueryFields = {
   from_chapter_id: z.string().min(1).optional(),
   to_chapter_id: z.string().min(1).optional(),
@@ -546,11 +516,8 @@ export type ProjectImportRes = z.infer<typeof projectImportResSchema>;
 export { normalizeRelationMetadata } from "../utils/relation-metadata.js";
 export type { RelationMetadata } from "../utils/relation-metadata.js";
 
-/**
- * 关系（GET /api/v1/relation depth=1 项；与 types/entity.ts RelationRecord 对齐）
- * 定义于此处供 entity 详情响应（relations: RelationSummary[]，形状同 RelationRecord，
- * 未单独列字段）与 relation 查询共用，避免同结构两处定义漂移
- */
+/** 关系（GET /api/v1/relation depth=1 项；与 types/entity.ts RelationRecord 对齐）定义于此处供 entity 详情响应（relations: RelationSummary[]，
+ * 形状同 RelationRecord，未单独列字段）与 relation 查询共用，避免同结构两处定义漂移 */
 export const relationRecordSchema: z.ZodType<RelationRecord> = z.object({
   id: z.string(),
   sourceType: z.string(),
@@ -901,20 +868,15 @@ export const volumeDataSchema = z
   })
   .passthrough();
 
-/**
- * 各层级 data schema 注册表（服务端按节点 type 选用精确 schema 校验，
- * 与 ENTITY_DATA_SCHEMAS 同构；type 三选一 scene/chapter/volume，root 无 data）
- */
+/** 各层级 data schema 注册表（服务端按节点 type 选用精确 schema 校验，与 ENTITY_DATA_SCHEMAS 同构；type 三选一 scene/chapter/volume，root 无 data） */
 export const OUTLINE_NODE_DATA_SCHEMAS = {
   scene: sceneDataSchema,
   chapter: chapterDataSchema,
   volume: volumeDataSchema,
 } as const;
 
-/** 大纲节点（递归 schema；type 三选一 + children 可选，比 T1.1 的判别联合宽松——
- * 严格三层（卷→章→场景、scene 无 children）的类型约束由 types/outline.ts 承担，服务端负责层级校验，
- * 故此处不做 z.ZodType<OutlineNode> 标注（宽松 infer 无法赋给判别联合））
- */
+/** 大纲节点（递归 schema；type 三选一 + children 可选，比 T1.1 的判别联合宽松—— 严格三层（卷→章→场景、scene 无 children）的类型约束由 types/outline.ts 承担，
+ * 服务端负责层级校验，故此处不做 z.ZodType<OutlineNode> 标注（宽松 infer 无法赋给判别联合）） */
 export const outlineNodeSchema: z.ZodTypeAny = z.lazy(() =>
   z.object({
     id: z.string(),
@@ -1226,10 +1188,8 @@ export type TextAnalysisRes = z.infer<typeof textAnalysisResSchema>;
 // ============ chat 端点（「AI 对话」，持久化） ============
 
 // POST /api/v1/chat（POST + SSE；消息落项目目录 sessions/<session_id>.jsonl）
-/**
- * 段落批注审稿的请求上下文（`context.annotation_review`）：只带章 id。
- * **不接受任何客户端文本**（意见由模型自己写，正文由模型用 `get_chapter_text` 现读）。
- */
+/** 段落批注审稿的请求上下文（`context.annotation_review`）：只带章 id。 **不接受任何客户端文本**（意见由模型自己写，
+ * 正文由模型用 `get_chapter_text` 现读）。 */
 export const annotationReviewContextSchema = z
   .object({
     chapter_id: z.string().min(1),
@@ -1256,17 +1216,11 @@ export const chatSendReqSchema = z
   .object({
     message: z.string(),
     session_id: z.string().optional(), // 不传则创建新会话
-    /**
-     * 编辑重发 / 重新生成（`docs/api/80-api-chat.md`、`docs/design/30-agent-loop.md` §5）：
-     * 把活动分支回退到**最后一条 user 消息之前**再重跑——`edit` 用 message 替换它，`regenerate` 用它的原文重跑。
-     * 旧分支留档不删；仅对已有会话有效，且与 `context` 互斥（不重新注入聚焦段）。
-     */
+    /** 编辑重发 / 重新生成（`docs/api/80-api-chat.md`、`docs/design/30-agent-loop.md` §5）：把活动分支回退到**最后一条 user 消息之前**再重跑——`edit` 用 message 替换它，
+     * `regenerate` 用它的原文重跑。旧分支留档不删；仅对已有会话有效，且与 `context` 互斥（不重新注入聚焦段）。 */
     branch: z.enum(["edit", "regenerate"]).optional(),
-    /**
-     * 从旧分支继续（`docs/api/80-api-chat.md`、`docs/design/30-agent-loop.md` §6）：
-     * 服务端在开流前 `navigateTree(branch_from)` 再 `prompt(message)`；目标必须是本会话树里的条目，
-     * 不得指向首条 system 条目；末端有悬空工具调用时拒绝。与 branch 互斥，与一次性会话上下文互斥。
-     */
+    /** 从旧分支继续（`docs/api/80-api-chat.md`、`docs/design/30-agent-loop.md` §6）：服务端在开流前 `navigateTree(branch_from)` 再 `prompt(message)`；
+     * 目标必须是本会话树里的条目，不得指向首条 system 条目；末端有悬空工具调用时拒绝。与 branch 互斥，与一次性会话上下文互斥。 */
     branch_from: z.string().min(1).optional(),
     context: z
       .object({
@@ -1277,33 +1231,20 @@ export const chatSendReqSchema = z
         focus_deduction: z.boolean().optional(),
         /** true = 注入「开篇筹备」固定说明段（推演页零大纲空态的讨论入口；不读项目数据） */
         deduction_prep: z.boolean().optional(),
-        /**
-         * 练习样本 id（`ps-*`）= 触发一次仿写点评：服务端**现读**样本，注入「样本 id + 作家名 +
-         * 作品名 + 片段说明」的事实段（**范文与用户稿绝不进 prompt**，走只读工具分页拉取）；
-         * 样本不存在 → 静默省略该段。口径见 docs/design/60-practice.md §8。
-         */
+        /** 练习样本 id（`ps-*`）= 触发一次仿写点评：服务端**现读**样本，注入「样本 id + 作家名 + 作品名 + 片段说明」的事实段（**范文与用户稿绝不进 prompt**，
+         * 走只读工具分页拉取）；样本不存在 → 静默省略该段。口径见 docs/design/60-practice.md §8。 */
         practice_sample_id: z.string().optional(),
-        /**
-         * 自由练习篇 id（`pf-*`）= 触发一次自由练习点评 / 让 AI 出题：服务端**现读**该篇注入事实段
-         * （篇 id + 作家名 + 题目 + 写作要求）。口径与注入展开见 docs/design/60-practice.md §8。
-         */
+        /** 自由练习篇 id（`pf-*`）= 触发一次自由练习点评 / 让 AI 出题：服务端**现读**该篇注入事实段（篇 id + 作家名 + 题目 + 写作要求）。
+         * 口径与注入展开见 docs/design/60-practice.md §8。 */
         practice_free_piece_id: z.string().optional(),
-        /**
-         * 剧情推演生成（`docs/api/140-api-deduction.md`）：有值 = 本轮是推演生成，服务端按 id 现读展开
-         * 注入段（起点 / 邻近骨架 / 标记边界 / 上游链），写入由 `submit_deduction_round` 工具完成。
-         */
+        /** 剧情推演生成（`docs/api/140-api-deduction.md`）：有值 = 本轮是推演生成，服务端按 id 现读展开注入段（起点 / 邻近骨架 / 标记边界 / 上游链），
+         * 写入由 `submit_deduction_round` 工具完成。 */
         deduction: deductionContextSchema.optional(),
-        /**
-         * 章正文行内补全（`docs/api/80-api-chat.md`）：有值 = 本轮是一次性补全会话（恒开新会话，
-         * 客户端传的 `session_id` 被忽略；工具面恒空；会话落 `sessions/completion/`）。
-         * 口径与止损见 docs/design/90-inline-completion.md §2 / §4。
-         */
+        /** 章正文行内补全（`docs/api/80-api-chat.md`）：有值 = 本轮是一次性补全会话（恒开新会话，客户端传的 `session_id` 被忽略；工具面恒空；
+         * 会话落 `sessions/completion/`）。口径与止损见 docs/design/90-inline-completion.md §2 / §4。 */
         completion: completionContextSchema.optional(),
-        /**
-         * 段落批注审稿（`docs/design/95-annotations.md` §3.2）：有值 = 本轮是「审这一章」——
-         * 服务端现读该章注入事实段，并**只在这一轮**注册 `submit_annotations`（追问轮不注册）。
-         * 仍是普通聊天会话（进聊天列表、可追问）。章不存在 / 已软删 / 不是章 → 400 / 404。
-         */
+        /** 段落批注审稿（`docs/design/95-annotations.md` §3.2）：有值 = 本轮是「审这一章」—— 服务端现读该章注入事实段，并**只在这一轮**注册 `submit_annotations`（追问轮不注册）。
+         * 仍是普通聊天会话（进聊天列表、可追问）。章不存在 / 已软删 / 不是章 → 400 / 404。 */
         annotation_review: annotationReviewContextSchema.optional(),
       })
       .optional(),
@@ -1380,18 +1321,14 @@ export const chatContextUsageSchema = z.object({
   tokens: z.number().nonnegative().nullable(),
   percent: z.number().nonnegative().nullable(),
   contextWindow: z.number().int().positive(), // 正整数时必给
-  /**
-   * `true` = 服务端按 pi 的估算器算出来的**估算值**（仅历史会话：`GET /chat/sessions/:id/messages`）。
-   * 实时帧不带该键 = provider 上报的实测值。**两者不得混用展示**（UI 给估算值加 `~` 前缀）。
-   */
+  /** `true` = 服务端按 pi 的估算器算出来的**估算值**（仅历史会话：`GET /chat/sessions/:id/messages`）。
+   * 实时帧不带该键 = provider 上报的实测值。**两者不得混用展示**（UI 给估算值加 `~` 前缀）。 */
   estimated: z.literal(true).optional(),
 });
 export type ChatContextUsage = z.infer<typeof chatContextUsageSchema>;
 
-/**
- * 会话累计用量（`turn_end` / `agent_end` 帧与历史消息响应共用同一形状）。
- * 口径 = pi `AgentSession.getSessionStats()`；服务端唯一实现点 = agent 包 `sessionUsage()`。
- */
+/** 会话累计用量（`turn_end` / `agent_end` 帧与历史消息响应共用同一形状）。口径 = pi `AgentSession.getSessionStats()`；
+ * 服务端唯一实现点 = agent 包 `sessionUsage()`。 */
 export const chatUsageSchema = z.object({
   input: z.number().nonnegative(),
   output: z.number().nonnegative(),
@@ -1553,11 +1490,8 @@ export const settingsLlmPutResSchema = z.object({
   saved: z.literal(true),
 });
 
-/**
- * `search.json`（`~/.ai-editor/`，搜索 / 网页抓取凭据的唯一来源）：只有 `apiKey` 一个键。
- * strict = 未知键拒绝（配置文件端点的写侧校验）；读侧（server `search-config.ts`）只认 `apiKey`，
- * 不因多余键让整份凭据失效。
- */
+/** `search.json`（`~/.ai-editor/`，搜索 / 网页抓取凭据的唯一来源）：只有 `apiKey` 一个键。 strict = 未知键拒绝（配置文件端点的写侧校验）；
+ * 读侧（server `search-config.ts`）只认 `apiKey`，不因多余键让整份凭据失效。 */
 export const searchConfigFileSchema = z
   .object({
     apiKey: z.string().optional(),
@@ -1567,10 +1501,8 @@ export type SearchConfigFile = z.infer<typeof searchConfigFileSchema>;
 
 // ============ 设置：本机配置文件（`GET/PUT /api/v1/settings/config-file/:name`） ============
 
-/**
- * 设置页「高级」可编辑的本机配置文件（**编译期枚举**）。服务端用它做 name → 绝对路径的白名单映射，
- * 客户端传不进别的值（与「会话 id 不拼路径」同一条纪律）。
- */
+/** 设置页「高级」可编辑的本机配置文件（**编译期枚举**）。服务端用它做 name → 绝对路径的白名单映射，
+ * 客户端传不进别的值（与「会话 id 不拼路径」同一条纪律）。 */
 export const CONFIG_FILE_NAMES = ["auth.json", "models.json", "settings.json", "search.json"] as const;
 export type ConfigFileName = (typeof CONFIG_FILE_NAMES)[number];
 
@@ -1587,11 +1519,8 @@ export const settingsPiDirPutReqSchema = z
   })
   .strict();
 
-/**
- * 内核提示词的内置原文（键 = shared `PROMPT_KEYS`；键集一致性由单测锁住）。
- * 客户端拿不到 `packages/agent`，内置文本只能由服务端下发（`docs/api/10-api-project.md`）。
- * 份数不写在这里：它只能是 `PROMPT_KEYS` 的长度，写死一个数就是第二事实源。
- */
+/** 内核提示词的内置原文（键 = shared `PROMPT_KEYS`；键集一致性由单测锁住）。客户端拿不到 `packages/agent`，内置文本只能由服务端下发（`docs/api/10-api-project.md`）。
+ * 份数不写在这里：它只能是 `PROMPT_KEYS` 的长度，写死一个数就是第二事实源。 */
 export const promptsBuiltinSchema = z.object({
   novel: z.string(),
   practice: z.string(),
@@ -1748,10 +1677,7 @@ export const practiceSampleCreateReqSchema = z
   })
   .strict();
 
-/**
- * 样本详情（`GET /practice/samples/:id`；**唯一返回范文全文与点评卡的读端点**）——
- * 也是新建样本的响应形状（新建时 `draft` = ""、`feedback` = null）。
- */
+/** 样本详情（`GET /practice/samples/:id`；**唯一返回范文全文与点评卡的读端点**）—— 也是新建样本的响应形状（新建时 `draft` = ""、`feedback` = null）。 */
 export const practiceSampleDetailResSchema = z.object({
   id: z.string(),
   workId: z.string().nullable(),
@@ -1784,11 +1710,8 @@ export type PracticePieceSummary = z.infer<typeof practicePieceSummarySchema>;
 export const practicePiecesResSchema = z.object({ pieces: z.array(practicePieceSummarySchema) });
 export type PracticePiecesRes = z.infer<typeof practicePiecesResSchema>;
 
-/**
- * POST /api/v1/practice/free。
- * `topic_source = "user"` ⇒ `topic` 必填（trim 非空）；`= "ai"` ⇒ `topic` 必须省略或为空串
- * （建「待出题」空题行，题目由出题工具写入）——两条分支的一致性由 superRefine 表达，故不是 flat object。
- */
+/** POST /api/v1/practice/free。 `topic_source = "user"` ⇒ `topic` 必填（trim 非空）；`= "ai"` ⇒ `topic` 必须省略或为空串（建「待出题」空题行，
+ * 题目由出题工具写入）——两条分支的一致性由 superRefine 表达，故不是 flat object。 */
 export const practicePieceCreateReqSchema = z
   .object({
     topic_source: practiceTopicSourceSchema,

@@ -9,10 +9,7 @@ import type { DictionaryEntityType } from "../constants/entity.js";
 /** 实体类型（entities 表 type 列；event 为时间轴事件；timepoint 为 G2 时间标签点，name=时间标签文本；reference 为参考资料） */
 export type EntityType = "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "reference";
 
-/**
- * 实体（API 响应形态，camelCase；对应 GET /api/v1/entity/:type/:id 详情）
- * data 为各类型专属字段（Record 透传，snake_case 原样）
- */
+/** 实体（API 响应形态，camelCase；对应 GET /api/v1/entity/:type/:id 详情） data 为各类型专属字段（Record 透传，snake_case 原样） */
 export interface Entity {
   id: string;
   type: EntityType;
@@ -132,12 +129,8 @@ export interface RelationRow {
 /** 变更操作类型（POST /api/v1/delta changes[].op） */
 export type DeltaOp = "set" | "update" | "add" | "remove";
 
-/**
- * 单条属性变更（POST /api/v1/delta Req changes 项）
- * op 语义（2026-08 修订）：set=直接替换；update=旧值→新值（写入端不校验 from，
- * 冲突在 computeState 时以跳过+conflicts 呈现）；add=按 value 向数组追加；
- * remove=按值匹配从数组移除（不存在的值静默忽略）
- */
+/** 单条属性变更（POST /api/v1/delta Req changes 项） op 语义（2026-08 修订）：set=直接替换；update=旧值→新值（写入端不校验 from，
+ * 冲突在 computeState 时以跳过+conflicts 呈现）；add=按 value 向数组追加； remove=按值匹配从数组移除（不存在的值静默忽略） */
 export interface DeltaChange {
   field: string;
   op: DeltaOp;

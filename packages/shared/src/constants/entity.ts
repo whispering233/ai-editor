@@ -58,10 +58,8 @@ export const RELATION_TYPES = [
 /** 关系类型（从 RELATION_TYPES 派生） */
 export type RelationType = (typeof RELATION_TYPES)[number];
 
-/**
- * 关系类型分组（UI 语义分区）：character 人↔人 / structure 层级与归属 / anchor 大纲节点锚定 /
- * hook 伏笔链路 / mount 时间轴挂载（由时间轴 UI 专管，通用对话框不暴露）/ canvas 画布推演。
- */
+/** 关系类型分组（UI 语义分区）：character 人↔人 / structure 层级与归属 / anchor 大纲节点锚定 / hook 伏笔链路 / mount 时间轴挂载（由时间轴 UI 专管，
+ * 通用对话框不暴露）/ canvas 画布推演。 */
 export type RelationTypeGroup = "character" | "structure" | "anchor" | "hook" | "mount" | "canvas";
 
 /**
@@ -134,9 +132,8 @@ export const RELATION_TYPE_META: Record<
   occurs_in: { label: "锚定于", group: "anchor", endpoints: [{ from: { type: "event" }, to: { type: "outline_node" } }] },
 };
 
-/** 实体列表 `limit` 上限（**单一定义**）：REST schema（types/api.ts 的 `.max()`）、
- * db 查询层 clamp（queries/entity.ts）、工具调用点（tools 的 listEntities 调用）与
- * 提案 schema 的 maxItems 一律引用本常量——散文与注释不得复述数字（AGENTS.md「数值单源」）。 */
+/** 实体列表 `limit` 上限（**单一定义**）：REST schema（types/api.ts 的 `.max()`）、 db 查询层 clamp（queries/entity.ts）、
+ * 工具调用点（tools 的 listEntities 调用）与提案 schema 的 maxItems 一律引用本常量——散文与注释不得复述数字（AGENTS.md「数值单源」）。 */
 export const MAX_ENTITY_LIST_LIMIT = 200;
 
 /** 实体列表 `limit` 缺省（**单一定义**）：REST schema 的 `.default()` 与 db 查询层 `??` 兜底同源。 */

@@ -23,10 +23,8 @@ export const SNAPSHOT_WEEKLY_BUCKET_MS = 7 * 24 * 60 * 60 * 1000;
 /** 每周桶数量（每日桶窗口之后再保留 N 周，每桶最新 1 份） */
 export const SNAPSHOT_WEEKLY_BUCKETS = 4;
 
-/**
- * 单章快照份数上限 = 三段分桶之和（防一章独占全局预算）。
- * **不要写成字面量**：改分桶常量会自动带上它；预算倍数再与它同值，避免上限 / 预算互相静默压回。
- */
+/** 单章快照份数上限 = 三段分桶之和（防一章独占全局预算）。 **不要写成字面量**：改分桶常量会自动带上它；
+ * 预算倍数再与它同值，避免上限 / 预算互相静默压回。 */
 export const MAX_SNAPSHOTS_PER_DOCUMENT =
   SNAPSHOT_RECENT_KEEP + SNAPSHOT_DAILY_BUCKETS + SNAPSHOT_WEEKLY_BUCKETS;
 

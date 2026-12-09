@@ -18,11 +18,8 @@ export const PAYOFF_TIMING = [
 /** 回收节奏 */
 export type PayoffTiming = (typeof PAYOFF_TIMING)[number];
 
-/**
- * half_life 缺省映射（单位：章）
- * 显式 half_life 优先；未设置时按 payoff_timing 取此映射默认值。
- * immediate=3 / near_term=8 / mid_arc=15 / slow_burn=25 / endgame=40
- */
+/** half_life 缺省映射（单位：章）显式 half_life 优先；未设置时按 payoff_timing 取此映射默认值。
+ * immediate=3 / near_term=8 / mid_arc=15 / slow_burn=25 / endgame=40 */
 export const DEFAULT_HALF_LIFE: Record<PayoffTiming, number> = {
   immediate: 3,
   near_term: 8,
@@ -31,9 +28,7 @@ export const DEFAULT_HALF_LIFE: Record<PayoffTiming, number> = {
   endgame: 40,
 };
 
-/**
- * 伏笔分类建议值（category 自由填，本常量仅为前端选择器建议值，非校验约束）
- */
+/** 伏笔分类建议值（category 自由填，本常量仅为前端选择器建议值，非校验约束） */
 export const HOOK_CATEGORIES = [
   "mystery",
   "relationship",

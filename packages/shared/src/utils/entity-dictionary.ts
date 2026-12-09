@@ -68,10 +68,7 @@ function isAsciiAlnum(char: string): boolean {
   return /^[A-Za-z0-9]$/.test(char);
 }
 
-/**
- * 英文名首尾边界：`Ann` 不命中 `Anna` / `xAnn`。
- * 只在纯 ASCII 字母数字词上做；中文 / 含符号词直接放行（中文没有空格分词边界）。
- */
+/** 英文名首尾边界：`Ann` 不命中 `Anna` / `xAnn`。只在纯 ASCII 字母数字词上做；中文 / 含符号词直接放行（中文没有空格分词边界）。 */
 function hasAsciiWordBoundary(text: string, start: number, end: number, word: string): boolean {
   if (!isAsciiAlnumWord(word)) return true;
   const before = start > 0 ? text.charAt(start - 1) : "";

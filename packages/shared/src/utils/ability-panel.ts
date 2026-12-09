@@ -81,10 +81,7 @@ export function panelLeafPaths(panel: unknown): AbilityPanelLeaf[] {
   return out;
 }
 
-/**
- * 顶层分组名（顺序 = 数组顺序；**不去重**——消费者按需去重/计数，见 2.2 统计口径）。
- * **输入可 raw**（自动过 `parseAbilityPanel`）。
- */
+/** 顶层分组名（顺序 = 数组顺序；**不去重**——消费者按需去重/计数，见 2.2 统计口径）。 **输入可 raw**（自动过 `parseAbilityPanel`）。 */
 export function panelTopLevelNames(panel: unknown): string[] {
   return parseAbilityPanel(panel).map((node) => node.name);
 }

@@ -6,10 +6,7 @@
 // **投影派生必须容错**：未知块跳过、结构错乱跳过、整体 try/catch 兜底——派生失败不得阻断保存。
 // 纯 TS、零 Node 依赖，客户端可经 shared 根入口打包。
 
-/**
- * 投影递归深度上限：防循环引用 / 畸形深层嵌套把投影拖爆栈。
- * 正常文档远达不到；超出即停（宁可少抽，不可抛错）。
- */
+/** 投影递归深度上限：防循环引用 / 畸形深层嵌套把投影拖爆栈。正常文档远达不到；超出即停（宁可少抽，不可抛错）。 */
 export const MAX_PROJECTION_DEPTH = 200;
 
 /** 列表项类型（其 children 缩进两空格）——唯一拼写 */
@@ -66,10 +63,8 @@ function tableToMd(content: Record<string, unknown>): string {
   return lines.join("\n");
 }
 
-/**
- * 单块 → md 文本（含缩进）；未知类型 / 结构错乱 → `""`（调用方跳过该块，但其 children 仍投影）。
- * `marker` = 列表项前缀（`- ` / `1. ` / `- [x] `），仅列表项类型使用。
- */
+/** 单块 → md 文本（含缩进）；未知类型 / 结构错乱 → `""`（调用方跳过该块，但其 children 仍投影）。
+ * `marker` = 列表项前缀（`- ` / `1. ` / `- [x] `），仅列表项类型使用。 */
 function renderBlock(
   type: string,
   block: Record<string, unknown>,
@@ -113,10 +108,8 @@ function renderBlock(
   }
 }
 
-/**
- * 逐块投影（容错：坏元素跳过）。`counters` 按层级记同层连续编号（遇到非编号块即重起）——
- * 「同层序号」口径：每个 children 数组自成一个列表作用域，作用域内首项必从 1 起。
- */
+/** 逐块投影（容错：坏元素跳过）。`counters` 按层级记同层连续编号（遇到非编号块即重起）—— 「同层序号」口径：每个 children 数组自成一个列表作用域，
+ * 作用域内首项必从 1 起。 */
 function walk(blocks: unknown[], depth: number, counters: number[], out: string[]): void {
   if (depth > MAX_PROJECTION_DEPTH) return;
   const indent = "  ".repeat(depth);
