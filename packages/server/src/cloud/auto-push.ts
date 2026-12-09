@@ -147,11 +147,8 @@ export async function autoPushOnClose(project: ProjectContext): Promise<void> {
   await pushOnce(project, { writeThrottle: false, atMillis: Date.now() });
 }
 
-/**
- * 手动备份成功后（`POST /project/backup`，调用方 fire-and-forget）：
- * **无条件推一次且不受节流**（用户刚明确要求备份 = 值得让云端也有这份），
- * 推的内容 = 最新一份 = 刚生成的那份；**不推进 `lastAutoPushAt`**（手动路径不占节流额度）。失败同上。
- */
+/** 手动备份成功后（`POST /project/backup`，调用方 fire-and-forget）： **无条件推一次且不受节流**（用户刚明确要求备份 = 值得让云端也有这份），
+ * 推的内容 = 最新一份 = 刚生成的那份；**不推进 `lastAutoPushAt`**（手动路径不占节流额度）。失败同上。 */
 export async function autoPushAfterManualBackup(project: ProjectContext): Promise<void> {
   if (autoPushOff()) return;
   await pushOnce(project, { writeThrottle: false, atMillis: Date.now() });

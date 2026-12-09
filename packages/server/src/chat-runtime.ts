@@ -48,10 +48,8 @@ export interface ChatProjectTarget {
 
 // ============ 运行时池 ============
 
-/**
- * 运行时装配请求。`purpose` / `deduction` **只在剧情推演生成时出现**，且同进同出
- * （agent 包装配不变式 `assertSessionPurposeMatchesToolContext`：缺一即装配错误）。
- */
+/** 运行时装配请求。`purpose` / `deduction` **只在剧情推演生成时出现**，
+ * 且同进同出（agent 包装配不变式 `assertSessionPurposeMatchesToolContext`：缺一即装配错误）。 */
 interface RuntimeRequest {
   target: ChatProjectTarget;
   sessionFile?: string;
@@ -110,11 +108,8 @@ interface ActiveRuntime {
   sessionFile: string | undefined;
   /** 槽的键：一种会话用途一个槽（复用与淘汰都只发生在自己这一槽里） */
   purpose: SessionPurpose;
-  /**
-   * 装配时的批注门控键（`undefined` = 非审稿轮）：与本次不同就必须重建。
-   * **含正文快照**，不只章 id——同一章改过正文后再审一次，`submit_annotations` 必须拿到新的正文，
-   * 否则 quote 的子串校验会对着过期文本判定（误拒真引文 / 放过已删的句子）。
-   */
+  /** 装配时的批注门控键（`undefined` = 非审稿轮）：与本次不同就必须重建。 **含正文快照**，不只章 id——同一章改过正文后再审一次，
+   * `submit_annotations` 必须拿到新的正文，否则 quote 的子串校验会对着过期文本判定（误拒真引文 / 放过已删的句子）。 */
   annotationGateKey: string | undefined;
   runtime: ProjectRuntime;
 }
@@ -133,11 +128,8 @@ const runtimeSlots = new Map<SessionPurpose, ActiveRuntime>();
 export interface ProjectRuntimeOptions {
   purpose?: SessionPurpose;
   deduction?: DeductionToolContext;
-  /**
-   * 批注审稿上下文（`context.annotation_review` 展开后的章 id + 本章正文快照）。
-   * 它同时是**装配门控键**：值变了就必须重建运行时——工具面按它决定 `submit_annotations` 在不在
-   *（追问轮没有它 ⇒ 必须把工具从工具面里拿掉，不能靠提示词要求模型别调）。
-   */
+  /** 批注审稿上下文（`context.annotation_review` 展开后的章 id + 本章正文快照）。
+   * 它同时是**装配门控键**：值变了就必须重建运行时——工具面按它决定 `submit_annotations` 在不在（追问轮没有它 ⇒ 必须把工具从工具面里拿掉，不能靠提示词要求模型别调）。 */
   annotationReview?: AnnotationReviewToolContext;
 }
 
@@ -198,15 +190,9 @@ export async function acquireProjectRuntime(
   return runtime;
 }
 
-/**
- * 释放运行时：中止在途流 → dispose 会话订阅 → 清空提案仓。
- * 项目切换/关闭时由 project-context.ts 的 setCurrentProject 单点调用。
- */
-/**
- * 释放**全部**运行时槽 + 中止全部在途流 + 清空提案仓。
- * 调用点 = 项目切换 / 关闭（project-context）、显式改配置（pi 目录 / 提示词覆盖）。
- * **不要用在槽淘汰路径上**：那里只释放自己那一槽，否则开一次补全就会把聊天运行时与提案一起清掉。
- */
+/** 释放运行时：中止在途流 → dispose 会话订阅 → 清空提案仓。项目切换/关闭时由 project-context.ts 的 setCurrentProject 单点调用。 */
+/** 释放**全部**运行时槽 + 中止全部在途流 + 清空提案仓。调用点 = 项目切换 / 关闭（project-context）、显式改配置（pi 目录 / 提示词覆盖）。
+ * **不要用在槽淘汰路径上**：那里只释放自己那一槽，否则开一次补全就会把聊天运行时与提案一起清掉。 */
 export function disposeProjectRuntime(): void {
   abortActiveStreams();
   for (const slot of runtimeSlots.values()) slot.runtime.dispose();

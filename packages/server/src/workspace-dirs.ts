@@ -6,10 +6,7 @@
 import { join } from "node:path";
 import { resolveWorkspaceKind, WORKSPACE_DIRS } from "@whispering233/ai-editor-shared";
 
-/**
- * 工作区根目录（创作根/<kind 目录>）。
- * 参数顺序是 `(root, kind)`——与 `workspace.ts` 的 `listWorkspaceDir(kind, root)` 相反。
- */
+/** 工作区根目录（创作根/<kind 目录>）。参数顺序是 `(root, kind)`——与 `workspace.ts` 的 `listWorkspaceDir(kind, root)` 相反。 */
 export function workspaceDirOf(root: string, kind: unknown): string {
   return join(root, WORKSPACE_DIRS[resolveWorkspaceKind(kind)]);
 }

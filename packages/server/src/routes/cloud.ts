@@ -53,10 +53,8 @@ export const WEBDAV_WRITE_TEST_FILE = ".tmp-ai-editor-writetest";
  * 但允许建子目录 ⇒ 探针写进它里面；建不了子目录（不支持/权限不足）时退回根目录写法 */
 export const WEBDAV_WRITE_TEST_DIR = ".tmp-ai-editor-writetest-dir";
 
-/**
- * 归一化 WebDAV 根 URL：必须是 `http(s)` 绝对地址；去尾斜杠（路径拼接由客户端逐段编码）。
- * 非法 → 400 VALIDATION_ERROR（文案面向用户，指出期望形态与示例）。
- */
+/** 归一化 WebDAV 根 URL：必须是 `http(s)` 绝对地址；去尾斜杠（路径拼接由客户端逐段编码）。
+ * 非法 → 400 VALIDATION_ERROR（文案面向用户，指出期望形态与示例）。 */
 function normalizeWebdavUrl(raw: string): string {
   let parsed: URL;
   try {

@@ -33,11 +33,8 @@ export function getProjectRoot(): string | null {
   return projectRoot;
 }
 
-/**
- * 创作根（必填版）：未注入 → 500 `INTERNAL_ERROR`。
- * 这是**装配错误**（`startServer` 未调 `setProjectRoot`），不是用户输入错误，故按内部错误报。
- * 原先是 5 处逐字重复的 `if (projectRoot === null) throw ...`（project 路由 4 处 + 云端导入 1 处）。
- */
+/** 创作根（必填版）：未注入 → 500 `INTERNAL_ERROR`。这是**装配错误**（`startServer` 未调 `setProjectRoot`），不是用户输入错误，
+ * 故按内部错误报。原先是 5 处逐字重复的 `if (projectRoot === null) throw ...`（project 路由 4 处 + 云端导入 1 处）。 */
 export function requireProjectRoot(): string {
   if (projectRoot === null) {
     throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 setProjectRoot）");
@@ -83,10 +80,8 @@ export function resolveProjectDir(rawPath: string): string {
   return resolved;
 }
 
-/**
- * project.json 的 mtime（ISO 8601）：旧文件缺 `updated_at` 时的书架排序 / 展示兜底。
- * statSync 失败（探测与 stat 之间的竞态删除）按 epoch 0 给值——排序退化可接受，绝不因此 500。
- */
+/** project.json 的 mtime（ISO 8601）：旧文件缺 `updated_at` 时的书架排序 / 展示兜底。
+ * statSync 失败（探测与 stat 之间的竞态删除）按 epoch 0 给值——排序退化可接受，绝不因此 500。 */
 function projectFileMtime(dir: string): string {
   try {
     return statSync(join(dir, PROJECT_FILE_NAME)).mtime.toISOString();
@@ -151,11 +146,8 @@ export function listWorkspaceDir(
   return { books, unreadable };
 }
 
-/**
- * 书名合法性（纯判定，不抛）：与 client 同规则——禁路径分隔符/纯点/控制字符。
- * 导出供 `/cloud/import-book` 复用（那份书名有两种来源：云端目录名、包内 project.json——后者
- * 只经「非空字符串」校验，拼 `books/<书名>/` 前必须过同一道规则，否则可逃出 books/）。
- */
+/** 书名合法性（纯判定，不抛）：与 client 同规则——禁路径分隔符/纯点/控制字符。导出供 `/cloud/import-book` 复用（那份书名有两种来源：云端目录名、
+ * 包内 project.json——后者只经「非空字符串」校验，拼 `books/<书名>/` 前必须过同一道规则，否则可逃出 books/）。 */
 export function isBookNameValid(name: string): boolean {
   return name !== "" && !/[\\/]|^\.+$|[\u0000-\u001f]/.test(name);
 }

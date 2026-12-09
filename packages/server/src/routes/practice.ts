@@ -65,11 +65,8 @@ function pieceNotFound(): HttpError {
   return new HttpError(404, "PRACTICE_NOT_FOUND", "自由练习不存在");
 }
 
-/**
- * 前置守卫（本组端点共用的**单点**）：当前工作区必须 `kind = "practice"` 且 `author_id` 能解析到
- * 预置作家（shared `AUTHOR_CATALOG`）；无当前工作区 → 409 `NO_PROJECT_OPEN`（`requireCurrentProject`）。
- * 返回已解析的作家条目，供素材包端点取预置风格说明（不重复解析）。
- */
+/** 前置守卫（本组端点共用的**单点**）：当前工作区必须 `kind = "practice"` 且 `author_id` 能解析到预置作家（shared `AUTHOR_CATALOG`）；
+ * 无当前工作区 → 409 `NO_PROJECT_OPEN`（`requireCurrentProject`）。返回已解析的作家条目，供素材包端点取预置风格说明（不重复解析）。 */
 function requirePracticeWorkspace(): { project: ProjectContext; author: AuthorEntry } {
   const project = requireCurrentProject();
   assertWorkspaceKind(project, "practice");
@@ -80,11 +77,8 @@ function requirePracticeWorkspace(): { project: ProjectContext; author: AuthorEn
   return { project, author };
 }
 
-/**
- * 样本详情的 API 投影（详情与新建样本的响应共用同一形状）。
- * `feedback` 只透传：写入侧唯一入口是提交点评工具，读取侧的坏 JSON 防御解析在 db 层
- * （**非对象** → null，合法 JSON 对象一律透传）——本层不重复校验、也不做键名转换。
- */
+/** 样本详情的 API 投影（详情与新建样本的响应共用同一形状）。 `feedback` 只透传：写入侧唯一入口是提交点评工具，读取侧的坏 JSON 防御解析在 db 层（**非对象** → null，
+ * 合法 JSON 对象一律透传）——本层不重复校验、也不做键名转换。 */
 function toSampleDetail(row: PracticeSampleRow): PracticeSampleDetail {
   return {
     id: row.id,

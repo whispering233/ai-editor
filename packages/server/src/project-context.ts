@@ -56,12 +56,8 @@ setProjectTick({
   onTick: (project) => void maybeAutoPush(project), // 内部自记失败状态，永不 reject
 });
 
-/**
- * 设置当前项目（create/open 成功后调用；传 null 清空——close 时）。
- * B2.2：自动备份定时器跟随当前项目生命周期——设置非空 → 启动调度
- * （open/切换/启动即打开），清空 → 停止（close）。频率变化（restore 等）由
- * 调度器 tick 内重读 config 自行跟随。
- */
+/** 设置当前项目（create/open 成功后调用；传 null 清空——close 时）。 B2.2：自动备份定时器跟随当前项目生命周期——设置非空 → 启动调度（open/切换/启动即打开），
+ * 清空 → 停止（close）。频率变化（restore 等）由调度器 tick 内重读 config 自行跟随。 */
 export function setCurrentProject(project: ProjectContext | null): void {
   // 旧项目的对话运行时在此释放：中止在途流 → dispose 会话订阅 → 清空提案仓
   //（单点覆盖 create/open/close/restore 全部切换路径，见 chat-runtime.ts）
@@ -83,10 +79,7 @@ export function getCurrentProject(): ProjectContext | null {
   return currentProject;
 }
 
-/**
- * 路由内取当前项目；无已打开项目 → 409 NO_PROJECT_OPEN。
- * （错误码为服务端补充码，不在 shared ErrorCode——记录待收敛，见 error.ts 注释）
- */
+/** 路由内取当前项目；无已打开项目 → 409 NO_PROJECT_OPEN。（错误码为服务端补充码，不在 shared ErrorCode——记录待收敛，见 error.ts 注释） */
 export function requireCurrentProject(): ProjectContext {
   if (currentProject === null) {
     throw new HttpError(409, "NO_PROJECT_OPEN" as ApiErrorCode, "当前无已打开的项目，请先 POST /api/v1/project/open");

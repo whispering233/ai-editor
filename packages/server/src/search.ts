@@ -16,11 +16,8 @@ export interface SearchSource {
   projectId: string;
 }
 
-/**
- * 名称分档：0 全等 / 1 前缀 / 2 包含。
- * **两侧都 `toLowerCase()`**：SQLite `LIKE` 对 ASCII 大小写不敏感，JS 侧必须同口径，
- * 否则「ALICE 命中、alice 排到包含档」这类排序会随大小写漂移。
- */
+/** 名称分档：0 全等 / 1 前缀 / 2 包含。 **两侧都 `toLowerCase()`**：SQLite `LIKE` 对 ASCII 大小写不敏感，
+ * JS 侧必须同口径，否则「ALICE 命中、alice 排到包含档」这类排序会随大小写漂移。 */
 export function entityMatchRank(name: string, query: string): 0 | 1 | 2 {
   const normalizedName = name.toLowerCase();
   const normalizedQuery = query.toLowerCase();
@@ -29,10 +26,7 @@ export function entityMatchRank(name: string, query: string): 0 | 1 | 2 {
   return 2;
 }
 
-/**
- * 合并七类命中：分档 → `updatedAt` 降序 → 名称码元比较（**不用 `localeCompare`**：
- * Windows 与 CI 的 ICU 不同）→ 截前 `limit` 条。纯函数，不修改入参。
- */
+/** 合并七类命中：分档 → `updatedAt` 降序 → 名称码元比较（**不用 `localeCompare`**： Windows 与 CI 的 ICU 不同）→ 截前 `limit` 条。纯函数，不修改入参。 */
 export function mergeEntityHits(hits: readonly EntitySummary[], query: string, limit: number): EntitySummary[] {
   return [...hits]
     .sort((a, b) => {

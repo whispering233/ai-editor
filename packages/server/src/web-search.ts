@@ -27,18 +27,13 @@ export interface DeepSeekWebSearchOptions {
   timeoutMs?: number;
 }
 
-/**
- * 权威性：上游是整数 0–4（`-1` 表示未知）⇒ 转字符串；未知即省略。
- * shortcut: 不把分档翻成文案（语义随上游调整），模型看原始值即可。
- */
+/** 权威性：上游是整数 0–4（`-1` 表示未知）⇒ 转字符串；未知即省略。 shortcut: 不把分档翻成文案（语义随上游调整），模型看原始值即可。 */
 function authorityText(value: unknown): string | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? String(value) : text(value);
 }
 
-/**
- * 上游结果列表：请求是「一次检索」，响应体形态未在契约里固定（数组 / `results` / `search_results`）。
- * shortcut: 只认这三个列表键，上游改形状即回落到空结果——届时改这里（并补一条解析测试）。
- */
+/** 上游结果列表：请求是「一次检索」，响应体形态未在契约里固定（数组 / `results` / `search_results`）。
+ * shortcut: 只认这三个列表键，上游改形状即回落到空结果——届时改这里（并补一条解析测试）。 */
 function readItems(body: unknown): Record<string, unknown>[] {
   const raw = Array.isArray(body)
     ? body
@@ -61,10 +56,8 @@ function toHit(item: Record<string, unknown>): WebSearchHit | null {
   };
 }
 
-/**
- * DeepSeek 联网检索通道（`ToolContext.webSearch` 的注入值，见 `chat-runtime.ts`）。
- * 工厂只闭包配置、不在创建期联网/读凭据——每次调用才解析凭据（设置页改 key 后立即生效）。
- */
+/** DeepSeek 联网检索通道（`ToolContext.webSearch` 的注入值，见 `chat-runtime.ts`）。
+ * 工厂只闭包配置、不在创建期联网/读凭据——每次调用才解析凭据（设置页改 key 后立即生效）。 */
 export function createDeepSeekWebSearch(options: DeepSeekWebSearchOptions = {}): WebSearchPort {
   const resolveAuth: AuthResolver = options.resolveAuth ?? (() => resolveSearchAuth());
   const fetchImpl = options.fetchImpl ?? fetch;

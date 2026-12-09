@@ -73,10 +73,8 @@ export function buildFocusText(
         practice_free_piece_id?: string;
         /** 剧情推演本轮（有值 = 本轮是推演生成；段内只给事实，见 deductionRoundText） */
         deduction?: DeductionContext;
-        /**
-         * 段落批注审稿（有值 = 本轮「审这一章」；见 docs/design/95-annotations.md §3.2）。
-         * 段内只给事实：章号 / 章名 / 「只锚定你确实读到的原句」/ 单轮上限——**正文不进 prompt**。
-         */
+        /** 段落批注审稿（有值 = 本轮「审这一章」；见 docs/design/95-annotations.md §3.2）。
+         * 段内只给事实：章号 / 章名 / 「只锚定你确实读到的原句」/ 单轮上限——**正文不进 prompt**。 */
         annotation_review?: AnnotationReviewContext;
       }
     | undefined,
@@ -234,11 +232,8 @@ interface DeductionStart {
   upstream: string[];
 }
 
-/**
- * 批注审稿的目标（`context.annotation_review`）：**唯一解析点**——章是否存在 / 可见 / 是章、
- * 章号与章名、本章正文快照，都在这里取（routes/chat 用它建工具上下文，注入段用它出事实）。
- * 章不存在 / 已软删 ⇒ 404；不是章 ⇒ 400（**早失败**：静默省略会让模型对着一个不存在的章写批注）。
- */
+/** 批注审稿的目标（`context.annotation_review`）：**唯一解析点**——章是否存在 / 可见 / 是章、章号与章名、本章正文快照，都在这里取（routes/chat 用它建工具上下文，
+ * 注入段用它出事实）。章不存在 / 已软删 ⇒ 404；不是章 ⇒ 400（**早失败**：静默省略会让模型对着一个不存在的章写批注）。 */
 export interface AnnotationReviewTarget {
   chapterId: string;
   chapterTitle: string;
@@ -271,11 +266,8 @@ export function resolveAnnotationReviewTarget(
   };
 }
 
-/**
- * 批注审稿段：**只给事实**——章号 / 章名 / 类型目录（4 类 + 中文文案）/ 「只锚定你确实读到的原句」/ 单轮条数上限。
- * 正文**不注入**（模型用 `get_chapter_text` 分页读，与「不做整章自动入上下文」同一条纪律）。
- * 纯函数（入参已解析好）：请求侧只解析一次，注入与工具上下文共用同一份事实。
- */
+/** 批注审稿段：**只给事实**——章号 / 章名 / 类型目录（4 类 + 中文文案）/ 「只锚定你确实读到的原句」/ 单轮条数上限。正文**不注入**（模型用 `get_chapter_text` 分页读，
+ * 与「不做整章自动入上下文」同一条纪律）。纯函数（入参已解析好）：请求侧只解析一次，注入与工具上下文共用同一份事实。 */
 export function annotationReviewText(target: AnnotationReviewTarget): string {
   return [
     `段落批注：${target.label}「${target.chapterTitle}」（id=${target.chapterId}）`,
@@ -352,11 +344,8 @@ function outlineStartOf(project: ProjectContext, chapterId: string): DeductionSt
   };
 }
 
-/**
- * 卷起点：起点 = 该卷最后一个可见章之后（空卷 = 卷首）。
- * 卷号 / 卷名 / 末章号全部来自 shared `numberVisibleOutline`，本函数不另写卷序；
- * 邻近骨架 = 该卷的章清单；空卷该段留空。
- */
+/** 卷起点：起点 = 该卷最后一个可见章之后（空卷 = 卷首）。卷号 / 卷名 / 末章号全部来自 shared `numberVisibleOutline`，
+ * 本函数不另写卷序；邻近骨架 = 该卷的章清单；空卷该段留空。 */
 function volumeStartOf(project: ProjectContext, volumeId: string): DeductionStart | undefined {
   const tree = readOutlineFile(project.root);
   const node = findOutlineNode(tree, volumeId);
@@ -396,10 +385,8 @@ function draftStartOf(project: ProjectContext, draftId: string, chapterId: strin
   };
 }
 
-/**
- * 邻近骨架行：起点所在卷的章（章号 · 标题 · 摘要），上限 `DEDUCTION_NEARBY_CHAPTERS_MAX`；
- * 超出时只补一行总章数（明细由模型自己调工具拉，不在注入段展开——预算是输入 token）。
- */
+/** 邻近骨架行：起点所在卷的章（章号 · 标题 · 摘要），上限 `DEDUCTION_NEARBY_CHAPTERS_MAX`；
+ * 超出时只补一行总章数（明细由模型自己调工具拉，不在注入段展开——预算是输入 token）。 */
 function nearbyChapterLines(tree: OutlineFileTree, numbering: VisibleOutlineNumbering, volumeId: string): string[] {
   const members = numbering.chapters.filter((chapter) => chapter.volumeId === volumeId);
   const shown = members.slice(0, DEDUCTION_NEARBY_CHAPTERS_MAX);

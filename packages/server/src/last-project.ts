@@ -47,10 +47,8 @@ export function writeLastProject(projectRoot: string, projectDir: string): void 
   }
 }
 
-/**
- * 抹掉 `lastProject` 键（删书端点：下次启动回书架，不指向已删目录）。
- * 合并写（同文件其他键原样保留）；**无该键 → 不写盘**；失败静默（偏好清理失败不影响删除本身）。
- */
+/** 抹掉 `lastProject` 键（删书端点：下次启动回书架，不指向已删目录）。合并写（同文件其他键原样保留）；
+ * **无该键 → 不写盘**；失败静默（偏好清理失败不影响删除本身）。 */
 export function clearLastProject(projectRoot: string): void {
   try {
     const current = readRootConfig(projectRoot);

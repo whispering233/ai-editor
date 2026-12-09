@@ -311,20 +311,15 @@ function sleepAbortable(ms: number, signals: readonly AbortSignal[]): Promise<vo
   });
 }
 
-/**
- * 订阅判定谓词（帧与历史响应用量同源；**不用 `isUsingOAuth()`**——OAuth ≠ 订阅，口径见
- * docs/design/20-context.md §2.1）。pi 方法名只在此处出现一次。
- */
+/** 订阅判定谓词（帧与历史响应用量同源；**不用 `isUsingOAuth()`**——OAuth ≠ 订阅，口径见 docs/design/20-context.md §2.1）。pi 方法名只在此处出现一次。 */
 function subscriptionPredicate(modelRuntime: ProjectRuntime["modelRuntime"]): (provider: string) => boolean {
   return (provider) => modelRuntime.isUsingSubscription(provider);
 }
 
 // ============ POST /api/v1/chat（POST + SSE） ============
 
-/**
- * 取 assistant 的**正文**增量（其余事件 / 思维链增量 → null）。
- * 补全的止损守卫用它累计输出；`thinking_delta` 也带 `delta`，先按内层 `type` 收窄，否则思维链会被算进正文。
- */
+/** 取 assistant 的**正文**增量（其余事件 / 思维链增量 → null）。补全的止损守卫用它累计输出；
+ * `thinking_delta` 也带 `delta`，先按内层 `type` 收窄，否则思维链会被算进正文。 */
 function textDeltaOf(event: { type: string; assistantMessageEvent?: { type?: unknown; delta?: unknown } }): string | null {
   if (event.type !== "message_update") return null;
   const update = event.assistantMessageEvent;
@@ -332,10 +327,8 @@ function textDeltaOf(event: { type: string; assistantMessageEvent?: { type?: unk
   return typeof update.delta === "string" ? update.delta : null;
 }
 
-/**
- * 装配本轮运行时：推演带 `purpose: "deduction"` + `toolContext.deduction`（两者必须同进，
- * 否则 agent 包的装配不变式会抛）；补全带 `purpose: "completion"`（工具面恒空）；聊天两者都不传。
- */
+/** 装配本轮运行时：推演带 `purpose: "deduction"` + `toolContext.deduction`（两者必须同进，
+ * 否则 agent 包的装配不变式会抛）；补全带 `purpose: "completion"`（工具面恒空）；聊天两者都不传。 */
 function acquireRuntimeFor(
   target: ChatProjectTarget,
   sessionFile: string | undefined,
@@ -345,11 +338,8 @@ function acquireRuntimeFor(
   return acquireProjectRuntime(target, sessionFile, factory, options);
 }
 
-/**
- * POST /chat 处理器工厂（测试经 createChatRoutes 注入 deps）。
- * 流程：项目/请求校验（JSON 错误，不开流）→ 会话解析（磁盘发现或新建）→ 运行时装配 + 凭据预检
- * → 开流：首帧 session + 事件投影帧 + 心跳 → `session.prompt()` → 收尾（取消则作废提案）。
- */
+/** POST /chat 处理器工厂（测试经 createChatRoutes 注入 deps）。流程：项目/请求校验（JSON 错误，
+ * 不开流）→ 会话解析（磁盘发现或新建）→ 运行时装配 + 凭据预检 → 开流：首帧 session + 事件投影帧 + 心跳 → `session.prompt()` → 收尾（取消则作废提案）。 */
 /**
  * 编辑重发 / 重新生成：把活动分支回退到最后一轮 user 消息之前，返回本轮要发送的文本。
  *
@@ -383,10 +373,8 @@ async function resolveBranchPromptText(
   return text;
 }
 
-/**
- * 从旧分支继续（2026-12）：校验目标（存在 / 非 system / 非 tool / 路径无未配对 toolCall）后
- * 把 leaf 移到目标，随后由普通 prompt 追加新消息。目标无效 → 400 BRANCH_TARGET_MISSING。
- */
+/** 从旧分支继续（2026-12）：校验目标（存在 / 非 system / 非 tool / 路径无未配对 toolCall）后把 leaf 移到目标，
+ * 随后由普通 prompt 追加新消息。目标无效 → 400 BRANCH_TARGET_MISSING。 */
 async function resolveBranchFrom(runtime: ProjectRuntime, branchFrom: string): Promise<void> {
   const entries = runtime.session.sessionManager.getEntries();
   assertBranchContinuable(entries, branchFrom);
@@ -684,9 +672,7 @@ async function historyContextUsage(
 
 // ============ 路由装配 ============
 
-/**
- * 创建对话路由（index.ts 挂载默认实例；测试注入 deps 构造独立实例）。
- */
+/** 创建对话路由（index.ts 挂载默认实例；测试注入 deps 构造独立实例）。 */
 export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
   const routes = new Hono();
 
@@ -814,10 +800,8 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
 /** 默认对话路由实例（index.ts 挂载于 /api/v1/chat） */
 export const chatRoutes = createChatRoutes();
 
-/**
- * 响应自检出口（参照 project.ts listResponse）：parse 失败 = 服务端构造的响应不符合 shared 契约，
- * 转 500 INTERNAL_ERROR——不让 ZodError 冒泡（否则 errorHandler 按入参语义误报 400）。
- */
+/** 响应自检出口（参照 project.ts listResponse）：parse 失败 = 服务端构造的响应不符合 shared 契约，
+ * 转 500 INTERNAL_ERROR——不让 ZodError 冒泡（否则 errorHandler 按入参语义误报 400）。 */
 function sessionsResponse(c: Context, sessions: unknown[]): Response {
   return okParsed(c, chatSessionsResSchema, { sessions }, "sessions");
 }

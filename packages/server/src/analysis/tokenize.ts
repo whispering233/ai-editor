@@ -62,10 +62,7 @@ function isAllFunctionChars(word: string): boolean {
   return [...word].every((ch) => FRAGMENT_EDGE_CHARS.has(ch) || NUMERAL_CHARS.has(ch));
 }
 
-/**
- * 普通词是否丢弃（L3–L7；**实体词不走本函数**）。
- * 导出供单测用构造词断言规则本身——不要拿 ICU 当前切出的某个具体碎片当锚点（词典随运行时升级会变）。
- */
+/** 普通词是否丢弃（L3–L7；**实体词不走本函数**）。导出供单测用构造词断言规则本身——不要拿 ICU 当前切出的某个具体碎片当锚点（词典随运行时升级会变）。 */
 export function isDroppedPlainWord(word: string, options: AnalysisTokenOptions = {}): boolean {
   const decision = userListDecision(word, options); // L2.1 / L2.2：用户显式名单压过内置规则
   if (decision === "keep") return false;
@@ -78,10 +75,8 @@ export function isDroppedPlainWord(word: string, options: AnalysisTokenOptions =
   return isAllFunctionChars(word); // L7
 }
 
-/**
- * 分词 + 清洗：实体词典命中区间整词出（`entity`），区间之间交 `Intl.Segmenter`（`plain`）后逐词清洗。
- * 空文本 / 空词典都能正确退化为「纯分词」或「空结果」。
- */
+/** 分词 + 清洗：实体词典命中区间整词出（`entity`），区间之间交 `Intl.Segmenter`（`plain`）后逐词清洗。
+ * 空文本 / 空词典都能正确退化为「纯分词」或「空结果」。 */
 export function tokenizeText(
   text: string,
   dictionary: EntityDictionary,

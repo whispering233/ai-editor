@@ -152,10 +152,8 @@ function candidatePath(rounds: readonly DeductionRoundRow[], candidateId: string
   }
 }
 
-/**
- * 路径 → draft 的生成章（按路径顺序拼接，每条候选内按 `ord` 升序）：
- * **章 id 在这里出生且是最终 id**（`ch-*`，与大纲节点同一 id 空间）——提升时原样写入 `outline.json`。
- */
+/** 路径 → draft 的生成章（按路径顺序拼接，每条候选内按 `ord` 升序）： **章 id 在这里出生且是最终 id**（`ch-*`，
+ * 与大纲节点同一 id 空间）——提升时原样写入 `outline.json`。 */
 function draftChaptersOf(path: readonly DeductionCandidate[]): DeductionDraftChapter[] {
   return path.flatMap((candidate) =>
     [...candidate.chapters]
@@ -345,10 +343,8 @@ function landingVolumeOf(tree: OutlineFileTree, chapterId: string): OutlineFileV
   return volume;
 }
 
-/**
- * 卷锚点的落地卷：卷不存在 / 不是卷 → 400 `DEDUCTION_ANCHOR_BROKEN`；卷已软删 → 409 `OUTLINE_ANCESTOR_DELETED`
- * （与章锚点的「起点所在卷已软删」同码同语义：祖先不可见，先还原）。
- */
+/** 卷锚点的落地卷：卷不存在 / 不是卷 → 400 `DEDUCTION_ANCHOR_BROKEN`；
+ * 卷已软删 → 409 `OUTLINE_ANCESTOR_DELETED` （与章锚点的「起点所在卷已软删」同码同语义：祖先不可见，先还原）。 */
 function landingVolumeById(tree: OutlineFileTree, volumeId: string): OutlineFileVolume {
   const volume = findOutlineNode(tree, volumeId);
   if (volume === undefined || volume.type !== "volume") {

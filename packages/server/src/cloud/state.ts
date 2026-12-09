@@ -44,10 +44,7 @@ export function cloudConfigPath(): string | null {
   return cloudRoot === null ? null : join(cloudRoot, CLOUD_CONFIG_RELATIVE_PATH);
 }
 
-/**
- * 读取整份配置（**宽松读取**，未知键原样保留在返回值里）：
- * 无创作根 / 文件不存在 / 读取失败 / 非法 JSON / 顶层非对象 → null（调用方按「未配置」处理）。
- */
+/** 读取整份配置（**宽松读取**，未知键原样保留在返回值里）：无创作根 / 文件不存在 / 读取失败 / 非法 JSON / 顶层非对象 → null（调用方按「未配置」处理）。 */
 export function readCloudFile(): CloudConfigFile | null {
   const path = cloudConfigPath();
   if (path === null) return null;
@@ -59,10 +56,7 @@ export function readCloudFile(): CloudConfigFile | null {
   }
 }
 
-/**
- * `webdav` 段（**三项齐备且非空**才算已配置，否则 null）：
- * url / username 去首尾空白后非空、password 非空串；`device` 可选（空串视为未配置设备名）。
- */
+/** `webdav` 段（**三项齐备且非空**才算已配置，否则 null）： url / username 去首尾空白后非空、password 非空串；`device` 可选（空串视为未配置设备名）。 */
 export function readWebdavConfig(): CloudWebdavConfig | null {
   const raw = readCloudFile()?.webdav;
   if (typeof raw !== "object" || raw === null) return null;
@@ -132,10 +126,8 @@ export function equalsCredential(value: string, password: string | undefined): b
   return value === password || value === password.trim();
 }
 
-/**
- * 书级同步状态（= shared `CloudBookSyncState`；`cloud.json` 的 `books[<projectId>]`）。
- * 类型定义在 shared（`types/cloud.ts`）——服务端与将来的客户端读同一份形状，不各写一份。
- */
+/** 书级同步状态（= shared `CloudBookSyncState`；`cloud.json` 的 `books[<projectId>]`）。
+ * 类型定义在 shared（`types/cloud.ts`）——服务端与将来的客户端读同一份形状，不各写一份。 */
 export type CloudBookState = CloudBookSyncState;
 
 /** `books` 段整体（键 = project.id） */
@@ -157,10 +149,8 @@ export function readBookState(projectId: string): CloudBookState | null {
   return readBooksState()[projectId] ?? null;
 }
 
-/**
- * 合并写某书的同步状态（只覆盖 patch 里出现的键，其余原样保留；原子写 + 0600）。
- * 与 `writeCloudConfig` 同一套合并语义：未涉及的顶层键（webdav/autoPush）与其他书的状态不动。
- */
+/** 合并写某书的同步状态（只覆盖 patch 里出现的键，其余原样保留；原子写 + 0600）。
+ * 与 `writeCloudConfig` 同一套合并语义：未涉及的顶层键（webdav/autoPush）与其他书的状态不动。 */
 export function writeBookState(projectId: string, patch: CloudBookState): void {
   const path = cloudConfigPath();
   if (path === null) {
@@ -174,11 +164,8 @@ export function writeBookState(projectId: string, patch: CloudBookState): void {
   writeJsonAtomic(path, next, { mode: CLOUD_CONFIG_FILE_MODE });
 }
 
-/**
- * 删除某书的同步状态（删书端点：`delete_remote` 成功后清掉 `books[<projectId>]`）。
- * 合并写（webdav/autoPush 段与其他书的状态不动）；无该记录 / 未初始化 / 云配置不存在 → 不写盘。
- * **失败静默**（只记日志）：调用点在本地目录已删除之后，清理同步状态失败不该把「已删」变成错误响应。
- */
+/** 删除某书的同步状态（删书端点：`delete_remote` 成功后清掉 `books[<projectId>]`）。合并写（webdav/autoPush 段与其他书的状态不动）；
+ * 无该记录 / 未初始化 / 云配置不存在 → 不写盘。 **失败静默**（只记日志）：调用点在本地目录已删除之后，清理同步状态失败不该把「已删」变成错误响应。 */
 export function deleteBookState(projectId: string): void {
   try {
     const path = cloudConfigPath();
@@ -196,10 +183,7 @@ export function deleteBookState(projectId: string): void {
   }
 }
 
-/**
- * 写入补丁：`undefined` = 不修改该项；`null` = 清除该项（url/username/password/device）。
- * `autoPush` 只接受布尔（`undefined` = 不修改）。
- */
+/** 写入补丁：`undefined` = 不修改该项；`null` = 清除该项（url/username/password/device）。 `autoPush` 只接受布尔（`undefined` = 不修改）。 */
 export interface CloudConfigPatch {
   url?: string | null;
   username?: string | null;

@@ -95,12 +95,8 @@ export function toCloudBackups(entries: readonly DavEntry[]): CloudBackupEntry[]
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/**
- * 定位云端书目录名：
- * ① 缓存 `dirName` 且目录存在 → 用它；
- * ② 否则回退扫描云盘根目录，取名字以 `-<projectId>` 结尾的集合（改名后仍能认出来）；
- * ③ 都没有 → 用预期名 `<书名>-<完整 id>`（后续 `MKCOL` 创建；旧目录留存不影响正确性）。
- */
+/** 定位云端书目录名： ① 缓存 `dirName` 且目录存在 → 用它； ② 否则回退扫描云盘根目录，取名字以 `-<projectId>` 结尾的集合（改名后仍能认出来）；
+ * ③ 都没有 → 用预期名 `<书名>-<完整 id>`（后续 `MKCOL` 创建；旧目录留存不影响正确性）。 */
 export async function findExistingCloudDir(
   client: WebdavClient,
   project: ProjectContext,
@@ -172,10 +168,7 @@ function headOf(backups: readonly CloudBackupEntry[]): CloudBackupEntry | null {
   return backups.length === 0 ? null : (backups[0] as CloudBackupEntry);
 }
 
-/**
- * 清理书目录里遗留的 `.tmp-*`（我们自己的前缀；可能来自中断的上传）。
- * 只删前缀匹配的**文件**；失败仅记日志（垃圾清理不该阻塞推送）。
- */
+/** 清理书目录里遗留的 `.tmp-*`（我们自己的前缀；可能来自中断的上传）。只删前缀匹配的**文件**；失败仅记日志（垃圾清理不该阻塞推送）。 */
 export async function cleanCloudTempFiles(client: WebdavClient, dirName: string, entries: readonly DavEntry[]): Promise<void> {
   for (const entry of entries) {
     if (entry.isCollection || !entry.name.startsWith(CLOUD_TMP_PREFIX)) continue;
@@ -187,10 +180,8 @@ export async function cleanCloudTempFiles(client: WebdavClient, dirName: string,
   }
 }
 
-/**
- * 保留策略：把「能解析出时间戳且**没有用户标签**」的份按时间倒序保留最近 `MAX_CLOUD_BACKUPS` 份，
- * 其余删除（带标签的份、目录、非本程序命名的文件一律不动）。返回本次删除的文件名。
- */
+/** 保留策略：把「能解析出时间戳且**没有用户标签**」的份按时间倒序保留最近 `MAX_CLOUD_BACKUPS` 份，
+ * 其余删除（带标签的份、目录、非本程序命名的文件一律不动）。返回本次删除的文件名。 */
 export async function pruneCloudBackups(
   client: WebdavClient,
   dirName: string,
@@ -240,11 +231,8 @@ export async function renameCloudDir(project: ProjectContext): Promise<void> {
   writeBookState(project.config.id, { dirName: next });
 }
 
-/**
- * 云端书目录内的**备份名字集合**（排序）——「云端有更新」的判定基准（与时间戳无关）。
- * 只计 `parseBackupFileName` 命中的名字：`.tmp-*` 上传残留与杂项文件不参与，否则一次失败上传的临时名会让
- * 「云端有更新」永久为真（拉取也清不掉）。见 `docs/design/40-cloud-sync.md` §3。
- */
+/** 云端书目录内的**备份名字集合**（排序）——「云端有更新」的判定基准（与时间戳无关）。只计 `parseBackupFileName` 命中的名字：`.tmp-*` 上传残留与杂项文件不参与，
+ * 否则一次失败上传的临时名会让「云端有更新」永久为真（拉取也清不掉）。见 `docs/design/40-cloud-sync.md` §3。 */
 export function cloudFileSet(entries: readonly DavEntry[]): string[] {
   return entries
     .filter((entry) => !entry.isCollection && parseBackupFileName(entry.name) !== null)

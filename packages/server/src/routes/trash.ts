@@ -138,10 +138,8 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
   return c.json(ok({ purged: true as const }));
 });
 
-/**
- * 回收站清空的大纲目标（一次遍历）：命中软删标记且父未软删的节点 = 顶层，连同它的**整棵子树 id**
- * 一起返回（子孙随父物理消失，不论其自身 deleted 标记）。已软删节点不再深入——子树已整棵收集。
- */
+/** 回收站清空的大纲目标（一次遍历）：命中软删标记且父未软删的节点 = 顶层，连同它的**整棵子树 id** 一起返回（子孙随父物理消失，
+ * 不论其自身 deleted 标记）。已软删节点不再深入——子树已整棵收集。 */
 function collectPurgeTargets(tree: OutlineFileTree): { topLevelIds: string[]; subtreeIds: string[] } {
   const topLevelIds: string[] = [];
   const subtreeIds: string[] = [];

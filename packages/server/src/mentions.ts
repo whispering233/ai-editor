@@ -83,10 +83,7 @@ function snippetOf(text: string, index: number, length: number, contextChars: nu
   return `${start > 0 ? "…" : ""}${body}${end < text.length ? "…" : ""}`;
 }
 
-/**
- * 扫描全部可见章，返回有命中的章（章序升序）、总次数、首次出场与可索引性。
- * 分页不在这里做：`totalChapters` / `totalMentions` / `first` 都要求扫完。
- */
+/** 扫描全部可见章，返回有命中的章（章序升序）、总次数、首次出场与可索引性。分页不在这里做：`totalChapters` / `totalMentions` / `first` 都要求扫完。 */
 export function collectCharacterMentions(input: CollectCharacterMentionsInput): CharacterMentionScan {
   const words = targetWords(input.target);
   if (words.length === 0) {

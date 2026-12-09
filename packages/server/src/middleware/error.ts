@@ -68,18 +68,12 @@ export function fail(
   return { success: false, error: { code, message, ...(fields ? { fields } : {}) } };
 }
 
-/**
- * 业务错误：路由内 throw new HttpError(status, code, message)，
- * 由 errorHandler 统一转成错误响应包裹（切片 1 起使用；本卡先定义）
- */
+/** 业务错误：路由内 throw new HttpError(status, code, message)，由 errorHandler 统一转成错误响应包裹（切片 1 起使用；本卡先定义） */
 export class HttpError extends Error {
   readonly status: ContentfulStatusCode;
   readonly code: ApiErrorCode;
-  /**
-   * 上游（云盘）返回的原始 HTTP 状态码——仅当本错误是**上游错误的映射**时才有值
-   * （例如云盘 400 被映射成对外 502 `CLOUD_UNREACHABLE`）。调用方据此区分「云盘不接受这个请求」
-   * 与「网络/认证问题」：`ensureBookDir` 就靠它决定「名字被拒 → 换短名重试」。
-   */
+  /** 上游（云盘）返回的原始 HTTP 状态码——仅当本错误是**上游错误的映射**时才有值（例如云盘 400 被映射成对外 502 `CLOUD_UNREACHABLE`）。
+   * 调用方据此区分「云盘不接受这个请求」与「网络/认证问题」：`ensureBookDir` 就靠它决定「名字被拒 → 换短名重试」。 */
   readonly upstreamStatus?: number;
   constructor(status: ContentfulStatusCode, code: ApiErrorCode, message: string, upstreamStatus?: number) {
     super(message);

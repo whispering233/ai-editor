@@ -10,10 +10,7 @@
 import { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { resolveAgentDir, resolveModelRef, type ProjectRuntime } from "@whispering233/ai-editor-agent";
 
-/**
- * 思考强度类型：直接从 pi 的 setter 签名取（pi-coding-agent 包根不导出该类型），
- * 避免跨包手工声明一份可能漂移的联合类型。
- */
+/** 思考强度类型：直接从 pi 的 setter 签名取（pi-coding-agent 包根不导出该类型），避免跨包手工声明一份可能漂移的联合类型。 */
 export type ThinkingLevel = Parameters<SettingsManager["setDefaultThinkingLevel"]>[0];
 
 /** pi 未配置 defaultThinkingLevel 时的行为与 pi 自身缺省一致（coding-agent core/defaults.ts） */
@@ -22,21 +19,15 @@ export const PI_DEFAULT_THINKING_LEVEL: ThinkingLevel = "medium";
 let runtimePromise: Promise<ModelRuntime> | undefined;
 let settingsManager: SettingsManager | undefined;
 
-/**
- * pi 模型/凭据运行时（懒创建；读 **pi 配置目录**——缺省 `~/.ai-editor/pi-agent`，
- * 由启动期的 `initPiAgentDir()` 写进 `PI_CODING_AGENT_DIR`，见 `pi-agent-dir.ts`）。
- * 创建期不联网（`allowNetwork` 未开启）——远端目录刷新由 pi 的本地缓存语义承担。
- */
+/** pi 模型/凭据运行时（懒创建；读 **pi 配置目录**——缺省 `~/.ai-editor/pi-agent`，由启动期的 `initPiAgentDir()` 写进 `PI_CODING_AGENT_DIR`，
+ * 见 `pi-agent-dir.ts`）。创建期不联网（`allowNetwork` 未开启）——远端目录刷新由 pi 的本地缓存语义承担。 */
 export function getModelRuntime(): Promise<ModelRuntime> {
   runtimePromise ??= ModelRuntime.create();
   return runtimePromise;
 }
 
-/**
- * 全局 settings（激活模型 / 思考强度 / 重试 / 压缩参数）。
- * `projectTrusted: false`：项目目录可能来自他人，其中的 `.pi/settings.json` 不参与配置；
- * 因此本实例只读写 pi 配置目录的 `settings.json`（缺省 `~/.ai-editor/pi-agent/`）。
- */
+/** 全局 settings（激活模型 / 思考强度 / 重试 / 压缩参数）。 `projectTrusted: false`：项目目录可能来自他人，其中的 `.pi/settings.json` 不参与配置；
+ * 因此本实例只读写 pi 配置目录的 `settings.json`（缺省 `~/.ai-editor/pi-agent/`）。 */
 export function getSettingsManager(): SettingsManager {
   settingsManager ??= SettingsManager.create(process.cwd(), resolveAgentDir(), { projectTrusted: false });
   return settingsManager;
@@ -59,11 +50,8 @@ export interface ActiveModelSelection {
   modelId: string;
 }
 
-/**
- * 激活模型解析（GET /settings/llm 展示与 PUT 校验共用）：
- * 回落规则单源 = agent 的 `resolveModelRef`（与 `resolveDefaultModel` 同一份判定）；
- * 取不到可用模型 → null（与 agent 侧抛 `NoModelConfiguredError` 只差错误语义）。
- */
+/** 激活模型解析（GET /settings/llm 展示与 PUT 校验共用）：回落规则单源 = agent 的 `resolveModelRef`（与 `resolveDefaultModel` 同一份判定）；
+ * 取不到可用模型 → null（与 agent 侧抛 `NoModelConfiguredError` 只差错误语义）。 */
 export async function resolveActiveSelection(
   runtime: ModelRuntime,
   settings: SettingsManager,
@@ -77,11 +65,8 @@ export async function resolveActiveSelection(
   });
 }
 
-/**
- * 把 pi settings 的当前激活模型 / 思考强度应用到既有会话（「配置变更仅影响新请求」落地）。
- * 会话池按项目+会话复用时，设置页改过的模型必须在本轮生效，否则 UI 改了模型而对话仍用旧模型。
- * 最佳努力：任何失败都不阻断本轮（chat 路由仍会做凭据预检并给出明确错误）。
- */
+/** 把 pi settings 的当前激活模型 / 思考强度应用到既有会话（「配置变更仅影响新请求」落地）。会话池按项目+会话复用时，设置页改过的模型必须在本轮生效，
+ * 否则 UI 改了模型而对话仍用旧模型。最佳努力：任何失败都不阻断本轮（chat 路由仍会做凭据预检并给出明确错误）。 */
 export async function applyActiveSettings(runtime: ProjectRuntime): Promise<void> {
   const { modelRuntime, settingsManager: settings, session } = runtime;
   try {

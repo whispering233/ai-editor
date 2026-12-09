@@ -39,10 +39,7 @@ function tailOf(text: string, chars: number): string {
   return trimmed.slice(trimmed.length - chars);
 }
 
-/**
- * 场景结构字段 → 一行说明（只给有的项；全空返回 undefined）。
- * 字段语义见 `docs/db/40-db-files.md` 的章节点四件套。
- */
+/** 场景结构字段 → 一行说明（只给有的项；全空返回 undefined）。字段语义见 `docs/db/40-db-files.md` 的章节点四件套。 */
 function structureLine(data: Record<string, unknown> | undefined): string | undefined {
   if (data === undefined) return undefined;
   const parts: string[] = [];

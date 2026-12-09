@@ -59,10 +59,7 @@ function entityRef(entity: EntityRow): DiagnosticsHealthRes["groups"]["relationC
   return { id: entity.id, type: entity.type, name: entity.name };
 }
 
-/**
- * 计算当前书的体检结果（纯读；无缓存、不落库）。
- * `project` 必须是已打开的小说工作区（路由守卫保证）；本函数不写任何文件。
- */
+/** 计算当前书的体检结果（纯读；无缓存、不落库）。 `project` 必须是已打开的小说工作区（路由守卫保证）；本函数不写任何文件。 */
 export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHealthRes {
   const tree = readOutlineFile(project.root);
   const allEntities = listEntityRows(project.db, ENTITY_TYPES);

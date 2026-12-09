@@ -64,11 +64,8 @@ export interface WebdavClient {
   list(relPath: string): Promise<DavEntry[] | null>;
   /** 创建目录（幂等）：true = 本次创建；false = 已存在（405） */
   mkcol(relPath: string): Promise<boolean>;
-  /**
-   * 幂等确保**工作区**存在：先建用户云盘根（`options.url`），再建工作根 `<云盘根>/ai-editor`。
-   * 返回 `true` = 本次创建了工作根（对外 `/cloud/test` 的 `created` 语义）。用户把地址填成一个
-   * 还不存在的路径时也能自愈（父目录缺失会抛错，由调用方转成可读文案）。
-   */
+  /** 幂等确保**工作区**存在：先建用户云盘根（`options.url`），再建工作根 `<云盘根>/ai-editor`。返回 `true` = 本次创建了工作根（对外 `/cloud/test` 的 `created` 语义）。
+   * 用户把地址填成一个还不存在的路径时也能自愈（父目录缺失会抛错，由调用方转成可读文案）。 */
   ensureWorkingRoot(): Promise<boolean>;
   /** 上传（PUT）：覆盖同名文件 */
   put(relPath: string, body: Uint8Array): Promise<void>;
@@ -78,11 +75,8 @@ export interface WebdavClient {
   move(fromRelPath: string, toRelPath: string): Promise<void>;
   /** 删除文件/目录（幂等：404 视为已删） */
   remove(relPath: string): Promise<void>;
-  /**
-   * 删除**目录**（幂等）：比 `remove` 多两件事——集合用带尾斜杠的 URL，并带 `Depth: infinity`
-   * （RFC 4918 §9.6.1：对集合的 DELETE 需要它；部分服务器（坚果云实测）缺了会拒绝/重定向导致残留）。
-   * 两种形态都失败时抛错（调用方自行决定是否忽略）。
-   */
+  /** 删除**目录**（幂等）：比 `remove` 多两件事——集合用带尾斜杠的 URL，并带 `Depth: infinity` （RFC 4918 §9.6.1：对集合的 DELETE 需要它；
+   * 部分服务器（坚果云实测）缺了会拒绝/重定向导致残留）。两种形态都失败时抛错（调用方自行决定是否忽略）。 */
   removeDir(relPath: string): Promise<void>;
 }
 
@@ -134,10 +128,8 @@ function normalizeRel(relPath: string): string[] {
   return relPath.split("/").filter((s) => s !== "");
 }
 
-/**
- * 解析 PROPFIND 响应（**窄解析**：只取 response 块内的 href / resourcetype / getcontentlength /
- * getlastmodified）。宽容命名空间前缀；坏块（无 href）跳过；URL 编码与 XML 实体都还原。
- */
+/** 解析 PROPFIND 响应（**窄解析**：只取 response 块内的 href / resourcetype / getcontentlength / getlastmodified）。
+ * 宽容命名空间前缀；坏块（无 href）跳过；URL 编码与 XML 实体都还原。 */
 export function parsePropfind(xml: string): DavEntry[] {
   const out: DavEntry[] = [];
   for (const match of xml.matchAll(RESPONSE_BLOCK_RE)) {
@@ -159,10 +151,8 @@ export function parsePropfind(xml: string): DavEntry[] {
   return out.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
-/**
- * 列出目录时的自身条目判定：传入的 `path` 已剥掉 base 段（见客户端的 toBaseRelativeSegments）
- * → 退化为与 relPath 直接比较；保留 `endsWith` 兜底（服务器返回与请求不一致的前缀时）。
- */
+/** 列出目录时的自身条目判定：传入的 `path` 已剥掉 base 段（见客户端的 toBaseRelativeSegments） → 退化为与 relPath 直接比较；
+ * 保留 `endsWith` 兜底（服务器返回与请求不一致的前缀时）。 */
 function isSelf(entryPath: string, relPath: string): boolean {
   const rel = normalizeRel(relPath).join("/");
   if (rel === "") return entryPath === ""; // 根：href 解码后无段（`/` 或 base 段被剥光）
@@ -203,11 +193,8 @@ export function createWebdavClient(options: WebdavClientOptions): WebdavClient {
     return head === baseSegments.join("/") ? segments.slice(baseSegments.length) : segments;
   }
 
-  /**
- * 相对路径 → 绝对 URL（逐段编码）。
- * `withTrailingSlash`：集合操作（PROPFIND/MKCOL）带尾斜杠——RFC 4918 下集合以 `/` 结尾，
- * 部分服务器对缺斜杠的集合请求会 301 重定向（依赖 fetch 跟随不如直接写对）。
- */
+  /** 相对路径 → 绝对 URL（逐段编码）。 `withTrailingSlash`：集合操作（PROPFIND/MKCOL）带尾斜杠——RFC 4918 下集合以 `/` 结尾，
+   * 部分服务器对缺斜杠的集合请求会 301 重定向（依赖 fetch 跟随不如直接写对）。 */
   function urlOf(relPath: string, withTrailingSlash = false): string {
     const encoded = normalizeRel(relPath).map(encodeURIComponent).join("/");
     if (encoded === "") return `${base}/`;

@@ -65,11 +65,8 @@ export function reconcileSoftDelete(project: ProjectContext): SoftDeleteReconcil
   return { deletedNodes: deletedIds.length, relations, deltas };
 }
 
-/**
- * 一致性校验结果日志（「补标并写日志」）：
- * 仅在有已软删节点时输出（无软删节点 = 常规状态，不刷启动日志）；
- * 格式：`[consistency] outline 软删节点 N 个，补标 relation R / delta D`
- */
+/** 一致性校验结果日志（「补标并写日志」）：仅在有已软删节点时输出（无软删节点 = 常规状态，不刷启动日志）；格式：`[consistency] outline 软删节点 N 个，
+ * 补标 relation R / delta D` */
 export function logSoftDeleteReconcile(result: SoftDeleteReconcileResult): void {
   if (result.deletedNodes > 0) {
     console.log(

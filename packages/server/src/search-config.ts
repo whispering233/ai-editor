@@ -14,10 +14,7 @@ import type { AuthResult } from "@earendil-works/pi-ai";
 /** 搜索凭据文件路径（**唯一字面量处**） */
 export const SEARCH_CONFIG_PATH = join(homedir(), ".ai-editor", "search.json");
 
-/**
- * 未配置文案（web_search / fetch_content 共用一份）：指向设置页可达入口，
- * 并说明单供应商前提——用户不会去别处找第二份 key。
- */
+/** 未配置文案（web_search / fetch_content 共用一份）：指向设置页可达入口，并说明单供应商前提——用户不会去别处找第二份 key。 */
 export const MISSING_SEARCH_KEY_MESSAGE =
   "未配置搜索凭据：设置 → 高级（search.json 的 apiKey）——搜索 / 网页抓取目前仅接入 DeepSeek";
 
@@ -34,10 +31,7 @@ export function readSearchApiKey(path: string = SEARCH_CONFIG_PATH): string | nu
   }
 }
 
-/**
- * 搜索 / 抓取的凭据解析（`AuthResolver` 的缺省实现）。
- * 有 key → `{ auth: { apiKey }, source: "search.json" }`；否则 `undefined`（调用方转成可读错误）。
- */
+/** 搜索 / 抓取的凭据解析（`AuthResolver` 的缺省实现）。有 key → `{ auth: { apiKey }, source: "search.json" }`；否则 `undefined`（调用方转成可读错误）。 */
 export async function resolveSearchAuth(path: string = SEARCH_CONFIG_PATH): Promise<AuthResult | undefined> {
   const apiKey = readSearchApiKey(path);
   return apiKey === null ? undefined : { auth: { apiKey }, source: "search.json" };

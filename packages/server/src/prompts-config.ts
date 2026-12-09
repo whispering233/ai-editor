@@ -62,10 +62,8 @@ function ignoredState(fileStatus: PromptsFileStatus, error?: string): PromptsCon
   return { enabled: true, prompts: {}, fileStatus, ...(error === undefined ? {} : { error }) };
 }
 
-/**
- * 读取并解析覆盖文件（**宽容**：任何结构问题都整份忽略，不抛错）。
- * `prompts` 只收真正生效的项：空串 / 全空白视为未覆盖；未知键与本书不适用的键忽略（前向兼容）。
- */
+/** 读取并解析覆盖文件（**宽容**：任何结构问题都整份忽略，不抛错）。 `prompts` 只收真正生效的项：空串 / 全空白视为未覆盖；
+ * 未知键与本书不适用的键忽略（前向兼容）。 */
 function parsePromptsFile(path: string, keys: readonly PromptKey[]): PromptsConfigState {
   if (!existsSync(path)) return ignoredState("missing");
 
@@ -119,11 +117,8 @@ export function readBookPrompts(root: string, kind: WorkspaceKind): PromptsConfi
   return parsePromptsFile(bookPromptsPath(root), promptKeysFor(kind));
 }
 
-/**
- * 写侧归一：`trim` 后为空 / 与内置逐字相同 → 丢弃该键（= 恢复默认）。
- * 超限抛错（错误码由路由层转 400；这里防「绕过路由直接调」）。
- * 只处理本书适用的键——越界键由路由层 400 拦截，这里再丢一次是防御。
- */
+/** 写侧归一：`trim` 后为空 / 与内置逐字相同 → 丢弃该键（= 恢复默认）。超限抛错（错误码由路由层转 400；
+ * 这里防「绕过路由直接调」）。只处理本书适用的键——越界键由路由层 400 拦截，这里再丢一次是防御。 */
 export function normalizePrompts(input: PromptsConfigInput, keys: readonly PromptKey[]): PromptsConfigInput {
   const prompts: PromptOverrides = {};
   for (const key of keys) {
@@ -138,10 +133,8 @@ export function normalizePrompts(input: PromptsConfigInput, keys: readonly Promp
   return { enabled: input.enabled, prompts };
 }
 
-/**
- * 整份写入（不是合并：请求里没有的键 = 恢复默认）并回读落盘结果。
- * **归一后没有任何覆盖 → 删除文件**（`missing`）：文件是我们自己的产物，没有覆盖就没有它。
- */
+/** 整份写入（不是合并：请求里没有的键 = 恢复默认）并回读落盘结果。 **归一后没有任何覆盖 → 删除文件**（`missing`）：文件是我们自己的产物，
+ * 没有覆盖就没有它。 */
 export function writeBookPrompts(
   root: string,
   input: PromptsConfigInput,
@@ -169,11 +162,8 @@ export function readBookPromptOverrides(root: string, kind: WorkspaceKind): Prom
   return state.enabled ? state.prompts : {};
 }
 
-/**
- * 旧本机覆盖（`~/.ai-editor/prompts.json`，**已退役、只读**）：只返回本书适用、非空、
- * 且与当前内置不同的文本——与写侧归一同口径（导入的是一份「真覆盖」，不是内置快照）。
- * 不返回 `enabled`：旧文件的停用是「那台机器上暂时关掉」的调试态，不是内容。
- */
+/** 旧本机覆盖（`~/.ai-editor/prompts.json`，**已退役、只读**）：只返回本书适用、非空、且与当前内置不同的文本——与写侧归一同口径（导入的是一份「真覆盖」，
+ * 不是内置快照）。不返回 `enabled`：旧文件的停用是「那台机器上暂时关掉」的调试态，不是内容。 */
 export function readLegacyPrompts(
   kind: WorkspaceKind,
   path: string = join(piHomeDir(), PROMPTS_FILE_NAME),

@@ -20,11 +20,8 @@ function extractHostname(value: string): string {
   }
 }
 
-/**
- * 来源校验中间件：
- * Origin 头存在 → 校验其 host；Origin 缺失（地址栏直接导航）→ 退化为校验 Host 头 host。
- * 两者皆拒 → 403（防 CSRF / DNS rebinding；DNS rebinding 下读操作同样是敏感操作）。
- */
+/** 来源校验中间件： Origin 头存在 → 校验其 host；Origin 缺失（地址栏直接导航）→ 退化为校验 Host 头 host。
+ * 两者皆拒 → 403（防 CSRF / DNS rebinding；DNS rebinding 下读操作同样是敏感操作）。 */
 export function originCheckMiddleware(): MiddlewareHandler {
   return async (c, next) => {
     const origin = c.req.header("origin");

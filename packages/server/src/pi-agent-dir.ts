@@ -20,17 +20,12 @@ import { applyHttpProxySettings, configureHttpDispatcher } from "./http-dispatch
 import { getSettingsManager, resetModelRuntime } from "./model-runtime.js";
 import { SEARCH_CONFIG_PATH } from "./search-config.js";
 
-/**
- * pi agent dir 的环境变量名（pi `dist/config.js` 的 `ENV_AGENT_DIR`）。
- * 包根入口不导出该常量，只能写字面量——正确性由 `pi-agent-dir.test.ts` 用 pi 的 `getAgentDir()` 反验。
- */
+/** pi agent dir 的环境变量名（pi `dist/config.js` 的 `ENV_AGENT_DIR`）。包根入口不导出该常量，
+ * 只能写字面量——正确性由 `pi-agent-dir.test.ts` 用 pi 的 `getAgentDir()` 反验。 */
 const ENV_PI_AGENT_DIR = "PI_CODING_AGENT_DIR";
 
-/**
- * 本机级配置目录（`~/.ai-editor/`；桌面版与 CLI/浏览器形态共用同一份）——**目录名的唯一字面量处**。
- * 函数形态给出「调用时求值」：路由级测试用 HOME 沙箱（`expect(homedir()).toBe(tmp)`）时也能生效，
- * 而模块顶层常量在 import 时就把路径钉死了（`PI_HOME_DIR` 保留给既有消费者）。
- */
+/** 本机级配置目录（`~/.ai-editor/`；桌面版与 CLI/浏览器形态共用同一份）——**目录名的唯一字面量处**。函数形态给出「调用时求值」：路由级测试用 HOME 沙箱（`expect(homedir()).toBe(tmp)`）时也能生效，
+ * 而模块顶层常量在 import 时就把路径钉死了（`PI_HOME_DIR` 保留给既有消费者）。 */
 export function piHomeDir(): string {
   return join(homedir(), ".ai-editor");
 }
@@ -110,10 +105,7 @@ export function isConfigFileName(value: string): value is ConfigFileName {
   return (CONFIG_FILE_NAMES as readonly string[]).includes(value);
 }
 
-/**
- * 本机配置文件的绝对路径（**唯一**取路径处）。
- * `search.json` 固定落本机配置目录（它是本应用的配置，不跟 pi 目录走），其余三份在 pi 配置目录内。
- */
+/** 本机配置文件的绝对路径（**唯一**取路径处）。 `search.json` 固定落本机配置目录（它是本应用的配置，不跟 pi 目录走），其余三份在 pi 配置目录内。 */
 export function configFilePath(name: ConfigFileName): string {
   return name === "search.json" ? SEARCH_CONFIG_PATH : join(resolvePiAgentDir(), name);
 }

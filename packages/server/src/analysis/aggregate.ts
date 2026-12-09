@@ -53,10 +53,7 @@ function compareByCount(a: AnalysisWord, b: AnalysisWord): number {
   return b.count - a.count || compareCodeUnit(a.word, b.word);
 }
 
-/**
- * 主题词排序：覆盖率降序（= `chapters` 降序，章数对全体相同）→ 次数降序 → 码元序。
- * 不显示分值：两个原始量本身就能被用户验证。
- */
+/** 主题词排序：覆盖率降序（= `chapters` 降序，章数对全体相同）→ 次数降序 → 码元序。不显示分值：两个原始量本身就能被用户验证。 */
 function compareByCoverage(a: AnalysisWord, b: AnalysisWord): number {
   return b.chapters - a.chapters || b.count - a.count || compareCodeUnit(a.word, b.word);
 }
@@ -74,10 +71,7 @@ function toKeyword(word: AnalysisWord): AnalysisKeyword {
   return { word: word.word, count: word.count, chapters: word.chapters };
 }
 
-/**
- * 分析若干章的正文（调用方负责：只传未软删章、且章序无关）。
- * `chars` = 全部正文长度之和；空输入返回 0 与两个空数组（端点仍是 200）。
- */
+/** 分析若干章的正文（调用方负责：只传未软删章、且章序无关）。 `chars` = 全部正文长度之和；空输入返回 0 与两个空数组（端点仍是 200）。 */
 export function analyzeChapterTexts(
   texts: readonly string[],
   dictionary: EntityDictionary,

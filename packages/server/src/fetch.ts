@@ -26,10 +26,8 @@ export interface DeepSeekFetchOptions {
   timeoutMs?: number;
 }
 
-/**
- * 上游响应 → 抓取结果（`url` / `title` 缺失时回落到请求值：调用方已经知道抓的是哪个地址）。
- * 没有正文即失败——空正文喂给模型只会换来一次无意义的「页面打不开」猜测。
- */
+/** 上游响应 → 抓取结果（`url` / `title` 缺失时回落到请求值：调用方已经知道抓的是哪个地址）。
+ * 没有正文即失败——空正文喂给模型只会换来一次无意义的「页面打不开」猜测。 */
 function toPage(body: unknown, requestedUrl: string): FetchedPage {
   const record = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
   const content = text(record.content);
@@ -40,10 +38,8 @@ function toPage(body: unknown, requestedUrl: string): FetchedPage {
   return { title: text(record.title) ?? url, url, content };
 }
 
-/**
- * DeepSeek 网页抓取通道（`ToolContext.fetchPage` 的注入值，见 `chat-runtime.ts`）。
- * 工厂只闭包配置、不在创建期联网/读凭据——每次调用才解析凭据（设置页改 key 后立即生效）。
- */
+/** DeepSeek 网页抓取通道（`ToolContext.fetchPage` 的注入值，见 `chat-runtime.ts`）。
+ * 工厂只闭包配置、不在创建期联网/读凭据——每次调用才解析凭据（设置页改 key 后立即生效）。 */
 export function createDeepSeekFetch(options: DeepSeekFetchOptions = {}): FetchPagePort {
   const resolveAuth: AuthResolver = options.resolveAuth ?? (() => resolveSearchAuth());
   const fetchImpl = options.fetchImpl ?? fetch;

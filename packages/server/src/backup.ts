@@ -357,11 +357,8 @@ export function renameBackup(project: ProjectContext, fileName: string, name?: s
   return toBackupEntry(newFileName, parsed, size, { name: nextName, stats: nextStats });
 }
 
-/**
- * 保留策略：每项目保留最近 MAX_BACKUPS_PER_PROJECT 份，超出删除最旧。
- * 排序依据 = 文件名时间戳（可解析的才参与；非法文件名不参与保留判定）。
- * 清理失败不阻塞调用方（记日志即可，「清理失败不阻塞备份主流程」）。
- */
+/** 保留策略：每项目保留最近 MAX_BACKUPS_PER_PROJECT 份，超出删除最旧。排序依据 = 文件名时间戳（可解析的才参与；
+ * 非法文件名不参与保留判定）。清理失败不阻塞调用方（记日志即可，「清理失败不阻塞备份主流程」）。 */
 export function pruneBackups(backupsDir: string): void {
   let files: string[];
   try {
@@ -711,10 +708,7 @@ function hasChangesSince(
   return false;
 }
 
-/**
- * 最新一份**可解析**备份的时间（旧命名不算；无 → null）。`hasUnbackedChanges` 的基准，
- * 也用于「升级兜底后是否已有新格式档」的判断。
- */
+/** 最新一份**可解析**备份的时间（旧命名不算；无 → null）。`hasUnbackedChanges` 的基准，也用于「升级兜底后是否已有新格式档」的判断。 */
 export function latestParseableBackupTime(project: ProjectContext): Date | null {
   return latestBackupTime(join(project.root, BACKUPS_DIR_NAME));
 }
@@ -759,10 +753,8 @@ export function maybeAutoBackup(project: ProjectContext): boolean {
 /** 当前排程的定时器句柄（null = 未排程/已停止） */
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
 
-/**
- * tick 钩子（composition 层注入，卡 7）：自动推送不新起定时器，挂在同一条 tick 链上——
- * 本模块不 import `cloud/`（那会形成 backup → cloud → backup 的循环依赖），故由上层注册。
- */
+/** tick 钩子（composition 层注入，卡 7）：自动推送不新起定时器，
+ * 挂在同一条 tick 链上—— 本模块不 import `cloud/`（那会形成 backup → cloud → backup 的循环依赖），故由上层注册。 */
 export interface ProjectTickHooks {
   /** tick 内自动备份之后调用（同步函数；抛错只记日志，不中断定时链） */
   onTick?: (project: ProjectContext) => void;
@@ -771,21 +763,14 @@ export interface ProjectTickHooks {
 /** 已注册的 tick 钩子（缺省空 = 仅备份行为，与卡 7 之前一致） */
 let tickHooks: ProjectTickHooks = {};
 
-/**
- * 注册 tick 钩子（`project-context.ts` **模块加载时**注册一次；**整体替换**；测试可注入 `onTick`）。
- * 用模块级注册而不是每次 `startAutoBackup` 传参：`overwriteProjectFiles` 尾部那次重启
- *（restore / 导入 / 云拉取后）也必须带上同一套钩子。
- */
+/** 注册 tick 钩子（`project-context.ts` **模块加载时**注册一次；**整体替换**；测试可注入 `onTick`）。
+ * 用模块级注册而不是每次 `startAutoBackup` 传参：`overwriteProjectFiles` 尾部那次重启（restore / 导入 / 云拉取后）也必须带上同一套钩子。 */
 export function setProjectTick(hooks: ProjectTickHooks): void {
   tickHooks = hooks;
 }
 
-/**
- * 启动/重启自动备份调度（open/切换项目时调用；restore 后频率可能变化也调用）：
- * 按当前项目频率 setTimeout 链——每 tick 检查「有变更才备份」后按最新间隔重新排程
- * （tick 内重读 config，restore 改变频率无需显式通知）。
- * 频率关闭（null/0/非枚举）→ 不排程（等价停止）。
- */
+/** 启动/重启自动备份调度（open/切换项目时调用；restore 后频率可能变化也调用）：按当前项目频率 setTimeout 链——每 tick 检查「有变更才备份」后按最新间隔重新排程（tick 内重读 config，
+ * restore 改变频率无需显式通知）。频率关闭（null/0/非枚举）→ 不排程（等价停止）。 */
 export function startAutoBackup(project: ProjectContext): void {
   stopAutoBackup();
   scheduleNext(project);
@@ -799,10 +784,7 @@ export function stopAutoBackup(): void {
   }
 }
 
-/**
- * 按项目当前间隔排程下一次检查：
- * 备份频率开启 → `freq * 60_000`；关闭 → 不排程。
- */
+/** 按项目当前间隔排程下一次检查：备份频率开启 → `freq * 60_000`；关闭 → 不排程。 */
 function scheduleNext(project: ProjectContext): void {
   const freq = resolveBackupFrequency(project.config.backup_frequency_minutes);
   if (freq === null) return;
@@ -979,11 +961,8 @@ export function overwriteProjectFiles(
   startAutoBackup(project); // 重启定时器（覆盖包内频率可能不同）
 }
 
-/**
- * 为**未打开的书**生成覆盖前快照（import 覆盖书架其他书场景，「覆盖前自动快照」）：
- * 临时打开 data.db 连接走备份管道（wal_checkpoint 保证快照完整性），完成后关闭连接。
- * 已打开的书走 writeBackup(project)（复用现有连接，见 import 路由分流）。
- */
+/** 为**未打开的书**生成覆盖前快照（import 覆盖书架其他书场景，「覆盖前自动快照」）：临时打开 data.db 连接走备份管道（wal_checkpoint 保证快照完整性），
+ * 完成后关闭连接。已打开的书走 writeBackup(project)（复用现有连接，见 import 路由分流）。 */
 export function snapshotBookDir(dir: string): BackupEntry {
   const config = readProjectFile(dir);
   if (config === null) {
@@ -997,11 +976,8 @@ export function snapshotBookDir(dir: string): BackupEntry {
   }
 }
 
-/**
- * 原子写任意字节（同款流程：写同目录临时文件 → fsync → rename 覆盖；
- * 供 restore/import 替换三文件与规则用——JSON 版见 db 包 writeJsonAtomic，此处为通用 bytes 版）。
- * 失败保留临时文件供排查，原文件未被触碰。
- */
+/** 原子写任意字节（同款流程：写同目录临时文件 → fsync → rename 覆盖；供 restore/import 替换三文件与规则用——JSON 版见 db 包 writeJsonAtomic，
+ * 此处为通用 bytes 版）。失败保留临时文件供排查，原文件未被触碰。 */
 function writeFileAtomic(filePath: string, data: Uint8Array): void {
   const tmpPath = join(dirname(filePath), `.${basename(filePath)}.restore-tmp`);
   let fd: number | undefined;

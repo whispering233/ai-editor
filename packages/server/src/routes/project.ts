@@ -355,10 +355,8 @@ projectRoutes.get("/export-novel", (c) => {
   return c.body(zipData);
 });
 
-/**
- * TXT 标题行：`第N卷 卷名` / `第M章 章名`。名字 trim 后为空 → **只留标签**（不写「未命名」）；
- * **标题用原始名（不 sanitize）**——sanitize 只用于文件名，不复用 md zip 的 `labeledSegment`。
- */
+/** TXT 标题行：`第N卷 卷名` / `第M章 章名`。名字 trim 后为空 → **只留标签**（不写「未命名」）； **标题用原始名（不 sanitize）**——sanitize 只用于文件名，
+ * 不复用 md zip 的 `labeledSegment`。 */
 function txtHeading(label: string, title: string): string {
   const trimmed = title.trim();
   return trimmed === "" ? label : `${label} ${trimmed}`;
@@ -411,10 +409,8 @@ projectRoutes.get("/export-novel-txt", (c) => {
   return c.body(buildNovelTxt(blocks, layout));
 });
 
-/**
- * 章区间解析（四条正文出口共用）：失败一律 400，文案按原因区分（id 不可见 / 倒序 / 空区间）。
- * 语义单源 = shared `resolveNovelRange`（按**全书可见章序**切片，编号不重编）。
- */
+/** 章区间解析（四条正文出口共用）：失败一律 400，文案按原因区分（id 不可见 / 倒序 / 空区间）。
+ * 语义单源 = shared `resolveNovelRange`（按**全书可见章序**切片，编号不重编）。 */
 function resolveExportRange(
   numbering: VisibleOutlineNumbering,
   query: { from_chapter_id?: string; to_chapter_id?: string },
@@ -434,10 +430,8 @@ function resolveExportRange(
   throw new HttpError(400, "VALIDATION_ERROR", messages[result.reason]);
 }
 
-/**
- * DOCX 块序列：按**大纲树先序**（含空卷）组装，不复用 TXT 的「按章遍历、跳过空卷」循环。
- * 卷块 + 卷内章块（第一章标 `firstOfVolume`，用于「与卷标题同页」）；直挂 root 的章不标记。
- */
+/** DOCX 块序列：按**大纲树先序**（含空卷）组装，不复用 TXT 的「按章遍历、跳过空卷」循环。卷块 + 卷内章块（第一章标 `firstOfVolume`，
+ * 用于「与卷标题同页」）；直挂 root 的章不标记。 */
 function buildNovelDocxBlocks(
   outline: OutlineFileTree,
   numbering: VisibleOutlineNumbering,
@@ -920,11 +914,8 @@ function promptsKindOf(project: ProjectContext): WorkspaceKind {
   return resolveWorkspaceKind(project.config.kind);
 }
 
-/**
- * `GET/PUT /project/prompts` 响应载荷（两处同形：写后回读，前端据此更新来源徽标）。
- * `builtin` 只能由服务端下发（客户端拿不到 agent 包）；`maxChars` 与 zod 校验同值；
- * `keys` = 本书适用键（shared `PROMPT_KEYS_BY_KIND`，客户端据此渲染分段控件）。
- */
+/** `GET/PUT /project/prompts` 响应载荷（两处同形：写后回读，前端据此更新来源徽标）。 `builtin` 只能由服务端下发（客户端拿不到 agent 包）；
+ * `maxChars` 与 zod 校验同值； `keys` = 本书适用键（shared `PROMPT_KEYS_BY_KIND`，客户端据此渲染分段控件）。 */
 function promptsPayload(project: ProjectContext) {
   const kind = promptsKindOf(project);
   const state = readBookPrompts(project.root, kind);

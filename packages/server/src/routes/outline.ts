@@ -35,11 +35,8 @@ import { requireCurrentProject } from "../project-context.js";
 /** 大纲路由（挂载于 /api/v1/outline，index.ts） */
 export const outlineRoutes = new Hono();
 
-/**
- * 按节点层级精确校验 data（麦基字段集，OUTLINE_NODE_DATA_SCHEMAS；
- * 宽松 record 之外的精校验，与 entity.ts validateDataByType 同构；
- * 失败 → errorHandler → 400 VALIDATION_ERROR（含 fields））
- */
+/** 按节点层级精确校验 data（麦基字段集，OUTLINE_NODE_DATA_SCHEMAS；宽松 record 之外的精校验，与 entity.ts validateDataByType 同构；
+ * 失败 → errorHandler → 400 VALIDATION_ERROR（含 fields）） */
 function validateNodeData(type: Exclude<OutlineNodeType, "root">, data: Record<string, unknown>): void {
   const check = OUTLINE_NODE_DATA_SCHEMAS[type].safeParse(data);
   if (!check.success) {
@@ -47,11 +44,8 @@ function validateNodeData(type: Exclude<OutlineNodeType, "root">, data: Record<s
   }
 }
 
-/**
- * 收集 nodeId 及其**全部后代**的 id 集（含自身；**不含祖先**——供 relation/delta 级联软删/还原/清除用）。
- * 语义与函数名/docs 一致：「删卷必然带上卷下所有章与场景」「删场景不动祖先与兄弟」。
- * 节点不存在 → 404 OUTLINE_NODE_NOT_FOUND。
- */
+/** 收集 nodeId 及其**全部后代**的 id 集（含自身；**不含祖先**——供 relation/delta 级联软删/还原/清除用）。语义与函数名/docs 一致：「删卷必然带上卷下所有章与场景」「删场景不动祖先与兄弟」。
+ * 节点不存在 → 404 OUTLINE_NODE_NOT_FOUND。 */
 export function collectSubtreeIds(tree: OutlineFileTree, nodeId: string): string[] {
   const ids: string[] = [];
   const collectDescendants = (node: OutlineFileNode): void => {

@@ -63,10 +63,8 @@ export interface StartServerOptions {
   port?: number;
  /** 端口被占时的 +1 重试次数（默认取形态分段的 `attempts`；1 = 严格单端口，被占直接报错） */
   maxAttempts?: number;
- /**
- * dev 态：端口被占直接报错（dev 分段为严格单端口：Vite proxy 固定指向其起点，自动 +1 会造成
- * proxy 与实际监听不一致）；默认取 NODE_ENV === "development"
- */
+ /** dev 态：端口被占直接报错（dev 分段为严格单端口：Vite proxy 固定指向其起点，自动 +1 会造成 proxy 与实际监听不一致）；
+  * 默认取 NODE_ENV === "development" */
   dev?: boolean;
  /** client/dist 目录覆盖（默认从 server 包相对位置推导；测试用临时 fixture） */
   clientDist?: string;
@@ -329,11 +327,8 @@ export interface ProjectRootInput {
   dev: boolean;
 }
 
-/**
- * 解析直接执行入口的创作根：**argv > env（仅开发态）> cwd**。
- * env 必须是绝对路径（相对路径按 `packages/server` 的 cwd 解析会静默指错书库）；
- * 空串 / 纯空白按未设置处理。生产 / 桌面形态不读 env（`dev=false`），避免环境变量改变真实书库。
- */
+/** 解析直接执行入口的创作根：**argv > env（仅开发态）> cwd**。 env 必须是绝对路径（相对路径按 `packages/server` 的 cwd 解析会静默指错书库）；
+ * 空串 / 纯空白按未设置处理。生产 / 桌面形态不读 env（`dev=false`），避免环境变量改变真实书库。 */
 export function resolveProjectRoot(input: ProjectRootInput): string {
   const argvRoot = input.argvRoot?.trim();
   if (argvRoot !== undefined && argvRoot !== "") return argvRoot;
