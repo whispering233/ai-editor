@@ -115,11 +115,8 @@ export default function TimelineDetail({ id }: { id: string }) {
     }
   }
 
-  /**
-   * 挂载选择器数据（G2）：时间点列表（选项）+ 事件列表（当前位置——move_to 保位用；
-   * limit 取上限拉全量——全局事件线性序，避免超过默认页大小时 findIndex 落空）。
-   * 失败 → mountDataFailed（选择器显示重试，不阻塞详情主体/表单）。
-   */
+  /** 挂载选择器数据（G2）：时间点列表（选项）+ 事件列表（当前位置——move_to 保位用； limit 取上限拉全量——全局事件线性序，
+   * 避免超过默认页大小时 findIndex 落空）。失败 → mountDataFailed（选择器显示重试，不阻塞详情主体/表单）。 */
   async function loadMountData(): Promise<void> {
     setMountDataFailed(false);
     try {

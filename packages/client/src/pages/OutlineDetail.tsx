@@ -75,9 +75,8 @@ import {
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 
-/** 详情表单是否 dirty：标题 / 摘要 / data 任一有未提交变化（纯函数，供壳的未保存守卫与测试共用）。
- * 基准 `baseline` = 上次同步 / 保存的服务端值，不是当前 node——rail 改名后 node 先变，拿 node 当基准
- * 会把旧表单误判成 dirty 并让同步 effect 跳过，保存再把旧标题 PUT 回去。 */
+/** 详情表单是否 dirty：标题 / 摘要 / data 任一有未提交变化（纯函数，供壳的未保存守卫与测试共用）。基准 `baseline` = 上次同步 / 保存的服务端值，
+ * 不是当前 node——rail 改名后 node 先变，拿 node 当基准会把旧表单误判成 dirty 并让同步 effect 跳过，保存再把旧标题 PUT 回去。 */
 export function isOutlineDetailDirty(
   baseline: OutlineNode,
   titleValue: string,
@@ -299,12 +298,8 @@ export default function OutlineDetail({
     }
   }
 
-  /**
-   * 标记 / 移出推演边界：提交实现 = lib/deduction.ts 唯一入口（大纲行右键菜单共用）——
-   * PUT /project/config { deduction_nodes } 全量替换，store 成功后重拉 config，联动本页元信息行徽标 /
-   * 大纲树行尾徽标。已标记 → 按钮文案变「移出推演边界」（点即切换，不置灰）；
-   * 在途防重入由 markingDeduction 承担。
-   */
+  /** 标记 / 移出推演边界：提交实现 = lib/deduction.ts 唯一入口（大纲行右键菜单共用）—— PUT /project/config { deduction_nodes } 全量替换，
+   * store 成功后重拉 config，联动本页元信息行徽标 / 大纲树行尾徽标。已标记 → 按钮文案变「移出推演边界」（点即切换，不置灰）；在途防重入由 markingDeduction 承担。 */
   async function handleToggleDeduction() {
     if (markingDeduction || !deductionHost) return;
     setMarkingDeduction(true);

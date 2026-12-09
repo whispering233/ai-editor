@@ -301,9 +301,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }, [mode, config, sessions, sessionsLoading, sessionsError, loadSessions]);
 
-  /** 新建小说工作区（根首页小说分区两处入口共用）：
-   * 目录 = 创作根/<kind 目录>/<名字>（目录映射单源 = shared `WORKSPACE_DIRS`，经 buildWorkspacePath 拼）；
-   * 创建后直接进入（原书架行为不变） */
+  /** 新建小说工作区（根首页小说分区两处入口共用）：目录 = 创作根/<kind 目录>/<名字>（目录映射单源 = shared `WORKSPACE_DIRS`，
+   * 经 buildWorkspacePath 拼）；创建后直接进入（原书架行为不变） */
   async function handleCreateWorkspace(e: FormEvent) {
     e.preventDefault();
     const name = bookName.trim();
@@ -338,9 +337,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }
 
-  /** 点未开始的作家卡 = **懒创建**练习工作区（`60-practice.md` §2）：
-   * 名字 = 作家名（不可改，改名会与预置清单脱钩）、`author_id` = 预置作家 id，建档即打开 + 落 `#/practice`；
-   * 目录已存在（同名目录，用户曾手建 / 并发点击）→ 服务端 409 ⇒ **直接打开那条路径** */
+  /** 点未开始的作家卡 = **懒创建**练习工作区（`60-practice.md` §2）：名字 = 作家名（不可改，改名会与预置清单脱钩）、`author_id` = 预置作家 id，
+   * 建档即打开 + 落 `#/practice`；目录已存在（同名目录，用户曾手建 / 并发点击）→ 服务端 409 ⇒ **直接打开那条路径** */
   async function handleStartPractice(author: AuthorEntry) {
     if (bookshelf === null || submitting) return;
     const workspacePath = buildWorkspacePath(bookshelf.rootPath, "practice", author.name);

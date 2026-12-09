@@ -181,10 +181,8 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
     };
   }, [draft, id, reloadTick]);
 
-  /**
-   * 正文自动保存（只提交 `data.content`——名称/分类/标签/URL 的改动走「保存」按钮，
-   * 不把半成品元信息自动落盘）。空串 = 服务端「从未写过」（服务端对空串会 400）→ 不发请求。
-   */
+  /** 正文自动保存（只提交 `data.content`——名称/分类/标签/URL 的改动走「保存」按钮，
+   * 不把半成品元信息自动落盘）。空串 = 服务端「从未写过」（服务端对空串会 400）→ 不发请求。 */
   async function saveContent(text: string): Promise<void> {
     if (draft || id === undefined || text === "") return;
     setSaveState("saving");
@@ -367,10 +365,8 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
     useUiStore.getState().showToast(`已导出 ${file.fileName}（有损）`);
   }
 
-  /**
-   * 导入覆盖正文：md / 块 JSON 解析后**换 key 重挂编辑器**换内容（BlockNote 非受控，外部改写只能重挂），
-   * 再交给自动保存落盘（导入 = 一次用户编辑，不新增端点）。有损 md 必须先确认。
-   */
+  /** 导入覆盖正文：md / 块 JSON 解析后**换 key 重挂编辑器**换内容（BlockNote 非受控，
+   * 外部改写只能重挂），再交给自动保存落盘（导入 = 一次用户编辑，不新增端点）。有损 md 必须先确认。 */
   async function importFile(file: File): Promise<void> {
     if (editorApi === null) return;
     let text: string;

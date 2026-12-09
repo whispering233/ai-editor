@@ -108,8 +108,7 @@ import { useUiStore } from "../stores/ui";
 const NODE_TYPES: NodeTypes = { chapter: ChapterCard };
 
 /** Controls 的中文无障碍标签（键名 = `@xyflow/system` 的 `AriaLabelConfig`）。
- * 挂 ReactFlow 而不挂 Controls：v12 由 store 统一下发（`ControlProps` 没有这个 prop），
- * 页面只传文案，不传色值 / 尺寸。 */
+ * 挂 ReactFlow 而不挂 Controls：v12 由 store 统一下发（`ControlProps` 没有这个 prop），页面只传文案，不传色值 / 尺寸。 */
 const ARIA_LABEL_CONFIG = {
   "controls.ariaLabel": "画布控件",
   "controls.zoomIn.ariaLabel": "放大",
@@ -131,10 +130,8 @@ const LOD_CLASS: Record<CanvasLodLevel, string> = {
   far: "lod-far",
 };
 
-/**
- * 首次进入（无存量视口）的落点执行者：必须在 ReactFlow 子树内（`useStore` 才拿得到画布尺寸）。
- * 宽度就绪（resize observer 报出非零尺寸）后跑**一次**，`applied` 防重——`bounds` 后续随拖拽变化不再重算。
- */
+/** 首次进入（无存量视口）的落点执行者：必须在 ReactFlow 子树内（`useStore` 才拿得到画布尺寸）。宽度就绪（resize observer 报出非零尺寸）后跑**一次**，
+ * `applied` 防重——`bounds` 后续随拖拽变化不再重算。 */
 function CanvasViewportController({ bounds }: { bounds: CanvasBounds | null }) {
   const { setViewport } = useReactFlow();
   const width = useStore((state) => state.width);

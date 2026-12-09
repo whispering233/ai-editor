@@ -66,9 +66,8 @@ export default function SettingWorkbench({ id }: { id?: string }) {
   // 左栏已收起时详情列必须留着（两档收起各靠对侧那一栏的按钮，rail 不在时置回可见防空白页）。
   const detailHidden = isDesktop && !railCollapsed && layout.detailCollapsed;
 
-  /** 未保存守卫：**注册者是详情叶子**（`EntityDetail` 自注册）；壳的所有离开动作都走同一入口
-   * `confirmLeave`——它派发到那个注册，且与浏览器后退共享同一个在途确认。
-   * `detailDirty` 仅用于自身行为（dirty 时不重置表单），**不再交宿主注册守卫**。 */
+  /** 未保存守卫：**注册者是详情叶子**（`EntityDetail` 自注册）；壳的所有离开动作都走同一入口 `confirmLeave`——它派发到那个注册，
+   * 且与浏览器后退共享同一个在途确认。 `detailDirty` 仅用于自身行为（dirty 时不重置表单），**不再交宿主注册守卫**。 */
   const confirmDiscard = confirmLeave;
 
   /** 选中切换（rail `onSelect`）：同 id 幂等；dirty 先确认。null = 清选中回 `#/setting` */

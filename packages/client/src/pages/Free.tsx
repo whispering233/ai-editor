@@ -135,11 +135,8 @@ export default function Free() {
     setReloadTick((t) => t + 1);
   }
 
-  /**
-   * 「让 AI 出题」：先建**空题行**（`topic_source: "ai"`，题目由 `submit_practice_topic` 工具写入），
-   * 再发一条普通用户消息把出题交给 AI，并聚焦右栏输入框；随后跳进该篇详情等题目落库
-   * （建行失败只提示一句——列表里不会凭空多出一行）。
-   */
+  /** 「让 AI 出题」：先建**空题行**（`topic_source: "ai"`，题目由 `submit_practice_topic` 工具写入），
+   * 再发一条普通用户消息把出题交给 AI，并聚焦右栏输入框；随后跳进该篇详情等题目落库（建行失败只提示一句——列表里不会凭空多出一行）。 */
   async function requestAiTopic(): Promise<void> {
     setCreatingTopic(true);
     try {

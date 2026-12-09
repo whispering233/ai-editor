@@ -144,8 +144,7 @@ function describeOutlineError(code: string | null): string {
   }
 }
 
-/** root 顶层就地新建行：卷类型徽标（固定）+ 输入行——**类型不可切**（2026-09：章只挂卷，root 只建卷，
- * 类型切换按钮的去留见 DESIGN.md「大纲页页头主操作」）。
+/** root 顶层就地新建行：卷类型徽标（固定）+ 输入行——**类型不可切**（2026-09：章只挂卷，root 只建卷，类型切换按钮的去留见 DESIGN.md「大纲页页头主操作」）。
  * 树容器（renderRootCreateRow）与空态引导卡共用，避免两处重复（S2.4 oracle 补丁 + 卡 2a 去切换） */
 function RootCreateRow({
   value,
@@ -572,8 +571,7 @@ function OutlineRail({
 
   const noProject = config === null && !configLoading;
 
-  /** 大纲编号徽标文案（展示口径：卷序 + 全局章序，只计可见节点 ⇒ 删后重排；与
-   * `docs/design/10-data-model.md` §4 的服务端章序不同源）——**恒按全树**：筛选只改渲染哪些行，
+  /** 大纲编号徽标文案（展示口径：卷序 + 全局章序，只计可见节点 ⇒ 删后重排；与 `docs/design/10-data-model.md` §4 的服务端章序不同源）——**恒按全树**：筛选只改渲染哪些行，
    * 不改「第 N 章」（否则筛掉的章会让后面的章编号前移） */
   const labels = useMemo(() => numberOutline(outline).labels, [outline]);
 
@@ -878,10 +876,8 @@ function OutlineRail({
     navigate(`/outline/${node.id}`);
   }
 
-  /** 行键盘：URL 选中节点按 Enter → 新建子级（子级类型由父层级推导 CHILD_TYPE，
-   * 就地输入行出现在子级末尾，Enter 确认/Esc 取消——commitCreate 逻辑复用）；
-   * 编辑态/新建态/拖拽中/busy/scene（无子级）时禁用；
-   * 仅行 div 自身聚焦时响应（oracle 修复：子元素按钮/输入框聚焦时交给子元素处理，不劫持按钮 Enter→click） */
+  /** 行键盘：URL 选中节点按 Enter → 新建子级（子级类型由父层级推导 CHILD_TYPE，就地输入行出现在子级末尾，Enter 确认/Esc 取消——commitCreate 逻辑复用）；
+   * 编辑态/新建态/拖拽中/busy/scene（无子级）时禁用；仅行 div 自身聚焦时响应（oracle 修复：子元素按钮/输入框聚焦时交给子元素处理，不劫持按钮 Enter→click） */
   function handleRowKeyDown(e: KeyboardEvent<HTMLDivElement>, node: OutlineNode) {
     if (e.key !== "Enter") return;
     if (e.target !== e.currentTarget) return; // oracle 修复：仅行自身聚焦响应，子元素（按钮/输入框）聚焦交给子元素
@@ -1030,22 +1026,15 @@ function OutlineRail({
     }
   }
 
-  /**
-   * 行级「设为阅读进度」（卡片 1.1）：仅章节点行提供入口（卷/场景行不传菜单项）——
-   * 提交实现与详情页共用（lib/current-position.ts），成功后 store 重拉 config 联动
-   * 概览页「阅读进度」/ 行尾徽标 / compute 预览默认节点。
-   * 已是阅读进度 → 菜单项禁用（与行尾「阅读进度」徽标同判据）。
-   */
+  /** 行级「设为阅读进度」（卡片 1.1）：仅章节点行提供入口（卷/场景行不传菜单项）—— 提交实现与详情页共用（lib/current-position.ts），
+   * 成功后 store 重拉 config 联动概览页「阅读进度」/ 行尾徽标 / compute 预览默认节点。已是阅读进度 → 菜单项禁用（与行尾「阅读进度」徽标同判据）。 */
   async function handleSetCurrentPosition(node: OutlineNode) {
     if (config?.currentPosition === node.id) return; // 禁用态双保险（菜单已关但状态可能刚变）
     await setCurrentPosition(node.id);
   }
 
-  /**
-   * 行级「标记为推演边界 / 移出推演边界」：仅章行给入口（`isDeductionMarkHost`，
-   * 与服务端 `PUT /project/config` 同口径）——提交实现与详情页共用（lib/deduction.ts），
-   * 全量数组一次提交，成功后 store 重拉 config ⇒ 本页徽标与详情页同步收敛（无需重拉树）。
-   */
+  /** 行级「标记为推演边界 / 移出推演边界」：仅章行给入口（`isDeductionMarkHost`，与服务端 `PUT /project/config` 同口径）——提交实现与详情页共用（lib/deduction.ts），
+   * 全量数组一次提交，成功后 store 重拉 config ⇒ 本页徽标与详情页同步收敛（无需重拉树）。 */
   async function handleToggleDeduction(node: OutlineNode) {
     // 基底 = **可见标记**（不是 raw config——失效 id 回传会被服务端 400 锁死，见 lib/deduction.ts 注释）
     await submitDeductionMarks(toggledDeductionNodes(deduction.marks, node.id));

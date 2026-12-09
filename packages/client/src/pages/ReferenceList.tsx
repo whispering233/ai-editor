@@ -363,9 +363,8 @@ interface RefRowProps {
   onRelationCreated: () => void;
 }
 
-/** 列表行（卡 11.1 + R3 表格平铺）：单行 tr，四列 [标题（点击行内编辑）、分类、标签、来源] + 删除；
- * 来源列只认 `url`（有 url → 可点击链接，否则不显示来源）；单击行 = 进详情页；
- * 右键菜单 [注入会话上下文、建立关联] 复用 */
+/** 列表行（卡 11.1 + R3 表格平铺）：单行 tr，四列 [标题（点击行内编辑）、分类、标签、来源] + 删除；来源列只认 `url`（有 url → 可点击链接，
+ * 否则不显示来源）；单击行 = 进详情页；右键菜单 [注入会话上下文、建立关联] 复用 */
 function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowProps) {
   const type = (item.summary?.type as string | undefined) ?? DEFAULT_REFERENCE_TYPE;
   const tags = Array.isArray(item.summary?.tags)

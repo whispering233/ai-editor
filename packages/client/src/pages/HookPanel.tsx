@@ -125,11 +125,8 @@ export default function HookPanel() {
   /** 全量 depends_on 边（GET /relation 一次拉全；行内「依赖:」与依赖者计数用；失败不阻塞列表） */
   const [depEdges, setDepEdges] = useState<RelationSummaryItem[]>([]);
   const [depEdgesFailed, setDepEdgesFailed] = useState(false);
-  /**
-   * 「已写未回收」伏笔（服务端已判定；行标记 + 筛选的数据源）。
-   * **失败不清空**：保留上一次成功的数据，否则行内徽标会在一次网络抖动后凭空消失；
-   * 失败态另由 `writtenUnresolvedFailed` 承载（筛选开启时列表区给错误条 + 重试）。
-   */
+  /** 「已写未回收」伏笔（服务端已判定；行标记 + 筛选的数据源）。 **失败不清空**：保留上一次成功的数据，否则行内徽标会在一次网络抖动后凭空消失；
+   * 失败态另由 `writtenUnresolvedFailed` 承载（筛选开启时列表区给错误条 + 重试）。 */
   const [writtenUnresolved, setWrittenUnresolved] = useState<WrittenUnresolvedHookItem[]>([]);
   const [writtenUnresolvedFailed, setWrittenUnresolvedFailed] = useState(false);
   /** 「已写未回收」单独的重试信号（只重拉这一个端点，不动列表 / 依赖边） */
@@ -366,10 +363,8 @@ export default function HookPanel() {
     }
   }
 
-  /**
-   * 关闭编辑弹窗的**唯一**入口（`Esc` / 遮罩 / 「取消」三条路共用）：在途不可关；
-   * 有未保存改动先确认，不静默丢草稿（脏判定复用保存侧的 `diffData`，不另算一套）。
-   */
+  /** 关闭编辑弹窗的**唯一**入口（`Esc` / 遮罩 / 「取消」三条路共用）：在途不可关；有未保存改动先确认，
+   * 不静默丢草稿（脏判定复用保存侧的 `diffData`，不另算一套）。 */
   async function requestCloseEdit(): Promise<void> {
     if (editSaving) return;
     if (editDirty) {
@@ -454,11 +449,8 @@ export default function HookPanel() {
 
   // ============ 依赖链展开 ============
 
-  /**
-   * 行内「依赖: …」点击展开/收起递归链：
-   * BFS 按需 fetch 各伏笔详情累积 depends_on 边（层级 ≤ 展示深度），环守卫防死循环；
-   * 名称优先详情 name，未 fetch 到的层级用关系的 targetName 兜底
-   */
+  /** 行内「依赖: …」点击展开/收起递归链： BFS 按需 fetch 各伏笔详情累积 depends_on 边（层级 ≤ 展示深度），
+   * 环守卫防死循环；名称优先详情 name，未 fetch 到的层级用关系的 targetName 兜底 */
   async function toggleChain(hook: EntitySummary) {
     if (chains[hook.id]) {
       setChains((c) => {

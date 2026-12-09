@@ -140,10 +140,7 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
     });
   }
 
-  /**
-   * 打开新建弹窗：**在开窗前**过离开守卫。若等到创建成功后再问，取消会留下一个用户没打算切过去的
-   * 角色（新角色已入库，右栏却被拦在原地）。
-   */
+  /** 打开新建弹窗：**在开窗前**过离开守卫。若等到创建成功后再问，取消会留下一个用户没打算切过去的角色（新角色已入库，右栏却被拦在原地）。 */
   function openCreate() {
     void confirmLeave().then((ok) => {
       if (ok) setCreateOpen(true);

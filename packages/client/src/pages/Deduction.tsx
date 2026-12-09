@@ -188,11 +188,8 @@ function DeductionSection({
   );
 }
 
-/**
- * 推演 rail：header（`PanelHeader`——标题行 40 + 预留元信息行 24 + 1px 分割线；右端组 = `[+ 新建推演]`）
- * + 行区（自身纵向滚动）。宽度 / 收起态由壳持有（hooks/use-deduction-rail）：本栏只消费 `width`；
- * 右侧拖拽手柄由壳作为兄弟渲染。左钮走 `leading`（工作台可见时才最多两栏，窄屏不渲染）。
- */
+/** 推演 rail：header（`PanelHeader`——标题行 40 + 预留元信息行 24 + 1px 分割线；右端组 = `[+ 新建推演]`） + 行区（自身纵向滚动）。
+ * 宽度 / 收起态由壳持有（hooks/use-deduction-rail）：本栏只消费 `width`；右侧拖拽手柄由壳作为兄弟渲染。左钮走 `leading`（工作台可见时才最多两栏，窄屏不渲染）。 */
 function DeductionRail({
   railRef,
   sessions,
@@ -550,10 +547,8 @@ function CreateDeductionDialog({
 
 // ============ 存为副大纲弹窗 ============
 
-/**
- * 存为副大纲弹窗（DESIGN.md `deduction-page`「存为副大纲」）：名称输入（默认 = 推演名 + 轮次）
- * + 一句说明；确认后 `POST /deduction/drafts`（失败留框内可读）。
- */
+/** 存为副大纲弹窗（DESIGN.md `deduction-page`「存为副大纲」）：名称输入（默认 = 推演名 + 轮次） + 一句说明；
+ * 确认后 `POST /deduction/drafts`（失败留框内可读）。 */
 function SaveAsDraftDialog({
   sessionName,
   roundCount,
@@ -690,11 +685,8 @@ function SessionWorkbench({
   const [deleting, setDeleting] = useState(false);
   const [paramsOpen, setParamsOpen] = useState(false);
   const [savingAsDraft, setSavingAsDraft] = useState(false);
-  /**
-   * 本轮参数（**下一轮**用的那份）：首轮 = `defaultDeductionParams()`，参数面板保存后覆盖。
-   * 不写 localStorage（参数是轮次快照，属于数据不属于偏好）；已生成的轮次读各自的
-   * `round.params`，不被这个状态回写。
-   */
+  /** 本轮参数（**下一轮**用的那份）：首轮 = `defaultDeductionParams()`，参数面板保存后覆盖。不写 localStorage（参数是轮次快照，
+   * 属于数据不属于偏好）；已生成的轮次读各自的 `round.params`，不被这个状态回写。 */
   const [params, setParams] = useState<DeductionParams>(() => defaultDeductionParams());
   /** 在途生成的中止函数（卸载时不再派发迟到帧） */
   const generationAbort = useRef<(() => void) | null>(null);
@@ -736,10 +728,8 @@ function SessionWorkbench({
     () => deductionPremiseApplies(outline, session?.anchor ?? null, null),
     [outline, session],
   );
-  /**
-   * 空卷根轮的参数种子：没有轮次 → 章数抬到 `DEDUCTION_OPENING_CHAPTER_COUNT`（前三章开篇）；
-   * 已有根轮 → 预填那一轮已存的参数（含故事前提）。每个推演只做一次，之后不覆盖用户的编辑。
-   */
+  /** 空卷根轮的参数种子：没有轮次 → 章数抬到 `DEDUCTION_OPENING_CHAPTER_COUNT`（前三章开篇）；
+   * 已有根轮 → 预填那一轮已存的参数（含故事前提）。每个推演只做一次，之后不覆盖用户的编辑。 */
   useEffect(() => {
     // 等大纲也到了再判定：session 可能先于 outline 加载，提前落 seed 会永久错过「空卷」判定
     if (session === null || outline === null || paramsSeeded.current === session.id) return;
@@ -1103,11 +1093,8 @@ function SessionWorkbench({
 
 // ============ 页面壳 ============
 
-/**
- * 剧情推演页壳：`sessionId` / `draftId` 与路由一致（都缺省 = `#/deduction` 无选中）。
- * 左列 rail 宽度 / 收起态由 hooks/use-deduction-rail 持有；收起 = 整栏不渲染、工作台吸收全宽
- * （宽度保留，展开恢复原宽）；展开入口在 rail header `leading`，收起后移到工作台顶部。
- */
+/** 剧情推演页壳：`sessionId` / `draftId` 与路由一致（都缺省 = `#/deduction` 无选中）。左列 rail 宽度 / 收起态由 hooks/use-deduction-rail 持有；
+ * 收起 = 整栏不渲染、工作台吸收全宽（宽度保留，展开恢复原宽）；展开入口在 rail header `leading`，收起后移到工作台顶部。 */
 export default function Deduction({
   sessionId,
   draftId,
@@ -1134,10 +1121,8 @@ export default function Deduction({
     toggleCollapse,
   } = useDeductionRail(isDesktop);
 
-  /**
-   * rail 两段快照（`null` = 未加载）。`projectId` = 拉到它时所属的书：换书后旧快照视作未加载
-   * （不把上一本书的推演列表摆在新书里）；拉取失败不清空已有快照（重拉失败不该抹掉列表）
-   */
+  /** rail 两段快照（`null` = 未加载）。`projectId` = 拉到它时所属的书：换书后旧快照视作未加载（不把上一本书的推演列表摆在新书里）；
+   * 拉取失败不清空已有快照（重拉失败不该抹掉列表） */
   const [snapshot, setSnapshot] = useState<{
     projectId: string;
     sessions: DeductionSession[];
@@ -1207,10 +1192,8 @@ export default function Deduction({
   }
 
   const noProject = config === null && !configLoading;
-  /**
-   * 空书 onboarding：没有推演 / 副大纲、且没有任何可见卷（即使有存量直挂 root 的章也算空书——
-   * 没有落点卷，提升不了）。大纲未加载完成不抢先给空态，避免闪一下再消失。
-   */
+  /** 空书 onboarding：没有推演 / 副大纲、且没有任何可见卷（即使有存量直挂 root 的章也算空书—— 没有落点卷，
+   * 提升不了）。大纲未加载完成不抢先给空态，避免闪一下再消失。 */
   const showOnboarding =
     outline !== null &&
     sessions !== null &&

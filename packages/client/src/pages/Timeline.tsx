@@ -258,11 +258,8 @@ export default function Timeline() {
 
   // ============ 新建事件（G2 双入口：顶部不挂载 / 组尾预挂载） ============
 
-  /**
-   * 新建提交：POST /entity/event → 预挂载时间点（createTimepointId 非空）→ 有锚点节点再
-   * POST /relation（occurs_in）→ toast + 刷新。
-   * 挂载/锚定失败不阻塞创建——提示后刷新，可后续拖拽/详情补（同 HookPanel 埋点失败语义）。
-   */
+  /** 新建提交：POST /entity/event → 预挂载时间点（createTimepointId 非空）→ 有锚点节点再 POST /relation（occurs_in）→ toast + 刷新。
+   * 挂载/锚定失败不阻塞创建——提示后刷新，可后续拖拽/详情补（同 HookPanel 埋点失败语义）。 */
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     const name = createForm.name.trim();

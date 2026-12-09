@@ -58,11 +58,8 @@ import { useUiStore } from "../stores/ui";
 /** 我的稿的书写面行数下限（内容更多时自动长高；纯布局常量，无第二处引用） */
 const DRAFT_MIN_ROWS = 12;
 
-/**
- * 稿面字号 / 字体 / 行高的**间接引用**（DESIGN.md §文风练习区「我的稿」）：
- * 值来自容器上的 `--writing-*`（`toWritingTypeCssVars`），这里不写死任何字号 / 字体
- * ——prefs 档位常量唯一出处 = `hooks/use-writing-prefs.ts`。
- */
+/** 稿面字号 / 字体 / 行高的**间接引用**（DESIGN.md §文风练习区「我的稿」）：值来自容器上的 `--writing-*`（`toWritingTypeCssVars`），
+ * 这里不写死任何字号 / 字体 ——prefs 档位常量唯一出处 = `hooks/use-writing-prefs.ts`。 */
 const DRAFT_TEXTAREA_STYLE = {
   fontFamily: "var(--writing-font)",
   fontSize: "var(--writing-font-size)",
@@ -86,12 +83,8 @@ function orDash(text: string): ReactNode {
   return text === "" ? <span className="text-muted-foreground">—</span> : text;
 }
 
-/**
- * 引用行：依据侧引用在前、我的稿引用在后，每句用 `「」` 包起（全站引用用户文本的同一写法）。
- * 每组带来源词——两侧引用混在一行里，用户要能看出哪句出自依据（仿写 = 范文、自由练习 = 风格说明）、
- * 哪句出自自己的稿。
- * **不做原文高亮定位**（DESIGN.md §文风练习区「不做」项）；无引用 → `null`（调用方画 `—`）。
- */
+/** 引用行：依据侧引用在前、我的稿引用在后，每句用 `「」` 包起（全站引用用户文本的同一写法）。每组带来源词——两侧引用混在一行里，用户要能看出哪句出自依据（仿写 = 范文、
+ * 自由练习 = 风格说明）、哪句出自自己的稿。 **不做原文高亮定位**（DESIGN.md §文风练习区「不做」项）；无引用 → `null`（调用方画 `—`）。 */
 function quotesNode(dimension: PracticeFeedbackDimension, basisLabel: string): ReactNode {
   const groups = [
     { label: basisLabel, quotes: dimension.sample_quotes },
@@ -323,10 +316,7 @@ export default function PracticeDetail({ sampleId }: { sampleId: string }) {
   /** 删除这篇范文样本（物理删，不可恢复）→ 确认框开关 */
   const [deleteOpen, setDeleteOpen] = useState(false);
 
-  /**
-   * 载入详情并把稿件同步为本地副本（首拉 / 重试）。
-   * **点评帧刷新不走这里**——刷新时用户可能正有未保存输入，覆盖它就是静默丢字。
-   */
+  /** 载入详情并把稿件同步为本地副本（首拉 / 重试）。 **点评帧刷新不走这里**——刷新时用户可能正有未保存输入，覆盖它就是静默丢字。 */
   async function loadDetail(): Promise<void> {
     try {
       const res = await getPracticeSample(sampleId);
@@ -379,10 +369,8 @@ export default function PracticeDetail({ sampleId }: { sampleId: string }) {
     void refreshCard();
   }, [detailsSeq, signalSampleId, sampleId]);
 
-  /**
-   * 提交保存（页内「保存」按钮与 Ctrl/Cmd+S 同一入口）：`false` = 本次保存失败。
-   * 失败信号必须原样传回给 `useSaveShortcut`（本次未保存）——详见 `lib/practice.savePracticeDraft`。
-   */
+  /** 提交保存（页内「保存」按钮与 Ctrl/Cmd+S 同一入口）：`false` = 本次保存失败。
+   * 失败信号必须原样传回给 `useSaveShortcut`（本次未保存）——详见 `lib/practice.savePracticeDraft`。 */
   async function saveDraft(): Promise<boolean> {
     setSaving(true);
     try {
@@ -440,12 +428,8 @@ export default function PracticeDetail({ sampleId }: { sampleId: string }) {
         ? "saved"
         : "idle";
 
-  /**
-   * 未落盘 = 编辑中或保存中（与章正文同口径：保存中关页会打断在途 PUT）。
-   * 练习页是「手动保存 + 无自动保存」，所以它必须自己注册全站离开守卫——
-   * 左栏导航 / 浏览器后退走 `confirmDiscardDraft`，浏览器形态的刷新 / 关标签由 `beforeunload` 拦，
-   * 桌面版关窗由外壳的 flush 握手触发一次保存（`54-desktop` 口径，不叠确认）。
-   */
+  /** 未落盘 = 编辑中或保存中（与章正文同口径：保存中关页会打断在途 PUT）。练习页是「手动保存 + 无自动保存」，所以它必须自己注册全站离开守卫—— 左栏导航 / 浏览器后退走 `confirmDiscardDraft`，
+   * 浏览器形态的刷新 / 关标签由 `beforeunload` 拦，桌面版关窗由外壳的 flush 握手触发一次保存（`54-desktop` 口径，不叠确认）。 */
   const unsaved = saveState === "pending" || saveState === "saving";
   async function confirmDiscardDraft(): Promise<boolean> {
     if (!unsaved) return true;

@@ -302,10 +302,8 @@ export default function EntityDetail({
     }
   }
 
-  /**
-   * 修改上级（I3b）：先建新边再删旧父边——建失败则旧父保留（防数据丢失）；
-   * 新父与当前相同 → 幂等跳过（不重建关系）。服务端防环/自指兜底（400 VALIDATION_ERROR 内联提示）。
-   */
+  /** 修改上级（I3b）：先建新边再删旧父边——建失败则旧父保留（防数据丢失）；新父与当前相同 → 幂等跳过（不重建关系）。
+   * 服务端防环/自指兜底（400 VALIDATION_ERROR 内联提示）。 */
   async function handleSetParent(newParentId: string) {
     if (!detail || hierarchySaving) return;
     const current = settingHierarchyFromRelations(detail.relations, id).parent;
