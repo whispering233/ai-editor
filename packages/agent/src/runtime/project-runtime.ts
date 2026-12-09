@@ -1,10 +1,7 @@
-// pi 运行时：一个项目的会话运行时装配
-//
-// 装配顺序（每步的「为什么」见 docs/design/architecture.md「AI 运行时」）：
-//   项目根 + agent dir → SessionManager（项目 sessions/）→ SettingsManager（项目配置不参与）
-//   → createAgentSessionServices（ModelRuntime + 资源加载）→ 解析模型 → AgentSession（builtin 工具关闭 + 领域工具）
-//
-// 一个项目一个运行时实例：server 层在打开/切换项目时创建与释放（单项目单在途流）。
+// pi 运行时：一个项目的会话运行时装配——装配顺序与「为什么」见 docs/design/architecture.md「AI 运行时」。
+// 项目根 + agent dir → SessionManager（项目 sessions/）→ SettingsManager（项目配置不参与）
+// → createAgentSessionServices（ModelRuntime + 资源加载）→ 解析模型 → AgentSession（builtin 工具关闭 + 领域工具）。
+// 一个项目一个运行时实例：server 层在打开 / 切换项目时创建与释放（单项目单在途流）。
 
 import { resolve } from "node:path";
 import type { Api, Model } from "@earendil-works/pi-ai";

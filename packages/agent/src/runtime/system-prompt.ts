@@ -1,19 +1,8 @@
-// pi 运行时：内核提示词（提示词三层的第一层——**内置常量**，可被书级 `<工作区>/prompts.json` 逐键覆盖）
-//
-// 其余两层：项目设定 = 项目根 AGENTS.md（经 pi 的 `<project_instructions>` 段注入）、
-// 临时指令 = 聊天框消息。见 docs/design/20-context.md §1 / §1.1。
-//
-// 内核提示词是产品定位的代码化（AI 是创作顾问不是代笔），**内置值**改它等于改产品行为。
-// **按工作区类型分叉（2026-10）**：小说版 / 练习版两份常量并列维护，装配时经 `KERNEL_PROMPTS`
-// 按 `kind` 取（唯一定义处）。
-// **第三份：剧情推演（2026-11）**：推演是同一工作区里的第二种会话（`SessionPurpose = "deduction"`），
-// 用它自己的内核提示词取代该工作区的聊天版；三份常量同层并列维护，不拼接不继承
-//（见 docs/design/20-context.md「提示词三层注入」与 docs/design/70-deduction.md §3.2）。
-// **第四份：行内补全（2026-12）**：章正文的行内提议（`SessionPurpose = "completion"`）也有
-// 自己的内核提示词。**不能复用小说版**：后者的行为准则第 1 条逐字写着「不生成正文……绝不改写正文」，
-// 与本轮任务直接相反（见 docs/design/90-inline-completion.md §3）。
-// **覆盖（2026-12）**：四份都是「内置值 + 可选整份覆盖」，覆盖只改 system prompt 文本、
-// 不影响工具注册（结构性边界）；键与标签单源 = shared `PROMPT_KEYS`。
+// pi 运行时：内核提示词（提示词三层的第一层 = **内置常量**，可被书级 `<工作区>/prompts.json` 逐键覆盖）；其余两层 =
+// 项目根 AGENTS.md（经 pi 的 `<project_instructions>` 注入）与聊天框临时指令（见 docs/design/20-context.md §1 / §1.1）。
+// 四份常量**同层并列、不拼接不继承**：小说 / 练习版按 `kind` 取（`KERNEL_PROMPTS` 唯一定义处）、推演版（`purpose = "deduction"`，
+// 70-deduction.md §3.2）、行内补全版（`purpose = "completion"`，**不能复用小说版**——其准则第 1 条逐字禁止生成正文，见 90-inline-completion.md §3）。
+// **覆盖只改文本、不影响工具注册**（结构性边界），键单源 = shared `PROMPT_KEYS`；**内置值改它等于改产品行为**。
 
 import { type PromptKey, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 

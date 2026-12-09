@@ -1,11 +1,8 @@
-// pi 运行时：项目会话文件的读写与投影（server 只经本模块接触会话存储）
-//
-// 为什么收在这里：会话文件是 pi `SessionManager` 的所有物（v3 树状 JSONL，见 docs/db/40-db-files.md），
-// 读条目 / 开管理器 / 投影消息形态的实现细节都属「pi 集成」——server 包只拿投影后的结果，
-// 不 import pi（依赖方向：server → agent，pi 只在 agent 里）。
-//
-// **路径只从磁盘发现来**：`listProjectSessions` 扫 `<项目根>/sessions` 得到 `{id, path}` 映射，
-// 调用方按 id 命中；客户端传入值永不参与路径拼接（旧 `sess_` 白名单校验随格式一并退休）。
+// pi 运行时：项目会话文件的读写与投影（server 只经本模块接触会话存储）——会话文件是 pi `SessionManager` 的所有物
+// （v3 树状 JSONL，见 docs/db/40-db-files.md）；读条目 / 开管理器 / 投影形态都属「pi 集成」，server 只拿投影后的结果
+// （依赖方向：server → agent，pi 只在 agent 里）。
+// **路径只从磁盘发现来**：`listProjectSessions` 扫 `<项目根>/sessions` 得到 `{id, path}` 映射，调用方按 id 命中；
+// 客户端传入值永不参与路径拼接（旧 `sess_` 白名单校验随格式一并退休）。
 
 import { SessionManager, type SessionEntry, type SessionInfo } from "@earendil-works/pi-coding-agent";
 import type { ChatBranchPoint, ContextSessionType } from "@whispering233/ai-editor-shared";

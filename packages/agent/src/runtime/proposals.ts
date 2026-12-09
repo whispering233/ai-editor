@@ -1,15 +1,8 @@
 // pi 运行时：提案内存仓 + 提案 build 层入口 + sink 实现
-//
-// 提案（AI 写操作的确认对象）**仅存服务端内存**：TTL 10 分钟 + 条数上限 + 项目绑定 +
-// 引用快照（确认时由 proposal 端点重校验，见 docs/design/30-agent-loop.md §2）。
-//
-// 本模块是提案仓与 `PROPOSAL_BUILDERS` 的**唯一实现**（提案端点与对话链路同仓消费）：
-// - 仓：set/get/peek/remove/clear/size
-// - build：17 个 propose_* 工具名 → 产出完整 Proposal 的构造函数
-//   （工具的 run 只返回 `{ proposal_id, summary }`，完整对象必须重建——工具的返回值要省 token）
-// - sink：pi 工具执行成功后的接线点——重建 Proposal 入仓 + 返回推给前端的载荷
-//
-// 架构边界：本包不依赖 db——`ToolContext`（db/outlineDir/projectId）由调用方注入并透传。
+// 提案（AI 写操作的确认对象）**仅存服务端内存**：TTL + 条数上限 + 项目绑定 + 引用快照
+// （确认时由 proposal 端点重校验，见 docs/design/30-agent-loop.md §2）。
+// 本模块是仓（set/get/peek/remove/clear/size）、`PROPOSAL_BUILDERS`（17 个 propose_* → 完整 Proposal，run 只返回
+// `{ proposal_id, summary }`）与 sink（重建入仓 + 返回前端载荷）的**唯一实现**；架构边界：本包不依赖 db，`ToolContext` 由调用方注入。
 
 import {
   buildProposeAbandonHook,

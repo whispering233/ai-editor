@@ -1,24 +1,8 @@
-// pi 运行时：领域工具 → pi 工具定义（TypeBox 直通，不转换）
-//
-// 适配面很薄：name/label/description/parameters 直通；execute 注入 ToolContext（db/outlineDir/projectId），
-// 把 tools 包的返回值文本化回填并做截断；PROPOSAL 权限工具的提案载荷走 `details`（K3 接提案仓）。
-//
-// 工作区过滤（2026-10）：只装配属于当前工作区 `kind` 的工具（shared `isToolScopeRegistered`）——
-// 练习工作区根本没有小说工具与 `propose_*`，这是**结构性边界**（靠注册过滤，不靠提示词）。
-// **会话过滤（2026-11）**：`deductionExclusive` 工具（`submit_deduction_round`）只在
-// `ToolContext.deduction` 已注入时装配——同一小说工作区里的第二种会话（剧情推演）用它表达
-// 「本次运行时是为某一轮推演装配的」，不另起一根轴（见 docs/design/70-deduction.md §3.2）。
-// **轮次过滤（2026-12）**：`annotationExclusive` 工具（`submit_annotations`）只在
-// `ToolContext.annotationReview` 已注入时装配——同一聊天会话里「这一轮是审稿」也这样表达
-//（docs/design/95-annotations.md §3.2）：追问轮没有该上下文 ⇒ 工具不在工具面里。
-// **装配轴 purpose（K4）**：`deduction` 用途下只注册自动权限工具（提案工具在这里没有正当用途），
-// 且必须与 `ToolContext.deduction` 同时成立——不一致即装配错误，早失败。
-//
-// 返回值契约：tools 包返回 `ToolAckResult`（`{ ack, details }`）时，content = ack、details = details
-// （信封是 tools 的返回契约，**拆分责任在这里**——`run` 只有一个返回值，tools 层无法自己拆）。
-//
-// 契约见 docs/api/tool-calling.md：抛错即失败（不把失败编码进 content）；提案 content 只给
-// 「提案已发出」提示，预览细节在 details 里随 SSE 推给 GUI。
+// pi 运行时：领域工具 → pi 工具定义（TypeBox 直通，不转换）：参数直通，execute 注入 `ToolContext`（db / outlineDir / projectId）
+// 并把 tools 包的返回值文本化回填、截断；提案载荷走 `details`（K3）。**拆分责任在这里**：`ToolAckResult` 的 content = ack、details = details。
+// **三层过滤都是结构性边界（靠注册过滤，不靠提示词）**：工作区 `kind`（shared `isToolScopeRegistered`，练习区根本没有小说工具与
+// `propose_*`）、会话 `deductionExclusive`（`ToolContext.deduction` 已注入才装配，70-deduction.md §3.2）、轮次 `annotationExclusive`
+// （95-annotations.md §3.2）；purpose 只注册 AUTO 工具（须与 `ToolContext.deduction` 同时成立）；契约见 docs/api/tool-calling.md（抛错即失败）。
 
 import type { ToolDefinition as PiToolDefinition } from "@earendil-works/pi-coding-agent";
 import {

@@ -1,9 +1,6 @@
-// pi 运行时：会话累计用量（状态栏账目口径）
-//
-// 契约 = docs/api/80-api-chat.md「会话用量字段」+ docs/design/20-context.md §2.1：
-// 本模块是 `usage` 的唯一实现点，口径逐条对齐 pi `AgentSession.getSessionStats()`——
-// 四类计入：assistant 消息、`toolResult.usage`（工具自身开销）、
-// `compaction` / `branch_summary` 的 usage（压缩与分支摘要同样要付费，账目不能漏）、
+// pi 运行时：会话累计用量（状态栏账目口径）——契约 = docs/api/80-api-chat.md「会话用量字段」+ 20-context.md §2.1：
+// 本模块是 `usage` 的**唯一实现点**，口径逐条对齐 pi `AgentSession.getSessionStats()`——四类计入：assistant 消息、
+// `toolResult.usage`（工具自身开销）、`compaction` / `branch_summary` 的 usage（压缩与分支摘要同样要付费）、
 // 独立 `usage` 条目（cache warming 的 `kind: "cache_warm"`）。
 // 命中率与订阅布尔同在此处算：客户端只格式化，不复算分母。
 

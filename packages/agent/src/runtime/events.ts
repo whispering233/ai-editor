@@ -1,15 +1,8 @@
-// pi 运行时：会话事件 → SSE 帧投影
-//
-// 契约 = docs/api/80-api-chat.md「SSE 事件集 + 过滤约定」：本模块是该契约的**唯一实现点**。
-// 三件必须做的事（每件都有「不做就会出事」的理由）：
-// 1. **剥离 `partial`/完整消息大对象**：pi 的增量事件都挂一份完整消息快照，原样转发单帧可达数百 KB。
-// 2. **thinking 降预览**：全文走按需端点，帧里只给预览 + 定位参数（流式期间已由 thinking_delta 下发增量）。
-// 3. **AUTO 工具的 `details` 不下发**：与 `content` 重复且可能极大；只有「details 是 UI 真实消费面」的
-//    工具放行（提案工具 + shared `TOOL_DETAILS_TO_CLIENT`，如练习点评卡）。
-//
-// 丢弃 pi 的内部状态事件（entry_appended / queue_update / session_info_changed /
-// thinking_level_changed / agent_settled / summarization_retry_* / bash_execution_update）：
-// 事件表没有登记 = UI 没有消费方，转发只会变成无人接的噪声。
+// pi 运行时：会话事件 → SSE 帧投影——契约 = docs/api/80-api-chat.md「SSE 事件集 + 过滤约定」，本模块是该契约的**唯一实现点**。
+// 三件**必须**做的事：① 剥离 `partial` / 完整消息大对象（原样转发单帧可达数百 KB）；② thinking 降预览（全文走按需端点）；
+// ③ AUTO 工具的 `details` 不下发（与 `content` 重复且可能极大），只放行「details 是 UI 真实消费面」的工具（提案工具 +
+// shared `TOOL_DETAILS_TO_CLIENT`）；pi 的内部状态事件一律丢弃（entry_appended / queue_update / session_info_changed /
+// thinking_level_changed / agent_settled / summarization_retry_* / bash_execution_update）——事件表没登记 = 没有消费方。
 
 import type { AgentSessionEvent, ContextUsage } from "@earendil-works/pi-coding-agent";
 import { PROPOSAL_TOOLS, TOOL_DETAILS_TO_CLIENT, type ChatUsage } from "@whispering233/ai-editor-shared";

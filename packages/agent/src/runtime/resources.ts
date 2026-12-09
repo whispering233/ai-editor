@@ -1,9 +1,7 @@
-// pi 运行时：资源加载选项（本项目对 pi 发现的收窄）
-//
-// 收窄三件事（见 docs/design/architecture.md「AI 运行时」与 docs/design/config.md）：
-// 1. 不加载扩展 —— 项目目录可能来自他人（备份包/共享目录），其中的可执行扩展是安全面而非能力面；
+// pi 运行时：资源加载选项（本项目对 pi 发现的收窄）——见 docs/design/architecture.md「AI 运行时」与 docs/design/config.md。
+// 1. 不加载扩展 —— 项目目录可能来自他人（备份包 / 共享目录），其中的可执行扩展是安全面而非能力面；
 // 2. 不加载技能与提示词模板 —— 工具集固定，多一个资源来源就多一处不可见状态；
-// 3. AGENTS.md 只认项目根那一个文件 —— pi 默领会向上遍历祖先目录并读 agent dir，
+// 3. AGENTS.md 只认项目根那一个文件 —— pi 默认会向上遍历祖先目录并读 agent dir，
 //    那会把创作根之外（甚至 HOME）的规则悄悄注进对话。
 
 import { existsSync, readFileSync } from "node:fs";

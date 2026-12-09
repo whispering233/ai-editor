@@ -1,20 +1,8 @@
-// pi 运行时：会话上下文组成报告（调试页「会话上下文」的唯一实现点）
-//
-// 设计 = docs/design/20-context.md §2.2；契约 = docs/api/160-api-context.md。
-//
-// **数据源零复刻**：报告完全建立在 pi 的会话投影上——`buildSessionProjection`（压缩感知重放）
-// 给出「这次会话现在真正带着什么」，`getCurrentSystemMessage` / `getCurrentTools` 从同一条
-// system 消息里解析出**解析后**的段与工具声明（后者含所有 section 补丁与工具增删）。
-// **不要**在这里重建装配（拼内核 + AGENTS + 工具注册表）：那是第二事实源，漂移时给出的是
-// 「看起来精确的错数」。
-//
-// **数字口径**（与文档逐条对应，改这里要同步改 §2.2）：
-// - 只有字符数，没有 token 估算（pi 的 `estimateTokens` 是 `ceil(chars/4)`，中文系统性低估）；
-// - token 只有一处 = 最近一次真实请求的 `input + cacheRead + cacheWrite`（`promptTokensOf`）；
-// - 图片计张数、不计字符（本报告口径，不是 pi 行为）；
-// - 基底 = **当前上下文（压缩后）**：被压缩剔除的条目不在合计里；
-// - 桶穷尽：user / assistant（含 toolCall 参数）/ toolResult / thinking / 其它，
-//   首个 user 消息之前的投影消息进 `leading`，保证「三层字符和 = 前缀 + Σ 各轮」。
+// pi 运行时：会话上下文组成报告（调试页「会话上下文」的**唯一实现点**）——设计 = 20-context.md §2.2，契约 = docs/api/160-api-context.md。
+// **数据源零复刻**：全部建立在 pi 的会话投影上（`buildSessionProjection` + `getCurrentSystemMessage` / `getCurrentTools`）；
+// **不要**在这里重建装配（拼内核 + AGENTS + 工具注册表）——那是第二事实源，漂移时给出的是「看起来精确的错数」。
+// **数字口径**（与 §2.2 逐条对应，改这里要同步改）：只有字符数没有 token 估算（pi 的 `estimateTokens` 按 `chars/4`，中文系统性低估）；
+// token 只有一处 = 最近一次真实请求的 `input + cacheRead + cacheWrite`（`promptTokensOf`）；图片计张数；基底 = 压缩后的当前上下文。
 
 import { getCurrentSystemMessage, getCurrentTools, type Tool } from "@earendil-works/pi-ai";
 import {
