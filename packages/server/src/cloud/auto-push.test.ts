@@ -5,23 +5,16 @@
 // 策略：**内存版最小 WebDAV**（stub 全局 fetch，记录每个动词）+ 假时钟（节流与「本机没有备份」
 // 都在本地判定，不打真网络）——与 `sync.test.ts` 同款手法（协议本身由 `webdav.test.ts` /
 // `webdav.integration.test.ts` 覆盖）。
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   AGENTS_FILE_NAME,
   closeDatabase,
-  DATA_DB_FILE_NAME,
-  openDatabase,
   OUTLINE_FILE_NAME,
-  readProjectFile,
   SCHEMA_VERSION,
-  setUserVersion,
   writeOutlineFile,
-  writeProjectFile,
 } from "@whispering233/ai-editor-db";
-import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import {
   hasFileChangesSince,
   hasUnbackedChanges,
@@ -35,155 +28,46 @@ import type { ProjectContext } from "../project-context.js";
 import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "./state.js";
 import { pushBackup } from "./sync.js";
 import { autoPushAfterManualBackup, autoPushOnClose, maybeAutoPush } from "./auto-push.js";
+import { openBareProject, stubFakeDav, tempDirs, writeTestProject } from "../test-support/index.js";
+import type { FakeDav } from "../test-support/index.js";
 
 const BASE = "https://dav.example.com/dav"; // 云盘根（配置值）；客户端会拼上工作根 `ai-editor`
 const USER = "u@example.com";
 const PASSWORD = "app-pw";
 const T0 = "2026-08-01T10:00:00Z";
 
-// ============ 内存版最小 WebDAV（只够推送管道跑通） ============
+// ============ 内存版最小 WebDAV ============
 
-interface FakeNode {
-  isDir: boolean;
-  bytes: Uint8Array;
-}
-
-let store: Map<string, FakeNode>;
-/** 记录每个请求（断言「一次推送」与「零网络请求」） */
-let calls: Array<{ method: string; path: string }>;
-
-function relOfUrl(input: string): string {
-  const pathname = new URL(input).pathname;
-  // 请求路径 = 云盘根 + 工作根（`ai-editor`）+ relPath → 去掉前两段取 relPath
-  const basePath = `${new URL(BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
-  const rest = pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname;
-  return rest
-    .split("/")
-    .filter((s) => s !== "")
-    .map((s) => decodeURIComponent(s))
-    .join("/");
-}
-
-function hrefOf(rel: string, isDir: boolean): string {
-  const basePath = new URL(BASE).pathname.replace(/\/+$/, "");
-  const encoded = rel
-    .split("/")
-    .filter((s) => s !== "")
-    .map(encodeURIComponent)
-    .join("/");
-  return encoded === "" ? `${basePath}/` : `${basePath}/${encoded}${isDir ? "/" : ""}`;
-}
-
-function propfindXml(rel: string): string {
-  const self = store.get(rel);
-  if (self === undefined) return "";
-  const entries: Array<{ rel: string; node: FakeNode }> = [{ rel, node: self }];
-  if (self.isDir) {
-    for (const [key, node] of store) {
-      if (key === rel || key === "") continue;
-      const prefix = rel === "" ? "" : `${rel}/`;
-      if (!key.startsWith(prefix) || key.slice(prefix.length).includes("/")) continue;
-      entries.push({ rel: key, node });
-    }
-  }
-  const responses = entries
-    .map(
-      ({ rel: entryRel, node }) =>
-        `<d:response><d:href>${hrefOf(entryRel, node.isDir)}</d:href><d:propstat><d:prop><d:resourcetype>${
-          node.isDir ? "<d:collection/>" : ""
-        }</d:resourcetype>${node.isDir ? "" : `<d:getcontentlength>${node.bytes.length}</d:getcontentlength>`}<d:getlastmodified>${new Date().toUTCString()}</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`,
-    )
-    .join("");
-  return `<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">${responses}</d:multistatus>`;
-}
-
-/** 装载内存 DAV 到全局 fetch */
-function stubDav(): void {
-  store = new Map([["", { isDir: true, bytes: new Uint8Array() }]]);
-  calls = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn((input: unknown, init?: RequestInit) => {
-      const method = String(init?.method ?? "GET");
-      const rel = relOfUrl(String(input));
-      const headers = (init?.headers ?? {}) as Record<string, string>;
-      calls.push({ method, path: rel });
-      const node = store.get(rel);
-      switch (method) {
-        case "PROPFIND":
-          return Promise.resolve(
-            node === undefined ? new Response(null, { status: 404 }) : new Response(propfindXml(rel), { status: 207 }),
-          );
-        case "MKCOL": {
-          if (node !== undefined) return Promise.resolve(new Response(null, { status: 405 }));
-          const parentRel = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
-          if (!store.has(parentRel)) return Promise.resolve(new Response(null, { status: 409 }));
-          store.set(rel, { isDir: true, bytes: new Uint8Array() });
-          return Promise.resolve(new Response(null, { status: 201 }));
-        }
-        case "PUT": {
-          const body = init?.body;
-          store.set(rel, {
-            isDir: false,
-            bytes: typeof body === "string" ? new TextEncoder().encode(body) : (body as Uint8Array),
-          });
-          return Promise.resolve(new Response(null, { status: 201 }));
-        }
-        case "GET":
-          return Promise.resolve(
-            node === undefined || node.isDir
-              ? new Response(null, { status: 404 })
-              : new Response(node.bytes, { status: 200 }),
-          );
-        case "MOVE": {
-          const destination = headers.Destination === undefined ? undefined : relOfUrl(headers.Destination);
-          if (node === undefined || destination === undefined) return Promise.resolve(new Response(null, { status: 404 }));
-          store.delete(rel);
-          store.set(destination, node);
-          return Promise.resolve(new Response(null, { status: 201 }));
-        }
-        case "DELETE": {
-          if (node === undefined) return Promise.resolve(new Response(null, { status: 404 }));
-          store.delete(rel);
-          for (const key of [...store.keys()]) if (key.startsWith(`${rel}/`)) store.delete(key);
-          return Promise.resolve(new Response(null, { status: 204 }));
-        }
-        default:
-          return Promise.resolve(new Response(null, { status: 405 }));
-      }
-    }),
-  );
-}
+/** 假云盘（stub 全局 fetch；机制见 `test-support/cloud.ts`） */
+let dav: FakeDav;
 
 /** 上传次数（一次成功推送 = 一个 PUT） */
 function putCount(): number {
-  return calls.filter((c) => c.method === "PUT").length;
+  return dav.calls.filter((c) => c.method === "PUT").length;
 }
 
 // ============ 项目夹具 ============
 
+const dirs = tempDirs();
 let cloudRoot: string;
 let project: ProjectContext;
 
 function makeProject(id = "proj-autopush-1", name = "自动推送测试书"): ProjectContext {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-autopush-"));
-  writeProjectFile(dir, {
-    id,
-    name,
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
+  const dir = dirs.make("ai-editor-autopush-");
+  writeTestProject(dir, {
+    config: {
+      id,
+      name,
+      language: "zh",
+      schema_version: SCHEMA_VERSION,
+      current_position: null,
+      created_at: T0,
+      updated_at: T0,
+    },
   });
-  writeOutlineFile(dir, { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
-  const db0 = openDatabase(join(dir, DATA_DB_FILE_NAME));
-  setUserVersion(db0, SCHEMA_VERSION);
-  closeDatabase(db0);
   mkdirSync(join(dir, "sessions"), { recursive: true });
   writeFileSync(join(dir, "sessions", "s1.jsonl"), "{}\n");
-  const db = openDatabase(join(dir, DATA_DB_FILE_NAME));
-  return { root: dir, config: readProjectFile(dir) as ProjectFileConfig, db };
+  return openBareProject(dir);
 }
 
 /** 新增/覆盖项目内文件并把 mtime 显式置到 `baseMs + deltaMs`（严格比较口径下确定性地制造「有变更」） */
@@ -230,8 +114,8 @@ function changeCoveredByBackup(rel: string): void {
 }
 
 beforeEach(() => {
-  stubDav();
-  cloudRoot = mkdtempSync(join(tmpdir(), "ai-editor-autopush-root-"));
+  dav = stubFakeDav(BASE);
+  cloudRoot = dirs.make("ai-editor-autopush-root-");
   initCloudState(cloudRoot);
   writeCloudConfig({ url: BASE, username: USER, password: PASSWORD, autoPush: true });
   project = makeProject();
@@ -241,8 +125,6 @@ afterEach(() => {
   stopAutoBackup();
   setProjectTick({});
   closeDatabase(project.db);
-  rmSync(project.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  rmSync(cloudRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   initCloudState(null);
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -258,7 +140,7 @@ describe("自动推送：开关与三条触发路径", () => {
     await autoPushOnClose(project);
     await autoPushAfterManualBackup(project);
 
-    expect(calls).toEqual([]);
+    expect(dav.calls).toEqual([]);
     expect(readBookState(project.config.id)?.lastAutoPushAt).toBeUndefined();
     expect(readBookState(project.config.id)?.lastAutoPushError).toBeUndefined();
   });
@@ -374,7 +256,7 @@ describe("自动推送：开关与三条触发路径", () => {
     // 走到 pushBackup 的 404 分支：跳过而非失败（该分支的唯一可达用例）
     await autoPushAfterManualBackup(project);
 
-    expect(calls).toEqual([]); // 「没有可推送的备份」在本地判定，先于任何网络动作
+    expect(dav.calls).toEqual([]); // 「没有可推送的备份」在本地判定，先于任何网络动作
     expect(readBookState(project.config.id)?.lastAutoPushError).toBeUndefined();
     expect(readBookState(project.config.id)?.lastAutoPushAt).toBeUndefined();
   });
@@ -384,7 +266,7 @@ describe("自动推送：开关与三条触发路径", () => {
     // 先制造一条自动推送失败（云盘不可达）
     vi.stubGlobal("fetch", () => Promise.reject(new Error("ECONNREFUSED")));
     await maybeAutoPush(project); // 无变更/或失败都行——这里直接构造失败态
-    stubDav(); // 恢复可用的假云盘
+    dav = stubFakeDav(BASE); // 恢复可用的假云盘
     writeBookState(project.config.id, {
       lastAutoPushError: { code: "CLOUD_UNREACHABLE", message: "旧失败", at: T0 },
     });

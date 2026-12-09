@@ -7,10 +7,14 @@
 // - teardown 只有一条链（`lifecycle.ts` 的 LIFO 栈）：句柄先关、目录后删。
 
 export { createTestApp } from "./app.js";
+export { stubFakeDav } from "./cloud.js";
+export type { FakeDav, FakeDavCall, FakeDavNode } from "./cloud.js";
 export { createTestBook } from "./book.js";
 export { HOST_HEADERS, JSON_HEADERS, readEnvelope, T0 } from "./http.js";
 export type { TestEnvelope } from "./http.js";
 export { projectCycle } from "./project-cycle.js";
+export type { TestProjectSeed } from "./book.js";
 export { sandboxHome } from "./sandbox.js";
 export { bootTestServer } from "./server.js";
+export { openBareProject, writeTestProject } from "./book.js";
 export { tempDirs } from "./temp.js";

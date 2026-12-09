@@ -3,11 +3,11 @@
 // 契约：docs/design/40-cloud-sync.md §7、docs/design/config.md「读写边界」、docs/api/100-api-cloud.md。
 // 隔离：每个用例一个临时创作根 + `initCloudState(root)`；用例后复位 `null`（模块级状态，
 // 防止污染其它用例——尤其 backup 管道的设备名解析）。
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultDeviceName } from "../device-name.js";
+import { tempDirs } from "../test-support/index.js";
 import { currentDeviceName } from "./device.js";
 import {
   cloudConfigPath,
@@ -19,6 +19,7 @@ import {
   writeCloudConfig,
 } from "./state.js";
 
+const dirs = tempDirs();
 let root: string;
 /** 读写测试用配置路径（<创作根>/.ai-editor/cloud.json） */
 const configPath = (): string => join(root, ".ai-editor", "cloud.json");
@@ -30,13 +31,12 @@ function putRawDevice(device: string): void {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ai-editor-cloud-state-"));
+  root = dirs.make("ai-editor-cloud-state-");
   initCloudState(root);
 });
 
 afterEach(() => {
   initCloudState(null);
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("云端配置读取（宽松语义）", () => {

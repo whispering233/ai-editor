@@ -3,9 +3,8 @@
 // 策略：**内存版最小 WebDAV**（stub 全局 fetch）——精确控制目录内容（含带标签份、非本程序命名的
 // 文件、`.tmp-` 残留），覆盖本地 WebDAV 服务难以构造的组合；协议本身由 `webdav.test.ts` 与
 // `webdav.integration.test.ts`（真 HTTP）覆盖。
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unzipSync, zipSync } from "fflate";
@@ -14,11 +13,8 @@ import {
   DATA_DB_FILE_NAME,
   OUTLINE_FILE_NAME,
   PROJECT_FILE_NAME,
-  openDatabase,
   closeDatabase,
   readProjectFile,
-  setUserVersion,
-  writeOutlineFile,
   writeProjectFile,
   SCHEMA_VERSION,
 } from "@whispering233/ai-editor-db";
@@ -28,149 +24,21 @@ import type { ProjectContext } from "../project-context.js";
 import { HttpError } from "../middleware/error.js";
 import { initCloudState, writeBookState, writeCloudConfig, readBookState } from "./state.js";
 import { cloudFileSet, computeCloudSync, pullBackup, pushBackup, renameCloudDir } from "./sync.js";
+import { openBareProject, stubFakeDav, tempDirs, writeTestProject } from "../test-support/index.js";
+import type { FakeDav, FakeDavCall } from "../test-support/index.js";
 
 const BASE = "https://dav.example.com/dav"; // 云盘根（配置值）；客户端会拼上工作根 `ai-editor`
 const USER = "u@example.com";
 const PASSWORD = "app-pw";
 const T0 = "2026-08-01T10:00:00Z";
 
-// ============ 内存版最小 WebDAV（仅本测试用） ============
+// ============ 内存版最小 WebDAV ============
 
-interface FakeNode {
-  isDir: boolean;
-  bytes: Uint8Array;
-  mtime: number;
-}
-
-/** 云盘状态：相对 BASE 的路径（"" = 根）→ 节点 */
-let store: Map<string, FakeNode>;
-/** 记录每个方法的调用（断言 PUT 临时名 + MOVE、DELETE 目标等） */
-let calls: Array<{ method: string; path: string; destination?: string }>;
-/** 让指定路径的 DELETE / MOVE 返回 403（验证「清理失败不阻塞推送」与「MOVE 失败清理临时名」） */
-let deleteFailure: ((rel: string) => boolean) | null;
-let moveFailure: ((rel: string, destination: string) => boolean) | null;
-
-/** 绝对 URL → BASE 之后的相对路径（空串 = 根） */
-function relOfUrl(input: string): string {
-  const pathname = new URL(input).pathname;
-  // 请求路径 = 云盘根 + 工作根（`ai-editor`）+ relPath → 去掉前两段取 relPath
-  const basePath = `${new URL(BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
-  const rest = pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname;
-  return rest
-    .split("/")
-    .filter((s) => s !== "")
-    .map((s) => decodeURIComponent(s))
-    .join("/");
-}
-
-function hrefOf(rel: string, isDir: boolean): string {
-  const basePath = new URL(BASE).pathname.replace(/\/+$/, "");
-  const encoded = rel
-    .split("/")
-    .filter((s) => s !== "")
-    .map(encodeURIComponent)
-    .join("/");
-  const path = encoded === "" ? `${basePath}/` : `${basePath}/${encoded}${isDir ? "/" : ""}`;
-  return path;
-}
-
-function propfindXml(rel: string): string {
-  const self = store.get(rel);
-  if (self === undefined) return "";
-  const entries: Array<{ rel: string; node: FakeNode }> = [{ rel, node: self }];
-  if (self.isDir) {
-    for (const [key, node] of store) {
-      if (key === rel || key === "") continue;
-      const prefix = rel === "" ? "" : `${rel}/`;
-      if (!key.startsWith(prefix) || key.slice(prefix.length).includes("/")) continue;
-      entries.push({ rel: key, node });
-    }
-  }
-  const responses = entries
-    .map(
-      ({ rel: entryRel, node }) =>
-        `<d:response><d:href>${hrefOf(entryRel, node.isDir)}</d:href><d:propstat><d:prop><d:resourcetype>${
-          node.isDir ? "<d:collection/>" : ""
-        }</d:resourcetype>${node.isDir ? "" : `<d:getcontentlength>${node.bytes.length}</d:getcontentlength>`}<d:getlastmodified>${new Date(
-          node.mtime,
-        ).toUTCString()}</d:getlastmodified></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`,
-    )
-    .join("");
-  return `<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">${responses}</d:multistatus>`;
-}
-
-/** 装载内存 DAV 到全局 fetch（返回 spy 供断言） */
-function stubDav() {
-  store = new Map([["", { isDir: true, bytes: new Uint8Array(), mtime: Date.now() }]]);
-  calls = [];
-  deleteFailure = null;
-  moveFailure = null;
-  const spy = vi.fn((input: unknown, init?: RequestInit) => {
-    const method = String(init?.method ?? "GET");
-    const rel = relOfUrl(String(input));
-    const headers = (init?.headers ?? {}) as Record<string, string>;
-    const destination = headers.Destination === undefined ? undefined : relOfUrl(headers.Destination);
-    calls.push({ method, path: rel, ...(destination !== undefined ? { destination } : {}) });
-    const node = store.get(rel);
-
-    switch (method) {
-      case "PROPFIND":
-        return Promise.resolve(
-          node === undefined ? new Response(null, { status: 404 }) : new Response(propfindXml(rel), { status: 207 }),
-        );
-      case "MKCOL": {
-        if (node !== undefined) return Promise.resolve(new Response(null, { status: 405 }));
-        const parentRel = rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
-        if (!store.has(parentRel)) return Promise.resolve(new Response(null, { status: 409 }));
-        store.set(rel, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
-        return Promise.resolve(new Response(null, { status: 201 }));
-      }
-      case "PUT": {
-        const body = init?.body;
-        store.set(rel, {
-          isDir: false,
-          bytes: typeof body === "string" ? new TextEncoder().encode(body) : (body as Uint8Array),
-          mtime: Date.now(),
-        });
-        return Promise.resolve(new Response(null, { status: 201 }));
-      }
-      case "GET":
-        return Promise.resolve(
-          node === undefined || node.isDir ? new Response(null, { status: 404 }) : new Response(new Uint8Array(node.bytes), { status: 200 }),
-        );
-      case "MOVE": {
-        if (node === undefined) return Promise.resolve(new Response(null, { status: 404 }));
-        if (destination === undefined) return Promise.resolve(new Response(null, { status: 400 }));
-        if (moveFailure?.(rel, destination) === true) return Promise.resolve(new Response("forbidden", { status: 403 }));
-        if (store.has(destination) && headers.Overwrite === "F") {
-          return Promise.resolve(new Response(null, { status: 412 }));
-        }
-        store.delete(rel);
-        store.set(destination, node);
-        // 目录改名：连同子孙一起搬（本测试场景不用，但保持语义正确）
-        for (const key of [...store.keys()]) {
-          if (key.startsWith(`${rel}/`)) {
-            const moved = `${destination}${key.slice(rel.length)}`;
-            store.set(moved, store.get(key) as FakeNode);
-            store.delete(key);
-          }
-        }
-        return Promise.resolve(new Response(null, { status: 201 }));
-      }
-      case "DELETE": {
-        if (node === undefined) return Promise.resolve(new Response(null, { status: 404 }));
-        if (deleteFailure?.(rel) === true) return Promise.resolve(new Response("forbidden", { status: 403 }));
-        store.delete(rel);
-        for (const key of [...store.keys()]) if (key.startsWith(`${rel}/`)) store.delete(key);
-        return Promise.resolve(new Response(null, { status: 204 }));
-      }
-      default:
-        return Promise.resolve(new Response(null, { status: 405 }));
-    }
-  });
-  vi.stubGlobal("fetch", spy);
-  return spy;
-}
+/** 假云盘（stub 全局 fetch；机制见 `test-support/cloud.ts`） */
+let dav: FakeDav;
+/** 云盘状态与请求记录的本地视图（与 `dav` 上的同一对象：用例里直接 `store.get/has/set`） */
+let store: FakeDav["store"];
+let calls: FakeDavCall[];
 
 /** 在内存 DAV 里预置一份云端备份（文件名即协议；content 可为字符串或真实字节） */
 function seedCloudFile(fileName: string, content: string | Uint8Array = "zip"): void {
@@ -180,43 +48,45 @@ function seedCloudFile(fileName: string, content: string | Uint8Array = "zip"): 
 
 // ============ 项目夹具 ============
 
+const dirs = tempDirs();
 let root: string;
 let project: ProjectContext;
 
-/** 造一个真项目目录（三文件 + 两个打包目录），返回可用 ProjectContext；调用方负责 closeDatabase */
+/** 本用例开过的项目：teardown 统一关库（目录由 harness 清理） */
+const openedProjects: ProjectContext[] = [];
+
+/** 造一个真项目目录（三文件 + 两个打包目录），返回可用 ProjectContext */
 function makeProject(id = "proj-sync-1", name = "测试书"): ProjectContext {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-sync-"));
-  writeProjectFile(dir, {
-    id,
-    name,
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
+  const dir = writeTestProject(dirs.make("ai-editor-sync-"), {
+    config: {
+      id,
+      name,
+      language: "zh",
+      schema_version: SCHEMA_VERSION,
+      current_position: null,
+      created_at: T0,
+      updated_at: T0,
+    },
   });
-  writeOutlineFile(dir, { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
-  const db0 = openDatabase(join(dir, DATA_DB_FILE_NAME));
-  setUserVersion(db0, SCHEMA_VERSION);
-  closeDatabase(db0);
   mkdirSync(join(dir, "sessions"), { recursive: true });
   writeFileSync(join(dir, "sessions", "s1.jsonl"), "{}\n");
-  const db = openDatabase(join(dir, DATA_DB_FILE_NAME));
-  return { root: dir, config: readProjectFile(dir) as ProjectFileConfig, db };
+  const made = openBareProject(dir);
+  openedProjects.push(made);
+  return made;
 }
 
 beforeEach(() => {
-  stubDav();
-  root = mkdtempSync(join(tmpdir(), "ai-editor-sync-root-"));
+  dav = stubFakeDav(BASE);
+  store = dav.store;
+  calls = dav.calls;
+  root = dirs.make("ai-editor-sync-root-");
   initCloudState(root);
   writeCloudConfig({ url: BASE, username: USER, password: PASSWORD });
   project = makeProject();
 });
 
 afterEach(() => {
-  closeDatabase(project.db);
-  rmSync(project.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  for (const openedProject of openedProjects.splice(0)) closeDatabase(openedProject.db);
   initCloudState(null);
   vi.unstubAllGlobals();
 });
@@ -283,7 +153,7 @@ describe("pushBackup：上传管道（临时名 + MOVE）", () => {
     const localName = makeBackup();
     const dirName = `测试书-${project.config.id}`;
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
-    moveFailure = (_rel, destination) => destination.endsWith(localName);
+    dav.moveFailure = (_rel, destination) => destination.endsWith(localName);
 
     // 假服务器的 MOVE 返回 403 → 按错误码表映射为 CLOUD_AUTH_FAILED（真实云盘上「只读/权限不足」即此路）
     await expect(pushBackup(project)).rejects.toMatchObject({ code: "CLOUD_AUTH_FAILED" });
@@ -374,7 +244,7 @@ describe("pushBackup：保留策略（只删可解析且无标签的份，最多
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
     const olds = Array.from({ length: MAX_CLOUD_BACKUPS }, (_, i) => `2026010${i + 1}-000000000-自动-旧${i}-人物0-设定0-章0.zip`);
     for (const name of olds) seedCloudFile(`${dirName}/${name}`);
-    deleteFailure = (rel) => rel.includes("20260101-"); // 最旧那份（olds[0]）删不掉
+    dav.deleteFailure = (rel) => rel.includes("20260101-"); // 最旧那份（olds[0]）删不掉
     makeBackup(); // 不带标签 → 参与保留策略
     writeBookState(project.config.id, { dirName, lastPushedFileName: olds[MAX_CLOUD_BACKUPS - 1] as string });
 
@@ -509,7 +379,7 @@ describe("renameCloudDir：改名后 MOVE 云端目录名", () => {
     const dirName = `旧练习区-${project.config.id}`;
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
     writeBookState(project.config.id, { dirName });
-    moveFailure = () => true;
+    dav.moveFailure = () => true;
 
     await expect(renameCloudDir(project)).rejects.toThrow();
     expect(readBookState(project.config.id)?.dirName).toBe(dirName); // 失败不推进 state（下轮按 id 回退扫描重定位）
@@ -534,23 +404,20 @@ import { MAX_CLOUD_BACKUPS } from "@whispering233/ai-editor-shared";
  * 在真包上追加 `sessions/**` 条目（读取侧一律忽略——只验证「接受但不用」）。
  */
 function makeCloudZip(opts: { legacySessions?: string[] } = {}): { bytes: Uint8Array; fileName: string } {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-sync-cloud-"));
-  writeProjectFile(dir, {
-    id: "proj-cloud-side",
-    name: "云端书",
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
+  const dir = writeTestProject(dirs.make("ai-editor-sync-cloud-"), {
+    config: {
+      id: "proj-cloud-side",
+      name: "云端书",
+      language: "zh",
+      schema_version: SCHEMA_VERSION,
+      current_position: null,
+      created_at: T0,
+      updated_at: T0,
+    },
   });
-  writeOutlineFile(dir, { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
-  const db0 = openDatabase(join(dir, DATA_DB_FILE_NAME));
-  setUserVersion(db0, SCHEMA_VERSION);
-  closeDatabase(db0);
-  const db = openDatabase(join(dir, DATA_DB_FILE_NAME));
-  const info = writeBackup({ root: dir, config: readProjectFile(dir) as ProjectFileConfig, db }, { kind: "manual" });
-  closeDatabase(db);
+  const cloudProject = openBareProject(dir);
+  const info = writeBackup(cloudProject, { kind: "manual" });
+  closeDatabase(cloudProject.db);
   let bytes = new Uint8Array(readFile(join(dir, BACKUPS_DIR_NAME, info.fileName)));
   if (opts.legacySessions !== undefined) {
     const entries = unzipSync(bytes);
@@ -745,14 +612,9 @@ describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含
     expect(computeCloudSync(project, true, files(["x.zip", "y.zip"])).state).toBe("conflict");
     // 无同步记录：`writeBookState` 是合并写（不能清字段）→ 用全新项目模拟「从未同步过」
     const fresh = makeProject("proj-sync-fresh", "从没同步过");
-    try {
-      // 无记录 ⇒ dirty 视为 true（保守）⇒ 云端也有份 = 两边都有 → conflict（用户裁决：拉取或强推）
-      expect(computeCloudSync(fresh, true, files(["x.zip"])).state).toBe("conflict");
-      expect(computeCloudSync(fresh, true, files([])).state).toBe("local-ahead"); // 无记录 + 云端空 → 本机先推
-    } finally {
-      closeDatabase(fresh.db);
-      rmSync(fresh.root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    }
+    // 无记录 ⇒ dirty 视为 true（保守）⇒ 云端也有份 = 两边都有 → conflict（用户裁决：拉取或强推）
+    expect(computeCloudSync(fresh, true, files(["x.zip"])).state).toBe("conflict");
+    expect(computeCloudSync(fresh, true, files([])).state).toBe("local-ahead"); // 无记录 + 云端空 → 本机先推
   });
 
   it("`.backups/` 的变化**不算**本机改动（force 会把云端旧份写进那里）", () => {

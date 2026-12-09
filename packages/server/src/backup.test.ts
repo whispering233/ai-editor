@@ -3,7 +3,6 @@
 // 定时器生命周期（open 启/close 停/无变更跳过）；自定义名称/命名唯一化（旧命名不解析 + 开项目兜底备份）
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
@@ -37,8 +36,9 @@ import { HttpError } from "./middleware/error.js";
 import {
   closeProject,
   getCurrentProject,
-  setCurrentProject,
 } from "./project-context.js";
+import type { ProjectContext } from "./project-context.js";
+import { openBareProject, projectCycle, tempDirs, writeTestProject } from "./test-support/index.js";
 import { originCheckMiddleware } from "./origin-check.js";
 import { projectRoutes } from "./routes/project.js";
 import { setProjectRoot } from "./workspace.js";
@@ -84,13 +84,13 @@ function readLegacySessionLines(root: string, sessionId: string): Array<Record<s
 const HOST_HEADERS = { host: "127.0.0.1:3456" }; // 来源校验 host 白名单
 const T0 = "2026-08-01T10:00:00Z";
 
+const dirs = tempDirs();
+projectCycle();
+
 let tmpRoot: string;
-const tmpDirs: string[] = [];
 
 function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "bk-"));
-  tmpDirs.push(dir);
-  return dir;
+  return mkdtempSync(join(tmpRoot, "bk-"));
 }
 
 /** 组装带中间件的测试 app */
@@ -143,12 +143,12 @@ function makeOutlineTree(): OutlineFileTree {
 
 /** 构造「正常（版本匹配）项目」：project.json + outline.json + data.db（user_version=SCHEMA_VERSION） */
 function initProjectDir(dir: string, config: ProjectFileConfig, outline: OutlineFileTree = makeOutlineTree()): void {
-  mkdirSync(dir, { recursive: true });
-  writeProjectFile(dir, config);
-  writeOutlineFile(dir, outline);
-  const db = openDatabase(join(dir, DATA_DB_FILE_NAME));
-  setUserVersion(db, SCHEMA_VERSION);
-  closeDatabase(db);
+  writeTestProject(dir, { config, outline });
+}
+
+/** 造一个「三文件已落盘」的项目目录（目录本身也由夹具建；config 决定 id/name/备份频率） */
+function makeProjectDir(config: ProjectFileConfig, outline: OutlineFileTree = makeOutlineTree()): string {
+  return writeTestProject(makeTmpDir(), { config, outline });
 }
 
 /** 手工打包一本书目录三文件为 zip（造「包内 kind ≠ 目标工作区」等异构恢复场景用） */
@@ -173,8 +173,11 @@ function threeFileSha256(dir: string): Record<string, string> {
 /** 本用例开过的项目：open 会替换单例，前一个若不再关就是句柄泄漏（Windows 上临时目录删不掉） */
 const openedProjects: NonNullable<ReturnType<typeof getCurrentProject>>[] = [];
 
-/** open 一个项目并返回测试 app（setCurrentProject 联动启动自动备份调度） */
-async function openProject(dir: string): Promise<Hono> {
+/**
+ * open 一个项目，返回测试 app 与它的 ProjectContext（`setCurrentProject` 联动启动自动备份调度）。
+ * 两个都给：端点类用例要 app，服务层用例要 context，成对返回省掉「app 拿一个、上下文再 casts 一遍」。
+ */
+async function openProject(dir: string): Promise<{ app: Hono; project: ProjectContext }> {
   const app = buildApp();
   const res = await app.request("/api/v1/project/open", {
     method: "POST",
@@ -183,8 +186,9 @@ async function openProject(dir: string): Promise<Hono> {
   });
   expect(res.status).toBe(200);
   const opened = getCurrentProject();
-  if (opened !== null) openedProjects.push(opened);
-  return app;
+  if (opened === null) throw new Error(`openProject: 已返回 200 但当前项目为空（${dir}）`);
+  openedProjects.push(opened);
+  return { app, project: opened };
 }
 
 /** 当前项目 .backups/ 下可解析的备份文件名列表（按文件名升序 = 时间升序） */
@@ -211,34 +215,23 @@ function latestBackupTime(dir: string): Date {
 }
 
 beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-backup-"));
-  setCurrentProject(null);
+  tmpRoot = dirs.make("ai-editor-backup-");
   setProjectRoot(null);
 });
 
 afterEach(() => {
   vi.useRealTimers(); // 复位 fake timers（部分用例使用）
+  // 先关「开过的」（含被摘下来的）；当前项目的兜底由 `projectCycle` 负责
   for (const project of openedProjects.splice(0)) closeProject(project);
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
   setProjectRoot(null);
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 // ============ maybeAutoBackup（有变更才备份） ============
 
 describe("maybeAutoBackup（有变更才备份）", () => {
   it(".backups/ 为空 → 备份；随后无变更 → 跳过（不产生垃圾备份）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-m", "变更判定"), backup_frequency_minutes: 5 });
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir({ ...makeConfig("proj-m", "变更判定"), backup_frequency_minutes: 5 });
+    const { project } = await openProject(dir);
 
     expect(maybeAutoBackup(project)).toBe(true); // 首次：无上次备份时刻 → 需要备份
     expect(backupFileNames(dir)).toHaveLength(1);
@@ -248,10 +241,8 @@ describe("maybeAutoBackup（有变更才备份）", () => {
   });
 
   it("任一文件 mtime 晚于上次备份时刻 → 备份（mtime 判定，1s 容差内不误报）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-m2", "变更判定"), backup_frequency_minutes: 5 });
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir({ ...makeConfig("proj-m2", "变更判定"), backup_frequency_minutes: 5 });
+    const { project } = await openProject(dir);
     maybeAutoBackup(project);
 
  // 备份完成后 checkpoint 刷新了 data.db mtime（毫秒，落在文件名秒时间 + 1s 容差内）
@@ -268,20 +259,16 @@ describe("maybeAutoBackup（有变更才备份）", () => {
 
   it("频率关闭（null / 0 / 非枚举值）→ 不备份（B2.1 疑问裁决 2：读侧非枚举按关闭）", async () => {
     for (const freq of [null, 0, 7]) {
-      const dir = makeTmpDir();
-      initProjectDir(dir, { ...makeConfig("proj-off", "关闭备份"), backup_frequency_minutes: freq });
-      await openProject(dir);
-      const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+      const dir = makeProjectDir({ ...makeConfig("proj-off", "关闭备份"), backup_frequency_minutes: freq });
+      const { project } = await openProject(dir);
       expect(maybeAutoBackup(project)).toBe(false);
       expect(backupFileNames(dir)).toHaveLength(0);
     }
   });
 
   it("仅 data.db-wal 变更触发备份（F2：WAL 模式下普通写事务只追加 -wal 伴生文件、主文件 mtime 不动）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-wal", "wal 变更"), backup_frequency_minutes: 5 });
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir({ ...makeConfig("proj-wal", "wal 变更"), backup_frequency_minutes: 5 });
+    const { project } = await openProject(dir);
 
     expect(maybeAutoBackup(project)).toBe(true); // 首备（.backups/ 为空）
     expect(backupFileNames(dir)).toHaveLength(1);
@@ -302,10 +289,8 @@ describe("maybeAutoBackup（有变更才备份）", () => {
   // Windows 上不能删「仍被打开连接」的 WAL（句柄占着 ⇒ EPERM），该场景本机无法构造 ⇒ 跳过。
   // 语义本身由「无未 checkpoint 的写不产生垃圾备份」这条在 Linux CI 上守。
   it.skipIf(process.platform === "win32")("data.db-wal 缺失 ≠ 变更（F2：无未 checkpoint 的写属正常状态，不产生垃圾备份）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-wal-miss", "wal 缺失"), backup_frequency_minutes: 5 });
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir({ ...makeConfig("proj-wal-miss", "wal 缺失"), backup_frequency_minutes: 5 });
+    const { project } = await openProject(dir);
 
     expect(maybeAutoBackup(project)).toBe(true); // 首备
     expect(backupFileNames(dir)).toHaveLength(1);
@@ -317,10 +302,8 @@ describe("maybeAutoBackup（有变更才备份）", () => {
   });
 
   it("sessions/ 内文件新增与删除都**不**触发备份（纯本地目录，不进任何 zip）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, { ...makeConfig("proj-dir-del", "目录删除"), backup_frequency_minutes: 5 });
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir({ ...makeConfig("proj-dir-del", "目录删除"), backup_frequency_minutes: 5 });
+    const { project } = await openProject(dir);
 
     expect(maybeAutoBackup(project)).toBe(true); // 首备
     expect(backupFileNames(dir)).toHaveLength(1);
@@ -348,16 +331,11 @@ describe("maybeAutoBackup（有变更才备份）", () => {
 
 describe("writeBackup 与保留策略", () => {
   it("同毫秒连续备份不覆盖：文件名时间戳 +1 毫秒去重（保持 <YYYYMMDD-HHmmssSSS>.zip 格式）", () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-dedup", "去重"));
+    const dir = makeProjectDir(makeConfig("proj-dedup", "去重"));
  // 固定系统时间：两次 writeBackup 落在同一毫秒 → 第二个文件名 +1ms
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 7, 13, 10, 15, 30, 0));
-    const project = {
-      root: dir,
-      config: readProjectFile(dir) as ProjectFileConfig,
-      db: openDatabase(join(dir, DATA_DB_FILE_NAME)),
-    };
+    const project = openBareProject(dir);
     try {
       const a = writeBackup(project);
       const b = writeBackup(project);
@@ -378,13 +356,8 @@ describe("writeBackup 与保留策略", () => {
   });
 
   it("自定义名称备份（kind 缺省 auto → 文件名 自动 + 标签段，名称原样进响应；trim/剥 .zip 规范化）", () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-named", "自定义名"));
-    const project = {
-      root: dir,
-      config: readProjectFile(dir) as ProjectFileConfig,
-      db: openDatabase(join(dir, DATA_DB_FILE_NAME)),
-    };
+    const dir = makeProjectDir(makeConfig("proj-named", "自定义名"));
+    const project = openBareProject(dir);
     try {
       const a = writeBackup(project, { name: "  定稿.zip  " });
       expect(a.fileName).toMatch(/^\d{8}-\d{9}-自动-.+-定稿-人物0-设定0-章1\.zip$/);
@@ -406,13 +379,8 @@ describe("writeBackup 与保留策略", () => {
   });
 
   it("manual kind：无名称 → 手动段 + 设备 + 统计；带名称 → 追加标签段", () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-kind", "kind 段"));
-    const project = {
-      root: dir,
-      config: readProjectFile(dir) as ProjectFileConfig,
-      db: openDatabase(join(dir, DATA_DB_FILE_NAME)),
-    };
+    const dir = makeProjectDir(makeConfig("proj-kind", "kind 段"));
+    const project = openBareProject(dir);
     try {
       const a = writeBackup(project, { kind: "manual" });
       expect(a.fileName).toMatch(/^\d{8}-\d{9}-手动-.+-人物0-设定0-章1\.zip$/);
@@ -428,13 +396,8 @@ describe("writeBackup 与保留策略", () => {
   });
 
   it("自定义名称非法 → 400 VALIDATION_ERROR（路径分隔符/超长/纯点）", () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-badname", "非法名"));
-    const project = {
-      root: dir,
-      config: readProjectFile(dir) as ProjectFileConfig,
-      db: openDatabase(join(dir, DATA_DB_FILE_NAME)),
-    };
+    const dir = makeProjectDir(makeConfig("proj-badname", "非法名"));
+    const project = openBareProject(dir);
     try {
       for (const bad of ["a/b", "a\\b", "a:b", "..", "a".repeat(31), "a\nb"]) {
         expect(() => writeBackup(project, { name: bad })).toThrow(/备份名称非法/);
@@ -447,16 +410,11 @@ describe("writeBackup 与保留策略", () => {
   });
 
   it("备份标签等于 WebDAV 应用密码 → 400（凭据不得进文件名段，与设备名同一不变式）", () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-pw-label", "标签即密码"));
+    const dir = makeProjectDir(makeConfig("proj-pw-label", "标签即密码"));
     initCloudState(dir); // 创作根 = 本临时目录（cloud.json 写在 <root>/.ai-editor/）
     try {
       writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "atqrrh2u3k8mp57p" });
-      const project = {
-        root: dir,
-        config: readProjectFile(dir) as ProjectFileConfig,
-        db: openDatabase(join(dir, DATA_DB_FILE_NAME)),
-      };
+      const project = openBareProject(dir);
       try {
         expect(() => writeBackup(project, { name: "atqrrh2u3k8mp57p" })).toThrow(/备份名称不能与 WebDAV 应用密码相同/);
         expect(() => writeBackup(project, { name: " atqrrh2u3k8mp57p " })).toThrow(/应用密码相同/); // trim 后同值
@@ -505,9 +463,8 @@ describe("writeBackup 与保留策略", () => {
 
 describe("GET /project/backups 与 POST /project/backup", () => {
   it("GET /backups：时间倒序（最新在前）+ fileName/size/createdAt；.backups/ 不存在 → 空数组", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-list", "列表"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-list", "列表"));
+    const { app } = await openProject(dir);
  // 空 .backups/ → 空数组
     const emptyRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
     expect(emptyRes.status).toBe(200);
@@ -538,9 +495,8 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   });
 
   it("POST /backup：立即备份返回 { backup: { fileName, size, createdAt, kind, device, stats } }，文件落盘且 createdAt 与文件名解析一致（手动备份落中文类型段）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-now", "立即备份"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-now", "立即备份"));
+    const { app } = await openProject(dir);
     const res = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -563,7 +519,7 @@ describe("GET /project/backups 与 POST /project/backup", () => {
       { ...makeConfig("proj-practice-bk", "仿写练习"), kind: "practice" },
       { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] },
     );
-    const app = await openProject(dir);
+    const { app } = await openProject(dir);
 
  // 手动备份（端点）：无统计段（练习数据在专属表，不参与人物/设定/章计数）
     const res = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
@@ -593,9 +549,8 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   });
 
   it("POST /backup 带自定义名称：文件名带标签段 + 响应 name 字段", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-named-ep", "端点自定义名"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-named-ep", "端点自定义名"));
+    const { app } = await openProject(dir);
     const res = await app.request("/api/v1/project/backup", {
       method: "POST",
       headers: HOST_HEADERS,
@@ -616,10 +571,8 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   });
 
   it("GET /backups 的 device/stats 与项目实际存量一致（HTTP 层非零统计：2 人物 / 1 设定 / 1 章）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-stats-http", "统计非零"));
-    const app = await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-stats-http", "统计非零"));
+    const { app, project } = await openProject(dir);
  // 造真实存量（走 db 层：2 人物 + 1 设定；夹具大纲自带 1 章）
     createEntity(project.db, { type: "character", name: "张三" });
     createEntity(project.db, { type: "character", name: "李四" });
@@ -640,17 +593,12 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   });
 
   it("配置了云端设备名时，备份文件名用配置值（而非 hostname 派生）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-device-cfg", "设备名配置"));
+    const dir = makeProjectDir(makeConfig("proj-device-cfg", "设备名配置"));
  // 云端配置载体 = 创作根 `.ai-editor/cloud.json`（本用例把临时目录同时当作创作根）
     initCloudState(dir);
     try {
       writeCloudConfig({ device: "家里的台式机" });
-      const project = {
-        root: dir,
-        config: readProjectFile(dir) as ProjectFileConfig,
-        db: openDatabase(join(dir, DATA_DB_FILE_NAME)),
-      };
+      const project = openBareProject(dir);
       try {
         const info = writeBackup(project, { kind: "manual" });
         expect(info.device).toBe("家里的台式机");
@@ -667,9 +615,8 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   });
 
   it("POST /backup 名称非法 → 400 VALIDATION_ERROR（路由层 zod 校验 + writeBackup sanitize）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-badname-ep", "端点非法名"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-badname-ep", "端点非法名"));
+    const { app } = await openProject(dir);
     for (const bad of ["a/b", "a: b", "..", "a".repeat(31)]) {
       const res = await app.request("/api/v1/project/backup", {
         method: "POST",
@@ -685,9 +632,8 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   });
 
   it("GET /backups：旧命名份不出现在列表（文件留盘不识别）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-legacy", "旧命名"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-legacy", "旧命名"));
+    const { app } = await openProject(dir);
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
     writeFileSync(join(backupsDir, "20260813-120000.zip"), "legacy"); // 旧秒级
@@ -724,16 +670,9 @@ describe("GET /project/backups 与 POST /project/backup", () => {
 // ============ renameBackup（只改名称段，时间戳与 kind 保持） ============
 
 describe("renameBackup", () => {
- /** 打开一个项目并返回其 ProjectContext（供 renameBackup 直接调用） */
-  async function openProjectCtx(dir: string) {
-    await openProject(dir);
-    return getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
-  }
-
   it("成功改名：类型/时间戳/设备/统计保持、只改标签段、文件确实改名", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rn1", "改名"));
-    const project = await openProjectCtx(dir);
+    const dir = makeProjectDir(makeConfig("proj-rn1", "改名"));
+    const { project } = await openProject(dir);
     const a = writeBackup(project, { kind: "manual", name: "旧名" });
     const res = renameBackup(project, a.fileName, "新名");
     const parsedA = parseBackupFileName(a.fileName);
@@ -764,7 +703,7 @@ describe("renameBackup", () => {
       { ...makeConfig("proj-rn-practice", "仿写练习"), kind: "practice" },
       { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] },
     );
-    const project = await openProjectCtx(dir);
+    const { project } = await openProject(dir);
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
     const legacy = "20260813-101500000-手动-设备-旧名-人物0-设定0-章0.zip";
@@ -779,9 +718,8 @@ describe("renameBackup", () => {
   });
 
   it("幂等：重命名为相同名称 → 不报错、文件不动、返回当前条目（重新 stat 的 size）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rn2", "幂等"));
-    const project = await openProjectCtx(dir);
+    const dir = makeProjectDir(makeConfig("proj-rn2", "幂等"));
+    const { project } = await openProject(dir);
     const a = writeBackup(project, { kind: "manual", name: "旧名" });
     const res = renameBackup(project, a.fileName, "旧名");
     expect(res.fileName).toBe(a.fileName);
@@ -792,9 +730,8 @@ describe("renameBackup", () => {
   });
 
   it("清除名称：manual → 无标签段（name 缺省）；auto → 无标签段（name 空串）；设备/统计段保持", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rn3", "清名"));
-    const project = await openProjectCtx(dir);
+    const dir = makeProjectDir(makeConfig("proj-rn3", "清名"));
+    const { project } = await openProject(dir);
  // manual：请求未传 name → 清除标签段
     const m = writeBackup(project, { kind: "manual", name: "名" });
     const mRes = renameBackup(project, m.fileName);
@@ -815,9 +752,8 @@ describe("renameBackup", () => {
   });
 
   it("纯空白名称 → 清除名称段（与空串/缺省同语义，oracle P2-5）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rn3b", "空白清名"));
-    const project = await openProjectCtx(dir);
+    const dir = makeProjectDir(makeConfig("proj-rn3b", "空白清名"));
+    const { project } = await openProject(dir);
     const m = writeBackup(project, { kind: "manual", name: "名" });
     const res = renameBackup(project, m.fileName, "   ");
     expect(parseBackupFileName(res.fileName)?.name).toBeUndefined();
@@ -829,9 +765,8 @@ describe("renameBackup", () => {
   });
 
   it("目标文件名已存在 → 409 BACKUP_TARGET_EXISTS（oracle P1-1：rename 不静默覆盖）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rn409", "目标冲突"));
-    const project = await openProjectCtx(dir);
+    const dir = makeProjectDir(makeConfig("proj-rn409", "目标冲突"));
+    const { project } = await openProject(dir);
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
  // 同毫秒双 manual：T-手动-设备-来源.zip（源）与 T-手动-设备-目标.zip（已存在目标）——改名撞名场景
@@ -854,9 +789,8 @@ describe("renameBackup", () => {
   });
 
   it("格式合法但备份不存在 → 404 VALIDATION_ERROR", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rn404", "缺失"));
-    const project = await openProjectCtx(dir);
+    const dir = makeProjectDir(makeConfig("proj-rn404", "缺失"));
+    const { project } = await openProject(dir);
     let err: unknown;
     try {
       renameBackup(project, "20260813-101500000-手动-设备-人物0-设定0-章0.zip", "新名");
@@ -871,9 +805,8 @@ describe("renameBackup", () => {
   });
 
   it("文件名格式非法 → 400 VALIDATION_ERROR（防路径穿越白名单）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rn400", "非法名"));
-    const project = await openProjectCtx(dir);
+    const dir = makeProjectDir(makeConfig("proj-rn400", "非法名"));
+    const { project } = await openProject(dir);
     for (const bad of ["../20260813-101500.zip", "a/20260813-101500.zip", "20260813-101500.zip/..", "20260813-10150.zip", "notes.txt", ""]) {
       let err: unknown;
       try {
@@ -890,9 +823,8 @@ describe("renameBackup", () => {
   });
 
   it("新名称非法 → 400 VALIDATION_ERROR（路径分隔符/超长/纯点；文案同 writeBackup）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rn400b", "非法名"));
-    const project = await openProjectCtx(dir);
+    const dir = makeProjectDir(makeConfig("proj-rn400b", "非法名"));
+    const { project } = await openProject(dir);
     const a = writeBackup(project, { kind: "manual", name: "旧名" });
     for (const bad of ["a/b", "a\\b", "a:b", "..", "a".repeat(31), "a\nb"]) {
       let err: unknown;
@@ -912,9 +844,8 @@ describe("renameBackup", () => {
   });
 
   it("新标签等于 WebDAV 应用密码 → 400（与 writeBackup 同守卫），原文件不动", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rn-pw", "改名为密码"));
-    const project = await openProjectCtx(dir);
+    const dir = makeProjectDir(makeConfig("proj-rn-pw", "改名为密码"));
+    const { project } = await openProject(dir);
     const a = writeBackup(project, { kind: "manual", name: "旧名" });
     initCloudState(dir); // 创作根 = 本临时目录
     try {
@@ -931,10 +862,8 @@ describe("renameBackup", () => {
 
 describe("POST /project/backup/restore", () => {
   it("全流程：覆盖前自动快照 → 校验 → 原子替换 → 数据回滚 + 快照留档 + 连接可用", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-r", "恢复书"));
-    const app = await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-r", "恢复书"));
+    const { app, project } = await openProject(dir);
 
  // 备份当前状态
     const bkp = writeBackup(project);
@@ -984,7 +913,7 @@ describe("POST /project/backup/restore", () => {
     createPracticePiece(seedDb, { topicSource: "user", topic: "题目" });
     closeDatabase(seedDb);
 
-    const app = await openProject(dir);
+    const { app } = await openProject(dir);
 
  // 包 = novel 工作区的备份（显式 kind: novel），手工放进本工作区 .backups/
     const srcDir = makeTmpDir();
@@ -1017,11 +946,9 @@ describe("POST /project/backup/restore", () => {
   });
 
   it("旧包（缺 kind）→ 小说工作区：正常恢复，且盘上被**补写** kind: \"novel\"（kind 引入前只存在小说工作区）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-legacy-kind", "旧包恢复"));
+    const dir = makeProjectDir(makeConfig("proj-legacy-kind", "旧包恢复"));
     expect(readProjectFile(dir)?.kind).toBeUndefined(); // 前置：目标自身也是旧形态
-    const app = await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const { app, project } = await openProject(dir);
     const bkp = writeBackup(project); // 包内 project.json 同样缺 kind（旧包）
     writeProjectFile(dir, { ...(readProjectFile(dir) as ProjectFileConfig), language: "en" });
 
@@ -1044,7 +971,7 @@ describe("POST /project/backup/restore", () => {
       { ...makeConfig("proj-legacy-practice", "旧包练习"), kind: "practice" },
       { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] },
     );
-    const app = await openProject(dir);
+    const { app } = await openProject(dir);
 
     const srcDir = makeTmpDir();
     initProjectDir(srcDir, makeConfig("proj-legacy-src", "旧包源")); // 无 kind 键
@@ -1073,11 +1000,7 @@ describe("POST /project/backup/restore", () => {
  // 异项目备份：项目 B 的备份文件 copy 进 A 的 .backups/（手工构造跨项目恢复场景）
     const dirB = makeTmpDir();
     initProjectDir(dirB, makeConfig("proj-B", "书B"));
-    const ctxB = {
-      root: dirB,
-      config: readProjectFile(dirB) as ProjectFileConfig,
-      db: openDatabase(join(dirB, DATA_DB_FILE_NAME)),
-    };
+    const ctxB = openBareProject(dirB);
     const bkpB = writeBackup(ctxB);
     closeDatabase(ctxB.db);
     const backupsDirA = join(dirA, BACKUPS_DIR_NAME);
@@ -1107,11 +1030,7 @@ describe("POST /project/backup/restore", () => {
     initProjectDir(dirB, makeConfig("proj-mig-b", "迁移书B"));
     appendLegacySessionMessage(dirB, "sess_b", { id: "m-b1", role: "user", content: "B 的消息 1", created_at: T0 });
     appendLegacySessionMessage(dirB, "sess_b", { id: "m-b2", role: "assistant", content: "B 的消息 2", created_at: T0 });
-    const ctxB = {
-      root: dirB,
-      config: readProjectFile(dirB) as ProjectFileConfig,
-      db: openDatabase(join(dirB, DATA_DB_FILE_NAME)),
-    };
+    const ctxB = openBareProject(dirB);
     const bkpB = writeBackup(ctxB);
     closeDatabase(ctxB.db);
     const backupsDirA = join(dirA, BACKUPS_DIR_NAME);
@@ -1136,9 +1055,8 @@ describe("POST /project/backup/restore", () => {
   });
 
   it("同项目恢复：会话文件不参与三文件替换（sessions/ 是纯本地目录，恢复不写不删）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-same", "同项目"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-same", "同项目"));
+    const { app } = await openProject(dir);
  // 当前项目写一条会话消息后备份（zip id = 当前 id）
     appendLegacySessionMessage(dir, "sess_1", { id: "m-1", role: "user", content: "消息", created_at: T0 });
     const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
@@ -1155,8 +1073,7 @@ describe("POST /project/backup/restore", () => {
   });
 
   it("P1-2：文件替换失败日志输出已替换/未替换清单与覆盖前快照名", () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-log", "日志"));
+    const dir = makeProjectDir(makeConfig("proj-log", "日志"));
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
  // 构造缺 outline.json 的 entries（绕过校验直接调用——模拟替换中途失败：
@@ -1176,9 +1093,8 @@ describe("POST /project/backup/restore", () => {
   });
 
   it("文件名白名单：路径分隔符/.. 拒绝 400（防路径穿越）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-x", "穿越"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-x", "穿越"));
+    const { app } = await openProject(dir);
     for (const bad of ["../20260813-101500.zip", "a/20260813-101500.zip", "..\\20260813-101500.zip", "20260813-101500.zip/..", ""]) {
       const res = await app.request("/api/v1/project/backup/restore", {
         method: "POST",
@@ -1191,9 +1107,8 @@ describe("POST /project/backup/restore", () => {
   });
 
   it("格式合法但备份不存在 → 404 VALIDATION_ERROR", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-404", "缺失"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-404", "缺失"));
+    const { app } = await openProject(dir);
     const res = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
       headers: HOST_HEADERS,
@@ -1206,9 +1121,8 @@ describe("POST /project/backup/restore", () => {
   });
 
   it("坏包（缺文件）→ 400，数据零触碰（outline/project 未被污染）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-bad", "坏包"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-bad", "坏包"));
+    const { app } = await openProject(dir);
  // 造坏包：只含 project.json 的 zip
     const badZip = zipSync({ [PROJECT_FILE_NAME]: readFileSync(join(dir, PROJECT_FILE_NAME)) });
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
@@ -1230,9 +1144,8 @@ describe("POST /project/backup/restore", () => {
   });
 
   it("高版本备份（user_version > 当前）→ 409 SCHEMA_VERSION_MISMATCH，零触碰", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-high", "高版本"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-high", "高版本"));
+    const { app } = await openProject(dir);
  // 造高版本 data.db：复制当前库 → setUserVersion(SCHEMA_VERSION + 1) → 打包
     const highDbPath = join(dir, "high-version.db");
     copyFileSync(join(dir, DATA_DB_FILE_NAME), highDbPath);
@@ -1267,10 +1180,8 @@ describe("POST /project/backup/restore", () => {
   });
 
   it("自定义名称备份可恢复（可解析命名格式含标签段）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-named-restore", "命名恢复"));
-    const app = await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-named-restore", "命名恢复"));
+    const { app, project } = await openProject(dir);
 
  // 带标签备份当前状态（kind 缺省 auto）
     const bkp = writeBackup(project, { name: "定稿前" });
@@ -1289,10 +1200,8 @@ describe("POST /project/backup/restore", () => {
   });
 
   it("旧命名份不可恢复（白名单只认可解析命名格式：旧秒级 → 400）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-legacy-restore", "旧命名恢复"));
-    const app = await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-legacy-restore", "旧命名恢复"));
+    const { app, project } = await openProject(dir);
 
  // 生成合法备份后改名为旧秒级格式文件名（模拟升级前遗留的历史备份，zip 内容合法）
     const bkp = writeBackup(project);
@@ -1316,10 +1225,8 @@ describe("POST /project/backup/restore", () => {
 
 describe("ensureParseableBackup（开项目升级兜底）", () => {
   it(".backups/ 只剩旧命名 → 生成一份新格式备份并返回 true（该份可被 parseBackupFileName 解析）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-ensure", "旧命名兜底"));
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-ensure", "旧命名兜底"));
+    const { project } = await openProject(dir);
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
     writeFileSync(join(backupsDir, "20260813-120000.zip"), "legacy"); // 旧秒级
@@ -1335,10 +1242,8 @@ describe("ensureParseableBackup（开项目升级兜底）", () => {
   });
 
   it("已有可解析份（哪怕再放一个旧命名文件）→ 返回 false 且不新增文件", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-ensure2", "已有可解析份"));
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-ensure2", "已有可解析份"));
+    const { project } = await openProject(dir);
     writeBackup(project); // 先有一份新格式
     writeFileSync(join(dir, BACKUPS_DIR_NAME, "20260813-120000.zip"), "legacy"); // 旧命名混入
     const before = backupFileNames(dir);
@@ -1348,19 +1253,15 @@ describe("ensureParseableBackup（开项目升级兜底）", () => {
   });
 
   it(".backups/ 为空或不存在 → 返回 false（无旧命名残留，不预生成备份）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-ensure3", "空目录"));
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-ensure3", "空目录"));
+    const { project } = await openProject(dir);
     expect(ensureParseableBackup(project)).toBe(false);
     expect(backupFileNames(dir)).toEqual([]);
   });
 
   it("兜底失败（打包抛错）→ 只记日志返回 false，不向上抛", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-ensure4", "兜底失败"));
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-ensure4", "兜底失败"));
+    const { project } = await openProject(dir);
     const brokenRoot = makeTmpDir(); // 三文件缺失的「项目目录」→ 打包必失败
     mkdirSync(join(brokenRoot, BACKUPS_DIR_NAME), { recursive: true });
     writeFileSync(join(brokenRoot, BACKUPS_DIR_NAME, "20260813-120000.zip"), "legacy");
@@ -1380,9 +1281,8 @@ describe("自动定时器（open 启 / close 停 / 切换重启）", () => {
   it("open 后按频率自动备份：有变更才备份、无变更跳过、close 停止", async () => {
     vi.useFakeTimers();
     try {
-      const dir = makeTmpDir();
-      initProjectDir(dir, { ...makeConfig("proj-timer", "定时"), backup_frequency_minutes: 5 });
-      const app = await openProject(dir);
+      const dir = makeProjectDir({ ...makeConfig("proj-timer", "定时"), backup_frequency_minutes: 5 });
+      const { app } = await openProject(dir);
 
  // 首个 tick：.backups/ 为空 → 备份
       vi.advanceTimersByTime(5 * 60_000);
@@ -1412,8 +1312,7 @@ describe("自动定时器（open 启 / close 停 / 切换重启）", () => {
   it("频率关闭的项目：open 后定时器不排程（advance 后无备份）", async () => {
     vi.useFakeTimers();
     try {
-      const dir = makeTmpDir();
-      initProjectDir(dir, { ...makeConfig("proj-off-timer", "关闭"), backup_frequency_minutes: null });
+      const dir = makeProjectDir({ ...makeConfig("proj-off-timer", "关闭"), backup_frequency_minutes: null });
       await openProject(dir);
       vi.advanceTimersByTime(120 * 60_000);
       expect(backupFileNames(dir)).toHaveLength(0);
@@ -1429,7 +1328,7 @@ describe("自动定时器（open 启 / close 停 / 切换重启）", () => {
       initProjectDir(dirA, { ...makeConfig("proj-sw-a", "切换A"), backup_frequency_minutes: 5 });
       const dirB = makeTmpDir();
       initProjectDir(dirB, { ...makeConfig("proj-sw-b", "切换B"), backup_frequency_minutes: 30 });
-      const app = await openProject(dirA);
+      const { app } = await openProject(dirA);
  // A 的 tick（5 分钟）→ 备份 A
       vi.advanceTimersByTime(5 * 60_000);
       expect(backupFileNames(dirA)).toHaveLength(1);
@@ -1458,10 +1357,8 @@ describe("自动定时器（open 启 / close 停 / 切换重启）", () => {
 
 describe("sessions/ 纯本地目录", () => {
   it("createBackupZip 无规则 → 恰好三文件：有/无 sessions/ 都不产生 sessions 条目", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-sess1", "会话备份"));
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-sess1", "会话备份"));
+    const { project } = await openProject(dir);
     appendLegacySessionMessage(dir, "sess_a", { id: "m1", role: "user", content: "问题一", created_at: T0 });
     appendLegacySessionMessage(dir, "sess_b", { id: "m2", role: "user", content: "问题二", created_at: T0 });
 
@@ -1476,9 +1373,8 @@ describe("sessions/ 纯本地目录", () => {
   });
 
   it("GET /project/export 与原样管道一致：无规则时导出 zip 条目同样只有三文件", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-sess-export", "导出"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-sess-export", "导出"));
+    const { app } = await openProject(dir);
     appendLegacySessionMessage(dir, "sess_export", { id: "m1", role: "user", content: "不该出现", created_at: T0 });
 
     const res = await app.request("/api/v1/project/export", { headers: HOST_HEADERS });
@@ -1488,8 +1384,7 @@ describe("sessions/ 纯本地目录", () => {
   });
 
   it("存量旧包（含 sessions/**）：校验通过、搬入时条目被忽略、本机会话字节不变", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-sess4", "旧包"));
+    const dir = makeProjectDir(makeConfig("proj-sess4", "旧包"));
     const legacyEntries = {
       [PROJECT_FILE_NAME]: readFileSync(join(dir, PROJECT_FILE_NAME)),
       [OUTLINE_FILE_NAME]: readFileSync(join(dir, OUTLINE_FILE_NAME)),
@@ -1518,9 +1413,8 @@ describe("sessions/ 纯本地目录", () => {
   });
 
   it("restore 端点：存量旧包恢复后本机 sessions/ 字节不变（本机独有会话不被删）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-sess-legacy", "旧包恢复"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-sess-legacy", "旧包恢复"));
+    const { app } = await openProject(dir);
     appendLegacySessionMessage(dir, "sess_same", { id: "m1", role: "user", content: "本机版本", created_at: T0 });
     appendLegacySessionMessage(dir, "sess_local", { id: "m2", role: "user", content: "本机独有", created_at: T0 });
     const beforeSame = readFileSync(join(legacySessionsDir(dir), "sess_same.jsonl"));
@@ -1568,8 +1462,7 @@ describe("sessions/ 纯本地目录", () => {
   });
 
   it("validateBackupPackage：sessions/../ 穿越条目 → 400 未知条目拒绝", () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-sess5", "坏包"));
+    const dir = makeProjectDir(makeConfig("proj-sess5", "坏包"));
     const zip = zipSync({
       project: readFileSync(join(dir, PROJECT_FILE_NAME)),
       outline: readFileSync(join(dir, OUTLINE_FILE_NAME)),
@@ -1584,10 +1477,8 @@ describe("sessions/ 纯本地目录", () => {
 
 describe("项目规则随包搬运（AGENTS.md）", () => {
   it("createBackupZip：规则存在 → 4 条目（含规则内容）；不存在 → 3 条目", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rule-pack", "规则打包"));
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-rule-pack", "规则打包"));
+    const { project } = await openProject(dir);
 
     expect(Object.keys(unzipSync(createBackupZip(project))).sort()).toEqual([DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, PROJECT_FILE_NAME].sort());
 
@@ -1598,10 +1489,9 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
   });
 
   it("restore 旧包（包内无 AGENTS.md）→ 删除本机规则文件（严格镜像）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rule-old", "旧包无规则"));
+    const dir = makeProjectDir(makeConfig("proj-rule-old", "旧包无规则"));
     writeAgentsFile(dir, "本机独有规则");
-    const app = await openProject(dir);
+    const { app } = await openProject(dir);
     const fileName = fakeBackupName(11);
     mkdirSync(join(dir, BACKUPS_DIR_NAME), { recursive: true });
     writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir)); // 三文件（不含规则）
@@ -1624,7 +1514,7 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
     const dst = makeTmpDir();
     initProjectDir(dst, makeConfig("proj-rule-new", "目标书"));
     writeAgentsFile(dst, "本机旧规则");
-    const app = await openProject(dst);
+    const { app } = await openProject(dst);
     const fileName = fakeBackupName(12);
     mkdirSync(join(dst, BACKUPS_DIR_NAME), { recursive: true });
     writeFileSync(
@@ -1648,9 +1538,8 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
   });
 
   it("包内无规则且本机也无规则（ENOENT 容忍）→ 恢复不报错", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-rule-none", "双方无规则"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-rule-none", "双方无规则"));
+    const { app } = await openProject(dir);
     const fileName = fakeBackupName(13);
     mkdirSync(join(dir, BACKUPS_DIR_NAME), { recursive: true });
     writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir));
@@ -1672,10 +1561,8 @@ describe("书级提示词随包搬运（prompts.json）", () => {
   const PROMPTS = "prompts.json";
 
   it("createBackupZip：存在 → 条目含提示词内容；不存在 → 不含该条目", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-prompts-pack", "提示词打包"));
-    await openProject(dir);
-    const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
+    const dir = makeProjectDir(makeConfig("proj-prompts-pack", "提示词打包"));
+    const { project } = await openProject(dir);
 
     expect(Object.keys(unzipSync(createBackupZip(project)))).not.toContain(PROMPTS);
 
@@ -1694,8 +1581,7 @@ describe("书级提示词随包搬运（prompts.json）", () => {
   });
 
   it("validateBackupPackage：带 prompts.json 的包有效（不报未知条目）", () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-prompts-valid", "带提示词包"));
+    const dir = makeProjectDir(makeConfig("proj-prompts-valid", "带提示词包"));
     const zip = zipSync({
       [PROJECT_FILE_NAME]: readFileSync(join(dir, PROJECT_FILE_NAME)),
       [OUTLINE_FILE_NAME]: readFileSync(join(dir, OUTLINE_FILE_NAME)),
@@ -1712,7 +1598,7 @@ describe("书级提示词随包搬运（prompts.json）", () => {
     const dst = makeTmpDir();
     initProjectDir(dst, makeConfig("proj-prompts-mirror", "目标"));
     writeFileSync(join(dst, PROMPTS), JSON.stringify({ version: 1, enabled: true, prompts: { novel: "本机旧" } }));
-    const app = await openProject(dst);
+    const { app } = await openProject(dst);
 
     const withPrompts = fakeBackupName(21);
     mkdirSync(join(dst, BACKUPS_DIR_NAME), { recursive: true });
@@ -1745,9 +1631,8 @@ describe("书级提示词随包搬运（prompts.json）", () => {
   });
 
   it("有在途对话 → 409 CHAT_BUSY（覆盖会消费运行时，不许静默掐断一轮回复）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-prompts-busy", "在途恢复"));
-    const app = await openProject(dir);
+    const dir = makeProjectDir(makeConfig("proj-prompts-busy", "在途恢复"));
+    const { app } = await openProject(dir);
     const fileName = fakeBackupName(23);
     mkdirSync(join(dir, BACKUPS_DIR_NAME), { recursive: true });
     writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir));

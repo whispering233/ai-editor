@@ -2,27 +2,25 @@
 // health 探活 / SPA fallback（fixture clientDist）/ 静态文件 / 未知 API 404 /
 // clientDist 缺失优雅降级 / 端口策略（分段起点默认、窗口内 +1、严格单端口报错）/ close 释放
 import { createServer, type Server } from "node:http";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import { PORT_RANGES } from "@whispering233/ai-editor-shared";
 import { parsePortEnv, resolveClientDist, resolveProjectRoot, startServer } from "./index.js";
-import { closeProject, getCurrentProject, setCurrentProject } from "./project-context.js";
 import { setProjectRoot } from "./workspace.js";
+import { projectCycle, T0, tempDirs } from "./test-support/index.js";
 
-/** 测试用时间戳（seedBook 构造 project.json） */
-const T0 = "2026-08-01T10:00:00Z";
-
-const tmpDirs: string[] = [];
-const occupiedServers: Server[] = [];
+const dirs = tempDirs();
+projectCycle();
 
 function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-srv-"));
-  tmpDirs.push(dir);
-  return dir;
+  return dirs.make("ai-editor-srv-");
 }
+
+/** 用例占用的真实端口（EADDRINUSE 触发用；逐条关闭，端口不留给下一个用例） */
+const occupiedServers: Server[] = [];
 
 /** 构造 client/dist fixture：index.html + assets/app.js */
 function makeClientDist(root: string): string {
@@ -47,9 +45,6 @@ function occupyPort(port = 0): Promise<number> {
 afterEach(async () => {
   for (const s of occupiedServers.splice(0)) {
     await new Promise((r) => s.close(r));
-  }
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
 
@@ -277,12 +272,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
   }
 
   afterEach(() => {
-    const cur = getCurrentProject();
-    if (cur !== null) {
-      closeProject(cur);
-      setCurrentProject(null);
-    }
-    setProjectRoot(null);
+    setProjectRoot(null); // 当前项目的关闭由 `projectCycle` 负责
   });
 
   it("lastProject 指向的书存在 → 启动即打开（config 端点直接可用）", async () => {
