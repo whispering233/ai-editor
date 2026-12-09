@@ -16,11 +16,10 @@
 //   正文 / 稿件零命中、空片段说明与空写作要求不给该行、待出题新篇给待出题说明）、
 //   样本 / 篇不存在或工作区未关联作家 → 静默省略、提交工具（三个）的 details 随帧下发 + 落库一致、帧集零新增
 // - 会话用量：turn_end / agent_end 的 usage、assistant message_end 的 speed、历史响应 usage 同源同值
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Hono } from "hono";
+import type { Hono } from "hono";
 import {
   fauxAssistantMessage,
   fauxProvider,
@@ -77,56 +76,44 @@ import {
   type OutlineFileTree,
 } from "@whispering233/ai-editor-shared";
 import type { RuntimeFactory } from "../chat-runtime.js";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  initProject,
-  setCurrentProject,
-  type ProjectContext,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { closeProject, getCurrentProject, setCurrentProject, type ProjectContext } from "../project-context.js";
 import { createChatRoutes } from "./chat.js";
 import { projectRoutes } from "./project.js";
 import { buildFocusText, FOCUS_CHAPTER_EXCERPT_CHARS } from "../chat-context.js";
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";
 import { readBookPromptOverrides } from "../prompts-config.js";
+import {
+  createTestApp,
+  createTestBook,
+  HOST_HEADERS,
+  projectCycle,
+  sandboxHome,
+  tempDirs,
+} from "../test-support/index.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
+const cycle = projectCycle();
+sandboxHome();
 
-let tmpRoot: string;
-const tmpDirs: string[] = [];
 /**
- * 本用例开过的项目（含**已被 setCurrentProject(null) 摘下来**的那些）。
+ * 本用例开过的项目（含**已被 `setCurrentProject(null)` 摘下来**的那些）。
  *
  * 只按 `getCurrentProject()` 清理是不够的：摘单例不等于关库——Windows 上那意味着临时目录
  * 仍被 SQLite 句柄占着，`rmSync` 报 EPERM（POSIX 允许 unlink 打开的文件，所以 CI 看不出）。
  */
 const openedProjects: ProjectContext[] = [];
 
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "chat-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-/** 组装带中间件的测试 app */
+/** 组装带中间件的测试 app（errorHandler + 来源校验由 `createTestApp` 装配） */
 function buildApp(routes: Hono): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/chat", routes);
-  return app;
+  return createTestApp({ path: "/api/v1/chat", routes });
 }
 
-/** 打开新项目并设为当前项目（每次 initProject 生成独立 project_id，天然隔离） */
+/** 打开新项目并设为当前项目（每次建书生成独立 project_id，天然隔离） */
 function openProject(): ProjectContext {
   const prev = getCurrentProject();
   if (prev) closeProject(prev);
-  const project = initProject(makeTmpDir());
+  const project = cycle.open(createTestBook());
   openedProjects.push(project);
-  setCurrentProject(project);
   return project;
 }
 
@@ -372,22 +359,12 @@ function seedProposal(project: ProjectContext, proposalId = "prop_seed"): Propos
   };
 }
 
-// ============ 环境隔离 ============
+// ============ 本文件专属的环境隔离（HOME 沙箱 / 项目周期已由 test-support 接管） ============
 
-let originalHome: string | undefined;
-let originalUserProfile: string | undefined;
 let originalDeepseekKey: string | undefined;
 let originalOpencodeKey: string | undefined;
 
 beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-chat-"));
-  setCurrentProject(null);
-  defaultProposalStore.clear();
-  originalHome = process.env.HOME;
-  originalUserProfile = process.env.USERPROFILE;
-  process.env.HOME = tmpRoot; // pi agent dir 隔离（getAgentDir → $HOME/.pi/agent）
-  process.env.USERPROFILE = tmpRoot; // Windows：os.homedir() 只读 USERPROFILE（HOME 改了没用）
-  expect(homedir()).toBe(tmpRoot); // 沙箱守卫：失效就这里红，而不是静默读写真实家目录
   // 凭据隔离：本机可能已设 provider env key——“未配置凭据”用例需要确定性的“无凭据”状态
   originalDeepseekKey = process.env.DEEPSEEK_API_KEY;
   originalOpencodeKey = process.env.OPENCODE_API_KEY;
@@ -397,27 +374,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // 先关「开过的」（含被摘下来的），再兜底当前项目——漏一个就是临时目录删不掉
+  // 先关「开过的」（含被摘下来的）——漏一个就是临时目录删不掉（当前项目的兜底在 projectCycle）
   for (const project of openedProjects.splice(0)) closeProject(project);
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  defaultProposalStore.clear();
   vi.restoreAllMocks();
   initDebugConfig(undefined);
-  if (originalHome !== undefined) process.env.HOME = originalHome;
-  else delete process.env.HOME;
-  if (originalUserProfile !== undefined) process.env.USERPROFILE = originalUserProfile;
-  else delete process.env.USERPROFILE;
   if (originalDeepseekKey !== undefined) process.env.DEEPSEEK_API_KEY = originalDeepseekKey;
   else delete process.env.DEEPSEEK_API_KEY;
   if (originalOpencodeKey !== undefined) process.env.OPENCODE_API_KEY = originalOpencodeKey;
   else delete process.env.OPENCODE_API_KEY;
-  resetModelRuntime(); // 单例随环境重建：避免上一个用例的凭据/目录快照漏进下一个（见 model-runtime.ts）
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 // ============ GET /api/v1/chat/sessions ============
@@ -1639,8 +1603,8 @@ const DOCUMENTED_SSE_EVENTS = new Set([
 function openPracticeProject(): ProjectContext {
   const prev = getCurrentProject();
   if (prev) closeProject(prev);
-  const project = initProject(makeTmpDir(), { kind: "practice", author_id: AUTHOR_IDS[0] });
-  setCurrentProject(project);
+  const project = cycle.open(createTestBook({ kind: "practice", authorId: AUTHOR_IDS[0] }));
+  openedProjects.push(project);
   return project;
 }
 
@@ -2164,8 +2128,7 @@ describe("会话用量下发（usage / speed）", () => {
 
 /** 写调试配置到临时创作根并生效（类别子集） */
 function enableDebug(categories: string[] | null): void {
-  const root = mkdtempSync(join(tmpRoot, "debug-root-"));
-  tmpDirs.push(root);
+  const root = tempDirs().make("debug-root-");
   mkdirSync(join(root, ".ai-editor"), { recursive: true });
   writeFileSync(
     join(root, ".ai-editor", "config.json"),
@@ -2760,11 +2723,10 @@ describe("内核提示词覆盖", () => {
   it("同一会话：PUT 后下一轮请求的 system prompt = 覆盖文本（整份替换，不是追加）", async () => {
     openProject();
     const env = await createFauxEnv();
-    const app = new Hono();
-    app.onError(errorHandler());
-    app.use("*", originCheckMiddleware());
-    app.route("/api/v1/chat", createChatRoutes({ runtimeFactory: env.factory }));
-    app.route("/api/v1/project", projectRoutes);
+    const app = createTestApp([
+      { path: "/api/v1/chat", routes: createChatRoutes({ runtimeFactory: env.factory }) },
+      { path: "/api/v1/project", routes: projectRoutes },
+    ]);
 
     scripted(env, [() => fauxAssistantMessage("第一轮")]);
     const first = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "第一轮" })));

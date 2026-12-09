@@ -4,68 +4,24 @@
 // ③ Content-Disposition 双文件名；④ 非法 layout 400；⑤ 无可见章 400；⑥ 练习工作区 400
 // KIND_MISMATCH；⑦ 未打开项目 409 NO_PROJECT_OPEN。
 // 纯文本直接断言 body（不解压），排版规则本身在 shared 单测里走查。
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
-import type { OutlineFileTree, ProjectFileConfig } from "@whispering233/ai-editor-shared";
+import { describe, expect, it } from "vitest";
+import type { OutlineFileTree, WorkspaceKind } from "@whispering233/ai-editor-shared";
+import { readProjectFile, SCHEMA_VERSION, upsertDocument, writeProjectFile } from "@whispering233/ai-editor-db";
 import {
-  closeDatabase,
-  openDatabase,
-  SCHEMA_VERSION,
-  setUserVersion,
-  upsertDocument,
-  writeOutlineFile,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+  createTestApp,
+  createTestBook,
+  HOST_HEADERS,
+  projectCycle,
+  sandboxHome,
+} from "../test-support/index.js";
 import { projectRoutes } from "./project.js";
-import { setProjectRoot } from "../workspace.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" }; // 来源校验 host 白名单
-const T0 = "2026-08-01T10:00:00Z";
+const T0 = "2026-08-01T10:00:00Z"; // 固定时刻（project.json 的 created_at / updated_at 基准）
 
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "proj-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-/** 组装带中间件的测试 app */
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/project", projectRoutes);
-  return app;
-}
-
-function makeConfig(
-  id: string,
-  name: string,
-  kind?: ProjectFileConfig["kind"],
-): ProjectFileConfig {
-  return {
-    id,
-    name,
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
-    ...(kind === undefined ? {} : { kind }),
-  };
-}
+const cycle = projectCycle();
+sandboxHome();
+/** 只挂被导出的路由组（errorHandler + 来源校验由 `createTestApp` 装配） */
+const app = createTestApp({ path: "/api/v1/project", routes: projectRoutes });
 
 /**
  * 阅读序用例（书名「测试书」）：root 直挂章 ch-r（**树序在卷前** = 第1章）→ 卷「风起」
@@ -110,50 +66,32 @@ function makeTxtOutline(): OutlineFileTree {
 }
 
 /**
- * 构造版本匹配项目并 open：三文件 + 章正文行（**经 db 包 upsertDocument**，投影随行写入）。
- * `docs` = `[chapterId, contentText]`（content 块 JSON 走一份最小块数组——TXT 导出不读它）。
+ * 建一本书（`createTestBook` 写三文件 + 空库）并打开：书名写进 project.json（导出文件名取它）。
+ * `docs` = `[chapterId, contentText]`（正文行经 db 包 upsertDocument，投影随行写入——TXT 导出不读块 JSON）。
  */
-async function openProject(
-  dir: string,
+function openProject(
   outline: OutlineFileTree,
   docs: [string, string][] = [],
   name = "测试书",
-  kind?: ProjectFileConfig["kind"],
-): Promise<Hono> {
-  mkdirSync(dir, { recursive: true });
-  writeProjectFile(dir, makeConfig("proj-export-txt", name, kind));
-  writeOutlineFile(dir, outline);
-  const db = openDatabase(join(dir, "data.db"));
-  try {
-    setUserVersion(db, SCHEMA_VERSION);
-    for (const [chapterId, contentText] of docs) {
-      upsertDocument(db, {
-        ownerKind: "chapter",
-        ownerId: chapterId,
-        content: JSON.stringify([{ id: "blk-1", type: "paragraph", content: contentText }]),
-        contentText,
-        now: T0,
-      });
-    }
-  } finally {
-    closeDatabase(db);
+  kind?: WorkspaceKind,
+): void {
+  const book = createTestBook({ kind, outline });
+  writeProjectFile(book.root, { ...readProjectFile(book.root)!, name });
+  const project = cycle.open(book);
+  for (const [chapterId, contentText] of docs) {
+    upsertDocument(project.db, {
+      ownerKind: "chapter",
+      ownerId: chapterId,
+      content: JSON.stringify([{ id: "blk-1", type: "paragraph", content: contentText }]),
+      contentText,
+      now: T0,
+    });
   }
-  const app = buildApp();
-  const res = await app.request("/api/v1/project/open", {
-    method: "POST",
-    headers: HOST_HEADERS,
-    body: JSON.stringify({ path: dir }),
-  });
-  expect(res.status).toBe(200);
-  return app;
 }
 
 /** 打开带正文的整本 TXT 用例项目 */
-async function openTxtProject(): Promise<Hono> {
-  const dir = makeTmpDir();
-  setProjectRoot(makeTmpDir());
-  return openProject(
-    dir,
+function openTxtProject(): void {
+  openProject(
     makeTxtOutline(),
     [
       ["ch-r", "直挂正文"],
@@ -165,28 +103,9 @@ async function openTxtProject(): Promise<Hono> {
   );
 }
 
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-export-novel-txt-"));
-  setCurrentProject(null);
-  setProjectRoot(null);
-});
-
-afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  setProjectRoot(null);
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
-
 describe("GET /project/export-novel-txt（整本纯文本）", () => {
   it("默认 preserve：text/plain; charset=utf-8、CRLF、无 BOM、末尾一个换行；阅读序 + 跳过无章卷 + 空章留标题", async () => {
-    const app = await openTxtProject();
+    openTxtProject();
     const res = await app.request("/api/v1/project/export-novel-txt", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
@@ -226,7 +145,7 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
   });
 
   it("layout=webnovel：段首两个全角空格、连续段落不空行；文件名加 -网文；标题不缩进", async () => {
-    const app = await openTxtProject();
+    openTxtProject();
     const res = await app.request("/api/v1/project/export-novel-txt?layout=webnovel", {
       headers: HOST_HEADERS,
     });
@@ -255,8 +174,7 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
   });
 
   it("卷 / 章标题用原始名（`:` / `/` 不 sanitize）", async () => {
-    const app = await openProject(
-      makeTmpDir(),
+    openProject(
       {
         id: "root",
         type: "root",
@@ -274,7 +192,6 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
       [["ch-1", "正文"]],
       "原始名",
     );
-    setProjectRoot(makeTmpDir());
     const res = await app.request("/api/v1/project/export-novel-txt", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     const text = await res.text();
@@ -283,7 +200,7 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
   });
 
   it("非法 layout → 400 VALIDATION_ERROR", async () => {
-    const app = await openTxtProject();
+    openTxtProject();
     const res = await app.request("/api/v1/project/export-novel-txt?layout=gbk", {
       headers: HOST_HEADERS,
     });
@@ -292,8 +209,7 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
   });
 
   it("无可见章（全部软删）→ 400 VALIDATION_ERROR，不产空文件", async () => {
-    setProjectRoot(makeTmpDir());
-    const app = await openProject(makeTmpDir(), {
+    openProject({
       id: "root",
       type: "root",
       schema_version: SCHEMA_VERSION,
@@ -318,8 +234,7 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
   });
 
   it("练习工作区 → 400 KIND_MISMATCH（客户端据此在书架弹窗隐藏该选项）", async () => {
-    setProjectRoot(makeTmpDir());
-    const app = await openProject(makeTmpDir(), makeTxtOutline(), [], "仿写练习", "practice");
+    openProject(makeTxtOutline(), [], "仿写练习", "practice");
     const res = await app.request("/api/v1/project/export-novel-txt", { headers: HOST_HEADERS });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
@@ -329,7 +244,7 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
   });
 
   it("未打开项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await buildApp().request("/api/v1/project/export-novel-txt", {
+    const res = await app.request("/api/v1/project/export-novel-txt", {
       headers: HOST_HEADERS,
     });
     expect(res.status).toBe(409);

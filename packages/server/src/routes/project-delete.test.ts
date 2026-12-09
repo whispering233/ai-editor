@@ -5,45 +5,33 @@
 // 契约：docs/api/10-api-project.md §POST /project/delete、docs/design/40-cloud-sync.md §4 / §8.5。
 // 云端用**内存版最小 WebDAV**（stub 全局 fetch）：既能断言请求序列与「推送发生在本地删除之前」，
 // 又能注入失败（PUT / DELETE 403）。协议本身由 webdav.test.ts / webdav.integration.test.ts 覆盖。
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Hono } from "hono";
 import { readProjectFile } from "@whispering233/ai-editor-db";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject } from "../project-context.js";
 import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "../cloud/state.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
+import { createTestApp, HOST_HEADERS, projectCycle, tempDirs } from "../test-support/index.js";
 import { setProjectRoot } from "../workspace.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const DAV_BASE = "https://dav.example.com/dav";
 /** 客户端实际读写的前缀 = 云盘根 + 工作根 `ai-editor`（createWebdavClient 唯一拼接点） */
 const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
 
+projectCycle();
+
+/** 项目路由 app（harness 装配：路由组 + errorHandler + 来源校验；用例共用同一个实例） */
+const app = createTestApp({ path: "/api/v1/project", routes: projectRoutes });
+
+/** 三处内联断言里的 `buildApp()` 调用原样保留：这里只返回 harness 装配好的 app（不再手搭中间件） */
+const buildApp = () => app;
+
 let root: string;
 
-function makeTmpRoot(): string {
-  return mkdtempSync(join(tmpdir(), "ai-editor-project-delete-"));
-}
-
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/project", projectRoutes);
-  return app;
-}
-
 function request(url: string, body?: unknown): Promise<Response> {
-  return buildApp().request(url, {
+  return app.request(url, {
     method: "POST",
     headers: HOST_HEADERS,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -77,7 +65,7 @@ async function createPractice(name: string): Promise<string> {
 
 /** 书架列表（GET /project/list）里的工作区路径 */
 async function listedPaths(): Promise<string[]> {
-  const res = await buildApp().request("/api/v1/project/list", { headers: HOST_HEADERS });
+  const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
   expect(res.status).toBe(200);
   return (await responseData<{ books: Array<{ path: string }> }>(res)).books.map((b) => b.path);
 }
@@ -212,22 +200,15 @@ function stubDav(localBookDir: string): FakeDav {
 }
 
 beforeEach(() => {
-  root = makeTmpRoot();
-  setCurrentProject(null);
+  root = tempDirs().make("ai-editor-project-delete-");
   setProjectRoot(root);
   initCloudState(root);
 });
 
 afterEach(() => {
-  const current = getCurrentProject();
-  if (current !== null) {
-    closeProject(current);
-    setCurrentProject(null);
-  }
   setProjectRoot(null);
   initCloudState(null);
   vi.unstubAllGlobals();
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 

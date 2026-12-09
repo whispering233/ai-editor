@@ -3,64 +3,25 @@
 // ② 直挂 root 章在卷前 → 解压条目名的树序阅读序；③ 全部章软删 → 400 VALIDATION_ERROR（不产空包）；
 // ④ 未打开项目 → 409 NO_PROJECT_OPEN。
 // 断言的是**真实解压后的条目与文本**（不 mock zip 管道），编号/命名走 shared 纯函数实现。
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
 import { unzipSync } from "fflate";
-import type { OutlineFileTree, ProjectFileConfig } from "@whispering233/ai-editor-shared";
+import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { readProjectFile, SCHEMA_VERSION, upsertDocument, writeProjectFile } from "@whispering233/ai-editor-db";
 import {
-  closeDatabase,
-  openDatabase,
-  SCHEMA_VERSION,
-  setUserVersion,
-  upsertDocument,
-  writeOutlineFile,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+  createTestApp,
+  createTestBook,
+  HOST_HEADERS,
+  projectCycle,
+  sandboxHome,
+} from "../test-support/index.js";
 import { projectRoutes } from "./project.js";
-import { setProjectRoot } from "../workspace.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" }; // 来源校验 host 白名单
-const T0 = "2026-08-01T10:00:00Z";
+const T0 = "2026-08-01T10:00:00Z"; // 固定时刻（project.json 的 created_at / updated_at 基准）
 
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "proj-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-/** 组装带中间件的测试 app */
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/project", projectRoutes);
-  return app;
-}
-
-function makeConfig(id: string, name: string): ProjectFileConfig {
-  return {
-    id,
-    name,
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
-  };
-}
+const cycle = projectCycle();
+sandboxHome();
+/** 只挂被导出的路由组（errorHandler + 来源校验由 `createTestApp` 装配） */
+const app = createTestApp({ path: "/api/v1/project", routes: projectRoutes });
 
 /** 卷「风起」= 章 ch-1（有正文）/ ch-2（软删）/ ch-3（空章）；卷「云涌」= 无可见章；root 直挂 ch-4 */
 function makeExportOutline(): OutlineFileTree {
@@ -128,41 +89,22 @@ function makeAllDeletedOutline(): OutlineFileTree {
 }
 
 /**
- * 构造版本匹配项目并 open：三文件 + 章正文行（**经 db 包 upsertDocument**，投影随行写入）。
- * `docs` = `[chapterId, contentText]`（content 块 JSON 走一份最小块数组——导出不读它）。
+ * 建一本书（`createTestBook` 写三文件 + 空库）并打开：书名写进 project.json（导出文件名取它）。
+ * `docs` = `[chapterId, contentText]`（正文行经 db 包 upsertDocument，投影随行写入——导出不读块 JSON）。
  */
-async function openProject(
-  dir: string,
-  outline: OutlineFileTree,
-  docs: [string, string][] = [],
-  name = "测试书",
-): Promise<Hono> {
-  mkdirSync(dir, { recursive: true });
-  writeProjectFile(dir, makeConfig("proj-novel", name));
-  writeOutlineFile(dir, outline);
-  const db = openDatabase(join(dir, "data.db"));
-  try {
-    setUserVersion(db, SCHEMA_VERSION);
-    for (const [chapterId, contentText] of docs) {
-      upsertDocument(db, {
-        ownerKind: "chapter",
-        ownerId: chapterId,
-        content: JSON.stringify([{ id: "blk-1", type: "paragraph", content: contentText }]),
-        contentText,
-        now: T0,
-      });
-    }
-  } finally {
-    closeDatabase(db);
+function openProject(outline: OutlineFileTree, docs: [string, string][] = [], name = "测试书"): void {
+  const book = createTestBook({ outline });
+  writeProjectFile(book.root, { ...readProjectFile(book.root)!, name });
+  const project = cycle.open(book);
+  for (const [chapterId, contentText] of docs) {
+    upsertDocument(project.db, {
+      ownerKind: "chapter",
+      ownerId: chapterId,
+      content: JSON.stringify([{ id: "blk-1", type: "paragraph", content: contentText }]),
+      contentText,
+      now: T0,
+    });
   }
-  const app = buildApp();
-  const res = await app.request("/api/v1/project/open", {
-    method: "POST",
-    headers: HOST_HEADERS,
-    body: JSON.stringify({ path: dir }),
-  });
-  expect(res.status).toBe(200);
-  return app;
 }
 
 /** 解压条目名 → UTF-8 文本（zip 条目内容以字节返回，断言文本用） */
@@ -170,31 +112,9 @@ function textOf(unzipped: Record<string, Uint8Array>, key: string): string {
   return new TextDecoder().decode(unzipped[key]);
 }
 
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-export-novel-"));
-  setCurrentProject(null);
-  setProjectRoot(null);
-});
-
-afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  setProjectRoot(null);
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
-
 describe("GET /project/export-novel（小说文档 zip）", () => {
   it("卷/章齐备：条目名 = 卷目录树 + 章号跨卷连续；正文取 content_text 投影、空章只有标题行", async () => {
-    const dir = makeTmpDir();
-    setProjectRoot(makeTmpDir());
-    const app = await openProject(
-      dir,
+    openProject(
       makeExportOutline(),
       [
         ["ch-1", "初见正文"],
@@ -233,10 +153,7 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
   });
 
   it("直挂 root 章在卷前：条目顺序按树位置交错（章号与条目顺序一致）", async () => {
-    const dir = makeTmpDir();
-    setProjectRoot(makeTmpDir());
-    const app = await openProject(
-      dir,
+    openProject(
       makeRootFirstOutline(),
       [
         ["ch-0", "开篇正文"],
@@ -261,9 +178,7 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
   });
 
   it("全部章软删（无可见章）→ 400 VALIDATION_ERROR，不产空包", async () => {
-    const dir = makeTmpDir();
-    setProjectRoot(makeTmpDir());
-    const app = await openProject(dir, makeAllDeletedOutline(), [["ch-1", "软删正文"]]);
+    openProject(makeAllDeletedOutline(), [["ch-1", "软删正文"]]);
 
     const res = await app.request("/api/v1/project/export-novel", { headers: HOST_HEADERS });
     expect(res.status).toBe(400);
@@ -275,15 +190,13 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
   });
 
   it("未打开项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await buildApp().request("/api/v1/project/export-novel", { headers: HOST_HEADERS });
+    const res = await app.request("/api/v1/project/export-novel", { headers: HOST_HEADERS });
     expect(res.status).toBe(409);
     expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
   });
 
   it("章区间：只导出区间内章（编号仍是全书章号）；区间内无章的卷不出现", async () => {
-    const dir = makeTmpDir();
-    setProjectRoot(makeTmpDir());
-    const app = await openProject(dir, makeExportOutline(), [
+    openProject(makeExportOutline(), [
       ["ch-1", "初见正文"],
       ["ch-3", "第三章正文"],
     ]);
@@ -303,9 +216,7 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
   });
 
   it("章区间非法：id 不可见 / 倒序 / 空区间 → 400 VALIDATION_ERROR（文案区分）", async () => {
-    const dir = makeTmpDir();
-    setProjectRoot(makeTmpDir());
-    const app = await openProject(dir, makeExportOutline(), [["ch-1", "正文"]]);
+    openProject(makeExportOutline(), [["ch-1", "正文"]]);
 
     const cases: { query: string; expectText: RegExp }[] = [
       { query: "from_chapter_id=ch-2", expectText: /不存在或不可见/ }, // 软删章

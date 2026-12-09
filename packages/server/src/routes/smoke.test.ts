@@ -14,11 +14,10 @@
 // 断言风格：单条长 it 按 9 步顺序执行（步骤间强依赖 id 流转，连贯性优先，可读性靠
 // 编号注释保证）；响应包裹{success:true,data}/{success:false,error:{code,message}}；
 // 请求体 snake_case、响应 camelCase；软删/还原级联计数只断言 >= 1（非本卡目标，不死抠数字）。
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import type { Hono } from "hono";
 import {
   fauxAssistantMessage,
   fauxProvider,
@@ -27,18 +26,12 @@ import {
   InMemoryCredentialStore,
 } from "@earendil-works/pi-ai";
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { createProjectRuntime, defaultProposalStore, openProjectSessionManager } from "@whispering233/ai-editor-agent";
+import { createProjectRuntime, openProjectSessionManager } from "@whispering233/ai-editor-agent";
 import type { RuntimeFactory } from "../chat-runtime.js";
-import { errorHandler, ok } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { ok } from "../middleware/error.js";
 import { initDebugConfig } from "../debug.js";
+import { createTestApp, HOST_HEADERS, projectCycle, sandboxHome, tempDirs } from "../test-support/index.js";
 import { projectRoutes } from "./project.js";
-import { setProjectRoot } from "../workspace.js";
 import { createChatRoutes } from "./chat.js";
 import { deltaRoutes } from "./delta.js";
 import { entityRoutes } from "./entity.js";
@@ -48,16 +41,8 @@ import { relationRoutes } from "./relation.js";
 import { settingsRoutes } from "./settings.js";
 import { trashRoutes } from "./trash.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "smoke-"));
-  tmpDirs.push(dir);
-  return dir;
-}
+sandboxHome();
+projectCycle();
 
 /**
  * 组装全链路测试 app（镜像 index.ts 装配：错误兜底 → 来源校验 → 全部业务路由）。
@@ -65,19 +50,18 @@ function makeTmpDir(): string {
  * chat 路由经 createChatRoutes(deps) 注入（S11.2：mock produce 不经真实 DeepSeek）。
  */
 function buildApp(chat: Hono): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
+  const app = createTestApp([
+    { path: "/api/v1/settings", routes: settingsRoutes },
+    { path: "/api/v1/entity", routes: entityRoutes },
+    { path: "/api/v1/project", routes: projectRoutes },
+    { path: "/api/v1/outline", routes: outlineRoutes },
+    { path: "/api/v1/trash", routes: trashRoutes },
+    { path: "/api/v1/relation", routes: relationRoutes },
+    { path: "/api/v1/delta", routes: deltaRoutes },
+    { path: "/api/v1/chat", routes: chat },
+    { path: "/api/v1/proposal", routes: proposalRoutes },
+  ]);
   app.get("/api/v1/health", (c) => c.json(ok({ status: "ok" })));
-  app.route("/api/v1/settings", settingsRoutes);
-  app.route("/api/v1/entity", entityRoutes);
-  app.route("/api/v1/project", projectRoutes);
-  app.route("/api/v1/outline", outlineRoutes);
-  app.route("/api/v1/trash", trashRoutes);
-  app.route("/api/v1/relation", relationRoutes);
-  app.route("/api/v1/delta", deltaRoutes);
-  app.route("/api/v1/chat", chat);
-  app.route("/api/v1/proposal", proposalRoutes);
   return app;
 }
 
@@ -184,53 +168,28 @@ async function readSseFrames(res: Response, timeoutMs = 5000): Promise<SseFrame[
   return frames;
 }
 
-// ============ 环境隔离（参照 chat.test.ts：项目单例 / 提案仓 / HOME / key / 调试配置） ============
+// ============ 本文件专属的环境隔离（HOME 沙箱 / 项目周期已由 test-support 接管） ============
 
-let originalHome: string | undefined;
-let originalUserProfile: string | undefined;
 let originalKey: string | undefined;
 
 beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-smoke-"));
-  setCurrentProject(null);
-  setProjectRoot(tmpRoot); // 创作根（书架模式语义；冒烟链路不用 list，仅为装配完整性）
-  defaultProposalStore.clear(); // 提案仓为模块级单例，测试间隔离（get_outline 不产提案，防御性清空）
-  originalHome = process.env.HOME;
-  originalUserProfile = process.env.USERPROFILE;
+  // 凭据隔离：本机可能已设 DEEPSEEK_API_KEY（mock produce 注入时不读 key，防御性清空）
   originalKey = process.env.DEEPSEEK_API_KEY;
-  process.env.HOME = tmpRoot; // 用户级配置隔离（key 来源；mock produce 注入时不读 key，防御性）
-  process.env.USERPROFILE = tmpRoot; // Windows：os.homedir() 只读 USERPROFILE（HOME 改了没用）
-  expect(homedir()).toBe(tmpRoot); // 沙箱守卫：失效就这里红，而不是静默读写真实家目录
   delete process.env.DEEPSEEK_API_KEY;
   initDebugConfig(undefined); // 调试默认全关（无配置文件）
 });
 
 afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  setProjectRoot(null);
-  defaultProposalStore.clear();
   initDebugConfig(undefined);
-  if (originalHome !== undefined) process.env.HOME = originalHome;
-  else delete process.env.HOME;
-  if (originalUserProfile !== undefined) process.env.USERPROFILE = originalUserProfile;
-  else delete process.env.USERPROFILE;
   if (originalKey !== undefined) process.env.DEEPSEEK_API_KEY = originalKey;
   else delete process.env.DEEPSEEK_API_KEY;
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 // ============ S11.2 端到端冒烟链路（8 步） ============
 
 describe("S11.2 端到端冒烟：建项目→大纲→实体→关系→Delta→回收站→伏笔→对话（真实 HTTP + tmp 项目 + 离线 faux LLM）", () => {
   it("完整链路 8 步走查全绿", async () => {
-    const projectDir = makeTmpDir();
+    const projectDir = tempDirs().make("smoke-");
 
  // 离线 LLM（决策：对话链路注入 faux 运行时工厂，不经真实 DeepSeek）：
  // 第 1 轮：文本 + get_outline 工具调用（真实工具在真实项目上执行）；第 2 轮：纯文本收尾。
