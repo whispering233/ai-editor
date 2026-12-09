@@ -100,11 +100,8 @@ function requestFlush(win: BrowserWindow): Promise<boolean> {
   });
 }
 
-/**
- * 关窗拦截（卡 C1）：退出必须经 flush 通道，不在 `before-quit` 里抢跑 `closeServer()`——
- * 落盘还要打 HTTP，服务端必须活到那时。流程 = preventDefault → 请渲染侧落盘 → 成功放行；
- * 失败 / 超时问一次（默认与 Esc 都是「留在这里」）。
- */
+/** 关窗拦截（卡 C1）：退出必须经 flush 通道，不在 `before-quit` 里抢跑 `closeServer()`—— 落盘还要打 HTTP，服务端必须活到那时。
+ * 流程 = preventDefault → 请渲染侧落盘 → 成功放行；失败 / 超时问一次（默认与 Esc 都是「留在这里」）。 */
 function guardCloseFlush(win: BrowserWindow): void {
   let flushing = false; // 等待期间（落盘 + 可能的一次确认框）的第二次 close 只拦、不再发请求
   let flushed = false; // 已放行：下面那次 `win.close()` 重入本监听时直接过
@@ -240,11 +237,8 @@ function trackWindowState(
   });
 }
 
-/**
- * 渲染层接触缩放的三个能力（`50-desktop.md` §4.1「通道」）：读状态 / 下意图（变更由 `applyZoom` 的
- * `pushZoomState` 发，不走 handler）。**只收意图不收数字**：档位、clamp、写盘都留在主进程。
- * ⚠ 必须在 `loadURL` 之前调用：`AppShell` 开机即订阅，晚注册会让渲染侧拿到 `No handler registered`。
- */
+/** 渲染层接触缩放的三个能力（`50-desktop.md` §4.1「通道」）：读状态 / 下意图（变更由 `applyZoom` 的 `pushZoomState` 发，不走 handler）。**只收意图不收数字**：档位、
+ * clamp、写盘都留在主进程。 ⚠ 必须在 `loadURL` 之前调用：`AppShell` 开机即订阅，晚注册会让渲染侧拿到 `No handler registered`。 */
 function registerZoomIpc(zoom: {
   state: () => ZoomState;
   intent: (intent: ZoomIntent) => void;
@@ -255,11 +249,8 @@ function registerZoomIpc(zoom: {
   });
 }
 
-/**
- * 「关于」的环境数据（`50-desktop.md` §4.2）。`root` / `logFile` 是 openWindow 的局部量，所以调用点在里面；
- * 注册时机与 zoom 三件一致（`openWindow` 内、`loadURL` 之前）——它是 invoke 型能力，渲染层只会在打开弹窗时读，
- * 放在这里是为了不出现「窗口已可见、handler 还没装」的窗口期。
- */
+/** 「关于」的环境数据（`50-desktop.md` §4.2）。`root` / `logFile` 是 openWindow 的局部量，所以调用点在里面；注册时机与 zoom 三件一致（`openWindow` 内、
+ * `loadURL` 之前）——它是 invoke 型能力，渲染层只会在打开弹窗时读，放在这里是为了不出现「窗口已可见、handler 还没装」的窗口期。 */
 function registerAboutIpc(deps: { root: string; logFile: string }): void {
   ipcMain.handle("desktop:get-about-info", () =>
     buildAboutInfo({
@@ -332,10 +323,8 @@ function installMenu(
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
-/**
- * 弹原生目录选择框（`createDirectory` 允许随手新建）；返回 null = 用户取消。
- * 消费方：渲染层「浏览…」（书架页）与「更改…」（设置页）——均经 preload 桥 → IPC。
- */
+/** 弹原生目录选择框（`createDirectory` 允许随手新建）；返回 null = 用户取消。
+ * 消费方：渲染层「浏览…」（书架页）与「更改…」（设置页）——均经 preload 桥 → IPC。 */
 async function pickDirectory(options: {
   title: string;
   message?: string;
@@ -350,10 +339,8 @@ async function pickDirectory(options: {
   return canceled || chosen === undefined ? null : chosen;
 }
 
-/**
- * 外链一律交系统浏览器（不在 Electron 里开新窗口）。参考资料页有 `target="_blank"` 外链，
- * 不拦就会弹出没有地址栏的怪窗口；非 http(s) 协议（file: / 自定义协议）直接丢弃。
- */
+/** 外链一律交系统浏览器（不在 Electron 里开新窗口）。参考资料页有 `target="_blank"` 外链，
+ * 不拦就会弹出没有地址栏的怪窗口；非 http(s) 协议（file: / 自定义协议）直接丢弃。 */
 function openExternal(url: string): void {
   if (url.startsWith("http://") || url.startsWith("https://")) {
     console.log(`[desktop] 外部链接交由系统浏览器: ${url}`);
@@ -520,10 +507,8 @@ async function openWindow(): Promise<void> {
     if (!win.isDestroyed()) win.webContents.send("desktop:zoom-changed", zoomState());
   };
 
-  /**
-   * 菜单「帮助 → 关于」的推送（`50-desktop.md` §4.2）。渲染层还没订阅时这一帧会静默丢掉——
-   * 那是可接受的（菜单在窗口建好后才装，用户点得到时 AppShell 已挂载）。
-   */
+  /** 菜单「帮助 → 关于」的推送（`50-desktop.md` §4.2）。渲染层还没订阅时这一帧会静默丢掉—— 那是可接受的（菜单在窗口建好后才装，
+   * 用户点得到时 AppShell 已挂载）。 */
   const openAbout = (): void => {
     if (!win.isDestroyed()) win.webContents.send("desktop:open-about");
   };

@@ -50,10 +50,7 @@ export function libraryMarkerPath(root: string): string {
   return join(root, ".ai-editor", "library.json");
 }
 
-/**
- * 首次启动的建议书库位置：`<文档目录>/AI Editor`。
- * 只是候选链的第一项——**不弹对话框**，但也不保证可用（见 `libraryRootCandidates`）。
- */
+/** 首次启动的建议书库位置：`<文档目录>/AI Editor`。只是候选链的第一项——**不弹对话框**，但也不保证可用（见 `libraryRootCandidates`）。 */
 export function suggestedLibraryDir(documentsDir: string): string {
   return join(documentsDir, "AI Editor");
 }
@@ -140,10 +137,7 @@ export interface LibraryMarker {
   createdAt: string;
 }
 
-/**
- * 写书库签名文件（幂等：已存在则不动它）——每次启动都调，让老书库（标记机制之前创建的）
- * 也拿到标记，从而能被卸载器正确处理。
- */
+/** 写书库签名文件（幂等：已存在则不动它）——每次启动都调，让老书库（标记机制之前创建的）也拿到标记，从而能被卸载器正确处理。 */
 export function writeLibraryMarker(root: string, at: Date = new Date()): void {
   const file = libraryMarkerPath(root);
   if (existsSync(file)) return;

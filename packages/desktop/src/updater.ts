@@ -16,11 +16,8 @@ import electronUpdater from "electron-updater";
 
 const { autoUpdater } = electronUpdater;
 
-/**
- * 更新只对 Windows **安装**态生效：其他平台不出包；`app.isPackaged === false`（dev 态 `electron .`）时
- * electron-updater 没有 `app-update.yml` 可读，「检查更新」必然失败——dev 态不说这种假话，
- * 整项随之从菜单消失（同 `main.ts` 的「`onCheckUpdates` 为 null = 没有更新能力」）。
- */
+/** 更新只对 Windows **安装**态生效：其他平台不出包；`app.isPackaged === false`（dev 态 `electron .`）时 electron-updater 没有 `app-update.yml` 可读，
+ * 「检查更新」必然失败——dev 态不说这种假话，整项随之从菜单消失（同 `main.ts` 的「`onCheckUpdates` 为 null = 没有更新能力」）。 */
 export function isUpdateSupported(): boolean {
   return process.platform === "win32" && app.isPackaged;
 }
@@ -32,19 +29,13 @@ export interface UpdateDeps {
   closeServer: () => Promise<void>;
   /** 失败对话框里给用户看日志路径 */
   logFile: string;
-  /**
-   * 外链出口（**必须由 main.ts 注入**，不在本模块直调 `shell.openExternal`）：协议白名单与日志只有
-   * `main.ts` 那一处实现，两个口子两套口径就会有一边能打开 `file:` 一类的东西。
-   */
+  /** 外链出口（**必须由 main.ts 注入**，不在本模块直调 `shell.openExternal`）：协议白名单与日志只有 `main.ts` 那一处实现，
+   * 两个口子两套口径就会有一边能打开 `file:` 一类的东西。 */
   openExternal: (url: string) => void;
 }
 
-/**
- * 手动检查进行中（v0.0.44 真机实测的修正）：
- * `checkForUpdates()` 只**发起**下载就返回，而下载完成事件（`update-downloaded`）稍后才触发——
- * 两条路径各弹一个框就会出现「先『正在后台下载』、紧接着『已下载』」的双弹窗
- * （差分 0 字节时几乎是瞬间叠在一起）。约定：**手动流程期间，对话框由手动流程独占**，事件不弹框。
- */
+/** 手动检查进行中（v0.0.44 真机实测的修正）： `checkForUpdates()` 只**发起**下载就返回，而下载完成事件（`update-downloaded`）稍后才触发—— 两条路径各弹一个框就会出现「先『正在后台下载』、
+ * 紧接着『已下载』」的双弹窗（差分 0 字节时几乎是瞬间叠在一起）。约定：**手动流程期间，对话框由手动流程独占**，事件不弹框。 */
 let manualCheckInFlight = false;
 
 /** 「下载是不是已经好了」的判定窗口：缓存命中/差分 0 字节时是毫秒级，超过它就说明真在下 */
@@ -115,10 +106,8 @@ async function promptInstall(deps: UpdateDeps, version: string): Promise<void> {
   autoUpdater.quitAndInstall(true, true);
 }
 
-/**
- * 菜单「帮助 → 检查更新…」入口：**必须有回应且只弹一个框**——已是最新 / 新版本已下载（带安装按钮）/ 失败（附日志路径）。
- * 用户主动点了却没反应 = 像坏了（`50-desktop.md` §5.2 手动路径反馈）。
- */
+/** 菜单「帮助 → 检查更新…」入口：**必须有回应且只弹一个框**——已是最新 / 新版本已下载（带安装按钮）/ 失败（附日志路径）。
+ * 用户主动点了却没反应 = 像坏了（`50-desktop.md` §5.2 手动路径反馈）。 */
 export async function checkForUpdatesManually(deps: UpdateDeps): Promise<void> {
   if (!isUpdateSupported()) return;
 

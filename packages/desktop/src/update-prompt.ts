@@ -11,10 +11,7 @@ export type UpdatePromptAction = "install" | "notes" | "later";
 /** 「稍后」恒在末位 ⇒ 默认按钮与 Esc 都指向它（顺序改了这里跟着 `UPDATE_PROMPT_BUTTONS` 走） */
 export const UPDATE_PROMPT_DEFAULT_INDEX = UPDATE_PROMPT_BUTTONS.length - 1;
 
-/**
- * 按钮索引 → 动作。越界 / 非整数一律按「稍后」处理：对话框被系统吞掉或返回意外值时，
- * 宁可什么都不做，也不能自动安装（安装会替换正在运行的程序文件）。
- */
+/** 按钮索引 → 动作。越界 / 非整数一律按「稍后」处理：对话框被系统吞掉或返回意外值时，宁可什么都不做，也不能自动安装（安装会替换正在运行的程序文件）。 */
 export function updatePromptAction(buttonIndex: number): UpdatePromptAction {
   switch (buttonIndex) {
     case 0:

@@ -28,10 +28,7 @@ export interface AboutInfoInput {
   logFile: string;
 }
 
-/**
- * 组装「关于」的环境块。缺失的版本字段给空串而不是 `"undefined"` —— 界面按空串隐藏该行
- * （宁可少一行，也不要让用户看到 `Electron undefined` 这种东西）。
- */
+/** 组装「关于」的环境块。缺失的版本字段给空串而不是 `"undefined"` —— 界面按空串隐藏该行（宁可少一行，也不要让用户看到 `Electron undefined` 这种东西）。 */
 export function buildAboutInfo(input: AboutInfoInput): AboutInfo {
   return {
     appVersion: input.appVersion,
