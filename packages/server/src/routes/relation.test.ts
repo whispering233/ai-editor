@@ -5,7 +5,7 @@ import type { Hono } from "hono";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { relationRoutes } from "./relation.js";
 import { trashRoutes } from "./trash.js";
 
@@ -63,11 +63,7 @@ async function createRel(
   app: Hono,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: { success: boolean; data?: RelCreateData; error?: { code: string; message: string } } }> {
-  const res = await app.request("/api/v1/relation", {
-    method: "POST",
-    headers: { ...HOST_HEADERS, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const res = await app.request("/api/v1/relation", apiRequest("POST", body));
   return { status: res.status, body: await res.json() };
 }
 
@@ -532,11 +528,7 @@ describe("PUT /relation/:id 更新元数据", () => {
     id: string,
     body: Record<string, unknown>,
   ): Promise<{ status: number; body: { success: boolean; data?: { updated: boolean }; error?: { code: string; message: string } } }> {
-    const res = await app.request(`/api/v1/relation/${id}`, {
-      method: "PUT",
-      headers: { ...HOST_HEADERS, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    const res = await app.request(`/api/v1/relation/${id}`, apiRequest("PUT", body));
     return { status: res.status, body: await res.json() };
   }
 
@@ -686,9 +678,7 @@ describe("occurs_at 1:n 挂载（G2）", () => {
     expect(dup.status).toBe(409);
     expect(dup.body.error!.code).toBe("EVENT_ALREADY_MOUNTED");
  // 关系表只保留第一条（无半挂载残留）
-    const list = await app.request(`/api/v1/relation?target_id=${ev}&relation_type=occurs_at&depth=1`, {
-      headers: HOST_HEADERS,
-    });
+    const list = await app.request(`/api/v1/relation?target_id=${ev}&relation_type=occurs_at&depth=1`, apiRequest("GET"));
     const rels = (await list.json()).data.relations as Array<{ sourceId: string }>;
     expect(rels).toHaveLength(1);
     expect(rels[0].sourceId).toBe(tp0);
@@ -713,9 +703,7 @@ describe("occurs_at 1:n 挂载（G2）", () => {
  // 软删事件 → occurs_at 级联软删——挂载不可见
     const project = getCurrentProject()!;
     softDeleteEntity(project.db, ev, nowIso());
-    const list = await app.request(`/api/v1/relation?target_id=${ev}&relation_type=occurs_at&depth=1`, {
-      headers: HOST_HEADERS,
-    });
+    const list = await app.request(`/api/v1/relation?target_id=${ev}&relation_type=occurs_at&depth=1`, apiRequest("GET"));
     expect((await list.json()).data.relations).toEqual([]);
  // 软删挂载不再参与 1:n 校验（否则会 409 EVENT_ALREADY_MOUNTED）——
  // 但事件本身已软删不可建新关系（软删端点拒绝）→ 400 VALIDATION_ERROR

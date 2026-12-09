@@ -12,20 +12,11 @@ import type { Hono } from "hono";
 import { createEntity, SCHEMA_VERSION, updateEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { deltaRoutes } from "./delta.js";
 
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/delta", routes: deltaRoutes });
-
-/** JSON 请求辅助（relation.test.ts createRel 同款简洁：path 由调用处 app.request 提供） */
-function jsonRequest(method: string, body?: unknown): RequestInit {
-  return {
-    method,
-    headers: { ...HOST_HEADERS, "content-type": "application/json" },
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  };
-}
 
 /** 标准大纲树：卷 vol-1 → 章 ch-1 → 场景 sc-1（compute 树路径测试用） */
 function standardOutline(): OutlineFileTree {
@@ -165,7 +156,7 @@ async function postDelta(
   app: Hono,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: { success: boolean; data?: Record<string, unknown>; error?: { code: string; message?: string; fields?: string[] } } }> {
-  const res = await app.request("/api/v1/delta", jsonRequest("POST", body));
+  const res = await app.request("/api/v1/delta", apiRequest("POST", body));
   return { status: res.status, body: (await res.json()) as { success: boolean; data?: Record<string, unknown>; error?: { code: string; message?: string; fields?: string[] } } };
 }
 
@@ -495,10 +486,7 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
       ],
       description: "章内变更二",
     });
-    const res = await app.request(
-      "/api/v1/delta/compute",
-      jsonRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }),
-    );
+    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }));
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       success: boolean;
@@ -546,10 +534,7 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
       description: "第二章变更",
     });
  // 查询点在 ch-2 下（sc-2）：章序前缀 = [ch-1, ch-2] → 两条都参与（跨章累积）
-    const atCh2 = await app.request(
-      "/api/v1/delta/compute",
-      jsonRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-2" }),
-    );
+    const atCh2 = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-2" }));
     expect(atCh2.status).toBe(200);
     const body = (await atCh2.json()) as {
       data: {
@@ -562,10 +547,7 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
     expect(body.data.appliedDeltas.map((d) => d.nodeId)).toEqual(["ch-1", "ch-2"]);
     expect(body.data.conflicts).toEqual([]);
  // 查询点在 ch-1 下（sc-1）：前缀 = [ch-1] → 第二章的 Delta 不参与（前缀截断）
-    const atCh1 = await app.request(
-      "/api/v1/delta/compute",
-      jsonRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }),
-    );
+    const atCh1 = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }));
     expect(atCh1.status).toBe(200);
     const body1 = (await atCh1.json()) as {
       data: { state: Record<string, unknown>; appliedDeltas: Array<{ nodeId: string }> };
@@ -587,10 +569,7 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
       changes: [{ field: "combat_power", op: "update", from: 100, to: 200 }],
       description: "过时变更",
     });
-    const res = await app.request(
-      "/api/v1/delta/compute",
-      jsonRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }),
-    );
+    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }));
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: {
@@ -612,10 +591,7 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
 
   it("at_node_id 不存在 → 404 OUTLINE_NODE_NOT_FOUND", async () => {
     const { app, charId } = await seed();
-    const res = await app.request(
-      "/api/v1/delta/compute",
-      jsonRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-999" }),
-    );
+    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-999" }));
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
   });
@@ -625,20 +601,14 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
  // 重写大纲树：sc-1 标 deleted（软删语义；assertOutlineNode 同 POST 前置校验）
     const project = getCurrentProject()!;
     writeOutlineFile(project.root, softDeletedSceneOutline());
-    const res = await app.request(
-      "/api/v1/delta/compute",
-      jsonRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }),
-    );
+    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }));
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
   });
 
   it("目标实体不存在 → 404 ENTITY_NOT_FOUND", async () => {
     const { app } = await seed();
-    const res = await app.request(
-      "/api/v1/delta/compute",
-      jsonRequest("POST", { target_type: "character", target_id: "char-999", at_node_id: "sc-1" }),
-    );
+    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: "char-999", at_node_id: "sc-1" }));
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
   });

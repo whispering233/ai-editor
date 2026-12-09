@@ -11,7 +11,7 @@ import {
 } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { annotationRoutes } from "./annotation.js";
 
 const T0 = "2026-12-01T10:00:00Z";
@@ -141,33 +141,21 @@ describe("PATCH /api/v1/annotation/:id", () => {
     const db = getCurrentProject()!.db;
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
 
-    const resolved = await app.request(`/api/v1/annotation/${row.id}`, {
-      method: "PATCH",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ status: "resolved" }),
-    });
+    const resolved = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status: "resolved" }));
     expect(resolved.status).toBe(200);
     const first = (await resolved.json()) as { data: { status: string; updatedAt: string } };
     expect(first.data.status).toBe("resolved");
     expect(first.data.updatedAt >= T0).toBe(true);
 
     // 同值幂等：仍 200，updated_at 推进
-    const again = await app.request(`/api/v1/annotation/${row.id}`, {
-      method: "PATCH",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ status: "resolved" }),
-    });
+    const again = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status: "resolved" }));
     expect(again.status).toBe(200);
     const second = (await again.json()) as { data: { updatedAt: string } };
     expect(second.data.updatedAt >= first.data.updatedAt).toBe(true);
 
     // 已解决 → 丢弃 → 重开（三态可互切）
     for (const status of ["dismissed", "open"]) {
-      const res = await app.request(`/api/v1/annotation/${row.id}`, {
-        method: "PATCH",
-        headers: { ...HOST_HEADERS, "content-type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
+      const res = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status }));
       expect(res.status).toBe(200);
       expect(((await res.json()) as { data: { status: string } }).data.status).toBe(status);
     }
@@ -179,11 +167,7 @@ describe("PATCH /api/v1/annotation/:id", () => {
     const db = getCurrentProject()!.db;
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
     const patch = (id: string, status: unknown) =>
-      app.request(`/api/v1/annotation/${id}`, {
-        method: "PATCH",
-        headers: { ...HOST_HEADERS, "content-type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
+      app.request(`/api/v1/annotation/${id}`, apiRequest("PATCH", { status }));
 
     expect((await patch(row.id, "archived")).status).toBe(400);
     const missing = await patch("ann-nope", "resolved");
@@ -198,11 +182,7 @@ describe("PATCH /api/v1/annotation/:id", () => {
     // 章软删（同一项目内改写大纲）
     writeOutlineFile(getCurrentProject()!.root, outline(true));
 
-    const res = await app.request(`/api/v1/annotation/${row.id}`, {
-      method: "PATCH",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ status: "resolved" }),
-    });
+    const res = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status: "resolved" }));
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("ANNOTATION_NOT_FOUND");
     // 行仍在表里（软删不删批注；purge 才删），且**状态一字未改**——可见性必须在写库之前判定
@@ -218,18 +198,12 @@ describe("DELETE /api/v1/annotation/:id", () => {
     const db = getCurrentProject()!.db;
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
 
-    const first = await app.request(`/api/v1/annotation/${row.id}`, {
-      method: "DELETE",
-      headers: HOST_HEADERS,
-    });
+    const first = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("DELETE"));
     expect(first.status).toBe(200);
     expect(((await first.json()) as { data: { deleted: boolean } }).data.deleted).toBe(true);
     expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(0);
 
-    const second = await app.request(`/api/v1/annotation/${row.id}`, {
-      method: "DELETE",
-      headers: HOST_HEADERS,
-    });
+    const second = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("DELETE"));
     expect(second.status).toBe(404);
     expect(((await second.json()) as { error: { code: string } }).error.code).toBe("ANNOTATION_NOT_FOUND");
   });
@@ -240,10 +214,7 @@ describe("DELETE /api/v1/annotation/:id", () => {
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
     writeOutlineFile(getCurrentProject()!.root, outline(true));
 
-    const res = await app.request(`/api/v1/annotation/${row.id}`, {
-      method: "DELETE",
-      headers: HOST_HEADERS,
-    });
+    const res = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("DELETE"));
     expect(res.status).toBe(404);
     expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(1);
   });

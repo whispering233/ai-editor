@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { SCHEMA_VERSION, createEntity, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { analysisRoutes } from "./analysis.js";
 
 const T1 = "2026-11-01T10:00:00Z";
@@ -61,11 +61,7 @@ describe("POST /api/v1/analysis/text", () => {
       headers: { ...HOST_HEADERS, "content-type": "application/json" },
       body: "{}",
     });
-    const explicit = await app.request("/api/v1/analysis/text", {
-      method: "POST",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ keywords: {}, entity_exempt: true, stopwords: [], keep_words: [] }),
-    });
+    const explicit = await app.request("/api/v1/analysis/text", apiRequest("POST", { keywords: {}, entity_exempt: true, stopwords: [], keep_words: [] }));
     expect(noBody.status).toBe(200);
     const expected = (await noBody.json()).data;
     expect((await emptyObject.json()).data).toEqual(expected);
@@ -116,11 +112,7 @@ describe("POST /api/v1/analysis/text", () => {
     writeChapters([{ id: "ch-1" }]);
     writeChapterText("ch-1", "沈停云沈停云");
 
-    const res = await app.request("/api/v1/analysis/text", {
-      method: "POST",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ stopwords: ["沈停云"] }),
-    });
+    const res = await app.request("/api/v1/analysis/text", apiRequest("POST", { stopwords: ["沈停云"] }));
     const body = (await res.json()).data;
     expect(body.words).toEqual([]);
     expect(body.keywords.entities).toEqual([]);
@@ -131,18 +123,10 @@ describe("POST /api/v1/analysis/text", () => {
     writeChapters([{ id: "ch-1" }]);
     writeChapterText("ch-1", "了解了情况");
 
-    const dropped = await app.request("/api/v1/analysis/text", {
-      method: "POST",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ stopwords: ["了解"] }),
-    });
+    const dropped = await app.request("/api/v1/analysis/text", apiRequest("POST", { stopwords: ["了解"] }));
     expect((await dropped.json()).data.words.map((word: { word: string }) => word.word)).not.toContain("了解");
 
-    const kept = await app.request("/api/v1/analysis/text", {
-      method: "POST",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ stopwords: ["了解"], keep_words: ["了解"] }),
-    });
+    const kept = await app.request("/api/v1/analysis/text", apiRequest("POST", { stopwords: ["了解"], keep_words: ["了解"] }));
     expect((await kept.json()).data.words.map((word: { word: string }) => word.word)).toContain("了解");
   });
 
@@ -160,11 +144,7 @@ describe("POST /api/v1/analysis/text", () => {
     expect(onBody.words).toContainEqual({ word: "顾明", count: 1, chapters: 1, kind: "entity" });
     expect(onBody.keywords.entities.map((word: { word: string }) => word.word)).toEqual(["顾明"]);
 
-    const off = await app.request("/api/v1/analysis/text", {
-      method: "POST",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ entity_exempt: false, keywords: { min_doc_freq: 3 } }),
-    });
+    const off = await app.request("/api/v1/analysis/text", apiRequest("POST", { entity_exempt: false, keywords: { min_doc_freq: 3 } }));
     const offBody = (await off.json()).data;
     expect(offBody.words).toContainEqual({ word: "顾明", count: 1, chapters: 1, kind: "entity" }); // 词典命中不变
     expect(offBody.keywords.entities).toEqual([]); // 门槛不再豁免
@@ -187,11 +167,7 @@ describe("POST /api/v1/analysis/text", () => {
     });
     expect((await strict.json()).data.keywords.plain.map((word: { word: string }) => word.word)).toEqual(["残卷"]);
 
-    const strictCount = await app.request("/api/v1/analysis/text", {
-      method: "POST",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ keywords: { min_count: 100 } }),
-    });
+    const strictCount = await app.request("/api/v1/analysis/text", apiRequest("POST", { keywords: { min_count: 100 } }));
     expect((await strictCount.json()).data.keywords.plain).toEqual([]);
   });
 
@@ -208,11 +184,7 @@ describe("POST /api/v1/analysis/text", () => {
       { entityExempt: false }, // 旧 camelCase
     ];
     for (const body of bodies) {
-      const res = await app.request("/api/v1/analysis/text", {
-        method: "POST",
-        headers: { ...HOST_HEADERS, "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const res = await app.request("/api/v1/analysis/text", apiRequest("POST", body));
       expect(res.status, JSON.stringify(body)).toBe(400);
       expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
     }

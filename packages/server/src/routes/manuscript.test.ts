@@ -14,7 +14,7 @@ import {
 } from "@whispering233/ai-editor-shared";
 import { readProjectFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, JSON_HEADERS, projectCycle } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { manuscriptRoutes } from "./manuscript.js";
 import { localDateKey } from "../local-date.js";
 import { outlineRoutes } from "./outline.js";
@@ -69,26 +69,14 @@ function openProject(): string {
 
 /** 建 卷[章]（经大纲 API），返回 id */
 async function seedChapter(app: Hono, title = "第一章"): Promise<{ vol: string; ch: string }> {
-  const vol = (await (await app.request("/api/v1/outline", {
-    method: "POST",
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ type: "volume", title: "第一卷", parent_id: "root" }),
-  })).json()).data;
-  const ch = (await (await app.request("/api/v1/outline", {
-    method: "POST",
-    headers: JSON_HEADERS,
-    body: JSON.stringify({ type: "chapter", title, parent_id: vol.id }),
-  })).json()).data;
+  const vol = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "第一卷", parent_id: "root" }))).json()).data;
+  const ch = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title, parent_id: vol.id }))).json()).data;
   return { vol: vol.id, ch: ch.id };
 }
 
 /** PUT 正文辅助 */
 function putBody(app: Hono, ch: string, body: Record<string, unknown>): Promise<Response> {
-  return app.request(`/api/v1/manuscript/${ch}`, {
-    method: "PUT",
-    headers: JSON_HEADERS,
-    body: JSON.stringify(body),
-  });
+  return app.request(`/api/v1/manuscript/${ch}`, apiRequest("PUT", body));
 }
 
 /** 单段正文的块数组 JSON（投影 = 文本本身，字面长度可直接比） */
@@ -191,11 +179,7 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   it("非章（卷 / 场景）→ 400 VALIDATION_ERROR，GET 与 PUT 同口径", async () => {
     openProject();
     const { vol, ch } = await seedChapter(app);
-    const sc = (await (await app.request("/api/v1/outline", {
-      method: "POST",
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ type: "scene", title: "场景一", parent_id: ch }),
-    })).json()).data;
+    const sc = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "scene", title: "场景一", parent_id: ch }))).json()).data;
 
     for (const nodeId of [vol, sc.id]) {
       const getRes = await app.request(`/api/v1/manuscript/${nodeId}`, { headers: HOST_HEADERS });
@@ -316,11 +300,7 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
   it("按差值累加：同章增长计差额、不同章同日合并一行（不按整篇重复计）", async () => {
     openProject();
     const { vol, ch } = await seedChapter(app);
-    const ch2 = (await (await app.request("/api/v1/outline", {
-      method: "POST",
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ type: "chapter", title: "第二章", parent_id: vol }),
-    })).json()).data;
+    const ch2 = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "第二章", parent_id: vol }))).json()).data;
 
     await putBody(app, ch, { content: textBlocks("一二三") });
     await putBody(app, ch, { content: textBlocks("一二三四五六") }); // 差值 3
@@ -392,11 +372,7 @@ describe("purge 级联删正文行", () => {
   it("卷 purge → 级联子树内各章正文行一并删（卷/场景 id 无行，幂等）", async () => {
     openProject();
     const { vol, ch } = await seedChapter(app);
-    const ch2 = (await (await app.request("/api/v1/outline", {
-      method: "POST",
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ type: "chapter", title: "第二章", parent_id: vol }),
-    })).json()).data;
+    const ch2 = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "第二章", parent_id: vol }))).json()).data;
     await putBody(app, ch, { content: BLOCKS_JSON });
     await putBody(app, ch2.id, { content: "[]" });
     expect((getCurrentProject()!.db.prepare("SELECT COUNT(*) AS c FROM document_records").get() as { c: number }).c).toBe(2);
@@ -440,11 +416,7 @@ function getSnapshotApi(app: Hono, ch: string, seq: number): Promise<Response> {
 
 /** 恢复端点 */
 function restoreApi(app: Hono, ch: string, body: Record<string, unknown>): Promise<Response> {
-  return app.request(`/api/v1/manuscript/${ch}/restore`, {
-    method: "POST",
-    headers: JSON_HEADERS,
-    body: JSON.stringify(body),
-  });
+  return app.request(`/api/v1/manuscript/${ch}/restore`, apiRequest("POST", body));
 }
 
 /** 当前正文（GET 端点） */
@@ -784,11 +756,7 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
   it("软删章 / 不存在 → 404；场景 → 400（与 GET 章正文同语义）", async () => {
     openProject();
     const { ch } = await seedChapter(app);
-    const sc = (await (await app.request("/api/v1/outline", {
-      method: "POST",
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ type: "scene", title: "场景一", parent_id: ch }),
-    })).json()).data;
+    const sc = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "scene", title: "场景一", parent_id: ch }))).json()).data;
     const scene = await app.request(`/api/v1/manuscript/${sc.id}/text`, { headers: HOST_HEADERS });
     expect(scene.status).toBe(400);
     expect((await scene.json()).error.code).toBe("VALIDATION_ERROR");

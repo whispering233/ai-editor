@@ -7,7 +7,7 @@ import type { Hono } from "hono";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { createOutlineNode, deleteOutlineNode, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { entityRoutes } from "./entity.js";
 import { trashRoutes } from "./trash.js";
 
@@ -25,11 +25,7 @@ function openProject(): void {
 
 /** 创建实体辅助（API，201） */
 async function createCharacter(app: Hono, name: string): Promise<{ id: string }> {
-  const res = await app.request("/api/v1/entity/character", {
-    method: "POST",
-    headers: { ...HOST_HEADERS, "content-type": "application/json" },
-    body: JSON.stringify({ name }),
-  });
+  const res = await app.request("/api/v1/entity/character", apiRequest("POST", { name }));
   expect(res.status).toBe(201);
   return (await res.json()).data as { id: string };
 }
@@ -89,10 +85,7 @@ describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
     const trash = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
     expect(((await trash.json()) as { data: { entities: unknown[] } }).data.entities).toHaveLength(1);
 
-    const res = await app.request(`/api/v1/trash/entity/character/${a}/restore`, {
-      method: "POST",
-      headers: HOST_HEADERS,
-    });
+    const res = await app.request(`/api/v1/trash/entity/character/${a}/restore`, apiRequest("POST"));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       success: true,
@@ -112,21 +105,12 @@ describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
   it("未软删实体/不存在 → 404 ENTITY_NOT_FOUND；非法 type → 400 VALIDATION_ERROR", async () => {
     openProject();
     const { id } = await createCharacter(app, "张三");
-    const live = await app.request(`/api/v1/trash/entity/character/${id}/restore`, {
-      method: "POST",
-      headers: HOST_HEADERS,
-    });
+    const live = await app.request(`/api/v1/trash/entity/character/${id}/restore`, apiRequest("POST"));
     expect(live.status).toBe(404);
     expect(((await live.json()) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
-    const missing = await app.request(`/api/v1/trash/entity/character/char-999/restore`, {
-      method: "POST",
-      headers: HOST_HEADERS,
-    });
+    const missing = await app.request(`/api/v1/trash/entity/character/char-999/restore`, apiRequest("POST"));
     expect(missing.status).toBe(404);
-    const badType = await app.request(`/api/v1/trash/entity/dragon/char-1/restore`, {
-      method: "POST",
-      headers: HOST_HEADERS,
-    });
+    const badType = await app.request(`/api/v1/trash/entity/dragon/char-1/restore`, apiRequest("POST"));
     expect(badType.status).toBe(400);
     expect(((await badType.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
   });
@@ -163,10 +147,7 @@ describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
     const trash = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
     expect(((await trash.json()) as { data: { entities: unknown[] } }).data.entities).toEqual([]);
  // 残留请求（对象已被 purge）：restore 与 purge 均 404
-    const staleRestore = await app.request(`/api/v1/trash/entity/character/${a}/restore`, {
-      method: "POST",
-      headers: HOST_HEADERS,
-    });
+    const staleRestore = await app.request(`/api/v1/trash/entity/character/${a}/restore`, apiRequest("POST"));
     expect(staleRestore.status).toBe(404);
     expect(((await staleRestore.json()) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
     const stalePurge = await app.request(`/api/v1/trash/entity/character/${a}`, { method: "DELETE", headers: HOST_HEADERS });

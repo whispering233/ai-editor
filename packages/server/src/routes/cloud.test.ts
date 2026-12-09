@@ -11,7 +11,7 @@ import { defaultDeviceName } from "../device-name.js";
 import { WEBDAV_WRITE_TEST_DIR, WEBDAV_WRITE_TEST_FILE } from "./cloud.js";
 import { cloudRoutes } from "./cloud.js";
 import { initCloudState, readCloudFile, readWebdavConfig } from "../cloud/state.js";
-import { createTestApp, HOST_HEADERS, JSON_HEADERS, tempDirs } from "../test-support/index.js";
+import { apiRequest, createTestApp, HOST_HEADERS, JSON_HEADERS, tempDirs } from "../test-support/index.js";
 const PASSWORD = "app-password-秘密值";
 /** 形如坚果云应用密码（16 位小写字母+数字、无 `-`）——它**恰好通过** `sanitizeDeviceName` 语法规则，
  * 所以凭据进入文件名段只能靠单独一道守卫拦住（2026-09 真实事故的样本值） */
@@ -230,22 +230,14 @@ describe("POST /api/v1/cloud/test", () => {
 
   it("URL 校验失败不回显原始输入（含 userinfo 串，卡 D）", async () => {
     for (const bad of ["ftp://u:pw@host/dav", "https://u:pw@", "不是 URL"]) {
-      const res = await app.request("/api/v1/cloud/config", {
-        method: "PUT",
-        headers: JSON_HEADERS,
-        body: JSON.stringify({ url: bad, username: "u", password: "pw" }),
-      });
+      const res = await app.request("/api/v1/cloud/config", apiRequest("PUT", { url: bad, username: "u", password: "pw" }));
       expect(res.status).toBe(400);
       const text = JSON.stringify(await res.json());
       expect(text).not.toContain("u:pw"); // 原始输入（可能含密码）不得回显
       expect(text).not.toContain("不是 URL");
     }
     // 只回显协议段是允许的（给用户可行动的线索）
-    const res = await app.request("/api/v1/cloud/config", {
-      method: "PUT",
-      headers: JSON_HEADERS,
-      body: JSON.stringify({ url: "ftp://host/dav", username: "u", password: "pw" }),
-    });
+    const res = await app.request("/api/v1/cloud/config", apiRequest("PUT", { url: "ftp://host/dav", username: "u", password: "pw" }));
     expect(res.status).toBe(400);
     expect(JSON.stringify(await res.json())).toContain("ftp:");
   });
