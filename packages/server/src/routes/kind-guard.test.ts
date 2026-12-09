@@ -5,47 +5,36 @@
 // 断言逐组进行（本清单各小说语义组各取一条代表端点），并在**小说工作区**上跑同一批端点对照，
 // 证明 400 KIND_MISMATCH 来自守卫而非「端点本身 404」。
 //
-// 隔离：临时 HOME（pi agent dir 不出沙箱，同 settings.test.ts）+ 每个用例独立的 tmp 工作区目录；
-// 工作区 = 真正落盘的三文件（project.json 显式写 `kind`）。
-import { mkdtempSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+// 隔离：`sandboxHome()`（临时 HOME，pi agent dir 不出沙箱）+ `createTestBook()`
+// （每个用例独立的书籍目录，project.json 显式写 `kind`）。
+import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import type { OutlineFileTree, WorkspaceKind } from "@whispering233/ai-editor-shared";
-import {
-  SCHEMA_VERSION,
-  closeDatabase,
-  openDatabase,
-  readProjectFile,
-  setUserVersion,
-  writeOutlineFile,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
-import { startServer, type ServerHandle } from "../index.js";
+import { SCHEMA_VERSION, readProjectFile } from "@whispering233/ai-editor-db";
+import { buildProposal } from "@whispering233/ai-editor-tools";
+import type { ServerHandle } from "../index.js";
 import { errorHandler, ok } from "../middleware/error.js";
 import { requireKind } from "../middleware/kind.js";
 import { KIND_GUARDED_MOUNTS } from "../mounts.js";
-import { resetModelRuntime } from "../model-runtime.js";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
-import { buildProposal } from "@whispering233/ai-editor-tools";
+import {
+  bootTestServer,
+  createTestBook,
+  HOST_HEADERS,
+  JSON_HEADERS,
+  readEnvelope,
+  T0,
+  projectCycle,
+  sandboxHome,
+} from "../test-support/index.js";
+import type { TestEnvelope } from "../test-support/index.js";
 
-const HOST_HEADERS = { host: "127.0.0.1" };
-const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
-const T0 = "2026-10-01T10:00:00Z";
 /** 小说语义端点对练习工作区的固定文案（`docs/api/error-code.md`，key = 被要求的 kind） */
 const NOVEL_ONLY_MESSAGE = "该端点仅适用于小说工作区";
 
-const tmpDirs: string[] = [];
-const handles: ServerHandle[] = [];
-let homeDir: string;
-let originalHome: string | undefined;
-let originalUserProfile: string | undefined;
-
-function makeTmpDir(prefix: string): string {
-  return mkdtempSync(join(tmpdir(), prefix));
-}
+sandboxHome();
+projectCycle();
 
 /** 单卷一章（manuscript 探测取 ch-1；novel 侧对照要求章存在才是 200 而非 404） */
 function novelOutline(): OutlineFileTree {
@@ -74,54 +63,22 @@ function emptyOutline(): OutlineFileTree {
  * （`detectProject` 打开它 → 当前工作区即该 kind）。
  */
 async function startWorkspace(kind: WorkspaceKind, outline: OutlineFileTree = emptyOutline()): Promise<ServerHandle> {
-  const dir = makeTmpDir(`ai-editor-kind-${kind}-`);
-  tmpDirs.push(dir);
-  writeProjectFile(dir, {
-    id: `proj-${kind}-1`,
-    name: kind === "practice" ? "练习工作区" : "小说工作区",
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
-    kind,
-  });
-  writeOutlineFile(dir, outline);
-  const db = openDatabase(join(dir, "data.db"));
-  try {
-    setUserVersion(db, SCHEMA_VERSION);
-  } finally {
-    closeDatabase(db);
-  }
-  const handle = await startServer(dir, { port: 0 });
-  handles.push(handle);
+  const handle = await bootTestServer(createTestBook({ kind, outline }));
   expect(handle.project?.config.kind, "前置：服务已打开该工作区").toBe(kind);
   return handle;
 }
 
-interface ProbeResult {
-  status: number;
-  code: string | undefined;
-  message: string | undefined;
-  contentType: string | null;
-}
-
-/** 发一条 JSON 请求（响应非 JSON——如导出 zip——返回 message=undefined 且不解析） */
+/** 发一条 JSON 请求（响应非 JSON——如导出 zip——只回状态码与 content-type） */
 async function probe(
   handle: ServerHandle,
   req: { method: string; path: string; body?: unknown },
-): Promise<ProbeResult> {
+): Promise<TestEnvelope> {
   const res = await handle.app.request(req.path, {
     method: req.method,
     headers: req.body === undefined ? HOST_HEADERS : JSON_HEADERS,
     ...(req.body === undefined ? {} : { body: JSON.stringify(req.body) }),
   });
-  const contentType = res.headers.get("content-type");
-  if (contentType?.includes("application/json") !== true) {
-    return { status: res.status, code: undefined, message: undefined, contentType };
-  }
-  const body = (await res.json()) as { success: boolean; error?: { code: string; message: string } };
-  return { status: res.status, code: body.error?.code, message: body.error?.message, contentType };
+  return readEnvelope(res);
 }
 
 /**
@@ -148,33 +105,6 @@ const NOVEL_GROUP_PROBES: { group: string; method: string; path: string; body?: 
   { group: "proposal", method: "POST", path: "/api/v1/proposal/p-x/confirm", novelStatus: 404 },
   { group: "deduction", method: "GET", path: "/api/v1/deduction/sessions", novelStatus: 200 },
 ];
-
-beforeEach(() => {
-  originalHome = process.env.HOME;
-  originalUserProfile = process.env.USERPROFILE;
-  homeDir = makeTmpDir("ai-editor-kind-home-");
-  process.env.HOME = homeDir;
-  process.env.USERPROFILE = homeDir; // Windows：os.homedir() 只读 USERPROFILE（HOME 改了没用）
-  expect(homedir()).toBe(homeDir); // 沙箱守卫：失效就这里红，而不是静默读写真实家目录
-  resetModelRuntime(); // pi 运行时单例持有 agent dir 路径：HOME 变了必须重建
-});
-
-afterEach(async () => {
-  defaultProposalStore.clear(); // 仓为模块级单例（与调度同仓），测试间隔离
-  for (const handle of handles.splice(0)) {
-    await handle.close(); // 关监听 + 释放 data.db；再清单例（避免留下已关闭的连接）
-  }
-  setCurrentProject(null);
-  resetModelRuntime();
-  if (originalHome !== undefined) process.env.HOME = originalHome;
-  else delete process.env.HOME;
-  if (originalUserProfile !== undefined) process.env.USERPROFILE = originalUserProfile;
-  else delete process.env.USERPROFILE;
-  rmSync(homeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-});
 
 describe("工作区类型守卫（requireKind）", () => {
   it("探针表覆盖挂载表里的每个 novel 组（漏一组即红）", () => {

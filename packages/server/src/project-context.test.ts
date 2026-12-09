@@ -1,9 +1,8 @@
 // 项目上下文与生命周期测试（原 middleware/project.ts 的 detect/init/版本对齐用例；
 // 来源校验段已拆到 origin-check.test.ts）
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import {
   closeDatabase,
@@ -14,23 +13,15 @@ import {
   writeOutlineFile,
   writeProjectFile,
 } from "@whispering233/ai-editor-db";
-import { closeProject, detectProject, initProject, setCurrentProject } from "./project-context.js";
+import { closeProject, detectProject, initProject } from "./project-context.js";
+import { projectCycle, tempDirs } from "./test-support/index.js";
 
-const tmpDirs: string[] = [];
+const temp = tempDirs();
+projectCycle();
 
 function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-test-"));
-  tmpDirs.push(dir);
-  return dir;
+  return temp.make("ai-editor-test-");
 }
-
-afterEach(() => {
-  setCurrentProject(null); // 清理模块级 currentProject 单例（S1.2），防跨测试泄漏
-  vi.clearAllMocks();
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-});
 
 describe("项目检测与初始化（启动待命，不无条件初始化）", () => {
   it("空目录：detectProject 返回 null，且不创建任何文件（含目录）", () => {

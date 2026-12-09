@@ -2,11 +2,7 @@
 // 覆盖：GET 排序（open 升序 → 其余 updated_at 降序 → id 码元升序）+ 计数、章不存在 404、
 // 卷 / 场 400、章软删 ⇒ 空列表；PATCH 三态互切 + 同值幂等推进 updated_at + 章不可见 404；
 // DELETE 物理删 + 二次删 404。练习工作区整组 400 由 kind-guard.test.ts 覆盖。
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
 import {
   SCHEMA_VERSION,
   insertAnnotation,
@@ -14,30 +10,14 @@ import {
   writeOutlineFile,
 } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { errorHandler } from "../middleware/error.js";
-import { closeProject, getCurrentProject, initProject, setCurrentProject } from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject, setCurrentProject } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { annotationRoutes } from "./annotation.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const T0 = "2026-12-01T10:00:00Z";
 
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "annotation-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/annotation", annotationRoutes);
-  return app;
-}
+const cycle = projectCycle();
+const app = createTestApp({ path: "/api/v1/annotation", routes: annotationRoutes });
 
 function outline(chapterDeleted = false): OutlineFileTree {
   return {
@@ -68,27 +48,8 @@ function outline(chapterDeleted = false): OutlineFileTree {
 }
 
 function openProject(chapterDeleted = false): void {
-  const project = initProject(makeTmpDir());
-  writeOutlineFile(project.root, outline(chapterDeleted));
-  setCurrentProject(project);
+  cycle.open(createTestBook({ outline: outline(chapterDeleted) }));
 }
-
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-annotation-"));
-  setCurrentProject(null);
-});
-
-afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
 
 describe("GET /api/v1/annotation", () => {
   it("按章返回全部批注：open 优先（created_at 升序）→ 其余 updated_at 降序 → id 码元升序", async () => {
@@ -115,7 +76,7 @@ describe("GET /api/v1/annotation", () => {
       d.id,
     );
 
-    const res = await buildApp().request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
+    const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
       data: { items: { id: string; kind: string }[]; counts: Record<string, number> };
@@ -134,14 +95,13 @@ describe("GET /api/v1/annotation", () => {
     insertAnnotation(db, { chapterId: "ch-1", quote: "同一句", body: "甲", now: T0 });
     insertAnnotation(db, { chapterId: "ch-1", quote: "同一句", body: "乙", now: T0 });
 
-    const res = await buildApp().request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
+    const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
     const body = (await res.json()) as { data: { items: unknown[] } };
     expect(body.data.items).toHaveLength(2);
   });
 
   it("章不存在 ⇒ 404 OUTLINE_NODE_NOT_FOUND；卷 / 场 ⇒ 400 VALIDATION_ERROR", async () => {
     openProject();
-    const app = buildApp();
 
     const missing = await app.request("/api/v1/annotation?chapter_id=ch-nope", { headers: HOST_HEADERS });
     expect(missing.status).toBe(404);
@@ -156,7 +116,7 @@ describe("GET /api/v1/annotation", () => {
 
   it("没有打开的项目 ⇒ 409 NO_PROJECT_OPEN", async () => {
     setCurrentProject(null);
-    const res = await buildApp().request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
+    const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
     expect(res.status).toBe(409);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("NO_PROJECT_OPEN");
   });
@@ -165,7 +125,6 @@ describe("GET /api/v1/annotation", () => {
     openProject(true);
     const db = getCurrentProject()!.db;
     insertAnnotation(db, { chapterId: "ch-1", quote: "旧句", body: "历史批注", now: T0 });
-    const app = buildApp();
 
     const noQuery = await app.request("/api/v1/annotation", { headers: HOST_HEADERS });
     expect(noQuery.status).toBe(400);
@@ -181,7 +140,6 @@ describe("PATCH /api/v1/annotation/:id", () => {
     openProject();
     const db = getCurrentProject()!.db;
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
-    const app = buildApp();
 
     const resolved = await app.request(`/api/v1/annotation/${row.id}`, {
       method: "PATCH",
@@ -220,7 +178,6 @@ describe("PATCH /api/v1/annotation/:id", () => {
     openProject();
     const db = getCurrentProject()!.db;
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
-    const app = buildApp();
     const patch = (id: string, status: unknown) =>
       app.request(`/api/v1/annotation/${id}`, {
         method: "PATCH",
@@ -241,7 +198,7 @@ describe("PATCH /api/v1/annotation/:id", () => {
     // 章软删（同一项目内改写大纲）
     writeOutlineFile(getCurrentProject()!.root, outline(true));
 
-    const res = await buildApp().request(`/api/v1/annotation/${row.id}`, {
+    const res = await app.request(`/api/v1/annotation/${row.id}`, {
       method: "PATCH",
       headers: { ...HOST_HEADERS, "content-type": "application/json" },
       body: JSON.stringify({ status: "resolved" }),
@@ -260,7 +217,6 @@ describe("DELETE /api/v1/annotation/:id", () => {
     openProject();
     const db = getCurrentProject()!.db;
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
-    const app = buildApp();
 
     const first = await app.request(`/api/v1/annotation/${row.id}`, {
       method: "DELETE",
@@ -284,7 +240,7 @@ describe("DELETE /api/v1/annotation/:id", () => {
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
     writeOutlineFile(getCurrentProject()!.root, outline(true));
 
-    const res = await buildApp().request(`/api/v1/annotation/${row.id}`, {
+    const res = await app.request(`/api/v1/annotation/${row.id}`, {
       method: "DELETE",
       headers: HOST_HEADERS,
     });
