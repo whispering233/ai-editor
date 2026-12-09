@@ -1,27 +1,19 @@
 // 码字日统计读写测试（writing_stats_daily，2026-11）
 // 覆盖：同日累加（upsert）/ 跨日分行 / 只接受正整数 / 表级 CHECK（chars > 0）/ 读取升序。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import { addWritingChars, listWritingStats } from "./writing-stats.js";
 
 const T1 = "2026-11-01T10:00:00Z";
 const T2 = "2026-11-01T11:00:00Z";
 
-let dir: string;
+const temp = tempDb("ai-editor-db-writing-stats-");
 let db: Db;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-writing-stats-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open();
 });
 
 describe("addWritingChars", () => {

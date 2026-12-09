@@ -1,11 +1,11 @@
 // T2.2 outline.json 存储模块测试：读写 / 缺失语义 / 损坏抛错 / 节点查找 / 版本戳更新 / 路径
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "vitest";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { SCHEMA_VERSION } from "../schema.js";
+import { tempDb } from "../test-support/index.js";
 import {
   findOutlineNode,
   getOutlinePathIds,
@@ -16,14 +16,11 @@ import {
   writeOutlineFile,
 } from "./outline.js";
 
+const temp = tempDb("ai-editor-db-outline-");
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-outline-"));
-});
-
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
+  dir = temp.dir;
 });
 
 const T0 = "2026-08-01T10:00:00Z";

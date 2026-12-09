@@ -3,10 +3,7 @@
 // 年龄桶（最近 N + 每日 / 每周各留最新 1 份，更旧丢弃）/ 坏时间戳与未来时间 /
 // 单章上限 / 全局字数预算（两者都从最旧删、只按 seq）/ 列表 seq 降序（同 created_at 也稳定）/
 // 单份读取必须同时命中 owner（跨章不可读）/ purge 级联删快照。
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   CHAPTER_SNAPSHOT_MIN_INTERVAL_MS,
   MAX_SNAPSHOTS_PER_DOCUMENT,
@@ -15,7 +12,8 @@ import {
   SNAPSHOT_RECENT_KEEP,
   SNAPSHOT_WEEKLY_BUCKETS,
 } from "@whispering233/ai-editor-shared";
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import { upsertDocument } from "./document.js";
 import {
   deleteSnapshotsByOwner,
@@ -32,17 +30,11 @@ const T0 = "2026-11-01T10:00:00Z";
 /** 同一秒的 `now`（同秒多次保存：排序只能靠 seq） */
 const T1 = "2026-11-01T10:00:01Z";
 
-let dir: string;
+const temp = tempDb("ai-editor-snapshots-");
 let db: Db;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-snapshots-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open();
 });
 
 /** 写一段章正文（只为给全局预算提供「该书正文总量」基数；charCount 与正文长度一致） */

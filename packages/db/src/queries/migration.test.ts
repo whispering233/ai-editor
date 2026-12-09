@@ -1,18 +1,19 @@
 // S1.1 schema 演进删库重建测试
 // 覆盖：版本匹配不重建 / 版本不匹配重建（备份+重置）/ 备份内容可读 / 旧版本号命名 / outline 缺失兜底
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "vitest";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, type Db } from "../connection";
+import { tempDb } from "../test-support/index";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema";
 import migration009 from "../migrations/009_decompose.js";
 import migration010 from "../migrations/010_decompose_concurrency.js";
 import { OUTLINE_FILE_NAME, readOutlineFile, writeOutlineFile } from "../storage/outline";
-import { DATA_DB_FILE_NAME, ensureSchemaCompatible, runMigrations, SchemaVersionError } from "./migration";
+import { ensureSchemaCompatible, runMigrations, SchemaVersionError } from "./migration";
 
+const temp = tempDb("ai-editor-db-migration-");
 let dir: string;
 let dbPath: string;
 let db: Db;
@@ -70,14 +71,9 @@ function insertDocument(d: Db, ownerId: string): void {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-migration-"));
-  dbPath = join(dir, DATA_DB_FILE_NAME);
-  db = openDatabase(dbPath); // 新库 user_version = 0
-});
-
-afterEach(() => {
-  if (db.open) closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  dir = temp.dir;
+  dbPath = temp.dbPath;
+  db = temp.open(); // 新库 user_version = 0
 });
 
 describe("ensureSchemaCompatible 版本匹配", () => {

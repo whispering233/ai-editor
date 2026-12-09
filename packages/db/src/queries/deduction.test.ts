@@ -5,13 +5,11 @@
 // 坏 JSON 行不打挂列表（对象列降级 null、数组列降级 []）
 //
 // 注：坏 JSON 行只能用直写构造（写入口只会序列化出合法 JSON）。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { DeductionAnchor, DeductionParams } from "@whispering233/ai-editor-shared";
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import {
   createDeductionDraft,
   createDeductionSession,
@@ -30,7 +28,7 @@ import {
   updateDeductionDraft,
 } from "./deduction.js";
 
-let dir: string;
+const temp = tempDb("ai-editor-deduction-");
 let db: Db;
 
 const T1 = "2026-11-01T00:00:00Z";
@@ -81,13 +79,7 @@ function corruptDraftChapters(id: string, raw: string): void {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-deduction-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open();
 });
 
 describe("推演会话（deduction_sessions）", () => {

@@ -1,10 +1,8 @@
 // 卡 12.2 块文档读写测试：首写 / 覆盖写（版本戳推进 + created_at 不动）/ 复合主键 / 删除 / 未知 owner
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import { deleteDocumentsByOwner, getDocument, getDocumentTextLengths, getDocumentTexts, getDocumentUpdatedAts, listDocumentTexts, searchChapterIds, upsertDocument } from "./document.js";
 
 const T1 = "2026-10-01T10:00:00Z";
@@ -13,7 +11,7 @@ const T2 = "2026-10-01T10:05:00Z";
 /** 块数组 JSON 字符串（真相载荷——本包不解析内容，原样存取） */
 const doc = (text: string): string => JSON.stringify([{ id: "b1", type: "paragraph", content: text }]);
 
-let dir: string;
+const temp = tempDb("ai-editor-db-document-");
 let db: Db;
 
 /** 直查行数（绕过 helper，验证落库形态而非 helper 自说自话） */
@@ -22,13 +20,7 @@ function countRows(): number {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-document-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open();
 });
 
 describe("upsertDocument / getDocument", () => {

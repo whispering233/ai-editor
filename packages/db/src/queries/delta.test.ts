@@ -2,28 +2,23 @@
 // （按节点 + order 升序、targetName 联表两路径、目标缺失省略 name、
 // 可见性三态：自身软删 / 触发节点软删 / 目标实体或大纲节点软删）
 // + 卡 2.6 listDeltasByNodes（批量：空数组不读文件、**与逐节点查询差分等价**、三态按行生效）
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "vitest";
 import { join } from "node:path";
 
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import { createEntity } from "./entity.js";
 import { insertDelta, getDeltaRow, listDanglingDeltas, listDeltasByNode, listDeltasByNodes, listDeltasByTarget } from "./delta.js";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
 
+const temp = tempDb("ai-editor-db-delta-");
 let dir: string;
 let db: Db;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-delta-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  dir = temp.dir;
+  db = temp.open();
 });
 
 const T0 = "2026-08-01T10:00:00Z";

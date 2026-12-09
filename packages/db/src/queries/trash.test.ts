@@ -2,26 +2,18 @@
 // 覆盖：deleted_at 倒序列表、restore 级联还原计数与 updated_at 刷新、幂等（未软删/不存在/
 // 类型不匹配/重复还原）、另一端仍软删的关系也全部还原、
 // purge 物理清除本体+关系+Delta、cascadeRestore/cascadePurge 语义不变
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import { createEntity, softDeleteEntity } from "./entity.js";
 import { cascadePurge, cascadeRestore, listDeletedEntities, purgeEntity, restoreEntity } from "./trash.js";
 
-let dir: string;
+const temp = tempDb("ai-editor-db-trash-");
 let db: Db;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-trash-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open();
 });
 
 const T1 = "2026-08-01T00:00:00Z";

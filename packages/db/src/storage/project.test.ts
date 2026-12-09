@@ -1,12 +1,12 @@
 // T2.2 project.json 存储模块测试：缺失返回 null / 写读往返 / 原子写不残留 / 损坏抛错
 // + 项目规则文件读写（readAgentsFile/writeAgentsFile/agentsFileMtimeIso）
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "vitest";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
+import { tempDb } from "../test-support/index.js";
 import {
   AGENTS_FILE_NAME,
   PROJECT_FILE_NAME,
@@ -17,14 +17,11 @@ import {
   writeProjectFile,
 } from "./project.js";
 
+const temp = tempDb("ai-editor-db-project-");
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-project-"));
-});
-
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
+  dir = temp.dir;
 });
 
 /** 合法 project.json 配置（字段全量） */

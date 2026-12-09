@@ -1,12 +1,10 @@
 // T2.1 建表与 schema 版本管理测试
 // 临时目录建库，断言表结构 / 索引 / CHECK 约束 / user_version 读写往返
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 import { getTableConfig, type SQLiteTable } from "drizzle-orm/sqlite-core";
 
-import { openDatabase, closeDatabase, type Db } from "./connection.js";
+import { type Db } from "./connection.js";
+import { tempDb } from "./test-support/index.js";
 import { createTables, getUserVersion, SCHEMA_VERSION, setUserVersion } from "./schema.js";
 import {
   CREATE_TABLES_SQL,
@@ -25,19 +23,11 @@ import {
   writingStatsDaily,
 } from "./tables.js";
 
-let dir: string;
-let dbPath: string;
+const temp = tempDb("ai-editor-db-schema-");
 let db: Db;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-schema-"));
-  dbPath = join(dir, "data.db");
-  db = openDatabase(dbPath);
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open();
 });
 
 /** 查 sqlite_master 中的业务表名集合 */

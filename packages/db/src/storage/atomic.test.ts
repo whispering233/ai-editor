@@ -1,19 +1,16 @@
 // T2.2 原子写核心测试（临时文件 + fsync + rename，禁止直接覆盖）
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "vitest";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { tempDb } from "../test-support/index.js";
 import { nowIso, writeJsonAtomic } from "./atomic.js";
 
+const temp = tempDb("ai-editor-db-atomic-");
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-atomic-"));
-});
-
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
+  dir = temp.dir;
 });
 
 /** 目标文件路径 + 对应临时文件路径（模块级 join(dir) 会在 dir 赋值前求值，故用函数） */

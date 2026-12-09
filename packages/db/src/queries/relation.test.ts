@@ -1,13 +1,11 @@
 // S3.2 关系管理测试：创建（判重/白名单/端点校验）/ 查询（depth 1/2/3 + 可见性过滤）/ 物理删除
 // 覆盖：（可见性联动端点状态：实体与大纲节点软删均不可见）、
 // k 跳路径组装与防环、plot_edge 同规则、手动删除 = 物理删
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import { createEntity, softDeleteEntity } from "./entity.js";
 import {
   createRelation,
@@ -22,17 +20,13 @@ import {
 } from "./relation.js";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
 
+const temp = tempDb("ai-editor-db-relation-");
 let dir: string;
 let db: Db;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-relation-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  dir = temp.dir;
+  db = temp.open();
 });
 
 const T0 = "2026-08-01T10:00:00Z";

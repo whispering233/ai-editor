@@ -8,13 +8,13 @@
 // 目标节点 → 进度章映射（章/场景/卷/root 不可作 at_node）/ 前缀截断（后续章不参与）+
 // 场景锚点的存量 Delta 不参与（锚点仅章）/ 软删过滤（触发节点、delta 自身）/
 // add 非数组静默跳过 / 目标实体缺失 → null / 未涉及字段保持初始值 / target_id 过滤
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "vitest";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import { createEntity } from "./entity.js";
 import { insertDelta, listDeltasByNode } from "./delta.js";
 import { computeState } from "./compute-state.js";
@@ -22,17 +22,13 @@ import { readFieldPath, writeFieldPath } from "./field-path.js";
 import { deriveChapterOrder } from "./outline-ops.js";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
 
+const temp = tempDb("ai-editor-db-compute-");
 let dir: string;
 let db: Db;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-compute-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  dir = temp.dir;
+  db = temp.open();
 });
 
 const T0 = "2026-08-01T10:00:00Z";
@@ -170,14 +166,15 @@ function treeWithChapters(count: number): OutlineFileTree {
   };
 }
 
-/** 独立临时项目（自管 dir/db，调用方负责 cleanup）——同一用例内对比不同章数用 */
-function openScratchProject(chapters: number, deltasPerChapter: number): {
+/** 独立临时项目（目录挂在基座临时目录下的子目录、连接由调用方 cleanup）——同一用例内对比不同章数用 */
+function openScratchProject(subdir: string, chapters: number, deltasPerChapter: number): {
   dir: string;
   db: Db;
   charId: string;
   cleanup: () => void;
 } {
-  const scratchDir = mkdtempSync(join(tmpdir(), "ai-editor-db-compute-batch-"));
+  const scratchDir = join(temp.dir, subdir);
+  mkdirSync(scratchDir, { recursive: true });
   const scratchDb = openDatabase(join(scratchDir, "data.db"));
   writeOutlineFile(scratchDir, treeWithChapters(chapters));
   const char = createEntity(scratchDb, { type: "character", name: "阿强", data: { combat_power: 0 } });
@@ -194,17 +191,14 @@ function openScratchProject(chapters: number, deltasPerChapter: number): {
     dir: scratchDir,
     db: scratchDb,
     charId: char.id,
-    cleanup: () => {
-      closeDatabase(scratchDb);
-      rmSync(scratchDir, { recursive: true, force: true });
-    },
+    cleanup: () => closeDatabase(scratchDb),
   };
 }
 
 describe("computeState 批量化（卡 2.6：一次批量取数取代逐章查询）", () => {
   it("SQL 语句数不随章数增长：2 章与 6 章项目语句数相同（护栏——逐章口径会随章数线性增长）", () => {
-    const small = openScratchProject(2, 1);
-    const large = openScratchProject(6, 1);
+    const small = openScratchProject("small", 2, 1);
+    const large = openScratchProject("large", 6, 1);
     try {
  // warmup（drizzle 内部首次查询无额外语句，此处仅为消除首调用抖动）
       computeState(small.db, small.dir, { targetType: "character", targetId: small.charId, atNodeId: "ch-2" });

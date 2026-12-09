@@ -5,12 +5,10 @@
 //
 // 注：`feedback` 的唯一**写**入口 = updatePracticeFeedback / updatePracticePieceFeedback（由 AI 工具调）；
 // 坏 JSON 防御解析用例仍用直写构造（写入口只会序列化出合法 JSON）。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import {
   createPracticePiece,
   createPracticeSample,
@@ -30,7 +28,7 @@ import {
   upsertStylePack,
 } from "./practice.js";
 
-let dir: string;
+const temp = tempDb("ai-editor-db-practice-");
 let db: Db;
 
 /** 直查行数（绕过 helper，验证落库形态而非 helper 自说自话） */
@@ -70,13 +68,7 @@ function readPieceVerbatim(id: string): { topic: string; brief: string; draft: s
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-practice-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open();
 });
 
 describe("范文样本（practice_samples）", () => {

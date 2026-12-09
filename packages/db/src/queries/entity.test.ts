@@ -1,14 +1,12 @@
 // S3.1 实体 CRUD 测试：create/list/get/update/softDelete
 // 覆盖：id 前缀与 type 校验、q 模糊/分页/四组合排序、软删过滤、
 // 部分更新浅合并、级联软删计数与幂等、时间戳
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import { DICTIONARY_ENTITY_TYPES, type OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
 import { writeOutlineFile } from "../storage/outline.js";
+import { tempDb } from "../test-support/index.js";
 import { upsertDocument } from "./document.js";
 import { createRelation, listSettingHierarchyEdges, RelationError } from "./relation.js";
 import { deriveChapterOrder } from "./outline-ops.js";
@@ -33,17 +31,13 @@ import {
   updateEntity,
 } from "./entity.js";
 
+const temp = tempDb("ai-editor-db-entity-");
 let dir: string;
 let db: Db;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-entity-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  dir = temp.dir;
+  db = temp.open();
 });
 
 /** 预插一条 Delta（target 指向指定实体；"order" 列是 SQLite 关键字需引号，schema.ts 同款） */

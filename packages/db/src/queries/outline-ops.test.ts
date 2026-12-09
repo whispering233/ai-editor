@@ -1,11 +1,11 @@
 // S2.1 大纲树操作测试：创建/更新/移动/软删/还原/物理删除/回收站列表/章节序
 // 覆盖：严格三层约束、软删递归与还原、祖先链校验（409 语义）、
 // 章节序跨卷连续、原子写不破（写后文件可读、无临时文件残留）
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { tempDb } from "../test-support/index.js";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
 import {
@@ -22,14 +22,11 @@ import {
   updateOutlineNodeInfo,
 } from "./outline-ops.js";
 
+const temp = tempDb("ai-editor-db-outline-ops-");
 let dir: string;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-outline-ops-"));
-});
-
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true });
+  dir = temp.dir;
 });
 
 const T0 = "2026-08-01T10:00:00Z";
