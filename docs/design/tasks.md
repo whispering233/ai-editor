@@ -46,13 +46,13 @@
 - **参考**：`docs/design/build.md#测试装配test-support`
 
 ### T08 client 叶子收编
-- **目标**：`CustomFieldsEditor`（2 份）、`OutlineNodeSelect`（4 份）、`parse*RailLayout`（3 份）收成单源，净减 ≥180 行
-- **改动范围**：`packages/client/src/components/ui/**`、`packages/client/src/lib/**`、`packages/client/src/hooks/use-{outline,setting,deduction}rail.ts`、`packages/client/src/pages/{EntityDetail,HookPanel,Timeline,TimelineDetail}.tsx`、`packages/client/src/components/character/character-detail.tsx` + 对应测试
+- **目标**：`CustomFieldsEditor`（2 份）、`OutlineNodeSelect`（4 份）、`parse*RailLayout`（3 份）收成单源，净减 ≥120 行
+- **改动范围**：`packages/client/src/components/{ui,entity}/**`、`packages/client/src/hooks/use-persisted-rail.ts`、`packages/client/src/hooks/use-{outline,setting,deduction}rail.ts`、`packages/client/src/pages/{EntityDetail,HookPanel,Timeline,TimelineDetail}.tsx`、`packages/client/src/components/character/character-detail.tsx` + 对应测试
 - **依赖**：无
 - **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` + `pnpm typecheck` 全绿
-  2. 本卡文件清单净减 ≥180
-  3. 三个 rail 的 `parse*RailLayout` 口径测试保持通过（字段缺省 / 越界夹逼不变）
+  1. `pnpm --filter @whispering233/ai-editor-client test` + `pnpm typecheck` 全绿，用例数不减
+  2. 本卡文件清单净减 ≥120（**原定 ≥180 已作废**：旧副本共 ≈251 行被删但收编必留一份 ≈98 行，工厂 65 行抵三份 parse 95 行 ⇒ 天花板 ≈150–155；再往上只能删注释或扩大范围，不做）
+  3. 三个 rail 的 `parse*RailLayout` 口径测试保持通过（字段缺省 / 越界夹逼不变）；**零行为变更**（同 props / 同 DOM / 同 class）
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/build.md#测试装配test-support`
 
