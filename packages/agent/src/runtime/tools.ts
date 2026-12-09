@@ -58,23 +58,14 @@ export type ProposalSink = (input: ProposalSinkInput) => ProposalPayload | undef
 
 export interface CreateCustomToolsOptions {
   toolContext: ToolContext;
-  /**
-   * 当前工作区类型（**必填**）：决定装配哪些工具（`scope` 过滤）。
-   * 刻意不给缺省值——「忘了传 = 注册全量」会让收窄静默失效。
-   */
+  /** 当前工作区类型（**必填**）：决定装配哪些工具（`scope` 过滤）；**刻意不给缺省值**——「忘了传 = 注册全量」
+   * 会让收窄静默失效。 */
   kind: WorkspaceKind;
-  /**
-   * 会话用途（**可选**，缺省 `chat`）：`deduction` = 剧情推演的一次性会话，只注册自动权限工具
-   * （报价类 / 提案类全排除——推演不改创作数据，工具面里不存在比提示词里要求它别用可靠）。
-   * 必须与 `toolContext.deduction` 同时成立，见 `assertSessionPurposeMatchesToolContext`。
-   */
+  /** 会话用途（**可选**，缺省 `chat`）：`deduction` = 推演一次性会话，只注册自动权限工具（提案类全排除——
+   * 工具面里不存在比提示词里要求它别用可靠）；必须与 `toolContext.deduction` 同时成立。 */
   purpose?: SessionPurpose;
-  /**
-   * 显式工具白名单（**缺省 = 不额外收窄**）：只注册名字在名单里的工具。
-   * 空数组 = 零工具——行内补全会话用（`docs/design/90-inline-completion.md` §3：模型没有自查能力，
-   * 上下文全靠注入段；工具声明是输入成本的大头，空名单直接砍掉这块前缀）。
-   * 与既有三层过滤（`scope` / `purpose` / `deductionExclusive`）**正交**：先收窄再过滤。
-   */
+  /** 显式工具白名单（**缺省 = 不额外收窄**）：空数组 = 零工具（行内补全会话，工具声明是输入成本大头，
+   * 见 `docs/design/90-inline-completion.md` §3）；与既有三层过滤 **正交**：先收窄再过滤。 */
   includeTools?: readonly string[];
   proposalSink?: ProposalSink;
 }
@@ -85,11 +76,8 @@ const requiredOptionKeys = ["toolContext", "kind"] as const satisfies readonly R
 /** 必填键 = 类型上不接纳 `undefined` 的键 */
 type RequiredKeys<T> = { [K in keyof T]-?: undefined extends T[K] ? never : K }[keyof T];
 
-/**
- * 编译期防回归（本仓约定：编译期断言写 src，`*.test.ts` 不进 `pnpm typecheck`）：
- * `requiredOptionKeys` 必须恰好是入参的必填键——把 `kind` 改成可选 / 加缺省值，上面那行即报红。
- * 运行时同一份清单再拦一次：缺必填项直接抛错，**不退化为「注册全量」**。
- */
+/** 编译期防回归（本仓约定：编译期断言写 src，`*.test.ts` 不进 `pnpm typecheck`）：`requiredOptionKeys`
+ * 必须恰好是入参的必填键（把 `kind` 改成可选即报红）；运行时同一份清单再拦一次，**不退化为「注册全量」**。 */
 function assertRequiredOptions(options: CreateCustomToolsOptions): void {
   const provided: Partial<CreateCustomToolsOptions> = options;
   const missing = requiredOptionKeys.filter((key) => provided[key] === undefined);
@@ -132,9 +120,7 @@ function toPiTool(tool: EditorToolDefinition, options: CreateCustomToolsOptions)
         }
       }
 
-      // 信封返回（`ToolAckResult`）：content 只给 ack，结构化载荷走 details——
-      // 用途是「details 是前端真实数据面、而正文回灌模型只会白耗上下文」的写法工具
-      //（`submit_deduction_round` 的三条候选）
+      // 信封返回（`ToolAckResult`）：content 只给 ack，结构化载荷走 details（`submit_deduction_round` 的三条候选）
       if (isToolAckResult(result)) {
         return {
           content: [{ type: "text" as const, text: truncateToolResultText(result.ack) }],
@@ -150,20 +136,14 @@ function toPiTool(tool: EditorToolDefinition, options: CreateCustomToolsOptions)
   };
 }
 
-/**
- * 本次装配是否属于推演会话（`deductionExclusive` 工具的注册条件）：唯一判据 = 服务端是否在
- * ToolContext 上注入了推演上下文（不另起第二根轴，K4 的 `purpose` 只负责换提示词与收窄到 AUTO）。
- */
+/** 本次装配是否属于推演会话：唯一判据 = 服务端是否在 ToolContext 上注入了推演上下文（不另起第二根轴，
+ * `purpose` 只负责换提示词与收窄到 AUTO）。 */
 function isDeductionRuntime(options: CreateCustomToolsOptions): boolean {
   return options.toolContext.deduction !== undefined;
 }
 
-/**
- * 装配不变式：`purpose === "deduction"` ⟺ `ToolContext.deduction` 已注入。
- * 两者不一致就是装配错误，**早失败**：一半按推演收窄、一半仍是聊天的运行时只会静默产出一套
- * 错的前缀（少一个或多一个工具声明）——模型会去调一个它没有的工具，或该拿到的轮次身份根本没有。
- * 单一定义处（`createCustomTools` 与 `createProjectRuntime` 都调它，不各写一份判定）。
- */
+/** 装配不变式：`purpose === "deduction"` ⟺ `ToolContext.deduction` 已注入；不一致就是装配错误，**早失败**
+ * （否则只会静默产出一套错的前缀）；单一定义处（`createCustomTools` 与 `createProjectRuntime` 都调它）。 */
 export function assertSessionPurposeMatchesToolContext(options: {
   purpose: SessionPurpose;
   toolContext: ToolContext;

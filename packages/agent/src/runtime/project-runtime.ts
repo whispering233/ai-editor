@@ -40,18 +40,13 @@ export class NoModelConfiguredError extends Error {
 export interface ProjectRuntimeInput {
   /** 项目根目录（AGENTS.md 与 sessions/ 都在这里） */
   projectRoot: string;
-  /**
-   * 工作区类型（**必填**）：决定内核提示词与工具集（`docs/design/architecture.md`
-   * 「工作区类型（kind）与能力收窄」）；调用方（server）经 shared `resolveWorkspaceKind` 归一后传入。
-   */
+  /** 工作区类型（**必填**）：决定内核提示词与工具集（`docs/design/architecture.md`「工作区类型与能力收窄」）；
+   * 调用方（server）经 shared `resolveWorkspaceKind` 归一后传入。 */
   kind: WorkspaceKind;
   /** 工具执行上下文（db / outlineDir / projectId） */
   toolContext: ToolContext;
-  /**
-   * 会话用途（装配的第二根轴，与 `kind` 正交；**缺省 `chat`**）：`deduction` = 剧情推演的一次性会话——
-   * 换内核提示词、工具面收窄到自动权限全量 + 提交工具、【会话落 `<项目根>/sessions/deduction`】。
-   * **必须与 `toolContext.deduction` 同时成立**：不一致即装配错误（早失败，见 tools.ts 的不变式）。
-   */
+  /** 会话用途（装配第二根轴，与 `kind` 正交；缺省 `chat`）：`deduction` = 推演一次性会话（换内核提示词、
+   * 工具面收窄到自动权限全量 + 提交工具、落 `sessions/deduction`）；**必须与 `toolContext.deduction` 同时成立**（早失败）。 */
   purpose?: SessionPurpose;
   /** pi agent dir 覆盖（缺省走 pi 的 `PI_CODING_AGENT_DIR`，即本仓的 pi 配置目录；测试隔离用） */
   agentDir?: string;
@@ -65,22 +60,14 @@ export interface ProjectRuntimeInput {
   model?: Model<Api>;
   /** 初始思考强度；缺省按 pi settings 与模型能力解析 */
   thinkingLevel?: ThinkingLevel;
-  /**
-   * 内核提示词覆盖（**书级** `<工作区>/prompts.json`，由 server 解析后传入；缺省 = 全用内置）。
-   * **只在装配期读一次**：装配后到本运行时释放之前提示词恒定（前缀稳定性，见 20-context.md §1.1）。
-   */
+  /** 内核提示词覆盖（**书级** `<工作区>/prompts.json`，server 解析后传入；缺省 = 全用内置）。
+   * **只在装配期读一次**：装配后到释放前提示词恒定（前缀稳定性，见 20-context.md §1.1）。 */
   promptOverrides?: PromptOverrides;
-  /**
-   * 项目级故事前提（`project.json` 的 `premise`，server 现读后传入；**仅小说工作区**）：
-   * 拼在内核提示词之后进系统提示，见 `docs/design/10-data-model.md` §17。
-   * 空串 / 缺省 = 不追加任何字节。
-   */
+  /** 项目级故事前提（`project.json` 的 `premise`，server 现读后传入；**仅小说工作区**）：拼在内核提示词
+   * 之后进系统提示（见 `docs/design/10-data-model.md` §17）；空串 / 缺省 = 不追加任何字节。 */
   premise?: string;
-  /**
-   * 一句话主线（`project.json` 的 `logline`，server 现读后传入；**仅小说工作区**）：
-   * 与 `premise` 同渠道、固定排在它之前，见 `docs/design/10-data-model.md` §17。
-   * 空串 / 缺省 = 不追加任何字节。
-   */
+  /** 一句话主线（`project.json` 的 `logline`，server 现读后传入；**仅小说工作区**）：与 `premise` 同渠道、
+   * 固定排在它之前（见 `docs/design/10-data-model.md` §17）；空串 / 缺省 = 不追加任何字节。 */
   logline?: string;
   /** 提案仓（缺省 defaultProposalStore 单例——与 confirm/reject 路由同仓消费） */
   proposalStore?: ProposalStore;
@@ -101,12 +88,8 @@ export interface ProjectRuntime {
   dispose(): void;
 }
 
-/**
- * 缺省模型解析：pi settings 的 defaultProvider+defaultModel → 首个可用模型（已配凭据者）→ 抛错。
- * 回落规则单源 = `model-selection.ts` 的 `resolveModelRef`（server 的 `resolveActiveSelection` 同源）。
- * 不在本函数兜底到任何硬编码模型——「用哪个模型」归用户配置。
- * 导出供 K5（settings 端点）复用与单测注入（stub runtime）。
- */
+/** 缺省模型解析：settings 的 defaultProvider+defaultModel → 首个可用模型 → 抛错；回落规则单源 =
+ * `model-selection.ts` 的 `resolveModelRef`（不兜底硬编码模型）；导出供 K5（settings 端点）复用与单测注入。 */
 export async function resolveDefaultModel(runtime: ModelRuntime, settings: SettingsManager): Promise<Model<Api>> {
   const available = await runtime.getAvailable();
   const ref = resolveModelRef({
@@ -123,10 +106,7 @@ export async function resolveDefaultModel(runtime: ModelRuntime, settings: Setti
   );
 }
 
-/**
- * 装配一个项目的运行时。
- * 会话文件落 `<项目根>/sessions`（不是 pi 默认的 agent dir 布局）。
- */
+/** 装配一个项目的运行时；会话文件落 `<项目根>/sessions`（不是 pi 默认的 agent dir 布局）。 */
 export async function createProjectRuntime(input: ProjectRuntimeInput): Promise<ProjectRuntime> {
   const purpose = input.purpose ?? DEFAULT_SESSION_PURPOSE;
   // 早失败：在碰 SessionManager / 模型目录之前就把「用途 ↔ 推演上下文」对账

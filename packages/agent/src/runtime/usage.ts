@@ -11,12 +11,8 @@ import type { Usage } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import type { ChatUsage } from "@whispering233/ai-editor-shared";
 
-/**
- * 订阅型 provider 的补充字面量：`kimi-coding` 用 API-key 凭据时 `isUsingOAuth()` 为 false
- * ⇒ pi 的 `isUsingSubscription()`（= 用 OAuth + provider 的 oauth 配置标 `isSubscription`）也判 false，
- * 但它实际按订阅计费，故单独补一条（pi footer 同款兜底）。
- * 该字面量只在此处出现一次——别处要判订阅一律复用 `sessionUsage()` 的结论。
- */
+/** 订阅型 provider 的补充字面量：`kimi-coding` 用 API-key 凭据时 `isUsingOAuth()` / pi 的 `isUsingSubscription()`
+ * 都判 false，但它实际按订阅计费（pi footer 同款兜底）；该字面量只在此处出现一次，别处判订阅一律复用 `sessionUsage()`。 */
 const SUBSCRIPTION_PROVIDER = "kimi-coding";
 
 /** 累加器（不就地改写入参） */
@@ -29,20 +25,13 @@ interface UsageTotals {
 }
 
 export interface SessionUsageOptions {
-  /**
-   * 该 provider 是否**按订阅计费**（= pi `ModelRuntime.isUsingSubscription()`）。
-   * **不要**传 `isUsingOAuth()`：OAuth 登录 ≠ 订阅（openrouter / radius 这类 OAuth 但按量计费
-   * 的家会被标成「订阅 · 估算」，与实际账单不符）。
-   */
+  /** 该 provider 是否**按订阅计费**（= pi `ModelRuntime.isUsingSubscription()`）。**不要**传 `isUsingOAuth()`：
+   * OAuth 登录 ≠ 订阅（按量计费的 OAuth 家会被标成「订阅 · 估算」，与实际账单不符）。 */
   isUsingSubscription: (provider: string) => boolean;
 }
 
-/**
- * prompt 规模（= 该次请求真正发出去的 token）：`input + cacheRead + cacheWrite`，**不含 output**。
- * 唯一定义处——会话累计账目（本文件 `sessionUsage`）与调试页的「最近一次真实请求」共用它；
- * **不要**改用 pi 的 `calculateContextTokens` / `usage.totalTokens`：那两个**含 output**
- *（它们答的是「加上这次回复后上下文多大」，不是「这次请求发了多少」）。
- */
+/** prompt 规模（= 该次请求真正发出去的 token）：`input + cacheRead + cacheWrite`，**不含 output**。唯一定义处
+ * （`sessionUsage` 与调试页共用）。**不要**改用 pi 的 `calculateContextTokens` / `usage.totalTokens`——那两个**含 output**。 */
 export function promptTokensOf(usage: Pick<Usage, "input" | "cacheRead" | "cacheWrite">): number {
   return usage.input + usage.cacheRead + usage.cacheWrite;
 }
@@ -73,10 +62,8 @@ function addUsage(totals: UsageTotals, usage: Usage): UsageTotals {
   };
 }
 
-/**
- * 会话累计用量（帧与历史响应共用同一形状）。
- * `cacheHitRate` 分母为 0 时**省略键**（不报 0%）——客户端不做缺省推断，见契约字段表。
- */
+/** 会话累计用量（帧与历史响应共用同一形状）。`cacheHitRate` 分母为 0 时**省略键**（不报 0%）——
+ * 客户端不做缺省推断，见契约字段表。 */
 export function sessionUsage(entries: readonly SessionEntry[], options: SessionUsageOptions): ChatUsage {
   const totals = entries.reduce<UsageTotals>(
     (acc, entry) => {

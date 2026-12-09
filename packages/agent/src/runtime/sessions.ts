@@ -20,21 +20,15 @@ export interface WireSessionMessage extends WireMessage {
   id: string;
 }
 
-/**
- * 会话列表摘要的截断长度（字符）。
- * 与上下文报告的预览长度（`CONTEXT_REPORT_PREVIEW_CHARS`）是**两个概念**：这个服务「会话标题 / 列表末条」，
- * 那个服务「上下文报告的行内预览」，不要互相借值。
- */
+/** 会话列表摘要的截断长度（字符）。与 `CONTEXT_REPORT_PREVIEW_CHARS` 是**两个概念**（会话标题 / 上下文报告
+ * 行内预览），不要互相借值。 */
 export const SESSION_LAST_MESSAGE_MAX_LEN = 50;
 
 // 会话目录的唯一映射在 `paths.ts`（类型 → 子目录表）：list / find / read 三处都经它取目录，
 // 各传一次目录就是三个会各自漂移的口径。
 
-/**
- * 项目会话列表（pi 发现）：
- * - 只认 `<项目根>/sessions` 下的 v3 会话文件（旧 v1 文件无 `cwd` 头字段 → 被 pi 的 cwd 过滤丢弃）
- * - 头部异常（时间不可解析）的候选跳过，避免后续 `toISOString()` 抛错
- */
+/** 项目会话列表（pi 发现）：只认 `<项目根>/sessions` 下的 v3 会话文件（旧 v1 无 `cwd` 头字段 ⇒
+ * 被 pi 的 cwd 过滤丢弃）；头部异常（时间不可解析）的候选跳过，避免后续 `toISOString()` 抛错。 */
 export async function listProjectSessions(
   projectRoot: string,
   type: ContextSessionType = "chat",
@@ -72,11 +66,8 @@ export async function readProjectSession(
   return openProjectSessionInfo(projectRoot, info, type);
 }
 
-/**
- * 按**已发现的** `SessionInfo` 打开会话（不再反查目录）。
- * 列表摘要必须走这里：`findProjectSession` 会重扫 `sessions/` 目录，N 个会话就是 N 次扫描（O(N²)）。
- * 打开失败（发现与打开之间损坏）→ null，与原 `readProjectSession` 同口径。
- */
+/** 按**已发现的** `SessionInfo` 打开会话（不再反查目录）。列表摘要必须走这里——`findProjectSession`
+ * 会重扫目录（N 个会话 = N 次扫描，O(N²)）；打开失败（发现与打开之间损坏）→ null。 */
 async function openProjectSessionInfo(
   projectRoot: string,
   info: SessionInfo,
@@ -276,10 +267,7 @@ export function buildBranchPoints(entries: readonly SessionEntry[], leafId: stri
   return points;
 }
 
-/**
- * 打开指定会话文件的 SessionManager（续聊装配用）。
- * 缺省（无 sessionFile）→ 在项目目录新建会话。
- */
+/** 打开指定会话文件的 SessionManager（续聊装配用）；缺省（无 sessionFile）→ 在项目目录新建会话。 */
 export function openProjectSessionManager(projectRoot: string, sessionFile?: string): SessionManager {
   const sessionsDir = projectSessionsDir(projectRoot);
   return sessionFile === undefined
@@ -299,13 +287,8 @@ export function projectSessionMessages(entries: readonly SessionEntry[]): WireSe
   return messages;
 }
 
-/**
- * 末条可见文本（会话列表摘要用；全为空 → 空串）。
- *
- * **工具结果不算「可见文本」**（`role === "tool"` 跳过）：工具结果是一大段 JSON，
- * 以工具调用收尾的轮次（如练习点评 / 出题、小说侧提案类工具）会把工具输出当会话标题显示
- * （ui-verifier 像素走查实录：标题栏出现 `{"author_id":"jiangnan",…}`）。
- */
+/** 末条可见文本（会话列表摘要用；全为空 → 空串）。**工具结果不算「可见文本」**（`role === "tool"` 跳过）：
+ * 工具结果是大段 JSON，以工具调用收尾的轮次会把工具输出当会话标题显示（ui-verifier 像素走查实录）。 */
 export function lastVisibleSessionText(entries: readonly SessionEntry[]): string {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
@@ -317,10 +300,8 @@ export function lastVisibleSessionText(entries: readonly SessionEntry[]): string
   return "";
 }
 
-/**
- * 读取某条 assistant 消息指定下标块的思维链全文；不是 thinking 块 / 下标越界 → null
- * （调用方转 404 THINKING_NOT_FOUND——列表接口只回预览，全文按需拉取）。
- */
+/** 读取某条 assistant 消息指定下标块的思维链全文；不是 thinking 块 / 下标越界 → null
+ * （调用方转 404 THINKING_NOT_FOUND——列表只回预览，全文按需拉取）。 */
 export function readSessionThinking(
   entries: readonly SessionEntry[],
   messageId: string,
@@ -335,15 +316,8 @@ export function readSessionThinking(
   return block.thinking;
 }
 
-/**
- * 会话列表字段（`lastMessage` + `messageCount`）——**唯一定义处**。
- * 两个消费点：`GET /chat/sessions`（聊天面板）与 `GET /context/sessions`（调试页清单）。
- * 计数**不用** pi `SessionInfo.messageCount`：它把 pi 写入的 system 条目也算进去，
- * 而界面文案「N 条消息」指的是用户可见消息 ⇒ 数 `projectSessionMessages` 的长度。
- * **按活动分支**（`branchEntries`）：旁支（编辑重发 / 重新生成留下的旧回答）不计入。
- * 接收已发现的 `SessionInfo`（不是 id）：调用方已经 `list` 过一次，这里只 `open(info.path)`；
- * 再按 id 反查会重扫目录，会话上百后列表变 O(N²)（2026-12 实测）。
- */
+/** 会话列表字段（`lastMessage` + `messageCount`）——**唯一定义处**（`GET /chat/sessions` 与 `GET /context/sessions` 两个消费点）；
+ * 计数**不用** pi `SessionInfo.messageCount`（含 system 条目）而是 `projectSessionMessages` 长度、**按活动分支**（旁支不计）、只 `open(info.path)` 不按 id 反查（O(N²)）。 */
 export async function sessionSummaryFields(
   projectRoot: string,
   type: ContextSessionType,

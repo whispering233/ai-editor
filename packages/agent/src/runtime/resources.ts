@@ -38,12 +38,8 @@ const PREMISE_TITLE = "本书的故事前提（作者自述，优先级低于内
 /** 一句话主线段的标题（同上：固定文案，且固定排在故事前提之前） */
 export const LOGLINE_TITLE = "本书的一句话主线（作者自述，优先级低于内核规则）：";
 
-/**
- * system prompt 组合：**内核提示词 → 一句话主线 → 故事前提**，其余段（项目 AGENTS.md / cwd / addendum）
- * 由 pi 追加。任一为空（缺键 / 清空）⇒ 整段（含标题）不出现：空值不得留下空标题行，
- * 否则「没写」的书与「写了」的书前缀不同却看不出差别。
- * 次序固定（不按有无值重排）——同一份内容拼出来的前缀要逐字节可复现，缓存才不会平白失效。
- */
+/** system prompt 组合：**内核提示词 → 一句话主线 → 故事前提**，其余段由 pi 追加。任一为空（缺键 / 清空）
+ * ⇒ 整段（含标题）不出现（空值不得留空标题，否则前缀差异看不出来）；次序固定，前缀逐字节可复现（缓存）。 */
 export function composeSystemPrompt(kernelPrompt: string, logline: string, premise: string): string {
   const loglineText = logline.trim();
   const premiseText = premise.trim();
@@ -55,14 +51,8 @@ export function composeSystemPrompt(kernelPrompt: string, logline: string, premi
   return sections.join("\n\n");
 }
 
-/**
- * 资源加载选项：内核提示词作 system prompt 主体 + 只注入项目根 AGENTS.md。
- * 内核提示词按「工作区类型 + 会话用途」取：聊天按 `kind` 分叉（小说版 / 练习版），
- * `deduction` = 推演专用那一份（三份常量同层并列，不拼接）。
- * `promptOverrides` = 书级覆盖（server 每次装配现读后传入）：缺键回落内置，**只改文本、不改工具面**。
- * `logline` / `premise` = 书级故事字段（仅小说工作区由 server 传入）：固定次序追加在内核提示词之后。
- * `agentsFilesOverride` 忽略 pi 的发现结果（祖先目录 + agent dir），只回项目根文件。
- */
+/** 资源加载选项：内核提示词作 system prompt 主体 + 只注入项目根 AGENTS.md。内核提示词按「工作区类型 +
+ * 会话用途」取；`promptOverrides` = 书级覆盖（缺键回落内置，**只改文本不改工具面**）；`agentsFilesOverride` 忽略 pi 发现结果。 */
 export function buildResourceLoaderOptions(
   projectRoot: string,
   kind: WorkspaceKind,

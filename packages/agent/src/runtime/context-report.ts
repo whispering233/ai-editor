@@ -39,11 +39,7 @@ import {
 } from "@whispering233/ai-editor-shared";
 import { promptTokensOf } from "./usage.js";
 
-/**
- * 投影消息的结构化视图：只钉本报告真正读的两个字段。
- * （pi 的 `AgentMessage` 类型来自 `@earendil-works/pi-agent-core`，本包不直接依赖它；
- * 多角色消息（custom / 分支摘要 / 压缩摘要）本来也只能按结构读。）
- */
+/** 投影消息的结构化视图：只钉本报告真正读的两个字段（多角色消息本来也只能按结构读）。 */
 interface ContextMessage {
   role: string;
   content?: unknown;
@@ -55,11 +51,7 @@ interface ContextMessage {
 const BUCKETS = ["user", "assistant", "toolResult", "thinking", "other"] as const;
 type Bucket = (typeof BUCKETS)[number];
 
-/**
- * pi 的 system 段名 → 中文标签。**未知名原样回显段名**（不猜、不合并）：
- * 段名是 pi 的词汇（`preamble` / `project_context` / `cwd` / `addendum`，以及无 customPrompt 时的
- * `tools` / `rules` / `docs` / `skills`），这张表只做展示翻译，不参与判定。
- */
+/** pi 的 system 段名 → 中文标签；**未知名原样回显段名**（不猜、不合并）。 */
 const SECTION_LABELS: Record<string, string> = {
   preamble: "内核提示词",
   project_context: "项目规则（AGENTS.md）",
@@ -339,10 +331,8 @@ function toolCallNames(message: ContextMessage): string[] {
     .map((part) => part.name as string);
 }
 
-/**
- * 最近一次真实请求：usage 的判定归 pi（`getLastAssistantUsage`），再按**对象同一性**在投影里
- * 定位那条回复——定位不到说明它来自已被分支切换剔除的消息，整项省略（不给旧分支的数字）。
- */
+/** 最近一次真实请求：usage 判定归 pi（`getLastAssistantUsage`），再按**对象同一性**定位那条回复；
+ * 定位不到 = 它来自已被分支切换剔除的消息，整项省略（不给旧分支的数字）。 */
 function lastRequestOf(projection: ReturnType<typeof buildSessionProjection>): ContextReport["lastRequest"] {
   const usage = getLastAssistantUsage(projection.entries.map((entry) => entry.sourceEntry));
   if (usage === undefined) return undefined;
@@ -360,10 +350,7 @@ function lastRequestOf(projection: ReturnType<typeof buildSessionProjection>): C
   };
 }
 
-/**
- * 按需全文（四种 kind）。
- * 未命中 → `null`（调用方转 404）；kind 与参数不匹配也算未命中。
- */
+/** 按需全文（四种 kind）；未命中 → `null`（调用方转 404），kind 与参数不匹配也算未命中。 */
 export function renderContextText(entries: readonly SessionEntry[], query: ContextTextQuery): ContextTextRes | null {
   const projection = buildSessionProjection([...entries]);
   const dump = (text: string): ContextTextRes => ({ kind: query.kind, ...truncateText(text) });

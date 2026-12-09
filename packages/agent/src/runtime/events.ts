@@ -35,10 +35,7 @@ export interface SseProjectionOptions {
 type MessageUpdateEvent = Extract<AgentSessionEvent, { type: "message_update" }>;
 type AssistantMessageEventOf = MessageUpdateEvent["assistantMessageEvent"];
 
-/**
- * details 随帧下发的工具名集合（门控依据）：提案工具（提案载荷）∪ shared `TOOL_DETAILS_TO_CLIENT`
- * （details 是 UI 真实数据面的 AUTO 工具，如练习点评卡）——两份工具名清单都来自 shared，此处只做并集。
- */
+/** details 随帧下发的工具名集合（门控依据）：提案工具 ∪ shared `TOOL_DETAILS_TO_CLIENT`，两份清单都来自 shared。 */
 const DETAILS_TO_CLIENT_TOOL_NAME_SET: ReadonlySet<string> = new Set<string>([
   ...PROPOSAL_TOOLS,
   ...TOOL_DETAILS_TO_CLIENT,
@@ -67,10 +64,7 @@ export function createPingFrame(): SseFrame {
   return { event: "ping", data: {} };
 }
 
-/**
- * 占用条字段（无 getContextUsage 或返回 undefined 时不带该键）。
- * 导出供 server 合成 agent_end 复用——字段名只在此处拼一次。
- */
+/** 占用条字段（无 getContextUsage 或返回 undefined 时不带该键）；导出供 server 合成 agent_end 复用。 */
 export function contextUsageField(options: SseProjectionOptions): Record<string, unknown> {
   const usage = options.getContextUsage?.();
   if (usage === undefined) return {};
@@ -103,15 +97,14 @@ function toolCallMetadata(event: MessageUpdateEvent): { id: string; toolName: st
   return id !== null && toolName !== null ? { id, toolName } : null;
 }
 
-/**
- * assistant 增量事件投影：剥离 `partial`（完整消息快照）。
- * `done` / `error` 两种收尾事件还挂着完整消息（`message` / `error`），同样只留 `reason`——
- * 消息终态由随后的 `message_end` 帧负责。
- */
+/** assistant 增量事件投影：剥离 `partial`（完整消息快照）；`done` / `error` 只留 `reason`——
+ * 消息终态由随后的 `message_end` 帧负责。 */
 function projectAssistantMessageEvent(event: AssistantMessageEventOf): Record<string, unknown> {
   if (event.type === "done") return { type: "done", reason: event.reason };
   if (event.type === "error") return { type: "error", reason: event.reason };
 
+  // SAFETY: pi 的 assistant 消息事件是纯 JSON 可序列化对象（own 可枚举键即线协议字段），
+  // 故 spread 出的 `rest` 可直接下发（TS 无法校验这一点）。
   const { partial: _partial, ...rest } = event as unknown as Record<string, unknown> & { partial?: unknown };
   void _partial;
   // thinking_end 的 content 是整段思维链（可达数十 KB）：客户端已通过 thinking_delta 拿到增量、
@@ -144,11 +137,8 @@ function messageField(message: unknown): Record<string, unknown> | null {
   return projected === null ? null : { message: projected };
 }
 
-/**
- * 单个 pi 会话事件 → SSE 帧；不投影的事件返回 null（调用方跳过）。
- * 帧内容只由输入与 options 取值决定（便于单测逐事件断言）；唯一例外是 `speedMeter` 的有状态推进：
- * 同样的输入 + 同样的 options 取值 + 同样的 meter 状态 ⇒ 同样的帧。
- */
+/** 单个 pi 会话事件 → SSE 帧；不投影的事件返回 null（调用方跳过）。帧内容只由输入与 options 决定
+ * （便于逐事件断言），唯一例外是 `speedMeter` 的有状态推进（同输入 + 同 options + 同 meter 状态 ⇒ 同帧）。 */
 export function toSseFrame(event: AgentSessionEvent, options: SseProjectionOptions = {}): SseFrame | null {
   // 每个事件先喂一次 meter（它自己按事件类型决定起表/出样本），样本只在 assistant 的 message_end 帧用上
   const speed = options.speedMeter?.onEvent(event) ?? null;
@@ -291,13 +281,8 @@ export function toSseFrame(event: AgentSessionEvent, options: SseProjectionOptio
   }
 }
 
-/**
- * 工具结果 projection：
- * - details 不在放行集合（`DETAILS_TO_CLIENT_TOOL_NAME_SET`）的工具：只给 `content`
- *   （details 与 content 重复，且可能是整棵大纲/全图）
- * - 放行的工具：附带 `details`——提案工具为提案载荷 `{ proposal_id, type, preview }`
- *   （前端提案卡的唯一数据面），AUTO 工具为它自己的产出载荷（练习点评卡，见 shared `TOOL_DETAILS_TO_CLIENT`）
- */
+/** 工具结果 projection：details 不在 `DETAILS_TO_CLIENT_TOOL_NAME_SET` 的工具只给 `content`（details 与它重复，且可能是整棵大纲）；
+ * 其余附带 `details`——提案工具为 `{ proposal_id, type, preview }`（前端提案卡唯一数据面），AUTO 工具为自身产出（shared `TOOL_DETAILS_TO_CLIENT`）。 */
 function projectToolResult(toolName: string, result: unknown): Record<string, unknown> {
   const record = (typeof result === "object" && result !== null ? result : {}) as Record<string, unknown>;
   const content = record.content ?? [];

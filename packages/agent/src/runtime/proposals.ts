@@ -41,32 +41,21 @@ export type { Proposal };
 /** 提案 TTL（10 分钟；confirm/reject 引用——超期按不存在处理） */
 export const PROPOSAL_TTL_MS = 10 * 60_000;
 
-/**
- * 提案条数上限（超限淘汰 createdAt 最旧）。
- * 取 200 为数量级防御：正常会话一轮最多 16 个提案、挂卡不确认的残留按 TTL 自动过期，
- * 200 足以覆盖极端多轮场景且内存占用可忽略（防无限增长）。
- */
+/** 提案条数上限（超限淘汰 createdAt 最旧）。取 200 为数量级防御：一轮最多 16 个提案 + TTL 自动过期，
+ * 200 足够覆盖极端多轮且内存可忽略（防无限增长）。 */
 export const PROPOSAL_MAX_COUNT = 200;
 
 /** 提案仓接口（confirm/reject 路由消费：get/peek；项目切换调 clear） */
 export interface ProposalStore {
   /** 存入提案（TTL 从 createdAt 起算；先清过期、超限淘汰最旧） */
   set(proposal: Proposal): void;
-  /**
-   * 按 id + 项目取：不存在 / 过期 / **跨项目** → null。
-   * 跨项目返回 null 即防御 PROPOSAL_PROJECT_MISMATCH 语义（提案绑定 project_id）。
-   */
+  /** 按 id + 项目取：不存在 / 过期 / **跨项目** → null（即防御 PROPOSAL_PROJECT_MISMATCH 语义）。 */
   get(proposalId: string, projectId: string): Proposal | null;
-  /**
-   * 仅按 id 取（不校验项目）：区分「404 PROPOSAL_NOT_FOUND」与「409 PROPOSAL_PROJECT_MISMATCH」用
-   * ——get 返回 null 后 peek 仍可见 ⇒ 跨项目误操作。过期条目同样视为不存在（惰性清理）。
-   */
+  /** 仅按 id 取（不校验项目）：区分 404 PROPOSAL_NOT_FOUND 与 409 PROPOSAL_PROJECT_MISMATCH 用
+   * （get 返回 null 后 peek 仍可见 ⇒ 跨项目误操作）；过期条目同样视为不存在（惰性清理）。 */
   peek(proposalId: string): Proposal | null;
-  /**
-   * 按 id 移除单条（一次性消费：confirm/reject 终态后移除——瞬态交互对象，
-   * 残留只会让重复 confirm 产生重复执行或反复 409）。
-   * 与 clear 的区别：clear 清空全部（切换项目用），remove 只移除指定提案。
-   */
+  /** 按 id 移除单条（一次性消费：confirm/reject 终态后移除——瞬态交互对象，残留会让重复 confirm
+   * 产生重复执行或反复 409）；与 clear 的区别：clear 清空全部（切项目用）。 */
   remove(proposalId: string): void;
   /** 清空全部项目提案（create/open/close 切换项目时调用） */
   clear(): void;
@@ -82,12 +71,8 @@ export interface ProposalStoreOptions {
   maxCount?: number;
 }
 
-/**
- * 创建提案仓实例。
- * 过期策略：**惰性过期 + 按需清理**——get/peek 只清理命中的单条，set 前扫全仓清理；
- * 无定时器（定时器引入时钟耦合且小仓无必要，测试用假时钟直接断言）。
- * 淘汰策略：条数超限时淘汰 createdAt **最旧**的提案（sweep 过期后仍满则循环淘汰最旧）。
- */
+/** 创建提案仓实例。过期策略：**惰性过期 + 按需清理**（get/peek 只清理命中的单条，set 前扫全仓）；
+ * **无定时器**（时钟耦合且小仓无必要）；条数超限淘汰 createdAt **最旧**的提案。 */
 export function createProposalStore(options: ProposalStoreOptions = {}): ProposalStore {
   const ttlMs = options.ttlMs ?? PROPOSAL_TTL_MS;
   const maxCount = options.maxCount ?? PROPOSAL_MAX_COUNT;
@@ -158,18 +143,12 @@ export const defaultProposalStore: ProposalStore = createProposalStore();
 
 // ============ 提案 build 层 ============
 
-/**
- * 提案 build 层入口签名（args 已过 pi 的参数校验——preflight 返回的校验形态）。
- * run 层裁剪只返回 `{ proposal_id, summary }`，完整 Proposal 对象须经 build 层重建
- * （与 run 内部产出同源确定：同 ctx + 同 args 结果一致）。
- */
+/** 提案 build 层入口签名（args 已过 pi 的参数校验）。run 层只返回 `{ proposal_id, summary }`，
+ * 完整 Proposal 须经 build 层重建（同 ctx + 同 args 结果确定）。 */
 export type ProposalBuilder = (ctx: ToolContext, args: unknown) => Proposal;
 
-/**
- * 17 个 propose_* 工具名 → build 层函数。
- * 运行时查表缺失（非提案工具）返回 undefined；完整性由测试断言覆盖
- * （Object.keys(PROPOSAL_BUILDERS) === PROPOSAL_TOOLS）。
- */
+/** 17 个 propose_* 工具名 → build 层函数；运行时查表缺失（非提案工具）返回 undefined，
+ * 完整性由测试断言覆盖（`Object.keys(PROPOSAL_BUILDERS) === PROPOSAL_TOOLS`）。 */
 export const PROPOSAL_BUILDERS: Record<string, ProposalBuilder> = {
   propose_create_entity: (ctx, args) => buildProposeCreateEntity(ctx, args as never),
   propose_update_entity: (ctx, args) => buildProposeUpdateEntity(ctx, args as never),
@@ -205,16 +184,8 @@ interface ProposalRunResult {
   summary: string;
 }
 
-/**
- * 构造提案 sink：pi 工具适配层在 PROPOSAL 工具执行成功后调用。
- * 1. 按工具名取 build 函数重建**完整 Proposal**（run 层返回值不含预览细节）
- * 2. `proposal_id` 以 run 返回值为准覆盖（build 每次生成新 id；三处必须同一 id：
- *    tool content / SSE details / 仓 key）
- * 3. 入仓（confirm/reject 取用），返回推给前端的载荷 `{ proposal_id, type, preview }`
- *
- * run 返回值形状不符（缺 proposal_id）→ 抛错：工具适配层会把它变成 error tool result
- * 喂回模型自纠（与「抛错即失败」契约一致），不得静默吞掉。
- */
+/** 构造提案 sink（pi 工具适配层在 PROPOSAL 工具执行成功后调用）：按工具名 build 出**完整 Proposal**、
+ * `proposal_id` 以 run 返回值为准覆盖（tool content / SSE details / 仓 key 三处同一 id）、入仓并回前端载荷；形状不符则抛错（适配层转 error tool result 喂回模型自纠）。 */
 export function createProposalSink(options: CreateProposalSinkOptions = {}): ProposalSink {
   const store = options.store ?? defaultProposalStore;
   return ({ toolName, params, result, toolContext }) => {
@@ -242,9 +213,8 @@ function parseProposalRunResult(toolName: string, result: unknown): ProposalRunR
   };
 }
 
-/** 提案载荷生成（导出供测试与调用方复用；与 sink 内部同一逻辑）
- * preview 恒含 `summary`（结构化预览字段平铺其上）：模型可见的 tool content 与提案卡都需要一句话摘要，
- * 结构化 preview（如 propose_reorder_timepoints 的 `{changes}`）不得把它覆盖掉。 */
+/** 提案载荷生成（导出供测试与调用方复用；与 sink 内部同一逻辑）：preview 恒含 `summary`（结构化预览
+ * 字段平铺其上），结构化 preview 不得把它覆盖掉。 */
 export function toProposalPayload(proposal: Proposal): ProposalPayload {
   return {
     proposal_id: proposal.proposal_id,

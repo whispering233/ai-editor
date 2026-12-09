@@ -10,10 +10,7 @@
 import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
 import type { ChatSpeed } from "@whispering233/ai-editor-shared";
 
-/**
- * 最小时长守卫：短于此值的样本不下发（时长极小 ⇒ tps 被首包与网络抖动放大成假数字）。
- * 单位毫秒；数值单源在此。
- */
+/** 最小时长守卫：短于此值的样本不下发（时长极小 ⇒ tps 被首包与网络抖动放大成假数字）；单位毫秒，数值单源在此。 */
 export const SPEED_MIN_DURATION_MS = 250;
 
 /** 算作「已开始生成」的增量类型（start / end 类事件不算） */

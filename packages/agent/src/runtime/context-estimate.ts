@@ -14,24 +14,15 @@
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { buildSessionProjection, convertToLlm, type SessionEntry } from "@earendil-works/pi-coding-agent";
 
-/**
- * 估算某条分支的上下文占用量。
- *
- * @param entries 会话文件的全部条目（`SessionManager.getEntries()`）
- * @param leafId 目标叶子（缺省 = 活动叶子）；历史预览也走同一函数，只看那一条分支
- * @returns 估算 token 数；`<= 0`（空会话 / 投影为空）→ null，调用方据此不给占用数字
- */
+/** 估算某条分支的上下文占用 token 数；`<= 0`（空会话 / 投影为空）→ null（调用方据此不给占用数字）。
+ * `entries` = `SessionManager.getEntries()`；`leafId` 缺省 = 活动叶子（历史预览也走同一函数，只看那一条分支）。 */
 export function estimateSessionContextTokens(
   entries: readonly SessionEntry[],
   leafId?: string | null,
 ): number | null {
   const projection = buildSessionProjection([...entries], leafId ?? undefined);
-  // **必须先 `convertToLlm`**：`AgentMessage` 比 pi-ai 的 `Message` 宽——会话投影里还带着
-  // `compactionSummary` / `branchSummary` / `custom` / `bashExecution` 四种 role，而 pi-ai 的估算器
-  // 只认 system / user / assistant / toolResult（未知 role 会走 assistant 分支去迭代 `content`，
-  // 对 `summary` 这类字符串字段直接 `TypeError: content is not iterable`）。
-  // `convertToLlm` 是 pi 自己的转换（压缩摘要拼成 user 文本、bash 执行转文本），用它而不是自写
-  // role 分支：换算口径与 pi 发给模型的那份上下文完全一致。
+  // **必须先 `convertToLlm`**：投影带着 pi-ai 估算器不认的 role（未知 role 会 `TypeError: content is not iterable`）；
+  // 用 pi 自己的转换（压缩摘要拼成 user 文本、bash 执行转文本），换算口径才与发给模型的那份上下文一致。
   const { tokens } = estimateContextTokens(convertToLlm(projection.messages));
   return tokens > 0 ? tokens : null;
 }

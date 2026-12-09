@@ -127,10 +127,8 @@ export function projectToolResultMessage(message: ToolResultMessage): WireMessag
   };
 }
 
-/**
- * 任意 pi 消息 → 线协议投影；未知角色返回 null（调用方据此丢弃该帧）。
- * 判定按 role 分支（不用 instanceof——消息可能来自反序列化的会话文件，原型链不可靠）。
- */
+/** 任意 pi 消息 → 线协议投影；未知角色返回 null（调用方丢弃该帧）；**按 role 分支，不用 `instanceof`**
+ * （消息可能来自反序列化的会话文件，原型链不可靠）。 */
 export function projectMessageForWire(message: unknown): WireMessage | null {
   if (typeof message !== "object" || message === null) return null;
   const role = (message as { role?: unknown }).role;

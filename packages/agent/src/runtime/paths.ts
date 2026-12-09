@@ -13,18 +13,12 @@ import type { ContextSessionType } from "@whispering233/ai-editor-shared";
 /** 项目内会话目录名（纯本地目录：不进备份/导出/云端；server 侧遗留白名单与恢复口径共用同一常量） */
 export const SESSIONS_DIR_NAME = "sessions";
 
-/**
- * 推演一次性会话的子目录名（`<项目根>/sessions/deduction`）。
- * **子目录 ⇒ pi 的会话发现不递归**（`SessionManager.list` → `listSessionsFromDir` 只 `readdir` 一层）
- * ⇒ 这些会话自动不进聊天面板列表，同时留盘作「这一轮 AI 看到了什么、产出了什么」的审计记录。
- */
+/** 推演一次性会话子目录名（`<项目根>/sessions/deduction`）：**子目录 ⇒ pi 的会话发现不递归**
+ * （`listSessionsFromDir` 只 `readdir` 一层）⇒ 自动不进聊天面板列表，同时留盘作审计记录。 */
 export const DEDUCTION_SESSIONS_DIR_NAME = "deduction";
 
-/**
- * 行内补全一次性会话的子目录名（`<项目根>/sessions/completion`）。
- * 同理是一个子目录 ⇒ 不进聊天面板列表；每次补全一个文件，留盘供调试页回看「这一句到底送了啥」
- *（调优闭环，见 docs/design/90-inline-completion.md §9）。
- */
+/** 行内补全一次性会话子目录名（`<项目根>/sessions/completion`）：同理子目录 ⇒ 不进聊天面板列表；
+ * 每次补全一个文件，留盘供调试页回看（调优闭环，见 docs/design/90-inline-completion.md §9）。 */
 export const COMPLETION_SESSIONS_DIR_NAME = "completion";
 
 /** 项目规则文件名（唯一持久化上下文通道；读取只认项目根这一个文件。re-export shared 的单一事实源） */
@@ -40,11 +34,8 @@ export function projectSessionsDir(projectRoot: string): string {
   return join(resolve(projectRoot), SESSIONS_DIR_NAME);
 }
 
-/**
- * 会话类型 → 子目录名（`null` = 直接在 `sessions/` 下）。
- * **唯一映射**：按会话类型派发目录只走这一张表（`sessionDirOf` 与装配期都消费它）。
- * 与 `SessionPurpose` 同名同值但**不互相赋值**：用途是装配轴，类型是 URL 参数。
- */
+/** 会话类型 → 子目录名（`null` = 直接在 `sessions/` 下）。**唯一映射**：派发只走这一张表；
+ * 与 `SessionPurpose` 同名同值但**不互相赋值**（用途是装配轴，类型是 URL 参数）。 */
 const SESSIONS_SUBDIR_BY_TYPE: Record<ContextSessionType, string | null> = {
   chat: null,
   deduction: DEDUCTION_SESSIONS_DIR_NAME,
@@ -57,10 +48,7 @@ export function sessionsDirOf(projectRoot: string, type: ContextSessionType): st
   return sub === null ? projectSessionsDir(projectRoot) : join(projectSessionsDir(projectRoot), sub);
 }
 
-/**
- * 推演一次性会话目录绝对路径（`<项目根>/sessions/deduction`）：每轮推演一个新会话文件，
- * 不复用聊天会话（推演不是对话，见 docs/design/70-deduction.md §3.1）。
- */
+/** 推演一次性会话目录绝对路径：每轮推演一个新会话文件，不复用聊天会话（推演不是对话，见 docs/design/70-deduction.md §3.1）。 */
 export function projectDeductionSessionsDir(projectRoot: string): string {
   return join(projectSessionsDir(projectRoot), DEDUCTION_SESSIONS_DIR_NAME);
 }
