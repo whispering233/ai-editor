@@ -13,7 +13,7 @@ import { normalizeSourceUrl, REFERENCE_EXCERPT_PREVIEW_CHARS, truncate } from "@
 import { listEntities } from "@whispering233/ai-editor-db";
 import type { ProposeCreateReferenceArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
-import { buildProposal, checkProposalAborted, type ToolProposalResult } from "./types.js";
+import { buildProposal, proposalRun } from "./types.js";
 
 /** 首行（摘录预览只看首行；`\r\n` 与 `\n` 同口径） */
 function firstLineOf(text: string): string {
@@ -79,12 +79,4 @@ export function buildProposeCreateReference(ctx: ToolContext, args: ProposeCreat
 }
 
 /** propose_create_reference run：中止检查 + 产出结果 */
-export function runProposeCreateReference(
-  ctx: ToolContext,
-  args: ProposeCreateReferenceArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeCreateReference(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeCreateReference = proposalRun(buildProposeCreateReference);

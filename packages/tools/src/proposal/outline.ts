@@ -26,14 +26,13 @@ import type {
 import type { ToolContext } from "../context.js";
 import {
   buildProposal,
-  checkProposalAborted,
+  proposalRun,
   refOutlineNode,
   refOutlineNodeExists,
   requireChapterNode,
   requireOutlineNode,
   type Proposal,
   type ProposalReference,
-  type ToolProposalResult,
 } from "./types.js";
 
 /** 产出新增大纲节点提案（parent_id 缺省挂根；**只有 volume 能缺省**，chapter 必须显式指定卷） */
@@ -57,15 +56,7 @@ export function buildProposeOutlineNode(ctx: ToolContext, args: ProposeOutlineNo
 }
 
 /** propose_outline_node run */
-export function runProposeOutlineNode(
-  ctx: ToolContext,
-  args: ProposeOutlineNodeArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeOutlineNode(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeOutlineNode = proposalRun(buildProposeOutlineNode);
 
 /**
  * 产出移动大纲节点提案（目标父须可容纳该层级）。
@@ -101,15 +92,7 @@ export function buildProposeMoveNode(ctx: ToolContext, args: ProposeMoveNodeArgs
 }
 
 /** propose_move_node run */
-export function runProposeMoveNode(
-  ctx: ToolContext,
-  args: ProposeMoveNodeArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeMoveNode(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeMoveNode = proposalRun(buildProposeMoveNode);
 
 /** 产出删除大纲节点提案（软删 + 递归子树，可回收站还原） */
 export function buildProposeDeleteNode(ctx: ToolContext, args: ProposeDeleteNodeArgs): Proposal {
@@ -124,15 +107,7 @@ export function buildProposeDeleteNode(ctx: ToolContext, args: ProposeDeleteNode
 }
 
 /** propose_delete_node run */
-export function runProposeDeleteNode(
-  ctx: ToolContext,
-  args: ProposeDeleteNodeArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeDeleteNode(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeDeleteNode = proposalRun(buildProposeDeleteNode);
 
 /**
  * 产出更新大纲节点提案（标题 / 计划摘要 / 章实际摘要，浅合并进节点）。
@@ -157,12 +132,4 @@ export function buildProposeUpdateOutlineNode(ctx: ToolContext, args: ProposeUpd
 }
 
 /** propose_update_outline_node run */
-export function runProposeUpdateOutlineNode(
-  ctx: ToolContext,
-  args: ProposeUpdateOutlineNodeArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeUpdateOutlineNode(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeUpdateOutlineNode = proposalRun(buildProposeUpdateOutlineNode);

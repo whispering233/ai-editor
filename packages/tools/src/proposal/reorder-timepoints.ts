@@ -21,7 +21,7 @@
 import { listTimepoints } from "@whispering233/ai-editor-db";
 import type { ProposeReorderTimepointsArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
-import { buildProposal, checkProposalAborted, refEntity, type Proposal, type ToolProposalResult } from "./types.js";
+import { buildProposal, proposalRun, refEntity, type Proposal } from "./types.js";
 
 /**
  * 校验 args.timepoint_ids 与当前时间点 id 集合完全相等（缺/多/重复 → 抛错）。
@@ -85,12 +85,4 @@ export function buildProposeReorderTimepoints(ctx: ToolContext, args: ProposeReo
 }
 
 /** propose_reorder_timepoints run：中止检查 + 产出裁剪结果（tool_result 不含预览，2026-08 修订） */
-export function runProposeReorderTimepoints(
-  ctx: ToolContext,
-  args: ProposeReorderTimepointsArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeReorderTimepoints(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeReorderTimepoints = proposalRun(buildProposeReorderTimepoints);

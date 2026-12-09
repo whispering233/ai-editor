@@ -34,7 +34,7 @@ import type { ProposeAddDeltaArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
 // 白名单单一事实源（卡片 5.5 / 5.6）：client 与 tools 共消费 shared 常量，禁止各自手抄
 import { IMMUTABLE_FIELDS, REMOVED_CHARACTER_FIELDS, SET_ONLY_FIELDS } from "@whispering233/ai-editor-shared";
-import { buildProposal, checkProposalAborted, refOutlineNode, requireOutlineNode, resolveEndpoint, type Proposal, type ToolProposalResult } from "./types.js";
+import { buildProposal, proposalRun, refOutlineNode, requireOutlineNode, resolveEndpoint, type Proposal } from "./types.js";
 
 /**
  * 事实字段守卫：`targetType` 的事实字段（shared `SET_ONLY_FIELDS`）出现非 `set` 的 op → 抛错。
@@ -110,12 +110,4 @@ export function buildProposeAddDelta(ctx: ToolContext, args: ProposeAddDeltaArgs
 }
 
 /** propose_add_delta run */
-export function runProposeAddDelta(
-  ctx: ToolContext,
-  args: ProposeAddDeltaArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeAddDelta(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeAddDelta = proposalRun(buildProposeAddDelta);

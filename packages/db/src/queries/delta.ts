@@ -26,13 +26,14 @@
 
 import type { DeltaChange, DeltaRecord, DeltaRow, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { generateId, mapRowToDelta } from "@whispering233/ai-editor-shared";
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { deltaRecords, entities } from "../tables.js";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { deltaRecords } from "../tables.js";
 import { nowIso } from "../storage/atomic.js";
 import { withTransaction, type Db } from "../connection.js";
 import { queryDb } from "../query-db.js";
 import { parseJsonArrayColumn } from "./json-columns.js";
 import { findOutlineNode, readOutlineFile } from "../storage/outline.js";
+import { loadEntityEndpoints } from "./entity-endpoints.js";
 
 /**
  * 实体端点类型集合（entities 表 type 列；其余 target_type 按大纲节点处理，relation.ts 同款约定）。
@@ -145,7 +146,6 @@ export function insertDelta(db: Db, input: InsertDeltaInput): DeltaRow {
  * @param tree 已读取的 outline.json 树（调用方读取一次，避免重复 I/O）
  */
 function filterVisibleDeltas(db: Db, rows: Array<Record<string, unknown>>, tree: OutlineFileTree): DeltaRecord[] {
-  const q = queryDb(db);
  // 目标实体端点：一次 IN 查询收集软删集合与名称映射（含软删实体——名称填充不受
  // 可见性影响，过滤在另一层；relation.ts 同款取舍）。重复 target_id 用 Set 去重
  // （同一节点多条 Delta 指向同一实体时常见），避免 IN 参数重复
@@ -156,24 +156,7 @@ function filterVisibleDeltas(db: Db, rows: Array<Record<string, unknown>>, tree:
         .map((r) => r.target_id as string),
     ),
   ];
-  const entitySoftDeleted = new Set<string>();
-  const entityNames = new Map<string, string>();
-  if (entityIds.length > 0) {
- // 软删集合：WHERE deleted_at IS NOT NULL AND id IN (...)
-    const softRows = q
-      .select({ id: entities.id })
-      .from(entities)
-      .where(and(isNotNull(entities.deleted_at), inArray(entities.id, entityIds)))
-      .all();
-    for (const r of softRows) entitySoftDeleted.add(r.id);
- // 名称映射：WHERE id IN (...)
-    const nameRows = q
-      .select({ id: entities.id, name: entities.name })
-      .from(entities)
-      .where(inArray(entities.id, entityIds))
-      .all();
-    for (const r of nameRows) entityNames.set(r.id, r.name);
-  }
+  const entityEndpoints = loadEntityEndpoints(db, entityIds);
 
   const records: DeltaRecord[] = [];
   for (const raw of rows) {
@@ -185,8 +168,9 @@ function filterVisibleDeltas(db: Db, rows: Array<Record<string, unknown>>, tree:
     let targetSoftDeleted: boolean;
     let targetName: string | undefined;
     if ((ENTITY_TARGET_TYPES as readonly string[]).includes(row.target_type)) {
-      targetSoftDeleted = entitySoftDeleted.has(row.target_id);
-      targetName = entityNames.get(row.target_id);
+      const endpoint = entityEndpoints.get(row.target_id);
+      targetSoftDeleted = endpoint !== undefined && endpoint.deletedAt !== null;
+      targetName = endpoint?.name;
     } else {
       const node = findOutlineNode(tree, row.target_id);
       targetSoftDeleted = node !== undefined && node.deleted === true;
@@ -349,23 +333,7 @@ export function listDanglingDeltas(db: Db, outlineDir: string): DanglingDeltaInf
         .map((r) => r.target_id as string),
     ),
   ];
-  const entityStates = new Map<string, "ok" | "missing" | "deleted">();
-  if (entityIds.length > 0) {
-    const found = q
-      .select({ id: entities.id, deleted_at: entities.deleted_at })
-      .from(entities)
-      .where(inArray(entities.id, entityIds))
-      .all();
-    const foundIds = new Set(found.map((f) => f.id));
-    for (const id of entityIds) {
-      if (!foundIds.has(id)) {
-        entityStates.set(id, "missing");
-      } else {
-        const f = found.find((x) => x.id === id)!;
-        entityStates.set(id, f.deleted_at !== null ? "deleted" : "ok");
-      }
-    }
-  }
+  const entityEndpoints = loadEntityEndpoints(db, entityIds);
 
   const out: DanglingDeltaInfo[] = [];
   for (const raw of rows) {
@@ -383,7 +351,8 @@ export function listDanglingDeltas(db: Db, outlineDir: string): DanglingDeltaInf
  // 目标端点：实体查批量 Map / 大纲节点查树
     let targetState: "ok" | "missing" | "deleted";
     if ((ENTITY_TARGET_TYPES as readonly string[]).includes(row.target_type)) {
-      targetState = entityStates.get(row.target_id) ?? "missing";
+      const endpoint = entityEndpoints.get(row.target_id);
+      targetState = endpoint === undefined ? "missing" : endpoint.deletedAt !== null ? "deleted" : "ok";
     } else {
       const node = findOutlineNode(tree, row.target_id);
       targetState = node === undefined ? "missing" : node.deleted === true ? "deleted" : "ok";

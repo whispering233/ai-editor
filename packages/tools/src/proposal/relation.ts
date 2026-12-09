@@ -25,7 +25,7 @@ import {
 import type { RelationEndpointRef, RelationType } from "@whispering233/ai-editor-shared";
 import type { ProposeAddRelationArgs, ProposeRemoveRelationArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
-import { buildProposal, checkProposalAborted, refRelation, requireChapterNode, resolveEndpoint, type Proposal, type ToolProposalResult } from "./types.js";
+import { buildProposal, proposalRun, refRelation, requireChapterNode, resolveEndpoint, type Proposal } from "./types.js";
 
 /** 端点中文标签（错误文案用；实体取实体类型标签，大纲节点取层级标签，未知类型回退原值） */
 function endpointLabel(endpoint: RelationEndpointRef): string {
@@ -79,15 +79,7 @@ export function buildProposeAddRelation(ctx: ToolContext, args: ProposeAddRelati
 }
 
 /** propose_add_relation run */
-export function runProposeAddRelation(
-  ctx: ToolContext,
-  args: ProposeAddRelationArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeAddRelation(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeAddRelation = proposalRun(buildProposeAddRelation);
 
 /** 产出移除关系提案（确认后物理删，不进回收站） */
 export function buildProposeRemoveRelation(ctx: ToolContext, args: ProposeRemoveRelationArgs): Proposal {
@@ -105,12 +97,4 @@ export function buildProposeRemoveRelation(ctx: ToolContext, args: ProposeRemove
 }
 
 /** propose_remove_relation run */
-export function runProposeRemoveRelation(
-  ctx: ToolContext,
-  args: ProposeRemoveRelationArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeRemoveRelation(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeRemoveRelation = proposalRun(buildProposeRemoveRelation);

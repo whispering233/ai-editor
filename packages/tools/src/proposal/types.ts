@@ -208,3 +208,19 @@ export function requireHook(ctx: ToolContext, hookId: string): EntityRow {
 export function checkProposalAborted(signal?: AbortSignal): void {
   throwIfAborted(signal);
 }
+
+/**
+ * 提案工具 run 骨架（全部 propose_* 同形）：入口中止检查 → 各自的 build → 只把
+ * `{ proposal_id, summary }` 作为 tool_result 回给模型（预览细节走 `Proposal.preview`
+ * 随 `tool_execution_end` 的 details 下发）。
+ * 参数只有该工具的构建函数——差异全在 build 里，这里不装「走哪条路」的分派开关。
+ */
+export function proposalRun<Args>(
+  build: (ctx: ToolContext, args: Args) => Proposal,
+): (ctx: ToolContext, args: Args, signal?: AbortSignal) => ToolProposalResult {
+  return (ctx, args, signal) => {
+    checkProposalAborted(signal);
+    const proposal = build(ctx, args);
+    return { proposal_id: proposal.proposal_id, summary: proposal.summary };
+  };
+}

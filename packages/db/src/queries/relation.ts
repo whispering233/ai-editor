@@ -26,12 +26,13 @@ import { assertEventSingleOccursAt, getEntity } from "./entity.js";
 import type { Db } from "../connection.js";
 import type { OutlineFileNode, OutlineFileTree, RelationQueryResult, RelationRecord, RelationRow } from "@whispering233/ai-editor-shared";
 import { generateId, relationTypeSyntaxError } from "@whispering233/ai-editor-shared";
-import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { entities, relationRecords } from "../tables.js";
 import { nowIso } from "../storage/atomic.js";
 import { queryDb } from "../query-db.js";
 import { parseJsonObjectColumn } from "./json-columns.js";
+import { loadEntityEndpoints, type EntityEndpointState } from "./entity-endpoints.js";
 
 /**
  * 关系操作错误码（server 层映射 HttpError：RELATION_EXISTS → 409、其余 → 400；
@@ -90,18 +91,10 @@ function buildEndpointContext(
   const softDeleted = new Set<string>();
   const names = new Map<string, string>();
   const entityIds = [...endpointIds].filter((id) => id !== "root"); // root 非实体端点（无实际关系）
-  if (entityIds.length > 0) {
-    const q = queryDb(db);
- // 软删实体集合
-    const softRows = q
-      .select({ id: entities.id })
-      .from(entities)
-      .where(and(isNotNull(entities.deleted_at), inArray(entities.id, entityIds)))
-      .all();
-    for (const r of softRows) softDeleted.add(r.id);
- // 名称映射（含软删实体——名称填充不受可见性影响，过滤在另一层）
-    const nameRows = q.select({ id: entities.id, name: entities.name }).from(entities).where(inArray(entities.id, entityIds)).all();
-    for (const r of nameRows) names.set(r.id, r.name);
+ // 实体端点：一次 IN 查询取名称与软删态（名称含软删实体——过滤在另一层）
+  for (const [id, endpoint] of loadEntityEndpoints(db, entityIds)) {
+    names.set(id, endpoint.name);
+    if (endpoint.deletedAt !== null) softDeleted.add(id);
   }
  // 大纲端点：读一次树，收集软删节点与标题
   if (endpointIds.size > 0) {
@@ -530,14 +523,15 @@ export interface DanglingRelationInfo {
 
 /** 端点状态判定（实体查预构建批量 Map / 大纲节点查树；root 恒为正常——树根非关系端点但无害） */
 function checkEndpointState(
-  entityStates: ReadonlyMap<string, "ok" | "missing" | "deleted">,
+  entityEndpoints: ReadonlyMap<string, EntityEndpointState>,
   tree: OutlineFileTree,
   type: string,
   id: string,
 ): "ok" | "missing" | "deleted" {
   if (id === "root") return "ok";
   if ((ENTITY_ENDPOINT_TYPES as readonly string[]).includes(type)) {
-    return entityStates.get(id) ?? "missing";
+    const endpoint = entityEndpoints.get(id);
+    return endpoint === undefined ? "missing" : endpoint.deletedAt !== null ? "deleted" : "ok";
   }
   if (type === OUTLINE_ENDPOINT_TYPE) {
     const node = findOutlineNode(tree, id);
@@ -574,28 +568,12 @@ export function listDanglingRelations(db: Db, outlineDir: string): DanglingRelat
     if ((ENTITY_ENDPOINT_TYPES as readonly string[]).includes(r.source_type)) entityIds.add(r.source_id);
     if ((ENTITY_ENDPOINT_TYPES as readonly string[]).includes(r.target_type)) entityIds.add(r.target_id);
   }
-  const entityStates = new Map<string, "ok" | "missing" | "deleted">();
-  if (entityIds.size > 0) {
-    const found = queryDb(db)
-      .select({ id: entities.id, deleted_at: entities.deleted_at })
-      .from(entities)
-      .where(inArray(entities.id, [...entityIds]))
-      .all();
-    const foundIds = new Set(found.map((f) => f.id));
-    for (const id of entityIds) {
-      if (!foundIds.has(id)) {
-        entityStates.set(id, "missing");
-      } else {
-        const f = found.find((x) => x.id === id)!;
-        entityStates.set(id, f.deleted_at !== null ? "deleted" : "ok");
-      }
-    }
-  }
+  const entityEndpoints = loadEntityEndpoints(db, [...entityIds]);
 
   const out: DanglingRelationInfo[] = [];
   for (const raw of rows) {
     const r = rowToRelationRow(raw);
-    const source = checkEndpointState(entityStates, tree, r.source_type, r.source_id);
+    const source = checkEndpointState(entityEndpoints, tree, r.source_type, r.source_id);
     if (source !== "ok") {
       out.push({
         id: r.id,
@@ -607,7 +585,7 @@ export function listDanglingRelations(db: Db, outlineDir: string): DanglingRelat
         reason: source === "missing" ? "source_missing" : "source_deleted",
       });
     }
-    const target = checkEndpointState(entityStates, tree, r.target_type, r.target_id);
+    const target = checkEndpointState(entityEndpoints, tree, r.target_type, r.target_id);
     if (target !== "ok") {
       out.push({
         id: r.id,

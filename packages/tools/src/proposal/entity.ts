@@ -13,7 +13,7 @@
 import { getEntity } from "@whispering233/ai-editor-db";
 import type { ProposeCreateEntityArgs, ProposeDeleteEntityArgs, ProposeUpdateEntityArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
-import { buildProposal, checkProposalAborted, refEntity, type Proposal, type ToolProposalResult } from "./types.js";
+import { buildProposal, proposalRun, refEntity, type Proposal } from "./types.js";
 
 /** 产出创建实体提案（无引用对象——新实体 id 由 S6.7 执行时生成） */
 export function buildProposeCreateEntity(ctx: ToolContext, args: ProposeCreateEntityArgs): Proposal {
@@ -28,15 +28,7 @@ export function buildProposeCreateEntity(ctx: ToolContext, args: ProposeCreateEn
 }
 
 /** propose_create_entity run：中止检查 + 产出裁剪结果 */
-export function runProposeCreateEntity(
-  ctx: ToolContext,
-  args: ProposeCreateEntityArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeCreateEntity(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeCreateEntity = proposalRun(buildProposeCreateEntity);
 
 /** 产出更新实体提案（引用实体存在 + updated_at 快照） */
 export function buildProposeUpdateEntity(ctx: ToolContext, args: ProposeUpdateEntityArgs): Proposal {
@@ -55,15 +47,7 @@ export function buildProposeUpdateEntity(ctx: ToolContext, args: ProposeUpdateEn
 }
 
 /** propose_update_entity run */
-export function runProposeUpdateEntity(
-  ctx: ToolContext,
-  args: ProposeUpdateEntityArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeUpdateEntity(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeUpdateEntity = proposalRun(buildProposeUpdateEntity);
 
 /** 产出删除实体提案（软删 + 级联关系与 Delta，可回收站还原） */
 export function buildProposeDeleteEntity(ctx: ToolContext, args: ProposeDeleteEntityArgs): Proposal {
@@ -81,12 +65,4 @@ export function buildProposeDeleteEntity(ctx: ToolContext, args: ProposeDeleteEn
 }
 
 /** propose_delete_entity run */
-export function runProposeDeleteEntity(
-  ctx: ToolContext,
-  args: ProposeDeleteEntityArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeDeleteEntity(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeDeleteEntity = proposalRun(buildProposeDeleteEntity);

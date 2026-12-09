@@ -82,8 +82,31 @@ import { runGetChapterText, runSearchManuscript, DEFAULT_TEXT_PAGE_CHARS, MAX_MA
 import { runGetDeductionMarks } from "./query/deduction.js";
 import { runComputeState, runGetDeltaHistory } from "./query/delta.js";
 
+/**
+ * 工具定义的「不含权限与工作区」部分：permission + scope 在同一组里恒为同一对值，
+ * 逐条定义重复写这两行没有信息量——由下方组级装配一次给全组（定义体只留
+ * name / description / parameters / run 与两个 `*Exclusive` 装配标记）。
+ */
+type ToolDefBody = Omit<ToolDefinition, "permission" | "scope">;
+
+/** 小说工作区的自动权限工具（查询 / 分析 / 伏笔 / 推演与批注提交） */
+const asNovelAuto = (defs: readonly ToolDefBody[]): ToolDefinition[] =>
+  defs.map((def) => ({ ...def, permission: TOOL_PERMISSION.AUTO, scope: "novel" }));
+
+/** 小说工作区的提案工具（propose_*：用户确认后才落库） */
+const asNovelProposal = (defs: readonly ToolDefBody[]): ToolDefinition[] =>
+  defs.map((def) => ({ ...def, permission: TOOL_PERMISSION.PROPOSAL, scope: "novel" }));
+
+/** 练习工作区的自动权限工具（四个只读 + 三个写 AI 产出） */
+const asPracticeAuto = (defs: readonly ToolDefBody[]): ToolDefinition[] =>
+  defs.map((def) => ({ ...def, permission: TOOL_PERMISSION.AUTO, scope: "practice" }));
+
+/** 两种工作区都注册的通用工具（web_search / fetch_content） */
+const asCommonAuto = (defs: readonly ToolDefBody[]): ToolDefinition[] =>
+  defs.map((def) => ({ ...def, permission: TOOL_PERMISSION.AUTO, scope: "common" }));
+
 /** 查询类工具定义（S6.3 + 卡 12.9 + D4 + 千章导航，「查询类（自动）」13 个；权限全为 AUTO） */
-const queryToolDefs: ToolDefinition[] = [
+const queryToolDefs = asNovelAuto([
   {
     name: "get_entity",
     description:
@@ -92,8 +115,6 @@ const queryToolDefs: ToolDefinition[] = [
       "不存在或已软删返回 null。" +
       "reference（参考资料）另附 content = 正文的轻量 md 投影（非块 JSON；未写过正文为空串）。",
     parameters: getEntityArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runGetEntity,
   },
   {
@@ -107,8 +128,6 @@ const queryToolDefs: ToolDefinition[] = [
       "**仅伏笔（hook）生命周期有意义**（character 已无该字段）；" +
       "tags 要求 data.tags 数组包含全部指定标签。返回匹配实体列表（名称 + 类型 + 关键字段摘要）。",
     parameters: searchEntitiesArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runSearchEntities,
   },
   {
@@ -121,8 +140,6 @@ const queryToolDefs: ToolDefinition[] = [
       RELATION_TYPES.join("/") +
       "；端点软删的关系不可见。",
     parameters: queryRelationshipsArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runQueryRelationships,
   },
   {
@@ -139,8 +156,6 @@ const queryToolDefs: ToolDefinition[] = [
       "章节点 data.result_summary = 写完之后的事实摘要（作者的 summary 是写作前的计划摘要，两者并存）：" +
       "做跨章衔接、一致性或伏笔回收分析前先读它，不要凭标题推断。",
     parameters: getOutlineArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runGetOutline,
   },
   {
@@ -149,8 +164,6 @@ const queryToolDefs: ToolDefinition[] = [
       "大纲节点路径查询：返回从根到指定节点的路径 ID 列表（含 root，如 [root, vol-1, ch-3, sc-15]）。" +
       "节点不存在或已软删返回 null。",
     parameters: getOutlinePathArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runGetOutlinePath,
   },
   {
@@ -169,8 +182,6 @@ const queryToolDefs: ToolDefinition[] = [
       OUTLINE_SEARCH_SNIPPET_CHARS +
       " 字片段。",
     parameters: searchOutlineArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runSearchOutline,
   },
   {
@@ -189,8 +200,6 @@ const queryToolDefs: ToolDefinition[] = [
       "未写过正文的章返回 char_count=0、text=\"\"。" +
       "**只读**：工具面不存在任何正文写工具——正文只读、只评论、只建议，落笔由作者完成。",
     parameters: getChapterTextArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runGetChapterText,
   },
   {
@@ -207,8 +216,6 @@ const queryToolDefs: ToolDefinition[] = [
       " 字的片段（多处命中只给第一处，被截的一侧带「…」）。" +
       "query 必填（空串或纯空白报错）；只看正文文本，不含标题/设定；软删章不出现。**只读**。",
     parameters: searchManuscriptArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runSearchManuscript,
   },
   {
@@ -221,8 +228,6 @@ const queryToolDefs: ToolDefinition[] = [
       "（「从起点到终点这段是否成立」）。无标记或标记全部失效返回空 marks/spans（不报错）；" +
       "软删或已失效的标记不出现。AI **不能**增删推演边界——边界是作者的判断。",
     parameters: getDeductionMarksArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runGetDeductionMarks,
   },
   {
@@ -234,8 +239,6 @@ const queryToolDefs: ToolDefinition[] = [
       "若存在 update 冲突（from 不匹配）该 change 被跳过，" +
       "结果在 conflicts 字段标注 { field, expected, actual }，请据此向用户提示修复。",
     parameters: computeStateArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runComputeState,
   },
   {
@@ -244,8 +247,6 @@ const queryToolDefs: ToolDefinition[] = [
       "Delta 历史查询：目标实体的全部属性变更记录（按时间/节点排序）。" +
       "target_type 为实体类型或 outline_node；软删相关记录自动过滤。",
     parameters: getDeltaHistoryArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runGetDeltaHistory,
   },
   {
@@ -254,8 +255,6 @@ const queryToolDefs: ToolDefinition[] = [
       "实体聚合统计：指定类型实体的总数与分布（character→角色分布/能力面板分组分布、hook→状态/兑现时机分布、" +
       "setting→分类分布、location→类型分布）。用于全局概览。",
     parameters: getEntitySummaryArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runGetEntitySummary,
   },
   {
@@ -268,11 +267,9 @@ const queryToolDefs: ToolDefinition[] = [
       "返回摘要（content 为截断后的投影摘要，非全文；截断长度见 db toSummary）——取全文请用 get_entity 的 reference 类型。" +
       "用于 AI 不知道书里有哪些参考资料时先检索。",
     parameters: searchReferencesArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runSearchReferences,
   },
-];
+]);
 
 registerTools(queryToolDefs);
 
@@ -290,7 +287,7 @@ import { runFindOrphanElements } from "./analysis/orphan.js";
 import { runSuggestConnections } from "./analysis/suggest.js";
 
 /** 分析类工具定义（S6.4，「分析类（自动）」5 个；权限全为 AUTO，长任务执行中检查 signal） */
-const analysisToolDefs: ToolDefinition[] = [
+const analysisToolDefs = asNovelAuto([
   {
     name: "analyze_consistency",
     description:
@@ -298,8 +295,6 @@ const analysisToolDefs: ToolDefinition[] = [
       "伏笔已兑现但未标注兑现节点、expected_resolve_node_id 悬空引用、location 的 parent_id 悬空引用）。" +
       "返回 issues: [{ severity: error|warning, field, description }]；实体不存在或已软删返回 null。",
     parameters: analyzeConsistencyArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runAnalyzeConsistency,
   },
   {
@@ -310,8 +305,6 @@ const analysisToolDefs: ToolDefinition[] = [
       "types 限定实体类型、relation_filter 限定参与检测的关系类型（缺省全量）。" +
       "返回 conflicts: [{ entity_a, entity_b, field, rule, severity, description }]（rule = symmetric_missing | mutually_exclusive | mutual_kill；severity = error | warning）。",
     parameters: detectConflictsArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runDetectConflicts,
   },
   {
@@ -321,8 +314,6 @@ const analysisToolDefs: ToolDefinition[] = [
       "（祖先后裔）与沿 plot_edge 剧情连线的 k 跳路径。每条路径含 nodes/description/risk_factors" +
       "（过长路径、场景缺目标、章节缺反转等风险）。节点不存在或已软删返回 null。",
     parameters: tracePlotPathsArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runTracePlotPaths,
   },
   {
@@ -333,8 +324,6 @@ const analysisToolDefs: ToolDefinition[] = [
       "dangling_relations（端点已物理删除的悬空关系）、" +
       "inconsistent_soft_deletes（大纲节点已软删但关联 relation/delta 未级联软删的跨存储不一致，诊断用途）。",
     parameters: findOrphanElementsArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runFindOrphanElements,
   },
   {
@@ -344,11 +333,9 @@ const analysisToolDefs: ToolDefinition[] = [
       "共享关联实体（朋友的朋友）。返回 suggestions: [{ target_id, relation_type: ally, reason }]" +
       "（已有直接关系的候选跳过）。实体不存在或已软删返回 null。",
     parameters: suggestConnectionsArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runSuggestConnections,
   },
-];
+]);
 
 registerTools(analysisToolDefs);
 
@@ -376,7 +363,7 @@ const characterPriorityText =
   "，省略或 null = 未分级";
 
 /** 伏笔分析工具定义（S6.5，「工具扩展」+；权限全为 AUTO） */
-const hookToolDefs: ToolDefinition[] = [
+const hookToolDefs = asNovelAuto([
   {
     name: "analyze_hook_health",
     description:
@@ -388,8 +375,6 @@ const hookToolDefs: ToolDefinition[] = [
       "返回 { current_chapter, active_count, stale, overdue, written_unresolved, blocked_chains, warnings }；" +
       "半衰期显式 half_life 优先、缺省按 payoff_timing 映射（" + halfLifeDefaultsText + "）。",
     parameters: analyzeHookHealthArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runAnalyzeHookHealth,
   },
   {
@@ -399,8 +384,6 @@ const hookToolDefs: ToolDefinition[] = [
       "回收节点（resolve，最新）+ 当前休眠章数（dormancy）+ 时间线图（timeline_graph.events 按章节序合并）。" +
       "hook 不存在或已软删返回 null。",
     parameters: traceHookLifecycleArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runTraceHookLifecycle,
   },
   {
@@ -410,8 +393,6 @@ const hookToolDefs: ToolDefinition[] = [
       "（节奏匹配，取距离最近的若干章；候选为当前章节之后的未回收章；伏笔锚点仅章）。返回 { suggestions: [{ at_node, reason }] }；" +
       "hook 不存在/已软删返回 null，无埋设记录或大纲无候选章返回空建议。",
     parameters: suggestHookPayoffArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runSuggestHookPayoff,
   },
   {
@@ -421,8 +402,6 @@ const hookToolDefs: ToolDefinition[] = [
       "场景冲突层次、价值转向）建议适合的伏笔类别（mystery/relationship/world_building/character_growth）。" +
       "返回 { opportunities: [{ category, reason }] }；输入为卷/场景报错（仅章），章不存在或已软删返回 null。",
     parameters: findHookOpportunitiesArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runFindHookOpportunities,
   },
   {
@@ -431,11 +410,9 @@ const hookToolDefs: ToolDefinition[] = [
       "伏笔矛盾检测（无参）：依赖循环（A↔B 互相 depends_on）、依赖已废弃（depends_on 指向 abandoned 伏笔）、" +
       "时间悖论（推进/回收节点章节早于埋设节点章节）。返回 { conflicts: [{ hook_a, hook_b, field, description }] }。",
     parameters: detectHookConflictsArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     run: runDetectHookConflicts,
   },
-];
+]);
 
 registerTools(hookToolDefs);
 
@@ -488,7 +465,7 @@ import { runProposeCreateReference } from "./proposal/reference.js";
  * 语义：AI 不能直接修改数据——propose_* 仅产出提案（tool_result 只有 proposal_id + 一句话摘要，
  * 不含预览细节，2026-08 修订；完整预览随 tool_execution_end 帧的 result.details 推送 GUI）；用户确认后由 S7.5 路由
  * 快照重校验并调用 S6.7 执行工具落库。*/
-const proposalToolDefs: ToolDefinition[] = [
+const proposalToolDefs = asNovelProposal([
   {
     name: "propose_create_entity",
     description:
@@ -498,8 +475,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "）。" +
       "仅生成提案（返回 proposal_id + 一句话摘要），需用户在界面确认后才生效——请勿重复提案或视为已创建。",
     parameters: proposeCreateEntityArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeCreateEntity,
   },
   {
@@ -511,8 +486,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "仅生成提案，需用户确认后生效；确认时服务端校验实体未被他人改动（updated_at 快照比对），" +
       "实体不存在或已软删返回错误。",
     parameters: proposeUpdateEntityArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeUpdateEntity,
   },
   {
@@ -521,8 +494,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "删除实体提案：软删指定实体及其关联关系与 Delta（可回收站还原，非物理清除）。" +
       "仅生成提案，需用户确认后生效；实体不存在或已软删返回错误。",
     parameters: proposeDeleteEntityArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeDeleteEntity,
   },
   {
@@ -538,8 +509,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "（卷/场景报错；源端为实体等反向组合同样拒绝——无消费者属数据卫生）。" +
       "仅生成提案，需用户确认后生效；端点不存在或已软删返回错误。",
     parameters: proposeAddRelationArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeAddRelation,
   },
   {
@@ -548,8 +517,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "移除关系提案：relation_id 指定要移除的关系（确认后物理删除，不进回收站）。" +
       "仅生成提案，需用户确认后生效；关系不存在或端点已软删返回错误。",
     parameters: proposeRemoveRelationArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeRemoveRelation,
   },
   {
@@ -563,8 +530,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "仅生成提案，需用户确认后生效；" +
       "触发节点或目标不存在/已软删返回错误。",
     parameters: proposeAddDeltaArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeAddDelta,
   },
   {
@@ -574,8 +539,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "场景必须挂章），title 必填，parent_id 指定父节点（缺省挂根——只有卷能缺省）。" +
       "仅生成提案，需用户确认后生效；父节点不存在/已软删或层级非法返回错误。",
     parameters: proposeOutlineNodeArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeOutlineNode,
   },
   {
@@ -585,8 +548,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "仅生成提案，需用户确认后生效；目标父层级非法（严格三层）、" +
       "节点或父不存在/已软删返回错误。",
     parameters: proposeMoveNodeArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeMoveNode,
   },
   {
@@ -595,8 +556,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "删除大纲节点提案：软删指定节点及其整棵子树（可回收站还原，非物理清除）。" +
       "仅生成提案，需用户确认后生效；节点不存在或已软删返回错误。",
     parameters: proposeDeleteNodeArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeDeleteNode,
   },
   {
@@ -611,8 +570,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "仅生成提案，需用户确认后生效；确认时服务端校验节点 updated_at 快照（节点被改动则提案失效），" +
       "节点不存在或已软删返回错误。",
     parameters: proposeUpdateOutlineNodeArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeUpdateOutlineNode,
   },
   {
@@ -622,8 +579,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "plant_at_node_id 可选指定埋设**章**节点（确认后建立 plants 关系）。" +
       "仅生成提案，需用户确认后生效；埋设节点非章/不存在/已软删返回错误。",
     parameters: proposeCreateHookArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeCreateHook,
   },
   {
@@ -633,8 +588,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "仅生成提案，需用户确认后生效；确认时服务端校验伏笔未被改动（updated_at 快照比对），" +
       "伏笔不存在或已软删返回错误。",
     parameters: proposeUpdateHookArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeUpdateHook,
   },
   {
@@ -644,8 +597,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "确认后复合写一次提交（Delta 记 status=progressing + advances 关系，幂等）。" +
       "仅生成提案，需用户确认后生效；伏笔或节点不存在/已软删/非章返回错误。",
     parameters: proposeAdvanceHookArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeAdvanceHook,
   },
   {
@@ -655,8 +606,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "确认后复合写一次提交（Delta 记 status=resolved + resolves 关系，幂等）。" +
       "仅生成提案，需用户确认后生效；伏笔或节点不存在/已软删/非章返回错误。",
     parameters: proposeResolveHookArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeResolveHook,
   },
   {
@@ -666,8 +615,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "确认后复合写一次提交（Delta 记 status=abandoned）。" +
       "仅生成提案，需用户确认后生效；伏笔不存在或已软删返回错误。",
     parameters: proposeAbandonHookArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeAbandonHook,
   },
   {
@@ -679,8 +626,6 @@ const proposalToolDefs: ToolDefinition[] = [
       "确认全部时间点后再排序；确认后服务端校验时间点快照（updated_at 比对）并按新序重排时间轴。" +
       "仅生成提案（返回 proposal_id + 一句话摘要），需用户在界面确认后才生效——请勿重复提案或视为已重排。",
     parameters: proposeReorderTimepointsArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeReorderTimepoints,
   },
   {
@@ -692,11 +637,9 @@ const proposalToolDefs: ToolDefinition[] = [
       "content 纯文本摘录（可含换行；按行落为段落块，不做 markdown 转换），url 来源（URL/书名/作者）可选，tags 标签数组可选。" +
       "仅生成提案（返回 proposal_id + 一句话摘要），需用户在界面确认后才写入——请勿重复提案或视为已保存。",
     parameters: proposeCreateReferenceArgsSchema,
-    permission: TOOL_PERMISSION.PROPOSAL,
-    scope: "novel",
     run: runProposeCreateReference,
   },
-];
+]);
 
 registerTools(proposalToolDefs);
 
@@ -726,7 +669,7 @@ import {
  * 分页数值插值自 `query/manuscript.ts` 的常量（与 get_chapter_text 同一对，模型可见上限的单源）；
  * 维度 / 题目 / 写作要求的上限插值自 shared 常量（禁止复述数字）——回归断言见 index.test.ts。
  */
-const practiceToolDefs: ToolDefinition[] = [
+const practiceToolDefs = asPracticeAuto([
   {
     name: "get_practice_sample",
     description:
@@ -742,8 +685,6 @@ const practiceToolDefs: ToolDefinition[] = [
       " / char_count / offset / returned_chars / text / truncated。" +
       "**只读**：工具面不存在任何写工具——范文快照落库后不可变。",
     parameters: practiceTextPageArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "practice",
     run: runGetPracticeSample,
   },
   {
@@ -760,8 +701,6 @@ const practiceToolDefs: ToolDefinition[] = [
       "返回形状与 get_practice_sample 同形（text = 用户稿）。" +
       "**只读**：工具面不存在写稿工具——用户的稿只有用户能写，你只能就它提出建议。",
     parameters: practiceTextPageArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "practice",
     run: runGetPracticeDraft,
   },
   {
@@ -778,8 +717,6 @@ const practiceToolDefs: ToolDefinition[] = [
       "返回 piece_id / char_count / offset / returned_chars / text / truncated。" +
       "**只读**：工具面不存在写稿工具。",
     parameters: freeDraftPageArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "practice",
     run: runGetFreeDraft,
   },
   {
@@ -796,8 +733,6 @@ const practiceToolDefs: ToolDefinition[] = [
       "返回 author_id / author_name / customized（是否用户自定义版本）/ char_count / offset / returned_chars / text / truncated。" +
       "**只读**：本工具只能读，无任何修改风格说明的能力。",
     parameters: styleNotesPageArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "practice",
     run: runGetStyleNotes,
   },
   {
@@ -815,8 +750,6 @@ const practiceToolDefs: ToolDefinition[] = [
       "summary 为可选一句话总评。卡片**没有「示范」字段**：只做诊断与建议，不代笔。" +
       "返回 { saved, dimension_count, dropped_quotes }；本工具**只写你自己的点评产出**，不改动用户稿。",
     parameters: submitStyleFeedbackArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "practice",
     run: runSubmitStyleFeedback,
   },
   {
@@ -831,8 +764,6 @@ const practiceToolDefs: ToolDefinition[] = [
       "找不到的引用（含空串与纯空白）会被服务端丢弃并计入返回的 dropped_quotes（不阻断提交）。" +
       "返回 { saved, dimension_count, dropped_quotes }；本工具**只写你自己的点评产出**，不改动用户稿与题目。",
     parameters: submitFreeFeedbackArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "practice",
     run: runSubmitFreeFeedback,
   },
   {
@@ -847,11 +778,9 @@ const practiceToolDefs: ToolDefinition[] = [
       "**该篇题目已存在时本工具会失败**（不覆盖已出的题 / 用户已开始的练习）——这时请直接点评或告知用户另建一篇。" +
       "返回 { saved, piece_id }；本工具**只写题目与写作要求**，不改动用户稿与点评卡。",
     parameters: submitPracticeTopicArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "practice",
     run: runSubmitPracticeTopic,
   },
-];
+]);
 
 registerTools(practiceToolDefs);
 
@@ -876,7 +805,7 @@ import { runSubmitDeductionRound } from "./deduction/submit-round.js";
  * （装配层按 `ToolContext.deduction` 是否注入过滤，见 docs/design/70-deduction.md §3.2）。
  * 描述里的数字全部插值自 shared 常量（数值单源）——回归断言见 index.test.ts。
  */
-const deductionToolDefs: ToolDefinition[] = [
+const deductionToolDefs = asNovelAuto([
   {
     name: "submit_deduction_round",
     description:
@@ -905,12 +834,10 @@ const deductionToolDefs: ToolDefinition[] = [
       "提交会直接落库（不走提案，无需作者确认）：重跑由服务端注入的 replace_round_id 表达" +
       "（只能替换路径末端的叶子轮），不需要也不接受你传参。",
     parameters: submitDeductionRoundArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     deductionExclusive: true,
     run: runSubmitDeductionRound,
   },
-];
+]);
 
 registerTools(deductionToolDefs);
 
@@ -930,7 +857,7 @@ import { runSubmitAnnotations } from "./annotation/submit.js";
  *（追问是纯讨论，见 docs/design/95-annotations.md §3.2）。
  * 描述里的数字全部插值自 shared 常量（数值单源）——回归断言见 index.test.ts。
  */
-const annotationToolDefs: ToolDefinition[] = [
+const annotationToolDefs = asNovelAuto([
   {
     name: "submit_annotations",
     description:
@@ -949,12 +876,10 @@ const annotationToolDefs: ToolDefinition[] = [
       "章 id 不需要你提供——它来自本轮请求。" +
       "不要用工具改写正文：改不改、怎么改由作者决定。",
     parameters: submitAnnotationsArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "novel",
     annotationExclusive: true,
     run: runSubmitAnnotations,
   },
-];
+]);
 
 registerTools(annotationToolDefs);
 
@@ -976,7 +901,7 @@ import { runFetchContent } from "./query/fetch-content.js";
  * 网络与凭据全在 server（`packages/server/src/web-search.ts`、`fetch.ts` 实现端口）——
  * 未注入 port 时工具直接报错，不静默返回空结果。
  */
-const commonToolDefs: ToolDefinition[] = [
+const commonToolDefs = asCommonAuto([
   {
     name: "web_search",
     description:
@@ -998,8 +923,6 @@ const commonToolDefs: ToolDefinition[] = [
       "引用检索结论时给出 url；摘要可能过期或不准确，只作线索不作定论。" +
       "注意：查询词会发往 DeepSeek（隐私面，无开关）；未配置 DeepSeek API Key（设置 → 模型 → DeepSeek）时本工具直接报错，无其他供应商兜底。",
     parameters: webSearchArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "common",
     run: runWebSearch,
   },
   {
@@ -1014,10 +937,8 @@ const commonToolDefs: ToolDefinition[] = [
       "没有分段续读参数。只读、无缓存：每次调用都是一次上游请求（按次计费），同一 url 重复调用不会命中缓存。" +
       "注意：url 会发往 DeepSeek（隐私面，无开关）；未配置 DeepSeek API Key（设置 → 模型 → DeepSeek）时本工具直接报错。",
     parameters: fetchContentArgsSchema,
-    permission: TOOL_PERMISSION.AUTO,
-    scope: "common",
     run: runFetchContent,
   },
-];
+]);
 
 registerTools(commonToolDefs);

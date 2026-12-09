@@ -21,7 +21,7 @@ import type {
   ProposeUpdateHookArgs,
 } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
-import { buildProposal, checkProposalAborted, refEntity, refOutlineNode, requireChapterNode, requireHook, type Proposal, type ProposalReference, type ToolProposalResult } from "./types.js";
+import { buildProposal, proposalRun, refEntity, refOutlineNode, requireChapterNode, requireHook, type Proposal, type ProposalReference } from "./types.js";
 
 /** 产出创建伏笔提案（plant_at_node_id 可选指定埋设章节点） */
 export function buildProposeCreateHook(ctx: ToolContext, args: ProposeCreateHookArgs): Proposal {
@@ -43,15 +43,7 @@ export function buildProposeCreateHook(ctx: ToolContext, args: ProposeCreateHook
 }
 
 /** propose_create_hook run */
-export function runProposeCreateHook(
-  ctx: ToolContext,
-  args: ProposeCreateHookArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeCreateHook(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeCreateHook = proposalRun(buildProposeCreateHook);
 
 /** 产出更新伏笔提案（引用伏笔实体 updated_at 快照） */
 export function buildProposeUpdateHook(ctx: ToolContext, args: ProposeUpdateHookArgs): Proposal {
@@ -67,15 +59,7 @@ export function buildProposeUpdateHook(ctx: ToolContext, args: ProposeUpdateHook
 }
 
 /** propose_update_hook run */
-export function runProposeUpdateHook(
-  ctx: ToolContext,
-  args: ProposeUpdateHookArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeUpdateHook(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeUpdateHook = proposalRun(buildProposeUpdateHook);
 
 /** 产出推进伏笔提案（确认后复合写：delta 记 status=progressing + advances 关系；node_id 仅章） */
 export function buildProposeAdvanceHook(ctx: ToolContext, args: ProposeAdvanceHookArgs): Proposal {
@@ -91,15 +75,7 @@ export function buildProposeAdvanceHook(ctx: ToolContext, args: ProposeAdvanceHo
 }
 
 /** propose_advance_hook run */
-export function runProposeAdvanceHook(
-  ctx: ToolContext,
-  args: ProposeAdvanceHookArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeAdvanceHook(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeAdvanceHook = proposalRun(buildProposeAdvanceHook);
 
 /** 产出回收伏笔提案（确认后复合写：delta 记 status=resolved + resolves 关系；node_id 仅章） */
 export function buildProposeResolveHook(ctx: ToolContext, args: ProposeResolveHookArgs): Proposal {
@@ -115,15 +91,7 @@ export function buildProposeResolveHook(ctx: ToolContext, args: ProposeResolveHo
 }
 
 /** propose_resolve_hook run */
-export function runProposeResolveHook(
-  ctx: ToolContext,
-  args: ProposeResolveHookArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeResolveHook(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeResolveHook = proposalRun(buildProposeResolveHook);
 
 /** 产出废弃伏笔提案（确认后复合写：delta 记 status=abandoned） */
 export function buildProposeAbandonHook(ctx: ToolContext, args: ProposeAbandonHookArgs): Proposal {
@@ -138,12 +106,4 @@ export function buildProposeAbandonHook(ctx: ToolContext, args: ProposeAbandonHo
 }
 
 /** propose_abandon_hook run */
-export function runProposeAbandonHook(
-  ctx: ToolContext,
-  args: ProposeAbandonHookArgs,
-  signal?: AbortSignal,
-): ToolProposalResult {
-  checkProposalAborted(signal);
-  const proposal = buildProposeAbandonHook(ctx, args);
-  return { proposal_id: proposal.proposal_id, summary: proposal.summary };
-}
+export const runProposeAbandonHook = proposalRun(buildProposeAbandonHook);
