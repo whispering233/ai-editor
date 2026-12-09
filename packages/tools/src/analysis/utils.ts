@@ -5,11 +5,8 @@ import { deriveChapterOrderFromTree, findOutlineNode, readOutlineFile, readProje
 import type { OutlineFileNode, OutlineFileTree, RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 
-/**
- * 工具取消专用错误：signal 中止时抛出。
- * name = "AbortError"（与 DOMException 同名约定）——S7.4 executor 据此区分
- * 「SSE 断开取消」（**不喂回 LLM、不计失败轮**）与「工具执行失败」（结构化喂回 LLM 自纠）。
- */
+/** 工具取消专用错误：signal 中止时抛出。 name = "AbortError"（与 DOMException 同名约定）——S7.4 executor 据此区分「SSE 断开取消」（**不喂回 LLM、
+ * 不计失败轮**）与「工具执行失败」（结构化喂回 LLM 自纠）。 */
 export class AbortedError extends Error {
   constructor(message = "工具执行已中止（aborted）") {
     super(message);
@@ -17,11 +14,8 @@ export class AbortedError extends Error {
   }
 }
 
-/**
- * 中止检查（「长工具执行中检查 signal」）：
- * 分析工具是长任务候选（全量关系/Delta 遍历），在循环中周期性调用——
- * signal 已中止即抛 AbortedError（executor 捕获后按取消处理，不产生部分结果）。
- */
+/** 中止检查（「长工具执行中检查 signal」）：分析工具是长任务候选（全量关系/Delta 遍历），
+ * 在循环中周期性调用—— signal 已中止即抛 AbortedError（executor 捕获后按取消处理，不产生部分结果）。 */
 export function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted === true) {
     throw new AbortedError();
@@ -33,12 +27,8 @@ export function isEntityType(type: string): boolean {
   return type === "character" || type === "setting" || type === "location" || type === "hook";
 }
 
-/**
- * 无向实体邻接图：从可见关系构建「实体 id → 邻居实体 id 集合」。
- * 只保留两端均为实体的边（appears_in 等指向大纲节点的关系不参与实体连通性）；
- * 自环（source === target）忽略。供 detect_conflicts（对称缺失检测）与
- * suggest_connections（共同邻居信号）复用。
- */
+/** 无向实体邻接图：从可见关系构建「实体 id → 邻居实体 id 集合」。只保留两端均为实体的边（appears_in 等指向大纲节点的关系不参与实体连通性）；自环（source === target）忽略。
+ * 供 detect_conflicts（对称缺失检测）与 suggest_connections（共同邻居信号）复用。 */
 export function buildEntityGraph(relations: readonly RelationRecord[]): Map<string, Set<string>> {
   const graph = new Map<string, Set<string>>();
   const addEdge = (a: string, b: string): void => {
@@ -89,11 +79,8 @@ export interface ChapterIndex {
   currentChapter: number | null;
 }
 
-/**
- * 构建章节序索引。节点所属章查找：chapter 取自身序号；scene 沿父链
- * 向上找最近 chapter（严格三层下即其父）。读一次 outline.json 支撑全量查询，
- * 避免 N 次文件读取（getChapterNumber 逐次读文件）。
- */
+/** 构建章节序索引。节点所属章查找：chapter 取自身序号；scene 沿父链向上找最近 chapter（严格三层下即其父）。
+ * 读一次 outline.json 支撑全量查询，避免 N 次文件读取（getChapterNumber 逐次读文件）。 */
 export function buildChapterIndex(ctx: ToolContext): ChapterIndex {
   return buildChapterIndexFrom(readOutlineFile(ctx.outlineDir), readProjectFile(ctx.outlineDir)?.current_position ?? null);
 }

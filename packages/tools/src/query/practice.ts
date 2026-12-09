@@ -99,10 +99,8 @@ export interface SubmitPracticeTopicResult {
   piece_id: string;
 }
 
-/**
- * 当前工作区的预置作家（`project.json` 的 `author_id` 经 shared `resolveAuthor` 解析）。
- * 读侧容错：解析不到返回 null（读范文 / 稿件不该因作家未关联而失败——作品名退兜底文案）。
- */
+/** 当前工作区的预置作家（`project.json` 的 `author_id` 经 shared `resolveAuthor` 解析）。
+ * 读侧容错：解析不到返回 null（读范文 / 稿件不该因作家未关联而失败——作品名退兜底文案）。 */
 function currentAuthor(ctx: ToolContext): AuthorEntry | null {
   return resolveAuthor(readProjectFile(ctx.outlineDir)?.author_id);
 }
@@ -119,10 +117,7 @@ function requireAuthor(ctx: ToolContext): AuthorEntry {
   return author;
 }
 
-/**
- * 生效的风格说明 = 用户覆盖 `??` shared 预置（与 `GET /practice/style-pack` 同一口径）；
- * `customized` = 存在用户覆盖（删除覆盖即恢复预置）。
- */
+/** 生效的风格说明 = 用户覆盖 `??` shared 预置（与 `GET /practice/style-pack` 同一口径）； `customized` = 存在用户覆盖（删除覆盖即恢复预置）。 */
 function effectiveStyleNotes(ctx: ToolContext, author: AuthorEntry): { content: string; customized: boolean } {
   const override = getStylePack(ctx.db, author.id);
   return { content: override?.content ?? author.styleNotes, customized: override !== null };
@@ -245,11 +240,8 @@ export function runGetStyleNotes(ctx: ToolContext, args: StyleNotesPageArgs): St
   );
 }
 
-/**
- * 逐条子串校验：保留能在 `source` 里逐字找到的引用，其余（含 trim 后为空的串）丢弃并累加计数
- * （docs/design/60-practice.md §6 硬规则①：不匹配直接丢弃，不阻断卡片、不重试——空引用走**同一条**
- * 丢弃路径，不另立分支语义）。
- */
+/** 逐条子串校验：保留能在 `source` 里逐字找到的引用，其余（含 trim 后为空的串）丢弃并累加计数（docs/design/60-practice.md §6 硬规则①：不匹配直接丢弃，
+ * 不阻断卡片、不重试——空引用走**同一条** 丢弃路径，不另立分支语义）。 */
 function keepVerbatimQuotes(quotes: readonly string[], source: string, dropped: { count: number }): string[] {
   const kept: string[] = [];
   for (const quote of quotes) {
@@ -271,10 +263,8 @@ function assertDimensionLimit(count: number): void {
   }
 }
 
-/**
- * 维度映射（两个提交工具共用）：`evidence` = 该次练习的依据文本（仿写 = 范文、自由练习 = 风格说明），
- * `draft` = 用户稿；两处引用各自逐条校验（差别只在 evidence 来源）。
- */
+/** 维度映射（两个提交工具共用）：`evidence` = 该次练习的依据文本（仿写 = 范文、自由练习 = 风格说明），
+ * `draft` = 用户稿；两处引用各自逐条校验（差别只在 evidence 来源）。 */
 function toDimensions(
   dimensions: readonly FeedbackDimensionArgs[],
   evidence: string,

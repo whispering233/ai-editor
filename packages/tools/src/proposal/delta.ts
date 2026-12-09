@@ -36,11 +36,8 @@ import type { ToolContext } from "../context.js";
 import { IMMUTABLE_FIELDS, REMOVED_CHARACTER_FIELDS, SET_ONLY_FIELDS } from "@whispering233/ai-editor-shared";
 import { buildProposal, proposalRun, refOutlineNode, requireOutlineNode, resolveEndpoint, type Proposal } from "./types.js";
 
-/**
- * 事实字段守卫：`targetType` 的事实字段（shared `SET_ONLY_FIELDS`）出现非 `set` 的 op → 抛错。
- * **提案层与 executor 层共用同一实现**（executor 直写 db、绕过提案层；两处白名单/文案不得漂移）。
- * 防御：非对象 change 项静默跳过（与 `computeState` 的坏项防御同风格）。
- */
+/** 事实字段守卫：`targetType` 的事实字段（shared `SET_ONLY_FIELDS`）出现非 `set` 的 op → 抛错。 **提案层与 executor 层共用同一实现**（executor 直写 db、
+ * 绕过提案层；两处白名单/文案不得漂移）。防御：非对象 change 项静默跳过（与 `computeState` 的坏项防御同风格）。 */
 export function assertFactFieldsSetOnly(targetType: string, changes: readonly unknown[]): void {
   const setOnlyFields = SET_ONLY_FIELDS[targetType];
   if (setOnlyFields === undefined) return;
@@ -55,11 +52,8 @@ export function assertFactFieldsSetOnly(targetType: string, changes: readonly un
   }
 }
 
-/**
- * character 已移除字段守卫（卡片 5.4 / 5.5）：field ∈ shared `REMOVED_CHARACTER_FIELDS` → 抛错。
- * **提案层与 executor 层共用同一实现**（同 `assertFactFieldsSetOnly` 模式）；
- * 防御：非对象 change 项静默跳过。
- */
+/** character 已移除字段守卫（卡片 5.4 / 5.5）：field ∈ shared `REMOVED_CHARACTER_FIELDS` → 抛错。
+ * **提案层与 executor 层共用同一实现**（同 `assertFactFieldsSetOnly` 模式）；防御：非对象 change 项静默跳过。 */
 export function assertRemovedCharacterFields(targetType: string, changes: readonly unknown[]): void {
   if (targetType !== "character") return;
   for (const change of changes) {

@@ -37,11 +37,8 @@ function existingReferenceName(ctx: ToolContext, url: string | undefined): strin
   return listEntities(ctx.db, { type: "reference", filters: { url }, limit: 1 }).items[0]?.name;
 }
 
-/**
- * 预览投影（proposal-card 展示用）：短字段原样 + 正文只给**首行截断**（`REFERENCE_EXCERPT_PREVIEW_CHARS`）。
- * 提案 args 里的 content 保持完整（确认执行用它）——预览只是展示投影，不得反向裁剪提案正文。
- * 返回对象自带 `type` / `args`：`toProposalPayload` 的 preview 是整体替换默认 `{ type, args }` 的形状。
- */
+/** 预览投影（proposal-card 展示用）：短字段原样 + 正文只给**首行截断**（`REFERENCE_EXCERPT_PREVIEW_CHARS`）。提案 args 里的 content 保持完整（确认执行用它）——预览只是展示投影，
+ * 不得反向裁剪提案正文。返回对象自带 `type` / `args`：`toProposalPayload` 的 preview 是整体替换默认 `{ type, args }` 的形状。 */
 function previewOf(args: ProposeCreateReferenceArgs): Record<string, unknown> {
   const data: Record<string, unknown> = {};
   if (args.type !== undefined) data.type = args.type;
@@ -54,8 +51,7 @@ function previewOf(args: ProposeCreateReferenceArgs): Record<string, unknown> {
   return { type: "propose_create_reference", args: { name: args.name, data } };
 }
 
-/** 产出创建参考资料提案（无引用对象——新实体 id 由执行时生成）
- * data 只带短字段（type/url/tags）+ 待拆出的 content（纯文本摘录）；
+/** 产出创建参考资料提案（无引用对象——新实体 id 由执行时生成） data 只带短字段（type/url/tags）+ 待拆出的 content（纯文本摘录）；
  * url 参数映射为 data.url（来源列唯一认的字段），未填时 url 缺席 */
 export function buildProposeCreateReference(ctx: ToolContext, args: ProposeCreateReferenceArgs): ReturnType<typeof buildProposal> {
   const data: Record<string, unknown> = {};

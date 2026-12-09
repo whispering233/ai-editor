@@ -67,10 +67,8 @@ function assertNotTerminal(hook: { data: Record<string, unknown> }, actionLabel:
   }
 }
 
-/**
- * 树末章：先序遍历最后一个未软删 `chapter`（当前写作进度末端——`project.json current_position` 未设时的退化锚点）；
- * 无章 → null（调用方抛错：无锚点不可记录）。卡片 1.3：锚点仅章，故不再取「树末节点」（可能为卷/场景）。
- */
+/** 树末章：先序遍历最后一个未软删 `chapter`（当前写作进度末端——`project.json current_position` 未设时的退化锚点）；
+ * 无章 → null（调用方抛错：无锚点不可记录）。卡片 1.3：锚点仅章，故不再取「树末节点」（可能为卷/场景）。 */
 function lastChapterNodeId(tree: OutlineFileTree): string | null {
   let last: string | null = null;
   const visit = (node: { id: string; type?: string; deleted?: boolean; children?: unknown[] }): void => {
@@ -85,11 +83,8 @@ function lastChapterNodeId(tree: OutlineFileTree): string | null {
   return last;
 }
 
-/**
- * abandon 的 delta 锚定节点：废弃是主动放弃（无指定节点，propose_abandon_hook 仅 hook_id +
- * description）——取 project.json current_position（「当前章节」锚点，**须为章**且未软删）；
- * 未设置/失效（含存量指向场景/卷）则退化取**树末章**（当前写作进度末端）；大纲无章 → 抛错。
- */
+/** abandon 的 delta 锚定节点：废弃是主动放弃（无指定节点，propose_abandon_hook 仅 hook_id + description）——取 project.json current_position（「当前章节」锚点，
+ * **须为章**且未软删）；未设置/失效（含存量指向场景/卷）则退化取**树末章**（当前写作进度末端）；大纲无章 → 抛错。 */
 function anchorNodeForAbandon(ctx: ToolContext): string {
   const tree = readOutlineFile(ctx.outlineDir);
   const config = readProjectFile(ctx.outlineDir);

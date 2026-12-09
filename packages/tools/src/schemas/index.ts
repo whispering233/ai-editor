@@ -5,10 +5,8 @@
 
 import { Type } from "@earendil-works/pi-ai";
 
-/**
- * get_deduction_marks 入参：无参（读 project.json 的 `deduction_nodes` 现算，见 `query/deduction.ts`）。
- * 定义放本出口是卡片约定（其余 schema 见各域文件）。
- */
+/** get_deduction_marks 入参：无参（读 project.json 的 `deduction_nodes` 现算，
+ * 见 `query/deduction.ts`）。定义放本出口是卡片约定（其余 schema 见各域文件）。 */
 export const getDeductionMarksArgsSchema = Type.Object({}, { additionalProperties: false });
 
 export * from "./entity.js";

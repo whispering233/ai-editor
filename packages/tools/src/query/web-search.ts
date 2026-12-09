@@ -26,10 +26,7 @@ function capSummary(summary: string): { summary: string; truncated?: true } {
   return { summary: summary.slice(0, MAX_SEARCH_SUMMARY_CHARS - 1) + "…", truncated: true };
 }
 
-/**
- * 单条命中投影：title/url 必留；summary 回落 snippet；其余字段为空即省略。
- * `content` 回落已由 server 的 `toHit` 折进 `summary`（tools 不发网络请求）。
- */
+/** 单条命中投影：title/url 必留；summary 回落 snippet；其余字段为空即省略。 `content` 回落已由 server 的 `toHit` 折进 `summary`（tools 不发网络请求）。 */
 function projectHit(hit: WebSearchHit): WebSearchHit {
   const projected: WebSearchHit = { title: hit.title, url: hit.url };
   const rawSummary = nonEmpty(hit.summary) ?? nonEmpty(hit.snippet);

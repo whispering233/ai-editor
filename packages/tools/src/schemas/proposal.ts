@@ -111,10 +111,8 @@ export const proposeOutlineNodeArgsSchema = Type.Object(
 
 export type ProposeOutlineNodeArgs = Static<typeof proposeOutlineNodeArgsSchema>;
 
-/**
- * propose_move_node 入参：node_id + parent_id（目标父节点，**可为 "root"**）+ order（目标位置，0 起）。
- * order 无上限：超出目标父 children 长度的行为由执行层定义（提案只承载意图）。
- */
+/** propose_move_node 入参：node_id + parent_id（目标父节点，**可为 "root"**）+ order（目标位置，
+ * 0 起）。 order 无上限：超出目标父 children 长度的行为由执行层定义（提案只承载意图）。 */
 export const proposeMoveNodeArgsSchema = Type.Object(
   {
     node_id: Type.String(),
@@ -222,11 +220,8 @@ export type ProposeAbandonHookArgs = Static<typeof proposeAbandonHookArgsSchema>
 
 // ============ 时间轴（proposal/reorder-timepoints.ts，G2） ============
 
-/**
- * propose_reorder_timepoints 入参：timepoint_ids——LLM 按时间点 name 语义识别先后后产出的
- * **有序时间点 id 全量序列**（须覆盖当前全部未软删时间点，缺/多/重复由生成时校验拒绝）；
- * maxItems 与列表 limit 上限同源（`MAX_ENTITY_LIST_LIMIT`，不在此复述数字）。
- */
+/** propose_reorder_timepoints 入参：timepoint_ids——LLM 按时间点 name 语义识别先后后产出的 **有序时间点 id 全量序列**（须覆盖当前全部未软删时间点，
+ * 缺/多/重复由生成时校验拒绝）； maxItems 与列表 limit 上限同源（`MAX_ENTITY_LIST_LIMIT`，不在此复述数字）。 */
 export const proposeReorderTimepointsArgsSchema = Type.Object(
   {
     timepoint_ids: Type.Array(Type.String(), { minItems: 1, maxItems: MAX_ENTITY_LIST_LIMIT }),
@@ -238,11 +233,8 @@ export type ProposeReorderTimepointsArgs = Static<typeof proposeReorderTimepoint
 
 // ============ 参考资料（proposal/reference.ts） ============
 
-/**
- * propose_create_reference 入参：name 标题（必填）+ type 分类（自由文本，缺省 material
- * 写入侧兜底）+ content 全文长文本 + url 来源（可选；外源才填——落 data.url，来源列与
- * 来源判重只认它）+ tags 标签数组（可选）。
- */
+/** propose_create_reference 入参：name 标题（必填）+ type 分类（自由文本，缺省 material 写入侧兜底）+ content 全文长文本 + url 来源（可选；
+ * 外源才填——落 data.url，来源列与来源判重只认它）+ tags 标签数组（可选）。 */
 export const proposeCreateReferenceArgsSchema = Type.Object(
   {
     name: Type.String({ minLength: 1 }),

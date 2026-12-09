@@ -28,10 +28,8 @@ import {
 } from "@whispering233/ai-editor-shared";
 import { stringEnum } from "./helpers.js";
 
-/**
- * 候选里的一章（字段集 = 大纲章的既有字段，不新增枚举）：`title` / `summary` 必填，
- * `function` / `tension` 复用章枚举，`tags` 为剧情线标签（上限校验见 `run`）。
- */
+/** 候选里的一章（字段集 = 大纲章的既有字段，不新增枚举）：`title` / `summary` 必填， `function` / `tension` 复用章枚举，
+ * `tags` 为剧情线标签（上限校验见 `run`）。 */
 const deductionChapterArgsSchema = Type.Object(
   {
     title: Type.String({ minLength: 1, maxLength: MAX_NODE_TITLE_CHARS }),

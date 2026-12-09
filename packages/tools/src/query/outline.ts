@@ -51,11 +51,8 @@ export interface OutlineViewTree {
   children: OutlineViewNode[];
 }
 
-/**
- * 章 status 归一：outline.json 在读入时已解析（不经 SQL `json_extract`，无 `json_valid` 守卫问题），
- * 守卫体现为枚举白名单——缺失 / 非法值按「缺省 = 草稿」计（与 `lib/outline-detail.ts` 的
- * `defaultValue: "draft"` 同口径：手改 outline.json 的脏值不得抛错，也不得冒充定稿）。
- */
+/** 章 status 归一：outline.json 在读入时已解析（不经 SQL `json_extract`，无 `json_valid` 守卫问题），
+ * 守卫体现为枚举白名单——缺失 / 非法值按「缺省 = 草稿」计（与 `lib/outline-detail.ts` 的 `defaultValue: "draft"` 同口径：手改 outline.json 的脏值不得抛错，也不得冒充定稿）。 */
 function chapterStatusOf(node: OutlineNode): string {
   const status = node.data?.["status"];
   return typeof status === "string" && (OUTLINE_STATUS as readonly string[]).includes(status) ? status : "draft";
@@ -153,10 +150,8 @@ export function runGetOutlinePath(ctx: ToolContext, args: GetOutlinePathArgs): s
 
 // ============ search_outline ============
 
-/**
- * search_outline 单页条数上限（分页口径与 search_entities 同构：total / truncated / next_offset）。
- * 单项 ≈ 标题 + 片段（≤ 2 × 窗宽 + 省略号），整页连 JSON 信封仍远低于单条工具结果预算。
- */
+/** search_outline 单页条数上限（分页口径与 search_entities 同构：total / truncated / next_offset）。
+ * 单项 ≈ 标题 + 片段（≤ 2 × 窗宽 + 省略号），整页连 JSON 信封仍远低于单条工具结果预算。 */
 export const MAX_OUTLINE_SEARCH_LIMIT = 50;
 
 /** 片段窗宽：命中位置**前后各取**的字符数（省略号另计，见 `snippetOf`） */
@@ -195,10 +190,8 @@ interface VisibleChapter {
   volumeTitle: string;
 }
 
-/**
- * 可见章索引（软删节点整棵不进索引——卷软删时其章也随级联不可见，畸形树同此防御）。
- * 只收章：卷 / 场景没有章号与写作状态，检索面的每一项都要「第 N 章 + 所属卷」。
- */
+/** 可见章索引（软删节点整棵不进索引——卷软删时其章也随级联不可见，畸形树同此防御）。只收章：卷 / 场景没有章号与写作状态，
+ * 检索面的每一项都要「第 N 章 + 所属卷」。 */
 function indexVisibleChapters(tree: OutlineFileTree): Map<string, VisibleChapter> {
   const index = new Map<string, VisibleChapter>();
   for (const child of tree.children) {
@@ -229,10 +222,8 @@ function chapterTags(data: Record<string, unknown>): string[] {
   return Array.isArray(raw) ? raw.filter((tag): tag is string => typeof tag === "string" && tag !== "") : [];
 }
 
-/**
- * 片段：命中位置前后各取 `OUTLINE_SEARCH_SNIPPET_CHARS` 字，切掉的部分补省略号。
- * `query` 为空（只给结构化过滤）时取文本开头一屏——与命中场景同一窗宽，输出长度可预期。
- */
+/** 片段：命中位置前后各取 `OUTLINE_SEARCH_SNIPPET_CHARS` 字，切掉的部分补省略号。
+ * `query` 为空（只给结构化过滤）时取文本开头一屏——与命中场景同一窗宽，输出长度可预期。 */
 function snippetOf(text: string, query: string): string {
   const hit = query === "" ? 0 : text.toLowerCase().indexOf(query.toLowerCase());
   const from = Math.max(0, hit - OUTLINE_SEARCH_SNIPPET_CHARS);

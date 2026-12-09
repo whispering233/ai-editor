@@ -68,11 +68,8 @@ function outlinePathTitles(tree: OutlineFileTree, nodeId: string): string[] {
     .map((id) => findOutlineNode(tree, id)?.title ?? id);
 }
 
-/**
- * 推演边界与相邻区间骨架（get_deduction_marks()，无参）。
- * 无标记 / 标记全部失效（不存在、软删、非章）→ `{ marks: [], spans: [] }`（不报错）；
- * 单标记 → `spans` 为空（开放式发散没有区间）。
- */
+/** 推演边界与相邻区间骨架（get_deduction_marks()，无参）。无标记 / 标记全部失效（不存在、软删、非章）→ `{ marks: [], spans: [] }`（不报错）；
+ * 单标记 → `spans` 为空（开放式发散没有区间）。 */
 export function runGetDeductionMarks(ctx: ToolContext): DeductionMarksResult {
   const tree = readOutlineFile(ctx.outlineDir);
   const markedIds = readProjectFile(ctx.outlineDir)?.deduction_nodes ?? [];

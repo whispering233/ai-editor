@@ -49,12 +49,8 @@ export interface ToolDefinition<TSchema_ extends TSchema = TSchema> {
    * 给 `ToolScope` 塞第四个值会撞 shared 的三值断言。
    */
   deductionExclusive?: boolean;
-  /**
-   * 「仅批注审稿那一轮可见」标记（`submit_annotations` 置 true）：装配层按
-   * `ToolContext.annotationReview` 是否注入过滤——同一会话的追问轮没有该上下文，
-   * 工具**不存在**（追问是纯讨论，不再写批注；见 docs/design/95-annotations.md §3.2）。
-   * 与 `deductionExclusive` 同一范式：刻意**不进** `ToolScope`（scope 仍三值）。
-   */
+  /** 「仅批注审稿那一轮可见」标记（`submit_annotations` 置 true）：装配层按 `ToolContext.annotationReview` 是否注入过滤——同一会话的追问轮没有该上下文，工具**不存在**（追问是纯讨论，
+   * 不再写批注；见 docs/design/95-annotations.md §3.2）。与 `deductionExclusive` 同一范式：刻意**不进** `ToolScope`（scope 仍三值）。 */
   annotationExclusive?: boolean;
 }
 
@@ -80,11 +76,8 @@ export function isToolAckResult(value: unknown): value is ToolAckResult<unknown>
   return typeof value === "object" && value !== null && "ack" in value && "details" in value;
 }
 
-/**
- * 工具执行结果的形状：各工具自有结构（ack/details 信封 / 数组 / 普通对象 / 标量）。
- * registry **不解析**它——拆分与收窄在消费侧（agent 适配层拆 content/details，
- * 前端按帧里的 details 读各自结构）。这里的职责只有一条：工具结果必须**可 JSON 序列化**。
- */
+/** 工具执行结果的形状：各工具自有结构（ack/details 信封 / 数组 / 普通对象 / 标量）。 registry **不解析**它——拆分与收窄在消费侧（agent 适配层拆 content/details，
+ * 前端按帧里的 details 读各自结构）。这里的职责只有一条：工具结果必须**可 JSON 序列化**。 */
 export type ToolRunResult =
   | ToolAckResult<unknown>
   | ReadonlyArray<unknown>
@@ -120,12 +113,8 @@ export function validateToolArgs<TSchema_ extends TSchema>(
 /** 注册表内部存储（Map 保证按名 O(1) 查询） */
 const registry = new Map<string, ToolDefinition>();
 
-/**
- * 注册单个工具：重复注册同名工具抛错——防后续切片扩展时撞名，
- * 保证「注册表 = 工具目录唯一事实来源」。
- * 防呆：name 必须为非空字符串（拼错名不应静默注册新工具）；scope 必须是合法作用域
- *（漏标 / 拼错会让「按 kind 过滤」行为不可预期，故在此拦下）。
- */
+/** 注册单个工具：重复注册同名工具抛错——防后续切片扩展时撞名，保证「注册表 = 工具目录唯一事实来源」。防呆：name 必须为非空字符串（拼错名不应静默注册新工具）；
+ * scope 必须是合法作用域（漏标 / 拼错会让「按 kind 过滤」行为不可预期，故在此拦下）。 */
 export function registerTool(def: ToolDefinition): void {
   if (typeof def.name !== "string" || def.name.trim() === "") {
     throw new Error("registerTool: 工具名必须为非空字符串");

@@ -70,10 +70,7 @@ export function runSubmitAnnotations(ctx: ToolContext, args: SubmitAnnotationsAr
   return { ack: ackText(created.length, skipped.length), details: { created, skipped } };
 }
 
-/**
- * 原句必须是**逐字引用**且落在同一块内。
- * 跨段判据 = 含空行（块之间的分隔）；正文里正常的段内换行不算跨段。
- */
+/** 原句必须是**逐字引用**且落在同一块内。跨段判据 = 含空行（块之间的分隔）；正文里正常的段内换行不算跨段。 */
 function assertQuoteIsVerbatim(quote: string, chapterText: string, chapterId: string): void {
   if (!chapterText.includes(quote)) {
     throw new Error(

@@ -109,12 +109,8 @@ export function buildProposeDeleteNode(ctx: ToolContext, args: ProposeDeleteNode
 /** propose_delete_node run */
 export const runProposeDeleteNode = proposalRun(buildProposeDeleteNode);
 
-/**
- * 产出更新大纲节点提案（标题 / 计划摘要 / 章实际摘要，浅合并进节点）。
- * `result_summary` 仅章：卷 / 场景带该键**抛错**（不静默忽略）——错误文案单源 = shared 的
- * `requireChapterNode`（与伏笔锚点、变更记录锚点同一条「须为章」判定）。
- * 快照用节点级 `updated_at`（见文件头：移动只推父节点，故不误杀文本提案）。
- */
+/** 产出更新大纲节点提案（标题 / 计划摘要 / 章实际摘要，浅合并进节点）。 `result_summary` 仅章：卷 / 场景带该键**抛错**（不静默忽略）——错误文案单源 = shared 的 `requireChapterNode`（与伏笔锚点、
+ * 变更记录锚点同一条「须为章」判定）。快照用节点级 `updated_at`（见文件头：移动只推父节点，故不误杀文本提案）。 */
 export function buildProposeUpdateOutlineNode(ctx: ToolContext, args: ProposeUpdateOutlineNodeArgs): Proposal {
   const hasResultSummary = args.patches.result_summary !== undefined;
  // 实际摘要仅章：卷/场景带该键直接拒绝（不静默丢弃字段）

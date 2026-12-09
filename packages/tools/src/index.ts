@@ -82,11 +82,8 @@ import { runGetChapterText, runSearchManuscript, DEFAULT_TEXT_PAGE_CHARS, MAX_MA
 import { runGetDeductionMarks } from "./query/deduction.js";
 import { runComputeState, runGetDeltaHistory } from "./query/delta.js";
 
-/**
- * 工具定义的「不含权限与工作区」部分：permission + scope 在同一组里恒为同一对值，
- * 逐条定义重复写这两行没有信息量——由下方组级装配一次给全组（定义体只留
- * name / description / parameters / run 与两个 `*Exclusive` 装配标记）。
- */
+/** 工具定义的「不含权限与工作区」部分：permission + scope 在同一组里恒为同一对值，
+ * 逐条定义重复写这两行没有信息量——由下方组级装配一次给全组（定义体只留 name / description / parameters / run 与两个 `*Exclusive` 装配标记）。 */
 type ToolDefBody = Omit<ToolDefinition, "permission" | "scope">;
 
 /** 小说工作区的自动权限工具（查询 / 分析 / 伏笔 / 推演与批注提交） */

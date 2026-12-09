@@ -20,20 +20,14 @@ export const fetchContentArgsSchema = Type.Object(
 
 export type FetchContentArgs = Static<typeof fetchContentArgsSchema>;
 
-/**
- * 一次抓取的结果：`content` = 上游提取的 Markdown 正文（正文长度交给运行时截断，
- * 工具层不裁剪——裁剪会把「数据不完整」的告知权从运行时抢走）。
- */
+/** 一次抓取的结果：`content` = 上游提取的 Markdown 正文（正文长度交给运行时截断，工具层不裁剪——裁剪会把「数据不完整」的告知权从运行时抢走）。 */
 export interface FetchedPage {
   title: string;
   url: string;
   content: string;
 }
 
-/**
- * 抓取通道：**由 server 注入**（`packages/server/src/fetch.ts` 实现 DeepSeek 调用）。
- * tools 包不做网络请求、不读凭据——工具层只负责参数校验与投影。
- */
+/** 抓取通道：**由 server 注入**（`packages/server/src/fetch.ts` 实现 DeepSeek 调用）。 tools 包不做网络请求、不读凭据——工具层只负责参数校验与投影。 */
 export interface FetchPagePort {
   fetchPage(input: { url: string }, signal?: AbortSignal): Promise<FetchedPage>;
 }

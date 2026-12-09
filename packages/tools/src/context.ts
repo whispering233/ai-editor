@@ -36,33 +36,22 @@ export interface ToolContext {
   outlineDir: string;
   /** 当前项目 id（proj- 前缀；提案归属绑定，S6.6 使用） */
   projectId: string;
-  /**
-   * 联网检索通道（`web_search` 用；**可选**）：由 server 注入（凭据与 HTTP 都在 server 侧，
-   * tools 不自己做网络与凭据）。未注入时 `web_search` 抛可读错误——不静默返回空结果。
-   */
+  /** 联网检索通道（`web_search` 用；**可选**）：由 server 注入（凭据与 HTTP 都在 server 侧，
+   * tools 不自己做网络与凭据）。未注入时 `web_search` 抛可读错误——不静默返回空结果。 */
   webSearch?: WebSearchPort;
-  /**
-   * 网页抓取通道（`fetch_content` 用；**可选**）：由 server 注入（`packages/server/src/fetch.ts`）。
-   * 未注入时 `fetch_content` 抛可读错误——不静默返回空结果。
-   */
+  /** 网页抓取通道（`fetch_content` 用；**可选**）：由 server 注入（`packages/server/src/fetch.ts`）。
+   * 未注入时 `fetch_content` 抛可读错误——不静默返回空结果。 */
   fetchPage?: FetchPagePort;
-  /**
-   * 推演上下文（`submit_deduction_round` 用；**可选**）：只有推演会话装配出的 ToolContext 带它
-   * （server 注入）。缺失时该工具直接抛错——工具只应在推演会话里被调用。
-   */
+  /** 推演上下文（`submit_deduction_round` 用；**可选**）：只有推演会话装配出的 ToolContext 带它（server 注入）。
+   * 缺失时该工具直接抛错——工具只应在推演会话里被调用。 */
   deduction?: DeductionToolContext;
-  /**
-   * 批注审稿上下文（`submit_annotations` 用；**可选**）：只有带 `context.annotation_review`
-   * 的那一轮才有（server 注入）。缺失时该工具直接抛错——工具本就不该在这一轮存在。
-   */
+  /** 批注审稿上下文（`submit_annotations` 用；**可选**）：只有带 `context.annotation_review` 的那一轮才有（server 注入）。
+   * 缺失时该工具直接抛错——工具本就不该在这一轮存在。 */
   annotationReview?: AnnotationReviewToolContext;
 }
 
-/**
- * 批注审稿的**每请求**上下文：章 id 来自服务端解析的 `context.annotation_review`，
- * **不由模型传参**（模型只给原文引用与意见）。`chapterText` 是本章 `content_text` 快照，
- * 用于校验「引用的原句确实在正文里」。
- */
+/** 批注审稿的**每请求**上下文：章 id 来自服务端解析的 `context.annotation_review`， **不由模型传参**（模型只给原文引用与意见）。
+ * `chapterText` 是本章 `content_text` 快照，用于校验「引用的原句确实在正文里」。 */
 export interface AnnotationReviewToolContext {
   /** 目标章（ch-*） */
   chapterId: string;

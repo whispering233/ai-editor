@@ -91,10 +91,8 @@ export function runGetChapterText(ctx: ToolContext, args: GetChapterTextArgs): C
 
 // ============ search_manuscript ============
 
-/**
- * 检索片段窗宽：命中位置**前后各**取这么多字（snippet 长度 ≤ 两倍窗宽 + query 长度 + 两个省略号）。
- * **单源**：工具描述插值同一个常量（模型看到的数值与实际返回同源），回归见 `index.test.ts`。
- */
+/** 检索片段窗宽：命中位置**前后各**取这么多字（snippet 长度 ≤ 两倍窗宽 + query 长度 + 两个省略号）。
+ * **单源**：工具描述插值同一个常量（模型看到的数值与实际返回同源），回归见 `index.test.ts`。 */
 export const MANUSCRIPT_SNIPPET_WINDOW_CHARS = 40;
 
 /**
@@ -141,11 +139,8 @@ function visibleChaptersInReadingOrder(dir: string): Array<{ id: string; title: 
   return out;
 }
 
-/**
- * 命中片段：取**第一处**命中，前后各 `MANUSCRIPT_SNIPPET_WINDOW_CHARS` 字，被截的一侧补「…」。
- * 小写后比对（SQLite LIKE 对 ASCII 大小写不敏感，indexOf 需同口径）；比对不到（Unicode 折叠差异）
- * 退回章首——片段仍可读，不因大小写口径差异崩。
- */
+/** 命中片段：取**第一处**命中，前后各 `MANUSCRIPT_SNIPPET_WINDOW_CHARS` 字，被截的一侧补「…」。小写后比对（SQLite LIKE 对 ASCII 大小写不敏感，
+ * indexOf 需同口径）；比对不到（Unicode 折叠差异）退回章首——片段仍可读，不因大小写口径差异崩。 */
 function makeSnippet(text: string, query: string): string {
   const at = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
   const start = Math.max(0, at - MANUSCRIPT_SNIPPET_WINDOW_CHARS);

@@ -54,10 +54,8 @@ export interface HookRecord {
   dependedOnBy: RelationRecord[];
 }
 
-/**
- * 收集全部非软删伏笔及其生命周期关系（一次 listEntityRows + 两次 listRelations 查询层调用）。
- * status 缺失的 hook 视为 planted（生命周期：创建即埋设）——hookStatuses 供 blocked 判定。
- */
+/** 收集全部非软删伏笔及其生命周期关系（一次 listEntityRows + 两次 listRelations 查询层调用）。
+ * status 缺失的 hook 视为 planted（生命周期：创建即埋设）——hookStatuses 供 blocked 判定。 */
 export function collectHooksFrom(
   hookRows: readonly EntityRow[],
   hookTargetRelations: readonly RelationRecord[],
@@ -336,11 +334,8 @@ function toNodeEvent(tree: ReturnType<typeof readOutlineFile>, chapterIndex: Cha
   return { nodeId: r.sourceId, nodeName: outlineNodeName(tree, r.sourceId), chapter: chapterIndex.chapterOf(r.sourceId) };
 }
 
-/**
- * 生命周期追踪（trace_hook_lifecycle(hook_id)）。
- * hook 不存在/已软删 → null（查询无结果）；plant 取最早埋设节点、resolve 取最新回收节点；
- * dormancy 口径与 _health 一致（advances 最新，无 advances → 埋设章）。
- */
+/** 生命周期追踪（trace_hook_lifecycle(hook_id)）。 hook 不存在/已软删 → null（查询无结果）；plant 取最早埋设节点、
+ * resolve 取最新回收节点； dormancy 口径与 _health 一致（advances 最新，无 advances → 埋设章）。 */
 export function runTraceHookLifecycle(ctx: ToolContext, args: TraceHookLifecycleArgs, signal?: AbortSignal): HookLifecycle | null {
   const entity = getEntity(ctx.db, args.hook_id);
   if (entity === null || entity.type !== "hook") return null;

@@ -32,11 +32,8 @@ function nodeInfo(node: OutlineFileNode | undefined, id: string): PlotPathNode {
   return { type: node.type, id: node.id, name: node.title };
 }
 
-/**
- * 树路径推导：若 from 是 to 的祖先 → 顺向链（from → to）；若 to 是 from 的祖先 → 回溯链（from → to）。
- * 两节点在不同分支（无祖先后裔关系）→ null（无树路径，靠连线路径）。
- * root 非可寻址大纲节点 → null。
- */
+/** 树路径推导：若 from 是 to 的祖先 → 顺向链（from → to）；若 to 是 from 的祖先 → 回溯链（from → to）。
+ * 两节点在不同分支（无祖先后裔关系）→ null（无树路径，靠连线路径）。 root 非可寻址大纲节点 → null。 */
 function treeSubPath(
   tree: OutlineFileTree,
   fromId: string,
@@ -94,11 +91,8 @@ function collectRiskFactors(tree: OutlineFileTree, nodes: readonly PlotPathNode[
   return risks;
 }
 
-/**
- * 剧情路径推演（trace_plot_paths(from_node_id, to_node_id)）。
- * 输出 paths（树路径优先，随后连线路径）；两节点不存在/已软删 → null（查询无结果）。
- * signal：连线路径遍历为长任务候选，循环中检查。
- */
+/** 剧情路径推演（trace_plot_paths(from_node_id, to_node_id)）。输出 paths（树路径优先，
+ * 随后连线路径）；两节点不存在/已软删 → null（查询无结果）。 signal：连线路径遍历为长任务候选，循环中检查。 */
 export function runTracePlotPaths(ctx: ToolContext, args: TracePlotPathsArgs, signal?: AbortSignal): { paths: PlotPath[] } | null {
   const tree = readOutlineFile(ctx.outlineDir);
   const from = findOutlineNode(tree, args.from_node_id);

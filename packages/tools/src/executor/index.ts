@@ -65,11 +65,8 @@ const executeUpdateHook: ExecutorFn = (ctx, proposal) => {
   return executeUpdateEntity(ctx, { ...proposal, args: { entity_id: hookId, patches: args.patches } });
 };
 
-/**
- * 提案类型 → 执行函数映射表（S6.7 门面核心）。
- * 类型安全：key 为 ProposalType 字面量联合，缺映射编译期报错；values 均为
- * (ctx, proposal) → ExecutorResult 的执行函数/适配器。
- */
+/** 提案类型 → 执行函数映射表（S6.7 门面核心）。类型安全：key 为 ProposalType 字面量联合，缺映射编译期报错；
+ * values 均为 (ctx, proposal) → ExecutorResult 的执行函数/适配器。 */
 const EXECUTE_BY_PROPOSAL_TYPE: Record<ProposalType, ExecutorFn> = {
   propose_create_entity: executeCreateEntity,
   propose_update_entity: executeUpdateEntity,
@@ -91,11 +88,8 @@ const EXECUTE_BY_PROPOSAL_TYPE: Record<ProposalType, ExecutorFn> = {
   propose_create_reference: executeCreateReference, // 确认后写入参考资料实体（type 缺省 material）
 };
 
-/**
- * 执行提案（S7.5 确认后调用）：按 proposal.type 映射执行函数，args 透传（S6.6 已规范化
- * 为执行形态），返回执行结果（如新 id）。未知/缺失映射抛错（防静默——不该出现的
- * 提案类型说明上层调度 bug）。
- */
+/** 执行提案（S7.5 确认后调用）：按 proposal.type 映射执行函数，args 透传（S6.6 已规范化为执行形态），
+ * 返回执行结果（如新 id）。未知/缺失映射抛错（防静默——不该出现的提案类型说明上层调度 bug）。 */
 export function executeProposal(ctx: ToolContext, proposal: Proposal): ExecutorResult {
   const fn = EXECUTE_BY_PROPOSAL_TYPE[proposal.type as ProposalType];
   if (fn === undefined) {

@@ -9,19 +9,14 @@
 import { Type, type Static } from "@earendil-works/pi-ai";
 import { MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS } from "@whispering233/ai-editor-shared";
 
-/**
- * 分页公共字段（四个只读工具共用）：offset 为起始字符下标（缺省 0）、max_chars 为本次最多返回字符数
- * （缺省与上限见 `query/manuscript.ts` 的两个分页常量——实现层 clamp）。
- */
+/** 分页公共字段（四个只读工具共用）：offset 为起始字符下标（缺省 0）、
+ * max_chars 为本次最多返回字符数（缺省与上限见 `query/manuscript.ts` 的两个分页常量——实现层 clamp）。 */
 const textPageFields = {
   offset: Type.Optional(Type.Integer({ minimum: 0 })),
   max_chars: Type.Optional(Type.Integer({ minimum: 1 })),
 };
 
-/**
- * 仿写侧文本分页入参（get_practice_sample 与 get_practice_draft **同形**：都读样本里的一段文本）：
- * sample_id 必填（ps-*）——范文与稿件都挂在样本行上。
- */
+/** 仿写侧文本分页入参（get_practice_sample 与 get_practice_draft **同形**：都读样本里的一段文本）： sample_id 必填（ps-*）——范文与稿件都挂在样本行上。 */
 export const practiceTextPageArgsSchema = Type.Object(
   {
     sample_id: Type.String(),
@@ -32,10 +27,8 @@ export const practiceTextPageArgsSchema = Type.Object(
 
 export type PracticeTextPageArgs = Static<typeof practiceTextPageArgsSchema>;
 
-/**
- * 自由练习稿分页入参（get_free_draft）：piece_id 必填（pf-*）。
- * 刻意不做「一个工具 + 多态 id」——两张表的语义与引用校验源不同（见 docs/api/tool-calling.md）。
- */
+/** 自由练习稿分页入参（get_free_draft）：piece_id 必填（pf-*）。
+ * 刻意不做「一个工具 + 多态 id」——两张表的语义与引用校验源不同（见 docs/api/tool-calling.md）。 */
 export const freeDraftPageArgsSchema = Type.Object(
   {
     piece_id: Type.String(),
@@ -51,11 +44,8 @@ export const styleNotesPageArgsSchema = Type.Object({ ...textPageFields }, { add
 
 export type StyleNotesPageArgs = Static<typeof styleNotesPageArgsSchema>;
 
-/**
- * 维度（点评卡的一项）：维度名 + 依据/稿件特征 + 证据引用 + 可执行建议——字段与
- * shared `practiceFeedbackSchema` 的 `dimensions[]` 同形（snake_case，勿转换）。
- * 引用数组**可省**（省 = 无证据）；落库卡恒有数组（实现层补 `[]`，读取侧形状完整）。
- */
+/** 维度（点评卡的一项）：维度名 + 依据/稿件特征 + 证据引用 + 可执行建议——字段与 shared `practiceFeedbackSchema` 的 `dimensions[]` 同形（snake_case，
+ * 勿转换）。引用数组**可省**（省 = 无证据）；落库卡恒有数组（实现层补 `[]`，读取侧形状完整）。 */
 const feedbackDimensionSchema = Type.Object(
   {
     name: Type.String(),
@@ -71,11 +61,8 @@ const feedbackDimensionSchema = Type.Object(
 /** 维度入参类型（两个提交工具共用同一份维度 schema——卡内层同形，差别只在引用校验源） */
 export type FeedbackDimensionArgs = Static<typeof feedbackDimensionSchema>;
 
-/**
- * submit_style_feedback 入参：sample_id + dimensions（**上限 = shared `MAX_FEEDBACK_DIMENSIONS`**，
- * 实现层校验——工具描述由该常量插值生成）+ summary（可选一句话总评）。
- * **没有「示范」字段**：卡片只做诊断，没有位置放成段文字（docs/design/60-practice.md §6）。
- */
+/** submit_style_feedback 入参：sample_id + dimensions（**上限 = shared `MAX_FEEDBACK_DIMENSIONS`**，实现层校验——工具描述由该常量插值生成）+ summary（可选一句话总评）。
+ * **没有「示范」字段**：卡片只做诊断，没有位置放成段文字（docs/design/60-practice.md §6）。 */
 export const submitStyleFeedbackArgsSchema = Type.Object(
   {
     sample_id: Type.String(),
@@ -99,11 +86,8 @@ export const submitFreeFeedbackArgsSchema = Type.Object(
 
 export type SubmitFreeFeedbackArgs = Static<typeof submitFreeFeedbackArgsSchema>;
 
-/**
- * submit_practice_topic 入参：piece_id + topic + brief?（写 `practice_free_pieces.topic` / `brief`）。
- * 两个长度上限由 shared 常量作 schema 约束（超出即参数校验失败）——描述里的数字同样由常量插值。
- * **题目非空则拒写**（实现层守卫，防覆盖已出的题 / 用户已开始的练习）。
- */
+/** submit_practice_topic 入参：piece_id + topic + brief?（写 `practice_free_pieces.topic` / `brief`）。
+ * 两个长度上限由 shared 常量作 schema 约束（超出即参数校验失败）——描述里的数字同样由常量插值。 **题目非空则拒写**（实现层守卫，防覆盖已出的题 / 用户已开始的练习）。 */
 export const submitPracticeTopicArgsSchema = Type.Object(
   {
     piece_id: Type.String(),

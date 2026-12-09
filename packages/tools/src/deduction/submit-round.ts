@@ -68,10 +68,7 @@ export function runSubmitDeductionRound(ctx: ToolContext, args: SubmitDeductionR
   });
 }
 
-/**
- * 推演上下文必须存在：该工具只在推演会话里注册，缺失即装配错误
- *（不是模型能自纠的问题，故消息里直说装配）。
- */
+/** 推演上下文必须存在：该工具只在推演会话里注册，缺失即装配错误（不是模型能自纠的问题，故消息里直说装配）。 */
 function requireDeductionContext(ctx: ToolContext): DeductionToolContext {
   const deduction = ctx.deduction;
   if (deduction === undefined) {
@@ -132,10 +129,7 @@ function assertReplaceableRound(rounds: readonly DeductionRoundRow[], roundId: s
   }
 }
 
-/**
- * 参数 → db 入参：`label` 去首尾空白（`label` 是三条对照的判据，带空白会让标签看起来一样却不等），
- * 章序与候选 id 都由 db 层按数组序生成（本层不传）。
- */
+/** 参数 → db 入参：`label` 去首尾空白（`label` 是三条对照的判据，带空白会让标签看起来一样却不等），章序与候选 id 都由 db 层按数组序生成（本层不传）。 */
 function toCandidateInput(candidate: CandidateArgs): DeductionCandidateInput {
   return {
     label: candidate.label.trim(),

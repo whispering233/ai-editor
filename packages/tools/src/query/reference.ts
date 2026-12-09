@@ -21,11 +21,8 @@ import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import type { SearchReferencesArgs } from "../schemas/index.js";
 
-/**
- * 检索片段窗宽：命中位置**前后各**取这么多字（snippet 长度 ≤ 两倍窗宽 + query 长度 + 两个省略号）。
- * 与 `search_manuscript` 的 `MANUSCRIPT_SNIPPET_WINDOW_CHARS` 同值但各自独立——两处检索的
- * 命中语境不同（章正文 vs 参考资料摘抄），调一处不应牵动另一处。
- */
+/** 检索片段窗宽：命中位置**前后各**取这么多字（snippet 长度 ≤ 两倍窗宽 + query 长度 + 两个省略号）。
+ * 与 `search_manuscript` 的 `MANUSCRIPT_SNIPPET_WINDOW_CHARS` 同值但各自独立——两处检索的命中语境不同（章正文 vs 参考资料摘抄），调一处不应牵动另一处。 */
 export const REFERENCE_SNIPPET_WINDOW_CHARS = 40;
 
 /** 参考资料搜索命中项：摘要（同 EntitySummary）+ 正文命中片段（仅正文命中时出现） */
@@ -40,11 +37,8 @@ export interface SearchReferencesResult {
   total: number;
 }
 
-/**
- * 命中片段：取**第一处**命中，前后各 `REFERENCE_SNIPPET_WINDOW_CHARS` 字，被截的一侧补「…」。
- * 小写后比对（SQLite LIKE 对 ASCII 大小写不敏感，indexOf 需同口径）；比对不到（Unicode 折叠差异 /
- * 空 query）退回正文开头——片段仍可读，不因大小写口径差异崩。
- */
+/** 命中片段：取**第一处**命中，前后各 `REFERENCE_SNIPPET_WINDOW_CHARS` 字，被截的一侧补「…」。小写后比对（SQLite LIKE 对 ASCII 大小写不敏感，
+ * indexOf 需同口径）；比对不到（Unicode 折叠差异 / 空 query）退回正文开头——片段仍可读，不因大小写口径差异崩。 */
 function makeSnippet(text: string, query: string): string {
   const at = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
   const start = Math.max(0, at - REFERENCE_SNIPPET_WINDOW_CHARS);

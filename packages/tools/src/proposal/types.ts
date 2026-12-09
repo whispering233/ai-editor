@@ -67,11 +67,8 @@ export interface Proposal {
   references: ProposalReference[];
  /** 一句话摘要（tool_result + GUI 展示） */
   summary: string;
- /**
- * 结构化预览细节（F9 起可选）：如 propose_reorder_timepoints 的 { changes: string[] }（顺序变化
- * 说明，供前端提案卡 JSON 展示）；随 tool_execution_end 帧的 result.details 推送 GUI。未设置时
- * 回退为 { type, summary, args }（既有提案工具默认预览形态，行为不变）。
- */
+ /** 结构化预览细节（F9 起可选）：如 propose_reorder_timepoints 的 { changes: string[] }（顺序变化说明，供前端提案卡 JSON 展示）；
+  * 随 tool_execution_end 帧的 result.details 推送 GUI。未设置时回退为 { type, summary, args }（既有提案工具默认预览形态，行为不变）。 */
   preview?: Record<string, unknown>;
  /** ISO 8601 创建时间（应用层写入约定；TTL 计算基准，S7.4） */
   createdAt: string;
@@ -127,12 +124,8 @@ export function refOutlineNode(node: OutlineFileNode): ProposalReference {
   return { kind: "outline_node", id: node.id, updated_at: node.updated_at };
 }
 
-/**
- * 大纲**父容器**引用快照（check: "exists"）：确认时只校验存在且未软删。
- * 父节点版本戳包含 children 变更——同父下第二个新增/移入提案确认时，
- * 父节点 updated_at 已被前一个确认推进；按版本比对会把合法提案误判为过期。
- * updated_at 仍写入（诊断/展示用），确认时忽略。
- */
+/** 大纲**父容器**引用快照（check: "exists"）：确认时只校验存在且未软删。父节点版本戳包含 children 变更——同父下第二个新增/移入提案确认时，
+ * 父节点 updated_at 已被前一个确认推进；按版本比对会把合法提案误判为过期。 updated_at 仍写入（诊断/展示用），确认时忽略。 */
 export function refOutlineNodeExists(node: OutlineFileNode): ProposalReference {
   return { kind: "outline_node", id: node.id, updated_at: node.updated_at, check: "exists" };
 }
@@ -162,10 +155,7 @@ export function resolveEndpoint(
   throw new Error(`端点不存在或已软删: ${id}`);
 }
 
-/**
- * 按 id 取大纲节点（存在且未软删）；否则抛错。
- * 供 propose_add_delta 触发节点 / propose_outline_node 父节点 / move / delete / hook 埋设节点复用。
- */
+/** 按 id 取大纲节点（存在且未软删）；否则抛错。供 propose_add_delta 触发节点 / propose_outline_node 父节点 / move / delete / hook 埋设节点复用。 */
 export function requireOutlineNode(ctx: ToolContext, nodeId: string): OutlineFileNode {
   const node = findOutlineNode(readOutlineFile(ctx.outlineDir), nodeId);
   if (!isVisibleNode(node)) {
@@ -192,10 +182,8 @@ export function requireChapterNode(ctx: ToolContext, nodeId: string, label = "�
   return node;
 }
 
-/**
- * 按 id 取伏笔实体（type === "hook" 且未软删，类型一致性校验）；否则抛错。
- * 伏笔即 type=hook 的实体（用户手动创建或 AI 提案创建），快照用实体自身 updated_at。
- */
+/** 按 id 取伏笔实体（type === "hook" 且未软删，类型一致性校验）；否则抛错。伏笔即 type=hook 的实体（用户手动创建或 AI 提案创建），
+ * 快照用实体自身 updated_at。 */
 export function requireHook(ctx: ToolContext, hookId: string): EntityRow {
   const entity = getEntity(ctx.db, hookId);
   if (entity === null || entity.type !== "hook") {

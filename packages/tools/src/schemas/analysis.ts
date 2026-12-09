@@ -16,10 +16,7 @@ export const analyzeConsistencyArgsSchema = Type.Object(
 
 export type AnalyzeConsistencyArgs = Static<typeof analyzeConsistencyArgsSchema>;
 
-/**
- * detect_conflicts 入参：types 限定参与检测的实体类型（缺省全部）；
- * relation_filter 限定参与检测的关系类型（缺省用内置对称/互斥/互杀规则集）。
- */
+/** detect_conflicts 入参：types 限定参与检测的实体类型（缺省全部）； relation_filter 限定参与检测的关系类型（缺省用内置对称/互斥/互杀规则集）。 */
 export const detectConflictsArgsSchema = Type.Object(
   {
     types: Type.Optional(Type.Array(entityTypeSchema)),

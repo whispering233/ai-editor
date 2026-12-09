@@ -29,12 +29,8 @@ function sceneTitleOf(relations: ReadonlyArray<{ targetId: string; targetName?: 
   return relations.find((r) => r.targetId === sceneId)?.targetName ?? sceneId;
 }
 
-/**
- * 潜在关系发现（suggest_connections(entity_id)）。
- * 实体不存在/已软删 → null（查询无结果）；同类型无其他实体 → 空建议。
- * 信号优先级：共享场景（S1）> 共同邻居（S2），每候选最多一条建议（取最强信号）；
- * 软删对象不可见（查询层默认过滤）；已有直接关系的候选跳过。
- */
+/** 潜在关系发现（suggest_connections(entity_id)）。实体不存在/已软删 → null（查询无结果）；同类型无其他实体 → 空建议。
+ * 信号优先级：共享场景（S1）> 共同邻居（S2），每候选最多一条建议（取最强信号）；软删对象不可见（查询层默认过滤）；已有直接关系的候选跳过。 */
 export function runSuggestConnections(ctx: ToolContext, args: SuggestConnectionsArgs, signal?: AbortSignal): { suggestions: ConnectionSuggestion[] } | null {
   const entity = getEntity(ctx.db, args.entity_id);
   if (entity === null) return null;

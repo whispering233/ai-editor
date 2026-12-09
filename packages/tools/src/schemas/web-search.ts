@@ -18,16 +18,11 @@ export const DEFAULT_SEARCH_RESULT_COUNT = 5;
 /** 期望条数上限 */
 export const MAX_SEARCH_RESULT_COUNT = 10;
 
-/**
- * 单条摘要异常上限（字符，截断结果含省略号）：正常摘要原样保留，
- * 只兜住上游超长正文回落（server 把 `content` 折进 `summary`）造成的上下文膨胀。
- */
+/** 单条摘要异常上限（字符，截断结果含省略号）：正常摘要原样保留，只兜住上游超长正文回落（server 把 `content` 折进 `summary`）造成的上下文膨胀。 */
 export const MAX_SEARCH_SUMMARY_CHARS = 2000;
 
-/**
- * web_search 入参：query（检索语句，非空且不超 `MAX_SEARCH_QUERY_CHARS`）
- * + count（期望条数，可选，1..`MAX_SEARCH_RESULT_COUNT`，缺省 `DEFAULT_SEARCH_RESULT_COUNT`）。
- */
+/** web_search 入参：query（检索语句，非空且不超 `MAX_SEARCH_QUERY_CHARS`） + count（期望条数，
+ * 可选，1..`MAX_SEARCH_RESULT_COUNT`，缺省 `DEFAULT_SEARCH_RESULT_COUNT`）。 */
 export const webSearchArgsSchema = Type.Object(
   {
     query: Type.String({ minLength: 1, maxLength: MAX_SEARCH_QUERY_CHARS }),
@@ -60,10 +55,8 @@ export interface WebSearchRequest {
   count: number;
 }
 
-/**
- * 检索通道：**由 server 注入**（`packages/server/src/web-search.ts` 实现 DeepSeek 调用）。
- * tools 包不做网络请求、不读凭据、不 import server——工具层只负责参数校验与结果投影。
- */
+/** 检索通道：**由 server 注入**（`packages/server/src/web-search.ts` 实现 DeepSeek 调用）。
+ * tools 包不做网络请求、不读凭据、不 import server——工具层只负责参数校验与结果投影。 */
 export interface WebSearchPort {
   search(input: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchHit[]>;
 }

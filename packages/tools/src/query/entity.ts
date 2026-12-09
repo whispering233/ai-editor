@@ -19,11 +19,8 @@ import type { GetEntityArgs, GetEntitySummaryArgs, SearchEntitiesArgs } from "..
 
 // ============ get_entity ============
 
-/**
- * get_entity 结果：实体详情 + `content`（**仅 reference 填充**）。
- * reference 的正文真相在 `document_records`，此处只回 `content_text` 轻量 md 投影——
- * 块 JSON 原文归编辑器，不进模型上下文（卡 12.9，docs/api/30-api-entity.md「reference 特例」）。
- */
+/** get_entity 结果：实体详情 + `content`（**仅 reference 填充**）。 reference 的正文真相在 `document_records`，此处只回 `content_text` 轻量 md 投影—— 块 JSON 原文归编辑器，
+ * 不进模型上下文（卡 12.9，docs/api/30-api-entity.md「reference 特例」）。 */
 export interface GetEntityResult extends Entity {
   content?: string;
 }

@@ -87,8 +87,7 @@ function checkResolveNodeReference(data: Record<string, unknown>, tree: OutlineF
   return [];
 }
 
-/** R5：location.data.parent_id 指向不存在/已软删的实体 → 悬空引用（warning）。
- * （2026-08）：setting 的 parent_id 已废弃（层级改由 belongs_to 关系表达，
+/** R5：location.data.parent_id 指向不存在/已软删的实体 → 悬空引用（warning）。（2026-08）：setting 的 parent_id 已废弃（层级改由 belongs_to 关系表达，
  * 防环/存在性由 POST /relation 集中校验），R5 仅保留 location */
 function checkParentReference(
   data: Record<string, unknown>,
