@@ -11,10 +11,7 @@
 // ⑥ 404 文案按资源（样本「练习样本不存在」/ 自由练习「自由练习不存在」）
 // ⑦ 素材包三态（预置 → 覆盖 → 幂等恢复预置）⑧ 列表投影不含正文/稿件/卡体 + updatedAt 倒序、
 // 同值按 id 升序 ⑨ 点评卡内层 snake_case 原样透传（含 `{}`）。
-import { mkdtempSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type {
   OutlineFileTree,
   PracticeDeleted,
@@ -37,21 +34,17 @@ import {
   PRACTICE_OTHER_WORK_LABEL,
   resolveAuthor,
 } from "@whispering233/ai-editor-shared";
-import {
-  SCHEMA_VERSION,
-  closeDatabase,
-  openDatabase,
-  setUserVersion,
-  writeOutlineFile,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
-import { startServer, type ServerHandle } from "../index.js";
+import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
+import type { ServerHandle } from "../index.js";
 import { setCurrentProject } from "../project-context.js";
-import { resetModelRuntime } from "../model-runtime.js";
+import { bootTestServer, createTestBook, projectCycle, sandboxHome } from "../test-support/index.js";
 
 const HOST_HEADERS = { host: "127.0.0.1" };
 const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
 const T0 = "2026-10-01T10:00:00Z";
+
+sandboxHome();
+projectCycle();
 /** 预置作家（本组端点要求 `author_id` 命中 shared 清单；内容不硬编码，全部经 resolveAuthor 取） */
 const AUTHOR = resolveAuthor(AUTHOR_IDS[0])!;
 const WORK = AUTHOR.works[0]!;
@@ -121,16 +114,6 @@ const PRACTICE_ENDPOINTS: { method: string; path: string; body?: unknown }[] = [
   { method: "DELETE", path: "/api/v1/practice/free/pf-1" },
 ];
 
-const tmpDirs: string[] = [];
-const handles: ServerHandle[] = [];
-let homeDir: string;
-let originalHome: string | undefined;
-let originalUserProfile: string | undefined;
-
-function makeTmpDir(prefix: string): string {
-  return mkdtempSync(join(tmpdir(), prefix));
-}
-
 function emptyOutline(): OutlineFileTree {
   return { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] };
 }
@@ -144,29 +127,14 @@ async function startWorkspace(
   kind: WorkspaceKind,
   options: { authorId?: string | null } = {},
 ): Promise<ServerHandle> {
-  const dir = makeTmpDir(`ai-editor-practice-${kind}-`);
-  tmpDirs.push(dir);
   const authorId = options.authorId === undefined ? AUTHOR.id : options.authorId;
-  writeProjectFile(dir, {
-    id: `proj-${kind}-1`,
-    name: kind === "practice" ? "练习工作区" : "小说工作区",
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
-    kind,
-    ...(kind === "practice" && authorId !== null ? { author_id: authorId } : {}),
-  });
-  writeOutlineFile(dir, emptyOutline());
-  const db = openDatabase(join(dir, "data.db"));
-  try {
-    setUserVersion(db, SCHEMA_VERSION);
-  } finally {
-    closeDatabase(db);
-  }
-  const handle = await startServer(dir, { port: 0 });
-  handles.push(handle);
+  const handle = await bootTestServer(
+    createTestBook({
+      kind,
+      outline: emptyOutline(),
+      ...(authorId === null ? {} : { authorId }),
+    }),
+  );
   expect(handle.project?.config.kind, "前置：服务已打开该工作区").toBe(kind);
   return handle;
 }
@@ -217,32 +185,6 @@ async function createPiece(
   expect(res.status, "前置：建自由练习篇 200").toBe(200);
   return res.data;
 }
-
-beforeEach(() => {
-  originalHome = process.env.HOME;
-  originalUserProfile = process.env.USERPROFILE;
-  homeDir = makeTmpDir("ai-editor-practice-home-");
-  process.env.HOME = homeDir;
-  process.env.USERPROFILE = homeDir; // Windows：os.homedir() 只读 USERPROFILE（HOME 改了没用）
-  expect(homedir()).toBe(homeDir); // 沙箱守卫：失效就这里红，而不是静默读写真实家目录
-  resetModelRuntime(); // pi 运行时单例持有 agent dir 路径：HOME 变了必须重建
-});
-
-afterEach(async () => {
-  for (const handle of handles.splice(0)) {
-    await handle.close(); // 关监听 + 释放 data.db；再清单例（避免留下已关闭的连接）
-  }
-  setCurrentProject(null);
-  resetModelRuntime();
-  if (originalHome !== undefined) process.env.HOME = originalHome;
-  else delete process.env.HOME;
-  if (originalUserProfile !== undefined) process.env.USERPROFILE = originalUserProfile;
-  else delete process.env.USERPROFILE;
-  rmSync(homeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-});
 
 describe("practice 端点（练习工作区，端到端）", () => {
   it("13 个端点逐个跑通：状态码均 200，响应字段名与文档逐字一致", async () => {

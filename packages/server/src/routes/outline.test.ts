@@ -1,77 +1,37 @@
 // 大纲路由测试（S2.2）：整树/创建/更新/移动/软删/路径 + 回收站（大纲侧）
 // 覆盖：严格三层、软删过滤与级联计数、restore 祖先链 409、
 // purge 回收站语义拦截、with_metadata 联查
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import type { Hono } from "hono";
 import { insertAnnotation, listAnnotationsByChapter, SCHEMA_VERSION, readOutlineFile, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { MAX_NODE_SUMMARY_CHARS } from "@whispering233/ai-editor-shared";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  initProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { outlineRoutes } from "./outline.js";
 import { trashRoutes } from "./trash.js";
 import { annotationRoutes } from "./annotation.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const T0 = "2026-08-01T10:00:00Z";
 
-let tmpRoot: string;
-const tmpDirs: string[] = [];
+const cycle = projectCycle();
+const app = createTestApp([
+  { path: "/api/v1/outline", routes: outlineRoutes },
+  { path: "/api/v1/trash", routes: trashRoutes },
+  // 批注生命周期用例要打真端点
+  { path: "/api/v1/annotation", routes: annotationRoutes },
+]);
 
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "outline-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-/** 组装带中间件的测试 app（outline + trash 路由） */
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/outline", outlineRoutes);
-  app.route("/api/v1/trash", trashRoutes);
-  app.route("/api/v1/annotation", annotationRoutes); // 批注生命周期用例要打真端点
-  return app;
-}
-
-/** 构造并打开一个正常项目（initProject：三文件 + user_version），注入 currentProject 单例 */
+/** 打开一本书（三文件 + user_version），返回书籍目录 */
 async function openProject(): Promise<string> {
-  const dir = makeTmpDir();
-  setCurrentProject(initProject(dir));
-  return dir;
+  return cycle.open(createTestBook()).root;
 }
-
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-outline-"));
-  setCurrentProject(null);
-});
-
-afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
 
 // ============ POST /api/v1/outline ============
 
 describe("POST /outline 创建（严格三层）", () => {
   it("三层合法创建：volume 挂 root → chapter 挂 volume → scene 挂 chapter，201 + 字段正确", async () => {
-    const app = buildApp();
     await openProject();
 
     const volRes = await app.request("/api/v1/outline", {
@@ -103,7 +63,6 @@ describe("POST /outline 创建（严格三层）", () => {
   });
 
   it("scene 挂 volume → 400 VALIDATION_ERROR（严格三层）", async () => {
-    const app = buildApp();
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", {
       method: "POST",
@@ -121,7 +80,6 @@ describe("POST /outline 创建（严格三层）", () => {
   });
 
   it("chapter 挂 root → 400 VALIDATION_ERROR（2026-09：root 仅接纳卷，章只挂卷）", async () => {
-    const app = buildApp();
     await openProject();
     const res = await app.request("/api/v1/outline", {
       method: "POST",
@@ -133,7 +91,6 @@ describe("POST /outline 创建（严格三层）", () => {
   });
 
   it("父节点不存在 → 400 OUTLINE_NODE_NOT_FOUND；缺 parent_id → 400 VALIDATION_ERROR（schema 层）", async () => {
-    const app = buildApp();
     await openProject();
     const res1 = await app.request("/api/v1/outline", {
       method: "POST",
@@ -172,7 +129,6 @@ describe("GET /outline 整树", () => {
   }
 
   it("返回 camelCase 树（schemaVersion/updatedAt），严格三层结构", async () => {
-    const app = buildApp();
     await seedTree(app);
     const res = await app.request("/api/v1/outline", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
@@ -187,7 +143,6 @@ describe("GET /outline 整树", () => {
   });
 
   it("软删节点默认过滤：卷软删后整棵子树不出现在常规查询", async () => {
-    const app = buildApp();
     const { vol } = await seedTree(app);
     const delRes = await app.request(`/api/v1/outline/${vol}`, { method: "DELETE", headers: HOST_HEADERS });
     expect(delRes.status).toBe(200);
@@ -197,7 +152,6 @@ describe("GET /outline 整树", () => {
   });
 
   it("存量根级章：整树 type 正确（server 侧映射规避 shared 硬编码，冒烟发现）", async () => {
-    const app = buildApp();
     const dir = await openProject();
  // 直挂 root 的章已无 API 入口（2026-09：章只挂卷）→ 直接写文件播种存量数据（读容忍路径）
     const tree = readOutlineFile(dir);
@@ -219,7 +173,6 @@ describe("GET /outline 整树", () => {
   });
 
   it("with_metadata=true 联查统计：hookCount/charCount/deltaCount 数值返回（空库为 0）", async () => {
-    const app = buildApp();
     const { vol } = await seedTree(app);
  // 造一条 delta（该节点触发）+ 一条 appears_in 关系（char → 节点）
     const project = getCurrentProject()!;
@@ -240,7 +193,6 @@ describe("GET /outline 整树", () => {
   });
 
   it("with_metadata=true：章 textLength = 正文投影长度（无文档 = 0；仅章节点有该字段）", async () => {
-    const app = buildApp();
     const { vol, ch } = await seedTree(app);
     const ch2 = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "chapter", title: "第二章", parent_id: vol }),
@@ -284,7 +236,6 @@ describe("GET /outline 整树", () => {
 
 describe("更新/移动/路径", () => {
   it("PUT 更新 title/summary → updated:true，GET 树反映新值", async () => {
-    const app = buildApp();
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "旧名", parent_id: "root" }),
@@ -303,7 +254,6 @@ describe("更新/移动/路径", () => {
   });
 
   it("POST summary 超上限 → 400 VALIDATION_ERROR（fields 含 summary）；上限值成功", async () => {
-    const app = buildApp();
     await openProject();
     const atLimit = "字".repeat(MAX_NODE_SUMMARY_CHARS);
     const body = (summary: string) => ({ type: "volume", title: "卷", parent_id: "root", summary });
@@ -323,7 +273,6 @@ describe("更新/移动/路径", () => {
   });
 
   it("PUT summary 超上限 → 400；历史超长摘要可读，只改标题仍 200", async () => {
-    const app = buildApp();
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
@@ -361,7 +310,6 @@ describe("更新/移动/路径", () => {
   });
 
   it("PUT 更新不存在的节点 → 404 OUTLINE_NODE_NOT_FOUND", async () => {
-    const app = buildApp();
     await openProject();
     const res = await app.request("/api/v1/outline/sc-999", {
       method: "PUT", headers: HOST_HEADERS, body: JSON.stringify({ title: "x" }),
@@ -371,7 +319,6 @@ describe("更新/移动/路径", () => {
   });
 
   it("PUT move 跨父移动 → moved/previousParentId/newParentId；scene 移 volume → 400", async () => {
-    const app = buildApp();
     await openProject();
     const v1 = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷一", parent_id: "root" }),
@@ -448,7 +395,6 @@ describe("软删与回收站", () => {
   }
 
   it("DELETE 软删：cascaded.children 计数；节点本体保留（回收站列表可见）", async () => {
-    const app = buildApp();
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
@@ -475,7 +421,6 @@ describe("软删与回收站", () => {
   });
 
   it("级联软删 relation/delta：delete 后计数反映实际更新行数", async () => {
-    const app = buildApp();
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
@@ -497,7 +442,6 @@ describe("软删与回收站", () => {
   });
 
   it("级联软删命中真子树：删卷 → 卷/两章/场景的关系与 Delta 全被标软删", async () => {
-    const app = buildApp();
     const { vol, ch, sc, ch2 } = await seedBranch(app);
     seedNodeRecords([vol, ch, sc, ch2]);
 
@@ -510,7 +454,6 @@ describe("软删与回收站", () => {
   });
 
   it("级联软删不越界：删场景 → 仅场景命中，祖先（卷/章）与兄弟章不受影响", async () => {
-    const app = buildApp();
     const { vol, ch, sc, ch2 } = await seedBranch(app);
     seedNodeRecords([vol, ch, sc, ch2]);
 
@@ -523,7 +466,6 @@ describe("软删与回收站", () => {
   });
 
   it("restore 与 delete 对称：还原卷 → 子树全部关系/Delta 还原；还原场景 → 只还原自己的", async () => {
-    const app = buildApp();
     const { vol, ch, sc, ch2 } = await seedBranch(app);
     seedNodeRecords([vol, ch, sc, ch2]);
 
@@ -543,7 +485,6 @@ describe("软删与回收站", () => {
   });
 
   it("restore：级联还原子树 + 关联关系与 Delta；祖先软删 → 409 OUTLINE_ANCESTOR_DELETED", async () => {
-    const app = buildApp();
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
@@ -570,7 +511,6 @@ describe("软删与回收站", () => {
   });
 
   it("purge：未软删节点 → 400 拦截（回收站语义）；软删后 purge → 物理清除 + 回收站空", async () => {
-    const app = buildApp();
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
@@ -594,7 +534,6 @@ describe("软删与回收站", () => {
   });
 
   it("批注随章走：软删后列表为空但行保留，purge 后零残留（docs/design/95-annotations.md §6）", async () => {
-    const app = buildApp();
     await openProject();
     const project = getCurrentProject()!;
     // 建"卷 + 章"（initProject 给的是空项目，不经 API 就没有章）
@@ -626,7 +565,6 @@ describe("软删与回收站", () => {
   });
 
   it("purge 不存在的节点 → 404", async () => {
-    const app = buildApp();
     await openProject();
     const res = await app.request("/api/v1/trash/outline/sc-999", { method: "DELETE", headers: HOST_HEADERS });
     expect(res.status).toBe(404);
@@ -660,7 +598,6 @@ describe("节点 data", () => {
   }
 
   it("POST 带 data 成功 201；GET 整树原样返回 data（透传）", async () => {
-    const app = buildApp();
     const { vol, ch, sc } = await seedWithSceneData(app);
     expect(vol).toMatch(/^vol-/);
     expect(ch).toMatch(/^ch-/);
@@ -681,7 +618,6 @@ describe("节点 data", () => {
   });
 
   it("POST data 非法 → 400 VALIDATION_ERROR（scene conflict_levels 非法枚举；volume 引用字段非字符串）", async () => {
-    const app = buildApp();
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
@@ -703,7 +639,6 @@ describe("节点 data", () => {
   });
 
   it("PUT data 部分合并成功：GET 验证未传字段保留；data 变更刷新 updatedAt", async () => {
-    const app = buildApp();
     const { vol } = await seedWithSceneData(app);
 
     const res = await app.request(`/api/v1/outline/${vol}`, {
@@ -726,7 +661,6 @@ describe("节点 data", () => {
   });
 
   it("PUT { data: {} } 空对象 → 200：有 data 节点原字段保留（no-op）；原无 data 节点 GET 返回 data: {}（与 updateEntity 浅合并语义一致，有意为之）", async () => {
-    const app = buildApp();
     const { vol } = await seedWithSceneData(app);
 
  // 有 data 节点：空对象浅合并 no-op（字段全保留）
@@ -752,7 +686,6 @@ describe("节点 data", () => {
   });
 
   it("GET 无 data 节点响应不含 data 键（省略而非输出 null/undefined）", async () => {
-    const app = buildApp();
     await openProject();
  // 仅副作用：建一个卷节点，便于断言 GET 响应中无 data 键（卷创建不返回 data）
     await app.request("/api/v1/outline", {
@@ -767,7 +700,6 @@ describe("节点 data", () => {
   });
 
   it("PUT data 非法 → 400 VALIDATION_ERROR（按节点实际层级校验）；节点不存在 + data → 404", async () => {
-    const app = buildApp();
     await openProject();
     const vol = (await (await app.request("/api/v1/outline", {
       method: "POST", headers: HOST_HEADERS, body: JSON.stringify({ type: "volume", title: "卷", parent_id: "root" }),
@@ -818,7 +750,6 @@ describe("跨存储写序", () => {
   }
 
   it("DELETE：JSON 写失败时 DB 级联已先行（不残留指向软删节点的幽灵关系）", async () => {
-    const app = buildApp();
     const { volId, dir } = await seedVolWithRelation(app, "rel-w1");
     blockOutlineWrite(dir);
 
@@ -832,7 +763,6 @@ describe("跨存储写序", () => {
   });
 
   it("restore：JSON 写失败时 DB 已先行级联还原（且祖先校验 409 无副作用）", async () => {
-    const app = buildApp();
     const { volId, dir } = await seedVolWithRelation(app, "rel-w2");
  // 正常软删（级联 rel）
     await app.request(`/api/v1/outline/${volId}`, { method: "DELETE", headers: HOST_HEADERS });
@@ -861,7 +791,6 @@ describe("跨存储写序", () => {
   });
 
   it("purge：JSON 写失败时 DB 已先行物理清除", async () => {
-    const app = buildApp();
     const { volId, dir } = await seedVolWithRelation(app, "rel-w3");
     await app.request(`/api/v1/outline/${volId}`, { method: "DELETE", headers: HOST_HEADERS }); // 软删（级联）
 

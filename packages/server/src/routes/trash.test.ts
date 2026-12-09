@@ -2,49 +2,25 @@
 // 覆盖：列表 entities 字段（deletedAt camelCase 透传）、restore 计数与级联可见性恢复、
 // purge 未软删 400 拦截 + 物理清除、404 残留请求、非法 type 400。
 // 大纲侧端点行为由 outline.test.ts 既有用例覆盖（同一 trashRoutes 实例，此处仅挂载确认不冲突）。
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import type { Hono } from "hono";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { createOutlineNode, deleteOutlineNode, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  initProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { entityRoutes } from "./entity.js";
 import { trashRoutes } from "./trash.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const T0 = "2026-08-01T10:00:00Z";
 
-let tmpRoot: string;
-const tmpDirs: string[] = [];
+const cycle = projectCycle();
+const app = createTestApp([
+  { path: "/api/v1/entity", routes: entityRoutes },
+  { path: "/api/v1/trash", routes: trashRoutes },
+]);
 
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "trash-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-/** 组装带中间件的测试 app（entity + trash 路由） */
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/entity", entityRoutes);
-  app.route("/api/v1/trash", trashRoutes);
-  return app;
-}
-
-/** 构造并打开项目（initProject：三文件 + user_version），注入 currentProject 单例 */
 function openProject(): void {
-  setCurrentProject(initProject(makeTmpDir()));
+  cycle.open(createTestBook());
 }
 
 /** 创建实体辅助（API，201） */
@@ -77,24 +53,8 @@ function seedRelation(sourceId: string, targetId: string): void {
   );
 }
 
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-trash-"));
-  setCurrentProject(null);
-});
-
-afterEach(() => {
-  const project = getCurrentProject();
-  if (project) closeProject(project);
-  setCurrentProject(null);
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
-
 describe("GET /api/v1/trash 列表（S4.3 entities 填充）", () => {
   it("entities 含软删实体（deletedAt camelCase 透传），nodes 为空", async () => {
-    const app = buildApp();
     openProject();
     const { id } = await createCharacter(app, "张三");
     await createCharacter(app, "李四"); // 未软删，不出现
@@ -109,7 +69,6 @@ describe("GET /api/v1/trash 列表（S4.3 entities 填充）", () => {
   });
 
   it("空回收站 → entities 与 nodes 均空数组", async () => {
-    const app = buildApp();
     openProject();
     await createCharacter(app, "张三");
     const res = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
@@ -119,7 +78,6 @@ describe("GET /api/v1/trash 列表（S4.3 entities 填充）", () => {
 
 describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
   it("级联还原关系+Delta 计数正确；实体与级联行恢复可见（常规查询/详情）", async () => {
-    const app = buildApp();
     openProject();
     const { id: a } = await createCharacter(app, "张三");
     const { id: b } = await createCharacter(app, "李四");
@@ -152,7 +110,6 @@ describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
   });
 
   it("未软删实体/不存在 → 404 ENTITY_NOT_FOUND；非法 type → 400 VALIDATION_ERROR", async () => {
-    const app = buildApp();
     openProject();
     const { id } = await createCharacter(app, "张三");
     const live = await app.request(`/api/v1/trash/entity/character/${id}/restore`, {
@@ -177,7 +134,6 @@ describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
 
 describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
   it("未软删实体 → 400 VALIDATION_ERROR（purge 仅用于回收站清理），实体不受影响", async () => {
-    const app = buildApp();
     openProject();
     const { id } = await createCharacter(app, "张三");
     const res = await app.request(`/api/v1/trash/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
@@ -188,7 +144,6 @@ describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
   });
 
   it("purge：本体+关系+Delta 物理清除；残留 restore/purge 请求 → 404", async () => {
-    const app = buildApp();
     openProject();
     const { id: a } = await createCharacter(app, "张三");
     const { id: b } = await createCharacter(app, "李四");
@@ -221,7 +176,6 @@ describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
 
 describe("POST /api/v1/trash/clear（全部清空）", () => {
   it("空回收站 → 200 { purgedEntities: 0, purgedNodes: 0 }（幂等，不 400/404）", async () => {
-    const app = buildApp();
     openProject();
     await createCharacter(app, "张三"); // 未软删：不属回收站条目
 
@@ -231,7 +185,6 @@ describe("POST /api/v1/trash/clear（全部清空）", () => {
   });
 
   it("软删卷挂 2 软删章 + 1 软删实体 → 计数含子树，outline.json 整棵消失，未软删对象不动", async () => {
-    const app = buildApp();
     openProject();
     const project = getCurrentProject()!;
 

@@ -5,32 +5,28 @@
 // 以及 stats-1 的码字日统计副作用（正差累加 / 缩短不扣 / best-effort 失败仍 200）；
 // 章级历史（快照写入钩子 / 读端点 / 恢复端点 / purge 级联）：节流、去重、年龄分桶、
 // 全局预算、恢复可逆、同秒排序、恢复后版本戳与码字统计。
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Hono } from "hono";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Hono } from "hono";
 import {
   MAX_SNAPSHOTS_PER_DOCUMENT,
   SNAPSHOT_BUDGET_MULTIPLIER,
   SNAPSHOT_RECENT_KEEP,
 } from "@whispering233/ai-editor-shared";
 import { readProjectFile } from "@whispering233/ai-editor-db";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  initProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, JSON_HEADERS, projectCycle } from "../test-support/index.js";
 import { manuscriptRoutes } from "./manuscript.js";
 import { localDateKey } from "../local-date.js";
 import { outlineRoutes } from "./outline.js";
 import { trashRoutes } from "./trash.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
+const cycle = projectCycle();
+/** manuscript + outline + trash（建树与 purge 级联用） */
+const app = createTestApp([
+  { path: "/api/v1/manuscript", routes: manuscriptRoutes },
+  { path: "/api/v1/outline", routes: outlineRoutes },
+  { path: "/api/v1/trash", routes: trashRoutes },
+]);
 
 /**
  * 统计写入的探测开关（vi.hoisted：提升到 import 之前，供 vi.mock 工厂引用）：
@@ -66,31 +62,9 @@ const BLOCKS = [
 const BLOCKS_JSON = JSON.stringify(BLOCKS);
 const PLAIN_MD = "# 第一章\n\n正文内容";
 
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "manuscript-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-/** 组装带中间件的测试 app（manuscript + outline + trash：建树与 purge 级联用） */
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/manuscript", manuscriptRoutes);
-  app.route("/api/v1/outline", outlineRoutes);
-  app.route("/api/v1/trash", trashRoutes);
-  return app;
-}
-
-/** 构造并打开项目（initProject：三文件 + user_version），注入 currentProject 单例 */
+/** 打开一本书（三文件 + user_version），返回书籍目录 */
 function openProject(): string {
-  const dir = makeTmpDir();
-  setCurrentProject(initProject(dir));
-  return dir;
+  return cycle.open(createTestBook()).root;
 }
 
 /** 建 卷[章]（经大纲 API），返回 id */
@@ -137,29 +111,14 @@ function docRow(ch: string): { content: string; content_text: string; created_at
 }
 
 beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-manuscript-"));
-  setCurrentProject(null);
   statsProbe.fail = false;
   statsProbe.calls.length = 0;
-});
-
-afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 // ============ GET ============
 
 describe("GET /manuscript/:chapterNodeId", () => {
   it("从未写过 → 空文档语义：content \"\" / updatedAt null / charCount 0", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -169,7 +128,6 @@ describe("GET /manuscript/:chapterNodeId", () => {
   });
 
   it("写入后读回：content 与提交串逐字一致、updatedAt 为版本戳、charCount = 投影长度", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     const put = (await (await putBody(app, ch, { content: BLOCKS_JSON })).json()).data;
@@ -186,7 +144,6 @@ describe("GET /manuscript/:chapterNodeId", () => {
 
 describe("PUT /manuscript/:chapterNodeId", () => {
   it("首写：200 updated/updatedAt/charCount，content 原样落库（不重新序列化）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -204,7 +161,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it("覆盖写：版本戳推进、created_at 保留、投影替换", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     const first = (await (await putBody(app, ch, { content: BLOCKS_JSON })).json()).data;
@@ -223,7 +179,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it("空块数组 \"[]\" 合法：200 + charCount 0（空文档可保存，非 400）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -234,7 +189,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it("非章（卷 / 场景）→ 400 VALIDATION_ERROR，GET 与 PUT 同口径", async () => {
-    const app = buildApp();
     openProject();
     const { vol, ch } = await seedChapter(app);
     const sc = (await (await app.request("/api/v1/outline", {
@@ -256,7 +210,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it("节点不存在 → 404 OUTLINE_NODE_NOT_FOUND（GET/PUT）", async () => {
-    const app = buildApp();
     openProject();
     await seedChapter(app);
 
@@ -270,7 +223,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it("软删章 → 404（正文行保留，purge 才物理删）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     await putBody(app, ch, { content: BLOCKS_JSON });
@@ -284,7 +236,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it("坏 content → 400 VALIDATION_ERROR 且不落行（非 JSON / JSON 非数组 / 非字符串 / 缺失）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -304,7 +255,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it("409 DOCUMENT_STALE：携带过期 base_updated_at；库内无行但传非空 base 亦 409", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     const staleBase = "2026-10-01T00:00:00Z";
@@ -330,7 +280,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it("省略 base_updated_at = 覆盖保存（不做冲突检查，第二次仍 200）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     await putBody(app, ch, { content: BLOCKS_JSON });
@@ -341,7 +290,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it("副作用边界：保存正文不产生 Delta、不推进 current_position", async () => {
-    const app = buildApp();
     const dir = openProject();
     const { ch } = await seedChapter(app);
     await putBody(app, ch, { content: BLOCKS_JSON });
@@ -356,7 +304,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
 
 describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", () => {
   it("首次保存：正文字数计入今天一行（日键 = 服务端本地日）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -367,7 +314,6 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
   });
 
   it("按差值累加：同章增长计差额、不同章同日合并一行（不按整篇重复计）", async () => {
-    const app = buildApp();
     openProject();
     const { vol, ch } = await seedChapter(app);
     const ch2 = (await (await app.request("/api/v1/outline", {
@@ -385,7 +331,6 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
   });
 
   it("缩短 / 清空不扣减（只累加正差）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -398,7 +343,6 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
   });
 
   it("覆盖保存（省略 base_updated_at）按净正差计入", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -412,7 +356,6 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
   it("统计写入抛错：PUT 仍 200、正文已保存、错误只记日志（不回滚）", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const app = buildApp();
       openProject();
       const { ch } = await seedChapter(app);
       statsProbe.fail = true;
@@ -432,7 +375,6 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
 // ============ purge 级联 ============
 describe("purge 级联删正文行", () => {
   it("软删后 purge 单章 → document_records 行物理删（purge 前行仍在）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     await putBody(app, ch, { content: BLOCKS_JSON });
@@ -448,7 +390,6 @@ describe("purge 级联删正文行", () => {
   });
 
   it("卷 purge → 级联子树内各章正文行一并删（卷/场景 id 无行，幂等）", async () => {
-    const app = buildApp();
     openProject();
     const { vol, ch } = await seedChapter(app);
     const ch2 = (await (await app.request("/api/v1/outline", {
@@ -521,7 +462,6 @@ async function saveMany(app: Hono, ch: string, times: number, text = "正文"): 
 
 describe("章级历史：快照写入钩子（节流 / 去重）", () => {
   it("首写不压快照；内容有变时压「被覆盖的旧内容」", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -536,7 +476,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
   });
 
   it("① 节流：距该章最后一份不足 CHAPTER_SNAPSHOT_MIN_INTERVAL_MS 的保存不产第二份快照", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -554,7 +493,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
   });
 
   it("③ force_snapshot：绕过节流强压被覆盖内容；内容未变 / 409 / 类型错不压", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -589,7 +527,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
   });
 
   it("② 去重：内容未变不产快照（同一内容反复保存、跨节流窗口也一样）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -611,7 +548,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
   });
 
   it("③ 同一时间连续保存：年龄桶只留最近 N 份（每章上限不先触发）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     const saves = MAX_SNAPSHOTS_PER_DOCUMENT + 5;
@@ -625,7 +561,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
   });
 
   it("④ 全局预算：快照总字数超预算时从最旧删", async () => {
-    const app = buildApp();
     const dir = openProject();
     const { ch } = await seedChapter(app);
     const longText = "长".repeat(50);
@@ -654,7 +589,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
 
 describe("章级历史：读端点", () => {
   it("列表返回 seq / createdAt / charCount（seq 降序），单份返回 content；空历史返回空数组", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     expect(await listSnapshotsApi(app, ch)).toEqual([]); // 从未保存过 = 空历史
@@ -675,7 +609,6 @@ describe("章级历史：读端点", () => {
   });
 
   it("非章 → 400；快照不存在 / 属于别的章 → 404 SNAPSHOT_NOT_FOUND；seq 非正整数 → 400", async () => {
-    const app = buildApp();
     openProject();
     const { vol, ch } = await seedChapter(app);
     await putBody(app, ch, { content: textBlocks("一") });
@@ -709,7 +642,6 @@ describe("章级历史：读端点", () => {
 
 describe("章级历史：恢复端点", () => {
   it("⑤ 恢复可逆：恢复前的正文被强制压成快照（绕过节流），恢复后还能退回恢复前那一版", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -744,7 +676,6 @@ describe("章级历史：恢复端点", () => {
   });
 
   it("当前内容已是目标版本 → 幂等返回（不写库、不产无意义快照、updated_at 不动）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     await putBody(app, ch, { content: textBlocks("一") });
@@ -765,7 +696,6 @@ describe("章级历史：恢复端点", () => {
   });
 
   it("⑥ 同秒多次保存：排序与读取都按 seq（created_at 完全相同也不乱）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     await saveMany(app, ch, 5); // 每轮 created_at 都被推到同一个过去时刻（N 次保存压 N-1 份）
@@ -785,7 +715,6 @@ describe("章级历史：恢复端点", () => {
   });
 
   it("⑦ 恢复后 updated_at 推进、码字统计照既有口径（只累加正差、缩短不扣）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
 
@@ -816,7 +745,6 @@ describe("章级历史：恢复端点", () => {
 
 describe("章级历史：purge 级联", () => {
   it("章 purge → 该章快照一并物理删（软删期间保留）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     await putBody(app, ch, { content: textBlocks("一") });
@@ -832,7 +760,6 @@ describe("章级历史：purge 级联", () => {
 });
 describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）", () => {
   it("有正文 → text 与 server 投影一致、charCount = text.length", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     expect((await putBody(app, ch, { content: BLOCKS_JSON })).status).toBe(200);
@@ -847,7 +774,6 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
   });
 
   it("从未写过 → 200 + 空串 + 0（空章不是 404）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     const res = await app.request(`/api/v1/manuscript/${ch}/text`, { headers: HOST_HEADERS });
@@ -856,7 +782,6 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
   });
 
   it("软删章 / 不存在 → 404；场景 → 400（与 GET 章正文同语义）", async () => {
-    const app = buildApp();
     openProject();
     const { ch } = await seedChapter(app);
     const sc = (await (await app.request("/api/v1/outline", {
@@ -880,7 +805,7 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
   });
 
   it("无项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await buildApp().request("/api/v1/manuscript/ch-1/text", { headers: HOST_HEADERS });
+    const res = await app.request("/api/v1/manuscript/ch-1/text", { headers: HOST_HEADERS });
     expect(res.status).toBe(409);
     expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
   });

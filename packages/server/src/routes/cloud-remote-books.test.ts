@@ -4,11 +4,9 @@
 // 云端用**内存版最小 WebDAV**（stub 全局 fetch）：能精确构造「工作根不存在 / 无法解析 id 的目录 /
 // 无备份目录 / 非本程序命名的文件 / 坏包 / 未来版本包」，并断言**零写请求**；协议本身由
 // webdav.test.ts / webdav.integration.test.ts 覆盖。
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Hono } from "hono";
 import { unzipSync, zipSync } from "fflate";
 import { formatBackupFileName, generateProjectId, WORKSPACE_DIRS, type ProjectFileConfig, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 // 三文件名单单源（与备份管道逐字同一常量；根入口是 type-only barrel，运行时常量只在 schemas 子路径）
@@ -26,21 +24,13 @@ import {
   writeOutlineFile,
   writeProjectFile,
 } from "@whispering233/ai-editor-db";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject, openProjectDatabase } from "../project-context.js";
 import { BACKUPS_DIR_NAME, writeBackup } from "../backup.js";
 import { initCloudState, readBookState, writeCloudConfig } from "../cloud/state.js";
 import { cloudRoutes } from "./cloud.js";
 import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
-
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
+import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, tempDirs } from "../test-support/index.js";
 const DAV_BASE = "https://dav.example.com/dav";
 /** 客户端实际读写的前缀 = 云盘根 + 工作根 `ai-editor`（createWebdavClient 唯一拼接点） */
 const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
@@ -51,17 +41,15 @@ const STATS = { characters: 0, settings: 0, chapters: 0 };
 
 let root: string;
 
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/project", projectRoutes);
-  app.route("/api/v1/cloud", cloudRoutes);
-  return app;
-}
+const app = createTestApp([
+  { path: "/api/v1/project", routes: projectRoutes },
+  { path: "/api/v1/cloud", routes: cloudRoutes },
+]);
+
+projectCycle();
 
 function request(url: string, method: "GET" | "POST", body?: unknown): Promise<Response> {
-  return buildApp().request(url, {
+  return app.request(url, {
     method,
     headers: body !== undefined ? JSON_HEADERS : HOST_HEADERS,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -209,8 +197,7 @@ function makeLocalWorkspace(kind: WorkspaceKind, name: string, id: string): { di
     ...(kind === "practice" ? { kind } : {}),
   });
   writeOutlineFile(dir, { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
-  const db = openDatabase(join(dir, DATA_DB_FILE_NAME));
-  setUserVersion(db, SCHEMA_VERSION);
+  const { db } = openProjectDatabase(dir);
   closeDatabase(db);
   return { dir, id };
 }
@@ -251,23 +238,16 @@ function importedPracticeDir(name: string): string {
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ai-editor-cloud-remote-"));
-  setCurrentProject(null);
+  root = tempDirs().make("ai-editor-cloud-remote-");
   setProjectRoot(root);
   initCloudState(root);
 });
 
 afterEach(() => {
   vi.useRealTimers(); // 复位 fake timers（lastSyncAt 基准那条用）
-  const current = getCurrentProject();
-  if (current !== null) {
-    closeProject(current);
-    setCurrentProject(null);
-  }
   setProjectRoot(null);
   initCloudState(null);
   vi.unstubAllGlobals();
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("GET /api/v1/cloud/remote-books", () => {

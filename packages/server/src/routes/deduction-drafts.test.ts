@@ -12,10 +12,7 @@
 // 锚点破损 400 + 树不变 / 卷软删 409）。
 //
 // 轮次一律用 K2 的查询函数直接写（`insertDeductionRound` / `setSelectedCandidate`）——不经 chat 链路（那属 K5b）。
-import { mkdtempSync, rmSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type {
   DeductionAnchor,
   DeductionDraft,
@@ -32,29 +29,27 @@ import type {
 import { CHAPTER_FUNCTIONS, CHAPTER_TENSIONS } from "@whispering233/ai-editor-shared";
 import {
   type Db,
-  closeDatabase,
   createDeductionDraft,
   deleteDeductionDraft,
   findOutlineNode,
   getDeductionDraft,
   insertDeductionRound,
-  openDatabase,
   readOutlineFile,
   SCHEMA_VERSION,
   setSelectedCandidate,
-  setUserVersion,
   writeOutlineFile,
-  writeProjectFile,
 } from "@whispering233/ai-editor-db";
-import { startServer, type ServerHandle } from "../index.js";
-import { setCurrentProject } from "../project-context.js";
-import { resetModelRuntime } from "../model-runtime.js";
+import type { ServerHandle } from "../index.js";
+import { bootTestServer, createTestBook, projectCycle, sandboxHome } from "../test-support/index.js";
 
 const HOST_HEADERS = { host: "127.0.0.1" };
 const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
 const T0 = "2026-11-01T10:00:00Z";
 const DRAFTS_PATH = "/api/v1/deduction/drafts";
 const SESSIONS_PATH = "/api/v1/deduction/sessions";
+
+sandboxHome();
+projectCycle();
 
 /** 文档逐字给定的字段名键集（键集断言 = 响应字段名与 140 文档一字不差） */
 const DRAFT_KEYS = ["anchor", "chapters", "createdAt", "id", "name", "promotedAt", "updatedAt"];
@@ -66,16 +61,6 @@ const PROMOTED_ENTRY_KEYS = ["createdNodeIds", "draftId", "name", "volumeId"];
 /** 一轮的最小合法参数（`labels` 三格 null = 让 AI 自定） */
 function params(): DeductionParams {
   return { chapter_count: 2, labels: [null, null, null] };
-}
-
-const tmpDirs: string[] = [];
-const handles: ServerHandle[] = [];
-let homeDir: string;
-let originalHome: string | undefined;
-let originalUserProfile: string | undefined;
-
-function makeTmpDir(prefix: string): string {
-  return mkdtempSync(join(tmpdir(), prefix));
 }
 
 /**
@@ -116,27 +101,7 @@ function novelOutline(): OutlineFileTree {
 
 /** 建小说工作区（三文件落盘）并以该目录为创作根启动真实服务 */
 async function startNovelWorkspace(): Promise<ServerHandle> {
-  const dir = makeTmpDir("ai-editor-drafts-");
-  tmpDirs.push(dir);
-  writeProjectFile(dir, {
-    id: "proj-novel-1",
-    name: "副大纲测试书",
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
-    kind: "novel",
-  });
-  writeOutlineFile(dir, novelOutline());
-  const db = openDatabase(join(dir, "data.db"));
-  try {
-    setUserVersion(db, SCHEMA_VERSION);
-  } finally {
-    closeDatabase(db);
-  }
-  const handle = await startServer(dir, { port: 0 });
-  handles.push(handle);
+  const handle = await bootTestServer(createTestBook({ kind: "novel", outline: novelOutline() }));
   expect(handle.project?.config.kind, "前置：服务已打开该小说工作区").toBe("novel");
   return handle;
 }
@@ -240,32 +205,6 @@ function insertChaptersInto(
   children.splice(children.findIndex((child) => child.id === afterChapterId) + 1, 0, ...nodes);
   writeOutlineFile(root, tree);
 }
-
-beforeEach(() => {
-  originalHome = process.env.HOME;
-  originalUserProfile = process.env.USERPROFILE;
-  homeDir = makeTmpDir("ai-editor-drafts-home-");
-  process.env.HOME = homeDir;
-  process.env.USERPROFILE = homeDir; // Windows：os.homedir() 只读 USERPROFILE（HOME 改了没用）
-  expect(homedir()).toBe(homeDir); // 沙箱守卫：失效就这里红，而不是静默读写真实家目录
-  resetModelRuntime(); // pi 运行时单例持有 agent dir 路径：HOME 变了必须重建
-});
-
-afterEach(async () => {
-  for (const handle of handles.splice(0)) {
-    await handle.close(); // 关监听 + 释放 data.db；再清单例（避免留下已关闭的连接）
-  }
-  setCurrentProject(null);
-  resetModelRuntime();
-  if (originalHome !== undefined) process.env.HOME = originalHome;
-  else delete process.env.HOME;
-  if (originalUserProfile !== undefined) process.env.USERPROFILE = originalUserProfile;
-  else delete process.env.USERPROFILE;
-  rmSync(homeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-});
 
 describe("POST/GET /deduction/drafts", () => {
   it("存为副大纲：路径按轮序拼接、生成章带 ch-* id、anchor = 推演 anchor 原样拷贝；列表只给章数", async () => {

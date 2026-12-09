@@ -5,64 +5,40 @@
 // - 临时 HOME（getAgentDir → $HOME/.pi/agent）：auth.json / models.json / settings.json 读写不出沙箱
 // - provider 环境变量在每个用例前后清理（本机可能已设 DEEPSEEK_API_KEY，会让「无凭据」用例非确定）
 // - pi 运行时单例每个用例后重置（HOME 变化必须重建：authPath/modelsPath/settings 都在创建期解析）
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
-import { errorHandler } from "../middleware/error.js";
 import { resetModelRuntime } from "../model-runtime.js";
 import { settingsRoutes } from "./settings.js";
+import { createTestApp, HOST_HEADERS, JSON_HEADERS, sandboxHome } from "../test-support/index.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" }; // 来源校验 host 白名单
-const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
+const home = sandboxHome();
 
 /** 组装带错误处理的测试 app（settings 路由 + 统一错误包裹） */
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.route("/api/v1/settings", settingsRoutes);
-  return app;
-}
+const app = createTestApp({ path: "/api/v1/settings", routes: settingsRoutes });
 
-let homeDir: string;
-let originalHome: string | undefined;
-let originalUserProfile: string | undefined;
 const ORIGINAL_ENVS: Record<string, string | undefined> = {};
 
 /** 本机环境可能已设的 provider 凭据（清掉才能断言「无凭据」状态） */
 const ENVS = ["DEEPSEEK_API_KEY", "OPENCODE_API_KEY"] as const;
 
 beforeEach(() => {
-  originalHome = process.env.HOME;
-  originalUserProfile = process.env.USERPROFILE;
   for (const e of ENVS) ORIGINAL_ENVS[e] = process.env[e];
-  homeDir = mkdtempSync(join(tmpdir(), "ai-editor-settings-home-"));
-  process.env.HOME = homeDir;
-  process.env.USERPROFILE = homeDir; // Windows：os.homedir() 只读 USERPROFILE（HOME 改了没用）
-  expect(homedir()).toBe(homeDir); // 沙箱守卫：失效就这里红，而不是静默读写真实家目录
   for (const e of ENVS) delete process.env[e];
-  resetModelRuntime();
 });
 
 afterEach(() => {
-  resetModelRuntime(); // 先释放（单例持有沙箱内路径），再恢复 HOME
   for (const e of ENVS) {
     const v = ORIGINAL_ENVS[e];
     if (v !== undefined) process.env[e] = v;
     else delete process.env[e];
   }
-  if (originalHome !== undefined) process.env.HOME = originalHome;
-  else delete process.env.HOME;
-  if (originalUserProfile !== undefined) process.env.USERPROFILE = originalUserProfile;
-  else delete process.env.USERPROFILE;
-  rmSync(homeDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 // ============ pi agent dir 辅助（断言落盘与预置状态） ============
 
 function agentDirPath(): string {
-  return join(homeDir, ".pi", "agent");
+  return join(home.home(), ".pi", "agent");
 }
 
 function authPath(): string {
@@ -87,8 +63,8 @@ function seedPiAuth(auth: unknown): void {
 
 /** 预写已废弃的自建配置（必须被忽略：K5 起不再读取） */
 function seedLegacyConfig(config: Record<string, unknown>): void {
-  const file = join(homeDir, ".ai-editor", "config.json");
-  mkdirSync(join(homeDir, ".ai-editor"), { recursive: true });
+  const file = join(home.home(), ".ai-editor", "config.json");
+  mkdirSync(join(home.home(), ".ai-editor"), { recursive: true });
   writeFileSync(file, JSON.stringify(config), "utf8");
 }
 
@@ -108,14 +84,14 @@ interface GetData {
 }
 
 async function getData(): Promise<GetData> {
-  const res = await buildApp().request("/api/v1/settings/llm", { headers: HOST_HEADERS });
+  const res = await app.request("/api/v1/settings/llm", { headers: HOST_HEADERS });
   expect(res.status).toBe(200);
   const body = (await res.json()) as { success: boolean; data: GetData };
   return body.data;
 }
 
 async function put(body: unknown): Promise<{ status: number; body: { error?: { code: string; message: string } } }> {
-  const res = await buildApp().request("/api/v1/settings/llm", {
+  const res = await app.request("/api/v1/settings/llm", {
     method: "PUT",
     headers: JSON_HEADERS,
     body: typeof body === "string" ? body : JSON.stringify(body),
@@ -249,7 +225,7 @@ describe("PUT /api/v1/settings/llm（写 pi settings）", () => {
     expect(onDisk.defaultProvider).toBe("opencode-go");
     expect(onDisk.defaultModel).toBe(model);
     // 自建配置文件绝不产生（配置所有权在 pi）
-    expect(existsSync(join(homeDir, ".ai-editor", "config.json"))).toBe(false);
+    expect(existsSync(join(home.home(), ".ai-editor", "config.json"))).toBe(false);
   });
 
   it("只给 model：唯一归属自动定 provider；撞名 / 无归属 → 400", async () => {
@@ -287,8 +263,7 @@ describe("PUT /api/v1/settings/llm（写 pi settings）", () => {
 
     // 无任何凭据 / 无激活模型 → 切 provider 无从消歧
     resetModelRuntime();
-    rmSync(agentDirPath(), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    const none = await put({ provider: "deepseek" });
+    rmSync(agentDirPath(), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });    const none = await put({ provider: "deepseek" });
     expect(none.status).toBe(400);
     expect(none.body.error?.message).toContain("当前无激活模型");
   });
@@ -377,7 +352,7 @@ describe("PUT /api/v1/settings/llm（api_key → pi credential store）", () => 
 
 describe("PUT /api/v1/settings/llm（入参校验）", () => {
   it("空 body / 非法 JSON → 400 VALIDATION_ERROR", async () => {
-    const empty = await buildApp().request("/api/v1/settings/llm", { method: "PUT", headers: HOST_HEADERS });
+    const empty = await app.request("/api/v1/settings/llm", { method: "PUT", headers: HOST_HEADERS });
     expect(empty.status).toBe(400);
     expect(((await empty.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
 

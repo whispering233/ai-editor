@@ -7,42 +7,16 @@
 // compute 章序前缀累积（跨章累积 + 前缀截断；同章内按 order）+ 回显（targetType/targetId/atNodeId）、
 // update 冲突（conflicts + 保持手动值）、compute 404 映射（OUTLINE_NODE_NOT_FOUND /
 // ENTITY_NOT_FOUND，含 at_node 软删）
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import type { Hono } from "hono";
 import { createEntity, SCHEMA_VERSION, updateEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  initProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { deltaRoutes } from "./delta.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "delta-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-/** 组装带中间件的测试 app（delta 路由） */
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/delta", deltaRoutes);
-  return app;
-}
+const cycle = projectCycle();
+const app = createTestApp({ path: "/api/v1/delta", routes: deltaRoutes });
 
 /** JSON 请求辅助（relation.test.ts createRel 同款简洁：path 由调用处 app.request 提供） */
 function jsonRequest(method: string, body?: unknown): RequestInit {
@@ -177,16 +151,13 @@ function twoChapterOutline(): OutlineFileTree {
 
 /** open 项目 + 标准大纲树 + 角色实体（data 初始 combat_power=100、tags=["剑"]），返回 { app, charId } */
 function seed(): { app: Hono; charId: string } {
-  const dir = makeTmpDir();
-  setCurrentProject(initProject(dir));
-  writeOutlineFile(dir, standardOutline());
-  const project = getCurrentProject()!;
+  const project = cycle.open(createTestBook({ outline: standardOutline() }));
   const char = createEntity(project.db, {
     type: "character",
     name: "阿强",
     data: { combat_power: 100, tags: ["剑"] },
   });
-  return { app: buildApp(), charId: char.id };
+  return { app, charId: char.id };
 }
 
 /** POST /api/v1/delta 辅助（返回 { status, body }） */
@@ -197,23 +168,6 @@ async function postDelta(
   const res = await app.request("/api/v1/delta", jsonRequest("POST", body));
   return { status: res.status, body: (await res.json()) as { success: boolean; data?: Record<string, unknown>; error?: { code: string; message?: string; fields?: string[] } } };
 }
-
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-delta-"));
-  setCurrentProject(null);
-});
-
-afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
 
 // ============ POST /api/v1/delta ============
 

@@ -2,11 +2,9 @@
 //
 // 隔离手法：路径/生效动作被 mock（`state.agentDir` 指向临时目录），**校验逻辑用真实实现**
 // （vi.importActual）——非法 JSON 不写盘这条必须验真，不能跟着一起 mock 掉。
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { Hono } from "hono";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   agentDir: "",
@@ -41,27 +39,24 @@ vi.mock("../pi-agent-dir.js", async () => {
   };
 });
 
-const { errorHandler } = await import("../middleware/error.js");
 const { settingsRoutes } = await import("./settings.js");
+const { createTestApp } = await import("../test-support/app.js");
+const { HOST_HEADERS } = await import("../test-support/http.js");
+const { tempDirs } = await import("../test-support/temp.js");
 
 let dir: string;
 
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.route("/api/v1/settings", settingsRoutes);
-  return app;
-}
+const app = createTestApp({ path: "/api/v1/settings", routes: settingsRoutes });
 
 async function get(path: string): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await buildApp().request(path);
+  const res = await app.request(path, { headers: HOST_HEADERS });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
 async function put(path: string, payload: unknown): Promise<{ status: number; body: Record<string, unknown> }> {
-  const res = await buildApp().request(path, {
+  const res = await app.request(path, {
     method: "PUT",
-    headers: { "content-type": "application/json" },
+    headers: { ...HOST_HEADERS, "content-type": "application/json" },
     body: JSON.stringify(payload),
   });
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
@@ -73,16 +68,12 @@ function data(body: Record<string, unknown>): Record<string, unknown> {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-settings-cfg-"));
+  dir = tempDirs().make("ai-editor-settings-cfg-");
   state.agentDir = join(dir, "pi-agent");
   mkdirSync(state.agentDir, { recursive: true });
   state.currentProjectRoot = null;
   state.activeChat = false;
   state.calls = [];
-});
-
-afterEach(() => {
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("GET/PUT /settings/pi/dir", () => {

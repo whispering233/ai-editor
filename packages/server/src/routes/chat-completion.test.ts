@@ -3,11 +3,10 @@
 // 离线：faux provider + 临时项目目录，不触碰真实 provider / 凭据。
 // 覆盖：注入段只给事实（含计划摘要 / 上章结尾 / 实体名录，**不含光标之后的正文**）、
 //       章不存在开流前 404、越界（换行）即中止生成、补全会话落 sessions/completion。
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { Hono } from "hono";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   fauxAssistantMessage,
   fauxProvider,
@@ -26,41 +25,26 @@ import {
   createEntity,
   SCHEMA_VERSION,
   upsertDocument,
-  writeOutlineFile,
   type OutlineFileTree,
 } from "@whispering233/ai-editor-db";
 import { MAX_INLINE_SUGGESTION_CHARS, trimCompletionText } from "@whispering233/ai-editor-shared";
 import { CompletionStopGuard } from "../inline-completion.js";
 import type { RuntimeFactory } from "../chat-runtime.js";
-import { errorHandler } from "../middleware/error.js";
-import { originCheckMiddleware } from "../origin-check.js";
-import { closeProject, getCurrentProject, initProject, setCurrentProject, type ProjectContext } from "../project-context.js";
+import type { ProjectContext } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, sandboxHome } from "../test-support/index.js";
 import { createChatRoutes } from "./chat.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const PLAN_TOKEN = "计划摘要标记";
 const RESULT_TOKEN = "实际进度标记";
 const PREV_TAIL_TOKEN = "上一章结尾标记";
 const AFTER_CURSOR_TOKEN = "光标之后的正文标记";
 
-beforeAll(() => {
-  const home = mkdtempSync(join(tmpdir(), "ai-editor-completion-home-"));
-  process.env.HOME = home;
-  process.env.USERPROFILE = home;
-  expect(homedir()).toBe(home);
-});
+const home = sandboxHome();
+const cycle = projectCycle();
 
 let root: string;
 let project: ProjectContext;
 let requests: TranscriptContext[];
-
-function buildApp(routes: Hono): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/chat", routes);
-  return app;
-}
 
 interface FauxEnv {
   faux: ReturnType<typeof fauxProvider>;
@@ -160,7 +144,7 @@ function collectedText(frames: readonly SseFrame[]): string {
 }
 
 async function postCompletion(env: FauxEnv, body: unknown): Promise<{ status: number; frames: SseFrame[]; json: unknown }> {
-  const app = buildApp(createChatRoutes({ runtimeFactory: factoryOf(env) }));
+  const app = createTestApp({ path: "/api/v1/chat", routes: createChatRoutes({ runtimeFactory: factoryOf(env) }) });
   const res = await app.request(
     "/api/v1/chat",
     {
@@ -175,10 +159,9 @@ async function postCompletion(env: FauxEnv, body: unknown): Promise<{ status: nu
 }
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ai-editor-completion-"));
-  project = initProject(root);
-  setCurrentProject(project);
-  writeOutlineFile(root, outlineFixture());
+  expect(homedir()).toBe(home.home()); // 沙箱失效即红，绝不读写真实家目录
+  project = cycle.open(createTestBook({ outline: outlineFixture() }));
+  root = project.root;
   writeFileSync(join(root, "AGENTS.md"), "项目规则");
   mkdirSync(join(root, "sessions"), { recursive: true });
   // 上一章正文（尾部标记用于断言「上章结尾」注入）
@@ -199,13 +182,6 @@ beforeEach(() => {
   });
   createEntity(project.db, { type: "character", name: "林霜", now: "2026-12-01T10:00:00Z" });
   requests = [];
-});
-
-afterEach(() => {
-  const current = getCurrentProject();
-  if (current !== null) closeProject(current);
-  setCurrentProject(null);
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("POST /chat（context.completion）", () => {
@@ -296,7 +272,7 @@ describe("POST /chat（context.completion）", () => {
       },
     ]);
 
-    const app = buildApp(createChatRoutes({ runtimeFactory: factoryOf(env) }));
+    const app = createTestApp({ path: "/api/v1/chat", routes: createChatRoutes({ runtimeFactory: factoryOf(env) }) });
     const chatPromise = app.request(
       "/api/v1/chat",
       {

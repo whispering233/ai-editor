@@ -2,43 +2,17 @@
 // /expected 覆盖：命中（字面相等）/ 已回收与已弃用不列 / 已软删不列 / 空命中 / 坏 JSON 行不打挂列表 / 缺 node_id 400。
 // /written-unresolved 覆盖：已写正文的预计回收章 → 列出（章号 + 章标题）/ 未写正文不列 / 空命中。
 // 走真实 sqlite（同 entity.test.ts 的装配方式），不经泛型列表端点——两个端点各自走 db 查询。
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
 import { createEntity, softDeleteEntity, updateEntity, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  initProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { hookRoutes } from "./hook.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "hook-expected-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/hook", hookRoutes);
-  return app;
-}
+const cycle = projectCycle();
+const app = createTestApp({ path: "/api/v1/hook", routes: hookRoutes });
 
 function openProject(): void {
-  setCurrentProject(initProject(makeTmpDir()));
+  cycle.open(createTestBook());
 }
 
 /** 预插一条 data 为非法 JSON 的 hook 行（手改库 / 异常写入） */
@@ -48,26 +22,8 @@ function seedBadJsonHook(): void {
     .run("hook-bad", "hook", "坏行", "{", "2026-11-01T00:00:00Z", "2026-11-01T00:00:00Z");
 }
 
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-hook-expected-"));
-  setCurrentProject(null);
-});
-
-afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
-
 describe("GET /api/v1/hook/expected", () => {
   it("只列 expected_resolve_node_id 字面相等的未回收伏笔（id / name / status）", async () => {
-    const app = buildApp();
     openProject();
     const db = getCurrentProject()!.db;
     const planted = createEntity(db, {
@@ -114,7 +70,6 @@ describe("GET /api/v1/hook/expected", () => {
   });
 
   it("空命中 → items []（写作页据此不渲染整块）", async () => {
-    const app = buildApp();
     openProject();
     createEntity(getCurrentProject()!.db, { type: "hook", name: "别章的坑", data: { expected_resolve_node_id: "ch-9" } });
     const res = await app.request("/api/v1/hook/expected?node_id=ch-1", { headers: HOST_HEADERS });
@@ -123,7 +78,6 @@ describe("GET /api/v1/hook/expected", () => {
   });
 
   it("data 非法 JSON 的坏行不打挂列表（json_valid 守卫 → 200，其余行照常返回）", async () => {
-    const app = buildApp();
     openProject();
     const db = getCurrentProject()!.db;
     const hit = createEntity(db, {
@@ -139,7 +93,6 @@ describe("GET /api/v1/hook/expected", () => {
   });
 
   it("缺 node_id → 400 VALIDATION_ERROR", async () => {
-    const app = buildApp();
     openProject();
     const missing = await app.request("/api/v1/hook/expected", { headers: HOST_HEADERS });
     expect(missing.status).toBe(400);
@@ -149,7 +102,6 @@ describe("GET /api/v1/hook/expected", () => {
   });
 
   it("回收后从列表消失（状态改为 resolved）", async () => {
-    const app = buildApp();
     openProject();
     const db = getCurrentProject()!.db;
     const hook = createEntity(db, {
@@ -185,7 +137,6 @@ describe("GET /api/v1/hook/written-unresolved", () => {
   }
 
   it("只列「预计回收章已写正文」的活跃伏笔（含章号与章标题）", async () => {
-    const app = buildApp();
     openProject();
     seedOutline();
     const db = getCurrentProject()!.db;
@@ -223,7 +174,6 @@ describe("GET /api/v1/hook/written-unresolved", () => {
   });
 
   it("空命中 → items: []", async () => {
-    const app = buildApp();
     openProject();
     seedOutline();
     const res = await app.request("/api/v1/hook/written-unresolved", { headers: HOST_HEADERS });

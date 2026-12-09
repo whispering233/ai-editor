@@ -4,40 +4,20 @@
 // `entity_exempt` 关、关键词门槛可调、非法参数 400、无项目 409。
 // 练习工作区 400 的整组守卫在 kind-guard.test.ts。
 
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
 import { SCHEMA_VERSION, createEntity, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { errorHandler } from "../middleware/error.js";
-import { closeProject, getCurrentProject, initProject, setCurrentProject } from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { analysisRoutes } from "./analysis.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const T1 = "2026-11-01T10:00:00Z";
 
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "analysis-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/analysis", analysisRoutes);
-  return app;
-}
+const cycle = projectCycle();
+const app = createTestApp({ path: "/api/v1/analysis", routes: analysisRoutes });
 
 function openProject(): void {
-  setCurrentProject(initProject(makeTmpDir()));
+  cycle.open(createTestBook());
 }
 
 /** 写大纲树：只有章节点（根级直挂），`deleted` 标记软删 */
@@ -67,24 +47,8 @@ function writeChapterText(chapterId: string, text: string): void {
   });
 }
 
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-analysis-"));
-  setCurrentProject(null);
-});
-
-afterEach(() => {
-  const current = getCurrentProject();
-  if (current !== null) {
-    closeProject(current);
-    setCurrentProject(null);
-  }
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
-
 describe("POST /api/v1/analysis/text", () => {
   it("空 body ≡ 缺省：与显式缺省参数、与 `{}` 逐字段相等", async () => {
-    const app = buildApp();
     openProject();
     const db = getCurrentProject()!.db;
     writeChapters([{ id: "ch-1" }, { id: "ch-2" }]);
@@ -110,7 +74,6 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("空书：chapters 0 / chars 0 / words [] / 两组关键词 []（仍是 200）", async () => {
-    const app = buildApp();
     openProject();
     const res = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
     expect(res.status).toBe(200);
@@ -122,7 +85,6 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("可见章 ∩ 正文：软删章的正文不计入 chapters / chars / words", async () => {
-    const app = buildApp();
     openProject();
     const db = getCurrentProject()!.db;
     createEntity(db, { type: "character", name: "沈停云" });
@@ -148,7 +110,6 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("自定义停用词杀掉实体词（显式名单压过实体豁免）", async () => {
-    const app = buildApp();
     openProject();
     const db = getCurrentProject()!.db;
     createEntity(db, { type: "character", name: "沈停云" });
@@ -166,7 +127,6 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("自定义两表同词冲突时保留词赢（内置白名单词可被停用、也可被救回）", async () => {
-    const app = buildApp();
     openProject();
     writeChapters([{ id: "ch-1" }]);
     writeChapterText("ch-1", "了解了情况");
@@ -187,7 +147,6 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("entity_exempt 关：实体仍标 kind=entity，但门槛不再豁免（从主题榜消失）", async () => {
-    const app = buildApp();
     openProject();
     const db = getCurrentProject()!.db;
     createEntity(db, { type: "character", name: "顾明" });
@@ -212,7 +171,6 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("关键词门槛可调：min_doc_freq 抬高后普通词榜变短", async () => {
-    const app = buildApp();
     openProject();
     writeChapters([{ id: "ch-1" }, { id: "ch-2" }, { id: "ch-3" }]);
     writeChapterText("ch-1", "残卷残卷残卷残卷残卷残卷残卷残卷");
@@ -238,7 +196,6 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("非法参数 → 400 VALIDATION_ERROR（越界 / 多余键 / 旧 camelCase 键名）", async () => {
-    const app = buildApp();
     openProject();
     const bodies = [
       { keywords: { min_doc_freq: 0 } },
@@ -262,7 +219,6 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("无当前项目 → 409 NO_PROJECT_OPEN", async () => {
-    const app = buildApp();
     const res = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
     expect(res.status).toBe(409);
     expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");

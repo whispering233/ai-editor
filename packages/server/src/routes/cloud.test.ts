@@ -3,31 +3,19 @@
 // 契约：docs/api/100-api-cloud.md（三端点的字段与错误码）、docs/design/40-cloud-sync.md §7（凭据纪律）。
 // 隔离：临时创作根 + initCloudState；fetch 全部 stub（不打真实网络）。
 // 断言重点：**任何响应都不含 password**（不是脱敏，而是根本不回传）、0600 权限、错误码映射。
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Hono } from "hono";
-import { errorHandler } from "../middleware/error.js";
+import type { Hono } from "hono";
 import { defaultDeviceName } from "../device-name.js";
 import { WEBDAV_WRITE_TEST_DIR, WEBDAV_WRITE_TEST_FILE } from "./cloud.js";
 import { cloudRoutes } from "./cloud.js";
 import { initCloudState, readCloudFile, readWebdavConfig } from "../cloud/state.js";
-
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
+import { createTestApp, HOST_HEADERS, JSON_HEADERS, tempDirs } from "../test-support/index.js";
 const PASSWORD = "app-password-秘密值";
 /** 形如坚果云应用密码（16 位小写字母+数字、无 `-`）——它**恰好通过** `sanitizeDeviceName` 语法规则，
  * 所以凭据进入文件名段只能靠单独一道守卫拦住（2026-09 真实事故的样本值） */
 const PW_AS_VALID_DEVICE = "atqrrh2u3k8mp57p";
-
-/** 组装带错误处理的测试 app */
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.route("/api/v1/cloud", cloudRoutes);
-  return app;
-}
 
 /** 云端根目录的 PROPFIND 响应（健康路径：只含目录自身） */
 const PROPFIND_ROOT_OK = `<?xml version="1.0" encoding="utf-8"?>
@@ -37,15 +25,14 @@ let root: string;
 let app: Hono;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ai-editor-cloud-routes-"));
+  root = tempDirs().make("ai-editor-cloud-routes-");
   initCloudState(root);
-  app = buildApp();
+  app = createTestApp({ path: "/api/v1/cloud", routes: cloudRoutes });
 });
 
 afterEach(() => {
   initCloudState(null);
   vi.unstubAllGlobals();
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 /** 写入一份配置（走真实端点，顺带验证写入路径） */

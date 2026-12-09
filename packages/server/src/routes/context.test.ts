@@ -1,40 +1,18 @@
 // 上下文报告端点测试（GET /api/v1/context/...）
 // 覆盖：清单两组各自只含自己的会话、报告形状与 schema、全文四种 kind、
 // 未知会话类型 400、未命中 404、无项目 409（整组不按工作区收窄，见 kind-guard 探针）。
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { errorHandler } from "../middleware/error.js";
-import { closeProject, getCurrentProject, initProject, setCurrentProject } from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { contextRoutes } from "./context.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "context-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/context", contextRoutes);
-  return app;
-}
+const cycle = projectCycle();
+const app = createTestApp({ path: "/api/v1/context", routes: contextRoutes });
 
 function openProject(): string {
-  const root = makeTmpDir();
-  setCurrentProject(initProject(root));
-  return root;
+  return cycle.open(createTestBook()).root;
 }
 
 /** 用 pi 的 SessionManager 写一份真会话文件（测试不手搓 JSONL 格式） */
@@ -67,24 +45,8 @@ const assistantMessage = (text: string): Record<string, unknown> => ({
   timestamp: Date.now(),
 });
 
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-context-"));
-  setCurrentProject(null);
-});
-
-afterEach(() => {
-  const current = getCurrentProject();
-  if (current !== null) {
-    closeProject(current);
-    setCurrentProject(null);
-  }
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
-
 describe("GET /api/v1/context/sessions", () => {
   it("两组各自只含自己的会话（推演会话在 sessions/deduction，不会漏进聊天组）", async () => {
-    const app = buildApp();
     const root = openProject();
     const chatId = writeSession(root, "chat", [systemMessage("P"), userMessage("聊天问题")]);
     const deductionId = writeSession(root, "deduction", [systemMessage("D"), userMessage("推演轮")]);
@@ -99,7 +61,6 @@ describe("GET /api/v1/context/sessions", () => {
   });
 
   it("无项目 → 409", async () => {
-    const app = buildApp();
     const res = await app.request("/api/v1/context/sessions", { headers: HOST_HEADERS });
     expect(res.status).toBe(409);
   });
@@ -107,7 +68,6 @@ describe("GET /api/v1/context/sessions", () => {
 
 describe("GET /api/v1/context/sessions/:type/:id", () => {
   it("报告：系统段 / 工具 / 按轮 / 真实 token，符合 shared schema", async () => {
-    const app = buildApp();
     const root = openProject();
     const id = writeSession(root, "chat", [
       systemMessage("P"),
@@ -130,7 +90,6 @@ describe("GET /api/v1/context/sessions/:type/:id", () => {
   });
 
   it("推演会话按 type=deduction 读到（同一短 id 空间但目录不同）", async () => {
-    const app = buildApp();
     const root = openProject();
     const id = writeSession(root, "deduction", [systemMessage("D"), userMessage("推演")]);
     const res = await app.request(`/api/v1/context/sessions/deduction/${id}`, { headers: HOST_HEADERS });
@@ -139,7 +98,6 @@ describe("GET /api/v1/context/sessions/:type/:id", () => {
   });
 
   it("未知会话类型 → 400；未知 id → 404；类型与目录不符 → 404", async () => {
-    const app = buildApp();
     const root = openProject();
     const id = writeSession(root, "chat", [systemMessage("P"), userMessage("x")]);
 
@@ -151,7 +109,6 @@ describe("GET /api/v1/context/sessions/:type/:id", () => {
 
 describe("GET /api/v1/context/sessions/:type/:id/text", () => {
   it("section / tool / turn 三种全文命中", async () => {
-    const app = buildApp();
     const root = openProject();
     const id = writeSession(root, "chat", [systemMessage("内核全文"), userMessage("问题")]);
 
@@ -176,7 +133,6 @@ describe("GET /api/v1/context/sessions/:type/:id/text", () => {
   });
 
   it("kind 非法 / 缺参数 → 400；段名不存在 → 404", async () => {
-    const app = buildApp();
     const root = openProject();
     const id = writeSession(root, "chat", [systemMessage("P"), userMessage("x")]);
     expect((await app.request(`/api/v1/context/sessions/chat/${id}/text?kind=nope`, { headers: HOST_HEADERS })).status).toBe(400);

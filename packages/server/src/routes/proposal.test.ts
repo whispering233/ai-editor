@@ -7,11 +7,8 @@
 // 404 PROPOSAL_NOT_FOUND（不存在）、409 PROPOSAL_PROJECT_MISMATCH（跨项目，提案保留）、
 // 执行失败 → 500 INTERNAL_ERROR（幂等冲突，提案同样移除）、
 // reject 成功移除 / 404 / 409 MISMATCH（reject 同校验）
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import type { Hono } from "hono";
 import {
   createEntity,
   createRelation,
@@ -39,35 +36,12 @@ import {
   refRelation,
 } from "@whispering233/ai-editor-tools";
 import type { Proposal } from "@whispering233/ai-editor-tools";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  initProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { getCurrentProject } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { proposalRoutes } from "./proposal.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "proposal-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-/** 组装带中间件的测试 app（proposal 路由） */
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/proposal", proposalRoutes);
-  return app;
-}
+const cycle = projectCycle();
+const app = createTestApp({ path: "/api/v1/proposal", routes: proposalRoutes });
 
 /** POST 辅助（proposal 端点无请求体） */
 function postRequest(): RequestInit {
@@ -155,10 +129,7 @@ function removedChapterOutline(): OutlineFileTree {
 
 /** open 项目 + 标准大纲树 + 角色实体 + 实体→场景 appears_in 关系，返回 { app, charId, relId } */
 function seed(): { app: Hono; charId: string; relId: string } {
-  const dir = makeTmpDir();
-  setCurrentProject(initProject(dir));
-  writeOutlineFile(dir, standardOutline());
-  const project = getCurrentProject()!;
+  const project = cycle.open(createTestBook({ outline: standardOutline() }));
   const char = createEntity(project.db, { type: "character", name: "阿强", data: { status: "alive" } });
   const rel = createRelation(
     project.db,
@@ -171,7 +142,7 @@ function seed(): { app: Hono; charId: string; relId: string } {
     },
     project.root,
   );
-  return { app: buildApp(), charId: char.id, relId: rel.id };
+  return { app, charId: char.id, relId: rel.id };
 }
 
 /** 当前项目工具上下文（buildProposal 绑定 project_id 用） */
@@ -219,25 +190,6 @@ async function rejectProposal(
   const res = await app.request(`/api/v1/proposal/${proposalId}/reject`, postRequest());
   return { status: res.status, body: (await res.json()) as { success: boolean; data?: { rejected: true }; error?: { code: string; message?: string } } };
 }
-
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-proposal-"));
-  setCurrentProject(null);
-  defaultProposalStore.clear(); // 仓为模块级单例（与调度同仓，S7.4），测试间隔离
-});
-
-afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  defaultProposalStore.clear();
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
 
 // ============ confirm 成功路径 ============
 

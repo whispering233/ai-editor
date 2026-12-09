@@ -1,49 +1,24 @@
 // 关系路由测试（S3.4）：GET 查询（depth 1/2/3 + 过滤 + 可见性）/ POST 创建（判重/校验）/ DELETE 物理删
 // 覆盖：camelCase 响应、错误映射（409 RELATION_EXISTS / 400 / 404）、depth 必填与非法值
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Hono } from "hono";
+import { describe, expect, it } from "vitest";
+import type { Hono } from "hono";
 import { nowIso } from "@whispering233/ai-editor-db";
-import { createEntity, softDeleteEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
-import { errorHandler } from "../middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-  initProject,
-  setCurrentProject,
-} from "../project-context.js";
-import { originCheckMiddleware } from "../origin-check.js";
+import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
+import { getCurrentProject } from "../project-context.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { relationRoutes } from "./relation.js";
 import { trashRoutes } from "./trash.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-
-let tmpRoot: string;
-const tmpDirs: string[] = [];
-
-function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpRoot, "rel-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/relation", relationRoutes);
- // trash 路由（G2 occurs_at 测试：还原事件验证级联还原挂载）
-  app.route("/api/v1/trash", trashRoutes);
-  return app;
-}
+const cycle = projectCycle();
+const app = createTestApp([
+  { path: "/api/v1/relation", routes: relationRoutes },
+  // trash 路由（G2 occurs_at 测试：还原事件验证级联还原挂载）
+  { path: "/api/v1/trash", routes: trashRoutes },
+]);
 
 /** open 项目 + 种子（两角色 + 大纲树 sc-1），返回 { app, charA, charB } */
 async function seed(): Promise<{ app: Hono; charA: string; charB: string; sc1: string }> {
-  const dir = makeTmpDir();
-  setCurrentProject(initProject(dir));
-  writeOutlineFile(dir, {
+  cycle.open(createTestBook({ outline: {
     id: "root",
     type: "root",
     schema_version: 1,
@@ -64,11 +39,11 @@ async function seed(): Promise<{ app: Hono; charA: string; charB: string; sc1: s
         ],
       },
     ],
-  });
+  } }));
   const project = getCurrentProject()!;
   const charA = createEntity(project.db, { type: "character", name: "阿强" });
   const charB = createEntity(project.db, { type: "character", name: "阿珍" });
-  return { app: buildApp(), charA: charA.id, charB: charB.id, sc1: "sc-1" };
+  return { app, charA: charA.id, charB: charB.id, sc1: "sc-1" };
 }
 
 /** POST 创建响应的 data 形状（测试断言用） */
@@ -95,23 +70,6 @@ async function createRel(
   });
   return { status: res.status, body: await res.json() };
 }
-
-beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-rel-"));
-  setCurrentProject(null);
-});
-
-afterEach(() => {
-  const cur = getCurrentProject();
-  if (cur !== null) {
-    closeProject(cur);
-    setCurrentProject(null);
-  }
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
 
 // ============ POST /api/v1/relation ============
 
@@ -689,12 +647,11 @@ describe("PUT /relation/:id 更新元数据", () => {
 describe("occurs_at 1:n 挂载（G2）", () => {
  /** 种子：open 项目 + timepoint ×2 + event ×1（db 层直插，复用 createEntity），返回 { app, tp0, tp1, ev } */
   function seedTimepointEvent(): { app: Hono; tp0: string; tp1: string; ev: string } {
-    setCurrentProject(initProject(makeTmpDir()));
-    const project = getCurrentProject()!;
+    const project = cycle.open(createTestBook());
     const tp0 = createEntity(project.db, { type: "timepoint", name: "拂晓" });
     const tp1 = createEntity(project.db, { type: "timepoint", name: "黄昏" });
     const ev = createEntity(project.db, { type: "event", name: "玉佩事件" });
-    return { app: buildApp(), tp0: tp0.id, tp1: tp1.id, ev: ev.id };
+    return { app, tp0: tp0.id, tp1: tp1.id, ev: ev.id };
   }
 
   it("合法挂载 → 201（timepoint → event 方向，occurs_at 1:n 语义）", async () => {
