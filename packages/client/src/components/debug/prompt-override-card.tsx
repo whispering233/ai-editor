@@ -327,10 +327,8 @@ export function PromptOverrideCard() {
   }, [data, enabled, drafts]);
   dirtyRef.current = dirty;
 
-  /**
-   * 换书：旧草稿属于上一本书，不能带过去。**页面离开守卫是第一道闸**（真正的丢稿确认在导航时），
-   * 这里只做防御性重拉 + 一句可见提示，不弹「取消后仍把草稿留在新书上」的假选择。
-   */
+  /** 换书：旧草稿属于上一本书，不能带过去。**页面离开守卫是第一道闸**（真正的丢稿确认在导航时），
+   * 这里只做防御性重拉 + 一句可见提示，不弹「取消后仍把草稿留在新书上」的假选择。 */
   useEffect(() => {
     if (loadedForRef.current === undefined) return; // 首次 load 还在途：挂载 effect 已经发过了
     if (projectId === loadedForRef.current) return;
@@ -423,10 +421,8 @@ export function PromptOverrideCard() {
     showToast("已全部恢复内置", "success", "prompts");
   }
 
-  /**
-   * 导入本机旧配置：**只填编辑草稿、不落盘**（保存仍是一次显式动作），只搬文本不搬旧 `enabled`。
-   * 当前项没有旧文本时跳到第一份有旧文本的键，免得「点了没反应」。
-   */
+  /** 导入本机旧配置：**只填编辑草稿、不落盘**（保存仍是一次显式动作），只搬文本不搬旧 `enabled`。
+   * 当前项没有旧文本时跳到第一份有旧文本的键，免得「点了没反应」。 */
   function handleImportLegacy(): void {
     if (data === null || !legacyAvailable) return;
     const source = data.legacy?.prompts ?? {};

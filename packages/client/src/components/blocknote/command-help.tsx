@@ -51,10 +51,8 @@ function shortcut(raw: string): string {
   return formatKeyboardShortcut(raw, zh.generic.ctrl_shortcut);
 }
 
-/**
- * 帮助内容 = 唯一数据源（弹窗与 `command-help.test.ts` 都消费它）。
- * 工具条的块类型下拉取自库的 `blockTypeSelectItems(zh)`：字面跟随库那份清单，不在本仓另抄一遍。
- */
+/** 帮助内容 = 唯一数据源（弹窗与 `command-help.test.ts` 都消费它）。
+ * 工具条的块类型下拉取自库的 `blockTypeSelectItems(zh)`：字面跟随库那份清单，不在本仓另抄一遍。 */
 export function commandHelpSections(): CommandHelpSection[] {
   const toolbar = zh.formatting_toolbar;
   const dict = zh.slash_menu;

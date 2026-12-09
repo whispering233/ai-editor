@@ -228,10 +228,8 @@ function ProfileField({
   );
 }
 
-/**
- * 人物字段表单（**纵向 label 在上**——新建弹窗专用；人物详情页走 `CharacterProfile` 的档案网格）。
- * 字段集由调用方切分（弹窗按「必填段 / 可选段」），控件形态与档案网格同源（`FieldControl`）。
- */
+/** 人物字段表单（**纵向 label 在上**——新建弹窗专用；人物详情页走 `CharacterProfile` 的档案网格）。
+ * 字段集由调用方切分（弹窗按「必填段 / 可选段」），控件形态与档案网格同源（`FieldControl`）。 */
 export function CharacterFieldsForm({
   fields,
   values,
@@ -613,10 +611,7 @@ export interface CharacterDetailViewProps {
   mentions?: CharacterMentionsState;
 }
 
-/**
- * 人物详情视图（展示层；数据与副作用在容器 `CharacterDetail`）——
- * 独立导出便于 `react-dom/server` 走查（仓内无 jsdom，见既有纪律）。
- */
+/** 人物详情视图（展示层；数据与副作用在容器 `CharacterDetail`）—— 独立导出便于 `react-dom/server` 走查（仓内无 jsdom，见既有纪律）。 */
 export function CharacterDetailView({
   detail,
   name,
@@ -760,10 +755,7 @@ export function CharacterDetailView({
   );
 }
 
-/**
- * 人物详情容器（数据 + 副作用）：加载/保存/软删 + 默认 tab 判据。
- * `onSaved`：保存成功后回调（工作台刷新左栏列表的姓名/角色定位）。
- */
+/** 人物详情容器（数据 + 副作用）：加载/保存/软删 + 默认 tab 判据。 `onSaved`：保存成功后回调（工作台刷新左栏列表的姓名/角色定位）。 */
 export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => void }) {
   const config = useProjectStore((s) => s.config);
   const outline = useProjectStore((s) => s.outline);

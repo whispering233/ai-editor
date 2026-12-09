@@ -48,11 +48,8 @@ import { useChatStore } from "../../stores/chat";
 import { ConfirmDialog } from "../outline/dialogs";
 import { FieldError } from "@/components/ui/field-error";
 
-/**
- * 备份列表请求序号（模块级，仿 chat store loadSeq 模式——P2-1 代际守卫）：
- * 每次发请求递增；响应落地时校验序号未变才写入列表，项目已切换/关闭的在途响应直接丢弃，
- * 避免「关项目后旧响应落地覆盖新列表 / 切项目后闪现旧项目数据」的竞态
- */
+/** 备份列表请求序号（模块级，仿 chat store loadSeq 模式——P2-1 代际守卫）：每次发请求递增；响应落地时校验序号未变才写入列表，
+ * 项目已切换/关闭的在途响应直接丢弃，避免「关项目后旧响应落地覆盖新列表 / 切项目后闪现旧项目数据」的竞态 */
 let backupListSeq = 0;
 
 /** 加载确认框描述：时间 · 类型 · 标签 · 设备/规模 · 大小 + 后果声明（规模按工作区 kind 门控） */
@@ -91,22 +88,16 @@ export function AutoBackupPanel() {
   const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
   /** 立即备份的自定义名称（trim 后非空才随请求提交，成功后清空） */
   const [backupName, setBackupName] = useState("");
-  /**
-   * 行内重命名编辑态（单行同时编辑；null = 无编辑中）：
-   * fileName = 目标备份；value = 输入框当前值（预填 b.name ?? ""）；
-   * saving = 提交中（禁用输入/按钮防连点）；error = 行内错误提示（400/404 透传 message，网络失败固定文案）
-   */
+  /** 行内重命名编辑态（单行同时编辑；null = 无编辑中）： fileName = 目标备份；value = 输入框当前值（预填 b.name ?? ""）；
+   * saving = 提交中（禁用输入/按钮防连点）；error = 行内错误提示（400/404 透传 message，网络失败固定文案） */
   const [renaming, setRenaming] = useState<{
     fileName: string;
     value: string;
     saving: boolean;
     error: string | null;
   } | null>(null);
-  /**
-   * renaming 最新值镜像（渲染时同步，oracle P1-2）：
-   * onBlur 守卫与 catch 兜底需要读「当前」而非事件绑定时闭包快照——saving 置位后 input 被
-   * disabled，浏览器对持有焦点的禁用元素自动触发 blur，此时必须能读到 saving 已为 true
-   */
+  /** renaming 最新值镜像（渲染时同步，oracle P1-2）： onBlur 守卫与 catch 兜底需要读「当前」而非事件绑定时闭包快照——saving 置位后 input 被 disabled，
+   * 浏览器对持有焦点的禁用元素自动触发 blur，此时必须能读到 saving 已为 true */
   const renamingRef = useRef(renaming);
   renamingRef.current = renaming;
 

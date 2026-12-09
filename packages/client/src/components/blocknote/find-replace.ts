@@ -45,10 +45,7 @@ interface DocHit {
   to: number;
 }
 
-/**
- * 创建查找扩展。**每个编辑器实例一个**（与另外三层装饰同款）：换 key 重挂 = 新实例，
- * 不会把上一章的查询 / 命中带过去。
- */
+/** 创建查找扩展。**每个编辑器实例一个**（与另外三层装饰同款）：换 key 重挂 = 新实例，不会把上一章的查询 / 命中带过去。 */
 export function createFindReplaceExtension() {
   let query = "";
   let caseSensitive = false;

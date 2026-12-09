@@ -77,9 +77,8 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 // ============ 文案映射（会话切换/提案卡/focus 小条） ============
 // 会话相对时间用 shared formatRelativeTime（Sidebar/Dashboard 同源；≥30 天回退绝对时间，非法输入原样返回）
 
-/** 提案 type → 中文标题（「提案卡片」；未知 type 显示原始名）
- * 覆盖 = packages/tools 实际注册的全部 propose_*（17 个；工具清单见 docs/api/tool-calling.md），
- * 新增提案工具时同步补一行（chat-panel.test.tsx 有全集断言）。 */
+/** 提案 type → 中文标题（「提案卡片」；未知 type 显示原始名）覆盖 = packages/tools 实际注册的全部 propose_*（17 个；
+ * 工具清单见 docs/api/tool-calling.md），新增提案工具时同步补一行（chat-panel.test.tsx 有全集断言）。 */
 export const PROPOSAL_TYPE_LABELS: Record<string, string> = {
   propose_create_entity: "新建实体",
   propose_update_entity: "更新实体",
@@ -222,10 +221,8 @@ function ComposerConfigRow() {
   /** 配置写入的请求序号（每字段一条）：回读落地前比对，旧请求的失败不得盖回用户新选的值 */
   const llmSeq = useRef({ model: 0, thinking: 0 });
 
-  /** 写入失败收尾：**每次都 toast**（静默失败 = 用户以为已切换，下一轮仍用旧配置）
-   *  + **只写回本次请求的字段**（整份 setSettings 会盖掉另一字段在途的成功值）；
-   *  该字段已有更新的请求（序号变了）则放弃回写。
-   *  回读失败（断网）→ 退回本次写入前的本地快照，不留一个假的“已切换”值。 */
+  /** 写入失败收尾：**每次都 toast**（静默失败 = 用户以为已切换，下一轮仍用旧配置） + **只写回本次请求的字段**（整份 setSettings 会盖掉另一字段在途的成功值）；
+   * 该字段已有更新的请求（序号变了）则放弃回写。回读失败（断网）→ 退回本次写入前的本地快照，不留一个假的“已切换”值。 */
   async function recoverLlm(
     kind: "model" | "thinking",
     mine: number,
@@ -332,10 +329,7 @@ function ComposerConfigRow() {
 //   `rgb(120,119,113)` 压 `rgb(55,53,47)` 字 = 对比度 ~1.9:1 不可读（即用户报的「选中会话看不清字」）。
 // - x `Conversations` 的选中/悬浮面走全局 `colorBgTextHover`（6% 黑灰面）+ `colorText` 字色，可读。
 
-/**
- * 会话显示标题（列表项 / 标题按钮 / 删除确认框共用）：**会话名优先**（pi `session_info` 条目），
- * 其次末条摘要，最后「（空会话）」。
- */
+/** 会话显示标题（列表项 / 标题按钮 / 删除确认框共用）：**会话名优先**（pi `session_info` 条目），其次末条摘要，最后「（空会话）」。 */
 function sessionTitle(session: ChatSessionSummary): string {
   const name = session.name?.trim() ?? "";
   return name !== "" ? name : session.lastMessage || "（空会话）";
@@ -384,12 +378,8 @@ export const MENU_KEY_DELETE_SESSION = "delete-session";
 export const SESSION_EMPTY_ITEM_KEY = "__empty__";
 export const SESSION_LOADING_ITEM_KEY = "__loading__";
 
-/**
- * 会话项操作菜单（DESIGN.md `chat-session-item-menu`；导出供渲染走查测试）：
- * 仅一项「删除会话」（antd danger 样式由 token 派发）；禁用条件 = `streaming`（在途生成，
- * 服务端 409 `SESSION_BUSY` 兜底）。
- * 浮层面由 x 的内部 Dropdown 承担（canvas 面 = `colorBgElevated`）。
- */
+/** 会话项操作菜单（DESIGN.md `chat-session-item-menu`；导出供渲染走查测试）：仅一项「删除会话」（antd danger 样式由 token 派发）；禁用条件 = `streaming`（在途生成，
+ * 服务端 409 `SESSION_BUSY` 兜底）。浮层面由 x 的内部 Dropdown 承担（canvas 面 = `colorBgElevated`）。 */
 export function sessionItemMenu(
   streaming: boolean,
   onDelete: (sessionId: string) => void,
@@ -600,9 +590,8 @@ function ErrorBar() {
 
 // ============ 工具调用链（历史 assistant.toolCalls 与运行时 streamTools 共用） ============
 
-/** 工具行的 ThoughtChain 状态：只给「进行中 / 失败」染色——成功不传（x 会把整行文字染成
- * colorSuccess，一轮五六个调用就把右栏刷成一片绿；成功 = 常态，不需信号）。
- * `status` 缺省 = 尚无结果（既无本轮 live 记录、也无配对的 tool 消息）⇒ loading。 */
+/** 工具行的 ThoughtChain 状态：只给「进行中 / 失败」染色——成功不传（x 会把整行文字染成 colorSuccess，一轮五六个调用就把右栏刷成一片绿；
+ * 成功 = 常态，不需信号）。 `status` 缺省 = 尚无结果（既无本轮 live 记录、也无配对的 tool 消息）⇒ loading。 */
 function toolItemStatus(status?: "running" | "ok" | "error"): "error" | "loading" | undefined {
   if (status === "error") return "error";
   return status === "ok" ? undefined : "loading";
@@ -893,11 +882,8 @@ export function HistoricalProposalRow({
   );
 }
 
-/**
- * 历史提案卡：一条 assistant 消息内的全部 `propose_*` 调用合成一张只读卡（单条也同形态）。
- * 头部 = 灯泡 + `历史提案 · N 条（只读）`；无确认/拒绝、无状态文案（DESIGN.md `proposal-card`）。
- * 导出供 SSR 渲染测试直出折叠/展开两态（打开集合是 client state，SSR 只能看到折叠态）。
- */
+/** 历史提案卡：一条 assistant 消息内的全部 `propose_*` 调用合成一张只读卡（单条也同形态）。头部 = 灯泡 + `历史提案 · N 条（只读）`；无确认/拒绝、
+ * 无状态文案（DESIGN.md `proposal-card`）。导出供 SSR 渲染测试直出折叠/展开两态（打开集合是 client state，SSR 只能看到折叠态）。 */
 export function HistoricalProposalCard({ calls }: { calls: HistoricalProposalCall[] }) {
   const [expandedRows, setExpandedRows] = useState<ReadonlySet<string>>(() => new Set());
   if (calls.length === 0) return null;
@@ -1225,11 +1211,8 @@ function proposalStatusText(status: ProposalCard["status"]): string | null {
   }
 }
 
-/**
- * 组卡单行：展开箭头 + 类型中文名 + 摘要首行（truncate）+ 状态 + 行尾逐条确认/拒绝。
- * 点击/回车展开该提案完整预览（展开态由组卡持有，本组件受控）；逐条按钮 stopPropagation，
- * 不触发展开。导出供 SSR 渲染测试直出折叠/展开两态（effect 在 SSR 不跑）。
- */
+/** 组卡单行：展开箭头 + 类型中文名 + 摘要首行（truncate）+ 状态 + 行尾逐条确认/拒绝。点击/回车展开该提案完整预览（展开态由组卡持有，
+ * 本组件受控）；逐条按钮 stopPropagation，不触发展开。导出供 SSR 渲染测试直出折叠/展开两态（effect 在 SSR 不跑）。 */
 export function ProposalRow({
   proposal,
   expanded,
@@ -1382,11 +1365,8 @@ export function ProposalRow({
   );
 }
 
-/**
- * 提案组卡：一轮全部提案合成一张（单条也同形态，`MessageList` 只在有提案时渲染）。
- * 头部 = 灯泡 + `本轮提案 · N 条（M 待处理）` + 「全部确认 / 全部拒绝」（仅 M > 0 且
- * 批量未在途时可用）；批量走 store 串行复用单条路径（无服务端批量端点）。
- */
+/** 提案组卡：一轮全部提案合成一张（单条也同形态，`MessageList` 只在有提案时渲染）。
+ * 头部 = 灯泡 + `本轮提案 · N 条（M 待处理）` + 「全部确认 / 全部拒绝」（仅 M > 0 且批量未在途时可用）；批量走 store 串行复用单条路径（无服务端批量端点）。 */
 export function ProposalCardView({ proposals }: { proposals: ProposalCard[] }) {
   const confirmAllProposals = useChatStore((s) => s.confirmAllProposals);
   const rejectAllProposals = useChatStore((s) => s.rejectAllProposals);
@@ -1583,10 +1563,7 @@ export function BranchContinueChip({ onClose }: { onClose: () => void }) {
 
 // ============ 底部区：focus 小条 + 输入区 ============
 
-/**
- * 底部区（focus 小条 + 输入区）：导出供 SSR 走查（zustand 的 getServerSnapshot 恒为初始态，
- * store 里的当前会话在 SSR 看不到）。
- */
+/** 底部区（focus 小条 + 输入区）：导出供 SSR 走查（zustand 的 getServerSnapshot 恒为初始态， store 里的当前会话在 SSR 看不到）。 */
 export function ComposerArea() {
   return (
     <>
@@ -1678,9 +1655,8 @@ export function isNearBottom(el: {
   return el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_BOTTOM_THRESHOLD_PX;
 }
 
-/** 状态提示行（上下文压缩 / 自动重试 / 主动停止）：caption 字色，不占视觉重心。
- *  **不接受流式标记**：主动停止后已回到非流式态，提示仍要显示（否则点完停止没有任何反馈）；
- *  清空由 agent_end / sendMessage 负责，旧提示不得跨轮残留。导出供 SSR 走查（本仓无 jsdom）。 */
+/** 状态提示行（上下文压缩 / 自动重试 / 主动停止）：caption 字色，不占视觉重心。 **不接受流式标记**：主动停止后已回到非流式态，提示仍要显示（否则点完停止没有任何反馈）；
+ * 清空由 agent_end / sendMessage 负责，旧提示不得跨轮残留。导出供 SSR 走查（本仓无 jsdom）。 */
 export function StatusNote({ note }: { note: string | null }) {
   return note === null ? null : <p className="text-xs text-muted-foreground">{note}</p>;
 }

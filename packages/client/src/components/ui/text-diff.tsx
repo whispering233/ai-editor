@@ -88,8 +88,7 @@ function Row({ row }: { row: DiffRow }) {
   );
 }
 
-/** 未变段折叠行（点击展开全部；展开后这一行就不在了）
- * 自绘 `<button>` 而不走 antd `Button`：这一行嵌在逐行文本流里，高度必须与行一致（20px），
+/** 未变段折叠行（点击展开全部；展开后这一行就不在了）自绘 `<button>` 而不走 antd `Button`：这一行嵌在逐行文本流里，高度必须与行一致（20px），
  * antd `Button` 的 24px 会把折叠行顶高一行；且它是「块内展开器」，与上下文卡的组头同一语义。 */
 function Gap({ count, onExpand }: { count: number; onExpand: () => void }) {
   return (

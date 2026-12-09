@@ -161,11 +161,8 @@ export const COMPONENT_TOKENS_LIGHT = {
   Tabs: TABS_LIGHT,
 };
 
-/**
- * 深色组件覆盖：DESIGN.md 只登记了浅色面值（`{colors.surface-muted}` 等），深色面值未登记——
- * 故不发明新色，面值一律复用映射表深色列已登记的两个中性值（`#373737` = 行分隔档、`#202020` = 面板档），
- * 语义上等同「暗色下的选中/表头面」。若后续 DESIGN.md 补登记深色 surface-muted，改指向登记值即可。
- */
+/** 深色组件覆盖：DESIGN.md 只登记了浅色面值（`{colors.surface-muted}` 等），深色面值未登记—— 故不发明新色，面值一律复用映射表深色列已登记的两个中性值（`#373737` = 行分隔档、
+ * `#202020` = 面板档），语义上等同「暗色下的选中/表头面」。若后续 DESIGN.md 补登记深色 surface-muted，改指向登记值即可。 */
 const DARK_SELECTED_SURFACE = "#373737";
 export const COMPONENT_TOKENS_DARK = {
   ...COMPONENT_TOKENS_BASE,

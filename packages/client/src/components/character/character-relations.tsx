@@ -113,11 +113,8 @@ export interface CharacterRelationsViewProps {
   onDeleteRow: (row: CharacterRelationRow) => void;
 }
 
-/**
- * 关系区展示层（与容器分离：便于 `react-dom/server` 走查——仓内无 jsdom，见既有纪律）。
- * 每个 pane = 一张 `card`：一行操作区（右对齐的添加入口）+ 行列表/空态。
- * **不放区标题**：tab 标签已是区名（`其他关联` 的条数也常显在标签上），再画标题就是重复。
- */
+/** 关系区展示层（与容器分离：便于 `react-dom/server` 走查——仓内无 jsdom，见既有纪律）。每个 pane = 一张 `card`：一行操作区（右对齐的添加入口）+ 行列表/空态。
+ * **不放区标题**：tab 标签已是区名（`其他关联` 的条数也常显在标签上），再画标题就是重复。 */
 export function CharacterRelationsView({
   pane,
   groups,
@@ -174,11 +171,8 @@ export function CharacterRelationsView({
   );
 }
 
-/**
- * 关系区容器（数据整形 + 建/删副作用）：`pane` 决定渲染哪张卡，两个 pane 各自挂载（同一 tab 集内）。
- * 建关联：关系网 pane 目标端类型锁 `character` 且关系类型收窄为人↔人 5 类；其他关联 pane 走通用对话框（全类型端）。
- * 删除：物理删（`DELETE /relation`）——确认文案列出被删那条边（合并行额外声明只删一条）。
- */
+/** 关系区容器（数据整形 + 建/删副作用）：`pane` 决定渲染哪张卡，两个 pane 各自挂载（同一 tab 集内）。建关联：关系网 pane 目标端类型锁 `character` 且关系类型收窄为人↔人 5 类；
+ * 其他关联 pane 走通用对话框（全类型端）。删除：物理删（`DELETE /relation`）——确认文案列出被删那条边（合并行额外声明只删一条）。 */
 export function CharacterRelations({
   detail,
   onChanged,

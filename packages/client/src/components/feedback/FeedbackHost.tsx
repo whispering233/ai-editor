@@ -19,11 +19,8 @@ import { ConfirmDialog } from "../outline/dialogs";
  * 故由 store 的单一事实源毫秒值换算；store 定时器仍负责 3s 后清空快照。*/
 const TOAST_DURATION_SECONDS = TOAST_DURATION_MS / 1000;
 
-/**
- * toast → antd `message.open` 参数（纯函数，可单测）：三分支（success/error/info）合并成一次 open。
- * `key` 有值时透传 ⇒ 同 key 的提示**替换**而非叠加（同槽位升级，见 DESIGN.md §Components「toast」）；
- * 无 key 时**不带该字段**（保持既有无序提示的行为）。
- */
+/** toast → antd `message.open` 参数（纯函数，可单测）：三分支（success/error/info）合并成一次 open。 `key` 有值时透传 ⇒ 同 key 的提示**替换**而非叠加（同槽位升级，
+ * 见 DESIGN.md §Components「toast」）；无 key 时**不带该字段**（保持既有无序提示的行为）。 */
 export function toastMessageArgs(toast: Toast): {
   content: string;
   type: ToastKind;
@@ -38,11 +35,8 @@ export function toastMessageArgs(toast: Toast): {
   };
 }
 
-/**
- * toast → antd message 触发判定（纯函数，可单测）：
- * toast 为 null（无新 toast）或 id 与上次已处理相同（同一快照的重渲染 / StrictMode 双执行）时不触发。
- * 注意 store 的 toast id 严格递增（toastSeq），新 toast 必然携带新 id，因此无需在 toast 清空后重置上次 id。
- */
+/** toast → antd message 触发判定（纯函数，可单测）： toast 为 null（无新 toast）或 id 与上次已处理相同（同一快照的重渲染 / StrictMode 双执行）时不触发。
+ * 注意 store 的 toast id 严格递增（toastSeq），新 toast 必然携带新 id，因此无需在 toast 清空后重置上次 id。 */
 export function shouldNotifyToast(toast: Toast | null, lastHandledToastId: number | null): boolean {
   return toast !== null && toast.id !== lastHandledToastId;
 }

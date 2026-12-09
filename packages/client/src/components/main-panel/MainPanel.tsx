@@ -35,9 +35,8 @@ export function MainPanel({
   /** 左栏 / 右栏收起态（桌面态）：`MainToolbar` 据此让出顶带开关的 48px 槽位 */
   sidebarCollapsed: boolean;
   chatCollapsed: boolean;
-  /** 专注模式（卡 13.4，仅章正文页）：`MainToolbar` 与「问 AI」悬浮球均不渲染
-   * （专注态 AI 入口整体不可达是有意口径，见 DESIGN.md §Layout「专注模式」）；
-   * 内容区与滚动容器不变 */
+  /** 专注模式（卡 13.4，仅章正文页）：`MainToolbar` 与「问 AI」悬浮球均不渲染（专注态 AI 入口整体不可达是有意口径，
+   * 见 DESIGN.md §Layout「专注模式」）；内容区与滚动容器不变 */
   focusMode?: boolean;
   children: ReactNode;
 }) {

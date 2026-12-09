@@ -57,10 +57,8 @@ export type SampleImportPlan =
   | { action: "apply"; excerptLabel: string; text: string }
   | { action: "error"; message: string };
 
-/**
- * 导入文本文件的落地判定：正文 trim 空（含空文件）→ 报错；超上限 → 报错并**丢弃这次导入**
- * （调用点保留原输入，绝不静默截断）；否则成功 = 正文原样 + 文件名预填片段说明。
- */
+/** 导入文本文件的落地判定：正文 trim 空（含空文件）→ 报错；超上限 → 报错并**丢弃这次导入** （调用点保留原输入，
+ * 绝不静默截断）；否则成功 = 正文原样 + 文件名预填片段说明。 */
 export function planSampleImport(fileName: string, text: string): SampleImportPlan {
   if (text.trim() === "") return { action: "error", message: "这个文件里没有文本" };
   if (text.length > MAX_PRACTICE_SAMPLE_CHARS) {

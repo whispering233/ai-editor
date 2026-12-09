@@ -25,10 +25,7 @@ export interface AnnotationMarksHandle {
   onClick(handler: (id: string) => void): () => void;
 }
 
-/**
- * 创建装饰扩展。**每个编辑器实例一个**（与行内补全同款）：句柄持有自己的状态与订阅集合，
- * 换 key 重挂 = 新实例，不会串到别的编辑器的批注。
- */
+/** 创建装饰扩展。**每个编辑器实例一个**（与行内补全同款）：句柄持有自己的状态与订阅集合，换 key 重挂 = 新实例，不会串到别的编辑器的批注。 */
 export function createAnnotationMarksExtension() {
   let targets: readonly AnchorTarget[] = [];
   let view: EditorView | null = null;

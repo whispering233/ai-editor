@@ -39,10 +39,8 @@ import { TextDiff } from "../ui/text-diff";
 /** 抽屉宽度（右栏；历史行四段文案在 360 下会换行，480 够一行放完） */
 const DRAWER_WIDTH = 480;
 
-/**
- * 历史列表（纯展示、导出供 SSR 走查）：空列表 → 空态文案（本卡选择的空态行为），有行 → 四段行文案。
- * 行是原生 `<button>`（键盘可达），不套 antd 组件（`.ant-btn` 会注入 `position: relative`，见 AGENTS）。
- */
+/** 历史列表（纯展示、导出供 SSR 走查）：空列表 → 空态文案（本卡选择的空态行为），有行 → 四段行文案。行是原生 `<button>`（键盘可达），
+ * 不套 antd 组件（`.ant-btn` 会注入 `position: relative`，见 AGENTS）。 */
 export function ChapterHistoryList({
   rows,
   selectedSeq,

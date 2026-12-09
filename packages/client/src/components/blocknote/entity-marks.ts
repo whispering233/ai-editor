@@ -32,10 +32,7 @@ export interface EntityMarksHandle {
   onHover(handler: (hover: EntityHoverPayload | null) => void): () => void;
 }
 
-/**
- * 创建实体高亮扩展。**每个编辑器实例一个**：句柄持有自己的状态与订阅集合，
- * 换 key 重挂 = 新实例，不会串到别的编辑器。
- */
+/** 创建实体高亮扩展。**每个编辑器实例一个**：句柄持有自己的状态与订阅集合，换 key 重挂 = 新实例，不会串到别的编辑器。 */
 export function createEntityMarksExtension() {
   let targets: readonly EntityMarkTarget[] = [];
   let dictionary: EntityDictionary = buildEntityDictionary([]);

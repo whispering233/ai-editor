@@ -111,8 +111,7 @@ export function TimelineEvent({
     setEditing(true);
   }
 
-  /** Enter/失焦提交：trim 后空/未变 → 退出编辑不发请求；否则交页面（PUT + toast + 刷新）；
-   * saving 守卫防 Enter+blur 双提交（悲观提交：提交期间保持编辑态，成功后退出——同大纲 busy 守卫语义）；
+  /** Enter/失焦提交：trim 后空/未变 → 退出编辑不发请求；否则交页面（PUT + toast + 刷新）； saving 守卫防 Enter+blur 双提交（悲观提交：提交期间保持编辑态，成功后退出——同大纲 busy 守卫语义）；
    * 失败保持编辑态 + 保留输入值（页面已 toast，此处 catch 吞掉防 unhandled rejection）——同大纲 editFailureRecovery */
   async function commitEdit() {
     if (saving) return;
@@ -133,9 +132,8 @@ export function TimelineEvent({
     }
   }
 
-  /** 行单击：单击 = 详情（#/timeline/:id；与大纲页 / 设定页同一手势口径）。
-   * 冲突防护：点标题 = 编辑（标题是 button，命中 closest 守卫）；按钮区 / 输入框 / 链接同样不跳详情；
-   * 拖拽后浏览器不派发 click，故拖动排序不会误跳 */
+  /** 行单击：单击 = 详情（#/timeline/:id；与大纲页 / 设定页同一手势口径）。冲突防护：点标题 = 编辑（标题是 button，
+   * 命中 closest 守卫）；按钮区 / 输入框 / 链接同样不跳详情；拖拽后浏览器不派发 click，故拖动排序不会误跳 */
   function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
     if (editing) return;

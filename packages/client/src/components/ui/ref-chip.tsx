@@ -36,8 +36,7 @@ export type RefChipTone = keyof typeof TONE_CLASS;
 export interface RefChipProps {
   children: ReactNode;
   /** 跳转目标（不含 `#`，如 `/setting/abc`）→ 渲染 `<a href="#…">`，保住中键 / `⌘`+点击新标签页。
-   * 需要过未保存守卫时与 `onClick` 同时给：调用点 `preventDefault()` 后先问再 `navigate`
-   * （写法见 `SettingWorkbench` 的「设定树」返回条）。 */
+   * 需要过未保存守卫时与 `onClick` 同时给：调用点 `preventDefault()` 后先问再 `navigate` （写法见 `SettingWorkbench` 的「设定树」返回条）。 */
   to?: string;
   /** 非跳转动作（toggle / 追加）→ 渲染 `<button type="button">`；与 `to` 共存时收到的是锚点事件 */
   onClick?: (event: MouseEvent<HTMLElement>) => void;

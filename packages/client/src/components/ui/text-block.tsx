@@ -33,10 +33,7 @@ export interface TextBlockProps {
   text: string;
   /** 无障碍名（读屏与测试定位用） */
   label: string;
-  /**
-   * 复制回调（`toast` 由调用点发）。**不传就不渲染复制按钮**：
-   * 调用点若在块外另有复制入口（如提示词卡的视图切换行），避免出现两个复制按钮。
-   */
+  /** 复制回调（`toast` 由调用点发）。**不传就不渲染复制按钮**：调用点若在块外另有复制入口（如提示词卡的视图切换行），避免出现两个复制按钮。 */
   onCopy?: (text: string) => void;
   /** 缺省软折（`whitespace-pre-wrap`）；关 = 逐行不折、横向滚（看对齐 / 逐行保真时用） */
   defaultWrap?: boolean;

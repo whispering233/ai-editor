@@ -207,10 +207,8 @@ export function CreateCharacterFormBody({
   );
 }
 
-/**
- * 新建人物弹窗容器：取候选角色（同时供重名判据 + 复制来源）、解析所选面板、提交 `POST /entity/character`。
- * 成功后关闭弹窗并把新角色 id 交回调用方（工作台负责选中与左栏刷新）。
- */
+/** 新建人物弹窗容器：取候选角色（同时供重名判据 + 复制来源）、解析所选面板、提交 `POST /entity/character`。
+ * 成功后关闭弹窗并把新角色 id 交回调用方（工作台负责选中与左栏刷新）。 */
 export function CreateCharacterDialog({
   open,
   onOpenChange,

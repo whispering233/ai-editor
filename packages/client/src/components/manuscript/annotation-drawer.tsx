@@ -35,10 +35,8 @@ const DRAWER_WIDTH = 480;
 /** 三态动作的展示顺序（待处理 → 已处理 → 已忽略；当前态的按钮不重复出现） */
 const ACTIONS: AnnotationStatus[] = ["resolved", "dismissed", "open"];
 
-/**
- * 抽屉列表（纯展示、导出供单测）：命中行在前，orphan 沉底并单独标题。
- * 行是原生 `<button>`（键盘可达），不套 antd 组件（`.ant-btn` 会注入 `position: relative`）。
- */
+/** 抽屉列表（纯展示、导出供单测）：命中行在前，orphan 沉底并单独标题。行是原生 `<button>`（键盘可达），
+ * 不套 antd 组件（`.ant-btn` 会注入 `position: relative`）。 */
 export function AnnotationList({
   rows,
   filter,

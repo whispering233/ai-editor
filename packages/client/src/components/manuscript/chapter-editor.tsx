@@ -565,11 +565,8 @@ export function ChapterEditor({
     await saveContent(latestRef.current ?? "", { force: true });
   }
 
-  /**
-   * 历史恢复成功（C2）：服务端已把目标内容写进库 ⇒ 本地不再发第二次请求——
-   * 前移版本戳 + 换 key 重挂编辑器（BlockNote 非受控）⇒ 正文与字数立即更新（不刷新页面）；
-   * 待存内容已由抽屉在恢复前 flush，这里 reset 只为防旧内容被调度器回写。
-   */
+  /** 历史恢复成功（C2）：服务端已把目标内容写进库 ⇒ 本地不再发第二次请求—— 前移版本戳 + 换 key 重挂编辑器（BlockNote 非受控）⇒ 正文与字数立即更新（不刷新页面）；
+   * 待存内容已由抽屉在恢复前 flush，这里 reset 只为防旧内容被调度器回写。 */
   function applyRestoredContent(info: {
     content: string;
     updatedAt: string;
@@ -726,10 +723,7 @@ export function ChapterEditor({
     };
   }, [rearmAutoTrigger]);
 
-  /**
-   * 光标移动也算「动作」：作者点进某一段停住，就该按「光标停顿」计时，
-   * 而不是必须打字（只认 docChanged 会让「点进去等」永远不触发）。
-   */
+  /** 光标移动也算「动作」：作者点进某一段停住，就该按「光标停顿」计时，而不是必须打字（只认 docChanged 会让「点进去等」永远不触发）。 */
   useEffect(() => {
     if (editorApi === null) return;
     return editorApi.inlineSuggestion.onActivity(rearmAutoTrigger);
@@ -781,11 +775,8 @@ export function ChapterEditor({
     useUiStore.getState().showToast(`已导出 ${file.fileName}（有损）`);
   }
 
-  /**
-   * 导出纯文本（TXT，**有损**）：正文取编辑器最新块 JSON（`latestRef`，**含未保存改动**），不读服务端；
-   * **不弹确认框**（有损已在菜单项名里写明）——直接下载 + 成功 toast 文件名。
-   * 文件名基名 = 章名（空 → `正文`）；标题行走 `chapterTxtLabel` 的编号 / 章名回退。
-   */
+  /** 导出纯文本（TXT，**有损**）：正文取编辑器最新块 JSON（`latestRef`，**含未保存改动**），不读服务端； **不弹确认框**（有损已在菜单项名里写明）——直接下载 + 成功 toast 文件名。
+   * 文件名基名 = 章名（空 → `正文`）；标题行走 `chapterTxtLabel` 的编号 / 章名回退。 */
   function exportPlainText(layout: NovelTxtLayout): void {
     try {
       const file = exportDocumentTxt(
@@ -802,10 +793,8 @@ export function ChapterEditor({
     }
   }
 
-  /**
-   * 导入落地的唯一路径：**换 key 重挂编辑器**换内容（BlockNote 非受控，外部改写只能重挂），
-   * 再把新内容交给自动保存落盘（导入 = 一次用户编辑，不新增端点）。
-   */
+  /** 导入落地的唯一路径：**换 key 重挂编辑器**换内容（BlockNote 非受控，外部改写只能重挂），
+   * 再把新内容交给自动保存落盘（导入 = 一次用户编辑，不新增端点）。 */
   function applyImportedContent(next: string): void {
     latestRef.current = next;
     setContent(next);
@@ -857,10 +846,8 @@ export function ChapterEditor({
 
   const notFound = loadError?.code === "OUTLINE_NODE_NOT_FOUND";
 
-  /**
-   * 「字数 · 保存态（含保存时刻）」文案（**唯一份**）：常规布局在页头说明行，专注模式在工具条右端——
-   * 两处不同时显示（任务约定），文案与时间字符串只有这一处定义（专注态复用同一 JSX，不另算时间）。
-   */
+  /** 「字数 · 保存态（含保存时刻）」文案（**唯一份**）：常规布局在页头说明行，专注模式在工具条右端—— 两处不同时显示（任务约定），
+   * 文案与时间字符串只有这一处定义（专注态复用同一 JSX，不另算时间）。 */
   const statusText = (
     <div className="flex items-center gap-2 text-xs text-muted-foreground">
       <span className="tabular-nums">{formatTextLength(charCount) ?? "0 字"}</span>

@@ -66,10 +66,8 @@ const CHAPTER_COUNT_OPTIONS = deductionChapterCountOptions().map((count) => ({
   label: `${count} 章`,
 }));
 
-/**
- * 关框闸门（在途 `submitting` 时不可关）：判定单源 = `lib/confirm-dialog` 的 `canCloseConfirm`，
- * 本导出只是让「参数面板在途不可关」这条契约可被单独断言。
- */
+/** 关框闸门（在途 `submitting` 时不可关）：判定单源 = `lib/confirm-dialog` 的 `canCloseConfirm`，
+ * 本导出只是让「参数面板在途不可关」这条契约可被单独断言。 */
 export function canCloseParamsDialog(submitting: boolean, next: boolean): boolean {
   return canCloseConfirm(submitting, next);
 }
@@ -89,9 +87,7 @@ interface EntityCandidates {
 
 const NO_CANDIDATES: EntityCandidates = { status: "loading", groups: [], refs: [] };
 
-/**
- * 拉全部实体候选（7 类各一次）。**不因失败禁用面板**：其余参数照样能填，只把必含要素标成不可选。
- */
+/** 拉全部实体候选（7 类各一次）。**不因失败禁用面板**：其余参数照样能填，只把必含要素标成不可选。 */
 function useEntityCandidates(enabled: boolean, reloadToken: number): EntityCandidates {
   const [candidates, setCandidates] = useState<EntityCandidates>(NO_CANDIDATES);
   useEffect(() => {

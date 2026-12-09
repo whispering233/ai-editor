@@ -58,11 +58,8 @@ export function parseBlockContent(content: string): PartialBlock[] | undefined {
   }
 }
 
-/**
- * 编辑器能力出口（卡 12.6 导入导出用）：markdown ↔ 块的互转只有持有实例的一侧能做
- * （`blocksToMarkdownLossy` / `tryParseMarkdownToBlocks` 都要 pmSchema + 实例），
- * 借此把能力递给页面，让 lib/document-io 保持纯函数（不 import @blocknote）。
- */
+/** 编辑器能力出口（卡 12.6 导入导出用）：markdown ↔ 块的互转只有持有实例的一侧能做（`blocksToMarkdownLossy` / `tryParseMarkdownToBlocks` 都要 pmSchema + 实例），
+ * 借此把能力递给页面，让 lib/document-io 保持纯函数（不 import @blocknote）。 */
 export interface DocumentEditorApi {
  /** 块数组 JSON → markdown（库的有损导出；content 空 / 坏数据 → ""） */
   toMarkdown(content: string): string;

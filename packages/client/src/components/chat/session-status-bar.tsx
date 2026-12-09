@@ -19,10 +19,8 @@ const NARROW_HIDE_CLASS: Partial<Record<SessionStatusSegmentKey, string>> = {
   cache: "@max-[340px]:hidden",
 };
 
-/**
- * 展示组件（导出供 SSR 走查：zustand 的 getServerSnapshot 恒为初始态，store 数据在 SSR 看不到）：
- * 容器 = 本行自身（`@container`），宽度不足时按 `NARROW_HIDE_CLASS` 声明式隐藏，永不折行。
- */
+/** 展示组件（导出供 SSR 走查：zustand 的 getServerSnapshot 恒为初始态，store 数据在 SSR 看不到）：容器 = 本行自身（`@container`），
+ * 宽度不足时按 `NARROW_HIDE_CLASS` 声明式隐藏，永不折行。 */
 export function SessionStatusBarView({ view }: { view: SessionStatusView }) {
   const { token } = theme.useToken();
   return (

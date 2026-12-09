@@ -221,11 +221,8 @@ export interface DeductionDraftFormProps {
   onPromote: () => void;
 }
 
-/**
- * 结果条（DESIGN.md「提升的反馈」）：落地清单每行 `第N章 标题`，点行跳 `#/outline/:id`；
- * 连带提升了上游副大纲时再列整条链（链首 → 本 draft，每段一行：副大纲名 + 落地章数）。
- * 不渲染「本次 / 上次」之类差异——幂等命中与首次提升的结果必须长得一样。
- */
+/** 结果条（DESIGN.md「提升的反馈」）：落地清单每行 `第N章 标题`，点行跳 `#/outline/:id`；连带提升了上游副大纲时再列整条链（链首 → 本 draft，
+ * 每段一行：副大纲名 + 落地章数）。不渲染「本次 / 上次」之类差异——幂等命中与首次提升的结果必须长得一样。 */
 function PromoteResultCard({ result }: { result: PromoteResultView }) {
   return (
     <SectionCard title="已落地">
@@ -393,11 +390,8 @@ export function DeductionDraftForm({
   );
 }
 
-/**
- * 副大纲工作台页头（`PanelHeader`）：名字 + 继承文案 + 动作组 `[重命名] [删除] [提升]`。
- * 已提升 → 重命名禁用（服务端对已提升 draft 的任意 PATCH 都 400）、提升禁用；删除仍可（manifest 已落大纲）。
- * 起点失效 → 提升禁用（`title` 给理由）；重命名 / 删除不受影响。
- */
+/** 副大纲工作台页头（`PanelHeader`）：名字 + 继承文案 + 动作组 `[重命名] [删除] [提升]`。已提升 → 重命名禁用（服务端对已提升 draft 的任意 PATCH 都 400）、
+ * 提升禁用；删除仍可（manifest 已落大纲）。起点失效 → 提升禁用（`title` 给理由）；重命名 / 删除不受影响。 */
 function DeductionDraftHeader({
   name,
   metaText,
@@ -471,10 +465,8 @@ function DeductionDraftHeader({
   );
 }
 
-/**
- * 副大纲详情容器：拉 `GET /deduction/drafts/:id`（详情 + 继承段），持有表单状态与未保存守卫，
- * 页头给 `[重命名] [删除] [提升]`；提升的确认 / 请求 / 结果面都收在这里（页面只做编排）。
- */
+/** 副大纲详情容器：拉 `GET /deduction/drafts/:id`（详情 + 继承段），持有表单状态与未保存守卫，
+ * 页头给 `[重命名] [删除] [提升]`；提升的确认 / 请求 / 结果面都收在这里（页面只做编排）。 */
 export function DeductionDraftDetail({
   draftId,
   availableDrafts,

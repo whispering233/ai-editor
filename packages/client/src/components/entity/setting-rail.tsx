@@ -86,8 +86,7 @@ import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../../lib/ui-timing";
 /** 设定树拉取上限（`MAX_ENTITY_LIST_LIMIT`；超量截断提示 + 孤儿提升防御） */
 const TREE_SETTING_LIMIT = MAX_ENTITY_LIST_LIMIT;
 
-/** 拖拽目标（嵌套语义 + 行间插入线）：
- * row.on = 拖到行中段（成为其子级）；row.before/after = 拖到行上/下方插入线（**手动模式**同级重排）；
+/** 拖拽目标（嵌套语义 + 行间插入线）： row.on = 拖到行中段（成为其子级）；row.before/after = 拖到行上/下方插入线（**手动模式**同级重排）；
  * root = 拖到空白区（移为顶层根） */
 type SettingDragTarget =
   { kind: "row"; id: string; placement: "before" | "on" | "after" } | { kind: "root" } | null;
@@ -145,8 +144,7 @@ export function SettingRail({
   const [failed, setFailed] = useState(false);
   /** 内部重载计数（操作成功后刷新 / 错误重试）；壳的重拉入口是 `reloadKey` */
   const [tick, setTick] = useState(0);
-  /** 折叠节点 id 集合 + 它归属的书（缺省空 = 全展开）。存的是一份 state：换书时**渲染期重读**
-   * （不用 effect，避免先把上一本书的折叠态渲染一帧再纠正，也避免把旧书的 id 写进新书的 key）；
+  /** 折叠节点 id 集合 + 它归属的书（缺省空 = 全展开）。存的是一份 state：换书时**渲染期重读** （不用 effect，避免先把上一本书的折叠态渲染一帧再纠正，也避免把旧书的 id 写进新书的 key）；
    * 与 `hooks/use-analysis-config` 同款做法。落盘 / 剪枝见 `commitCollapsed` 与加载效应 */
   const [collapsedState, setCollapsedState] = useState<{
     projectId: string | null;
@@ -525,9 +523,8 @@ export function SettingRail({
     setDragTarget(null);
   }
 
-  /** 行 dragover（三分区）：行上/下方 1/3 = 行间插入线（**手动模式**同级重排，目标组 =
-   * 该行的同级组 → 新父 = 该行父）；中段 = 调层级（成为该行子级，canMoveSettingTo 预校验）；
-   * stopPropagation 防冒泡到容器（容器空白区 = 移根语义，行内不触发） */
+  /** 行 dragover（三分区）：行上/下方 1/3 = 行间插入线（**手动模式**同级重排，目标组 = 该行的同级组 → 新父 = 该行父）；中段 = 调层级（成为该行子级，
+   * canMoveSettingTo 预校验）； stopPropagation 防冒泡到容器（容器空白区 = 移根语义，行内不触发） */
   function handleRowDragOver(e: DragEvent, node: SettingTreeNode) {
     e.stopPropagation();
     const dragNode = dragNodeId ? findSettingNode(roots ?? [], dragNodeId) : null;
@@ -598,9 +595,8 @@ export function SettingRail({
     return sortSettingChildren(parentNode ? parentNode.children : (roots ?? []), "manual");
   }
 
-  /** 拖放执行（复合端点）：on = 改父（append 到新父子级末尾）；before/after = 同级重排
-   * （含跨父重排——服务端事务内改父 + 组内定序一次提交）；root = 移为顶层根。
-   * 目标位置无变化 → no-op（不发请求）。*/
+  /** 拖放执行（复合端点）：on = 改父（append 到新父子级末尾）；before/after = 同级重排（含跨父重排——服务端事务内改父 + 组内定序一次提交）；
+   * root = 移为顶层根。目标位置无变化 → no-op（不发请求）。 */
   async function executeDrop(
     target: Extract<SettingDragTarget, { kind: "row" }> | { kind: "root" },
   ) {
@@ -735,9 +731,8 @@ export function SettingRail({
     );
   }
 
-  /** 整树递归渲染（闭包共享页面 state；行级交互：单击行体进详情 / Enter 新建子级 /
-   * 点击标题行内编辑 / 拖拽嵌套改层级；同级按排序方式重排 + 手动模式
-   * ↑↓ 箭头与行间插入线重排） */
+  /** 整树递归渲染（闭包共享页面 state；行级交互：单击行体进详情 / Enter 新建子级 / 点击标题行内编辑 / 拖拽嵌套改层级；
+   * 同级按排序方式重排 + 手动模式 ↑↓ 箭头与行间插入线重排） */
   function renderNodes(nodes: SettingTreeNode[], depth: number): ReactNode {
     // 每级同级组按当前排序方式重排（name/created/manual；不改原树）
     const ordered = sortSettingChildren(nodes, sortMode);

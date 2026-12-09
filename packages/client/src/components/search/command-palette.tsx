@@ -55,10 +55,8 @@ export interface CommandPaletteBodyProps {
   onRetry: () => void;
 }
 
-/**
- * 面板正文（纯展示）：Dialog 之外的宿主可分别单测（SSR 直渲染，不依赖 portal）。
- * 空查询 = 一句引导、不渲染分组；请求失败只落在服务端两组的位置，结构组照常可点。
- */
+/** 面板正文（纯展示）：Dialog 之外的宿主可分别单测（SSR 直渲染，不依赖 portal）。
+ * 空查询 = 一句引导、不渲染分组；请求失败只落在服务端两组的位置，结构组照常可点。 */
 export function CommandPaletteBody({
   query,
   onQueryChange,

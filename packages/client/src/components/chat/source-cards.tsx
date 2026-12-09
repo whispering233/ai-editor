@@ -103,11 +103,8 @@ export function parseSourceCards(toolName: string, result: unknown): SourceCardV
   return null;
 }
 
-/**
- * 一张来源卡：行容器是 `div`，卡面（标题 / 摘要 / 元信息）在 `<a>` 内、`<a>` 新窗口打开原网页，
- * 行尾「存为参考资料」**在 `<a>` 外**（HTML 不允许 `<a>` 嵌 `<button>`；同 `shelf-row` 的行内行动作先例）。
- * 按钮在途禁用（防双击绕过判重）：一次点击 = 一次判重读 + 一次写入，不跳转、无预览弹窗、无「已存」态。
- */
+/** 一张来源卡：行容器是 `div`，卡面（标题 / 摘要 / 元信息）在 `<a>` 内、`<a>` 新窗口打开原网页，行尾「存为参考资料」**在 `<a>` 外**（HTML 不允许 `<a>` 嵌 `<button>`；
+ * 同 `shelf-row` 的行内行动作先例）。按钮在途禁用（防双击绕过判重）：一次点击 = 一次判重读 + 一次写入，不跳转、无预览弹窗、无「已存」态。 */
 function SourceCard({ card }: { card: SourceCardView }) {
   const [saving, setSaving] = useState(false);
 

@@ -27,10 +27,8 @@ interface ConfigRowProps {
   control: ReactNode;
 }
 
-/**
- * 一行配置：标签 + 说明在上、控件整行在下（= DESIGN「控件全宽单列」）。
- * **不要**改成 label 左 / 控件右：320 视口下中栏只有两百来像素，右列固定宽会把标签压成单字竖排、包裹层右溢卡片。
- */
+/** 一行配置：标签 + 说明在上、控件整行在下（= DESIGN「控件全宽单列」）。 **不要**改成 label 左 / 控件右：320 视口下中栏只有两百来像素，
+ * 右列固定宽会把标签压成单字竖排、包裹层右溢卡片。 */
 function ConfigRow({ label, hint, control }: ConfigRowProps) {
   return (
     <div className="py-2">

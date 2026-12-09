@@ -19,10 +19,8 @@ import type { ReactNode } from "react";
 
 export interface FieldProps {
   label: ReactNode;
-  /**
-   * 控件的 id；`null` = 该控件没有可关联的单一输入（多行标签编辑器 / 多选组等复合形态），
-   * 此时不写 `htmlFor`——标签只作视觉分组（判据单源 = `lib/entity-detail.ts` 的 `isLabelableFieldControl`）。
-   */
+  /** 控件的 id；`null` = 该控件没有可关联的单一输入（多行标签编辑器 / 多选组等复合形态），
+   * 此时不写 `htmlFor`——标签只作视觉分组（判据单源 = `lib/entity-detail.ts` 的 `isLabelableFieldControl`）。 */
   id: string | null;
   /** 只承载外边距（`mb-3` / `mt-2` …） */
   className?: string;
