@@ -2,9 +2,8 @@
 // 覆盖：空库路径（createTables）与迁移路径建出的三表结构**逐项一致**（PRAGMA table_info +
 // index_list + index_info 独立比对）/ v12 旧两表与旧索引被 DROP、旧行随表消失、既有表数据完好 /
 // 迁移幂等（重跑与手工回退版本重跑均不报错、结构不变）/ 全新空库短路路径不被破坏。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "vitest";
+import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -12,6 +11,7 @@ import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { ensureSchemaCompatible, runMigrations } from "../queries/migration.js";
 import { readOutlineFile, writeOutlineFile } from "../storage/outline.js";
+import { tableNames, tableStructure, tempDb } from "../test-support/index.js";
 import migration012 from "./012_practice.js";
 
 /** 013 建出的三张练习表 */
@@ -32,21 +32,8 @@ const PRACTICE_COLUMNS: Record<(typeof PRACTICE_TABLES)[number], string[]> = {
 
 const T1 = "2026-10-01T00:00:00Z";
 
-/** 表结构快照（独立比对用，不经 drizzle 声明层） */
-interface TableStructure {
-  columns: Array<{
-    name: string;
-    type: string;
-    notNull: boolean;
-    defaultValue: string | null;
-    primaryKeyPosition: number;
-  }>;
-  indexes: Array<{ name: string; unique: boolean; partial: boolean; columns: string[] }>;
-}
-
-let dir: string;
-let dbPath: string;
 let db: Db;
+const temp = tempDb("ai-editor-db-migration-013-");
 
 /** 有内容的旧大纲树（验证空库短路路径不重置它） */
 function dirtyTree(): OutlineFileTree {
@@ -66,59 +53,14 @@ function dirtyTree(): OutlineFileTree {
   };
 }
 
-/**
- * 表结构快照（独立比对用）：
- * - `table_info`：列序 + 列名 + 声明类型 + NOT NULL + 缺省值 + 主键位次
- * - `index_list`/`index_info`：非内部索引（origin='c'）的唯一/部分标志 + 覆盖列与列序
- */
-function tableStructure(d: Db, table: string): TableStructure {
-  const columns = (d.pragma(`table_info(${table})`) as Array<{
-    name: string;
-    type: string;
-    notnull: number;
-    dflt_value: string | null;
-    pk: number;
-  }>).map((c) => ({
-    name: c.name,
-    type: c.type,
-    notNull: c.notnull === 1,
-    defaultValue: c.dflt_value,
-    primaryKeyPosition: c.pk,
-  }));
-  const indexes = (d.pragma(`index_list(${table})`) as Array<{
-    name: string;
-    unique: number;
-    origin: string;
-    partial: number;
-  }>)
-    .filter((i) => i.origin === "c")
-    .map((i) => ({
-      name: i.name,
-      unique: i.unique === 1,
-      partial: i.partial === 1,
-      columns: (d.pragma(`index_info(${i.name})`) as Array<{ seqno: number; name: string }>)
-        .sort((a, b) => a.seqno - b.seqno)
-        .map((c) => c.name),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  return { columns, indexes };
-}
-
 /** 某表上的非内部索引名（013 前后比对旧索引用） */
 function practiceSampleIndexNames(d: Db): string[] {
   return tableStructure(d, "practice_samples").indexes.map((i) => i.name);
 }
 
-function tableNames(d: Db): string[] {
-  const rows = d
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all() as Array<{ name: string }>;
-  return rows.map((r) => r.name);
-}
-
 /** 回退练习三表（每表一条字面量语句，无拼接）＋ 版本回到 11，再用 012 补出 v12 的旧两表结构 */
 function createV12Db(path: string): Db {
-  const d = openDatabase(path);
+  const d = temp.track(openDatabase(path));
   d.exec("DROP TABLE IF EXISTS practice_samples");
   d.exec("DROP TABLE IF EXISTS practice_free_pieces");
   d.exec("DROP TABLE IF EXISTS practice_style_packs");
@@ -146,22 +88,15 @@ function createV12Db(path: string): Db {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-migration-013-"));
-  dbPath = join(dir, "data.db");
-  db = openDatabase(dbPath); // 空库路径：CREATE_TABLES_SQL 建出全部表（user_version = 0）
-});
-
-afterEach(() => {
-  if (db.open) closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open(); // 空库路径：CREATE_TABLES_SQL 建出全部表（user_version = 0）
 });
 
 describe("迁移 013（v12 → v13：练习模型重建）", () => {
   it("空库路径与迁移路径建出的三表结构逐项一致（PRAGMA table_info + index_list 独立比对），旧表与旧索引消失", () => {
- // 空库路径：openDatabase → CREATE_TABLES_SQL（before 的 db）
-    const fresh = openDatabase(join(dir, "fresh.db"));
-    const migratedPath = join(dir, "migrated.db");
-    closeDatabase(db); // 本测试用迁移路径的库（db 变量改指它，afterEach 关它）
+ // 空库路径：openDatabase → CREATE_TABLES_SQL（beforeEach 的 db）
+    const fresh = temp.track(openDatabase(join(temp.dir, "fresh.db")));
+    const migratedPath = join(temp.dir, "migrated.db");
+    closeDatabase(db); // 本测试用迁移路径的库（db 变量改指它，用例结束由 test-support 关它）
     db = createV12Db(migratedPath);
     try {
  // 前置：v12 结构 = 旧两表（旧形状）+ 旧索引，自由练习与素材包两表尚不存在
@@ -218,7 +153,7 @@ describe("迁移 013（v12 → v13：练习模型重建）", () => {
 
   it("v12 库跑迁移：旧行随旧表消失、既有表数据完好、三表可写可读；重跑与回退版本重跑均幂等", () => {
     closeDatabase(db);
-    const migratedPath = join(dir, "v12.db");
+    const migratedPath = join(temp.dir, "v12.db");
     db = createV12Db(migratedPath);
     expect(getUserVersion(db)).toBe(12);
 
@@ -260,10 +195,10 @@ describe("迁移 013（v12 → v13：练习模型重建）", () => {
   });
 
   it("全新空库短路（user_version=0 且结构 = 当前 DDL）不被本迁移破坏：只对齐版本号、不备份、不碰 outline.json", () => {
-    writeOutlineFile(dir, dirtyTree());
-    const outlineBefore = readOutlineFile(dir);
+    writeOutlineFile(temp.dir, dirtyTree());
+    const outlineBefore = readOutlineFile(temp.dir);
 
-    const { db: active, result } = ensureSchemaCompatible(db, dir, dbPath);
+    const { db: active, result } = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
 
     expect(result.rebuilt).toBe(false);
     expect(result.migrated).toBeUndefined();
@@ -271,8 +206,8 @@ describe("迁移 013（v12 → v13：练习模型重建）", () => {
     expect(active).toBe(db); // 连接原样（未重建）
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
     expect(SCHEMA_VERSION).toBe(18);
-    expect(readOutlineFile(dir)).toEqual(outlineBefore); // 大纲未被重置
-    expect(readdirSync(dir).filter((f) => f.endsWith(".bak"))).toEqual([]);
+    expect(readOutlineFile(temp.dir)).toEqual(outlineBefore); // 大纲未被重置
+    expect(readdirSync(temp.dir).filter((f) => f.endsWith(".bak"))).toEqual([]);
  // 三表已由建库路径就位（无需迁移参与），旧两表不在
     for (const table of PRACTICE_TABLES) {
       expect(tableStructure(active, table).columns.map((c) => c.name), table).toEqual(

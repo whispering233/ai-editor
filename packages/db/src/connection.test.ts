@@ -1,15 +1,13 @@
 // T2.1 连接与事务测试
 // 断言 WAL 模式、自动建表、事务提交/回滚（含嵌套 SAVEPOINT）、user_version 跨重连持久性、关闭与临时文件清理
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
 
+import { tempDb } from "./test-support/index.js";
 import { closeDatabase, openDatabase, withTransaction, type Db } from "./connection.js";
 import { getUserVersion, setUserVersion } from "./schema.js";
 
-let dir: string;
-let dbPath: string;
+const temp = tempDb("ai-editor-db-conn-");
 let db: Db;
 
 /** 插入一条实体（id 唯一） */
@@ -25,19 +23,12 @@ function countEntities(): number {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-conn-"));
-  dbPath = join(dir, "data.db");
-  db = openDatabase(dbPath);
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open();
 });
 
 describe("connection.ts openDatabase", () => {
   it("在指定路径创建 data.db 文件", () => {
-    expect(existsSync(dbPath)).toBe(true);
+    expect(existsSync(temp.dbPath)).toBe(true);
   });
 
   it("WAL 模式 + synchronous=FULL", () => {
@@ -135,7 +126,7 @@ describe("connection.ts user_version 持久性", () => {
   it("setUserVersion 后关闭重开同一路径，版本保留", () => {
     setUserVersion(db, 1);
     closeDatabase(db);
-    const reopened = openDatabase(dbPath);
+    const reopened = openDatabase(temp.dbPath);
     try {
       expect(getUserVersion(reopened)).toBe(1);
     } finally {

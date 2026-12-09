@@ -4,28 +4,19 @@
 // 覆盖：v11 库跑 012——两表建出（列齐）且可写可读；重复执行幂等（版本已对齐无 pending；
 // 手工回退版本重跑 CREATE IF NOT EXISTS 不报错、旧行不丢）；旧行形态与 013 的拆除目标一致
 // （012 不再建 `idx_practice_samples_target`：它只会与 013 后的重跑冲突，见 012 头注释）。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import type { Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
+import { columnNames, tempDb } from "../test-support/index.js";
 import migration012 from "./012_practice.js";
 
 /** 旧两表（012 建出、013 拆除）；也是 v11 → v12 的唯一结构差量 */
 const LEGACY_TABLES = ["practice_targets", "practice_samples"] as const;
 
-let dir: string;
-let dbPath: string;
 let db: Db;
-
-/** 表列名（PRAGMA table_info，顺序 = DDL 列序）；表不存在 = 空数组 */
-function columnNames(d: Db, table: string): string[] {
-  const rows = d.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-  return rows.map((r) => r.name);
-}
+const temp = tempDb("ai-editor-db-migration-012-");
 
 function indexNames(d: Db, table: string): string[] {
   const rows = d.pragma(`index_list(${table})`) as Array<{ name: string; origin: string }>;
@@ -46,31 +37,21 @@ function dropPracticeTables(d: Db): void {
 /**
  * 造 v11 库：当前 DDL 库 DROP 掉练习三表 + `user_version = 11`。
  */
-function createV11Db(path: string): Db {
-  const d = openDatabase(path);
+function createV11Db(): Db {
+  const d = temp.open();
   dropPracticeTables(d);
   setUserVersion(d, 11);
   return d;
 }
 
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-migration-012-"));
-  dbPath = join(dir, "data.db");
-});
-
-afterEach(() => {
-  if (db !== undefined && db.open) closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
-
 describe("迁移 012（v11 → v12：练习两表）", () => {
   it("v11 库跑 012：两表按旧形状建出且可写可读、版本推进到 12；SCHEMA_VERSION 已越到 14", () => {
-    db = createV11Db(dbPath);
+    db = createV11Db();
     for (const table of LEGACY_TABLES) {
       expect(columnNames(db, table), `${table} 迁移前应不存在`).toEqual([]);
     }
 
-    const { applied } = runMigrations(db, { migrations: [migration012], dbPath });
+    const { applied } = runMigrations(db, { migrations: [migration012], dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([12]);
     expect(getUserVersion(db)).toBe(12);
     expect(SCHEMA_VERSION).toBe(18); // 当前版本已越过 012（练习模型重建 + 码字日统计 + 剧情推演三表 + 批注 kind）
@@ -111,9 +92,9 @@ describe("迁移 012（v11 → v12：练习两表）", () => {
     expect(countSampleRows(db)).toBe(1);
 
  // 幂等：版本已对齐 → 无 pending；手工回退版本重跑 → CREATE IF NOT EXISTS 不报错、行不丢
-    expect(runMigrations(db, { migrations: [migration012], dbPath }).applied).toEqual([]);
+    expect(runMigrations(db, { migrations: [migration012], dbPath: temp.dbPath }).applied).toEqual([]);
     setUserVersion(db, 11);
-    expect(() => runMigrations(db, { migrations: [migration012], dbPath })).not.toThrow();
+    expect(() => runMigrations(db, { migrations: [migration012], dbPath: temp.dbPath })).not.toThrow();
     expect(getUserVersion(db)).toBe(12);
     expect(countSampleRows(db)).toBe(1);
   });

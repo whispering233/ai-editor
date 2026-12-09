@@ -5,17 +5,16 @@
 // 读断言自行用 node:fs + JSON.parse 完成：旧格式的生产读接口已随新会话格式（pi session v3）退场
 // （见 packages/db/src/migrations/legacy-sessions.ts 头注释）。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import type { Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
-import { DATA_DB_FILE_NAME, ensureSchemaCompatible } from "../queries/migration.js";
+import { ensureSchemaCompatible } from "../queries/migration.js";
+import { tempDb } from "../test-support/index.js";
 
-let dir: string;
-let dbPath: string;
 let db: Db;
+const temp = tempDb("ai-editor-db-migration-006-");
 
 /** 旧会话目录（与 legacy-sessions.ts 的目录名一致） */
 function legacySessionsDir(root: string): string {
@@ -48,14 +47,10 @@ CREATE INDEX idx_chat_session ON chat_messages(session_id, created_at);
 `;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-migration-006-"));
-  dbPath = join(dir, DATA_DB_FILE_NAME);
-  db = openDatabase(dbPath);
+  db = temp.open();
 });
 
 afterEach(() => {
-  if (db.open) closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
   vi.restoreAllMocks();
 });
 
@@ -125,14 +120,14 @@ describe("迁移 006：对话历史出库", () => {
       { id: "m4", session_id: "sess_b", role: "user", content: "另一个会话", created_at: "2026-08-02T09:00:00Z" },
     ]);
 
-    const { db: active } = ensureSchemaCompatible(db, dir, dbPath);
+    const { db: active } = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
 
  // 表已 DROP、版本推进
     expect(tableExists(active, "chat_messages")).toBe(false);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
 
  // 会话文件导出（内容与顺序保真）
-    const a = readLegacyMessageLines(dir, "sess_a");
+    const a = readLegacyMessageLines(temp.dir, "sess_a");
     expect(a.map((r) => r.id)).toEqual(["m1", "m2", "m3"]);
     expect(a.map((r) => r.role)).toEqual(["user", "assistant", "tool"]);
     expect(a[1]?.tool_calls).toEqual([
@@ -140,9 +135,9 @@ describe("迁移 006：对话历史出库", () => {
     ]);
     expect(a[2]?.tool_call_id).toBe("call_1");
     expect(a[0]?.content).toBe("问题一");
-    expect(readLegacyMessageLines(dir, "sess_b").map((r) => r.id)).toEqual(["m4"]);
+    expect(readLegacyMessageLines(temp.dir, "sess_b").map((r) => r.id)).toEqual(["m4"]);
  // header 行形态（旧格式契约）
-    const header = JSON.parse(readFileSync(join(legacySessionsDir(dir), "sess_a.jsonl"), "utf8").split("\n")[0]!) as
+    const header = JSON.parse(readFileSync(join(legacySessionsDir(temp.dir), "sess_a.jsonl"), "utf8").split("\n")[0]!) as
       Record<string, unknown>;
     expect(header).toMatchObject({ type: "session", version: 1, id: "sess_a" });
   });
@@ -156,44 +151,44 @@ describe("迁移 006：对话历史出库", () => {
       { id: "m3", session_id: "sess-无前缀", role: "user", content: "旧命名", created_at: "2026-08-01T10:02:00Z" },
     ]);
 
-    ensureSchemaCompatible(db, dir, dbPath);
+    ensureSchemaCompatible(db, temp.dir, temp.dbPath);
 
-    expect(readLegacyMessageLines(dir, "sess_ok").map((r) => r.id)).toEqual(["m1"]);
+    expect(readLegacyMessageLines(temp.dir, "sess_ok").map((r) => r.id)).toEqual(["m1"]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("2 个 session_id 非法的旧会话"));
  // 数据未丢：两个非法 id 会话都落盘（内容保真），文件名 = 确定性映射
-    const files = readdirSync(legacySessionsDir(dir)).sort();
+    const files = readdirSync(legacySessionsDir(temp.dir)).sort();
     expect(files).toHaveLength(3);
     const legacyFiles = files.filter((f) => f.startsWith("sess_legacy_"));
     expect(legacyFiles).toHaveLength(2);
-    const contents = legacyFiles.map((f) => readLegacyMessageLines(dir, f.replace(/\.jsonl$/, ""))[0]?.content);
+    const contents = legacyFiles.map((f) => readLegacyMessageLines(temp.dir, f.replace(/\.jsonl$/, ""))[0]?.content);
     expect(contents.sort()).toEqual(["旧命名", "穿越企图"].sort());
  // 无目录穿越产物（未在项目目录外/上级写文件）
-    expect(existsSync(join(dir, "evil.jsonl"))).toBe(false);
-    expect(existsSync(join(dirname(dir), "evil.jsonl"))).toBe(false);
+    expect(existsSync(join(temp.dir, "evil.jsonl"))).toBe(false);
+    expect(existsSync(join(dirname(temp.dir), "evil.jsonl"))).toBe(false);
   });
 
   it("库内无 chat_messages（新库/已迁移）→ no-op 不报错，版本照常推进", () => {
     setUserVersion(db, 5); // 无旧表的 v5 库（新建库形态）
-    const { db: active } = ensureSchemaCompatible(db, dir, dbPath);
+    const { db: active } = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
-    expect(existsSync(legacySessionsDir(dir))).toBe(false); // 无导出即不建目录
+    expect(existsSync(legacySessionsDir(temp.dir))).toBe(false); // 无导出即不建目录
   });
 
   it("幂等：迁移后重跑无 pending，已导出文件不被改写", () => {
     seedLegacyV5([{ id: "m1", session_id: "sess_a", role: "user", content: "内容", created_at: "T1" }]);
-    const first = ensureSchemaCompatible(db, dir, dbPath);
-    const before = readLegacyMessageLines(dir, "sess_a");
+    const first = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
+    const before = readLegacyMessageLines(temp.dir, "sess_a");
 
     // 重跑（版本已到 6 → 无 pending；重建分支不触发）
-    const second = ensureSchemaCompatible(first.db, dir, dbPath);
+    const second = ensureSchemaCompatible(first.db, temp.dir, temp.dbPath);
     expect(second.result.rebuilt).toBe(false);
     expect(second.result.migrated).toBeUndefined();
-    expect(readLegacyMessageLines(dir, "sess_a")).toEqual(before);
+    expect(readLegacyMessageLines(temp.dir, "sess_a")).toEqual(before);
   });
 
   it("空表（0 行）也推进版本并 DROP 表", () => {
     seedLegacyV5([]);
-    const { db: active } = ensureSchemaCompatible(db, dir, dbPath);
+    const { db: active } = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
     expect(tableExists(active, "chat_messages")).toBe(false);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
   });

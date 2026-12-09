@@ -5,14 +5,13 @@
 //   存量行回填 `general`、既有表数据完好
 // - 空库路径与迁移路径的 annotation_records 结构逐项一致（列名 / 类型 / NOT NULL / 默认值）
 // - 重复执行幂等（版本已对齐无 pending；手工回退版本重跑不撞 duplicate column）
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { beforeEach, describe, expect, it } from "vitest";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { runMigrations } from "../queries/migration.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
+import { entityCount, tempDb } from "../test-support/index.js";
 
 const T1 = "2026-12-08T10:00:00Z";
 
@@ -40,13 +39,12 @@ CREATE TABLE annotation_records (
   updated_at TEXT NOT NULL
 );`;
 
-let dir: string;
-let dbPath: string;
 let db: Db;
+const temp = tempDb("ai-editor-db-migration-018-");
 
 /** 造 v17 库：当前 DDL 库把 annotation_records 换回 v17 形状 + 一条旧批注 + 一条实体 */
 function createV17Db(path: string): Db {
-  const d = openDatabase(path);
+  const d = temp.track(openDatabase(path));
   d.exec("DROP TABLE IF EXISTS annotation_records;");
   d.exec(V17_ANNOTATION_DDL);
   d.prepare(
@@ -79,28 +77,17 @@ function columnInfo(d: Db): Array<{ name: string; type: string; notNull: number;
   }));
 }
 
-function entityCount(d: Db): number {
-  return (d.prepare("SELECT COUNT(*) AS c FROM entities").get() as { c: number }).c;
-}
-
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-migration-018-"));
-  dbPath = join(dir, "data.db");
-  db = openDatabase(dbPath); // 空库路径：CREATE_TABLES_SQL 建出全部表（user_version = 0）
-});
-
-afterEach(() => {
-  if (db.open) closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  db = temp.open(); // 空库路径：CREATE_TABLES_SQL 建出全部表（user_version = 0）
 });
 
 describe("迁移 018（v17 → v18：段落批注 kind 列）", () => {
   it("v17 库前向迁移：kind 追加为末列、旧行回填 general、重复执行幂等", () => {
-    closeDatabase(db); // 改用 v17 夹具库（同一 dbPath 不能同时开两个连接）
-    db = createV17Db(dbPath);
+    closeDatabase(db); // 改用 v17 夹具库（同一 data.db 不能同时开两个连接）
+    db = createV17Db(temp.dbPath);
     expect(columnInfo(db).map((c) => c.name)).toEqual([...V17_COLUMNS]); // 前置：v17 无 kind
 
-    const { applied } = runMigrations(db, { dbPath });
+    const { applied } = runMigrations(db, { dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([18]);
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
     expect(SCHEMA_VERSION).toBe(18);
@@ -119,19 +106,19 @@ describe("迁移 018（v17 → v18：段落批注 kind 列）", () => {
     expect(entityCount(db)).toBe(1); // 纯 DDL：既有数据不动
 
     // 幂等：版本已对齐 → 无 pending；手工回退版本重跑 → hasColumn 守卫，不撞 duplicate column
-    expect(runMigrations(db, { dbPath }).applied).toEqual([]);
+    expect(runMigrations(db, { dbPath: temp.dbPath }).applied).toEqual([]);
     setUserVersion(db, 17);
-    expect(() => runMigrations(db, { dbPath })).not.toThrow();
+    expect(() => runMigrations(db, { dbPath: temp.dbPath })).not.toThrow();
     expect(columnInfo(db).filter((c) => c.name === "kind")).toHaveLength(1);
     expect(entityCount(db)).toBe(1);
   });
 
   it("空库路径与迁移路径的 annotation_records 结构逐项一致", () => {
-    const fresh = openDatabase(join(dir, "fresh.db"));
+    const fresh = temp.track(openDatabase(join(temp.dir, "fresh.db")));
     try {
       closeDatabase(db);
-      db = createV17Db(dbPath);
-      runMigrations(db, { dbPath });
+      db = createV17Db(temp.dbPath);
+      runMigrations(db, { dbPath: temp.dbPath });
       expect(columnInfo(db)).toEqual(columnInfo(fresh));
     } finally {
       closeDatabase(fresh);

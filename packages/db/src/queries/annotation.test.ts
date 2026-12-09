@@ -1,12 +1,10 @@
 // annotation_records 查询层测试（2026-12）
 // 覆盖：排序口径（open 优先 → 其余按 updated_at 降序 → 同档 id 码元序）、去重查询、
 // 状态切换（含未知值兜底）、物理删、按章批量删。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import { type Db } from "../connection.js";
+import { tempDb } from "../test-support/index.js";
 import {
   compareAnnotations,
   deleteAnnotationById,
@@ -18,8 +16,8 @@ import {
   type AnnotationRow,
 } from "./annotation.js";
 
-let dir: string;
 let db: Db;
+const temp = tempDb("ai-editor-annotation-");
 
 /** 只提供排序比较所需字段的构造器 */
 function row(partial: Partial<AnnotationRow> & Pick<AnnotationRow, "id">): AnnotationRow {
@@ -37,13 +35,7 @@ function row(partial: Partial<AnnotationRow> & Pick<AnnotationRow, "id">): Annot
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-annotation-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  if (db.open) closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  db = temp.open();
 });
 
 describe("compareAnnotations（排序单源）", () => {

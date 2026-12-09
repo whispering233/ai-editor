@@ -2,10 +2,8 @@
 // 002→003 升到 v3——002 负责换表加 event/列，003 无事件可迁，只做同款换表加 timepoint）
 // 覆盖：手工建 v1 结构库（旧 entities DDL）→ runMigrations(MIGRATIONS) →
 // 数据保留（行数/列值）、CHECK 现含 event（且含 timepoint）、sort_order 列存在且旧行为 NULL
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Db } from "../connection.js";
@@ -13,10 +11,11 @@ import { closeDatabase } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { ensureSchemaCompatible, runMigrations } from "../queries/migration.js";
 import { writeOutlineFile } from "../storage/outline.js";
+import { tempDb } from "../test-support/index.js";
 import { MIGRATIONS } from "./index.js";
 
-let dir: string;
 let db: Db;
+const temp = tempDb("ai-editor-db-m002-");
 
 /** v1 的 entities 旧 DDL（与 v0.0.4 schema.ts CREATE_TABLES_SQL 一致：无 sort_order、CHECK 4 种） */
 const ENTITIES_V1_DDL = `
@@ -45,7 +44,7 @@ CREATE TABLE relation_records (
 
 /** 手工建 v1 结构库（绕过 openDatabase 的 v2 建表），user_version = 1 */
 function createV1Db(): Db {
-  const d = new Database(join(dir, "data.db"));
+  const d = temp.track(new Database(join(temp.dir, "data.db")));
   d.exec(ENTITIES_V1_DDL);
   d.exec(
     `INSERT INTO entities (id, type, name, data, created_at, updated_at, deleted_at) VALUES
@@ -60,15 +59,6 @@ function createV1Db(): Db {
   setUserVersion(d, 1);
   return d;
 }
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-m002-"));
-});
-
-afterEach(() => {
-  if (db !== undefined && db.open) db.close();
-  rmSync(dir, { recursive: true, force: true });
-});
 
 describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () => {
   it("v1 库升级：数据保留（行数/列值）、CHECK 含 event 与 timepoint、sort_order 列存在且旧行为 NULL", () => {
@@ -124,10 +114,10 @@ describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () =>
   it("v1 库经 ensureSchemaCompatible 完整链路迁移（含 outline.json 不动）", () => {
     db = createV1Db();
     const outline = { id: "root" as const, type: "root" as const, schema_version: 1, children: [] };
-    writeOutlineFile(dir, outline);
+    writeOutlineFile(temp.dir, outline);
 
-    const { db: active, result } = ensureSchemaCompatible(db, join(dir), join(dir, "data.db"));
-    db = active; // afterEach 关闭新连接
+    const { db: active, result } = ensureSchemaCompatible(db, join(temp.dir), join(temp.dir, "data.db"));
+    db = active; // 用例结束由 test-support 关闭新连接
     expect(result.rebuilt).toBe(false);
     expect(result.migrated).toBe(true);
     expect(result.fromVersion).toBe(1);

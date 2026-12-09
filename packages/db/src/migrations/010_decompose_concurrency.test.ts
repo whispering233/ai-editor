@@ -4,15 +4,15 @@
 // 覆盖：v9 库（decompose_jobs 缺 concurrency 列）跑 010——列建出且存量行回填 1、
 // 既有批行数据完好；重复执行幂等（版本已对齐无 pending；手工回退版本重跑不撞 duplicate column）；
 // 全新空库短路（user_version=0 + 当前 DDL 空库 → 只对齐版本号，不重建、不备份、不碰 outline.json）。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
+import type { Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { ensureSchemaCompatible, runMigrations } from "../queries/migration.js";
 import { OUTLINE_FILE_NAME, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
+import { columnNames, tempDb } from "../test-support/index.js";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import migration009 from "./009_decompose.js";
 import migration010 from "./010_decompose_concurrency.js";
@@ -22,9 +22,8 @@ const DECOMPOSE_STEPS = [migration009, migration010];
 
 const T1 = "2026-09-01T10:00:00Z";
 
-let dir: string;
-let dbPath: string;
 let db: Db;
+const temp = tempDb("ai-editor-db-m010-");
 
 /** 脏大纲（短路分支「不碰 outline.json」的对照物） */
 function dirtyTree(): OutlineFileTree {
@@ -38,19 +37,13 @@ function dirtyTree(): OutlineFileTree {
   };
 }
 
-/** 表列名（PRAGMA table_info，顺序 = DDL 列序） */
-function columnNames(d: Db, table: string): string[] {
-  const rows = d.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-  return rows.map((row) => row.name);
-}
-
 /**
  * 造 v9 库：注入历史迁移 009 建出两表（当前 DDL 已不含它们，无 concurrency 列 = v9 形状）
  * + 补一行 job 与一行批（存量行 = 回填对象）+ user_version=9。
  */
 function createV9Db(): Db {
-  const d = openDatabase(dbPath);
-  migration009.up(d, { projectRoot: dir });
+  const d = temp.open();
+  migration009.up(d, { projectRoot: temp.dir });
   d.prepare(
     `INSERT INTO decompose_jobs (id, status, scope_start, scope_end, batch_target_chars, model, merge_written, error, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -62,22 +55,12 @@ function createV9Db(): Db {
   return d;
 }
 
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-m010-"));
-  dbPath = join(dir, "data.db");
-});
-
-afterEach(() => {
-  if (db !== undefined && db.open) closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
-
 describe("010_decompose_concurrency 迁移（v9 → v10，decompose_jobs.concurrency）", () => {
   it("v9 库升级：列建出（列序与声明一致）且存量行回填 1、既有批行数据完好、版本推进到 v10", () => {
     db = createV9Db();
     expect(columnNames(db, "decompose_jobs")).not.toContain("concurrency"); // 前置：v9 结构确实缺列
 
-    const { applied } = runMigrations(db, { migrations: DECOMPOSE_STEPS, dbPath });
+    const { applied } = runMigrations(db, { migrations: DECOMPOSE_STEPS, dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([10]); // 009 已由 createV9Db 跑过，010 在此推进
     expect(getUserVersion(db)).toBe(10);
     expect(SCHEMA_VERSION).toBe(18); // 当前版本号已越过三步（完整链终点 = 018 批注类型列）
@@ -114,35 +97,35 @@ describe("010_decompose_concurrency 迁移（v9 → v10，decompose_jobs.concurr
 
   it("迁移幂等：版本已对齐 → 无 pending；手工回退版本重跑 → 不撞 duplicate column、旧行不丢", () => {
     db = createV9Db();
-    runMigrations(db, { migrations: DECOMPOSE_STEPS, dbPath });
+    runMigrations(db, { migrations: DECOMPOSE_STEPS, dbPath: temp.dbPath });
 
     // 版本已对齐：无 pending、不再执行
-    const again = runMigrations(db, { migrations: DECOMPOSE_STEPS, dbPath });
+    const again = runMigrations(db, { migrations: DECOMPOSE_STEPS, dbPath: temp.dbPath });
     expect(again.applied).toEqual([]);
     expect(again.snapshot).toBeNull();
 
     // 手工回退版本号后重跑（异常重试路径）：列已在 ⇒ 跳过 ALTER（ALTER TABLE ADD COLUMN 无 IF NOT EXISTS）
     setUserVersion(db, 9);
-    expect(() => runMigrations(db, { migrations: DECOMPOSE_STEPS, dbPath })).not.toThrow();
+    expect(() => runMigrations(db, { migrations: DECOMPOSE_STEPS, dbPath: temp.dbPath })).not.toThrow();
     expect(getUserVersion(db)).toBe(10);
     expect(columnNames(db, "decompose_jobs").filter((name) => name === "concurrency")).toHaveLength(1);
     expect(db.prepare("SELECT concurrency FROM decompose_jobs WHERE id = ?").get("job-legacy")).toEqual({ concurrency: 1 });
   });
 
   it("全新空库短路：v0 + 当前 DDL（已无两表）→ 只对齐版本号，不重建、不备份、不碰 outline.json", () => {
-    db = openDatabase(dbPath); // 缺 data.db 的书：就地建出当前 DDL 空库，user_version=0
-    writeOutlineFile(dir, dirtyTree());
-    const outlineRawBefore = readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8");
+    db = temp.open(); // 缺 data.db 的书：就地建出当前 DDL 空库，user_version=0
+    writeOutlineFile(temp.dir, dirtyTree());
+    const outlineRawBefore = readFileSync(join(temp.dir, OUTLINE_FILE_NAME), "utf8");
 
-    const { db: active, result } = ensureSchemaCompatible(db, dir, dbPath);
+    const { db: active, result } = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
 
     expect(result.rebuilt).toBe(false);
     expect(result.migrated).toBeUndefined();
     expect(result.backups).toEqual([]);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
-    expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineRawBefore);
-    expect(readOutlineFile(dir)).toEqual(dirtyTree());
-    expect(readdirSync(dir).filter((f) => f.endsWith(".bak"))).toEqual([]); // 无任何备份产物
+    expect(readFileSync(join(temp.dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineRawBefore);
+    expect(readOutlineFile(temp.dir)).toEqual(dirtyTree());
+    expect(readdirSync(temp.dir).filter((f) => f.endsWith(".bak"))).toEqual([]); // 无任何备份产物
     const legacy = active
       .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('decompose_jobs', 'decompose_batches')")
       .all() as Array<{ name: string }>;

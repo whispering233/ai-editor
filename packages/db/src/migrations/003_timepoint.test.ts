@@ -2,19 +2,18 @@
 // 覆盖：手工建 v2 结构库（CHECK 5 种 + sort_order）→ runMigrations(MIGRATIONS) →
 // 同名合并 / 无标签不建关系 / 软删跳过 / data 移除 time_label + updated_at 刷新 /
 // sort_order 按出现序 / 幂等（user_version = 3）
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
+import { tempDb } from "../test-support/index.js";
 import { MIGRATIONS } from "./index.js";
 
-let dir: string;
 let db: Db;
+const temp = tempDb("ai-editor-db-m003-");
 
 /** v2 的 entities DDL（与 002 迁移后结构一致：CHECK 5 种 + sort_order 列） */
 const ENTITIES_V2_DDL = `
@@ -56,7 +55,7 @@ interface EventSeed {
 
 /** 手工建 v2 结构库（绕过 openDatabase 的 v3 建表），user_version = 2 */
 function createV2Db(events: EventSeed[]): Db {
-  const d = new Database(join(dir, "data.db"));
+  const d = temp.track(new Database(join(temp.dir, "data.db")));
   d.exec(ENTITIES_V2_DDL);
   for (const e of events) {
     const data = e.extraData ?? (e.label === null ? "{}" : JSON.stringify({ time_label: e.label }));
@@ -93,15 +92,6 @@ function timepointRows(d: Db): Array<Record<string, unknown>> {
     .prepare(`SELECT * FROM entities WHERE type = 'timepoint' ORDER BY sort_order`)
     .all() as Array<Record<string, unknown>>;
 }
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-m003-"));
-});
-
-afterEach(() => {
-  if (db !== undefined && db.open) db.close();
-  rmSync(dir, { recursive: true, force: true });
-});
 
 describe("003_timepoint 迁移（v2 → v3，G2 时间标签点实体化）", () => {
   it("同名合并 + 无标签不建关系 + 软删跳过 + data 移除 time_label + sort_order 按出现序", () => {

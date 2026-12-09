@@ -1,16 +1,14 @@
 // 增量迁移机制测试：runMigrations（顺序执行/失败回滚/快照）+ hasMigrationPath + snapshotDbFile
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { existsSync, readdirSync } from "node:fs";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { hasMigrationPath, runMigrations, snapshotDbFile } from "../queries/migration.js";
+import { tempDb } from "../test-support/index.js";
 import type { Migration } from "./index.js";
 
-let dir: string;
-let dbPath: string;
 let db: Db;
+const temp = tempDb("ai-editor-db-migrate-");
 
 /** 注入用假迁移链：v1 加列 → v2 填值 → v3 插行（连续链 0→1→2→3） */
 const fakeMigrations: Migration[] = [
@@ -40,14 +38,7 @@ function countEntities(d: Db): number {
 }
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-db-migrate-"));
-  dbPath = join(dir, "data.db");
-  db = openDatabase(dbPath); // 新库 user_version = 0（旧版本，模拟待迁移库）
-});
-
-afterEach(() => {
-  if (db.open) closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  db = temp.open(); // 新库 user_version = 0（旧版本，模拟待迁移库）
 });
 
 describe("runMigrations（前向迁移）", () => {
@@ -58,7 +49,7 @@ describe("runMigrations（前向迁移）", () => {
     const { applied, snapshot } = runMigrations(db, {
       migrations: fakeMigrations,
       targetVersion: 3,
-      dbPath,
+      dbPath: temp.dbPath,
     });
 
  // 执行顺序 = version 升序（v1 → v2 → v3）
@@ -85,7 +76,7 @@ describe("runMigrations（前向迁移）", () => {
 
   it("版本已对齐时无 pending → 不执行不快照（幂等）", () => {
     setUserVersion(db, SCHEMA_VERSION);
-    const { applied, snapshot } = runMigrations(db, { migrations: fakeMigrations, dbPath });
+    const { applied, snapshot } = runMigrations(db, { migrations: fakeMigrations, dbPath: temp.dbPath });
     expect(applied).toEqual([]);
     expect(snapshot).toBeNull();
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
@@ -93,7 +84,7 @@ describe("runMigrations（前向迁移）", () => {
 
   it("targetVersion 以下的条目不执行（只迁移到目标版本）", () => {
     seedEntity(db);
-    const { applied } = runMigrations(db, { migrations: fakeMigrations, targetVersion: 2, dbPath });
+    const { applied } = runMigrations(db, { migrations: fakeMigrations, targetVersion: 2, dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([1, 2]);
     expect(getUserVersion(db)).toBe(2);
     expect(countEntities(db)).toBe(1); // v3 未执行
@@ -115,7 +106,7 @@ describe("runMigrations 失败回滚（原子性）", () => {
       { version: 3, up: (d) => seedEntity(d, "char-m3") },
     ];
 
-    expect(() => runMigrations(db, { migrations: failing, targetVersion: 3, dbPath })).toThrow("migration boom");
+    expect(() => runMigrations(db, { migrations: failing, targetVersion: 3, dbPath: temp.dbPath })).toThrow("migration boom");
  // 版本停在前一迁移后（v1 已提交，v2 未生效）
     expect(getUserVersion(db)).toBe(1);
  // v2 副作用回滚：note 列存在（v1 提交）但值未写（v2 UPDATE 回滚）
@@ -124,7 +115,7 @@ describe("runMigrations 失败回滚（原子性）", () => {
  // v3 未执行
     expect(countEntities(db)).toBe(1);
  // 迁移前快照保留（重试现场）：data.db.v0.{时间戳}.bak 存在（函数抛错返回值拿不到，扫目录确认）
-    const snapFiles = readdirSync(dir).filter((f) => /^data\.db\.v0\.\d{8}T\d{6}\.\d{3}Z\.bak$/.test(f));
+    const snapFiles = readdirSync(temp.dir).filter((f) => /^data\.db\.v0\.\d{8}T\d{6}\.\d{3}Z\.bak$/.test(f));
     expect(snapFiles.length).toBeGreaterThan(0);
   });
 
@@ -150,10 +141,10 @@ describe("runMigrations 失败回滚（原子性）", () => {
         },
       },
     ];
-    expect(() => runMigrations(db, { migrations: boom, targetVersion: 2, dbPath })).toThrow("boom");
+    expect(() => runMigrations(db, { migrations: boom, targetVersion: 2, dbPath: temp.dbPath })).toThrow("boom");
     expect(getUserVersion(db)).toBe(1);
  // 第二次：正常迁移链 → 从 v2 续跑
-    const { applied } = runMigrations(db, { migrations: flaky, targetVersion: 2, dbPath });
+    const { applied } = runMigrations(db, { migrations: flaky, targetVersion: 2, dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([2]);
     expect(getUserVersion(db)).toBe(2);
     const row = db.prepare("SELECT note FROM entities WHERE id = ?").get("char-1") as { note: string };
@@ -180,7 +171,7 @@ describe("hasMigrationPath（纯函数）", () => {
 describe("snapshotDbFile（时间戳快照）", () => {
   it("命名含版本号与毫秒时间戳；快照文件保留", () => {
     seedEntity(db);
-    const snap1 = snapshotDbFile(dbPath, 0);
+    const snap1 = snapshotDbFile(temp.dbPath, 0);
     expect(snap1).toMatch(/data\.db\.v0\.\d{8}T\d{6}\.\d{3}Z\.bak$/);
     expect(existsSync(snap1)).toBe(true);
  // 毫秒时间戳区分重试快照（同毫秒内两次调用可能同名——内容相同，覆盖无害；
