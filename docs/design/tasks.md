@@ -57,13 +57,13 @@
 - **参考**：`docs/design/build.md#测试装配test-support`
 
 ### T07 client `renderSsr` / `stubGlobals` 与迁移
-- **目标**：SSR 渲染用例与 `vi.stubGlobal` 用例改走 harness，净减 ≥900 行
-- **改动范围**：`packages/client/src/test-support/**`、`packages/client/tsconfig.json`、`packages/client/src/**/*.test.tsx`
+- **目标**：SSR 渲染用例与 `vi.stubGlobal` 用例改走 harness（只迁移真能省行的文件），净减 ≥120 行
+- **改动范围**：`packages/client/src/test-support/**`、`packages/client/tsconfig.json`、`packages/client/src/**/*.test.tsx`（只改同时具备 `.replace(/<!--…-->/g,"")` 或 `vi.stubGlobal` 的文件；纯 `import { renderToString }` 无 strip/stub 的不动）
 - **依赖**：无
 - **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿
-  2. 本卡文件清单净减 ≥900
-  3. `vi.mock` 仍留在用例文件内（hoisted 约束），harness 只承载 `renderToString` 与 globals 的 stub/unstub
+  1. `pnpm --filter @whispering233/ai-editor-client test` 全绿，用例总数不减
+  2. 本卡文件清单净减 ≥120（**原定 ≥900 已作废**：那个数字来自「client 装配段结构重复 1,660 行」，其中大头是 fixture 常量与 `vi.mock`，属 DAMP 必须留在用例里的场景数据；按 strip/stub 自下而上实测上限 ≈140）
+  3. `vi.mock` 仍留在用例文件内（hoisted 约束），harness 只承载 `renderToString` 与 globals 的 stub/unstub；**不内联纯转发 `render*` 包装**
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/build.md#测试装配test-support`
 
