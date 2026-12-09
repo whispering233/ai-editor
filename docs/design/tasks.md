@@ -14,13 +14,13 @@
 - 子代理在临时 worktree 执行时开局必做：`node_modules` 若是符号链接先删（Windows junction 用 `cmd //c rmdir`）→ `pnpm install --offline --frozen-lockfile` → `pnpm -r build` → 基线测试绿后再动手（见 `backlog.md`「开发环境」）。
 
 ### T03 server cloud / backup / index 迁移
-- **目标**：`packages/server/src/{cloud/**,backup.test.ts,index.test.ts}` 改走 harness，净减 ≥350 行
-- **改动范围**：上述文件 + 复用已落地的 harness
+- **目标**：`packages/server/src/{cloud/**,backup.test.ts,index.test.ts}` 改走 harness，并把假 WebDAV 替身与「裸 ProjectContext + 三文件」夹具收进 `test-support`，净减 ≥150 行
+- **改动范围**：上述测试文件 + `packages/server/src/test-support/**`（新增 cloud 夹具模块）；不碰生产代码
 - **依赖**：无（harness 基座已落地）
 - **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-server test` 全绿
-  2. 本卡文件清单净减 ≥350
-  3. `webdav.integration` 的平台跳过口径不变（不做「本机红转绿」的顺手改）
+  1. `pnpm --filter @whispering233/ai-editor-server test` 全绿（除 `webdav.integration` 的既有 12 条）
+  2. 本卡文件清单净减 ≥150（**原定 ≥350 已作废**：harness 入口打不到这批文件的装配面——它们不用 HOME 沙箱 / HTTP app / `bootTestServer`；剩下的「重复」是用例级夹具数据，属 DAMP 保留）
+  3. 假 WebDAV 替身抽取后行为逐字一致（同样的 handler 与失败路径），且无 `{mode, failAt}` 类开关参数；`webdav.integration` 的平台跳过口径不变
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/build.md#测试装配test-support`
 
