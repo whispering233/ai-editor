@@ -47,12 +47,12 @@
 - **参考**：`docs/design/build.md#测试装配test-support`
 
 ### T06 agent + shared `test-support` 与迁移
-- **目标**：两包 harness + 测试迁移，合计净减 ≥400 行
+- **目标**：两包 harness + 测试迁移，合计净减 ≥300 行
 - **改动范围**：`packages/agent/src/test-support/**`、`packages/shared/src/test-support/**`、两包 `tsconfig.json`、两包 `src/**/*.test.ts`
 - **依赖**：无
 - **验收**：
   1. `pnpm -r build && pnpm --filter @whispering233/ai-editor-agent test && pnpm --filter @whispering233/ai-editor-shared test` 全绿
-  2. 两卡文件清单合计净减 ≥400
+  2. 两包本卡文件合计净减 ≥300（**原定 ≥400 已作废**：两包机械去重实测只有 72 行、跨文件克隆仅 1 对；400 需把 176 处 `expect(...safeParse(...).success...)` 改写，超出口径）
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/build.md#测试装配test-support`
 

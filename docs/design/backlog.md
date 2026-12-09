@@ -807,6 +807,7 @@
 - **候选：vitest `globals` 去掉逐文件 import** — 价值：425 个文件约 500–800 行；代价：显式 import 的类型保障与「不引暴力全局」的既成风格。触发条件：测试装配迁移 + src 收编两批做完、实测净减仍不足 5% 目标（9,706 行）时。
 - **候选：测试体内助手第二批（信封断言 / CRUD 往返）** — 价值：1,000–2,000 行；边界同 `build.md`「测试装配（test-support）」的 DAMP 口径：只搬与所测行为无关的步骤，不搬场景。触发条件同上。
 - **否决：用 antd `Tree` 替换 `setting-rail` / `panel-tree`** — 已有结论见本文件「有意保留」小节的 2026-09 考察（拖拽三态语义对不上、`dropIndicatorRender` 写在 props 展开之后不可注入），调研中再次被提为「单点收益 >300 行」，**不要据此重开**。
+- **已测量、暂不做：`expectRejected` / `expectAccepted` 谓词化（2026-12）** — 实测：`shared/src/types/api.test.ts` 有 176 处 `expect(x.safeParse(y).success).toBe(true|false)`，其中约 300 行落在多行 expect 里；收成 harness 谓词预计两包再净减 **600+**。**暂不做的理由**：本轮口径是「断言一字不改」（防收编时把断言写弱），谓词化要逐条人工比对 176 处，风险与收益不匹配。**触发条件**：做「测试风格统一」轮且有人逐条复核时。
 - **度量工具**：`jscpd`（`--min-tokens 70 --min-lines 10`）与 `knip` 都按需跑、不进 CI（同 `knip.jsonc` 策略）；两者口径不同（行级 vs token 级），**分别记录，不合成单一百分比**。
 - **已测量、暂不做：client 测试的 `renderSsr` / `stubGlobals` harness（2026-12）** — 实测：`renderToString(...).replace(/<!--…-->/g, "")` 换成 `renderSsr(...)` 是「两行换两行」，45 个 strip 文件净减 ≈ 0（短 JSX 才 −1）；16 个 `vi.stubGlobal` 文件各 −2~−3（去掉 `afterEach(unstubAllGlobals)`、+1 import）；harness 自身 +48 行 ⇒ 全量净减 **−20~−50**，最好情况仍为负。**触发条件**：做「客户端测试风格统一」时（不是为减行数），价值 = `<!-- -->` 正则从两种写法（`.*?` / `[^>]*`）收成一处、unstub 从 16 处收成 1 处；**边界**：`vi.mock` / `vi.hoisted` 必须留在用例内（hoisted 约束）。
 - **校准（2026-12，两次实测）**：本仓的「结构重复行数」**不能当可搬量的上限**——它把 fixture 常量、`vi.mock`、`it` 体内的场景数据一并算进去了，而 DAMP 口径要求这些留在用例里。两卡自下而上实测：client 装配段结构重复 1,660 行 → 可搬 ≈140；db 1,177 行 → 可搬 ≈390（比例 ≈ 1/3）。**下次定「减 N%」目标时，先用「机制可搬 / 期望值不可搬」逐文件清点，再承诺数字**。
