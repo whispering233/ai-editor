@@ -18,6 +18,7 @@ import { ChapterRail } from "../components/writing/chapter-rail";
 import { EmptyState } from "../components/ui/empty-state";
 import { PanelHeader } from "../components/ui/panel-header";
 import { ResizeHandle } from "../components/ui/resize-handle";
+import { useElementWidth } from "../hooks/use-element-width";
 import { useMediaQuery } from "../hooks/use-media-query";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useOutlineLoader } from "../hooks/use-outline-loader";
@@ -60,15 +61,18 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const focusMode = useUiStore((s) => s.focusMode);
   // 卷章导航栏宽度 / 收起态（全局一份，localStorage；拖动只改内存，pointerup 一次写）
+  // 中栏宽（页面根 section 抵消内容区 p-6 后 = 中栏宽）：页头折叠与 rail 让位共用这一把尺子
+  const [pageRef, middleWidth] = useElementWidth<HTMLElement>();
   const {
     layout: railLayout,
+    width: railWidth,
     resizing,
     startResize,
     moveResize,
     endResize,
     toggleCollapse: toggleRailCollapse,
     toggleDetail: toggleRailDetail,
-  } = useWritingRail(isDesktop);
+  } = useWritingRail(isDesktop, middleWidth);
 
   // 实体高亮（96）：名录挂页面层（切章只重挂编辑器子树，不重拉名录）；开关关闭 = 不拉、不画
   const { prefs: entityHighlightPrefs } = useEntityHighlightPrefs();
@@ -240,7 +244,7 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
           )
         }
         // 右侧详情收起 = rail 吸收全宽（不写 layout.width）；窄屏全宽同此口径
-        width={isDesktop && !detailHidden ? railLayout.width : undefined}
+        width={isDesktop && !detailHidden ? railWidth : undefined}
         // 无邻栏时抹掉 rail 自带的右边线（DESIGN.md §Layout「分栏边线单所有权」）；
         // 右侧详情收起时邻栏不在，同窄屏
         className={isDesktop && !detailHidden ? undefined : "w-full border-r-0"}
@@ -379,6 +383,7 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
     // DESIGN.md §Layout「写作页的中栏内分栏」）。正文列内补回同一内边距。
     // 拖拽期间根容器禁文本选中（指针已 capture 在手柄上，兜底防边缘选中）。
     <section
+      ref={pageRef}
       className={cn(
         "-m-6 flex h-[calc(100%+3rem)] min-h-0 overflow-hidden",
         resizing && "select-none",
