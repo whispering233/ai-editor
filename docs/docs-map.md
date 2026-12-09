@@ -80,7 +80,7 @@
 | `12-writing-companion.md` | 写作陪伴与诊断的竞品调研：Story Bible / Review / 可见性 / 中文校对，候选清单与不采纳理由 |
 | `13-overview-page.md` | 项目概览页竞品参考与书级故事字段（premise / logline / concept）的语义层级与采纳理由 |
 | `20-ui-scale.md` | UI 规模与包体积：测量口径（主线程任务时长 / 最长单次长任务）、千章书基线、虚拟滚动的依赖结论 |
-| `21-code-metrics.md` | 代码度量：`jscpd` / `knip` 两把尺子、结构重复 ≠ 可搬量、抽象自身成本、已测量的否决候选 |
+| `21-code-metrics.md` | 代码度量：`jscpd` / `knip` 两把尺子、净可删量口径与天花板、结构重复 ≠ 可搬量、抽象自身成本、已测量的否决候选、注释压缩政策 |
 
 ## 状态与演进
 
