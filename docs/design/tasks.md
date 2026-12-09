@@ -9,8 +9,8 @@
 - 装配约定与边界见 `docs/design/build.md`「测试装配（test-support）」；延后手段与已否决项见 `docs/design/backlog.md`「减代码治理」。
 - 度量：每卡以 `git diff --numstat` 按本卡文件清单汇总（净减 = 删 − 增），并核对「同一 `it` 的 `expect` 序列不变」。
 - 统一验收命令：`pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（包名逐字：`@whispering233/ai-editor-{server,db,tools,client,agent,shared}`）。
-- 串行链：`T03 → T11`、`T04 → T05`、`T08 → T09`；`T12` 恒末位。
-- 可并行组（改动范围无交集）：`{T03, T04, T06, T08}`；`T10` 改生产代码，单独一轮带审阅。
+- 串行链：`T03 → T11`、`T08 → T09`；`T12` 恒末位。
+- 可并行组（改动范围无交集）：`{T05, T08}`；`T10` 改生产代码，单独一轮带审阅。
 - 子代理在临时 worktree 执行时开局必做：`node_modules` 若是符号链接先删（Windows junction 用 `cmd //c rmdir`）→ `pnpm install --offline --frozen-lockfile` → `pnpm -r build` → 基线测试绿后再动手（见 `backlog.md`「开发环境」）。
 
 ### T03 server cloud / backup / index 迁移
@@ -24,21 +24,10 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/build.md#测试装配test-support`
 
-### T04 db `test-support` 与迁移
-- **目标**：`packages/db/src/test-support/` 提供 `useTempDb()`（`openDatabase` + `afterEach` 关闭与清理）+ 可收编的**机制**助手（读结构的 `tableStructure` / `columnNames` / `entityCount`），迁移/查询测试改用它，净减 ≥350 行
-- **改动范围**：`packages/db/src/test-support/**`、`packages/db/tsconfig.json`、`packages/db/src/**/*.test.ts`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm --filter @whispering233/ai-editor-db test` 全绿
-  2. 本卡文件清单净减 ≥350（**原定 ≥900 已作废**：db 测试 9,817 行里装配样板只有 444 行，差口全在 `it` 体内的场景/断言；按「机制可搬、期望值不可搬」实测上限 ≈390）
-  3. 迁移用例仍直用 `openDatabase` + `setUserVersion`（`openProjectDatabase` 是 server 的打开管道，db 包不得依赖它）；**直接进 `expect(...)` 的期望值常量不得搬进 harness**（否则改表结构变成改常量后全绿）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/build.md#测试装配test-support`
-
 ### T05 tools `test-support` 与迁移
 - **目标**：`packages/tools/src/test-support/` + executor/proposal/query/analysis 测试迁移，净减 ≥1,200 行
 - **改动范围**：`packages/tools/src/test-support/**`、`packages/tools/tsconfig.json`、`packages/tools/src/**/*.test.ts`
-- **依赖**：T04
+- **依赖**：无（db 包的 `tempDb()` 已落地）
 - **验收**：
   1. `pnpm -r build && pnpm --filter @whispering233/ai-editor-tools test` 全绿
   2. 本卡文件清单净减 ≥1,200
