@@ -5,6 +5,7 @@
 // §`GET /api/v1/project/export-novel-txt`；编号来源 = `numberVisibleOutline`。
 import { describe, expect, it } from "vitest";
 import type { OutlineTree } from "../types/outline.js";
+import { outlineNodes } from "../test-support/index.js";
 import { numberVisibleOutline } from "./outline-numbering.js";
 import {
   buildNovelChapterMarkdown,
@@ -23,50 +24,39 @@ const T = "2026-09-01T10:00:00Z";
  * vol-empty（**空卷名**、无章）；vol-soft（软删整卷，含 ch-s1）；vol-2「第二卷」→ ch-3 / ch-d1（软删章）；
  * ch-9（存量直挂 root）。
  */
+const { tree: outlineTree, node } = outlineNodes(T);
+
 function tree(): OutlineTree {
-  return {
-    id: "root",
-    type: "root",
-    schemaVersion: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updatedAt: T,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "起点",
-            updatedAt: T,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updatedAt: T }],
-          },
-          { id: "ch-2", type: "chapter", title: "  ", updatedAt: T },
-        ],
-      },
-      { id: "vol-empty", type: "volume", title: "  ", updatedAt: T },
-      {
-        id: "vol-soft",
-        type: "volume",
-        title: "软删卷",
-        updatedAt: T,
-        deleted: true,
-        children: [{ id: "ch-s1", type: "chapter", title: "软删卷内章", updatedAt: T }],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "第二卷",
-        updatedAt: T,
-        children: [
-          { id: "ch-3", type: "chapter", title: "第三章", updatedAt: T },
-          { id: "ch-d1", type: "chapter", title: "软删章", updatedAt: T, deleted: true },
-        ],
-      },
-      { id: "ch-9", type: "chapter", title: "直挂章", updatedAt: T },
-    ],
-  };
+  return outlineTree([
+    node("volume", {
+      id: "vol-1",
+      title: "第一卷",
+      children: [
+        node("chapter", {
+          id: "ch-1",
+          title: "起点",
+          children: [node("scene", { id: "sc-1", title: "场景一" })],
+        }),
+        node("chapter", { id: "ch-2", title: "  " }),
+      ],
+    }),
+    node("volume", { id: "vol-empty", title: "  " }),
+    node("volume", {
+      id: "vol-soft",
+      title: "软删卷",
+      deleted: true,
+      children: [node("chapter", { id: "ch-s1", title: "软删卷内章" })],
+    }),
+    node("volume", {
+      id: "vol-2",
+      title: "第二卷",
+      children: [
+        node("chapter", { id: "ch-3", title: "第三章" }),
+        node("chapter", { id: "ch-d1", title: "软删章", deleted: true }),
+      ],
+    }),
+    node("chapter", { id: "ch-9", title: "直挂章" }),
+  ]);
 }
 
 const entries = () => {

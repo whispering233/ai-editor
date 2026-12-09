@@ -3,6 +3,7 @@
 // 失效 id 过滤（不存在 / 软删 / 非章）、重复 id 去重、空数组。
 import { describe, expect, it } from "vitest";
 import type { OutlineTree } from "../types/outline.js";
+import { outlineNodes } from "../test-support/index.js";
 import {
   buildDeductionMarks,
   deductionPremiseApplies,
@@ -16,47 +17,32 @@ const T = "2026-08-01T10:00:00Z";
  * 用例树：vol-1 → ch-1（可见章 1）/ ch-2（可见章 2）；vol-2 → ch-3（可见章 3）；
  * 软删卷 vol-soft（含 ch-s1）/ 软删章 ch-d1（直挂 root）——整棵软删子树与软删章都不计。
  */
+const { tree: outlineTree, node } = outlineNodes(T);
+
 function tree(): OutlineTree {
-  return {
-    id: "root",
-    type: "root",
-    schemaVersion: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updatedAt: T,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updatedAt: T,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updatedAt: T }],
-          },
-          { id: "ch-2", type: "chapter", title: "第二章", updatedAt: T },
-        ],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "第二卷",
-        updatedAt: T,
-        children: [{ id: "ch-3", type: "chapter", title: "第三章", updatedAt: T }],
-      },
-      { id: "ch-d1", type: "chapter", title: "已删章", updatedAt: T, deleted: true, deletedAt: T },
-      {
-        id: "vol-soft",
-        type: "volume",
-        title: "软删卷",
-        updatedAt: T,
-        deleted: true,
-        deletedAt: T,
-        children: [{ id: "ch-s1", type: "chapter", title: "软删卷内章", updatedAt: T }],
-      },
-    ],
-  };
+  return outlineTree([
+    node("volume", {
+      id: "vol-1",
+      title: "第一卷",
+      children: [
+        node("chapter", {
+          id: "ch-1",
+          title: "第一章",
+          children: [node("scene", { id: "sc-1", title: "场景一" })],
+        }),
+        node("chapter", { id: "ch-2", title: "第二章" }),
+      ],
+    }),
+    node("volume", { id: "vol-2", title: "第二卷", children: [node("chapter", { id: "ch-3", title: "第三章" })] }),
+    node("chapter", { id: "ch-d1", title: "已删章", deleted: true, deletedAt: T }),
+    node("volume", {
+      id: "vol-soft",
+      title: "软删卷",
+      deleted: true,
+      deletedAt: T,
+      children: [node("chapter", { id: "ch-s1", title: "软删卷内章" })],
+    }),
+  ]);
 }
 
 describe("orderVisibleChapters（唯一编号口径：可见章先序）", () => {
@@ -143,24 +129,17 @@ describe("buildDeductionMarks（标记集合 → 有序派生标记）", () => {
   });
 
   it("软删后编号重排：软删 ch-1 后 ch-2 变章 1，且只剩两标记时文案回到起点/终点", () => {
-    const withDeletedFirst: OutlineTree = {
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [
-        {
-          id: "vol-1",
-          type: "volume",
-          title: "第一卷",
-          updatedAt: T,
-          children: [
-            { id: "ch-1", type: "chapter", title: "第一章", updatedAt: T, deleted: true, deletedAt: T },
-            { id: "ch-2", type: "chapter", title: "第二章", updatedAt: T },
-            { id: "ch-3", type: "chapter", title: "第三章", updatedAt: T },
-          ],
-        },
-      ],
-    };
+    const withDeletedFirst: OutlineTree = outlineTree([
+      node("volume", {
+        id: "vol-1",
+        title: "第一卷",
+        children: [
+          node("chapter", { id: "ch-1", title: "第一章", deleted: true, deletedAt: T }),
+          node("chapter", { id: "ch-2", title: "第二章" }),
+          node("chapter", { id: "ch-3", title: "第三章" }),
+        ],
+      }),
+    ]);
     const marks = buildDeductionMarks(withDeletedFirst, ["ch-1", "ch-2", "ch-3"]);
     expect(marks.map((m) => [m.nodeId, m.label, m.chapterNumber])).toEqual([
       ["ch-2", "边界起点", 1], // 软删 ch-1 被过滤，ch-2 重排为第 1 章并升为起点
@@ -209,20 +188,13 @@ describe("deductionPremiseApplies（唯一判据：根轮 + 卷锚点 + 该卷�
     expect(volumeHasVisibleChapter(withEmpty(), "vol-1")).toBe(true);
     expect(volumeHasVisibleChapter(withEmpty(), "vol-empty")).toBe(false);
     expect(volumeHasVisibleChapter(withEmpty(), "vol-soft")).toBe(false);
-    const onlyDeleted: OutlineTree = {
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [
-        {
-          id: "vol-1",
-          type: "volume",
-          title: "第一卷",
-          updatedAt: T,
-          children: [{ id: "ch-1", type: "chapter", title: "软删章", updatedAt: T, deleted: true, deletedAt: T }],
-        },
-      ],
-    };
+    const onlyDeleted: OutlineTree = outlineTree([
+      node("volume", {
+        id: "vol-1",
+        title: "第一卷",
+        children: [node("chapter", { id: "ch-1", title: "软删章", deleted: true, deletedAt: T })],
+      }),
+    ]);
     expect(volumeHasVisibleChapter(onlyDeleted, "vol-1")).toBe(false);
     expect(volumeHasVisibleChapter(null, "vol-1")).toBe(false);
   });

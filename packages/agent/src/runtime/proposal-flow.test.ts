@@ -3,33 +3,17 @@
 // 这是「sink 真的接上了」的证明：不 mock 工具与运行时，只把模型换成 faux provider，
 // 断言三处同一 id（tool content / SSE details / 提案仓 key）。
 
-import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fauxAssistantMessage, fauxProvider, fauxToolCall, InMemoryCredentialStore } from "@earendil-works/pi-ai";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { ToolContext } from "@whispering233/ai-editor-tools";
+import { fauxModelEnv, tempDir } from "../test-support/index.js";
 import { toSseFrame, type SseFrame } from "./events.js";
 import { createProjectRuntime, type ProjectRuntime } from "./project-runtime.js";
 import { createProposalStore } from "./proposals.js";
 
 const PROJECT_ID = "proj-k3-flow";
-const tempDirs: string[] = [];
-
-function mkTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
 /** 合法大纲 fixture（提案 build 层会读大纲校验层级） */
 function writeOutline(projectRoot: string): void {
   writeFileSync(
@@ -40,17 +24,9 @@ function writeOutline(projectRoot: string): void {
 
 describe("提案链路（模型工具调用 → 仓 + SSE）", () => {
   it("propose_outline_node：提案入仓，SSE frame 的 details 携带载荷，三处同一 proposal_id", async () => {
-    const faux = fauxProvider({ models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }] });
-    const credentials = new InMemoryCredentialStore();
-    await credentials.modify(faux.provider.id, async () => ({ type: "api_key", key: "faux-key" }));
-    const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, refreshOnCreate: false });
-    modelRuntime.registerNativeProvider(faux.provider);
-    await modelRuntime.refresh({ allowNetwork: false });
-    const model = modelRuntime.getModel(faux.provider.id, "faux-1");
-    if (model === undefined) throw new Error("faux 模型未注册");
-
-    const projectRoot = mkTempDir("ai-editor-k3-flow-");
-    const agentDir = mkTempDir("ai-editor-k3-agentdir-");
+    const env = await fauxModelEnv();
+    const projectRoot = tempDir("ai-editor-k3-flow-");
+    const agentDir = tempDir("ai-editor-k3-agentdir-");
     writeOutline(projectRoot);
 
     const store = createProposalStore();
@@ -64,13 +40,13 @@ describe("提案链路（模型工具调用 → 仓 + SSE）", () => {
       kind: "novel",
       agentDir,
       toolContext,
-      modelRuntime,
-      model,
+      modelRuntime: env.modelRuntime,
+      model: env.model,
       proposalStore: store,
     });
 
     try {
-      faux.setResponses([
+      env.faux.setResponses([
         fauxAssistantMessage([fauxToolCall("propose_outline_node", { type: "volume", title: "第一卷" })]),
         fauxAssistantMessage("提案已发出，等你确认。"),
       ]);

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { DeltaRow, EntityRow, RelationRow } from "../types/entity.js";
 import type { OutlineFileTree } from "../types/outline.js";
 import type { ProjectFileConfig } from "../types/project.js";
+import { outlineFileNodes } from "../test-support/index.js";
 import {
   camelToSnakeKey,
   mapConfigToProjectFile,
@@ -106,38 +107,24 @@ describe("关系 / Delta 映射", () => {
   });
 });
 
+const { tree: outlineFileTree, node: outlineFileNode } = outlineFileNodes("2026-08-01T10:00:00Z");
+
 describe("大纲映射（递归 children + 软删字段）", () => {
-  const fileTree: OutlineFileTree = {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: "2026-08-01T10:00:00Z",
-            children: [
-              {
-                id: "sc-1",
-                type: "scene",
-                title: "灵根测试",
-                updated_at: "2026-08-01T10:00:00Z",
-                deleted: true,
-                deleted_at: "2026-08-02T00:00:00Z",
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
+  const fileTree: OutlineFileTree = outlineFileTree([
+    outlineFileNode("volume", {
+      id: "vol-1",
+      title: "第一卷",
+      children: [
+        outlineFileNode("chapter", {
+          id: "ch-1",
+          title: "第一章",
+          children: [
+            outlineFileNode("scene", { id: "sc-1", title: "灵根测试", deleted: true, deleted_at: "2026-08-02T00:00:00Z" }),
+          ],
+        }),
+      ],
+    }),
+  ]);
 
   it("mapOutlineFileToTree：递归映射 + 软删字段 deleted_at ↔ deletedAt", () => {
     const tree = mapOutlineFileToTree(fileTree);
@@ -156,21 +143,14 @@ describe("大纲映射（递归 children + 软删字段）", () => {
   });
 
   it("直挂 root 的 chapter 映射正确（**存量数据**读容忍；写入侧 2026-09 起拒绝该层级）", () => {
-    const file: OutlineFileTree = {
-      id: "root",
-      type: "root",
-      schema_version: 1,
-      children: [
-        { id: "vol-1", type: "volume", title: "第一卷", updated_at: "2026-08-01T10:00:00Z", children: [] },
-        {
-          id: "ch-root",
-          type: "chapter",
-          title: "直挂章",
-          updated_at: "2026-08-01T10:00:00Z",
-          children: [{ id: "sc-9", type: "scene", title: "场景", updated_at: "2026-08-01T10:00:00Z" }],
-        },
-      ],
-    };
+    const file: OutlineFileTree = outlineFileTree([
+      outlineFileNode("volume", { id: "vol-1", title: "第一卷", children: [] }),
+      outlineFileNode("chapter", {
+        id: "ch-root",
+        title: "直挂章",
+        children: [outlineFileNode("scene", { id: "sc-9", title: "场景" })],
+      }),
+    ]);
  // 正向：直挂章不被误映射为 volume，递归 children 正确
     const tree = mapOutlineFileToTree(file);
     expect(tree.children).toHaveLength(2);

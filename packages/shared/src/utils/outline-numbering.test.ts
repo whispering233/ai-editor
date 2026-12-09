@@ -3,6 +3,7 @@
 // 消费方（大纲页徽标 / 小说文档导出）的字段契约见 `docs/ui/DESIGN.md` §`type-badge`、`docs/api/10-api-project.md`。
 import { describe, expect, it } from "vitest";
 import type { OutlineTree } from "../types/outline.js";
+import { outlineNodes } from "../test-support/index.js";
 import { numberVisibleOutline } from "./outline-numbering.js";
 
 const T = "2026-09-01T10:00:00Z";
@@ -11,56 +12,39 @@ const T = "2026-09-01T10:00:00Z";
  * 用例树：vol-1 → ch-1 / ch-2；vol-empty（无章）；vol-soft（软删整卷，含 ch-s1）；
  * vol-2 → ch-3 / ch-d1（软删章）；ch-9（存量直挂 root）。
  */
+const { tree: outlineTree, node } = outlineNodes(T);
+
 function tree(): OutlineTree {
-  return {
-    id: "root",
-    type: "root",
-    schemaVersion: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updatedAt: T,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updatedAt: T,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updatedAt: T }],
-          },
-          { id: "ch-2", type: "chapter", title: "第二章", updatedAt: T },
-        ],
-      },
-      { id: "vol-empty", type: "volume", title: "空卷", updatedAt: T },
-      {
-        id: "vol-soft",
-        type: "volume",
-        title: "软删卷",
-        updatedAt: T,
-        deleted: true,
-        children: [{ id: "ch-s1", type: "chapter", title: "软删卷内章", updatedAt: T }],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "第二卷",
-        updatedAt: T,
-        children: [
-          {
-            id: "ch-3",
-            type: "chapter",
-            title: "第三章",
-            updatedAt: T,
-            children: [{ id: "sc-2", type: "scene", title: "场景二", updatedAt: T }],
-          },
-          { id: "ch-d1", type: "chapter", title: "软删章", updatedAt: T, deleted: true },
-        ],
-      },
-      { id: "ch-9", type: "chapter", title: "旧根级章", updatedAt: T },
-    ],
-  };
+  return outlineTree([
+    node("volume", {
+      id: "vol-1",
+      title: "第一卷",
+      children: [
+        node("chapter", {
+          id: "ch-1",
+          title: "第一章",
+          children: [node("scene", { id: "sc-1", title: "场景一" })],
+        }),
+        node("chapter", { id: "ch-2", title: "第二章" }),
+      ],
+    }),
+    node("volume", { id: "vol-empty", title: "空卷" }),
+    node("volume", {
+      id: "vol-soft",
+      title: "软删卷",
+      deleted: true,
+      children: [node("chapter", { id: "ch-s1", title: "软删卷内章" })],
+    }),
+    node("volume", {
+      id: "vol-2",
+      title: "第二卷",
+      children: [
+        node("chapter", { id: "ch-3", title: "第三章", children: [node("scene", { id: "sc-2", title: "场景二" })] }),
+        node("chapter", { id: "ch-d1", title: "软删章", deleted: true }),
+      ],
+    }),
+    node("chapter", { id: "ch-9", title: "旧根级章" }),
+  ]);
 }
 
 describe("numberVisibleOutline（展示口径编号：卷序 + 全局章序）", () => {

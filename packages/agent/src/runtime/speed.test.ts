@@ -5,19 +5,10 @@
 
 import { describe, expect, it } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
-import type { AgentSessionEvent } from "@earendil-works/pi-coding-agent";
+import { EMPTY_USAGE as USAGE, sessionEvent as asEvent } from "../test-support/index.js";
 import { SPEED_MIN_DURATION_MS, createSpeedMeter, type SpeedMeter } from "./speed.js";
 
 // ============ 构造辅助 ============
-
-const USAGE = {
-  input: 0,
-  output: 0,
-  cacheRead: 0,
-  cacheWrite: 0,
-  totalTokens: 0,
-  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
 
 function assistant(output: number, stopReason: AssistantMessage["stopReason"] = "stop"): AssistantMessage {
   return {
@@ -30,11 +21,6 @@ function assistant(output: number, stopReason: AssistantMessage["stopReason"] = 
     stopReason,
     timestamp: 1_700_000_000_000,
   };
-}
-
-/** 事件构造（pi 事件联合类型较宽，测试只喂被测量器读到的字段） */
-function asEvent(value: unknown): AgentSessionEvent {
-  return value as AgentSessionEvent;
 }
 
 function delta(type: "text_delta" | "thinking_delta" | "toolcall_delta" | "text_start") {

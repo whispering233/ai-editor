@@ -4,35 +4,21 @@
 // docs/design/70-deduction.md §3.2（推演那份与聊天版并列、不拼接）。
 // 这里只测**纯装配产物**（`ResourceLoaderOptions`），不建 pi 运行时——运行时的装配断言在
 // `project-runtime.test.ts` / `deduction-runtime.test.ts`。
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { tempDir } from "../test-support/index.js";
 import { buildResourceLoaderOptions, composeSystemPrompt, LOGLINE_TITLE } from "./resources.js";
 import { BUILTIN_PROMPTS } from "./system-prompt.js";
 
-const tmpDirs: string[] = [];
-
-function mkTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-resources-"));
-  tmpDirs.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
-});
-
 describe("内核提示词的选取", () => {
   it("无覆盖 = 内置：聊天按 kind 取，推演按 purpose 取", () => {
-    const root = mkTempDir();
+    const root = tempDir("ai-editor-resources-");
     expect(buildResourceLoaderOptions(root, "novel").systemPrompt).toBe(BUILTIN_PROMPTS.novel);
     expect(buildResourceLoaderOptions(root, "practice").systemPrompt).toBe(BUILTIN_PROMPTS.practice);
     expect(buildResourceLoaderOptions(root, "novel", "deduction").systemPrompt).toBe(BUILTIN_PROMPTS.deduction);
   });
 
   it("有覆盖 = 整份替换；未覆盖的键回落内置（不是空串、不拼接内置）", () => {
-    const root = mkTempDir();
+    const root = tempDir("ai-editor-resources-");
     const overrides = { novel: "OVERRIDE_NOVEL_TOKEN", deduction: "OVERRIDE_DEDUCTION_TOKEN" };
 
     const novel = buildResourceLoaderOptions(root, "novel", "chat", overrides).systemPrompt;
@@ -52,7 +38,7 @@ describe("内核提示词的选取", () => {
   });
 
   it("覆盖不改变其余资源收窄项（扩展 / 技能 / 提示词模板仍全关、AGENTS.md 仍只认项目根）", () => {
-    const root = mkTempDir();
+    const root = tempDir("ai-editor-resources-");
     const options = buildResourceLoaderOptions(root, "novel", "chat", { novel: "X" });
     expect(options.noExtensions).toBe(true);
     expect(options.noSkills).toBe(true);
@@ -63,7 +49,7 @@ describe("内核提示词的选取", () => {
 });
 
 describe("书级故事字段（2026-12）：内核提示词之后的固定段", () => {
-  const dir = mkTempDir();
+  const dir = tempDir("ai-editor-resources-");
   const kernel = BUILTIN_PROMPTS.novel;
 
   it("前提非空 ⇒ 在内核提示词之后追加；内核原文一字不改", () => {

@@ -9,21 +9,14 @@
 // 6. 系统提示词 = 内核提示词（不含 pi 默认编码 agent 工具说明）
 // 7. 未配置凭据/模型时装配失败要显式报错（不静默兜底到某个模型）
 
-import { describe, expect, it, afterEach } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  fauxAssistantMessage,
-  fauxProvider,
-  fauxToolCall,
-  InMemoryCredentialStore,
-  type Api,
-  type Model,
-} from "@earendil-works/pi-ai";
-import { ModelRuntime, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
+import { SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { COMMON_TOOLS, PRACTICE_TOOLS, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { type ToolContext } from "@whispering233/ai-editor-tools";
+import { fauxModelEnv, type FauxModelEnv, offlineRuntime, tempDir } from "../test-support/index.js";
 import { projectSessionsDir } from "./paths.js";
 import { LOGLINE_TITLE } from "./resources.js";
 import { BUILTIN_PROMPTS } from "./system-prompt.js";
@@ -40,40 +33,6 @@ const PROJECT_RULE_TOKEN = "PROJECT_RULE_TOKEN";
 const PARENT_RULE_TOKEN = "PARENT_RULE_TOKEN";
 const AGENT_DIR_RULE_TOKEN = "AGENT_DIR_RULE_TOKEN";
 const OUTLINE_TITLE_TOKEN = "标记卷";
-
-const tempDirs: string[] = [];
-
-function mkTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-interface FauxEnv {
-  modelRuntime: ModelRuntime;
-  model: Model<Api>;
-  faux: ReturnType<typeof fauxProvider>;
-}
-
-/** 离线模型环境：faux provider + 内存凭据（无需 auth.json，也不联网） */
-async function createFauxEnv(): Promise<FauxEnv> {
-  const faux = fauxProvider({ models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }] });
-  const credentials = new InMemoryCredentialStore();
-  await credentials.modify(faux.provider.id, async () => ({ type: "api_key", key: "faux-key" }));
-  const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, refreshOnCreate: false });
-  modelRuntime.registerNativeProvider(faux.provider);
-  await modelRuntime.refresh({ allowNetwork: false });
-  const model = modelRuntime.getModel(faux.provider.id, "faux-1");
-  if (model === undefined) throw new Error("faux 模型未注册进 ModelRuntime");
-  return { modelRuntime, model, faux };
-}
 
 /** 工具上下文（本批测试只用 get_outline，db 仅为占位） */
 function toolContextFor(projectRoot: string): ToolContext {
@@ -104,7 +63,7 @@ function writeOutlineFixture(projectRoot: string): void {
 /** 装配运行时（agent dir 与项目目录都隔离在临时目录） */
 async function setupRuntime(options: {
   projectRoot: string;
-  env: FauxEnv;
+  env: FauxModelEnv;
   agentDir: string;
   kind?: WorkspaceKind;
   logline?: string;
@@ -126,9 +85,7 @@ async function setupRuntime(options: {
 
 describe("项目扩展（安全面）", () => {
   it("项目 .pi/extensions 不被执行，且加载结果为空", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k2-ext-");
-    const agentDir = mkTempDir("ai-editor-k2-agentdir-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k2-ext-");
     const markerPath = join(projectRoot, "extension-was-executed.txt");
     mkdirSync(join(projectRoot, ".pi", "extensions"), { recursive: true });
     writeFileSync(
@@ -152,8 +109,8 @@ describe("项目扩展（安全面）", () => {
 
 describe("AGENTS.md 注入", () => {
   it("只注入项目根 AGENTS.md（祖先目录与 agent dir 不注入）", async () => {
-    const env = await createFauxEnv();
-    const base = mkTempDir("ai-editor-k2-agents-");
+    const env = await fauxModelEnv();
+    const base = tempDir("ai-editor-k2-agents-");
     const projectRoot = join(base, "book");
     const agentDir = join(base, "agent-dir");
     mkdirSync(projectRoot, { recursive: true });
@@ -179,9 +136,7 @@ describe("AGENTS.md 注入", () => {
 
 describe("项目 .pi/ 配置", () => {
   it("项目 .pi/settings.json 被忽略（信任为 false）", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k2-settings-");
-    const agentDir = mkTempDir("ai-editor-k2-agentdir2-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k2-settings-");
     mkdirSync(join(projectRoot, ".pi"), { recursive: true });
     writeFileSync(
       join(projectRoot, ".pi", "settings.json"),
@@ -205,9 +160,7 @@ describe("项目 .pi/ 配置", () => {
 
 describe("会话文件位置", () => {
   it("会话落 <项目根>/sessions 且可被 SessionManager 读回", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k2-session-");
-    const agentDir = mkTempDir("ai-editor-k2-agentdir3-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k2-session-");
     env.faux.setResponses([fauxAssistantMessage("第一轮回复")]);
 
     const runtime = await setupRuntime({ projectRoot, env, agentDir });
@@ -287,9 +240,7 @@ const NOVEL_TOOLS = [
 
 describe("领域工具装配", () => {
   it("小说工作区：40 个小说工具 + 2 个通用工具（web_search / fetch_content）全部可用（逐名相等）、builtin 全关，faux 的工具调用真正执行", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k2-tools-");
-    const agentDir = mkTempDir("ai-editor-k2-agentdir4-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k2-tools-");
     writeOutlineFixture(projectRoot);
     env.faux.setResponses([
       fauxAssistantMessage([fauxToolCall("get_outline", {})]),
@@ -334,9 +285,7 @@ describe("领域工具装配", () => {
 
 describe("练习工作区装配", () => {
   it("工具集 = 恰好七个练习工具（无小说工具、无 propose_*），且内核提示词为练习版", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k4-practice-");
-    const agentDir = mkTempDir("ai-editor-k4-agentdir-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k4-practice-");
     writeOutlineFixture(projectRoot); // 就算盘上有小说数据，练习工作区也不注册小说工具
 
     const runtime = await setupRuntime({ projectRoot, env, agentDir, kind: "practice" });
@@ -370,9 +319,7 @@ describe("练习工作区装配", () => {
 
 describe("系统提示词", () => {
   it("小说工作区：内核提示词为主，不含练习版要点，也不含 pi 默认编码 agent 的工具说明", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k2-prompt-");
-    const agentDir = mkTempDir("ai-editor-k2-agentdir5-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k2-prompt-");
 
     const runtime = await setupRuntime({ projectRoot, env, agentDir });
     try {
@@ -398,9 +345,7 @@ describe("系统提示词", () => {
 
 describe("书级故事字段（logline / premise）", () => {
   it("两字段都非空 ⇒ 内核提示词之后按「一句话主线 → 故事前提」固定次序追加；内核原文一字不改", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k2-story-");
-    const agentDir = mkTempDir("ai-editor-k2-agentsdir-story-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k2-story-");
     const kernel = BUILTIN_PROMPTS.novel;
 
     const runtime = await setupRuntime({
@@ -427,9 +372,7 @@ describe("书级故事字段（logline / premise）", () => {
   });
 
   it("同一份内容两次装配逐字节相同（前缀稳定性 = 缓存命中的前提）", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k2-story-prefix-");
-    const agentDir = mkTempDir("ai-editor-k2-agentdir-story-prefix-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k2-story-prefix-");
     const fields = { logline: "铸剑师找回了师门", premise: "一个铸剑师的故事" };
 
     const first = await setupRuntime({ projectRoot, env, agentDir, ...fields });
@@ -443,9 +386,7 @@ describe("书级故事字段（logline / premise）", () => {
   });
 
   it("两字段都为空串 ⇒ system prompt 与完全不传字段逐字节相同（不留空标题行）", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k2-story-empty-");
-    const agentDir = mkTempDir("ai-editor-k2-agentdir-story-empty-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k2-story-empty-");
 
     const without = await setupRuntime({ projectRoot, env, agentDir });
     const empty = await setupRuntime({ projectRoot, env, agentDir, logline: "", premise: "   " });

@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, SystemMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
+import { EMPTY_USAGE as USAGE } from "../test-support/index.js";
 import type { SessionEntry } from "./sessions.js";
 import {
   assertBranchContinuable,
@@ -23,15 +24,6 @@ import {
   readProjectSessionBranch,
   sessionSummaryFields,
 } from "./sessions.js";
-
-const USAGE = {
-  input: 0,
-  output: 0,
-  cacheRead: 0,
-  cacheWrite: 0,
-  totalTokens: 0,
-  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
 
 function userMessage(content: string): UserMessage {
   return { role: "user", content, timestamp: 1_700_000_000_000 };

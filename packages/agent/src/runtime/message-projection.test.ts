@@ -7,7 +7,8 @@
 // - 图片等非文本内容不进 content
 
 import { describe, expect, it } from "vitest";
-import type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
+import type { ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
+import { assistantMessage as assistant } from "../test-support/index.js";
 import {
   extractText,
   getThinkingPreview,
@@ -16,29 +17,6 @@ import {
   projectThinkingBlock,
   THINKING_PREVIEW_MAX_CHARS,
 } from "./message-projection.js";
-
-const USAGE = {
-  input: 0,
-  output: 0,
-  cacheRead: 0,
-  cacheWrite: 0,
-  totalTokens: 0,
-  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
-
-function assistant(content: AssistantMessage["content"], overrides: Partial<AssistantMessage> = {}): AssistantMessage {
-  return {
-    role: "assistant",
-    content,
-    api: "openai-completions",
-    provider: "faux",
-    model: "faux-1",
-    usage: USAGE,
-    stopReason: "stop",
-    timestamp: 1_700_000_000_000,
-    ...overrides,
-  };
-}
 
 describe("extractText", () => {
   it("字符串原样返回", () => {

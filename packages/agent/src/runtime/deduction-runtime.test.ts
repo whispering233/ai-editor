@@ -11,53 +11,17 @@
 // 该夹具在本仓按文件各写一份（proposal-flow.test.ts / server 侧同样如此），不抽公共模块——
 // `src/**/*.test.ts` 不进 typecheck，抽进 src 会把测试代码编进 dist。
 
-import { afterEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fauxProvider, InMemoryCredentialStore, type Api, type Model } from "@earendil-works/pi-ai";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { describe, expect, it } from "vitest";
 import { DEDUCTION_TOOLS, TOOL_PERMISSION } from "@whispering233/ai-editor-shared";
 import { listTools, type ToolContext } from "@whispering233/ai-editor-tools";
+import { type FauxModelEnv, offlineRuntime, tempDir } from "../test-support/index.js";
 import { projectDeductionSessionsDir } from "./paths.js";
 import { createProjectRuntime, type ProjectRuntime } from "./project-runtime.js";
 import { DEDUCTION_KERNEL_PROMPT } from "./system-prompt.js";
 import { createCustomTools } from "./tools.js";
 
 // ============ 夹具 ============
-
-const tempDirs: string[] = [];
-
-function mkTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-interface FauxEnv {
-  modelRuntime: ModelRuntime;
-  model: Model<Api>;
-}
-
-/** 离线模型环境：faux provider + 内存凭据（不联网、不读宿主 auth.json） */
-async function createFauxEnv(): Promise<FauxEnv> {
-  const faux = fauxProvider({ models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }] });
-  const credentials = new InMemoryCredentialStore();
-  await credentials.modify(faux.provider.id, async () => ({ type: "api_key", key: "faux-key" }));
-  const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, refreshOnCreate: false });
-  modelRuntime.registerNativeProvider(faux.provider);
-  await modelRuntime.refresh({ allowNetwork: false });
-  const model = modelRuntime.getModel(faux.provider.id, "faux-1");
-  if (model === undefined) throw new Error("faux 模型未注册进 ModelRuntime");
-  return { modelRuntime, model };
-}
 
 /** 聊天会话上下文（不带 `deduction`：普通聊天不得携带推演上下文） */
 function chatToolContext(projectRoot: string): ToolContext {
@@ -78,7 +42,7 @@ const NOVEL_SCOPE_TOOLS = () =>
 /** 装配运行时（agent dir 与项目目录都隔离在临时目录） */
 async function setupRuntime(options: {
   projectRoot: string;
-  env: FauxEnv;
+  env: FauxModelEnv;
   agentDir: string;
   toolContext: ToolContext;
   purpose: "chat" | "deduction";
@@ -98,9 +62,7 @@ async function setupRuntime(options: {
 
 describe("前缀稳定性（缓存命中率的前提）", () => {
   it("同一 (projectRoot, kind, purpose) 连续装配两次：工具声明与 system prompt 逐字节相同", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k4-prefix-");
-    const agentDir = mkTempDir("ai-editor-k4-agentdir-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k4-prefix-");
     const toolContext = deductionToolContext(projectRoot);
 
     // ① 工具声明（name / description / parameters 三个字段就是 pi 打进前缀的全部内容）
@@ -128,7 +90,7 @@ describe("前缀稳定性（缓存命中率的前提）", () => {
 
 describe("推演工具面", () => {
   it("purpose = deduction：只有自动权限工具（无任何提案工具），且含 submit_deduction_round", () => {
-    const toolContext = deductionToolContext(mkTempDir("ai-editor-k4-tools-"));
+    const toolContext = deductionToolContext(tempDir("ai-editor-k4-tools-"));
     const names = createCustomTools({ toolContext, kind: "novel", purpose: "deduction" }).map((tool) => tool.name);
 
     // 期望集 = 小说工作区的 AUTO 工具（逐名对账，不用「长度相等」代替）；
@@ -149,7 +111,7 @@ describe("推演工具面", () => {
   });
 
   it("purpose = chat：不含 submit_deduction_round，提案工具照常注册", () => {
-    const toolContext = chatToolContext(mkTempDir("ai-editor-k4-tools-chat-"));
+    const toolContext = chatToolContext(tempDir("ai-editor-k4-tools-chat-"));
     const names = createCustomTools({ toolContext, kind: "novel" }).map((tool) => tool.name);
     expect(names).not.toContain("submit_deduction_round");
     expect(names).toContain("propose_create_entity");
@@ -184,9 +146,7 @@ describe("purpose 与 toolContext.deduction 必须同真同假", () => {
   });
 
   it("运行时装配在碰 SessionManager / 模型之前就失败（早失败）", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k4-invariant-");
-    const agentDir = mkTempDir("ai-editor-k4-agentdir2-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k4-invariant-");
     await expect(
       setupRuntime({ projectRoot, env, agentDir, toolContext: chatToolContext(projectRoot), purpose: "deduction" }),
     ).rejects.toThrow(/缺少 toolContext\.deduction/);
@@ -200,9 +160,7 @@ describe("purpose 与 toolContext.deduction 必须同真同假", () => {
 
 describe("推演会话装配", () => {
   it("会话目录 = <项目根>/sessions/deduction，工具面走推演版、提示词为推演内核", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-k4-runtime-");
-    const agentDir = mkTempDir("ai-editor-k4-agentdir3-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-k4-runtime-");
 
     const runtime = await setupRuntime({
       projectRoot,

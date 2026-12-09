@@ -6,11 +6,11 @@
 // - compute_state：stub db 下必然抛错 → execute 必须 reject（抛错即失败，不编码进 content）
 
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMON_TOOLS, PRACTICE_TOOLS } from "@whispering233/ai-editor-shared";
 import { listTools, type ToolContext } from "@whispering233/ai-editor-tools";
+import { tempDir } from "../test-support/index.js";
 import { createCustomTools, type CreateCustomToolsOptions, type ProposalPayload } from "./tools.js";
 
 function stubContext(overrides: Partial<ToolContext> = {}): ToolContext {
@@ -68,21 +68,17 @@ describe("createCustomTools", () => {
 
 describe("AUTO 工具", () => {
   it("get_outline：content 为结果文本化，details 为原始结果", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "ai-editor-k2-toolresult-"));
-    try {
-      writeFileSync(
-        join(dir, "outline.json"),
-        JSON.stringify({ id: "root", type: "root", schema_version: 1, children: [] }),
-      );
-      const tools = createCustomTools({ toolContext: stubContext({ outlineDir: dir }), kind: "novel" });
-      const tool = tools.find((candidate) => candidate.name === "get_outline");
-      const result = await tool!.execute("call-1", {} as never, undefined, undefined, {} as never);
-      const text = result.content.map((block) => (block.type === "text" ? block.text : "")).join("");
-      expect(text).toContain("\"children\"");
-      expect(result.details).toEqual(JSON.parse(text));
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
+    const dir = tempDir("ai-editor-k2-toolresult-");
+    writeFileSync(
+      join(dir, "outline.json"),
+      JSON.stringify({ id: "root", type: "root", schema_version: 1, children: [] }),
+    );
+    const tools = createCustomTools({ toolContext: stubContext({ outlineDir: dir }), kind: "novel" });
+    const tool = tools.find((candidate) => candidate.name === "get_outline");
+    const result = await tool!.execute("call-1", {} as never, undefined, undefined, {} as never);
+    const text = result.content.map((block) => (block.type === "text" ? block.text : "")).join("");
+    expect(text).toContain("\"children\"");
+    expect(result.details).toEqual(JSON.parse(text));
   });
 
   it("compute_state：工具内部抛错 → execute reject（不编码进 content）", async () => {

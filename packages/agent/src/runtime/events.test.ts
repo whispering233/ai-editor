@@ -10,36 +10,18 @@
 // - assistant 的 message_end 的 speed（meter 喂入 / 无 meter / 非 assistant 三种情形）
 
 import { describe, expect, it } from "vitest";
-import type { AgentSessionEvent, ContextUsage } from "@earendil-works/pi-coding-agent";
-import type { AssistantMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
+import type { ContextUsage } from "@earendil-works/pi-coding-agent";
+import type { ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import type { ChatUsage } from "@whispering233/ai-editor-shared";
+import {
+  assistantMessage as assistant,
+  EMPTY_USAGE as USAGE,
+  sessionEvent as asEvent,
+} from "../test-support/index.js";
 import { createPingFrame, createSessionFrame, toSseFrame, type SseProjectionOptions } from "./events.js";
 import { createSpeedMeter, SPEED_MIN_DURATION_MS, type SpeedMeter } from "./speed.js";
 
 // ============ 构造辅助 ============
-
-const USAGE = {
-  input: 0,
-  output: 0,
-  cacheRead: 0,
-  cacheWrite: 0,
-  totalTokens: 0,
-  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-};
-
-function assistant(content: AssistantMessage["content"], overrides: Partial<AssistantMessage> = {}): AssistantMessage {
-  return {
-    role: "assistant",
-    content,
-    api: "openai-completions",
-    provider: "faux",
-    model: "faux-1",
-    usage: USAGE,
-    stopReason: "stop",
-    timestamp: 1_700_000_000_000,
-    ...overrides,
-  };
-}
 
 function user(text: string): UserMessage {
   return { role: "user", content: text, timestamp: 1_700_000_000_000 };
@@ -54,11 +36,6 @@ function toolResult(text: string, isError = false): ToolResultMessage {
     isError,
     timestamp: 1_700_000_000_000,
   };
-}
-
-/** 事件构造（pi 事件联合类型较宽，测试只关心被投影的字段） */
-function asEvent(value: unknown): AgentSessionEvent {
-  return value as AgentSessionEvent;
 }
 
 /** 帧里任意层级不允许出现的键（大对象/全量消息） */

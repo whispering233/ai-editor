@@ -6,58 +6,19 @@
 // - 装配结果：`purpose = "completion"` 的 system prompt 两次装配**逐字节相同**（前缀缓存的前提），
 //   且用的是补全那份内核提示词（不是小说版——后者明写「不生成正文」）
 // - 会话落盘：prompt 之后文件只出现在 `sessions/completion/`
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import {
-  fauxAssistantMessage,
-  fauxProvider,
-  getCurrentTools,
-  InMemoryCredentialStore,
-  type Api,
-  type Model,
-} from "@earendil-works/pi-ai";
-import { buildSessionProjection, ModelRuntime } from "@earendil-works/pi-coding-agent";
+import { describe, expect, it } from "vitest";
+import { fauxAssistantMessage, getCurrentTools } from "@earendil-works/pi-ai";
+import { buildSessionProjection } from "@earendil-works/pi-coding-agent";
 import type { ToolContext } from "@whispering233/ai-editor-tools";
 import { listTools } from "@whispering233/ai-editor-tools";
+import { type FauxModelEnv, offlineRuntime } from "../test-support/index.js";
 import { sessionsDirOf } from "./paths.js";
 import { createProjectRuntime, type ProjectRuntime } from "./project-runtime.js";
 import { COMPLETION_KERNEL_PROMPT } from "./system-prompt.js";
 import { createCustomTools } from "./tools.js";
 
-const tempDirs: string[] = [];
-
-function mkTempDir(prefix: string): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
-  tempDirs.push(dir);
-  return dir;
-}
-
-afterEach(() => {
-  while (tempDirs.length > 0) {
-    const dir = tempDirs.pop();
-    if (dir !== undefined) rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-interface FauxEnv {
-  modelRuntime: ModelRuntime;
-  model: Model<Api>;
-  faux: ReturnType<typeof fauxProvider>;
-}
-
-async function createFauxEnv(): Promise<FauxEnv> {
-  const faux = fauxProvider({ models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }] });
-  const credentials = new InMemoryCredentialStore();
-  await credentials.modify(faux.provider.id, async () => ({ type: "api_key", key: "faux-key" }));
-  const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, refreshOnCreate: false });
-  modelRuntime.registerNativeProvider(faux.provider);
-  await modelRuntime.refresh({ allowNetwork: false });
-  const model = modelRuntime.getModel(faux.provider.id, "faux-1");
-  if (model === undefined) throw new Error("faux 模型未注册进 ModelRuntime");
-  return { modelRuntime, model, faux };
-}
 
 function toolContextFor(projectRoot: string): ToolContext {
   return { db: {} as ToolContext["db"], outlineDir: projectRoot, projectId: "proj-completion-test" };
@@ -65,7 +26,7 @@ function toolContextFor(projectRoot: string): ToolContext {
 
 async function setupCompletionRuntime(options: {
   projectRoot: string;
-  env: FauxEnv;
+  env: FauxModelEnv;
   agentDir: string;
 }): Promise<ProjectRuntime> {
   return createProjectRuntime({
@@ -115,9 +76,7 @@ describe("会话目录映射", () => {
 
 describe("补全运行时的装配", () => {
   it("system prompt 两次装配逐字节相同，且是补全那份内核提示词", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-completion-prefix-");
-    const agentDir = mkTempDir("ai-editor-completion-agentdir-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-completion-prefix-");
 
     const first = await setupCompletionRuntime({ projectRoot, env, agentDir });
     const second = await setupCompletionRuntime({ projectRoot, env, agentDir });
@@ -134,9 +93,7 @@ describe("补全运行时的装配", () => {
   });
 
   it("工具声明为空，且会话文件只落在 sessions/completion", async () => {
-    const env = await createFauxEnv();
-    const projectRoot = mkTempDir("ai-editor-completion-dir-");
-    const agentDir = mkTempDir("ai-editor-completion-agentdir2-");
+    const { env, projectRoot, agentDir } = await offlineRuntime("ai-editor-completion-dir-");
     env.faux.setResponses([fauxAssistantMessage("他推开门。")]);
 
     const runtime = await setupCompletionRuntime({ projectRoot, env, agentDir });
