@@ -78,7 +78,7 @@
 - diff 判据：删除行与新增行去缩进后必须以 `//` / `/*` / `*` / `*/` 开头或为空行；其余行一律不得出现在 diff 的 `+` / `-` 侧。**行尾注释（`code // x`）本政策不动**。
 - 压缩后该块**总字符数不得上升**（仓内无 `max-len`，否则「2 行超长注释」可满足判据而可读性下降）。
 - 不得删除空行（`numstat` 计量需扣掉空行，否则虚增净减）。
-- 不得删除任何 `backlog.md「…」` 引用；不得在注释里新增带引号的 `ai-editor:*-rail` 字面量、壳串类名、`*ResSchema.parse(` 字样（源码扫描型测试对注释不免疫，删除引用会造成静默假绿）。
+- 不得删除任何指向 `backlog.md` 条目标题的引用（该守卫只校验「引用的标题存在」，删引用 = 静默假绿）；不得在注释里新增带引号的 `ai-editor:*-rail` 字面量、壳串类名、`*ResSchema.parse(` 字样（源码扫描型测试对注释不免疫）。
 - 每批跑 `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint`（**必须全仓**：`comment-ledger` / `backlog-ledger` 在 client 包）。
 - 净减按 `git diff --numstat` 的本批文件清单汇总（删 − 增）。
 
