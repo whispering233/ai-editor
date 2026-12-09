@@ -9,11 +9,8 @@ import { queryDb } from "../query-db.js";
 import { deltaRecords, relationRecords } from "../tables.js";
 import { parseChanges } from "./delta.js";
 
-/**
- * 幂等查询（advance / resolve）：同 `(node_id, hook_id, relation_type)` 已有**未软删**记录
- * → 返回其 id（重复确认 / 重复提案均不重复推进；含端点软删后还原的记录——`deleted_at`
- * 置 NULL 后仍命中）。
- */
+/** 幂等查询（advance / resolve）：同 `(node_id, hook_id, relation_type)` 已有**未软删**记录 → 返回其 id（重复确认 / 重复提案均不重复推进；
+ * 含端点软删后还原的记录——`deleted_at` 置 NULL 后仍命中）。 */
 export function findExistingLifecycleRelation(
   db: Db,
   nodeId: string,

@@ -37,11 +37,8 @@ export interface DeletedEntityInfo {
   deletedAt: string;
 }
 
-/**
- * 回收站列表（实体侧，GET /api/v1/trash）：entities 表 deleted_at IS NOT NULL，
- * 按 deleted_at 倒序（回收站排序约定——ISO 字符串字典序即时间序，与 listDeletedNodes 一致）。
- * 常规查询默认过滤软删，回收站 API 是访问软删对象的唯一入口。
- */
+/** 回收站列表（实体侧，GET /api/v1/trash）：entities 表 deleted_at IS NOT NULL，按 deleted_at 倒序（回收站排序约定——ISO 字符串字典序即时间序，
+ * 与 listDeletedNodes 一致）。常规查询默认过滤软删，回收站 API 是访问软删对象的唯一入口。 */
 export function listDeletedEntities(db: Db): DeletedEntityInfo[] {
   const q = queryDb(db);
   const rows = q
@@ -126,10 +123,8 @@ export function purgeEntity(db: Db, type: EntityType, id: string): true | null {
 /** purge 前置守卫的三态（**查询在 db 层，HTTP 语义在路由层**：missing → 404、active → 400） */
 export type EntityPurgeState = "missing" | "active" | "deleted";
 
-/**
- * purge 前的实体状态查询（未软删对象拒绝物理清除，防误调把未进回收站的数据删掉）。
- * 与 outline purge 路由的 isSoftDeleted 拦截同构——本层只报状态，不抛错。
- */
+/** purge 前的实体状态查询（未软删对象拒绝物理清除，防误调把未进回收站的数据删掉）。
+ * 与 outline purge 路由的 isSoftDeleted 拦截同构——本层只报状态，不抛错。 */
 export function getEntityPurgeState(db: Db, type: EntityType, id: string): EntityPurgeState {
   const row = queryDb(db)
     .select({ deletedAt: entities.deleted_at })

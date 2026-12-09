@@ -44,12 +44,8 @@ export function readOutlineFile(dir: string): OutlineFileTree {
   return validateOutlineFile(parsed);
 }
 
-/**
- * 校验 outline.json 顶层结构（读时校验）：
- * 顶层必须是 { id:"root", type:"root", schema_version:number, children:[] }。
- * 节点级字段（title/updated_at 等）不逐一校验——文件格式演进由 schema_version
- * 判定，此处只拦「完全不是大纲树」的脏数据。
- */
+/** 校验 outline.json 顶层结构（读时校验）：顶层必须是 { id:"root", type:"root", schema_version:number, children:[] }。
+ * 节点级字段（title/updated_at 等）不逐一校验——文件格式演进由 schema_version 判定，此处只拦「完全不是大纲树」的脏数据。 */
 function validateOutlineFile(parsed: unknown): OutlineFileTree {
   if (
     typeof parsed !== "object" ||
@@ -117,12 +113,8 @@ export function touchOutlineNode(tree: OutlineFileTree, nodeId: string, updatedA
   node.updated_at = updatedAt;
 }
 
-/**
- * updateOutlineNode 可更新的节点字段
- * （title/summary；data——与 title/summary 同等对待，patch 含 data 时整体替换，
- * 未传字段保留；data 的浅合并语义在 outline-ops.updateOutlineNodeInfo（与实体 updateEntity 同构）；
- * 软删字段）
- */
+/** updateOutlineNode 可更新的节点字段（title/summary；data——与 title/summary 同等对待，patch 含 data 时整体替换，
+ * 未传字段保留；data 的浅合并语义在 outline-ops.updateOutlineNodeInfo（与实体 updateEntity 同构）；软删字段） */
 export type OutlineNodePatch = Partial<
   Pick<OutlineFileNodeBase, "title" | "summary" | "data" | "deleted" | "deleted_at">
 >;

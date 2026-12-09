@@ -73,12 +73,8 @@ export function writeJsonAtomic(filePath: string, data: unknown, opts?: { mode?:
   }
 }
 
-/**
- * fsync 目录，确保 rename 的目录项持久化。
- * 部分平台（如 Windows）不支持对目录 open/fsync，失败时静默忽略——
- * 主链路（文件 fsync + rename）已保证文件内容完整，目录项未落盘仅意味着
- * 断电后文件可能回到旧版本，属可接受的降级。
- */
+/** fsync 目录，确保 rename 的目录项持久化。部分平台（如 Windows）不支持对目录 open/fsync，失败时静默忽略—— 主链路（文件 fsync + rename）已保证文件内容完整，
+ * 目录项未落盘仅意味着断电后文件可能回到旧版本，属可接受的降级。 */
 function fsyncDir(dir: string): void {
   let dfd: number | undefined;
   try {

@@ -287,12 +287,8 @@ export function runMigrations(
   return { applied, snapshot };
 }
 
-/**
- * 迁移前快照 data.db → `data.db.v{n}.{YYYYMMDDHHmmssSSSZ}.bak`：
- * 复用 rebuild 备份的复制语义（copyFileSync 复制主文件），命名带 UTC 时间戳
- * （含毫秒：20260804T173000.123Z）——同版本多次迁移/重试各自留档，不覆盖。
- * WAL 一致性同 backupDbFile：调用方需先 checkpoint（runMigrations 已做）。
- */
+/** 迁移前快照 data.db → `data.db.v{n}.{YYYYMMDDHHmmssSSSZ}.bak`：复用 rebuild 备份的复制语义（copyFileSync 复制主文件），
+ * 命名带 UTC 时间戳（含毫秒：20260804T173000.123Z）——同版本多次迁移/重试各自留档，不覆盖。 WAL 一致性同 backupDbFile：调用方需先 checkpoint（runMigrations 已做）。 */
 export function snapshotDbFile(dbPath: string, fromVersion: number): string {
   const ts = new Date().toISOString().replace(/[-:]/g, ""); // 20260804T173000.123Z（保留毫秒）
   const backupPath = `${dbPath}.v${fromVersion}.${ts}.bak`;
@@ -300,11 +296,8 @@ export function snapshotDbFile(dbPath: string, fromVersion: number): string {
   return backupPath;
 }
 
-/**
- * WAL checkpoint（TRUNCATE）：把 WAL 内容合并回主文件并截断（busy>0 说明有其他连接
- * 在写——MVP 单进程单连接，不检查）。供**导出前**调用——
- * 保证 data.db 主文件为完整快照，导出 zip 内的 data.db 无需附带 -wal/-shm。
- */
+/** WAL checkpoint（TRUNCATE）：把 WAL 内容合并回主文件并截断（busy>0 说明有其他连接在写——MVP 单进程单连接，不检查）。
+ * 供**导出前**调用—— 保证 data.db 主文件为完整快照，导出 zip 内的 data.db 无需附带 -wal/-shm。 */
 export function checkpointWal(db: Db): void {
   db.pragma("wal_checkpoint(TRUNCATE)");
 }

@@ -44,10 +44,8 @@ function countChapters(children: OutlineFileTree["children"]): number {
   return n;
 }
 
-/**
- * 备份命名用的规模快照（未软删口径）：data.db 的实体计数 + 项目目录 outline.json 的章计数。
- * outline.json 损坏时 `readOutlineFile` 抛错（与备份管道一致：不静默产出半成品备份）。
- */
+/** 备份命名用的规模快照（未软删口径）：data.db 的实体计数 + 项目目录 outline.json 的章计数。
+ * outline.json 损坏时 `readOutlineFile` 抛错（与备份管道一致：不静默产出半成品备份）。 */
 export function getBackupStats(db: Db, dir: string): BackupStats {
   return {
     characters: countEntities(db, "character"),

@@ -69,10 +69,7 @@ function validateProjectFile(parsed: unknown): ProjectFileConfig {
   return config;
 }
 
-/**
- * 原子写 project.json（同款流程：临时文件 + fsync + rename）。
- * schema_version 随 config 原样写入——与 outline.json 同步写入是调用方职责。
- */
+/** 原子写 project.json（同款流程：临时文件 + fsync + rename）。 schema_version 随 config 原样写入——与 outline.json 同步写入是调用方职责。 */
 export function writeProjectFile(dir: string, config: ProjectFileConfig): void {
   writeJsonAtomic(join(dir, PROJECT_FILE_NAME), config);
 }

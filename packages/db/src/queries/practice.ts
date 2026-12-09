@@ -91,12 +91,8 @@ export interface PracticePieceSummary {
   updatedAt: string;
 }
 
-/**
- * 解析 `feedback` 列：**对象语义**（非法 JSON / 非对象含数组 → null）。
- * **合法 JSON 对象一律原样返回**（含 `{}`——卡内形状校验在写入侧，读侧不做形状特判）。
- * 坏值不静默写回（修复入口 = 重跑点评，见 docs/api/120-api-practice.md）。
- * 解析机制单源 = `json-columns.ts` 的 `parseJsonObjectColumn`。
- */
+/** 解析 `feedback` 列：**对象语义**（非法 JSON / 非对象含数组 → null）。 **合法 JSON 对象一律原样返回**（含 `{}`——卡内形状校验在写入侧，读侧不做形状特判）。坏值不静默写回（修复入口 = 重跑点评，
+ * 见 docs/api/120-api-practice.md）。解析机制单源 = `json-columns.ts` 的 `parseJsonObjectColumn`。 */
 const parseFeedbackColumn = (value: unknown): PracticeFeedback | null =>
   parseJsonObjectColumn<PracticeFeedback>(value);
 
@@ -263,10 +259,8 @@ export function deletePracticeSample(db: Db, id: string): boolean {
 
 // ============ 自由练习（practice_free_pieces） ============
 
-/**
- * 全工作区自由练习列表（`GET /practice/free`）：按 `updated_at` 倒序（同值用 id 升序作稳定次序）、
- * **只出投影列**（`charCount` 走 SQL `length(draft)`，稿件不进内存）；`hasFeedback` 口径同样本列表。
- */
+/** 全工作区自由练习列表（`GET /practice/free`）：按 `updated_at` 倒序（同值用 id 升序作稳定次序）、
+ * **只出投影列**（`charCount` 走 SQL `length(draft)`，稿件不进内存）；`hasFeedback` 口径同样本列表。 */
 export function listPracticePieces(db: Db): PracticePieceSummary[] {
   const rows = queryDb(db)
     .select({
@@ -404,10 +398,8 @@ export function deletePracticePiece(db: Db, id: string): boolean {
 
 // ============ 风格说明素材包（practice_style_packs） ============
 
-/**
- * 取某作家的用户覆盖（`GET /practice/style-pack` 的 `customized` / `updatedAt` 与生效内容来源）。
- * **生效内容 = 覆盖 `??` shared 预置**（回退逻辑在调用侧）。无覆盖返回 null。
- */
+/** 取某作家的用户覆盖（`GET /practice/style-pack` 的 `customized` / `updatedAt` 与生效内容来源）。
+ * **生效内容 = 覆盖 `??` shared 预置**（回退逻辑在调用侧）。无覆盖返回 null。 */
 export function getStylePack(db: Db, authorId: string): PracticeStylePackRow | null {
   return queryDb(db).select().from(practiceStylePacks).where(eq(practiceStylePacks.author_id, authorId)).get() ?? null;
 }

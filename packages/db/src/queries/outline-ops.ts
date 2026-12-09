@@ -44,11 +44,8 @@ function childrenOf(node: OutlineFileTree | OutlineFileNode): OutlineFileNode[] 
   return (node as { children?: OutlineFileNode[] }).children;
 }
 
-/**
- * 严格三层约束校验（唯一单点：创建与移动共用）：childType 能否挂 parentType 下。
- * volume → root；chapter → **必须 volume**（2026-09：root 不再接纳章）；scene → 必须 chapter。
- * 收紧仅限写入——存量根级章读容忍（能渲染/改名/删除/拖进卷，但不能再新建或移回 root）。
- */
+/** 严格三层约束校验（唯一单点：创建与移动共用）：childType 能否挂 parentType 下。 volume → root；chapter → **必须 volume**（2026-09：root 不再接纳章）；
+ * scene → 必须 chapter。收紧仅限写入——存量根级章读容忍（能渲染/改名/删除/拖进卷，但不能再新建或移回 root）。 */
 export function assertCanHold(parentType: "root" | OutlineNodeType, childType: OutlineNodeType): void {
   const ok =
     (parentType === "root" && childType === "volume") ||
@@ -377,10 +374,8 @@ export interface DeletedOutlineNodeInfo {
   deleted_at: string;
 }
 
-/**
- * 回收站列表（大纲侧）：收集整棵树中 deleted 标记的节点（含子树中的软删节点），
- * 按 deleted_at 倒序（回收站排序约定：跨 SQLite 与 outline.json 统一 ISO 格式）。
- */
+/** 回收站列表（大纲侧）：收集整棵树中 deleted 标记的节点（含子树中的软删节点），
+ * 按 deleted_at 倒序（回收站排序约定：跨 SQLite 与 outline.json 统一 ISO 格式）。 */
 export function listDeletedNodes(dir: string): DeletedOutlineNodeInfo[] {
   const tree = readOutlineFile(dir);
   const out: DeletedOutlineNodeInfo[] = [];
@@ -401,11 +396,8 @@ export interface ChapterOrderInfo {
   chapterNumber: number;
 }
 
-/**
- * 章节序推导：按大纲树先序遍历编号——root → 卷 → 章；
- * 全局章序号**跨卷连续**；直接挂 root 的 chapter 按兄弟顺序编号（允许）；
- * scene 归入所属章，不单独编号（见 getChapterNumber）。
- */
+/** 章节序推导：按大纲树先序遍历编号——root → 卷 → 章；全局章序号**跨卷连续**；直接挂 root 的 chapter 按兄弟顺序编号（允许）；
+ * scene 归入所属章，不单独编号（见 getChapterNumber）。 */
 export function deriveChapterOrder(dir: string): ChapterOrderInfo[] {
   return deriveChapterOrderFromTree(readOutlineFile(dir));
 }

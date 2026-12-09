@@ -188,11 +188,8 @@ export interface EntityNameEntryRow {
   alias: string | null;
 }
 
-/**
- * 列全文实体名与假名（供小说分析的实体词典）。
- * 为什么不复用 `listEntities`：它按页返回摘要且有 `MAX_ENTITY_LIST_LIMIT` 上限，
- * 词典需要**全量**（截断会让一部分角色名回到「被切成单字」的状态）。
- */
+/** 列全文实体名与假名（供小说分析的实体词典）。为什么不复用 `listEntities`：它按页返回摘要且有 `MAX_ENTITY_LIST_LIMIT` 上限，
+ * 词典需要**全量**（截断会让一部分角色名回到「被切成单字」的状态）。 */
 export function listEntityNames(db: Db, types: readonly EntityType[]): EntityNameEntryRow[] {
   if (types.length === 0) return [];
   const rows = queryDb(db)
@@ -230,10 +227,8 @@ export function listEntityRows(db: Db, types: readonly EntityType[]): EntityRow[
   return rows.map(rowToEntityRow);
 }
 
-/**
- * 全量实体名录（写作页内联实体高亮）：三类未软删实体的摘要 + alias，不分页、无 200 上限。
- * 复用 `listEntityRows`（全量行，id 码元升序）与 `toSummary`（摘要单源）；坏 data 由行映射兜底为空对象。
- */
+/** 全量实体名录（写作页内联实体高亮）：三类未软删实体的摘要 + alias，不分页、无 200 上限。复用 `listEntityRows`（全量行，
+ * id 码元升序）与 `toSummary`（摘要单源）；坏 data 由行映射兜底为空对象。 */
 export function listEntityDirectory(db: Db, types: readonly DictionaryEntityType[]): EntityDirectoryItem[] {
   return listEntityRows(db, types).map((row) => {
     const alias = row.data.alias;
@@ -246,11 +241,8 @@ export function listEntityDirectory(db: Db, types: readonly DictionaryEntityType
   });
 }
 
-/**
- * 解析 data 列：**对象语义**（非法 JSON / 数组 / 非字符串 → 空对象）。
- * 坏行以空 data 呈现而不打挂整表查询；修复入口是回收站清理 / 手动修正（本层不静默写回）。
- * 解析机制单源 = `json-columns.ts` 的 `parseJsonObjectColumn`，这里只钉本列的兜底值。
- */
+/** 解析 data 列：**对象语义**（非法 JSON / 数组 / 非字符串 → 空对象）。坏行以空 data 呈现而不打挂整表查询；修复入口是回收站清理 / 手动修正（本层不静默写回）。
+ * 解析机制单源 = `json-columns.ts` 的 `parseJsonObjectColumn`，这里只钉本列的兜底值。 */
 const parseDataColumn = (value: unknown): Record<string, unknown> =>
   parseJsonObjectColumn(value) ?? {};
 
@@ -324,10 +316,8 @@ function collectSettingDescendants(db: Db, rootId: string): Set<string> {
  * event/timepoint 固定 sql 模板排序 NULL 沉底；`sort=priority` 的 rank CASE 模板见下）。
  */
 export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
-  /**
- * 页面行 → 摘要：reference 的 content 摘要来自文档表 `content_text` 投影——按页面 id **一次 IN 查询**
- * （勿逐行 getDocument 造成 N+1）；其余类型摘要全来自 data，不需补查。截断在 toSummary 内（本文件唯一处）。
- */
+  /** 页面行 → 摘要：reference 的 content 摘要来自文档表 `content_text` 投影——按页面 id **一次 IN 查询** （勿逐行 getDocument 造成 N+1）；
+   * 其余类型摘要全来自 data，不需补查。截断在 toSummary 内（本文件唯一处）。 */
   const summarize = (pageRows: Array<Record<string, unknown>>): EntitySummary[] => {
     const items = pageRows.map(rowToEntityRow);
     const texts = query.type === "reference" ? getDocumentTexts(db, "reference", items.map((r) => r.id)) : null;
@@ -676,11 +666,8 @@ export function moveEvent(db: Db, id: string, order: number, updatedAt: string):
 
 // ============ 时间标签点（G2）：listTimepoints / moveTimepoint / occurs_at 挂载 ============
 
-/**
- * 全部未软删时间标签点（G2）：按 sort_order 升序（NULL 沉底，id 作稳定次序）——
- * timepoint 的全局线性序（组间序），与 listEntities 的 event 查询同款语义。
- * G2.2/2.3（时间轴渲染、AI 排序 propose_reorder_timepoints）共用，单一事实来源查询。
- */
+/** 全部未软删时间标签点（G2）：按 sort_order 升序（NULL 沉底，id 作稳定次序）—— timepoint 的全局线性序（组间序），与 listEntities 的 event 查询同款语义。
+ * G2.2/2.3（时间轴渲染、AI 排序 propose_reorder_timepoints）共用，单一事实来源查询。 */
 export function listTimepoints(db: Db): EntityRow[] {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
   const rows = queryDb(db)
@@ -1060,12 +1047,8 @@ function topAbilityPanelCounts(
     .map(([ability, count]) => ({ ability, count }));
 }
 
-/**
- * 实体聚合统计（S6.3 工具 get_entity_summary 下沉，「聚合分析」）：
- * 指定类型实体的总数 + 类型专属分布。仅统计非软删实体；
- * 分布字段按类型稀疏出现：character→byRole/topAbilities（能力面板顶层分组名）、
- * setting→byTags、location→byType、hook→byStatus/byPayoffTiming；缺字段（data 未填）不报错、不计入。
- */
+/** 实体聚合统计（S6.3 工具 get_entity_summary 下沉，「聚合分析」）：指定类型实体的总数 + 类型专属分布。仅统计非软删实体；分布字段按类型稀疏出现：character→byRole/topAbilities（能力面板顶层分组名）、
+ * setting→byTags、location→byType、hook→byStatus/byPayoffTiming；缺字段（data 未填）不报错、不计入。 */
 export function getEntitySummaryStats(db: Db, type: EntityType): EntitySummaryStats {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
   const rows = queryDb(db)

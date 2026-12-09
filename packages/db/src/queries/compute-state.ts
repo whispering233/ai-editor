@@ -136,10 +136,7 @@ function resolveProgressChapterNumber(
   }
 }
 
-/**
- * 批量 Delta 结果 → 按触发节点分组（组内保持全局 order ASC——listDeltasByNodes 已按 order 升序，
- * 同节点内的相对序因此天然正确）。
- */
+/** 批量 Delta 结果 → 按触发节点分组（组内保持全局 order ASC——listDeltasByNodes 已按 order 升序，同节点内的相对序因此天然正确）。 */
 function groupDeltasByNode(deltas: readonly DeltaRecord[]): Map<string, DeltaRecord[]> {
   const byNode = new Map<string, DeltaRecord[]>();
   for (const delta of deltas) {

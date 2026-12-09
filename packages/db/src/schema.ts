@@ -52,10 +52,7 @@ import { CREATE_TABLES_SQL } from "./tables.js";
  */
 export const SCHEMA_VERSION = 18; // +段落批注 kind 列（018，纯 DDL）
 
-/**
- * 建表：执行全部 DDL（CREATE TABLE/INDEX IF NOT EXISTS，定义于 tables.ts），幂等，可重复调用。
- * 打开数据库后由 connection.openDatabase 自动调用。
- */
+/** 建表：执行全部 DDL（CREATE TABLE/INDEX IF NOT EXISTS，定义于 tables.ts），幂等，可重复调用。打开数据库后由 connection.openDatabase 自动调用。 */
 export function createTables(db: Database.Database): void {
   db.exec(CREATE_TABLES_SQL);
 }
@@ -65,11 +62,8 @@ export function getUserVersion(db: Database.Database): number {
   return db.pragma("user_version", { simple: true }) as number;
 }
 
-/**
- * 写入 data.db schema 版本。
- * 首次初始化时写入 SCHEMA_VERSION，与 outline.json / project.json 顶层 schema_version 同步。
- * 入参必须是整数（user_version 为 SQLite 整数 PRAGMA），非整数直接抛错，杜绝模板拼接的注入面。
- */
+/** 写入 data.db schema 版本。首次初始化时写入 SCHEMA_VERSION，与 outline.json / project.json 顶层 schema_version 同步。
+ * 入参必须是整数（user_version 为 SQLite 整数 PRAGMA），非整数直接抛错，杜绝模板拼接的注入面。 */
 export function setUserVersion(db: Database.Database, version: number): void {
   if (!Number.isInteger(version)) {
     throw new Error(`setUserVersion: version 必须是整数，收到 ${String(version)}`);

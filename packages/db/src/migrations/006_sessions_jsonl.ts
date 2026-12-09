@@ -41,10 +41,8 @@ function parseToolCallsColumn(json: string | null): unknown[] | null {
   }
 }
 
-/**
- * 读全表并按 session_id 分组（组内保持查询序：created_at 升序、同时间戳按 rowid 插入序）。
- * 直接 `prepare` 属迁移管线（AGENTS 硬约束「查询层统一经 queryDb」的明确例外）。
- */
+/** 读全表并按 session_id 分组（组内保持查询序：created_at 升序、同时间戳按 rowid 插入序）。
+ * 直接 `prepare` 属迁移管线（AGENTS 硬约束「查询层统一经 queryDb」的明确例外）。 */
 function readLegacyRowsBySession(db: Db): Map<string, LegacySessionRow[]> {
   const rows = db
     .prepare(
@@ -96,10 +94,8 @@ const migration006: Migration = {
   },
 };
 
-/**
- * 非法旧 id → 稳定的合法文件名 id：`sess_legacy_` + sha256 前 16 位十六进制。
- * 同一输入恒同输出（迁移重跑幂等）；碰撞概率可忽略；原始 id 不再保留（旧 id 仅作文件名，无对外语义）。
- */
+/** 非法旧 id → 稳定的合法文件名 id：`sess_legacy_` + sha256 前 16 位十六进制。
+ * 同一输入恒同输出（迁移重跑幂等）；碰撞概率可忽略；原始 id 不再保留（旧 id 仅作文件名，无对外语义）。 */
 function legacySessionId(originalId: string): string {
   return `sess_legacy_${createHash("sha256").update(originalId).digest("hex").slice(0, 16)}`;
 }

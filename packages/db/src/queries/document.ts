@@ -171,10 +171,8 @@ export function listDocumentTexts(
     .all();
 }
 
-/**
- * 批量取多个 owner 的 `content_text` 长度（供 `GET /outline?with_metadata=true` 的章 `metadata.textLength`）。
- * 长度口径 = JS 字符串长度，与章正文端点 `charCount` 同源；同 `getDocumentTexts` 一次查询取投影。
- */
+/** 批量取多个 owner 的 `content_text` 长度（供 `GET /outline?with_metadata=true` 的章 `metadata.textLength`）。
+ * 长度口径 = JS 字符串长度，与章正文端点 `charCount` 同源；同 `getDocumentTexts` 一次查询取投影。 */
 export function getDocumentTextLengths(
   db: Db,
   ownerKind: DocumentOwnerKind,
@@ -183,10 +181,8 @@ export function getDocumentTextLengths(
   return new Map([...getDocumentTexts(db, ownerKind, ownerIds)].map(([ownerId, text]) => [ownerId, text.length]));
 }
 
-/**
- * 批量取多个 owner 的 `updated_at`（供 `GET /outline?with_metadata=true` 的章 `metadata.documentUpdatedAt`）。
- * 一次查询，**不读 content / content_text**；无行不出现（调用方按「字段缺省」处理）。
- */
+/** 批量取多个 owner 的 `updated_at`（供 `GET /outline?with_metadata=true` 的章 `metadata.documentUpdatedAt`）。
+ * 一次查询，**不读 content / content_text**；无行不出现（调用方按「字段缺省」处理）。 */
 export function getDocumentUpdatedAts(
   db: Db,
   ownerKind: DocumentOwnerKind,

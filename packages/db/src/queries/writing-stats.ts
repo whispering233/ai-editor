@@ -19,10 +19,7 @@ export interface WritingStatsDay {
   chars: number;
 }
 
-/**
- * 累加某本地日的正文字数（首日插入 / 已有日 upsert 累加）。
- * `chars` 必须是正整数——0 / 负数 / 非整数直接抛错（空日不建行，表级 CHECK 是同一条不变式）。
- */
+/** 累加某本地日的正文字数（首日插入 / 已有日 upsert 累加）。 `chars` 必须是正整数——0 / 负数 / 非整数直接抛错（空日不建行，表级 CHECK 是同一条不变式）。 */
 export function addWritingChars(db: Db, date: string, chars: number, now: string): void {
   if (!Number.isInteger(chars) || chars <= 0) {
     throw new Error(`addWritingChars: chars 必须是正整数，收到 ${String(chars)}`);

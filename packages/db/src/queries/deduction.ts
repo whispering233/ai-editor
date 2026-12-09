@@ -49,10 +49,7 @@ export interface DeductionSessionRow {
   updated_at: string; // 只随改名推进
 }
 
-/**
- * 候选入参：**模型给的内容**（`id` / `ord` 由本层生成——设计上模型不得提供，
- * 见 `70-deduction.md` §4「模型不得提供 id / 序号」）。
- */
+/** 候选入参：**模型给的内容**（`id` / `ord` 由本层生成——设计上模型不得提供，见 `70-deduction.md` §4「模型不得提供 id / 序号」）。 */
 export interface DeductionCandidateInput {
   label: string;
   chapters: Array<Omit<DeductionChapter, "ord">>;
@@ -80,11 +77,8 @@ export interface DeductionDraftRow {
   updated_at: string;
 }
 
-/**
- * JSON 对象列：**对象语义**（非法 / 数组 / null → `null`）。
- * 解析机制单源 = `json-columns.ts`（此别名只为列语义可读）。
- * 坏值不静默写回（正常写入路径只序列化合法对象，坏行只可能来自外部改库）。
- */
+/** JSON 对象列：**对象语义**（非法 / 数组 / null → `null`）。解析机制单源 = `json-columns.ts`（此别名只为列语义可读）。
+ * 坏值不静默写回（正常写入路径只序列化合法对象，坏行只可能来自外部改库）。 */
 
 /** JSON 数组列：**数组语义**（非法 / 非数组 → `[]`） */
 
@@ -119,10 +113,8 @@ function toDraftRow(
 
 // ============ 推演会话（deduction_sessions） ============
 
-/**
- * 全部推演列表（`GET /deduction/sessions`）：按 `updated_at` 倒序（同值用 id 升序作稳定次序），
- * 与 UI 的推演 rail 排序同一口径。`roundCount` 不在此派生（路由层按需读轮次）。
- */
+/** 全部推演列表（`GET /deduction/sessions`）：按 `updated_at` 倒序（同值用 id 升序作稳定次序），
+ * 与 UI 的推演 rail 排序同一口径。`roundCount` 不在此派生（路由层按需读轮次）。 */
 export function listDeductionSessions(db: Db): DeductionSessionRow[] {
   return queryDb(db)
     .select()
@@ -203,10 +195,8 @@ export function deleteDeductionSession(db: Db, id: string): boolean {
 
 // ============ 轮次（deduction_rounds） ============
 
-/**
- * 某推演的全部轮次（`GET /deduction/sessions/:id` 的 `rounds`）：按 `created_at` 升序
- * （树由 `parent_candidate_id` 在内存里重建，故顺序只求稳定）——同毫秒写入按插入序（`rowid`）兜底。
- */
+/** 某推演的全部轮次（`GET /deduction/sessions/:id` 的 `rounds`）：按 `created_at` 升序（树由 `parent_candidate_id` 在内存里重建，
+ * 故顺序只求稳定）——同毫秒写入按插入序（`rowid`）兜底。 */
 export function listDeductionRounds(db: Db, sessionId: string): DeductionRoundRow[] {
   return queryDb(db)
     .select()

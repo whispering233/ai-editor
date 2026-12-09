@@ -60,10 +60,8 @@ function rowToDeltaRow(row: Record<string, unknown>): DeltaRow {
   };
 }
 
-/**
- * changes 列：**数组语义**（非法 JSON / 非数组 → `[]`；单条坏行不打挂整表查询）。
- * 解析机制单源 = `json-columns.ts` 的 `parseJsonArrayColumn`；导出供 `queries/hook.ts` 的判重查询复用。
- */
+/** changes 列：**数组语义**（非法 JSON / 非数组 → `[]`；单条坏行不打挂整表查询）。解析机制单源 = `json-columns.ts` 的 `parseJsonArrayColumn`；
+ * 导出供 `queries/hook.ts` 的判重查询复用。 */
 export const parseChanges = (value: unknown): DeltaChange[] =>
   parseJsonArrayColumn<DeltaChange>(value);
 

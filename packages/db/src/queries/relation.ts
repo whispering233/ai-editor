@@ -34,11 +34,8 @@ import { queryDb } from "../query-db.js";
 import { parseJsonObjectColumn } from "./json-columns.js";
 import { loadEntityEndpoints, type EntityEndpointState } from "./entity-endpoints.js";
 
-/**
- * 关系操作错误码（server 层映射 HttpError：RELATION_EXISTS → 409、其余 → 400；
- * EVENT_ALREADY_MOUNTED（G2，时间轴挂载 1:n 校验，assertEventSingleOccursAt 抛出）→ 409
- * 由 G2.2 路由层映射，见 mapRelationError 注释）
- */
+/** 关系操作错误码（server 层映射 HttpError：RELATION_EXISTS → 409、其余 → 400； EVENT_ALREADY_MOUNTED（G2，
+ * 时间轴挂载 1:n 校验，assertEventSingleOccursAt 抛出）→ 409 由 G2.2 路由层映射，见 mapRelationError 注释） */
 export type RelationErrorCode =
   | "RELATION_EXISTS"
   | "ENDPOINT_NOT_FOUND"
@@ -79,10 +76,7 @@ export interface SettingHierarchyEdge {
  * 含 timepoint 时间标签点——occurs_at 端点校验，G2） */
 const ENTITY_ENDPOINT_TYPES = ["character", "setting", "location", "hook", "event", "timepoint"] as const;
 
-/**
- * 构建可见性上下文：一次性收集两端点的软删集合与名称映射——
- * 实体端点走 entities 表（IN 查询），大纲端点走 outline.json（软删标记 + title）。
- */
+/** 构建可见性上下文：一次性收集两端点的软删集合与名称映射—— 实体端点走 entities 表（IN 查询），大纲端点走 outline.json（软删标记 + title）。 */
 function buildEndpointContext(
   db: Db,
   outlineDir: string,
@@ -455,11 +449,8 @@ export function listSettingHierarchyEdges(db: Db): SettingHierarchyEdge[] {
   return rows.map((r) => ({ childId: r.childId, parentId: r.parentId }));
 }
 
-/**
- * 设定层级防环校验：判断建边 child → newParent 是否成环。
- * 规则：newParent 沿父链（child→parent 边）向上走，经过 child 即成环（child 将成为自身祖先）；
- * 祖先链查询 O(深度)；child 不在树中（新建场景）时必为 false；child 与 newParent 相同 = 自指环。
- */
+/** 设定层级防环校验：判断建边 child → newParent 是否成环。规则：newParent 沿父链（child→parent 边）向上走，经过 child 即成环（child 将成为自身祖先）；
+ * 祖先链查询 O(深度)；child 不在树中（新建场景）时必为 false；child 与 newParent 相同 = 自指环。 */
 export function wouldCreateSettingCycle(db: Db, childId: string, newParentId: string): boolean {
   if (childId === newParentId) return true;
   const parentOf = new Map<string, string>();

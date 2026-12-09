@@ -126,11 +126,8 @@ interface RetentionRow {
   createdAt: string;
 }
 
-/**
- * 按年龄桶选保留集：`SNAPSHOT_RECENT_KEEP` 份无条件保留；其余每日 / 每周桶各留最新 1 份。
- * 坏时间戳 / 未来时间不参与分桶，按「保留」处理（上限仍由调用方兜底）。
- * 超过 `MAX_SNAPSHOTS_PER_DOCUMENT` 时按 `seq` 取最新的上限份（坏值行也参与该上限）。
- */
+/** 按年龄桶选保留集：`SNAPSHOT_RECENT_KEEP` 份无条件保留；其余每日 / 每周桶各留最新 1 份。坏时间戳 / 未来时间不参与分桶，按「保留」处理（上限仍由调用方兜底）。
+ * 超过 `MAX_SNAPSHOTS_PER_DOCUMENT` 时按 `seq` 取最新的上限份（坏值行也参与该上限）。 */
 function retentionKeeps(rows: readonly RetentionRow[], now: string): Set<number> {
   const keep = new Set<number>();
   const nowMs = Date.parse(now);

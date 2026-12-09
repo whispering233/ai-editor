@@ -80,11 +80,8 @@ export const deltaRecords = sqliteTable(
 
 /** chat_messages：已删除（迁移 006：对话历史出库为 `sessions/*.jsonl`，表已 DROP） */
 
-/**
- * document_records：块文档表（章正文 / 参考资料正文，2026-09）——块数组 JSON 为真相 +
- * 服务端派生的纯文本投影；owner 无外键（章在 outline.json、参考资料在 entities，存在性由写入侧守卫），
- * 无 deleted_at（生命周期跟随 owner：软删即不可见、purge 时调用方删行）。
- */
+/** document_records：块文档表（章正文 / 参考资料正文，2026-09）——块数组 JSON 为真相 + 服务端派生的纯文本投影；owner 无外键（章在 outline.json、
+ * 参考资料在 entities，存在性由写入侧守卫），无 deleted_at（生命周期跟随 owner：软删即不可见、purge 时调用方删行）。 */
 export const documentRecords = sqliteTable(
   "document_records",
   {
@@ -115,10 +112,8 @@ export const practiceSamples = sqliteTable("practice_samples", {
   updated_at: text("updated_at").notNull(),
 });
 
-/**
- * practice_free_pieces：自由练习篇（练习工作区专属，2026-10）——题目 + 写作要求 + 用户稿 + 点评卡。
- * 空题目（`topic = ''`）正是「待出题」状态（由出题工具写入）；无 deleted_at（删除 = 物理删）。
- */
+/** practice_free_pieces：自由练习篇（练习工作区专属，2026-10）——题目 + 写作要求 + 用户稿 + 点评卡。
+ * 空题目（`topic = ''`）正是「待出题」状态（由出题工具写入）；无 deleted_at（删除 = 物理删）。 */
 export const practiceFreePieces = sqliteTable("practice_free_pieces", {
   id: text("id").primaryKey(), // 'pf-*'
   topic: text("topic").notNull().default(""), // 题目（空串 = 待出题）
@@ -130,21 +125,16 @@ export const practiceFreePieces = sqliteTable("practice_free_pieces", {
   updated_at: text("updated_at").notNull(),
 });
 
-/**
- * practice_style_packs：风格说明素材包（2026-10）——只存**用户对作家风格说明的覆盖**；
- * 无覆盖 = 无行（读侧回退 shared 预置常量），删除行 = 恢复预置。主键 = shared `AUTHOR_CATALOG` 的键。
- */
+/** practice_style_packs：风格说明素材包（2026-10）——只存**用户对作家风格说明的覆盖**；无覆盖 = 无行（读侧回退 shared 预置常量），
+ * 删除行 = 恢复预置。主键 = shared `AUTHOR_CATALOG` 的键。 */
 export const practiceStylePacks = sqliteTable("practice_style_packs", {
   author_id: text("author_id").primaryKey(), // 预置作家 id
   content: text("content").notNull(), // 用户覆盖内容
   updated_at: text("updated_at").notNull(), // ISO 8601，应用层写入
 });
 
-/**
- * writing_stats_daily：码字日统计（小说工作区专属，2026-11）——按作品、按天累计正文新增正字数。
- * 一个 data.db = 一部作品 = 一份统计；无外键 / 无软删 / 无索引（主键即日期，范围查询走主键）。
- * `chars > 0` 是表级 CHECK：只加正增量，空日不建行。
- */
+/** writing_stats_daily：码字日统计（小说工作区专属，2026-11）——按作品、按天累计正文新增正字数。一个 data.db = 一部作品 = 一份统计；
+ * 无外键 / 无软删 / 无索引（主键即日期，范围查询走主键）。 `chars > 0` 是表级 CHECK：只加正增量，空日不建行。 */
 export const writingStatsDaily = sqliteTable(
   "writing_stats_daily",
   {
@@ -210,11 +200,8 @@ export const deductionSessions = sqliteTable("deduction_sessions", {
   updated_at: text("updated_at").notNull(), // 只随改名推进（轮次写入不碰本表）
 });
 
-/**
- * deduction_rounds：推演轮次（一轮 = 三条同刻同构的候选，2026-11）——`candidates` 落库后**不可变**
- * （对照要同构同刻；改一个字走 draft）；`parent_candidate_id` 无外键（树由本列在内存里重建）；
- * `params` / `candidates` 均为 **text 模式** JSON 列。
- */
+/** deduction_rounds：推演轮次（一轮 = 三条同刻同构的候选，2026-11）——`candidates` 落库后**不可变** （对照要同构同刻；改一个字走 draft）；
+ * `parent_candidate_id` 无外键（树由本列在内存里重建）； `params` / `candidates` 均为 **text 模式** JSON 列。 */
 export const deductionRounds = sqliteTable("deduction_rounds", {
   id: text("id").primaryKey(), // 'dr-*'
   session_id: text("session_id").notNull(), // 所属推演
@@ -225,11 +212,8 @@ export const deductionRounds = sqliteTable("deduction_rounds", {
   created_at: text("created_at").notNull(), // 该轮的排序键（升序 = 树的生成序）
 });
 
-/**
- * deduction_drafts：副大纲（显式冻结的一条路径，2026-11）——生成章出生即带最终 `ch-*` id
- * （提升时原样写入 outline.json）；`promoted_at` 非 NULL = 已提升（幂等守卫 + 只读判据）；
- * 与树脱钩（随后续推演/删树不自动变化）；`chapters` 为 text 模式 JSON 列。
- */
+/** deduction_drafts：副大纲（显式冻结的一条路径，2026-11）——生成章出生即带最终 `ch-*` id （提升时原样写入 outline.json）；`promoted_at` 非 NULL = 已提升（幂等守卫 + 只读判据）；
+ * 与树脱钩（随后续推演/删树不自动变化）；`chapters` 为 text 模式 JSON 列。 */
 export const deductionDrafts = sqliteTable("deduction_drafts", {
   id: text("id").primaryKey(), // 'df-*'
   name: text("name").notNull(), // 允许重名
@@ -240,10 +224,8 @@ export const deductionDrafts = sqliteTable("deduction_drafts", {
   updated_at: text("updated_at").notNull(), // ISO 8601，应用层写入
 });
 
-/**
- * 全部业务表 + 索引的建表 SQL（幂等：CREATE TABLE/INDEX IF NOT EXISTS）——建表执行的事实来源。
- * 与上方 sqliteTable 定义必须同步（schema.test.ts 对齐断言覆盖）。
- */
+/** 全部业务表 + 索引的建表 SQL（幂等：CREATE TABLE/INDEX IF NOT EXISTS）——建表执行的事实来源。
+ * 与上方 sqliteTable 定义必须同步（schema.test.ts 对齐断言覆盖）。 */
 export const CREATE_TABLES_SQL = `
 -- entities：实体表（人物/设定/地点/伏笔/时间轴事件/时间标签点）
 CREATE TABLE IF NOT EXISTS entities (
