@@ -25,13 +25,13 @@
 - **参考**：`docs/design/build.md#测试装配test-support`
 
 ### T04 db `test-support` 与迁移
-- **目标**：`packages/db/src/test-support/` 提供 `useTempDb()`（`openDatabase` + `afterEach` 关闭与清理），迁移/查询测试改用它，净减 ≥900 行
+- **目标**：`packages/db/src/test-support/` 提供 `useTempDb()`（`openDatabase` + `afterEach` 关闭与清理）+ 可收编的**机制**助手（读结构的 `tableStructure` / `columnNames` / `entityCount`），迁移/查询测试改用它，净减 ≥350 行
 - **改动范围**：`packages/db/src/test-support/**`、`packages/db/tsconfig.json`、`packages/db/src/**/*.test.ts`
 - **依赖**：无
 - **验收**：
   1. `pnpm -r build && pnpm --filter @whispering233/ai-editor-db test` 全绿
-  2. 本卡文件清单净减 ≥900
-  3. 迁移用例仍直用 `openDatabase` + `setUserVersion`（`openProjectDatabase` 是 server 的打开管道，db 包不得依赖它）
+  2. 本卡文件清单净减 ≥350（**原定 ≥900 已作废**：db 测试 9,817 行里装配样板只有 444 行，差口全在 `it` 体内的场景/断言；按「机制可搬、期望值不可搬」实测上限 ≈390）
+  3. 迁移用例仍直用 `openDatabase` + `setUserVersion`（`openProjectDatabase` 是 server 的打开管道，db 包不得依赖它）；**直接进 `expect(...)` 的期望值常量不得搬进 harness**（否则改表结构变成改常量后全绿）
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/build.md#测试装配test-support`
 
