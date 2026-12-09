@@ -1211,7 +1211,6 @@ components:
 - **插件/第三方浮层未覆盖**：x-markdown 渲染出的表格/引用块样式由库自带，未做 token 映射。
 - **x 组件的内部面不可 token 化（已知边界）**：`Conversations` 的会话项选中/悬浮面取 antd 全局 `colorBgTextHover`（浅色 `rgba(0,0,0,0.06)`），该组件只开放 `creation*` 四个 token，无选中面 token——要把它换成精确的 `{colors.surface-muted}` 只能改全局 `colorBgTextHover`（连带 Menu 悬浮面、text 按钮悬浮面），代价大于收益（两值在白底上目测无差）。其他 x 组件（`Sender`/`Bubble`/`ThoughtChain`）同理：内部色由 x 自己派发。
 - **写作面的已知代价（`.bn-container` 改 flex）**：工具条是 `BlockNoteView` 的 children（DOM 序在 contentEditable **之后**），靠 `order:-1` 提到视觉最前 ⇒ **视觉序 ≠ DOM/焦点序**（Tab 仍先入正文）；且 `.bn-container{display:flex}` 是**无层 CSS**——将来不要给 `BlockNoteView` 的 `className` 挂 Tailwind `display` 工具类（无层胜出会静默失效）。
-- **写作页窄列页头 / 正文列最小宽度（2026-12 实测，既有外壳缺陷）**：默认窗口 1280×860 + 卷章 rail + 右栏聊天展开时，正文列约 238px、页头 actions 约 408px，7 个既有按钮被裁；1024（125% 缩放断点）正文列约 26px、11 个按钮全裁、正文每行 1–3 字。实体高亮开关在 1280 可见、1024 不可达；整页在 1024 已不可用。修复属外壳 / 页头响应式，登记 `backlog.md`。
 - **响应式未细化**：只定义 `<1024px` 的抽屉回退，触屏尺寸与最小点击区未定义。
 - **写作面纸张纹理不与文本对齐（有意）**：纹理是装饰级纸张感（间距固定、线色 1.13–1.23:1、默认关闭）。真对齐需锁死行高与段距并放弃标题类块，未做。
 - **写作面字体在缺字族的系统上会退化**：Linux 常见发行版无宋/楷/仿宋族，回落 `serif` 通用族（观感不保证）；「不下载 web 字体」优先于字体一致性。

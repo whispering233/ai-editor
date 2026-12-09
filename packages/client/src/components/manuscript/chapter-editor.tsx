@@ -316,7 +316,7 @@ export function ChapterEditor({
     [annotations.items],
   );
   const annotationRootRef = useRef<HTMLElement | null>(null);
-  /** 正文列可用宽（页头折叠判据；与 T05 的 rail 让位共用同一把尺子）= section 内容宽 */
+  /** 正文列可用宽（页头折叠判据；与卷章栏瞬态让位共用同一把尺子）= section 内容宽 */
   const [sectionWidthRef, sectionWidth] = useElementWidth<HTMLElement>();
   const headerDensity = chapterHeaderDensity(sectionWidth);
   /** 页头动作的统一禁用判据（宽列按钮与窄列「更多」菜单共用，禁止两处各算） */

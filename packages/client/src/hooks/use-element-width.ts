@@ -1,5 +1,5 @@
 // 元素宽度测量（单源）：`ResizeObserver` + callback ref，首帧 `null`。
-// 用途 = 写作页页头折叠（T04）与卷章栏瞬态让位（T05）**共用同一个测量值**，
+// 用途 = 写作页页头折叠与卷章栏瞬态让位**共用同一个测量值**，
 // 避免 CSS 容器查询与 JS 判定两套量法互相漂移（契约见 docs/ui/DESIGN.md `writing-page`）。
 //
 // 返回 `[ref, width]`：`ref` 是 callback ref（挂载 / 换节点时自动重订阅），
