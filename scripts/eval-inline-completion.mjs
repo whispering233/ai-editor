@@ -12,7 +12,7 @@
 //
 // 已知边界（不是缺陷）：**C 臂（带只读工具）当前跑不了**——它需要服务端一个「补全也带只读工具」的
 // 开发期开关，而产品面没有这个开关（Q4 裁决：C 臂只活在评测里，先不暴露）。脚本遇到 `--arm c` 会
-// 明确报错并指向 backlog 的候选卡，不静默退化成 B 臂。
+// 明确报错并说明「C 臂未立项」，不静默退化成 B 臂。
 
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";

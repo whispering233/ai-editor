@@ -11,6 +11,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- 文档守卫 `backlog-ledger.test.ts`：把 `docs/design/backlog.md` 的条目契约（一行一条、必带触发与落点、标题唯一且禁登记日期 / 批次代号、行数上限、跨文档引用的标题必须存在）变成可执行断言。
+
+### Changed
+
+- 开发遗留项收敛：`backlog.md` 只保留未排期待办，一条一行；「不做 / 已否决」的口径归位到各自设计文档（`DESIGN.md` §Rejected、`00-master-design.md`「不做的能力」、云端 / 桌面 / 练习 / 推演 / 导出各节），实测数据进 `docs/research/`，环境限制与真机验收清单进 `docs/design/build.md`。合同文档不再把说明寄存在 backlog。
+
 ## [v0.0.91] - 2026-12-10
 ### Highlights
 - 本版为内部维护版本：界面与功能与 v0.0.90 一致。

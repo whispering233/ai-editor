@@ -145,7 +145,7 @@ describe("backlog 引用完整性", () => {
       ...walk(join(REPO_ROOT, "packages")),
       join(REPO_ROOT, "AGENTS.md"),
       join(REPO_ROOT, "README.md"),
-    ].filter((file) => !file.endsWith(SELF.split("/").at(-1) ?? ""));
+    ].filter((file) => relative(REPO_ROOT, file).split(sep).join("/") !== SELF);
     const titles = backlogTitles();
     const broken = referencedTitles(files).filter(({ title }) => !titles.has(title));
     expect(broken.map(({ title, file }) => `${file} → 「${title}」`)).toEqual([]);

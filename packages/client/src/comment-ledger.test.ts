@@ -134,13 +134,12 @@ describe("backlog 不写行号引用（文档侧守卫）", () => {
 describe("合同文档不写批次代号（文档侧守卫）", () => {
   const DOC_ROOTS = ["api", "db", "ui", "design"].map((name) => join(REPO_ROOT, "docs", name));
 
-  /** `docs/{api,db,ui,design}` 下的 md；`backlog.md` 例外（它是登记来源，必须保留代号） */
+  /** `docs/{api,db,ui,design}` 下的 md（含 `backlog.md`：它已不收批次代号，条目契约另有 `backlog-ledger.test.ts`） */
   function docFiles(): { path: string; text: string }[] {
     const out: { path: string; text: string }[] = [];
     for (const root of DOC_ROOTS) {
       for (const entry of readdirSync(root)) {
         if (!entry.endsWith(".md")) continue;
-        if (root.endsWith("design") && entry === "backlog.md") continue;
         const full = join(root, entry);
         if (!statSync(full).isFile()) continue;
         out.push({
@@ -168,7 +167,7 @@ describe("合同文档不写批次代号（文档侧守卫）", () => {
     expect(files.length).toBeGreaterThan(15);
     expect(files.some((file) => file.path.startsWith("docs/api/"))).toBe(true);
     expect(files.some((file) => file.path.endsWith("docs/ui/DESIGN.md"))).toBe(true);
-    expect(files.some((file) => file.path.endsWith("backlog.md"))).toBe(false);
+    expect(files.some((file) => file.path.endsWith("backlog.md"))).toBe(true);
   });
 
   it("规则自检：命中四种代号，放过 H4 / H22 / Amazon S3", () => {
