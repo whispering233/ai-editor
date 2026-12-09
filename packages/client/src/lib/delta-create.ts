@@ -145,9 +145,8 @@ export interface DeltaFieldOption {
   panelLeaf?: boolean;
 }
 
-/** 整字段不进下拉的额外排除：`custom_fields`（record 无法用标量值表达）+ `ability_panel`
- *（面板是用户自定义树，**只有已存在的叶子**可被 Delta 改——整树不进下拉，
- * 叶子按**点分路径**动态展开，见 `entityDeltaFieldOptions` 的 `panel` 入参）*/
+/** 整字段不进下拉的额外排除：`custom_fields`（record 无法用标量值表达）+ `ability_panel` （面板是用户自定义树，**只有已存在的叶子**可被 Delta 改——整树不进下拉，
+ * 叶子按**点分路径**动态展开，见 `entityDeltaFieldOptions` 的 `panel` 入参） */
 const NON_DELTA_FIELDS: readonly string[] = ["custom_fields", "ability_panel"];
 
 /**
@@ -181,10 +180,8 @@ export function entityDeltaFieldOptions(type: string, panel?: unknown): DeltaFie
   return [...base, ...leaves];
 }
 
-/**
- * 字段的「目标当前值」（op=update 的 from 来源 / op 推断依据）。
- * 面板叶子路径（`ability_panel.<点分路径>`）→ 从面板里取该叶子的值；其余 → data 顶层字段。
- */
+/** 字段的「目标当前值」（op=update 的 from 来源 / op 推断依据）。面板叶子路径（`ability_panel.<点分路径>`）→ 从面板里取该叶子的值；
+ * 其余 → data 顶层字段。 */
 export function deltaFieldCurrentValue(
   type: string,
   field: string,
@@ -199,11 +196,8 @@ export function deltaFieldCurrentValue(
 
 // ============ op 推断与 changes 构造 ============
 
-/**
- * 当前值可否作为 op=update 的 from（服务端 schema：string | number | null）：
- * string/number → 原值；null → null（字段存在但为空，「旧值：空」）；
- * undefined（字段缺失）/boolean/数组/对象 → 不可表达（update 无旧值可写，引导改「设为」）
- */
+/** 当前值可否作为 op=update 的 from（服务端 schema：string | number | null）： string/number → 原值；null → null（字段存在但为空，
+ * 「旧值：空」）； undefined（字段缺失）/boolean/数组/对象 → 不可表达（update 无旧值可写，引导改「设为」） */
 export function resolvableFromValue(v: unknown): string | number | null | undefined {
   if (v === undefined) return undefined;
   if (v === null) return null;
@@ -211,8 +205,7 @@ export function resolvableFromValue(v: unknown): string | number | null | undefi
   return undefined;
 }
 
-/** op 选项与默认值：事实字段 → 仅 [set]（写路径已同步当前值，update 恒假冲突）；
- * 数组 → [add, remove] 默认 add；标量 → 当前值可作 from 时 [update, set] 默认 update，
+/** op 选项与默认值：事实字段 → 仅 [set]（写路径已同步当前值，update 恒假冲突）；数组 → [add, remove] 默认 add；标量 → 当前值可作 from 时 [update, set] 默认 update，
  * 否则仅 [set]（update 无旧值可写，避免提交被 400 拒绝） */
 export function inferOpOptions(args: { array: boolean; currentValue: unknown; setOnly?: boolean }): {
   options: DeltaOp[];

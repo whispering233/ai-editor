@@ -54,10 +54,8 @@ export function normalizeCharacterName(name: string): string {
   return name.trim().toLowerCase();
 }
 
-/**
- * 重名判据（**软提示，不阻断提交**）：命中 → 返回既有条目的原文姓名，未命中/空名 → `null`。
- * 候选集来自 `GET /entity/character`（该端点默认过滤软删 → **已软删的同名角色不提示**）。
- */
+/** 重名判据（**软提示，不阻断提交**）：命中 → 返回既有条目的原文姓名，未命中/空名 → `null`。
+ * 候选集来自 `GET /entity/character`（该端点默认过滤软删 → **已软删的同名角色不提示**）。 */
 export function findDuplicateCharacterName(
   items: readonly { name: string }[],
   name: string,
@@ -104,10 +102,8 @@ export function pruneCharacterFormValues(
   return out;
 }
 
-/**
- * 创建载荷（`POST /entity/character`）：姓名走 `entities.name` 列，其余走 `data`；
- * 能力面板**非空时**深拷贝写入（空面板 = 不写该键——与「空白面板」选项一致）。
- */
+/** 创建载荷（`POST /entity/character`）：姓名走 `entities.name` 列，其余走 `data`；
+ * 能力面板**非空时**深拷贝写入（空面板 = 不写该键——与「空白面板」选项一致）。 */
 export function buildCharacterCreatePayload(input: {
   name: string;
   basics: Record<string, unknown>;

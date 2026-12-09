@@ -73,10 +73,7 @@ export const HOOK_TIMING_LABEL: Record<string, string> = {
   endgame: "终局",
 };
 
-/**
- * 摘要单元格文案：hook 的 status/payoff_timing 走枚举映射（planted → 「已埋设」），
- * 其余类型字符串原样；缺失/空值 → "—"（表格占位）
- */
+/** 摘要单元格文案：hook 的 status/payoff_timing 走枚举映射（planted → 「已埋设」），其余类型字符串原样；缺失/空值 → "—"（表格占位） */
 export function summaryCellText(type: EntityType, key: string, value: unknown): string {
   if (value === undefined || value === null || value === "") return "—";
   if (type === "hook" && key === "status") return HOOK_STATUS_LABEL[String(value)] ?? String(value);

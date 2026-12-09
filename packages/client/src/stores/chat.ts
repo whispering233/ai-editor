@@ -203,11 +203,8 @@ export function parseContextUsage(raw: unknown): ContextUsage | null {
   return null;
 }
 
-/**
- * 解析帧/历史响应里的 `usage`（会话累计账目；口径见 `docs/api/80-api-chat.md` §会话用量字段）：
- * 六个必选字段必须是非负有限数、`subscription` 必须是布尔；`cacheHitRate` 为可选键
- * （分母为 0 时服务端省略），出现时必须是 0..1 的有限数。任一处非法 → 整帧丢弃（调用方保留旧值）。
- */
+/** 解析帧/历史响应里的 `usage`（会话累计账目；口径见 `docs/api/80-api-chat.md` §会话用量字段）：六个必选字段必须是非负有限数、`subscription` 必须是布尔；
+ * `cacheHitRate` 为可选键（分母为 0 时服务端省略），出现时必须是 0..1 的有限数。任一处非法 → 整帧丢弃（调用方保留旧值）。 */
 export function parseChatUsage(raw: unknown): ChatUsage | null {
   const record = asRecord(raw);
   if (record === null) return null;
@@ -232,11 +229,8 @@ export function parseChatUsage(raw: unknown): ChatUsage | null {
   };
 }
 
-/**
- * 解析 assistant `message_end` 帧里的 `speed`（解码速度；口径见 `docs/api/80-api-chat.md` §会话用量字段）：
- * `outputTokens` / `tps` 必须 > 0、`ms` 必须 ≥ 0（均须有限）——否则 null（调用方保留旧值）。
- * 历史接口不带该字段（时序不落盘）：历史会话下 speed 恒为 null。
- */
+/** 解析 assistant `message_end` 帧里的 `speed`（解码速度；口径见 `docs/api/80-api-chat.md` §会话用量字段）： `outputTokens` / `tps` 必须 > 0、
+ * `ms` 必须 ≥ 0（均须有限）——否则 null（调用方保留旧值）。历史接口不带该字段（时序不落盘）：历史会话下 speed 恒为 null。 */
 export function parseSpeed(raw: unknown): ChatSpeed | null {
   const record = asRecord(raw);
   if (record === null) return null;
@@ -261,11 +255,8 @@ interface ChatState {
   newSession: () => void;
  /** 清空会话状态（关闭项目/切项目；订阅已自动调用，保留为显式入口） */
   clearSessions: () => void;
- /**
- * 物理删除会话（DELETE /chat/sessions/:id，需二次确认由调用方承担）：
- * 成功 → 列表移除 + （删的是当前会话则回「新会话」）+ toast；
- * 失败 → 不改本地列表（404 例外：目标已不存在 → 刷新列表），并**抛出**让确认框保持打开展示错误
- */
+ /** 物理删除会话（DELETE /chat/sessions/:id，需二次确认由调用方承担）：成功 → 列表移除 + （删的是当前会话则回「新会话」）+ toast；
+  * 失败 → 不改本地列表（404 例外：目标已不存在 → 刷新列表），并**抛出**让确认框保持打开展示错误 */
   deleteSession: (sessionId: string) => Promise<void>;
 
  // ---- 消息流 ----
@@ -348,26 +339,19 @@ interface ChatState {
  /** 断连横幅 [重新发送]：移除断连残留的重复消息后重发上一条用户消息 */
   resendLast: () => void;
  /** 用户主动停止生成（`Sender` 的 loading 态停止按钮）：abort 在途请求 ⇒ 服务端走同一条断连取消链路，
- * 本轮不会再收到 `agent_end` ⇒ 收尾（复位流式态 / 折叠思考块 / 清空运行态提案与工具表）全在这里做完，
- * **保留已生成的半截正文**；`statusNote` 置「已停止生成」 */
+  * 本轮不会再收到 `agent_end` ⇒ 收尾（复位流式态 / 折叠思考块 / 清空运行态提案与工具表）全在这里做完， **保留已生成的半截正文**；`statusNote` 置「已停止生成」 */
   stopStreaming: () => void;
 
  // ---- 提案确认/拒绝（真实调用 confirm/reject 端点） ----
- /**
- * 确认提案：成功 → status=confirmed（按钮禁用由 status 驱动）；
- * 409 PROPOSAL_STALE → stale（卡标「数据已变化」）；404 NOT_FOUND / 409 MISMATCH → 移除卡片；
- * 其他错误（500 执行失败/网络失败）→ 保持 pending 可重试 + toast 提示
- */
+ /** 确认提案：成功 → status=confirmed（按钮禁用由 status 驱动）； 409 PROPOSAL_STALE → stale（卡标「数据已变化」）；404 NOT_FOUND / 409 MISMATCH → 移除卡片；
+  * 其他错误（500 执行失败/网络失败）→ 保持 pending 可重试 + toast 提示 */
   confirmProposal: (proposalId: string) => Promise<void>;
  /** 拒绝提案：语义同 confirm，成功 → status=rejected */
   rejectProposal: (proposalId: string) => Promise<void>;
  /** 批量动作在途（组卡「全部确认 / 全部拒绝」按钮禁用；逐条 `processing` 只防单条） */
   proposalBatchRunning: boolean;
- /**
- * 全部确认（组卡批量动作）：串行逐条复用单条路径（**无服务端批量端点**），逐条记账、
- * 单条失败继续；任一确认成功只 `notifyDataChanged()` 一次；结束只发一条汇总 toast。
- * 无 pending / 批量在途 → 直接返回。
- */
+ /** 全部确认（组卡批量动作）：串行逐条复用单条路径（**无服务端批量端点**），逐条记账、单条失败继续；任一确认成功只 `notifyDataChanged()` 一次；
+  * 结束只发一条汇总 toast。无 pending / 批量在途 → 直接返回。 */
   confirmAllProposals: () => Promise<void>;
  /** 全部拒绝：语义同 confirmAllProposals（不改数据 ⇒ 不发数据变更信号） */
   rejectAllProposals: () => Promise<void>;
@@ -482,9 +466,8 @@ let toolDetailsSeq = 0;
 /** 批量动作代次：切会话/切项目/新轮次时自增，旧批在下一个 await 后自行退出 */
 let proposalBatchSeq = 0;
 
-/** 分支展示身份别名：服务端分支点的 user message id → 当前视图里的乐观 `local-*` / 历史 id。
- * 编辑重发 / 重新生成后新 user 消息是旧消息的兄弟，服务端只认自己的 id；客户端只做展示映射，
- * 不改会话文件、不改持久化 id（见 docs/design/30-agent-loop.md §6「客户端身份对齐」）。 */
+/** 分支展示身份别名：服务端分支点的 user message id → 当前视图里的乐观 `local-*` / 历史 id。编辑重发 / 重新生成后新 user 消息是旧消息的兄弟，
+ * 服务端只认自己的 id；客户端只做展示映射，不改会话文件、不改持久化 id（见 docs/design/30-agent-loop.md §6「客户端身份对齐」）。 */
 let localUserAliases = new Map<string, string>();
 /** 本轮分支动作结束后，把最后一条 branchPoint 对齐到哪条当前气泡（一次性）：
  * - last = edit / regenerate 新 user 消息是当前视图气泡

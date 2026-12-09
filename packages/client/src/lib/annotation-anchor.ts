@@ -67,10 +67,7 @@ export function findQuoteInBlock(
   return { from: range.from, to: range.to, normalized: true };
 }
 
-/**
- * 这段引文是否还存在于正文里（**只要在，就不算 orphan**）。
- * 抽屉的 orphan 分组用它：那里只需要「有没有」，逐块定位是装饰层的活（`findQuoteInBlock`）。
- */
+/** 这段引文是否还存在于正文里（**只要在，就不算 orphan**）。抽屉的 orphan 分组用它：那里只需要「有没有」，逐块定位是装饰层的活（`findQuoteInBlock`）。 */
 export function quoteExistsInText(text: string, quote: string): boolean {
   if (quote.length < ANNOTATION_QUOTE_MIN_MATCH_CHARS) return false;
   // 短引文与归一都比较便宜，但正文可能有几十万字：先试精确子串（绝大多数情况一击命中）

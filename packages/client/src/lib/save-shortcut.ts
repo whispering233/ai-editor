@@ -68,12 +68,8 @@ function handleKeyDown(e: KeyboardEvent): void {
   if (resolveSaveKeydown(e)) runSaveShortcut();
 }
 
-/**
- * 快捷键流程（keydown 调用；导出以便单测）：只触发栈顶保存动作。
- * 无注册者 = 本页无保存动作 → 什么都不做（浏览器默认行为已由 `resolveSaveKeydown` 拦下）。
- * 返回 `false` 与 promise 拒绝都只在这里兜底：各页保存失败都有自己的可见 UI，这里不重复提示，
- * 也不写 `.backups/`、不推云端。
- */
+/** 快捷键流程（keydown 调用；导出以便单测）：只触发栈顶保存动作。无注册者 = 本页无保存动作 → 什么都不做（浏览器默认行为已由 `resolveSaveKeydown` 拦下）。
+ * 返回 `false` 与 promise 拒绝都只在这里兜底：各页保存失败都有自己的可见 UI，这里不重复提示，也不写 `.backups/`、不推云端。 */
 export function runSaveShortcut(): void {
   const save = triggerSaveShortcut();
   if (save === null) return;

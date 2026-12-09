@@ -40,10 +40,8 @@ export const CHARACTER_MUTABLE_DATA_KEYS = [
   "personality",
 ] as const satisfies readonly EntityDataKey<"character">[];
 
-/**
- * 详情页字段渲染顺序（**单一清单**）：档案式阅读顺序 = 身份（角色定位）→ 短字段（假名/性别/年龄/种族）
- * → 长篇（描述/性格/动机）。可变性分层**不进 UI**（两 tab 共用本顺序，label 逐一致才好对比）。
- */
+/** 详情页字段渲染顺序（**单一清单**）：档案式阅读顺序 = 身份（角色定位）→ 短字段（假名/性别/年龄/种族） → 长篇（描述/性格/动机）。
+ * 可变性分层**不进 UI**（两 tab 共用本顺序，label 逐一致才好对比）。 */
 export const CHARACTER_DETAIL_FIELD_KEYS = [
   "role",
   "priority",
@@ -70,10 +68,7 @@ type MissingCharacterDataKeys = Exclude<EntityDataKey<"character">, RenderedChar
 const _characterDataKeysExhaustive: MissingCharacterDataKeys extends never ? true : false = true;
 void _characterDataKeysExhaustive; // 读取一次以满足 noUnusedLocals / eslint（断言本身只在编译期有意义）
 
-/**
- * 按 key 取字段配置（缺失 → 抛错：配置漂移应在测试里立刻暴露，不静默丢字段）。
- * label/control 单一来源仍 = `detailFieldsForType("character")`。
- */
+/** 按 key 取字段配置（缺失 → 抛错：配置漂移应在测试里立刻暴露，不静默丢字段）。 label/control 单一来源仍 = `detailFieldsForType("character")`。 */
 export function characterFieldsByKeys(keys: readonly string[]): DetailFieldConfig[] {
   const all = detailFieldsForType("character");
   return keys.map((key) => {
@@ -99,11 +94,8 @@ export interface CharacterBasicsErrors {
   description: string | null;
 }
 
-/**
- * 必填判据（**仅前端**，服务端不硬校验——见 `docs/db/10-db-novel.md`）：`trim` 后非空即通过。
- * `name` 一并校验：姓名入力在档案网格首位（`entities.name`），空名会被服务端 400 拦下，
- * 这里提前拦截以避免无效往返。
- */
+/** 必填判据（**仅前端**，服务端不硬校验——见 `docs/db/10-db-novel.md`）：`trim` 后非空即通过。 `name` 一并校验：姓名入力在档案网格首位（`entities.name`），
+ * 空名会被服务端 400 拦下，这里提前拦截以避免无效往返。 */
 export function validateCharacterBasics(input: {
   name: unknown;
   description: unknown;
@@ -121,26 +113,18 @@ export function hasCharacterBasicsErrors(errors: CharacterBasicsErrors): boolean
   return errors.name !== null || errors.description !== null;
 }
 
-/**
- * 字段值判空（`trim` 口径，与 `validateCharacterBasics` 同源）：非字符串（undefined/null/数字）一律视为空。
- * 供「描述为空」提示与调用方自建提示复用，避免两处各自写判据。
- */
+/** 字段值判空（`trim` 口径，与 `validateCharacterBasics` 同源）：非字符串（undefined/null/数字）一律视为空。
+ * 供「描述为空」提示与调用方自建提示复用，避免两处各自写判据。 */
 export function isEmptyTextField(raw: unknown): boolean {
   return typeof raw !== "string" || raw.trim() === "";
 }
 
-/**
- * 「描述为空」提示文案（档案网格「描述」字段下方，**仅可编辑态且值为空**时展示）。
- * 存在意义：`description` 是硬必填 ⇒ 历史空值角色在补齐前**保存不了任何修改**，
- * 不给提示时会表现为「保存按钮无效」，用户无从得知原因。
- */
+/** 「描述为空」提示文案（档案网格「描述」字段下方，**仅可编辑态且值为空**时展示）。存在意义：`description` 是硬必填 ⇒ 历史空值角色在补齐前**保存不了任何修改**，
+ * 不给提示时会表现为「保存按钮无效」，用户无从得知原因。 */
 export const DESCRIPTION_EMPTY_HINT = "描述为空，保存前需填写";
 
-/**
- * 大纲在途加载文案（**单一来源**）：进度节点选择器与阅读进度 tab 的位置提示共用同一常量，
- * 避免出现「新旧两套」加载文案；大纲未到位时阅读进度 tab 展示的是初始 `data` 而非位置累积结果，
- * 提示必须随之出现（否则暂时"看似已算完"）。
- */
+/** 大纲在途加载文案（**单一来源**）：进度节点选择器与阅读进度 tab 的位置提示共用同一常量，避免出现「新旧两套」加载文案；
+ * 大纲未到位时阅读进度 tab 展示的是初始 `data` 而非位置累积结果，提示必须随之出现（否则暂时"看似已算完"）。 */
 export const OUTLINE_LOADING_TEXT = "大纲加载中…";
 
 /** tab 判据结果（默认 tab + 阅读进度四态；两者同源，不得各自推导） */
@@ -151,9 +135,7 @@ export interface CharacterTabState {
   positionState: CharacterPositionState;
 }
 
-/**
- * 默认 tab 判据（卡片 3.2 原口径，保留为组合件）：设置了 `current_position` → 「阅读进度」；未设置 → 「人物档案」。
- */
+/** 默认 tab 判据（卡片 3.2 原口径，保留为组合件）：设置了 `current_position` → 「阅读进度」；未设置 → 「人物档案」。 */
 export function resolveDefaultTab(currentPosition: string | null | undefined): CharacterViewTab {
   return typeof currentPosition === "string" && currentPosition.trim() !== ""
     ? "current"
@@ -198,10 +180,8 @@ export function resolveTabState(input: {
   return { tab: positionState === "ok" ? "current" : "initial", positionState };
 }
 
-/**
- * 阅读进度 tab 的进度节点默认值：`current_position` 必须在**章节点选项**里（软删/非章 → 空串 = 要求手动选择）。
- * 与 `ComputePreview` 同口径——选项只列章（状态按章序前缀累积，场景/卷只是某章的别名，卡 7.1）。
- */
+/** 阅读进度 tab 的进度节点默认值：`current_position` 必须在**章节点选项**里（软删/非章 → 空串 = 要求手动选择）。
+ * 与 `ComputePreview` 同口径——选项只列章（状态按章序前缀累积，场景/卷只是某章的别名，卡 7.1）。 */
 export function resolveCurrentAtNode(
   currentPosition: string | null | undefined,
   nodeIds: readonly string[],

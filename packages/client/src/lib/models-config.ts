@@ -102,10 +102,8 @@ function providerFormOf(id: string, raw: Record<string, unknown>): ProviderFormR
   };
 }
 
-/**
- * `models.json` 文本 → 自定义 provider 列表 + 顶层原始对象（未知键透传用）。
- * 空文本 = 空列表；坏 JSON / 结构不符 → `reason`（面板据此禁用编辑并指路 JSON 编辑器）。
- */
+/** `models.json` 文本 → 自定义 provider 列表 + 顶层原始对象（未知键透传用）。空文本 = 空列表；
+ * 坏 JSON / 结构不符 → `reason`（面板据此禁用编辑并指路 JSON 编辑器）。 */
 export function readCustomProviders(text: string): ReadProvidersResult {
   if (text.trim() === "") return { ok: true, original: {}, providers: [] };
   const parsed = parseJsonc(text);
@@ -159,10 +157,8 @@ function providerEntryOf(provider: CustomProviderForm): Record<string, unknown> 
   return entry;
 }
 
-/**
- * 顶层原始对象 + 表单 provider 列表 → 整份 `models.json` 文本。
- * `{...original, providers: {...}}`：顶层未知键原样在，provider / 模型级未知键经 `extra` 原样回写。
- */
+/** 顶层原始对象 + 表单 provider 列表 → 整份 `models.json` 文本。 `{...original, providers: {...}}`：顶层未知键原样在，
+ * provider / 模型级未知键经 `extra` 原样回写。 */
 export function composeModelsText(
   original: Record<string, unknown>,
   providers: readonly CustomProviderForm[],
@@ -197,10 +193,7 @@ function positiveIntError(value: string): string | null {
   return null;
 }
 
-/**
- * 弹窗校验：provider `id` 必填且不与 `takenIds`（其他已在文件里的 provider id）重复、
- * 模型 `id` 必填且同 provider 内不重复、数字字段正整数或空。
- */
+/** 弹窗校验：provider `id` 必填且不与 `takenIds`（其他已在文件里的 provider id）重复、模型 `id` 必填且同 provider 内不重复、数字字段正整数或空。 */
 export function validateProviderForm(
   form: CustomProviderForm,
   takenIds: readonly string[] = [],

@@ -46,10 +46,7 @@ export const ENTITY_HOVER_OPEN_DELAY_MS = 180;
 /** 移开后的关闭宽限（便于把指针移进卡片） */
 export const ENTITY_HOVER_CLOSE_GRACE_MS = 120;
 
-/**
- * 计算卡片位置：优先命中段下方；下方放不下翻到上方；左右按视口 clamp。
- * 顶部也 clamp 到 margin（极小视口下可能压到命中段，但不越出视口）。
- */
+/** 计算卡片位置：优先命中段下方；下方放不下翻到上方；左右按视口 clamp。顶部也 clamp 到 margin（极小视口下可能压到命中段，但不越出视口）。 */
 export function entityCardPosition(input: {
   anchorRect: EntityCardAnchor;
   cardSize: EntityCardSize;

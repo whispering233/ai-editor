@@ -53,10 +53,8 @@ function chapterTitleOf(
   return findNode(tree?.children ?? [], id)?.title ?? "";
 }
 
-/**
- * 结果条视图：`promoted[]` 的链序 + `nodes` 的标题 + 大纲树的编号 / 卷名。
- * `alreadyPromoted` **不影响渲染**——同一个动作重复点，结果必须一致地展示（幂等不是错误）。
- */
+/** 结果条视图：`promoted[]` 的链序 + `nodes` 的标题 + 大纲树的编号 / 卷名。 `alreadyPromoted` **不影响渲染**——同一个动作重复点，
+ * 结果必须一致地展示（幂等不是错误）。 */
 export function promoteResultView(
   res: DeductionPromoteRes,
   tree: OutlineTree | null,
@@ -112,20 +110,15 @@ export function promoteFailure(err: unknown): PromoteFailure {
   return { kind: "other", message: "提升失败，请重试" };
 }
 
-/**
- * 提升按钮的二次确认（`ui.confirm`）：必须说清是**纯追加**（不删任何既有章），
- * 否则用户会以为「提升 = 用副大纲替换主大纲」。
- */
+/** 提升按钮的二次确认（`ui.confirm`）：必须说清是**纯追加**（不删任何既有章），否则用户会以为「提升 = 用副大纲替换主大纲」。 */
 export const PROMOTE_CONFIRM = {
   title: "提升为主大纲？",
   description:
     "会从起点之后追加这份副大纲的章，不删除任何既有章节；提升后这份副大纲冻结为只读。",
 } as const;
 
-/**
- * 提升不可点的理由（`null` = 可点）：按钮 `title` 直接给这句。
- * **不含在途**——在途由 `loading` 表达（antd 的 loading 已阻断重复点击，不再叠一层 `disabled`）。
- */
+/** 提升不可点的理由（`null` = 可点）：按钮 `title` 直接给这句。 **不含在途**——在途由 `loading` 表达（antd 的 loading 已阻断重复点击，
+ * 不再叠一层 `disabled`）。 */
 export function promoteBlockedReason(input: {
   /** 详情已到（未到时不给发请求的入口） */
   loaded: boolean;

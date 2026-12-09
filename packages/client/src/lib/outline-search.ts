@@ -64,11 +64,7 @@ function collect(
   }
 }
 
-/**
- * 搜索大纲树：匹配 title + summary（大小写不敏感），跳过软删节点，
- * 按阅读序（DFS = 树序）返回**全部**命中。
- * 空查询 / 纯空白 → 空数组（不显示命中列表）。
- */
+/** 搜索大纲树：匹配 title + summary（大小写不敏感），跳过软删节点，按阅读序（DFS = 树序）返回**全部**命中。空查询 / 纯空白 → 空数组（不显示命中列表）。 */
 export function matchOutlineNodes(
   nodes: readonly OutlineNode[],
   query: string,

@@ -44,9 +44,7 @@ export function parentOptionsForType(nodes: OutlineNode[], type: OutlineNodeType
   return options;
 }
 
-/**
- * 在树中查找节点（按 id；含 root 虚拟 id 时返回 null——root 不是 OutlineNode）
- */
+/** 在树中查找节点（按 id；含 root 虚拟 id 时返回 null——root 不是 OutlineNode） */
 export function findNode(nodes: OutlineNode[], nodeId: string): OutlineNode | null {
   for (const n of nodes) {
     if (n.id === nodeId) return n;
@@ -58,10 +56,8 @@ export function findNode(nodes: OutlineNode[], nodeId: string): OutlineNode | nu
   return null;
 }
 
-/**
- * 根到节点的祖先链（含节点自身，不含虚拟 root），如 ["vol-1","ch-3","sc-9"]；
- * 找不到返回 null。跨页定位用（U4）：展开折叠祖先使节点进入 DOM + 确认节点存在。
- */
+/** 根到节点的祖先链（含节点自身，不含虚拟 root），如 ["vol-1","ch-3","sc-9"]；
+ * 找不到返回 null。跨页定位用（U4）：展开折叠祖先使节点进入 DOM + 确认节点存在。 */
 export function findNodePath(
   nodes: OutlineNode[],
   nodeId: string,
@@ -97,19 +93,12 @@ export function flattenTree(
   return acc;
 }
 
-/**
- * 节点总数超过该值时，大纲页初始只展开卷（实测：4,020 节点的书全展开 = 3,020 行 /
- * 58,579 DOM / long task 共 4.3s；20 卷收起后首屏与二百节点级小书同量级）。
- * 小书（≤ 阈值）行为不变——仍然全展开。
- */
+/** 节点总数超过该值时，大纲页初始只展开卷（实测：4,020 节点的书全展开 = 3,020 行 / 58,579 DOM / long task 共 4.3s；
+ * 20 卷收起后首屏与二百节点级小书同量级）。小书（≤ 阈值）行为不变——仍然全展开。 */
 export const OUTLINE_AUTO_COLLAPSE_NODE_LIMIT = 300;
 
-/**
- * 大纲页的初始折叠集合：小树返回空集（= 全部展开，既有行为）；大树返回**全部卷 id**
- * （章与场景收起，展开某一卷才渲染它的子树）。
- * 只决定"初始"状态——调用方必须按项目初始化一次，不能在每次树重拉后重算
- * （否则用户手动展开的卷会被 reload 反复重置）。
- */
+/** 大纲页的初始折叠集合：小树返回空集（= 全部展开，既有行为）；大树返回**全部卷 id** （章与场景收起，展开某一卷才渲染它的子树）。
+ * 只决定"初始"状态——调用方必须按项目初始化一次，不能在每次树重拉后重算（否则用户手动展开的卷会被 reload 反复重置）。 */
 export function initialCollapsedNodes(tree: OutlineTree | null): Set<string> {
   if (tree === null) return new Set();
   if (flattenTree(tree.children).length <= OUTLINE_AUTO_COLLAPSE_NODE_LIMIT) return new Set();
@@ -177,10 +166,7 @@ export function editFailureRecovery(code: string | null): "abandon" | "restore" 
   return code === "OUTLINE_NODE_NOT_FOUND" ? "abandon" : "restore";
 }
 
-/**
- * 在树中查找节点（或 root）的子节点列表——拖拽移动计算目标 order 用。
- * root → 树的顶层 children；目标不存在 → null；目标无 children（scene）→ []
- */
+/** 在树中查找节点（或 root）的子节点列表——拖拽移动计算目标 order 用。 root → 树的顶层 children；目标不存在 → null；目标无 children（scene）→ [] */
 export function findNodeChildren(nodes: OutlineNode[], nodeId: string): OutlineNode[] | null {
   if (nodeId === ROOT_NODE_ID) return nodes;
   const search = (children: TreeNode[]): OutlineNode[] | null => {
@@ -311,12 +297,8 @@ export function resolveDropPlan(
   return null;
 }
 
-/**
- * 拖放是否为**原地放置**（父不变且移动后位置不变 → 无需请求）。
- * order 为**剔除拖拽节点后**的插入位置（dropInsertOrder 第三参语义）——服务端移除节点后插入该 order
- * 的位置恰与当前 index 相同即原地；order 与当前 index 的偏差即真实位移，无需再模拟服务端 clamp。
- * 跨父移动 → false（必然移动）。
- */
+/** 拖放是否为**原地放置**（父不变且移动后位置不变 → 无需请求）。 order 为**剔除拖拽节点后**的插入位置（dropInsertOrder 第三参语义）——服务端移除节点后插入该 order 的位置恰与当前 index 相同即原地；
+ * order 与当前 index 的偏差即真实位移，无需再模拟服务端 clamp。跨父移动 → false（必然移动）。 */
 export function isNoopDrop(
   nodes: OutlineNode[],
   dragNodeId: string,
@@ -330,11 +312,8 @@ export function isNoopDrop(
 
 // ============ 章节点选项（锚点仅章：Delta / current_position / 伏笔锚点都只挂在章上） ============
 
-/**
- * 章节点选项（扁平化 + 缩进 `depth`，保留原层级深度）：所有"选章"的下拉共用（伏笔埋点/推进回收、
- * 人物页「阅读进度」的进度节点、通用 compute 探针）——卷/场景不承载锚点，服务端写入侧同样 400。
- * 软删节点及其子树跳过。
- */
+/** 章节点选项（扁平化 + 缩进 `depth`，保留原层级深度）：所有"选章"的下拉共用（伏笔埋点/推进回收、人物页「阅读进度」的进度节点、
+ * 通用 compute 探针）——卷/场景不承载锚点，服务端写入侧同样 400。软删节点及其子树跳过。 */
 export function chapterNodeOptions(tree: OutlineTree | null): FlatNodeOption[] {
   const out: FlatNodeOption[] = [];
   const visit = (nodes: readonly OutlineNode[], depth: number): void => {
@@ -357,10 +336,8 @@ export interface VolumeOption {
   chapterCount: number;
 }
 
-/**
- * 卷选项（新建推演的「卷末」分支）：顶层可见卷按树序；软删卷 / 根级直挂章不产生选项。
- * 空卷 `chapterCount = 0`（UI 显示「卷首（暂无章）」），非空卷显示「卷末」。
- */
+/** 卷选项（新建推演的「卷末」分支）：顶层可见卷按树序；软删卷 / 根级直挂章不产生选项。空卷 `chapterCount = 0`（UI 显示「卷首（暂无章）」），
+ * 非空卷显示「卷末」。 */
 export function visibleVolumeOptions(tree: OutlineTree | null): VolumeOption[] {
   const labels = numberOutline(tree).labels;
   const out: VolumeOption[] = [];
@@ -378,10 +355,8 @@ export function visibleVolumeOptions(tree: OutlineTree | null): VolumeOption[] {
   return out;
 }
 
-/**
- * 章起点候选项（新建推演的「章之后」分支）：**只列属于卷的可见章**。
- * 存量直挂 root 的章不列（服务端建推演后提升不了，没有落点卷）；章号 = `numberOutline` 派生。
- */
+/** 章起点候选项（新建推演的「章之后」分支）：**只列属于卷的可见章**。存量直挂 root 的章不列（服务端建推演后提升不了，
+ * 没有落点卷）；章号 = `numberOutline` 派生。 */
 export function volumeChapterOptions(tree: OutlineTree | null): { id: string; label: string }[] {
   return numberOutline(tree)
     .chapterRows.filter((row) => row.volumeId !== ROOT_NODE_ID)
@@ -472,10 +447,8 @@ export function toggleFilterValue(values: readonly string[], value: string): str
     : [...values, value];
 }
 
-/**
- * 单节点是否命中：跨维度 AND。**没带该维度字段的节点不命中**（卷无状态无标签、场景无状态）——
- * 否则按状态筛选会把整棵树原样留下（卷 / 场景不带状态 ⇒ 无条件通过）。
- */
+/** 单节点是否命中：跨维度 AND。**没带该维度字段的节点不命中**（卷无状态无标签、
+ * 场景无状态）—— 否则按状态筛选会把整棵树原样留下（卷 / 场景不带状态 ⇒ 无条件通过）。 */
 function matchesOutlineFilter(node: OutlineNode, filter: OutlineFilter): boolean {
   if (filter.statuses.length > 0) {
     if (node.type !== "chapter") return false;
@@ -491,11 +464,8 @@ function matchesOutlineFilter(node: OutlineNode, filter: OutlineFilter): boolean
   return true;
 }
 
-/**
- * 按筛选条件过滤树：命中节点**连同其祖先链**保留（否则子节点无处挂），未命中的整枝丢弃；
- * 全部不命中 → 空数组。软删节点及其子树跳过（与编号 `numberVisibleOutline` 同口径；
- * 服务端 tree 已滤，此处防御）。无筛选条件 → 原样返回（不复制整树）。
- */
+/** 按筛选条件过滤树：命中节点**连同其祖先链**保留（否则子节点无处挂），未命中的整枝丢弃；全部不命中 → 空数组。软删节点及其子树跳过（与编号 `numberVisibleOutline` 同口径；
+ * 服务端 tree 已滤，此处防御）。无筛选条件 → 原样返回（不复制整树）。 */
 export function filterOutlineNodes(
   nodes: readonly OutlineNode[],
   filter: OutlineFilter,

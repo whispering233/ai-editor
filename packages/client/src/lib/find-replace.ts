@@ -59,10 +59,7 @@ function escapeRegExp(input: string): string {
   return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * 单个文本块内的全部命中（按出现顺序、不重叠、封顶 `FIND_MAX_MATCHES`）。
- * 空查询 = 零命中；`caseSensitive` 缺省 = 不区分大小写（中文不受影响）。
- */
+/** 单个文本块内的全部命中（按出现顺序、不重叠、封顶 `FIND_MAX_MATCHES`）。空查询 = 零命中；`caseSensitive` 缺省 = 不区分大小写（中文不受影响）。 */
 export function findMatches(
   text: string,
   query: string,
@@ -82,10 +79,7 @@ export function findMatches(
   return out;
 }
 
-/**
- * 循环取下一处下标：`direction = 1` 下一个、`-1` 上一个。
- * `total <= 0` 返回 -1（无命中）；当前下标越界 / 未选（-1）时从首 / 尾开始。
- */
+/** 循环取下一处下标：`direction = 1` 下一个、`-1` 上一个。 `total <= 0` 返回 -1（无命中）；当前下标越界 / 未选（-1）时从首 / 尾开始。 */
 export function nextMatchIndex(current: number, total: number, direction: 1 | -1): number {
   if (total <= 0) return -1;
   if (current < 0 || current >= total) return direction === 1 ? 0 : total - 1;

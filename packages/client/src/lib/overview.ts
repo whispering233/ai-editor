@@ -80,10 +80,7 @@ export interface OverviewStatusInput {
   entityTotals: Partial<Record<EntityType, number>> | null;
 }
 
-/**
- * 底部状态行条目（栅格之外的一行；页面用 `·` 连接）。
- * 计数全部来自既有请求（大纲树 + 四个实体 `total`）——不新增端点、不含「全书字数」。
- */
+/** 底部状态行条目（栅格之外的一行；页面用 `·` 连接）。计数全部来自既有请求（大纲树 + 四个实体 `total`）——不新增端点、不含「全书字数」。 */
 export function overviewStatusItems(input: OverviewStatusInput): string[] {
   const { language, summary, entityTotals } = input;
   const items = [language === "zh" ? "中文" : "English"];
@@ -140,11 +137,8 @@ export interface StoryFields {
   storyConcept: string;
 }
 
-/**
- * 三字段 → `PUT /project/config` 请求体：**只带值变了的键**（空对象 = 无变更，调用点据此不发请求）。
- * 请求体键是 snake_case（`story_concept`），配置对象 / 响应里是 camelCase（`storyConcept`）。
- * 字段留空 + 保存 = 清空（空串是显式写，不是「不动」）。
- */
+/** 三字段 → `PUT /project/config` 请求体：**只带值变了的键**（空对象 = 无变更，调用点据此不发请求）。请求体键是 snake_case（`story_concept`），
+ * 配置对象 / 响应里是 camelCase（`storyConcept`）。字段留空 + 保存 = 清空（空串是显式写，不是「不动」）。 */
 export function storyPatch(baseline: StoryFields, draft: StoryFields): UpdateProjectConfigBody {
   const patch: UpdateProjectConfigBody = {};
   if (draft.logline !== baseline.logline) patch.logline = draft.logline;
@@ -209,11 +203,8 @@ function chapterLabelOf(outline: OutlineTree, chapterId: string): string {
   );
 }
 
-/**
- * 「继续写作」的目标章：目标解析单源 = `lib/writing.ts` 的 `resolveWritingTarget`
- * （最近打开 → 服务端回退），这里只补展示用的标题 / 章号 / 字数。
- * 解析不到章（空书 / 树未加载）→ null（页头按钮据此 disabled）。
- */
+/** 「继续写作」的目标章：目标解析单源 = `lib/writing.ts` 的 `resolveWritingTarget` （最近打开 → 服务端回退），
+ * 这里只补展示用的标题 / 章号 / 字数。解析不到章（空书 / 树未加载）→ null（页头按钮据此 disabled）。 */
 export function continueWritingInfo(
   outline: OutlineTree | null,
   lastOpenedId: string | null,
@@ -230,10 +221,7 @@ export function continueWritingInfo(
   };
 }
 
-/**
- * 阅读进度（`config.currentPosition`）的目标：章号拿不到时回退展示原 id
- * （树未加载 / 该章已软删时不能假装有一章）。
- */
+/** 阅读进度（`config.currentPosition`）的目标：章号拿不到时回退展示原 id （树未加载 / 该章已软删时不能假装有一章）。 */
 export function readingProgressInfo(
   outline: OutlineTree | null,
   currentPositionId: string | null,

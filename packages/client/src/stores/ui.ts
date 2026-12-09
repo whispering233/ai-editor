@@ -49,42 +49,30 @@ interface UiState {
  /** 结束对话框（由 ConfirmDialog 组件调用） */
   resolveConfirm: (ok: boolean) => void;
 
- /**
- * 大纲定位目标节点 id（transient，U4 方案 A：跨页传参不侵入 hash 路由）：
- * 概览页点击「阅读进度」→ 设置后跳 #/outline；Outline 页消费（展开祖先 +
- * 滚动 + 临时高亮）后 clear。同一时刻仅一个定位请求，页面未消费前保留。
- */
+ /** 大纲定位目标节点 id（transient，U4 方案 A：跨页传参不侵入 hash 路由）：概览页点击「阅读进度」→ 设置后跳 #/outline；
+  * Outline 页消费（展开祖先 + 滚动 + 临时高亮）后 clear。同一时刻仅一个定位请求，页面未消费前保留。 */
   focusOutlineNodeId: string | null;
   setFocusOutlineNode: (id: string) => void;
   clearFocusOutlineNode: () => void;
 
- /**
- * 当前页面焦点（中栏右下「问 AI」悬浮按钮的数据源）——页面挂载/选中变化时上报
- * 「正在看什么」（focus_entity_type/id 或 focus_node_id）；悬浮按钮读它注入右栏聊天；
- * 路由切换时清空（页面卸载后旧焦点不残留）。
- */
+ /** 当前页面焦点（中栏右下「问 AI」悬浮按钮的数据源）——页面挂载/选中变化时上报「正在看什么」（focus_entity_type/id 或 focus_node_id）；
+  * 悬浮按钮读它注入右栏聊天；路由切换时清空（页面卸载后旧焦点不残留）。 */
   currentFocus: FocusContext | null;
   setCurrentFocus: (ctx: FocusContext | null) => void;
   clearCurrentFocus: () => void;
 
- /**
- * 打开右栏聊天的一次性请求（序号；瞬态、不持久化）：推演空态「先和 AI 讨论开篇」等入口调用；
- * 外壳订阅序号变化后展开/打开聊天并聚焦输入框。序号只增不清，外壳用 ref 比对只消费一次。
- */
+ /** 打开右栏聊天的一次性请求（序号；瞬态、不持久化）：推演空态「先和 AI 讨论开篇」等入口调用；外壳订阅序号变化后展开/打开聊天并聚焦输入框。
+  * 序号只增不清，外壳用 ref 比对只消费一次。 */
   chatOpenRequest: number;
   requestOpenChat: () => void;
 
- /**
- * 专注模式（卡 13.4，仅章正文页）：**瞬态**——与其余写作偏好不同，**不进 localStorage**
- * （刷新即回常规布局）；离开正文页（路由变化）由 MainPanel 的路由守卫归零，不跨页残留。
- */
+ /** 专注模式（卡 13.4，仅章正文页）：**瞬态**——与其余写作偏好不同，**不进 localStorage** （刷新即回常规布局）；
+  * 离开正文页（路由变化）由 MainPanel 的路由守卫归零，不跨页残留。 */
   focusMode: boolean;
   setFocusMode: (on: boolean) => void;
 
- /**
- * AI 右栏临时收起（章历史抽屉打开时）：**瞬态**、不改用户的栏位偏好（`ai-editor:panels`），
- * 抽屉关闭 / 卸载即还原；外壳据此在「用户偏好收起 ∪ 临时收起」时都不渲染右栏。
- */
+ /** AI 右栏临时收起（章历史抽屉打开时）：**瞬态**、不改用户的栏位偏好（`ai-editor:panels`），
+  * 抽屉关闭 / 卸载即还原；外壳据此在「用户偏好收起 ∪ 临时收起」时都不渲染右栏。 */
   chatPanelSuppressed: boolean;
   setChatPanelSuppressed: (on: boolean) => void;
 

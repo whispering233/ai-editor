@@ -108,10 +108,8 @@ export function buildSettingTree(
   return { roots, hasOrphanEdges };
 }
 
-/**
- * 收集所有非叶子（有子节点）设定节点 id ——「全部折叠」用（O5，2026-08）。
- * 叶子无折叠箭头不参与；返回序为树先根序（折叠态集合无序，序无关紧要，保持确定性便于测试）。
- */
+/** 收集所有非叶子（有子节点）设定节点 id ——「全部折叠」用（O5，2026-08）。叶子无折叠箭头不参与；
+ * 返回序为树先根序（折叠态集合无序，序无关紧要，保持确定性便于测试）。 */
 export function expandableSettingNodeIds(roots: readonly SettingTreeNode[]): string[] {
   const out: string[] = [];
   function walk(node: SettingTreeNode): void {
@@ -192,11 +190,8 @@ export function matchesSettingTag(node: SettingTreeNode, tag: string): boolean {
   return nodeTags(node).includes(tag);
 }
 
-/**
- * 树内过滤：命中节点及其祖先链保留展示，非命中子树隐藏。
- * 返回过滤后的新树（不改原树）；节点「命中」= 名称含 q（空 = 全部）且 tags 含 tag（空 = 全部）。
- * 命中节点的祖先即使自身不命中也被保留（作为上下文链）；命中节点的非命中子节点被裁剪。
- */
+/** 树内过滤：命中节点及其祖先链保留展示，非命中子树隐藏。返回过滤后的新树（不改原树）；节点「命中」= 名称含 q（空 = 全部）且 tags 含 tag（空 = 全部）。
+ * 命中节点的祖先即使自身不命中也被保留（作为上下文链）；命中节点的非命中子节点被裁剪。 */
 export function filterSettingTree(
   roots: readonly SettingTreeNode[],
   q: string,
@@ -215,9 +210,8 @@ export function filterSettingTree(
 
 // ============ （2026-08）：同级排序模式 ============
 
-/** 设定树排序方式：name = 名称（原默认）；created = 创建时间（新→旧）；
- * manual = 手动排序（sortOrder 升序，NULL 沉底按名称——未参与手动排序的渐进生效）。
- * 排序粒度 = 同级兄弟（每个父/根级的子列表），层级结构不变。*/
+/** 设定树排序方式：name = 名称（原默认）；created = 创建时间（新→旧）； manual = 手动排序（sortOrder 升序，
+ * NULL 沉底按名称——未参与手动排序的渐进生效）。排序粒度 = 同级兄弟（每个父/根级的子列表），层级结构不变。 */
 export type SettingSortMode = "name" | "created" | "manual";
 
 /** 排序键辅助：字符串比较（与 SQLite 默认字节序一致，名称排序可预期） */

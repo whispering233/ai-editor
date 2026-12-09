@@ -61,10 +61,8 @@ export function createAutosave({
   };
 }
 
-/**
- * 章在阅读序里的相邻章（上一章 / 下一章）：阅读序 = 卷序 → 卷内章序，即 `numberOutline` 的 `chapterRows` 顺序
- * （同一份纯函数，不在本页另算一遍章序）；章不在树上（已软删/已 purge）→ 两侧皆 null。
- */
+/** 章在阅读序里的相邻章（上一章 / 下一章）：阅读序 = 卷序 → 卷内章序，即 `numberOutline` 的 `chapterRows` 顺序（同一份纯函数，
+ * 不在本页另算一遍章序）；章不在树上（已软删/已 purge）→ 两侧皆 null。 */
 export function chapterNeighbors(
   tree: OutlineTree | null,
   chapterId: string,
@@ -75,10 +73,8 @@ export function chapterNeighbors(
   return { prev: rows[index - 1] ?? null, next: rows[index + 1] ?? null };
 }
 
-/**
- * 字数文案（章正文页的 charCount 与大纲页的章 `metadata.textLength` 共用同一口径）：
- * 0 / 非法值 → null（**不显示**，调用方据此省略该处文案），<1000 → 「N 字」，其余 → 「1.2 千字」。
- */
+/** 字数文案（章正文页的 charCount 与大纲页的章 `metadata.textLength` 共用同一口径）： 0 / 非法值 → null（**不显示**，
+ * 调用方据此省略该处文案），<1000 → 「N 字」，其余 → 「1.2 千字」。 */
 export function formatTextLength(length: number): string | null {
   if (!Number.isFinite(length) || length <= 0) return null;
   const whole = Math.floor(length);
@@ -86,22 +82,16 @@ export function formatTextLength(length: number): string | null {
   return `${(whole / 1000).toFixed(1).replace(/\.0$/, "")} 千字`;
 }
 
-/**
- * 保存时刻文案（卡 13.6）：本地时区 24 小时制 `HH:MM`（两位补零）——只表示**这一次保存完成**的
- * 本地时刻，不显示日期（跨天也只给时刻）；页面不持久化它（重新加载 / 换章后无旧时间）。
- */
+/** 保存时刻文案（卡 13.6）：本地时区 24 小时制 `HH:MM`（两位补零）——只表示**这一次保存完成**的本地时刻，
+ * 不显示日期（跨天也只给时刻）；页面不持久化它（重新加载 / 换章后无旧时间）。 */
 export function formatSavedAt(date: Date): string {
   const hh = String(date.getHours()).padStart(2, "0");
   const mm = String(date.getMinutes()).padStart(2, "0");
   return `${hh}:${mm}`;
 }
 
-/**
- * 可见浮层的选择器（专注模式的 `Esc` 开层守卫，卡 13.4）：antd 三类根
- * （`Popover` / `Dropdown` / `Modal`·自绘 `Dialog`）+ 块编辑器自带的两类 ariakit 浮层
- * （写作设置下拉 / 斜杠菜单等）。关闭后元素通常仍留在 DOM（只是 `display:none`）
- * ⇒ 判据必须是「可见」而非「存在」。
- */
+/** 可见浮层的选择器（专注模式的 `Esc` 开层守卫，卡 13.4）：antd 三类根（`Popover` / `Dropdown` / `Modal`·自绘 `Dialog`）+ 块编辑器自带的两类 ariakit 浮层（写作设置下拉 / 斜杠菜单等）。
+ * 关闭后元素通常仍留在 DOM（只是 `display:none`） ⇒ 判据必须是「可见」而非「存在」。 */
 const OVERLAY_SELECTOR =
   ".ant-popover, .ant-dropdown, [role='dialog'], .bn-ak-popover, .bn-ak-menu";
 

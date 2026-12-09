@@ -43,9 +43,7 @@ function levelOf(round: DeductionRound): DeductionPathLevel {
   return { round, selected };
 }
 
-/**
- * 重建选中路径。`rounds` 须按 createdAt 升序（服务端契约），降级分支按该序接尾。
- */
+/** 重建选中路径。`rounds` 须按 createdAt 升序（服务端契约），降级分支按该序接尾。 */
 export function buildDeductionPath(rounds: readonly DeductionRound[]): DeductionPath {
   if (rounds.length === 0) return { levels: [], leafRoundId: null };
   // 父候选 id → 以它为父的下游轮次（`parentCandidateId` 的唯一消费点）
@@ -72,10 +70,7 @@ export function buildDeductionPath(rounds: readonly DeductionRound[]): Deduction
   return { levels, leafRoundId: levels[levels.length - 1]?.round.id ?? null };
 }
 
-/**
- * 当前展示的轮次：`roundId` 缺省（末轮）/ 已不在路径上（重跑换掉了轮次、切了推演）→ 末轮。
- * 无轮次 → `null`。
- */
+/** 当前展示的轮次：`roundId` 缺省（末轮）/ 已不在路径上（重跑换掉了轮次、切了推演）→ 末轮。无轮次 → `null`。 */
 export function viewedPathLevel(
   path: DeductionPath,
   roundId: string | null,

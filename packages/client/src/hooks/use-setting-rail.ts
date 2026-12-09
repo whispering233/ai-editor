@@ -36,18 +36,13 @@ const settingRailLayout = createRailLayout({
 /** 默认布局（无持久化 / 解析失败时）：不写像素宽度、两档收起态都关 */
 export const defaultSettingRailLayout: () => SettingRailLayout = settingRailLayout.defaultLayout;
 
-/**
- * 解析持久化 JSON（防御口径 = `createRailLayout`）：坏值整体回退默认，宽度缺失 / 非有限只丢宽度，
- * 越界按 [min, max] 取整收敛，两档收起态仅严格 true 生效。
- */
+/** 解析持久化 JSON（防御口径 = `createRailLayout`）：坏值整体回退默认，宽度缺失 / 非有限只丢宽度，
+ * 越界按 [min, max] 取整收敛，两档收起态仅严格 true 生效。 */
 export const parseSettingRailLayout: (raw: string | null) => SettingRailLayout =
   settingRailLayout.parse;
 
-/**
- * 设定树 rail 状态 hook：宽度（CSS 默认值或像素）+ 两档收起态，localStorage 持久化。
- * 默认宽度是 CSS 表达式 ⇒ 拖拽起点要量一次 DOM（`railRef`）。
- * **窄屏闸门**：窄屏不渲染拖拽 / 收起入口，故拒绝开始拖拽、也不写存储（跨断点残留不落盘）。
- */
+/** 设定树 rail 状态 hook：宽度（CSS 默认值或像素）+ 两档收起态，localStorage 持久化。默认宽度是 CSS 表达式 ⇒ 拖拽起点要量一次 DOM（`railRef`）。
+ * **窄屏闸门**：窄屏不渲染拖拽 / 收起入口，故拒绝开始拖拽、也不写存储（跨断点残留不落盘）。 */
 export function useSettingRail(desktop: boolean) {
   const rail = usePersistedRail<SettingRailLayout>({
     storageKey: SETTING_RAIL_KEY,

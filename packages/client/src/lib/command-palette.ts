@@ -11,10 +11,7 @@ import { isEditableShortcutTarget } from "./panel-shortcuts";
 /** 命令面板主键（`KeyboardEvent.key` 小写；设置页「快捷键」清单引用它，不另写字面量） */
 export const COMMAND_PALETTE_KEY = "k";
 
-/**
- * `Ctrl/Cmd + K` 判定（Alt / Shift 组合不算）。
- * **可编辑区一律不抢键**：与 `Mod+B` 同口径，不依赖编辑器内部是否绑定了 `Mod-K`。
- */
+/** `Ctrl/Cmd + K` 判定（Alt / Shift 组合不算）。 **可编辑区一律不抢键**：与 `Mod+B` 同口径，不依赖编辑器内部是否绑定了 `Mod-K`。 */
 export function isCommandPaletteShortcut(e: {
   key: string;
   ctrlKey: boolean;
@@ -63,11 +60,8 @@ export interface PaletteInput {
   entities: readonly SearchEntityHit[];
 }
 
-/**
- * 装配结果行：结构 → 正文 → 实体，每组截前 `PALETTE_GROUP_LIMIT` 条。
- * 结构组与正文组**不互相去重**：同一章可以在两组各出现一次（结构行给位置、正文行给片段），
- * 两组的「共 N 条」各自是本组命中总数。
- */
+/** 装配结果行：结构 → 正文 → 实体，每组截前 `PALETTE_GROUP_LIMIT` 条。结构组与正文组**不互相去重**：同一章可以在两组各出现一次（结构行给位置、
+ * 正文行给片段），两组的「共 N 条」各自是本组命中总数。 */
 export function buildPaletteRows(input: PaletteInput): PaletteRow[] {
   const rows: PaletteRow[] = [];
 

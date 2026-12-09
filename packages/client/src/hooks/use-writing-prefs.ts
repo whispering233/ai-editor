@@ -100,10 +100,8 @@ function isOptionValue<T>(options: readonly { value: T }[], candidate: unknown):
   return options.some((option) => option.value === candidate);
 }
 
-/**
- * 解析持久化 JSON（localStorage 防御）：坏 JSON / 非对象 / 数组 → 整体回退默认；
- * 对象则**逐字段**白名单校验，每项独立回落默认（缺键、`fontSize: "big"`、`17`、未知键都不影响其他字段）。
- */
+/** 解析持久化 JSON（localStorage 防御）：坏 JSON / 非对象 / 数组 → 整体回退默认；对象则**逐字段**白名单校验，
+ * 每项独立回落默认（缺键、`fontSize: "big"`、`17`、未知键都不影响其他字段）。 */
 export function parseWritingPrefs(raw: string | null): WritingPrefs {
   if (!raw) return DEFAULT_WRITING_PREFS;
   let data: unknown;
@@ -182,11 +180,8 @@ export function toWritingTypeCssVars(prefs: WritingPrefs): WritingTypeCssVars {
   };
 }
 
-/**
- * 偏好 → 容器上的 CSS 变量（`DocumentEditor` 设在 `BlockNoteView` 的 `style` 上，
- * 落到 `.bn-root.bn-container`）：blocknote.css 里的间接引用据此生效。
- * 纸张值 = `var(--paper-*)`（色值仍只在 index.css 定义，这里只给间接引用）。
- */
+/** 偏好 → 容器上的 CSS 变量（`DocumentEditor` 设在 `BlockNoteView` 的 `style` 上，落到 `.bn-root.bn-container`）：blocknote.css 里的间接引用据此生效。
+ * 纸张值 = `var(--paper-*)`（色值仍只在 index.css 定义，这里只给间接引用）。 */
 export function toWritingCssVars(prefs: WritingPrefs): WritingCssVars {
   const paperBg = writingPaperCss(prefs.paper);
   return {
@@ -214,11 +209,8 @@ function writeStorage(json: string): void {
   }
 }
 
-/**
- * 写作面偏好状态（全局一份，两处书写面共用）：
- * 改动立即生效（容器 CSS 变量随 state 重渲染）并同步落 localStorage；写失败静默。
- * `setPref` 按字段收窄（`setPref("fontSize", 18)`），写入的值由类型保证在档位白名单内。
- */
+/** 写作面偏好状态（全局一份，两处书写面共用）：改动立即生效（容器 CSS 变量随 state 重渲染）并同步落 localStorage；写失败静默。
+ * `setPref` 按字段收窄（`setPref("fontSize", 18)`），写入的值由类型保证在档位白名单内。 */
 export function useWritingPrefs() {
   const [prefs, setPrefs] = useState<WritingPrefs>(() => parseWritingPrefs(readStorage()));
 

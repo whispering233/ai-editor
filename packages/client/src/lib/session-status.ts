@@ -67,10 +67,8 @@ function trimOne(value: number): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1);
 }
 
-/**
- * tokens 数值 compact：`<1k` 取整；`k` / `M` 一位小数（`1000` → `1k`、`1200` → `1.2k`、窗口 `1M`）。
- * 单位按**进位后**的值选（`999999` → `1M` 而不是 `1000k`）。
- */
+/** tokens 数值 compact：`<1k` 取整；`k` / `M` 一位小数（`1000` → `1k`、`1200` → `1.2k`、
+ * 窗口 `1M`）。单位按**进位后**的值选（`999999` → `1M` 而不是 `1000k`）。 */
 export function compactTokens(value: number): string {
   if (value < 1_000) return `${Math.round(value)}`;
   const k = Math.round(value / 100) / 10;
@@ -173,12 +171,8 @@ function titleLines(input: SessionStatusInput): string[] {
   return lines;
 }
 
-/**
- * 状态栏整行视图：**无任何可见内容 → null**（整行不渲染，不常态白占消息区高度）。
- * 「无内容」包括账目全零（无 usage 条目的会话 `sessionUsage()` 恒返回全零对象）——
- * 那种情形只剩一段零账目 title，渲染出来就是一个只有 `mt-1` 的空行。
- * `speed` 只对进行中的会话有效（历史会话无样本）→ 速度段与明细一并消失。
- */
+/** 状态栏整行视图：**无任何可见内容 → null**（整行不渲染，不常态白占消息区高度）。「无内容」包括账目全零（无 usage 条目的会话 `sessionUsage()` 恒返回全零对象）—— 那种情形只剩一段零账目 title，
+ * 渲染出来就是一个只有 `mt-1` 的空行。 `speed` 只对进行中的会话有效（历史会话无样本）→ 速度段与明细一并消失。 */
 export function sessionStatusView(input: SessionStatusInput): SessionStatusView | null {
   const context = usageBarView(input.contextUsage);
   const segments = STATUS_SEGMENT_ORDER.map((key) => ({ key, text: segmentText(key, input) })).filter(

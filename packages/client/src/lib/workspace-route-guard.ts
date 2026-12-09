@@ -22,10 +22,8 @@
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import type { Route } from "../hooks/use-route";
 
-/**
- * 练习专属 hash 首段（**单一定义**，顺序 = 左栏五项顺序）：练习工作区按它放行，
- * 小说工作区按下表逐段挡（`60-practice.md` §9：新增练习页要连这里一起改，不能只加页面）。
- */
+/** 练习专属 hash 首段（**单一定义**，顺序 = 左栏五项顺序）：练习工作区按它放行，
+ * 小说工作区按下表逐段挡（`60-practice.md` §9：新增练习页要连这里一起改，不能只加页面）。 */
 export const PRACTICE_SEGMENTS: readonly string[] = [
   "author",
   "works",
@@ -34,11 +32,8 @@ export const PRACTICE_SEGMENTS: readonly string[] = [
   "free",
 ];
 
-/**
- * 练习工作区允许的 hash 首段（根路由 `#/` 由空 segments 表达，单独允许）。
- * 最后两项是**两种工作区共用的页面**（不随 kind 收窄）：设置 `#/preferences`、调试模式 `#/debug`
- * ——fail-closed 清单，漏一个就是「练习工作区进不去那个页面」。
- */
+/** 练习工作区允许的 hash 首段（根路由 `#/` 由空 segments 表达，单独允许）。最后两项是**两种工作区共用的页面**（不随 kind 收窄）：设置 `#/preferences`、
+ * 调试模式 `#/debug` ——fail-closed 清单，漏一个就是「练习工作区进不去那个页面」。 */
 export const PRACTICE_ALLOWED_SEGMENTS: readonly string[] = [
   ...PRACTICE_SEGMENTS,
   "preferences",

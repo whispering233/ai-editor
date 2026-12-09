@@ -24,10 +24,7 @@ import { ApiError, CLIENT_NETWORK_ERROR, updatePracticeSampleDraft } from "./api
 /** 样本状态徽标文案（三态；列表行与将来的详情页共用同一份文案） */
 export type PracticeSampleStatus = "未写稿" | "待点评" | "已点评";
 
-/**
- * 样本列表项 → 状态徽标文案（三态，见文件头优先级说明）。
- * 入参只需两个布尔位（列表项与详情页都能给出），不绑死整个响应对象。
- */
+/** 样本列表项 → 状态徽标文案（三态，见文件头优先级说明）。入参只需两个布尔位（列表项与详情页都能给出），不绑死整个响应对象。 */
 export function practiceSampleStatus(
   sample: Pick<PracticeSampleSummary, "hasDraft" | "hasFeedback">,
 ): PracticeSampleStatus {
@@ -38,10 +35,8 @@ export function practiceSampleStatus(
 
 // ============ 作品（列表分组与详情页头的显示名） ============
 
-/**
- * 作品显示名：预置作品清单内的作品名；`null`（其他）/ 未知 id（预置被移除）/ 作家未解析 → 「其他」。
- * 兜底文案的唯一定义 = shared `PRACTICE_OTHER_WORK_LABEL`（列表组标题、新建弹窗下拉、详情页头三处取它）。
- */
+/** 作品显示名：预置作品清单内的作品名；`null`（其他）/ 未知 id（预置被移除）/ 作家未解析 → 「其他」。
+ * 兜底文案的唯一定义 = shared `PRACTICE_OTHER_WORK_LABEL`（列表组标题、新建弹窗下拉、详情页头三处取它）。 */
 export function practiceWorkLabel(author: AuthorEntry | null, workId: string | null): string {
   if (workId === null || author === null) return PRACTICE_OTHER_WORK_LABEL;
   return author.works.find((work) => work.id === workId)?.name ?? PRACTICE_OTHER_WORK_LABEL;
@@ -54,11 +49,8 @@ export interface PracticeSampleGroup {
   samples: PracticeSampleSummary[];
 }
 
-/**
- * 样本列表 → 按作品分组（列表页的**唯一**分组入口）：顺序 = 预置作品清单顺序 + 末尾「其他」组；
- * 无样本的组不出现在结果里；组内按 `updatedAt` 倒序（显式排一次——分组后不能再依赖
- * 「服务端整体已倒序」这个前提）。未知 `workId` 与 `null` 同归「其他」（`60-practice.md` §3）。
- */
+/** 样本列表 → 按作品分组（列表页的**唯一**分组入口）：顺序 = 预置作品清单顺序 + 末尾「其他」组；无样本的组不出现在结果里；组内按 `updatedAt` 倒序（显式排一次——分组后不能再依赖「服务端整体已倒序」这个前提）。
+ * 未知 `workId` 与 `null` 同归「其他」（`60-practice.md` §3）。 */
 export function practiceSampleGroups(
   author: AuthorEntry | null,
   samples: PracticeSampleSummary[],
@@ -87,10 +79,8 @@ export function practiceSampleGroups(
 
 // ============ 点评卡（卡 10） ============
 
-/**
- * 点评卡的维度（读取侧归一）：字段名与卡体一致（内层恒 snake_case——`docs/api/120-api-practice.md`
- * 「嵌套对象内部字段按公共约定原样透传」，客户端不做 camelCase 改名，避免同一概念两种拼法）。
- */
+/** 点评卡的维度（读取侧归一）：字段名与卡体一致（内层恒 snake_case——`docs/api/120-api-practice.md` 「嵌套对象内部字段按公共约定原样透传」，
+ * 客户端不做 camelCase 改名，避免同一概念两种拼法）。 */
 export interface PracticeFeedbackDimension {
   name: string;
   sample_trait: string;
@@ -204,10 +194,8 @@ export async function savePracticeDraft(deps: PracticeSaveDeps): Promise<boolean
 
 // ============ 点评触发与刷新信号（卡 10） ============
 
-/**
- * 触发点评的**用户可见**消息文案（`60-practice.md` §5：点评触发 = 一条真实的用户消息，
- * 透明可回溯、不引入隐藏语义）；**唯一定义处**——页面与测试同源，不两处各写一份字面量。
- */
+/** 触发点评的**用户可见**消息文案（`60-practice.md` §5：点评触发 = 一条真实的用户消息，
+ * 透明可回溯、不引入隐藏语义）；**唯一定义处**——页面与测试同源，不两处各写一份字面量。 */
 export const PRACTICE_REVIEW_MESSAGE = "请点评我的仿写稿";
 
 /**

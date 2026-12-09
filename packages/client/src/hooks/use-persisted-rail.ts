@@ -27,10 +27,7 @@ interface DragSnapshot {
   lastX: number;
 }
 
-/**
- * 安全读取 localStorage：SSR / 隐私模式 / 抛错 → null（调用方的 parse 回退默认）。
- * key 由调用点给（每个 rail 一个，勿手抄字面量）。
- */
+/** 安全读取 localStorage：SSR / 隐私模式 / 抛错 → null（调用方的 parse 回退默认）。 key 由调用点给（每个 rail 一个，勿手抄字面量）。 */
 export function readRailStorage(key: string): string | null {
   if (typeof window === "undefined") return null; // SSR / node 环境防御
   try {
@@ -140,11 +137,8 @@ export interface PersistedRail<T> {
   commit: (recipe: (prev: T) => T) => void;
 }
 
-/**
- * rail 状态 hook：layout 持久化 + 拖拽机 + 跨断点清理。
- * 拖拽采用「起始快照 + 增量」模型：`startResize` 记录起点与起始宽，`moveResize` 每帧只更新内存态，
- * `endResize` 用最新指针位置算最终宽度并**一次**写入存储（不依赖可能尚未渲染的 state）。
- */
+/** rail 状态 hook：layout 持久化 + 拖拽机 + 跨断点清理。拖拽采用「起始快照 + 增量」模型：`startResize` 记录起点与起始宽，
+ * `moveResize` 每帧只更新内存态， `endResize` 用最新指针位置算最终宽度并**一次**写入存储（不依赖可能尚未渲染的 state）。 */
 export function usePersistedRail<T>(options: PersistedRailOptions<T>): PersistedRail<T> {
   const { storageKey, parse, desktop, min, max, startWidth, withWidth, desktopOnlyEdits } = options;
 

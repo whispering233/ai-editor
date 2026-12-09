@@ -98,10 +98,7 @@ export function detailFieldsForNodeType(type: OutlineNodeType): NodeFieldConfig[
   }
 }
 
-/**
- * 剧情线标签候选池（详情页章标签的 datalist / 快捷 chips）：遍历全书章与场景的 `data.tags`，
- * 去重计数 → 按使用次数降序、同频按字典序（中文按拼音）。
- */
+/** 剧情线标签候选池（详情页章标签的 datalist / 快捷 chips）：遍历全书章与场景的 `data.tags`，去重计数 → 按使用次数降序、同频按字典序（中文按拼音）。 */
 export function chapterTagPool(tree: OutlineNode[]): Array<{ value: string; count: number }> {
   const counts = new Map<string, number>();
   const walk = (nodes: OutlineNode[]): void => {
@@ -120,10 +117,7 @@ export function chapterTagPool(tree: OutlineNode[]): Array<{ value: string; coun
     .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value, "zh"));
 }
 
-/**
- * 冲突层次多选切换（checkbox 组 ↔ conflict_levels 数组）：
- * 勾选 → 追加（保持 CONFLICT_LEVELS 声明序）；取消 → 移除。非法值（不在枚举内）忽略。
- */
+/** 冲突层次多选切换（checkbox 组 ↔ conflict_levels 数组）：勾选 → 追加（保持 CONFLICT_LEVELS 声明序）；取消 → 移除。非法值（不在枚举内）忽略。 */
 export function toggleConflictLevel(current: string[], level: string): string[] {
   if (!(CONFLICT_LEVELS as readonly string[]).includes(level)) return current;
   return current.includes(level) ? current.filter((v) => v !== level) : [...current, level];
@@ -189,11 +183,8 @@ function baselineResultSummary(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-/**
- * data 表单 → 「归一再 diff」产物（保存提交与 dirty 判定共用同一把尺子）：
- * `normalizedData` = 要回写表单 / 前移基线的归一值；`dataPatch` = 相对基线的部分提交（无变更 null）。
- * **基线必须参与**：清空已有实际摘要要靠它落成 `""`（见 normalizeOutlineDataForm）。
- */
+/** data 表单 → 「归一再 diff」产物（保存提交与 dirty 判定共用同一把尺子）： `normalizedData` = 要回写表单 / 前移基线的归一值；`dataPatch` = 相对基线的部分提交（无变更 null）。
+ * **基线必须参与**：清空已有实际摘要要靠它落成 `""`（见 normalizeOutlineDataForm）。 */
 export function buildOutlineDetailPatch(
   baselineData: Record<string, unknown>,
   dataForm: Record<string, unknown>,
@@ -202,11 +193,8 @@ export function buildOutlineDetailPatch(
   return { normalizedData, dataPatch: diffData(baselineData, normalizedData) };
 }
 
-/**
- * 引用字段「未设置」提交值：空串 ""（服务端 schema z.string.optional 不接受 null——
- * 部分合并传 null 会被 400 拒绝；空串合法且浅合并即覆盖清除）。表单值归一：
- * 缺失/空串 → ""（「（未设置）」选项），有值 → id。
- */
+/** 引用字段「未设置」提交值：空串 ""（服务端 schema z.string.optional 不接受 null—— 部分合并传 null 会被 400 拒绝；
+ * 空串合法且浅合并即覆盖清除）。表单值归一：缺失/空串 → ""（「（未设置）」选项），有值 → id。 */
 export function sceneSelectValue(raw: unknown): string {
   return typeof raw === "string" && raw !== "" ? raw : "";
 }

@@ -37,17 +37,11 @@ const deductionRailLayout = createRailLayout({
 export const defaultDeductionRailLayout: () => DeductionRailLayout =
   deductionRailLayout.defaultLayout;
 
-/**
- * 解析持久化 JSON（防御口径 = `createRailLayout`）：坏值整体回退默认，宽度缺失 / 非有限只丢宽度，
- * 越界按 [min, max] 取整收敛，收起态仅严格 true 生效。
- */
+/** 解析持久化 JSON（防御口径 = `createRailLayout`）：坏值整体回退默认，宽度缺失 / 非有限只丢宽度，越界按 [min, max] 取整收敛，收起态仅严格 true 生效。 */
 export const parseDeductionRailLayout: (raw: string | null) => DeductionRailLayout =
   deductionRailLayout.parse;
 
-/**
- * rail 状态 hook：宽度（CSS 默认值或像素）+ 收起态，localStorage 持久化。
- * 默认宽度是 CSS 表达式 ⇒ 拖拽起点要量一次 DOM（`railRef`）。
- */
+/** rail 状态 hook：宽度（CSS 默认值或像素）+ 收起态，localStorage 持久化。默认宽度是 CSS 表达式 ⇒ 拖拽起点要量一次 DOM（`railRef`）。 */
 export function useDeductionRail(desktop: boolean) {
   const rail = usePersistedRail<DeductionRailLayout>({
     storageKey: DEDUCTION_RAIL_STORAGE_KEY,

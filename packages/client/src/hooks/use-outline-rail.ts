@@ -35,17 +35,12 @@ const outlineRailLayout = createRailLayout({
 /** 默认布局（无持久化 / 解析失败时）：不写像素宽度、两档收起态都关 */
 export const defaultOutlineRailLayout: () => OutlineRailLayout = outlineRailLayout.defaultLayout;
 
-/**
- * 解析持久化 JSON（防御口径 = `createRailLayout`）：坏值整体回退默认，宽度缺失 / 非有限只丢宽度，
- * 越界按 [min, max] 取整收敛，两档收起态仅严格 true 生效。
- */
+/** 解析持久化 JSON（防御口径 = `createRailLayout`）：坏值整体回退默认，宽度缺失 / 非有限只丢宽度，
+ * 越界按 [min, max] 取整收敛，两档收起态仅严格 true 生效。 */
 export const parseOutlineRailLayout: (raw: string | null) => OutlineRailLayout =
   outlineRailLayout.parse;
 
-/**
- * rail 状态 hook：宽度（CSS 默认值或像素）+ 两档收起态，localStorage 持久化。
- * 默认宽度是 CSS 表达式 ⇒ 拖拽起点要量一次 DOM（`railRef`）。
- */
+/** rail 状态 hook：宽度（CSS 默认值或像素）+ 两档收起态，localStorage 持久化。默认宽度是 CSS 表达式 ⇒ 拖拽起点要量一次 DOM（`railRef`）。 */
 export function useOutlineRail(desktop: boolean) {
   const rail = usePersistedRail<OutlineRailLayout>({
     storageKey: OUTLINE_RAIL_STORAGE_KEY,

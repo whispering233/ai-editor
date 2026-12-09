@@ -35,10 +35,7 @@ export function formatChars(chars: number): string {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-/**
- * 三层占比：历史消息段 = `leading` + 各轮（即 `totals.chars - system - tools`），
- * 保证「三段之和 = 报告总量」，不会因为少算前缀而对不上。
- */
+/** 三层占比：历史消息段 = `leading` + 各轮（即 `totals.chars - system - tools`），保证「三段之和 = 报告总量」，不会因为少算前缀而对不上。 */
 export function layerShares(report: ContextReport): LayerShare[] {
   const messages = Math.max(0, report.totals.chars - report.system.chars - report.tools.chars);
   const layers: Array<{ key: LayerShare["key"]; label: string; chars: number }> = [
@@ -113,20 +110,15 @@ export function firstContextSessionKey(sessions: Record<ContextSessionType, { id
   return null;
 }
 
-/**
- * 本层占比（整数百分比）：分母 = 各自那一层（系统 / 工具 / 历史）。
- * 分母为 0 时返回 0（不是 NaN）：空会话（`available = false`）也要能渲染。
- * **各组之间不可相加、组内也不求和到 100%**——轮次行不含 `leading`、各行各自四舍五入。
- */
+/** 本层占比（整数百分比）：分母 = 各自那一层（系统 / 工具 / 历史）。分母为 0 时返回 0（不是 NaN）：空会话（`available = false`）也要能渲染。
+ * **各组之间不可相加、组内也不求和到 100%**——轮次行不含 `leading`、各行各自四舍五入。 */
 export function layerPercentOf(chars: number, layerChars: number): number {
   if (layerChars <= 0) return 0;
   return Math.round((Math.max(0, chars) / layerChars) * 100);
 }
 
-/**
- * 工具行按字数降序（家族内），同值按名称**码元序**——`localeCompare` 的结果取决于 ICU
- * （Windows zh-CN 与 CI 的 C locale 不同），排序一旦进入断言就会两平台打架（AGENTS.md 同名纪律）。
- */
+/** 工具行按字数降序（家族内），同值按名称**码元序**——`localeCompare` 的结果取决于 ICU （Windows zh-CN 与 CI 的 C locale 不同），
+ * 排序一旦进入断言就会两平台打架（AGENTS.md 同名纪律）。 */
 export function sortToolsByChars<T extends { chars: number; name: string }>(items: readonly T[]): T[] {
   return [...items].sort((a, b) => b.chars - a.chars || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }

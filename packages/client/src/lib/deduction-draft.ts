@@ -54,10 +54,8 @@ export function deductionDraftChaptersForm(
   return draft.chapters.map(draftChapterToForm);
 }
 
-/**
- * 剧情线标签归一（与大纲详情同一口径）：逐项 trim、丢弃空串。
- * `TagsEditor` 为续输故意保留末行空串，原样提交会被 `nodeTagsSchema`（trim 后 min(1)）判 400。
- */
+/** 剧情线标签归一（与大纲详情同一口径）：逐项 trim、丢弃空串。 `TagsEditor` 为续输故意保留末行空串，
+ * 原样提交会被 `nodeTagsSchema`（trim 后 min(1)）判 400。 */
 export function normalizeDraftChapterTags(tags: readonly string[]): string[] {
   return tags.map((tag) => tag.trim()).filter((tag) => tag !== "");
 }
@@ -95,10 +93,7 @@ export function deductionDraftPatchChapters(
   return forms.map(draftChapterPatch);
 }
 
-/**
- * 未保存判定：基线（服务端快照）与当前表单逐章比较，**删掉一章也算脏**（数组长度不同）。
- * 比较走 `diffData`（归一后 deep 比较），与保存提交同一份归一。
- */
+/** 未保存判定：基线（服务端快照）与当前表单逐章比较，**删掉一章也算脏**（数组长度不同）。比较走 `diffData`（归一后 deep 比较），与保存提交同一份归一。 */
 export function deductionDraftDirty(
   baseline: readonly DeductionDraftChapter[],
   forms: readonly DeductionDraftChapterForm[],
@@ -121,10 +116,8 @@ export function defaultDraftName(sessionName: string, roundCount: number): strin
   return `${head}${suffix}`;
 }
 
-/**
- * 「存为副大纲」不可点的理由（`null` = 可点）：存的是「起点到选中候选」的整条路径，
- * 所以末轮没选就无路径可存；生成中 / 详情未到时也不该发请求。按钮的 `title` 直接给这句。
- */
+/** 「存为副大纲」不可点的理由（`null` = 可点）：存的是「起点到选中候选」的整条路径，所以末轮没选就无路径可存；
+ * 生成中 / 详情未到时也不该发请求。按钮的 `title` 直接给这句。 */
 export function saveAsDraftBlockedReason(input: {
   sessionLoaded: boolean;
   generating: boolean;

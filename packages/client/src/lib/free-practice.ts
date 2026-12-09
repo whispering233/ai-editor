@@ -20,21 +20,14 @@ import { ApiError, CLIENT_NETWORK_ERROR, updatePracticePieceDraft } from "./api"
 /** 自由练习状态徽标文案（四态；列表行共用同一份文案） */
 export type FreePracticeStatus = "待出题" | "待写稿" | "待点评" | "已点评";
 
-/**
- * 题目 / 写作要求的文本口径（**唯一处**）：trim 掉首尾空白；**非字符串 = 未填**。
- * 为什么收这一个守卫：字段直接来自响应体，服务端 shape 漂移（缺字段 / 类型错）时 `.trim()`
- * 会把整页抛成 `TypeError`——视作未填即可降级展示。
- */
+/** 题目 / 写作要求的文本口径（**唯一处**）：trim 掉首尾空白；**非字符串 = 未填**。为什么收这一个守卫：字段直接来自响应体，
+ * 服务端 shape 漂移（缺字段 / 类型错）时 `.trim()` 会把整页抛成 `TypeError`——视作未填即可降级展示。 */
 export function freePracticeTopicText(topic: unknown): string {
   return typeof topic === "string" ? topic.trim() : "";
 }
 
-/**
- * 列表项 → 状态徽标（四态，纯函数）。
- * 先判空题：题目为空 = 这一篇还在等 AI 出题（`topicSource = "ai"` 建的空题行），与有没有稿件无关；
- * 再判卡：有点评卡必然有稿（点评由 AI 读稿产出），故 `hasFeedback` 优先不会掩盖稿件状态。
- * 页面/组件不得各写一份这串分支（同一形状的副本漂移是本仓登记过的缺陷类别）。
- */
+/** 列表项 → 状态徽标（四态，纯函数）。先判空题：题目为空 = 这一篇还在等 AI 出题（`topicSource = "ai"` 建的空题行），与有没有稿件无关；再判卡：有点评卡必然有稿（点评由 AI 读稿产出），
+ * 故 `hasFeedback` 优先不会掩盖稿件状态。页面/组件不得各写一份这串分支（同一形状的副本漂移是本仓登记过的缺陷类别）。 */
 export function freePracticeStatus(
   piece: Pick<PracticePieceSummary, "topic" | "hasDraft" | "hasFeedback">,
 ): FreePracticeStatus {
@@ -61,10 +54,8 @@ export function freePracticeTopicTitle(topic: unknown): string {
 
 // ============ 出题 / 点评触发 ============
 
-/**
- * 触发**出题**的**用户可见**消息文案（`60-practice.md` §4 步 1'：出题触发 = 一条真实的用户消息，
- * 透明可回溯、不引入隐藏语义）；**唯一定义处**——两页与测试同源，不两处各写一份字面量。
- */
+/** 触发**出题**的**用户可见**消息文案（`60-practice.md` §4 步 1'：出题触发 = 一条真实的用户消息，
+ * 透明可回溯、不引入隐藏语义）；**唯一定义处**——两页与测试同源，不两处各写一份字面量。 */
 export const FREE_TOPIC_MESSAGE = "请出一道练习题目";
 
 /** 触发**点评**的用户可见消息文案（`120-api-practice.md`「自由练习点评触发」） */

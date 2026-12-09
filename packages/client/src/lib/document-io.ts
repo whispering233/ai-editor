@@ -42,10 +42,8 @@ export function exportDocumentJson(content: string, title: string): DocumentFile
 /** markdown 导出的有损清单（导出前必须提示用户；docs/api/110-api-manuscript.md「导出」条款） */
 export const MARKDOWN_LOSSY_NOTICE = "颜色、对齐、块嵌套与媒体不会写入 md";
 
-/**
- * 导出 markdown（**有损**：颜色/对齐/块嵌套/媒体在 md 中无对应表达——调用点必须先让用户确认）。
- * `blocksToMarkdown` = 持有编辑器实例的一侧提供的「块 JSON → md」（本文件不 import @blocknote/core）。
- */
+/** 导出 markdown（**有损**：颜色/对齐/块嵌套/媒体在 md 中无对应表达——调用点必须先让用户确认）。
+ * `blocksToMarkdown` = 持有编辑器实例的一侧提供的「块 JSON → md」（本文件不 import @blocknote/core）。 */
 export function exportDocumentMarkdown(
   content: string,
   title: string,
@@ -57,10 +55,8 @@ export function exportDocumentMarkdown(
   };
 }
 
-/**
- * 单章 TXT 的标题行（**显示标签，不是文件名**）：`第M章 章名` → 章名空只留 `第M章` →
- * 编号取不到只用章名 → 都空 `正文`。章名 trim 后为空按空处理（标题行用原始章名，不走 sanitize）。
- */
+/** 单章 TXT 的标题行（**显示标签，不是文件名**）：`第M章 章名` → 章名空只留 `第M章` → 编号取不到只用章名 → 都空 `正文`。
+ * 章名 trim 后为空按空处理（标题行用原始章名，不走 sanitize）。 */
 export function chapterTxtLabel(chapterLabel: string | null, chapterTitle: string | null): string {
   const label = chapterLabel?.trim() ?? "";
   const title = chapterTitle?.trim() ?? "";
@@ -108,10 +104,8 @@ export interface MarkdownImportCheck {
   unsupportedCount: number;
 }
 
-/**
- * markdown 归一化（**刻意只做三件**，避免把有损差异洗成「无差异」）：
- * CRLF→LF、逐行去行尾空白、连续空行折叠为一行（含文件首尾的空行——末尾换行差异不算有损）。
- */
+/** markdown 归一化（**刻意只做三件**，避免把有损差异洗成「无差异」）： CRLF→LF、
+ * 逐行去行尾空白、连续空行折叠为一行（含文件首尾的空行——末尾换行差异不算有损）。 */
 function normalizeMarkdown(text: string): string[] {
   const lines: string[] = [];
   for (const raw of text.replace(/\r\n?/g, "\n").split("\n")) {
@@ -124,10 +118,8 @@ function normalizeMarkdown(text: string): string[] {
   return lines;
 }
 
-/**
- * md 导入有损判定：原文 vs 编辑器解析后再回写（round-trip）的 md。
- * 不相等 ⇒ 存在无法导入的结构（颜色/对齐/嵌套/媒体等），**必须提示用户确认，不静默丢弃**。
- */
+/** md 导入有损判定：原文 vs 编辑器解析后再回写（round-trip）的 md。不相等 ⇒ 存在无法导入的结构（颜色/对齐/嵌套/媒体等），
+ * **必须提示用户确认，不静默丢弃**。 */
 export function markdownImportCheck(originalText: string, roundTripped: string): MarkdownImportCheck {
   const before = normalizeMarkdown(originalText);
   const after = normalizeMarkdown(roundTripped);
@@ -149,10 +141,8 @@ export type DocumentImportPlan =
   | { action: "confirm-lossy"; content: string; unsupportedCount: number }
   | { action: "error"; message: string };
 
-/**
- * 导入分派：`.json`（不分大小写）→ 块 JSON 浅校验；其余（.md / .txt / 无扩展名）→ markdown 往返比对。
- * 返回 plan 而不直接落地：**有损时必须由用户确认**，页面据 action 决定是否弹确认框。
- */
+/** 导入分派：`.json`（不分大小写）→ 块 JSON 浅校验；其余（.md / .txt / 无扩展名）→ markdown 往返比对。
+ * 返回 plan 而不直接落地：**有损时必须由用户确认**，页面据 action 决定是否弹确认框。 */
 export function planDocumentImport(
   fileName: string,
   text: string,
@@ -184,11 +174,8 @@ export function downloadTextFile({ fileName, body }: DocumentFile): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-/**
- * 解码文件字节：**先 UTF-8 严格解码**（`fatal: true` 才会把非法字节序列抛出来），失败回落 GB18030。
- * 为什么回落：用户导入的 `.txt` / `.md` 常是 Windows 下用 GBK / GB18030 存的（中文文本文件的主流旧编码），
- * 只按 UTF-8 解会得到一屏乱码；而 UTF-8 解码失败正是区分两种编码的可靠信号。
- */
+/** 解码文件字节：**先 UTF-8 严格解码**（`fatal: true` 才会把非法字节序列抛出来），失败回落 GB18030。
+ * 为什么回落：用户导入的 `.txt` / `.md` 常是 Windows 下用 GBK / GB18030 存的（中文文本文件的主流旧编码），只按 UTF-8 解会得到一屏乱码；而 UTF-8 解码失败正是区分两种编码的可靠信号。 */
 export function decodeTextFileBytes(bytes: ArrayBuffer): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);

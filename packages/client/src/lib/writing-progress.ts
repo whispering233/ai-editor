@@ -14,10 +14,7 @@ import { formatChars } from "./writing-stats";
 /** 保存后刷新今日目标行的最小间隔（ms）：窗口内的连续保存只保留第一次触发 */
 export const WRITING_PROGRESS_REFRESH_MS = 60_000;
 
-/**
- * 该不该为这次保存刷新：`lastRefreshAt` = 上一次**保存触发**刷新的时刻（进页那次不算）；
- * 从未因保存刷新过（或本轮首次保存）→ 恒刷新。
- */
+/** 该不该为这次保存刷新：`lastRefreshAt` = 上一次**保存触发**刷新的时刻（进页那次不算）；从未因保存刷新过（或本轮首次保存）→ 恒刷新。 */
 export function shouldRefreshProgress(lastRefreshAt: number | null, now: number): boolean {
   return lastRefreshAt === null || now - lastRefreshAt >= WRITING_PROGRESS_REFRESH_MS;
 }
@@ -29,11 +26,8 @@ export interface WritingProgressMeta {
   reached: boolean;
 }
 
-/**
- * 元信息行文案：`今日 {已写} / {目标} 字 · 连续 {N} 天`。
- * 四种不渲染情形都归到这个 `null`：未打开项目 / 拉取失败（`stats` 为 `null`）、目标关闭、
- * 无数据（`days` 为空）——渲染侧只在拿到非 `null` 时传 `meta`，不留空占位。
- */
+/** 元信息行文案：`今日 {已写} / {目标} 字 · 连续 {N} 天`。四种不渲染情形都归到这个 `null`：未打开项目 / 拉取失败（`stats` 为 `null`）、
+ * 目标关闭、无数据（`days` 为空）——渲染侧只在拿到非 `null` 时传 `meta`，不留空占位。 */
 export function writingProgressMeta(
   stats: WritingStatsRes | null,
   preference: WritingGoalPreference,

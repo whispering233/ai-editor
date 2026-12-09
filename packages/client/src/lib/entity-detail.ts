@@ -38,11 +38,8 @@ export function isLabelableFieldControl(control: string): boolean {
   );
 }
 
-/**
- * 字段控件的 DOM id（`<前缀>-<字段键>`）；不可关联的控件 → `null`（调用点原样交给 `Field` 的 `id`，
- * 由 `Field` 自己决定写不写 `htmlFor`）。前缀由页面给（`character` / `entity` / `hook` / `outline`），
- * 只保证**同页唯一**——跨页不共存。
- */
+/** 字段控件的 DOM id（`<前缀>-<字段键>`）；不可关联的控件 → `null`（调用点原样交给 `Field` 的 `id`，由 `Field` 自己决定写不写 `htmlFor`）。
+ * 前缀由页面给（`character` / `entity` / `hook` / `outline`），只保证**同页唯一**——跨页不共存。 */
 export function fieldControlId(prefix: string, field: { key: string; control: string }): string | null {
   return isLabelableFieldControl(field.control) ? `${prefix}-${field.key}` : null;
 }
@@ -71,11 +68,8 @@ export function detailFieldsForType(type: EntityType): DetailFieldConfig[] {
  // 2026-09（卡片 2.1）：`abilities`（标签式能力）已由 `ability_panel`（能力面板）取代——
  // 标签编辑器不再渲染；面板编辑 UI 属批次 3.4。`status` 已字段级删除（非仅隐藏）
       ];
- /**
- * 设定基础信息（K2 修订，2026-08）：parent_id（层级 belongs_to）与 category
- * （废弃）不参与；`tags` = 分类标签（统一字段，快捷选择既有标签）、`rules` = 规则条款
- * （仅详情页编辑），见 
- */
+ /** 设定基础信息（K2 修订，2026-08）：parent_id（层级 belongs_to）与 category （废弃）不参与；
+  * `tags` = 分类标签（统一字段，快捷选择既有标签）、`rules` = 规则条款（仅详情页编辑），见 */
     case "setting":
       return [
         { key: "description", label: "描述", control: "textarea" },
@@ -146,12 +140,8 @@ export interface SettingHierarchyItem {
   childName?: string;
 }
 
-/**
- * 设定层级分区：从 GET /entity 详情的 1 跳双向 relations 中过滤
- * belongs_to（setting→setting）边，按 selfId 归属分区：parent（target 端为本实体，至多取首条
- * ——产品语义一设定一父）与 children（source 端为本实体）。过滤结果供详情页「层级区块」使用，
- * 关联列表不再重复渲染这些边。
- */
+/** 设定层级分区：从 GET /entity 详情的 1 跳双向 relations 中过滤 belongs_to（setting→setting）边，按 selfId 归属分区：parent（target 端为本实体，
+ * 至多取首条 ——产品语义一设定一父）与 children（source 端为本实体）。过滤结果供详情页「层级区块」使用，关联列表不再重复渲染这些边。 */
 export function settingHierarchyFromRelations(
   relations: Array<{
     id: string;

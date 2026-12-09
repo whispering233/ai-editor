@@ -31,10 +31,7 @@ export function filterAnalysisWords(
   });
 }
 
-/**
- * 覆盖率文案：`chapters / totalChapters` 的百分比取整。
- * `totalChapters <= 0` 一律回 `—`——空书 / 未加载时不得出现 `NaN` 或 `0/0`。
- */
+/** 覆盖率文案：`chapters / totalChapters` 的百分比取整。 `totalChapters <= 0` 一律回 `—`——空书 / 未加载时不得出现 `NaN` 或 `0/0`。 */
 export function formatCoverage(chapters: number, totalChapters: number): string {
   if (totalChapters <= 0) return "—";
   return `${Math.round((chapters / totalChapters) * 100)}%`;
@@ -54,16 +51,12 @@ export const WORD_CLOUD_MIN_BOX_PX = 240;
 export const WORD_CLOUD_PADDING_PX = 2;
 /** 布局随机种子（固定 ⇒ 同一份数据布局可复现；不可配） */
 export const WORD_CLOUD_SEED = 42;
-/**
- * 精灵图与渲染**共用的字体串**（不可配）：两处不一致会出现压字（d3-cloud 用 canvas 掩码做碰撞）。
- * 取全站 `--font-sans` 的 CJK 段（macOS PingFang / Windows 雅黑优先）。
- */
+/** 精灵图与渲染**共用的字体串**（不可配）：两处不一致会出现压字（d3-cloud 用 canvas 掩码做碰撞）。
+ * 取全站 `--font-sans` 的 CJK 段（macOS PingFang / Windows 雅黑优先）。 */
 export const WORD_CLOUD_FONT_FAMILY = '"PingFang SC", "Microsoft YaHei", system-ui, sans-serif';
 
-/**
- * 词云的可配置参数（缺省 = shared `ANALYSIS_DEFAULTS.display`，范围 = `ANALYSIS_LIMITS`）。
- * 页面从配置页读出来直接透传，本模块只负责「按参数算」——不再持有自己的候选数 / 字号档常量。
- */
+/** 词云的可配置参数（缺省 = shared `ANALYSIS_DEFAULTS.display`，范围 = `ANALYSIS_LIMITS`）。
+ * 页面从配置页读出来直接透传，本模块只负责「按参数算」——不再持有自己的候选数 / 字号档常量。 */
 export interface WordCloudOptions {
   /** 候选条数（取响应 `words` 的前 N 条） */
   words: number;
@@ -98,10 +91,8 @@ export interface FontSizeInput {
   maxFont?: number;
 }
 
-/**
- * 字号 = `sqrt(次数)` 归一映射到 `[minFont, maxFont]`（压长尾，避免一个超大词吃掉整块）。
- * 全部等频（max = min）时统一给上限档——不制造假的差异；不产生 NaN / Infinity。
- */
+/** 字号 = `sqrt(次数)` 归一映射到 `[minFont, maxFont]`（压长尾，避免一个超大词吃掉整块）。
+ * 全部等频（max = min）时统一给上限档——不制造假的差异；不产生 NaN / Infinity。 */
 export function wordCloudFontSize(input: FontSizeInput): number {
   const minFont = input.minFont ?? ANALYSIS_DEFAULTS.display.minFont;
   const maxFont = input.maxFont ?? ANALYSIS_DEFAULTS.display.maxFont;

@@ -8,10 +8,7 @@ export const WRITING_HEADER_FOLD_MIN_WIDTH = 340;
 
 export type ChapterHeaderDensity = "full" | "compact";
 
-/**
- * 折叠判据：宽 < 阈值 → `compact`（低频动作收进「更多」）。
- * **首帧（未测到宽度）按 compact**：宁可先少两枚按钮，也不要闪一帧被裁切的页头。
- */
+/** 折叠判据：宽 < 阈值 → `compact`（低频动作收进「更多」）。 **首帧（未测到宽度）按 compact**：宁可先少两枚按钮，也不要闪一帧被裁切的页头。 */
 export function chapterHeaderDensity(width: number | null): ChapterHeaderDensity {
   if (width === null) return "compact";
   return width < WRITING_HEADER_FOLD_MIN_WIDTH ? "compact" : "full";

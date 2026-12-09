@@ -8,10 +8,8 @@ import { readStoredTheme, resolveInitialTheme, writeStoredTheme, type Theme } fr
 
 export type { Theme } from "../lib/theme";
 
-/**
- * 主题 hook：挂载时读 localStorage / 系统偏好应用主题；toggleTheme 写 localStorage + 切 .dark class。
- * 返回 { theme, toggleTheme }——theme 为当前主题（初始 light，挂载后为持久化值或系统偏好）。
- */
+/** 主题 hook：挂载时读 localStorage / 系统偏好应用主题；toggleTheme 写 localStorage + 切 .dark class。
+ * 返回 { theme, toggleTheme }——theme 为当前主题（初始 light，挂载后为持久化值或系统偏好）。 */
 export function useTheme() {
   const [theme, setTheme] = useState<Theme>("light");
 

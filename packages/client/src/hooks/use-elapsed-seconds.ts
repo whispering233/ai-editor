@@ -8,10 +8,7 @@ import { useEffect, useState } from "react";
 /** 超过这么久才值得把「已用时」显示出来（更短的等待显示秒数只会制造焦虑） */
 export const LONG_TASK_ELAPSED_HINT_MS = 3_000;
 
-/**
- * 长任务进行中每秒递增的秒数（`active=false` 时归零）。
- * 返回 0 表示「刚开始 / 未在跑」——不是错误态。
- */
+/** 长任务进行中每秒递增的秒数（`active=false` 时归零）。返回 0 表示「刚开始 / 未在跑」——不是错误态。 */
 export function useElapsedSeconds(active: boolean): number {
   const [seconds, setSeconds] = useState(0);
 

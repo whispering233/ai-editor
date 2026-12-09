@@ -50,11 +50,7 @@ export function describeImportError(code: string | null, message: string): strin
   }
 }
 
-/**
- * 导出备份错误码 → 引导文案（书架导出按钮 toast）。
- * 导出失败均为服务端/网络异常（无表单可修正），服务端 message 具体则透传；
- * 仅网络失败映射连接引导
- */
+/** 导出备份错误码 → 引导文案（书架导出按钮 toast）。导出失败均为服务端/网络异常（无表单可修正），服务端 message 具体则透传；仅网络失败映射连接引导 */
 export function describeExportError(code: string | null, message: string): string {
   switch (code) {
     case "CLIENT_NETWORK_ERROR":

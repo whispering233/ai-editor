@@ -36,10 +36,8 @@ export function panelNodeAt(
   return node;
 }
 
-/** 父节点的子数组（`parentPath = []` → 根数组）；路径不存在 → null。
- * **无值叶子按不变式转分支**（空数组由 `parseAbilityPanel` 归一回叶子）；
- * **带值叶子不可成为父节点 → null**（转分支就要丢 `value`——「不静默丢用户数据」，
- * 与 UI「新增子级 / 拖成子级」两条路径的拒绝策略同源；空值叶子可安全转分支）。 */
+/** 父节点的子数组（`parentPath = []` → 根数组）；路径不存在 → null。 **无值叶子按不变式转分支**（空数组由 `parseAbilityPanel` 归一回叶子）；
+ * **带值叶子不可成为父节点 → null**（转分支就要丢 `value`——「不静默丢用户数据」，与 UI「新增子级 / 拖成子级」两条路径的拒绝策略同源；空值叶子可安全转分支）。 */
 function childrenAt(
   nodes: AbilityPanelNode[],
   parentPath: PanelIndexPath,
@@ -86,10 +84,7 @@ export function renamePanelNode(
   return parseAbilityPanel(tree);
 }
 
-/**
- * 删除节点（子树一并删）。父节点因此失去全部子节点 → **降级为叶子**（`parseAbilityPanel` 归一：
- * `children` 空数组被删、节点恢复可赋值）。
- */
+/** 删除节点（子树一并删）。父节点因此失去全部子节点 → **降级为叶子**（`parseAbilityPanel` 归一： `children` 空数组被删、节点恢复可赋值）。 */
 export function removePanelNode(
   nodes: readonly AbilityPanelNode[],
   path: PanelIndexPath,
@@ -105,10 +100,8 @@ export function removePanelNode(
   return parseAbilityPanel(tree);
 }
 
-/**
- * 叶子赋值（`raw` 为空/纯空白 → 清空该值）。**分支不可赋值** / 路径不存在 → null；
- * 值未变化 → **原样返回入参**（调用方可据此跳过状态更新，不做无谓重渲染）。
- */
+/** 叶子赋值（`raw` 为空/纯空白 → 清空该值）。**分支不可赋值** / 路径不存在 → null；
+ * 值未变化 → **原样返回入参**（调用方可据此跳过状态更新，不做无谓重渲染）。 */
 export function setPanelLeafValue(
   nodes: readonly AbilityPanelNode[],
   path: PanelIndexPath,
@@ -189,10 +182,7 @@ export function panelWarningMap(nodes: readonly AbilityPanelNode[]): Map<string,
   return out;
 }
 
-/**
- * 路径是否等于 `ancestor` 或位于其子树内（索引路径前缀比较，与「名」无关）。
- * `ancestor = []`（根）包含一切；`path` 短于 `ancestor` → false。
- */
+/** 路径是否等于 `ancestor` 或位于其子树内（索引路径前缀比较，与「名」无关）。 `ancestor = []`（根）包含一切；`path` 短于 `ancestor` → false。 */
 export function isPanelPathAtOrUnder(
   path: PanelIndexPath,
   ancestor: PanelIndexPath,
@@ -252,11 +242,7 @@ export function planPanelRowDrop(
   return { kind: "move", parent: to.slice(0, -1), index: siblingDropIndex(from, to, placement) };
 }
 
-/**
- * 同级拖放的**目标下标**（按“先摘后插”语义折算）：
- * 同一父且原下标在目标位之前 → 摘除后目标位整体左移一位。
- * 跨父移动无此偏移（目标数组未动）。
- */
+/** 同级拖放的**目标下标**（按“先摘后插”语义折算）：同一父且原下标在目标位之前 → 摘除后目标位整体左移一位。跨父移动无此偏移（目标数组未动）。 */
 export function siblingDropIndex(
   from: PanelIndexPath,
   target: PanelIndexPath,

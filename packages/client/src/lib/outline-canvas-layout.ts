@@ -33,21 +33,16 @@ export const CANVAS_MIN_ZOOM = 0.25;
 export const CANVAS_MAX_ZOOM = 2;
 /** 全量档（完整卡面）的最小缩放；更低切 far 档（26px 章名 + 数字角标） */
 export const CANVAS_LOD_FULL_MIN_ZOOM = 0.72;
-/**
- * 首次进入视口的缩放下界：首屏必须落在「全量」档且卡面不被压到最小——一进来就是半截卡面，
- * 等于把「缩放才分级」这件设计藏起来。比 LOD 下界高，故单独定义（不是同一个数）。
- */
+/** 首次进入视口的缩放下界：首屏必须落在「全量」档且卡面不被压到最小——一进来就是半截卡面，
+ * 等于把「缩放才分级」这件设计藏起来。比 LOD 下界高，故单独定义（不是同一个数）。 */
 export const CANVAS_INITIAL_MIN_ZOOM = 0.85;
 /** 首次进入视口的四边留白（内容装不下时左上角从这里起步） */
 export const CANVAS_VIEW_PADDING = 24;
 
 /** localStorage key 前缀（按书隔离：`ai-editor:canvas:{projectId}`） */
 const CANVAS_STORAGE_PREFIX = "ai-editor:canvas:";
-/**
- * 存储格式版本（只活在磁盘形状里，`CanvasSavedState` 不暴露）：v3 = 卡片高度随内容 + 行距按行算。
- * v3 之前（v1 无 `version`，含更早的 `{ nodes, zoom }`；v2）读侧**整体丢弃**——旧网格的行距
- * 与新卡片高度不匹配，留着一地空洞不如一次性重排（DESIGN.md `outline-canvas`「坐标与视口」）。
- */
+/** 存储格式版本（只活在磁盘形状里，`CanvasSavedState` 不暴露）：v3 = 卡片高度随内容 + 行距按行算。 v3 之前（v1 无 `version`，含更早的 `{ nodes, zoom }`；
+ * v2）读侧**整体丢弃**——旧网格的行距与新卡片高度不匹配，留着一地空洞不如一次性重排（DESIGN.md `outline-canvas`「坐标与视口」）。 */
 const CANVAS_STATE_VERSION = 3;
 
 /** 平面坐标（与 React Flow 的 `XYPosition` 同形） */
@@ -174,10 +169,7 @@ export function canvasLodLevel(zoom: number): CanvasLodLevel {
   return zoom >= CANVAS_LOD_FULL_MIN_ZOOM ? "full" : "far";
 }
 
-/**
- * 全部卡片的外包矩形（流坐标，含**每张卡自己的高度**；零章 → `null`）。
- * 只读摆位、不读 DOM 尺寸——卡片宽高是常量，逐卡高度由 `canvasCardHeight` 判定。
- */
+/** 全部卡片的外包矩形（流坐标，含**每张卡自己的高度**；零章 → `null`）。只读摆位、不读 DOM 尺寸——卡片宽高是常量，逐卡高度由 `canvasCardHeight` 判定。 */
 export function canvasContentBounds(
   positions: Record<string, CanvasPoint>,
   cards: readonly (CanvasCardHeightInput & { id: string })[],
@@ -266,11 +258,8 @@ function toViewport(value: unknown): CanvasViewport | null {
   return { ...point, zoom: Math.min(CANVAS_MAX_ZOOM, Math.max(CANVAS_MIN_ZOOM, zoom)) };
 }
 
-/**
- * 解析持久化状态（`null` = 没存过）。
- * 坏 JSON / 非对象 / 坐标形状不对 → 空状态；**v3 之前（v1 无 `version`、v2）整体丢弃**
- * （nodes 空、无 viewport）：一次重排，而不是留着与新行距不匹配的旧网格。
- */
+/** 解析持久化状态（`null` = 没存过）。坏 JSON / 非对象 / 坐标形状不对 → 空状态；**v3 之前（v1 无 `version`、
+ * v2）整体丢弃** （nodes 空、无 viewport）：一次重排，而不是留着与新行距不匹配的旧网格。 */
 export function parseCanvasState(raw: string | null): CanvasSavedState {
   if (raw === null) return { nodes: {} };
   let parsed: unknown;

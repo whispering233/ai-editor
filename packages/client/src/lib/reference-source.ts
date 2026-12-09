@@ -17,10 +17,7 @@ export interface SourceCardSource {
   summary?: string;
 }
 
-/**
- * 参考资料新建载荷：`data.content` = 块数组 JSON 字符串（REST 只收这个形态，**不是** md→块），
- * 无摘要则整个 `content` 键缺席（空串会被服务端 400）。
- */
+/** 参考资料新建载荷：`data.content` = 块数组 JSON 字符串（REST 只收这个形态，**不是** md→块），无摘要则整个 `content` 键缺席（空串会被服务端 400）。 */
 export interface ReferenceSourceDraft {
   name: string;
   data: { type: typeof DEFAULT_REFERENCE_TYPE; url: string; content?: string };
@@ -62,11 +59,8 @@ function messageOf(error: unknown): string {
   return error instanceof Error && error.message !== "" ? error.message : SAVE_FAILED;
 }
 
-/**
- * 一次点击的完整流程：归一后非空才判重 → 命中先确认（确认 = 仍新建 / 取消 = 收工，不写入）
- * → 写入 → 成功 toast「已存为参考资料《名称》」+ 数据变更信号。
- * 任一步骤抛错（含判重读失败）只 toast 错误文案：不写库、不发信号，用户可原地再点一次。
- */
+/** 一次点击的完整流程：归一后非空才判重 → 命中先确认（确认 = 仍新建 / 取消 = 收工，不写入） → 写入 → 成功 toast「已存为参考资料《名称》」+ 数据变更信号。
+ * 任一步骤抛错（含判重读失败）只 toast 错误文案：不写库、不发信号，用户可原地再点一次。 */
 export async function saveReferenceFromCard(
   card: SourceCardSource,
   deps: SaveReferenceDeps,

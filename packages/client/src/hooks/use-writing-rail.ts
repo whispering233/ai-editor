@@ -18,10 +18,8 @@ export const WRITING_RAIL_MIN_WIDTH = 200;
 /** 拖拽上限（再宽挤压正文列） */
 export const WRITING_RAIL_MAX_WIDTH = 480;
 
-/**
- * 正文列最小宽（中栏内部保底，2026-12）：由 `MIDDLE_MIN_WIDTH` **派生**——同一把可读宽度尺子，
- * 不另起数字（中栏保底算的是列盒宽，本常量也按列盒宽计，48px 内边距同属列内）。
- */
+/** 正文列最小宽（中栏内部保底，2026-12）：由 `MIDDLE_MIN_WIDTH` **派生**——同一把可读宽度尺子，
+ * 不另起数字（中栏保底算的是列盒宽，本常量也按列盒宽计，48px 内边距同属列内）。 */
 export const WRITING_CONTENT_MIN_WIDTH = MIDDLE_MIN_WIDTH;
 
 /** rail 让位回差（像素）：宽于「最小宽 + 回差」才自动恢复，防阈值附近抖动 */
@@ -99,10 +97,7 @@ function clampWritingWidth(width: number): number {
   return Math.min(WRITING_RAIL_MAX_WIDTH, Math.max(WRITING_RAIL_MIN_WIDTH, Math.round(width)));
 }
 
-/**
- * 写作页 rail 状态 hook：宽度 + 两档收起态，localStorage 持久化。
- * 宽度恒为像素（没有「未拖拽过」的 CSS 默认态），故拖拽起点直接取 layout。
- */
+/** 写作页 rail 状态 hook：宽度 + 两档收起态，localStorage 持久化。宽度恒为像素（没有「未拖拽过」的 CSS 默认态），故拖拽起点直接取 layout。 */
 export function useWritingRail(desktop: boolean, middleWidth: number | null = null) {
   // 瞬态让位（不持久化）：中栏放不下「rail + 正文最小宽」时，先让导航辅助退场；
   // 回差靠这份 state 锁存（纯函数只算「该不该让位」，锁存必须有记忆）。

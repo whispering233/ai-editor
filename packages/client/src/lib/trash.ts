@@ -13,11 +13,8 @@ export function restoreNodeToast(children: number): string {
   return children > 0 ? `已还原（含 ${children} 个子节点）` : "已还原";
 }
 
-/**
- * 从 409 OUTLINE_ANCESTOR_DELETED 的 message 提取软删祖先 id。
- * 服务端 message 格式：`存在软删祖先 ch-3，请先还原祖先再还原本节点`；
- * 解析失败（格式变化）返回 null——页面此时只提示「先还原上级」不渲染快捷按钮。
- */
+/** 从 409 OUTLINE_ANCESTOR_DELETED 的 message 提取软删祖先 id。服务端 message 格式：`存在软删祖先 ch-3，
+ * 请先还原祖先再还原本节点`；解析失败（格式变化）返回 null——页面此时只提示「先还原上级」不渲染快捷按钮。 */
 export function parseAncestorId(message: string): string | null {
   const m = /软删祖先\s+([^\s，,]+)/.exec(message);
   return m?.[1] ?? null;

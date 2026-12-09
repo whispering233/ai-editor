@@ -14,11 +14,8 @@ export const OCCURS_IN = "occurs_in";
 /** occurs_at 关系类型（timepoint → event 挂载，1:n，G2） */
 export const OCCURS_AT = "occurs_at";
 
-/**
- * 从详情 relations 提取事件锚定节点关系：occurs_in 且 sourceId === eventId
- * （事件为 source 端—— 方向约定；与 C3 列表页「N 节点」计数同口径）。
- * 其余方向/类型（如其他事件为 source）不参与展示。
- */
+/** 从详情 relations 提取事件锚定节点关系：occurs_in 且 sourceId === eventId （事件为 source 端—— 方向约定；
+ * 与 C3 列表页「N 节点」计数同口径）。其余方向/类型（如其他事件为 source）不参与展示。 */
 export function occursInRelations(
   relations: readonly RelationSummaryItem[],
   eventId: string,

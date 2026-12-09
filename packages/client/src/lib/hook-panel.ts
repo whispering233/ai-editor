@@ -21,10 +21,7 @@ import { chapterNodeExists, chapterNodeOptions } from "./outline-tree";
 
 export type HookGroupKey = "active" | "resolved" | "abandoned";
 
-/**
- * 状态 → 分组：planted/progressing → 活跃；resolved → 已回收；abandoned → 已废弃。
- * 缺失/未知状态归活跃（data.status 缺失视为 planted——创建即埋设）
- */
+/** 状态 → 分组：planted/progressing → 活跃；resolved → 已回收；abandoned → 已废弃。缺失/未知状态归活跃（data.status 缺失视为 planted——创建即埋设） */
 export function hookGroupOf(status: unknown): HookGroupKey {
   if (status === "resolved") return "resolved";
   if (status === "abandoned") return "abandoned";
@@ -94,10 +91,7 @@ export function relationsOfType(
   return relations.filter((r) => r.relationType === relationType);
 }
 
-/**
- * 本伏笔「依赖的伏笔」名字（depends_on 中 sourceId === hookId → target 名；targetName 缺省用 id）。
- * 行内「依赖: xxx」展示（行主信息）
- */
+/** 本伏笔「依赖的伏笔」名字（depends_on 中 sourceId === hookId → target 名；targetName 缺省用 id）。行内「依赖: xxx」展示（行主信息） */
 export function dependencyNames(
   relations: readonly RelationSummaryItem[],
   hookId: string,
@@ -177,20 +171,14 @@ export function expandDependencyChain(args: {
 
 // ============ 章节点选项与废弃锚点（锚点仅章：executor anchorNodeForAbandon 同款语义，tools/executor/hook.ts） ============
 
-/**
- * 树末章：先序遍历最后一个未软删 `chapter`（「当前写作进度末端」，与 executor lastChapterNodeId 同语义）；
- * 无章 → null（面板禁用提交并内联提示）。
- */
+/** 树末章：先序遍历最后一个未软删 `chapter`（「当前写作进度末端」，与 executor lastChapterNodeId 同语义）；无章 → null（面板禁用提交并内联提示）。 */
 export function lastChapterNode(tree: OutlineTree | null): string | null {
   const options = chapterNodeOptions(tree);
   return options.length === 0 ? null : options[options.length - 1].id;
 }
 
-/**
- * 废弃 Delta 锚定节点：current_position **有效（存在且未软删且为章）**优先，否则退化树末章；
- * 大纲无章 → null（面板禁用提交并内联提示——无锚点不可记录，同 executor 抛错语义）。
- * 卡片 1.3：锚点仅章——current_position 为存量场景/卷值时不再直接用作锚点（否则写入必 400）。
- */
+/** 废弃 Delta 锚定节点：current_position **有效（存在且未软删且为章）**优先，否则退化树末章；大纲无章 → null（面板禁用提交并内联提示——无锚点不可记录，
+ * 同 executor 抛错语义）。卡片 1.3：锚点仅章——current_position 为存量场景/卷值时不再直接用作锚点（否则写入必 400）。 */
 export function anchorNodeForAbandon(
   config: ProjectConfig | null,
   tree: OutlineTree | null,

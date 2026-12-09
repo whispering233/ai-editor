@@ -84,11 +84,8 @@ function normalizeWritingDays(value: unknown): number[] | null {
   return [...days].sort((a, b) => a - b);
 }
 
-/**
- * 解析持久化偏好（localStorage 防御，**也是写回前的归一入口**）：
- * 坏 JSON / 非对象 / 缺字段 / 非有限或 `goal <= 0` / 非法或重复周序号 → 整体回落缺省，不抛。
- * `goal` 为有限正数时取整并夹到 `[WRITING_GOAL_MIN, WRITING_GOAL_MAX]`；未知键忽略。
- */
+/** 解析持久化偏好（localStorage 防御，**也是写回前的归一入口**）：坏 JSON / 非对象 / 缺字段 / 非有限或 `goal <= 0` / 非法或重复周序号 → 整体回落缺省，
+ * 不抛。 `goal` 为有限正数时取整并夹到 `[WRITING_GOAL_MIN, WRITING_GOAL_MAX]`；未知键忽略。 */
 export function parseWritingGoalPreference(raw: string | null): WritingGoalPreference {
   if (!raw) return defaultWritingGoalPreference();
   let data: unknown;

@@ -19,9 +19,8 @@ export const SIDEBAR_MIN_WIDTH = 160;
 export const SIDEBAR_MAX_WIDTH = 480;
 /** 右栏宽度下限（消息气泡 + 输入区可用） */
 export const CHAT_MIN_WIDTH = 240;
-/** 右栏宽度上限（**与比例挂钩**）：960 = 40% × 2400——默认按 40% 算，上限只要不在此区间就咬不到，
- * 于是 1600-2400 视口下默认严格 1:5:4（左 10% / 中 50% / 右 40%）；超过 2400 后由中栏吸收剩余
- * （聊天列再宽无阅读收益，中栏变宽是想要的）。旧值 720 在 vp>1800 就开始吃比例（1920 实测右栏 37.5%）。*/
+/** 右栏宽度上限（**与比例挂钩**）：960 = 40% × 2400——默认按 40% 算，上限只要不在此区间就咬不到，于是 1600-2400 视口下默认严格 1:5:4（左 10% / 中 50% / 右 40%）；
+ * 超过 2400 后由中栏吸收剩余（聊天列再宽无阅读收益，中栏变宽是想要的）。旧值 720 在 vp>1800 就开始吃比例（1920 实测右栏 37.5%）。 */
 export const CHAT_MAX_WIDTH = 960;
 /** 中栏保底宽度（内容页信息密度高，不可完全收起） */
 export const MIDDLE_MIN_WIDTH = 320;
@@ -118,11 +117,8 @@ function getViewport(): number {
   return Number.isFinite(vp) && vp > 0 ? vp : FALLBACK_VIEWPORT;
 }
 
-/**
- * 三栏面板状态 hook（F7）：宽度（像素）+ 收起态，localStorage 持久化。
- * 拖拽采用「起始快照 + 增量」模型：startResize 记录起点，moveResize 每帧只更新内存态，
- * endResize 用函数式更新保证取到最新宽度后一次写入存储
- */
+/** 三栏面板状态 hook（F7）：宽度（像素）+ 收起态，localStorage 持久化。拖拽采用「起始快照 + 增量」模型：startResize 记录起点，
+ * moveResize 每帧只更新内存态， endResize 用函数式更新保证取到最新宽度后一次写入存储 */
 export function usePanels() {
   const [layout, setLayout] = useState<PanelLayout>(() =>
     parsePanelLayout(readRailStorage(PANELS_STORAGE_KEY), getViewport()),

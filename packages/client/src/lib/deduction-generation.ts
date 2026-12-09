@@ -11,30 +11,20 @@ import type { DeductionParams } from "@whispering233/ai-editor-shared";
 import { API_BASE_PATH, DEDUCTION_CHAPTER_COUNT_MIN } from "@whispering233/ai-editor-shared";
 import { fetchSSE } from "../hooks/use-sse";
 
-/**
- * 提交工具名（唯一实现 = packages/tools 的 `deduction/submit-round.ts`；它的 `details`
- * 登记在 shared `TOOL_DETAILS_TO_CLIENT` 里才会随帧下发）。
- */
+/** 提交工具名（唯一实现 = packages/tools 的 `deduction/submit-round.ts`；它的 `details` 登记在 shared `TOOL_DETAILS_TO_CLIENT` 里才会随帧下发）。 */
 const SUBMIT_DEDUCTION_ROUND_TOOL = "submit_deduction_round";
 
-/**
- * 客户端指令文本：真正的指令在推演内核提示词里，这句只让会话有一条 user 消息
- * （140 文档：客户端给一句固定指令即可）。固定串 ⇒ 前后缀稳定，不破坏供应商侧缓存命中。
- */
+/** 客户端指令文本：真正的指令在推演内核提示词里，这句只让会话有一条 user 消息（140 文档：客户端给一句固定指令即可）。
+ * 固定串 ⇒ 前后缀稳定，不破坏供应商侧缓存命中。 */
 export const DEDUCTION_GENERATE_MESSAGE = "按本轮参数生成三条候选";
 
-/**
- * 一轮参数的默认值：章数取下界 + 三格走向标签全部留空（= 让 AI 自定），其余键不传（= 不约束）。
- * 这是**页面状态的首值**：参数面板保存后由面板值覆盖它（参数随轮落档，不写 localStorage）。
- */
+/** 一轮参数的默认值：章数取下界 + 三格走向标签全部留空（= 让 AI 自定），其余键不传（= 不约束）。这是**页面状态的首值**：参数面板保存后由面板值覆盖它（参数随轮落档，
+ * 不写 localStorage）。 */
 export function defaultDeductionParams(): DeductionParams {
   return { chapter_count: DEDUCTION_CHAPTER_COUNT_MIN, labels: [null, null, null] };
 }
 
-/**
- * 非根轮去掉故事前提：`premise` 只在「根轮 + 卷锚点 + 该卷无可见章」适用；
- * 子轮 / 非空卷的轮次快照里不该留一个不生效的键（服务端本来就不会注入它）。
- */
+/** 非根轮去掉故事前提：`premise` 只在「根轮 + 卷锚点 + 该卷无可见章」适用；子轮 / 非空卷的轮次快照里不该留一个不生效的键（服务端本来就不会注入它）。 */
 export function withoutDeductionPremise(params: DeductionParams): DeductionParams {
   const next = { ...params };
   delete next.premise;

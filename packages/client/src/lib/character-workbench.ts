@@ -14,10 +14,7 @@ export interface CharacterRailItem {
 /** 左栏单次拉取上限（= 列表接口最大 limit；超出走「仅显示前 N 个」提示，不做分页——左栏无分页位置） */
 export const RAIL_LIMIT = MAX_ENTITY_LIST_LIMIT;
 
-/**
- * 列表摘要 → 左栏行。
- * 防御性截断 role（长文本撑破 240px 栏；名称由 CSS truncate 处理，role 在此收口）。
- */
+/** 列表摘要 → 左栏行。防御性截断 role（长文本撑破 240px 栏；名称由 CSS truncate 处理，role 在此收口）。 */
 export function toRailItems(items: readonly EntitySummary[]): CharacterRailItem[] {
   return items.map((item) => ({
     id: item.id,

@@ -23,10 +23,7 @@ export function relationMetadataDraft(
   };
 }
 
-/**
- * 提交 payload：`base` 里的其它键**必须保留**——PUT 是整体替换，丢掉就是静默删数据。
- * 空串原样发（服务端 `normalizeRelationMetadata` 负责删键）。
- */
+/** 提交 payload：`base` 里的其它键**必须保留**——PUT 是整体替换，丢掉就是静默删数据。空串原样发（服务端 `normalizeRelationMetadata` 负责删键）。 */
 export function buildRelationMetadataPayload(
   base: Record<string, unknown> | undefined,
   draft: RelationMetadataDraft,

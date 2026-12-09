@@ -91,10 +91,8 @@ export type ReadingViewState =
   | { kind: "empty" }
   | { kind: "content"; blocks: ReadingBlock[] };
 
-/**
- * 正文区四态：错误优先（404 / 坏 id 显示错误条，**不降级成空章文案**）、加载中、空章、正文。
- * `text === ""`（200）才是空章；`text === null` 且无错误 = 尚未拿到响应 ⇒ 加载中。
- */
+/** 正文区四态：错误优先（404 / 坏 id 显示错误条，**不降级成空章文案**）、加载中、空章、正文。 `text === ""`（200）才是空章；
+ * `text === null` 且无错误 = 尚未拿到响应 ⇒ 加载中。 */
 export function readingViewState(input: {
   loading: boolean;
   error: string | null;

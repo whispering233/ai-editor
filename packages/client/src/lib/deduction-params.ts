@@ -32,10 +32,7 @@ import {
 /** 三格走向标签的格数：一格对一条候选（候选数固定 = `DEDUCTION_CANDIDATES_PER_ROUND`） */
 export const DEDUCTION_LABEL_SLOT_COUNT = DEDUCTION_CANDIDATES_PER_ROUND;
 
-/**
- * 本轮章数档位：上下界派生自 shared 常量（页面 / 组件不得写数字）。
- * `Segmented` 的档位与请求体上限是同一个数，改常量即改两侧。
- */
+/** 本轮章数档位：上下界派生自 shared 常量（页面 / 组件不得写数字）。 `Segmented` 的档位与请求体上限是同一个数，改常量即改两侧。 */
 export function deductionChapterCountOptions(): number[] {
   const options: number[] = [];
   for (let count = DEDUCTION_CHAPTER_COUNT_MIN; count <= DEDUCTION_CHAPTER_COUNT_MAX; count += 1) {
@@ -86,10 +83,7 @@ export function entityRefsFromKeys(
   return refs;
 }
 
-/**
- * 三格标签：逐格 trim，空串 → `null`，重复标签（后出现的那几格）→ `null`（见文件头「预填去重」）。
- * 超出格数的输入直接忽略（表单恒三格）。
- */
+/** 三格标签：逐格 trim，空串 → `null`，重复标签（后出现的那几格）→ `null`（见文件头「预填去重」）。超出格数的输入直接忽略（表单恒三格）。 */
 export function deductionLabelsFromForm(slots: readonly string[]): DeductionParams["labels"] {
   const seen = new Set<string>();
   const picked: (string | null)[] = [];

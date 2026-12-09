@@ -196,11 +196,8 @@ export function suggestTags(input: string, allTags: string[], limit = 5): string
   return out;
 }
 
-/**
- * 点选建议填入（F8）：把输入**最后一段替换为所选标签**并追加逗号——
- * 保持逗号分隔输入兼容（parseTagsInput 多分隔符解析，统一收敛为中文逗号，同 tagsToInput 风格）；
- * 替换后最后一段为空 → 建议区自然消失（suggestTags 空段不匹配）。
- */
+/** 点选建议填入（F8）：把输入**最后一段替换为所选标签**并追加逗号—— 保持逗号分隔输入兼容（parseTagsInput 多分隔符解析，
+ * 统一收敛为中文逗号，同 tagsToInput 风格）；替换后最后一段为空 → 建议区自然消失（suggestTags 空段不匹配）。 */
 export function applyTagSuggestion(input: string, tag: string): string {
   const segments = input.split(/[,，、\n]/);
   segments[segments.length - 1] = tag;
@@ -228,10 +225,8 @@ export function filterEventsByTag(items: EntitySummary[], tag: string | null): E
   return items.filter((item) => eventTagsOf(item).includes(tag));
 }
 
-/**
- * 标签输入解析：逗号（中英文）/顿号/换行分隔，trim + 去重 + 过滤空串（新建/编辑表单共用）。
- * 分隔符集与 db tags 数组语义对齐（tags 为字符串数组，无内部格式约定——解析层收敛输入形态）。
- */
+/** 标签输入解析：逗号（中英文）/顿号/换行分隔，trim + 去重 + 过滤空串（新建/编辑表单共用）。分隔符集与 db tags 数组语义对齐（tags 为字符串数组，
+ * 无内部格式约定——解析层收敛输入形态）。 */
 export function parseTagsInput(raw: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
@@ -310,11 +305,8 @@ export function buildEventDetailPatch(
   return patch.name === undefined && patch.data === undefined ? null : patch;
 }
 
-/**
- * 按事件名过滤（trim + 大小写不敏感；空查询 = 不过滤）。
- * 与 `filterEventsByTag` 组合即 AND：页面先标签后名，两者都生效。
- * **不含时间点分组标题**（分组名是渲染层的组标题，不是事件的字段；搜时间点走左侧 rail 的时间点详情）。
- */
+/** 按事件名过滤（trim + 大小写不敏感；空查询 = 不过滤）。与 `filterEventsByTag` 组合即 AND：页面先标签后名，
+ * 两者都生效。 **不含时间点分组标题**（分组名是渲染层的组标题，不是事件的字段；搜时间点走左侧 rail 的时间点详情）。 */
 export function filterEventsByName(items: EntitySummary[], query: string): EntitySummary[] {
   const q = query.trim().toLowerCase();
   if (q === "") return items;

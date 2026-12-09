@@ -11,10 +11,8 @@ import { formatBackupTime, formatBytes } from "./backup";
 /** 行尾状态三分支（`importable` 才给「导入」按钮） */
 export type CloudRemoteBookRowState = "importable" | "already-local" | "no-backup";
 
-/**
- * 行状态。**优先级 = 本机已有 > 无备份 > 可导入**：两态同时成立时说「本机已有」——
- * 那是用户唯一能做的事（打开那本书自己同步），说「无备份」会把人引到错的结论上。
- */
+/** 行状态。**优先级 = 本机已有 > 无备份 > 可导入**：两态同时成立时说「本机已有」—— 那是用户唯一能做的事（打开那本书自己同步），
+ * 说「无备份」会把人引到错的结论上。 */
 export function cloudRemoteBookRowState(
   book: Pick<CloudRemoteBook, "localExists" | "backups">,
 ): CloudRemoteBookRowState {
@@ -37,11 +35,8 @@ export function cloudRemoteBookTitle(book: Pick<CloudRemoteBook, "name" | "dirNa
   return book.name ?? book.dirName;
 }
 
-/**
- * 行元信息（`caption-text`）：`最近备份时间 · N 份 · 大小`。
- * 大小取 **head（最近那份）**——缺省导入的就是它，用户核对的也是它；
- * 目录内一份可解析的备份都没有 → null（行尾已是「无备份」，元信息行不复述）。
- */
+/** 行元信息（`caption-text`）：`最近备份时间 · N 份 · 大小`。大小取 **head（最近那份）**——缺省导入的就是它，
+ * 用户核对的也是它；目录内一份可解析的备份都没有 → null（行尾已是「无备份」，元信息行不复述）。 */
 export function describeCloudBookMeta(book: Pick<CloudRemoteBook, "backups">): string | null {
   const head = book.backups[0];
   if (head === undefined) return null;

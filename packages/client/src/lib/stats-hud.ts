@@ -69,10 +69,8 @@ export function defaultStatsPanelPosition(
   );
 }
 
-/**
- * 首次放置的收敛：保存位置完整落在边距内就沿用；越界（换了小窗口 / 坏值）回落默认槽位
- * （DESIGN.md「拖动 / 持久化」：坏值 / 越界回落默认槽位；后续 resize 由 `clampStatsPanelPosition` 贴边收敛）。
- */
+/** 首次放置的收敛：保存位置完整落在边距内就沿用；越界（换了小窗口 / 坏值）回落默认槽位（DESIGN.md「拖动 / 持久化」：坏值 / 越界回落默认槽位；
+ * 后续 resize 由 `clampStatsPanelPosition` 贴边收敛）。 */
 export function resolveStatsPanelPosition(
   saved: StatsPanelPosition | null,
   bounds: StatsPanelBox,

@@ -130,11 +130,8 @@ export function writeLastOpenedChapter(projectId: string | null, chapterId: stri
   }
 }
 
-/**
- * 服务端回退：按 **outline.children 文件序**收集可见章（跳软删；存量根级章原位；卷内只章），
- * 取 `metadata.documentUpdatedAt` 字符串最大者；平局取先序第一个；无时间戳 → null。
- * **不是** `current_position`（那是阅读进度）。
- */
+/** 服务端回退：按 **outline.children 文件序**收集可见章（跳软删；存量根级章原位；卷内只章），取 `metadata.documentUpdatedAt` 字符串最大者；
+ * 平局取先序第一个；无时间戳 → null。 **不是** `current_position`（那是阅读进度）。 */
 export function pickRecentChapter(outline: OutlineTree | null): string | null {
   if (outline === null) return null;
   const chapters: OutlineChapter[] = [];
@@ -171,11 +168,8 @@ export interface LoadedChapterList<T> {
   items: T[];
 }
 
-/**
- * rail 显示的一组条目（「本章待回收」伏笔 / 「已写未回收」伏笔）：**只认来源章 = 当前章**。
- * 切到另一张存在的章时 state 还是旧章的（等新响应才更新），此处直接派生为空，避免旧章数据挂到新章行下
- * （seq 守卫只挡旧响应覆盖新章）。两处块共用本函数，不各自另写一套防抖口径。
- */
+/** rail 显示的一组条目（「本章待回收」伏笔 / 「已写未回收」伏笔）：**只认来源章 = 当前章**。切到另一张存在的章时 state 还是旧章的（等新响应才更新），
+ * 此处直接派生为空，避免旧章数据挂到新章行下（seq 守卫只挡旧响应覆盖新章）。两处块共用本函数，不各自另写一套防抖口径。 */
 export function loadedForCurrentChapter<T>(
   loaded: LoadedChapterList<T> | null,
   chapterId: string | undefined,

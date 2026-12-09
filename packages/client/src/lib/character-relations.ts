@@ -12,20 +12,14 @@ import type { RelationSummaryItem } from "./api";
 import { entityDetailPath } from "./entity-paths";
 import { relationTypeLabel } from "./entity-detail";
 
-/**
- * 人↔人关系类型（关系网区「+ 添加人物关系」下拉集）= 注册表 `group === "character"` 派生
- * （`ally`/`rival`/`mentor`/`family`/`kills`）；序 = `RELATION_TYPES` 序。
- */
+/** 人↔人关系类型（关系网区「+ 添加人物关系」下拉集）= 注册表 `group === "character"` 派生（`ally`/`rival`/`mentor`/`family`/`kills`）；
+ * 序 = `RELATION_TYPES` 序。 */
 export const INTER_CHARACTER_RELATION_TYPES: readonly string[] = RELATION_TYPES.filter(
   (t) => RELATION_TYPE_META[t].group === "character",
 );
 
-/**
- * 对称关系类型（语义对称，不区分方向）= 注册表 `symmetric` 派生（`ally`/`rival`/`family`）：
- * 同时存在 A→B 与 B→A 两条边时**合并显示一行 + 「双向」徽标**。
- * **仅显示层去重**——不自动建反边（不做双写）；删行只删其中一条（见 `characterRelationDeleteDescription`）。
- * `mentor`（师徒）/ `kills` 有向，不去重。
- */
+/** 对称关系类型（语义对称，不区分方向）= 注册表 `symmetric` 派生（`ally`/`rival`/`family`）：同时存在 A→B 与 B→A 两条边时**合并显示一行 + 「双向」徽标**。 **仅显示层去重**——不自动建反边（不做双写）；
+ * 删行只删其中一条（见 `characterRelationDeleteDescription`）。 `mentor`（师徒）/ `kills` 有向，不去重。 */
 export const SYMMETRIC_CHARACTER_RELATION_TYPES: readonly string[] = RELATION_TYPES.filter(
   (t) => RELATION_TYPE_META[t].symmetric === true,
 );
@@ -81,11 +75,8 @@ function directionOf(
   return null;
 }
 
-/**
- * 另一端端点（另一端 = 不是本角色的那一端；自环时两端都是自己 → 返回本角色自身）。
- * 名称：联表 `targetName`/`sourceName` 优先，缺省用 id（与既有 `relationEndpointName` 同口径）；
- * 自环/两端同 id 时用本角色名（联表值优先——它是权威展示名）。
- */
+/** 另一端端点（另一端 = 不是本角色的那一端；自环时两端都是自己 → 返回本角色自身）。名称：联表 `targetName`/`sourceName` 优先，
+ * 缺省用 id（与既有 `relationEndpointName` 同口径）；自环/两端同 id 时用本角色名（联表值优先——它是权威展示名）。 */
 export function relationOtherEndpoint(
   relation: RelationSummaryItem,
   self: CharacterRelationSelf,
@@ -132,10 +123,8 @@ export function characterRelationNote(metadata: unknown): string | null {
   }
 }
 
-/**
- * 分区（另一端端点类型）：`network` = 另一端是 `character`；`other` = 其余（`appears_in`/`belongs_to`/`owns`/`masters`…）。
- * 两端都不是本角色的脏数据（1 跳查询不应出现）→ 归入 `other`（不静默丢数据）。
- */
+/** 分区（另一端端点类型）：`network` = 另一端是 `character`；`other` = 其余（`appears_in`/`belongs_to`/`owns`/`masters`…）。
+ * 两端都不是本角色的脏数据（1 跳查询不应出现）→ 归入 `other`（不静默丢数据）。 */
 export function partitionCharacterRelations(
   relations: readonly RelationSummaryItem[],
   self: CharacterRelationSelf,

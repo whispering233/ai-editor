@@ -7,11 +7,8 @@ import { parseReferenceFrontmatter } from "./reference-frontmatter";
 import { parseTagsInput, tagsToInput } from "./timeline";
 import { DEFAULT_REFERENCE_TYPE } from "@whispering233/ai-editor-shared";
 
-/**
- * 参考资料分类中文名映射（**仅存量回显**——`material` 等旧枚举值回显中文名，非可选建议；
- * 新自定义分类无映射原样显示）。**单一来源**：列表分类列 / 详情页头 / 两处筛选与建议下拉都读这里，
- * 不要再在页面里各手抄一份。
- */
+/** 参考资料分类中文名映射（**仅存量回显**——`material` 等旧枚举值回显中文名，非可选建议；新自定义分类无映射原样显示）。
+ * **单一来源**：列表分类列 / 详情页头 / 两处筛选与建议下拉都读这里，不要再在页面里各手抄一份。 */
 export const TYPE_LABELS: Record<string, string> = {
   material: "素材摘抄",
   inspiration: "灵感记录",
@@ -24,10 +21,8 @@ export function referenceTypeLabel(type: string): string {
   return TYPE_LABELS[type] ?? type;
 }
 
-/**
- * 来源取值（列表「来源」列与详情元信息行共用）：**只认 `url`**。
- * `kind` / `file_name` / `source` 是文件机制遗留字段（2026-09 起已废弃，读侧不认——旧值不迁移）。
- */
+/** 来源取值（列表「来源」列与详情元信息行共用）：**只认 `url`**。 `kind` / `file_name` / `source` 是文件机制遗留字段（2026-09 起已废弃，
+ * 读侧不认——旧值不迁移）。 */
 export function referenceSource(data: Record<string, unknown> | undefined): string {
   const url = data?.url;
   return typeof url === "string" ? url : "";
@@ -102,10 +97,8 @@ export type ReferenceImportPlan =
   | { action: "confirm-lossy"; name: string; content: string; unsupportedCount: number }
   | { action: "error"; message: string };
 
-/**
- * 「导入 md 新建」分派：条目名取 frontmatter `title`（无则文件名去扩展名），**其余正文**走既有导入分派
- * （md → 块 + 往返比对，有损必须由用户确认）。frontmatter 段不进正文，避免 `---` / `title:` 被当成正文块。
- */
+/** 「导入 md 新建」分派：条目名取 frontmatter `title`（无则文件名去扩展名），**其余正文**走既有导入分派（md → 块 + 往返比对，
+ * 有损必须由用户确认）。frontmatter 段不进正文，避免 `---` / `title:` 被当成正文块。 */
 export function planReferenceImport(
   fileName: string,
   text: string,

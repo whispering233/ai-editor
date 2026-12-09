@@ -49,11 +49,8 @@ export function cloudErrorText(err: unknown, fallback: string): string {
   return err instanceof ApiError && err.code !== "CLIENT_NETWORK_ERROR" ? err.message : fallback;
 }
 
-/**
- * toast 用的**摘要**文案（卡：用户反馈长错误在 toast 里显示不全）。
- * 完整文案（含上游响应片段、可能数百字符）落在面板行内（`lastError` / 测试连接错误行），
- * toast 只给前 `max` 字符 + 「…」（后接「详见下方」由调用方拼）。
- */
+/** toast 用的**摘要**文案（卡：用户反馈长错误在 toast 里显示不全）。完整文案（含上游响应片段、可能数百字符）落在面板行内（`lastError` / 测试连接错误行），
+ * toast 只给前 `max` 字符 + 「…」（后接「详见下方」由调用方拼）。 */
 export function cloudToastText(message: string, max = 80): string {
   return message.length <= max ? message : `${message.slice(0, max)}…`;
 }
@@ -241,11 +238,8 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     }
   },
 
-  /**
-   * 先备份再推送（卡 B 的「立即手动备份并推送」）：
-   * `POST /project/backup`（新格式、统计为当下真实值）→ 再走既有 `push()`（含留档/冲突/失败处理）。
-   * 备份失败只 toast（不推旧包——用户的意图是「推最新的」，不是「凑合推一份」）。
-   */
+  /** 先备份再推送（卡 B 的「立即手动备份并推送」）： `POST /project/backup`（新格式、统计为当下真实值）→ 再走既有 `push()`（含留档/冲突/失败处理）。
+   * 备份失败只 toast（不推旧包——用户的意图是「推最新的」，不是「凑合推一份」）。 */
   pushAfterFreshBackup: async () => {
     if (get().busy !== null) return;
     set({ staleDialogOpen: false, lastError: null });

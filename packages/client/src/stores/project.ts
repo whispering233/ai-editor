@@ -77,9 +77,8 @@ interface ProjectState {
   saveAgents: (content: string) => Promise<void>;
 }
 
-/** 配置加载在途 Promise（loadConfig 的并发语义：共享同一在途请求）——
- * 不能只靠 `configLoading` 早退：早退会把「加载中」误报为「已完成」，await 的调用方拿到 null 当作
- * 「无项目」（开机直达上次书籍的首帧判定就要等真实结果）。*/ 
+/** 配置加载在途 Promise（loadConfig 的并发语义：共享同一在途请求）—— 不能只靠 `configLoading` 早退：早退会把「加载中」误报为「已完成」，
+ * await 的调用方拿到 null 当作「无项目」（开机直达上次书籍的首帧判定就要等真实结果）。 */
 let configPromise: Promise<void> | null = null;
 
 export const useProjectStore = create<ProjectState>((set, get) => ({
@@ -262,10 +261,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 }));
 
-/**
- * 不可变补丁章 metadata：命中 → 新节点（合并 metadata）；未命中 → null（调用方保持原引用）。
- * 祖先链只在子孙变化时浅拷贝，未变化分支保持原引用。
- */
+/** 不可变补丁章 metadata：命中 → 新节点（合并 metadata）；未命中 → null（调用方保持原引用）。祖先链只在子孙变化时浅拷贝，未变化分支保持原引用。 */
 function patchChapterNode(
   node: OutlineNode,
   chapterId: string,

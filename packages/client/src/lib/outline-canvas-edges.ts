@@ -76,10 +76,7 @@ export function adjacentPlotEdgeIds(
   return ids;
 }
 
-/**
- * React Flow 的删除事件 → 待二次确认的边（未知 id 丢弃）。
- * 空数组 = 无事可做（不弹确认框，也不静默删任何东西）。
- */
+/** React Flow 的删除事件 → 待二次确认的边（未知 id 丢弃）。空数组 = 无事可做（不弹确认框，也不静默删任何东西）。 */
 export function plotEdgeDeleteTargets(
   edges: readonly CanvasPlotEdge[],
   deletedIds: readonly string[],

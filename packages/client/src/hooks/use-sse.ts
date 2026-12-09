@@ -33,10 +33,7 @@ export interface SSEOptions {
   body?: unknown;
 }
 
-/**
- * 按空行（\n\n）切分帧（纯函数，可单测）
- * 输入为累积文本（已归一化 \r\n → \n），返回完整帧数组与剩余不完整文本
- */
+/** 按空行（\n\n）切分帧（纯函数，可单测）输入为累积文本（已归一化 \r\n → \n），返回完整帧数组与剩余不完整文本 */
 export function parseSSEFrames(buffer: string): { frames: string[]; rest: string } {
   const frames: string[] = [];
   let rest = buffer;
@@ -48,11 +45,8 @@ export function parseSSEFrames(buffer: string): { frames: string[]; rest: string
   return { frames, rest };
 }
 
-/**
- * 解析单个帧为 {event, data}（纯函数，可单测）
- * SSE 规范：注释行（开头）跳过、无字段行忽略；event: 行取事件名；
- * data: 行合并（多行以 \n 拼接，仅剥离一个前导空格）；无 data 的帧返回 null
- */
+/** 解析单个帧为 {event, data}（纯函数，可单测） SSE 规范：注释行（开头）跳过、无字段行忽略；event: 行取事件名；
+ * data: 行合并（多行以 \n 拼接，仅剥离一个前导空格）；无 data 的帧返回 null */
 export function parseSSEFrame(frame: string): SSEMessage | null {
   let event = "message";
   const dataLines: string[] = [];

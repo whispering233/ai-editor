@@ -97,11 +97,8 @@ export function credentialLabel(provider: {
   return source === null ? "凭证：已配置" : `凭证：已配置（来源：${source}）`;
 }
 
-/**
- * 三级导航列出的 provider id（顺序 = pi 目录顺序）：
- * **已配置** ∪ 当前激活家（凭据可能刚被清掉，但仍是激活模型所属家——列出来才切得走）
- * ∪ 刚点选的未配置家（从「添加」列表选中后立刻可见）。
- */
+/** 三级导航列出的 provider id（顺序 = pi 目录顺序）： **已配置** ∪ 当前激活家（凭据可能刚被清掉，
+ * 但仍是激活模型所属家——列出来才切得走） ∪ 刚点选的未配置家（从「添加」列表选中后立刻可见）。 */
 export function navProviderIds(
   providers: readonly SettingsProviderInfo[],
   activeProviderId: string,

@@ -154,11 +154,8 @@ export function sanitizeBook(value: unknown): AnalysisBookConfig {
   };
 }
 
-/**
- * 口径参数 → 端点请求体（**camelCase → snake_case 的唯一转换点**）。
- * 四个字段全量下发（不做"只发非缺省项"的差分）：请求自描述，服务端缺省值将来变了也不会让
- * 本机已保存的配置悄悄失效；代价只是几十字节。
- */
+/** 口径参数 → 端点请求体（**camelCase → snake_case 的唯一转换点**）。四个字段全量下发（不做"只发非缺省项"的差分）：请求自描述，
+ * 服务端缺省值将来变了也不会让本机已保存的配置悄悄失效；代价只是几十字节。 */
 export function toAnalysisRequestBody(book: AnalysisBookConfig): {
   keywords: { min_doc_freq: number; min_doc_ratio: number; min_count: number };
   entity_exempt: boolean;

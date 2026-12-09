@@ -21,12 +21,8 @@ export function settingTreeCollapseStorageKey(projectId: string): string {
   return `${SETTING_TREE_COLLAPSE_PREFIX}${projectId}`;
 }
 
-/**
- * 解析持久化的折叠 id 数组（`null` = 没存过）。
- * 缺键 / 空串 / 坏 JSON / 非数组 → 空集（全展开）；
- * **非字符串项 = 整份坏值**（不半信半疑地保留其余项，否则「坏值」会以半份折叠态出现）；
- * 空串与重复项丢掉（空串不是 id，重复项无意义）。
- */
+/** 解析持久化的折叠 id 数组（`null` = 没存过）。缺键 / 空串 / 坏 JSON / 非数组 → 空集（全展开）； **非字符串项 = 整份坏值**（不半信半疑地保留其余项，
+ * 否则「坏值」会以半份折叠态出现）；空串与重复项丢掉（空串不是 id，重复项无意义）。 */
 export function parseSettingTreeCollapsed(raw: string | null): string[] {
   if (raw === null || raw === "") return [];
   let parsed: unknown;
@@ -47,10 +43,7 @@ export function parseSettingTreeCollapsed(raw: string | null): string[] {
   return ids;
 }
 
-/**
- * 写侧剪枝：只留 `expandableIds`（当前树的可折叠节点）里的 id。
- * 已删 / 已变成叶子的节点由此退出存储；顺序按入参、重复项丢掉。
- */
+/** 写侧剪枝：只留 `expandableIds`（当前树的可折叠节点）里的 id。已删 / 已变成叶子的节点由此退出存储；顺序按入参、重复项丢掉。 */
 export function pruneSettingTreeCollapsed(
   ids: Iterable<string>,
   expandableIds: readonly string[],

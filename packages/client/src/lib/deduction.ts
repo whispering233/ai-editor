@@ -12,19 +12,13 @@ import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import type { OutlineNodeType } from "./api";
 
-/**
- * 节点层级是否可承载推演边界（§15 不变式 1：**仅章**——卷太粗（区间内任何推演都对得上）、
- * 场景太碎（区间跨度会混层级））。大纲树菜单项与详情页按钮共用本判据，
- * 与服务端 `PUT /project/config` 校验同口径（UI 同向收窄，不留必定 400 的入口）。
- */
+/** 节点层级是否可承载推演边界（§15 不变式 1：**仅章**——卷太粗（区间内任何推演都对得上）、场景太碎（区间跨度会混层级））。大纲树菜单项与详情页按钮共用本判据，
+ * 与服务端 `PUT /project/config` 校验同口径（UI 同向收窄，不留必定 400 的入口）。 */
 export function isDeductionMarkHost(nodeType: OutlineNodeType): boolean {
   return nodeType === "chapter";
 }
 
-/**
- * 切换一个节点的标记（纯函数）：未标记 → 追加（数组顺序只是集合输入，服务端会归一为可见章先序）；
- * 已标记 → 移除（其余元素顺序不变）。
- */
+/** 切换一个节点的标记（纯函数）：未标记 → 追加（数组顺序只是集合输入，服务端会归一为可见章先序）；已标记 → 移除（其余元素顺序不变）。 */
 export function nextDeductionNodes(current: readonly string[], nodeId: string): string[] {
   return current.includes(nodeId)
     ? current.filter((id) => id !== nodeId)
@@ -54,10 +48,7 @@ export function deductionMenuLabel(marked: boolean): string {
   return marked ? "移出推演边界" : "标记推演边界";
 }
 
-/**
- * 徽标 hover 提示（DESIGN.md「`推演边界` 徽标」）：完整语义 = `边界起点（第3章）`，
- * 多标记再附「第 k / 共 N 个推演边界」（k = 标记序号，不是章号）。
- */
+/** 徽标 hover 提示（DESIGN.md「`推演边界` 徽标」）：完整语义 = `边界起点（第3章）`，多标记再附「第 k / 共 N 个推演边界」（k = 标记序号，不是章号）。 */
 export function deductionMarkTitle(mark: DeductionMark, total: number): string {
   const base = `${mark.label}（第${mark.chapterNumber}章）`;
   return total > 1 ? `${base} · 第 ${mark.index} / 共 ${total} 个推演边界` : base;
@@ -84,11 +75,8 @@ export async function clearDeductionMarks(): Promise<boolean> {
   }
 }
 
-/**
- * 提交标记集合（全量数组 + 一次 updateConfig）。成功文案按「当前 store 里的标记数 vs next 长度」判定——
- * 切换恒 ±1（`nextDeductionNodes`），故长度变小即移出；失败 → 泛化提示（节点已删/不可见/网络）。
- * 返回 boolean 供调用方决定后续（当前无用例分支，保留可判定结果）。
- */
+/** 提交标记集合（全量数组 + 一次 updateConfig）。成功文案按「当前 store 里的标记数 vs next 长度」判定—— 切换恒 ±1（`nextDeductionNodes`），
+ * 故长度变小即移出；失败 → 泛化提示（节点已删/不可见/网络）。返回 boolean 供调用方决定后续（当前无用例分支，保留可判定结果）。 */
 export async function submitDeductionMarks(next: string[]): Promise<boolean> {
   const current = useProjectStore.getState().config?.deductionNodes ?? [];
   try {

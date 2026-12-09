@@ -31,11 +31,8 @@ function unknownLevelHook(type: string, from: RelationEndpointRef): boolean {
   return from.type === "outline_node" && from.nodeType === undefined && HOOK_TYPES.includes(type);
 }
 
-/**
- * 对话框基集判定（**单一实现**）：① `group === "mount"` 排除；② 层级未知的节点源排除伏笔三类（fail-closed）；
- * ③ 目标端给出时再按 shared 矩阵收窄。`dialogRelationTypeOptions` 与 `relationEndpointError` 都调此函数。
- * `from === null`（调用方尚未定源）只排除 mount 组，不做矩阵收窄。
- */
+/** 对话框基集判定（**单一实现**）：① `group === "mount"` 排除；② 层级未知的节点源排除伏笔三类（fail-closed）； ③ 目标端给出时再按 shared 矩阵收窄。
+ * `dialogRelationTypeOptions` 与 `relationEndpointError` 都调此函数。 `from === null`（调用方尚未定源）只排除 mount 组，不做矩阵收窄。 */
 function dialogRelationTypeAllowed(
   type: string,
   from: RelationEndpointRef | null,
@@ -49,10 +46,7 @@ function dialogRelationTypeAllowed(
   return to === undefined || relationTypeAllowedFor(type, from, to);
 }
 
-/**
- * 关系类型下拉选项（按「源端点 + 目标端点」收窄）：
- * `from === null`（调用方尚未定源）或 `to` 缺省时只保留基集，不由矩阵收窄。
- */
+/** 关系类型下拉选项（按「源端点 + 目标端点」收窄）： `from === null`（调用方尚未定源）或 `to` 缺省时只保留基集，不由矩阵收窄。 */
 export function dialogRelationTypeOptions(
   from: RelationTypeSource | null,
   to?: RelationEndpointRef,
@@ -68,10 +62,8 @@ function endpointLabel(endpoint: RelationEndpointRef): string {
   return OUTLINE_NODE_TYPE_LABELS[endpoint.nodeType as keyof typeof OUTLINE_NODE_TYPE_LABELS] ?? "大纲节点";
 }
 
-/**
- * 提交前 guard（类型输入是自由文本 AutoComplete，下拉只是建议）：非法组合 → 中文文案，合法 / 自定义类型 → null。
- * 与 `dialogRelationTypeOptions` 同口径（同一基集判定 + 矩阵）。
- */
+/** 提交前 guard（类型输入是自由文本 AutoComplete，下拉只是建议）：非法组合 → 中文文案，合法 / 自定义类型 → null。
+ * 与 `dialogRelationTypeOptions` 同口径（同一基集判定 + 矩阵）。 */
 export function relationEndpointError(
   type: string,
   from: RelationEndpointRef,
@@ -81,9 +73,7 @@ export function relationEndpointError(
   return `「${relationTypeLabel(type)}」不能用于 ${endpointLabel(from)} → ${endpointLabel(to)}`;
 }
 
-/**
- * 提交判定（纯函数，对话框 submit 唯一入口）：语法校验优先，再基集 / 矩阵 guard。合法 → null。
- */
+/** 提交判定（纯函数，对话框 submit 唯一入口）：语法校验优先，再基集 / 矩阵 guard。合法 → null。 */
 export function relationSubmitError(
   type: string,
   from: RelationEndpointRef,
@@ -100,11 +90,8 @@ export interface RelationTypeUsage {
   count: number;
 }
 
-/**
- * 本项目已用的**自定义**关系类型 + 条数（不在 `RELATION_TYPES` 里的即作者自由输入的类型）。
- * 稳定序：条数降序，同条数按类型名码点序（不依赖 locale，测试可锁）。
- * 自定义类型无中心记录（见 `docs/design/backlog.md`「自定义关系类型没有改名 / 合并入口」），下拉只能从存量关系派生。
- */
+/** 本项目已用的**自定义**关系类型 + 条数（不在 `RELATION_TYPES` 里的即作者自由输入的类型）。稳定序：条数降序，同条数按类型名码点序（不依赖 locale，
+ * 测试可锁）。自定义类型无中心记录（见 `docs/design/backlog.md`「自定义关系类型没有改名 / 合并入口」），下拉只能从存量关系派生。 */
 export function customRelationTypeUsages(
   relations: readonly { relationType: string }[],
 ): RelationTypeUsage[] {

@@ -78,10 +78,7 @@ export function shouldRefreshAnnotations(input: {
   return reviewing;
 }
 
-/**
- * 从 details 帧里取落库行所属的章 id（`{ created: [{ chapterId }] }`）。
- * 形状不认识 / 没有行（全部跳过）→ null。
- */
+/** 从 details 帧里取落库行所属的章 id（`{ created: [{ chapterId }] }`）。形状不认识 / 没有行（全部跳过）→ null。 */
 export function annotationDetailsChapterId(details: unknown): string | null {
   if (typeof details !== "object" || details === null) return null;
   const created = (details as { created?: unknown }).created;
@@ -104,11 +101,8 @@ export interface AnnotationRow {
   orphan: boolean;
 }
 
-/**
- * 列表排序（客户端只做一件事：orphan 沉底）：
- * 命中行按服务端顺序（open 优先），orphan 一律排在最后——它们没有位置可跳，
- * 混在中间会让「点行定位」出现空跳。
- */
+/** 列表排序（客户端只做一件事：orphan 沉底）：命中行按服务端顺序（open 优先），
+ * orphan 一律排在最后——它们没有位置可跳，混在中间会让「点行定位」出现空跳。 */
 export function annotationRows(
   items: readonly { id: string; quote: string; body: string; status: AnnotationStatus; kind: AnnotationKind }[],
   orphanIds: readonly string[],

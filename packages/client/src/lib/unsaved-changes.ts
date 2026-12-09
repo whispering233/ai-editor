@@ -30,18 +30,12 @@ export function resetUnsavedChanges(): void {
   sources.clear();
 }
 
-/**
- * 是否应该挂 `beforeunload`：**只有浏览器形态**。
- * 桌面版的关窗落盘走主进程的 flush 握手，不叠这一层。
- */
+/** 是否应该挂 `beforeunload`：**只有浏览器形态**。桌面版的关窗落盘走主进程的 flush 握手，不叠这一层。 */
 export function shouldGuardBeforeUnload(): boolean {
   return typeof window !== "undefined" && desktopBridge() === null;
 }
 
-/**
- * `beforeunload` 处理：**只在有未落盘改动时**拦（无改动不打扰只读用户）。
- * 参数用鸭子类型（`BeforeUnloadEvent` 在 node 测试环境不存在）。
- */
+/** `beforeunload` 处理：**只在有未落盘改动时**拦（无改动不打扰只读用户）。参数用鸭子类型（`BeforeUnloadEvent` 在 node 测试环境不存在）。 */
 export function handleBeforeUnload(e: { preventDefault: () => void; returnValue: string }): void {
   if (!hasUnsavedChanges()) return;
   e.preventDefault();

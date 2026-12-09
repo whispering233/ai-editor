@@ -20,10 +20,7 @@ export function isEditableShortcutTarget(target?: ShortcutTarget | null): boolea
   return target?.closest(EDITABLE_TARGET_SELECTOR) != null;
 }
 
-/**
- * 整栏快捷键判定：Ctrl 或 Cmd + B（Alt 组合不算），带 Shift → 右栏，否则左栏。
- * 可编辑区内返回 null（块编辑器保留 Mod+B 加粗）。
- */
+/** 整栏快捷键判定：Ctrl 或 Cmd + B（Alt 组合不算），带 Shift → 右栏，否则左栏。可编辑区内返回 null（块编辑器保留 Mod+B 加粗）。 */
 export function panelShortcutFor(e: {
   key: string;
   ctrlKey: boolean;

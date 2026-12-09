@@ -66,10 +66,7 @@ function pairSegments(left: string, right: string): { left: DiffSegment[]; right
   return { left: leftSegments, right: rightSegments };
 }
 
-/**
- * 行级差异（先删后增）；删除块与紧邻的新增块按行号对齐后补上字符级分段。
- * 两段完全相同时返回全是 `same` 的行（调用方据此显示「两段文本一致」）。
- */
+/** 行级差异（先删后增）；删除块与紧邻的新增块按行号对齐后补上字符级分段。两段完全相同时返回全是 `same` 的行（调用方据此显示「两段文本一致」）。 */
 export function diffTextRows(oldText: string, newText: string): DiffRow[] {
   // `ignoreNewlineAtEof`：末尾换行不该把整段最后一行判成「删 + 增」
   // （用户覆盖由服务端 `trim` 过，仍可能出现两侧一个带尾换行、一个不带）
@@ -126,10 +123,8 @@ export function diffStats(rows: readonly DiffRow[]): DiffStats {
   return { added, removed, same };
 }
 
-/**
- * 折叠未变段：连续未变行超过 `2 * context + 1` 时，只留首尾各 `context` 行，中间换成 `gap`。
- * `gap.count` = 被折叠掉的行数（**不含**留下的那几行），展开后由调用方直接渲染原始行。
- */
+/** 折叠未变段：连续未变行超过 `2 * context + 1` 时，只留首尾各 `context` 行，中间换成 `gap`。
+ * `gap.count` = 被折叠掉的行数（**不含**留下的那几行），展开后由调用方直接渲染原始行。 */
 export function collapseDiff(rows: readonly DiffRow[], context = 1): DiffItem[] {
   const items: DiffItem[] = [];
   let index = 0;
