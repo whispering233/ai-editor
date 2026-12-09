@@ -6,9 +6,8 @@
 // - 宽度 / 两档收起态持久化 localStorage（key ai-editor:outline-rail，全局一份、不随书）
 // - 拖拽期间（moveResize）只更新内存态，结束（endResize）时一次写入 localStorage
 // - 纯函数（parseOutlineRailLayout）从 hook 抽出供测试；hook 本体依赖 window，SSR 回退默认
-// - 拖拽机 / 存储读写 / 跨断点清理 = `use-persisted-rail`（本文件只声明本页的形状与区间）
-import { usePersistedRail } from "./use-persisted-rail";
-import { clampPanelWidth } from "./use-panels";
+// - 拖拽机 / 存储读写 / 跨断点清理 / 布局解析 = `use-persisted-rail`（本文件只声明本页的形状与区间）
+import { createRailLayout, usePersistedRail } from "./use-persisted-rail";
 
 /** localStorage key（唯一 key，勿手抄字面量） */
 export const OUTLINE_RAIL_STORAGE_KEY = "ai-editor:outline-rail";
@@ -27,38 +26,21 @@ export interface OutlineRailLayout {
   detailCollapsed: boolean;
 }
 
-/** 默认布局（无持久化 / 解析失败时） */
-export function defaultOutlineRailLayout(): OutlineRailLayout {
-  return { width: null, collapsed: false, detailCollapsed: false };
-}
+const outlineRailLayout = createRailLayout({
+  min: OUTLINE_RAIL_MIN_WIDTH,
+  max: OUTLINE_RAIL_MAX_WIDTH,
+  extraCollapseFields: ["detailCollapsed"] as const,
+});
+
+/** 默认布局（无持久化 / 解析失败时）：不写像素宽度、两档收起态都关 */
+export const defaultOutlineRailLayout: () => OutlineRailLayout = outlineRailLayout.defaultLayout;
 
 /**
- * 解析持久化 JSON（localStorage 防御）：
- * - null / 空串 / 非法 JSON / 非对象 / 数组 → 整体回退默认
- * - 宽度缺失 / 非有限数值 → 回到默认宽度（只丢宽度，不丢两档收起态）；越界按 [min, max] 取整收敛
- * - 两档收起态仅严格 true 生效（其他值 / 旧存储缺字段按 false）
+ * 解析持久化 JSON（防御口径 = `createRailLayout`）：坏值整体回退默认，宽度缺失 / 非有限只丢宽度，
+ * 越界按 [min, max] 取整收敛，两档收起态仅严格 true 生效。
  */
-export function parseOutlineRailLayout(raw: string | null): OutlineRailLayout {
-  if (!raw) return defaultOutlineRailLayout();
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return defaultOutlineRailLayout();
-  }
-  if (typeof data !== "object" || data === null || Array.isArray(data))
-    return defaultOutlineRailLayout();
-  const rec = data as Record<string, unknown>;
-  const width = rec.width;
-  return {
-    width:
-      typeof width === "number" && Number.isFinite(width)
-        ? clampPanelWidth(width, OUTLINE_RAIL_MIN_WIDTH, OUTLINE_RAIL_MAX_WIDTH)
-        : null,
-    collapsed: rec.collapsed === true,
-    detailCollapsed: rec.detailCollapsed === true,
-  };
-}
+export const parseOutlineRailLayout: (raw: string | null) => OutlineRailLayout =
+  outlineRailLayout.parse;
 
 /**
  * rail 状态 hook：宽度（CSS 默认值或像素）+ 两档收起态，localStorage 持久化。

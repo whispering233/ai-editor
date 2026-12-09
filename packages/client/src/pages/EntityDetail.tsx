@@ -7,13 +7,15 @@
 // 删关系物理删确认（轻量可重建）、软删直接执行（H2：不弹确认）+ 级联计数、404 引导
 // 边界：custom_fields 仅在响应 data 已有该键时显示（MVP 无法新增键）；「问 AI」入口待 chat store
 // 就绪后补（带上下文进聊天）
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { DeleteOutlined, SaveOutlined } from "@ant-design/icons";
 import { formatMonthDay, formatTimestamp, ENTITY_TYPE_LABELS, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
 import type { EntityType } from "@whispering233/ai-editor-shared";
 import { ConfirmDialog } from "../components/outline/dialogs";
 import { CreateRelationDialog } from "../components/entity/create-relation-dialog";
+import { OutlineNodeSelect } from "../components/entity/outline-node-select";
+import { CustomFieldsEditor } from "../components/ui/custom-fields-editor";
 import { TagsEditor } from "../components/ui/tags-editor";
 import { Field } from "../components/ui/field";
 import { ParentSettingSelect } from "../components/entity/parent-setting-select";
@@ -64,63 +66,6 @@ import { useUiStore } from "../stores/ui";
 function fieldValue(form: Record<string, unknown>, key: string): string {
   const v = form[key];
   return v === undefined || v === null ? "" : String(v);
-}
-
-/** custom_fields 键值组编辑器（仅有值时显示；行内部 state，变更回调给父表单） */
-function CustomFieldsEditor({
-  value,
-  onChange,
-}: {
-  value: Record<string, unknown> | undefined;
-  onChange: (v: Record<string, unknown>) => void;
-}) {
-  const [rows, setRows] = useState<Array<{ key: string; value: string }>>(() =>
-    Object.entries(value ?? {}).map(([k, v]) => ({ key: k, value: String(v ?? "") })),
-  );
-
-  // 外部值变化（重拉详情）时同步
-  useEffect(() => {
-    setRows(Object.entries(value ?? {}).map(([k, v]) => ({ key: k, value: String(v ?? "") })));
-  }, [value]);
-
-  function commit(next: Array<{ key: string; value: string }>) {
-    setRows(next);
-    const record: Record<string, unknown> = {};
-    for (const r of next) {
-      if (r.key.trim()) record[r.key.trim()] = r.value;
-    }
-    onChange(record);
-  }
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      {rows.map((r, i) => (
-        <div key={i} className="flex items-center gap-1.5">
-          <div className="w-28">
-            <Input
-              value={r.key}
-              onChange={(e) =>
-                commit(rows.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))
-              }
-              placeholder="键"
-            />
-          </div>
-          <Input
-            value={r.value}
-            onChange={(e) =>
-              commit(rows.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))
-            }
-            placeholder="值"
-            className="flex-1"
-          />
-          <Button onClick={() => commit(rows.filter((_, j) => j !== i))}>删除</Button>
-        </div>
-      ))}
-      <Button className="self-start" onClick={() => commit([...rows, { key: "", value: "" }])}>
-        + 添加字段
-      </Button>
-    </div>
-  );
 }
 
 export default function EntityDetail({
@@ -772,6 +717,11 @@ function FormField({
   /** 控件 id（标签由调用点的 `Field` 关联；无 label 落点的分支忽略它） */
   id?: string;
 }) {
+  // 大纲节点选择器的候选：只列章（预计回收节点是「伏笔在哪一章兑现」的预测，与 HookPanel 同字段
+  // 选择器同口径（锚点仅章）；服务端只校验悬空引用，故这是 UI 收窄、API/tools 契约不动）
+  const outline = useProjectStore((s) => s.outline);
+  const outlineNodeOptions = useMemo(() => chapterNodeOptions(outline), [outline]);
+
   switch (field.control) {
     case "textarea":
       return (
@@ -830,7 +780,10 @@ function FormField({
       return (
         <OutlineNodeSelect
           value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={onChange}
+          // 清空（「未设置」）存 null 而非空串：服务端 schema 为 `z.string().nullable()`，
+          // 健康指标按 null 判定（见 `lib/entity-detail.ts` diffData 的 null 透传语义）
+          onChange={(v) => onChange(v === "" ? null : v)}
+          nodeOptions={outlineNodeOptions}
         />
       );
     default:
@@ -842,34 +795,4 @@ function FormField({
         />
       );
   }
-}
-
-/** 大纲节点选择器（hook.expected_resolve_node_id；选项来自 outline store 的树）。
- * 清空（「未设置」）→ onChange(null)：服务端 schema 为 z.string.nullable，「未设置」应存 null
- * 而非空串（健康指标按 null 判定），见 lib/entity-detail.ts diffData 的 null 透传语义 */
-function OutlineNodeSelect({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string | null) => void;
-}) {
-  const outline = useProjectStore((s) => s.outline);
-  // 只列章：预计回收节点是「伏笔在哪一章兑现」的预测，与 HookPanel 同字段选择器同口径（锚点仅章）；
-  // 服务端只校验悬空引用，故这是 UI 收窄、API/tools 契约不动（卡 7.2）
-  const options = chapterNodeOptions(outline);
-  return (
-    <Select
-      className="w-full"
-      value={value}
-      onChange={(v) => onChange(v === "" ? null : v)}
-      options={[
-        { value: "", label: "未设置" },
-        ...options.map((o) => ({
-          value: o.id,
-          label: `${`　`.repeat(o.depth)}${o.label}`,
-        })),
-      ]}
-    />
-  );
 }

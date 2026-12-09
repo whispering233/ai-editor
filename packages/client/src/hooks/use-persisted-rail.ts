@@ -7,10 +7,12 @@
 // - 「起始快照 + 增量」拖拽机（startResize / moveResize / endResize）：move 只更新内存，end 一次写存储
 // - 跨断点清理：拖拽中视口缩到 <1024px 时手柄卸载、pointerup 不再到达它 ⇒ 兜底清拖拽态
 // - 收起 / 展开这类「改一次就落盘」的提交：`commit(recipe)`
+// - 同形 layout 的默认值与持久化解析（`createRailLayout` 工厂：大纲 / 设定 / 推演三栏共用一份防御口径）
 //
 // **不收**的部分（有意保留在各自 hook 里）：
 // - `use-panels` 的双栏 `side` 键控（两个宽度、两个手柄方向、视口相关的 parse）——它与 rail 不是同一种形状
-// - 各页的默认宽度 CSS、上下限、layout 形状与 parse 的退化口径（`width: null` vs 数字）
+// - 各页的默认宽度 CSS、上下限、额外收起字段（布局形状的退化口径归 `createRailLayout`）
+// - 写作栏的 parse（宽度缺省即整体回退默认的起点口径、让位判定）——与其余三栏不是同一种退化语义
 //
 // 口径边界：本模块**不决定**能不能写（`canPersist` 由调用点给，setting rail 用 `desktop` 作闸门）；
 // 也不做数值夹逼（夹逼在 parse 与 `clampWidth` 里，区间仍归调用点的常量）。
@@ -47,10 +49,71 @@ export function writeRailStorage(key: string, value: unknown): void {
   }
 }
 
+/** rail 布局的公共形状：像素宽度（null = 未拖拽过，用 CSS 默认宽度）+ 主栏收起态 */
+export interface RailLayoutShape {
+  width: number | null;
+  collapsed: boolean;
+}
+
+/** 工厂产出的 layout 形状 = 公共形状 + 额外收起字段（`detailCollapsed` 等，由 `KExtra` 附加） */
+type RailLayoutOf<KExtra extends string> = RailLayoutShape & Record<KExtra, boolean>;
+
+/**
+ * 同形 rail 布局（大纲 / 设定 / 推演）的 `{ defaultLayout, parse }` 工厂——三栏此前各写一份完整解析，
+ * 防御口径只留这一份：坏 JSON / 非对象 / 数组 → 整体回退默认；宽度缺失或非有限 → 只丢宽度；
+ * 越界按 [min, max] 取整；收起字段仅严格 true 生效。`extraCollapseFields` = `collapsed` 之外的
+ * 额外收起字段（不传 = 只有一档）。
+ */
+export function createRailLayout<KExtra extends string = never>({
+  min,
+  max,
+  extraCollapseFields = [],
+}: {
+  min: number;
+  max: number;
+  extraCollapseFields?: readonly KExtra[];
+}): {
+  defaultLayout: () => RailLayoutOf<KExtra>;
+  parse: (raw: string | null) => RailLayoutOf<KExtra>;
+} {
+  /** 收起字段取值表（键集合由调用点给；无 `value` = 默认 false，parse 传 `rec` 逐键判定） */
+  const collapseFields = (value: Record<string, unknown> = {}): Record<KExtra, boolean> =>
+    Object.fromEntries(extraCollapseFields.map((key) => [key, value[key] === true])) as Record<
+      KExtra,
+      boolean
+    >;
+
+  function defaultLayout(): RailLayoutOf<KExtra> {
+    return { width: null, collapsed: false, ...collapseFields() };
+  }
+
+  function parse(raw: string | null): RailLayoutOf<KExtra> {
+    let data: unknown = null;
+    try {
+      data = raw ? JSON.parse(raw) : null;
+    } catch {
+      data = null;
+    }
+    if (typeof data !== "object" || data === null || Array.isArray(data)) return defaultLayout();
+    const rec = data as Record<string, unknown>;
+    const width = rec.width;
+    return {
+      width:
+        typeof width === "number" && Number.isFinite(width)
+          ? clampPanelWidth(width, min, max)
+          : null,
+      collapsed: rec.collapsed === true,
+      ...collapseFields(rec),
+    };
+  }
+
+  return { defaultLayout, parse };
+}
+
 export interface PersistedRailOptions<T> {
   /** localStorage key（每栏一个） */
   storageKey: string;
-  /** 解析持久化 JSON（防御口径归调用点：宽度缺失 / 坏 JSON 如何退化） */
+  /** 解析持久化 JSON（防御口径归调用点：宽度缺失 / 坏 JSON 如何退化；同形三栏走 `createRailLayout`） */
   parse: (raw: string | null) => T;
   /** 桌面态（≥1024px）：既是跨断点清理的判据，也是 `desktopOnlyEdits` 的闸门 */
   desktop: boolean;

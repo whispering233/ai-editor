@@ -32,6 +32,7 @@ import { ErrorBanner } from "../ui/error-banner";
 import { PageHeader } from "../ui/page-header";
 import { SaveStatus, type SaveState } from "../ui/save-status";
 import { SectionCard } from "../ui/section-card";
+import { CustomFieldsEditor } from "../ui/custom-fields-editor";
 import { TagsEditor } from "../ui/tags-editor";
 import { navigate } from "../../hooks/use-route";
 import { useDataRefresh } from "../../hooks/use-data-refresh";
@@ -80,65 +81,6 @@ const LIST_ROUTE = entityListPath("character");
 /** 字段值 → 表单字符串（undefined/null → 空串；与 `EntityDetail` 同语义） */
 function fieldValue(raw: unknown): string {
   return raw === undefined || raw === null ? "" : String(raw);
-}
-
-/** custom_fields 键值组编辑器（**仅有值时显示**——MVP 无法新增键，见 `EntityDetail` 同款边界；仅可编辑态使用） */
-function CustomFieldsEditor({
-  value,
-  onChange,
-}: {
-  value: Record<string, unknown> | undefined;
-  onChange: (v: Record<string, unknown>) => void;
-}) {
-  const [rows, setRows] = useState<Array<{ key: string; value: string }>>(() =>
-    Object.entries(value ?? {}).map(([k, v]) => ({ key: k, value: String(v ?? "") })),
-  );
-
-  useEffect(() => {
-    setRows(Object.entries(value ?? {}).map(([k, v]) => ({ key: k, value: String(v ?? "") })));
-  }, [value]);
-
-  function commit(next: Array<{ key: string; value: string }>) {
-    setRows(next);
-    const record: Record<string, unknown> = {};
-    for (const r of next) {
-      if (r.key.trim()) record[r.key.trim()] = r.value;
-    }
-    onChange(record);
-  }
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      {rows.map((r, i) => (
-        <div key={i} className="flex items-center gap-1.5">
-          <div className="w-28">
-            <Input
-              value={r.key}
-              onChange={(e) =>
-                commit(rows.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)))
-              }
-              placeholder="键"
-            />
-          </div>
-          <Input
-            value={r.value}
-            onChange={(e) =>
-              commit(rows.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))
-            }
-            placeholder="值"
-            className="flex-1"
-          />
-          <Button onClick={() => commit(rows.filter((_, j) => j !== i))}>删除</Button>
-        </div>
-      ))}
-      <Button
-        className="self-start"
-        onClick={() => commit([...rows, { key: "", value: "" }])}
-      >
-        + 添加字段
-      </Button>
-    </div>
-  );
 }
 
 /** 单个字段控件（档案网格单元：text / number / textarea / tags） */

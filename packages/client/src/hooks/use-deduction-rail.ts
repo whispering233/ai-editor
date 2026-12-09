@@ -9,9 +9,8 @@
 //
 // 与 `use-outline-rail` 的差别：本页右侧工作台不折叠（K8 页头没有右侧详情开关）⇒ 只有一档收起，
 // 持久化形状是 `{ width, collapsed }` 两字段（不做 `detailCollapsed`）。
-// 拖拽机 / 存储读写 / 跨断点清理 = `use-persisted-rail`（本文件只声明本页的形状与区间）。
-import { usePersistedRail } from "./use-persisted-rail";
-import { clampPanelWidth } from "./use-panels";
+// 拖拽机 / 存储读写 / 跨断点清理 / 布局解析 = `use-persisted-rail`（本文件只声明本页的形状与区间）。
+import { createRailLayout, usePersistedRail } from "./use-persisted-rail";
 
 /** localStorage key（唯一 key，勿手抄字面量） */
 export const DEDUCTION_RAIL_STORAGE_KEY = "ai-editor:deduction-rail";
@@ -29,37 +28,21 @@ export interface DeductionRailLayout {
   collapsed: boolean;
 }
 
-/** 默认布局（无持久化 / 解析失败时） */
-export function defaultDeductionRailLayout(): DeductionRailLayout {
-  return { width: null, collapsed: false };
-}
+const deductionRailLayout = createRailLayout({
+  min: DEDUCTION_RAIL_MIN_WIDTH,
+  max: DEDUCTION_RAIL_MAX_WIDTH,
+});
+
+/** 默认布局（无持久化 / 解析失败时）：不写像素宽度、收起态关 */
+export const defaultDeductionRailLayout: () => DeductionRailLayout =
+  deductionRailLayout.defaultLayout;
 
 /**
- * 解析持久化 JSON（localStorage 防御）：
- * - null / 空串 / 非法 JSON / 非对象 / 数组 → 整体回退默认
- * - 宽度缺失 / 非有限数值 → 回到默认宽度（只丢宽度，不丢收起态）；越界按 [min, max] 取整收敛
- * - 收起态仅严格 true 生效（其他值 / 旧存储缺字段按 false）
+ * 解析持久化 JSON（防御口径 = `createRailLayout`）：坏值整体回退默认，宽度缺失 / 非有限只丢宽度，
+ * 越界按 [min, max] 取整收敛，收起态仅严格 true 生效。
  */
-export function parseDeductionRailLayout(raw: string | null): DeductionRailLayout {
-  if (!raw) return defaultDeductionRailLayout();
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return defaultDeductionRailLayout();
-  }
-  if (typeof data !== "object" || data === null || Array.isArray(data))
-    return defaultDeductionRailLayout();
-  const rec = data as Record<string, unknown>;
-  const width = rec.width;
-  return {
-    width:
-      typeof width === "number" && Number.isFinite(width)
-        ? clampPanelWidth(width, DEDUCTION_RAIL_MIN_WIDTH, DEDUCTION_RAIL_MAX_WIDTH)
-        : null,
-    collapsed: rec.collapsed === true,
-  };
-}
+export const parseDeductionRailLayout: (raw: string | null) => DeductionRailLayout =
+  deductionRailLayout.parse;
 
 /**
  * rail 状态 hook：宽度（CSS 默认值或像素）+ 收起态，localStorage 持久化。

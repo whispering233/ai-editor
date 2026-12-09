@@ -24,7 +24,7 @@
 // - 数据刷新：useDataRefresh 订阅 dataVersion（AI 提案确认写库 / MainToolbar 刷新按钮）
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Button, Input, Select } from "antd";
+import { Button, Input } from "antd";
 import { OrderedListOutlined, SearchOutlined } from "@ant-design/icons";
 import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
@@ -68,6 +68,7 @@ import { focusNewItem } from "../lib/new-item-focus";
 import { cn } from "../lib/utils";
 import { Timeline as TimelineView } from "../components/timeline/Timeline";
 import { TagSuggest } from "../components/timeline/TagSuggest";
+import { OutlineNodeSelect } from "../components/entity/outline-node-select";
 import { navigate } from "../hooks/use-route";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
@@ -776,37 +777,5 @@ export default function Timeline() {
         </DialogContent>
       </Dialog>
     </section>
-  );
-}
-
-/** 大纲节点选择器（新建事件锚点；选项来自 outline store 的树——同 HookPanel OutlineNodeSelect） */
-function OutlineNodeSelect({
-  value,
-  onChange,
-  nodeOptions,
-  placeholder = "未设置",
-  id,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  nodeOptions: Array<{ id: string; label: string; depth: number }>;
-  placeholder?: string;
-  /** 透传给 antd `Select`，供 `<Field>` 的 `htmlFor` 落点 */
-  id?: string;
-}) {
-  return (
-    <Select
-      id={id}
-      className="w-full"
-      value={value}
-      onChange={(v) => onChange(v)}
-      options={[
-        { value: "", label: placeholder },
-        ...nodeOptions.map((o) => ({
-          value: o.id,
-          label: `${`　`.repeat(o.depth)}${o.label}`,
-        })),
-      ]}
-    />
   );
 }

@@ -27,6 +27,7 @@ import {
   MinusCircleFilled,
 } from "@ant-design/icons";
 import { RowContextMenu } from "../components/entity/row-context-menu";
+import { OutlineNodeSelect } from "../components/entity/outline-node-select";
 import { Button, Input, Select } from "antd";
 import { TypeChip } from "@/components/ui/tag-chip";
 import { PageHeader } from "@/components/ui/page-header";
@@ -1210,36 +1211,4 @@ function HookDataField({
         </>
       );
   }
-}
-
-/** 大纲节点选择器（新建埋点/推进回收节点/expected_resolve_node_id 共用；选项来自 outline store 的树） */
-function OutlineNodeSelect({
-  value,
-  onChange,
-  nodeOptions,
-  placeholder = "未设置",
-  id,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  nodeOptions: Array<{ id: string; label: string; depth: number }>;
-  placeholder?: string;
-  /** 透传给 antd `Select`，供 `<Field>` 的 `htmlFor` 落点 */
-  id?: string;
-}) {
-  return (
-    <Select
-      id={id}
-      className="w-full"
-      value={value}
-      onChange={(v) => onChange(v)}
-      options={[
-        { value: "", label: placeholder },
-        ...nodeOptions.map((o) => ({
-          value: o.id,
-          label: `${`　`.repeat(o.depth)}${o.label}`,
-        })),
-      ]}
-    />
-  );
 }

@@ -5,9 +5,8 @@
 // - 拖拽期间（moveResize）只更新内存态，结束（endResize）时一次写入 localStorage；收起 / 展开立即写
 // - 窄屏（desktop === false）不绑定任何 window 监听、不写存储；hook 本体依赖 window，SSR 回退默认
 // - 纯函数（defaultSettingRailLayout / parseSettingRailLayout）从 hook 抽出供测试
-// - 拖拽机 / 存储读写 / 跨断点清理 = `use-persisted-rail`（本文件只声明本页的形状与区间）
-import { usePersistedRail } from "./use-persisted-rail";
-import { clampPanelWidth } from "./use-panels";
+// - 拖拽机 / 存储读写 / 跨断点清理 / 布局解析 = `use-persisted-rail`（本文件只声明本页的形状与区间）
+import { createRailLayout, usePersistedRail } from "./use-persisted-rail";
 
 /** localStorage key（唯一 key，勿手抄字面量） */
 export const SETTING_RAIL_KEY = "ai-editor:setting-rail";
@@ -28,38 +27,21 @@ export interface SettingRailLayout {
   detailCollapsed: boolean;
 }
 
-/** 默认布局（无持久化 / 解析失败时） */
-export function defaultSettingRailLayout(): SettingRailLayout {
-  return { width: null, collapsed: false, detailCollapsed: false };
-}
+const settingRailLayout = createRailLayout({
+  min: SETTING_RAIL_MIN,
+  max: SETTING_RAIL_MAX,
+  extraCollapseFields: ["detailCollapsed"] as const,
+});
+
+/** 默认布局（无持久化 / 解析失败时）：不写像素宽度、两档收起态都关 */
+export const defaultSettingRailLayout: () => SettingRailLayout = settingRailLayout.defaultLayout;
 
 /**
- * 解析持久化 JSON（localStorage 防御）：
- * - null / 空串 / 非法 JSON / 非对象 / 数组 → 整体回退默认
- * - 宽度缺失 / 非有限数值 → 回到默认宽度（只丢宽度，不丢两档收起态）；越界按 [min, max] 取整收敛
- * - 两档收起态仅严格 true 生效（其他值按 false）
+ * 解析持久化 JSON（防御口径 = `createRailLayout`）：坏值整体回退默认，宽度缺失 / 非有限只丢宽度，
+ * 越界按 [min, max] 取整收敛，两档收起态仅严格 true 生效。
  */
-export function parseSettingRailLayout(raw: string | null): SettingRailLayout {
-  if (!raw) return defaultSettingRailLayout();
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return defaultSettingRailLayout();
-  }
-  if (typeof data !== "object" || data === null || Array.isArray(data))
-    return defaultSettingRailLayout();
-  const rec = data as Record<string, unknown>;
-  const width = rec.width;
-  return {
-    width:
-      typeof width === "number" && Number.isFinite(width)
-        ? clampPanelWidth(width, SETTING_RAIL_MIN, SETTING_RAIL_MAX)
-        : null,
-    collapsed: rec.collapsed === true,
-    detailCollapsed: rec.detailCollapsed === true,
-  };
-}
+export const parseSettingRailLayout: (raw: string | null) => SettingRailLayout =
+  settingRailLayout.parse;
 
 /**
  * 设定树 rail 状态 hook：宽度（CSS 默认值或像素）+ 两档收起态，localStorage 持久化。

@@ -31,6 +31,7 @@ import { SaveStatus } from "@/components/ui/save-status";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { RefChip } from "@/components/ui/ref-chip";
+import { OutlineNodeSelect } from "../components/entity/outline-node-select";
 import { SectionCard } from "@/components/ui/section-card";
 import { SkeletonBlock } from "@/components/ui/skeleton-block";
 import { skeletonClass } from "@/lib/styles";
@@ -564,37 +565,5 @@ export default function TimelineDetail({ id }: { id: string }) {
         />
       )}
     </section>
-  );
-}
-
-/** 大纲节点选择器（关联场景/章节；选项来自 outline store 的树——同 HookPanel/Timeline OutlineNodeSelect） */
-function OutlineNodeSelect({
-  value,
-  onChange,
-  nodeOptions,
-  placeholder = "未设置",
-  id,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  nodeOptions: Array<{ id: string; label: string; depth: number }>;
-  placeholder?: string;
-  /** 透传给 antd `Select`，供 `<Field>` 的 `htmlFor` 落点 */
-  id?: string;
-}) {
-  return (
-    <Select
-      id={id}
-      className="w-full"
-      value={value}
-      onChange={(v) => onChange(v)}
-      options={[
-        { value: "", label: placeholder },
-        ...nodeOptions.map((o) => ({
-          value: o.id,
-          label: `${`　`.repeat(o.depth)}${o.label}`,
-        })),
-      ]}
-    />
   );
 }
