@@ -16,8 +16,8 @@ const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const BACKLOG = join(REPO_ROOT, "docs", "design", "backlog.md");
 const SELF = relative(REPO_ROOT, fileURLToPath(import.meta.url)).split(sep).join("/");
 
-/** 行数上限 = 交付行数 + 15：超了就说明又只增不减了，先合并 / 删旧条，**不要抬上限** */
-const MAX_LINES = 175;
+/** 行数上限 = 交付行数 + 15（实交付 124 行）：超了就说明又只增不减了，先合并 / 删旧条，**不要抬上限** */
+const MAX_LINES = 140;
 
 /** 分区必须与 docs-map 的设计域对齐；改分区要同步改这里（否则条目会静默丢归属） */
 const SECTIONS = [
