@@ -4,28 +4,15 @@
 // chapterOf 对软删节点返回 null；「当前章」的退化分支必须取**最后一个未软删章**。
 // 覆盖：末章软删（不再虚报进度一章）/ 中间章软删（编号保留空洞不重排）/ 全删 / 无章 /
 // current_position 优先 / current_position 指向软删章 → 退化。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import { closeDatabase, openDatabase, writeOutlineFile, writeProjectFile, type Db } from "@whispering233/ai-editor-db";
+import { writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { buildChapterIndex } from "./utils.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-chapter-index-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-chapter-index-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
@@ -65,8 +52,8 @@ function seedOutlineTree(options: { deletedChapterIds?: readonly string[] } = {}
 
 /** 种子：大纲树 + project.json（current_position 可配，默认不设） */
 function seedBase(currentPosition: string | null = null, deletedChapterIds: readonly string[] = []): void {
-  writeOutlineFile(dir, seedOutlineTree({ deletedChapterIds }));
-  writeProjectFile(dir, {
+  writeOutlineFile(temp.dir, seedOutlineTree({ deletedChapterIds }));
+  writeProjectFile(temp.dir, {
     id: "proj-test",
     name: "测试书",
     language: "zh",
@@ -78,7 +65,7 @@ function seedBase(currentPosition: string | null = null, deletedChapterIds: read
 }
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 describe("ChapterIndex 软删可见性（卡片 2.7）", () => {
@@ -114,13 +101,13 @@ describe("ChapterIndex 软删可见性（卡片 2.7）", () => {
   });
 
   it("大纲无章（只有卷）→ currentChapter = null", () => {
-    writeOutlineFile(dir, {
+    writeOutlineFile(temp.dir, {
       id: "root",
       type: "root",
       schema_version: 1,
       children: [{ id: "vol-1", type: "volume", title: "空卷", updated_at: T0, children: [] }],
     });
-    writeProjectFile(dir, {
+    writeProjectFile(temp.dir, {
       id: "proj-test",
       name: "测试书",
       language: "zh",

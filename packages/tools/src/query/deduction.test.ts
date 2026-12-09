@@ -2,37 +2,21 @@
 // 覆盖：无标记 / 标记全部失效（不存在、场景、软删章、软删卷下的章）/ 单标记（role+章号+path）/
 // 多标记（树序排序、role start·node·end、跨卷）/ 区间骨架（chapter_count / middle 清单 /
 // written_chapters 只数中间章）/ path 含存量根级章 / summary 缺失不写键
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import {
-  closeDatabase,
   findOutlineNode,
-  openDatabase,
   readOutlineFile,
   upsertDocument,
   writeOutlineFile,
   writeProjectFile,
-  type Db,
 } from "@whispering233/ai-editor-db";
 import { runGetDeductionMarks } from "./deduction.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-deduction-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-deduction-");
 
 const T0 = "2026-09-01T10:00:00Z";
 
@@ -85,12 +69,12 @@ function seedOutlineTree(): OutlineFileTree {
 }
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 /** project.json（缺 deduction_nodes 字段 = 旧文件口径 → 读侧空数组） */
 function seedProject(deductionNodes?: string[]): void {
-  writeProjectFile(dir, {
+  writeProjectFile(temp.dir, {
     id: "proj-test",
     name: "测试书",
     language: "zh",
@@ -103,7 +87,7 @@ function seedProject(deductionNodes?: string[]): void {
 
 /** 写某章正文投影（真相 = 块数组 JSON；投影由服务端派生，测试直接给期望文本——不自证） */
 function seedChapterText(chapterId: string, text: string): void {
-  upsertDocument(db, {
+  upsertDocument(temp.db, {
     ownerKind: "chapter",
     ownerId: chapterId,
     content: JSON.stringify([{ type: "paragraph", content: [{ type: "text", text }] }]),
@@ -114,17 +98,17 @@ function seedChapterText(chapterId: string, text: string): void {
 
 /** 软删大纲节点（测试直写 outline.json） */
 function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(dir);
+  const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId);
   expect(node).toBeDefined();
   node!.deleted = true;
   node!.deleted_at = T0;
-  writeOutlineFile(dir, tree);
+  writeOutlineFile(temp.dir, tree);
 }
 
 describe("get_deduction_marks", () => {
   beforeEach(() => {
-    writeOutlineFile(dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree());
   });
 
   it("无标记（project.json 缺字段）→ { marks: [], spans: [] }（不报错）", () => {

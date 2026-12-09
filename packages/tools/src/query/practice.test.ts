@@ -4,24 +4,18 @@
 // 两个提交点评卡的引用校验源（按字段分源：`sample_quotes` ⊆ 依据——仿写 = 范文、自由练习 = 风格说明；
 // `draft_quotes` ⊆ 稿件；合法保留、非法丢弃计数、空串与纯空白丢弃、全部非法仍写卡）/ 维度超上限报错 / 出题题目的「题目非空 / 空白 / 篇不存在」拒绝 /
 // 三个写工具「只写 AI 自己的列」的边界（直查行验证其他列一字不动）
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
-  closeDatabase,
   createPracticePiece,
   createPracticeSample,
   getPracticePiece,
   getPracticeSample,
-  openDatabase,
   SCHEMA_VERSION,
   updatePracticePieceDraft,
   updatePracticeSampleDraft,
   upsertStylePack,
   writeProjectFile,
-  type Db,
 } from "@whispering233/ai-editor-db";
 import {
   AUTHOR_IDS,
@@ -33,6 +27,7 @@ import {
 import type { ToolContext } from "../context.js";
 import type { FeedbackDimensionArgs } from "../schemas/index.js";
 import { DEFAULT_TEXT_PAGE_CHARS, MAX_TEXT_PAGE_CHARS } from "./manuscript.js";
+import { tempToolFixture } from "../test-support/index.js";
 import {
   runGetFreeDraft,
   runGetPracticeDraft,
@@ -43,8 +38,7 @@ import {
   runSubmitStyleFeedback,
 } from "./practice.js";
 
-let dir: string;
-let db: Db;
+const temp = tempToolFixture("ai-editor-tools-practice-");
 
 const AUTHOR_ID = AUTHOR_IDS[0];
 const SAMPLE_TEXT = "范文第一段。\n\n范文第二段——仿写练习的分页测试文本。";
@@ -52,15 +46,8 @@ const DRAFT_TEXT = "我的仿写稿第一段。我的仿写稿第二段。";
 const PIECE_DRAFT_TEXT = "自由练习稿第一段。自由练习稿第二段。";
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-practice-"));
-  db = openDatabase(join(dir, "data.db"));
   // 工具从 project.json 现读 author_id（练习工作区 = 一位预置作家）
-  writeProjectFile(dir, projectFile(AUTHOR_ID));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
+  writeProjectFile(temp.dir, projectFile(AUTHOR_ID));
 });
 
 /** 练习工作区的 project.json（工具从这里现读 author_id） */
@@ -77,28 +64,28 @@ function projectFile(authorId: string) {
 }
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-practice-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-practice-test" };
 }
 
 /** 样本（范文 = SAMPLE_TEXT；可选稿件） */
 function seedSample(options: { text?: string; draft?: string; workId?: string | null; excerptLabel?: string } = {}): string {
-  const sample = createPracticeSample(db, {
+  const sample = createPracticeSample(temp.db, {
     workId: options.workId === undefined ? null : options.workId,
     excerptLabel: options.excerptLabel ?? "节选",
     text: options.text ?? SAMPLE_TEXT,
   });
-  if (options.draft !== undefined) updatePracticeSampleDraft(db, sample.id, options.draft);
+  if (options.draft !== undefined) updatePracticeSampleDraft(temp.db, sample.id, options.draft);
   return sample.id;
 }
 
 /** 自由练习篇（可选题目 / 写作要求 / 稿件） */
 function seedPiece(options: { topic?: string; brief?: string; draft?: string } = {}): string {
-  const piece = createPracticePiece(db, {
+  const piece = createPracticePiece(temp.db, {
     topicSource: options.topic === undefined ? "ai" : "user",
     topic: options.topic,
     brief: options.brief,
   });
-  if (options.draft !== undefined) updatePracticePieceDraft(db, piece.id, options.draft);
+  if (options.draft !== undefined) updatePracticePieceDraft(temp.db, piece.id, options.draft);
   return piece.id;
 }
 
@@ -225,7 +212,7 @@ describe("get_free_draft / get_style_notes（只读分页）", () => {
 
   it("风格说明分页续读：长覆盖内容截断后同样给续读 offset，分页拼回原文", () => {
     const long = "风".repeat(MAX_TEXT_PAGE_CHARS + 400);
-    upsertStylePack(db, AUTHOR_ID, long);
+    upsertStylePack(temp.db, AUTHOR_ID, long);
 
     const first = runGetStyleNotes(makeCtx(), {});
     expect(first.customized).toBe(true);
@@ -251,7 +238,7 @@ describe("get_free_draft / get_style_notes（只读分页）", () => {
 
   it("风格说明：有用户覆盖 → 覆盖内容生效、customized=true（覆盖 ?? 预置）", () => {
     const override = "自定义风格说明：短句、留白、少形容。";
-    upsertStylePack(db, AUTHOR_ID, override);
+    upsertStylePack(temp.db, AUTHOR_ID, override);
     const page = runGetStyleNotes(makeCtx(), {});
     expect(page).toMatchObject({ customized: true, char_count: override.length, text: override, truncated: false });
     expect(page.text).not.toBe(resolveAuthor(AUTHOR_ID)!.styleNotes);
@@ -259,7 +246,7 @@ describe("get_free_draft / get_style_notes（只读分页）", () => {
 
   it("风格说明：工作区未关联预置作家（author_id 未知）→ 报错；范文读取不受影响（作品名退兜底）", () => {
     const id = seedSample();
-    writeProjectFile(dir, projectFile("author-does-not-exist"));
+    writeProjectFile(temp.dir, projectFile("author-does-not-exist"));
     expect(() => runGetStyleNotes(makeCtx(), {})).toThrow(/未关联预置作家/);
     expect(runGetPracticeSample(makeCtx(), { sample_id: id }).work_name).toBe(PRACTICE_OTHER_WORK_LABEL);
   });
@@ -284,7 +271,7 @@ describe("submit_style_feedback（仿写点评卡）", () => {
     });
 
     expect(result).toEqual({ saved: true, dimension_count: 1, dropped_quotes: 4 });
-    const stored = getPracticeSample(db, id)!;
+    const stored = getPracticeSample(temp.db, id)!;
     const card = stored.feedback as { dimensions: { sample_quotes: string[]; draft_quotes: string[] }[]; summary?: string };
     expect(card.dimensions[0]!.sample_quotes).toEqual(["范文第一段。"]);
     expect(card.dimensions[0]!.draft_quotes).toEqual(["我的仿写稿第二段。"]);
@@ -301,7 +288,7 @@ describe("submit_style_feedback（仿写点评卡）", () => {
       dimension_count: 1,
       dropped_quotes: 0,
     });
-    const card = getPracticeSample(db, id)!.feedback as { dimensions: { sample_quotes: string[]; draft_quotes: string[] }[] };
+    const card = getPracticeSample(temp.db, id)!.feedback as { dimensions: { sample_quotes: string[]; draft_quotes: string[] }[] };
     expect(card.dimensions[0]!.sample_quotes).toEqual([]);
     expect(card.dimensions[0]!.draft_quotes).toEqual([]);
   });
@@ -313,7 +300,7 @@ describe("submit_style_feedback（仿写点评卡）", () => {
       dimensions: [dimension({ sample_quotes: ["凭印象复述的句子"], draft_quotes: ["凭印象复述的稿件"] })],
     });
     expect(result).toEqual({ saved: true, dimension_count: 1, dropped_quotes: 2 });
-    const stored = getPracticeSample(db, id)!;
+    const stored = getPracticeSample(temp.db, id)!;
     expect(stored.feedback).not.toBeNull();
     expect(stored.text).toBe(SAMPLE_TEXT);
     expect(stored.draft).toBe(DRAFT_TEXT);
@@ -325,7 +312,7 @@ describe("submit_style_feedback（仿写点评卡）", () => {
     expect(() => runSubmitStyleFeedback(makeCtx(), { sample_id: id, dimensions })).toThrow(
       new RegExp(String(MAX_FEEDBACK_DIMENSIONS)),
     );
-    expect(getPracticeSample(db, id)!.feedback).toBeNull();
+    expect(getPracticeSample(temp.db, id)!.feedback).toBeNull();
   });
 
   it("样本不存在 → 报错", () => {
@@ -338,7 +325,7 @@ describe("submit_style_feedback（仿写点评卡）", () => {
 describe("submit_free_feedback（自由练习点评卡）", () => {
   it("引用校验源 = 风格说明（用户覆盖）+ 自由稿：范文侧文案不命中", () => {
     const override = "自定义风格说明：短句、留白、少形容。";
-    upsertStylePack(db, AUTHOR_ID, override);
+    upsertStylePack(temp.db, AUTHOR_ID, override);
     const id = seedPiece({ topic: "写一段雨夜", draft: PIECE_DRAFT_TEXT });
 
     const result = runSubmitFreeFeedback(makeCtx(), {
@@ -352,7 +339,7 @@ describe("submit_free_feedback（自由练习点评卡）", () => {
     });
     expect(result).toEqual({ saved: true, dimension_count: 1, dropped_quotes: 2 });
 
-    const card = getPracticePiece(db, id)!.feedback as { dimensions: { sample_quotes: string[]; draft_quotes: string[] }[] };
+    const card = getPracticePiece(temp.db, id)!.feedback as { dimensions: { sample_quotes: string[]; draft_quotes: string[] }[] };
     expect(card.dimensions[0]!.sample_quotes).toEqual(["短句、留白"]);
     expect(card.dimensions[0]!.draft_quotes).toEqual(["自由练习稿第一段。"]);
   });
@@ -370,9 +357,9 @@ describe("submit_free_feedback（自由练习点评卡）", () => {
 
   it("只写 feedback：题目 / 写作要求 / 用户稿一字不动", () => {
     const id = seedPiece({ topic: "写一段雨夜", brief: "第一人称，300 字", draft: PIECE_DRAFT_TEXT });
-    const before = getPracticePiece(db, id)!;
+    const before = getPracticePiece(temp.db, id)!;
     runSubmitFreeFeedback(makeCtx(), { piece_id: id, dimensions: [dimension({ draft_quotes: [PIECE_DRAFT_TEXT] })] });
-    const after = getPracticePiece(db, id)!;
+    const after = getPracticePiece(temp.db, id)!;
     expect(after.feedback).not.toBeNull();
     expect(after.topic).toBe(before.topic);
     expect(after.brief).toBe(before.brief);
@@ -389,7 +376,7 @@ describe("submit_free_feedback（自由练习点评卡）", () => {
     expect(() => runSubmitFreeFeedback(makeCtx(), { piece_id: "pf-missing", dimensions: [dimension()] })).toThrow(
       /pf-missing/,
     );
-    writeProjectFile(dir, projectFile("author-does-not-exist"));
+    writeProjectFile(temp.dir, projectFile("author-does-not-exist"));
     expect(() => runSubmitFreeFeedback(makeCtx(), { piece_id: id, dimensions: [dimension()] })).toThrow(
       /未关联预置作家/,
     );
@@ -402,7 +389,7 @@ describe("submit_practice_topic（AI 出题）", () => {
     expect(runSubmitPracticeTopic(makeCtx(), { piece_id: id, topic: "写一段雨夜独行", brief: "第一人称，400 字" })).toEqual(
       { saved: true, piece_id: id },
     );
-    const row = getPracticePiece(db, id)!;
+    const row = getPracticePiece(temp.db, id)!;
     expect(row.topic).toBe("写一段雨夜独行");
     expect(row.brief).toBe("第一人称，400 字");
     expect(row.draft).toBe("");
@@ -412,7 +399,7 @@ describe("submit_practice_topic（AI 出题）", () => {
   it("brief 省略 → 保留原写作要求；题目两端空白被去掉", () => {
     const id = seedPiece({ brief: "原写作要求" });
     runSubmitPracticeTopic(makeCtx(), { piece_id: id, topic: "  写一段雨夜  " });
-    const row = getPracticePiece(db, id)!;
+    const row = getPracticePiece(temp.db, id)!;
     expect(row.topic).toBe("写一段雨夜");
     expect(row.brief).toBe("原写作要求");
   });
@@ -422,7 +409,7 @@ describe("submit_practice_topic（AI 出题）", () => {
     expect(() => runSubmitPracticeTopic(makeCtx(), { piece_id: id, topic: "换一个题", brief: "换一个要求" })).toThrow(
       /已有题目/,
     );
-    const row = getPracticePiece(db, id)!;
+    const row = getPracticePiece(temp.db, id)!;
     expect(row.topic).toBe("用户自拟的题");
     expect(row.brief).toBe("用户写作要求");
   });
@@ -430,7 +417,7 @@ describe("submit_practice_topic（AI 出题）", () => {
   it("空白题目 → 报错拒写（不落一条看不见的题目）", () => {
     const id = seedPiece();
     expect(() => runSubmitPracticeTopic(makeCtx(), { piece_id: id, topic: "   " })).toThrow(/题目不能为空/);
-    expect(getPracticePiece(db, id)!.topic).toBe("");
+    expect(getPracticePiece(temp.db, id)!.topic).toBe("");
   });
 
   it("篇不存在 → 报错", () => {

@@ -1,31 +1,17 @@
 // S6.4 分析工具测试：suggest_connections
 // 覆盖：共享场景信号（S1 优先）/ 共同邻居信号（S2）/ 已有直接关系跳过 / 无信号无建议 /
 // 软删对象不出现/ 实体不存在 → null / 信号强度排序与 top 上限 / signal aborted
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runSuggestConnections } from "./suggest.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-suggest-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-suggest-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
@@ -59,29 +45,29 @@ function seedOutlineTree(): OutlineFileTree {
 }
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 /** 角色出场（appears_in：角色 → 大纲节点） */
 function appearsIn(characterId: string, nodeId: string): void {
   createRelation(
-    db,
+    temp.db,
     { sourceType: "character", sourceId: characterId, targetType: "outline_node", targetId: nodeId, relationType: "appears_in" },
-    dir,
+    temp.dir,
   );
 }
 
 /** 角色间关系（实体-实体边） */
 function link(a: string, b: string, relationType: string): void {
-  createRelation(db, { sourceType: "character", sourceId: a, targetType: "character", targetId: b, relationType }, dir);
+  createRelation(temp.db, { sourceType: "character", sourceId: a, targetType: "character", targetId: b, relationType }, temp.dir);
 }
 
 describe("suggest_connections 信号", () => {
   it("S1 共享场景（同场戏）→ 建议 ally（含场景名与次数）；无共享场景的候选不列", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const a = createEntity(db, { type: "character", name: "阿强" }).id;
-    const b = createEntity(db, { type: "character", name: "阿珍" }).id;
-    const c = createEntity(db, { type: "character", name: "阿刚" }).id;
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
+    const b = createEntity(temp.db, { type: "character", name: "阿珍" }).id;
+    const c = createEntity(temp.db, { type: "character", name: "阿刚" }).id;
 
     appearsIn(a, "sc-1");
     appearsIn(a, "sc-2");
@@ -99,11 +85,11 @@ describe("suggest_connections 信号", () => {
   });
 
   it("S2 共同邻居（朋友的朋友）→ 建议 ally；信号强度排序（场景 > 邻居）", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const a = createEntity(db, { type: "character", name: "阿强" }).id;
-    const x = createEntity(db, { type: "character", name: "中间人" }).id;
-    const neighbor = createEntity(db, { type: "character", name: "邻居者" }).id;
-    const sceneBuddy = createEntity(db, { type: "character", name: "同场者" }).id;
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
+    const x = createEntity(temp.db, { type: "character", name: "中间人" }).id;
+    const neighbor = createEntity(temp.db, { type: "character", name: "邻居者" }).id;
+    const sceneBuddy = createEntity(temp.db, { type: "character", name: "同场者" }).id;
 
     link(a, x, "ally");
     link(neighbor, x, "ally"); // 阿强 与 邻居者 共享邻居 x
@@ -120,17 +106,17 @@ describe("suggest_connections 信号", () => {
   });
 
   it("已有直接关系的候选跳过；软删角色不出现", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const a = createEntity(db, { type: "character", name: "阿强" }).id;
-    const linked = createEntity(db, { type: "character", name: "已有关系" }).id;
-    const shared = createEntity(db, { type: "character", name: "同场者" }).id;
-    const deleted = createEntity(db, { type: "character", name: "幽灵" }).id;
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
+    const linked = createEntity(temp.db, { type: "character", name: "已有关系" }).id;
+    const shared = createEntity(temp.db, { type: "character", name: "同场者" }).id;
+    const deleted = createEntity(temp.db, { type: "character", name: "幽灵" }).id;
 
     link(a, linked, "ally"); // 已有直接关系 → 跳过
     appearsIn(a, "sc-1");
     appearsIn(shared, "sc-1");
     appearsIn(deleted, "sc-1"); // 共享场景
-    softDeleteEntity(db, deleted, T0); // 软删 → 不在候选中
+    softDeleteEntity(temp.db, deleted, T0); // 软删 → 不在候选中
 
     const { suggestions } = runSuggestConnections(makeCtx(), { entity_id: a })!;
     expect(suggestions).toHaveLength(1);
@@ -140,19 +126,19 @@ describe("suggest_connections 信号", () => {
 
 describe("suggest_connections 边界", () => {
   it("无信号/无候选 → 空建议；实体不存在或软删 → null", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const a = createEntity(db, { type: "character", name: "独行侠" }).id;
-    const b = createEntity(db, { type: "character", name: "另一个人" }).id;
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const a = createEntity(temp.db, { type: "character", name: "独行侠" }).id;
+    const b = createEntity(temp.db, { type: "character", name: "另一个人" }).id;
  // 无 appears_in、无共同邻居
     expect(runSuggestConnections(makeCtx(), { entity_id: a })).toEqual({ suggestions: [] });
     expect(runSuggestConnections(makeCtx(), { entity_id: "char-999" })).toBeNull();
-    softDeleteEntity(db, b, T0);
+    softDeleteEntity(temp.db, b, T0);
     expect(runSuggestConnections(makeCtx(), { entity_id: b })).toBeNull();
   });
 
   it("signal 已中止 → 抛错", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const a = createEntity(db, { type: "character", name: "阿强" }).id;
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
     const controller = new AbortController();
     controller.abort();
     expect(() => runSuggestConnections(makeCtx(), { entity_id: a }, controller.signal)).toThrow(/中止/);

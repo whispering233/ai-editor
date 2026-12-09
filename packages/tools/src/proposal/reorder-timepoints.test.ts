@@ -5,38 +5,25 @@
 // 集合相等校验（缺/多/重复 → 抛错，LLM 幻觉漏时间点喂回自纠）/ references 全量快照
 // （每个时间点自身 updated_at）/ preview changes（仅变化时间点、name 缺失用 id）/
 // signal aborted（AbortedError）
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 
 import type { ToolContext } from "../context.js";
-import { closeDatabase, listTimepoints, openDatabase, softDeleteEntity, type Db } from "@whispering233/ai-editor-db";
+import { listTimepoints, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { buildProposeReorderTimepoints, runProposeReorderTimepoints } from "./reorder-timepoints.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-prop-reorder-tp-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-prop-reorder-tp-");
 
 const T0 = "2026-08-01T00:00:00Z";
 
-/** 造 n 个 timepoint，sort_order 0..n-1；返回 id 数组（按序，db 测试同款 INSERT 模式） */
+/** 造 n 个 timepoint，sort_order 0..n-1；返回 id 数组（按序，temp.db 测试同款 INSERT 模式） */
 function seedTimepoints(names: string[]): string[] {
   const ids: string[] = [];
   names.forEach((name, i) => {
     const id = `tp-prop-reorder-${i}`;
     ids.push(id);
-    db.prepare(
+    temp.db.prepare(
       `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at)
        VALUES (?, 'timepoint', ?, ?, ?, ?)`,
     ).run(id, name, i, T0, T0);
@@ -45,7 +32,7 @@ function seedTimepoints(names: string[]): string[] {
 }
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 describe("propose_reorder_timepoints build", () => {
@@ -83,7 +70,7 @@ describe("propose_reorder_timepoints build", () => {
       changes: ["「黄昏」从第 3 位移到第 2 位", "「正午」从第 2 位移到第 3 位"],
     });
  // name 为空串 → 用 id（防御）
-    db.prepare("UPDATE entities SET name = '' WHERE id = ?").run(ids[2]);
+    temp.db.prepare("UPDATE entities SET name = '' WHERE id = ?").run(ids[2]);
     const emptyName = buildProposeReorderTimepoints(makeCtx(), { timepoint_ids: [ids[2], ids[0], ids[1]] });
     expect(emptyName.preview).toEqual({
       changes: [
@@ -112,7 +99,7 @@ describe("propose_reorder_timepoints build", () => {
 
   it("软删时间点不参与集合：新序必须剔除软删时间点，否则抛错", () => {
     const ids = seedTimepoints(["拂晓", "正午", "黄昏"]);
-    softDeleteEntity(db, ids[1], T0);
+    softDeleteEntity(temp.db, ids[1], T0);
  // 新序仍含软删时间点 → 该 id 不在当前集合（多余），且缺一个未软删时间点（缺失）
     expect(() => buildProposeReorderTimepoints(makeCtx(), { timepoint_ids: [ids[1], ids[0], ids[2]] })).toThrow(
       /时间点集合与当前时间轴不一致/,
@@ -136,8 +123,8 @@ describe("propose_reorder_timepoints run", () => {
   it("不落盘：调用后时间点序零变化（与 S6.7 reorder_timepoints 对比的核心差异）", () => {
     const ids = seedTimepoints(["拂晓", "正午", "黄昏"]);
     runProposeReorderTimepoints(makeCtx(), { timepoint_ids: [ids[2], ids[0], ids[1]] });
-    expect(listTimepoints(db).map((r) => r.id)).toEqual(ids); // sort_order 未被重写
-    const raw = db.prepare("SELECT updated_at FROM entities WHERE type = 'timepoint' ORDER BY id").all() as Array<{
+    expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(ids); // sort_order 未被重写
+    const raw = temp.db.prepare("SELECT updated_at FROM entities WHERE type = 'timepoint' ORDER BY id").all() as Array<{
       updated_at: string;
     }>;
     expect(raw.every((r) => r.updated_at === T0)).toBe(true); // updated_at 未被刷新

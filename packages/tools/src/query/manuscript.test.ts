@@ -1,28 +1,15 @@
 // 查询类工具测试：章正文只读（get_chapter_text，卡 12.9）
 // 覆盖：正常读取（投影 + 章号 + 字数）/ 分页续读拼回原文 / 截断标记含续读 offset /
 // max_chars 缺省与上限 clamp / 非章报错 / 不存在与软删报错 / 空正文（未写过 = 不报错）
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import { closeDatabase, findOutlineNode, openDatabase, readOutlineFile, upsertDocument, writeOutlineFile, type Db } from "@whispering233/ai-editor-db";
+import { findOutlineNode, readOutlineFile, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { MAX_TEXT_PAGE_CHARS, MANUSCRIPT_SNIPPET_WINDOW_CHARS, MAX_MANUSCRIPT_SEARCH_HITS, runGetChapterText, runSearchManuscript } from "./manuscript.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-manuscript-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-manuscript-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
@@ -54,12 +41,12 @@ function seedOutlineTree(): OutlineFileTree {
 }
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 /** 写某章正文（真相 = 块数组 JSON；投影 = 服务端派生，测试直接给期望文本——不自证） */
 function seedChapterText(chapterId: string, text: string): void {
-  upsertDocument(db, {
+  upsertDocument(temp.db, {
     ownerKind: "chapter",
     ownerId: chapterId,
     content: JSON.stringify([{ type: "paragraph", content: [{ type: "text", text }] }]),
@@ -70,17 +57,17 @@ function seedChapterText(chapterId: string, text: string): void {
 
 /** 软删大纲节点（测试直写 outline.json） */
 function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(dir);
+  const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId);
   expect(node).toBeDefined();
   node!.deleted = true;
   node!.deleted_at = T0;
-  writeOutlineFile(dir, tree);
+  writeOutlineFile(temp.dir, tree);
 }
 
 describe("get_chapter_text", () => {
   beforeEach(() => {
-    writeOutlineFile(dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree());
   });
 
   it("正常读取：text = content_text 投影、char_count = 全长、章号与标题齐备（默认 max_chars 不截断）", () => {
@@ -175,7 +162,7 @@ describe("get_chapter_text", () => {
 describe("search_manuscript", () => {
   /** 章数 > 单页上限的书：ch-1..ch-n 全挂同一卷（章号 = 1..n） */
   function seedLongBook(chapterCount: number): void {
-    writeOutlineFile(dir, {
+    writeOutlineFile(temp.dir, {
       id: "root",
       type: "root",
       schema_version: 1,
@@ -198,7 +185,7 @@ describe("search_manuscript", () => {
   }
 
   it("命中章正文：章名 + 阅读序章号 + 片段齐备，total = 命中章数", () => {
-    writeOutlineFile(dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-2", "断刃峡的风停了。");
     seedChapterText("ch-1", "无关键词的正文。");
     expect(runSearchManuscript(makeCtx(), { query: "断刃峡" })).toEqual({
@@ -208,14 +195,14 @@ describe("search_manuscript", () => {
   });
 
   it("空 query / 纯空白 → 抛错（不退化为「列出全部已写章」）", () => {
-    writeOutlineFile(dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "内容");
     expect(() => runSearchManuscript(makeCtx(), { query: "" })).toThrow(/query 不能为空/);
     expect(() => runSearchManuscript(makeCtx(), { query: "  \n\t" })).toThrow(/query 不能为空/);
   });
 
   it("snippet：命中前后各取窗宽、首尾被截的一侧补「…」，包含命中词且长度在上限内", () => {
-    writeOutlineFile(dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree());
     const text = "无关".repeat(50) + "断刃峡" + "也无关".repeat(50);
     seedChapterText("ch-1", text);
     const [hit] = runSearchManuscript(makeCtx(), { query: "断刃峡" }).items;
@@ -227,7 +214,7 @@ describe("search_manuscript", () => {
   });
 
   it("多处命中只给第一处（不汇总全章命中）", () => {
-    writeOutlineFile(dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "第一处断刃峡……第二处断刃峡");
     const [hit] = runSearchManuscript(makeCtx(), { query: "断刃峡" }).items;
     expect(hit!.snippet.startsWith("第一处断刃峡")).toBe(true);
@@ -253,7 +240,7 @@ describe("search_manuscript", () => {
   });
 
   it("阅读序：卷序 → 卷内章序，章号跨卷连续（不按命中先后 / 不按更新时）", () => {
-    writeOutlineFile(dir, {
+    writeOutlineFile(temp.dir, {
       id: "root",
       type: "root",
       schema_version: 1,
@@ -271,7 +258,7 @@ describe("search_manuscript", () => {
   });
 
   it("软删章不出现（含软删卷下的章），total 也不计它", () => {
-    writeOutlineFile(dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "断刃峡其一");
     seedChapterText("ch-2", "断刃峡其二");
     softDeleteNode("ch-2");
@@ -284,13 +271,13 @@ describe("search_manuscript", () => {
   });
 
   it("只搜正文：标题/摘要命中不算（检索面 = document_records.content_text）", () => {
-    writeOutlineFile(dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "正文里没有那个词");
     expect(runSearchManuscript(makeCtx(), { query: "第一章" })).toEqual({ items: [], total: 0 });
   });
 
   it("offset 越过末页 → 空 items 且不附续页（不报错）；负 offset 抛错", () => {
-    writeOutlineFile(dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "断刃峡");
     const ctx = makeCtx();
     expect(runSearchManuscript(ctx, { query: "断刃峡", offset: 99 })).toEqual({ items: [], total: 1 });

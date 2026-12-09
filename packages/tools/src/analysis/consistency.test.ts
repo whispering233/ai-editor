@@ -2,31 +2,17 @@
 // 覆盖：性格反义词对（warning）/ 负年龄（error）/ 伏笔已兑现未标注节点（warning）/
 // 兑现节点不存在与软删（error）/ parent_id 悬空（warning）/ 正常档案无 issues /
 // 软删实体 → null / signal aborted
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 import { createEntity } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "./utils.js";
 import { runAnalyzeConsistency } from "./consistency.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-consistency-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-consistency-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
@@ -60,27 +46,27 @@ function seedOutlineTree(): OutlineFileTree {
 }
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 /** 直接改 outline.json 软删指定节点 */
 function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(dir);
+  const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId)!;
   node.deleted = true;
   node.deleted_at = T0;
-  writeOutlineFile(dir, tree);
+  writeOutlineFile(temp.dir, tree);
 }
 
 describe("analyze_consistency character 规则", () => {
   it("R2 性格反义词对并存 → warning（逐对检出）；正常性格无 issues", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const contradictory = createEntity(db, {
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const contradictory = createEntity(temp.db, {
       type: "character",
       name: "矛盾者",
       data: { personality: ["勇敢", "怯懦", "诚实", "狡诈"] },
     });
-    const normal = createEntity(db, { type: "character", name: "正常人", data: { personality: ["勇敢", "善良"] } });
+    const normal = createEntity(temp.db, { type: "character", name: "正常人", data: { personality: ["勇敢", "善良"] } });
 
     const bad = runAnalyzeConsistency(makeCtx(), { entity_id: contradictory.id })!;
     expect(bad.issues).toHaveLength(2);
@@ -94,9 +80,9 @@ describe("analyze_consistency character 规则", () => {
   });
 
   it("R1 负年龄 → error；personality 非数组不报错", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const negative = createEntity(db, { type: "character", name: "负龄者", data: { age: -5 } });
-    const weird = createEntity(db, { type: "character", name: "怪人", data: { personality: "勇敢" } });
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const negative = createEntity(temp.db, { type: "character", name: "负龄者", data: { age: -5 } });
+    const weird = createEntity(temp.db, { type: "character", name: "怪人", data: { personality: "勇敢" } });
 
     const issues = runAnalyzeConsistency(makeCtx(), { entity_id: negative.id })!.issues;
     expect(issues).toEqual([
@@ -108,14 +94,14 @@ describe("analyze_consistency character 规则", () => {
 
 describe("analyze_consistency hook 规则", () => {
   it("R3 已兑现未标注兑现节点 → warning；R4 兑现节点不存在/软删 → error", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const resolved = createEntity(db, { type: "hook", name: "密信", data: { status: "resolved" } });
-    const dangling = createEntity(db, {
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const resolved = createEntity(temp.db, { type: "hook", name: "密信", data: { status: "resolved" } });
+    const dangling = createEntity(temp.db, {
       type: "hook",
       name: "遗物",
       data: { status: "planted", expected_resolve_node_id: "sc-999" },
     });
-    const soft = createEntity(db, {
+    const soft = createEntity(temp.db, {
       type: "hook",
       name: "软删引用",
       data: { status: "planted", expected_resolve_node_id: "sc-1" },
@@ -138,8 +124,8 @@ describe("analyze_consistency hook 规则", () => {
   });
 
   it("正常伏笔（planted + 有效引用）无 issues", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const hook = createEntity(db, {
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const hook = createEntity(temp.db, {
       type: "hook",
       name: "正常伏笔",
       data: { status: "planted", expected_resolve_node_id: "sc-1" },
@@ -150,12 +136,12 @@ describe("analyze_consistency hook 规则", () => {
 
 describe("analyze_consistency 边界", () => {
   it("R5location 的 parent_id 悬空引用 → warning；setting 的 parent_id 已废弃不再检查", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const parent = createEntity(db, { type: "location", name: "山门" });
-    const okLocation = createEntity(db, { type: "location", name: "前殿", data: { parent_id: parent.id } });
-    const dangling = createEntity(db, { type: "location", name: "藏经阁", data: { parent_id: "set-999" } });
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const parent = createEntity(temp.db, { type: "location", name: "山门" });
+    const okLocation = createEntity(temp.db, { type: "location", name: "前殿", data: { parent_id: parent.id } });
+    const dangling = createEntity(temp.db, { type: "location", name: "藏经阁", data: { parent_id: "set-999" } });
  // setting：data.parent_id 废弃——遗留字段不再产生 issues
-    const settingWithParent = createEntity(db, { type: "setting", name: "门派", data: { parent_id: parent.id } });
+    const settingWithParent = createEntity(temp.db, { type: "setting", name: "门派", data: { parent_id: parent.id } });
 
     expect(runAnalyzeConsistency(makeCtx(), { entity_id: okLocation.id })!.issues).toEqual([]);
     const issues = runAnalyzeConsistency(makeCtx(), { entity_id: dangling.id })!.issues;
@@ -165,10 +151,10 @@ describe("analyze_consistency 边界", () => {
   });
 
   it("实体不存在/已软删 → null；signal 已中止 → 抛错", () => {
-    writeOutlineFile(dir, seedOutlineTree());
-    const row = createEntity(db, { type: "character", name: "幽灵" });
+    writeOutlineFile(temp.dir, seedOutlineTree());
+    const row = createEntity(temp.db, { type: "character", name: "幽灵" });
     expect(runAnalyzeConsistency(makeCtx(), { entity_id: "char-999" })).toBeNull();
-    db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, row.id);
+    temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, row.id);
     expect(runAnalyzeConsistency(makeCtx(), { entity_id: row.id })).toBeNull();
 
     const controller = new AbortController();

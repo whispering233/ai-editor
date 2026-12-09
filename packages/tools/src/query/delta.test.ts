@@ -2,31 +2,17 @@
 // 覆盖：compute_state 透传 db 累积语义（conflicts 标注不抛 409）/ 目标实体缺失 → null /
 // at_node 不存在 → 抛错（工具失败语义）/ get_delta_history 按 order 排序 /
 // targetName 联表填充 / 可见性三态过滤（delta 自身 / 触发节点 / 目标端点软删）
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 import { createEntity } from "@whispering233/ai-editor-db";
 import { insertDelta } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runComputeState, runGetDeltaHistory } from "./delta.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-delta-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-delta-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
@@ -60,35 +46,35 @@ function seedOutlineTree(): OutlineFileTree {
 }
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 /** 种子：大纲树 + 角色阿强（初始 data），返回 charA */
 function seedBase(initialData: Record<string, unknown> = {}): { charA: string } {
-  writeOutlineFile(dir, seedOutlineTree());
-  const charA = createEntity(db, { type: "character", name: "阿强", data: initialData }).id;
+  writeOutlineFile(temp.dir, seedOutlineTree());
+  const charA = createEntity(temp.db, { type: "character", name: "阿强", data: initialData }).id;
   return { charA };
 }
 
 /** 便捷：在指定节点插入一条指向 charA 的 delta */
 function addDelta(nodeId: string, targetId: string, changes: DeltaChange[], description: string): void {
-  insertDelta(db, { nodeId, targetType: "character", targetId, changes, description });
+  insertDelta(temp.db, { nodeId, targetType: "character", targetId, changes, description });
 }
 
-/** 直接改 outline.json 软删指定节点（db 无大纲软删 API，测试直写） */
+/** 直接改 outline.json 软删指定节点（temp.db 无大纲软删 API，测试直写） */
 function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(dir);
+  const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId);
   expect(node).toBeDefined();
   node!.deleted = true;
   node!.deleted_at = T0;
-  writeOutlineFile(dir, tree);
+  writeOutlineFile(temp.dir, tree);
 }
 
 describe("compute_state", () => {
   it("透传 db 累积语义：章序前缀累积 + conflicts 标注（op=update from 不匹配跳过，不抛 409）", () => {
     const { charA } = seedBase({ power: "500" });
-    const conflict = insertDelta(db, {
+    const conflict = insertDelta(temp.db, {
       nodeId: "ch-1",
       targetType: "character",
       targetId: charA,
@@ -116,7 +102,7 @@ describe("compute_state", () => {
     expect(
       runComputeState(makeCtx(), { target_type: "character", target_id: "char-999", at_node_id: "sc-1" }),
     ).toBeNull();
-    db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, charA);
+    temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, charA);
     expect(runComputeState(makeCtx(), { target_type: "character", target_id: charA, at_node_id: "sc-1" })).toBeNull();
   });
 
@@ -147,7 +133,7 @@ describe("get_delta_history", () => {
 
   it("只返回目标实体的记录：同节点指向其他实体的 delta 不混入", () => {
     const { charA } = seedBase();
-    const charB = createEntity(db, { type: "character", name: "阿珍" }).id;
+    const charB = createEntity(temp.db, { type: "character", name: "阿珍" }).id;
     addDelta("sc-1", charA, [{ field: "power", op: "set", to: "200" }], "指向阿强");
     addDelta("sc-1", charB, [{ field: "power", op: "set", to: "999" }], "指向阿珍");
 
@@ -159,7 +145,7 @@ describe("get_delta_history", () => {
   it("可见性三态过滤：delta 自身软删 / 触发节点软删均不可见", () => {
     const { charA } = seedBase();
     addDelta("vol-1", charA, [{ field: "power", op: "set", to: "200" }], "卷级");
-    const scDelta = insertDelta(db, {
+    const scDelta = insertDelta(temp.db, {
       nodeId: "sc-1",
       targetType: "character",
       targetId: charA,
@@ -168,12 +154,12 @@ describe("get_delta_history", () => {
     });
 
  // a. delta 自身软删 → 过滤
-    db.prepare("UPDATE delta_records SET deleted_at = ? WHERE id = ?").run(T0, scDelta.id);
+    temp.db.prepare("UPDATE delta_records SET deleted_at = ? WHERE id = ?").run(T0, scDelta.id);
     let records = runGetDeltaHistory(makeCtx(), { target_type: "character", target_id: charA });
     expect(records.map((r) => r.description)).toEqual(["卷级"]);
 
  // b. 触发节点软删 → 该节点全部 delta 不可见
-    db.prepare("UPDATE delta_records SET deleted_at = NULL WHERE id = ?").run(scDelta.id);
+    temp.db.prepare("UPDATE delta_records SET deleted_at = NULL WHERE id = ?").run(scDelta.id);
     softDeleteNode("sc-1");
     records = runGetDeltaHistory(makeCtx(), { target_type: "character", target_id: charA });
     expect(records.map((r) => r.description)).toEqual(["卷级"]);
@@ -182,11 +168,11 @@ describe("get_delta_history", () => {
   it("目标实体软删 → 全部不可见；大纲节点 target 的 delta 也支持（target_type=outline_node）", () => {
     const { charA } = seedBase();
     addDelta("sc-1", charA, [{ field: "power", op: "set", to: "300" }], "场景级");
-    db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, charA);
+    temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, charA);
     expect(runGetDeltaHistory(makeCtx(), { target_type: "character", target_id: charA })).toEqual([]);
 
  // 大纲节点作为 delta 目标（如状态标记场景自身）
-    insertDelta(db, {
+    insertDelta(temp.db, {
       nodeId: "sc-1",
       targetType: "outline_node",
       targetId: "sc-2",

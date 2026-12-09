@@ -2,53 +2,39 @@
 // 覆盖：search_references（标题/摘要返回 + type 分类过滤 + 软删不可见）/ get_entity 的 reference 分支
 // （附 content = 投影文本，无块 JSON 片段）/ propose_create_reference（提案产出/不落库/来源命中提示
 // 「该来源已存在」且不拦截）/ executor executeCreateReference（确认后写入参考实体 + 正文文档行（卡 12.9））
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 
 import { REFERENCE_EXCERPT_PREVIEW_CHARS } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "./context.js";
-import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 import { createEntity, softDeleteEntity, upsertDocument } from "@whispering233/ai-editor-db";
 import { runGetEntity } from "./query/entity.js";
 import { REFERENCE_SNIPPET_WINDOW_CHARS, runSearchReferences } from "./query/reference.js";
 import { buildProposeCreateReference, runProposeCreateReference } from "./proposal/reference.js";
 import { executeCreateReference } from "./executor/reference.js";
+import { tempToolFixture } from "./test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-ref-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-ref-");
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 describe("search_references", () => {
   it("返回匹配参考资料摘要列表（content 截断 120 字 + type 分类）", () => {
  // 卡 12.7a：正文真相在 document_records（data.content 不再被读）——摘要 content = content_text 投影
-    const row = createEntity(db, {
+    const row = createEntity(temp.db, {
       type: "reference",
       name: "五行相生摘抄",
       data: { type: "theory", tags: ["五行", "设定"] },
     });
-    upsertDocument(db, {
+    upsertDocument(temp.db, {
       ownerKind: "reference",
       ownerId: row.id,
       content: "[]",
       contentText: "金生水、水生木……（长文省略）".repeat(40),
       now: "2026-08-01T00:00:00Z",
     });
-    createEntity(db, { type: "reference", name: "灵感：主角觉醒", data: { type: "inspiration", tags: ["灵感"] } });
+    createEntity(temp.db, { type: "reference", name: "灵感：主角觉醒", data: { type: "inspiration", tags: ["灵感"] } });
 
     const r = runSearchReferences(makeCtx(), { query: "五行" });
     expect(r.total).toBe(1);
@@ -60,8 +46,8 @@ describe("search_references", () => {
   });
 
   it("type 分类过滤生效（summary.type 匹配）", () => {
-    createEntity(db, { type: "reference", name: "A", data: { type: "theory" } });
-    createEntity(db, { type: "reference", name: "B", data: { type: "inspiration" } });
+    createEntity(temp.db, { type: "reference", name: "A", data: { type: "theory" } });
+    createEntity(temp.db, { type: "reference", name: "B", data: { type: "inspiration" } });
 
     const r = runSearchReferences(makeCtx(), { query: "", type: "inspiration" });
     expect(r.total).toBe(1);
@@ -69,8 +55,8 @@ describe("search_references", () => {
   });
 
   it("软删参考资料不可见（查询工具默认过滤）", () => {
-    const row = createEntity(db, { type: "reference", name: "C", data: { type: "material" } });
-    softDeleteEntity(db, row.id, "2026-08-02T00:00:00Z");
+    const row = createEntity(temp.db, { type: "reference", name: "C", data: { type: "material" } });
+    softDeleteEntity(temp.db, row.id, "2026-08-02T00:00:00Z");
     const r = runSearchReferences(makeCtx(), { query: "" });
     expect(r.total).toBe(0);
   });
@@ -79,9 +65,9 @@ describe("search_references", () => {
 describe("search_references body（正文命中面，2026-11）", () => {
   /** 参考资料（正文写进 document_records.content_text） */
   function makeReference(name: string, contentText?: string, data: Record<string, unknown> = {}): string {
-    const row = createEntity(db, { type: "reference", name, data });
+    const row = createEntity(temp.db, { type: "reference", name, data });
     if (contentText !== undefined) {
-      upsertDocument(db, {
+      upsertDocument(temp.db, {
         ownerKind: "reference",
         ownerId: row.id,
         content: "[]",
@@ -135,15 +121,15 @@ describe("search_references body（正文命中面，2026-11）", () => {
 
   it("软删参考资料即使正文命中也不出现（可见性以实体为准）", () => {
     const dropped = makeReference("已删摘抄", "木曰曲直");
-    softDeleteEntity(db, dropped, "2026-11-02T00:00:00Z");
+    softDeleteEntity(temp.db, dropped, "2026-11-02T00:00:00Z");
     expect(runSearchReferences(makeCtx(), { query: "木曰曲直", body: true }).total).toBe(0);
   });
 });
 
 describe("get_entity（reference 分支：卡 12.9）", () => {
   it("返回投影文本 content（非块 JSON 原文）；未写过正文 → 空串", () => {
-    const withDoc = createEntity(db, { type: "reference", name: "五行摘抄", data: { type: "theory" } });
-    upsertDocument(db, {
+    const withDoc = createEntity(temp.db, { type: "reference", name: "五行摘抄", data: { type: "theory" } });
+    upsertDocument(temp.db, {
       ownerKind: "reference",
       ownerId: withDoc.id,
       content: JSON.stringify([
@@ -160,18 +146,18 @@ describe("get_entity（reference 分支：卡 12.9）", () => {
     expect(serialized).not.toContain("paragraph");
     expect(serialized).not.toContain("text\":");
 
-    const withoutDoc = createEntity(db, { type: "reference", name: "空条目" });
+    const withoutDoc = createEntity(temp.db, { type: "reference", name: "空条目" });
     expect(runGetEntity(makeCtx(), { type: "reference", id: withoutDoc.id })!.content).toBe("");
   });
 
   it("非 reference 类型不携带 content 字段（稀疏语义）", () => {
-    const character = createEntity(db, { type: "character", name: "阿强" });
+    const character = createEntity(temp.db, { type: "character", name: "阿强" });
     expect("content" in runGetEntity(makeCtx(), { type: "character", id: character.id })!).toBe(false);
   });
 
   it("软删 / 不存在 → null（正文也不返回）", () => {
-    const row = createEntity(db, { type: "reference", name: "待删" });
-    softDeleteEntity(db, row.id, "2026-08-02T00:00:00Z");
+    const row = createEntity(temp.db, { type: "reference", name: "待删" });
+    softDeleteEntity(temp.db, row.id, "2026-08-02T00:00:00Z");
     expect(runGetEntity(makeCtx(), { type: "reference", id: row.id })).toBeNull();
   });
 });
@@ -190,7 +176,7 @@ describe("propose_create_reference", () => {
   });
 
   it("url 命中已有参考资料 → 摘要追加「（该来源已存在《X》）」，提案照常产出（只告知不拦截）", () => {
-    createEntity(db, { type: "reference", name: "已有条目", data: { type: "material", url: "https://example.com/a" } });
+    createEntity(temp.db, { type: "reference", name: "已有条目", data: { type: "material", url: "https://example.com/a" } });
     const ctx = makeCtx();
 
     // 归一后相等即可命中（尾斜杠 / fragment 不影响：比对口径由 db 侧承担）
@@ -204,8 +190,8 @@ describe("propose_create_reference", () => {
   });
 
   it("url 未命中 → 摘要不含「该来源已存在」；软删的参考资料不算命中", () => {
-    const dropped = createEntity(db, { type: "reference", name: "已删条目", data: { url: "https://example.com/gone" } });
-    softDeleteEntity(db, dropped.id, "2026-11-02T00:00:00Z");
+    const dropped = createEntity(temp.db, { type: "reference", name: "已删条目", data: { url: "https://example.com/gone" } });
+    softDeleteEntity(temp.db, dropped.id, "2026-11-02T00:00:00Z");
 
     const miss = runProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/new" });
     expect(miss.summary).toBe("创建参考资料「素材」");
@@ -218,7 +204,7 @@ describe("propose_create_reference", () => {
   it("无 url → 不查库（prepare 零调用：url 缺失/空串/纯空白/归一为空）", () => {
     // 计数代理：只要提案路径碰了 SQL 就会被记到（真断言，不靠语义推断）
     let prepareCalls = 0;
-    const countingDb = new Proxy(db, {
+    const countingDb = new Proxy(temp.db, {
       get(target, prop, receiver) {
         if (prop === "prepare") {
           return (sql: string) => {
@@ -232,7 +218,7 @@ describe("propose_create_reference", () => {
     const ctx: ToolContext = { ...makeCtx(), db: countingDb };
 
     // 控制组：同一计数器在「有 url」时确实会数到查询（否则下面的 0 可能是空断言）
-    createEntity(db, { type: "reference", name: "已有条目", data: { url: "https://example.com/a" } });
+    createEntity(temp.db, { type: "reference", name: "已有条目", data: { url: "https://example.com/a" } });
     prepareCalls = 0;
     const hit = runProposeCreateReference(ctx, { name: "素材", url: "https://example.com/a" });
     expect(hit.summary).toContain("（该来源已存在《已有条目》）");
@@ -288,13 +274,13 @@ describe("propose_create_reference", () => {
 describe("executeCreateReference（确认后写入）", () => {
   /** 直查实体行 data（绕过端点自说自话） */
   function entityData(id: string): Record<string, unknown> {
-    const row = db.prepare("SELECT data FROM entities WHERE id = ?").get(id) as { data: string };
+    const row = temp.db.prepare("SELECT data FROM entities WHERE id = ?").get(id) as { data: string };
     return JSON.parse(row.data) as Record<string, unknown>;
   }
 
   /** 直查文档行（owner_kind='reference'） */
   function docRow(id: string): { content: string; content_text: string } | undefined {
-    return db
+    return temp.db
       .prepare("SELECT content, content_text FROM document_records WHERE owner_kind = 'reference' AND owner_id = ?")
       .get(id) as { content: string; content_text: string } | undefined;
   }

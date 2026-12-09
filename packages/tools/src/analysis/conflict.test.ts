@@ -2,31 +2,17 @@
 // 覆盖：R1 对称关系单向缺失（ally/rival/family，error）/ R2 互斥关系并存（ally+rival，warning）/
 // R3 互杀（双向 kills，error）/ 双向对称正常无检出 / types 过滤 / relation_filter 过滤 /
 // 软删实体不可见/ signal aborted
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runDetectConflicts } from "./conflict.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-conflict-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-conflict-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
@@ -57,21 +43,21 @@ function seedOutlineTree(): OutlineFileTree {
 }
 
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 /** 种子：大纲树 + 四角色（阿强/阿珍/阿刚/阿灭），返回 id 映射 */
 function seedBase(): { a: string; b: string; c: string; d: string } {
-  writeOutlineFile(dir, seedOutlineTree());
-  const a = createEntity(db, { type: "character", name: "阿强" }).id;
-  const b = createEntity(db, { type: "character", name: "阿珍" }).id;
-  const c = createEntity(db, { type: "character", name: "阿刚" }).id;
-  const d = createEntity(db, { type: "character", name: "阿灭" }).id;
+  writeOutlineFile(temp.dir, seedOutlineTree());
+  const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
+  const b = createEntity(temp.db, { type: "character", name: "阿珍" }).id;
+  const c = createEntity(temp.db, { type: "character", name: "阿刚" }).id;
+  const d = createEntity(temp.db, { type: "character", name: "阿灭" }).id;
   return { a, b, c, d };
 }
 
 const rel = (source: string, target: string, relationType: string): void => {
-  createRelation(db, { sourceType: "character", sourceId: source, targetType: "character", targetId: target, relationType }, dir);
+  createRelation(temp.db, { sourceType: "character", sourceId: source, targetType: "character", targetId: target, relationType }, temp.dir);
 };
 
 describe("detect_conflicts 规则检出", () => {
@@ -144,10 +130,10 @@ describe("detect_conflicts 过滤与边界", () => {
   it("types 过滤：只检测指定实体类型（hook 实体间关系不参与 character 检测）", () => {
     const { a, b } = seedBase();
     rel(a, b, "ally"); // 单向 ally 矛盾（character）
-    const h1 = createEntity(db, { type: "hook", name: "伏笔一" }).id;
-    const h2 = createEntity(db, { type: "hook", name: "伏笔二" }).id;
+    const h1 = createEntity(temp.db, { type: "hook", name: "伏笔一" }).id;
+    const h2 = createEntity(temp.db, { type: "hook", name: "伏笔二" }).id;
  // hook 间关系需显式标注端点类型（rel helper 硬编码 character）
-    createRelation(db, { sourceType: "hook", sourceId: h1, targetType: "hook", targetId: h2, relationType: "ally" }, dir);
+    createRelation(temp.db, { sourceType: "hook", sourceId: h1, targetType: "hook", targetId: h2, relationType: "ally" }, temp.dir);
 
  // 只查 hook → 只检出 hook 对
     const hooks = runDetectConflicts(makeCtx(), { types: ["hook"] });
@@ -178,7 +164,7 @@ describe("detect_conflicts 过滤与边界", () => {
   it("软删实体不可见：其关系不参与检测", () => {
     const { a, b } = seedBase();
     rel(a, b, "ally");
-    softDeleteEntity(db, b, T0); // 端点软删 → 关系不可见 → 无检出
+    softDeleteEntity(temp.db, b, T0); // 端点软删 → 关系不可见 → 无检出
     const { conflicts } = runDetectConflicts(makeCtx(), {});
     expect(conflicts).toEqual([]);
   });

@@ -1,39 +1,25 @@
 // S6.3 查询工具测试：get_entity / search_entities / get_entity_summary
 // 覆盖：详情返回（data 解析）/ type 不一致 → null / 软删不可见/
 // search filters（status/tags）/ 摘要结构（character→role/description/motivation…）/ 聚合统计分布与软删不计入
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { describe, expect, it } from "vitest";
 
 import type { ToolContext } from "../context.js";
-import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { runGetEntity, runGetEntitySummary, runSearchEntities } from "./entity.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
-
-beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-entity-"));
-  db = openDatabase(join(dir, "data.db"));
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
-});
+const temp = tempToolFixture("ai-editor-tools-entity-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
 /** 工具上下文（outlineDir 本组测试用不到实体关系，仍按真实形态构造） */
 function makeCtx(): ToolContext {
-  return { db, outlineDir: dir, projectId: "proj-test" };
+  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 describe("get_entity", () => {
   it("返回实体详情：data JSON 解析后的字段完整呈现（camelCase API 形态）", () => {
-    const row = createEntity(db, {
+    const row = createEntity(temp.db, {
       type: "character",
       name: "阿强",
       data: { role: "主角", status: "alive", abilities: ["剑术"], custom_fields: { 门派: "青城" } },
@@ -53,31 +39,31 @@ describe("get_entity", () => {
   });
 
   it("type 与实体实际类型不一致 → null（参数错误，防脏数据）", () => {
-    const row = createEntity(db, { type: "character", name: "阿强" });
+    const row = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(runGetEntity(makeCtx(), { type: "setting", id: row.id })).toBeNull();
   });
 
   it("不存在 → null；已软删 → null（回收站对象不可见）", () => {
     expect(runGetEntity(makeCtx(), { type: "character", id: "char-999" })).toBeNull();
-    const row = createEntity(db, { type: "character", name: "阿强" });
-    softDeleteEntity(db, row.id, T0);
+    const row = createEntity(temp.db, { type: "character", name: "阿强" });
+    softDeleteEntity(temp.db, row.id, T0);
     expect(runGetEntity(makeCtx(), { type: "character", id: row.id })).toBeNull();
   });
 });
 
 describe("search_entities", () => {
   function seedSearch(): { charA: string; charB: string; charC: string } {
-    const a = createEntity(db, {
+    const a = createEntity(temp.db, {
       type: "character",
       name: "阿强",
       data: { role: "主角", status: "alive", tags: ["门派甲", "主世界"] },
     });
-    const b = createEntity(db, {
+    const b = createEntity(temp.db, {
       type: "character",
       name: "阿珍",
       data: { role: "配角", status: "alive", tags: ["门派甲"] },
     });
-    const c = createEntity(db, {
+    const c = createEntity(temp.db, {
       type: "character",
       name: "阿强二号",
       data: { role: "龙套", status: "dead", tags: [] },
@@ -124,7 +110,7 @@ describe("search_entities", () => {
 
   it("软删实体不可见", () => {
     const { charA } = seedSearch();
-    softDeleteEntity(db, charA, T0);
+    softDeleteEntity(temp.db, charA, T0);
     const result = runSearchEntities(makeCtx(), { type: "character", query: "阿" });
     expect(result.items.map((i) => i.id)).not.toContain(charA);
   });
@@ -138,7 +124,7 @@ describe("search_entities", () => {
 
   it("超过单页上限 → truncated + next_offset；offset 续读后字段消失", () => {
     for (let i = 0; i < 205; i++) {
-      createEntity(db, { type: "character", name: `角色${i}` });
+      createEntity(temp.db, { type: "character", name: `角色${i}` });
     }
     const page1 = runSearchEntities(makeCtx(), { type: "character" });
     expect(page1.items).toHaveLength(200);
@@ -161,7 +147,7 @@ describe("search_entities", () => {
   it("limit 传 200（db clamp 上限）：超过默认 50 条时全量返回", () => {
  // 插入 60 条同名前缀实体（name 均含「批量」）；默认 listEntities limit 50 会截断
     for (let i = 0; i < 60; i++) {
-      createEntity(db, { type: "character", name: `批量角色${i}` });
+      createEntity(temp.db, { type: "character", name: `批量角色${i}` });
     }
     const result = runSearchEntities(makeCtx(), { type: "character", query: "批量" });
     expect(result.total).toBe(60);
@@ -169,8 +155,8 @@ describe("search_entities", () => {
   });
 
   it("status 匹配摘要层与 data 层一致（hook → status/payoff_timing 摘要）", () => {
-    createEntity(db, { type: "hook", name: "密信", data: { status: "planted", payoff_timing: "chapter" } });
-    createEntity(db, { type: "hook", name: "遗物", data: { status: "resolved", payoff_timing: "book" } });
+    createEntity(temp.db, { type: "hook", name: "密信", data: { status: "planted", payoff_timing: "chapter" } });
+    createEntity(temp.db, { type: "hook", name: "遗物", data: { status: "resolved", payoff_timing: "book" } });
     const result = runSearchEntities(makeCtx(), { type: "hook", query: "", filters: { status: "planted" } });
     expect(result.items).toHaveLength(1);
     expect(result.items[0].name).toBe("密信");
@@ -180,7 +166,7 @@ describe("search_entities", () => {
 
 describe("get_entity_summary", () => {
   it("character：total/byRole/topAbilities（面板顶层分组名；软删不计入）", () => {
-    createEntity(db, {
+    createEntity(temp.db, {
       type: "character",
       name: "阿强",
       data: {
@@ -188,17 +174,17 @@ describe("get_entity_summary", () => {
         ability_panel: [{ name: "火系", children: [{ name: "等级", value: 3 }] }, { name: "剑术" }],
       },
     });
-    createEntity(db, {
+    createEntity(temp.db, {
       type: "character",
       name: "阿珍",
       data: { role: "配角", ability_panel: [{ name: "火系" }, { name: "水系" }] },
     });
-    const dead = createEntity(db, {
+    const dead = createEntity(temp.db, {
       type: "character",
       name: "阿灭",
       data: { role: "反派", ability_panel: [{ name: "毒术" }] },
     });
-    softDeleteEntity(db, dead.id, T0); // 软删不计入统计
+    softDeleteEntity(temp.db, dead.id, T0); // 软删不计入统计
 
     const result = runGetEntitySummary(makeCtx(), { type: "character" });
     expect(result.total).toBe(2);
@@ -214,8 +200,8 @@ describe("get_entity_summary", () => {
   });
 
   it("hook：byStatus/byPayoffTiming；无能力/角色字段", () => {
-    createEntity(db, { type: "hook", name: "密信", data: { status: "planted", payoff_timing: "chapter" } });
-    createEntity(db, { type: "hook", name: "遗物", data: { status: "planted", payoff_timing: "book" } });
+    createEntity(temp.db, { type: "hook", name: "密信", data: { status: "planted", payoff_timing: "chapter" } });
+    createEntity(temp.db, { type: "hook", name: "遗物", data: { status: "planted", payoff_timing: "book" } });
     const result = runGetEntitySummary(makeCtx(), { type: "hook" });
     expect(result.total).toBe(2);
     expect(result.byStatus).toEqual({ planted: 2 });
@@ -225,17 +211,17 @@ describe("get_entity_summary", () => {
   });
 
   it("setting：byTags（K2：data.tags）；location：byType", () => {
-    createEntity(db, { type: "setting", name: "修真界", data: { tags: ["世界观"] } });
-    createEntity(db, { type: "setting", name: "江湖", data: { tags: ["世界观"] } });
-    createEntity(db, { type: "setting", name: "门派", data: { tags: ["组织"] } });
+    createEntity(temp.db, { type: "setting", name: "修真界", data: { tags: ["世界观"] } });
+    createEntity(temp.db, { type: "setting", name: "江湖", data: { tags: ["世界观"] } });
+    createEntity(temp.db, { type: "setting", name: "门派", data: { tags: ["组织"] } });
     expect(runGetEntitySummary(makeCtx(), { type: "setting" })).toEqual({
       type: "setting",
       total: 3,
       byTags: { 世界观: 2, 组织: 1 },
     });
 
-    createEntity(db, { type: "location", name: "青城山", data: { type: "山门" } });
-    createEntity(db, { type: "location", name: "藏经阁", data: { type: "建筑" } });
+    createEntity(temp.db, { type: "location", name: "青城山", data: { type: "山门" } });
+    createEntity(temp.db, { type: "location", name: "藏经阁", data: { type: "建筑" } });
     expect(runGetEntitySummary(makeCtx(), { type: "location" })).toEqual({
       type: "location",
       total: 2,

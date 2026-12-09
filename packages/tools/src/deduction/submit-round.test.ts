@@ -3,42 +3,30 @@
 // 候选自带 id、章自带 ord 被拒 / 章数超本轮 chapter_count 被拒且库不变 / 空标签与超长标签被拒 /
 // ToolContext.deduction 缺失即抛错 / 重跑替换叶子轮（旧轮删除、新轮写入）/ 非叶子轮与跨推演被拒且库不变 /
 // 推演不存在即抛错。
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
 
 import {
-  closeDatabase,
   createDeductionSession,
   insertDeductionRound,
   listDeductionRounds,
-  openDatabase,
-  type Db,
 } from "@whispering233/ai-editor-db";
 import type { DeductionParams } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { getTool, validateToolArgs } from "../index.js";
 import type { SubmitDeductionRoundArgs } from "../schemas/index.js";
+import { tempToolFixture } from "../test-support/index.js";
 
-let dir: string;
-let db: Db;
+const temp = tempToolFixture("ai-editor-tools-deduction-round-");
+
 let sessionId: string;
 
 const tool = getTool("submit_deduction_round")!;
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-tools-deduction-round-"));
-  db = openDatabase(join(dir, "data.db"));
-  sessionId = createDeductionSession(db, {
+  sessionId = createDeductionSession(temp.db, {
     name: "第一次推演",
     anchor: { kind: "outline", chapter_id: "ch-1" },
   }).id;
-});
-
-afterEach(() => {
-  closeDatabase(db);
-  rmSync(dir, { recursive: true, force: true });
 });
 
 /** 本轮参数（缺省 2 章；三格标签留空 = 让 AI 自定） */
@@ -49,8 +37,8 @@ function params(overrides: Partial<DeductionParams> = {}): DeductionParams {
 /** 工具上下文：推演上下文按需注入（缺省 = 普通聊天装配，该工具不该被调到） */
 function ctx(deduction?: ToolContext["deduction"]): ToolContext {
   return {
-    db,
-    outlineDir: dir,
+    db: temp.db,
+    outlineDir: temp.dir,
     projectId: "proj-deduction-test",
     ...(deduction === undefined ? {} : { deduction }),
   };
@@ -80,7 +68,7 @@ describe("submit_deduction_round", () => {
   it("合法三条：落库、details 含服务端生成的 id / ord、ack 不含候选正文", () => {
     const result = submit(ctx({ sessionId, params: params() }), { candidates: threeCandidates() });
 
-    const stored = listDeductionRounds(db, sessionId);
+    const stored = listDeductionRounds(temp.db, sessionId);
     expect(stored).toHaveLength(1);
     expect(stored[0]).toEqual(result.details);
     // 服务端生成：候选 id + 候选内序号 / 章内序号（模型不得提供）
@@ -107,7 +95,7 @@ describe("submit_deduction_round", () => {
     const premise = "少年在末世醒来，只剩一枚铜钱";
     const result = submit(ctx({ sessionId, params: params({ premise }) }), { candidates: threeCandidates() });
     expect(result.details.params.premise).toBe(premise);
-    expect(listDeductionRounds(db, sessionId)[0]?.params.premise).toBe(premise);
+    expect(listDeductionRounds(temp.db, sessionId)[0]?.params.premise).toBe(premise);
   });
 
   it("候选数不是三条 → 参数校验失败（服务端不补齐也不截断）", () => {
@@ -116,7 +104,7 @@ describe("submit_deduction_round", () => {
     expect(() =>
       submit(ctx({ sessionId, params: params() }), { candidates: [...three, candidate("第四条", ["多出来的一章"])] }),
     ).toThrow();
-    expect(listDeductionRounds(db, sessionId)).toEqual([]);
+    expect(listDeductionRounds(temp.db, sessionId)).toEqual([]);
   });
 
   it("候选自带 id / 章自带 ord → 参数校验失败（只收 label + chapters）", () => {
@@ -129,7 +117,7 @@ describe("submit_deduction_round", () => {
       chapters: withChapterOrd[0]!.chapters.map((chapter, index) => (index === 0 ? { ...chapter, ord: 7 } : chapter)),
     };
     expect(() => submit(ctx({ sessionId, params: params() }), { candidates: withChapterOrd })).toThrow();
-    expect(listDeductionRounds(db, sessionId)).toEqual([]);
+    expect(listDeductionRounds(temp.db, sessionId)).toEqual([]);
   });
 
   it("章数超过本轮 params.chapter_count → 执行期失败且库不变（上界是每请求的，不是 schema）", () => {
@@ -137,7 +125,7 @@ describe("submit_deduction_round", () => {
     expect(() => submit(ctx({ sessionId, params: params({ chapter_count: 2 }) }), { candidates: tooLong })).toThrow(
       /超出本轮 chapter_count=2/,
     );
-    expect(listDeductionRounds(db, sessionId)).toEqual([]);
+    expect(listDeductionRounds(temp.db, sessionId)).toEqual([]);
   });
 
   it("空标签 / 纯空白标签 / 超长标签 → 失败且库不变", () => {
@@ -152,12 +140,12 @@ describe("submit_deduction_round", () => {
     const longLabel = threeCandidates();
     longLabel[1] = { ...longLabel[1]!, label: "长".repeat(25) };
     expect(() => submit(ctx({ sessionId, params: params() }), { candidates: longLabel })).toThrow();
-    expect(listDeductionRounds(db, sessionId)).toEqual([]);
+    expect(listDeductionRounds(temp.db, sessionId)).toEqual([]);
   });
 
   it("ToolContext.deduction 缺失 → 抛错（工具只应在推演会话里被调用）", () => {
     expect(() => submit(ctx(), { candidates: threeCandidates() })).toThrow(/ToolContext\.deduction 缺失/);
-    expect(listDeductionRounds(db, sessionId)).toEqual([]);
+    expect(listDeductionRounds(temp.db, sessionId)).toEqual([]);
   });
 
   it("推演不存在 → 抛错（不落孤儿轮次）", () => {
@@ -173,7 +161,7 @@ describe("submit_deduction_round", () => {
       { candidates: threeCandidates() },
     );
 
-    const stored = listDeductionRounds(db, sessionId);
+    const stored = listDeductionRounds(temp.db, sessionId);
     expect(stored).toHaveLength(1);
     expect(stored[0]?.id).toBe(replacement.details.id);
     expect(stored.some((round) => round.id === first.details.id)).toBe(false);
@@ -185,26 +173,26 @@ describe("submit_deduction_round", () => {
   it("replace_round_id = 非叶子轮 → 抛错且库不变（不产生半截状态）", () => {
     const first = submit(ctx({ sessionId, params: params() }), { candidates: threeCandidates() });
     // 下游轮次挂在第 1 轮第 1 条候选上 ⇒ 第 1 轮不再是叶子轮
-    insertDeductionRound(db, {
+    insertDeductionRound(temp.db, {
       sessionId,
       parentCandidateId: first.details.candidates[0]!.id,
       params: params(),
       candidates: [{ label: "继续", chapters: [{ title: "后续", summary: "继续往下" }] }],
     });
-    const before = listDeductionRounds(db, sessionId);
+    const before = listDeductionRounds(temp.db, sessionId);
 
     expect(() =>
       submit(ctx({ sessionId, params: params(), replaceRoundId: first.details.id }), { candidates: threeCandidates() }),
     ).toThrow(/不是叶子轮/);
-    expect(listDeductionRounds(db, sessionId)).toEqual(before);
+    expect(listDeductionRounds(temp.db, sessionId)).toEqual(before);
   });
 
   it("replace_round_id 属于别的推演 → 抛错且两边库都不变", () => {
-    const otherSessionId = createDeductionSession(db, {
+    const otherSessionId = createDeductionSession(temp.db, {
       name: "另一次推演",
       anchor: { kind: "outline", chapter_id: "ch-2" },
     }).id;
-    const foreign = insertDeductionRound(db, {
+    const foreign = insertDeductionRound(temp.db, {
       sessionId: otherSessionId,
       params: params(),
       candidates: [{ label: "别人的轮次", chapters: [{ title: "别人的章", summary: "" }] }],
@@ -213,8 +201,8 @@ describe("submit_deduction_round", () => {
     expect(() =>
       submit(ctx({ sessionId, params: params(), replaceRoundId: foreign.id }), { candidates: threeCandidates() }),
     ).toThrow(/不属于本推演/);
-    expect(listDeductionRounds(db, sessionId)).toEqual([]);
-    expect(listDeductionRounds(db, otherSessionId)).toEqual([foreign]);
+    expect(listDeductionRounds(temp.db, sessionId)).toEqual([]);
+    expect(listDeductionRounds(temp.db, otherSessionId)).toEqual([foreign]);
   });
 
   it("tags 走 shared nodeTagsSchema（超条数 / 空串被拒）", () => {
@@ -224,7 +212,7 @@ describe("submit_deduction_round", () => {
       chapters: [{ title: "破城", summary: "", tags: ["主线", "暗线", "支线", "友情", "爱情", "亲情"] }],
     };
     expect(() => submit(ctx({ sessionId, params: params() }), { candidates: tooManyTags })).toThrow(/tags 非法/);
-    expect(listDeductionRounds(db, sessionId)).toEqual([]);
+    expect(listDeductionRounds(temp.db, sessionId)).toEqual([]);
 
     const legalTags = threeCandidates();
     legalTags[0] = {

@@ -6,10 +6,7 @@
 //
 // 库用真 SQLite 临时目录（同其它 tools 测试），不 mock 查询层。
 
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import {
   ANNOTATION_MAX_PER_SUBMISSION,
   ANNOTATION_QUOTE_MAX_CHARS,
@@ -17,14 +14,13 @@ import {
 import {
   insertAnnotation,
   listAnnotationsByChapter,
-  openDatabase,
   updateAnnotationStatus,
-  type Db,
 } from "@whispering233/ai-editor-db";
 import type { ToolContext } from "../context.js";
 import { validateToolArgs } from "../registry.js";
 import { submitAnnotationsArgsSchema } from "../schemas/index.js";
 import { runSubmitAnnotations } from "./submit.js";
+import { tempToolFixture } from "../test-support/index.js";
 
 const CHAPTER_TEXT = [
   "他推开门，风灌了进来。",
@@ -32,23 +28,12 @@ const CHAPTER_TEXT = [
   "桌上的信还在原地，落款是三个月前的日期。",
 ].join("\n");
 
-let db: Db;
-let root: string;
-
-beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ai-editor-annotation-tool-"));
-  db = openDatabase(join(root, "data.db"));
-});
-
-afterEach(() => {
-  db.close();
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
+const temp = tempToolFixture("ai-editor-annotation-tool-");
 
 function ctx(overrides: Partial<ToolContext> = {}): ToolContext {
   return {
-    db,
-    outlineDir: root,
+    db: temp.db,
+    outlineDir: temp.dir,
     projectId: "proj-test",
     annotationReview: { chapterId: "ch-1", chapterText: CHAPTER_TEXT },
     ...overrides,
@@ -68,7 +53,7 @@ describe("runSubmitAnnotations", () => {
     expect(result.details.created.map((row) => row.kind)).toEqual(["structure", "prose"]);
     expect(result.details.skipped).toEqual([]);
     expect(result.ack).toContain("2");
-    const rows = listAnnotationsByChapter(db, "ch-1");
+    const rows = listAnnotationsByChapter(temp.db, "ch-1");
     expect(rows).toHaveLength(2);
     expect(rows.map((row) => row.kind).sort()).toEqual(["prose", "structure"]);
     expect(rows.every((row) => row.status === "open" && row.author === "ai")).toBe(true);
@@ -84,7 +69,7 @@ describe("runSubmitAnnotations", () => {
       }),
     ).toThrow(/不是本章正文里的原句/);
     // 整批失败：连有效的那条也不写
-    expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(0);
+    expect(listAnnotationsByChapter(temp.db, "ch-1")).toHaveLength(0);
   });
 
   it("引文跨段 ⇒ 抛错且零新增（客户端按段落渲染高亮）", () => {
@@ -93,7 +78,7 @@ describe("runSubmitAnnotations", () => {
         items: [{ kind: "structure", quote: "风灌了进来。\n\n桌上的信还在原地", body: "跨段引用" }],
       }),
     ).toThrow(/跨段/);
-    expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(0);
+    expect(listAnnotationsByChapter(temp.db, "ch-1")).toHaveLength(0);
   });
 
   it("段内换行不算跨段（同一段里的软换行照常可引用）", () => {
@@ -114,7 +99,7 @@ describe("runSubmitAnnotations", () => {
 
   it("同 quote 已有 open 批注 ⇒ 跳过并计入 skipped，不报错也不重复写", () => {
     const quote = "桌上的信还在原地";
-    insertAnnotation(db, { chapterId: "ch-1", quote, body: "先提过一次", now: "2026-12-01T10:00:00Z" });
+    insertAnnotation(temp.db, { chapterId: "ch-1", quote, body: "先提过一次", now: "2026-12-01T10:00:00Z" });
 
     const result = runSubmitAnnotations(ctx(), {
       items: [
@@ -126,23 +111,23 @@ describe("runSubmitAnnotations", () => {
     expect(result.details.created).toHaveLength(1);
     expect(result.details.skipped).toEqual([quote]);
     expect(result.ack).toContain("跳过");
-    expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(2);
+    expect(listAnnotationsByChapter(temp.db, "ch-1")).toHaveLength(2);
   });
 
   it("已处理（resolved / dismissed）的同 quote 不占位：重审可以再提", () => {
     const quote = "桌上的信还在原地";
-    const existing = insertAnnotation(db, {
+    const existing = insertAnnotation(temp.db, {
       chapterId: "ch-1",
       quote,
       body: "上一轮的",
       now: "2026-12-01T10:00:00Z",
     });
-    updateAnnotationStatus(db, existing.id, "resolved", "2026-12-01T11:00:00Z");
+    updateAnnotationStatus(temp.db, existing.id, "resolved", "2026-12-01T11:00:00Z");
 
     const result = runSubmitAnnotations(ctx(), { items: [{ kind: "structure", quote, body: "这一轮再看" }] });
     expect(result.details.created).toHaveLength(1);
     expect(result.details.skipped).toEqual([]);
-    expect(listAnnotationsByChapter(db, "ch-1")).toHaveLength(2);
+    expect(listAnnotationsByChapter(temp.db, "ch-1")).toHaveLength(2);
   });
 
   it("装配缺 annotationReview ⇒ 抛装配错误（工具本不该出现在工具面里）", () => {
