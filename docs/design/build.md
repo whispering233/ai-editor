@@ -23,10 +23,13 @@ pnpm dev            # pnpm -r --parallel run dev
 - **开发态的书库根**：默认 = `packages/server`（server 以自身包目录为 cwd 启动）；要显式指定，设 `AI_EDITOR_PROJECT_ROOT=<创作根>`（优先级：**argv 第 2 参 > 环境变量 > cwd**；**仅开发态读取**，生产/桌面忽略，避免环境变量改变真实书库）。例：`AI_EDITOR_PROJECT_ROOT=/abs/path/to/test-project pnpm dev`（**必须绝对路径**：相对路径会被拒绝并提示，避免按 `packages/server` 的 cwd 误解析；空串按未设置处理）。PowerShell：`$env:AI_EDITOR_PROJECT_ROOT="$PWD\test-project"; pnpm dev`。浏览器形态没有「更换书库」（桌面专属）⇒ 也可拆两进程：client dev + `cd packages/server && NODE_ENV=development pnpm exec tsx watch src/index.ts <测试库>`。Vite 7 只监听 `localhost`（`http://localhost:5173`，`127.0.0.1` 打不通）。
 - Vite proxy 无需 changeOrigin（转发后 Origin/Host 端口为 5173；来源校验不校验端口，见 api-public.md）。
 - 质量门：`pnpm typecheck` / `pnpm lint`（ESLint 9 flat config + typescript-eslint）/ `pnpm test`（vitest；单包 `pnpm --filter <包> test`）。
+- ⚠ **Prettier 未接（2026-11 实测）**：`packages/client/.prettierrc.json` 已启用 `prettier-plugin-tailwindcss`，但任何 `package.json` 都没有 `format` / `format:check`，无 husky / lint-staged ⇒ **类序规范化事实上没生效**。要接就只加脚本（**不加 CI**），首次全量格式化单独 commit；非档间距（`gap-1.5` 一类）逐处改档须像素核对，不批量。
 - ⚠ **跨包测试的 dist 陷阱（2026-09 实测踩坑）**：`server` 测试经 `@whispering233/ai-editor-tools` 的 **dist** 消费、`tools` 经 `db` 的 dist 消费——改了上游包的 `src` 而不重建，下游套件会**对着旧实现给出假绿灯**（曾导致一张卡的「锚点仅章」守卫在 tools 测试里绿、server 里实际 2 条 fixture 已废却未暴露）。**约定**：凡改动 shared/db/tools 的 `src`，跑下游测试前先 `pnpm --filter @whispering233/ai-editor-db build && pnpm --filter @whispering233/ai-editor-tools build`（或直接用 `pnpm test:packed` 级别的全量重建）。
 - 日常联调用仓库内 `test-project/`（运行时数据不入库）。
 - ⚠ **临时目录清理必须带重试（Windows 本机）**：`rmSync(tmp, { recursive: true, force: true })` 在本机可能抛 `EPERM`——Windows 不允许删除仍被句柄占着的目录（SQLite 的 `-wal` / `-shm`、pi 的 session `.jsonl` 追加流），而 `force` **只吞 ENOENT**。POSIX 上 unlink 打开的文件是合法的，所以这类失败「本机红、CI 绿」。判据 = 「中止在途流 / 关闭项目」这类用例的 `afterEach` 确定性失败。约定 = server 测试的临时目录清理统一带 `maxRetries` + `retryDelay`（Node 内置，正是为这竞态准备的）；**不要**为了绕过去改生产代码的关闭时机。
-- ⚠ **测试套件的环境前提（端口占用）**：`packages/server/src/index.test.ts` 的「端口策略」用例要自己占 `PORT_RANGES.web.base`（3500）。若该端口被一个**外部先占进程**（如手动起的 `node packages/server/dist/index.js test-project`）占用，该用例会 `EADDRINUSE` 超时——**与业务无关**。判据 = 除该例全绿 + 附占用证据（`ss -ltnp | grep 3500` 与 `ps -o pid,args -p <pid>`）；进程停了则完整全绿。
+- ⚠ **测试套件的环境前提（端口占用）**：`packages/server/src/index.test.ts` 的「端口策略」用例要自己占 `PORT_RANGES.web.base`（3500）。若该端口被一个**外部先占进程**（如手动起的 `node packages/server/dist/index.js test-project`）占用，该用例会 `EADDRINUSE` 超时——**与业务无关**。判据 = 除该例全绿 + 附占用证据（`ss -ltnp | grep 3500` 与 `ps -o pid,args -p <pid>`）；进程停了则完整全绿。**另一形态**：随机端口被占后「自动 +1」那次的 +1 也恰好被邻居占住 ⇒ 断言「恰好 +1」会偶发红；断言应改成「最终端口 > 被占端口 且可用」（或先探测 +1/+2 再挑）。
+- ⚠ **托管 worktree 必须自己装依赖（2026-12 实测）**：worktree 默认**没有** `node_modules`；若它是指向主仓的符号链接（junction），pnpm 12 会对**所有 `run` / `exec`**（不只 `-r`）报 `ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH`（「Refusing to use task run state directory … because it is a symbolic link or not a directory」，递归与单包 `--filter` 同样中招）。**开局顺序**：① `node_modules` 是链接就先删（Windows junction 用 `cmd //c rmdir`，`rm -rf` 可能穿透到主仓）；② `pnpm install --offline --frozen-lockfile`（实测 30.4s，938 包全 store 命中、0 下载）；③ `pnpm -r build`（≈26s）；④ 先跑一次基线测试确认起点绿，再动手。**不要**在链接状态下直接 `pnpm install`——那会写进链接目标（主仓的 `node_modules`）。
+- **Windows 本机的测试现状（2026-12）**：全量 **967 通过 / 14 失败**，剩余红**全部**是平台/环境所致，不能当基线：① 本地 WebDAV 测试服务 403（`webdav.integration` 12 条）；② 端口被占用（`index.test` 1 条，见上条）；③ `0600` 权限断言已按平台跳过（NTFS 不映射 POSIX 位，`statSync().mode` 恒 0666；POSIX / CI 仍验）。CI 是 Linux，不受这三项影响。**已排除的假设（别再重跑）**：`EPERM` 删临时目录曾被归因为竞态，把重试抬到 6 秒仍红，据此否掉该假设——真因是**句柄没关**（`setCurrentProject(null)` 只摘单例不关库，而 `afterEach` 只按 `getCurrentProject()` 清理）；修法在关闭时机，不在重试。
 
 **桌面版开发**（一体形态：主进程内 in-process 起 server，**无 HMR**）：
 
@@ -104,7 +107,43 @@ pnpm --filter ai-editor-desktop start   # 开发：构建后 electron .（in-pro
 pnpm desktop:dist                                      # 全仓构建 + pnpm deploy + electron-builder（**当前平台**）
 ```
 
-- **分工（2026-09 定）**：**本地只打 Linux 包做测试**（`pnpm desktop:dist` → `packages/desktop/release/`）；**Windows 包由 CI 出**（`desktop.yml` 的 windows-latest）。原因：electron-builder 在 Linux/WSL 交叉构建 Windows 目标需 **Wine**（官方口径：`--win nsis` 与 portable 都要，exe 元数据/图标写入要跑 Windows 工具），本仓不为打包往开发机装 1GB 级依赖；macOS 同理必须 mac runner。
+- **本地出 Windows 包必卡在文件锁（2026-11 实测）**：`pnpm desktop:dist` 能走完 deploy、拉齐 electron 与 builder 工具集（需**同时**给 `ELECTRON_MIRROR` 与 `ELECTRON_BUILDER_BINARIES_MIRROR`），但最后卡在 `EPERM: rename release/win-unpacked.tmp → win-unpacked`——`.tmp` 里的 `default_app.asar` 被某个句柄占住（`tasklist` 无 electron、`Get-Process` 无对应路径，`rm` / `rmdir` 都报「另一个程序正在使用」）。⇒ **Windows 包仍只由 CI 出**，本机不把本地出包当受支持路径。
+- **离线拿 Electron 二进制**：`~/AppData/Local/electron/Cache/<hash>/electron-v<ver>-win32-x64.zip` 已在缓存里时，直接解压到 `node_modules/electron/dist` 并写 `path.txt`（内容 `electron.exe`）即可；镜像安装只用于「缓存里也没有」。
+- **改主进程后要核桌面行为**：用开发态 `electron . --user-data-dir=<临时目录> --remote-debugging-port=<端口>`（界面缩放、窗口几何两轮都是此法验到 CDP 读数）。⚠ **CDP 驱动窗口几何走不通**：Electron 没有 `Browser.getWindowForTarget`（`-32601`），主进程是 ESM、inspector 里既无 `require` 也无动态 import（`ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING`）⇒ 可靠做法 = **注入 `desktop.json` 后重启，读启动日志 + PowerShell `GetWindowRect`**；**不要用 `SetWindowPos` 驱动尺寸**（实测它把高度写成 `0xAAAA` 垃圾值，应用会忠实落盘，反倒证明了采集链路准确）。
+
+## 只能人工验的清单
+
+自动化环境覆盖不到的部分（真实云盘、真实安装包、真实操作系统对话框、像素观感）。每条 = 验什么 + 判据；验完当场删掉对应条目，**不要**改写为「已验证」。
+
+| 项 | 怎么验 | 判据 |
+| :--- | :--- | :--- |
+| Windows 安装全链路 | 下载 Release 的 `.exe` → 安装 → 启动 | 直达书架 → 新建一本 → 导入一个备份（书名应取自备份内文件，而非 zip 文件名） |
+| 卸载器「清除使用数据」 | 卸载时选「是」，事先手工建一个**无签名**的同名目录 `<文档>\AI Editor` | 带签名文件的书库与 `%APPDATA%\AI Editor` 被清；**无签名同名目录必须仍在**（防误删负向用例）；选「否」则全部保留 |
+| 安装器缓存副本 | 卸载后看 `%LOCALAPPDATA%` | `ai-editor-desktop-updater\` 不应再存在（安装时会新建；带 scope 的旧名残留也应被清） |
+| Windows / macOS 品牌图标 | 从 Release 取回 exe / dmg，看安装器与任务栏（Dock）图标 | 不是 Electron 默认图；对照哈希可解 `node_modules/.pnpm/app-builder-lib@*/templates/icons/`（Linux 面已用该目录做过负控制） |
+| 「关于」入口 | 真实菜单点「帮助 → 关于」，并在 200% 界面缩放下看宽度 | 弹窗出现；打包态菜单 / 推送通道 / preload 都正常加载；`2xl` 宽度档未被压窄 |
+| 「新版本已下载」三按钮 | 真机升级到新版时看对话框 | 按钮排列与默认焦点符合设计；选「查看更新说明」后外链打开且**未**触发安装 |
+| 更新闭环的两个小项 | 真机升级时顺手看 | 升级不弹 UAC（预期）；安装对话框 Esc / Enter 都走「稍后」 |
+| 手动检查的负向用例 | 临时撤掉 Release 的 `latest.yml` 后点「检查更新」 | 弹「检查更新失败」，而不是假「已是最新」 |
+| 原生文件对话框 | 首次启动选目录 / 书架「浏览…」 / 设置页「更改书库位置」 | 对话框可见可交互；选完重启能直达该书库 |
+| macOS 菜单与 `shell.openPath` | 有 mac 环境时 | Edit 角色菜单（Cmd+C/V）正常；「打开书库 / 日志目录」能打开 |
+| 浏览器形态的失败态像素 | 用 CDP 拦单个请求改 500（其余放行），逐页看一眼错误条 | 错误条不挤不散、按钮位正确（含 `character-rail` / `chapter-rail` 的重试钮 24px 在染色盒内） |
+| 弹窗叠层 `Esc` | 画布打开连线抽屉 → 点删除 → 按一次 `Esc` | 只关最顶层（抽屉仍在、确认框已关） |
+| Word / WPS 排版 | 打开一份实际导出的 `.docx` | A4 / 宋体小四 / 行距 / 分页 / 页码正确 |
+| 聊天旁支按钮 | 配好模型后发一条长回答，生成中看「旁支」 | 流式态为 disabled 且有 `title` |
+
+### 真实云盘（坚果云）验收
+
+自动化只到「本地 WebDAV + mock fetch」；认证 / 配额 / 时区三项无法在 CI 覆盖。
+
+1. 网页端 → 安全选项 → **添加应用密码**（不是账号主密码）；设置页「备份 → 云端备份」填云盘根 `https://dav.jianguoyun.com/dav` + 注册邮箱 + 应用密码 → 保存 → 测试连接（toast「连接成功，已写入并删除测试文件」；应用会在其下自动建立并使用 `ai-editor/` 工作目录）。
+2. 立即备份 → 推送到云端：网页端应出现 `ai-editor/书名-<完整 projectId>/…-手动-<设备>-人物N-设定N-章N.zip`（书目录名带 id；名字过长被拒时回退为 `ai-editor-<id>` 或纯 `<id>`）。
+3. 另一台机器（或换创作根）：同样配置 + 同一本书 → 打开项目 → 左栏「同步云端」：云端有份而本机无记录 ⇒ 弹**裁决框**；选「保留云端」后本机三文件被覆盖（覆盖前状态进 `.backups/`），**本机 `sessions/` 不动**。
+4. 把自动备份频率设为「关闭」但保持自动推送开启 → 改一处数据 → 等过一个备份 tick：**云端不变**，面板只显示「有改动未进最新备份」与「自动推送不会触发」（自动推送随备份频率生效，见 `40-cloud-sync.md` §5）；把频率改回 10 分钟后手动备份一次，下一次有改动时 tick 应真的推。
+5. 制造失败：WebDAV 地址改成不可达 → 点「同步云端」：只 toast「云端不可达（…），本地功能不受影响」、**角标不亮**；恢复地址后推一次 → 面板失败行消失（`lastAutoPushError` 的唯一清除点 = 任何一次推送成功）。
+6. 配额 / 时区：坚果云免费账户 1GB/月上传流量；跨时区两台机器的份按**文件集合**判定（不看时间戳），不应误报「已同步」；超 500MB 的包被拒（`CLOUD_BACKUP_TOO_LARGE`）。
+7. 凭据：`<创作根>/.ai-editor/cloud.json` 权限为 `600`；`project.json` / 备份 zip / 任何 API 响应里都不应出现密码。
+
 - **本地拿 Windows 包验**（不推 tag、不碰 Release）：手动触发 workflow → 下载 CI artifact：
 
   ```bash
@@ -174,6 +213,8 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
 **安全姿势（择一）**：① `cp -r` 真副本 + 软链 `node_modules`；② `git worktree add /tmp/... <ref>`（然后装依赖/软链）；③ 只把待变异文件复制到 `/tmp` 后用 `git stash` 手段对照。变异后恢复必须**复跑全量回归**再报告结论。
 
 ## 发布管道坑记录（供后续发布参考）
+
+- **GitHub Actions 的 Node 20 弃用告警（2026-09 首现，仅告警）**：`actions/upload-artifact@v4` 与 `softprops/action-gh-release@v2` 被强制跑在 Node 24（`Node.js 20 is deprecated`），任务仍成功。触发条件 = 上游改成硬报错，或两个 action 各抬一个 major（`upload-artifact@v5` / `action-gh-release@v3`）；届时三个 workflow 共用到的 `actions/*` 一并核对。
 
 - **传递依赖的上游破坏只能靠「无锁安装」发现**（2026-10 实录）：`pi-coding-agent@1.0.4` 对 `pi-codemode` 声明 `^1.0.4`，而上游 `1.2.0` 移除了 `MCP_TYPESCRIPT_PREAMBLE` 导出 ⇒ 消费者全新 `npm install` 解到 `1.3.0`，server 启动即 `SyntaxError`。本仓 `pnpm-lock.yaml` 锁在 1.0.4（`pnpm test` / `typecheck` 全绿），**根本看不到**。当时的修法 = 把该包写成发布包的直接依赖 + 精确版本（解析锁）——【**必须声明在消费者安装的那个包**：`server`（`agent` 也写上，便于单独消费 agent 时同理安全）】；**只写中间层会失效**：实测 npm 把范围最大值挂安装根、把精确版本嵌回中间层 ⇒ `pi-coding-agent` 仍拿到不兼容版本（v0.0.59 首发因此白费一次）。**现状（pi 1.3.0 起）**：上游自己把内部 pi 依赖全部写成精确版本（`chord` 依赖已删）⇒ 那两个 `pi-codemode` 解析锁已随之移除，lockfile 里只剩单一 pi 版本；**验收口径不变** = `pnpm pack:test` + `pnpm start:test`（或 CI `verify-installed`）——**改 pi 版本时与发布前必须跑一次**。
 - **`verify-installed.mjs` 的等待子进程退出有竞态**（2026-10）：裸 `await once("exit")` 在子进程**已退出**时永不 settle ⇒ Node 退出码 13，把「包已发布成功」误报成 Publish 失败。修法 = 先判 `exitCode`/`signalCode`，再加 SIGKILL 兜底超时。
