@@ -9,19 +9,9 @@
 - 装配约定与边界见 `docs/design/build.md`「测试装配（test-support）」；延后手段与已否决项见 `docs/design/backlog.md`「减代码治理」。
 - 度量：每卡以 `git diff --numstat` 按本卡文件清单汇总（净减 = 删 − 增），并核对「同一 `it` 的 `expect` 序列不变」。
 - 统一验收命令：`pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（包名逐字：`@whispering233/ai-editor-{server,db,tools,client,agent,shared}`）。
-- 串行链：`T02 → T11`、`T03 → T11`、`T04 → T05`、`T07 → T08 → T09`；`T12` 恒末位。
-- 可并行组（改动范围无交集）：`{T02, T03}`、`{T04, T06, T07, T10}`。
-
-### T02 server 路由测试迁移
-- **目标**：`packages/server/src/routes/**` 的 32 个测试文件全部改走 harness，净减 ≥1,300 行
-- **改动范围**：`packages/server/src/routes/*.test.ts`（32 个）；不改测试断言与生产代码
-- **依赖**：无（harness 基座已落地）
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-server test` 全绿，`it(` 数量不减
-  2. 本卡文件清单 `git diff --numstat` 净减 ≥1,300
-  3. `packages/server/src/routes` 内不再出现 `mkdtempSync` 与 `process.env.HOME =`
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/build.md#测试装配test-support`
+- 串行链：`T03 → T11`、`T04 → T05`、`T07 → T08 → T09`；`T12` 恒末位。
+- 可并行组（改动范围无交集）：`{T03, T04, T06, T07, T10, T13}`。
+- 子代理在临时 worktree 执行时开局必做：`node_modules` 若是符号链接先删（Windows junction 用 `cmd //c rmdir`）→ `pnpm install --offline --frozen-lockfile` → `pnpm -r build` → 基线测试绿后再动手（见 `backlog.md`「开发环境」）。
 
 ### T03 server cloud / backup / index 迁移
 - **目标**：`packages/server/src/{cloud/**,backup.test.ts,index.test.ts}` 改走 harness，净减 ≥350 行
@@ -131,3 +121,14 @@
   3. 累计 < 9,706 时写明缺口与下一步候选（引用 backlog，不擅自开工）
 - **回滚**：docs-only，`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/backlog.md#减代码治理2026-12-调研登记未排期`
+
+### T13 server 路由测试迁移（余下 8 个真 app 文件）
+- **目标**：`chat` / `project` / `project-delete` / `smoke` / `export-novel{,-docx,-epub,-txt}` 改走 harness，净减 ≥450 行
+- **改动范围**：`packages/server/src/routes/{chat,project,project-delete,smoke,export-novel,export-novel-docx,export-novel-epub,export-novel-txt}.test.ts`；不改生产代码与 `test-support/**`
+- **依赖**：无（harness 与其余 22 个路由测试已迁移）
+- **验收**：
+  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-server test && pnpm lint`，唯一允许的既有红 = `webdav.integration` 12 条
+  2. 本卡文件 `git diff --numstat` 净减 ≥450
+  3. `git diff -U0` 里 `expect(` 只有位置迁移，无删除
+- **回滚**：`git revert <sha>`；无数据迁移
+- **参考**：`docs/design/build.md#测试装配test-support`
