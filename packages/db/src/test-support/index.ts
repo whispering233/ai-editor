@@ -7,6 +7,4 @@
 // - 迁移用例仍直用 `openDatabase` + `setUserVersion`（那是被测口径）。
 
 export { tempDb } from "./temp-db.js";
-export type { TempDb } from "./temp-db.js";
 export { columnNames, entityCount, tableNames, tableStructure } from "./schema-shape.js";
-export type { TableStructure } from "./schema-shape.js";

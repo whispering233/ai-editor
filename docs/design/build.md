@@ -49,7 +49,7 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | `tempDirs()` | `mkdtempSync` + `afterEach` 清理 | `rmSync(..., { maxRetries, retryDelay })`：`force` 只吞 ENOENT（见上「临时目录清理必须带重试」） |
 | `createTestBook({ kind, outline? })` | 建目录 + **`openProjectDatabase`**（唯一打开管道，含迁移与未来版本判定）+ 写 `project.json` / `outline.json` + 默认「一卷 · 一章」fixture | **不要**在 server 侧手掰 `openDatabase` + `setUserVersion`：那会与生产打开口径分叉，迁移 / 坏库用例也就测不到真实入口；只有 `packages/db` 自身的迁移测试直用 `openDatabase` |
 | `projectCycle()` | 非 HTTP 用例的 `initProject` / `setCurrentProject` + `afterEach` 置 `null`；**server 模块级单例重置（含 `defaultProposalStore.clear()`、`resetModelRuntime()`）的唯一实现**，`bootTestServer` 复用它 | 直连 store 的用例不 boot，单例不重置会串到下一个文件 |
-| `bootTestServer(book)` | `startServer({ port: 0 })` + teardown（`handle.close` → `useProjectCycle` 的同一份重置） | teardown 顺序错会让「中止在途流」类用例隔一个文件才红 |
+| `bootTestServer(book)` | `startServer({ port: 0 })` + teardown（`handle.close` → `projectCycle` 的同一份重置） | teardown 顺序错会让「中止在途流」类用例隔一个文件才红 |
 | `readEnvelope(res)` 等 | 公共 `Host` / JSON 头、`T0`、信封解析 | 只做解析，不做断言 |
 | client `renderSsr(ui)` | `renderToString` + 去掉 React 的 `<!-- -->` 文本分隔注释 | 仓内无 jsdom |
 | client `stubGlobals({ window?, navigator? })` | `vi.stubGlobal` + `afterEach` `unstubAllGlobals` | `vi.mock` 仍留用例内（hoisted 约束） |
