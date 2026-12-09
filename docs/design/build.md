@@ -54,7 +54,7 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | client `renderSsr(ui)` | `renderToString` + 去掉 React 的 `<!-- -->` 文本分隔注释 | 仓内无 jsdom |
 | client `stubGlobals({ window?, navigator? })` | `vi.stubGlobal` + `afterEach` `unstubAllGlobals` | `vi.mock` 仍留用例内（hoisted 约束） |
 
-**边界（DAMP，不是 DRY）**：只搬「装配不变量」。文件头契约注释、文档逐字键集表、端点点位清单、用例内断言顺序**留在文件里**——它们是断言本体，搬走会让「改字段名」这类回归变成改常量后全绿（口径出处：SWE at Google ch12「测试要 DAMP」）。**硬规则**：harness 每个导出最多 2 个参数；出现由布尔 / 枚举决定走哪条路的共享函数，即视为抽错（Sandi Metz 的退化判据）。
+**边界（DAMP，不是 DRY）**：只搬「装配不变量」。文件头契约注释、文档逐字键集表、端点点位清单、用例内断言顺序**留在文件里**——它们是断言本体，搬走会让「改字段名」这类回归变成改常量后全绿（口径出处：SWE at Google ch12「测试要 DAMP」）。**硬规则**：harness 每个导出最多 2 个参数；出现由布尔 / 枚举决定走哪条路的共享函数，即视为抽错（Sandi Metz 的退化判据）。**导出名不得以 `use` 开头**——它们注册的是 vitest 钩子、不是 React Hook，而 ESLint 只开了 `react-hooks/rules-of-hooks`，会把顶层调用判成「Hook 必须在组件/自定义 Hook 内调用」（server 与 db 两个基座已各踩一次，现名 = `sandboxHome` / `projectCycle` / `tempDirs` / `tempDb`）。
 
 **度量**：迁移卡以 `git diff --numstat` 按**本卡文件清单**汇总（删 / 增两栏分开，净减 = 删 − 增；`--stat` 的 `+/−` 混排会把新建 harness 的新增与库外在途改动一起算进去），并核对「同一 `it` 的 `expect` 序列不变」。验收命令固定为 `pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（跨包测试读上游 `dist`，见上「跨包测试的 dist 陷阱」），收口卡再跑全量 `pnpm -r test`。重复率基线用 `jscpd --min-tokens 70 --min-lines 10` 与 `knip` **分别**记录，不合成单一百分比。
 
