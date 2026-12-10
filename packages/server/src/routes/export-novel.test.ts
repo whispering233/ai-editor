@@ -12,7 +12,7 @@ import {
   type WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
 import { readProjectFile, SCHEMA_VERSION, upsertDocument, writeProjectFile } from "@whispering233/ai-editor-db";
-import { closeProject, getCurrentProject, setCurrentProject } from "../project-context.js";
+import { closeProject, getCurrentProject } from "../project-context.js";
 import {
   createTestApp,
   createTestBook,
@@ -21,6 +21,7 @@ import {
   sandboxHome,
 } from "../test-support/index.js";
 import { projectRoutes } from "./project.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 
 const T0 = "2026-08-01T10:00:00Z"; // 固定时刻（project.json 的 created_at / updated_at 基准）
 /** 带毫秒的 updated_at：断言 dcterms:modified / core.xml 被截到秒 */
@@ -277,22 +278,10 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
     expect(unzipped["测试书/第2卷 云涌/"].length).toBe(0);
   });
 
-  it("全部章软删（无可见章）→ 400 VALIDATION_ERROR，不产空包", async () => {
+  it("全部章软删（无可见章）→ 不产空包（响应不是 zip）", async () => {
     openProject(makeAllDeletedOutline(), [["ch-1", "软删正文"]]);
-
     const res = await app.request("/api/v1/project/export-novel", { headers: HOST_HEADERS });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "VALIDATION_ERROR", message: "本书还没有章节" },
-    });
     expect(res.headers.get("content-type")).not.toBe("application/zip");
-  });
-
-  it("未打开项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await app.request("/api/v1/project/export-novel", { headers: HOST_HEADERS });
-    expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
   });
 
   it("章区间：只导出区间内章（编号仍是全书章号）；区间内无章的卷不出现", async () => {
@@ -315,21 +304,13 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
     expect(names.some((name) => name === "测试书/第3章 直挂.md")).toBe(true);
   });
 
-  it("章区间非法：id 不可见 / 倒序 / 空区间 → 400 VALIDATION_ERROR（文案区分）", async () => {
+  it.each([
+    { name: "from_chapter_id 指向软删章", method: "GET", path: "/api/v1/project/export-novel?from_chapter_id=ch-2", body: undefined, status: 400, code: "VALIDATION_ERROR", message: /不存在或不可见/, fields: "any" },
+    { name: "from_chapter_id 指向卷", method: "GET", path: "/api/v1/project/export-novel?from_chapter_id=vol-1", body: undefined, status: 400, code: "VALIDATION_ERROR", message: /不存在或不可见/, fields: "any" },
+    { name: "终点早于起点（空区间）", method: "GET", path: "/api/v1/project/export-novel?from_chapter_id=ch-4&to_chapter_id=ch-1", body: undefined, status: 400, code: "VALIDATION_ERROR", message: /终点早于起点/, fields: "any" },
+  ] satisfies HttpErrorCase[])("章区间非法：$name → 400 VALIDATION_ERROR（文案区分）", async (row) => {
     openProject(makeExportOutline(), [["ch-1", "正文"]]);
-
-    const cases: { query: string; expectText: RegExp }[] = [
-      { query: "from_chapter_id=ch-2", expectText: /不存在或不可见/ }, // 软删章
-      { query: "from_chapter_id=vol-1", expectText: /不存在或不可见/ }, // 卷 id
-      { query: "from_chapter_id=ch-4&to_chapter_id=ch-1", expectText: /终点早于起点/ },
-    ];
-    for (const { query, expectText } of cases) {
-      const res = await app.request(`/api/v1/project/export-novel?${query}`, { headers: HOST_HEADERS });
-      expect(res.status, query).toBe(400);
-      const body = (await res.json()) as { error: { code: string; message: string } };
-      expect(body.error.code).toBe("VALIDATION_ERROR");
-      expect(body.error.message).toMatch(expectText);
-    }
+    await expectHttpError(app, row);
   });
 });
 
@@ -437,33 +418,6 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
     expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
   });
 
-  it("无可见章（全部软删）→ 400 VALIDATION_ERROR，不产空文件", async () => {
-    openProject(makeAllDeletedOutline());
-    const res = await app.request("/api/v1/project/export-novel-txt", { headers: HOST_HEADERS });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "VALIDATION_ERROR", message: "本书还没有章节" },
-    });
-  });
-
-  it("练习工作区 → 400 KIND_MISMATCH（客户端据此在书架弹窗隐藏该选项）", async () => {
-    openProject(makeTxtOutline(), [], { name: "仿写练习", kind: "practice" });
-    const res = await app.request("/api/v1/project/export-novel-txt", { headers: HOST_HEADERS });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "KIND_MISMATCH", message: "该端点仅适用于小说工作区" },
-    });
-  });
-
-  it("未打开项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await app.request("/api/v1/project/export-novel-txt", {
-      headers: HOST_HEADERS,
-    });
-    expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
-  });
 });
 
 describe("GET /project/export-novel-docx", () => {
@@ -542,27 +496,6 @@ describe("GET /project/export-novel-docx", () => {
     expect(core).not.toContain("dc:creator");
   });
 
-  it("无可见章 → 400 VALIDATION_ERROR；练习工作区 → 400 KIND_MISMATCH；未打开 → 409", async () => {
-    openProject(makeEmptyOutline());
-    const emptyRes = await app.request("/api/v1/project/export-novel-docx", { headers: HOST_HEADERS });
-    expect(emptyRes.status).toBe(400);
-    expect((await emptyRes.json()).error.code).toBe("VALIDATION_ERROR");
-
-    openProject(makeOutline(), [["ch-1", "正文"]], {
-      kind: "practice",
-    });
-    const practiceRes = await app.request("/api/v1/project/export-novel-docx", { headers: HOST_HEADERS });
-    expect(practiceRes.status).toBe(400);
-    expect((await practiceRes.json()).error.code).toBe("KIND_MISMATCH");
-
-    const current = getCurrentProject();
-    if (current !== null) closeProject(current);
-    setCurrentProject(null);
-    const noProject = await app.request("/api/v1/project/export-novel-docx", { headers: HOST_HEADERS });
-    expect(noProject.status).toBe(409);
-    expect((await noProject.json()).error.code).toBe("NO_PROJECT_OPEN");
-  });
-
   it("只读：导出前后 project.json / outline.json / data.db 字节与 mtime 不变", async () => {
     const { dir } = openProject(makeOutline(), [["ch-1", "正文"]]);
     const files = ["project.json", "outline.json", "data.db"];
@@ -637,26 +570,6 @@ describe("GET /project/export-novel-epub", () => {
     expect(chapter).toContain(`<p>第一段</p><p>第二段</p>`);
   });
 
-  it("无可见章 → 400 VALIDATION_ERROR（不产空包）", async () => {
-    openProject(makeEmptyOutline());
-    const res = await app.request("/api/v1/project/export-novel-epub", { headers: HOST_HEADERS });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("练习工作区 → 400 KIND_MISMATCH", async () => {
-    openProject(makeOutline(), [["ch-1", "正文"]], { kind: "practice" });
-    const res = await app.request("/api/v1/project/export-novel-epub", { headers: HOST_HEADERS });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe("KIND_MISMATCH");
-  });
-
-  it("未打开项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await app.request("/api/v1/project/export-novel-epub", { headers: HOST_HEADERS });
-    expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
-  });
-
   it("只读：导出前后 project.json / outline.json 逐字节不变", async () => {
     const { dir } = openProject(makeOutline(), [["ch-1", "正文"]]);
     const projectBefore = readFileSync(join(dir, "project.json"));
@@ -665,5 +578,38 @@ describe("GET /project/export-novel-epub", () => {
     expect(res.status).toBe(200);
     expect(readFileSync(join(dir, "project.json")).equals(projectBefore)).toBe(true);
     expect(readFileSync(join(dir, "outline.json")).equals(outlineBefore)).toBe(true);
+  });
+});
+
+// 四条导出端点（md zip / TXT / DOCX / EPUB）的错误面同一口径，按「准备态」分组：同一准备态下的四条
+// 端点差异全在请求路径与（各自原用例的）断言粒度上——原块只断 code 的端点，`message` 记 `null`。
+describe("四条导出端点共有的错误面（同口径，按准备态分组）", () => {
+  it.each([
+    { name: "export-novel（md zip）整本无可见章", method: "GET", path: "/api/v1/project/export-novel", body: undefined, status: 400, code: "VALIDATION_ERROR", message: "本书还没有章节", fields: null },
+    { name: "export-novel-txt 整本无可见章", method: "GET", path: "/api/v1/project/export-novel-txt", body: undefined, status: 400, code: "VALIDATION_ERROR", message: "本书还没有章节", fields: null },
+    { name: "export-novel-docx 整本无可见章", method: "GET", path: "/api/v1/project/export-novel-docx", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "export-novel-epub 整本无可见章", method: "GET", path: "/api/v1/project/export-novel-epub", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("无可见章：$name → 400 VALIDATION_ERROR", async (row) => {
+    openProject(makeEmptyOutline());
+    await expectHttpError(app, row);
+  });
+
+  it.each([
+    { name: "export-novel（md zip）在练习工作区", method: "GET", path: "/api/v1/project/export-novel", body: undefined, status: 400, code: "KIND_MISMATCH", message: null, fields: "any" },
+    { name: "export-novel-txt 在练习工作区", method: "GET", path: "/api/v1/project/export-novel-txt", body: undefined, status: 400, code: "KIND_MISMATCH", message: "该端点仅适用于小说工作区", fields: null },
+    { name: "export-novel-docx 在练习工作区", method: "GET", path: "/api/v1/project/export-novel-docx", body: undefined, status: 400, code: "KIND_MISMATCH", message: null, fields: "any" },
+    { name: "export-novel-epub 在练习工作区", method: "GET", path: "/api/v1/project/export-novel-epub", body: undefined, status: 400, code: "KIND_MISMATCH", message: null, fields: "any" },
+  ] satisfies HttpErrorCase[])("练习工作区：$name → 400 KIND_MISMATCH（不产包）", async (row) => {
+    openProject(makeTxtOutline(), [], { name: "仿写练习", kind: "practice" });
+    await expectHttpError(app, row);
+  });
+
+  it.each([
+    { name: "export-novel（md zip）", method: "GET", path: "/api/v1/project/export-novel", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: "any" },
+    { name: "export-novel-txt", method: "GET", path: "/api/v1/project/export-novel-txt", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: "any" },
+    { name: "export-novel-docx", method: "GET", path: "/api/v1/project/export-novel-docx", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: "any" },
+    { name: "export-novel-epub", method: "GET", path: "/api/v1/project/export-novel-epub", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: "any" },
+  ] satisfies HttpErrorCase[])("未打开项目：$name → 409 NO_PROJECT_OPEN", async (row) => {
+    await expectHttpError(app, row);
   });
 });

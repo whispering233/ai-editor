@@ -182,21 +182,17 @@ describe("PUT /manuscript/:chapterNodeId", () => {
     const { vol, ch } = await seedChapter(app);
     const sc = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "scene", title: "场景一", parent_id: ch }))).json()).data;
 
-    for (const nodeId of [vol, sc.id]) {
-      const getRes = await app.request(`/api/v1/manuscript/${nodeId}`, { headers: HOST_HEADERS });
-      expect(getRes.status).toBe(400);
-      expect((await getRes.json()).error.code).toBe("VALIDATION_ERROR");
-
-      const putRes = await putBody(app, nodeId, { content: "[]" });
-      expect(putRes.status).toBe(400);
-      expect((await putRes.json()).error.code).toBe("VALIDATION_ERROR");
-    }
+    const rows: HttpErrorCase[] = [vol, sc.id].flatMap((nodeId) => [
+      { name: `GET /manuscript/${nodeId === vol ? "卷" : "场景"} 非章`, method: "GET", path: `/api/v1/manuscript/${nodeId}`, body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: `PUT /manuscript/${nodeId === vol ? "卷" : "场景"} 非章`, method: "PUT", path: `/api/v1/manuscript/${nodeId}`, body: { content: "[]" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    ]);
+    for (const row of rows) await expectHttpError(app, row);
     expect(docRow(sc.id)).toBeUndefined(); // 非章不落行
   });
 
   it.each([
-    { name: "节点不存在 → GET 404 OUTLINE_NODE_NOT_FOUND", method: "GET", path: "/api/v1/manuscript/ch-404", body: undefined, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
-    { name: "节点不存在 → PUT 404 OUTLINE_NODE_NOT_FOUND", method: "PUT", path: "/api/v1/manuscript/ch-404", body: { content: "[]" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+    { name: "节点不存在 → GET 404 OUTLINE_NODE_NOT_FOUND", method: "GET", path: "/api/v1/manuscript/ch-404", body: undefined, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+    { name: "节点不存在 → PUT 404 OUTLINE_NODE_NOT_FOUND", method: "PUT", path: "/api/v1/manuscript/ch-404", body: { content: "[]" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
     await seedChapter(app);
@@ -204,8 +200,8 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 
   it.each([
-    { name: "软删章 → GET 404（正文行保留，purge 才物理删）", method: "GET", path: "/api/v1/manuscript/ch-1", body: undefined, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
-    { name: "软删章 → PUT 404（正文行保留，purge 才物理删）", method: "PUT", path: "/api/v1/manuscript/ch-1", body: { content: "[]" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+    { name: "软删章 → GET 404（正文行保留，purge 才物理删）", method: "GET", path: "/api/v1/manuscript/ch-1", body: undefined, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+    { name: "软删章 → PUT 404（正文行保留，purge 才物理删）", method: "PUT", path: "/api/v1/manuscript/ch-1", body: { content: "[]" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
     const { ch } = await seedChapter(app);
@@ -219,18 +215,14 @@ describe("PUT /manuscript/:chapterNodeId", () => {
     openProject();
     const { ch } = await seedChapter(app);
 
-    const badBodies: unknown[] = [
-      { content: "not json" }, // JSON.parse 失败
-      { content: "{}" }, // 解析为对象，非数组
-      { content: "[1]" }, // 数组但元素非对象
-      { content: [{ id: "b1", type: "paragraph" }] }, // 数组而非字符串（类型即 400）
-      {}, // content 缺失
+    const rows: HttpErrorCase[] = [
+      { name: "content 非 JSON（JSON.parse 失败）", method: "PUT", path: `/api/v1/manuscript/${ch}`, body: { content: "not json" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "content 解成对象（非数组）", method: "PUT", path: `/api/v1/manuscript/${ch}`, body: { content: "{}" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "数组但元素非对象", method: "PUT", path: `/api/v1/manuscript/${ch}`, body: { content: "[1]" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "content 是数组而非字符串", method: "PUT", path: `/api/v1/manuscript/${ch}`, body: { content: [{ id: "b1", type: "paragraph" }] }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "content 缺失", method: "PUT", path: `/api/v1/manuscript/${ch}`, body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
     ];
-    for (const bad of badBodies) {
-      const res = await putBody(app, ch, bad as Record<string, unknown>);
-      expect(res.status).toBe(400);
-      expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-    }
+    for (const row of rows) await expectHttpError(app, row);
     expect(docRow(ch)).toBeUndefined();
   });
 
@@ -582,29 +574,21 @@ describe("章级历史：读端点", () => {
     await putBody(app, ch, { content: textBlocks("一") });
     await putBody(app, ch, { content: textBlocks("二") });
     const [snapshot] = snapshotRows(ch);
-
-    // 非章：列表 / 单份 / 恢复同宽
-    expect((await app.request(`/api/v1/manuscript/${vol}/snapshots`, { headers: HOST_HEADERS })).status).toBe(400);
-    expect((await getSnapshotApi(app, vol, snapshot!.seq)).status).toBe(400);
-    expect((await restoreApi(app, vol, { snapshot_id: snapshot!.seq })).status).toBe(400);
-
-    // 未命中
-    const missing = await getSnapshotApi(app, ch, snapshot!.seq + 999);
-    expect(missing.status).toBe(404);
-    expect((await missing.json()).error.code).toBe("SNAPSHOT_NOT_FOUND");
-    const missingRestore = await restoreApi(app, ch, { snapshot_id: snapshot!.seq + 999 });
-    expect(missingRestore.status).toBe(404);
-    expect((await missingRestore.json()).error.code).toBe("SNAPSHOT_NOT_FOUND");
-
-    // 别的章的 seq 读不到（seq 全局自增，必须同时命中 owner）
     const other = await seedChapter(app, "另一章");
-    expect((await getSnapshotApi(app, other.ch, snapshot!.seq)).status).toBe(404);
 
-    // body / seq 校验
-    expect((await restoreApi(app, ch, {})).status).toBe(400);
-    expect((await restoreApi(app, ch, { snapshot_id: "1" })).status).toBe(400);
-    expect((await restoreApi(app, ch, { snapshot_id: 1, extra: true })).status).toBe(400);
-    expect((await app.request(`/api/v1/manuscript/${ch}/snapshots/abc`, { headers: HOST_HEADERS })).status).toBe(400);
+    const rows: HttpErrorCase[] = [
+      { name: "非章：快照列表", method: "GET", path: `/api/v1/manuscript/${vol}/snapshots`, body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "非章：单份快照", method: "GET", path: `/api/v1/manuscript/${vol}/snapshots/${snapshot!.seq}`, body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "非章：恢复", method: "POST", path: `/api/v1/manuscript/${vol}/restore`, body: { snapshot_id: snapshot!.seq }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "未命中：单份快照", method: "GET", path: `/api/v1/manuscript/${ch}/snapshots/${snapshot!.seq + 999}`, body: undefined, status: 404, code: "SNAPSHOT_NOT_FOUND", message: null, fields: "any" },
+      { name: "未命中：恢复", method: "POST", path: `/api/v1/manuscript/${ch}/restore`, body: { snapshot_id: snapshot!.seq + 999 }, status: 404, code: "SNAPSHOT_NOT_FOUND", message: null, fields: "any" },
+      { name: "别的章的 seq 读不到（seq 全局自增，必须同时命中 owner）", method: "GET", path: `/api/v1/manuscript/${other.ch}/snapshots/${snapshot!.seq}`, body: undefined, status: 404, code: "SNAPSHOT_NOT_FOUND", message: null, fields: "any" },
+      { name: "恢复 body 空", method: "POST", path: `/api/v1/manuscript/${ch}/restore`, body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "snapshot_id 为字符串", method: "POST", path: `/api/v1/manuscript/${ch}/restore`, body: { snapshot_id: "1" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "恢复 body 带未知键（strict）", method: "POST", path: `/api/v1/manuscript/${ch}/restore`, body: { snapshot_id: 1, extra: true }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "seq 不是整数", method: "GET", path: `/api/v1/manuscript/${ch}/snapshots/abc`, body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(app, row);
   });
 });
 
@@ -769,7 +753,7 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
   });
 
   it.each([
-    { name: "无项目 → 409 NO_PROJECT_OPEN", method: "GET", path: "/api/v1/manuscript/ch-1/text", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+    { name: "无项目 → 409 NO_PROJECT_OPEN", method: "GET", path: "/api/v1/manuscript/ch-1/text", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     await expectHttpError(app, row);
   });
