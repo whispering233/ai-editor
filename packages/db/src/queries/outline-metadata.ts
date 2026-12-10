@@ -1,9 +1,6 @@
 // @whispering233/ai-editor-db 大纲节点的关系 / 变更计数（`GET /outline?with_metadata=true` 的统计段）
-//
-// 边界：只做 data.db 侧的批量查询；「哪些字段缺省、metadata 挂在哪」由路由层决定。
-// 此前这三组计数在 `routes/outline.ts` 里用 3 条 prepared statement **逐节点** `.get()`——
-// 一次带 metadata 的 GET 会产生「3 × 节点数」次点查（千章书 ≈ 3000 次）。本模块改成
-// 三条 `GROUP BY` 查询，代价与节点数无关。
+// 边界：只做 data.db 侧的批量查询；「哪些字段缺省、metadata 挂在哪」由路由层决定。三条 `GROUP BY` 查询，代价
+// 与节点数无关（旧实现在 `routes/outline.ts` 里逐节点点查，千章书 ≈ 3000 次）。
 
 import { and, count, eq, inArray, isNull } from "drizzle-orm";
 import { HOOK_RELATION_TYPES } from "@whispering233/ai-editor-shared";

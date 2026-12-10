@@ -32,14 +32,8 @@ export function findExistingLifecycleRelation(
   return row?.id ?? null;
 }
 
-/**
- * 幂等查询（abandon）：已存在记 `status = <toStatus>` 的未软删 delta → 返回其 id
- * （abandon 无 node_id / 关系可查，改按 delta 内容判重——同「不重复写」语义）。
- *
- * `changes` 为 JSON 文本，**逐行解析精确判定**（不用 LIKE 文本形态：`%"to":"abandoned"%`
- * 会误命中任意字段的该值，如 `{field:"category", to:"abandoned"}`）；坏 JSON 行由
- * `parseChanges` 的防御口径跳过（不打挂整表）。取最新一条（`order` 倒序，与原 LIMIT 1 一致）。
- */
+/** 幂等查询（abandon）：已存在记 `status = <toStatus>` 的未软删 delta → 返回其 id（abandon 无 node_id / 关系可查，
+ * 改按 delta 内容判重）。`changes` 是 JSON 文本，**逐行解析精确判定**（不用 LIKE——会误命中任意字段的该值）；坏 JSON 行由 `parseChanges` 的防御口径跳过。 */
 export function findExistingStatusDeltaId(db: Db, hookId: string, toStatus: string): string | null {
   const rows = queryDb(db)
     .select({ id: deltaRecords.id, changes: deltaRecords.changes })

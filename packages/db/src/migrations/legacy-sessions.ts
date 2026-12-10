@@ -1,11 +1,8 @@
 // 旧会话格式（v1 扁平 JSONL）导出辅助 —— **仅服务已发布的迁移 006**（对话历史出库）。
-//
-// 为什么留在这里而不是 db 的公开出口：新会话格式（pi session v3）的读写全部归 pi
-// `SessionManager`（见 docs/db/40-db-files.md「sessions/」），本仓生产链路**不再读写**
-// 旧格式；只有迁移 006 需要把 `chat_messages` 表按旧格式落盘一次（已发布迁移不可改语义）。
-//
-// 因此：本模块不进 db 包入口导出、不提供读接口（读断言由测试自行用 node:fs 完成）。
-// 旧格式行：header（`type/version/id/created_at`）+ 消息行（`type=message`）。
+// 为什么留在这里而不是 db 的公开出口：新会话格式（pi session v3）的读写全部归 pi `SessionManager`
+// （见 docs/db/40-db-files.md「sessions/」），本仓生产链路**不再读写**旧格式；只有迁移 006 需要把
+// `chat_messages` 表按旧格式落盘一次（已发布迁移不可改语义）。本模块不进 db 包入口导出、不提供读接口
+// （读断言由测试自行用 node:fs 完成）；旧格式行：header（`type/version/id/created_at`）+ 消息行（`type=message`）。
 
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -59,15 +56,9 @@ function serializeMessageLine(row: LegacySessionRow): string {
   return `${JSON.stringify(line)}\n`;
 }
 
-/**
- * 整文件重写一个旧会话文件（header + 全部消息行）——**迁移 006 专用**。
- *
- * 幂等：输出仅由入参决定（不生成时间/随机 id）⇒ 迁移事务回滚后重跑结果一致
- * （文件写不可回滚，靠「按表内容重写」收敛）。原子写（临时文件 + fsync + rename）。
- * 空 rows 也写出仅 header 的文件（created_at 为空串）。
- *
- * @throws Error session_id 非法（调用方必须先经 isValidLegacySessionId 判定/改名）
- */
+/** 整文件重写一个旧会话文件（header + 全部消息行）——**迁移 006 专用**；幂等：输出仅由入参决定 ⇒ 靠「按表内容
+ * 重写」收敛；原子写（临时文件 + fsync + rename）；空 rows 也写出仅 header 文件（created_at 为空串）。
+ * @throws Error session_id 非法（调用方必须先经 isValidLegacySessionId 判定/改名） */
 export function writeLegacySessionFile(
   projectRoot: string,
   sessionId: string,

@@ -1,10 +1,8 @@
 // 实体端点批量状态（一次 IN 查询）：关系与 Delta 的可见性过滤共用的取数口
-//
-// 为什么单独一层：`relation.ts` 的 `buildEndpointContext` 与 `delta.ts` 的
-// `filterVisibleDeltas` / `listDanglingDeltas` 都要「按一批实体 id 取名称与软删态」——
-// 三处各写一遍时，软删判定（`deleted_at IS NOT NULL`）、名称填充（含软删实体）与
-// 「查不到 = 缺失」的兜底会各自漂移。本层只**取数**，可见性判定仍留在各自调用点
-// （关系按端点集合过滤、Delta 分「不可见」与「悬空原因」两种口径）。
+// 为什么单独一层：`relation.ts` 的 `buildEndpointContext` 与 `delta.ts` 的 `filterVisibleDeltas` /
+// `listDanglingDeltas` 都要「按一批实体 id 取名称与软删态」——各写一遍时软删判定、名称填充（含软删实体）
+// 与「查不到 = 缺失」的兜底会各自漂移。本层只**取数**，可见性判定留在各自调用点（关系按端点集合过滤、
+// Delta 分「不可见」与「悬空原因」两种口径）。
 
 import { inArray } from "drizzle-orm";
 import { entities } from "../tables.js";

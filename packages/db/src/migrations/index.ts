@@ -74,18 +74,8 @@ export interface Migration {
   up: (db: Db, ctx: MigrationContext) => void;
 }
 
-/** 全量迁移集（按 version 升序：002 时间轴事件、003 时间标签点实体化（G2）、
- * 004 设定分类字段 tags（K2 修订）、005 参考资料 reference、006 对话历史出库、
- * 007 角色能力面板（旧 abilities 标签迁为 ability_panel）、008 块文档表（document_records）、
- * 009 拆解两表（decompose_jobs / decompose_batches）、010 拆解并发快照列（decompose_jobs.concurrency）、
- * 011 移除拆解两表（拆解功能已整功能移除；009/010 保留仅为旧库升级链连续）、
- * 012 练习两表（practice_targets / practice_samples，2026-10）、
- * 013 练习模型重建（旧两表 → practice_samples / practice_free_pieces / practice_style_packs 三表，2026-10）、
- * 014 码字日统计表（writing_stats_daily，2026-11）、
- * 015 章正文历史快照表（document_snapshots，2026-11）、
- * 016 剧情推演三表（deduction_sessions / deduction_rounds / deduction_drafts，2026-11）、
- * 017 段落批注表（annotation_records，2026-12）、
- * 018 段落批注类型列（annotation_records.kind，2026-12）） */
+/** 全量迁移集（按 version 升序 002–018：时间轴事件、timepoint 实体化、setting tags、reference、会话出库、
+ * ability_panel、document_records、拆解两表与其移除、练习两表与其重建、码字统计、快照、推演三表、批注 + kind）。 */
 export const MIGRATIONS: readonly Migration[] = [
   migration002,
   migration003,

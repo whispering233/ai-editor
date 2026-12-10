@@ -1,11 +1,8 @@
 // 迁移 002：时间轴事件——entities 表 type CHECK 扩为 5 种 + 新增 sort_order 列
-//
-// 背景：v1 的 entities.type CHECK 不含 'event'，且无 sort_order 列（时间轴事件全局线性序）。
-// SQLite 的 CHECK 约束无法 ALTER 修改——必须「建新表 → 拷数据 → drop 旧表 → rename」四步。
-//
-// 安全性：entities 无外键引用（relation_records/delta_records 均无 FOREIGN KEY 子句，
-// 见 schema.ts CREATE_TABLES_SQL），四步换表不涉及引用完整性；entities 也没有业务索引，
-// 无需重建索引。事务由 runMigrations 保证（up + setUserVersion 原子提交，抛错整体回滚）。
+// 背景：v1 的 CHECK 不含 'event'、无 sort_order 列；SQLite 的 CHECK 无法 ALTER ⇒ 必须「建新表 → 拷数据 →
+// drop 旧表 → rename」四步。安全性：entities 无外键引用（relation_records/delta_records 均无 FOREIGN KEY
+// 子句，见 schema.ts CREATE_TABLES_SQL）、无业务索引，四步换表不涉及引用完整性；事务由 runMigrations
+// 保证（up + setUserVersion 原子提交，抛错整体回滚）。
 
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";

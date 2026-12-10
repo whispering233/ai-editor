@@ -7,13 +7,8 @@
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
-/**
- * 当前时间 ISO 8601（UTC）。
- *
- * 仅作为「应用层写时间」的便捷辅助供调用方（server 层）使用——时间戳由应用层
- * 写入数据文件（约定），本模块的 outline/project 读写接口
- * 一律不隐式生成时间，由调用方显式传入。
- */
+/** 当前时间 ISO 8601（UTC）。仅作为「应用层写时间」的便捷辅助供调用方（server 层）使用——本模块的 outline / project
+ * 读写接口一律不隐式生成时间，时间戳由调用方显式传入并写入数据文件（约定）。 */
 export function nowIso(): string {
   return new Date().toISOString();
 }

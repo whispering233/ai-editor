@@ -1,18 +1,8 @@
 // 迁移 016：剧情推演三表（deduction_sessions / deduction_rounds / deduction_drafts），2026-11
-//
-// 语义与不变式见 `docs/db/30-db-deduction.md`「剧情推演三表」、设计见 `docs/design/70-deduction.md`：
-// 一次推演 = 从某一章出发长出的一棵树（`deduction_rounds` 存每轮三条同刻同构的候选），
-// 副大纲（`deduction_drafts`）= 显式冻结的一条路径，与树脱钩。三表**不进**小说语义
-// （不参与 Delta / 关系表 / 回收站 / 章序 / 码字统计）。
-//
-// 纯 DDL 迁移（**无数据搬移**）：旧项目没有推演行，无需回填。
-//
-// **无外键、无索引**（同 practice 三表先例）：跨表引用（`session_id` / `parent_candidate_id` /
-// `selected_candidate_id` / `anchor` 里的章 id）的存在性由写入侧守卫——一次推演几十轮、列表全扫，
-// 索引换不来查询收益，反而给「删除 = 物理删」多压一层约束协调成本。
-//
-// 幂等：CREATE ... IF NOT EXISTS——手工回退版本号后重跑（异常重试路径）不报错；正常路径由
-// user_version 门控（版本已到 16 不再执行）。事务由 runMigrations 保证（up + setUserVersion 原子提交）。
+// 语义与不变式见 `docs/db/30-db-deduction.md`「剧情推演三表」、设计见 `docs/design/70-deduction.md`：一次推演 =
+// 从某一章长出的树（rounds 存每轮三条同刻同构候选），副大纲（drafts）= 冻结的一条路径、与树脱钩；三表**不进**
+// 小说语义（不参与 Delta / 关系表 / 回收站 / 章序 / 码字统计）。**无外键、无索引**（同 practice 先例）：跨表引用
+// （`session_id` / `parent_candidate_id` / `selected_candidate_id` / `anchor` 章 id）存在性由写入侧守卫；纯 DDL、无需回填；幂等 = CREATE ... IF NOT EXISTS + user_version 门控。
 
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";

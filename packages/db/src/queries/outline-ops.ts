@@ -1,17 +1,8 @@
 // @whispering233/ai-editor-db 大纲树操作（S2.1）：创建/更新/移动/软删/还原/物理删除/回收站列表/章节序
-//
-//
-// 风格：本模块为「读树 → 操作 → 原子写回」一体化（dir 语义），内部复用 storage/outline.ts
-// 的内存操作（readOutlineFile/writeOutlineFile/findOutlineNode/touch/update/getOutlinePathIds）；
-// relations/deltas 的级联软删由上层（S2.2 路由层）组合 relation/delta 模块完成——本模块
-// 只处理 outline.json 侧（任务卡边界）。
-//
-// 错误约定：抛 OutlineError（带 code），server 层 catch 映射 HttpError：
-// NODE_NOT_FOUND → 404 OUTLINE_NODE_NOT_FOUND
-// PARENT_NOT_FOUND → 400 OUTLINE_NODE_NOT_FOUND（父不存在是请求参数错误——
-// S2.2 实际映射为 400，2026-08 审核同步注释）
-// INVALID_HIERARCHY → 400 VALIDATION_ERROR（严格三层违反；2026-09 起章只挂卷）
-// OUTLINE_ANCESTOR_DELETED → 409 OUTLINE_ANCESTOR_DELETED
+// 风格：「读树 → 操作 → 原子写回」一体化（dir 语义），内部复用 storage/outline.ts 的内存操作；relations / deltas 的
+// 级联软删由上层（S2.2 路由层）组合 relation / delta 模块完成——本模块只处理 outline.json 侧。错误约定：抛
+// OutlineError（带 code），server 层 catch 映射 HttpError：NODE_NOT_FOUND → 404 OUTLINE_NODE_NOT_FOUND、
+// PARENT_NOT_FOUND → 400（父不存在是参数错误）、INVALID_HIERARCHY → 400 VALIDATION_ERROR（章只挂卷）、OUTLINE_ANCESTOR_DELETED → 409。
 
 import type { OutlineFileNode, OutlineFileTree, OutlineNodeType } from "@whispering233/ai-editor-shared";
 import { generateOutlineNodeId } from "@whispering233/ai-editor-shared";
@@ -103,9 +94,8 @@ export function createOutlineNode(
     throw new OutlineError("INVALID_HIERARCHY", `父节点是叶子（scene），无法挂子节点: ${input.parentId}`);
   }
   kids.push(node);
- // 父节点版本戳（children 变更由服务端原子写时统一更新）。
- // root 是树根非节点（顶层仅 id/type/schema_version/children），
- // 不写 updated_at——版本戳只适用于节点（oracle 审核修复）
+ // 父节点版本戳（children 变更由服务端原子写时统一更新）；root 是树根非节点（顶层仅 id/type/schema_version/children），
+ // 不写 updated_at——版本戳只适用于节点
   if (parent !== tree) {
     (parent as OutlineFileNode).updated_at = input.updatedAt;
   }
@@ -113,12 +103,8 @@ export function createOutlineNode(
   return node;
 }
 
-/**
- * 更新大纲节点信息（PUT /api/v1/outline/:nodeId）：
- * title/summary 更新 + 节点 updated_at 统一更新，原子写回；
- * data **浅合并**（未传字段保留，与实体 updateEntity 的 data 浅合并同语义）。
- * @throws OutlineError NODE_NOT_FOUND
- */
+/** 更新大纲节点信息（PUT /api/v1/outline/:nodeId）：title/summary + 节点 updated_at 统一更新、原子写回；data **浅合并**
+ * （未传字段保留，与实体 updateEntity 同语义）。@throws OutlineError NODE_NOT_FOUND */
 export function updateOutlineNodeInfo(
   dir: string,
   nodeId: string,
@@ -304,14 +290,9 @@ export function restoreOutlineNode(dir: string, nodeId: string, updatedAt: strin
   return { children };
 }
 
-/**
- * 物理删除大纲节点（DELETE /api/v1/trash/outline/:nodeId）：
- * 从树中移除整棵子树（递归，文件内物理清除，不可恢复）。
- * 边界：不涉及 data.db（relations/deltas 的物理清除由上层组合）；
- * 不更新父节点 updated_at——purge 属回收站清理，节点已消失，
- * 基于它的提案快照必然失效（节点不存在），父版本戳无需联动。
- * @throws OutlineError NODE_NOT_FOUND
- */
+/** 物理删除大纲节点（DELETE /api/v1/trash/outline/:nodeId）：从树中移除整棵子树（递归，文件内物理清除，不可恢复）。
+ * 边界：不涉及 data.db（关系 / Delta 由上层组合清除）；不更新父节点 updated_at——purge 属回收站清理、节点已消失，
+ * 基于它的提案快照必然失效。@throws OutlineError NODE_NOT_FOUND */
 export function purgeOutlineNode(dir: string, nodeId: string): void {
   const tree = readOutlineFile(dir);
   const parent = findParentOf(tree, nodeId);
@@ -334,14 +315,9 @@ function countSubtreeNodes(node: OutlineFileNode): number {
   return count;
 }
 
-/**
- * 批量物理删除大纲节点（POST /api/v1/trash/clear）：**一次读树 + 一次原子写**，移除给定节点
- * 及其整棵子树（递归物理清除，不可恢复），返回实际移除的节点数（含随父级一起消失的子孙）。
- *
- * 与逐条 `purgeOutlineNode` 的差别只在 I/O 次数：语义同构（不涉及 data.db，关系 / Delta / 正文行
- * 的物理清除由上层组合；不更新父节点 updated_at）。
- * 幂等：`nodeIds` 里不存在 / 已被移除的 id 静默跳过；一个都没命中时不写文件（返回 0）。
- */
+/** 批量物理删除大纲节点（POST /api/v1/trash/clear）：**一次读树 + 一次原子写**，移除给定节点及其整棵子树（递归物理
+ * 清除，不可恢复），返回实际移除节点数（含随父级消失的子孙）；语义同 `purgeOutlineNode`，只差 I/O 次数。幂等：
+ * `nodeIds` 里不存在 / 已移除的 id 静默跳过，全没命中不写文件（返回 0）。 */
 export function purgeOutlineNodes(dir: string, nodeIds: readonly string[]): number {
   const targets = new Set(nodeIds);
   if (targets.size === 0) return 0;
