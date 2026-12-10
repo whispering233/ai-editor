@@ -32,6 +32,7 @@ import { closeProject, detectProject, getCurrentProject } from "../project-conte
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
 import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs } from "../test-support/index.js";
+import { CASE_DIR, expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { setProjectRoot } from "../workspace.js";
 import { beginActiveStream, beginActiveChat } from "../chat-runtime.js";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
@@ -257,11 +258,12 @@ describe("POST /project/create", () => {
     expect(config?.updated_at).not.toBe(T0);
   });
 
-  it("create config 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", async () => {
-    const dir = makeTmpDir();
-    const res = await postJson("/api/v1/project/create", { path: dir, config: { prompt: "力量体系" } });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
+  it.each([
+    { name: "create config 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", method: "POST", path: "/api/v1/project/create", body: { path: `${CASE_DIR}/book`, config: { prompt: "力量体系" } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "create config 传非法 kind → 400 VALIDATION_ERROR（枚举限 novel / practice）", method: "POST", path: "/api/v1/project/create", body: { path: `${CASE_DIR}/book`, config: { kind: "x" } }, status: 400, code: "VALIDATION_ERROR", message: /^/, fields: ["config.kind"] },
+    { name: "相对路径 → 400 INVALID_PROJECT_PATH（要求绝对路径，拒绝 cwd 折叠歧义）", method: "POST", path: "/api/v1/project/create", body: { path: "../escape" }, status: 400, code: "INVALID_PROJECT_PATH", message: /绝对路径/, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, row);
   });
 
   it("工作区类型（kind）：不传 → project.json 显式写 novel；GET /config 读回 novel", async () => {
@@ -344,16 +346,6 @@ describe("POST /project/create", () => {
     expect(readProjectFile(dir)).not.toHaveProperty("author_id");
   });
 
-  it("create config 传非法 kind → 400 VALIDATION_ERROR（枚举限 novel / practice）", async () => {
-    const dir = makeTmpDir();
-    const res = await postJson("/api/v1/project/create", { path: dir, config: { kind: "x" } });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "VALIDATION_ERROR", message: expect.any(String), fields: ["config.kind"] },
-    });
-  });
-
   it("目录已是项目（含 project.json）→ 409 PROJECT_ALREADY_EXISTS（create 不幂等复用）", async () => {
     const dir = makeTmpDir();
     writeProjectFile(dir, makeConfig("proj-1", "已有"));
@@ -362,15 +354,6 @@ describe("POST /project/create", () => {
     expect(await res.json()).toEqual({
       success: false,
       error: { code: "PROJECT_ALREADY_EXISTS", message: expect.stringContaining("已是项目") },
-    });
-  });
-
-  it("相对路径 → 400 INVALID_PROJECT_PATH（要求绝对路径，拒绝 cwd 折叠歧义）", async () => {
-    const res = await postJson("/api/v1/project/create", { path: "../escape" });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "INVALID_PROJECT_PATH", message: expect.stringContaining("绝对路径") },
     });
   });
 
@@ -543,24 +526,11 @@ describe("POST /project/open", () => {
     expect(startupData.ability_panel).toEqual([{ name: "能力", children: [{ name: "剑术" }, { name: "炼丹" }] }]);
   });
 
-  it("目录不含 project.json → 400 INVALID_PROJECT_PATH", async () => {
-    const dir = makeTmpDir(); // 空目录
-    const res = await postJson("/api/v1/project/open", { path: dir });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "INVALID_PROJECT_PATH", message: expect.stringContaining("project.json") },
-    });
-  });
-
-  it("目录不存在 → 400 INVALID_PROJECT_PATH", async () => {
-    const dir = join(makeTmpDir(), "no-such-dir");
-    const res = await postJson("/api/v1/project/open", { path: dir });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "INVALID_PROJECT_PATH", message: expect.stringContaining("不存在") },
-    });
+  it.each([
+    { name: "目录不含 project.json → 400 INVALID_PROJECT_PATH", method: "POST", path: "/api/v1/project/open", body: { path: CASE_DIR }, status: 400, code: "INVALID_PROJECT_PATH", message: /project\.json/, fields: null },
+    { name: "目录不存在 → 400 INVALID_PROJECT_PATH", method: "POST", path: "/api/v1/project/open", body: { path: `${CASE_DIR}/no-such-dir` }, status: 400, code: "INVALID_PROJECT_PATH", message: /不存在/, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, row);
   });
 
   it("open 切换语义：旧项目连接被释放，新项目成为 currentProject", async () => {
@@ -698,13 +668,11 @@ describe("GET/PUT /project/config", () => {
     return app;
   }
 
-  it("无当前项目时 GET /config → 409 NO_PROJECT_OPEN", async () => {
-    const res = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "NO_PROJECT_OPEN", message: expect.stringContaining("open") },
-    });
+  it.each([
+    { name: "无当前项目时 GET /config → 409 NO_PROJECT_OPEN", method: "GET", path: "/api/v1/project/config", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: /open/, fields: null },
+    { name: "无当前项目时 PUT /config → 409 NO_PROJECT_OPEN", method: "PUT", path: "/api/v1/project/config", body: { name: "x" }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, row);
   });
 
   it("GET 读回全量配置（camelCase 映射：schemaVersion/currentPosition/deductionNodes/backupFrequencyMinutes/createdAt/updatedAt）", async () => {
@@ -926,12 +894,17 @@ describe("GET/PUT /project/config", () => {
     expect(readProjectFile(dir)?.name).toBe("新名字");
   });
 
-  it("PUT 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", async () => {
-    const dir = makeTmpDir();
-    await openProject(dir);
-    const res = await putJson("/api/v1/project/config", { prompt: "新提示词" });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
+  it.each([
+    { name: "PUT 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", method: "PUT", path: "/api/v1/project/config", body: { prompt: "新提示词" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "PUT current_position 指向场景节点 → 400 VALIDATION_ERROR（章级收窄，卡片 1.1）", method: "PUT", path: "/api/v1/project/config", body: { current_position: "sc-1" }, status: 400, code: "VALIDATION_ERROR", message: /须指向章节点/, fields: null },
+    { name: "PUT current_position 指向卷节点 → 400 VALIDATION_ERROR（章级收窄，卡片 1.1）", method: "PUT", path: "/api/v1/project/config", body: { current_position: "vol-1" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "PUT current_position 指向不存在的节点 → 400 OUTLINE_NODE_NOT_FOUND", method: "PUT", path: "/api/v1/project/config", body: { current_position: "sc-999" }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: /sc-999/, fields: null },
+    { name: "PUT current_position 指向软删节点（makeOutlineTree 中 ch-2 deleted）→ 400 OUTLINE_NODE_NOT_FOUND", method: "PUT", path: "/api/v1/project/config", body: { current_position: "ch-2" }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: /软删/, fields: null },
+    { name: "PUT backup_frequency_minutes 非枚举 0 → 400 VALIDATION_ERROR（0 仅读侧兼容旧数据，写侧用 null 关闭）", method: "PUT", path: "/api/v1/project/config", body: { backup_frequency_minutes: 0 }, status: 400, code: "VALIDATION_ERROR", message: /^/, fields: ["backup_frequency_minutes"] },
+    { name: "PUT backup_frequency_minutes 非枚举 7 → 400 VALIDATION_ERROR（0 仅读侧兼容旧数据，写侧用 null 关闭）", method: "PUT", path: "/api/v1/project/config", body: { backup_frequency_minutes: 7 }, status: 400, code: "VALIDATION_ERROR", message: /^/, fields: ["backup_frequency_minutes"] },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await openProject(makeTmpDir());
+    await expectHttpError(app, row);
   });
 
   it("PUT current_position 指向存在的非软删**章**节点 → 更新成功", async () => {
@@ -941,48 +914,6 @@ describe("GET/PUT /project/config", () => {
     expect(res.status).toBe(200);
     const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
     expect((await getRes.json()).data.currentPosition).toBe("ch-1");
-  });
-
-  it("PUT current_position 指向场景节点 → 400 VALIDATION_ERROR（章级收窄，卡片 1.1）", async () => {
-    const dir = makeTmpDir();
-    await openProject(dir);
-    const res = await putJson("/api/v1/project/config", { current_position: "sc-1" });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "VALIDATION_ERROR", message: expect.stringContaining("须指向章节点") },
-    });
-  });
-
-  it("PUT current_position 指向卷节点 → 400 VALIDATION_ERROR（章级收窄，卡片 1.1）", async () => {
-    const dir = makeTmpDir();
-    await openProject(dir);
-    const res = await putJson("/api/v1/project/config", { current_position: "vol-1" });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("PUT current_position 指向不存在的节点 → 400 OUTLINE_NODE_NOT_FOUND", async () => {
-    const dir = makeTmpDir();
-    await openProject(dir);
-    const res = await putJson("/api/v1/project/config", { current_position: "sc-999" });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "OUTLINE_NODE_NOT_FOUND", message: expect.stringContaining("sc-999") },
-    });
-  });
-
-  it("PUT current_position 指向软删节点 → 400 OUTLINE_NODE_NOT_FOUND", async () => {
-    const dir = makeTmpDir();
-    await openProject(dir);
-    // makeOutlineTree 中 ch-2 deleted: true
-    const res = await putJson("/api/v1/project/config", { current_position: "ch-2" });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "OUTLINE_NODE_NOT_FOUND", message: expect.stringContaining("软删") },
-    });
   });
 
   it("PUT current_position: null 允许（清除当前位置）", async () => {
@@ -1028,19 +959,6 @@ describe("GET/PUT /project/config", () => {
     expect(readProjectFile(dir)?.backup_frequency_minutes).toBeNull();
   });
 
-  it("PUT backup_frequency_minutes 非枚举（0/7）→ 400 VALIDATION_ERROR（0 仅读侧兼容旧数据，写侧用 null 关闭）", async () => {
-    const dir = makeTmpDir();
-    await openProject(dir);
-    for (const bad of [0, 7]) {
-      const res = await putJson("/api/v1/project/config", { backup_frequency_minutes: bad });
-      expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({
-        success: false,
-        error: { code: "VALIDATION_ERROR", message: expect.any(String), fields: ["backup_frequency_minutes"] },
-      });
-    }
-  });
-
   it("project.json 显式 null/0（旧数据）→ GET 返回 null（关闭）；读侧不兜底为缺省", async () => {
     for (const raw of [null, 0]) {
       const dir = makeTmpDir();
@@ -1064,11 +982,6 @@ describe("GET/PUT /project/config", () => {
     const file = readProjectFile(dir);
     expect(file?.name).toBe("改名不改备份");
     expect(file).not.toHaveProperty("backup_frequency_minutes");
-  });
-
-  it("无当前项目时 PUT /config → 409 NO_PROJECT_OPEN", async () => {
-    const res = await putJson("/api/v1/project/config", { name: "x" });
-    expect(res.status).toBe(409);
   });
 
  // ============ deduction_nodes（推演边界标记，D1） ============
@@ -1168,30 +1081,14 @@ describe("GET/PUT /project/config", () => {
     expect(readProjectFile(dir)?.deduction_nodes).toBeUndefined(); // 校验失败不写盘
   });
 
-  it("PUT deduction_nodes 含已软删章（根级软删章 / 软删卷内章）→ 400 OUTLINE_NODE_NOT_FOUND", async () => {
-    const dir = makeTmpDir();
-    await openDeductionProject(dir);
-    for (const nodeId of ["ch-9", "ch-4"]) {
-      const res = await putJson("/api/v1/project/config", { deduction_nodes: [nodeId] });
-      expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({
-        success: false,
-        error: { code: "OUTLINE_NODE_NOT_FOUND", message: expect.stringContaining("软删") },
-      });
-    }
-  });
-
-  it("PUT deduction_nodes 含非章（卷 / 场景）→ 400 VALIDATION_ERROR", async () => {
-    const dir = makeTmpDir();
-    await openDeductionProject(dir);
-    for (const nodeId of ["vol-1", "sc-1"]) {
-      const res = await putJson("/api/v1/project/config", { deduction_nodes: [nodeId] });
-      expect(res.status).toBe(400);
-      expect(await res.json()).toEqual({
-        success: false,
-        error: { code: "VALIDATION_ERROR", message: expect.stringContaining("须指向章节点") },
-      });
-    }
+  it.each([
+    { name: "PUT deduction_nodes 含已软删章（根级软删章）→ 400 OUTLINE_NODE_NOT_FOUND", method: "PUT", path: "/api/v1/project/config", body: { deduction_nodes: ["ch-9"] }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: /软删/, fields: null },
+    { name: "PUT deduction_nodes 含已软删章（软删卷内章）→ 400 OUTLINE_NODE_NOT_FOUND", method: "PUT", path: "/api/v1/project/config", body: { deduction_nodes: ["ch-4"] }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: /软删/, fields: null },
+    { name: "PUT deduction_nodes 含非章（卷）→ 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/config", body: { deduction_nodes: ["vol-1"] }, status: 400, code: "VALIDATION_ERROR", message: /须指向章节点/, fields: null },
+    { name: "PUT deduction_nodes 含非章（场景）→ 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/config", body: { deduction_nodes: ["sc-1"] }, status: 400, code: "VALIDATION_ERROR", message: /须指向章节点/, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await openDeductionProject(makeTmpDir());
+    await expectHttpError(app, row);
   });
 
   it("旧 project.json 缺 deduction_nodes → GET 兜底 []，且 PUT 无关字段不把空数组写盘（写只写显式）", async () => {
@@ -1225,10 +1122,11 @@ describe("GET/PUT /project/agents", () => {
     return app;
   }
 
-  it("无当前项目时 GET /agents → 409 NO_PROJECT_OPEN（与 /config 一致）", async () => {
-    const res = await app.request("/api/v1/project/agents", { headers: HOST_HEADERS });
-    expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
+  it.each([
+    { name: "无当前项目时 GET /agents → 409 NO_PROJECT_OPEN（与 /config 一致）", method: "GET", path: "/api/v1/project/agents", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+    { name: "无当前项目时 PUT /agents → 409 NO_PROJECT_OPEN", method: "PUT", path: "/api/v1/project/agents", body: { content: "x" }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, row);
   });
 
   it("文件不存在 → 200 { content: '', exists: false, updatedAt: null }（不报错，前端展示空编辑区）", async () => {
@@ -1284,20 +1182,15 @@ describe("GET/PUT /project/agents", () => {
     expect(body.data.exists).toBe(true); // 空文件 exists 仍为 true
   });
 
-  it("PUT 请求体缺 content / 非法 → 400 VALIDATION_ERROR", async () => {
-    const dir = makeTmpDir();
-    await openProject(dir);
-    for (const bad of [{}, { content: 123 }, null]) {
-      const res = await putJson("/api/v1/project/agents", bad);
-      expect(res.status).toBe(400);
-      expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-    }
+  it.each([
+    { name: "PUT 请求体缺 content → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "PUT 请求体 content 非字符串 → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: { content: 123 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "PUT 请求体 null → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: null, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await openProject(makeTmpDir());
+    await expectHttpError(app, row);
   });
 
-  it("无当前项目时 PUT /agents → 409 NO_PROJECT_OPEN", async () => {
-    const res = await putJson("/api/v1/project/agents", { content: "x" });
-    expect(res.status).toBe(409);
-  });
 });
 
 // ============ GET/PUT /project/prompts（书级内核提示词覆盖，2026-12） ============
@@ -1315,12 +1208,11 @@ describe("GET/PUT /project/prompts", () => {
     return app;
   }
 
-  it("无当前项目 → GET/PUT 都 409 NO_PROJECT_OPEN（提示词属于书）", async () => {
-    const get = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
-    expect(get.status).toBe(409);
-    expect((await get.json()).error.code).toBe("NO_PROJECT_OPEN");
-    const put = await putJson("/api/v1/project/prompts", { enabled: true, prompts: { novel: "x" } });
-    expect(put.status).toBe(409);
+  it.each([
+    { name: "无当前项目 → GET 409 NO_PROJECT_OPEN（提示词属于书）", method: "GET", path: "/api/v1/project/prompts", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+    { name: "无当前项目 → PUT 409 NO_PROJECT_OPEN（提示词属于书）", method: "PUT", path: "/api/v1/project/prompts", body: { enabled: true, prompts: { novel: "x" } }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, row);
   });
 
   it("小说书：文件缺失 → missing + 三份适用键 + 四份内置原文 + 上限下发", async () => {
@@ -1766,13 +1658,10 @@ describe("GET /project/export（zip 导出三文件）", () => {
     expect(text).not.toContain("sk-");
   });
 
-  it("无当前项目 → 409 NO_PROJECT_OPEN（与 /config 一致）", async () => {
-    const res = await app.request("/api/v1/project/export", { headers: HOST_HEADERS });
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({
-      success: false,
-      error: { code: "NO_PROJECT_OPEN", message: expect.stringContaining("open") },
-    });
+  it.each([
+    { name: "无当前项目 → 409 NO_PROJECT_OPEN（与 /config 一致）", method: "GET", path: "/api/v1/project/export", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: /open/, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, row);
   });
 
   it("练习工作区：/export 照常出三文件包；/export-novel → 400 KIND_MISMATCH（小说语义）", async () => {
@@ -2640,20 +2529,24 @@ describe("POST /project/rename（重命名当前书籍）", () => {
     expect(readLastProject(root)).toBe(join(root, "books", "旧名字"));
   });
 
-  it("校验：非法书名（路径分隔符/纯点/空）→ 400 VALIDATION_ERROR", async () => {
+  it.each([
+    { name: "校验：非法书名（路径分隔符 /）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/rename", body: { name: "a/b" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "校验：非法书名（路径分隔符 \\）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/rename", body: { name: "a\\b" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "校验：非法书名（纯点 ..）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/rename", body: { name: ".." }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "校验：非法书名（纯点 .）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/rename", body: { name: "." }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "校验：非法书名（空串）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/rename", body: { name: "" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "校验：非法书名（纯空白）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/rename", body: { name: "  " }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     const root = makeTmpDir();
     setProjectRoot(root);
     await openBookInRoot(root, "旧名字");
-    for (const bad of ["a/b", "a\\b", "..", ".", "", "  "]) {
-      const res = await postJson("/api/v1/project/rename", { name: bad });
-      expect(res.status).toBe(400);
-      expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-    }
+    await expectHttpError(app, row);
   });
 
-  it("无当前项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await postJson("/api/v1/project/rename", { name: "任意名" });
-    expect(res.status).toBe(409);
+  it.each([
+    { name: "无当前项目 → 409 NO_PROJECT_OPEN", method: "POST", path: "/api/v1/project/rename", body: { name: "任意名" }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, row);
   });
 
   it("目录名未变（自身）→ 幂等成功，无副作用", async () => {
@@ -2799,21 +2692,20 @@ describe("POST /project/backup/rename", () => {
     expect(existsSync(join(dir, ".backups", oldName))).toBe(true); // 无副作用
   });
 
-  it("文件名格式非法（路径分隔符/非时间戳）→ 400 VALIDATION_ERROR；合法格式但不存在 → 404", async () => {
+  it.each([
+    { name: "文件名格式非法（路径分隔符 ../）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "../20260813-101500.zip", name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "文件名格式非法（路径分隔符 子目录/）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "a/20260813-101500.zip", name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "文件名格式非法（路径分隔符 尾 /..）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "20260813-101500.zip/..", name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "文件名格式非法（非时间戳 notes.txt）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "notes.txt", name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "文件名格式非法（空串）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "", name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "合法格式但 .backups/ 内不存在 → 404", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "20260813-101500000-手动-设备-人物0-设定0-章0.zip", name: "新名" }, status: 404, code: "VALIDATION_ERROR", message: /备份不存在/, fields: null },
+    { name: "请求体缺 fileName → 400 VALIDATION_ERROR（含 fields）", method: "POST", path: "/api/v1/project/backup/rename", body: { name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["fileName"] },
+    { name: "请求体多余字段（.strict）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "x.zip", name: "新名", extra: 1 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     const dir = makeTmpDir();
     initProjectDir(dir, makeConfig("proj-ren-badfn", "非法文件"));
     await openProject(dir);
-    for (const bad of ["../20260813-101500.zip", "a/20260813-101500.zip", "20260813-101500.zip/..", "notes.txt", ""]) {
-      const res = await postJson("/api/v1/project/backup/rename", { fileName: bad, name: "新名" });
-      expect(res.status).toBe(400);
-      expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-    }
- // 合法格式但 .backups/ 内不存在 → 404
-    const notFound = await postJson("/api/v1/project/backup/rename", { fileName: "20260813-101500000-手动-设备-人物0-设定0-章0.zip", name: "新名" });
-    expect(notFound.status).toBe(404);
-    const notFoundBody = await notFound.json();
-    expect(notFoundBody.error.code).toBe("VALIDATION_ERROR");
-    expect(notFoundBody.error.message).toContain("备份不存在");
+    await expectHttpError(app, row);
   });
 
   it("目标文件名已存在 → 409 BACKUP_TARGET_EXISTS（oracle P1-1：同毫秒双 manual 清标签后撞名）", async () => {
@@ -2836,25 +2728,10 @@ describe("POST /project/backup/rename", () => {
     expect(readFileSync(join(backupsDir, "20260813-101500000-手动-设备-人物0-设定0-章0.zip"), "utf8")).toBe("target");
   });
 
-  it("请求体校验：缺 fileName / 多余字段 → 400 VALIDATION_ERROR（含 fields）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-ren-schema", "schema"));
-    await openProject(dir);
- // 缺 fileName
-    const noFile = await postJson("/api/v1/project/backup/rename", { name: "新名" });
-    expect(noFile.status).toBe(400);
-    const noFileBody = await noFile.json();
-    expect(noFileBody.error.code).toBe("VALIDATION_ERROR");
-    expect(noFileBody.error.fields).toContain("fileName");
- // 多余字段（.strict）
-    const extra = await postJson("/api/v1/project/backup/rename", { fileName: "x.zip", name: "新名", extra: 1 });
-    expect(extra.status).toBe(400);
-    expect((await extra.json()).error.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("无当前项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await postJson("/api/v1/project/backup/rename", { fileName: "20260813-101500123.zip", name: "新名" });
-    expect(res.status).toBe(409);
+  it.each([
+    { name: "无当前项目 → 409 NO_PROJECT_OPEN", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "20260813-101500123.zip", name: "新名" }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, row);
   });
 });
 
