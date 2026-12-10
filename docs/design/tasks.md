@@ -9,45 +9,45 @@
 **本批目标**：把三个可减量池挖到各自上界；已落袋 841 行，剩余靠 T13（350–420）与注释批（T07–T12）；口径、配比与"为什么不是 5%"见 `docs/research/21-code-metrics.md` §8。**净减一律按 `git diff --numstat` 的本批文件清单汇总、扣空行**；每卡验收 = 本卡净减 ≥ 目标 × 0.8，且 `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿。
 
 ### T07 client 注释散文压缩（components + pages）
-- **目标**：把 `components/` 与 `pages/` 的纯散文注释块压到「块内 ≤2 行 / 文件头 ≤5 行」，净减 1,013 行
+- **目标**：把 `components/` 与 `pages/` 的纯散文注释块压到「块内 ≤2 行 / 文件头 ≤5 行」；164 块，净减 631 行
 - **改动范围**：`packages/client/src/components/**`、`packages/client/src/pages/**`（**只改注释行与空行**）
 - **依赖**：无
 - **验收**：
-  1. 净减 ≥ 810 行
+  1. 净减 ≥ 505 行
   2. §7 护栏：diff 的 `+`/`-` 侧只有注释行或空行；块内字符数不上升；约束词与指针必留；`pi-lens-ignore` / `SAFETY:` 整块不动
   3. 每批专查「指针是否还在」；全量命令全绿
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §7、§8 批次 3
 
 ### T08 client 注释散文压缩（lib + stores + hooks + 根文件）
-- **目标**：同 T07，覆盖 `lib/` / `stores/` / `hooks/` / `src` 根文件，净减 423 行
+- **目标**：同 T07，覆盖 `lib/` / `stores/` / `hooks/` / `src` 根文件；130 块，净减 511 行
 - **改动范围**：`packages/client/src/lib/**`、`packages/client/src/stores/**`、`packages/client/src/hooks/**`、`packages/client/src/*.ts*`（只改注释行与空行）
 - **依赖**：无
-- **验收**：净减 ≥ 338 行；其余同 T07
+- **验收**：净减 ≥ 409 行；其余同 T07
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §7
 
 ### T09 db 注释散文压缩
-- **目标**：`packages/db` 纯散文注释压缩，净减 428 行
+- **目标**：`packages/db` 纯散文注释压缩；62 块，净减 353 行
 - **改动范围**：`packages/db/src/**`（只改注释行与空行）
 - **依赖**：无
-- **验收**：净减 ≥ 342 行；其余同 T07
+- **验收**：净减 ≥ 282 行；其余同 T07
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §7
 
 ### T10 server 注释散文压缩
-- **目标**：`packages/server` 纯散文注释压缩，净减 661 行
+- **目标**：`packages/server` 纯散文注释压缩；净减 622 行
 - **改动范围**：`packages/server/src/**`（只改注释行与空行）
 - **依赖**：无
-- **验收**：净减 ≥ 529 行；其余同 T07
+- **验收**：净减 ≥ 498 行；其余同 T07
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §7
 
 ### T11 tools + shared 注释散文压缩
-- **目标**：两个包的纯散文注释压缩，净减 551 行
+- **目标**：tools 309 + shared 371，净减 680 行
 - **改动范围**：`packages/tools/src/**`、`packages/shared/src/**`（只改注释行与空行）
 - **依赖**：无
-- **验收**：净减 ≥ 441 行；其余同 T07
+- **验收**：净减 ≥ 544 行；其余同 T07
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §7
 
