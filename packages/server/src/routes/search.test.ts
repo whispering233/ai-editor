@@ -14,6 +14,7 @@ import {
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
 import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { searchRoutes } from "./search.js";
 
 const T1 = "2026-11-01T10:00:00Z";
@@ -54,25 +55,19 @@ async function get(app: Hono, query: string): Promise<Response> {
 }
 
 describe("GET /api/v1/search —— 校验与项目上下文", () => {
-  it("无项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await get(app, "q=x");
-    expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("NO_PROJECT_OPEN");
+  it.each([
+    { name: "无项目 → 409 NO_PROJECT_OPEN", method: "GET", path: "/api/v1/search", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, { ...row, path: `${row.path}?q=x` });
   });
 
-  it("空 q / 纯空白 q → 400 VALIDATION_ERROR（不列出全部）", async () => {
+  it.each([
+    { name: "空 q → 400 VALIDATION_ERROR（不列出全部）", method: "GET", path: "/api/v1/search?q=", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "纯空白 q → 400 VALIDATION_ERROR（不列出全部）", method: "GET", path: "/api/v1/search?q=%20%20", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "q 超过 100 字符 → 400", method: "GET", path: `/api/v1/search?q=${"a".repeat(101)}`, body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
-    for (const query of ["q=", "q=%20%20"]) {
-      const res = await get(app, query);
-      expect(res.status, query).toBe(400);
-      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("VALIDATION_ERROR");
-    }
-  });
-
-  it("q 超过 100 字符 → 400", async () => {
-    openProject();
-    const res = await get(app, `q=${"a".repeat(101)}`);
-    expect(res.status).toBe(400);
+    await expectHttpError(app, row);
   });
 
   it("limit 越界（0 / 21）→ 400；缺省 limit 不影响 200", async () => {

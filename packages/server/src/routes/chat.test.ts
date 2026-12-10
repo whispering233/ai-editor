@@ -91,6 +91,7 @@ import {
   sandboxHome,
   tempDirs,
 } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 
 const cycle = projectCycle();
 sandboxHome();
@@ -387,10 +388,10 @@ afterEach(() => {
 // ============ GET /api/v1/chat/sessions ============
 
 describe("GET /chat/sessions 会话列表", () => {
-  it("无当前项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await buildApp(createChatRoutes()).request("/api/v1/chat/sessions", { headers: HOST_HEADERS });
-    expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
+  it.each([
+    { name: "无当前项目 → 409 NO_PROJECT_OPEN", method: "GET", path: "/api/v1/chat/sessions", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(buildApp(createChatRoutes()), row);
   });
 
   it("空项目 → 200 { sessions: [] }", async () => {
@@ -471,27 +472,18 @@ describe("GET /chat/sessions 会话列表", () => {
 // ============ GET /api/v1/chat/sessions/:id/messages ============
 
 describe("GET /chat/sessions/:id/messages 消息历史", () => {
-  it("无当前项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await buildApp(createChatRoutes()).request("/api/v1/chat/sessions/unknown/messages", {
-      headers: HOST_HEADERS,
-    });
-    expect(res.status).toBe(409);
+  it.each([
+    { name: "无当前项目 → 409 NO_PROJECT_OPEN", method: "GET", path: "/api/v1/chat/sessions/unknown/messages", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(buildApp(createChatRoutes()), row);
   });
 
-  it("未知/路径穿越形状的 id → 404 SESSION_NOT_FOUND（磁盘发现未命中，不拼路径）", async () => {
+  it.each([
+    { name: "未知 id → 404 SESSION_NOT_FOUND（磁盘发现未命中，不拼路径）", method: "GET", path: "/api/v1/chat/sessions/unknown-session/messages", body: undefined, status: 404, code: "SESSION_NOT_FOUND", message: null, fields: null },
+    { name: "路径穿越形状的 id → 404 SESSION_NOT_FOUND（不拼路径、不看文件系统）", method: "GET", path: `/api/v1/chat/sessions/${encodeURIComponent("../../etc/passwd")}/messages`, body: undefined, status: 404, code: "SESSION_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
-    const app = buildApp(createChatRoutes());
-    const unknown = await app.request("/api/v1/chat/sessions/unknown-session/messages", { headers: HOST_HEADERS });
-    expect(unknown.status).toBe(404);
-    expect((await unknown.json()).error.code).toBe("SESSION_NOT_FOUND");
-
-    // 客户端传来的 id 含路径分隔符也只当普通字符串（不拼路径、不看文件系统）
-    const traversal = await app.request(
-      `/api/v1/chat/sessions/${encodeURIComponent("../../etc/passwd")}/messages`,
-      { headers: HOST_HEADERS },
-    );
-    expect(traversal.status).toBe(404);
-    expect((await traversal.json()).error.code).toBe("SESSION_NOT_FOUND");
+    await expectHttpError(buildApp(createChatRoutes()), row);
   });
 
   it("真实会话：角色顺序 / toolCalls / toolCallId / 思维链只给预览", async () => {
@@ -861,16 +853,12 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
 // ============ GET .../messages/:messageId/thinking ============
 
 describe("GET 思维链全文", () => {
-  it("blockIndex 非法 → 400 VALIDATION_ERROR；未知会话 → 404 SESSION_NOT_FOUND", async () => {
+  it.each([
+    { name: "blockIndex 非法 → 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/chat/sessions/s1/messages/m1/thinking", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "未知会话 → 404 SESSION_NOT_FOUND", method: "GET", path: "/api/v1/chat/sessions/s1/messages/m1/thinking?blockIndex=0", body: undefined, status: 404, code: "SESSION_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
-    const app = buildApp(createChatRoutes());
-    const bad = await app.request("/api/v1/chat/sessions/s1/messages/m1/thinking", { headers: HOST_HEADERS });
-    expect(bad.status).toBe(400);
-    const missing = await app.request("/api/v1/chat/sessions/s1/messages/m1/thinking?blockIndex=0", {
-      headers: HOST_HEADERS,
-    });
-    expect(missing.status).toBe(404);
-    expect((await missing.json()).error.code).toBe("SESSION_NOT_FOUND");
+    await expectHttpError(buildApp(createChatRoutes()), row);
   });
 
   it("thinking 块 → 200 全文；非 thinking 块/越界 → 404 THINKING_NOT_FOUND", async () => {
@@ -975,27 +963,26 @@ describe("DELETE /chat/sessions/:id", () => {
 // ============ POST /api/v1/chat（开流前校验） ============
 
 describe("POST /chat 开流前校验（JSON 错误，非 SSE）", () => {
-  it("无当前项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await buildApp(createChatRoutes()).request("/api/v1/chat", postChat({ message: "hi" }));
-    expect(res.status).toBe(409);
+  it.each([
+    { name: "无当前项目 → 409 NO_PROJECT_OPEN", method: "POST", path: "/api/v1/chat", body: { message: "hi" }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(buildApp(createChatRoutes()), row);
   });
 
-  it("请求体非法（缺 message / 未知字段）→ 400 VALIDATION_ERROR", async () => {
+  it.each([
+    { name: "请求体缺 message → 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/chat", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "请求体带未知字段 → 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/chat", body: { message: "hi", nope: 1 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
-    const app = buildApp(createChatRoutes());
-    expect((await app.request("/api/v1/chat", postChat({}))).status).toBe(400);
-    expect((await app.request("/api/v1/chat", postChat({ message: "hi", nope: 1 }))).status).toBe(400);
+    await expectHttpError(buildApp(createChatRoutes()), row);
   });
 
-  it("未配置凭据 → 400 LLM_API_KEY_MISSING", async () => {
+  it.each([
+    { name: "未配置凭据 → 400 LLM_API_KEY_MISSING", method: "POST", path: "/api/v1/chat", body: { message: "hi" }, status: 400, code: "LLM_API_KEY_MISSING", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
     const factory = await createUncredentialedFactory();
-    const res = await buildApp(createChatRoutes({ runtimeFactory: factory })).request(
-      "/api/v1/chat",
-      postChat({ message: "hi" }),
-    );
-    expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe("LLM_API_KEY_MISSING");
+    await expectHttpError(buildApp(createChatRoutes({ runtimeFactory: factory })), row);
   });
 
   it("session_id 未知 → 404 SESSION_NOT_FOUND", async () => {

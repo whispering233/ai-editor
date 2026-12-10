@@ -13,6 +13,7 @@ import { createEntity, SCHEMA_VERSION, updateEntity, writeOutlineFile } from "@w
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { deltaRoutes } from "./delta.js";
 
 const cycle = projectCycle();
@@ -202,132 +203,36 @@ describe("POST /api/v1/delta 追加", () => {
     expect((second.body.data?.applied as { order?: number } | undefined)?.order).toBe(2);
   });
 
-  it("空 changes → 400 VALIDATION_ERROR（含 fields）", async () => {
-    const { app, charId } = await seed();
-    const { status, body } = await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [],
-      description: "x",
-    });
-    expect(status).toBe(400);
-    expect(body.error?.code).toBe("VALIDATION_ERROR");
-    expect(body.error?.fields).toContain("changes");
+  // 行里的 target_id 用固定占位值：POST /delta 的校验链（schema → target_type 白名单 → 节点存在性/层级
+  // → per-op 必填）不解析目标实体，行断言只咬错误信封（compute 侧的 ENTITY_NOT_FOUND 另有用例）
+  it.each([
+    { name: "空 changes → 400 VALIDATION_ERROR（含 fields）", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["changes"] },
+    { name: "非法 op → 400 VALIDATION_ERROR（schema enum 拦截）", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "replace", to: 1 }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    seed();
+    await expectHttpError(app, row);
   });
 
-  it("非法 op → 400 VALIDATION_ERROR（schema enum 拦截）", async () => {
-    const { app, charId } = await seed();
-    const { status, body } = await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "a", op: "replace", to: 1 }],
-      description: "x",
-    });
-    expect(status).toBe(400);
-    expect(body.error?.code).toBe("VALIDATION_ERROR");
+  it.each([
+    { name: "per-op 必填：update 缺 from → 400", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [{ field: "combat_power", op: "update", to: 200 }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: /from/, fields: null },
+    { name: "per-op 必填：add 缺 value → 400", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [{ field: "tags", op: "add" }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: /value/, fields: null },
+    { name: "per-op 必填（表驱动补齐）：remove 缺 value → 400", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [{ field: "tags", op: "remove" }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: /value/, fields: null },
+    { name: "per-op 必填（表驱动补齐）：set 缺 to → 400", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [{ field: "combat_power", op: "set" }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: /to/, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    seed();
+    await expectHttpError(app, row);
   });
 
-  it("per-op 必填：update 缺 from → 400；add 缺 value → 400", async () => {
-    const { app, charId } = await seed();
-    const updateMissingFrom = await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "combat_power", op: "update", to: 200 }],
-      description: "x",
-    });
-    expect(updateMissingFrom.status).toBe(400);
-    expect(updateMissingFrom.body.error?.code).toBe("VALIDATION_ERROR");
-    expect(updateMissingFrom.body.error?.message).toContain("from");
-
-    const addMissingValue = await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "tags", op: "add" }],
-      description: "x",
-    });
-    expect(addMissingValue.status).toBe(400);
-    expect(addMissingValue.body.error?.code).toBe("VALIDATION_ERROR");
-    expect(addMissingValue.body.error?.message).toContain("value");
-  });
-
-  it("per-op 必填（表驱动补齐）：remove 缺 value → 400；set 缺 to → 400", async () => {
-    const { app, charId } = await seed();
-    const cases: Array<{ name: string; change: Record<string, unknown>; missing: string }> = [
-      { name: "remove 缺 value", change: { field: "tags", op: "remove" }, missing: "value" },
-      { name: "set 缺 to", change: { field: "combat_power", op: "set" }, missing: "to" },
-    ];
-    for (const c of cases) {
-      const { status, body } = await postDelta(app, {
-        node_id: "ch-1",
-        target_type: "character",
-        target_id: charId,
-        changes: [c.change],
-        description: "x",
-      });
-      expect(status).toBe(400);
-      expect(body.error?.code).toBe("VALIDATION_ERROR");
-      expect(body.error?.message).toContain(c.missing);
-    }
-  });
-
-  it("node_id 不存在 → 404 OUTLINE_NODE_NOT_FOUND（防死记录）", async () => {
-    const { app, charId } = await seed();
-    const { status, body } = await postDelta(app, {
-      node_id: "sc-999",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "a", op: "set", to: 1 }],
-      description: "x",
-    });
-    expect(status).toBe(404);
-    expect(body.error?.code).toBe("OUTLINE_NODE_NOT_FOUND");
-  });
-
-  it("target_type=outline_node → 400 VALIDATION_ERROR（S13.3 收紧：变更目标仅实体类型）", async () => {
-    const { app } = await seed();
-    const { status, body } = await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "outline_node",
-      target_id: "sc-1",
-      changes: [{ field: "status", op: "set", to: "active" }],
-      description: "x",
-    });
-    expect(status).toBe(400);
-    expect(body.error?.code).toBe("VALIDATION_ERROR");
-    expect(body.error?.message).toContain("outline_node");
- // oracle 可选建议：锁定合法类型列表措辞，防未来列表变更与 漂移无感
-    expect(body.error?.message).toContain("character/setting/location/hook");
-  });
-
-  it("target_type=event → 400 VALIDATION_ERROR（event 不产生 Delta，C2 收紧）", async () => {
-    const { app, charId } = await seed();
-    const { status, body } = await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "event",
-      target_id: charId,
-      changes: [{ field: "a", op: "set", to: 1 }],
-      description: "x",
-    });
-    expect(status).toBe(400);
-    expect(body.error?.code).toBe("VALIDATION_ERROR");
-    expect(body.error?.message).toContain("event");
-  });
-
-  it("target_type 白名单先于节点存在性校验（outline_node + 不存在节点 → 400 而非 404）", async () => {
-    const { app, charId } = await seed();
-    const { status, body } = await postDelta(app, {
-      node_id: "sc-999", // 不存在：若 target_type 校验在后，这里会先 404
-      target_type: "outline_node",
-      target_id: charId,
-      changes: [{ field: "a", op: "set", to: 1 }],
-      description: "x",
-    });
-    expect(status).toBe(400);
-    expect(body.error?.code).toBe("VALIDATION_ERROR");
+  it.each([
+    { name: "node_id 不存在 → 404 OUTLINE_NODE_NOT_FOUND（防死记录）", method: "POST", path: "/api/v1/delta", body: { node_id: "sc-999", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+    { name: "target_type=outline_node → 400 VALIDATION_ERROR（S13.3 收紧：变更目标仅实体类型）", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "outline_node", target_id: "sc-1", changes: [{ field: "status", op: "set", to: "active" }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: /outline_node[^]*character\/setting\/location\/hook/, fields: null },
+    { name: "target_type=event → 400 VALIDATION_ERROR（event 不产生 Delta，C2 收紧）", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "event", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: /event/, fields: null },
+    { name: "target_type 白名单先于节点存在性校验（outline_node + 不存在节点 → 400 而非 404）", method: "POST", path: "/api/v1/delta", body: { node_id: "sc-999", target_type: "outline_node", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "node_id 指向非软删的**场景**节点 → 400 VALIDATION_ERROR（卡片 1.2：锚点仅章）", method: "POST", path: "/api/v1/delta", body: { node_id: "sc-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: /须为章/, fields: null },
+    { name: "node_id 指向**卷**节点 → 400 VALIDATION_ERROR（卡片 1.2：锚点仅章）", method: "POST", path: "/api/v1/delta", body: { node_id: "vol-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: /须为章/, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    seed();
+    await expectHttpError(app, row);
   });
 
   it("target_type=未知类型 → 400 VALIDATION_ERROR；character → 201（白名单回归）", async () => {
@@ -354,48 +259,13 @@ describe("POST /api/v1/delta 追加", () => {
     expect(character.body.data?.applied).toMatchObject({ targetType: "character", targetId: charId });
   });
 
-  it("node_id 指向非软删的**场景**节点 → 400 VALIDATION_ERROR（卡片 1.2：锚点仅章）", async () => {
-    const { app, charId } = await seed();
-    const { status, body } = await postDelta(app, {
-      node_id: "sc-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "a", op: "set", to: 1 }],
-      description: "x",
-    });
-    expect(status).toBe(400);
-    expect(body.error?.code).toBe("VALIDATION_ERROR");
-    expect(body.error?.message).toContain("须为章");
-  });
-
-  it("node_id 指向**卷**节点 → 400 VALIDATION_ERROR（卡片 1.2：锚点仅章）", async () => {
-    const { app, charId } = await seed();
-    const { status, body } = await postDelta(app, {
-      node_id: "vol-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "a", op: "set", to: 1 }],
-      description: "x",
-    });
-    expect(status).toBe(400);
-    expect(body.error?.code).toBe("VALIDATION_ERROR");
-    expect(body.error?.message).toContain("须为章");
-  });
-
-  it("node_id 指向软删节点 → 404 OUTLINE_NODE_NOT_FOUND（防死记录）", async () => {
-    const { app, charId } = await seed();
- // 重写大纲树：sc-1 标 deleted（软删语义；存在性校验先于层级校验 → 404 而非 400）
-    const project = getCurrentProject()!;
-    writeOutlineFile(project.root, softDeletedSceneOutline());
-    const { status, body } = await postDelta(app, {
-      node_id: "sc-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "a", op: "set", to: 1 }],
-      description: "x",
-    });
-    expect(status).toBe(404);
-    expect(body.error?.code).toBe("OUTLINE_NODE_NOT_FOUND");
+  it.each([
+    { name: "node_id 指向软删节点 → 404 OUTLINE_NODE_NOT_FOUND（防死记录）", method: "POST", path: "/api/v1/delta", body: { node_id: "sc-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    seed();
+    // 重写大纲树：sc-1 标 deleted（软删语义；存在性校验先于层级校验 → 404 而非 400）
+    writeOutlineFile(getCurrentProject()!.root, softDeletedSceneOutline());
+    await expectHttpError(app, row);
   });
 });
 
@@ -589,27 +459,20 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
     expect(body.data.appliedDeltas[0].skipped).toEqual([{ index: 0, field: "combat_power", expected: 100, actual: 250 }]);
   });
 
-  it("at_node_id 不存在 → 404 OUTLINE_NODE_NOT_FOUND", async () => {
-    const { app, charId } = await seed();
-    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-999" }));
-    expect(res.status).toBe(404);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
+  it.each([
+    { name: "at_node_id 不存在 → 404 OUTLINE_NODE_NOT_FOUND", method: "POST", path: "/api/v1/delta/compute", body: { target_type: "character", target_id: "char-1", at_node_id: "sc-999" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+    { name: "目标实体不存在 → 404 ENTITY_NOT_FOUND", method: "POST", path: "/api/v1/delta/compute", body: { target_type: "character", target_id: "char-999", at_node_id: "sc-1" }, status: 404, code: "ENTITY_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    seed();
+    await expectHttpError(app, row);
   });
 
-  it("at_node_id 指向软删节点 → 404 OUTLINE_NODE_NOT_FOUND（路由层前置校验）", async () => {
-    const { app, charId } = await seed();
- // 重写大纲树：sc-1 标 deleted（软删语义；assertOutlineNode 同 POST 前置校验）
-    const project = getCurrentProject()!;
-    writeOutlineFile(project.root, softDeletedSceneOutline());
-    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }));
-    expect(res.status).toBe(404);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
-  });
-
-  it("目标实体不存在 → 404 ENTITY_NOT_FOUND", async () => {
-    const { app } = await seed();
-    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: "char-999", at_node_id: "sc-1" }));
-    expect(res.status).toBe(404);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("ENTITY_NOT_FOUND");
+  it.each([
+    { name: "at_node_id 指向软删节点 → 404 OUTLINE_NODE_NOT_FOUND（路由层前置校验）", method: "POST", path: "/api/v1/delta/compute", body: { target_type: "character", target_id: "char-1", at_node_id: "sc-1" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    seed();
+    // 重写大纲树：sc-1 标 deleted（软删语义；assertOutlineNode 同 POST 前置校验）
+    writeOutlineFile(getCurrentProject()!.root, softDeletedSceneOutline());
+    await expectHttpError(app, row);
   });
 });

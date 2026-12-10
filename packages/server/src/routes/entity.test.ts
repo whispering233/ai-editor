@@ -7,6 +7,7 @@ import type { Hono } from "hono";
 import { createEntity, createRelation, softDeleteEntity, upsertDocument } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { entityRoutes } from "./entity.js";
 import { outlineRoutes } from "./outline.js";
 import { relationRoutes } from "./relation.js";
@@ -64,11 +65,11 @@ describe("GET /api/v1/entity/:type 列表", () => {
     expect(body.data.items[0].name).toBe("修仙世界");
   });
 
-  it("非法 type → 400 VALIDATION_ERROR", async () => {
+  it.each([
+    { name: "非法 type → 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/entity/dragon", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
-    const res = await app.request("/api/v1/entity/dragon", { headers: HOST_HEADERS });
-    expect(res.status).toBe(400);
-    expect((await res.json()) as { error: { code: string } }).toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    await expectHttpError(app, row);
   });
 
   it("q 模糊搜索 + limit 分页", async () => {
@@ -393,11 +394,11 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
     expect(body.data.relations).toHaveLength(1);
   });
 
-  it("不存在 → 404 ENTITY_NOT_FOUND", async () => {
+  it.each([
+    { name: "不存在 → 404 ENTITY_NOT_FOUND", method: "GET", path: "/api/v1/entity/character/char-nope", body: undefined, status: 404, code: "ENTITY_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
-    const res = await app.request("/api/v1/entity/character/char-nope", { headers: HOST_HEADERS });
-    expect(res.status).toBe(404);
-    expect((await res.json()) as { error: { code: string } }).toMatchObject({ error: { code: "ENTITY_NOT_FOUND" } });
+    await expectHttpError(app, row);
   });
 
   it("已软删实体 → 404（常规查询过滤）", async () => {
@@ -421,19 +422,12 @@ describe("POST /api/v1/entity/:type 创建", () => {
     expect((body.data.data as Record<string, unknown>).role).toBe("主角");
   });
 
-  it("name 缺失 → 400 VALIDATION_ERROR（含 fields）", async () => {
+  it.each([
+    { name: "name 缺失 → 400 VALIDATION_ERROR（含 fields）", method: "POST", path: "/api/v1/entity/character", body: { data: {} }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["name"] },
+    { name: "name 超 100 字符 → 400", method: "POST", path: "/api/v1/entity/character", body: { name: "a".repeat(101) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
-    const res = await app.request("/api/v1/entity/character", apiRequest("POST", { data: {} }));
-    expect(res.status).toBe(400);
-    const body = (await res.json()) as { error: { code: string; fields?: string[] } };
-    expect(body.error.code).toBe("VALIDATION_ERROR");
-    expect(body.error.fields).toContain("name");
-  });
-
-  it("name 超 100 字符 → 400", async () => {
-    openProject();
-    const res = await app.request("/api/v1/entity/character", apiRequest("POST", { name: "a".repeat(101) }));
-    expect(res.status).toBe(400);
+    await expectHttpError(app, row);
   });
 
   it("data 按类型精确校验：hook 非法 status → 400；合法通过", async () => {
@@ -465,10 +459,11 @@ describe("PUT /api/v1/entity/:type/:id 部分更新", () => {
     expect(res.status).toBe(200);
   });
 
-  it("不存在 → 404 ENTITY_NOT_FOUND", async () => {
+  it.each([
+    { name: "不存在 → 404 ENTITY_NOT_FOUND", method: "PUT", path: "/api/v1/entity/character/char-nope", body: { name: "x" }, status: 404, code: "ENTITY_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
-    const res = await app.request("/api/v1/entity/character/char-nope", apiRequest("PUT", { name: "x" }));
-    expect(res.status).toBe(404);
+    await expectHttpError(app, row);
   });
 });
 
