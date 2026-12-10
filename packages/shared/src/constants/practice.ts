@@ -1,8 +1,7 @@
 // 文风练习上限常量（2026-10 改版）——唯一定义处
 //
-// 数值单源（AGENTS「数值单源」）：REST schema（`docs/api/120-api-practice.md`）与
-// 工具说明插值一律取这里，禁止在 schema 注释 / 散文 / 工具描述里复述数字。
-// 字段语义见 `docs/db/20-db-practice.md`与 `docs/design/60-practice.md` §3 / §5。
+// 数值单源（AGENTS「数值单源」）：REST schema（`docs/api/120-api-practice.md`）与工具说明插值一律取这里，禁止在 schema 注释 / 散文 / 工具描述里复述数字。
+// 字段语义见 `docs/db/20-db-practice.md` 与 `docs/design/60-practice.md` §3 / §5。
 // 长度口径 = JS 字符串长度（UTF-16 code unit），与既有文本分页常量同源。
 
 /** 片段说明（`practice_samples.excerpt_label`）长度上限 */

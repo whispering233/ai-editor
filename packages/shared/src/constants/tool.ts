@@ -92,12 +92,8 @@ export const PROPOSAL_TOOLS = [
   "propose_create_reference", //：AI 建议保存参考资料（外部素材/灵感笔记）
 ] as const;
 
-/**
- * 执行类工具（不暴露给 LLM，「执行类」，共 13 个）
- * 用户确认提案后由 Tool Executor 调用；advance_hook/resolve_hook/abandon_hook 为复合写
- * （delta_records 记 status 变化 + relation_records 插 advances/resolves，一次提交）；
- * reorder_timepoints 为批量重排（G2：按新序事务内重写 sort_order 0..n-1，取代 F9 reorder_events）
- */
+/** 执行类工具（不暴露给 LLM，「执行类」，共 13 个）：用户确认提案后由 Tool Executor 调用；advance_hook/resolve_hook/abandon_hook 为复合写
+ * （delta_records 记 status 变化 + relation_records 插 advances/resolves，一次提交）；reorder_timepoints 为批量重排（G2：按新序事务内重写 sort_order 0..n-1，取代 F9 reorder_events） */
 export const EXECUTOR_TOOLS = [
   "create_entity",
   "update_entity",
@@ -124,12 +120,8 @@ export const COMMON_TOOLS = [
   "fetch_content", // DeepSeek 网页抓取（只读、无缓存；先搜索后抓取）
 ] as const;
 
-/**
- * 练习工具（自动级，「作家文风练习」，共 7 个 = 四只读 + 三写 AI 自己的产出）——
- * **仅 `kind = "practice"` 工作区注册**（`scope = "practice"`，见 docs/api/tool-calling.md「按工作区类型收窄」）：
- * 四个只读分页工具（范文 / 仿写稿 / 自由稿 / 风格说明）与三个提交工具（仿写点评卡 / 自由练习点评卡 / 出题）。
- * 工具面**不存在任何写用户稿的工具**——用户的稿只有用户能写（结构性边界）。
- */
+/** 练习工具（自动级，「作家文风练习」，共 7 个 = 四只读 + 三写 AI 自己的产出）——**仅 `kind = "practice"` 工作区注册**（`scope = "practice"`，见 docs/api/tool-calling.md「按工作区类型收窄」）：
+ * 四个只读分页工具（范文 / 仿写稿 / 自由稿 / 风格说明）与三个提交工具（仿写点评卡 / 自由练习点评卡 / 出题）。工具面**不存在任何写用户稿的工具**——用户的稿只有用户能写（结构性边界）。 */
 export const PRACTICE_TOOLS = [
   "get_practice_sample", // 范文快照只读（分页）
   "get_practice_draft", // 用户仿写稿只读（分页）
@@ -140,12 +132,8 @@ export const PRACTICE_TOOLS = [
   "submit_practice_topic", // AI 出题（只写 practice_free_pieces.topic / brief）
 ] as const;
 
-/**
- * 剧情推演工具（共 1 个）：**只注册进推演会话**——装配轴是「会话用途」而不是 `scope`
- * （同一小说工作区里的第二种会话，见 docs/design/70-deduction.md §3.2），普通聊天不注册。
- * **不属于 `AUTO_TOOLS`**：那组的语义是「查询 / 分析」（只读），本组是 AI 写自己的产出
- * （同练习提交工具族：直接写库、`details` 随帧下发），混进去会让「自动级 = 只读」这条口径失真。
- */
+/** 剧情推演工具（共 1 个）：**只注册进推演会话**——装配轴是「会话用途」而不是 `scope`（同一小说工作区里的第二种会话，见 docs/design/70-deduction.md §3.2），普通聊天不注册。
+ * **不属于 `AUTO_TOOLS`**：那组的语义是「查询 / 分析」（只读），本组是 AI 写自己的产出（同练习提交工具族：直接写库、`details` 随帧下发），混进去会让「自动级 = 只读」这条口径失真。 */
 export const DEDUCTION_TOOLS = ["submit_deduction_round"] as const;
 
 /** 段落批注（2026-12）：`submit_annotations` 写 AI 对本章的批注（独立一组，**不并入** `DEDUCTION_TOOLS` ——那组的语义是「推演会话专属」，
@@ -166,12 +154,8 @@ export const TOOL_NAMES = [
 /** 工具名（从 TOOL_NAMES 派生） */
 export type ToolName = (typeof TOOL_NAMES)[number];
 
-/**
- * `details` **随 SSE 帧下发**的工具（提案工具之外的部分）——**唯一定义处**（2026-10）。
- * 契约 = docs/api/80-api-chat.md「过滤约定」：AUTO 工具的 `details` 一般不下发（与 `content` 重复、可能极大），
- * 例外只给「details 是前端真实数据面」的工具；提案工具的 details（提案载荷）不在本集合里，
- * 由 `PROPOSAL_TOOLS` 单独表达（投影层按两者并集放行，见 agent 包 `runtime/events.ts`）。
- */
+/** `details` **随 SSE 帧下发**的工具（提案工具之外的部分）——**唯一定义处**（2026-10）。契约 = docs/api/80-api-chat.md「过滤约定」：AUTO 工具的 `details` 一般不下发（与 `content` 重复、可能极大），
+ * 例外只给「details 是前端真实数据面」的工具；提案工具的 details（提案载荷）不在本集合里，由 `PROPOSAL_TOOLS` 单独表达（投影层按两者并集放行，见 agent 包 `runtime/events.ts`）。 */
 export const TOOL_DETAILS_TO_CLIENT = [
   // 点评卡：写库结果随帧下发，前端据此即时刷新卡片（卡片正体从 GET /practice/samples/:id 读）
   "submit_style_feedback",
@@ -184,15 +168,8 @@ export const TOOL_DETAILS_TO_CLIENT = [
   "submit_annotations",
 ] as const satisfies readonly ToolName[];
 
-/**
- * 观察面（调试页「会话上下文」）的工具**家族**——**与 `ToolScope` 是两个轴**：
- * scope = 工具注册范围（`novel` / `practice` / `common`），家族 = 报告里的分组（同名的
- * `common` / `practice` 不表示同一件事，代码里靠类型区分，文档里不互相借词）。
- *
- * 家族的**唯一来源 = 下面这个函数对既有清单的判定**：另立一张「工具名 → 家族」名单就是第二事实源。
- * 判定顺序即优先级（清单本身两两不重叠，顺序只影响可读性）：
- * 查询 / 分析（含伏笔分析）/ 提案 / 执行 / 通用 / 练习 / 推演 / 批注 / 其它。
- */
+/** 观察面（调试页「会话上下文」）的工具**家族**——**与 `ToolScope` 是两个轴**：scope = 工具注册范围（`novel` / `practice` / `common`），家族 = 报告里的分组
+ * （同名的 `common` / `practice` 不表示同一件事，代码里靠类型区分，文档里不互相借词）。家族的**唯一来源 = 下面这个函数对既有清单的判定**：另立一张「工具名 → 家族」名单就是第二事实源；判定顺序即优先级（清单本身两两不重叠，顺序只影响可读性）：查询 / 分析（含伏笔分析）/ 提案 / 执行 / 通用 / 练习 / 推演 / 批注 / 其它。 */
 export const TOOL_FAMILIES = [
   "query",
   "analysis",

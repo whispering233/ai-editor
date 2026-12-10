@@ -18,25 +18,12 @@ import type { ToolContext } from "../context.js";
 import { requireChapterNode } from "../proposal/types.js";
 import type { GetChapterTextArgs, SearchManuscriptArgs } from "../schemas/index.js";
 
-/**
- * 缺省单次返回字符数（≈ 一段中等篇幅；长文分段读完，不炸上下文）。
- * **文本分页预算单源**：章正文（get_chapter_text）与练习**四只读工具**（get_practice_sample /
- * get_practice_draft / get_free_draft / get_style_notes）共用这一对常量（语义提升，见 docs/api/tool-calling.md）。
- */
+/** 缺省单次返回字符数（≈ 一段中等篇幅；长文分段读完，不炸上下文）。**文本分页预算单源**：章正文（get_chapter_text）与练习**四只读工具**
+ * （get_practice_sample / get_practice_draft / get_free_draft / get_style_notes）共用这一对常量（语义提升，见 docs/api/tool-calling.md）。 */
 export const DEFAULT_TEXT_PAGE_CHARS = 6000;
 
-/**
- * 单次返回字符数上限（clamp 上限）——必须连 JSON 信封与续读提示一起压进单条工具结果预算：
- * agent 侧 `TOOL_RESULT_MAX_TOKENS`（packages/agent/src/runtime/tool-result.ts，
- * 单条结果超限即截断 + 显式告知，docs/design/20-context.md §2）；`estimateTokens` 对非 ASCII
- * 一律按 1 字 = 1 token 计（CJK ≈1 token/字，故意高估）。
- *
- * 上限页 + 续读提示 + JSON 信封必须留在预算内并留白（≥10%，给标题/章号更长与提示文案变动）；
- * 一旦溢出，外层截断会连「可用 offset=N 继续读取」与 `truncated` 一起切掉，「截断必须显式告知」即失效。
- *
- * 改这个值前先按同一条实测路径（工具 → stringifyToolResult → truncateToolResultText）重量一遍；
- * 练习工具的同一对常量实测另见 packages/tools/src/query/practice.ts。
- */
+/** 单次返回字符数上限（clamp 上限）——必须连 JSON 信封与续读提示一起压进单条工具结果预算：agent 侧 `TOOL_RESULT_MAX_TOKENS`（`packages/agent/src/runtime/tool-result.ts`，单条结果超限即截断 + 显式告知，docs/design/20-context.md §2）；`estimateTokens` 对非 ASCII 一律按 1 字 = 1 token 计（CJK ≈1 token/字，故意高估）。
+ * 上限页 + 续读提示 + JSON 信封必须留在预算内并留白（≥10%）；一旦溢出，外层截断会连「可用 offset=N 继续读取」与 `truncated` 一起切掉，「截断必须显式告知」即失效。改这个值前先按同一条实测路径（工具 → stringifyToolResult → truncateToolResultText）重量一遍；练习工具同一对常量实测另见 packages/tools/src/query/practice.ts。 */
 export const MAX_TEXT_PAGE_CHARS = 7000;
 
 /** get_chapter_text 结果（工具目录逐字对齐：docs/api/tool-calling.md「正文只读查询」） */
@@ -54,11 +41,8 @@ export interface ChapterTextResult {
   truncated: boolean;
 }
 
-/**
- * 章正文分页读取（get_chapter_text(node_id, offset?, max_chars?)）。
- * @throws 节点不存在 / 已软删 / 非章（与 propose_add_delta 同口径）；
- *         offset 非非负整数（schema 之外防御——工具实现必须自校业务不变量）
- */
+/** 章正文分页读取（get_chapter_text(node_id, offset?, max_chars?)）。
+ * @throws 节点不存在 / 已软删 / 非章（与 propose_add_delta 同口径）；offset 非非负整数（schema 之外防御——工具实现必须自校业务不变量） */
 export function runGetChapterText(ctx: ToolContext, args: GetChapterTextArgs): ChapterTextResult {
   const node = requireChapterNode(ctx, args.node_id, "正文");
   const offset = args.offset ?? 0;
@@ -95,11 +79,8 @@ export function runGetChapterText(ctx: ToolContext, args: GetChapterTextArgs): C
  * **单源**：工具描述插值同一个常量（模型看到的数值与实际返回同源），回归见 `index.test.ts`。 */
 export const MANUSCRIPT_SNIPPET_WINDOW_CHARS = 40;
 
-/**
- * 单页命中章数上限（search_manuscript 一页最多回多少章）。
- * 上限页 = `MAX_MANUSCRIPT_SEARCH_HITS` ×（片段 + JSON 信封）——必须远低于 agent 侧单条结果上限
- * `TOOL_RESULT_MAX_TOKENS`（超限即被外层截断，`truncated` / `next_offset` 会一并被切掉）。
- */
+/** 单页命中章数上限（search_manuscript 一页最多回多少章）。上限页 = `MAX_MANUSCRIPT_SEARCH_HITS` ×（片段 + JSON 信封）——
+ * 必须远低于 agent 侧单条结果上限 `TOOL_RESULT_MAX_TOKENS`（超限即被外层截断，`truncated` / `next_offset` 会一并被切掉）。 */
 export const MAX_MANUSCRIPT_SEARCH_HITS = 20;
 
 /** search_manuscript 命中项：章 + 阅读序章号 + 标题 + 命中片段 */

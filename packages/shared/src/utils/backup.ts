@@ -188,17 +188,8 @@ export function sanitizeDeviceName(raw: string): string | null {
   return name;
 }
 
-/**
- * 主机名 → 缺省设备名（纯函数，os.hostname() 的读取在服务端）：
- * ① trim → 取第一个 `.` 之前的部分（`MacBook-Pro.local` → `MacBook-Pro`）→ ② 非法字符（含 `-`，
- * Windows 主机名常见）替换为 `_` 并折叠连续 `_` → ③ **剥首尾空白与 `_`**（必须在截断前做，
- * 否则 `"__abc__"` 类会残留）→ ④ 截到 16 字符 → ⑤ **再去尾空白与 `_`**（截断可能切出新的尾部）
- * → ⑥ 空（含纯空白 / 纯点）兜底 `"unknown"`。
- *
- * **不变式**：对任意输入，`sanitizeDeviceName(deviceNameFromHostname(h)) === deviceNameFromHostname(h)`
- * 且恒非 null（单测以样本矩阵钤住：`"_ _:>"`、`" ? 99|"`、`"   "`、`"---"`、
- * `"a".repeat(15) + " "`、`"aaaaaaaaaaaaaaa bcdef"` 等）。
- */
+/** 主机名 → 缺省设备名（纯函数，os.hostname() 的读取在服务端）：① trim → 取第一个 `.` 之前的部分 → ② 非法字符（含 `-`，Windows 主机名常见）替换为 `_` 并折叠连续 `_`
+ * → ③ **剥首尾空白与 `_`**（必须在截断前做）→ ④ 截到 16 字符 → ⑤ **再去尾空白与 `_`** → ⑥ 空（含纯空白 / 纯点）兜底 `"unknown"`。**不变式**：`sanitizeDeviceName(deviceNameFromHostname(h)) === deviceNameFromHostname(h)` 且恒非 null（单测样本矩阵钤住 `"_ _:>"`、`"   "`、`"---"`、`"a".repeat(15) + " "` 等）。 */
 export function deviceNameFromHostname(hostname: string): string {
  // ① 取第一个 `.` 之前的部分（域名后缀丢弃；`.local` 即在此步消失）
   const first = hostname.trim().split(".")[0] ?? "";
@@ -210,14 +201,8 @@ export function deviceNameFromHostname(hostname: string): string {
   const cut = trimmed.slice(0, MAX_DEVICE_NAME_LENGTH).replace(/[\s_]+$/, "");
   return cut === "" ? "unknown" : cut;
 }
-/**
- * 备份条目投影（**唯一实现**）：本地列表 / 改名返回 / 云端列表 / 推送返回四处共用。
- * 除 `size` 外全部字段来自文件名解析结果；`size` 由调用点决定来源
- * （本地 statSync / 云端目录条目 / 内存字节长度）。
- *
- * `override` 是**整体替换**而非合并：给了 override 就以其 `name` / `stats` 为准
- * （值可以是 undefined——表示改名后该字段**被清空**，不会回退到文件名里的旧值）。
- */
+/** 备份条目投影（**唯一实现**）：本地列表 / 改名返回 / 云端列表 / 推送返回四处共用。除 `size` 外全部字段来自文件名解析结果；`size` 由调用点决定来源（本地 statSync / 云端目录条目 / 内存字节长度）。
+ * `override` 是**整体替换**而非合并：给了 override 就以其 `name` / `stats` 为准（值可以是 undefined——表示改名后该字段**被清空**，不会回退到文件名里的旧值）。 */
 export function toBackupEntry(
   fileName: string,
   parsed: ParsedBackupFileName,

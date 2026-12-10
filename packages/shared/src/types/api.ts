@@ -1,8 +1,6 @@
 // API Zod schema（@whispering233/ai-editor-shared/types/api.ts，单一事实来源）
-// 命名约定：请求体/查询参数 snake_case，响应体 camelCase；
-// 嵌套 data 对象内部字段原样透传（snake_case，如 expected_payoff）。
-// **校验执行边界（2026-08 修订）**：schema 定义于此，但**校验仅在服务端执行**——
-// client 只消费推断出的类型与常量，不打包校验函数（避免 50KB 级依赖进浏览器包）。
+// 命名约定：请求体/查询参数 snake_case、响应体 camelCase；嵌套 data 对象内部字段恒原样透传（snake_case，如 expected_payoff）。
+// **校验执行边界（2026-08 修订）**：schema 定义于此但**校验仅在服务端执行**——client 只消费推断出的类型与常量，不打包校验函数。
 // zod 版本：^4（注意 v4 API：z.record 必须两参、z.enum 接受 readonly 数组）
 
 import { z } from "zod";
@@ -127,18 +125,8 @@ export type ApiError = z.infer<typeof apiErrorSchema>;
 
 // ============ 实体 data 字段 schema（创建接口 + +） ============
 
-/**
- * character 专属字段（**不可变**：role/description；**可变**：alias/gender/age/race/motivation/personality[]/ability_panel；
- * custom_fields）——分层与不变式见 `docs/db/10-db-novel.md`「人物 data 分层」。
- * 注意：data 嵌套对象内部字段原样透传（snake_case，如 custom_fields），顶层字段才是 camelCase
- *
- * **2026-09 修订**：`status` 彻底移除（旧残留由 `.passthrough()` 容错，不再解析/展示）；
- * `abilities[]` → `ability_panel`（007 迁移）；`description` 为必填（**仅前端校验**——服务端不硬校验，
- * 保护 AI 提案/旧数据/备份导入三条路径）；`priority` = 角色优先级档（**有序枚举**，
- * 取值单一定义 = shared `CHARACTER_PRIORITIES`；缺省 = 未分级，清除 = `null`）。
- * `ability_panel` 为**宽校验**声明（`z.unknown()`，不约束结构）：面板是用户自定义字段树，
- * 结构防御在读取端（shared `parseAbilityPanel`）——服务端绝不因面板结构问题拒绝写入。
- */
+/** character 专属字段：**不可变** role/description；**可变** alias/gender/age/race/motivation/personality[]/ability_panel/custom_fields（`status` 已移除；`abilities[]` → `ability_panel`，007 迁移）；
+ * 分层与不变式见 `docs/db/10-db-novel.md`「人物 data 分层」；`description` 必填但**仅前端校验**（保护 AI 提案/旧数据/备份导入）；`priority` 取值单源 = shared `CHARACTER_PRIORITIES`（缺省未分级，清除 = `null`）；`ability_panel` 宽校验（`z.unknown()`），结构防御在读取端 shared `parseAbilityPanel`，服务端绝不因面板结构拒写。 */
 export const characterDataSchema = z
   .object({
     role: z.string().optional(),
@@ -201,13 +189,8 @@ export const eventDataSchema = z
 /** timepoint 专属字段（G2 时间标签点）：data 空——时间标签文本 = name，可重命名，YAGNI 不加 data 字段 */
 export const timepointDataSchema = z.object({}).passthrough();
 
-/** reference 专属字段（参考资料：type 自由文本分类 / url 外源链接 / tags 标签数组 / content 正文块数组 JSON）；
- * type 缺省 material 写入侧兜底；url 可选（纯本地笔记不需要，外源链接才填）。
- *
- * **content 只是端点对外的字段名**（2026-09 reference 特例）：真相存 `document_records`
- * （`owner_kind='reference'`，见 docs/api/30-api-entity.md「reference 特例」），entities.data 里
- * **不落** content——服务端路由层把请求里的 data.content 拆出、详情响应里再装回（存储形态见 docs/db/10-db-novel.md）。
- * `kind` / `file_name` / `file_mtime` / `source` **已废弃**（旧值不读、不迁移；`.passthrough()` 容错存量残留）。 */
+/** reference 专属字段：type 自由文本分类（缺省 material 写入侧兜底）/ url 外源链接（纯本地笔记可不填）/ tags / content 正文块数组 JSON。
+ * **content 只是端点对外字段名**：真相**唯一**存 `document_records`（`owner_kind='reference'`，契约见 docs/api/30-api-entity.md「reference 特例」与 docs/db/10-db-novel.md），路由层拆出、详情响应装回；`kind` / `file_name` / `file_mtime` / `source` 已废弃（旧值不读、`.passthrough()` 容错残留）。 */
 export const referenceDataSchema = z
   .object({
     type: z.string().optional(), // 自由文本分类（取消预置枚举；缺省 material 写入侧兜底）
@@ -260,9 +243,8 @@ export const projectCreateReqSchema = z
         language: projectLanguageSchema.optional(),
         kind: workspaceKindSchema.optional(), // 工作区类型（缺省 novel）；落 project.json，决定目录约定之外的工具集/提示词/导航
         author_id: z.string().optional(), // **仅 kind = "practice"**：预置作家 id（shared AUTHOR_CATALOG 的键）——
- //  novel 传入 / 值不在预置清单 → 400 VALIDATION_ERROR（成员校验在路由层，见 docs/api/10-api-project.md）
- // prompt 已移除：strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；
- // 项目规则改由 PUT /api/v1/project/agents 写入 
+ //  novel 传入 / 值不在预置清单 → 400 VALIDATION_ERROR（成员校验在路由层，见 docs/api/10-api-project.md）；
+ // strict schema 不接受 prompt（传入 → 400 VALIDATION_ERROR），项目规则改由 PUT /api/v1/project/agents 写入
       })
       .strict()
       .optional(),
@@ -389,18 +371,16 @@ export const projectConfigUpdateResSchema = z.object({
   updated: z.literal(true),
 });
 
-// GET /api/v1/project/agents（项目规则文件——唯一事实源）
-// 语义：无当前项目 → 409 NO_PROJECT_OPEN；文件不存在不报错（exists:false + 空串）；
-// updatedAt = 文件 mtime（ISO 8601，外部修改检测依据）；读取每次实时读文件不缓存
+// GET /api/v1/project/agents（项目规则文件，唯一事实源）：无当前项目 → 409 NO_PROJECT_OPEN；文件不存在不报错（exists:false + 空串）；
+// updatedAt = 文件 mtime（ISO 8601，外部修改检测依据）；实时读文件不缓存
 export const projectAgentsGetResSchema: z.ZodType<ProjectAgents> = z.object({
   content: z.string(), // 文件内容（文件不存在 → 空串）
   exists: z.boolean(), // 文件是否存在（false 时 content 为空串）
   updatedAt: z.string().nullable(), // 文件 mtime（ISO 8601；文件不存在 → null）
 });
 
-// PUT /api/v1/project/agents（设置页直接编辑 文件内容）
-// 语义：整体替换（非追加）；空串 = 清空规则（保留空文件不删除）；文件不存在自动创建；
-// 写入走原子写（同款）；写入后返回新 mtime（前端更新本地比对基线）
+// PUT /api/v1/project/agents（设置页直接编辑文件内容）：整体替换（非追加）；空串 = 清空规则（保留空文件不删除）；
+// 文件不存在自动创建；写入走原子写；写入后返回新 mtime（前端更新本地比对基线）
 export const projectAgentsPutReqSchema = z
   .object({
     content: z.string(), // 完整内容（整体替换；空串 = 清空规则文件，保留空文件不删除）
@@ -446,12 +426,8 @@ export const AGENTS_FILE_NAME = "AGENTS.md";
 /** 书级内核提示词覆盖文件名（工作区根目录，与 AGENTS.md 同级；可选文件） */
 export const PROMPTS_FILE_NAME = "prompts.json";
 
-/**
- * 包内**可选**条目（与上面的「必需三文件」相对）：`AGENTS.md` = 项目规则、`prompts.json` = 书级提示词，
- * **存在才打包**，故一个包内条目数为 3–5。备份 / 导出 / 云端同一个包；读侧按**严格镜像**——
- * 包内缺该条目 = 该项目当时没有那份文件（旧包亦然），恢复 / 拉取 / 导入会删除本机对应文件
- * （见 `docs/design/40-cloud-sync.md` §3）。
- */
+/** 包内**可选**条目：`AGENTS.md` = 项目规则、`prompts.json` = 书级提示词，**存在才打包**（包内条目 3–5）；备份 / 导出 / 云端同一包。
+ * 读侧按**严格镜像**——包内缺该条目 = 当时没有那份文件（旧包亦然），恢复 / 拉取 / 导入会删除本机文件（见 `docs/design/40-cloud-sync.md` §3）。 */
 export const PROJECT_EXPORT_OPTIONAL_FILE_NAMES = [AGENTS_FILE_NAME, PROMPTS_FILE_NAME] as const;
 
 /**
@@ -476,12 +452,8 @@ export const novelRangeQueryFields = {
 /** GET /api/v1/project/export-novel-zip / export-novel-epub / export-novel-docx 的 Query */
 export const projectExportNovelRangeQuerySchema = z.object(novelRangeQueryFields);
 
-/**
- * GET /api/v1/project/export-novel-txt（Query）：`layout` 缺省 = `preserve`（服务端按缺省取）。
- * 响应同样**非 JSON 包裹**（`text/plain; charset=utf-8`，契约见
- * `docs/api/10-api-project.md` §GET /api/v1/project/export-novel-txt），故无 res schema。
- * 非法取值 → 400 VALIDATION_ERROR（本 schema 的唯一消费点 = 该路由）。
- */
+/** GET /api/v1/project/export-novel-txt（Query）：`layout` 缺省 = `preserve`（服务端取缺省）；非法取值 → 400 VALIDATION_ERROR。
+ * 响应**非 JSON 包裹**（`text/plain; charset=utf-8`，契约见 `docs/api/10-api-project.md` §GET /api/v1/project/export-novel-txt），故无 res schema。 */
 export const projectExportNovelTxtQuerySchema = z.object({
   layout: z.enum(NOVEL_TXT_LAYOUTS).optional(),
   // 章区间（四条正文出口共用同一份字段定义，语义见 shared `resolveNovelRange`）
@@ -564,22 +536,17 @@ export const entityListQuerySchema = z.object({
   q: z.string().optional(), // 模糊匹配 name
   offset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(MAX_ENTITY_LIST_LIMIT).default(DEFAULT_ENTITY_LIST_LIMIT),
-  // sort=priority（2026-09）：角色优先级档——档位升序（主角在前）→ 未分级沉底 → 同级 updated_at 降序
-  // → id 升序（rank 由 shared `CHARACTER_PRIORITIES` 顺序派生）；仅 character 有档位，
-  // 其余类型退化为「最近更新降序」。语义见 docs/api/30-api-entity.md
+  // sort=priority：档位升序（主角在前）→ 未分级沉底 → 同级 updated_at 降序 → id 升序（rank 派生自 shared `CHARACTER_PRIORITIES`）；
+  // 仅 character 有档位，其余类型退化为「最近更新降序」。语义见 docs/api/30-api-entity.md
   sort: z.enum(["name", "created_at", "updated_at", "priority"]).optional(),
   order: z.enum(["asc", "desc"]).optional(),
  // 标签包含筛选（2026-08）：data 数组字段（setting.rules / event.tags）包含该标签即命中
   tag: z.string().optional(),
- // 上级设定筛选（2026-08，仅 setting 类型生效，其他类型路由层忽略）：匹配 = 实体在设定层级树
- // （belongs_to）中直接或间接属于该上级（递归子树，不含上级自身）；复用 listSettingHierarchyEdges
- // 建邻接表 DFS 收集后代集合走 db JS 过滤路径（total = 过滤后总数）；与 q/tag/排序/分页组合（AND）；
- // 指向不存在的设定（含已软删）→ 空结果（宽松，同 tag 无匹配不 404）；不传 = 不过滤
+ // 上级设定筛选（仅 setting 生效，其他类型忽略）：`belongs_to` 树上直接/间接属于该上级（递归子树，不含自身），复用 `listSettingHierarchyEdges`
+ // 建邻接 DFS 走 db JS 过滤（total = 过滤后总数，与 q/tag/排序/分页 AND）；指向不存在的设定 → 空结果（宽松）；不传 = 不过滤
   parent_id: z.string().optional(),
- // 来源筛选（2026-11，仅 reference 类型生效，其他类型路由层忽略）：匹配 = 两侧都归一后相等
- // （归一单源 = shared `normalizeSourceUrl`，口径见 docs/api/30-api-entity.md「来源判重」）；
- // 走 db JS 过滤路径（total = 过滤后总数）；不传或空串 = 不过滤（空串归一为 undefined，同 parent_id 先例）；
- // 用途 = 来源判重（只告知，不拦截）
+ // 来源筛选（仅 reference 生效）：匹配 = 两侧归一后相等（归一单源 = shared `normalizeSourceUrl`，口径见 docs/api/30-api-entity.md「来源判重」）；
+ // 不传或空串 = 不过滤（空串归一为 undefined，同 parent_id 先例）；用途 = 来源判重（只告知，不拦截）
   url: z.string().optional(),
 });
 
@@ -967,9 +934,8 @@ export const outlineMoveResSchema = z.object({
 // PUT /api/v1/entity/event/:id/move（时间轴事件重排；命名风格同 outlineMoveReqSchema）
 export const entityMoveReqSchema = z
   .object({
- // 0-based 全局事件线性序：超过当前事件总数 → clamp 到末尾（不返回 4xx）；
- // 负数由本 schema 拒绝（400 VALIDATION_ERROR）——db 层 moveEvent 对负数 clamp 至 0
- // 仅为内部防御语义（HTTP 路径不可达）
+ // 0-based 全局事件线性序：超过总数 → clamp 到末尾（不返回 4xx）；负数由本 schema 拒绝（400 VALIDATION_ERROR），
+ // db 层 moveEvent 的负数 clamp 至 0 只是内部防御（HTTP 路径不可达）
     order: z.number().int().min(0),
   })
   .strict();
@@ -1053,11 +1019,8 @@ export const trashClearResSchema = z.object({
 /** POST /api/v1/trash/clear 响应 */
 export type TrashClearRes = z.infer<typeof trashClearResSchema>;
 
-// ============ manuscript 端点（「章正文」） ============
-//
-// 载荷 = 块编辑器原生文档（块数组）的 **JSON 字符串**：真相存 data.db 的 document_records
-// （owner_kind='chapter'，owner_id = 章节点 id）；`content_text` 投影只由服务端派生（端点不接受客户端投影）。
-// 契约见 docs/api/110-api-manuscript.md；层级仅 chapter（卷/场景 → 400）。
+// ============ manuscript 端点（「章正文」）：载荷 = 块编辑器原生文档（块数组）的 **JSON 字符串**，真相存 data.db 的 document_records
+// （owner_kind='chapter'，owner_id = 章节点 id）；`content_text` 投影只由服务端派生（端点不接受客户端投影）；契约见 docs/api/110-api-manuscript.md；仅 chapter（卷/场景 → 400）。
 
 // GET /api/v1/manuscript/:chapterNodeId（从未写过 → content ""/updatedAt null/charCount 0）
 export const manuscriptGetResSchema = z.object({
@@ -1101,11 +1064,8 @@ export const manuscriptRestoreReqSchema = z
   .strict();
 export type ManuscriptRestoreReq = z.infer<typeof manuscriptRestoreReqSchema>;
 
-// ============ writing-stats 端点（「码字统计（按天）」，docs/api/130-api-writing-stats.md） ============
-//
-// 小说工作区专属**只读**端点：数据来源 = `PUT /manuscript/:chapterNodeId` 的正文字数正增量，
-// 表与不变式见 docs/db/10-db-novel.md「writing_stats_daily」。无查询参数、无分页、无写 / 删 / 重算端点；
-// `today` 与 `days[].date` 都是**服务端本地日** YYYY-MM-DD（客户端只展示，不自行生成日键）。
+// ============ writing-stats 端点（「码字统计（按天）」，docs/api/130-api-writing-stats.md）：小说工作区专属**只读** ============
+// 数据来源 = `PUT /manuscript/:chapterNodeId` 的正文字数正增量（表与不变式见 docs/db/10-db-novel.md「writing_stats_daily」）；无查询参数 / 分页 / 写端点；`today` 与 `days[].date` 是**服务端本地日** YYYY-MM-DD（客户端只展示）。
 
 // GET /api/v1/writing-stats（当前小说的全部按天统计行）
 export const writingStatsResSchema = z.object({
@@ -1121,12 +1081,8 @@ export const writingStatsResSchema = z.object({
 });
 export type WritingStatsRes = z.infer<typeof writingStatsResSchema>;
 
-// ============ analysis 端点（「小说分析（纯本地文本统计）」，docs/api/150-api-analysis.md） ============
-//
-// 小说工作区专属**只读**端点：一次请求返回全书快照（词频清单 + 主题词两组），无分页、无写入口。
-// 形态是**只读 POST**：唯一入参是可选统计配置（数组入参不进 URL），无副作用、可重放。
-// 口径见 docs/design/80-text-analysis.md；类型名带 `Text` 前缀，与 packages/tools 的 AI 分析工具
-//（analyze_* / find_*）区分。
+// ============ analysis 端点（「小说分析（纯本地文本统计）」，docs/api/150-api-analysis.md）：小说工作区专属**只读 POST** ============
+// 唯一入参是可选统计配置（数组入参不进 URL）、无副作用可重放，一次返回全书快照（词频 + 主题词），无分页 / 写入口；口径见 docs/design/80-text-analysis.md，类型名带 `Text` 前缀以区分 packages/tools 的 AI 工具（analyze_* / find_*）。
 
 /** 主题词条目：只给可解释量（次数 / 覆盖章数），不暴露分值 */
 export const textAnalysisKeywordSchema = z.object({
@@ -1188,8 +1144,7 @@ export type TextAnalysisRes = z.infer<typeof textAnalysisResSchema>;
 // ============ chat 端点（「AI 对话」，持久化） ============
 
 // POST /api/v1/chat（POST + SSE；消息落项目目录 sessions/<session_id>.jsonl）
-/** 段落批注审稿的请求上下文（`context.annotation_review`）：只带章 id。 **不接受任何客户端文本**（意见由模型自己写，
- * 正文由模型用 `get_chapter_text` 现读）。 */
+/** 段落批注审稿的请求上下文（`context.annotation_review`）：只带章 id；**不接受任何客户端文本**（意见由模型写，正文由模型用 `get_chapter_text` 现读）。 */
 export const annotationReviewContextSchema = z
   .object({
     chapter_id: z.string().min(1),
@@ -1474,9 +1429,8 @@ export const settingsLlmGetResSchema = z.object({
   providers: z.array(settingsProviderSchema), // 全量 provider（前端下拉分组/禁用依据）
 });
 
-// PUT /api/v1/settings/llm（写 pi settings + pi credential store，绝不入项目文件）
-// 语义：provider + model 成对（跨 provider 激活）；thinking_level 写 pi settings；
-// api_key 单家凭据：key 非空写入 / 空串删除该家存量凭据；server 校验 model ∈ provider 目录
+// PUT /api/v1/settings/llm（写 pi settings + pi credential store，绝不入项目文件）：provider + model 成对（跨 provider 激活）；
+// thinking_level 写 pi settings；api_key 单家凭据：非空写入 / 空串删除存量；server 校验 model ∈ provider 目录
 export const settingsLlmPutReqSchema = z
   .object({
     provider: z.string().optional(),
@@ -1606,29 +1560,11 @@ export const namesResolveResSchema = z.object({
 
 export type NamesResolveResult = z.infer<typeof namesResolveResSchema>;
 
-// ============ practice 端点（「作家文风练习」，docs/api/120-api-practice.md） ============
-//
-// 全部端点要求当前工作区 kind = "practice"（反向守卫 requireKind("practice") 的挂载点只在
-// server/src/index.ts，且在该组 app.route 之前）**且** project.json 的 `author_id` 能解析到预置作家
-// （shared `resolveAuthor`）；kind 不符 → 400 KIND_MISMATCH，作家缺失/未知 → 400 VALIDATION_ERROR
-// （文案「练习工作区未关联预置作家」）；无当前工作区 → 409 NO_PROJECT_OPEN。
-// 请求字段 snake_case、响应顶层字段 camelCase（**嵌套对象内部字段按公共约定原样透传**，
-// 即点评卡内层恒 snake_case，见 `practiceFeedbackSchema`）；**长度上限一律取 shared 常量**
-// （constants/practice.ts，schema 里不复述数字）⇒ 超限 400 VALIDATION_ERROR；
-// 样本 / 自由练习不存在 → 404 PRACTICE_NOT_FOUND。点评链路（触发 / 落库 / 渲染）不在本模块。
-// **作家素材（介绍 / 作品清单 / 风格说明预置文本）没有端点**——客户端与服务端都直读 shared 常量，
-// 本模块只有「风格说明的用户覆盖」三个端点。
+// ============ practice 端点（「作家文风练习」，docs/api/120-api-practice.md）：全部要求 kind = "practice"（反向守卫挂载点只在 server/src/index.ts，且在该组 app.route 之前）且 project.json 的 `author_id` 可解析（shared `resolveAuthor`） ============
+// 请求 snake_case / 响应顶层 camelCase（嵌套内部字段原样透传，见 `practiceFeedbackSchema`）；kind 不符 → 400 KIND_MISMATCH、作家缺失/未知 → 400 VALIDATION_ERROR、无工作区 → 409 NO_PROJECT_OPEN；长度上限一律取 shared constants/practice.ts（schema 不复述数字，超限 400）；不存在 → 404 PRACTICE_NOT_FOUND；**作家素材（介绍 / 作品清单 / 风格说明预置文本）没有端点**，只有「风格说明用户覆盖」三个端点。
 
-/**
- * 评论卡（`GET /practice/samples/:id` / `GET /practice/free/:id` 的 `feedback`）。
- * **卡内层字段恒 snake_case**——遵循公共约定的「嵌套对象内部字段原样透传」（docs/api/api-public.md），
- * camelCase 映射只作用于 API 顶层契约字段。
- * 两形态练习同形（同一份 schema、同一个前端卡面组件），差别只在**引用校验源**与页面标签：
- * 仿写 = 范文（`sample_*` 即范文侧特征与引用）、自由练习 = 作家风格说明（`sample_*` 即风格说明侧）。
- * **只描述形状、不做语义校验**：卡内形状校验在**写入侧**（提交点评工具），读取侧只做「非对象 → null」
- * 的防御解析（db 层：非法 JSON / 数组 / 字符串 / `null` → null；**合法 JSON 对象一律透传**，`{}` 亦然）。
- * `dimensions[]` 由 AI 从依据中提炼（非固定清单，上限 = `MAX_FEEDBACK_DIMENSIONS`，写入侧约束）。
- */
+/** 评论卡（`GET /practice/samples/:id` / `GET /practice/free/:id` 的 `feedback`）：**卡内层字段恒 snake_case**（嵌套对象内部字段原样透传，见 docs/api/api-public.md）。
+ * 两形态同形（仿写 = 范文侧 `sample_*`，自由练习 = 风格说明侧）；**只描述形状不做语义校验**——卡内形状校验在写入侧（提交点评工具），读取侧只做「非对象 → null」防御（合法 JSON 对象一律透传，`{}` 亦然）；`dimensions[]` 非固定清单，上限 = `MAX_FEEDBACK_DIMENSIONS`。 */
 export const practiceFeedbackSchema = z.object({
   dimensions: z.array(
     z.object({
@@ -1833,8 +1769,7 @@ export const cloudBackupEntrySchema: z.ZodType<CloudBackupEntry> = z.object({
 });
 
 // GET /api/v1/cloud/remote-books：列云端工作根下的书目录（不要求项目已打开；工作根不存在 → 空数组）
-// 字段语义：dirName / 解析出的 name 与 projectId（解析不出 → null）/ localExists（本机书架同 id）/ backups
-// （时间倒序，[0] = head；字段与 shared CloudBackupEntry 同形）
+// 字段：dirName / name + projectId（解析不出 → null）/ localExists（本机书架同 id）/ backups（时间倒序，[0] = head，同 shared CloudBackupEntry）
 export const cloudRemoteBooksResSchema: z.ZodType<CloudRemoteBooksResult> = z.object({
   books: z.array(
     z.object({
@@ -1848,8 +1783,7 @@ export const cloudRemoteBooksResSchema: z.ZodType<CloudRemoteBooksResult> = z.ob
 });
 
 // POST /api/v1/cloud/import-book：把云端某本书的一份备份导入为本机新书（不自动打开）
-// 请求体字段 snake_case（同 pull/push）；dir_name 须为单段目录名（不含路径分隔符/`..`，
-// 服务端校验 → 400）；file_name 缺省 = head，须通过备份命名白名单（服务端校验 → 400）。
+// 请求体 snake_case（同 pull/push）：dir_name 单段目录名（不含 `..`）、file_name 缺省 = head 且须过备份命名白名单（shared utils/backup.ts），不合法 → 400
 export const cloudImportBookReqSchema = z
   .object({
     dir_name: z.string(),
@@ -1867,11 +1801,8 @@ export const cloudImportBookResSchema: z.ZodType<CloudImportBookResult> = z.obje
   size: z.number(),
 });
 
-// ============ chat SSE 事件 ============
-//
-// 事件集（服务端→客户端的 pi 事件投影）以 docs/api/80-api-chat.md 为契约。本文件**不再镜像**
-// 一份可能漂移的帧 schema：旧的 text/tool_call/tool_result/proposal/done/error 事件集已随内核更换退场，
-// 客户端在自有 SSE 解析层（fetch + ReadableStream，非 EventSource）按文档帧表消费。
+// ============ chat SSE 事件（服务端→客户端的 pi 事件投影） ============
+// 契约以 docs/api/80-api-chat.md 为准；本文件**不镜像**帧 schema（旧事件集已随内核更换退场），客户端在自有 SSE 解析层（fetch + ReadableStream，非 EventSource）按文档帧表消费。
 
 // ============ 上下文报告（调试页「会话上下文」；只读，docs/api/160-api-context.md） ============
 
@@ -2045,9 +1976,8 @@ export const searchResSchema = z.object({
 });
 export type SearchRes = z.infer<typeof searchResSchema>;
 
-// ============ 作品体检（确定性规则诊断，2026-12） ============
-// 语义见 docs/design/85-diagnostics.md；端点契约见 docs/api/180-api-diagnostics.md。
-// 所有数组条目都带 severity（客户端不按数组身份再映射一次）；实体引用带 id + 展示名 + 类型。
+// ============ 作品体检（确定性规则诊断） ============
+// 语义见 docs/design/85-diagnostics.md、端点契约见 docs/api/180-api-diagnostics.md；所有数组条目都带 severity（客户端不按数组身份再映射）；实体引用带 id + 展示名 + 类型。
 
 export const diagnosticsSeveritySchema = z.enum(["error", "warning"]);
 export type DiagnosticsSeverity = z.infer<typeof diagnosticsSeveritySchema>;

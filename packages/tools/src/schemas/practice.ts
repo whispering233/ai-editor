@@ -1,9 +1,7 @@
 // 工具参数 schema：作家文风练习域（四只读 + 三写 AI 产出，2026-10 改版）
 //
-// 口径见 docs/api/tool-calling.md「练习（2026-10）」与 docs/design/60-practice.md §6/§7：
-// 四个只读工具按 offset / max_chars 分页（缺省与上限 = `query/manuscript.ts` 的
-// `DEFAULT_TEXT_PAGE_CHARS` / `MAX_TEXT_PAGE_CHARS`，与 get_chapter_text 同一对常量）；
-// 提交工具的卡内层字段恒 snake_case（同 shared `practiceFeedbackSchema` / FeedbackCard）。
+// 口径见 docs/api/tool-calling.md「练习（2026-10）」与 docs/design/60-practice.md §6/§7：四个只读工具按 offset / max_chars 分页（缺省与上限 = `query/manuscript.ts` 的
+// `DEFAULT_TEXT_PAGE_CHARS` / `MAX_TEXT_PAGE_CHARS`，与 get_chapter_text 同一对常量）；提交工具的卡内层字段恒 snake_case（同 shared `practiceFeedbackSchema` / FeedbackCard）。
 // 长度上限（题目 / 写作要求）由 shared 常量作 schema 约束——**描述插值 + 校验同源**，不手抄数字。
 
 import { Type, type Static } from "@earendil-works/pi-ai";

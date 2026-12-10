@@ -26,15 +26,8 @@ export const ENTITY_TYPE_LABELS: Record<EntityTypeValue, string> = {
   reference: "参考资料",
 };
 
-/**
- * 预定义关系类型（关系类型表，共 17 个）
- * belongs_to 所属 / owns 拥有 / masters 掌握 / ally·rival·mentor·family 人物间 /
- * kills 击杀 / appears_in 出现于大纲节点 / occurs_at 发生在地点（大纲节点→地点）＋
- * timepoint→event 1:n 挂载（G2 时间标签点，——同一关系类型双语义，端点类型区分） /
- * plot_edge 剧情连线（画布推演）/ plants·advances·resolves 伏笔管理 /
- * depends_on 伏笔依赖 / involves 伏笔涉及 /
- * occurs_in 事件锚定 发生于 | event→大纲节点，
- */
+/** 预定义关系类型（关系类型表，共 17 个）：belongs_to 所属 / owns 拥有 / masters 掌握 / ally·rival·mentor·family 人物间 / kills 击杀 / appears_in 出现于大纲节点 /
+ * occurs_at 发生在地点（大纲节点→地点）＋ timepoint→event 1:n 挂载（G2 时间标签点，同一关系类型双语义、端点类型区分） / plot_edge 剧情连线（画布推演）/ plants·advances·resolves 伏笔管理 / depends_on 伏笔依赖 / involves 伏笔涉及 / occurs_in 事件锚定 发生于 event→大纲节点 */
 export const RELATION_TYPES = [
   "belongs_to",
   "owns",
@@ -62,16 +55,8 @@ export type RelationType = (typeof RELATION_TYPES)[number];
  * 通用对话框不暴露）/ canvas 画布推演。 */
 export type RelationTypeGroup = "character" | "structure" | "anchor" | "hook" | "mount" | "canvas";
 
-/**
- * 关系类型属性注册表（**单一来源**）：client 中文标签、人物页人↔人子集、对话框排除集、
- * tools 冲突检测的对称口径一律由此派生，禁止手抄清单。`Record<RelationType, …>` ⇒
- * 新增预定义类型必须补属性，否则编译失败。
- * `symmetric` 仅对称类型（语义对等，展示层合并 + 冲突检测把单向存在报为缺口）标注——
- * 未标注即有向；自定义类型一律有向。
- * `endpoints` = 端点适用性的成对声明，逐条对齐 `docs/db/10-db-novel.md`「预定义关系类型表」的
- * 「端点」列；**缺省 = 通配**（举证不足的类型不写）。只收窄 UI 选单与 AI 工具白名单，
- * 服务端不新增校验。
- */
+/** 关系类型属性注册表（**单一来源**）：client 中文标签、人物页人↔人子集、对话框排除集、tools 冲突检测的对称口径一律由此派生，禁止手抄清单。`Record<RelationType, …>` ⇒ 新增预定义类型必须补属性，否则编译失败。
+ * `symmetric` 仅对称类型（语义对等，展示层合并 + 冲突检测把单向存在报为缺口）标注——未标注即有向，自定义类型一律有向；`endpoints` = 端点适用性的成对声明，逐条对齐 `docs/db/10-db-novel.md`「预定义关系类型表」的「端点」列（**缺省 = 通配**）；只收窄 UI 选单与 AI 工具白名单，服务端不新增校验。 */
 export const RELATION_TYPE_META: Record<
   RelationType,
   {
@@ -139,12 +124,8 @@ export const MAX_ENTITY_LIST_LIMIT = 200;
 /** 实体列表 `limit` 缺省（**单一定义**）：REST schema 的 `.default()` 与 db 查询层 `??` 兜底同源。 */
 export const DEFAULT_ENTITY_LIST_LIMIT = 50;
 
-/**
- * 角色优先级档（character 专属，**有序**）：作者视角的档位分类。
- * **单一定义**（`docs/db/10-db-novel.md`「人物 data 分层」）——档位取值、顺序、中文标签只在此处出现：
- * UI 下拉、AI 工具说明、列表 `sort=priority` 的 rank 一律由此派生，禁止手抄第二份表。
- * 数组顺序 = 排序 rank（主角在前）。**未分级 = 键缺失 / `null` / 未知值**，不是第五档。
- */
+/** 角色优先级档（character 专属，**有序**）：作者视角的档位分类。**单一定义**（`docs/db/10-db-novel.md`「人物 data 分层」）——档位取值、顺序、中文标签只在此处出现：
+ * UI 下拉、AI 工具说明、列表 `sort=priority` 的 rank 一律由此派生，禁止手抄第二份表。数组顺序 = 排序 rank（主角在前）。**未分级 = 键缺失 / `null` / 未知值**，不是第五档。 */
 export const CHARACTER_PRIORITIES = ["protagonist", "major", "minor", "extra"] as const;
 
 /** 角色优先级档（从 CHARACTER_PRIORITIES 派生） */
@@ -165,11 +146,8 @@ export const MAX_ENTITY_NAME_CHARS = 100;
  * 来源卡一键落库、AI 提案执行器三处同引。分类本身仍是自由文本（缺省值不约束用户改任何值）。 */
 export const DEFAULT_REFERENCE_TYPE = "material";
 
-/**
- * 参考资料提案预览的摘录上限（字符，含省略号）：**单一定义**——服务端提案 preview 投影
- * （tools `proposal/reference.ts`）与 client 提案卡摘要（`lib/tool-call-summary.ts`）同引；
- * 只约束**展示投影**，提案 args 里的正文保持完整（确认执行用它）。
- */
+/** 参考资料提案预览的摘录上限（字符，含省略号）：**单一定义**——服务端提案 preview 投影（tools `proposal/reference.ts`）与 client 提案卡摘要（`lib/tool-call-summary.ts`）同引；
+ * 只约束**展示投影**，提案 args 里的正文保持完整（确认执行用它）。 */
 export const REFERENCE_EXCERPT_PREVIEW_CHARS = 80;
 
 /** 伏笔管理关系（伏笔关系约定：大纲节点 → hook） */

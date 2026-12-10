@@ -1,10 +1,7 @@
-// 执行类工具：大纲（S6.7，「执行类」3 个 + C1 文本更新 1 个）
-// create_outline_node / move_node / delete_node / update_outline_node（propose_update_outline_node 的确认侧）
+// 执行类工具：大纲（S6.7，「执行类」3 个 + C1 文本更新 1 个）：create_outline_node / move_node / delete_node / update_outline_node
 //
-// 写路径：直接调 db outline-ops（唯一写路径；outline.json 原子写由 db 层保证）；
-// updatedAt 由应用层 nowIso 传入（时间约定：ISO 8601 应用层写入，模块不生成时间）。
-// 层级约束（严格三层）由 db assertCanHold 兜底：scene 挂 chapter、chapter **只能挂卷**（2026-09）、
-// volume 挂根；parent_id 缺省挂 root（**只有 volume 能缺省**，chapter/scene 缺省即拒绝——与提案层同语义）。
+// 写路径：直接调 db outline-ops（唯一写路径；outline.json 原子写由 db 层保证）；updatedAt 由应用层 nowIso 传入（模块不生成时间）。
+// 层级约束（严格三层）由 db assertCanHold 兜底：scene 挂 chapter、chapter **只能挂卷**（2026-09）、volume 挂根；parent_id 缺省挂 root（**只有 volume 能缺省**）。
 // 软删语义：delete_node 软删 + 递归子树（本体保留可回收站还原）。
 
 import { createOutlineNode, deleteOutlineNode, moveOutlineNode, nowIso, updateOutlineNodeInfo } from "@whispering233/ai-editor-db";
@@ -55,13 +52,8 @@ function requirePatchString(patches: Record<string, unknown>, key: string): stri
   return v;
 }
 
-/**
- * update_outline_node（propose_update_outline_node 的确认侧）：
- * `updateOutlineNodeInfo(dir, id, { title?, summary?, data? }, nowIso())`——`data` 由 db 层**浅合并**
- * （只换 `result_summary`，`tags` / `status` 等其他 data 字段原样保留）。
- * 存在且未软删由 `requireOutlineNode` 先挡（`updateOutlineNodeInfo` 自身不查软删）；
- * `result_summary` 仅章（与提案层双管，同 `requireChapterNode` 文案）。
- */
+/** update_outline_node（propose_update_outline_node 的确认侧）：`updateOutlineNodeInfo(dir, id, { title?, summary?, data? }, nowIso())`——`data` 由 db 层**浅合并**
+ * （只换 `result_summary`，`tags` / `status` 等其他 data 字段原样保留）；存在且未软删由 `requireOutlineNode` 先挡（`updateOutlineNodeInfo` 自身不查软删）；`result_summary` 仅章（与提案层双管，同 `requireChapterNode` 文案）。 */
 export const executeUpdateOutlineNode: ExecutorFn = (ctx, proposal) => {
   const args = proposal.args;
   const nodeId = requireString(args, "node_id");

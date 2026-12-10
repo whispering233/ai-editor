@@ -13,12 +13,8 @@ import type { DeductionParams } from "@whispering233/ai-editor-shared";
 import type { FetchPagePort } from "./schemas/fetch.js";
 import type { WebSearchPort } from "./schemas/web-search.js";
 
-/**
- * 推演会话的**每请求**上下文（submit_deduction_round 的全部「本轮身份」都来自这里）。
- * 由 server 在 chat 路由里按 `context.deduction` 现读展开后注入（`140-api-deduction.md`「生成」），
- * 工具只消费不校验来源：`sessionId` / `parentCandidateId` / `replaceRoundId` / `params`
- * **不由模型传参**（模型只给候选内容），缺失即装配错误。
- */
+/** 推演会话的**每请求**上下文（submit_deduction_round 的全部「本轮身份」都来自这里）：由 server 在 chat 路由里按 `context.deduction` 现读展开后注入
+ * （`140-api-deduction.md`「生成」）；工具只消费不校验来源：`sessionId` / `parentCandidateId` / `replaceRoundId` / `params` **不由模型传参**，缺失即装配错误。 */
 export interface DeductionToolContext {
   /** 目标推演（dd-*） */
   sessionId: string;

@@ -1,10 +1,7 @@
 // 块文档（块编辑器原生块数组）纯函数（卡片 12.3）
 //
-// 契约：docs/db/10-db-novel.md「document_records」、docs/api/110-api-manuscript.md。
-// 真相 = `content`（块数组 JSON 字符串），派生 = `content_text`（服务端从 `content` 重算的
-// 轻量 md 投影，供 AI 读取/列表摘要/搜索/字数）。
-// **投影派生必须容错**：未知块跳过、结构错乱跳过、整体 try/catch 兜底——派生失败不得阻断保存。
-// 纯 TS、零 Node 依赖，客户端可经 shared 根入口打包。
+// 契约：docs/db/10-db-novel.md「document_records」、docs/api/110-api-manuscript.md。真相 = `content`（块数组 JSON 字符串），派生 = `content_text`（服务端从 `content` 重算的轻量 md 投影，供 AI 读取/列表摘要/搜索/字数）。
+// **投影派生必须容错**：未知块跳过、结构错乱跳过、整体 try/catch 兜底——派生失败不得阻断保存。纯 TS、零 Node 依赖，客户端可经 shared 根入口打包。
 
 /** 投影递归深度上限：防循环引用 / 畸形深层嵌套把投影拖爆栈。正常文档远达不到；超出即停（宁可少抽，不可抛错）。 */
 export const MAX_PROJECTION_DEPTH = 200;
@@ -16,12 +13,8 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-/**
- * 浅校验：是数组、且每项为非 null 对象。
- *
- * **不做块级 schema 校验**（块格式归编辑器所有，见 docs/db/10-db-novel.md「写入校验」）——
- * 写入侧据此回 400；投影侧不依赖本函数（走 `blocksToPlainMd` 的逐块容错）。
- */
+/** 浅校验：是数组、且每项为非 null 对象。**不做块级 schema 校验**（块格式归编辑器所有，见 docs/db/10-db-novel.md「写入校验」）——
+ * 写入侧据此回 400；投影侧不依赖本函数（走 `blocksToPlainMd` 的逐块容错）。 */
 export function isBlockArray(value: unknown): value is unknown[] {
   return Array.isArray(value) && value.every((item) => isObject(item));
 }
@@ -141,14 +134,8 @@ function walk(blocks: unknown[], depth: number, counters: number[], out: string[
   }
 }
 
-/**
- * 纯文本 → 段落块数组（`content` 真相的最小形态：每行一个 `paragraph`；空行 = `content: []`
- * 的空段落，保作者摘录的空行结构）。参考资料的 `data.content`（纯文本摘录）落库前经本函数转换，
- * 转完的块数组即 `document_records.content` 的 JSON 形态。
- *
- * **按 `\n` 拆行**（`\r\n` 的行尾 `\r` 保留在原行文本里）——这是既有执行口径，改动会改变存量
- * 工具写入的块形态。
- */
+/** 纯文本 → 段落块数组（`content` 真相的最小形态：每行一个 `paragraph`；空行 = `content: []` 的空段落，保作者摘录的空行结构）。参考资料的 `data.content`（纯文本摘录）落库前经本函数转换，转完的块数组即 `document_records.content` 的 JSON 形态。
+ * **按 `\n` 拆行**（`\r\n` 的行尾 `\r` 保留在原行文本里）——这是既有执行口径，改动会改变存量工具写入的块形态。 */
 export function plainTextToParagraphBlocks(text: string): unknown[] {
   return text.split("\n").map((line) => ({
     type: "paragraph",
@@ -156,12 +143,8 @@ export function plainTextToParagraphBlocks(text: string): unknown[] {
   }));
 }
 
-/**
- * 块数组 → 轻量 md 投影（`content_text` 的唯一生成函数）。
- *
- * **绝不抛错**：非数组输入 → `""`；坏块跳过；循环引用/超深嵌套按深度上限截断；
- * 整体 try/catch 兜底（外层失败返回已累积文本）。块之间空行分隔、结果首尾 trim。
- */
+/** 块数组 → 轻量 md 投影（`content_text` 的唯一生成函数）。**绝不抛错**：非数组输入 → `""`；坏块跳过；循环引用/超深嵌套按深度上限截断；
+ * 整体 try/catch 兜底（外层失败返回已累积文本）。块之间空行分隔、结果首尾 trim。 */
 export function blocksToPlainMd(blocks: unknown): string {
   const chunks: string[] = [];
   try {

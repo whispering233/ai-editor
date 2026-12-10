@@ -1,13 +1,8 @@
 // 剧情推演类型 + zod schema（**端点契约单源**：docs/api/140-api-deduction.md 的字段逐个对应）
 //
-// 命名口径（同 `api.ts` 文件头）：**请求体 snake_case / 响应体 camelCase**。
-// **两处有意例外（`DeductionAnchor` / `DeductionParams`）**：它们是**输入形状**，又会在响应里原样回显
-// （`session.anchor` / `draft.anchor` / `round.params`）——若响应侧再 camelCase 一份，
-// 落库（tools）、注入展开（server）、提升解析（server）三处都要各写一层字段转换，收益为零，
-// 且转换漏一处就是静默错值。故两者统一 snake_case，**不参与响应侧 camelCase 约定**。
-//
-// 本文件只依赖叶子模块（constants + `schema-base.ts`）：**禁止 import `./api.js`**——
-// `api.ts` 的 `chatSendReqSchema` 要引用本文件的 `deductionContextSchema`，反向引用会形成循环初始化。
+// 命名口径（同 `api.ts` 文件头）：**请求体 snake_case / 响应体 camelCase**。**两处有意例外（`DeductionAnchor` / `DeductionParams`）**：它们是**输入形状**，又会在响应里原样回显
+// （`session.anchor` / `draft.anchor` / `round.params`）——若响应侧再 camelCase 一份，落库（tools）、注入展开（server）、提升解析（server）三处都要各写一层字段转换，收益为零，且转换漏一处就是静默错值。
+// 故两者统一 snake_case。本文件只依赖叶子模块（constants + `schema-base.ts`）：**禁止 import `./api.js`**——`api.ts` 的 `chatSendReqSchema` 要引用本文件的 `deductionContextSchema`，反向引用会形成循环初始化。
 
 import { z } from "zod";
 import {
@@ -140,12 +135,8 @@ export const deductionDraftSchema = z.object({
 });
 export type DeductionDraft = z.infer<typeof deductionDraftSchema>;
 
-/**
- * 副大纲列表项（**列表不回生成章正文**，只给章数）
- *
- * `promotedAt` 必选可空：rail 行尾的「已提升」徽标（DESIGN.md `deduction-page`）靠它判定，
- * 列表恒给该键（未提升 = `null`），不用 `.optional()`——缺键与「未提升」不可区分。
- */
+/** 副大纲列表项（**列表不回生成章正文**，只给章数）。`promotedAt` 必选可空：rail 行尾的「已提升」徽标（DESIGN.md `deduction-page`）靠它判定，
+ * 列表恒给该键（未提升 = `null`），不用 `.optional()`——缺键与「未提升」不可区分。 */
 export const deductionDraftSummarySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -286,12 +277,8 @@ export const deductionPromotedEntrySchema = z.object({
 });
 export type DeductionPromotedEntry = z.infer<typeof deductionPromotedEntrySchema>;
 
-/**
- * POST /api/v1/deduction/drafts/:id/promote 的响应。
- * `nodes` = 落地后的节点投影：形状单源 = 大纲节点类型 `OutlineNode`（+ `api.ts` 的 `outlineNodeSchema`），
- * 这里**只做类型断言、不做二次结构校验**——节点由 `GET /outline` 同一份树数据投影而来，
- * 在本文件重新 import 大纲 schema 会形成 `api.ts ↔ deduction.ts` 循环初始化（见文件头）。
- */
+/** POST /api/v1/deduction/drafts/:id/promote 的响应。`nodes` = 落地后的节点投影：形状单源 = 大纲节点类型 `OutlineNode`（+ `api.ts` 的 `outlineNodeSchema`），
+ * 这里**只做类型断言、不做二次结构校验**——节点由 `GET /outline` 同一份树数据投影而来，在本文件重新 import 大纲 schema 会形成 `api.ts ↔ deduction.ts` 循环初始化（见文件头）。 */
 export const deductionPromoteResSchema = z.object({
   alreadyPromoted: z.boolean(), // true = 幂等命中，本次未写任何东西（不是 409）
   promoted: z.array(deductionPromotedEntrySchema), // 从链首到本 draft（含上游连带）

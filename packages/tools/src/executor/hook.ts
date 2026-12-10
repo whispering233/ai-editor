@@ -141,11 +141,8 @@ function executeHookTransition(
       changes,
       description,
     });
- // **状态同步（S6.7 修复轮必须改）**：同一事务内浅合并更新 entities.data.status
- // （updateEntity 内部 withTransaction → 嵌套自动升级 SAVEPOINT，整体仍一次提交）：
- // 终态守卫 / 列表摘要与面板分组 / S6.5 hookStatuses 均读 data.status——不落地则
- // resolved 后仍可推进（守卫失效）、已回收伏笔仍计 active。
- // 幂等命中路径（上方 early return）不更新——首次执行已同步。
+ // **状态同步（S6.7 修复轮必须改）**：同一事务内浅合并更新 entities.data.status（updateEntity 内部 withTransaction → 嵌套自动升级 SAVEPOINT，整体仍一次提交）；
+ // 终态守卫 / 列表摘要与面板分组 / S6.5 hookStatuses 均读 data.status——不落地则 resolved 后仍可推进（守卫失效）、已回收伏笔仍计 active；幂等命中路径（early return）不更新。
     updateEntity(ctx.db, hookId, { data: { status: toStatus } });
  // relation：advances / resolves（大纲节点 → hook；方向约定）
     if (relationType !== null) {

@@ -1,14 +1,8 @@
 // jsonc（pi `models.json` 的宽松 JSON）单一实现：去 `//` 注释与尾逗号 + 解析 + 丢失处数
 //
-// 语义与 pi `dist/utils/json.js` 的 `stripJsonComments` 一致：去 `//` 行注释与尾逗号，
-// **字符串字面量不动**。pi 不从包根导出该函数，这里按同一语义实现——**升级 pi 时复查**
-// （服务端配置校验 `checkConfigFileText` 依赖这份口径；客户端模型表单卡 3b 起才接线）。
-//
-// **不支持 `/* */` 块注释**（与 pi 一致）：块注释会被原样保留，随后 `parseJsonc` 解析失败，
-// 报的就是 JSON.parse 的语法错误——不要为了「宽容」自己加一层块注释剥离。
-//
-// `countJsoncLosses` 与 `stripJsonComments` 共用 `stripJsonc`（同一套正则），不另写语义：
-// 「会不会丢注释 / 尾逗号」与「丢了几处」必须永远是同一个答案。
+// 语义与 pi `dist/utils/json.js` 的 `stripJsonComments` 一致：去 `//` 行注释与尾逗号，**字符串字面量不动**。pi 不从包根导出该函数，这里按同一语义实现——**升级 pi 时复查**
+// （服务端配置校验 `checkConfigFileText` 依赖这份口径；客户端模型表单卡 3b 起才接线）。**不支持 `/* */` 块注释**（与 pi 一致）：块注释会被原样保留，随后 `parseJsonc` 解析失败，不要为了「宽容」自己加一层块注释剥离。
+// `countJsoncLosses` 与 `stripJsonComments` 共用 `stripJsonc`（同一套正则），不另写语义：「会不会丢注释 / 尾逗号」与「丢了几处」必须永远是同一个答案。
 
 /** 字符串字面量 | `//` 行注释（字符串分支整体回填，故 `"https://x"` 里的 `//` 不是注释） */
 const COMMENT_PATTERN = /"(?:\\.|[^"\\])*"|\/\/[^\n]*/g;

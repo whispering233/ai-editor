@@ -80,15 +80,8 @@ export interface ToolProposalResult {
   summary: string;
 }
 
-/**
- * 构造提案对象（S6.6 产出）：生成 prop_ id + 绑定 project_id + 应用层写入 createdAt。
- * 返回**完整 Proposal**（供 S7.4 提案仓存储）；run 函数只把 { proposal_id, summary }
- * 作为 tool_result 返回（S7.4 同时需要完整对象，故此处返回完整结构）。
- *
- * **入口约定**：build 为纯产出层（无 signal 参数，不做中止检查）——S7.4 提案仓统一走
- * 各工具 run 入口（含 checkProposalAborted）；build 仅供构建期复用（测试断言结构、
- * S7.4 需要完整对象时经 run 内部产出路径间接获取），直接调用方自行保证无并发取消语义。
- */
+/** 构造提案对象（S6.6 产出）：生成 prop_ id + 绑定 project_id + 应用层写入 createdAt。返回**完整 Proposal**（供 S7.4 提案仓存储）；run 函数只把 { proposal_id, summary } 作为 tool_result 返回。
+ * **入口约定**：build 为纯产出层（无 signal 参数，不做中止检查）——S7.4 提案仓统一走各工具 run 入口（含 checkProposalAborted）；build 仅供构建期复用（测试断言结构），直接调用方自行保证无并发取消语义。 */
 export function buildProposal(
   ctx: ToolContext,
   type: string,
@@ -130,13 +123,8 @@ export function refOutlineNodeExists(node: OutlineFileNode): ProposalReference {
   return { kind: "outline_node", id: node.id, updated_at: node.updated_at, check: "exists" };
 }
 
-/**
- * 解析端点（关系 source/target、Delta target 共用）：id → { 类型, 引用快照 }。
- * 判定顺序：实体表优先（getEntity 已过滤软删），其次大纲树（存在且未软删）；
- * 两者皆不命中抛错（工具执行「抛错即失败」，executor 转结构化结果喂回 LLM 自纠）。
- * root 是树根而非端点，直接拒绝。
- * `nodeType` 仅大纲节点侧给出（关系矩阵收窄用：卷/章/场景区分）；实体侧不填。
- */
+/** 解析端点（关系 source/target、Delta target 共用）：id → { 类型, 引用快照 }。判定顺序：实体表优先（getEntity 已过滤软删），其次大纲树（存在且未软删）；
+ * 两者皆不命中抛错（工具执行「抛错即失败」，executor 转结构化结果喂回 LLM 自纠）；root 是树根而非端点，直接拒绝；`nodeType` 仅大纲节点侧给出（关系矩阵收窄用：卷/章/场景区分），实体侧不填。 */
 export function resolveEndpoint(
   ctx: ToolContext,
   id: string,
@@ -197,12 +185,8 @@ export function checkProposalAborted(signal?: AbortSignal): void {
   throwIfAborted(signal);
 }
 
-/**
- * 提案工具 run 骨架（全部 propose_* 同形）：入口中止检查 → 各自的 build → 只把
- * `{ proposal_id, summary }` 作为 tool_result 回给模型（预览细节走 `Proposal.preview`
- * 随 `tool_execution_end` 的 details 下发）。
- * 参数只有该工具的构建函数——差异全在 build 里，这里不装「走哪条路」的分派开关。
- */
+/** 提案工具 run 骨架（全部 propose_* 同形）：入口中止检查 → 各自的 build → 只把 `{ proposal_id, summary }` 作为 tool_result 回给模型
+ * （预览细节走 `Proposal.preview`，随 `tool_execution_end` 的 details 下发）；参数只有该工具的构建函数——差异全在 build 里，这里不装「走哪条路」的分派开关。 */
 export function proposalRun<Args>(
   build: (ctx: ToolContext, args: Args) => Proposal,
 ): (ctx: ToolContext, args: Args, signal?: AbortSignal) => ToolProposalResult {

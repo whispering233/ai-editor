@@ -1,11 +1,7 @@
-// 大纲展示编号（卷号 + 章号）派生纯函数。语义见 `docs/design/10-data-model.md` §4（UI 展示编号 ≠
-// 服务端 `deriveChapterOrder`）、§15；渲染形态见 `docs/ui/DESIGN.md` §`type-badge`。
+// 大纲展示编号（卷号 + 章号）派生纯函数。语义见 `docs/design/10-data-model.md` §4（UI 展示编号 ≠ 服务端 `deriveChapterOrder`）、§15；渲染形态见 `docs/ui/DESIGN.md` §`type-badge`。
 //
-// **章序唯一来源 = `deduction.ts` 的 `orderVisibleChapters`**（可见章先序：只计未软删章、含存量直挂
-// root 的章、软删节点的整棵子树跳过）——本模块只补「卷号」与「章 → 所属卷」归属，不得另写一套章号遍历。
-// **卷号规则只在本模块出现一处**（大纲页徽标、小说文档导出的卷目录名都消费本函数）。
-//
-// **不 import zod / 不 import Node 内置**：纯函数，客户端可安全经 shared 根入口打包。
+// **章序唯一来源 = `deduction.ts` 的 `orderVisibleChapters`**（可见章先序：只计未软删章、含存量直挂 root 的章、软删节点的整棵子树跳过）——本模块只补「卷号」与「章 → 所属卷」归属，不得另写一套章号遍历。
+// **卷号规则只在本模块出现一处**（大纲页徽标、小说文档导出的卷目录名都消费本函数）。**不 import zod / 不 import Node 内置**：纯函数，客户端可安全经 shared 根入口打包。
 
 import { orderVisibleChapters } from "./deduction.js";
 import type { DeductionTreeLike } from "./deduction.js";

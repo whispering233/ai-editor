@@ -53,11 +53,8 @@ const deductionCandidateArgsSchema = Type.Object(
   { additionalProperties: false },
 );
 
-/**
- * submit_deduction_round 入参：只有 `candidates`——推演的轮次身份
- * （`sessionId` / `parentCandidateId` / `replaceRoundId` / `params`）来自
- * `ToolContext.deduction`（服务端注入），**不是模型能传的参数**。
- */
+/** submit_deduction_round 入参：只有 `candidates`——推演的轮次身份（`sessionId` / `parentCandidateId` / `replaceRoundId` / `params`）
+ * 来自 `ToolContext.deduction`（服务端注入），**不是模型能传的参数**。 */
 export const submitDeductionRoundArgsSchema = Type.Object(
   {
     candidates: Type.Array(deductionCandidateArgsSchema, {

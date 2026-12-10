@@ -105,10 +105,8 @@ function currentAuthor(ctx: ToolContext): AuthorEntry | null {
   return resolveAuthor(readProjectFile(ctx.outlineDir)?.author_id);
 }
 
-/**
- * 需要作家事实的路径（读 / 写风格说明）用的严格解析。
- * @throws Error 工作区未关联预置作家（`author_id` 缺失 / 未知）——风格说明的来源不存在
- */
+/** 需要作家事实的路径（读 / 写风格说明）用的严格解析。
+ * @throws Error 工作区未关联预置作家（`author_id` 缺失 / 未知）——风格说明的来源不存在 */
 function requireAuthor(ctx: ToolContext): AuthorEntry {
   const author = currentAuthor(ctx);
   if (author === null) {
@@ -129,33 +127,24 @@ function workNameOf(author: AuthorEntry | null, workId: string | null): string {
   return resolveWork(author.id, workId)?.name ?? PRACTICE_OTHER_WORK_LABEL;
 }
 
-/**
- * 样本行（两个样本侧只读工具与仿写点评共用）。
- * @throws Error 样本不存在
- */
+/** 样本行（两个样本侧只读工具与仿写点评共用）。
+ * @throws Error 样本不存在 */
 function requireSample(ctx: ToolContext, sampleId: string): PracticeSampleRow {
   const sample = getPracticeSample(ctx.db, sampleId);
   if (sample === null) throw new Error(`练习样本不存在（sample_id=${sampleId}）`);
   return sample;
 }
 
-/**
- * 自由练习篇（自由稿只读、自由点评、出题共用）。
- * @throws Error 篇不存在
- */
+/** 自由练习篇（自由稿只读、自由点评、出题共用）。
+ * @throws Error 篇不存在 */
 function requirePiece(ctx: ToolContext, pieceId: string): PracticePieceRow {
   const piece = getPracticePiece(ctx.db, pieceId);
   if (piece === null) throw new Error(`自由练习不存在（piece_id=${pieceId}）`);
   return piece;
 }
 
-/**
- * 文本分页切片 + 截断续读提示（形状照 `query/manuscript.ts` 的 get_chapter_text：同样只认字符下标，
- * 同样由被截断的那一页显式告知续读起点）。
- *
- * clamp 上限取 `MAX_TEXT_PAGE_CHARS`（与 get_chapter_text **同一常量**）——预算必须连 JSON 信封
- * 与续读提示一起压进单条工具结果预算（agent 侧 `TOOL_RESULT_MAX_TOKENS`，实测口径见 manuscript.ts）。
- */
+/** 文本分页切片 + 截断续读提示（形状照 `query/manuscript.ts` 的 get_chapter_text：只认字符下标，由被截断的那页显式告知续读起点）。
+ * clamp 上限取 `MAX_TEXT_PAGE_CHARS`（与 get_chapter_text **同一常量**）——预算必须连 JSON 信封与续读提示一起压进单条工具结果预算（agent 侧 `TOOL_RESULT_MAX_TOKENS`，实测口径见 manuscript.ts）。 */
 function readTextPage<T extends object>(
   fields: T,
   sourceText: string,
@@ -179,10 +168,8 @@ function readTextPage<T extends object>(
   return { ...fields, char_count: sourceText.length, offset, returned_chars: slice.length, text, truncated };
 }
 
-/**
- * 范文快照只读分页（get_practice_sample(sample_id, offset?, max_chars?)）。
- * @throws Error 样本不存在；offset 非非负整数（schema 之外防御）
- */
+/** 范文快照只读分页（get_practice_sample(sample_id, offset?, max_chars?)）。
+ * @throws Error 样本不存在；offset 非非负整数（schema 之外防御） */
 export function runGetPracticeSample(ctx: ToolContext, args: PracticeTextPageArgs): PracticeSampleTextPage {
   const sample = requireSample(ctx, args.sample_id);
   return readTextPage(
@@ -196,11 +183,8 @@ export function runGetPracticeSample(ctx: ToolContext, args: PracticeTextPageArg
   );
 }
 
-/**
- * 用户仿写稿只读分页（get_practice_draft(sample_id, offset?, max_chars?)）。
- * 未写稿 → char_count=0、text=""（不报错）；**只读**——工具面不存在写稿工具。
- * @throws Error 样本不存在；offset 非非负整数
- */
+/** 用户仿写稿只读分页（get_practice_draft(sample_id, offset?, max_chars?)）：未写稿 → char_count=0、text=""（不报错）；
+ * **只读**——工具面不存在写稿工具。@throws Error 样本不存在；offset 非非负整数 */
 export function runGetPracticeDraft(ctx: ToolContext, args: PracticeTextPageArgs): PracticeSampleTextPage {
   const sample = requireSample(ctx, args.sample_id);
   return readTextPage(
@@ -214,22 +198,15 @@ export function runGetPracticeDraft(ctx: ToolContext, args: PracticeTextPageArgs
   );
 }
 
-/**
- * 用户自由练习稿只读分页（get_free_draft(piece_id, offset?, max_chars?)）。
- * 未写稿 → char_count=0、text=""（不报错）；**只读**——工具面不存在写稿工具。
- * @throws Error 篇不存在；offset 非非负整数
- */
+/** 用户自由练习稿只读分页（get_free_draft(piece_id, offset?, max_chars?)）：未写稿 → char_count=0、text=""（不报错）；
+ * **只读**——工具面不存在写稿工具。@throws Error 篇不存在；offset 非非负整数 */
 export function runGetFreeDraft(ctx: ToolContext, args: FreeDraftPageArgs): FreeDraftTextPage {
   const piece = requirePiece(ctx, args.piece_id);
   return readTextPage({ piece_id: piece.id }, piece.draft, args);
 }
 
-/**
- * 作家风格说明只读分页（get_style_notes(offset?, max_chars?)）——自由练习点评的**唯一依据**
- * （仿写点评可按需参考，不强制引用）。
- * 内容 = 用户覆盖 `??` 预置；整份说明按长文分页（不整份灌入上下文）。
- * @throws Error 工作区未关联预置作家；offset 非非负整数
- */
+/** 作家风格说明只读分页（get_style_notes(offset?, max_chars?)）——自由练习点评的**唯一依据**（仿写点评可按需参考）；
+ * 内容 = 用户覆盖 `??` 预置，整份按长文分页（不整份灌入上下文）。@throws Error 工作区未关联预置作家；offset 非非负整数 */
 export function runGetStyleNotes(ctx: ToolContext, args: StyleNotesPageArgs): StyleNotesTextPage {
   const author = requireAuthor(ctx);
   const notes = effectiveStyleNotes(ctx, author);
@@ -251,10 +228,8 @@ function keepVerbatimQuotes(quotes: readonly string[], source: string, dropped: 
   return kept;
 }
 
-/**
- * 维度上限守卫（两个提交工具共用）：超 `MAX_FEEDBACK_DIMENSIONS` **抛错即失败**（不编码进 content）。
- * @throws Error 维度超上限
- */
+/** 维度上限守卫（两个提交工具共用）：超 `MAX_FEEDBACK_DIMENSIONS` **抛错即失败**（不编码进 content）。
+ * @throws Error 维度超上限 */
 function assertDimensionLimit(count: number): void {
   if (count > MAX_FEEDBACK_DIMENSIONS) {
     throw new Error(
@@ -281,14 +256,8 @@ function toDimensions(
   }));
 }
 
-/**
- * 提交仿写点评卡（submit_style_feedback(sample_id, dimensions[], summary?)）——写 `practice_samples.feedback`。
- *
- * 口径：引用校验源 = 范文 `text`（`sample_quotes`）与仿写稿 `draft`（`draft_quotes`）；
- * **全部引用非法时仍成功写卡**（卡片可以没有引用——诊断不依赖引用数）。只写 `feedback`：
- * 范文与用户稿一字不动。
- * @throws Error 维度超上限；样本不存在
- */
+/** 提交仿写点评卡（submit_style_feedback(sample_id, dimensions[], summary?)）——写 `practice_samples.feedback`；口径：引用校验源 = 范文 `text`
+ * （`sample_quotes`）与仿写稿 `draft`（`draft_quotes`）；**全部引用非法时仍成功写卡**（诊断不依赖引用数）；只写 `feedback`，范文与用户稿一字不动。@throws Error 维度超上限；样本不存在 */
 export function runSubmitStyleFeedback(
   ctx: ToolContext,
   args: SubmitStyleFeedbackArgs,
@@ -307,13 +276,8 @@ export function runSubmitStyleFeedback(
   return { saved: true, dimension_count: dimensions.length, dropped_quotes: dropped.count };
 }
 
-/**
- * 提交自由练习点评卡（submit_free_feedback(piece_id, dimensions[], summary?)）——写
- * `practice_free_pieces.feedback`（卡形与仿写**同形**，差别只在引用校验源）。
- *
- * 口径：引用校验源 = 风格说明（用户覆盖 `??` 预置）与自由稿 `draft`；其余同仿写。
- * @throws Error 维度超上限；篇不存在；工作区未关联预置作家（风格说明的来源不存在）
- */
+/** 提交自由练习点评卡（submit_free_feedback(piece_id, dimensions[], summary?)）——写 `practice_free_pieces.feedback`（卡形与仿写**同形**）。
+ * 口径：引用校验源 = 风格说明（用户覆盖 `??` 预置）与自由稿 `draft`，其余同仿写。@throws Error 维度超上限；篇不存在；工作区未关联预置作家 */
 export function runSubmitFreeFeedback(
   ctx: ToolContext,
   args: SubmitFreeFeedbackArgs,
@@ -333,14 +297,8 @@ export function runSubmitFreeFeedback(
   return { saved: true, dimension_count: dimensions.length, dropped_quotes: dropped.count };
 }
 
-/**
- * 出题（submit_practice_topic(piece_id, topic, brief?)）——写 `practice_free_pieces.topic` / `brief`
- * （`brief` 省略 = 不改）。
- *
- * **题目非空 → 抛错拒写**（防覆盖已出的题 / 用户已开始的练习；不满意的题 = 删掉该篇重建，
- * 不做覆盖式换题）；空白题目同样拒写（落库会在界面留一条看不见的「已出题」记录）。
- * @throws Error 该篇已有题目；题目空白；篇不存在
- */
+/** 出题（submit_practice_topic(piece_id, topic, brief?)）——写 `practice_free_pieces.topic` / `brief`（`brief` 省略 = 不改）。
+ * **题目非空 → 抛错拒写**（防覆盖已出的题 / 用户已开始的练习；换题 = 删掉该篇重建，不做覆盖式换题），空白题目同样拒写（会留一条看不见的「已出题」记录）；@throws Error 该篇已有题目；题目空白；篇不存在 */
 export function runSubmitPracticeTopic(
   ctx: ToolContext,
   args: SubmitPracticeTopicArgs,

@@ -1,11 +1,8 @@
 // 工具参数 schema：外部检索（web_search）
 //
-// 契约见 docs/api/tool-calling.md「外部检索（自动）」：**只做检索，不做正文抓取、不落盘缓存**；
-// 过滤语法直接写在 query 里（DeepSeek 支持 `site:` / `-site:` / `after:` / `lang:` / `"精确短语"`），
+// 契约见 docs/api/tool-calling.md「外部检索（自动）」：**只做检索，不做正文抓取、不落盘缓存**；过滤语法直接写在 query 里（DeepSeek 支持 `site:` / `-site:` / `after:` / `lang:` / `"精确短语"`），
 // 不自造 recency / domain 一类结构化字段——参数面越宽，模型越容易编出不存在的语义。
-//
-// 上限常量**只在本文件定义**：schema 与工具描述（`../index.ts`）都从这里插值，
-// 散文与注释只引常量名、不复述数字（docs/…「数值单源」）。
+// 上限常量**只在本文件定义**：schema 与工具描述（`../index.ts`）都从这里插值，散文与注释只引常量名、不复述数字（docs/…「数值单源」）。
 
 import { Type, type Static } from "@earendil-works/pi-ai";
 
@@ -33,12 +30,8 @@ export const webSearchArgsSchema = Type.Object(
 
 export type WebSearchArgs = Static<typeof webSearchArgsSchema>;
 
-/**
- * 一条检索命中（工具结果项，保持上游返回顺序）。
- * `summary` 为空时由 `runWebSearch` 回落到 `snippet`；`snippet` **只作回落源**，投影后不回传。
- * `truncated` 仅在摘要超过 `MAX_SEARCH_SUMMARY_CHARS` 被截断时出现（正常摘要不带）。
- * `date` / `authority` 缺省即省略（空字段不写进结果，省 token 且不诱导模型引用不存在的值）。
- */
+/** 一条检索命中（工具结果项，保持上游返回顺序）。`summary` 为空时由 `runWebSearch` 回落到 `snippet`；`snippet` **只作回落源**，投影后不回传。
+ * `truncated` 仅在摘要超过 `MAX_SEARCH_SUMMARY_CHARS` 被截断时出现（正常摘要不带）；`date` / `authority` 缺省即省略（空字段不写进结果，省 token 且不诱导模型引用不存在的值）。 */
 export interface WebSearchHit {
   title: string;
   url: string;

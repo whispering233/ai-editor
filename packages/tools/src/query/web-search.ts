@@ -42,10 +42,8 @@ function projectHit(hit: WebSearchHit): WebSearchHit {
   return projected;
 }
 
-/**
- * 检索外部网页，返回可引用的摘要列表（保持上游顺序）。
- * @throws Error 未注入检索通道 / query 为空白 / 上游失败（server 侧映射为可读文案）
- */
+/** 检索外部网页，返回可引用的摘要列表（保持上游顺序）。
+ * @throws Error 未注入检索通道 / query 为空白 / 上游失败（server 侧映射为可读文案） */
 export async function runWebSearch(
   ctx: ToolContext,
   args: WebSearchArgs,

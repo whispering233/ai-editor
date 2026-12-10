@@ -57,13 +57,8 @@ export interface DetectConflictsOptions {
   relation_filter?: readonly string[];
 }
 
-/**
- * 关系矛盾检测的纯规则函数（体检端点与工具共用同一份判定）。
- * types 限定参与检测的实体类型（缺省全部）；relation_filter 限定参与检测的关系类型
- * （缺省全部——规则按交集生效：R1 只查集合内的对称类型、R2 只查互斥对均在集合内、R3 只查集合含 kills）。
- * 调用方负责传入**未软删**实体行 / 可见关系（体检取数层已过滤）。
- * 返回按 (entity_a, entity_b) 稳定排序。
- */
+/** 关系矛盾检测的纯规则函数（体检端点与工具共用同一份判定）：types / relation_filter 限定参与检测的实体类型与关系类型（缺省全部，
+ * 规则按交集生效：R1 只查集合内的对称类型、R2 只查互斥对均在集合内、R3 只查集合含 kills）；调用方负责传入**未软删**实体行 / 可见关系；返回按 (entity_a, entity_b) 稳定排序。 */
 export function detectConflictsFrom(
   entities: readonly EntityRow[],
   relations: readonly RelationRecord[],

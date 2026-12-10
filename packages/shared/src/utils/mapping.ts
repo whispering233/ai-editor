@@ -1,8 +1,6 @@
 // 文件字段 ↔ API 字段映射（通用约定指定位置：@whispering233/ai-editor-shared/utils）
-// 约定：请求体/查询参数 snake_case，响应体 camelCase，
-// outline.json / project.json / data.db 行内部 snake_case；
-// **嵌套 data 对象内部字段原样透传**（如 expected_payoff 保持 snake_case，2026-08 修订），
-// camelCase 映射仅应用于 API 顶层字段。
+// 约定：请求体/查询参数 snake_case，响应体 camelCase，outline.json / project.json / data.db 行内部 snake_case；
+// **嵌套 data 对象内部字段原样透传**（如 expected_payoff 保持 snake_case，2026-08 修订），camelCase 映射仅应用于 API 顶层字段。
 // 两侧锚点：T1.1 定义的双套类型（*Row / OutlineFile* / ProjectFileConfig ↔ API 形态）
 
 import type { DeltaRecord, DeltaRow, Entity, EntityRow, RelationRecord, RelationRow } from "../types/entity.js";
@@ -65,11 +63,8 @@ export function mapEntityToRow(entity: Entity): EntityRow {
 
 // ============ 关系（relation_records 表 ↔ API） ============
 
-/**
- * RelationRow → RelationRecord（字段映射；metadata NULL → undefined）
- * 注意：存储的 updated_at / deleted_at 在 API 形态中不暴露（RelationRecord 仅 createdAt）；
- * sourceName/targetName 为服务端联表填充，Row 本身不含
- */
+/** RelationRow → RelationRecord（字段映射；metadata NULL → undefined）。注意：存储的 updated_at / deleted_at 在 API 形态中不暴露（RelationRecord 仅 createdAt）；
+ * sourceName/targetName 为服务端联表填充，Row 本身不含 */
 export function mapRowToRelation(row: RelationRow): RelationRecord {
   return {
     id: row.id,

@@ -35,11 +35,8 @@ type CandidateArgs = SubmitDeductionRoundArgs["candidates"][number];
 /** 提交结果：`ack` 一句话，`details` = 落库的轮次行 */
 export type SubmitDeductionRoundResult = ToolAckResult<DeductionRoundRow>;
 
-/**
- * 提交本轮三条候选（`deduction_rounds` 的唯一写入点）。
- * @throws Error `ToolContext.deduction` 缺失（装配错误）；推演不存在；候选形状非法；
- *   `replaceRoundId` 不属本推演或不是叶子轮
- */
+/** 提交本轮三条候选（`deduction_rounds` 的唯一写入点）。
+ * @throws Error `ToolContext.deduction` 缺失（装配错误）；推演不存在；候选形状非法；`replaceRoundId` 不属本推演或不是叶子轮 */
 export function runSubmitDeductionRound(ctx: ToolContext, args: SubmitDeductionRoundArgs): SubmitDeductionRoundResult {
   const deduction = requireDeductionContext(ctx);
   validateCandidates(args.candidates, deduction.params.chapter_count);
@@ -79,11 +76,8 @@ function requireDeductionContext(ctx: ToolContext): DeductionToolContext {
   return deduction;
 }
 
-/**
- * 候选的业务校验（schema 表达不了的部分）：label `trim` 后非空、章数不超本轮上界、
- * `tags` 走 shared `nodeTagsSchema`（条数与单字长度上限的唯一来源，不在 schema 里复述数字）。
- * @throws Error 第一条不合规的候选 / 章的位置与原因
- */
+/** 候选的业务校验（schema 表达不了的部分）：label `trim` 后非空、章数不超本轮上界、`tags` 走 shared `nodeTagsSchema`（条数与单字长度上限的唯一来源）。
+ * @throws Error 第一条不合规的候选 / 章的位置与原因 */
 function validateCandidates(candidates: readonly CandidateArgs[], chapterCount: number): void {
   candidates.forEach((candidate, candidateIndex) => {
     const at = `第 ${candidateIndex + 1} 条候选`;
@@ -107,12 +101,8 @@ function validateCandidates(candidates: readonly CandidateArgs[], chapterCount: 
   });
 }
 
-/**
- * 旧轮必须可替换：属本推演 + 叶子轮。
- * 叶子轮判据 = 没有其它轮次的 `parent_candidate_id` 指向它的任一候选（下游轮次依赖它，
- * 删掉会让下游变成树上不可达的分支）。
- * @throws Error 轮次不在本推演（含不存在）/ 已有下游轮次
- */
+/** 旧轮必须可替换：属本推演 + 叶子轮（叶子轮判据 = 没有其它轮次的 `parent_candidate_id` 指向它的任一候选，删掉会让下游变成树上不可达的分支）。
+ * @throws Error 轮次不在本推演（含不存在）/ 已有下游轮次 */
 function assertReplaceableRound(rounds: readonly DeductionRoundRow[], roundId: string): void {
   const target = rounds.find((round) => round.id === roundId);
   if (target === undefined) {

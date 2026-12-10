@@ -1,8 +1,6 @@
-// EPUB 3 导出：包条目组装（纯函数）。语义与边界见 `docs/design/100-epub-export.md`；
-// 端点契约见 `docs/api/10-api-project.md`「GET /api/v1/project/export-novel-epub」。
+// EPUB 3 导出：包条目组装（纯函数）。语义与边界见 `docs/design/100-epub-export.md`；端点契约见 `docs/api/10-api-project.md`「GET /api/v1/project/export-novel-epub」。
 //
-// **不 import fflate / zod / Node 内置**：本模块只产出 `{path, content, store?}` 文本条目，
-// zip 由服务端（`fflate` 的 `zipSync`）完成——shared 会进客户端包，压缩实现不在这里。
+// **不 import fflate / zod / Node 内置**：本模块只产出 `{path, content, store?}` 文本条目，zip 由服务端（`fflate` 的 `zipSync`）完成——shared 会进客户端包，压缩实现不在这里。
 // **编号不重算**：卷号 / 章号 / 卷归属一律取 `numberVisibleOutline`（`outline-numbering.ts`）。
 
 import type { DeductionTreeLike } from "./deduction.js";
@@ -189,11 +187,8 @@ h1 { margin: 1.2em 0; font-size: 1.4em; text-align: center; }
 p { margin: 0.4em 0; text-indent: 2em; }
 `;
 
-/**
- * 组装完整 EPUB 3 条目序列（顺序固定）：
- * `mimetype`（stored）→ `META-INF/container.xml` → `OEBPS/content.opf` → `OEBPS/nav.xhtml`
- * → `OEBPS/styles/book.css` → 每可见章一个 `OEBPS/text/chapter-NNN.xhtml`。
- */
+/** 组装完整 EPUB 3 条目序列（顺序固定）：`mimetype`（stored）→ `META-INF/container.xml` → `OEBPS/content.opf` → `OEBPS/nav.xhtml`
+ * → `OEBPS/styles/book.css` → 每可见章一个 `OEBPS/text/chapter-NNN.xhtml`。 */
 export function buildEpubEntries(input: EpubBuildInput): EpubEntry[] {
   // 章区间：只在**取数层**过滤；`numbering` 仍是全书编号（章号不重编），卷号也不变
   const kept =

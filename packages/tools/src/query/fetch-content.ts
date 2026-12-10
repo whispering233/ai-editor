@@ -10,10 +10,8 @@
 import type { ToolContext } from "../context.js";
 import { MAX_FETCH_URL_CHARS, type FetchContentArgs, type FetchedPage } from "../schemas/index.js";
 
-/**
- * 打开一个网页，返回上游提取的正文。
- * @throws Error 未注入抓取通道 / URL 非法（无法解析、非 http(s)、含账号密码、过长）/ 上游失败
- */
+/** 打开一个网页，返回上游提取的正文。
+ * @throws Error 未注入抓取通道 / URL 非法（无法解析、非 http(s)、含账号密码、过长）/ 上游失败 */
 export async function runFetchContent(
   ctx: ToolContext,
   args: FetchContentArgs,
