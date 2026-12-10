@@ -1,19 +1,9 @@
-// 推演参数面板（DESIGN.md `deduction-page`「参数面板」）：受控 `Dialog`，四段分组
-//   ① 故事前提（仅「卷起点 + 该卷暂无可见章 + 根轮」显示；`TextArea`）
-//   ② 本轮章数（`Segmented`，档位派生自 shared 常量）
-//   ③ 目标 / 必含要素 / 禁忌（目标与禁忌 = 自由文本；必含要素 = 实体多选）
-//   ④ 冲突强度 / 结构功能（`Segmented`，枚举复用 `CHAPTER_TENSIONS` / `CHAPTER_FUNCTIONS`）+ 三格走向标签
-//
-// 保存后作为**下一轮**的参数（页面状态），不回写已生成的轮次——参数随轮落档在服务端
-// （`DeductionRound.params` 是那轮的快照），本面板只影响下一次生成。
-//
-// 分层（同 `export-book-dialog` 先例）：portal 在 SSR 渲染不出来 ⇒ 内容体 `DeductionParamsFormBody`
-// 单独导出供 `renderToString` 走查；容器 `DeductionParamsDialog` 负责弹窗外壳、实体候选拉取、
-// 在途态与关框闸门。
-//
-// 必含要素的候选数据源 = `GET /api/v1/entity/:type`（7 类实体各一次，`MAX_ENTITY_LIST_LIMIT` 取满：
-// 候选要全，静默截断到默认条数会让作者找不到要写的那个实体）。没有跨类型的实体聚合端点，
-// 也不新增——7 个只读 GET 是既有端点组合。
+// 推演参数面板（DESIGN.md `deduction-page`「参数面板」）：受控 `Dialog`，四段分组——
+//   ① 故事前提（仅「卷起点 + 该卷暂无可见章 + 根轮」显示，`TextArea`） ② 本轮章数（`Segmented`，档位 = shared 常量）
+//   ③ 目标 / 必含要素 / 禁忌（后两者 = 自由文本 / 实体多选） ④ 冲突强度 / 结构功能（`CHAPTER_TENSIONS` / `CHAPTER_FUNCTIONS`）+ 走向标签
+// 保存后只作为**下一轮**的参数（参数随轮落档在服务端，`DeductionRound.params` 是那轮快照），不回写已生成的轮次。
+// 分层（同 `export-book-dialog`）：容器 `DeductionParamsDialog` 管外壳 / 取数 / 在途态；内容体 `DeductionParamsFormBody` 单独导出供 `renderToString` 走查（portal 在 SSR 渲染不出来）。
+// 必含要素候选 = `GET /api/v1/entity/:type`（7 类各一次，`MAX_ENTITY_LIST_LIMIT` 取满，不静默截断）；不新增跨类型聚合端点。
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Input, Segmented, Select } from "antd";

@@ -1,23 +1,8 @@
-// 人物详情（卡 3.2）：五 tab（人物档案 / 阅读进度 / 人物关系网 / 其他关联 / 正文提及）——替换工作台右栏原来的泛型 `EntityDetail`。// 卡 3.3：`description` 必填（**仅前端**）+ `current_position` 失效回落与「配置未加载不误判」三态判据。
-// 卡 6.2：**删「基础信息 / 可变数据」分区**（数据层可变性分层不进 UI）——一个 card 内档案式字段网格
-//   （label 左置、单行字段两列、长文本/标签列表整行）；阅读进度 tab **同一网格、值画纯文本**（非 disabled 输入框）。
-// 契约：`docs/ui/DESIGN.md` §数据展示 `character-workbench`（页头壳保持 + tab 行 + 只读语义 + 档案网格）与 `tabs`
-//   （antd line 型；页内 tab **不进 URL**，刷新回落默认 tab；有 tab 的页面页头传 `divider={false}`——
-//   tab 条自带 1px hairline 底线即分割线，与设置页同款）；
-//   `docs/design/10-data-model.md` §14：不变式 1（不可变字段不参与 Delta、人工可编辑）、
-//   不变式 2（不可变字段两视图必然相同）、不变式 3（**只有「人物档案」可编辑**、
-//   「阅读进度」= `computeState(at_node = current_position)`、**只读**）；
-//   `docs/db/10-db-novel.md`「人物 data 分层」（字段归属 + `description` 必填仅前端校验）。
-// 页头：复用 `PageHeader` 壳（标题 + 保存/移入回收站 + 元信息行）；**取消**元信息行「变更记录 N 条」按钮
-//   （入口被 tab 2 吸收——状态预览不再需要手动展开）。
-// 只读语义：阅读进度 tab **不渲染输入控件与面板工具条**（字段值 = 纯文本、面板 = 名称+值行）——
-//   两 tab 的字段 label 与网格位置逐一致（对比无位移），比一排灰底 disabled 输入框干净。
-// 卡 3.3 修复轮（oracle 三条打磨）：对象值只读渲染不再 `[object Object]`（`readOnlyFieldValue` 走紧凑 JSON + 截断）；
-//   「描述为空」提示（硬必填的前置提示，仅可编辑态）；大纲在途加载时 tab 2 在位置提示位补同一句加载文案。
-// 关系区块：卡 3.6 建（人↔人关系网 + 其他关联）；卡 6.3 改为**彼此独立的 tab**（与两个字段 tab 平级——
-//   关系不参与 `computeState`，但不放在字段 tab 之下、也不共享折叠壳：五个 tab = 五个数据集）。
-// 数据：GET /entity/character/:id（含 relations + deltaCount）、PUT partial（diffData 只提交变更字段 + 姓名）、
-//   DELETE（软删 + 级联计数 → 跳 `#/characters`）、POST /delta/compute（tab 2 自动计算）、POST/DELETE /relation。
+// 人物详情（工作台右栏）：五 tab = 人物档案 / 阅读进度 / 人物关系网 / 其他关联 / 正文提及（彼此独立的五个数据集）。
+// 契约 = `docs/ui/DESIGN.md` §数据展示 `character-workbench` 与 `tabs`（页内 tab **不进 URL**，页头传 `divider={false}`）；
+// 页头 = `PageHeader` 壳；`docs/design/10-data-model.md` §14 不变式：**只有「人物档案」可编辑**，
+// 「阅读进度」= `computeState(at_node = current_position)` **只读**（值画纯文本、只读渲染走 `readOnlyFieldValue`）；
+// 字段归属与 `description` 必填（**仅前端**）见 `docs/db/10-db-novel.md`「人物 data 分层」；GET / PUT partial / DELETE / POST /delta/compute。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatTimestamp, MENTION_DEFAULT_CHAPTER_LIMIT } from "@whispering233/ai-editor-shared";
 import type { CharacterMentionsRes, ComputeStateResult } from "@whispering233/ai-editor-shared";
@@ -125,9 +110,8 @@ function FieldControl({
           placeholder="输入后回车添加下一项"
         />
       );
-    // 枚举下拉（人物 `priority` 等）：选项与标签由字段配置给出（单一定义 = shared 常量）。
-    // 清除 → `null`（= 未分级；空串不是合法档位，服务端 schema 会 400），故 allowClear 的
-    // undefined 统一归一为 null；缺省占位文案 = DESIGN.md 契约「未分级」
+    // 枚举下拉：选项与标签由字段配置给出（单一定义 = shared 常量）；清除 → `null`（= 未分级，空串不是合法档位、服务端 400），
+    // 故 allowClear 的 undefined 统一归一为 null；缺省占位文案 = DESIGN.md 契约「未分级」
     case "select":
       return (
         <Select

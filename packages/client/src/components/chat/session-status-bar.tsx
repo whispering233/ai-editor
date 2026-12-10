@@ -1,9 +1,8 @@
 // 会话状态栏（DESIGN.md `session-status-bar`）：输入区（Sender → 配置行 → 状态栏）最底一行只读观测层。
-// 数字全部由服务端算好下发（口径 = docs/design/20-context.md §2.1），本组件只渲染 lib/session-status.ts
-// 组装好的视图：一行 caption 字号 + tabular-nums、无底色 / 无描边 / 无图标、hover 走原生 title（多行）。
-// 窄栏自适应 = 容器查询声明式隐藏（不足先隐累计 tokens、再隐缓存段；不折行、不 JS 测宽）——
-// 面板宽 ≠ 视口，media query 不可替代；类字面量只能写在这里（Tailwind 只扫字面量类名，不能拼常量），
-// 阈值数值唯一定义处 = lib/session-status.ts（同值断言见 lib/session-status.test.ts）。
+// 数字全由服务端算好下发（口径 = docs/design/20-context.md §2.1），本组件只渲染 lib/session-status.ts 的视图：
+// caption + tabular-nums、无底色 / 无描边 / 无图标、hover 走原生 title。
+// 窄栏自适应 = 容器查询声明式隐藏（不足先隐累计 tokens、再隐缓存段，不 JS 测宽）——面板宽 ≠ 视口；
+// 类字面量只能写在这里（Tailwind 只扫字面量），阈值数值唯一定义处 = lib/session-status.ts（同值断言见 lib/session-status.test.ts）。
 import { theme } from "antd";
 import { useChatStore } from "../../stores/chat";
 import {

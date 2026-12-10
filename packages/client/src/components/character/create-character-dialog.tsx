@@ -1,9 +1,6 @@
-// 新建人物弹窗（卡片 3.5）
-//
-// 契约：`docs/ui/DESIGN.md` §数据展示 `character-create-dialog` 与 `character-workbench`
-//   （左栏行头「+ 新建」`button-primary` / 空态主操作 / 受控 `Dialog` + 不新增色值字号）、
-//   `docs/db/10-db-novel.md`「人物 data 分层」（`description` 必填=**仅前端**、能力面板结构）。
-// 分层：`CreateCharacterFormView` = 纯展示（SSR 走查用，仓内无 jsdom）；`CreateCharacterDialog` = 容器（取数/提交）。
+// 新建人物弹窗：契约 = `docs/ui/DESIGN.md` §数据展示 `character-create-dialog` 与 `character-workbench`（左栏行头「+ 新建」`button-primary`、受控 `Dialog`、不新增色值字号）。
+// `description` 必填 = **仅前端**、能力面板结构见 `docs/db/10-db-novel.md`「人物 data 分层」。
+// 分层：`CreateCharacterFormView` = 纯展示（SSR 走查用，仓内无 jsdom）；`CreateCharacterDialog` = 容器（取数 / 提交）。
 // 单窗两段（基础信息 / 可选字段 / 能力面板），不做多步向导；能力面板三选 = 空白 / 内置模板 / 从已有角色复制。
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Button, Input, Select } from "antd";

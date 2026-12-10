@@ -1,10 +1,8 @@
-// `book-delete-dialog`（DESIGN.md §书架主页）：删书确认框——复用受控 `components/ui/dialog.tsx`，
-// 不新造浮层。契约 = docs/api/10-api-project.md §POST /project/delete。
-//
+// `book-delete-dialog`（DESIGN.md §书架主页）：删书确认框——复用受控 `components/ui/dialog.tsx`，不新造浮层。
+// 契约 = docs/api/10-api-project.md §POST /project/delete。
 // 形态：书名 + 三行后果 + 复选项「同时删除云端备份」（**默认不勾**）+ Footer `[取消]` + `[删除]`（danger）。
 // **删除前的云端推送失败**（未 force，含 409 CLOUD_CONFLICT）→ 服务端**什么都没删**：框内显示错误文案，
-// Footer 换成 `[取消]` + `[仍要删除]`（danger，`force: true`），并写明「最新改动不会上传云端」。
-// 删除在途 `loading` 防连点；删除成功后由调用方（书架页）刷新书架并按需回书架。
+// Footer 换成 `[取消]` + `[仍要删除]`（danger，`force: true`）。删除在途防连点；成功后由书架页刷新书架。
 import { useState } from "react";
 import { Button, Checkbox } from "antd";
 import type { ProjectDeleteRes } from "@whispering233/ai-editor-shared";

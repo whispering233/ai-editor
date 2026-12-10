@@ -1,11 +1,6 @@
-// 批注抽屉（写作页页头「批注」入口打开）
-//
-// 契约 = `docs/design/95-annotations.md` §5、`docs/ui/DESIGN.md` `writing-page`「批注」。
-// 抽屉姿势与 `chapter-history-drawer.tsx` 同款（右贴边 / 480px / zIndex 40 / 无遮罩 /
-// 打开期间右栏聊天临时收起），**理由也相同**：作者要一边看正文一边读意见，遮罩会把正文压暗。
-//
-// 与历史的差别：这里的主操作是**生成**（「审这一章」），落库由 AI 的 `submit_annotations` 完成；
-// 每行只有三态操作，没有编辑 / 删除（v1 口径：作者只处置，不改写 AI 的意见）。
+// 批注抽屉（写作页页头「批注」入口）：契约 = `docs/design/95-annotations.md` §5、`docs/ui/DESIGN.md` `writing-page`「批注」。
+// 姿势与 `chapter-history-drawer.tsx` 同款（右贴边 / 无遮罩 / 打开期间右栏聊天临时收起）——**理由也相同**：遮罩会把正文压暗。
+// 与历史的差别：主操作是**生成**（「审这一章」），落库由 AI 的 `submit_annotations` 完成；每行只有三态操作，无编辑 / 删除（v1 口径）。
 import { useEffect, useMemo, useState } from "react";
 import { Button, Drawer } from "antd";
 import { ANNOTATION_KIND_LABELS, type AnnotationStatus } from "@whispering233/ai-editor-shared";

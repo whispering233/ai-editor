@@ -95,12 +95,11 @@ type SettingDragTarget =
 type CreatingState = { parentId: string | null } | null;
 
 /**
- * 设定树栏：header（`PanelHeader`）+ 常驻控件行 + 行区（自身纵向滚动）。
- * 宽度 / 收起态由壳持有（hooks/use-setting-rail）：本栏只消费 `width`；右侧拖拽手柄由壳作为兄弟渲染。
- * 选中唯一来源 = URL（`nodeId`）；本栏不存选中态，切换 / 清选中一律经 `onSelect`（壳负责守卫与导航）。
- * 左栏（本栏）收起 / 展开入口按外端锚定：两栏都开时在本栏 header `leading`，本栏收起后由详情列页头 `leading` 承载；
- * 右侧详情收起 / 展开入口同样按外端锚定：两栏都开时在详情页头动作组末尾、详情收起时在本栏 header 右端组末尾（`leading` / `onToggleDetail`，
- * 窄屏不传 = 不渲染），见 DESIGN.md §Layout「工作台子栏页头」/ `setting-page`「宽度与两档收起」。
+ * 设定树栏：header（`PanelHeader`）+ 常驻控件行 + 行区（自身纵向滚动）。宽度 / 收起态由壳持有
+ * （hooks/use-setting-rail），本栏只消费 `width`；右侧拖拽手柄由壳作为兄弟渲染。
+ * 选中唯一来源 = URL（`nodeId`）：本栏不存选中态，切换 / 清选中一律经 `onSelect`（壳负责守卫与导航）。
+ * 面板开关外端锚定：左钮两栏都开时在本栏 header `leading`，本栏收起后由详情列页头承载；右钮两栏都开时在
+ * 详情页头动作组末尾、详情收起时在本栏 header 右端组末尾（`leading` / `onToggleDetail`，窄屏不传 = 不渲染）。
  */
 export function SettingRail({
   railRef,
@@ -188,9 +187,8 @@ export function SettingRail({
     onMutated?.();
   }
 
-  // 数据加载：全量 setting + 全量 belongs_to 层级边 → buildSettingTree 组装树；
-  // 同时产出关系 id 映射（删旧边用）与标签候选（筛选下拉）。重拉期间保留旧数据渲染
-  // （roots 不清空——操作后刷新不闪骨架，仅首载 roots === null 显示骨架）。
+  // 数据加载：全量 setting + 全量 belongs_to 层级边 → buildSettingTree 组装树；同时产出关系 id 映射（删旧边）与标签候选。
+  // 重拉期间保留旧数据渲染（roots 不清空——操作后刷新不闪骨架，仅首载 roots === null 显示骨架）。
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -283,8 +281,7 @@ export function SettingRail({
     const t = setTimeout(() => {
       if (focusNewItem(`[data-setting-id="${highlightedId}"]`)) {
         focusedNewSettingRef.current = highlightedId;
-        // 链式新建（DESIGN.md `data-row` 行级交互）：新条目 = 选中 + 聚焦——
-        // 「Enter 新建子级」的守卫是 nodeId === node.id，只聚焦不选中会让下一次 Enter 静默无响应。
+        // 链式新建（DESIGN.md `data-row`）：新条目 = 选中 + 聚焦——守卫是 `nodeId === node.id`，只聚焦不选中会让 Enter 静默无响应。
         // 不在此直接 onSelect：本 effect 跑在 reload 完成后的渲染，此刻新 id 已在树上
         if (nodeId !== highlightedId) onSelect(highlightedId);
       }
@@ -446,9 +443,8 @@ export function SettingRail({
       }
       useUiStore.getState().showToast(`已创建设定《${name}》`);
       if (parentId !== null) expand(parentId);
-      // 高亮 → 聚焦效应里补选中（DESIGN.md `data-row` 链式新建）：本处不直接 onSelect——
-      // reload 是异步的（tick + 加载效应），此刻 roots 还是旧树；聚焦效应在 reload 完成后才跑，
-      // 那时新 id 已在树上（只聚焦不选中 → 再按 Enter 建子级静默无响应，实测踩坑）
+      // 高亮 → 聚焦效应里补选中（DESIGN.md `data-row` 链式新建）：本处不直接 onSelect——reload 是异步的（tick + 加载效应），
+      // 此刻 roots 还是旧树；聚焦效应在 reload 完成后才跑，那时新 id 已在树上（只聚焦不选中 → Enter 静默无响应）。
       setHighlightedId(res.id);
       reload();
     } catch (err) {
@@ -468,10 +464,8 @@ export function SettingRail({
   }
 
   // ============ 选中与行级交互（单击行体进详情 / Enter 新建子级） ============
-  // 手势（与大纲页同一口径，DESIGN.md `setting-page`）：
-  // **单击行体 = 选中并进详情**（经壳 `onSelect` → `#/setting/:id`；同 id 幂等，不重复 push）；
-  // **单击标题 / 描述 = 只就地编辑**（onClick stopPropagation 隔离，不切换选中 / 详情）；
-  // **双击不再承担「进详情」**（旧「单击标题 + 双击详情」互斥已取消）。
+  // 手势（与大纲页同一口径，DESIGN.md `setting-page`）：**单击行体 = 选中并进详情**（经壳 `onSelect` → `#/setting/:id`，同 id 幂等）；
+  // **单击标题 / 描述 = 只就地编辑**（stopPropagation，不切选中）；双击不再承担「进详情」。
   // 行内按钮 / 输入框 / 链接 / 拖拽收尾的鼠标事件不导航（closest 守卫 + stopPropagation）。
 
   /** 选中节点：进详情（URL 唯一来源，壳在 `onSelect` 里做未保存守卫 + 导航）；同 id 幂等 */
@@ -505,8 +499,8 @@ export function SettingRail({
   }
 
   // ============ 拖拽调整层级（嵌套语义：拖到行 = 成为其子级；空白区 = 移为根） ============
-  // belongs_to 防环沿用（canMoveSettingTo 客户端预校验 + 服务端兜底）；改父 = 先建新边
-  // 后删旧边（对齐 EntityDetail.handleSetParent）；设定无 sort_order，同父拖拽为 no-op。
+  // belongs_to 防环沿用（canMoveSettingTo 客户端预校验 + 服务端兜底）；改父 = 先建新边后删旧边
+  // （对齐 EntityDetail.handleSetParent）；设定无 sort_order，同父拖拽为 no-op。
 
   function handleDragStart(e: DragEvent, node: SettingTreeNode) {
     // 筛选生效时禁用拖拽（与大纲页同一口径）：落点在隐藏行上必然歧义——

@@ -1,17 +1,8 @@
-// 设定页壳（DESIGN.md `setting-page`，2026-11 改版）：中栏内 master-detail = 左设定树 rail + 右设定详情。
-// 两种 hash（`#/setting` / `#/setting/:id`）都渲染本壳，`id` 只决定右列内容（详情 / 空态）——
-// rail 的折叠 / 编辑 / 拖拽状态不因选中变化重挂。**选中唯一来源 = URL**：本壳不存选中态，
-// 行单击经 rail `onSelect` → 本壳守卫 + `navigate`；刷新 / 深链 / 前进后退都按 URL 收敛。
-// 窄屏（<1024px）两级互斥（同大纲页）：`#/setting` 只渲染 rail 全宽，
-// `#/setting/:id` 只渲染详情全宽 + 顶部 32px「设定树」返回条（滚动区之外）。
-// 数据：rail 自拉 `GET /entities` + `GET /relations`（settings 树）；详情仍走 `EntityDetail` 自己的 GET。
-// 本壳只持两个 tick：`reloadKey`（详情保存 onSaved / 数据变更信号 → rail 重拉）与 `useDataRefresh`。
-// 未保存守卫：详情上报 dirty，切行 / 清选中 / 窄屏返回条 / 收起右侧详情 / **浏览器后退**
-// （哨兵历史条目，见 hooks/use-back-guard）先 `confirm`。
-// 两档收起（DESIGN.md `setting-page`「宽度与两档收起」，均存于 hooks/use-setting-rail）：
-// 左栏收起 = 不渲染 rail（按钮在详情页头 `leading`）；右侧详情收起 = 详情列整列不渲染、rail 吸收全宽
-// （按钮在 rail header 右端组；不改存宽度、不改 URL、点行不自动展开），两栏不会同时收起。
-// 面板开关外端锚定：左钮只在最左可见列、右钮只在最右可见列（同一页各只渲染一枚）。
+// 设定页壳（DESIGN.md `setting-page`）：中栏内 master-detail = 左设定树 rail + 右设定详情。`#/setting` / `#/setting/:id` 都渲染本壳，
+// `id` 只决定右列内容（rail 状态不因选中重挂）。**选中唯一来源 = URL**：本壳不存选中态，行单击经 rail `onSelect` → 守卫 + `navigate`。
+// 数据：rail 自拉 `GET /entities` + `GET /relations`（settings 树），详情走 `EntityDetail` 自己的 GET；壳只持 `reloadKey` 与 `useDataRefresh`。
+// 未保存守卫：**注册者是详情叶子**，切行 / 清选中 / 窄屏返回条 / 收起右侧详情 / 浏览器后退先 `confirmLeave`（哨兵历史见 hooks/use-back-guard）。
+// 两档收起（存于 hooks/use-setting-rail）：左栏收起 = 不渲染 rail，详情收起 = 整列不渲染、rail 吸收全宽，**两栏不会同时收起**；开关按外端锚定。
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowLeftOutlined } from "@ant-design/icons";
@@ -33,13 +24,8 @@ import { cn } from "../lib/utils";
 import EntityDetail from "./EntityDetail";
 import { useUiStore } from "../stores/ui";
 
-/**
- * 设定工作台壳：`id` 与路由一致（undefined = `#/setting` 无选中）。
- * 左列 rail 宽度 / 收起态由 hooks/use-setting-rail 持有（桌面态默认宽度 = SETTING_RAIL_DEFAULT_WIDTH_CSS）；
- * 右列详情页头由 `EntityDetail` 自己渲染，本壳把面板开关按外端锚定分发：
- * 左栏收起时「展开设定树」进详情页头 `leading`；右侧详情可见时「收起右侧详情」进详情页头动作组末尾
- * （详情收起时回到 rail header 右端组末尾）。
- */
+/** 设定工作台壳：`id` 与路由一致（undefined = `#/setting` 无选中）。左列 rail 宽度 / 收起态由 hooks/use-setting-rail 持有；
+ * 右列详情页头由 `EntityDetail` 自己渲染，本壳把面板开关按外端锚定分发（左栏收起时「展开设定树」进详情页头 `leading`）。 */
 export default function SettingWorkbench({ id }: { id?: string }) {
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const {
@@ -147,8 +133,7 @@ export default function SettingWorkbench({ id }: { id?: string }) {
   const showDetailColumn = !detailHidden && (isDesktop || id !== undefined);
 
   return (
-    // -m-6 / h-[calc(100%+3rem)]：抵消中栏内容区的 p-6（同大纲页 / 人物工作台外壳，见 DESIGN.md
-    // §Layout「设定页的中栏内分栏」）；详情列内补回同一内边距。
+    // -m-6 / h-[calc(100%+3rem)]：抵消中栏内容区的 p-6（同大纲页 / 人物工作台外壳，见 DESIGN.md §Layout「设定页的中栏内分栏」）。
     // 拖拽期间根容器禁文本选中（指针已 capture 在手柄上，兜底防边缘选中）。
     <section
       className={cn(

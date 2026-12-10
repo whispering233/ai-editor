@@ -1,16 +1,9 @@
-// 中栏工具栏（DESIGN.md §Components `main-toolbar`）：**只承载全局操作，不承载项目信息**——
-// 品牌标记 / 项目名 / 阅读进度 / 语言都不在这里（项目名见左栏书名按钮，阅读进度与语言见概览页 / 大纲页），
-// 故本组件**不读项目配置、不按工作区类型（`kind`）分叉**：`novel` / `practice` 同形。
-// 桌面态：右端组 = 刷新（`ml-auto` 起右对齐）；**不含整栏开关**——那两枚由外壳 `ShellPanelToggles`
-// 锚定视口顶带两角（DESIGN.md §Layout「三栏」），本工具栏只在左 / 右栏收起时让出 48px 槽位
-// （`pl-12` / `pr-12`，与 `pl-4` / `pr-4` 互斥，不写 `px-*` 以免同属性覆盖顺序不确定）。
-// 窄屏（<1024px）：右栏是抽屉，开关 = `MessageOutlined`；此态没有顶带开关，故恒 `pl-4` / `pr-4`。
-// 刷新按钮：MainToolbar 是中栏统一头部（全 tab 常驻），在此放刷新 = 一个入口刷所有数据页——
-// 点击调 ui store notifyDataChanged（1），各数据页订阅后重拉。
-// **在途态 = 真实的 GET 计数**（`lib/inflight.ts`，只数读）：按钮转圈 + antd 自动吞掉点击
-// ⇒ 「点了没反应 → 连点」不再发生；不另养一套 per-page 布尔（16 个订阅点里有一半拿不出干净 flag）。
-// 实体列表错误横幅内的「重试」按钮保留：那是错误态行内重试（错误时用户不一定会想到顶部刷新），
-// 与全局刷新不构成重复（不同状态上下文、不同语义）
+// 中栏工具栏（DESIGN.md §Components `main-toolbar`）：**只承载全局操作，不承载项目信息**（品牌 / 项目名 / 阅读进度 / 语言都不在这里），
+// 故**不读项目配置、不按 `kind` 分叉**：`novel` / `practice` 同形。
+// 桌面态：右端组 = 刷新；**不含整栏开关**（那两枚由外壳 `ShellPanelToggles` 锚定视口顶带，DESIGN.md §Layout「三栏」），
+// 本工具栏只在左 / 右栏收起时让出 48px 槽位（`pl-12` / `pr-12`，与 `pl-4` / `pr-4` 互斥，不写 `px-*`）。窄屏无顶带开关（右栏抽屉开关 = `MessageOutlined`），恒 `pl-4` / `pr-4`。
+// 刷新 = 一个入口刷所有数据页（调 `notifyDataChanged`）；**在途态 = 真实的 GET 计数**（`lib/inflight.ts`，只数读），不另养 per-page 布尔。
+// 实体列表错误横幅内的「重试」保留：那是错误态行内重试，与全局刷新不同语义。
 import { Button } from "antd";
 import { MessageOutlined, ReloadOutlined } from "@ant-design/icons";
 import { cn } from "../../lib/utils";

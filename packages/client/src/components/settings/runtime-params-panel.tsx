@@ -1,12 +1,8 @@
-// 设置页「高级 → 运行参数」（docs/ui/DESIGN.md `tab-advanced` → `runtime-params`；卡 4）
-//
-// 一张表单管 `settings.json` 的三个键（重试启用 / 压缩启用 / 出站空闲超时）：读 = `getConfigFile`，
-// 写 = `saveConfigFile`（服务端按 pi 读口径严格 parse + 原子写 + 立即生效，零新 API）。
+// 设置页「高级 → 运行参数」（docs/ui/DESIGN.md `tab-advanced` → `runtime-params`）：一张表单管 `settings.json` 的三个键
+// （重试启用 / 压缩启用 / 出站空闲超时）——读 = `getConfigFile`，写 = `saveConfigFile`（服务端严格 parse + 原子写 + 立即生效）。
 // 组装 / 浅合并 / 校验全在 `lib/runtime-params.ts`（纯函数，有单测）；本文件只管状态与请求。
-//
-// 两个 `Select` 是三态（默认 / 启用 / 关闭）而不是 `Switch`：「默认」= **删键**，客户端不知道 pi 的
-// 缺省值，两态开关会把「未设置」伪装成「关闭」。解析失败禁用编辑并指路下方 JSON 页——
-// `settings.json` 是严格 JSON，不替用户改文件（也不做注释确认）。
+// 两个 `Select` 是**三态**（默认 / 启用 / 关闭）而不是 `Switch`：「默认」= **删键**，客户端不知道 pi 的缺省值；
+// 解析失败禁用编辑并指路下方 JSON 页：`settings.json` 是严格 JSON，**不替用户改文件**（口径同「联网搜索」）。
 import { useEffect, useState } from "react";
 import { Button, InputNumber, Select } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";

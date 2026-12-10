@@ -1,12 +1,8 @@
-// 人物关系网 + 其他关联（卡 3.6 建；卡 6.3 改为彼此独立的 tab 内容）
-// 契约：`docs/ui/DESIGN.md` §数据展示 `character-relations`（行语言 = `data-row`；按 `relationType` 分组 +
-//   条数；行 = 对方姓名（可点切选中该角色）+ 方向箭头 + `metadata` 备注副行 + `icon-button` 删除；
-//   区头操作区右侧 `button-default`「+ 添加人物关系」，目标端类型锁定 `character`；对称关系显示去重 + 「双向」徽标，
-//   不自动建反边）与「其他关联（tab）」（tab 标签常显 `· N` = 不藏；tab 内 `button-default`「+ 添加关联」；
-//   行语言同关系网、不分组、按类型序；涵盖 `appears_in`/`belongs_to`/`owns`/`masters`）。
-// 分区/去重/排序口径全在 `lib/character-relations.ts`（纯函数，单测覆盖）；本文件只管渲染与副作用。
-// 位置：两个数据集与两个字段 tab **平级**（关系不参与 `computeState`，与状态视图正交——见 `10-data-model.md` §14 分层表）。
-// 只读语义：关系区的建/删与字段视图无关（各 tab 独立），不随阅读进度视图只读——它不是状态计算的一部分。
+// 人物关系网 + 其他关联（彼此独立的两个 tab）：契约 = `docs/ui/DESIGN.md` §数据展示 `character-relations`（行语言 = `data-row`、
+// `icon-button` 删除 + `metadata` 备注副行）与「其他关联（tab）」（tab 标签常显 `· N`，涵盖 `appears_in` / `belongs_to` / `owns` / `masters`）。关系网按 `relationType` 分组 + 条数，对称关系显示去重
+// + 「双向」徽标但**不自动建反边**；「+ 添加人物关系」目标端类型锁定 `character`。
+// 分区 / 去重 / 排序口径全在 `lib/character-relations.ts`（纯函数，单测覆盖）；本文件只管渲染与副作用。
+// 位置：两个数据集与两个字段 tab **平级**（关系不参与 `computeState`，见 `10-data-model.md` §14 分层表），不随阅读进度只读。
 import { useMemo, useState } from "react";
 import { DeleteOutlined } from "@ant-design/icons";
 import { Button } from "antd";

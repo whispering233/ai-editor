@@ -1,10 +1,7 @@
-// 设置页「高级 → 联网搜索」（docs/ui/DESIGN.md `tab-advanced` → `search-key`；卡 2）
-//
-// 一张表单管 `~/.ai-editor/search.json` 的一个字段 `apiKey`：读 = `getConfigFile`，
-// 写 = `saveConfigFile`（服务端 strict 校验 + 原子写 + 立即生效，零新 API）。
-// 不复用「配置文件」那套四槽位草稿机（`lib/config-file-draft.ts`）：这里只有一份文件一个字段。
-// 解析失败（用户手改坏 / 未知键被 strict 拒之前）时输入与保存都禁用，指路下方 JSON 编辑器——
-// 客户端不替用户改文件。
+// 设置页「高级 → 联网搜索」（docs/ui/DESIGN.md `tab-advanced` → `search-key`）：一张表单管 `~/.ai-editor/search.json` 的 `apiKey`——
+// 读 = `getConfigFile`，写 = `saveConfigFile`（服务端 strict 校验 + 原子写 + 立即生效）。
+// 不复用四槽位草稿机（`lib/config-file-draft.ts`）：这里只有一份文件一个字段。
+// 解析失败时输入与保存都禁用、指路下方 JSON 编辑器——客户端不替用户改文件。
 import { useEffect, useState } from "react";
 import { Button, Input } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";

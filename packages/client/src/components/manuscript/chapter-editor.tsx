@@ -219,8 +219,7 @@ export function ChapterEditor({
 
 
   // ============ 批注面（docs/design/95-annotations.md §4–§5） ============
-  // 列表 / 三态 / 刷新信号（`submit_annotations` 的 details 帧）都在 hook 里；组件只管渲染两处：
-  // 页头徽标与抽屉。位置是派生值：装饰层按当前文档现算，抽屉的 orphan 分组按同一份正文判定。
+  // 列表 / 三态 / 刷新信号（`submit_annotations` 的 details 帧）都在 hook 里；组件只渲染页头徽标与抽屉，位置是派生值。
   const reviewing = reviewRequested && streaming;
   useEffect(() => {
     if (!streaming) setReviewRequested(false); // 流结束（成功 / 失败 / 中止）都复位
@@ -401,12 +400,8 @@ export function ChapterEditor({
     // 只随 chapterId 重拉：换章 = 调用方换 key 重挂（effect 顺带覆盖 StrictMode 的重复挂载）
   }, [chapterId]);
 
-  /**
-   * 组件已卸载后的保存失败：错误条 / 冲突框随组件一起没了（切章那一刻最后几段会静默丢失）
-   * ⇒ 唯一还在场的通道是 toast（`FeedbackHost` 挂在 AppShell 根部，不随路由卸载）。
-   * 提示与不提（`missing`）的判定全在 `detachedSaveFailureMessage` 里：`null` = 不提示，调用点不做映射，
-   * 免得「冲突被当成普通失败」这类分流错误只报一句普通失败。
-   */
+  /** 组件已卸载后的保存失败：错误条 / 冲突框随组件一起没了 ⇒ **唯一**还在场的通道是 toast（`FeedbackHost` 挂在 AppShell 根部，不随路由卸载）。
+   * 提示与否（`missing`）的判定全在 `detachedSaveFailureMessage` 里：`null` = 不提示，调用点不做映射。 */
   function reportDetachedSaveFailure(action: ManuscriptErrorAction): void {
     const message = detachedSaveFailureMessage({ label: chapterLabel ?? chapterTitle, action });
     if (message === null) return;
@@ -506,11 +501,8 @@ export function ChapterEditor({
     [],
   );
 
-  // 卸载 / 切路由前 flush：在途内容立刻落盘，不依赖组件存活（cleanup 内不 await）
-  // 卸载标志必须在这个 effect 的 cleanup 里、且先于 flush 置位——拆到另一个 effect 会因 cleanup 顺序
-  // 让 flush 先跑（标志还是 false），失败仍落到已卸载组件的 state。
-  // `unmountedRef` 的生命周期完全挂在这一个 effect 上（deps = `[autosave]`，即一次挂载跑一次）：
-  // 将来若给 deps 加东西，cleanup 会在组件仍挂载时跑，卸载判定随之失效（挂载中的失败被误当分离态）。
+  // 卸载 / 切路由前 flush：在途内容立刻落盘，不依赖组件存活（cleanup 内不 await）。卸载标志**必须**在这个 effect 的
+  // cleanup 里、且先于 flush 置位（拆到另一个 effect 会因 cleanup 顺序让 flush 先跑）；`unmountedRef` 的生命周期挂在此 effect（deps = `[autosave]`）。
   useEffect(() => {
     unmountedRef.current = false; // StrictMode 开：每次 setup 复位，否则 dev 下 ref 恒 true
     return () => {
@@ -584,12 +576,8 @@ export function ChapterEditor({
     onSaved?.({ charCount: info.charCount, updatedAt: info.updatedAt });
   }
 
-  /**
-   * 撤销在途补全的**唯一入口**：断流 + 作废流身份 + 清「在途」标记。
-   *
-   * `onEnd` 在**手动 abort 时不触发**（`fetchSSE` 的 `!manualAbort` 分支），所以标记不能只靠
-   * `onEnd` 清——否则一次 abort 之后 Esc 会永远被吃掉，专注模式的 Esc 退出生效都没了。
-   */
+  /** 撤销在途补全的**唯一入口**：断流 + 作废流身份 + 清「在途」标记。
+   * `onEnd` 在**手动 abort 时不触发**（`fetchSSE` 的 `!manualAbort` 分支）⇒ 标记不能只靠它清，否则一次 abort 后 Esc 会永远被吃掉。 */
   const abortSuggestion = useCallback(() => {
     if (firstTokenTimerRef.current !== null) {
       window.clearTimeout(firstTokenTimerRef.current);
@@ -608,12 +596,8 @@ export function ChapterEditor({
     editorApi.inlineSuggestion.clear();
   }, [abortSuggestion, editorApi, suggestionPrefs.enabled]);
 
-  /**
-   * 行内补全：发一次补全请求并把流式增量交给装饰层（灰字不在文档里，`Tab` 才落笔）。
-   *
-   * 失效面 = 切章 / 卸载 / 关闭开关 / 再次触发：统一 `suggestionAbortRef.current?.()` 撤销在途流，
-   * 序号守卫丢弃旧流的迟到帧（同 chat 的流身份守卫）。失败只弹一次 toast，不打断输入。
-   */
+  /** 行内补全：发一次补全请求并把流式增量交给装饰层（灰字不在文档里，`Tab` 才落笔）。
+   * 失效面 = 切章 / 卸载 / 关闭开关 / 再次触发：统一 `suggestionAbortRef.current?.()` 撤销在途流，序号守卫丢弃旧流的迟到帧。 */
   const requestSuggestion = useCallback(
     (manual: boolean) => {
     if (editorApi === null || chapterId === undefined) return;
@@ -683,12 +667,8 @@ export function ChapterEditor({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [chapterId, editorApi, requestSuggestion, suggestionPrefs.enabled]);
 
-  /**
-   * 自动触发：进页 / 每次内容变化都重新计一次空闲；到点按 `shouldAutoTrigger` 的规则决定要不要发。
-   *
-   * **只由内容变化重新计时**（不轮询、不挂全局定时器）：没有输入就不会有新提议，
-   * 「按 Esc 后不会立刻再冒出来」也由此天然成立（再次计时要等作者继续写）。
-   */
+  /** 自动触发：进页 / 每次内容变化都重新计一次空闲；到点按 `shouldAutoTrigger` 的规则决定要不要发。
+   * **只由内容变化重新计时**（不轮询、不挂全局定时器）⇒ 没有输入就不会有新提议，「按 Esc 后不会立刻再冒出来」也由此成立。 */
   const armAutoTrigger = useCallback(() => {
     if (!suggestionPrefs.enabled || !suggestionPrefs.auto || focusMode) return;
     if (editorApi === null) return;
@@ -1129,9 +1109,8 @@ export function ChapterEditor({
               rearmAutoTrigger();
             }}
             onTextDelta={(delta) => {
-              // 采纳的字不计入码字：章字数含它（事实），码字统计是「作者今天写了多少」。
-              // 按**长度**记账而不是一个布尔：一次采纳可能被 BlockNote 拆成多笔增量，
-              // 只跳过第一笔会漏掉其余（实测：采纳 145 字 → 本次码字 145）。
+              // 采纳的字不计入码字：章字数含它（事实），码字统计是「作者今天写了多少」。按**长度**记账而不是布尔——
+              // 一次采纳可能被 BlockNote 拆成多笔增量，只跳过第一笔会漏掉其余。
               const credited = consumeAcceptance(suppressRemainingRef.current, delta);
               suppressRemainingRef.current = credited.remaining;
               if (credited.countable !== 0 && projectId !== null) {

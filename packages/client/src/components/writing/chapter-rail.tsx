@@ -1,14 +1,8 @@
-// 写作页卷章导航栏（2026-11）。契约：docs/ui/DESIGN.md `writing-page`。
-//
-// **纯 presenter**：行数据由页面经 `lib/writing.ts` 派生，折叠 state 也由页面持有；本组件不发请求、
-// 不做结构编辑（无新建 / 改名 / 删除 / 拖拽 / 右键菜单——结构编辑唯一入口仍是大纲树）。
-// 宽度 / 收起态由页面持有（hooks/use-writing-rail）：本组件只消费 width；右侧拖拽手柄由页面作为
-// 兄弟渲染（不塞进 rail 宽度内）。面板开关外端锚定（DESIGN.md §Layout「工作台子栏页头」）：
-// 左钮走 `leading`（详情列可见时 = 最左可见列）、右钮走 `onToggleDetail`（详情收起时 = 最右可见列）；
-// 左栏收起时页面不渲染本栏，左钮改由正文列页头承载、右钮隐藏。
-//
-// 行几何与大纲树同密度：32px 行高、24px 折叠箭头盒、编号徽标 `min-w-14`（对齐口径见 DESIGN.md
-// §大纲页「缩进列对齐」）；章行是 `<a href="#/writing/:id">`，点击直接进正文，不渲染「写正文」按钮。
+// 写作页卷章导航栏（契约：docs/ui/DESIGN.md `writing-page`）：**纯 presenter**——行数据由页面经 `lib/writing.ts` 派生、折叠 state 也由页面持有；
+// 本组件不发请求、不做结构编辑（无新建 / 改名 / 删除 / 拖拽 / 右键菜单——结构编辑唯一入口仍是大纲树）。
+// 宽度 / 收起态由页面持有（hooks/use-writing-rail）：本组件只消费 width，右侧拖拽手柄由页面作为兄弟渲染。
+// 面板开关外端锚定（DESIGN.md §Layout「工作台子栏页头」）：左钮 `leading`、右钮 `onToggleDetail`（详情收起时 = 最右可见列）；
+// 左栏收起时页面不渲染本栏，左钮改由正文列页头承载。行几何与大纲树同密度（32px 行高、`min-w-14` 编号徽标）。
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RightOutlined } from "@ant-design/icons";
 import type { OutlineTree } from "@whispering233/ai-editor-shared";

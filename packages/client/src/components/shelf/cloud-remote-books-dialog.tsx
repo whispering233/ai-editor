@@ -1,13 +1,9 @@
-// `cloud-remote-books-dialog`（DESIGN.md §书架主页「从云端恢复，新机器路径」）：书架「导入备份」旁的入口。
-//
-// 契约：docs/api/100-api-cloud.md（GET /cloud/remote-books、POST /cloud/import-book 与错误码）。
-// 形态：打开即拉列表；可滚动行列表（`data-row` 行语言）= 书名（解析不出回退目录名）+
-// `caption-text` 元信息（最近备份时间 · 份数 · 大小）+ 行尾状态——「本机已有」/「无备份」置灰，
-// 可导入行给「导入」（行内 `loading` 防连点）。导入成功 → 关框 + toast + 刷新书架（**不自动打开**，
-// 与「导入备份」一致）；失败 → 框内错误文案，框不关。未配置云端 → 「去设置页」引导（复用跨页意图
-// `requestCloudPane` + `navigate("/preferences")`）。
-// 分层：容器 `CloudRemoteBooksDialog`（状态 + 请求副作用）+ presenter `CloudRemoteBooksView`
-//（纯渲染 ⇒ `react-dom/server` 走查，仓内无 jsdom）。
+// `cloud-remote-books-dialog`（DESIGN.md §书架主页「从云端恢复，新机器路径」）：书架「导入备份」旁的入口；
+// 契约 = docs/api/100-api-cloud.md（GET /cloud/remote-books、POST /cloud/import-book 与错误码）。
+// 形态：打开即拉列表；可滚动行列表（`data-row`）= 书名（解析不出回退目录名）+ `caption-text` 元信息 + 行尾状态——
+// 「本机已有」/「无备份」置灰，可导入行给「导入」（行内 `loading` 防连点）。导入成功 → 关框 + toast + 刷新书架（**不自动打开**）。
+// 失败 → 框内错误文案、框不关；未配置云端 → 「去设置页」引导（`requestCloudPane` + `navigate("/preferences")`）。
+// 分层：容器 `CloudRemoteBooksDialog` + presenter `CloudRemoteBooksView`（纯渲染 ⇒ `react-dom/server` 走查，仓内无 jsdom）。
 import { useEffect, useRef, useState } from "react";
 import { Button } from "antd";
 import type { CloudRemoteBook } from "@whispering233/ai-editor-shared";

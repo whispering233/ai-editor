@@ -20,12 +20,9 @@ const HOOK_MARK_ICON: Record<NodeHookMark["relationType"], typeof PushpinFilled>
   resolves: CheckCircleFilled,
 };
 
-/**
- * 单个伏笔标记小徽标（紧凑排列）：图标 + 原生 title tooltip 显示伏笔名，点击跳该伏笔详情。
- * 用原生 title 而非 Tooltip 组件：与全页既有 hover 提示模式一致（各操作图标同为 title 属性），
- * 且行/卡容器已有拖拽提示 title——徽标自带 title 可遮蔽父级提示，避免双 tooltip 叠加。
- * `draggable={false}`：`a` 默认自带拖拽（拖出即浏览器原生「拖链接」），压掉它才能从徽标处起拖整行
- */
+/** 单个伏笔标记小徽标（紧凑排列）：图标 + 原生 title tooltip 显示伏笔名，点击跳该伏笔详情。
+ * 用原生 title 而非 Tooltip：与全页既有 hover 提示模式一致，且徽标自带 title 可遮蔽父级拖拽提示、避免双 tooltip 叠加。
+ * `draggable={false}`：`a` 默认自带拖拽，压掉它才能从徽标处起拖整行。 */
 export function NodeHookMarkBadge({ mark }: { mark: NodeHookMark }) {
   const Icon = HOOK_MARK_ICON[mark.relationType];
   const label = `${HOOK_MARK_LABEL[mark.relationType]}伏笔：${mark.hookName}`;

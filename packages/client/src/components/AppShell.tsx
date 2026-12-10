@@ -1,14 +1,8 @@
-// 应用外壳（§2）：三栏装配——左栏 Sidebar + 中栏 MainPanel + 右栏 ChatPanel
-// F7 修订（2026-08 用户反馈）：桌面态（≥1024px）三栏宽度可拖拽（像素）+ 左/右栏可收起/展开，
-// 宽度与收起态 localStorage 持久化（hooks/use-panels，同哲学——纯展示层不进数据文件）；
-// 2026-11 修订：**收起 = 0px**（不渲染该栏、无窄条、无占位）；整栏的收起/展开入口不在任何栏里——
-// 两枚 `PanelToggleButton` 由 `ShellPanelToggles` 常驻渲染于视口顶带两角（绝对定位于本根容器，
-// 坐标只由视口决定 ⇒ 拖拽栏宽、收起 / 展开都不位移、不卸载，见 DESIGN.md §Layout「三栏」）。
-// 各栏顶行按可见性让出 48px 槽位（`reserveShellToggle`），内容起点不随收起态跳动。
-// 装配顺序 Sidebar（展开态）→ 拖拽手柄 → MainPanel（flex-1 弹性吸收剩余空间）→ 拖拽手柄 →
-// ChatPanel（展开态）；拖拽手柄仅在「桌面 + 该栏展开」时渲染（拖拽与收起互斥）。
-// <1024px 小屏不渲染手柄、也不渲染顶带开关（右栏是抽屉），三栏回退默认百分比类
-// （右栏抽屉行为不变，开关在 MainToolbar 右侧，抽屉渲染在 ChatPanel；open 状态在此持有）
+// 应用外壳（§2）：三栏装配——左栏 Sidebar + 中栏 MainPanel（flex-1）+ 右栏 ChatPanel。
+// 桌面态（≥1024px）栏宽可拖拽，宽度与收起态持久化于 localStorage（hooks/use-panels，纯展示层不进数据文件）；
+// **收起 = 0px**（不渲染该栏、无窄条、无占位）；拖拽两侧手柄仅在「桌面 + 该栏展开」时渲染（拖拽与收起互斥）。
+// 整栏开关不在任何栏里：两枚 `PanelToggleButton` 由 `ShellPanelToggles` 锚定视口顶带两角（DESIGN.md §Layout「三栏」），
+// 各栏顶行按可见性让出 48px 槽位（`reserveShellToggle`）；<1024px 不渲染手柄与顶带开关（右栏是抽屉，开关在 MainToolbar）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import type { Route } from "../hooks/use-route";
@@ -143,9 +137,8 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [workspaceKind]);
 
-  // 云端状态的「打开项目时那次检查」挂在外壳层（卡 C）：左栏收起时 NavRail 不挂载，
-  // 不能只挂在那里——自动推送会改服务端同步状态，收起左栏同样需要复查与清理。
-  // 不做轮询：/status 每次 2-3 次 PROPFIND，云盘免费额度 600 次/30 分钟；并发由 store 合并。
+  // 云端状态的「打开项目时那次检查」必须挂在外壳层：左栏收起时 NavRail 不挂载，自动推送会改服务端同步状态。
+  // 不做轮询：/status 每次 2-3 次 PROPFIND（云盘免费额度 600 次/30 分钟）；并发由 store 合并。
   const projectId = useProjectStore((s) => s.config?.id ?? null);
 
   // 窗口 / 标签标题（DESIGN.md §导航与外壳）：单点设置，页面组件不得各自写 document.title。

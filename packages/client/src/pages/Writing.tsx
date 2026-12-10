@@ -1,14 +1,8 @@
-// 写作页（2026-11）：路由 `#/writing`（无选中章）/ `#/writing/:chapterId`（章正文）。
-// 契约：docs/ui/DESIGN.md `writing-page` + §Layout「写作页的中栏内分栏」「页头常驻」。
-// 本页 = 中栏 master-detail 的壳：卷章导航栏（rail）与正文列。
-//
-// 大纲只在这里加载一次（`GET /outline?with_metadata=true`，rail 行徽标 / 字数要用统计）；
-// 章正文的一切（加载 / 自动保存 / 冲突 / 导入导出 / 专注 / 页头 / 工具条）都在
-// `components/manuscript/chapter-editor.tsx`，页面不重复一套。换章只重挂编辑器子树——
-// 页面本身不挂 key（否则换章会把 rail 一起重挂）。
-//
-// 响应式（<1024px）= 两级互斥（同人物工作台）：`#/writing` 只显示 rail 全宽（无正文）；
-// `#/writing/:id` 只显示正文全宽 + 顶部「章节目录」返回条。专注模式隐藏 rail 与返回条。
+// 写作页（路由 `#/writing` 无选中章 / `#/writing/:chapterId`）：中栏 master-detail 的壳，契约 = docs/ui/DESIGN.md `writing-page`。
+// 大纲只在这里加载一次（`GET /outline?with_metadata=true`，rail 徽标 / 字数要用统计）；章正文的一切
+// （加载 / 自动保存 / 冲突 / 导入导出 / 专注 / 页头 / 工具条）都在 `components/manuscript/chapter-editor.tsx`，页面不重复一套。
+// 换章只重挂编辑器子树——页面本身**不挂 key**（否则换章会把 rail 一起重挂）。
+// 响应式 <1024px 两级互斥：`#/writing` 只显示 rail 全宽，`#/writing/:id` 只显示正文全宽 + 「章节目录」返回条；专注模式隐藏二者。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "antd";
 import { ArrowLeftOutlined } from "@ant-design/icons";
@@ -96,11 +90,8 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
     chapterId !== undefined &&
     rows.some((row) => row.kind === "chapter" && row.id === chapterId);
 
-  // rail 附带的两块伏笔信息（失败静默：不挡写作，无命中整块不渲染）：
-  // 「本章待回收」= `GET /hook/expected?node_id=`（docs/api/30-api-entity.md）；
-  // 「已写未回收」= `GET /hook/written-unresolved`（全书，不按章过滤）。
-  // 两者**共用一套口径**：seq 守卫丢弃快速切章时旧章的迟到响应；数据与来源章绑存，渲染侧只认当前章
-  // （`loadedForCurrentChapter`）——否则切章那一两帧新章行下会挂旧章的数据。
+  // rail 附带的两块伏笔信息（失败静默，不挡写作、无命中整块不渲染）：「本章待回收」= `GET /hook/expected?node_id=`（docs/api/30-api-entity.md）；
+  // 「已写未回收」= `GET /hook/written-unresolved`（全书）。两者**共用一套口径**：seq 守卫丢弃旧章迟到响应，渲染侧只认当前章（`loadedForCurrentChapter`）。
   const [expectedHooksData, setExpectedHooksData] =
     useState<LoadedChapterList<ExpectedHookItem> | null>(null);
   const [writtenUnresolvedData, setWrittenUnresolvedData] =
@@ -156,9 +147,8 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
   const outlineFailed = outline === null && outlineError !== null;
 
   // ============ 最近导航（`#/writing` 无 id 且桌面）============
-  // 目标**同步计算**（SSR 不跑 effect）：最近打开（localStorage per-book）仍在可见大纲则用它，
-  // 否则回退服务端最近编辑（`metadata.documentUpdatedAt` 最大）；两者皆无 → 空态（不跳第一章）。
-  // `current_position` 是阅读进度，绝不复用。
+  // 目标**同步计算**（SSR 不跑 effect）：最近打开（localStorage per-book）仍在可见大纲则用它，否则回退服务端最近编辑；
+  // 皆无 → 空态（不跳第一章）。`current_position` 是阅读进度，**绝不复用**。
   const lastOpenedId = readLastOpenedChapter(projectId);
   const writingTarget =
     chapterId !== undefined || !isDesktop || configLoading
@@ -173,10 +163,8 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
     writeLastOpenedChapter(projectId, chapterId);
   }, [chapterId, chapterExists, projectId]);
 
-  // 有目标 → `location.replace`（replace 不入历史，避免「写作 ↔ 大纲」后退打转；
-  // `navigate` 是 push 不能用）。以「当前 hash 是否已是目标」作幂等守卫：StrictMode 第二次
-  // effect 自然跳过；从 `#/writing/:id` 再点「写作」回到无 id 形时也能重新解析（不能用一次性 ref，
-  // 否则同一实例里第二次进入会永久停在骨架）。窄屏不自动跳。
+  // 有目标 → `location.replace`（不入历史，避免「写作 ↔ 大纲」后退打转；`navigate` 是 push 不能用）。以「当前 hash 已是目标」作幂等守卫：
+  // StrictMode 第二次 effect 自然跳过；不用一次性 ref（否则同一实例第二次进入会永久停在骨架）。窄屏不自动跳。
   useEffect(() => {
     if (chapterId !== undefined || !isDesktop || writingTarget === null) return;
     const targetHash = `#/writing/${writingTarget}`;
@@ -187,15 +175,12 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
   // rail：桌面展开态有；窄屏只在无 id（目录页）时有；桌面收起态 = 0px（不渲染 rail，正文列吸收宽度）。
   // 专注模式两者都不渲染。
   const railCollapsed = isDesktop && railLayout.collapsed;
-  // 右侧详情（正文列）收起（桌面态才生效）：正文列整列不渲染、rail 吸收全宽。
-  // rail 收起时正文列必须留着（两档收起各靠对侧那一栏的按钮，rail 不在时正文列保留）；
+  // 右侧详情（正文列）收起（桌面态才生效）：正文列整列不渲染、rail 吸收全宽。rail 收起时正文列**必须**留着；
   // 专注模式无 rail / 页头，正文列不被该偏好隐藏。
   const detailHidden = isDesktop && !focusMode && !railCollapsed && railLayout.detailCollapsed;
 
-  // 面板开关外端锚定（DESIGN.md §Layout「工作台子栏页头」）：左钮只在最左可见列、右钮只在最右可见列；
-  // 同一页各只渲染一枚。窄屏（无子栏）与专注模式（页头不渲染）都不渲染。
-  // 图标 = 静态面板图形（`PanelToggleButton`，不随收起态换向）；状态由它统一生成的
-  // `aria-label` / `title` / `aria-expanded` 表达。
+  // 面板开关外端锚定（DESIGN.md §Layout「工作台子栏页头」）：左钮只在最左可见列、右钮只在最右可见列，各只渲染一枚；
+  // 窄屏与专注模式不渲染。图标 = 静态面板图形（不随收起态换向），状态由其统一生成的 `aria-label` / `title` / `aria-expanded` 表达。
   const railToggle =
     isDesktop && !focusMode ? (
       <PanelToggleButton
@@ -379,8 +364,7 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
   }
 
   return (
-    // -m-6 / h-[calc(100%+3rem)]：抵消中栏内容区的 p-6（同人物工作台的写作页外壳，见
-    // DESIGN.md §Layout「写作页的中栏内分栏」）。正文列内补回同一内边距。
+    // -m-6 / h-[calc(100%+3rem)]：抵消中栏内容区的 p-6（见 DESIGN.md §Layout「写作页的中栏内分栏」）；正文列内补回同一内边距。
     // 拖拽期间根容器禁文本选中（指针已 capture 在手柄上，兜底防边缘选中）。
     <section
       ref={pageRef}

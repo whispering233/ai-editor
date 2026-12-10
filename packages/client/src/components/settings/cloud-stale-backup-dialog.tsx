@@ -1,14 +1,8 @@
-// `cloud-stale-backup-dialog`（卡 B）：旧包上传确认框——**「有改动未进最新备份」时用户主动同步的二选一**。
-//
-// 背景（`docs/design/40-cloud-sync.md` §5「职责分离」）：**云端永不创建备份**（云端只是本地备份的镜像），
-// 自动路径（定时 / 关闭项目）在该状态下**跳过不推**（推旧包会把 `lastSyncAt` 前移 → 状态显示「已同步」
-// 而云端内容落后，另一台拉下去会覆盖自己的新内容）。所以选择权交给用户：
-//
-//   `[立即手动备份并推送]` = 先 `POST /project/backup`（新格式、统计为当下真实值）再推送；
-//   `[上传旧备份]`         = 照推当前最新那份（明确承认云端会落后）。
-//
-// 形态契约：两个选项**等权，都用 `button-default`**（不用主色、不用 danger）——两者都是合法选择，
-// 主色会诱导用户点「备份」（那是更慢、更耗流量的一条）。
+// `cloud-stale-backup-dialog`：旧包上传确认框——**「有改动未进最新备份」时用户主动同步的二选一**。
+// 背景（`docs/design/40-cloud-sync.md` §5「职责分离」）：**云端永不创建备份**（只是本地备份的镜像），自动路径在该状态下
+// **跳过不推**（推旧包会把 `lastSyncAt` 前移 → 显示「已同步」而云端内容落后，另一台拉下去会覆盖自己的新内容）⇒ 选择权交给用户。
+// `[立即手动备份并推送]` = 先 `POST /project/backup` 再推；`[上传旧备份]` = 照推当前最新那份（明确承认云端会落后）。
+// 形态契约：两个选项**等权，都用 `button-default`**（不用主色、不用 danger）——主色会诱导用户点更慢、更耗流量的那条。
 import { Button } from "antd";
 import { useCloudStore } from "../../stores/cloud";
 import { BACKUP_KIND_LABELS, formatBackupTime } from "../../lib/backup";

@@ -1,13 +1,8 @@
-// 实体内联高亮（`Decoration.inline`，不落文档 / 不计字数 / 不进快照）
-//
-// 契约 = docs/design/96-entity-highlight.md §3–§4；样式在 `blocknote.css`（`.entity-mark`）。
-// 技术路线与批注高亮（`annotation-marks.ts`）同构：装饰层只是显示，文档 JSON 一个字节都不改。
-//
-// 与批注层的分工：批注挂 click（打开抽屉），实体**只挂 hover**（页面渲染悬停卡）；
-// 两层可叠加，点击由批注的 `closest("[data-annotation-id]")` 判定，实体不抢。
-//
-// 匹配单源 = shared `findEntityMatches`（最长优先 + ASCII 边界）；词典 / 词 → 实体映射在
-// `set` 时重建，不在每次事务里重复构建。
+// 实体内联高亮（`Decoration.inline`，不落文档 / 不计字数 / 不进快照）——契约 = docs/design/96-entity-highlight.md §3–§4。
+// 与批注高亮（`annotation-marks.ts`）同构：装饰层只是显示，文档 JSON 一个字节都不改。
+// 与批注层分工：批注挂 click（开抽屉），实体**只挂 hover**（页面渲染悬停卡）；点击由批注的
+// `closest("[data-annotation-id]")` 判定，实体不抢。样式在 `blocknote.css`（`.entity-mark`）。
+// 匹配单源 = shared `findEntityMatches`（最长优先 + ASCII 边界）；词典在 `set` 时重建，不在每次事务里构建。
 
 import { createExtension, type Extension } from "@blocknote/core";
 import { Plugin, PluginKey, type EditorState } from "prosemirror-state";

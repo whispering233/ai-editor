@@ -1,19 +1,8 @@
-// 时间轴事件行（G2.3，G2 布局线框：组内事件堆叠；F5 时间标签样式已随 G2 移除——
-// 时间标签 = 组标题（时间点实体），行内不再展示；F6 行内描述展示保留；
-// 事件行对齐大纲交互模式——单击 = 详情（#/timeline/:id）、点击事件名 = 行内编辑
-// （Enter 确认 / Esc 取消 / 失焦保存）、移除「详情/编辑」按钮（只留删除；
-// AskAiButton 已移除——右键菜单替代（注入会话上下文 + 建立关联）））
-// 职责：纯展示 + 单条拖拽（G2 双轨：事件行 draggable，恢复 F3 能力）——
-// 行 = 小圆点 + 内容卡（事件名 → tags → 「N 节点」→ 直接操作按钮 + 描述区）。
-// 拖拽协调在容器（components/timeline/Timeline.tsx）——本行只负责 draggable 挂载与回调转发：
-// 行内按钮 draggable={false} 防拖（操作按钮）；opacity-50 拖拽态；插入指示线（S13 模式）。
-// 拖拽柄视觉已移除（O3）：draggable 在行根 + 悬停 title 提示，无 GripVertical 图标。
-// 名称行内编辑：点击事件名进入（span → 输入框），Enter 提交 / Esc 取消 / 失焦保存；
-// saving 守卫防 Enter+blur 双提交（悲观提交：提交期间保持编辑态，成功后退出——同大纲 busy 守卫语义）。
-// 描述区（F6）：事件名行下方全宽换行，`text-sm text-muted-foreground` 次要层级（低于事件名）；
-// 两行截断（line-clamp-2）——**超过两行才显示「展开」按钮**（clamp 态 scrollHeight > clientHeight
-// 运行时测量，窗口 resize 重测；**展开态跳过重测**——line-clamp 解除后无法测 clamp 溢出，
-// 保留上次 clamped 测量值）；展开后 line-clamp-none 显示「收起」；空描述不渲染。
+// 时间轴事件行：纯展示 + 单条拖拽——行 = 小圆点 + 内容卡（事件名 → tags → 「N 节点」→ 操作按钮 + 描述区）。
+// 手势同大纲：单击行 = 详情（#/timeline/:id）、点事件名 = 行内编辑（Enter 提交 / Esc 取消 / 失焦保存）；只留删除按钮。
+// 拖拽协调在容器（components/timeline/Timeline.tsx）——本行只负责 draggable 挂载与回调转发：行内按钮 `draggable={false}` 防拖。
+// 名称编辑：`saving` 守卫防 Enter+blur 双提交（悲观提交：提交期间保持编辑态，成功后退出——同大纲 busy 守卫语义）。
+// 描述区：`text-sm text-muted-foreground`；两行截断（line-clamp-2），**超过两行才显示「展开」**；空描述不渲染。
 import { useLayoutEffect, useRef, useState } from "react";
 import type { DragEvent, MouseEvent } from "react";
 import { Button, Input } from "antd";
@@ -82,12 +71,8 @@ export function TimelineEvent({
   const [saving, setSaving] = useState(false);
   // 描述展开态（F6：事件行级独立 state；展开后 line-clamp-none）
   const [expanded, setExpanded] = useState(false);
-  // 描述是否超过两行（clamp 态 scrollHeight > clientHeight → 才显示「展开」按钮）。
-  // 测量时机：挂载/描述变化/窗口 resize（描述区宽度只随窗口变化——中栏 flex-basis 固定）；
-  // 展开/收起切换重跑 effect（依赖含 expanded）：展开态跳过测量（clamp 解除后 scrollHeight ===
-  // clientHeight 恒不溢出，照测会污染 overflowing 导致收起后「展开」按钮消失——保留上次 clamped
-  // 测量值）；收起后 effect 重跑，在 clamped 态重测恢复。
-  // 用 useLayoutEffect：测量在 paint 前执行，消除首帧「展开」按钮延迟与布局位移（CLS）。
+  // 描述是否超过两行（clamp 态 scrollHeight > clientHeight → 才显示「展开」）。测量时机：挂载 / 描述变化 / resize；
+  // 展开态**跳过测量**（clamp 解除后恒不溢出，照测会污染 overflowing）；用 useLayoutEffect 消除首帧延迟与 CLS。
   const descRef = useRef<HTMLParagraphElement>(null);
   const [overflowing, setOverflowing] = useState(false);
   useLayoutEffect(() => {

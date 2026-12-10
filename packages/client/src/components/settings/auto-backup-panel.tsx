@@ -183,12 +183,8 @@ export function AutoBackupPanel() {
     }
   }
 
-  /**
-   * 加载备份（强确认通过后）：restore → toast（含覆盖前快照文件名）→ 刷新项目数据：
-   * config/outline 重拉（中栏数据页经 dataVersion 信号重拉）+ 会话重载（chat store 订阅
-   * 仅响应 config.id 变化，restore 保留 id → 手动 clearSessions + loadSessions）；
-   * 失败（409 SCHEMA_VERSION_MISMATCH 等）抛给 ConfirmDialog 显示并保持打开
-   */
+  /** 加载备份（强确认通过后）：restore → toast → 刷新项目数据：config / outline 重拉 + 会话重载（restore 保留 id ⇒
+   * 手动 clearSessions + loadSessions）；失败（409 SCHEMA_VERSION_MISMATCH 等）抛给 ConfirmDialog 显示并保持打开。 */
   async function handleRestore() {
     if (restoreTarget === null) return;
     const res = await restoreProjectBackup(restoreTarget.fileName);
@@ -359,10 +355,8 @@ export function AutoBackupPanel() {
                                 else if (e.key === "Escape") setRenaming(null);
                               }}
                               onBlur={() => {
-                                // oracle P1-2 竞态守卫：saving 置位后 input 被 disabled，浏览器对
-                                // 聚焦中的禁用元素自动触发 blur——此时不清编辑态，否则异步失败返回时
-                                // 行内错误无处可挂（静默失败）。saving 期间 Esc/取消按钮均被禁用，
-                                // 编辑态只能由成功路径/兜底 toast 路径收尾
+                                // 竞态守卫：saving 置位后 input 被 disabled，浏览器对聚焦中的禁用元素自动触发 blur——
+                                // 此时**不得**清编辑态，否则异步失败返回时行内错误无处可挂（静默失败）。
                                 if (!renamingRef.current?.saving) setRenaming(null);
                               }}
                               maxLength={MAX_BACKUP_NAME_LENGTH}

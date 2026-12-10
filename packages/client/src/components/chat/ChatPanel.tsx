@@ -1,14 +1,8 @@
-// 右栏 ChatPanel（U5）：
-// 常驻右栏（桌面态宽度 = clamp(视口×40%, 240, 960)，中栏吸收剩余——1:5:4 在 1600-2400 视口精确成立，
-// 见 DESIGN.md §Layout），<1024px 折叠为抽屉（fixed + 遮罩，开关在 main-toolbar 右侧）
-// 结构（自上而下）：会话标题行（下拉切换同项目会话 + 新会话）→ 断连横幅 → 错误条 →
-// 消息流（user 气泡 / assistant 无气泡宋体排版 / 历史与运行态工具行同位置（一条 ThoughtChain）——
-// 消息内 思考 → 工具行 → 正文 → 动作条（有正文时）→ 历史提案卡，见 DESIGN.md `chat-message-stream` / 动作条 / 提案卡）→
-// focus 小条 → 输入区（Enter 发送 / Shift+Enter 换行）
-// 无项目打开时整体禁用（灰显 + 「打开项目后可用」，不请求会话数据，「位置与形态」）
-// S7 数据源已接入（S8.1 联调完成）：proposals（提案卡）/ streamTools（运行态工具结果与状态）
-// 由 SSE 事件经 store 瞬态字段自动填充渲染；提案确认/拒绝已接 S7.5 真实 API（S8.2 解锁，
-// store 驱动状态迁移：confirmed/rejected/stale 终态 + 404 移除卡片）
+// 右栏 ChatPanel：常驻右栏（桌面态宽度 = clamp(视口×40%, 240, 960)，中栏吸收剩余，见 DESIGN.md §Layout），
+// <1024px 折叠为抽屉（fixed + 遮罩，开关在 main-toolbar 右侧）；无项目打开时整体禁用（灰显 + 不请求会话数据）。
+// 结构（自上而下）：会话标题行 → 断连横幅 → 错误条 → 消息流（user 气泡 / assistant 无气泡宋体 / 工具行一条 `ThoughtChain`，
+// 见 DESIGN.md `chat-message-stream` / 动作条 / 提案卡）→ focus 小条 → 输入区（Enter 发送 / Shift+Enter 换行）。
+// proposals / streamTools 由 SSE 事件经 store 瞬态字段填充；提案确认 / 拒绝走真实 API（终态 confirmed/rejected/stale + 404 移除卡片）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentRef, ComponentType, ReactNode } from "react";
 import { Bubble, Conversations, Sender, ThoughtChain } from "@ant-design/x";
@@ -112,14 +106,8 @@ const FOCUS_TYPE_LABELS: Record<string, string> = {
   reference: "参考资料",
 };
 
-/**
- * focus 小条文案（C2，用户反馈 #2：不再直显裸 entity id）。
- * name 三态：string = names/resolve 解析出的名称；null = 解析失败（退 id，信息不丢）；
- * undefined = 解析中（只显示类型名，不闪 id）。无类型时仅显示名称，皆空 → 「当前内容」。
- * 推演形态：注入的是标记**集合**而非单条对象（无名称可解析）⇒ 只显标记数
- * （`deductionCount` = 项目**可见**标记数，与门控/服务端注入同口径）；未加载 → 省略数字
- * （不显「0 个」这种假值），也不走 names/resolve。
- */
+/** focus 小条文案：name 三态 = string 解析出的名称 / null 解析失败（退 id，信息不丢）/ undefined 解析中（只显类型名，不闪 id）；
+ * 推演形态注入的是标记**集合** ⇒ 只显 `deductionCount`（项目**可见**标记数，与门控同口径），未加载省略数字、不走 names/resolve。 */
 export function focusLabel(ctx: FocusContext, name?: string | null, deductionCount?: number): string {
   // 筹备形态不是「对象」，没有名称可解析；它也不依赖边界集合，先于 focus_deduction 判定
   if (ctx.deduction_prep === true) return "开篇筹备";
@@ -180,8 +168,7 @@ export const asToolCall = (c: unknown): ToolCallShape => {
 };
 
 // ============ 输入区配置行：模型选择 + 思考强度 ============
-// 位置：输入框正下方（用户反馈 #1——原先占着标题行下方，白占消息流高度）；两端对齐（反馈 #2）
-// 回归纯配置：占用条已随会话状态栏下移一行（DESIGN.md `session-status-bar`——观测层与交互控件分层）
+// 位置：输入框正下方、两端对齐；回归纯配置——占用条已下移到会话状态栏（DESIGN.md `session-status-bar`）
 
 /** 思考强度档位（参考 pi ThinkingLevel：off/minimal/low/medium/high/xhigh/max；显示英文原文） */
 const THINKING_LEVEL_OPTIONS: ThinkingLevel[] = [
@@ -335,16 +322,9 @@ function sessionTitle(session: ChatSessionSummary): string {
   return name !== "" ? name : session.lastMessage || "（空会话）";
 }
 
-/**
- * 会话列表项（导出供渲染走查测试）：两行 = 标题 + 「条数 · 相对时间」。
- * **失败不伪装成列表项**：`sessions === null` 同时意味着「未加载」与「加载失败」，
- * 只能靠 store 的 `sessionsLoading` / `sessionsError` 区分；`loading` 优先（在途时不并发报失败）。
- * 失败态由弹层内的 `ErrorBanner`（`onRetry` 就地重拉）承载，本函数返回**空数组**——
- * 会话项只由真实会话构成，不造失败占位项。
- * **占位项必须 `disabled`**：x `Conversations` 的 `menu` 是**整列表**属性（`Item.js` 只要
- * `!disabled && menu` 就渲染触发器），非 `disabled` 占位项会白得一个「删除会话」菜单，
- * 而它没有对应会话（`sessions?.find(...)` 落空 = 静默无操作）。
- */
+/** 会话列表项（导出供渲染走查测试）：两行 = 标题 + 「条数 · 相对时间」。**失败不伪装成列表项**——`sessions === null` 既可能是未加载
+ * 也可能是失败，只能靠 store 的 `sessionsLoading` / `sessionsError` 区分（`loading` 优先），失败返回**空数组**（错误条由弹层内的 `ErrorBanner` 承载）。
+ * **占位项必须 `disabled`**：x `Conversations` 的 `menu` 是**整列表**属性（`Item.js` 只要 `!disabled && menu` 就渲染触发器），非 `disabled` 占位项会白得一个「删除会话」菜单。 */
 export function sessionItems(state: {
   sessions: ChatSessionSummary[] | null;
   loading: boolean;
@@ -458,10 +438,8 @@ function SessionTitleBar({
         onOpenChange={(next) => {
           setOpen(next);
         }}
-        // 弹层 = x Conversations（项高 40px 是 x 默认值，本项目两行内容用 styles.item 抬到 auto）
-        // 浮层面自补：旧的路由是 `AntDropdown + Menu`，那层面由 `.ant-dropdown-menu` 提供——换成 Conversations
-        // 后弹层根只剩定位（背景透明、padding 0），故按 `ui/context-menu.tsx` 的同一套自绘浮层类补上
-        // （bg-popover / shadow-md / ring-1 = DESIGN.md `dropdown-panel`：canvas 面 + 1px hairline + 仅浮层才有的阴影）
+        // 弹层 = x Conversations（项高 40px 是 x 默认值，两行内容用 styles.item 抬到 auto）；浮层面自补：
+        // 换芯后弹层根只剩定位，故按 `ui/context-menu.tsx` 同一套类（DESIGN.md `dropdown-panel`：canvas 面 + 1px hairline + 浮层阴影）
         popupRender={() => (
           <div className="flex flex-col gap-2">
             <Conversations
@@ -646,10 +624,7 @@ function ToolArgs({ toolName, args }: { toolName: string; args?: unknown }) {
   );
 }
 
-/** 一条 assistant 消息的全部工具调用 → ThoughtChain 项（顺序 = 调用顺序，链线把它们串起来）。
- * **不用 x 的 `collapsible`**：它的折叠头是 `<div onClick>`，无 `role`/`tabIndex`/`aria-expanded`
- * （键盘不可操作）⇒ 折叠态由我们自己的 `<button>` + 条件 `content` 承担（让掉它的折叠动画）。
- * 折叠头之下另有联网来源卡片（`chat-source-cards`）：进 `footer`——该槽位**恒显**，无需展开。 */
+/** 一条 assistant 消息的全部工具调用 → ThoughtChain 项（顺序 = 调用顺序）。**不用 x 的 `collapsible`**（折叠头是 `div onClick`，无 `aria-expanded` 等键盘语义）——折叠态由我们自己的 `<button aria-expanded>` + 条件 `content` 承担；联网来源卡片（`chat-source-cards`）进**恒显的** `footer`。 */
 /** 工具行状态的中文可访问名（x 的状态轴只有英文图标名；成功在视觉上刻意不染色，读屏只能从这里得知） */
 export function toolStatusLabel(status: "running" | "ok" | "error" | undefined): string {
   switch (status) {
@@ -794,9 +769,8 @@ export function ThinkingBlock({
 }
 
 // ============ 历史提案卡（会话消息重建，只读） ============
-// 已确认/拒绝/过期的提案不落盘；历史回看从 assistant.toolCalls 的 propose_* 重建只读行
-// （DESIGN.md `proposal-card` 历史形态 / 30-agent-loop §2）：只有类型与参数摘要，
-// 无状态、无按钮、不做名称解析（id 不换名称，也不额外拼名称）。live 组卡按 toolCallId 去重。
+// 从 assistant.toolCalls 的 propose_* 重建只读行（DESIGN.md `proposal-card` 历史形态 / 30-agent-loop §2）：只有类型与参数摘要，
+// 无状态、无按钮、不做名称解析；live 组卡按 toolCallId 去重。
 
 /** 历史提案行数据（由 toolCalls 归一后的 propose_* 调用） */
 export interface HistoricalProposalCall {
@@ -942,10 +916,8 @@ function historicalProposalCalls(
 
 // ============ 消息条目：user 气泡 / assistant 无气泡排版 + 思维链 + 工具调用链 ============
 
-/** 正文 markdown 的流式口径（DESIGN.md `chat-message-stream`）：只开 `hasNextChunk`（「还有后续」，流结束才一次性定稿）
- * 与「未闭合语法按已写完显示」。**不用 `streaming={true}` 布尔预设**——它同时打开 `incremental` 和 `typewriter`：
- * typewriter 与 delta 逐段到达叠加成双动画；`incremental` 只在顶格标题处切段，散文正文没有切分点。
- * 对象提到模块级：每帧新建字面量会破坏 x-markdown 的 props 引用稳定性（内置 memo 失效）。 */
+/** 正文 markdown 的流式口径（DESIGN.md `chat-message-stream`）：只开 `hasNextChunk` + 「未闭合语法按已写完显示」。
+ * **不用 `streaming={true}` 布尔预设**（会一并打开 `typewriter` / `incremental`，与 delta 到达叠成双动画）；对象提到模块级以免破坏 props 引用稳定性。 */
 const MARKDOWN_STREAMING = { hasNextChunk: true, incompleteMarkdown: "complete" } as const;
 const MARKDOWN_DONE = { hasNextChunk: false, incompleteMarkdown: "complete" } as const;
 
@@ -1036,10 +1008,8 @@ export function MessageItem({
       return next;
     });
   if (message.role === "user") {
-    // user 气泡：右对齐（Bubble placement=end）；底色 = DESIGN.md `chat-bubble-user` 的
-    // {colors.surface-muted}（= colorFillTertiary）。⚠ 不用 colorPrimaryBg：主色 seed 是深墨
-    // #37352f，antd 派生的 colorPrimaryBg 实测为 #787771（中灰）——灰底压墨字对比度 ~1.9:1，不可读；
-    // design-discipline.test.ts 有 primary-bg-token 守卫拦这个坑），字色随双算法切换。
+    // user 气泡：右对齐（Bubble placement=end）；底色 = DESIGN.md `chat-bubble-user` 的 {colors.surface-muted}（= colorFillTertiary）。
+    // ⚠ 不用 colorPrimaryBg（主色 seed 是深墨 #37352f，派生值是灰面、压墨字不可读；design-discipline.test.ts 有 primary-bg-token 守卫）。
     const content = message.content ?? "";
     return (
       <div className="flex flex-col items-end gap-1">
@@ -1574,9 +1544,7 @@ export function ComposerArea() {
 }
 
 // ============ 输入区：x Sender（Enter 发送 / Shift+Enter 换行，IME 安全内建） ============
-// textarea 自研发送逻辑退役；loading = streaming 思考态。
-// 行为修订注记：原实现 streaming 期间禁用输入框；x Sender 无 disabled 透传，改为
-// streaming 仅禁发送（loading），允许预输入下一条消息（主流聊天产品同款，无红线约束）。
+// streaming 期间只禁发送（`loading`）：x Sender 无 disabled 透传，故允许预输入下一条消息。
 
 /** Sender 动作区的后缀（纯函数，导出供 SSR 走查）：流式时把默认动作节点换成带可访问名的停止按钮。
  * `components.LoadingButton` 由 x 注入（action 固定 onCancel，经 Sender 的 onCancel 触达 stopStreaming）。 */
@@ -1871,8 +1839,7 @@ function ChatPanelBody({
 }
 
 // ============ 外壳：桌面静态右栏（≥1024px） / 小屏抽屉（<1024px） ============
-// 整栏收起/展开由外壳 `ShellPanelToggles` 锚定视口顶带右上角（2026-11，坐标不随栏宽 / 收起态位移）：
-// 收起态由 `AppShell` 整栏不渲染（0px），本组件无收起按钮，只让顶行右端 48px 槽位（`reserveShellToggle`）。
+// 整栏开关在外壳 `ShellPanelToggles`（`AppShell` 锚定视口顶带，坐标不随栏宽 / 收起态位移）：本组件无收起按钮，只让顶行右端 48px 槽位（`reserveShellToggle`）。
 
 export function ChatPanel({
   open,
