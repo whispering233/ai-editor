@@ -55,6 +55,7 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | `projectCycle()` | 非 HTTP 用例的 `initProject` / `setCurrentProject` + `afterEach` 置 `null`；**server 模块级单例重置（含 `defaultProposalStore.clear()`、`resetModelRuntime()`）的唯一实现**，`bootTestServer` 复用它 | 直连 store 的用例不 boot，单例不重置会串到下一个文件 |
 | `bootTestServer(book)` | `startServer({ port: 0 })` + teardown（`handle.close` → `projectCycle` 的同一份重置） | teardown 顺序错会让「中止在途流」类用例隔一个文件才红 |
 | `readEnvelope(res)` 等 | 公共 `Host` / JSON 头、`T0`、信封解析 | 只做解析，不做断言 |
+| `http-error-table`（server） | 「只断言错误信封」的 `it` 块收成端点表 + `expectHttpError`；`status` / `code` / `msg` / `fields` 四字段必填 | `fields` 三态：数组 = 精确键集、`null` = 断言**没有**该键、`"any"` = 原块未断言；`CASE_DIR` 占位为每行新建一个空临时目录 |
 | client `renderSsr(ui)` | `renderToString` + 去掉 React 的 `<!-- -->` 文本分隔注释 | 仓内无 jsdom |
 | client `stubGlobals({ window?, navigator? })` | `vi.stubGlobal` + `afterEach` `unstubAllGlobals` | `vi.mock` 仍留用例内（hoisted 约束） |
 

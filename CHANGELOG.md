@@ -11,13 +11,24 @@
 
 ## [Unreleased]
 
+## [v0.0.92] - 2026-12-10
+### Highlights
+- 本版为内部维护版本：界面与功能与 v0.0.91 一致。
+- 仓库体量下降约 3,800 行（2.0%）：测试重复收编、错误用例改成数据表、冗余注释压缩，行为与测试覆盖不变。
+
 ### Added
 
 - 文档守卫 `backlog-ledger.test.ts`：把 `docs/design/backlog.md` 的条目契约（一行一条、必带触发与落点、标题唯一且禁登记日期 / 批次代号、行数上限、跨文档引用的标题必须存在）变成可执行断言。
 
 ### Changed
 
+- 错误响应用例改成数据表：路由测试里「只断言 4xx 状态与错误码」的用例收成端点表 + 断言助手，覆盖的断言一条不少（`status` / `code` / `msg` / `fields` 一字段一行）。
 - 开发遗留项收敛：`backlog.md` 只保留未排期待办，一条一行；「不做 / 已否决」的口径归位到各自设计文档（`DESIGN.md` §Rejected、`00-master-design.md`「不做的能力」、云端 / 桌面 / 练习 / 推演 / 导出各节），实测数据进 `docs/research/`，环境限制与真机验收清单进 `docs/design/build.md`。合同文档不再把说明寄存在 backlog。
+
+### Fixed
+
+- 表化后补回两处丢失的断言：软删章的正文行仍在（`document_records` 行保留）；「无 `fields` 键」的响应现在被真正断言，不再静默放松。
+- 两个约束密集的文件头（章正文编辑面板 / 全局反馈宿主）恢复原文：压缩时被吞掉的行为契约（保存失败必须可见、`Ctrl/Cmd+S` 不生成存档、§4.3 错误样式、`components/outline/dialogs.tsx` 指针）已回归；`stats-hud` 丢掉的 `ai-editor:stats-panel` 键也补回。
 
 ## [v0.0.91] - 2026-12-10
 ### Highlights
