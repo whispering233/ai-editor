@@ -5,7 +5,10 @@
 // 条目顺序固定，`[Content_Types].xml` 第一项（OPC 不强制，但与 EPUB 的 `mimetype` 同款防御）。
 
 import { sanitizeDocumentFileName } from "./file-name.js";
+import { listExportOutlineItems, novelChapterBlock, novelHeading, textLines } from "./novel-export.js";
 import type { NovelTxtBlock } from "./novel-export.js";
+import type { VisibleOutlineNumbering } from "./outline-numbering.js";
+import type { DeductionTreeLike } from "./deduction.js";
 import { escapeXml, toW3cDateStamp } from "./xml.js";
 
 /** DOCX 包内条目（全部文本；压缩由服务端 `fflate` 承担） */
@@ -112,14 +115,31 @@ function paragraphXml(styleId: string, text: string, pageBreak: boolean): string
   return `<w:p><w:pPr>${pPr.join("")}</w:pPr><w:r><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
 }
 
-/** 正文按行切段：换行归一、trim 后为空的行丢弃，其余一行一个 BodyText 段落 */
+/** 正文按行切段（见 shared `textLines`）：一行一个 BodyText 段落 */
 function bodyParagraphs(text: string): string[] {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line !== "")
-    .map((line) => paragraphXml("BodyText", line, false));
+  return textLines(text).map((line) => paragraphXml("BodyText", line.trim(), false));
+}
+
+/** DOCX 块序列（树序）：空卷也出卷标题；卷内第一章标 `firstOfVolume`（与卷标题同页）、直挂 root 的章不标。 */
+export function buildNovelDocxBlocks(
+  numbering: VisibleOutlineNumbering,
+  outline: DeductionTreeLike | null,
+  chapterTexts: ReadonlyMap<string, string>,
+  keepChapterIds?: ReadonlySet<string>,
+): NovelTxtBlock[] {
+  const blocks: NovelTxtBlock[] = [];
+  for (const item of listExportOutlineItems(numbering, outline, keepChapterIds)) {
+    if (item.kind === "chapter") {
+      blocks.push(novelChapterBlock(item.chapter, chapterTexts));
+      continue;
+    }
+    blocks.push({ kind: "volume", label: novelHeading(item.volume.volumeLabel, item.volume.volumeTitle) });
+    item.chapters.forEach((chapter, index) => {
+      const block = novelChapterBlock(chapter, chapterTexts);
+      blocks.push(index === 0 ? { ...block, firstOfVolume: true } : block);
+    });
+  }
+  return blocks;
 }
 
 /** `word/document.xml`：卷 / 章 Heading + 正文 + 文末 sectPr（页脚 / A4 / 页边距） */

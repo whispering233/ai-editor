@@ -38,37 +38,61 @@ function labeledSegment(label: string, name: string): string {
   return trimmed === "" ? label : `${label} ${sanitizeDocumentFileName(trimmed)}`;
 }
 
-/**
- * 书名 + 展示编号 + 大纲树 → zip 条目序列（**顺序 = `outline` 顶层 children 的树序阅读序**）：
- *
- * - 章文件 `path` = `{书名}/{第N卷 卷名}/{第M章 章名}.md`；存量**直挂 root 的章** = `{书名}/{第M章 章名}.md`
- * - 卷目录 = `第N卷 卷名`；**无可见章的卷**在该卷的树位置产出一条 `{书名}/{第N卷 卷名}/` 空目录条目，
- *   有章的卷不产目录条目（其章文件按 `numbering.chapters` 顺序落在该卷位置）
- * - 直挂 root 的章与卷目录条目按树位置交错（不再统一追加到末尾）
- * - 场景不产出文件（正文只能挂章）；软删卷 / 软删章不进条目（遍历与编号同口径过滤）
- * - 编号 / 卷归属 / 标题**一律取 `numbering`**，本函数不重算
- */
-export function buildNovelExportEntries(
-  bookName: string,
+/** 标题行 `第N卷 卷名` / `第M章 章名`：**标题用原始名（不 sanitize）**，名字 trim 后为空 → 只留标签 */
+export function novelHeading(label: string, title: string): string {
+  const trimmed = title.trim();
+  return trimmed === "" ? label : `${label} ${trimmed}`;
+}
+
+/** 导出序项：`chapter` = 直挂 root 的章（按树位置）；`volume` = 卷 + 其（区间内的）章 */
+export type NovelExportOutlineItem =
+  | { kind: "chapter"; chapter: OutlineChapterNumber }
+  | { kind: "volume"; volume: OutlineVolumeNumber; chapters: OutlineChapterNumber[] };
+
+/** 大纲树 → 导出序项（**md 条目 / TXT 块 / EPUB 目录 / DOCX 块共用的唯一遍历**）：顺序 = 树序阅读序（直挂 root 的章按树位）；
+ * 软删节点整棵跳过；全书模式下无可见章的卷照常产出（`chapters` 空）；**带区间时**区间内无章的卷整体省略。 */
+export function listExportOutlineItems(
   numbering: VisibleOutlineNumbering,
   outline: DeductionTreeLike | null,
-  /** 章区间（缺省 = 全书）：只导出这些章，**编号仍取 `numbering`（全书编号，不重编）**；
-   *  区间内无章的卷整体不输出（连同它原有的空目录条目） */
   keepChapterIds?: ReadonlySet<string>,
-): NovelExportEntry[] {
-  const bookDir = sanitizeDocumentFileName(bookName);
-  const volumes = new Map<string, OutlineVolumeNumber>(
-    numbering.volumes.map((volume) => [volume.volumeId, volume]),
-  );
-  const chapters = new Map<string, OutlineChapterNumber>(
-    numbering.chapters.map((chapter) => [chapter.chapterId, chapter]),
-  );
+): NovelExportOutlineItem[] {
+  const volumes = new Map<string, OutlineVolumeNumber>(numbering.volumes.map((v) => [v.volumeId, v]));
+  const chapters = new Map<string, OutlineChapterNumber>(numbering.chapters.map((c) => [c.chapterId, c]));
   const chaptersOfVolume = new Map<string, OutlineChapterNumber[]>();
   for (const chapter of numbering.chapters) {
     const list = chaptersOfVolume.get(chapter.volumeId);
     if (list === undefined) chaptersOfVolume.set(chapter.volumeId, [chapter]);
     else list.push(chapter);
   }
+  const kept = (chapter: OutlineChapterNumber): boolean =>
+    keepChapterIds === undefined || keepChapterIds.has(chapter.chapterId);
+  const items: NovelExportOutlineItem[] = [];
+  for (const node of outline?.children ?? []) {
+    if (node.deleted === true) continue; // 软删节点及其整棵子树跳过
+    if (node.type === "chapter") {
+      const chapter = chapters.get(node.id);
+      if (chapter !== undefined && kept(chapter)) items.push({ kind: "chapter", chapter });
+      continue;
+    }
+    if (node.type !== "volume") continue; // 场景 / 畸形根节点不产出
+    const volume = volumes.get(node.id);
+    if (volume === undefined) continue; // 无编号归属的卷（畸形树）不产出
+    const volumeChapters = (chaptersOfVolume.get(volume.volumeId) ?? []).filter(kept);
+    if (volumeChapters.length === 0 && keepChapterIds !== undefined) continue;
+    items.push({ kind: "volume", volume, chapters: volumeChapters });
+  }
+  return items;
+}
+
+/** 书名 + 展示编号 + 大纲树 → zip 条目序列：章文件 `{书名}/{第N卷 卷名}/{第M章 章名}.md`；无可见章的卷产出空目录条目。 */
+export function buildNovelExportEntries(
+  bookName: string,
+  numbering: VisibleOutlineNumbering,
+  outline: DeductionTreeLike | null,
+  /** 章区间（缺省 = 全书）：只导出这些章，**编号仍取 `numbering`（全书编号，不重编）** */
+  keepChapterIds?: ReadonlySet<string>,
+): NovelExportEntry[] {
+  const bookDir = sanitizeDocumentFileName(bookName);
   const chapterEntry = (chapter: OutlineChapterNumber, dir: string | null): NovelExportEntry => ({
     kind: "chapter",
     path: `${dir === null ? bookDir : `${bookDir}/${dir}`}/${labeledSegment(
@@ -80,31 +104,17 @@ export function buildNovelExportEntries(
     chapterTitle: chapter.chapterTitle,
   });
   const entries: NovelExportEntry[] = [];
-  for (const node of outline?.children ?? []) {
-    if (node.deleted === true) continue; // 软删节点及其整棵子树跳过
-    if (node.type === "chapter") {
-      // 存量直挂 root 的章：按其在树中的位置产出（章号取编号侧，照常参与连续编号）
-      const chapter = chapters.get(node.id);
-      if (chapter !== undefined && (keepChapterIds === undefined || keepChapterIds.has(chapter.chapterId))) {
-        entries.push(chapterEntry(chapter, null));
-      }
+  for (const item of listExportOutlineItems(numbering, outline, keepChapterIds)) {
+    if (item.kind === "chapter") {
+      entries.push(chapterEntry(item.chapter, null));
       continue;
     }
-    if (node.type !== "volume") continue; // 场景 / 畸形根节点不产出文件
-    const volume = volumes.get(node.id);
-    if (volume === undefined) continue; // 无编号归属的卷（畸形树）不产出
-    const volumeDir = labeledSegment(volume.volumeLabel, volume.volumeTitle);
-    const allVolumeChapters = chaptersOfVolume.get(volume.volumeId) ?? [];
-    const volumeChapters =
-      keepChapterIds === undefined
-        ? allVolumeChapters
-        : allVolumeChapters.filter((chapter) => keepChapterIds.has(chapter.chapterId));
-    if (volumeChapters.length === 0) {
-      // 全书的空卷要出空目录条目；但**带区间时**，区间内没有章的卷整体省略（含空目录条目）
-      if (keepChapterIds === undefined) entries.push({ kind: "dir", path: `${bookDir}/${volumeDir}/` });
+    const volumeDir = labeledSegment(item.volume.volumeLabel, item.volume.volumeTitle);
+    if (item.chapters.length === 0) {
+      entries.push({ kind: "dir", path: `${bookDir}/${volumeDir}/` });
       continue;
     }
-    for (const chapter of volumeChapters) entries.push(chapterEntry(chapter, volumeDir));
+    for (const chapter of item.chapters) entries.push(chapterEntry(chapter, volumeDir));
   }
   return entries;
 }
@@ -135,6 +145,46 @@ export function novelExportZipFileName(bookName: string): string {
 export type NovelTxtBlock =
   | { kind: "volume"; label: string }
   | { kind: "chapter"; label: string; text: string; /** docx 分页提示：该章是所属卷的第一章（TXT 忽略） */ firstOfVolume?: boolean };
+
+/** 章块（TXT / DOCX 共用）：标题用原始章名，正文取 `content_text` 投影（缺省空串） */
+export function novelChapterBlock(
+  chapter: OutlineChapterNumber,
+  chapterTexts: ReadonlyMap<string, string>,
+): Extract<NovelTxtBlock, { kind: "chapter" }> {
+  return {
+    kind: "chapter",
+    label: novelHeading(chapter.chapterLabel, chapter.chapterTitle),
+    text: chapterTexts.get(chapter.chapterId) ?? "",
+  };
+}
+
+/** `content_text` → 行（换行归一、`trim()` 为空的行丢弃，其余保留原样）：EPUB 段落 / DOCX 正文共用 */
+export function textLines(text: string): string[] {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+}
+
+/** 阅读序块（TXT）：卷标题只在卷内有章时产出——无可见章 / 区间内无章的卷不出现（TXT 无空卷形态） */
+export function buildNovelTxtBlocks(
+  numbering: VisibleOutlineNumbering,
+  outline: DeductionTreeLike | null,
+  chapterTexts: ReadonlyMap<string, string>,
+  keepChapterIds?: ReadonlySet<string>,
+): NovelTxtBlock[] {
+  const blocks: NovelTxtBlock[] = [];
+  for (const item of listExportOutlineItems(numbering, outline, keepChapterIds)) {
+    if (item.kind === "chapter") {
+      blocks.push(novelChapterBlock(item.chapter, chapterTexts));
+      continue;
+    }
+    if (item.chapters.length === 0) continue;
+    blocks.push({ kind: "volume", label: novelHeading(item.volume.volumeLabel, item.volume.volumeTitle) });
+    for (const chapter of item.chapters) blocks.push(novelChapterBlock(chapter, chapterTexts));
+  }
+  return blocks;
+}
 
 /** 代码围栏起始行（围栏内行原样保留、不缩进） */
 const FENCE_LINE = /^\s*(```|~~~)/;
