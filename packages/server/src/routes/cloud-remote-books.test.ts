@@ -31,6 +31,7 @@ import { cloudRoutes } from "./cloud.js";
 import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
 import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, tempDirs } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 const DAV_BASE = "https://dav.example.com/dav";
 /** 客户端实际读写的前缀 = 云盘根 + 工作根 `ai-editor`（createWebdavClient 唯一拼接点） */
 const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
@@ -619,24 +620,15 @@ describe("POST /api/v1/cloud/import-book", () => {
     const zip = makeBackupZip(local.dir);
     const dirName = `不存在-${local.id}`;
     seedCloudBook(dav, dirName, [zip]);
-
-    const noDir = await request("/api/v1/cloud/import-book", "POST", { dir_name: `别的目录-${generateProjectId()}` });
-    expect(noDir.status).toBe(404);
-    expect((await errorBody(noDir)).code).toBe("CLOUD_FILE_NOT_FOUND");
-
-    const noFile = await request("/api/v1/cloud/import-book", "POST", {
-      dir_name: dirName,
-      file_name: backupNameAt("2020-01-01T00:00:00Z"),
-    });
-    expect(noFile.status).toBe(404);
-    expect((await errorBody(noFile)).code).toBe("CLOUD_FILE_NOT_FOUND");
-
-    // 目录里一份可解析的备份都没有（缺省 head）→ 同码
     const emptyDir = `空目录-${generateProjectId()}`;
     seedCloudBook(dav, emptyDir, []);
-    const noHead = await request("/api/v1/cloud/import-book", "POST", { dir_name: emptyDir });
-    expect(noHead.status).toBe(404);
-    expect((await errorBody(noHead)).code).toBe("CLOUD_FILE_NOT_FOUND");
+
+    const rows: HttpErrorCase[] = [
+      { name: "目录不存在", method: "POST", path: "/api/v1/cloud/import-book", body: { dir_name: `别的目录-${generateProjectId()}` }, status: 404, code: "CLOUD_FILE_NOT_FOUND", message: null, fields: "any" },
+      { name: "指定的份不存在", method: "POST", path: "/api/v1/cloud/import-book", body: { dir_name: dirName, file_name: backupNameAt("2020-01-01T00:00:00Z") }, status: 404, code: "CLOUD_FILE_NOT_FOUND", message: null, fields: "any" },
+      { name: "目录里一份可解析的备份都没有（缺省 head）", method: "POST", path: "/api/v1/cloud/import-book", body: { dir_name: emptyDir }, status: 404, code: "CLOUD_FILE_NOT_FOUND", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(app, row);
 
     expect(existsSync(join(root, "books"))).toBe(true); // 只有 zip 来源那本，未新建任何目录
     expect(readdirSync(join(root, "books"))).toEqual(["不存在"]);
@@ -647,21 +639,14 @@ describe("POST /api/v1/cloud/import-book", () => {
     const dav = stubDav();
     const id = generateProjectId();
 
-    for (const dirName of [`../${id}`, `a/${id}`, "a\\b", "..", ".", ""]) {
-      const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
-      expect(res.status, `dirName=${dirName}`).toBe(400);
-      expect((await errorBody(res)).code).toBe("VALIDATION_ERROR");
-    }
-    const badName = await request("/api/v1/cloud/import-book", "POST", {
-      dir_name: `书-${id}`,
-      file_name: "不是备份文件名.zip",
-    });
-    expect(badName.status).toBe(400);
-    expect((await errorBody(badName)).code).toBe("VALIDATION_ERROR");
-    // 旧 camelCase 字段名（曾错抄契约）→ strict 拒绝（请求体一律 snake_case）
-    const legacy = await request("/api/v1/cloud/import-book", "POST", { dirName: `书-${id}` });
-    expect(legacy.status).toBe(400);
-    expect((await errorBody(legacy)).code).toBe("VALIDATION_ERROR");
+    const rows: HttpErrorCase[] = [`../${id}`, `a/${id}`, "a\\b", "..", ".", ""]
+      .map((dirName) => ({ name: `dirName=${dirName}`, method: "POST" as const, path: "/api/v1/cloud/import-book", body: { dir_name: dirName }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" }))
+      .concat([
+        { name: "fileName 不在白名单", method: "POST", path: "/api/v1/cloud/import-book", body: { dir_name: `书-${id}`, file_name: "不是备份文件名.zip" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+        // 旧 camelCase 字段名（曾错抄契约）→ strict 拒绝（请求体一律 snake_case）
+        { name: "旧 camelCase 字段名", method: "POST", path: "/api/v1/cloud/import-book", body: { dirName: `书-${id}` }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      ]);
+    for (const row of rows) await expectHttpError(app, row);
     expect(dav.spy).not.toHaveBeenCalled(); // 全部在发起网络请求前拒绝
   });
 });

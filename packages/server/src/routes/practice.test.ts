@@ -38,6 +38,7 @@ import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
 import { setCurrentProject } from "../project-context.js";
 import { bootTestServer, createTestBook, projectCycle, sandboxHome } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 
 const HOST_HEADERS = { host: "127.0.0.1" };
 const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
@@ -405,64 +406,18 @@ describe("请求校验（长度上限 / 成员 / 分支 / 字段名）", () => {
     const h = await startWorkspace("practice");
     const sample = await createSample(h, { text: "范文" });
     const piece = await createPiece(h, { topic_source: "user", topic: "题目" });
+    const tooLong = (max: number) => "d".repeat(max + 1);
 
-    const cases: { field: string; note: string; run: () => Promise<ApiResult<unknown>> }[] = [
-      {
-        field: "text",
-        note: "POST /samples 的 text",
-        run: () => api(h, "POST", "/api/v1/practice/samples", { text: "d".repeat(MAX_PRACTICE_SAMPLE_CHARS + 1) }),
-      },
-      {
-        field: "excerpt_label",
-        note: "POST /samples 的 excerpt_label",
-        run: () =>
-          api(h, "POST", "/api/v1/practice/samples", {
-            text: "范文二",
-            excerpt_label: "d".repeat(MAX_PRACTICE_EXCERPT_LABEL_CHARS + 1),
-          }),
-      },
-      {
-        field: "draft",
-        note: "PUT /samples/:id 的 draft",
-        run: () =>
-          api(h, "PUT", `/api/v1/practice/samples/${sample.id}`, { draft: "d".repeat(MAX_PRACTICE_DRAFT_CHARS + 1) }),
-      },
-      {
-        field: "draft",
-        note: "PUT /free/:id 的 draft",
-        run: () => api(h, "PUT", `/api/v1/practice/free/${piece.id}`, { draft: "d".repeat(MAX_PRACTICE_DRAFT_CHARS + 1) }),
-      },
-      {
-        field: "topic",
-        note: "POST /free 的 topic",
-        run: () =>
-          api(h, "POST", "/api/v1/practice/free", {
-            topic_source: "user",
-            topic: "d".repeat(MAX_PRACTICE_TOPIC_CHARS + 1),
-          }),
-      },
-      {
-        field: "brief",
-        note: "POST /free 的 brief",
-        run: () =>
-          api(h, "POST", "/api/v1/practice/free", {
-            topic_source: "user",
-            topic: "题目二",
-            brief: "d".repeat(MAX_PRACTICE_BRIEF_CHARS + 1),
-          }),
-      },
-      {
-        field: "content",
-        note: "PUT /style-pack 的 content",
-        run: () => api(h, "PUT", "/api/v1/practice/style-pack", { content: "d".repeat(MAX_PRACTICE_STYLE_PACK_CHARS + 1) }),
-      },
+    const rows: HttpErrorCase[] = [
+      { name: "POST /samples 的 text 超上限", method: "POST", path: "/api/v1/practice/samples", body: { text: tooLong(MAX_PRACTICE_SAMPLE_CHARS) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["text"] },
+      { name: "POST /samples 的 excerpt_label 超上限", method: "POST", path: "/api/v1/practice/samples", body: { text: "范文二", excerpt_label: tooLong(MAX_PRACTICE_EXCERPT_LABEL_CHARS) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["excerpt_label"] },
+      { name: "PUT /samples/:id 的 draft 超上限", method: "PUT", path: `/api/v1/practice/samples/${sample.id}`, body: { draft: tooLong(MAX_PRACTICE_DRAFT_CHARS) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["draft"] },
+      { name: "PUT /free/:id 的 draft 超上限", method: "PUT", path: `/api/v1/practice/free/${piece.id}`, body: { draft: tooLong(MAX_PRACTICE_DRAFT_CHARS) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["draft"] },
+      { name: "POST /free 的 topic 超上限", method: "POST", path: "/api/v1/practice/free", body: { topic_source: "user", topic: tooLong(MAX_PRACTICE_TOPIC_CHARS) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["topic"] },
+      { name: "POST /free 的 brief 超上限", method: "POST", path: "/api/v1/practice/free", body: { topic_source: "user", topic: "题目二", brief: tooLong(MAX_PRACTICE_BRIEF_CHARS) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["brief"] },
+      { name: "PUT /style-pack 的 content 超上限", method: "PUT", path: "/api/v1/practice/style-pack", body: { content: tooLong(MAX_PRACTICE_STYLE_PACK_CHARS) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["content"] },
     ];
-    for (const item of cases) {
-      const res = await item.run();
-      expect(res.status, item.note).toBe(400);
-      expect(res.error?.code, item.note).toBe("VALIDATION_ERROR");
-      expect(res.error?.fields, item.note).toContain(item.field);
-    }
+    for (const row of rows) await expectHttpError(h.app, row);
   });
 
   it("truncation 反向：恰好上限通过（POST /samples / PUT /style-pack）", async () => {
@@ -538,30 +493,15 @@ describe("请求校验（长度上限 / 成员 / 分支 / 字段名）", () => {
 describe("404（文案按资源）", () => {
   it("样本端点 → 「练习样本不存在」；自由练习端点 → 「自由练习不存在」（码同为 PRACTICE_NOT_FOUND）", async () => {
     const h = await startWorkspace("practice");
-    const sampleMsg = "练习样本不存在";
-    const pieceMsg = "自由练习不存在";
-    const cases: { note: string; message: string; run: () => Promise<ApiResult<unknown>> }[] = [
-      { note: "GET /samples/:id", message: sampleMsg, run: () => api(h, "GET", "/api/v1/practice/samples/ps-missing") },
-      {
-        note: "PUT /samples/:id",
-        message: sampleMsg,
-        run: () => api(h, "PUT", "/api/v1/practice/samples/ps-missing", { draft: "稿件" }),
-      },
-      { note: "DELETE /samples/:id", message: sampleMsg, run: () => api(h, "DELETE", "/api/v1/practice/samples/ps-missing") },
-      { note: "GET /free/:id", message: pieceMsg, run: () => api(h, "GET", "/api/v1/practice/free/pf-missing") },
-      {
-        note: "PUT /free/:id",
-        message: pieceMsg,
-        run: () => api(h, "PUT", "/api/v1/practice/free/pf-missing", { draft: "稿件" }),
-      },
-      { note: "DELETE /free/:id", message: pieceMsg, run: () => api(h, "DELETE", "/api/v1/practice/free/pf-missing") },
+    const rows: HttpErrorCase[] = [
+      { name: "GET /samples/:id", method: "GET", path: "/api/v1/practice/samples/ps-missing", body: undefined, status: 404, code: "PRACTICE_NOT_FOUND", message: "练习样本不存在", fields: "any" },
+      { name: "PUT /samples/:id", method: "PUT", path: "/api/v1/practice/samples/ps-missing", body: { draft: "稿件" }, status: 404, code: "PRACTICE_NOT_FOUND", message: "练习样本不存在", fields: "any" },
+      { name: "DELETE /samples/:id", method: "DELETE", path: "/api/v1/practice/samples/ps-missing", body: undefined, status: 404, code: "PRACTICE_NOT_FOUND", message: "练习样本不存在", fields: "any" },
+      { name: "GET /free/:id", method: "GET", path: "/api/v1/practice/free/pf-missing", body: undefined, status: 404, code: "PRACTICE_NOT_FOUND", message: "自由练习不存在", fields: "any" },
+      { name: "PUT /free/:id", method: "PUT", path: "/api/v1/practice/free/pf-missing", body: { draft: "稿件" }, status: 404, code: "PRACTICE_NOT_FOUND", message: "自由练习不存在", fields: "any" },
+      { name: "DELETE /free/:id", method: "DELETE", path: "/api/v1/practice/free/pf-missing", body: undefined, status: 404, code: "PRACTICE_NOT_FOUND", message: "自由练习不存在", fields: "any" },
     ];
-    for (const item of cases) {
-      const res = await item.run();
-      expect(res.status, item.note).toBe(404);
-      expect(res.error?.code, item.note).toBe("PRACTICE_NOT_FOUND");
-      expect(res.error?.message, item.note).toBe(item.message);
-    }
+    for (const row of rows) await expectHttpError(h.app, row);
   });
 
   it("重复删除（第二次）同样 404，不静默成功；幂等的是素材包 DELETE，不是资源 DELETE", async () => {

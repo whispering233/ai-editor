@@ -9,6 +9,7 @@ import { SCHEMA_VERSION, createEntity, upsertDocument, writeOutlineFile } from "
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { analysisRoutes } from "./analysis.js";
 
 const T1 = "2026-11-01T10:00:00Z";
@@ -173,21 +174,17 @@ describe("POST /api/v1/analysis/text", () => {
 
   it("非法参数 → 400 VALIDATION_ERROR（越界 / 多余键 / 旧 camelCase 键名）", async () => {
     openProject();
-    const bodies = [
-      { keywords: { min_doc_freq: 0 } },
-      { keywords: { min_doc_ratio: 0.9 } },
-      { keywords: { min_count: 1.5 } },
-      { entity_exempt: "yes" },
-      { stopwords: ["x".repeat(21)] },
-      { stopwords: Array.from({ length: 201 }, (_, index) => `w${index}`) },
-      { unknown_key: 1 },
-      { entityExempt: false }, // 旧 camelCase
+    const rows: HttpErrorCase[] = [
+      { name: "keywords.min_doc_freq 越界", method: "POST", path: "/api/v1/analysis/text", body: { keywords: { min_doc_freq: 0 } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "keywords.min_doc_ratio 越界", method: "POST", path: "/api/v1/analysis/text", body: { keywords: { min_doc_ratio: 0.9 } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "keywords.min_count 非整数", method: "POST", path: "/api/v1/analysis/text", body: { keywords: { min_count: 1.5 } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "entity_exempt 类型错", method: "POST", path: "/api/v1/analysis/text", body: { entity_exempt: "yes" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "stopword 超长", method: "POST", path: "/api/v1/analysis/text", body: { stopwords: ["x".repeat(21)] }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "stopwords 超条数", method: "POST", path: "/api/v1/analysis/text", body: { stopwords: Array.from({ length: 201 }, (_, index) => `w${index}`) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "多余键", method: "POST", path: "/api/v1/analysis/text", body: { unknown_key: 1 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "旧 camelCase 键名", method: "POST", path: "/api/v1/analysis/text", body: { entityExempt: false }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
     ];
-    for (const body of bodies) {
-      const res = await app.request("/api/v1/analysis/text", apiRequest("POST", body));
-      expect(res.status, JSON.stringify(body)).toBe(400);
-      expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-    }
+    for (const row of rows) await expectHttpError(app, row);
   });
 
   it("无当前项目 → 409 NO_PROJECT_OPEN", async () => {
