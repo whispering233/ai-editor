@@ -1,12 +1,8 @@
-// 人物详情纯函数与判据（卡 3.2；卡 3.3 补：必填判据、tab 判据三态；卡 3.3 修复轮：对象值只读渲染 /
-// 描述为空提示 / 大纲加载文案单一来源；卡 6.2 改：删可变性分区标题、立详情页字段顺序单一清单；
-// 卡 8.3 补：字段清单加 shared `characterDataSchema` 编译期一致性断言——字段名（`satisfies`）+ 穷尽性（`never`））
-// 契约：`docs/ui/DESIGN.md` §数据展示 `character-workbench`（五 tab / 档案式字段网格 / 只读纯文本值）与
-//   `tabs`（页内 tab、不进 URL）；
-//   `docs/design/10-data-model.md` §14：不变式 1（不可变字段不参与 Delta，人工可编辑）、
-//   不变式 2（两视图里不可变字段必然相同）、不变式 3（**只有「人物档案」可编辑**）；
-//   `docs/db/10-db-novel.md`「人物 data 分层」（字段归属）与 `description` 必填（**仅前端校验**）。
-// 本模块只做判据与取值整形——不碰 DOM、不发请求（仓内无 jsdom，纯函数便于单测）。
+// 人物详情纯函数与判据——只做判据与取值整形，不碰 DOM、不发请求（仓内无 jsdom，纯函数便于单测）。
+// 契约：`docs/ui/DESIGN.md` §数据展示 `character-workbench`（五 tab / 档案式字段网格 / 只读纯文本值）与 `tabs`（页内 tab、不进 URL）；
+// `docs/design/10-data-model.md` §14 不变式 1（不可变字段不参与 Delta，人工可编辑）、不变式 2（两视图里不可变字段必然相同）、
+// 不变式 3（**只有「人物档案」可编辑）；`docs/db/10-db-novel.md`「人物 data 分层」与 `description` 必填（**仅前端校验**）。
+// 字段清单与 shared `characterDataSchema` 有编译期一致性断言：`satisfies` 校验字段名、`never` 校验穷尽性。
 
 import { IMMUTABLE_FIELDS } from "@whispering233/ai-editor-shared";
 // 类型-only 导入 schema 常量（编译期擦除，不打包 zod；断言本地字段清单 = shared schema keys，
@@ -21,13 +17,8 @@ type EntityDataKey<T extends keyof typeof ENTITY_DATA_SCHEMAS> =
 /** 页内 tab 键（五 tab：人物档案 / 阅读进度 / 人物关系网 / 其他关联 / 正文提及；刷新回落默认 tab——DESIGN.md `tabs` 契约） */
 export type CharacterViewTab = "initial" | "current" | "relations" | "other" | "mentions";
 
-/**
- * 不可变字段（不参与 Delta；人工**仍可编辑**——`name` 是 `entities.name` 列、不在 data 字段清单里，
- * 由档案网格单独渲染，故不在此列表）。
- * **白名单单一事实源 = shared `IMMUTABLE_FIELDS.character`**（卡片 5.6：tools 提案层守卫与
- * `lib/delta-create` 字段下拉排除消费同一常量）。
- * **用途收窄（卡 6.2）**：仅服务新建弹窗分段与创建载荷 prune；详情页按 `CHARACTER_DETAIL_FIELD_KEYS` 渲染。
- */
+/** 不可变字段（不参与 Delta；人工**仍可编辑**——`name` 是 `entities.name` 列、不在 data 字段清单里，由档案网格单独渲染，故不在此列表）。
+ * **白名单单一事实源 = shared `IMMUTABLE_FIELDS.character`**（tools 提案层守卫与 `lib/delta-create` 字段下拉共用）；用途仅新建弹窗分段与载荷 prune；详情页按 `CHARACTER_DETAIL_FIELD_KEYS` 渲染。 */
 export const CHARACTER_BASICS_DATA_KEYS: readonly string[] = IMMUTABLE_FIELDS.character;
 
 /** 可变字段键（参与 Delta；能力面板 `ability_panel` 结构特殊，由 `panel-tree` 单独渲染）——用途同上 */
@@ -54,12 +45,8 @@ export const CHARACTER_DETAIL_FIELD_KEYS = [
   "motivation",
 ] as const satisfies readonly EntityDataKey<"character">[];
 
-/**
- * 穷尽性编译期断言（卡 8.3）：字段清单以外的 data 键只剩结构特殊、由独立组件渲染的两个——
- * 能力面板 `ability_panel`（`panel-tree` 整树）与自定义字段 `custom_fields`（自由键值）。
- * shared `characterDataSchema` 新增键而未登记进本清单 → `MissingCharacterDataKeys` 非 `never` →
- * 类型变 `false`、赋 `true` 立即编译报错。护栏必要性：漏登记的键不会渲染，表现为「两视图缺字段」且无报错。
- */
+/** 穷尽性编译期断言：字段清单以外的 data 键只剩结构特殊、由独立组件渲染的 `ability_panel`（`panel-tree` 整树）与 `custom_fields`（自由键值）。
+ * shared 新增键而未登记 → `MissingCharacterDataKeys` 非 `never` → 赋 `true` 立即编译报错（护栏必要性：漏登记的键不渲染且无报错）。 */
 type RenderedCharacterDataKeys =
   | (typeof CHARACTER_DETAIL_FIELD_KEYS)[number]
   | "ability_panel"
@@ -201,14 +188,8 @@ function isScalarForReadOnly(raw: unknown): boolean {
   return typeof raw !== "object" && typeof raw !== "function" && typeof raw !== "symbol";
 }
 
-/**
- * 只读取值 → 展示串（tab 2 只读字段视图 / 面板叶子 / 已有 `custom_fields` 值）：
- * undefined/null → 空串；标量 → `String()`；**全标量数组 → 「、」连接**（与列表摘要同款展示口径）；
- * **对象 / 含对象的数组 → 紧凑 JSON 序列化**（截断到 `READONLY_JSON_MAX_LENGTH`，序列化失败 → `READONLY_FALLBACK_TEXT`）。
- *
- * 为何选 JSON 而非统一 `—`：`custom_fields` 的嵌套值在阅读进度 tab 是作者对照「当前进度时的值」的唯一展示位，
- * 一律打成 `—` 会丢掉全部信息；截断则避免超长串擑破行布局（外层 `truncate` 只截显示宽度，数据侧给有界串更稳）。
- */
+/** 只读取值 → 展示串（tab 2 只读字段视图 / 面板叶子 / 已有 `custom_fields` 值）：undefined/null → 空串；标量 → `String()`；**全标量数组 → 「、」连接**；
+ * **对象 / 含对象的数组 → 紧凑 JSON**（截断到 `READONLY_JSON_MAX_LENGTH`，失败 → `READONLY_FALLBACK_TEXT`）——一律 `—` 会丢掉嵌套值全部信息。 */
 export function readOnlyFieldValue(raw: unknown): string {
   if (raw === undefined || raw === null) return "";
   if (Array.isArray(raw)) {

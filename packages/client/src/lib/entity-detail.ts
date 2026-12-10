@@ -19,15 +19,9 @@ export interface DetailFieldConfig {
   optionsLabels?: Record<string, string>;
 }
 
-/**
- * 该控件能否接 `Field` 的 `id`（= `htmlFor` 有落点）。**只有单一输入控件**可以：
- * `text` / `textarea` / `number` / `select` / `scene-select`。
- * 其余是复合形态，一个标签对应不到单个控件：`tags`（多行编辑器，一行一个 id 会产生重复 id）、
- * `checkbox-group`（多选）、`toggle`（开关）/ `outline-node`（节点选择器）——标签只作视觉分组。
- *
- * 放在这里而不是各页面：实体字段（`DetailFieldConfig`）与大纲字段（`NodeFieldConfig`）两套配置
- * 共用同一份判据，页面不得另写一套。
- */
+/** 该控件能否接 `Field` 的 `id`（= `htmlFor` 有落点）。**只有单一输入控件**可以：`text` / `textarea` / `number` / `select` / `scene-select`。
+ * 其余是复合形态，一个标签对应不到单个控件：`tags`（多行编辑器，一行一个 id 会产生重复 id）、`checkbox-group`（多选）、`toggle`（开关）、
+ * `outline-node`（节点选择器）——标签只作视觉分组。放在这里而不是各页面：实体字段（`DetailFieldConfig`）与大纲字段（`NodeFieldConfig`）两套配置共用同一份判据，页面不得另写一套。 */
 export function isLabelableFieldControl(control: string): boolean {
   return (
     control === "text" ||
@@ -117,9 +111,7 @@ export function detailFieldsForType(type: EntityType): DetailFieldConfig[] {
     case "timepoint":
       return [];
   }
- // 注：reference 字段配置已随T3 移除——参考资料已有独立详情页（#/references/:id，
-  // 编辑器形态），实体详情路由 #/entities/reference/:id 已重定向，此处无 reference 分支。
-  // （含已过时的枚举项。）
+  // reference 字段配置已移除——参考资料有独立详情页（`#/references/:id`），实体详情路由 `#/entities/reference/:id` 已重定向，此处无分支。
   return [];
 }
 
@@ -180,15 +172,9 @@ export function settingHierarchyFromRelations(
   return { parent, children };
 }
 
-/**
- * 表单 diff：相对原始 data 返回变更字段（PUT partial 浅合并——「未改字段不提交」）；
- * 无变更返回 null。值比较用 JSON 序列化（字段值均为 JSON 类型：字符串/数字/数组/对象/布尔/null）；
- * 空值统一规约为 null 比较（空串/空数组视为与缺失等价——避免无意义提交）。
- * **undefined 语义（oracle 修复）**：form 值为 undefined 的键直接跳过——数字控件清空（age/half_life）
- * 产生 undefined，提交 null 会被服务端 schema 拒绝（z.number），且「清空数字」无删除语义，
- * 跳过 = 保留服务端原值。null 则正常提交（expected_resolve_node_id 清空用 null，
- * 服务端 z.string.nullable 接受）。
- */
+/** 表单 diff：相对原始 data 返回变更字段（PUT partial 浅合并——「未改字段不提交」），无变更返回 null。值比较用 JSON 序列化；
+ * 空值统一规约为 null 比较（空串 / 空数组视为与缺失等价）。**undefined 语义**：form 值为 undefined 的键直接跳过——数字控件清空
+ * 产生 undefined，提交 null 会被服务端 schema 拒绝，且「清空数字」无删除语义 ⇒ 跳过 = 保留服务端原值；null 则正常提交。 */
 export function diffData(
   original: Record<string, unknown>,
   form: Record<string, unknown>,

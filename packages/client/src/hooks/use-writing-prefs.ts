@@ -166,12 +166,8 @@ interface WritingCssVars extends WritingTypeCssVars {
   "--paper-bg"?: string;
 }
 
-/**
- * 偏好 → 写作面**排版**变量（字体 / 字号 / 行高），**不含 `--paper-bg`**：
- * 供不引块编辑器的纯文本书写面（练习页「我的稿」）使用——它同样要跟着字体 / 字号 / 行高偏好，
- * 但不着纸（DESIGN.md §文风练习区「我的稿」：间接引用 `--writing-*`、不引 `--paper-bg`）。
- * 字号带 px 单位；行高是无单位倍数；字体值仍只查 `WRITING_FONT_OPTIONS` 表。
- */
+/** 偏好 → 写作面**排版**变量（字体 / 字号 / 行高），**不含 `--paper-bg`**：供不引块编辑器的纯文本书写面（练习页「我的稿」）使用——
+ * 它同样要跟着 `--writing-*`（字体 / 字号 / 行高）偏好，但不着纸（DESIGN.md §文风练习区「我的稿」）。字号带 px 单位；行高是无单位倍数；字体值仍只查 `WRITING_FONT_OPTIONS` 表。 */
 export function toWritingTypeCssVars(prefs: WritingPrefs): WritingTypeCssVars {
   return {
     "--writing-font": writingFontCss(prefs.font),

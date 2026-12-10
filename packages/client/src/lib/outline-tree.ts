@@ -118,10 +118,7 @@ export function initialCollapsedNodes(tree: OutlineTree | null): Set<string> {
   return search(node);
 }
 
-/**
- * 删除 `deletedId` 是否会让 URL 选中（`selectedId`）失效——删除的是它自身或其祖先。
- * 选中节点不在树中（坏 id）→ false：坏 id 的空态与返回引导归详情列，删除动作不收敛 URL。
- */
+/** 删除 `deletedId` 是否会让 URL 选中（`selectedId`）失效——删除的是它自身或其祖先。选中节点不在树中（坏 id）→ false：空态与返回引导归详情列。 */
 export function deleteInvalidatesSelection(
   nodes: OutlineNode[],
   deletedId: string,
@@ -196,14 +193,8 @@ export type DragTarget =
 export type DropInsert =
   { kind: "before"; nodeId: string } | { kind: "after"; nodeId: string } | { kind: "end" };
 
-/**
- * 插入位置 → order（0-based）：before = 目标 index；after = index + 1；end = siblings.length（末尾）。
- * **剔除拖拽节点后计算**（oracle M1 修复，方案 B）：服务端 move 语义 = 先从原父 children 移除节点、
- * 再插入 order（clamp）——order 必须在**剔除拖拽节点后的数组**上计算；否则同父重排锚点在拖拽节点
- * 下方时会错位 1 位（兄弟 [A,B,C,D] 拖 B 到 C 后，pre-removal 数组算得 order 3 → 实际插入 3 得
- * [A,C,D,B] 而非期望 [A,C,B,D]）。交叉父移动时目标父不含拖拽节点，剔除无效果。
- * 目标不在 siblings 中（异常/已移动）→ 回退末尾（不 +1——防越界）。
- */
+/** 插入位置 → order（0-based）：before = 目标 index；after = index + 1；end = siblings.length。**剔除拖拽节点后计算**：服务端 move
+ * 先从原父 children 移除节点、再插入 order，同父重排锚点在拖拽节点下方会错位 1 位。目标不在 siblings 中 → 回退末尾（不 +1，防越界）。 */
 export function dropInsertOrder(
   children: OutlineNode[],
   insert: DropInsert,
@@ -369,8 +360,7 @@ export function chapterNodeExists(tree: OutlineTree | null, nodeId: string): boo
 }
 
 // ============ 大纲编号（展示口径：只计可见节点，删章后重排） ============
-// 与服务端 `deriveChapterOrder`（含软删章、保 Delta/伏笔引用稳定）**不同源**——见
-// `docs/design/10-data-model.md` §4「UI 展示编号 ≠ 本节的章序」：本处编号只作展示，不参与任何计算。
+// 与服务端 `deriveChapterOrder`（含软删章、保 Delta/伏笔引用稳定）**不同源**，见 `docs/design/10-data-model.md` §4「UI 展示编号 ≠ 本节的章序」。
 
 /** 阅读序章行（卷序 → 卷内章序；供 `chapterNeighbors` 取上一/下一章） */
 export interface OutlineChapterRow {
@@ -421,8 +411,7 @@ export function numberOutline(tree: OutlineTree | null): OutlineNumbering {
 }
 
 // ============ 树筛选（隐藏不重排：状态 / 剧情线标签，组件态不持久化） ============
-// 口径与画布筛选（`lib/outline-canvas-filter.ts`）一致：**同维度 OR、跨维度 AND、空数组 = 不限制**；
-// 筛选只决定渲染哪些行——不改结构、不重排、**不改编号**（编号恒按全树 `numberOutline` 派生）。
+// 口径与画布筛选（`lib/outline-canvas-filter.ts`）一致：**同维度 OR、跨维度 AND、空数组 = 不限制**；不改结构、不重排、**不改编号**（恒按全树 `numberOutline`）。
 
 /** 大纲树筛选条件（组件态：刷新即清，不写 localStorage、不进 URL） */
 export interface OutlineFilter {

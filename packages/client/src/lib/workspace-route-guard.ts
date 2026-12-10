@@ -46,12 +46,8 @@ export const PRACTICE_REDIRECT_PATH = "/practice";
 /** 小说工作区被挡下时的落点 = 根首页（工作区聚合入口，用户可在那里打开练习区） */
 export const NOVEL_REDIRECT_PATH = "/";
 
-/**
- * 该路由是否需要在当前工作区类型下重定向（纯函数，供单测与 `main.tsx` 的渲染分支）：
- * 返回目标 path，或 null = 允许通行。小说侧默认放行、练习侧走允许清单（见文件头）。
- *
- * `kind = null`（配置未加载 / 未打开工作区）时**不判定**：这一帧由首帧落点（`useEnterLastBook`）负责。
- */
+/** 该路由是否需要在当前工作区类型下重定向（纯函数，供单测与 `main.tsx` 的渲染分支）：返回目标 path，或 null = 允许通行。
+ * 小说侧默认放行、练习侧走允许清单（见文件头）。`kind = null`（配置未加载 / 未打开工作区）时**不判定**——这一帧由首帧落点（`useEnterLastBook`）负责。 */
 export function workspaceRedirectPath(kind: WorkspaceKind | null, route: Route): string | null {
   if (kind === null) return null;
   const first = route.segments[0];

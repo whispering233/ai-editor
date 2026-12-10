@@ -1,9 +1,6 @@
-// 项目概览页（`#/overview`）的派生口径：底部状态行条目、最近会话行、书级三字段的 patch、
-// 继续写作 / 阅读进度的章信息。契约 = `docs/ui/DESIGN.md` §「项目概览页」；
-// 三字段语义（谁进提示、谁会在途 409）= `docs/design/10-data-model.md` §17。
-//
-// 本模块只有纯函数（无 React、无 store）：页面与卡片组件只做渲染接线，
-// 单测 = `overview.test.ts`。
+// 项目概览页（`#/overview`）的派生口径：底部状态行条目、最近会话行、书级三字段的 patch、继续写作 / 阅读进度的章信息。
+// 契约 = `docs/ui/DESIGN.md` §「项目概览页」；三字段语义（谁进提示、谁会在途 409）= `docs/design/10-data-model.md` §17。
+// 本模块只有纯函数（无 React、无 store）：页面与卡片组件只做渲染接线，单测 = `overview.test.ts`。
 import {
   ENTITY_TYPE_LABELS,
   formatRelativeTime,
@@ -23,14 +20,8 @@ import { resolveWritingTarget } from "./writing";
 
 // ============ 栅格断点 ============
 
-/**
- * 三列 bento 的最小**容器**宽度（px）：低于它退化为单列。
- * 用容器查询（`@container` + `@min-[...]`）而不是视口 `lg:`——右栏聊天展开时中栏只剩 ~309px，
- * 视口断点仍判「宽屏」就会把三列压成 201/92 并出现横向滚动。
- * 算法：右列 ≥ ~142px 才放得下 `data-row`（消息截断 + 时间）⇒ 3 × 142 + 2 × 16 ≈ 458，取 460。
- * **字面量同步**：`Dashboard.tsx` 的 `@min-[460px]:` 由 `dashboard-overview.test.ts` 与本常量对齐
- * （Tailwind 只扫字面量类名，不能写成模板串）。
- */
+/** 三列 bento 的最小**容器**宽度（px），低于它退化为单列。用容器查询（`@container` + `@min-[...]`）而不是视口 `lg:`——右栏聊天展开时
+ * 中栏只剩 ~309px，视口断点仍判「宽屏」就会压成 201/92 并出现横向滚动。**字面量同步**：`Dashboard.tsx` 的 `@min-[460px]:` 由 `dashboard-overview.test.ts` 对齐本常量（Tailwind 只扫字面量类名）。 */
 export const OVERVIEW_THREE_COLUMN_MIN_WIDTH = 460;
 
 // ============ 底部状态行 ============

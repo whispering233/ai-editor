@@ -1,14 +1,8 @@
 // 每日目标偏好的持久化（`localStorage` `ai-editor:writing-goal:{projectId}`，**按书隔离**）。
-//
-// 存储哲学同其他展示偏好 hook（use-setting-desc / use-outline-rail）：纯展示层偏好，
-// 不进 data.db / 备份 / 导出 / 云端（口径 = docs/api/130-api-writing-stats.md「每日目标与连续天数」，
-// key 清单 = docs/design/config.md §1）。
-//
-// 本 hook 只做「读写 + 归一 + 同 tab 通知」：解析与缺省回落、周序号归一、目标合法性与范围常量全部在
-// `lib/writing-goal.ts`，有分支的逻辑不搬到这里（本仓无 jsdom，hooks 不做组件测试）。
-// `setGoal` 只接收 `isValidWritingGoal` 为真的值：非法值直接忽略，不写回。
-// 三个读取面（统计页 GoalCard / 写作页元信息行 / 常驻悬浮面板）共享同一个 localStorage key；
-// 常驻面板不会因换页重挂，所以写回必须通知同 tab 的其他实例，否则面板会一直拿挂载时的旧值。
+// 存储哲学同其他展示偏好 hook（use-setting-desc / use-outline-rail）：纯展示层偏好，不进 data.db / 备份 / 导出 / 云端
+// （口径 = docs/api/130-api-writing-stats.md「每日目标与连续天数」，key 清单 = docs/design/config.md §1）。
+// 本 hook 只做「读写 + 归一 + 同 tab 通知」：解析与缺省回落、周序号归一、目标合法性与范围常量全部在 `lib/writing-goal.ts`（本仓无 jsdom，hooks 不做组件测试）。
+// `setGoal` 只接收 `isValidWritingGoal` 为真的值。三个读取面（统计页 GoalCard / 写作页元信息行 / 常驻悬浮面板）共享同一个 key，写回必须通知同 tab 的其他实例，否则面板一直拿挂载时的旧值。
 import { useEffect, useState } from "react";
 import {
   defaultWritingGoalPreference,

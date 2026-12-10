@@ -1,9 +1,6 @@
-// 上下文组成卡的展示派生（契约 = docs/ui/DESIGN.md `context-inspector`）
-//
-// 为什么单独成文件：三段占比条的宽度、本层占比、「推演 · MM-DD HH:mm」的派生名、字符数千分位、
-// 工具行排序、工具/轮次全文的 JSON 美化都是**展示口径**，组件只消费它们（不手写百分比 /
-// 不各写一份格式化 / 不在 JSX 里 parse JSON）——与 `lib/writing-goal.ts` 相同的分工。数字格式刻意不用 `toLocaleString`：它依赖运行环境的 ICU，Windows 与 CI 输出
-// 可能不同（AGENTS.md「排序键必须平台无关」同一条理由）。
+// 上下文组成卡的展示派生（契约 = docs/ui/DESIGN.md `context-inspector`）：三段占比条宽度、本层占比、派生名、字符数千分位、
+// 工具行排序、工具/轮次全文的 JSON 美化都是**展示口径**，组件只消费它们（不手写百分比 / 不在 JSX 里 parse JSON）。
+// 与 `lib/writing-goal.ts` 相同的分工。数字格式刻意不用 `toLocaleString`（依赖运行环境的 ICU，Windows 与 CI 可能不同）。
 import type {
   ChatSessionSummary,
   ContextReport,
@@ -79,13 +76,8 @@ export function formatMonthDayHourMinute(iso: string): string {
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/**
- * 会话清单里一项的 key（下拉选项值）：`<type>:<id>`。
- *
- * 类型集合**只能从 shared `CONTEXT_SESSION_TYPES` 派生**——手写 `chat|deduction` 曾让补全会话
- * 选不中：`splitContextSessionKey` 返回 null ⇒ 报告不刷新（停在上一份聊天报告上，看起来像
- * 「补全会话显示的是创作顾问提示词 + 37 个工具」）、「查看全文」也静默无反应。
- */
+/** 会话清单里一项的 key（下拉选项值）：`<type>:<id>`。类型集合**只能从 shared `CONTEXT_SESSION_TYPES` 派生**——
+ * 手写 `chat|deduction` 曾让补全会话选不中：`splitContextSessionKey` 返回 null ⇒ 报告不刷新、「查看全文」静默无反应。 */
 export function contextSessionKey(type: ContextSessionType, id: string): string {
   return `${type}:${id}`;
 }
@@ -132,12 +124,8 @@ function asJsonObject(text: string): object | null {
   }
 }
 
-/**
- * 工具全文的美化（**只影响展示**，服务端响应与 `chars` 口径都不变）：
- * 服务端把 `kind = tool` 拼成 `description + "\n\n" + 紧凑 JSON`，这里把尾部 JSON 缩进。
- * 说明文字本身可能含 `"\n\n{"` ⇒ 从**最后一个**分隔符往前逐个试，第一个能解析成对象的分割点胜出；
- * 全都不成立（`truncated = true` / 说明里恰好有花括号）就原样返回，不猜、不修补。
- */
+/** 工具全文的美化（**只影响展示**，服务端响应与 `chars` 口径都不变）：服务端把 `kind = tool` 拼成 `description + "\n\n" + 紧凑 JSON`，这里缩进尾部 JSON。
+ * 说明文字本身可能含 `"\n\n{"` ⇒ 从**最后一个**分隔符往前逐个试，第一个能解析成对象的分割点胜出；全都不成立就原样返回，不猜、不修补。 */
 export function prettyToolText(text: string): string {
   let from = text.length;
   for (;;) {

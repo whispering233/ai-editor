@@ -133,9 +133,8 @@ export function usePanels() {
     lastX: number;
   } | null>(null);
 
- // 跨断点清理（P2-2）：拖拽中视口缩至 <1024px 时手柄卸载（pointer capture 随之释放），
- // pointerup 不再路由到手柄 → endResize 永不触发；此处兜底清拖拽态，
- // 防 dragSide 残留（select-none 永久生效 + 手柄 active 高亮）
+ // 跨断点清理：拖拽中视口缩至 <1024px 时手柄卸载（pointer capture 随之释放），pointerup 不再路由到手柄 → endResize 永不触发；
+ // 此处兜底清拖拽态，防 dragSide 残留（select-none 永久生效 + 手柄 active 高亮）。
   useEffect(() => {
     if (!isDesktop && dragRef.current !== null) {
       dragRef.current = null;

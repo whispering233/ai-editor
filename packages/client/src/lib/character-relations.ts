@@ -1,11 +1,7 @@
-// 人物关系网 / 其他关联分区纯函数（卡 3.6）
-// 契约：`docs/ui/DESIGN.md` §数据展示 `character-relations`（分组 + 方向箭头 + 对称关系显示去重 +
-// 「其他关联」折叠区）与 `docs/design/10-data-model.md` §14（关系网 = `relation_records`，
-// **不参与 computeState**——故全部在 tab 之下、两个视图共享）。
-//
-// 分区判据 = **另一端端点类型**（另一端是 `character` → 关系网；否则 → 其他关联）——
-// 不维护白名单，将来新增人↔人关系类型自动落对分区。
-// 本模块只做数据整形（分区/分组/去重/排序/文案），不碰 DOM、不发请求，便于单测（仓内无 jsdom）。
+// 人物关系网 / 其他关联分区纯函数。契约：`docs/ui/DESIGN.md` §数据展示 `character-relations`（分组 + 方向箭头 + 对称关系去重 +
+// 「其他关联」折叠区）与 `docs/design/10-data-model.md` §14（关系网 = `relation_records`，**不参与 computeState**，故都在 tab 之下）。
+// 分区判据 = **另一端端点类型**（另一端是 `character` → 关系网；否则 → 其他关联）——不维护白名单，新增人↔人关系类型自动落对分区。
+// 本模块只做数据整形（分区/分组/去重/排序/文案），不碰 DOM、不发请求（仓内无 jsdom）。
 import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
 import type { EntityType } from "@whispering233/ai-editor-shared";
 import type { RelationSummaryItem } from "./api";
@@ -277,13 +273,8 @@ export function buildOtherRelationRows(
   return rows;
 }
 
-/**
- * 端点 → **anchor href（hash 路由，含 `#` 前缀）**：
- * 实体类型（含 event/timepoint/reference 各宿主段）→ `entityDetailPath`；
- * 大纲节点 → `#/outline/:nodeId`；其余未知类型 → null（不可点，渲染纯文本）。
- * **必须带回 `#`**：仓内是 hash 路由，裸路径 href 会触发整页导航（丢路由，实测落到 `#/overview`）。
- * （`entityDetailPath` 返回的是 `navigate()` 用的路径，二者语义不同——此处显式加 `#`。）
- */
+/** 端点 → **anchor href（hash 路由，含 `#` 前缀）**：实体类型（含 event/timepoint/reference 各宿主段）→ `entityDetailPath`；大纲节点 → `#/outline/:nodeId`；
+ * 其余未知类型 → null（不可点，渲染纯文本）。**必须带回 `#`**：裸路径 href 会触发整页导航（丢路由）；`entityDetailPath` 是 `navigate()` 用的路径，二者语义不同。 */
 export function relationEndpointHref(type: string, id: string): string | null {
   if (type === "outline_node") return `#/outline/${id}`;
   if (!(ENTITY_TYPES as readonly string[]).includes(type)) return null;

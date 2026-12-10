@@ -1,10 +1,6 @@
-// 云端配置表单的纯函数（卡 3）：表单状态 ↔ API 补丁 / 预填 / 脏判定
-//
-// 为什么独立成模块：表单到请求的映射有几条容易搞错的语义（密码留空不提交、空串清空、
-// 凭据不全时不提交密码、设备名只在「用户设过」时预填），把它们收敛成可单测的纯函数，面板组件只管渲染与副作用。
-//
-// 契约：`docs/api/100-api-cloud.md` 的 `PUT /cloud/config`（卡 2 服务端语义）、
-// `docs/design/40-cloud-sync.md` §7（凭据三件套要么齐、要么全无）、`docs/ui/DESIGN.md` §备份与云端存档。
+// 云端配置表单的纯函数：表单状态 ↔ API 补丁 / 预填 / 脏判定（密码留空不提交、空串清空、凭据不全时不提交密码、设备名只在「用户设过」时预填）。
+// 契约：`docs/api/100-api-cloud.md` 的 `PUT /cloud/config`、`docs/design/40-cloud-sync.md` §7（凭据三件套要么齐、要么全无）、
+// `docs/ui/DESIGN.md` §备份与云端存档。
 
 import type { CloudStatus } from "@whispering233/ai-editor-shared";
 

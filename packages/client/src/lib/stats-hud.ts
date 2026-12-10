@@ -102,8 +102,7 @@ export function writeStatsPanelPosition(position: StatsPanelPosition): void {
     // 无 localStorage / 隐私模式配额异常：仅本次运行内生效
   }
 }
-// 悬浮面板开关（DESIGN.md「码字统计页」→「悬浮面板」/「当日码字悬浮面板」）。
-// 与位置分 key：拖动只写 `stats-panel`，开关只写 `stats-hud`，两个写入点互不覆写。
+// 悬浮面板开关（DESIGN.md「码字统计页」→「悬浮面板」）。与位置分 key：拖动只写 `stats-panel`，开关只写 `stats-hud`，两个写入点互不覆写。
 // 作用域 = 全局（面板是应用级 HUD）；缺省开，坏值 / 缺字段一律按开处理。
 export const STATS_HUD_STORAGE_KEY = "ai-editor:stats-hud";
 

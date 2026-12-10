@@ -1,12 +1,8 @@
 // 推演生成请求（docs/api/140-api-deduction.md「生成」、DESIGN.md `deduction-page`「生成中与阻塞」）：
-// 推演**没有专用生成端点** —— 走既有 `POST /chat` 并在 `context.deduction` 里带推演参数，
-// 服务端注入后由 agent 调 `submit_deduction_round` 写库，结果经 `tool_execution_end` 的 `details` 下发。
-//
-// 传输层复用 `hooks/use-sse` 的 `fetchSSE`（**仓内唯一 SSE 解析实现**）：它只管 POST + 帧解析，
-// 不绑定 chat store。一次性生成因此**不碰 `useChatStore`**（不为它建聊天消息 / 会话身份），
-// 也不把 chat store 改造成通用流——那会把「对话状态机」与「一次性任务」绞在一起。
-// 与聊天共用服务端单在途流锁（并发会让模型调用翻倍）：生成中本页禁用生成 / 重跑，
-// 反向的 409 CHAT_BUSY 经 `error` 帧 / `agent_end` 原样呈现。
+// 推演**没有专用生成端点** —— 走既有 `POST /chat` 并在 `context.deduction` 里带推演参数，服务端注入后由 agent 调
+// `submit_deduction_round` 写库，结果经 `tool_execution_end` 的 `details` 下发。
+// 传输层复用 `hooks/use-sse` 的 fetchSSE（**仓内唯一 SSE 解析实现**）；一次性生成**不碰 `useChatStore`**（不建聊天消息 / 会话身份，
+// 也不把 chat store 改造成通用流）。与聊天共用服务端单在途流锁：生成中本页禁用生成 / 重跑，反向的 409 CHAT_BUSY 经 `error` 帧原样呈现。
 import type { DeductionParams } from "@whispering233/ai-editor-shared";
 import { API_BASE_PATH, DEDUCTION_CHAPTER_COUNT_MIN } from "@whispering233/ai-editor-shared";
 import { fetchSSE } from "../hooks/use-sse";
@@ -56,13 +52,8 @@ function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
 }
 
-/**
- * 发起一轮推演生成；返回值 = 中止函数（切走 / 卸载时调用，不再派发迟到帧）。
- *
- * 结果取法：`tool_execution_end` 帧里 `toolName === submit_deduction_round`、非 error，
- * 且 `result.details.session_id === 本次 sessionId`（`details` = 落库的轮次行，`session_id` 是它的字段）
- * ⇒ **本轮身份的唯一判据**。候选正文不进客户端状态：调用方据此重拉 `GET /deduction/sessions/:id`。
- */
+/** 发起一轮推演生成；返回值 = 中止函数（切走 / 卸载时调用，不再派发迟到帧）。
+ * 结果取法：`tool_execution_end` 帧里 `toolName === submit_deduction_round`、非 error，且 `result.details.session_id === 本次 sessionId` ⇒ **本轮身份的唯一判据**；候选正文不进客户端状态（调用方据此重拉 `GET /deduction/sessions/:id`）。 */
 export function startDeductionGeneration(
   request: DeductionGenerationRequest,
   handlers: DeductionGenerationHandlers,

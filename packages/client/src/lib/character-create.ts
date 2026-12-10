@@ -1,12 +1,7 @@
-// 新建人物弹窗纯函数与判据（卡片 3.5）
-//
-// 契约：`docs/ui/DESIGN.md` `character-create-dialog`（必填 = 姓名/角色定位/描述，**仅前端**校验；其余可选；
-//   面板三选 = 空白 / 内置模板 / 从已有角色复制；重名软提示不阻断；提交后自动选中）；
-//   `docs/ui/DESIGN.md` §数据展示 `character-workbench`（左栏行头「+ 新建」/ 空态主操作）；
-//   `docs/db/10-db-novel.md`「人物 data 分层」（`description` 必填=仅前端；面板结构与宽校验）；
-//   `docs/design/10-data-model.md` §14 不变式 6（模板派生 = **结构快照深拷贝**，模板叶子 `value` 作为默认值）。
-//
-// 本模块只做判据与载荷整形——不碰 DOM、不发请求（仓内无 jsdom，纯函数便于单测）。
+// 新建人物弹窗纯函数与判据——只做判据与载荷整形，不碰 DOM、不发请求（仓内无 jsdom，纯函数便于单测）。
+// 契约：`docs/ui/DESIGN.md` `character-create-dialog`（必填 = 姓名/角色定位/描述，**仅前端**校验；面板三选 = 空白 / 内置模板 / 从已有角色复制；
+// 重名软提示不阻断）与 §数据展示 `character-workbench`（左栏行头「+ 新建」）；`docs/db/10-db-novel.md`「人物 data 分层」；
+// `docs/design/10-data-model.md` §14 不变式 6（模板派生 = **结构快照深拷贝**，模板叶子 `value` 作为默认值）。
 
 import { cloneAbilityPanel, MAX_ENTITY_LIST_LIMIT, type AbilityPanelNode } from "@whispering233/ai-editor-shared";
 import { ApiError, CLIENT_NETWORK_ERROR } from "./api";
@@ -24,12 +19,8 @@ export interface CharacterCreateErrors {
   description: string | null;
 }
 
-/**
- * 必填判据（**仅前端**——服务端不硬校验，保护提案/旧数据/备份导入三条路径，见 `docs/db/10-db-novel.md`）：
- * 姓名 / 角色定位 / 描述 `trim` 后非空。
- * 姓名与描述复用详情页 `validateCharacterBasics`（同源文案）；**角色定位为本弹窗追加**——
- * 详情页允许空角色定位（既有数据可能为空），创建入口要求填写（卡 3.5 规格），两者口径有意不同。
- */
+/** 必填判据（**仅前端**——服务端不硬校验，保护提案 / 旧数据 / 备份导入三条路径，见 `docs/db/10-db-novel.md`）：姓名 / 角色定位 / 描述 `trim` 后非空。
+ * 姓名与描述复用详情页 `validateCharacterBasics`（同源文案）；**角色定位为本弹窗追加**——详情页允许空，创建入口要求填写，两者口径有意不同。 */
 export function validateCharacterCreate(input: {
   name: unknown;
   role: unknown;

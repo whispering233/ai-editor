@@ -146,14 +146,8 @@ function isRawBody(body: unknown): body is FormData | undefined {
   return body === undefined || body instanceof FormData;
 }
 
-/**
- * 通用 fetch 封装：拼 /api/v1 前缀、JSON 序列化、解析统一响应包裹
- * 成功返回 data；失败抛 ApiError（code 为服务端 ErrorCode；网络层/解析失败为 CLIENT_NETWORK_ERROR）
- * body 为 FormData / Blob 时原样上传（见 isRawBody）；其余 body（JSON）语义不变
- *
- * **GET 计入在途读计数**（`lib/inflight.ts`）：刷新按钮的 loading 与「点了没反应」就靠它，
- * 且只数读——写操作有自己的 `saving` / `busy`（混进来会让刷新按钮在保存时也转圈）。
- */
+/** 通用 fetch 封装：拼 /api/v1 前缀 + JSON 序列化 + 统一包裹；成功返回 data，失败抛 ApiError（网络层/解析失败 = `CLIENT_NETWORK_ERROR`）；FormData / Blob 原样上传（`isRawBody`）。
+ * **GET 计入在途读计数**（`lib/inflight.ts`）：只数读——写操作有自己的 `saving` / `busy`（混进来会让刷新按钮在保存时也转圈）。 */
 export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
   if ((options.method ?? "GET") !== "GET") return apiFetchInner<T>(path, options);
   beginRead();
@@ -256,10 +250,8 @@ export function saveProjectAgents(content: string): Promise<SaveProjectAgentsRes
   return apiFetch<SaveProjectAgentsRes>("/project/agents", { method: "PUT", body: { content } });
 }
 
-/** GET /api/v1/outline（shared types/api.ts outlineTreeSchema）
- * withMetadata：联查统计（节点 hookCount/charCount/deltaCount + **章的 textLength**）——
- * **按页开启**（卡 12.5）：只有展示字数的页面（大纲页 / 章详情页）传 true，其余页面留默认
- * （少一次跨表联查）；口径见 docs/api/60-api-outline.md、docs/api/110-api-manuscript.md */
+/** GET /api/v1/outline（shared `outlineTreeSchema`）。`withMetadata` = 联查统计（节点三计数 + **章的 `textLength`**），
+ * **按页开启**：只有展示字数的页面传 true，其余留默认（少一次跨表联查）；口径见 docs/api/60-api-outline.md、docs/api/110-api-manuscript.md */
 export function getOutline(options: { withMetadata?: boolean } = {}): Promise<OutlineTree> {
   return apiFetch<OutlineTree>("/outline", {
     query: options.withMetadata === true ? { with_metadata: "true" } : {},
@@ -625,10 +617,8 @@ export function clearTrash(): Promise<TrashClearRes> {
 
 // ============ 实体 CRUD（S3.5；契约 = docs/api/30-api-entity.md「实体 CRUD」，软删过滤） ============
 
-/** GET /api/v1/entity/:type 查询参数（snake_case；q 模糊匹配 name，limit 缺省/上限 = `DEFAULT_ENTITY_LIST_LIMIT` / `MAX_ENTITY_LIST_LIMIT`；
- * tag = 标签包含筛选，setting 走 data.rules、event 走 data.tags；
- * parent_id = 上级设定筛选（仅 setting）：递归子树（含所有后代、不含自身）；
- * url = 来源筛选（仅 reference）：两侧都归一后比较，空串 = 不过滤（来源判重，见 docs/api/30-api-entity.md） */
+/** GET /api/v1/entity/:type 查询参数（snake_case）：`q` 模糊匹配 name（limit = `DEFAULT_ENTITY_LIST_LIMIT` / `MAX_ENTITY_LIST_LIMIT`）、`tag` 标签包含、
+ * `parent_id` 设定递归子树（仅 setting）、`url` 来源（仅 reference，两侧归一后比较，空串 = 不过滤）。见 docs/api/30-api-entity.md */
 export interface ListEntitiesQuery {
   q?: string;
   offset?: number;
@@ -1019,13 +1009,8 @@ export function closeProject(): Promise<CloseProjectRes> {
   return apiFetch<CloseProjectRes>("/project/close", { method: "POST" });
 }
 
-/**
- * POST /api/v1/project/delete —— 删除书架中的一本书（本地目录 + 可选云端目录）。
- * 返回类型直接用 shared `projectDeleteResSchema` 的推导类型（响应形状不在此手抄）。
- * 失败码（docs/api/10-api-project.md）：400 `INVALID_PROJECT_PATH`、
- * 400 `CLOUD_BACKUP_TOO_LARGE` / 502 `CLOUD_*` / 409 `CLOUD_CONFLICT`（删除前的云端推送失败，
- * 未 `force` 时**什么都没删**）、500 `INTERNAL_ERROR`。
- */
+/** POST /api/v1/project/delete —— 删除一本书（本地目录 + 可选云端目录）；返回类型 = shared `projectDeleteResSchema` 推导类型（形状不手抄）。
+ * 失败码见 docs/api/10-api-project.md：409 `CLOUD_CONFLICT` 未 `force` 时**什么都没删**。 */
 export function deleteProject(body: {
   path: string;
   /** true = 云端前置推送失败时仍然删除本机（缺省 false = 中止） */
@@ -1177,11 +1162,8 @@ export function exportNovelEpubZip(range?: NovelExportRange): Promise<ExportDown
   });
 }
 
-/**
- * 导出当前项目正文为 Word（「GET /project/export-novel-docx」：投稿稿排版，`{书名}.docx`）。
- * 响应 MIME = `application/vnd.openxmlformats-officedocument.wordprocessingml.document`；
- * **独立的 MIME 白名单**（不复用 zip / octet-stream，避免把备份包误认成 docx 或反过来）。
- */
+/** 导出当前项目正文为 Word（`GET /project/export-novel-docx`：投稿稿排版，`{书名}.docx`）。
+ * 响应 MIME = `application/vnd.openxmlformats-officedocument.wordprocessingml.document`；**独立的 MIME 白名单**（不复用 zip / octet-stream）。 */
 export function exportNovelDocx(range?: NovelExportRange): Promise<ExportDownloadRes> {
   return fetchDownload(`/project/export-novel-docx${novelRangeQuery(range)}`, {
     accept: DOCX_CONTENT_TYPE,
@@ -1192,15 +1174,8 @@ export function exportNovelDocx(range?: NovelExportRange): Promise<ExportDownloa
 /** POST /api/v1/project/import 响应（类型同 shared projectImportResSchema，含 mode 分流字段） */
 export type ImportProjectRes = ProjectImportRes;
 
-/**
- * 导入备份 zip 为新书（/ 「POST /project/import」）。
- * multipart/form-data：`file` = zip 二进制 + `name` = 新书目录名（禁路径分隔符，服务端校验；
- * 目标目录由服务端决定 创作根/books/<name>/，客户端不可指定路径防越权）。
- * 走 apiFetch（body 为 FormData 时保持原样 + 浏览器自动带 boundary）；
- * 错误码：400 VALIDATION_ERROR（坏包/缺文件/书名非法/超限）、409 SCHEMA_VERSION_MISMATCH
- * （版本不兼容，文案区分更高/旧版本程序）、409 PROJECT_ALREADY_EXISTS（同名书已存在）——
- * ApiError.code 透传；成功不自动打开（与 create 一致），前端刷新书架
- */
+/** 导入备份 zip 为新书（`POST /project/import`）：multipart 的 `file` + `name`（新书目录名，禁路径分隔符；目录由服务端决定）。
+ * 失败码：400 `VALIDATION_ERROR` / 409 `SCHEMA_VERSION_MISMATCH` / 409 `PROJECT_ALREADY_EXISTS`；成功不自动打开。 */
 export async function importProjectZip(file: File, name: string): Promise<ImportProjectRes> {
   const form = new FormData();
   form.append("file", file, "backup.zip");
@@ -1393,10 +1368,8 @@ export interface ChatBranchesRes {
   branchPoints: ChatBranchPoint[];
 }
 
-/** GET /api/v1/chat/sessions/:id/messages 响应（U5 恢复聊天记录用）
- * `usage` / `contextUsage` 镜像 shared（`chatMessagesResSchema`）：账目与会话累计口径同源；
- * `contextUsage` 是**估算值**（`estimated: true`；服务端用 pi 的估算器现算，见 docs/api/80-api-chat.md），
- * `?leaf=` 预览旧分支时 `contextUsage` 省略（占用是活动上下文指标） */
+/** GET /api/v1/chat/sessions/:id/messages 响应：`usage` / `contextUsage` 镜像 shared（`chatMessagesResSchema`），
+ * `contextUsage` 是**估算值**（`estimated: true`，`?leaf=` 预览旧分支时省略）。见 docs/api/80-api-chat.md */
 export interface ChatSessionMessagesRes extends ChatBranchesRes {
   sessionId: string;
   messages: ChatSessionMessage[];
@@ -1438,11 +1411,8 @@ export interface DeleteChatSessionRes {
   deleted: true;
 }
 
-/**
- * 物理删除会话（无回收站；调用方负责二次确认）。
- * 错误：400 VALIDATION_ERROR（id 形态非法）/ 404 SESSION_NOT_FOUND / 409 SESSION_BUSY（该会话有在途流）
- * —— id 经 encodeURIComponent（含分隔符的异常 id 不被路由层拆段，直达处理器得到明确的 400）
- */
+/** 物理删除会话（无回收站；调用方负责二次确认）。
+ * 失败：400 `VALIDATION_ERROR` / 404 `SESSION_NOT_FOUND` / 409 `SESSION_BUSY`；id 经 encodeURIComponent（异常 id 不被路由拆段）。 */
 export function deleteChatSession(sessionId: string): Promise<DeleteChatSessionRes> {
   return apiFetch<DeleteChatSessionRes>(`/chat/sessions/${encodeURIComponent(sessionId)}`, {
     method: "DELETE",
@@ -1451,12 +1421,8 @@ export function deleteChatSession(sessionId: string): Promise<DeleteChatSessionR
 
 // ============ 发送消息（U5；chatSendReqSchema，契约 = docs/api/80-api-chat.md「发送消息」） ============
 
-/**
- * POST /api/v1/chat 请求体（snake_case；message 必填，session_id 不传则创建新会话）。
- * 注意：实际发送由 use-sse 的 fetchSSE 承担（chat store 内联调用 fetchSSE("/api/v1/chat", …)，
- * 返回 SSE 事件流，不走 apiFetch 的 JSON 包裹）——本文件只保留请求体类型，不再提供发送函数。
- * 形状与 shared `chatSendReqSchema`（服务端校验的事实来源）对齐；`context` 直接复用 `FocusContext`。
- */
+/** POST /api/v1/chat 请求体（snake_case；`message` 必填，`session_id` 不传则新建会话）。形状 = shared `chatSendReqSchema`，`context` 复用 `FocusContext`；
+ * 实际发送由 `use-sse` 的 fetchSSE 承担（SSE 帧流，不走 apiFetch 的 JSON 包裹）——本文件只保留请求体类型。 */
 export interface SendChatMessageBody {
   message: string;
   session_id?: string;
@@ -1498,11 +1464,8 @@ export function rejectProposal(proposalId: string): Promise<RejectProposalRes> {
   return apiFetch<RejectProposalRes>(`/proposal/${proposalId}/reject`, { method: "POST" });
 }
 
-// ============ 云端存档（卡 3：账号配置段；推送/拉取端点在卡 4/5） ============
-//
-// 契约 = docs/api/100-api-cloud.md（卡 2 只实现配置段：status/config/test）。
-// 注意：status 当前只有 6 字段（configured/url/username/device/autoPush/projectId）——
-// remote/local/state/errorCode 属卡 4/5，类型（shared CloudStatus）即收窄版。
+// ============ 云端存档（账号配置段；推送 / 拉取端点在别处） ============
+// 契约 = docs/api/100-api-cloud.md。status 当前只有 6 字段（configured/url/username/device/autoPush/projectId）；remote/local/state/errorCode 属推送 / 拉取，类型即 shared `CloudStatus` 的收窄版。
 
 /** GET /api/v1/cloud/status —— 云端与本机同步状态。已配置且打开了项目时会发起一次云端 PROPFIND；
  * 云端检查失败不影响响应成功（`remote: null` + `errorCode`），本地功能不受影响。 */
@@ -1528,13 +1491,8 @@ export function testCloudConnection(): Promise<CloudTestResult> {
   return apiFetch<CloudTestResult>("/cloud/test", { method: "POST" });
 }
 
-/**
- * POST /api/v1/cloud/pull —— 从云端拉取一份备份应用到当前项目（缺省 = 云端 head；卡 5）。
- * 语义：三文件 + 可选项目文件覆盖（包内没有对应文件则删本机文件；`sessions/` 是纯本地目录，不写不删）；
- * 覆盖前自动快照本机当前状态。
- * 失败：409 CLOUD_NOT_CONFIGURED / NO_PROJECT_OPEN / SCHEMA_VERSION_MISMATCH、404 CLOUD_FILE_NOT_FOUND、
- *      400 VALIDATION_ERROR（坏包/文件名非法）、502 三码。
- */
+/** POST /api/v1/cloud/pull —— 从云端拉取一份备份应用到当前项目（缺省 = 云端 head）；覆盖前自动快照本机当前状态。
+ * 覆盖三文件 + 可选项目文件（包内没有对应文件则删本机文件；`sessions/` 是纯本地目录，不写不删）；失败：409 / 404 / 400 / 502 三码。 */
 export function pullCloudBackup(options: { fileName?: string } = {}): Promise<CloudPullResult> {
   return apiFetch<CloudPullResult>("/cloud/pull", {
     method: "POST",
@@ -1542,12 +1500,8 @@ export function pullCloudBackup(options: { fileName?: string } = {}): Promise<Cl
   });
 }
 
-/**
- * POST /api/v1/cloud/push —— 推送一份本地备份到云端（卡 4）。
- * 缺省推最新一份；`force = true` 时不因冲突中止（先把云端那份下载存进本地 `.backups/` 再覆盖云端）。
- * 失败：409 CLOUD_NOT_CONFIGURED / CLOUD_CONFLICT / NO_PROJECT_OPEN、
- *      400 CLOUD_BACKUP_TOO_LARGE、404（本地备份不存在）、502 三码（文案中文可读，直接展示）。
- */
+/** POST /api/v1/cloud/push —— 推送一份本地备份到云端（缺省推最新一份）；`force = true` 时不因冲突中止（先把云端那份下载存进本地
+ * `.backups/` 再覆盖云端）；失败：409 / 400 `CLOUD_BACKUP_TOO_LARGE` / 404 / 502 三码（文案中文可读，直接展示）。 */
 export function pushCloudBackup(options: { fileName?: string; force?: boolean } = {}): Promise<CloudPushResult> {
   return apiFetch<CloudPushResult>("/cloud/push", {
     method: "POST",
@@ -1564,13 +1518,8 @@ export function getCloudRemoteBooks(): Promise<CloudRemoteBooksResult> {
   return apiFetch<CloudRemoteBooksResult>("/cloud/remote-books");
 }
 
-/**
- * POST /api/v1/cloud/import-book —— 把云端某本书的一份备份导入为本机新书（**不自动打开**）。
- * `dirName` 为 remote-books 列的云端目录名；`fileName` 缺省 = 该目录 head（导入最近一份）。
- * 调用侧 camelCase、请求体映射 snake_case（`dir_name` / `file_name`，同 pull/push 口径）。
- * 失败：409 CLOUD_NOT_CONFIGURED / PROJECT_ALREADY_EXISTS / SCHEMA_VERSION_MISMATCH、
- *      404 CLOUD_FILE_NOT_FOUND（目录或那份不存在）、400 VALIDATION_ERROR（坏包/名字非法）、502 三码。
- */
+/** POST /api/v1/cloud/import-book —— 把云端某本书的一份备份导入为本机新书（**不自动打开**）；`fileName` 缺省 = 该目录 head。
+ * 调用侧 camelCase、请求体 snake_case（`dir_name` / `file_name`）；失败：409 / 404 `CLOUD_FILE_NOT_FOUND` / 400 / 502 三码。 */
 export function importCloudBook(options: {
   dirName: string;
   fileName?: string;
@@ -1584,12 +1533,9 @@ export function importCloudBook(options: {
   });
 }
 
-// ============ 作家文风练习（docs/api/120-api-practice.md，2026-10 改版） ============
-// 请求字段 snake_case / 响应顶层 camelCase；全部端点要求当前工作区 `kind = "practice"` **且**
-// `project.json` 的 `author_id` 能解析到预置作家——小说工作区 → 400 `KIND_MISMATCH`，
-// 未关联作家 → 400 `VALIDATION_ERROR`，无当前工作区 → 409 `NO_PROJECT_OPEN`。
-// 作家素材（介绍 / 作品清单 / 风格说明预置文本）**没有端点**：页面直读 shared 常量
-// （`AUTHOR_CATALOG` / `resolveAuthor`）；只有风格说明的用户覆盖走本章三个端点。
+// ============ 作家文风练习（docs/api/120-api-practice.md） ============
+// 请求字段 snake_case / 响应顶层 camelCase；端点要求 `kind = "practice"` **且** `project.json` 的 `author_id` 能解析到预置作家。
+// 作家素材**没有端点**：页面直读 shared `AUTHOR_CATALOG` / `resolveAuthor`，只有风格说明的用户覆盖走本章端点。
 
 /** GET /api/v1/practice/samples —— 本工作区全部范文样本（按 `updatedAt` 倒序）。列表不回范文正文与点评卡（只有 `charCount` / `hasDraft` / `hasFeedback`）。
  * 失败：409 NO_PROJECT_OPEN、400 KIND_MISMATCH、400 VALIDATION_ERROR（未关联预置作家）。 */
@@ -1597,13 +1543,8 @@ export function getPracticeSamples(): Promise<PracticeSamplesRes> {
   return apiFetch<PracticeSamplesRes>("/practice/samples");
 }
 
-/**
- * POST /api/v1/practice/samples —— 新建范文样本（粘贴或导入文本都走这里；导入只是客户端把文件读进输入框）。
- * `work_id` 省略 / null = 「其他」；给了必须在预置作品清单内（否则 400）。
- * 响应 = 样本详情形状（新建时 `draft` 为空串、`feedback` 为 null）。
- * 失败：400 VALIDATION_ERROR（范文 trim 空 / 超上限、片段说明超上限、未知 work_id）、
- *      409 NO_PROJECT_OPEN、400 KIND_MISMATCH。
- */
+/** POST /api/v1/practice/samples —— 新建范文样本（粘贴或导入都走这里；导入只是客户端把文件读进输入框）。`work_id` 省略 / null = 「其他」（给了必须在预置清单内）。
+ * 响应 = 样本详情形状（新建时 `draft` 为空串、`feedback` 为 null）；失败：400 `VALIDATION_ERROR` / 409 / 400 `KIND_MISMATCH`。 */
 export function createPracticeSample(body: {
   work_id?: string | null;
   excerpt_label?: string;
@@ -1612,23 +1553,14 @@ export function createPracticeSample(body: {
   return apiFetch<PracticeSampleDetail>("/practice/samples", { method: "POST", body });
 }
 
-/**
- * GET /api/v1/practice/samples/:id —— 样本详情（**唯一**返回范文全文与点评卡的读端点）。
- * `feedback` **原样透传**（读取侧只防「非对象」：非法 JSON / 数组 / 字符串 / null → null，合法 JSON 对象
- * 一律照原样返回，`{}` 亦然）⇒ 调用方**不得**对它做 schema 校验（可渲染视图见 `lib/practice.ts`）。
- * 失败：404 PRACTICE_NOT_FOUND、409 NO_PROJECT_OPEN、400 KIND_MISMATCH。
- */
+/** GET /api/v1/practice/samples/:id —— 样本详情（**唯一**返回范文全文与点评卡的读端点）。`feedback` **原样透传**（读取侧只防「非对象」）
+ * ⇒ 调用方**不得**对它做 schema 校验（可渲染视图见 `lib/practice.ts`）；失败：404 / 409 / 400 `KIND_MISMATCH`。 */
 export function getPracticeSample(id: string): Promise<PracticeSampleDetail> {
   return apiFetch<PracticeSampleDetail>(`/practice/samples/${id}`);
 }
 
-/**
- * PUT /api/v1/practice/samples/:id —— 保存仿写稿（**用户写稿唯一入口**；AI 工具面没有写稿工具）。
- * 整体覆盖 `draft`（空串 = 清空稿件）；返回本次写入后的版本戳 `updatedAt`。
- * 并发口径 = 后写覆盖（不带版本戳——多标签页防覆盖是已登记的延期项）。
- * 失败：400 VALIDATION_ERROR（超 `MAX_PRACTICE_DRAFT_CHARS`）、404 PRACTICE_NOT_FOUND、
- *      409 NO_PROJECT_OPEN、400 KIND_MISMATCH。
- */
+/** PUT /api/v1/practice/samples/:id —— 保存仿写稿（**用户写稿唯一入口**；AI 工具面没有写稿工具）。整体覆盖 `draft`（空串 = 清空），返回版本戳 `updatedAt`。
+ * 并发口径 = 后写覆盖（不带版本戳）；失败：400 `VALIDATION_ERROR` / 404 / 409 / 400 `KIND_MISMATCH`。 */
 export function updatePracticeSampleDraft(id: string, draft: string): Promise<PracticeDraftPutRes> {
   return apiFetch<PracticeDraftPutRes>(`/practice/samples/${id}`, { method: "PUT", body: { draft } });
 }
@@ -1657,13 +1589,8 @@ export function getPracticePieces(): Promise<PracticePiecesRes> {
   return apiFetch<PracticePiecesRes>("/practice/free");
 }
 
-/**
- * POST /api/v1/practice/free —— 新建自由练习篇。`topic_source = "ai"` 时 `topic` 必须省略 / 空串
- * （建「待出题」空题行，题目由 `submit_practice_topic` 工具写入）。
- * 响应 = 详情形状（新建时 `draft` 为空串、`feedback` 为 null）。
- * 失败：400 VALIDATION_ERROR（user 分支题目 trim 空 / 超上限、ai 分支带了题目、写作要求超上限）、
- *      409 NO_PROJECT_OPEN、400 KIND_MISMATCH。
- */
+/** POST /api/v1/practice/free —— 新建自由练习篇。`topic_source = "ai"` 时 `topic` 必须省略 / 空串（建「待出题」空题行，题目由
+ * `submit_practice_topic` 写入）；失败：400 `VALIDATION_ERROR` / 409 / 400 `KIND_MISMATCH`。 */
 export function createPracticePiece(body: {
   topic_source: PracticeTopicSource;
   topic?: string;
@@ -1762,8 +1689,7 @@ export function saveConfigFile(name: ConfigFileName, content: string): Promise<{
 }
 
 // ============ 上下文报告（docs/api/160-api-context.md；调试页只读） ============
-// 三个端点都只读、不调 LLM、不落库；报告只给字数与预览，全文按需拉（`getContextText`）。
-// 无项目 → 409 NO_PROJECT_OPEN（调用方当空态处理，不是错误），会话未命中 → 404 SESSION_NOT_FOUND。
+// 三个端点都只读、不调 LLM、不落库（全文按需拉 `getContextText`）；无项目 → 409 `NO_PROJECT_OPEN`（调用方当空态），会话未命中 → 404。
 
 /** GET /api/v1/context/sessions —— 会话清单（聊天 + 剧情推演两组） */
 export function getContextSessions(): Promise<ContextSessionsRes> {
@@ -1785,9 +1711,7 @@ export function getContextText(
 }
 
 // ============ 剧情推演（docs/api/140-api-deduction.md；仅小说工作区） ============
-// 推演没有专用生成端点：生成走 `POST /chat` 的 `context.deduction`（K8 接线）。
-// 失败口径统一：409 NO_PROJECT_OPEN、400 KIND_MISMATCH、404 DEDUCTION_SESSION_NOT_FOUND /
-// DEDUCTION_DRAFT_NOT_FOUND、400 VALIDATION_ERROR。
+// 没有专用生成端点：生成走 `POST /chat` 的 `context.deduction`。失败口径统一：409 / 400 `KIND_MISMATCH` / 404 / 400 `VALIDATION_ERROR`。
 
 /** GET /api/v1/deduction/sessions —— 全部推演（`updatedAt` 降序）；起点已失效的照常列出，破损只在详情里标 */
 export function getDeductionSessions(): Promise<DeductionSessionsRes> {

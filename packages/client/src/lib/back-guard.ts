@@ -82,9 +82,8 @@ export function createBackGuard(
         return;
       }
       if (!armed) return; // 没有哨兵：不是我们拦的那次后退（前进 / 守卫未覆盖的历史操作）
-      // `navigate()` 用 `location.hash` 做同文档跳转，Chrome 对 fragment navigation **也派发 popstate**。
-      // 哨兵是「同 URL」条目 ⇒ 真正的后退落回哨兵时 URL 不变；URL 变了说明这是跳转，不是后退：
-      // 不确认、不消费哨兵、不动历史（旧写法会在这里再问一次 confirmDiscard，叠出第二个确认框）。
+      // `navigate()` 走 `location.hash`，Chrome 对 fragment navigation **也派发 popstate**；哨兵是「同 URL」条目 ⇒ 真正的后退落回哨兵时 URL 不变。
+      // URL 变了说明这是跳转不是后退：不确认、不消费哨兵、不动历史（旧写法会在这里再问一次 confirmDiscard，叠出第二个确认框）。
       if (sentinelHref !== null && history.currentHref() !== sentinelHref) return;
       armed = false; // 哨兵被这次后退消费掉了
       pending = true;

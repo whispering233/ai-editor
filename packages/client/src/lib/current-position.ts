@@ -1,11 +1,6 @@
-// 「设为阅读进度」唯一提交实现（卡片 1.1：详情页按钮 + 大纲行右键菜单共用）
-//
-// 语义：PUT /project/config { current_position }——store updateConfig 成功后自动重拉 config，
-// 联动概览页「阅读进度」/ 大纲行尾徽标 / compute 预览默认节点 / 伏笔健康指标基准。
-// 服务端只接受**章节点**（卷/场景 → 400），调用方负责入口可见性（仅章行/章页提供入口）。
-//
-// 成功/失败 toast 收敛于此（两处入口文案一致，避免各写一份漂移）；
-// 返回 boolean 供调用方决定后续（当前无用例分支，保留可判定结果）。
+// 「设为阅读进度」唯一提交实现（详情页按钮 + 大纲行右键菜单共用）：`PUT /project/config { current_position }`，store updateConfig
+// 成功后自动重拉 config，联动概览页「阅读进度」/ 大纲行尾徽标 / compute 预览默认节点 / 伏笔健康指标基准。
+// 服务端只接受**章节点**（卷/场景 → 400），调用方负责入口可见性。成功/失败 toast 收敛于此（两处入口文案一致），返回 boolean。
 // **不做**防重入：调用方持有各自的提交态（详情页 settingCurrent / 右键菜单点后即关）。
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
