@@ -1,8 +1,6 @@
 // @whispering233/ai-editor-db project.json 存储模块（T2.2）
-//
-// id/name/language/kind/author_id/schema_version/current_position/deduction_nodes/
-// backup_frequency_minutes/created_at/updated_at；文件写入走原子写同款流程，
-// DeepSeek key 绝不写入本文件。项目规则文件读写也收敛于此——
+// id/name/language/kind/author_id/schema_version/current_position/deduction_nodes/backup_frequency_minutes/
+// created_at/updated_at；写入走原子写同款流程，DeepSeek key 绝不写入本文件。项目规则文件读写也收敛于此——
 // 项目规则唯一事实源 = 项目目录下的 AGENTS.md。
 
 import { join } from "node:path";
@@ -41,14 +39,8 @@ export function readProjectFile(dir: string): ProjectFileConfig | null {
   return validateProjectFile(JSON.parse(raw)); // JSON 损坏抛 SyntaxError，不静默吞
 }
 
-/**
- * 校验 project.json 顶层结构（读时校验，与 outline.ts 的 validateOutlineFile 对称）。
- * 必检字段（oracle 审核补）：id / name / schema_version——schema_version 是 JSON
- * 结构演进判定依据，id/name 是初始化即写入的必填项；language/current_position/
- * current_position/时间戳等属可缺省或后续扩展字段，不在此拦截（避免旧文件误伤）。
- * 节点级字段不逐一校验——文件格式演进由 schema_version 判定，此处只拦
- * 「完全不是项目配置」的脏数据。
- */
+/** 校验 project.json 顶层结构（读时校验，与 outline.ts 的 validateOutlineFile 对称）：必检 id / name / schema_version，
+ * language / current_position / 时间戳可缺省；节点级字段不校验——格式演进由 schema_version 判定，此处只拦非项目配置的脏数据。 */
 function validateProjectFile(parsed: unknown): ProjectFileConfig {
   if (
     typeof parsed !== "object" ||
@@ -60,9 +52,8 @@ function validateProjectFile(parsed: unknown): ProjectFileConfig {
     throw new Error("project.json 顶层结构不符（需 {id:string, name:string, schema_version:number, ...}）");
   }
   const config = parsed as ProjectFileConfig;
- // 工作区类型（kind）读侧容忍：非字符串 / 未知值 → 剔出（不在此补缺省值）——补键会被
- // PUT /project/config 的 config 展开写回盘上，把「只读兜底」变成静默迁移；
- // 有效类型由 shared 的 resolveWorkspaceKind() 在各消费点（API 输出 / 目录映射 / 守卫）唯一兜底
+ // 工作区类型（kind）读侧容忍：非字符串 / 未知值 → 剔出（不补缺省值——补键会被 PUT /project/config 展开写回盘上，
+ // 把「只读兜底」变成静默迁移）；有效值由 shared `resolveWorkspaceKind()` 在各消费点唯一兜底
   if (config.kind !== undefined && resolveWorkspaceKind(config.kind) !== config.kind) {
     delete config.kind;
   }

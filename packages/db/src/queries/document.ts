@@ -1,12 +1,8 @@
 // @whispering233/ai-editor-db 块文档读写（章正文 / 参考资料正文，卡 12.2）
-//
-// 真相 = document_records.content（块数组 JSON 字符串，服务端读路径不解析）；content_text 是
-// **服务端派生的纯文本投影**（派生逻辑归调用方——本包不解析块结构，见 AGENTS「服务端不解析块结构」），
-// 本模块只负责原样存取。
-// **库写入唯一入口 = 本模块**（禁止绕过直接写表）。
-// 时间约定：ISO 8601 应用层写入（`now` 由调用方传入，模块内不生成时间）。
-// 生命周期：无 deleted_at——owner 软删时调用方不读（端点 404）、purge 时调用方删行，
-// 故本模块只提供按 owner 删行的入口（deleteDocumentsByOwner）。
+// 真相 = document_records.content（块数组 JSON 字符串，服务端读路径不解析）；content_text 是**服务端派生的
+// 纯文本投影**（派生逻辑归调用方——本包不解析块结构，见 AGENTS「服务端不解析块结构」）。**库写入唯一入口 =
+// 本模块**（禁止绕过直接写表）。时间约定：ISO 8601 由调用方传入 `now`（模块内不生成时间）；生命周期：无
+// deleted_at——owner 软删时调用方不读（端点 404）、purge 时由调用方删行（deleteDocumentsByOwner）。
 
 import { and, eq, inArray, like } from "drizzle-orm";
 import type { Db } from "../connection.js";
@@ -118,12 +114,8 @@ export function searchChapterIds(db: Db, query: string): string[] {
   return rows.map((row) => row.ownerId);
 }
 
-/**
- * 参考资料正文全文检索（`search_references` 的 `body` 分支）：`content_text LIKE %query%`，只回命中参考资料 id。
- *
- * 口径同 `searchChapterIds`（LIKE 通配符原样透传、无排序分页、不上 FTS5），差别只在 `owner_kind`；
- * 软删过滤不在这里做——调用方拿 id 与可见参考资料列表求交（见 tools `query/reference.ts`）。
- */
+/** 参考资料正文全文检索（`search_references` 的 `body` 分支）：`content_text LIKE %query%`，只回命中 id。口径同
+ * `searchChapterIds`（通配符原样透传、无排序分页、不上 FTS5），差别只在 `owner_kind`；软删过滤由调用方与可见列表求交（见 tools `query/reference.ts`）。 */
 export function searchReferenceIds(db: Db, query: string): string[] {
   const rows = queryDb(db)
     .select({ ownerId: documentRecords.owner_id })

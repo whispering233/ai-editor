@@ -95,12 +95,8 @@ export const documentRecords = sqliteTable(
   (t) => [primaryKey({ columns: [t.owner_kind, t.owner_id] })],
 );
 
-/**
- * practice_samples：范文样本（练习工作区专属，2026-10）——`kind = "practice"` 的数据，
- * 与小说语义表互不混装（不进 Delta / 关系表 / 回收站）；一工作区 = 一位预置作家，故无归属列。
- * `work_id` 无外键（存在性由写入侧按 shared 预置作品清单守卫）；无 deleted_at（删除 = 物理删）。
- * `feedback` JSON 列保持 **text 模式**（坏 JSON 防御在行映射层，见 queries/practice.ts parseFeedbackColumn）。
- */
+/** practice_samples：范文样本（练习工作区专属，`kind = "practice"`）——不进 Delta / 关系表 / 回收站；一工作区 =
+ * 一位预置作家，故无归属列；`work_id` 无外键（写入侧守卫）；删除 = 物理删；`feedback` 保持 **text 模式**（见 queries/practice.ts）。 */
 export const practiceSamples = sqliteTable("practice_samples", {
   id: text("id").primaryKey(), // 'ps-*'
   work_id: text("work_id"), // 关联预置作品 id（NULL = 「其他」）
@@ -145,12 +141,8 @@ export const writingStatsDaily = sqliteTable(
   (t) => [check("writing_stats_chars_check", sql`${t.chars} > 0`)],
 );
 
-/**
- * document_snapshots：章正文历史快照（2026-11）——保存时把**被覆盖的旧内容**压一份，用于误操作找回。
- * 语义与不变式见 `docs/db/10-db-novel.md`「document_snapshots」：只存 content + char_count
- * （不存 content_text，恢复时由服务端用 shared 派生重算）；`seq` 自增主键是唯一排序键
- * （同秒多次保存也稳定）；无软删——裁剪与章 purge 都是物理删。
- */
+/** document_snapshots：章正文历史快照——保存时把**被覆盖的旧内容**压一份，用于误操作找回。语义与不变式见
+ * `docs/db/10-db-novel.md`：只存 content + char_count（恢复时由服务端重算）；`seq` 是唯一排序键；无软删（物理删）。 */
 export const documentSnapshots = sqliteTable(
   "document_snapshots",
   {
@@ -186,12 +178,9 @@ export const annotationRecords = sqliteTable("annotation_records", {
   kind: text("kind").notNull().default("general"), // structure / character / dialogue / prose / general（无 CHECK）
 });
 
-/**
- * deduction_sessions：剧情推演会话（小说工作区专属，2026-11）——**沙盒数据结构**，不进小说语义
- * （不参与 Delta / 关系表 / 回收站 / 章序 / 码字统计）。`anchor` 无外键（`chapter_id` 指主大纲的章、
- * `draft_id` 指副大纲，存在性由写入侧守卫）；无 deleted_at（删除 = 物理删）；
- * JSON 列（`anchor`）保持 **text 模式**（防御解析见 queries/deduction.ts parseJsonObject）。
- */
+/** deduction_sessions：剧情推演会话（小说工作区专属）——**沙盒数据结构**，不进小说语义（不参与 Delta / 关系表 / 回收站 /
+ * 章序 / 码字统计）。`anchor` 无外键（`chapter_id` / `draft_id` 存在性由写入侧守卫）；删除 = 物理删；`anchor` 保持
+ * **text 模式**（防御解析见 queries/deduction.ts）。 */
 export const deductionSessions = sqliteTable("deduction_sessions", {
   id: text("id").primaryKey(), // 'dd-*'
   name: text("name").notNull(),

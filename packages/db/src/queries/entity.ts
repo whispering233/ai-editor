@@ -56,14 +56,8 @@ export interface EntityListQuery {
   type?: EntityType;
  /** 搜索关键词（模糊匹配 name；LIKE 通配符 %/_ 原样透传——模糊搜索语义，注释明示） */
   q?: string;
- /**
- * data 字段过滤（S6.3 工具 search_entities 下沉，「实体查询」filters）：
- * status 精确匹配 data.status；tags 要求 data.tags 数组包含全部指定 tags（AND）。
- * 列表摘要不含 data（toSummary 只提取关键字段），故本过滤走「全行查询 + JS 层判定」。
- * url（2026-11，仅 reference 有该字段）= 来源判重：两侧都过 shared `normalizeSourceUrl` 后比较；
- * 归一为空的查询值（空串 / 纯空白 / 只剩 fragment）**视为不过滤**（与路由层「空串 = 不过滤」同口径，
- * 否则会命中所有无 url 的参考资料）。
- */
+ /** data 字段过滤（S6.3 工具 search_entities 下沉）：status 精确匹配 data.status、tags 要求 `data.tags` 含全部
+ * 指定 tags（AND）；摘要不含 data 故走「全行查询 + JS 层判定」。url（仅 reference，判重单源 = shared `normalizeSourceUrl`）归一为空 = 不过滤。 */
   filters?: { tags?: string[]; status?: string; url?: string };
  /** 分页偏移，默认 0 */
   offset?: number;
@@ -71,12 +65,8 @@ export interface EntityListQuery {
   limit?: number;
   sort?: "name" | "created_at" | "updated_at" | "priority";
   order?: "asc" | "desc";
- /**
- * 上级设定筛选（2026-08，仅 setting）：匹配 = 实体在设定层级树（belongs_to）中
- * 直接或间接属于该上级（**递归子树，不含上级自身**）。复用既有 listSettingHierarchyEdges 全量边建
- * childOf 邻接表 DFS 收集后代 id 集合后走 JS 过滤路径（见 listEntities 注释，total 为过滤后总数）。
- * 指向不存在的设定（含已软删）→ 后代集合为空 → 空结果（宽松，同 tag 无匹配不 404）。
- */
+ /** 上级设定筛选（仅 setting）：匹配 = 实体在设定层级树（belongs_to）中直接或间接属于该上级（**递归子树，不含
+ * 自身**）——复用 listSettingHierarchyEdges 全量边建 childOf 邻接表 DFS 后走 JS 过滤；父不存在 / 已软删 → 空结果（宽松，不 404）。 */
   parentId?: string;
 }
 
@@ -94,10 +84,8 @@ function toSummary(row: EntityRow, contentText?: string): EntitySummary {
   switch (row.type) {
     case "character":
       if (data.role !== undefined) summary.role = data.role;
- // 2026-09（卡片 2.1）：description 摘要（固定长度截断，同 setting 口径）；status 已移除。
- // 两行式行布局字段：动机摘要定长截断（防 search_entities 工具上下文膨胀）
- // + 性格定条数截断 + 能力 = **面板顶层分组名**定条数截断（如「火系」「水系」——
- // 叶子名多是「等级/熟练度」这类重复词，按叶子计数无意义）
+ // 两行式行布局字段：动机摘要定长截断（同 setting 口径，防工具上下文膨胀）+ 性格定条数截断 + 能力 =
+ // **面板顶层分组名**定条数截断（叶子名多是「等级/熟练度」这类重复词，按叶子计数无意义）
       if (typeof data.description === "string" && data.description !== "") {
         summary.description = data.description.slice(0, 100);
       }
@@ -140,9 +128,8 @@ function toSummary(row: EntityRow, contentText?: string): EntitySummary {
       if (data.description !== undefined) summary.description = data.description;
       if (data.tags !== undefined) summary.tags = data.tags;
       break;
- // reference（参考资料，2026-09）：data 只留短字段（type/url/tags）；
- // content 摘要定长截断 = **文档表的 content_text 投影**（非 data.content、非块 JSON 原文——
- // 列表/搜索不得把块体拉入内存与响应），完整正文在详情（GET /:type/:id 由 server 层装回）
+ // reference（参考资料）：data 只留短字段（type/url/tags）；content 摘要定长截断 = **文档表的 content_text 投影**
+ // （非 data.content、非块 JSON 原文——列表/搜索不得把块体拉入内存），完整正文在详情（GET /:type/:id 由 server 层装回）
     case "reference":
       if (data.type !== undefined) summary.type = data.type;
       if (typeof data.url === "string" && data.url !== "") summary.url = data.url;
@@ -208,13 +195,8 @@ export function listEntityNames(db: Db, types: readonly EntityType[]): EntityNam
   });
 }
 
-/**
- * 全量非软删实体行（含解析后的 `data`），供分析工具（关系矛盾 / 孤立元素 / 伏笔健康）扫描。
- *
- * 为什么不复用 `listEntities`：它按页返回摘要且有 `MAX_ENTITY_LIST_LIMIT` 上限——分析工具用它
- * 会静默漏检第 201 个之后的实体（2026-12 实测）。本查询不分页、不投影；类型过滤走 IN。
- * 排序按 id 码元序，保证输出可复现（`localeCompare` 在 Windows / CI 的 ICU 下不同）。
- */
+/** 全量非软删实体行（含解析后的 `data`），供分析工具（关系矛盾 / 孤立元素 / 伏笔健康）扫描。不复用
+ * `listEntities`：它按页返回摘要且有 `MAX_ENTITY_LIST_LIMIT` 上限，会静默漏检；排序按 id 码元序（避免 ICU 差异）。 */
 export function listEntityRows(db: Db, types: readonly EntityType[]): EntityRow[] {
   if (types.length === 0) return [];
 // SAFETY: 无投影 select() 返回 entities 全列，widen 成列名映射的记录类型与 rowToEntityRow 的假设一致
@@ -246,14 +228,8 @@ export function listEntityDirectory(db: Db, types: readonly DictionaryEntityType
 const parseDataColumn = (value: unknown): Record<string, unknown> =>
   parseJsonObjectColumn(value) ?? {};
 
-/**
- * data 字段过滤（S6.3 工具 search_entities 下沉，filters 语义见 EntityListQuery）：
- * status 字符串相等匹配；tags 要求 `data.tags` 为数组且包含全部指定 tags（AND）。
- * **分类字段统一为 data.tags（K2 修订）**：setting 与 event 同语义，不再按类型路由。
- * url（来源判重）：**两侧都归一后相等**——归一单源 = shared `normalizeSourceUrl`，本层不另写一遍；
- * 查询值归一为空 = 不过滤（见 EntityListQuery.filters 注释）。
- * 匹配失败（如非数组）一律视为不匹配——防御，不做宽松猜测。
- */
+/** data 字段过滤（S6.3 工具 search_entities 下沉，语义见 EntityListQuery）：status 字符串相等匹配、tags 要求
+ * `data.tags` 含全部 tags（AND，**分类字段统一为 data.tags**）；url 两侧都过 shared `normalizeSourceUrl` 后比较（同 filters 注释口径）、归一为空 = 不过滤；非数组一律不匹配。 */
 function matchDataFilters(
   data: Record<string, unknown>,
   filters: { tags?: string[]; status?: string; url?: string },
@@ -273,12 +249,8 @@ function matchDataFilters(
   return true;
 }
 
-/**
- * 收集设定层级树中某节点的全部后代 id（2026-08）：复用 listSettingHierarchyEdges 全量边
- * （只读、O(N)、走关系表索引，两端未软删）构建 childOf 邻接表（parentId → 直接子 id 列表），
- * DFS 收集**不含自身**的递归后代集合。防环守卫：结果 Set 去重——已收集节点不再入栈，
- * 数据异常成环也不死循环。父不存在/已软删 → 空集合（边集合已做软删可见性过滤）。
- */
+/** 收集设定层级树中某节点的全部后代 id：复用 listSettingHierarchyEdges 全量边（只读 O(N)、走关系表索引、两端
+ * 未软删）建 childOf 邻接表 DFS，收集**不含自身**的后代；防环 = 结果 Set 去重；父不存在 / 已软删 → 空集合。 */
 function collectSettingDescendants(db: Db, rootId: string): Set<string> {
   const childOf = new Map<string, string[]>();
   for (const e of listSettingHierarchyEdges(db)) {
@@ -299,22 +271,10 @@ function collectSettingDescendants(db: Db, rootId: string): Set<string> {
   return result;
 }
 
-/**
- * 实体列表（GET /api/v1/entity/:type）：
- * type 过滤 + q 模糊搜索（name LIKE）+ 排序（name/created_at/updated_at/priority × asc/desc，
- * 白名单防注入）+ 分页（limit clamp 1..`MAX_ENTITY_LIST_LIMIT`）+ **默认过滤软删**。
- * total 为过滤后总数（不含分页）。
- * filters 语义（S6.3 下沉）：data 字段 JS 过滤（列表摘要不含 data），此时 SQL 只做
- * type/q/软删过滤，filters + 分页在 JS 层（MVP 数据量小，全行查询可接受）；
- * parentId 语义（上层筛选）：同上——复用 listSettingHierarchyEdges 收集递归后代集合，
- * 与 filters 同款 JS 过滤路径（两者可同时存在，AND 组合；SQL 路径保持 COUNT+LIMIT 行为不变）。
- * filters.url（来源判重，2026-11）：同样走 JS 过滤通道（参考资料量小、不建索引），
- * total 仍是过滤后总数、分页作用于过滤后结果。
- *
- * drizzle 改造：where 动态条件 and 组合（顺序与旧 where.join 一致：
- * 软删过滤恒为首条）；排序白名单映射为**列对象**（asc/desc 包装，禁止字符串拼接；
- * event/timepoint 固定 sql 模板排序 NULL 沉底；`sort=priority` 的 rank CASE 模板见下）。
- */
+/** 实体列表（GET /api/v1/entity/:type）：type 过滤 + q 模糊搜索（name LIKE）+ 排序（name/created_at/updated_at/
+ * priority × asc/desc，**白名单防注入**；映射为列对象、禁止字符串拼接；event/timepoint 固定 sql 模板 NULL 沉底）
+ * + 分页（limit clamp 1..`MAX_ENTITY_LIST_LIMIT`）+ **默认过滤软删**；total 为过滤后总数。filters（S6.3 下沉）/
+ * parentId 存在时 SQL 只做 type/q/软删、filters + 层级过滤 + 分页走 JS（AND），皆无则 COUNT + LIMIT（软删过滤恒为首条）。 */
 export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
   /** 页面行 → 摘要：reference 的 content 摘要来自文档表 `content_text` 投影——按页面 id **一次 IN 查询** （勿逐行 getDocument 造成 N+1）；
    * 其余类型摘要全来自 data，不需补查。截断在 toSummary 内（本文件唯一处）。 */
@@ -338,14 +298,9 @@ export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
     query.sort === "name" ? entities.name : query.sort === "created_at" ? entities.created_at : entities.updated_at;
  // 默认降序（query.order === "asc" 才升序，与旧 `"ASC" : "DESC"` 语义一致）
   const orderAsc = query.order === "asc";
- // 角色优先级档（`sort=priority`，2026-09）：rank 由 shared `CHARACTER_PRIORITIES` 顺序派生——
- // data JSON 提取（`json_extract`，**不是列**）+ CASE；未分级（缺键 / null / 未知值）取档位数 →
- // 排在有档位者之后（沉底，脏值不打挂排序）；同级 updated_at 降序 → id 稳定次序。
- // 外层 `json_valid` 守卫（**不是 `OR` 组合**）：值非合法 JSON 时 `json_extract` 直接抛
- // `malformed JSON` 打挂整表查询（单条坏行不得打挂整表，同 parseDataColumn 防御）——
- // CASE 懒求值 ⇒ 只有合法 JSON 才求值内层 rank；坏行 / NULL 走外层 ELSE（沉底）。
- // 档位升序为固定口径（同 event/timepoint，order 参数不参与）；仅 character 有档位，
- // 其余类型退化为「最近更新降序」（无档位不报错）。
+ // 角色优先级档（`sort=priority`）：rank 由 shared `CHARACTER_PRIORITIES` 顺序派生——`json_extract`（**不是列**）
+ // + CASE；未分级取档位数（沉底）、同级 updated_at 降序 → id 稳定次序；档位升序为固定口径（order 不参与），仅 character 有档位。
+ // 外层 `json_valid` 守卫（**不是 `OR` 组合**）：坏 JSON 会让 `json_extract` 抛错打挂整表查询（单条坏行不得如此），CASE 懒求值 ⇒ 只有合法 JSON 才求内层。
   const priorityOrderBy =
     query.type === "character"
       ? [
@@ -357,9 +312,8 @@ export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
           asc(entities.id),
         ]
       : [desc(entities.updated_at), asc(entities.id)];
- // event / timepoint（时间轴，G2）固定按 sort_order 升序、NULL 沉底（
- // 列表恒按 sort_order 升序，sort/order 参数不参与排序）——`sort_order IS NULL` 为 1 的排最后
- //（SQLite 布尔序），实现 NULL 沉底；id 作稳定次序
+ // event / timepoint（时间轴，G2）恒按 sort_order 升序、NULL 沉底（`sort_order IS NULL` 为 1 排最后 =
+ // SQLite 布尔序），sort/order 参数不参与排序；id 作稳定次序
   const orderByExpr =
     query.type === "event" || query.type === "timepoint"
       ? [sql`${entities.sort_order} IS NULL`, asc(entities.sort_order), asc(entities.id)]
@@ -369,9 +323,8 @@ export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
   const offset = Math.max(0, Math.trunc(query.offset ?? 0));
   const limit = Math.min(MAX_ENTITY_LIST_LIMIT, Math.max(1, Math.trunc(query.limit ?? DEFAULT_ENTITY_LIST_LIMIT)));
 
- // JS 过滤路径：filters（S6.3 工具下沉）或 parentId（上级设定筛选）存在时，
- // SQL 取全量候选行（type/q/软删），JS 层执行 data/层级过滤 + 分页（MVP 数据量小，全行查询可接受）；
- // 两者皆无时保持 COUNT + LIMIT SQL 原路径（行为不变）。
+ // JS 过滤路径：filters（S6.3 工具下沉）或 parentId（上级设定筛选）存在时，SQL 只取全量候选行（type/q/软删），
+ // JS 层做 data / 层级过滤 + 分页；两者皆无时保持 COUNT + LIMIT SQL 原路径（行为不变）。
   if (query.filters !== undefined || query.parentId !== undefined) {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
     const all = q.select().from(entities).where(whereExpr).orderBy(...orderByExpr).all() as unknown as Array<
@@ -536,9 +489,8 @@ export function listHooksWrittenUnresolvedFromTree(
       expectedResolveChapterTitle: findOutlineNode(tree, nodeId)?.title ?? "",
     });
   }
-  // 排序键只用**章序 + id**（都是平台无关的码元比较）：
-  // 禁止用 `name.localeCompare`——中文名在 ICU（Windows zh-CN）与 C locale（Linux/CI）下顺序不同，
-  // 会让同章号多条伏笔的次序随平台翻转（曾在 CI 上红）。
+  // 排序键只用**章序 + id**（平台无关的码元比较）：禁止用 `name.localeCompare`——中文名在 ICU（Windows zh-CN）与
+  // C locale（Linux/CI）下顺序不同，会让同章号多条伏笔的次序随平台翻转（曾在 CI 上红）。
   items.sort(
     (a, b) =>
       a.expectedResolveChapterNumber - b.expectedResolveChapterNumber ||
@@ -650,9 +602,8 @@ export function moveEvent(db: Db, id: string, order: number, updatedAt: string):
  // clamp 到 [0, 剩余数]：负数→0、超总数→末尾
     const pos = Math.max(0, Math.min(Math.trunc(order), rows.length));
     rows.splice(pos, 0, moved);
- // 重写全局线性序 0..n-1；被移动行刷新 updated_at，其余行不动
- // 热循环：builder 每次 .run 重新编译 SQL（prepare 不复用）；数据量小可接受，
- // 如需极致性能可改 sql 模板（混合风格边界）
+ // 重写全局线性序 0..n-1；被移动行刷新 updated_at，其余行不动。热循环里 builder 每次 .run 重新编译 SQL
+ // （数据量小可接受；要极致性能可改 sql 模板）
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i] as { id: string; updated_at: string };
       q.update(entities)
@@ -879,13 +830,9 @@ export function eventOccursAt(db: Db, eventId: string): RelationRow | null {
   return row === undefined ? null : rowToRelationRow(row);
 }
 
-/**
- * occurs_at 1:n 挂载校验（G2，一个事件至多挂一个时间点）：
- * 建 occurs_at 前调用——事件已有未软删挂载 → 抛 RelationError（EVENT_ALREADY_MOUNTED，
- * 与现有关系校验风格一致，G2.2 路由层 catch 映射 409）。
- * 未挂载 → 无副作用（void），可继续建关系。
- * @throws RelationError EVENT_ALREADY_MOUNTED（已挂载）
- */
+/** occurs_at 1:n 挂载校验（G2，一个事件至多挂一个时间点）：建 occurs_at 前调用——事件已有未软删挂载 → 抛
+ * RelationError（与现有关系校验风格一致，G2.2 路由层 catch 映射 409）；未挂载 → 无副作用，可继续建关系。
+ * @throws RelationError EVENT_ALREADY_MOUNTED（已挂载） */
 export function assertEventSingleOccursAt(db: Db, eventId: string): void {
   const mounted = eventOccursAt(db, eventId);
   if (mounted !== null) {
@@ -1022,15 +969,9 @@ function countBy(values: unknown[]): Record<string, number> {
   return out;
 }
 
-/**
- * 能力面板**顶层分组名**频率统计（取前 limit 名；按频率降序、同频名称序——排序口径与
- * 旧 abilities 版一致，输出形状不变）。
- *
- * 读端口径：面板结构宽校验（可能脏）→ `panelTopLevelNames` 内部自动过 `parseAbilityPanel`
- *（非数组 → 空面板、坏元素跳过），脏数据不抛错、不阻断统计；缺 `ability_panel` 的角色不计入。
- * 计数口径：每个顶层节点出现一次计 1（与旧「数组元素逐个计数」同形；同层重名会重复计入，
- * 属面板路径的已知歧义，不在此处去重）。
- */
+/** 能力面板**顶层分组名**频率统计（取前 limit 名；频率降序、同频名称序，输出形状不变）。读端口径：面板结构
+ * 可能脏 → `panelTopLevelNames` 内部自动过 `parseAbilityPanel`（非数组 = 空面板、坏元素跳过），脏数据不抛错、
+ * 不阻断统计，缺 `ability_panel` 的角色不计入。计数口径：每个顶层节点出现一次计 1（同层重名重复计入，不去重）。 */
 function topAbilityPanelCounts(
   rows: Array<Record<string, unknown>>,
   limit: number,

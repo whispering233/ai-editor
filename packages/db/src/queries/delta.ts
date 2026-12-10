@@ -35,13 +35,8 @@ import { parseJsonArrayColumn } from "./json-columns.js";
 import { findOutlineNode, readOutlineFile } from "../storage/outline.js";
 import { loadEntityEndpoints } from "./entity-endpoints.js";
 
-/**
- * 实体端点类型集合（entities 表 type 列；其余 target_type 按大纲节点处理，relation.ts 同款约定）。
- * 含 event（oracle 审查）：event 虽不产生 Delta（client 下拉已过滤），但本集合是
- * 「实体 vs 大纲节点」端点分类——可见性软删过滤、targetName 联表（entities.name）与
- * 悬空诊断（listDanglingDeltas）需按实体处理，否则 event 目标会落入大纲节点分支：
- * targetName 缺失、实体 purge 后误报 target_missing。
- */
+/** 实体端点类型集合（entities 表 type 列；其余 target_type 按大纲节点处理，relation.ts 同款约定）。含 event：
+ * 虽不产生 Delta（client 下拉已过滤），但软删过滤 / targetName 联表（entities.name）/ listDanglingDeltas 必须按实体处理，否则误报 target_missing。 */
 const ENTITY_TARGET_TYPES = ["character", "setting", "location", "hook", "event"] as const;
 
 /** 行 → DeltaRow（changes JSON 解析；坏行防御同 entity.ts parseDataColumn 风格） */
@@ -144,9 +139,8 @@ export function insertDelta(db: Db, input: InsertDeltaInput): DeltaRow {
  * @param tree 已读取的 outline.json 树（调用方读取一次，避免重复 I/O）
  */
 function filterVisibleDeltas(db: Db, rows: Array<Record<string, unknown>>, tree: OutlineFileTree): DeltaRecord[] {
- // 目标实体端点：一次 IN 查询收集软删集合与名称映射（含软删实体——名称填充不受
- // 可见性影响，过滤在另一层；relation.ts 同款取舍）。重复 target_id 用 Set 去重
- // （同一节点多条 Delta 指向同一实体时常见），避免 IN 参数重复
+ // 目标实体端点：一次 IN 查询收集软删集合与名称映射（含软删实体——名称填充不受可见性影响，过滤在另一层；
+ // relation.ts 同款取舍）；重复 target_id 用 Set 去重，避免 IN 参数重复
   const entityIds = [
     ...new Set(
       rows

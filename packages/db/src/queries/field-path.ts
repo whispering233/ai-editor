@@ -1,19 +1,9 @@
-// @whispering233/ai-editor-db 字段路径解析（卡片 2.4）——computeState 的「点分嵌套路径」定位。
-//
-// 契约（唯一事实来源 = docs/design/10-data-model.md §4 的「字段路径」+「面板路径解析口径」+「解析步骤」）：
-// ① **顶层精确键优先**：`Object.hasOwn(state, field)` 命中 → 按顶层字段处理
-//    （向后兼容含字面 `.` 的顶层键，如自定义字段名 `"a.b"`）；
-//    **无分隔符的字段不要求键已存在**（顶层字段保持历史语义：`set` 可新建、`update` 读到 undefined）；
-// ② 未命中且字段含 `.` → 逐段下钻：**对象段按键**、**数组段按同层 `name` 匹配取先序第一个**；
-//    含 `.` 的字段**逐段必须已存在**（含末段对象键）——「只有已存在的字段/叶子可被 Delta 改」；
-// ③ **中途段不存在 → 未命中**（调用方按「跳过 + skipped/conflicts 标注」处理，不抛错）；
-// ④ `add`/`remove` 不走本模块（数组语义仅顶层字段，见 compute-state.ts）。
-//
-// 面板形状（`character.data.ability_panel`）：`[{ name, value?, children? }]`——数组段匹配
-// 节点 `name` 后，若还有后续段则继续在该节点的 `children` 里下钻；匹配到**分支**（非空 children）
-// 且已到最后一段 → 未命中（分支不可赋值，交调用方标注冲突，不静默写坏结构）。
-//
-// 歧义（已知，见 docs/design/10-data-model.md §4）：名字含 `.` 或同层重名 → 都按先序第一个匹配；解析侧不拒绝。
+// @whispering233/ai-editor-db 字段路径解析——computeState 的「点分嵌套路径」定位（契约单源与解析口径见 docs/design/10-data-model.md §4）。
+// ① **顶层精确键优先**：`Object.hasOwn(state, field)` 命中即按顶层字段处理（兼容字面含 `.` 的顶层键），无分隔符的
+//    字段不要求键已存在（`set` 可新建、`update` 读到 undefined）；② 未命中且含 `.` → 逐段下钻（对象段按键、数组段
+//    按同层 `name` 取先序第一个），逐段必须已存在；③ 中途段不存在 → 未命中（调用方按 skipped / conflicts 标注，不抛错）；
+// ④ `add`/`remove` 不走本模块（数组语义仅顶层字段，见 compute-state.ts）；面板形状 `[{ name, value?, children? }]`
+//    匹配到**分支**（非空 children）且已到最后一段 → 未命中（不静默写坏结构）。
 import { isRecord } from "@whispering233/ai-editor-shared";
 
 /** 字段路径定位结果（可读写位置；`key` 同时承载「顶层精确键」与「对象段键」——两者仅优先级不同） */

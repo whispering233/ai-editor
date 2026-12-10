@@ -31,12 +31,8 @@ import { MIGRATIONS, type Migration, type MigrationContext } from "../migrations
 /** data.db 文件名（项目根目录，与 server middleware 的常量一致） */
 export const DATA_DB_FILE_NAME = "data.db";
 
-/** 删库重建的结果（供上层 open 流程提示客户端）
- *
- * 三种 `rebuilt: false` 形态：版本匹配（`migrated` 缺省）、前向迁移（`migrated: true`）、
- * **全新空库对齐版本号**（卡 2.9：`migrated` 缺省、`fromVersion` 缺省、`backups` 空）——
- * 上层只在 `rebuilt`/`migrated` 为真时附提示字段，无需区分第三种。
- */
+/** 删库重建的结果（供上层 open 流程提示客户端）。三种 `rebuilt: false` 形态：版本匹配、前向迁移（`migrated: true`）、
+ * **全新空库对齐版本号**（`migrated` / `fromVersion` 缺省、`backups` 空）——上层只在 `rebuilt`/`migrated` 为真时附提示。 */
 export interface MigrationResult {
  /** 是否发生了删库重建 */
   rebuilt: boolean;
@@ -57,17 +53,9 @@ export interface RebuildOutput {
   result: MigrationResult;
 }
 
-/**
- * data.db user_version 高于当前程序版本（拒绝打开专用错误）。
- *
- * 语义：用户安装新版程序后回退旧版 → 旧版程序打开高版本库，
- * 若按「不匹配即重建」处理会把用户全部数据重建清零（且备份仅配合旧版本回滚，普通用户
- * 不可自救）。起该分支改为拒绝打开并抛出本错误——**不触发任何重建/备份/写操作**，
- * 数据文件原封不动；上层（server open 路由）捕获后转 409 + 明确提示升级程序。
- *
- * 独立于 import 侧的 SCHEMA_VERSION_MISMATCH（备份导入校验）：本错误是**打开已存在项目**
- * 时发现项目版本高于程序版本；SCHEMA_VERSION_MISMATCH 是导入 zip 备份时版本不匹配。
- */
+/** data.db user_version 高于当前程序版本（拒绝打开专用错误）：用户装新版后回退旧版时，按「不匹配即重建」会把数据
+ * 重建清零（备份只配合旧版本回滚，普通用户不可自救）⇒ 改为拒绝打开，**不触发任何重建/备份/写操作**，数据文件原封
+ * 不动；上层（server open 路由）转 409 提示升级程序。独立于 import 侧的 SCHEMA_VERSION_MISMATCH（备份导入校验）。 */
 export class SchemaVersionError extends Error {
  /** 项目 data.db 的实际 user_version（未来版本） */
   readonly version: number;

@@ -31,15 +31,8 @@ export function closeDatabase(db: Db): void {
   }
 }
 
-/**
- * 事务辅助：fn 正常返回则提交并返回其结果；fn 内任一语句抛错则整体回滚、异常向上传播。
- *
- * 基于 better-sqlite3 的 db.transaction（内部自动处理 BEGIN/COMMIT/ROLLBACK，
- * 嵌套调用自动升级为 SAVEPOINT）。
- *
- * 注意：better-sqlite3 事务是同步语义——fn 必须是同步函数；若在异步回调内抛错，
- * 事务已在同步流程结束后提交，错误无法触发回滚。
- */
+/** 事务辅助：fn 正常返回则提交并返回结果，抛错则整体回滚、异常向上传播。基于 better-sqlite3 db.transaction（嵌套
+ * 自动升级为 SAVEPOINT）；同步语义——fn 必须是同步函数，异步回调内抛错已在提交后，无法触发回滚。 */
 export function withTransaction<T>(db: Db, fn: () => T): T {
   return db.transaction(fn)();
 }

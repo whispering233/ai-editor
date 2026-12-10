@@ -208,15 +208,8 @@ function queryRelationRows(db: Db, query: RelationQuery, includeSourceTarget: bo
   return rows.map(rowToRelationRow);
 }
 
-/**
- * k 跳路径收集（depth=2/3）：
- * 有向 BFS（沿 source→target 出边）——关系有方向，遍历沿建立方向；
- * 起点 = query.sourceId（缺省时多起点：所有满足 sourceType 过滤的节点）。
- * 防环：路径级 visited（同一条路径不重复经过节点；不同路径可共享节点）。
- * depth=3 语义：3 层内可达图（「全量」= 3 层上限 + visited 防环，避免无限图爆炸）。
- * 每条路径输出 { nodes: [{type,id,name}...], edges: [{from,to,relationType}...] }，
- * 起点 → 终点方向；name 缺失时用 id 占位（端点不在关系集合中时理论上不可达）。
- */
+/** k 跳路径收集（depth=2/3）：有向 BFS（沿 source→target 出边）；起点 = query.sourceId（缺省时多起点：所有满足
+ * sourceType 的节点）。防环 = 路径级 visited（同路径不重复经过节点）；depth=3 = 3 层内可达图。输出 { nodes, edges }，起点 → 终点。 */
 function collectPaths(
   visible: RelationRow[],
   names: Map<string, string>,
@@ -421,12 +414,8 @@ function assertEndpointExists(db: Db, outlineDir: string, type: string, id: stri
   throw new RelationError("ENDPOINT_NOT_FOUND", `非法端点类型: ${type}`);
 }
 
-/**
- * 全量设定层级边（2026-08）：读取所有 setting→setting 的 belongs_to 边
- * （两端点均未软删——可见性联动，软删端点不参与层级）。供防环校验与设定树
- * 构建使用：O(N) 一次读取构建内存邻接表，避免逐条查询（用户反馈 #1 性能方案：JSON 内
- * parent_id 需全表扫 + parse，关系表走索引）。方向：childId → parentId（child belongs_to parent）。
- */
+/** 全量设定层级边：读所有 setting→setting 的 belongs_to 边（两端点均未软删——软删端点不参与层级），供防环校验与
+ * 设定树构建：O(N) 一次读取建内存邻接表（JSON 内 parent_id 需全表扫 + parse）。方向：childId → parentId。 */
 export function listSettingHierarchyEdges(db: Db): SettingHierarchyEdge[] {
  // 同表双 JOIN（source 实体 / target 实体均为非软删 setting）——IDs 的表对象在 FROM 中已占用，
  // 二次 join 需 alias 区分（s/t，语义与旧实现 SELECT R JOIN entities s JOIN entities t 一致）

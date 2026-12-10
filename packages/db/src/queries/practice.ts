@@ -110,13 +110,9 @@ function toPieceRow(
 
 // ============ 范文样本（practice_samples） ============
 
-/**
- * 全工作区样本列表（`GET /practice/samples`）：按 `updated_at` 倒序（同值用 id 升序作稳定次序，
- * 避免同毫秒写入的列表顺序不稳定）、**只出投影列**——范文正文与卡体不进内存（charCount 走 SQL）。
- *
- * `hasDraft` = `draft <> ''`（SQL 判定）；`hasFeedback` = 点评卡**防御解析后非 null**——
- * 与详情同口径：坏 JSON 行在列表与详情一致地呈现为「未点评」（故本查询读出 `feedback` 列但不进返回值）。
- */
+/** 全工作区样本列表（`GET /practice/samples`）：按 `updated_at` 倒序（同值 id 升序保证稳定）、**只出投影列**——范文
+ * 正文与卡体不进内存（charCount 走 SQL）。`hasDraft` = `draft <> ''`；`hasFeedback` = 点评卡防御解析后非 null（读出 `feedback` 列
+ * 但不进返回值——坏 JSON 行与详情同口径呈现为「未点评」）。 */
 export function listPracticeSamples(db: Db): PracticeSampleSummary[] {
   const rows = queryDb(db)
     .select({

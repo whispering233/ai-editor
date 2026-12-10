@@ -1,9 +1,7 @@
 // @whispering233/ai-editor-db outline.json 存储模块（T2.2）
-//
-// 严格三层（卷→章→场景）、节点携带 updated_at 版本戳、顶层 schema_version、
-// 软删字段 deleted/deleted_at。
-// 读接口返回 shared 存储形态 OutlineFileTree（snake_case），映射到 API 形态由
-// @whispering233/ai-editor-shared/utils 的 mapOutlineFileToTree 负责（本模块不映射）。
+// 严格三层（卷→章→场景）、节点携带 updated_at 版本戳、顶层 schema_version、软删字段 deleted/deleted_at。读接口返回
+// shared 存储形态 OutlineFileTree（snake_case），映射到 API 形态由 @whispering233/ai-editor-shared/utils 的
+// mapOutlineFileToTree 负责（本模块不映射）。
 
 import { join } from "node:path";
 import type { OutlineFileNode, OutlineFileNodeBase, OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -60,13 +58,8 @@ function validateOutlineFile(parsed: unknown): OutlineFileTree {
   return parsed as OutlineFileTree;
 }
 
-/**
- * 原子写 outline.json（临时文件 + fsync + rename，见 writeJsonAtomic）。
- * 顶层 schema_version 随 tree.schema_version 原样写入——保持与 project.json
- * 同步写入是调用方职责（两个文件用同一版本号常量）。
- * 节点 updated_at 版本戳由调用方在变更后通过 touch/update 更新，
- * 本函数不隐式修改树。
- */
+/** 原子写 outline.json（临时文件 + fsync + rename，见 writeJsonAtomic）：顶层 schema_version 随 tree.schema_version
+ * 原样写入（与 project.json 同步是调用方职责）；节点 updated_at 由调用方经 touch / update 更新，本函数不隐式改树。 */
 export function writeOutlineFile(dir: string, tree: OutlineFileTree): void {
   writeJsonAtomic(join(dir, OUTLINE_FILE_NAME), tree);
 }
@@ -143,13 +136,8 @@ export function updateOutlineNode(
   return node;
 }
 
-/**
- * 根 → 目标节点的路径 id 列表（含 root 与目标节点自身）。
- * 供后续卡使用：章节序现推、computeState 的 at_node → 进度章映射（章序前缀累积，
- * getNodePathIds）。
- *
- * @throws 节点不存在时抛错（路径唯一是严格三层的推论，找不到即调用方 bug）
- */
+/** 根 → 目标节点的路径 id 列表（含 root 与目标节点自身）。供章节序现推、computeState 的 at_node → 进度章映射（章序
+ * 前缀累积，getNodePathIds）使用。@throws 节点不存在时抛错（路径唯一是严格三层的推论，找不到即调用方 bug） */
 export function getOutlinePathIds(tree: OutlineFileTree, nodeId: string): string[] {
   const path: string[] = [tree.id];
   if (findPath(tree.children, nodeId, path)) return path;

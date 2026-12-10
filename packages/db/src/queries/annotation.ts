@@ -63,11 +63,8 @@ function rowToAnnotation(row: Record<string, unknown>): AnnotationRow {
   };
 }
 
-/**
- * 列表排序（纯函数，导出供单测直测）：
- * `open` 优先（`created_at` 升序——同一轮审稿按提交序）→ `resolved` / `dismissed`（`updated_at` 降序——
- * 最近处理的在前）→ 同档 `id` 码元升序（稳定，不依赖 ICU）。
- */
+/** 列表排序（纯函数，导出供单测直测）：`open` 优先（`created_at` 升序）→ `resolved` / `dismissed`（`updated_at`
+ * 降序）→ 同档 `id` 码元升序（稳定，不依赖 ICU）。 */
 export function compareAnnotations(a: AnnotationRow, b: AnnotationRow): number {
   const aOpen = a.status === "open" ? 0 : 1;
   const bOpen = b.status === "open" ? 0 : 1;
