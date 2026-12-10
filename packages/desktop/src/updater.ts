@@ -1,17 +1,13 @@
 // 桌面版自动更新（Windows 安装态专属）。契约：`docs/design/50-desktop.md` §5.2。
 //
-// 形态：electron-updater 6.8.9（exact pin，与 electron-builder 26 同线）+ GitHub Releases
-// （仓库 public ⇒ app 内不塞 token，更新器走 `/releases/latest`）。**只对 Windows NSIS 安装态生效**：
-// 其他平台不出包也不检查。两条硬约定：① 提示与安装只在 `update-downloaded` 之后（下载期间不打扰用户）；
-// ② 安装前必须先 `await closeServer()`——安装器要替换正在运行的程序文件。
+// 形态：electron-updater（exact pin，与 electron-builder 同线）+ GitHub Releases（仓库 public ⇒ 不塞 token）。
+// **只对 Windows NSIS 安装态生效**：其他平台不出包也不检查。两条硬约定：① 提示与安装在 `update-downloaded`
+// 之后（下载期间不打扰）；② 安装前必须先 `await closeServer()`——安装器要替换正在运行的程序文件。
 import { app, dialog, type BrowserWindow } from "electron";
 import { releaseTagUrl } from "@whispering233/ai-editor-shared";
 import { UPDATE_PROMPT_BUTTONS, UPDATE_PROMPT_DEFAULT_INDEX, updatePromptAction } from "./update-prompt.js";
-// ⚠ 不要写成 `import { autoUpdater } from "electron-updater"`：该包是 CJS（`out/main.js` 用
-// `Object.defineProperty(exports, "autoUpdater", …)` 导出），**Electron 的 ESM loader 不认这个具名导出**
-// ——打包态直接 `SyntaxError: The requested module 'electron-updater' does not provide an export named
-// 'autoUpdater'`；而 `tsc`/`typecheck` 全绿、开发态也看不出来，只有真打包启动才炸（v0.0.44 实测）。
-// 默认导入（= `module.exports`）再解构，两种 loader 都稳。
+// ⚠ 不要写成 `import { autoUpdater } from "electron-updater"`：该包是 CJS，Electron 的 ESM loader 不认
+// 具名导出——打包态直接 `SyntaxError`，而 `tsc` 全绿、开发态也看不出来。默认导入再解构，两种 loader 都稳。
 import electronUpdater from "electron-updater";
 
 const { autoUpdater } = electronUpdater;
@@ -45,11 +41,8 @@ const INSTANT_DOWNLOAD_MS = 1200;
 export function setupAutoUpdate(deps: UpdateDeps): void {
   if (!isUpdateSupported()) return;
 
-  // electron-updater 的 logger 默认就是 `console`，但它的 info 走 `console.info`——而 `log.ts` 只接管了
-  // `console.log/warn/error`（实测 `console.info !== console.log`）⇒ 不显式接一遍，更新流程的 info 行
-  // （Checking for update / Found version … / Downloading …）只会写 stdout、**安装态无人收**，真机排障时
-  // 日志里只剩 error。箭头包装（而非直接写 `console.log`）：调用时才查当前方法，不依赖
-  // 「本函数必须在 redirectConsoleToFile 之后跑」这条隐式顺序。
+  // electron-updater 的 logger 默认是 `console`，但 info 走 `console.info`，而 `log.ts` 只接管 log/warn/error
+  // ⇒ 不接一遍，更新流程的 info 行只写 stdout、**安装态无人收**。箭头包装：调用时才查当前方法。
   autoUpdater.logger = {
     info: (message: unknown) => console.log(message),
     warn: (message: unknown) => console.warn(message),

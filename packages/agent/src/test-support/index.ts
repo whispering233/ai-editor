@@ -1,8 +1,6 @@
-// agent 测试装配基座（唯一入口）
-//
-// 只搬「与所测行为无关的装配不变量」：离线模型环境 / 临时目录 / pi 消息与事件构造。
-// 文件头契约、用例内断言顺序与断言取值留在用例里（DAMP，不是 DRY）。约定见
-// `docs/design/build.md`「测试装配（test-support）」：每个导出最多 2 个参数。
+// agent 测试装配基座（唯一入口）：只搬「与所测行为无关的装配不变量」——离线模型环境 / 临时目录 /
+// pi 消息与事件构造。文件头契约、用例内断言顺序与断言取值留在用例里（DAMP，不是 DRY）。
+// 约定见 `docs/design/build.md`「测试装配（test-support）」：每个导出最多 2 个参数。
 // 临时目录清理带 `maxRetries`：Windows 上 `force` 只吞 ENOENT，句柄未放时抛 EPERM。
 
 import { mkdtempSync, rmSync } from "node:fs";

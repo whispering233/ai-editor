@@ -2,8 +2,7 @@
 //
 // 唯一载体 = `<userData>/desktop.json`，键 = 书库位置（创作根绝对路径）、界面缩放 factor、窗口几何。创作根属
 // 「部署级」，不能存进它自己的 `<创作根>/.ai-editor/config.json`（那要先知道创作根才能读）；CLI 形态永不读本文件。
-//
-// 本模块只做纯路径/编解码（入参是路径，不碰 `app.getPath`），便于单测与主进程注入。
+// 本模块只做纯路径 / 编解码（入参是路径，不碰 `app.getPath`）。
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { parseWindowState, type WindowState } from "./window-state.js";

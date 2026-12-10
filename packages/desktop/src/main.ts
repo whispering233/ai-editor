@@ -426,9 +426,8 @@ async function openWindow(): Promise<void> {
   }
 
   try {
-    // 桌面版自带窗口，服务不拉起系统浏览器（地址只写日志）
-    // 端口：显式取 desktop 分段（与 web 生产 / dev 分段互不相交，见 `docs/design/build.md` §端口策略）；
-    // `dev: false` 显式钉住——防 shell 里的 NODE_ENV=development 把桌面端误判成 dev 严格模式
+    // 桌面版自带窗口，服务不拉起系统浏览器（地址只写日志）。端口显式取 desktop 分段（`build.md` §端口策略）；
+    // `dev: false` 显式钉住——防 shell 的 NODE_ENV=development 把桌面端误判成 dev 严格模式。
     handle = await startServer(root, {
       dev: false,
       port: PORT_RANGES.desktop.base,
@@ -539,9 +538,8 @@ async function openWindow(): Promise<void> {
     });
   };
 
-  // 键位（`50-desktop.md` §4.1）：判定在 `zoomKeyIntent`，这里只负责「非 null → 吃掉 → 分派」。
-  // 吃掉 = 不让这组键继续流向渲染层（正文编辑器若将来绑 `Mod+-` 不会与我们打架）；未注册 zoom role 时
-  // Electron 本身没有内置页面缩放，所以这里**不是**在防双触发。
+  // 键位（`50-desktop.md` §4.1）：判定在 `zoomKeyIntent`，这里只负责「非 null → 吃掉 → 分派」。吃掉 = 不让
+  // 这组键继续流向渲染层（免得将来正文编辑器绑 `Mod+-` 打架）；Electron 无内置页面缩放，所以不是在防双触发。
   win.webContents.on("before-input-event", (event, input) => {
     const intent = zoomKeyIntent({
       type: input.type,
@@ -569,16 +567,13 @@ async function openWindow(): Promise<void> {
   );
   console.log(`[desktop] 界面缩放 ${zoomPercent(currentZoom)}%（Ctrl/Cmd + = / - / 0）`);
 
-  // 应用时机（`50-desktop.md` §4.1）：**只能在 `did-finish-load` 里设**。已实测（Electron 44.3.0）：
-  // ① `loadURL` 之前的 `setZoomFactor` 是空操作（读回仍 1）；② 每次导航都会把缩放重置回 100%；
-  // ③ `did-finish-load` 早于 `ready-to-show` ⇒ 先重放再 `show()`，用户看不到那一帧 100%。
-  // `did-fail-load` 也 show：否则页面加载失败就只剩一个永远不出现的窗口（比白屏更难排障）。
+  // 应用时机（`50-desktop.md` §4.1）：**只能在 `did-finish-load` 里设**——`loadURL` 前是空操作、每次导航都重置；
+  // 该事件早于 `ready-to-show`，故先重放再 `show()`。`did-fail-load` 也 show，否则失败时窗口永不出现。
   let maximizedRestored = false;
   win.webContents.on("did-finish-load", () => {
     win.webContents.setZoomFactor(currentZoom);
-    // 最大化只恢复**一次**：`did-finish-load` 在 reload / 后续导航时会重复触发，而比对
-    // `isMaximized()` 不安全（用户还原后 reload 会以为盘上还该是最大化）。
-    // `maximize()` 会顺带显示尚未显示的窗口 ⇒ 必须在缩放重放之后、`show()` 之前。
+    // 最大化只恢复**一次**：`did-finish-load` 会重复触发，比对 `isMaximized()` 不安全（用户还原后 reload
+    // 会以为盘上还该是最大化）。`maximize()` 顺带显示窗口 ⇒ 必须在缩放重放之后、`show()` 之前。
     if (!maximizedRestored) {
       maximizedRestored = true;
       if (restored.maximized) win.maximize();
@@ -593,9 +588,8 @@ async function openWindow(): Promise<void> {
 }
 
 if (!singleInstance) {
-  // 第二个实例：锁没拿到 ⇒ 已有实例的 `second-instance` 处理器负责唤起，这里直接退出。
-  // 此处还没有 `redirectConsoleToFile`（它在 `openWindow` 里），所以不打日志——回执看在跑的
-  // 那个实例日志里的「第二个实例已唤起」。
+  // 第二个实例：锁没拿到 ⇒ 已有实例的 `second-instance` 处理器负责唤起，这里直接退出。此处还没
+  // `redirectConsoleToFile`（在 `openWindow` 里），所以不打日志——回执看那个实例日志里的「第二个实例已唤起」。
   app.quit();
 } else {
   app.on("second-instance", focusMainWindow);

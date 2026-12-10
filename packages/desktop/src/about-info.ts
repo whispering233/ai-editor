@@ -1,10 +1,8 @@
 // 「关于」的环境块（`docs/design/50-desktop.md` §4.2「内容通道」）。
 //
-// **零 electron 依赖**：所有值由调用点传进来（先例 = `zoom.ts` / `quit-sequence.ts`）。原因很具体：
-// vitest 里 `import { app } from "electron"` 拿到的是 CJS 包的路径字符串而不是 API，纯函数模块才能单测。
-//
-// 字段口径：版本号只有**一个来源** = `app.getVersion()`（与菜单里的 disabled 版本行同源）；构建期内联的
-// 只有更新要点，不注入版本，否则两处会各自漂移。
+// **零 electron 依赖**：所有值由调用点传入（先例 `zoom.ts` / `quit-sequence.ts`）——vitest 里
+// `import { app } from "electron"` 拿到的是 CJS 包路径而不是 API，纯函数才可单测。
+// 版本号唯一来源 = `app.getVersion()`（与菜单 disabled 版本行同源）；构建期只内联更新要点，不注入版本。
 export interface AboutInfo {
   /** 裸 semver（`0.0.74`），与 CHANGELOG 段的 `version` 同形（后者见 shared `normalizeVersion`） */
   appVersion: string;

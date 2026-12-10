@@ -4,7 +4,7 @@
 
 ## 当前
 
-**进度**：无损批 558 行 + 表化批 283 行已落袋（main 复跑全绿）；注释批未开始。
+**进度**：无损批 558 + 表化批 283 + 注释 T12 27 行已落袋；注释批余 T07–T11。
 
 **本批目标**：把三个可减量池挖到各自上界；已落袋 841 行，剩余靠 T13（350–420）与注释批（T07–T12）；口径、配比与"为什么不是 5%"见 `docs/research/21-code-metrics.md` §8。**净减一律按 `git diff --numstat` 的本批文件清单汇总、扣空行**；每卡验收 = 本卡净减 ≥ 目标 × 0.8，且 `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿。
 
@@ -48,14 +48,6 @@
 - **改动范围**：`packages/tools/src/**`、`packages/shared/src/**`（只改注释行与空行）
 - **依赖**：无
 - **验收**：净减 ≥ 441 行；其余同 T07
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §7
-
-### T12 desktop + agent 注释散文压缩
-- **目标**：两个包的纯散文注释压缩，净减 25 行
-- **改动范围**：`packages/desktop/src/**`、`packages/agent/src/**`（只改注释行与空行）
-- **依赖**：无
-- **验收**：净减 ≥ 20 行；其余同 T07
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §7
 

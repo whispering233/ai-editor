@@ -1,15 +1,8 @@
-// 界面缩放档位（`docs/design/50-desktop.md` §4.1）：桌面版整站缩放走 Electron 的 layout zoom
-// （`webContents.setZoomFactor`）——layout viewport 的 CSS px 变少、DPR 变大，语义与浏览器
-// `Ctrl/Cmd + =/-/0` 完全一致。**不是** `transform: scale`（不参与布局，会破 ProseMirror 命中测试
-// 与画布拖拽坐标），也不改任何 `--writing-*` 偏好（正文视觉字号另由写作设置四档决定）。
-//
-// 档位是**契约**：取 Chromium 自己的 `kPresetZoomFactors`（`components/zoom/page_zoom_constants.cc`）
-// 在 80%–200% 的那一段——没理由发明第二套；靠近 100% 步长更细，200% 满足 WCAG 1.4.4
-// 「放大 200% 不丢内容」。⚠ 不要照抄 `1.2^level` 的连乘链（`0.83 / 1.2 / 1.44`）：那是 Electron
-// 菜单 role 的 ±0.5 level 与 VS Code 整数 level 的工程产物，Chromium 的 UI 档位就是这张整齐表。
-//
-// 本模块是纯函数（主进程侧接线见 `main.ts`，持久化见 `config.ts` 的 `zoom`），改档位必须同步
-// `50-desktop.md` §4.1 那张表与 `zoom.test.ts` 的字面值断言。
+// 界面缩放档位（`docs/design/50-desktop.md` §4.1）：走 Electron 的 layout zoom（`setZoomFactor`），语义与浏览器
+// `Ctrl/Cmd + =/-/0` 一致；**不是** `transform: scale`（不参与布局，会破 ProseMirror 命中测试与画布拖拽坐标），
+// 也不改任何 `--writing-*` 偏好（正文视觉字号另由写作四档决定）。
+// 档位是**契约**：取 Chromium `kPresetZoomFactors` 在 80%–200% 的一段，⚠ 不照抄 `1.2^level` 连乘链。
+// 纯函数（接线 `main.ts`，持久化 `config.ts` 的 `zoom`）；改档位必须同步 `50-desktop.md` §4.1 表与 `zoom.test.ts`。
 export const ZOOM_FACTORS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 
 /**
