@@ -12,7 +12,6 @@ import { ZodError } from "zod";
 import { strToU8, zipSync, type Zippable } from "fflate";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import type {
-  OutlineFileTree,
   ProjectFileConfig,
   ProjectListBook,
   ProjectListUnreadable,
@@ -23,11 +22,13 @@ import {
   resolveNovelRange,
   attachmentDisposition,
   buildEpubEntries,
+  buildNovelDocxBlocks,
   buildNovelDocxEntries,
   DOCX_MIME_TYPE,
   buildNovelChapterMarkdown,
   buildNovelExportEntries,
   buildNovelTxt,
+  buildNovelTxtBlocks,
   mapProjectFileToConfig,
   novelDocxFileName,
   novelEpubFileName,
@@ -40,7 +41,6 @@ import {
   MAX_PROMPT_OVERRIDE_CHARS,
   WORKSPACE_KINDS,
 } from "@whispering233/ai-editor-shared";
-import type { NovelTxtBlock } from "@whispering233/ai-editor-shared";
 import { SchemaVersionError, type MigrationResult, type Db } from "@whispering233/ai-editor-db";
 import { closeDatabase, openDatabase } from "@whispering233/ai-editor-db";
 import { OUTLINE_FILE_NAME } from "@whispering233/ai-editor-db";
@@ -309,114 +309,32 @@ projectRoutes.get("/export", (c) => {
   return c.body(zipData);
 });
 
-// GET /api/v1/project/export-novel —— 导出当前项目正文为 markdown 小说文档 zip
-//
-// 契约：`docs/api/10-api-project.md` §GET /api/v1/project/export-novel。编号 / 命名 / 章正文组装
-// **一律走 shared 纯函数**（`numberVisibleOutline` / `buildNovelExportEntries` /
-// `buildNovelChapterMarkdown` / `novelExportZipFileName`）——服务端不复刻任何规则。
-// 流程：requireCurrentProject（无项目 → 409，与 /config 一致）→ 读 outline.json 派生展示编号 →
-// 无可见章 → 400（不产空包）→ 一次 IN 查询取 `content_text` 投影（不读块 JSON）→ zipSync。
-// 条目顺序 = 大纲树序阅读序（shared 按 `readOutlineFile` 结果遍历，服务端不重排）。
-// 只读项目数据（outline.json 派生编号 + data.db 取 content_text）：**不做 wal_checkpoint**、不写项目目录任何文件（投影已在库内，无需合并 WAL）。
-projectRoutes.get("/export-novel", (c) => {
+/** 章区间查询参数（四条正文导出共用；shared 的 `resolveNovelRange` 是唯一解析口径） */
+type NovelRangeQuery = { from_chapter_id?: string; to_chapter_id?: string };
+
+/** 四条正文导出共用的取数序（展示编号 + `content_text` 投影 + 章区间）：无可见章一律 400（不产空包 / 空文件）。
+ * 只读项目数据（outline.json + data.db）：**不做 wal_checkpoint**、不写项目目录任何文件。 */
+function loadNovelExportSource(query: NovelRangeQuery) {
   const project = requireCurrentProject();
  // 仅小说工作区（同组的 /export 对两种 kind 都放行，因此不能整组挂 → handler 内断言）
   assertWorkspaceKind(project, "novel");
   const outline = readOutlineFile(project.root);
   const numbering = numberVisibleOutline(outline);
-  if (numbering.chapters.length === 0) {
-    throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
-  }
-  // 章区间（2026-12）：过滤只在取数层，编号仍取全书 `numbering`
-  const keep = resolveExportRange(numbering, parseQuery(c, projectExportNovelRangeQuerySchema));
+  if (numbering.chapters.length === 0) throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
   const texts = getDocumentTexts(
     project.db,
     "chapter",
     numbering.chapters.map((chapter) => chapter.chapterId),
   );
-  const zipEntries: Record<string, Uint8Array> = {};
-  for (const entry of buildNovelExportEntries(project.config.name, numbering, outline, keep)) {
-    zipEntries[entry.path] =
-      entry.kind === "dir"
-        ? new Uint8Array(0) // 无可见章的卷：显式空目录条目（条目名隐含目录）
-        : strToU8(
-            buildNovelChapterMarkdown(
-              entry.chapterLabel,
-              entry.chapterTitle,
-              texts.get(entry.chapterId) ?? "",
-            ),
-          );
-  }
-  const zipData = zipSync(zipEntries, { level: 6 });
-  // Content-Disposition：ASCII fallback + RFC 5987 filename*（中文/空格书名编码安全，同 /export）
-  const fileName = novelExportZipFileName(project.config.name);
-  c.header("Content-Type", "application/zip");
-  c.header("Content-Disposition", attachmentDisposition(fileName, "book.zip"));
-  return c.body(zipData);
-});
-
-/** TXT 标题行：`第N卷 卷名` / `第M章 章名`。名字 trim 后为空 → **只留标签**（不写「未命名」）； **标题用原始名（不 sanitize）**——sanitize 只用于文件名，
- * 不复用 md zip 的 `labeledSegment`。 */
-function txtHeading(label: string, title: string): string {
-  const trimmed = title.trim();
-  return trimmed === "" ? label : `${label} ${trimmed}`;
+  return { project, outline, numbering, texts, keep: resolveExportRange(numbering, query) };
 }
 
-// GET /api/v1/project/export-novel-txt —— 导出当前项目正文为单个纯文本（`.txt`）
-//
-// 契约：`docs/api/10-api-project.md` §GET /api/v1/project/export-novel-txt。排版 / 换行归一 /
-// 文件名**一律走 shared 纯函数**（`buildNovelTxt` / `novelTxtFileName`）——服务端只做三件事：
-// 派生阅读序（`numberVisibleOutline`）、批量取 `content_text` 投影、拼卷 / 章标题。
-// 流程：requireCurrentProject（无项目 → 409）→ 仅小说工作区（同组 /export 对两种 kind 都放行，
-// 不能整组挂）→ 校验 `layout` → 无可见章 400（不产空文件）→ 一次 IN 查询取正文投影 → 组装块。
-// 只读项目数据（outline.json 派生编号 + data.db 取 content_text）：**不做 wal_checkpoint**、不写项目目录任何文件（同 /export-novel）。
-projectRoutes.get("/export-novel-txt", (c) => {
-  const project = requireCurrentProject();
-  assertWorkspaceKind(project, "novel");
-  const query = parseQuery(c, projectExportNovelTxtQuerySchema);
-  const layout = query.layout ?? "preserve";
-  const numbering = numberVisibleOutline(readOutlineFile(project.root));
-  if (numbering.chapters.length === 0) {
-    throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
-  }
-  const texts = getDocumentTexts(
-    project.db,
-    "chapter",
-    numbering.chapters.map((chapter) => chapter.chapterId),
-  );
-  const blocks: NovelTxtBlock[] = [];
-  const emittedVolumes = new Set<string>();
-  // 章区间：跳过区间外的章；卷标题只在遍历到该卷**区间内**第一章时产出（空卷自然不出现）
-  const keep = resolveExportRange(numbering, parseQuery(c, projectExportNovelTxtQuerySchema));
-  // 顺序 = `numbering.chapters` 的阅读序（含存量直挂 root 的章）：卷标题只在遍历到该卷的第一章时
-  // 产出 ⇒ **无可见章的卷不输出卷标题**；直挂 root 的章（volumeId = ""）没有卷标题。
-  for (const chapter of numbering.chapters) {
-    if (keep !== undefined && !keep.has(chapter.chapterId)) continue;
-    if (chapter.volumeId !== "" && !emittedVolumes.has(chapter.volumeId)) {
-      emittedVolumes.add(chapter.volumeId);
-      blocks.push({ kind: "volume", label: txtHeading(chapter.volumeLabel, chapter.volumeTitle) });
-    }
-    blocks.push({
-      kind: "chapter",
-      label: txtHeading(chapter.chapterLabel, chapter.chapterTitle),
-      text: texts.get(chapter.chapterId) ?? "",
-    });
-  }
-  // Content-Disposition：ASCII fallback + RFC 5987 filename*（同 /export、/export-novel）
-  const fileName = novelTxtFileName(project.config.name, layout);
-  c.header("Content-Type", "text/plain; charset=utf-8");
-  c.header("Content-Disposition", attachmentDisposition(fileName, "book.txt"));
-  return c.body(buildNovelTxt(blocks, layout));
-});
-
-/** 章区间解析（四条正文出口共用）：失败一律 400，文案按原因区分（id 不可见 / 倒序 / 空区间）。
- * 语义单源 = shared `resolveNovelRange`（按**全书可见章序**切片，编号不重编）。 */
+/** 章区间解析：未指定范围 → `undefined`（而不是全集——md / EPUB 的「空卷出空目录条目」只在全书模式生效），
+ * 非法区间一律 400（文案按原因区分）。语义单源 = shared `resolveNovelRange`（编号不重编）。 */
 function resolveExportRange(
   numbering: VisibleOutlineNumbering,
-  query: { from_chapter_id?: string; to_chapter_id?: string },
+  query: NovelRangeQuery,
 ): ReadonlySet<string> | undefined {
-  // 未指定范围 ⇒ **不传集合**（而不是传全集）：md / EPUB 的「空卷出空目录条目」只在全书模式生效，
-  // 传全集会把全书模式也当成范围模式（空卷目录被静默吞掉）
   if (query.from_chapter_id === undefined && query.to_chapter_id === undefined) return undefined;
   const result = resolveNovelRange(numbering, {
     ...(query.from_chapter_id === undefined ? {} : { fromChapterId: query.from_chapter_id }),
@@ -430,120 +348,72 @@ function resolveExportRange(
   throw new HttpError(400, "VALIDATION_ERROR", messages[result.reason]);
 }
 
-/** DOCX 块序列：按**大纲树先序**（含空卷）组装，不复用 TXT 的「按章遍历、跳过空卷」循环。卷块 + 卷内章块（第一章标 `firstOfVolume`，
- * 用于「与卷标题同页」）；直挂 root 的章不标记。 */
-function buildNovelDocxBlocks(
-  outline: OutlineFileTree,
-  numbering: VisibleOutlineNumbering,
-  texts: ReadonlyMap<string, string>,
-  keep?: ReadonlySet<string>,
-): NovelTxtBlock[] {
-  const volumes = new Map(numbering.volumes.map((volume) => [volume.volumeId, volume]));
-  const chapters = new Map(numbering.chapters.map((chapter) => [chapter.chapterId, chapter]));
-  const chaptersOfVolume = new Map<string, typeof numbering.chapters>();
-  for (const chapter of numbering.chapters) {
-    if (chapter.volumeId === "") continue;
-    const list = chaptersOfVolume.get(chapter.volumeId);
-    if (list === undefined) chaptersOfVolume.set(chapter.volumeId, [chapter]);
-    else list.push(chapter);
+/** 文本条目 → zip 响应：`level 6` 包（`store` 条目不压缩）+ RFC 5987 下载头（条目顺序由调用方固定） */
+function zipDownload(
+  c: Context,
+  entries: readonly { path: string; content: string; store?: boolean }[],
+  contentType: string,
+  fileName: string,
+  fallback: string,
+) {
+  const zipEntries: Zippable = {};
+  for (const entry of entries) {
+    zipEntries[entry.path] =
+      entry.store === true ? [strToU8(entry.content), { level: 0 }] : strToU8(entry.content);
   }
-  const blocks: NovelTxtBlock[] = [];
-  for (const node of outline.children ?? []) {
-    if (!isVisibleNode(node)) continue;
-    if (node.type === "chapter") {
-      const chapter = chapters.get(node.id);
-      if (chapter !== undefined && (keep === undefined || keep.has(chapter.chapterId))) {
-        blocks.push({
-          kind: "chapter",
-          label: txtHeading(chapter.chapterLabel, chapter.chapterTitle),
-          text: texts.get(chapter.chapterId) ?? "",
-        });
-      }
-      continue;
-    }
-    if (node.type !== "volume") continue;
-    const volume = volumes.get(node.id);
-    if (volume === undefined) continue;
-    const allVolumeChapters = chaptersOfVolume.get(volume.volumeId) ?? [];
-    const volumeChapters =
-      keep === undefined ? allVolumeChapters : allVolumeChapters.filter((chapter) => keep.has(chapter.chapterId));
-    // 带区间时：卷内一章都没命中 ⇒ 连卷标题一起省略（契约要求）
-    if (keep !== undefined && volumeChapters.length === 0) continue;
-    blocks.push({ kind: "volume", label: txtHeading(volume.volumeLabel, volume.volumeTitle) });
-    volumeChapters.forEach((chapter, index) => {
-      blocks.push({
-        kind: "chapter",
-        label: txtHeading(chapter.chapterLabel, chapter.chapterTitle),
-        text: texts.get(chapter.chapterId) ?? "",
-        ...(index === 0 ? { firstOfVolume: true } : {}),
-      });
-    });
-  }
-  return blocks;
+  c.header("Content-Type", contentType);
+  c.header("Content-Disposition", attachmentDisposition(fileName, fallback));
+  return c.body(zipSync(zipEntries, { level: 6 }));
 }
 
-// GET /api/v1/project/export-novel-docx —— 导出当前项目正文为 Word（.docx）
-//
-// 契约：`docs/api/10-api-project.md` §GET /api/v1/project/export-novel-docx；包结构 / 排版见
-// `docs/design/110-docx-export.md`。条目组装**一律走 shared**（`buildNovelDocxEntries`）——服务端只做：
-// 按大纲树先序组装 `NovelTxtBlock`（空卷也出卷标题；卷内第一章标 `firstOfVolume`）、批量取
-// `content_text`、`fflate` 打包。只读项目数据：不做 wal_checkpoint、不写项目目录任何文件。
-projectRoutes.get("/export-novel-docx", (c) => {
-  const project = requireCurrentProject();
-  assertWorkspaceKind(project, "novel");
-  const outline = readOutlineFile(project.root);
-  const numbering = numberVisibleOutline(outline);
-  if (numbering.chapters.length === 0) {
-    throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
-  }
-  const keep = resolveExportRange(numbering, parseQuery(c, projectExportNovelRangeQuerySchema));
-  const texts = getDocumentTexts(
-    project.db,
-    "chapter",
-    numbering.chapters.map((chapter) => chapter.chapterId),
+// GET /api/v1/project/export-novel —— 导出当前项目正文为 markdown 小说文档 zip（契约：`docs/api/10-api-project.md`）
+// 条目名 / 顺序 / 章正文**一律走 shared 纯函数**（`buildNovelExportEntries` / `buildNovelChapterMarkdown`），服务端只打包。
+projectRoutes.get("/export-novel", (c) => {
+  const { project, outline, numbering, texts, keep } = loadNovelExportSource(
+    parseQuery(c, projectExportNovelRangeQuerySchema),
   );
-  const zipEntries: Zippable = {};
-  for (const entry of buildNovelDocxEntries(
-    project.config.name,
-    buildNovelDocxBlocks(outline, numbering, texts, keep),
-    project.config.updated_at,
-  )) {
-    zipEntries[entry.path] = strToU8(entry.content);
-  }
-  const zipData = zipSync(zipEntries, { level: 6 });
-  const fileName = novelDocxFileName(project.config.name);
-  c.header("Content-Type", DOCX_MIME_TYPE);
-  c.header(
-    "Content-Disposition",
-    attachmentDisposition(fileName, "book.docx"),
-  );
-  return c.body(zipData);
+  // 无可见章的卷 = 空目录条目（内容空字节）
+  const entries = buildNovelExportEntries(project.config.name, numbering, outline, keep).map((entry) => ({
+    path: entry.path,
+    content: entry.kind === "dir" ? "" : buildNovelChapterMarkdown(entry.chapterLabel, entry.chapterTitle, texts.get(entry.chapterId) ?? ""),
+  }));
+  return zipDownload(c, entries, "application/zip", novelExportZipFileName(project.config.name), "book.zip");
 });
 
-// ============ 导入与备份管理（B2.2） ============
-// GET /api/v1/project/export-novel-epub —— 导出当前项目正文为 EPUB 3 电子书
-//
-// 契约：`docs/api/10-api-project.md` §GET /api/v1/project/export-novel-epub；包结构 / 边界见
-// `docs/design/100-epub-export.md`。条目组装**一律走 shared**（`buildEpubEntries`）——服务端只做：
-// 派生编号（`numberVisibleOutline`）、批量取 `content_text` 投影、按条目标记打包（`mimetype`
-// 必须 **stored（level 0）且第一项**，OCF 硬要求）。只读项目数据：不做 wal_checkpoint、
-// 不写项目目录任何文件（同 /export-novel）。
-projectRoutes.get("/export-novel-epub", (c) => {
-  const project = requireCurrentProject();
-  assertWorkspaceKind(project, "novel");
-  const outline = readOutlineFile(project.root);
-  const numbering = numberVisibleOutline(outline);
-  if (numbering.chapters.length === 0) {
-    throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
-  }
-  const texts = getDocumentTexts(
-    project.db,
-    "chapter",
-    numbering.chapters.map((chapter) => chapter.chapterId),
+// GET /api/v1/project/export-novel-txt —— 导出当前项目正文为单个纯文本（`.txt`）
+// 排版 / 换行归一 / 块序 / 文件名**一律走 shared 纯函数**（`buildNovelTxtBlocks` / `buildNovelTxt`）。
+projectRoutes.get("/export-novel-txt", (c) => {
+  const query = parseQuery(c, projectExportNovelTxtQuerySchema);
+  const layout = query.layout ?? "preserve";
+  const { project, outline, numbering, texts, keep } = loadNovelExportSource(query);
+  const fileName = novelTxtFileName(project.config.name, layout);
+  c.header("Content-Type", "text/plain; charset=utf-8");
+  c.header("Content-Disposition", attachmentDisposition(fileName, "book.txt"));
+  return c.body(buildNovelTxt(buildNovelTxtBlocks(numbering, outline, texts, keep), layout));
+});
+
+// GET /api/v1/project/export-novel-docx —— 导出当前项目正文为 Word（`.docx`）
+// 块序（`buildNovelDocxBlocks`）与条目组装（`buildNovelDocxEntries`）**一律走 shared**（见 `docs/design/110-docx-export.md`）。
+projectRoutes.get("/export-novel-docx", (c) => {
+  const { project, outline, numbering, texts, keep } = loadNovelExportSource(
+    parseQuery(c, projectExportNovelRangeQuerySchema),
   );
-  const zipEntries: Zippable = {};
-  const keep = resolveExportRange(numbering, parseQuery(c, projectExportNovelRangeQuerySchema));
-  for (const entry of buildEpubEntries({
+  const entries = buildNovelDocxEntries(
+    project.config.name,
+    buildNovelDocxBlocks(numbering, outline, texts, keep),
+    project.config.updated_at,
+  );
+  return zipDownload(c, entries, DOCX_MIME_TYPE, novelDocxFileName(project.config.name), "book.docx");
+});
+
+// GET /api/v1/project/export-novel-epub —— 导出当前项目正文为 EPUB 3 电子书
+// 条目组装**一律走 shared**（`buildEpubEntries`，见 `docs/design/100-epub-export.md`）；服务端只负责
+// 按条目标记打包（`mimetype` 必须 **stored 且第一项**，OCF 硬要求）。
+projectRoutes.get("/export-novel-epub", (c) => {
+  const { project, outline, numbering, texts, keep } = loadNovelExportSource(
+    parseQuery(c, projectExportNovelRangeQuerySchema),
+  );
+  const entries = buildEpubEntries({
     bookName: project.config.name,
     projectId: project.config.id,
     language: project.config.language,
@@ -552,19 +422,8 @@ projectRoutes.get("/export-novel-epub", (c) => {
     outline,
     chapterTexts: texts,
     keepChapterIds: keep,
-  })) {
-    zipEntries[entry.path] =
-      entry.store === true ? [strToU8(entry.content), { level: 0 }] : strToU8(entry.content);
-  }
-  const zipData = zipSync(zipEntries, { level: 6 });
-  // Content-Disposition：ASCII fallback + RFC 5987 filename*（同 /export、/export-novel）
-  const fileName = novelEpubFileName(project.config.name);
-  c.header("Content-Type", "application/epub+zip");
-  c.header(
-    "Content-Disposition",
-    attachmentDisposition(fileName, "book.epub"),
-  );
-  return c.body(zipData);
+  });
+  return zipDownload(c, entries, "application/epub+zip", novelEpubFileName(project.config.name), "book.epub");
 });
 
 // ============ 导入与备份管理（B2.2） ============

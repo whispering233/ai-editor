@@ -7,10 +7,10 @@
 
 import type { DeductionTreeLike } from "./deduction.js";
 import { sanitizeDocumentFileName } from "./file-name.js";
+import { listExportOutlineItems, novelHeading, textLines } from "./novel-export.js";
 import { escapeXml, toW3cDateStamp } from "./xml.js";
 import type {
   OutlineChapterNumber,
-  OutlineVolumeNumber,
   VisibleOutlineNumbering,
 } from "./outline-numbering.js";
 
@@ -51,37 +51,28 @@ export function novelEpubFileName(bookName: string): string {
   return `${sanitizeDocumentFileName(bookName)}.epub`;
 }
 
-/** 标题行：`label` + trim 后的名字；名字为空 → 只留 label（与 markdown 导出同口径） */
-function labeled(label: string, title: string): string {
-  const trimmed = title.trim();
-  return trimmed === "" ? label : `${label} ${trimmed}`;
+/** `content_text` → 段落（行切 + 丢空行，见 shared `textLines`） */
+
+/** 章 → 文件名 / 条目 id（`chapter-NNN`；同一份 `numbering` 只派生一次） */
+function chapterRefs(
+  numbering: VisibleOutlineNumbering,
+): { chapter: OutlineChapterNumber; file: string; id: string }[] {
+  return numbering.chapters.map((chapter, index) => {
+    const id = `chapter-${String(index + 1).padStart(3, "0")}`;
+    return { chapter, file: `${id}.xhtml`, id };
+  });
 }
 
-/** `content_text` → 段落：换行归一后按行切，`trim()` 为空的行丢弃，其余保留原样 */
-function paragraphsOf(text: string): string[] {
-  return text
-    .replace(/\r\n?/g, "\n")
-    .split("\n")
-    .filter((line) => line.trim() !== "");
-}
-
-/** 章文件名：`chapter-{章序补零}.xhtml`（3 位，超过自然增长；阅读序由 spine 决定） */
-function chapterFileName(index: number): string {
-  return `chapter-${String(index + 1).padStart(3, "0")}.xhtml`;
-}
-
-/** 章 → 文件名 / 条目 id（同一份编号结果，只派生一次） */
-function chapterFiles(numbering: VisibleOutlineNumbering): Map<string, string> {
-  const files = new Map<string, string>();
-  numbering.chapters.forEach((chapter, index) => files.set(chapter.chapterId, chapterFileName(index)));
-  return files;
-}
-
-/** 章文件查找（内部不变式：map 由同一 numbering 构建，缺失即编程错误） */
+/** 章文件查找（内部不变式：序号表由同一 `numbering` 构建，缺失即编程错误） */
 function fileOf(files: ReadonlyMap<string, string>, chapterId: string): string {
   const file = files.get(chapterId);
   if (file === undefined) throw new Error(`EPUB 章文件未生成: ${chapterId}`);
   return file;
+}
+
+/** 章 id → 文件名（nav 按树序取章，需要按 id 反查） */
+function filesOf(numbering: VisibleOutlineNumbering): Map<string, string> {
+  return new Map(chapterRefs(numbering).map((ref) => [ref.chapter.chapterId, ref.file]));
 }
 
 /** 章 XHTML（XHTML5；`epub:type="chapter"` 的命名空间由调用方在 `<html>` 上声明） */
@@ -91,8 +82,8 @@ export function buildChapterXhtml(input: {
   title: string;
   text: string;
 }): string {
-  const heading = escapeXml(labeled(input.label, input.title));
-  const paragraphs = paragraphsOf(input.text)
+  const heading = escapeXml(novelHeading(input.label, input.title));
+  const paragraphs = textLines(input.text)
     .map((line) => `<p>${escapeXml(line)}</p>`)
     .join("");
   return [
@@ -129,19 +120,15 @@ export function buildContentOpf(input: {
   /** 章区间（缺省 = 全书）：只列这些章（编号不变） */
   keepChapterIds?: ReadonlySet<string>;
 }): string {
-  const files = chapterFiles(input.numbering);
+  const refs = chapterRefs(input.numbering);
   const manifest = [
     `    <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`,
     `    <item id="css" href="styles/book.css" media-type="text/css"/>`,
-    ...input.numbering.chapters.map((chapter) => {
-      const file = fileOf(files, chapter.chapterId);
-      const id = file.replace(/\.xhtml$/, "");
-      return `    <item id="${id}" href="text/${file}" media-type="application/xhtml+xml"/>`;
-    }),
+    ...refs.map(
+      (ref) => `    <item id="${ref.id}" href="text/${ref.file}" media-type="application/xhtml+xml"/>`,
+    ),
   ].join("\n");
-  const spine = input.numbering.chapters
-    .map((chapter) => `    <itemref idref="${fileOf(files, chapter.chapterId).replace(/\.xhtml$/, "")}"/>`)
-    .join("\n");
+  const spine = refs.map((ref) => `    <itemref idref="${ref.id}"/>`).join("\n");
   return [
     `<?xml version="1.0" encoding="utf-8"?>`,
     `<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="${escapeXml(input.language)}">`,
@@ -170,45 +157,20 @@ export function buildNavXhtml(input: {
   /** 章区间（缺省 = 全书）：区间内没有章的卷整体省略（不退化成只有卷名的空条目） */
   keepChapterIds?: ReadonlySet<string>;
 }): string {
-  const files = chapterFiles(input.numbering);
-  const volumes = new Map<string, OutlineVolumeNumber>(
-    input.numbering.volumes.map((volume) => [volume.volumeId, volume]),
-  );
-  const chapters = new Map<string, OutlineChapterNumber>(
-    input.numbering.chapters.map((chapter) => [chapter.chapterId, chapter]),
-  );
-  const chaptersOfVolume = new Map<string, OutlineChapterNumber[]>();
-  for (const chapter of input.numbering.chapters) {
-    const list = chaptersOfVolume.get(chapter.volumeId);
-    if (list === undefined) chaptersOfVolume.set(chapter.volumeId, [chapter]);
-    else list.push(chapter);
-  }
+  const files = filesOf(input.numbering);
   const chapterItem = (chapter: OutlineChapterNumber): string =>
     `<li><a href="text/${fileOf(files, chapter.chapterId)}">${escapeXml(
-      labeled(chapter.chapterLabel, chapter.chapterTitle),
+      novelHeading(chapter.chapterLabel, chapter.chapterTitle),
     )}</a></li>`;
 
-  const items: string[] = [];
-  for (const node of input.outline?.children ?? []) {
-    if (node.deleted === true) continue;
-    if (node.type === "chapter") {
-      const chapter = chapters.get(node.id);
-      if (chapter !== undefined) items.push(chapterItem(chapter));
-      continue;
-    }
-    if (node.type !== "volume") continue;
-    const volume = volumes.get(node.id);
-    if (volume === undefined) continue;
-    const children = chaptersOfVolume.get(volume.volumeId) ?? [];
-    const label = escapeXml(labeled(volume.volumeLabel, volume.volumeTitle));
-    // 全书模式：空卷也留一行卷名；区间模式：区间内没有章的卷不出现
-    if (children.length === 0 && input.keepChapterIds !== undefined) continue;
-    items.push(
-      children.length === 0
-        ? `<li><span>${label}</span></li>`
-        : `<li><span>${label}</span><ol>${children.map(chapterItem).join("")}</ol></li>`,
-    );
-  }
+  const items = listExportOutlineItems(input.numbering, input.outline, input.keepChapterIds).map((item) => {
+    if (item.kind === "chapter") return chapterItem(item.chapter);
+    const label = escapeXml(novelHeading(item.volume.volumeLabel, item.volume.volumeTitle));
+    // 全书模式：空卷也留一行卷名（区间模式的空卷已被 listExportOutlineItems 省略）
+    return item.chapters.length === 0
+      ? `<li><span>${label}</span></li>`
+      : `<li><span>${label}</span><ol>${item.chapters.map(chapterItem).join("")}</ol></li>`;
+  });
 
   return [
     `<?xml version="1.0" encoding="utf-8"?>`,
@@ -241,7 +203,7 @@ export function buildEpubEntries(input: EpubBuildInput): EpubEntry[] {
           ...input.numbering,
           chapters: input.numbering.chapters.filter((chapter) => input.keepChapterIds!.has(chapter.chapterId)),
         };
-  const files = chapterFiles(kept);
+  const files = filesOf(kept);
   return [
     { path: "mimetype", content: EPUB_MEDIA_TYPE, store: true },
     { path: "META-INF/container.xml", content: buildContainerXml() },
