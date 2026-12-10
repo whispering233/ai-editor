@@ -1,20 +1,14 @@
 // 剧情推演常量（docs/design/70-deduction.md / docs/api/140-api-deduction.md）
 // 数值单源：上限 / 档位只在本文件出现，散文与注释引用常量名、不复述数字。
 //
-// 合并纪律：「同值同概念」才复用既有常量——推演名 / 走向标签 / 三列宽度是推演专属概念
-// （编辑面与生命周期都不同于实体名、节点剧情线标签），同值也不借用别人的名字。
-// **每章摘要上限不新建常量**：候选章摘要提升后就是大纲节点的 `summary`（同一个落库字段、同一个编辑面），
-// 属「同值同概念」，直接复用 `constants/outline.ts` 的 `MAX_NODE_SUMMARY_CHARS`。
+// 合并纪律：「同值同概念」才复用既有常量——推演名 / 走向标签 / 三列宽度是推演专属概念（编辑面与生命周期都不同于实体名、节点剧情线标签），同值也不借用别人的名字。
+// **每章摘要上限不新建常量**：候选章摘要提升后就是大纲节点的 `summary`（同一个落库字段、同一个编辑面），属「同值同概念」，直接复用 `constants/outline.ts` 的 `MAX_NODE_SUMMARY_CHARS`。
 
 /** 推演名 / 副大纲名字长上限（字符）：`POST /deduction/sessions`、`POST|PATCH /deduction/drafts` */
 export const MAX_DEDUCTION_NAME_CHARS = 100;
 
-/**
- * 「禁忌」一句的字长上限（字符）：`DeductionParams.forbidden` 是**作者写的一句话**
- * （「不要写死主角」/「不要用失忆梗」/「这一轮不要开新卷」），不是实体排除清单——
- * 「排除某几个实体」已被 `must_include` 的对偶语义覆盖，做成实体引用会丢掉这个参数的全部价值。
- * 与 `MAX_NODE_SUMMARY_CHARS` 同值但**不同概念**（那是章摘要），故独立定义、不互相引用。
- */
+/** 「禁忌」一句的字长上限（字符）：`DeductionParams.forbidden` 是**作者写的一句话**（「不要写死主角」/「不要用失忆梗」），不是实体排除清单——
+ * 「排除某几个实体」已被 `must_include` 的对偶语义覆盖，做成实体引用会丢掉这个参数的全部价值。与 `MAX_NODE_SUMMARY_CHARS` 同值但**不同概念**（那是章摘要），故独立定义、不互相引用。 */
 export const MAX_DEDUCTION_FORBIDDEN_CHARS = 200;
 
 /** 故事前提字长上限（字符）：空卷第 1 卷首轮的唯一开篇输入（`DeductionParams.premise`），一句话到一段话即可；与「禁忌」同值也不同概念，独立定义。 */

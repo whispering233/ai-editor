@@ -118,13 +118,8 @@ export interface HookHealth {
   half_life: number;
 }
 
-/**
- * half_life 缺省映射：显式 half_life（正数）优先；
- * 未设置按 payoff_timing 取 DEFAULT_HALF_LIFE；payoff_timing 缺失/非法 → slow_burn
- * （长线保守默认——避免过早判定 stale 误报）。
- * 防御：trunc 后再次检查 > 0——0 < half_life < 1（如 0.5）截断为 0 会让 stale/overdue 恒真，
- * 此时退化走 payoff_timing 映射（oracle 修复轮）。
- */
+/** half_life 缺省映射：显式 half_life（正数）优先，未设置按 payoff_timing 取 DEFAULT_HALF_LIFE，payoff_timing 缺失/非法 → slow_burn（长线保守，避免过早判 stale 误报）。
+ * 防御：trunc 后再次检查 > 0——0 < half_life < 1（如 0.5）截断为 0 会让 stale/overdue 恒真，此时退化走 payoff_timing 映射（oracle 修复轮）。 */
 export function resolveHalfLife(data: Record<string, unknown>): number {
   if (typeof data.half_life === "number" && Number.isFinite(data.half_life) && data.half_life > 0) {
     const truncated = Math.trunc(data.half_life);
@@ -171,9 +166,8 @@ export function computeHookHealth(
   const stale = dormancy !== null ? dormancy > halfLife : null;
   const overdue = age !== null ? age > halfLife * 2 : null;
 
- // ready_to_resolve：expected_resolve_node_id 已设置 → current >= 节点章节序；否则未计算（不猜测）。
- // 指向软删/不存在的节点 → null（可见性：软删节点不可作为兑现依据——
- // 与 consistency R4「兑现节点软删报 error」同口径，指标不基于不可见节点计算）
+ // ready_to_resolve：expected_resolve_node_id 已设置 → current >= 节点章节序；否则未计算（不猜测）。指向软删/不存在节点 → null
+ // （软删节点不可作为兑现依据，与 consistency R4「兑现节点软删报 error」同口径，指标不基于不可见节点计算）
   let readyToResolve: boolean | null = null;
   const expectedNodeId = rec.entity.data.expected_resolve_node_id;
   if (typeof expectedNodeId === "string" && expectedNodeId !== "") {
@@ -183,9 +177,8 @@ export function computeHookHealth(
     }
   }
 
- // blocked：本 hook 依赖（depends_on 的 target）尚未 resolved（abandoned 亦未回收 → 永久阻塞）。
- // 软删的依赖 hook 不阻塞（软删对象不可见——MVP 取舍，可争辩：软删依赖亦无法满足，
- // 但回收站对象不参与健康判定更符合「不可见即不存在」语义）
+ // blocked：本 hook 依赖（depends_on 的 target）尚未 resolved（abandoned 亦未回收 → 永久阻塞）；软删的依赖 hook 不阻塞
+ // （软删对象不可见——MVP 取舍：回收站对象不参与健康判定，符合「不可见即不存在」语义）
   const blockedBy: string[] = [];
   for (const r of rec.dependsOn) {
     const status = hookStatuses.get(r.targetId);
@@ -241,14 +234,8 @@ function isActive(hookStatuses: ReadonlyMap<string, string>, hookId: string): bo
   return status === "planted" || status === "progressing";
 }
 
-/**
- * 伏笔健康总览（analyze_hook_health，无参全项目扫描）。
- * 仅统计活跃伏笔（planted/progressing）；_health 为运行时计算，不写回 data。
- * `written_unresolved` 与健康指标无关联名无关：它是「预计回收章已写正文、伏笔仍未回收」的
- * 写作进度口径（db `listHooksWrittenUnresolved` 单查询），与 `overdue`（龄期 > 半衰期×2 的时间衰减）
- * 各自独立——同名不同义会让模型误改。
- * 输出按 hook id 升序（稳定排序）；signal：循环中检查。
- */
+/** 伏笔健康总览（analyze_hook_health，无参全项目扫描）：仅统计活跃伏笔（planted/progressing），_health 为运行时计算、不写回 data。
+ * `written_unresolved` 是「预计回收章已写正文、伏笔仍未回收」的写作进度口径（db `listHooksWrittenUnresolved` 单查询），与 `overdue`（龄期 > 半衰期×2 的时间衰减）各自独立——同名不同义会让模型误改；输出按 hook id 升序，signal 循环中检查。 */
 export function analyzeHookHealthFrom(
   chapterIndex: ChapterIndex,
   hooks: ReadonlyMap<string, HookRecord>,
@@ -378,13 +365,8 @@ export interface HookPayoffSuggestion {
   reason: string;
 }
 
-/**
- * 回收建议（suggest_hook_payoff(hook_id)）：
- * 候选 = 大纲中**当前章节之后**（含当前章）的**章**节点（非软删），排除已回收节点
- * （卡片 1.3：锚点仅章——候选从场景改为章，与 REST/提案层 plants·advances·resolves 口径一致）；
- * 理想回收点 = 埋设章 + 半衰期（节奏匹配）；按与理想点距离升序取前若干条（条数上限见函数尾 slice）。
- * hook 不存在/已软删 → null；无埋设记录或大纲无候选章 → 空建议。
- */
+/** 回收建议（suggest_hook_payoff(hook_id)）：候选 = 大纲中**当前章节之后**（含当前章）的**章**节点（非软删），排除已回收节点（锚点仅章，
+ * 与 REST/提案层 plants·advances·resolves 口径一致）；理想回收点 = 埋设章 + 半衰期（节奏匹配），按距离升序取前若干条；hook 不存在/已软删 → null。 */
 export function runSuggestHookPayoff(ctx: ToolContext, args: SuggestHookPayoffArgs, signal?: AbortSignal): { suggestions: HookPayoffSuggestion[] } | null {
   const entity = getEntity(ctx.db, args.hook_id);
   if (entity === null || entity.type !== "hook") return null;
@@ -466,8 +448,7 @@ export function runFindHookOpportunities(ctx: ToolContext, args: FindHookOpportu
     throw new Error(`埋设机会分析仅支持章节点（卷/场景无章级叙事特征）: ${args.outline_node_id}`);
   }
 
- // 子树节点集合（本章 + 其下场景）；场景节点单独收集供 R3/R4 读麦基字段
- // **软删子树整体跳过**（卡片 1.8）：软删节点与其后代均不可见（大纲/实体可见性同款口径）——
+ // 子树节点集合（本章 + 其下场景）；场景节点单独收集供 R3/R4 读麦基字段。**软删子树整体跳过**（软删节点与其后代均不可见，与大纲/实体可见性同款口径）——
  // 否则软删场景会被计入 R3/R4 分母、并能当选「最典型」，subtreeIds 也会混入不可见节点
   const subtreeIds = new Set<string>([node.id]);
   const scenes: OutlineFileNode[] = [];

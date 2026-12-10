@@ -23,12 +23,8 @@ import type { ProposeReorderTimepointsArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
 import { buildProposal, proposalRun, refEntity, type Proposal } from "./types.js";
 
-/**
- * 校验 args.timepoint_ids 与当前时间点 id 集合完全相等（缺/多/重复 → 抛错）。
- * 集合比较自动覆盖重复：orderedIds 含重复时 Set 大小 < 数组长度，必然无法相等。
- * 缺失 = 当前集合有而新序没有（漏时间点）；多余 = 新序含当前集合没有的 id（不存在/已软删）——
- * 错误信息列出两类 id（截断展示），LLM 幻觉漏时间点时工具报错喂回自纠。
- */
+/** 校验 args.timepoint_ids 与当前时间点 id 集合完全相等（缺/多/重复 → 抛错）。集合比较自动覆盖重复：orderedIds 含重复时 Set 大小 < 数组长度，必然无法相等。
+ * 缺失 = 当前集合有而新序没有（漏时间点）；多余 = 新序含当前集合没有的 id（不存在/已软删）——错误信息列出两类 id（截断展示），LLM 幻觉漏时间点时工具报错喂回自纠。 */
 function assertTimepointSetMatches(orderedIds: string[], currentIds: string[]): void {
   const current = new Set(currentIds);
   const orderedSet = new Set(orderedIds);

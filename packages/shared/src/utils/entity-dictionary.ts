@@ -1,12 +1,8 @@
 // 实体词典（精度关键层）：把本书的人物 / 设定 / 地点名做成「最长优先」的整词覆盖。
 //
-// 为什么需要（口径见 docs/design/80-text-analysis.md §3.2）：`Intl.Segmenter` 的 ICU 词典是通用词典，
-// 人名与自造复合词会切成单字或半截（裴初霁 → 裴 / 初 / 霁，骨笛 → 骨 / 笛）；不覆盖词典，
-// 词云 / 词频 / 关键词里最该被看见的专有词会碎掉。命中区间直接作为整词词条，其余片段才交给分词器。
-//
-// 纯函数模块（shared = 客户端打包安全，不碰数据库 / Node 内置）：入参是「实体名 + 可选假名」列表
-// （由调用方从 db 取、已按未软删过滤）与待扫描文本。小说分析、人物正文提及、行内补全与写作页
-// 内联实体高亮共用这一份词典构建与匹配，禁止另写第二套正则。
+// 为什么需要（口径见 docs/design/80-text-analysis.md §3.2）：`Intl.Segmenter` 的 ICU 词典是通用词典，人名与自造复合词会切成单字或半截（裴初霁 → 裴 / 初 / 霁，骨笛 → 骨 / 笛）；
+// 不覆盖词典，词云 / 词频 / 关键词里最该被看见的专有词会碎掉。命中区间直接作为整词词条，其余片段才交给分词器。
+// 纯函数模块（shared = 客户端打包安全，不碰数据库 / Node 内置）：入参是「实体名 + 可选假名」列表（由调用方从 db 取、已按未软删过滤）与待扫描文本。小说分析、人物正文提及、行内补全与写作页内联实体高亮共用这一份词典构建与匹配，禁止另写第二套正则。
 
 import { MIN_ENTITY_WORD_LENGTH } from "../constants/mentions.js";
 import { compareCodeUnit } from "./compare.js";
@@ -76,16 +72,8 @@ function hasAsciiWordBoundary(text: string, start: number, end: number, word: st
   return !isAsciiAlnum(before) && !isAsciiAlnum(after);
 }
 
-/**
- * 在文本里扫描词典命中（最长优先、不重叠、ASCII 边界）。
- *
- * **只吃整本词典**：目标词过滤（例如「人物正文提及」只看某一个人的名字）留在调用方，
- * 否则短名会在更长名字里命中（`顾明` 命中 `顾明远`），语义就变了。
- *
- * **禁止 `exec` 循环**：`matcher` 是词典对象上复用的同一个 `RegExp`，`exec` 会推进 `lastIndex`
- * 并泄漏到下一次提及 / 分词 / 补全扫描（静默少命中）。这里用 `matchAll`（克隆正则）并在调用前后
- * 归零 `lastIndex`，让每次调用都从文本开头开始。
- */
+/** 在文本里扫描词典命中（最长优先、不重叠、ASCII 边界）。**只吃整本词典**：目标词过滤（例如「人物正文提及」只看某一个人的名字）留在调用方，
+ * 否则短名会在更长名字里命中（`顾明` 命中 `顾明远`），语义就变了。**禁止 `exec` 循环**：`matcher` 是词典对象上复用的同一个 `RegExp`，`exec` 会推进 `lastIndex` 并泄漏到下一次提及 / 分词 / 补全扫描（静默少命中）；这里用 `matchAll`（克隆正则）并在调用前后归零 `lastIndex`。 */
 export function findEntityMatches(text: string, dictionary: EntityDictionary): EntityMatch[] {
   const matcher = dictionary.matcher;
   if (matcher === null) return [];

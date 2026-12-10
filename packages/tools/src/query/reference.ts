@@ -1,19 +1,8 @@
-// 查询类工具：参考资料
-// search_references——AI 不知道书里有哪些参考资料时先搜索（标题+tags 关键词命中）再按需取全文
-//
-// 靠工具按需拉取保护 token 预算）。全文取详情走 get_entity('reference', id) 的 reference 分支。
-//
-// 实现：复用 db listEntities（type='reference' + q 名称软删过滤 + filters.tags AND 匹配
-// + 摘要提取）——db toSummary 已对 reference 做 type + content 投影摘要截断 + tags 条数截断
-// （两者长度/条数上限的数值单源在 db `toSummary`），
-// 列表/搜索不会把全文长文本带回（防 token 膨胀）。
-// search 的 type 参数指「参考资料分类」（data.type 枚举），非实体类型——listEntities 的
-// filters 不支持 data.type 过滤（仅 tags/status），故在结果层做 JS 过滤（total 同步修正）。
-//
-// `body: true`（2026-11）追加**正文命中面**：`document_records.content_text LIKE %query%`
-// （`owner_kind='reference'`；**不上 FTS5**——与 search_manuscript 同取舍，参考资料总量小得多）。
-// 正文命中的条目带 `snippet`（命中位置前后各 `REFERENCE_SNIPPET_WINDOW_CHARS` 字），
-// 只按名称/tags 命中的条目不带。
+// 查询类工具：参考资料（search_references）——AI 不知道书里有哪些参考资料时先搜索（标题 + tags 关键词命中）再按需取全文，
+// 靠工具按需拉取保护 token 预算；全文取详情走 get_entity('reference', id) 的 reference 分支。
+// 实现：复用 db listEntities（type='reference' + q 名称软删过滤 + filters.tags AND 匹配 + 摘要提取）——db toSummary 已对 reference 做 type + content 投影摘要截断 + tags 条数截断
+// （两者长度/条数上限的数值单源在 db `toSummary`），列表/搜索不会把全文长文本带回（防 token 膨胀）。search 的 type 参数指「参考资料分类」（data.type 枚举），非实体类型——
+// listEntities 的 filters 不支持 data.type 过滤（仅 tags/status），故在结果层做 JS 过滤（total 同步修正）；`body: true`（2026-11）追加**正文命中面**：`document_records.content_text LIKE %query%`（`owner_kind='reference'`，**不上 FTS5**——与 search_manuscript 同取舍），正文命中的条目带 `snippet`（前后各 `REFERENCE_SNIPPET_WINDOW_CHARS` 字），只按名称/tags 命中的不带。
 
 import { getDocumentTexts, listEntities, searchReferenceIds } from "@whispering233/ai-editor-db";
 import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";

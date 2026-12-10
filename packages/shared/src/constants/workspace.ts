@@ -26,12 +26,8 @@ export const WORKSPACE_KIND_LABELS: Record<WorkspaceKind, string> = {
   practice: "文风练习",
 };
 
-/**
- * 工作区类型**唯一兜底函数**：缺 `kind` / 非字符串 / 未知值 → 缺省 `novel`。
- *
- * 消费方（API 输出、目录映射、路由守卫）一律经它归一，禁止各处自写 `?? "novel"`；
- * 归一结果只是**读侧口径**——写侧只写显式值（存量 project.json 不因读取被补上 `kind` 键）。
- */
+/** 工作区类型**唯一兜底函数**：缺 `kind` / 非字符串 / 未知值 → 缺省 `novel`。消费方（API 输出、目录映射、路由守卫）一律经它归一，禁止各处自写 `?? "novel"`；
+ * 归一结果只是**读侧口径**——写侧只写显式值（存量 project.json 不因读取被补上 `kind` 键）。 */
 export function resolveWorkspaceKind(value: unknown): WorkspaceKind {
   return WORKSPACE_KINDS.find((kind) => kind === value) ?? DEFAULT_WORKSPACE_KIND;
 }

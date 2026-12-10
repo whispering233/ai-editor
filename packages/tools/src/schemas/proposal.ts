@@ -1,8 +1,7 @@
 // 工具参数 schema：提案域（propose_* 17 个）
 //
-// 语义（docs/api/tool-calling.md「提案类（需确认）」）：AI 不能直接修改数据——propose_*
-// 只产出提案对象；参数签名与工具目录逐字对齐（端点 id 的类型识别与 updated_at 快照
-// 由服务端生成时完成，故入参只需 id 字符串）。
+// 语义（docs/api/tool-calling.md「提案类（需确认）」）：AI 不能直接修改数据——propose_* 只产出提案对象；参数签名与工具目录逐字对齐
+// （端点 id 的类型识别与 updated_at 快照由服务端生成时完成，故入参只需 id 字符串）。
 // patches（部分更新字段）以 `minProperties: 1` 表达「拒绝空对象」（等价原 zod `.refine`）。
 
 import { Type, type Static } from "@earendil-works/pi-ai";
@@ -53,12 +52,8 @@ export type ProposeDeleteEntityArgs = Static<typeof proposeDeleteEntityArgsSchem
 
 // ============ 关系（proposal/relation.ts） ============
 
-/**
- * propose_add_relation 入参：source/target 为端点 id（实体 id 或大纲节点 id，类型生成时自动识别）；
- * type 白名单（预定义全集 = `RELATION_TYPES`，含 plot_edge/plants/advances/resolves…；
- * **作者在界面自定义的类型 AI 不可创建**）；metadata 可选——可传 `{ label, description }`
- * （短标签 / 说明；与关系说明同一字段语义，字长上限单源在 client，此处不复述）
- */
+/** propose_add_relation 入参：source/target 为端点 id（实体 id 或大纲节点 id，类型生成时自动识别）；type 白名单（预定义全集 = `RELATION_TYPES`，含 plot_edge/plants/advances/resolves…；
+ * **作者在界面自定义的类型 AI 不可创建**）；metadata 可选——可传 `{ label, description }`（短标签 / 说明；与关系说明同一字段语义，字长上限单源在 client，此处不复述） */
 export const proposeAddRelationArgsSchema = Type.Object(
   {
     source: Type.String(),

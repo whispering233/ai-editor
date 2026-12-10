@@ -239,14 +239,8 @@ export function buildDocxFooterXml(): string {
   ].join("\n");
 }
 
-/**
- * 组装完整 docx 条目序列（顺序固定）：
- * `[Content_Types].xml` → `_rels/.rels` → `docProps/core.xml` → `docProps/app.xml`
- * → `word/document.xml` → `word/styles.xml` → `word/footer1.xml` → `word/_rels/document.xml.rels`。
- *
- * `updatedAt` = 项目 `updated_at`（秒级 UTC 写进 created / modified；坏值回落 epoch）。
- * 空书由端点拒绝（本函数不产空包判断；无 blocks 时只产出包骨架）。
- */
+/** 组装完整 docx 条目序列（顺序固定）：`[Content_Types].xml` → `_rels/.rels` → `docProps/core.xml` → `docProps/app.xml` → `word/document.xml` → `word/styles.xml` → `word/footer1.xml` → `word/_rels/document.xml.rels`。
+ * `updatedAt` = 项目 `updated_at`（秒级 UTC 写进 created / modified；坏值回落 epoch）。空书由端点拒绝（本函数不产空包判断；无 blocks 时只产出包骨架）。 */
 export function buildNovelDocxEntries(
   bookName: string,
   blocks: readonly NovelTxtBlock[],

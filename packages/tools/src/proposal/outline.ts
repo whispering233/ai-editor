@@ -58,16 +58,8 @@ export function buildProposeOutlineNode(ctx: ToolContext, args: ProposeOutlineNo
 /** propose_outline_node run */
 export const runProposeOutlineNode = proposalRun(buildProposeOutlineNode);
 
-/**
- * 产出移动大纲节点提案（目标父须可容纳该层级）。
- * parent_id 可为 "root"（**只有 volume 可挂 root**——db moveOutlineNode 支持
- * parentId === "root"，AI 可提案「把卷移到树首」等合法操作）：root 恒存在、非节点，
- * 跳过 requireOutlineNode 且**不采集 root 引用快照**（与 propose_outline_node 缺省挂根语义对齐）；
- * 此时层级约束只取决于 node 自身类型（仅 volume 可挂 root；chapter 移回根 2026-09 起已拒绝，
- * 存量根级章仍可往卷里移）。
- * order 语义：目标父 children 数组中的目标位置（0 起）；超出长度的行为（clamp 或抛错）
- * 由 S6.7/db 执行时定义，生成时校验不做上限（见 schema 注释）。
- */
+/** 产出移动大纲节点提案（目标父须可容纳该层级）：parent_id 可为 "root"（**只有 volume 可挂 root**——db moveOutlineNode 支持 parentId === "root"，AI 可提案「把卷移到树首」），
+ * root 恒存在、非节点，跳过 requireOutlineNode 且**不采集 root 引用快照**（与 propose_outline_node 缺省挂根语义对齐）；order = 目标父 children 数组中的目标位置（0 起），超出长度的行为（clamp 或抛错）由 S6.7/db 执行时定义，生成时不做上限校验。 */
 export function buildProposeMoveNode(ctx: ToolContext, args: ProposeMoveNodeArgs): Proposal {
   const node = requireOutlineNode(ctx, args.node_id);
   const references = [refOutlineNode(node)];

@@ -24,12 +24,8 @@ export type NovelRangeResult =
   | { ok: true; chapterIds: ReadonlySet<string> }
   | { ok: false; reason: NovelRangeFailureReason };
 
-/**
- * 把「起点 / 终点章 id」解析成**要导出的章 id 集合**（按全书可见章序切片，含两端）。
- *
- * 两个 id 都必须是**可见章**：可见章序以外的一切（软删章、卷、场、拼错的 id）一律按
- * `chapter_not_found` 拒绝——静默忽略会让作者以为导出了整段，实际少了几章。
- */
+/** 把「起点 / 终点章 id」解析成**要导出的章 id 集合**（按全书可见章序切片，含两端）。两个 id 都必须是**可见章**：可见章序以外的一切（软删章、卷、场、拼错的 id）
+ * 一律按 `chapter_not_found` 拒绝——静默忽略会让作者以为导出了整段，实际少了几章。 */
 export function resolveNovelRange(
   numbering: VisibleOutlineNumbering,
   range: NovelRangeInput,

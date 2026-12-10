@@ -1,10 +1,6 @@
-// 小说导出纯函数：markdown 卷/章目录树（zip）与整本 / 单章纯文本（TXT）两套产物。
-// 命名、编号与正文口径见 `docs/api/10-api-project.md` §`GET /api/v1/project/export-novel` /
-// §`GET /api/v1/project/export-novel-txt`。
-//
-// **不 import zod / 不 import Node 内置**：纯函数，服务端（zip 组装）与客户端皆可经 shared 根入口消费。
-// **编号不得在本模块重算**：卷号 / 章号 / 章 → 卷归属一律取 `numberVisibleOutline`（`outline-numbering.ts`）
-// 的结果——软删节点、直挂 root 的章都在那里处理过。
+// 小说导出纯函数：markdown 卷/章目录树（zip）与整本 / 单章纯文本（TXT）两套产物。命名、编号与正文口径见 `docs/api/10-api-project.md` §`GET /api/v1/project/export-novel` /
+// §`GET /api/v1/project/export-novel-txt`。**不 import zod / 不 import Node 内置**：纯函数，服务端（zip 组装）与客户端皆可经 shared 根入口消费。
+// **编号不得在本模块重算**：卷号 / 章号 / 章 → 卷归属一律取 `numberVisibleOutline`（`outline-numbering.ts`）的结果——软删节点、直挂 root 的章都在那里处理过。
 
 import type { DeductionTreeLike } from "./deduction.js";
 import { sanitizeDocumentFileName } from "./file-name.js";
@@ -136,12 +132,8 @@ export function novelExportZipFileName(bookName: string): string {
   return `${sanitizeDocumentFileName(bookName)}-小说文档.zip`;
 }
 
-/**
- * 纯文本块（**顺序 = 阅读序**，由调用方排好）：`label` = 完整标题行（`第N卷 卷名` / `第M章 章名`，
- * 名字已由调用方按「trim 后为空只留标签」拼好、**不经 sanitize**——标题不是文件名）。
- *
- * 只有这两种块：卷标题独占一行，章 = 标题行 + 正文；书名 / 目录 / 页眉都不进文件。
- */
+/** 纯文本块（**顺序 = 阅读序**，由调用方排好）：`label` = 完整标题行（`第N卷 卷名` / `第M章 章名`，名字已由调用方按「trim 后为空只留标签」拼好、**不经 sanitize**——标题不是文件名）。
+ * 只有这两种块：卷标题独占一行，章 = 标题行 + 正文；书名 / 目录 / 页眉都不进文件。 */
 export type NovelTxtBlock =
   | { kind: "volume"; label: string }
   | { kind: "chapter"; label: string; text: string; /** docx 分页提示：该章是所属卷的第一章（TXT 忽略） */ firstOfVolume?: boolean };
@@ -189,10 +181,8 @@ export function buildNovelTxtBlocks(
 /** 代码围栏起始行（围栏内行原样保留、不缩进） */
 const FENCE_LINE = /^\s*(```|~~~)/;
 
-/**
- * 非段落块的段首标记（v1 启发式，误判边界见 `docs/design/backlog.md`「TXT 网文排版按段首标记启发式判定」）：标题 `#` / 列表 `- ` `1. ` /
- * 引用 `> ` / 表格 `|` / 图片 `![` / 分隔线 `---`；代码围栏由 `FENCE_LINE` 单独处理。
- */
+/** 非段落块的段首标记（v1 启发式，误判边界见 `docs/design/backlog.md`「TXT 网文排版按段首标记启发式判定」）：标题 `#` / 列表 `- ` `1. ` /
+ * 引用 `> ` / 表格 `|` / 图片 `![` / 分隔线 `---`；代码围栏由 `FENCE_LINE` 单独处理。 */
 const NON_PARAGRAPH_LINE = /^(#|-\s|\d+[.)]\s|>\s?|\||!\[|---)/;
 
 /** 网文排版：普通段落去行首空白 + 两个全角空格，连续段落之间不空行；非段落块原样保留（不缩进）且与前后内容空一行；

@@ -59,13 +59,8 @@ export function intersectSets<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): T[] {
 
 // ============ 章节序索引（S6.5） ============
 
-/**
- * 章节序索引：一次读树 + 推导章节序，供工具内多次「节点 → 章序号」查询。
- * 口径：全局**章**序号（跨卷连续累计），root → 卷 → 章先序遍历，
- * scene 归入所属 chapter 不单独编号；节点 move 后下次构建自动更新（不落库、查询时现推）。
- * **软删可见性**：软删节点视为不可见——chapterOf 返回 null（供伏笔指标/
- * 活跃度等判定；级联软删保证其子树一并软删，无需逐祖先检查）。
- */
+/** 章节序索引：一次读树 + 推导章节序，供工具内多次「节点 → 章序号」查询（口径：全局**章**序号、跨卷连续累计，root → 卷 → 章先序遍历；scene 归入所属 chapter 不单独编号；
+ * 节点 move 后下次构建自动更新，不落库）。**软删可见性**：软删节点视为不可见——chapterOf 返回 null（级联软删保证其子树一并软删，无需逐祖先检查）。 */
 export interface ChapterIndex {
  /** 节点 id → 全局章序号（scene 归入所属章、chapter 取自身；volume/root/不存在/**软删** → null） */
   chapterOf(nodeId: string): number | null;
@@ -119,9 +114,8 @@ export function buildChapterIndexFrom(tree: OutlineFileTree, currentPosition: st
     return null;
   };
 
- // 当前章节：current_position 优先，退化**最后一个未软删章**（卡片 2.7：章号是位置序（含
-// 软删章、不重排），可见性必须由退化分支自己处理——否则末章软删后 currentChapter 仍指被
-// 删章的章号，虚报写作进度一章，连带 Hook age/dormancy 与孤儿诊断基准偏移）
+ // 当前章节：current_position 优先，退化**最后一个未软删章**（章号是位置序、含软删章不重排，可见性必须由退化分支自己处理）
+ // 否则末章软删后 currentChapter 仍指被删章的章号，虚报写作进度一章，连带 Hook age/dormancy 与孤儿诊断基准偏移
   let currentChapter: number | null = null;
   if (currentPosition !== null && currentPosition !== "") {
     currentChapter = chapterOf(currentPosition);

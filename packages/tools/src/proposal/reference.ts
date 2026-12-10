@@ -1,13 +1,8 @@
-// 提案类工具：参考资料
-// propose_create_reference——AI 读到灵感/素材后建议保存为参考资料（外部素材/灵感笔记，非本书正文）
+// 提案类工具：参考资料（propose_create_reference）——AI 读到灵感/素材后建议保存为参考资料（外部素材/灵感笔记，非本书正文）
 //
-// 语义对齐 S6.6 提案工具：build 只产出提案对象（不落盘），run 返回 { proposal_id, summary }
-// （tool_result 不含预览细节，防 LLM 重复提案）；无引用对象（新实体 id 由执行时生成）。
-// 参数 = ./schemas 的 ProposeCreateReferenceArgs（name 必填 + type/content/url/tags 可选）
-// 执行：确认后 executeCreateReference 经 executeProposal 调度（executor/reference.ts）——
-// content 是**纯文本摘录**，落库时从 data 拆出写进 document_records（不写 entities.data）。
-// 来源判重（2026-11）：带 url 且命中已有参考资料时，把「（该来源已存在《X》）」追加进一句话摘要
-// （summary 恒显示，不另开 preview 字段）——**只告知不拦截**，提案照常产出。
+// 语义对齐 S6.6 提案工具：build 只产出提案对象（不落盘），run 返回 { proposal_id, summary }（不含预览细节，防 LLM 重复提案）；无引用对象（新实体 id 由执行时生成）；参数 = ./schemas 的 ProposeCreateReferenceArgs。
+// 执行：确认后 executeCreateReference 经 executeProposal 调度（executor/reference.ts）——content 是**纯文本摘录**，落库时从 data 拆出写进 document_records（不写 entities.data）。
+// 来源判重（2026-11）：带 url 且命中已有参考资料时，把「（该来源已存在《X》）」追加进一句话摘要（summary 恒显示，不另开 preview 字段）——**只告知不拦截**，提案照常产出。
 
 import { normalizeSourceUrl, REFERENCE_EXCERPT_PREVIEW_CHARS, truncate } from "@whispering233/ai-editor-shared";
 import { listEntities } from "@whispering233/ai-editor-db";
@@ -26,12 +21,8 @@ function nonEmptyUrl(value: string | null | undefined): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
-/**
- * 来源命中已有参考资料（未软删）的条目名——**只告知不拦截**（同一来源允许不同摘录，最终由用户确认）。
- * 无来源（`null` / 空串 / 纯空白）或**归一后为空**时不查库：db 对归一为空的 `filters.url` 视为
- * 「不过滤」（见 `EntityListQuery.filters`），传进去会命中任意一条参考资料而误报「该来源已存在」。
- * 比对口径由 db 侧承担（两侧都过 shared `normalizeSourceUrl`），此处只用它判断「是否真有来源」。
- */
+/** 来源命中已有参考资料（未软删）的条目名——**只告知不拦截**（同一来源允许不同摘录，最终由用户确认）。无来源（`null` / 空串 / 纯空白）或**归一后为空**时不查库：
+ * db 对归一为空的 `filters.url` 视为「不过滤」（见 `EntityListQuery.filters`），传进去会命中任意一条参考资料而误报「该来源已存在」；比对口径由 db 侧承担（两侧都过 shared `normalizeSourceUrl`），此处只用它判断「是否真有来源」。 */
 function existingReferenceName(ctx: ToolContext, url: string | undefined): string | undefined {
   if (url === undefined || normalizeSourceUrl(url) === "") return undefined;
   return listEntities(ctx.db, { type: "reference", filters: { url }, limit: 1 }).items[0]?.name;

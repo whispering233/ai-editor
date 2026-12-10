@@ -30,10 +30,8 @@ export interface SubmitAnnotationsDetails {
 
 export type SubmitAnnotationsResult = ToolAckResult<SubmitAnnotationsDetails>;
 
-/**
- * 提交本章批注（`annotation_records` 的唯一 AI 写入点）。
- * @throws Error `ToolContext.annotationReview` 缺失（装配错误）；quote 不在正文里 / 跨段
- */
+/** 提交本章批注（`annotation_records` 的唯一 AI 写入点）。
+ * @throws Error `ToolContext.annotationReview` 缺失（装配错误）；quote 不在正文里 / 跨段 */
 export function runSubmitAnnotations(ctx: ToolContext, args: SubmitAnnotationsArgs): SubmitAnnotationsResult {
   const review = ctx.annotationReview;
   if (review === undefined) {

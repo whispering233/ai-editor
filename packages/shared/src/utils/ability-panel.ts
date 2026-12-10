@@ -1,21 +1,8 @@
-// 能力面板（character.data.ability_panel）纯函数库（卡片 2.5）
-//
-// 职责：结构防御解析 / 顶层分组名 / 叶子路径枚举 / 模板派生深拷贝 / 值类型判定。
-// 契约：docs/db/10-db-novel.md「人物 data 分层」（结构不变式）、docs/design/10-data-model.md §14
-//（结构人工编辑、只有已存在叶子可被 Delta 改、模板派生 = 结构快照深拷贝）。
-//
-// 消费方：db 列表摘要与统计（2.1/2.2）、变更记录的叶子字段路径、人物页 panel-tree（批次 3）、
-// 面板模板与「从角色复制」（结构快照）。
-//
-// 宽校验契约：**任何非法结构都不得抛错**——读取端按「空面板 / 跳过坏元素」处理，
-// 坏 JSON 不能打挂 computeState 或列表接口（同 custom_fields 的宽松先例）。
-// **读端自动规范化（幂等）**：`panelLeafPaths` / `panelTopLevelNames` / `cloneAbilityPanel`
-// 接受 `unknown`（raw JSON 可直接传入）并在内部先过 `parseAbilityPanel`——消费方不得假定
-// `data.ability_panel` 是规范形状（见 docs/db/10-db-novel.md「人物 data 分层」宽校验段）。
-//
-// 路径解析口径（docs/design/10-data-model.md §4「面板路径解析口径」）：点分路径的**数组段按同层 `name` 匹配、
-// 取先序第一个**；名字含 `.` 或同层重名属**已知歧义**（解析侧不拒绝，UI 结构编辑给防呆提示）；
-// 路径前缀由 `abilityPanelFieldPath` 统一拼接，消费方禁止手拼。
+// 能力面板（character.data.ability_panel）纯函数库：结构防御解析 / 顶层分组名 / 叶子路径枚举 / 模板派生深拷贝 / 值类型判定。
+// 契约：docs/db/10-db-novel.md「人物 data 分层」（结构不变式）、docs/design/10-data-model.md §14（结构人工编辑、只有已存在叶子可被 Delta 改、模板派生 = 结构快照深拷贝）。
+// 消费方：db 列表摘要与统计、变更记录的叶子字段路径、人物页 panel-tree、面板模板与「从角色复制」。
+// 宽校验契约：**任何非法结构都不得抛错**——读取端按「空面板 / 跳过坏元素」处理（坏 JSON 不能打挂 computeState 或列表接口）；**读端自动规范化（幂等）**：`panelLeafPaths` / `panelTopLevelNames` / `cloneAbilityPanel`
+// 接受 `unknown` 并在内部先过 `parseAbilityPanel`，消费方不得假定 `data.ability_panel` 是规范形状。路径解析口径（docs/design/10-data-model.md §4）：点分路径的**数组段按同层 `name` 匹配、取先序第一个**；名字含 `.` 或同层重名属**已知歧义**（解析侧不拒绝，UI 给防呆提示）；前缀由 `abilityPanelFieldPath` 统一拼接，消费方禁止手拼。
 
 import type { AbilityPanelLeaf, AbilityPanelNode } from "../types/ability-panel.js";
 
@@ -25,12 +12,8 @@ type AbilityPanelValue = string | number;
 /** 面板在 character.data 中的键名（**唯一拼写**；字段路径拼接必须走 `abilityPanelFieldPath`） */
 export const ABILITY_PANEL_DATA_KEY = "ability_panel";
 
-/**
- * Delta 字段路径拼接：`ability_panel.<叶子点分路径>`（如 `ability_panel.火系.等级`）。
- *
- * 接受 `panelLeafPaths` 的产物（叶子对象）或其 `path` 字符串——**消费方不得手拼 `ability_panel.` 前缀**
- * （前缀拼写漂移会让 Delta 路径静默失效，见 docs/design/10-data-model.md §4「面板路径解析口径」）。
- */
+/** Delta 字段路径拼接：`ability_panel.<叶子点分路径>`（如 `ability_panel.火系.等级`）。接受 `panelLeafPaths` 的产物（叶子对象）或其 `path` 字符串——
+ * **消费方不得手拼 `ability_panel.` 前缀**（前缀拼写漂移会让 Delta 路径静默失效，见 docs/design/10-data-model.md §4「面板路径解析口径」）。 */
 export function abilityPanelFieldPath(pathOrLeaf: string | AbilityPanelLeaf): string {
   const path = typeof pathOrLeaf === "string" ? pathOrLeaf : pathOrLeaf.path;
   return `${ABILITY_PANEL_DATA_KEY}.${path}`;
@@ -39,13 +22,8 @@ export function abilityPanelFieldPath(pathOrLeaf: string | AbilityPanelLeaf): st
 /** 数值字面量：整数/小数 + 可选负号（不支持指数、千分位、前导 +） */
 const ABILITY_NUMBER_PATTERN = /^-?\d+(?:\.\d+)?$/;
 
-/**
- * 判定分支节点（`children` 为**非空数组**）——**分支/叶子的唯一拼写**，
- * UI 与工具不得各自内联 `node.children?.length` 判断（不变式：分支 ⇔ 非空 children 数组）。
- *
- * 防御：先做 `Array.isArray`——宽校验 JSON 里 `children` 可能是字符串/对象
- *（`{ children:"s" }` 在只比 `length > 0` 时会误判为分支）。
- */
+/** 判定分支节点（`children` 为**非空数组**）——**分支/叶子的唯一拼写**，UI 与工具不得各自内联 `node.children?.length` 判断（不变式：分支 ⇔ 非空 children 数组）。
+ * 防御：先做 `Array.isArray`——宽校验 JSON 里 `children` 可能是字符串/对象（`{ children:"s" }` 在只比 `length > 0` 时会误判为分支）。 */
 export function isAbilityBranch(node: AbilityPanelNode): boolean {
   return Array.isArray(node.children) && node.children.length > 0;
 }
@@ -66,15 +44,8 @@ export function parseAbilityPanel(value: unknown): AbilityPanelNode[] {
   return parseAbilityNodes(value);
 }
 
-/**
- * 叶子枚举（**先序遍历序**；供变更记录字段下拉与 Delta 字段路径使用）。
- *
- * `path` = 祖先名与自身名逐字以 `.` 拼接（如 `火系.等级`）、**不做转义**——
- * 名字本身含 `.` 时路径有歧义（`a.b` 既可能是 `a` → `b`，也可能是单节点名 `a.b`）；
- * 已知边界：面板 UI 侧对含 `.` 的名字给防呆提示，解析侧不拒绝（宽校验）。
- *
- * **输入可 raw**（自动过 `parseAbilityPanel`）——直接传 `entity.data.ability_panel` 安全。
- */
+/** 叶子枚举（**先序遍历序**；供变更记录字段下拉与 Delta 字段路径使用）。`path` = 祖先名与自身名逐字以 `.` 拼接（如 `火系.等级`）、**不做转义**——
+ * 名字本身含 `.` 时路径有歧义（`a.b` 既可能是 `a` → `b`，也可能是单节点名 `a.b`）；已知边界：面板 UI 侧对含 `.` 的名字给防呆提示，解析侧不拒绝（宽校验）。**输入可 raw**（自动过 `parseAbilityPanel`，直接传 `entity.data.ability_panel` 安全，消费方不得假定已是规范形状）。 */
 export function panelLeafPaths(panel: unknown): AbilityPanelLeaf[] {
   const out: AbilityPanelLeaf[] = [];
   collectLeaves(parseAbilityPanel(panel), "", out);
@@ -86,14 +57,8 @@ export function panelTopLevelNames(panel: unknown): string[] {
   return parseAbilityPanel(panel).map((node) => node.name);
 }
 
-/**
- * 结构快照深拷贝（面板模板 / 从已有角色复制结构）。
- *
- * 返回**规范形状副本**：不共享任何引用（数组与嵌套对象全部新建）、丢弃分支上的 `value`、
- * 空 `children` 数组归一为叶子（与 `parseAbilityPanel` 同口径）；叶子 `value` 原样保留
- * （模板里的值 = 派生后的默认值，见 `10-data-model.md` §14 不变式 6）。
- * **输入可 raw**（自动过 `parseAbilityPanel`）——非规范输入先规范化再拷贝。
- */
+/** 结构快照深拷贝（面板模板 / 从已有角色复制结构）。返回**规范形状副本**：不共享任何引用（数组与嵌套对象全部新建）、丢弃分支上的 `value`、
+ * 空 `children` 数组归一为叶子（与 `parseAbilityPanel` 同口径）；叶子 `value` 原样保留（模板里的值 = 派生后的默认值，见 `10-data-model.md` §14 不变式 6）。**输入可 raw**（非规范输入先规范化再拷贝）。 */
 export function cloneAbilityPanel(panel: unknown): AbilityPanelNode[] {
   return parseAbilityPanel(panel).map(cloneAbilityNode);
 }

@@ -16,10 +16,6 @@ export const MENTION_SNIPPETS_PER_CHAPTER = 3;
 /** 每条摘录在命中位置前后各保留多少个字符 */
 export const MENTION_SNIPPET_CONTEXT_CHARS = 40;
 
-/**
- * 实体词典的最小词长（字符）：短于该值的词不入词典。
- *
- * 单字实体名在小说分析的清洗里本来就会被丢弃，入典也无法生效；提及索引同样不索引单字
- * （正文里「是 / 的」这类单字误报过高）。两个词都短于该值 → 人物 `indexable:false`。
- */
+/** 实体词典的最小词长（字符）：短于该值的词不入词典。单字实体名在小说分析的清洗里本来就会被丢弃，入典也无法生效；提及索引同样不索引单字（正文里「是 / 的」这类单字误报过高）。
+ * 两个词都短于该值 → 人物 `indexable:false`。 */
 export const MIN_ENTITY_WORD_LENGTH = 2;

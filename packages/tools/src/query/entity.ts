@@ -52,13 +52,8 @@ export interface SearchEntitiesResult extends EntityListResult {
   next_offset?: number;
 }
 
-/**
- * 实体搜索（search_entities(type, query, filters?, offset?) → 匹配实体列表）。
- * 透传 db listEntities：type + name LIKE 模糊匹配（query 省略/空串 = 不过滤） + **软删过滤**
- * + filters（tags AND / status 精确匹配，data 字段 JS 过滤）+ 摘要提取（db 单一实现）。
- * limit 取 `MAX_ENTITY_LIST_LIMIT`（数值单源在 shared）；命中未取完 → truncated + next_offset，
- * 让模型知道数据不完整并能续读（与文本分页工具的「已截断」约定同构）。
- */
+/** 实体搜索（search_entities(type, query, filters?, offset?) → 匹配实体列表）。透传 db listEntities：type + name LIKE 模糊匹配（query 省略/空串 = 不过滤） + **软删过滤**
+ * + filters（tags AND / status 精确匹配，data 字段 JS 过滤）+ 摘要提取（db 单一实现）。limit 取 `MAX_ENTITY_LIST_LIMIT`（数值单源在 shared）；命中未取完 → truncated + next_offset，让模型知道数据不完整并能续读（与文本分页工具的「已截断」约定同构）。 */
 export function runSearchEntities(ctx: ToolContext, args: SearchEntitiesArgs): SearchEntitiesResult {
   const offset = args.offset ?? 0;
   const result = listEntities(ctx.db, {
@@ -74,12 +69,8 @@ export function runSearchEntities(ctx: ToolContext, args: SearchEntitiesArgs): S
 
 // ============ get_entity_summary ============
 
-/**
- * 实体聚合统计（get_entity_summary(type) → 总数、角色分布、能力分布等）。
- * 透传 db getEntitySummaryStats：仅统计非软删实体；分布字段按类型
- * 稀疏出现（character→byRole/topAbilities（**能力面板顶层分组名**；status 分布已随字段移除）、
- * setting→byTags（分类由 tags 承接）、location→byType、hook→byStatus/byPayoffTiming），缺字段不报错。
- */
+/** 实体聚合统计（get_entity_summary(type) → 总数、角色分布、能力分布等）。透传 db getEntitySummaryStats：仅统计非软删实体；分布字段按类型稀疏出现
+ * （character→byRole/topAbilities（**能力面板顶层分组名**；status 分布已随字段移除）、setting→byTags（分类由 tags 承接）、location→byType、hook→byStatus/byPayoffTiming），缺字段不报错。 */
 export function runGetEntitySummary(ctx: ToolContext, args: GetEntitySummaryArgs): EntitySummaryStats {
   return getEntitySummaryStats(ctx.db, args.type);
 }
