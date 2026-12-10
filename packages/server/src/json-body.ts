@@ -43,9 +43,8 @@ export async function parseJsonBody<S extends ZodTypeAny>(
     try {
       raw = JSON.parse(text);
     } catch {
-      // path 为空 = body 级错误（与 zod 顶层 issue 同形）。
-      // **必须是 ZodRealError**：`new ZodError(issues)` 的实例不是 `Error`（Zod 4 的基类由 $constructor 构造），
-      // Hono compose 只在 `err instanceof Error` 时才交给 onError，否则直接重抛。
+      // path 为空 = body 级错误（与 zod 顶层 issue 同形）。**必须是 ZodRealError**：`new ZodError(issues)` 的实例
+      // 不是 `Error`（Zod 4 的基类由 $constructor 构造），Hono compose 只在 `err instanceof Error` 时才交给 onError。
       throw new ZodRealError([{ code: "custom", path: [], message: INVALID_JSON_BODY_MESSAGE }]);
     }
   }

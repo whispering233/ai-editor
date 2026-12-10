@@ -140,10 +140,8 @@ function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): vo
   }
 }
 
-// GET /api/v1/deduction/sessions —— 全部推演（按 updatedAt 倒序；起点已失效的照常列出）
-//
-// 坏行（`anchor` 不是 JSON 对象）**跳过 + 记日志**，不让一行坏数据打挂整个列表
-// （同 `consistency.ts` 对坏 outline.json 的处置）；详情端点仍显式 500 —— 直接要它就不能编假值。
+// GET /api/v1/deduction/sessions —— 全部推演（按 updatedAt 倒序；起点已失效的照常列出）。坏行（`anchor` 不是 JSON 对象）
+// **跳过 + 记日志**，不让一行坏数据打挂整个列表（同 `consistency.ts` 对坏 outline.json 的处置）；详情端点仍显式 500。
 deductionRoutes.get("/sessions", (c) => {
   const project = requireDeductionWorkspace();
   const sessions = listDeductionSessions(project.db).flatMap((row) => {

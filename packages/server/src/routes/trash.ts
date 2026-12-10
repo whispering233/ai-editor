@@ -1,11 +1,8 @@
-// 回收站路由（S2.2 大纲侧 + S4.3 实体侧）：GET /trash、restore 实体/节点、purge 实体/节点、clear 全部清空
+// 回收站路由：GET /trash、restore 实体/节点、purge 实体/节点、clear 全部清空（大纲侧与实体侧同文件）
 //
-// 组织说明：大纲侧（S2.2）与实体侧（S4.3）同文件；relation/delta 级联 helper 在 db 包
-// queries/trash.ts（S4.1 下沉）；实体 restore/purge 为纯 DB 操作（无 outline.json 侧），
-// 写序天然满足「先 DB 后 JSON」。
-// restore 祖先链校验（大纲侧）：存在软删祖先 → 409 OUTLINE_ANCESTOR_DELETED。
-// purge 语义拦截（两侧同构）：未软删对象拒绝 purge——仅用于回收站清理。
-// clear（全部清空）：一次读树 + 一次原子写（db 的 purgeOutlineNodes），空回收站幂等返回 0/0。
+// relation/delta 级联 helper 在 db 包 `queries/trash.ts`；实体 restore/purge 为纯 DB 操作（无 outline.json 侧），
+// 写序天然满足「先 DB 后 JSON」。restore 祖先链校验（大纲侧）：存在软删祖先 → 409 OUTLINE_ANCESTOR_DELETED；
+// purge 语义拦截（两侧同构）：未软删对象拒绝 purge——仅用于回收站清理；clear = 一次读树 + 一次原子写，空回收站幂等返回 0/0。
 import { Hono } from "hono";
 import { cascadePurge, cascadeRestore, deleteAnnotationsByChapter, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
 import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, purgeOutlineNodes, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
@@ -33,10 +30,8 @@ trashRoutes.get("/", (c) => {
   return c.json(ok({ entities: listDeletedEntities(project.db), nodes }));
 });
 
-// POST /api/v1/trash/outline/:nodeId/restore —— 还原（级联还原子树 + 关联关系与 Delta）
-// 写序：**先 DB 后 JSON**——先级联还原 relation/delta，再原子写 outline.json。
-// 祖先链预校验必须在 DB 级联**之前**：409 拒绝的请求不产生任何副作用
-// （restoreOutlineNode 内部的校验在 JSON 写前，但 DB 已先行——此处路由层先拦截）
+// POST /api/v1/trash/outline/:nodeId/restore —— 还原（级联还原子树 + 关联关系与 Delta）。写序：**先 DB 后 JSON**——先级联还原
+// relation/delta，再原子写 outline.json。祖先链预校验必须在 DB 级联**之前**（409 拒绝的请求不产生任何副作用）。
 trashRoutes.post("/outline/:nodeId/restore", (c) => {
   const project = requireCurrentProject();
   const nodeId = c.req.param("nodeId");
@@ -92,12 +87,8 @@ trashRoutes.delete("/outline/:nodeId", (c) => {
   return c.json(ok({ purged: true as const }));
 });
 
-// POST /api/v1/trash/entity/:type/:id/restore —— 还原软删实体
-// 纯 DB 操作：自身 deleted_at 置 NULL + updated_at 刷新（S4.1 db 层），级联还原关联关系与 Delta
-// （全部还原，不因另一端仍软删而跳过——可见性由查询层兜底，端点还原后自动可见）。
-// db 层幂等：实体不存在、类型不匹配或未软删 → null → 404。
-// reference：正文行（document_records）在软删期间保留，本路径无需处理——还原后原样可见
-// （卡 12.7b：`references/` 文件联动已退役）。
+// POST /api/v1/trash/entity/:type/:id/restore —— 还原软删实体：纯 DB 操作（deleted_at 置 NULL + 刷新 updated_at），级联还原关联关系与 Delta
+// （全部还原，不因另一端仍软删而跳过——可见性由查询层兜底）。db 层幂等：实体不存在、类型不匹配或未软删 → null → 404；reference 正文行软删期间保留。
 trashRoutes.post("/entity/:type/:id/restore", (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
@@ -111,9 +102,8 @@ trashRoutes.post("/entity/:type/:id/restore", (c) => {
   );
 });
 
-// DELETE /api/v1/trash/entity/:type/:id —— 物理清除（purge；不可恢复，
-// 仅用于回收站清理）。拦截顺序与 outline purge 同构：先 404（不存在）后 400（未软删）——
-// 未软删对象拒绝，防误调把未进回收站的数据物理清掉（oracle 审核建议）。
+// DELETE /api/v1/trash/entity/:type/:id —— 物理清除（purge；不可恢复，仅用于回收站清理）。拦截顺序与 outline purge 同构：
+// 先 404（不存在）后 400（未软删）——未软删对象拒绝，防误调把未进回收站的数据物理清掉。
 trashRoutes.delete("/entity/:type/:id", (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
@@ -163,11 +153,8 @@ function collectPurgeTargets(tree: OutlineFileTree): { topLevelIds: string[]; su
   return { topLevelIds, subtreeIds };
 }
 
-// POST /api/v1/trash/clear —— 一次性清空回收站（物理清除，不可恢复）
-// 写序与单条 purge 一致（**先 DB 后 JSON**）：一次读树 → 取顶层软删节点 + 收集整棵子树 id →
-// 一次 cascadePurge → 按 id 清正文行 / 历史快照 / 批注 → **一次原子写**移除这些顶层节点；
-// 实体侧逐个 purgeEntity 并清 reference 正文行。空回收站（或已被并发清掉）→ 200 { 0, 0 }，
-// 幂等、不返回 400 / 404（docs/api/70-api-trash.md §POST /trash/clear）。
+// POST /api/v1/trash/clear —— 一次性清空回收站（不可恢复）：一次读树 → 取顶层软删节点 + 收集子树 id → 一次 cascadePurge →
+// 按 id 清正文行/历史快照/批注 → **一次原子写**移除顶层节点；实体侧逐个 purgeEntity。空回收站 → 200 { 0, 0 }（幂等）。
 trashRoutes.post("/clear", (c) => {
   const project = requireCurrentProject();
   const tree = readOutlineFile(project.root);

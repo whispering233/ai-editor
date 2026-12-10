@@ -72,10 +72,8 @@ export const defaultRuntimeFactory: RuntimeFactory = async ({
   deduction,
   annotationReview,
 }) => {
-  // 一次性会话（推演 / 补全）**不在这里建 SessionManager**：`createProjectRuntime` 按 `purpose`
-  // 把它落到对应子目录（`sessions/deduction` · `sessions/completion`，子目录名与「不递归发现」的
-  // 理由见 docs/design/70-deduction.md §3.1 与 docs/design/90-inline-completion.md §3）；
-  // 这里注入一份只会把目录盖回聊天目录。两者都不续聊 ⇒ 不会有带 sessionFile 的一次性请求。
+  // 一次性会话（推演 / 补全）**不在这里建 SessionManager**：`createProjectRuntime` 按 `purpose` 落到
+  // `sessions/deduction` · `sessions/completion`（见 docs/design/70-deduction.md §3.1 与 docs/design/90-inline-completion.md §3）；注入一份只会盖回聊天目录，且两者都不续聊 ⇒ 不会有带 sessionFile 的一次性请求。
   const usePurposeSessionsDir = purpose !== undefined && purpose !== "chat" && sessionFile === undefined;
   const input: ProjectRuntimeInput = {
     projectRoot: target.root,
@@ -91,9 +89,8 @@ export const defaultRuntimeFactory: RuntimeFactory = async ({
       ...(annotationReview === undefined ? {} : { annotationReview }),
     },
     ...(usePurposeSessionsDir ? {} : { sessionManager: openProjectSessionManager(target.root, sessionFile) }),
-    // 内核提示词覆盖：**每次装配读一次书级 `prompts.json`**（装配后到释放前恒定；改文件由 PUT 端点释放运行时触发重建）。
-    // 推演每轮重新装配，但读到的是同一份稳定文件 ⇒ 前缀仍逐字节稳定（20-context.md §1.1）。
-    // 本机级 `~/.ai-editor/prompts.json` 已退役（不再读入装配）。
+    // 内核提示词覆盖：**每次装配读一次书级 `prompts.json`**（装配后到释放前恒定；改文件由 PUT 端点释放运行时触发重建）；
+    // 推演每轮重新装配，但读到的是同一份稳定文件 ⇒ 前缀仍逐字节稳定（20-context.md §1.1）；本机级 `~/.ai-editor/prompts.json` 已退役。
     promptOverrides: readBookPromptOverrides(target.root, target.kind),
     // 书级故事字段（2026-12）：只在小说工作区注入（练习工作区没有「这本书讲什么」）
     ...(target.kind === "novel" ? { logline: target.logline, premise: target.premise } : {}),
@@ -138,14 +135,8 @@ function annotationGateKeyOf(review: AnnotationReviewToolContext | undefined): s
   return review === undefined ? undefined : `${review.chapterId}\u0000${review.chapterText}`;
 }
 
-/**
- * 取当前项目的运行时：同项目同会话同用途复用，否则释放旧的再建。
- * 抛出（如 NoModelConfiguredError）时调用方在开流前转 HTTP 错误。
- *
- * **推演每轮一个新会话文件**：推演请求恒不传 `sessionFile` ⇒ 复用键里的 `sameSession` 恒假 ⇒ 必然
- * `disposeProjectRuntime()` + 新建 SessionManager（pi `SessionManager.create` → `newSession()` 生成新的
- * `sessionId` 与 `<会话目录>/<时间戳>_<id>.jsonl` 路径）。会话目录随 `purpose` 换成 `sessions/deduction`。
- */
+/** 取当前项目的运行时：同项目同会话同用途复用，否则释放旧的再建；抛出（如 NoModelConfiguredError）时调用方在开流前转 HTTP 错误。
+ * **推演每轮一个新会话文件**：请求恒不传 `sessionFile` ⇒ 复用键里的 `sameSession` 恒假 ⇒ 必然 `disposeProjectRuntime()` + 新建 SessionManager（pi `SessionManager.create` → `newSession()` 生成新的 `sessionId` 与时间戳文件名），会话目录随 `purpose` 换成 `sessions/deduction`。 */
 export async function acquireProjectRuntime(
   target: ChatProjectTarget,
   sessionFile: string | undefined,
@@ -191,8 +182,7 @@ export async function acquireProjectRuntime(
 }
 
 /** 释放运行时：中止在途流 → dispose 会话订阅 → 清空提案仓。项目切换/关闭时由 project-context.ts 的 setCurrentProject 单点调用。 */
-/** 释放**全部**运行时槽 + 中止全部在途流 + 清空提案仓。调用点 = 项目切换 / 关闭（project-context）、显式改配置（pi 目录 / 提示词覆盖）。
- * **不要用在槽淘汰路径上**：那里只释放自己那一槽，否则开一次补全就会把聊天运行时与提案一起清掉。 */
+/** 释放**全部**运行时槽 + 中止全部在途流 + 清空提案仓（调用点 = 项目切换 / 关闭、显式改配置：pi 目录 / 提示词覆盖）；**不要用在槽淘汰路径上**，否则开一次补全就会把聊天运行时与提案一起清掉。 */
 export function disposeProjectRuntime(): void {
   abortActiveStreams();
   for (const slot of runtimeSlots.values()) slot.runtime.dispose();

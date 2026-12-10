@@ -1,10 +1,7 @@
-// 统一错误处理（T6.1 + S1.2）
-//
-// ErrorCode 单一来源为 @whispering233/ai-editor-shared（types/api.ts）；本文件补充服务端侧错误码
-// （不在 shared 枚举内，与 client 的 CLIENT_NETWORK_ERROR 同类做法）：
-// INTERNAL_ERROR（未处理异常 500）、FORBIDDEN（来源校验拒绝 403）、NOT_FOUND（未知端点 404）、
-// NO_PROJECT_OPEN（S1.2：无当前项目时业务操作 409）、PROJECT_ALREADY_EXISTS（S1.2：create 目录已是项目 409）
-// 记录：错误码分散（shared 枚举 + 服务端补充 + client 补充）为已知技术债，MVP 不收敛
+// 统一错误处理：ErrorCode 单一来源为 @whispering233/ai-editor-shared（types/api.ts）；本文件补充服务端侧错误码
+// （与 client 的 CLIENT_NETWORK_ERROR 同类做法）：INTERNAL_ERROR（未处理异常 500）、FORBIDDEN（来源校验 403）、
+// NOT_FOUND（未知端点 404）、NO_PROJECT_OPEN（无当前项目 409）、PROJECT_ALREADY_EXISTS（create 目录已是项目 409）。
+// 记录：错误码分散（shared 枚举 + 服务端补充 + client 补充）为已知技术债，MVP 不收敛。
 import { ZodError } from "zod";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { Context, ErrorHandler } from "hono";
@@ -84,14 +81,8 @@ export class HttpError extends Error {
   }
 }
 
-/**
- * 统一错误处理（Hono 4 onError 处理器，**必须注册为 app.onError 而非 app.use**）：
- * HttpError → 按 status/code 透传；ZodError（路由内 schema.parse 抛出）→ 400 VALIDATION_ERROR（含 fields）；
- * 未处理异常 → 500 包裹。
- * 说明：Hono 4 的 compose 在 dispatch 内部捕获路由错误并直接调用 onError，
- * 错误不会沿 next 链传播——middleware 内的 try/catch 捕获不到下游错误
- * （实测 hono@4.12 compose.js），因此本处理器以 ErrorHandler 形式导出。
- */
+/** 统一错误处理（Hono 4 onError 处理器，**必须注册为 app.onError 而非 app.use**）：HttpError → 按 status/code 透传；
+ * ZodError → 400 VALIDATION_ERROR（含 fields）；未处理异常 → 500 包裹。Hono 4 的 compose 在 dispatch 内部捕获路由错误并直接调 onError（不沿 next 链传播，middleware 内 try/catch 捕不到下游错误），故以 ErrorHandler 形式导出。 */
 export function errorHandler(): ErrorHandler {
   return (err, c) => {
     if (err instanceof HttpError) {

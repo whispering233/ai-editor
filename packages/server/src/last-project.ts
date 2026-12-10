@@ -1,12 +1,8 @@
 // 创作根级偏好：<创作根>/.ai-editor/config.json 的 `lastProject` 键
 //
-// 用途（2026-09，用户需求「打开时直接进入上一次选择的书籍」）：POST /project/open 成功后
-// 记下目标目录的绝对路径；startServer 在创作根自身不是项目时按它恢复上次打开的书。
-//
-// 与 debug.ts 同文件不同键：debug 段由用户手编、服务端只在启动读一次；lastProject 由服务端
-// 写（**合并写**：先读整份 JSON，只覆盖本键——否则会把用户手编的 debug 段清掉）。
-// 任何失败（文件不存在/非法 JSON/只读目录）都不抛错也不阻断调用方：
-// 偏好丢失只是下次启动回到书架，不该让一次 open 失败。
+// 用途：POST /project/open 成功后记下目标目录的绝对路径；startServer 在创作根自身不是项目时按它恢复上次打开的书。
+// 与 debug.ts 同文件不同键：debug 段由用户手编、服务端只在启动读一次；lastProject 由服务端**合并写**（先读整份 JSON、只覆盖本键，否则会清掉 debug 段）。
+// 任何失败（文件不存在/非法 JSON/只读目录）都不抛错也不阻断调用方——偏好丢失只是下次启动回到书架。
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeJsonAtomic } from "@whispering233/ai-editor-db";

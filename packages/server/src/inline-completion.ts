@@ -82,12 +82,8 @@ export interface CompletionInjectionInput {
   beforeCursor: string;
 }
 
-/**
- * 装配补全的注入段（作为本轮 user 消息发出）。
- *
- * 章不存在 / 已软删 → 404 `OUTLINE_NODE_NOT_FOUND`（与正文端点同一个码：客户端拿着过期章 id）。
- * 事实段全部可选：缺什么就少一段，**不退化成空泛提示**，也不编造。
- */
+/** 装配补全的注入段（作为本轮 user 消息发出）：章不存在 / 已软删 → 404 `OUTLINE_NODE_NOT_FOUND`（与正文端点同码：客户端拿着过期章 id）；
+ * 事实段全部可选：缺什么就少一段，**不退化成空泛提示**，也不编造。 */
 export function buildCompletionInjection(project: ProjectContext, input: CompletionInjectionInput): string {
   const tree = readOutlineFile(project.root);
   const node = findOutlineNode(tree, input.chapterId);
@@ -124,12 +120,8 @@ export function buildCompletionInjection(project: ProjectContext, input: Complet
   return sections.filter((section): section is string => section !== undefined).join("\n\n");
 }
 
-/**
- * 流中止守卫：累计模型输出，越过边界（换行 / 字面上限）即判 `overflow`。
- *
- * 调用点每收到一个正文增量喂一次；返回 true 时应当 `session.abort()`——
- * 这一步省的是 token 与时间，**不是**显示（显示由 `trimCompletionText` 截断）。
- */
+/** 流中止守卫：累计模型输出，越过边界（换行 / 字面上限）即判 `overflow`；调用点每收到一个正文增量喂一次，
+ * 返回 true 时应当 `session.abort()`——这一步省的是 token 与时间，**不是**显示（显示由 `trimCompletionText` 截断）。 */
 export class CompletionStopGuard {
   private text = "";
   private overflowed = false;

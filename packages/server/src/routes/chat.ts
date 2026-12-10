@@ -338,14 +338,8 @@ function acquireRuntimeFor(
   return acquireProjectRuntime(target, sessionFile, factory, options);
 }
 
-/** POST /chat 处理器工厂（测试经 createChatRoutes 注入 deps）。流程：项目/请求校验（JSON 错误，
- * 不开流）→ 会话解析（磁盘发现或新建）→ 运行时装配 + 凭据预检 → 开流：首帧 session + 事件投影帧 + 心跳 → `session.prompt()` → 收尾（取消则作废提案）。 */
-/**
- * 编辑重发 / 重新生成：把活动分支回退到最后一轮 user 消息之前，返回本轮要发送的文本。
- *
- * **目标由服务端从活动分支自己取**：客户端流式期的消息 id 是 `local-*`，不可定位；旧分支留档不删
- *（pi 会话树 append-only）。语义与两处实现约束见 `docs/design/30-agent-loop.md` §5。
- */
+/** POST /chat 处理器工厂（测试经 createChatRoutes 注入 deps）：项目/请求校验（不开流）→ 会话解析（磁盘发现或新建）→ 运行时装配 + 凭据预检 → 开流（首帧 session + 事件投影帧 + 心跳）→ `session.prompt()` → 收尾（取消则作废提案）。 */
+/** 编辑重发 / 重新生成：把活动分支回退到最后一轮 user 消息之前，返回本轮要发送的文本。**目标由服务端从活动分支自己取**（客户端流式期的 id 是 `local-*`，不可定位；旧分支 append-only 留档），语义与实现约束见 `docs/design/30-agent-loop.md` §5。 */
 async function resolveBranchPromptText(
   runtime: ProjectRuntime,
   branch: "edit" | "regenerate",
@@ -405,8 +399,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
           })();
 
     // ---- 在途流登记：判定与占位相邻且中间无 await（不留竞态窗口） ----
-    // 聊天与推演互斥（单项目单聊天流）；**补全自成一路**——写作与问答要能并行（设计 §7），
-    // 它不占 `409 CHAT_BUSY` 名额，只登记在「全部在途流」里供设置守卫与运行时释放看得见。
+    // 聊天与推演互斥（单项目单聊天流）；**补全自成一路**（写作与问答要能并行），不占 `409 CHAT_BUSY` 名额，只登记在「全部在途流」里。
     if (completion === undefined && hasActiveChat(project.root)) {
       throw new HttpError(409, "CHAT_BUSY", "当前项目已有在途对话流，请等待本轮结束或停止生成后再发送");
     }
@@ -430,8 +423,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
       };
 
       // ---- 目标会话：session_id 只经磁盘发现映射（未命中 → 404） ----
-      // **推演恒开新会话**：推演不是对话（不续聊、不进会话列表），客户端传来的 session_id 对它没有意义
-      // ⇒ 一律不解析、不传递（`sessionFile` 留空 = 不复用运行时 = 新会话文件，见 acquireProjectRuntime）。
+      // **推演恒开新会话**：推演不是对话（不续聊、不进会话列表），客户端传来的 session_id 一律不解析、不传递（`sessionFile` 留空 = 不复用运行时）
       let sessionFile: string | undefined;
       if (deduction === undefined && completion === undefined && session_id !== undefined) {
         const info = await findProjectSession(target.root, session_id);
@@ -442,8 +434,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
       }
 
       // ---- 运行时装配（模型/凭据/会话/工具都由 pi 提供） + 凭据预检（开流前 JSON 错误） ----
-      // 推演：`purpose` 与 `toolContext.deduction` **必须同时给**（agent 包装配不变式，缺一即抛）；
-      // 两者就是同一件事的两半：换内核提示词 + 收窄到自动权限工具 / 把本轮身份交给 `submit_deduction_round`。
+      // 推演：`purpose` 与 `toolContext.deduction` **必须同时给**（agent 包装配不变式，缺一即抛）——换内核提示词 + 收窄到自动权限工具。
       const deductionToolContext: DeductionToolContext | undefined =
         deduction === undefined
           ? undefined
@@ -648,14 +639,8 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
 
 // ============ 会话端点辅助 ============
 
-/**
- * 历史响应的 `contextUsage`：窗口取**当前激活模型**目录（与 GET /settings/llm 同一条解析），
- * 占用用 pi 的估算器现算并**标记 `estimated: true`**（口径见 `docs/design/20-context.md` §2.1：
- * 估算不得冒充实测——实时帧才是不带该键的实测值）。
- *
- * 无模型 / 窗口非正 → 返回 undefined（响应省该键，不给 0）；估不出（空投影）→ 仍回窗口，
- * `tokens` / `percent` 为 null（与「压缩后占用未知」同一形态，UI 渲染 `? · 窗口`）。
- */
+/** 历史响应的 `contextUsage`：窗口取**当前激活模型**目录（与 GET /settings/llm 同一解析），占用用 pi 的估算器现算并**标记 `estimated: true`**（估算不得冒充实测——实时帧才是不带该键的实测值，见 `docs/design/20-context.md` §2.1）。
+ * 无模型 / 窗口非正 → undefined（响应省该键，不给 0）；估不出（空投影）→ 仍回窗口，`tokens` / `percent` 为 null（UI 渲染 `? · 窗口`）。 */
 async function historyContextUsage(
   modelRuntime: ModelRuntime,
   entries: readonly SessionEntry[],

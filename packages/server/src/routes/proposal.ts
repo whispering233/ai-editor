@@ -1,22 +1,8 @@
-// 提案路由（S7.5）：POST /api/v1/proposal/:proposalId/confirm | reject
+// 提案路由：POST /api/v1/proposal/:proposalId/confirm | reject
 //
-// 错误映射：
-// 提案不存在/已过期 → 404 PROPOSAL_NOT_FOUND（store.get 与 peek 均不可见）
-// 提案所属项目 ≠ 当前项目 → 409 PROPOSAL_PROJECT_MISMATCH（get 返回 null 后
-// peek 仍可见 ⇒ 跨项目误操作；防御性——正常流程切换项目时提案已被清空）
-// 快照重校验失败 → 409 PROPOSAL_STALE（引用对象不存在或已软删，或按 check 语义版本不一致，
-// 任一失败即 STALE；前端提示重新生成提案）
-// 执行失败 → 500 INTERNAL_ERROR（未定义该错误码——执行失败属服务端状态异常/数据竞争，
-// 前端按通用错误呈现）
-//
-// 消费方：defaultProposalStore（@whispering233/ai-editor-agent S7.4 提案仓，与调度同仓消费）+ executeProposal
-// （@whispering233/ai-editor-tools S6.7 执行门面，按 proposal.type 映射执行函数，args 直接消费执行形态）。
-//
-// 提案移除语义（一次性消费，「提案是毫秒级交互对象、无跨会话恢复」落地）：
-// confirm/reject 任一动作到达即消费——确认成功、快照过期、执行失败、拒绝均为终态，
-// 处理完立即 remove 出仓。残留只会造成两类问题：① 重复 confirm 同一无引用提案
-// （如 propose_create_entity）会**重复执行**产生重复数据；② 已过期提案反复返回 409 无意义
-// （前端按 PROPOSAL_STALE 引导重新生成，保留不提供任何重试价值）。故失败同样移除。
+// 错误映射：不存在/已过期 → 404 PROPOSAL_NOT_FOUND；所属项目 ≠ 当前项目 → 409 PROPOSAL_PROJECT_MISMATCH（get 返回 null 而 peek 仍可见）；
+// 快照重校验失败 → 409 PROPOSAL_STALE；执行失败 → 500 INTERNAL_ERROR。一次性消费（「提案是毫秒级交互对象、无跨会话恢复」）：
+// confirm/reject 任一动作到达即终态（确认成功、快照过期、执行失败、拒绝都 remove 出仓）——残留会让无引用提案被重复执行；消费方 = agent `defaultProposalStore` + tools `executeProposal`。
 import { Hono } from "hono";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
 import { executeProposal } from "@whispering233/ai-editor-tools";
@@ -95,13 +81,7 @@ function assertReferenceFresh(project: ProjectContext, tree: OutlineFileTree, re
   }
 }
 
-/**
- * 取当前项目提案（confirm/reject 共用，项目绑定）：
- * store.get(id, projectId) 校验项目归属；返回 null 时 peek 区分两种不可见——
- * peek 可见 ⇒ 提案属于其他项目 → 409 PROPOSAL_PROJECT_MISMATCH（不误报 404）；
- * peek 不可见 ⇒ 不存在或已过期 → 404 PROPOSAL_NOT_FOUND。
- * 注意 peek 走仓内惰性过期清理（TTL），超期条目同样归入 404。
- */
+/** 取当前项目提案（confirm/reject 共用，项目绑定）：store.get(id, projectId) 校验项目归属；返回 null 时 peek 区分两种不可见——peek 可见 ⇒ 属于其他项目 → 409 PROPOSAL_PROJECT_MISMATCH（不误报 404）；peek 不可见 ⇒ 不存在或已过期 → 404 PROPOSAL_NOT_FOUND（peek 走仓内惰性过期清理，超期条目同样归 404）。 */
 function resolveProposal(proposalId: string, projectId: string): Proposal {
   const proposal = defaultProposalStore.get(proposalId, projectId);
   if (proposal !== null) return proposal;
@@ -111,14 +91,8 @@ function resolveProposal(proposalId: string, projectId: string): Proposal {
   throw new HttpError(404, "PROPOSAL_NOT_FOUND", `提案不存在或已过期: ${proposalId}`);
 }
 
-// POST /api/v1/proposal/:proposalId/confirm —— 用户确认提案
-// 流程：项目归属解析（404/409）→ 快照逐条重校验（按引用 check 语义，失败 409 PROPOSAL_STALE）→
-// executeProposal({ db, outlineDir: project.root, projectId }, proposal) →
-// 200 { confirmed: true, result }（ok 包裹，result 为执行结果如新创建的 entity id）。
-// 提案移除在 finally 中（一次性消费，见文件头注释）：校验通过 / 快照过期 / 执行失败均为终态，
-// 确认动作即消费；404/409 MISMATCH 由 resolveProposal 在 try 之前抛出，不进入本块
-// （跨项目提案不消费）。executeProposal 为同步调用（withTransaction 包复合写），
-// 单线程下「执行后移除」与「执行前移除」无竞态差异。
+// POST /api/v1/proposal/:proposalId/confirm —— 用户确认提案：项目归属解析（404/409）→ 快照逐条重校验（按引用 check 语义，失败 409 PROPOSAL_STALE）→
+// executeProposal({ db, outlineDir: project.root, projectId }, proposal) → 200 { confirmed: true, result }；提案移除在 finally 中，404/409 MISMATCH 在 try 之前抛出、不消费。
 proposalRoutes.post("/:proposalId/confirm", (c) => {
   const project = requireCurrentProject();
   const proposal = resolveProposal(c.req.param("proposalId"), project.config.id);
@@ -148,10 +122,8 @@ proposalRoutes.post("/:proposalId/confirm", (c) => {
   }
 });
 
-// POST /api/v1/proposal/:proposalId/reject —— 用户拒绝提案
-// 项目归属校验与 confirm 同语义（原文「confirm/reject 时校验与当前项目一致」——
-// 拒绝同样是不可逆消费动作，跨项目拒绝会误伤他项目待确认提案，故 404/409 MISMATCH 同 confirm）。
-// 校验通过 → 移除（拒绝即消费）→ 200 { rejected: true }。
+// POST /api/v1/proposal/:proposalId/reject —— 用户拒绝提案。项目归属校验与 confirm 同语义（拒绝同样是不可逆消费动作，
+// 跨项目拒绝会误伤他项目待确认提案，故 404/409 MISMATCH 同 confirm）；校验通过 → 移除（拒绝即消费）→ 200 { rejected: true }。
 proposalRoutes.post("/:proposalId/reject", (c) => {
   const project = requireCurrentProject();
   const proposal = resolveProposal(c.req.param("proposalId"), project.config.id);

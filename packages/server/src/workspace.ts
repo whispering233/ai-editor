@@ -1,10 +1,8 @@
 // 创作根与工作区目录能力（书架列表 / 项目创建与打开 / 启用恢复 / 云端导入共用）。
 //
-// 为什么单开一个模块：这些能力原先住在 `routes/project.ts` 里，`routes/cloud.ts` 直接从**另一个
-// 路由模块** import 4 个 helper（route→route 依赖）。它们描述的是「工作区布局事实」，不是项目端点。
-//
-// 边界：只管路径与目录事实（存在性 / 规范化 / 去重名），不新增 HTTP 语义——`HttpError` 只用于
-// 调用方本来就要的 400 `INVALID_PROJECT_PATH`（create / open 共用同一句口径）。
+// 单开模块的理由：这些能力原先住在 `routes/project.ts`，`routes/cloud.ts` 直接从**另一个路由模块**
+// import 4 个 helper（route→route 依赖）；它们描述的是「工作区布局事实」，不是项目端点。
+// 边界：只管路径与目录事实（存在性 / 规范化 / 去重名），不新增 HTTP 语义——`HttpError` 只用于调用方本来就要的 400 `INVALID_PROJECT_PATH`。
 import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import {
@@ -90,16 +88,8 @@ function projectFileMtime(dir: string): string {
   }
 }
 
-/**
- * 扫描某工作区目录（创作根/<kind 目录>/）下含 project.json 的直接子目录。
- * 目录名一律取 shared 常量表（WORKSPACE_DIRS）；`kind` 取 file 内 kind 经 shared 兜底后的值
- * （旧文件缺 kind → novel），不取目录名——目录只决定扫描范围。
- * 损坏的 project.json **不抛错**：该书不列出，但记入 `unreadable`（列表必须让其余书可打开；
- * open 那条路径仍按坏数据报错）。
- *
- * 参数顺序是 `(kind, root)`（与 `workspaceDirOf(root, kind)` 相反）：调用点都写作
- * `WORKSPACE_KINDS.map((kind) => listWorkspaceDir(kind, root))`，改动顺序会牵动全部调用点。
- */
+/** 扫描某工作区目录（创作根/<kind 目录>/）下含 project.json 的直接子目录：目录名一律取 shared `WORKSPACE_DIRS`，`kind` 取 file 内 kind 经 shared 兜底（旧文件缺 kind → novel），不取目录名——目录只决定扫描范围；损坏的 project.json **不抛错**——该书不列出但记入 `unreadable`（open 那条路径仍按坏数据报错）。
+ * 参数顺序是 `(kind, root)`（与 `workspaceDirOf(root, kind)` 相反）：调用点都写作 `WORKSPACE_KINDS.map((kind) => listWorkspaceDir(kind, root))`，改动顺序会牵动全部调用点。 */
 export function listWorkspaceDir(
   kind: WorkspaceKind,
   root: string,
@@ -152,15 +142,8 @@ export function isBookNameValid(name: string): boolean {
   return name !== "" && !/[\\/]|^\.+$|[\u0000-\u001f]/.test(name);
 }
 
-/**
- * 按 project_id 在创作根下定位工作区目录（唯一 key = project_id）：
- * 遍历**各工作区目录**（`WORKSPACE_KINDS` 全量，不只 books/——练习工作区同在书架列表里）
- * 下各子目录的 project.json 读 id 比对；无匹配返回 null。
- * 命中时一并返回**目录位置推出的 kind**（命中路径就是该 kind 目录的直接子目录）——
- * 覆盖恢复的 kind 归一用它（目录是事实，不读包内 kind）。
- * 损坏的 project.json 抛错向上传播（云端恢复面：坏数据不静默吞；书架 list 另走 `unreadable` 容错）。
- * 导出供 `/cloud/remote-books`（`localExists`）与 `/cloud/import-book`（同 id 拒重复导入）复用。
- */
+/** 按 project_id 在创作根下定位工作区目录（唯一 key = project_id）：遍历**各工作区目录**（`WORKSPACE_KINDS` 全量，不只 books/——练习工作区同在书架里）下各子目录的 project.json 读 id 比对，无匹配返回 null；命中时一并返回**目录位置推出的 kind**（覆盖恢复的 kind 归一用它——目录是事实，不读包内 kind）。
+ * 损坏的 project.json 抛错向上传播（云端恢复面不静默吞坏数据；书架 list 另走 `unreadable` 容错）。导出供 `/cloud/remote-books`（`localExists`）与 `/cloud/import-book`（同 id 拒重复导入）复用。 */
 export function findBookDirById(root: string, id: string): { dir: string; kind: WorkspaceKind } | null {
   for (const kind of WORKSPACE_KINDS) {
     const kindDir = workspaceDirOf(root, kind);
@@ -180,14 +163,8 @@ export function findBookDirById(root: string, id: string): { dir: string; kind: 
   return null;
 }
 
-/**
- * 新工作区目标目录去重（import / 云端导入节）：`<kind 目录>/<name>/` 已存在 →
- * `<kind 目录>/<name> (N)/`（N 为最小正整数，从 2 起，避免与去重命名惯例冲突）；
- * 返回去重后的目录绝对路径。project.json 内部 name 由调用方同步为去重名
- * （「目录名 = 名字」不变式）。
- *
- * `kind` 取**包内 project.json** 的值（备份是权威）——目录名一律取 shared `WORKSPACE_DIRS`。
- */
+/** 新工作区目标目录去重（import / 云端导入）：`<kind 目录>/<name>/` 已存在 → `<kind 目录>/<name> (N)/`（N 为最小正整数，从 2 起）；
+ * 返回去重后的目录绝对路径，project.json 内部 name 由调用方同步为去重名（「目录名 = 名字」不变式）。`kind` 取**包内 project.json** 的值（备份是权威）——目录名一律取 shared `WORKSPACE_DIRS`。 */
 export function uniqueBookDir(root: string, name: string, kind: WorkspaceKind): string {
   const kindDir = workspaceDirOf(root, kind);
   let candidate = join(kindDir, name);

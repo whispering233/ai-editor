@@ -75,13 +75,7 @@ export function readWebdavConfig(): CloudWebdavConfig | null {
 /** 云盘未配置的统一文案（错误码 409 CLOUD_NOT_CONFIGURED；文案唯一出处，外部只能经 `requireWebdav` 得到它） */
 const CLOUD_NOT_CONFIGURED_MESSAGE = "云盘未配置：请先在设置页填写 WebDAV 地址与用户名/应用密码";
 
-/**
- * 需要云盘的动作用：webdav 三项未齐即 409（判定与文案的唯一出处）。
- *
- * **只给拒绝点用**（`POST /cloud/test`、拉取、推送、云端书列表/导入）。
- * null 容忍的降级路径（`renameCloudDir`：没配就什么都不做；`GET /cloud/status`：要回「未配置」标志；
- * 删书前置推送判定）继续用 `readWebdavConfig()` 自己判 null——那些地方抛 409 会把可选动作变成失败。
- */
+/** 需要云盘的动作用：webdav 三项未齐即 409（判定与文案的唯一出处）。**只给拒绝点用**（`POST /cloud/test`、拉取、推送、云端书列表/导入）；null 容忍的降级路径（`renameCloudDir`：没配就什么都不做；`GET /cloud/status`：要回「未配置」标志；删书前置推送判定）继续用 `readWebdavConfig()` 自己判 null——那些地方抛 409 会把可选动作变成失败。 */
 export function requireWebdav(): CloudWebdavConfig {
   const webdav = readWebdavConfig();
   if (webdav === null) throw new HttpError(409, "CLOUD_NOT_CONFIGURED", CLOUD_NOT_CONFIGURED_MESSAGE);
@@ -93,14 +87,7 @@ export function readAutoPush(): boolean {
   return readCloudFile()?.autoPush === true;
 }
 
-/**
- * 配置的设备名：只有通过 `sanitizeDeviceName` 才认（非法/缺失 → null → 上层回缺省 hostname）。
- * 校验在此处收敛，写入侧（路由）也走同一函数。
- *
- * **读侧凭据守卫**：值等于已保存的应用密码时同样按「未配置」处理（`equalsCredential`）——坏配置若继续
- * 生效，会把密码写进本机与云端的备份文件名；回退 hostname 派生值即立刻止漏，且 `deviceConfigured`
- * 随之 false，设置页不会把坏值预填回表单。
- */
+/** 配置的设备名：只有通过 `sanitizeDeviceName` 才认（非法/缺失 → null → 上层回缺省 hostname），校验在此收敛（写入侧路由同函数）。**读侧凭据守卫**：值等于已保存的应用密码时同样按「未配置」处理（`equalsCredential`）——坏配置若继续生效会把密码写进本机与云端的备份文件名，回退 hostname 派生值即止漏，且 `deviceConfigured` 随之 false（设置页不会预填坏值）。 */
 export function configuredDeviceName(): string | null {
   const webdav = readCloudFile()?.webdav;
   const device = webdav?.device;
@@ -110,17 +97,8 @@ export function configuredDeviceName(): string | null {
   return equalsCredential(sanitized, webdav?.password) ? null : sanitized;
 }
 
-/**
- * 文本是否等于凭据（WebDAV 应用密码）——「凭据不得进文件名段」的**唯一比较口径**
- *（消费方：本模块的设备名读/写守卫、`backup.ts` 的备份标签守卫）。
- *
- * 为什么需要：设备名与备份标签都会进 `.backups/` 文件名、上传到云盘、并在冲突裁决框里展示；
- * 用户误把应用密码贴进「设备名」框时凭据就会被广播（2026-09 真实事故：云端出现
- * `20260917-071459587-手动-<应用密码>-人物2-设定37-章9.zip`）。语法规则（trim 后 1..`MAX_DEVICE_NAME_LENGTH` 字符、禁 `-`）
- * 对 16 位小写字母数字的坚果云应用密码完全放行，所以必须单独挡一道。
- *
- * 比较口径：原值 + `trim()`（写入侧设备名/标签已 trim，密码不做 trim）。
- */
+/** 文本是否等于凭据（WebDAV 应用密码）——「凭据不得进文件名段」的**唯一比较口径**（消费方 = 本模块的设备名读/写守卫、`backup.ts` 的备份标签守卫）；比较口径 = 原值 + `trim()`（写入侧设备名/标签已 trim，密码不做 trim）。
+ * 为什么需要：设备名与备份标签都会进 `.backups/` 文件名、上传云盘、并在冲突裁决框里展示；语法规则（trim 后 1..`MAX_DEVICE_NAME_LENGTH` 字符、禁 `-`）对坚果云应用密码完全放行，故必须单独挡一道（2026-09 真实事故：云端出现带应用密码的备份文件名）。 */
 export function equalsCredential(value: string, password: string | undefined): boolean {
   if (typeof password !== "string" || password === "") return false;
   return value === password || value === password.trim();
@@ -218,15 +196,13 @@ export function writeCloudConfig(patch: CloudConfigPatch): void {
   const url = pick(patch.url, currentWebdav.url);
   const username = pick(patch.username, currentWebdav.username);
   const password = pick(patch.password, currentWebdav.password);
- // **凭据三件套要么齐、要么全无**（oracle 卡 2 验证 F3）：url 与 username 皆空时一并丢弃 password——
- // 否则磁盘会留下一个已失效的密码（password 空串的语义是「不修改」，端点无法单独清除它），
- // 也会让文档「三项一起清空即清除凭据」变得不可达。
+ // **凭据三件套要么齐、要么全无**：url 与 username 皆空时一并丢弃 password——否则磁盘会留下一个已失效的密码
+ // （password 空串的语义是「不修改」，端点无法单独清除它），也让文档「三项一起清空即清除凭据」不可达。
   const effectivePassword = url === "" && username === "" ? "" : password;
   const device = patch.device === undefined ? currentWebdav.device : (patch.device ?? undefined);
   const hasDevice = typeof device === "string" && device !== "";
- // **凭据不得进文件名段**（与 `configuredDeviceName` 读侧同一不变式）：设备名会进 `.backups/` 文件名
- // 并上传到云盘 → 等于应用密码时拒绝写入。比较用**生效值**：同一请求里新设的密码 + 新设的设备名
- // 也一起挡（否则要等下一次保存才发现）。
+ // **凭据不得进文件名段**（与 `configuredDeviceName` 读侧同一不变式）：设备名进 `.backups/` 文件名并上传云盘
+ // → 等于应用密码时拒绝写入；比较用**生效值**，同一请求里新设的密码 + 新设的设备名也一起挡（否则要等下次保存才发现）。
   if (hasDevice && equalsCredential(device, effectivePassword)) {
     throw new HttpError(
       400,

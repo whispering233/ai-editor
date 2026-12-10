@@ -126,15 +126,7 @@ function requireDeductionWorkspace(): ProjectContext {
   return project;
 }
 
-/**
- * 「起点 → 该候选」的路径（链首 → 该候选）：由 `parent_candidate_id` 链**结构**决定——
- * 末轮贡献 `candidate_id` 本身，其余每轮贡献「被下一轮指为父」的那条候选。
- *
- * 不读 `selected_candidate_id`：正常操作下两者一致（先 `select` 才从该候选继续），但**路径的唯一确定解是结构链**；
- * 两者不一致时以结构链为准，否则「存为副大纲」会出现两种可能的冻结结果。
- *
- * 候选不属于该推演 / 父子链成环（只可能来自外部改库）→ 400 `VALIDATION_ERROR`。
- */
+/** 「起点 → 该候选」的路径（链首 → 该候选）：由 `parent_candidate_id` 链**结构**决定——末轮贡献 `candidate_id` 本身，其余每轮贡献「被下一轮指为父」的那条候选。不读 `selected_candidate_id`：**路径的唯一确定解是结构链**，两者不一致时以结构链为准（否则「存为副大纲」会出现两种可能的冻结结果）。候选不属于该推演 / 父子链成环（只可能来自外部改库）→ 400 `VALIDATION_ERROR`。 */
 function candidatePath(rounds: readonly DeductionRoundRow[], candidateId: string): DeductionCandidate[] {
   const path: DeductionCandidate[] = [];
   let wanted = candidateId;
@@ -356,14 +348,8 @@ function landingVolumeById(tree: OutlineFileTree, volumeId: string): OutlineFile
   return volume;
 }
 
-/**
- * 生成章 → 大纲章节点（存储形态）：`title` / `summary` 直落；`function` / `tension` / `tags`
- * 进节点 `data`（**章的结构化字段住在 data 里**，schema 单源 = shared `chapterDataSchema`；
- * 不写 `status`——缺省即草稿，与大纲表单的缺省等价）。
- *
- * `children: []` 必须给：章要能挂场景（`outline-ops.createOutlineNode` 对非 scene 同口径初始化）；
- * 空摘要不落键（「空串等价于无摘要」，与节点既有口径一致）。
- */
+/** 生成章 → 大纲章节点（存储形态）：`title` / `summary` 直落；`function` / `tension` / `tags` 进节点 `data`（**章的结构化字段住在 data 里**，schema 单源 = shared `chapterDataSchema`；不写 `status`——缺省即草稿）。
+ * `children: []` 必须给（章要能挂场景，同 `outline-ops.createOutlineNode` 口径）；空摘要不落键（「空串等价于无摘要」）。 */
 function toOutlineChapter(chapter: DeductionDraftChapter, updatedAt: string): OutlineFileChapter {
   const data: Record<string, unknown> = {};
   if (chapter.function !== undefined) data.function = chapter.function;
@@ -425,10 +411,8 @@ deductionDraftRoutes.post("/drafts", async (c) => {
   return okParsed(c, deductionDraftCreateResSchema, { draft: toDraft(row) }, "draft");
 });
 
-// GET /api/v1/deduction/drafts —— 全部副大纲（按 updatedAt 倒序，db 层已排）
-//
-// 坏行（`anchor` 不是 JSON 对象）**跳过 + 记日志**，不让一行坏数据打挂整个列表
-// （与 `GET /deduction/sessions` 同处置）；详情 / 编辑 / 提升仍显式 500——直接要它就不能编假值。
+// GET /api/v1/deduction/drafts —— 全部副大纲（按 updatedAt 倒序，db 层已排）。坏行（`anchor` 不是 JSON 对象）**跳过 + 记日志**，
+// 不让一行坏数据打挂整个列表（与 `GET /deduction/sessions` 同处置）；详情 / 编辑 / 提升仍显式 500——直接要它就不能编假值。
 deductionDraftRoutes.get("/drafts", (c) => {
   const project = requireDeductionWorkspace();
   const drafts = listDeductionDrafts(project.db).flatMap((row) => {
@@ -493,15 +477,9 @@ deductionDraftRoutes.delete("/drafts/:id", (c) => {
   return okParsed(c, deductionDraftDeleteResSchema, { deleted: true }, "draft delete");
 });
 
-// POST /api/v1/deduction/drafts/:id/promote —— 提升为大纲（连带落地整条链；纯追加；按章 id 幂等）
-//
-// 六条语义（`docs/api/140-api-deduction.md`「POST /drafts/:id/promote」逐条落地）：
-// ① 已提升 ⇒ `alreadyPromoted: true` + 上次的落地清单（现算），**本次不写任何东西**（不是 409）
-// ② 沿 anchor 向上解析，未提升的上游 draft 先递归提升（链首 → 链尾）
-// ③ 跨存储**没有事务**：一次读整树 → 内存里把整条链的章按链首→链尾一次追加 → **一次**原子写
-// ④ **先写树、后置 `promoted_at`**（顺序固定不可反）；中断窗口的重试靠**按章 id 幂等**（树里已有就跳过）
-// ⑤ 落地位置：章锚点 = 起点章之后（同卷）；卷锚点 = 该卷 children 末尾。v1 不跨卷；children 顺序即章序
-// ⑥ 不软删任何既有节点（`mode = "append"`）
+// POST /api/v1/deduction/drafts/:id/promote —— 提升为大纲（连带落地整条链；纯追加；按章 id 幂等）。六条语义（`docs/api/140-api-deduction.md`）：
+// ① 已提升 ⇒ `alreadyPromoted: true` + 上次清单，**不写任何东西**；② 未提升的上游 draft 先递归提升；③ 跨存储**没有事务**：一次读树 → 内存里一次追加 → **一次**原子写；
+// ④ **先写树、后置 `promoted_at`**，中断重试按**章 id 幂等**；⑤ 章锚点 = 起点章之后（同卷），卷锚点 = 该卷 children 末尾；⑥ 不软删任何既有节点（`mode = "append"`）。
 deductionDraftRoutes.post("/drafts/:id/promote", async (c) => {
   const project = requireDeductionWorkspace();
   const id = c.req.param("id");
@@ -548,9 +526,8 @@ deductionDraftRoutes.post("/drafts/:id/promote", async (c) => {
     created.push(toOutlineChapter(chapter, now));
   }
   if (created.length > 0) {
-    // 插入点：章锚点 = 起点章之后；卷锚点 = 卷末（children 末尾，软删章仍占位）。
-    // 若链上已有章先落在这卷里（中断后重试），接在它们后面，链序不断档。
-    // children 数组顺序即章序（与 `move` / 新建节点同口径：**没有独立 order 字段**）。
+    // 插入点：章锚点 = 起点章之后；卷锚点 = 卷末（children 末尾，软删章仍占位）。若链上已有章先落在这卷里（中断后重试），
+    // 接在它们后面，链序不断档；children 数组顺序即章序（与 `move` / 新建节点同口径：**没有独立 order 字段**）。
     let insertAt =
       insertAfterChapterId === null
         ? children.length

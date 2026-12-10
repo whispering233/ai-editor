@@ -80,13 +80,7 @@ export function initPiAgentDir(override?: string): string {
   return dir;
 }
 
-/**
- * 配置变更统一生效点（改目录 / 改配置文件后都走这里）。
- *
- * 顺序有意义：先落地 env，再重建单例（否则 `SettingsManager` 仍指向旧目录，读到的
- * httpProxy / 空闲超时也是旧的），最后释放当前项目的运行时（它持有旧目录的凭据与设置实例）。
- * `applyHttpProxySettings` 是 `??=` 语义——同一进程内第二次改目录不会覆盖已在环境里的代理变量。
- */
+/** 配置变更统一生效点（改目录 / 改配置文件后都走这里）。顺序有意义：先落地 env，再重建单例（否则 `SettingsManager` 仍指向旧目录，读到的 httpProxy / 空闲超时也是旧的），最后释放当前项目的运行时（它持有旧目录的凭据与设置实例）；`applyHttpProxySettings` 是 `??=` 语义——同进程内第二次改目录不会覆盖已在环境里的代理变量。 */
 export function applyPiConfigChange(override?: string): void {
   initPiAgentDir(override);
   resetModelRuntime();
@@ -96,9 +90,7 @@ export function applyPiConfigChange(override?: string): void {
   configureHttpDispatcher(settings.getHttpIdleTimeoutMs());
 }
 
-// =============================================================================
-// 本机配置文件文本（设置页「高级」的编辑器端点用，`docs/api/90-api-settings.md`）
-// =============================================================================
+// ===== 本机配置文件文本（设置页「高级」的编辑器端点用，`docs/api/90-api-settings.md`） =====
 
 /** `name` 是否在白名单内（shared 枚举是唯一来源；客户端传入的任意字符串到此为止） */
 export function isConfigFileName(value: string): value is ConfigFileName {
@@ -110,13 +102,7 @@ export function configFilePath(name: ConfigFileName): string {
   return name === "search.json" ? SEARCH_CONFIG_PATH : join(resolvePiAgentDir(), name);
 }
 
-/**
- * `models.json` 写入前滚动备份：盘上原文 → 同目录 `models.json.bak`（单份，覆盖上一代）。
- * `configPath` 由 `configFilePath()` 给出（`.bak` 兄弟名的唯一归属地就是本函数）。
- *
- * 返回是否真的备份了（文件不存在 / 内容与本次相同 → 不备份）。失败向上抛——调用方必须中止
- * 保存，主文件不动。`.bak` 不在 `CONFIG_FILE_NAMES` 白名单里：那对端点读写不到它。
- */
+/** `models.json` 写入前滚动备份：盘上原文 → 同目录 `models.json.bak`（单份，覆盖上一代；`configPath` 由 `configFilePath()` 给出，`.bak` 兄弟名的唯一归属地就是本函数）。返回是否真的备份了（文件不存在 / 内容与本次相同 → 不备份）；失败向上抛——调用方必须中止保存，主文件不动；`.bak` 不在 `CONFIG_FILE_NAMES` 白名单里。 */
 export function backupModelsConfig(configPath: string, content: string): boolean {
   if (!existsSync(configPath)) return false;
   const existing = readFileSync(configPath, "utf8");

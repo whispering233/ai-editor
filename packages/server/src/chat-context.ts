@@ -1,11 +1,8 @@
 // 聊天聚焦上下文（本轮用户消息的一部分；契约见 docs/design/20-context.md §2）
 //
-// 为什么独立成模块：这些是**纯函数**（ProjectContext + focus 对象 → 注入文本），此前住在 SSE 路由文件
-// （routes/chat.ts）里，契约归属却是上下文层——单测要从「同时 import Hono / SSE / pi 运行时」的文件里取，
-// 想改注入口径也得先翻过 800 行路由代码。
-//
-// 只读：不写任何数据、不产生副作用；查询不到（已软删 / 不存在 / 跨项目 / 样本已删）一律**静默跳过**该项。
-// 唯一例外 = 剧情推演本轮段（`context.deduction`）：本轮没有起点就推不了，**恒注入**（失效时给一段说明，见 `deductionRoundText`）。
+// 独立成模块：这些是**纯函数**（ProjectContext + focus 对象 → 注入文本），契约归属上下文层，
+// 却曾住在 SSE 路由文件（routes/chat.ts）里，单测得把 Hono / SSE / pi 运行时全拖进来。
+// 只读、无副作用；查询不到（已软删 / 不存在 / 跨项目 / 样本已删）一律**静默跳过**——唯一例外 = 推演本轮段（`context.deduction`）：没有起点就推不了，**恒注入**（失效时给说明，见 `deductionRoundText`）。
 
 import {
   findOutlineNode,
@@ -51,14 +48,7 @@ import type { ProjectContext } from "./project-context.js";
 /** 聚焦章注入的正文节选上限（字符；完整正文由模型调 get_chapter_text 按 offset 分页拉取） */
 export const FOCUS_CHAPTER_EXCERPT_CHARS = 2000;
 
-/**
- * 聚焦上下文文本：focus_entity_id → 实体、focus_node_id → 大纲节点、focus_deduction → 推演边界集合，
- * practice_sample_id → 练习样本、practice_free_piece_id → 自由练习篇、deduction → 剧情推演本轮，拼成结构化文本。
- * 查询不到（已软删/不存在/跨项目/样本已删）→ 跳过该项（不报错）：客户端可能携带过期 focus。
- * 各项皆无（或均无效）→ undefined（不注入，消息原文保持干净）。
- * 聚焦**章**：另注入正文前 `FOCUS_CHAPTER_EXCERPT_CHARS` 字符节选（带「节选」标注）——
- * **不做整章自动入上下文**（正文预算与对话历史共享同一窗口，见 docs/design/20-context.md §2）。
- */
+/** 聚焦上下文文本：focus_entity_id / focus_node_id / focus_deduction / practice_sample_id / practice_free_piece_id / deduction 各段拼成结构化文本；查询不到（已软删 / 不存在 / 跨项目 / 样本已删）→ **跳过该项**（客户端可能携带过期 focus），各项皆无或均无效 → undefined。聚焦**章**另注入正文前 `FOCUS_CHAPTER_EXCERPT_CHARS` 字符节选（带「节选」标注），**不做整章自动入上下文**（正文预算与对话历史共享同一窗口，见 docs/design/20-context.md §2）。 */
 export function buildFocusText(
   project: ProjectContext,
   context:
@@ -130,16 +120,7 @@ export function buildFocusText(
   return parts.length > 0 ? parts.join("\n\n") : undefined;
 }
 
-/**
- * 练习样本段（`context.practice_sample_id`，见 `docs/design/60-practice.md` §8）：
- * **只给事实**——样本 id、作家名、作品名（`work_id` 空 / 未知 → shared `PRACTICE_OTHER_WORK_LABEL` 兜底）、
- * 片段说明（空则不注入该行）。
- * 范文 `text` 与用户稿 `draft` **绝不注入**（它们走两个只读工具分页拉取）；
- * 「点评必须走提交工具」这类**指令语义只活在练习内核提示词常量**（agent 包 `PRACTICE_KERNEL_PROMPT`）
- * ——注入段再写一份 = 第二事实源。
- * 样本不存在 / 工作区未关联预置作家（`author_id` 缺失或未知）→ undefined（静默省略，不报错，
- * **不编造空作家名**；与样本端点的 400 守卫不同：注入是可选项，不能打挂本轮对话）。
- */
+/** 练习样本段（`context.practice_sample_id`，见 `docs/design/60-practice.md` §8）：**只给事实**——样本 id、作家名、作品名（`work_id` 空 / 未知 → shared `PRACTICE_OTHER_WORK_LABEL`）、片段说明（空则不注入该行）；范文 `text` 与用户稿 `draft` **绝不注入**（走两个只读工具分页拉取），「点评必须走提交工具」这类指令语义只活在 agent 包 `PRACTICE_KERNEL_PROMPT`（再写一份 = 第二事实源）。样本不存在 / 工作区未关联预置作家 → undefined（静默省略，**不编造空作家名**）。 */
 function practiceSampleFocusText(project: ProjectContext, sampleId: string): string | undefined {
   const sample = getPracticeSample(project.db, sampleId);
   if (sample === null) return undefined;
@@ -155,16 +136,7 @@ function practiceSampleFocusText(project: ProjectContext, sampleId: string): str
   return lines.join("\n");
 }
 
-/**
- * 自由练习段（`context.practice_free_piece_id`，见 `docs/design/60-practice.md` §8）——
- * 点评与出题共用同一条触发口径（携带空题篇 = 出题，否则 = 点评）：**只给事实**——
- * 篇 id、作家名、题目（空题行说明这是待出题的新篇）、写作要求（`brief` 空则不注入该行）。
- * 用户稿 `draft` 与点评卡**绝不注入**（稿件走 get_free_draft 分页拉取）；
- * 「出题要提交题目与可执行的写作要求」这类**指令语义只活在练习内核提示词常量**
- * （agent 包 `PRACTICE_KERNEL_PROMPT`）——注入段再写一份 = 第二事实源。
- * 篇不存在 / 工作区未关联预置作家（`author_id` 缺失或未知）→ undefined（静默省略，不报错，
- * **不编造空作家名**；与篇端点的 400 守卫不同：注入是可选项，不能打挂本轮对话）。
- */
+/** 自由练习段（`context.practice_free_piece_id`，见 `docs/design/60-practice.md` §8）——点评与出题共用同一触发口径（携带空题篇 = 出题，否则 = 点评）：**只给事实**——篇 id、作家名、题目（空题行说明待出题）、写作要求（`brief` 空则不注入该行）；用户稿 `draft` 与点评卡**绝不注入**（走 `get_free_draft` 分页拉取），出题指令语义只活在 `PRACTICE_KERNEL_PROMPT`。篇不存在 / 未关联预置作家 → undefined（静默省略，**不编造空作家名**）。 */
 function freePracticeFocusText(project: ProjectContext, pieceId: string): string | undefined {
   const piece = getPracticePiece(project.db, pieceId);
   if (piece === null) return undefined;
@@ -179,14 +151,7 @@ function freePracticeFocusText(project: ProjectContext, pieceId: string): string
   return lines.join("\n");
 }
 
-/**
- * 推演边界集合段（`context.focus_deduction`，见 `docs/design/20-context.md` §2）：
- * 三段短文本——① 口径说明 ② 有序标记清单（角色 · 章号 · 标题）③ 相邻区间摘要（跨越章数 · 已写章数）。
- * 标记的角色 / 顺序 / 章号一律来自 shared `buildDeductionMarks`（唯一编号口径），本函数不手抄文案与章号；
- * 标记源是**服务端现读**的 `project.json` `deduction_nodes`（客户端只发布尔，见 `docs/api/80-api-chat.md`）。
- * **不注入**章摘要 / 区间内中间章清单 / 正文（区间明细与章清单走 `get_deduction_marks` 工具）。
- * 无标记 / 标记全部失效（软删、非章、已 purge）→ undefined（静默省略，不报错）。
- */
+/** 推演边界集合段（`context.focus_deduction`，见 docs/design/20-context.md §2）：三段短文本——口径说明 + 有序标记清单（角色 · 章号 · 标题）+ 相邻区间摘要（跨越章数 · 已写章数）；标记的角色 / 顺序 / 章号一律来自 shared `buildDeductionMarks`（唯一编号口径），标记源是**服务端现读**的 `project.json` `deduction_nodes`（客户端只发布尔，见 `docs/api/80-api-chat.md`）。**不注入**章摘要 / 中间章清单 / 正文；无标记或全部失效 → undefined。 */
 function deductionFocusText(project: ProjectContext): string | undefined {
   const tree = readOutlineFile(project.root);
   const marks = buildDeductionMarks(tree, project.config.deduction_nodes ?? []);
@@ -279,19 +244,8 @@ export function annotationReviewText(target: AnnotationReviewTarget): string {
   ].join("\n");
 }
 
-/**
- * 推演本轮段（`context.deduction`，见 `docs/design/70-deduction.md` §3.4 / `docs/design/20-context.md`「推演的注入段」）
- * —— **只给事实**：起点（章号 · 标题 · 计划摘要）、邻近骨架（起点所在卷的章，上限 `DEDUCTION_NEARBY_CHAPTERS_MAX`）、
- * 本轮参数（三格走向标签区分「必须遵守 / 由你自定」）、上游链（起点在副大纲里时）。
- * **不注入推演边界**：边界是讨论阶段的事实；作者要约束生成就写进 `params.goal` / `params.forbidden`。
- *
- * **不注入**正文与全书章清单：正文走 `get_chapter_text` 分页拉取，区间明细走 `get_deduction_marks`（同 `deductionFocusText` 口径）；
- * 「必须经 submit_deduction_round 交付」这类**指令语义唯一出处 = 推演内核提示词常量**（agent 包 `DEDUCTION_KERNEL_PROMPT`）
- * ——注入段再写一份就是第二事实源。
- *
- * 起点已失效（章被 purge / 副大纲已删 / 推演已删）**不抛错**：注入一段「起点已失效」的说明并让模型自己说无法推演
- * （历史仍可回看；路由层的 404/400 只管「请求参数错」，不把过期起点当成开不了流）。
- */
+/** 推演本轮段（`context.deduction`，见 `docs/design/70-deduction.md` §3.4 与 `docs/design/20-context.md`「推演的注入段」）——**只给事实**：起点（章号 · 标题 · 计划摘要）、邻近骨架（起点卷的章，上限 `DEDUCTION_NEARBY_CHAPTERS_MAX`）、本轮参数（三格走向标签区分「必须遵守 / 由你自定」）、上游链。
+ * **不注入**推演边界（边界是讨论阶段的事实，要约束生成就写进 `params.goal` / `params.forbidden`）与正文/全书章清单（正文走 `get_chapter_text` 分页拉取，区间明细走 `get_deduction_marks`——同 `deductionFocusText` 口径）；交付指令唯一出处 = agent 包 `DEDUCTION_KERNEL_PROMPT`。起点已失效**不抛错**：注入一段说明（历史仍可回看；路由层 404/400 只管参数）。 */
 export function deductionRoundText(project: ProjectContext, deduction: DeductionContext): string {
   const session = getDeductionSession(project.db, deduction.session_id);
   const anchor = session?.anchor ?? null;
@@ -398,16 +352,7 @@ function nearbyChapterLines(tree: OutlineFileTree, numbering: VisibleOutlineNumb
   return lines;
 }
 
-/**
- * 本轮参数段（`DeductionParams`，随每轮落档）：故事前提（仅适用场景）、**候选条数**、章数、目标、
- * 必含要素、禁忌、冲突强度 / 结构功能、三格走向标签。
- * 候选条数是**事实**而不是提示词文字：内核提示词是零插值的纯文本（可被用户整份覆盖），
- * 数字只在注入段出现（数值单源 = `DEDUCTION_CANDIDATES_PER_ROUND`，提交工具 schema 同源）。
- * **填了的就是硬约束**（「必须遵守」）、**留空的就是交给模型**（「由你自定」）——两者必须显式区分，
- * 否则模型无法分辨「作者没填」与「作者填了但被省略」。必含要素按 id 现读实体名（客户端只发 `{type,id}`）；
- * 禁忌是作者写的**一句话**（`DeductionParams.forbidden`），原样进注入段。
- * 故事前提只在 `premiseApplies`（根轮 + 卷锚点 + 空卷）时进注入：非空卷 / 章锚点不把它当约束。
- */
+/** 本轮参数段（`DeductionParams`，随每轮落档）：故事前提（仅适用场景）、**候选条数**、章数、目标、必含要素、禁忌、冲突强度 / 结构功能、三格走向标签。候选条数是**事实**而非提示词文字：内核提示词零插值（可整份覆盖），数字只在注入段出现（单源 = `DEDUCTION_CANDIDATES_PER_ROUND`，提交工具 schema 同源）。**填了的就是硬约束**（「必须遵守」）、**留空的就是交给模型**（「由你自定」）——两者必须显式区分；必含要素按 id 现读实体名，禁忌原样进注入段；故事前提只在 `premiseApplies`（根轮 + 卷锚点 + 空卷）时注入。 */
 function deductionParamsText(
   project: ProjectContext,
   params: DeductionParams,

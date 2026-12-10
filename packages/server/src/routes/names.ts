@@ -1,12 +1,8 @@
-// 名称解析路由：POST /api/v1/names/resolve
-// 用途：把工具调用参数中的 id 解析为人类可读名称（label = 类型中文，name = 实体名/节点标题），
-// 供前端渲染摘要行（不暴露裸 id）。解析收敛服务端单点——按 id 前缀分流查库。
-// 前缀分流（id 约定见 「id 约定」）：
-// char-/set-/loc-/hook-/ev-/tp-/ref- → entities 表（getEntity 已过滤软删）
-// vol-/ch-/sc- → outline.json 节点（findOutlineNode 读侧不过滤软删——deleted: true 返回 null）
-// rel- → null（关系无名称语义）
-// 其余前缀（proj-/prop_/call_/会话 id/未知）→ null
-// 响应 names 键集 = 请求 ids 去重后全集（每个 id 必有条目，未命中 = null）
+// 名称解析路由：POST /api/v1/names/resolve —— 把工具调用参数中的 id 解析为人类可读名称（label = 类型中文，
+// name = 实体名/节点标题），供前端渲染摘要行（不暴露裸 id）；解析收敛服务端单点，按 id 前缀分流查库。
+// char-/set-/loc-/hook-/ev-/tp-/ref- → entities 表（getEntity 已过滤软删）；vol-/ch-/sc- → outline.json 节点
+// （findOutlineNode 读侧不过滤软删——deleted: true 返回 null）；rel- 与其余前缀（proj-/prop_/call_/会话 id/未知）→ null。
+// 响应 names 键集 = 请求 ids 去重后全集（每个 id 必有条目，未命中 = null）。
 import { Hono } from "hono";
 import { getEntity, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
 import { isVisibleNode, ENTITY_ID_PREFIX, ENTITY_TYPE_LABELS, OUTLINE_NODE_ID_PREFIX, OUTLINE_NODE_TYPE_LABELS } from "@whispering233/ai-editor-shared";
