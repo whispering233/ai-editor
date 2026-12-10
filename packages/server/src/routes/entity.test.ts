@@ -424,7 +424,7 @@ describe("POST /api/v1/entity/:type 创建", () => {
 
   it.each([
     { name: "name 缺失 → 400 VALIDATION_ERROR（含 fields）", method: "POST", path: "/api/v1/entity/character", body: { data: {} }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["name"] },
-    { name: "name 超 100 字符 → 400", method: "POST", path: "/api/v1/entity/character", body: { name: "a".repeat(101) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "name 超 100 字符 → 400", method: "POST", path: "/api/v1/entity/character", body: { name: "a".repeat(101) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
     await expectHttpError(app, row);

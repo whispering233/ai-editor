@@ -63,7 +63,7 @@ describe("POST /outline 创建（严格三层）", () => {
   it.each([
     { name: "chapter 挂 root → 400 VALIDATION_ERROR（2026-09：root 仅接纳卷，章只挂卷）", method: "POST", path: "/api/v1/outline", body: { type: "chapter", title: "直挂章", parent_id: "root" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
     { name: "父节点不存在 → 400 OUTLINE_NODE_NOT_FOUND", method: "POST", path: "/api/v1/outline", body: { type: "volume", title: "x", parent_id: "vol-999" }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
-    { name: "缺 parent_id → 400 VALIDATION_ERROR（schema 层）", method: "POST", path: "/api/v1/outline", body: { type: "volume", title: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "缺 parent_id → 400 VALIDATION_ERROR（schema 层）", method: "POST", path: "/api/v1/outline", body: { type: "volume", title: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     await openProject();
     await expectHttpError(app, row);

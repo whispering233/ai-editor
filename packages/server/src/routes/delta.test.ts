@@ -207,7 +207,7 @@ describe("POST /api/v1/delta 追加", () => {
   // → per-op 必填）不解析目标实体，行断言只咬错误信封（compute 侧的 ENTITY_NOT_FOUND 另有用例）
   it.each([
     { name: "空 changes → 400 VALIDATION_ERROR（含 fields）", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["changes"] },
-    { name: "非法 op → 400 VALIDATION_ERROR（schema enum 拦截）", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "replace", to: 1 }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "非法 op → 400 VALIDATION_ERROR（schema enum 拦截）", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "replace", to: 1 }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     seed();
     await expectHttpError(app, row);

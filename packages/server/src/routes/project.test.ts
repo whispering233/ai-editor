@@ -259,7 +259,7 @@ describe("POST /project/create", () => {
   });
 
   it.each([
-    { name: "create config 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", method: "POST", path: "/api/v1/project/create", body: { path: `${CASE_DIR}/book`, config: { prompt: "力量体系" } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "create config 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", method: "POST", path: "/api/v1/project/create", body: { path: `${CASE_DIR}/book`, config: { prompt: "力量体系" } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
     { name: "create config 传非法 kind → 400 VALIDATION_ERROR（枚举限 novel / practice）", method: "POST", path: "/api/v1/project/create", body: { path: `${CASE_DIR}/book`, config: { kind: "x" } }, status: 400, code: "VALIDATION_ERROR", message: /^/, fields: ["config.kind"] },
     { name: "相对路径 → 400 INVALID_PROJECT_PATH（要求绝对路径，拒绝 cwd 折叠歧义）", method: "POST", path: "/api/v1/project/create", body: { path: "../escape" }, status: 400, code: "INVALID_PROJECT_PATH", message: /绝对路径/, fields: null },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
@@ -895,7 +895,7 @@ describe("GET/PUT /project/config", () => {
   });
 
   it.each([
-    { name: "PUT 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", method: "PUT", path: "/api/v1/project/config", body: { prompt: "新提示词" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "PUT 传 prompt → 400 VALIDATION_ERROR（prompt 已移除，strict schema 拒绝）", method: "PUT", path: "/api/v1/project/config", body: { prompt: "新提示词" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
     { name: "PUT current_position 指向场景节点 → 400 VALIDATION_ERROR（章级收窄，卡片 1.1）", method: "PUT", path: "/api/v1/project/config", body: { current_position: "sc-1" }, status: 400, code: "VALIDATION_ERROR", message: /须指向章节点/, fields: null },
     { name: "PUT current_position 指向卷节点 → 400 VALIDATION_ERROR（章级收窄，卡片 1.1）", method: "PUT", path: "/api/v1/project/config", body: { current_position: "vol-1" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
     { name: "PUT current_position 指向不存在的节点 → 400 OUTLINE_NODE_NOT_FOUND", method: "PUT", path: "/api/v1/project/config", body: { current_position: "sc-999" }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: /sc-999/, fields: null },
@@ -1183,9 +1183,9 @@ describe("GET/PUT /project/agents", () => {
   });
 
   it.each([
-    { name: "PUT 请求体缺 content → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "PUT 请求体 content 非字符串 → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: { content: 123 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "PUT 请求体 null → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: null, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "PUT 请求体缺 content → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "PUT 请求体 content 非字符串 → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: { content: 123 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "PUT 请求体 null → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: null, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     await openProject(makeTmpDir());
     await expectHttpError(app, row);
@@ -2700,7 +2700,7 @@ describe("POST /project/backup/rename", () => {
     { name: "文件名格式非法（空串）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "", name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
     { name: "合法格式但 .backups/ 内不存在 → 404", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "20260813-101500000-手动-设备-人物0-设定0-章0.zip", name: "新名" }, status: 404, code: "VALIDATION_ERROR", message: /备份不存在/, fields: null },
     { name: "请求体缺 fileName → 400 VALIDATION_ERROR（含 fields）", method: "POST", path: "/api/v1/project/backup/rename", body: { name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["fileName"] },
-    { name: "请求体多余字段（.strict）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "x.zip", name: "新名", extra: 1 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "请求体多余字段（.strict）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "x.zip", name: "新名", extra: 1 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     const dir = makeTmpDir();
     initProjectDir(dir, makeConfig("proj-ren-badfn", "非法文件"));

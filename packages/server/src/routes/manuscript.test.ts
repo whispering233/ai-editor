@@ -212,6 +212,7 @@ describe("PUT /manuscript/:chapterNodeId", () => {
     await putBody(app, ch, { content: BLOCKS_JSON });
     await app.request(`/api/v1/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS });
     await expectHttpError(app, row);
+    expect(docRow(ch)).not.toBeUndefined(); // 软删只改可见性：正文行仍在（purge 才物理删）
   });
 
   it("坏 content → 400 VALIDATION_ERROR 且不落行（非 JSON / JSON 非数组 / 非字符串 / 缺失）", async () => {

@@ -62,9 +62,9 @@ describe("GET /api/v1/search —— 校验与项目上下文", () => {
   });
 
   it.each([
-    { name: "空 q → 400 VALIDATION_ERROR（不列出全部）", method: "GET", path: "/api/v1/search?q=", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "纯空白 q → 400 VALIDATION_ERROR（不列出全部）", method: "GET", path: "/api/v1/search?q=%20%20", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "q 超过 100 字符 → 400", method: "GET", path: `/api/v1/search?q=${"a".repeat(101)}`, body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "空 q → 400 VALIDATION_ERROR（不列出全部）", method: "GET", path: "/api/v1/search?q=", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "纯空白 q → 400 VALIDATION_ERROR（不列出全部）", method: "GET", path: "/api/v1/search?q=%20%20", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "q 超过 100 字符 → 400", method: "GET", path: `/api/v1/search?q=${"a".repeat(101)}`, body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
     await expectHttpError(app, row);

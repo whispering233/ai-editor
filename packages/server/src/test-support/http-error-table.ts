@@ -36,8 +36,8 @@ export interface HttpErrorCase {
   code: string;
   /** 文案：字符串 = 精确、正则 = 包含（`/^/` 对应原块的 `expect.any(String)`）、`null` = 原块未断言 */
   message: string | RegExp | null;
-  /** 校验失败字段的精确键集；`null` = 原块未断言 */
-  fields: string[] | null;
+  /** 校验失败字段：字符串数组 = 精确键集；`null` = 断言「**没有** `fields` 键」（对应原块的 `toEqual({success:false,error:{code,message}})` 形状）；`"any"` = 原块对 fields 无任何断言 */
+  fields: string[] | null | "any";
 }
 
 /** 被测 app（Hono 实例或 `ServerHandle.app`：只要 request 形状一致） */
@@ -68,5 +68,6 @@ export async function expectHttpError(target: HttpTarget, row: HttpErrorCase): P
   expect(body.error.code, row.name).toBe(row.code);
   if (typeof row.message === "string") expect(body.error.message, row.name).toBe(row.message);
   else if (row.message !== null) expect(body.error.message, row.name).toMatch(row.message);
-  if (row.fields !== null) expect(body.error.fields, row.name).toEqual(row.fields);
+  if (Array.isArray(row.fields)) expect(body.error.fields, row.name).toEqual(row.fields);
+  else if (row.fields === null) expect("fields" in body.error, row.name).toBe(false);
 }

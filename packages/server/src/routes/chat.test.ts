@@ -970,8 +970,8 @@ describe("POST /chat 开流前校验（JSON 错误，非 SSE）", () => {
   });
 
   it.each([
-    { name: "请求体缺 message → 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/chat", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "请求体带未知字段 → 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/chat", body: { message: "hi", nope: 1 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "请求体缺 message → 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/chat", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "请求体带未知字段 → 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/chat", body: { message: "hi", nope: 1 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
     await expectHttpError(buildApp(createChatRoutes()), row);

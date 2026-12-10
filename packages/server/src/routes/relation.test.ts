@@ -110,9 +110,9 @@ describe("POST /relation 创建", () => {
   // 行里的 source_id / target_id 用占位值：relation_type 语法校验在 schema 层（端点解析在后），
   // 行断言只咬错误信封
   it.each([
-    { name: "relation_type 语法非法（纯空白）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/relation", body: { source_type: "character", source_id: "char-a", target_type: "character", target_id: "char-b", relation_type: "   " }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "relation_type 语法非法（超长）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/relation", body: { source_type: "character", source_id: "char-a", target_type: "character", target_id: "char-b", relation_type: "宿".repeat(33) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "relation_type 语法非法（控制字符）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/relation", body: { source_type: "character", source_id: "char-a", target_type: "character", target_id: "char-b", relation_type: "宿\u0000敌" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "relation_type 语法非法（纯空白）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/relation", body: { source_type: "character", source_id: "char-a", target_type: "character", target_id: "char-b", relation_type: "   " }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "relation_type 语法非法（超长）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/relation", body: { source_type: "character", source_id: "char-a", target_type: "character", target_id: "char-b", relation_type: "宿".repeat(33) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "relation_type 语法非法（控制字符）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/relation", body: { source_type: "character", source_id: "char-a", target_type: "character", target_id: "char-b", relation_type: "宿\u0000敌" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     await seed();
     await expectHttpError(app, row);
@@ -471,9 +471,9 @@ describe("GET /relation 查询", () => {
   });
 
   it.each([
-    { name: "depth 缺失 → 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/relation", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "depth 非法（5）→ 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/relation?depth=5", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "depth 非法（abc）→ 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/relation?depth=abc", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "depth 缺失 → 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/relation", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "depth 非法（5）→ 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/relation?depth=5", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "depth 非法（abc）→ 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/relation?depth=abc", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     await seed();
     await expectHttpError(app, row);
@@ -603,8 +603,8 @@ describe("PUT /relation/:id 更新元数据", () => {
 
   it.each([
     { name: "不存在 → 404 RELATION_NOT_FOUND", method: "PUT", path: "/api/v1/relation/rel-999", body: { metadata: { label: "x" } }, status: 404, code: "RELATION_NOT_FOUND", message: null, fields: null },
-    { name: "缺 metadata → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/relation/rel-1", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
-    { name: "未知键 → 400 VALIDATION_ERROR（strict）", method: "PUT", path: "/api/v1/relation/rel-1", body: { metadata: { label: "x" }, source_id: "sc-1" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "缺 metadata → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/relation/rel-1", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    { name: "未知键 → 400 VALIDATION_ERROR（strict）", method: "PUT", path: "/api/v1/relation/rel-1", body: { metadata: { label: "x" }, source_id: "sc-1" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     await seed();
     await expectHttpError(app, row);
