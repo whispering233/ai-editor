@@ -51,13 +51,7 @@ import type { ProjectContext } from "./project-context.js";
 /** 备份目录名（项目目录内 .backups/，随书籍移动自然携带） */
 export const BACKUPS_DIR_NAME = ".backups";
 
-/**
- * **遗留白名单**（2026-09 会话移出备份后只剩这一条）：`sessions/` 曾是随包目录，现在是
- * **纯本地目录**（不进任何 zip）。本清单只服务「接受旧包」——`isAllowedBackupEntry` /
- * `validateBackupPackage` 放行 `sessions/**` 条目（存量旧包继续可导入），条目内容**一律忽略**
- * （恢复/导入/云拉取都不写不删本机会话）。
- * `SESSIONS_DIR_NAME` 取自 agent 包的 pi 运行时（会话目录的唯一事实来源）。
- */
+/** **遗留白名单**：只服务「接受旧包」——`isAllowedBackupEntry` / `validateBackupPackage` 放行 `sessions/**` 条目且内容**一律忽略**（`sessions/` 已移出备份、不进任何 zip）。`SESSIONS_DIR_NAME` 取自 agent 包 pi 运行时（会话目录唯一事实来源）。 */
 export const LEGACY_PACKED_DIR_NAMES: readonly string[] = [SESSIONS_DIR_NAME];
 
 /** 备份包条目白名单判定（三文件 + 可选 AGENTS.md + 遗留目录前缀——逐名比对天然防 zip 路径穿越；
@@ -68,13 +62,7 @@ export function isAllowedBackupEntry(name: string): boolean {
   return LEGACY_PACKED_DIR_NAMES.some((d) => name.startsWith(`${d}/`)) && !name.split("/").includes("..");
 }
 
-/**
- * 备份标签（名称段）不得等于 WebDAV 应用密码：标签会进 `.backups/` 文件名并随备份上传到云盘，
- * 凭据一旦落在文件名上就等于向云端广播（见 `cloud/state.ts` `equalsCredential` 的事故记录）。
- * 与设备名（`configuredDeviceName` / `writeCloudConfig`）同一不变式，两处入口共用同一比较口径。
- *
- * @throws HttpError 400 VALIDATION_ERROR 标签等于应用密码（未配置云盘/无密码 → 恒不触发）
- */
+/** 备份标签（名称段）不得等于 WebDAV 应用密码：标签会进 `.backups/` 文件名并上传云盘，凭据落在文件名上即向云端广播（`cloud/state.ts` `equalsCredential` 的事故记录）；与设备名（`configuredDeviceName` / `writeCloudConfig`）同一不变式与比较口径。标签等于应用密码 → 400 `VALIDATION_ERROR`（未配置云盘/无密码恒不触发）。 */
 function assertNotCredential(label: string): void {
   if (!equalsCredential(label, readWebdavConfig()?.password)) return;
   throw new HttpError(
@@ -87,13 +75,7 @@ function assertNotCredential(label: string): void {
 /** 解压总字节预算（200MB，zip 炸弹防御——与 import 同款，restore 复用） */
 export const MAX_UNZIP_BUDGET = 200 * 1024 * 1024;
 
-/**
- * mtime 变更判定容差（毫秒）：备份管道内 wal_checkpoint 会把 WAL 合并回 data.db 主文件，
- * 其 mtime 刷新到「备份时刻」（毫秒精度）。文件名时间戳为毫秒精度，
- * 文件名截断误差已消除——但容差**保留 1s**：粗粒度 mtime 文件系统（如 FAT/exFAT 2s 粒度）
- * 下，严格 `mtime > lastBackupAt` 仍可能误判，1s 容差是必要防御；最小 tick 5 分钟，
- * 用户变更必然超出容差窗口。
- */
+/** mtime 变更判定容差（毫秒）：备份管道内 wal_checkpoint 会把 WAL 合并回主文件并把 mtime 刷到「备份时刻」，故**保留 1s**——粗粒度 mtime 文件系统（FAT/exFAT 2s 粒度）下严格 `mtime > lastBackupAt` 仍可能误判；最小 tick 5 分钟，用户变更必然超出容差窗口。 */
 const BACKUP_CHANGE_TOLERANCE_MS = 1000;
 
 /**
@@ -118,14 +100,7 @@ function assertBackupFileNameFormat(fileName: string): NonNullable<ReturnType<ty
 
 // ============ 备份管道（与导出共用打包管道，避免复制） ============
 
-/**
- * 打包当前项目为 zip（export 同款管道）：
- * wal_checkpoint(TRUNCATE) 把 WAL 合并回主文件（zip 内 data.db 为完整快照，
- * 无需附带 -wal/-shm）→ zipSync 打包（键序稳定：project.json → outline.json → data.db → AGENTS.md）。
- * **条目 = 三文件 + 可选项目文件（`AGENTS.md` / `prompts.json`，各自存在才追加，包内条数 3–5）**——`sessions/` 是纯本地目录，
- * 不进任何 zip（备份/导出/云端）；正文与参考资料在 data.db 内。
- * 三文件缺失任一 → 抛错（打开的项目三文件必然齐全，缺失即损坏，不导出半成品包）。
- */
+/** 打包当前项目为 zip（export 同款管道）：wal_checkpoint(TRUNCATE) 把 WAL 合并回主文件（zip 内 data.db 即完整快照，无需 -wal/-shm）→ zipSync 打包（键序稳定：project.json → outline.json → data.db → AGENTS.md）。**条目 = 三文件 + 可选项目文件（`AGENTS.md` / `prompts.json`，存在才追加）**；`sessions/` 是纯本地目录、不进任何 zip；三文件缺失任一即抛错（不导出半成品包）。 */
 export function createBackupZip(project: ProjectContext): Uint8Array<ArrayBuffer> {
   const dir = project.root;
   checkpointWal(project.db);
@@ -197,9 +172,8 @@ export function writeBackup(project: ProjectContext, opts?: { name?: string; kin
     assertNotCredential(sanitized);
     name = sanitized;
   }
- // 统计快照仅小说工作区需要（练习区没有人物/设定/章，文件名不写统计段）；
- // 在打包前取（同一连接同一时刻视角）；设备名 = 当前生效值
- //（云端配置的 device 优先，缺省 = 本机 hostname 派生，见 cloud/device.ts）
+ // 统计快照仅小说工作区需要（练习区没有人物/设定/章，文件名不写统计段），在打包前取；
+ // 设备名 = 当前生效值（云端配置的 device 优先，缺省 = 本机 hostname 派生，见 cloud/device.ts）
   const stats = resolveWorkspaceKind(project.config.kind) === "novel" ? getBackupStats(project.db, project.root) : undefined;
   const device = currentDeviceName();
   const zip = createBackupZip(project);
@@ -418,12 +392,7 @@ function concatChunks(chunks: Uint8Array[], totalSize: number): Uint8Array {
   return out;
 }
 
-/**
- * 带预算的 zip 解压（ora-4 zip 炸弹防御，自 import 提取）：
- * fflate Unzip 流式解压（同步 push）——onfile 回调中**只解压白名单条目**（未知条目
- * 仅记名不 start，省预算；白名单检查由调用方用 names 列表执行），ondata 累计解压总字节，
- * 超过预算抛 HttpError 中止。返回 { entries（白名单条目解压结果）, names（全部条目名）}。
- */
+/** 带预算的 zip 解压（zip 炸弹防御，自 import 提取）：fflate Unzip 流式解压（同步 push）——onfile 回调中**只解压白名单条目**（未知条目仅记名不 start，白名单判定由调用方用 names 执行），ondata 累计解压总字节、超预算抛 HttpError 中止。返回 { entries, names }。 */
 function unzipWithBudget(zipData: Uint8Array, budget: number): { entries: Record<string, Uint8Array>; names: string[] } {
   const entries: Record<string, Uint8Array> = {};
   const names: string[] = [];
@@ -445,9 +414,8 @@ function unzipWithBudget(zipData: Uint8Array, budget: number): { entries: Record
     };
     file.start();
   });
- // 关键（fflate API）：Unzip 默认仅注册 stored(0) 解码器——deflate(8) 压缩的
- // zip（zipSync 默认）必须显式 register(UnzipInflate)，否则 start 报 unknown
- // compression type（fflate README 明确要求）
+ // 关键（fflate API）：Unzip 默认仅注册 stored(0) 解码器——deflate(8) 压缩的 zip（zipSync 默认）
+ // 必须显式 register(UnzipInflate)，否则 start 报 unknown compression type
   unzipper.register(UnzipInflate);
   unzipper.push(zipData, true);
  // 防御：无 EOCD/零条目的输入 Unzip 流式**静默返回空**（unzipSync 会抛）——
@@ -557,14 +525,8 @@ export function validateBackupPackage(zipData: Uint8Array): {
       throw new HttpError(400, "VALIDATION_ERROR", "备份包内 outline.json 不是合法 JSON");
     }
 
- // data.db 校验顺序（ora-4）：**文件大小 > 0 → 打开成功 → user_version**——
- // 0 字节文件 SQLite 会当新库打开（user_version=0），必须先按坏包拒绝（400 而非 409）；
- // 非 SQLite 内容打开失败 → 400 坏包。
- // user_version 判定（卡规格追加句）：
- // v === SCHEMA_VERSION → 接受（现状）
- // v < SCHEMA_VERSION → **有迁移路径**（MIGRATIONS 存在连续链，替换后 open 时自动前向
- // 迁移，数据保全完整）→ 接受；**无迁移路径** → 409（文案标注版本过旧无路径）
- // v > SCHEMA_VERSION → 409（备份来自更高版本程序）
+ // data.db 校验顺序：**大小 > 0 → 打开成功 → user_version**——0 字节文件 SQLite 会当新库打开（user_version=0），
+ // 必须先按坏包拒绝（400 而非 409）。v === SCHEMA_VERSION 接受；v < 且有迁移路径接受、无路径 409；v > 409（来自更高版本）
     const dbPath = join(tmpDir, DATA_DB_FILE_NAME);
     if (statSync(dbPath).size === 0) {
       throw new HttpError(400, "VALIDATION_ERROR", "备份包内 data.db 为空文件（损坏包）");
@@ -600,19 +562,7 @@ export function validateBackupPackage(zipData: Uint8Array): {
   }
 }
 
-/**
- * 覆盖类写包入口的工作区类型校验（2026-10 裁定 d）：包内 kind（`validateBackupPackage`
- * 已经 shared 兜底：缺失/未知 → `novel`）必须等于**目标工作区**的 kind。
- *
- * 不等 → 400 `KIND_MISMATCH`（文案与 `docs/api/error-code.md` 逐字一致；中文名取 shared
- * `WORKSPACE_KIND_LABELS`——`novel` / `practice` 是程序设计侧词，不出现在用户可见文案里），
- * **调用方不得改动三文件内容**
- *（异类型包的数据形状在目标工作区没有消费面，静默成功比明确报错更糟）。
- *
- * 三处消费（`docs/design/60-practice.md`「周边管道零新增」的唯一例外）：
- * `restoreBackup`（= `POST /project/backup/restore` 与 `POST /cloud/pull` 共用）与
- * `POST /project/import` 的 id 命中覆盖恢复分支。**新建入口不校验**（无目标可比，按包内 kind 落目录）。
- */
+/** 写包入口的类型校验：包内 kind（缺失/未知 → `novel`，`validateBackupPackage` 已 shared 兜底）必须等于**目标工作区**的 kind；不等 → 400 `KIND_MISMATCH`（`docs/api/error-code.md` 逐字；中文名取 shared `WORKSPACE_KIND_LABELS`），**调用方不得改动三文件内容**。消费点 = `restoreBackup`（restore 与 `POST /cloud/pull` 共用）与 `POST /project/import` 的 id 命中覆盖分支（`docs/design/60-practice.md`「周边管道零新增」的唯一例外）；新建入口不校验（按包内 kind）。 */
 export function assertBackupKindMatches(packageKind: WorkspaceKind, targetKind: WorkspaceKind): void {
   if (packageKind === targetKind) return;
   throw new HttpError(
@@ -664,15 +614,7 @@ export function hasFileChangesSince(project: ProjectContext, since: Date): boole
   return hasChangesSince(project, since, { extraFiles: PROJECT_EXPORT_OPTIONAL_FILE_NAMES });
 }
 
-/**
- * mtime 变更判定内核（唯一调用方 `hasFileChangesSince`）：
- * 三文件（`data.db`/`-wal` 带 `BACKUP_CHANGE_TOLERANCE_MS` 容差，其余**严格** `>`）→ 额外单文件
- * （`scope.extraFiles`，严格；ENOENT = 该可选文件不存在，不算变更）。
- *
- * 容差只给 `data.db` 与 `-wal` 的原因：备份/推送管道内的 `wal_checkpoint` 会把其 mtime 刷到
- * 同步时刻，严格比较会自激误判「永远有改动」；其余文件不会被管道写入，给容差反而会让
- * 「基准后 1 秒内的改动」被长期漏判（基准是不推进的固定值，直到下次同步才前移）。
- */
+/** mtime 变更判定内核（唯一调用方 `hasFileChangesSince`）：三文件（`data.db` / `-wal` 带 `BACKUP_CHANGE_TOLERANCE_MS` 容差，其余**严格** `>`）→ 额外单文件（`scope.extraFiles`，严格；ENOENT = 该可选文件不存在，不算变更）。容差只给 `data.db` 与 `-wal`：管道内的 `wal_checkpoint` 会把它们的 mtime 刷到同步时刻，严格比较会自激误判「永远有改动」；其余文件不被管道写入，给容差反而长期漏判。 */
 function hasChangesSince(
   project: ProjectContext,
   since: Date,
@@ -713,14 +655,7 @@ export function latestParseableBackupTime(project: ProjectContext): Date | null 
   return latestBackupTime(join(project.root, BACKUPS_DIR_NAME));
 }
 
-/**
- * 「本机有改动未进最新备份」（卡 B，`GET /cloud/status` 的 `local.backupStale`）：
- * 最新一份本地备份的时间早于最新创作改动（口径 = `hasFileChangesSince`，与备份 tick / 自动推送同一把尺子）。
- * **没有任何可解析备份 → true**
- *（那时推送会 404「没有可推送的备份」，语义上也是「还没有能代表当前的档」）。
- *
- * 用途：自动推送的守卫（有未备份改动时跳过，不做「按需备份」——备份归本地、云端只是镜像）。
- */
+/** 「本机有改动未进最新备份」（`GET /cloud/status` 的 `local.backupStale`）：最新一份本地备份的时间早于最新创作改动（口径 = `hasFileChangesSince`，与备份 tick / 自动推送同一把尺子）。**没有任何可解析备份 → true**（那时推送会 404）。用途 = 自动推送守卫（有未备份改动时跳过，不做「按需备份」）。 */
 export function hasUnbackedChanges(project: ProjectContext): boolean {
   const latest = latestParseableBackupTime(project);
   if (latest === null) return true;
@@ -941,9 +876,8 @@ export function overwriteProjectFiles(
     }
     project.config = restoredConfig;
   } catch (err) {
- // P1-2：替换/重连失败——writeProjectFilesFromBackup 已记录文件替换清单（含快照名），
- // 此处尝试恢复连接（原库可能未被替换或已替换为校验过的有效库）；重连失败时连接悬挂，
- // 记日志供排查，由路由层（restore/import）catch 后检查 db.open 清空单例
+ // P1-2：替换/重连失败——writeProjectFilesFromBackup 已记录文件替换清单（含快照名），此处尝试恢复连接；
+ // 重连失败时连接悬挂，记日志供排查，由路由层（restore/import）catch 后检查 db.open 清空单例
     let reopened = true;
     try {
       project.db = openDatabase(dbPath);

@@ -97,14 +97,7 @@ export function isCategoryEnabled(cat: DebugCategory): boolean {
   return configCategories === null || configCategories.has(cat);
 }
 
-/**
- * 调试日志输出（类别 + 前缀，如 debugLog("chat", "chat", "text delta=+12") → "[chat] text delta=+12"、
- * debugLog("request", "llm", "request model=...") → "[llm] request model=..."——类别与输出前缀解耦：
- * chat 事件归 chat 类别、[llm] 前缀下 request/usage 归各自类别）。
- * 类别未开启时**零开销早退**：不拼接参数、不调用 console.debug。
- * 输出走 console.debug（stderr 通道；hono/logger 走 console.log stdout——两类日志分通道，
- * 便于 shell 按需过滤）。
- */
+/** 调试日志输出（类别 + 前缀，类别与输出前缀解耦）：类别未开启时**零开销早退**（不拼接参数、不调用 console.debug）；输出走 console.debug（stderr 通道），hono/logger 走 console.log（stdout）——两类日志分通道，便于 shell 按需过滤。 */
 export function debugLog(cat: DebugCategory, prefix: string, ...args: unknown[]): void {
   if (!isCategoryEnabled(cat)) return;
   console.debug(`[${prefix}]`, ...args);

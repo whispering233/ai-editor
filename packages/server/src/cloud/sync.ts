@@ -211,13 +211,7 @@ function archiveCloudHead(project: ProjectContext, fileName: string, bytes: Uint
   return { fileName };
 }
 
-/**
- * 书名改名后同步云端目录名（WebDAV `MOVE`，卡 4）。
- *
- * 调用方（`POST /project/rename`）**不阻塞本地改名**：云端慢/不可达时改名照常成功，失败只记日志——
- * 下一轮推送/状态检查会按 `-<projectId>` 后缀回退扫描重新定位（只是云端目录名暂时落后）。
- * 云端还没有这本书的目录（从未推送过）→ 直接返回，不创建。
- */
+/** 书名改名后同步云端目录名（WebDAV `MOVE`）：调用方（`POST /project/rename`）**不阻塞本地改名**——云端慢/不可达时改名照常成功，失败只记日志，下一轮推送/状态检查按 `-<projectId>` 后缀回退扫描重新定位（只是云端目录名暂时落后）；云端还没有这本书的目录（从未推送过）→ 直接返回，不创建。 */
 export async function renameCloudDir(project: ProjectContext): Promise<void> {
   const webdav = readWebdavConfig();
   if (webdav === null) return;
@@ -272,10 +266,8 @@ export function computeCloudSync(
     lastSyncAt,
     dirty,
     latestBackupFileName: latestLocalBackupName(join(project.root, BACKUPS_DIR_NAME)),
-    // 「有改动未进最新备份」**且**「确有未同步改动」：后者把「管道自己刚写下的文件」排掉——
-    // 拉取/恢复会用刚生成的快照（时间戳早于写入）当最新备份，若只看 mtime 会立刻误报「有改动未进备份」
-    //（用户实测）。自动路径的守卫用的是**纯** `hasUnbackedChanges`（那边必须严格：最新备份确实落后于本机状态
-    // 就不能推，否则会把旧内容推上去），两者口径不同是有意的。
+    // 「有改动未进最新备份」**且**「确有未同步改动」：后者把「管道自己刚写下的文件」排掉——拉取/恢复会用刚生成的快照
+    // （时间戳早于写入）当最新备份，只看 mtime 会立刻误报（用户实测）；自动路径的守卫用的是**纯** `hasUnbackedChanges`（那边必须严格），口径不同是有意的。
     backupStale: hasUnbackedChanges(project) && dirty,
     // 自动推送最近一次失败（缺省不出现——成功即清，见 cloud/auto-push.ts）
     ...(state?.lastAutoPushError !== undefined ? { lastAutoPushError: state.lastAutoPushError } : {}),
@@ -296,19 +288,8 @@ export interface PullOptions {
   fileName?: string;
 }
 
-/**
- * 从云端拉取一份备份应用到当前项目（`POST /cloud/pull` 的实现）。
- *
- * 流程：定位书目录 → 列目录取目标（缺省 head）→ 下载 → 原样落进本地 `.backups/`（校验失败则回收）→
- * 走 **restore 管道**（覆盖前自动快照 + 校验 + **工作区类型校验**（包内 kind ≠ 当前工作区 kind →
- * 400 `KIND_MISMATCH`，不动三文件 + 项目规则）+ **三文件 + 项目规则覆盖** + db 重连 + 重启备份定时器；
- * 本机 `sessions/` **不写不删**）→ 更新同步状态
- *（`lastPushedFileName` = 拉到的这份，既是新的冲突判定基准，也是「本机已基于该版本」的标记；
- * `lastSeenCloudFiles` = 当前云端集合 → 立刻复查不会判「云端有更新」）。
- *
- * @throws HttpError 409 CLOUD_NOT_CONFIGURED、404 CLOUD_FILE_NOT_FOUND、400 VALIDATION_ERROR（坏包/文件名非法）、
- *   400 KIND_MISMATCH（包内工作区类型与当前工作区不符）、409 SCHEMA_VERSION_MISMATCH（备份来自更高版本）、502 三码
- */
+/** 从云端拉取一份备份应用到当前项目（`POST /cloud/pull`）：定位书目录 → 列目录取目标（缺省 head）→ 下载 → 原样落本地 `.backups/`（校验失败则回收）→ 走 **restore 管道**（覆盖前自动快照 + 校验 + **工作区类型校验**（包内 kind ≠ 当前 → 400 `KIND_MISMATCH`，不动三文件）+ 三文件与项目规则覆盖 + db 重连 + 重启备份定时器；本机 `sessions/` 不写不删）→ 更新同步状态。
+ * 同步状态 = `lastPushedFileName`（拉到的这份：既是新的冲突判定基准，也是「本机已基于该版本」标记）+ `lastSeenCloudFiles`（当前云端集合 ⇒ 立刻复查不会判「云端有更新」）。抛出：409 `CLOUD_NOT_CONFIGURED`、404 `CLOUD_FILE_NOT_FOUND`、400 `VALIDATION_ERROR`（坏包/文件名非法）/ `KIND_MISMATCH`、409 `SCHEMA_VERSION_MISMATCH`、502 三码。 */
 export async function pullBackup(project: ProjectContext, options: PullOptions = {}): Promise<CloudPullResult> {
   const webdav = requireWebdav();
   if (options.fileName !== undefined && parseBackupFileName(options.fileName) === null) {
@@ -373,12 +354,7 @@ export async function pullBackup(project: ProjectContext, options: PullOptions =
   };
 }
 
-/**
- * 推送一份本地备份到云端（`POST /cloud/push` 的实现）。
- *
- * @throws HttpError 409 CLOUD_NOT_CONFIGURED / CLOUD_CONFLICT、400 VALIDATION_ERROR / CLOUD_BACKUP_TOO_LARGE、
- *   404 VALIDATION_ERROR（本地备份不存在）、502 CLOUD_AUTH_FAILED / CLOUD_UNREACHABLE / CLOUD_QUOTA_EXCEEDED
- */
+/** 推送一份本地备份到云端（`POST /cloud/push`）。抛出：409 `CLOUD_NOT_CONFIGURED` / `CLOUD_CONFLICT`、400 `VALIDATION_ERROR` / `CLOUD_BACKUP_TOO_LARGE`、404 `VALIDATION_ERROR`（本地备份不存在）、502 `CLOUD_AUTH_FAILED` / `CLOUD_UNREACHABLE` / `CLOUD_QUOTA_EXCEEDED`。 */
 export async function pushBackup(project: ProjectContext, options: PushOptions = {}): Promise<PushResult> {
   const webdav = requireWebdav();
   const local = resolveLocalBackup(project, options.fileName);
@@ -429,9 +405,8 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
     );
   }
 
-  // ⑤ 上传：临时名 → MOVE（正式名下永远是完整包；MOVE 失败清理临时名后抛出）
-  // 已存在同名同大小的份 → **跳过上传**（用户连点、上次推完又推、自动推送重试）：既省云盘配额，
-  // 也避开「目标已存在」在部分云盘上的 MOVE 语义差异（坚果云即使带 `Overwrite: T` 也回 409 DuplicateName）
+  // ⑤ 上传：临时名 → MOVE（正式名下永远是完整包；MOVE 失败清理临时名后抛出）。已存在同名同大小的份 → **跳过上传**：
+  // 省云盘配额，也避开「目标已存在」在部分云盘上的 MOVE 语义差异（坚果云即使带 `Overwrite: T` 也回 409 DuplicateName）
   const alreadyThere = entries.some((entry) => !entry.isCollection && entry.name === local.fileName && entry.size === local.size);
   if (!alreadyThere) {
     const tmpName = `${CLOUD_TMP_PREFIX}${local.fileName}`;
@@ -453,10 +428,8 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
   const pruned = await pruneCloudBackups(client, dirName, await client.list(dirName).then((list) => list ?? []));
   const after = (await client.list(dirName)) ?? [];
 
-  // ⑦ 更新本机同步状态（推送成功后；`baseEntries` 已停写——存量旧值读侧容忍，不再重写）
-  // `lastAutoPushError` 的**唯一清除点**在这里（`undefined` 在合并写下即删除该键）：口径是
-  // 「最近一次自动推送失败」——任何一次推送成功都证明它已过期，不能只由自动路径清
-  //（否则用户手动推送成功后，面板仍常驻一行过期的失败提示；见卡 7 oracle 反例 4）
+  // ⑦ 更新本机同步状态（推送成功后；`baseEntries` 已停写——存量旧值读侧容忍，不再重写）。
+  // `lastAutoPushError` 的**唯一清除点**在这里：任何一次推送成功都证明「最近一次自动推送失败」已过期，不能只由自动路径清（否则手动推送成功后面板仍常驻过期提示）
   writeBookState(projectId, {
     dirName,
     lastPushedFileName: local.fileName,

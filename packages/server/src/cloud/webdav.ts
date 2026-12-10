@@ -37,11 +37,7 @@ export interface DavEntry {
   href: string;
   /** 末段名称（已解码，如 `20260813-101530123-自动-苹果本-人物32-设定58-章120.zip`） */
   name: string;
-  /**
- * 解码后的**基路径相对**路径（如 `书-proj-x/file.zip`）：base 带路径前缀时
- *（如 `https://host/dav/ai-editor`）服务端 href 多出的 `dav/ai-editor` 段会被剥掉
- *（由 `list()` 归一，`parsePropfind` 保留服务端原样）
- */
+  /** 解码后的**基路径相对**路径（如 `书-proj-x/file.zip`）：base 带路径前缀（如 `https://host/dav/ai-editor`）时服务端 href 多出的 `dav/ai-editor` 段会被剥掉（由 `list()` 归一，`parsePropfind` 保留服务端原样） */
   path: string;
   isCollection: boolean;
   /** 字节数（集合或未提供 → null） */
@@ -160,12 +156,7 @@ function isSelf(entryPath: string, relPath: string): boolean {
 }
 
 /** 创建 WebDAV 客户端（每个云端操作会话一个；无内部状态） */
-/**
- * 应用在用户云盘根**下面**固定使用的子目录名（工作根）。**唯一拼接点就在本函数**：
- * `cloud.json` 的 `webdav.url` 与设置页里，都只表达「用户的云盘根」（如 `https://dav.jianguoyun.com/dav`），
- * 用户不需要知道我们怎么放东西；实际读写一律发生在 `<云盘根>/ai-editor/…` 下。
- * 好处：设计语义留在应用侧（用户云盘根不被书目录污染），配置里也不出现我们的目录约定。
- */
+/** 应用在用户云盘根**下面**固定使用的子目录名（工作根）。**唯一拼接点就在本函数**：`cloud.json` 的 `webdav.url` 与设置页都只表达「用户的云盘根」，实际读写一律发生在 `<云盘根>/ai-editor/…` 下——设计语义留在应用侧（用户云盘根不被书目录污染），配置里也不出现我们的目录约定。 */
 export const CLOUD_WORK_DIR = "ai-editor";
 
 export function createWebdavClient(options: WebdavClientOptions): WebdavClient {
@@ -216,10 +207,8 @@ export function createWebdavClient(options: WebdavClientOptions): WebdavClient {
       });
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
- // undici 的顶层错误常是笼统的 `fetch failed`，真正的诊断信息在 `cause.code`
- // （ECONNREFUSED/ENOTFOUND/ETIMEDOUT…）——把它带上，让「测试连接」的提示可行动。
- // 多地址轮询全失败时 undici 抛 AggregateError（`cause.errors[]`，本身没有 `code`）——
- // 那时逐个取 `errors[].code`，否则文案又退化成无信息量的 `fetch failed`（卡 5 复核登记的坑）。
+ // undici 的顶层错误常是笼统的 `fetch failed`，真正的诊断信息在 `cause.code`（ECONNREFUSED/ENOTFOUND/ETIMEDOUT…）——
+ // 把它带上让「测试连接」的提示可行动；多地址轮询全失败时抛 AggregateError（`cause.errors[]`，本身无 `code`），需逐个取 `errors[].code`
       const causeCode = describeErrorCause((err as { cause?: unknown }).cause);
       const detail =
         causeCode !== null && !reason.includes(causeCode) ? `${reason}（${causeCode}）` : reason;
@@ -238,10 +227,7 @@ export function createWebdavClient(options: WebdavClientOptions): WebdavClient {
   }
 
   /**
- * 底层错误的「可读原因」：优先 `cause.code`（`ECONNREFUSED`/`ENOTFOUND`/`ETIMEDOUT`…）；
- * `cause` 是 `AggregateError`（多地址/多族轮询全失败）时取 `cause.errors[].code` 并**去重合并展示**
- * （如 `ECONNREFUSED/ETIMEDOUT`——比只报第一个更有诊断价值）。取不到 → null（调用方回退顶层 message）。
- */
+ * 底层错误的「可读原因」：优先 `cause.code`（`ECONNREFUSED`/`ENOTFOUND`/`ETIMEDOUT`…）；`cause` 是 `AggregateError`（多地址/多族轮询全失败）时取 `cause.errors[].code` 并**去重合并展示**（如 `ECONNREFUSED/ETIMEDOUT`——比只报第一个更有诊断价值）。取不到 → null（调用方回退顶层 message）。 */
 function describeErrorCause(cause: unknown): string | null {
   const direct = (cause as { code?: unknown } | null | undefined)?.code;
   if (typeof direct === "string" && direct !== "") return direct;
@@ -284,10 +270,8 @@ function describeErrorCause(cause: unknown): string | null {
       if (res.status !== 207 && !res.ok) await throwMapped(res, `列目录 ${urlOf(relPath, true)}`);
       const xml = await res.text();
       const parsed = parsePropfind(xml);
-      // **空 multistatus = 路径不存在**（不是「存在但为空」）：Depth:1 的 PROPFIND 对**存在的**集合
-      // 必然至少返回集合自身一个条目（我们随后会把它过滤掉，故「存在但空目录」也可能得到 `[]`——
-      // 区别就在这里：先看**原始**条目数）。部分服务器（坚果云实测）对不存在的集合回 207 + 空 body
-      // 而不是 404；若把它当「存在但空」，调用方会跳过 MKCOL，后续 PUT 才报 404 ObjectNotFound。
+      // **空 multistatus = 路径不存在**（不是「存在但为空」）：Depth:1 的 PROPFIND 对**存在的**集合必然至少返回集合自身
+      // 一个条目（随后被过滤掉）；坚果云等对不存在的集合回 207 + 空 body 而非 404，当成「存在但空」会跳过 MKCOL、后续 PUT 报 404
       if (parsed.length === 0) return null;
       return parsed
         .map((entry) => ({
@@ -339,10 +323,8 @@ function describeErrorCause(cause: unknown): string | null {
     },
 
     async move(fromRelPath, toRelPath) {
-      // RFC 4918：MOVE 的目标写在 `Destination` 头（绝对 URL）。
-      // `Overwrite: T`（默认）：**同一份备份重复推送**（用户连点、或上次推完清理失败再推）时
-      // 正式名已存在，覆盖它才是幂等语义；跨机器同名冲突由推送侧的 head 判定拦在前面，
-      // 不靠 MOVE 报 412 兜底（那会让「重推同一份」永远失败）。
+      // RFC 4918：MOVE 的目标写在 `Destination` 头（绝对 URL）。`Overwrite: T`（默认）：**同一份备份重复推送**时
+      // 正式名已存在，覆盖它才是幂等语义；跨机器同名冲突由推送侧的 head 判定拦在前面，不靠 MOVE 报 412 兜底
       const res = await davFetch("MOVE", urlOf(fromRelPath), {
         headers: { Destination: urlOf(toRelPath), Overwrite: "T" },
       });

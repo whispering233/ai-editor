@@ -126,14 +126,7 @@ export async function maybeAutoPush(project: ProjectContext, options: AutoPushOp
   return pushOnce(project, { writeThrottle: true, atMillis: now() });
 }
 
-/**
- * 关闭项目路径（`POST /project/close`，调用方 fire-and-forget）：
- * 「工作段结束」语义——**不受节流**、变更判定与定时路径相同（`hasFileChangesSince`；`sessions/` 不参与），
- * 且**不推进 `lastAutoPushAt`**（与 2 小时节流无关）。失败只记状态 + 日志。
- *
- * 调用时机：`setCurrentProject(null)` 之前启动即可——推送只读 `.backups/` 与 `cloud.json`，
- * 不碰 data.db 连接，故关闭顺序不影响正确性。
- */
+/** 关闭项目路径（`POST /project/close`，调用方 fire-and-forget）：「工作段结束」语义——**不受节流**，变更判定与定时路径相同（`hasFileChangesSince`；`sessions/` 不参与），且**不推进 `lastAutoPushAt`**；失败只记状态 + 日志。调用时机在 `setCurrentProject(null)` 之前即可（推送只读 `.backups/` 与 `cloud.json`，不碰 data.db 连接，关闭顺序不影响正确性）。 */
 export async function autoPushOnClose(project: ProjectContext): Promise<void> {
   if (autoPushOff()) return;
   // 卡 B：有改动未进最新备份 → 跳过（同定时路径；免得把落后内容静默推上去让另一台误以为已同步）

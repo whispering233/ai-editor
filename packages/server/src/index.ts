@@ -146,40 +146,30 @@ export async function startServer(projectRoot: string, options: StartServerOptio
   const attempts = options.maxAttempts ?? range.attempts;
   const clientDist = options.clientDist ?? defaultClientDist();
 
- // 创作根归一化（2026-08 修复）：CLI 以相对路径启动（node packages/server/dist/index.js
- // test-project）时，原值直接注入会导致 GET /api/v1/project/list 返回相对 rootPath，
- // 前端 buildWorkspacePath(rootPath, kind, name) 拼出相对路径后，POST /project/create 的
- // resolveProjectDir 中 isAbsolute 校验失败 → 400 INVALID_PROJECT_PATH。此处统一基于
- // process.cwd resolve 为绝对路径（对绝对输入幂等），detectProject/setProjectRoot
- // 及其下游消费方全部使用归一化值；create/open 请求体 path 仍要求绝对（安全校验不变）。
+ // 创作根归一化：CLI 以相对路径启动（node packages/server/dist/index.js test-project）时，原值注入会让 project/list 返回相对
+ // rootPath，create 的 isAbsolute 校验失败（400）；此处基于 process.cwd resolve（对绝对输入幂等），create/open 请求体仍要求绝对。
   const root = resolve(projectRoot);
 
- // pi 配置目录（本机级，docs/design/config.md §1）：必须在任何 pi 实例之前落地——
- // 下面的 getSettingsManager() 与路由里的 ModelRuntime 都从 PI_CODING_AGENT_DIR 派生路径。
- // 缺省 ~/.ai-editor/pi-agent，用户可在设置页改成任意目录（与 pi CLI 的 ~/.pi/agent 隔离）。
+ // pi 配置目录（本机级，docs/design/config.md §1）：必须在任何 pi 实例之前落地——下面的 getSettingsManager()
+ // 与路由里的 ModelRuntime 都从 PI_CODING_AGENT_DIR 派生路径；缺省 ~/.ai-editor/pi-agent，可改（与 pi CLI 的 ~/.pi/agent 隔离）
   initPiAgentDir();
 
- // 调试配置初始化（**启动读一次**：<创作根>/.ai-editor/config.json——唯一来源，细粒度
- // 四类别 chat/request/usage/http；文件不存在/非法 JSON/结构不符 → 全关；
- // 不阻断启动。运行中改配置文件不生效——热加载 YAGNI）
+ // 调试配置初始化（**启动读一次**：<创作根>/.ai-editor/config.json——唯一来源，四类别
+ // chat/request/usage/http；文件不存在/非法 JSON/结构不符 → 全关且不阻断启动；运行中改配置文件不生效——热加载 YAGNI）
   initDebugConfig(root);
 
   // 云端存档状态初始化（卡 2）：创作根是 `cloud.json` 的定位依据（注入后 `cloud/state.ts` 才能
   // 读写配置；未注入 → 一律视为未配置——仅影响测试/降级路径，不阻断启动）
   initCloudState(root);
 
-  // 出站 HTTP dispatcher（嵌入 pi 运行时的必需环节，见 http-dispatcher.ts 文件头）：
-  // 装 undici dispatcher 以拿到 pi CLI 同款行为（IPv6 黑洞链路的 autoSelectFamily 退避 +
-  // 环境代理支持 + 可配 HTTP 空闲超时）；不装 → 部分网络下 provider 请求稳定 ETIMEDOUT。
+  // 出站 HTTP dispatcher（嵌入 pi 运行时的必需环节，见 http-dispatcher.ts 文件头）：装 undici dispatcher 拿到 pi CLI
+  // 同款行为（IPv6 黑洞链路的 autoSelectFamily 退避 + 环境代理支持 + 可配空闲超时）；不装 → 部分网络下 provider 请求稳定 ETIMEDOUT。
   const settings = getSettingsManager();
   applyHttpProxySettings(settings.getGlobalSettings().httpProxy);
   configureHttpDispatcher(settings.getHttpIdleTimeoutMs());
 
- // 检测语义（设计缺陷修复）：不再无条件初始化——待命态下 GET /project/config → 409
- // NO_PROJECT_OPEN，前端引导「新建/打开项目」（client store loadConfig 已处理该错误码）
-// 上次书籍恢复（2026-09 用户需求「打开时直接进入上一次选择的书籍」）：创作根自身不是项目时，
-// 按 <创作根>/.ai-editor/config.json 的 lastProject（上次 open 成功的目录）尝试打开——路径已
-// 删除/移动（无 project.json）或 project.json 损坏（readProjectFile 抛错）都静默回待命（书架页）
+ // 检测语义（设计缺陷修复）：不再无条件初始化——待命态下 GET /project/config → 409 NO_PROJECT_OPEN，前端引导「新建/打开项目」
+ // 上次书籍恢复：创作根自身不是项目时按 <创作根>/.ai-editor/config.json 的 lastProject 尝试打开——路径已删/移动（无 project.json）或 project.json 损坏都静默回待命（书架页）
   const project = detectProject(root) ?? detectLastProject(root);
   if (project !== null) {
     setCurrentProject(project); // 启动即打开（部署场景）；null 则保持待命
@@ -188,19 +178,16 @@ export async function startServer(projectRoot: string, options: StartServerOptio
     logSoftDeleteReconcile(reconcileSoftDelete(project));
   }
 
- // 书架模式（S1.5）：root = 创作根，GET /api/v1/project/list 扫描 books/ 子目录
- // 需要创作根路径（与 currentProject 无关——待命态也要能列书）；兼容旧语义：
- // 创作根自身有 project.json 仍按 detectProject 打开，list 只列 books/（根自身不是书）
+ // 书架模式：root = 创作根，GET /api/v1/project/list 扫描 books/ 子目录（与 currentProject 无关——待命态也要能列书）；
+ // 兼容旧语义：创作根自身有 project.json 仍按 detectProject 打开，list 只列 books/（根自身不是书）
   setProjectRoot(root);
 
   const app = new Hono();
 
  // 中间件装配顺序：错误兜底 →（调试）请求日志 → 来源校验
   app.onError(errorHandler());
- // 请求日志（hono 内置中间件，零新依赖）：**仅 http 类别开启时挂载**——测试与日常
- // 启动默认输出干净（hono logger 逐请求打印会刷屏）；调试配置 categories 含 "http"（或
- // env 回退全开）时每个请求打一行（方法 路径 状态码 耗时，hono logger 内置格式，
- // console.log stdout）
+ // 请求日志（hono 内置中间件，零新依赖）：**仅 http 类别开启时挂载**——测试与日常启动默认输出干净；开启时
+ // 每请求打一行（方法 路径 状态码 耗时，hono logger 内置格式，console.log stdout）
   if (isCategoryEnabled("http")) {
     app.use("*", logger());
   }
@@ -302,13 +289,8 @@ function listenOnce(fetchHandler: Parameters<typeof createAdaptorServer>[0]["fet
 
 // ============ 直接执行入口（bin/生产态：ai-editor [projectRoot]） ============
 
-/**
- * 解析 AI_EDITOR_PORT 环境变量（bin 入口用，防御非法输入）：
- * 合法范围 = 1-65535 的整数端口；未设置/空串/NaN/越界/非整数 → undefined，
- * 调用方回退当前形态的分段起点（`PORT_RANGES`）。此前 `Number("abc")` → NaN 会传入
- * 端口逻辑导致监听行为未定义；回退默认是文档声明端口，启动日志会打印实际端口，
- * 无歧义且不中断启动（与生产态端口容错精神一致，不升级为启动失败）。
- */
+/** 解析 AI_EDITOR_PORT 环境变量（bin 入口用，防御非法输入）：合法 = 1-65535 的整数；未设置/空串/NaN/越界/非整数 → undefined，
+ * 调用方回退当前形态的分段起点（`PORT_RANGES`）——此前 `Number("abc")` → NaN 会让监听行为未定义；回退默认是文档声明端口，启动日志会打印实际端口。 */
 export function parsePortEnv(value: string | undefined): number | undefined {
   if (value === undefined || value === "") return undefined;
   const n = Number(value);
@@ -344,15 +326,8 @@ export function resolveProjectRoot(input: ProjectRootInput): string {
   return input.cwd;
 }
 
-//
-// isDirectRun 判定（打包安装实测修复）：npm 安装 bin 后 node_modules/.bin/ai-editor 是指向
-// dist/index.js 的**符号链接**——经 bin 执行时 process.argv[1] 是 symlink 路径而非真实文件路径，
-// 直接与 import.meta.url 比较会误判为「非直接执行」导致进程静默退出（无输出、exit 0）。
-// 因此两侧都经 realpathSync 归一化后再比较。
-//
-// 桌面版（Electron 主进程 import 本模块，2026-09 实测）：Electron 的 process.argv[1] 是**命令行开关**
-// （如 `--no-sandbox`）而非脚本路径 → 未做防护的 realpathSync 抛 ENOENT 打挂整个主进程。
-// 故判定包一层 try/catch：路径不存在/不可解析一律判否（bin 语义不变，只是不再抛错）。
+// isDirectRun 判定：npm 安装 bin 后 `node_modules/.bin/ai-editor` 是**符号链接**，故两侧都经 realpathSync 归一化后再比较；
+// 桌面版的 process.argv[1] 是命令行开关而非脚本路径 ⇒ 包一层 try/catch（不可解析一律判否，不再抛 ENOENT 打挂主进程）。
 function isDirectExecution(): boolean {
   const entry = process.argv[1];
   if (entry === undefined) return false;
@@ -373,9 +348,8 @@ if (isDirectRun) {
     cwd: process.cwd(),
     dev,
   });
- // AI_EDITOR_PORT 环境变量可覆盖默认端口（端口策略；测试/多实例场景用，
- // 如打包安装冒烟与 dev server 并存时指定独立端口）——覆盖即绕过分段隔离；
- // 非法值（NaN/越界）回退当前形态的分段起点
+ // AI_EDITOR_PORT 环境变量可覆盖默认端口（测试/多实例场景，如打包安装冒烟与 dev server 并存时指定独立端口）；
+ // 覆盖即绕过分段隔离；非法值（NaN/越界）回退当前形态的分段起点
   const port = parsePortEnv(process.env.AI_EDITOR_PORT);
   const handle = await startServer(projectRoot, { dev, ...(port !== undefined ? { port } : {}) });
   console.log(

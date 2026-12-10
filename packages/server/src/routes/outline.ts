@@ -1,12 +1,8 @@
-// 大纲路由（S2.2）：GET/POST /outline、PUT /outline/:nodeId、PUT move、DELETE、GET path
+// 大纲路由：GET/POST /outline、PUT /outline/:nodeId、PUT move、DELETE、GET path
 //
-// 错误映射（db OutlineError → HttpError）：
-// NODE_NOT_FOUND → 404 OUTLINE_NODE_NOT_FOUND
-// PARENT_NOT_FOUND → 400 OUTLINE_NODE_NOT_FOUND（父不存在是参数问题，非资源访问）
-// INVALID_HIERARCHY → 400 VALIDATION_ERROR（严格三层违反）
-// OUTLINE_ANCESTOR_DELETED → 409 OUTLINE_ANCESTOR_DELETED
-// 说明：级联还原 / 物理清除 / 软删（cascadeRestore / cascadePurge / cascadeSoftDeleteRelations）
-// 都在 db 包 `queries/trash.ts` —— 本文件只负责「先 DB 后 JSON」的写序与错误映射，不自己拼 SQL。
+// 错误映射（db OutlineError → HttpError）：NODE_NOT_FOUND → 404 OUTLINE_NODE_NOT_FOUND；
+// PARENT_NOT_FOUND → 400 OUTLINE_NODE_NOT_FOUND（父不存在是参数问题，非资源访问）；INVALID_HIERARCHY → 400 VALIDATION_ERROR；
+// OUTLINE_ANCESTOR_DELETED → 409。级联还原 / 物理清除 / 软删都在 db 包 `queries/trash.ts`——本文件只负责「先 DB 后 JSON」的写序与错误映射。
 import { Hono } from "hono";
 import type { Db } from "@whispering233/ai-editor-db";
 import { cascadeSoftDeleteRelations, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
@@ -188,12 +184,8 @@ outlineRoutes.put("/:nodeId/move", async (c) => {
   return c.json(ok({ moved: true as const, ...result }));
 });
 
-// DELETE /api/v1/outline/:nodeId —— 软删 + 递归级联
-// 写序：**先 DB 后 JSON**——先级联软删 relation/delta，再原子写 outline.json；
-// 崩溃残留方向（DB 已级联、JSON 未标，节点未标 deleted）：无法从 DB 记录可靠反推
-// （实体侧级联会软删节点↔实体关系而节点仍存活），不在 S4.2 补标范围；
-// S4.2 启动一致性校验（consistency.ts）兜底幽灵反向：节点已软删而关联 relation/delta
-// 未软删 → 以节点软删为准补标 DB 记录（幂等自愈）
+// DELETE /api/v1/outline/:nodeId —— 软删 + 递归级联。写序：**先 DB 后 JSON**——先级联软删 relation/delta，再原子写 outline.json；
+// 崩溃残留方向（DB 已级联、JSON 未标）无法从 DB 记录可靠反推，不在补标范围；启动一致性校验（consistency.ts）兜底幽灵反向（节点已软删而关联 relation/delta 未软删 → 以节点软删为准补标，幂等自愈）。
 outlineRoutes.delete("/:nodeId", (c) => {
   const project = requireCurrentProject();
   const nodeId = c.req.param("nodeId");

@@ -34,24 +34,14 @@ export interface ProjectContext {
   db: Db;
 }
 
-// ============ currentProject 内存单例（S1.2） ============
-//
-// 语义：单进程内存中只有一个 currentProject，所有 API 调用共享；
-// create/open 切换它、close 清空它。多项目并发打开不在 MVP 范围（见 `docs/design/00-master-design.md`「不做的能力」）。
-// 模块级可变状态 + 显式读写函数：路由层可读可写。
+// ============ currentProject 内存单例 ============
+// 单进程只有一个 currentProject，所有 API 调用共享：create/open 切换、close 清空（多项目并发打开不在 MVP 范围，见 `docs/design/00-master-design.md`「不做的能力」）；模块级可变状态 + 显式读写函数。
 
 /** 当前打开的项目（null = 无） */
 let currentProject: ProjectContext | null = null;
 
-/**
- * 定时器钩子注册（composition 层，卡 7）——**模块加载时注册一次**：自动推送**不新起定时器**，
- * 挂在自动备份的 tick 链上（`backup.ts` 的 `setProjectTick`）。排程条件 = 自动备份频率开启
- * （自动推送只推已存在的本地备份，频率关闭就没有新档可推，见 `docs/design/40-cloud-sync.md` §5）。
- *
- * 钩子内的读写（`maybeAutoPush` 里的 `readWebdavConfig` / `readAutoPush`）依赖 `initCloudState(root)` 已执行；
- * 未注入（测试/降级）→ 读到「未配置」→ 不排程，无副作用。`startServer` 的顺序（`initCloudState`
- * 先于第一次 open）已满足。
- */
+/** 定时器钩子注册——**模块加载时注册一次**：自动推送**不新起定时器**，挂在自动备份的 tick 链上（`setProjectTick`）；排程条件 = 自动备份频率开启（`docs/design/40-cloud-sync.md` §5；`startServer` 已保证 `initCloudState` 先于第一次 open）。
+ * 钩子内的读写（`maybeAutoPush` 里的 `readWebdavConfig` / `readAutoPush`）依赖 `initCloudState(root)` 已执行；未注入（测试/降级）→ 读到「未配置」→ 不排程，无副作用。 */
 setProjectTick({
   onTick: (project) => void maybeAutoPush(project), // 内部自记失败状态，永不 reject
 });
@@ -64,9 +54,8 @@ export function setCurrentProject(project: ProjectContext | null): void {
   disposeProjectRuntime();
   currentProject = project;
   if (project !== null) {
- // 升级兜底（卡 A）：旧命名份不再被解析，若磁盘上只剩旧命名且**自动备份频率关闭**，
- // 用户点「立即备份」前列表会是空的——先补一份新格式档（best-effort，函数内部自吞异常记日志，
- // 不阻塞打开；已有可解析份则不做任何事）
+ // 升级兜底（卡 A）：旧命名份不再被解析，若磁盘上只剩旧命名且**自动备份频率关闭**，用户点「立即备份」前列表会是空的
+ // ——先补一份新格式档（best-effort，自吞异常记日志、不阻塞打开；已有可解析份则不做任何事）
     ensureParseableBackup(project);
     startAutoBackup(project);
   } else {
@@ -87,12 +76,8 @@ export function requireCurrentProject(): ProjectContext {
   return currentProject;
 }
 
-/**
- * 覆盖类入口（open / import / restore）失败后的单例自愈：连接已悬挂（`db.open === false`）时清空单例，
- * 让后续请求走 `requireCurrentProject` → 409 NO_PROJECT_OPEN（语义化错误，而不是落到 500）。
- * **始终 rethrow**——调用点写 `catch (err) { rethrowGuardingDanglingProject(err); }` 即结束，
- * 不可能「清了单例但把错误吞掉」。
- */
+/** 覆盖类入口（open / import / restore）失败后的单例自愈：连接已悬挂（`db.open === false`）时清空单例，让后续请求走
+ * `requireCurrentProject` → 409 NO_PROJECT_OPEN（而不是落到 500）。**始终 rethrow**——调用点写 `catch (err) { rethrowGuardingDanglingProject(err); }` 即结束。 */
 export function rethrowGuardingDanglingProject(err: unknown): never {
   const current = currentProject;
   if (current !== null && !current.db.open) setCurrentProject(null);
@@ -126,21 +111,8 @@ export function openProjectDatabase(dir: string): { db: Db; result: MigrationRes
   }
 }
 
-/**
- * 检测并打开项目（启动流程 ④ 修订——设计缺陷修复）：
- * project.json 存在 → 走 `openProjectDatabase`（版本检测 + 迁移/重建，与 open 路由同管道），
- * 返回项目上下文（打开语义，部署场景「启动即用」）；
- * project.json 不存在 → **返回 null（待命）**——不初始化、不建任何文件（含目录），
- * 由前端 Dashboard 引导走 POST /project/create 或 /project/open（S1.4 开/建页；
- * 此前无条件初始化导致引导永不显示、dev 态污染 packages/server 包目录）。
- * project.json 损坏（JSON 解析失败）→ 抛错（readProjectFile 语义：不静默重建，防数据误伤）。
- *
- * **版本对齐（卡 2.8）**：旧库有迁移路径 → 前向迁移（含迁移前快照）；无路径 → 删库重建兜底；
- * **未来版本库**（`SchemaVersionError`）→ 拒绝打开、**零写操作**，本函数记日志并回待命
- *（用户点开这本书时 open 路由仍返回 409 `PROJECT_VERSION_NEWER`）；打开/迁移的其他错误
- * 同理回待命并记日志（下次 open/重启重试）——与 `detectLastProject` 的「不阻断启动」
- * 语义一致，数据原封不动。
- */
+/** 检测并打开项目：project.json 存在 → 走 `openProjectDatabase`（版本检测 + 迁移/重建，与 open 路由同管道）；不存在 → **返回 null（待命）**——不初始化、不建任何文件（含目录），由前端引导走 POST /project/create 或 /project/open（此前无条件初始化导致引导永不显示、dev 态污染包目录）；损坏（JSON 解析失败）→ 抛错（不静默重建）。
+ * **版本对齐**：有迁移路径 → 前向迁移（含迁移前快照）；无路径 → 删库重建兜底；**未来版本库**（`SchemaVersionError`）→ 拒绝打开、**零写操作**，记日志并回待命（点开时 open 路由仍返回 409 `PROJECT_VERSION_NEWER`）；其他错误同理回待命——与 `detectLastProject` 的「不阻断启动」语义一致。 */
 export function detectProject(root: string): ProjectContext | null {
   const existing = readProjectFile(root);
   if (existing === null) {

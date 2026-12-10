@@ -126,11 +126,8 @@ manuscriptRoutes.get("/:chapterNodeId", (c) => {
   );
 });
 
-// GET /api/v1/manuscript/:chapterNodeId/text —— 阅读页取单章纯文本（content_text 投影，只读）
-//
-// 契约：`docs/api/110-api-manuscript.md` §GET /api/v1/manuscript/:chapterNodeId/text。
-// 与上面的 GET 共用同一前置（`requireChapterNode`：不存在 / 软删 404、非章 400）与同一把字数尺子
-// （`charCount = content_text.length`）；不读块 JSON、不进保存路径。空章 = 200 + 空串（不是 404）。
+// GET /api/v1/manuscript/:chapterNodeId/text —— 阅读页取单章纯文本（content_text 投影，只读）。契约：`docs/api/110-api-manuscript.md`。
+// 与上面的 GET 共用前置（`requireChapterNode`：404 / 400）与同一把字数尺子（`charCount = content_text.length`）；空章 = 200 + 空串。
 manuscriptRoutes.get("/:chapterNodeId/text", (c) => {
   const project = requireCurrentProject();
   const nodeId = c.req.param("chapterNodeId");

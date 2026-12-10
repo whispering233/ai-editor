@@ -1,16 +1,8 @@
-// 关系路由（S3.4）：GET / 查询（k 跳遍历）、POST / 创建（判重）、DELETE /:id 物理删
+// 关系路由：GET / 查询（k 跳遍历）、POST / 创建（判重）、DELETE /:id 物理删
 //
-// （可见性联动端点状态；手动删关系 = 物理删）。
-// **伏笔锚点仅章（卡片 1.3 + 5.2）**：plants/advances/resolves **无条件**要求源端为章大纲节点
-// （assertHookRelationSourceChapter → 400 VALIDATION_ERROR）——卷/场景不承载伏笔标记；
-// 「源端为实体」的反向组合（如 person → outline_node）无任何消费者（分析层只认
-// outline_node → hook），落库即数据卫生问题，同样拒绝。
-// 错误映射（db RelationError → HttpError）：
-// RELATION_EXISTS → 409 RELATION_EXISTS（同三元组已存在）
-// EVENT_ALREADY_MOUNTED → 409 EVENT_ALREADY_MOUNTED（occurs_at 1:n 重复挂载，G2）
-// ENDPOINT_NOT_FOUND → 400 VALIDATION_ERROR（端点不存在/软删是参数问题）
-// INVALID_RELATION_TYPE → 400 VALIDATION_ERROR（语法非法——schema 层已按 shared 语法函数拦截，防御分支）
-// DELETE 0 影响行 → 404 RELATION_NOT_FOUND
+// **伏笔锚点仅章**：plants/advances/resolves **无条件**要求源端为章大纲节点（assertHookRelationSourceChapter → 400）——卷/场景不承载伏笔标记；
+// 「源端为实体」的反向组合（如 person → outline_node）无任何消费者（分析层只认 outline_node → hook），落库即数据卫生问题，同样拒绝。
+// 错误映射（db RelationError → HttpError）：RELATION_EXISTS → 409；EVENT_ALREADY_MOUNTED → 409（occurs_at 1:n 重复挂载）；ENDPOINT_NOT_FOUND / INVALID_RELATION_TYPE → 400 VALIDATION_ERROR；DELETE 0 影响行 → 404 RELATION_NOT_FOUND。
 import { Hono } from "hono";
 import {
   createRelation,
@@ -78,9 +70,8 @@ relationRoutes.get("/", (c) => {
   return c.json(ok(result));
 });
 
-// POST /api/v1/relation —— 创建（判重 409；端点存在性校验；201）
-// metadata 经 shared `normalizeRelationMetadata` 归一（label/description trim、空串删键、其余键保留）；
-// 与 PUT 同口径——归一只有这一处实现，路由内不手写 trim。
+// POST /api/v1/relation —— 创建（判重 409；端点存在性校验；201）。metadata 经 shared `normalizeRelationMetadata` 归一
+// （label/description trim、空串删键、其余键保留）——归一只有这一处实现，路由内不手写 trim；与 PUT 同口径。
 relationRoutes.post("/", async (c) => {
   const project = requireCurrentProject();
   // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 relation_type 语法校验（trim 非空/≤32/禁控制字符，卡片 8.2）、字段校验）
@@ -135,11 +126,8 @@ relationRoutes.delete("/:id", (c) => {
   return c.json(ok({ deleted: true as const }));
 });
 
-// PUT /api/v1/relation/:id —— 更新关系元数据（「PUT /relation/:id」：
-// metadata 整体替换（非浅合并），清空传 {}；三元组不可变——要改连接请删后重建。
-// 404 语义：不存在或已软删（软删关系不可编辑）；db 层 null → 404。
-// metadata 经 shared `normalizeRelationMetadata` 归一（label/description trim、空串删键、其余键保留）；
-// 与 POST 创建侧同一实现，整体替换非浅合并。
+// PUT /api/v1/relation/:id —— 更新关系元数据：metadata 整体替换（非浅合并），清空传 {}；三元组不可变——要改连接请删后重建。
+// 404 语义 = 不存在或已软删（软删关系不可编辑）；metadata 与 POST 创建侧同一归一实现（shared `normalizeRelationMetadata`）。
 relationRoutes.put("/:id", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
