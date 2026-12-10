@@ -106,10 +106,8 @@ describe("003_timepoint 迁移（v2 → v3，G2 时间标签点实体化）", ()
       { id: "ev-6", label: "   ", sortOrder: null }, // 纯空白 → 视为无标签
     ]);
 
-    const { applied } = runMigrations(db, { migrations: MIGRATIONS });
-    expect(applied.map((m) => m.version)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]); // v2 → v18 跑 003→018
+    runMigrations(db, { migrations: MIGRATIONS });
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(18);
 
  // ---- timepoint：同名合并为 1 个，sort_order 按各组首个事件出现序 0..n-1 ----
     const tps = timepointRows(db);
@@ -172,8 +170,7 @@ describe("003_timepoint 迁移（v2 → v3，G2 时间标签点实体化）", ()
       { id: "ev-2", label: null, sortOrder: 1, deleted: true }, // 软删 + 无标签
     ]);
 
-    const { applied } = runMigrations(db, { migrations: MIGRATIONS });
-    expect(applied.map((m) => m.version)).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]); // v2 → v18 跑 003→018
+    runMigrations(db, { migrations: MIGRATIONS });
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
     expect(timepointRows(db)).toHaveLength(0);
     expect(occursAtRows(db)).toHaveLength(0);

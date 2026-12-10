@@ -3,15 +3,14 @@
 // 覆盖：
 // - v17 库跑 018：`kind` 追加为**末列**（ALTER TABLE 只能追加；fresh DDL 必须同序）、
 //   存量行回填 `general`、既有表数据完好
-// - 空库路径与迁移路径的 annotation_records 结构逐项一致（列名 / 类型 / NOT NULL / 默认值）
+// - 空库路径与迁移路径的 annotation_records 结构对等由 017_annotations.test.ts 断言（本文件不重复）
 // - 重复执行幂等（版本已对齐无 pending；手工回退版本重跑不撞 duplicate column）
 import { beforeEach, describe, expect, it } from "vitest";
-import { join } from "node:path";
 
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { runMigrations } from "../queries/migration.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
-import { entityCount, tempDb } from "../test-support/index.js";
+import { entityCount, tableStructure, tempDb, type TableStructure } from "../test-support/index.js";
 
 const T1 = "2026-12-08T10:00:00Z";
 
@@ -62,19 +61,8 @@ function createV17Db(path: string): Db {
   return d;
 }
 
-function columnInfo(d: Db): Array<{ name: string; type: string; notNull: number; defaultValue: string | null }> {
-  const rows = d.prepare("PRAGMA table_info(annotation_records)").all() as Array<{
-    name: string;
-    type: string;
-    notnull: number;
-    dflt_value: string | null;
-  }>;
-  return rows.map((row) => ({
-    name: row.name,
-    type: row.type,
-    notNull: row.notnull,
-    defaultValue: row.dflt_value,
-  }));
+function columnInfo(d: Db): TableStructure["columns"] {
+  return tableStructure(d, "annotation_records").columns;
 }
 
 beforeEach(() => {
@@ -90,14 +78,13 @@ describe("迁移 018（v17 → v18：段落批注 kind 列）", () => {
     const { applied } = runMigrations(db, { dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([18]);
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(18);
 
     const columns = columnInfo(db);
     expect(columns.map((c) => c.name)).toEqual([...V17_COLUMNS, "kind"]);
     expect(columns[columns.length - 1]).toMatchObject({
       name: "kind",
       type: "TEXT",
-      notNull: 1,
+      notNull: true,
       defaultValue: "'general'",
     });
 
@@ -111,17 +98,5 @@ describe("迁移 018（v17 → v18：段落批注 kind 列）", () => {
     expect(() => runMigrations(db, { dbPath: temp.dbPath })).not.toThrow();
     expect(columnInfo(db).filter((c) => c.name === "kind")).toHaveLength(1);
     expect(entityCount(db)).toBe(1);
-  });
-
-  it("空库路径与迁移路径的 annotation_records 结构逐项一致", () => {
-    const fresh = temp.track(openDatabase(join(temp.dir, "fresh.db")));
-    try {
-      closeDatabase(db);
-      db = createV17Db(temp.dbPath);
-      runMigrations(db, { dbPath: temp.dbPath });
-      expect(columnInfo(db)).toEqual(columnInfo(fresh));
-    } finally {
-      closeDatabase(fresh);
-    }
   });
 });
