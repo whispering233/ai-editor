@@ -4,37 +4,9 @@
 
 ## 当前
 
-**进度**：无损批已落袋（扣空行净减 558 行，main 复跑全绿）。
+**进度**：无损批 558 行 + 表化批 283 行已落袋（main 复跑全绿）；注释批未开始。
 
-**本批目标**：把三个可减量池挖到各自上界，预期 **5,000–5,600 行（2.6%–3.0%）**；口径、配比与"为什么不是 5%"见 `docs/research/21-code-metrics.md` §8。**净减一律按 `git diff --numstat` 的本批文件清单汇总、扣空行**；每卡验收 = 本卡净减 ≥ 目标 × 0.8，且 `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿。
-
-### T04 server 纯协议用例表化 A
-- **目标**：`server/src/routes/` 里「只断言 4xx 状态或错误码、不读任何 DB/文件状态」的用例改写成「端点表 + 断言助手 + `it.each`」；`project / chat / smoke / entity / deduction` 五个文件约 88 块，净减 650–750 行（含新增断言助手约 150 行）
-- **改动范围**：`packages/server/src/routes/*.test.ts`（按文件切分，与 T05 不重叠）；可新增 `packages/server/src/test-support/http-error-table.ts`；不改路由实现
-- **依赖**：无（T02 已完成并合回）
-- **验收**：
-  1. 净减 ≥ 520 行
-  2. 表行与原块等价：`status` / `code` / `msg` / `fields` 一字段一行、不许省；用例名由原 `describe + it 标题` 派生
-  3. 独立 oracle 抽查 20% 的块逐块对照，零缺字段
-  4. 全量命令全绿
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §3、§8 批次 2
-
-### T05 server 纯协议用例表化 B
-- **目标**：同 T04，覆盖其余 24 个 route 测试文件约 136 块，净减 1,000–1,100 行
-- **改动范围**：`packages/server/src/routes/*.test.ts`（T04 未覆盖的文件）
-- **依赖**：T04
-- **验收**：同 T04（净减门槛 ≥ 800 行）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §3、§8 批次 2
-
-### T06 db / client 纯协议用例表化
-- **目标**：db 3 块 + client 2 块（合计 59 行）按同一张表化口径收掉，净减 40 行
-- **改动范围**：`packages/db/src/**/*.test.ts`、`packages/client/src/**/*.test.ts`（仅协议块）
-- **依赖**：无（T02 已完成并合回）
-- **验收**：净减 ≥ 32 行；等价判据同 T04；全量命令全绿
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §3
+**本批目标**：把三个可减量池挖到各自上界；已落袋 841 行，剩余靠 T13（350–420）与注释批（T07–T12）；口径、配比与"为什么不是 5%"见 `docs/research/21-code-metrics.md` §8。**净减一律按 `git diff --numstat` 的本批文件清单汇总、扣空行**；每卡验收 = 本卡净减 ≥ 目标 × 0.8，且 `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿。
 
 ### T07 client 注释散文压缩（components + pages）
 - **目标**：把 `components/` 与 `pages/` 的纯散文注释块压到「块内 ≤2 行 / 文件头 ≤5 行」，净减 1,013 行
@@ -66,7 +38,7 @@
 ### T10 server 注释散文压缩
 - **目标**：`packages/server` 纯散文注释压缩，净减 661 行
 - **改动范围**：`packages/server/src/**`（只改注释行与空行）
-- **依赖**：无（T03 已完成并合回）
+- **依赖**：无
 - **验收**：净减 ≥ 529 行；其余同 T07
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §7
@@ -86,6 +58,17 @@
 - **验收**：净减 ≥ 20 行；其余同 T07
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §7
+
+### T13 server 表化池剩余合格块
+- **目标**：T04/T05 按新口径留了 71 块 / 705 行未做（块均 10.5 行，≥12 行才划算）；按 setup 分组后做成多张小表，净减 350–420 行
+- **改动范围**：`packages/server/src/routes/*.test.ts`（只动 T04/T05 未覆盖的块）+ 复用 `test-support/http-error-table.ts`
+- **依赖**：无
+- **验收**：
+  1. 净减 ≥ 280 行
+  2. 等价判据同 T04：`status` / `code` / `msg` / `fields` 一字段一行、不许省；用例名由原 `describe + it 标题` 派生
+  3. 块均 <12 行的不硬做（实测净收益 ≈0 或为负）；全量命令全绿
+- **回滚**：`git revert <sha>`；无数据迁移
+- **参考**：`docs/research/21-code-metrics.md` §3、§8
 
 ## 并行判定
 
