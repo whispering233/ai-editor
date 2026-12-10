@@ -90,12 +90,8 @@ export interface DeductionAnchorMeta {
   broken: boolean;
 }
 
-/**
- * 起点文案：`outline` 锚点读大纲树（章号 = `numberOutline` 的展示编号，本页不自算）；
- * 章已软删 / 找不到 → `起点已失效`（历史可回看，不能再生成）。
- * `volume` 锚点读卷号与卷内可见章（空卷 = 卷首），卷已软删 / 找不到 → 同样标失效。
- * `draft` 锚点的章标题在**那份副大纲**里（不在本页数据面，副大纲装载属下一张卡）⇒ 只陈述起点性质。
- */
+/** 起点文案：`outline` 锚点读大纲树（章号 = `numberOutline` 的展示编号，本页不自算），章已软删 / 找不到 → `起点已失效`；
+ * `volume` 锚点读卷号与卷内可见章（空卷 = 卷首），失效同标；`draft` 锚点的章标题在**那份副大纲**里 ⇒ 只陈述起点性质。 */
 export function deductionAnchorMeta(
   anchor: DeductionAnchor,
   outline: OutlineTree | null,

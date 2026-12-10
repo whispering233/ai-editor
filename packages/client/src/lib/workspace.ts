@@ -1,9 +1,6 @@
 // 工作区类型（`kind`）的客户端常量与纯函数（根首页分区 + 打开落点 + 预置作家卡）。
-//
-// 为什么落在 lib/ 的纯函数里：client 无 jsdom，zustand 的 SSR 快照读不到预置的书架 state，
-// 分区、卡片合并与落点判定必须在纯函数层才测得到（同 lib/shelf.ts 的理由）。
-// 左栏项集（含 JSX 图标）不在这里：见 `components/nav/nav-items.tsx`；路由守卫见
-// `lib/workspace-route-guard.ts`。
+// 为什么落在 lib/ 的纯函数里：client 无 jsdom，zustand 的 SSR 快照读不到预置的书架 state，分区、卡片合并与落点判定必须在纯函数层才测得到。
+// 左栏项集（含 JSX 图标）不在这里：见 `components/nav/nav-items.tsx`；路由守卫见 `lib/workspace-route-guard.ts`。
 import {
   AUTHOR_CATALOG,
   AUTHOR_IDS,
@@ -15,12 +12,8 @@ import {
   type WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
 
-/**
- * 打开工作区后的默认落点（根首页行点击 / 开机直达共用）。
- *
- * 练习工作区没有「项目概览」（概览的四个区块全是小说语义，服务端会以 `KIND_MISMATCH` 拒绝），
- * 它的落点是自己唯一的页面 `#/practice`。
- */
+/** 打开工作区后的默认落点（根首页行点击 / 开机直达共用）：练习工作区没有「项目概览」（四个区块全是小说语义，服务端会以 `KIND_MISMATCH` 拒绝），
+ * 它的落点是自己唯一的页面 `#/practice`。 */
 export const WORKSPACE_ENTRY_PATH: Record<WorkspaceKind, string> = {
   novel: "/overview",
   practice: "/practice",
@@ -30,14 +23,8 @@ export const WORKSPACE_ENTRY_PATH: Record<WorkspaceKind, string> = {
  * 禁止在此手抄字面量） */
 export const WORKSPACE_SECTION_TITLE: Record<WorkspaceKind, string> = WORKSPACE_KIND_LABELS;
 
-/**
- * 根首页分区：按 `kind` 切分 `GET /project/list` 的 `books`。
- *
- * 只做分组、**不重排**（服务端已按 `updatedAt` 倒序跨目录统一排序）；`kind` 是服务端
- * `resolveWorkspaceKind` 兜底后的**恒下发字段**，客户端不二次兜底（见 `types/api.ts` 的
- * `projectListResSchema`）。练习分区**不直接渲染本结果**——它的卡片由 `practiceAuthorCards`
- * 合并预置作家清单后给出（存量未识别工作区的过滤也在那里）。
- */
+/** 根首页分区：按 `kind` 切分 `GET /project/list` 的 `books`。只做分组、**不重排**（服务端已按 `updatedAt` 倒序跨目录统一排序）；
+ * `kind` 是服务端 `resolveWorkspaceKind` 兜底后的**恒下发字段**，客户端不二次兜底。练习分区**不直接渲染本结果**——卡片由 `practiceAuthorCards` 合并预置作家清单后给出。 */
 export function partitionWorkspaces(
   books: readonly ProjectListBook[] | null,
 ): Record<WorkspaceKind, ProjectListBook[]> {
@@ -80,12 +67,8 @@ export function practiceAuthorCards(
   return [...started, ...unstarted];
 }
 
-/**
- * 卡片状态行：未开始 / `N 篇范文 · 最近更新 …`。
- *
- * `sampleCount` 只在**当前打开的那个练习工作区**上拿得到（样本列表端点读的是当前工作区，
- * `GET /project/list` 不带样本数）——未知时省略该段，不猜数字。
- */
+/** 卡片状态行：未开始 / `N 篇范文 · 最近更新 …`。`sampleCount` 只在**当前打开的那个练习工作区**上拿得到（样本列表端点读的是当前工作区，
+ * `GET /project/list` 不带样本数）——未知时省略该段，不猜数字。 */
 export function practiceCardStatus(card: PracticeAuthorCard, sampleCount: number | null): string {
   if (card.workspace === null) return "未开始";
   const parts = sampleCount === null ? [] : [`${sampleCount} 篇范文`];

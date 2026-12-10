@@ -41,12 +41,8 @@ export interface NodeFieldConfig {
   defaultValue?: string;
 }
 
-/**
- * 按节点层级的 data 字段配置（麦基字段集 + 工作面字段；root 无 data 不适用——详情页仅卷/章/场可达）：
- * scene——goal/conflict_levels/value_from/value_to；chapter——status/tags/function/tension（工作面）
- * → reversal/climax_scene（分析面）；volume——climax_scene/inciting_scene。
- * 引用字段（climax_scene/inciting_scene）用 scene-select（仅列 scene 节点，见 sceneNodeOptions）。
- */
+/** 按节点层级的 data 字段配置（root 无 data 不适用——详情页仅卷/章/场可达）：scene——goal/conflict_levels/value_from/value_to；
+ * chapter——status/tags/function/tension（工作面）→ reversal/climax_scene（分析面）；volume——climax_scene/inciting_scene。引用字段用 scene-select（仅列 scene 节点）。 */
 export function detailFieldsForNodeType(type: OutlineNodeType): NodeFieldConfig[] {
   switch (type) {
     case "scene":

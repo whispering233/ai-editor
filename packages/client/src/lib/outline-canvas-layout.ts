@@ -1,20 +1,8 @@
 // 大纲画布（`#/canvas`）的展示层纯函数（契约：docs/ui/DESIGN.md `outline-canvas`）。
-//
-// 五件事：
-// ① `canvasChapterCards`：大纲树 → 画布卡片（**节点 = 章**，卷 / 场景不上画布）。编号与卷号消费
-//    shared `numberVisibleOutline`（展示口径、只计可见节点），本模块不另算编号；卡面第三行的
-//    状态 / 剧情线标签从 `node.data` 窄化（非法枚举 / 非字符串数组 = 未设置）；
-// ② `layoutCanvasChapters`：**确定性网格**——缺坐标的章按其可见章序每行 `CANVAS_CHAPTERS_PER_ROW`
-//    张补位（新章在可见序末尾 ⇒ 自然落在网格末尾），已有手工坐标的章不动（摆位优先）；
-//    行距按行算 = 该行最高卡片（`canvasCardHeight`）+ 间距，短卡行不从高卡行借高度；
-// ③ `canvasContentBounds` / `resolveInitialViewport`：首次进入（无存量视口）的落点——内容装得下就居中，
-//    装不下则钳到全量档下界并从左上角起步（居中裁切会把首列卡片推出画布外）；
-// ④ `canvasLodLevel`：缩放分级（全量 / far = 章名 + 数字角标）两档，阈值常量同在本模块；
-// ⑤ 坐标 / 视口的 localStorage 读写（`ai-editor:canvas:{projectId}`）：展示层偏好，**不进
-//    outline.json / 备份 / 云端包**（跨设备不同步是有意取舍，见 docs/design/config.md）。
-//
-// 写侧清理：`pruneCanvasPositions` 只留仍在可见大纲里的章（已删章 / 换书残留的条目不会越攒越多）。
-// 读侧防御：坏 JSON / 形状不对 → 空状态（画布照常按网格渲染，不抛错、不阻塞页面）。
+// ① `canvasChapterCards`：大纲树 → 卡片（**节点 = 章**），编号与卷号消费 shared `numberVisibleOutline`，卡面第三行标签从 `node.data` 窄化；② `layoutCanvasChapters`：**确定性网格**——
+// 缺坐标的章按可见章序每行 `CANVAS_CHAPTERS_PER_ROW` 张补位（新章自然落在网格末尾，已有手工坐标的章不动），行距 = 该行最高卡片（`canvasCardHeight`）+ 间距；
+// ③ `canvasContentBounds` / `resolveInitialViewport`：无存量视口时装得下就居中、装不下则钳到全量档下界并从左上角起步；④ `canvasLodLevel` 只有两档（全量 / far = 章名 + 数字角标）。
+// ⑤ 坐标 / 视口存 localStorage `ai-editor:canvas:{projectId}`：展示层偏好，**不进 outline.json / 备份 / 云端包**；写侧 `pruneCanvasPositions` 只留仍可见的章，读侧坏 JSON → 空状态（不抛错）。
 import type { OutlineStatus, OutlineTree } from "@whispering233/ai-editor-shared";
 import { OUTLINE_STATUS, numberVisibleOutline } from "@whispering233/ai-editor-shared";
 import { findNode } from "./outline-tree";

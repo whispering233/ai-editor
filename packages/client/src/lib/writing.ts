@@ -1,11 +1,7 @@
-// 写作页卷章导航栏的行派生（2026-11）。契约：docs/ui/DESIGN.md `writing-page`。
-//
-// **顺序 = 阅读序 = outline.children 文件序**：卷行 → 该卷可见章行；存量根级章（2026-09 前
-// 直挂 root 的读容忍数据）在顶层原位置就地显示，**不造「未分卷」伪卷、不按 chapterRows 重组**
-// （chapterRows 只含「有卷归属」的章，根级章会被丢掉或错序）。
-//
-// 徽标文案一律查 `numberOutline(outline).labels`（展示口径，只计未软删节点 ⇒ 删后重排；
-// 编号单源 = shared `outline-numbering.ts`），本模块不另写编号规则。
+// 写作页卷章导航栏的行派生。契约：docs/ui/DESIGN.md `writing-page`。
+// **顺序 = 阅读序 = outline.children 文件序**：卷行 → 该卷可见章行；存量根级章（旧版直挂 root 的读容忍数据）在顶层原位置就地显示，
+// **不造「未分卷」伪卷、不按 chapterRows 重组**（chapterRows 只含「有卷归属」的章，根级章会被丢掉或错序）。徽标文案一律查 `numberOutline(outline).labels`
+// （展示口径，只计未软删节点 ⇒ 删后重排；编号单源 = shared `outline-numbering.ts`），本模块不另写编号规则。
 import type {
   OutlineChapter,
   OutlineTree,

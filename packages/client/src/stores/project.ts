@@ -304,12 +304,8 @@ export function findOutlineNodeTitle(tree: OutlineTree | null, id: string | null
   return null;
 }
 
-/**
- * 工作区目录路径：`{rootPath}/{WORKSPACE_DIRS[kind]}/{名字}`
- *（小说 = 创作根/books/<书名>/、练习 = 创作根/practice/<名字>/；目录名映射唯一定义 = shared
- * `WORKSPACE_DIRS`，客户端不得复述 `books` / `practice` 字面量）。
- * 名字去首尾空白后直接作目录名（中文/空格均可，服务端 create 接受任意目录名）；rootPath 尾斜杠归一化。
- */
+/** 工作区目录路径：`{rootPath}/{WORKSPACE_DIRS[kind]}/{名字}`（小说 = 创作根/books/<书名>/、练习 = 创作根/practice/<名字>/）；目录名映射唯一定义 = shared `WORKSPACE_DIRS`。
+ * 名字去首尾空白后直接作目录名（服务端 create 接受任意目录名）；rootPath 尾斜杠归一化。 */
 export function buildWorkspacePath(rootPath: string, kind: WorkspaceKind, name: string): string {
   return `${rootPath.replace(/\/+$/, "")}/${WORKSPACE_DIRS[kind]}/${name.trim()}`;
 }

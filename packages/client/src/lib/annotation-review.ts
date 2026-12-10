@@ -1,10 +1,8 @@
 // 批注审稿的领域口径（写作页「审这一章」闭环）——**消息文案 / 刷新信号判定 / 行分组**的唯一定义处。
-//
 // 契约：`docs/design/95-annotations.md` §3.2 / §4 / §5、`docs/ui/DESIGN.md` `writing-page`「批注」。
 //
-// 链路 = 照「回填本章摘要」的既有姿势：发一条**真实的用户消息** + 本次发送的
-// `context.annotation_review`，再聚焦右栏输入框——**不新增端点、不新增通道**；
-// 落库由 AI 的 `submit_annotations` 完成，客户端收到 `tool_execution_end` 的 `details` 即刷新列表。
+// 链路 = 照 `lib/writing-summary.ts` 的姿势：发一条**真实的用户消息** + 本次发送的 `context.annotation_review`，
+// 再聚焦右栏——**不新增端点、不新增通道**；落库由 `submit_annotations` 写，收到 `tool_execution_end` 的 `details` 即刷新。
 
 import {
   ANNOTATION_TOOL_KINDS,

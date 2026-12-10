@@ -1,14 +1,8 @@
-// 每日目标与连续天数的纯函数（口径 = docs/api/130-api-writing-stats.md「每日目标与连续天数」；
-// 偏好形状与 key = docs/design/config.md；页面形态 = docs/ui/DESIGN.md「今日目标」）。
-//
-// 四条硬口径（组件不得另写一遍）：
-// ① 目标缺省 / 范围 / 步进只有 `DEFAULT_WRITING_GOAL` / `WRITING_GOAL_MIN` / `WRITING_GOAL_MAX` / `WRITING_GOAL_STEP` 一处；
-//    缺省 = 热力第二档（不另写数字），**不再有档位表**；
-// ② 日字数只来自服务端 `days[]` + `today`，**本模块不生成「今天」**（日键权威值 = `WritingStatsRes.today`）；
-// ③ 连续天数**严格连续**：从 `today` 往前逐日回退遇未达标即止；写作日（`writingDays`，0 = 周一 … 6 = 周日）
-//    之外的日子既不要求也不中断；空勾选按全勾处理；
-// ④ `today` 尚未达标**不算断签**（此时显示截至昨天的天数）。
-// 偏好是本机展示层数据（localStorage，按书隔离）：不进 data.db / 备份 / 导出 / 云端。
+// 每日目标与连续天数的纯函数（口径 = docs/api/130-api-writing-stats.md「每日目标与连续天数」；偏好形状与 key = docs/design/config.md；
+// 页面形态 = docs/ui/DESIGN.md「今日目标」）。四条硬口径（组件**不得**另写一遍）：
+// ① 缺省 / 范围 / 步进只有 `DEFAULT_WRITING_GOAL` / `WRITING_GOAL_MIN` / `WRITING_GOAL_MAX` / `WRITING_GOAL_STEP` 一处，缺省 = 热力第二档，**不再有档位表**；
+// ② 日字数只来自服务端 `days[]` + `today`，**本模块不生成「今天」**（日键权威值 = `WritingStatsRes.today`）；③ 连续天数**严格连续**（从 `today` 往前逐日回退遇未达标即止，
+// 写作日之外的日子既不要求也不中断，空勾选按全勾）；④ `today` 尚未达标**不算断签**。偏好是本机展示层数据，不进 data.db / 备份 / 导出 / 云端。
 import {
   addDays,
   charsByDate,

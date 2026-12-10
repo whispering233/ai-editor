@@ -1,10 +1,7 @@
 // 「从云端恢复」对话框的展示口径（行状态判定 / 元信息文案 / 失败文案）——纯函数，可无 jsdom 单测。
-//
-// 契约：docs/ui/DESIGN.md §书架主页 `cloud-remote-books-dialog`（行 = 书名 + 元信息 + 行尾状态；
-// 「本机已有」置灰 / 无备份置灰 / 可导入给「导入」按钮）、docs/api/100-api-cloud.md
-//（GET /cloud/remote-books 字段、POST /cloud/import-book 错误码）。
-// 为什么落 lib/：框走 `components/ui/dialog.tsx`（createPortal），node 环境渲染即崩
-// ——分支与文案收在纯函数里，presenter 只负责摆放（同 `components/shelf/book-delete-dialog.tsx` 惯例）。
+// 契约：docs/ui/DESIGN.md §书架主页 `cloud-remote-books-dialog`（「本机已有」置灰 / 无备份置灰 / 可导入给「导入」按钮）、
+// docs/api/100-api-cloud.md（remote-books 字段与 import-book 错误码）。
+// 为什么落 lib/：框走 `components/ui/dialog.tsx`（createPortal），node 环境渲染即崩——分支与文案收在纯函数里，presenter 只摆放。
 import type { CloudRemoteBook } from "@whispering233/ai-editor-shared";
 import { formatBackupTime, formatBytes } from "./backup";
 

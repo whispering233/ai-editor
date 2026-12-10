@@ -1,14 +1,8 @@
-// 设定树节点折叠态（契约：docs/ui/DESIGN.md `setting-page`「节点折叠态（2026-12）」；key 形状 = docs/design/config.md）
-//
-// 折叠态是**本机展示偏好**：`localStorage` `ai-editor:setting-tree:{projectId}` 存折叠的节点 id 数组，
-// 按书隔离；不进 data.db / 备份 / 导出 / 云端包（跨设备不同步是有意取舍）。
-// 与 rail 宽度 / 两档收起那一份（`use-setting-rail`）是两个东西：那份全局一份、不随书。
-//
-// 三条纪律：
-// ① 读侧宽容：缺键 / 坏 JSON / 非数组 / 非字符串项 → **整体**回退空集（全展开），不抛错、不弹提示；
-// ② 写侧剪枝：只写当前树里**可折叠且存在**的 id（叶子 / 已删节点不入存储），
-//    判定输入 = 树的 `expandableSettingNodeIds`（调用方给，本模块不解析树）；
-// ③ 筛选生效时整树强制展开（`effectiveCollapsedIds` 返回空集）——用户的折叠态**不清**，退出筛选即恢复。
+// 设定树节点折叠态（契约：docs/ui/DESIGN.md `setting-page`「节点折叠态」；key 形状 = docs/design/config.md）。折叠态是**本机展示偏好**：
+// localStorage `ai-editor:setting-tree:{projectId}` 存折叠的节点 id 数组，按书隔离，不进 data.db / 备份 / 导出 / 云端包。
+// 与 rail 宽度 / 两档收起那一份（`use-setting-rail`）是两个东西：那份全局一份、不随书。三条纪律：
+// ① 读侧宽容：缺键 / 坏 JSON / 非数组 / 非字符串项 → **整体**回退空集（全展开）；② 写侧剪枝：只写当前树里**可折叠且存在**的 id（输入 = 树的
+// `expandableSettingNodeIds`，本模块不解析树）；③ 筛选生效时整树强制展开（`effectiveCollapsedIds` 返回空集），用户的折叠态**不清**，退出筛选即恢复。
 
 /** localStorage key 前缀（按书隔离：`ai-editor:setting-tree:{projectId}`） */
 const SETTING_TREE_COLLAPSE_PREFIX = "ai-editor:setting-tree:";

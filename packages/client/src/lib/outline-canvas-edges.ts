@@ -1,8 +1,6 @@
 // 大纲画布连线的展示层口径（契约：docs/ui/DESIGN.md `outline-canvas`「连线 = plot_edge」段）。
-//
-// 一条 `plot_edge` = 章 → 章的一条边：`edge.id` = **关系 id**（改 / 删都按它走 relation 接口），
-// 线上文字 = `metadata.label`（trim 后空串则不画文字），`description` 只在抽屉与关联页出现。
-// 两端 id 不在可见章集合内的边走 `canvasPlotEdges` 丢弃：这是脏数据（旧卷 / 已软删章上的关系），
+// 一条 `plot_edge` = 章 → 章的一条边：`edge.id` = **关系 id**（改 / 删都按它走 relation 接口），线上文字 = `metadata.label`（trim 后空串则不画文字），
+// `description` 只在抽屉与关联页出现。两端 id 不在可见章集合内的边走 `canvasPlotEdges` 丢弃（脏数据：旧卷 / 已软删章上的关系）——
 // React Flow 会把端点找不到的边画到画布原点，看着像凭空多出一条线。
 import type { CreateRelationBody, RelationSummaryItem } from "./api";
 

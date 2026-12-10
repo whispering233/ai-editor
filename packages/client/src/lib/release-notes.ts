@@ -4,12 +4,8 @@
 // 运行时**零解析、零请求**：这里只把注入值读出来，并给「默认展开哪个版本」这条纯判定。
 import { type ReleaseNoteEntry, isCurrentVersion } from "@whispering233/ai-editor-shared";
 
-/**
- * 构建期注入的最近若干版要点（顺序 = CHANGELOG 文档顺序，新在前）。
- *
- * `typeof` 守卫不是防御性编程：`__RELEASE_NOTES__` 是构建期符号，在「没走 vite 的 node 脚本」或
- * 旧产物里并不存在，而 `typeof 未声明标识符` 是唯一不会抛错的探测方式（裸引用会 ReferenceError）。
- */
+/** 构建期注入的最近若干版要点（顺序 = CHANGELOG 文档顺序，新在前）。`typeof` 守卫不是防御性编程：`__RELEASE_NOTES__` 是构建期符号，
+ * 在「没走 vite 的 node 脚本」或旧产物里并不存在，而 `typeof 未声明标识符` 是唯一不会抛错的探测方式（裸引用会 ReferenceError）。 */
 export const RELEASE_NOTES: ReleaseNoteEntry[] =
   typeof __RELEASE_NOTES__ === "undefined" ? [] : __RELEASE_NOTES__;
 

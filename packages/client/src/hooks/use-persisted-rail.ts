@@ -55,12 +55,8 @@ export interface RailLayoutShape {
 /** 工厂产出的 layout 形状 = 公共形状 + 额外收起字段（`detailCollapsed` 等，由 `KExtra` 附加） */
 type RailLayoutOf<KExtra extends string> = RailLayoutShape & Record<KExtra, boolean>;
 
-/**
- * 同形 rail 布局（大纲 / 设定 / 推演）的 `{ defaultLayout, parse }` 工厂——三栏此前各写一份完整解析，
- * 防御口径只留这一份：坏 JSON / 非对象 / 数组 → 整体回退默认；宽度缺失或非有限 → 只丢宽度；
- * 越界按 [min, max] 取整；收起字段仅严格 true 生效。`extraCollapseFields` = `collapsed` 之外的
- * 额外收起字段（不传 = 只有一档）。
- */
+/** 同形 rail 布局（大纲 / 设定 / 推演）的 `{ defaultLayout, parse }` 工厂——防御口径只留这一份：
+ * 坏 JSON / 非对象 / 数组 → 整体回退默认；宽度缺失或非有限 → 只丢宽度；越界按 [min, max] 取整；收起字段仅严格 true 生效。`extraCollapseFields` = `collapsed` 之外的额外收起字段。 */
 export function createRailLayout<KExtra extends string = never>({
   min,
   max,

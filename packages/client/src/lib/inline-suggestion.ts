@@ -119,14 +119,8 @@ export function shouldAutoTrigger(state: AutoTriggerState): boolean {
   return state.pos !== state.lastAutoPos;
 }
 
-/**
- * 采纳抑制的记账：一次采纳的字数要在后续的内容增量里扣掉（AI 的字不算作者码字）。
- *
- * 形参是**增量字数**而不是文本：BlockNote 的 `onTextDelta` 给的就是字数，而且一次采纳可能被
- * 拆成多笔增量送来——只跳第一笔会漏（实测：采纳 145 字 → 本次码字 145）。所以按长度累减。
- *
- * 删除（`delta < 0`）**原样放行**，不消耗抑制额度：否则额度会自己变大，还把删除吞掉。
- */
+/** 采纳抑制的记账：一次采纳的字数要在后续的内容增量里扣掉（AI 的字不算作者码字）。形参是**增量字数**而不是文本——
+ * 一次采纳可能被拆成多笔增量送来，只跳第一笔会漏（实测：采纳 145 字 → 本次码字 145），故按长度累减。删除（`delta < 0`）**原样放行**且不消耗额度（否则额度会自己变大、还把删除吞掉）。 */
 export function consumeAcceptance(
   remaining: number,
   delta: number,

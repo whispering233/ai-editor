@@ -1,16 +1,8 @@
-// 时间轴列表页 + 事件表单辅助纯函数（C3；G2.3 修订：双实体模型）
-// （G2 布局线框：时间点组块 + 事件挂载 + 未挂载兜底区、标签筛选、
-// 拖拽插入位、标签输入解析、详情页字段编辑）、（event/timepoint 列表 EntitySummary、
-// occurs_at 关系挂载，G2 修订）
-// G2 模型（G2 修订）：时间轴数据项 = 时间点实体（timepoint，name = 时间标签文本）+ 事件实体
-// （event，经 occurs_at 挂载到时间点，1:n）；渲染 = buildTimelineModel 按 timepoint.sort_order
-// 组块序 + 事件 sort_order 组内投影 + 未挂载兜底区。F4 的 groupEventsByTimeLabel 分组（time_label
-// 派生组）已随 G2 废弃——分组 = 真实时间点实体 + occurs_at 关系。
-// 风格：与 outline-tree.ts（dropInsertOrder）同构——拖拽插入位剔除拖拽项后计算；
-// 与 entity-list.ts 同构——summary 稀疏字段防御（非字符串数组成员过滤）。
-// 事件表单共享（C3 列表页编辑对话框 / C4 详情页共用，单一实现消除同步风险）：
-// EventDetailForm / eventFormFromDetail / buildEventDetailPatch 原属 lib/timeline-detail.ts（C4），
-// 为按卡拆分 commit 而迁入本文件——Timeline.tsx 只依赖本文件（C3 产物），详情页单向依赖本文件。
+// 时间轴列表页 + 事件表单辅助纯函数。时间轴数据项 = 时间点实体（timepoint，name = 时间标签文本）+ 事件实体（event，经 occurs_at 挂载到时间点，1:n）；
+// 渲染 = `buildTimelineModel` 按 timepoint.sort_order 组块序 + 事件 sort_order 组内投影 + 未挂载兜底区（旧 `groupEventsByTimeLabel` 分组已废弃）。
+// 风格：与 `outline-tree.ts`（dropInsertOrder）同构——拖拽插入位剔除拖拽项后计算；与 `entity-list.ts` 同构——summary 稀疏字段防御。
+// 事件表单共享（列表页编辑对话框 / 详情页共用，单一实现消除同步风险）：`EventDetailForm` / `eventFormFromDetail` / `buildEventDetailPatch`，
+// 详情页单向依赖本文件。
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import type { RelationSummaryItem } from "./api";
 
@@ -18,13 +10,8 @@ import type { RelationSummaryItem } from "./api";
 export type TimelineDropInsert =
   { kind: "before"; id: string } | { kind: "after"; id: string } | { kind: "end" };
 
-/**
- * 拖拽插入位 → order（0-based 全局线性序，/G2）：
- * **剔除拖拽节点后计算**（同 dropInsertOrder 第三参语义）——服务端 move（event/timepoint 同款）
- * 先移除自身再按 order 插入；同列表重排时锚点在拖拽项下方会出现 1 位错位，须先剔除。
- * 锚点不存在 → 末尾（防御；列表与拖拽态同源，理论不可达）。
- * G2 双实体共用：时间点序（组间）与事件序（组内排序键）各自独立调用。
- */
+/** 拖拽插入位 → order（0-based 全局线性序）：**剔除拖拽节点后计算**——服务端 move 先移除自身再按 order 插入，同列表重排时锚点在拖拽项下方会错 1 位。
+ * 锚点不存在 → 末尾（防御；列表与拖拽态同源，理论不可达）。G2 双实体共用：时间点序（组间）与事件序（组内排序键）各自独立调用。 */
 export function eventDropOrder(
   ids: string[],
   insert: TimelineDropInsert,

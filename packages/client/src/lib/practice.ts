@@ -1,16 +1,8 @@
-// 文风仿写练习的领域口径（卡 9 / 卡 10 / 卡 4 改版）——**列表按作品分组 + 作品名兜底 + 样本状态徽标三态
-// + 点评卡可渲染视图 + 点评帧刷新判定 + 稿件保存动作的唯一派生入口**。
-//
-// 契约：`docs/api/120-api-practice.md`「GET /practice/samples」的样本列表项字段
-// （`workId` / `excerptLabel` / `hasDraft` / `hasFeedback`，列表不回正文与卡体）、
-// 「GET /practice/samples/:id」的点评卡形状（内层恒 snake_case、读取侧只防「非对象」）、
-// 「PUT /practice/samples/:id」（唯一的用户写稿入口）、
-// `docs/ui/DESIGN.md` §作家文风练习区（列表分组顺序 / 样本行 `type-badge` 文案 =「未写稿」/「待点评」/「已点评」；
-// 点评卡渲染）、`docs/design/60-practice.md` §3（作品清单封闭 + 「其他」兜底）。
-//
-// 优先级（先判卡再加稿）：有点评卡必然有稿（点评由 AI 读稿产出，见 `60-practice.md` §2），
-// 故 `hasFeedback` 优先不会掩盖稿件状态；页面/组件不得各写一份 `hasFeedback ? … : hasDraft ? …`
-// （同一形状三次复发是仓库登记过的类别——值改了、别的副本没改）。
+// 文风仿写练习的领域口径——**列表按作品分组 + 作品名兜底 + 样本状态徽标三态 + 点评卡可渲染视图 + 点评帧刷新判定 + 稿件保存动作的唯一派生入口**。
+// 契约：`docs/api/120-api-practice.md`「GET /practice/samples」（列表项 `workId` / `excerptLabel` / `hasDraft` / `hasFeedback`，列表不回正文与卡体）、
+// 「GET /practice/samples/:id」的点评卡形状（内层恒 snake_case、读取侧只防「非对象」）、`PUT /practice/samples/:id`（唯一的用户写稿入口）、
+// `docs/ui/DESIGN.md` §作家文风练习区（分组顺序 / 行 `type-badge` 文案）、`docs/design/60-practice.md` §3（作品清单封闭 + 「其他」兜底）。
+// 优先级（先判卡再加稿）：有点评卡必然有稿，故 `hasFeedback` 优先不会掩盖稿件状态；页面/组件**不得**各写一份三态判断（同一形状三次复发是仓库登记过的类别）。
 
 import {
   PRACTICE_OTHER_WORK_LABEL,
@@ -129,14 +121,8 @@ function feedbackDimension(raw: unknown): PracticeFeedbackDimension | null {
   return hasContent ? dimension : null;
 }
 
-/**
- * 点评卡（`GET /practice/samples/:id` 的 `feedback`）→ 可渲染视图；**无卡 / 卡里没有任何可展示内容 → null**
- * （调用方据此给一行 `caption-text` 空态，不出现空白卡面）。
- *
- * 为什么必须在渲染前收窄：读取侧**只防「非对象」**（非法 JSON / 数组 / 字符串 / `null` → null），
- * 合法 JSON 对象一律原样透传（`{}` 亦然）——卡内形状校验在**写入侧**（提交点评工具）
- * ⇒ 客户端**不得**对响应 schema 调 `.parse()`，只能逐字段防御读取。
- */
+/** 点评卡（`GET /practice/samples/:id` 的 `feedback`）→ 可渲染视图；**无卡 / 卡里没有任何可展示内容 → null**（调用方据此给一行空态，不出现空白卡面）。
+ * 读取侧**只防「非对象」**（非法 JSON / 数组 / 字符串 / `null` → null），卡内形状校验在**写入侧** ⇒ 客户端**不得**对响应 schema 调 `.parse()`，只能逐字段防御读取。 */
 export function practiceFeedbackView(
   feedback: PracticeFeedbackCard | null,
 ): PracticeFeedbackView | null {
@@ -169,15 +155,9 @@ export interface PracticeSaveDeps {
   onFailed: (failure: PracticeSaveFailure) => void;
 }
 
-/**
- * 提交仿写稿（页内「保存」按钮与全站 `Ctrl/Cmd+S` 的同一入口）：**返回 `false` = 本次保存失败**。
- *
- * 为什么是布尔而不是抛错：快捷键流程只认两种失败信号——promise 拒绝与 handler 返回 `false`；
- * 而各页保存动作都在本地 catch 并给可见 UI（错误条 / 404 态）⇒ promise 恒 resolve，
- * **只有这个布尔能把「失败」传回去**（本次未保存，见
- * `lib/save-shortcut.ts` 的 `SaveHandler` 契约）。
- * 错误码原样带出（不吞码）——页面按码分流，不在这里决定 UI。
- */
+/** 提交仿写稿（页内「保存」按钮与全站 `Ctrl/Cmd+S` 的同一入口）：**返回 `false` = 本次保存失败**。
+ * 快捷键流程只认两种失败信号——promise 拒绝与 handler 返回 `false`；各页保存动作都在本地 catch 并给可见 UI ⇒ promise 恒 resolve，
+ * **只有这个布尔能把「失败」传回去**（本次未保存，见 `lib/save-shortcut.ts` 的 `SaveHandler` 契约）；错误码原样带出，页面按码分流。 */
 export async function savePracticeDraft(deps: PracticeSaveDeps): Promise<boolean> {
   try {
     const res = await updatePracticeSampleDraft(deps.sampleId, deps.draft);
@@ -198,14 +178,8 @@ export async function savePracticeDraft(deps: PracticeSaveDeps): Promise<boolean
  * 透明可回溯、不引入隐藏语义）；**唯一定义处**——页面与测试同源，不两处各写一份字面量。 */
 export const PRACTICE_REVIEW_MESSAGE = "请点评我的仿写稿";
 
-/**
- * 能否点「让 AI 点评」（**纯判定**）：有**已保存**的稿件，且输入框里的内容与服务端一致。
- * 为什么要求一致：AI 读的是库里的 `draft`（工具面只有只读工具）——输入框里有未保存的改动时，
- * 点评的对象是旧稿，与用户眼前看到的不是同一份。
- *
- * **两种练习共用一个谓词**（入参只需 `{ draft }`）：仿写稿与自由练习稿的可点性口径逐字相同，
- * 各留一份副本就是「同一形状两次复发」的漂移风险（本仓登记过的缺陷类别）。
- */
+/** 能否点「让 AI 点评」（**纯判定**）：有**已保存**的稿件，且输入框里的内容与服务端一致——AI 读的是库里的 `draft`，输入框有未保存改动时
+ * 点评对象是旧稿，与用户眼前看到的不是同一份。**两种练习共用一个谓词**（入参只需 `{ draft }`），各留一份副本就是漂移风险。 */
 export function canRequestPracticeReview(
   detail: { draft: string },
   draft: string,
@@ -213,12 +187,8 @@ export function canRequestPracticeReview(
   return detail.draft.trim() !== "" && draft === detail.draft;
 }
 
-/**
- * 工具 `details` 帧归属的样本 id（取不到 = `null`）：
- * 帧本身只有写库结果（`{ saved, dimension_count, dropped_quotes }`）——**没有卡体，也没有样本 id**
- * ⇒ 要靠 `tool_execution_start` 帧的入参 `args.sample_id` 认领（聊天 store 把两者并进同一条记录）。
- * 工具名集合取自 shared `TOOL_DETAILS_TO_CLIENT`（什么工具的 details 会随帧下发，唯一出处），不手抄。
- */
+/** 工具 `details` 帧归属的样本 id（取不到 = `null`）：帧本身只有写库结果（`{ saved, dimension_count, dropped_quotes }`）——**没有卡体，也没有样本 id**
+ * ⇒ 要靠 `tool_execution_start` 帧的入参 `args.sample_id` 认领；工具名集合取自 shared `TOOL_DETAILS_TO_CLIENT`（唯一出处），不手抄。 */
 export function practiceFeedbackSignalSampleId(
   frame: { tool: string; args?: unknown } | null,
 ): string | null {

@@ -36,10 +36,8 @@ export const SUMMARY_COLUMNS: Record<ListableEntityType, SummaryColumnConfig> = 
     key3: "ability_panel",
     label3: "能力",
   },
- // （2026-08）：设定分类由 rules 标签承接，摘要列从「类别」改为「标签」；
- // 2026-11 设定改走 `#/setting` 设定工作台（树 rail + 详情），本表不再渲染 setting——
- // 键仅作兜底/类型完整性保留（同 character）。
- // 「上级设定」「描述」列同理不再可达（保留配置以免类型收缩牵连路由）。
+  // 设定改走 `#/setting` 设定工作台（树 rail + 详情），本表不再渲染 setting——键仅作兜底 / 类型完整性保留（同 character）。
+  // 「类别」「上级设定」「描述」列同理不再可达（保留配置以免类型收缩牵连路由）。
   setting: {
     key1: "tags",
     label1: "标签",
@@ -116,6 +114,4 @@ export const CREATE_FIRST_FIELD: Record<ListableEntityType, CreateFirstFieldConf
  // 空 key = 行内新建仅 name 输入，EntityList 对空 key 跳过 data 字段与首字段输入）
   timepoint: { key: "", label: "", input: "text" },
 };
-// 注：reference 首字段配置已随T3 移除——参考资料已有独立中栏 tab（#/references），
-// 实体二级 tab 不再渲染泛型表格（旧路由重定向），此处无 reference 分支。
-// （含已过时的枚举项。）
+// reference 字段配置已移除——参考资料有独立中栏 tab（`#/references`），实体二级 tab 不再渲染泛型表格（旧路由已重定向），此处无分支。

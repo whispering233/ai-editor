@@ -1,12 +1,8 @@
-// 建立关联对话框的关系类型下拉与提交 guard 口径
-//
-// 端点适用性（哪些类型可用于「源 → 目标」）= shared `RELATION_TYPE_META[*].endpoints` 的成对声明，
-// 谓词单一实现 = shared `relationTypeAllowedFor`（本模块只派生，不手抄类型清单）。
-// 矩阵之外保留两条客户端更严的口径：
-// ① `group === "mount"` 不进通用对话框：挂载（timepoint → event 1:n，G2）由时间轴 UI 专管
-//    （组尾新建 POST /relation 固定方向、跨组拖拽 move_to 复合端点），自定义 occurs_at 不在此暴露；
-// ② 源为大纲节点但层级未知（`nodeType` 缺失）时排除伏笔三类：shared 谓词对缺失 nodeType 是**通配**，
-//    而服务端「伏笔源端仅章」必定 400——下拉与提交 guard 都按更严的一侧收口，不留死胡同。
+// 建立关联对话框的关系类型下拉与提交 guard 口径。端点适用性 = shared `RELATION_TYPE_META[*].endpoints` 的成对声明，
+// 谓词单一实现 = shared `relationTypeAllowedFor`（本模块只派生，不手抄类型清单）。矩阵之外两条客户端更严口径：
+// ① `group === "mount"` 不进通用对话框：挂载（timepoint → event 1:n）由时间轴 UI 专管（跨组拖拽 move_to 复合端点），自定义 occurs_at 不在此暴露；
+// ② 源为大纲节点但层级未知（`nodeType` 缺失）时排除伏笔三类：shared 谓词对缺失 nodeType 是**通配**，而服务端「伏笔源端仅章」必定 400。
+// 下拉与提交 guard 都按更严的一侧收口，不留死胡同。
 import {
   ENTITY_TYPE_LABELS,
   HOOK_RELATION_TYPES,
@@ -117,12 +113,9 @@ export function relationTypeSelectOptions(
   ];
 }
 
-// ============ 自由输入控件的展示/取值映射（卡片 8.2 像素验证轮） ============
-//
-// `AutoComplete` 是 combobox：**输入框显示的是 option 的 `value`**（不是 label）——若 value 用原始 key，
-// 中文界面里就会出现「ally」这种内部标识（既有 `Select` 路径用 label 展示，无此问题）。
-// 因此自由输入控件单独一组选项：预定义的 `value` = 中文标签，自定义的 `value` = 原名（label 带条数只进列表）。
-// 提交前用 `resolveRelationTypeInput` 反解回 `relation_records.relation_type` 的真实取值。
+// ============ 自由输入控件的展示/取值映射 ============
+// `AutoComplete` 是 combobox：**输入框显示的是 option 的 `value`**（不是 label）——value 用原始 key 会在中文界面露出「ally」这类内部标识，
+// 故自由输入控件单独一组选项（预定义的 value = 中文标签，自定义的 value = 原名）；提交前用 `resolveRelationTypeInput` 反解回 `relation_records.relation_type`。
 
 /** 自由输入控件选项：预定义 → value = 中文标签；自定义 → value = 原名（列表 label 带 ` · N`） */
 export function relationTypeInputOptions(

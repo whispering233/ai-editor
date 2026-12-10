@@ -1,10 +1,6 @@
-// 行内补全的本机偏好（契约 = docs/design/90-inline-completion.md §8；key 清单见 docs/design/config.md）
-//
-// 两个开关：`enabled` = 总闸（关 = 连请求都不发），`auto` = 停顿后自动出现（总闸关时无意义）。
-// **默认两个都关**：这是「AI 文本可进正文」这条红线条例的成本闸门，也是「有人讨厌灰字自动冒出」的尊重。
-//
-// 与 `useWritingGoal` 同款：模块级订阅 + `useSyncExternalStore`，保证同 tab 内多个读取面（写作页页头、
-// 将来的设置项）看到同一份状态——各写一份 useState 会互不同步。
+// 行内补全的本机偏好（契约 = docs/design/90-inline-completion.md §8；key 清单见 docs/design/config.md）。
+// 两个开关：`enabled` = 总闸（关 = 连请求都不发），`auto` = 停顿后自动出现（总闸关时无意义）。**默认两个都关**——「AI 文本可进正文」的成本闸门，也尊重「讨厌灰字自动冒出」。
+// 与 `useWritingGoal` 同款：模块级订阅 + `useSyncExternalStore`，保证同 tab 内多个读取面看到同一份状态——各写一份 useState 会互不同步。
 import { useSyncExternalStore } from "react";
 
 /** 本机偏好 key（**不进项目文件 / 备份 / 云端 / 导出**） */

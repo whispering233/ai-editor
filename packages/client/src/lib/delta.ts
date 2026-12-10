@@ -49,14 +49,9 @@ export interface FieldDiff {
   to: unknown;
 }
 
-/**
- * 比较 compute 累积 state 与实体当前 data，返回值有变化的字段（有序）：
- * 比较基准 = JSON 序列化（undefined/null 归一）；计算态新增字段 from=undefined（展示「（无）」）、
- * 当前态独有字段 to=undefined（展示「（已移除）」）
- * 注：JSON.stringify 比较对**键序不同**的等价对象会误报差异（如 {a:1,b:2} vs {b:2,a:1}）；
- * 当前数据流两侧均源自服务端同一份 data 的深拷贝（set 类变更整体替换），键序一致，不会触发；
- * 若未来引入手动拼装对象的变更来源，需改为递归深比较
- */
+/** 比较 compute 累积 state 与实体当前 data，返回值有变化的字段（有序）：比较基准 = JSON 序列化（undefined/null 归一），
+ * 计算态新增字段 from=undefined（「（无）」）、当前态独有字段 to=undefined（「（已移除）」）。JSON.stringify 对**键序不同**的等价对象
+ * 会误报差异，但当前数据流两侧均源自服务端同一份 data 的深拷贝（set 类变更整体替换），键序一致；若未来引入手动拼装对象的变更来源，需改递归深比较。 */
 export function diffStateFields(
   original: Record<string, unknown>,
   computed: Record<string, unknown>,

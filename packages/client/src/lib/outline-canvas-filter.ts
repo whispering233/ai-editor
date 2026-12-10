@@ -1,10 +1,6 @@
 // 大纲画布筛选的纯判定（契约：docs/ui/DESIGN.md `outline-canvas`「筛选」）。
-//
-// 口径 = **同维度 OR、跨维度 AND**；空数组 = 不限制；卡片缺省状态按草稿算（`draft` 是默认值，
-// 与卡面「草稿不占位」同一条口径）。筛选只改展示：未命中卡片保留坐标与交互（页面给透明度），
-// 端点被筛掉的连线不画——**不改结构、不重排、不写 localStorage / URL**。
-// 标签池 / 卷选项从当前卡片派生（数据已随大纲到手，不新增标签接口）：标签去重 + 使用次数降序 +
-// 同频字典序；卷按阅读序首现去重（直挂 root 的章无卷号，不产出选项）。
+// 口径 = **同维度 OR、跨维度 AND**；空数组 = 不限制；卡片缺省状态按草稿算（`draft` 是默认值）。筛选只改展示：未命中卡片保留坐标与交互，
+// 端点被筛掉的连线不画——**不改结构、不重排、不写 localStorage / URL**。标签池 / 卷选项从当前卡片派生（标签去重 + 次数降序 + 同频字典序；卷按阅读序首现去重）。
 import type { CanvasChapterCard } from "./outline-canvas-layout";
 import type { CanvasPlotEdge } from "./outline-canvas-edges";
 

@@ -1,10 +1,6 @@
 // 码字统计页（`#/stats`）的客户端派生口径（纯函数，单测覆盖；DESIGN.md「码字统计页」/ `130-api-writing-stats.md`）。
-//
-// 为什么不用 dayjs：本页只需要「本地日的字符串键 + 月矩阵」，`new Date(y, m, d)` 的本地日算术足够，
-// 日键 = `YYYY-MM-DD` 纯字符串（与 `GET /writing-stats` 的 `today` / `days[].date` 同口径）。
-// **不在这里生成「今天」**：今日日键是服务端权威值（`WritingStatsRes.today`），本模块只做展示派生。
-//
-// 阈值单一定义：热力档位边界只在 `WRITING_HEAT_THRESHOLDS` 出现一次，组件不得手写数字；
+// 为什么不用 dayjs：本页只需要「本地日的字符串键 + 月矩阵」，`new Date(y, m, d)` 的本地日算术足够，日键 = `YYYY-MM-DD`。
+// **不在这里生成「今天」**：今日日键是服务端权威值（`WritingStatsRes.today`）。阈值单一定义：热力档位边界只在 `WRITING_HEAT_THRESHOLDS` 出现一次；
 // 宽中栏阈值 `STATS_TWO_COLUMN_MIN_WIDTH` 与页面容器查询类字面量同值（见 pages/WritingStats.tsx）。
 import type { WritingStatsRes } from "@whispering233/ai-editor-shared";
 

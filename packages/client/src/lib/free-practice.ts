@@ -1,15 +1,8 @@
-// 自由练习的领域口径（卡 5）——**四态徽标 + 题目空态文案 + 稿件保存动作 + 出题 / 点评触发文案
-// + 本篇的新帧判定**的唯一派生入口。
-//
-// 契约：`docs/api/120-api-practice.md`「自由练习」（列表项 `topic` / `topicSource` / `hasDraft` /
-// `hasFeedback`，空串题目 = 待出题；`PUT /practice/free/:id` = 用户写稿唯一入口）、
-// `docs/ui/DESIGN.md` §作家文风练习区（列表行四态徽标与「（待出题）」占位；详情页头「待出题」）、
-// `docs/design/60-practice.md` §4（两种形态与流程：**不满意 AI 出的题 = 删该篇重建**，不做覆盖式换题）
-// 与 §6（卡体两形态同形，差别只在引用校验源与页面标签）。
-//
-// 与仿写（`lib/practice.ts`）的关系：口径同形、**各自一份实现**（两页的状态集合不同——自由练习多
-// 「待出题」一态、少作品分组），故不合并成一个多态入口；但「让 AI 点评」可点性**共用**
-// `lib/practice.ts` 的 `canRequestPracticeReview`（逐字相同的谓词只留一份）。
+// 自由练习的领域口径——**四态徽标 + 题目空态文案 + 稿件保存动作 + 出题 / 点评触发文案 + 本篇的新帧判定**的唯一派生入口。
+// 契约：`docs/api/120-api-practice.md`「自由练习」（列表项 `topic` / `topicSource` / `hasDraft` / `hasFeedback`，空串题目 = 待出题；
+// `PUT /practice/free/:id` = 用户写稿唯一入口）、`docs/ui/DESIGN.md` §作家文风练习区（列表行四态徽标与「（待出题）」占位）、
+// `docs/design/60-practice.md` §4（两种形态与流程：**不满意 AI 出的题 = 删该篇重建**，不做覆盖式换题）与 §6。
+// 与仿写（`lib/practice.ts`）**各自一份实现**（状态集合不同：自由练习多「待出题」一态、少作品分组），但「让 AI 点评」可点性**共用** `canRequestPracticeReview`。
 
 import {
   TOOL_DETAILS_TO_CLIENT,
@@ -80,14 +73,9 @@ export interface FreeSaveDeps {
   onFailed: (failure: FreeSaveFailure) => void;
 }
 
-/**
- * 提交自由练习稿（页内「保存」按钮与全站 `Ctrl/Cmd+S` 的同一入口）：**返回 `false` = 本次保存失败**。
- *
- * 为什么是布尔而不是抛错：快捷键流程只认两种失败信号——promise 拒绝与 handler 返回 `false`；
- * 页面保存动作都在本地 catch 并给可见 UI ⇒ promise 恒 resolve，**只有这个布尔能把「失败」传回去
- * 本次未保存（见 `lib/save-shortcut.ts` 的 `SaveHandler` 契约）。
- * 错误码原样带出（不吞码）——页面按码分流，不在这里决定 UI。
- */
+/** 提交自由练习稿（页内「保存」按钮与全站 `Ctrl/Cmd+S` 的同一入口）：**返回 `false` = 本次保存失败**。
+ * 快捷键流程只认两种失败信号——promise 拒绝与 handler 返回 `false`；页面保存动作都在本地 catch 并给可见 UI ⇒ promise 恒 resolve，
+ * **只有这个布尔能把「失败」传回去**（见 `lib/save-shortcut.ts` 的 `SaveHandler` 契约）；错误码原样带出，页面按码分流。 */
 export async function saveFreeDraft(deps: FreeSaveDeps): Promise<boolean> {
   try {
     const res = await updatePracticePieceDraft(deps.pieceId, deps.draft);
@@ -104,14 +92,9 @@ export async function saveFreeDraft(deps: FreeSaveDeps): Promise<boolean> {
 
 // ============ 帧刷新信号（出题与点评共用） ============
 
-/**
- * 工具 `details` 帧归属的自由练习篇 id（取不到 = `null`）。
- * 帧本身只有写库结果（出题 = `{ saved, piece_id }`、点评 = `{ saved, dimension_count, dropped_quotes }`），
- * **没有题目、没有卡体** ⇒ 靠 `tool_execution_start` 帧的入参 `args.piece_id` 认领（聊天 store 把两者
- * 并进同一条记录）。出题（`submit_practice_topic`）与点评（`submit_free_feedback`）**入参都带
- * `piece_id`**（`docs/api/tool-calling.md`）⇒ 详情页两处刷新共用这一份认领口径。
- * 工具名集合取自 shared `TOOL_DETAILS_TO_CLIENT`（哪些工具的 details 会随帧下发，唯一出处），不手抄。
- */
+/** 工具 `details` 帧归属的自由练习篇 id（取不到 = `null`）。帧本身只有写库结果（出题 = `{ saved, piece_id }`、
+ * 点评 = `{ saved, dimension_count, dropped_quotes }`），**没有题目也没有卡体** ⇒ 靠 `tool_execution_start` 帧的入参 `args.piece_id` 认领
+ * （`submit_practice_topic` / `submit_free_feedback` 入参都带 `piece_id`）；工具名集合取自 shared `TOOL_DETAILS_TO_CLIENT`（唯一出处），不手抄。 */
 export function freePracticeSignalPieceId(
   frame: { tool: string; args?: unknown } | null,
 ): string | null {

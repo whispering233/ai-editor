@@ -87,13 +87,9 @@ if (typeof window !== "undefined") {
   hot?.dispose(() => window.removeEventListener("keydown", handleKeyDown));
 }
 
-/**
- * 页面/行内编辑注册保存快捷键。
- * handler 经 ref 转发：每次渲染刷新最新闭包，注册只随 enabled 变化（避免频繁重排注册栈顺序）。
- * enabled=false（无保存语义/未进入编辑态）时不参与，快捷键落到下层注册者；无人接就只拦默认行为。
- * **返回 Promise 的动作会被等待**（桌面关窗落盘握手以它为准，见 `lib/desktop-flush.ts`）——异步保存请
- * 直接返回它，不要写成 `() => void handleSave()`；失败分支仍按契约 `return false`（见 SaveHandler 注释）。
- */
+/** 页面/行内编辑注册保存快捷键。handler 经 ref 转发：每次渲染刷新最新闭包，注册只随 enabled 变化（避免频繁重排注册栈顺序）；
+ * enabled=false 时不参与，快捷键落到下层注册者；无人接就只拦默认行为。**返回 Promise 的动作会被等待**（桌面关窗落盘握手以它为准，
+ * 见 `lib/desktop-flush.ts`）——异步保存请直接返回它，不要写成 `() => void handleSave()`；失败分支仍按契约 `return false`。 */
 export function useSaveShortcut(handler: () => void | boolean | Promise<void | boolean>, enabled = true): void {
   const ref = useRef(handler);
   ref.current = handler;

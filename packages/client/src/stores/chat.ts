@@ -90,13 +90,8 @@ export interface StreamToolRecord {
   status: "running" | "ok" | "error";
 }
 
-/**
- * 随帧下发的工具 `details`（`tool_execution_end` 的 `result.details`；与提案载荷走同一条投影通路，
- * 但**不是**提案——放行集合 = 提案工具 ∪ shared `TOOL_DETAILS_TO_CLIENT`）。
- * **唯一消费方 = 练习页的点评卡刷新信号**：帧里只有工具的写库结果、没有卡体
- *（卡体一律从 `GET /practice/samples/:id` 读，见 `docs/api/120-api-practice.md`「点评链路」）。
- * 帧本身不带对象 id ⇒ 把同 id 的 `tool_execution_start` 帧的 `args` 并进来，供消费方认领（只此用途）。
- */
+/** 随帧下发的工具 `details`（`tool_execution_end` 的 `result.details`；与提案载荷走同一条投影通路，但**不是**提案——放行集合 = 提案工具 ∪ shared `TOOL_DETAILS_TO_CLIENT`）。
+ * **唯一消费方 = 练习页的点评卡刷新信号**：帧里只有工具的写库结果、没有卡体（卡体一律从 `GET /practice/samples/:id` 读）⇒ 把同 id 的 `tool_execution_start` 帧的 `args` 并进来供消费方认领。 */
 export interface ToolDetailsFrame {
   /** 工具名（消费方按 shared 工具名单过滤） */
   tool: string;
@@ -116,10 +111,8 @@ export interface ProposalCard {
   /** 产生该提案的工具调用 id（同帧 `toolCallId`；仅客户端去重用，**不进 API**——
    *  历史只读卡据此隐藏 live 行，见 DESIGN.md `proposal-card` 历史形态） */
   toolCallId?: string;
- /**
- * 处理态：pending 未处理 / confirmed / rejected / stale（409 PROPOSAL_STALE 快照失效）/
- * notFound（404——由 store 直接移除卡片、不落此态，保留仅为类型防御）
- */
+ /** 处理态：pending 未处理 / confirmed / rejected / stale（409 PROPOSAL_STALE 快照失效）/ notFound
+  * （404——由 store 直接移除卡片、不落此态，保留仅为类型防御） */
   status: "pending" | "confirmed" | "rejected" | "stale" | "notFound";
  /** 处理中（confirm/reject 请求在途，防重复点击；UI 层 pending + 非处理中才可点） */
   processing?: boolean;
@@ -153,13 +146,8 @@ function toolCallIdOf(call: unknown): string | undefined {
   return typeof id === "string" ? id : undefined;
 }
 
-/**
- * 按 id 合并工具调用（**合并而非覆盖**）。
- * 为什么必须合并：每次 LLM 调用的 `message_end` 只带**本条消息自己的** toolCalls，
- * 而一次对话轮可有多次调用——覆盖会把前几次调用行抹掉；运行时行由 `tool_execution_start`
- * 并入（内部形状），故同 id 已有条目保留（顺序即调用顺序）。
- * 两边皆空 → undefined（不写空数组：渲染层与历史同口径判 `Array.isArray`）。
- */
+/** 按 id 合并工具调用（**合并而非覆盖**）：每次 LLM 调用的 `message_end` 只带**本条消息自己的** toolCalls，而一次对话轮可有多次调用——覆盖会把前几次调用行抹掉。
+ * 同 id 已有条目保留（顺序即调用顺序；运行时行由 `tool_execution_start` 并入）；两边皆空 → undefined（不写空数组：渲染层与历史同口径判 `Array.isArray`）。 */
 function mergeToolCalls(existing: unknown, incoming: unknown): unknown[] | undefined {
   const base = Array.isArray(existing) ? existing : [];
   const add = Array.isArray(incoming) ? incoming : [];
@@ -327,10 +315,8 @@ interface ChatState {
   /** 最后一个随帧下发的工具 details（`tool_execution_end`；练习页「点评卡即时刷新」的数据面） */
   lastToolDetails: ToolDetailsFrame | null;
 
- /** 发送消息（POST /chat + SSE 流式）：乐观追加 user 消息 + AI 占位。
- * `context` 省略 = 用 focus 小条的 `focusContext`；显式传入 = 本**次**发送的一次性上下文
- * （练习页「让 AI 点评」用——它不写 focus 小条，只在这一条消息上带 `practice_sample_id`）。
- * 请求体形状见 `lib/api.ts` 的 `SendChatMessageBody`（字段 snake_case）。 */
+ /** 发送消息（POST /chat + SSE 流式）：乐观追加 user 消息 + AI 占位。`context` 省略 = 用 focus 小条的 `focusContext`；
+  * 显式传入 = 本**次**发送的一次性上下文（练习页「让 AI 点评」用——它不写 focus 小条，只在这条消息上带 `practice_sample_id`）。 */
   sendMessage: (text: string, context?: FocusContext) => void;
   /** 重新生成最后一条 assistant 回复（服务端会话分支重跑；正文为空的中止轮也可用） */
   regenerateLast: () => void;
@@ -343,8 +329,7 @@ interface ChatState {
   stopStreaming: () => void;
 
  // ---- 提案确认/拒绝（真实调用 confirm/reject 端点） ----
- /** 确认提案：成功 → status=confirmed（按钮禁用由 status 驱动）； 409 PROPOSAL_STALE → stale（卡标「数据已变化」）；404 NOT_FOUND / 409 MISMATCH → 移除卡片；
-  * 其他错误（500 执行失败/网络失败）→ 保持 pending 可重试 + toast 提示 */
+ /** 确认提案：成功 → confirmed；409 PROPOSAL_STALE → stale（卡标「数据已变化」）；404 / 409 MISMATCH → 移除卡片；其他错误 → 保持 pending 可重试 + toast。 */
   confirmProposal: (proposalId: string) => Promise<void>;
  /** 拒绝提案：语义同 confirm，成功 → status=rejected */
   rejectProposal: (proposalId: string) => Promise<void>;
@@ -1085,9 +1070,8 @@ export const useChatStore = create<ChatState>((set, get) => {
           ...m,
           sessionId: res.sessionId,
         }));
- // 历史账目：整会话视图重载 ⇒ 本次响应为准（非法/缺失 → null，不保留上一个会话的值）；
- // 占用是**估算值**（历史会话服务端现算并置 `estimated: true`，UI 渲染 `~12% · 窗口`）；
- // 速度无历史样本（时序不落盘）⇒ 恒 null。取键与写入都待在 `seq` 守卫内（旧响应不得污染新视图）
+ // 历史账目：整会话视图重载 ⇒ 本次响应为准（非法/缺失 → null，不保留上一个会话的值）；占用是**估算值**（`estimated: true`，UI 渲染 `~12% · 窗口`）；
+ // 速度无历史样本（时序不落盘）⇒ 恒 null。取键与写入都待在 `seq` 守卫内（旧响应不得污染新视图）。
         const usage = parseChatUsage(res.usage);
         const contextUsage = parseContextUsage(res.contextUsage);
         const leafId = res.leafId ?? null;
@@ -1252,9 +1236,8 @@ export const useChatStore = create<ChatState>((set, get) => {
         streamTools: [],
       }));
 
- // 请求体（POST /chat）：新会话不带 session_id；本次显式给的 context 优先于 focus 小条的
- //（两者不同时携带：显式 context 只描述「这一次发送的对象」）。branch_from 与 context 可同现
- //（它是新消息，不是重跑旧消息；服务端只禁止与 branch / 一次性 context 同给）。
+ // 请求体（POST /chat）：新会话不带 session_id；本次显式给的 context 优先于 focus 小条的（两者不同时携带，显式 context 只描述「这一次发送的对象」）。
+ // branch_from 与 context 可同现（它是新消息，不是重跑旧消息；服务端只禁止与 branch / 一次性 context 同给）。
       const context = sentContext ?? focusContext ?? null;
       const body: SendChatMessageBody = { message: trimmed };
       if (currentSessionId) body.session_id = currentSessionId;
@@ -1395,12 +1378,9 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     stopStreaming: () => {
  // 顺序敏感（DESIGN.md `chat-stop`）：
- // ① 折叠思考块必须排在 ③ 之前——清掉 `currentStreamMsgId` 后身份守卫会挡掉自己这次 patch，
- //    `thinkingStreaming` 就永久停在 true（思考块常驻展开态）
- // ② 中止在途请求（服务端经断开检测走 `AgentSession.abort()`）并摘掉引用，新流才能重新挂
- // ③ 作废流身份：此后迟到帧 / onEnd / onTimeout 全被现有身份守卫挡掉，不再改写收尾后的状态
- // ④ 作废在途批量动作（服务端收尾会 `store.clear()`，本轮提案已作废）
- // ⑤ 复位运行态 + 保留 messages（半截正文不丢；重载历史以服务端落盘为准）
+ // ① 折叠思考块必须排在 ③ 之前——清掉 `currentStreamMsgId` 后身份守卫会挡掉自己这次 patch，`thinkingStreaming` 就永久停在 true（思考块常驻展开态）
+ // ② 中止在途请求（服务端经断开检测走 `AgentSession.abort()`）并摘掉引用，新流才能重新挂；③ 作废流身份：此后迟到帧 / onEnd / onTimeout 全被现有身份守卫挡掉
+ // ④ 作废在途批量动作（服务端收尾会 `store.clear()`，本轮提案已作废）；⑤ 复位运行态 + 保留 messages（半截正文不丢；重载历史以服务端落盘为准）
       if (currentStreamMsgId !== null) {
         patchStreamMessage(currentStreamMsgId, (m) =>
           m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
@@ -1437,9 +1417,8 @@ export const useChatStore = create<ChatState>((set, get) => {
   };
 });
 
-// 项目切换联动：仅在 config.id 真正变化时动作——null → id（打开）清空并加载新列表；
-// id → null（关闭）/ id → id'（直接切项目）清空（关闭不请求）。
-// 模块加载即订阅；订阅回调不抛错（loadSessions 内部已 catch），不影响 project store 使用者
+// 项目切换联动：仅在 config.id 真正变化时动作——null → id（打开）清空并加载新列表；id → null（关闭）/ id → id'（直接切项目）清空（关闭不请求）。
+// 模块加载即订阅；订阅回调不抛错（loadSessions 内部已 catch），不影响 project store 使用者。
 let prevProjectId: string | null = useProjectStore.getState().config?.id ?? null;
 useProjectStore.subscribe((state) => {
   const projectId = state.config?.id ?? null;
