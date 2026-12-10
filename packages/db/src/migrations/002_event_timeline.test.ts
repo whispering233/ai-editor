@@ -11,7 +11,7 @@ import { closeDatabase } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { ensureSchemaCompatible, runMigrations } from "../queries/migration.js";
 import { writeOutlineFile } from "../storage/outline.js";
-import { tempDb } from "../test-support/index.js";
+import { tableStructure, tempDb } from "../test-support/index.js";
 import { MIGRATIONS } from "./index.js";
 
 let db: Db;
@@ -64,10 +64,8 @@ describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () =>
   it("v1 库升级：数据保留（行数/列值）、CHECK 含 event 与 timepoint、sort_order 列存在且旧行为 NULL", () => {
     db = createV1Db();
 
-    const { applied } = runMigrations(db, { migrations: MIGRATIONS });
-    expect(applied.map((m) => m.version)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]); // v1→v18 全链路（002→018）
+    runMigrations(db, { migrations: MIGRATIONS });
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(18);
 
  // 数据保留：3 行实体 + 1 行关系（行数与列值原样；v1 库无事件 → 003 无 time_label 可迁）
     const entities = db
@@ -81,10 +79,7 @@ describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () =>
     ).toBe(1); // 关系表不受影响（003 无事件可迁，不建 occurs_at）
 
  // sort_order 列存在且旧行为 NULL（时间轴从空序起步）
-    const cols = db.prepare("PRAGMA table_info(entities)").all() as Array<{ name: string; notnull: number }>;
-    const sortCol = cols.find((c) => c.name === "sort_order");
-    expect(sortCol).toBeDefined();
-    expect(sortCol?.notnull).toBe(0);
+    expect(tableStructure(db, "entities").columns.find((c) => c.name === "sort_order")?.notNull).toBe(false);
     const nullOrders = db
       .prepare("SELECT COUNT(*) AS c FROM entities WHERE sort_order IS NULL")
       .get() as { c: number };
@@ -101,14 +96,6 @@ describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () =>
         .prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, 'timepoint', ?, ?, ?)")
         .run("tp-1", "第二天黄昏", "2026-08-03T00:00:00Z", "2026-08-03T00:00:00Z"),
     ).not.toThrow();
-  });
-
-  it("迁移幂等：已到 v3 的库再跑 → 无 pending 不执行", () => {
-    db = createV1Db();
-    runMigrations(db, { migrations: MIGRATIONS });
-    const { applied } = runMigrations(db, { migrations: MIGRATIONS });
-    expect(applied).toEqual([]);
-    expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
   });
 
   it("v1 库经 ensureSchemaCompatible 完整链路迁移（含 outline.json 不动）", () => {

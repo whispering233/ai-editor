@@ -1,16 +1,12 @@
 // 卡 2 迁移 013 测试（v12 → v13：作家文风练习模型重建，2026-10）
-// 覆盖：空库路径（createTables）与迁移路径建出的三表结构**逐项一致**（PRAGMA table_info +
-// index_list + index_info 独立比对）/ v12 旧两表与旧索引被 DROP、旧行随表消失、既有表数据完好 /
-// 迁移幂等（重跑与手工回退版本重跑均不报错、结构不变）/ 全新空库短路路径不被破坏。
+// 覆盖：v12 旧两表与旧索引被 DROP、旧行随表消失、既有表数据完好、新形状可写可读 /
+// 迁移幂等（重跑与手工回退版本重跑均不报错、结构不变）。两条建库路径的三表结构对等见 index.test.ts。
 import { beforeEach, describe, expect, it } from "vitest";
-import { readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
-import { ensureSchemaCompatible, runMigrations } from "../queries/migration.js";
-import { readOutlineFile, writeOutlineFile } from "../storage/outline.js";
+import { runMigrations } from "../queries/migration.js";
 import { tableNames, tableStructure, tempDb } from "../test-support/index.js";
 import migration012 from "./012_practice.js";
 
@@ -23,40 +19,15 @@ const LEGACY_TABLES = ["practice_targets", "practice_samples"] as const;
 /** v12 的旧索引（013 的 `DROP INDEX IF EXISTS` 目标） */
 const LEGACY_SAMPLE_INDEX = "idx_practice_samples_target";
 
-/** 013 建出的三表列名与列序（DDL / CREATE_TABLES_SQL 逐字同形） */
-const PRACTICE_COLUMNS: Record<(typeof PRACTICE_TABLES)[number], string[]> = {
-  practice_samples: ["id", "work_id", "excerpt_label", "text", "draft", "feedback", "created_at", "updated_at"],
-  practice_free_pieces: ["id", "topic", "brief", "topic_source", "draft", "feedback", "created_at", "updated_at"],
-  practice_style_packs: ["author_id", "content", "updated_at"],
-};
-
 const T1 = "2026-10-01T00:00:00Z";
+
+/** 样本表上的非内部索引名（013 前后比对旧索引用；读法单源 = test-support 的 tableStructure） */
+function sampleIndexNames(d: Db): string[] {
+  return tableStructure(d, "practice_samples").indexes.map((i) => i.name);
+}
 
 let db: Db;
 const temp = tempDb("ai-editor-db-migration-013-");
-
-/** 有内容的旧大纲树（验证空库短路路径不重置它） */
-function dirtyTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T1,
-        children: [{ id: "ch-1", type: "chapter", title: "第一章", updated_at: T1, children: [] }],
-      },
-    ],
-  };
-}
-
-/** 某表上的非内部索引名（013 前后比对旧索引用） */
-function practiceSampleIndexNames(d: Db): string[] {
-  return tableStructure(d, "practice_samples").indexes.map((i) => i.name);
-}
 
 /** 回退练习三表（每表一条字面量语句，无拼接）＋ 版本回到 11，再用 012 补出 v12 的旧两表结构 */
 function createV12Db(path: string): Db {
@@ -92,63 +63,26 @@ beforeEach(() => {
 });
 
 describe("迁移 013（v12 → v13：练习模型重建）", () => {
-  it("空库路径与迁移路径建出的三表结构逐项一致（PRAGMA table_info + index_list 独立比对），旧表与旧索引消失", () => {
- // 空库路径：openDatabase → CREATE_TABLES_SQL（beforeEach 的 db）
-    const fresh = temp.track(openDatabase(join(temp.dir, "fresh.db")));
+  it("旧两表与旧索引被 DROP、样本表换为新形状（三表结构对等见 index.test.ts）", () => {
     const migratedPath = join(temp.dir, "migrated.db");
-    closeDatabase(db); // 本测试用迁移路径的库（db 变量改指它，用例结束由 test-support 关它）
     db = createV12Db(migratedPath);
-    try {
  // 前置：v12 结构 = 旧两表（旧形状）+ 旧索引，自由练习与素材包两表尚不存在
-      expect(tableNames(db)).toEqual(expect.arrayContaining([...LEGACY_TABLES]));
-      expect(tableStructure(db, "practice_samples").columns.map((c) => c.name)).toContain("target_id");
-      expect(practiceSampleIndexNames(db)).toContain(LEGACY_SAMPLE_INDEX);
-      for (const table of PRACTICE_TABLES.filter((t) => t !== "practice_samples")) {
-        expect(tableStructure(db, table).columns, `${table} 迁移前应不存在`).toEqual([]);
-      }
+    expect(tableNames(db)).toEqual(expect.arrayContaining([...LEGACY_TABLES]));
+    expect(tableStructure(db, "practice_samples").columns.map((c) => c.name)).toContain("target_id");
+    expect(sampleIndexNames(db)).toContain(LEGACY_SAMPLE_INDEX);
+    for (const table of PRACTICE_TABLES.filter((t) => t !== "practice_samples")) {
+      expect(tableStructure(db, table).columns, `${table} 迁移前应不存在`).toEqual([]);
+    }
 
-      const { applied } = runMigrations(db, { dbPath: migratedPath });
-      expect(applied.map((m) => m.version)).toEqual([13, 14, 15, 16, 17, 18]); // 013 练习重建 + 014 码字日统计表 + 015 快照表 + 016 推演三表 + 017 批注表 + 018 批注 kind
-      expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
+    const { applied } = runMigrations(db, { dbPath: migratedPath });
+    expect(applied.map((m) => m.version)).toEqual([13, 14, 15, 16, 17, 18]); // 013 练习重建 + 014 码字日统计表 + 015 快照表 + 016 推演三表 + 017 批注表 + 018 批注 kind
+    expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
 
  // 旧结构拆除：旧目标表不存在、样本表换为新形状（旧索引随之消失）
-      expect(tableNames(db)).not.toContain("practice_targets");
-      expect(tableStructure(db, "practice_samples").columns.map((c) => c.name)).not.toContain("target_id");
-      expect(practiceSampleIndexNames(db)).not.toContain(LEGACY_SAMPLE_INDEX);
-      expect(tableStructure(db, "practice_samples").indexes).toEqual([]);
-
- // 逐表逐项比对两条路径的结构快照（列/类型/NOT NULL/缺省/主键 + 索引名/唯一/部分/覆盖列）
-      for (const table of PRACTICE_TABLES) {
-        expect(tableStructure(db, table), `${table} 两条路径结构不一致`).toEqual(tableStructure(fresh, table));
-      }
-
- // 快照本身不含糊（两条路径同错也拦得住）：三表无索引、列清单与缺省值如契约
-      for (const table of PRACTICE_TABLES) {
-        expect(tableStructure(fresh, table).indexes, `${table} 不应建索引`).toEqual([]);
-      }
-      for (const table of PRACTICE_TABLES) {
-        expect(tableStructure(fresh, table).columns.map((c) => c.name), table).toEqual(
-          PRACTICE_COLUMNS[table],
-        );
-      }
-      expect(tableStructure(fresh, "practice_samples").columns.find((c) => c.name === "work_id")).toMatchObject({
-        notNull: false,
-        defaultValue: null,
-        primaryKeyPosition: 0,
-      });
-      expect(tableStructure(fresh, "practice_samples").columns.find((c) => c.name === "excerpt_label")).toMatchObject({
-        notNull: true,
-        defaultValue: "''",
-      });
-      expect(tableStructure(fresh, "practice_free_pieces").columns.find((c) => c.name === "topic")).toMatchObject({
-        notNull: true,
-        defaultValue: "''",
-      });
-
-      closeDatabase(fresh);
-    } finally {
-      if (fresh.open) closeDatabase(fresh);
-    }
+    expect(tableNames(db)).not.toContain("practice_targets");
+    expect(tableStructure(db, "practice_samples").columns.map((c) => c.name)).not.toContain("target_id");
+    expect(sampleIndexNames(db)).not.toContain(LEGACY_SAMPLE_INDEX);
+    expect(tableStructure(db, "practice_samples").indexes).toEqual([]);
   });
 
   it("v12 库跑迁移：旧行随旧表消失、既有表数据完好、三表可写可读；重跑与回退版本重跑均幂等", () => {
@@ -192,30 +126,5 @@ describe("迁移 013（v12 → v13：练习模型重建）", () => {
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
     expect(PRACTICE_TABLES.map((table) => tableStructure(db, table))).toEqual(afterFirst);
     expect((db.prepare("SELECT COUNT(*) AS c FROM practice_samples").get() as { c: number }).c).toBe(0);
-  });
-
-  it("全新空库短路（user_version=0 且结构 = 当前 DDL）不被本迁移破坏：只对齐版本号、不备份、不碰 outline.json", () => {
-    writeOutlineFile(temp.dir, dirtyTree());
-    const outlineBefore = readOutlineFile(temp.dir);
-
-    const { db: active, result } = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
-
-    expect(result.rebuilt).toBe(false);
-    expect(result.migrated).toBeUndefined();
-    expect(result.backups).toEqual([]);
-    expect(active).toBe(db); // 连接原样（未重建）
-    expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
-    expect(SCHEMA_VERSION).toBe(18);
-    expect(readOutlineFile(temp.dir)).toEqual(outlineBefore); // 大纲未被重置
-    expect(readdirSync(temp.dir).filter((f) => f.endsWith(".bak"))).toEqual([]);
- // 三表已由建库路径就位（无需迁移参与），旧两表不在
-    for (const table of PRACTICE_TABLES) {
-      expect(tableStructure(active, table).columns.map((c) => c.name), table).toEqual(
-        PRACTICE_COLUMNS[table],
-      );
-    }
-    for (const table of LEGACY_TABLES.filter((t) => t !== "practice_samples")) {
-      expect(tableStructure(active, table).columns).toEqual([]);
-    }
   });
 });

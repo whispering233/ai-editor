@@ -7,9 +7,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { Db } from "../connection.js";
-import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
+import { getUserVersion, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { columnNames, tempDb } from "../test-support/index.js";
+import { columnNames, tableStructure, tempDb } from "../test-support/index.js";
 import migration012 from "./012_practice.js";
 
 /** 旧两表（012 建出、013 拆除）；也是 v11 → v12 的唯一结构差量 */
@@ -17,11 +17,6 @@ const LEGACY_TABLES = ["practice_targets", "practice_samples"] as const;
 
 let db: Db;
 const temp = tempDb("ai-editor-db-migration-012-");
-
-function indexNames(d: Db, table: string): string[] {
-  const rows = d.pragma(`index_list(${table})`) as Array<{ name: string; origin: string }>;
-  return rows.filter((i) => i.origin === "c").map((i) => i.name);
-}
 
 function countSampleRows(d: Db): number {
   return (d.prepare("SELECT COUNT(*) AS c FROM practice_samples").get() as { c: number }).c;
@@ -54,7 +49,6 @@ describe("迁移 012（v11 → v12：练习两表）", () => {
     const { applied } = runMigrations(db, { migrations: [migration012], dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([12]);
     expect(getUserVersion(db)).toBe(12);
-    expect(SCHEMA_VERSION).toBe(18); // 当前版本已越过 012（练习模型重建 + 码字日统计 + 剧情推演三表 + 批注 kind）
 
  // 旧形状逐列核对（013 的拆除目标即它们）
     expect(columnNames(db, "practice_targets")).toEqual(["id", "name", "observation", "created_at", "updated_at"]);
@@ -69,7 +63,7 @@ describe("迁移 012（v11 → v12：练习两表）", () => {
       "created_at",
       "updated_at",
     ]);
-    expect(indexNames(db, "practice_samples")).toEqual([]); // 索引已不再由 012 建（见头注释）
+    expect(tableStructure(db, "practice_samples").indexes).toEqual([]); // 索引已不再由 012 建（见头注释）
 
  // 可写可读（直插，不经 helper）
     db.prepare(
