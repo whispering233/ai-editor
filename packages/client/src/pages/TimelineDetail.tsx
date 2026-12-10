@@ -232,14 +232,9 @@ export default function TimelineDetail({ id }: { id: string }) {
     }
   }
 
-  /**
-   * 挂载变更即保存（G2，以 move_to 语义统一）：
-   * POST /entity/event/:id/move_to { timepoint_id（空 = 移出未挂载）, order }——
-   * order = 事件在当前全局事件序中的 index（保位不跳位：改挂载不动位置）；
-   * 列表未拉到/未找到（防御）→ 全局序末尾（length——不改动其他事件相对序）。
-   * 成功 → toast + 重拉详情（relations 更新）；失败 → 内联错误 + 选择器回退原值
-   * （受控 value = mountedId，未变更 state 即回退）。
-   */
+  /** 挂载变更即保存（以 move_to 语义统一）：POST /entity/event/:id/move_to { timepoint_id（空 = 移出未挂载）, order }——
+   * order = 事件在当前全局事件序中的 index（保位不跳位）；列表未拉到（防御）→ 全局序末尾。
+   * 成功 → toast + 重拉详情；失败 → 内联错误 + 选择器回退原值（受控 value = mountedId，state 未变即回退）。 */
   async function handleMountChange(nextTimepointId: string) {
     if (!detail || mountSaving || !timepoints || !events) return;
     const current = mountedTimepointId(detail.relations, id);

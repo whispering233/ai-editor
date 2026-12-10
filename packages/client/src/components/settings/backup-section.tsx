@@ -1,11 +1,7 @@
-// 设置页「备份」pane（卡 3 重构）：sub-nav（自动备份 / 云端备份）+ 右侧面板
-//
-// 布局契约 = docs/ui/DESIGN.md §备份与云端存档 的 `backup-pane`：左 160px 固定两项
-//（与设置页「AI 模型」同款 `sub-nav` 契约，复用 `menu-item` / `menu-item-selected` 语言），
-// 右侧渲染对应面板；**选中态是页内 state、不进 URL**（刷新回落默认项，与二级 tab 同口径）。
-//
-// 拆分历史：本文件原为「自动备份」区全部实现，卡 3 拆成三件——
-// `backup-section.tsx`（本文件：容器 + 导航）/ `auto-backup-panel.tsx` / `cloud-backup-panel.tsx`。
+// 设置页「备份」pane（`backup-section.tsx`）：sub-nav（自动备份 / 云端备份）+ 右侧面板。
+// 布局契约 = docs/ui/DESIGN.md §备份与云端存档 的 `backup-pane`：左 160px 固定两项（与「AI 模型」同款 `sub-nav`，
+// 复用 `menu-item` / `menu-item-selected` 语言）；**选中态是页内 state、不进 URL**（刷新回落默认项）。
+// 本文件 = 容器 + 导航，两个面板分别是 `auto-backup-panel.tsx` / `cloud-backup-panel.tsx`。
 import { useEffect, useState } from "react";
 import { Menu } from "antd";
 import { AutoBackupPanel } from "./auto-backup-panel";

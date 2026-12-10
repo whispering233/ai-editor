@@ -1,27 +1,9 @@
-// 大纲画布页（路由 `#/canvas`；契约：docs/ui/DESIGN.md `outline-canvas`）。
-//
-// 画布是**观察面**，不是第二个大纲页：结构与顺序的唯一编辑入口仍是大纲树——本页拖动卡片
-// **只改坐标**（`localStorage` `ai-editor:canvas:{projectId}`，不进 outline.json / 备份 / 云端包），
-// 不改父子 / 章序 / 卷归属。
-// 节点 = 章（唯一）：卷与场景不上画布，层级由卡片上的章号徽标 + 元信息行的卷号段表达（components/outline-canvas/ChapterCard）。
-// 摆位 = 确定性网格（lib/outline-canvas-layout 纯函数）：缺坐标的章按可见章序每行 5 张补位、
-// **行距按行算**（该行最高卡片 + 间距）、已有手工坐标不动、新章落网格末尾。首次进入（无存量视口）
-// 按 `resolveInitialViewport` 落点：内容装得下就居中，装不下则钳到全量档下界（0.85）并从左上角起步；
-// 有存量视口则用它。卡片高度随内容（无状态无标签 = 68、有 = 92）。
-// 缩放分级（LOD）只换容器上的 `lod-far` 类（full 档不挂类；跨档才 setState，不逐帧重渲染节点），
-// 显隐规则全在 components/outline-canvas/canvas-theme.css。
-// 筛选（组件态，刷新即清）= 左上工具条的筛选按钮 + Popover：卷 / 状态 / 剧情线标签，「同维度 OR、跨维度 AND」
-// （判定全在 lib/outline-canvas-filter）——未命中卡只降透明度（坐标与拖拽 / 选中交互保留、不重排），
-// 端点被筛掉的连线不画，命中 0 张时画布中央提示「没有符合条件的章节」。
-//
-// 连线 = `plot_edge`（章 → 章）：关系的列表是唯一事实源（`listRelations`），边每次从它派生
-// （lib/outline-canvas-edges）；建边 / 删边 / 改标签成功后**重拉列表**，不手工 push 平行状态。
-// 拖出即连（自连 / 落空静默取消、重复 409 → toast）；点边开右侧抽屉；`Delete` 键先过
-// ConfirmDialog 才真删（React Flow 的删除变更被 onEdgesChange 拦下，见 handleEdgesChange）。
-// 单击卡片 = 选中并聚焦其邻边（其余边降透明）；点空白取消；双击卡片 = `#/outline/:id`。
-//
-// 高度链：外壳抵消中栏 p-6 后铺满（`-m-6` + `h-[calc(100%+3rem)]`，同写作页 / 人物工作台），
-// 画布容器 `flex-1 min-h-0` 一路到 ReactFlow（`h-full w-full`）——本页不自任滚动容器。
+// 大纲画布页（路由 `#/canvas`；契约：docs/ui/DESIGN.md `outline-canvas`）。画布是**观察面**，不是第二个大纲页：
+// 结构与顺序的唯一编辑入口仍是大纲树——本页拖动卡片**只改坐标**（`localStorage` `ai-editor:canvas:{projectId}`，不进 outline.json / 备份 / 云端）。
+// 节点 = 章（唯一）：卷与场景不上画布；摆位 = 确定性网格（`lib/outline-canvas-layout` 纯函数，缺坐标的章按可见章序补位，已有手工坐标不动）。
+// 缩放分级（LOD）只换容器上的 `lod-far` 类（跨档才 setState）；显隐规则**只在** `components/outline-canvas/canvas-theme.css`。
+// 筛选（组件态）= 左上工具条 Popover：同维度 OR、跨维度 AND（判定全在 `lib/outline-canvas-filter`）——未命中卡只降透明度、不重排。
+// 连线 = `plot_edge`（章 → 章）：关系的列表是**唯一事实源**（`listRelations`），边每次从它派生（`lib/outline-canvas-edges`），写成功后**重拉列表**。
 import "@xyflow/react/dist/base.css";
 import "../components/outline-canvas/canvas-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -249,11 +231,8 @@ function CanvasFlow({ projectId, cards, outline, marks, readingId, deductionIds 
           deduction: deductionIds.has(card.id),
           filtered: !matchedIds.has(card.id),
         },
-        // 卡片尺寸 = lib 常量 / 逐卡高度（网格步长与卡片几何同源；颜色仍全走主题表 / token 类）。
-        // 必须写在 **node.width/height** 而不是只写 style：库的尺寸口径是
-        // `measured ?? node.width ?? initialWidth`（不读 style）——只写 style 时，
-        // 视口外节点（`onlyRenderVisibleElements` 不挂载）尺寸为 0（fitView/边定位不准），
-        // 且每个已挂载节点都会装一个 ResizeObserver 去量它。
+        // 卡片尺寸 = lib 常量 / 逐卡高度（颜色仍全走主题表）。**必须**写在 node.width/height 而不是只写 style：库的尺寸口径是
+        // `measured ?? node.width ?? initialWidth`（不读 style）——只写 style 时视口外节点尺寸为 0（fitView / 边定位不准），且每节点装 ResizeObserver。
         width: CANVAS_CARD_WIDTH,
         height: canvasCardHeight(card),
         style: { width: CANVAS_CARD_WIDTH, height: canvasCardHeight(card) },

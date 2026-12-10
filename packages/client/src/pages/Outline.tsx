@@ -1,34 +1,8 @@
-// 大纲树页面（S2.4 修订：就地编辑/就地新建/拖拽移动为主，弹窗仅保留必要场景；
-// S12.2：⋯ 菜单「变更记录」→「详情」（跳 #/outline/:nodeId 节点详情页），行内 Delta 面板随详情页落地移除；
-// S13.1 交互重构：取消 ⋯ 操作条 → 行尾平铺图标（＋ 新建 / 详情 / 移入回收站）；删除「移动到…」对话框
-// （拖拽修复后已覆盖）；拖拽上下半判定 + 插入指示线（同级排序可用）；摘要移到标题下方独立行（默认显示）；
-// 删除底部回收站折叠区（Trash tab 已覆盖）；「设为阅读进度」入口迁往详情页（S13.2）；阅读进度徽标 token 化；
-// S9.2 伏笔标记：title 行尾紧凑徽标（plants/advances/resolves 图标 + title tooltip 伏笔名），
-// 数据 = GET /relation（source_type=outline_node）三类并行拉取聚合（lib/outline-hooks）；
-// 2026-09：徽标改为**导航链接**——点击跳该伏笔详情 #/hooks/:id（行 click/dblclick 守卫排除 `a`，
-// 点徽标不选中行、不进节点详情；徽标组件 = components/outline/node-hook-badge）
-// 交互收敛：行级「详情」「＋ 新建」按钮移除（只留删除 + 阅读进度徽标）——单击行体进详情、
-// 选中后 Enter 新建子级（类型由父层级推导）、单击标题/摘要行内编辑、拖拽排序保留；
-// 行级 AskAiButton 已移除——右键菜单替代（RowContextMenu：注入会话上下文 + 建立关联
-// + 「设为阅读进度」/「标记为推演边界」——卡片 1.1/D2：仅章节点行传入，卷/场景行不出现；
-// 已是阅读进度则禁用，推演边界项不置灰、按当前状态切换文案）
-// 2026-11（master-detail 改版）：本文件 = 中栏内分栏壳 `Outline` + 左列 `OutlineRail`（即原整页树视图）。
-// 壳：`#/outline` / `#/outline/:nodeId` 都渲染同一个壳，nodeId 只决定右列（详情 / 空态）；宽度 / 收起
-// 见 hooks/use-outline-rail。**选中唯一来源 = URL**：不另存组件选中态，行单击 = 导航 `#/outline/:id`
-// （同 id 幂等），选中行 = `bg-accent` + `aria-current="page"`；双击不再进详情；未保存守卫 = 详情
-// 上报 dirty，rail 切换 / 空白区清选中 / 窄屏返回条 / 新建导航 / **浏览器后退**（哨兵历史条目）
-// 先 `confirm`。
-// 路由：#/outline（2026-11 起只有树视图，写作入口独立成 #/writing）；数据：GET /api/v1/outline?with_metadata=true
-// （整树，按页开启见 hooks/use-outline-loader）+ GET /api/v1/relation（伏笔标记，S9.2）；操作：POST/PUT/DELETE /outline、PUT /project/config（设阅读进度）
-// 2026-09：卷/章行的类型徽标改为**编号徽标**（`第N卷` / `第N章`，展示口径——只计可见节点、删后重排，
-// 与服务端 `deriveChapterOrder` 不同源；纯函数 = lib/outline-tree 的 numberOutline）；占位几何随徽标宽度同步（见 DESIGN.md）。
-// （S2.4 + S13.1 + 版）——行内编辑标题/摘要（Enter 保存/Esc 取消/失焦保存）、
-// URL 选中的节点按 Enter 就地插入子节点（类型由父决定；顶层只建卷）、拖拽移动（原生 HTML5 DnD，上下半判定：
-// 目标行上半 = 插到该节点前、下半 = 插到该节点后，跨父移动按，顶层空白区 = 排末尾）、
-// 软删直接执行（H2：不再弹二次确认，回收站可还原；仅彻底删除保留确认）
-// 刷新策略：所有写操作成功后统一 loadOutline 重拉整树（服务端权威——move 重排 order、软删级联子树、
-// 还原级联；本地补丁易与服务端不一致；本地文件读取毫秒级，重拉成本可忽略）。outline 树数据仍在
-// project store（跨页共用：顶栏阅读进度标题映射、节点 id → title 映射），本页只持有 UI 态
+// 大纲页：中栏内分栏壳 `Outline` + 左列 `OutlineRail`（`#/outline` / `#/outline/:nodeId` 都渲染同一个壳，nodeId 只决定右列）。
+// **选中唯一来源 = URL**（行单击 = 导航，同 id 幂等，`bg-accent` + `aria-current="page"`；双击不再进详情）。
+// 未保存守卫：**注册者是详情叶子**，壳的离开动作（rail 切换 / 清选中 / 窄屏返回条 / 浏览器后退）统一走 `confirmLeave`。
+// 数据：`GET /outline?with_metadata=true`（壳是**唯一**加载者）+ 伏笔标记 `GET /relation`；写操作成功后统一 `loadOutline` 重拉整树（服务端权威）。
+// 编号徽标 = `lib/outline-tree` 的 `numberOutline`（只计可见节点；与服务端 `deriveChapterOrder` 不同源）；软删直接执行（可还原）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode, RefObject } from "react";
 import { Button } from "antd";
@@ -177,17 +151,12 @@ function RootCreateRow({
 }
 
 // ============ 伏笔标记徽标（S9.2） ============
-// 徽标组件已上提为共享组件 components/outline/node-hook-badge.tsx（S10.1 上提为跨页复用，
-// 上提约定）；本页仅消费 buildNodeHookMarks 聚合结果渲染
+// 徽标组件已上提为共享组件 components/outline/node-hook-badge.tsx（跨页复用）；本页仅消费 buildNodeHookMarks 聚合结果渲染
 
 // ============ 页面壳（中栏内 master-detail）= 左 rail + 右详情列 ============
 
-/**
- * 大纲页壳（DESIGN.md `outline-page`）：两种 hash（`#/outline` / `#/outline/:nodeId`）都渲染本壳，
- * `nodeId` 只决定右列内容（详情 / 各空态）——rail 的折叠 / 编辑 / 拖拽状态不会因选中变化重挂。
- * 详情列在 `OutlineDetail` 就绪前由壳给页头 + 骨架 / 错误条 / 空态（不先挂表单）。
- * 窄屏（<1024px）两级互斥：`#/outline` 只渲染 rail 全宽，`#/outline/:id` 只渲染详情全宽 + 返回条。
- */
+/** 大纲页壳（DESIGN.md `outline-page`）：`#/outline` / `#/outline/:nodeId` 都渲染本壳，`nodeId` 只决定右列内容（rail 状态不因选中重挂）。
+ * 详情列在 `OutlineDetail` 就绪前由壳给页头 + 骨架 / 错误条 / 空态；窄屏 <1024px 两级互斥（rail 全宽 / 详情全宽 + 返回条）。 */
 export default function Outline({ nodeId }: { nodeId?: string }) {
   const outline = useProjectStore((s) => s.outline);
   const outlineError = useProjectStore((s) => s.outlineError);
@@ -394,8 +363,7 @@ export default function Outline({ nodeId }: { nodeId?: string }) {
   const showRail = !railCollapsed && (isDesktop || nodeId === undefined);
 
   return (
-    // -m-6 / h-[calc(100%+3rem)]：抵消中栏内容区的 p-6（同写作页外壳，见 DESIGN.md
-    // §Layout「大纲页的中栏内分栏」）；详情列内补回同一内边距。
+    // -m-6 / h-[calc(100%+3rem)]：抵消中栏内容区的 p-6（见 DESIGN.md §Layout「大纲页的中栏内分栏」）；详情列内补回同一内边距。
     // 拖拽期间根容器禁文本选中（指针已 capture 在手柄上，兜底防边缘选中）。
     <section
       className={cn(
@@ -465,13 +433,8 @@ export default function Outline({ nodeId }: { nodeId?: string }) {
 
 // ============ 左列：大纲树 rail（结构编辑的唯一入口）============
 
-/**
- * 大纲树栏：header（PanelHeader——标题行 40 + 预留元信息行 24 + 1px 分割线；右端组迁自原页面页头）
- * + 行区（自身纵向滚动）。
- * 宽度 / 收起态由壳持有（hooks/use-outline-rail）：本栏只消费 `width`；右侧拖拽手柄由壳作为兄弟渲染。
- * 面板开关外端锚定（DESIGN.md §Layout「工作台子栏页头」）：左钮走 `leading`（两栏都开时 = 最左可见列）、
- * 右钮走 `onToggleDetail`（详情收起时 = 最右可见列）；左栏收起时壳不渲染本栏，左钮改由详情页头承载、右钮隐藏。
- */
+/** 大纲树栏：header（`PanelHeader`：标题行 40 + 预留元信息行 24 + 1px 分割线）+ 行区（自身纵向滚动）。
+ * 宽度 / 收起态由壳持有（hooks/use-outline-rail）：本栏只消费 `width`，拖拽手柄由壳作为兄弟渲染；面板开关按外端锚定（DESIGN.md §Layout「工作台子栏页头」）。 */
 function OutlineRail({
   railRef,
   nodeId,
@@ -522,10 +485,8 @@ function OutlineRail({
   /** 树搜索（定位型）：组件态，不写 localStorage / 不进 URL；换书即清 */
   const [search, setSearch] = useState("");
   useEffect(() => setSearch(""), [config?.id]);
-  // 千章书首屏：节点过多时初始只展开卷（全展开会一次挂三千行，实测 4.3s long task）。
-  // 必须在**渲染期**就派生好，不能用 state + effect 事后修：那样会先把三千行挂上去再收起
-  // （实测白渲染≈1.3s）。`userCollapsed = null` = 还没手动操作过，跟自动值走；
-  // 一旦手动操作就固定下来（reload 不重置用户的展开状态）。
+  // 千章书首屏：节点过多时初始只展开卷（全展开会一次挂三千行，实测 4.3s long task），且**必须**在**渲染期**派生——
+  // 用 state + effect 事后收会先把三千行挂上再收回。`userCollapsed = null` = 跟自动值走，手动操作后固定（reload 不重置）。
   const autoCollapsed = useMemo(() => initialCollapsedNodes(outline), [outline]);
   const [userCollapsed, setUserCollapsed] = useState<Set<string> | null>(null);
   const collapsed = userCollapsed ?? autoCollapsed;
@@ -582,21 +543,15 @@ function OutlineRail({
     return { marks, byNode: new Map(marks.map((mark) => [mark.nodeId, mark])) };
   }, [outline, config?.deductionNodes]);
 
-  // 悬浮「问 AI」的页面焦点：项目**有可见推演边界** → 注入推演边界集合（只发布尔，服务端现读
-  // 配置展开）；无标记 / 标记全部失效 → null（按钮回普通语义，不注入空段）。
-  // 判据用 shared 派生结果而非裸 `config.deductionNodes.length`：失效 id 在读侧原样保留，按长度门控
-  // 会在「标记全失效」时留下「按钮带上下文但服务端无段可注入」。
-  // 依赖 `outline` 与 `config`（两者异步加载 → 加载完成后必须重跑，否则「有标记但按钮不带上下文」）
+  // 悬浮「问 AI」的页面焦点：有可见推演边界 → 注入边界集合（只发布尔，服务端现读配置展开）；无标记 / 全失效 → null。
+  // 判据**必须**用 shared 派生结果而非裸 `config.deductionNodes.length`（失效 id 在读侧原样保留）；依赖 `outline` 与 `config`。
   const deductionVisible = deduction.marks.length > 0;
   useEffect(() => {
     setCurrentFocus(deductionVisible ? { focus_deduction: true } : null);
   }, [deductionVisible, setCurrentFocus]);
 
-  // 伏笔标记（S9.2，数据流 API → 映射 → 渲染）：大纲树就绪后并行拉取三类标记关系
-  // （GET /relation，source_type=outline_node，relation_type 单值过滤，depth=1——「关系」）→
-  // buildNodeHookMarks 按 source_id 聚合为「节点 → 标记列表」；任一类型失败降级为该类型空集、
-  // 全部失败 → 标记列整体隐藏（纯展示增强，不阻塞大纲渲染、无错误横幅——注释见 hookMarks 定义）。
-  // 依赖 outline 对象：树重拉（afterTreeChanged）后自动刷新，跨项目切换同效
+  // 伏笔标记：大纲树就绪后并行拉三类关系（GET /relation，source_type=outline_node，depth=1）→ `buildNodeHookMarks` 按 source_id 聚合；
+  // 任一类型失败降级为空集、全部失败 → 标记列整体隐藏（纯展示增强，不阻塞大纲渲染、无错误横幅）；依赖 `outline`（重拉后自动刷新）。
   useEffect(() => {
     if (outline === null) {
       // 树置空（未打开项目/加载失败/切换项目间隙）：清空标记防跨项目残留（旧树 id 对新树无意义）
@@ -626,10 +581,8 @@ function OutlineRail({
     return () => clearTimeout(t);
   }, [focusedNodeId]);
 
-  // 跨页定位消费（U4 方案 A，「点击阅读进度 → 跳 #/outline 并定位该节点」）：
-  // 读取 ui store 的 transient 目标——展开折叠祖先使节点进入 DOM（折叠态节点不渲染无法滚动），
-  // 渲染完成后再 scrollIntoView + 临时高亮（bg-accent 3s），最后清除 store（一次性请求）；
-  // 节点不存在（软删/purge 后）直接放弃定位
+  // 跨页定位消费：读 ui store 的 transient 目标——展开折叠祖先使节点进入 DOM，再 scrollIntoView + 临时高亮（bg-accent），
+  // 最后清除 store（一次性请求）；节点不存在（软删 / purge 后）直接放弃定位。
   useEffect(() => {
     if (focusOutlineNodeId === null || outline === null) return;
     const targetId = focusOutlineNodeId;
@@ -664,9 +617,8 @@ function OutlineRail({
     return () => clearTimeout(t);
   }, [focusedNodeId]);
 
-  // URL 选中收敛（DESIGN.md `outline-page`）：nodeId 变化（行单击 / 深链 / 前进后退）或树刷新后，
-  // 展开该节点祖先链（否则折叠父下的节点不在 DOM）并 scrollIntoView（block: nearest）——
-  // 只在 nodeId / outline 变化时跑一次，不在每次 render 滚动。坏 id 不在此处理（详情列空态引导）。
+  // URL 选中收敛（DESIGN.md `outline-page`）：nodeId 变化或树刷新后展开祖先链并 scrollIntoView（block: nearest），
+  // 只在 nodeId / outline 变化时跑一次；坏 id 不在此处理（详情列空态引导）。
   useEffect(() => {
     if (nodeId === undefined || outline === null) return;
     const path = findNodePath(outline.children, nodeId);
@@ -737,10 +689,8 @@ function OutlineRail({
     setEditingValue("");
   }
 
-  /** 提交判定走纯函数（shouldCommitTitle/Summary：无变化不发请求、空标题不提交、摘要允许清空）。
-   * 悲观提交（oracle 补丁）：提交期间保持编辑态，成功后退出；失败按 editFailureRecovery 决策——
-   * 节点已不存在（NOT_FOUND）→ 放弃编辑 + 重拉树；其余 → 保持编辑态与输入值（不重拉树），
-   * 用户可修正后重试（Enter 再提交）。busy 防重入（提交中重复 Enter/blur 不重复请求） */
+  /** 提交判定走纯函数（`shouldCommitTitle` / `shouldCommitSummary`：无变化不发请求、空标题不提交、摘要允许清空）。
+   * 悲观提交：成功后退出；NOT_FOUND → 放弃编辑 + 重拉树，其余 → 保持编辑态与输入值；`busy` 防重入（重复 Enter / blur 不重复请求）。 */
   async function commitEdit(node: OutlineNode, field: "title" | "summary") {
     // 不在编辑态 / 目标不符 / 写操作在途：本次不产生保存 ⇒ 返回 false（本次未保存）
     if (!editing || editing.nodeId !== node.id || editing.field !== field || busy) return false;
@@ -855,10 +805,8 @@ function OutlineRail({
   }
 
   // ============ URL 选中与行级交互（行单击进详情 / Enter 新建子级） ============
-  // 行手势（DESIGN.md `outline-page`）：单击行体 = 导航 `#/outline/:id`（同 id 幂等，不重复 push）；
-  // 标题 / 摘要单击 = 只就地编辑（stopPropagation，不切详情）；双击不再承担「进详情」。
-  // 行内按钮 / 输入框 / 链接 / 右键菜单触发区不导航（closest 守卫 + stopPropagation）；
-  // 拖拽收尾的鼠标事件也不导航（dragNodeId 守卫）。
+  // 行手势（DESIGN.md `outline-page`）：单击行体 = 导航 `#/outline/:id`（同 id 幂等）；标题 / 摘要单击 = 只就地编辑（stopPropagation）；
+  // 行内按钮 / 输入框 / 链接 / 右键菜单触发区与拖拽收尾都不导航（closest 守卫 + `dragNodeId`）。
 
   /** 行单击：非交互元素 → 导航到该节点（选中唯一来源 = URL）；交互元素（按钮/输入框/链接）
    * stopPropagation，不冒泡到树容器（容器单击 = 清选中） */
@@ -889,11 +837,9 @@ function OutlineRail({
     startCreate(node.id, childType);
   }
 
-  // ============ 拖拽移动（S13.1：原生 HTML5 DnD，上下半判定 + 插入指示线，同级排序可用） ============
-  // 语义：拖到目标行上半 = 插到该节点前（该行上边缘指示线）、下半 = 插到该节点后（下边缘指示线）；
-  // 目标父 = 目标行的父；目标行的父不合法但目标行自身可承载（空卷 / 折叠卷 / 空章，也含展开的非空卷 /
-  // 非空章）⇒ 整行 = 落为该行子级末尾（行体高亮）；顶层空白区 = 排 root 末尾（保留原语义）。
-  // 判定单源 = resolveDropPlan。
+  // ============ 拖拽移动（原生 HTML5 DnD，上下半判定 + 插入指示线，同级排序可用） ============
+  // 语义：拖到目标行上半 = 插到该节点前、下半 = 插到该节点后；目标行的父不合法但目标行自身可承载（空卷 / 章）⇒ 落为该行子级末尾；
+  // 顶层空白区 = 排 root 末尾。判定单源 = resolveDropPlan。
 
   function handleDragStart(e: DragEvent, node: OutlineNode) {
     // 筛选生效时禁用拖拽：落点在隐藏行上必然歧义（不命中行不存在于渲染树里）——
@@ -1040,10 +986,8 @@ function OutlineRail({
     await submitDeductionMarks(toggledDeductionNodes(deduction.marks, node.id));
   }
 
-  /** 软删直接执行（H2：不再弹二次确认）；删除的是**当前 URL** 指向的节点或其祖先 → 重拉树后回 `#/outline`
-   * （不留死详情）；OUTLINE_NODE_NOT_FOUND（已被 purge）→ toast + 刷新树；其余错误 toast。
-   * 在途交互（删除请求 / 重拉树）期间用户可能已切到别的节点 ⇒ 收尾时按 `nodeIdRef`（当前 URL）
-   * 而非点击时的闭包重算，不误清刚切过去的新选中。 */
+  /** 软删直接执行（**不弹二次确认**）；删的是**当前 URL** 指向的节点或其祖先 → 重拉树后回 `#/outline`（不留死详情）；
+   * OUTLINE_NODE_NOT_FOUND（已被 purge）→ toast + 刷新树。收尾按 `nodeIdRef`（当前 URL）而非点击时的闭包重算，不误清刚切过去的新选中。 */
   async function handleDelete(node: OutlineNode) {
     // 先快照删除前的树：删除成功后该子树已不在树上，无法再判断「URL 节点是否在被打掉的子树里」
     const treeBefore = outline?.children ?? [];
@@ -1093,11 +1037,9 @@ function OutlineRail({
     );
   }
 
-  /** 整树渲染（内部递归函数，闭包共享页面 state；S13.1 两行结构：
-   * 第一行 = 折叠箭头 | 类型/编号徽标（卷章 `min-w-14`、场 `w-7`）| 标题 | 伏笔标记 | 右端操作区（阅读进度徽标在前、删除按钮贴尾）；
-   * 第二行 = 摘要（缩进对齐标题下方，默认显示、空不渲染、点击就地编辑）；
-   * 拖拽：整节点块可拖，目标行上半/下半 → 插入指示线（accent 2px 绝对定位层，pointer-events-none 不拦截事件）；
-   * 行可聚焦（tabIndex=-1）承载 Enter；单击行进详情（URL 选中）、选中后 Enter 新建子级 */
+  /** 整树渲染（内部递归函数，闭包共享页面 state）：第一行 = 折叠箭头 | 编号徽标（卷章 `min-w-14`、场 `w-7`）| 标题 | 伏笔标记 | 右端操作区；
+   * 第二行 = 摘要（默认显示、空不渲染、点击就地编辑）；拖拽落点画插入指示线（`pointer-events-none` 不拦截事件）。
+   * 行可聚焦（tabIndex=-1）承载 Enter：单击进详情（URL 选中）、选中后 Enter 新建子级。 */
   function renderNodes(nodes: OutlineNode[], depth: number): ReactNode {
     return nodes.map((node) => {
       const hasChildren = node.type !== "scene" && (node.children?.length ?? 0) > 0;

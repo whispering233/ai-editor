@@ -1,12 +1,8 @@
-// 实体详情/编辑页（S3.6；替换 T7.1 占位壳；U8 起「新增关联」用共用 CreateRelationDialog；
-// S5.4 起元信息行「变更记录 N 条」展开「状态预览」区块——POST /delta/compute + conflicts 标注）
-// 路由：#/entities/:type/:id；数据：GET /api/v1/entity/:type/:id（含双向 relations + deltaCount）
-// ——data 表单按类型差异化（lib/entity-detail.ts detailFieldsForType）、
-// PUT partial 浅合并（diffData 只提交变更字段）、关系 1 跳双向展示 + 创建对话框（409 RELATION_EXISTS 提示，
-// 组件抽至 components/entity/create-relation-dialog.tsx，详情模式 source 固定本实体）、
-// 删关系物理删确认（轻量可重建）、软删直接执行（H2：不弹确认）+ 级联计数、404 引导
-// 边界：custom_fields 仅在响应 data 已有该键时显示（MVP 无法新增键）；「问 AI」入口待 chat store
-// 就绪后补（带上下文进聊天）
+// 实体详情/编辑页：路由 `#/entities/:type/:id`；数据 = GET /api/v1/entity/:type/:id（含双向 relations + deltaCount）。
+// data 表单按类型差异化（`lib/entity-detail.ts` 的 detailFieldsForType）；PUT partial 浅合并（diffData 只提交变更字段）。
+// 关系额跳双向展示 + 共用创建对话框（`components/entity/create-relation-dialog.tsx`，409 RELATION_EXISTS 提示，详情模式 source 固定本实体）。
+// 删关系 = 物理删确认（轻量可重建）；软删直接执行（**不弹确认**）+ 级联计数；404 引导；元信息行「变更记录 N 条」展开 `compute-preview`。
+// 边界：`custom_fields` 仅在响应 data 已有该键时显示（MVP 无法新增键）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { DeleteOutlined, SaveOutlined } from "@ant-design/icons";

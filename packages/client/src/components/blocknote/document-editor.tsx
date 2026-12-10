@@ -38,16 +38,9 @@ import { clampQuery, isFindShortcut } from "../../lib/find-replace";
 import "@blocknote/ariakit/style.css";
 import "./blocknote.css";
 
-/**
- * 块数组 JSON 字符串 → 初始块：空串 / 解析失败 / 非块数组 → `undefined`（交给 BlockNote 的默认空段落）。
- *
- * **绝不能返回空数组 `[]`**（真事故：新章「写正文」整页被错误边界接管）：
- * `@blocknote/core` 建文档的写法是 `t.initialContent || [{ type: "paragraph", id: generateID() }]`，
- * 随后立即 `if (!Array.isArray(e) || e.length === 0) throw` —— `[]` 是 truthy，默认段落不会兜底，
- * 紧接着就命中 length === 0 抛错，外层 catch 再包成
- * `Error creating document from blocks passed as \`initialContent\``（已对已装包 0.54.2 源码核实）。
- * 空缺内容（服务端「从未写过」= `""`，或合法但为空的 `"[]"`）必须传 `undefined`。
- */
+/** 块数组 JSON 字符串 → 初始块：空串 / 解析失败 / 非块数组 → `undefined`（交给 BlockNote 的默认空段落）。
+ * **绝不能返回 `[]`**：`[]` 是 truthy，`@blocknote/core` 的 `t.initialContent || [...]` 不拿默认段落兜底、随后命中 `e.length === 0` 抛错。
+ * 空缺内容（服务端「从未写过」= `""`，或合法但为空的 `"[]"`）**必须**传 `undefined`。 */
 export function parseBlockContent(content: string): PartialBlock[] | undefined {
   if (content === "") return undefined;
   try {
@@ -138,8 +131,7 @@ export function DocumentEditor({
 }: DocumentEditorProps) {
   const theme = useThemeMode();
   const { prefs, setPref } = useWritingPrefs();
-  // UI 语言 = 中文（项目语言恒 zh，页头「语言: zh」）：不传 dictionary 时 placeholder / 斜杠菜单 /
-  // 工具栏走 @blocknote/core 的英文默认。边界：本仓无 i18n 切换，将来引入多语言时这里改成按项目语言选择。
+  // UI 语言 = 中文（项目语言恒 zh）：不传 dictionary 时 placeholder / 斜杠菜单 / 工具栏走英文默认（本仓无 i18n 切换）。
   // 行内补全的装饰层：一个编辑器实例一个（重挂 = 新实例 ⇒ 句柄跟着换）
   const ghost = useMemo(() => createGhostTextExtension(), []);
   // 批注高亮：同一实例一个句柄（重挂 = 新实例 ⇒ 跟随新编辑器）

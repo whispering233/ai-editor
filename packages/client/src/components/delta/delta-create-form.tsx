@@ -1,13 +1,8 @@
-// 变更记录创建表单（变更目标仅实体类型——「大纲节点」选项已移除，目标类型默认空需选择）
-// 「变更记录 · 新建变更」+
-// 数据：POST /api/v1/delta（createDelta）——node_id = 当前节点，目标/字段/op/值/描述由作者填写；
-// 目标实体列表 GET /entity/:type；目标实体详情 GET /entity/:type/:id（update 自动取 from）
-// 交互：内联展开（就地为主不弹窗）；目标类型默认空（占位「请选择目标类型」，用户确认选择——S13.3）；
-// 字段下拉按目标实体类型 = ENTITY_DATA_SCHEMAS keys；op 推断纯函数（数组 add/remove、
-// 标量 set/update——update 的 from 自动取目标当前 data 值并标注「旧值：xxx」，作者无需手填；
-// data 后续被改 → compute 时跳过 + conflicts 标注，机制兜底）；值/描述必填校验；
-// 成功 → onCreated（父刷新列表 + 收起）；VALIDATION_ERROR → 行内提示；OUTLINE_NODE_NOT_FOUND → toast + 收起
-// 样式 token 类（oracle 红线：禁止硬编码色类）
+// 变更记录创建表单「变更记录 · 新建变更」：目标类型仅实体（「大纲节点」选项已移除，默认空、需用户选择）。
+// 数据：POST /api/v1/delta（createDelta，node_id = 当前节点）；目标实体列表 GET /entity/:type、详情 GET /entity/:type/:id（update 自动取 from）。
+// 交互：内联展开（就地为主不弹窗）；字段下拉按目标类型 = ENTITY_DATA_SCHEMAS keys；op 推断纯函数（update 的 from 自动取当前值并标注「旧值」）。
+// data 后续被改 → compute 时跳过 + conflicts 标注；值 / 描述必填校验；成功 → onCreated（父刷新列表 + 收起）。
+// 失败：VALIDATION_ERROR → 行内提示；OUTLINE_NODE_NOT_FOUND → toast + 收起。样式 token 类（禁止硬编码色类）。
 import { useEffect, useState } from "react";
 import { Button, Input, Select } from "antd";
 import type { DeltaOp, EntitySummary, EntityType } from "@whispering233/ai-editor-shared";

@@ -1,22 +1,8 @@
-// 大纲节点详情页（S12.2；麦基字段集；「节点详情页」；
-// S13.2：header 加「设为阅读进度」——入口自大纲页迁入，PUT /project/config { current_position }，
-// 已是阅读进度禁用；store updateConfig 自动重拉 config 联动概览页/行尾徽标/compute 默认节点）
-// D2：header 加「标记为推演边界 / 移出推演边界」（仅章节点渲染）+ 元信息行推演徽标
-// （提交实现与大纲行右键菜单共用 = lib/deduction.ts）
-// 路由：#/outline/:nodeId（中栏大纲 tab 二级路由，main.tsx outline 分支拦截第二段，仿实体详情）
-// 数据：节点由页面壳 `findNode` 派生传入（本组件不自拉 GET /outline，也不自行重拉整树）；
-// **变更记录仅章**（卡片 1.2：卷/场景不渲染该区块，也不留必定 400 的入口）——
-// GET /delta/node/:nodeId（NodeDeltaList 区块）；
-// 相关实体 GET /relation?source_type=outline_node&source_id=:nodeId&depth=1（RelationsView scope 模式）
-// 编辑：PUT /outline/:nodeId——title/summary/data 部分更新（data 浅合并）；diff 只提交变更字段：
-// title 非空且有变化（shouldCommitTitle）、summary 有变化且允许清空（提交空串真正清除——
-// 服务端 patch.summary !== undefined 即写入）、data diffData（lib/entity-detail，空值规约）；
-// 成功后 `onReload` 由壳收敛整树（rail 标题 / 摘要跟着更新），表单回写 trimmed 值不闪回旧值。
-// 引用字段（climax_scene/inciting_scene）「未设置」→ 空串（服务端 z.string.optional 不接受 null）
-// 交互：详情页无面包屑（B1 移除）——返回上级走左栏 NavRail / 大纲树；header [保存] 整表单一次提交；
-// VALIDATION_ERROR → 结构化信息卡底部行内错误；「+ 新建变更」（S12.3）→ 内联表单（目标/字段/op/值/
-// 描述，update 自动取旧值）→ 成功后 toast + 重拉变更记录列表
-// 样式 token 类（oracle 红线：禁止硬编码色类）
+// 大纲节点详情页：路由 `#/outline/:nodeId`（中栏大纲 tab 二级路由）；**节点由页面壳 `findNode` 派生传入**（本组件不自拉大纲、不重拉整树）。
+// 数据：GET /delta/node/:nodeId（`NodeDeltaList`，**变更记录仅章**——卷 / 场景不渲染，也不留必定 400 的入口）+ 相关实体 GET /relation（`RelationsView` scope 模式）。
+// 编辑：PUT /outline/:nodeId；diff 只提交变更字段（title 非空且有变化、summary 允许清空、data 走 diffData）；成功后 `onReload` 由壳收敛整树。
+// 引用字段（climax_scene / inciting_scene）「未设置」→ 空串（服务端 `z.string.optional` 不接受 null）；header [保存] 整表单一次提交。
+// header 另有两枚：设为阅读进度（`lib/current-position.ts` 唯一实现，仅章节点）、标记为推演边界（`lib/deduction.ts`）。样式 token 类（**禁止**硬编码色类）。
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -104,12 +90,8 @@ function normalizeDefaultStatus(
   return { ...dataForm, status: undefined };
 }
 
-/** 可嵌入（中栏分栏壳的右列）：节点由壳 `findNode` 派生传入（本组件不自拉大纲）；
- * `leading` = 页头标题行最左的槽（壳注入 rail 展开钮）；`headerActions` = 追加到操作组末尾
- * （壳注入右侧详情收起钮）；`onReload` = 保存后由壳收敛整树；
- * `onNavigate` = 壳的离开守卫（写正文前确认，见下），不给则退回裸 `href` 跳转。
- * **未保存守卫由本组件自注册**（叶子自注册，壳不得代注册）。
- * 页头常驻、内容区独立滚动（DESIGN.md §Layout「页头常驻」）。 */
+/** 可嵌入（中栏分栏壳的右列）：节点由壳 `findNode` 派生传入（本组件不自拉大纲）；`leading` / `headerActions` = 壳注入的 rail 与详情收起钮；
+ * `onReload` = 保存后由壳收敛整树；`onNavigate` = 壳的离开守卫（不给则退回裸 `href` 跳转）。**未保存守卫由本组件自注册**（壳不得代注册）。 */
 export default function OutlineDetail({
   node,
   nodeId,
@@ -148,9 +130,8 @@ export default function OutlineDetail({
   const [deltaFormOpen, setDeltaFormOpen] = useState(false);
   const [deltaReloadKey, setDeltaReloadKey] = useState(0);
 
-  // 数据变更信号（问题 1）：AI 提案确认写库 / MainToolbar 刷新按钮 → 只重载相关实体与变更记录
-  // 区块（AI 可能为本节点新增关系/变更记录）；整树由壳的 `useDataRefresh` 重拉一次，本组件不再
-  // 触发第二棵树的 GET（DESIGN.md `outline-page`「数据与刷新」）
+  // 数据变更信号：AI 提案确认写库 / MainToolbar 刷新 → 只重载相关实体与变更记录（AI 可能为本节点新增关系 / 变更记录）；
+  // 整树由壳的 `useDataRefresh` 重拉一次，本组件**不得**触发第二棵树的 GET（DESIGN.md `outline-page`「数据与刷新」）。
   useDataRefresh(() => {
     setRelKey((k) => k + 1);
     setDeltaReloadKey((k) => k + 1);
@@ -174,11 +155,8 @@ export default function OutlineDetail({
   );
   const deductionMark = deduction.find((mark) => mark.nodeId === nodeId);
 
-  // 悬浮「问 AI」的页面焦点：项目**有可见推演边界** → 注入推演边界集合（只发布尔，服务端现读
-  // 配置展开）；无标记 / 标记全部失效 → null（按钮回普通语义，不注入空段）。
-  // 判据用 shared 派生结果而非裸 `config.deductionNodes.length`：失效 id 在读侧原样保留，按长度门控
-  // 会在「标记全失效」时留下「按钮带上下文但服务端无段可注入」。
-  // 依赖 `outline` 与 `config`（两者异步加载 → 加载完成后必须重跑，否则「有标记但按钮不带上下文」）
+  // 悬浮「问 AI」的页面焦点：有可见推演边界 → 注入边界集合（只发布尔，服务端现读配置展开）；无标记 / 全失效 → null。
+  // 判据**必须**用 shared 派生结果而非裸 `config.deductionNodes.length`（失效 id 在读侧原样保留）；依赖 `outline` 与 `config`。
   const setCurrentFocus = useUiStore((s) => s.setCurrentFocus);
   const deductionVisible = deduction.length > 0;
   useEffect(() => {
@@ -193,9 +171,8 @@ export default function OutlineDetail({
     node.type === "chapter" ? (node.metadata?.textLength ?? 0) : 0,
   );
 
-  // 节点 → 表单：换节点必同步；同节点则干净表单跟随服务端、dirty 表单保留。
-  // 依赖 `node` 引用：树 reload 换了引用（rail 行内改名 / AI 写库 / MainToolbar 刷新）时，干净表单
-  // 必须同步服务端的新标题 / 摘要 / data，否则之后点保存会把旧值 PUT 回去。
+  // 节点 → 表单：换节点必同步；同节点则干净表单跟随服务端、dirty 表单保留。依赖 `node` 引用：树 reload 换了引用时，
+  // 干净表单**必须**同步服务端的新值，否则之后点保存会把旧值 PUT 回去。
   useEffect(() => {
     if (node.id !== baseline.id) {
       setTitleValue(node.title);
@@ -280,14 +257,9 @@ export default function OutlineDetail({
     setDataForm((prev) => ({ ...prev, [key]: value }));
   }
 
-  /**
-   * 设为阅读进度（S13.2，自大纲页迁入）：提交实现 = lib/current-position.ts 唯一入口
-   * （大纲行右键菜单共用）——PUT /project/config { current_position }，store 内部 updateConfig
-   * 成功后自动重拉 config，联动概览页「阅读进度」/大纲行尾徽标/compute 预览默认节点（S5.4）/
-   * S9 伏笔健康指标基准。已是阅读进度 → 按钮禁用不触发；在途防重入由 settingCurrent 承担。
-   * 服务端只接受章节点（卷/场景 → 400）——本页对非章节点禁用按钮（currentPositionHost），
-   * 入口可见性与右键菜单同口径（卡片 1.1）。
-   */
+  /** 设为阅读进度：提交实现 = `lib/current-position.ts` **唯一入口**（大纲行右键菜单共用）——PUT /project/config { current_position }，
+   * store 成功后自动重拉 config，联动概览页 / 行尾徽标 / compute 默认节点。服务端只接受章节点（卷 / 场景 → 400），
+   * 本页对非章节点禁用按钮（`currentPositionHost`）；已是阅读进度 → 禁用；在途防重入由 `settingCurrent` 承担。 */
   async function handleSetCurrent() {
     if (settingCurrent || isCurrent || !currentPositionHost) return;
     setSettingCurrent(true);

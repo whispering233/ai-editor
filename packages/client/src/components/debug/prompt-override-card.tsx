@@ -442,9 +442,7 @@ export function PromptOverrideCard() {
   }
 
   /** 复制：两个面（当前提示词 / 内置原文）共用同一个 toast key，连点不会叠条。
-   * **必须在早退分支之前定义**：早退分支里也要跑同一批 hooks，否则首帧（数据未到）
-   * 会比后续帧少跑一个 hook，React 直接抛「Rendered fewer hooks than expected」把整页炸成兜底页
-   * （2026-12 已实测发生过：SSR 走查只渲染视图层，看不见容器里的 hooks 顺序问题）。 */
+   * **必须在早退分支之前定义**：早退分支里也要跑同一批 hooks，否则首帧（数据未到）会少跑一个 hook、整页兜底（React 抛错）。 */
   const onCopy = useCallback(
     (text: string): void => {
       void copyText(text).then((ok) => {

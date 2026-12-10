@@ -1,9 +1,7 @@
-// 联网来源卡片（DESIGN.md `chat-source-cards`）：`web_search` / `fetch_content` 的工具行在折叠头
-// 之下直接渲染可点来源卡，无需展开；原始 JSON 仍在展开态可查。
-//
+// 联网来源卡片（DESIGN.md `chat-source-cards`）：`web_search` / `fetch_content` 的工具行在折叠头之下直接渲染可点来源卡（无需展开）。
 // 数据源 = **工具结果 `content` 文本**（AUTO 工具的 `details` 不下发），历史重载后照旧可见。
-// 解析失败（超预算被截断成非法 JSON）/ 形状不符 / 无有效命中 → null（调用方回退普通工具行，
-// 不渲染空壳、不抛错）。卡片不发起常驻读请求：行尾「存为参考资料」一次点击 = 一次判重读 + 一次写入。
+// 解析失败（超预算被截断成非法 JSON）/ 形状不符 / 无有效命中 → null（调用方回退普通工具行，不造空壳、不抛错）。
+// 卡片不发起常驻读请求：行尾「存为参考资料」一次点击 = 一次判重读 + 一次写入。
 import { useState } from "react";
 import { Button } from "antd";
 import { SaveOutlined } from "@ant-design/icons";

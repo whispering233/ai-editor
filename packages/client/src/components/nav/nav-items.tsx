@@ -1,8 +1,6 @@
-// 左栏按工作区类型（`kind`）渲染的**唯一常量表**（DESIGN.md §导航与外壳「左栏按工作区类型渲染」）。
-//
-// 为什么是一张常量表而不是插件式注册表：新增工作区类型是「加一条 `kind`」（全量 = shared
-// `WORKSPACE_DIRS` 键集），项集是产品决定、不是可扩展点；`Record<WorkspaceKind, NavRailSpec>`
-// 让「加了 kind 忘了项集」在类型检查期就暴露。
+// 左栏按工作区类型（`kind`）渲染的**唯一常量表**（DESIGN.md §导航与外壳「左栏按工作区类型渲染」）：
+// 新增工作区类型 = 加一条 `kind`（全量 = shared `WORKSPACE_DIRS` 键集），项集是产品决定、不是可扩展点；
+// `Record<WorkspaceKind, NavRailSpec>` 让「加了 kind 忘了项集」在类型检查期就暴露。
 // 图标一律 `@ant-design/icons`（导航用 Outlined，见 DESIGN.md `icon-button` 的图标纪律）。
 import type { ReactNode } from "react";
 import {

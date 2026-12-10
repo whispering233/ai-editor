@@ -1,23 +1,11 @@
-// 设置页「AI 模型」分区（自 Settings.tsx 下沉；二级 tab 的一个 pane）
-// 布局：左侧三级导航（**已配置的 provider**，160px，选中面 = `menu-item-selected`）、导航下方「添加」
-// （**打开添加弹窗**，不在列内展开）、右侧该 provider 的面板（裸区块：标题行 + 「当前」徽标 +
-// 模型只读行 + key 行）；常驻说明 Alert 跨整宽置底。
-//
-// 「配置了多少显示多少」（2026-09 用户需求）：pi 的 provider 目录家数多（几十家，随 pi 版本变，含未配置认证的），
-// 全列进导航等于不可用——导航 = `authConfigured ∪ 当前激活 ∪ 刚点选`；其余走「添加」弹窗按需接入；
-// 某家**保存 key 成功后**才进入导航（取消/关闭弹窗不落任何状态，见 `components/ui/dialog.tsx`
-// 的 Esc / 遮罩 / 右上角 X / [取消] 四条关闭路径）。品牌 logo 见 DESIGN.md §Components
-// `provider-icon` / `lib/llm-providers.ts`。
-//
-// 三级导航选中态是**节点 state**（不进 URL）：缺省跟随当前激活 provider，用户点选后保持选择。
-// 数据：GET/PUT /api/v1/settings/llm——本分区只写 api_key（单家：认证状态行 + 新 key 输入 + 保存/清除）；
-// 模型只读展示（模型激活唯一入口在聊天栏 ComposerConfigRow——「浏览 provider 目录」与「切换全局激活模型」是两种意图，
-// 同处一个入口会误改）
-// 凭据解析（pi 事实，2026-09 校正；**升级 pi 时必须复查**）：key 存 pi 配置目录的 auth.json（缺省
-// ~/.ai-editor/pi-agent，可在「高级」更改；**不是** pi CLI 的 ~/.pi/agent），**一家一条**，
-// 且**存量凭据优先**——只在 auth.json 没有该家条目时才回落到 provider 内置环境变量（如 DEEPSEEK_API_KEY）。
-// 需要引用环境变量就写在 auth.json 的值里（`$VAR` / `${VAR}` / `!命令`，pi 的 resolveConfigValue 语义），
-// 因此不存在「两个来源竞争」。（旧文案「环境变量优先于此处配置」是 K5 换核前的行为，已改正。）
+// 设置页「AI 模型」分区（自 `Settings.tsx` 下沉；二级 tab 的一个 pane，布局见 DESIGN.md）：左侧三级导航 = **已配置的 provider**（160px，选中面 `menu-item-selected`）、
+// 导航下方「添加」（打开添加弹窗，不在列内展开）、右侧该 provider 的面板（标题行 + 「当前」徽标 + 模型只读行 + key 行）；说明 Alert 置底。
+// 「配置了多少显示多少」：pi 的 provider 目录家数多 ⇒ 导航 = `authConfigured ∪ 当前激活 ∪ 刚点选`，其余走「添加」；
+// 某家**保存 key 成功后**才进入导航（取消 / 关闭弹窗不落状态，见 `components/ui/dialog.tsx`）。品牌 logo 见 `provider-icon` / `lib/llm-providers.ts`。
+// 三级导航选中态是**节点 state**（不进 URL），缺省跟随当前激活 provider。数据 = GET/PUT /api/v1/settings/llm，只写 api_key；模型只读。
+// 模型激活**唯一入口**在聊天栏 ComposerConfigRow（浏览目录与切换激活是两种意图，同处一入口会误改）。
+// 凭据解析（pi 事实，**升级 pi 时必须复查**）：key 存 pi 配置目录的 auth.json（缺省 `~/.ai-editor/pi-agent`，**不是** pi CLI 的 `~/.pi/agent`），
+// **一家一条**且**存量凭据优先**——只在 auth.json 无该家条目时才回落到 provider 内置环境变量；引用环境变量写在 auth.json 的值里（`$VAR` / `${VAR}` / `!命令`）。
 import { useEffect, useState } from "react";
 import { Alert, Button, Input, Menu, Tag, Typography } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";

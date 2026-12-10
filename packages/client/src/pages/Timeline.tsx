@@ -157,9 +157,8 @@ export default function Timeline() {
   const nodeOptions = flattenTree(outline?.children ?? []);
   const sendMessage = useChatStore((s) => s.sendMessage);
 
-  // 四路并行：时间点 / 事件 / occurs_at 挂载边 / occurs_in 锚定边。
-  // Promise.allSettled 统一收口 loading：全部完成才结束骨架（G1 同式）；各请求错误按语义分别处理：
-  // 时间点或事件失败 → error 横幅（重试全部）；occurs_at/occurs_in 失败 → 降级不阻塞。
+  // 四路并行：时间点 / 事件 / occurs_at 挂载边 / occurs_in 锚定边。`Promise.allSettled` 统一收口 loading：
+  // 时间点或事件失败 → error 横幅（重试全部）；occurs_at / occurs_in 失败 → 降级不阻塞。
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -465,13 +464,9 @@ export default function Timeline() {
 
   // ============ AI 排序（F9，「AI 排序入口」） ============
 
-  /**
-   * AI 排序：向聊天注入预设指令（工具名 propose_reorder_timepoints 保证出现——LLM 依赖工具名发现；
-   * G2：事件不再带 time_label，语义序载体变为时间点实体）；
-   * agent 循环中 LLM 读取时间点列表（name = 时间标签文本）→ 调工具生成排序提案 → 提案卡展示预览 →
-   * 用户确认后 Executor 校验并重排 timepoint.sort_order → notifyDataChanged → 本页 useDataRefresh 自动重拉。
-   * 无项目态按钮已禁用（config === null），此处为状态层双保险。
-   */
+  /** AI 排序：向聊天注入预设指令（工具名 `propose_reorder_timepoints` 保证出现——LLM 依赖工具名发现；
+   * 语义序载体 = 时间点实体）。用户确认后 Executor 校验并重排 `timepoint.sort_order` → `notifyDataChanged` → 本页重拉。
+   * 无项目态按钮已禁用，此处为状态层双保险。 */
   function handleAiSort() {
     if (config === null) return;
     sendMessage(
@@ -499,9 +494,8 @@ export default function Timeline() {
     setCreateForm((f) => ({ ...f, tagsInput: applyTagSuggestion(f.tagsInput, tag) }));
   }
 
-  // 滚动结构（G1）：页面分「固定区 + 滚动区」两段——header/标签筛选器恒固定，
-  // 仅列表区独立滚动（占满 MainPanel 内容区高度：h-full 相对 flex-1 min-h-0 父级生效）；
-  // 错误横幅/骨架/空态/列表归滚动区（替代列表位置语义）
+  // 滚动结构：页面分「固定区 + 滚动区」——header / 标签筛选器恒固定，仅列表区独立滚动（`h-full` 相对 `flex-1 min-h-0` 父级生效）；
+  // 错误横幅 / 骨架 / 空态 / 列表归滚动区。
   return (
     <section className="flex h-full min-h-0 flex-col">
       {/* 页头（统一壳）：标题 + 控件行（左=标签筛选；右=AI 排序/新建事件/新建时间点）+ 分割线；

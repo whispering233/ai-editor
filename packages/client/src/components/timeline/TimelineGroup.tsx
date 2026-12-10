@@ -144,11 +144,8 @@ export function TimelineGroupBlock({
   // Ctrl/Cmd+S（B2）：重命名编辑中 → 提交（Enter 同语义）；未编辑时不参与
   useSaveShortcut(() => commitRename(), editing);
 
-  /** 组标题行单击：单击 = 时间点详情（#/timepoints/:id——通用实体详情页承载，
-   * 无独立时间点详情路由；不用 #/timeline/:id 是因为 TimelineDetail 会把 timepoint 当事件渲染
-   * （eventFormFromDetail），而通用实体详情页可正常渲染 timepoint 纯名称表单）；
-   * 冲突防护：点标题 = 编辑（标题是 button，命中 closest 守卫）；
-   * 按钮区同样不跳详情；未挂载区无详情 */
+  /** 组标题行单击：单击 = 时间点详情（`#/timepoints/:id`——通用实体详情页承载；不用 `#/timeline/:id` 是因为
+   * `TimelineDetail` 会把 timepoint 当事件渲染）；冲突防护：点标题 = 编辑（closest 守卫）；未挂载区无详情。 */
   function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if (timepoint === null) return;
     if ((e.target as HTMLElement).closest("button, input, a")) return;

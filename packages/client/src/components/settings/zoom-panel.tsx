@@ -1,9 +1,6 @@
-// 设置页「通用 → 界面缩放」面板（桌面版专属；浏览器形态整张卡不渲染）。
-//
-// 契约 = `docs/ui/DESIGN.md` `zoom-panel` + `docs/design/50-desktop.md` §4.1「可见性」「设置页控制」：
-// 百分比 + 逐档步进 + 端点置灰 +「恢复 100%」。**档位表不存在于客户端**——`percent / atMin / atMax /
-// atDefault` 全由主进程给（与菜单同一份端点判定），这里只负责画和派发意图。
-// 容器/展示层分离（`ZoomControl` 纯 props）：仓内无 jsdom，测试走 react-dom/server（同 `SearchKeyForm`）。
+// 设置页「通用 → 界面缩放」面板（桌面版专属；浏览器形态不渲染）。契约 = `docs/ui/DESIGN.md` `zoom-panel` + `docs/design/50-desktop.md` §4.1。
+// **档位表不存在于客户端**——`percent` / `atMin` / `atMax` / `atDefault` 全由主进程给（与菜单同一份端点判定），这里只画和派发意图。
+// 容器 / 展示层分离（`ZoomControl` 纯 props）：仓内无 jsdom，测试走 `react-dom/server`（同 `SearchKeyForm`）。
 import { useEffect, useState } from "react";
 import { Button } from "antd";
 import { MinusOutlined, PlusOutlined } from "@ant-design/icons";

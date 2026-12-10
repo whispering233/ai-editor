@@ -1,11 +1,7 @@
 // 画布连线抽屉（点边打开；契约：docs/ui/DESIGN.md `outline-canvas`「连线 = plot_edge」段）。
-//
-// 字段与上限全部复用 C4 的 `RelationMetadataForm`（本组件只管抽屉外壳 + 保存 + 删除入口），
-// 提交 `PUT /relation/:id` 只 patch `metadata`（整体替换，其它键由 buildRelationMetadataPayload 保留）。
-// 调用点按 `relation.id` 做 key ⇒ 每次打开都是该条边的当前值，不必监听 prop 变化复位草稿。
-//
-// zIndex 40：房内 Dialog 是 z-50（components/ui/dialog.tsx），删除确认必须压在抽屉**之上**；
-// 40 又高于画布（React Flow 面板 z-index 5）与浮钮（30），所以抽屉仍盖住页面内容。
+// 字段与上限全部复用 `RelationMetadataForm`（本组件只管外壳 + 保存 + 删除）；提交 `PUT /relation/:id` 只 patch `metadata`
+// （整体替换，其它键由 buildRelationMetadataPayload 保留）；调用点按 `relation.id` 做 key ⇒ 不必监听 prop 变化复位草稿。
+// zIndex 40：房内 Dialog 是 z-50（components/ui/dialog.tsx），删除确认必须压在抽屉**之上**；40 又高于画布（5）与浮钮（30）。
 import { useState, type FormEvent } from "react";
 import { Button, Drawer } from "antd";
 import { ApiError, updateRelationMeta, type RelationSummaryItem } from "../../lib/api";

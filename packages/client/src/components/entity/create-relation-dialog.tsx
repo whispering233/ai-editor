@@ -47,11 +47,8 @@ import {
 import { SaveError } from "@/components/ui/save-error";
 
 
-/**
- * `select-free-input` 的 `filterOption`：antd 6.6.2 combobox 模式该项默认 `false`
- * （`@rc-component/select` 源码：`filterOption === undefined && mode === 'combobox'` → false），
- * **必须显式传**，否则打字不筛。匹配口径 = label 大小写不敏感包含。
- */
+/** `select-free-input` 的 `filterOption`：antd combobox 模式该项默认 `false`（`@rc-component/select` 源码），
+ * **必须显式传**，否则打字不筛。匹配口径 = label 大小写不敏感包含。 */
 function filterByLabel(input: string, option?: { label?: unknown }): boolean {
   return String(option?.label ?? "").toLowerCase().includes(input.toLowerCase());
 }
@@ -125,9 +122,8 @@ export function CreateRelationDialog({
     );
     // 依赖按端点为键：端点 ref 每次渲染重建（本仓库未启用 exhaustive-deps 规则）
   }, [endpointKey]);
-  // 搜索词（combobox 受控）：null = 不在搜索（输入框显示已选文本）。
-  // 打开下拉即清空搜索词——否则预填的选中值会被当成搜索词，下拉只剩它一项（无法浏览其它类型）；
-  // 关闭时把已输入的文本提交为选中值（自由输入不能被“点别处”丢掉）
+  // 搜索词（combobox 受控）：null = 不在搜索（输入框显示已选文本）；打开下拉即清空——否则预填值被当成搜索词、下拉只剩它一项。
+  // 关闭时把已输入的文本提交为选中值（自由输入不能被「点别处」丢掉）
   const [relationTypeSearch, setRelationTypeSearch] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);

@@ -46,9 +46,8 @@ export function MainPanel({
   const currentFocus = useUiStore((s) => s.currentFocus);
   const setFocusContext = useChatStore((s) => s.setFocusContext);
   const requestFocusInput = useChatStore((s) => s.requestFocusInput);
-  // 路由切换清空页面焦点（useLayoutEffect 父先于子——在子页面 mount 上报新焦点前
-  // 清掉旧页残留，避免切页后「问 AI」注入过期上下文）；卡 13.4：同一处把专注模式归零——
-  // 浏览器后退/前进（或切章）离开正文页时布局必须立刻恢复，专注态绝不跨页残留
+  // 路由切换清空页面焦点（useLayoutEffect 父先于子：在子页 mount 上报新焦点前清旧残留，避免切页后「问 AI」注入过期上下文）；
+  // 同一处把专注模式归零——浏览器后退 / 前进（或切章）离开正文页时布局**必须**立刻恢复，专注态绝不跨页残留
   const clearCurrentFocus = useUiStore((s) => s.clearCurrentFocus);
   const setFocusMode = useUiStore((s) => s.setFocusMode);
 

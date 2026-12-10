@@ -239,10 +239,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     setBookOpenError(null);
   }, [config?.id]);
 
-  // 概览态：大纲树未加载则补拉（outlineLoading 由 store 管理；attempted 防重复）。
-  // 本页要章字数（`metadata.textLength`）⇒ 首拉就要 withMetadata。
-  // mode 必须在依赖里：`#/` → `#/overview` 是同实例改 prop（useEnterLastBook 自动进书），
-  // 漏了它本 effect 就不再跑，概览的继续写作卡永远骨架
+  // 概览态：大纲树未加载则补拉（attempted 防重复）；首拉就要 withMetadata（本页要章字数 `metadata.textLength`）。
+  // mode **必须**在依赖里：`#/` → `#/overview` 是同实例改 prop，漏了它继续写作卡永远骨架
   useEffect(() => {
     if (mode !== "overview" || config === null) return;
     if (outline === null && !outlineLoading && !outlineAttempted) {
@@ -355,8 +353,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       useUiStore.getState().showToast(`已开始《${author.name}》文风练习`);
       navigate(WORKSPACE_ENTRY_PATH.practice);
     } catch (err) {
-      // 该目录已是工作区：**直接打开它**——若它没有可识别的 `author_id`，它就不会出现在练习分区里，
-      // 行内报错（「请直接打开」）等于把人堵在死路；其余错误照旧行内提示
+      // 该目录已是工作区：**直接打开它**——没有可识别 `author_id` 时它不会出现在练习分区，行内报错等于把人堵在死路。
       // （`PROJECT_ALREADY_EXISTS` 是服务端补充码，不在 shared `ERROR_CODES` 联合里 ⇒ 先宽化再比）
       const code: string | null = err instanceof ApiError ? err.code : null;
       if (code === "PROJECT_ALREADY_EXISTS") {
@@ -611,9 +608,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   async function handleBookDeleted(target: BookDeleteTarget) {
     await loadBookshelf();
     if (config === null || target.id !== config.id) return; // 删非当前书：只刷新书架
-    // 删的是当前书：服务端已关连接 + 清 currentProject + 抹 lastProject，这里再走一次 store 的
-    // closeProject 是幂等调用（无项目时服务端仍回 saved:true），作用 = **清空客户端镜像**
-    //（config / outline / agents → null，下游 AppShell 的云端状态随之收敛）
+    // 删的是当前书：服务端已关连接 + 清 currentProject，这里再走一次 store 的 closeProject 是幂等调用，
+    // 作用 = **清空客户端镜像**（config / outline / agents → null，下游 AppShell 的云端状态随之收敛）
     useCloudStore.getState().clearStatus();
     try {
       await useProjectStore.getState().closeProject();
@@ -651,9 +647,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     const unreadable = bookshelf?.unreadable ?? [];
     // 练习分区的卡片 = 全部预置作家 ∪ 已有练习工作区（未识别 authorId 的存量工作区不列出）
     const practiceCards = practiceAuthorCards(bookshelf?.books ?? null);
-    // 当前工作区在列表里的那一条（删除入口需要目录绝对路径，走 isCurrentBook 同一判据）：
-    // 用「打开其他路径」打开的项目不在任何工作区目录下，而删除只支持对应目录的直接子目录 → 这类项目不给
-    // 删除入口（不给必然会 400 的死路按钮）；列表未加载时也拿不到路径（加载完即出现）
+    // 当前工作区在列表里的那一条（删除入口需要目录绝对路径，走 isCurrentBook 同一判据）：用「打开其他路径」打开的项目
+    // 不在任何工作区目录下，而删除只支持对应目录的直接子目录 ⇒ 这类项目不给删除入口（不给必然会 400 的死路按钮）。
     const currentShelfBook = bookshelf?.books.find((b) => isCurrentBook(b, config)) ?? null;
 
     /** 新建小说工作区表单（根首页小说分区两处入口共用同一实现：一份定义 + 两处调用；

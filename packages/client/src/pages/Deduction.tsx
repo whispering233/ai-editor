@@ -1,24 +1,9 @@
-// 剧情推演页（路由 `#/deduction` / `#/deduction/session/:id` / `#/deduction/draft/:id`；
-// 契约 = docs/ui/DESIGN.md `deduction-page`）。**中栏内 master-detail**：左 = 推演 rail
-// （推演 + 副大纲两段式，无页内 tab），右 = 工作台。
-//
-// 页面形态：路由三形态（`#/deduction` 无选中 / `session/:id` 推演工作台 / `draft/:id` 副大纲详情）；
-// rail 两段（`GET /deduction/sessions` + `GET /deduction/drafts`）+ 新建推演弹窗；宽度与收起持久化
-// （hooks/use-deduction-rail，key `ai-editor:deduction-rail`）。
-//
-// 推演工作台：页头（推演名 / 起点段 / 动作组）、路径面包屑、三列对照、生成与重跑（`POST /chat`
-// 的 `context.deduction`，结果从 `tool_execution_end` 的 `details` 认领后重拉整棵树）。
-// 页头另有两枚入口：**参数面板**（只改下一轮参数，已生成的轮次读各自的 `round.params`）与
-// **存为副大纲**（末轮有选中才可点）；`draft/:id` = 副大纲详情（组件 `DeductionDraftDetail`）。
-// 提升（含结果条 / 错误面）在详情页内完成，成功后**不跳转**（用户可能要回去再推一条）。
-//
-// **选中唯一来源 = URL**：本页不存选中态，行单击 = `navigate`；刷新 / 深链 / 前进后退都按 URL 收敛。
-// 数据：rail 两段一次性并行拉（页壳持有，两段不同源）；刷新走 MainToolbar 的既有全局信号
-// （hooks/use-data-refresh），在途态由 apiFetch 自动计数（lib/inflight），本页不养 loading 布尔。
-// 窄屏（<1024px）两级互斥（同大纲 / 设定页）：`#/deduction` 显示 rail 全宽；`session/:id` /
-// `draft/:id` 显示工作台全宽 + 顶部 32px「剧情推演」返回条。
-// 未保存守卫不在本页壳：**注册者是持有脏表单的叶子**（副大纲详情 `DeductionDraftDetail`），
-// 壳不得代注册（离开闸门是模块级单槽）。
+// 剧情推演页（路由 `#/deduction` / `#/deduction/session/:id` / `#/deduction/draft/:id`；契约 = docs/ui/DESIGN.md `deduction-page`）：
+// **中栏内 master-detail**：左 = 推演 rail（推演 + 副大纲两段，无页内 tab，`GET /deduction/sessions` + `GET /deduction/drafts`），右 = 工作台。
+// 工作台 = 页头（推演名 / 起点段 / 动作组）+ 路径面包屑 + 三列对照 + 生成与重跑（`POST /chat` 的 `context.deduction`，结果从 `tool_execution_end` 的 `details` 认领后重拉整棵树）。
+// 页头两枚入口：**参数面板**（只改下一轮）与**存为副大纲**（末轮有选中才可点）；提升在详情页内完成，成功后**不跳转**。
+// **选中唯一来源 = URL**：本页不存选中态；刷新走 `hooks/use-data-refresh`，在途态由 apiFetch 计数（`lib/inflight`），不养 loading 布尔。
+// 窄屏 <1024px 两级互斥（同大纲 / 设定页）；未保存守卫**不得**由壳代注册——注册者是持有脏表单的叶子 `DeductionDraftDetail`。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
 import { Button, Input, Segmented, Select } from "antd";
@@ -303,16 +288,9 @@ const FIELD_CLASS = "flex flex-col gap-1";
 /** 字段标签 */
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
 
-/** 新建推演弹窗（名称 + 起点：章之后 / 卷末）
- *
- * 章分支只列**属于卷的可见章**（存量直挂 root 的章不列——服务端不接受，提升也没有落点卷）；
- * 卷分支只列顶层可见卷，空卷显示「卷首（暂无章）」。没有可见卷时给「新建第 1 卷」入口：
- * 建卷成功后重拉大纲并自动选中新卷。
- *
- * 起点控件用 antd `Select`（`showSearch` + `optionFilterProp="label"`）而不是公共 `SearchableSelect`：
- * 后者的浮层是自绘 `PopoverContent`（`fixed z-50` + portal 到 body），在 antd Modal
- * （`zIndexPopupBase` = 1000）里会被压在遮罩下面（见 DESIGN.md `deduction-page`「新建推演」的括号说明）。
- */
+/** 新建推演弹窗（名称 + 起点：章之后 / 卷末）：章分支只列**属于卷的可见章**（存量直挂 root 的章不列）；卷分支只列顶层可见卷，
+ * 空卷显示「卷首（暂无章）」；没有可见卷时给「新建第 1 卷」入口。起点控件**必须**用 antd `Select`：公共 `SearchableSelect` 的浮层
+ * 是 `fixed z-50` + portal，会被 antd Modal（`zIndexPopupBase` = 1000）压在遮罩下面（DESIGN.md `deduction-page`「新建推演」）。 */
 function CreateDeductionDialog({
   startChapterOptions,
   volumeOptions,
@@ -646,16 +624,9 @@ interface DeductionGenerationFailure {
   request: DeductionGenerationRequest;
 }
 
-/**
- * 推演工作台：页头（推演名 / `起点 · 第N章 章名` / 动作组）+ 面包屑 + 三列对照。
- *
- * 数据 = `GET /deduction/sessions/:id`（**一次拿整棵树**）；树的重建、当前展示轮次、起点文案
- * 全部走 `lib/deduction-path` 的纯函数——本组件只做渲染与动作接线。
- *
- * 生成 / 重跑 = `lib/deduction-generation`（`POST /chat` + `context.deduction`）：
- * 结果帧认领后**重拉整棵树**（新轮次 + 面包屑都在服务端事实源里，不在客户端拼），
- * 失败 / 中止只多一条错误条——**上一轮的三列不丢**（旧快照保留）。
- */
+/** 推演工作台：页头（推演名 / `起点 · 第N章 章名` / 动作组）+ 面包屑 + 三列对照。数据 = `GET /deduction/sessions/:id`（**一次拿整棵树**）；
+ * 树的重建、当前展示轮次、起点文案全走 `lib/deduction-path` 纯函数。生成 / 重跑 = `lib/deduction-generation`：结果帧认领后**重拉整棵树**，
+ * 失败 / 中止只多一条错误条——**上一轮的三列不丢**。 */
 function SessionWorkbench({
   sessionId,
   leading,

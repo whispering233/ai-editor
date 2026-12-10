@@ -1,12 +1,7 @@
 // 大纲树筛选控件（rail 页头右端）：筛选按钮 + Popover（状态 / 剧情线标签）。
-//
-// 与画布筛选控件（`components/outline-canvas/CanvasFilterControl.tsx`）**各自独立**：画布那份是
-// 卡片级「淡化不重排」，本份是树级「隐藏」，判定纯函数在两处各自的 lib——不互相复用，避免一边加
-// 维度时静默改掉另一边的语义。
-// 只读展示层：状态复选框文案取 shared 标签表（不手抄）+ 树里出现过的标签 +「清除」；筛选是组件态
-// （不写 localStorage、不进 URL）。标签编辑不在这里（入口 = 大纲树章详情）。
-// 按钮外框画在包装 div 上：antd Button 的无层 CSS 会压掉根元素的边宽 / 圆角类（design-discipline.test.ts
-// 的 antd-root-override 守卫），且包装 div 承担小圆点徽标的相对定位。
+// 与画布筛选控件（`components/outline-canvas/CanvasFilterControl.tsx`）**各自独立、不得互相复用**：画布那份是卡片级「淡化不重排」，
+// 本份是树级「隐藏」，判定纯函数在两处各自的 lib。只读展示层：状态文案取 shared 标签表（不手抄），筛选是组件态（不写 localStorage）。
+// 按钮外框画在包装 div 上：antd Button 的无层 CSS 会压掉根元素的边宽 / 圆角类（design-discipline.test.ts 的 antd-root-override 守卫）。
 import { FilterOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Popover } from "antd";
 import { OUTLINE_STATUS, OUTLINE_STATUS_LABEL } from "@whispering233/ai-editor-shared";

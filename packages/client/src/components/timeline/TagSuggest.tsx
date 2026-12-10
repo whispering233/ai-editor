@@ -1,12 +1,7 @@
-// 标签输入建议区（F8，标签输入建议节）
-// 职责：纯展示——tags 输入框下方卡片（mt-1 + bg-card border border-border rounded-md，规格）展示
-// 匹配建议，行内轻量样式（text-xs + hover 高亮 + cursor-pointer），点选回调父组件填入
-// （applyTagSuggestion：替换最后一段 + 追加逗号）。两页共用（列表页新建/编辑对话框、详情页表单）；
-// 建议计算在调用方（suggestTags 纯函数）——本组件只收「已匹配的建议」与 onPick。
-// 可见性：visible=false 或 suggestions 为空 → 不渲染（无匹配 / 最后一段空 / 无已存在标签，
-// 规格「不显示建议区」；空段匹配已由 suggestTags 保证，visible 是调用方额外显式开关）。
-// 焦点保持：onMouseDown preventDefault 阻止输入框失焦（点选后输入框保持焦点、建议区随输入更新）。
-// 样式：全部 token 类（bg-card/border-border/text-muted-foreground/hover:bg-muted），禁硬编码色类。
+// 标签输入建议区：纯展示——tags 输入框下方卡片展示匹配建议，点选回调父组件填入（`applyTagSuggestion`：替换最后一段 + 追加逗号）。
+// 两页共用（列表页新建/编辑对话框、详情页表单）；建议计算在调用方（`suggestTags` 纯函数）——本组件只收已匹配的建议与 onPick。
+// 可见性：`visible=false` 或 suggestions 为空 → 不渲染。焦点保持：`onMouseDown preventDefault` 阻止输入框失焦。
+// 样式：全部 token 类（bg-card / border-border / text-muted-foreground / hover:bg-muted），**禁止**硬编码色类。
 interface TagSuggestProps {
   /** 建议标签列表（已按 suggestTags 匹配/排除/截断；空 → 不渲染） */
   suggestions: string[];

@@ -1,22 +1,8 @@
-// 实体列表页（S3.5；替换 T7.1 占位壳；U8 增补「关联」段）
-// 路由（一级化）：#/characters | #/setting（设定工作台，见 pages/SettingWorkbench）| #/locations | #/relations——
-// 各类型独立一级段，main.tsx 按段路由传入 type；hook/event/timepoint 泛型入口已去重（富页/宿主段承接），
-// 旧 #/entities/:type[/:id] 在 main.tsx 全量重定向到新段；
-// A1（用户反馈）：页首残留的「实体」标题与类型切换 Segmented 已移除——
-// 类型切换 = 左栏 NavRail（一级导航），列表页只保留搜索/排序/新建等内容级控件；
-// type 变化（直接改 hash / 切导航）仍触发本页查询状态重置
-// 数据：GET /api/v1/entity/:type?q=&offset=&limit=&sort=&order=（EntitySummary 摘要列表）
-// ——搜索防抖 300ms/排序下拉/分页（limit 20、total 驱动）/
-// 摘要列按类型（lib/entity-list.ts SUMMARY_COLUMNS）/空态两种文案区分/行点击跳详情（S3.6）；
-// 「关联（U8）」——type==="relations" 渲染 RelationsView（前端过滤全量关系），
-// 「+ 新建」变「+ 建立关联」打开共用 CreateRelationDialog（列表模式，源可选）
-// （2026-08）：设定 tab 改树形视图；2026-11 设定段迁出本页（设定树 + 详情 = pages/SettingWorkbench），
-// 本页不再服务 setting：location 保持表格视图（**character 已改走 `#/characters` 人物工作台**；
-// 行级 AskAiButton 已移除——右键菜单替代）
-// 「+ 新建」按钮（列表头/空态两个入口）→ 列表首行内联编辑行（UX4：name + 该类型首字段——
-// hook 的 status 下拉、其余文本；字段配置复用 lib/entity-list.ts CREATE_FIRST_FIELD；
-// 提交成功留在列表（2026-08 用户反馈：不自动跳详情），失败内联错误不关行）
-// 软删：服务端默认过滤；回收站入口 #/trash 由 S4 卡实现，本卡不提供入口
+// 实体列表页：路由一级化——`#/characters` | `#/setting`（设定工作台 = pages/SettingWorkbench）| `#/locations` | `#/relations`，
+// main.tsx 按段路由传入 type；旧 `#/entities/:type[/:id]` 全量重定向到新段。类型切换 = 左栏 NavRail（本页只保留内容级控件）。
+// 数据：GET /api/v1/entity/:type?q=&offset=&limit=&sort=&order=（摘要列表）——搜索防抖 / 排序 / 分页（limit 20、total 驱动）/`SUMMARY_COLUMNS`。
+// `type==="relations"` 渲染 `RelationsView`，「+ 新建」变「+ 建立关联」（共用 `CreateRelationDialog`）。本页不再服务 setting。
+// 「+ 新建」→ 列表首行内联编辑行（`CREATE_FIRST_FIELD`），成功后**留在列表**、失败内联错误不关行；软删由服务端默认过滤（回收站 `#/trash`）。
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
@@ -53,10 +39,7 @@ import { EmptyState } from "../components/ui/empty-state";
 import { SaveError } from "../components/ui/save-error";
 import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
 
-// 注：TYPE_LABEL.reference 已随T3 移除——实体二级 tab 不再渲染参考资料
-//（独立中栏 tab #/references，旧路由重定向）。
-// 泛型入口收敛：导航仅保留列表宿主类型（hook/event/timepoint 已由富页/宿主段承接，
-// 旧 #/entities/{hook,event,timepoint} 路由在 main.tsx 重定向）
+// 注：`TYPE_LABEL.reference` 已移除——参考资料走独立中栏 tab `#/references`；导航仅保留列表宿主类型（hook / event / timepoint 由富页承接）。
 
 /** 排序下拉选项（sort × order 组合；移除 updated_at 项，默认创建时间倒序） */
 const SORT_OPTIONS: Array<{
@@ -95,9 +78,7 @@ export default function EntityList({ type }: { type: string }) {
   const [order, setOrder] = useState<"asc" | "desc">("desc");
   /** 重试计数（错误后手动重新加载） */
   const [reloadTick, setReloadTick] = useState(0);
-  // 数据变更信号（问题 1）：AI 提案确认写库 / MainToolbar 刷新按钮 → 重拉列表
-  // （关联 tab 的 RelationsView 以 reloadKey={reloadTick} 联动刷新；设定 tab 树形视图同 key；
-  // ref 守卫防首帧重复拉）
+  // 数据变更信号：AI 提案确认写库 / MainToolbar 刷新 → 重拉列表（`RelationsView` 以 `reloadKey={reloadTick}` 联动；ref 守卫防首帧重复拉）。
   useDataRefresh(() => setReloadTick((t) => t + 1));
   // 行内新建（UX4）打开态与表单状态
   const [createOpen, setCreateOpen] = useState(false);
@@ -110,9 +91,8 @@ export default function EntityList({ type }: { type: string }) {
   /** 已聚焦过的新建行 id（一次性守卫：数据重拉不重复聚焦抢焦点） */
   const focusedNewItemRef = useRef<string | null>(null);
 
-  // 新建行聚焦（A2）：新行已进入当前页数据（items 含 id）时滚动 + 聚焦；
-  // 排序/分页导致新行不在当前视图 → focusNewItem 返回 false，静默忽略（不强行跳页）。
-  // 一次性守卫（focusedNewItemRef）：3s 高亮窗口内列表重拉（搜索/刷新）不重复抢焦点
+  // 新建行聚焦：新行已进入当前页数据（items 含 id）时滚动 + 聚焦；排序 / 分页导致新行不在当前视图 → `focusNewItem` 返回 false，静默忽略。
+  // 一次性守卫（`focusedNewItemRef`）：3s 高亮窗口内列表重拉不重复抢焦点
   useEffect(() => {
     if (newItemId === null || focusedNewItemRef.current === newItemId) return;
     const t = setTimeout(() => {
@@ -449,9 +429,8 @@ export default function EntityList({ type }: { type: string }) {
                 </thead>
                 <tbody>
                   {items.map((item) => (
-                    // 行级右键菜单：注入会话上下文（focus_entity_type/id）+ 建立关联
-                    // （源端点按行实体类型预填）；行点击跳详情保持（ContextMenuTrigger 内建
-                    // onContextMenu 处理右键，不干扰行 onClick）
+                    // 行级右键菜单：注入会话上下文（focus_entity_type/id）+ 建立关联（源端点按行实体类型预填）；
+                    // 行点击跳详情保持（`ContextMenuTrigger` 内建 onContextMenu，不干扰行 onClick）
                     <RowContextMenu
                       key={item.id}
                       focus={{ focus_entity_type: entityType, focus_entity_id: item.id }}

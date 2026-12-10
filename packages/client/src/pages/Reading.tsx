@@ -1,14 +1,8 @@
-// 阅读页（2026-12）：路由 `#/reading`（无选中）/ `#/reading/:chapterId`（单章）。
-// 契约：docs/ui/DESIGN.md `reading-page`。
-//
-// 本页 = 中栏 master-detail 的壳：目录 rail + 阅读列。正文来自
-// `GET /api/v1/manuscript/:chapterNodeId/text`（`content_text` 单源），**不读块 JSON、不进保存路径**；
-// 目录编号 / 前后章全部消费 shared 与 lib 的既有单源（`numberVisibleOutline`、
-// `chapterNeighbors`），页面不另算一套章序。排版偏好（字体 / 纸张）由 T16 接入。
-//
-// 响应式（<1024px）= 两级互斥：`#/reading` 只显示目录全宽；`#/reading/:id` 只显示正文全宽 +
-// 顶部「目录」返回条。桌面无 id → `location.replace` 到第一个可见章（replace 不入历史，
-// 窄屏不跳——先看目录）。
+// 阅读页（路由 `#/reading` 无选中 / `#/reading/:chapterId` 单章；契约：docs/ui/DESIGN.md `reading-page`）：中栏 master-detail 的壳 = 目录 rail + 阅读列。
+// 正文来自 `GET /api/v1/manuscript/:chapterNodeId/text`（`content_text` **单源**）——**不读块 JSON、不进保存路径**。
+// 目录编号 / 前后章全部消费既有单源（`numberVisibleOutline`、`chapterNeighbors`），页面不另算一套章序。
+// 响应式 <1024px 两级互斥（`#/reading` 只显示目录 / `#/reading/:id` 只显示正文 + 「目录」返回条）。
+// 桌面无 id → `location.replace` 到第一个可见章（replace 不入历史；窄屏不跳，先看目录）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "antd";
 import { ArrowLeftOutlined, EditOutlined } from "@ant-design/icons";
@@ -78,9 +72,8 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
   const outlineFailed = outline === null && outlineError !== null;
 
   // ============ 无 id 落点（桌面）============
-  // 目标 = 第一个可见章（**不**沿用写作页的「最近打开」——阅读进度不持久化）。
-  // replace 不入历史（`navigate` 是 push，会让「阅读 ↔ 其他页」后退打转）；以「当前 hash 已是目标」
-  // 作幂等守卫；窄屏不自动跳（先显示目录）。
+  // 目标 = 第一个可见章（**不**沿用写作页的「最近打开」——阅读进度不持久化）。replace 不入历史（`navigate` 是 push）；
+  // 以「当前 hash 已是目标」作幂等守卫；窄屏不自动跳（先显示目录）。
   const landingTarget =
     chapterId === undefined && isDesktop && !configLoading && outline !== null
       ? firstChapterId
@@ -93,8 +86,7 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
   }, [landingTarget]);
 
   // ============ 正文（seq + AbortController）============
-  // 切章迟到的响应必须丢弃（渲染侧只认当前章）；大纲未就绪 / 坏 id 不发请求
-  // （否则坏 chapterId 会先打一次 404）。
+  // 切章迟到的响应**必须**丢弃（渲染侧只认当前章）；大纲未就绪 / 坏 id 不发请求（否则坏 chapterId 会先打一次 404）。
   const requestId = chapterExists ? (chapterId ?? null) : null;
   const [text, setText] = useState<{ chapterId: string; text: string } | null>(null);
   const [error, setError] = useState<{ chapterId: string; message: string } | null>(null);

@@ -1,8 +1,5 @@
-// 命令面板（`Mod+K`）——跨域检索的唯一实现。
-// 契约 = `docs/ui/DESIGN.md` §Components「command-palette」/ `docs/api/170-api-search.md`。
-//
-// 结构组 = 已加载大纲树的本地匹配（`matchOutlineNodes`，即时、零请求）；
-// 正文 + 创作要素两组 = `GET /api/v1/search`（防抖 + AbortController 取消上一次）。
+// 命令面板（`Mod+K`）——跨域检索的唯一实现；契约 = `docs/ui/DESIGN.md` §Components「command-palette」/ `docs/api/170-api-search.md`。
+// 结构组 = 已加载大纲树的本地匹配（`matchOutlineNodes`，即时、零请求）；正文 + 创作要素两组 = `GET /api/v1/search`（防抖 + AbortController）。
 // 跳转先过离开守卫；可编辑区不抢键（判定在 `lib/command-palette.ts`，与 `Mod+B` 同口径）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Input } from "antd";

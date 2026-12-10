@@ -45,9 +45,8 @@ export function ProjectRulesSection() {
     agents !== null && agentsProjectId === config?.id && agentsContent !== agents.content;
   useRegisterDirty(dirty);
 
-  // 载入：进入本分区优先用 project store 已缓存 config（AppShell 挂载时已拉取）；
-  // 无缓存（store 尚未拉取）补拉一次——仅本挂载触发一次（store 内部有并发防抖），
-  // 避免「无项目/失败后 config 恒为 null」时本 effect 反复重拉
+  // 载入：优先用 project store 已缓存的 config（AppShell 挂载时已拉取）；无缓存补拉一次——仅本挂载触发一次
+  // （store 内部有并发防抖），避免「无项目 / 失败后 config 恒为 null」时反复重拉
   useEffect(() => {
     const state = useProjectStore.getState();
     if (state.config === null && !state.configLoading) {

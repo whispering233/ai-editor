@@ -1,16 +1,9 @@
-// `export-book-dialog`（DESIGN.md §书架主页 `export-book-dialog`）：导出类型选择——受控 `Dialog`，
-// 复用 `components/ui/dialog.tsx`，不新造浮层。
-//
-// 形态：标题 `导出《书名》` + **竖排单选项**（antd `Radio.Group`，默认 `项目压缩文件`；
-// 小说工作区五项，练习工作区只一项——`小说文档` / `纯文本` / `电子书（EPUB）` / `Word 文档`
-// 是小说语义，服务端四个 `export-novel*` 端点对练习工作区返 400 `KIND_MISMATCH`，故 UI 按 kind 隐藏）；
-// caption 排在选项下方，文案照 DESIGN.md 表格逐字；选中 `纯文本` 时在单选组**之外**多一个
-// 「网文排版」勾选（默认不勾、不记忆、在途禁用）+ Footer `[取消]` / `[导出]`（primary；
-// 在途 `loading` 与 `disabled`（防连点））。
-// **本组件只上报所选类型与排版**（`onExport(kind, layout)`）：落盘下载、错误分流、toast、关框
-// 都归调用方（书架页把五种产物接到同一 `<a download>` 管道）。
-// 分层：容器 `ExportBookDialog`（自持选中态）+ 内容体 `ExportBookFormBody`（portal 不能在 SSR
-// 渲染，仓内无 jsdom ⇒ 拆出本层供 `renderToString` 走查，同 `character-create-dialog` 先例）。
+// `export-book-dialog`（DESIGN.md §书架主页 `export-book-dialog`）：导出类型选择——受控 `Dialog`，复用 `components/ui/dialog.tsx`。
+// 形态：标题 + **竖排单选项**（antd `Radio.Group`，默认 `项目压缩文件`；小说工作区五项，练习工作区只一项——
+// `小说文档` / `纯文本` / `电子书（EPUB）` / `Word 文档` 是小说语义，服务端四个 `export-novel*` 端点对练习工作区 400 `KIND_MISMATCH`）。
+// caption 排在选项下方（文案照 DESIGN.md 逐字）；选中 `纯文本` 时多一个「网文排版」勾选（不记忆、在途禁用）+ Footer `[取消]` / `[导出]`（在途防连点）。
+// **本组件只上报所选类型与排版**（`onExport(kind, layout)`）：落盘 / 错误分流 / toast / 关框归调用方；分层 = 容器 `ExportBookDialog` + 内容体
+// `ExportBookFormBody`（portal 不能在 SSR 渲染，仓内无 jsdom ⇒ 拆出本层供 `renderToString` 走查，同 `character-create-dialog` 先例）。
 import { useEffect, useState } from "react";
 import { useElapsedSeconds, longTaskElapsedLabel } from "../../hooks/use-elapsed-seconds";
 import { Button, Checkbox, Radio, Select } from "antd";
@@ -66,10 +59,8 @@ export const EXPORT_BOOK_OPTIONS: readonly {
 /** 「纯文本」的排版勾选文案（DESIGN.md 逐字；只影响该次导出） */
 export const WEBNOVEL_LAYOUT_LABEL = "网文排版（段首缩进、段间不空行；文件名加 -网文）";
 
-/**
- * 该工作区可用的导出项：练习工作区只给 `项目压缩文件`——`小说文档` / `纯文本` / `电子书（EPUB）` /
- * `Word 文档` 是小说语义（服务端四个导端点对练习工作区 400 `KIND_MISMATCH`，故 UI 不给这些选项）。
- */
+/** 该工作区可用的导出项：练习工作区只给 `项目压缩文件`（`小说文档` / `纯文本` / `电子书（EPUB）` / `Word 文档` 是小说语义，
+ * 服务端四个导端点对练习工作区 400 `KIND_MISMATCH`，故 UI 不给这些选项） */
 export function exportBookOptions(workspaceKind: WorkspaceKind) {
   return EXPORT_BOOK_OPTIONS.filter((option) => workspaceKind === "novel" || option.kind === "project");
 }

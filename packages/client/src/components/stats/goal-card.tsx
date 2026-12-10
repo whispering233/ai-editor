@@ -1,11 +1,8 @@
-// 今日目标卡（DESIGN.md「码字统计页」→「今日目标」；口径 = docs/api/130-api-writing-stats.md
-// 「每日目标与连续天数」）：全宽放在摘要四卡之后、码字日历之前。
-//
-// 四条形态约束：
-// ① 关闭态整卡只留标题 + 一行说明，**开关仍在**（它是唯一重开入口）；
+// 今日目标卡（DESIGN.md「码字统计页」→「今日目标」；口径 = docs/api/130-api-writing-stats.md「每日目标与连续天数」）。
+// 四条形态约束：① 关闭态整卡只留标题 + 一行说明，**开关仍在**（它是唯一重开入口）；
 // ② 进度网格自绘（10×10 CSS Grid + `heat-3`，不引 antd `Progress` / 图表库）；
 // ③ 达标只把数字染主色 + 尾部 `✓`（不新增色值 / 字号），**不弹任何浮层**（无 toast / 系统通知）；
-// ④ 今日 0 字照常渲染空网格，不打 `EmptyState`；目标范围 / 步进与写作日标签全部取常量表，不写数字字面量。
+// ④ 今日 0 字照常渲染空网格（不打 `EmptyState`）；目标范围 / 步进全部取常量表，不写数字字面量。
 import { Checkbox, InputNumber, Switch } from "antd";
 import { useWritingGoal } from "../../hooks/use-writing-goal";
 import { cn } from "../../lib/utils";

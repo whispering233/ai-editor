@@ -1,8 +1,5 @@
-// 项目概览页的「继续写作」卡：目标章（标题 + 章号徽标 + 本章字数 + [去写作]）+ 阅读进度链接。
-// 契约 = `docs/ui/DESIGN.md` §「项目概览页」。
-//
-// 章的选择不在本组件里判定：`chapter` 由页面经 `lib/overview.ts` 的 `continueWritingInfo` 派生，
-// 那条链路的目标解析单源 = `lib/writing.ts` 的 `resolveWritingTarget`。
+// 项目概览页的「继续写作」卡：目标章（标题 + 章号徽标 + 本章字数 + [去写作]）+ 阅读进度链接（契约 = `docs/ui/DESIGN.md` §「项目概览页」）。
+// 章的选择不在本组件：`chapter` 由页面经 `lib/overview.ts` 的 `continueWritingInfo` 派生，目标解析单源 = `lib/writing.ts` 的 `resolveWritingTarget`。
 // 两个出口（去写作 / 阅读进度）都先过一次离开确认（`guarded-exit.ts`）。
 import { Button } from "antd";
 import type { MouseEvent } from "react";

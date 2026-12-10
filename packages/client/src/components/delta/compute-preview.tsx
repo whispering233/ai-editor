@@ -1,9 +1,7 @@
-// 实体详情「变更记录 · 状态预览」区块（S5.4；+）
-// 数据：POST /api/v1/delta/compute { target_type, target_id, at_node_id } → ComputeStateResult
-// （update from 不匹配 → 跳过 + conflicts 标注，非 409）
-// 交互：at_node 选择器（默认 project store 的 currentPosition，须在大纲树中存在；未设置 → 要求手动选择）
-// + [计算] → 结果区三段：状态差异（diffStateFields，相对当前 data）/ 应用的变更记录（含 skipped 内联标注）/
-// conflicts 警示块（border-destructive/30 bg-destructive/10 text-destructive + WarningFilled）
+// 实体详情「变更记录 · 状态预览」区块：数据 = POST /api/v1/delta/compute { target_type, target_id, at_node_id } → ComputeStateResult
+// （update from 不匹配 → 跳过 + conflicts 标注，非 409）。
+// 交互：at_node 选择器（默认 project store 的 currentPosition，须在大纲树中存在；未设置 → 要求手动选择）+ [计算]。
+// 结果区三段：状态差异（diffStateFields，相对当前 data）/ 应用的变更记录（含 skipped 内联标注）/ conflicts 警示块（WarningFilled）。
 // 空态：deltaCount === 0 → 轻量文案（当前状态即初始值），不展示计算控件
 import { useEffect, useState } from "react";
 import { Button, Select } from "antd";

@@ -289,9 +289,8 @@ export default function FreeDetail({ pieceId }: { pieceId: string }) {
     }
   }
 
-  // 刷新信号（`tool_execution_end` 的 details）——**出题帧与点评帧共用**：帧里只有写库结果、
-  // 没有题目也没有卡体 ⇒ 收到**本 id** 的新帧才重拉 `GET`。首帧守卫同 `hooks/use-data-refresh`：
-  // ref 挂载时同步为当前序号（旧帧不消费）。
+  // 刷新信号（`tool_execution_end` 的 details）——**出题帧与点评帧共用**：帧里只有写库结果、没有题目也没有卡体
+  // ⇒ 收到**本 id** 的新帧才重拉 `GET`（首帧守卫同 `hooks/use-data-refresh`：ref 挂载时同步为当前序号）。
   const detailsFrame = useChatStore((s) => s.lastToolDetails);
   const detailsSeq = detailsFrame?.seq ?? null;
   const signalPieceId = freePracticeSignalPieceId(detailsFrame);

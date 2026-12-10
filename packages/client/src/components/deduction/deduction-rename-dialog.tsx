@@ -1,8 +1,5 @@
-// 改名弹窗（推演 / 副大纲共用）：两者都是「一句名字 + 保存」，端点分别是
-// `PATCH /deduction/sessions/:id` 与 `PATCH /deduction/drafts/:id`（名称上限同 = shared
-// `MAX_DEDUCTION_NAME_CHARS`）。抽一份而不是各写一遍：在途不可关、字段级错误、名称上限三处
-// 一旦各写一份就会漂移（同 `lib/confirm-dialog` 收口的理由）。
-//
+// 改名弹窗（推演 / 副大纲共用）：端点 = `PATCH /deduction/sessions/:id` 与 `PATCH /deduction/drafts/:id`，
+// 名称上限同 = shared `MAX_DEDUCTION_NAME_CHARS`。抽一份免得在途不可关 / 字段级错误 / 上限三处漂移（同 `lib/confirm-dialog` 收口的理由）。
 // 提交归调用方（`onSubmit` 抛错 → 框内内联错误且不关框）；本组件只管校验空前缀与在途态。
 import { useState } from "react";
 import type { FormEvent } from "react";

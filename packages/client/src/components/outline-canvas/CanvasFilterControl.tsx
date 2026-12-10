@@ -1,10 +1,7 @@
 // 画布筛选控件（左上工具条的第一格）：筛选按钮 + Popover（契约：docs/ui/DESIGN.md `outline-canvas`「筛选」）。
-//
 // 只读展示层：卷 + 状态三复选框 + 剧情线标签 +「清除」；筛选是组件态（不写 localStorage、不进 URL）。
-// 标签编辑不在这里（入口 = 大纲树章详情）。Popover 内容 = 固定宽（`w-56`）**单列**、各维度列表自己
-// 竖向滚动——窄屏也不会横向换行把面板撑破（`CanvasFilterControl.test.tsx` 守这条）。
-// 按钮外框画在包装 div 上：antd Button 的无层 CSS 会压掉根元素的边宽 / 圆角类（design-discipline.test.ts
-// 的 antd-root-override 守卫），且包装 div 承担小圆点徽标的相对定位。
+// 标签编辑不在这里（入口 = 大纲树章详情）。Popover 内容 = 固定宽（`w-56`）**单列**、各维度列表自己竖向滚动（`CanvasFilterControl.test.tsx` 守）。
+// 按钮外框画在包装 div 上：antd Button 的无层 CSS 会压掉根元素的边宽 / 圆角类（design-discipline.test.ts 的 antd-root-override 守卫）。
 import { FilterOutlined } from "@ant-design/icons";
 import { Button, Checkbox, Popover } from "antd";
 import { OUTLINE_STATUS, OUTLINE_STATUS_LABEL } from "@whispering233/ai-editor-shared";

@@ -1,10 +1,7 @@
-// 调试页「会话上下文」卡的容器（契约 = docs/ui/DESIGN.md `context-inspector`）
-//
-// 职责：拉清单 → 按 shared 类型顺序默认选中（聊天 → 推演 → 补全，单源 `firstContextSessionKey`）→ 拉报告；
-// 全文按需拉一次并缓存到 `rows`（行内展开，再点「收起」直接丢弃）。
-// 展示层是 `ContextInspectorView`（纯展示，SSR 走查）；这里不写任何样式口径。
-//
-// 口径（来自设计文档）：无项目 = 空态（409 NO_PROJECT_OPEN 不是错误）；本卡**不接管**聊天 store。
+// 调试页「会话上下文」卡的容器（契约 = docs/ui/DESIGN.md `context-inspector`）：拉清单 → 按 shared 类型顺序
+// 默认选中（聊天 → 推演 → 补全，单源 `firstContextSessionKey`）→ 拉报告；全文按需拉一次并存 `rows`。
+// 展示层 = `ContextInspectorView`（纯展示，SSR 走查），本层不写样式口径。
+// 口径：无项目 = 空态（409 NO_PROJECT_OPEN 不是错误）；本卡**不接管**聊天 store。
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ContextReport,

@@ -1,16 +1,8 @@
-// 关联 tab 视图（U8；「关联 Tab（实体关系总览）」）
-// 数据：GET /api/v1/relation?depth=1 一次拉全量（MVP 关系量级小），过滤全部前端实现
-// （服务端 source_type / target_type 支持 AND，但名称 q 不支持模糊，统一在前端过滤）。
-// 过滤（filterRelations 纯函数，可单测）：源类型 / 目标类型（各自独立，空串 = 不限；同时给 = AND）/
-// 关系类型 / 名称（sourceName/targetName 任一包含、大小写不敏感；名称可能 undefined——回退 id）。
-// 行：源（端点类型徽标 + 源名）→ 关系类型标签（relationTypeLabel + 方向箭头 →）→ 目标（徽标 + 目标名）→ [编辑说明][删除]；
-// 端点名旁的类型徽标**排在名称前**（列内对齐，见 DESIGN.md §relations-view）；端点点击跳各自宿主段详情（人物/设定/地点/伏笔/事件/时间点/参考资料 →
-// characters|setting|locations|hooks|timeline|timepoints|references）；大纲节点（S12.2 起）跳 #/outline/:nodeId。
-// 删除：ConfirmDialog 物理删确认（不可恢复，可重新建立）→ DELETE → toast「已删除关系」→ 重拉。
-// 空态两种：无任何关系「还没有关联，建立一条」+ [建立关联]；过滤无结果「没有匹配的关联」+ [清空过滤]。
-// scope 模式（S12.2 大纲节点详情页）：传入端点范围 → 服务端过滤该端点作为 source 的关系
-// （source_type+source_id，depth=1），隐藏前端过滤区（列表短，无过滤必要）。
-// 样式 token 类（禁止硬编码色类）。
+// 关联 tab 视图（实体关系总览）：数据 = GET /api/v1/relation?depth=1 一次拉全量，过滤全部前端实现
+// （服务端 source_type / target_type 支持 AND，但名称 q 不支持模糊）。过滤（filterRelations 纯函数，可单测）：
+// 源类型 / 目标类型（各自独立，空串 = 不限；同时给 = AND）/ 关系类型 / 名称（大小写不敏感；名称 undefined → 回退 id）。
+// 行：源（类型徽标在名称前，DESIGN.md §relations-view）→ 关系类型标签 → 目标 → [编辑说明][删除]；端点点击跳各自宿主段详情
+// （characters|setting|locations|hooks|timeline|timepoints|references）。删除 = ConfirmDialog 物理删；空态两种；scope 模式隐藏过滤区；样式 token 类、**禁止**硬编码色类。
 import { useEffect, useState } from "react";
 import { ENTITY_TYPES, RELATION_TYPES, ENTITY_TYPE_LABELS } from "@whispering233/ai-editor-shared";
 import { ApiError, CLIENT_NETWORK_ERROR, deleteRelation, listRelations } from "../../lib/api";
@@ -30,9 +22,8 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { navigate } from "../../hooks/use-route";
 import { useUiStore } from "../../stores/ui";
 
-/** 端点类型 → 中文徽标（`relation_records` 端点类型）：实体类型中文名的**单一来源 = shared `ENTITY_TYPE_LABELS`**
- * （曾在本文件手抄一张只含四类的表 → `event` / `timepoint` / `reference` 徽标原样漏出英文）；
- * `outline_node` 不是实体类型（大纲节点），单独补上。未知类型仍原样显示（不骗人）。 */
+/** 端点类型 → 中文徽标（`relation_records` 端点类型）：**单一来源 = shared `ENTITY_TYPE_LABELS`**（曾在本文件手抄四类表 →
+ * `event` / `timepoint` / `reference` 徽标漏出英文）；`outline_node` 不是实体类型，单独补上。未知类型仍原样显示（不骗人）。 */
 export const ENDPOINT_TYPE_LABEL: Record<string, string> = {
   ...ENTITY_TYPE_LABELS,
   outline_node: "大纲节点",

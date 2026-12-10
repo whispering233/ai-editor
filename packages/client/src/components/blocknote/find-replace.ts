@@ -1,9 +1,6 @@
-// 查找 / 替换的装饰层与命令（契约 = docs/design/97-find-replace.md §3–§5）。
-//
-// 与批注 / 实体 / 行内补全同构：`createExtension({ prosemirrorPlugins })` + 闭包句柄。
+// 查找 / 替换的装饰层与命令（契约 = docs/design/97-find-replace.md §3–§5）：`createExtension({ prosemirrorPlugins })` + 闭包句柄。
 // 装饰层只是**显示**（`Decoration.inline`），文档 JSON 一个字节都不改 ⇒ 保存 / 快照 / 版本戳不受影响。
 // 命中位置不缓存：每次由「当前 doc + query」现算（撤销、外部改写后自动正确）。
-//
 // 搜索层永不吃点击 / 悬停：不注册 `handleClickOn` / 不挂事件，点击归批注层、悬停归实体层。
 import { createExtension, type Extension } from "@blocknote/core";
 import { Plugin, PluginKey, TextSelection, type EditorState } from "prosemirror-state";
