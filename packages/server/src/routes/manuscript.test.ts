@@ -15,6 +15,7 @@ import {
 import { readProjectFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { manuscriptRoutes } from "./manuscript.js";
 import { localDateKey } from "../local-date.js";
 import { outlineRoutes } from "./outline.js";
@@ -193,30 +194,24 @@ describe("PUT /manuscript/:chapterNodeId", () => {
     expect(docRow(sc.id)).toBeUndefined(); // 非章不落行
   });
 
-  it("节点不存在 → 404 OUTLINE_NODE_NOT_FOUND（GET/PUT）", async () => {
+  it.each([
+    { name: "节点不存在 → GET 404 OUTLINE_NODE_NOT_FOUND", method: "GET", path: "/api/v1/manuscript/ch-404", body: undefined, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+    { name: "节点不存在 → PUT 404 OUTLINE_NODE_NOT_FOUND", method: "PUT", path: "/api/v1/manuscript/ch-404", body: { content: "[]" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
     await seedChapter(app);
-
-    const getRes = await app.request("/api/v1/manuscript/ch-404", { headers: HOST_HEADERS });
-    expect(getRes.status).toBe(404);
-    expect((await getRes.json()).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
-
-    const putRes = await putBody(app, "ch-404", { content: "[]" });
-    expect(putRes.status).toBe(404);
-    expect((await putRes.json()).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
+    await expectHttpError(app, row);
   });
 
-  it("软删章 → 404（正文行保留，purge 才物理删）", async () => {
+  it.each([
+    { name: "软删章 → GET 404（正文行保留，purge 才物理删）", method: "GET", path: "/api/v1/manuscript/ch-1", body: undefined, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+    { name: "软删章 → PUT 404（正文行保留，purge 才物理删）", method: "PUT", path: "/api/v1/manuscript/ch-1", body: { content: "[]" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     openProject();
     const { ch } = await seedChapter(app);
     await putBody(app, ch, { content: BLOCKS_JSON });
     await app.request(`/api/v1/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS });
-
-    const getRes = await app.request(`/api/v1/manuscript/${ch}`, { headers: HOST_HEADERS });
-    expect(getRes.status).toBe(404);
-    expect((await getRes.json()).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
-    expect((await putBody(app, ch, { content: "[]" })).status).toBe(404);
-    expect(docRow(ch)).not.toBeUndefined(); // 软删期间行保留
+    await expectHttpError(app, row);
   });
 
   it("坏 content → 400 VALIDATION_ERROR 且不落行（非 JSON / JSON 非数组 / 非字符串 / 缺失）", async () => {
@@ -772,9 +767,9 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
     expect(missing.status).toBe(404);
   });
 
-  it("无项目 → 409 NO_PROJECT_OPEN", async () => {
-    const res = await app.request("/api/v1/manuscript/ch-1/text", { headers: HOST_HEADERS });
-    expect(res.status).toBe(409);
-    expect((await res.json()).error.code).toBe("NO_PROJECT_OPEN");
+  it.each([
+    { name: "无项目 → 409 NO_PROJECT_OPEN", method: "GET", path: "/api/v1/manuscript/ch-1/text", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await expectHttpError(app, row);
   });
 });

@@ -9,6 +9,7 @@ import { insertAnnotation, listAnnotationsByChapter, SCHEMA_VERSION, readOutline
 import { MAX_NODE_SUMMARY_CHARS } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { outlineRoutes } from "./outline.js";
 import { trashRoutes } from "./trash.js";
 import { annotationRoutes } from "./annotation.js";
@@ -59,22 +60,13 @@ describe("POST /outline 创建（严格三层）", () => {
     expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
   });
 
-  it("chapter 挂 root → 400 VALIDATION_ERROR（2026-09：root 仅接纳卷，章只挂卷）", async () => {
+  it.each([
+    { name: "chapter 挂 root → 400 VALIDATION_ERROR（2026-09：root 仅接纳卷，章只挂卷）", method: "POST", path: "/api/v1/outline", body: { type: "chapter", title: "直挂章", parent_id: "root" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "父节点不存在 → 400 OUTLINE_NODE_NOT_FOUND", method: "POST", path: "/api/v1/outline", body: { type: "volume", title: "x", parent_id: "vol-999" }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+    { name: "缺 parent_id → 400 VALIDATION_ERROR（schema 层）", method: "POST", path: "/api/v1/outline", body: { type: "volume", title: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     await openProject();
-    const res = await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "直挂章", parent_id: "root" }));
-    expect(res.status).toBe(400);
-    expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("父节点不存在 → 400 OUTLINE_NODE_NOT_FOUND；缺 parent_id → 400 VALIDATION_ERROR（schema 层）", async () => {
-    await openProject();
-    const res1 = await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "x", parent_id: "vol-999" }));
-    expect(res1.status).toBe(400);
-    expect((await res1.json()).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
-
-    const res2 = await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "x" }));
-    expect(res2.status).toBe(400);
-    expect((await res2.json()).error.code).toBe("VALIDATION_ERROR");
+    await expectHttpError(app, row);
   });
 });
 
@@ -253,11 +245,11 @@ describe("更新/移动/路径", () => {
     expect(titleRes.status).toBe(200);
   });
 
-  it("PUT 更新不存在的节点 → 404 OUTLINE_NODE_NOT_FOUND", async () => {
+  it.each([
+    { name: "PUT 更新不存在的节点 → 404 OUTLINE_NODE_NOT_FOUND", method: "PUT", path: "/api/v1/outline/sc-999", body: { title: "x" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     await openProject();
-    const res = await app.request("/api/v1/outline/sc-999", apiRequest("PUT", { title: "x" }));
-    expect(res.status).toBe(404);
-    expect((await res.json()).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
+    await expectHttpError(app, row);
   });
 
   it("PUT move 跨父移动 → moved/previousParentId/newParentId；scene 移 volume → 400", async () => {
@@ -476,10 +468,11 @@ describe("软删与回收站", () => {
     expect(listAnnotationsByChapter(project.db, ch.id)).toEqual([]);
   });
 
-  it("purge 不存在的节点 → 404", async () => {
+  it.each([
+    { name: "purge 不存在的节点 → 404", method: "DELETE", path: "/api/v1/trash/outline/sc-999", body: undefined, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
     await openProject();
-    const res = await app.request("/api/v1/trash/outline/sc-999", { method: "DELETE", headers: HOST_HEADERS });
-    expect(res.status).toBe(404);
+    await expectHttpError(app, row);
   });
 });
 

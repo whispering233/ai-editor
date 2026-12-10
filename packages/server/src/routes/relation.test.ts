@@ -6,6 +6,7 @@ import { nowIso } from "@whispering233/ai-editor-db";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { relationRoutes } from "./relation.js";
 import { trashRoutes } from "./trash.js";
 
@@ -106,19 +107,15 @@ describe("POST /relation 创建", () => {
     expect(dup.body.error.code).toBe("RELATION_EXISTS");
   });
 
-  it("relation_type 语法非法 → 400 VALIDATION_ERROR（空 / 超长 / 控制字符）", async () => {
-    const { app, charA, charB } = await seed();
-    const base = {
-      source_type: "character",
-      source_id: charA,
-      target_type: "character",
-      target_id: charB,
-    };
-    for (const relationType of ["   ", "宿".repeat(33), "宿\u0000敌"]) {
-      const { status, body } = await createRel(app, { ...base, relation_type: relationType });
-      expect(status, relationType).toBe(400);
-      expect(body.error.code).toBe("VALIDATION_ERROR");
-    }
+  // 行里的 source_id / target_id 用占位值：relation_type 语法校验在 schema 层（端点解析在后），
+  // 行断言只咬错误信封
+  it.each([
+    { name: "relation_type 语法非法（纯空白）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/relation", body: { source_type: "character", source_id: "char-a", target_type: "character", target_id: "char-b", relation_type: "   " }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "relation_type 语法非法（超长）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/relation", body: { source_type: "character", source_id: "char-a", target_type: "character", target_id: "char-b", relation_type: "宿".repeat(33) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "relation_type 语法非法（控制字符）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/relation", body: { source_type: "character", source_id: "char-a", target_type: "character", target_id: "char-b", relation_type: "宿\u0000敌" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await seed();
+    await expectHttpError(app, row);
   });
 
   it("自定义类型（非预定义但语法合法）→ 201 原样落库（卡片 8.2）", async () => {
@@ -473,15 +470,13 @@ describe("GET /relation 查询", () => {
     expect((await res.json()).data.relations).toHaveLength(0);
   });
 
-  it("depth 缺失/非法 → 400 VALIDATION_ERROR", async () => {
-    const { app } = await seed();
-    const noDepth = await app.request("/api/v1/relation", { headers: HOST_HEADERS });
-    expect(noDepth.status).toBe(400);
-    expect((await noDepth.json()).error.code).toBe("VALIDATION_ERROR");
-    const badDepth = await app.request("/api/v1/relation?depth=5", { headers: HOST_HEADERS });
-    expect(badDepth.status).toBe(400);
-    const strDepth = await app.request("/api/v1/relation?depth=abc", { headers: HOST_HEADERS });
-    expect(strDepth.status).toBe(400);
+  it.each([
+    { name: "depth 缺失 → 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/relation", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "depth 非法（5）→ 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/relation?depth=5", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "depth 非法（abc）→ 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/relation?depth=abc", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await seed();
+    await expectHttpError(app, row);
   });
 });
 
@@ -606,31 +601,13 @@ describe("PUT /relation/:id 更新元数据", () => {
     expect((await list.json()).data.relations[0].metadata).toEqual({ note: "保留" }); // 仅 label 键移除
   });
 
-  it("不存在 → 404 RELATION_NOT_FOUND", async () => {
-    const { app } = await seed();
-    const res = await putRel(app, "rel-999", { metadata: { label: "x" } });
-    expect(res.status).toBe(404);
-    expect(res.body.error!.code).toBe("RELATION_NOT_FOUND");
-  });
-
-  it("缺 metadata → 400 VALIDATION_ERROR", async () => {
-    const { app, charA, charB } = await seed();
-    const created = await createRel(app, {
-      source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally",
-    });
-    const res = await putRel(app, created.body.data.id!, {});
-    expect(res.status).toBe(400);
-    expect(res.body.error!.code).toBe("VALIDATION_ERROR");
-  });
-
-  it("未知键 → 400 VALIDATION_ERROR（strict）", async () => {
-    const { app, charA, charB } = await seed();
-    const created = await createRel(app, {
-      source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally",
-    });
-    const res = await putRel(app, created.body.data.id!, { metadata: { label: "x" }, source_id: "sc-1" });
-    expect(res.status).toBe(400);
-    expect(res.body.error!.code).toBe("VALIDATION_ERROR");
+  it.each([
+    { name: "不存在 → 404 RELATION_NOT_FOUND", method: "PUT", path: "/api/v1/relation/rel-999", body: { metadata: { label: "x" } }, status: 404, code: "RELATION_NOT_FOUND", message: null, fields: null },
+    { name: "缺 metadata → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/relation/rel-1", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+    { name: "未知键 → 400 VALIDATION_ERROR（strict）", method: "PUT", path: "/api/v1/relation/rel-1", body: { metadata: { label: "x" }, source_id: "sc-1" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
+  ] satisfies HttpErrorCase[])("$name", async (row) => {
+    await seed();
+    await expectHttpError(app, row);
   });
 });
 
