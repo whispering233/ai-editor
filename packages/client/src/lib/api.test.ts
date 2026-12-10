@@ -1307,17 +1307,14 @@ describe("importProjectZip（POST /project/import：FormData multipart 上传）
     expect(res).toMatchObject({ name: "我的小说", mode: "restored" });
   });
 
-  it("409 PROJECT_ALREADY_EXISTS → ApiError code 透传", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: {
-        success: false,
-        error: { code: "PROJECT_ALREADY_EXISTS", message: "书架已存在同名书: 新书" },
-      },
-    });
-    await expect(importProjectZip(new File(["x"], "b.zip"), "新书")).rejects.toMatchObject({
-      code: "PROJECT_ALREADY_EXISTS",
-    });
+  /** 纯错误码用例（表化）：mock 一份 4xx 错误包裹，只断言 ApiError 透传的 code（message 只进响应体） */
+  const importErrorCases: Array<[string, number, string, string]> = [
+    ["409 PROJECT_ALREADY_EXISTS → ApiError code 透传", 409, "PROJECT_ALREADY_EXISTS", "书架已存在同名书: 新书"],
+    ["400 VALIDATION_ERROR（坏包）→ ApiError code 透传", 400, "VALIDATION_ERROR", "不是有效的项目备份包"],
+  ];
+  it.each(importErrorCases)("%s", async (_name, status, code, message) => {
+    mockFetchOnce({ status, body: { success: false, error: { code, message } } });
+    await expect(importProjectZip(new File(["x"], "b.zip"), "新书")).rejects.toMatchObject({ code });
   });
 
   it("409 SCHEMA_VERSION_MISMATCH → ApiError code 透传（版本分流文案在 message）", async () => {
@@ -1334,19 +1331,6 @@ describe("importProjectZip（POST /project/import：FormData multipart 上传）
     await expect(importProjectZip(new File(["x"], "b.zip"), "新书")).rejects.toMatchObject({
       code: "SCHEMA_VERSION_MISMATCH",
       message: expect.stringContaining("更高版本程序"),
-    });
-  });
-
-  it("400 VALIDATION_ERROR（坏包）→ ApiError code 透传", async () => {
-    mockFetchOnce({
-      status: 400,
-      body: {
-        success: false,
-        error: { code: "VALIDATION_ERROR", message: "不是有效的项目备份包" },
-      },
-    });
-    await expect(importProjectZip(new File(["x"], "b.zip"), "新书")).rejects.toMatchObject({
-      code: "VALIDATION_ERROR",
     });
   });
 });
