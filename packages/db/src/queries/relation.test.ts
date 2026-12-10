@@ -65,10 +65,10 @@ function seedBase(): { charA: string; charB: string } {
   return { charA: charA.id, charB: charB.id };
 }
 
-function expectRelationError(fn: () => unknown, code: string): void {
+function expectRelationError(fn: () => unknown, code: string, label?: string): void {
   try {
     fn();
-    expect.unreachable(`应抛出 RelationError(${code})`);
+    expect.unreachable(`${label === undefined ? "" : `${label}：`}应抛出 RelationError(${code})`);
   } catch (err) {
     expect(err).toBeInstanceOf(RelationError);
     expect((err as RelationError).code).toBe(code);
@@ -146,38 +146,17 @@ describe("createRelation", () => {
 
   it("端点不存在/软删拒绝 → ENDPOINT_NOT_FOUND（实体与大纲节点两路径）", () => {
     const { charA } = seedBase();
- // 实体不存在
-    expectRelationError(
-      () =>
-        createRelation(
-          db,
-          { sourceType: "character", sourceId: "char-999", targetType: "character", targetId: charA, relationType: "ally" },
-          dir,
-        ),
-      "ENDPOINT_NOT_FOUND",
-    );
- // 实体已软删
     const ghost = createEntity(db, { type: "character", name: "幽灵" });
     softDeleteEntity(db, ghost.id, T0);
-    expectRelationError(
-      () =>
-        createRelation(
-          db,
-          { sourceType: "character", sourceId: ghost.id, targetType: "character", targetId: charA, relationType: "ally" },
-          dir,
-        ),
-      "ENDPOINT_NOT_FOUND",
-    );
- // 大纲节点不存在
-    expectRelationError(
-      () =>
-        createRelation(
-          db,
-          { sourceType: "outline_node", sourceId: "sc-999", targetType: "character", targetId: charA, relationType: "appears_in" },
-          dir,
-        ),
-      "ENDPOINT_NOT_FOUND",
-    );
+ // 三条路径同码，只有被拒的端点不同（实体不存在 / 实体已软删 / 大纲节点不存在）
+    const cases: Array<[string, Parameters<typeof createRelation>[1]]> = [
+      ["实体不存在", { sourceType: "character", sourceId: "char-999", targetType: "character", targetId: charA, relationType: "ally" }],
+      ["实体已软删", { sourceType: "character", sourceId: ghost.id, targetType: "character", targetId: charA, relationType: "ally" }],
+      ["大纲节点不存在", { sourceType: "outline_node", sourceId: "sc-999", targetType: "character", targetId: charA, relationType: "appears_in" }],
+    ];
+    for (const [label, input] of cases) {
+      expectRelationError(() => createRelation(db, input, dir), "ENDPOINT_NOT_FOUND", label);
+    }
   });
 
   it("写入不变式 occurs_at 1:n：换时间点挂同一事件 → EVENT_ALREADY_MOUNTED（同三元组仍判重优先）", () => {
@@ -185,31 +164,15 @@ describe("createRelation", () => {
     const tp1 = createEntity(db, { type: "timepoint", name: "子时" }).id;
     const tp2 = createEntity(db, { type: "timepoint", name: "丑时" }).id;
     const ev = createEntity(db, { type: "event", name: "入门" }).id;
-    createRelation(
-      db,
-      { sourceType: "timepoint", sourceId: tp1, targetType: "event", targetId: ev, relationType: "occurs_at" },
-      dir,
-    );
- // 判重先行：同三元组重复是 RELATION_EXISTS，不是 1:n 冲突
-    expectRelationError(
-      () =>
-        createRelation(
-          db,
-          { sourceType: "timepoint", sourceId: tp1, targetType: "event", targetId: ev, relationType: "occurs_at" },
-          dir,
-        ),
-      "RELATION_EXISTS",
-    );
- // 换时间点 → 1:n 拦截（不变式在 db 层，执行器直写同样受约束）
-    expectRelationError(
-      () =>
-        createRelation(
-          db,
-          { sourceType: "timepoint", sourceId: tp2, targetType: "event", targetId: ev, relationType: "occurs_at" },
-          dir,
-        ),
-      "EVENT_ALREADY_MOUNTED",
-    );
+    createRelation(db, { sourceType: "timepoint", sourceId: tp1, targetType: "event", targetId: ev, relationType: "occurs_at" }, dir);
+ // 判重先行（同三元组 → RELATION_EXISTS），换时间点才撞 1:n（不变式在 db 层，执行器直写同样受约束）
+    const cases: Array<[string, string, string]> = [
+      ["同三元组重复", tp1, "RELATION_EXISTS"],
+      ["换时间点挂同一事件", tp2, "EVENT_ALREADY_MOUNTED"],
+    ];
+    for (const [label, sourceId, code] of cases) {
+      expectRelationError(() => createRelation(db, { sourceType: "timepoint", sourceId, targetType: "event", targetId: ev, relationType: "occurs_at" }, dir), code, label);
+    }
   });
 
   it("写入不变式 设定层级：自指与成环 → SETTING_CYCLE（其余 belongs_to 不受影响）", () => {

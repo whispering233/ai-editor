@@ -20,6 +20,7 @@ import {
   OutlineError,
   restoreOutlineNode,
   updateOutlineNodeInfo,
+  type OutlineErrorCode,
 } from "./outline-ops.js";
 
 const temp = tempDb("ai-editor-db-outline-ops-");
@@ -42,6 +43,17 @@ function expectOutlineError(fn: () => unknown, code: string): void {
     expect((err as OutlineError).code).toBe(code);
   }
 }
+
+/** 纯错误码用例（表化）：run 内自带 fixture，只断言 OutlineError.code；用例名 = 原 describe + 原 it 标题 */
+const outlineErrorCases: Array<[string, () => unknown, OutlineErrorCode]> = [
+  ["createOutlineNode：父节点不存在 → PARENT_NOT_FOUND", () => createOutlineNode(dir, { type: "chapter", title: "x", parentId: "ch-999", updatedAt: T0 }), "PARENT_NOT_FOUND"],
+  ["updateOutlineNodeInfo：节点不存在 → NODE_NOT_FOUND", () => updateOutlineNodeInfo(dir, "sc-999", { title: "x" }, T0), "NODE_NOT_FOUND"],
+  ["purgeOutlineNode：节点不存在 → NODE_NOT_FOUND", () => purgeOutlineNode(dir, "sc-999"), "NODE_NOT_FOUND"],
+];
+
+it.each(outlineErrorCases)("%s", (_name, run, code) => {
+  expectOutlineError(run, code);
+});
 
 /** 构造一棵「卷1[章1[场景1]] + 卷2[章2]」的标准树 */
 function seedTree(): void {
@@ -77,13 +89,6 @@ describe("createOutlineNode（严格三层）", () => {
       "INVALID_HIERARCHY",
     );
     expect(readOutlineFile(dir).children).toEqual([]);
-  });
-
-  it("父节点不存在 → PARENT_NOT_FOUND", () => {
-    expectOutlineError(
-      () => createOutlineNode(dir, { type: "chapter", title: "x", parentId: "ch-999", updatedAt: T0 }),
-      "PARENT_NOT_FOUND",
-    );
   });
 
   it("层级非法拒绝（畸形树）：scene 挂 volume、chapter 挂 chapter、volume 挂 volume", () => {
@@ -134,10 +139,6 @@ describe("updateOutlineNodeInfo（PUT /outline/:nodeId）", () => {
     expect(node.title).toBe("新名");
     expect(node.summary).toBe("描述");
     expect(node.updated_at).toBe(T1);
-  });
-
-  it("节点不存在 → NODE_NOT_FOUND", () => {
-    expectOutlineError(() => updateOutlineNodeInfo(dir, "sc-999", { title: "x" }, T0), "NODE_NOT_FOUND");
   });
 });
 
@@ -403,10 +404,6 @@ describe("purgeOutlineNode（物理删除）", () => {
     expect(findOutlineNode(tree, v1.id)).toBeUndefined();
  // 子树节点一并消失
     expect(findOutlineNode(tree, v1.children![0].id)).toBeUndefined();
-  });
-
-  it("节点不存在 → NODE_NOT_FOUND", () => {
-    expectOutlineError(() => purgeOutlineNode(dir, "sc-999"), "NODE_NOT_FOUND");
   });
 });
 
