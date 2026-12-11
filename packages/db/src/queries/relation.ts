@@ -1,4 +1,4 @@
-// @whispering233/ai-editor-db 关系管理（S3.2）：查询（k 跳遍历）/ 创建（判重）/ 物理删除
+// @whispering233/ai-editor-db 关系管理：查询（k 跳遍历）/ 创建（判重）/ 物理删除
 //
 // 关系端点（对齐 `docs/api/40-api-relation.md`）、关系表（定义见 `docs/db/10-db-novel.md`）、
 // 关系可见性联动端点状态：任一端点软删即不可见；手动删关系 = 物理删（`plot_edge` 剧情连线同规则）。
@@ -9,7 +9,7 @@
 // 大纲端点读 outline.json（readOutlineFile 收集 deleted 节点 id 集合）
 // - name 联表填充同路径：实体查 entities.name、大纲节点用 outline.json title
 //
-// 级联软删：S3.1 的 softDeleteEntity 已内联 relation_records 级联 UPDATE（source_id/target_id
+// 级联软删：softDeleteEntity 已内联 relation_records 级联 UPDATE（source_id/target_id
 // 命中即标 deleted_at）——本卡不重复实现，注释确认。
 //
 //：**全部查询经 queryDb 走 drizzle 构建器**（混合风格 4A）。
@@ -34,8 +34,8 @@ import { queryDb } from "../query-db.js";
 import { parseJsonObjectColumn } from "./json-columns.js";
 import { loadEntityEndpoints, type EntityEndpointState } from "./entity-endpoints.js";
 
-/** 关系操作错误码（server 层映射 HttpError：RELATION_EXISTS → 409、其余 → 400； EVENT_ALREADY_MOUNTED（G2，
- * 时间轴挂载 1:n 校验，assertEventSingleOccursAt 抛出）→ 409 由 G2.2 路由层映射，见 mapRelationError 注释） */
+/** 关系操作错误码（server 层映射 HttpError：RELATION_EXISTS → 409、其余 → 400；EVENT_ALREADY_MOUNTED（
+ * 时间轴挂载 1:n 校验，assertEventSingleOccursAt 抛出）→ 409 由路由层映射，见 mapRelationError 注释） */
 export type RelationErrorCode =
   | "RELATION_EXISTS"
   | "ENDPOINT_NOT_FOUND"
@@ -73,7 +73,7 @@ export interface SettingHierarchyEdge {
 }
 
 /** 实体端点类型集合（entities 表 type 列；含 event 时间轴事件——occurs_in 端点校验；
- * 含 timepoint 时间标签点——occurs_at 端点校验，G2） */
+ * 含 timepoint 时间标签点——occurs_at 端点校验） */
 const ENTITY_ENDPOINT_TYPES = ["character", "setting", "location", "hook", "event", "timepoint"] as const;
 
 /** 构建可见性上下文：一次性收集两端点的软删集合与名称映射—— 实体端点走 entities 表（IN 查询），大纲端点走 outline.json（软删标记 + title）。 */
@@ -295,7 +295,7 @@ export function getRelation(db: Db, id: string, outlineDir: string): RelationRow
 /**
  * 创建关系（POST /api/v1/relation）：
  * - **判重**：同 (source_id, target_id, relation_type) 且未软删已存在 → RELATION_EXISTS（409 语义）
- * - relation_type **语法校验**（卡片 8.2：自由字符串 = 预定义 17 类 ∪ 自定义类型；
+ * - relation_type **语法校验**（自由字符串 = 预定义 17 类 ∪ 自定义类型
  *   `trim` 非空 / ≤ 32 / 禁控制字符 —— 与 REST schema、client 预校验同一 shared 纯函数）
  * - **端点存在性**：实体端点查 entities（非软删）、大纲端点读 outline.json（存在且非软删）
  * - **写入不变式（本层唯一实现）**：`occurs_at` 1:n（一个事件至多挂一个时间点）与
@@ -485,7 +485,7 @@ export function updateRelationMetadata(
   return result.changes === 0 ? null : { id };
 }
 
-// ============ 悬空关系诊断（S6.4 工具 find_orphan_elements 下沉） ============
+// ============ 悬空关系诊断（工具 find_orphan_elements 下沉） ============
 
 /** 悬空关系的端点异常原因（端点物理缺失 / 端点软删未级联） */
 export type DanglingRelationReason = "source_missing" | "target_missing" | "source_deleted" | "target_deleted";
@@ -521,7 +521,7 @@ function checkEndpointState(
 }
 
 /**
- * 全量悬空关系诊断（S6.4 工具 find_orphan_elements 下沉，「孤立元素」）：
+ * 全量悬空关系诊断（工具 find_orphan_elements 下沉，「孤立元素」）：
  * 关系自身未软删，但端点异常——**每端点一条**记录（同一关系两端点异常时出两条）：
  * - *_missing：端点已物理删除（实体 purge / 大纲节点 purge）——dangling_relations 侧
  * - *_deleted：端点已软删但关系未级联软删（跨存储不一致的 relation 侧，

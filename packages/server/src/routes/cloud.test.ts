@@ -1,4 +1,4 @@
-// 云端路由测试（卡 2）：GET /status、PUT /config、POST /test
+// 云端路由测试：GET /status、PUT /config、POST /test
 //
 // 契约：docs/api/100-api-cloud.md（三端点的字段与错误码）、docs/design/40-cloud-sync.md §7（凭据纪律）。
 // 隔离：临时创作根 + initCloudState；fetch 全部 stub（不打真实网络）。
@@ -75,9 +75,9 @@ describe("GET /api/v1/cloud/status（配置段）", () => {
       deviceConfigured: true, // 用户显式设过（面板据此预填该值）
       autoPush: true,
       projectId: null,
-      remote: null, // 无项目打开 → 不做云端检查（卡 4 起 remote 段）
-      local: null, // 无项目打开 → 无本机段（卡 5）
-      state: "no-project", // 三态（卡 5）：已配置但未打开项目
+      remote: null, // 无项目打开 → 不做云端检查（remote 段）
+      local: null, // 无项目打开 → 无本机段
+      state: "no-project", // 三态：已配置但未打开项目
     });
   });
 

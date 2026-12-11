@@ -1,20 +1,20 @@
-// @whispering233/ai-editor-db 状态计算（S5.2 computeState）：按**章序前缀**累积 Delta 得到实体到达状态
+// @whispering233/ai-editor-db 状态计算（computeState）：按**章序前缀**累积 Delta 得到实体到达状态
 //
 // 累积口径（2026-09 修订，见 docs/design/10-data-model.md §4）：
 // 状态 = 实体初始 data + 「章序 ≤ 目标进度章」的全部已确认 Delta（跨卷/跨章累积），
 // 按（章序 ASC, 章节内 order ASC）双层排序应用。旧口径「只沿大纲树父链」在锚点仅章
-// （卡片 1.2）后失效——严格三层下父链至多含一个章，兄弟章的 Delta 不可见。
+// 后失效——严格三层下父链至多含一个章，兄弟章的 Delta 不可见。
 //
 // 复用边界（不重复实现）：
 // - listDeltasByNodes（delta.ts）：按触发节点**批量**查询 + 可见性三态过滤（delta 自身 /
 // 触发节点 / 目标实体任一软删即不可见）+ 全局 order 升序——computeState 的软删过滤
-// 与「章节内 order 序」由此获得（卡 2.6：取代逐章 listDeltasByNode 的 O(章数) 次文件读）
+// 与「章节内 order 序」由此获得（取代逐章 listDeltasByNode 的 O(章数) 次文件读）
 // - deriveChapterOrder（outline-ops.ts）：全局章序（先序遍历、跨卷连续累计）——前缀边界与
 // 应用序由此获得
 // - getOutlinePathIds（storage/outline.ts）：根 → at_node 树路径（场景 → 所属章的映射 +
 // 节点缺失时抛错——视为调用方 bug 不捕获）
 // - getEntity（entity.ts）：目标实体行（data 已解析为对象）；不存在/已软删返回 null
-// - readFieldPath / writeFieldPath（field-path.ts）：字段路径解析（卡片 2.4）——顶层精确键优先 /
+// - readFieldPath / writeFieldPath（field-path.ts）：字段路径解析——顶层精确键优先 /
 // 点分下钻（数组段按 name 匹配）/ 中途缺失 → 未命中（交本模块标注 skipped+conflicts）
 //
 // 字段路径（2026-09，契约：docs/design/10-data-model.md §4「字段路径」+「面板路径解析口径」+「解析步骤」）：

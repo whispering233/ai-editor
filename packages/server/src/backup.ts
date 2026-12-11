@@ -1,4 +1,4 @@
-// 自动备份与恢复（B2.2 + B2.5 + B2.6）
+// 自动备份与恢复
 //
 // 职责：
 // - 备份管道：三文件 + 可选 AGENTS.md（存在才打包）+ wal_checkpoint → .backups/<YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>][-人物N-设定N-章N].zip
@@ -10,9 +10,9 @@
 // 立即生成一份新格式备份（不重命名旧份：旧份无设备/统计信息，硬补会谎报）
 // - 自动定时器：跟随当前项目生命周期（project-context.ts 的 setCurrentProject 挂载启停），
 // 有变更才备份（变更判定 = 三文件 + data.db-wal + AGENTS.md 与 .backups/ 最新备份时间比较，
-// 无状态、服务重启不丢；F2：WAL 模式写只刷新 -wal，补查避免漏检 data.db 变更；
+// 无状态、服务重启不丢：WAL 模式写只刷新 -wal，补查避免漏检 data.db 变更
 // **云端 dirty 与自动推送也用同一个 hasFileChangesSince**——一把尺子）；
-// 排程条件 = 自动备份频率开启（关闭 → 不排程：自动推送也挂在同一条 tick 链上（卡 7），
+// 排程条件 = 自动备份频率开启（关闭 → 不排程：自动推送也挂在同一条 tick 链上
 // 但只推已存在的本地备份，频率关闭就没有新档可推）
 // - 备份包校验（restore 与 import 共用）：zip 解析/白名单（三文件 + 可选 AGENTS.md + 遗留 sessions/）/
 // 三文件齐全/顶层/data.db user_version 三态分流（绝不静默重建）
@@ -574,7 +574,7 @@ export function assertBackupKindMatches(packageKind: WorkspaceKind, targetKind: 
 
 // ============ 自动定时器（有变更才备份，跟随项目生命周期） ============
 
-/** 备份频率读侧语义（与 shared 读映射一致 + B2.1 疑问裁决 2）：缺失 → 缺省 10；null/0/非枚举 → 关闭（null） */
+/** 备份频率读侧语义（与 shared 读映射一致 + 疑问裁决 2）：缺失 → 缺省 10；null/0/非枚举 → 关闭（null） */
 function resolveBackupFrequency(value: number | null | undefined): number | null {
   if (value === undefined) return DEFAULT_BACKUP_FREQUENCY_MINUTES;
   if (value === null || value === 0) return null;
@@ -603,7 +603,7 @@ function latestBackupTime(backupsDir: string): Date | null {
  *
  * - 主文件（`project.json` / `outline.json` / `data.db`）缺失 → 视为有变更（防御：不静默跳过，
  *   让备份管道报错暴露损坏）
- * - `data.db-wal`（F2）：普通写事务只追加 `-wal`、主文件 mtime 不变；**wal 缺失 ≠ 变更**
+ * - `data.db-wal`：普通写事务只追加 `-wal`、主文件 mtime 不变；**wal 缺失 ≠ 变更**
  *   （无未 checkpoint 的写，属正常状态，否则每次 tick 都误备份）
  * - `AGENTS.md` 可选：**缺失（ENOENT）不算变更**（从未有规则的项目不该每 tick 都备份；
  *   app 内清空规则是写空文件，不走删除）
@@ -666,7 +666,7 @@ export function hasUnbackedChanges(project: ProjectContext): boolean {
  * 自动备份单次检查（定时器 tick 核心，纯同步、可单测）：
  *
  * 1. 频率判定：关闭（null/0/非枚举）→ 直接返回 false（null/0 = 关闭；
- * B2.1 疑问裁决 2：读侧非枚举值按关闭处理，不开启自动备份）
+ * 疑问裁决 2：读侧非枚举值按关闭处理，不开启自动备份）
  * 2. 变更判定：`.backups/` 为空（无上次备份时刻）→ 需要备份；否则 `hasFileChangesSince`
  *（三文件 + `data.db-wal` + `AGENTS.md`：WAL 模式写只刷新 -wal）→ 无变更 → 跳过
  *（无变更不产生垃圾备份）
@@ -688,14 +688,14 @@ export function maybeAutoBackup(project: ProjectContext): boolean {
 /** 当前排程的定时器句柄（null = 未排程/已停止） */
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** tick 钩子（composition 层注入，卡 7）：自动推送不新起定时器，
+/** tick 钩子（composition 层注入）：自动推送不新起定时器，
  * 挂在同一条 tick 链上—— 本模块不 import `cloud/`（那会形成 backup → cloud → backup 的循环依赖），故由上层注册。 */
 export interface ProjectTickHooks {
   /** tick 内自动备份之后调用（同步函数；抛错只记日志，不中断定时链） */
   onTick?: (project: ProjectContext) => void;
 }
 
-/** 已注册的 tick 钩子（缺省空 = 仅备份行为，与卡 7 之前一致） */
+/** 已注册的 tick 钩子（缺省空 = 仅备份行为，与之前一致） */
 let tickHooks: ProjectTickHooks = {};
 
 /** 注册 tick 钩子（`project-context.ts` **模块加载时**注册一次；**整体替换**；测试可注入 `onTick`）。
@@ -744,10 +744,10 @@ function scheduleNext(project: ProjectContext): void {
 
 // ============ 恢复（restore：白名单 → 快照 → 校验 → 原子替换） ============
 
-// ============ 覆盖恢复共享管道（restore / import 覆盖 / 新书导入共用，B2.3 提取） ============
+// ============ 覆盖恢复共享管道（restore / import 覆盖 / 新书导入共用） ============
 
 /**
- * 用备份包内容替换目录三文件 + 项目规则（restore 与 import 分流共用，B2.3 提取）：
+ * 用备份包内容替换目录三文件 + 项目规则（restore 与 import 分流共用）：
  *
  * - project.json：JSON 解析后按 opts 覆盖——`keepId`（id 是书的身份，覆盖恢复以它为
  * 唯一 key；备份包可能来自异项目，防御性强制保留）、`name`（「目录名 = 书名」
@@ -822,7 +822,7 @@ export function writeProjectFilesFromBackup(
 }
 
 /**
- * 覆盖管道（restore 与 import 覆盖当前打开的书共用，B2.3 从 restoreBackup 提取）：
+ * 覆盖管道（restore 与 import 覆盖当前打开的书共用）：
  *
  * 1. 释放当前 data.db 连接（替换 data.db 前必须；顺带清理陈旧 WAL/SHM 残留——
  * 替换后新库不得复用旧 WAL）
@@ -988,7 +988,7 @@ export function restoreBackup(
   const currentKind = resolveWorkspaceKind(project.config.kind);
   assertBackupKindMatches(kind, currentKind);
 
- // 5. 覆盖管道（B2.3 提取，import 覆盖复用）：原子替换三文件 + 规则（保留当前 id）+
+ // 5. 覆盖管道（import 覆盖复用）：原子替换三文件 + 规则（保留当前 id）+
  // 重连 data.db + 同步 config + 重启定时器。
  // name 归一为当前目录名（审核裁决：与 import 覆盖一致，维持「目录名 = 书名」
  // 不变式——id 是身份、name 是展示名；改名需求走 /project/rename）；

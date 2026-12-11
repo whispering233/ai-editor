@@ -1,4 +1,4 @@
-// 作品介绍页（`#/works`）SSR 走查（卡 6）：仓内无 jsdom/@testing-library，用 `react-dom/server` 直渲染。
+// 作品介绍页（`#/works`）SSR 走查：仓内无 jsdom/@testing-library，用 `react-dom/server` 直渲染。
 // 契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「作品介绍」（每部作品一个 `card`：作品名 `section-title`
 // + 介绍 markdown；**无编辑入口、无「新建作品」**）+ `docs/design/60-practice.md` §3（作品清单是封闭集合）。
 //

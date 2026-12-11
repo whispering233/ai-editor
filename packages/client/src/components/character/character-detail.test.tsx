@@ -1,10 +1,10 @@
-// 人物详情双视图渲染走查（卡 3.2；卡 3.3 补：必填内联错误 / 位置失效提示；卡 6.2 改：档案网格 + 只读纯文本）。
+// 人物详情双视图渲染走查（必填内联错误/位置失效提示；档案网格 + 只读纯文本）。
 // 仓内无 jsdom/@testing-library（既有纪律：不引新依赖），用 react-dom/server renderToString 直渲染展示层
 // （`CharacterDetailView`——数据/副作用在容器，SSR 不跑 effect；且 SSR 读的是 store 的 server snapshot，
 // 故阅读进度/大纲一律由 props 注入，不依赖 setState 播种）。
 // 覆盖：页头壳（元信息行无「变更记录」入口）/ tab 行五 tab / 档案字段网格与顺序（**无分区标题**）/
 //       `description` 必填内联错误 / 人物档案 tab 可编辑 / 阅读进度 tab 纯文本值（无输入控件）/
-//       未设置与已失效两种提示 / 关系两个 tab（卡 6.3：人物关系网 + 其他关联 · N，各自独立内容）。
+//       未设置与已失效两种提示 / 关系两个 tab（人物关系网 + 其他关联 · N，各自独立内容）。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { CharacterDetailView, type CharacterMentionsState } from "./character-detail";
@@ -290,7 +290,7 @@ describe("CharacterDetailView（档案字段网格：单一 card、无分区标�
     expect(html).toContain(">火系</button>");
     expect(html).toContain(">等级</button>");
     expect(html).toContain('value="3"'); // 叶子值
-    // 工具条：新增分组 / 应用模板 / 从角色复制（卡片 3.4 的模板与派生入口）
+    // 工具条：新增分组 / 应用模板 / 从角色复制（模板与派生入口）
     expect(html).toContain("+ 新增分组");
     expect(html).toContain("应用模板");
     expect(html).toContain("从角色复制");
@@ -513,7 +513,7 @@ describe("CharacterDetailView（阅读进度已失效）", () => {
   });
 });
 
-// ============ 卡 3.3 修复轮（oracle 三条打磨） ============
+// ============ 修复轮（oracle 三条打磨） ============
 
 /** 修复轮断言用：可覆盖 form / tab 的直渲染（harness `render` 用模块级 FORM 常量） */
 function renderWith(opts: {

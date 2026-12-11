@@ -1,11 +1,11 @@
-// 时间轴容器（G2.3，G2 布局线框：时间点组块 + 事件挂载 + 未挂载兜底区 + 双轨拖拽）
+// 时间轴容器（布局线框：时间点组块 + 事件挂载 + 未挂载兜底区 + 双轨拖拽）
 // 职责：垂直轴线 + 双实体模型渲染（buildTimelineModel：组 = 真实时间点实体 + occurs_at 挂载，
 // 未挂载区 = 无挂载事件平铺）+ **双轨拖拽协调**（时间点整组 / 事件单条，dragstart 来源判定互斥）。
 // 数据编排留在页面（Timeline.tsx）——本组件收「全量时间点 + 事件」与回调（纯展示/交互职责）：
 // - 渲染模型 = buildTimelineModel(timepoints, events, occursAtEdges)：events 为**已筛选**事件
 // - order 计算模型 = buildTimelineModel(timepoints, allEvents, occursAtEdges)：allEvents 为**全量**
 // 事件（order 是全局事件线性序——筛选态下以全量序为基准，避免错位）
-// 双轨拖拽（G2，拖拽节）：
+// 双轨拖拽：
 // - 时间点拖拽：组标题行根 draggable（TimelineGroup 装配）；落点 = 任意组块区域（标题行/事件行
 // 均组级判定：side 按落点元素中点）→ drop → PUT /entity/timepoint/:id/move（**只重排时间点序，
 // 其下事件不动**）；未挂载区不可作为时间点目标（无时间点语义）
@@ -133,7 +133,7 @@ export function Timeline({
 
   // 折叠状态（组 id → collapsed；MVP 不做 localStorage 持久化，页面切换不保留）
   const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(new Set());
-  // 拖拽态（G2 双轨：drag 来源 = dragstart 判定；dropTarget = 指示线 + drop 落点；busy 防并发）
+  // 拖拽态（双轨：drag 来源 = dragstart 判定；dropTarget = 指示线 + drop 落点；busy 防并发）
   const [drag, setDrag] = useState<TimelineDragSource | null>(null);
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [busy, setBusy] = useState(false);
@@ -329,7 +329,7 @@ export function Timeline({
   }
 
   /** 事件行 drop（行级）：锚 = 本行；时间点拖拽落点 → 复用组级执行（指示线已承诺组级插入位，
-   * 行级守卫会拦截——oracle G2.3 P1：指示线-行为一致性） */
+   * 行级守卫会拦截——指示线-行为一致性） */
   function handleEventDrop(e: DragEvent<HTMLDivElement>, ev: EntitySummary, g: GroupView) {
     const cur = drag;
     if (cur !== null && cur.kind === "timepoint") {

@@ -1,4 +1,4 @@
-// 后退守卫接线（C2）：dirty 时挂哨兵，popstate → 页壳已有的 `confirmDiscard`（对话框不重造）。
+// 后退守卫接线：dirty 时挂哨兵，popstate → 页壳已有的 `confirmDiscard`（对话框不重造）。
 // 纯逻辑在 lib/back-guard.ts；这里只做 window 接线 + 每次渲染刷新确认闭包（同 useSaveShortcut 口径）。
 import { useEffect, useRef } from "react";
 import { createBackGuard, type BackGuard } from "../lib/back-guard";

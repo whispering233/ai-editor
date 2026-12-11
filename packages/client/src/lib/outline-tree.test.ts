@@ -1,4 +1,4 @@
-// outline-tree 纯函数测试（S2.3 + 就地编辑 S2.4）：父节点过滤、子节点查找、
+// outline-tree 纯函数测试（就地编辑）：父节点过滤、子节点查找、
 // 拖拽移动合法性（canMoveTo/isDescendant）、行内编辑提交判定
 import { describe, expect, it } from "vitest";
 import type { OutlineNode, OutlineTree } from "@whispering233/ai-editor-shared";

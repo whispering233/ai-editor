@@ -1,4 +1,4 @@
-// S11.2 端到端冒烟测试：脚本化走查核心链路
+// 端到端冒烟测试：脚本化走查核心链路
 // 建项目 → 建大纲 → 建实体 → 建关系 → Delta → 回收站 → 伏笔 → 对话 → 提案确认
 //
 // 形态（任务卡既定决策）：
@@ -47,7 +47,7 @@ projectCycle();
 /**
  * 组装全链路测试 app（镜像 index.ts 装配：错误兜底 → 来源校验 → 全部业务路由）。
  * 项目上下文不经按请求中间件——业务读 `getCurrentProject()` / `requireCurrentProject()` 单例。
- * chat 路由经 createChatRoutes(deps) 注入（S11.2：mock produce 不经真实 DeepSeek）。
+ * chat 路由经 createChatRoutes(deps) 注入（mock produce 不经真实 DeepSeek）。
  */
 function buildApp(chat: Hono): Hono {
   const app = createTestApp([
@@ -109,7 +109,7 @@ async function api(app: Hono, method: string, path: string, body?: unknown) {
   return { status: res.status, body: await res.json() };
 }
 
-// ============ SSE 解析辅助（S7.6 同款，复制自 chat.test.ts） ============
+// ============ SSE 解析辅助（同款，复制自 chat.test.ts） ============
 
 interface SseFrame {
   event: string;
@@ -185,7 +185,7 @@ afterEach(() => {
   else delete process.env.DEEPSEEK_API_KEY;
 });
 
-// ============ S11.2 端到端冒烟链路（8 步） ============
+// ============ 端到端冒烟链路（8 步） ============
 
 describe("S11.2 端到端冒烟：建项目→大纲→实体→关系→Delta→回收站→伏笔→对话（真实 HTTP + tmp 项目 + 离线 faux LLM）", () => {
   it("完整链路 8 步走查全绿", async () => {
@@ -216,7 +216,7 @@ describe("S11.2 端到端冒烟：建项目→大纲→实体→关系→Delta�
     expect(existsSync(join(projectDir, "outline.json"))).toBe(true);
     expect(existsSync(join(projectDir, "data.db"))).toBe(true);
 
- // create 不自动打开（S1.2 语义：config 仍 409 NO_PROJECT_OPEN）→ open 后 config 可读
+ // create 不自动打开（语义：config 仍 409 NO_PROJECT_OPEN）→ open 后 config 可读
     const preOpen = await api(app, "GET", "/api/v1/project/config");
     expect(preOpen.status).toBe(409);
     expect(preOpen.body.error.code).toBe("NO_PROJECT_OPEN");
@@ -354,7 +354,7 @@ describe("S11.2 端到端冒烟：建项目→大纲→实体→关系→Delta�
     expect(edgeRow.targetId).toBe(sc2Id);
     expect(edgeRow.metadata).toEqual({ label: "路径A" });
 
- // ============ 步骤 5：Delta（卡 1.2：锚点仅章；卡 1.4：章序前缀累积） ============
+ // ============ 步骤 5：Delta（锚点仅章；章序前缀累积） ============
  // 触发节点 = 章（卷/场景锚点被拒绝，见下方拒绝分支）；变更挂章后，该章及其后章节的计算均包含它在内
     const delta = await api(app, "POST", "/api/v1/delta", {
       node_id: chId,
@@ -367,7 +367,7 @@ describe("S11.2 端到端冒烟：建项目→大纲→实体→关系→Delta�
     expect(delta.body.data.id).toMatch(/^delta-/);
     expect(delta.body.data.applied.changes[0]).toEqual({ field: "status", op: "update", from: "active", to: "wounded" });
 
- // 非章锚点（场景）→ 400 VALIDATION_ERROR（卡 1.2 收紧）
+ // 非章锚点（场景）→ 400 VALIDATION_ERROR
     const sceneAnchor = await api(app, "POST", "/api/v1/delta", {
       node_id: sc1Id,
       target_type: "character",
@@ -458,7 +458,7 @@ describe("S11.2 端到端冒烟：建项目→大纲→实体→关系→Delta�
     });
     expect(plant.status).toBe(201);
 
- // 场景锚点 → 400 VALIDATION_ERROR（卡片 1.3：伏笔锚点仅章）
+ // 场景锚点 → 400 VALIDATION_ERROR（伏笔锚点仅章）
     const sceneHookAnchor = await api(app, "POST", "/api/v1/relation", {
       source_type: "outline_node",
       source_id: sc2Id,
@@ -478,7 +478,7 @@ describe("S11.2 端到端冒烟：建项目→大纲→实体→关系→Delta�
     });
     expect(advance.status).toBe(201);
 
- // S9.2 语义：伏笔标记数据源（source_type=outline_node & relation_type=plants）
+ // 语义：伏笔标记数据源（source_type=outline_node & relation_type=plants）
     const plants = await api(app, "GET", "/api/v1/relation?depth=1&source_type=outline_node&relation_type=plants");
     expect(plants.status).toBe(200);
     expect(plants.body.data.relations).toHaveLength(1);

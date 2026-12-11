@@ -3,7 +3,7 @@
 //
 // 覆盖：master-detail 分栏（rail + 详情列）/ rail header 图标组与按钮顺序 / 无选中空态 / 深链只渲详情 /
 // 详情紧凑页头（compact：图标操作）/ 窄屏两级互斥（`#/setting` 树全宽、`#/setting/:id` 详情 + 「设定树」返回条）/
-// 右侧详情收起（卡 4）。
+// 右侧详情收起。
 // 只跑首帧（SSR 不执行 effect）：rail 的树数据 / 详情表单一律停在骨架，不断言网络结果。
 // `useMediaQuery` 的 useState 初始化器读 `window.matchMedia`，SSR 下直接跑会崩 ⇒ 用 `vi.hoisted`
 // 变量 mock（浏览器行为不变；测试只切 desktop / narrow 两态）。

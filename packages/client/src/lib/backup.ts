@@ -1,4 +1,4 @@
-// 备份展示纯函数与频率选项常量（B2.4）
+// 备份展示纯函数与频率选项常量
 // 零副作用纯函数 + 常量，可单测；client 只消费 shared 常量/类型（BACKUP_FREQUENCIES、BackupKind），不引 zod 运行时
 import { BACKUP_FREQUENCIES, type BackupKind, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 
@@ -34,7 +34,7 @@ export const BACKUP_FREQUENCY_OPTIONS: ReadonlyArray<{ value: number | null; lab
   ...BACKUP_FREQUENCIES.map((v) => ({ value: v, label: `每 ${v} 分钟` })),
 ];
 
-/** 备份类型标签文案（B2.6）：列表行徽标与恢复 Dialog 描述共用； auto = 自动（按频率/覆盖前快照），manual = 手动（立即备份/带自定义名称）；
+/** 备份类型标签文案：列表行徽标与恢复 Dialog 描述共用； auto = 自动（按频率/覆盖前快照），manual = 手动（立即备份/带自定义名称）；
  * 键类型与 shared BackupKind（constants/backup.ts）对齐，防漂移 */
 export const BACKUP_KIND_LABELS: Record<BackupKind, string> = {
   auto: "自动",

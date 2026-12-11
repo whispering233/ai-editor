@@ -86,7 +86,7 @@ function EndpointBadge({ type }: { type: string }) {
 }
 
 /** 端点名（含徽标）：**徽标恒在名称前**（徽标在尾时其 x 随名称长度浮动，跨行落不到同一竖线——DESIGN.md §relations-view）；
- * 四类实体跳实体详情；大纲节点（S12.2 起）跳节点详情 #/outline/:nodeId；未知类型灰显不可点 */
+ * 四类实体跳实体详情；大纲节点跳节点详情 #/outline/:nodeId；未知类型灰显不可点 */
 export function EndpointLink({ type, id, name }: { type: string; id: string; name?: string }) {
   const label = name ?? id;
   const clickable = (ENTITY_TYPES as readonly string[]).includes(type) || type === "outline_node";
@@ -133,7 +133,7 @@ export function RelationsView({
   reloadKey: number;
   /** 打开建立关联对话框（空态按钮用；宿主持有对话框） */
   onOpenCreate: () => void;
-  /** 端点范围（S12.2 大纲节点详情页用）：仅查该端点作为 source 的 1 跳关系（服务端过滤），隐藏前端过滤区 */
+  /** 端点范围（大纲节点详情页用）：仅查该端点作为 source 的 1 跳关系（服务端过滤），隐藏前端过滤区 */
   scope?: { type: string; id: string };
 }) {
   const [relations, setRelations] = useState<RelationSummaryItem[] | null>(null);

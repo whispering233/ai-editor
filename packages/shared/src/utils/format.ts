@@ -32,7 +32,7 @@ export function truncate(text: string, maxLen: number): string {
 }
 
 /** 相对时间（会话行/概览最近更新展示）：刚刚 / n 分钟前 / n 小时前 / n 天前； ≥30 天回退绝对时间（formatTimestamp）；
- * 非法输入（含空串）原样返回说明：从 client Dashboard/Sidebar 抽离（U4 oracle L1：两处重复实现 → shared 共享可单测） */
+ * 非法输入（含空串）原样返回说明：从 client Dashboard/Sidebar 抽离（两处重复实现 → shared 共享可单测） */
 export function formatRelativeTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

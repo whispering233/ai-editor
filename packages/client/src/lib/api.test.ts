@@ -1,4 +1,4 @@
-// lib/api 端点函数测试（S1.4）：create/open/close project + settings/llm
+// lib/api 端点函数测试：create/open/close project + settings/llm
 // 用 mock fetch 验证请求路径/方法/body 形状与响应解析（含 open 的 rebuilt 透传）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -1562,7 +1562,7 @@ describe("备份管理", () => {
   });
 });
 
-// 云端远程书架（卡 23.7）：GET /cloud/remote-books（无请求体）+ POST /cloud/import-book
+// 云端远程书架：GET /cloud/remote-books（无请求体）+ POST /cloud/import-book
 //（**请求体 snake_case**：dir_name / file_name；省略 file_name 时该键不得出现在 body）
 describe("云端远程书架端点（docs/api/100-api-cloud.md）", () => {
   it("getCloudRemoteBooks：GET /cloud/remote-books，响应原样解析（books 内字段 camelCase）", async () => {

@@ -63,7 +63,7 @@ export const ERROR_CODES = [
   "VALIDATION_ERROR", // 400 参数校验失败（entity/delta/outline 创建等）
   "ENTITY_NOT_FOUND", // 404 实体不存在（详情/更新/删除/restore）
   "RELATION_EXISTS", // 409 关系已存在
-  "EVENT_ALREADY_MOUNTED", // 409 事件已挂载时间点，occurs_at 1:n 重复挂载拒绝（G2）
+  "EVENT_ALREADY_MOUNTED", // 409 事件已挂载时间点，occurs_at 1:n 重复挂载拒绝
   "RELATION_NOT_FOUND", // 404 关系不存在
   "OUTLINE_NODE_NOT_FOUND", // 404 大纲节点不存在（compute / path / restore / purge）
   "OUTLINE_ANCESTOR_DELETED", // 409 restore 时存在软删祖先
@@ -75,7 +75,7 @@ export const ERROR_CODES = [
   "PROPOSAL_PROJECT_MISMATCH", // 409 提案所属项目 ≠ 当前项目
   "SCHEMA_VERSION_MISMATCH", // 409 导入 zip 的 data.db user_version 与当前程序版本不匹配（拒绝导入，不静默重建）
   "PROJECT_VERSION_NEWER", // 409 open 时项目 data.db user_version 高于当前程序版本（拒绝打开并提示升级程序，堵降级数据丢失）
-  "BACKUP_TARGET_EXISTS", // 409 重命名备份目标文件名已存在（B2.6：renameSync 目标存在会静默覆盖——显式拒绝防数据丢失）
+  "BACKUP_TARGET_EXISTS", // 409 重命名备份目标文件名已存在（renameSync 目标存在会静默覆盖——显式拒绝防数据丢失）
   "SESSION_NOT_FOUND", // 404 会话不存在（消息/思维链/删除端点：id 经磁盘发现未命中）
   "SESSION_BUSY", // 409 删除会话时该会话有在途 SSE 流（拒删）
   "CHAT_BUSY", // 409 当前项目已有在途 chat 流（单项目单流约束，docs/api/80-api-chat.md）
@@ -186,7 +186,7 @@ export const eventDataSchema = z
   })
   .passthrough(); // 允许未知字段（创作工具，用户自定义字段自由）
 
-/** timepoint 专属字段（G2 时间标签点）：data 空——时间标签文本 = name，可重命名，YAGNI 不加 data 字段 */
+/** timepoint 专属字段（时间标签点）：data 空——时间标签文本 = name，可重命名，YAGNI 不加 data 字段 */
 export const timepointDataSchema = z.object({}).passthrough();
 
 /** reference 专属字段：type 自由文本分类（缺省 material 写入侧兜底）/ url 外源链接（纯本地笔记可不填）/ tags / content 正文块数组 JSON。
@@ -208,7 +208,7 @@ export const ENTITY_DATA_SCHEMAS = {
   location: locationDataSchema,
   hook: hookDataSchema,
   event: eventDataSchema,
-  timepoint: timepointDataSchema, // G2 时间标签点：data 空
+  timepoint: timepointDataSchema, // 时间标签点：data 空
   reference: referenceDataSchema, // 参考资料
 } as const;
 
@@ -303,7 +303,7 @@ export const projectDeleteResSchema = z.object({
 export type ProjectDeleteReq = z.infer<typeof projectDeleteReqSchema>;
 export type ProjectDeleteRes = z.infer<typeof projectDeleteResSchema>;
 
-// GET /api/v1/project/list（书架模式 S1.5：列出创作根各工作区目录下的工作区，供根首页书架展示）
+// GET /api/v1/project/list（书架模式：列出创作根各工作区目录下的工作区，供根首页书架展示）
 export const projectListResSchema = z.object({
  /** 创作根（server 启动参数 projectRoot） */
   rootPath: z.string(),
@@ -842,7 +842,7 @@ export const OUTLINE_NODE_DATA_SCHEMAS = {
   volume: volumeDataSchema,
 } as const;
 
-/** 大纲节点（递归 schema；type 三选一 + children 可选，比 T1.1 的判别联合宽松—— 严格三层（卷→章→场景、scene 无 children）的类型约束由 types/outline.ts 承担，
+/** 大纲节点（递归 schema；type 三选一 + children 可选，比判别联合宽松——严格三层（卷→章→场景、scene 无 children）的类型约束由 types/outline.ts 承担，
  * 服务端负责层级校验，故此处不做 z.ZodType<OutlineNode> 标注（宽松 infer 无法赋给判别联合）） */
 export const outlineNodeSchema: z.ZodTypeAny = z.lazy(() =>
   z.object({
@@ -956,8 +956,8 @@ export const settingMoveReqSchema = z
   })
   .strict();
 
-// POST /api/v1/entity/event/:id/move_to（跨组挂载复合写，G2 事件拖到另一时间点
-// 区块 = 改挂载 + 重排一次提交；服务端事务内原子完成——「G2 跨组拖拽」的复合端点实现）
+// POST /api/v1/entity/event/:id/move_to（跨组挂载复合写，事件拖到另一时间点
+// 区块 = 改挂载 + 重排一次提交；服务端事务内原子完成——「跨组拖拽」的复合端点实现）
 export const eventMoveToReqSchema = z
   .object({
  // 目标时间点 id；null = 移出挂载区（仅重排，归入时间轴「未挂载」兜底区）。
@@ -1714,7 +1714,7 @@ export const practiceStylePackPutReqSchema = z
   })
   .strict();
 
-// ============ 云端存档（卡 2：账号配置段） ============
+// ============ 云端存档（账号配置段） ============
 //
 // PUT /api/v1/cloud/config：写入云端账号配置与设备名、自动推送开关
 // - url / username：**空串 = 清空该项**（url+username+password 三项齐空 → 回到「未配置」）
@@ -1735,7 +1735,7 @@ export const cloudConfigPutReqSchema = z
   .strict();
 export type CloudConfigPutReq = z.infer<typeof cloudConfigPutReqSchema>;
 
-// POST /api/v1/cloud/push：推送一份本地备份（卡 4）
+// POST /api/v1/cloud/push：推送一份本地备份
 // - file_name 缺省 = 最新一份；须通过 parseBackupFileName 白名单（服务端校验 → 400）
 // - force 缺省 false：云端 head ≠ 本机 lastPushedFileName 时 409 CLOUD_CONFLICT；
 //   true = 先把云端那份下载存进本地 .backups/（两边都留档）再覆盖云端
@@ -1747,7 +1747,7 @@ export const cloudPushReqSchema = z
   .strict();
 export type CloudPushReq = z.infer<typeof cloudPushReqSchema>;
 
-// POST /api/v1/cloud/pull：从云端拉取一份备份应用到当前项目（卡 5）
+// POST /api/v1/cloud/pull：从云端拉取一份备份应用到当前项目
 // - file_name 缺省 = 云端 head；须通过 parseBackupFileName 白名单（服务端校验 → 400）
 // - 语义 = 三文件 + 项目规则覆盖（`sessions/` 是纯本地目录，不写不删），见 docs/api/100-api-cloud.md
 export const cloudPullReqSchema = z

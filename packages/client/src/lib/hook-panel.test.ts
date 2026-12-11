@@ -1,4 +1,4 @@
-// hook-panel 纯函数与复合写编排测试（S9.1）：
+// hook-panel 纯函数与复合写编排测试：
 // 分组逻辑、依赖链解析（含环守卫/深度限制）、废弃锚点、复合写请求序列（delta → relation → status 同步）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EntitySummary, OutlineTree, ProjectConfig } from "@whispering233/ai-editor-shared";
@@ -394,7 +394,7 @@ describe("runLifecycleWrite（推进/回收复合写序列）", () => {
       target_id: "hook-1",
       relation_type: "advances",
     });
- // status 同步（S6.7 语义：data.status 为唯一事实来源）
+ // status 同步（语义：data.status 为唯一事实来源）
     expect(mocked.updateEntity).toHaveBeenCalledWith("hook", "hook-1", {
       data: { status: "progressing" },
     });

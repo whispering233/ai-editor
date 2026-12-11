@@ -1,14 +1,14 @@
-// 提案类工具：关系（S6.6，「提案类」2 个）
+// 提案类工具：关系（「提案类」2 个）
 // propose_add_relation / propose_remove_relation
 //
 // 语义：只产出提案对象并返回 { proposal_id, summary }（2026-08 修订：tool_result 不含预览）；
-// **不落盘、不写任何数据**（本模块零写操作——与 S6.7 add_relation/remove_relation 对比的核心差异）。
+// **不落盘、不写任何数据**（本模块零写操作——与 add_relation/remove_relation 对比的核心差异）。
 //
 // 生成时校验：
 // - propose_add_relation：source/target 端点存在且未软删（resolveEndpoint：实体表优先、
 // 其次大纲树），采集各端点 updated_at 快照；args 规范化为执行形态
-// （source_type/source_id/target_type/target_id/relation_type/metadata——S6.7 执行时可直接透传）
-// - **伏笔锚点仅章（卡片 1.3 + 5.2）**：`plants`/`advances`/`resolves` **无条件**要求源端为
+// （source_type/source_id/target_type/target_id/relation_type/metadata——执行时可直接透传）
+// - **伏笔锚点仅章**：`plants`/`advances`/`resolves` **无条件**要求源端为
 // **章**大纲节点（requireChapterNode，与 REST 创建路径 server relation.ts 同口径）——
 // 卷/场景拒绝；「源端为实体」的反向组合（无消费者，数据卫生）同样拒绝。
 // - propose_remove_relation：关系存在且可见（getRelation 已含端点软删联动过滤），
@@ -45,7 +45,7 @@ function relationLabel(type: string): string {
 export function buildProposeAddRelation(ctx: ToolContext, args: ProposeAddRelationArgs): Proposal {
   const source = resolveEndpoint(ctx, args.source);
   const target = resolveEndpoint(ctx, args.target);
- // 伏笔关系源端仅章（卡片 1.3 + 5.2）：先拒非大纲节点源端（反向组合无消费者），
+ // 伏笔关系源端仅章：先拒非大纲节点源端（反向组合无消费者），
  // 再校验大纲节点为章——两步文案分开，避免「实体源端」报成「大纲节点不存在」误导
   if ((HOOK_RELATION_TYPES as readonly string[]).includes(args.type)) {
     if (source.type !== "outline_node") {
@@ -60,7 +60,7 @@ export function buildProposeAddRelation(ctx: ToolContext, args: ProposeAddRelati
   if (!relationTypeAllowedFor(args.type, from, to)) {
     throw new Error(`「${relationLabel(args.type)}」不能用于 ${endpointLabel(from)} → ${endpointLabel(to)}`);
   }
- // 执行信息：派生端点类型 + 原样透传 relation_type/metadata（S6.7 add_relation 直接消费）
+ // 执行信息：派生端点类型 + 原样透传 relation_type/metadata（add_relation 直接消费）
   const executeArgs: Record<string, unknown> = {
     source_type: source.type,
     source_id: args.source,

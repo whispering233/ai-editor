@@ -78,7 +78,7 @@ export function relationSubmitError(
   return relationTypeSyntaxError(type) ?? relationEndpointError(type, from, to);
 }
 
-// ============ 已用自定义类型派生（卡片 8.2） ============
+// ============ 已用自定义类型派生 ===========
 
 /** 已用关系类型计数条目（`type` = `relation_records.relation_type` 原值） */
 export interface RelationTypeUsage {

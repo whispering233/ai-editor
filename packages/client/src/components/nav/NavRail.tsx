@@ -211,7 +211,7 @@ export function NavRail({
         >
           <span className="min-w-0 flex-1 truncate text-left">立即备份</span>
         </Button>
-        {/* 同步云端（卡 6 一键状态机）：角标 = 状态提示（仅「有未推改动 / 云端有更新 / 冲突」亮） */}
+        {/* 同步云端（一键状态机）：角标 = 状态提示（仅「有未推改动 / 云端有更新 / 冲突」亮） */}
         <Button
           color="default" variant="text"
           block

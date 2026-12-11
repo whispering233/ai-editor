@@ -55,7 +55,7 @@ const SORT_OPTIONS: Array<{
 ];
 
 export default function EntityList({ type }: { type: string }) {
-  /** 关联 tab（U8）：type==="relations" 时渲染关联总览视图，不参与四类实体逻辑 */
+  /** 关联 tab：type==="relations" 时渲染关联总览视图，不参与四类实体逻辑 */
   const isRelations = type === "relations";
   // main.tsx 已把未知 type 归一化为 character；此处双保险
   const entityType = (ENTITY_TYPES as readonly string[]).includes(type)
@@ -220,7 +220,7 @@ export default function EntityList({ type }: { type: string }) {
     try {
       const first = CREATE_FIRST_FIELD[entityType];
       const data: Record<string, unknown> = {};
-      // 空 key = 该类型无 data 首字段（timepoint：时间标签文本即 name，G2）——跳过不写 data
+      // 空 key = 该类型无 data 首字段（timepoint：时间标签文本即 name）——跳过不写 data
       if (first.key !== "" && firstValue.trim()) {
         if (first.input === "tags") {
           // K1：逗号分隔多值标签（中英文逗号均可）→ rules 数组
@@ -326,7 +326,7 @@ export default function EntityList({ type }: { type: string }) {
                 id={`entity-create-name-${entityType}`}
                 options={createNameSuggestions}
               />
-              {/* 首字段（空 key = 无 data 首字段——timepoint 仅 name，G2.3；行内新建退化为纯名称输入） */}
+              {/* 首字段（空 key = 无 data 首字段——timepoint 仅 name；行内新建退化为纯名称输入） */}
               {firstField.key !== "" &&
                 (firstField.input === "select" ? (
                   <Select
@@ -498,7 +498,7 @@ export default function EntityList({ type }: { type: string }) {
         </>
       )}
 
-      {/* 关联 tab 建立关联对话框（列表模式：源实体可选，U8） */}
+      {/* 关联 tab 建立关联对话框（列表模式：源实体可选） */}
       {isRelations && createOpen && (
         <CreateRelationDialog
           source={null}

@@ -11,7 +11,7 @@ export type TimelineDropInsert =
   { kind: "before"; id: string } | { kind: "after"; id: string } | { kind: "end" };
 
 /** 拖拽插入位 → order（0-based 全局线性序）：**剔除拖拽节点后计算**——服务端 move 先移除自身再按 order 插入，同列表重排时锚点在拖拽项下方会错 1 位。
- * 锚点不存在 → 末尾（防御；列表与拖拽态同源，理论不可达）。G2 双实体共用：时间点序（组间）与事件序（组内排序键）各自独立调用。 */
+ * 锚点不存在 → 末尾（防御；列表与拖拽态同源，理论不可达）。双实体共用：时间点序（组间）与事件序（组内排序键）各自独立调用。 */
 export function eventDropOrder(
   ids: string[],
   insert: TimelineDropInsert,
@@ -24,9 +24,9 @@ export function eventDropOrder(
   return insert.kind === "before" ? idx : idx + 1;
 }
 
-// ============ G2 双实体模型（时间点组块 + 事件挂载 + 未挂载兜底区） ============
+// ============ 双实体模型（时间点组块 + 事件挂载 + 未挂载兜底区） ============
 
-/** 时间点组块（G2）：时间点实体 + 组内事件（组内序 = 事件全局 sort_order 投影——events 入参已按序） */
+/** 时间点组块：时间点实体 + 组内事件（组内序 = 事件全局 sort_order 投影——events 入参已按序） */
 export interface TimepointGroup {
  /** 时间点实体（name = 时间标签文本，可重命名） */
   timepoint: EntitySummary;
@@ -34,7 +34,7 @@ export interface TimepointGroup {
   events: EntitySummary[];
 }
 
-/** 时间轴渲染模型（G2，布局线框）：组块序 + 未挂载兜底区 */
+/** 时间轴渲染模型（布局线框）：组块序 + 未挂载兜底区 */
 export interface TimelineModel {
  /** 时间点组块（按 timepoints 传入序 = timepoint.sort_order 线性投影；空组保留——时间点是真实实体） */
   groups: TimepointGroup[];
@@ -43,7 +43,7 @@ export interface TimelineModel {
 }
 
 /**
- * 构建时间轴渲染模型（G2，「数据源重构」）：
+ * 构建时间轴渲染模型（「数据源重构」）：
  * - groups：按时间点列表序（sort_order 投影）分组；事件经 occursAtEdges 的挂载映射归组
  * - ungrouped：无挂载 / 挂载点缺失（occursAtEdges 引用了时间点列表之外的时间点——防御，
  * 正常不可达：服务端级联软删保证 occurs_at 端点存活）的事件
@@ -77,7 +77,7 @@ export function buildTimelineModel(
 }
 
 /**
- * 事件拖入组块（时间点组 / 未挂载区）的插入位 order（G2 双轨拖拽）：
+ * 事件拖入组块（时间点组 / 未挂载区）的插入位 order（双轨拖拽）：
  * - targetIndex：groups 下标（1 = 未挂载兜底区）
  * - side：before → 组内首事件前；after → 组内末事件后
  * - **空组**（时间点无事件）：before → 其后最近非空组的首事件前（再无 → 列表末尾）；
@@ -138,7 +138,7 @@ export function eventOrderIntoGroup(
   return first === undefined ? 0 : eventDropOrder(allIds, { kind: "before", id: first }, draggedId);
 }
 
-// ============ 事件摘要字段与标签（F6 描述 / F8 标签建议） ============
+// ============ 事件摘要字段与标签（描述/标签建议） ============
 
 /** 事件的 tags 摘要字段（非数组/非字符串成员防御——与 db matchDataFilters 同风格）；标签聚合/行渲染共用 */
 export function eventTagsOf(item: EntitySummary): string[] {
@@ -146,14 +146,14 @@ export function eventTagsOf(item: EntitySummary): string[] {
   return Array.isArray(tags) ? tags.filter((t): t is string => typeof t === "string") : [];
 }
 
-/** 事件的 description 摘要字段（非字符串防御 → 空串 = 行内不渲染描述区，信息层级）；F6 行内描述展示 */
+/** 事件的 description 摘要字段（非字符串防御 → 空串 = 行内不渲染描述区，信息层级）；行内描述展示 */
 export function eventDescription(item: EntitySummary): string {
   const desc = (item.summary as Record<string, unknown>).description;
   return typeof desc === "string" ? desc : "";
 }
 
 /**
- * 标签输入建议（F8，标签输入建议节）：
+ * 标签输入建议（标签输入建议节）：
  * 按输入**最后一段**（逗号/顿号/换行分隔，trim 后）匹配已存在标签：
  * - 最后一段为空（含整串为空/以分隔符结尾）→ 无建议（[]）——只在正在输入新标签时提示
  * - 包含匹配（大小写不敏感）；排除已选标签（前面各段 trim 后已含的）；去重（防御 allTags 重复）
@@ -183,7 +183,7 @@ export function suggestTags(input: string, allTags: string[], limit = 5): string
   return out;
 }
 
-/** 点选建议填入（F8）：把输入**最后一段替换为所选标签**并追加逗号—— 保持逗号分隔输入兼容（parseTagsInput 多分隔符解析，
+/** 点选建议填入：把输入**最后一段替换为所选标签**并追加逗号——保持逗号分隔输入兼容（parseTagsInput 多分隔符解析，
  * 统一收敛为中文逗号，同 tagsToInput 风格）；替换后最后一段为空 → 建议区自然消失（suggestTags 空段不匹配）。 */
 export function applyTagSuggestion(input: string, tag: string): string {
   const segments = input.split(/[,，、\n]/);
@@ -234,17 +234,17 @@ export function tagsToInput(tags: unknown): string {
     : "";
 }
 
-// ============ 事件表单（C3 编辑对话框与 C4 详情页共用） ============
+// ============ 事件表单（编辑对话框与详情页共用） ============
 
 /** 事件表单值（name + data 两字段；tags 为输入框字符串，提交前 parseTagsInput 收敛）。
- * G2 修订：time_label 已移除——时间标签 = 时间点挂载（occurs_at），由挂载选择器/拖拽表达 */
+ * time_label 已移除——时间标签 = 时间点挂载（occurs_at），由挂载选择器/拖拽表达 */
 export interface EventDetailForm {
   name: string;
   description: string;
   tagsInput: string;
 }
 
-/** 详情响应 → 表单初始值（data 两字段防御提取；tags 数组 → 逗号输入串）——C3 编辑预填与 C4 详情页共用 */
+/** 详情响应 → 表单初始值（data 两字段防御提取；tags 数组 → 逗号输入串）——编辑预填与详情页共用 */
 export function eventFormFromDetail(detail: {
   name: string;
   data: Record<string, unknown>;
@@ -258,8 +258,8 @@ export function eventFormFromDetail(detail: {
 }
 
 /**
- * 表单 → PUT /entity/event/:id partial patch（C3 编辑对话框与 C4 详情页共用同一稀疏提交语义，
- * 详情页字段编辑；G2 修订：仅 description/tags——time_label 已移除）：
+ * 表单 → PUT /entity/event/:id partial patch（编辑对话框与详情页共用同一稀疏提交语义，
+ * 详情页字段编辑；修订：仅 description/tags——time_label 已移除）
  * - name：trim 后与原名不同才提交
  * - data 两字段：清空语义——表单有值 → 提交 trim 后值；表单空但原值非空 → 提交空值
  * （description 空串 ""、tags 空数组 []）显式清除；原值本就空 → 不提交。

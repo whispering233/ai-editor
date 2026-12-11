@@ -1,4 +1,4 @@
-// 作家介绍页（`#/author`）SSR 走查（卡 6）：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
+// 作家介绍页（`#/author`）SSR 走查：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
 // 用 `react-dom/server` 直渲染。契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「作家介绍」
 //（页头常驻模板 + `card` 面 markdown 只读）+ `docs/design/60-practice.md` §3（素材 = shared 常量，无端点）。
 //

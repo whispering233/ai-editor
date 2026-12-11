@@ -119,7 +119,7 @@ function describeOutlineError(code: string | null): string {
 }
 
 /** root 顶层就地新建行：卷类型徽标（固定）+ 输入行——**类型不可切**（2026-09：章只挂卷，root 只建卷，类型切换按钮的去留见 DESIGN.md「大纲页页头主操作」）。
- * 树容器（renderRootCreateRow）与空态引导卡共用，避免两处重复（S2.4 oracle 补丁 + 卡 2a 去切换） */
+ * 树容器（renderRootCreateRow）与空态引导卡共用，避免两处重复 */
 function RootCreateRow({
   value,
   onChange,
@@ -150,7 +150,7 @@ function RootCreateRow({
   );
 }
 
-// ============ 伏笔标记徽标（S9.2） ============
+// ============ 伏笔标记徽标 ===========
 // 徽标组件已上提为共享组件 components/outline/node-hook-badge.tsx（跨页复用）；本页仅消费 buildNodeHookMarks 聚合结果渲染
 
 // ============ 页面壳（中栏内 master-detail）= 左 rail + 右详情列 ============
@@ -475,7 +475,7 @@ function OutlineRail({
   // 删除是异步的：完成后要看**当前** URL（而非点击时闭包里的 nodeId）才决定是否收敛
   const nodeIdRef = useRef(nodeId);
   nodeIdRef.current = nodeId;
-  // 跨页定位（U4 方案 A）：ui store 的 transient 目标节点 id——概览页点击「阅读进度」
+  // 跨页定位（方案 A）：ui store 的 transient 目标节点 id——概览页点击「阅读进度」
   // 设置后跳转本页；本页消费（展开祖先+滚动+高亮）后清除，不侵入 hash 路由
   const focusOutlineNodeId = useUiStore((s) => s.focusOutlineNodeId);
   const clearFocusOutlineNode = useUiStore((s) => s.clearFocusOutlineNode);
@@ -501,16 +501,16 @@ function OutlineRail({
   /** 新建/跨页定位的聚焦节点 id（A2：新建成功后滚动到位 + 键盘焦点落行；3s 自动消失） */
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
 
-  // S2.4 就地交互状态
+  // 就地交互状态
   const [editing, setEditing] = useState<EditingState>(null);
   const [editingValue, setEditingValue] = useState("");
   const [creatingAt, setCreatingAt] = useState<CreatingState>(null);
   const [createValue, setCreateValue] = useState("");
   /** 拖拽中的节点 id；null = 无 */
   const [dragNodeId, setDragNodeId] = useState<string | null>(null);
-  /** 拖拽插入目标（S13.1：行上下半判定 + 顶层空白末尾）；null = 无有效目标 */
+  /** 拖拽插入目标（行上下半判定 + 顶层空白末尾）；null = 无有效目标 */
   const [dragTarget, setDragTarget] = useState<DragTarget>(null);
-  /** 伏笔标记映射（S9.2）：节点 id → 标记列表；null = 未加载/树置空；加载失败 → 空 Map（等效隐藏降级，不阻塞大纲） */
+  /** 伏笔标记映射：节点 id → 标记列表；null = 未加载/树置空；加载失败 → 空 Map（等效隐藏降级，不阻塞大纲） */
   const [hookMarks, setHookMarks] = useState<Map<string, NodeHookMark[]> | null>(null);
   /** 树筛选（状态 / 剧情线标签）：**组件态**——刷新即清，不写 localStorage、不进 URL、不重排 */
   const [filter, setFilter] = useState<OutlineFilter>(EMPTY_OUTLINE_FILTER);
@@ -608,7 +608,7 @@ function OutlineRail({
     return () => clearTimeout(t);
   }, [focusOutlineNodeId, outline, clearFocusOutlineNode]);
 
-  // 聚焦动作（A2：新建即聚焦 + U4 跨页定位共用）：下一帧查 DOM 滚动到视口中部 + 行聚焦
+  // 聚焦动作（A2：新建即聚焦 + 跨页定位共用）：下一帧查 DOM 滚动到视口中部 + 行聚焦
   // （行 tabIndex=-1 可聚焦）；节点不渲染（折叠祖先未展开/已删）→ focusNewItem 静默返回 false
   useEffect(() => {
     if (focusedNodeId === null) return;
@@ -706,8 +706,8 @@ function OutlineRail({
     setBusy(true);
     setError(null); // 每次写操作开始就清页级错误条：成功后不得残留（DESIGN.md `outline-page`「页级错误条的生命周期」）
     try {
-      // summary 显式提交空串（S13.1 oracle S2：`|| undefined` 会被 JSON.stringify 丢弃导致清空不生效；
-      // 服务端 patch.summary !== undefined 即写入，空串真正清除——与 S12.2 详情页语义一致）
+      // summary 显式提交空串（`|| undefined` 会被 JSON.stringify 丢弃导致清空不生效；
+      // 服务端 patch.summary !== undefined 即写入，空串真正清除——与详情页语义一致）
       await updateOutlineNode(
         node.id,
         field === "title" ? { title: value.trim() } : { summary: value.trim() },
@@ -732,7 +732,7 @@ function OutlineRail({
     }
   }
 
-  // Ctrl/Cmd+S（B2）：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
+  // Ctrl/Cmd+S：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
   // （返回 Promise：快捷键会等本次保存落定）
   useSaveShortcut(() => {
     if (editing === null) return;
@@ -972,7 +972,7 @@ function OutlineRail({
     }
   }
 
-  /** 行级「设为阅读进度」（卡片 1.1）：仅章节点行提供入口（卷/场景行不传菜单项）—— 提交实现与详情页共用（lib/current-position.ts），
+  /** 行级「设为阅读进度」：仅章节点行提供入口（卷/场景行不传菜单项）——提交实现与详情页共用（lib/current-position.ts），
    * 成功后 store 重拉 config 联动概览页「阅读进度」/ 行尾徽标 / compute 预览默认节点。已是阅读进度 → 菜单项禁用（与行尾「阅读进度」徽标同判据）。 */
   async function handleSetCurrentPosition(node: OutlineNode) {
     if (config?.currentPosition === node.id) return; // 禁用态双保险（菜单已关但状态可能刚变）
@@ -1157,7 +1157,7 @@ function OutlineRail({
                 {node.title}
               </span>
             )}
-            {/* 伏笔标记（S9.2）：title 行尾紧凑徽标——plants/advances/resolves 图标 + title tooltip
+            {/* 伏笔标记：title 行尾紧凑徽标——plants/advances/resolves 图标 + title tooltip
                 伏笔名（多标记按 lib/outline-hooks 排序排列）；**徽标 = 导航链接**（点击跳该伏笔详情
                 `#/hooks/:id`，行 click 守卫排除 `a` ⇒ 不导航、不进节点详情）；
                 标记随行渲染：折叠父行自身标记仍显示、子树标记随展开可见（数据为节点自身关系，
@@ -1190,7 +1190,7 @@ function OutlineRail({
                   <AimOutlined aria-label="阅读进度" />
                 </TypeChip>
               )}
-              {/* 行级建子级（卡 3，DESIGN.md `data-row`）：卷 → 新建章、章 → 新建场；插在删除左侧
+              {/* 行级建子级（DESIGN.md `data-row`）：卷 → 新建章、章 → 新建场；插在删除左侧
                   （删除恒贴行尾）；场无合法子层级 → 不渲染。与 Enter 建子级同一路径
                   （startCreate → 子级末尾就地输入行），成功后新条目选中 + 聚焦 */}
               {childType !== null && (
@@ -1279,7 +1279,7 @@ function OutlineRail({
               </span>
             </div>
           )}
-          {/* 插入指示线（S13.1）：目标行上边缘（插前）/下边缘（插后）；共享 DropIndicator（primary 3px + 圆点） */}
+          {/* 插入指示线：目标行上边缘（插前）/下边缘（插后）；共享 DropIndicator（primary 3px + 圆点） */}
           {insertBefore && <DropIndicator position="top" />}
           {insertAfter && <DropIndicator position="bottom" />}
         </>
@@ -1287,10 +1287,10 @@ function OutlineRail({
       return (
         <div key={node.id}>
           {/* 节点块（第一行 + 摘要第二行 + 标签第三行；整块可拖拽：编辑态/自身拖拽中禁用 draggable，避免文本选择与嵌套拖动）；
-              data-node-id 为跨页定位锚点（U4：概览页点击阅读进度 → scrollIntoView 定位）；
+              data-node-id 为跨页定位锚点（概览页点击阅读进度 → scrollIntoView 定位）；
               tabIndex=-1 使行可聚焦（URL 选中后按 Enter 触发新建子级 onKeyDown）；
               行级右键菜单（RowContextMenu）——注入会话上下文（focus_node_id）+ 建立关联
-              （outline_node 源端点）+ 设为阅读进度（仅章节点行，卡片 1.1）；编辑态不挂右键菜单（行内输入框保留原生文本菜单：复制/粘贴） */}
+              （outline_node 源端点）+ 设为阅读进度（仅章节点行）；编辑态不挂右键菜单（行内输入框保留原生文本菜单：复制/粘贴） */}
           {editingTitle || editingSummary ? (
             <div {...rowProps}>{rowChildren}</div>
           ) : (
@@ -1471,7 +1471,7 @@ function OutlineRail({
         {error && <ErrorBanner className="mb-2" message={error} />}
 
         {noProject ? (
-        /* 未打开项目：引导回首页（侧栏无项目可点的现状接受项，S1.6 文档已说明） */
+        /* 未打开项目：引导回首页（侧栏无项目可点的现状接受项，文档已说明） */
         <EmptyState
           padding="sm"
           action={

@@ -42,9 +42,9 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   const { layout, isDesktop, dragSide, toggleCollapse, startResize, moveResize, endResize } =
     usePanels();
   const isDragging = dragSide !== null;
-  // 专注模式（卡 13.4，仅章正文页）：为真时只渲染中栏（左栏 / 右栏 / 两根拖拽手柄全不渲染）
+  // 专注模式（仅章正文页）：为真时只渲染中栏（左栏 / 右栏 / 两根拖拽手柄全不渲染）
   const focusMode = useUiStore((s) => s.focusMode);
-  // 右栏临时收起（C2 章历史抽屉打开期间）：瞬态，不改 `layout.collapsedChat` 偏好
+  // 右栏临时收起（章历史抽屉打开期间）：瞬态，不改 `layout.collapsedChat` 偏好
   const chatSuppressed = useUiStore((s) => s.chatPanelSuppressed);
   const chatVisible = !layout.collapsedChat && !chatSuppressed;
 
@@ -75,7 +75,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
     requestFocusInput();
   }, [chatOpenRequest, openChat, requestFocusInput]);
 
-  // 桌面关窗前落盘（卡 C1，`50-desktop.md` §1.1）：主进程拦 close → 跑一次栈顶保存动作 → 回执 ok。
+  // 桌面关窗前落盘（`50-desktop.md` §1.1）：主进程拦 close → 跑一次栈顶保存动作 → 回执 ok。
   // 挂外壳层 = 任意页面（含左栏/右栏收起、专注模式）关窗都能落盘；浏览器形态没有这条通道
   useEffect(() => {
     const bridge = desktopBridge();
@@ -89,7 +89,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   // 「帮助 → 关于」（`50-desktop.md` §4.2）：订阅主进程推送；浏览器形态没有这条通道（永不打开）
   const about = useAboutRequest();
 
-  // 整栏快捷键（卡 L2，DESIGN.md §Layout「三栏」）：仅桌面 + 非专注模式注册；
+  // 整栏快捷键（DESIGN.md §Layout「三栏」）：仅桌面 + 非专注模式注册；
   // 可编辑区不抢键（块编辑器 Mod+B 保持加粗），口径与判定同在 lib/panel-shortcuts
   useEffect(() => {
     if (!isDesktop || focusMode) return;
@@ -174,7 +174,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
   return (
     // 拖拽期间根容器禁文本选中（指针已 capture 在手柄上，兜底防边缘选中）
     <div className={cn("relative flex h-screen overflow-hidden", isDragging && "select-none")}>
-      {/* 专注模式（卡 13.4，契约 DESIGN.md §Layout「专注模式」）：只渲染中栏——左栏 / 右栏 /
+      {/* 专注模式（契约 DESIGN.md §Layout「专注模式」）：只渲染中栏——左栏 / 右栏 /
           两根拖拽手柄一律不渲染（退出来自工具条按钮或 Esc，整棵外壳即刻回来） */}
       {!focusMode && (
         <>
@@ -249,7 +249,7 @@ export function AppShell({ route, children }: { route: Route; children: ReactNod
       )}
       {/* 命令面板（`Mod+K`）：只在小说工作区挂载；练习工作区既不注册快捷键也不请求 */}
       {workspaceKind === "novel" && <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />}
-      {/* 云端两个对话框的单点宿主（卡 6）：左栏「同步云端」与设置页云端面板共用同一份状态；
+      {/* 云端两个对话框的单点宿主：左栏「同步云端」与设置页云端面板共用同一份状态；
           挂在外壳层——左栏收起（NavRail 不渲染）时也能弹 */}
       <CloudPullConfirm />
       <CloudConflictDialog />

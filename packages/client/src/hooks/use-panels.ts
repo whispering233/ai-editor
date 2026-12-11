@@ -1,11 +1,11 @@
-// 三栏工作台宽度与收起态 hook（F7、注记）：
+// 三栏工作台宽度与收起态 hook：
 // - 桌面态（≥1024px）左/右栏宽度为**像素**（可拖拽，覆盖默认 10%/40% 百分比）；中栏不可收起，
 // 保底最小宽度 MIDDLE_MIN_WIDTH（由 MainPanel minWidth 保证，flex 自然吸收窗口收缩）
 // - 左/右栏可收起（收起 = 0px：AppShell 整栏不渲染、无窄条/占位；整栏开关由外壳 `ShellPanelToggles` 锚定视口顶带两角（DESIGN.md §Layout「三栏」）），
 // 收起态下拖拽手柄隐藏（互斥）
 // - 宽度与收起态持久化 localStorage（key ai-editor:panels，同哲学：纯展示层不进数据文件）；
 // 持久化 JSON 为扁平 { sidebarWidth, chatWidth, collapsedSidebar, collapsedChat }
-// （F7 规格建议的嵌套 collapsed 形状在实现时扁平化，与 parsePanelLayout 一致）
+// 规格建议的嵌套 collapsed 形状在实现时扁平化，与 parsePanelLayout 一致
 // - 拖拽期间（moveResize）只更新内存态，结束（endResize）时一次写入 localStorage——
 // 避免拖拽过程高频写存储
 // - 纯函数（clampPanelLayout 系列）从 hook 抽出供测试；hook 本体依赖 window，node 环境不渲染
@@ -117,7 +117,7 @@ function getViewport(): number {
   return Number.isFinite(vp) && vp > 0 ? vp : FALLBACK_VIEWPORT;
 }
 
-/** 三栏面板状态 hook（F7）：宽度（像素）+ 收起态，localStorage 持久化。拖拽采用「起始快照 + 增量」模型：startResize 记录起点，
+/** 三栏面板状态 hook：宽度（像素）+ 收起态，localStorage 持久化。拖拽采用「起始快照 + 增量」模型：startResize 记录起点，
  * moveResize 每帧只更新内存态， endResize 用函数式更新保证取到最新宽度后一次写入存储 */
 export function usePanels() {
   const [layout, setLayout] = useState<PanelLayout>(() =>

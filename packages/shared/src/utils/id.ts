@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import type { EntityType } from "../types/entity.js";
 import type { OutlineNodeType } from "../types/outline.js";
 
-/** 实体类型 → id 前缀（id 约定；event 时间轴事件 ev-；timepoint 时间标签点 tp-，G2） */
+/** 实体类型 → id 前缀（id 约定；event 时间轴事件 ev-；timepoint 时间标签点 tp-） */
 export const ENTITY_ID_PREFIX: Record<EntityType, string> = {
   character: "char-",
   setting: "set-",

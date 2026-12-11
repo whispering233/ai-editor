@@ -43,7 +43,7 @@ describe("shouldEnterLastBook", () => {
   });
 });
 
-// 首帧落点按 kind（卡 8）：小说 → #/overview（**现状无回归**）、练习 → #/practice（它没有概览页，
+// 首帧落点按 kind：小说 → #/overview（**现状无回归**）、练习 → #/practice（它没有概览页，
 // 落概览会打小说端点得 400 KIND_MISMATCH）。落点常量与 useEnterLastBook 消费同一处。
 describe("首帧落点按工作区类型", () => {
   const forKind = (kind: WorkspaceKind): ProjectConfig => ({ ...config, kind });

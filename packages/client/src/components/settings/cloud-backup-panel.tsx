@@ -318,7 +318,7 @@ export function CloudBackupPanel() {
           </p>
         )}
 
-        {/* 自动推送失败（卡 7）：一行，不弹窗；任何一次推送成功后消失（唯一清除点 = pushBackup 成功写） */}
+        {/* 自动推送失败：一行，不弹窗；任何一次推送成功后消失（唯一清除点 = pushBackup 成功写） */}
         {autoPushError !== null && (
           <FieldError className="mt-2">
             自动推送失败（{formatBackupTime(autoPushError.at)} · {autoPushError.code}）：{autoPushError.message}

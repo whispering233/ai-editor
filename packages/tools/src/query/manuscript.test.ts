@@ -1,4 +1,4 @@
-// 查询类工具测试：章正文只读（get_chapter_text，卡 12.9）
+// 查询类工具测试：章正文只读（get_chapter_text）
 // 覆盖：正常读取（投影 + 章号 + 字数）/ 分页续读拼回原文 / 截断标记含续读 offset /
 // max_chars 缺省与上限 clamp / 非章报错 / 不存在与软删报错 / 空正文（未写过 = 不报错）
 import { beforeEach, describe, expect, it } from "vitest";

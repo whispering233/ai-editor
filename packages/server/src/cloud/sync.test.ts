@@ -1,4 +1,4 @@
-// 云端推送测试（卡 4）：冲突判定 / force 留档 / 保留策略 / 目录定位回退 / 体积与白名单 / 状态更新
+// 云端推送测试：冲突判定 / force 留档 / 保留策略 / 目录定位回退 / 体积与白名单 / 状态更新
 //
 // 策略：**内存版最小 WebDAV**（stub 全局 fetch）——精确控制目录内容（含带标签份、非本程序命名的
 // 文件、`.tmp-` 残留），覆盖本地 WebDAV 服务难以构造的组合；协议本身由 `webdav.test.ts` 与
@@ -394,7 +394,7 @@ describe("HttpError 基本形态（防回归：码与状态成对）", () => {
   });
 });
 
-// ============ 卡 5：拉取（三文件覆盖）与三态判定 ============
+// ============ 拉取（三文件覆盖）与三态判定 ===========
 
 import { readFileSync as readFile, writeFileSync as writeFile, mkdirSync as mkdirP, utimesSync } from "node:fs";
 import { MAX_CLOUD_BACKUPS } from "@whispering233/ai-editor-shared";

@@ -1,4 +1,4 @@
-// 回收站页（S4.4；替换 T7.1 占位壳）
+// 回收站页（替换占位壳）
 // 路由：#/trash（跨实体/大纲的全局入口）
 // 数据：GET /api/v1/trash → { entities, nodes }；还原 POST /trash/entity|outline/:id/restore、
 // 彻底删除 DELETE /trash/...（软删 + 回收站；+）

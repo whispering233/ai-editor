@@ -1,4 +1,4 @@
-// 冒烟测试：验证 @whispering233/ai-editor-shared 入口可正常导入（T0.3）+ 类型断言（T1.1）
+// 冒烟测试：验证 @whispering233/ai-editor-shared 入口可正常导入+ 类型断言
 import { describe, expect, expectTypeOf, it } from "vitest";
 import * as m from "./index.js";
 import type {
@@ -34,7 +34,7 @@ describe("@whispering233/ai-editor-shared 入口冒烟", () => {
   });
 });
 
-// T1.1 类型断言：字段形态与文档（/）一致
+// 类型断言：字段形态与文档（/）一致
 describe("@whispering233/ai-editor-shared 类型（T1.1）", () => {
   it("Entity / EntitySummary 字段为 API 形态（camelCase）", () => {
     expectTypeOf<Entity>().toMatchTypeOf<{

@@ -1,13 +1,13 @@
-// 查询类工具：实体侧实现（S6.3）
+// 查询类工具：实体侧实现
 // get_entity / search_entities / get_entity_summary
 //
-// db 层能力确认与分工（S6.3 修复轮：数据访问一律走 db 查询层，工具层无原生 SQL）：
+// db 层能力确认与分工（数据访问一律走 db 查询层，工具层无原生 SQL）：
 // - get_entity：db getEntity 已过滤软删——工具层直接复用；
 // type 一致性校验（id 前缀体系全局唯一，type 传错 = 参数错误，返回 null 让 LLM 自纠）
 // - search_entities：db listEntities 已扩展 filters（tags/status data 字段 JS 过滤，
-// S6.3 下沉）+ offset 分页 + 软删过滤 + 摘要提取单一化（db toSummary）——工具层参数映射透传；
+// 下沉）+ offset 分页 + 软删过滤 + 摘要提取单一化（db toSummary）——工具层参数映射透传；
 // 命中未取完时附 truncated / next_offset（续读契约见 docs/api/tool-calling.md）
-// - get_entity_summary：db getEntitySummaryStats（S6.3 下沉：总数 + 类型专属分布，
+// - get_entity_summary：db getEntitySummaryStats（下沉：总数 + 类型专属分布
 // 稀疏字段知识归拢 db 单一位置）——工具层透传
 
 import { getDocument, getEntity as dbGetEntity, getEntitySummaryStats, listEntities } from "@whispering233/ai-editor-db";
@@ -20,7 +20,7 @@ import type { GetEntityArgs, GetEntitySummaryArgs, SearchEntitiesArgs } from "..
 // ============ get_entity ============
 
 /** get_entity 结果：实体详情 + `content`（**仅 reference 填充**）。 reference 的正文真相在 `document_records`，此处只回 `content_text` 轻量 md 投影—— 块 JSON 原文归编辑器，
- * 不进模型上下文（卡 12.9，docs/api/30-api-entity.md「reference 特例」）。 */
+ * 不进模型上下文（docs/api/30-api-entity.md「reference 特例」）。 */
 export interface GetEntityResult extends Entity {
   content?: string;
 }

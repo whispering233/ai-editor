@@ -1,8 +1,8 @@
-// Delta 路由测试（S5.3）：POST 追加 / GET /node/:nodeId / POST /compute
+// Delta 路由测试：POST 追加 / GET /node/:nodeId / POST /compute
 // 覆盖：201 ok 包裹与 applied 全字段、order 全局单调递增、空 changes/非法 op/per-op 缺必填（400，
 // 四 op 全表驱动）、触发节点前置校验（404 OUTLINE_NODE_NOT_FOUND，防死记录，含软删）、
-// **触发节点仅章（400 VALIDATION_ERROR，卷/场景；卡片 1.2）**、
-// S13.3 target_type 白名单（outline_node/未知类型 → 400 VALIDATION_ERROR；character → 201 回归）、
+// **触发节点仅章（400 VALIDATION_ERROR，卷/场景）**、
+// target_type 白名单（outline_node/未知类型 → 400 VALIDATION_ERROR；character → 201 回归）、
 // GET 可见性（软删触发节点 → 空数组）与 order 升序、
 // compute 章序前缀累积（跨章累积 + 前缀截断；同章内按 order）+ 回显（targetType/targetId/atNodeId）、
 // update 冲突（conflicts + 保持手动值）、compute 404 映射（OUTLINE_NODE_NOT_FOUND /
@@ -336,7 +336,7 @@ describe("GET /api/v1/delta/node/:nodeId", () => {
 describe("POST /api/v1/delta/compute 状态计算", () => {
   it("章序前缀累积：章上的 Delta 在 at_node=其下场景时生效（同章内按 order 序）", async () => {
     const { app, charId } = await seed();
- // 章上的两条 Delta（卡片 1.2 后锚点仅章——场景/卷上的存量 Delta 不参与；
+ // 章上的两条 Delta（锚点仅章——场景/卷上的存量 Delta 不参与
  // 跨章累积与截断见下一条用例）：
  // 第一条 set status=alive，第二条 set combat_power=150 + add tags
     await postDelta(app, {

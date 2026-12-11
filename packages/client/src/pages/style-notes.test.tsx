@@ -1,4 +1,4 @@
-// 作家风格说明页（`#/style`）SSR 走查（卡 6）：仓内无 jsdom/@testing-library，用 `react-dom/server` 直渲染。
+// 作家风格说明页（`#/style`）SSR 走查：仓内无 jsdom/@testing-library，用 `react-dom/server` 直渲染。
 // 契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「作家风格说明」（页头常驻模板；渲染态 = `card` 面 markdown；
 // 页头右端组 `[编辑]` `[导入 .md]` `[恢复预置]`；编辑态 `Input.TextArea` + `[保存]`（primary）+ `[取消]`；
 // 有覆盖时一行「当前为自定义版本」；导入 / 恢复预置**都要先过 danger 确认框**）

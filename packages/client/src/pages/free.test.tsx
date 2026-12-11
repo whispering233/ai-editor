@@ -1,4 +1,4 @@
-// 自由练习列表页（`#/free`，卡 5）渲染走查：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
+// 自由练习列表页（`#/free`）渲染走查：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
 // 用 `react-dom/server` 直渲染。契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「自由练习列表」
 // + §Layout「中栏页头结构」（页头常驻模板）、`docs/api/120-api-practice.md`「自由练习」（列表项字段）。
 //

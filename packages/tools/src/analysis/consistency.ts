@@ -1,4 +1,4 @@
-// 分析类工具：analyze_consistency（实体档案一致性检查，S6.4）
+// 分析类工具：analyze_consistency（实体档案一致性检查）
 // 语义：检查单个实体 data 档案内部的矛盾（「性格坚韧但曾因小事放弃」类）。
 // 规则表驱动（单一职责、可扩展）：每条规则纯函数判定，按实体类型分发。
 // 数据访问：db 查询层（getEntity 过滤软删）+ outline.json 读取（引用字段校验），无原生 SQL。
@@ -126,10 +126,10 @@ export function analyzeEntityConsistencyFrom(
       return [];
     case "location":
       return checkParentReference(data, entityExists);
- // C1 类型补全（event 时间轴事件：暂无一致性规则，返回空集；后续卡按需增补）
+ // 类型补全（event 时间轴事件：暂无一致性规则，返回空集；后续卡按需增补）
     case "event":
       return [];
- // G2 类型补全（G2 修订 timepoint 时间标签点：data 恒空（{}）、name 即时间标签文本，
+ // 类型补全（timepoint 时间标签点：data 恒空（{}）、name 即时间标签文本
  // 无可分析字段——返回空集；后续卡按需增补）
     case "timepoint":
       return [];

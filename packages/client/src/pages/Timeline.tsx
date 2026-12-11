@@ -1,14 +1,14 @@
-// 时间轴列表页（C3；G2.3 双实体重构；行级交互对齐大纲）
-// 路由：#/timeline（1 段 → 列表页）；#/timeline/:id 详情页见 TimelineDetail.tsx（C4，main.tsx 2 段分支）
-// 数据（G2 双实体，「路由与数据」）：
+// 时间轴列表页（双实体重构；行级交互对齐大纲）
+// 路由：#/timeline（1 段 → 列表页）；#/timeline/:id 详情页见 TimelineDetail.tsx（main.tsx 2 段分支）
+// 数据（双实体，「路由与数据」）：
 // GET /api/v1/entity/timepoint（时间点实体，恒按 sort_order 升序——组间顺序，拖拽为权威）
 // + GET /api/v1/entity/event（事件实体，恒按 sort_order 升序——组内排序键，拖拽为权威）
 // + GET /api/v1/relation?source_type=timepoint&relation_type=occurs_at&depth=1（挂载边，
 // timepoint → event 1:n——构建 eventId → timepointId 挂载映射）
 // + GET /api/v1/relation?source_type=event&relation_type=occurs_in&depth=1（全量锚定边，
 // 行内「N 节点」计数——同 HookPanel depEdges 模式）
-// （G2 布局线框/双实体模型/双入口/双轨拖拽/信息层级/状态；行操作）
-// 关键交互（G2 +）：
+// （布局线框/双实体模型/双入口/双轨拖拽/信息层级/状态；行操作）
+// 关键交互：
 // - 新建时间点：POST /entity/timepoint（name = 时间标签文本）→ 时间轴末尾追加
 // - 新建事件（双入口）：顶部「+ 新建事件」= 不挂载（入未挂载区）；组尾「+ 在此时间点新建事件」=
 // POST /entity/event + POST /relation（timepoint → event，occurs_at 挂载该时间点）
@@ -18,7 +18,7 @@
 // （#/timepoints/:id 通用实体详情页，一级化）、点击事件名/时间点名 = 行内编辑
 // （PUT /entity/event/:id { name } / PUT /entity/timepoint/:id { name }）；「详情/编辑/重命名」
 // 按钮已移除（只留删除；AskAiButton 已移除——右键菜单替代）
-// - AI 排序（F9）：注入聊天预设指令（工具名 propose_reorder_timepoints 保证出现——LLM 依赖
+// - AI 排序：注入聊天预设指令（工具名 propose_reorder_timepoints 保证出现——LLM 依赖
 // 工具名发现）→ 提案卡确认后 Executor 重排 timepoint.sort_order → notifyDataChanged → 本页
 // useDataRefresh 自动重拉（无需本页处理刷新）
 // - 数据刷新：useDataRefresh 订阅 dataVersion（AI 提案确认写库 / MainToolbar 刷新按钮）
@@ -77,7 +77,7 @@ import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
 import { HIGHLIGHT_CLEAR_MS } from "../lib/ui-timing";
 
-/** 事件表单（新建/编辑共用；G2：time_label 已移除——时间标签 = 时间点挂载；tags 为输入框字符串） */
+/** 事件表单（新建/编辑共用；time_label 已移除——时间标签 = 时间点挂载；tags 为输入框字符串） */
 interface EventForm {
   name: string;
   description: string;
@@ -112,11 +112,11 @@ export default function Timeline() {
   // 按名筛选（与标签筛选 AND；空串 = 不过滤）
   const [nameQuery, setNameQuery] = useState("");
 
-  // 标签建议池（F8：已存在标签全集，供表单 tags 输入建议；列表不足满页直接聚合已拉数据，
+  // 标签建议池（已存在标签全集，供表单 tags 输入建议；列表不足满页直接聚合已拉数据
   // 达到默认 limit 说明可能截断 → 补拉上限量；补拉失败静默降级用已拉列表聚合）
   const [tagPool, setTagPool] = useState<string[]>([]);
 
-  // 新建对话框（G2 双入口：createTimepointId 非空 = 组尾「+ 在此时间点新建事件」预挂载）
+  // 新建对话框（双入口：createTimepointId 非空 = 组尾「+ 在此时间点新建事件」预挂载）
   const [createOpen, setCreateOpen] = useState(false);
   const [createForm, setCreateForm] = useState<EventForm>(EMPTY_FORM);
   const [createTimepointId, setCreateTimepointId] = useState<string | null>(null);
@@ -181,7 +181,7 @@ export default function Timeline() {
           if (!cancelled) {
             setItems(res.items);
             // 标签建议池：先聚合已拉列表；满页（items 达到服务端 echo 的 limit，默认值——可能截断）
-            // → 补拉上限量聚合，避免标签池不全（F8）；补拉失败静默降级用已拉列表聚合
+            // → 补拉上限量聚合，避免标签池不全；补拉失败静默降级用已拉列表聚合
             setTagPool(collectEventTags(res.items));
             if (res.items.length >= res.limit) {
               void listEntities("event", { limit: MAX_ENTITY_LIST_LIMIT })
@@ -229,7 +229,7 @@ export default function Timeline() {
     }
   }, []);
 
-  // ============ 新建时间点（G2 双入口之一） ============
+  // ============ 新建时间点（双入口之一） ============
 
   /** 新建时间点提交：POST /entity/timepoint（name = 时间标签文本）→ toast + 刷新（时间轴末尾追加） */
   async function handleCreateTimepoint(e: FormEvent) {
@@ -255,7 +255,7 @@ export default function Timeline() {
     }
   }
 
-  // ============ 新建事件（G2 双入口：顶部不挂载 / 组尾预挂载） ============
+  // ============ 新建事件（双入口：顶部不挂载/组尾预挂载） ============
 
   /** 新建提交：POST /entity/event → 预挂载时间点（createTimepointId 非空）→ 有锚点节点再 POST /relation（occurs_in）→ toast + 刷新。
    * 挂载/锚定失败不阻塞创建——提示后刷新，可后续拖拽/详情补（同 HookPanel 埋点失败语义）。 */
@@ -274,7 +274,7 @@ export default function Timeline() {
       const tags = parseTagsInput(createForm.tagsInput);
       if (tags.length > 0) data.tags = tags;
       const res = await createEntity("event", { name, data });
-      // 组尾新建：occurs_at 挂载到该时间点（timepoint → event，G2）；失败 → 事件入未挂载区可拖拽补
+      // 组尾新建：occurs_at 挂载到该时间点（timepoint → event）；失败 → 事件入未挂载区可拖拽补
       if (createTimepointId !== null) {
         try {
           await createRelation(buildOccursAtRelationBody(createTimepointId, res.id));
@@ -372,7 +372,7 @@ export default function Timeline() {
     }
   }
 
-  // ============ 双轨拖拽（G2：页面负责 move 调用——成功/失败 toast + 刷新回滚） ============
+  // ============ 双轨拖拽（页面负责 move 调用——成功/失败 toast + 刷新回滚） ============
 
   /** 时间点整组移动：PUT /entity/timepoint/:id/move（只重排组间序）；失败 → toast + 重拉回滚 */
   async function handleMoveTimepoint(id: string, order: number) {
@@ -444,7 +444,7 @@ export default function Timeline() {
     }
   }
 
-  /** 组尾「+ 在此时间点新建事件」：打开新建对话框并预挂载该时间点（G2 双入口） */
+  /** 组尾「+ 在此时间点新建事件」：打开新建对话框并预挂载该时间点（双入口） */
   function openCreateInTimepoint(timepointId: string) {
     setCreateForm(EMPTY_FORM);
     setCreateNodeId("");
@@ -462,7 +462,7 @@ export default function Timeline() {
     setCreateOpen(true);
   }
 
-  // ============ AI 排序（F9，「AI 排序入口」） ============
+  // ============ AI 排序（「AI 排序入口」） ============
 
   /** AI 排序：向聊天注入预设指令（工具名 `propose_reorder_timepoints` 保证出现——LLM 依赖工具名发现；
    * 语义序载体 = 时间点实体）。用户确认后 Executor 校验并重排 `timepoint.sort_order` → `notifyDataChanged` → 本页重拉。
@@ -486,10 +486,10 @@ export default function Timeline() {
   const occursCount = (id: string): number =>
     occursEdgesFailed ? 0 : occursEdges.filter((r) => r.sourceId === id).length;
   const hasOccursData = !occursEdgesFailed;
-  // 标签建议（F8）：按新建表单当前输入匹配标签池（suggestTags 空段不匹配 → 无建议区）
+  // 标签建议：按新建表单当前输入匹配标签池（suggestTags 空段不匹配 → 无建议区）
   const createSuggestions = suggestTags(createForm.tagsInput, tagPool);
 
-  /** 点选建议填入（F8，新建表单）：替换最后一段 + 追加逗号；输入框焦点由 TagSuggest onMouseDown 保持 */
+  /** 点选建议填入（新建表单）：替换最后一段 + 追加逗号；输入框焦点由 TagSuggest onMouseDown 保持 */
   function pickCreateTag(tag: string) {
     setCreateForm((f) => ({ ...f, tagsInput: applyTagSuggestion(f.tagsInput, tag) }));
   }
@@ -547,7 +547,7 @@ export default function Timeline() {
               </>
             )}
             <span className="ml-auto flex items-center gap-2">
-              {/* AI 排序：注入聊天预设指令（F9）；无项目禁用——外层 span 承载 title 提示
+              {/* AI 排序：注入聊天预设指令；无项目禁用——外层 span 承载 title 提示
               （按钮 disabled 态 pointer-events-none 吞掉 hover，原生 title 不弹） */}
               <span
                 className={cn(!config && "cursor-not-allowed")}
@@ -567,7 +567,7 @@ export default function Timeline() {
         }
       />
 
-      {/* 滚动区：状态/列表（G1：flex-1 min-h-0 overflow-y-auto 独立滚动——错误横幅/骨架/空态/
+      {/* 滚动区：状态/列表（flex-1 min-h-0 overflow-y-auto 独立滚动——错误横幅/骨架/空态/
            列表/无匹配均替代列表位置，归滚动区；header 与筛选器在滚动区外保持固定） */}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {/* 错误横幅（时间点/事件列表请求失败 → 重试全部） */}
@@ -600,7 +600,7 @@ export default function Timeline() {
           </div>
         )}
 
-        {/* 空态（G2 文案：先定义时间标签点，再挂载事件；状态） */}
+        {/* 空态（文案：先定义时间标签点，再挂载事件；状态） */}
         {!loading &&
           timepoints !== null &&
           items !== null &&
@@ -617,12 +617,12 @@ export default function Timeline() {
             </EmptyState>
           )}
 
-        {/* 时间轴（G2 双实体：时间点组块 + 事件挂载 + 未挂载兜底区 + 双轨拖拽；
+        {/* 时间轴（双实体：时间点组块 + 事件挂载 + 未挂载兜底区 + 双轨拖拽；
             数据编排在本页、渲染与拖拽协调在 components/timeline/；
             标签筛选无匹配 → 仅显示提示（不渲染空组列表））。
             ⚠ 条件**不含 !loading**：重拉（操作后 reloadTick+1）期间旧数据继续渲染——
             若卸载列表，滚动容器高度塌陷 → scrollTop 被 clamp 归零 → 操作后视觉焦点
-            与操作点不一致（G3 交互优化）；loading 仅用于首次加载骨架（数据为 null 时） */}
+            与操作点不一致（交互优化）；loading 仅用于首次加载骨架（数据为 null 时） */}
         {timepoints !== null &&
           items !== null &&
           visible !== null &&
@@ -659,7 +659,7 @@ export default function Timeline() {
         )}
       </div>
 
-      {/* 新建时间点对话框（G2：name = 时间标签文本 → POST /entity/timepoint） */}
+      {/* 新建时间点对话框（name = 时间标签文本 → POST /entity/timepoint） */}
       <Dialog open={tpCreateOpen} onOpenChange={(v) => !v && setTpCreateOpen(false)}>
         <DialogContent width="md">
           <DialogHeader>
@@ -698,7 +698,7 @@ export default function Timeline() {
         </DialogContent>
       </Dialog>
 
-      {/* 新建事件对话框（G2：移除 time_label 字段——时间标签由挂载表达；
+      {/* 新建事件对话框（移除 time_label 字段——时间标签由挂载表达；
           标题区分双入口：组尾挂载 vs 顶部不挂载） */}
       <Dialog open={createOpen} onOpenChange={(v) => !v && setCreateOpen(false)}>
         <DialogContent width="md">
@@ -735,7 +735,7 @@ export default function Timeline() {
                 onChange={(e) => setCreateForm((f) => ({ ...f, tagsInput: e.target.value }))}
                 placeholder="如：主线，战争（逗号/回车分隔）"
               />
-              {/* 标签输入建议（F8：点选即填，替换最后一段 + 追加逗号；无匹配不显示） */}
+              {/* 标签输入建议（点选即填，替换最后一段 + 追加逗号；无匹配不显示） */}
               <TagSuggest
                 suggestions={createSuggestions}
                 visible={createForm.tagsInput.trim() !== ""}

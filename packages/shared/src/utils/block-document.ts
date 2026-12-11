@@ -1,4 +1,4 @@
-// 块文档（块编辑器原生块数组）纯函数（卡片 12.3）
+// 块文档（块编辑器原生块数组）纯函数
 //
 // 契约：docs/db/10-db-novel.md「document_records」、docs/api/110-api-manuscript.md。真相 = `content`（块数组 JSON 字符串），派生 = `content_text`（服务端从 `content` 重算的轻量 md 投影，供 AI 读取/列表摘要/搜索/字数）。
 // **投影派生必须容错**：未知块跳过、结构错乱跳过、整体 try/catch 兜底——派生失败不得阻断保存。纯 TS、零 Node 依赖，客户端可经 shared 根入口打包。

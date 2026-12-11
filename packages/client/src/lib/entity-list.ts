@@ -1,7 +1,7 @@
-// 实体列表页辅助纯函数与配置（S3.5）
+// 实体列表页辅助纯函数与配置
 import type { EntityType } from "@whispering233/ai-editor-shared";
 
-/** 实体二级 tab 可列表类型（T3：参考资料已有独立中栏 tab #/references，实体页泛型表格不再渲染） */
+/** 实体二级 tab 可列表类型（参考资料已有独立中栏 tab #/references，实体页泛型表格不再渲染） */
 export type ListableEntityType = Exclude<EntityType, "reference">;
 
 /** MVP 每页条数（原型：limit 固定 20；服务端缺省/上限 = `DEFAULT_ENTITY_LIST_LIMIT` / `MAX_ENTITY_LIST_LIMIT`） */
@@ -32,7 +32,7 @@ export const SUMMARY_COLUMNS: Record<ListableEntityType, SummaryColumnConfig> = 
     label1: "角色",
     key2: "personality",
     label2: "性格",
- // 2026-09（卡片 2.1）：能力列改读**面板顶层分组名**（summary.ability_panel；旧标签数组 abilities 已迁为面板）
+ // 2026-09：能力列改读**面板顶层分组名**（summary.ability_panel；旧标签数组 abilities 已迁为面板）
     key3: "ability_panel",
     label3: "能力",
   },
@@ -46,16 +46,16 @@ export const SUMMARY_COLUMNS: Record<ListableEntityType, SummaryColumnConfig> = 
   },
   location: { key1: "type", label1: "类型" },
   hook: { key1: "status", label1: "状态", key2: "payoff_timing", label2: "回收时机" },
- // C1 类型补全（event 时间轴事件；服务端 event 摘要为空对象，时间轴专属 UI 由 C2 实现）
+ // 类型补全（event 时间轴事件；服务端 event 摘要为空对象，时间轴专属 UI 在时间轴页）
   event: { key1: "description", label1: "描述" },
- // G2.3 类型补全（G2 时间标签点：data 空、无专属摘要字段——「timepoint → 无专属摘要字段」，
+ // 类型补全（时间标签点：data 空、无专属摘要字段——「timepoint → 无专属摘要字段」
  // 空 key = 摘要列渲染「—」占位，与 event 摘要缺失同款防御）
   timepoint: { key1: "", label1: "" },
 };
-// 注：reference 列配置已随T3 移除——参考资料已有独立中栏 tab（#/references），
+// 注：reference 列配置已移除——参考资料已有独立中栏 tab（#/references），
 // 实体二级 tab 不再渲染泛型表格（旧路由重定向），此处无 reference 分支。
 
-/** hook 枚举值 → 中文（展示映射；未收录的原样显示）；详情页表单下拉复用（S3.6） */
+/** hook 枚举值 → 中文（展示映射；未收录的原样显示）；详情页表单下拉复用 */
 export const HOOK_STATUS_LABEL: Record<string, string> = {
   planted: "已埋设",
   progressing: "推进中",
@@ -108,9 +108,9 @@ export const CREATE_FIRST_FIELD: Record<ListableEntityType, CreateFirstFieldConf
     input: "select",
     options: ["planted", "progressing", "resolved", "abandoned"],
   },
- // C1 类型补全（event 时间轴事件；时间轴专属创建 UI 由 C2 实现）
+ // 类型补全（event 时间轴事件；时间轴专属创建 UI 在时间轴页）
   event: { key: "description", label: "描述", input: "text" },
- // G2.3 类型补全（G2 时间标签点：data 空——name = 时间标签文本即全部字段；
+ // 类型补全（时间标签点：data 空——name = 时间标签文本即全部字段
  // 空 key = 行内新建仅 name 输入，EntityList 对空 key 跳过 data 字段与首字段输入）
   timepoint: { key: "", label: "", input: "text" },
 };

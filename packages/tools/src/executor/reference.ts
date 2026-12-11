@@ -1,9 +1,9 @@
 // 执行类工具：参考资料
 // execute_create_reference——propose_create_reference 确认后经 executeProposal 调度，
 // 复用 executeCreateEntity（type='reference' + data 合并），补 data.type 缺省 material。
-// 与 S6.7 其他执行工具同：不注册 registry（LLM 不可见）。
+// 与其他执行工具同：不注册 registry（LLM 不可见）。
 //
-// 正文装载（卡 12.9，与 12.7a 的服务端约定一致）：
+// 正文装载（与服务端约定一致）：
 // - 提案的 `data.content` = **纯文本摘录**（可含换行），落库时从 entities.data 拆出
 //   （`data` 只留 type/url/tags 等短字段）
 // - 真相 = `document_records.content`：按行拆为**段落块**（shared `plainTextToParagraphBlocks`

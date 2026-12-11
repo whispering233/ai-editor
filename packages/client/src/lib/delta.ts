@@ -1,4 +1,4 @@
-// Delta 展示辅助纯函数（S5.4；shared types/entity.ts DeltaChange/DeltaRecord/ComputeStateResult +
+// Delta 展示辅助纯函数（shared types/entity.ts DeltaChange/DeltaRecord/ComputeStateResult
 // 「Delta 变更追踪」——op 语义 set/update/add/remove，2026-08 修订）
 // 用途：大纲节点变更记录面板与实体详情状态预览共用；保持薄封装，UI 组件只做编排
 import type { DeltaChange, DeltaOp } from "@whispering233/ai-editor-shared";

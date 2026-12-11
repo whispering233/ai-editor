@@ -1,4 +1,4 @@
-// T2.2 原子写核心测试（临时文件 + fsync + rename，禁止直接覆盖）
+// 原子写核心测试（临时文件 + fsync + rename，禁止直接覆盖）
 import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

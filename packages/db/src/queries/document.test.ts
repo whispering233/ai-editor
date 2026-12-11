@@ -1,4 +1,4 @@
-// 卡 12.2 块文档读写测试：首写 / 覆盖写（版本戳推进 + created_at 不动）/ 复合主键 / 删除 / 未知 owner
+// 块文档读写测试：首写 / 覆盖写（版本戳推进 + created_at 不动）/ 复合主键 / 删除 / 未知 owner
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db } from "../connection.js";

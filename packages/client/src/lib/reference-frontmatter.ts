@@ -1,4 +1,4 @@
-// 「导入 md 新建」的 frontmatter 取值（卡 12.8）：shared 的 frontmatter 工具已随文件机制退役（卡 12.7b），
+// 「导入 md 新建」的 frontmatter 取值：shared 的 frontmatter 工具已随文件机制退役，
 // 这里按新契约做**本地最小实现**——只回答一件事：从 markdown 文本里取条目名 + 正文。
 // 契约（docs/api/30-api-entity.md「参考资料正文的导入导出」）：文本以 `---` 行开头且存在闭合 `---` 行时，
 // 块内 `title:` 值 = 条目名、闭合行之后的部分 = 正文；**不解析 tags/category**；无 frontmatter 用文件名去扩展名。

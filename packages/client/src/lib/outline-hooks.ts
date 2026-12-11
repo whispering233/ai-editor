@@ -1,4 +1,4 @@
-// 大纲节点伏笔标记纯函数（S9.2）
+// 大纲节点伏笔标记纯函数
 // 数据流：Outline.tsx 并行三请求（GET /relation，source_type=outline_node，relation_type 单值）→
 // 本模块 buildNodeHookMarks 聚合为「节点 id → 标记列表」→ 节点行 title 尾紧凑徽标渲染
 import { HOOK_RELATION_TYPES } from "@whispering233/ai-editor-shared";
@@ -11,7 +11,7 @@ export const HOOK_MARK_TYPES = HOOK_RELATION_TYPES;
 /** 单个标记类型（运行时值 = HOOK_MARK_TYPES 元素） */
 export type HookMarkType = (typeof HOOK_MARK_TYPES)[number];
 
-/** 单个节点标记：类型 + 对端伏笔（联表 targetName 优先、id 兜底——同 S9.1 dependencyNames 口径） */
+/** 单个节点标记：类型 + 对端伏笔（联表 targetName 优先、id 兜底——同 dependencyNames 口径） */
 export interface NodeHookMark {
   relationType: HookMarkType;
  /** 对端伏笔 id（relation targetId） */
@@ -30,7 +30,7 @@ function typeRank(relationType: string): number {
 }
 
 /**
- * 关系行 → 节点标记映射（S9.2 数据流第二步：API 响应 → 按 source_id 分组）。
+ * 关系行 → 节点标记映射（数据流第二步：API 响应 → 按 source_id 分组）。
  * - 过滤（语义防御——查询端已按 source_type/relation_type 过滤，纯函数内再做形状校验防脏数据）：
  * relation_type ∈ plants/advances/resolves 且 source_type = outline_node 且 target_type = hook；
  * 其余关系（depends_on/involves/plot_edge、hook 作 source 的 plants 等）不构成节点标记

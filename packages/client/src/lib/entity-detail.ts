@@ -1,4 +1,4 @@
-// 实体详情页辅助纯函数与配置（S3.6）
+// 实体详情页辅助纯函数与配置
 import { CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
 import type { EntityType, RelationType } from "@whispering233/ai-editor-shared";
 import { HOOK_STATUS_LABEL, HOOK_TIMING_LABEL } from "./entity-list";
@@ -59,8 +59,8 @@ export function detailFieldsForType(type: EntityType): DetailFieldConfig[] {
         { key: "race", label: "种族", control: "text" },
         { key: "personality", label: "性格", control: "tags" },
         { key: "motivation", label: "动机", control: "textarea" },
- // 2026-09（卡片 2.1）：`abilities`（标签式能力）已由 `ability_panel`（能力面板）取代——
- // 标签编辑器不再渲染；面板编辑 UI 属批次 3.4。`status` 已字段级删除（非仅隐藏）
+ // 2026-09：`abilities`（标签式能力）已由 `ability_panel`（能力面板）取代——
+ // 标签编辑器不再渲染；面板编辑 UI 属另一批改动。`status` 已字段级删除（非仅隐藏）
       ];
  /** 设定基础信息（K2 修订，2026-08）：parent_id（层级 belongs_to）与 category （废弃）不参与；
   * `tags` = 分类标签（统一字段，快捷选择既有标签）、`rules` = 规则条款（仅详情页编辑），见 */
@@ -99,14 +99,14 @@ export function detailFieldsForType(type: EntityType): DetailFieldConfig[] {
         { key: "notes", label: "备注", control: "textarea" },
         { key: "expected_resolve_node_id", label: "预计回收节点", control: "outline-node" },
       ];
- // C1 类型补全（event 时间轴事件：data 字段 description/tags[]——time_label
- // 已随 G2 移除（时间标签 = 时间点挂载）；时间轴专属 UI 由 C2 实现，本分支为数据驱动表单的字段配置）
+ // 类型补全（event 时间轴事件：data 字段 description/tags[]——time_label
+ // 已移除（时间标签 = 时间点挂载）；时间轴专属 UI 另在时间轴页实现，本分支为数据驱动表单的字段配置）
     case "event":
       return [
         { key: "description", label: "描述", control: "textarea" },
         { key: "tags", label: "标签", control: "tags" },
       ];
- // G2.3 类型补全（G2 时间标签点：data 空——时间标签文本 = name，仅名称可编辑，
+ // 类型补全（时间标签点：data 空——时间标签文本 = name，仅名称可编辑
  // 无 data 字段区；详情页表单按「未出现的字段不渲染」自然退化为纯名称表单）
     case "timepoint":
       return [];

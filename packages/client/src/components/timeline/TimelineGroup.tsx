@@ -1,4 +1,4 @@
-// 时间轴组块（G2.3，G2 布局线框：时间点组块）
+// 时间轴组块（布局线框：时间点组块）
 // 职责：组标题行（大圆点 + 左侧折叠按钮 + 时间点名；右侧：事件计数 + [+ 在此时间点新建事件] +
 // [移入回收站]）+ 组内事件堆叠；**未挂载兜底区复用本组件**（timepoint = null）。
 // 组标题行对齐大纲交互模式——单击 = 时间点详情（#/timepoints/:id 通用实体详情页，一级化）、
@@ -6,9 +6,9 @@
 // AskAiButton 已移除——右键菜单替代（注入会话上下文 + 建立关联））。
 // 拖拽柄视觉已移除（O3）：draggable 仍设在组标题行根，悬停 title 提示拖拽能力，无 GripVertical 图标。
 // 折叠按钮位序（O4）：移至组标题**左侧**（标题前，同大纲页折叠箭头在标题左边），不再靠右。
-// 拖拽（G2 双轨）：
-// - 时间点整组拖拽：draggable 设在**组标题行根**（组内事件行各自 draggable——G2 恢复单条拖拽，
-// 两者是兄弟节点不嵌套，无 F4 防误拖冲突）；dragover/drop 以标题行中点判定插入位（容器协调）
+// 拖拽（双轨）：
+// - 时间点整组拖拽：draggable 设在**组标题行根**（组内事件行各自 draggable——恢复单条拖拽，
+// 两者是兄弟节点不嵌套，无防误拖冲突）；dragover/drop 以标题行中点判定插入位（容器协调）
 // - 未挂载区**不可拖拽**（无时间点可排，线框）；组内事件可拖入（move_to null 移除挂载）
 // 行内编辑（点击时间点名进入，替代原「重命名」按钮）：Enter 提交（onRename 回调交页面
 // PUT + 刷新）、Esc 取消、失焦保存；saving 守卫防 Enter+blur 双提交（悲观提交：提交期间保持编辑态，
@@ -27,7 +27,7 @@ import { useSaveShortcut } from "../../lib/save-shortcut";
 import { TimelineEvent, type EventDragHandlers } from "./TimelineEvent";
 import { MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 
-/** 拖拽来源（G2 双轨：时间点整组 / 事件单条；容器协调用，经 dataTransfer + ref 双通道） */
+/** 拖拽来源（双轨：时间点整组/事件单条；容器协调用，经 dataTransfer + ref 双通道） */
 export type TimelineDragSource = { kind: "timepoint"; id: string } | { kind: "event"; id: string };
 
 interface TimelineGroupBlockProps {
@@ -110,7 +110,7 @@ export function TimelineGroupBlock({
   const [saving, setSaving] = useState(false);
   const isUngrouped = timepoint === null;
   const title = isUngrouped ? "未挂载" : timepoint.name;
-  // 拖拽态（G2 双轨：时间点整组 / 事件单条——拖拽来源命中本组/本行 → opacity-50）
+  // 拖拽态（双轨：时间点整组/事件单条——拖拽来源命中本组/本行 → opacity-50）
   const groupDragging =
     dragSource !== null && dragSource.kind === "timepoint" && dragSource.id === groupId;
 
@@ -141,7 +141,7 @@ export function TimelineGroupBlock({
     }
   }
 
-  // Ctrl/Cmd+S（B2）：重命名编辑中 → 提交（Enter 同语义）；未编辑时不参与
+  // Ctrl/Cmd+S：重命名编辑中 → 提交（Enter 同语义）；未编辑时不参与
   useSaveShortcut(() => commitRename(), editing);
 
   /** 组标题行单击：单击 = 时间点详情（`#/timepoints/:id`——通用实体详情页承载；不用 `#/timeline/:id` 是因为
@@ -185,7 +185,7 @@ export function TimelineGroupBlock({
         // 组标题行内容（圆点列 + 内容列）
         const rowChildren = (
           <>
-            {/* 大圆点（F4 样式：mx-auto 居中于轴线列，圆心 = 轴线；z-10 + 不透明背景盖住穿过的轴线；
+            {/* 大圆点（mx-auto 居中于轴线列，圆心 = 轴线；z-10 + 不透明背景盖住穿过的轴线；
                 mt-[6px] = 组标题文字中心（标题行 py-1 4px + text-sm 行盒中心 10px = 14px，
                 圆点 16px 中心 offset 8px → 14 - 8 = 6px）；未挂载区虚线弱化（italic muted 配套） */}
             <div className="w-[22px] shrink-0">

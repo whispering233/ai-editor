@@ -1,8 +1,8 @@
-// S6.7 executor 门面测试（executeProposal）
+// executor 门面测试（executeProposal）
 // 覆盖：
 // - 提案类型（`PROPOSAL_TOOLS`）→ 执行函数（`EXECUTOR_TOOLS`）映射正确（proposal → 执行函数 → 结果落库；含 create_hook
 // → create_entity(type=hook) + plants 关系适配、update_hook → update_entity 适配、
-// propose_reorder_timepoints → reorder_timepoints 批量重排（G2，取代 F9 的 reorder_events））
+// propose_reorder_timepoints → reorder_timepoints 批量重排（取代已废弃的 reorder_events））
 // - 未知提案类型 → 抛错（防静默）
 // - **执行类不注册 registry**：工具注册表（LLM 可见）不包含任何 EXECUTOR_TOOLS 名
 import { describe, expect, it } from "vitest";
@@ -281,7 +281,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     }
     const newOrder = [ids[2], ids[0], ids[1]];
     const result = executeProposal(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: newOrder }));
-    expect(result).toEqual({ reordered: 3 }); // 批量操作无单对象 id（ExecutorResult.id 可选，F9/G2）
+    expect(result).toEqual({ reordered: 3 }); // 批量操作无单对象 id（ExecutorResult.id 可选）
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(newOrder);
   });
 

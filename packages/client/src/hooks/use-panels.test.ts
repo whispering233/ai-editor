@@ -1,4 +1,4 @@
-// use-panels 纯函数测试（F7 三栏布局）：默认值换算（1:5:4 按视口）、localStorage 防御解析、
+// use-panels 纯函数测试（三栏布局）：默认值换算（1:5:4 按视口）、localStorage 防御解析、
 // 宽度收敛（min/max 与取整）。hook 本体依赖 window/localStorage（含拖拽/持久化副作用），
 // node 环境不渲染（仓库无 jsdom，与 chat-panel.test.tsx 同约定）；纯函数已从 hook 抽出独立可测。
 import { describe, expect, it } from "vitest";

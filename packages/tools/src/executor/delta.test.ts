@@ -1,6 +1,6 @@
-// S6.7 执行类工具测试：Delta（add_delta）
+// 执行类工具测试：Delta（add_delta）
 // 覆盖：写路径正确性（order 服务端全局单调生成、changes 原样落库）、
-// description 取 **proposal.summary**（S6.6 delta.ts 执行器取 summary 作人类可读描述）
+// description 取 **proposal.summary**（delta.ts 执行器取 summary 作人类可读描述）
 import { describe, expect, it } from "vitest";
 
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -92,7 +92,7 @@ describe("add_delta", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
  // hook.status 是写路径同步的事实字段（重放基座即最新值 → update+from 必然假冲突）：
- // executor 直写 db 绕过提案层守卫，本层必须自行拒绍（与卡片 1.5 的锚点兜底同模式）
+ // executor 直写 db 绕过提案层守卫，本层必须自行拒绍（锚点兜底同模式）
     const rejected: DeltaChange[] = [
       { field: "status", op: "update", from: "planted", to: "progressing" },
       { field: "status", op: "add", value: "x" },

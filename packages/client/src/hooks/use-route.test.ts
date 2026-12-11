@@ -1,4 +1,4 @@
-// parseHashRoute 纯函数单测（T7.1 路由骨架）
+// parseHashRoute 纯函数单测（路由骨架）
 import { describe, expect, it } from "vitest";
 import { parseHashRoute } from "./use-route";
 
@@ -61,7 +61,7 @@ describe("parseHashRoute", () => {
     ["#/settings", ["settings"]],
     ["#/practice", ["practice"]],
     ["#/practice/sample-1", ["practice", "sample-1"]],
-    // 练习工作区其余四页（卡 6）：三张素材页 + 自由练习（含子路径）
+    // 练习工作区其余四页：三张素材页 + 自由练习（含子路径）
     ["#/author", ["author"]],
     ["#/works", ["works"]],
     ["#/style", ["style"]],

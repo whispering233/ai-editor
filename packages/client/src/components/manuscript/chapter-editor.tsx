@@ -9,14 +9,14 @@
 // 保存：**自动保存**——编辑器内容变化 → 空闲 1500ms 落盘（lib/manuscript 的 createAutosave），
 // 卸载 / 切路由前 flush（useEffect cleanup）；保存失败必须可见（顶部错误条 + 重试，不静默）。
 // 组件已卸载时（切章那一刻）错误条与冲突框都无处呈现 ⇒ 改走全局 toast（`unmountedRef` 门）。
-// 手动「保存」（卡 14.1）：工具条右端按钮**恒发一次 PUT**（即使无待存内容也重发，保证点击必有
+// 手动「保存」：工具条右端按钮**恒发一次 PUT**（即使无待存内容也重发，保证点击必有
 // 可见反应）——是用户侧保底入口，**不是**关页面/退出桌面版的自动兜底。
 // Ctrl/Cmd + S（契约 DESIGN.md §设置页「快捷键」区）：与本页「保存」同语义（`saveNow`，串行化在途保存），
 // 快捷键只做保存（不生成存档、不推云端；链路见 lib/save-shortcut）。
 // 冲突（409 DOCUMENT_STALE）：对话框二选一——「重新加载（丢弃本地）」重拉服务端版本并换 key 重挂
 // 编辑器，「覆盖保存」重发且**不带 base_updated_at**（服务端据此跳过冲突检查）。
 // 章节不存在 / 已软删（404 OUTLINE_NODE_NOT_FOUND）→ 页面 404 态（写法同 OutlineDetail）。
-// 导入导出（卡 12.6；2026-11 补单章 TXT，契约 docs/api/110-api-manuscript.md「导入导出（无端点）」）：纯客户端——导出 md（**先确认有损**）
+// 导入导出（2026-11 补单章 TXT，契约 docs/api/110-api-manuscript.md「导入导出（无端点）」）：纯客户端——导出 md（**先确认有损**）
 // / 块 JSON（无损）/ 纯文本 TXT（两种排版，**不弹确认框**），导入 md（往返比对，有损时必须用户确认后才覆盖）/ 块 JSON（浅校验失败即可见错误）。
 // 判定与文件名规则在 lib/document-io（node 可测）；对话框与下载走既有全局 confirm / 临时 <a download>。
 // TXT 取编辑器最新块 JSON（`latestRef`，**含未保存改动**），排版 / 文件名复用整本 TXT 的 shared 函数。
@@ -173,7 +173,7 @@ export function ChapterEditor({
   const [charCount, setCharCount] = useState(0);
   // 编辑器重挂信号（BlockNote 非受控：重新加载 / 丢弃本地改动后必须换 key 重挂）
   const [editorEpoch, setEditorEpoch] = useState(0);
-  // 导入导出的入口（卡 12.6）：md 互转要有编辑器实例 → 实例就绪后回调拿到能力出口；null = 编辑器未挂载
+  // 导入导出的入口：md 互转要有编辑器实例 → 实例就绪后回调拿到能力出口；null = 编辑器未挂载
   const [editorApi, setEditorApi] = useState<DocumentEditorApi | null>(null);
   /** 隐藏的文件选择框（导入入口；桌面形态不加原生能力，同一套 <input type="file">） */
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -186,11 +186,11 @@ export function ChapterEditor({
     setUnsavedChanges("chapter", unsavedForUnload);
   }, [unsavedForUnload]);
   useEffect(() => () => setUnsavedChanges("chapter", false), []);
-  /** 最近一次保存**完成**的本地时刻（卡 13.6）：瞬态，不持久化；null = 本页尚未保存过（无时间戳） */
+  /** 最近一次保存**完成**的本地时刻：瞬态，不持久化；null = 本页尚未保存过（无时间戳） */
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
-  /** 历史抽屉（C2）：打开时抽屉自己把右栏临时收起（见 chapter-history-drawer.tsx） */
+  /** 历史抽屉：打开时抽屉自己把右栏临时收起（见 chapter-history-drawer.tsx） */
   const [historyOpen, setHistoryOpen] = useState(false);
   /** 批注抽屉：打开时同样把右栏临时收起（抽屉内部处理） */
   const [annotationOpen, setAnnotationOpen] = useState(false);
@@ -200,13 +200,13 @@ export function ChapterEditor({
   const [reviewRequested, setReviewRequested] = useState(false);
   /** 抽屉里选中的批注（点正文高亮或点行都会置位；关抽屉即清空） */
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<string | null>(null);
-  // 专注模式（卡 13.4）：**瞬态**全局标志（不持久化，路由变化由 MainPanel 的守卫归零）
+  // 专注模式：**瞬态**全局标志（不持久化，路由变化由 MainPanel 的守卫归零）
   const focusMode = useUiStore((s) => s.focusMode);
   const setFocusMode = useUiStore((s) => s.setFocusMode);
   // 码字悬浮面板（会话累计）：当前项目 id + 变更记入口；数字只在客户端内存
   const projectId = useProjectStore((s) => s.config?.id ?? null);
   const recordDelta = useWritingSessionStore((s) => s.recordDelta);
-  // 「回填本章摘要」（C2）：一条普通用户消息 + 本次发送的 focus_node_id（照练习页既有姿势）
+  // 「回填本章摘要」：一条普通用户消息 + 本次发送的 focus_node_id（照练习页既有姿势）
   const sendMessage = useChatStore((s) => s.sendMessage);
   const requestFocusInput = useChatStore((s) => s.requestFocusInput);
   // 生成中：`sendMessage` 在 streaming 时直接 return（无任何可见反馈）⇒ 按钮必须同时禁点
@@ -557,7 +557,7 @@ export function ChapterEditor({
     await saveContent(latestRef.current ?? "", { force: true });
   }
 
-  /** 历史恢复成功（C2）：服务端已把目标内容写进库 ⇒ 本地不再发第二次请求—— 前移版本戳 + 换 key 重挂编辑器（BlockNote 非受控）⇒ 正文与字数立即更新（不刷新页面）；
+  /** 历史恢复成功：服务端已把目标内容写进库 ⇒ 本地不再发第二次请求—— 前移版本戳 + 换 key 重挂编辑器（BlockNote 非受控）⇒ 正文与字数立即更新（不刷新页面）；
    * 待存内容已由抽屉在恢复前 flush，这里 reset 只为防旧内容被调度器回写。 */
   function applyRestoredContent(info: {
     content: string;
@@ -718,14 +718,14 @@ export function ChapterEditor({
   // 卸载 / 切章：撤销在途补全（灰字与失败 toast 不能落到另一章）
   useEffect(() => () => abortSuggestion(), []);
 
-  /** 「回填本章摘要」（C2）：一条普通用户消息 + 本次发送的 `focus_node_id`，并聚焦右栏输入框
+  /** 「回填本章摘要」：一条普通用户消息 + 本次发送的 `focus_node_id`，并聚焦右栏输入框
    *  （照练习页「让 AI 点评」的姿势；AI 读库里的本章正文，提案更新 `data.result_summary`） */
   function requestChapterSummary(): void {
     sendMessage(CHAPTER_SUMMARY_MESSAGE, { focus_node_id: chapterId });
     requestFocusInput();
   }
 
-  // ============ 导入导出（卡 12.6；2026-11 补 TXT） ============
+  // ============ 导入导出（2026-11 补 TXT） ============
 
   /** 本章文件名基名（章标题；大纲未加载时回落「正文」，与页头标题同口径） */
   function documentTitle(): string {
@@ -842,13 +842,13 @@ export function ChapterEditor({
   }
 
   return (
-    /* 页头常驻（卡 17.1，契约 DESIGN.md §Layout「中栏页头结构 → 页头常驻」）：section 用 `h-full`
+    /* 页头常驻（契约 DESIGN.md §Layout「中栏页头结构 → 页头常驻」）：section 用 `h-full`
        恰好等于中栏滚动容器（MainPanel 的 `min-h-0 flex-1 overflow-y-auto p-6`）内容区 ⇒ 外壳不滚，
        滚动只发生在内层容器里，页头（标题/字数/保存态/上下一章/导入导出）与保存失败错误条留在视口。
-       写作面高度链（卡 15.1，DESIGN.md §Components「写作面高度」）在内层容器里续接：
+       写作面高度链（DESIGN.md §Components「写作面高度」）在内层容器里续接：
        内层 `flex min-h-0 flex-1 flex-col` → `.bn-container` / `.bn-editor` 的 `flex: 1 1 auto`
        （blocknote.css）据此吸收剩余高度 ⇒ 写作面仍铺满；工具条 `sticky` 贴的是内层容器顶（页头之下）。
-       内层容器**不得**写 `items-start`/`self-start`（交叉轴截断会让 `flex:1` 失效，见卡 16.1）。 */
+       内层容器**不得**写 `items-start`/`self-start`（交叉轴截断会让 `flex:1` 失效）。 */
     <section ref={onSectionRef} className="flex h-full min-h-0 flex-col">
       {/* 子栏页头：章标题 + 上/下一章 / 导入 / 导出（24px 图标按钮，窄列不折行）+ 元信息行（字数/保存态）。
           专注模式下整没（契约 DESIGN.md §Layout「专注模式」）——字号/保存态改由工具条右端承载；
@@ -1137,7 +1137,7 @@ export function ChapterEditor({
             status={focusMode ? statusText : undefined}
             /* 专注入口：唯一入口就在工具条右端（DESIGN.md §Components「专注模式入口」） */
             focus={{ active: focusMode, onToggle: () => setFocusMode(!focusMode) }}
-            /* 手动保存（卡 14.1）：恒发一次 PUT（不先 flush——会双发）；saving 期间禁用防连点。
+            /* 手动保存：恒发一次 PUT（不先 flush——会双发）；saving 期间禁用防连点。
                口径见 DESIGN.md §Components「为什么手动「保存」放在工具条而不是页头」 */
             save={{
               onSave: () => void saveNow(),
@@ -1161,7 +1161,7 @@ export function ChapterEditor({
         )}
       </div>
 
-      {/* 历史版本抽屉（C2）：挂载 = 打开；打开期间右栏临时收起、关闭还原（不改栏位偏好） */}
+      {/* 历史版本抽屉：挂载 = 打开；打开期间右栏临时收起、关闭还原（不改栏位偏好） */}
       {historyOpen && (
         <ChapterHistoryDrawer
           chapterId={chapterId}

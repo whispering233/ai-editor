@@ -3,7 +3,7 @@
 
 import type { RelationEndpointRef } from "../utils/relation-type.js";
 
-/** 实体类型（entities 表 type 列 CHECK 约束）——event 为时间轴事件；timepoint 为 G2 时间标签点（name=时间标签文本，data 空，G2 修订）；reference 为参考资料 */
+/** 实体类型（entities 表 type 列 CHECK 约束）——event 为时间轴事件；timepoint 为时间标签点（name=时间标签文本，data 空）；reference 为参考资料 */
 export const ENTITY_TYPES = ["character", "setting", "location", "hook", "event", "timepoint", "reference"] as const;
 
 /** 实体类型（单数，从常量派生；与 types/entity.ts 的 EntityType 一致，测试断言保证） */
@@ -27,7 +27,7 @@ export const ENTITY_TYPE_LABELS: Record<EntityTypeValue, string> = {
 };
 
 /** 预定义关系类型（关系类型表，共 17 个）：belongs_to 所属 / owns 拥有 / masters 掌握 / ally·rival·mentor·family 人物间 / kills 击杀 / appears_in 出现于大纲节点 /
- * occurs_at 发生在地点（大纲节点→地点）＋ timepoint→event 1:n 挂载（G2 时间标签点，同一关系类型双语义、端点类型区分） / plot_edge 剧情连线（画布推演）/ plants·advances·resolves 伏笔管理 / depends_on 伏笔依赖 / involves 伏笔涉及 / occurs_in 事件锚定 发生于 event→大纲节点 */
+ * occurs_at 发生在地点（大纲节点→地点）＋ timepoint→event 1:n 挂载（时间标签点，同一关系类型双语义、端点类型区分） / plot_edge 剧情连线（画布推演）/ plants·advances·resolves 伏笔管理 / depends_on 伏笔依赖 / involves 伏笔涉及 / occurs_in 事件锚定发生于 event→大纲节点 */
 export const RELATION_TYPES = [
   "belongs_to",
   "owns",

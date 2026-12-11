@@ -1,24 +1,24 @@
-// 提案对象类型 + 构造辅助（S6.6，proposal/ 模块公共层）
+// 提案对象类型 + 构造辅助（proposal/模块公共层）
 //
 // **提案是服务端运行时对象**（仅内存、不落盘、随 SSE 推送 GUI；prop_ 前缀运行时 id，
 // 不跨 client——故定义在 tools 包而非 shared）。提案仓（TTL + 条数上限 + 项目绑定，
 // 两者数值单源 = agent `runtime/proposals.ts`）
-// 属 S7.4 范围，本模块只负责**产出提案对象结构**。
+// 本模块只负责**产出提案对象结构**。
 //
 // 提案对象结构：
 // - proposal_id：prop_ 前缀（generateRuntimeId，id 约定）
-// - type：工具名（PROPOSAL_TOOLS 一员，S7.4 executor 按名调度）
-// - args：**执行信息**——确认后调用 S6.7 执行工具所需的全部参数（端点类工具已把
+// - type：工具名（PROPOSAL_TOOLS 一员，executor 按名调度）
+// - args：**执行信息**——确认后调用执行工具所需的全部参数（端点类工具已把
 // id 解析为 {source_type, source_id} 等规范化形态，执行时可直接透传）
 // - project_id：项目绑定（confirm/reject 校验归属）
 // - references：被引用对象 id + updated_at 快照——实体/关系用自身 updated_at、
-// 大纲节点用节点级 updated_at；确认（S7.5）时按 kind 重校验
+// 大纲节点用节点级 updated_at；确认时按 kind 重校验
 // （存在性 + updated_at 比对，失败 409 PROPOSAL_STALE）。大纲**父容器**引用
 // （check: "exists"）只校验存在且未软删——父节点版本戳含 children 变更，
 // 同父下新增/移入本身就会推进它，按版本比对会误伤兄弟提案
 // - summary：一句话摘要（tool_result + GUI 展示）
 // - createdAt：ISO 8601（应用层写入约定；TTL 计算基准）
-// - preview（F9 起可选）：结构化预览细节（如 propose_reorder_timepoints 的 { changes: [...] }）——
+// - preview（可选）：结构化预览细节（如 propose_reorder_timepoints 的 { changes: [...] }）——
 // 随 tool_execution_end 帧的 result.details 推送 GUI 展示提案卡；未设置时回退为
 // { type, summary, args }（既有提案工具的默认预览形态）。
 //
@@ -53,13 +53,13 @@ export interface ProposalReference {
   check?: "version" | "exists";
 }
 
-/** 提案对象（仅内存；S7.4 提案仓存储，S7.5 confirm/reject 消费） */
+/** 提案对象（仅内存；提案仓存储，confirm/reject 消费） */
 export interface Proposal {
  /** 运行时 id（prop_ 前缀，id 约定） */
   proposal_id: string;
  /** 工具名（propose_*，PROPOSAL_TOOLS 一员） */
   type: string;
- /** 执行信息：确认后 S6.7 执行工具可直接使用的参数（含派生端点类型等规范化形态） */
+ /** 执行信息：确认后执行工具可直接使用的参数（含派生端点类型等规范化形态） */
   args: Record<string, unknown>;
  /** 项目绑定（confirm/reject 校验与当前项目一致） */
   project_id: string;
@@ -67,10 +67,10 @@ export interface Proposal {
   references: ProposalReference[];
  /** 一句话摘要（tool_result + GUI 展示） */
   summary: string;
- /** 结构化预览细节（F9 起可选）：如 propose_reorder_timepoints 的 { changes: string[] }（顺序变化说明，供前端提案卡 JSON 展示）；
+ /** 结构化预览细节（可选）：如 propose_reorder_timepoints 的 { changes: string[] }（顺序变化说明，供前端提案卡 JSON 展示）；
   * 随 tool_execution_end 帧的 result.details 推送 GUI。未设置时回退为 { type, summary, args }（既有提案工具默认预览形态，行为不变）。 */
   preview?: Record<string, unknown>;
- /** ISO 8601 创建时间（应用层写入约定；TTL 计算基准，S7.4） */
+ /** ISO 8601 创建时间（应用层写入约定；TTL 计算基准） */
   createdAt: string;
 }
 
@@ -80,8 +80,8 @@ export interface ToolProposalResult {
   summary: string;
 }
 
-/** 构造提案对象（S6.6 产出）：生成 prop_ id + 绑定 project_id + 应用层写入 createdAt。返回**完整 Proposal**（供 S7.4 提案仓存储）；run 函数只把 { proposal_id, summary } 作为 tool_result 返回。
- * **入口约定**：build 为纯产出层（无 signal 参数，不做中止检查）——S7.4 提案仓统一走各工具 run 入口（含 checkProposalAborted）；build 仅供构建期复用（测试断言结构），直接调用方自行保证无并发取消语义。 */
+/** 构造提案对象（产出）：生成 prop_ id + 绑定 project_id + 应用层写入 createdAt。返回**完整 Proposal**（供提案仓存储）；run 函数只把 { proposal_id, summary } 作为 tool_result 返回。
+ * **入口约定**：build 为纯产出层（无 signal 参数，不做中止检查）——提案仓统一走各工具 run 入口（含 checkProposalAborted）；build 仅供构建期复用（测试断言结构），直接调用方自行保证无并发取消语义。 */
 export function buildProposal(
   ctx: ToolContext,
   type: string,
@@ -154,7 +154,7 @@ export function requireOutlineNode(ctx: ToolContext, nodeId: string): OutlineFil
 
 /**
  * 按 id 取**章**节点（存在且未软删 + `type === "chapter"`）；否则抛错。
- * **锚点仅章**：伏笔锚点（卡片 1.3：埋设 / 推进 / 回收）与变更记录锚点（卡片 1.5）
+ * **锚点仅章**：伏笔锚点（埋设/推进/回收）与变更记录锚点
  * 一律为章——卷太粗、场景太碎（见 `docs/db/10-db-novel.md` 预定义关系类型表、
  * `docs/design/10-data-model.md` §14.7）。
  * 与 REST 创建路径（`server/src/routes/relation.ts` / `server/src/routes/delta.ts` 校验）同口径；

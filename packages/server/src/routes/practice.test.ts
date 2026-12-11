@@ -1,4 +1,4 @@
-// 卡 3 作家文风练习 REST 端点测试：/api/v1/practice/*（13 个端点，2026-10 改版）
+// 作家文风练习 REST 端点测试：/api/v1/practice/*（13 个端点，2026-10 改版）
 //
 // **形态：经 `startServer` 装配真实 app**（不是手搭 Hono）——前置守卫 `requireKind("practice")`
 // 的挂载点只在 `index.ts` 一处，手搭 app 会漏掉「index.ts 少挂一组 / 顺序挂错（守卫写在

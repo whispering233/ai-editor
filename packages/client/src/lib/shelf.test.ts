@@ -1,9 +1,9 @@
-// 书架行判定纯函数（卡 23.5）：当前书只按项目 id 判。
+// 书架行判定纯函数：当前书只按项目 id 判。
 // 为什么单测纯函数而不是渲 Dashboard——client 无 jsdom，zustand 的 SSR 快照读不到预置书架。
 import { describe, expect, it } from "vitest";
 import { isCurrentBook } from "./shelf";
 
-// 当前书判定（卡 23.5 抽为纯函数；卡 23.2 oracle 登记的防御用例随结构改造一并落地）：
+// 当前书判定（抽为纯函数；oracle 登记的防御用例随结构改造一并落地）：
 // 「已打开 / 高亮」的判据只能是**项目 id**——按书名会在同名不同 id 的书并存时高亮错行。
 describe("isCurrentBook", () => {
   const book = {

@@ -7,11 +7,11 @@ import type { CreateRelationBody, RelationSummaryItem } from "./api";
 /** occurs_in 关系类型（event → outline_node 锚定，多对多） */
 export const OCCURS_IN = "occurs_in";
 
-/** occurs_at 关系类型（timepoint → event 挂载，1:n，G2） */
+/** occurs_at 关系类型（timepoint → event 挂载，1:n） */
 export const OCCURS_AT = "occurs_at";
 
 /** 从详情 relations 提取事件锚定节点关系：occurs_in 且 sourceId === eventId （事件为 source 端—— 方向约定；
- * 与 C3 列表页「N 节点」计数同口径）。其余方向/类型（如其他事件为 source）不参与展示。 */
+ * 与列表页「N 节点」计数同口径）。其余方向/类型（如其他事件为 source）不参与展示。 */
 export function occursInRelations(
   relations: readonly RelationSummaryItem[],
   eventId: string,
@@ -42,7 +42,7 @@ export function mountedTimepointId(
   return mounted === undefined ? null : mounted.sourceId;
 }
 
-/** occurs_at 挂载请求体（timepoint → event，G2；组内「+ 在此时间点新建事件」挂载用） */
+/** occurs_at 挂载请求体（timepoint → event；组内「+ 在此时间点新建事件」挂载用） */
 export function buildOccursAtRelationBody(
   timepointId: string,
   eventId: string,

@@ -24,7 +24,7 @@ type TabKey = "general" | "llm" | "advanced" | "rules" | "backup" | "shortcuts";
 
 export default function Settings() {
   const [tab, setTab] = useState<TabKey>("llm");
-  /** 跨页意图（卡 6）：只驱动顶层 tab，**不消费**（消费与清空由 `BackupSection` 负责） */
+  /** 跨页意图：只驱动顶层 tab，**不消费**（消费与清空由 `BackupSection` 负责） */
   const pendingPane = useCloudStore((s) => s.pendingSettingsPane);
   const bridge = desktopBridge();
 

@@ -1,4 +1,4 @@
-// API schema 测试（T1.4）：按 示例做 parse 通过与拒绝用例
+// API schema 测试：按示例做 parse 通过与拒绝用例
 import { describe, expect, it } from "vitest";
 import { CHARACTER_PRIORITIES } from "../constants/entity.js";
 import { INLINE_SUGGESTION_BEFORE_CHARS } from "../constants/inline-suggestion.js";
@@ -73,7 +73,7 @@ describe("ErrorCode 完整性", () => {
       "VALIDATION_ERROR",
       "ENTITY_NOT_FOUND",
       "RELATION_EXISTS",
-      "EVENT_ALREADY_MOUNTED", // G2 occurs_at 1:n 重复挂载（assertEventSingleOccursAt 抛出 → 409）
+      "EVENT_ALREADY_MOUNTED", // occurs_at 1:n 重复挂载（assertEventSingleOccursAt 抛出 → 409）
       "RELATION_NOT_FOUND",
       "OUTLINE_NODE_NOT_FOUND",
       "OUTLINE_ANCESTOR_DELETED",

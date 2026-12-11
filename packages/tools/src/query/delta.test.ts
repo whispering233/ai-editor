@@ -1,4 +1,4 @@
-// S6.3 查询工具测试：compute_state / get_delta_history
+// 查询工具测试：compute_state / get_delta_history
 // 覆盖：compute_state 透传 db 累积语义（conflicts 标注不抛 409）/ 目标实体缺失 → null /
 // at_node 不存在 → 抛错（工具失败语义）/ get_delta_history 按 order 排序 /
 // targetName 联表填充 / 可见性三态过滤（delta 自身 / 触发节点 / 目标端点软删）

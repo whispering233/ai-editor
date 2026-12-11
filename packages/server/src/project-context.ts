@@ -46,7 +46,7 @@ setProjectTick({
   onTick: (project) => void maybeAutoPush(project), // 内部自记失败状态，永不 reject
 });
 
-/** 设置当前项目（create/open 成功后调用；传 null 清空——close 时）。 B2.2：自动备份定时器跟随当前项目生命周期——设置非空 → 启动调度（open/切换/启动即打开），
+/** 设置当前项目（create/open 成功后调用；传 null 清空——close 时）。 自动备份定时器跟随当前项目生命周期——设置非空 → 启动调度（open/切换/启动即打开），
  * 清空 → 停止（close）。频率变化（restore 等）由调度器 tick 内重读 config 自行跟随。 */
 export function setCurrentProject(project: ProjectContext | null): void {
   // 旧项目的对话运行时在此释放：中止在途流 → dispose 会话订阅 → 清空提案仓
@@ -85,7 +85,7 @@ export function rethrowGuardingDanglingProject(err: unknown): never {
 }
 
 /**
- * data.db 打开 + schema 版本对齐的**唯一管道**（卡 2.8 收敛）：
+ * data.db 打开 + schema 版本对齐的**唯一管道**（两条打开路径收敛为这一条）：
  * 开机路径（detectProject）与显式 `POST /project/open` 共用，避免两条路径语义漂移。
  *
  * 语义（`docs/design/10-data-model.md` §7 三态分流）：
@@ -139,11 +139,11 @@ function logStartupOpenFailure(root: string, err: unknown): void {
 }
 
 /**
- * 显式初始化新项目（S1.2 create 路由专用，「首次初始化三文件」语义）：
+ * 显式初始化新项目（create 路由专用，「首次初始化三文件」语义）：
  * 建目录（mkdir recursive，含嵌套不存在的父目录）→ 写 project.json（id=proj- 前缀 nanoid、
  * name 默认取目录名、language 默认 zh、schema_version=SCHEMA_VERSION，created_at/updated_at
  * 应用层写当前 ISO 时间）→ 写 outline.json 最小空树 → openDatabase 建 data.db（自动建表）
- * → setUserVersion(SCHEMA_VERSION)（S1.1 审核建议：brand-new 库立即写版本号，
+ * → setUserVersion(SCHEMA_VERSION)（审核建议：brand-new 库立即写版本号
  * 避免后续 open 时 ensureSchemaCompatible 触发无意义重建并留空库 data.db.v0.bak）。
  *
  * @param configOverride 可选覆盖 {name?, language?, kind?, author_id?}（create 请求的 config 字段）；

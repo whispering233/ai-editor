@@ -1,4 +1,4 @@
-// S5.2 computeState 测试：按**章序前缀**累积 Delta 计算实体到达状态（四段规则）
+// computeState 测试：按**章序前缀**累积 Delta 计算实体到达状态（四段规则）
 // 覆盖：跨章累积（章序前缀，含跨章 update 依赖证明应用序）/ 同章内按 order /
 // 四 op 语义（set/update/add/remove，含 remove 首个匹配与值不存在静默忽略）/
 // 字段路径（点分嵌套：顶层精确键优先 / 对象段按键 / 数组段按 name 取先序第一个 /
@@ -125,7 +125,7 @@ describe("computeState 章序前缀累积", () => {
 
 /**
  * 计数一次调用内提交给 SQLite 的**语句数**（包裹 db.prepare——drizzle 每查询 prepare 一次）：
- * 卡 2.6 批量化护栏用，不依赖实现细节的语句内容，只看“语句数是否随章数增长”。
+ * 批量化护栏用，不依赖实现细节的语句内容，只看“语句数是否随章数增长”。
  */
 function countPreparedStatements(db: Db, fn: () => void): number {
   const original = db.prepare;
@@ -493,7 +493,7 @@ describe("computeState 目标节点 → 进度章映射", () => {
   });
 });
 
-// ============ 字段路径（点分嵌套，卡片 2.4） ============
+// ============ 字段路径（点分嵌套） ============
 
 /** 便捷：读 state 里面板某叶子的值（测试断言用；state 为计算产物，形状由用例自定） */
 function panelLeafValue(state: Record<string, unknown>, group: string, leaf: string): unknown {

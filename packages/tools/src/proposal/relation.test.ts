@@ -1,6 +1,6 @@
-// S6.6 提案类工具测试：关系（propose_add/remove_relation）
+// 提案类工具测试：关系（propose_add/remove_relation）
 // 覆盖：tool_result 仅 { proposal_id, summary } 无预览 / args 规范化执行形态
-// （端点类型生成时自动识别，S6.7 直接消费）/ 引用快照（实体自身 / 节点级 updated_at，
+// （端点类型生成时自动识别，直接消费）/ 引用快照（实体自身 / 节点级 updated_at，
 //）/ **不落盘**（关系表零变化）/ 端点不存在/软删、关系不可见抛错/
 // signal aborted
 import { describe, expect, it } from "vitest";

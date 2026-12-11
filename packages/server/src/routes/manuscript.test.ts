@@ -1,4 +1,4 @@
-// 卡 12.4 章正文路由测试：GET/PUT /api/v1/manuscript/:chapterNodeId
+// 章正文路由测试：GET/PUT /api/v1/manuscript/:chapterNodeId
 // 覆盖：首写/读取（空文档语义）、覆盖写版本戳推进、非章 400、不存在/软删 404、坏 content 400、
 // 409 DOCUMENT_STALE、省略 base 即覆盖、空块数组合法（charCount 0）、
 // charCount 与派生投影一致（直查 SQLite）、保存无 Delta 副作用、purge 级联删正文行；

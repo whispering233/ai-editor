@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @whispering233/ai-editor-server 入口（T6.1 服务骨架）
+// @whispering233/ai-editor-server 入口（服务骨架）
 //
 // 职责：
 // - startServer(projectRoot, opts?)：检测/初始化项目→ 装配 Hono（错误中间件 +
@@ -134,7 +134,7 @@ async function readFileSafe(filePath: string): Promise<Buffer | null> {
 /**
  * 启动服务：
  * 1. 检测项目（detectProject）：目录含 project.json → 打开并设为当前项目（部署场景「启动即用」）；
- * 无 project.json → 待命（不初始化、不建文件——前端 Dashboard 引导 create/open，S1.4）
+ * 无 project.json → 待命（不初始化、不建文件——前端 Dashboard 引导 create/open）
  * 2. 装配 Hono：errorHandler → originCheck → 路由（health + project + settings + SPA）
  * 3. 监听端口：dev 被占直接报错；生产被占自动 +1 重试
  * 启动后不拉起系统浏览器：地址由调用方打印（bin 入口启动日志 / 桌面版窗口 / 测试）
@@ -158,7 +158,7 @@ export async function startServer(projectRoot: string, options: StartServerOptio
  // chat/request/usage/http；文件不存在/非法 JSON/结构不符 → 全关且不阻断启动；运行中改配置文件不生效——热加载 YAGNI）
   initDebugConfig(root);
 
-  // 云端存档状态初始化（卡 2）：创作根是 `cloud.json` 的定位依据（注入后 `cloud/state.ts` 才能
+  // 云端存档状态初始化：创作根是 `cloud.json` 的定位依据（注入后 `cloud/state.ts` 才能
   // 读写配置；未注入 → 一律视为未配置——仅影响测试/降级路径，不阻断启动）
   initCloudState(root);
 
@@ -173,7 +173,7 @@ export async function startServer(projectRoot: string, options: StartServerOptio
   const project = detectProject(root) ?? detectLastProject(root);
   if (project !== null) {
     setCurrentProject(project); // 启动即打开（部署场景）；null 则保持待命
- // S4.2 启动一致性校验：以大纲节点软删为准补标 DB 关联记录
+ // 启动一致性校验：以大纲节点软删为准补标 DB 关联记录
  //（先 DB 后 JSON 崩溃窗口的幽灵形态兜底，幂等；无软删节点不输出日志）
     logSoftDeleteReconcile(reconcileSoftDelete(project));
   }
@@ -266,7 +266,7 @@ export async function startServer(projectRoot: string, options: StartServerOptio
     port: actualPort,
     project,
     close: async () => {
-      stopAutoBackup(); // B2.2：服务关闭停止自动备份调度（无残留句柄）
+      stopAutoBackup(); // 服务关闭停止自动备份调度（无残留句柄）
       await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
       if (project !== null) {
         closeProject(project); // 待命态（project=null）无连接可释放

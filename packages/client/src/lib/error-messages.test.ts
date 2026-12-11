@@ -1,4 +1,4 @@
-// describeOpenError 纯函数测试（S1.4 补丁）：错误码 → 引导文案映射锁定
+// describeOpenError 纯函数测试：错误码 → 引导文案映射锁定
 // 追加：describeImportError / describeExportError（导出/导入错误码映射）
 import { describe, expect, it } from "vitest";
 import {

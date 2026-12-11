@@ -1,4 +1,4 @@
-// T2.1 建表与 schema 版本管理测试
+// 建表与 schema 版本管理测试
 // 临时目录建库，断言表结构 / 索引 / CHECK 约束 / user_version 读写往返
 import { beforeEach, describe, expect, it } from "vitest";
 import { getTableConfig, type SQLiteTable } from "drizzle-orm/sqlite-core";

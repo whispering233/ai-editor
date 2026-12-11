@@ -1,4 +1,4 @@
-// 自由练习详情页（`#/free/:pieceId`，卡 5）SSR 走查：仓内无 jsdom/@testing-library（既有纪律：
+// 自由练习详情页（`#/free/:pieceId`）SSR 走查：仓内无 jsdom/@testing-library（既有纪律：
 // 不引新依赖），用 `react-dom/server` 直渲染纯展示层。
 // 契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「自由练习详情」（页头 title = 题目、空题写「待出题」；
 // 三段 = 题目卡（空题态 `[让 AI 出题]` + 一行 `caption-text` 引导）→ 我的稿 → 点评卡；

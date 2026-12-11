@@ -37,7 +37,7 @@ export interface InsertAnnotationInput {
   body: string;
   /** v1 恒 'ai'（作者写批注未排期） */
   author?: string;
-  /** 意见类型；缺省 general（T02 起工具必传） */
+  /** 意见类型；缺省 general（工具必传） */
   kind?: AnnotationKind;
   now: string;
 }

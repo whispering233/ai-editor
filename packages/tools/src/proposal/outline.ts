@@ -1,8 +1,8 @@
-// 提案类工具：大纲（S6.6，「提案类」3 个 + C1 文本更新 1 个）
+// 提案类工具：大纲（「提案类」3 个 + 文本更新 1 个）
 // propose_outline_node / propose_move_node / propose_delete_node / propose_update_outline_node
 //
 // 语义：只产出提案对象并返回 { proposal_id, summary }（2026-08 修订：tool_result 不含预览）；
-// **不落盘、不写任何数据**（与 S6.7 create_outline_node/move_node/delete_node 对比的核心差异）。
+// **不落盘、不写任何数据**（create_outline_node/move_node/delete_node 对比的核心差异）。
 //
 // 生成时校验：
 // - propose_outline_node：parent_id 缺省挂根（**2026-09：只有 volume 能缺省挂根**；chapter 只能挂 volume、
@@ -59,7 +59,7 @@ export function buildProposeOutlineNode(ctx: ToolContext, args: ProposeOutlineNo
 export const runProposeOutlineNode = proposalRun(buildProposeOutlineNode);
 
 /** 产出移动大纲节点提案（目标父须可容纳该层级）：parent_id 可为 "root"（**只有 volume 可挂 root**——db moveOutlineNode 支持 parentId === "root"，AI 可提案「把卷移到树首」），
- * root 恒存在、非节点，跳过 requireOutlineNode 且**不采集 root 引用快照**（与 propose_outline_node 缺省挂根语义对齐）；order = 目标父 children 数组中的目标位置（0 起），超出长度的行为（clamp 或抛错）由 S6.7/db 执行时定义，生成时不做上限校验。 */
+ * root 恒存在、非节点，跳过 requireOutlineNode 且**不采集 root 引用快照**（与 propose_outline_node 缺省挂根语义对齐）；order = 目标父 children 数组中的目标位置（0 起），超出长度的行为（clamp 或抛错）由 /db 执行时定义，生成时不做上限校验。 */
 export function buildProposeMoveNode(ctx: ToolContext, args: ProposeMoveNodeArgs): Proposal {
   const node = requireOutlineNode(ctx, args.node_id);
   const references = [refOutlineNode(node)];

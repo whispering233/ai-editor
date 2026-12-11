@@ -6,7 +6,7 @@
 
 import type { DictionaryEntityType } from "../constants/entity.js";
 
-/** 实体类型（entities 表 type 列；event 为时间轴事件；timepoint 为 G2 时间标签点，name=时间标签文本；reference 为参考资料） */
+/** 实体类型（entities 表 type 列；event 为时间轴事件；timepoint 为时间标签点，name=时间标签文本；reference 为参考资料） */
 export type EntityType = "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "reference";
 
 /** 实体（API 响应形态，camelCase；对应 GET /api/v1/entity/:type/:id 详情） data 为各类型专属字段（Record 透传，snake_case 原样） */
@@ -53,7 +53,7 @@ export interface EntityRow {
   name: string;
  /** JSON 列解析后的对象 */
   data: Record<string, unknown>;
- /** 线性序（G2）：event/timepoint 类型内线性；setting 为同级组内线性序；
+ /** 线性序：event/timepoint 类型内线性；setting 为同级组内线性序；
  * NULL = 未参与排序 */
   sort_order: number | null;
   created_at: string; // ISO 8601，应用层写入

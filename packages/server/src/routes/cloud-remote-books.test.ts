@@ -1,4 +1,4 @@
-// 云端书架端点测试（卡 23.6）：GET /cloud/remote-books（列云端书目录）与 POST /cloud/import-book（导入为新书）。
+// 云端书架端点测试：GET /cloud/remote-books（列云端书目录）与 POST /cloud/import-book（导入为新书）。
 //
 // 契约：docs/api/100-api-cloud.md（字段与错误码）、docs/design/40-cloud-sync.md §10（三条为什么）。
 // 云端用**内存版最小 WebDAV**（stub 全局 fetch）：能精确构造「工作根不存在 / 无法解析 id 的目录 /

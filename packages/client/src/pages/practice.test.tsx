@@ -1,8 +1,8 @@
-// 文风练习列表页（`#/practice`，卡 4 改版）渲染走查：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
+// 文风练习列表页（`#/practice`）渲染走查：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
 // 用 `react-dom/server` 直渲染。契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「文风练习列表」
 // + §Layout「中栏页头结构」（页头常驻模板）、`docs/api/120-api-practice.md`「范文样本」（列表项字段）。
 //
-// 覆盖（对应卡 4）：
+// 覆盖：
 // - 按作品分组：组标题 = 作品名 +「N 篇范文」；分组顺序 = 预置作品清单顺序 + 末尾「其他」；无样本的组不渲染
 //   （顺序与兜底由 `lib/practice.test.ts` 的 `practiceSampleGroups` 钉住，这里钉 DOM 形态）
 // - 组内 `[+ 新建样本]`（预选该组作品）+ 页头右端组 `[+ 新建样本]`（默认「其他」）
@@ -84,7 +84,7 @@ describe("练习列表页容器（#/practice）", () => {
     const html = renderHtml(<Practice />);
     expect(html).toContain("文风练习");
     expect(html).toContain("新建样本");
-    expect(html).not.toContain("新建目标"); // 旧「新建目标」入口已删（卡 4）
+    expect(html).not.toContain("新建目标"); // 旧「新建目标」入口已删
   });
 
   it("首帧 = 骨架而非空态（空态只在真拿到空列表后出现，避免加载中误报「还没有」）", () => {

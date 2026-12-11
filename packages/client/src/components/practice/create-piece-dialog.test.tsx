@@ -1,4 +1,4 @@
-// 新建题目弹窗内容体渲染走查（卡 5）：仓内无 jsdom（既有纪律：不引新依赖），用 `react-dom/server`
+// 新建题目弹窗内容体渲染走查：仓内无 jsdom（既有纪律：不引新依赖），用 `react-dom/server`
 // 直渲染**内容体**（弹窗外壳走 `createPortal`，SSR 不支持——同
 // `components/practice/create-sample-dialog.test.tsx` 的边界）。
 // 契约：`docs/ui/DESIGN.md` §作家文风练习区「新建题目弹窗」（题目必填 `input` + 写作要求可空 `Input.TextArea`）、

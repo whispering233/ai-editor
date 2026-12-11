@@ -1,7 +1,7 @@
-// S6.6 提案类工具测试：Delta（propose_add_delta）
+// 提案类工具测试：Delta（propose_add_delta）
 // 覆盖：tool_result 仅 { proposal_id, summary } 无预览 / 完整提案结构（args 规范化执行形态 +
-// 触发节点/目标两端点引用快照）/ **不落盘**（Delta 表零新增——S6.7 对比核心差异）/
-// 触发节点非章拒绝（卡片 1.2：锚点仅章）/ 节点不存在/软删、目标不存在抛错 / signal aborted
+// 触发节点/目标两端点引用快照）/ **不落盘**（Delta 表零新增——对比核心差异）/
+// 触发节点非章拒绝（锚点仅章）/ 节点不存在/软删、目标不存在抛错 / signal aborted
 import { describe, expect, it } from "vitest";
 
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -211,7 +211,7 @@ describe("propose_add_delta", () => {
   it("character 已移除字段（卡片 5.4）：status/abilities 拒绝；自定义字段/别名/面板叶子不受影响", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强", data: { alias: "影" } });
- // 卡 2.1 已把两者从 schema 移除（status 无展示面、abilities 经 007 迁为 ability_panel）
+ // 已把两者从 schema 移除（status 无展示面、abilities 经 007 迁为 ability_panel）
     for (const field of ["status", "abilities"] as const) {
       expect(() =>
         runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field, op: "set", to: "x" }] }),

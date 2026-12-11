@@ -1,4 +1,4 @@
-// S3.1 实体 CRUD 测试：create/list/get/update/softDelete
+// 实体 CRUD 测试：create/list/get/update/softDelete
 // 覆盖：id 前缀与 type 校验、q 模糊/分页/四组合排序、软删过滤、
 // 部分更新浅合并、级联软删计数与幂等、时间戳
 import { beforeEach, describe, expect, it } from "vitest";
@@ -106,7 +106,7 @@ describe("listEntities", () => {
     expect(chars.total).toBe(3);
     expect(chars.items).toHaveLength(3);
     const aqiang = chars.items.find((i) => i.name === "阿强")!;
- // 2026-09（卡片 2.1）：character 摘要不再含 status（字段已移除，残留键不解析不展示）
+ // 2026-09：character 摘要不再含 status（字段已移除，残留键不解析不展示）
     expect(aqiang.summary).toEqual({ role: "主角" });
     const azhen = chars.items.find((i) => i.name === "阿珍")!;
     expect(azhen.summary).toEqual({ role: "配角" });
@@ -183,7 +183,7 @@ describe("listEntities", () => {
     expect(first.items[0].name).toBe("李四"); // 最后创建
   });
 
- // 角色优先级排序（2026-09，卡 1）：rank 由 shared 常量顺序派生（json_extract data.priority）
+ // 角色优先级排序（2026-09）：rank 由 shared 常量顺序派生（json_extract data.priority）
   it("sort=priority：档位序（主角 → 龙套）→ 同级 updated_at 降序；未分级（缺键 / null / 脏值）沉底", () => {
  // 名字统一前缀 + q 过滤：与 beforeEach 的种子数据隔离，断言可写全序
     const seed = (name: string, data?: Record<string, unknown>): void => {
@@ -535,7 +535,7 @@ describe("getEntitySummaryStats（S6.3 工具 get_entity_summary 下沉）", () 
     const result = getEntitySummaryStats(db, "character");
     expect(result.total).toBe(2);
     expect(result.byRole).toEqual({ 主角: 1, 配角: 1 });
- // 卡片 2.2：character 的 status 字段已移除 → 不再输出 byStatus
+ // character 的 status 字段已移除 → 不再输出 byStatus
     expect(result.byStatus).toBeUndefined();
  // 顶层分组名跨角色累加；同频按名称序（火系 2 > 剑术/水系 1）
     expect(result.topAbilities).toEqual([
@@ -801,7 +801,7 @@ describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
   });
 });
 
-// ============ 时间标签点（G2）：listTimepoints + moveTimepoint + occurs_at 挂载 ============
+// ============ 时间标签点：listTimepoints + moveTimepoint + occurs_at 挂载 ===========
 
 describe("listTimepoints（G2 时间标签点列表）", () => {
  /** 造 n 个 timepoint，sort_order 按给定序列赋值（NULL 表示未设） */
@@ -1032,7 +1032,7 @@ describe("eventOccursAt / assertEventSingleOccursAt（G2 occurs_at 1:n 挂载）
       relation_type: "occurs_at",
       deleted_at: null,
     });
- // 事件的挂载与前端展示（G2.3）所需字段齐备
+ // 事件的挂载与前端展示所需字段齐备
     expect(rel.created_at).toBe("2026-08-01T00:00:00Z");
   });
 
@@ -1221,7 +1221,7 @@ describe("moveSetting（设定同级手动排序：改父 + 同级重排复合�
   });
 });
 
-// ============ 卡 12.7a：reference 列表摘要读 content_text 投影 ============
+// ============ reference 列表摘要读 content_text 投影 ===========
 
 describe("listEntities reference 摘要（content_text 投影，卡 12.7a）", () => {
   it("content 摘要来自文档表投影（截断 120），data 里的旧正文不再进列表响应", () => {

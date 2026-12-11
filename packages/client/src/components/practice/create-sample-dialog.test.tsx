@@ -1,4 +1,4 @@
-// 新建范文样本弹窗内容体渲染走查（卡 4 改版）：仓内无 jsdom（既有纪律：不引新依赖），
+// 新建范文样本弹窗内容体渲染走查：仓内无 jsdom（既有纪律：不引新依赖），
 // 用 `react-dom/server` 直渲染**内容体**（弹窗外壳走 `createPortal`，SSR 不支持——同
 // `components/character/create-character-dialog.test.tsx` 的边界）。
 // 契约：`docs/ui/DESIGN.md` §作家文风练习区「新建样本弹窗」（关联作品下拉 + 片段说明 + 范文 + 导入按钮）、

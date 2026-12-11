@@ -1,4 +1,4 @@
-// 大纲树辅助纯函数（S2.3）：父节点按类型过滤（严格三层）+ 子节点查找（move order 计算）
+// 大纲树辅助纯函数：父节点按类型过滤（严格三层）+ 子节点查找（move order 计算）
 import type { OutlineChapter, OutlineNode, OutlineTree } from "@whispering233/ai-editor-shared";
 import { numberVisibleOutline } from "@whispering233/ai-editor-shared";
 import type { OutlineNodeType } from "./api";
@@ -57,7 +57,7 @@ export function findNode(nodes: OutlineNode[], nodeId: string): OutlineNode | nu
 }
 
 /** 根到节点的祖先链（含节点自身，不含虚拟 root），如 ["vol-1","ch-3","sc-9"]；
- * 找不到返回 null。跨页定位用（U4）：展开折叠祖先使节点进入 DOM + 确认节点存在。 */
+ * 找不到返回 null。跨页定位用：展开折叠祖先使节点进入 DOM + 确认节点存在。 */
 export function findNodePath(
   nodes: OutlineNode[],
   nodeId: string,
@@ -74,7 +74,7 @@ export function findNodePath(
   return null;
 }
 
-/** 树扁平化选项（S3.6 大纲节点选择器用）：树序遍历 { id, title, depth }（root=0、卷=1、章=2） */
+/** 树扁平化选项（大纲节点选择器用）：树序遍历 { id, title, depth }（root=0、卷 = 1、章 = 2） */
 export interface FlatNodeOption {
   id: string;
   label: string;
@@ -155,7 +155,7 @@ export function shouldCommitSummary(original: string | undefined, value: string)
 }
 
 /**
- * 行内编辑提交失败后的恢复决策（S2.4 oracle 补丁）：
+ * 行内编辑提交失败后的恢复决策：
  * - OUTLINE_NODE_NOT_FOUND → "abandon"：节点已不存在（被 purge/并发删除），编辑无意义，放弃并重拉树
  * - 其余错误 → "restore"：恢复编辑态并保留用户输入，可修正后重试
  */
@@ -179,7 +179,7 @@ export function findNodeChildren(nodes: OutlineNode[], nodeId: string): OutlineN
   return search(nodes as TreeNode[]);
 }
 
-// ============ 拖拽插入位置（S13.1：上下半判定 + 插入指示线，同级排序可用） ============
+// ============ 拖拽插入位置（上下半判定 + 插入指示线，同级排序可用） ============
 
 /** 拖拽插入目标（行锚点前后 / 整行落为子级 / 顶层空白区末尾）；null = 无有效目标 */
 export type DragTarget =

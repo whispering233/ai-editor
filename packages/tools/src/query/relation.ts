@@ -1,4 +1,4 @@
-// 查询类工具：关系侧实现（S6.3）
+// 查询类工具：关系侧实现
 // query_relationships（「关系查询」→ 关系图子图）
 //
 // db 层能力确认：listRelations（db relation.ts）已实现全部所需语义——

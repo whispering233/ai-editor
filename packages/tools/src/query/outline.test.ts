@@ -1,4 +1,4 @@
-// S6.3 查询工具测试：get_outline / get_outline_path
+// 查询工具测试：get_outline / get_outline_path
 // 覆盖：分层视图（depth 1/2/3 节点数递增、volume_id 只过滤）/ 卷聚合四数（含软删不计）/
 // 所有档位都不返回 updatedAt / 缺省 = depth 1 / volume_id 不存在抛错 /
 // 软删节点整棵剔除 / 路径含 root / 节点不存在 → null / 软删节点路径 → null

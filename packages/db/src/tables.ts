@@ -24,7 +24,7 @@ export const entities = sqliteTable(
     name: text("name").notNull(),
  // data 列保持 text 模式（坏 JSON 防御在行映射层，不用 drizzle json mode）
     data: text("data").notNull().default("{}"),
- // 时间轴线性序（G2 修订）：event 与 timepoint 各类型内线性（各自 0..n-1），其余类型恒为 NULL
+ // 时间轴线性序：event 与 timepoint 各类型内线性（各自 0..n-1），其余类型恒为 NULL
     sort_order: integer("sort_order"),
     created_at: text("created_at").notNull(),
     updated_at: text("updated_at").notNull(),

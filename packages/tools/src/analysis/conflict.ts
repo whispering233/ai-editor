@@ -1,4 +1,4 @@
-// 分析类工具：detect_conflicts（跨实体设定矛盾检测，S6.4）
+// 分析类工具：detect_conflicts（跨实体设定矛盾检测）
 // 语义：从关系图自动发现设定矛盾（「A↔B 关系缺失导致的不一致」）：
 // - R1 对称缺失（error）：对称关系（注册表 `RELATION_TYPE_META[*].symmetric` = ally/rival/family）单向存在即矛盾
 // - R2 互斥并存（warning）：同一对实体同时互为盟友与对手（ally + rival 并存）

@@ -1,4 +1,4 @@
-// 练习页（`PracticeSampleSections` / `PracticeHeader`）SSR 走查（卡 10；页头口径 = 卡 4 改版）：
+// 练习页（`PracticeSampleSections` / `PracticeHeader`）SSR 走查：
 // 仓内无 jsdom/@testing-library（既有纪律：不引新依赖），用 `react-dom/server` 直渲染纯展示层。
 // 契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「练习详情」（页头 title = 片段说明空则作品名 +
 // `truncateTitle`、description = 作品名 + 作家名；范文只读 / 我的稿间接引用 `--writing-*` 且不引

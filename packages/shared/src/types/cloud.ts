@@ -37,7 +37,7 @@ export interface CloudAutoPushError {
  * - `lastSeenHeadFileName`：本机最后一次看到的云端 head（推送后 / 拉取后更新）
  * - `lastSyncAt`：上次同步成功时刻（ISO 8601）
  * - `baseEntries`：**已停写**（2026-09 会话不进包后并集合并已取消）——字段仅读侧容忍，不再写入/使用
- * - `lastAutoPushAt` / `lastAutoPushError`：自动推送的节流基准与失败标记（卡 7）
+ * - `lastAutoPushAt` / `lastAutoPushError`：自动推送的节流基准与失败标记
  */
 export interface CloudBookSyncState {
   dirName?: string;
@@ -71,7 +71,7 @@ export interface CloudConfigFile {
  * 同名字段同义）；此处保留云端语义名，供 `cloudBackupEntrySchema` / `docs/api/100-api-cloud.md` 的措辞对齐。 */
 export type CloudBackupEntry = BackupEntry;
 
-/** 云端侧状态（`GET /cloud/status` 的 `remote` 段；卡 4 起） */
+/** 云端侧状态（`GET/cloud/status` 的 `remote` 段） */
 export interface CloudRemoteState {
   /** 云端书目录名（`<书名>-<完整 projectId>`）；云端还没有这个目录 → null */
   dirName: string | null;
@@ -112,14 +112,14 @@ export interface CloudImportBookResult {
   size: number;
 }
 
-/** `POST /api/v1/cloud/pull` 响应（卡 5） */
+/** `POST /api/v1/cloud/pull` 响应 */
 export interface CloudPullResult {
   pulled: CloudBackupEntry;
   /** 覆盖前本机自动快照（restore 管道既有行为） */
   snapshot: { fileName: string; createdAt: string };
 }
 
-/** `POST /api/v1/cloud/push` 响应（卡 4） */
+/** `POST /api/v1/cloud/push` 响应 */
 export interface CloudPushResult {
   pushed: CloudBackupEntry;
   remote: { dirName: string; headFileName: string };
@@ -129,7 +129,7 @@ export interface CloudPushResult {
   snapshot?: { fileName: string };
 }
 
-/** 本机侧同步状态（`GET /cloud/status` 的 `local` 段；卡 5） */
+/** 本机侧同步状态（`GET/cloud/status` 的 `local` 段） */
 export interface CloudLocalState {
   /** 本机最后一次成功同步（推/拉）到的云端文件名（= 冲突判定基准） */
   lastPushedFileName: string | null;
@@ -156,9 +156,9 @@ export type CloudSyncState =
   | "conflict"; // 两边都有改动（需裁决）
 
 /**
- * `GET /api/v1/cloud/status` 响应（配置段 + `remote` + `local` + `state`，卡 2/4/5 逐步落地）。
+ * `GET /api/v1/cloud/status` 响应（配置段 + `remote` + `local` + `state`，4/5 逐步落地）。
  *
- * 判定口径（卡 5 定稿）：
+ * 判定口径（定稿）：
  * - 「云端有更新」= 云端文件集合 ≠ `cloud.json` 里的 `lastSeenCloudFiles`（**不看时间戳**：跨机器时钟偏差会让 head 比较漏报；集合只计可解析备份名，`.tmp-*` 等不参与）
  * - 「本机有改动」= 创作数据（三文件 + `data.db-wal` + `AGENTS.md` 的 mtime）晚于 `lastSyncAt`
  * - 无同步记录（`lastSyncAt` 缺失）时按「本机有改动」处理（保守：先推/先拉由用户决定）

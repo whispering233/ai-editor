@@ -1,8 +1,8 @@
-// 设置页「备份 → 自动备份」面板（B2 + B2.5 + B2.6；卡 3 从 backup-section 拆出）
+// 设置页「备份 → 自动备份」面板（从 backup-section 拆出）
 //
 // 挂载点 = `backup-section.tsx`（sub-nav 容器：自动备份 / 云端备份）；本文件只负责自动备份面板：
 //
-// 交互（「关键交互」+ 任务卡 B2.4/B2.5/B2.6）：
+// 交互（「关键交互」）：
 // - 频率下拉：选择即保存 PUT /project/config { backup_frequency_minutes }（null = 关闭，
 // 选项 = shared BACKUP_FREQUENCIES）；载入用 config.backupFrequencyMinutes（缺省 10 / null → 关闭选中）
 // - [备份名称（可选）输入框] + [立即备份]：POST /project/backup（带 name）→

@@ -1,4 +1,4 @@
-// entity-detail 纯函数与配置测试（S3.6 + I3b）：按类型字段配置、关系类型中文映射、表单 diff、
+// entity-detail 纯函数与配置测试（I3b）：按类型字段配置、关系类型中文映射、表单 diff、
 // 设定层级分区（parent_id 废弃改为 belongs_to 关系表达）
 import { describe, expect, it } from "vitest";
 import { CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, RELATION_TYPES } from "@whispering233/ai-editor-shared";
@@ -179,7 +179,7 @@ describe("settingHierarchyFromRelations（层级边分区——belongs_to 且两
 });
 
 describe("diffData（表单 partial 提交——只返回变更字段）", () => {
- // 2026-09（卡片 2.1）：样例改用现行 character 字段（abilities/status 均已移除；diffData 本身与字段名无关）
+ // 2026-09：样例改用现行 character 字段（abilities/status 均已移除；diffData 本身与字段名无关）
   const original = { role: "主角", age: 16, personality: ["坚韧"], alias: "阿九" };
 
   it("无变更 → null（不发请求）", () => {

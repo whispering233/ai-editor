@@ -69,7 +69,7 @@ export function practiceSampleGroups(
     }));
 }
 
-// ============ 点评卡（卡 10） ============
+// ============ 点评卡 ===========
 
 /** 点评卡的维度（读取侧归一）：字段名与卡体一致（内层恒 snake_case——`docs/api/120-api-practice.md` 「嵌套对象内部字段按公共约定原样透传」，
  * 客户端不做 camelCase 改名，避免同一概念两种拼法）。 */
@@ -138,7 +138,7 @@ export function practiceFeedbackView(
   return { summary: summary === "" ? null : summary, dimensions };
 }
 
-// ============ 稿件保存（卡 10） ============
+// ============ 稿件保存 ===========
 
 /** 保存失败的形态（页面据此分流：`PRACTICE_NOT_FOUND` → 整页 404 态，其余 → 错误条 + 重试） */
 export interface PracticeSaveFailure {
@@ -172,7 +172,7 @@ export async function savePracticeDraft(deps: PracticeSaveDeps): Promise<boolean
   }
 }
 
-// ============ 点评触发与刷新信号（卡 10） ============
+// ============ 点评触发与刷新信号 ===========
 
 /** 触发点评的**用户可见**消息文案（`60-practice.md` §5：点评触发 = 一条真实的用户消息，
  * 透明可回溯、不引入隐藏语义）；**唯一定义处**——页面与测试同源，不两处各写一份字面量。 */

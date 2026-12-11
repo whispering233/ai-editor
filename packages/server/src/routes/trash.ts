@@ -26,7 +26,7 @@ trashRoutes.get("/", (c) => {
     title: n.title,
     deletedAt: n.deleted_at,
   }));
- // 实体侧：db 层 listDeletedEntities 已返回 camelCase deletedAt（S4.1），直接透传
+ // 实体侧：db 层 listDeletedEntities 已返回 camelCase deletedAt，直接透传
   return c.json(ok({ entities: listDeletedEntities(project.db), nodes }));
 });
 
@@ -71,7 +71,7 @@ trashRoutes.delete("/outline/:nodeId", (c) => {
   }
  // 1. DB 物理清除关联关系与 Delta
   cascadePurge(project.db, subtreeIds);
- // 1b. 正文行与历史快照连带物理删（卡 12.4 / 章级历史）：仅章可写正文（写入侧守卫）——卷/场景 id 命中 0 行，幂等；
+ // 1b. 正文行与历史快照连带物理删（章级历史）：仅章可写正文（写入侧守卫）——卷/场景 id 命中 0 行，幂等；
  // 软删章的行与快照在软删期间保留（端点 404），此处为不可恢复的物理删
   for (const id of subtreeIds) {
     deleteDocumentsByOwner(project.db, "chapter", id);
@@ -81,7 +81,7 @@ trashRoutes.delete("/outline/:nodeId", (c) => {
     deleteAnnotationsByChapter(project.db, id);
   }
  // 2. JSON 原子写（移除整棵子树；物理删除的极端崩溃窗口：DB 已清、JSON 未清，
- // 不在 S4.2 一致性校验范围——其只兜软删联动，同步操作中途
+ // 不在一致性校验范围——其只兜软删联动，同步操作中途
  // 崩溃概率极低，注释明示）
   purgeOutlineNode(project.root, nodeId);
   return c.json(ok({ purged: true as const }));
@@ -120,7 +120,7 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
   if (purgeEntity(project.db, type, id) === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在: ${id}`); // 防御（上一步已确认存在）
   }
- // reference 正文行连带物理删（卡 12.7a）：软删期间行保留（还原后原样可见），
+ // reference 正文行连带物理删：软删期间行保留（还原后原样可见），
  // purge 时随实体一并清行；其余类型 id 命中 0 行，幂等
   if (type === "reference") {
     deleteDocumentsByOwner(project.db, "reference", id);

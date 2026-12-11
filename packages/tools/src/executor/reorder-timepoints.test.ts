@@ -1,4 +1,4 @@
-// G2 执行类工具测试：时间轴时间点重排（reorder_timepoints）
+// 执行类工具测试：时间轴时间点重排（reorder_timepoints）
 // 覆盖：写路径正确性（按新序重写 sort_order 0..n-1 + 全部时间点 updated_at 刷新——全量变化语义，
 // 与 moveTimepoint 只刷被移单行区分）/ 返回 { reordered: n }（批量操作无单对象 id，ExecutorResult.id 可选）/
 // 失败语义（集合不一致缺/多/重复抛错，零副作用）/ 参数防御（非数组/空数组/非字符串元素抛错）

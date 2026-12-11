@@ -1,4 +1,4 @@
-// 参考资料详情页（卡 12.8）
+// 参考资料详情页
 // - 编辑态（#/references/:id）= 详情页即编辑器：标题行内编辑 + 分类/标签/URL + 正文块编辑器 + 建立关联 + 删除
 // - 新建态（#/references/new，**单一入口**）= 名称 + 可选 URL + 分类 + 标签 + 正文（POST 创建 → 跳编辑态）；
 //   旧草稿双路由 #/references/new/md、#/references/new/link 已由 main.tsx 重定向到新入口
@@ -7,7 +7,7 @@
 // - 保存：正文**自动保存**（空闲 1500ms 落盘 + 卸载/切路由 flush + 失败可见 + 重试），
 //   名称/分类/标签/URL 与正文一起由「保存」按钮 / Ctrl+S（useSaveShortcut）手动提交；
 //   **无版本戳保护**：实体 PUT 不接受 `base_updated_at`（strict schema），并发写 = 后写覆盖，
-//   与其它实体一致（卡 12.8 裁决；章正文的 409 弹窗不适用于此页）
+//   与其它实体一致（裁决；章正文的 409 弹窗不适用于此页）
 // - 导入 / 导出（纯客户端，无端点；范式照抄 components/manuscript/chapter-editor.tsx）：导出块 JSON（无损）/ markdown（先确认有损）；
 //   导入 md / 块 JSON 覆盖正文（有损必须先确认）→ **换 key 重挂编辑器**（BlockNote 非受控）→ 交给自动保存落盘
 // 焦点上报：编辑态上报 focus_entity_type/id；新建态无实体不上报
@@ -426,7 +426,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
   return (
     <section className="flex h-full min-h-0 flex-col">
       {/* 页头（统一壳）：标题（可编辑）/ 分类徽标 + 操作区（导入 / 导出 / 建立关联 / 删除）+ 元信息行 + 分割线；
-          面包屑已随 B1 移除（返回走左栏 NavRail） */}
+          面包屑已移除（返回走左栏 NavRail） */}
       <PageHeader
         titleNode={
           <div className="flex min-w-0 items-center gap-2">
@@ -461,7 +461,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
                     : (detail?.name ?? "参考资料")}
               </PageTitle>
             )}
-            {/* 分类徽标（卡 18.1）：分类 = 类型徽标 → `TypeChip`（与列表分类列同形；
+            {/* 分类徽标：分类 = 类型徽标 → `TypeChip`（与列表分类列同形；
                 新建态不显示——新建时分类未定且下方已有分类输入区） */}
             {!draft && referenceTypeLabel(form.type) !== "" && (
               <TypeChip className="shrink-0">{referenceTypeLabel(form.type)}</TypeChip>
@@ -599,7 +599,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
               value={form.tagsInput}
               onChange={(e) => setForm((f) => ({ ...f, tagsInput: e.target.value }))}
               onKeyDown={(e) => {
-                // Enter 追加逗号继续输入（F8 回车添加下一项 + M1 修复）
+                // Enter 追加逗号继续输入（回车添加下一项 + M1 修复）
                 if (
                   e.key === "Enter" &&
                   !e.nativeEvent.isComposing &&

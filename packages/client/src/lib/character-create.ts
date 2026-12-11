@@ -158,7 +158,7 @@ export function panelNodeCount(panel: readonly AbilityPanelNode[]): number {
   return count;
 }
 
-// ============ 提交编排（卡片 3.5 (h)：把「校验失败不发请求」从结构保证升级为测试保证） ============
+// ============ 提交编排（(h) 把「校验失败不发请求」从结构保证升级为测试保证） ============
 
 /** 提交依赖（注入式，便于单测用替身断言「未发请求」）——`createEntity` 与仓内 `lib/api` 同型 */
 export interface CharacterCreateSubmitDeps {

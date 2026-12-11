@@ -179,7 +179,7 @@ describe("filterRelations（关联总览前端过滤）", () => {
   });
 });
 
-// 端点类型徽标文案（卡 5）：曾手抄一张只含四类的表，导致 event/timepoint/reference 在关联页
+// 端点类型徽标文案：曾手抄一张只含四类的表，导致 event/timepoint/reference 在关联页
 // 原样显示英文；改为派生 shared `ENTITY_TYPE_LABELS` 后本条守住「新增实体类型不再漏中文名」。
 describe("ENDPOINT_TYPE_LABEL（端点类型徽标中文名）", () => {
   it("覆盖全部实体类型（与 shared 同名同值）+ 大纲节点", () => {
@@ -193,7 +193,7 @@ describe("ENDPOINT_TYPE_LABEL（端点类型徽标中文名）", () => {
   });
 });
 
-// 端点单元格渲染序（卡 19.1）：类型徽标恒在名称前——徽标排在名称尾部时其 x 随名称长度浮动，
+// 端点单元格渲染序：类型徽标恒在名称前——徽标排在名称尾部时其 x 随名称长度浮动，
 // 短名行与长名行的徽标不在同一条竖线上（列内视觉对齐靠「位置固定」而非「等宽」）。
 // 走 react-dom/server 直渲（仓内无 jsdom，既有纪律）。
 describe("EndpointLink（端点单元格：徽标在前）", () => {

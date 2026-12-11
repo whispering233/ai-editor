@@ -1,7 +1,7 @@
-// S5.1 Delta 增删查测试：insertDelta（order 全局单调 + 返回行完整）/ listDeltasByNode
+// Delta 增删查测试：insertDelta（order 全局单调 + 返回行完整）/ listDeltasByNode
 // （按节点 + order 升序、targetName 联表两路径、目标缺失省略 name、
 // 可见性三态：自身软删 / 触发节点软删 / 目标实体或大纲节点软删）
-// + 卡 2.6 listDeltasByNodes（批量：空数组不读文件、**与逐节点查询差分等价**、三态按行生效）
+// listDeltasByNodes（批量：空数组不读文件、**与逐节点查询差分等价**、三态按行生效）
 import { beforeEach, describe, expect, it } from "vitest";
 import { join } from "node:path";
 

@@ -1,4 +1,4 @@
-// S6.7 执行类工具测试：关系（add_relation / remove_relation）
+// 执行类工具测试：关系（add_relation / remove_relation）
 // 覆盖：写路径正确性（端点类型透传 / metadata 透传 / 判重 RELATION_EXISTS 抛错 /
 // 端点不存在抛错）、remove_relation **物理删**（不置 deleted_at、不进回收站）、
 // 0 行影响抛错（fail-fast）

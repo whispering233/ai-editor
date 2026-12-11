@@ -1,4 +1,4 @@
-// API 客户端基础封装（T7.2）
+// API 客户端基础封装
 // 响应类型沿用 @whispering233/ai-editor-shared 的导出类型（z.infer 的结果，仅类型、编译期消失）；
 // 本文件不 import zod 运行时（校验执行边界：zod 校验仅在服务端执行，避免 50KB 级依赖进浏览器包）
 import type {
@@ -258,7 +258,7 @@ export function getOutline(options: { withMetadata?: boolean } = {}): Promise<Ou
   });
 }
 
-// ============ 大纲操作（S2.3；契约 = docs/api/60-api-outline.md「大纲操作」，严格三层） ============
+// ============ 大纲操作（契约 = docs/api/60-api-outline.md「大纲操作」，严格三层） ============
 
 /** 大纲节点类型（严格三层：volume → chapter → scene） */
 export type OutlineNodeType = "volume" | "chapter" | "scene";
@@ -334,7 +334,7 @@ export function deleteOutlineNode(nodeId: string): Promise<DeleteOutlineRes> {
   return apiFetch<DeleteOutlineRes>(`/outline/${nodeId}`, { method: "DELETE" });
 }
 
-// ============ 章正文（卡 12.5；契约 docs/api/110-api-manuscript.md） ============
+// ============ 章正文（契约 docs/api/110-api-manuscript.md） ============
 
 /** GET /api/v1/manuscript/:chapterNodeId 响应（共享类型见 shared manuscriptGetResSchema） */
 export interface ManuscriptRes {
@@ -542,7 +542,7 @@ export function patchAnnotation(id: string, status: AnnotationStatus): Promise<{
   return apiFetch(`/annotation/${id}`, { method: "PATCH", body: { status } });
 }
 
-// ============ 回收站（S2.3 大纲侧 + S4.4 实体侧补齐；契约 = docs/api/70-api-trash.md「回收站」） ============
+// ============ 回收站（大纲侧 + 实体侧补齐；契约 = docs/api/70-api-trash.md「回收站」） ============
 
 /** GET /api/v1/trash 响应（实体侧条目；type 为四类实体之一） */
 export interface TrashEntity {
@@ -615,7 +615,7 @@ export function clearTrash(): Promise<TrashClearRes> {
   return apiFetch<TrashClearRes>("/trash/clear", { method: "POST" });
 }
 
-// ============ 实体 CRUD（S3.5；契约 = docs/api/30-api-entity.md「实体 CRUD」，软删过滤） ============
+// ============ 实体 CRUD（契约 = docs/api/30-api-entity.md「实体 CRUD」，软删过滤） ============
 
 /** GET /api/v1/entity/:type 查询参数（snake_case）：`q` 模糊匹配 name（limit = `DEFAULT_ENTITY_LIST_LIMIT` / `MAX_ENTITY_LIST_LIMIT`）、`tag` 标签包含、
  * `parent_id` 设定递归子树（仅 setting）、`url` 来源（仅 reference，两侧归一后比较，空串 = 不过滤）。见 docs/api/30-api-entity.md */
@@ -669,7 +669,7 @@ export interface EntityDetailRes {
   updatedAt: string;
 }
 
-/** 获取实体详情（S3.6 详情页同样使用） */
+/** 获取实体详情（详情页同样使用） */
 export function getEntityDetail(type: EntityType, id: string): Promise<EntityDetailRes> {
   return apiFetch<EntityDetailRes>(`/entity/${type}/${id}`);
 }
@@ -773,12 +773,12 @@ export function moveEntityEvent(id: string, body: MoveEventBody): Promise<MoveEv
   return apiFetch<MoveEventRes>(`/entity/event/${id}/move`, { method: "PUT", body });
 }
 
-/** PUT /api/v1/entity/timepoint/:id/move（G2：时间点拖拽重排，双独立线性序——只动组间序，组内事件不动） */
+/** PUT /api/v1/entity/timepoint/:id/move（时间点拖拽重排，双独立线性序——只动组间序，组内事件不动） */
 export function moveEntityTimepoint(id: string, body: MoveEventBody): Promise<MoveEventRes> {
   return apiFetch<MoveEventRes>(`/entity/timepoint/${id}/move`, { method: "PUT", body });
 }
 
-/** POST /api/v1/entity/event/:id/move_to 请求体（复合端点：改挂载 + 重排一次事务提交，G2） */
+/** POST /api/v1/entity/event/:id/move_to 请求体（复合端点：改挂载 + 重排一次事务提交） */
 export interface MoveEventToBody {
  /** 目标时间点 id（null = 移出到「未挂载」兜底区，仅重排不建挂载） */
   timepoint_id: string | null;
@@ -786,13 +786,13 @@ export interface MoveEventToBody {
   order: number;
 }
 
-/** 事件跨组拖拽/挂载变更（G2：替代「删旧 occurs_at + 建新 + move」两步分调，事务原子；
+/** 事件跨组拖拽/挂载变更（替代「删旧 occurs_at + 建新 + move」两步分调，事务原子
  * error：404 ENTITY_NOT_FOUND / 400 VALIDATION_ERROR（timepoint 不存在或已软删）） */
 export function moveEntityEventTo(id: string, body: MoveEventToBody): Promise<MoveEventRes> {
   return apiFetch<MoveEventRes>(`/entity/event/${id}/move_to`, { method: "POST", body });
 }
 
-// ============ 关系（S3.6；契约 = docs/api/40-api-relation.md「关系」，物理删） ============
+// ============ 关系（契约 = docs/api/40-api-relation.md「关系」，物理删） ============
 
 /** GET /api/v1/relation 列表项（联表填充的端点名称；depth=1 紧邻展示用） */
 export interface RelationSummaryItem {
@@ -887,7 +887,7 @@ export function updateRelationMeta(
   return apiFetch<UpdateRelationMetaRes>(`/relation/${id}`, { method: "PUT", body: { metadata } });
 }
 
-// ============ Delta（S5.4；契约 = docs/api/50-api-delta.md「Delta 变更追踪」 + shared delta*Schema） ============
+// ============ Delta（契约 = docs/api/50-api-delta.md「Delta 变更追踪」 + shared delta*Schema） ============
 
 /** GET /api/v1/delta/node/:nodeId 响应（按节点查该节点触发的全部 Delta） */
 export interface DeltaByNodeRes {
@@ -929,12 +929,12 @@ export interface CreateDeltaRes {
   applied: DeltaRecord;
 }
 
-/** 追加属性变更记录（S12.3 变更记录创建入口用） */
+/** 追加属性变更记录（记录创建入口用） */
 export function createDelta(body: CreateDeltaBody): Promise<CreateDeltaRes> {
   return apiFetch<CreateDeltaRes>("/delta", { method: "POST", body });
 }
 
-// ============ 书架（S1.5；GET /api/v1/project/list，服务端扫描 books/ 子目录） ============
+// ============ 书架（GET/api/v1/project/list，服务端扫描 books/子目录） ============
 
 /** GET /api/v1/project/list 响应：**直接复用 shared 的 schema 根类型**
  *（字段增减只改 schema，不在客户端镜像一份） */
@@ -945,7 +945,7 @@ export function listProjects(): Promise<ProjectList> {
   return apiFetch<ProjectList>("/project/list");
 }
 
-// ============ 项目开/建/关（S1.4；「项目管理」+ S1.2 server 路由） ============
+// ============ 项目开/建/关（「项目管理」+ server 路由） ============
 
 /** POST /api/v1/project/create 请求体（snake_case；config 可选；
  * `prompt` 已移除（strict 拒绝）——项目规则改由 PUT /project/agents 写入） */
@@ -980,7 +980,7 @@ export function createProject(
   });
 }
 
-/** POST /api/v1/project/open 响应（S1.2：openResSchema 核心字段 + rebuilt/fromVersion 附加字段） */
+/** POST /api/v1/project/open 响应（openResSchema 核心字段 + rebuilt/fromVersion 附加字段） */
 export interface OpenProjectRes {
   id: string;
   name: string;
@@ -1183,7 +1183,7 @@ export async function importProjectZip(file: File, name: string): Promise<Import
   return apiFetch<ImportProjectRes>("/project/import", { method: "POST", body: form });
 }
 
-// ============ 备份管理（B2.4 + B2.6；契约 = docs/api/20-api-backup.md「备份、恢复、重命名」） ============
+// ============ 备份管理（契约 = docs/api/20-api-backup.md「备份、恢复、重命名」） ============
 
 // 备份条目响应形状单源 = shared `types/backup.ts` 的 `BackupEntry`（本文件不再手抄一份，只做再导出）
 export type { BackupEntry };
@@ -1267,7 +1267,7 @@ export function renameProject(name: string): Promise<RenameProjectRes> {
   return apiFetch<RenameProjectRes>("/project/rename", { method: "POST", body: { name } });
 }
 
-// ============ 设置（S1.4，多 provider；「系统设置」） ============
+// ============ 设置（多 provider；「系统设置」） ============
 
 /** 模型目录条目（GET /settings/llm；来自 pi 的 provider 模型目录） */
 export interface LlmModelInfo {
@@ -1342,7 +1342,7 @@ export function resolveNames(ids: string[]): Promise<ResolveNamesRes> {
   return apiFetch<ResolveNamesRes>("/names/resolve", { method: "POST", body: { ids } });
 }
 
-// ============ 会话（U3；契约 = docs/api/80-api-chat.md「会话列表」，按项目隔离） ============
+// ============ 会话（契约 = docs/api/80-api-chat.md「会话列表」，按项目隔离） ============
 
 /** GET /api/v1/chat/sessions 响应（{sessions: ChatSessionSummary[]}，按最后活动倒序、仅当前项目） */
 export interface ChatSessionListRes {
@@ -1419,7 +1419,7 @@ export function deleteChatSession(sessionId: string): Promise<DeleteChatSessionR
   });
 }
 
-// ============ 发送消息（U5；chatSendReqSchema，契约 = docs/api/80-api-chat.md「发送消息」） ============
+// ============ 发送消息（chatSendReqSchema，契约 = docs/api/80-api-chat.md「发送消息」） ============
 
 /** POST /api/v1/chat 请求体（snake_case；`message` 必填，`session_id` 不传则新建会话）。形状 = shared `chatSendReqSchema`，`context` 复用 `FocusContext`；
  * 实际发送由 `use-sse` 的 fetchSSE 承担（SSE 帧流，不走 apiFetch 的 JSON 包裹）——本文件只保留请求体类型。 */
@@ -1434,7 +1434,7 @@ export interface SendChatMessageBody {
   branch_from?: string;
 }
 
-// ============ 提案确认/拒绝（S8.2；契约 = docs/api/80-api-chat.md「提案确认」 + shared proposalConfirmResSchema/proposalRejectResSchema） ============
+// ============ 提案确认/拒绝（契约 = docs/api/80-api-chat.md「提案确认」 + shared proposalConfirmResSchema/proposalRejectResSchema） ============
 
 /** POST /api/v1/proposal/:proposalId/confirm 响应（字段同 shared proposalConfirmResSchema） */
 export interface ConfirmProposalRes {

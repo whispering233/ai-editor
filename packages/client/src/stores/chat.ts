@@ -375,7 +375,7 @@ export function describeStreamError(code: string, message: string): string {
 }
 
 /**
- * 提案动作非错误的 toast 文案映射（S7.5 三错误码 STALE/NOT_FOUND/MISMATCH
+ * 提案动作非错误的 toast 文案映射（三错误码 STALE/NOT_FOUND/MISMATCH
  * 由 store 分支处理、不经此函数）：
  * - INTERNAL_ERROR（500 执行失败）→ 引导重新生成提案（重试仍会失败，不保留重试价值）
  * - CLIENT_NETWORK_ERROR（网络层）→ 重试引导（不透传原始 fetch 错误文本）

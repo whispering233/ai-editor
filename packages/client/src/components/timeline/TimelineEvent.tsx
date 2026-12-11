@@ -69,7 +69,7 @@ export function TimelineEvent({
   const [nameValue, setNameValue] = useState("");
   /** 提交在途（防 Enter+blur 双提交；悲观提交：提交期间保持编辑态，成功后退出——同大纲 busy 守卫语义） */
   const [saving, setSaving] = useState(false);
-  // 描述展开态（F6：事件行级独立 state；展开后 line-clamp-none）
+  // 描述展开态（事件行级独立 state；展开后 line-clamp-none）
   const [expanded, setExpanded] = useState(false);
   // 描述是否超过两行（clamp 态 scrollHeight > clientHeight → 才显示「展开」）。测量时机：挂载 / 描述变化 / resize；
   // 展开态**跳过测量**（clamp 解除后恒不溢出，照测会污染 overflowing）；用 useLayoutEffect 消除首帧延迟与 CLS。
@@ -87,7 +87,7 @@ export function TimelineEvent({
     return () => window.removeEventListener("resize", check);
   }, [description, expanded]);
 
-  // Ctrl/Cmd+S（B2）：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
+  // Ctrl/Cmd+S：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
   useSaveShortcut(() => commitEdit(), editing);
 
   /** 点击事件名进入行内编辑（预填当前名） */
@@ -142,7 +142,7 @@ export function TimelineEvent({
       {/* 插入指示线（S13 模式：行上下边缘，跨圆点列与内容；共享 DropIndicator） */}
       {showInsertBefore && <DropIndicator position="top" />}
       {showInsertAfter && <DropIndicator position="bottom" />}
-      {/* 组内小圆点（F4 保留：组内事件堆叠，小圆点 size-2 bg-primary/60 居中于轴线列——
+      {/* 组内小圆点（组内事件堆叠，小圆点 size-2 bg-primary/60 居中于轴线列——
           不再画大圆点盖线，轴线容器级贯穿；mt-[16px] = 内容中心 20px - 小圆点高 8px 中心 offset 4px） */}
       <div className="w-[22px] shrink-0">
         <span
@@ -150,8 +150,8 @@ export function TimelineEvent({
           className="mx-auto mt-[16px] block size-2 rounded-full bg-primary/60"
         />
       </div>
-      {/* 内容卡（G2 事件行：从左到右 事件名 → tags；右侧：N 节点 + 直接操作按钮；
-          描述区 F6 在事件名行下方全宽换行，不挤占行内元素） */}
+      {/* 内容卡（事件行：从左到右 事件名 → tags；右侧：N 节点 + 直接操作按钮；
+          描述区在事件名行下方全宽换行，不挤占行内元素） */}
       <div className="min-w-0 flex-1 rounded-md border border-border bg-card px-3 py-2">
         <div className="flex items-center gap-2">
           {/* 事件名：点击行内编辑（Enter 提交 / Esc 取消 / 失焦保存）；stopPropagation 隔离——
@@ -212,7 +212,7 @@ export function TimelineEvent({
             />
           </span>
         </div>
-        {/* 描述区（F6）：text-sm text-muted-foreground 次要层级；两行截断 + 展开/收起；
+        {/* 描述区：text-sm text-muted-foreground 次要层级；两行截断 + 展开/收起；
              trim 后为空不渲染；「展开」仅在超过两行时出现（overflowing 运行时测量） */}
         {description.trim() !== "" && (
           <div className="mt-1.5">

@@ -1,4 +1,4 @@
-// 「从云端恢复」对话框的展示口径（卡 23.7）：行状态三分支 + 元信息文案 + 失败文案。
+// 「从云端恢复」对话框的展示口径：行状态三分支 + 元信息文案 + 失败文案。
 //
 // 契约 = docs/ui/DESIGN.md §书架主页 `cloud-remote-books-dialog`、docs/api/100-api-cloud.md
 //（GET /cloud/remote-books 字段、POST /cloud/import-book 错误码）。

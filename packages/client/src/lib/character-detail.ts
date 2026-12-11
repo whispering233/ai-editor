@@ -122,7 +122,7 @@ export interface CharacterTabState {
   positionState: CharacterPositionState;
 }
 
-/** 默认 tab 判据（卡片 3.2 原口径，保留为组合件）：设置了 `current_position` → 「阅读进度」；未设置 → 「人物档案」。 */
+/** 默认 tab 判据（原口径，保留为组合件）：设置了 `current_position` → 「阅读进度」；未设置 → 「人物档案」。 */
 export function resolveDefaultTab(currentPosition: string | null | undefined): CharacterViewTab {
   return typeof currentPosition === "string" && currentPosition.trim() !== ""
     ? "current"
@@ -152,7 +152,7 @@ export function resolvePositionState(input: {
 }
 
 /**
- * tab 判据（卡片 3.3；取代裸 `resolveDefaultTab` 作为容器入口）——两处避免错判：
+ * tab 判据（取代裸 `resolveDefaultTab` 作为容器入口）——两处避免错判：
  * 1. **`config` 未加载** → `initial` + `pending`（不得瞬时误判为「未设置」）；
  * 2. **已设置但节点已失效** → `initial` + `invalid`（阅读进度 tab 算不出有意义结果）。
  * 判据单一来源 = `resolvePositionState`（提示文案与默认 tab 不会漂移）。
@@ -168,7 +168,7 @@ export function resolveTabState(input: {
 }
 
 /** 阅读进度 tab 的进度节点默认值：`current_position` 必须在**章节点选项**里（软删/非章 → 空串 = 要求手动选择）。
- * 与 `ComputePreview` 同口径——选项只列章（状态按章序前缀累积，场景/卷只是某章的别名，卡 7.1）。 */
+ * 与 `ComputePreview` 同口径——选项只列章（状态按章序前缀累积，场景/卷只是某章的别名）。 */
 export function resolveCurrentAtNode(
   currentPosition: string | null | undefined,
   nodeIds: readonly string[],

@@ -1,7 +1,7 @@
-// 时间轴事件详情页（C4；G2.3 修订：time_label 移除 + 挂载时间点选择器）
+// 时间轴事件详情页（time_label 移除 + 挂载时间点选择器）
 // 路由：#/timeline/:id（2 段）；数据：GET /api/v1/entity/event/:id（EntityDetailRes：完整 data + relations）
-// 「详情页（#/timeline/:id）」——字段编辑（name/description/tags，G2 无
-// time_label）、**挂载时间点选择器（G2）**、occurs_in 关联管理（添加：大纲节点选择器 → POST /relation
+// 「详情页（#/timeline/:id）」——字段编辑（name/description/tags，无
+// time_label）、**挂载时间点选择器**、occurs_in 关联管理（添加：大纲节点选择器 → POST /relation
 // event → outline_node；取消：确认后 DELETE /relation/:id 物理删）、软删（H2：直接执行，级联计数 toast → 跳回列表）、
 // 三态（加载骨架 / 404 / 保存失败内联）
 // 参照：EntityDetail.tsx（保存交互/404 引导/软删直接执行）、HookPanel/Timeline OutlineNodeSelect（节点选择）
@@ -13,7 +13,7 @@
 // 提示沿用 「这条关系已经存在」）
 // - 关联节点选择器（UX3）：全屏模态 Dialog → Base UI Popover 轻量非模态弹层（components/ui/popover.tsx）——
 // 不打断详情页编辑；409 内联提示保留在 Popover 内，选择后提交成功关闭 + 重拉详情
-// - **挂载选择器（G2）**：当前挂载 = detail.relations 中 occurs_at（timepoint → event，事件为 target 端）
+// - **挂载选择器**：当前挂载 = detail.relations 中 occurs_at（timepoint → event，事件为 target 端）
 // 的 sourceId；变更即保存——POST /entity/event/:id/move_to { timepoint_id, order }（以 move_to 语义
 // 统一，事务原子），order = 事件在当前全局序中的位置（列表 index，保位不跳位）；空 = 移出未挂载。
 // 时间点/事件列表预拉（选择器选项 + 当前位置）；拉取失败 → 选择器重试（不阻塞详情主体）
@@ -96,16 +96,16 @@ export default function TimelineDetail({ id }: { id: string }) {
   const [deleteRelationTarget, setDeleteRelationTarget] = useState<RelationSummaryItem | null>(
     null,
   );
-  // 标签建议池（F8：独立补拉上限量聚合已存在标签；失败静默——无建议区，不影响表单）
+  // 标签建议池（独立补拉上限量聚合已存在标签；失败静默——无建议区，不影响表单）
   const [tagPool, setTagPool] = useState<string[]>([]);
-  // 挂载选择器数据（G2）：时间点列表（选项）+ 事件列表（当前位置保位）；失败 → 选择器重试
+  // 挂载选择器数据：时间点列表（选项）+ 事件列表（当前位置保位）；失败 → 选择器重试
   const [timepoints, setTimepoints] = useState<EntitySummary[] | null>(null);
   const [events, setEvents] = useState<EntitySummary[] | null>(null);
   const [mountDataFailed, setMountDataFailed] = useState(false);
   const [mountSaving, setMountSaving] = useState(false);
   const [mountError, setMountError] = useState<string | null>(null);
 
-  /** 补拉全量事件聚合标签池（F8；保存新标签后随 useDataRefresh 刷新，避免建议池陈旧——oracle P2） */
+  /** 补拉全量事件聚合标签池（保存新标签后随 useDataRefresh 刷新，避免建议池陈旧——oracle P2） */
   async function loadTagPool(): Promise<void> {
     try {
       const res = await listEntities("event", { limit: MAX_ENTITY_LIST_LIMIT });
@@ -115,7 +115,7 @@ export default function TimelineDetail({ id }: { id: string }) {
     }
   }
 
-  /** 挂载选择器数据（G2）：时间点列表（选项）+ 事件列表（当前位置——move_to 保位用； limit 取上限拉全量——全局事件线性序，
+  /** 挂载选择器数据：时间点列表（选项）+ 事件列表（当前位置——move_to 保位用； limit 取上限拉全量——全局事件线性序，
    * 避免超过默认页大小时 findIndex 落空）。失败 → mountDataFailed（选择器显示重试，不阻塞详情主体/表单）。 */
   async function loadMountData(): Promise<void> {
     setMountDataFailed(false);
@@ -204,7 +204,7 @@ export default function TimelineDetail({ id }: { id: string }) {
   // 成功后 saved + 本地时刻
   const saveState = saving ? "saving" : dirty ? "pending" : savedAt !== null ? "saved" : "idle";
 
-  /** 保存：buildEventDetailPatch 只提交变更字段（partial 浅合并，与 C3 编辑对话框同语义）；成功后重拉 */
+  /** 保存：buildEventDetailPatch 只提交变更字段（partial 浅合并，与编辑对话框同语义）；成功后重拉 */
   async function handleSave() {
     // 未就绪 / 保存中：本次不产生保存 ⇒ 返回 false（本次未保存）
     if (!detail || !form || saving) return false;
@@ -316,7 +316,7 @@ export default function TimelineDetail({ id }: { id: string }) {
     }
   }
 
-  // Ctrl/Cmd+S 保存（B2）
+  // Ctrl/Cmd+S 保存
   useSaveShortcut(() => handleSave(), detail !== null && form !== null);
 
   // ============ 渲染 ============
@@ -340,10 +340,10 @@ export default function TimelineDetail({ id }: { id: string }) {
   }
 
   const occurring = detail === null ? [] : occursInRelations(detail.relations, id);
-  // 标签建议（F8：按表单当前输入匹配标签池；空段不匹配 → 无建议区）
+  // 标签建议（按表单当前输入匹配标签池；空段不匹配 → 无建议区）
   const tagSuggestions = form === null ? [] : suggestTags(form.tagsInput, tagPool);
 
-  /** 点选建议填入（F8）：替换最后一段 + 追加逗号；输入框焦点由 TagSuggest onMouseDown 保持 */
+  /** 点选建议填入：替换最后一段 + 追加逗号；输入框焦点由 TagSuggest onMouseDown 保持 */
   function pickTag(tag: string) {
     setForm((f) => (f ? { ...f, tagsInput: applyTagSuggestion(f.tagsInput, tag) } : f));
   }
@@ -399,7 +399,7 @@ export default function TimelineDetail({ id }: { id: string }) {
 
       {detail && form && (
         <div className="flex flex-col gap-4">
-          {/* 信息区：基础信息表单（name + data 两字段，G2 无 time_label——时间标签 = 挂载，详情页字段编辑 + 挂载时间点选择器） */}
+          {/* 信息区：基础信息表单（name + data 两字段，无 time_label——时间标签 = 挂载，详情页字段编辑 + 挂载时间点选择器） */}
           <SectionCard title="基础信息">
             <div className="flex flex-col gap-3">
               <Field label="名称（必填）" id="event-edit-name">
@@ -419,7 +419,7 @@ export default function TimelineDetail({ id }: { id: string }) {
                   placeholder="事件发生了什么"
                 />
               </Field>
-              {/* 挂载时间点选择器（G2）：显示当前挂载 + 选择器（可清空 = 移出未挂载）；
+              {/* 挂载时间点选择器：显示当前挂载 + 选择器（可清空 = 移出未挂载）；
                   变更即保存 move_to（保位）。数据预拉失败 → 行内重试（不阻塞详情主体） */}
               <Field label="挂载时间点" id="event-edit-mount">
                 {timepoints === null ? (
@@ -456,7 +456,7 @@ export default function TimelineDetail({ id }: { id: string }) {
                   onChange={(e) => setForm((f) => (f ? { ...f, tagsInput: e.target.value } : f))}
                   placeholder="如：主线，战争（逗号/回车分隔）"
                 />
-                {/* 标签输入建议（F8：点选即填，替换最后一段 + 追加逗号；无匹配不显示） */}
+                {/* 标签输入建议（点选即填，替换最后一段 + 追加逗号；无匹配不显示） */}
                 <TagSuggest
                   suggestions={tagSuggestions}
                   visible={form.tagsInput.trim() !== ""}

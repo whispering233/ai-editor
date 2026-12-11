@@ -1,6 +1,6 @@
-// @whispering233/ai-editor-db 大纲树操作（S2.1）：创建/更新/移动/软删/还原/物理删除/回收站列表/章节序
+// @whispering233/ai-editor-db 大纲树操作：创建/更新/移动/软删/还原/物理删除/回收站列表/章节序
 // 风格：「读树 → 操作 → 原子写回」一体化（dir 语义），内部复用 storage/outline.ts 的内存操作；relations / deltas 的
-// 级联软删由上层（S2.2 路由层）组合 relation / delta 模块完成——本模块只处理 outline.json 侧。错误约定：抛
+// 级联软删由上层（路由层）组合 relation / delta 模块完成——本模块只处理 outline.json 侧。错误约定：抛
 // OutlineError（带 code），server 层 catch 映射 HttpError：NODE_NOT_FOUND → 404 OUTLINE_NODE_NOT_FOUND、
 // PARENT_NOT_FOUND → 400（父不存在是参数错误）、INVALID_HIERARCHY → 400 VALIDATION_ERROR（章只挂卷）、OUTLINE_ANCESTOR_DELETED → 409。
 
@@ -227,7 +227,7 @@ function softDeleteSubtree(node: OutlineFileNode, deletedAt: string): number {
  * 已软删节点再次软删：幂等重标（不报错）。
  *
  * @returns { children } 级联软删的子节点数（不含自身）
- * —— relations/deltas 的级联软删由上层（S2.2）组合 relation/delta 模块处理（本模块边界）
+ * —— relations/deltas 的级联软删由上层组合 relation/delta 模块处理（本模块边界）
  * @throws OutlineError NODE_NOT_FOUND
  */
 export function deleteOutlineNode(dir: string, nodeId: string, updatedAt: string): { children: number } {

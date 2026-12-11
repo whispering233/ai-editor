@@ -1,4 +1,4 @@
-// S1.1 schema 演进删库重建测试
+// schema 演进删库重建测试
 // 覆盖：版本匹配不重建 / 版本不匹配重建（备份+重置）/ 备份内容可读 / 旧版本号命名 / outline 缺失兜底
 import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -196,7 +196,7 @@ describe("ensureSchemaCompatible 版本不匹配 → 删库重建", () => {
   });
 });
 
-// ============ ensureSchemaCompatible 全新空库（卡 2.9：缺 data.db 的书） ============
+// ============ ensureSchemaCompatible 全新空库（缺 data.db 的书） ============
 
 describe("ensureSchemaCompatible 全新空库（缺 data.db）", () => {
   it("空库 + 表结构为当前 DDL → 只对齐版本号：outline.json 原样、无 .bak、连接原样", () => {
@@ -211,7 +211,7 @@ describe("ensureSchemaCompatible 全新空库（缺 data.db）", () => {
     expect(result.backups).toEqual([]);
     expect(active).toBe(db); // 连接原样（未关闭、未重建）
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
- // 大纲**未被重置**（旧逻辑会写成空树——卡 2.9 的修复点）
+ // 大纲**未被重置**（旧逻辑会写成空树的修复点）
     expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineRawBefore);
     expect(readOutlineFile(dir)).toEqual(oldTree());
  // 无任何 .bak 产物（无数据可备）

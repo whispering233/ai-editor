@@ -1,4 +1,4 @@
-// @whispering233/ai-editor-db 实体 CRUD 查询（S3.1）
+// @whispering233/ai-editor-db 实体 CRUD 查询
 //
 // （实体端点：列表 q/分页/排序 + 摘要字段、详情 + deltaCount、创建/部分更新/软删级联）、
 // （软删：常规查询默认过滤、级联软删关系与 Delta）、（updated_at 提案快照比对）。
@@ -10,7 +10,7 @@
 // event → description/tags；
 // 取舍：json_extract 免全量 parse 但需按类型动态列，SQL 复杂化；MVP 数据量小，行内解析
 // 与 better-sqlite3 字符串列一致（chat.ts 同款风格），数据量大后再优化。
-// 级联软删边界：relations/deltas 的**查询**模块 S3.2 才建——本卡只做级联软删所需 UPDATE。
+// 级联软删边界：relations/deltas 的**查询**模块才建——本模块只做级联软删所需 UPDATE。
 //
 // 查询全部经 queryDb 走 drizzle 构建器（混合风格 4A）。
 // 语义逐句对照改造（git show 52c7c13^:packages/db/src/queries/entity.ts）：
@@ -25,8 +25,8 @@
 // builder 版循环内每次 .run 重新编译 SQL（prepare 不复用）；数据量小可接受，
 // 如需极致性能可改 sql 模板（混合风格边界）——循环处注释明示
 // - data 等 JSON 列保持 text 模式：drizzle 行读出 string，写入 JSON.stringify，
-// parseDataColumn 防御解析不动（坏行返回 {}，.2 验证）
-// 事务沿用 withTransaction（native db.transaction），连接级共享已验证（15.2 验证记录①）。
+// parseDataColumn 防御解析不动（坏行返回 {}，已验证）
+// 事务沿用 withTransaction（native db.transaction），连接级共享已验证（构建器验证记录①）。
 
 import type { DictionaryEntityType, EntityDirectoryItem, EntityRow, EntitySummary, EntityType, HookStatus, OutlineFileTree, RelationRow } from "@whispering233/ai-editor-shared";
 import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, generateEntityId, normalizeSourceUrl, panelTopLevelNames } from "@whispering233/ai-editor-shared";
@@ -56,7 +56,7 @@ export interface EntityListQuery {
   type?: EntityType;
  /** 搜索关键词（模糊匹配 name；LIKE 通配符 %/_ 原样透传——模糊搜索语义，注释明示） */
   q?: string;
- /** data 字段过滤（S6.3 工具 search_entities 下沉）：status 精确匹配 data.status、tags 要求 `data.tags` 含全部
+ /** data 字段过滤（工具 search_entities 下沉）：status 精确匹配 data.status、tags 要求 `data.tags` 含全部
  * 指定 tags（AND）；摘要不含 data 故走「全行查询 + JS 层判定」。url（仅 reference，判重单源 = shared `normalizeSourceUrl`）归一为空 = 不过滤。 */
   filters?: { tags?: string[]; status?: string; url?: string };
  /** 分页偏移，默认 0 */
@@ -228,7 +228,7 @@ export function listEntityDirectory(db: Db, types: readonly DictionaryEntityType
 const parseDataColumn = (value: unknown): Record<string, unknown> =>
   parseJsonObjectColumn(value) ?? {};
 
-/** data 字段过滤（S6.3 工具 search_entities 下沉，语义见 EntityListQuery）：status 字符串相等匹配、tags 要求
+/** data 字段过滤（工具 search_entities 下沉，语义见 EntityListQuery）：status 字符串相等匹配、tags 要求
  * `data.tags` 含全部 tags（AND，**分类字段统一为 data.tags**）；url 两侧都过 shared `normalizeSourceUrl` 后比较（同 filters 注释口径）、归一为空 = 不过滤；非数组一律不匹配。 */
 function matchDataFilters(
   data: Record<string, unknown>,
@@ -273,7 +273,7 @@ function collectSettingDescendants(db: Db, rootId: string): Set<string> {
 
 /** 实体列表（GET /api/v1/entity/:type）：type 过滤 + q 模糊搜索（name LIKE）+ 排序（name/created_at/updated_at/
  * priority × asc/desc，**白名单防注入**；映射为列对象、禁止字符串拼接；event/timepoint 固定 sql 模板 NULL 沉底）
- * + 分页（limit clamp 1..`MAX_ENTITY_LIST_LIMIT`）+ **默认过滤软删**；total 为过滤后总数。filters（S6.3 下沉）/
+ * 分页（limit clamp 1..`MAX_ENTITY_LIST_LIMIT`）+ **默认过滤软删**；total 为过滤后总数。filters（由路由层下沉到本层）/
  * parentId 存在时 SQL 只做 type/q/软删、filters + 层级过滤 + 分页走 JS（AND），皆无则 COUNT + LIMIT（软删过滤恒为首条）。 */
 export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
   /** 页面行 → 摘要：reference 的 content 摘要来自文档表 `content_text` 投影——按页面 id **一次 IN 查询** （勿逐行 getDocument 造成 N+1）；
@@ -312,7 +312,7 @@ export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
           asc(entities.id),
         ]
       : [desc(entities.updated_at), asc(entities.id)];
- // event / timepoint（时间轴，G2）恒按 sort_order 升序、NULL 沉底（`sort_order IS NULL` 为 1 排最后 =
+ // event / timepoint（时间轴）恒按 sort_order 升序、NULL 沉底（`sort_order IS NULL` 为 1 排最后 =
  // SQLite 布尔序），sort/order 参数不参与排序；id 作稳定次序
   const orderByExpr =
     query.type === "event" || query.type === "timepoint"
@@ -323,7 +323,7 @@ export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
   const offset = Math.max(0, Math.trunc(query.offset ?? 0));
   const limit = Math.min(MAX_ENTITY_LIST_LIMIT, Math.max(1, Math.trunc(query.limit ?? DEFAULT_ENTITY_LIST_LIMIT)));
 
- // JS 过滤路径：filters（S6.3 工具下沉）或 parentId（上级设定筛选）存在时，SQL 只取全量候选行（type/q/软删），
+ // JS 过滤路径：filters（工具下沉）或 parentId（上级设定筛选）存在时，SQL 只取全量候选行（type/q/软删），
  // JS 层做 data / 层级过滤 + 分页；两者皆无时保持 COUNT + LIMIT SQL 原路径（行为不变）。
   if (query.filters !== undefined || query.parentId !== undefined) {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
@@ -615,10 +615,10 @@ export function moveEvent(db: Db, id: string, order: number, updatedAt: string):
   });
 }
 
-// ============ 时间标签点（G2）：listTimepoints / moveTimepoint / occurs_at 挂载 ============
+// ============ 时间标签点：listTimepoints / moveTimepoint / occurs_at 挂载 ===========
 
-/** 全部未软删时间标签点（G2）：按 sort_order 升序（NULL 沉底，id 作稳定次序）—— timepoint 的全局线性序（组间序），与 listEntities 的 event 查询同款语义。
- * G2.2/2.3（时间轴渲染、AI 排序 propose_reorder_timepoints）共用，单一事实来源查询。 */
+/** 全部未软删时间标签点：按 sort_order 升序（NULL 沉底，id 作稳定次序）—— timepoint 的全局线性序（组间序），与 listEntities 的 event 查询同款语义。
+ * 时间轴渲染与 AI 排序 propose_reorder_timepoints 共用，单一事实来源查询。 */
 export function listTimepoints(db: Db): EntityRow[] {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
   const rows = queryDb(db)
@@ -631,14 +631,14 @@ export function listTimepoints(db: Db): EntityRow[] {
 }
 
 /**
- * 移动时间标签点（PUT /api/v1/entity/timepoint/:id/move，G2）：
+ * 移动时间标签点（PUT/api/v1/entity/timepoint/:id/move）：
  * 语义与 moveEvent 完全一致（timepoint 全局线性序 0..n-1）——
  * 1. 读出全部未软删 timepoint 按 sort_order 升序（NULL 沉底，id 稳定次序）排成数组
  * 2. 目标 id 不存在或已软删 → 返回 null（路由层映射 404）
  * 3. 剔除自身后 order clamp 到 [0, 剩余数]，splice 插入
  * 4. 重写整个数组 sort_order 为 0..n-1，仅被移动行刷新 updated_at
  *
- * 注意：拖拽 timepoint **不改其下事件序**（双独立线性序，G2 修订）——
+ * 注意：拖拽 timepoint **不改其下事件序**（双独立线性序）——
  * 本函数只碰 timepoint 行，event.sort_order 与 occurs_at 关系均不动。
  * 事务：withTransaction 包住读改写（同 moveEvent，better-sqlite3 同步单连接无竞态）。
  * @returns { moved: true }；timepoint 不存在或已软删返回 null
@@ -674,7 +674,7 @@ export function moveTimepoint(db: Db, id: string, order: number, updatedAt: stri
 
 /**
  * 移动设定（PUT /api/v1/entity/setting/:id/move；修订「设定无 sort_order 语义」）：
- * **复合写**——改父 + 同级重排一次事务提交（对齐 G2 event move_to 先例）：
+ * **复合写**——改父 + 同级重排一次事务提交（对齐 event move_to 先例）：
  * 1. 存在性：目标设定不存在/已软删 → null（路由层映射 404）
  * 2. 防环（与 POST /relation 同级校验）：目标父 = 自身 → 自指；
  * 目标父的祖先链含该设定 → 成环——均抛 RelationError SETTING_CYCLE（路由层映射 400）
@@ -803,10 +803,10 @@ export function moveSetting(
 }
 
 /**
- * 事件当前挂载的时间点关系（G2 occurs_at，timepoint → event 1:n）：
+ * 事件当前挂载的时间点关系（occurs_at，timepoint → event 1:n）：
  * 查事件未软删的 occurs_at 挂载（source 为 timepoint 且 timepoint 本身未软删——
  * timepoint 软删时其 occurs_at 被级联软删，此处 EXISTS 校验是防御纵深）。
- * 供 1:n 挂载校验（assertEventSingleOccursAt）与前端展示（G2.3 时间轴渲染）使用。
+ * 供 1:n 挂载校验（assertEventSingleOccursAt）与前端展示（时间轴渲染）使用。
  * @returns 挂载关系（RelationRow，source_id = timepoint id）；未挂载/关系软删/timepoint 软删 → null
  */
 export function eventOccursAt(db: Db, eventId: string): RelationRow | null {
@@ -830,8 +830,8 @@ export function eventOccursAt(db: Db, eventId: string): RelationRow | null {
   return row === undefined ? null : rowToRelationRow(row);
 }
 
-/** occurs_at 1:n 挂载校验（G2，一个事件至多挂一个时间点）：建 occurs_at 前调用——事件已有未软删挂载 → 抛
- * RelationError（与现有关系校验风格一致，G2.2 路由层 catch 映射 409）；未挂载 → 无副作用，可继续建关系。
+/** occurs_at 1:n 挂载校验（一个事件至多挂一个时间点）：建 occurs_at 前调用——事件已有未软删挂载 → 抛
+ * RelationError（现有关系校验风格一致，路由层 catch 映射 409）；未挂载 → 无副作用，可继续建关系。
  * @throws RelationError EVENT_ALREADY_MOUNTED（已挂载） */
 export function assertEventSingleOccursAt(db: Db, eventId: string): void {
   const mounted = eventOccursAt(db, eventId);
@@ -844,7 +844,7 @@ export function assertEventSingleOccursAt(db: Db, eventId: string): void {
 }
 
 /**
- * 批量重排时间标签点（G2，注记：LLM 按时间点 name 语义排序 → 提案确认后执行）：
+ * 批量重排时间标签点（LLM 按时间点 name 语义排序 → 提案确认后执行）：
  * 1. 事务内读出当前全部未软删 timepoint id 集合（listTimepoints 同款序）
  * 2. **校验 orderedIds 与当前集合完全相等**（缺/多/重复 → 抛错）——正常由提案 references
  * 快照校验先拦截，此处为防御纵深（LLM 幻觉漏时间点 / 确认前用户已拖拽增删）
@@ -920,7 +920,7 @@ export function softDeleteEntity(db: Db, id: string, deletedAt: string): { relat
   });
 }
 
-// ============ 聚合统计（S6.3 工具 get_entity_summary 下沉，「聚合分析」） ============
+// ============ 聚合统计（工具 get_entity_summary 下沉，「聚合分析」） ============
 
 /** 实体聚合统计结果：总数 + 类型专属分布（稀疏字段，仅出现对应类型的分布） */
 export interface EntitySummaryStats {
@@ -929,7 +929,7 @@ export interface EntitySummaryStats {
   total: number;
  /** character：data.role 分布 */
   byRole?: Record<string, number>;
- /** **仅 hook**：data.status 分布（伏笔生命周期）——character 的 status 字段已移除（卡片 2.2），
+ /** **仅 hook**：data.status 分布（伏笔生命周期）——character 的 status 字段已移除，
  * 该类型不再输出本键 */
   byStatus?: Record<string, number>;
  /** setting：data.rules 标签分布（分类由 tags 承接，数组展平计数） */
@@ -939,7 +939,7 @@ export interface EntitySummaryStats {
  /** hook：data.payoff_timing 分布 */
   byPayoffTiming?: Record<string, number>;
  /** character：**能力面板顶层分组名**频率（取前 10，防 token 爆炸）——叶子名多为「等级/熟练度」
- * 类重复词，按叶子计数无意义（卡片 2.2）；条目形状沿用旧契约（`ability` = 分组名）保持输出稳定 */
+ * 类重复词，按叶子计数无意义；条目形状沿用旧契约（`ability` = 分组名）保持输出稳定 */
   topAbilities?: { ability: string; count: number }[];
 }
 
@@ -988,7 +988,7 @@ function topAbilityPanelCounts(
     .map(([ability, count]) => ({ ability, count }));
 }
 
-/** 实体聚合统计（S6.3 工具 get_entity_summary 下沉，「聚合分析」）：指定类型实体的总数 + 类型专属分布。仅统计非软删实体；分布字段按类型稀疏出现：character→byRole/topAbilities（能力面板顶层分组名）、
+/** 实体聚合统计（工具 get_entity_summary 下沉，「聚合分析」）：指定类型实体的总数 + 类型专属分布。仅统计非软删实体；分布字段按类型稀疏出现：character→byRole/topAbilities（能力面板顶层分组名）、
  * setting→byTags、location→byType、hook→byStatus/byPayoffTiming；缺字段（data 未填）不报错、不计入。 */
 export function getEntitySummaryStats(db: Db, type: EntityType): EntitySummaryStats {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
@@ -1003,8 +1003,8 @@ export function getEntitySummaryStats(db: Db, type: EntityType): EntitySummarySt
   switch (type) {
     case "character":
       result.byRole = countBy(rows.map((r) => dataOf(r).role));
- // 卡片 2.2：character 的 status 字段已移除 → 不再输出 byStatus（hook 侧 byStatus 不受影响）；
- // 能力分布改读面板顶层分组名（卡片 2.1 起 abilities 已迁为 ability_panel）
+ // character 的 status 字段已移除 → 不再输出 byStatus（hook 侧 byStatus 不受影响）；
+ // 能力分布改读面板顶层分组名（abilities 已迁为 ability_panel）
       result.topAbilities = topAbilityPanelCounts(rows, 10);
       break;
     case "setting":

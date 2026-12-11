@@ -6,7 +6,7 @@ import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import type { OutlineNodeType } from "./api";
 
-/** 节点层级是否可承载「阅读进度」（卡片 1.1 章级收窄：仅章）——卷太粗、场景太碎，写作进度只落在章上。两个入口（详情页按钮 / 大纲行右键菜单）共用本判据，
+/** 节点层级是否可承载「阅读进度」（章级收窄：仅章）——卷太粗、场景太碎，写作进度只落在章上。两个入口（详情页按钮 / 大纲行右键菜单）共用本判据，
  * 与服务端 `PUT /project/config` 校验同口径（UI 同向收窄，不留必定 400 的入口）。 */
 export function isCurrentPositionHost(nodeType: OutlineNodeType): boolean {
   return nodeType === "chapter";

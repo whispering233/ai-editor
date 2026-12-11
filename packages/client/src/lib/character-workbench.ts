@@ -1,4 +1,4 @@
-// 人物工作台（master-detail）纯函数与配置（卡 3.1）
+// 人物工作台（master-detail）纯函数与配置
 // 契约：docs/ui/DESIGN.md §数据展示 `character-workbench`（左栏 = 人物列表本身）
 // 本模块只做数据整形/选中推导/排序配置——不碰 DOM、不发请求，便于单测（仓内无 jsdom）。
 import { MAX_ENTITY_LIST_LIMIT, type EntitySummary } from "@whispering233/ai-editor-shared";

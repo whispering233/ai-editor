@@ -1,4 +1,4 @@
-// 提案路由测试（S7.5）：POST /api/v1/proposal/:proposalId/confirm | reject
+// 提案路由测试：POST /api/v1/proposal/:proposalId/confirm | reject
 // 覆盖：confirm 成功（无引用 create / 实体引用 update / 关系 remove / Delta 引用）、
 // 快照过期（实体 updated_at 变化 / 实体软删 / 关系物理删 / 大纲节点 updated_at 变化 /
 // 大纲节点软删 / Delta 级联软删 → 409 PROPOSAL_STALE，且提案被一次性移除）、
@@ -156,7 +156,7 @@ function sceneNode() {
   return findOutlineNode(readOutlineFile(getCurrentProject()!.root), "sc-1")!;
 }
 
-/** ch-1 节点（Delta 锚点仅章——卡片 1.2/1.5；引用快照口径同 sceneNode） */
+/** ch-1 节点（Delta 锚点仅章；引用快照口径同 sceneNode） */
 function chapterNode() {
   return findOutlineNode(readOutlineFile(getCurrentProject()!.root), "ch-1")!;
 }
@@ -412,7 +412,7 @@ describe("confirm 快照重校验 → 409 PROPOSAL_STALE", () => {
     const { body } = await confirmProposal(app, refsProposal.proposal_id);
     const deltaId = String(body.data?.result?.id);
     expect(deltaId).toMatch(/^delta-/);
- // 手构造带 kind=delta 引用的提案（S6.6 现无工具产出该 kind，仍须支持—— 四类引用）；
+ // 手构造带 kind=delta 引用的提案（现无工具产出该 kind，仍须支持——四类引用）；
  // updated_at 取刚插入行的真实值（confirm 结果不含 updated_at，读库取准）
     const deltaProposal: Proposal = {
       ...buildProposal(

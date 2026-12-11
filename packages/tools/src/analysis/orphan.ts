@@ -1,4 +1,4 @@
-// 分析类工具：find_orphan_elements（孤立元素诊断，S6.4）
+// 分析类工具：find_orphan_elements（孤立元素诊断）
 // 语义（四维诊断，全项目扫描）：
 // 1. unused_characters：闲置角色——从未出场（无 appears_in 且无属性变更记录），或
 // 最后活跃章序号 < 当前最新章序号（「写到第30章但角色C第10章后就没出现」，章序号现推）
@@ -76,7 +76,7 @@ export interface OrphanElementsResult {
  * 角色活跃度：appears_in 目标节点 + Delta 触发节点合并去重（卷级节点无章号，跳过）。
  * @returns { active, lastChapter }——active=false 表示从未出场；lastChapter 为最后活跃
  * 章序号（活跃点均在卷级等无章号节点时为 null，不做宽松猜测）。
- * 章序号经共享 ChapterIndex（S6.5 与伏笔工具同源）。
+ * 章序号经共享 ChapterIndex（伏笔工具同源）。
  */
 function activityOf(
   ctx: ToolContext,
@@ -150,13 +150,13 @@ function collectUnusedCharacters(
  * 软删对象（回收站）不计入任何维度（listEntities/listRelations 过滤 + listDangling* 自身
  * 未软删的前提）。signal：各维度循环中检查。
  *
- * **inconsistent_soft_deletes 与 S4.2 启动一致性校验补标范围对齐**（server/consistency.ts，
- * ——本工具诊断、S4.2 兜底修复，两侧口径必须一致）：
- * - S4.2 补标范围：relation 按端点（source_id/target_id 命中软删节点）、delta 按触发节点
+ * **inconsistent_soft_deletes 与启动一致性校验补标范围对齐**（server/consistency.ts
+ * ——本工具诊断、兜底修复，两侧口径必须一致）
+ * - 补标范围：relation 按端点（source_id/target_id 命中软删节点）、delta 按触发节点
  * （node_id 命中软删节点）——对应本维度的 relation *_deleted 与 delta trigger_deleted
- * - **delta 的大纲 target（目标端点为大纲节点且已软删）不在 S4.2 补标范围**（补标不看
+ * - **delta 的大纲 target（目标端点为大纲节点且已软删）不在补标范围**（补标不看
  * target）——该形态归 unresolved_deltas（reason=target_deleted），不列为本维度；
- * 维护者不得将 target_deleted 移入本维度（否则与 S4.2 修复范围脱节）
+ * 维护者不得将 target_deleted 移入本维度（否则与修复范围脱节）
  */
 export function findOrphanElementsFrom(
   ctx: ToolContext,
@@ -178,7 +178,7 @@ export function findOrphanElementsFrom(
  // 3. 悬空关系：端点物理删除
   const danglingRelationList: DanglingRelation[] = [];
  // 4. 跨存储软删不一致：大纲节点已软删但记录未级联（trigger_deleted / *_deleted；
- // 口径见函数头注释——与 S4.2 补标范围对齐，delta 大纲 target 归 unresolved_deltas）
+ // 口径见函数头注释——与补标范围对齐，delta 大纲 target 归 unresolved_deltas）
   const inconsistentSoftDeletes: InconsistentSoftDelete[] = [];
 
   for (const d of danglingDeltas) {

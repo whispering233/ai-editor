@@ -1,4 +1,4 @@
-// outline-hooks 纯函数测试（S9.2）：关系行 → 节点标记映射——聚合/过滤/名称兜底/稳定排序/空数据
+// outline-hooks 纯函数测试：关系行 → 节点标记映射——聚合/过滤/名称兜底/稳定排序/空数据
 import { describe, expect, it } from "vitest";
 import type { RelationSummaryItem } from "./api";
 import { buildNodeHookMarks, HOOK_MARK_TYPE_ORDER, HOOK_MARK_TYPES } from "./outline-hooks";
