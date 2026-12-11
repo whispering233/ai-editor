@@ -1,13 +1,6 @@
-// 通用 unified diff 渲染（契约 = docs/ui/DESIGN.md `text-diff`）
-//
-// 唯一实现：调试页提示词对比（`components/debug/prompt-diff.tsx` 薄壳）与章历史抽屉共用。
-// 逐行 `+`/`-` 底色、未变段折叠、行内字符级高亮都要行结构，`text-block` 只渲染给定字符串，故不复用。
-//
-// 三条显示红线：
-// 1. 未变段折叠成一行「… 未变 N 行 …」，可展开（默认折叠；一份 1000 字提示词整段铺开只是噪音）；
-// 2. 行内高亮 = **加粗 + 下划线**，不另起第三档底色（两档底色已经用掉 success/error，
-//    再叠一层同色系只会看不出层次）；
-// 3. 行号不做：`+`/`-` 前缀列就是 gutter（diff 的行号有新旧两套编号，一列装不下且没人看）。
+// 通用 unified diff 渲染（见 docs/ui/DESIGN.md「text-diff」；纯数据 = `lib/text-diff.ts`）：**唯一实现**，调试页提示词对比与章历史抽屉共用（`text-block` 只渲染给定字符串、故不复用）。
+// 三条显示红线：① 未变段折叠成一行「… 未变 N 行 …」可展开；② 行内高亮 = **加粗 + 下划线**，不另起第三档底色；
+// ③ **不做行号**（`+` / `-` 前缀列就是 gutter，diff 的新旧两套编号一列装不下且没人看）。
 import { useMemo, useState } from "react";
 import { Button } from "antd";
 import {

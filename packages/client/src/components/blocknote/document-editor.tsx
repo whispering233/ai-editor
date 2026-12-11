@@ -1,24 +1,8 @@
-// 块编辑器封装：章正文与参考资料正文共用（两处复用同一组件）。
-// - 编辑器实例 = @blocknote/react 的 useCreateBlockNote —— **初始内容只在挂载时消费一次**
-//   （BlockNote 非受控：外部改写内容必须换 key 重挂，见 chapter-editor.tsx 的 editorEpoch）
-// - 视图 = @blocknote/ariakit 变体（DESIGN.md §Colors「块编辑器」登记的第二套表皮；样式随该包引入）
-// - 常显写作工具条 = 本组件的 children（EditorToolbar）：children 落在 `.bn-container` 内、
-//   contentEditable **之外**（仍在 BlockNoteContext + ComponentsContext 之内），靠 blocknote.css 的
-//   flex `order:-1` 提到编辑器上方；选中文字时的**浮动**工具条保持默认开启（两者并存，DESIGN.md 有意）
-// - 改色唯一入口 = 同目录 blocknote.css（调用点不得写 --bn-* 覆盖或内联色值）
-// - 导入导出：md ↔ 块的互转要实例才做得了，经 `DocumentEditorApi`（onReady 回调）递给页面；
-//   纯函数层 lib/document-io.ts 不 import @blocknote
-// - 主题随 useThemeMode()（html.dark = 全站主题唯一事实源），深浅两态各看一次像素
-// - 写作面偏好：字体 / 字号 / 行高 / 纸张 / 纹理 / 段首缩进经 `useWritingPrefs` 取全局一份，
-//   以 CSS 变量（`--writing-*` / `--paper-bg`）与容器属性（`data-writing-paper` / `data-writing-indent`）
-//   设在 `BlockNoteView` 上（它 spread 到 `.bn-root.bn-container` 那个 div，不额外包一层 DOM）；
-//   `--paper-bg` **只在非默认纸张时给值**（默认档不给 ⇒ blocknote.css 的 `var(--paper-bg, …)` 兜到现行为）；
-//   `blocknote.css` 里是间接引用 ⇒ 调用点不写 `--bn-*`（DESIGN.md 硬约束 ④）。
-//   prefs / setPref 同时递给工具条（数据只有这一处来源）。
-// - `status`（工具条右端状态区：字数 · 保存态）与 `focus`（专注开关）原样透传给工具条；
-//   本组件**不持有**专注状态（源头 = ui store，外壳与页头各自订阅）。
-// - `save`（手动保存）同样原样透传；不传 = 工具条不渲染该按钮
-//   （章正文页与参考资料详情页（编辑态）各自注入，草稿态不注入）。
+// 块编辑器封装：章正文与参考资料正文共用（见 docs/ui/DESIGN.md §Colors「块编辑器」、§Components「写作面」）。
+// - 实例 = `useCreateBlockNote`：**初始内容只在挂载时消费一次**（BlockNote 非受控，外部改写必须换 key 重挂，见 chapter-editor.tsx 的 editorEpoch）。
+// - 常显工具条 = children：落在 `.bn-container` 内、contentEditable **之外**，靠 blocknote.css 的 flex `order:-1` 提到上方；浮动工具条保持默认开启。
+// - 改色唯一入口 = 同目录 blocknote.css（调用点不得写 `--bn-*` 覆盖或内联色值）；md ↔ 块的互转经 `DocumentEditorApi`（`lib/document-io.ts` 不 import @blocknote）。
+// - 写作面偏好经 `useWritingPrefs` 以 CSS 变量 / 容器属性设在 `BlockNoteView` 上；`--paper-bg` **只在非默认纸张时给值**（默认档靠 `var()` 兜底）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PartialBlock } from "@blocknote/core";
 import { zh } from "@blocknote/core/locales";

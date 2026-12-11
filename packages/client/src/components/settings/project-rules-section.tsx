@@ -1,8 +1,6 @@
-// 设置页「项目规则」分区（自 Settings.tsx 下沉；二级 tab 的一个 pane）
-// 数据：GET/PUT /project/agents——项目目录 AGENTS.md 是项目规则唯一事实源；
-// 注入 AI 上下文「## 项目设定」段（每轮有效）；空 = 整段跳过
-// 载入优先读 project store 已缓存 agents；保存后 toast + dataVersion +1（中栏数据页刷新）；
-// 外部修改检测：GET 返回 mtime，与上次读取比对不一致提示「文件已被外部修改，请刷新/重新加载」；无项目打开灰显禁用
+// 设置页「项目规则」分区（数据 = docs/api/10-api-project.md「GET /api/v1/project/agents」）：项目目录 `AGENTS.md` 是项目规则唯一事实源，
+// 注入 AI 上下文「## 项目设定」段（每轮有效，空则整段跳过）。载入优先读 project store 已缓存内容；保存后 toast + `dataVersion` +1。
+// 外部修改检测：GET 返回 mtime 与上次读取比对，不一致提示重新加载；无项目打开灰显禁用。
 import { useEffect, useState } from "react";
 import { Button, Input, Typography } from "antd";
 import { ApiError, CLIENT_NETWORK_ERROR } from "../../lib/api";

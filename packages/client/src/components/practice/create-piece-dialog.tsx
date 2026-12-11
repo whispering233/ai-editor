@@ -1,18 +1,8 @@
-// 新建题目弹窗
-//
-// 契约：`docs/ui/DESIGN.md` §作家文风练习区「新建题目弹窗」= 受控 Dialog（复用
-// `components/ui/dialog.tsx`，不新造浮层、不新增色值 / 字号 / 圆角）；字段 = 题目（必填 `input`）
-// + 写作要求（可空 `TextArea`）。
-// - 上限取 shared 常量（`docs/api/120-api-practice.md`「自由练习」：`topic` trim 非空 +
-//   `MAX_PRACTICE_TOPIC_CHARS`；`brief` 可空 + `MAX_PRACTICE_BRIEF_CHARS`）——提示文案的数字由
-//   常量插值，不复述
-// - 提交 = `POST /practice/free`（`topic_source: "user"`）；**不做乐观更新**：成功后重拉列表由调用方
-//   负责（`onCreated`），本弹窗只关窗
-// - 「让 AI 出题」不走本弹窗（它建的是空题行，见列表页的页头按钮）——两条入口不在同一处收口，
-//   是为了让「自拟题」的必填校验只活在一个表单里
-//
-// 分层：`CreatePieceFormBody` = 纯展示（SSR 走查用；弹窗外壳走 portal，SSR 不支持）；
-//       `CreatePieceDialog` = 容器（表单状态 + POST /practice/free）。
+// 新建题目弹窗（见 docs/ui/DESIGN.md「新建题目弹窗」、docs/api/120-api-practice.md「自由练习」）：题目必填 + 写作要求可空。
+// - 上限取 shared 常量（`MAX_PRACTICE_TOPIC_CHARS` / `MAX_PRACTICE_BRIEF_CHARS`），提示文案的数字由常量插值，不复述。
+// - 提交 = `POST /practice/free`（`topic_source: "user"`）；**不做乐观更新**——成功后重拉列表归调用方，本弹窗只关窗。
+// - 「让 AI 出题」不走本弹窗（它建的是空题行）：两入口分开是为了让自拟题的必填校验只活在一个表单里。
+// 分层：`CreatePieceFormBody` = 纯展示（SSR 走查用，portal 在 SSR 不支持），`CreatePieceDialog` = 容器。
 import { useState, type FormEvent } from "react";
 import { Button, Input } from "antd";
 import {

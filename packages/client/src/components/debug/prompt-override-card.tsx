@@ -1,20 +1,8 @@
-// 调试页「提示词」卡（契约 = docs/ui/DESIGN.md `debug-page` / docs/design/20-context.md §1.1）
-//
-// 内核提示词（小说 / 练习 / 剧情推演 / 行内补全）= 内置常量 + **本书**可选整份覆盖（`<工作区>/prompts.json`，随书进备份 / 导出 / 云端）。
-// **份数不进文案**：文案写「全部」，份数的唯一出处是服务端下发的本书适用键集（= shared `PROMPT_KEYS_BY_KIND`）。
-// 本卡只管「写」与「显示」，不做任何提示词拼装：内置原文由服务端下发（客户端拿不到 agent 包），
+// 调试页「提示词」卡（见 docs/ui/DESIGN.md「prompt-override」、docs/design/20-context.md §1.1）：内置常量 + **本书**可选整份覆盖 `<工作区>/prompts.json`。
+// **份数不进文案**：份数的唯一出处 = shared `PROMPT_KEYS_BY_KIND`。本卡只管「写」与「显示」——内置原文由服务端下发，
 // 覆盖语义（归一 / 上限 / 回落 / 越界键忽略）全在服务端，这里只提交整份状态。
-//
-// 交互红线（契约 = DESIGN.md `prompt-override`）：
-// 1. **「自定义」是显式动作**：默认只读展示当前生效的文本，点了才把文本复制进可编辑框——
-//    避免「点开看看顺手保存」生成一份不再跟随版本更新的快照。
-// 2. **恢复类动作只在只读态可点，且有未保存改动时禁用**：它们是立即落盘的服务端写；放进编辑态会出现
-//    「已删键、草稿还在，下一次保存又写回」的自我撤销，而 `enabled` 脏时点恢复会让开关静默弹回。
-// 3. **「与内置对比」是只读态里的行内展开块，不是弹窗**：弹窗最大档 672px 读不下中文长行；
-//    换提示词 / 恢复成功 / 进编辑态都要收起（对比对象已不存在或已换）。
-//
-// 分层：`PromptOverrideCard` = 容器（请求 / 状态机 / 守卫 / 弹窗）；`PromptOverrideView` = 纯展示
-// （SSR 走查用——本仓无 jsdom，展示态只能直渲染，见 `search-key-panel` 同款先例）。
+// 交互三条（契约 = DESIGN.md 同节）：①「自定义」是显式动作（默认只读，点了才把文本复制进编辑框，避免「点开看看顺手保存」生成快照）；
+// ② 恢复类动作只在只读态可点、脏时禁用（立即落盘的服务端写）；③「与内置对比」是只读态的行内展开块。分层：容器 `PromptOverrideCard` / 展示 `PromptOverrideView`（SSR 走查用）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Input, Segmented, Switch } from "antd";
 import { CopyOutlined } from "@ant-design/icons";
@@ -353,10 +341,8 @@ export function PromptOverrideCard() {
   /** 有覆盖的份数（≥1 才渲染「全部恢复内置」） */
   const overrideCount = keys.filter((key) => data?.prompts[key] !== undefined).length;
   /**
-   * 两个恢复按钮共用一条禁用判据：它们是**立即落盘**的服务端写，不能跟未保存状态互相踩。
-   * - 任一键在编辑态（就算文本没改）：避免「服务端已删、草稿还在，下一次保存又写回」；
-   * - `enabled` 开关脏时也不能点：`handleReset` 提交的是**已落盘**的 `enabled`，
-   *   否则用户拨了开关再点恢复，开关会默默弹回而 toast 只说「已恢复」。
+   * 两个恢复按钮共用一条禁用判据：它们是**立即落盘**的服务端写——任一键在编辑态（就算文本没改）、或 `enabled` 脏时都不能点
+   * （否则「服务端已删、草稿还在，下一次保存又写回」，或用户拨了开关再点恢复、开关默默弹回）。
    */
   const restoreDisabled = anyEditing || (data !== null && enabled !== data.enabled);
 

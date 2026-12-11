@@ -1,20 +1,8 @@
-// 时间轴容器（布局线框：时间点组块 + 事件挂载 + 未挂载兜底区 + 双轨拖拽）
-// 职责：垂直轴线 + 双实体模型渲染（buildTimelineModel：组 = 真实时间点实体 + occurs_at 挂载，
-// 未挂载区 = 无挂载事件平铺）+ **双轨拖拽协调**（时间点整组 / 事件单条，dragstart 来源判定互斥）。
-// 数据编排留在页面（Timeline.tsx）——本组件收「全量时间点 + 事件」与回调（纯展示/交互职责）：
-// - 渲染模型 = buildTimelineModel(timepoints, events, occursAtEdges)：events 为**已筛选**事件
-// - order 计算模型 = buildTimelineModel(timepoints, allEvents, occursAtEdges)：allEvents 为**全量**
-// 事件（order 是全局事件线性序——筛选态下以全量序为基准，避免错位）
-// 双轨拖拽：
-// - 时间点拖拽：组标题行根 draggable（TimelineGroup 装配）；落点 = 任意组块区域（标题行/事件行
-// 均组级判定：side 按落点元素中点）→ drop → PUT /entity/timepoint/:id/move（**只重排时间点序，
-// 其下事件不动**）；未挂载区不可作为时间点目标（无时间点语义）
-// - 事件拖拽：事件行根 draggable（TimelineEvent 装配）；落点 = 事件行 → 行级判定（行中点 →
-// before/after 该行）；落点 = 标题行 → 组级判定（组首/组尾）；空组/空未挂载区 → 组块边缘指示线
-// → drop → 同组 = PUT /entity/event/:id/move（只重排）；跨组 = POST /entity/event/:id/move_to
-// （改挂载 + 重排，事务原子；null = 移出到未挂载区）
-// - order 计算统一走 lib eventOrderIntoGroup（组序 + 未挂载区序投影、剔除拖拽项、空组相邻锚推断）
-// 折叠状态（collapsedGroups）容器内 state：MVP 不做持久化（页面切换不保留）。
+// 时间轴容器（见 docs/ui/DESIGN.md「Timeline」、docs/api/30-api-entity.md）：垂直轴线 + 双实体模型渲染（`buildTimelineModel`：组 = 时间点实体 +
+// `occurs_at` 挂载，未挂载区 = 无挂载事件平铺）+ **双轨拖拽协调**（时间点整组 / 事件单条，来源判定互斥）。
+// 数据编排留在页面：渲染模型用**已筛选**事件，order 计算用**全量**事件（order 是全局线性序，筛选态下以全量序为基准避免错位）。
+// 拖拽落点：时间点 → 组块任意位置 = 组级（PUT `/entity/timepoint/:id/move`，**只重排时间点序**，其下事件不动；未挂载区不可作目标）；
+// 事件 → 事件行 = 行级 before/after（同组 PUT `/entity/event/:id/move`）、标题行 / 空组 = 组级 ⇒ 跨组 POST `/entity/event/:id/move_to`（改挂载 + 重排，事务原子）。order 走 `eventOrderIntoGroup`；折叠态是容器 state，不持久化。
 import { useMemo, useState } from "react";
 import type { DragEvent } from "react";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";

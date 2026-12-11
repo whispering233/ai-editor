@@ -1,8 +1,5 @@
-// 项目概览页的「最近会话」卡：前 3 条会话行 + 底部「开始新对话」。
-// 契约 = `docs/ui/DESIGN.md` §「项目概览页」。
-//
-// 加载 / 失败 / 空态三态都落在卡内（`skeleton` / `error-banner`（带重试）/ `empty-state`）；
-// 行点击 = 切右栏会话（`setCurrentSession`），与页内出口同一口径先过一次离开确认。
+// 项目概览页的「最近会话」卡：前 3 条会话行 + 底部「开始新对话」（见 docs/ui/DESIGN.md「项目概览页」）。
+// 加载 / 失败 / 空态三态都落在卡内；行点击 = 切右栏会话（`setCurrentSession`），与页内出口同一口径先过一次离开确认。
 import { Button } from "antd";
 import { formatRelativeTime } from "@whispering233/ai-editor-shared";
 import { SectionCard } from "@/components/ui/section-card";

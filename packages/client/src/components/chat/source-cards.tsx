@@ -78,8 +78,7 @@ function fetchCard(value: unknown): SourceCardView | null {
 
 /**
  * 工具结果文本 → 卡片列表；不可渲染（非来源工具 / 非法 JSON / 形状不符 / 空命中）→ null。
- * @param toolName 工具名（仅 `web_search` / `fetch_content` 有卡片）
- * @param result 工具结果文本（运行时 `truncateToolResultText(stringifyToolResult(结果))` 的产物）
+ * @param result 运行时 `truncateToolResultText(stringifyToolResult(结果))` 的产物
  */
 export function parseSourceCards(toolName: string, result: unknown): SourceCardView[] | null {
   if (typeof result !== "string") return null;

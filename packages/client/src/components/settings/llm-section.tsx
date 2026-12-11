@@ -1,11 +1,8 @@
-// 设置页「AI 模型」分区（自 `Settings.tsx` 下沉；二级 tab 的一个 pane，布局见 DESIGN.md）：左侧三级导航 = **已配置的 provider**（160px，选中面 `menu-item-selected`）、
-// 导航下方「添加」（打开添加弹窗，不在列内展开）、右侧该 provider 的面板（标题行 + 「当前」徽标 + 模型只读行 + key 行）；说明 Alert 置底。
-// 「配置了多少显示多少」：pi 的 provider 目录家数多 ⇒ 导航 = `authConfigured ∪ 当前激活 ∪ 刚点选`，其余走「添加」；
-// 某家**保存 key 成功后**才进入导航（取消 / 关闭弹窗不落状态，见 `components/ui/dialog.tsx`）。品牌 logo 见 `provider-icon` / `lib/llm-providers.ts`。
-// 三级导航选中态是**节点 state**（不进 URL），缺省跟随当前激活 provider。数据 = GET/PUT /api/v1/settings/llm，只写 api_key；模型只读。
+// 设置页「AI 模型」分区（见 docs/ui/DESIGN.md §设置页「AI 模型」）：左侧三级导航 = **已配置的 provider**（160px，选中面 `menu-item-selected`）+ 下方「添加」，
+// 右侧该 provider 面板（标题行 + 「当前」徽标 + 模型只读行 + key 行），说明 Alert 置底；导航 = `authConfigured ∪ 当前激活 ∪ 刚点选`。
 // 模型激活**唯一入口**在聊天栏 ComposerConfigRow（浏览目录与切换激活是两种意图，同处一入口会误改）。
-// 凭据解析（pi 事实，**升级 pi 时必须复查**）：key 存 pi 配置目录的 auth.json（缺省 `~/.ai-editor/pi-agent`，**不是** pi CLI 的 `~/.pi/agent`），
-// **一家一条**且**存量凭据优先**——只在 auth.json 无该家条目时才回落到 provider 内置环境变量；引用环境变量写在 auth.json 的值里（`$VAR` / `${VAR}` / `!命令`）。
+// 凭据解析（pi 事实，**升级 pi 时必须复查**）：key 存 pi 配置目录的 `auth.json`（缺省 `~/.ai-editor/pi-agent`，**不是** `~/.pi/agent`），
+// **一家一条**且**存量凭据优先**——无该家条目才回落 provider 内置环境变量（引用环境变量写在该文件的值里）。
 import { useEffect, useState } from "react";
 import { Alert, Button, Input, Menu, Tag, Typography } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";

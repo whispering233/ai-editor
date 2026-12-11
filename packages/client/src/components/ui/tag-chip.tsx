@@ -1,19 +1,7 @@
-// 徽标 chip 的两个形态（DESIGN.md §Components `tag` / `type-badge`，全站各自唯一实现）：
-// - `TagChip`  = **用户标签**（`data.tags` 数组元素）：tint 五色底 + 墨字
-// - `TypeChip` = **类型/分类徽标**（卷/章/场、实体类型、端点类型、关系类型、伏笔 category、回收站类型）：
-//               浅底 + **1px 描边** + 随主题翻转的墨字（强调靠轮廓，不占面积）。
-//               边框两档（DESIGN.md §Colors `type-badge`「大纲层级双档」）：默认红褐（卷 / 状态徽标 /
-//               其它枚举类型）与 `soft` 软灰（章 / 场，表达「下一级」）；不新增第三种彩色。
-//               为什么不做实底：实底彩色要么压不住读（橙 `#ef8354` 上墨字仅 4.70:1、白字 2.61:1），
-//               要么每行摆一块告警色；描边把色相拆成「轮廓」，与 tint 标签（面积式）形态彻底分开。
-// 准入规则（2026-09 收口，别再扩散）：tint 只给用户标签。枚举类型是「结构」不是用户数据，逐个发彩色
-// 只会让「彩色 = 这是标签」的信号失效（历史上同一类「类型」在大纲页/关联页/回收站页有色、人物页无色，
-// 每页各自发挥）。判据的代码形式 = 两个组件名，调用点必须显式选一个。
-//
-// 为什么不用 antd `Tag`：`Tag` 的底色由组件 token 统一派发（`defaultBg`），要上 tint 只能用
-// preset 色名或内联色值——前者是 antd 默认色板（全站禁 preset）、后者违反「禁硬编码色值」。
-// 自绘 span + `bg-tag-*`/`bg-accent`/`border-type-badge-border` token 类则让色值仍只定义在
-// `index.css`/`AntdProvider` 两处。
+// 徽标 chip 的两个形态（见 docs/ui/DESIGN.md「tag」/「type-badge」，全站各自唯一实现）：`TagChip` = **用户标签**（`data.tags`，tint 五色底 + 墨字）/
+// `TypeChip` = **类型 / 分类徽标**（浅底 + 1px 描边 + 随主题翻转的墨字）；边框两档 = 默认红褐 与 `soft` 软灰（章 / 场，表达「下一级」）。
+// 准入规则（别再扩散）：tint **只给用户标签**——枚举类型是「结构」不是用户数据，逐个发彩色会让「彩色 = 这是标签」的信号失效。
+// 为什么不用 antd `Tag`：它的底色由组件 token 统一派发，要上 tint 只能用 preset 色名或内联色值（两者全站禁止）；
 // antd `Tag` 仅保留给「带交互的元信息 chip」（如会话 focus 小条的 closable 标签）。
 import type { ReactNode } from "react";
 import { tagTintClass } from "../../lib/tag-tint";

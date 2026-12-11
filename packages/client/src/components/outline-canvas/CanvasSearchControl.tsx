@@ -1,7 +1,5 @@
-// 大纲画布的搜索（定位型，2026-12）：按章名找到卡片 → fitView 到它并选中。
-//
-// 与「筛选」分工：筛选只淡化不重排（画布是空间记忆），搜索**不碰筛选 / 不重排 / 不隐藏**，
-// 只把视口送过去。命中列表内联在左上工具条里（复用大纲页的 `OutlineSearchRow`）。
+// 大纲画布的搜索（定位型；见 docs/ui/DESIGN.md「outline-search」）：按章名找到卡片 → fitView 到它并选中。与「筛选」分工——筛选只淡化不重排（画布是空间记忆），
+// 搜索**不碰筛选 / 不重排 / 不隐藏**，只把视口送过去；命中列表内联在左上工具条里（复用 `OutlineSearchRow`）。
 // 必须在 `<ReactFlow>` 子树内渲染：`useReactFlow()` 的 provider 由 ReactFlow 自己提供。
 import { useMemo, useState } from "react";
 import { useReactFlow } from "@xyflow/react";

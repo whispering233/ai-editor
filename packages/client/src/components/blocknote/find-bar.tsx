@@ -1,8 +1,6 @@
-// 查找条（写作工具条的第二行）：契约 = docs/design/97-find-replace.md §2 与
-// docs/ui/DESIGN.md §Components `writing-toolbar`「查找条」。
-//
+// 查找条（见 docs/design/97-find-replace.md §2、docs/ui/DESIGN.md「writing-toolbar」）。
 // 只做**显示与输入**：匹配 / 高亮 / 滚动都在 `find-replace.ts` 的扩展句柄里。
-// 挂载位置 = 工具条的最后一个子节点 + `basis-full` ⇒ flex 自动把它折到第二行（同一 sticky 容器内）。
+// 挂载位置 = 工具条的最后一个子节点 + `basis-full` ⇒ flex 自动折到第二行（同一 sticky 容器内）。
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Switch, type InputRef } from "antd";
 import { CloseOutlined, DownOutlined, UpOutlined } from "@ant-design/icons";

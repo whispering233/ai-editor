@@ -1,11 +1,7 @@
-// 能力面板树控件（视觉契约见 docs/ui/DESIGN.md `panel-tree`）
-//
-// 职责：结构编辑（增/删/改名/拖拽排序/拖成子级）+ 叶子赋值（自动判定类型）+ 模板/从角色复制。
-// - **结构编辑是人工编辑**：产物走 `onChange` 进表单 state，由既有保存路径 `PUT partial` 落库，
-//   **不产生 Delta**（只有已存在叶子可被 Delta 改——`docs/design/10-data-model.md` §14 不变式 4）
-// - 树变换全部走 `lib/panel-tree.ts` 纯函数（索引路径寻址；点分**名**路径留给 Delta 解析）
-// - 只读形态（`readOnly` = 阅读进度 tab）：不渲染可编辑树（无输入框/工具条/行操作/拖拽），
-//   只给同缩进的「名称 + 值文本」行——见 `docs/ui/DESIGN.md` `panel-tree`
+// 能力面板树控件（视觉契约见 docs/ui/DESIGN.md「panel-tree」）：结构编辑 + 叶子赋值 + 模板 / 从角色复制。
+// - **结构编辑是人工编辑**：产物走 `onChange` 进表单 state，由 `PUT partial` 落库，**不产生 Delta**（只有已存在叶子可被 Delta 改）。
+// - 树变换全在 `lib/panel-tree.ts`（索引路径寻址；点分**名**路径留给 Delta 解析）。
+// - `readOnly`（阅读进度 tab）：只渲染同缩进的「名称 + 值文本」行，无输入框 / 工具条 / 行操作 / 拖拽。
 import { useEffect, useMemo, useState } from "react";
 import type { DragEvent, KeyboardEvent } from "react";
 import { Button, Input, Select } from "antd";

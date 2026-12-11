@@ -1,14 +1,8 @@
-// 词云（DESIGN.md `text-analysis-page`「词云」）：`d3-cloud` 只出坐标，SVG 渲染 / 交互 / 配色 100% 自写
-//（这是 DESIGN「图表不引第三方库」的唯一例外：它是布局算法，不是图表库）。
-//
-// 关键约束：
-// - **布局必须在 effect 内跑**：SSR / node 单测没有 `document`，渲染期创建布局会抛；SSR 只出空壳。
-// - **精灵图与渲染共用 `WORD_CLOUD_FONT_FAMILY`**：字体串不一致会压字（canvas 掩码与实际字形对不上）。
-// - `overflow(false)` + 「已展示 K / 共 N 个候选词」的披露：框内放不下的词直接舍弃（长尾去词频表看）。
-// - a11y：`<title>` + 同卡 `sr-only` 有序列表（读屏拿到等价文本）；**词本身不做 Tab 停靠点**
-//   —— 候选数上限 = `ANALYSIS_LIMITS.words.max`，最坏上百次 Tab 会把键盘用户困住；
-//   等价操作在「词频」tab（可搜索、全键盘可达）。
-// - 候选数 / 字号档 / 画布高是**配置参数**（`options`）：改参数只触发重排，不发任何请求。
+// 词云（见 docs/ui/DESIGN.md「text-analysis-page」）：`d3-cloud` 只出坐标，SVG 渲染 / 交互 / 配色 100% 自写
+//（它是布局算法而不是图表库——「图表不引第三方库」的唯一例外）。
+// - **布局必须在 effect 内跑**：SSR / node 单测没有 `document`，渲染期创建布局会抛。
+// - **精灵图与渲染必须共用 `WORD_CLOUD_FONT_FAMILY`**：字体串不一致会压字（canvas 掩码与实际字形对不上）。
+// - `overflow(false)` + 「已展示 K / 共 N 个候选词」披露；`<title>` + 同卡 `sr-only` 列表给读屏，但**词本身不做 Tab 停靠点**（候选上限 = `ANALYSIS_LIMITS.words.max`，等价操作在「词频」tab）。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import CloudLayout, { type CloudSprite } from "d3-cloud";

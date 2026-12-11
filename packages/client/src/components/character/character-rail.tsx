@@ -1,8 +1,5 @@
-// 人物工作台左栏：**它就是人物列表本身**（人物不再有独立列表页）
-// 契约：docs/ui/DESIGN.md §数据展示 `character-workbench`——240px 固定宽、右侧 1px hairline、
-// 行 = 姓名 + 角色定位（caption/tertiary）、32px 行高、{rounded.sm}、
-// 选中 = {colors.surface-muted} 灰面（`bg-accent` = antd colorFillTertiary，与 menu-item-selected 同语言）+ 文字不变色。
-// 纯展示组件（数据/请求由页面持有）——便于用 react-dom/server 直渲染富数据走查（仓内无 jsdom）。
+// 人物工作台左栏：**它就是人物列表本身**（人物不再有独立列表页）——纯展示组件，数据 / 请求由页面持有。
+// 行 = 姓名 + 角色定位（caption/tertiary）、32px 行高、选中 = `bg-accent` 灰面 + 文字不变色（见 docs/ui/DESIGN.md「character-workbench」）。
 import type { ReactNode } from "react";
 import { Input, Select } from "antd";
 import { SearchOutlined } from "@ant-design/icons";

@@ -1,17 +1,8 @@
-// 建立关联对话框（抽共用；「新增关联」+ 「关联 Tab」）
-// 两模式：
-// - 详情模式（source 非 null）：源固定为本端点——实体详情页「本实体：{name}」、大纲节点详情页
-// 「本节点：{name}」（source.type 支持 outline_node，端点类型），方向「本端点 → 关联对象」
-// - 列表模式（source 为 null）：暴露源实体选择（类型下拉默认 character + 实体下拉 listEntities limit 100），方向「源 → 目标」
-// 目标端类型支持四类实体 + 大纲节点（outline store 树，无需请求）；409 RELATION_EXISTS → 内联「这条关系已经存在」；
-// 成功 → toast「已建立关系」→ onCreated → onClose。样式 token 类。
-// 关系类型下拉口径（双端端点矩阵 + 伏笔 fail-closed）见 lib/relation-types.ts——
-// 源端点层级由调用点显式传入（nodeType），不靠 store 反查。
-// 关系类型下拉 = `select-free-input`（DESIGN.md）：选项 = 调用方预定义子集 ∪ 本项目已用**自定义**类型
-// （挂载时一次 `GET /relation?depth=1` 派生，失败静默降级为只有预定义子集），无匹配给「将新建『X』」；
-// 提交前先过 shared 语法函数、再过端点 guard（非法值内联报错且不发请求）。
-// 布局：左右三段式「源 -关系-> 目标」——grid-cols-[1fr_auto_1fr]（sm 起），窄屏垂直堆叠；
-// 中列关系类型下拉 + 「→」箭头（mt-auto 沉底对齐两端实体下拉），三列各有小标题（源实体/关系类型/目标实体）。
+// 建立关联对话框（「新增关联」与「关联 Tab」共用）：详情模式（源固定为本端点，方向「本端点 → 关联对象」）/ 列表模式（暴露源实体选择）。
+// 目标端类型 = 四类实体 + 大纲节点（outline store 树，无需请求）；409 `RELATION_EXISTS` → 内联「这条关系已经存在」，成功 → toast + `onCreated`。
+// 关系类型下拉 = `select-free-input`（见 docs/ui/DESIGN.md）：选项 = 调用方预定义子集 ∪ 本项目已用**自定义**类型（挂载时一次
+// `GET /relation?depth=1` 派生，失败静默降级为只有预定义子集）；提交前先过 shared 语法函数、再过端点 guard，非法值内联报错且不发请求。
+// 源端点层级由调用点显式传入（`nodeType`），不靠 store 反查（口径见 `lib/relation-types.ts`）。
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { AutoComplete, Button, Select } from "antd";

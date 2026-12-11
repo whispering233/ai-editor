@@ -1,16 +1,8 @@
-// 章历史抽屉：写作页页头「历史」入口打开。契约 = docs/api/110-api-manuscript.md「章级历史（快照 + 恢复）」、
-// docs/ui/DESIGN.md §`writing-page`。抽屉姿势照 `components/outline-canvas/PlotEdgeDrawer.tsx`
-// （右贴边 / zIndex 40 / `footer` 放主操作）。
-//
-// - **打开时右栏（AI 聊天）临时收起**：写 `ui` store 的瞬态标志（`chatPanelSuppressed`），外壳据此不渲染右栏，
-//   正文列吸收宽度；关闭 / 卸载即还原，**不改用户的栏位偏好**（`ai-editor:panels` 一个字节都不动）。
-// - 列表行 = 相对时间 + 绝对时间 + 字数 + 「比当前少/多 N 字」（文案全在 `lib/chapter-history`）；
-//   点行 → 预览默认「对比」（通用 `TextDiff`，快照 → 当前），可切「原文」
-//   （`DocumentEditor readOnly` = BlockNote `editable={false}`，不另写 md 渲染）。
-// - 恢复 = 二次确认 → 先把本地待存内容落盘（不 flush 的话它会被覆盖且进不了历史）→ `POST restore`
-//   → `onRestored` 把正文 / 版本戳 / 字数交回章编辑器（换 key 重挂编辑器 ⇒ 正文立即刷新，不刷新页面）
-//   → **重拉列表**（服务端在恢复前强压过当前内容 ⇒ 列表多出一项 = 恢复前那一版，可再退回去）。
-// - 失败（404 / 409 / 网络）一律在抽屉内可见，不静默；404 SNAPSHOT_NOT_FOUND 同时刷新列表（该版已被裁剪）。
+// 章历史抽屉（写作页页头「历史」入口；见 docs/api/110-api-manuscript.md「章级历史」、docs/ui/DESIGN.md「writing-page」）。
+// - **打开时右栏临时收起**（ui store 瞬态 `chatPanelSuppressed`），关闭 / 卸载即还原，**不改用户的栏位偏好**（`ai-editor:panels` 一个字节都不动）。
+// - 点行 → 预览默认「对比」（通用 `TextDiff`，快照 → 当前），可切「原文」（`DocumentEditor readOnly`，不另写 md 渲染）。
+// - 恢复 = 二次确认 → 先把本地待存内容落盘（不 flush 的话它会被覆盖且进不了历史）→ `POST restore` → `onRestored` 换 key 重挂编辑器（正文立即刷新、不刷页面）→ **重拉列表**（服务端强压过当前内容，多出的一项 = 可再退回去）。
+// - 失败（404 / 409 / 网络）一律在抽屉内可见，不静默；404 `SNAPSHOT_NOT_FOUND` 同时刷新列表（该版已被裁剪）。
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Drawer, Segmented } from "antd";
 import {

@@ -1,14 +1,8 @@
-// `cloud-conflict-dialog`（DESIGN.md §备份与云端存档）：冲突裁决框——**左栏「同步云端」与设置页面板共用同一个实例**
-//（开关在 `stores/cloud.ts` 的 `conflictOpen`，宿主挂在 AppShell，左栏收起时也在）。
-//
-// 形态契约：并排对比「云端那份」与「本机最新份」（时间 / 设备 / 统计 / 大小）+ 一句「两边都会各留一份备份」；
-// Footer = `[保留云端（拉取覆盖本机）]` + `[用本机覆盖云端]`——**两个选项等权，都用 `button-default`**
-//（不用主色、不用 danger：任何一方都不比另一方「正确」，主色按钮会诱导误点）。
-//
-// 两条语义要点（oracle 复核的债）：
-// - 「用本机覆盖云端」走 `force` 推送，**成功后 `conflictOpen` 归位**；若云端仍有更晚的他机份，角标会再次亮起
-//   ——点击可**再次强推**（不是一次性动作）。
-// - 本机没有可推送的备份时该按钮禁用并给出「先立即备份」提示（服务端会 404 拒绝）。
+// `cloud-conflict-dialog`（见 docs/ui/DESIGN.md「cloud-conflict-dialog」）：冲突裁决框——左栏「同步云端」与设置页面板**共用同一个实例**
+// （开关在 `stores/cloud.ts` 的 `conflictOpen`，宿主挂在 AppShell，左栏收起时也在）。形态 = 并排对比「云端那份」与「本机最新份」。
+// Footer 两个选项**等权、都用 `button-default`**（不用主色、不用 danger：任何一方都不比另一方「正确」，主色按钮会诱导误点）。
+// 「用本机覆盖云端」走 `force` 推送，成功后 `conflictOpen` 归位；云端仍有更晚的他机份时角标会再次亮起（可**再次强推**）。
+// 本机没有可推送的备份时该按钮禁用并提示「先立即备份」（服务端会 404 拒绝）。
 import { Button } from "antd";
 import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { useCloudStore } from "../../stores/cloud";

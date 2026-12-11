@@ -1,8 +1,5 @@
-// 大纲树 rail 的搜索行（定位型，2026-12）：header 下常驻、不随行区滚动。
-//
-// 纯展示 + 回调：命中由页面用 `lib/outline-search.ts` 的 `matchOutlineNodes` 算，
-// 本组件只管输入、命中列表与「点一条」的事件。命中列表**内联**（不用浮层：rail 的
-// `overflow-y-auto` 会裁掉绝对定位面板，portal 又会脱离 rail 的焦点顺序）。
+// 大纲树 rail 的搜索行（定位型；见 docs/ui/DESIGN.md「outline-search」）：header 下常驻、不随行区滚动；纯展示 + 回调（命中由 `matchOutlineNodes` 算）。
+// 命中列表**内联**、不用浮层：rail 的 `overflow-y-auto` 会裁掉绝对定位面板，portal 又会脱离 rail 的焦点顺序。
 import type { ReactNode } from "react";
 import { SearchOutlined } from "@ant-design/icons";
 import { Input } from "antd";

@@ -1,8 +1,5 @@
-// 行级右键菜单（自绘换芯：Base UI ContextMenu → 原生实现，API 面不变）
-// 触发 = 行元素 onContextMenu（ContextMenuTrigger 内建 preventDefault + 打开于指针位置）；
-// 行内容经 cloneElement 注入 trigger 元素内部（render={行元素} + children）。
+// 行级右键菜单浮层（自绘，API 面不变；浮层形态见 docs/ui/DESIGN.md §浮层与反馈）：触发 = 行元素 `onContextMenu`，行内容经 `cloneElement` 注入 trigger 内部。
 // 菜单浮层 = portal fixed（指针坐标 + 视口 clamp）；Esc / 外部 pointerdown / 滚动关闭。
-// 注：旧 Base UI error #31（Label 必须 Group 包裹）契约随换芯退役——自绘无 Group 上下文依赖。
 import * as React from "react";
 import { createPortal } from "react-dom";
 

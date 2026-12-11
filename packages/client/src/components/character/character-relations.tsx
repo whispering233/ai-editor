@@ -1,8 +1,6 @@
-// 人物关系网 + 其他关联（彼此独立的两个 tab）：契约 = `docs/ui/DESIGN.md` §数据展示 `character-relations`（行语言 = `data-row`、
-// `icon-button` 删除 + `metadata` 备注副行）与「其他关联（tab）」（tab 标签常显 `· N`，涵盖 `appears_in` / `belongs_to` / `owns` / `masters`）。关系网按 `relationType` 分组 + 条数，对称关系显示去重
-// + 「双向」徽标但**不自动建反边**；「+ 添加人物关系」目标端类型锁定 `character`。
-// 分区 / 去重 / 排序口径全在 `lib/character-relations.ts`（纯函数，单测覆盖）；本文件只管渲染与副作用。
-// 位置：两个数据集与两个字段 tab **平级**（关系不参与 `computeState`，见 `10-data-model.md` §14 分层表），不随阅读进度只读。
+// 人物关系网 + 其他关联（两个独立 tab，见 docs/ui/DESIGN.md「character-relations」）：按 `relationType` 分组 + 条数，
+// 对称关系显示去重 + 「双向」徽标但**不自动建反边**；分区 / 去重 / 排序口径全在 `lib/character-relations.ts`（纯函数，单测覆盖）。
+// 关系不参与 `computeState`，故两 tab **平级**、不随阅读进度只读（docs/design/10-data-model.md §14 分层表）。
 import { useMemo, useState } from "react";
 import { DeleteOutlined } from "@ant-design/icons";
 import { Button } from "antd";

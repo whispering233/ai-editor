@@ -1,8 +1,8 @@
-// 应用外壳（§2）：三栏装配——左栏 Sidebar + 中栏 MainPanel（flex-1）+ 右栏 ChatPanel。
-// 桌面态（≥1024px）栏宽可拖拽，宽度与收起态持久化于 localStorage（hooks/use-panels，纯展示层不进数据文件）；
-// **收起 = 0px**（不渲染该栏、无窄条、无占位）；拖拽两侧手柄仅在「桌面 + 该栏展开」时渲染（拖拽与收起互斥）。
-// 整栏开关不在任何栏里：两枚 `PanelToggleButton` 由 `ShellPanelToggles` 锚定视口顶带两角（DESIGN.md §Layout「三栏」），
-// 各栏顶行按可见性让出 48px 槽位（`reserveShellToggle`）；<1024px 不渲染手柄与顶带开关（右栏是抽屉，开关在 MainToolbar）。
+// 应用外壳：三栏装配——左栏 Sidebar + 中栏 MainPanel（flex-1）+ 右栏 ChatPanel（见 docs/ui/DESIGN.md §Layout「三栏」）。
+// 桌面态（≥1024px）栏宽可拖拽，宽度与收起态持久化于 localStorage（`hooks/use-panels`，纯展示层不进数据文件）；
+// **收起 = 0px**（不渲染该栏、无窄条、无占位），拖拽手柄仅在「桌面 + 该栏展开」时渲染。
+// 整栏开关不在任何栏里：两枚 `PanelToggleButton` 由 `ShellPanelToggles` 锚定视口顶带两角，
+// 各栏顶行按可见性让出 48px 槽位（`reserveShellToggle`）；<1024px 右栏是抽屉，开关在 MainToolbar。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import type { Route } from "../hooks/use-route";

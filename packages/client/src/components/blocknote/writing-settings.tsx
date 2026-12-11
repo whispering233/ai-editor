@@ -1,12 +1,6 @@
-// 「写作设置」下拉：工具条右端（撤销 / 重做之后）——字体 / 字号 / 行高 / 纸张 / 纹理 / 段首缩进
-// 六行档位切换。契约：docs/ui/DESIGN.md §Components「写作面（工具条 / 专注模式）」右侧顺序 +
-// §Colors「写作面偏好」（档位数值与中文档位名的唯一定义 = hooks/use-writing-prefs.ts，本文件只消费，不复制任何档位）。
-// - 数据（prefs / setPref）由 DocumentEditor 经 props 传入：**不在本组件再调一次 hook**
-//   ——两处各持一份状态会互不同步（工具条按钮与编辑器容器显示不同档位）。
-// - 触发器由工具条传入（库自带的工具条按钮，与撤销/重做同表皮）；点击打开（非 hover：
-//   弹层里是可点控件）。浮层走 antd Popover 的 portal，不受工具条 sticky 盒裁切。
-// - 样式纪律：只走 antd token 与 Tailwind 语义类——无硬编码色值 / 无 `!` 前缀类 / 无拼接类名
-//   （守卫 design-discipline.test.ts 扫源码）。
+// 「写作设置」下拉（工具条右端，撤销 / 重做之后）：六行档位切换——字体 / 字号 / 行高 / 纸张 / 纹理 / 段首缩进。
+// 档位数值与中文档位名的唯一定义 = `hooks/use-writing-prefs.ts`（见 docs/ui/DESIGN.md §Components「写作面（工具条 / 专注模式）」）。
+// prefs / setPref 由 DocumentEditor 经 props 传入，**不在本组件再调一次 hook**（两份状态会互不同步）。
 import { Popover, Segmented } from "antd";
 import type { ReactNode } from "react";
 import {

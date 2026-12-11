@@ -1,11 +1,7 @@
-// 设置页「高级 → 本机配置文件」编辑器（契约见 docs/api/90-api-settings.md）
-//
-// 不为每份 pi 配置做表单：整份 JSON 文本直编（JSON 的结构差异太大，表单会立刻变形为「半个 pi」）。
-// 契约要点（docs/api/90-api-settings.md）：
-// - 四份文件的白名单在 shared `CONFIG_FILE_NAMES`，展示登记在 `lib/config-files.ts`
-// - 保存前服务端按 **pi 的读口径** 校验（models.json 宽容注释、auth/settings 严格、search.json 只认 apiKey），
-//   失败 400 且不写盘；本组件必须保留用户输入并展示服务端文案
-// - 明文凭据只在这个本机回环端点回传：文本框里就是原文，不做掩码（掩码挡不住响应体，只会挡住用户）
+// 设置页「高级 → 本机配置文件」编辑器（见 docs/api/90-api-settings.md）：整份 JSON 文本直编，不为每份 pi 配置做表单。
+// - 四份文件的白名单在 shared `CONFIG_FILE_NAMES`，展示登记在 `lib/config-files.ts`。
+// - 保存前服务端按 **pi 的读口径** 校验，失败 400 且不写盘；本组件必须保留用户输入并展示服务端文案。
+// - 明文凭据只在这个本机回环端点回传：文本框里就是原文，不做掩码（掩码挡不住响应体，只会挡住用户）。
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Segmented } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";

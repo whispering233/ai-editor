@@ -1,15 +1,8 @@
-// 页头壳：全站中栏页面头部的**唯一实现**——契约见 DESIGN.md §Layout「中栏页头结构」。
-// 结构（自上而下）：标题行（`PageTitle`，每页一个）+ 标题行右侧操作区 → 说明行（可选）→
-// 二级 tab 行（可选）→ 控件行（可选）→ 分割线 → （调用方的内容区块）。
-//
-// ⚠ 分割线规则（契约红线，不要各页自画）：
-// - 页头末尾画 1px `{colors.hairline}`（= Tailwind `bg-border`，与 `main-toolbar` 底线同档）。
-// - 控件行由子视图渲染的页（设定树 / 关联总览：工具栏随各自视图结构）传 `divider={false}`，
-//   由那两处在控件行之后自放 `<PageDivider />`——仍复用本模块的唯一实现，不另起分割线写法。
-// - 设置页（二级 tab）：`divider={false}` + 紧接 `<Tabs>`——antd line 型 Tabs 的导航条自带
-//   1px `{colors.hairline}` 底线即分割线（本模块无法承载 Tabs：它把导航条与内容一起渲染，
-//   放进页头会把内容推到分割线之上）。
-// - 宽度：与内容区块同宽（不穿透中栏内容区内边距）；间距：页头到内容 16px、页头内部 12px。
+// 页头壳：全站中栏页面头部的**唯一实现**（见 docs/ui/DESIGN.md §Layout「中栏页头结构」）：标题行（`PageTitle`，每页一个）
+// + 右侧操作区 → 说明行 → 二级 tab 行 → 控件行 → 分割线 → 调用方内容。
+// ⚠ 分割线规则（契约红线，不要各页自画）：末尾画 1px `{colors.hairline}`（= `bg-border`）；控件行由子视图渲染的页
+// （设定树 / 关联总览）与设置页传 `divider={false}`——前者在控件行后自放 `<PageDivider />`，后者靠 antd line 型 Tabs
+// 自带的 1px 底线；两者仍复用本模块的唯一实现，不另起分割线写法（本模块无法承载 Tabs：它把导航条与内容一起渲染）。
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { PageTitle } from "./page-title";

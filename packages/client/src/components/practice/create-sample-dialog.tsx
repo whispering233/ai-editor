@@ -1,21 +1,8 @@
-// 新建范文样本弹窗
-//
-// 契约：`docs/ui/DESIGN.md` §作家文风练习区「新建样本弹窗」= 受控 Dialog（复用
-// `components/ui/dialog.tsx`，不新造浮层、不新增色值 / 字号 / 圆角）；字段 = 关联作品 `select`
-// （预置作品 + 「其他」；必选，默认「其他」）+ 片段说明 `input`（可空）+ 范文 `TextArea`
-// + 「导入文本文件」按钮（`.txt` / `.md`）。
-// - 作品选项与「其他」文案**一律取 shared**（预置清单经 `AuthorEntry` 传入、兜底文案
-//   `PRACTICE_OTHER_WORK_LABEL`），不手抄作品清单、不手抄「其他」字面量
-// - 上限取 shared 常量（`docs/api/120-api-practice.md`「范文样本」：`text` trim 非空 +
-//   `MAX_PRACTICE_SAMPLE_CHARS`；`excerpt_label` 可空 + `MAX_PRACTICE_EXCERPT_LABEL_CHARS`）
-//   ——提示文案的数字由常量插值，不复述
-// - 片段说明没有内联错误态：它由控件 `maxLength` 收口（服务端只校验上限，无「必填」语义）
-// - 导入 = 「读文件（`readTextFile`：UTF-8 → GB18030 回落）→ 校验 → 落地」：超上限 / 空文件
-//   只报框内错误并**保留用户已输入内容**，不静默截断、不覆盖；文件名去扩展名预填「片段说明」（可改可清）
-// - 范文是**快照**：落库后不可变（`60-practice.md` §1），故本弹窗只负责粘贴 / 导入落库，不提供编辑入口
-//
-// 分层：`CreateSampleFormBody` = 纯展示（SSR 走查用；弹窗外壳走 portal，SSR 不支持）；
-//       `CreateSampleDialog` = 容器（表单状态 + POST /practice/samples）。
+// 新建范文样本弹窗（见 docs/ui/DESIGN.md「新建样本弹窗」、docs/api/120-api-practice.md「范文样本」）：关联作品（必选，默认「其他」）+ 片段说明（可空）+ 范文 + 导入。
+// - 作品选项与「其他」文案**一律取 shared**（预置清单经 `AuthorEntry` 传入、兜底 `PRACTICE_OTHER_WORK_LABEL`），不手抄字面量。
+// - 上限取 shared 常量（`MAX_PRACTICE_SAMPLE_CHARS` / `MAX_PRACTICE_EXCERPT_LABEL_CHARS`），提示数字由常量插值。
+// - 导入 = 读文件（`readTextFile`：UTF-8 → GB18030 回落）→ 校验 → 落地：超上限 / 空文件只报框内错误并**保留已输入内容**，不静默截断；文件名去扩展名预填片段说明。
+// - 范文是**快照**（落库后不可变），故不提供编辑入口。分层：`CreateSampleFormBody` = 纯展示，`CreateSampleDialog` = 容器。
 import { useRef, useState, type FormEvent } from "react";
 import { Button, Input, Select } from "antd";
 import { ImportOutlined } from "@ant-design/icons";

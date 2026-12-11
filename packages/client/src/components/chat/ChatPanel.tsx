@@ -1,7 +1,6 @@
-// 右栏 ChatPanel：常驻右栏（桌面态宽度 = clamp(视口×40%, 240, 960)，中栏吸收剩余，见 DESIGN.md §Layout），
-// <1024px 折叠为抽屉（fixed + 遮罩，开关在 main-toolbar 右侧）；无项目打开时整体禁用（灰显 + 不请求会话数据）。
-// 结构（自上而下）：会话标题行 → 断连横幅 → 错误条 → 消息流（user 气泡 / assistant 无气泡宋体 / 工具行一条 `ThoughtChain`，
-// 见 DESIGN.md `chat-message-stream` / 动作条 / 提案卡）→ focus 小条 → 输入区（Enter 发送 / Shift+Enter 换行）。
+// 右栏 ChatPanel：桌面态常驻（宽度 = clamp(视口×40%, 240, 960)，中栏吸收剩余），<1024px 折叠为抽屉（开关在 MainToolbar）；
+// 无项目打开时整体禁用（灰显 + 不请求会话数据）。见 docs/ui/DESIGN.md §Layout「三栏」、`chat-message-stream`。
+// 结构（自上而下）：会话标题行 → 断连横幅 → 错误条 → 消息流 → focus 小条 → 输入区（Enter 发送 / Shift+Enter 换行）。
 // proposals / streamTools 由 SSE 事件经 store 瞬态字段填充；提案确认 / 拒绝走真实 API（终态 confirmed/rejected/stale + 404 移除卡片）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentRef, ComponentType, ReactNode } from "react";
@@ -133,13 +132,8 @@ interface ToolCallShape {
   args?: unknown;
 }
 /**
- * 渲染层多形态归一（修历史行展开显示 `{}`）。三种输入，同一输出（内部形状）：
- * - **服务端投影形状** `{ id, name, arguments }`：SSE `message_end` 帧与历史接口的**同一份投影**
- *   （`agent/src/runtime/message-projection.ts` 的 `projectAssistantMessage`——pi 原生 toolCall 块
- *   `{ type: "toolCall", id, name, arguments }` 只去掉 `type`，`arguments` 已是对象）；
- * - **运行态内部形状** `{ id, tool, args }`：`tool_execution_start` 帧并入流式消息的条目；
- * - LLM wire 形状 `{ id, type: "function", function: { name, arguments } }`（arguments 为 JSON 串，
- *   parse 失败保留原文——原始渲染兜底）。
+ * 渲染层多形态归一（`asToolCall`）：服务端投影 `{id, name, arguments}` / 运行态 `{id, tool, args}` / LLM wire
+ * `{id, type: "function", function: {name, arguments}}` → 同一个内部形状（wire 的 `arguments` 是 JSON 串，parse 失败保留原文兜底）。
  */
 export const asToolCall = (c: unknown): ToolCallShape => {
   if (typeof c !== "object" || c === null) return {};
@@ -310,11 +304,7 @@ function ComposerConfigRow() {
 }
 
 // ============ 会话标题行：下拉切换同项目会话 + [新会话] ============
-// - 为什么不用 `AntDropdown + Menu`：**Dropdown 自带一套 menu 样式，不吃 `Menu` 组件 token**
-//   （`antd/es/dropdown/style/index.js` 的 `&-selected { backgroundColor: controlItemBgActive }`），
-//   而 `controlItemBgActive` = 派生 `colorPrimaryBg`——本仓主色 seed 是深墨 #37352f，实测选中面
-//   `rgb(120,119,113)` 压 `rgb(55,53,47)` 字 = 对比度 ~1.9:1 不可读（即用户报的「选中会话看不清字」）。
-// - x `Conversations` 的选中/悬浮面走全局 `colorBgTextHover`（6% 黑灰面）+ `colorText` 字色，可读。
+// 用 x `Conversations`、**不用 `AntDropdown + Menu`**：后者不吃 Menu 的组件 token，选中面派生自深墨 seed ⇒ ~1.9:1 不可读（见 docs/ui/DESIGN.md「select-option-selected」）。
 
 /** 会话显示标题（列表项 / 标题按钮 / 删除确认框共用）：**会话名优先**（pi `session_info` 条目），其次末条摘要，最后「（空会话）」。 */
 function sessionTitle(session: ChatSessionSummary): string {
@@ -693,13 +683,8 @@ function toolChainItems({
 // ============ 思维链（DESIGN.md `thinking-block`：默认折叠为一行摘要，本轮流式期间自动展开） ============
 
 /**
- * 思维链块（导出供渲染走查测试）。两种数据形态共用一套渲染：
- * - **流式轮**（`live`）：文本由 `thinking_delta` 在客户端累积（全量），本轮流式期间自动展开、
- *   本轮结束自动折叠（轮级：中途的工具调用/后续 LLM 调用不折叠，见 `chat.ts` 的 thinkingStreaming）；
- * - **历史回看**（`deferred`）：只有 240 字预览（`docs/api/80-api-chat.md` 按需端点契约），
- *   点展开才拉全文（带加载/失败态）。
- * 视觉：折叠 = 一行 caption + chevron（tertiary 字色，无底色无描边）；
- * 展开 = surface-soft 底 + 左侧 2px hairline-strong 竖线 + 限高 200px。
+ * 思维链块（导出供渲染走查测试）。流式轮（`live`）文本由 `thinking_delta` 累积（全量），本轮结束自动折叠（轮级）；
+ * 历史回看（`deferred`）只有 240 字预览，点展开才拉全文（带加载 / 失败态，见 docs/api/80-api-chat.md）。
  */
 export function ThinkingBlock({
   text,
@@ -953,15 +938,8 @@ export function BranchAlternatives({
   );
 }
 
-/** 历史 tool 消息按 toolCallId 挂到 assistant.toolCalls 行（成对；孤儿半对不渲染；导出供渲染走查测试）
- *
- * 工具行的结果/状态有**两个来源**（同一条消息两种时期）：
- * - 运行态 `liveTools`（本轮 streamTools：`tool_execution_*` 事件，未落库）；
- * - 历史 `toolResults`（`role === "tool"` 消息成对重组，重载后才有）。
- * 运行态优先（本轮无 tool 消息，落库后 liveTools 已清空）。
- *
- * 消息内顺序 = 思考 → 工具行 → 正文 → 动作条（有正文时）→ 历史提案卡；历史卡从本消息 `propose_*` 调用重建，
- * `liveProposalToolCallIds` 命中的调用已由 live 组卡承载，不再重复渲染。 */
+/** 历史 tool 消息按 toolCallId 挂到 assistant.toolCalls 行（成对；孤儿半对不渲染；导出供渲染走查测试）。
+ * 结果两源：运行态 `liveTools`（本轮 `tool_execution_*`，未落库）优先，历史 `toolResults`（重载后才有）兜底。 */
 export function MessageItem({
   message,
   toolResults,
