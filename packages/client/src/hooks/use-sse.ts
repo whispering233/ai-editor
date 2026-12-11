@@ -176,11 +176,8 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
         if (msg && !dispatch(msg)) done = true;
       }
     } catch {
- // 区分终止原因：
- // - timedOut / manualAbort（AbortError 已由超时/手动取消置位）→ 静默：
- // 超时走 onTimeout、手动取消由 abort 调用方感知（既有语义）
- // - 其他错误（fetch 网络层失败——服务未起/断网/DNS，或读流中途连接重置）→ 补发
- // error 事件 + failed 置位：避免「气泡无回复无提示」静默失败；onEnd 不被误触发
+ // 区分终止原因：timedOut / manualAbort 已由超时 / 手动取消置位 → 静默；其余（fetch 网络层失败 / 读流中途重置）
+ // 补发 error 事件 + failed 置位，避免「气泡无回复无提示」的静默失败；onEnd 不被误触发
       if (!timedOut && !manualAbort) {
         done = true;
         failed = true;

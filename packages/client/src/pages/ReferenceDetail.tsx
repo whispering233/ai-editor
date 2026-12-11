@@ -1,16 +1,8 @@
-// 参考资料详情页
-// - 编辑态（#/references/:id）= 详情页即编辑器：标题行内编辑 + 分类/标签/URL + 正文块编辑器 + 建立关联 + 删除
-// - 新建态（#/references/new，**单一入口**）= 名称 + 可选 URL + 分类 + 标签 + 正文（POST 创建 → 跳编辑态）；
-//   旧草稿双路由 #/references/new/md、#/references/new/link 已由 main.tsx 重定向到新入口
-// - 正文 = 块文档：`data.content` 是**块数组 JSON 字符串**，真相在服务端 `document_records`
-//   （docs/api/30-api-entity.md「reference 特例」）；空文档口径 = 键缺失 / `""` / `"[]"` 一律空
-// - 保存：正文**自动保存**（空闲 1500ms 落盘 + 卸载/切路由 flush + 失败可见 + 重试），
-//   名称/分类/标签/URL 与正文一起由「保存」按钮 / Ctrl+S（useSaveShortcut）手动提交；
-//   **无版本戳保护**：实体 PUT 不接受 `base_updated_at`（strict schema），并发写 = 后写覆盖，
-//   与其它实体一致（裁决；章正文的 409 弹窗不适用于此页）
-// - 导入 / 导出（纯客户端，无端点；范式照抄 components/manuscript/chapter-editor.tsx）：导出块 JSON（无损）/ markdown（先确认有损）；
-//   导入 md / 块 JSON 覆盖正文（有损必须先确认）→ **换 key 重挂编辑器**（BlockNote 非受控）→ 交给自动保存落盘
-// 焦点上报：编辑态上报 focus_entity_type/id；新建态无实体不上报
+// 参考资料详情页：编辑态（`#/references/:id`）= 详情页即编辑器（行内改标题 + 分类 / 标签 / URL + 正文块编辑器 + 关联 + 删除）；
+// 新建态（`#/references/new`，**单一入口**）= 名称 + 可选 URL + 分类 + 标签 + 正文，POST 后跳编辑态（旧草稿双路由由 `main.tsx` 重定向）。
+// 正文 = 块文档：`data.content` 是块数组 JSON 字符串，真相在服务端 `document_records`（`docs/api/30-api-entity.md`「reference 特例」）。
+// 保存：正文**自动保存**（空闲落盘 + 卸载 / 切路由 flush + 失败可见 + 重试），元信息与正文一起由按钮 / Ctrl+S 提交；**无版本戳保护**（实体 PUT 不接受 `base_updated_at`，并发写 = 后写覆盖）。
+// 导入 / 导出纯客户端：导出块 JSON（无损）/ markdown（先确认有损）；导入覆盖正文后**换 key 重挂编辑器**（BlockNote 非受控）交给自动保存。编辑态上报 focus_entity_type/id。
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   DeleteOutlined,

@@ -1,11 +1,6 @@
-// 菜单「帮助 → 关于」的订阅（`docs/design/50-desktop.md` §4.2「打开通道」；挂在应用外壳层，同 `use-zoom-notice`）。
-//
-// 两件事分开：
-// - **打开**由主进程推送驱动（`onOpenAbout`），浏览器形态没有这条通道 ⇒ 永不打开（`50-desktop.md` §4.2「不做」）；
-// - **环境数据**在每次打开时读一次（`getAboutInfo`）——同时打开期间不重复读；值在运行中不会变，
-//   一次 invoke 比挂听器便宜。
-//
-// 读失败要能看出来：环境块是排障面，若静默当作「没有这一块」，用户报障时恰好缺的就是这些版本号。
+// 菜单「帮助 → 关于」的订阅（打开通道 / 不做项见 `docs/design/50-desktop.md` §4.2；环境块与读取失败的口径见 `docs/ui/DESIGN.md` `about-dialog`）。
+// 两件事分开：**打开**由主进程推送驱动（`onOpenAbout`，浏览器形态没有这条通道 ⇒ 永不打开）；**环境数据**每次打开读一次（`getAboutInfo`）——值在运行中不会变，一次 invoke 比挂听器便宜。
+// 读失败不得静默：环境块是排障面，静默当作「没有这一块」会让用户报障时恰好缺的就是这些版本号。
 import { useEffect, useState } from "react";
 import { desktopBridge, type AboutInfo } from "../lib/desktop";
 

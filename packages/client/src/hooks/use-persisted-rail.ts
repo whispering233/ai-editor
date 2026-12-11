@@ -1,21 +1,6 @@
-// 侧栏（rail）宽度与收起态的公共实现（2026-12 收敛）
-//
-// 五个 rail hook（`use-panels` / `use-outline-rail` / `use-setting-rail` / `use-deduction-rail` /
-// `use-writing-rail`）此前各写一份 readStorage / writeStorage / 拖拽机 / 跨断点清理，连注释都是同一句。
-// 本模块收口其中**形状相同**的那部分：
-// - localStorage 读写（隐私模式 / SSR / 配额失败一律静默回退，纯展示偏好）
-// - 「起始快照 + 增量」拖拽机（startResize / moveResize / endResize）：move 只更新内存，end 一次写存储
-// - 跨断点清理：拖拽中视口缩到 <1024px 时手柄卸载、pointerup 不再到达它 ⇒ 兜底清拖拽态
-// - 收起 / 展开这类「改一次就落盘」的提交：`commit(recipe)`
-// - 同形 layout 的默认值与持久化解析（`createRailLayout` 工厂：大纲 / 设定 / 推演三栏共用一份防御口径）
-//
-// **不收**的部分（有意保留在各自 hook 里）：
-// - `use-panels` 的双栏 `side` 键控（两个宽度、两个手柄方向、视口相关的 parse）——它与 rail 不是同一种形状
-// - 各页的默认宽度 CSS、上下限、额外收起字段（布局形状的退化口径归 `createRailLayout`）
-// - 写作栏的 parse（宽度缺省即整体回退默认的起点口径、让位判定）——与其余三栏不是同一种退化语义
-//
-// 口径边界：本模块**不决定**能不能写（`canPersist` 由调用点给，setting rail 用 `desktop` 作闸门）；
-// 也不做数值夹逼（夹逼在 parse 与 `clampWidth` 里，区间仍归调用点的常量）。
+// 侧栏（rail）宽度与收起态的公共实现：形状相同的那部分收在这里（localStorage 读写 / 拖拽机 / 跨断点清理 / `commit` / `createRailLayout` 工厂），
+// 不收的部分（`use-panels` 的双栏 `side` 键控、各页默认宽与上下限、写作栏的 parse）有意留在各自 hook——分工见 docs/ui/DESIGN.md §Layout 的「实现」行。
+// 口径边界：本模块**不决定**能不能写（`canPersist` 由调用点给，setting rail 用 `desktop` 作闸门），也不做数值夹逼（在 parse 与 `clampWidth` 里，区间归调用点常量）。
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clampPanelWidth } from "./use-panels";

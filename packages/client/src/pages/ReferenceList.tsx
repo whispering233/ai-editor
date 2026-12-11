@@ -1,13 +1,7 @@
-// 参考资料列表页
-// - 点击标题 = 行内编辑（Enter 提交 / Esc 取消 / 失焦保存）；单击行（标题 / 按钮区以外）= 进详情页
-// - 行信息 = [标题、分类、标签、来源]（来源列**只认 `url`**——kind / file_name / source 是文件机制遗留字段，不读）
-// - 新建入口收敛为**一个**（#/references/new）：名称 + 可选 URL + 分类 + 标签 + 正文块编辑器；
-//   旧草稿双路由 #/references/new/md、#/references/new/link 由 main.tsx 重定向到新入口
-// - 「导入 md 新建」= 文件机制退役后的替代路径（选 md → 解析 → 建条目 → 跳详情），
-//   frontmatter title 作条目名、其余为正文，有损必须先确认（lib/reference + lib/document-io）
-// - 文件扫描（「扫描」按钮 / 「未同步本地文档」提示条）已随文件机制退役删除
-// 数据：listEntities("reference", { limit: MAX_ENTITY_LIST_LIMIT }) 一次全量拉取（参考资料量小），
-// 分类/标签/关键词过滤在前端（列表摘要 summary.type/tags/url/content 由 db toSummary 提供）
+// 参考资料列表页：点击标题 = 行内编辑（Enter 提交 / Esc 取消 / 失焦保存），单击行其余处 = 进详情页。
+// 行信息 = [标题、分类、标签、来源]，来源列**只认 `url`**（kind / file_name / source 是文件机制遗留字段，不读）。
+// 新建入口收敛为**一个**（`#/references/new`）；「导入 md 新建」是文件机制退役后的替代路径（frontmatter title 作条目名，有损必须先确认）。
+// 数据一次全量拉取（`listEntities("reference", { limit: MAX_ENTITY_LIST_LIMIT })`），分类 / 标签 / 关键词过滤在前端。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import type { MouseEvent } from "react";

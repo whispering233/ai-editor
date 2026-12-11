@@ -102,16 +102,7 @@ export interface AutoTriggerState {
   pos: number;
 }
 
-/**
- * 该不该自动要一次提议。
- *
- * 四条硬规则（任一条不满足都静默跳过，不弹提示）：
- * 1. 总闸 + 自动子开关都开，且不在专注模式；
- * 2. 无选区、不在输入法组合态；
- * 3. 距上次自动触发 ≥ `INLINE_SUGGESTION_AUTO_COOLDOWN_MS`；
- * 4. **光标位置与上次不同**——同位置只自动一次；`Esc` 忽略后只要不再输入就不会重新计时，
- *    所以「按掉又冒出来」在这一条里天然不会发生（不需要额外的时间常量）。
- */
+/** 该不该自动要一次提议：解锁条件（缺一不触发）见 `docs/design/90-inline-completion.md` §8。 */
 export function shouldAutoTrigger(state: AutoTriggerState): boolean {
   if (!state.enabled || !state.auto || state.focusMode) return false;
   if (state.composing || state.hasSelection) return false;

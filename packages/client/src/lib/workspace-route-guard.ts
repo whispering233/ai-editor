@@ -1,24 +1,8 @@
-// 工作区类型路由守卫（**UX 守卫**）：两个 kind 下都只可达自己的页面，跨 kind 的 hash 一律挡回落点。
-//
-// 边界在哪：**服务端 `requireKind` 才是边界**（小说语义端点被练习工作区访问 → 400 `KIND_MISMATCH`）；
-// 这里只是不把用户送进必然报错、或与外壳错配的页面（左栏按当前 `kind` 渲染，而手输 hash /
-// 旧书签 / 开机直达仍可能落进去——只挡一个方向就会出现「小说左栏 + 练习占位页」）。
-//
-// 两侧口径（都 fail-closed，**不要改成「枚举小说语义路由」的写法**——那条清单会把将来新增的小说路由漏掉）：
-//   - 练习工作区（`kind = "practice"`）= **允许清单**：`#/`（根首页 = 工作区聚合入口，两种 kind 都可达）
-//     / 练习专属段（`PRACTICE_SEGMENTS`）及其子路径 / `#/preferences`（设置）；其余一律重定向 `#/practice`。
-//   - 小说工作区（`kind = "novel"`）= **默认放行小说路由，只挡练习专属段**：首段落在 `PRACTICE_SEGMENTS`
-//     → 重定向 `#/`（练习页面没有小说语义，留着就是死页）。
-//
-// **练习专属首段清单只有一个常量**（`PRACTICE_SEGMENTS`）：练习侧按它放行、小说侧按它来挡——两侧取
-// 同一份清单，新增练习页只改常量一处，不会出现「新增的练习页在小说工作区漏挡」。
-//
-// **判定发生在「选择渲染哪个页面之前」**——这正是本模块没有 hook 的原因：`main.tsx` 拿本函数的返回值
-// 直接决定渲染目标页面还是渲染 `RedirectTo`，被挡下的 hash **不挂载目标页面**。旧写法（挂在外壳的
-// effect 里挂载后再补跳）会让被挡下的页面先打出对面工作区的请求（400）——练习页（10）接上自己的
-// 端点后，同一模式会反向放大，故不再保留第二处判定。
-// 单一实现处 = `workspaceRedirectPath`；纯函数放 `lib/`（同 `lib/workspace.ts` 的理由：client 无 jsdom，
-// 判定要在纯函数层才测得到）。
+// 工作区类型路由守卫（**UX 守卫**）：两个 kind 下都只可达自己的页面，跨 kind 的 hash 一律挡回落点（契约见 `docs/ui/DESIGN.md` §导航与外壳）。
+// **服务端 `requireKind` 才是边界**（跨 kind 访问小说语义端点 → 400 `KIND_MISMATCH`）；这里只是不把用户送进必然报错、或与外壳错配的页面。
+// 两侧都 fail-closed：练习工作区 = 允许清单（`#/` / `PRACTICE_SEGMENTS` 及其子路径 / `#/preferences`），其余重定向 `#/practice`；小说工作区 = 默认放行，只挡 `PRACTICE_SEGMENTS` 首段（重定向 `#/`）。
+// **不得改成「枚举小说语义路由」的写法**——那条清单会把将来新增的小说路由漏掉；练习专属首段清单**只有 `PRACTICE_SEGMENTS` 一个常量**（两侧取同一份）。
+// 判定必须在「选择渲染哪个页面之前」发生（`main.tsx` 拿返回值决定，被挡下的 hash **不挂载目标页面**），故本模块没有 hook；纯函数放 `lib/` 才测得到（client 无 jsdom）。
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import type { Route } from "../hooks/use-route";
 

@@ -52,6 +52,8 @@
 //        description: "张三获得断剑认可" }
 ```
 
+> 实现（client 表单口径 = `packages/client/src/lib/delta-create.ts`）：目标类型下拉 = `ENTITY_TYPES` 去掉 `event` / `timepoint` / `reference`（后两者无字段可编辑；泄漏就是「事件 / 时间点」死选项——label 回退原文、字段列表空）；`update` 的 `from` 由客户端自动取目标当前 `data` 值（作者不手填，后续 data 被改 → compute 跳过 + `conflicts` 标注）；字段清单与 shared `ENTITY_DATA_SCHEMAS` 的 keys 做**编译期断言**（client 只消费类型、不打包 zod）。
+
 ### GET /api/v1/delta/node/:nodeId
 
 获取指定大纲节点触发的所有 Delta。

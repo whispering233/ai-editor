@@ -58,11 +58,8 @@ export function findDuplicateCharacterName(
 }
 
 /**
- * 表单值裁剪（只写入非空值——`data` 是 `Record` 稀疏语义：未填字段不产生键）：
- * - 字符串：`trim` 后空串丢弃；写入的是 trim 后的值
- * - 数字：非有限值丢弃（`0` 保留）
- * - 数组：逐项 `trim`、过滤空串，全空则丢弃
- * - 其余（对象/布尔等）：原样保留（本弹窗不产生，防御）
+ * 表单值裁剪（只写入非空值——`data` 是 `Record` 稀疏语义：未填字段不产生键）：字符串 trim 后空串丢弃、
+ * 非有限数字丢弃（`0` 保留）、数组逐项 trim 且全空丢弃、其余原样保留。
  */
 export function pruneCharacterFormValues(
   values: Record<string, unknown>,
@@ -179,11 +176,8 @@ export type CharacterCreateSubmitResult =
   | { kind: "failed"; message: string };
 
 /**
- * 提交编排（弹窗容器唯一提交路径）：
- * 1. 先跑必填判据——**未通过 → 只返回 `{ kind: "invalid" }`，不发请求、不触发任何回调**
- * 2. 通过 → `onSubmittingStart`（调用方清错误 + 置 loading）→ 载荷整形 → `createEntity`
- * 3. 失败文案与容器原口径一致（网络错误 → 「无法连接服务，请重试」；其余 `ApiError.message`；非 `ApiError` → 兜底）
- * 4. `onSubmittingEnd` 在 `finally` 触发（与容器原 `setSubmitting(false)` 同位置）。
+ * 提交编排（弹窗容器唯一提交路径）：校验未通过只返回 `{ kind: "invalid" }`（不发请求、不触发任何回调），
+ * 通过则 `onSubmittingStart` → 载荷整形 → `createEntity`，`onSubmittingEnd` 在 `finally` 触发。
  */
 export async function submitCharacterCreate(
   form: { name: string; values: Record<string, unknown>; panel: readonly AbilityPanelNode[] },

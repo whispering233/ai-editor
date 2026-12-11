@@ -1,12 +1,6 @@
-// 章内查找 / 替换的纯逻辑（契约 = docs/design/97-find-replace.md §2–§3）。
-// 这里只放**不依赖 DOM、可单测**的判定与匹配；装饰层 = components/blocknote/find-replace.ts。
-//
-// - `isEditorTarget` 是「Mod+F 接管面」的唯一判据：**只认块编辑器**（`.bn-container` 内）。
-//   不要复用 `isEditableShortcutTarget`（那是全站输入框：写作 rail 搜索框 / 列表筛选框都会命中，
-//   照抄会把浏览器原生查找抢掉）。
-// - 匹配用**正则**而不是 `indexOf` + 小写化：`i` 标志在原文上做大小写折叠，索引不会因
-//   `toLowerCase()` 改变长度（土耳其 İ / ß）而漂移；正则元字符统一转义。
-// - 命中数封顶 `FIND_MAX_MATCHES`：超长章 + 单字查询不得把事务与装饰撑爆。
+// 章内查找 / 替换的纯逻辑（契约 = `docs/design/97-find-replace.md` §2–§3；装饰层 = components/blocknote/find-replace.ts）：
+// `isEditorTarget` 是「Mod+F 接管面」的唯一判据——**只认块编辑器**（`.bn-container` 内），**不得**复用 `isEditableShortcutTarget`（全站输入框会抢掉浏览器原生查找）。
+// 匹配用正则（`i` 标志原文折叠，索引不因 `toLowerCase()` 改长度而漂移）；命中数封顶 `FIND_MAX_MATCHES`，不得把事务与装饰撑爆。
 
 /** `Mod+F` 的主键（`KeyboardEvent.key` 小写；键位清单引用同一常量） */
 export const FIND_SHORTCUT_KEY = "f";

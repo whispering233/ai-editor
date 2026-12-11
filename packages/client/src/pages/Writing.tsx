@@ -1,8 +1,6 @@
-// 写作页（路由 `#/writing` 无选中章 / `#/writing/:chapterId`）：中栏 master-detail 的壳，契约 = docs/ui/DESIGN.md `writing-page`。
-// 大纲只在这里加载一次（`GET /outline?with_metadata=true`，rail 徽标 / 字数要用统计）；章正文的一切
-// （加载 / 自动保存 / 冲突 / 导入导出 / 专注 / 页头 / 工具条）都在 `components/manuscript/chapter-editor.tsx`，页面不重复一套。
-// 换章只重挂编辑器子树——页面本身**不挂 key**（否则换章会把 rail 一起重挂）。
-// 响应式 <1024px 两级互斥：`#/writing` 只显示 rail 全宽，`#/writing/:id` 只显示正文全宽 + 「章节目录」返回条；专注模式隐藏二者。
+// 写作页（路由 `#/writing` 无选中章 / `#/writing/:chapterId`）：中栏 master-detail 的壳（契约 = docs/ui/DESIGN.md `writing-page`）。
+// 大纲只在这里加载一次（`GET /outline?with_metadata=true`，rail 徽标 / 字数要用统计）；章正文的一切都在 `components/manuscript/chapter-editor.tsx`，页面不重复一套。
+// 换章只重挂编辑器子树——页面本身**不挂 key**（否则换章会把 rail 一起重挂）。响应式 <1024px 两级互斥（专注模式隐藏二者）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "antd";
 import { ArrowLeftOutlined } from "@ant-design/icons";

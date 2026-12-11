@@ -10,13 +10,8 @@ export const RELEASE_NOTES: ReleaseNoteEntry[] =
   typeof __RELEASE_NOTES__ === "undefined" ? [] : __RELEASE_NOTES__;
 
 /**
- * 默认展开哪个版本：当前已装版本；**匹配不到就展开第一条**。
- *
- * 为什么要有回落：desktop 的版本可能比 CHANGELOG 新（改版本号但还没写条目），或者拿不到 appVersion
- * （浏览器形态没有这个入口，但组件本身要能独立渲染）。全折叠的列表看起来像「这一页什么都没写」。
- *
- * @param notes `RELEASE_NOTES` 或测试 fixture
- * @param appVersion 裸 semver（`AboutInfo.appVersion`）；未知传 `null`
+ * 默认展开哪个版本：当前已装版本，**匹配不到就展开第一条**（desktop 版本可能比 CHANGELOG 新，或拿不到 `appVersion`；
+ * 全折叠看起来像「这一页什么都没写」）。`appVersion` 传裸 semver，未知传 `null`。
  */
 export function initiallyExpandedVersion(notes: ReleaseNoteEntry[], appVersion: string | null): string | null {
   const current = appVersion === null ? undefined : notes.find((entry) => isCurrentVersion(entry, appVersion));

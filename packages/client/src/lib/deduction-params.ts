@@ -1,18 +1,7 @@
-// 推演参数面板的表单模型（纯函数，组件只做编排）：契约 = DESIGN.md `deduction-page`「参数面板」，
-// 字段语义 = shared `DeductionParams`（随轮落档，**不写 localStorage**：它是轮次快照，属于数据不属于偏好）。
-//
-// 表单与请求体的差异只有三处，全部收在这一层：
-// - `undefined` vs 空串：请求体里「不约束」= **不传该键**（`deductionParamsSchema` 的 `.strict()` 不接受多余键，
-//   也不接受 `null`），而输入框 / 下拉的空态是空串 ⇒ `deductionParamsFromForm` 负责删键；
-// - 三格走向标签是**定长元组**（每格可为 `null`），而表单是三个字符串输入框；
-// - 冲突强度 / 结构功能在 `Segmented` 里要有一个「由 AI 自定」档（`Segmented` 的 value 不接受 `undefined`）。
-//
-// 「禁忌」是作者写的**一句话**（不是实体排除清单，见 `MAX_DEDUCTION_FORBIDDEN_CHARS` 的注释）：
-// 表单直接是自由文本，提交时 trim，空串删键。
-//
-// 三格标签的「预填去重」：三格 = 三条候选的走向标签（一一对应），同一标签占两格会让两条候选同调，
-// 对照就失效 ⇒ 预填与提交时后出现的重复标签降级为 `null`（= 由 AI 自定）。降级在**表单上可见**
-// （那一格变成空输入框），不是静默丢掉约束。
+// 推演参数面板的表单模型（纯函数，组件只做编排；契约 = DESIGN.md `deduction-page`「参数面板」，字段语义 = shared `DeductionParams`）。
+// `DeductionParams` 随轮落档、**不写 localStorage**（轮次快照，属于数据不属于偏好）；表单与请求体的差异全收在这一层：
+// 「不约束」= **不传该键**（`deductionParamsSchema` 的 `.strict()` 不收多余键与 `null`）而空态是空串 ⇒ 删键；三格走向标签是定长元组（每格可 `null`）；
+// 「由 AI 自定」要显式成档（`Segmented` 的 value 不收 `undefined`）。三格重复标签降级为 `null` 且降级在表单上可见，不是静默丢约束。
 import type {
   ChapterFunction,
   ChapterTension,

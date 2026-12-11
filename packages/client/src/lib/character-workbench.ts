@@ -24,12 +24,8 @@ export function toRailItems(items: readonly EntitySummary[]): CharacterRailItem[
 }
 
 /**
- * 「回到列表路由」时的选中推导（`#/characters` 无 id → 需决定选中谁后重定向到 `#/characters/<id>`）：
- * - 列表为空 → null（右栏空态）
- * - 上一次选中**仍在列表里**（用户点左栏导航从详情回到列表）→ 保持它（不做无谓跳转）
- * - 上一次选中**已不在列表里**（刚软删了当前角色）→ 取它在**上一次列表**中的**下一个**；
- *   下一个也已被删/是末尾 → 取上一个；都不可用 → 第一个
- * - 没有上一次选中（首帧直达 / 从别页进入）→ 第一个
+ * 「回到列表路由」时的选中推导（`#/characters` 无 id → 推导后重定向到 `#/characters/<id>`）：列表为空 → null；
+ * 上一次选中仍在列表 → 保持；已不在（刚软删）→ 取上一次列表里的下一个、退而取上一个、再无则第一个；无过往选中 → 第一个。
  */
 export function resolveListRouteSelection(input: {
   items: readonly CharacterRailItem[];

@@ -1,11 +1,6 @@
-// 设定页树栏（rail）宽度与两档收起态 hook（DESIGN.md `setting-page`「宽度与两档收起」）：
-// - 桌面态（≥1024px）默认宽度 = max(320px, 中栏 1/2)：`width: null`，布局由 CSS 算；**首次拖拽后**才变像素值
-// - 拖拽区间 280–720px；左栏收起 = 0px（宽度保留、展开恢复）；右侧详情收起 = 详情列不渲染、不改存宽度
-// - 宽度与两档收起态持久化 localStorage（key ai-editor:setting-rail，全局一份、不随书）
-// - 拖拽期间（moveResize）只更新内存态，结束（endResize）时一次写入 localStorage；收起 / 展开立即写
-// - 窄屏（desktop === false）不绑定任何 window 监听、不写存储；hook 本体依赖 window，SSR 回退默认
-// - 纯函数（defaultSettingRailLayout / parseSettingRailLayout）从 hook 抽出供测试
-// - 拖拽机 / 存储读写 / 跨断点清理 / 布局解析 = `use-persisted-rail`（本文件只声明本页的形状与区间）
+// 设定页树栏（rail）宽度与两档收起态 hook（契约 = DESIGN.md `setting-page`「宽度与两档收起」）：
+// 默认宽度 / 区间 / 持久化 key 都由本文件常量给出（`SETTING_RAIL_KEY`，key 清单见 `docs/design/config.md`）；**首次拖拽后**才从 CSS 默认宽变像素值，左栏收起 = 0px（宽度保留）。
+// 拖拽期间只更新内存态、结束一次写存储；窄屏（`desktop === false`）不绑定 window 监听、不写存储；拖拽机 / 存储 / 解析 = `use-persisted-rail`。
 import { createRailLayout, usePersistedRail } from "./use-persisted-rail";
 
 /** localStorage key（唯一 key，勿手抄字面量） */

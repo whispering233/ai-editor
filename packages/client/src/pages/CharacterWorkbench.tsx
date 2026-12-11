@@ -1,8 +1,6 @@
-// 人物工作台（master-detail 宿主：左栏 = 人物列表本身，右栏 = 角色详情）：契约 = docs/ui/DESIGN.md §数据展示 `character-workbench`
-// （左栏 240px + 行样式 + 窄屏两级 + 自动选首个 + 空列表）；路由 = `#/characters`（无 id → 推导选中后重定向）/ `#/characters/:id`。
-// 数据：GET /api/v1/entity/character（摘要列表）+ 右栏复用 `CharacterDetail`（受控 {id}）。
-// 响应式 <1024px 退化为两级（列表全宽 → 详情全宽 + 返回入口）。新建入口三处共用同一弹窗：左栏行头「+ 新建」`button-primary`、
-// 空态 `button-default`（同时存在两个主操作会抢焦点）、右栏空态；软删当前选中 → 跳回 `#/characters` 并按 `resolveListRouteSelection` 推导下一个。
+// 人物工作台（master-detail 宿主：左栏 = 人物列表，右栏 = 角色详情；契约 = docs/ui/DESIGN.md §数据展示 `character-workbench`）：
+// 路由 `#/characters`（无 id → 按 `resolveListRouteSelection` 推导后重定向）/ `#/characters/:id`；响应式 <1024px 退化为两级。
+// 数据 = `GET /api/v1/entity/character`（摘要列表）；新建入口三处（左栏行头 / 空态 / 右栏空态）共用同一弹窗，同时只出现一个主操作。
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { Button } from "antd";

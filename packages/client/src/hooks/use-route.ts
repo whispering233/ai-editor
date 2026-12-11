@@ -1,8 +1,4 @@
-// 自制 hash 路由：解析 location.hash（形如 "#/outline"、"#/characters/char-abc"）为结构化路由。
-// 路由表（一级化）：#/、#/overview、#/outline[/:nodeId]、#/canvas、#/deduction/session/:id、#/deduction/draft/:id、
-// #/characters[/:id]、#/setting[/:id]、#/locations[/:id]、#/relations、#/hooks[/:id]、#/timeline[/:id]、#/timepoints/:id、#/references[/:id]、
-// #/writing[/:chapterId]（旧 #/manuscript/:chapterId 由 `main.ts` 的 `ReplaceTo` 重定向，入表仅为不被当成未知 hash 回退 #/）、#/reading[/:chapterId]、#/stats、#/analysis、#/trash、#/preferences、#/debug。
-// 练习工作区五页：#/author、#/works、#/style、#/practice[/:sampleId]、#/free[/:pieceId]（守卫见 lib/workspace-route-guard.ts）。
+// 自制 hash 路由：解析 location.hash（形如 "#/outline"、"#/characters/char-abc"）为结构化路由（路由表 = `KNOWN_ROUTE_SEGMENTS`，旧址重定向在 `main.ts` 的 `ReplaceTo`）。
 import { useEffect, useState } from "react";
 
 /** 路由结构：path 为归一化路径（如 "/entities/character"），segments 为分段数组 */
@@ -48,11 +44,7 @@ export const KNOWN_ROUTE_SEGMENTS = [
   "free",
 ] as const;
 
-/**
- * 解析 hash 为 Route（纯函数，可单测）：
- * - 空 hash / "#/" → 根路由（Dashboard）
- * - 未知首段 → 回退根路由（「未知 hash 回退 #/」）
- */
+/** 解析 hash 为 Route（纯函数，可单测）：空 hash / "#/" → 根路由；未知首段 → 回退根路由。 */
 export function parseHashRoute(hash: string): Route {
   const raw = hash.replace(/^#/, "").replace(/^\/+/, "");
  // 过滤空段：尾斜杠（如 #/entities/character/）不产生空 id 段

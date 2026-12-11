@@ -41,11 +41,8 @@ export function describeCloudBookMeta(book: Pick<CloudRemoteBook, "backups">): s
 }
 
 /**
- * 「从云端恢复」框内失败文案（列表拉取与导入共用——两处的错误码集与用户动作相同）。
- * - `CLOUD_NOT_CONFIGURED`：本机解决不了 → 引导去设置页云端面板（框内另给「去设置页」入口）
- * - `PROJECT_ALREADY_EXISTS`：本机已有同 id 的书，服务端**不静默覆盖** → 打开那本自己同步
- * - 其余（409 `SCHEMA_VERSION_MISMATCH` / 404 / 400 `VALIDATION_ERROR` / 502 三码）：服务端 message
- *   已中文可读（含具体原因），透传最准确
+ * 「从云端恢复」框内失败文案（列表拉取与导入共用）：`CLOUD_NOT_CONFIGURED` → 引导去设置页云端面板、
+ * `PROJECT_ALREADY_EXISTS` → 服务端**不静默覆盖**（打开那本自己同步）；其余码透传服务端 message（已中文可读）。
  */
 export function describeCloudImportError(code: string | null, message: string): string {
   switch (code) {

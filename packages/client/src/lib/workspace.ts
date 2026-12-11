@@ -40,13 +40,8 @@ export interface PracticeAuthorCard {
 }
 
 /**
- * 根首页练习分区的卡列表 = 全部预置作家 ∪ 已有练习工作区（`60-practice.md` §2）：
- *
- * - **未识别 `authorId` 的练习工作区不列出**（缺失 / 未知 = 存量目录；服务端照列、客户端过滤，
- *   目录留盘、备份与云端份不受影响）——判据只有 `resolveAuthor` 一处，不做名字认领。
- * - 顺序：已有数据的在前（`updatedAt` 倒序；`GET /project/list` 已按它排，这里只保持遍历顺序），
- *   未开始的按预置清单顺序（`AUTHOR_IDS`）垫后。
- * - 同一作家只出一张卡（同名重名工作区取列表里最新的那个，不在 UI 里产生第二张同名卡）。
+ * 根首页练习分区的卡列表 = 全部预置作家 ∪ 已有练习工作区（`docs/design/60-practice.md` §2）：**未识别 `authorId` 的不列出**
+ *（判据只有 `resolveAuthor` 一处，服务端照列、客户端过滤）；已有数据的按 `updatedAt` 倒序在前，未开始的按 `AUTHOR_IDS` 垫后；同一作家只出一张卡。
  */
 export function practiceAuthorCards(
   books: readonly ProjectListBook[] | null,

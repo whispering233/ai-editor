@@ -1,13 +1,6 @@
-// 提升的结果面（纯函数）：契约 = DESIGN.md `deduction-page`「提升的反馈」+ `docs/api/140-api-deduction.md`
-// 「POST /deduction/drafts/:id/promote」。
-//
-// 数据来源只有两处，**不拼凑**：
-// - 链清单 = promote 响应的 `promoted[]`（`draftId` / `name` / `createdNodeIds` / `volumeId`，顺序 = 链首 → 本 draft）；
-// - 章标题 = 同一响应的 `nodes`（落地后的节点投影，`id` → `title`）。
-//
-// 唯一不在响应里的是**章号与卷名**：`createdNodeIds` 只给 id，编号属于大纲树的展示派生
-//（`numberOutline`，单源 = lib/outline-tree）⇒ 提升成功后重新拉一次大纲树，按 id 取「第N章」与卷标题。
-// **不拿 id 拼标题**，也不在前端复刻服务端的插入位置计算。
+// 提升的结果面（纯函数；契约 = DESIGN.md `deduction-page`「提升的反馈」+ `docs/api/140-api-deduction.md` 的 promote 端点）。
+// 数据只来自 promote 响应：链清单 = `promoted[]`，章标题 = `nodes`；**唯一不在响应里的**是章号与卷名 ⇒ 成功后重拉大纲树按 id 取
+//（`numberOutline` 单源 = lib/outline-tree）。**不拿 id 拼标题**，也不在前端复刻服务端的插入位置计算。
 import type { DeductionPromoteRes, OutlineTree } from "@whispering233/ai-editor-shared";
 import { ApiError } from "./api";
 import { findNode, numberOutline } from "./outline-tree";

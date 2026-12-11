@@ -64,12 +64,8 @@ export function filterWrittenUnresolved(
 }
 
 /**
- * 「只看已写未回收」列表区的三态（页面渲染单源，避免各写一份三元）：
- * - `error` = 筛选已开启**且**检测端点失败——**失败不是空集合**，`count` 此时可能为 0
- *   （从未成功过）也可能大于 0（保留上一次成功的数据），两种都只能说「检测失败」。
- * - `empty` = 没有命中（`count === 0`）。
- * - `list` = 有命中。
- * 筛选未开启时检测失败不影响本页列表（行内徽标静默不可用即可），故 `enabled = false` 恒不报 `error`。
+ * 「只看已写未回收」列表区的三态（页面渲染单源）：`error` = 筛选已开启**且**检测端点失败——**失败不是空集合**
+ *（`count` 可能为 0 也可能大于 0，两种都只能说「检测失败」）；`empty` = 无命中；`list` = 有命中。筛选未开启时失败不影响本页列表（`enabled = false` 恒不报 `error`）。
  */
 export function hookPanelWrittenState(input: {
   failed: boolean;
@@ -136,12 +132,8 @@ export interface DepChainNode {
 export const MAX_CHAIN_DEPTH = 3;
 
 /**
- * 递归展开「依赖链」（关键交互：行内「依赖: 玉佩来历」可点击展开递归链）：
- * - 边语义：source 依赖 target；从起点沿 depends_on 的 target 逐层下行
- * - 深度限制 maxDepth（默认 3 层含起点）——更深层级以截断呈现
- * - 环守卫：visited 跳过已访问伏笔（A↔B 互依赖等环状脏数据不陷入死循环）
- * - 名称兜底：names 映射缺失 → 显示 id（关系 targetName 可能缺省）
- * 纯函数：depsOf/names 由页面从各伏笔详情 fetch 累积后传入（调用方负责取数）
+ * 递归展开「依赖链」（行内「依赖: 玉佩来历」可点击）：从起点沿 `depends_on` 的 target 逐层下行，
+ * `maxDepth`（缺省 `MAX_CHAIN_DEPTH`，含起点）截断；`visited` 防环（A↔B 互依赖不死循环）；名称缺失回退 id。
  */
 export function expandDependencyChain(args: {
   startHookId: string;
@@ -253,16 +245,8 @@ export interface LifecycleWriteInput {
 }
 
 /**
- * 推进/回收复合写（「POST /delta + POST /relation 一次提交」）。
- * REST 无事务，逐请求逼近 executor 的 withTransaction 复合写，顺序 3 步：
- * 1. POST /delta ——记状态变化（**op=set**，物化事实字段不声明 from）
- * 2. POST /relation —— 插 advances/resolves 关系；
- * 409 RELATION_EXISTS（同三元组已存在，——上次已推进过/并发重复确认）
- * = 幂等命中，放行不视为失败（executor 幂等判重同语义：不重复写）
- * 3. PUT /entity —— 同步 data.status（executor 的「状态同步」同款：
- * 复合写后 data.status 必须跟进，否则列表分组与终态守卫均以陈旧值为准）
- * 失败边界：任一步失败 → 抛出（面板内联错误）；已写部分不回滚，重试经幂等收敛
- * （relation 重复 409 放行、delta 为 set 单点状态重复写可安全覆盖、status 同步幂等）
+ * 推进/回收复合写（逐请求逼近 executor 的 `withTransaction`）：`/delta` 记状态变化（**op=set**）→ `/relation`（409 `RELATION_EXISTS` = 幂等命中）
+ * → `PUT /entity` 同步 `data.status`（复合写后它**必须**跟进，否则列表分组与终态守卫读陈旧值）；任一步失败即抛出、已写部分不回滚，重试经幂等收敛。
  */
 export async function runLifecycleWrite(input: LifecycleWriteInput): Promise<void> {
   const to = LIFECYCLE_STATUS[input.kind];

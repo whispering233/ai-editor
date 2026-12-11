@@ -1,20 +1,8 @@
-// 自由练习列表页（`#/free`）——平铺题目行 + 新建题目弹窗 + 「让 AI 出题」。
-//
-// 契约：
-// - 视觉 / 几何 = `docs/ui/DESIGN.md` §作家文风练习区「自由练习列表」+ §Layout「中栏页头结构」
-//   （页头常驻模板：`section: h-full min-h-0 flex flex-col` + 内容进内层 `flex min-h-0 flex-1
-//   flex-col overflow-y-auto`）；行语言 = `data-row` / `type-badge`（不新增色值 / 字号 / 圆角）
-// - 数据 = `docs/api/120-api-practice.md`「自由练习」：一次拿全部篇（列表不回稿件与卡体）；
-//   四态徽标与空题占位文案的唯一派生入口 = `lib/free-practice.ts`（页面不各写一份）；
-//   相对时间复用 shared `formatRelativeTime`（全站同一套，不新造第二套格式化）
-// - 「让 AI 出题」= `topic_source: "ai"` 建空题行 → 发一条**普通用户消息**（触发文案 = 常量）
-//   + 聚焦右栏聊天输入框，然后**跳进这一篇的详情**。为什么必须跳详情：题目的产生是 AI 写库后由
-//   `tool_execution_end` 帧驱动的重拉，而该帧守卫只在详情页（列表页不订阅帧）——留在列表页会看不到
-//   题目出现（同一 `[+ 新建题目]` 的流程则是建完刷新列表，不做乐观更新）
-// - 用户侧文案口径（`60-practice.md` §4）：只用「题目 / 写作要求 / 我的稿 / 点评」
-//
-// 分层：`FreeList` / `FreePieceRow` = 纯展示（无 effect、无请求，导出供 SSR 走查——仓内无 jsdom）；
-// 默认导出 = 容器（取数 + 弹窗开关 + 建空题行并触发出题）。
+// 自由练习列表页（`#/free`）——平铺题目行 + 新建题目弹窗 + 「让 AI 出题」（契约 = `docs/ui/DESIGN.md` §作家文风练习区，端点 = `docs/api/120-api-practice.md`）。
+// 一次拿全部篇（不回稿件与卡体）；四态徽标与空题占位文案的唯一派生入口 = `lib/free-practice.ts`；相对时间用 shared `formatRelativeTime`。
+// 「让 AI 出题」= `topic_source: "ai"` 建空题行 → 发一条**普通用户消息** + 聚焦右栏输入框，然后**必须跳进该篇详情**——
+// 题目的产生靠 `tool_execution_end` 帧驱动重拉，而该帧守卫只在详情页（留在列表页会看不到题出现）。用户侧文案只用「题目 / 写作要求 / 我的稿 / 点评」。
+// 分层：`FreeList` / `FreePieceRow` = 纯展示（导出供 SSR 走查，仓内无 jsdom）；默认导出 = 容器（取数 + 弹窗开关 + 建空题行并触发出题）。
 import { useEffect, useRef, useState } from "react";
 import type { PracticePieceSummary } from "@whispering233/ai-editor-shared";
 import { formatRelativeTime, resolveAuthor } from "@whispering233/ai-editor-shared";

@@ -53,13 +53,8 @@ export const ANNOTATION_ACTION_LABELS: Record<AnnotationStatus, string> = {
 };
 
 /**
- * 收到 `tool_execution_end` 的 details 帧后是否要刷新本章列表。
- *
- * 判据（与 `practiceFeedbackSignalSampleId` 同款）：
- * - 必须是**新帧**（seq 与已消费的不同；切章不清序号，靠调用方持有 consumedSeq）
- * - 帧必须来自 `submit_annotations`
- * - 帧里带落库行 ⇒ 章 id 必须就是本页这一章；帧里没有行（全部重复被跳过）时，
- *   只有本页正在审这一章（`reviewing`）才刷新——否则可能是另一章的审稿
+ * 详情帧是否该刷新本章列表（与 `practiceFeedbackSignalSampleId` 同款）：必须新帧 + 来自 `submit_annotations` + 章 id 匹配；
+ * 帧里没有落库行（全部被跳过）时，只有本页正在审这一章（`reviewing`）才刷新。
  */
 export function shouldRefreshAnnotations(input: {
   seq: number | null;

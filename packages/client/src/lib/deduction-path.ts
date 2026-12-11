@@ -1,17 +1,7 @@
-// 推演树 → 选中路径（面包屑）+ 页头起点文案：纯函数，页面只做渲染（不在组件里内联大段派生）。
-// 契约 = docs/ui/DESIGN.md `deduction-page`「路径面包屑」/「工作台页头」。
-//
-// 数据面 = `GET /deduction/sessions/:id` 的 `rounds`（createdAt 升序）：树由 `parentCandidateId` 重建——
-// 某轮的 `parentCandidateId` 指向上一轮的某个候选 ⇒ 该轮是那条候选的下游。
-// **面包屑只走选中路径**（理由见 docs/api/140-api-deduction.md「只允许改末轮」：非末轮的选中被下游依赖，
-// 面包屑不显示未选中的兄弟）：从根轮出发逐轮沿 `selectedCandidateId` 找下游轮，链尾 = 末轮
-// （可选中 / 可生成 / 可重跑的那一轮）。
-//
-// 两条降级（脏数据不让页面白屏，也不让轮次从界面消失）：
-// - 根轮缺失（根轮的轮次行被删，子轮的父候选无处可归）：以最早一条轮次当链首
-// - 选中链中途断掉（该轮未选 / 选中候选没有下游 / selectedCandidateId 指不到候选）而盘上还有更深的轮次：
-//   未到达的轮次按 createdAt 顺序接在链尾，每级 `selected: null`（面包屑显示「未选」）。
-//   服务端对这些轮次的操作（select / 重跑）会 400，错误照常呈现——本地不另造校验。
+// 推演树 → 选中路径（面包屑）+ 页头起点文案（纯函数，页面只做渲染；契约 = docs/ui/DESIGN.md `deduction-page`「路径面包屑」）。
+// 树由 `rounds` 的 `parentCandidateId` 重建；**面包屑只走选中路径**（非末轮的选中被下游依赖，不显示未选中的兄弟）。
+// 两条降级：根轮缺失 → 以最早一条轮次当链首；选中链中途断掉而盘上还有更深的轮次 → 按 createdAt 接在链尾、每级 `selected: null`。
+// 服务端对这些轮次的操作（select / 重跑）会 400，错误照常呈现——本地不另造校验。
 import type {
   DeductionAnchor,
   DeductionCandidate,

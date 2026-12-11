@@ -38,13 +38,8 @@ export type { FocusContext } from "../lib/focus";
 export type ThinkingPreview = ChatThinkingPreview;
 
 /**
- * 消息视图模型（client 侧扩展，不改 shared 的 API 契约类型）：
- * - thinking：历史回看的思维链预览（全文按需拉）
- * - thinkingText/thinkingStreaming：**当前流式轮次**的思维链全量 + 是否仍在流式（流式期间服务端只推
- *   delta，终态帧里只有 240 字预览，故全量在客户端侧累积）。`thinkingStreaming` 是**轮级**布尔量
- *   （首次 `thinking_start` 置位，至 `agent_end` / 中断帧收尾）：中途的工具调用与后续 LLM 调用
- *   **不折叠**——逐次调用折/展会让消息上方高度反复跳变（DESIGN.md `thinking-block`）
- * - isError：tool 消息是否失败（服务端投影字段）
+ * 消息视图模型（client 侧扩展，不改 shared 的 API 契约类型）：`thinking*` 是**当前流式轮次**的思维链全量
+ *（流式期只推 delta、终态帧只给预览；`thinkingStreaming` 是**轮级**布尔，中途工具调用不折叠，见 DESIGN.md `thinking-block`）。
  */
 export interface ChatMessageView extends ChatSessionMessage {
  /** 会话归属（历史接口响应只有顶层 sessionId；store 载入时补全到每条消息） */
@@ -144,12 +139,8 @@ function mergeToolCalls(existing: unknown, incoming: unknown): unknown[] | undef
 }
 
 /**
- * 解析帧里的 `contextUsage`（三态归一；口径见 `docs/design/20-context.md` §2）：
- * - `contextWindow` 必须为正有限数——否则整帧丢弃（调用方保留旧值，绝不写假指标）
- * - `tokens` 与 `percent` 同为有效数 → 有值态
- * - 二者**同为 `null`**（压缩后占用未知）→ 未知态（照收，UI 渲染 `? · 窗口`）
- * - 二者**只有一个**有值（服务端不一致负载）→ 一并归为未知态，**保留 `contextWindow`**
- * - 其余（类型错 / NaN / 负数 / 缺键）→ 整帧丢弃
+ * 解析帧里的 `contextUsage`（三态归一；口径见 `docs/design/20-context.md` §2）：`contextWindow` 必须为正有限数（否则整帧丢弃、保留旧值）；
+ * `tokens` 与 `percent` 同为有效数 = 有值态、同为 `null` = 未知态、只有一个有值 = 也归未知态（**保留 `contextWindow`**）；其余整帧丢弃。
  */
 export function parseContextUsage(raw: unknown): ContextUsage | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -320,13 +311,8 @@ interface ChatState {
 }
 
 /**
- * 流错误文案映射（「错误态」）：
- * - 服务端错误码（HTTP 级，开流前/流内 REST 包裹）：按 code 给可执行文案
- * - HTTP 404（旧构建/服务未起）：通用防御文案「聊天服务暂不可用」
- * - 网络层失败（服务未启动/断网）→ 「连接失败，请确认服务已启动」
- * - 服务端/中间层错误（非 2xx 且无 REST 包裹，如 proxy 500，message 含 "HTTP "）→ 透传 message，
- *   不落入「连接失败」误判（CLIENT_NETWORK_ERROR 仅纯网络错误才映射连接失败文案）
- * - agent_end 的 stopReason=error → 透传 errorMessage（真实链路错误走此分支）
+ * 流错误文案映射：服务端错误码按 code 给可执行文案；HTTP 404 → 「聊天服务暂不可用」；网络层失败 → 「连接失败」；
+ * 服务端 / 中间层错误（非 2xx 且 message 含 "HTTP "）透传 message（**不**落入「连接失败」误判）；`agent_end` 的 `stopReason=error` 透传 `errorMessage`。
  */
 export function describeStreamError(code: string, message: string): string {
   switch (code) {
@@ -352,11 +338,8 @@ export function describeStreamError(code: string, message: string): string {
 }
 
 /**
- * 提案动作非错误的 toast 文案映射（三错误码 STALE/NOT_FOUND/MISMATCH
- * 由 store 分支处理、不经此函数）：
- * - INTERNAL_ERROR（500 执行失败）→ 引导重新生成提案（重试仍会失败，不保留重试价值）
- * - CLIENT_NETWORK_ERROR（网络层）→ 重试引导（不透传原始 fetch 错误文本）
- * - 其他（未知码防御兜底）→ 透传服务端 message
+ * 提案动作的 toast 文案（STALE / NOT_FOUND / MISMATCH 三码由 store 分支处理，不经此函数）：`INTERNAL_ERROR` →
+ * 引导重新生成（重试仍会失败）；`CLIENT_NETWORK_ERROR` → 重试引导（不透传原始 fetch 文本）；其余透传 message。
  */
 export function describeProposalActionError(code: string, message: string): string {
   switch (code) {
@@ -469,12 +452,8 @@ function applyBranchAlignment(points: ChatBranchPoint[]): ChatBranchPoint[] {
 }
 
 /**
- * 单条提案动作结果（批量动作的记账依据）：
- * - confirmed / rejected = 成功终态
- * - stale = 409 PROPOSAL_STALE（快照失效，卡标可见）
- * - removed = 404 NOT_FOUND / 409 PROJECT_MISMATCH（已从列表移除，无需再提示）
- * - error = 其他失败（保持 pending 可重试；message = 已映射文案）
- * - skipped = 调用时已非 pending / 处理中 / 卡片不存在（批量在途被单条并发的自然结果）
+ * 单条提案动作结果（批量记账依据）：`stale` = 409 `PROPOSAL_STALE`、`error` = 其他失败（保持 pending 可重试，`message` 已映射文案），
+ * `removed` / `skipped` = 卡已不可处理（404 / 409 MISMATCH / 非 pending / 处理中）。
  */
 export interface ProposalActionOutcome {
   status: "confirmed" | "rejected" | "stale" | "removed" | "error" | "skipped";
@@ -489,15 +468,10 @@ export const useChatStore = create<ChatState>((set, get) => {
     if (get().proposalBatchRunning) set({ proposalBatchRunning: false });
   };
 
- /**
- * 提案动作统一处理（confirm/reject 共用；单条与批量共用一条路径）：
- * 1. 防重复：卡片不存在（已移除）/ 非 pending（已确认/拒绝/失效）/ 处理中（processing）→ skipped
- * 2. 在途：置 processing=true（按钮禁用防连点）→ 调 API
- * 3. 成功 → status 终态；错误分支见 switch（404/409 MISMATCH → 移除卡片）
- * 副作用（notifyDataChanged / toast）**不在此处**：单条动作各自收尾，批量动作汇总一次。
- * 注意：请求在途时切会话/切项目会清空 proposals——响应后按 proposalId 在**当前**列表内
- * map/filter 是空操作，天然无跨会话污染
- */
+  /**
+   * 提案动作统一处理（confirm / reject、单条与批量共用一条路径）：防重复（不存在 / 非 pending / 处理中 → `skipped`）→ 置 `processing` 防连点 → 调 API。
+   * 副作用（`notifyDataChanged` / toast）**不在此处**；在途切会话 / 切项目会清空 proposals，响应后按 id 在当前列表 map/filter 天然无跨会话污染。
+   */
   const runProposalAction = async (
     proposalId: string,
     apiCall: (id: string) => Promise<unknown>,
@@ -547,13 +521,10 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
   };
 
- /**
- * 批量动作（组卡「全部确认 / 全部拒绝」；YOLO 自动确认复用同一路径）：
- * - 目标 = 调用时刻的 pending 且非处理中条目，**串行**逐条走 runProposalAction（无服务端批量端点）；
- * - 单条失败/失效不中断其余条目（stale 标记、404 移除由单条路径完成）；
- * - 确认类动作只要有成功就**只发一次** notifyDataChanged（避免逐条重拉中栏）；
- * - 结束只发一条汇总 toast（失败数 > 0 用 error，否则 success）。
- */
+  /**
+   * 批量动作（「全部确认 / 全部拒绝」；YOLO 自动确认复用同一路径）：目标 = 调用时刻 pending 且非处理中的条目，**串行**逐条走
+   * `runProposalAction`（无服务端批量端点）；单条失败不中断其余；确认类只要有一条成功就**只发一次** `notifyDataChanged`，结束只发一条汇总 toast。
+   */
   const runProposalBatch = async (
     apiCall: (id: string) => Promise<unknown>,
     successStatus: "confirmed" | "rejected",

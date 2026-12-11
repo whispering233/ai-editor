@@ -1,15 +1,7 @@
-// 设置页「高级 → 运行参数」的文本口径（纯函数，可测）
-//
-// 一张表单管 `settings.json` 的三个键：`retry.enabled` / `compaction.enabled` / `httpIdleTimeoutMs`。
-// 读 = 严格 `JSON.parse`（`settings.json` 是严格 JSON，与服务端写入前的校验口径一致），
-// 写 = 原文 → 只改这三项 → stringify：`retry` / `compaction` 是嵌套对象 ⇒ **浅合并**，
+// 设置页「高级 → 运行参数」的文本口径（纯函数，可测）：一张表单管 `settings.json` 的 `retry.enabled` / `compaction.enabled` / `httpIdleTimeoutMs`。
+// 读 = 严格 `JSON.parse`（与服务端写入前的校验同口径），写 = 原文 → 只改这三项 → stringify：`retry` / `compaction` 是嵌套对象 ⇒ **浅合并**，
 // 否则表单保存会把用户手写的 `maxRetries` / `reserveTokens` 与顶层未知键一起抹掉。
-//
-// 约束来源 = pi `schemas/settings.schema.json` + `dist/core/settings-manager.js`（不许凭记忆）：
-// - `retry.enabled` / `compaction.enabled`：可选 boolean（缺省值归 pi，客户端不知道 ⇒ 「默认」= 删键）
-// - `httpIdleTimeoutMs`：`Type.Number({ minimum: 0 })` 或字面量 `"disabled"`；
-//   `SettingsManager.setHttpIdleTimeoutMs` 只拒 `< 0`，getter 把 0 当「关闭空闲超时」
-// ⇒ 表单能写的是**数字毫秒、下界 0**；字符串形态 `"disabled"` 表单不表达，读到时指路下方 JSON。
+// 约束来源 = pi `schemas/settings.schema.json`（**不许凭记忆**）：两个 enabled 是可选 boolean（「默认」= 删键）；`httpIdleTimeoutMs` 只写数字毫秒、下界 0（`"disabled"` 表单不表达，读到时指路下方 JSON）。
 import { isRecord } from "@whispering233/ai-editor-shared";
 
 export interface RuntimeParams {

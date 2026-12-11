@@ -1,8 +1,7 @@
-// 大纲节点详情页：路由 `#/outline/:nodeId`（中栏大纲 tab 二级路由）；**节点由页面壳 `findNode` 派生传入**（本组件不自拉大纲、不重拉整树）。
-// 数据：GET /delta/node/:nodeId（`NodeDeltaList`，**变更记录仅章**——卷 / 场景不渲染，也不留必定 400 的入口）+ 相关实体 GET /relation（`RelationsView` scope 模式）。
-// 编辑：PUT /outline/:nodeId；diff 只提交变更字段（title 非空且有变化、summary 允许清空、data 走 diffData）；成功后 `onReload` 由壳收敛整树。
-// 引用字段（climax_scene / inciting_scene）「未设置」→ 空串（服务端 `z.string.optional` 不接受 null）；header [保存] 整表单一次提交。
-// header 另有两枚：设为阅读进度（`lib/current-position.ts` 唯一实现，仅章节点）、标记为推演边界（`lib/deduction.ts`）。样式 token 类（**禁止**硬编码色类）。
+// 大纲节点详情页（路由 `#/outline/:nodeId`）：**节点由页面壳 `findNode` 派生传入**，本组件不自拉大纲、不重拉整树。
+// 数据 = `GET /delta/node/:nodeId`（**变更记录仅章**——卷 / 场景不渲染，也不留必定 400 的入口）+ 相关实体 `GET /relation`。
+// 编辑 = `PUT /outline/:nodeId`，diff 只提交变更字段（title 非空且有变化、summary 允许清空、data 走 `diffData`），成功后由壳收敛整树。
+// 引用字段「未设置」→ 空串（服务端 schema 不接受 null）；header 另有两枚：设为阅读进度（`lib/current-position.ts` 唯一实现，仅章）、标记为推演边界。样式一律走 token 类，**禁止**硬编码色类。
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {

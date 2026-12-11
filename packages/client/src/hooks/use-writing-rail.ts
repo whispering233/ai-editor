@@ -1,10 +1,6 @@
-// 写作页卷章导航栏宽度与收起态 hook（DESIGN.md `writing-page`「宽度与收起」）：
-// - 桌面态（≥1024px）宽度为像素（默认 240，拖拽区间 200–480），可收起为 0px；宽度保留、展开恢复原宽
-// - 右侧详情收起（detailCollapsed）= 详情列不渲染、rail 吸收全宽、不改存宽度、不自动展开
-// - 宽度 / 两档收起态持久化 localStorage（key ai-editor:writing-rail，全局一份、不随书；不进项目文件）
-// - 拖拽期间（moveResize）只更新内存态，结束（endResize）时一次写入 localStorage
-// - 纯函数（defaultWritingRailLayout / parseWritingRailLayout）从 hook 抽出供测试；hook 本体依赖 window，node 环境不渲染
-// - 拖拽机 / 存储读写 / 跨断点清理 = `use-persisted-rail`（本文件只声明本页的形状与区间）
+// 写作页卷章导航栏宽度与收起态 hook（契约 = DESIGN.md `writing-page`「宽度与收起」）：
+// 默认宽度 / 区间 / 持久化 key 都由本文件常量给出（`WRITING_RAIL_*`）；两档收起——左栏收起 = 整栏不渲染，详情收起 = 正文列不渲染 + rail 吸收全宽、不改存宽度、不自动展开。
+// 拖拽期间只更新内存态、结束一次写存储；拖拽机 / 存储读写 / 跨断点清理 = `use-persisted-rail`。
 import { useEffect, useRef, useState } from "react";
 import { usePersistedRail } from "./use-persisted-rail";
 import { MIDDLE_MIN_WIDTH } from "./use-panels";
@@ -35,11 +31,8 @@ export function writingRailMaxWidth(middleWidth: number | null): number {
 }
 
 /**
- * 让位判据（纯函数，带回差）：
- * - 未让位：可用宽 < `WRITING_CONTENT_MIN_WIDTH` → 让位
- * - 已让位：可用宽 ≥ 最小宽 + 回差 → 恢复；仍在回差带内 → 保持
- * - 详情列收起（rail 吸收全宽）或未测到宽 → 不让位
- * **可用宽用 rail 偏好宽算**（不是渲染宽）：让位前后中栏宽不变，用渲染宽会让回差失效。
+ * 让位判据（纯函数，带回差）：可用宽 < `WRITING_CONTENT_MIN_WIDTH` → 让位；已让位则 ≥ 最小宽 + 回差才恢复。
+ * **可用宽用 rail 偏好宽算**（不是渲染宽）：让位前后中栏宽不变，用渲染宽会让回差失效；详情列收起 / 未测到宽 → 不让位。
  */
 export function resolveRailYield(input: {
   middleWidth: number | null;
@@ -68,9 +61,8 @@ export function defaultWritingRailLayout(): WritingRailLayout {
 }
 
 /**
- * 解析持久化 JSON（localStorage 防御）：
- * - null / 空串 / 非法 JSON / 非对象 / 数组 / width 缺失或非有限数值 → 整体回退默认
- * - 宽度按 [min, max] 静态收敛（越界取整收敛）；两档收起态仅严格 true 生效（其他值 / 缺字段按 false）
+ * 解析持久化 JSON（localStorage 防御）：坏 JSON / 非对象 / 缺 width → 整体回退默认；
+ * 宽度静态收敛到 [min, max]，两档收起态仅严格 true 生效（其他值 / 缺字段按 false）。
  */
 export function parseWritingRailLayout(raw: string | null): WritingRailLayout {
   if (!raw) return defaultWritingRailLayout();

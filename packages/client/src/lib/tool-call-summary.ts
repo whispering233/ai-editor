@@ -1,12 +1,6 @@
-// 工具调用摘要渲染纯函数：
-// 把工具参数 args 渲染为人类可读摘要行——id 字段经 names/resolve 解析为名称（不暴露裸 id），
-// 其余字段显示 label: value。、
-// 「工具调用记录行」、packages/shared/src/types/tool.ts 工具参数 schema。
-// 设计要点：
-// - 按工具名定义「行首动词短语 + 有序字段显示定义」（TOOL_DISPLAY_SPECS）——未知工具返回 null，
-// 由调用方回退原始 JSON（不丢信息）
-// - id 字段（id: true）：解析失败/为 null → 该字段省略（解析失败字段省略不显示）
-// - 对象值（patches/data/changes 等）→ 键名列表（避免整段 JSON 刷屏）
+// 工具调用摘要渲染纯函数：把 args 渲染成人类可读摘要行——id 字段经 names/resolve 解析为名称（不暴露裸 id），其余显示 label: value。
+// 显示定义按工具名查 `TOOL_DISPLAY_SPECS`（未知工具返回 null，由调用方回退原始 JSON，不丢信息）；id 字段解析失败即省略，对象值只列键名（避免 JSON 刷屏）。
+// 工具参数 schema 单源 = packages/shared/src/types/tool.ts。
 import { REFERENCE_EXCERPT_PREVIEW_CHARS, truncate } from "@whispering233/ai-editor-shared";
 import type { ResolvedNames } from "./api";
 
@@ -207,12 +201,8 @@ function summarizeChapterText(
 }
 
 /**
- * propose_create_reference 摘要：标题行 + 分类 / 来源 / 标签 / 摘录首行。
- * **兼容两种 args 形状**（读取一律 `data.x ?? x`）：
- * - live 提案载荷 `{ name, data: { type, url, tags, content } }`（服务端预览投影，正文已截断）
- * - 历史只读卡的原始扁平参数 `{ name, type, url, tags, content }`（正文为全文）
- * 摘录只给**首行**并截到 `REFERENCE_EXCERPT_PREVIEW_CHARS`（shared 单源）：提案正文完整性由
- * 确认执行的参数保证，摘要不是正文通道。
+ * propose_create_reference 摘要：标题行 + 分类 / 来源 / 标签 / 摘录首行，读取一律 `data.x ?? x`（live 提案载荷与
+ * 历史扁平参数两种形状，见 AGENTS.md）；摘录只给首行并截到 `REFERENCE_EXCERPT_PREVIEW_CHARS`（摘要不是正文通道）。
  */
 function summarizeCreateReference(args: Record<string, unknown>): string[] {
   const rawData = args.data;
@@ -246,13 +236,8 @@ function summarizeCreateReference(args: Record<string, unknown>): string[] {
 }
 
 /**
- * 工具调用摘要：返回人类可读摘要行数组。
- * - 未知工具（无显示定义）→ null（调用方回退原始 JSON）
- * - 有 render 的工具（get_chapter_text）→ 自定义摘要
- * - 首行 = `{动词短语}：{主参}`，其余字段逐行
- * - id 字段解析失败 → 省略；全部字段省略 → 仅动词短语行
- * @param args 工具参数（LLM 产出形态，Record<string, unknown> | null）
- * @param names names/resolve 批量解析结果（id → 名称）；未解析（null/undefined）时 id 字段省略
+ * 工具调用摘要：首行 = `{动词短语}：{主参}`，其余字段逐行；未知工具 → null（调用方回退原始 JSON），
+ * id 字段解析失败即省略（`names` = 批量解析结果，未解析时 id 字段省略）。
  */
 export function summarizeToolCall(
   tool: string,

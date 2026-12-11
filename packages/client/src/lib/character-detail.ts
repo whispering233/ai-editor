@@ -133,11 +133,8 @@ export function resolveDefaultTab(currentPosition: string | null | undefined): C
 export type CharacterPositionState = "pending" | "unset" | "invalid" | "ok";
 
 /**
- * 阅读进度状态判据（四态）：
- * - `pending`：`config` 未加载——无法区分「未设置」与「未加载」，**不得瞬时误判**；
- * - `unset`：已确认未设置（`current_position` 为 null/空串）；
- * - `invalid`：已设置但指向的节点不在当前大纲树里（已软删/被删）；
- * - `ok`：已设置且有效（**大纲未到位时也算 ok**——位置存在就展示默认视图，不误判失效）。
+ * 阅读进度状态判据（四态）：`pending` = config 未加载（**不得瞬时误判**成 unset）、`unset` = 确认未设置、
+ * `invalid` = 指向的节点不在当前大纲树、`ok` = 有效（大纲未到位也算 ok，位置存在就展示默认视图）。
  */
 export function resolvePositionState(input: {
   configLoaded: boolean;

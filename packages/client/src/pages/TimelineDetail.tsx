@@ -1,27 +1,8 @@
-// 时间轴事件详情页（time_label 移除 + 挂载时间点选择器）
-// 路由：#/timeline/:id（2 段）；数据：GET /api/v1/entity/event/:id（EntityDetailRes：完整 data + relations）
-// 「详情页（#/timeline/:id）」——字段编辑（name/description/tags，无
-// time_label）、**挂载时间点选择器**、occurs_in 关联管理（添加：大纲节点选择器 → POST /relation
-// event → outline_node；取消：确认后 DELETE /relation/:id 物理删）、软删（H2：直接执行，级联计数 toast → 跳回列表）、
-// 三态（加载骨架 / 404 / 保存失败内联）
-// 参照：EntityDetail.tsx（保存交互/404 引导/软删直接执行）、HookPanel/Timeline OutlineNodeSelect（节点选择）
-// 关键决策：
-// - 404 错误码为 ENTITY_NOT_FOUND（事件走泛型实体路由，server/src/routes/entity.ts；的
-// EVENT_NOT_FOUND 为文档示意名，ErrorCode 枚举无此码——客户端以实际码判定）
-// - 已关联节点标题取关系 targetName（服务端联表填充大纲节点标题），点击跳
-// #/outline/:nodeId 定位；节点选择器允许重复选择——服务端 409 RELATION_EXISTS 判重（选实现最简，
-// 提示沿用 「这条关系已经存在」）
-// - 关联节点选择器（UX3）：全屏模态 Dialog → Base UI Popover 轻量非模态弹层（components/ui/popover.tsx）——
-// 不打断详情页编辑；409 内联提示保留在 Popover 内，选择后提交成功关闭 + 重拉详情
-// - **挂载选择器**：当前挂载 = detail.relations 中 occurs_at（timepoint → event，事件为 target 端）
-// 的 sourceId；变更即保存——POST /entity/event/:id/move_to { timepoint_id, order }（以 move_to 语义
-// 统一，事务原子），order = 事件在当前全局序中的位置（列表 index，保位不跳位）；空 = 移出未挂载。
-// 时间点/事件列表预拉（选择器选项 + 当前位置）；拉取失败 → 选择器重试（不阻塞详情主体）
-// - 元信息行不展示「变更记录 N 条」入口：事件不产生 Delta，信息层级仅
-// createdAt/updatedAt
-// - 未保存离开守卫：**已撤销「不做」**。当初的理由（机制不存在、要手搭确认框）已不成立；
-// 事件正文同样是「长表单 + 显式保存」，丢稿代价 > 接线成本。dirty 判定**直接复用保存谓词**
-// （`buildEventDetailPatch(...) !== null`）——不另算一套，两端口径不可能分叉。
+// 时间轴事件详情页（路由 `#/timeline/:id`）：字段编辑（name / description / tags，无 time_label）+ **挂载时间点选择器** + occurs_in 关联管理 + 软删（直接执行，级联计数 toast → 跳回列表）。
+// 404 判据用 `ENTITY_NOT_FOUND`（事件走泛型实体路由，`EVENT_NOT_FOUND` 只是文档示意名）；关联节点标题取关系 `targetName`，点击跳 `#/outline/:nodeId`；重复选择由 409 `RELATION_EXISTS` 判重。
+// 挂载 = `detail.relations` 里 `occurs_at`（timepoint → event，事件在 target 端）的 sourceId；变更即保存 = `POST /entity/event/:id/move_to { timepoint_id, order }`（事务原子，order = 当前全局序位置），空 = 移出未挂载。
+// 元信息行**不展示**「变更记录 N 条」入口（事件不产生 Delta）；关联选择器用非模态 Popover（不打断编辑），拉取失败时选择器内重试。
+// 未保存离开守卫：dirty 判定**直接复用保存谓词**（`buildEventDetailPatch(...) !== null`）——不另算一套，两端口径不可能分叉。
 import { useEffect, useState } from "react";
 import { Button, Input, Select } from "antd";
 import { formatTimestamp, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";

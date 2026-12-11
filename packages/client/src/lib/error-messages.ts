@@ -61,12 +61,8 @@ export function describeExportError(code: string | null, message: string): strin
 }
 
 /**
- * 删书错误码 → 框内文案（`book-delete-dialog`；推送失败分支可选 `force` 继续）。
- * - **删除前的云端推送失败**（409 `CLOUD_CONFLICT` / 400 `CLOUD_BACKUP_TOO_LARGE` / 502 三码）：
- *   服务端在删任何东西之前就中止了——服务端 message 已中文可读（含两份文件名等具体信息），
- *   本地补上「本机未删除任何东西」这句结论；仍要删除由框内按钮（force）决定。
- * - `INVALID_PROJECT_PATH`：书目录已不在（另有窗口删过 / 被移动）。其余码透传服务端 message
- *  （不在这类码上声称「未删除」：删除动作本身失败是可能的，不许把不确定说成事实）。
+ * 删书错误码 → 框内文案（`book-delete-dialog`；推送失败分支可选 `force` 继续）：删除前的云端推送失败（409 `CLOUD_CONFLICT` /
+ * 400 `CLOUD_BACKUP_TOO_LARGE` / 502）由服务端在删任何东西之前中止 ⇒ 本地补「本机未删除任何东西」；其余码透传 message（**不许**把不确定说成事实）。
  */
 export function describeDeleteBookError(code: string | null, message: string): string {
   switch (code) {

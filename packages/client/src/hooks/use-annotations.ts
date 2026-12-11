@@ -1,12 +1,7 @@
-// 批注列表 hook（写作页批注面）：拉取 / 三态变更 / 刷新信号
-//
-// 契约：`docs/api/190-api-annotations.md`、`docs/design/95-annotations.md` §5。
-//
-// 三条口径：
+// 批注列表 hook（写作页批注面）：拉取 / 三态变更 / 刷新信号（契约 = `docs/api/190-api-annotations.md`、`docs/design/95-annotations.md` §5）。
 // - **列表是唯一事实源**：抽屉行与页头徽标都从同一份 `items` 派生，不各算一遍
-// - **失败可见、不静默**：拉取与状态变更的错误都留给调用方渲染（返回 error 文案，不吞）
-// - **刷新信号 = `submit_annotations` 的 details 帧**（`shouldRefreshAnnotations` 单源判定），
-//   不等 `agent_end`——工具一落库，抽屉与徽标立刻更新
+// - **失败可见、不静默**：拉取与状态变更的错误留给调用方渲染（返回 error 文案，不吞）
+// - **刷新信号 = `submit_annotations` 的 details 帧**（单源判定 = `shouldRefreshAnnotations`），不等 `agent_end`
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AnnotationStatus } from "@whispering233/ai-editor-shared";
 import { listAnnotations, patchAnnotation, type AnnotationItem } from "../lib/api";

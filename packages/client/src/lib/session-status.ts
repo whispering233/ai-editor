@@ -97,13 +97,8 @@ export function contextBarColor(percent: number): "colorError" | "colorWarning" 
 }
 
 /**
- * 占用段三态：
- * - `percent` + `tokens` 有值 → 条（占比 clamp 到 0..100，服务端四舍五入可能略微越界）+ `42% · 1M`
- * - 只有窗口（压缩后占用未知）→ `? · 1M`，**不画条**（percent = null）
- * - 连窗口都没有（无模型 / 设置未加载）→ null（整段隐藏）
- *
- * 估算值（历史会话 `estimated: true`）两处都要显形：数字前加 `~`、**不画条**——估算器的口径是
- * chars/3.5 启发式，画成条就等于把它当实测占比。`? · 窗口` 与 `~? · 窗口` 也必须可区分。
+ * 占用段三态：`percent` + `tokens` 有值 → 条（占比 clamp 到 0..100）+ `42% · 1M`；只有窗口（压缩后占用未知）→ `? · 1M` 且**不画条**；
+ * 连窗口都没有 → null（整段隐藏）。估算值（`estimated: true`）两处都要显形：数字前加 `~`、**不画条**（画成条等于把它当实测占比），`? · 窗口` 与 `~? · 窗口` 必须可区分。
  */
 export function usageBarView(usage: ChatContextUsage | null): ContextBarView | null {
   if (usage === null) return null;

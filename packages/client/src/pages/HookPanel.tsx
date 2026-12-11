@@ -1,17 +1,8 @@
-// 伏笔面板页（替换占位壳）
-// 路由：#/hooks（KNOWN_ROUTE_SEGMENTS + TabBar「伏笔」已就绪）
-// 数据：GET /api/v1/entity/hook（列表，EntitySummary：summary.status/summary.payoff_timing）+
-// GET /api/v1/relation?source_type=hook&relation_type=depends_on&depth=1（全量依赖边，行内「依赖:」展示）；
-// 详情 GET /api/v1/entity/hook/:id（relations：plants/advances/resolves/depends_on/involves）
-// （布局线框/信息层级/关键交互/状态）
-// MVP 简化：不展示 _health 指标与章节序（埋点章/预计回收章）——位置展示为详情
-// relations 的节点 id（plants source_id / resolves / data.expected_resolve_node_id）
-// 关键交互：
-// - 新建：POST /entity/hook + 有埋点节点再 POST /relation（outline_node → hook，plants）
-// - 推进/回收/废弃：复合写确认面板（提案式）——runLifecycleWrite / runAbandonWrite（lib/hook-panel），
-// 确认前展示「将写入」内容；回收面板在存在依赖者时额外提示
-// - 行操作按钮全部展开（H3）：详情/推进/回收/废弃/编辑/移入回收站，禁止收进 ⋯ 菜单
-// - 依赖链：行内「依赖: …」可点击展开递归链（expandDependencyChain：深度 3 + 环守卫）
+// 伏笔面板页（路由 `#/hooks`）：数据 = `GET /api/v1/entity/hook`（摘要含 `summary.status` / `payoff_timing`）+ 全量依赖边
+//（`GET /api/v1/relation?source_type=hook&relation_type=depends_on&depth=1`，供行内「依赖:」）+ 详情 `GET /api/v1/entity/hook/:id`。
+// 关键交互：新建 = `POST /entity/hook` + 有埋点节点再 `POST /relation`（plants）；推进 / 回收 / 废弃 = 复合写确认面板
+//（`runLifecycleWrite` / `runAbandonWrite`，确认前展示「将写入」内容）；行操作按钮全部展开，**禁止收进 ⋯ 菜单**。
+// MVP 简化：不展示 `_health` 指标与章节序，位置只展示关系里的节点 id；依赖链递归展开见 `expandDependencyChain`。
 import { useEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { formatTimestamp, HOOK_CATEGORIES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";

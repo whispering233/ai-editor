@@ -1,11 +1,6 @@
-// 作品体检页（小说工作区 `#/health`；DESIGN.md `diagnostics-page` / docs/api/180-api-diagnostics.md）
-//
-// 契约要点：
-// - 页头常驻模板（`section: h-full min-h-0 flex flex-col` + 内层 `flex min-h-0 flex-1 flex-col
-//   overflow-y-auto`）；单列卡片栈（`SectionCard`），不新增色值 / 字号 / 圆角 / 阴影。
-// - 进入页面拉一次 `GET /diagnostics/health`；「重新检查」重拉；在途按钮 loading 防连点。
-// - 失败保留旧结果，只显示 `ErrorBanner` + 重试；初载失败不挂空区块。
-// - 页面只消费端点响应；投影（区块 / 引用 / 严重级文案）在 `lib/diagnostics.ts`。
+// 作品体检页（小说工作区 `#/health`；契约 = DESIGN.md `diagnostics-page`，端点 = docs/api/180-api-diagnostics.md）。
+// 进页拉一次 `GET /diagnostics/health`（「重新检查」重拉、在途防连点）；失败保留旧结果，只显示 `ErrorBanner` + 重试，初载失败不挂空区块。
+// 页面只消费端点响应；投影（区块 / 引用 / 严重级文案）在 `lib/diagnostics.ts`。
 import { useEffect, useRef, useState } from "react";
 import { Button } from "antd";
 import type { DiagnosticsHealthRes } from "@whispering233/ai-editor-shared";

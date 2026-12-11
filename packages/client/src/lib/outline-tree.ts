@@ -252,14 +252,8 @@ export interface DropPlan {
 }
 
 /**
- * 拖拽落点判定（handleDragOver / handleDrop 共用），按优先级：
- * 1. 目标行的**父**可承载拖拽节点 → 该行上 / 下半 = 同级插前 / 插后（卷 → 卷仍是同级前后）
- * 2. 否则目标行**自身**可承载（空卷 / 折叠卷 / 空章，也含展开的非空卷 / 非空章）→
- *    整行 = 追加为该行子级末尾（`inside`）
- * 3. 都不合法 → null（不显示落点指示、不发 move）
- *
- * 为什么不能只按「目标行自身可承载」判定同级插入：scene 可挂 chapter，但插到章行前 / 后 = 插进
- * 卷 = 400 INVALID_HIERARCHY。回退只解「目标父不合法」这一种情况。
+ * 拖拽落点判定（dragover / drop 共用）：目标行的**父**可承载 → 上 / 下半 = 同级插前 / 插后；否则目标行自身可承载 → `inside`（子级末尾）；
+ * 都不合法 → null（不显示落点、不发 move）。**不能只按目标行自身判定同级插入**——scene 插到章行前后 = 插进卷 = 400 `INVALID_HIERARCHY`。
  */
 export function resolveDropPlan(
   nodes: OutlineNode[],
@@ -382,14 +376,8 @@ export interface OutlineNumbering {
 }
 
 /**
- * 从整树推导大纲编号（展示口径）：
- * - 卷序 = 顶层卷按**文件位置序** 1-based（只计可见卷）
- * - 章序 = 全书先序连续（跨卷累计，含存量直挂 root 的章——它们不占卷号）
- * - **只计可见节点**（`deleted === true` 的节点及其子树跳过）⇒ 删章后编号重排
- * - `null` / 空树 → 空结果
- *
- * 编号派生（含章序）全部来自 shared `numberVisibleOutline`（**唯一编号口径**）；本函数只做
- * 「节点 id → 徽标文案」与「章行 → 树节点」两处形态转换（含 root 直挂章 → `ROOT_NODE_ID`）。
+ * 从整树推导大纲编号（展示口径）：卷序 = 顶层卷文件位置序 1-based、章序 = 全书先序连续（含 root 直挂章），
+ * **只计可见节点**（`deleted === true` 及子树跳过 ⇒ 删章后重排）。编号派生全部来自 shared `numberVisibleOutline`（**唯一编号口径**）。
  */
 export function numberOutline(tree: OutlineTree | null): OutlineNumbering {
   const { volumes, chapters } = numberVisibleOutline(tree);
