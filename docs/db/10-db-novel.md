@@ -111,6 +111,7 @@
 | deleted_at | TEXT | 否 | NULL | 级联软删标记（触发节点或目标实体级联删除时写入） |
 
 - 索引/约束：主键 `id`；无其他约束与索引（列名 `"order"` 是 SQLite 关键字，由 drizzle 双引号转义）。
+> 实现：写入层（`queries/delta.ts`）**不校验**触发节点 / 目标端点的存在性——存在性校验在路由层（`POST /delta` 未定义相应的 404）；指向不存在 id 的记录会按可见性规则**永久不可见**（幽灵记录，回收站之外只能靠挂空诊断报告）。
 - 关系：`node_id` → `outline.json` 章节点、`target_id` → `entities` 行；任一端软删即不可见（`../design/10-data-model.md` §6）。
 - 语义（章序前缀累积、字段路径与面板解析、状态机字段用 `set`）见 `../design/10-data-model.md` §4。
 - 待下线：无
@@ -127,6 +128,7 @@
 | updated_at | TEXT | 是 | 无 | ISO 8601；同时是版本戳（多标签页防覆盖） |
 
 - 索引/约束：**复合主键 `(owner_kind, owner_id)`**——一个 owner 一行（upsert 覆盖）；无其他索引。
+> 实现：upsert 单条 `INSERT ... ON CONFLICT DO UPDATE`（无需读后写，天然原子）——`created_at` 只在首次写入时落下，`updated_at` 每次写入推进（版本戳，供 `base_updated_at` 比对拦覆盖）。
 - 关系：`owner_id` 逻辑引用 `outline.json` 章节点或 `entities` 参考资料行（无 FK：两个 owner 分居两个存储），存在性与类型由写入侧守卫。
 - 无软删：生命周期跟随 owner——owner 软删期间行保留但不可见（端点 404），还原后原样可见，purge 时一并删行。
 - **写入校验**：`content` 只做浅校验（`JSON.parse` 后必须是数组）；不做块级 schema 校验（块格式归编辑器所有）。

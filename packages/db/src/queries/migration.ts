@@ -1,23 +1,5 @@
-// @whispering233/ai-editor-db schema 演进：删库重建+ 未来版本拒绝+ 增量迁移
-//
-// 删库重建」）与修订（2026-08）——
-// - 以 data.db 的 PRAGMA user_version 为准判定版本；三态分流：
-// - user_version === SCHEMA_VERSION → 正常打开
-// - user_version > SCHEMA_VERSION（未来版本）→ **拒绝打开**（提示升级程序，
-// 不触发任何重建/备份/写操作，数据原封不动）——堵「装新版后回退旧版 → 降级清零」
-// - user_version < SCHEMA_VERSION（旧版本）→ **有迁移路径**（MIGRATIONS 存在
-// 从当前版本到目标版本的连续链）→ runMigrations 前向迁移（数据保全，迁移前
-// 时间戳快照）；**无迁移路径** → 删库重建兜底（备份 v{n}.bak 留档）
-// - 重建时同步重置 outline.json（先备份为 outline.json.v{n}.bak，n=旧版本号）、清空回收站
-// - 旧 data.db 一并备份为 data.db.v{n}.bak；备份带版本号、不覆盖旧备份（多次重建各自留档）
-// - project.json 的 schema_version 仅用于 JSON 结构判断（与 user_version 不同维度），重建不修改 project.json
-// - 删库重建策略于 v0.1.0 发布终止——增量迁移机制替代
-// - **全新空库不进重建分支**：书目录缺 data.db 时 openDatabase 会就地建出
-// 空库（user_version=0），且 MIGRATIONS 无 0→1 条目——旧逻辑会走「无迁移路径→
-// 删库重建」并把**有内容的 outline.json 重置为空树**。现以「表结构 = 当前 DDL
-// 且无任何数据行」判据识别全新空库：只对齐版本号，不备份、不碰 outline.json；
-// 表结构不符的旧库（含空库）仍走既有重建兜底。
-// 触发点 = `ensureSchemaCompatible`：open 时检测，重建完成后向客户端提示。
+// @whispering233/ai-editor-db schema 演进：`user_version` 三态分流（匹配 / 未来版本拒绝 / 旧版本迁移或重建）与全新空库短路的**单源口径** = docs/design/10-data-model.md §7。
+// 触发点 = `ensureSchemaCompatible`（open 时检测）；`project.json` 的 `schema_version` 只管 JSON 结构、**不参与重建判定**。
 
 import Database from "better-sqlite3";
 import { copyFileSync, existsSync, rmSync } from "node:fs";
@@ -71,13 +53,7 @@ export class SchemaVersionError extends Error {
 
 // ============ 全新空库判据 ===========
 
-/**
- * 库内 schema 快照（比对用）。
- * - `objects`：规范化后的 `type:name:sql` 清单——与「当前 DDL 现建的内存库」逐项相等
- * 即表结构为当前版本（SQLite 把 CREATE 语句原文存入 sqlite_master，含注释与缩进，
- * 但会去掉 IF NOT EXISTS；规范化只折叠空白 + 小写，两侧同规则）
- * - `tables`：表名清单（空库判据的检查对象，来源于当前 DDL，不硬编码表名）
- */
+/** 库内 schema 快照（比对用，见 docs/design/10-data-model.md §7）：`objects` = 规范化后的 `type:name:sql` 清单（SQLite 把 CREATE 原文存入 `sqlite_master`、会去掉 `IF NOT EXISTS`，**两侧同规则**折叠空白 + 小写）；`tables` = 表名清单（空库判据的检查对象，**不硬编码表名**）。 */
 interface SchemaSnapshot {
   objects: string[];
   tables: string[];
@@ -110,18 +86,8 @@ function currentSchemaSnapshot(): SchemaSnapshot {
   }
 }
 
-/**
- * 「全新空库」判据：**表结构 = 当前 DDL** 且 **所有业务表无行**。
- *
- * 用途：`user_version===0` 且满足本判据时只需对齐版本号——缺 `data.db` 的书被
- * 就地建出空库是主场景（此时走「无迁移路径 → 删库重建」会连带把有内容的
- * `outline.json` 重置为空树）。
- *
- * **有意的保守边界**：
- * - 表结构不符（旧 CHECK / 缺列 / 多余遗留表如 `chat_messages`）→ 不判为全新空库，
- * 仍走重建兜底（否则会把旧结构当新库写版本号，后续写入撞 CHECK 失败）；
- * - 有数据行 → 不判为全新空库，保留既有「有数据但版本过低无路径 → 重建」语义。
- */
+/** 「全新空库」判据（docs/design/10-data-model.md §7 的短路条款）：**表结构 = 当前 DDL** 且**所有业务表无行** ⇒ 只需对齐版本号。
+ * **有意的保守边界**：表结构不符（旧 CHECK / 缺列 / 遗留表）或有数据行 → **不**判为全新空库，仍走重建兜底（否则会把旧结构当新库写版本号，后续写入撞 CHECK）。 */
 function isEmptyFreshLibrary(db: Db): boolean {
   const current = currentSchemaSnapshot();
   const actual = readSchemaSnapshot(db);
@@ -134,24 +100,8 @@ function isEmptyFreshLibrary(db: Db): boolean {
   });
 }
 
-/**
- * schema 版本检测 + 版本对齐的高层入口（open 流程调用）。
- *
- * - user_version 与 SCHEMA_VERSION **匹配**：直接返回，db 为原连接，rebuilt=false。
- * - user_version **> SCHEMA_VERSION（未来版本）**：**拒绝打开**——关闭连接并抛
- * `SchemaVersionError`（提示升级程序），不触发任何重建/备份/写操作，数据原封不动。
- * - user_version **< SCHEMA_VERSION（旧版本）**：
- *   - **全新空库**（`user_version===0` 且表结构 = 当前 DDL 且无数据行）→
- *     直接对齐版本号（不重建/不备份/**不碰 outline.json**）
- *   - **有迁移路径**（opts.migrations 中存在从当前版本到 SCHEMA_VERSION 的连续迁移链，
- *     默认 MIGRATIONS）→ runMigrations 前向迁移（迁移前时间戳快照，数据保全完整）
- *   - **无迁移路径** → rebuildProjectStorage 删库重建兜底（迁移机制
- *     覆盖不到的历史版本保留；备份 v{n}.bak 留档）
- *
- * @param opts.migrations 迁移集注入（默认 MIGRATIONS；测试注入假迁移）
- * @throws SchemaVersionError 未来版本拒绝打开（连接已由本函数关闭，无句柄泄漏）
- * @throws 备份/重建/迁移过程中的 I/O 错误；迁移失败时版本停在前一迁移后（快照保留）
- */
+/** schema 版本检测 + 对齐的高层入口（open 流程调用）：三态分流与短路条款**单源** = docs/design/10-data-model.md §7（迁移集可经 `opts.migrations` 注入，测试用）。
+ * `user_version` 高于程序版本时**拒绝打开**：关闭连接并抛 `SchemaVersionError`，**不触发任何重建 / 备份 / 写操作**（数据原封不动，无句柄泄漏）；迁移失败时版本停在前一迁移后（快照保留）。 */
 export function ensureSchemaCompatible(
   db: Db,
   dir: string,
@@ -202,13 +152,8 @@ export function ensureSchemaCompatible(
   return rebuildProjectStorage(db, dir, dbPath, current);
 }
 
-/**
- * 判定从 fromVersion 到 targetVersion 是否存在**连续迁移链**（纯函数）：
- * (fromVersion, targetVersion] 区间内每个版本号都恰好有迁移条目 → true。
- * 连续性是硬要求——跳版本迁移意味着中间版本的数据形态未经处理，拒绝走迁移路径。
- *
- * @param migrations 迁移集（默认 MIGRATIONS；测试注入）
- */
+/** 判定 (fromVersion, targetVersion] 内是否有**连续迁移链**（纯函数）：每个版本号都恰好有迁移条目 → true。
+ * 连续性是硬要求——跳版本迁移意味着中间版本的数据形态未经处理，**不得**走迁移路径。 */
 export function hasMigrationPath(
   fromVersion: number,
   targetVersion: number,
@@ -222,23 +167,8 @@ export function hasMigrationPath(
   return true;
 }
 
-/**
- * 前向执行缺失的增量迁移：
- *
- * 1. **迁移前快照一次**（整批；若提供 dbPath）：checkpoint 后复制 data.db →
- * `data.db.v{from}.{YYYYMMDDHHmmssZ}.bak`（时间戳命名，不覆盖旧备份）——
- * 失败重试时现场保留（每次调用生成新时间戳快照，旧快照不删）
- * 2. **逐个执行** (fromVersion, targetVersion] 区间内按 version 升序的迁移：
- * 每个迁移一个事务（`db.transaction`）：`up(db, ctx)` + `setUserVersion(m.version)`
- * **原子提交**——「迁移成功 ⇒ 版本已写入；失败 ⇒ 版本未变」；失败时该迁移整体
- * 回滚（含 DDL 与已写数据）、后续迁移不执行、异常向上传播（快照保留供重试）。
- * ※ 写文件类迁移（006 会话导出）的文件写入**不在事务回滚范围内**——靠幂等收敛
- * （按表内容重写），详见迁移文件注释。
- *
- * @param opts.dbPath data.db 绝对路径（提供则迁移前快照；缺省跳过快照——纯逻辑调用）
- * @param opts.projectRoot 项目根目录（写文件类迁移用；缺省空串 → 该类迁移自行报错）
- * @returns 实际执行的迁移（升序）与快照路径（未快照为 null）
- */
+/** 前向执行缺失的增量迁移（快照 / 每迁移一事务 / 失败回滚口径见 docs/design/10-data-model.md §7）：`up(db, ctx)` + `setUserVersion` 原子提交 ⇒ 迁移成功即版本已写、失败版本未变。
+ * **写文件类迁移的文件写入不在事务回滚范围内**——只能靠幂等收敛（按表内容整文件重写），详见迁移文件注释。 */
 export function runMigrations(
   db: Db,
   opts: {
@@ -323,31 +253,15 @@ export function rebuildProjectStorage(db: Db, dir: string, dbPath: string, oldVe
   };
 }
 
-/**
- * 备份 data.db 主文件 → `data.db.v{n}.bak`（备份带版本号、不覆盖旧备份）。
- *
- * **WAL 一致性取舍**：调用方必须在连接关闭前先执行 `wal_checkpoint(TRUNCATE)`（rebuildProjectStorage
- * 已做）——checkpoint 后主文件即完整快照，只需复制主文件；-wal/-shm 内容已合并进主文件
- * （TRUNCATE 后 -wal 为空文件），不再复制。若库处于 DELETE journal 模式（从未开过 WAL），
- * 主文件本身即全部数据，同样安全。
- *
- * @returns 备份文件绝对路径
- */
+/** 备份 data.db 主文件 → `data.db.v{n}.bak`（带版本号、**不覆盖旧备份**）：调用方**必须**在连接关闭前先做 `wal_checkpoint(TRUNCATE)`（`rebuildProjectStorage` 已做）——checkpoint 后主文件即完整快照，`-wal/-shm` 已合并，无需复制。 */
 export function backupDbFile(dbPath: string, oldVersion: number): string {
   const backupPath = `${dbPath}.v${oldVersion}.bak`;
   copyFileSync(dbPath, backupPath);
   return backupPath;
 }
 
-/**
- * 备份 outline.json → `outline.json.v{n}.bak`（重建时同步重置并留档）。
- *
- * 取舍：用复制而非 rename——outline.json 不是 SQLite 文件、无 WAL 问题，复制保留原始字节
- * （含格式/顺序）；rename 会把原文件移走，与「随后重置为空树」的流程相斥。
- * outline.json 不存在（异常状态）时跳过备份返回 null——重置仍会执行（写空树）。
- *
- * @returns 备份文件绝对路径；文件不存在返回 null
- */
+/** 备份 outline.json → `outline.json.v{n}.bak`（重建时同步重置并留档）：用**复制**而非 rename——复制保留原始字节，rename 会把原文件移走、与「随后重置为空树」相斥。
+ * 文件不存在（异常状态）→ 跳过备份返回 null，重置仍照常执行。 */
 export function backupOutlineFile(dir: string, oldVersion: number): string | null {
   const src = join(dir, OUTLINE_FILE_NAME);
   if (!existsSync(src)) return null;

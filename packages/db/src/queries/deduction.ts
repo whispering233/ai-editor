@@ -110,12 +110,7 @@ export function getDeductionSession(db: Db, id: string): DeductionSessionRow | n
   return row === undefined ? null : toSessionRow(row);
 }
 
-/**
- * 新建推演（`POST /deduction/sessions`）：id = `dd-` + nanoid、`created_at = updated_at = 写入时刻`、
- * 轮次为空。**起点一旦落库不可改**（改起点等于换一棵树）——本模块不提供改 `anchor` 的入口；
- * `anchor` 里的 id 存在性校验在写入侧（路由层）。
- * @returns 新行（存储形态）
- */
+/** 新建推演（`POST /deduction/sessions`）：**起点一旦落库不可改**（改起点 = 换一棵树），本模块不提供改 `anchor` 的入口；`anchor` 里的 id 存在性校验在写入侧（路由层，见 docs/db/30-db-deduction.md §三表共同约束）。 */
 export function createDeductionSession(
   db: Db,
   input: { name: string; anchor: DeductionAnchor },
@@ -141,11 +136,7 @@ export function createDeductionSession(
   return row;
 }
 
-/**
- * 改名（`PATCH /deduction/sessions/:id`）——会话行**唯一**的可写列，推进 `updated_at`
- * （列表排序与 rail 都是 `updated_at` 倒序）。存在性检查在事务内先做。
- * @returns `{ updatedAt }`（版本戳）；会话不存在返回 null（路由层映射 404）
- */
+/** 改名（`PATCH /deduction/sessions/:id`）——会话行**唯一**的可写列，推进 `updated_at`（列表与 rail 都按它倒序）；存在性检查在事务内先做，不存在 → null。 */
 export function renameDeductionSession(db: Db, id: string, name: string): { updatedAt: string } | null {
   return withTransaction(db, () => {
     const existing = getDeductionSession(db, id);
@@ -160,12 +151,7 @@ export function renameDeductionSession(db: Db, id: string, name: string): { upda
   });
 }
 
-/**
- * 删除推演（`DELETE /deduction/sessions/:id`）：**物理删**，并在同一事务里删掉该会话的全部轮次
- * （轮次无独立寿命——会话没了它们就是孤儿）。**不级联删 draft**：draft 创建即与树脱钩，
- * 只会在读取时如实呈现「锚点破损」。
- * @returns 是否删掉了会话行（false = 不存在，幂等）
- */
+/** 删除推演（`DELETE /deduction/sessions/:id`）：**物理删** + 同一事务删全部轮次（轮次无独立寿命）；**不级联删 draft**（draft 创建即脱钩，读取时如实呈现锚点破损）。 */
 export function deleteDeductionSession(db: Db, id: string): boolean {
   return withTransaction(db, () => {
     queryDb(db).delete(deductionRounds).where(eq(deductionRounds.session_id, id)).run();
@@ -187,13 +173,8 @@ export function listDeductionRounds(db: Db, sessionId: string): DeductionRoundRo
     .map(toRoundRow);
 }
 
-/**
- * 追加一轮（`submit_deduction_round` 工具的唯一落库入口）：id = `dr-` + nanoid，
- * 候选 id = `dc-` + nanoid 且 `ord` 按数组序归一（0-based、章内 `ord` 同理）——**模型不提供这两个值**。
- * 候选数与章数上界校验在工具侧（写入侧），本层只落库（同 practice：库层不校验业务形状）。
- * 重跑「替换旧轮」= 调用方用 `withTransaction` 包住 `deleteDeductionRound` + 本函数（同一事务）。
- * @returns 新行（存储形态，含本次生成的候选 id / ord——工具的 `details` 直接用这份）
- */
+/** 追加一轮（`submit_deduction_round` 的**唯一**落库入口）：`dr-*` / 候选 `dc-*` 的 id 与 `ord` 全由本层生成——**模型不得提供这两个值**（见 docs/design/70-deduction.md §4）。
+ * 候选数 / 章数上界校验在工具侧（本层只落库）；重跑「替换旧轮」由调用方用 `withTransaction` 包住 `deleteDeductionRound` + 本函数。 */
 export function insertDeductionRound(
   db: Db,
   input: {
@@ -233,21 +214,12 @@ export function insertDeductionRound(
   return row;
 }
 
-/**
- * 删除一轮（重跑「替换本轮」的一半）：物理删。
- * **「叶子轮」守卫不在这里**——它属于写入侧（工具 / 路由：旧轮必须无下游 `parent_candidate_id`），
- * 本层只负责删。
- * @returns 是否删掉了行（false = 不存在，幂等）
- */
+/** 删除一轮（重跑「替换本轮」的一半，物理删）：**「叶子轮」守卫不在这里**——它属于写入侧（工具 / 路由），本层只负责删。 */
 export function deleteDeductionRound(db: Db, roundId: string): boolean {
   return queryDb(db).delete(deductionRounds).where(eq(deductionRounds.id, roundId)).run().changes > 0;
 }
 
-/**
- * 记录「本轮的当前选中」（`POST /deduction/sessions/:id/select`）：只保留最后一次（同轮多次选中即覆盖）。
- * **「必须属本推演 + 末轮」守卫在写入侧**（路由层先读轮次再判），本层只落库。
- * @returns 是否命中了行（false = 轮次不存在，路由层映射 404）
- */
+/** 记录「本轮的当前选中」（同一轮多次选中只保留最后一次）：**「必须属本推演 + 末轮」的守卫在写入侧**（路由层先读轮次再判），本层只落库。 */
 export function setSelectedCandidate(db: Db, roundId: string, candidateId: string): boolean {
   return (
     queryDb(db)
@@ -276,12 +248,7 @@ export function getDeductionDraft(db: Db, id: string): DeductionDraftRow | null 
   return row === undefined ? null : toDraftRow(row);
 }
 
-/**
- * 新建副大纲（`POST /deduction/drafts`）：id = `df-` + nanoid、`promoted_at` = NULL、
- * `created_at = updated_at = 写入时刻`。`anchor` 与 `chapters` 的组装（锚点拷贝、章 id 分配、
- * 路径拼接）在写入侧——本层只落库，**不生成 `ch-*` id**（章 id 出生即最终，必须由唯一一处决定）。
- * @returns 新行（存储形态）
- */
+/** 新建副大纲（`POST /deduction/drafts`）：`anchor` / `chapters` 的组装（锚点拷贝、章 id 分配、路径拼接）在写入侧——本层只落库，**不生成 `ch-*` id**（章 id 出生即最终，必须由唯一一处决定）。 */
 export function createDeductionDraft(
   db: Db,
   input: { name: string; anchor: DeductionAnchor; chapters: DeductionDraftChapter[] },
@@ -311,17 +278,8 @@ export function createDeductionDraft(
   return row;
 }
 
-/**
- * 保存副大纲（`PATCH /deduction/drafts/:id`）——`name` / `chapters` 两列，推进 `updated_at`。
- *
- * 口径：
- * - `name` 省略 = 不改（部分更新，同 practice 的 `brief` 口径）
- * - `chapters` 省略 = 不改；**给出即整体替换**——「部分合并 + 缺省章 = 删除」的合并在写入侧算好
- *   （路由层手上有详情行，且要在同一处判「未知章 id → 400」）
- * - **已提升的 draft 只读**：`promoted_at` 非空时拒绝写入（结构化守卫，在 SQL 条件里，
- *   不靠调用方记得先判）——否则改了生成章会与 `outline.json` 里同 id 的副本静默分叉
- * @returns `{ updatedAt }`（版本戳）；草稿不存在**或已提升**返回 null（两者区分在路由层：先读草稿）
- */
+/** 保存副大纲（`PATCH /deduction/drafts/:id`）——只改 `name` / `chapters` 两列并推进 `updated_at`：省略 = 不改，`chapters` **给出即整体替换**（部分合并在写入侧算好）。
+ * **已提升的 draft 只读**：`promoted_at IS NULL` 写在 SQL 条件里（不靠调用方记得先判）——否则改了生成章会与 `outline.json` 里同 id 的副本静默分叉。 */
 export function updateDeductionDraft(
   db: Db,
   id: string,
@@ -345,23 +303,13 @@ export function updateDeductionDraft(
   });
 }
 
-/**
- * 删除副大纲（`DELETE /deduction/drafts/:id`）：物理删。**下游 draft 不级联删**——它们的 `anchor`
- * 会变成破损，读取时如实呈现、提升时报错（`DEDUCTION_ANCHOR_BROKEN`）。
- * @returns 是否删掉了行（false = 不存在，幂等）
- */
+/** 删除副大纲（物理删）：**下游 draft 不级联删**——它们的 `anchor` 会变成破损，读取时如实呈现、提升时报错（`DEDUCTION_ANCHOR_BROKEN`）。 */
 export function deleteDeductionDraft(db: Db, id: string): boolean {
   return queryDb(db).delete(deductionDrafts).where(eq(deductionDrafts.id, id)).run().changes > 0;
 }
 
-/**
- * 标记已提升（`POST /deduction/drafts/:id/promote` 的第二步，**必须在 `outline.json` 原子写之后**）：
- * 置 `promoted_at` 并推进 `updated_at`。
- *
- * **写入条件带 `promoted_at IS NULL`**：提升的幂等判据就是这一列（重试 / 重复点击不得改写第一次的落地时刻）。
- * @param at 提升时刻（由调用方给——跨存储顺序只在这里落一个时间点）
- * @returns 是否真的置上了（false = 草稿不存在或已提升；两者区分在路由层）
- */
+/** 标记已提升（`POST /deduction/drafts/:id/promote` 的第二步，**必须在 `outline.json` 原子写之后**）：置 `promoted_at` 并推进 `updated_at`。
+ * 写入条件带 `promoted_at IS NULL`——幂等判据就是这一列，重试 / 重复点击**不得**改写第一次的落地时刻；`at` 由调用方给（跨存储顺序只在这里落一个时间点）。 */
 export function markDeductionDraftPromoted(db: Db, draftId: string, at: string): boolean {
   return (
     queryDb(db)

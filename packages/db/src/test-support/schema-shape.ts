@@ -1,8 +1,4 @@
-// 测试装配基座：表结构读取
-//
-// 只搬「机制」——读 PRAGMA / sqlite_master 拿实测结果，不绑定任何期望值：
-// 列名清单 / 表名清单 / 列序表这类期望值逐字留在用例内（共享期望值会让「改表结构时
-// 改常量即全绿」的回归静默，口径见 `docs/design/build.md` 的 DAMP 边界）。
+// 测试装配基座：表结构读取——只搬「机制」（读 PRAGMA / sqlite_master 的实测结果），**不绑定任何期望值**：列名 / 表名 / 列序这类期望值逐字留在用例内（共享期望值会让「改表结构时改常量即全绿」的回归静默；口径见 docs/design/build.md「测试装配（test-support）」）。
 
 import type { Db } from "../connection.js";
 

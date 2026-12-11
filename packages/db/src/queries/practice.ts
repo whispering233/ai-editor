@@ -1,25 +1,6 @@
-// @whispering233/ai-editor-db 作家文风练习读写（practice_samples / practice_free_pieces /
-// practice_style_packs，2026-10 改版）
-//
-// 练习工作区（`kind = "practice"`，一位预置作家 = 一个工作区）专属数据：
-// **库写入唯一入口 = 本模块**（禁止绕过直接写表）。语义与不变式见 `docs/design/60-practice.md` §5、
-// 字段契约见 `docs/db/20-db-practice.md`、响应形状见 `docs/api/120-api-practice.md`。
-//
-// 口径（与文档逐条对应）：
-// - **物理删**：练习数据无回收站（无 deleted_at）；删除幂等（不存在 → null / false，不抛错）
-// - **范文不可变**：`text` 只在建样本时落库，无更新入口
-// - **每列只有一个写入口**：`draft` 只有用户（updatePracticeSampleDraft / updatePracticePieceDraft）、
-//   `feedback` 只有提交点评工具（updatePracticeFeedback / updatePracticePieceFeedback）、
-//   `topic` / `brief` 只有出题工具（updatePracticePieceTopic）
-// - **无外键、无索引**：`work_id` 的存在性由写入侧按 shared 预置作品清单守卫；单工作区数据量小、列表全扫
-// - **列表只出投影**：不回正文 / 稿件 / 卡体（`charCount` 走 SQL `length(...)`，不把长文拉进内存；
-//   `feedback` 只读出用于判定 `hasFeedback`，不进返回值）
-// - **JSON 列防御解析**：`feedback` text 模式（不用 drizzle `mode:'json'`），坏值按 null
-// - **素材包只存用户覆盖**：无覆盖 = 无行（读侧回退 shared 预置常量），删行 = 恢复预置
-//
-// 返回值形态沿用 db 包既有口径：**详情 / 写入 = 存储形态行（snake_case）**、
-// **列表 = API 投影形状（camelCase，同 EntitySummary 先例）**——列表投影是 db 侧派生
-// （charCount / hasDraft / hasFeedback），不由调用方复算。
+// @whispering233/ai-editor-db 作家文风练习读写（练习工作区专属；字段契约见 docs/db/20-db-practice.md，语义见 docs/design/60-practice.md §5）：**库写入唯一入口 = 本模块**（禁止绕过直接写表）。
+// 口径：物理删（无回收站、删除幂等）；范文 `text` 落库后**不可变**；**每列只有一个写入口**（`draft` = 用户、`feedback` / `topic` / `brief` = AI 工具）；无外键无索引（存在性由写入侧守卫）。
+// 返回形态（见 docs/db/20-db-practice.md §三表共同约束）：详情 / 写入 = 存储形态 snake_case、列表 = API 投影 camelCase（投影由本层派生，调用方不复算）。
 
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { generateId } from "@whispering233/ai-editor-shared";
@@ -146,12 +127,7 @@ export function getPracticeSample(db: Db, id: string): PracticeSampleRow | null 
   return row === undefined ? null : toSampleRow(row);
 }
 
-/**
- * 新建样本（`POST /practice/samples`）：id = `ps-` + nanoid、`draft` = 空串、`feedback` = NULL、
- * created_at = updated_at = 写入时刻。`work_id` 缺省 / null = 「其他」（存在性校验在写入侧 = 路由 schema）；
- * `excerpt_label` 缺省 = 空串。**范文 `text` 落库后不可变**（无更新入口）。
- * @returns 新行（存储形态）
- */
+/** 新建样本（`POST /practice/samples`）：`draft` = 空串、`feedback` = NULL、时间戳应用层给；**范文 `text` 落库后不可变**（无更新入口）；`work_id` / `excerpt_label` 的校验与缺省在写入侧。 */
 export function createPracticeSample(
   db: Db,
   input: { workId?: string | null; excerptLabel?: string; text: string },
@@ -183,18 +159,8 @@ export function createPracticeSample(
   return row;
 }
 
-/**
- * 「单列写 + 版本戳」的共用骨架（本文件五处写入口的唯一实现）。
- *
- * 语义（逐条对应原先各写一遍的五份）：
- * - 存在性检查在**事务内**先做：行不存在 → 返回 `null`（路由层映射 404），不产生任何写
- * - 存在 → 同一事务内落库并返回本次 `updatedAt`（版本戳由应用层给，模块不读时钟以外的状态）
- * - `apply` 同时拿到 `existing`（部分更新要用旧值兜底，如 `brief` 省略即不改）与本次版本戳
- *
- * 为什么收成一个：这五处（样本稿 / 样本点评 / 自由练习稿 / 题目与要求 / 自由练习点评）
- * 原先各写一遍同样的 try 结构，加字段时最容易「只改一处」——例如漏掉 `updated_at` 推进
- * 就会让 `base_updated_at` 冲突保护与「最近编辑」排序同时失真。
- */
+/** 「单列写 + 版本戳」的共用骨架（本文件五处写入口的**唯一实现**，见 AGENTS.md「数据库」）：存在性检查**在事务内**先做（不存在 → `null`，无任何写），存在则同一事务内落库并返回本次 `updatedAt`。
+ * `apply` 同时拿 `existing`（部分更新用旧值兜底）与版本戳——五处各写一遍时最易漏「推进 `updated_at`」，那会让 `base_updated_at` 冲突保护与「最近编辑」排序同时失真。 */
 function writeWithVersionStamp<T>(
   db: Db,
   read: () => T | null,
@@ -209,12 +175,7 @@ function writeWithVersionStamp<T>(
   });
 }
 
-/**
- * 保存仿写稿（`PUT /practice/samples/:id`）——样本侧**唯一的用户写稿入口**（AI 工具面没有写稿工具）。
- * 整体覆盖 `draft`（允许空串 = 清空稿件），推进 `updated_at`；范文 `text` 与 `feedback` 一概不动。
- * 并发口径 = 后写覆盖（不带版本戳，同结构化数据/参考资料）。
- * @returns `{ updatedAt }`（版本戳）；样本不存在返回 null（路由层映射 404）
- */
+/** 保存仿写稿（`PUT /practice/samples/:id`）——样本侧**唯一的用户写稿入口**（AI 工具面没有写稿工具）：整体覆盖 `draft`（允许空串 = 清空），`text` / `feedback` 不动；并发口径 = 后写覆盖。 */
 export function updatePracticeSampleDraft(db: Db, id: string, draft: string): { updatedAt: string } | null {
   return writeWithVersionStamp(db, () => getPracticeSample(db, id), (_, updatedAt) => {
     queryDb(db)
@@ -225,12 +186,8 @@ export function updatePracticeSampleDraft(db: Db, id: string, draft: string): { 
   });
 }
 
-/**
- * 写入仿写点评卡（`submit_style_feedback` 工具的唯一落库入口）——**只写 `feedback`**（JSON 序列化写入），
- * 推进 `updated_at`；范文 `text` 与用户稿 `draft` 一概不动（**AI 能写它自己的产出，不能写用户的产出**）。
- * 卡内形状（字段/引用子串校验）在写入侧 = 提交点评工具，本层只序列化（同 document 先例：库层不校验块体）。
- * @returns `{ updatedAt }`（版本戳）；样本不存在返回 null
- */
+/** 写入仿写点评卡（`submit_style_feedback` 工具的**唯一**落库入口）——**只写 `feedback`**（JSON 序列化），`text` / `draft` 不动（AI 能写自己的产出，不能写用户的产出）。
+ * 卡内形状与引用子串校验在写入侧（提交点评工具），本层只序列化（库层不校验业务形状）。 */
 export function updatePracticeFeedback(
   db: Db,
   id: string,
@@ -292,12 +249,7 @@ export function getPracticePiece(db: Db, id: string): PracticePieceRow | null {
   return row === undefined ? null : toPieceRow(row);
 }
 
-/**
- * 新建自由练习篇（`POST /practice/free`）：id = `pf-` + nanoid、`draft` = 空串、`feedback` = NULL、
- * created_at = updated_at = 写入时刻。`topic` / `brief` 缺省 = 空串（`topic_source = "ai"` 的空题目行
- * 正是「待出题」状态，题目由出题工具补写）；`topic` 与 `topic_source` 的一致性校验在写入侧 = 路由 schema。
- * @returns 新行（存储形态）
- */
+/** 新建自由练习篇（`POST /practice/free`）：`draft` = 空串、`feedback` = NULL；`topic` / `brief` 缺省空串——空题目行正是「待出题」状态（由出题工具补写），`topic` / `topic_source` 一致性校验在写入侧（路由 schema）。 */
 export function createPracticePiece(
   db: Db,
   input: { topicSource: PracticeTopicSource; topic?: string; brief?: string },
@@ -329,11 +281,7 @@ export function createPracticePiece(
   return row;
 }
 
-/**
- * 保存自由练习稿（`PUT /practice/free/:id`）——自由练习侧**唯一的用户写稿入口**。
- * 口径与仿写稿完全一致（整体覆盖、允许空串、后写覆盖）：`topic` / `brief` / `feedback` 一概不动。
- * @returns `{ updatedAt }`（版本戳）；篇不存在返回 null（路由层映射 404）
- */
+/** 保存自由练习稿（`PUT /practice/free/:id`）——自由练习侧**唯一的用户写稿入口**：口径同仿写稿（整体覆盖、允许空串、后写覆盖），`topic` / `brief` / `feedback` 不动。 */
 export function updatePracticePieceDraft(db: Db, id: string, draft: string): { updatedAt: string } | null {
   return writeWithVersionStamp(db, () => getPracticePiece(db, id), (_, updatedAt) => {
     queryDb(db)
@@ -344,13 +292,8 @@ export function updatePracticePieceDraft(db: Db, id: string, draft: string): { u
   });
 }
 
-/**
- * 写入题目与写作要求（`submit_practice_topic` 工具的唯一落库入口）——**只写 `topic` / `brief`**，
- * 推进 `updated_at`；用户稿 `draft` 与 `feedback` 一概不动。
- * `brief` 省略 = 不改（工具 schema 里 brief 可选；部分更新口径：省略的字段保持原值）。
- * 「题目非空 → 抛错拒写」的守卫在工具层（写入侧），本层只落库。
- * @returns `{ updatedAt }`（版本戳）；篇不存在返回 null
- */
+/** 写入题目与写作要求（`submit_practice_topic` 工具的**唯一**落库入口）——**只写 `topic` / `brief`**，`draft` / `feedback` 不动；`brief` 省略 = 不改（部分更新）。
+ * 「题目非空 → 抛错拒写」的守卫在工具层（写入侧），本层只落库。 */
 export function updatePracticePieceTopic(
   db: Db,
   id: string,
@@ -365,11 +308,7 @@ export function updatePracticePieceTopic(
   });
 }
 
-/**
- * 写入自由练习点评卡（`submit_free_feedback` 工具的唯一落库入口）——**只写 `feedback`**，
- * 推进 `updated_at`；`topic` / `brief` / `draft` 一概不动。卡体形状校验同仿写（在写入侧）。
- * @returns `{ updatedAt }`（版本戳）；篇不存在返回 null
- */
+/** 写入自由练习点评卡（`submit_free_feedback` 工具的**唯一**落库入口）——**只写 `feedback`**，`topic` / `brief` / `draft` 不动；卡体形状校验同仿写（在写入侧）。 */
 export function updatePracticePieceFeedback(
   db: Db,
   id: string,

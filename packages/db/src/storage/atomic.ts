@@ -1,8 +1,4 @@
-// @whispering233/ai-editor-db JSON 原子写核心
-//
-// 「写临时文件 → fsync → rename 覆盖」，禁止直接 writeFileSync 覆盖原文件；
-//：project.json 同款流程。
-// 时间约定：所有时间由应用层写入（ISO 8601），模块内不生成时间。
+// @whispering233/ai-editor-db JSON 原子写核心：临时文件 + fsync + rename 流程**禁止**绕过（流程与理由见 docs/design/10-data-model.md §5）；时间由应用层写入（ISO 8601），模块内不生成时间。
 
 import { closeSync, fsyncSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -13,28 +9,8 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
-/**
- * JSON 文件原子写：
- *
- * 1. 序列化为 JSON（2 空格缩进 + 尾部换行），写同目录临时文件 `.${basename}.tmp`
- * 2. `fsync` 临时文件——文件数据落盘，崩溃时不会留下半截内容
- * 3. `rename` 覆盖目标文件——POSIX 上同目录 rename 是原子的，
- * 任意时刻磁盘上要么是旧文件、要么是新文件，崩溃/断电不会损坏原文件
- * 4. `fsync` 目录——保证 rename 的目录项也落盘（平台不支持时静默忽略）
- *
- * 失败处理取舍：
- * - rename 成功即代表临时文件已不存在（rename 即移动），无需「成功后清理」；
- * - 失败时**保留临时文件**作为排查现场（内容即失败时写入的数据），不主动清理，
- * 下次写入会先清理残留再以独占方式重建；
- * - 写前清理上次崩溃残留的临时文件（unlink，ENOENT 忽略），并用 `wx` 独占创建，
- * 杜绝并发进程互相覆盖临时文件。
- *
- * @param filePath 目标文件绝对路径（父目录必须存在）
- * @param data 任意可 JSON 序列化的数据
- * @param opts.mode 文件权限（缺省 0o644）；凭据类文件用 0o600——**临时文件即按此模式创建**，
- *   rename 保持模式，保证每次重写后权限不被重置（云端凭据 `cloud.json`）
- * @throws 序列化失败 / 目录不可写 / 磁盘错误时抛出，且原文件保持完好
- */
+/** JSON 原子写：临时文件（`wx` 独占）+ fsync + rename + 目录 fsync（流程与理由**单源** = docs/design/10-data-model.md §5）；失败**保留临时文件**作排查现场、原文件不动，并发进程不可能互相覆盖临时文件。
+ * `opts.mode`（凭据类 0o600）在**临时文件即生效**、rename 保持模式 ⇒ 每次重写后权限不被重置（云端凭据 `cloud.json`）。 */
 export function writeJsonAtomic(filePath: string, data: unknown, opts?: { mode?: number }): void {
   const dir = dirname(filePath);
   const tmpPath = join(dir, `.${basename(filePath)}.tmp`);
@@ -88,15 +64,7 @@ function fsyncDir(dir: string): void {
   }
 }
 
-/**
- * 文本文件原子写（同款流程：临时文件 + fsync + rename）。
- * 与 writeJsonAtomic 的区别：内容为**原始文本**（不 JSON 序列化）—— 等
- * 非 JSON 数据文件用（项目规则文件写入走原子写，防崩溃/断电损坏）。
- *
- * @param filePath 目标文件绝对路径（父目录必须存在）
- * @param content 文本内容（原样写入，不追加换行）
- * @throws 目录不可写 / 磁盘错误时抛出，且原文件保持完好
- */
+/** 文本文件原子写（同款流程，不 JSON 序列化——非 JSON 数据文件如 `AGENTS.md` 用）：失败同样保留临时文件、原文件不动。 */
 export function writeTextAtomic(filePath: string, content: string): void {
   const dir = dirname(filePath);
   const tmpPath = join(dir, `.${basename(filePath)}.tmp`);

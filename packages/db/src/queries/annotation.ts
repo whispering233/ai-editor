@@ -1,14 +1,5 @@
-// @whispering233/ai-editor-db 段落批注读写（annotation_records，2026-12）
-//
-// 语义与不变式见 `docs/design/95-annotations.md`、表结构见 `docs/db/10-db-novel.md`「annotation_records」：
-// - 锚点唯一依据 = `quote`（AI 引用的原句）；**不存位置**——位置由客户端按当前文档现算
-// - `author` v1 只有 `ai`；`status` 三态单源 = shared `ANNOTATION_STATUSES`；`kind` 单源 = `ANNOTATION_KINDS`
-//   （`general` = 旧数据 / 异常兜底：读侧未知值统一回落 general，坏数据不得打挂列表）
-// - 无软删：生命周期跟随章（软删期间不可见、purge 时物理删，同 document_records）
-// - 排序在 JS 里做（单章量级 = 每轮上限 × 重审次数）：`open` 优先（`created_at` 升序）→
-//   其余按 `updated_at` 降序 → 同档 `id` 码元升序（**不用 localeCompare**，平台无关）
-//
-// 时间约定：ISO 8601 由调用方传入（`now`），模块内不生成时间。
+// @whispering233/ai-editor-db 段落批注读写（表结构与不变式见 docs/db/10-db-novel.md 「annotation_records 段落批注表」，排序与端点见 docs/api/190-api-annotations.md）：
+// 锚点唯一依据 = `quote`、**不存位置**；`general` = 旧数据 / 异常兜底（读侧未知值回落，**坏数据不得打挂列表**）；无软删，生命周期跟随章。枚举列无 CHECK：`status` 三态单源 = shared `ANNOTATION_STATUSES`、`kind` 单源 = `ANNOTATION_KINDS`（加类型不改表）。时间由调用方传入（ISO 8601）。
 
 import { eq } from "drizzle-orm";
 import { ANNOTATION_KINDS, ANNOTATION_STATUSES, generateId, type AnnotationKind, type AnnotationStatus } from "@whispering233/ai-editor-shared";

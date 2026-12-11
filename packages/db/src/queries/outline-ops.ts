@@ -1,8 +1,5 @@
-// @whispering233/ai-editor-db 大纲树操作：创建/更新/移动/软删/还原/物理删除/回收站列表/章节序
-// 风格：「读树 → 操作 → 原子写回」一体化（dir 语义），内部复用 storage/outline.ts 的内存操作；relations / deltas 的
-// 级联软删由上层（路由层）组合 relation / delta 模块完成——本模块只处理 outline.json 侧。错误约定：抛
-// OutlineError（带 code），server 层 catch 映射 HttpError：NODE_NOT_FOUND → 404 OUTLINE_NODE_NOT_FOUND、
-// PARENT_NOT_FOUND → 400（父不存在是参数错误）、INVALID_HIERARCHY → 400 VALIDATION_ERROR（章只挂卷）、OUTLINE_ANCESTOR_DELETED → 409。
+// @whispering233/ai-editor-db 大纲树操作：「读树 → 操作 → 原子写回」一体化（dir 语义），内部分解复用 `storage/outline.ts`；relations / deltas 的级联软删由上层组合，**本模块只处理 outline.json 侧**。
+// 错误约定：抛 `OutlineError`（带 code），server 层 catch 映射 `HttpError`——`NODE_NOT_FOUND` → 404、`PARENT_NOT_FOUND` / `INVALID_HIERARCHY` → 400、`OUTLINE_ANCESTOR_DELETED` → 409。
 
 import type { OutlineFileNode, OutlineFileTree, OutlineNodeType } from "@whispering233/ai-editor-shared";
 import { generateOutlineNodeId } from "@whispering233/ai-editor-shared";
@@ -50,16 +47,8 @@ export function assertCanHold(parentType: "root" | OutlineNodeType, childType: O
   }
 }
 
-/**
- * 创建大纲节点（POST /api/v1/outline）：
- * 读树 → 校验父存在 + 三层约束 → 生成 id（shared generateOutlineNodeId：vol-/ch-/sc- 前缀）
- * → 插入父 children 尾部 → **父节点 updated_at 统一更新**→ 原子写回。
- *
- * @param updatedAt ISO 8601 由调用方（应用层）传入，模块不生成时间
- * @param data 节点结构化信息（可选；校验由路由层按层级 schema 执行，本模块仅透传存储）
- * @returns 新建节点（含 id/type/title/updated_at/data）
- * @throws OutlineError PARENT_NOT_FOUND（父不存在）/ INVALID_HIERARCHY（三层违反）
- */
+/** 创建大纲节点（`POST /api/v1/outline`）：读树 → 校验父存在 + 三层约束 → 插入父 children 尾部 → **父节点 `updated_at` 统一更新** → 原子写回（时间与节点 `data` 均由调用方给，本模块不校验层级 schema）。
+ * 错误：`PARENT_NOT_FOUND` / `INVALID_HIERARCHY`（章只挂卷、无游离节点，见 docs/design/10-data-model.md §2）。 */
 export function createOutlineNode(
   dir: string,
   input: {
@@ -148,15 +137,8 @@ function findParentRecursive(
   return undefined;
 }
 
-/**
- * 移动大纲节点（PUT /api/v1/outline/:nodeId/move）：
- * 从原父移除 → 插入新父指定 order（0-based；同父重排 = 移除后插入）→
- * 三层约束校验（同 create）→ 新旧父 updated_at 统一更新→ 原子写回。
- * order 越界时 clamp 到有效范围（拖拽场景边界值，宽松处理）。
- *
- * @returns { previousParentId, newParentId }（语义；root 用 "root"）
- * @throws OutlineError NODE_NOT_FOUND / PARENT_NOT_FOUND / INVALID_HIERARCHY
- */
+/** 移动大纲节点（`PUT /api/v1/outline/:nodeId/move`）：从原父移除 → 插入新父指定 order（0-based，越界 **clamp** 到有效范围——拖拽边界值宽松处理）→ 三层约束校验（同 create）→ 新旧父 `updated_at` 统一更新 → 原子写回。
+ * 错误：`NODE_NOT_FOUND` / `PARENT_NOT_FOUND` / `INVALID_HIERARCHY`。 */
 export function moveOutlineNode(
   dir: string,
   nodeId: string,
@@ -221,15 +203,8 @@ function softDeleteSubtree(node: OutlineFileNode, deletedAt: string): number {
   return count;
 }
 
-/**
- * 软删大纲节点（DELETE /api/v1/outline/:nodeId）：
- * 标记 deleted + deleted_at，**递归软删整棵子树**（本体保留可还原）。
- * 已软删节点再次软删：幂等重标（不报错）。
- *
- * @returns { children } 级联软删的子节点数（不含自身）
- * —— relations/deltas 的级联软删由上层组合 relation/delta 模块处理（本模块边界）
- * @throws OutlineError NODE_NOT_FOUND
- */
+/** 软删大纲节点（`DELETE /api/v1/outline/:nodeId`）：标 `deleted` + `deleted_at` 并**递归软删整棵子树**（本体保留可还原）；已软删再删幂等重标。
+ * 边界：relations / deltas 的级联软删由上层组合 relation / delta 模块（本模块只管 outline.json 侧）；错误：`NODE_NOT_FOUND`。 */
 export function deleteOutlineNode(dir: string, nodeId: string, updatedAt: string): { children: number } {
   const tree = readOutlineFile(dir);
   const node = findOutlineNode(tree, nodeId);
@@ -256,15 +231,8 @@ function restoreSubtree(node: OutlineFileNode, updatedAt: string): number {
   return count;
 }
 
-/**
- * 还原软删大纲节点（POST /api/v1/trash/outline/:nodeId/restore）：
- * 清除 deleted/deleted_at → **递归还原子树**（仍软删的子孙一并还原）→
- * **祖先链校验**：存在软删祖先 → 抛 OUTLINE_ANCESTOR_DELETED（409 语义，
- * 杜绝「可见节点挂在不可见父」的畸形树——校验在还原前执行，祖先必须已还原）。
- *
- * @returns { children } 级联还原的子节点数
- * @throws OutlineError NODE_NOT_FOUND / OUTLINE_ANCESTOR_DELETED
- */
+/** 还原软删大纲节点（`POST /api/v1/trash/outline/:nodeId/restore`）：清 `deleted`/`deleted_at` 并**递归还原子树**；**先校验祖先链**——存在软删祖先则抛 `OUTLINE_ANCESTOR_DELETED`（409），杜绝「可见节点挂在不可见父」（校验在还原前，祖先必须已还原）。
+ * 错误：`NODE_NOT_FOUND` / `OUTLINE_ANCESTOR_DELETED`；返回级联还原的子节点数。 */
 export function restoreOutlineNode(dir: string, nodeId: string, updatedAt: string): { children: number } {
   const tree = readOutlineFile(dir);
   const node = findOutlineNode(tree, nodeId);
@@ -396,12 +364,7 @@ export function deriveChapterOrderFromTree(tree: OutlineFileTree): ChapterOrderI
   return result;
 }
 
-/**
- * 节点所属章序号：
- * - scene → 所属 chapter 的全局序号（严格三层下 scene 的父必为 chapter）
- * - chapter → 自身序号
- * - volume / root / 节点不存在 → null（卷无章节号；不存在防御性返回 null 供上层展示）
- */
+/** 节点所属章序号：scene → 所属 chapter 的全局序号、chapter → 自身序号、volume / root / 不存在 → `null`（卷无章号）。口径见 docs/design/10-data-model.md §4。 */
 export function getChapterNumber(
   dir: string,
   nodeId: string,

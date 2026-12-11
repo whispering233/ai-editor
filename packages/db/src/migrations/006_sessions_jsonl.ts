@@ -1,16 +1,6 @@
-// 迁移 006：对话历史出库——`chat_messages` 表导出为 `sessions/<session_id>.jsonl` 后 DROP
-//
-// 背景：对话历史从 data.db 迁到项目目录（一 session 一 JSONL，契约见 docs/db/40-db-files.md）。
-// 好处：会话随书目录走（备份/导入/改名/移动天然携带）、追加写可读可 diff、思维链等扩展纯追加。
-//
-// 安全性/幂等性：
-// - 导出是「按表内容整文件重写」（writeLegacySessionFile 原子写，输出仅由入参决定）——文件写不可回滚，
-//   靠完整性收敛：崩溃在提交前 ⇒ 下次重跑按同一张表重写同内容；提交后 ⇒ 表已消失不再重跑
-// - 事务由 runMigrations 保证（up + setUserVersion 原子提交，抛错整体回滚）
-// - session_id 不合法（不匹配 `^sess_[A-Za-z0-9_-]{1,64}$`，无法直接作文件名）的旧会话
-//   以 `sess_legacy_<sha256 前 16 位>` 为文件名落盘（**保数据不丢，会话 id 变更**）——
-//   确定性映射 ⇒ 重跑产出同一文件名，幂等性不受影响
-//
+// 迁移 006：对话历史出库——`chat_messages` 表导出为 `sessions/<session_id>.jsonl` 后 DROP（一 session 一 JSONL，契约见 docs/db/40-db-files.md「sessions/」）。
+// 导出是「按表内容整文件重写」（输出仅由入参决定），文件写不可回滚 ⇒ 靠完整性收敛：崩溃在提交前 ⇒ 重跑按同一张表重写同内容，提交后 ⇒ 表已消失不再重跑；事务由 runMigrations 保证（up + setUserVersion 原子提交）。
+// session_id 不合法（不匹配 `^sess_[A-Za-z0-9_-]{1,64}$`，无法直接作文件名）的旧会话以 `sess_legacy_<sha256 前 16 位>` 为文件名落盘（**保数据不丢，会话 id 变更**）——确定性映射，重跑产出同一文件名。
 // 本迁移需要项目目录（写文件）——经 MigrationContext.projectRoot 取得（迁移框架透传）。
 
 import { createHash } from "node:crypto";

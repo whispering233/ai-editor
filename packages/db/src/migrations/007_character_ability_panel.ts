@@ -1,18 +1,8 @@
-// 迁移 007：角色旧 abilities[] → ability_panel（能力面板，2026-09）
-//
-// 背景：角色能力从「标签数组」升级为「用户自定义字段树」（能力面板，结构契约见
-// docs/db/10-db-novel.md「人物 data 分层」）。本迁移把旧标签迁成**顶层分组「能力」下的叶子**
-// （保留"这个人会什么"的信息），`value` 留空——面板叶子值由 Delta 累积或用户手填。
-//
-// 只动 entities.data JSON（表结构不变，无 DDL 无需换表）；规则：
-// - 仅 type='character'（其余类型的同名残留不动）；data 坏 JSON / 非对象 → 跳过（防御）
-// - 仅处理「含 abilities（字符串数组）且**无** ability_panel」的行——**不覆盖**用户已手建的面板：
-//   这类行原样保留（旧 abilities 作为残留交给 `.passthrough()` 容错）
-// - 标签去空白、丢弃非字符串与空串；有有效标签 → 建 `[{ name: "能力", children: 叶子 }]`；
-//   空数组 / 全空白标签 → **只删键、不建面板**
-// - 改写数据刷新 updated_at（版本戳刷新使旧提案快照自动失效，同 004）
-// 幂等性：双重保证——runMigrations 以 user_version 门控；且迁移本身幂等
-// （abilities 键已删除 → 再执行无操作）。
+// 迁移 007：角色旧 abilities[] → ability_panel（能力面板，2026-09）——能力从「标签数组」升级为「用户自定义字段树」（结构契约见 docs/db/10-db-novel.md「人物 data 分层」），
+// 本迁移把旧标签迁成**顶层分组「能力」下的叶子**（保留「这个人会什么」），`value` 留空（由 Delta 累积或用户手填）。
+// 只动 entities.data JSON（表结构不变，无 DDL）：仅 `type='character'`（其余类型的同名残留不动），data 坏 JSON / 非对象 → 跳过；
+// **仅处理「含 abilities（字符串数组）且无 ability_panel」的行**（不覆盖用户已手建的面板，旧 abilities 作为残留交给 `.passthrough()`）；标签去空白、丢非字符串与空串，有有效标签 → `[{ name: "能力", children: 叶子 }]`，空数组 / 全空白 → **只删键、不建面板**；改写刷新 updated_at（同 004）。
+// 幂等性：双重保证——user_version 门控 + 迁移本身幂等（abilities 键已删 → 再执行无操作）。
 import type { AbilityPanelNode } from "@whispering233/ai-editor-shared";
 import { ABILITY_PANEL_DATA_KEY } from "@whispering233/ai-editor-shared";
 import type { Db } from "../connection.js";
