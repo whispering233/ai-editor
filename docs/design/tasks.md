@@ -4,23 +4,11 @@
 
 ## 当前
 
-### T01 源码注释悬空编号清理
-
-- **目标**：`packages/*/src` 注释里的悬空阶段编号 / 卡号归零（实测生产 578 处 / 158 文件、测试 283 处 / 149 文件），`comment-ledger` 在源码侧可拦 `卡 N` / `S<n>.<m>` / `G<n>` / `F<n>` / `T<n>.<m>`
-- **改动范围**：`packages/*/src/**/*.ts(x)` 的**注释文本**、`packages/client/src/comment-ledger.test.ts`；不改代码逻辑、不改 `docs/`、不动字符串与夹具
-- **依赖**：无
-- **验收**：
-  1. 临时扫描脚本对 `packages/*/src` 的注释行返回 0 命中；放行清单只有三类——`packages/*/src/migrations/` 头的版本 / schema 时代代号、`卡 N` 后接 `px|行|个|高|宽|档`（UI 卡片尺寸）、`H4` / `H22` / `S3`
-  2. `pnpm -r build && pnpm typecheck && pnpm -r test` 全绿；`comment-ledger` 自检覆盖上述三类放行与「删编号后不得留残句」
-  3. `git diff` 的 `+` / `-` 侧去缩进后只允许 `//` `*` `/*` `*/` 开头或空行；删编号留下的半句必须整括号 / 整句重写
-- **回滚**：`git revert <sha>`
-- **参考**：`docs/research/21-code-metrics.md` §9.3、`AGENTS.md`「代码注释不写行号引用」
-
 ### T02 注释去重批次 1（45 个已审计块）
 
 - **目标**：下表 45 个块按「红线 > ② > ③ > ① > ④」重写；`packages/*/src` 扣空行净减 **≥670 行**（预测 −841）；38 条 ② 在事实所属的契约文档可查
 - **改动范围**：下表 45 个块所在的 **37 个文件**、`docs/api/*.md` / `docs/design/*.md` 的 `> 实现：…` 增补、`packages/client/src/comment-ledger.test.ts`（新增指针解析断言）；**不动测试用例体、不删任何 `expect`**
-- **依赖**：T01（同批文件先清编号，避免二次改动）
+- **依赖**：无
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿
   2. `git diff --numstat` 扣空行：`packages/*/src` 净减 ≥670；45 块逐块落位——块内 ≤2 行、文件头 ≤5 行且带 1 行指针 `见 docs/xx.md §<小节标题>`
