@@ -1,16 +1,7 @@
-// 测试装配基座：书籍 fixture（三文件 + 空库）
-//
-// 两条建书路径，分工按「配置由谁决定」：
-// - `createTestBook` 走生产管道（`initProject` 是 create 路由的创建语义：建目录 → 写 project.json →
-//   写最小 outline.json → 建 data.db → 写 SCHEMA_VERSION；打开一律走 `openProjectDatabase`，
-//   含迁移与未来版本判定）。
-// - `writeTestProject` 用于**配置由用例指定**的场景（备份频率、特定大纲形状、云端根）：`initProject`
-//   会自己生成 id / name，造不出这些形状，所以它直写三文件 + `openDatabase` + `setUserVersion`。
-//   例外仅限这一条：它给的正是与 `SCHEMA_VERSION` 同版本的新库，不承载迁移 / 坏库语义
-//   （那些用例必须走 `openProjectDatabase` 或 db 包自身的迁移测试）。
-//
-// 创建后立刻关闭连接：同一个 data.db 只留一个写者——随后由 `openProjectDatabase`
-// 或 `startServer` 打开，避免测试里出现两条 WAL 连接。
+// 测试装配基座：书籍 fixture（三文件 + 空库）——两条建书路径按「配置由谁决定」分工。
+// `createTestBook` 走生产管道（`initProject` 语义；打开一律走 `openProjectDatabase`，含迁移与未来版本判定）。
+// `writeTestProject` 给**配置由用例指定**的场景（备份频率 / 特定大纲形状 / 云端根）：直写三文件 + `openDatabase` + `setUserVersion`——例外仅限「与 `SCHEMA_VERSION` 同版本的新库」（承载迁移 / 坏库语义的用例**必须**走 `openProjectDatabase` 或 db 包自身的迁移测试）。
+// 创建后立刻关闭连接：同一个 data.db 只留一个写者，随后由 `openProjectDatabase` 或 `startServer` 打开。见 docs/design/build.md §测试装配。
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";

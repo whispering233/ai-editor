@@ -129,6 +129,8 @@
 | `auto_retry_start` / `auto_retry_end` | `{ attempt, maxAttempts, delayMs, errorMessage }` / `{ success, attempt, finalError? }` | 自动重试状态（可展示提示） |
 | `agent_end` | `{ contextUsage?: {...}, usage?, stopReason?, errorMessage? }` | 本轮最终事件；错误/中止时带 `stopReason`（`error` / `aborted`）与 `errorMessage` |
 
+> 实现：事件投影的**唯一实现 = agent 包 `runtime/events.ts`**（帧集与字段只在那里定义）；`routes/chat.ts` 只做「取帧 → 写帧」与日志，不得自行拼帧或改写帧名。
+
 ### 会话用量字段（`usage` / `speed`）
 
 > 实现：客户端 store 把 `tool_execution_end` 帧的 `result.details` 存为 `lastToolDetails`（提案载荷 ∪ shared `TOOL_DETAILS_TO_CLIENT`），唯一消费方 = 练习页点评卡 / 题目与推演候选的刷新信号。
@@ -177,7 +179,8 @@
 **并发约束**：锁分两层——
 
 - **同一时刻只允许一个在途 `chat` 流**（前端保证；服务端对同项目已有在途 chat 流返回 409 `CHAT_BUSY`）。
-- **行内补全（`context.completion`）不占这个名额**：写作与问答并行是常态（2026-12）。但补全流仍登记在「全部在途流」里——保存提示词 / 应用配置的守卫与运行时释放都要看得见它（否则会把正在跑的补全运行时拆掉）。两层判据的唯一实现 = `chat-runtime.ts` 的在途登记（带 `kind`）。**运行时池同理必须多槽**（现为单槽：新建任何一路都会拆掉另一路并清空未确认提案，见 `../design/90-inline-completion.md` §7）。
+- **行内补全（`context.completion`）不占这个名额**：写作与问答并行是常态（2026-12）。但补全流仍登记在「全部在途流」里——保存提示词 / 应用配置的守卫与运行时释放都要看得见它（否则会把正在跑的补全运行时拆掉）。两层判据的唯一实现 = `chat-runtime.ts` 的在途登记（带 `kind`）。
+- **运行时池同理按用途分槽（不可退回单槽）**：一个会话用途一个 `ProjectRuntime` 槽（chat / deduction / completion），复用键 =（项目根, 会话文件），**会话文件为空时不复用** ⇒ 推演这类「每轮一个一次性会话」的用途必然新建；槽数上限 = 会话用途数，不随会话数量增长。单槽会让新建任何一路把另一路的在途流掐掉（详见 `../design/90-inline-completion.md` §7）。**未确认提案仓只在整池释放时作废**（项目切换 / 关闭 / 显式改配置），槽淘汰不动它——否则「开一次补全就清空聊天里未确认的提案」会在自动模式下变成常态。
 - **设置守卫的体验代价**：自动模式下补全流来得频繁，调提示词时会偶发 409「有进行中的请求」。这是**安全侧**的有意选择（不能让 `disposeProjectRuntime` 拆掉在跑的流）；先重试即可。
 
 ### GET /api/v1/chat/sessions

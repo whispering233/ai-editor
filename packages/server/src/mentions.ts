@@ -1,10 +1,6 @@
-// 人物正文提及（第一版只支持人物；契约 = docs/api/30-api-entity.md「GET .../mentions」）
-//
-// 纯函数、按需扫描：调用方负责取可见章正文、未软删人物名录与章序；本模块不碰数据库。
-// 匹配口径 = shared `findEntityMatches`（全书词典最长优先整词 + ASCII 边界）+ 目标词集合过滤：
-// - 词典包含全部未软删人物（name + alias），因此「顾明」不会在「顾明远」处命中（更长词优先）；
-// - 若更长的名字没有对应实体，短名仍可能命中其子串——这是最长匹配词典的已知边界；
-// - 单字词不入词典（`MIN_ENTITY_WORD_LENGTH`），两个词都短 → `indexable:false`。
+// 人物正文提及（第一版只支持人物；契约 = docs/api/30-api-entity.md 的 mentions 端点）——纯函数，按需扫描，本模块不碰数据库。
+// 调用方负责取可见章正文、未软删人物名录与章序；匹配口径 = shared `findEntityMatches`（全书词典最长优先整词 + ASCII 边界）+ 目标词集合过滤。
+// 单字词不入词典（`MIN_ENTITY_WORD_LENGTH`）；更长的名字没有对应实体时短名仍可能命中其子串（最长匹配词典的已知边界）。
 
 import {
   buildEntityDictionary,

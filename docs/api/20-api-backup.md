@@ -149,6 +149,8 @@
 
 > 实现：恢复后**重启备份定时器**（频率可能随备份里的 `project.json` 变化）；客户端侧因 `config.id` 不变（会话列表订阅不触发）需手动重载会话。包校验在 `mkdtemp` 临时目录完成（finally 清理），解压有总字节预算（zip 炸弹防御）。
 
+> 实现：覆盖管道 = `backup.ts` 的 `overwriteProjectFiles`（restore 与 `POST /project/import` 的覆盖分支持共用）：释放连接 → 原子替换三文件与可选项目文件（保留当前 id，`name` / `kind` 按需归一）→ 重连 + 版本对齐 → 同步内存 config → 重启定时器。**调用方职责** = 覆盖前自动快照 + `validateBackupPackage` 包校验。失败时先把连接接回原库（原库可能未被替换或已替换为校验过的有效库），保证后续请求不因悬挂连接报 500 `connection not open`；**重连也失败时连接悬挂**——由路由层在 catch 里检查 `project.db.open` 并清空 `currentProject` 单例（`backup.ts` 不依赖 middleware / cloud，避免运行时循环依赖）。
+
 > **顺序说明**：类型校验在**覆盖前自动快照之后**（与既有「校验失败也留快照」顺序一致）⇒ 被拒的恢复会在 `.backups/` 留下一份覆盖前快照（只增一份文件，不动项目文件内容）。
 > **未来版本**：「未知 `kind` 值」（未来的第三种工作区）由更早的 `data.db` 版本三态先拦（409 `SCHEMA_VERSION_MISMATCH`），不为此再加判断。
 
@@ -179,5 +181,7 @@
 - 当前打开的书改名：服务端**同步更新内部项目路径引用**（会话/历史按 id 不受影响）；前端刷新书架与 config（`GET /project/config` 的 name 变化）。**启用云存档时额外 `MOVE` 云端书目录**（`<旧名>-<projectId>` → `<新名>-<projectId>`，WebDAV `MOVE` 原子改名、目录内备份随之）；`MOVE` 失败不阻塞本地改名（下一轮同步按 id 回退扫描自动修正缓存）。
 - **`lastProject` 跟随改名**：改名成功后把 `<创作根>/.ai-editor/config.json` 的 `lastProject` 指向新目录（与 open 同一口径：当前打开的项目即「上次打开」；写入失败静默，不影响改名结果）。
 - 未打开项目时 → 409 `NO_PROJECT_OPEN`。
+
+> 实现：**移动项目目录前必须先 `closeProject`**（Windows 上 sqlite 句柄锁目录 ⇒ `renameSync` 报 EPERM；POSIX 不报，CI 永远绿），移动后统一经 `reopenDatabaseAt` 用 `openProjectDatabase` 同一管道重开（不开第二条打开路径）；回滚分支同样把连接接回原目录。重开失败时连接已悬挂，由 `rethrowGuardingDanglingProject` 清空单例——后续请求 409 `NO_PROJECT_OPEN`，而不是落到 500。
 
 ---

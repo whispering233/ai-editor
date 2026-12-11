@@ -1,16 +1,7 @@
-// 段落批注路由（2026-12）：GET/PATCH/DELETE /api/v1/annotation
-//
-// 契约单一来源：`docs/api/190-api-annotations.md`；设计见 `docs/design/95-annotations.md`；
-// 表结构见 `docs/db/10-db-novel.md`「annotation_records」。
-//
-// 口径：
-// - **没有 POST**：批注只能由 AI 经 `submit_annotations` 工具写入（作者写批注未排期）
-// - GET 必须带 `chapter_id`（全库批次会把「跨章收件箱」提前拖进来）；**不分页**（单章量级 =
-//   每轮上限 × 重审次数）
-// - 可见性：章不存在 / 不是 chapter → 404 / 400；**章软删 ⇒ GET 空列表**（写作页可能持有过期
-//   id，空列表比报错更好降级），而 PATCH / DELETE 一律 404 `ANNOTATION_NOT_FOUND`
-//   （不可见对象按不存在处理，与 GET 的「整批不可见」同一口径）
-// - 工作区守卫由 mounts.ts 挂 `requireKind("novel")`
+// 段落批注路由：GET/PATCH/DELETE /api/v1/annotation（契约 = docs/api/190-api-annotations.md，设计见 docs/design/95-annotations.md）
+// **没有 POST**：批注只能由 AI 经 `submit_annotations` 工具写入（作者写批注未排期）。
+// GET 必须带 `chapter_id`（不分页——单章量级 = 每轮上限 × 重审次数）；章不存在 → 404、不是 chapter → 400，章软删 ⇒ GET 空列表，PATCH / DELETE 一律 404（不可见对象按不存在处理）。
+// 工作区守卫由 mounts.ts 挂 `requireKind("novel")`。
 import { Hono } from "hono";
 import {
   annotationDeleteResSchema,

@@ -1,8 +1,5 @@
-// 测试装配基座：经 `startServer` 装配真实 app
-//
-// 用途 = 守卫挂载点、SPA 兜底、启动/待命流程这类**只有 index.ts 才装得出来**的行为；
-// 手搭 Hono 会漏掉「少挂一组 / 顺序挂错」，那正是这些用例要咬的缺陷。
-// 端口恒 `0`（系统分配）：分段隔离的端口窗口留给 `index.test.ts` 的端口策略用例独占。
+// 测试装配基座：经 `startServer` 装配真实 app——用途 = 守卫挂载点、SPA 兜底、启动 / 待命流程这类**只有 `index.ts` 才装得出来**的行为（手搭 Hono 会漏掉「少挂一组 / 顺序挂错」）。
+// 端口恒 `0`（系统分配）：分段隔离的端口窗口留给端口策略用例独占。见 docs/design/build.md §测试装配。
 
 import { startServer } from "../index.js";
 import type { ServerHandle } from "../index.js";

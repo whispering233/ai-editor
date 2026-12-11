@@ -1,8 +1,6 @@
 // server：pi 运行时的进程级单例（模型目录 + 凭据 + 全局 settings）
-// 为什么单例：模型目录（内置目录 + `models.json` 覆盖 + 远端 overlay 缓存）、凭据（`auth.json`）、
-// 运行参数（`settings.json`）都只有一份真相源——每请求/每项目各建一份会重复建目录、重复刷可用性。
-// 配置所有权在 pi（docs/design/config.md）：本模块只做「懒创建 + 复用 + 测试重置」，不缓存、不镜像
-// 任何自建配置；项目目录内的 `.pi/` 一律不参与（`projectTrusted: false`）。
+// 为什么单例：模型目录 / 凭据 / 运行参数都只有一份真相源——每请求或每项目各建一份会重复建目录、重复刷可用性。
+// 配置所有权在 pi（docs/design/config.md）：本模块只做「懒创建 + 复用 + 测试重置」，**不缓存、不镜像**任何自建配置；项目目录内的 `.pi/` 不参与。
 
 import { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import { resolveAgentDir, resolveModelRef, type ProjectRuntime } from "@whispering233/ai-editor-agent";

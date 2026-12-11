@@ -1,8 +1,6 @@
-// 创作根与工作区目录能力（书架列表 / 项目创建与打开 / 启用恢复 / 云端导入共用）。
-//
-// 单开模块的理由：这些能力原先住在 `routes/project.ts`，`routes/cloud.ts` 直接从**另一个路由模块**
-// import 4 个 helper（route→route 依赖）；它们描述的是「工作区布局事实」，不是项目端点。
-// 边界：只管路径与目录事实（存在性 / 规范化 / 去重名），不新增 HTTP 语义——`HttpError` 只用于调用方本来就要的 400 `INVALID_PROJECT_PATH`。
+// 创作根与工作区目录能力（书架列表 / 项目创建与打开 / 启用恢复 / 云端导入共用）——描述的是「工作区布局事实」，不是项目端点。
+// 单开模块的理由：这些能力原在 `routes/project.ts`，`routes/cloud.ts` 曾跨路由模块 import 4 个 helper（route→route 依赖）。
+// 边界：只管路径与目录事实（存在性 / 规范化 / 去重名），不新增 HTTP 语义——`HttpError` 只用于调用方本来就要的 400 `INVALID_PROJECT_PATH`。契约见 docs/design/architecture.md。
 import { existsSync, readdirSync, realpathSync, statSync, type Dirent } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import {
@@ -40,24 +38,8 @@ export function requireProjectRoot(): string {
   return projectRoot;
 }
 
-/**
- * 规范化并校验项目路径（create/open 通用）：
- *
- * 1. **必须是绝对路径**：要求绝对路径；path.resolve 对相对输入会基于
- * process.cwd 折叠，语义歧义（cwd 变化结果即变），显式拒绝
- * 2. **path.resolve 规范化**：折叠 `..` 与重复分隔符（防 `..` 逃逸——规范化后即为最终操作目录，
- * 不再拼接用户输入）
- * 3. **realpath 一致性校验**：解析后的真实路径（符号链接展开）必须与规范化路径一致，否则拒绝——
- * 校验语义（「防越权读写任意目录」）：本应用单项目根模型下「允许范围」即规范化后的
- * 路径本身，符号链接会把读写导向意外位置（链接指向任意目录即越权），故链接跳转一律拒绝
- *
- * 调用方约定：create 流程在调用前先 mkdirSync（目录可能尚不存在，realpath 需要目录存在）；
- * open 流程目录不存在时 realpath 抛错 → 同样 400。
- *
- * @param rawPath 用户提供的路径（绝对路径）
- * @returns 规范化后的项目目录绝对路径
- * @throws HttpError 400 INVALID_PROJECT_PATH
- */
+/** 规范化并校验项目路径（create / open 通用）：**必须绝对路径**（相对路径基于 `process.cwd` 折叠，语义歧义）→ `path.resolve` 折叠 `..` 与重复分隔符（防逃逸）→ **realpath 一致性校验**（符号链接一律拒：链接会把读写导向意外位置）。
+ * 调用方约定：create 流程在调用前先 `mkdirSync`（realpath 需要目录存在）；open 流程目录不存在同样 400。契约见 docs/api/10-api-project.md。 */
 export function resolveProjectDir(rawPath: string): string {
   if (typeof rawPath !== "string" || rawPath.trim() === "") {
     throw new HttpError(400, "INVALID_PROJECT_PATH", "path 不能为空");

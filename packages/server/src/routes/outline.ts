@@ -1,8 +1,6 @@
 // 大纲路由：GET/POST /outline、PUT /outline/:nodeId、PUT move、DELETE、GET path
-//
-// 错误映射（db OutlineError → HttpError）：NODE_NOT_FOUND → 404 OUTLINE_NODE_NOT_FOUND；
-// PARENT_NOT_FOUND → 400 OUTLINE_NODE_NOT_FOUND（父不存在是参数问题，非资源访问）；INVALID_HIERARCHY → 400 VALIDATION_ERROR；
-// OUTLINE_ANCESTOR_DELETED → 409。级联还原 / 物理清除 / 软删都在 db 包 `queries/trash.ts`——本文件只负责「先 DB 后 JSON」的写序与错误映射。
+// 错误映射（db `OutlineError` → `HttpError`）：`NODE_NOT_FOUND` → 404 `OUTLINE_NODE_NOT_FOUND`；`PARENT_NOT_FOUND` → 400（父不存在是参数问题）；`INVALID_HIERARCHY` → 400 `VALIDATION_ERROR`；`OUTLINE_ANCESTOR_DELETED` → 409。
+// 级联还原 / 物理清除 / 软删都在 db 包 `queries/trash.ts`——本文件只负责「先 DB 后 JSON」的写序与错误映射（见 docs/api/70-api-trash.md）。
 import { Hono } from "hono";
 import type { Db } from "@whispering233/ai-editor-db";
 import { cascadeSoftDeleteRelations, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
@@ -76,17 +74,8 @@ outlineRoutes.get("/", (c) => {
   return c.json(ok(apiTree));
 });
 
-/**
- * with_metadata 联查统计（跨 outline.json × data.db）：
- * - hookCount：该节点出发的伏笔管理关系（plants/advances/resolves，source=outline_node → hook）
- * - charCount：appears_in 指向该节点的关系数（示例：char → 大纲节点）
- * - deltaCount：该节点触发的 Delta 数（delta_records.node_id）
- * - textLength（仅章）：正文字数（document_records.content_text 长度；无文档 = 0——**不读块 JSON 全文**，
- *   一次批量取长度勿 N+1）
- * - documentUpdatedAt（仅章，有文档时）：正文行 `updated_at`（写作页最近导航的服务端回退）；
- *   **无文档行 = 字段缺省**（不写 undefined / 空串）
- * 均为运行时计算，不写回数据（_health 同款口径）。
- */
+/** with_metadata 联查统计（跨 outline.json × data.db）：hookCount（该节点出发的伏笔关系）/ charCount（appears_in）/ deltaCount（`node_id` 触发）/ textLength（仅章，`content_text` 长度，**不读块 JSON 全文**，一次批量取长度勿 N+1）/
+ * documentUpdatedAt（仅章，有文档时；**无文档行 = 字段缺省**，不写 undefined / 空串）。均为运行时计算，不写回数据。字段定义见 docs/api/60-api-outline.md。 */
 function attachMetadata(tree: OutlineTree, db: Db): void {
  // 一次收全节点 id（章的正文长度另用批量接口取），三组计数 = 三条 GROUP BY（不再逐节点点查）
   const nodeIds: string[] = [];

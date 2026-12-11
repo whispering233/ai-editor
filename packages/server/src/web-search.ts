@@ -1,12 +1,7 @@
-// server：联网检索通道实现（web_search 的唯一出站 HTTP 调用点）
-//
-// 口径（docs/api/tool-calling.md「外部检索（自动）」、docs/design/config.md 读写边界）：
-// - 凭据**只经** `resolveSearchAuth()`（唯一来源 `~/.ai-editor/search.json` 的 `apiKey`）——
-//   **不复用模型凭据**（pi auth.json / `DEEPSEEK_API_KEY` 都不看）、无回退；未配置即抛可读错误
-// - 只做检索：`need_content` 恒 false、不落盘缓存、不重试（是否重试由模型决定）、无多供应商回退
-// - HTTP 走全局 `fetch`（服务启动时已安装 undici dispatcher：代理 + 连接族退避）——
-//   **不自建 Agent / 代理头**，否则会丢掉全局出站行为
-// - 工具层（`packages/tools`）只有 port 接口：本文件是两者的接缝，tools 不做网络与凭据
+// server：联网检索通道实现（web_search 的唯一出站 HTTP 调用点；凭据与 fetch_content 同源）
+// 凭据**只经** `resolveSearchAuth()`（**唯一来源** `~/.ai-editor/search.json` 的 `apiKey`）——**不复用模型凭据**、不读环境变量、无回退；未配置即抛可读错误。
+// 只做检索（`need_content` 恒 false）、不落盘缓存、不重试（是否重试由模型决定）、无多供应商回退；HTTP 走全局 `fetch`（服务启动时已安装 undici dispatcher）——**不自建 Agent / 代理头**。
+// 工具层（`packages/tools`）只有 port 接口：本文件是两者的接缝，tools 不做网络与凭据。口径见 docs/api/tool-calling.md「外部检索（自动）」。
 
 import type { WebSearchHit, WebSearchPort, WebSearchRequest } from "@whispering233/ai-editor-tools";
 import { MISSING_SEARCH_KEY_MESSAGE, resolveSearchAuth } from "./search-config.js";

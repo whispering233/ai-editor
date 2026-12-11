@@ -1,10 +1,6 @@
-// 上下文报告路由（GET /api/v1/context/...）：**只读、无副作用、不调 LLM、不落库、不缓存**
-//
-// 契约单一来源：docs/api/160-api-context.md；口径与边界见 docs/design/20-context.md §2.2。
-// 数据源全部来自 agent 包（会话投影 + 报告纯函数），本文件只做 **路由 / 校验 / 错误映射**：
-// - 会话类型进路径（`chat` | `deduction`）：短 uuid 跨目录不保证唯一，禁止「扫两个目录取第一个」；
-// - 会话 id 是不透明值，路径只经磁盘发现解析（`listProjectSessions` → `readProjectSession`）；
-// - 报告与全文都经 `okParsed` 自检（响应不符合 shared 契约 = 我们的 bug，转 500）。
+// 上下文报告路由（GET /api/v1/context/...）：**只读、无副作用、不调 LLM、不落库、不缓存**（契约 = docs/api/160-api-context.md）
+// 数据源全在 agent 包（会话投影 + 报告纯函数），本文件只做路由 / 校验 / 错误映射：会话类型进路径（短 uuid 跨目录不保证唯一，**禁止**扫两个目录取第一个）、
+// 会话 id 是不透明值只经磁盘发现解析、响应一律过 `okParsed`。
 import { Hono } from "hono";
 import {
   buildContextReport,

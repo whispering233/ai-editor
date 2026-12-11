@@ -1,11 +1,7 @@
 // server：网页抓取通道实现（fetch_content 的唯一出站 HTTP 调用点）
-//
-// 口径（docs/api/tool-calling.md「外部检索（自动）」的 fetch_content 段、docs/design/config.md 读写边界）：
-// - 凭据**只经** `resolveSearchAuth()`（唯一来源 `~/.ai-editor/search.json` 的 `apiKey`，与 web_search 同源）——
-//   **不复用模型凭据**（pi auth.json / `DEEPSEEK_API_KEY` 都不看）、无回退；未配置即抛可读错误
-// - 一次调用 = 一次上游请求：**不缓存、不重试**（是否重试由模型决定）、无多供应商回退
-// - 正文不落盘、不进项目文件 / 备份 / 云端；与正文 / 参考资料没有任何写入关系
-// - HTTP 走全局 `fetch`（服务启动时已安装 undici dispatcher：代理 + 连接族退避）——**不自建 Agent / 代理头**
+// 凭据**只经** `resolveSearchAuth()`（**唯一来源** `~/.ai-editor/search.json` 的 `apiKey`，与 web_search 同源）——**不复用模型凭据**、不读环境变量、无回退；未配置即抛可读错误。
+// 一次调用 = 一次上游请求（**不缓存、不重试**，是否重试由模型决定），无多供应商回退；正文不落盘、不进项目文件 / 备份 / 云端。
+// HTTP 走全局 `fetch`（服务启动时已安装 undici dispatcher）——**不自建 Agent / 代理头**。口径见 docs/api/tool-calling.md「外部检索（自动）」。
 
 import type { FetchedPage, FetchPagePort } from "@whispering233/ai-editor-tools";
 import { MISSING_SEARCH_KEY_MESSAGE, resolveSearchAuth } from "./search-config.js";

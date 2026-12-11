@@ -48,3 +48,8 @@
 
 - 端点本身是 **POST + SSE**（`text/event-stream`），浏览器原生 `EventSource` 只支持 GET——客户端用 `fetch` + `ReadableStream` 自写 SSE 解析。
 - 事件集 = pi `AgentSessionEvent` 的轻量投影（剥离 `partial`，丢弃内部状态事件）：`session`（服务端合成的会话帧）/ `ping` / `agent_start` / `turn_start` / `message_start` / `message_update` / `message_end` / `tool_execution_start` / `tool_execution_update` / `tool_execution_end` / `turn_end` / `compaction_start` / `compaction_end` / `auto_retry_start` / `auto_retry_end` / `agent_end`；字段与语义见 [80-api-chat.md](./80-api-chat.md)。
+
+## 响应自检与坏值兜底（服务端内部错误）
+
+- **响应自检**：端点的响应一律过 shared schema 自检，**唯一实现 = 服务端 `middleware/error.ts` 的 `okParsed`**。解析失败 = 服务端构造的响应不符合契约，属**我们自己的 bug ⇒ 必须转 500 `INTERNAL_ERROR`**，不能让 `ZodError` 冒泡——`errorHandler` 会把 `ZodError` 一律当入参校验错误转 400，那会把「我们自己的 bug」报成「用户参数错」。
+- **已落库 JSON 列的坏值兜底是另一件事**：db 层把非法 JSON 降级成 `null`，而推演会话 / 轮次的 `anchor` / `params` 在契约里是**必选对象**——读侧必须**显式报 500**，不编一份假值让调用方当真。唯一实现 = 服务端 `src/json-column.ts` 的 `requireJsonColumn`，文案 `"<label> 损坏（非 JSON 对象）: <id>"`（`label` = 列的中文名、`id` = 行 id，两个占位符都不能少）；它与**请求体**解析（`src/json-body.ts` 的 `parseJsonBody`，坏 JSON → 400）不是同一层。

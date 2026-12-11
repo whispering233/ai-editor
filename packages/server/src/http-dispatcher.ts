@@ -1,17 +1,8 @@
-// 出站 HTTP dispatcher（嵌入 pi 运行时必需的一环）
-//
-// 为什么需要它：pi CLI 启动时会安装自己的 undici dispatcher（`pi-coding-agent` 的
-// `core/http-dispatcher.ts`，未从包根导出），其中两项对本机/弱网环境是必需的：
-// 1. `connect.autoSelectFamilyAttemptTimeout = 2000`——Node 默认 250ms 会让
-//    「IPv6 可达性黑洞」的链路上快速放弃、整连接 ETIMEDOUT（实测：不装 dispatcher 时
-//    对 opencode.ai 的 fetch 稳定 1.4s 超时，装了即 200）；
-// 2. 环境代理支持（`EnvHttpProxyAgent`，配合 `httpProxy` 设置/`HTTP(S)_PROXY`）。
-// 不装 dispatcher 时 pi 的 SDK 走 Node 自带 fetch/连接策略，于是「pi CLI 能连、本仓不能连」。
-//
-// 实现取自 pi 的 `core/http-dispatcher.ts`（pi-web 也以拷贝方式复用该模块；**升级 pi 时必须复查**，
-// 清单见根 `AGENTS.md`）。**已知差异只有一处**：本仓不跟踪 `installedGlobalFetch`——首装之后重复调用
-// 只 `setGlobalDispatcher` 换 dispatcher、不重跑 `undici.install()`（pi 在 fetch 仍是自己装的那个时会再装
-// 一次，实际等价：undici 的 fetch 每次请求现读全局 dispatcher，此时 install 已是 no-op）。
+// 出站 HTTP dispatcher（嵌入 pi 运行时必需的一环）：pi CLI 自己装一份 undici dispatcher（`pi-coding-agent` 的
+// `core/http-dispatcher.ts`，未从包根导出），其中两项对本机 / 弱网环境是必需的：`connect.autoSelectFamilyAttemptTimeout`
+// 与环境代理支持（`EnvHttpProxyAgent`，配合 `httpProxy` 设置 / `HTTP(S)_PROXY`）——不装时 pi 的 SDK 走 Node 自带连接策略，
+// 症状是「pi CLI 能连、本仓不能连」。实现取自该模块（pi-web 也以拷贝方式复用）：**升级 pi 时必须复查**（清单见根 `AGENTS.md`）。
+// **与 pi 的已知差异只有一处**：本仓不跟踪 `installedGlobalFetch`（重复调用只换 dispatcher、不重跑 `undici.install()`）。口径见 docs/design/architecture.md。
 
 import { EventEmitter } from "node:events";
 import * as undici from "undici";

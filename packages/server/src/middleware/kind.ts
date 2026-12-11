@@ -1,19 +1,7 @@
-// 工作区类型守卫（kind）：小说语义端点 / 字段与练习端点互斥（2026-10）
-//
-// 契约：`docs/design/architecture.md`「工作区类型（kind）与能力收窄」（路由守卫那一行）、
-// `docs/api/error-code.md` 的 `KIND_MISMATCH`（400）。**唯一实现**——三处消费：
-// 1. 整组中间件 `requireKind(kind)`：**组清单与挂载顺序的唯一来源 = `src/mounts.ts`**（`ROUTE_MOUNTS`），
-//    `index.ts` 只遍历它——守卫恒在 `app.route` 之前注册（Hono 按注册序组合中间件与 handler，
-//    顺序错了守卫不生效）。**别再在这里抄组名**：这份清单曾经漏过 deduction（当下以 mounts.ts 为准）。
-// 2. handler 内 `assertWorkspaceKind(project, kind)`：端点级粒度不够时用——目前四处：
-//    `PUT /project/config`（`current_position` / `deduction_nodes` 是小说语义**字段**，
-//    端点本身通用）、`GET /project/export-novel` / `GET /project/export-novel-txt` /
-//    `GET /project/export-novel-epub`（同组内还有对两种 kind 都放行的 `GET /project/export`，
-//    无法整组挂）。
-// 3. 反向守卫（练习端点组）随练习路由一起挂（`requireKind("practice")`）。
-//
-// 无当前工作区时**放行**：`NO_PROJECT_OPEN` 409 由各 handler 的 `requireCurrentProject`
-// 给出——守卫不改写既有错误语义。
+// 工作区类型守卫（kind）：小说语义端点 / 字段与练习端点互斥（docs/design/architecture.md「工作区类型（kind）与能力收窄」）。
+// **唯一实现**，三处消费：整组中间件 `requireKind(kind)`（组清单与挂载顺序的**唯一来源** = `src/mounts.ts` 的 `ROUTE_MOUNTS`，守卫恒在 `app.route` 之前注册）；
+// handler 内 `assertWorkspaceKind`（整组挂不了时用：`PUT /project/config` 与三条 export-novel）；反向守卫 `requireKind("practice")` 随练习路由挂。
+// 无当前工作区时**放行**——`NO_PROJECT_OPEN` 409 由各 handler 的 `requireCurrentProject` 给出，守卫不改写既有错误语义（`KIND_MISMATCH` 400 见 docs/api/error-code.md）。
 import type { MiddlewareHandler } from "hono";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";

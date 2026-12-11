@@ -1,19 +1,8 @@
-// 剧情推演路由（/api/v1/deduction/*，推演会话六个端点，2026-11）
-//
-// 契约：`docs/api/140-api-deduction.md`（六个端点的 Req/Res 字段与语义）、
-// `docs/api/error-code.md`（四个推演错误码 + `OUTLINE_NODE_NOT_FOUND` / `VALIDATION_ERROR` / `KIND_MISMATCH`）；
-// 设计与不变式见 `docs/design/70-deduction.md`、表结构见 `docs/db/30-db-deduction.md`「剧情推演三表」。
-//
-// 分工（**库读写唯一入口 = db 包 `queries/deduction.ts`，本层不碰表**）：
-// - 请求 schema 单一来源 = shared `types/deduction.ts`；响应 schema 是类型契约，**响应一律过 `okParsed` 自检**
-//   （`middleware/error.ts`：不符 → 500，不让「我们自己的 bug」被报成用户参数错）
-// - 字段命名：**响应 camelCase**（`roundCount` / `parentCandidateId` / `selectedCandidateId` / `createdAt` /
-//   `updatedAt`），`anchor` / `params` 是输入形状、原样回显（snake_case，见 shared `deduction.ts` 文件头）。
-//   映射只在本文件的 `toSession` / `toRound` 两处，不散在 handler 里
-// - `roundCount` 与「末轮」判定都在本层用既有查询组合（`listDeductionRounds`），不新增 db 计数函数
-// - 推演只在小说工作区可用：整组中间件 `requireKind("novel")` 挂在 index.ts，handler 内
-//   `assertWorkspaceKind` 是同口径兜底（与练习端点同款）
-// - 推演**不进回收站**：删除 = 物理删（db 层同一事务删轮次），**不级联删副大纲**（draft 创建即脱钩）
+// 剧情推演路由（/api/v1/deduction/*，推演会话六个端点）：契约 = docs/api/140-api-deduction.md，错误码见 docs/api/error-code.md（四个推演错误码），
+// 设计与不变式 = docs/design/70-deduction.md，表结构见 docs/db/30-db-deduction.md「剧情推演三表」。
+// **库读写唯一入口 = db 包 `queries/deduction.ts`**（本层不碰表）；请求 schema 单一来源 = shared `types/deduction.ts`；**响应一律过 `okParsed` 自检**（不符 → 500）。
+// **响应 camelCase**，`anchor` / `params` 是输入形状原样回显（snake_case），映射只在 `toSession` / `toRound` 两处；`roundCount` 与末轮判定用既有 `listDeductionRounds`，不新增 db 计数函数。
+// 推演只在小说工作区可用（整组 `requireKind("novel")` + handler 内 `assertWorkspaceKind` 兜底）；**不进回收站**：删除 = 物理删（db 层同一事务删轮次），**不级联删副大纲**。
 import { Hono } from "hono";
 import {
   createDeductionSession,
@@ -98,16 +87,8 @@ function requireDeductionWorkspace(): ProjectContext {
   return project;
 }
 
-/**
- * 起点校验（`POST /sessions` 的唯一入口；起点一旦创建不可改）。
- * - `kind="outline"`：起点必须是**未软删的章**，且祖先链无软删（可见性与 `GET /outline` 同宽）
- *   → 否则 400 `OUTLINE_NODE_NOT_FOUND`（140 文档把它写死为 400：这是参数语义错误，
- *   不是「取某个资源」的 404）
- * - `kind="draft"`：副大纲必须存在（404 `DEDUCTION_DRAFT_NOT_FOUND`），且 `chapter_id` 必须是它的生成章
- *   （400 `VALIDATION_ERROR`）
- * - `kind="volume"`：卷必须存在且未软删（400 `OUTLINE_NODE_NOT_FOUND`），`volume_id` 必须指向卷
- *   （400 `VALIDATION_ERROR`）；卷锚点没有「祖先链」校验——合法结构里卷直接挂 root。
- */
+/** 起点校验（`POST /sessions` 的唯一入口；起点一旦创建不可改）：`outline` = 必须未软删的章且祖先链无软删（否则 400 `OUTLINE_NODE_NOT_FOUND`——参数语义错误，不是 404）；
+ * `draft` = 副大纲必须存在（404 `DEDUCTION_DRAFT_NOT_FOUND`）且 `chapter_id` 是它的生成章；`volume` = 卷存在且未软删、`volume_id` 指向卷（否则 400）。见 docs/api/140-api-deduction.md。 */
 function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): void {
   if (anchor.kind === "draft") {
     const draft = getDeductionDraft(project.db, anchor.draft_id);

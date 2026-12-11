@@ -1,20 +1,7 @@
-// 作家文风练习路由（/api/v1/practice/*，2026-10 改版）——13 个端点
-//
-// 契约：`docs/api/120-api-practice.md`（13 个端点的 Req/Res 形状与语义）、
-// `docs/api/error-code.md`（`KIND_MISMATCH` 400 / `VALIDATION_ERROR` 400 / `PRACTICE_NOT_FOUND` 404）；
-// 设计与不变式见 `docs/design/60-practice.md` §2 / §5 / §6。
-//
-// 分工（**库写入唯一入口 = db 包 `queries/practice.ts`，本层不碰表**）：
-// - 请求 schema 单一来源 = shared `types/api.ts`（本层只 parse 请求；**响应 schema 是类型契约，
-//   响应不 `.parse()`**——由本层按文档逐字段拼出）；schema 全 `.strict()` ⇒ 多余字段被拒
-// - **长度上限校验落 shared schema**（db 层有意不校验）：超限 → 400 `VALIDATION_ERROR`
-// - 本层另做两件 db 层不做的校验：① `work_id` 成员校验（shared `resolveWork`）；
-//   ② 不存在 → 404 `PRACTICE_NOT_FOUND`（**文案按资源**：样本「练习样本不存在」、自由练习「自由练习不存在」）
-//
-// 前置守卫（单点函数 `requirePracticeWorkspace`，本组全部端点共用）：
-// ① `kind ≠ "practice"` → 400 `KIND_MISMATCH`（文案与服务端 `requireKind` 同源，见 middleware/kind.ts；
-//    整组中间件 `requireKind("practice")` 另挂在 index.ts，本函数是端点级同口径兜底，不改错误语义）；
-// ② `author_id` 解析不到预置作家 → 400 `VALIDATION_ERROR`「练习工作区未关联预置作家」（存量 / 坏值工作区）。
+// 作家文风练习路由（/api/v1/practice/*，13 个端点）：契约 = docs/api/120-api-practice.md、错误码 = docs/api/error-code.md，设计与不变式见 docs/design/60-practice.md。
+// **库写入唯一入口 = db 包 `queries/practice.ts`**（本层不碰表）；请求 schema 单一来源 = shared `types/api.ts`（全 `.strict()`，多余字段被拒），**响应 schema 是类型契约、不 `.parse()`**。
+// 长度上限校验落 shared schema（db 层有意不校验）；本层另做两件 db 层不做的校验：`work_id` 成员校验（shared `resolveWork`）与不存在 → 404 `PRACTICE_NOT_FOUND`（**文案按资源**）。
+// 前置守卫单点 = `requirePracticeWorkspace`：`kind ≠ "practice"` → 400 `KIND_MISMATCH`（与整组 `requireKind` 同源，端点级同口径兜底）；`author_id` 解析不到预置作家 → 400。
 import { Hono } from "hono";
 import {
   createPracticePiece,

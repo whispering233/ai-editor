@@ -1,21 +1,8 @@
-// 章正文路由（章级历史）：GET/PUT /api/v1/manuscript/:chapterNodeId、
-// GET .../snapshots、GET .../snapshots/:seq、POST .../restore
-//
-// 契约单一来源：docs/api/110-api-manuscript.md；表与派生口径见 docs/db/10-db-novel.md
-// 「document_records」与「document_snapshots」。
-// 口径：
-// - **仅 chapter**——卷/场景 → 400 VALIDATION_ERROR（与 current_position / Delta 锚点 / 伏笔锚点同宽）；
-// - 节点不存在或已软删 → 404 OUTLINE_NODE_NOT_FOUND（软删章的行保留，还原后原样可见）；
-// - content 浅校验（JSON.parse 后必须是块数组，shared `isBlockArray`）→ 否则 400；
-// - `base_updated_at` 仅在携带时比对（不一致 → 409 DOCUMENT_STALE）；省略 = 覆盖保存（导入路径）；
-// - `content_text` 由服务端用 shared `blocksToPlainMd` 派生（其内部 try/catch 兜底、绝不抛错 ⇒
-//   派生失败也不阻断保存），`charCount = content_text.length`；
-// - **码字日统计**：保存前后 `content_text.length` 的正差累加到服务端本地日（只加不扣）；
-//   统计写入是 best-effort——失败只记日志，不回滚正文、不改变 200（唯一写入点，见
-//   docs/api/130-api-writing-stats.md）；
-// - 保存正文**不产生 Delta、不推进 current_position**（内容不是状态事实）；
-// - **章级历史**：保存前把「被覆盖的旧内容」压一份快照（节流 + 去重，见 db `insertSnapshotIfDue`），
-//   恢复 = 先强压当前内容（绕过节流）再走同一个保存核心；历史随 data.db 进备份 / 云端。
+// 章正文路由（章级历史）：GET/PUT /api/v1/manuscript/:chapterNodeId、GET .../snapshots、GET .../snapshots/:seq、POST .../restore
+// 契约单一来源 = docs/api/110-api-manuscript.md；表与派生口径见 docs/db/10-db-novel.md（document_records / document_snapshots）。
+// 口径：**仅 chapter**（卷 / 场景 → 400）；节点不存在或已软删 → 404 `OUTLINE_NODE_NOT_FOUND`；`content` **必须**是块数组（否则 400）；`base_updated_at` 仅在携带时比对（不一致 → 409 `DOCUMENT_STALE`）。
+// `content_text` 由服务端用 shared `blocksToPlainMd` 派生（内部 try/catch 兜底、**绝不抛错** ⇒ 派生失败也不阻断保存），`charCount` = 其长度。
+// 保存正文**不产生 Delta、不推进 current_position**；码字统计是 best-effort 副作用（其**唯一写入点** = 本端点，见 docs/api/130-api-writing-stats.md）；章级历史 = 保存前把「被覆盖的旧内容」压一份快照。
 import { Hono } from "hono";
 import { addWritingChars, findOutlineNode, getDocument, getSnapshot, insertSnapshotIfDue, listSnapshots, readOutlineFile, trimSnapshots, upsertDocument } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
@@ -54,13 +41,8 @@ interface SaveChapterInput {
   forceSnapshot?: boolean;
 }
 
-/**
- * 保存核心（PUT 与 restore **共用**，禁止另起第二份保存逻辑）：
- * 浅校验 → 版本戳比对 → 派生投影 → 压被覆盖的旧内容快照（节流/去重 + 裁剪）→ upsert → 码字统计正差。
- *
- * 快照与裁剪失败只记日志、不影响保存（历史是附加能力，正文主数据优先）。
- * @returns 写入后的版本戳与重算字数（PUT / restore 同形响应字段）
- */
+/** 保存核心（PUT 与 restore **共用**，禁止另起第二份保存逻辑）：浅校验 → 版本戳比对 → 派生投影 → 压被覆盖的旧内容快照（节流 / 去重 + 裁剪）→ upsert → 码字统计正差。
+ * 快照与裁剪失败只记日志、不影响保存（历史是附加能力，正文主数据优先）。见 docs/api/110-api-manuscript.md §章级历史。 */
 function saveChapterContent(
   project: ProjectContext,
   nodeId: string,

@@ -13,21 +13,8 @@ export interface SoftDeleteReconcileResult {
   deltas: number;
 }
 
-/**
- * 打开项目时执行软删一致性校验：
- * 以 outline.json 节点软删为准，补标 DB 侧缺失的级联软删——
- * - relations：source 或 target 命中已软删节点 → 置 deleted_at（含 plot_edge）
- * - deltas：node_id 命中已软删节点 → 置 deleted_at
- * 与软删端点共用同一实现（`db/queries/trash.ts` cascadeSoftDeleteRelations；端点 id 按前缀域隔离：节点 vol-/ch-/sc- 与
- * 实体 char-/set-/loc-/hook- 互斥，按 id 匹配即等价于按端点类型过滤）。
- *
- * 幂等：UPDATE 限定 deleted_at IS NULL → 一致状态零补标、无副作用。
- * 异常语义：outline.json 损坏（JSON.parse 抛错）时跳过本次校验并 console.error——
- * 打开流程此前不读 outline.json（readProjectFile 只读 project.json），兜底不得引入行为回退。
- *
- * @param project 已打开的项目上下文（root 供读 outline.json，db 供补标 SQL）
- * @returns { deletedNodes, relations, deltas } 补标计数（供调用方写日志）
- */
+/** 打开项目时执行软删一致性校验：以 `outline.json` 节点软删为准，补标 DB 侧缺失的级联软删（relations 含 plot_edge / deltas，与软删端点共用 `db/queries/trash.ts` 的 `cascadeSoftDeleteRelations`；见 docs/design/30-agent-loop.md §4）。
+ * 幂等（UPDATE 限定 `deleted_at IS NULL`）；`outline.json` 损坏时跳过并记日志——**不得**因兜底引入打开流程的行为回退（打开流程此前只读 project.json）。 */
 export function reconcileSoftDelete(project: ProjectContext): SoftDeleteReconcileResult {
   let deletedIds: string[];
   try {

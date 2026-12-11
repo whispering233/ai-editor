@@ -1,19 +1,8 @@
 // 对话路由：POST /api/v1/chat（POST + SSE）、会话列表 / 消息历史 / 思维链全文 / 删除会话
-//
-// **本文件是 docs/api/80-api-chat.md 那份契约的服务端实现**——SSE 事件集与过滤约定见该文档，
-// 事件投影的唯一实现在 agent 包 `runtime/events.ts`（本文件只做「取帧 → 写帧」与日志）。
-//
-// 语义要点：
-// - 无当前项目 → 409 NO_PROJECT_OPEN（与其他业务路由一致）
-// - 请求体校验失败 → 400 VALIDATION_ERROR（JSON，非 SSE——校验在开流之前）
-// - 单项目单在途流 → 409 CHAT_BUSY；重复会话删除 → 404 SESSION_NOT_FOUND；在途会话 → 409 SESSION_BUSY
-// - 模型/凭据缺失 → 400 LLM_API_KEY_MISSING（同样在开流之前，JSON）
-// - 会话归属由项目目录表达：`session_id` 只经磁盘发现映射到文件（**不做路径拼接**），
-//   缺省则新建会话（pi 生成 id，首帧 `session` 回给客户端）
-// - 断开（刷新/断网）→ 三路检测 → `AgentSession.abort()`；未确认提案随取消作废
-//
-// 可测试性：`createChatRoutes(deps)` 注入运行时工厂 / 提案仓 / 心跳间隔，测试用 faux provider
-// 离线跑通全链路（不触碰真实 provider 与全局单例）。
+// **本文件是 docs/api/80-api-chat.md 那份契约的服务端实现**——事件投影的**唯一实现**在 agent 包 `runtime/events.ts`（本文件只做「取帧 → 写帧」与日志）。
+// 错误语义：无项目 → 409 `NO_PROJECT_OPEN`；请求体校验失败 / 模型凭据缺失 → 开流**之前**的 JSON 400；单项目单在途流 → 409 `CHAT_BUSY`；在途会话 → 409 `SESSION_BUSY`。
+// 会话归属由项目目录表达：`session_id` 只经磁盘发现映射到文件（**不做路径拼接**），缺省则新建会话（pi 生成 id，首帧 `session` 回给客户端）。
+// 断开（刷新 / 断网）→ 三路检测 → `AgentSession.abort()`，未确认提案随取消作废；`createChatRoutes(deps)` 注入依赖以便离线测试。
 
 import { unlinkSync } from "node:fs";
 import { Hono, type Context } from "hono";
@@ -122,14 +111,8 @@ interface MinimalAgentEvent {
   [key: string]: unknown;
 }
 
-/**
- * 会话事件调试日志器（配置文件 debug 段；类别全关时零开销早退）：
- * - chat：turn_start / 文本与思考增量（只打长度）/ 工具执行起止（参数与结果摘要）/ 压缩 / 重试 / 本轮结束
- * - request：**每次模型请求前一次**（即 user / toolResult 消息落定之时——这两种消息之后紧跟一次模型请求）
- *   打印模型名 + 工具名 + **完整 messages JSON（不截断——用户核心诉求「最终组装的 prompt」）**
- * - usage：assistant 消息的真实 usage；工具结果被截断时的 TOOL_RESULT_TOO_LARGE 记录
- * 注：旧 `stream` 类别（chatStream debugStream）随自研 LLM 层退场，见报告。
- */
+/** 会话事件调试日志器（配置文件 debug 段；类别全关时零开销早退）：chat = 事件摘要（增量只打长度、工具起止打参数与结果摘要）；
+ * request = 每次模型请求前一次，打模型名 + 工具名 + **完整 messages JSON（不截断）**；usage = assistant 真实 usage 与工具结果被截断记录。类别口径见 docs/design/config.md §2。 */
 export function createChatDebugLogger(runtime: ProjectRuntime): (event: MinimalAgentEvent) => void {
   return (event) => {
     const chatOn = isCategoryEnabled("chat");
@@ -256,15 +239,8 @@ export function createChatDebugLogger(runtime: ProjectRuntime): (event: MinimalA
   };
 }
 
-/**
- * 推演请求的**开流前**校验（失败走统一 JSON 错误，不是 SSE）：
- * - `session_id` 必须存在 → 404 `DEDUCTION_SESSION_NOT_FOUND`（推演被删了就不能再推）
- * - `parent_candidate_id` 给了就必须是本推演的某个候选 → 400（缺省 = 根轮）
- * - `replace_round_id` 给了就必须是本推演的**叶子轮** → 400（重跑只发生在路径末端，丢弃下游不是重跑）
- *
- * 与写库工具同口径的第二道在 `tools/src/deduction/submit-round.ts` 的 `assertReplaceableRound`
- * （那里是事务内的唯一防线；这里只是早失败，不让一轮注定失败的模型调用先花掉钱）。
- */
+/** 推演请求的**开流前**校验（失败走统一 JSON 错误，不是 SSE）：`session_id` 必须存在（404 `DEDUCTION_SESSION_NOT_FOUND`）；
+ * `parent_candidate_id` 必须是本推演的候选、`replace_round_id` 必须是**叶子轮**（否则 400）。事务内的唯一防线在 tools 的 `submit_deduction_round`，这里只是早失败。见 docs/api/140-api-deduction.md。 */
 function assertDeductionRequestValid(project: ProjectContext, deduction: DeductionContext): void {
   const sessionId = deduction.session_id;
   if (getDeductionSession(project.db, sessionId) === null) {

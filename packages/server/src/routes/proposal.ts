@@ -1,8 +1,6 @@
-// 提案路由：POST /api/v1/proposal/:proposalId/confirm | reject
-//
-// 错误映射：不存在/已过期 → 404 PROPOSAL_NOT_FOUND；所属项目 ≠ 当前项目 → 409 PROPOSAL_PROJECT_MISMATCH（get 返回 null 而 peek 仍可见）；
-// 快照重校验失败 → 409 PROPOSAL_STALE；执行失败 → 500 INTERNAL_ERROR。一次性消费（「提案是毫秒级交互对象、无跨会话恢复」）：
-// confirm/reject 任一动作到达即终态（确认成功、快照过期、执行失败、拒绝都 remove 出仓）——残留会让无引用提案被重复执行；消费方 = agent `defaultProposalStore` + tools `executeProposal`。
+// 提案路由：POST /api/v1/proposal/:proposalId/confirm | reject（错误映射 = docs/api/80-api-chat.md §提案确认）
+// 不存在 / 已过期 → 404 `PROPOSAL_NOT_FOUND`；所属项目 ≠ 当前项目 → 409 `PROPOSAL_PROJECT_MISMATCH`（get 返回 null 而 peek 仍可见）；
+// 快照重校验失败 → 409 `PROPOSAL_STALE`；执行失败 → 500 `INTERNAL_ERROR`。**一次性消费**：confirm / reject 任一动作到达即终态（remove 出仓）——残留会让无引用提案被重复执行。
 import { Hono } from "hono";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
 import { executeProposal } from "@whispering233/ai-editor-tools";
@@ -25,25 +23,8 @@ function throwProposalStale(ref: ProposalReference): never {
   );
 }
 
-/**
- * 单条引用快照重校验：
- * - kind=entity：getEntity 查 entities（已过滤软删）——不存在/软删 → null → STALE；
- * 存在则比对实体自身 updated_at（软删/还原亦刷新版本戳，语义统一）
- * - kind=relation：getRelation（自身软删 + 端点软删联动过滤）——不可见 → STALE；
- * 存在则比对关系自身 updated_at
- * - kind=delta：getDeltaRow（记录级：自身软删视为不存在）——不存在 → STALE；比对自身 updated_at
- * - kind=outline_node：findOutlineNode 查**调用方预读的树**（S2：references 含多条 outline_node
- * 时不重复读文件；校验前同步读树一次，无间隙）——节点不存在或软删→ STALE；
- * - `check: "exists"`（大纲**父容器**引用：propose_outline_node 的父节点 /
- * propose_move_node 的目标父节点）：只校验存在且未软删，**不比对 updated_at**——
- * 父节点版本戳含 children 变更，同父下新增/移入本身就会推进它，按版本比对会把
- * 同父下第二个合法提案误判为过期；
- * - `check` 缺省（"version"）：存在则比对**节点级** updated_at
- * - default（防静默，oracle S1）：未知 kind 属上层调度/构造 bug（仅 4 类引用），
- * 跳过校验直接放行会让提案绕过快照重校验，按内部错误显式拒绝
- * 三种 DB 引用不查大纲可见性联动（getRelation 例外——其 API 内置端点过滤）：
- * 提案引用的是记录本身，以「存在性 + 自身 updated_at」为准。
- */
+/** 单条引用快照重校验：实体 / 关系 / Delta 比**自身** `updated_at`（三者均已过滤软删）——不可见或版本变了 → STALE；大纲节点查**调用方预读的树**。
+ * `check: "exists"`（大纲**父容器**）只校验存在且未软删、**不比对 updated_at**（父节点版本戳含 children 变更，按版本比对会把同父下第二个合法提案误判为过期）；未知 kind 属上层调度 bug → 显式拒绝。见 docs/design/30-agent-loop.md §2。 */
 function assertReferenceFresh(project: ProjectContext, tree: OutlineFileTree, ref: ProposalReference): void {
   switch (ref.kind) {
     case "entity": {

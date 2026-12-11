@@ -54,12 +54,13 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | `createTestBook({ kind, outline? })` | 建目录 + **`openProjectDatabase`**（唯一打开管道，含迁移与未来版本判定）+ 写 `project.json` / `outline.json` + 默认「一卷 · 一章」fixture | **不要**在 server 侧手掰 `openDatabase` + `setUserVersion`：那会与生产打开口径分叉，迁移 / 坏库用例也就测不到真实入口；只有 `packages/db` 自身的迁移测试直用 `openDatabase` |
 | `projectCycle()` | 非 HTTP 用例的 `initProject` / `setCurrentProject` + `afterEach` 置 `null`；**server 模块级单例重置（含 `defaultProposalStore.clear()`、`resetModelRuntime()`）的唯一实现**，`bootTestServer` 复用它 | 直连 store 的用例不 boot，单例不重置会串到下一个文件 |
 | `bootTestServer(book)` | `startServer({ port: 0 })` + teardown（`handle.close` → `projectCycle` 的同一份重置） | teardown 顺序错会让「中止在途流」类用例隔一个文件才红 |
+| `createTestApp`（server） | 手搭 Hono app，**故意不装配 `index.ts`**（只挂被测路由组）+ `errorHandler` + 来源校验 | 适用边界：只测单个路由组用它；**守卫挂载点 / SPA 兜底 / 启动与待命流程必须用 `bootTestServer`**（手搭 Hono 会漏掉「少挂一组 / 顺序挂错」，而那正是那些用例要咬的缺陷） |
 | `readEnvelope(res)` 等 | 公共 `Host` / JSON 头、`T0`、信封解析 | 只做解析，不做断言 |
 | `http-error-table`（server） | 「只断言错误信封」的 `it` 块收成端点表 + `expectHttpError`；`status` / `code` / `msg` / `fields` 四字段必填 | `fields` 三态：数组 = 精确键集、`null` = 断言**没有**该键、`"any"` = 原块未断言；`CASE_DIR` 占位为每行新建一个空临时目录 |
 | client `renderSsr(ui)` | `renderToString` + 去掉 React 的 `<!-- -->` 文本分隔注释 | 仓内无 jsdom |
 | client `stubGlobals({ window?, navigator? })` | `vi.stubGlobal` + `afterEach` `unstubAllGlobals` | `vi.mock` 仍留用例内（hoisted 约束） |
 
-**边界（DAMP，不是 DRY）**：只搬「装配不变量」。文件头契约注释、文档逐字键集表、端点点位清单、用例内断言顺序**留在文件里**——它们是断言本体，搬走会让「改字段名」这类回归变成改常量后全绿（口径出处：SWE at Google ch12「测试要 DAMP」）。**硬规则**：harness 每个导出最多 2 个参数；出现由布尔 / 枚举决定走哪条路的共享函数，即视为抽错（Sandi Metz 的退化判据）。**导出名不得以 `use` 开头**——它们注册的是 vitest 钩子、不是 React Hook，而 ESLint 只开了 `react-hooks/rules-of-hooks`，会把顶层调用判成「Hook 必须在组件/自定义 Hook 内调用」（server 与 db 两个基座已各踩一次，现名 = `sandboxHome` / `projectCycle` / `tempDirs` / `tempDb`）。
+**边界（DAMP，不是 DRY）**：只搬「装配不变量」。文件头契约注释、文档逐字键集表、端点点位清单、用例内断言顺序**留在文件里**——它们是断言本体，搬走会让「改字段名」这类回归变成改常量后全绿（口径出处：SWE at Google ch12「测试要 DAMP」）。**teardown 唯一注册点 = `test-support/lifecycle.ts`**（本目录唯一注册 `afterEach` 的地方，LIFO 栈：**句柄先关、目录后删除**）——各模块各注册会把顺序交给 import 顺序（vitest 按注册逆序跑），一旦有人调 import 就变成「偶发 EPERM / 偶发连接泄漏」（Windows 上 `-wal` / `-shm` 还占着目录，`rmSync` 报 EPERM）。**硬规则**：harness 每个导出最多 2 个参数；出现由布尔 / 枚举决定走哪条路的共享函数，即视为抽错（Sandi Metz 的退化判据）。**导出名不得以 `use` 开头**——它们注册的是 vitest 钩子、不是 React Hook，而 ESLint 只开了 `react-hooks/rules-of-hooks`，会把顶层调用判成「Hook 必须在组件/自定义 Hook 内调用」（server 与 db 两个基座已各踩一次，现名 = `sandboxHome` / `projectCycle` / `tempDirs` / `tempDb`）。
 
 **度量**：迁移卡以 `git diff --numstat` 按**本卡文件清单**汇总（删 / 增两栏分开，净减 = 删 − 增；`--stat` 的 `+/−` 混排会把新建 harness 的新增与库外在途改动一起算进去），并核对「同一 `it` 的 `expect` 序列不变」。验收命令固定为 `pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（跨包测试读上游 `dist`，见上「跨包测试的 dist 陷阱」），收口卡再跑全量 `pnpm -r test`。重复率基线用 `jscpd --min-tokens 70 --min-lines 10` 与 `knip` **分别**记录，不合成单一百分比。
 

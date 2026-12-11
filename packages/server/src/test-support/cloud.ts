@@ -1,13 +1,7 @@
-// 测试装配基座：内存版最小 WebDAV 服务端（stub 全局 fetch）
-//
-// 云端用例要「精确控制云盘目录内容 + 记录每个动词」——残留 `.tmp-` 名、别人手放的文件、
-// 指定路径 DELETE/MOVE 返回 403 这些组合，用真 HTTP 服务造不出来。所以给一个内存 DAV 替身，
-// 协议细节（MKCOL 父目录缺失 409、`Overwrite: F` 412、DELETE/MOVE 404）按 WebDAV 语义给。
-// 变体靠**数据**表达、不加开关：失败注入直接改返回对象上的 `deleteFailure` / `moveFailure`
-// （缺省 null = 不注入），因此「零注入」的用例行为与没有这两个字段时一致。
-//
-// `getlastmodified` 取节点自己的 mtime；`cloud/webdav.ts` 只把它原样解析成字符串、同步逻辑
-// 不消费（集合与时间戳都以文件名为准）⇒ 该时间不参与任何判定。
+// 测试装配基座：内存版最小 WebDAV 服务端（stub 全局 fetch）——真 HTTP 造不出「残留 `.tmp-` / 别人手放的文件 / 指定路径 403」这些组合。
+// 协议细节（MKCOL 父目录缺失 409、`Overwrite: F` 412、DELETE / MOVE 404）按 WebDAV 语义给。
+// **变体靠数据表达、不加开关**：失败注入直接改返回对象上的 `deleteFailure` / `moveFailure`（缺省 null = 不注入），零注入时行为与没有这两个字段一致。
+// `getlastmodified` 取节点自己的 mtime，`cloud/webdav.ts` 只原样解析、不消费（集合与时间戳都以文件名为准）。见 docs/design/build.md §测试装配。
 
 import { vi } from "vitest";
 

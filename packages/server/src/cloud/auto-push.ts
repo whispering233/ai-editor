@@ -1,8 +1,7 @@
-// 自动推送：三条触发路径共用「该不该推」的判断与「失败怎么记」的口径——语义与不变式见 docs/design/40-cloud-sync.md §5 触发口径（自动推送）。
-// 定时路径必须同时满足节流与「创作数据有变更」；关闭项目与手动备份成功后各无条件推一次，不受节流、不推进节流基准。
-// 变更判定只有一把尺子 = hasFileChangesSince（含 data.db-wal 与 AGENTS.md，**不含 sessions/**）；失败一律不抛、只写 lastAutoPushError + console.error。
-// 职责分离：云端**永不创建备份**——定时与关闭项目路径在 hasUnbackedChanges 时跳过（不推旧包、也不记失败）；本机没有任何备份 → 同样跳过而非失败。
-// 依赖方向：本模块 → backup / cloud(state, sync)，**不得反向**（tick 钩子由 project-context.ts 注册，见 backup.ts 的 setProjectTick）。
+// 自动推送：三条触发路径共用「该不该推」与「失败怎么记」的口径（语义与不变式见 docs/design/40-cloud-sync.md §5 触发口径）。
+// 变更判定**唯一一把尺子** = hasFileChangesSince（不含 `sessions/`）；失败一律不抛，只写 `lastAutoPushError` + 日志。
+// 云端**永不创建备份**：定时与关闭项目路径在 `hasUnbackedChanges` 时跳过（不推旧包、也不记失败）；本机没有任何备份同样跳过而非失败。
+// 依赖方向：本模块 → backup / cloud(state, sync)，**不得反向**（tick 钩子由 project-context.ts 注册）。
 
 import { AUTO_PUSH_THROTTLE_MS } from "@whispering233/ai-editor-shared";
 import { hasFileChangesSince, hasUnbackedChanges } from "../backup.js";
@@ -45,16 +44,8 @@ function recordFailure(project: ProjectContext, err: unknown, atMillis: number):
   });
 }
 
-/**
- * 推一次（三条路径共用）——推的内容 = **最新一份本地备份**（手动备份后调用时即刚生成的那份）。
- *
- * - 成功：`writeThrottle` 时把 `lastAutoPushAt` 推进到本次时刻（`lastAutoPushError` 由 `pushBackup` 成功后清）
- * - 本机没有任何备份（`pushBackup` 404）：**跳过**——自动路径从不传 `fileName`，故 404 只可能
- *   是「没有可推送的备份」（另一个 404 分支要求显式 `fileName`），不推进节流、不写错误标记
- * - 其他失败：`recordFailure`（不抛）
- *
- * @returns 本次是否真的推了
- */
+/** 推一次（三条路径共用）——推的内容 = **最新一份本地备份**（手动备份后调用时即刚生成的那份，见 docs/design/40-cloud-sync.md §5）：
+ * 成功则把 `lastAutoPushAt` 推进到本次时刻并清 `lastAutoPushError`；本机没有任何备份（`pushBackup` 404）→ 跳过、**不推进节流**、不写错误标记；其他失败 → `recordFailure`（不抛）。 */
 async function pushOnce(
   project: ProjectContext,
   options: { writeThrottle: boolean; atMillis: number },
@@ -73,16 +64,8 @@ async function pushOnce(
   return true;
 }
 
-/**
- * 定时路径（挂在自动备份 tick 链上，单一定时器）：
- * 条件 = 「已配置云盘且 `autoPush` 开启」∧「距 `lastAutoPushAt` ≥ 节流」∧「创作数据（三文件 +
- * `AGENTS.md`，不含 `sessions/`）自 `lastSyncAt` 后有变更」；基线 `lastSyncAt` 缺失（从未同步过）→ 按「有变更」处理（保守）。
- *
- * **本函数永不 reject**：tick 用 `void maybeAutoPush(project)` 调用（未捕获的 rejection 会打断进程），
- * 一切失败只进 `lastAutoPushError` + 日志。
- *
- * @returns 本次是否真的推了（节流中 / 无变更 / 无备份 / 失败 → false）
- */
+/** 定时路径（挂在自动备份 tick 链上，单一定时器；口径见 docs/design/40-cloud-sync.md §5）：**必须**同时满足「已配置云盘 ∧ `autoPush` 开启」∧「距 `lastAutoPushAt` ≥ 节流」∧「创作数据自 `lastSyncAt` 后有变更」；
+ * `lastSyncAt` 缺失（从未同步）按「有变更」处理（保守）。**本函数永不 reject**——`void maybeAutoPush(project)` 调用，失败只进 `lastAutoPushError` + 日志。 */
 export async function maybeAutoPush(project: ProjectContext, options: AutoPushOptions = {}): Promise<boolean> {
   if (autoPushOff()) return false;
   const now = options.now ?? Date.now;

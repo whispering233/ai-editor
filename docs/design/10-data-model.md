@@ -95,6 +95,8 @@
 
 **全新空库短路**：`user_version = 0` 且**表结构与当前 DDL 一致**且**业务表无行** → 直接写入 `SCHEMA_VERSION`（**不重建、不备份、不碰 `outline.json`**）——覆盖「书目录有 `project.json` / `outline.json` 但缺 `data.db`」的场景；结构陈旧（旧 CHECK / 残留表）或有数据的 v0 库仍走重建兜底。**已知不对称**：备份包内的 v0 空库仍在导入侧被 409 拒绝（`validateBackupPackage` 复用 `hasMigrationPath`），而盘上同内容文件会被接受——偏差方向只宽松、无数据风险。
 
+> 实现：**新建库必须立即写 `SCHEMA_VERSION`**（`initProject` 建完 `data.db` 就写）——brand-new 库若停在 `user_version = 0`，下一次 open 会把它当待处理的旧库，触发一次无意义的重建并留下空洞的 `data.db.v0.bak`。
+
 ## 8. 大纲节点结构化信息（麦基《故事》字段集）
 
 大纲节点长期只有 title/summary 自由文本，作者无法挂载结构化信息。outline.json 节点新增可选 `data` 字段（`Record<string, unknown>`），按层级 schema 校验：

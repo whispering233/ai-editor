@@ -1,17 +1,6 @@
 // 云端存档状态层：`<创作根>/.ai-editor/cloud.json` 的**唯一读写入口**
-//
-// 为什么独立文件（不并入 `config.json`）：见 `docs/design/config.md`「读写边界」——
-// 凭据与「用户可手编」的偏好分离，`0600` 只需加给一个文件。
-//
-// 语义（`docs/design/40-cloud-sync.md` §7）：
-// - 文件缺失 / 非法 JSON / 顶层非对象 → 视为「未配置」（不抛错、不阻断启动）
-// - 写入 = **合并写**：先读整份，只改本次涉及的键；未知顶层键（含后续卡片的 `books` 段）
-//   原样保留——与 `last-project.ts` 的合并写语义一致
-// - 权限：创建即 `0600`，且**每次重写都是 0600**（原子写的临时文件也用 0600，rename 保持模式）
-// - webdav 段「三项齐备且非空」才算已配置；清除凭据时**保留设备名**（设备不是凭据）
-// - 创作根由 `startServer` 注入（`initCloudState`）；未注入（测试/降级）→ 一律视为未配置，
-//   写入则报 500（缺创作根属装配错误，不静默吞）
-//
+// 语义（读侧宽容、合并写、`0600`、凭据三件套、设备名不是凭据）见 docs/design/config.md §4 与 docs/api/100-api-cloud.md §PUT /api/v1/cloud/config。
+// 创作根由 `startServer` 注入（`initCloudState`）；未注入（测试 / 降级）→ 一律视为未配置，写入则报 500（缺创作根属装配错误，不静默吞）。
 // 凭据纪律：password 只在本模块与 webdav 客户端内出现，**永不进任何 API 响应**（路由层负责）。
 
 import { mkdirSync, readFileSync } from "node:fs";
@@ -170,15 +159,8 @@ export interface CloudConfigPatch {
   autoPush?: boolean;
 }
 
-/**
- * 合并写配置（原子写 + 0600）：
- * - webdav 三项齐空 → 删除 `webdav` 段；但**设备名非空时保留**（设备不是凭据，仍作用于备份文件名）
- * - **凭据三件套要么齐、要么全无**：url 与 username 皆空 ⇒ password 一并丢弃（不留在磁盘上发霉）
- * - `autoPush` 与 `books` 段在每次写入后保持显式存在/原样保留
- *
- * @throws HttpError 400 VALIDATION_ERROR 设备名等于应用密码（凭据不得进文件名段，见 `equalsCredential`）；
- *   500 创作根未初始化（装配错误）；I/O 错误向上抛（路由 → 500）
- */
+/** 合并写配置（原子写 + 0600；语义见 docs/api/100-api-cloud.md §PUT /api/v1/cloud/config）：webdav 三项齐空 → 删 `webdav` 段，但**设备名非空时保留**（设备不是凭据）；
+ * 凭据三件套**要么齐、要么全无**；设备名等于应用密码 → 400（凭据**不得**进文件名段，见 `equalsCredential`），创作根未初始化 → 500，I/O 错误向上抛。 */
 export function writeCloudConfig(patch: CloudConfigPatch): void {
   const path = cloudConfigPath();
   if (path === null) {

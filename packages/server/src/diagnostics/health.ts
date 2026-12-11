@@ -1,14 +1,7 @@
-// 作品体检聚合层（确定性规则诊断，2026-12）
-//
-// 职责：**一次取数 → 交给 tools 的纯规则函数 → 映射成 API 形状**。
-// - 实体全量读（`listEntityRows`，不走列表 200 条分页），超过硬上限截断并置 `truncated`；
-// - 关系精树一次读，`buildChapterIndexFrom` / `listHooksWrittenUnresolvedFromTree` 复用同一棵树；
-// - `scanned` / `truncated` 只在这里数，分析器不各自再读库、不各自计数；
-// - 所有数组条目在这里补 `severity`（`entityIssues` / `relationConflicts` 来自分析器，
-//   孤立四类按设计 §2.3 固定，伏笔四类按 §2.4 固定 warning）；
-// - 排序一律码元比较（禁 `localeCompare`：Windows 与 CI 的 ICU 不同）。
-//
-// 语义见 `docs/design/85-diagnostics.md`；端点契约见 `docs/api/180-api-diagnostics.md`。
+// 作品体检聚合层（确定性规则诊断）：**一次取数 → 交给 tools 的纯规则函数 → 映射成 API 形状**。
+// 实体全量读（`listEntityRows`，不走列表 200 条分页），超硬上限截断并置 `truncated`；关系与伏笔共用同一棵树；`scanned` / `truncated` 只在这里数。
+// `severity` 与本页字段只在聚合层补（`entityIssues` / `relationConflicts` 来自分析器）；排序一律码元比较（**禁** `localeCompare`，Windows 与 CI 的 ICU 不同）。
+// 语义见 docs/design/85-diagnostics.md；端点契约见 docs/api/180-api-diagnostics.md。
 
 import {
   ENTITY_TYPES,

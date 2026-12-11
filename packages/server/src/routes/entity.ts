@@ -1,8 +1,6 @@
-// 实体路由：GET 列表 / POST 创建 / GET 详情 / PUT 部分更新 / DELETE 软删 / PUT event move、PUT timepoint move / POST event move_to
-// （时间轴两条独立全局线性序：event 的 sort_order 与 timepoint 的 occurs_at 挂载分离）。
-// reference 特例（docs/api/30-api-entity.md）：正文是块文档——`data.content` 拆写进 document_records
-// （owner_kind='reference'，单事务），详情再装回；列表摘要读 content_text 投影。
-// 错误映射：type 参数非法 / 参数校验失败 → 400 VALIDATION_ERROR（含 fields）；实体不存在或已软删 → 404 ENTITY_NOT_FOUND。
+// 实体路由：列表 / 创建 / 详情 / 部分更新 / 软删 / 时间轴两条移动端点（event 的 sort_order 与 timepoint 的 occurs_at 挂载分离）。
+// reference 特例（docs/api/30-api-entity.md）：正文是块文档——`data.content` 拆写进 `document_records`（owner_kind='reference'，单事务），详情再装回；列表摘要读 `content_text` 投影。
+// 错误映射：type 非法 / 参数校验失败 → 400 `VALIDATION_ERROR`（含 fields）；实体不存在或已软删 → 404 `ENTITY_NOT_FOUND`。
 import { Hono } from "hono";
 import {
   countDeltasForEntity,
@@ -65,14 +63,8 @@ function validateDataByType(type: EntityType, data: Record<string, unknown>): vo
   }
 }
 
-/**
- * reference 的 data.content 拆分（2026-09 装载拆分，docs/api/30-api-entity.md「reference 特例」）：
- * `content` 是**端点对外字段名**，真相落 `document_records` ⇒ 返回的 data 已剔除 content。
- * - content 未携带（字段不存在或非对象 data）→ `content` 为 null = **正文保持不动**
- *   （行内改标题/分类/标签场景，旧「先写文件后写库」链路的替代语义）
- * - content 非字符串 → 400（referenceDataSchema 已拦，此处防御）
- * - 非 reference 类型原样透传（其余类型无本字段语义）
- */
+/** reference 的 `data.content` 拆分（docs/api/30-api-entity.md「reference 特例」）：`content` 是**端点对外字段名**，真相落 `document_records` ⇒ 返回的 data 已剔除 content。
+ * `content` 未携带（字段不存在或 data 非对象）→ `content` 为 null = **正文保持不动**；非字符串 → 400（schema 已拦，此处防御）；非 reference 类型原样透传。 */
 function splitReferenceContent(
   type: EntityType,
   data: Record<string, unknown> | undefined,
@@ -394,21 +386,8 @@ entityRoutes.put("/setting/:id/move", async (c) => {
     throw mapRelationError(err);
   }
 });
-
-// POST /api/v1/entity/event/:id/move_to ——事件跨组拖拽复合端点
-// 「POST /entity/event/:id/move_to」）
-// 请求 { timepoint_id: string | null, order: number }（eventMoveToReqSchema）：
-// 事务内一次完成（原子，无中间态）——
-// 1. 事件存在性先校验（不存在/已软删 → 404，在任何写操作之前）
-// 2. 移除事件旧 occurs_at 挂载（物理删——「手动删关系 = 物理删」，
-// 改挂载即重建轻量关系；**同 timepoint 幂等**：目标与旧挂载相同 → 跳过重建，关系 id 不变）
-// 3. timepoint_id 非 null 时建立新挂载（createRelation 校验 timepoint 端点存在性，失败 400）
-// 4. moveEvent 按 order 重排事件全局线性序（组内序 = 全局序投影，跨组后全数组重排）
-// timepoint_id = null → 移出到「未挂载」兜底区（仅重排，不建挂载）。
-// 响应 200 { moved: true }；事件不存在/已软删 → 404 ENTITY_NOT_FOUND（事务回滚，旧挂载不丢）；
-// timepoint 不存在/已软删 → 400 VALIDATION_ERROR（RelationError ENDPOINT_NOT_FOUND 映射）。
-// 决策论证（vs 前端按序调两次 DELETE+POST+move）：非事务分步有中间态风险（拖拽中断/断连残留
-// 半挂载状态），复合端点把三步收敛为一次提交——设计「推荐服务端复合写端点」的实现。
+// POST /api/v1/entity/event/:id/move_to —— 事件跨组拖拽复合端点（`{ timepoint_id: string | null, order: number }`）：事务内一次完成——存在性先校验（404）→
+// 移除旧 occurs_at 挂载（物理删；**同 timepoint 幂等**，关系 id 不变）→ 非 null 时建新挂载（400）→ 按 order 重排全局线性序；null = 移出到「未挂载」区。见 docs/api/30-api-entity.md。
 entityRoutes.post("/event/:id/move_to", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");

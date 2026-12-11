@@ -40,6 +40,8 @@
 
 **显式不启用**：pi 的编码工具（read/bash/edit/write/…）、扩展加载（`noExtensions`）、技能与提示词模板（`noSkills`/`noPromptTemplates`）、项目信任门、TUI 交互模式。理由：本项目是创作顾问，不是编码 agent；项目目录内的可执行扩展是安全面而非能力面。
 
+**出站 HTTP dispatcher（与 pi CLI 同款的必需一环）**：服务启动时安装全局 undici dispatcher（`server/src/http-dispatcher.ts`，实现取自 pi 的 `core/http-dispatcher.ts`，pi-web 也以拷贝方式复用）。其中两项对本机 / 弱网环境是必需的：`connect.autoSelectFamilyAttemptTimeout`（必需值，不是可调参数——Node 默认值会让「IPv6 可达性黑洞」的链路整连接 ETIMEDOUT）与环境代理支持（`EnvHttpProxyAgent`）；不装时 pi 的 SDK 走 Node 自带 fetch / 连接策略，症状是「pi CLI 能连、本仓不能连」。**与 pi 的已知差异只有一处**：本仓不跟踪 `installedGlobalFetch`——首装之后重复调用只 `setGlobalDispatcher` 换 dispatcher、不重跑 `undici.install()`（undici 的 fetch 每次请求现读全局 dispatcher，此时 install 已是 no-op）。**升级 pi 时必须复查**该文件（清单见根 `AGENTS.md`）。
+
 **版本纪律**：`@earendil-works/*` 一律 exact pin（上游 pi 自身也用 `check-pinned-deps` 强制精确版本）。升级 = 显式 commit 齐抬版本 + 全量测试 + **无锁安装冒烟**（`pnpm pack:test` + `pnpm start:test`；`pnpm test` 绿不代表装得上——只有 npm 全新安装能暴露上游传递包的破坏）——本仓依赖的是 pi 的内部形态（事件名、session v3 格式、loader options），不是稳定公共契约语义。**传递包不需要本仓写解析锁**：上游 1.3.0 起对内部 pi 包（`pi-agent-core`/`pi-codemode`/`pi-tui`/`pi-mcp`）同样 exact pin ⇒ 本仓只为**运行时 import 到的包**声明直接依赖（清单见下），不为解析形状额外钉钉子。
 
 ## 分包方案

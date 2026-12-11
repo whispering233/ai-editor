@@ -1,8 +1,6 @@
-// 伏笔专属只读端点：GET /api/v1/hook/expected?node_id= / GET /api/v1/hook/written-unresolved；契约见 docs/api/30-api-entity.md。
-//
-// 不走泛型 `GET /api/v1/entity/hook?filters=`：`expected_resolve_node_id` 是 hook 专属 data 语义，通用 filters 只有 status / tags。
-// /expected = 未软删 + `data.expected_resolve_node_id === node_id` + 状态未回收的伏笔（见 db `listExpectedHooks`）。
-// /written-unresolved =「预计回收的章已写正文、伏笔仍未回收」的全书清单（与 analyze_hook_health 的 `written_unresolved` 同源 = db `listHooksWrittenUnresolved`）。
+// 伏笔专属只读端点：GET /api/v1/hook/expected?node_id= 与 GET /api/v1/hook/written-unresolved（契约见 docs/api/30-api-entity.md）。
+// 不走泛型 `GET /entity/hook?filters=`：`expected_resolve_node_id` 是 hook 专属 data 语义，通用 filters 只有 status / tags。
+// `/expected` = 未软删 + `data.expected_resolve_node_id === node_id` + 状态未回收（db `listExpectedHooks`）；`/written-unresolved` = 预计回收的章已写正文、伏笔仍未回收（db `listHooksWrittenUnresolved`，与 `analyze_hook_health` 同源）。
 import { Hono } from "hono";
 import { listExpectedHooks, listHooksWrittenUnresolved } from "@whispering233/ai-editor-db";
 import { HttpError, ok } from "../middleware/error.js";
