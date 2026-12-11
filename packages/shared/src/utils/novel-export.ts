@@ -181,7 +181,7 @@ export function buildNovelTxtBlocks(
 /** 代码围栏起始行（围栏内行原样保留、不缩进） */
 const FENCE_LINE = /^\s*(```|~~~)/;
 
-/** 非段落块的段首标记（v1 启发式，误判边界见 `docs/design/backlog.md`「TXT 网文排版按段首标记启发式判定」）：标题 `#` / 列表 `- ` `1. ` /
+/** 非段落块的段首标记（v1 启发式）：标题 `#` / 列表 `- ` `1. ` /
  * 引用 `> ` / 表格 `|` / 图片 `![` / 分隔线 `---`；代码围栏由 `FENCE_LINE` 单独处理。 */
 const NON_PARAGRAPH_LINE = /^(#|-\s|\d+[.)]\s|>\s?|\||!\[|---)/;
 

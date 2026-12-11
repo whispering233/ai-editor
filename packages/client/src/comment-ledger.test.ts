@@ -8,9 +8,8 @@
 // （行首 `//` / `*` / `/*`，或行内 `//` 之后那段），不碰字符串与代码——否则夹具、
 // URL、`index.css:7` 这类非注释串会误伤。
 //
-// 文档侧两个扫描面：
-// - `docs/design/backlog.md`：它是唯一大量写 `file:line` 的文档（实测命中率 0/8），禁行号引用。
-// - 合同文档（`docs/api` / `docs/db` / `docs/ui` / `docs/design`，`backlog.md` 除外）：禁批次代号
+// 文档侧扫描面：
+// - 合同文档（`docs/api` / `docs/db` / `docs/ui` / `docs/design`）：禁批次代号
 //   （`卡 8.2` / `S13.3` / `G2` / `F9`）——这些编号指向的卡随批次结束被删、编号还会复位，
 //   读者不可回溯（2026-12 实测残留 22 处，而旧登记写着「已清掉」）。要指路就写节名 / 函数名。
 //   注意不能一刀切禁单字母+数字：`H4` 是规则名、`H22` 是色相、`S3` 是 Amazon S3。
@@ -112,29 +111,10 @@ describe("注释不写行号引用（源码守卫）", () => {
   });
 });
 
-describe("backlog 不写行号引用（文档侧守卫）", () => {
-  const BACKLOG = join(REPO_ROOT, "docs", "design", "backlog.md");
-
-  it("docs/design/backlog.md 不得出现 file:line / 第N行 / L###", () => {
-    const text = readFileSync(BACKLOG, "utf8");
-    const hits = text
-      .split(/\r?\n/)
-      .map((line, index) => ({ line, no: index + 1 }))
-      .filter(({ line }) => LINE_REF.test(line))
-      .map(({ line, no }) => `L${no}: ${line.trim().slice(0, 80)}`);
-    expect(hits).toEqual([]);
-  });
-
-  it("规则自检：文档里的 file:line 会被命中", () => {
-    expect(LINE_REF.test("`EntityDetail.tsx:293` 把错误塞进 saveError")).toBe(true);
-    expect(LINE_REF.test("`Outline.tsx` 的右键菜单装配")).toBe(false);
-  });
-});
-
 describe("合同文档不写批次代号（文档侧守卫）", () => {
   const DOC_ROOTS = ["api", "db", "ui", "design"].map((name) => join(REPO_ROOT, "docs", name));
 
-  /** `docs/{api,db,ui,design}` 下的 md（含 `backlog.md`：它已不收批次代号，条目契约另有 `backlog-ledger.test.ts`） */
+  /** `docs/{api,db,ui,design}` 下的 md（只认各目录顶层） */
   function docFiles(): { path: string; text: string }[] {
     const out: { path: string; text: string }[] = [];
     for (const root of DOC_ROOTS) {
@@ -167,7 +147,6 @@ describe("合同文档不写批次代号（文档侧守卫）", () => {
     expect(files.length).toBeGreaterThan(15);
     expect(files.some((file) => file.path.startsWith("docs/api/"))).toBe(true);
     expect(files.some((file) => file.path.endsWith("docs/ui/DESIGN.md"))).toBe(true);
-    expect(files.some((file) => file.path.endsWith("backlog.md"))).toBe(true);
   });
 
   it("规则自检：命中四种代号，放过 H4 / H22 / Amazon S3", () => {

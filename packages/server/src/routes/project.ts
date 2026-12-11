@@ -779,7 +779,7 @@ projectRoutes.get("/backups", (c) => {
 });
 
 // POST /api/v1/project/backup —— 立即备份（手动触发；同款管道 + 保留策略清理）：可选 name（trim 后 1-30 字符，zod 形状校验，
-// 规范化收敛 sanitizeBackupName → writeBackup 唯一执行点）。本端点 400 文案有专属前缀且**刻意不带 fields**（历史契约，见 `docs/design/backlog.md`），故保留本地转换。
+// 规范化收敛 sanitizeBackupName → writeBackup 唯一执行点）。本端点 400 文案有专属前缀且**刻意不带 fields**（历史契约），故保留本地转换。
 async function parseBackupBody(c: Context) {
   try {
     // 空 body = {}（字段全可选：不带 body 也 200）

@@ -30,7 +30,6 @@
 | `build.md` | 运行、构建、打包、发布链路与验证命令 |
 | `config.md` | 配置载体与读写边界 |
 | `tasks.md` | 【临时】当前任务卡清单（完成后清空） |
-| `backlog.md` | 未排期的待办条目（一条一行；不做 / 否决见各设计文档与 `DESIGN.md` §Rejected） |
 
 ## API（`docs/api/`）
 
@@ -86,5 +85,4 @@
 
 - `CHANGELOG.md`（仓库根）：逐版本事实，发布正文来源。
 - `docs/design/tasks.md`：当前任务卡（完成后清空，历史只留在 `CHANGELOG.md`）。
-- `docs/design/backlog.md`：未排期待办（一条一行，做完即删；契约由 `backlog-ledger.test.ts` 守）。
 - `docs/docs-map.md`（本文件）：索引与阅读顺序。

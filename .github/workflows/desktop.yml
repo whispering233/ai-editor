@@ -11,7 +11,7 @@
 # 原因见 docs/design/50-desktop.md §5（pnpm 符号链接树会让打包器漏收 workspace 包）。
 #
 # 首版**不签名**：macOS 无 Apple 证书（需右键打开）、Windows 有 SmartScreen 提示——README 写明；
-# 也因此**不做自动更新**（electron-updater 在 macOS 要求已签名）。触发条件见 backlog。
+# 也因此**不做自动更新**（electron-updater 在 macOS 要求已签名）。
 name: Desktop
 
 on:

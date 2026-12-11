@@ -81,7 +81,7 @@
 | 界面缩放 | preload `getZoomState()` / `setZoom(intent)` / `onZoomChanged(handler)` → 主进程 `setZoomFactor` + 写 `desktop.json`；只收**意图**（`"in"` / `"out"` / `"reset"` 白名单），**不收数字**，档位表与 clamp 留在主进程。可见性与控件口径见 §4.1 |
 | 应用菜单 | 最小模板：Edit 角色（undo/redo/cut/copy/paste/selectAll）+ 视图（界面缩放三项，见 §4.1）+ reload + devtools（仅 dev）+ 打开书库目录 + 打开日志目录 + 帮助（版本行 + 检查更新… + 关于，见 §4.2）+ quit/close。**macOS 上不设菜单 ⇒ Cmd+C/V 失效**（输入框粘贴全废），菜单是刚需不是装饰 |
 | 外链与导航 | `setWindowOpenHandler` → **一律 deny** + `shell.openExternal`；`will-navigate` 只放行同源 `http://127.0.0.1:<端口>`（含 SPA hash 变化），其余 `preventDefault` 后转外部浏览器；**非 http(s) 协议直接丢弃**（不调 openExternal）。参考资料页有 `target="_blank"` 外链，不拦就弹出无地址栏的怪窗口 |
-| 导出下载（项目 zip / 小说文档 zip / 纯文本 TXT） | **零改动**：Electron 默认弹保存对话框（只有显式调 `setSavePath` 才会静默落盘）；三条导出共用同一 `<a download>` 管道，「目录选择」见 `backlog.md`「桌面版导出不能直写目录」 |
+| 导出下载（项目 zip / 小说文档 zip / 纯文本 TXT） | **零改动**：Electron 默认弹保存对话框（只有显式调 `setSavePath` 才会静默落盘）；三条导出共用同一 `<a download>` 管道，「目录选择」未做 |
 | 不做 | 「在浏览器中打开」入口（web 能力由 CLI 形态承担）、API key 首配向导、托盘、多窗口、拖拽导入、`showDirectoryPicker`（Chromium 的 File System Access API 拿不到绝对路径，对「打开项目」无用） |
 
 ### 4.1 界面缩放（整站，2026-11）
@@ -251,7 +251,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 **顺带修掉的真实缺陷**（桌面版暴露的）：server 的 bin 自检 `realpathSync(process.argv[1])` 在 Electron 主进程里收到命令行开关（`--no-sandbox`）→ 抛 ENOENT 打挂整个主进程。现改为 try/catch 包裹、解析失败即判否（bin 语义不变）。
 
-**平台覆盖**：Linux（AppImage）已在本机实测（打包 + 启动 + 建库 + 窗口）；**Windows（NSIS）由 CI 产出并已真机闭环**（`.github/workflows/desktop.yml` 只跑 `windows-latest`，升级链路验证见 §5.2）；macOS（dmg）**暂不做**（无 mac 环境可验，`desktop.yml` 的 matrix 项已注释保留）——将来恢复三平台时的注意项见 `backlog.md`。
+**平台覆盖**：Linux（AppImage）已在本机实测（打包 + 启动 + 建库 + 窗口）；**Windows（NSIS）由 CI 产出并已真机闭环**（`.github/workflows/desktop.yml` 只跑 `windows-latest`，升级链路验证见 §5.2）；macOS（dmg）**暂不做**（无 mac 环境可验，`desktop.yml` 的 matrix 项已注释保留）。
 
 ## 8. 与既有形态的关系
 

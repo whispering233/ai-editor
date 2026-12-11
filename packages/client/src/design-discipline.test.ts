@@ -239,7 +239,7 @@ const ERROR_BANNER_ALLOW = [
 
 /** 错误文案色（`DESIGN.md` §Colors「交互与语义」Error text）：`--error-text` 只覆盖**裸底**上的错误文字
  * （白 / 灰面 / 容器）。红淡底是合成面，`--error-text` 的实测值不覆盖它 ⇒ 红底块里的字仍是
- * `text-destructive`（换色前必须先按 alpha 合成重算对比度，见 `docs/design/backlog.md`「红淡底上的错误文案仍是 `text-destructive`」）。
+ * `text-destructive`（换色前必须先按 alpha 合成重算对比度）。
  *
  * 豁免只有两类：① 同一字面量里同时含 `bg-destructive`（= 红底块里的字，逐行判定）；
  * ② 文件级白名单。**为什么不用行级白名单**：`compute-preview` 的红底块把块首（带 `bg-destructive/10`）

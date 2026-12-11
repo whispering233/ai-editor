@@ -18,7 +18,7 @@
 - `limit` = **每组**上限（缺省 `SEARCH_LIMIT_DEFAULT` / 上限 `SEARCH_LIMIT_MAX`）；`total` 是命中总数，`truncated = total > items.length`。
 - **只读、无副作用**：不写库、不写文件、不调 LLM、不缓存；同一请求可重放。
 - 软删章 / 软删实体一律不出现（沿用章序表与 `listEntities` 的既有可见性口径）。
-- 参考资料只按**名称**匹配，不搜正文；跨 `owner_kind` 的正文合并检索是独立 backlog 项，不在这里做。
+- 参考资料只按**名称**匹配，不搜正文；跨 `owner_kind` 的正文合并检索不在本次范围。
 - `%` / `_` **不转义**（沿用 `searchChapterIds` / `listEntities` 的既有 LIKE 语义）：`q=%` 会命中全部，靠 `limit` 封顶——v1 不转义、也不拒绝这类输入。
 - 单类型命中超过 `MAX_ENTITY_LIST_LIMIT`（200）时分档只在窗口内计算（窗口外的高分名称不参与）。
 - `SEARCH_LIMIT_MAX` **必须 ≤ `MAX_MANUSCRIPT_SEARCH_HITS`**（正文工具的单页上限）：不等就会出现「请求 30 条只回 20 条，而 `total` 仍报全量」的静默少结果；该关系有断言。
