@@ -5,7 +5,7 @@
 // - **环境数据**在每次打开时读一次（`getAboutInfo`）——同时打开期间不重复读；值在运行中不会变，
 //   一次 invoke 比挂听器便宜。
 //
-// 读失败要能看出来：C2 的环境块是排障面，若静默当作「没有这一块」，用户报障时恰好缺的就是这些版本号。
+// 读失败要能看出来：环境块是排障面，若静默当作「没有这一块」，用户报障时恰好缺的就是这些版本号。
 import { useEffect, useState } from "react";
 import { desktopBridge, type AboutInfo } from "../lib/desktop";
 

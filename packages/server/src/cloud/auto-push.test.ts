@@ -1,4 +1,4 @@
-// 自动推送测试（卡 7）：三条触发路径 / 2h 节流 / 变更口径（排除 sessions/）/ 单一定时器排程 / 失败只记状态
+// 自动推送测试：三条触发路径 / 2h 节流 / 变更口径（排除 sessions/）/ 单一定时器排程 / 失败只记状态
 //
 // 契约：`docs/design/40-cloud-sync.md` §5（触发口径与排程口径）、§7（cloud.json 字段）、
 // `docs/api/100-api-cloud.md`（`GET /cloud/status` 的 `local.lastAutoPushError`）。

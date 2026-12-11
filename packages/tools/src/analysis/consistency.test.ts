@@ -1,4 +1,4 @@
-// S6.4 分析工具测试：analyze_consistency
+// 分析工具测试：analyze_consistency
 // 覆盖：性格反义词对（warning）/ 负年龄（error）/ 伏笔已兑现未标注节点（warning）/
 // 兑现节点不存在与软删（error）/ parent_id 悬空（warning）/ 正常档案无 issues /
 // 软删实体 → null / signal aborted
@@ -159,7 +159,7 @@ describe("analyze_consistency 边界", () => {
 
     const controller = new AbortController();
     controller.abort();
- // 专用 AbortedError（name="AbortError"）——S7.4 executor 判别「取消」与「工具失败」
+ // 专用 AbortedError（name="AbortError"）—— executor 判别「取消」与「工具失败」
     expect(() => runAnalyzeConsistency(makeCtx(), { entity_id: "char-x" }, controller.signal)).toThrowError(AbortedError);
     try {
       runAnalyzeConsistency(makeCtx(), { entity_id: "char-x" }, controller.signal);

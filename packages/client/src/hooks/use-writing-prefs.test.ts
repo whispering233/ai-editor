@@ -1,4 +1,4 @@
-// use-writing-prefs 纯函数测试（卡 13.2 / 13.3）：档位常量字面值（= DESIGN.md §Colors「写作面偏好」表的契约，
+// use-writing-prefs 纯函数测试：档位常量字面值（= DESIGN.md §Colors「写作面偏好」表的契约，
 // 改档位不同步那张表就在这里报红）、防御解析（坏 JSON / 缺键 / 坏类型 / 越界 / 未知键）、
 // 每个合法档位往返、偏好 → CSS 变量映射。
 // hook 本体依赖 window/localStorage（含副作用），node 环境不渲染（仓库无 jsdom，同 use-panels.test.ts）。

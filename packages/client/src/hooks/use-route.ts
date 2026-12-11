@@ -55,7 +55,7 @@ export const KNOWN_ROUTE_SEGMENTS = [
  */
 export function parseHashRoute(hash: string): Route {
   const raw = hash.replace(/^#/, "").replace(/^\/+/, "");
- // 过滤空段：尾斜杠（如 #/entities/character/）不产生空 id 段（T7.2）
+ // 过滤空段：尾斜杠（如 #/entities/character/）不产生空 id 段
   const segments = raw === "" ? [] : raw.split("/").filter((s) => s !== "");
  // 首段回退判定（宽容解释）：已知首段集合之外的 hash 一律回退根路由
   const isFallback =
@@ -78,7 +78,7 @@ export function useHashRoute(): Route {
       }
     };
     window.addEventListener("hashchange", normalize);
- // 初始加载兜底：hashchange 不会在挂载时触发，直接检查一次（T7.2）
+ // 初始加载兜底：hashchange 不会在挂载时触发，直接检查一次
     normalize();
     return () => window.removeEventListener("hashchange", normalize);
   }, []);

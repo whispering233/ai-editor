@@ -49,7 +49,7 @@ interface UiState {
  /** 结束对话框（由 ConfirmDialog 组件调用） */
   resolveConfirm: (ok: boolean) => void;
 
- /** 大纲定位目标节点 id（transient，U4 方案 A：跨页传参不侵入 hash 路由）：概览页点击「阅读进度」→ 设置后跳 #/outline；
+ /** 大纲定位目标节点 id（transient，方案 A：跨页传参不侵入 hash 路由）：概览页点击「阅读进度」→ 设置后跳 #/outline；
   * Outline 页消费（展开祖先 + 滚动 + 临时高亮）后 clear。同一时刻仅一个定位请求，页面未消费前保留。 */
   focusOutlineNodeId: string | null;
   setFocusOutlineNode: (id: string) => void;
@@ -66,7 +66,7 @@ interface UiState {
   chatOpenRequest: number;
   requestOpenChat: () => void;
 
- /** 专注模式（卡 13.4，仅章正文页）：**瞬态**——与其余写作偏好不同，**不进 localStorage** （刷新即回常规布局）；
+ /** 专注模式（仅章正文页）：**瞬态**——与其余写作偏好不同，**不进 localStorage** （刷新即回常规布局）；
   * 离开正文页（路由变化）由 MainPanel 的路由守卫归零，不跨页残留。 */
   focusMode: boolean;
   setFocusMode: (on: boolean) => void;
@@ -82,7 +82,7 @@ interface UiState {
  * 订阅本字段变化后重拉各自数据，实现「AI 改完数据中栏同步刷新」。
  * 触发点约定（避免滥用）：
  * - chat store confirmProposal **成功后**调用（reject 不改数据不触发；hook-panel 复合写
- * 是页面本地操作，S9.1 既有 reloadTick 自带刷新，不走全局信号）；
+ * 是页面本地操作，既有 reloadTick 自带刷新，不走全局信号）
  * - MainToolbar 刷新按钮共用本信号（全中栏统一刷新入口，页面侧不再各自加刷新按钮）。
  * 页面消费用 ref 记上次版本守卫：dataVersion 初始 0，挂载时 ref 同步当前值，
  * 之后仅真实变化触发，避免首帧挂载重复拉取。

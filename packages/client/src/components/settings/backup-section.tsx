@@ -19,7 +19,7 @@ const PANEL_ITEMS = [
 
 export function BackupSection() {
   const [panel, setPanel] = useState<BackupPanelKey>("auto");
-  /** 跨页意图（卡 6）：左栏「同步云端」在未配置时会跳到这里并请求选中「云端备份」 */
+  /** 跨页意图：左栏「同步云端」在未配置时会跳到这里并请求选中「云端备份」 */
   const pendingPane = useCloudStore((s) => s.pendingSettingsPane);
   const consumePendingPane = useCloudStore((s) => s.consumePendingPane);
 

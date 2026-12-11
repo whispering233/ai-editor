@@ -43,7 +43,7 @@ export function isCredentialHalfFilled(form: CloudConfigForm): boolean {
   return hasUrl !== hasUsername;
 }
 
-/** 表单 → `PUT /cloud/config` 补丁（字段语义与卡 2 服务端逐条对齐） */
+/** 表单 → `PUT /cloud/config` 补丁（字段语义与服务端逐条对齐） */
 export function buildCloudConfigPatch(form: CloudConfigForm): {
   url: string;
   username: string;
@@ -63,7 +63,7 @@ export function buildCloudConfigPatch(form: CloudConfigForm): {
     username,
     device: form.device.trim(),
     // password 留空 ⇒ 不提交（服务端 = 保留原值）；凭据不全时也不提交——
-    // 否则服务端按「三件套要么齐要么全无」静默丢弃，用户会以为存上了（卡 2 oracle 复核第 2 条）
+    // 否则服务端按「三件套要么齐要么全无」静默丢弃，用户会以为存上了（oracle 复核第 2 条）
     ...(passwordProvided && credentialsComplete ? { password } : {}),
   };
 }

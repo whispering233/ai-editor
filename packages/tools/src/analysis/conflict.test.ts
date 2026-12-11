@@ -1,4 +1,4 @@
-// S6.4 分析工具测试：detect_conflicts
+// 分析工具测试：detect_conflicts
 // 覆盖：R1 对称关系单向缺失（ally/rival/family，error）/ R2 互斥关系并存（ally+rival，warning）/
 // R3 互杀（双向 kills，error）/ 双向对称正常无检出 / types 过滤 / relation_filter 过滤 /
 // 软删实体不可见/ signal aborted
@@ -79,7 +79,7 @@ describe("detect_conflicts 规则检出", () => {
     expect(conflicts[0].description).toContain("单向 ally");
   });
 
- // 卡 8.1：对称集改由 shared RELATION_TYPE_META.symmetric 派生 → rival 由「有向」变「对称」
+ // 对称集改由 shared RELATION_TYPE_META.symmetric 派生 → rival 由「有向」变「对称」
   it("R1 覆盖 rival（卡 8.1 起对称）→ 单向 rival 报矛盾；双向 rival 无检出", () => {
     const { a, b, c, d } = seedBase();
     rel(a, b, "rival"); // 单向 rival → 矛盾
@@ -97,7 +97,7 @@ describe("detect_conflicts 规则检出", () => {
     rel(a, b, "ally");
     rel(b, a, "ally"); // 对称完整 → R1 不报
     rel(b, a, "rival"); // 同对并存 ally 与 rival
-    rel(a, b, "rival"); // rival 亦对称（卡 8.1）——双向后 R1 不报，只留 R2
+    rel(a, b, "rival"); // rival 亦对称——双向后 R1 不报，只留 R2
 
     const { conflicts } = runDetectConflicts(makeCtx(), {});
     expect(conflicts).toHaveLength(1);

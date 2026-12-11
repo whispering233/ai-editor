@@ -1,4 +1,4 @@
-// 人物工作台左栏（卡 3.1）：**它就是人物列表本身**（人物不再有独立列表页）
+// 人物工作台左栏：**它就是人物列表本身**（人物不再有独立列表页）
 // 契约：docs/ui/DESIGN.md §数据展示 `character-workbench`——240px 固定宽、右侧 1px hairline、
 // 行 = 姓名 + 角色定位（caption/tertiary）、32px 行高、{rounded.sm}、
 // 选中 = {colors.surface-muted} 灰面（`bg-accent` = antd colorFillTertiary，与 menu-item-selected 同语言）+ 文字不变色。
@@ -30,9 +30,9 @@ export interface CharacterRailProps {
   overflowHint: string;
   onSelect: (id: string) => void;
   onRetry: () => void;
-  /** 行尾操作区（卡 3.5 的新建入口挂在控件行；此处留给后续卡的更多动作） */
+  /** 行尾操作区（新建入口挂在控件行；行尾留给更多动作） */
   headerExtra?: ReactNode;
-  /** 空列表主操作（卡 3.5：「新建人物」——**仅在无搜索词的真空态**渲染；搜索无结果的空态不给新建入口） */
+  /** 空列表主操作（「新建人物」——**仅在无搜索词的真空态**渲染；搜索无结果的空态不给新建入口） */
   emptyAction?: ReactNode;
   /** 覆盖类（窄屏两级导航时全宽：`w-full border-r-0`——`cn` 用 twMerge，同属性后者胜） */
   className?: string;

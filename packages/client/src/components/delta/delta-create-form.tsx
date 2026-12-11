@@ -47,7 +47,7 @@ export function DeltaCreateForm({
   onClose: () => void;
 }) {
   // ============ 表单草稿状态 ============
-  /** 目标类型（S13.3 收紧：默认空——用户确认选择实体类型；大纲节点不再可选） */
+  /** 目标类型（默认空——用户确认选择实体类型；大纲节点不再可选） */
   const [targetType, setTargetType] = useState<string>("");
   /** 目标实体 id（待选） */
   const [targetId, setTargetId] = useState<string>("");
@@ -65,7 +65,7 @@ export function DeltaCreateForm({
   const [targetData, setTargetData] = useState<Record<string, unknown> | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
 
-  // 目标类型切换：重置目标等待选择 + 拉该类型实体列表（S13.3 起仅实体类型）
+  // 目标类型切换：重置目标等待选择 + 拉该类型实体列表（仅实体类型）
   useEffect(() => {
     setTargetId("");
     setTargetData(null);
@@ -123,7 +123,7 @@ export function DeltaCreateForm({
 
   // ============ 派生值（字段选项 / 当前值 / op 可用集） ============
 
-  /** 字段下拉项（实体按类型 schema keys——S13.3 起仅实体目标；面板叶子按目标实体面板动态展开） */
+  /** 字段下拉项（实体按类型 schema keys——仅实体目标；面板叶子按目标实体面板动态展开） */
   const fieldOptions = entityDeltaFieldOptions(targetType, targetData?.ability_panel);
   const selectedOption = fieldOptions.find((o) => o.key === field);
   /** 目标当前值（update from 来源：实体详情 data / 面板叶子按点分路径取值） */
@@ -203,13 +203,13 @@ export function DeltaCreateForm({
 
   // ============ 渲染 ============
 
-  // S13.3：targetType 仅四类实体（默认 "" 未选态）；cast 到 EntityType 仅在非空分支使用
+  // targetType 仅四类实体（默认 "" 未选态）；cast 到 EntityType 仅在非空分支使用
   //（targetId 守卫/字段选项均以空串短路），运行时安全——渲染分支才做实体化处理
   const entityType = targetType as EntityType;
 
   return (
     <div className="mb-3 space-y-3 rounded-md border border-border bg-muted/40 p-3">
-      {/* ① 目标：类型 + 实体选择（S13.3 收紧：仅实体类型，无默认——用户先选类型） */}
+      {/* ① 目标：类型 + 实体选择（收紧：仅实体类型，无默认——用户先选类型） */}
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <p className="mb-1 text-xs font-medium text-foreground">目标类型</p>

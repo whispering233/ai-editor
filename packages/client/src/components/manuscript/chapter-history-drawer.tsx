@@ -1,4 +1,4 @@
-// 章历史抽屉（C2）：写作页页头「历史」入口打开。契约 = docs/api/110-api-manuscript.md「章级历史（快照 + 恢复）」、
+// 章历史抽屉：写作页页头「历史」入口打开。契约 = docs/api/110-api-manuscript.md「章级历史（快照 + 恢复）」、
 // docs/ui/DESIGN.md §`writing-page`。抽屉姿势照 `components/outline-canvas/PlotEdgeDrawer.tsx`
 // （右贴边 / zIndex 40 / `footer` 放主操作）。
 //

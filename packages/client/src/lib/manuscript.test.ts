@@ -1,6 +1,6 @@
-// 章正文页可测逻辑（卡 12.5）：自动保存调度（假定时器）、相邻章推导、字数文案、错误码分流。
-// 卡 13.4：专注模式 Esc 的开层守卫（hasVisibleOverlay）。卡 13.6：保存时刻文案（formatSavedAt）。
-// 页面组件（含 BlockNote 编辑器）不参与单测——仓内无 jsdom，BlockNote 内部不测（tasks.md 卡 12.5 口径）。
+// 章正文页可测逻辑：自动保存调度（假定时器）、相邻章推导、字数文案、错误码分流。
+// 专注模式 Esc 的开层守卫（hasVisibleOverlay）。保存时刻文案（formatSavedAt）。
+// 页面组件（含 BlockNote 编辑器）不参与单测——仓内无 jsdom，BlockNote 内部不测（tasks.md 口径）。
 // 切章卸载后保存失败的 toast 文案（detachedSaveFailureMessage）也在这里，组件侧只有源码扫描守卫。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OutlineTree } from "@whispering233/ai-editor-shared";

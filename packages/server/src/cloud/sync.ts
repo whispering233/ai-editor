@@ -1,4 +1,4 @@
-// 云端推送（卡 4）：把一份本地备份上传到云盘书目录
+// 云端推送：把一份本地备份上传到云盘书目录
 //
 // 语义（`docs/design/40-cloud-sync.md` §3 整包 + 乐观并发 / §6 云端布局、保留、临时名 + MOVE）与
 // 端点契约（`docs/api/100-api-cloud.md` 的 `POST /cloud/push`）逐条对应。不变式：
@@ -241,13 +241,13 @@ export interface CloudSyncComputation {
 }
 
 /**
- * 计算本机侧状态与三态（卡 5 定稿口径）：
+ * 计算本机侧状态与三态（定稿口径）：
  * - **「云端有更新」= 云端文件集合 ≠ `lastSeenCloudFiles`**（不看时间戳：跨机器时钟偏差会让 head 比较漏报，见设计文档 §3）
  * - **「本机有改动」= 创作数据 mtime 晚于 `lastSyncAt`**（`hasFileChangesSince`——与备份 tick / 自动推送
  *   同一把尺子：三文件 + `data.db-wal` + `AGENTS.md`；**不含 `.backups/`**——force 会把云端旧份写进那里；
  *   **也不含 `sessions/`**——会话不进包）。
  *   注意口径：`data.db`/`-wal` 比较带 1s 容差（checkpoint 会刷新其 mtime），其余（含 `AGENTS.md`）**严格比较**
- * - 自动推送的失败标记（`lastAutoPushError`）原样透出（面板显示一行，成功即消失；卡 7）
+ * - 自动推送的失败标记（`lastAutoPushError`）原样透出（面板显示一行，成功即消失）
  * - 无同步记录（`lastSyncAt`/`lastSeenCloudFiles` 缺失）→ 云端有份即视为「有更新」、本机按「有改动」处理（保守）
  */
 export function computeCloudSync(

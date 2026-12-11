@@ -300,7 +300,7 @@ describe("deviceNameFromHostname（主机名 → 缺省设备名）", () => {
   });
 
   it("不变式（恒合法且已规范）：sanitizeDeviceName(d) === d 且非 null——含空白/分隔符边界样本矩阵", () => {
- // oracle 验证轮（卡 1）实测的 277 样本里的失败集 + 边界集：修前 44 例非幂等、1 例被 sanitize 拒绝
+ // oracle 验证轮实测的 277 样本里的失败集 + 边界集：修前 44 例非幂等、1 例被 sanitize 拒绝
     const samples = [
       "_ _:>",
       " ? 99|",

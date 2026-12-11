@@ -45,7 +45,7 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
   const [q, setQ] = useState("");
   const [sortValue, setSortValue] = useState<string>(RAIL_DEFAULT_SORT);
   const [reloadTick, setReloadTick] = useState(0);
-  /** 新建人物弹窗开合（卡 3.5：三处入口共用） */
+  /** 新建人物弹窗开合（三处入口共用） */
   const [createOpen, setCreateOpen] = useState(false);
 
   /** 上一次选中（详情路由时更新；回到列表路由后仍保留——软删推导「下一个」的依据） */
@@ -193,7 +193,7 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
           <div className="min-h-0 flex-1 overflow-y-auto p-6">
             {id !== undefined ? (
               // key = id：切角色强制卸载重挂（详情表单按角色重置，既有纪律）；
-              // 卡 3.2：右栏改为人物专用详情（双视图 tab）——泛型 EntityDetail 仍服务 setting/location/hook/timepoint
+              // 右栏改为人物专用详情（双视图 tab）——泛型 EntityDetail 仍服务 setting/location/hook/timepoint
               <CharacterDetail
                 key={`character:${id}`}
                 id={id}

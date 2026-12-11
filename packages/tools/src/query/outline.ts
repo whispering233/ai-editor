@@ -1,4 +1,4 @@
-// 查询类工具：大纲侧实现（S6.3）
+// 查询类工具：大纲侧实现
 // get_outline / get_outline_path / search_outline（「大纲查询」）
 //
 // db 层能力确认与分工：

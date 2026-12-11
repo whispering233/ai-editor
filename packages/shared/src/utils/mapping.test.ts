@@ -1,4 +1,4 @@
-// 文件 ↔ API 字段映射测试（T1.3）
+// 文件 ↔ API 字段映射测试
 // 核心断言：往返一致性、嵌套 data 原样透传（2026-08 修订）、outline 递归 children 与软删字段
 import { describe, expect, it } from "vitest";
 import type { DeltaRow, EntityRow, RelationRow } from "../types/entity.js";

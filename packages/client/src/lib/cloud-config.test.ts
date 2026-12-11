@@ -1,7 +1,7 @@
-// lib/cloud-config 纯函数测试（卡 3）：表单 ↔ API 补丁 / 预填 / 脏判定
+// lib/cloud-config 纯函数测试：表单 ↔ API 补丁 / 预填 / 脏判定
 //
-// 契约：docs/api/100-api-cloud.md 的 PUT /cloud/config（卡 2 服务端语义）；
-// 关键语义（卡 2 oracle 复核第 1/2 条）：密码留空不提交、凭据不全不提交密码、双清空即清凭据。
+// 契约：docs/api/100-api-cloud.md 的 PUT /cloud/config（服务端语义）；
+// 关键语义（oracle 复核第 1/2 条）：密码留空不提交、凭据不全不提交密码、双清空即清凭据。
 import { describe, expect, it } from "vitest";
 import type { CloudStatus } from "@whispering233/ai-editor-shared";
 import {

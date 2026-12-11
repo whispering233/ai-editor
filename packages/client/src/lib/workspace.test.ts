@@ -1,4 +1,4 @@
-// 根首页分区 / 预置作家卡 / 工作区落点（卡 6 改版）的纯函数单测。
+// 根首页分区 / 预置作家卡 / 工作区落点的纯函数单测。
 //
 // 为什么单测纯函数而不是渲 Dashboard——client 无 jsdom，zustand 的 SSR 快照读不到预置的书架 state
 //（同 lib/shelf.test.ts 的理由）；分区、卡片合并/过滤与落点必须可测，故都落在 lib/workspace.ts。
@@ -67,7 +67,7 @@ describe("practiceAuthorCards（练习分区 = 预置作家清单 ∪ 已有工�
   it("已有数据的在前——同作家多张卡只出最新那张（顺序规则的可证伪用例在 `workspace-order.test.ts`）", () => {
     // 前置：真实清单只有一位作家（`AUTHOR_IDS.length === 1`）⇒ 本用例只能钉「同作家去重 + 取最新」，
     // 「未开始按清单顺序垫后」在这里恒真（`slice(1)` 恒空），故那一条搬去 mock 三位作家的
-    // `workspace-order.test.ts`（卡 8 P2）。
+    // `workspace-order.test.ts`（P2）。
     expect(AUTHOR_IDS).toHaveLength(1);
     // 服务端已按 updatedAt 倒序：p-new → p-old
     const newer = practiceBook({ id: "p-new", updatedAt: "2026-10-05T10:00:00Z" });

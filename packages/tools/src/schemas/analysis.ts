@@ -4,7 +4,7 @@ import { Type, type Static } from "@earendil-works/pi-ai";
 import { entityTypeSchema } from "./entity.js";
 import { relationTypeSchema } from "./relation.js";
 
-// ============ 核心分析（analysis/*，S6.4） ============
+// ============ 核心分析（analysis/*） ============
 
 /** analyze_consistency 入参：entity_id（检查该实体档案内部的矛盾） */
 export const analyzeConsistencyArgsSchema = Type.Object(
@@ -53,7 +53,7 @@ export const suggestConnectionsArgsSchema = Type.Object(
 
 export type SuggestConnectionsArgs = Static<typeof suggestConnectionsArgsSchema>;
 
-// ============ 伏笔分析（analysis/hook.ts，S6.5） ============
+// ============ 伏笔分析（analysis/hook.ts） ============
 
 /** analyze_hook_health 入参：无参（全项目活跃伏笔健康总览） */
 export const analyzeHookHealthArgsSchema = Type.Object({}, { additionalProperties: false });

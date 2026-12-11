@@ -1,4 +1,4 @@
-// 执行类工具：大纲（S6.7，「执行类」3 个 + C1 文本更新 1 个）：create_outline_node / move_node / delete_node / update_outline_node
+// 执行类工具：大纲（「执行类」3 个 + 文本更新 1 个）：create_outline_node / move_node / delete_node / update_outline_node
 //
 // 写路径：直接调 db outline-ops（唯一写路径；outline.json 原子写由 db 层保证）；updatedAt 由应用层 nowIso 传入（模块不生成时间）。
 // 层级约束（严格三层）由 db assertCanHold 兜底：scene 挂 chapter、chapter **只能挂卷**（2026-09）、volume 挂根；parent_id 缺省挂 root（**只有 volume 能缺省**）。

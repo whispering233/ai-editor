@@ -1,7 +1,7 @@
-// 变更记录创建表单辅助纯函数与配置（S12.3；S13.3 收紧：变更目标仅实体类型——大纲节点代表的故事
+// 变更记录创建表单辅助纯函数与配置（目标仅实体类型——大纲节点代表的故事
 // 导致实体发生变更，节点结构化信息不应出现在变更记录中，-08）
 // （POST /delta per-op 必填语义：set→to、update→from+to、add/remove→value；
-// S13.3 target_type 注释：仅 character/setting/location/hook）、
+// target_type 注释：仅 character/setting/location/hook）、
 // （update 的 from 由客户端自动取目标当前 data 值——作者无需手填；data 后续被改 →
 // compute 时跳过 + conflicts 标注，机制兜底）、
 // shared ENTITY_DATA_SCHEMAS（字段名编译期断言：client 只消费类型不打包 zod，schema 变更即编译报错防漂移）
@@ -22,7 +22,7 @@ import { targetTypeLabel } from "./delta";
 // ============ 目标类型选项（复用 lib/delta targetTypeLabel，不自行定义标签） ============
 
 /**
- * 变更目标类型下拉（S13.3 收紧：仅四类实体——大纲节点不可作为变更目标；历史 outline_node
+ * 变更目标类型下拉（仅四类实体——大纲节点不可作为变更目标；历史 outline_node
  * 目标数据保留展示）。
  * **过滤 event（oracle 审查）**：ENTITY_TYPES 扩为 5 种后，event（时间轴事件）
  * 不产生 Delta（时间轴为结构化数据，变更追踪语义未定义；服务端 delta 端点亦
@@ -30,7 +30,7 @@ import { targetTypeLabel } from "./delta";
  */
 export const DELTA_TARGET_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> =
   ENTITY_TYPES.filter(
- // event（编辑事件 data 不产生 Delta）；timepoint（G2：data 恒空无可变更字段）；
+ // event（编辑事件 data 不产生 Delta）；timepoint（data 恒空无可变更字段）；
  // reference（参考资料素材库，变更追踪语义未定义）均排除
     (t) => t !== "event" && t !== "timepoint" && t !== "reference",
   ).map((t) => ({
@@ -218,7 +218,7 @@ export function inferOpOptions(args: { array: boolean; currentValue: unknown; se
     : { options: ["set"], default: "set" };
 }
 
-/** changes 构造参数（S12.3 表单提交路径） */
+/** changes 构造参数（表单提交路径） */
 export interface BuildDeltaChangeArgs {
   field: string;
   op: DeltaOp;

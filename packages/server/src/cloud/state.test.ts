@@ -1,4 +1,4 @@
-// 云端状态层测试（卡 2）：cloud.json 的读写/合并写/权限/设备名解析
+// 云端状态层测试：cloud.json 的读写/合并写/权限/设备名解析
 //
 // 契约：docs/design/40-cloud-sync.md §7、docs/design/config.md「读写边界」、docs/api/100-api-cloud.md。
 // 隔离：每个用例一个临时创作根 + `initCloudState(root)`；用例后复位 `null`（模块级状态，

@@ -1,4 +1,4 @@
-// @whispering233/ai-editor-db project.json 存储模块（T2.2）
+// @whispering233/ai-editor-db project.json 存储模块
 // id/name/language/kind/author_id/schema_version/current_position/deduction_nodes/backup_frequency_minutes/
 // created_at/updated_at；写入走原子写同款流程，DeepSeek key 绝不写入本文件。项目规则文件读写也收敛于此——
 // 项目规则唯一事实源 = 项目目录下的 AGENTS.md。

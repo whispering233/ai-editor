@@ -176,7 +176,7 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
         if (msg && !dispatch(msg)) done = true;
       }
     } catch {
- // 区分终止原因（S8.1 oracle S1 补丁）：
+ // 区分终止原因：
  // - timedOut / manualAbort（AbortError 已由超时/手动取消置位）→ 静默：
  // 超时走 onTimeout、手动取消由 abort 调用方感知（既有语义）
  // - 其他错误（fetch 网络层失败——服务未起/断网/DNS，或读流中途连接重置）→ 补发

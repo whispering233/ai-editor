@@ -1,4 +1,4 @@
-// 文本格式化测试（T1.3）：时间戳 / 截断 / key 掩码的边界行为
+// 文本格式化测试：时间戳 / 截断 / key 掩码的边界行为
 import { describe, expect, it } from "vitest";
 import { formatMonthDay, formatRelativeTime, formatTimestamp, truncate } from "./format.js";
 

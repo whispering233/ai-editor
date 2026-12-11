@@ -1,4 +1,4 @@
-// 云端存档集成测试（卡 2）：对**真的 HTTP 服务**跑 WebDAV 客户端与 `/cloud/test` 端点
+// 云端存档集成测试：对**真的 HTTP 服务**跑 WebDAV 客户端与 `/cloud/test` 端点
 //
 // 为什么需要：单测（`webdav.test.ts`）用 stub 的 fetch 覆盖协议与错误映射；本文件起一个最小
 // WebDAV 服务（node:http + 真文件系统）验证「真 HTTP 往返」：URL 编码（中文书名）、邮箱风格
@@ -353,7 +353,7 @@ describe("POST /api/v1/cloud/test × 真 HTTP 服务", () => {
   });
 });
 
-// ============ 推送端到端（卡 4：真 HTTP + 真文件系统） ============
+// ============ 推送端到端（真 HTTP + 真文件系统） ============
 
 /** 造一个真项目（三文件 + sessions/），返回可直接喂给 pushBackup 的上下文 */
 function makeProjectFixture(id: string, name: string): { project: ProjectContext; dir: string } {

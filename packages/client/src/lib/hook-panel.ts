@@ -1,4 +1,4 @@
-// 伏笔面板辅助纯函数与复合写编排（S9.1）
+// 伏笔面板辅助纯函数与复合写编排
 // MVP 简化：本模块不消费 _health 字段、不计算章节序——只处理基础字段与生命周期
 import type {
   DeltaChange,
@@ -178,7 +178,7 @@ export function lastChapterNode(tree: OutlineTree | null): string | null {
 }
 
 /** 废弃 Delta 锚定节点：current_position **有效（存在且未软删且为章）**优先，否则退化树末章；大纲无章 → null（面板禁用提交并内联提示——无锚点不可记录，
- * 同 executor 抛错语义）。卡片 1.3：锚点仅章——current_position 为存量场景/卷值时不再直接用作锚点（否则写入必 400）。 */
+ * 同 executor 抛错语义）。锚点仅章——current_position 为存量场景/卷值时不再直接用作锚点（否则写入必 400）。 */
 export function anchorNodeForAbandon(
   config: ProjectConfig | null,
   tree: OutlineTree | null,
@@ -199,14 +199,14 @@ export const LIFECYCLE_STATUS: Record<HookLifecycleKind, string> = {
   abandon: "abandoned",
 };
 
-/** 推进/回收的关系类型（abandon 无关系—— abandon_hook 仅 delta）；锚点节点为章（卡片 1.3） */
+/** 推进/回收的关系类型（abandon 无关系—— abandon_hook 仅 delta）；锚点节点为章 */
 export const LIFECYCLE_RELATION_TYPE: Record<Exclude<HookLifecycleKind, "abandon">, string> = {
   advance: "advances",
   resolve: "resolves",
 };
 
 /** 状态变更 change（**op=set**：data.status 是物化事实字段，不声明 from——
- * 契约见 docs/design/10-data-model.md §4「物化事实字段不用 CAS」（卡 1.9 裁决 a） */
+ * 契约见 docs/design/10-data-model.md §4「物化事实字段不用 CAS」（裁决 a） */
 export function buildStatusDeltaChange(to: string): DeltaChange {
   return { field: "status", op: "set", to };
 }
@@ -237,7 +237,7 @@ export function buildPlantRelationBody(hookId: string, plantNodeId: string): Cre
   };
 }
 
-/** data.status 同步负载（浅合并单键——S6.7「状态同步」语义：data.status 为唯一事实来源） */
+/** data.status 同步负载（浅合并单键——「状态同步」语义：data.status 为唯一事实来源） */
 export function buildStatusSyncData(to: string): Record<string, unknown> {
   return { status: to };
 }
@@ -255,11 +255,11 @@ export interface LifecycleWriteInput {
 /**
  * 推进/回收复合写（「POST /delta + POST /relation 一次提交」）。
  * REST 无事务，逐请求逼近 executor 的 withTransaction 复合写，顺序 3 步：
- * 1. POST /delta —— 记状态变化（**op=set**，卡 1.9：物化事实字段不声明 from）
+ * 1. POST /delta ——记状态变化（**op=set**，物化事实字段不声明 from）
  * 2. POST /relation —— 插 advances/resolves 关系；
  * 409 RELATION_EXISTS（同三元组已存在，——上次已推进过/并发重复确认）
  * = 幂等命中，放行不视为失败（executor 幂等判重同语义：不重复写）
- * 3. PUT /entity —— 同步 data.status（executor「状态同步（S6.7 修复轮必须改）」同款：
+ * 3. PUT /entity —— 同步 data.status（executor 的「状态同步」同款：
  * 复合写后 data.status 必须跟进，否则列表分组与终态守卫均以陈旧值为准）
  * 失败边界：任一步失败 → 抛出（面板内联错误）；已写部分不回滚，重试经幂等收敛
  * （relation 重复 409 放行、delta 为 set 单点状态重复写可安全覆盖、status 同步幂等）

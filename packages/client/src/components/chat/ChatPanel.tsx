@@ -89,7 +89,7 @@ export const PROPOSAL_TYPE_LABELS: Record<string, string> = {
   propose_advance_hook: "推进伏笔",
   propose_resolve_hook: "回收伏笔",
   propose_abandon_hook: "废弃伏笔",
-  // F9 + G2 修订：时间轴 AI 排序提案（propose_reorder_timepoints 取代 propose_reorder_events——
+  // 修订：时间轴 AI 排序提案（propose_reorder_timepoints 取代 propose_reorder_events——
   // 事件不再带 time_label，语义序载体为时间点实体，见 「AI 排序入口」）
   propose_reorder_timepoints: "重排时间轴时间点",
   propose_create_reference: "新建参考资料",
@@ -1163,7 +1163,7 @@ export function MessageItem({
   );
 }
 
-// ============ 提案组卡（一轮全部提案一张卡；S8.2 已接 confirm/reject 真实调用） ============
+// ============ 提案组卡（一轮全部提案一张卡；已接 confirm/reject 真实调用） ============
 
 /** 组卡行状态文案：pending = 待处理；stale 在展开区给全句「数据已变化，此提案已失效」 */
 function proposalStatusText(status: ProposalCard["status"]): string | null {
@@ -1856,7 +1856,7 @@ export function ChatPanel({
 }) {
   const isDesktop = useMediaQuery("(min-width: 1024px)");
 
-  // 桌面（≥1024px）：右栏静态列——F7 起宽度由 AppShell 传入像素（flex-basis 覆盖默认 40%）
+  // 桌面（≥1024px）：右栏静态列——宽度由 AppShell 传入像素（flex-basis 覆盖默认 40%）
   if (isDesktop) {
     return (
       <aside

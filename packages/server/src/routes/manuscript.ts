@@ -1,4 +1,4 @@
-// 章正文路由（卡 12.4 + 章级历史）：GET/PUT /api/v1/manuscript/:chapterNodeId、
+// 章正文路由（章级历史）：GET/PUT /api/v1/manuscript/:chapterNodeId、
 // GET .../snapshots、GET .../snapshots/:seq、POST .../restore
 //
 // 契约单一来源：docs/api/110-api-manuscript.md；表与派生口径见 docs/db/10-db-novel.md

@@ -1,4 +1,4 @@
-// @whispering233/ai-editor-db outline.json 存储模块（T2.2）
+// @whispering233/ai-editor-db outline.json 存储模块
 // 严格三层（卷→章→场景）、节点携带 updated_at 版本戳、顶层 schema_version、软删字段 deleted/deleted_at。读接口返回
 // shared 存储形态 OutlineFileTree（snake_case），映射到 API 形态由 @whispering233/ai-editor-shared/utils 的
 // mapOutlineFileToTree 负责（本模块不映射）。

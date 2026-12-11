@@ -1,4 +1,4 @@
-// 新建题目弹窗（卡 5）
+// 新建题目弹窗
 //
 // 契约：`docs/ui/DESIGN.md` §作家文风练习区「新建题目弹窗」= 受控 Dialog（复用
 // `components/ui/dialog.tsx`，不新造浮层、不新增色值 / 字号 / 圆角）；字段 = 题目（必填 `input`）

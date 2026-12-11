@@ -1,4 +1,4 @@
-// S4.1 回收站数据层测试：实体列表/级联还原/物理清除 + 级联 helper（自 server 下沉）
+// 回收站数据层测试：实体列表/级联还原/物理清除 + 级联 helper（自 server 下沉）
 // 覆盖：deleted_at 倒序列表、restore 级联还原计数与 updated_at 刷新、幂等（未软删/不存在/
 // 类型不匹配/重复还原）、另一端仍软删的关系也全部还原、
 // purge 物理清除本体+关系+Delta、cascadeRestore/cascadePurge 语义不变

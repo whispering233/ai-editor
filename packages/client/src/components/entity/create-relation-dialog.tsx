@@ -1,6 +1,6 @@
-// 建立关联对话框（U8 抽共用；「新增关联」+ 「关联 Tab」）
+// 建立关联对话框（抽共用；「新增关联」+ 「关联 Tab」）
 // 两模式：
-// - 详情模式（source 非 null）：源固定为本端点——实体详情页「本实体：{name}」、大纲节点详情页（S12.2）
+// - 详情模式（source 非 null）：源固定为本端点——实体详情页「本实体：{name}」、大纲节点详情页
 // 「本节点：{name}」（source.type 支持 outline_node，端点类型），方向「本端点 → 关联对象」
 // - 列表模式（source 为 null）：暴露源实体选择（类型下拉默认 character + 实体下拉 listEntities limit 100），方向「源 → 目标」
 // 目标端类型支持四类实体 + 大纲节点（outline store 树，无需请求）；409 RELATION_EXISTS → 内联「这条关系已经存在」；
@@ -53,7 +53,7 @@ function filterByLabel(input: string, option?: { label?: unknown }): boolean {
   return String(option?.label ?? "").toLowerCase().includes(input.toLowerCase());
 }
 
-/** 源端点（详情模式传入；null = 列表模式自由选择源）。判别联合：实体源（EntityType）与大纲节点源（outline_node，S12.2 节点详情页作为源）—— **大纲节点源强制携带 `nodeType`**（卡片 1.6：关系类型下拉按层级过滤，
+/** 源端点（详情模式传入；null = 列表模式自由选择源）。判别联合：实体源（EntityType）与大纲节点源（outline_node，节点详情页作为源）—— **大纲节点源强制携带 `nodeType`**（关系类型下拉按层级过滤
  * 伏笔三类仅章可见；编译期即拒绝"忘传层级"，运行期兜底见 lib/relation-types.ts 的 fail-closed 口径）。 */
 export type RelationSource =
   | { type: EntityType; id: string; name: string }

@@ -1,6 +1,6 @@
-// 实体路由测试（S3.3）：列表/创建/详情/更新/软删 + 校验 + event 时间轴（C2）
+// 实体路由测试：列表/创建/详情/更新/软删 + 校验 + event 时间轴（C2）
 // 覆盖：type 过滤与摘要（camelCase）、分页/排序、软删过滤、创建 201 与按类型 data 校验、
-// 部分更新（浅合并）、404 映射、级联计数、详情 relations 紧邻（S3.2 接入）、
+// 部分更新（浅合并）、404 映射、级联计数、详情 relations 紧邻（接入）、
 // event 泛型 CRUD（C2）+ move 端点 + occurs_in 关系链路
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
@@ -49,7 +49,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
     expect(body.data.total).toBe(1);
     const item = body.data.items[0];
     expect(item).toMatchObject({ type: "character", name: "张三", createdAt: expect.any(String), updatedAt: expect.any(String) });
- // 2026-09（卡片 2.1）：character 摘要 = role/description/motivation/personality/ability_panel——
+ // 2026-09：character 摘要 = role/description/motivation/personality/ability_panel——
  // 旧 status 残留不再提取（下方 createCharacter 仍带 status，验证 passthrough 不报错即可）
     expect((item.summary as Record<string, unknown>).role).toBe("主角");
     expect((item.summary as Record<string, unknown>).status).toBeUndefined();
@@ -488,7 +488,7 @@ describe("DELETE /api/v1/entity/:type/:id 软删", () => {
   });
 });
 
-// ============ reference 参考资料（卡 12.7a）：块文档装载拆分 ============
+// ============ reference 参考资料：块文档装载拆分 ===========
 
 /** 测试块数组（真相载荷）+ 其投影（literal 期望值——不调 blocksToPlainMd，避免自证） */
 const REF_BLOCKS = [
@@ -876,10 +876,10 @@ describe("event 时间轴（C2）", () => {
   });
 });
 
-// ============ 时间轴时间点（G2）：move 端点 + move_to 复合端点 ============
+// ============ 时间轴时间点：move 端点 + move_to 复合端点 ===========
 
 describe("timepoint 时间轴（G2）", () => {
- /** 创建事件辅助（201 断言，ev- 前缀由 db 层生成；本 describe 独立定义——G2.3 前事件与时间点并列测试） */
+ /** 创建事件辅助（201 断言，ev- 前缀由 db 层生成；本 describe 独立定义，与时点用例并列） */
   async function createEvent(app: Hono, name: string): Promise<{ id: string }> {
     const res = await app.request(`/api/v1/entity/event`, apiRequest("POST", { name }));
     expect(res.status).toBe(201);
@@ -969,7 +969,7 @@ describe("timepoint 时间轴（G2）", () => {
     }));
     expect(mount.status).toBe(201);
     const oldRelId = ((await mount.json()) as { data: { id: string } }).data.id;
- // move_to：e0 改挂 tp1 + 移到全局序第 1 位（拖到另一时间点区块，G2 跨组拖拽语义）
+ // move_to：e0 改挂 tp1 + 移到全局序第 1 位（拖到另一时间点区块，跨组拖拽语义）
     const mv = await app.request(`/api/v1/entity/event/${e0}/move_to`, apiRequest("POST", { timepoint_id: tp1, order: 1 }));
     expect(mv.status).toBe(200);
     expect((await mv.json()) as { data: { moved: boolean } }).toMatchObject({ data: { moved: true } });

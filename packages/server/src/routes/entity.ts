@@ -126,7 +126,7 @@ entityRoutes.get("/:type", (c) => {
  // 来源筛选（2026-11，来源判重）：仅 reference 生效，其他类型传 url 忽略且不报错；
  // 空串 = 不过滤（与 parent_id 同一先例）；归一（尾斜杠 / #fragment / 空白）由 db 层 `matchDataFilters` 统一做
   const sourceUrl = type === "reference" && url !== "" ? url : undefined;
- // 标签筛选：走既有 matchDataFilters.tags 内部管道（S6.3 工具下沉能力挂到 REST）；
+ // 标签筛选：走既有 matchDataFilters.tags 内部管道（工具下沉能力挂到 REST）；
  // 两者可同时存在（AND 组合），任一存在即走 db 的 JS 过滤路径
   const hasFilters = tag !== undefined || sourceUrl !== undefined;
   const result = listEntities(project.db, {
@@ -395,7 +395,7 @@ entityRoutes.put("/setting/:id/move", async (c) => {
   }
 });
 
-// POST /api/v1/entity/event/:id/move_to —— 事件跨组拖拽复合端点（G2，
+// POST /api/v1/entity/event/:id/move_to ——事件跨组拖拽复合端点
 // 「POST /entity/event/:id/move_to」）
 // 请求 { timepoint_id: string | null, order: number }（eventMoveToReqSchema）：
 // 事务内一次完成（原子，无中间态）——
@@ -408,7 +408,7 @@ entityRoutes.put("/setting/:id/move", async (c) => {
 // 响应 200 { moved: true }；事件不存在/已软删 → 404 ENTITY_NOT_FOUND（事务回滚，旧挂载不丢）；
 // timepoint 不存在/已软删 → 400 VALIDATION_ERROR（RelationError ENDPOINT_NOT_FOUND 映射）。
 // 决策论证（vs 前端按序调两次 DELETE+POST+move）：非事务分步有中间态风险（拖拽中断/断连残留
-// 半挂载状态），复合端点把三步收敛为一次提交——G2 设计「推荐服务端复合写端点」的实现。
+// 半挂载状态），复合端点把三步收敛为一次提交——设计「推荐服务端复合写端点」的实现。
 entityRoutes.post("/event/:id/move_to", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");

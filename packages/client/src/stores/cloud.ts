@@ -1,9 +1,9 @@
-// 云端（WebDAV）同步的**唯一状态源 + 一键状态机**（卡 6 上提，替代面板页内 state）
+// 云端（WebDAV）同步的**唯一状态源 + 一键状态机**（上提，替代面板页内 state）
 //
 // 契约：`docs/ui/DESIGN.md` §备份与云端存档 `sync-cloud-button` / `cloud-conflict-dialog`；
 // `docs/design/40-cloud-sync.md` §3 三态流转；`docs/api/100-api-cloud.md` 端点信封。
 //
-// 两条硬约束（卡 5 oracle 复核的债）：
+// 两条硬约束（oracle 复核留下的债）：
 // - **不轮询**：`/status` 每次 2-3 次 PROPFIND（云盘配额 600 次/30 分钟）→ 只在「打开项目」「点击按钮」
 //   「推送/拉取/保存配置后」刷新；同一时刻的并发请求合并为一个（`inFlight`）。
 // - **`unreachable` 只轻提示**：角标不亮、不弹窗；toast 文案强调本地功能不受影响（离线可用底线）。

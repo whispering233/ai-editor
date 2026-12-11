@@ -100,7 +100,7 @@ const makeMsg = (over: Partial<ChatMessageView> & { id: string }): ChatMessageVi
   ...over,
 });
 
-/** 提案卡 fixture（S8.2：confirm/reject 用例用；默认 pending） */
+/** 提案卡 fixture（confirm/reject 用例用；默认 pending） */
 const makeProposal = (over: Partial<ProposalCard> & { proposalId: string }): ProposalCard => ({
   type: "propose_create_entity",
   status: "pending",

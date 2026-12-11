@@ -1,4 +1,4 @@
-// S6.7 执行类工具测试：大纲（create_outline_node / move_node / delete_node）
+// 执行类工具测试：大纲（create_outline_node / move_node / delete_node）
 // 覆盖：写路径正确性（缺省挂根 / 显式父 / scene 挂 chapter、移动重排 + 父版本戳、
 // 软删 + 递归子树可还原）、失败语义（层级非法/节点不存在抛错）
 import { describe, expect, it } from "vitest";

@@ -1,4 +1,4 @@
-// 分析类工具：伏笔分析（S6.5，「工具扩展」+）
+// 分析类工具：伏笔分析（「工具扩展」）
 // 5 个工具：analyze_hook_health / trace_hook_lifecycle / suggest_hook_payoff /
 // find_hook_opportunities / detect_hook_conflicts
 //
@@ -6,7 +6,7 @@
 // - 章节序：全局章序号（跨卷连续累计）先序遍历；scene 归入所属 chapter；**chapter 不落库**——
 // plants/advances/resolves 不存章节元数据，由关系 source_id 经 ChapterIndex（查询时现推，
 // 节点 move 后不陈旧）
-// - 当前章节 = project.json 的 current_position（经共享 ChapterIndex，与 S6.4 孤儿工具同口径）
+// - 当前章节 = project.json 的 current_position（经共享 ChapterIndex，孤儿工具同口径）
 // - half_life：显式优先；缺省按 payoff_timing 取 shared `DEFAULT_HALF_LIFE` 映射
 //   （数值单源 = shared/src/constants/hook.ts，本文件不复述）；payoff_timing 缺失/非法 → slow_burn（长线保守默认）
 // - ready_to_resolve：expected_resolve_node_id 设置时 = current >= 该节点章节序；
@@ -425,7 +425,7 @@ export interface HookOpportunity {
 
 /**
  * 埋设机会发现（find_hook_opportunities(outline_node_id)）：
- * **输入为章节点（卡片 1.3）**——卷/场景 → 抛错（输入类型错误，与 propose_add_delta 非章拒绝同口径）；
+ * **输入为章节点**——卷/场景 → 抛错（输入类型错误，与 propose_add_delta 非章拒绝同口径）；
  * 章不存在/已软删 → null。章级叙事特征 = 本章自身与其下场景**聚合**（锚点仅章后，
  * 埋设/在场/麦基字段可能落在章或其场景上，各规则按子树口径判定）：
  * - R1 无伏笔埋设（章或其场景无 plants 关系）→ mystery（悬念/谜团）
@@ -433,9 +433,9 @@ export interface HookOpportunity {
  * - R3 任一场景冲突含外部层面（extra_personal）→ world_building（世界观）
  * - R4 任一场景价值转向（value_from ≠ value_to 且均非空）→ character_growth（角色成长）
  * R3/R4 的 reason 带「命中计数 / 本章场景总数 + 最典型场景名」——章级聚合后单点信息会丢，
- * 而麦基口径下 R4 在成熟大纲里近乎恒真（「没有不转折的场景」），计数是判别信息的兜底（卡片 1.7）。
+ * 而麦基口径下 R4 在成熟大纲里近乎恒真（「没有不转折的场景」），计数是判别信息的兜底。
  * **「最典型」判据 = 子树先序遍历第一个命中场景**（确定性；不做「冲突层最多」这类启发式猜测）。
- * **可见性（卡片 1.8）**：软删节点**及其整棵子树**不参与任何规则（R1/R2 的 `subtreeIds`、
+ * **可见性**：软删节点**及其整棵子树**不参与任何规则（R1/R2 的 `subtreeIds`、
  * R3/R4 的命中集/分母/最典型均只算未软删节点）——同 `suggest_hook_payoff` 的 `node.deleted` 过滤
  * 与「查询类工具默认过滤软删对象」契约。
  */

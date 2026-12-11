@@ -82,9 +82,9 @@ deltaRoutes.post("/", async (c) => {
   // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields；缺省 emptyAs: "null"）
   const data = await parseJsonBody(c, deltaCreateReqSchema);
   const { node_id, target_type, target_id, changes, description } = data;
-  assertDeltaTargetType(target_type); // S13.3：变更目标仅实体类型（shared schema 不动，路由层收紧）
+  assertDeltaTargetType(target_type); // 变更目标仅实体类型（shared schema 不动，路由层收紧）
   const node = assertOutlineNode(project, node_id); // 触发节点必须存在且未软删（防死记录）
-  assertDeltaAnchorChapter(node, node_id); // 卡片 1.2：触发节点仅章（卷/场景拒绝）
+  assertDeltaAnchorChapter(node, node_id); // 触发节点仅章（卷/场景拒绝）
   validateChangesByOp(changes); // per-op 必填字段
   const row = insertDelta(project.db, {
     nodeId: node_id,

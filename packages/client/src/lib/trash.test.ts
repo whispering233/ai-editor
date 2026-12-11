@@ -1,4 +1,4 @@
-// trash 页纯函数测试（S4.4）：还原 toast 文案组装（0 计数省略）+ 409 祖先 id 解析
+// trash 页纯函数测试：还原 toast 文案组装（0 计数省略）+ 409 祖先 id 解析
 import { describe, expect, it } from "vitest";
 import { parseAncestorId, restoreEntityToast, restoreNodeToast } from "./trash";
 

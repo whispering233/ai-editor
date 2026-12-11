@@ -1,4 +1,4 @@
-// S6.3 查询工具测试：query_relationships
+// 查询工具测试：query_relationships
 // 覆盖：depth=1 直接关系（含联表 name）/ 端点过滤 / relation_type 过滤 /
 // 端点软删不可见（实体端点软删 / 大纲节点软删均不可见）/
 // depth=3 全量路径结构

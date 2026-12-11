@@ -1123,7 +1123,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
         onToggle={() => {}}
       />,
     );
-    expect(html).toContain("重排时间轴时间点"); // PROPOSAL_TYPE_LABELS 映射（G2 修订：propose_reorder_timepoints）
+    expect(html).toContain("重排时间轴时间点"); // PROPOSAL_TYPE_LABELS 映射（propose_reorder_timepoints）
     // preview 摘要渲染——changes 对象项 id 未解析（SSR 不跑 useEffect）→ 兜底「调整位置」；
     // 不再 JSON dump（changes 字面量不出现）
     expect(html).toContain("调整位置");

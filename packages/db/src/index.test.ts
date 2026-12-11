@@ -1,4 +1,4 @@
-// 冒烟测试：验证 @whispering233/ai-editor-db 入口导出（T2.1：schema + connection 真实 API；T2.2：JSON 存储）
+// 冒烟测试：验证 @whispering233/ai-editor-db 入口导出（schema + connection 真实 API；JSON 存储）
 import { describe, expect, it } from "vitest";
 import * as m from "./index.js";
 

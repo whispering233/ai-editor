@@ -1,4 +1,4 @@
-// S6.4 分析工具测试：trace_plot_paths
+// 分析工具测试：trace_plot_paths
 // 覆盖：树路径（顺向推进/回溯）/ plot_edge 连线路径（终点过滤）/ 不同分支无树路径 /
 // risk_factors（缺 goal/reversal、路径过长、软删节点）/ 节点不存在或软删 → null / signal aborted
 import { describe, expect, it } from "vitest";

@@ -1,4 +1,4 @@
-// use-sse 单测（T7.2）：帧解析纯函数 + fetchSSE 流式分发（mock fetch/ReadableStream，node 环境原生可用）
+// use-sse 单测：帧解析纯函数 + fetchSSE 流式分发（mock fetch/ReadableStream，node 环境原生可用）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchSSE, parseSSEFrame, parseSSEFrames } from "./use-sse";
 

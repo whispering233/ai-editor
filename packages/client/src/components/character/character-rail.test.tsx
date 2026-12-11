@@ -1,4 +1,4 @@
-// 人物工作台左栏渲染走查（卡 3.1）：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
+// 人物工作台左栏渲染走查：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
 // 用 react-dom/server renderToString 直渲染富数据（组件是纯展示的，无需 mock api/store）。
 // 覆盖：行（姓名 + 角色定位）、选中面、空态两种文案、错误横幅 + 重试、加载骨架、溢出提示。
 import { describe, expect, it } from "vitest";

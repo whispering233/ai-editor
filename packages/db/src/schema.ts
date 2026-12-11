@@ -1,4 +1,4 @@
-// @whispering233/ai-editor-db schema 版本管理与建表入口（T2.1）
+// @whispering233/ai-editor-db schema 版本管理与建表入口
 //
 // 建表 DDL 常量已迁至 tables.ts（双份声明 + 对齐断言），本文件只保留版本工具。
 // 时间约定：所有时间列统一 ISO 8601 字符串、由应用层写入，

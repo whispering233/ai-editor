@@ -1,7 +1,7 @@
-// 提案类工具：实体（S6.6，「提案类」3 个）：propose_create_entity / propose_update_entity / propose_delete_entity
+// 提案类工具：实体（「提案类」3 个）：propose_create_entity / propose_update_entity / propose_delete_entity
 //
 // 语义：AI 不能直接修改数据——build 函数只**产出提案对象**（buildProposal，prop_ 运行时 id），run 返回 { proposal_id, summary }（不含预览细节，防 LLM 误以为提案已生效而重复提案）；
-// **不落盘、不写任何数据**（本模块零写操作，与 S6.7 执行工具的核心差异）；生成时校验引用实体存在且未软删（getEntity 已过滤软删），并采集其 updated_at 快照供确认时比对。
+// **不落盘、不写任何数据**（本模块零写操作，执行工具的核心差异）；生成时校验引用实体存在且未软删（getEntity 已过滤软删），并采集其 updated_at 快照供确认时比对。
 // 参数单源 = packages/shared/src/types/tool.ts 的 propose*ArgsSchema（snake_case，与工具签名对齐）。
 
 import { getEntity } from "@whispering233/ai-editor-db";
@@ -9,7 +9,7 @@ import type { ProposeCreateEntityArgs, ProposeDeleteEntityArgs, ProposeUpdateEnt
 import type { ToolContext } from "../context.js";
 import { buildProposal, proposalRun, refEntity, type Proposal } from "./types.js";
 
-/** 产出创建实体提案（无引用对象——新实体 id 由 S6.7 执行时生成） */
+/** 产出创建实体提案（无引用对象——新实体 id 由执行时生成） */
 export function buildProposeCreateEntity(ctx: ToolContext, args: ProposeCreateEntityArgs): Proposal {
  // 引用为空：不依赖任何现存对象（type/name/data 已由 schema 校验）
   return buildProposal(

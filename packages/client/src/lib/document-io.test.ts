@@ -1,9 +1,9 @@
-// 正文导入导出通用件（卡 12.6；2026-11 补单章 TXT）走查：md 往返有损判定、块 JSON 浅校验 / 空文档分支、
+// 正文导入导出通用件（2026-11 补单章 TXT）走查：md 往返有损判定、块 JSON 浅校验 / 空文档分支、
 // 导入分派（坏 JSON → 可见错误 / md 有损 → 先确认 / 无差异 → 直接覆盖）、单章 TXT 导出（标题回退 / 两种排版 /
 // 空内容 / 文件名 / 非法 JSON 不抛）。契约 docs/api/110-api-manuscript.md「导入导出（无端点）」。
 // （文件名 sanitize 的用例已随实现搬到 shared `utils/file-name.test.ts`）
 // 「块 JSON ↔ md」由持有编辑器实例的一侧以函数参数传入，本文件用 stub 替代（仓内无 jsdom，真实互转
-// 与下载的系统文件行为由浏览器走查承担——同 tasks.md 卡 12.5 口径）。
+// 与下载的系统文件行为由浏览器走查承担——同 tasks.md 口径）。
 import { describe, expect, it } from "vitest";
 import {
   chapterTxtLabel,

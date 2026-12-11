@@ -1,4 +1,4 @@
-// @whispering233/ai-editor-db schema 演进：删库重建（S1.1）+ 未来版本拒绝+ 增量迁移
+// @whispering233/ai-editor-db schema 演进：删库重建+ 未来版本拒绝+ 增量迁移
 //
 // 删库重建」）与修订（2026-08）——
 // - 以 data.db 的 PRAGMA user_version 为准判定版本；三态分流：
@@ -12,7 +12,7 @@
 // - 旧 data.db 一并备份为 data.db.v{n}.bak；备份带版本号、不覆盖旧备份（多次重建各自留档）
 // - project.json 的 schema_version 仅用于 JSON 结构判断（与 user_version 不同维度），重建不修改 project.json
 // - 删库重建策略于 v0.1.0 发布终止——增量迁移机制替代
-// - **全新空库不进重建分支（卡 2.9）**：书目录缺 data.db 时 openDatabase 会就地建出
+// - **全新空库不进重建分支**：书目录缺 data.db 时 openDatabase 会就地建出
 // 空库（user_version=0），且 MIGRATIONS 无 0→1 条目——旧逻辑会走「无迁移路径→
 // 删库重建」并把**有内容的 outline.json 重置为空树**。现以「表结构 = 当前 DDL
 // 且无任何数据行」判据识别全新空库：只对齐版本号，不备份、不碰 outline.json；
@@ -69,7 +69,7 @@ export class SchemaVersionError extends Error {
   }
 }
 
-// ============ 全新空库判据（卡 2.9） ============
+// ============ 全新空库判据 ===========
 
 /**
  * 库内 schema 快照（比对用）。
@@ -141,7 +141,7 @@ function isEmptyFreshLibrary(db: Db): boolean {
  * - user_version **> SCHEMA_VERSION（未来版本）**：**拒绝打开**——关闭连接并抛
  * `SchemaVersionError`（提示升级程序），不触发任何重建/备份/写操作，数据原封不动。
  * - user_version **< SCHEMA_VERSION（旧版本）**：
- *   - **全新空库**（`user_version===0` 且表结构 = 当前 DDL 且无数据行，卡 2.9）→
+ *   - **全新空库**（`user_version===0` 且表结构 = 当前 DDL 且无数据行）→
  *     直接对齐版本号（不重建/不备份/**不碰 outline.json**）
  *   - **有迁移路径**（opts.migrations 中存在从当前版本到 SCHEMA_VERSION 的连续迁移链，
  *     默认 MIGRATIONS）→ runMigrations 前向迁移（迁移前时间戳快照，数据保全完整）
@@ -167,7 +167,7 @@ export function ensureSchemaCompatible(
     closeDatabase(db);
     throw new SchemaVersionError(current, SCHEMA_VERSION);
   }
- // 旧版本——全新空库先短路（卡 2.9），否则有迁移路径 → 前向迁移，无路径 → 重建兜底
+ // 旧版本——全新空库先短路，否则有迁移路径 → 前向迁移，无路径 → 重建兜底
   if (current === 0 && isEmptyFreshLibrary(db)) {
  /* 缺 data.db 的书由 openDatabase 就地建出空库：无数据可迁、无数据可备——
  * 只写版本号；**不重建、不备份、不碰 outline.json**（旧逻辑会把有内容的大纲重置为空树）*/
@@ -300,7 +300,7 @@ export function checkpointWal(db: Db): void {
  * 复制保留原始字节，不存在时跳过备份）
  * 4. **删除旧库文件**（data.db + -wal + -shm，checkpoint 后 -wal 已截断但文件仍在，一并删除）
  * 5. **重建空库**：openDatabase（自动建表）→ setUserVersion(SCHEMA_VERSION)
- * 6. **重置 outline.json**：写最小空树（严格三层空树；与 T2.2 readOutlineFile
+ * 6. **重置 outline.json**：写最小空树（严格三层空树；与 readOutlineFile
  * 缺失语义的空树同形）——顶层 schema_version 同步写 SCHEMA_VERSION
  *
  * **清空回收站**：新库四张表全空，软删行（deleted_at 非 NULL）天然不存在，无需单独操作。

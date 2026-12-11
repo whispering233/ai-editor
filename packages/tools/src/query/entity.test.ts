@@ -1,4 +1,4 @@
-// S6.3 查询工具测试：get_entity / search_entities / get_entity_summary
+// 查询工具测试：get_entity / search_entities / get_entity_summary
 // 覆盖：详情返回（data 解析）/ type 不一致 → null / 软删不可见/
 // search filters（status/tags）/ 摘要结构（character→role/description/motivation…）/ 聚合统计分布与软删不计入
 import { describe, expect, it } from "vitest";
@@ -189,7 +189,7 @@ describe("get_entity_summary", () => {
     const result = runGetEntitySummary(makeCtx(), { type: "character" });
     expect(result.total).toBe(2);
     expect(result.byRole).toEqual({ 主角: 1, 配角: 1 });
- // 卡片 2.2：character 不再输出 byStatus（status 字段已移除）
+ // character 不再输出 byStatus（status 字段已移除）
     expect(result.byStatus).toBeUndefined();
  // 顶层分组名跨角色累加；同频按名称序
     expect(result.topAbilities).toEqual([

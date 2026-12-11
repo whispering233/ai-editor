@@ -1,7 +1,7 @@
 // 参考资料工具测试
 // 覆盖：search_references（标题/摘要返回 + type 分类过滤 + 软删不可见）/ get_entity 的 reference 分支
 // （附 content = 投影文本，无块 JSON 片段）/ propose_create_reference（提案产出/不落库/来源命中提示
-// 「该来源已存在」且不拦截）/ executor executeCreateReference（确认后写入参考实体 + 正文文档行（卡 12.9））
+// 「该来源已存在」且不拦截）/ executor executeCreateReference（确认后写入参考实体 + 正文文档行）
 import { describe, expect, it } from "vitest";
 
 import { REFERENCE_EXCERPT_PREVIEW_CHARS } from "@whispering233/ai-editor-shared";
@@ -21,7 +21,7 @@ function makeCtx(): ToolContext {
 
 describe("search_references", () => {
   it("返回匹配参考资料摘要列表（content 截断 120 字 + type 分类）", () => {
- // 卡 12.7a：正文真相在 document_records（data.content 不再被读）——摘要 content = content_text 投影
+ // 正文真相在 document_records（data.content 不再被读）——摘要 content = content_text 投影
     const row = createEntity(temp.db, {
       type: "reference",
       name: "五行相生摘抄",
@@ -41,7 +41,7 @@ describe("search_references", () => {
     expect(r.items[0].name).toBe("五行相生摘抄");
     expect(r.items[0].summary?.type).toBe("theory");
     expect((r.items[0].summary?.content as string).length).toBeLessThanOrEqual(120);
- // 摘要来源 = 文档表投影（卡 12.9 核对；data.content 已不在读路径上）
+ // 摘要来源 = 文档表投影（核对；data.content 已不在读路径上）
     expect(r.items[0].summary?.content).toBe(("金生水、水生木……（长文省略）".repeat(40)).slice(0, 120));
   });
 

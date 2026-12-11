@@ -1,4 +1,4 @@
-// 回收站页纯函数（S4.4）：toast 文案组装 + 409 祖先 id 解析（无副作用，可单测）
+// 回收站页纯函数：toast 文案组装 + 409 祖先 id 解析（无副作用，可单测）
 
 /** 还原实体 toast 文案：连带恢复计数为 0 时省略对应部分（如「已还原」/「已还原，连带恢复 2 条关系」） */
 export function restoreEntityToast(relations: number, deltas: number): string {

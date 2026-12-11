@@ -1,11 +1,11 @@
-// 工作区类型路由守卫（卡 8；卡 6 扩到练习五页）：两个 kind 下都只可达自己的页面（**两侧都 fail-closed**）。
+// 工作区类型路由守卫（扩到练习五页）：两个 kind 下都只可达自己的页面（**两侧都 fail-closed**）。
 //
 // 口径：练习工作区下**只允许** `#/`、练习专属段（`PRACTICE_SEGMENTS` = author / works / style / practice / free，
 // 含子路径）、`#/preferences`，其余 hash 一律重定向 `#/practice`；小说工作区**默认放行小说路由**，
 // 练习专属段任一 → `#/`（它们没有小说语义的页面；反方向不挡就会出现「小说左栏 + 练习占位页」的错配）。
 // 这是 **UX 守卫**——边界仍是服务端 `requireKind`（400 KIND_MISMATCH）。
 //
-// 判定时机（卡 8 收尾修复）：本函数是 `main.tsx` **渲染分支**的判据——返回非 null 时渲染 `RedirectTo`，
+// 判定时机（收尾修复）：本函数是 `main.tsx` **渲染分支**的判据——返回非 null 时渲染 `RedirectTo`，
 // **不挂载目标页面**（挂载后再补跳会先打出对面工作区的请求：400）。故这里既测落点，也测给出落点的
 // 那组 hash（= 渲染分支的输入）。挂载断言本身由 `pages/dashboard-partitions.test.ts` 扫 `main.tsx`
 // 源码钉住（client 无 jsdom，App 整树渲不出来）。

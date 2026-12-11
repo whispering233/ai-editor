@@ -1,4 +1,4 @@
-// S6.7 执行类工具测试：实体（create_entity / update_entity / delete_entity）
+// 执行类工具测试：实体（create_entity / update_entity / delete_entity）
 // 覆盖：写路径正确性（创建 id 前缀 + data 落库 / 更新浅合并 + updated_at 刷新 /
 // 软删级联 relations+deltas 且本体保留）、失败语义（实体不存在/已软删抛错）、
 // 参数防御（缺字段抛错）

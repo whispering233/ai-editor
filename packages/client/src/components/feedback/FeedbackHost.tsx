@@ -41,7 +41,7 @@ export function shouldNotifyToast(toast: Toast | null, lastHandledToastId: numbe
   return toast !== null && toast.id !== lastHandledToastId;
 }
 
-/** ui store confirm() 的渲染桥：confirmState 非空时渲染全局确认对话框（S10.1） */
+/** ui store confirm() 的渲染桥：confirmState 非空时渲染全局确认对话框 */
 function ConfirmDialogBridge() {
   const confirmState = useUiStore((s) => s.confirmState);
   const resolveConfirm = useUiStore((s) => s.resolveConfirm);

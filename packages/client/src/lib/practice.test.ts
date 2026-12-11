@@ -1,4 +1,4 @@
-// 练习展示口径单测（卡 9 / 卡 10 / 卡 4 改版）：状态徽标三态映射 + 作品显示名与列表分组 + 点评卡可渲染视图 + 点评帧刷新判定。
+// 练习展示口径单测：状态徽标三态映射 + 作品显示名与列表分组 + 点评卡可渲染视图 + 点评帧刷新判定。
 // 契约：docs/ui/DESIGN.md §作家文风练习区（徽标文案三态 / 列表按作品分组 / 点评卡渲染）、
 // docs/api/120-api-practice.md（列表项字段 + 卡体形状）、docs/design/60-practice.md §3（作品清单封闭 + 「其他」兜底）。
 // 页面级 DOM 断言在 pages/practice.test.tsx 与 pages/practice-detail.test.tsx（SSR 走查）；本文件只钉纯函数口径。
@@ -161,7 +161,7 @@ describe("practiceSampleGroups（列表分组：预置顺序 + 末尾「其他�
   });
 });
 
-// ============ 卡 10：点评卡可渲染视图 + 点评帧刷新判定 ============
+// ============ 点评卡可渲染视图 + 点评帧刷新判定 ===========
 
 describe("practiceFeedbackView（点评卡 → 可渲染视图）", () => {
   const dimension = {

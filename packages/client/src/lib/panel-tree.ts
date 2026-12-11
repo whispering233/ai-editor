@@ -1,4 +1,4 @@
-// 能力面板树变换纯函数（卡片 3.4）
+// 能力面板树变换纯函数
 //
 // 契约：`docs/db/10-db-novel.md`「人物 data 分层」/ `docs/design/10-data-model.md` §4「面板路径解析口径」、
 // `docs/design/10-data-model.md` §14 不变式 4/5/6（结构人工编辑不产生 Delta、叶子值 string|number、

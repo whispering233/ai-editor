@@ -1,4 +1,4 @@
-// S6.6 提案公共层测试：提案对象结构（buildProposal）+ 端点/节点/伏笔解析辅助
+// 提案公共层测试：提案对象结构（buildProposal）+ 端点/节点/伏笔解析辅助
 // 覆盖：proposal_id prop_ 前缀 / type/args/project_id/references 快照/summary/createdAt 结构完整、
 // refEntity/refRelation/refOutlineNode/refOutlineNodeExists 快照取值、resolveEndpoint 实体/大纲节点
 // 识别与软删拒绝、requireOutlineNode/requireHook 类型一致性、signal aborted

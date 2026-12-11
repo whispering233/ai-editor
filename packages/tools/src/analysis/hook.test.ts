@@ -1,4 +1,4 @@
-// S6.5 伏笔分析工具测试：_health 指标+ 5 个工具
+// 伏笔分析工具测试：_health 指标+ 5 个工具
 // 覆盖：half_life 显式/缺省映射（payoff_timing 各档与缺失）、age/dormancy/stale/overdue、
 // ready_to_resolve（设置/未设置不猜测）、blocked（依赖未回收）、advances 跨章推进 dormancy 重置、
 // current_position 推进口径、节点 move 后章节序不陈旧、**data 未写回**、软删不可见、signal aborted
@@ -447,7 +447,7 @@ describe("suggest_hook_payoff", () => {
     plant(hookId, "ch-1"); // 理想回收点 = 1 + 8 = 9（超过树末章 3——取最近章）
     const result = runSuggestHookPayoff(makeCtx(), { hook_id: hookId })!;
     expect(result.suggestions).toHaveLength(3);
- // 候选为章（卡片 1.3）；与理想点 9 距离升序：第 3 章(6) < 第 2 章(7) < 第 1 章(8)
+ // 候选为章；与理想点 9 距离升序：第 3 章(6) < 第 2 章(7) < 第 1 章(8)
     expect(result.suggestions.map((s) => s.at_node)).toEqual(["ch-3", "ch-2", "ch-1"]);
     expect(result.suggestions[0].reason).toContain("半衰期 8");
     expect(result.suggestions[0].reason).toContain("理想回收点约第 9 章");
@@ -500,7 +500,7 @@ describe("find_hook_opportunities", () => {
     const byCategory = new Map(result.opportunities.map((o) => [o.category, o.reason]));
     expect(byCategory.has("world_building")).toBe(true);
     expect(byCategory.get("world_building")).toContain("extra_personal");
- // 卡片 1.7：命中计数 / 本章场景总数（ch-1 下共 2 个场景，仅 sc-2 命中）+ 最典型场景名
+ // 命中计数 / 本章场景总数（ch-1 下共 2 个场景，仅 sc-2 命中）+ 最典型场景名
     expect(byCategory.get("world_building")).toContain("1/2");
     expect(byCategory.get("world_building")).toContain("场景二");
     expect(byCategory.get("character_growth")).toContain("平静");
@@ -625,7 +625,7 @@ describe("find_hook_opportunities", () => {
     findOutlineNode(tree, "ch-1")!.deleted = true;
     writeOutlineFile(temp.dir, tree);
     expect(runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })).toBeNull();
- // 锚点/分析口径仅章（卡片 1.3）：卷与场景为输入类型错误（报错而非静默 null）
+ // 锚点/分析口径仅章：卷与场景为输入类型错误（报错而非静默 null）
     expect(() => runFindHookOpportunities(makeCtx(), { outline_node_id: "vol-1" })).toThrow(/仅支持章节点/);
     expect(() => runFindHookOpportunities(makeCtx(), { outline_node_id: "sc-1" })).toThrow(/仅支持章节点/);
   });

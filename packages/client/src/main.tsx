@@ -1,5 +1,5 @@
 // @whispering233/ai-editor-client 入口（main.tsx 挂载 + App 路由分发）
-// 路由表见 hooks/use-route.ts 的 KNOWN_ROUTE_SEGMENTS（#/chat 已移除——聊天常驻右栏 ChatPanel，U2 起不再作为独立页渲染）
+// 路由表见 hooks/use-route.ts 的 KNOWN_ROUTE_SEGMENTS（#/chat 已移除——聊天常驻右栏 ChatPanel，不再作为独立页渲染）
 import { StrictMode, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { useEffect } from "react";
@@ -108,7 +108,7 @@ function renderPage(route: Route): ReactNode {
       return <RedirectTo to={carryId ? `/${seg}/${third}` : `/${seg}`} />;
     }
     case "characters":
-      // 人物工作台（卡 3.1）：master-detail——左栏 = 人物列表本身（不再有独立列表页），
+      // 人物工作台：master-detail——左栏 = 人物列表本身（不再有独立列表页），
       // 两个子路由都走同一宿主（只传 id；工作台在 #/characters 无 id 时推导选中后重定向）
       return <CharacterWorkbench id={second} />;
     case "setting":
@@ -146,7 +146,7 @@ function renderPage(route: Route): ReactNode {
       // （路由；key = id 变化强制卸载重挂——详情页表单按事件重置）
       return second !== undefined ? <TimelineDetail key={second} id={second} /> : <Timeline />;
     case "references":
-      // 参考资料（卡 12.8）：
+      // 参考资料：
       // #/references → 列表；#/references/:id → 详情（编辑态 = 编辑器）；
       // #/references/new → **单一新建入口**（名称 + 可选 URL + 分类 + 标签 + 正文块编辑器）；
       // 旧草稿双路由 #/references/new/md、#/references/new/link（及更深段）重定向到新入口
@@ -208,7 +208,7 @@ function renderPage(route: Route): ReactNode {
     case "style":
       return <StyleNotes />;
     case "practice":
-      // 文风练习工作区段，按段数分流：1 段 = 列表页（卡 4）；2 段 = 练习页（卡 10，
+      // 文风练习工作区段，按段数分流：1 段 = 列表页；2 段 = 练习页
       // key = sampleId 变化强制卸载重挂：稿件 / 保存态 / 点评帧消费序号按样本重置）；更深段归回列表
       if (second === undefined) return <Practice />;
       return third === undefined ? (
@@ -217,7 +217,7 @@ function renderPage(route: Route): ReactNode {
         <RedirectTo to="/practice" />
       );
     case "free":
-      // 自由练习段，按段数分流：1 段 = 题目列表（卡 5）；2 段 = 该篇详情（key = pieceId 变化强制
+      // 自由练习段，按段数分流：1 段 = 题目列表；2 段 = 该篇详情（key = pieceId 变化强制
       // 卸载重挂：稿件 / 保存态 / 出题与点评帧消费序号按篇重置）；更深段归回列表
       if (second === undefined) return <Free />;
       return third === undefined ? (

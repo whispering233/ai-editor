@@ -1,6 +1,6 @@
 // ui store 焦点状态测试（跨页「问 AI」入口的 currentFocus 数据源）
 // 覆盖：setCurrentFocus 上报 / clearCurrentFocus 清空（路由切换语义）/ 初始为 null；
-// 卡 13.4：focusMode 专注标志（瞬态，同样由路由切换归零）
+// focusMode 专注标志（瞬态，同样由路由切换归零）
 import { beforeEach, describe, expect, it } from "vitest";
 import { useUiStore } from "./ui";
 

@@ -126,7 +126,7 @@ export default function OutlineDetail({
   // 相关实体：新建关系对话框 + 重载信号
   const [relationDialogOpen, setRelationDialogOpen] = useState(false);
   const [relKey, setRelKey] = useState(0);
-  // 变更记录：新建表单展开态 + 列表重载信号（S12.3）
+  // 变更记录：新建表单展开态 + 列表重载信号
   const [deltaFormOpen, setDeltaFormOpen] = useState(false);
   const [deltaReloadKey, setDeltaReloadKey] = useState(0);
 
@@ -145,7 +145,7 @@ export default function OutlineDetail({
     [outline],
   );
   const isCurrent = config?.currentPosition === nodeId;
-  /** 本节点是否可承载「阅读进度」（卡片 1.1 章级收窄：仅章） */
+  /** 本节点是否可承载「阅读进度」（章级收窄：仅章） */
   const currentPositionHost = isCurrentPositionHost(node.type);
   /** 本页节点的推演边界（未标记 / 非章 / 失效 id → undefined）：标记集合由 shared
    * `buildDeductionMarks` 现算（文案与章号同源），`config.deductionNodes` 由 store 重拉驱动刷新 */
@@ -165,7 +165,7 @@ export default function OutlineDetail({
 
   /** 本页节点是否可标记（§15 不变式 1：仅章；卷/场景不渲染入口——不留必定 400 的按钮） */
   const deductionHost = isDeductionMarkHost(node.type);
-  /** 本章正文字数文案（卡 12.5；卷/场景无正文，0 或未写 → null 不显示）——
+  /** 本章正文字数文案（卷/场景无正文，0 或未写 → null 不显示）——
    *  数据来自 GET /outline?with_metadata=true 的 metadata.textLength（不读正文全文） */
   const textLengthLabel = formatTextLength(
     node.type === "chapter" ? (node.metadata?.textLength ?? 0) : 0,
@@ -282,7 +282,7 @@ export default function OutlineDetail({
     }
   }
 
-  // Ctrl/Cmd+S 保存（B2）：行内编辑时 rail 的保存先注册在栈顶，未编辑时落到本详情表单
+  // Ctrl/Cmd+S 保存：行内编辑时 rail 的保存先注册在栈顶，未编辑时落到本详情表单
   useSaveShortcut(() => handleSave());
 
   // ============ 渲染 ============
@@ -324,9 +324,9 @@ export default function OutlineDetail({
                 aria-label="写正文"
               />
             )}
-            {/* S13.2 设为阅读进度（动作入口；状态徽标在元信息行）：已是阅读进度 → 禁用 + 「阅读进度」标记，
-                与 S13.1 前大纲页 disabled={isCurrent || busy} 语义一致；
-                卡片 1.1 章级收窄：非章节点（卷/场景）禁用并说明原因——服务端接受非章会 400，
+            {/* 设为阅读进度（动作入口；状态徽标在元信息行）：已是阅读进度 → 禁用 + 「阅读进度」标记，
+                与大纲页 disabled={isCurrent || busy} 语义一致；
+                章级收窄：非章节点（卷/场景）禁用并说明原因——服务端接受非章会 400，
                 留一个必定失败的按钮只会报出误导性错误（同上） */}
             <Button
               color="default"
@@ -467,8 +467,8 @@ export default function OutlineDetail({
               {saveError && <SaveError className="mt-3">{saveError}</SaveError>}
             </SectionCard>
 
-            {/* 变更记录（S5.4 行内面板逻辑迁入；「+ 新建变更」S12.3：内联表单 + 成功后重拉列表）
-             * 卡片 1.2：锚点仅章——卷/场景节点整块不渲染（不落一个点下去必定 400 的入口） */}
+            {/* 变更记录（行内面板逻辑迁入；「+ 新建变更」：内联表单 + 成功后重拉列表）
+             * 锚点仅章——卷/场景节点整块不渲染（不落一个点下去必定 400 的入口） */}
             {node.type === "chapter" && (
               <SectionCard
                 title="变更记录"
@@ -515,7 +515,7 @@ export default function OutlineDetail({
         </div>
       </div>
 
-      {/* 新增关联对话框（详情模式：源固定为本大纲节点，S12.2 扩展） */}
+      {/* 新增关联对话框（详情模式：源固定为本大纲节点） */}
       {relationDialogOpen && (
         <CreateRelationDialog
           source={{ type: "outline_node", id: node.id, name: node.title, nodeType: node.type }}

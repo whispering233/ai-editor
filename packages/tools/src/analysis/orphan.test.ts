@@ -1,4 +1,4 @@
-// S6.4 分析工具测试：find_orphan_elements
+// 分析工具测试：find_orphan_elements
 // 覆盖：unused_characters（从未出场 / 最后活跃章 < 最新章）/ unresolved_deltas（目标不可见）/
 // dangling_relations（端点 purge）/ inconsistent_soft_deletes（节点软删未级联 relation/delta）/
 // 软删对象不出现/ signal aborted

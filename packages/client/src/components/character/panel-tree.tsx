@@ -1,4 +1,4 @@
-// 能力面板树控件（卡片 3.4；视觉契约见 docs/ui/DESIGN.md `panel-tree`）
+// 能力面板树控件（视觉契约见 docs/ui/DESIGN.md `panel-tree`）
 //
 // 职责：结构编辑（增/删/改名/拖拽排序/拖成子级）+ 叶子赋值（自动判定类型）+ 模板/从角色复制。
 // - **结构编辑是人工编辑**：产物走 `onChange` 进表单 state，由既有保存路径 `PUT partial` 落库，

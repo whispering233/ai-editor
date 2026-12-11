@@ -1,4 +1,4 @@
-// S6.4 分析工具测试：suggest_connections
+// 分析工具测试：suggest_connections
 // 覆盖：共享场景信号（S1 优先）/ 共同邻居信号（S2）/ 已有直接关系跳过 / 无信号无建议 /
 // 软删对象不出现/ 实体不存在 → null / 信号强度排序与 top 上限 / signal aborted
 import { describe, expect, it } from "vitest";

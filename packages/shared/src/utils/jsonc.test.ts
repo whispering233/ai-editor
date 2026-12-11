@@ -1,6 +1,6 @@
 // jsonc 走查（语义对齐 pi `dist/utils/json.js` 的 `stripJsonComments`）
 //
-// 消费方：服务端 `checkConfigFileText`（models.json 宽容口径）；客户端模型表单**卡 3b 起**才接线
+// 消费方：服务端 `checkConfigFileText`（models.json 宽容口径）；客户端模型表单才接线
 // （届时用 `parseJsonc` 读自定义 provider、`countJsoncLosses` 决定是否弹「会丢 N 处注释」）——
 // 当前 `packages/client` 下零命中。
 import { describe, expect, it } from "vitest";

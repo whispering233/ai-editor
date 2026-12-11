@@ -1,4 +1,4 @@
-// 关系区渲染走查（卡 3.6；卡 6.3 改 pane 制）：仓内无 jsdom/@testing-library
+// 关系区渲染走查（pane 制）：仓内无 jsdom/@testing-library
 // （既有纪律：不引新依赖），用 react-dom/server renderToString 直渲染展示层 `CharacterRelationsView`（数据由 props 注入）。
 // 覆盖：两个 pane（render 时按 `pane` 只渲一个）/ 组头「类型 · 条数」/ 行（对方姓名 + 方向箭头 + 备注）/
 //       「双向」徽标 / 各自 pane 的添加入口与空态 / 删除入口（**不再有折叠态**——其他关联本身即 tab）。

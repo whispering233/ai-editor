@@ -1,4 +1,4 @@
-// 参考资料列表页（卡 12.8）
+// 参考资料列表页
 // - 点击标题 = 行内编辑（Enter 提交 / Esc 取消 / 失焦保存）；单击行（标题 / 按钮区以外）= 进详情页
 // - 行信息 = [标题、分类、标签、来源]（来源列**只认 `url`**——kind / file_name / source 是文件机制遗留字段，不读）
 // - 新建入口收敛为**一个**（#/references/new）：名称 + 可选 URL + 分类 + 标签 + 正文块编辑器；
@@ -363,7 +363,7 @@ interface RefRowProps {
   onRelationCreated: () => void;
 }
 
-/** 列表行（卡 11.1 + R3 表格平铺）：单行 tr，四列 [标题（点击行内编辑）、分类、标签、来源] + 删除；来源列只认 `url`（有 url → 可点击链接，
+/** 列表行（R3 表格平铺）：单行 tr，四列 [标题（点击行内编辑）、分类、标签、来源] + 删除；来源列只认 `url`（有 url → 可点击链接，
  * 否则不显示来源）；单击行 = 进详情页；右键菜单 [注入会话上下文、建立关联] 复用 */
 function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowProps) {
   const type = (item.summary?.type as string | undefined) ?? DEFAULT_REFERENCE_TYPE;
@@ -378,7 +378,7 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
   const [nameValue, setNameValue] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // Ctrl/Cmd+S（B2）：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
+  // Ctrl/Cmd+S：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
   useSaveShortcut(() => commitEdit(), editing);
 
   /** 点击标题进入行内编辑（预填当前名） */
@@ -460,7 +460,7 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
           </button>
         )}
       </td>
-      {/* 分类列（2026-09 卡 18.1）：分类 = 类型徽标 → `TypeChip`（描边式，与标签列的 tint 实底两套形态语言；
+      {/* 分类列（2026-09）：分类 = 类型徽标 → `TypeChip`（描边式，与标签列的 tint 实底两套形态语言；
           此前是裸文字——分类既不像标签也不像类型，两页还各手抄一份中文名映射） */}
       <td className="max-w-28 px-3 py-2">
         {referenceTypeLabel(type) !== "" && (

@@ -111,7 +111,7 @@ export default function EntityDetail({
   const [deleteRelationTarget, setDeleteRelationTarget] = useState<RelationSummaryItem | null>(
     null,
   );
-  /** 「变更记录 N 条」展开状态（S5.4：下方渲染状态预览区块） */
+  /** 「变更记录 N 条」展开状态（下方渲染状态预览区块） */
   const [deltaOpen, setDeltaOpen] = useState(false);
   /** 设定层级修改态（I3b：修改/清除上级——先建后删，防数据丢失） */
   const [hierarchySaving, setHierarchySaving] = useState(false);
@@ -255,7 +255,7 @@ export default function EntityDetail({
     }
   }
 
-  // Ctrl/Cmd+S 保存（B2）：页面级保存注册（本页无行内编辑注册者）
+  // Ctrl/Cmd+S 保存：页面级保存注册（本页无行内编辑注册者）
   useSaveShortcut(() => handleSave(), detail !== null && form !== null);
 
   /** 设置字段值（tags/select 等通用入口） */
@@ -477,7 +477,7 @@ export default function EntityDetail({
         />
       )}
 
-      {/* 状态预览区块（S5.4：元信息行入口展开；位于表单上方） */}
+      {/* 状态预览区块（元信息行入口展开；位于表单上方） */}
       {detail && deltaOpen && (
         <ComputePreview
           type={entityType}
@@ -671,7 +671,7 @@ export default function EntityDetail({
         </div>
       )}
 
-      {/* 新增关联对话框（共用组件，详情模式：源固定为本实体，U8） */}
+      {/* 新增关联对话框（共用组件，详情模式：源固定为本实体） */}
       {relationDialogOpen && (
         <CreateRelationDialog
           source={{ type: entityType, id, name: detail?.name ?? "" }}

@@ -1,4 +1,4 @@
-// T2.2 project.json 存储模块测试：缺失返回 null / 写读往返 / 原子写不残留 / 损坏抛错
+// project.json 存储模块测试：缺失返回 null / 写读往返 / 原子写不残留 / 损坏抛错
 // + 项目规则文件读写（readAgentsFile/writeAgentsFile/agentsFileMtimeIso）
 import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

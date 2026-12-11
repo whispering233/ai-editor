@@ -1,4 +1,4 @@
-// lib/delta 纯函数测试（S5.4）：describeChange 四 op 摘要 / formatDeltaValue 边界 /
+// lib/delta 纯函数测试：describeChange 四 op 摘要 / formatDeltaValue 边界 /
 // targetTypeLabel 映射 / diffStateFields 状态差异
 import { describe, expect, it } from "vitest";
 import type { DeltaChange } from "@whispering233/ai-editor-shared";

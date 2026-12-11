@@ -173,7 +173,7 @@ projectRoutes.post("/open", async (c) => {
  // 打开顺序：**先开新项目成功后再关旧的**——否则 openProjectDatabase 抛错时 currentProject 悬挂指向已关闭的旧项目（后续请求 → 500）；
  // open 失败 = 操作未生效。schema 版本：旧版本 → 删库重建（.v{n}.bak + 重置空树、清空回收站）；**未来版本 → 409 PROJECT_VERSION_NEWER**。
   try {
- // 打开管道（卡 2.8）：与开机路径 detectProject 共用 `openProjectDatabase`——
+ // 打开管道：与开机路径 detectProject 共用 `openProjectDatabase`——
  // 版本对齐（迁移/重建/迁移前快照）与未来版本拒绝只有一处实现
     let activeDb: Db;
     let result: MigrationResult;
@@ -202,7 +202,7 @@ projectRoutes.post("/open", async (c) => {
     if (lastRoot !== null) {
       writeLastProject(lastRoot, dir);
     }
- // S4.2 启动一致性校验：打开项目即以大纲节点软删为准补标 DB 关联记录
+ // 启动一致性校验：打开项目即以大纲节点软删为准补标 DB 关联记录
  //（先 DB 后 JSON 崩溃窗口的幽灵形态兜底，幂等；无软删节点不输出日志）
     logSoftDeleteReconcile(reconcileSoftDelete(project));
 
@@ -225,7 +225,7 @@ projectRoutes.post("/open", async (c) => {
   }
 });
 
-// GET /api/v1/project/list —— 书架列表（S1.5）：扫描创作根各工作区目录下含 project.json 的工作区
+// GET /api/v1/project/list ——书架列表：扫描创作根各工作区目录下含 project.json 的工作区
 projectRoutes.get("/list", (c) => {
   const root = requireProjectRoot();
  // 目录不存在 → 该类型暂无工作区（不报错——新建创作根首次启动的正常状态）
@@ -273,7 +273,7 @@ projectRoutes.get("/export", (c) => {
     }
   }
 
- // 备份管道复用（B2.2 提取）：WAL checkpoint + fflate zipSync（键序稳定）
+ // 备份管道复用：WAL checkpoint + fflate zipSync（键序稳定）
   const zipData = createBackupZip(project);
 
   // Content-Disposition：ASCII fallback + RFC 5987 filename*（中文/空格书名编码安全）
@@ -399,7 +399,7 @@ projectRoutes.get("/export-novel-epub", (c) => {
   return zipDownload(c, entries, "application/epub+zip", novelEpubFileName(project.config.name), "book.epub");
 });
 
-// ============ 导入与备份管理（B2.2） ============
+// ============ 导入与备份管理 ============
 
 /** 上传大小上限（50MB；ora-4 复核保留——zip 含 data.db，正常项目远小于此） */
 export const MAX_IMPORT_SIZE = 50 * 1024 * 1024;
@@ -595,7 +595,7 @@ projectRoutes.put("/config", async (c) => {
         `current_position 指向的大纲节点不存在或已软删: ${current_position}`,
       );
     }
- // 章级收窄（卡片 1.1）：「当前位置」表达写作进度，只承载在章上——卷太粗、
+ // 章级收窄：「当前位置」表达写作进度，只承载在章上——卷太粗、
  // 场景太碎；非章 → 400 VALIDATION_ERROR（收窄仅限写入侧，读侧不校验存量值）
     if (node.type !== "chapter") {
       throw new HttpError(
@@ -797,7 +797,7 @@ projectRoutes.post("/backup", async (c) => {
   const data = await parseBackupBody(c);
  // kind 显式传 "manual"：name undefined 时 writeBackup 内部不 sanitize、无标签段
   const backup = writeBackup(project, { name: data.name, kind: "manual" });
- // 自动推送（卡 7）：手动备份成功后无条件推一次（**fire-and-forget**，不 await；不受节流、不推进
+ // 自动推送：手动备份成功后无条件推一次（**fire-and-forget**，不 await；不受节流、不推进
  // lastAutoPushAt；推的内容 = 最新一份 = 刚生成的这份）。推送失败不影响备份响应
   void autoPushAfterManualBackup(project);
   return c.json(ok({ backup }));
@@ -928,7 +928,7 @@ projectRoutes.post("/rename", async (c) => {
   // lastProject 跟随新目录：否则重启后按旧路径直达——目录已不在，启动恢复只能退回书架
   writeLastProject(root, targetDir);
 
- // 云端书目录跟随改名（卡 4）：**不阻塞本地改名**（云端慢/不可达时改名照常成功）；
+ // 云端书目录跟随改名：**不阻塞本地改名**（云端慢/不可达时改名照常成功）；
  // 失败只记日志——下一轮同步按 `-<projectId>` 回退扫描仍能定位（云端目录名暂时落后）
   void renameCloudDir(project).catch((err: unknown) => {
     console.error("[cloud] 云端书目录改名失败（不阻塞本地改名，下次同步会按 id 重新定位）:", err);

@@ -1,4 +1,4 @@
-// lib/delta-create 纯函数测试（S12.3；S13.3 收紧：变更目标仅实体类型——DELTA_TARGET_TYPE_OPTIONS
+// lib/delta-create 纯函数测试（目标仅实体类型——DELTA_TARGET_TYPE_OPTIONS
 // 不含 outline_node、节点字段选项已删除）：字段选项（实体 schema keys）、op 推断
 // （数组 add/remove、标量 set/update）、changes 构造（update 自动 from）、值解析（数字字段）
 import { describe, expect, it } from "vitest";
@@ -41,7 +41,7 @@ describe("entityDeltaFieldOptions（字段名 = shared ENTITY_DATA_SCHEMAS keys�
       "personality",
       "motivation",
     ]);
- // 2026-09（卡片 2.1）：不可变字段不参与 Delta（docs/db/10-db-novel.md「人物 data 分层」）
+ // 2026-09：不可变字段不参与 Delta（docs/db/10-db-novel.md「人物 data 分层」）
     expect(opts.some((o) => o.key === "role" || o.key === "description")).toBe(false);
     expect(opts.some((o) => o.key === "ability_panel")).toBe(false); // 面板叶子走嵌套路径，整树不进下拉
     expect(opts.some((o) => o.key === "status" || o.key === "abilities")).toBe(false); // 已移除

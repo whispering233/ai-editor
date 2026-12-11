@@ -1,7 +1,7 @@
-// G2 提案类工具测试：时间轴时间点重排（propose_reorder_timepoints，G2 修订，
-// 取代 F9 的 propose_reorder_events——事件不再带 time_label，语义序载体变为时间点实体）
+// 提案类工具测试：时间轴时间点重排（propose_reorder_timepoints
+// 取代已废弃的 propose_reorder_events——事件不再带 time_label，语义序载体变为时间点实体）
 // 覆盖：tool_result 仅 { proposal_id(prop_ 前缀), summary } 无预览细节（2026-08 修订）/
-// **不落盘**（调用后时间点序零变化——与 S6.7 reorder_timepoints 对比的核心差异）/
+// **不落盘**（调用后时间点序零变化——与 reorder_timepoints 对比的核心差异）/
 // 集合相等校验（缺/多/重复 → 抛错，LLM 幻觉漏时间点喂回自纠）/ references 全量快照
 // （每个时间点自身 updated_at）/ preview changes（仅变化时间点、name 缺失用 id）/
 // signal aborted（AbortedError）

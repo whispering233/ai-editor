@@ -1,4 +1,4 @@
-// 工作区类型路由守卫测试（卡 3）：requireKind + KIND_MISMATCH / PRACTICE_NOT_FOUND 的错误面
+// 工作区类型路由守卫测试：requireKind + KIND_MISMATCH / PRACTICE_NOT_FOUND 的错误面
 //
 // **形态：经 `startServer` 装配真实 app**（不是手搭 Hono）——守卫的挂载点只在 `index.ts` 一处，
 // 手搭 app 会把「index.ts 少挂一组」这类缺陷漏掉（本卡的核心风险正是漏挂/顺序挂错）。
@@ -167,7 +167,7 @@ describe("工作区类型守卫（requireKind）", () => {
   });
 
   it("反向：requireKind(\"practice\") 在小说工作区上 → 400 KIND_MISMATCH（文案随被要求的 kind）", async () => {
- // 练习路由组本体属卡 5（尚未挂载）——这里只验守卫双向：占位组 + requireKind("practice")
+ // 练习路由组本体尚未挂载——这里只验守卫双向：占位组 + requireKind("practice")
     const app = new Hono();
     app.onError(errorHandler());
     app.use("/api/v1/practice/*", requireKind("practice"));
@@ -189,7 +189,7 @@ describe("工作区类型守卫（requireKind）", () => {
 });
 
 describe("proposal 路由组的工作区类型约束", () => {
-  // 端到端闭合：练习工作区上真造提案（工具面尚未按 kind 收窄，属卡 4）→ confirm 必须被守卫
+  // 端到端闭合：练习工作区上真造提案（工具面尚未按 kind 收窄）→ confirm 必须被守卫
   // 挡在 handler 之前（不落 character 行、不消费提案），而非 404 PROPOSAL_NOT_FOUND。
   it("练习工作区：真造提案 + confirm → 400 KIND_MISMATCH（不是 404，提案未被消费）", async () => {
     const practice = await startWorkspace("practice");

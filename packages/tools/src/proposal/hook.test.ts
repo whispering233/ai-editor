@@ -1,7 +1,7 @@
-// S6.6 提案类工具测试：伏笔（propose_create/update/advance/resolve/abandon_hook）
+// 提案类工具测试：伏笔（propose_create/update/advance/resolve/abandon_hook）
 // 覆盖：tool_result 仅 { proposal_id, summary } 无预览 / 完整提案结构（伏笔实体自身
 // updated_at + 节点级 updated_at 快照）/ **不落盘**（实体/关系表零变化——
-// S6.7 复合写对比核心差异）/ 伏笔不存在/软删/类型不一致、节点不存在抛错 /
+// 复合写对比核心差异）/ 伏笔不存在/软删/类型不一致、节点不存在抛错 /
 // signal aborted
 import { describe, expect, it } from "vitest";
 
@@ -162,7 +162,7 @@ describe("propose_advance_hook / propose_resolve_hook", () => {
     const hook = seedHook();
     expect(() => runProposeAdvanceHook(makeCtx(), { hook_id: "hook-999", node_id: "ch-1", description: "x" })).toThrow(/伏笔不存在或已软删/);
     expect(() => runProposeAdvanceHook(makeCtx(), { hook_id: hook.id, node_id: "ch-999", description: "x" })).toThrow(/大纲节点不存在或已软删/);
- // 锚点仅章（卡片 1.3）：推进/回收同样拒绍卷/场景
+ // 锚点仅章：推进/回收同样拒绍卷/场景
     expect(() => runProposeAdvanceHook(makeCtx(), { hook_id: hook.id, node_id: "sc-1", description: "x" })).toThrow(/伏笔锚点须为章/);
     expect(() => runProposeResolveHook(makeCtx(), { hook_id: hook.id, node_id: "vol-1", description: "x" })).toThrow(/伏笔锚点须为章/);
     softDeleteNode("ch-1");

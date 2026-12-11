@@ -1,4 +1,4 @@
-// 回收站路由测试（S4.3）：实体侧 restore/purge + GET 列表 entities 填充
+// 回收站路由测试：实体侧 restore/purge + GET 列表 entities 填充
 // 覆盖：列表 entities 字段（deletedAt camelCase 透传）、restore 计数与级联可见性恢复、
 // purge 未软删 400 拦截 + 物理清除、404 残留请求、非法 type 400。
 // 大纲侧端点行为由 outline.test.ts 既有用例覆盖（同一 trashRoutes 实例，此处仅挂载确认不冲突）。
@@ -39,7 +39,7 @@ function seedDelta(entityId: string): void {
     .run(`delta-${entityId}`, "sc-1", "character", entityId, "[]", "测试", 1, T0, T0);
 }
 
-/** 预插一条关系（A → B，db 直插：关系创建属 S3.4 已覆盖，本卡聚焦回收站行为） */
+/** 预插一条关系（A → B，db 直插：关系创建路径已有其它用例覆盖，这里只聚焦回收站行为） */
 function seedRelation(sourceId: string, targetId: string): void {
   const project = getCurrentProject()!;
   createRelation(

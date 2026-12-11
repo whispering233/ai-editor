@@ -1,4 +1,4 @@
-// 新建人物弹窗渲染走查（卡片 3.5）
+// 新建人物弹窗渲染走查
 // 仓内无 jsdom/@testing-library（既有纪律：不引新依赖），用 react-dom/server renderToString 直渲染
 // **内容体** `CreateCharacterFormBody`（弹窗外壳走 `createPortal`，SSR 不支持，见 `dialog.test.tsx` 同款边界）。
 // 覆盖：三段结构（基础信息必填 / 可选字段 / 能力面板）→ 必填内联错误 → 重名软提示 →

@@ -1,4 +1,4 @@
-// 关系路由测试（S3.4）：GET 查询（depth 1/2/3 + 过滤 + 可见性）/ POST 创建（判重/校验）/ DELETE 物理删
+// 关系路由测试：GET 查询（depth 1/2/3 + 过滤 + 可见性）/ POST 创建（判重/校验）/ DELETE 物理删
 // 覆盖：camelCase 响应、错误映射（409 RELATION_EXISTS / 400 / 404）、depth 必填与非法值
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
@@ -13,7 +13,7 @@ import { trashRoutes } from "./trash.js";
 const cycle = projectCycle();
 const app = createTestApp([
   { path: "/api/v1/relation", routes: relationRoutes },
-  // trash 路由（G2 occurs_at 测试：还原事件验证级联还原挂载）
+  // trash 路由（occurs_at 测试：还原事件验证级联还原挂载）
   { path: "/api/v1/trash", routes: trashRoutes },
 ]);
 
@@ -611,7 +611,7 @@ describe("PUT /relation/:id 更新元数据", () => {
   });
 });
 
-// ============ occurs_at 挂载（G2）：timepoint → event 1:n ============
+// ============ occurs_at 挂载：timepoint → event 1:n ============
 
 describe("occurs_at 1:n 挂载（G2）", () => {
  /** 种子：open 项目 + timepoint ×2 + event ×1（db 层直插，复用 createEntity），返回 { app, tp0, tp1, ev } */

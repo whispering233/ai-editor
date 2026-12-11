@@ -7,7 +7,7 @@
 // client/dialect/session，无 I/O；缓存省去每函数调用的重复分配）；测试并行多库互不干扰，
 // 连接关闭后随 WeakMap 键自然 GC，无泄漏。
 // - `$client` 可逆取回 native 连接：事务（withTransaction 保持 native db.transaction，
-// 连接级共享——见 15.2 验证记录①）、PRAGMA、自建迁移管线走 native 路径。
+// 连接级共享——见构建器验证记录①）、PRAGMA、自建迁移管线走 native 路径。
 
 import { drizzle, type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import type Database from "better-sqlite3";

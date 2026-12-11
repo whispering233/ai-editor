@@ -1,4 +1,4 @@
-// T2.1 连接与事务测试
+// 连接与事务测试
 // 断言 WAL 模式、自动建表、事务提交/回滚（含嵌套 SAVEPOINT）、user_version 跨重连持久性、关闭与临时文件清理
 import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";

@@ -1,7 +1,7 @@
 // 小说分析的停用词与保留词（**唯一数据源**；口径见 docs/design/80-text-analysis.md §3.4）
 //
 // 组成 = 百度停用词表（过滤后）∪ 自建三表（高频虚词 / 小说套话 / 语气拟声）。
-// **保留词白名单优先于本表**：命中的词即便在停用词表里也照常保留（见 tokenize 的清洗管线 L2.5）。
+// **保留词白名单优先于本表**：命中的词即便在停用词表里也照常保留（见 tokenize 的清洗管线 L5）。
 //
 // 百度表 provenance（不声称词条本身有授权——上游仓库只有文本、没有 LICENSE 文件）：
 // - 来源：https://cdn.jsdelivr.net/gh/goto456/stopwords@master/baidu_stopwords.txt（抓取日期 2026-11-29）

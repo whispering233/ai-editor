@@ -1,4 +1,4 @@
-// 常量断言测试（T1.2）：常量集与文档逐一核对
+// 常量断言测试：常量集与文档逐一核对
 // 文档来源：关系类型表、hook 字段、half_life 映射、工具目录
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { EntityType } from "../types/entity.js";
@@ -211,7 +211,7 @@ describe("工具常量", () => {
       "get_outline_path",
       "search_outline", // 大纲结构化检索（关键词 / 状态 / 标签 / 卷）
       "get_deduction_marks", // 推演边界标记（剧情推演）
-      "get_chapter_text", // 章正文只读（卡 12.9）
+      "get_chapter_text", // 章正文只读
       "search_manuscript", // 正文检索（跨章 LIKE，回命中章 + 片段）
       "compute_state",
       "get_delta_history",
@@ -325,7 +325,7 @@ describe("工具常量", () => {
   });
 
   it("分组无重叠且全量 64 个", () => {
-    expect(AUTO_TOOLS).toHaveLength(23); // +get_chapter_text（卡 12.9）、get_deduction_marks（剧情推演）、search_outline / search_manuscript（千章导航）
+    expect(AUTO_TOOLS).toHaveLength(23); // get_chapter_text、get_deduction_marks（剧情推演）、search_outline / search_manuscript（千章导航）
     expect(COMMON_TOOLS).toEqual(["web_search", "fetch_content"]); // 通用工具：两种工作区都注册
     expect(TOOL_NAMES).toHaveLength(64); // 44 + 练习七个（四只读 + 三写 AI 产出，均自动）+ 推演一个 + 批注一个 + 通用两个 + 大纲文本更新提案 + 千章导航两个
  // 各分组互不重叠

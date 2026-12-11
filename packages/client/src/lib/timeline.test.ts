@@ -1,5 +1,5 @@
-// lib/timeline 纯函数测试（C3；G2.3 修订）
-// 覆盖：拖拽插入位计算（eventDropOrder，双轨共用）、G2 双实体模型（buildTimelineModel——
+// lib/timeline 纯函数测试（C3）
+// 覆盖：拖拽插入位计算（eventDropOrder，双轨共用）、双实体模型（buildTimelineModel——
 // 时间点组块 + 事件挂载 + 未挂载兜底区）、事件拖入组块 order（eventOrderIntoGroup）、
 // 标签收集/筛选/解析、事件表单共享函数（eventFormFromDetail / buildEventDetailPatch——
 // C3 编辑对话框与 C4 详情页共用，原测试位于 timeline-detail.test.ts，随函数迁入本文件）
@@ -23,7 +23,7 @@ import {
   tagsToInput,
 } from "./timeline";
 
-/** 构造事件摘要（summary 关心 tags 与 description——G2 无 time_label） */
+/** 构造事件摘要（summary 关心 tags 与 description——无 time_label） */
 function eventOf(id: string, tags?: string[], description?: string): EntitySummary {
   const summary: Record<string, unknown> = {};
   if (tags !== undefined) summary.tags = tags;
@@ -50,7 +50,7 @@ function timepointOf(id: string, name: string): EntitySummary {
   };
 }
 
-/** 构造 occurs_at 挂载边（timepoint → event，G2 方向约定） */
+/** 构造 occurs_at 挂载边（timepoint → event，方向约定） */
 function mountOf(timepointId: string, eventId: string): RelationSummaryItem {
   return {
     id: `rel-${timepointId}-${eventId}`,

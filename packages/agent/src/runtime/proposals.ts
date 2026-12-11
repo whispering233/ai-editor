@@ -158,7 +158,7 @@ export const PROPOSAL_BUILDERS: Record<string, ProposalBuilder> = {
   propose_advance_hook: (ctx, args) => buildProposeAdvanceHook(ctx, args as never),
   propose_resolve_hook: (ctx, args) => buildProposeResolveHook(ctx, args as never),
   propose_abandon_hook: (ctx, args) => buildProposeAbandonHook(ctx, args as never),
-  // G2（取代 F9 的 propose_reorder_events）
+  // 取代已废弃的 propose_reorder_events
   propose_reorder_timepoints: (ctx, args) => buildProposeReorderTimepoints(ctx, args as never),
   propose_create_reference: (ctx, args) => buildProposeCreateReference(ctx, args as never),
 };

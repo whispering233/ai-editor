@@ -1,14 +1,14 @@
-// 执行层公共类型与参数提取辅助（S6.7）
+// 执行层公共类型与参数提取辅助
 //
-// 执行函数统一签名 (ctx, proposal)：proposal.args 是 S6.6 已规范化的执行形态（add_relation 已派生 source_type/target_type、hook 变更 args.description 承载描述），可直接消费；
-// proposal.summary 供 add_delta 取人类可读描述（S6.6 delta.ts：description 由执行器取 summary）。参数提取做运行时防御（防脏调用），提取失败抛错即失败（S7.5 转错误响应）。
+// 执行函数统一签名 (ctx, proposal)：proposal.args 是已规范化的执行形态（add_relation 已派生 source_type/target_type、hook 变更 args.description 承载描述），可直接消费
+// proposal.summary 供 add_delta 取人类可读描述（delta.ts：description 由执行器取 summary）。参数提取做运行时防御（防脏调用），提取失败抛错即失败（转错误响应）。
 // **执行类不注册 registry**（registry 是 LLM 可见工具表；执行函数仅由 executor 门面调用）。
 
 import type { ToolContext } from "../context.js";
 import type { Proposal } from "../proposal/types.js";
 
 /** 执行结果（统一携带 id：新对象 id 或操作对象 id；扩展字段 camelCase）。duplicated=true：幂等命中——(node_id, hook_id, relation_type) 已有记录，未重复写。
- * id 可选（F9/G2）：reorder_timepoints 是批量操作无单对象 id，返回 { reordered: n } 即可；其余执行器均携带 id（S7.5 响应 result 透传，未要求 id 必在）。 */
+ * id 可选：reorder_timepoints 是批量操作无单对象 id，返回 { reordered: n } 即可；其余执行器均携带 id（响应 result 透传，未要求 id 必在）。 */
 export type ExecutorResult = { id?: string; duplicated?: boolean } & Record<string, unknown>;
 
 /** 执行函数统一签名：直接消费 Proposal（args 规范化形态 + summary），返回可序列化结果或抛错 */

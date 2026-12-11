@@ -1,11 +1,11 @@
-// 分析类工具共享辅助（S6.4/S6.5）：中止检查 + 实体关系图 + 章节序索引
+// 分析类工具共享辅助：中止检查 + 实体关系图 + 章节序索引
 // 纯函数模块，单一职责：被 analysis/ 各工具与测试复用，不持有状态。
 
 import { deriveChapterOrderFromTree, findOutlineNode, readOutlineFile, readProjectFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode, OutlineFileTree, RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 
-/** 工具取消专用错误：signal 中止时抛出。 name = "AbortError"（与 DOMException 同名约定）——S7.4 executor 据此区分「SSE 断开取消」（**不喂回 LLM、
+/** 工具取消专用错误：signal 中止时抛出。 name = "AbortError"（与 DOMException 同名约定）—— executor 据此区分「SSE 断开取消」（**不喂回 LLM
  * 不计失败轮**）与「工具执行失败」（结构化喂回 LLM 自纠）。 */
 export class AbortedError extends Error {
   constructor(message = "工具执行已中止（aborted）") {
@@ -57,7 +57,7 @@ export function intersectSets<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): T[] {
   return out;
 }
 
-// ============ 章节序索引（S6.5） ============
+// ============ 章节序索引 ===========
 
 /** 章节序索引：一次读树 + 推导章节序，供工具内多次「节点 → 章序号」查询（口径：全局**章**序号、跨卷连续累计，root → 卷 → 章先序遍历；scene 归入所属 chapter 不单独编号；
  * 节点 move 后下次构建自动更新，不落库）。**软删可见性**：软删节点视为不可见——chapterOf 返回 null（级联软删保证其子树一并软删，无需逐祖先检查）。 */
@@ -69,7 +69,7 @@ export interface ChapterIndex {
  * 写作进度而非规划终点，与伏笔/孤儿工具口径一致）：
  * 1. current_position 已设置且可推导章号 → 该章序号
  * 2. 未设置/节点不存在/无章号 → 退化**最后一个未软删章**（合理默认；软删章不可作
- *    写作进度基准——章号是位置序含软删章，可见性由本退化分支处理，卡片 2.7）
+ *    写作进度基准——章号是位置序含软删章，可见性由本退化分支处理）
  */
   currentChapter: number | null;
 }

@@ -14,7 +14,7 @@
 // - 其余 4xx/5xx、超时、网络错误 → 502 `CLOUD_UNREACHABLE`
 // - 404 **不抛错**：`list()` 返回 null（目录不存在，由调用方决定 MKCOL），`remove()` 幂等返回
 //
-// 范围：卡 2 只实现上述四个动词（配置/连通性测试用）。GET（下载）与 MOVE（原子改名）在
+// 范围：只实现上述四个动词（配置/连通性测试用）。GET（下载）与 MOVE（原子改名）在
 // 推送/拉取卡片按同一 `davFetch` 模板补——不在本卡预先实现未被调用的代码。
 
 import { HttpError } from "../middleware/error.js";

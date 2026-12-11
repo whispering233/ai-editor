@@ -380,7 +380,7 @@ export function SettingRail({
     }
   }
 
-  // Ctrl/Cmd+S（B2）：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
+  // Ctrl/Cmd+S：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
   useSaveShortcut(() => {
     const node = editingId !== null ? findSettingNode(roots ?? [], editingId) : null;
     if (node) return commitEdit(node);
@@ -844,7 +844,7 @@ export function SettingRail({
                 {node.children.length} 个子设定
               </span>
             )}
-            {/* 行尾操作区（T1：标签徽标 + 新建子设定 + 删除——标签收进行尾、删除按钮恒贴行尾；
+            {/* 行尾操作区（标签徽标 + 新建子设定 + 删除——标签收进行尾、删除按钮恒贴行尾；
               行级删直接软删不弹确认（H2）；右键菜单替代行级问 AI） */}
             <span className="ml-auto flex shrink-0 items-center gap-1.5">
               {/* 标签徽标（summary.tags 前 3，统一字段；替代已废弃的 category 徽标） */}
@@ -885,7 +885,7 @@ export function SettingRail({
                   />
                 </span>
               )}
-              {/* 新建子设定（卡 4，DESIGN.md `data-row`）：与 Enter 建子级同一路径（startCreate），
+              {/* 新建子设定（DESIGN.md `data-row`）：与 Enter 建子级同一路径（startCreate），
                   插在删除左侧、悬停箭头右侧；任意设定都可作父（无层级深度限制） */}
               <Button
                 color="default" variant="text"
@@ -926,7 +926,7 @@ export function SettingRail({
       );
       return (
         <li key={node.id}>
-          {/* 节点行：折叠箭头 | 名称（点击行内编辑）| 子设定数 | 行尾区（标签徽标 + 删除，T1）；
+          {/* 节点行：折叠箭头 | 名称（点击行内编辑）| 子设定数 | 行尾区（标签徽标 + 删除）；
               可拖拽（编辑态/自身拖拽中/busy 禁用，防输入误拖与嵌套拖动）；
               tabIndex=-1 使行可聚焦（选中后按 Enter 触发新建子级 onKeyDown）；
               行级右键菜单（RowContextMenu）——注入会话上下文（focus_entity_type=setting）+

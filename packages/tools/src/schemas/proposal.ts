@@ -213,7 +213,7 @@ export const proposeAbandonHookArgsSchema = Type.Object(
 
 export type ProposeAbandonHookArgs = Static<typeof proposeAbandonHookArgsSchema>;
 
-// ============ 时间轴（proposal/reorder-timepoints.ts，G2） ============
+// ============ 时间轴（proposal/reorder-timepoints.ts） ============
 
 /** propose_reorder_timepoints 入参：timepoint_ids——LLM 按时间点 name 语义识别先后后产出的 **有序时间点 id 全量序列**（须覆盖当前全部未软删时间点，
  * 缺/多/重复由生成时校验拒绝）； maxItems 与列表 limit 上限同源（`MAX_ENTITY_LIST_LIMIT`，不在此复述数字）。 */

@@ -185,7 +185,7 @@ function renderField(
   return text === "" ? null : `${spec.label}：${text}`;
 }
 
-/** get_chapter_text 摘要（卡 12.9）：节点名 + 分页位置合成一行——offset / max_chars 逐字段分行读不出「从第 N 字起读 M 字」的语义；offset 口径与工具截断提示的 `offset=` 一致。
+/** get_chapter_text 摘要：节点名 + 分页位置合成一行——offset / max_chars 逐字段分行读不出「从第 N 字起读 M 字」的语义；offset 口径与工具截断提示的 `offset=` 一致。
  * 节点 id 解析失败 / names 缺失 → 只留动词短语行（不泄漏裸 id，同 summarizeToolCall 约定）。 */
 function summarizeChapterText(
   args: Record<string, unknown>,

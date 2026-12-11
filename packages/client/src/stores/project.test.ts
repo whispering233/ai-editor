@@ -1,5 +1,5 @@
-// project store 测试（S1.4：openProjectAt 的 rebuilt toast、loadConfig 的 loadError 区分）
-// + S1.5：书架 loadBookshelf 成功/失败、buildWorkspacePath 路径拼接（卡 8 起按 kind 拼）
+// project store 测试（openProjectAt 的 rebuilt toast、loadConfig 的 loadError 区分）
+// 书架 loadBookshelf 成功/失败、buildWorkspacePath 路径拼接（按 kind 拼）
 // + loadAgents/saveAgents（加载/保存 + 外部修改检测）
 // mock lib/api 模块（保留 ApiError 类真实实现）
 import { afterEach, describe, expect, it, vi } from "vitest";

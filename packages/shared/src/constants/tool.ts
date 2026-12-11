@@ -43,9 +43,9 @@ export const QUERY_TOOLS = [
   "query_relationships",
   "get_outline",
   "get_outline_path",
-  "search_outline", // C2：大纲结构化检索（关键词 / 状态 / 标签 / 卷）
+  "search_outline", // 大纲结构化检索（关键词 / 状态 / 标签 / 卷）
   "get_deduction_marks", // 推演边界标记（剧情推演）
-  "get_chapter_text", // 章正文只读（卡 12.9：分页拉取 content_text 投影）
+  "get_chapter_text", // 章正文只读（分页拉取 content_text 投影）
   "search_manuscript", // 正文检索（跨章 LIKE 检索，回命中章 + 片段；千章书的导航入口）
   "compute_state",
   "get_delta_history",
@@ -82,18 +82,18 @@ export const PROPOSAL_TOOLS = [
   "propose_outline_node",
   "propose_move_node",
   "propose_delete_node",
-  "propose_update_outline_node", // C1：既有节点文本更新（标题 / 计划摘要 / 章实际摘要）
+  "propose_update_outline_node", // 既有节点文本更新（标题 / 计划摘要 / 章实际摘要）
   "propose_create_hook",
   "propose_update_hook",
   "propose_advance_hook",
   "propose_resolve_hook",
   "propose_abandon_hook",
-  "propose_reorder_timepoints", // G2（注记）：LLM 按时间点 name（时间标签）语义排序 → 提案确认
+  "propose_reorder_timepoints", // 注记：LLM 按时间点 name（时间标签）语义排序 → 提案确认
   "propose_create_reference", //：AI 建议保存参考资料（外部素材/灵感笔记）
 ] as const;
 
 /** 执行类工具（不暴露给 LLM，「执行类」，共 13 个）：用户确认提案后由 Tool Executor 调用；advance_hook/resolve_hook/abandon_hook 为复合写
- * （delta_records 记 status 变化 + relation_records 插 advances/resolves，一次提交）；reorder_timepoints 为批量重排（G2：按新序事务内重写 sort_order 0..n-1，取代 F9 reorder_events） */
+ * （delta_records 记 status 变化 + relation_records 插 advances/resolves，一次提交）；reorder_timepoints 为批量重排（按新序事务内重写 sort_order 0..n-1，取代 reorder_events） */
 export const EXECUTOR_TOOLS = [
   "create_entity",
   "update_entity",

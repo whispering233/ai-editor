@@ -1,4 +1,4 @@
-// WebDAV 客户端测试（卡 2）：窄 XML 解析 / 请求形态（URL 编码 / 认证头） / 错误映射
+// WebDAV 客户端测试：窄 XML 解析 / 请求形态（URL 编码 / 认证头） / 错误映射
 //
 // 契约：docs/design/40-cloud-sync.md §2（传输层只做 WebDAV、出站走全局 fetch）、
 // docs/api/error-code.md（四个云错误码映射）。全部用 stub 的 fetch——不打真实网络。

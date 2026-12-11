@@ -1,4 +1,4 @@
-// startServer 集成测试（T6.1）：
+// startServer 集成测试：
 // health 探活 / SPA fallback（fixture clientDist）/ 静态文件 / 未知 API 404 /
 // clientDist 缺失优雅降级 / 端口策略（分段起点默认、窗口内 +1、严格单端口报错）/ close 释放
 import { createServer, type Server } from "node:http";

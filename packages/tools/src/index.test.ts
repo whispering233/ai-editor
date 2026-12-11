@@ -1,6 +1,6 @@
-// 冒烟测试：验证 @whispering233/ai-editor-tools 入口可正常导入（T0.3 语义）
+// 冒烟测试：验证 @whispering233/ai-editor-tools 入口可正常导入（语义）
 // 冒烟断言为新入口形态：注册表 API + 工具副作用注册（查询 12 + 分析 5 +
-// S6.5 伏笔 5 + S6.6 提案 17 + S6.7 卡 12.9（get_chapter_text）1 + D4（get_deduction_marks）1
+// 伏笔 5 + 提案 17 + get_chapter_text 1 + D4（get_deduction_marks）1
 // + 练习 7（四读三写，scope = practice）+ 通用 2（web_search / fetch_content，scope = common）
 // + 剧情推演 1（submit_deduction_round，scope = novel + deductionExclusive）
 // + 段落批注 1（submit_annotations，scope = novel + annotationExclusive）= 51 个；执行 13 个不暴露）；
@@ -17,7 +17,7 @@ describe("@whispering233/ai-editor-tools 入口冒烟", () => {
     expect(typeof m.registerTools).toBe("function");
     expect(typeof m.getTool).toBe("function");
     expect(typeof m.listTools).toBe("function");
- // 查询工具实现导出（S6.3）
+ // 查询工具实现导出
     expect(typeof m.runGetEntity).toBe("function");
     expect(typeof m.runSearchEntities).toBe("function");
     expect(typeof m.runQueryRelationships).toBe("function");
@@ -27,7 +27,7 @@ describe("@whispering233/ai-editor-tools 入口冒烟", () => {
     expect(typeof m.runGetDeltaHistory).toBe("function");
     expect(typeof m.runGetEntitySummary).toBe("function");
     expect(typeof m.runSearchManuscript).toBe("function"); // 正文检索（search_manuscript）
- // 提案工具实现导出（S6.6）
+ // 提案工具实现导出
     expect(typeof m.runProposeCreateEntity).toBe("function");
     expect(typeof m.runProposeAddDelta).toBe("function");
     expect(typeof m.runProposeAdvanceHook).toBe("function");

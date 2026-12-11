@@ -1,4 +1,4 @@
-// 「导入 md 新建」的 frontmatter 取值（卡 12.8）：纯函数走查，重点是**没把握的边界不给惊喜**
+// 「导入 md 新建」的 frontmatter 取值：纯函数走查，重点是**没把握的边界不给惊喜**
 // （未闭合当普通正文、title 空回退文件名、只有 frontmatter 时正文为空串）。
 // 契约：docs/api/30-api-entity.md「参考资料正文的导入导出」。
 import { describe, expect, it } from "vitest";

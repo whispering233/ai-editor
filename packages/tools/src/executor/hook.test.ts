@@ -1,13 +1,13 @@
-// S6.7 执行类工具测试：伏笔生命周期复合写（advance_hook / resolve_hook / abandon_hook）
+// 执行类工具测试：伏笔生命周期复合写（advance_hook / resolve_hook / abandon_hook）
 // 覆盖：
-// - 复合写正确性：delta_records 记 status 变化（**op=set**，卡 1.9：物化事实字段不声明 from，
+// - 复合写正确性：delta_records 记 status 变化（**op=set**，物化事实字段不声明 from
 // description=args.description）+ relation_records 插 advances/resolves（大纲节点 → hook），一次提交
 // - **幂等**：同 (node_id, hook_id, relation_type) 重复调用不重复写（delta/relation 均不重复，
 // 返回已有 id + duplicated）；不同节点推进正常新增；abandon 按「已记 to=abandoned 的 delta」判重
 // - **原子性**：delta 插入后 relation 插入抛错（mock createRelation）→ 整体回滚无半状态
 // （含 data.status 未被改写——状态同步随事务回滚）
 // - 终态守卫：resolved/abandoned 伏笔不可再推进/回收/废弃；节点/伏笔不存在抛错
-// - **状态同步（S6.7 修复轮必须改）**：复合写事务内 data.status 同步落地——生命周期链
+// - **状态同步**：复合写事务内 data.status 同步落地——生命周期链
 // advance → resolve → 再 advance 抛终态错误；同 hook 两次不同节点推进后 computeState
 // 无 conflicts；幂等命中路径不更新
 // - abandon 幂等**JSON 解析精确判定**：非 status 字段的 to=abandoned delta 不误命中
@@ -109,7 +109,7 @@ describe("advance_hook（复合写：delta + advances 一次提交）", () => {
     const hookId = makeHook("身世之谜", { status: "planted" });
     const result = executeAdvanceHook(makeCtx(), advanceProposal(hookId, "ch-1", "第 12 章发现玉佩"));
     expect(result.id).toMatch(/^rel-/);
- // delta：op=set 单点状态（卡 1.9：物化事实字段不声明 from），description = args.description
+ // delta：op=set 单点状态（物化事实字段不声明 from），description = args.description
     const deltas = hookDeltas(hookId);
     expect(deltas).toHaveLength(1);
     expect(deltas[0]).toMatchObject({
@@ -123,7 +123,7 @@ describe("advance_hook（复合写：delta + advances 一次提交）", () => {
     const relations = hookRelations(hookId);
     expect(relations).toHaveLength(1);
     expect(relations[0]).toMatchObject({ sourceType: "outline_node", sourceId: "ch-1", targetId: hookId, relationType: "advances" });
- // 状态同步（S6.7 修复轮）：复合写事务内 data.status 同步为 progressing（终态守卫/列表分组读它）
+ // 状态同步：复合写事务内 data.status 同步为 progressing（终态守卫/列表分组读它）
     expect(getEntity(temp.db, hookId)!.data.status).toBe("progressing");
   });
 
@@ -165,7 +165,7 @@ describe("advance_hook（复合写：delta + advances 一次提交）", () => {
       [{ field: "status", op: "set", to: "progressing" }],
     ]);
  // computeState（atNodeId=ch-2：章序前缀 = [ch-1, ch-2]）：data.status 是物化事实（基座即最新值），
- // set 重放不再产生假 conflicts（卡 1.9 修订前：首条 delta 的 update-from 必然对不上）
+ // set 重放不再产生假 conflicts（首条 delta 的 update-from 必然对不上）
     const result = computeState(temp.db, temp.dir, { targetType: "hook", targetId: hookId, atNodeId: "ch-2" });
     expect(result!.state.status).toBe("progressing");
     expect(result!.appliedDeltas.map((d) => d.nodeId)).toEqual(["ch-1", "ch-2"]);
@@ -232,7 +232,7 @@ describe("advance_hook（复合写：delta + advances 一次提交）", () => {
     expect(() => executeAdvanceHook(makeCtx(), advanceProposal(char, "ch-1"))).toThrow(/伏笔不存在或已软删/);
     const hookId = makeHook("正常伏笔");
     expect(() => executeAdvanceHook(makeCtx(), advanceProposal(hookId, "ch-999"))).toThrow(/大纲节点不存在或已软删/);
- // 锚点仅章（卡片 1.3）：executor 直写 db 绕过 REST，必须在执行层拒绝卷/场景
+ // 锚点仅章：executor 直写 db 绕过 REST，必须在执行层拒绝卷/场景
     expect(() => executeAdvanceHook(makeCtx(), advanceProposal(hookId, "sc-1"))).toThrow(/伏笔锚点须为章/);
     expect(() => executeResolveHook(makeCtx(), resolveProposal(hookId, "vol-1"))).toThrow(/伏笔锚点须为章/);
   });

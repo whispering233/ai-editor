@@ -1,6 +1,6 @@
-// S6.6 提案类工具测试：实体（propose_create/update/delete_entity）
+// 提案类工具测试：实体（propose_create/update/delete_entity）
 // 覆盖：tool_result 仅 { proposal_id(prop_ 前缀), summary } 无预览细节（2026-08 修订）/
-// **不落盘**（调用后实体零变化——与 S6.7 执行工具对比的核心差异）/
+// **不落盘**（调用后实体零变化——与执行工具对比的核心差异）/
 // 引用不存在/已软删抛错/ signal aborted（AbortedError）
 import { describe, expect, it } from "vitest";
 

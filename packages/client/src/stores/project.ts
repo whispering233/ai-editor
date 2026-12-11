@@ -1,5 +1,5 @@
 // 项目状态（config + outline 树——顶栏标题映射、多页共用，避免重复请求）
-// S1.4 扩展：loadError（区分「未打开项目」与网络失败）、openProjectAt/createProjectAt/closeProject
+// loadError（区分「未打开项目」与网络失败）、openProjectAt/createProjectAt/closeProject
 import { create } from "zustand";
 import { WORKSPACE_DIRS } from "@whispering233/ai-editor-shared";
 import type {
@@ -66,7 +66,7 @@ interface ProjectState {
   loadBookshelf: () => Promise<void>;
  /** 打开项目（POST /project/open）：成功刷新 config/outline；rebuilt 时 toast 提示 */
   openProjectAt: (path: string) => Promise<void>;
-  /** 创建项目（POST /project/create）后**接着打开**（create 本身不打开项目，见 S1.2）；
+  /** 创建项目（POST /project/create）后**接着打开**（create 本身不打开项目）；
    * `config.kind` 落工作区类型（缺省 novel）、`config.author_id` 落练习工作区关联的预置作家 */
   createProjectAt: (path: string, config?: CreateProjectBody["config"]) => Promise<void>;
  /** 关闭当前项目（POST /project/close）：清空本地 config/outline */
@@ -129,7 +129,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   loadOutline: async (options) => {
     if (get().outlineLoading) return;
-    // withMetadata 按页开启（卡 12.5）：带 stats 的树供大纲页/章详情页展示章的 textLength
+    // withMetadata 按页开启：带 stats 的树供大纲页/章详情页展示章的 textLength
     const withMetadata = options?.withMetadata === true;
     set({ outlineLoading: true, outlineError: null });
     try {
@@ -177,11 +177,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
   openProjectAt: async (path) => {
     const res = await apiOpenProject(path);
- // open 响应含完整 config（S1.2），直接用省一次请求；outline 需重新拉取（新项目树不同）
+ // open 响应含完整 config，直接用省一次请求；outline 需重新拉取（新项目树不同）
     set({ config: res.config, loadError: null });
   // 切换项目后清空规则缓存（旧项目数据不串项目；设置页按项目重新加载）
     set({ agents: null, agentsProjectId: null, agentsError: null, agentsExternalModified: false });
- // L3（oracle U4 审核）：切项目后清除未消费的大纲定位目标（旧 id 对新树无意义，防残留）
+ // 切项目后清除未消费的大纲定位目标（旧 id 对新树无意义，防残留）
     useUiStore.getState().clearFocusOutlineNode();
     if (res.rebuilt) {
  // 删库重建提示（「向客户端提示已重建」）
@@ -202,7 +202,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   },
 
   createProjectAt: async (path, config) => {
- // create 不打开项目（S1.2：open 才打开）；创建成功 → open 进入项目
+ // create 不打开项目（open 才打开）；创建成功 → open 进入项目
     await apiCreateProject(path, config);
     await get().openProjectAt(path);
   },
@@ -220,7 +220,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       agentsError: null,
       agentsExternalModified: false,
     });
- // L3（oracle U4 审核）：关闭项目同样清除未消费的大纲定位目标
+ // 关闭项目同样清除未消费的大纲定位目标
     useUiStore.getState().clearFocusOutlineNode();
   },
 

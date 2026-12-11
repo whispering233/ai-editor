@@ -1,4 +1,4 @@
-// `cloud-remote-books-dialog` presenter 渲染走查（卡 23.7）：仓内无 jsdom，用 react-dom/server
+// `cloud-remote-books-dialog` presenter 渲染走查：仓内无 jsdom，用 react-dom/server
 // 直渲染 presenter（容器 `CloudRemoteBooksDialog` 的拉取/导入副作用走浏览器手测）。
 // 契约 = docs/ui/DESIGN.md §书架主页 `cloud-remote-books-dialog`：行 = 书名（回退目录名）+ 元信息 +
 // 行尾状态（「本机已有」/「无备份」置灰、可导入给「导入」）；另有加载 / 空 / 失败三态。

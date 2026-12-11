@@ -30,19 +30,19 @@ export function MainPanel({
   /** 打开/展开右栏聊天（悬浮问 AI 的「点击必有反应」兜底：桌面收起态展开、小屏抽屉打开）；
    * 返回是否真的发生了打开/展开（false = 右栏本就可见，本次点击无可见变化） */
   onOpenChat: () => boolean;
-  /** 桌面态标记（F7）：中栏 flex-1 弹性吸收左右栏固定宽之外的剩余空间；小屏回退默认 50% 百分比 */
+  /** 桌面态标记：中栏 flex-1 弹性吸收左右栏固定宽之外的剩余空间；小屏回退默认 50% 百分比 */
   isDesktop: boolean;
   /** 左栏 / 右栏收起态（桌面态）：`MainToolbar` 据此让出顶带开关的 48px 槽位 */
   sidebarCollapsed: boolean;
   chatCollapsed: boolean;
-  /** 专注模式（卡 13.4，仅章正文页）：`MainToolbar` 与「问 AI」悬浮球均不渲染（专注态 AI 入口整体不可达是有意口径，
+  /** 专注模式（仅章正文页）：`MainToolbar` 与「问 AI」悬浮球均不渲染（专注态 AI 入口整体不可达是有意口径，
    * 见 DESIGN.md §Layout「专注模式」）；内容区与滚动容器不变 */
   focusMode?: boolean;
   children: ReactNode;
 }) {
   const loadConfig = useProjectStore((s) => s.loadConfig);
   const config = useProjectStore((s) => s.config);
-  /** 当前页面焦点（C1 悬浮问 AI：注入右栏 = focus 小条；null = 普通进入聊天） */
+  /** 当前页面焦点（悬浮问 AI：注入右栏 = focus 小条；null = 普通进入聊天） */
   const currentFocus = useUiStore((s) => s.currentFocus);
   const setFocusContext = useChatStore((s) => s.setFocusContext);
   const requestFocusInput = useChatStore((s) => s.requestFocusInput);
@@ -81,7 +81,7 @@ export function MainPanel({
       {/* 当日码字悬浮面板（DESIGN.md「当日码字悬浮面板」）：必须挂在滚动区**之外**的绝对定位宿主上
           （随内容滚动会跑位）；入口 z 20 在「问 AI」z 30 之下、位置在其正上方 */}
       <StatsHud focusMode={focusMode} />
-      {/* 中栏右下悬浮「问 AI」（C1，用户反馈 #3）：绝对定位于中栏容器（不越到右栏，
+      {/* 中栏右下悬浮「问 AI」（用户反馈 #3）：绝对定位于中栏容器（不越到右栏，
           滚动区外不随内容滚动）；点「无焦点」= 普通进入聊天，聚焦右栏输入框。
           「点击必有反应」（用户反馈跟进）：右栏收起/小屏抽屉关着时先展开打开（onOpenChat），
           无项目打开时不置 disabled（会吞掉点击与 tooltip）而是轻提示引导。

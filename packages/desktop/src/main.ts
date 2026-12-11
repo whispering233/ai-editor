@@ -100,7 +100,7 @@ function requestFlush(win: BrowserWindow): Promise<boolean> {
   });
 }
 
-/** 关窗拦截（卡 C1）：退出必须经 flush 通道，不在 `before-quit` 里抢跑 `closeServer()`—— 落盘还要打 HTTP，服务端必须活到那时。
+/** 关窗拦截：退出必须经 flush 通道，不在 `before-quit` 里抢跑 `closeServer()`—— 落盘还要打 HTTP，服务端必须活到那时。
  * 流程 = preventDefault → 请渲染侧落盘 → 成功放行；失败 / 超时问一次（默认与 Esc 都是「留在这里」）。 */
 function guardCloseFlush(win: BrowserWindow): void {
   let flushing = false; // 等待期间（落盘 + 可能的一次确认框）的第二次 close 只拦、不再发请求

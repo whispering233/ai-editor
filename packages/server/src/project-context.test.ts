@@ -71,7 +71,7 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
  // outline.json：空树 + schema_version 同步
       const outline = JSON.parse(readFileSync(join(dir, "outline.json"), "utf8"));
       expect(outline).toEqual({ id: "root", type: "root", schema_version: config.schema_version, children: [] });
- // data.db：SQLite 文件 + user_version 已写（S1.1 审核建议：避免 open 时无意义重建）
+ // data.db：SQLite 文件 + user_version 已写（审核建议：避免 open 时无意义重建）
       const dbHead = readFileSync(join(dir, "data.db"));
       expect(dbHead.subarray(0, 15).toString("utf8")).toBe("SQLite format 3");
       expect(getUserVersion(project.db)).toBe(SCHEMA_VERSION);
@@ -81,7 +81,7 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
   });
 });
 
-// ============ 启动路径的版本对齐（卡 2.8：开机直达不再跳过迁移） ============
+// ============ 启动路径的版本对齐（开机直达不再跳过迁移） ============
 
 const T0 = "2026-08-01T10:00:00Z";
 
@@ -180,7 +180,7 @@ describe("启动路径的版本对齐（卡 2.8）", () => {
   });
 });
 
-// ============ 全新空库（卡 2.9：缺 data.db 的书不得被重建 + 重置大纲） ============
+// ============ 全新空库（缺 data.db 的书不得被重建 + 重置大纲） ============
 
 /** 造「缺 data.db 的书」：project.json + 有内容的 outline.json，不建 data.db */
 function seedBookWithoutDb(dir: string): void {

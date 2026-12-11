@@ -1,4 +1,4 @@
-// 项目路由测试（S1.2）：create / open（含 schema 删库重建）/ close / config GET/PUT
+// 项目路由测试：create / open（含 schema 删库重建）/ close / config GET/PUT
 // 覆盖：三文件初始化与版本号写入、路径校验（相对路径/符号链接）、版本不匹配重建 + 备份、
 // currentProject 单例切换与清空、current_position 章节点校验 + 非章（卷/场景）拒绝
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -44,7 +44,7 @@ import {
   MAX_PROMPT_OVERRIDE_CHARS,
 } from "@whispering233/ai-editor-shared";
 
-// 卡 7：自动推送的两条**事件路径**在路由层被 fire-and-forget 接线（服务层语义见 `cloud/auto-push.test.ts`）。
+// 自动推送的两条**事件路径**在路由层被 fire-and-forget 接线（服务层语义见 `cloud/auto-push.test.ts`）。
 // 这里 mock 三个出口，只断言「被调用」与「reject 不影响响应」；常量与其余导出保持真实实现。
 vi.mock("../cloud/auto-push.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../cloud/auto-push.js")>();
@@ -209,7 +209,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  setProjectRoot(null); // 清理创作根模块状态（S1.5），防跨测试泄漏
+  setProjectRoot(null); // 清理创作根模块状态，防跨测试泄漏
 });
 
 // ============ POST /api/v1/project/create ============
@@ -231,7 +231,7 @@ describe("POST /project/create", () => {
     expect(config.backup_frequency_minutes).toBe(10);
  // outline.json：空树 + 同步 schema_version
     expect(readOutlineFile(dir)).toEqual({ id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
- // data.db：user_version 已写（S1.1 审核建议：避免 open 时无意义重建）
+ // data.db：user_version 已写（审核建议：避免 open 时无意义重建）
     const db = openDatabase(join(dir, "data.db"));
     try {
       expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
@@ -1310,7 +1310,7 @@ describe("GET/PUT /project/prompts", () => {
   });
 });
 
-// ============ GET /api/v1/project/list（书架模式 S1.5） ============
+// ============ GET /api/v1/project/list（书架模式） ============
 
 describe("GET /project/list（书架：创作根各工作区目录扫描）", () => {
  /** 在创作根下造一个工作区（<目录>/<name>/ 含 project.json，updated_at 可控；kind 可显式给） */
@@ -2361,7 +2361,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     initProjectDir(bookDir, { ...makeConfig("proj-imp-kind-books", "小说书"), kind: "novel" });
     const openRes = await postJson("/api/v1/project/open", { path: bookDir });
     expect(openRes.status).toBe(200);
- // 包：同 id 但 kind = practice（手工改坏/错放目录的包）→ 不得把 practice 写进 books/（卡 11 的 kind 归一残留轴）
+ // 包：同 id 但 kind = practice（手工改坏/错放目录的包）→ 不得把 practice 写进 books/（kind 归一残留轴）
     const srcDir = makeTmpDir();
     initProjectDir(srcDir, { ...makeConfig("proj-imp-kind-books", "别的名字"), kind: "practice", language: "en" });
     const before = diskState(bookDir);
@@ -2745,7 +2745,7 @@ describe("导出/导入 zip 条目（ora-4）", () => {
   });
 });
 
-// ============ 卡 7：自动推送的路由接线（fire-and-forget） ============
+// ============ 自动推送的路由接线（fire-and-forget） ============
 
 describe("卡 7 自动推送接线", () => {
   beforeEach(() => {

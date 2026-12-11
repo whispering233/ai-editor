@@ -112,7 +112,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   // 当前树是否带了联查统计（章 `metadata.textLength`）：概览的「继续写作」要显示章字数
   const outlineWithMetadata = useProjectStore((s) => s.outlineWithMetadata);
   const loadOutline = useProjectStore((s) => s.loadOutline);
-  // 列表用于 rootPath（buildWorkspacePath 拼新建目录）+ 根首页两分区的行数据（S13.4：有书时列出可打开）
+  // 列表用于 rootPath（buildWorkspacePath 拼新建目录）+ 根首页两分区的行数据（有书时列出可打开）
   const bookshelf = useProjectStore((s) => s.bookshelf);
   const bookshelfLoading = useProjectStore((s) => s.bookshelfLoading);
   const bookshelfError = useProjectStore((s) => s.bookshelfError);
@@ -128,7 +128,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   // 引导表单状态
   const [bookName, setBookName] = useState("");
   const [bookError, setBookError] = useState<string | null>(null);
-  /** 有书形态下书籍点击打开失败的行内错误（S13.4；describeOpenError 映射，同 pathError 模式） */
+  /** 有书形态下书籍点击打开失败的行内错误（describeOpenError 映射，同 pathError 模式） */
   const [bookOpenError, setBookOpenError] = useState<string | null>(null);
   /** 小说分区的新建表单是否展开（练习分区没有新建入口——作家是产品预置的） */
   const [createOpen, setCreateOpen] = useState(false);
@@ -143,7 +143,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   const [submitting, setSubmitting] = useState(false);
   // 导入备份（Sidebar 独有能力搬入书架主页——zip + 书名，同名二选一冲突态）
   const [importOpen, setImportOpen] = useState(false);
-  // 从云端恢复（卡 23.7）：列云端书目录 → 导入为本机新书（新机器路径，入口在页头「导入备份」旁）
+  // 从云端恢复：列云端书目录 → 导入为本机新书（新机器路径，入口在页头「导入备份」旁）
   const [cloudRestoreOpen, setCloudRestoreOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importName, setImportName] = useState("");
@@ -167,7 +167,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   }, [outline]);
   // 导出进行态（防连点）
   const [exporting, setExporting] = useState(false);
-  // 删书确认框（卡 23.5）：非 null = 打开；目标恒带项目 id（删的是不是当前书按 id 判定）
+  // 删书确认框：非 null = 打开；目标恒带项目 id（删的是不是当前书按 id 判定）
   const [deleteTarget, setDeleteTarget] = useState<BookDeleteTarget | null>(null);
   // 当前书行内重命名（仅当前打开书；行内输入态，Enter/失焦提交、Esc 取消）
   const [renaming, setRenaming] = useState(false);
@@ -304,7 +304,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   async function handleCreateWorkspace(e: FormEvent) {
     e.preventDefault();
     const name = bookName.trim();
-    // 书名校验复用 lib/book-name（与导入同款规则——L3 防路径逃逸，错误文案直接用于内联提示）
+    // 书名校验复用 lib/book-name（与导入同款规则——防路径逃逸，错误文案直接用于内联提示）
     const nameError = validateBookName(name);
     if (nameError !== null) {
       setBookError(nameError);
@@ -373,7 +373,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     setBookError(null);
   }
 
-  /** 打开其他路径（S1.4 保留能力；绝对路径 openProjectAt） */
+  /** 打开其他路径（保留能力；绝对路径 openProjectAt） */
   async function handleOpenPath(e: FormEvent) {
     e.preventDefault();
     if (!path.trim()) {
@@ -471,7 +471,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }
 
-  /** 导入同名冲突评估（B2：同名不再 409，前端二选一；预填 `<名> (2)` 可编辑；
+  /** 导入同名冲突评估（同名不再 409，前端二选一；预填 `<名> (2)` 可编辑；
    * 粘性冲突态直到明确选择/改名；预填导致的 onChange 不退出冲突态） */
   function evaluateImportConflict(next: string) {
     const trimmed = next.trim();
@@ -692,7 +692,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
                 <UploadOutlined className="text-sm" />
                 导入备份
               </Button>
-              {/* 从云端恢复（卡 23.7）：新机器路径——列云端备份并导入为本机新书（不自动打开）；
+              {/* 从云端恢复：新机器路径——列云端备份并导入为本机新书（不自动打开）；
                   不新增一级导航，入口只在该行 */}
               <Button className="shrink-0" onClick={() => setCloudRestoreOpen(true)}>
                 从云端恢复…
@@ -807,7 +807,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
                 <ul className="divide-y divide-hairline-soft overflow-hidden rounded-lg border border-border">
                   {partitions.novel.map((book) => {
                     // 当前书判定按**项目 id**（不是书名）：同名不同 id 并存时按 name 会高亮错书
-                    //（纯函数 isCurrentBook，卡 23.5 收口；行为级用例见 lib/shelf.test.ts）
+                    //（纯函数 isCurrentBook，收口；行为级用例见 lib/shelf.test.ts）
                     const isCurrent = isCurrentBook(book, config);
                     // 行容器 = div：行内既要有「打开」又要行尾垃圾桶，而 HTML 不允许按钮嵌套
                     // ——整行 <button> 包图标按钮是无效结构（点击冒泡成「打开」）
@@ -893,7 +893,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               </>
             )}
 
-            {/* 打开其他路径（S1.4 保留能力，折叠；次级操作；不依赖列表，错误形态同样可用） */}
+            {/* 打开其他路径（保留能力，折叠；次级操作；不依赖列表，错误形态同样可用） */}
             <div className="mt-4 border-t border-border pt-3">
               <button
                 type="button"
@@ -1169,7 +1169,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         }
       />
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto @container">
-        {/* 单栅格 bento（不嵌套第二套栅格）：故事卡 2/3 列（唯一 hero）+ 右列 1/3 列（继续写作 + 最近会话）。
+        {/* 单栅格 bento（不嵌套第二套栅格）：故事卡占 2/3 列（唯一 hero）+ 右列 1/3 列（继续写作 + 最近会话）。
             断点用**容器**宽度（`@min-[460px]`）而不是视口 `lg:`——右栏聊天展开时中栏只剩 ~309px。 */}
         <div className="grid grid-cols-1 gap-4 @min-[460px]:grid-cols-3">
           <StoryCard

@@ -139,7 +139,7 @@ export function CreateCharacterFormBody({
         <CharacterFieldsForm fields={mutableFields} values={values} onChange={onFieldChange} />
       </div>
 
-      {/* 段 3：能力面板（三选；结构快照深拷贝，见卡 3.5 契约） */}
+      {/* 段 3：能力面板（三选；结构快照深拷贝） */}
       <div className="flex flex-col gap-2 border-t border-border pt-3">
         <p className={SECTION_LABEL_CLASS}>能力面板</p>
         <div className="flex flex-wrap items-center gap-2">

@@ -1,4 +1,4 @@
-// 伏笔面板页（S9.1；替换 T7.1 占位壳）
+// 伏笔面板页（替换占位壳）
 // 路由：#/hooks（KNOWN_ROUTE_SEGMENTS + TabBar「伏笔」已就绪）
 // 数据：GET /api/v1/entity/hook（列表，EntitySummary：summary.status/summary.payoff_timing）+
 // GET /api/v1/relation?source_type=hook&relation_type=depends_on&depth=1（全量依赖边，行内「依赖:」展示）；
@@ -169,7 +169,7 @@ export default function HookPanel() {
 
   const config = useProjectStore((s) => s.config);
   const outline = useProjectStore((s) => s.outline);
- // 节点选择器只列章（卡片 1.3：伏笔锚点仅章——卷/场景写入必 400，不入选项）
+ // 节点选择器只列章（伏笔锚点仅章——卷/场景写入必 400，不入选项）
   const nodeOptions = chapterNodeOptions(outline);
   const writtenUnresolvedById = writtenUnresolvedByHookId(writtenUnresolved);
   const visibleItems =
@@ -378,7 +378,7 @@ export default function HookPanel() {
     setEditTarget(null);
   }
 
-  // Ctrl/Cmd+S 保存（B2）：仅编辑对话框打开时参与（其余情况快捷键落到下层/原生）
+  // Ctrl/Cmd+S 保存：仅编辑对话框打开时参与（其余情况快捷键落到下层/原生）
   useSaveShortcut(() => handleEditSave(), editTarget !== null);
 
   // ============ 新建 ============

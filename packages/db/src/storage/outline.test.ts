@@ -1,4 +1,4 @@
-// T2.2 outline.json 存储模块测试：读写 / 缺失语义 / 损坏抛错 / 节点查找 / 版本戳更新 / 路径
+// outline.json 存储模块测试：读写 / 缺失语义 / 损坏抛错 / 节点查找 / 版本戳更新 / 路径
 import { beforeEach, describe, expect, it } from "vitest";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

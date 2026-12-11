@@ -280,7 +280,7 @@ describe("领域工具装配", () => {
 });
 
 // ============ 6. 练习工作区（kind = practice）============
-// 2026-10 卡 4：AI 能力面按 kind 收窄——工具集是**结构性边界**（注册过滤，不靠提示词），
+// AI 能力面按 kind 收窄——工具集是**结构性边界**（注册过滤，不靠提示词），
 // 提示词同层按 kind 分叉（两份内核常量）。
 
 describe("练习工作区装配", () => {
@@ -326,7 +326,7 @@ describe("系统提示词", () => {
       const prompt = runtime.session.systemPrompt;
       expect(prompt).toContain("创作顾问");
       expect(prompt).toContain("不生成正文");
-      // 卡 12.9：正文可读、绝不改写（工具面无线工具——提示词只是双层证据的一层）
+      // 正文可读、绝不改写（工具面无线工具——提示词只是双层证据的一层）
       expect(prompt).toContain("绝不改写正文");
       expect(prompt).toContain("get_chapter_text");
       // 练习版要点不得出现在小说工作区（提示词按 kind 分叉）

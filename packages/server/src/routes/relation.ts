@@ -29,13 +29,13 @@ import { requireCurrentProject, type ProjectContext } from "../project-context.j
 export const relationRoutes = new Hono();
 
 /**
- * 伏笔关系源端校验（卡片 1.3 + 5.2）：`plants`/`advances`/`resolves` 的源端**必须是章大纲节点**。
- * - 源端不是大纲节点（实体等）→ 直接拒（卡片 5.2：反向组合无消费者，属数据卫生问题）；
+ * 伏笔关系源端校验：`plants`/`advances`/`resolves` 的源端**必须是章大纲节点**。
+ * - 源端不是大纲节点（实体等）→ 直接拒（反向组合无消费者，属数据卫生问题）；
  * - 源端是大纲节点但不是章（卷/场景）→ 拒（伏笔是章级叙事事件，与 Delta 锚点同口径）。
  *
  * **存在性/软删不在此报错**：交由 createRelation 的 ENDPOINT_NOT_FOUND → 400
  * VALIDATION_ERROR 统一处理（避免两处端点错误文案漂移）——仅当节点存在且未软删时校验层级。
- * 与 S13.3 target_type 白名单同模式：shared schema 不动、路由层 400；AI 提案通道
+ * 与 target_type 白名单同模式：shared schema 不动、路由层 400；AI 提案通道
  * （propose_add_relation）在 tools 层独立拒绝。
  */
 function assertHookRelationSourceChapter(project: ProjectContext, sourceType: string, sourceId: string): void {
@@ -74,10 +74,10 @@ relationRoutes.get("/", (c) => {
 // （label/description trim、空串删键、其余键保留）——归一只有这一处实现，路由内不手写 trim；与 PUT 同口径。
 relationRoutes.post("/", async (c) => {
   const project = requireCurrentProject();
-  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 relation_type 语法校验（trim 非空/≤32/禁控制字符，卡片 8.2）、字段校验）
+  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 relation_type 语法校验（trim 非空/≤32/禁控制字符）、字段校验）
   const data = await parseJsonBody(c, relationCreateReqSchema);
   const { source_type, source_id, target_type, target_id, relation_type, metadata } = data;
- // 伏笔关系源端仅章（卡片 1.3 + 5.2）：plants/advances/resolves 无条件要求源端为章大纲节点
+ // 伏笔关系源端仅章：plants/advances/resolves 无条件要求源端为章大纲节点
   if ((HOOK_RELATION_TYPES as readonly string[]).includes(relation_type)) {
     assertHookRelationSourceChapter(project, source_type, source_id);
   }
@@ -148,7 +148,7 @@ export function mapRelationError(err: unknown): never {
       case "RELATION_EXISTS":
         throw new HttpError(409, "RELATION_EXISTS", err.message);
       case "EVENT_ALREADY_MOUNTED":
- // occurs_at 1:n 重复挂载（G2）——409，与 RELATION_EXISTS 同冲突语义
+ // occurs_at 1:n 重复挂载——409，与 RELATION_EXISTS 同冲突语义
         throw new HttpError(409, "EVENT_ALREADY_MOUNTED", err.message);
       case "ENDPOINT_NOT_FOUND":
       case "INVALID_RELATION_TYPE":

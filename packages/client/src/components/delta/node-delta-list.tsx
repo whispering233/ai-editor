@@ -17,7 +17,7 @@ export function NodeDeltaList({
   reloadKey,
 }: {
   nodeId: string;
-  /** 外部刷新信号（S12.3：新建变更成功后 +1 重拉，同 RelationsView reloadKey 模式） */ reloadKey?: number;
+  /** 外部刷新信号（新建变更成功后 +1 重拉，同 RelationsView reloadKey 模式） */ reloadKey?: number;
 }) {
   const [deltas, setDeltas] = useState<DeltaRecord[] | null>(null);
   const [loading, setLoading] = useState(false);

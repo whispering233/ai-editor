@@ -1,4 +1,4 @@
-// entity-list 纯函数与配置测试（S3.5）：分页计算、摘要列配置完整性、单元格文案映射、创建首字段配置
+// entity-list 纯函数与配置测试：分页计算、摘要列配置完整性、单元格文案映射、创建首字段配置
 import { describe, expect, it } from "vitest";
 import {
   CREATE_FIRST_FIELD,

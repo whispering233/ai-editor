@@ -1,4 +1,4 @@
-// 根首页分区渲染守卫（卡 8；卡 6 改版：练习分区 = 预置作家卡 + 懒创建）：两个分区、小说侧新建、
+// 根首页分区渲染守卫（练习分区 = 预置作家卡 + 懒创建）：两个分区、小说侧新建、
 // 当前工作区高亮、练习卡列表与懒创建入口、五条练习路由的注册。
 //
 // 为什么扫源码不 SSR：Dashboard 的数据来自 zustand store（SSR 走 getServerSnapshot 初始 state），
@@ -65,7 +65,7 @@ describe("小说分区的新建表单（练习分区没有新建入口）", () =
 
   it("创建成功后刷新列表 + 创建即打开（小说侧行为不变）", () => {
     // 三句必须在**同一个函数里按序出现**：只断言「文件里出现过 await loadBookshelf();」是空断言
-    //（文件内共四处），删掉新建路径里的那一处照样绿（卡 8 P2）。
+    //（文件内共四处），删掉新建路径里的那一处照样绿（P2）。
     const create = dashboard.indexOf(
       'await createProjectAt(buildWorkspacePath(bookshelf.rootPath, "novel", name)',
     );

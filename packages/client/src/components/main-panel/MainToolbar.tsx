@@ -39,7 +39,7 @@ export function MainToolbar({
       )}
     >
       {/* 右端组：刷新（`ml-auto` 起右对齐）+ 小屏聊天开关
-          （问 AI 入口已迁至中栏右下悬浮按钮——C1） */}
+          （问 AI 入口已迁至中栏右下悬浮按钮） */}
       <Button
         color="default" variant="text"
         size="small"
