@@ -60,16 +60,8 @@ function isCloudSynced(documentsDir: string): boolean {
 }
 
 /**
- * 默认书库目录**候选链**（按优先级，调用方逐个试 `mkdir`，第一个成功的就是它）：
- *
- * 1. `<文档>/AI Editor` —— 符合用户直觉；但**跳过 OneDrive 重定向的文档目录**：
- * 我们把 `data.db`（SQLite）与备份 zip 放在书库内，实时云同步目录下会有锁竞争与冲突风险。
- * 2. `<主目录>/AI Editor` —— 不进云同步，且是用户能自己找到的地方。
- * 3. `<userData>/AI Editor` —— 应用数据目录，必定可写（前两项都不可用时的兜底）。
- *
- * 为什么需要链：Windows 上「文档」是已知文件夹，可能被重定向到**并不存在**的路径
- * （OneDrive 卸载后的注册表残留是常见成因），此时 `mkdir` 会直接抛错——
- * 不兜底就是「首次启动直接崩」（其他 Electron 应用踩过）。
+ * 默认书库目录候选链（按优先级逐个试 mkdir，第一个成功的就是它）：`<文档>/AI Editor` → `<主目录>/AI Editor` → `<userData>/AI Editor`。
+ * 跳过 OneDrive 重定向的文档目录（书库内放 data.db 与备份 zip，实时云同步会锁竞争）；Windows「文档」可能被重定向到**不存在**的路径（mkdir 直接抛错）⇒ 不兜底就是首次启动即崩。见 docs/design/50-desktop.md §2 配置与数据位置。
  */
 export function libraryRootCandidates(dirs: {
   documents: string;

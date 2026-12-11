@@ -1,25 +1,6 @@
-// 查询类工具：作家文风练习（四只读分页 + 三写 AI 自己的产出，2026-10 改版）
-//
-// 口径（docs/api/tool-calling.md「练习（2026-10）」、docs/design/60-practice.md §6/§7/§8）：
-// - get_practice_sample / get_practice_draft / get_free_draft / get_style_notes：分页读**范文快照**、
-//   **仿写稿**、**自由练习稿**、**作家风格说明**——四者都不进本轮上下文，AI 按需拉取；offset / max_chars
-//   与 get_chapter_text **共用同一对分页常量**（`query/manuscript.ts` 的 DEFAULT_TEXT_PAGE_CHARS /
-//   MAX_TEXT_PAGE_CHARS——文本分页预算单源，实现层 clamp）；截断时 text 末尾附续读提示
-//   （「截断必须显式告知」，docs/design/20-context.md §2）
-// - 三个写工具只写 **AI 自己的产出**（`feedback` / `topic` / `brief`）：工具面**没有任何写稿入口**
-//   （用户稿只有用户能写——结构性边界，不是提示词约束）；提交前逐条校验引用子串，不匹配即丢弃并计入
-//   dropped_quotes（不阻断、不重试）；空串 / 纯空白引用同样丢弃（否则 `includes("")` 恒真）
-// - 引用校验**按字段分源**：`sample_quotes` ⊆ 该形态的依据（仿写 = 范文 `text`、自由练习 = 风格说明
-//   （用户覆盖 `??` shared 预置）），`draft_quotes` ⊆ 用户稿 `draft`
-// - 写库一律经 db helper——禁止在工具层直写表（库写入唯一入口）
-//
-// **分页预算实测**（真路径 `truncateToolResultText(stringifyToolResult(结果))`，纯 CJK 文本、正文 = 页
-// 上限 `MAX_TEXT_PAGE_CHARS` + 1 字、信封字段取满 = 最长预置作品名 + `excerpt_label` 上限
-// `MAX_PRACTICE_EXCERPT_LABEL_CHARS`）：
-// - `get_practice_sample` 上限页 = **7163 tokens**（余量 10.5%）
-// - `get_style_notes` 上限页 = **7053 tokens**（余量 11.8%）
-// 两者都在单条上限 `TOOL_RESULT_MAX_TOKENS` 以内（续读提示与 `truncated` 标记不被外层截断切掉）。
-// 改任一上限前必须重走同一条路径（口径同 manuscript.ts）。
+// 查询类工具：作家文风练习（四只读分页 + 三写 AI 自己的产出）：契约见 docs/api/tool-calling.md §查询类（自动）与 docs/design/60-practice.md §6/§7/§8。
+// 分页常量与 get_chapter_text 同源（实现层 clamp）、截断必须显式告知（docs/design/20-context.md §2）；工具面**没有写稿入口**；改上限前重走 `truncateToolResultText(stringifyToolResult(...))` 实测（上限页 ≈7163 / ≈7053 tokens）。
+// 写库一律经 db helper——**禁止在工具层直写表**（库写入唯一入口，同 `docs/db/30-db-deduction.md` 的三表约束口径）。
 
 import {
   getPracticePiece,

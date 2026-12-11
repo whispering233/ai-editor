@@ -1,8 +1,5 @@
-// pi 运行时：会话上下文组成报告（调试页「会话上下文」的**唯一实现点**）——设计 = 20-context.md §2.2，契约 = docs/api/160-api-context.md。
-// **数据源零复刻**：全部建立在 pi 的会话投影上（`buildSessionProjection` + `getCurrentSystemMessage` / `getCurrentTools`）；
-// **不要**在这里重建装配（拼内核 + AGENTS + 工具注册表）——那是第二事实源，漂移时给出的是「看起来精确的错数」。
-// **数字口径**（与 §2.2 逐条对应，改这里要同步改）：只有字符数没有 token 估算（pi 的 `estimateTokens` 按 `chars/4`，中文系统性低估）；
-// token 只有一处 = 最近一次真实请求的 `input + cacheRead + cacheWrite`（`promptTokensOf`）；图片计张数；基底 = 压缩后的当前上下文。
+// 会话上下文组成报告（调试页「会话上下文」的**唯一实现点**）：设计见 docs/design/20-context.md §2.2，契约见 docs/api/160-api-context.md。
+// **数据源零复刻**（全部建立在 buildSessionProjection + getCurrentSystemMessage / getCurrentTools 上，不重建装配）；token 只有 promptTokensOf 一处，图片计张数。
 
 import { getCurrentSystemMessage, getCurrentTools, type Tool } from "@earendil-works/pi-ai";
 import {

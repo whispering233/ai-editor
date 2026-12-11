@@ -131,6 +131,8 @@
 
 ### 会话用量字段（`usage` / `speed`）
 
+> 实现：客户端 store 把 `tool_execution_end` 帧的 `result.details` 存为 `lastToolDetails`（提案载荷 ∪ shared `TOOL_DETAILS_TO_CLIENT`），唯一消费方 = 练习页点评卡 / 题目与推演候选的刷新信号。
+
 `turn_end` / `agent_end` 帧与 `GET /chat/sessions/:id/messages` 响应**共用同一形状**（服务端唯一实现点 = agent 包 `sessionUsage()`；口径 = pi `AgentSession.getSessionStats()`：assistant 消息 + `toolResult.usage` + `compaction` / `branch_summary` 的 usage + 独立 `usage` 条目（cache warming）四类累计）。
 
 `usage`：

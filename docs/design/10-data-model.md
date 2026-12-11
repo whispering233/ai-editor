@@ -79,6 +79,8 @@
 
 **为什么**：创作场景误删成本高，软删为还原留余地；关系与 Delta 随本体一并软删避免悬挂引用；可见性联动保证「还原必可见、可见必有效」。
 
+> 实现：级联软删的 UPDATE 是分片的——实体侧（`entity.ts`）只做实体级联所需的 UPDATE，relation / delta 的级联在各自查询模块与 server 侧的 `outline.ts` / `trash.ts` / 一致性补标里；同一件事不写第二份。
+
 ## 7. Schema 演进：user_version 三态分流
 
 以 data.db 的 `PRAGMA user_version` 为准**三态分流**：
@@ -88,6 +90,8 @@
 3. **低于（旧版本）** → **有迁移路径则按序增量迁移**（`db/src/migrations/` 按 version 序执行、每迁移一事务、失败回滚、`runMigrations` 时间戳快照 `data.db.v{n}.{时间戳}.bak`）；**无迁移路径才删库重建兜底**（备份 `.bak` 含 data.db，重建同步重置 outline.json）。
 
 `project.json`/`outline.json` 的 `schema_version` **只管 JSON 结构，不参与重建判定**。删库重建策略于正式发布终止（增量迁移机制替代）。
+
+> 实现：迁移改写 `data` 时**刷新 `updated_at`**（版本戳前移 ⇒ 基于旧快照的提案自动失效，与常规编辑同口径）；换表型迁移（SQLite 无法 ALTER 改 CHECK）沿用「建新表 → 拷数据 → drop 旧表 → rename」，换表后必须重新 prepare 语句（rename 前准备的会报 `SQLITE_SCHEMA`，不会自动重解析）。
 
 **全新空库短路**：`user_version = 0` 且**表结构与当前 DDL 一致**且**业务表无行** → 直接写入 `SCHEMA_VERSION`（**不重建、不备份、不碰 `outline.json`**）——覆盖「书目录有 `project.json` / `outline.json` 但缺 `data.db`」的场景；结构陈旧（旧 CHECK / 残留表）或有数据的 v0 库仍走重建兜底。**已知不对称**：备份包内的 v0 空库仍在导入侧被 409 拒绝（`validateBackupPackage` 复用 `hasMigrationPath`），而盘上同内容文件会被接受——偏差方向只宽松、无数据风险。
 
@@ -114,6 +118,7 @@
 - **挂载 = 通用关系表**：`occurs_at` 关系（timepoint → event，**1:n**，一个事件至多挂一个时间点；事件无挂载 = 未挂载，列表末尾「未挂载」兜底区）。
 - **双独立线性序**：`timepoint.sort_order` = 组间顺序（整组移动不动内部）；`event.sort_order` = 组内排序键（跨组拖拽即改挂载）。两组序完全正交，**拖拽 `sort_order` 为权威**，时间标签不解析不排序。
 - 事件/时间点 data 不产生 Delta（同 §8 语义）。
+- **迁移 003 的聚合口径**：`trim` 后同名合并为同一 timepoint，`sort_order` 按各组首个事件的出现序赋 `0..n-1`（旧数据无显式顺序可依）。
 
 ## 10. 对话历史持久化（pi session 文件）
 
@@ -130,6 +135,8 @@
 **不变式**：会话文件路径只能由「磁盘发现 + header id 映射」得到，**禁止用客户端传入值拼接路径**；删除会话 = 物理删文件（无回收站、无软删）。
 
 ## 11. 自动备份与恢复
+
+> 实现：自动备份定时器跟随当前项目生命周期（`setCurrentProject` 挂载启停）；`backup.ts`**不 import** middleware / cloud（避免循环依赖，tick 钩子由 `project-context.ts` 注册），排程条件是自动备份频率开启——自动推送挂在同一条 tick 链上，频率关闭就没有新档可推。
 
 备份是「恢复到备份时点」的版本管理（区别于导出 = 文件传输），**全部工作区级（跟随当前工作区）**：
 

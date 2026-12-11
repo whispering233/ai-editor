@@ -1,28 +1,5 @@
-// 「命令帮助」弹窗：工具条右端入口打开的静态文档——用途 = 「不让用户猜命令」的兜底
-// （docs/ui/DESIGN.md §Components 的 `command-help` 条：与工具条按钮集**同卡维护**，加按钮就补条目）。
-//
-// 三条口径：
-// ① 条目只列**真实存在**的入口：工具条按钮集（顺序与 editor-toolbar.tsx 一致）、编辑器内建的
-//    斜杠菜单 / 添加块按钮 / 块手柄（库默认开启，本仓没关）、以及库 keymap 里确有的快捷键。
-// ② 文案单源：库按钮与库菜单项的名字取库字典（`zh.formatting_toolbar.*.tooltip`、
-//    `zh.slash_menu.*.title`、`zh.side_menu.*`、`zh.drag_handle.*`、`zh.placeholders.default`），
-//    快捷键取 `zh.formatting_toolbar.*.secondary_tooltip` 经 `formatKeyboardShortcut` 平台化
-//    （Mac = ⌘B、Windows / Linux = Ctrl+B）——**不手抄**，换库版本即随动。
-//    两处字典里没有、只能取字面量（缺证不写，两条都已在装包产物里核实过）：
-//    - 撤销 / 重做：`@blocknote/core` 0.54.2 的 KeyboardShortcutsExtension
-//      （`src/extensions/tiptap-extensions/KeyboardShortcuts/KeyboardShortcutsExtension.ts`，
-//      编译进 `dist/src-Buuo5l7X.js`）的 keymap：`"Mod-z"` → `editor.undo()`，
-//      `"Mod-y"` / `"Shift-Mod-z"` → `editor.redo()`。键名字法在这里取字典的展示风格（`Mod+B`，
-//      加号 + 大写）而非 prosemirror 的 `Mod-z`（连字符 + 小写）——键位本身没变，只统一写法。
-//    - 本仓自绘的**六个**按钮名（撤销/重做/保存/写作设置/**命令帮助**/专注模式）：与
-//      editor-toolbar.tsx 的 label 手工同值（DESIGN.md 的「同卡维护」指的就是这里；库字典里没有任何
-//      一条是它们）。
-//    - 「保存」的说明里的自动保存时长**从 `AUTOSAVE_DELAY_MS` 插值**（不复述数字：改常量则文案随动，
-//      同 AGENTS.md「数值单源」纪律）。
-// ③ 样式只走 antd token / Tailwind 语义类：无硬编码色值 / 无 `!` 前缀类 / 无拼接类名
-//    （守卫 design-discipline.test.ts）。
-// 渲染位：`CommandHelpDialog` 是受控叶子（复用 components/ui/dialog.tsx，Esc / 遮罩 / 右上角关闭都由它兜住）；
-// 开合状态由工具条持有（本仓弹窗一律受控，不在 store 里另存一份）。
+// 「命令帮助」弹窗：工具条右端入口的静态文档（用途 =「不让用户猜命令」的兜底），契约见 docs/ui/DESIGN.md `command-help`——条目只列**真实存在**的入口，与工具条按钮集同卡维护。
+// 文案单源 = 库 zh 字典**经插值**（禁止手抄）；字典里没有的只有撤销 / 重做的 keymap（@blocknote/core 的 KeyboardShortcutsExtension）与本仓自绘六个按钮名，后者与 editor-toolbar 的 label 手工同值。
 import { formatKeyboardShortcut } from "@blocknote/core";
 import { zh } from "@blocknote/core/locales";
 import { blockTypeSelectItems } from "@blocknote/react";

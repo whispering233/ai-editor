@@ -1,8 +1,5 @@
-// pi 运行时：历史会话的上下文占用**估算**（契约 = docs/api/80-api-chat.md「会话用量字段」，口径 = 20-context.md §2.1）
-// 实时帧的占用来自 pi `getContextUsage()`（实测值），历史会话没有现场；pi 的内部估算器未导出，**公开的只有**
-// pi-ai 的 `estimateContextTokens`（`exports["./utils/*"]`）⇒ 本模块职责只一条：磁盘会话按 pi 的压缩感知重放，交给 pi-ai 估算。
-// **不自建估算器**：chars→token 是 pi 的口径（`CHARS_PER_TOKEN`），自己再写一份就是第二事实源。
-// **结果必须带 `estimated` 标记下发**（服务端置位）——估算值不得冒充实测。
+// 历史会话的上下文占用**估算**（实时帧的占用来自 pi getContextUsage，历史会话没有现场）：磁盘会话按 pi 的压缩感知重放后交给 pi-ai 的
+// estimateContextTokens——**不自建估算器**（chars→token 是 pi 的口径）；结果**必须带 estimated 标记**下发，估算值不得冒充实测。见 docs/design/20-context.md §2.1。
 
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { buildSessionProjection, convertToLlm, type SessionEntry } from "@earendil-works/pi-coding-agent";

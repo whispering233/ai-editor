@@ -1,32 +1,5 @@
-// @whispering233/ai-editor-db 实体 CRUD 查询
-//
-// （实体端点：列表 q/分页/排序 + 摘要字段、详情 + deltaCount、创建/部分更新/软删级联）、
-// （软删：常规查询默认过滤、级联软删关系与 Delta）、（updated_at 提案快照比对）。
-// 时间约定：ISO 8601 应用层写入（nowIso），模块内不生成时间。
-//
-// 摘要字段提取：**行内解析**（SELECT 整行 → JSON.parse → JS 提取）——
-// character → role/description/motivation/personality/ability_panel（2026-09：面板顶层分组名截断）、
-// setting → tags/description（M2）、location → type/description、hook → status/payoff_timing、
-// event → description/tags；
-// 取舍：json_extract 免全量 parse 但需按类型动态列，SQL 复杂化；MVP 数据量小，行内解析
-// 与 better-sqlite3 字符串列一致（chat.ts 同款风格），数据量大后再优化。
-// 级联软删边界：relations/deltas 的**查询**模块才建——本模块只做级联软删所需 UPDATE。
-//
-// 查询全部经 queryDb 走 drizzle 构建器（混合风格 4A）。
-// 语义逐句对照改造（git show 52c7c13^:packages/db/src/queries/entity.ts）：
-// - deleted_at IS NULL ↔ isNull；软删过滤语义不变
-// - name LIKE ? ↔ like(entities.name, `%${q}%`)——通配符 %/_ 原样透传（模糊搜索语义）
-// - 排序白名单（name/created_at/updated_at × asc/desc；`priority` 为固定升序档，`order` 不参与）↔ 动态选列对象 desc/asc（无字符串拼接）
-// - sort=priority 排 rank（2026-09）↔ json_extract + shared `CHARACTER_PRIORITIES` 顺序派生的 CASE 模板
-// - event/timepoint 固定排序 `sort_order IS NULL, sort_order ASC, id ASC` ↔ orderBy(sql 模板)（NULL 沉底）
-// - COUNT(*) ↔ count；IN 占位符 ↔ inArray（空集生成恒假 SQL，原生 IN (NULL) 语义等价）
-// - EXISTS 子查询（eventOccursAt）↔ sql 模板（跨表互引，builder 难表达，4A 允许）
-// - 热循环（moveEvent/moveTimepoint/moveSetting/reorderTimepoints 批量重写 sort_order）：
-// builder 版循环内每次 .run 重新编译 SQL（prepare 不复用）；数据量小可接受，
-// 如需极致性能可改 sql 模板（混合风格边界）——循环处注释明示
-// - data 等 JSON 列保持 text 模式：drizzle 行读出 string，写入 JSON.stringify，
-// parseDataColumn 防御解析不动（坏行返回 {}，已验证）
-// 事务沿用 withTransaction（native db.transaction），连接级共享已验证（构建器验证记录①）。
+// 实体 CRUD 查询（列表 q/分页/排序 + 摘要、详情 + deltaCount、创建/部分更新/软删级联）：契约见 docs/api/30-api-entity.md 各端点节；摘要字段 = **行内解析**（json_extract 要按类型拼动态列，换不到可测收益）。
+// 软删级联边界：本模块只做实体侧所需 UPDATE，relation / delta 的级联在各自查询模块（见 docs/design/10-data-model.md §6）；热循环重写 sort_order 时 builder 每次重编译 SQL，量小可接受。
 
 import type { DictionaryEntityType, EntityDirectoryItem, EntityRow, EntitySummary, EntityType, HookStatus, OutlineFileTree, RelationRow } from "@whispering233/ai-editor-shared";
 import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, generateEntityId, normalizeSourceUrl, panelTopLevelNames } from "@whispering233/ai-editor-shared";

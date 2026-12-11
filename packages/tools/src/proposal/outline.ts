@@ -1,20 +1,5 @@
-// 提案类工具：大纲（「提案类」3 个 + 文本更新 1 个）
-// propose_outline_node / propose_move_node / propose_delete_node / propose_update_outline_node
-//
-// 语义：只产出提案对象并返回 { proposal_id, summary }（2026-08 修订：tool_result 不含预览）；
-// **不落盘、不写任何数据**（create_outline_node/move_node/delete_node 对比的核心差异）。
-//
-// 生成时校验：
-// - propose_outline_node：parent_id 缺省挂根（**2026-09：只有 volume 能缺省挂根**；chapter 只能挂 volume、
-// scene 必须挂 chapter——assertCanHold 抛 INVALID_HIERARCHY）；父节点存在且未软删时采集
-// **存在性引用**（check: "exists"）——父节点版本戳含 children 变更，同父多提案不应互相误判过期
-// - propose_move_node：节点与目标父均存在且未软删，且目标父可容纳该层级（严格三层）；
-// 被移动节点采集版本快照（自身变更须拦截），目标父采集存在性引用
-// - propose_delete_node：节点存在且未软删（软删 + 递归子树，可回收站还原）；节点采集版本快照
-// - propose_update_outline_node：节点存在且未软删；result_summary **仅章**（卷/场景抛错）；
-// 节点采集版本快照（**快照 = 节点级 updated_at**）——`move` 只推进父节点版本戳、不碰被移动节点自身，
-// 故移动不会误杀文本提案（位置与文本正交，**这是有意口径**）；软删自身会推进 updated_at，
-// 叠加 requireOutlineNode 的软删过滤 ⇒ 已删节点无法再写摘要
+// 提案类工具：大纲（propose_outline_node / propose_move_node / propose_delete_node / propose_update_outline_node）——只产出提案，**不落盘**；校验与严格三层见 docs/api/tool-calling.md §提案类（需确认）、docs/design/10-data-model.md §2。
+// 引用快照：被移动 / 被删 / 被改的节点采集**节点级** updated_at，目标父只做存在性校验；move 只推进父版本戳 ⇒ 不误杀文本提案（位置与文本正交，有意口径）。
 
 import { assertCanHold } from "@whispering233/ai-editor-db";
 import type {

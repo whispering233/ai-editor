@@ -1,27 +1,5 @@
-// 时间轴列表页（双实体重构；行级交互对齐大纲）
-// 路由：#/timeline（1 段 → 列表页）；#/timeline/:id 详情页见 TimelineDetail.tsx（main.tsx 2 段分支）
-// 数据（双实体，「路由与数据」）：
-// GET /api/v1/entity/timepoint（时间点实体，恒按 sort_order 升序——组间顺序，拖拽为权威）
-// + GET /api/v1/entity/event（事件实体，恒按 sort_order 升序——组内排序键，拖拽为权威）
-// + GET /api/v1/relation?source_type=timepoint&relation_type=occurs_at&depth=1（挂载边，
-// timepoint → event 1:n——构建 eventId → timepointId 挂载映射）
-// + GET /api/v1/relation?source_type=event&relation_type=occurs_in&depth=1（全量锚定边，
-// 行内「N 节点」计数——同 HookPanel depEdges 模式）
-// （布局线框/双实体模型/双入口/双轨拖拽/信息层级/状态；行操作）
-// 关键交互：
-// - 新建时间点：POST /entity/timepoint（name = 时间标签文本）→ 时间轴末尾追加
-// - 新建事件（双入口）：顶部「+ 新建事件」= 不挂载（入未挂载区）；组尾「+ 在此时间点新建事件」=
-// POST /entity/event + POST /relation（timepoint → event，occurs_at 挂载该时间点）
-// - 拖拽（双轨）：时间点整组 = PUT /entity/timepoint/:id/move（只重排组间序，内部事件不动）；
-// 事件单条 = 同组 PUT /entity/event/:id/move；跨组 POST /entity/event/:id/move_to（改挂载+重排）
-// - 行级交互：单击事件行 = 详情（#/timeline/:id）、单击组标题行 = 时间点详情
-// （#/timepoints/:id 通用实体详情页，一级化）、点击事件名/时间点名 = 行内编辑
-// （PUT /entity/event/:id { name } / PUT /entity/timepoint/:id { name }）；「详情/编辑/重命名」
-// 按钮已移除（只留删除；AskAiButton 已移除——右键菜单替代）
-// - AI 排序：注入聊天预设指令（工具名 propose_reorder_timepoints 保证出现——LLM 依赖
-// 工具名发现）→ 提案卡确认后 Executor 重排 timepoint.sort_order → notifyDataChanged → 本页
-// useDataRefresh 自动重拉（无需本页处理刷新）
-// - 数据刷新：useDataRefresh 订阅 dataVersion（AI 提案确认写库 / MainToolbar 刷新按钮）
+// 时间轴列表页（双实体：timepoint 组 + event 挂载；`#/timeline` 列表，详情见 TimelineDetail.tsx）：数据与双轨拖拽见 docs/api/30-api-entity.md（两类列表恒按 sort_order 升序）。
+// 行级交互对齐大纲（单击事件行 = 详情、点名称 = 行内编辑、只留删除）；AI 排序提案确认后经 notifyDataChanged → useDataRefresh 自动重拉，本页不额外处理。
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Input } from "antd";

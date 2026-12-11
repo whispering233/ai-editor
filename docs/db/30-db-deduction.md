@@ -50,6 +50,8 @@
 
 ## 三表共同约束
 
+> 实现：draft 的生成章 `ch-*` 由**创建方（路由层）生成后传入**，db 层只存不生成（与大纲节点同一 id 空间）；`session.updated_at` 只随改名推进（轮次写入不碰 sessions 表）；JSON 列坏值降级（对象列 → `null`、数组列 → `[]`）。
+
 - **无外键、无索引、无软删**：跨表引用由写入侧守卫；删除 = 物理删（推演不进回收站，它不是创作数据）。
 - **JSON 列一律 text 模式**：`anchor` / `params` / `candidates` / `chapters` 防御解析（同全局约定）。
 - **写入面**：`deduction_rounds` 的唯一写入点 = `submit_deduction_round` 工具；`deduction_sessions` / `deduction_drafts` 只由 GUI 端点写。

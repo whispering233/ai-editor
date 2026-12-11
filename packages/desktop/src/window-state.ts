@@ -105,15 +105,8 @@ function defaultBounds(screens: readonly ScreenArea[]): WindowRect {
 }
 
 /**
- * 盘上的几何 → 本次要用的几何（三分支，口径见 `50-desktop.md` §4.3「越界兜底」）：
- *
- * 1. **完全落在**目标屏可用区内 → 宽高夹到 `[最小尺寸, 该屏]`，再按夹后的宽高重夹位置
- *    （宽度被抬到下限时右 / 下边缘会溢出）；
- * 2. **跨屏或溢出**该屏 → 不动尺寸位置，只要求与目标屏的可见交集 ≥ `WINDOW_GRAB_MIN`：
- *    双屏拉通是**正常用法**，一律夹进单屏会把用户的窗口越改越小；
- * 3. 交集不足（副屏被拔、分辨率大幅变化）→ 丢弃存储值，回落「主屏居中 + 默认尺寸」。
- *
- * 目标屏 = 交集最大的那一块（与 Electron `screen.getDisplayMatching` 同义）。
+ * 盘上的几何 → 本次要用的几何（三分支，口径见 docs/design/50-desktop.md §4.3 窗口几何记忆「越界兜底」）：完全落在屏内 → 宽高夹到 [最小尺寸, 该屏] 后重夹位置；
+ * 跨屏或溢出 → 不动尺寸位置，只要求与目标屏可见交集 ≥ WINDOW_GRAB_MIN（双屏拉通是正常用法）；交集不足（副屏被拔 / 分辨率剧变）→ 丢弃存储值，主屏居中 + 默认尺寸。
  */
 export function resolveWindowBounds(
   saved: WindowState | null,

@@ -1,30 +1,5 @@
-// 提案对象类型 + 构造辅助（proposal/模块公共层）
-//
-// **提案是服务端运行时对象**（仅内存、不落盘、随 SSE 推送 GUI；prop_ 前缀运行时 id，
-// 不跨 client——故定义在 tools 包而非 shared）。提案仓（TTL + 条数上限 + 项目绑定，
-// 两者数值单源 = agent `runtime/proposals.ts`）
-// 本模块只负责**产出提案对象结构**。
-//
-// 提案对象结构：
-// - proposal_id：prop_ 前缀（generateRuntimeId，id 约定）
-// - type：工具名（PROPOSAL_TOOLS 一员，executor 按名调度）
-// - args：**执行信息**——确认后调用执行工具所需的全部参数（端点类工具已把
-// id 解析为 {source_type, source_id} 等规范化形态，执行时可直接透传）
-// - project_id：项目绑定（confirm/reject 校验归属）
-// - references：被引用对象 id + updated_at 快照——实体/关系用自身 updated_at、
-// 大纲节点用节点级 updated_at；确认时按 kind 重校验
-// （存在性 + updated_at 比对，失败 409 PROPOSAL_STALE）。大纲**父容器**引用
-// （check: "exists"）只校验存在且未软删——父节点版本戳含 children 变更，
-// 同父下新增/移入本身就会推进它，按版本比对会误伤兄弟提案
-// - summary：一句话摘要（tool_result + GUI 展示）
-// - createdAt：ISO 8601（应用层写入约定；TTL 计算基准）
-// - preview（可选）：结构化预览细节（如 propose_reorder_timepoints 的 { changes: [...] }）——
-// 随 tool_execution_end 帧的 result.details 推送 GUI 展示提案卡；未设置时回退为
-// { type, summary, args }（既有提案工具的默认预览形态）。
-//
-// tool_result 语义（「返回语义」2026-08 修订）：propose_* 的 run 只返回
-// { proposal_id, summary }，**不含预览细节**——避免 LLM 误以为提案已生效而重复提案；
-// 完整预览随 tool_execution_end 帧的 result.details 推送 GUI。
+// 提案对象类型 + 构造辅助：**提案是服务端运行时对象**（仅内存、不落盘、随 SSE 推 GUI；prop_ 前缀运行时 id，故定义在 tools 而非 shared）。
+// 结构语义与 TTL 见 docs/design/30-agent-loop.md §2；references 粒度 = 实体 / 关系自身 updated_at、大纲节点**节点级** updated_at，父容器只做存在性校验（父版本戳含 children 变更，按版本比对会误伤兄弟提案）。
 
 import { getEntity } from "@whispering233/ai-editor-db";
 import { nowIso } from "@whispering233/ai-editor-db";

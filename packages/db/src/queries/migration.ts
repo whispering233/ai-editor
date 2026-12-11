@@ -291,31 +291,8 @@ export function checkpointWal(db: Db): void {
 }
 
 /**
- * 删库重建全流程：
- *
- * 1. **checkpoint + 关闭连接**：`wal_checkpoint(TRUNCATE)` 把 WAL 内容合并回主文件并截断，
- * 然后关闭连接——保证后续复制的是完整快照（WAL 一致性取舍见 backupDbFile 注释）
- * 2. **备份 data.db** → `data.db.v{n}.bak`（n=旧版本号；文件复制，原文件随后删除重建）
- * 3. **备份 outline.json** → `outline.json.v{n}.bak`（文件复制；非 SQLite 文件无 WAL 问题，
- * 复制保留原始字节，不存在时跳过备份）
- * 4. **删除旧库文件**（data.db + -wal + -shm，checkpoint 后 -wal 已截断但文件仍在，一并删除）
- * 5. **重建空库**：openDatabase（自动建表）→ setUserVersion(SCHEMA_VERSION)
- * 6. **重置 outline.json**：写最小空树（严格三层空树；与 readOutlineFile
- * 缺失语义的空树同形）——顶层 schema_version 同步写 SCHEMA_VERSION
- *
- * **清空回收站**：新库四张表全空，软删行（deleted_at 非 NULL）天然不存在，无需单独操作。
- * **project.json 不动**：其 schema_version 仅用于 JSON 结构判断，id/name 跨启动稳定。
- *
- * **崩溃窗口（MVP 可接受）**：步骤 4（删除旧库）与步骤 5（重建空库）之间进程崩溃 →
- * 磁盘上无 data.db（下次 open 自动重建空库），且旧库备份已留档不丢数据；
- * 但同版本号多次重建会覆盖旧备份（命名 v{n}.bak 不带时间戳，的
- * 「各自留档」仅对不同版本号成立）——MVP 阶段无真实用户数据，可接受。
- *
- * @param db 待重建的连接（流程内关闭；调用方丢弃原引用，使用返回值中的新连接）
- * @param dir 项目根目录
- * @param dbPath data.db 绝对路径
- * @param oldVersion 重建前的旧版本号（备份文件名与 fromVersion 用）
- * @returns 新连接（已开库、版本号已写、表已建）+ 重建结果
+ * 删库重建全流程（checkpoint + 关连接 → 备份 data.db / outline.json 为 `.v{n}.bak` → 删旧库 → 重建空库 → 重置 outline.json）：语义见 docs/design/10-data-model.md §7。
+ * 步骤 4 与 5 之间崩溃 = 盘上无 data.db、下次 open 自动重建（旧库已留档）；.bak 名字不带时间戳 ⇒ 同版本号重复重建会覆盖旧份（MVP 接受）。
  */
 export function rebuildProjectStorage(db: Db, dir: string, dbPath: string, oldVersion: number): RebuildOutput {
  // 1. WAL 合并回主文件后关闭连接（busy>0 说明有其他连接在写——MVP 单进程单连接，不检查）

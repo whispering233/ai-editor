@@ -29,15 +29,8 @@ export function isAbilityBranch(node: AbilityPanelNode): boolean {
 }
 
 /**
- * 防御解析能力面板：任意 JSON 值 → **规范形状**节点数组。
- *
- * 口径：
- * - 非数组输入（null/对象/字符串/number）→ `[]`（空面板）
- * - 坏元素**跳过**、保留其余合法元素：非对象、数组元素、`name` 非字符串或空/纯空白
- * - `children` 非数组、或为空数组 → **归一为叶子**（与「删掉最后一个子节点即降级为叶子」一致）
- * - 分支节点上的 `value` **丢弃**（分支不可赋值）；叶子 `value` 仅接受 `string` / 有限 `number`
- *   （`null` / `NaN` / `Infinity` → 视为缺省）
- * - 未知键丢弃（返回规范形状）；**不修改入参**（不改写 `name` 原文——仅用于空名校验时为只读）
+ * 防御解析能力面板：任意 JSON 值 → 规范形状节点数组——非数组 → `[]`；坏元素跳过、保留其余合法元素；`children` 非数组或空数组**归一为叶子**（与「删掉最后一个子节点即降级为叶子」一致）。
+ * 分支节点丢弃 `value`（分支不可赋值）；叶子 `value` 只收 string / 有限 number（null / NaN / Infinity 视为缺省）；未知键丢弃、不改入参。见 docs/db/10-db-novel.md「人物 data 分层」。
  */
 export function parseAbilityPanel(value: unknown): AbilityPanelNode[] {
   if (!Array.isArray(value)) return [];

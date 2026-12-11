@@ -1,28 +1,5 @@
-// @whispering233/ai-editor-db Delta 增查：增量插入 + 按节点查询（联表 target_name + 可见性联动）
-//
-//
-// 边界：级联软删/还原/补标已有实现——entity.ts softDeleteEntity（target_id 级联）、
-// server outline.ts cascadeSoftDelete（node_id 级联）、trash.ts restore/purge 级联、
-// 一致性补标；本模块只做增量插入与可见性查询，不重复。
-//
-// 可见性过滤实现（三态 AND）：
-// - SQL 层：delta 自身 deleted_at IS NULL
-// - JS 层（参照 relation.ts buildEndpointContext 模式）：
-// 触发节点（node_id）未软删——outline.json 检查；
-// 目标端点未软删——实体 target 查 entities 软删集合（一次 IN 查询），
-// 大纲节点 target 走 outline.json
-// - name 联表同路径：实体 → entities.name、大纲节点 → outline.json title
-//
-// 查询经 queryDb 走 drizzle 构建器（混合风格 4A）。
-// 批量查询：listDeltasByNodes ——一次 IN + 一次 readOutlineFile，供 computeState 章序前缀收集。
-// 语义逐句对照旧实现（git show 52c7c13^:packages/db/src/queries/delta.ts）：
-// - order 全局单调：SELECT COALESCE(MAX("order"),0)+1 ↔ select({ next: sql<number> }) 聚合模板
-// （MAX 聚合无法用 builder 列表达，用 sql 模板；COALESCE 保证恒有行——聚合无分组恒单行）
-// - INSERT ↔ insert.values.run；changes 列写入保持 JSON.stringify（text 模式）
-// - deleted_at IS NULL ↔ isNull；node_id/target_id/type 等值 ↔ eq；IN 占位符 ↔ inArray
-// - ORDER BY "order" ASC ↔ orderBy(asc(deltaRecords.order))（escapeName 双引号安全）
-// - 实体软删集合/名称映射两次批量 IN 查询 ↔ distinct select（id / id+name）保持一次查询语义
-// - 纯 JS 逻辑（三态判定、targetName 联表、悬空诊断分类）原样保留
+// Delta 增查：增量插入 + 按节点查询（联表 target_name）；可见性 = 三态 AND（delta 自身 / 触发节点 / 目标端点任一软删即不可见），见 docs/design/10-data-model.md §6，表见 docs/db/10-db-novel.md「delta_records 属性变更表」。
+// 级联软删 / 还原 / 补标已有实现，本模块不重复；listDeltasByNodes = 一次 IN + 一次 readOutlineFile；`order` 全局单调 = COALESCE(MAX("order"),0)+1。
 
 import type { DeltaChange, DeltaRecord, DeltaRow, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { generateId, mapRowToDelta } from "@whispering233/ai-editor-shared";

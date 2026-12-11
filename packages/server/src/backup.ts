@@ -1,26 +1,8 @@
-// 自动备份与恢复
-//
-// 职责：
-// - 备份管道：三文件 + 可选 AGENTS.md（存在才打包）+ wal_checkpoint → .backups/<YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>][-人物N-设定N-章N].zip
-// （小说带尾部统计段；练习区没有人物/设定/章，到标签为止）
-// （复用导出打包；毫秒精度；类型段：手动备份落「手动」、自动备份/覆盖前快照落「自动」）
-// - 保留策略：每项目保留最近 MAX_BACKUPS_PER_PROJECT 份，超出删除最旧（含覆盖前快照；
-// **只有可解析命名格式（两种形态）的文件参与**——parseBackupFileName 解析，旧命名份留盘但不识别）
-// - 升级兜底：打开项目时若 .backups/ 有文件但无一可解析（旧命名残留）→ ensureParseableBackup
-// 立即生成一份新格式备份（不重命名旧份：旧份无设备/统计信息，硬补会谎报）
-// - 自动定时器：跟随当前项目生命周期（project-context.ts 的 setCurrentProject 挂载启停），
-// 有变更才备份（变更判定 = 三文件 + data.db-wal + AGENTS.md 与 .backups/ 最新备份时间比较，
-// 无状态、服务重启不丢：WAL 模式写只刷新 -wal，补查避免漏检 data.db 变更
-// **云端 dirty 与自动推送也用同一个 hasFileChangesSince**——一把尺子）；
-// 排程条件 = 自动备份频率开启（关闭 → 不排程：自动推送也挂在同一条 tick 链上
-// 但只推已存在的本地备份，频率关闭就没有新档可推）
-// - 备份包校验（restore 与 import 共用）：zip 解析/白名单（三文件 + 可选 AGENTS.md + 遗留 sessions/）/
-// 三文件齐全/顶层/data.db user_version 三态分流（绝不静默重建）
-// - restore：fileName 白名单 → 覆盖前自动快照 → 校验 → 原子替换三文件 + 规则（包内无规则 → 删本机规则）
-// - rename：只改名称段（时间戳与 kind 保持）
-//
-// 依赖方向：本模块不依赖 middleware（避免循环依赖——定时器持有所调度项目引用，
-// 由 setCurrentProject 显式启停）；仅 import type ProjectContext（类型擦除）。
+// 自动备份与恢复：备份管道（三文件 + 可选 AGENTS.md + wal_checkpoint）、保留策略、升级兜底、变更检测、包校验与 restore / rename。
+// 命名 / 保留 / 变更检测 / 包校验与恢复语义见 docs/api/20-api-backup.md（顶部约定 + 各端点节）；三文件与 .backups/ 布局见 docs/db/40-db-files.md §`.backups/` 备份包。
+// 变更判定唯一尺子 = hasFileChangesSince（云端 dirty 与自动推送共用，见 docs/design/10-data-model.md §11）；只有可解析命名的文件参与保留策略。
+// 排程条件 = 自动备份频率开启：自动推送挂在同一条 tick 链上（只推已存在的本地备份），频率关闭就没有新档可推。
+// 依赖方向：本模块**不依赖** middleware（避免循环依赖——定时器持有所调度项目引用，由 setCurrentProject 显式启停），只 import type ProjectContext。
 
 import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -239,28 +221,8 @@ export function ensureParseableBackup(project: ProjectContext): boolean {
 }
 
 /**
- * 重命名备份（POST /project/backup/rename）：**只改名称段**，时间戳/类型/设备保持（统计段仅小说保留）。
- *
- * 
- * 1. fileName 白名单校验：仅接受 parseBackupFileName 可解析的命名格式（两种形态）
- * `<YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>][-人物N-设定N-章N].zip`（^$ 锚定 + 设备/标签
- * 部分拒绝 /\\，天然防路径分隔符与 `..` 穿越；旧命名不可解析 ⇒ 无从改名）→ 非法 400 VALIDATION_ERROR
- * 2. 文件不存在 → 404 VALIDATION_ERROR
- * 3. 新名称解析：请求未传 name → 清除名称段；传空串/纯空白 → 清除名称段；
- * 非空 → sanitizeBackupName 规范化（非法 → 400 VALIDATION_ERROR，文案同 writeBackup）
- * 4. 新文件名 = formatBackupFileName(parsed.time, { kind, name: 新名称, device, stats: nextStats })——
- * kind 不随重命名改变（auto 仍是「自动」段、manual 仍是「手动」段）；**设备保持原份**；
- * 统计段仅小说工作区保留（描述该备份的内容），练习区一律写成无统计段形态
- * （存量旧名的 `-人物0-设定0-章0` 就此收敛）
- * 5. 幂等：新文件名 === 原文件名（如重命名为相同名称）→ 不移动文件，直接返回当前条目
- * （重新 stat 取 size；stat 失败 → 404「备份不存在」）
- * 6. **目标冲突防御（oracle P1-1）**：新文件名已存在（≠ 原文件）→ 409
- * BACKUP_TARGET_EXISTS——POSIX rename 目标存在时静默替换，可达路径：同毫秒双 manual
- * （`<T>-手动-设备-A.zip` 清标签后撞上 `<T>-手动-设备.zip`）等；显式拒绝
- * 7. renameSync 同目录原子改名（失败向上抛 → 500）；改名后统一 stat 取 size
- * （改名瞬间被删等竞态 → 404「备份不存在」）
- *
- * @throws HttpError 400（文件名非法/名称非法）、404（备份不存在）、409 BACKUP_TARGET_EXISTS
+ * 重命名备份（POST /project/backup/rename）：**只改名称段**，时间戳 / 类型 / 设备保持原值（统计段仅小说保留）——流程与幂等口径见 docs/api/20-api-backup.md §POST /api/v1/project/backup/rename。
+ * 目标文件名已存在（≠ 原文件）→ 409 BACKUP_TARGET_EXISTS（POSIX rename 目标存在时静默替换，同毫秒双 manual 可达该路径）；改名后统一 stat 取 size（被删等竞态 → 404）。
  */
 export function renameBackup(project: ProjectContext, fileName: string, name?: string): BackupEntry {
  // 1. 白名单校验（assertBackupFileNameFormat：parseBackupFileName 全格式校验，防路径穿越；
@@ -443,25 +405,8 @@ function isValidOutlineFile(parsed: unknown): boolean {
 }
 
 /**
- * 备份包完整校验（自 import 校验顺序 3-7 提取，restore 与 import 共用）：
- *
- * 1. zip 解析（流式 + 解压总字节预算 200MB，zip 炸弹防御；失败 400「不是有效的项目备份包」）
- * 2. 条目白名单（PROJECT_EXPORT_FILE_NAMES 三文件名 + 可选 `AGENTS.md` + 遗留的 sessions/ 目录条目——
- * 存量旧包含 `sessions/**`，接受但**内容一律忽略**；新包不会再含它。
- * 逐名比对天然防 zip 路径穿越；**规则与目录条目为非必需**——旧包无它们仍可导入）
- * 3. 三文件齐全（`AGENTS.md` 可选、**不校验内容**）
- * 4. 临时目录写入 → project.json / outline.json 顶层（JSON 损坏 / 不符 → 400）
- * 5. data.db 校验（**大小 > 0 → 打开成功 → user_version**）：
- * - v === SCHEMA_VERSION → 接受（现状）
- * - v < SCHEMA_VERSION → **有迁移路径** → 接受（open/restore 后自动前向迁移）；
- * **无迁移路径** → 409（文案标注版本过旧无路径）
- * - v > SCHEMA_VERSION → 409（备份来自更高版本程序）
- * 拒绝均不静默重建——恢复备份须明示版本不兼容。
- *
- * 校验在 mkdtemp 临时目录完成（finally 清理，无论成败）；通过后返回解压内容与
- * project_id（调用方负责搬入/替换）。**校验通过前不触碰目标项目任何数据**（零触碰）。
- *
- * @throws HttpError 400（坏包/缺文件/未知条目/不符）/ 409 SCHEMA_VERSION_MISMATCH
+ * 备份包完整校验（restore 与 import 共用）：zip 解析 → 条目白名单 → 三文件齐全 → 顶层 JSON → data.db user_version 三态，步骤见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore（第 3 步）与 docs/api/10-api-project.md §POST /api/v1/project/import。
+ * 校验在 mkdtemp 临时目录完成（finally 清理）；解压有总字节预算（zip 炸弹防御，常量在本模块），拒绝均不静默重建。
  */
 export function validateBackupPackage(zipData: Uint8Array): {
   entries: Record<string, Uint8Array>;
@@ -747,23 +692,8 @@ function scheduleNext(project: ProjectContext): void {
 // ============ 覆盖恢复共享管道（restore / import 覆盖 / 新书导入共用） ============
 
 /**
- * 用备份包内容替换目录三文件 + 项目规则（restore 与 import 分流共用）：
- *
- * - project.json：JSON 解析后按 opts 覆盖——`keepId`（id 是书的身份，覆盖恢复以它为
- * 唯一 key；备份包可能来自异项目，防御性强制保留）、`name`（「目录名 = 书名」
- * 不变式：import 覆盖归一为目录名、
- * 新书导入同步为去重名）、`kind`（「目录是事实」不变式：覆盖恢复归一为目标目录所在
- * 工作区目录的 kind——包内 kind 手工改过时不得写回，否则产出「目录与 kind 不符」的工作区）；
- * 其余字段随备份替换。序列化走 2 空格缩进 + 尾换行
- * （与 db 包 writeJsonAtomic 同款格式惯例）
- * - outline.json / data.db：原样字节原子写
- * - 项目规则（`AGENTS.md`）：**严格镜像**——包内有该条目 → 原子写；包内没有 → **删除本机规则文件**
- *（ENOENT 容忍：本机本就没有）。包内缺 = 该项目当时没有规则（旧包亦然），覆盖前自动快照留有
- * 旧规则可回滚（`docs/design/40-cloud-sync.md` §4）
- *
- * **`sessions/` 一律不碰**（不写不删）：它是纯本地目录，包内的存量 `sessions/**` 条目接受但忽略。
- *
- * 注意：本函数只管文件层，不含 data.db 连接管理（重连见 overwriteProjectFiles）。
+ * 用备份包内容替换目录三文件 + 项目规则（restore 与 import 分流共用）：覆盖语义（keepId / name / kind 归一、规则严格镜像、sessions/ 一律不碰）见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore 与 docs/design/40-cloud-sync.md §4。
+ * 本函数只管文件层，不含 data.db 连接管理（重连见 overwriteProjectFiles）；包内缺 AGENTS.md = 该项目当时没有规则（旧包亦然），覆盖前快照可回滚。
  */
 export function writeProjectFilesFromBackup(
   dir: string,
@@ -941,26 +871,8 @@ function writeFileAtomic(filePath: string, data: Uint8Array): void {
 }
 
 /**
- * 从备份恢复当前项目（POST /project/backup/restore）：
- *
- * 1. fileName 白名单校验：仅允许 `.backups/` 下的**可解析命名格式（两种形态）**
- * `<YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>][-人物N-设定N-章N].zip`（shared parseBackupFileName，
- * ^$ 锚定 + 设备/标签部分拒绝 /\\，天然防路径分隔符与 `..` 穿越；旧命名不可解析 ⇒ 一并被拒）；
- * 格式合法但文件不存在 → 404
- * 2. **覆盖前自动快照**：当前三文件 + 规则（若有）打包为快照存入 .backups/（复用备份管道，
- * 就是普通备份文件，自然参与保留策略——后悔药）
- * 3. 备份包校验（validateBackupPackage：zip/白名单//user_version 三态，
- * 拒绝时数据零触碰——校验通过前不触碰任何数据文件）
- * 4. **工作区类型校验**（assertBackupKindMatches：包内 kind ≠ 当前工作区 kind → 400
- * `KIND_MISMATCH`，不动三文件 + 项目规则；顺序在覆盖前快照之后，见 `docs/api/20-api-backup.md`）
- * 5. **原子替换**：closeDatabase（释放当前连接）→ 三文件逐文件原子写
- * （临时文件 + rename；data.db 顺带清理 -wal/-shm 残留）+ 项目规则**严格镜像**（包内有规则文件 → 原子写；
- * 包内无 → 删本机规则文件）→ 重新 openDatabase
- * + ensureSchemaCompatible（校验阶段已保证 v ≤ 当前且有迁移路径或匹配——
- * v < 有路径时此处前向迁移）→ project.config 同步新 project.json
- * 6. 项目 id 保留（当前项目引用不变）；重启定时器（频率可能随备份变化）
- *
- * @throws HttpError 400（文件名非法/坏包/kind 不符）、404（备份不存在）、409 SCHEMA_VERSION_MISMATCH
+ * 从备份恢复当前项目（POST /project/backup/restore）：白名单 → 覆盖前自动快照 → 包校验 → 工作区类型校验 → 原子替换，顺序与错误码见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore。
+ * 校验通过前不触碰任何数据文件；恢复后 id 保留、释放项目运行时并重启定时器（频率可能随备份变化）。
  */
 export function restoreBackup(
   project: ProjectContext,

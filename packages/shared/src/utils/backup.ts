@@ -1,21 +1,5 @@
-// 备份文件名工具（.backups/ 时间戳命名 + 类型/设备标签 + 小说尾部统计段 + 重命名）
-// 纯函数，零 Node 依赖（client 浏览器打包安全）
-// 时区约定：文件名时间戳为本地时区（无时区后缀），format/parse 对称使用本地时间
-//
-// **两种形态（写入 = 解析，按工作区 kind 选择）**：
-// - 小说：<YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>]-人物N-设定N-章N.zip
-//   自动备份/覆盖前快照：<时间戳>-自动-苹果本-人物32-设定58-章120.zip
-//   手动备份（带标签）：<时间戳>-手动-苹果本-定稿-人物32-设定58-章120.zip
-// - 练习区：<YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>].zip（没有人物/设定/章，不写统计段）
-//   手动备份（带标签）：<时间戳>-手动-苹果本-定稿.zip
-// 段序固定：小说形态的尾部三段统计可**从尾部倒切**，故设备/标签里出现类似字样也不歧义；
-// 练习区形态以 `.zip` 收尾，设备段禁 `-`，故设备之后到 `.zip` 为止整段即标签。
-// 设备段禁 `-`（见 sanitizeDeviceName），标签为自由文本（1-30 字符）。
-//
-// 早期开发期的三类旧命名（秒级 <YYYYMMDD-HHmmss>.zip、带名称无类型段 <YYYYMMDD-HHmmssSSS>-<名称>.zip、
-// 单字母 `-m`/`-a` 段）**不再解析**：文件留在磁盘但不识别（不出现在列表、不可恢复、不参与保留策略），
-// 也不做重命名迁移（旧份没有设备/统计信息，硬补会谎报——统计必须描述该备份的内容）。
-// 升级兜底（只剩旧命名时立即生成一份新格式备份）见 server 侧 `ensureParseableBackup`。
+// 备份文件名工具（时间戳命名 + 类型 / 设备标签 + 小说尾部统计段 + 重命名）：纯函数、零 Node 依赖；两种形态（写入 = 解析，按工作区 kind 选择）见 docs/api/20-api-backup.md 顶部约定。
+// 本地时区 + 毫秒精度 ⇒ `.backups/` 内文件名排序即时间序（保留策略依赖）；设备段禁 `-` ⇒ 小说形态尾部三段统计可从尾部倒切，练习区形态设备之后到 `.zip` 为止整段即标签。
 
 import { MAX_BACKUP_NAME_LENGTH, MAX_DEVICE_NAME_LENGTH, type BackupKind, type BackupStats } from "../constants/backup.js";
 import type { BackupEntry } from "../types/backup.js";
@@ -68,20 +52,8 @@ function parseBackupTimestamp(m: RegExpExecArray): Date | null {
 }
 
 /**
- * 解析备份文件名 → { time, kind, name?, device, stats? }；两种形态都不符一律 null。
- *
- * 先匹配小说形态（尾部 `-人物N-设定N-章N`），再匹配练习区形态（到 `.zip` 为止）。
- * **已知歧义**：练习区标签若恰好以 `-人物N-设定N-章N` 收尾，会按小说形态解析——
- * 标签是自由文本，无法在无工作区上下文时消歧；写入侧按 kind 选形态，只有手工改坏的
- * 文件会落进这条缝。
- *
- * 格式不符返回 null：非时间戳形状（含路径分隔符、`..`、空串、非数字、多后缀等）一律
- * 拒绝——白名单校验语义（restore 流程第 1 步）。三类旧命名（秒级 / 带名称无类型段 /
- * 单字母 `-m`/`-a` 段）同样返回 null——文件留盘但不识别。
- *
- * @param fileName 备份文件名（如 "20260813-101530123-自动-苹果本-人物32-设定58-章120.zip"
- *                 或 "20260813-101530123-自动-苹果本.zip"）
- * @returns 本地时区时间 + 类型 + 可选标签 + 设备（+ 小说统计）；格式不符返回 null
+ * 解析备份文件名 → { time, kind, name?, device, stats? }；两种形态都不符一律 null（非时间戳形状、路径分隔符、`..`、空串、多后缀、三类旧命名）——白名单校验语义（见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore）。
+ * 已知歧义：练习区标签恰好以 `-人物N-设定N-章N` 收尾会按小说形态解析——标签是自由文本，无工作区上下文时无法消歧（只有手改坏的文件落进这条缝）。
  */
 export function parseBackupFileName(fileName: string): ParsedBackupFileName | null {
   const novel = NOVEL_BACKUP_FILE_NAME_PATTERN.exec(fileName);
@@ -112,19 +84,8 @@ export function parseBackupFileName(fileName: string): ParsedBackupFileName | nu
 }
 
 /**
- * 生成备份文件名（**两种形态，按 opts.stats 选择**）：
- * - 小说：`<时间戳>-<自动|手动>-<设备>[-<标签>]-人物N-设定N-章N.zip`
- * - 练习区：`<时间戳>-<自动|手动>-<设备>[-<标签>].zip`
- *
- * `device` 必填（调用方保证已 sanitize 且非空）；`stats` 缺省 = 练习区形态（写入侧按工作区
- * kind 决定）——与 parseBackupFileName 互为逆运算；类型系统即约束，无运行时兜底分支。
- *
- * 毫秒精度；本地时区；`.backups/` 内按文件名排序即时间序（保留策略依赖）。
- *
- * @param opts.device 来源设备名（已 sanitize；禁 `-`）
- * @param opts.stats 小说工作区：备份内容的未软删存量快照；练习区不传
- * @param opts.kind 备份类型（缺省 "auto"）
- * @param opts.name 用户标签——调用方保证已 sanitize（见 sanitizeBackupName）；本函数纯拼接
+ * 生成备份文件名（两种形态，按 `opts.stats` 选择）：与 parseBackupFileName 互为逆运算（`stats` 缺省 = 练习区形态，写入侧按工作区 kind 决定）。形态见 docs/api/20-api-backup.md 顶部约定。
+ * `device` 必填且调用方保证已 sanitize（禁 `-`）、非空，`name` 同样由调用方 sanitize——本函数纯拼接、无运行时兜底分支（类型系统即约束）。
  */
 export function formatBackupFileName(
   date: Date,

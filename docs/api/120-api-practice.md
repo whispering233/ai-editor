@@ -257,6 +257,8 @@
 
 ## 点评 / 出题链路（跨模块）
 
+> 实现：客户端刷新信号 = `tool_execution_end` 帧的 `details`——**出题帧刷新题目、点评帧刷新卡体**，两处共用同一个「本 id 的新帧才重拉」守卫（帧里既无题目也无卡体，两者一律回 `GET /practice/free/:id` 读）。
+
 | 步 | 契约 |
 | :--- | :--- |
 | 仿写点评触发 | `POST /api/v1/chat`，`context.practice_sample_id = <ps-*>`，`message` = 用户可见的触发文案（如「请点评我的仿写稿」） |

@@ -1,26 +1,6 @@
-// @whispering233/ai-editor-db 剧情推演读写（deduction_sessions / deduction_rounds /
-// deduction_drafts，2026-11）
-//
-// 推演 = 小说工作区专属的沙盒（一位作者的对照工作台）：**库写入唯一入口 = 本模块**（禁止绕过直接写表）。
-// 语义与不变式见 `docs/db/30-db-deduction.md`「剧情推演三表」、设计见 `docs/design/70-deduction.md`、
-// 端点契约见 `docs/api/140-api-deduction.md`。
-//
-// 口径（与文档逐条对应）：
-// - **物理删**：推演不进回收站（它不是创作数据，是沙盒；无 deleted_at）；删除幂等
-//   （不存在 → null / false，不抛错）；删会话连同该会话的轮次（同一事务），**不级联删 draft**
-// - **无外键、无索引**：跨表引用（`session_id` / `parent_candidate_id` / `selected_candidate_id` /
-//   `anchor` 里的章 id）的存在性由写入侧守卫；一次推演几十轮、列表全扫
-// - **候选不可变**：`candidates` 落库后无更新入口（三条必须同刻同构才能对照）；要改一个字走 draft
-// - **id 前缀**：会话 `dd-` / 轮次 `dr-` / 候选 `dc-`（本层按数组序生成，同时归一 `ord`）；
-//   draft 的生成章 `ch-*` 与大纲节点同一 id 空间，**由创建方（路由层）生成后传入**——本层只存不生成
-// - **`session.updated_at` 只随改名推进**：轮次写入不碰 sessions 表（结构性边界 =
-//   docs/db/30-db-deduction.md「三表共同约束」，AI 的工具面不得写会话行）
-// - **JSON 列防御解析**：`anchor` / `params` / `candidates` / `chapters` 一律 text 模式
-//   （禁 drizzle `mode:'json'`），坏值降级——对象列 → `null`、数组列 → `[]`（同 `delta.ts`
-//   parseChanges 先例），单条坏行不打挂读取
-//
-// 返回值形态沿用 db 包既有口径：**存储形态行（snake_case）**——camelCase 映射与端点投影在路由层，
-// 本层不派生（同 practice 详情口径）。
+// 剧情推演读写（deduction_sessions / deduction_rounds / deduction_drafts）：**库写入唯一入口 = 本模块**（禁止绕过直接写表）。
+// 结构与共同约束（物理删幂等、不级联删 draft、无外键无索引由写入侧守卫存在性、候选不可变、id 前缀与 draft 的 ch-* 由创建方传入、JSON 列坏值降级）见 docs/db/30-db-deduction.md §三表共同约束。
+// 返回值 = 存储形态行（snake_case）；camelCase 映射与端点投影在路由层（同 practice 详情口径），端点见 docs/api/140-api-deduction.md。
 
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type {

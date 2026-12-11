@@ -1,23 +1,5 @@
-// 启动一致性校验：软删联动兜底补标
-//
-// 背景（可见性不变式）：软删大纲节点 = 先 DB 后 JSON——
-// 1. DB 级联软删关联 relation/delta（db/queries/trash.ts cascadeSoftDeleteRelations）
-// 2. outline.json 原子写节点 deleted 标记（deleteOutlineNode）
-// 两步间崩溃/取消会留下「outline.json 节点已软删、DB 关联记录未软删」的幽灵形态
-// （可见记录指向已软删节点，违反「任一端点软删即不可见」）。
-// 本模块在**打开项目**时兜底：以大纲节点软删为准，将关联的 relation/delta 中
-// 未软删记录补标 deleted_at（nowIso，应用层时间约定）。
-//
-// 边界：
-// - 只做「节点已软删 → DB 记录补标」单方向：不变式是单向的（节点软删 ⇒
-// 关联记录必软删），按节点软删补标无误报；反向（DB 记录已软删、节点未软删）推断
-// 受实体侧级联干扰（softDeleteEntity 会级联软删节点↔实体关系而节点仍存活），
-// 不可靠，不在本模块（留后续）。
-// - 不触碰路由、无定时任务——仅由打开项目流程（startServer / POST /project/open）
-// 显式调用；outline.json 损坏时跳过并 console.error（兜底不阻塞项目打开）。
-//
-// 幂等：UPDATE 均带 deleted_at IS NULL 过滤——一致状态返回零补标、无副作用，
-// 可安全重复执行（二次打开项目零补标）。
+// 启动一致性校验：软删联动兜底补标——以大纲节点软删为准，给「节点已软删、DB 关联记录未软删」的幽灵记录补标 deleted_at（软删先 DB 后 JSON，见 docs/design/10-data-model.md §6）。
+// 只做**单方向**（反向推断受实体侧级联干扰，不可靠）；无路由无定时任务、只由打开项目流程调用；outline.json 损坏时跳过（不阻塞打开）；UPDATE 均带 deleted_at IS NULL（幂等）。
 import type { ProjectContext } from "./project-context.js";
 import { cascadeSoftDeleteRelations, listDeletedNodes, nowIso } from "@whispering233/ai-editor-db";
 

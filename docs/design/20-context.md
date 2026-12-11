@@ -82,6 +82,8 @@
 
 ## 2.1 会话用量观测口径（状态栏）
 
+> 实现：历史会话的占用按 pi 的压缩感知重放后交给 pi-ai 的 `estimateContextTokens`（`exports["./utils/*"]`）——**不自建估算器**（chars→token 是 pi 的口径），结果**必须带 `estimated` 标记**下发，估算值不得冒充实测；实时帧的占用则来自 pi `getContextUsage()`。
+
 状态栏（`docs/ui/DESIGN.md` `session-status-bar`）的数字**全部由服务端算好下发**：
 
 - **服务端唯一实现点**：累计用量 = agent 包 `sessionUsage(entries)`（口径 = pi `AgentSession.getSessionStats()`：assistant 消息 + `toolResult.usage` + `compaction` / `branch_summary` 的 usage + 独立 `usage` 条目（cache warming）四类累加），命中率与订阅布尔同在此处算；速度 = agent 包 `createSpeedMeter()`。**客户端不累加、不计时、不复算分母**（UI 只做格式化与优先级隐藏）。
@@ -93,6 +95,8 @@
 - **估算不得冒充实测**：示波上必须分开（实时帧无 `estimated` 键 = provider 上报；历史会话 `estimated: true`）——`~12%` vs `12%` 与 tooltip 文案见 `../ui/DESIGN.md` `session-status-bar`。估算器的口径是 chars/3.5 启发式，**中文场景会系统性偏离**，一旦与实测混在一起就会被当成事实。
 
 ### 2.2 上下文组成报告（调试页，2026-12）
+
+> 实现：token 只有一处 = 最近一次真实请求的 `input + cacheRead + cacheWrite`（`promptTokensOf`，**不是** pi 含 output 的合计）；图片计张数、不折 token；基底 = 压缩后的当前上下文。段与工具声明一律取自 `buildSessionProjection` / `getCurrentTools`，不在此重建装配。
 
 **它回答的问题**：这次会话的上下文由什么组成、各层各占多少、系统提示与工具声明谁是大头。**它不是**「下一次请求会带什么」的预演。
 

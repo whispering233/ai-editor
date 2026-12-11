@@ -1,15 +1,5 @@
-// 版本更新说明抽取（**单源**）：把仓库根 `CHANGELOG.md` 切成「版本 → 用户向要点」。
-//
-// 消费方只有一处：client 的构建配置（构建期切片后内联进 SPA，见 `docs/design/50-desktop.md` §4.2）。
-// **不在运行时解析**——服务端与浏览器都不读 CHANGELOG。
-//
-// 三条口径（都是被真实文件样本逼出来的）：
-// - **`version` 一律裸 semver**：CHANGELOG 头写 `## [vX.Y.Z]`，而 `app.getVersion()` 与 electron-updater 的
-//   `info.version` 都是 `X.Y.Z`。同一份数据要被「当前版本判定 / 版本头展示 / Release 外链」三处消费，
-//   不归一就会出现「当前版本永不展开」和「Release 页 404」这类静默错。**只有展示与 URL 才补 `v`**。
-// - **缺 `### Highlights` 的版本保留、给空数组**：由界面显示一行占位（不做硬门禁，`CHANGELOG.md` 头部只写纪律）。
-// - **只用 `## [` 切段**：`v0.0.58` 段头在历史里缺失（它的 `### Added` 挂在 `v0.0.59` 段尾），任何「严格
-//   逐行状态机」都会在那里抛错或错位——本函数对这类坏样本的态度是「当作上一段的一部分」，不报错。
+// 版本更新说明抽取（**单源**）：把仓库根 `CHANGELOG.md` 切成「版本 → 用户向要点」，消费方只有 client 构建配置（构建期切片内联，运行时解析为零），见 docs/design/50-desktop.md §4.2「关于」与版本更新说明（2026-11）。
+// `version` 一律**裸 semver**（只有展示与 Release URL 才补 `v`）；缺 `### Highlights` 保留并给空数组；只用 `## [` 切段，段头缺失的坏样本按上一段处理、不报错。
 import { RELEASES_PAGE_URL, REPO_URL } from "../constants/project.js";
 
 /** 一个版本的更新说明（按 CHANGELOG 文档顺序 = 新在前） */

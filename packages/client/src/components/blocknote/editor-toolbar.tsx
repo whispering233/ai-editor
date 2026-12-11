@@ -1,28 +1,5 @@
-// 常显写作工具条（骨架）：章正文与参考资料正文共用——随块编辑器组件内置，两页自动获得
-// （DESIGN.md §Components 的「唯一实现」）。契约：docs/ui/DESIGN.md §Components「写作面（工具条 / 专注模式）」
-// ——几何 40px（4px 内边距 + 32px 档按钮）、底 = 正文底（跟 §Colors「写作面偏好」的纸张走）、
-// 底部 1px 结构描边、无阴影、sticky 贴**内层滚动容器顶**（页头之下——批 17 起章正文页与参考资料页都是页头常驻，见 DESIGN.md §Layout「页头常驻」）；样式唯一入口 = 同目录 blocknote.css。
-//
-// 渲染位：作为 `BlockNoteView` 的 children —— 落在 `.bn-container` 内、contentEditable **之外**，
-// 但在 BlockNoteContext + ComponentsContext 之内 ⇒ 这里既能拿 editor，也能直接用库自带的按钮组件
-// （与本仓无 jsdom：库按钮的行为由浏览器走查承担，同 document-editor.tsx 的口径）。
-// - 左侧 = 库自带按钮组装：它们无选中时各自回落到光标所在块，故常显可用；激活态由库管理。
-// - 右侧撤销/重做自绘：库没有 `canUndo`，只有 `undo()` / `redo()` 返回「是否真的改了内容」
-//   ⇒ **不做禁用态**（宁可点了没反应，也不要假禁用，见 DESIGN.md 同段落）。
-// - 本文件不写色值 / 不写 `--bn-*` 覆盖 / 不拼接类名（守卫 design-discipline.test.ts）。
-// - 右端「写作设置」（撤销 / 重做之后）——偏好数据由 `DocumentEditor` 经 props 传入
-//   （**不在这里再调 useWritingPrefs**：两份状态会互不同步）。
-// - 右端再加两段可选内容——`status`（状态区：章正文页的字数 · 保存态——保存时间戳
-//   复用同一位置）与 `focus`（专注模式开关）。两者都是页面注入：不传 = 不渲染（参考资料页因此天然
-//   没有专注入口，见 DESIGN.md §Components「专注模式入口」）。
-// - 右端「写作设置」与「专注模式」之间再插「命令帮助」按钮（打开同目录 command-help.tsx 的
-//   静态弹窗；与工具条按钮集同卡维护）。**开合状态就本组件持有**（弹窗受控、不进 store）。
-// - 右端「重做」之后加可选「保存」按钮（`save` 由页面注入；**章正文页与参考资料详情页（编辑态）
-//   各自注入**，草稿态与其它页面不传 = 不渲染）。动机见 DESIGN.md §Components
-//   「为什么手动「保存」放在工具条而不是页头」：工具条随正文 sticky（与滚动位置无关），而页头不是。
-//   `saving` 期间禁用（防连点双发）；**不在这里做「有无待存内容」判断**——点击恒发一次 PUT，
-//   保证点击必有可见反应（成功后 toast「已保存」+ 状态转「保存中…」→「已保存 · HH:MM」；
-//   自动保存只改文字、不弹 toast）。
+// 常显写作工具条（章正文与参考资料正文共用，随块编辑器组件内置）：契约见 docs/ui/DESIGN.md §Components「写作面（工具条 / 专注模式）」；渲染位 = `BlockNoteView` 的 children（库 context 之内、contentEditable 之外）。
+// 样式唯一入口 = 同目录 blocknote.css（不写色值 / 不写 `--bn-*` 覆盖 / 不拼接类名）；右键撤销 / 重做自绘且**不做禁用态**（库没有 canUndo）；status / focus / save 由页面注入，不传 = 不渲染；**不得**在工具条内再调 `useWritingPrefs`（偏好由页面经 props 下发，两份状态会互不同步）。
 import { useState, type ReactNode } from "react";
 import {
   FontSizeOutlined,

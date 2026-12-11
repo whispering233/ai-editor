@@ -34,6 +34,8 @@
 
 ### 人物 data 分层
 
+> 实现：能力面板由 shared `coerceAbilityValue` / 防御解析器归一——`children` 非数组或空数组 → 归一为叶子（与「删掉最后一个子节点即降级为叶子」一致）；分支节点丢弃 `value`（分支不可赋值），未知键丢弃、不改入参。
+
 | 分层 | 字段 | 参与 Delta |
 | :--- | :--- | :--- |
 | 不可变 | `entities.name`（列）、`data.role`、`data.description`、`data.priority` | 否——不可变字段白名单单源 = shared `IMMUTABLE_FIELDS.character` |

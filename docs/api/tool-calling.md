@@ -33,6 +33,8 @@ InkOS 按 sessionKind 切换工具集（chat/play/write 各有不同工具），
 
 ### 查询类（自动）
 
+> 实现：四只读分页工具与 `get_chapter_text` 共用同一对分页常量（`DEFAULT_TEXT_PAGE_CHARS` / `MAX_TEXT_PAGE_CHARS`，实现层 clamp）；改任一上限前必须重走 `truncateToolResultText(stringifyToolResult(...))` 实测（真路径上限页 ≈7163 / ≈7053 tokens，均须留在单条上限内）。
+
 目标是让 AI 有能力探索整个创作数据库，不需要用户干预。
 
 > 所有查询类工具**默认过滤软删对象**：`get_entity` / `search_entities` / `query_relationships` 等不会返回或遍历回收站中的对象；`query_relationships` 额外校验关系端点均未软删（任一端点软删即不可见）。
@@ -300,6 +302,7 @@ suggest_connections(entity_id)
 伏笔工具（`analyze_hook_health` / `trace_hook_lifecycle` / `suggest_hook_payoff` / `find_hook_opportunities` / `detect_hook_conflicts`）的参数与返回结构以 `packages/tools/src/index.ts` 的工具描述为单一来源。
 
 **章级锚点口径（2026-09）**：伏笔的埋设/推进/回收锚点一律为**章**节点——
+> 实现：`half_life` 显式优先，缺省按 `payoff_timing` 取 shared `DEFAULT_HALF_LIFE` 映射（数值单源 = shared 常量，分析层不复述）；`payoff_timing` 缺失 / 非法 → `slow_burn`（长线保守默认）；`expected_resolve_node_id` 未设置或节点无章号 → `ready_to_resolve` 为 `null`（不猜测）。
 
 - `plants` / `advances` / `resolves` 关系的源节点必须是 `chapter`（`POST /relation` + 提案层校验）；
 - `suggest_hook_payoff` 的候选由「场景」改为**章**（按与理想回收章的距离升序取 top 3）；
@@ -355,6 +358,7 @@ submit_annotations(items)
 AI **不能直接修改数据**，而是通过 `propose_*` 工具向用户提案，用户在 GUI 中审阅后确认。
 
 > **返回语义**：`propose_*` 的 tool result `content` 仅返回「提案已发出」提示（proposal_id + 一句话摘要），**不含预览细节**——避免 LLM 误以为提案已生效而重复提案；完整预览放在同一次调用的 `result.details`（`{ proposal_id, type, preview }`），随 SSE `tool_execution_end` 帧推给 GUI（见 [80-api-chat.md](./80-api-chat.md)）。
+> 实现：`propose_add_delta` 拒绝 `character` 的已移除字段（`status` / `abilities`，白名单单源 = shared `constants/delta.ts` 的 `REMOVED_CHARACTER_FIELDS`）与不可变字段（`role` / `description`，见 `../db/10-db-novel.md`「人物 data 分层」）；`delta_records.description`（NOT NULL）在确认后由执行器取 `proposal.summary`。
 
 ```typescript
 propose_create_entity(type, name, data)
@@ -471,6 +475,7 @@ reorder_timepoints(timepoint_ids)           → { reordered }  // 时间点批�
 ```
 
 > **复合写说明（2026-08 修订）**：`advance_hook` / `resolve_hook` 对应伏笔生命周期的推进/回收动作，确认后由 Tool Executor 调用，封装「delta + relation」两步写为一次提交，失败不产生半状态。
+> 实现：幂等只查关系记录 ⇒ 关系被**手动物理删**（手动删关系不进回收站）后重复确认会再写一条 delta + relation——幂等失效但语义自洽（关系已不存在，重写即恢复；delta 记 `op=set` 的单点状态，重复写不引入陈旧 `from`）。事务内插入 delta 后**同步** `entities.data.status`（终态守卫 / 列表分组 / AI 统计都直接读它；幂等命中路径不重复同步）。
 
 ## 与 InkOS 的关键差异对比
 

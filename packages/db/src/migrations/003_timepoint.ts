@@ -1,33 +1,6 @@
-// 迁移 003：时间标签点实体化（G2）——entities CHECK 扩为 6 种（含 timepoint）
-// + 旧 event.data.time_label 迁移为 timepoint 实体 + occurs_at 挂载关系
-//
-// 背景：v2 的 time_label 是 event.data 内的纯文本字段（F1-F9 形态，仅展示不解析）。
-// G2 起时间标签从事件剥离为独立 timepoint 实体（name = 时间标签文本，data 空），
-// 事件经 occurs_at 关系（timepoint → event，1:n）挂载。SQLite 无法 ALTER 修改 CHECK——
-// 沿用 002 的「建新表 → 拷数据 → drop 旧表 → rename」四步换表。
-//
-// 安全性：entities 无外键引用（relation_records/delta_records 均无 FOREIGN KEY 子句，
-// 见 schema.ts CREATE_TABLES_SQL），四步换表不涉及引用完整性；relation_records 的
-// type 列无 CHECK，occurs_at 挂载关系直接 INSERT，无需换表。事务由 runMigrations 保证
-// （up + setUserVersion 原子提交，抛错整体回滚——含换表与全部数据写入）。
-//
-// 数据迁移语义（与 002 只做换表不同，003 在 up 内完成全部数据动作）：
-// 1. 读全部**未软删** event（软删事件完全跳过：不建 timepoint、不建关系、不改 data），
-// 按事件全局线性序（sort_order 升序、NULL 沉底、id 稳定次序）逐条处理
-// 2. 解析 data JSON 取 time_label（trim 后非空才视为标签；非字符串/坏 JSON/空串 → 未挂载，
-// 不建关系、不改 data——防御，不做宽松猜测）
-// 3. 按 trim 后标签值聚合：**同名合并为同一 timepoint**（id 沿用 createEntity 的
-// generateEntityId 机制 → tp- 前缀，name = 标签文本，data = '{}'），sort_order 按
-// 各组首个事件在列表中的出现序赋 0..n-1
-// 4. 每个带标签事件建一条 occurs_at 关系（source=timepoint、target=event，id 沿用
-// generateId("rel-") 机制，与 createRelation 同款）
-// 5. 从这些事件的 data 中移除 time_label 键并刷新 updated_at（迁移改写数据——版本戳
-// 刷新使旧提案快照自动失效，与一致）
-//
-// 幂等性：迁移只执行一次（runMigrations 以 user_version 门控：版本已到 3 不再执行）。
-//
-// 注意：换表后 entities 已更名，INSERT/UPDATE 语句必须在换表完成后 prepare
-// （SQLite 对 rename 前 prepare 的语句会报 SQLITE_SCHEMA，不会自动重解析）。
+// 迁移 003：时间标签点实体化（entities CHECK 扩为 6 种含 timepoint；event.data.time_label → timepoint 实体 + occurs_at 挂载）。
+// 数据语义（只处理未软删事件 / 同名合并 / 移除 time_label 并刷 updated_at）见 docs/design/10-data-model.md §9，执行与回滚语义见同文件 §7。
+// SQLite 无法 ALTER 改 CHECK ⇒ **必须**四步换表；无外键 + type 无 CHECK ⇒ 不涉及引用完整性；换表后 INSERT/UPDATE 必须重新 prepare（旧语句报 SQLITE_SCHEMA）。
 
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";

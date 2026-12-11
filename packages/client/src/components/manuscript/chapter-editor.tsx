@@ -1,27 +1,5 @@
-// 章正文编辑面板（无路由）：由写作页 `pages/Writing.tsx` 挂载。契约：docs/api/110-api-manuscript.md
-// （GET/PUT 端点）、docs/ui/DESIGN.md §Colors「块编辑器（--bn-*）」、§Layout「中栏页头结构 → 页头常驻」「工作台子栏页头」。
-// 设计语义见 design/10-data-model.md §13。
-//
-// 面板只接 props（大纲树 / 章 id / 上一/下一章的目标路径前缀），不读路由参数——换章重挂由调用方负责
-// （`key={chapterId}`）。数据：GET /manuscript/:chapterId（正文 + 版本戳 base + charCount）；标题与上下章取自
-// 传入的大纲树（store 已缓存时不再请求）；字数取自正文端点的 `charCount`（不是大纲的 `metadata.textLength`），
-// 故调用方不带 with_metadata。
-// 保存：**自动保存**——编辑器内容变化 → 空闲 1500ms 落盘（lib/manuscript 的 createAutosave），
-// 卸载 / 切路由前 flush（useEffect cleanup）；保存失败必须可见（顶部错误条 + 重试，不静默）。
-// 组件已卸载时（切章那一刻）错误条与冲突框都无处呈现 ⇒ 改走全局 toast（`unmountedRef` 门）。
-// 手动「保存」：工具条右端按钮**恒发一次 PUT**（即使无待存内容也重发，保证点击必有
-// 可见反应）——是用户侧保底入口，**不是**关页面/退出桌面版的自动兜底。
-// Ctrl/Cmd + S（契约 DESIGN.md §设置页「快捷键」区）：与本页「保存」同语义（`saveNow`，串行化在途保存），
-// 快捷键只做保存（不生成存档、不推云端；链路见 lib/save-shortcut）。
-// 冲突（409 DOCUMENT_STALE）：对话框二选一——「重新加载（丢弃本地）」重拉服务端版本并换 key 重挂
-// 编辑器，「覆盖保存」重发且**不带 base_updated_at**（服务端据此跳过冲突检查）。
-// 章节不存在 / 已软删（404 OUTLINE_NODE_NOT_FOUND）→ 页面 404 态（写法同 OutlineDetail）。
-// 导入导出（2026-11 补单章 TXT，契约 docs/api/110-api-manuscript.md「导入导出（无端点）」）：纯客户端——导出 md（**先确认有损**）
-// / 块 JSON（无损）/ 纯文本 TXT（两种排版，**不弹确认框**），导入 md（往返比对，有损时必须用户确认后才覆盖）/ 块 JSON（浅校验失败即可见错误）。
-// 判定与文件名规则在 lib/document-io（node 可测）；对话框与下载走既有全局 confirm / 临时 <a download>。
-// TXT 取编辑器最新块 JSON（`latestRef`，**含未保存改动**），排版 / 文件名复用整本 TXT 的 shared 函数。
-// 导入落地必须换 key 重挂编辑器（BlockNote 非受控），再把新内容交给自动保存落盘。
-// 样式纪律：颜色只走 token / 语义变量；块编辑器的改色只在 components/blocknote/blocknote.css。
+// 章正文编辑面板（无路由，由写作页挂载，只接 props 不读路由参数）：契约见 docs/api/110-api-manuscript.md；视觉见 docs/ui/DESIGN.md §Colors「块编辑器（--bn-*）」。
+// 保存 = 自动保存 + 卸载 / 切路由前 flush，**保存失败必须可见**（已卸载时改走全局 toast）；冲突 409 二选一（重载换 key / 覆盖不带 base_updated_at）；导入导出纯客户端，判定在 lib/document-io。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   API_BASE_PATH,

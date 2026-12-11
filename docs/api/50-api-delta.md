@@ -83,6 +83,7 @@ nodeId: string;
 ### POST /api/v1/delta/compute
 
 计算实体到达指定大纲节点时的累积状态。
+> 实现：目标实体不存在或已软删（`getEntity` 过滤）→ **404 `ENTITY_NOT_FOUND`**；`at_node_id` 缺失由路由层先校验并映射 404 `OUTLINE_NODE_NOT_FOUND`（db 层 `getOutlinePathIds` 对缺失节点抛错 = 调用方 bug，不捕获）。
 
 ```typescript
 // Req
