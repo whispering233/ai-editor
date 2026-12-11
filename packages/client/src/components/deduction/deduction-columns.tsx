@@ -1,14 +1,7 @@
-// 三列对照（DESIGN.md `deduction-page`「三列对照」）
-//
-// - 容器 = `grid` + `repeat(auto-fit, minmax({DEDUCTION_COLUMN_MIN_WIDTH}px, 1fr))` + `gap-3`：
-//   列宽下限是 shared 常量（**页面不写死像素**）。**宽度只决定排几列**——够宽三列并排，
-//   不够自然折成两列 / 一列堆叠；不弹 Segmented、不做列内滚动（整块工作台纵向滚动，列顶对齐）。
-// - 列头 = 走向标签（14px 单行截断 + `title` 全文）+ 右端 `N 章`；列体 = 章骨架条目；
-//   列底 = 「选这条」（`button-default`，整列等宽）。
-// - **只有末轮才渲染「选这条」**：调用方回看历史轮时不传 `onSelect`（三列只读）——
-//   select 端点也只接受末轮（140 文档），UI 不留必定 400 的入口。
-// - 已选中列 = 1px `{colors.primary}` 描边 + 列头随主色（不填充、不改字号）。
-// - 三列只读：候选不可编辑（70-deduction.md §2）——要改就「选这条 → 存为副大纲」再改。
+// 三列对照（见 docs/ui/DESIGN.md「deduction-page」）：`grid` + `repeat(auto-fit, minmax({DEDUCTION_COLUMN_MIN_WIDTH}px, 1fr))` + `gap-3`。
+// - 列宽下限是 shared 常量（页面不写死像素）；**宽度只决定排几列**（不够自然折成两列 / 一列堆叠），不弹 Segmented、不做列内滚动。
+// - **只有末轮才渲染「选这条」**：select 端点也只接受末轮，回看历史轮时不传 `onSelect`（三列只读）——UI 不留必定 400 的入口。
+// - 三列只读、候选不可编辑（要改就「选这条 → 存为副大纲」再改）；已选中列 = 1px `{colors.primary}` 描边、列头随主色。
 import { Button } from "antd";
 import type { DeductionChapter, DeductionRound } from "@whispering233/ai-editor-shared";
 import {

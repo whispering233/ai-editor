@@ -1,12 +1,7 @@
-// 「帮助 → 关于」（契约 = `docs/ui/DESIGN.md` `about-dialog`、`docs/design/50-desktop.md` §4.2）
-//
-// 入口只有一条：桌面菜单「帮助 → 关于」→ 主进程推送 → `use-about-request` 置 open（浏览器形态没有入口）。
-// 内容两半来源不同，**不要合并**：
-// - 更新要点 = 构建期注入（`lib/release-notes.ts`，来自仓库根 CHANGELOG）；
-// - 版本号与环境块 = preload `getAboutInfo()`（主进程 `app.getVersion()` / `process.versions`）。
-//
-// 测试形态照 `export-book-dialog` 的先例拆两半：`AboutBody` 是纯内容体（SSR 可渲染），
-// `AboutDialog` 只是弹窗外壳（`createPortal` 在 SSR 下不渲染）。
+// 「帮助 → 关于」（见 docs/ui/DESIGN.md「about-dialog」、docs/design/50-desktop.md §4.2）。
+// 内容两半来源不同、**不要合并**：更新要点 = 构建期注入（`lib/release-notes.ts`，来自仓库根 CHANGELOG），
+// 版本号与环境块 = preload `getAboutInfo()`（主进程 `app.getVersion()` / `process.versions`）。
+// `AboutBody` 是纯内容体（SSR 可渲染），`AboutDialog` 只是弹窗外壳（`createPortal` 在 SSR 下不渲染）。
 import { useState } from "react";
 import { CaretRightOutlined, ExportOutlined } from "@ant-design/icons";
 import { type ReleaseNoteEntry, releaseNotesPageUrl } from "@whispering233/ai-editor-shared";

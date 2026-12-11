@@ -1,8 +1,5 @@
-// 阅读页目录 rail（契约 = docs/ui/DESIGN.md `reading-page`）。
-//
-// **纯 presenter**：行数据由页面经 `lib/reading.ts` 派生，折叠 state 由页面持有；本组件不发请求、
-// 不做结构编辑（无新建 / 改名 / 删除 / 拖拽——结构编辑唯一入口仍是大纲树）。与写作页 `ChapterRail`
-// 的差别是有意收窄的：无字数 / 今日目标 / 搜索行 / 伏笔块。
+// 阅读页目录 rail（见 docs/ui/DESIGN.md「reading-page」）：**纯 presenter**——行数据与折叠 state 由页面持有，本组件不发请求、
+// 不做结构编辑（结构编辑唯一入口仍是大纲树）。与写作页 `ChapterRail` 的收窄是有意的：无字数 / 今日目标 / 搜索行 / 伏笔块。
 import { RightOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/ui/empty-state";

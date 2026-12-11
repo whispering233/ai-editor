@@ -1,8 +1,7 @@
-// 大纲画布卡片（画布上**唯一**的节点类型 = 章；契约：docs/ui/DESIGN.md `outline-canvas`）：平铺卡三行 = `TypeChip` `tone="soft"` 的 `第N章` 徽标
-// + 状态标记 + 伏笔徽标（`hook-mark`）/ 章名 truncate / 写作状态（`draft` 不显示）+ 剧情线标签（`#标签` ≤2 个，超出 `+N`）；完整标签进 `title`。
-// **位置不表达结构**：卷不画成列 / 框 / 泳道，层级只由编号徽标承载；卡片尺寸来自 `lib/outline-canvas-layout` 常量（页面写进 node.style）。
-// 在读 / 推演只读节点 data（页面从 `config.currentPosition` / `config.deductionNodes` 派生），卡片不碰项目配置。
-// far 档（`lod-far`）另在左上角显纯数字章号（`data-lod="far-number"`，显隐与配色**只在** `canvas-theme.css`）；本组件不写色值。
+// 大纲画布卡片（画布上**唯一**的节点类型 = 章；契约见 docs/ui/DESIGN.md「outline-canvas」）：`第N章` 徽标 + 状态 + 伏笔徽标 /
+// 章名 / 写作状态（`draft` 不显示）+ 剧情线标签（≤2 个，超出 `+N`，完整标签进 `title`）。
+// **位置不表达结构**（卷不画成列 / 框 / 泳道，层级只由编号徽标承载）；卡片尺寸取自 `lib/outline-canvas-layout` 常量，页面写进 node.style。
+// far 档（`lod-far`）另在左上角显纯数字章号，显隐与配色**只在** `canvas-theme.css`；本组件不写色值。
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { OUTLINE_STATUS_LABEL } from "@whispering233/ai-editor-shared";
 import type { CanvasChapterCard } from "../../lib/outline-canvas-layout";

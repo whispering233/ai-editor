@@ -1,8 +1,7 @@
-// 推演参数面板（DESIGN.md `deduction-page`「参数面板」）：受控 `Dialog`，四段分组——
-//   ① 故事前提（仅「卷起点 + 该卷暂无可见章 + 根轮」显示，`TextArea`） ② 本轮章数（`Segmented`，档位 = shared 常量）
-//   ③ 目标 / 必含要素 / 禁忌（后两者 = 自由文本 / 实体多选） ④ 冲突强度 / 结构功能（`CHAPTER_TENSIONS` / `CHAPTER_FUNCTIONS`）+ 走向标签
+// 推演参数面板（见 docs/ui/DESIGN.md「deduction-page」）：受控 `Dialog`，四段分组 = ①故事前提（仅「卷起点 + 该卷暂无可见章 + 根轮」显示）
+// ② 本轮章数（`Segmented`，档位 = shared 常量）③ 目标 / 必含要素 / 禁忌 ④ 冲突强度 / 结构功能 / 走向标签。
 // 保存后只作为**下一轮**的参数（参数随轮落档在服务端，`DeductionRound.params` 是那轮快照），不回写已生成的轮次。
-// 分层（同 `export-book-dialog`）：容器 `DeductionParamsDialog` 管外壳 / 取数 / 在途态；内容体 `DeductionParamsFormBody` 单独导出供 `renderToString` 走查（portal 在 SSR 渲染不出来）。
+// 内容体 `DeductionParamsFormBody` 单独导出供 `renderToString` 走查（portal 在 SSR 渲染不出来）。
 // 必含要素候选 = `GET /api/v1/entity/:type`（7 类各一次，`MAX_ENTITY_LIST_LIMIT` 取满，不静默截断）；不新增跨类型聚合端点。
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";

@@ -1,8 +1,6 @@
-// 关联 tab 视图（实体关系总览）：数据 = GET /api/v1/relation?depth=1 一次拉全量，过滤全部前端实现
-// （服务端 source_type / target_type 支持 AND，但名称 q 不支持模糊）。过滤（filterRelations 纯函数，可单测）：
-// 源类型 / 目标类型（各自独立，空串 = 不限；同时给 = AND）/ 关系类型 / 名称（大小写不敏感；名称 undefined → 回退 id）。
-// 行：源（类型徽标在名称前，DESIGN.md §relations-view）→ 关系类型标签 → 目标 → [编辑说明][删除]；端点点击跳各自宿主段详情
-// （characters|setting|locations|hooks|timeline|timepoints|references）。删除 = ConfirmDialog 物理删；空态两种；scope 模式隐藏过滤区；样式 token 类、**禁止**硬编码色类。
+// 关联 tab 视图：`GET /api/v1/relation?depth=1` 一次拉全量，过滤全在前端（`filterRelations` 纯函数：源 / 目标类型各自独立、同时给 = AND，
+// 名称大小写不敏感、`undefined` 回退 id）；行 = 源 → 关系类型 → 目标 → [编辑说明][删除]，端点点击跳各自宿主段详情
+// （见 docs/ui/DESIGN.md「relations-view」）。样式 token 类、**禁止**硬编码色类。
 import { useEffect, useState } from "react";
 import { ENTITY_TYPES, RELATION_TYPES, ENTITY_TYPE_LABELS } from "@whispering233/ai-editor-shared";
 import { ApiError, CLIENT_NETWORK_ERROR, deleteRelation, listRelations } from "../../lib/api";

@@ -175,14 +175,8 @@ export function AutoBackupPanel() {
   }
 
   /**
-   * 行内重命名提交：
-   * - 幂等保护：输入 trim 后与原名称一致 → 不发请求直接退出编辑态
-   * - 空输入 = 清除名称段（renameProjectBackup 收到空串/undefined → body 传 { name: "" }）
-   * - 成功：退出编辑态 + toast + 刷新列表（backupListSeq 代际守卫在 loadBackups 内）；
-   * 400/404：行内错误提示（透传服务端 message），保持编辑态；网络失败：行内固定文案
-   * - 失败兜底（oracle P1-2）：saving 期间 input 被 disabled 触发的 blur 已被 onBlur 守卫挡住，
-   * 正常流程行内错误必有挂点；但若编辑态被其他路径清掉（如提交中关项目），catch 读 ref 兜底
-   * toast，保证失败必有反馈（toast 放 updater 外，避免 StrictMode 下 updater 双执行的副作用）
+   * 行内重命名提交：输入 trim 后与原名称一致 → 不发请求直接退出编辑态；空输入 = 清除名称段。
+   * 失败必留反馈：400/404 走行内错误并保持编辑态；编辑态若已被别处清掉则 catch 读 ref 兜底 toast（放 updater 外，避免 StrictMode 双执行）。
    */
   async function handleRenameSubmit() {
     if (renaming === null || renaming.saving) return;

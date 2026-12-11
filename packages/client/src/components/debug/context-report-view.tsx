@@ -1,13 +1,8 @@
-// 调试页「会话上下文」卡的纯展示层（契约 = docs/ui/DESIGN.md `context-inspector`）
-//
-// 分层同 `prompt-override-card`：本文件只吃现成状态（SSR 走查用——仓内无 jsdom），
+// 调试页「会话上下文」卡的纯展示层（见 docs/ui/DESIGN.md「context-inspector」）：只吃现成状态（SSR 走查用，仓内无 jsdom），
 // 请求 / 选择 / 全文按需拉取全在容器 `ContextInspector`。
-//
-// 三条展示红线（都来自设计文档）：
-// 1. 折叠头是我们自己的 `<button aria-expanded>`——不用 antd `Collapse`（它的头是 `div onClick`，无键盘语义）；
-// 2. 组头写「占三层字符 N%」而不是「占比」：后者会被读成上下文窗口占用，而本页**不给占用百分比**；
-// 3. 全文在行内展开（`Dialog` 最大档 672px 读不下单行 JSON 参数 schema），块本身 = `TextBlock`
-//    （行号 / 换行 / 复制）；工具与轮次的 JSON 美化是**展示投影**，字数恒取报告里的测量值。
+// 三条展示红线：折叠头是我们自己的 `<button aria-expanded>`（不用 antd `Collapse`，它的头是 `div onClick`、无键盘语义）；
+// 组头写「占三层字符 N%」而不是「占比」（后者会被读成上下文窗口占用，本页不给占用百分比）；全文在行内展开
+// （`Dialog` 最大档读不下单行 JSON schema），块本身 = `TextBlock`，字数恒取报告里的测量值。
 import { Button, Select, Typography } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import type {

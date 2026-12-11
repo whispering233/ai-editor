@@ -1,14 +1,8 @@
-// 全局反馈宿主（通用交互 + §4.3 样式细节规范 + 组件表）：挂载 AppShell 根 div 末尾
-// 职责三件：
-// 1) ui store toast → antd message 桥接（`App.useApp().message`，顶部居中——DESIGN.md §Components「toast」）：
-// store 的 toast 是「最近一条」快照（showToast 写入、3s 后由 store 内定时器清空），提示由此处触发；
-// useRef 记录上次已处理 id——同一 toast 快照在重渲染 / StrictMode 双执行下只触发一次。
-// toast 的自动消失由 store 定时器负责，这里不做任何定时逻辑（message 只给同等时长，避免 store 清空后提示残留）。
-// 2) ErrorBanner 错误横幅：store error 非空时渲染红色横幅（bg-destructive/10 border-destructive/30 text-destructive，
-// §4.3 全局/流错误样式），fixed 顶部居中，关闭按钮调 clearError。
-// 3) ConfirmDialog 桥（删关系/删节点等破坏性操作用 ui store confirm：confirmState 非空时渲染全局确认对话框，
-// 确认/取消分别调 resolveConfirm(true/false) 归还 Promise（「确认对话框（confirm/resolveConfirm，
-// ConfirmDialog 实现于 components/outline/dialogs.tsx）」的渲染宿主；各页既有局部 ConfirmDialog 不受影响）。
+// 全局反馈宿主（挂 AppShell 根 div 末尾；见 docs/ui/DESIGN.md「toast」/「error-banner」），职责三件：
+// 1) ui store toast → antd message 桥接：store 的 toast 是「最近一条」快照，`useRef` 记上次已处理 id ⇒ 重渲染 / StrictMode 双执行只触发一次；
+//    自动消失由 store 定时器负责，这里不做定时逻辑（message 只给同等时长，避免 store 清空后提示残留）。
+// 2) store error 非空 → 全局错误横幅（`ErrorBanner`，fixed 顶部居中，关闭调 `clearError`）。
+// 3) ui store confirmState 非空 → 全局确认框（`ConfirmDialog`，确认 / 取消 resolve 归还 Promise；各页局部 ConfirmDialog 不受影响）。
 import { useEffect, useRef } from "react";
 import { App, Button } from "antd";
 import { CloseOutlined, ExclamationCircleFilled } from "@ant-design/icons";

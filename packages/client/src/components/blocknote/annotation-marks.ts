@@ -1,14 +1,7 @@
-// 批注内联高亮（`Decoration.inline`，不落文档 / 不计字数 / 不进快照）
-//
-// 契约 = `docs/design/95-annotations.md` §4–§5、`docs/ui/DESIGN.md` `writing-page`「批注」。
-// 技术路线与行内补全的灰字完全一致（`inline-suggestion.ts`）：装饰层只是**显示**，
-// 文档 JSON 一个字节都不改——所以保存、快照、版本戳、409 冲突判定全都不受影响。
-//
-// 锚点匹配复用 `lib/annotation-anchor.ts` 的纯函数（与服务端无关的派生值）；这里只多做两件事：
-// 1. 把「块内字符偏移」换算成 ProseMirror 文档位置（`pos + 1` = 块内第一个字符）
-// 2. 点击命中高亮 → 回调（由页面打开抽屉并选中那一行）
-//
-// 一条批注只画一处：按文档顺序取第一个命中的块（与服务端「quote 必须落在同一块内」的口径对齐）。
+// 批注内联高亮（`Decoration.inline`，不落文档 / 不计字数 / 不进快照）——见 docs/design/95-annotations.md §4、docs/ui/DESIGN.md「writing-page」。
+// 装饰层只是**显示**：文档 JSON 一个字节都不改（保存 / 快照 / 版本戳 / 409 冲突判定全不受影响），与 `inline-suggestion.ts` 同路线。
+// 锚点匹配复用 `lib/annotation-anchor.ts` 的纯函数；本层只多做两件事：块内字符偏移 → ProseMirror 文档位置（`pos + 1` = 块内首字符）、点击命中回调。
+// 一条批注只画一处：按文档顺序取第一个命中的块（与服务端「quote **必须**落在同一块内」的口径对齐）。
 import { createExtension, type Extension } from "@blocknote/core";
 import { Plugin, PluginKey, type EditorState } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";

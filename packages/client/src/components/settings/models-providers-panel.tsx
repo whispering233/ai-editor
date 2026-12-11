@@ -1,8 +1,6 @@
-// 设置页「高级 → 自定义模型」（docs/ui/DESIGN.md `tab-advanced` → `models-providers`）：一张列表 + 一个受控弹窗，管 `models.json` 里
-// **自定义 provider** 的常用字段——读 = `getConfigFile`，写 = `saveConfigFile`（服务端按 pi 读口径校验 + 原子写 + 立即生效 + `models.json.bak` 备份）。
-// 组装 / 透传 / 校验全在 `lib/models-config.ts`（纯函数，有单测）；本文件只管状态与请求。
-// 三条口径（同 `search-key`）：解析失败禁用编辑并指路下方 JSON 编辑器；保存失败**不清空输入**；标题行常备「重新读取」（无跳面板刷新信号）。
-// `parse → stringify` 会丢注释：`countJsoncLosses > 0` 时先确认（原文由服务端备份为 `models.json.bak`）。
+// 设置页「高级 → 自定义模型」（见 docs/ui/DESIGN.md「models-providers」）：管 `models.json` 里**自定义 provider** 的常用字段，
+// 读写 = `getConfigFile` / `saveConfigFile`（服务端按 pi 读口径校验 + 原子写 + `models.json.bak` 备份）；组装 / 校验全在 `lib/models-config.ts`。
+// 保存失败**不清空输入**；`parse → stringify` 会丢注释，`countJsoncLosses > 0` 时先确认。
 import { useEffect, useState } from "react";
 import { Button, Input, Switch } from "antd";
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";

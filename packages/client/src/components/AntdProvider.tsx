@@ -1,8 +1,7 @@
-// antd 根 Provider：Notion 暖灰 token 覆盖——本文件是改色的唯一入口（视觉契约事实源）。
-// token 值来源 = docs/ui/DESIGN.md §Colors「antd 实现映射（seed token）」+ §Components「antd 组件 token 覆盖」表。
-// 主题事实源 = html.dark class（index.html FOUC 内联脚本首帧已设）；useThemeMode 只跟随，不复制 state。
-// ⚠ 必须两态各给 seed：theme.token 的显式值在算法派生**之后**覆盖 ⇒ 写死一个浅色值会在深色态生效。
-// ⚠ `--ant-*` 注入在组件级 class 作用域、从不在 :root——见下方 CSS_VAR_KEY 段。
+// antd 根 Provider：Notion 暖灰 token 覆盖——本文件是改色的唯一入口（token 表见 docs/ui/DESIGN.md §Colors）。
+// 主题事实源 = html.dark class（index.html FOUC 内联脚本首帧已设），`useThemeMode` 只跟随、不复制 state。
+// ⚠ 必须两态各给 seed：`theme.token` 的显式值在算法派生**之后**覆盖 ⇒ 写死一个浅色值会在深色态生效。
+// ⚠ `--ant-*` 注入在组件级 class 作用域、从不在 `:root`——见下方 `CSS_VAR_KEY` 段。
 import type { ReactNode } from "react";
 import { App, ConfigProvider, theme } from "antd";
 import zhCN from "antd/locale/zh_CN";
@@ -68,11 +67,8 @@ const DARK_SEED = {
   colorError: "#e03131",
 };
 
-/** 模式无关的组件覆盖（几何/结构类）：
- * - Button 三 shadow → 扁平（无投影）
- * - Input.activeShadow → 聚焦无阴影（聚焦环统一由 seed.controlOutlineWidth 关）
- * - Typography.titleMarginBottom → 标题下边距归零（页面级标题薄壳 PageTitle 依赖；间距由父容器给）
- * - Card.bodyPadding → 16（区块卡 SectionCard 的 16px 内边距，antd 默认 24） */
+/** 模式无关的组件覆盖（几何 / 结构类）：Button 三 shadow → 扁平、Input.activeShadow → 聚焦无阴影、
+ *  Typography.titleMarginBottom → 0（页面级标题薄壳 PageTitle 依赖，间距由父容器给）、Card.bodyPadding → 16（SectionCard 依赖）。 */
 const COMPONENT_TOKENS_BASE = {
   Button: { primaryShadow: "none", defaultShadow: "none", dangerShadow: "none" },
   Card: { bodyPadding: 16 },
@@ -80,11 +76,8 @@ const COMPONENT_TOKENS_BASE = {
   Typography: { titleMarginBottom: 0 },
 };
 
-/** 几何/背景类组件 token（与颜色无关，两态同一套）：
- * - itemBg: transparent —— 菜单根背景默认 colorBgContainer（白色），会把左栏灰底切出一块白
- *   （antd `menu/style/theme.js` 把 `background: itemBg` 打在菜单根上）
- * - activeBarBorderWidth: 0 —— inline 模式的右侧分界线宽度（`menu/style/theme.js`）
- * —— 这两项取代了 NavRail 原先的 `!border-none !bg-transparent` 类覆盖 */
+/** 几何 / 背景类组件 token（与颜色无关，两态同一套）：`itemBg: transparent`（默认 `colorBgContainer` 会把左栏灰底切出一块白）、
+ *  `activeBarBorderWidth: 0`（inline 模式右侧分界线）——这两项取代了 NavRail 原先的类覆盖。 */
 const MENU_GEOMETRY = {
   itemBorderRadius: 6,
   itemHeight: 32,
@@ -98,11 +91,9 @@ const TABLE_GEOMETRY = { cellPaddingBlock: 8 };
  * 调用点显式传仍可覆盖（antd/es/input/Input.js：`autoComplete: contextAutoComplete, ...rest`）*/
 const INPUT_AUTOCOMPLETE = { autoComplete: "off" };
 
-/** Tabs（二级 tab，DESIGN.md §Components `tabs` / §Layout「中栏页头结构」）：
- * - `horizontalMargin: "0"` —— antd 默认 `0 0 ${margin}px 0`（= 下外 16px）会在 tab 条底线与内容之间多出空档，
- *   把「tab 条自带底线即页头分割线」挤成悬空的双线；页头与内容的间距统一由 PageHeader 给（`{spacing.md}`）。
- * - `itemColor` 取次级文字档：未选中 tab 弱于正文（选中项由 `itemSelectedColor` / `inkBarColor` 拉回，
- *   二者的 antd 默认值就是 `colorPrimary`，故**不在组件级重复覆盖**）。*/
+/** Tabs（二级 tab，见 docs/ui/DESIGN.md §Components「tabs」）：`horizontalMargin: "0"`——antd 默认 `0 0 16px 0`
+ *  会在 tab 条底线与内容之间多出空档（页头分割线被挤成悬空双线），间距统一由 PageHeader 给。
+ *  `itemColor` 取次级文字档；选中色 / inkBar 用 antd 默认的 `colorPrimary`，**不在组件级重复覆盖**。 */
 const TABS_LIGHT = { horizontalMargin: "0", itemColor: LIGHT_SEED.colorTextSecondary };
 const TABS_DARK = { horizontalMargin: "0", itemColor: DARK_SEED.colorTextSecondary };
 

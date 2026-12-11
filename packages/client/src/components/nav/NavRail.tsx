@@ -1,25 +1,8 @@
-// 左栏 NavRail（重构，替代原书架树 Sidebar），**形态按当前工作区类型（`kind`）取**：
-// 顶部标识（根首页 `#/` 入口）+ [书名按钮（项目概览入口 `#/overview`）] + 一级导航
-// （antd Menu）+ [工具区（回收站）] + 底部五入口。项集 / 标识文案 / 是否渲染回收站与书名按钮一律取自
-// `./nav-items.tsx` 的 `NAV_RAIL_BY_KIND`（kind → 形态的唯一定义处，见 DESIGN.md §导航与外壳
-// 「左栏按工作区类型渲染」）——小说 = 八项 + 回收站 + 书名按钮；练习 = 仅「文风练习」（`#/practice`）、
-// 无回收站、无书名按钮（练习工作区没有项目概览页）。
-// 书架树/新建/导入/导出/重命名已由书架主页 #/ 承接（1-3/1-3b），
-// 会话切换由右栏会话下拉承担——本组件不再持有任何书架数据。
-// 无项目打开：书名按钮与业务导航项禁用（引导回顶部「书架」进书架主页，行为平移自旧 TabBar noProject guard）。
-// 高亮：路由首段 → Menu key（timepoints 宿主时间轴；**overview 无 Menu 项**——它由书名按钮用选中面表达）；
-// 书架路由 #/ 下左栏无选中面（书架自身就是当前页）。
-// 主题/色纪律：颜色一律取语义 token 类（bg-background / border-border / bg-accent，均为 index.css 对 antd token 的转发）；
-// 禁止内联 style 与硬编码色值（旧版 selected 态用 inline `token.colorPrimaryBg` 已改为 `bg-accent` = `{colors.surface-muted}`）。
-// - 底部区「立即备份 / 同步云端 / 设置 / 调试模式 / 主题」五入口同为无边框文字按钮（DESIGN.md §导航与外壳
-//   `sidebar`：立即备份与同步云端是动作、形态随底部区，H4 登记例外）；在途 `loading` 防连点，无项目禁用
-//   （**设置与调试模式例外**：两者都不依赖已打开的项目，无项目时不禁用）。设置 / 调试模式是页面入口、
-//   无选中面（靠页头标题识别当前页）。
-//   五入口标签一律 `min-w-0 flex-1 truncate text-left`——antd Button 根是 `inline-flex +
-//   justify-content: center`，标签不 grow 时「图标 + 文字」会整组居中（用户反馈：底部区要左对齐）。
-// - 「同步云端」= 一键状态机入口（DESIGN.md §备份与云端存档 `sync-cloud-button`）：动作与角标都取
-//   `stores/cloud.ts`；角标只在「有未推改动 / 云端有更新 / 冲突」时亮（`unreachable` 明确不亮），
-//   状态在「打开项目」与「每次点击」复查，**不轮询**（/status 每次 2-3 次 PROPFIND，云盘有配额）。
+// 左栏 NavRail：形态按工作区类型（`kind`）取——项集 / 标识 / 回收站与书名按钮的可见性一律取自 `./nav-items.tsx` 的 `NAV_RAIL_BY_KIND`（kind → 形态的唯一定义处，见 docs/ui/DESIGN.md「左栏按工作区类型渲染」）；书架数据与会话切换都不在本组件。
+// 高亮 = 路由首段 → Menu key（`overview` 无 Menu 项，由书名按钮用选中面表达；书架路由 `#/` 下无选中面）；色纪律 = 只走语义 token 类（`bg-accent`），禁止内联 style / 硬编码色值。
+// 底部区「立即备份 / 同步云端 / 设置 / 调试模式 / 主题」五入口同为无边框文字按钮（动作 / 页面入口的形态见 docs/ui/DESIGN.md「sidebar」）；
+// 标签一律 `min-w-0 flex-1 truncate text-left`——antd Button 根是 inline-flex + justify-center，标签不 grow 会整组居中。
+// 「云端同步」角标只在有未推改动 / 云端有更新 / 冲突时亮（`unreachable` 不亮），状态在「打开项目」与每次点击时复查，**不轮询**（/status 每次 2-3 次 PROPFIND，云盘有配额）。
 import { Badge, Button, Menu } from "antd";
 import { useState } from "react";
 import {

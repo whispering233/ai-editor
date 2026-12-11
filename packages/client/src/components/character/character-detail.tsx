@@ -1,8 +1,7 @@
-// 人物详情（工作台右栏）：五 tab = 人物档案 / 阅读进度 / 人物关系网 / 其他关联 / 正文提及（彼此独立的五个数据集）。
-// 契约 = `docs/ui/DESIGN.md` §数据展示 `character-workbench` 与 `tabs`（页内 tab **不进 URL**，页头传 `divider={false}`）；
-// 页头 = `PageHeader` 壳；`docs/design/10-data-model.md` §14 不变式：**只有「人物档案」可编辑**，
-// 「阅读进度」= `computeState(at_node = current_position)` **只读**（值画纯文本、只读渲染走 `readOnlyFieldValue`）；
-// 字段归属与 `description` 必填（**仅前端**）见 `docs/db/10-db-novel.md`「人物 data 分层」；GET / PUT partial / DELETE / POST /delta/compute。
+// 人物详情（工作台右栏）：五 tab = 人物档案 / 阅读进度 / 人物关系网 / 其他关联 / 正文提及（五个独立数据集，页内 tab 不进 URL）。
+// 契约 = docs/ui/DESIGN.md「character-workbench」：页头 = `PageHeader` 壳；**只有「人物档案」可编辑**，
+// 「阅读进度」= `computeState(at_node = current_position)` **只读**（docs/design/10-data-model.md §14）。
+// 字段归属与 `description` 必填（**仅前端**）见 docs/db/10-db-novel.md「人物 data 分层」。
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatTimestamp, MENTION_DEFAULT_CHAPTER_LIMIT } from "@whispering233/ai-editor-shared";
 import type { CharacterMentionsRes, ComputeStateResult } from "@whispering233/ai-editor-shared";
@@ -256,12 +255,8 @@ export function CharacterFieldsForm({
 }
 
 /**
- * 人物档案 tab（**一个 card 内的档案式字段网格**）：
- * - **不再按可变性分区**（「基础信息 / 可变数据」是数据层概念，只服务变更记录白名单与 AI 提案边界，
- *   不在 UI 表达——见 `docs/design/10-data-model.md` §14）
- * - 顺序 = `characterDetailFields()`（单一清单）；单行字段 ≥md 两列，长文本/标签列表整行
- * - `readOnly`（阅读进度 tab）：**同一网格、label 逐一致**，值画纯文本（`ReadOnlyCell`）——不是 disabled 输入框
- * - 能力面板（`panel-tree`）与「自定义字段」在网格之下各自成块：树 / 键值对形态塞不进字段网格，与可变性无关
+ * 人物档案 tab：一个 card 内的档案式字段网格——顺序 = `characterDetailFields()`（单一清单），单行字段 ≥md 两列、长文本 / 标签整行。
+ * **不按可变性分区**（「基础信息 / 可变数据」是数据层概念，不在 UI 表达，见 docs/design/10-data-model.md §14）；`readOnly` 时同一网格、label 逐一致，值画纯文本。
  */
 function CharacterProfile({
   name,
@@ -353,15 +348,8 @@ function CharacterProfile({
 }
 
 /**
- * 阅读进度 tab：只读渲染 `computeState(at_node = current_position)`。
- * - 进度节点默认取 `current_position`（须存在于大纲树）；**保留手动选节点下拉**（「第 N 章时他什么状态」）
- * - 结果自动计算（切换节点即重算；`deltaCount === 0` 时轻量空态、不发请求）
- * - conflicts / 状态差异 / 应用的变更记录 = 复用 `ComputeResult`（与 `ComputePreview` 同一实现，标注照搬）
- * - 字段视图的值 = 计算结果（尚未算出 → 初始 `data`），**画纯文本**（同一档案网格）
- *
- * 依赖注入：`currentPosition` / `chapterNodes` 由容器从 project store 传入（本层不读 store）——
- * 既让展示层可在 `react-dom/server` 下直接走查（SSR 读不到 client store 的 setState 播种），
- * 也让「有/无阅读进度」两种状态各有一份可断言渲染。
+ * 阅读进度 tab：只读渲染 `computeState(at_node = current_position)`——默认取 `current_position`，保留手动选节点下拉（切换即重算）。
+ * `currentPosition` / `chapterNodes` 由容器从 project store 传入（本层不读 store），SSR 走查与「有/无进度」两态各可断言。
  */
 function CharacterCurrentTab({
   detail,

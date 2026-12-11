@@ -1,8 +1,6 @@
-// 设置页「通用 → 书库位置」面板（桌面版专属；浏览器形态整个 tab 不渲染）。
-//
-// 契约（`docs/ui/DESIGN.md` `library-location`）：card + 只读路径 +「更改…」+ 一句说明。
-// 「更改」走 preload 桥 → 主进程弹原生目录框 → 写 `<userData>/desktop.json` → 重启应用，
-// 因此成功后本页不会再有交互（进程已换新）；取消/选了同一目录返回 null。
+// 设置页「通用 → 书库位置」面板（桌面版专属，浏览器形态整个 tab 不渲染；见 docs/ui/DESIGN.md「library-location」）。
+// 「更改」走 preload 桥 → 主进程原生目录框 → 写 `<userData>/desktop.json` → 重启应用，故成功后本页不会再有交互
+// （取消 / 选了同一目录返回 null）。
 import { useEffect, useState } from "react";
 import { Button } from "antd";
 import { SectionCard } from "../ui/section-card";

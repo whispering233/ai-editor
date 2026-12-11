@@ -1,8 +1,6 @@
-// 章正文行内补全的**装饰层**（契约 = docs/design/90-inline-completion.md §6、docs/ui/DESIGN.md `inline-suggestion`）。
-// 为什么是 decoration 而不是插文本：灰字**不属于正文**（不落盘 / 不计字数 / 不进快照与备份），
-// 只有按 `Tab` 那一刻才用**一个事务**写进文档（⇒ 一次 `Ctrl+Z` 撤销整段）。
-// 与 React 的接线只有一个句柄（`GhostTextHandle`）：流式调 `setText`、失效调 `clear`、采纳走 `onAccept`。
-// **开关不靠增删扩展**：块编辑器非受控，重挂会丢光标与未保存态 ⇒ 启停读 `document-editor.tsx` 里 `DocumentEditor` 的 ref。
+// 章正文行内补全的**装饰层**（见 docs/design/90-inline-completion.md §6、docs/ui/DESIGN.md「inline-suggestion」）。
+// 灰字**不属于正文**（不落盘 / 不计字数 / 不进快照与备份），只有按 `Tab` 那一刻才用**一个事务**写进文档（⇒ 一次 `Ctrl+Z` 撤销整段）。
+// **开关不靠增删扩展**：块编辑器非受控，重挂会丢光标与未保存态 ⇒ 启停读 `document-editor.tsx` 里的 ref。
 import { createExtension, type Extension, type ExtensionFactoryInstance } from "@blocknote/core";
 import { Plugin, PluginKey, type EditorState } from "prosemirror-state";
 import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";

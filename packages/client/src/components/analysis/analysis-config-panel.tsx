@@ -1,5 +1,4 @@
-// 「配置」tab（DESIGN.md `text-analysis-page`「配置」；参数口径 = docs/design/80-text-analysis.md §5.2–5.3）
-//
+// 「配置」tab（见 docs/ui/DESIGN.md「text-analysis-page」、docs/design/80-text-analysis.md §5.2）。
 // 两区：**词云**（本机 · 全局：换书不改字号与候选数）/ **统计口径**（按书：换书后各自独立）。
 // 无保存按钮：显示类改动立刻重排词云（不发请求），口径类改动由页面防抖后重算一次端点。
 // 取值范围与档位一律来自 shared `ANALYSIS_LIMITS`，本组件不写字面量。

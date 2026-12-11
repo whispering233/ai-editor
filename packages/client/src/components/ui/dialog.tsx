@@ -1,19 +1,7 @@
-// 受控弹窗（DESIGN.md §Components `dialog`）。**换芯 antd Modal（2026-11）**，API 面不变：
-// <Dialog open onOpenChange> <DialogContent …> <DialogHeader/> <DialogTitle/> <DialogDescription/> <DialogFooter/>
-//
-// 为什么换：自绘实现里焦点管理一样都没有——无初始聚焦、无 Tab 陷阱、关闭后焦点回 body；
-// 且 dialog / popover / context-menu 三处各挂一个 window keydown，叠层按一次 Esc 会全关。
-// antd Modal（rc-dialog）的 portal 栈天然「只关最顶层」，并自带 focusable.trap / focusTriggerAfterClose。
-//
-// 几何钉子（不钉就是静默错位，改之前先看 DESIGN.md `dialog`）：
-// - container 的 padding 必须是 16：DialogFooter 用 `-mx-4 -mb-4` 抵到这个内边距；antd 默认 contentPadding
-//   是 20/24（`antd/es/modal/style/index.js`）⇒ 不钉会让页脚缩进 4~8px。
-// - 原来 DialogContent 那串 `grid gap-4` 是所有弹窗的槽间距来源（全局确认框的三段靠它），antd 的 body
-//   没有 gap ⇒ 搬到 styles.body，否则标题与说明贴死。
-// - 色值一律走 index.css 的变量（`--modal-mask` / `--float-shadow`）：design-discipline 的 hardcoded-color
-//   守卫只放行 AntdProvider，写在 tsx 里必红。
-// - 宽度只能用 `width` prop（档位见 DIALOG_WIDTHS），Tailwind `max-w-*` 会被 `.ant-modal` 的无层
-//   `max-width: calc(100vw - 32px)` 压掉。
+// 受控弹窗（见 docs/ui/DESIGN.md「dialog」）：壳是 antd `Modal`，**API 面与换芯前一致**——`Dialog` + `DialogContent` / Header / Title / Description / Footer。
+// 几何钉子（不钉就是静默错位）：container padding 必须是 16（否则 `-mx-4 -mb-4` 的页脚缩进 4~8px）；原 `grid gap-4` 搬进 `styles.body`（antd body 无 gap）。
+// 宽度**只能用 `width` prop**（`DIALOG_WIDTHS`）：`.ant-modal` 的无层 `max-width` 会压掉 Tailwind `max-w-*`；色值走 `index.css` 变量（`hardcoded-color` 守卫只放行 AntdProvider）。
+// 焦点归还由本文件承担（**必须留在这里**）：antd 的 `focusTriggerAfterClose` 在本仓拿不到触发器（模态内聚焦早于它保存 `activeElement`）。
 import * as React from "react";
 import { Modal } from "antd";
 import { CloseOutlined } from "@ant-design/icons";

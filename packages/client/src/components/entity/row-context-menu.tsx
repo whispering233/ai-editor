@@ -1,17 +1,7 @@
-// 行级右键菜单（替代行级 AskAiButton）
-// 触发 = 行级 onContextMenu（ContextMenuTrigger 内建 preventDefault + 右键/长按打开，菜单弹出在指针位置）；
-// 菜单项：
-// - 「注入会话上下文」：复用 chat store focusContext 机制——写入 focusContext
-// （右栏 focus 小条出现）+ 聚焦输入框（可立即提问），继续当前会话
-// - 「建立关联」：打开共用 CreateRelationDialog（通用关系表；源端点按行对象预填，
-// 类型/端点按行实体类型——大纲节点 outline_node / 实体 focus_entity_type）
-// - extraItems：**页面级附加项**（如大纲页「设为阅读进度」——仅章节点行传入，不传就不出现）——
-// 本组件保持通用：附加项的可见性/禁用态/处理逻辑均由页面决定（各页语义不同，不在此内建）
-// 中栏右下「问 AI」悬浮按钮为全局统一入口——右键菜单是行级快捷入口的替代形态。
-// 不违反 H3 红线：右键菜单是「需要时出现」的上下文交互（桌面通用心智），非「操作按钮收进 ⋯ 二级展开」。
-// 用法：<RowContextMenu focus={...} source={...} onCreated={...} trigger={<tr ...行根元素... />}>
-// 行内容（渲染在 trigger 元素内部）
-// </RowContextMenu>
+// 行级右键菜单（替代行级 AskAiButton；浮层实现 = `ui/context-menu.tsx`，浮层形态见 docs/ui/DESIGN.md §浮层与反馈）：触发 = 行根 `onContextMenu`。
+// 内建两项：「注入会话上下文」（写 chat store `focusContext` + 聚焦输入框，继续当前会话）/「建立关联」（打开 `CreateRelationDialog`，
+// 源端点按行对象预填）。`extraItems` = **页面级附加项**（如大纲页「设为阅读进度」）——可见性 / 禁用态 / 处理逻辑全由页面决定。
+// 不违反 H4 红线：右键菜单是「需要时出现」的上下文交互，不是把操作按钮收进 ⋯ 二级展开。
 import { useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { CommentOutlined, LinkOutlined } from "@ant-design/icons";

@@ -387,11 +387,8 @@ export function ChapterEditor({
   }
 
   /**
-   * 提交保存（自动保存落盘 / 错误条重试 / 覆盖保存三处共用）：
-   * - `force` = 覆盖保存：**不带 base_updated_at**（服务端跳过冲突检查）
-   * - base 为 null（本章从未写过）时同样不带：契约的 base_updated_at 无法表达「期望 null」，
-   *   且此时不存在可被覆盖的他人写入
-   * 返回值 = 本次是否保存成功（`false` 供 Ctrl+S 判定不生成备份；自动保存/重试忽略它）
+   * 提交保存（自动保存落盘 / 错误条重试 / 覆盖保存三处共用）：`force` = 覆盖保存，**不带 base_updated_at**（服务端跳过冲突检查）；
+   * base 为 null（本章从未写过）时同样不带——契约的 base_updated_at 无法表达「期望 null」，且此时没有可被覆盖的他人写入。
    */
   async function saveContent(
     text: string,
@@ -493,11 +490,8 @@ export function ChapterEditor({
   //（不先 flush：会双发），在途保存由 saveNow 串行化；返回 Promise 让快捷键等本次保存落定。
   useSaveShortcut(() => saveNow(), content !== null);
 
-  // Esc 优先级链（三态，契约 = DESIGN.md `inline-suggestion`「Esc 优先级」与
-  // 97-find-replace §2）：**查找条 > 灰字 > 专注**——前两档只消费本次 Esc，不退专注。
-  // - **捕获阶段**监听：开层守卫必须先于浮层自己的关闭动作看到 DOM——antd/ariakit 的 Esc 在冒泡阶段，
-  //   而 React 离散事件会同步刷 DOM ⇒ 等冒泡到 window 时下拉已经关了，守卫就形同虚设。
-  // - 有可见浮层在场 ⇒ 这次 Esc 归它（否则「关写作设置下拉」会顺手把专注模式也退掉）。
+  // Esc 优先级链（见 docs/ui/DESIGN.md「inline-suggestion」、docs/design/97-find-replace.md §2）：**查找条 > 灰字 > 专注**，前两档只消费本次 Esc。
+  // **捕获阶段**监听：开层守卫必须早于浮层自己的关闭动作看到 DOM——antd / ariakit 的 Esc 在冒泡阶段，冒到 window 时下拉已经关了。
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key !== "Escape") return;
@@ -820,13 +814,8 @@ export function ChapterEditor({
   }
 
   return (
-    /* 页头常驻（契约 DESIGN.md §Layout「中栏页头结构 → 页头常驻」）：section 用 `h-full`
-       恰好等于中栏滚动容器（MainPanel 的 `min-h-0 flex-1 overflow-y-auto p-6`）内容区 ⇒ 外壳不滚，
-       滚动只发生在内层容器里，页头（标题/字数/保存态/上下一章/导入导出）与保存失败错误条留在视口。
-       写作面高度链（DESIGN.md §Components「写作面高度」）在内层容器里续接：
-       内层 `flex min-h-0 flex-1 flex-col` → `.bn-container` / `.bn-editor` 的 `flex: 1 1 auto`
-       （blocknote.css）据此吸收剩余高度 ⇒ 写作面仍铺满；工具条 `sticky` 贴的是内层容器顶（页头之下）。
-       内层容器**不得**写 `items-start`/`self-start`（交叉轴截断会让 `flex:1` 失效）。 */
+    /* 页头常驻（见 docs/ui/DESIGN.md §Layout「中栏页头结构」）：section 用 `h-full` = 中栏滚动容器内容区 ⇒ 外壳不滚，滚动只在内层容器里，
+       页头与保存失败错误条留在视口。内层容器**不得**写 `items-start` / `self-start`（交叉轴截断会让 `flex:1` 失效，写作面高度链断掉）。 */
     <section ref={onSectionRef} className="flex h-full min-h-0 flex-col">
       {/* 子栏页头：章标题 + 上/下一章 / 导入 / 导出（24px 图标按钮，窄列不折行）+ 元信息行（字数/保存态）。
           专注模式下整没（契约 DESIGN.md §Layout「专注模式」）——字号/保存态改由工具条右端承载；

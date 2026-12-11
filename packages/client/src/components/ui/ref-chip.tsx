@@ -1,19 +1,8 @@
-// 可点的内联引用 chip（契约：DESIGN.md §Components `ref-chip`）
-//
-// 三分法（调用点必须显式选一个）：
-// - `TagChip`  = 用户数据（`data.tags`）：tint 实底 + 墨字，静态
-// - `TypeChip` = 枚举结构（卷/章/场、实体类型、关系类型…）：描边 + 墨字，静态、无 hover
-// - 本组件     = **可点**：描边 + hover 面，视觉体量必须等于周围文字
-//
-// 为什么不能给 `TypeChip` 加 `onClick`：那会把 hover / 焦点语言带进「描边 = 类型」的信号里，
-// 静态徽标与可点引用就再也分不出来。
-//
-// 几何（DESIGN.md §Shapes）：`{rounded.xs}`(4px) = 小内衬块档，不是按钮的 6px——可点 chip 的体量
-// 必须等于文字，吃按钮圆角会显得像「小按钮」。**不设字号**：嵌在正文行里跟 14px、嵌在元信息行里
-// 跟 12px，钉死任一档都会把另一档改错（由调用点 `className` 决定，同 `lib/styles.ts` 的易变属性口径）。
-//
-// 判据（DESIGN.md 同条）：① 文字流里、体量等于周围文字 → 本组件；② 独立成行的导航动作
-// （「去回收站」/「返回列表」）→ `<Button href>`；③ 空态/错误文案里的逃生链接 → 现状另论。
+// 可点的内联引用 chip（见 docs/ui/DESIGN.md「ref-chip」）：三分法 = `TagChip`（用户数据）/ `TypeChip`（枚举结构）/ 本组件（**可点**），
+// 调用点必须显式选一个。**不能给 `TypeChip` 加 `onClick`**：那会把 hover / 焦点语言带进「描边 = 类型」的信号里，静态徽标与可点引用就分不出来。
+// 几何 = `{rounded.xs}`(4px) 小内衬块档，不是按钮的 6px（吃按钮圆角会显得像「小按钮」）；**不设字号**——嵌正文跟 14px、
+// 嵌元信息行跟 12px，钉死任一档都会把另一档改错（由调用点 `className` 决定）。
+// 判据：① 文字流里、体量等于周围文字 → 本组件；② 独立成行的导航动作 → `<Button href>`；③ 空态 / 错误文案里的逃生链接 → `inline-link`。
 import type { MouseEvent, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 

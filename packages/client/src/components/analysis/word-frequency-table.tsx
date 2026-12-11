@@ -1,7 +1,5 @@
-// 词频表（DESIGN.md `text-analysis-page`「词频」）：真 `<table>`（先例 = EntityList 的 thead 语言），
-// 不用 antd `Table`。
-//
-// 列 = # / 词（专有词行尾挂 `TypeChip`）/ 次数 / 覆盖率。排序由服务端给定（次数降序），
+// 词频表（见 docs/ui/DESIGN.md「text-analysis-page」）：真 `<table>`（不用 antd `Table`）。
+// 列 = # / 词（专有词行尾挂 `TypeChip`）/ 次数 / 覆盖率；排序由服务端给定（次数降序），
 // 客户端只做搜索与类型筛选——两处各排一次必然漂移。
 
 import { TypeChip } from "@/components/ui/tag-chip";

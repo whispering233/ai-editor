@@ -1,11 +1,8 @@
-// 项目概览页的故事卡（`#/overview` 的唯一 hero 卡）：三个书级字段的只读摘要 + 整卡编辑。
-// 契约 = `docs/ui/DESIGN.md` §「项目概览页」；字段语义 = `docs/design/10-data-model.md` §17。
-//
-// 三条要点：
-// - **只发变更键**：保存走 `lib/overview.ts` 的 `storyPatch`（patch 语义，三键都未改不发请求）；
-//   字段留空 + 保存 = 清空（空串是显式写）。
-// - **草稿 dirty 时**：卡头 `SaveStatus`、`Ctrl/Cmd + S` 走注册栈、离开页面由 `useUnsavedGuard` 兜底。
-// - **保存失败不丢草稿**：`SaveError` 落在卡底（含 `logline` / `premise` 命中在途对话的 409 `CHAT_BUSY`）。
+// 项目概览页的故事卡（`#/overview` 的唯一 hero 卡）：三个书级字段的只读摘要 + 整卡编辑
+// （见 docs/ui/DESIGN.md「项目概览页」、docs/design/10-data-model.md §17）。
+// - **只发变更键**：保存走 `storyPatch`（三键都未改不发请求），字段留空 + 保存 = 清空（空串是显式写）。
+// - 草稿 dirty 时卡头给 `SaveStatus`、`Ctrl/Cmd + S` 走注册栈、离开页面由 `useUnsavedGuard` 兜底；保存失败不丢草稿
+//   （`SaveError` 落卡底，含 `logline` / `premise` 命中在途对话的 409 `CHAT_BUSY`）。
 import { useEffect, useState } from "react";
 import { Button, Input } from "antd";
 import { EditOutlined } from "@ant-design/icons";

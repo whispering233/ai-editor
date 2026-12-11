@@ -1,9 +1,7 @@
-// `export-book-dialog`（DESIGN.md §书架主页 `export-book-dialog`）：导出类型选择——受控 `Dialog`，复用 `components/ui/dialog.tsx`。
-// 形态：标题 + **竖排单选项**（antd `Radio.Group`，默认 `项目压缩文件`；小说工作区五项，练习工作区只一项——
-// `小说文档` / `纯文本` / `电子书（EPUB）` / `Word 文档` 是小说语义，服务端四个 `export-novel*` 端点对练习工作区 400 `KIND_MISMATCH`）。
-// caption 排在选项下方（文案照 DESIGN.md 逐字）；选中 `纯文本` 时多一个「网文排版」勾选（不记忆、在途禁用）+ Footer `[取消]` / `[导出]`（在途防连点）。
-// **本组件只上报所选类型与排版**（`onExport(kind, layout)`）：落盘 / 错误分流 / toast / 关框归调用方；分层 = 容器 `ExportBookDialog` + 内容体
-// `ExportBookFormBody`（portal 不能在 SSR 渲染，仓内无 jsdom ⇒ 拆出本层供 `renderToString` 走查，同 `character-create-dialog` 先例）。
+// `export-book-dialog`（见 docs/ui/DESIGN.md「export-book-dialog」）：导出类型选择——受控 `Dialog`，竖排单选项（默认「项目压缩文件」）。
+// 练习工作区只一项：`小说文档` / `纯文本` / `电子书` / `Word` 是小说语义，服务端四个 `export-novel*` 端点对练习工作区 400 `KIND_MISMATCH`。
+// **本组件只上报所选类型与排版**（`onExport(kind, layout)`），落盘 / 错误分流 / toast / 关框归调用方；
+// 分层 = 容器 + `ExportBookFormBody`（portal 不能在 SSR 渲染，仓内无 jsdom ⇒ 拆出本层供 `renderToString` 走查）。
 import { useEffect, useState } from "react";
 import { useElapsedSeconds, longTaskElapsedLabel } from "../../hooks/use-elapsed-seconds";
 import { Button, Checkbox, Radio, Select } from "antd";

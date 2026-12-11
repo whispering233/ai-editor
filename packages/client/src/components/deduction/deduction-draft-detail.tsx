@@ -1,26 +1,8 @@
-// 副大纲详情（DESIGN.md `deduction-page`「副大纲详情」；端点 = docs/api/140-api-deduction.md「副大纲」）。
-//
-// 三段：
-// - **继承段**（只读 `SectionCard`「起点之前的章」）：服务端现读的上下文（draft 不存内容），
-//   不给编辑入口；锚点破损（上游 draft 已删 / 章已 purge）时**整段换 `error-banner`**；
-// - **生成章列表**：每章一张 `SectionCard`（标题 `Input` + 摘要 `TextArea` + `function` / `tension` / `TagsEditor`），
-//   章可删（PATCH 的部分合并：缺省的章 = 删除）；
-// - **操作**：保存（唯一 primary）+ 提升为主大纲（页头同一动作的次要入口）。
-//
-// **提升的反馈**（DESIGN.md 同节「提升的反馈」）：成功后页头下方给结果条（`SectionCard`「已落地」
-// + 落地清单 + 卷名，连带提升上游时列出整条链），**不自动跳转**；失败只在同一位置给 `error-banner`
-// （锚点破损 / 祖先卷在回收站额外指路大纲页，其余给重试），**页面不转只读**（`promotedAt` 没变）。
-// 结果条的数据全部来自 promote 响应（`promoted[]` 链清单 + `nodes` 章标题），章号 / 卷名按重拉后的大纲树派生
-//（见 `lib/deduction-promote`）。
-//
-// **已提升（`promotedAt` 非空）→ 整页只读**：字段逐个 `disabled`、删除按钮不渲染、页头一行说明——
-// 服务端对已提升 draft 的 PATCH 一律 400 `DEDUCTION_DRAFT_PROMOTED`（否则改完会与 `outline.json`
-// 里同 id 的副本静默分叉），所以界面上也不留能改的入口。提升成功后**靠重拉 draft 拿到 `promotedAt`**
-// （不硬改本地态），只读态因此与幂等命中 / 别处刷新同一口径。
-//
-// 未保存守卫：`useUnsavedGuard(dirty, confirm)`（**唯一入口**，不得直连旧 `useLeaveGuard` / `useBackGuard`）。
-// 本组件就是「持有脏表单的叶子」——表单状态在本组件里，所以注册者恒为它，页面壳不代注册。
-// dirty 判定 = `lib/deduction-draft` 的 `deductionDraftDirty`（与保存提交同一份归一）。
+// 副大纲详情（见 docs/ui/DESIGN.md「deduction-page」、docs/api/140-api-deduction.md「副大纲」）：继承段（只读，锚点破损整段换 `error-banner`）
+// / 生成章列表（每章一张卡；PATCH 部分合并，缺省的章 = 删除）/ 操作（保存 + 提升）。
+// **提升的反馈**：成功给结果条（数据全来自 promote 响应），**不自动跳转**；失败只落错误条、页面不转只读（`promotedAt` 没变）。
+// **已提升（`promotedAt` 非空）→ 整页只读**：服务端 PATCH 一律 400 `DEDUCTION_DRAFT_PROMOTED`（否则会与 `outline.json` 里的同 id 副本静默分叉）。
+// 靠重拉 draft 拿 `promotedAt`。未保存守卫 = `useUnsavedGuard(dirty, confirm)`（**唯一入口**，不得直连旧 `useLeaveGuard` / `useBackGuard`）；注册者恒为本组件，dirty 判定 = `lib/deduction-draft` 的 `deductionDraftDirty`。
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Input, Select } from "antd";
 import { DeleteOutlined, EditOutlined, ExportOutlined } from "@ant-design/icons";
@@ -594,9 +576,8 @@ export function DeductionDraftDetail({
   };
 
   /**
-   * 提升：二次确认（纯追加语义）→ `POST /drafts/:id/promote`。
-   * - 成功后重拉 draft（`promotedAt` 非空 ⇒ 整页转只读）与大纲树（结果条的章号 / 卷名），**不跳转**；
-   * - 失败只落错误条：`promotedAt` 没变 ⇒ 页面仍可编辑（不硬改本地只读态）。
+   * 提升：二次确认（纯追加语义）→ `POST /drafts/:id/promote`。成功后重拉 draft（`promotedAt` 非空 ⇒ 只读）与大纲树，**不跳转**；
+   * 失败只落错误条（`promotedAt` 没变 ⇒ 页面仍可编辑，不硬改本地只读态）。
    */
   const handlePromote = async (): Promise<void> => {
     // 在途闸门：antd 的 loading 已阻断点击，这里是第二道（同一请求不发两次）
