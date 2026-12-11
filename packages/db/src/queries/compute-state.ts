@@ -1,32 +1,5 @@
-// @whispering233/ai-editor-db 状态计算（computeState）：按**章序前缀**累积 Delta 得到实体到达状态
-//
-// 累积口径（2026-09 修订，见 docs/design/10-data-model.md §4）：
-// 状态 = 实体初始 data + 「章序 ≤ 目标进度章」的全部已确认 Delta（跨卷/跨章累积），
-// 按（章序 ASC, 章节内 order ASC）双层排序应用。旧口径「只沿大纲树父链」在锚点仅章
-// 后失效——严格三层下父链至多含一个章，兄弟章的 Delta 不可见。
-//
-// 复用边界（不重复实现）：
-// - listDeltasByNodes（delta.ts）：按触发节点**批量**查询 + 可见性三态过滤（delta 自身 /
-// 触发节点 / 目标实体任一软删即不可见）+ 全局 order 升序——computeState 的软删过滤
-// 与「章节内 order 序」由此获得（取代逐章 listDeltasByNode 的 O(章数) 次文件读）
-// - deriveChapterOrder（outline-ops.ts）：全局章序（先序遍历、跨卷连续累计）——前缀边界与
-// 应用序由此获得
-// - getOutlinePathIds（storage/outline.ts）：根 → at_node 树路径（场景 → 所属章的映射 +
-// 节点缺失时抛错——视为调用方 bug 不捕获）
-// - getEntity（entity.ts）：目标实体行（data 已解析为对象）；不存在/已软删返回 null
-// - readFieldPath / writeFieldPath（field-path.ts）：字段路径解析——顶层精确键优先 /
-// 点分下钻（数组段按 name 匹配）/ 中途缺失 → 未命中（交本模块标注 skipped+conflicts）
-//
-// 字段路径（2026-09，契约：docs/design/10-data-model.md §4「字段路径」+「面板路径解析口径」+「解析步骤」）：
-// `set`/`update` 支持点分嵌套路径（如 `ability_panel.火系.等级`）；`add`/`remove` 仅顶层字段。
-// 无分隔符的字段保持历史语义（顶层键、`set` 可新建）；含 `.` 的字段逐段必须已存在，
-// 缺失或末段落在分支上 → **不抛错**，按「跳过 + skipped/conflicts 标注」处理（不静默 inert）。
-//
-// plot_edge 不参与：本实现只读 delta_records，relation_records 的剧情连线
-// 天然不进入累积，无需额外过滤。
-//
-// 已知代价（登记在案）：appliedDeltas 随写作进度增长（含前面所有章的 Delta），
-// 由上层截断机制兜底——本模块不新增截断。
+// 状态计算（computeState）：按**章序前缀**累积 Delta，批量取数 = listDeltasByNodes（一次 IN + 一次 readOutlineFile，取代逐章 O(章数) 次文件读）；章序 = deriveChapterOrder、树路径 = getOutlinePathIds。
+// 口径与不变式（字段点分路径、plot_edge 不参与、appliedDeltas 增长）见 docs/design/10-data-model.md §4；端点与 404 映射见 docs/api/50-api-delta.md §POST /api/v1/delta/compute。
 
 import type {
   AppliedDelta,
@@ -148,30 +121,8 @@ function groupDeltasByNode(deltas: readonly DeltaRecord[]): Map<string, DeltaRec
 }
 
 /**
- * 计算实体到达指定大纲节点时的累积状态（POST /api/v1/delta/compute）。
- *
- * **前置约定**：
- * - atNodeId 必须存在——路由层先校验节点存在性并映射 404 OUTLINE_NODE_NOT_FOUND 后调用；
- * getOutlinePathIds 对缺失节点抛错，视为调用方 bug，本模块不捕获。
- * - 目标实体不存在（或已软删，getEntity 过滤）→ 返回 **null**，路由层映射 404 ENTITY_NOT_FOUND。
- *
- * 累积流程（章序前缀累积，2026-09 修订）：
- * 1. state 基座 = 实体初始 data 深拷贝（structuredClone，不污染 getEntity 返回行）
- * 2. 树路径 = getOutlinePathIds(tree, atNodeId)——用于目标节点 → 进度章的映射
- * （同时保留「节点不存在抛错」语义）；全局章序 = deriveChapterOrder(outlineDir)
- * 3. 收集范围 = **章序 ≤ 进度章序**的全部章（跨卷/跨章），按（章序 ASC, 章内 order ASC）
- * 应用——**一次批量取数**（listDeltasByNodes：一次 `node_id IN (...)` + 一次 readOutlineFile，
- * 内置可见性三态过滤与全局 order ASC），再按触发节点分组回放；过滤 target_id === targetId
- * ——天然满足双层排序与软删过滤；场景/卷/root 上的存量 Delta 不参与（锚点仅章）
- * 4. 逐 change 应用（applyChange，四段语义）；update 冲突跳过不打断后续累积
- * 5. 响应：appliedDeltas 每项 { nodeId, description, changes（原样数组）, skipped?（仅该 delta
- * 有跳过时出现）}；conflicts 为跨全部 delta 的扁平数组
- *
- * target_type 不参与过滤（仅回显）：id 前缀体系（char-/set-/loc-/hook-/sc-/ch-/vol- 等）保证
- * target_id 全局唯一，targetId 即足以定位目标；Req 携带 target_type 用于响应回显。
- *
- * @param outlineDir 项目根目录（outline.json 读取：树路径/章序推导 + 节点软删校验）
- * @returns ComputeStateResult；目标实体不存在/已软删返回 null
+ * 计算实体到达指定大纲节点时的累积状态（POST /api/v1/delta/compute）：口径与响应字段见 docs/api/50-api-delta.md §POST /api/v1/delta/compute。
+ * atNodeId 缺失由路由层映射 404（本层 `getOutlinePathIds` 抛错），目标实体不存在或已软删返回 **null**（路由层映射 404）。
  */
 export function computeState(
   db: Db,

@@ -1,24 +1,5 @@
-// server：请求体 / 查询参数的解析唯一入口（路由层不再各写一遍「读 body → 空回落 → safeParse → throw」）
-//
-// 只有三件事，且只在这里做一次：
-// 1. `parseJsonBody`：读 JSON body（`c.req.text()` → 空回落 / `JSON.parse`）+ 按 schema 校验
-// 2. `parseQuery`：读查询串（`c.req.query()`，值恒为 `string`）
-// 3. 校验失败一律 `throw` ZodError——由 `middleware/error.ts` 的 `errorHandler` 统一转
-//    400 `VALIDATION_ERROR`（含 `fields`）。路由层不得自行拼校验错误响应，也不得吞掉错因。
-//
-// **空 body 与坏 JSON 是两件事（2026-12）**：空 body（含纯空白）按 `emptyAs` 回落；
-// JSON 语法非法是**入参错误** → 抛 ZodError（400），不再被当成空 body 静默放行，也不落 500。
-// 用 ZodError（而不是自制错误类）是为了保住 `parseBackupBody` 的「备份请求体非法:」前缀与
-// 全站统一的 `fields` 形状。
-//
-// **为什么不用 `hono/validator`**：它的形态是 `validator("json", schema)`，校验失败时**自己**
-// `c.json(..., 400)`（钩子可改），等于把「错误响应形状」的决定权从 `errorHandler` 挪进各路由；
-// 它也表达不了「空 body 视为 `{}`」（`cloud/pull`、`cloud/push`、`cloud/import-book`、
-// `project/backup` 的契约是「不带 body 也成功」）；而「读 body + 通用空回落」本身也不是校验。
-// 本模块只抛 ZodError，错误形状仍然单源。
-//
-// **命名不用 `parseBody`**：hono 自带 `c.req.parseBody()`（multipart/form-data），
-// `routes/project.ts` 的导入端点正在用它——同名会让「这次读的是 JSON 还是 multipart」变模糊。
+// 请求体 / 查询参数的解析唯一入口：parseJsonBody（读 body + 空回落 + schema 校验）/ parseQuery；失败一律 throw ZodError，由 errorHandler 统一转 400 VALIDATION_ERROR（路由层不得自拼校验错误响应）。
+// 坏 JSON 必须抛 ZodRealError（Zod 4 里只有它是 Error，否则 Hono 重抛、400 变未处理异常）；不用 hono/validator（它会自己 c.json 400）；空 body 与坏 JSON 是两件事见 docs/api/api-public.md §基础。
 import type { Context } from "hono";
 import { ZodRealError, type z, type ZodTypeAny } from "zod";
 

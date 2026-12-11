@@ -382,6 +382,8 @@ components:
 
 ### 块编辑器（`--bn-*`），2026-09
 
+> 实现：写作工具条本身不写色值、不写 `--bn-*` 覆盖、不拼接类名——`blocknote.css` 是块编辑器改色的唯一入口。
+
 章正文与参考资料正文用 `@blocknote/*`（ariakit 变体），它**不套 antd token**，而是由**唯一入口** `packages/client/src/components/blocknote/blocknote.css` 把 `--bn-*` 变量映射到本设计系统的色值/字体（等同 `AntdProvider.tsx` 之于 antd）：
 
 | `--bn-*` 变量 | 本文件 token | 说明 |

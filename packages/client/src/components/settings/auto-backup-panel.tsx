@@ -1,27 +1,5 @@
-// 设置页「备份 → 自动备份」面板（从 backup-section 拆出）
-//
-// 挂载点 = `backup-section.tsx`（sub-nav 容器：自动备份 / 云端备份）；本文件只负责自动备份面板：
-//
-// 交互（「关键交互」）：
-// - 频率下拉：选择即保存 PUT /project/config { backup_frequency_minutes }（null = 关闭，
-// 选项 = shared BACKUP_FREQUENCIES）；载入用 config.backupFrequencyMinutes（缺省 10 / null → 关闭选中）
-// - [备份名称（可选）输入框] + [立即备份]：POST /project/backup（带 name）→
-// 清空输入 + 刷新列表 + toast「已备份」；失败 toast（磁盘错误透传 message）
-// - 历史备份列表：GET /project/backups → 行 = 时间（当年 MM-DD HH:mm:ss / 跨年 YY-MM-DD
-// HH:mm:ss，补秒）+ 类型标签（自动=中性徽标 / 手动=强调徽标）+ 自定义
-// 名称（如有）+ 大小（KB/MB 人类可读）+ [重命名] [加载]；行下补一行
-// **元信息**（`设备 · 人物N · 设定N · 章N`；小说恒有统计段，练习区只有设备——按工作区 kind 门控，
-// 由 API 的 device/stats? 送达——UI 不解析文件名）
-// - [重命名]（行内编辑，无 Dialog）：铅笔按钮 → 该行切编辑态（行内 input 预填当前
-// 名称 + 确认/取消按钮）；Enter/确认提交 POST /project/backup/rename（空输入 = 清除名称段）、
-// Esc/失焦取消、输入未变更不发请求（幂等保护）；400/404 行内错误提示并保持编辑态，成功
-// toast「已重命名」+ 刷新列表
-// - [加载] → 强确认 Dialog（ConfirmDialog，danger）→ POST /project/backup/restore → 成功 toast
-// （含覆盖前自动快照文件名）→ 刷新 config/outline（dataVersion 信号驱动中栏数据页）+ 会话重载
-// （chat store 订阅仅响应 config.id 变化，restore 保留 id → 手动 clearSessions + loadSessions）；
-// 409 SCHEMA_VERSION_MISMATCH（备份来自更高版本）→ ConfirmDialog 内阻断提示（透传服务端 message）
-// - 空态：「暂无备份，自动备份将在数据变更后按频率生成」；无项目打开 → 整区禁用 + 引导文案
-// 风格约束：token 类（bg-muted/border-border/text-muted-foreground 等），禁硬编码色类
+// 设置页「备份 → 自动备份」面板（挂载点 = backup-section.tsx 的 sub-nav 容器）：端点与交互见 docs/api/20-api-backup.md（频率、立即备份、列表、行内重命名与加载恢复）。
+// 行下元信息由 API 的 device / stats 送达，**UI 不解析文件名**；restore 后要刷新 config / outline 并手动重载会话（config.id 不变）；409 / 400 在确认框内阻断提示。
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Select, Skeleton, Tag, Typography } from "antd";
 import { CheckOutlined, CloseOutlined, EditOutlined } from "@ant-design/icons";

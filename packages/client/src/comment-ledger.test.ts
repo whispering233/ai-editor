@@ -278,6 +278,166 @@ describe("源码注释不写批次代号（源码侧守卫）", () => {
   });
 });
 
+/** 契约文档索引：锚点 = 标题 + 加粗段 + 反引号记号（指针既写「§Layout」这类节，也写「§relations-view」这类不占 heading 的具名记号）。 */
+const DOC_DIRS = ["api", "db", "design", "ui", "research"];
+type DocEntry = { headings: string[]; anchors: string[]; text: string };
+let docIndexCache: Map<string, DocEntry> | null = null;
+
+function docIndex(): Map<string, DocEntry> {
+  if (docIndexCache) return docIndexCache;
+  const index = new Map<string, DocEntry>();
+  docIndexCache = index;
+  for (const dir of DOC_DIRS) {
+    const root = join(REPO_ROOT, "docs", dir);
+    for (const entry of readdirSync(root)) {
+      const full = join(root, entry);
+      if (!entry.endsWith(".md") || !statSync(full).isFile()) continue;
+      const text = readFileSync(full, "utf8");
+      const headings = text
+        .split(/\r?\n/)
+        .filter((line) => /^#{1,6}\s/.test(line))
+        .map((line) => line.replace(/^#{1,6}\s+/, "").trim());
+      const anchors = new Set(headings.map(stripMarkdown));
+      for (const m of text.matchAll(/\*\*([^*\n]{1,60})\*\*/g)) anchors.add(stripMarkdown(m[1]));
+      for (const m of text.matchAll(/`([^`\n]{1,60})`/g)) anchors.add(m[1].trim());
+      index.set(`docs/${dir}/${entry}`, { headings, anchors: [...anchors], text: stripMarkdown(text) });
+    }
+  }
+  return index;
+}
+
+/** 抹掉 markdown 噪声：指针里的标题是**展示用措辞**，正文里那份可能带反引号 / 加粗 / 引号 */
+function stripMarkdown(text: string): string {
+  return text.replace(/[`*_「」]/g, "").replace(/[ \t]+/g, " ");
+}
+
+const POINTER_DOC = /docs\/[\w-]+\/[\w.-]+\.md/g;
+/** 节标记：`§<节号或具名记号>` / `「具名记号」`（终止符含空白、中文标点、路径分隔符与 `§` 自身）。 */
+const POINTER_SECTION = /§\s*([^\s，。；、）)「」【】`（：/–~§-]+)|「([^」]{1,60})」/g;
+/** 标准指针前缀 = `见 docs/xx.md`：只有带「见」的才校验小节解析（存量 `契约 = docs/api/x.md「…」` 的措辞常是展示用语），裸路径存在性仍对**所有** `docs/` 引用生效。 */
+const POINTER_PREFIX = /见\s*`?$/;
+
+/** 指针的节标记 = 紧跟文档名的那一段（至多两个）：再往后的 `「…」` 属于行文（如「不是『越长越好』的调参位」），校验会误伤。 */
+function pointerSegment(segment: string): string {
+  const m = segment.match(
+    /^\s*((?:§\s*[^\s，。；、）)「」【】`（：/–~§-]+|「[^」]{1,60}」)(?:\s*(?:§\s*[^\s，。；、）)「」【】`（：/–~§-]+|「[^」]{1,60}」))?)/,
+  );
+  return m ? m[1] : "";
+}
+
+/** 节号 → 该文档是否有对应标题（`4` 匹配 `4. xxx`；`4.2` 匹配 `4.2 xxx`） */
+function matchesSectionNumber(headings: string[], number: string): boolean {
+  return headings.some(
+    (h) =>
+      h === number ||
+      h.startsWith(`${number} `) ||
+      h.startsWith(`${number}.`) ||
+      h.startsWith(`${number}、`) ||
+      h.startsWith(`${number}　`),
+  );
+}
+
+/** 「标题」解析：整串命中正文即可；否则容忍展示措辞（首段 / 共享 2 字 CJK 片段——「点评链路」对标题「点评 / 出题链路（跨模块）」）。 */
+function resolvesTitle(doc: DocEntry, title: string): boolean {
+  const plain = stripMarkdown(title).trim();
+  if (plain === "" || doc.text.includes(plain)) return true;
+  const head = plain.split(/[ +·（→/、:：]/)[0]?.trim() ?? "";
+  if (head !== "" && doc.text.includes(head)) return true;
+  const cjk = [...plain].filter((ch) => /[\u4e00-\u9fff]/.test(ch));
+  return cjk.some((ch, i) => i + 1 < cjk.length && doc.headings.some((h) => h.includes(ch + cjk[i + 1])));
+}
+
+/** `§<token>` 解析：纯 ASCII token（`POST` / `Components` / `SSE`）只认**标题前缀**——
+ * 拿正文锚点兜底会让 `§SSE 事件集` 这类不存在的节因为正文里出现过 SSE 而假绿。 */
+function resolvesSectionToken(doc: DocEntry, token: string): boolean {
+  if (/^[\x20-\x7e]+$/.test(token)) return doc.headings.some((h) => h === token || h.startsWith(token));
+  return doc.anchors.some((anchor) => anchor.includes(token));
+}
+
+/** 注释文本里的指针问题（空数组 = 全部可解析）：① 裸 `docs/xx.md` 必须存在；② `§…` 须有对应标题 / 锚点；③ `「…」` 须在该文档正文或标题里出现。 */
+function pointerIssues(text: string): string[] {
+  const index = docIndex();
+  const issues: string[] = [];
+  for (const { line, no } of commentedLines(text)) {
+    const docs = [...line.matchAll(POINTER_DOC)];
+    docs.forEach((docMatch, order) => {
+      const path = docMatch[0];
+      const doc = index.get(path);
+      if (!doc) {
+        issues.push(`L${no} 文档不存在: ${path}`);
+        return;
+      }
+      if (!POINTER_PREFIX.test(line.slice(Math.max(0, docMatch.index - 8), docMatch.index))) return;
+      const from = docMatch.index + path.length;
+      const to = order + 1 < docs.length ? (docs[order + 1].index ?? line.length) : line.length;
+      for (const m of pointerSegment(line.slice(from, to)).matchAll(POINTER_SECTION)) {
+        if (m[1] !== undefined) {
+          const token = m[1];
+          const ok = /^\d+(?:\.\d+)*$/.test(token)
+            ? matchesSectionNumber(doc.headings, token)
+            : resolvesSectionToken(doc, token);
+          if (!ok) issues.push(`L${no} ${path} 无此节: ${m[0]}`);
+        } else if (m[2] !== undefined && !resolvesTitle(doc, m[2])) {
+          issues.push(`L${no} ${path} 无此标题: ${m[0]}`);
+        }
+      }
+    });
+  }
+  return issues;
+}
+
+describe("注释里的指针必须解析（源码侧守卫）", () => {
+  it("packages/*/src 注释里引用的 docs 文档必须存在", () => {
+    const hits = sourceFiles().flatMap((file) =>
+      pointerIssues(file.text)
+        .filter((issue) => issue.includes("文档不存在"))
+        .map((issue) => `packages/${file.path}:${issue}`),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("packages/*/src 注释里的 §节 / 「标题」必须能在该文档解析到", () => {
+    const hits = sourceFiles().flatMap((file) =>
+      pointerIssues(file.text)
+        .filter((issue) => !issue.includes("文档不存在"))
+        .map((issue) => `packages/${file.path}:${issue}`),
+    );
+    expect(hits).toEqual([]);
+  });
+
+  it("守卫覆盖面非空（防解析器写错导致静默全绿）", () => {
+    const pointerLines = sourceFiles()
+      .flatMap((file) => file.text.split(/\r?\n/))
+      .filter((line) => /见\s*`?docs\/[\w-]+\/[\w.-]+\.md/.test(line));
+    expect(pointerLines.length).toBeGreaterThan(80);
+    expect(docIndex().has("docs/ui/DESIGN.md")).toBe(true);
+    expect(docIndex().get("docs/db/00-db-index.md")!.headings).toContain("事实源");
+  });
+
+  it("规则自检：三种形态各自命中与放行", () => {
+    // ① 裸 docs 路径：必须存在
+    expect(pointerIssues("// 见 docs/api/80-api-chat.md")).toEqual([]);
+    expect(pointerIssues("// 见 docs/api/99-nonexistent.md")).toEqual(["L1 文档不存在: docs/api/99-nonexistent.md"]);
+    // ② §节号 / §具名记号
+    expect(pointerIssues("// 见 docs/api/50-api-delta.md §POST /api/v1/delta/compute")).toEqual([]);
+    expect(pointerIssues("// 见 docs/db/00-db-index.md §事实源")).toEqual([]);
+    expect(pointerIssues("// 见 docs/db/00-db-index.md §不存在的节")).toHaveLength(1);
+    expect(pointerIssues("// 见 docs/design/10-data-model.md §7")).toEqual([]);
+    expect(pointerIssues("// 见 docs/design/10-data-model.md §71")).toHaveLength(1);
+    // ASCII token 只认标题前缀：正文里出现过 `SSE` 不等于存在「SSE 事件集」这一节
+    expect(pointerIssues("// 见 docs/api/80-api-chat.md §SSE 事件集")).toHaveLength(1);
+    expect(pointerIssues("// 见 docs/api/80-api-chat.md §POST /api/v1/chat")).toEqual([]);
+    // ③ 「标题」：允许展示措辞，但整串 / 首段 / 2 字片段都对不上时必须红
+    expect(pointerIssues("// 见 docs/ui/DESIGN.md「三栏」")).toEqual([]);
+    expect(pointerIssues("// 见 docs/api/80-api-chat.md「甲乙丙丁戊己」")).toHaveLength(1);
+    // 行文里的引号不是指针（紧跟文档名之后才算）；跨文档的标记不归相邻条目
+    expect(pointerIssues("见 docs/design/config.md「可配 / 不可配边界」，不是「越长越好」的调参位")).toEqual([]);
+    expect(pointerIssues("// 见 docs/api/80-api-chat.md §POST /api/v1/chat，再見 docs/db/00-db-index.md §事实源")).toEqual([]);
+    // 非注释行不参与
+    expect(pointerIssues('const url = "https://example.com/x.md";')).toEqual([]);
+  });
+});
+
 describe("合同文档不写批次代号（文档侧守卫）", () => {
   const DOC_ROOTS = ["api", "db", "ui", "design"].map((name) => join(REPO_ROOT, "docs", name));
 

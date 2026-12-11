@@ -10,6 +10,7 @@
 | `project.json` / `outline.json` | `packages/shared/src/types/project.ts` / `types/outline.ts` 的存储形态（snake_case）；读侧校验在 `packages/db/src/storage/{project,outline}.ts` | 文件名与目录见 `40-db-files.md` |
 
 - `packages/db/src/migrations/` 是版本演进的执行手段，**不描述当前结构**；演进史只由 `git log` 与 `CHANGELOG.md` 承载。
+> 实现：迁移条目 = 每版本一个 `NNN_*.ts`，`export default { version, up }`；`index.ts` 按 version 升序聚合为 `MIGRATIONS`，条目 `version` = 目标 `user_version`（v=N → N+1）。迁移集**构建期冻结**（tsc 编译进 dist，无运行时目录读取——避免「读目录顺序不稳定 / 漏文件」的运行时不确定性）。
 - 版本号常量 `SCHEMA_VERSION` 在 `packages/db/src/schema.ts`；三态分流、迁移执行与重建兜底属 open 管道行为，见 `../design/10-data-model.md` §7 与 `../api/10-api-project.md`。
 - 文档与事实源不一致时以事实源为准，并立即修正本目录。
 

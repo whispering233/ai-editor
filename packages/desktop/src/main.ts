@@ -149,15 +149,8 @@ function focusMainWindow(): void {
 }
 
 /**
- * 窗口几何的落盘接线（`50-desktop.md` §4.3）：`state` 是本次会话的**唯一权威值**，值未变不写盘。
- *
- * - 采集一律 `getNormalBounds()`：最大化 / 最小化 / 全屏下它都返回还原态几何；最小化与全屏时
- *   干脆不采集（几何不可信，且我们根本不记全屏），避免拿异常值覆盖。
- * - 拖动 = 连续事件 ⇒ 防抖；最大化 / 还原 = 离散状态 ⇒ 立即写（防抖会让「最大化后马上关」丢状态）。
- * - `blur` 与关窗前各补写一次：`before-quit` 在系统关机 / 重启时**不发**（Electron 官方 NOTE），
- *   只靠退出路径会丢最后一次调整。
- * - 关窗补写挂在**独立**的 `close` 监听上：flush 通道那个监听在「服务端已主动关闭」与用户选
- *   「留在这里」两处都会提前返回，挂进去就会被吞掉（`preventDefault` 不影响同事件的其他监听）。
+ * 窗口几何落盘接线（口径见 docs/design/50-desktop.md §4.3 窗口几何记忆）：采集一律 `getNormalBounds()`（最大化 / 最小化 / 全屏下返回还原态几何），最小化与全屏不采集。
+ * 拖动 = 连续事件故防抖，最大化 / 还原 = 离散状态立即写；blur 与关窗前各补写一次（before-quit 在系统关机 / 重启时不发）；关窗补写挂**独立** close 监听（flush 通道那个会提前返回）。
  */
 function trackWindowState(
   win: BrowserWindow,
@@ -263,17 +256,8 @@ function registerAboutIpc(deps: { root: string; logFile: string }): void {
 }
 
 /**
- * 最小应用菜单。**Edit 角色不是装饰**：macOS 上不设菜单 ⇒ Cmd+C/V 失效（输入框全废）。
- * 自有条目 = 「视图」（界面缩放三项）+ 两个目录入口（书库/日志）+ 「帮助」（版本可见性 + 检查更新 + 关于）；
- * devtools 仅在未打包态出现。`onCheckUpdates` 为 null = 当前平台没有更新能力（菜单项不出现，
- * 不留点了没反应的死项）。
- *
- * 缩放项**不挂 `accelerator`**（`50-desktop.md` §4.1）：键位由 `before-input-event` 判，两边都挂会双触发；
- * 菜单只负责可见状态（当前百分比 + 端点置灰），所以每次档位变化重建一次——`Menu.setApplicationMenu`
- * 是主进程内同步调用，零 IPC。端点判定与设置页下发同源（`zoomStateFrom`），菜单不另算上下限。
- *
- * 「关于」走注入回调（同 `onCheckUpdates`）：`installMenu` 不持窗口，推送由 `openWindow` 的闭包发
- * （`50-desktop.md` §4.2「打开通道」）。它恒存在，不受更新能力影响。
+ * 最小应用菜单：**Edit 角色不是装饰**（macOS 上不设菜单 ⇒ Cmd+C/V 失效，输入框全废）；自有条目 = 视图（界面缩放三项）+ 两个目录入口 + 帮助。
+ * 缩放项**不挂 accelerator**（键位由 before-input-event 判，两边都挂会双触发）⇒ 每次档位变化重建一次菜单，口径见 docs/design/50-desktop.md §4.1 界面缩放（整站，2026-11）。
  */
 function installMenu(
   libraryRoot: string,

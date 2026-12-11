@@ -1,30 +1,5 @@
-// 自由练习详情页（`#/free/:pieceId`）——题目卡 → 我的稿 → 点评卡。
-//
-// 契约：
-// - 视觉 / 几何 = `docs/ui/DESIGN.md` §作家文风练习区「自由练习详情」+ §Layout「中栏页头结构」
-//   （页头常驻模板）：页头 title = 题目（空则不挂标题、写「待出题」，`truncateTitle`）；
-//   三段纵向；题目卡 = `card` 面只读文本（`whitespace-pre-wrap`，不渲染 markdown），空题态给
-//   `[让 AI 出题]` + 一行 `caption-text` 引导；我的稿 = 纯文本 `TextArea`（**不引块编辑器**），
-//   字体 / 字号 / 行高**间接引用 `--writing-*`**（与写作面同源，**不引 `--paper-bg`**）
-// - 数据 = `docs/api/120-api-practice.md`「自由练习」：`GET /practice/free/:id`（**唯一**返回稿件全文
-//   与卡体的读端点）+ `PUT /practice/free/:id`（用户写稿唯一入口）。`feedback` **原样透传**
-//   （读取侧只防「非对象」）⇒ **禁止对响应 schema 调 `.parse()`**；可渲染视图由
-//   `lib/practice.practiceFeedbackView` 收窄（两形态卡体同形）
-// - 点评卡**复用仿写页的 `FeedbackCardView`**：两形态卡体同形，差别只在依据侧那一行的标签
-//   （仿写 = 「范文特征」、自由练习 = 「风格特征」）+ 引用校验源（`docs/design/60-practice.md` §6）
-//   ⇒ 传 `traitLabel`，不在本页另写一份卡面
-// - 保存 = 页内「保存」按钮 + 全站 `Ctrl/Cmd+S`（既有注册栈 `useSaveShortcut`；键位常量单一来源 =
-//   `lib/save-shortcut.ts`）；动作本体 = `lib/free-practice.saveFreeDraft`（页面把它的布尔**原样返回**）
-// - 触发 = `POST /chat` + `context.practice_free_piece_id`（发一条**普通用户消息**，留痕在会话历史、
-//   不引入隐藏语义）：点评 = 「请点评我的自由练习稿」，出题 = 「请出一道练习题目」（空题态）
-// - 帧刷新 = `tool_execution_end` 的 `details` 帧（聊天 store 的 `lastToolDetails`）= 刷新信号：
-//   **出题帧刷新题目、点评帧刷新卡体，两处共用同一个「本 id 的新帧才重拉」守卫**
-//   （帧里没有题目也没有卡体，二者一律从 `GET /practice/free/:id` 读）
-// - 用户侧文案口径（`60-practice.md` §4）：只用「题目 / 写作要求 / 我的稿 / 点评」——不出现
-//   「topic_source」这类接口侧词
-//
-// 分层：`FreePieceSections` / 两个整页态 = 纯展示（无 effect、无请求，导出供 SSR 走查——仓内无 jsdom，
-// 组件测试用 `react-dom/server`）；默认导出 = 容器（取数 + 保存 + 触发点评 / 出题）。
+// 自由练习详情页（`#/free/:pieceId`）：题目卡 → 我的稿 → 点评卡；视觉见 docs/ui/DESIGN.md §作家文风练习区「自由练习详情」，数据见 docs/api/120-api-practice.md「自由练习」（GET 是**唯一**返回全文与卡体的读端点）。
+// `feedback` 原样透传 ⇒ **禁止对响应 schema 调 `.parse()`**；点评卡复用仿写页 FeedbackCardView（两形态同形，见 docs/design/60-practice.md §6）；帧刷新见 docs/api/120-api-practice.md §点评 / 出题链路（跨模块）。
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { PracticePieceDetail } from "@whispering233/ai-editor-shared";
 import { MAX_PRACTICE_DRAFT_CHARS } from "@whispering233/ai-editor-shared";

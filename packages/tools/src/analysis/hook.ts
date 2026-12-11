@@ -1,22 +1,5 @@
-// 分析类工具：伏笔分析（「工具扩展」）
-// 5 个工具：analyze_hook_health / trace_hook_lifecycle / suggest_hook_payoff /
-// find_hook_opportunities / detect_hook_conflicts
-//
-// **`_health` 健康指标（本文件核心）**：
-// - 章节序：全局章序号（跨卷连续累计）先序遍历；scene 归入所属 chapter；**chapter 不落库**——
-// plants/advances/resolves 不存章节元数据，由关系 source_id 经 ChapterIndex（查询时现推，
-// 节点 move 后不陈旧）
-// - 当前章节 = project.json 的 current_position（经共享 ChapterIndex，孤儿工具同口径）
-// - half_life：显式优先；缺省按 payoff_timing 取 shared `DEFAULT_HALF_LIFE` 映射
-//   （数值单源 = shared/src/constants/hook.ts，本文件不复述）；payoff_timing 缺失/非法 → slow_burn（长线保守默认）
-// - ready_to_resolve：expected_resolve_node_id 设置时 = current >= 该节点章节序；
-// 未设置/节点无章号 → 未计算（null），不猜测
-// - blocked：本 hook 依赖（depends_on 的 target）尚未 resolved
-// - **`_health` 不入库**：运行时计算，绝不写回 data（本模块不修改实体行）
-//
-// 数据访问：db 查询层（listEntityRows/listRelations/getEntity）+ 纯函数分析，**零原生 SQL**。
-// 软删过滤：listEntityRows/listRelations/getEntity 默认过滤。
-// signal：全量 hook 遍历为长任务候选，循环中检查（AbortedError）。
+// 分析类工具：伏笔分析（5 个：analyze_hook_health / trace_hook_lifecycle / suggest_hook_payoff / find_hook_opportunities / detect_hook_conflicts）。
+// 章级锚点与指标口径见 docs/api/tool-calling.md §伏笔分析工具 与 docs/design/10-data-model.md §4；half_life 缺省取 shared `DEFAULT_HALF_LIFE`（数值单源），payoff_timing 缺失 → slow_burn，无章号 → null（不猜测）；`_health` 是运行时计算，**不入库**、不写回 `data`。
 
 import { findOutlineNode, getEntity, listEntityRows, listHooksWrittenUnresolved, listRelations, readOutlineFile } from "@whispering233/ai-editor-db";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";

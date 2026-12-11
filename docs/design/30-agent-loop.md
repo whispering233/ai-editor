@@ -24,6 +24,8 @@
 
 ## 2. 提案生命周期 —— live 仅内存
 
+> 实现：`references` 的快照粒度——实体 / 关系用自身 `updated_at`，大纲节点用**节点级** `updated_at`；大纲**父容器**只做存在性校验（`check: "exists"`）——父节点版本戳含 `children` 变更，按版本比对会误伤同父下的兄弟提案。运行时 id 前缀与 TTL / 条数上限单源 = agent `runtime/proposals.ts`。
+
 提案（AI 写操作的确认对象）**仅存服务端内存**，随 SSE 事件推送，不落盘：
 
 - **来源**：`propose_*` 工具返回的 `details`（`{ proposal_id, type, preview }`）；事件流里提案随该工具的 `tool_execution_end` 帧到达前端（不再有独立 `proposal` 事件）。

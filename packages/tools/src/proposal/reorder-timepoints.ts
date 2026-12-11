@@ -1,22 +1,5 @@
-// 提案类工具：时间轴时间点批量重排（「提案类」propose_reorder_timepoints）
-//
-// 语义（修订注记 + 权限分级）：AI 按时间点 name（时间标签文本，如
-// 「第二天黄昏」「少年时」）语义识别先后 → 产出**有序时间点 id 全量序列**（args.timepoint_ids，
-// 顺序 = 建议新序）→ 本工具只产出提案对象（buildProposal，prop_ 运行时 id），**不落盘、
-// 不写任何数据**——排序由用户确认后 reorder_timepoints 执行器落库（与 moveTimepoint
-// 拖拽权威语义不变：排序结果即 timepoint.sort_order 线性序；重排时间点**不改其下事件序**——
-// 双独立线性序）。
-//
-// 生成时校验（延伸）：
-// - args.timepoint_ids 与当前**全部未软删时间点** id 集合**完全相等**（缺/多/重复 → 抛错——
-// LLM 幻觉漏时间点时工具报错喂回自纠；软删时间点不参与集合）
-// - references = 每个时间点的 refEntity（自身 updated_at 快照）——确认时重校验
-// 存在性 + updated_at（用户拖拽改序后 AI 提案自动失效，409 PROPOSAL_STALE）
-// - preview = { changes: [...] }（Proposal.preview，可选字段）：仅列**位置变化**的
-// 时间点（对比当前序与新序，1-based 位置，人类可读；name 缺失/空串用 id 兜底）——
-// 完整预览随 tool_execution_end 帧的 result.details 推送 GUI 展示提案卡
-//
-// tool_result 语义（2026-08 修订）：run 只返回 { proposal_id, summary }，不含预览细节。
+// 提案类工具：时间点批量重排（propose_reorder_timepoints）——只产出提案对象，**不落盘**；确认后由 reorder_timepoints 执行器落库，参数与预览见 docs/api/tool-calling.md §提案类（需确认）。
+// timepoint_ids 必须与当前**全部未软删时间点**集合完全相等（缺 / 多 / 重复 → 抛错）；references 用自身 updated_at 快照 ⇒ 拖拽后提案 409 PROPOSAL_STALE；双独立线性序见 docs/design/10-data-model.md §9。
 
 import { listTimepoints } from "@whispering233/ai-editor-db";
 import type { ProposeReorderTimepointsArgs } from "../schemas/index.js";

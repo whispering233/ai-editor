@@ -1,5 +1,7 @@
 # 章正文（块文档）
 
+> 实现：自动保存 = 编辑器内容变化后空闲落盘（`AUTOSAVE_DELAY_MS`），卸载 / 切路由前 flush；**保存失败必须可见**（顶部错误条 + 重试，不静默），组件已卸载时（切章那一刻）改走全局 toast。手动保存按钮恒发一次 PUT（保底入口，不是关页面 / 退出桌面版的自动兜底）。
+
 > 章级正文的读写端点。公共约定/命名/响应结构见 [api-public.md](./api-public.md)，错误码见 [error-code.md](./error-code.md)；
 > 请求/响应 schema 单一来源：`@whispering233/ai-editor-shared` `types/api.ts`；接口索引见 [00-api-index.md](./00-api-index.md)。
 > 设计语义与不变式见 [`../design/10-data-model.md`](../design/10-data-model.md) §13。

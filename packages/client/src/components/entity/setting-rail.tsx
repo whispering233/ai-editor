@@ -1,30 +1,5 @@
-// 设定页 rail（设定树，DESIGN.md `setting-page`，2026-11 改版）：本文件 = 中栏 master-detail 的左列
-// （原整页树视图 `SettingTreeView` 收敛为栏，壳 = pages/SettingWorkbench）。
-// `#/setting` / `#/setting/:id` 共用一个壳，**选中唯一来源 = URL**：本栏不再持 `selectedId`，
-// 选中由 prop `nodeId` 驱动、切换经 `onSelect`（壳负责未保存守卫与导航）。
-// 顶部 = PanelHeader（工作台子栏页头：标题行 40 + 预留元信息行 24 + 1px 分割线；右端组 = [全部折叠/展开] [+ 新建]，
-// 右侧详情收起时再补 [收起/展开右侧详情]）
-// + 常驻控件行（搜索 / 标签 / 排序 / 描述）；
-// 下面是自身滚动的行区。原 `PageHeader` + `PageDivider` 与树外层圆角卡边框已删（栏已是容器）。
-// 数据：全量 setting（limit 取 `MAX_ENTITY_LIST_LIMIT` + 名称排序）+ 全量 belongs_to 层级边 →
-// buildSettingTree（lib/setting-tree）组装递归树；溢出防御见 buildSettingTree（父截断提升为根）。
-// 行级交互（与大纲页同一口径，2026-11）：
-// - 折叠/展开：父节点箭头切换 + header「全部折叠 / 全部展开」（全部折叠 = 仅保留根级）；
-//   折叠态**按书持久化**（`ai-editor:setting-tree:{projectId}`，纯函数单源 = lib/setting-tree-collapse）：
-//   树加载后按当前可折叠集合剪枝、筛选生效时强制展开 + 禁用拖拽（与大纲页同口径）
-// - **单击行体 = 选中并进详情**（`#/setting/:id`，同 id 幂等）；空白区单击 = 清选中（回 `#/setting`）
-// - **单击标题 / 描述 = 只就地编辑**（`stopPropagation`，不切换选中 / 详情）；**双击不再进详情**
-//   （Enter 确认 PUT /entity/setting/:id { name }、Esc 取消、失焦保存）
-// - Enter 新建子级：选中节点按 Enter → 就地输入行出现在该节点子级末尾（POST /entity/setting +
-//   POST /relation belongs_to 挂父）；root 级 header「+ 新建」输入行无父
-// - 新建成功 = 新条目选中（`onSelect`）+ 聚焦 + 3s 高亮：链式新建要求「选中 + 聚焦」，只聚焦会让
-//   下一次 Enter 被「无选中」守卫吞掉
-// - 行尾操作（标签 chip / 手动排序 ↑↓ / 新建子设定 / 删除）；删除直接软删（H2 不弹确认）
-// - 拖拽调整层级：HTML5 DnD **嵌套语义**（拖到行上 = 成为该行子级、拖到空白区 = 移为顶层根）+
-//   手动模式行间插入线（同级重排）；belongs_to 防环沿用（canMoveSettingTo 客户端预校验 +
-//   服务端兜底 400 VALIDATION_ERROR）；改父 = 先建新边后删旧边（对齐 EntityDetail.handleSetParent）
-// - 筛选 = 搜索 + 标签（树内过滤 filterSettingTree：命中节点及祖先链保留，非命中子树隐藏）；无分页
-// 样式全 token 类；行级右键菜单（RowContextMenu——注入会话上下文 + 建立关联）。
+// 设定页 rail（中栏 master-detail 的左列，壳 = pages/SettingWorkbench）：契约见 docs/ui/DESIGN.md `setting-page`——**选中唯一来源 = URL**（本栏不持 selectedId，选中由 prop `nodeId` 驱动、切换经 `onSelect`）。
+// 折叠态按书持久化 `ai-editor:setting-tree:{projectId}`（见 docs/design/config.md §1）；行级交互与大纲页同口径（单击行体 = 选中、标题只就地编辑、删除直接软删）；拖拽 = 嵌套语义 DnD，防环客户端预校验 + 服务端 400 兜底；折叠态纯函数**单源** = `lib/setting-tree-collapse`。
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
 import { Button, Input, Select, Switch } from "antd";

@@ -1,38 +1,6 @@
-// 执行类工具：伏笔生命周期复合写（「执行类」3 个）
-// advance_hook / resolve_hook / abandon_hook
-//
-// **复合写（2026-08 修订，「复合写说明」）**：确认后封装「delta 插入 + relation 插入」
-// 两步写为**一次提交**（withTransaction），失败整体回滚、不产生半状态。
-// - advance_hook：delta_records 记 status → progressing + relation_records 插 advances
-// - resolve_hook：delta_records 记 status → resolved + relation_records 插 resolves
-// - abandon_hook：仅 delta_records 记 status → abandoned（无 relation；args 无 node_id）
-//
-// **幂等**：先查 (node_id, hook_id, relation_type) 是否已有未软删记录，存在即返回已有 id
-// （不重复写）——重复确认/重复提案均不重复推进；abandon 无关系可查，改查「已记
-// status=abandoned 的 delta」（同语义：不重复写废弃记录；**JSON 解析精确判定**，见
-// findExistingStatusDeltaId——避免 LIKE 误命中其他字段的 to=abandoned）。
-// **边界**：advance/resolve 幂等只查关系记录，不查 delta——关系被**手动物理删**（
-// 手动删关系不走回收站、物理删）后重复确认会再写一条 delta + relation（幂等失效但语义
-// 自洽：关系已不存在，重写即恢复；delta 记 op=set 的单点状态，重复写不引入陈旧 from）。
-//
-// 变更形态（「伏笔状态变化」，2026-09 语义修订 B）：changes = [{ field: "status",
-// op: "set", to: 目标状态 }]——**不含 from**：data.status 是物化事实字段（写路径同步最新值），
-// 与 `update` 的「data = 初始值」前提互斥（CAS 的 from 重放时必然对不上 → 每次查询假 conflicts）；
-// set 语义与落地方式自洽，from→to 的叙事留在 description（proposal.args.description，
-// delta_records.description NOT NULL）。契约：docs/design/10-data-model.md §4
-// 「物化事实字段不用 CAS」。
-// **已知边界**：at_node 落在首次转移之前时返回最新值（基座即 data，接受该近似）。
-// 终态守卫：resolved/abandoned 为生命周期终态，终态伏笔不可再推进/回收/废弃。
-//
-// **状态同步**：复合写事务内插入 delta 后**同步更新
-// entities.data.status**（浅合并 + 刷新 updated_at，与 快照比对语义兼容）——
-// 终态守卫（assertNotTerminal）、列表摘要/面板分组与 hookStatuses
-// （analysis/hook.ts collectHooks 读 entity.data.status）均以 data.status 为唯一事实来源；
-// 不同步则 resolved/abandoned 后仍可推进（守卫失效）、已回收伏笔仍计 active。
-// **幂等命中路径不更新**（首次执行已同步）。
-//
-// 执行类是短同步事务，不做 signal 检查（长工具才要求执行中检查；入口检查由
-// 确认路由承担）。
+// 执行类工具：伏笔生命周期复合写（advance_hook / resolve_hook / abandon_hook）——确认后「delta 记 status + relation 插入」一次提交，失败整体回滚。
+// 契约（op=set 不用 from / 幂等判重键 / 锚点仅章 / 事务内同步 data.status）见 docs/api/tool-calling.md §执行类（用户通过 GUI 直接操作）与 docs/design/10-data-model.md §4。
+// 幂等只查关系记录 ⇒ 关系被**手动物理删**后重复确认会再写一条 delta + relation（语义自洽）；abandon 的幂等判定用 JSON 解析精确比对，**不用** `LIKE`（避免误命中其他字段的 `to=abandoned`）；执行类是短同步事务，**不做** signal 中止检查（入口判定归确认路由）。
 
 import {
   createRelation,

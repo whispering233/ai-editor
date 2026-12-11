@@ -366,6 +366,8 @@ id: string;
 
 ### PUT /api/v1/entity/timepoint/:id/move
 
+> 实现：AI 的排序提案（`propose_reorder_timepoints`）确认后由执行器重排 `sort_order` 并经 `notifyDataChanged` 通知列表重拉——客户端不自行排序。
+
 调整时间点在时间轴上的位置（拖拽重排）。**仅 `timepoint` 类型支持**——时间点顺序是全局时间点线性序（组间顺序），持久化到 data.db `entities.sort_order` 列。
 
 ```typescript

@@ -431,15 +431,8 @@ export const PROMPTS_FILE_NAME = "prompts.json";
 export const PROJECT_EXPORT_OPTIONAL_FILE_NAMES = [AGENTS_FILE_NAME, PROMPTS_FILE_NAME] as const;
 
 /**
- * GET /api/v1/project/export：
- * - **响应为二进制 zip（application/zip），非 JSON 包裹**——「成功响应
- * {success,data}」通用约定的显式例外；Content-Disposition: attachment;
- * filename*=UTF-8''<书名>.zip（RFC 5987）
- * - zip 内三文件：project.json + outline.json + data.db（导出前 wal_checkpoint(TRUNCATE)
- * 保证 data.db 主文件完整快照；key 存用户级配置，天然不入包）+ **可选** `AGENTS.md`（项目规则，存在才含）
- * - 错误：无当前项目 → 409 NO_PROJECT_OPEN（服务端补充码，与 /config 一致）；
- * 三文件缺失任一 → 500 INTERNAL_ERROR（打开的项目三文件必然齐全，缺失即损坏）
- * - 二进制响应不走 Zod parse——以本注释 + PROJECT_EXPORT_FILE_NAMES 常量表达
+ * GET /api/v1/project/export：**响应为二进制 zip（application/zip），非 JSON 包裹**（`{success,data}` 的显式例外），zip 内 = project.json + outline.json + data.db + 可选 AGENTS.md。
+ * 导出前 wal_checkpoint(TRUNCATE) 保证 data.db 是完整快照；响应头（Content-Disposition RFC 5987）与错误码见 docs/api/10-api-project.md §GET /api/v1/project/export；二进制不走 Zod parse。
  */
 
 /** 四条正文出口（md / TXT / EPUB / DOCX）共用的章区间 Query 片段：语义单源 = shared `resolveNovelRange`（按全书可见章序切片）；

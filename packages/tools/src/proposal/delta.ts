@@ -1,34 +1,5 @@
-// 提案类工具：Delta（「提案类」1 个）
-// propose_add_delta
-//
-// 语义：只产出提案对象并返回 { proposal_id, summary }（2026-08 修订：tool_result 不含预览）；
-// **不落盘、不写任何数据**（add_delta 对比的核心差异）。
-//
-// 生成时校验：
-// - 触发节点（node_id）存在且未软删（requireOutlineNode）——节点级 updated_at 快照
-// - **触发节点仅章**：卷/场景拒绝（与 REST 创建路径 server delta.ts
-//   assertDeltaAnchorChapter 一致）——一章一个状态变化点才是叙事粒度；
-//   **只限写入侧**：compute_state 的 at_node_id 不限层级
-// - 变更目标（target）存在且未软删（resolveEndpoint：实体或大纲节点）——端点 updated_at 快照
-// **target 可为大纲节点**：收紧的只是 UI 创建入口（仅实体），AI 提案通道保持大纲
-// target 是 「提案类」/get_delta_history（target_type 含 outline_node）的既有
-// 能力，本次维持，非回归
-// - **target 不可为 event（event 不产生 Delta，oracle 审查口径）**：与 REST 创建
-// 路径（server delta.ts assertDeltaTargetType）一致拒绝；outline_node 有显式豁免
-// （UI 收紧、AI 通道保持），event 无豁免——resolveEndpoint 解析出 event 即抛错
-// - **character 不可变字段**：目标为 character 时，changes 不得包含
-// `role`/`description`（与前端字段下拉白名单同源）——二者是列表摘要与 AI 检索的依据，
-// 允许 Delta 改会与 `entities.name`/摘要读取面产生“同一人物两个值”（见
-// `docs/db/10-db-novel.md`「人物 data 分层」/`docs/design/10-data-model.md` §14 不变式 1）
-// - **character 已移除字段**：`status`/`abilities` 已从 schema 移除（status 无展示面、
-// abilities 经 007 迁为 `ability_panel`）——允许写入只是脏键残留；白名单单一事实源 = shared
-// `constants/delta.ts` 的 `REMOVED_CHARACTER_FIELDS`（提案层与 executor 同源，见下）
-// - **事实字段只能用 set**：hook 的 `status` 是物化事实字段（写路径同步当前值、
-// 终态守卫/列表分组/AI 统计直接读它）——用 `op=update`+`from` 重放必然假冲突
-// （重放基座即最新值）；白名单单一事实源 = shared `constants/delta.ts` 的 `SET_ONLY_FIELDS`
-// - changes 由 schema 校验（复用 deltaChangeSchema，至少一项）
-// args 规范化为执行形态 { node_id, target_type, target_id, changes }（add_delta 直接消费）；
-// delta_records.description（NOT NULL）在确认后由执行器取 proposal.summary 作为人类可读描述。
+// 提案类工具：Delta（propose_add_delta）——只产出提案对象，**不落盘**；tool_result 不含预览细节，确认后 description 取 proposal.summary。
+// 生成时校验（锚点仅章、target 不可为 event——event 不产生 Delta、**无豁免**；target **可为大纲节点**：收紧的只是 REST / UI 创建入口，AI 提案通道保持）与 character 不可变 / 已移除字段见 docs/api/tool-calling.md §提案类（需确认）、docs/db/10-db-novel.md「人物 data 分层」；白名单单源 = shared `constants/delta.ts`。
 
 import type { ProposeAddDeltaArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";

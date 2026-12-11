@@ -1,31 +1,8 @@
-// 会话状态（chat store：会话归属项目——currentSessionId + 会话列表）
-//
-// 事件契约 = docs/api/80-api-chat.md「SSE 事件集」：本 store 是**唯一**的事件消费者，
-// 服务端推的是 pi AgentSessionEvent 的轻量投影（无 `partial`），事件名与字段不得自行发明。
-// 映射（帧 → 状态）：
-//   session            → currentSessionId（首帧；新会话续聊身份）
-//   ping               → 忽略（fetchSSE 内部据其重置 60s 超时）
-//   message_start/end  → message_end 的 assistant 投影为**权威终态**（正文/工具调用/思维链预览）；
-//                        assistant 帧的 speed → 解码速度（服务端算好，客户端不计时）
-//   message_update     → text_delta 累积正文；thinking_delta 累积思维链（流式展开，**轮级**：
-//                        本轮首次 thinking_start 置位、至 agent_end/中断帧收尾，中途不折叠）
-//                        toolcall_* 只服务工具卡片元数据（执行卡片由 tool_execution_start 建）
-//   tool_execution_*   → 运行态工具表（start 建行 / end 定终态 + 提案载荷 + `details` 帧），
-//                        并**并入流式消息的 toolCalls**（渲染位置在消息内，见 DESIGN.md `chat-message-stream`）；
-//                        end 帧的 `result.details` → `lastToolDetails`（提案载荷 ∪ shared `TOOL_DETAILS_TO_CLIENT`，
-//                        后者的唯一消费方 = 练习页的点评卡刷新信号）
-//   turn_end/agent_end → contextUsage（占用条口径 = getContextUsage，不是「预算分母」）+ usage（会话累计账目）
-//   compaction_*/auto_retry_* → statusNote（轻量提示，不引入新视觉）
-//   agent_end          → 终止（stopReason=error/aborted → 错误条；成功 → 刷新会话列表）
-//   error              → HTTP 级错误（非 2xx REST 包裹 / 网络失败）：按 code 映射文案
-//
-// 竞态不变式（改动必须保持）：
-// 1. loadSeq / msgSeq 守卫：切项目/切会话使在途请求作废（旧响应不得覆盖新状态）
-// 2. 「中止在途 SSE」：重发/切会话/切项目前调 abortCurrentStream（旧流事件不得污染新视图）
-// 3. 流身份守卫（streamMsgId）：旧流的 onTimeout/onEnd 不得复位新流的 streaming
-// 4. 发送中禁止并发发送（streaming / messagesLoading 期间 sendMessage 直接返回）
-// 5. 主动停止（stopStreaming）**先**折叠思考块**再**作废流身份：顺序反了 patch 会被自己的身份守卫挡掉，
-//    思考块永久停在展开态；本轮不会再收到 agent_end（流已关），收尾全在客户端做完
+// 会话状态（chat store：会话归属项目——currentSessionId + 会话列表）：本 store 是 SSE 事件的**唯一**消费者，
+// 帧语义见 docs/api/80-api-chat.md §POST /api/v1/chat（事件集表在该节；服务端推的是 pi AgentSessionEvent 的轻量投影，无 `partial`）——事件名与字段不得自行发明。
+// 竞态不变式（改动必须保持）：loadSeq / msgSeq 代次守卫（旧响应不得覆盖新状态）、切会话 / 项目前中止在途 SSE（abortCurrentStream）、
+// 流身份守卫（streamMsgId：旧流的 onTimeout / onEnd 不得复位新流）、发送中禁止并发发送——见 docs/ui/DESIGN.md `chat-message-stream`。
+// 主动停止走 stopStreaming()：**先**折叠思考块**再**作废流身份（顺序反了 patch 会被身份守卫挡掉），本轮不会再收到 agent_end（见 DESIGN.md `chat-stop`）。
 import { create } from "zustand";
 import type {
   ChatBranchPoint,

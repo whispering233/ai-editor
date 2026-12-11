@@ -1,8 +1,5 @@
-// @whispering233/ai-editor-agent 入口
-//
-// 本包 = pi 运行时装配层：模型/凭据/会话/循环都由 pi 承担（见 docs/design/architecture.md「AI 运行时」），
-// 本包只负责装配（ModelRuntime + SessionManager + AgentSession）、内核提示词、领域工具适配、
-// 事件投影（→ SSE 帧）与提案仓。
+// @whispering233/ai-editor-agent 入口：本包 = pi 运行时装配层（模型 / 凭据 / 会话 / 循环都由 pi 承担），只负责装配
+// （ModelRuntime + SessionManager + AgentSession）、内核提示词、领域工具适配、事件投影（→ SSE 帧）与提案仓——见 docs/design/architecture.md §AI 运行时（pi 嵌入形态）。
 
 import { TOOLS_PKG_NAME } from "@whispering233/ai-editor-tools";
 
