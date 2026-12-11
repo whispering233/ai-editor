@@ -64,14 +64,8 @@ export interface ReferenceMetadataForm {
 }
 
 /**
- * 参考资料元信息（名称 / 分类 / 标签 / URL）是否有未提交改动。
- *
- * **两侧都按提交口径归一**（少归一＝一进页就报脏）：
- * - `url`：两侧 `trim`（表单初值是原值，提交侧 trim）；
- * - `tags`：基线走 `parseTagsInput(tagsToInput(data.tags))`，与表单同一条 trim + 去重管道；
- * - `type`：基线缺失回落 `DEFAULT_REFERENCE_TYPE`（不是空串）。
- *
- * 正文（`content`）不在判据内——它由块编辑器的自动保存负责，本函数只服务状态行与离开守卫。
+ * 参考资料元信息（名称 / 分类 / 标签 / URL）是否有未提交改动：**两侧都按提交口径归一**（少归一 = 一进页就报脏）——
+ * `url` 两侧 trim、`tags` 基线走 `parseTagsInput(tagsToInput(...))` 同一条 trim + 去重管道、`type` 基线缺失回落 `DEFAULT_REFERENCE_TYPE`；正文不在判据内。
  */
 export function referenceMetadataDirty(
   detail: ReferenceMetadataBaseline,

@@ -1,10 +1,6 @@
-// 离开守卫接线：纯逻辑在 `lib/leave-guard.ts`，这里只做 React 接线，三件事：
-// 1. `useLeaveGuard`：设置页把「任一草稿脏」映射成模块级注册（dirty 时注册、变干净 / 卸载注销），
-//    每次渲染刷新确认闭包（同 `use-back-guard` 的 ref 写法：effect 不因闭包身份重挂）；
-// 2. `LeaveGuardContext`：设置页内的草稿源报到通道（值 = 报到函数）；
-// 3. `useRegisterDirty`：七处草稿源各自把已有的 dirty 判定报到上一级，不 prop 打洞穿过
-//    `PiConfigSection` / `BackupSection` 两层壳。
-// 三件事同一个文件：都在描述「谁登记 dirty、离开时问谁」，拆开只会让上下文与 hook 分居两处。
+// 离开守卫的 React 接线（纯逻辑在 `lib/leave-guard.ts`，七处草稿源与「注册者恒为 1」见 `docs/ui/DESIGN.md` `settings-leave-guard`）：
+// `useLeaveGuard` 把「任一草稿脏」映射成模块级注册（`confirm` 经 ref 刷新，effect 不因闭包身份重挂）；
+// `LeaveGuardContext` + `useRegisterDirty` 是设置页内的报到通道（不 prop 打洞穿过 `PiConfigSection` / `BackupSection` 两层壳）。
 import { createContext, useContext, useEffect, useRef } from "react";
 import { setLeaveGuard } from "../lib/leave-guard";
 import { setUnsavedChanges } from "../lib/unsaved-changes";

@@ -1,13 +1,6 @@
-// 大纲树搜索（**定位型**，2026-12）：只找位置，不改变树的可见性与折叠。
-//
-// 三个消费者共用这一份匹配内核：
-// - 大纲树 rail（卷 / 章 / 场，`pages/Outline.tsx`）
-// - 写作页卷章栏（只要卷 / 章，`components/writing/chapter-rail.tsx`，由页面派生命中）
-// - 大纲画布（只要章，`pages/OutlineCanvas.tsx`）
-//
-// 与「筛选」（`filterOutlineNodes`）的分工：筛选**隐藏**未命中（树是导航器，要变短）；
-// 搜索**不隐藏**任何行，只给命中列表 + 跳转（改可见性会让「我在哪」消失）。
-// 匹配面 = 标题 + 摘要（**不搜正文**：正文检索归 AI 的 `search_manuscript`）。
+// 大纲树搜索（**定位型**）：只找位置，不改变树的可见性与折叠（两种搜索语义见 `docs/ui/DESIGN.md` §Components `search-input`）。
+// 与「筛选」（`filterOutlineNodes`）分工：筛选**隐藏**未命中（树是导航器），搜索不隐藏任何行、只给命中列表 + 跳转。
+// 匹配面 = 标题 + 摘要（**不搜正文**：正文检索归 AI 的 `search_manuscript`）；大纲树 / 写作卷章栏 / 画布三个消费者共用这一份内核。
 import type { OutlineNode, OutlineNodeType } from "@whispering233/ai-editor-shared";
 
 /** 可搜索的节点类型（root 是虚拟根，不是树节点） */

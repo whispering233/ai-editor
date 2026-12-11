@@ -1,17 +1,7 @@
-// 保存快捷键（用户反馈 #5：Ctrl/Cmd + S 保存当前修改的内容；2026-12 收口为「只保存」）
-// 结构：
-// - isSaveShortcut：纯谓词（Ctrl/Cmd + S，不带 Shift/Alt；大小写不敏感）——主键 = SAVE_SHORTCUT_KEY
-//   （设置页「快捷键」清单引用同一常量，键位改了清单跟着改，禁止两处各写一份字面量）
-// - 注册栈 registerSaveHandler：后注册者优先——行内编辑组件晚于页面级保存按钮挂载，
-//   编辑中按 Ctrl+S 即「提交当前编辑」；返回注销函数（hook cleanup 调用）
-// - 全局唯一 keydown 监听在模块加载时挂载（仅浏览器环境）；SSR/测试环境无 window 时跳过
-//   keydown 顺序 = preventDefault（**含长按的重复帧**）→ 只触发栈顶保存动作
-// - 快捷键**不生成存档、不触发云端推送**：备份入口只有三条（立即备份 / 自动备份 tick /
-//   关闭项目时的收尾推送），都不在快捷键链路上（契约 = DESIGN.md §设置页「快捷键」区）
-// - 本页无保存动作时只 preventDefault（全站拦下浏览器原生「保存网页」对话框），不做事、不提示
-// - **`false` = 本次未保存**（保存失败 / 已有保存在途 / 表单未就绪）：各页保存动作自己 catch 错误并给
-//   可见 UI，promise 一律 resolve ⇒ 只看 rejection 会把「保存失败」当成成功。快捷键已无后续阶段消费
-//   这个信号（清理 `SaveHandler` 收窄 + 各页 `return false` 当前已无消费者；收窄它是一步机械改动（未立项）。
+// 保存快捷键（Ctrl/Cmd + S 保存当前修改的内容；契约 = DESIGN.md §设置页「快捷键」区）：
+// `isSaveShortcut` 是纯谓词（主键 = `SAVE_SHORTCUT_KEY`，清单引用同一常量、**禁止两处各写一份字面量**）；注册栈 `registerSaveHandler` **后注册者优先**。
+// 全局唯一 keydown 在模块加载时挂（仅浏览器）；每帧都 `preventDefault`（含长按重复帧）、只首帧触发栈顶保存；无保存动作时只拦浏览器「保存网页」对话框。
+// 快捷键**不生成存档、不触发云端推送**（备份入口三条都不在这条链路上）；**`false` = 本次未保存**（各页自己 catch，promise 恒 resolve）。
 import { useEffect, useRef } from "react";
 
 /** 保存快捷键主键（`KeyboardEvent.key` 小写；设置页「快捷键」清单的唯一键位来源） */

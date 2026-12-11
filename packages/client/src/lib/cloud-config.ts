@@ -16,13 +16,8 @@ export interface CloudConfigForm {
 export const EMPTY_CLOUD_CONFIG_FORM: CloudConfigForm = { url: "", username: "", password: "", device: "" };
 
 /**
- * 由 status 预填表单：
- * - `url` / `username`：回显已配置值（未配置 → 空串）
- * - `password`：**恒为空串**（服务端从不回传；留空 = 保留原值）
- * - `device`：**只在 `deviceConfigured`（用户显式设过）时预填该值；没设过 → 空串**
- *   （预填生效值会让「没碰设备名、只点保存」把派生值写进 `cloud.json`，从此不再跟随 hostname——已修）；
- *   空串再保存 = 保持 / 回到 hostname 派生（`PUT /cloud/config` 的 `device: ""` 语义）；
- *   「最终会写成什么名字」由面板说明行给出（`留空 = 用本机名 <生效值>`），不靠预填表达。
+ * 由 status 预填表单：`url` / `username` 回显已配置值；`password` **恒为空串**（服务端从不回传，留空 = 保留原值）；
+ * `device` 只在 `deviceConfigured`（用户显式设过）时预填，没设过留空（`device: ""` = 保持 / 回到 hostname 派生）。
  */
 export function cloudConfigFormFrom(status: CloudStatus | null): CloudConfigForm {
   if (status === null) return { ...EMPTY_CLOUD_CONFIG_FORM };

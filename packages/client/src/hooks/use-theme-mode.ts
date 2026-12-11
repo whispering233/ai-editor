@@ -1,8 +1,5 @@
-// 主题模式跟随 hook（供外部组件用，现为块编辑器）
-// 问题：useTheme 是多处独立实例（Sidebar 的 toggleTheme 只更新自身 state），外部组件
-// （块编辑器 @blocknote/* 的 theme，旧 @uiw/react-md-editor 已移除）需要跟随全局主题
-// ——html.dark class 是唯一事实源。
-// 实现：MutationObserver 监听 documentElement class 变化，切换即时生效（无 Provider 依赖）。
+// 主题模式跟随 hook（供块编辑器等外部组件用）：`html.dark` class 是唯一事实源——各 `useTheme` 实例互不同步，
+// 故用 MutationObserver 监听 documentElement class，切换即时生效（无 Provider 依赖）。
 import { useEffect, useState } from "react";
 
 export type ThemeMode = "light" | "dark";

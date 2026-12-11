@@ -1,15 +1,7 @@
-// 副大纲详情的表单模型（纯函数）：契约 = DESIGN.md `deduction-page`「副大纲详情」，
-// 端点 = docs/api/140-api-deduction.md 的 `GET/PATCH /deduction/drafts/:id`。
-//
-// 三条口径落在这里，组件只做编排：
-// - **只有生成章可编辑**：继承段（`inherited`）是服务端现读的只读上下文，不进表单、不进请求体；
-// - **`chapters` 里缺省的章 = 删除**（PATCH 的部分合并语义）⇒ 表单里删掉一章就是提交时少一项，
-//   不是发一个"删除标记"；
-// - **枚举清不掉**：`function` / `tension` 未传 = 保留原值（服务端合并口径），schema 也不接受 `null`
-//   ⇒ 表单不提供「清除」入口（只提供设置），否则会出现「点了保存但值又变回来」的静默分叉。
-//
-// dirty 判定复用 `diffData`（同款判法：空串 / 空数组 / undefined 归一后比较），
-// 与保存提交共用同一份归一 —— 两边各写一套就会出现「看着没改却一直 dirty」。
+// 副大纲详情的表单模型（纯函数；契约 = DESIGN.md `deduction-page`「副大纲详情」，端点见 `docs/api/140-api-deduction.md` 的 `GET/PATCH /deduction/drafts/:id`）。
+// 三条口径落在这里：只有生成章可编辑（`inherited` 是服务端现读的只读上下文，不进表单 / 不进请求体）；
+// `chapters` 里缺省的章 = 删除（PATCH 部分合并语义）；**枚举清不掉**——`function` / `tension` 未传 = 保留原值且 schema 不收 `null`，故表单不给「清除」入口。
+// dirty 判定与保存提交共用 `diffData` 同一份归一（两边各写一套就会出现「看着没改却一直 dirty」）。
 import type {
   ChapterFunction,
   ChapterTension,

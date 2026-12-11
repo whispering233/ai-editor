@@ -1,12 +1,6 @@
-// 小说分析配置的读写（口径 = docs/design/80-text-analysis.md §5.3，key 形状 = docs/design/config.md）
-//
-// 存储哲学同其他展示偏好 hook（use-writing-goal / use-outline-rail）：纯本机偏好，
-// 不进 data.db / 备份 / 导出 / 云端。两组参数**作用域不同**：
-// - 显示参数（候选数 / 字号档 / 画布高）全局一份；
-// - 口径参数（关键词三门槛 / 专有词豁免 / 两张词表）按书一份，换书即重读。
-//
-// 本 hook 只做「读写 + 归一」：夹逼、词表归一、缺省回落全部在 `lib/analysis-config.ts`，
-// 有分支的逻辑不搬到这里（本仓无 jsdom，hooks 不做组件测试）。
+// 小说分析配置的读写（口径 = `docs/design/80-text-analysis.md` §5.3，key 形状 = `docs/design/config.md`）：纯本机偏好，不进 data.db / 备份 / 导出 / 云端。
+// 两组参数**作用域不同**：显示参数（候选数 / 字号档 / 画布高）全局一份；口径参数（关键词三门槛 / 专有词豁免 / 两张词表）按书一份，换书即重读。
+// 本 hook 只做「读写 + 归一」：夹逼 / 词表归一 / 缺省回落全在 `lib/analysis-config.ts`（本仓无 jsdom，hooks 不做组件测试）。
 import { useState } from "react";
 import {
   defaultAnalysisBook,

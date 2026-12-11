@@ -43,14 +43,8 @@ export interface TimelineModel {
 }
 
 /**
- * 构建时间轴渲染模型（「数据源重构」）：
- * - groups：按时间点列表序（sort_order 投影）分组；事件经 occursAtEdges 的挂载映射归组
- * - ungrouped：无挂载 / 挂载点缺失（occursAtEdges 引用了时间点列表之外的时间点——防御，
- * 正常不可达：服务端级联软删保证 occurs_at 端点存活）的事件
- * - 挂载映射构建：relation_type === "occurs_at" 且 sourceType === "timepoint" 的边，
- * targetId（事件）→ sourceId（时间点）；单事件多条挂载边（服务端 1:n 校验，理论不可达）→
- * 首次出现者胜（防御）
- * - 组内/未挂载区事件均保持 events 传入相对序（列表即 sort_order 线性投影）
+ * 构建时间轴渲染模型：`groups` 按时间点列表序分组、事件经 `occurs_at` 挂载边归组（targetId 事件 → sourceId 时间点，
+ * 单事件多条边取首次出现者——服务端 1:n 保证下理论不可达）；挂载点缺失的事件进 `ungrouped`；组内保持 events 传入相对序。
  */
 export function buildTimelineModel(
   timepoints: readonly EntitySummary[],
@@ -77,14 +71,8 @@ export function buildTimelineModel(
 }
 
 /**
- * 事件拖入组块（时间点组 / 未挂载区）的插入位 order（双轨拖拽）：
- * - targetIndex：groups 下标（1 = 未挂载兜底区）
- * - side：before → 组内首事件前；after → 组内末事件后
- * - **空组**（时间点无事件）：before → 其后最近非空组的首事件前（再无 → 列表末尾）；
- * after → 其前最近非空组的末事件后（再无 → 组首位置 0）——空组无锚点事件，
- * 以相邻有事件组的边界事件为锚（视觉等价：事件落在空组所在区间）
- * - 未挂载区：before → 未挂载首事件前；after → 未挂载末事件后；区空 → 列表末尾
- * - order = 全部事件投影序（组块序 + 未挂载区序）**剔除拖拽事件后**的插入位（eventDropOrder 语义）
+ * 事件拖入组块的插入位 order（双轨拖拽；`targetIndex = -1` = 未挂载区）：`before` / `after` 取组内首 / 末事件为锚，
+ * **空组**以相邻最近非空组的边界事件为锚（再无则列表末尾 / 位置 0）；order = 全部事件投影序**剔除拖拽事件后**的插入位。
  */
 export function eventOrderIntoGroup(
   groups: readonly TimepointGroup[],
@@ -258,15 +246,8 @@ export function eventFormFromDetail(detail: {
 }
 
 /**
- * 表单 → PUT /entity/event/:id partial patch（编辑对话框与详情页共用同一稀疏提交语义，
- * 详情页字段编辑；修订：仅 description/tags——time_label 已移除）
- * - name：trim 后与原名不同才提交
- * - data 两字段：清空语义——表单有值 → 提交 trim 后值；表单空但原值非空 → 提交空值
- * （description 空串 ""、tags 空数组 []）显式清除；原值本就空 → 不提交。
- * tags 经 parseTagsInput 收敛为数组后进 nextData
- * - nextData 与原 data 逐键 JSON 序列化比对，有变化的键才提交
- * - 全部无变化 → null（「没有变更」提示）
- * 边界：原值空/不存在时空值提交会被判为无变更，天然满足「原值本就空 → 不提交」。
+ * 表单 → `PUT /entity/event/:id` partial patch（编辑对话框与详情页共用同一稀疏语义，只有 description / tags）：
+ * 逐个与原名 / 原 data 比对，**有变化的键才提交**；表单清空但原值非空 → 显式提交空值（`""` / `[]`）；全部无变化 → null。
  */
 export function buildEventDetailPatch(
   original: { name: string; data: Record<string, unknown> },

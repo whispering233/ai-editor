@@ -30,13 +30,8 @@ function typeRank(relationType: string): number {
 }
 
 /**
- * 关系行 → 节点标记映射（数据流第二步：API 响应 → 按 source_id 分组）。
- * - 过滤（语义防御——查询端已按 source_type/relation_type 过滤，纯函数内再做形状校验防脏数据）：
- * relation_type ∈ plants/advances/resolves 且 source_type = outline_node 且 target_type = hook；
- * 其余关系（depends_on/involves/plot_edge、hook 作 source 的 plants 等）不构成节点标记
- * - 名称：targetName（联表）优先，缺省 targetId（伏笔在 target 侧—— 关系约定）
- * - 稳定排序：类型序（HOOK_MARK_TYPE_ORDER）→ 名称 → id（同节点多标记排列确定化，跨请求合并后不乱序）
- * 纯函数：调用方负责取数（Outline.tsx 并行三请求后传入合并结果）；返回 Map 仅含「有标记的节点」
+ * 关系行 → 节点标记映射：只收 `relation_type` ∈ plants/advances/resolves 且 `source_type` = outline_node、`target_type` = hook 的关系
+ *（其余不构成标记，纯函数内再做形状校验防脏数据）；名称 `targetName` 优先、缺省 `targetId`，按类型序 → 名称 → id 稳定排序。
  */
 export function buildNodeHookMarks(
   relations: readonly RelationSummaryItem[],

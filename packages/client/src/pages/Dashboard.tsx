@@ -1,16 +1,8 @@
-// 根首页（工作区聚合）+ 项目概览两形态（拆分；mode prop 路由分发，main.tsx：`#/` → home、`#/overview` → overview）
-// - home（根首页 `#/`）：**按 kind 分区**——小说（书籍列表：行点击打开/当前工作区高亮按项目 id；
-//   当前工作区「继续创作」按 kind 落点）+ 文风练习（**预置作家卡**：全部预置作家 ∪ 已有练习工作区，
-//   未开始的也能点 = 懒创建；无「新建练习区」入口）+ 小说分区内的新建入口 +
-//   打开其他路径（折叠，小说卡内）+ 错误/加载/空态四态；打开落点 = lib/workspace 的 WORKSPACE_ENTRY_PATH
-// - overview（`#/overview`，仅小说工作区）：**单栅格 bento**（容器查询 `@container` + `@min-[460px]:grid-cols-3`，
-//   按内容区宽度而不是视口断点）——故事卡（`col-span-2`，
-//   唯一 hero：一句话主线 / 故事前提 / 故事构思，整卡编辑只发变更键）+ 右列（继续写作 + 最近会话 3 条）；
-//   底部状态行（语言 · 卷/章/场 · 四类实体计数 · 最近更新）在栅格之外；无项目 → 回书架引导卡
-// 交互：页内出口（继续写作 / 阅读进度链接 / 最近会话行）先过 `confirmLeave`（故事卡草稿 dirty 时确认）；
-// 阅读进度 → #/outline/:id 并定位节点（ui store focusOutlineNodeId 跨页传参）；
-// 会话行 → chat store setCurrentSession(id)（右栏恢复会话）；[开始新对话] → setCurrentSession(null)
-// 错误/加载/空态按：区块级骨架、区块内「加载失败 [重试]」、空态一句说明 + 主操作
+// 根首页（工作区聚合）+ 项目概览两形态（mode prop 路由分发：`#/` → home、`#/overview` → overview；契约 = docs/ui/DESIGN.md §根首页 / §项目概览页）。
+// home = **按 kind 分区**：小说（书籍列表 + 新建入口 + 打开其他路径）与文风练习（预置作家卡：全部预置作家 ∪ 已有练习工作区，未开始的也能点 = 懒创建）。
+// overview（仅小说）= 单栅格 bento + 故事卡（唯一 hero，整卡编辑只发变更键）+ 右列（继续写作 + 最近会话 3 条）+ 栅格外的状态行；无项目 → 回书架引导卡。
+// 交互：页内出口先过 `confirmLeave`（故事卡 dirty 时确认）；阅读进度 → `#/outline/:id` 并定位节点（ui store 跨页传参）；会话行 → chat store 恢复会话。
+// 错误 / 加载 / 空态：区块级骨架、区块内「加载失败 [重试]」、空态一句说明 + 主操作。
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { formatRelativeTime, numberVisibleOutline } from "@whispering233/ai-editor-shared";

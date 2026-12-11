@@ -1032,11 +1032,8 @@ export function deleteProject(body: {
 // PROJECT_EXPORT_FILE_NAMES 注释——zip 内三文件 project.json/outline.json/data.db + 可选项目文件 AGENTS.md / prompts.json（存在才含）） ============
 
 /**
- * 解析 Content-Disposition 的文件名（RFC 5987，服务端格式
- * `attachment; filename="book.zip"; filename*=UTF-8''<书名>.zip`）：
- * - `filename*`（percent 编码，中文书名）优先，decodeURIComponent 解码
- * - 回退 ASCII `filename="..."`；解码失败（非法 percent 序列）/无 header → `fallback`
- * 纯函数（可单测）：文件名缺失回退 `fallback`（默认 `project.zip`；TXT 导出传 `book.txt`）
+ * 解析 Content-Disposition 的文件名（RFC 5987）：`filename*`（percent 编码的中文书名）优先，
+ * 回退 ASCII `filename`；无 header / 解码失败 → `fallback`（导出端点传自己的默认名）。
  */
 export function parseContentDispositionFilename(
   header: string | null,
@@ -1072,15 +1069,8 @@ const PLAIN_TEXT_CONTENT_TYPE = /^text\/plain\b/i;
 const DOCX_CONTENT_TYPE = /^application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document\b/i;
 
 /**
- * 下载类端点的响应分流主体（`exportProjectZip` / `exportNovelZip` / `exportNovelTxt` /
- * `exportNovelEpubZip` / `exportNovelDocx` 共用）。
- * **不走 apiFetch**——成功响应是二进制 zip 或纯文本（通用约定「成功 {success,data}
- * JSON 包裹」的显式例外），错误响应仍是 JSON 包裹（409 NO_PROJECT_OPEN / 400 VALIDATION_ERROR 等）。
- * 响应分流（ora-1 守卫收紧）：
- * - **白名单式判定成功响应**：仅 2xx 且 Content-Type 命中 `accept` 才当下载产物
- * （服务端恒发 application/zip / text/plain / epub+zip / docx，octet-stream 为中间层改写兼容）——
- * 其余 2xx（如中间层 200 text/html）抛 CLIENT_NETWORK_ERROR，不把 HTML 当产物下载
- * - JSON（或非 2xx）：复用统一错误包裹解析抛 ApiError（错误码透传）
+ * 下载类端点的响应分流（五个导出函数共用）：**不走 apiFetch**（成功响应是二进制 / 纯文本，错误仍是 JSON 包裹）。
+ * **白名单式判定成功**：仅 2xx 且 Content-Type 命中 `accept` 才算产物，其余 2xx（如中间层 200 text/html）抛 `CLIENT_NETWORK_ERROR`；JSON / 非 2xx 走统一错误包裹抛 `ApiError`（错误码透传）。
  */
 async function fetchDownload(
   path: string,
@@ -1226,11 +1216,8 @@ export interface RestoreBackupRes {
 }
 
 /**
- * 从备份列表恢复当前项目（覆盖恢复）：
- * - 覆盖前服务端自动快照当前状态 → 原子替换三文件 + 可选项目文件（包内没有对应文件则删本机文件）
- *   （`sessions/` 是纯本地目录，不写不删）
- * - 错误：404 VALIDATION_ERROR（备份不存在）、409 SCHEMA_VERSION_MISMATCH（备份来自更高版本，
- * 前端阻断提示——message 已按相对版本分流，透传展示）
+ * 从备份列表恢复当前项目（覆盖恢复）：覆盖前服务端自动快照 + 原子替换三文件与可选项目文件（`sessions/` 只是本机目录，不写不删）。
+ * 错误：404 `VALIDATION_ERROR`（备份不存在）、409 `SCHEMA_VERSION_MISMATCH`（备份来自更高版本，透传展示）。
  */
 export function restoreProjectBackup(fileName: string): Promise<RestoreBackupRes> {
   return apiFetch<RestoreBackupRes>("/project/backup/restore", {
@@ -1444,11 +1431,8 @@ export interface ConfirmProposalRes {
 }
 
 /**
- * 确认提案（一次性消费，确认动作即终态，服务端处理完立即移除）。
- * 错误码语义（ApiError.code 透传）：
- * - 409 PROPOSAL_STALE——确认时快照重校验失败（引用实体/节点已变化或删除）→ 前端提示重新生成提案
- * - 404 PROPOSAL_NOT_FOUND——proposal_id 不存在（已过期清除 / SSE 断开作废）
- * - 409 PROPOSAL_PROJECT_MISMATCH——提案所属项目 ≠ 当前项目（防御性，切换项目时提案已清空）
+ * 确认提案（一次性消费，确认即终态）。错误码（`ApiError.code` 透传）：409 `PROPOSAL_STALE` = 快照重校验失败
+ * （提示重新生成）、404 `PROPOSAL_NOT_FOUND` = 不存在 / 已清除、409 `PROPOSAL_PROJECT_MISMATCH` = 非当前项目。
  */
 export function confirmProposal(proposalId: string): Promise<ConfirmProposalRes> {
   return apiFetch<ConfirmProposalRes>(`/proposal/${proposalId}/confirm`, { method: "POST" });

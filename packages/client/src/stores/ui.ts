@@ -76,17 +76,10 @@ interface UiState {
   chatPanelSuppressed: boolean;
   setChatPanelSuppressed: (on: boolean) => void;
 
- /**
- * 数据版本信号（问题 1）：AI 提案确认写库后 / MainToolbar 刷新按钮点击时 +1，
- * 中栏数据页面（EntityList/EntityDetail/Outline/OutlineDetail/HookPanel/Trash/Dashboard）
- * 订阅本字段变化后重拉各自数据，实现「AI 改完数据中栏同步刷新」。
- * 触发点约定（避免滥用）：
- * - chat store confirmProposal **成功后**调用（reject 不改数据不触发；hook-panel 复合写
- * 是页面本地操作，既有 reloadTick 自带刷新，不走全局信号）
- * - MainToolbar 刷新按钮共用本信号（全中栏统一刷新入口，页面侧不再各自加刷新按钮）。
- * 页面消费用 ref 记上次版本守卫：dataVersion 初始 0，挂载时 ref 同步当前值，
- * 之后仅真实变化触发，避免首帧挂载重复拉取。
- */
+  /**
+   * 数据版本信号：AI 提案确认写库后 / MainToolbar 刷新按钮点击时 +1，中栏数据页面订阅后重拉；触发点只有这两处
+   *（reject 与页面本地复合写不走全局信号）。页面消费用 ref 记上次版本，仅真实变化才拉（避免首帧重复）。
+   */
   dataVersion: number;
   notifyDataChanged: () => void;
 }

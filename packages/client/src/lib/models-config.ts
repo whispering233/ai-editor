@@ -1,15 +1,7 @@
-// 设置页「高级 → 自定义模型」的 `models.json` 表单口径（纯函数，可测）
-// 契约 = docs/ui/DESIGN.md `tab-advanced` → `models-providers`（细节以 pi `schemas/models.schema.json` 为准）。
-//
-// 两条硬纪律：
-// - **只覆盖表单负责的字段**：provider 级 `name` / `baseUrl` / `api` / `authHeader` / `apiKey`
-//   （`id` 是 providers 的键），模型行 `id` / `name` / `contextWindow` / `maxTokens` / `reasoning`；
-//   顶层与 provider / 模型级的其余键（`compat` / `cost` / `samplingParams*` / `inputLimits` / `modelOverrides`…）
-//   一律经 `extra` 原样回写，**不在这里改名、不补默认值**。
-// - 读侧走 shared `parseJsonc`（与 pi 的读口径同一套语义），**空文本 = 无自定义 provider**（不是解析失败）。
-//
-// `parse → stringify` 天然会丢注释 / 尾逗号：调用方保存前用 `commentsLostOnSave` 决定是否弹确认
-// （服务端另留 `models.json.bak`，见 docs/api/90-api-settings.md）。
+// 设置页「高级 → 自定义模型」的 `models.json` 表单口径（纯函数，可测；契约 = docs/ui/DESIGN.md `tab-advanced`，细节以 pi `schemas/models.schema.json` 为准）。
+// **只覆盖表单负责的字段**（provider 的 `name` / `baseUrl` / `api` / `authHeader` / `apiKey`，模型行的 `id` / `name` / `contextWindow` / `maxTokens` / `reasoning`），
+// 其余键一律经 `extra` 原样回写——**不在这里改名、不补默认值**。读侧走 shared `parseJsonc`，**空文本 = 无自定义 provider**（不是解析失败）。
+// `parse → stringify` 天然丢注释 / 尾逗号：保存前用 `commentsLostOnSave` 决定是否弹确认（服务端另留 `models.json.bak`）。
 import { countJsoncLosses, isRecord, parseJsonc } from "@whispering233/ai-editor-shared";
 
 /** 表单里的一个模型行（数字字段留字符串：空 = 不写该键，便于「清空 = 删键」） */

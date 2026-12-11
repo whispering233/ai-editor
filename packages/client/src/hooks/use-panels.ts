@@ -1,14 +1,7 @@
-// 三栏工作台宽度与收起态 hook：
-// - 桌面态（≥1024px）左/右栏宽度为**像素**（可拖拽，覆盖默认 10%/40% 百分比）；中栏不可收起，
-// 保底最小宽度 MIDDLE_MIN_WIDTH（由 MainPanel minWidth 保证，flex 自然吸收窗口收缩）
-// - 左/右栏可收起（收起 = 0px：AppShell 整栏不渲染、无窄条/占位；整栏开关由外壳 `ShellPanelToggles` 锚定视口顶带两角（DESIGN.md §Layout「三栏」）），
-// 收起态下拖拽手柄隐藏（互斥）
-// - 宽度与收起态持久化 localStorage（key ai-editor:panels，同哲学：纯展示层不进数据文件）；
-// 持久化 JSON 为扁平 { sidebarWidth, chatWidth, collapsedSidebar, collapsedChat }
-// 规格建议的嵌套 collapsed 形状在实现时扁平化，与 parsePanelLayout 一致
-// - 拖拽期间（moveResize）只更新内存态，结束（endResize）时一次写入 localStorage——
-// 避免拖拽过程高频写存储
-// - 纯函数（clampPanelLayout 系列）从 hook 抽出供测试；hook 本体依赖 window，node 环境不渲染
+// 三栏工作台宽度与收起态 hook（契约 = DESIGN.md §Layout「三栏」）：
+// 左/右栏像素宽可拖拽、可收起为 0px（AppShell 整栏不渲染、无窄条/占位，拖拽手柄同时隐藏）；中栏不可收起，保底 `MIDDLE_MIN_WIDTH`。
+// 宽度与收起态持久化 localStorage（key `ai-editor:panels`，纯展示层不进数据文件；扁平形状见 `parsePanelLayout`）；
+// 拖拽期间只更新内存态、结束一次写存储；纯函数（`clampPanelWidth` 系列）从 hook 抽出供测试，hook 本体依赖 window。
 import { useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "./use-media-query";
 import { readRailStorage, writeRailStorage } from "./use-persisted-rail";
@@ -47,15 +40,8 @@ export function clampPanelWidth(width: number, min: number, max: number): number
 }
 
 /**
- * 默认布局（无持久化 / 解析失败时）：按视口把 1:5:4 换算成像素——左 10%、右 40%，中栏吸收剩余。
- * 两侧各有可读区间（左 [160,480]、右 [240,960]），**区间外由中栏吸收偏移**：
- * - vp < 1600：左栏取下限 160（比 10% 宽 16-32px，中栏略窄），右栏仍 40%，中栏占 ~48%
- * - 1600 ≤ vp ≤ 2400：1:5:4 严格成立（仅两根 6px 拖拽手柄从 50% 里扣掉 12px）
- * - vp > 2400：右栏封顶 960，剩余给中栏
- * 固定像素（如 240/400）会在不同视口改变比例，故不用；换算值先收敛到 [min,max] 可读区间
- * （存储值即渲染值——渲染层 minWidth 会兜底，直接 clamp 使两者一致，避免存储 144 渲染 160 的偏差）；
- * 窄视口（< 桌面断点）宽度不参与布局（三栏回退百分比、右栏抽屉），直接给最小可读宽度，
- * 避免持久化无意义的小值。
+ * 默认布局（无持久化 / 解析失败时）：按视口把 1:5:4 换算成像素——左 10%、右 40%，中栏吸收剩余；
+ * 换算值先收敛到两侧可读区间（存储值即渲染值，避免「存 144 渲染 160」的偏差），窄视口直接给最小可读宽。
  */
 export function defaultPanelLayout(viewport: number): PanelLayout {
   const vp = Number.isFinite(viewport) && viewport > 0 ? viewport : FALLBACK_VIEWPORT;
@@ -74,11 +60,8 @@ export function defaultPanelLayout(viewport: number): PanelLayout {
 }
 
 /**
- * 解析持久化 JSON（localStorage 防御）：
- * - null / 非法 JSON / 非对象 / 缺任一宽度字段 / 字段类型错 → 整体回退默认
- * - 宽度按 [min, max] 静态收敛（越界取整收敛）；视口溢出（保存的大宽度遇小视口）由
- * flex shrink + minWidth 自然处理，无需在此动态收敛
- * - 收起态仅严格 true 生效（其他值按 false）
+ * 解析持久化 JSON（localStorage 防御）：坏 JSON / 非对象 / 缺宽度字段 / 类型错 → 整体回退默认；
+ * 宽度静态收敛到 [min, max]（视口溢出交给 flex shrink + minWidth），收起态仅严格 true 生效。
  */
 export function parsePanelLayout(raw: string | null, viewport: number): PanelLayout {
   if (!raw) return defaultPanelLayout(viewport);

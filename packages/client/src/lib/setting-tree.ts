@@ -1,13 +1,6 @@
-// 设定树构建纯函数（I4，交互树扩展）：由全量 setting 摘要 + 全量
-// belongs_to 层级边组装递归树。「设定 Tab（树形视图）」。
-// - 层级边方向：childId → parentId（child belongs_to parent）
-// - 根节点 = 不在任何边 target 端的设定（无父）；软删端点已由服务端可见性过滤，
-// 悬空引用（父已不存在）的边在 edges 中不出现
-// - 溢出防御：父实体的 id 未出现在 settings 中（命中 limit 截断）时，该子节点提升为根，
-// 避免子树整体丢失
-// - （2026-08）：交互树需要完整摘要（标签过滤/描述展示）与直接父 id（拖拽
-// no-op 判定）与 belongs_to 关系 id（拖拽改父删旧边）——SettingTreeInput/Node 增补可选字段，
-// SettingTreeEdge 增补可选 relationId；旧只读树调用（不传这些字段）行为不变
+// 设定树构建纯函数：由全量 setting 摘要 + 全量 `belongs_to` 层级边组装递归树（方向 child → parent，根 = 不在任何边 target 端的设定）。
+// **溢出防御**：父实体 id 未出现在 settings 中（命中 limit 截断）时该子节点提升为根，避免子树整体丢失。
+// 交互树另需完整摘要 / 直接父 id / 关系 id（`SettingTreeEdge.relationId`）——都是可选字段，旧只读树调用行为不变。
 export interface SettingTreeEdge {
   childId: string;
   parentId: string;

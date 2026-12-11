@@ -1,13 +1,7 @@
-// 小说分析页（小说工作区 `#/analysis`；DESIGN.md `text-analysis-page` / docs/api/150-api-analysis.md）
-//
-// 契约要点：
-// - 页头常驻模板（`section: h-full min-h-0 flex flex-col` + 内层 `flex min-h-0 flex-1 flex-col
-//   overflow-y-auto`）；不新增色值 / 字号 / 圆角 / 阴影。
-// - 二级 tab 是**页面 state**（不进 URL、不参与左栏高亮）：词云 / 词频 / 关键词 / **配置**（恒末位）。
-// - **Tabs 恒渲染**：加载骨架与空态只落在三个数据 tab 内——空书也要能进配置 tab 调参数。
-// - 数据在页面壳按需拉：进页一次；口径参数变更后防抖重算一次（`ANALYSIS_RECOMPUTE_DEBOUNCE_MS`），
-//   **重算不清空旧数据**（否则每次调参都闪一次骨架）；显示参数（词云候选数 / 字号 / 画布高）只重排、不发请求。
-// - 三视图共用一份响应：词频（按次数）/ 关键词（按覆盖率）/ 词云（前 N 个候选，见 word-cloud.tsx）。
+// 小说分析页（小说工作区 `#/analysis`；契约 = DESIGN.md `text-analysis-page`，端点 = docs/api/150-api-analysis.md）。
+// 二级 tab 是**页面 state**（词云 / 词频 / 关键词 / **配置**恒末位，不进 URL）；**Tabs 恒渲染**——骨架与空态只落在三个数据 tab 内，空书也要能进配置调参数。
+// 数据进页拉一次；口径参数变更后防抖重算（`ANALYSIS_RECOMPUTE_DEBOUNCE_MS`），**重算不清空旧数据**；显示参数只重排、不发请求。
+// 三视图共用一份响应：词频（按次数）/ 关键词（按覆盖率）/ 词云（前 N 个候选）。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";

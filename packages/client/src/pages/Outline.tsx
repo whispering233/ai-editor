@@ -1,7 +1,6 @@
-// 大纲页：中栏内分栏壳 `Outline` + 左列 `OutlineRail`（`#/outline` / `#/outline/:nodeId` 都渲染同一个壳，nodeId 只决定右列）。
-// **选中唯一来源 = URL**（行单击 = 导航，同 id 幂等，`bg-accent` + `aria-current="page"`；双击不再进详情）。
-// 未保存守卫：**注册者是详情叶子**，壳的离开动作（rail 切换 / 清选中 / 窄屏返回条 / 浏览器后退）统一走 `confirmLeave`。
-// 数据：`GET /outline?with_metadata=true`（壳是**唯一**加载者）+ 伏笔标记 `GET /relation`；写操作成功后统一 `loadOutline` 重拉整树（服务端权威）。
+// 大纲页：中栏内分栏壳 `Outline` + 左列 `OutlineRail`（`#/outline` / `#/outline/:nodeId` 渲染同一个壳，nodeId 只决定右列；契约 = docs/ui/DESIGN.md `outline-page`）。
+// **选中唯一来源 = URL**；未保存守卫的**注册者是详情叶子**，壳的离开动作（rail 切换 / 清选中 / 窄屏返回条 / 浏览器后退）统一走 `confirmLeave`。
+// 数据：`GET /outline?with_metadata=true`（壳是**唯一**加载者）+ 伏笔标记 `GET /relation`；写成功后统一重拉整树（服务端权威）。
 // 编号徽标 = `lib/outline-tree` 的 `numberOutline`（只计可见节点；与服务端 `deriveChapterOrder` 不同源）；软删直接执行（可还原）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode, RefObject } from "react";

@@ -1,11 +1,7 @@
-// 快捷键清单与组合键文案（设置页「快捷键」tab 的唯一数据源）
-// 契约 = DESIGN.md §设置页「快捷键」区：
-// - 组合键文案按当前系统平台化（Apple = ⌘，其余 = Ctrl）——**不复用** `@blocknote/core` 的
-//   `formatKeyboardShortcut`（那会把整块编辑器库拖进设置页 chunk），两者口径一致
-// - 清单里的键位引用真实绑定用的常量（`save-shortcut.ts` 的 SAVE_SHORTCUT_KEY、
-//   `panel-shortcuts.ts` 的 PANEL_SHORTCUT_KEY）：键位改了清单跟着改，禁止两处各写一份字面量
-// - 界面缩放三键（Ctrl/Cmd + = / - / 0）的判定在主进程 `before-input-event`（不在渲染层），
-//   这里只登记展示文案与可见性；档位阶梯见 `docs/design/50-desktop.md` §4.1
+// 快捷键清单与组合键文案（设置页「快捷键」tab 的唯一数据源；契约 = DESIGN.md §设置页「快捷键」区）：
+// 组合键文案按当前系统平台化（Apple = ⌘，其余 = Ctrl），**不复用** `@blocknote/core` 的 `formatKeyboardShortcut`（会把整块编辑器库拖进设置页 chunk）。
+// 清单里的键位引用真实绑定用的常量（`SAVE_SHORTCUT_KEY` / `PANEL_SHORTCUT_KEY`）：键位改了清单跟着改，**禁止两处各写一份字面量**。
+// 界面缩放三键的判定在主进程 `before-input-event`，这里只登记展示文案与可见性（阶梯见 `docs/design/50-desktop.md` §4.1）。
 import { COMMAND_PALETTE_KEY } from "./command-palette";
 import { PANEL_SHORTCUT_KEY } from "./panel-shortcuts";
 import { SAVE_SHORTCUT_KEY } from "./save-shortcut";

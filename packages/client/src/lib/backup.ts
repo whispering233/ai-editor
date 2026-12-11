@@ -2,13 +2,7 @@
 // 零副作用纯函数 + 常量，可单测；client 只消费 shared 常量/类型（BACKUP_FREQUENCIES、BackupKind），不引 zod 运行时
 import { BACKUP_FREQUENCIES, type BackupKind, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 
-/**
- * 备份时间展示（线框「08-13 10:15:30」；补秒——同分钟内多次备份
- * 在界面上可区分，与毫秒级文件名配套）：
- * 当年 → `MM-DD HH:mm:ss`；跨年 → `YY-MM-DD HH:mm:ss`；非法输入原样返回
- * @param iso ISO 8601 时间（GET /project/backups → createdAt）
- * @param now 基准「当前时间」（测试注入用；缺省取真实当前时间）
- */
+/** 备份时间展示「08-13 10:15:30」（补秒：同分钟内多次备份在界面上可区分）；跨年补 `YY-`，非法输入原样返回。 */
 export function formatBackupTime(iso: string, now: Date = new Date()): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;

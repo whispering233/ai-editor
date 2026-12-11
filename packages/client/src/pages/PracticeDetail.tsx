@@ -1,25 +1,8 @@
-// 练习页（`#/practice/:sampleId`；改版页头，复用卡面组件）：
-// 范文（只读）→ 我的稿（可编辑）→ 点评卡。
-//
-// 契约：
-// - 视觉 / 几何 = `docs/ui/DESIGN.md` §作家文风练习区「练习详情」+ §Layout「中栏页头结构」（页头常驻模板）：
-//   页头 title = 片段说明（空则回作品名，`truncateTitle`）+ description = 作品名 + 作家名；
-//   三段纵向；我的稿 = 纯文本 `TextArea`（**不引块编辑器**），字体 / 字号 / 行高**间接引用 `--writing-*`**
-//   （与写作面同源，**不引 `--paper-bg`**——练习稿不着纸）
-// - 数据 = `docs/api/120-api-practice.md`：`GET /practice/samples/:id`（**唯一**返回范文全文与卡体的读端点）
-//   + `PUT /practice/samples/:id`（全系统唯一的用户写稿入口）。`feedback` **原样透传**（读取侧只防「非对象」）
-//   ⇒ **禁止对响应 schema 调 `.parse()`**；可渲染视图由 `lib/practice.ts` 的 `practiceFeedbackView` 收窄
-// - 作品名 / 作家名来自 shared 常量（`resolveAuthor` + `practiceWorkLabel`——服务端不复制作品名）
-// - 保存 = 页内「保存」按钮 + 全站 `Ctrl/Cmd+S`（既有注册栈 `useSaveShortcut`；键位常量单一来源 =
-//   `lib/save-shortcut.ts`）；动作本体 = `lib/practice.savePracticeDraft`（页面把它的布尔**原样返回**：
-//   `false` = 失败，各页自己 catch ⇒ promise 恒 resolve，只有这个信号能表示「本次未保存」）
-// - 点评 = `POST /chat` + `context.practice_sample_id`（发一条**普通用户消息**，留痕在会话历史、
-//   不引入隐藏语义）；卡体即时刷新来自 `tool_execution_end` 的 `details` 帧（聊天 store 的
-//   `lastToolDetails`）= **刷新信号**，卡体仍从 `GET /practice/samples/:id` 读（帧里只有写库结果）
-// - 文案口径（`60-practice.md`）：用户侧只用「范文 / 我的稿 / 点评 / 作品」
-//
-// 分层：`PracticeSampleSections` / `FeedbackCardView` / 两个整页态 = 纯展示（无 effect、无请求，
-// 导出供 SSR 走查——仓内无 jsdom，组件测试用 `react-dom/server`）；默认导出 = 容器（取数 + 保存 + 触发点评）。
+// 练习页（`#/practice/:sampleId`）：范文（只读）→ 我的稿（可编辑）→ 点评卡；契约 = `docs/ui/DESIGN.md` §作家文风练习区「练习详情」，端点 = `docs/api/120-api-practice.md`。
+// 我的稿 = 纯文本 `TextArea`（**不引块编辑器**），字体 / 字号 / 行高间接引用 `--writing-*`（**不引 `--paper-bg`**——练习稿不着纸）。
+// 数据 = `GET /practice/samples/:id`（**唯一**返回范文全文与卡体的读端点）+ `PUT /practice/samples/:id`（全系统唯一的用户写稿入口）；`feedback` **原样透传** ⇒ **禁止对响应 schema 调 `.parse()`**（可渲染视图由 `practiceFeedbackView` 收窄）。
+// 保存 = 页内按钮 + 全站 `Ctrl/Cmd+S`（注册栈 `useSaveShortcut`）；`savePracticeDraft` 的布尔**原样返回**（`false` = 本次未保存，各页自己 catch）。
+// 点评 = `POST /chat` + `context.practice_sample_id`（发**普通用户消息**，不引入隐藏语义）；卡体刷新信号 = `tool_execution_end` 的 `details` 帧，内容仍从端点读。
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   AuthorEntry,

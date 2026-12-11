@@ -1,8 +1,7 @@
-// 设定页壳（DESIGN.md `setting-page`）：中栏内 master-detail = 左设定树 rail + 右设定详情。`#/setting` / `#/setting/:id` 都渲染本壳，
-// `id` 只决定右列内容（rail 状态不因选中重挂）。**选中唯一来源 = URL**：本壳不存选中态，行单击经 rail `onSelect` → 守卫 + `navigate`。
-// 数据：rail 自拉 `GET /entities` + `GET /relations`（settings 树），详情走 `EntityDetail` 自己的 GET；壳只持 `reloadKey` 与 `useDataRefresh`。
-// 未保存守卫：**注册者是详情叶子**，切行 / 清选中 / 窄屏返回条 / 收起右侧详情 / 浏览器后退先 `confirmLeave`（哨兵历史见 hooks/use-back-guard）。
-// 两档收起（存于 hooks/use-setting-rail）：左栏收起 = 不渲染 rail，详情收起 = 整列不渲染、rail 吸收全宽，**两栏不会同时收起**；开关按外端锚定。
+// 设定页壳（契约 = DESIGN.md `setting-page`）：中栏内 master-detail = 左设定树 rail + 右设定详情（`#/setting` / `#/setting/:id` 都渲染本壳，`id` 只决定右列）。
+// **选中唯一来源 = URL**：行单击经 rail `onSelect` → 守卫 + `navigate`；rail 自拉 settings 树，详情走 `EntityDetail` 自己的 GET。
+// 未保存守卫：**注册者是详情叶子**，切行 / 清选中 / 窄屏返回条 / 收起右侧详情 / 浏览器后退先 `confirmLeave`。
+// 两档收起（存于 `hooks/use-setting-rail`）：**两栏不会同时收起**；开关按外端锚定。
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { ArrowLeftOutlined } from "@ant-design/icons";

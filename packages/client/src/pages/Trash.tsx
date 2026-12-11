@@ -1,16 +1,7 @@
-// 回收站页（替换占位壳）
-// 路由：#/trash（跨实体/大纲的全局入口）
-// 数据：GET /api/v1/trash → { entities, nodes }；还原 POST /trash/entity|outline/:id/restore、
-// 彻底删除 DELETE /trash/...（软删 + 回收站；+）
-// 关键交互：
-// - 分栏：实体 (N) / 大纲节点 (M)，每行类型徽标 + 名称 + 相对时间（formatRelativeTime）+ [还原] [彻底删除]
-// - 还原实体：toast 连带恢复计数（lib/trash restoreEntityToast，计数 0 省略）；404 残留 → 刷新 + toast「该对象已不存在」
-// - 还原节点：409 OUTLINE_ANCESTOR_DELETED → 行内「上级节点也在回收站」+ 祖先名 + [还原上级] 快捷按钮——
-// 祖先 id 从 409 message 解析（lib/trash parseAncestorId），名字从当前列表 nodes 匹配（软删祖先必在列表）；
-// 还原祖先成功自动重试当前节点，更上级仍软删会再次 409 更新提示（服务端路径自顶向下首遇即抛——报
-// **最顶层**软删祖先，级联还原一次解整条链，重试必收敛）；解析失败降级为纯提示无按钮
-// - purge：ConfirmDialog danger + 「确认彻底删除」文案（44-49 行 MVP 语义：单次确认 + 明确文案）
-// → 行移除 + toast「已彻底删除」；404 残留同还原（刷新 + toast）；其他错误冒泡 ConfirmDialog 内联显示
+// 回收站页（路由 `#/trash`，跨实体 / 大纲的全局入口；端点 = `docs/api/70-api-trash.md`）：分实体 (N) / 大纲节点 (M) 两栏。
+// 还原实体：toast 连带恢复计数（计数 0 省略），404 残留 → 刷新 + 「该对象已不存在」；
+// 还原节点：409 `OUTLINE_ANCESTOR_DELETED` → 行内「上级节点也在回收站」+ 祖先名 + [还原上级]——祖先 id 从 409 message 解析（名字从当前 nodes 匹配），还原后自动重试当前节点（服务端报**最顶层**软删祖先，一次解整条链）；解析失败降级为纯提示无按钮。
+// purge = `ConfirmDialog` danger + 「确认彻底删除」文案（单次确认），成功后行移除 + toast；404 残留同上，其他错误冒泡到框内联显示。
 import { useEffect, useState } from "react";
 import { ENTITY_TYPE_LABELS, formatRelativeTime } from "@whispering233/ai-editor-shared";
 import { Button, Skeleton, Typography } from "antd";

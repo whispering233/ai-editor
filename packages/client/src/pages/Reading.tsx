@@ -1,8 +1,6 @@
-// 阅读页（路由 `#/reading` 无选中 / `#/reading/:chapterId` 单章；契约：docs/ui/DESIGN.md `reading-page`）：中栏 master-detail 的壳 = 目录 rail + 阅读列。
-// 正文来自 `GET /api/v1/manuscript/:chapterNodeId/text`（`content_text` **单源**）——**不读块 JSON、不进保存路径**。
-// 目录编号 / 前后章全部消费既有单源（`numberVisibleOutline`、`chapterNeighbors`），页面不另算一套章序。
-// 响应式 <1024px 两级互斥（`#/reading` 只显示目录 / `#/reading/:id` 只显示正文 + 「目录」返回条）。
-// 桌面无 id → `location.replace` 到第一个可见章（replace 不入历史；窄屏不跳，先看目录）。
+// 阅读页（`#/reading` 无选中 / `#/reading/:chapterId` 单章；契约 = docs/ui/DESIGN.md `reading-page`）：中栏 master-detail = 目录 rail + 阅读列。
+// 正文来自 `GET /api/v1/manuscript/:chapterNodeId/text`（`content_text` **单源**）——**不读块 JSON、不进保存路径**；章序 / 前后章只消费 shared 单源。
+// 响应式 <1024px 两级互斥；桌面无 id → `location.replace` 到第一个可见章（replace 不入历史；窄屏先看目录）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "antd";
 import { ArrowLeftOutlined, EditOutlined } from "@ant-design/icons";

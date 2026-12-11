@@ -1,21 +1,8 @@
-// 作家风格说明页（`#/style`）——预置风格说明的渲染 / 编辑 / 导入 `.md` / 恢复预置。
-//
-// 契约：
-// - 视觉 / 几何 = `docs/ui/DESIGN.md` §作家文风练习区「作家风格说明」：页头常驻模板；默认态 =
-//   `card` 面 markdown（`@ant-design/x-markdown`）；页头右端组 = `[编辑]` `[导入 .md]` `[恢复预置]`；
-//   编辑态 = `Input.TextArea`（md 源码，上限取 shared 常量）+ `[保存]`（primary）+ `[取消]`；
-//   有用户覆盖时一行 `caption-text`「当前为自定义版本」；恢复预置后按钮组只留 `[编辑]` `[导入 .md]`
-// - 数据 = `docs/api/120-api-practice.md`「作家风格说明素材包」：读 = 用户覆盖 `??` 预置
-//   （`getPracticeStylePack`，`customized` 判覆盖），写 = `PUT`（**禁用空内容**——空覆盖等于恢复预置，
-//   语义上无意义），恢复 = `DELETE`（幂等）
-// - **导入与恢复预置都会丢弃当前生效内容** ⇒ 一律先过受控确认框（复用 `components/ui/dialog.tsx`；
-//   `[确认]` 走 `type="primary" danger`——与删书确认框同口径）
-// - 保存 = 页内「保存」按钮 + 全站 `Ctrl/Cmd+S`（既有注册栈 `useSaveShortcut`）：失败必须
-//   `return false`（本次未保存）；导入 / 恢复不是「保存当前编辑」，**不接快捷键**
-// - 作家未解析（存量工作区 `author_id` 缺失 / 未知）→ 空态且**不给任何动作按钮**（端点必然 400）
-//
-// 分层：`StyleNotesBody` = 纯展示（无 effect、无请求，导出供 SSR 走查——仓内无 jsdom）；
-// 默认导出 = 容器（取数 + 保存 / 导入 / 恢复动作 + 确认框）。
+// 作家风格说明页（`#/style`）——预置风格说明的渲染 / 编辑 / 导入 `.md` / 恢复预置（契约 = `docs/ui/DESIGN.md` §作家文风练习区，端点 = `docs/api/120-api-practice.md`）。
+// 读 = 用户覆盖 `??` 预置（`getPracticeStylePack` 的 `customized` 判覆盖）；写 = `PUT`（**禁用空内容**——空覆盖等于恢复预置），恢复 = `DELETE`（幂等）。
+// **导入与恢复预置都会丢弃当前生效内容** ⇒ 一律先过受控确认框（`[确认]` 走 `type="primary" danger`，与删书确认框同口径）。
+// 保存 = 页内按钮 + 全站 `Ctrl/Cmd+S`：失败必须 `return false`（本次未保存）；导入 / 恢复不是「保存当前编辑」，**不接快捷键**。
+// 作家未解析 → 空态且**不给任何动作按钮**（端点必然 400）；`StyleNotesBody` = 纯展示，默认导出 = 容器（取数 + 动作 + 确认框）。
 import { useEffect, useRef, useState } from "react";
 import {
   MAX_PRACTICE_STYLE_PACK_CHARS,

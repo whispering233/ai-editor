@@ -177,12 +177,8 @@ function toRow(
 }
 
 /**
- * 关系网 → 按关系类型分组的行（含对称关系显示去重）。
- * - 分组：类型序（`RELATION_TYPES`）稳定；组内按对方姓名排序（`compareRows`）。
- * - **去重（仅 `SYMMETRIC_CHARACTER_RELATION_TYPES`）**：同一 (类型, 对方) 同时存在 out 与 in →
- *   合并一行（`direction: "both"`），`relationId` 取 **out 边**、备注取 out 边优先（缺省回退 in 边）。
- * - 有向类型（`mentor`/`kills`）不去重：A→B 与 B→A 是两条独立事实，各占一行。
- * - 自环（两端都是本角色）单独一行，不参与合并。
+ * 关系网 → 按关系类型分组的行：类型序（`RELATION_TYPES`）稳定 + 组内按对方姓名排序；对称类型的同一 (类型, 对方)
+ * 合并成 `direction: "both"` 一行（`relationId` / 备注取 out 边），有向类型不去重、自环单独一行不参与合并。
  */
 export function buildCharacterRelationGroups(
   network: readonly RelationSummaryItem[],

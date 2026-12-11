@@ -1,18 +1,7 @@
-// 文风练习列表页（`#/practice`）——范文样本按作品分组的列表 + 新建样本弹窗（含范文文件导入）。
-//
-// 契约：
-// - 视觉 / 几何 = `docs/ui/DESIGN.md` §作家文风练习区「文风练习列表」+ §Layout「中栏页头结构」
-//   （页头常驻模板：`section: h-full min-h-0 flex flex-col` + 内容进内层 `flex min-h-0 flex-1 flex-col
-//   overflow-y-auto`）；行语言 = `data-row` / `section-title` / `caption-text` / `type-badge`
-//   （不新增色值 / 字号 / 圆角）
-// - 数据 = `docs/api/120-api-practice.md`「范文样本」：一次拿全部样本（列表不回正文与卡体），
-//   **分组在客户端做**（服务端不复制作品名——第二事实源）；创建成功后**重拉列表**，不做乐观更新
-// - 分组顺序 / 作品名兜底 / 状态徽标三态的唯一派生入口 = `lib/practice.ts`（页面不各写一份）；
-//   相对时间复用 shared `formatRelativeTime`（全站同一套，不新造第二套格式化）
-// - 用户侧文案只用「范文 / 我的稿 / 点评 / 作品」（`60-practice.md` §文案口径）
-//
-// 分层：`PracticeList` / `PracticeWorkGroup` / `PracticeSampleRow` = 纯展示（无 effect、无请求，
-// 导出供 SSR 走查——仓内无 jsdom）；默认导出 = 容器（取数 + 弹窗开关）。
+// 文风练习列表页（`#/practice`）——范文样本按作品分组的列表 + 新建样本弹窗（契约 = `docs/ui/DESIGN.md` §作家文风练习区，端点 = `docs/api/120-api-practice.md`）。
+// 一次拿全部样本（不回正文与卡体）；**分组在客户端做**（服务端不复制作品名——第二事实源）；创建成功后**重拉列表**，不做乐观更新。
+// 分组顺序 / 作品名兜底 / 状态徽标三态的唯一派生入口 = `lib/practice.ts`；用户侧文案只用「范文 / 我的稿 / 点评 / 作品」。
+// 分层：`PracticeList` / `PracticeWorkGroup` / `PracticeSampleRow` = 纯展示（导出供 SSR 走查，仓内无 jsdom）；默认导出 = 容器。
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PracticeSampleSummary } from "@whispering233/ai-editor-shared";
 import { formatRelativeTime, resolveAuthor } from "@whispering233/ai-editor-shared";

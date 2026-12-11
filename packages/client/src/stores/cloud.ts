@@ -1,16 +1,7 @@
-// 云端（WebDAV）同步的**唯一状态源 + 一键状态机**（上提，替代面板页内 state）
-//
-// 契约：`docs/ui/DESIGN.md` §备份与云端存档 `sync-cloud-button` / `cloud-conflict-dialog`；
-// `docs/design/40-cloud-sync.md` §3 三态流转；`docs/api/100-api-cloud.md` 端点信封。
-//
-// 两条硬约束（oracle 复核留下的债）：
-// - **不轮询**：`/status` 每次 2-3 次 PROPFIND（云盘配额 600 次/30 分钟）→ 只在「打开项目」「点击按钮」
-//   「推送/拉取/保存配置后」刷新；同一时刻的并发请求合并为一个（`inFlight`）。
-// - **`unreachable` 只轻提示**：角标不亮、不弹窗；toast 文案强调本地功能不受影响（离线可用底线）。
-//
-// 边界（有意留白）：账号表单草稿（url / 用户名 / 密码 / 设备名）**不进 store**——纯页内 UI 状态，
-// 切走面板即弃；本 store 只持「服务端状态 + 跨组件动作 + 跨页意图」。
-
+// 云端（WebDAV）同步的**唯一状态源 + 一键状态机**（契约 = `docs/ui/DESIGN.md` §备份与云端存档、`docs/design/40-cloud-sync.md` §3、`docs/api/100-api-cloud.md`）。
+// 两条硬约束：**不轮询**——`/status` 每次 2-3 次 PROPFIND（云盘配额 600 次/30 分钟），只在打开项目 / 点击按钮 / 推拉或保存配置后刷新，
+// 同一时刻的并发请求合并为一个（`inFlight`）；**`unreachable` 只轻提示**——角标不亮、不弹窗，toast 强调本地功能不受影响（离线可用底线）。
+// 边界：账号表单草稿**不进 store**（纯页内 UI 状态，切走即弃）；本 store 只持服务端状态 + 跨组件动作 + 跨页意图。
 import { create } from "zustand";
 import type { CloudBackupEntry, CloudStatus } from "@whispering233/ai-editor-shared";
 import {

@@ -1,10 +1,5 @@
-// 变更记录创建表单辅助纯函数与配置（目标仅实体类型——大纲节点代表的故事
-// 导致实体发生变更，节点结构化信息不应出现在变更记录中，-08）
-// （POST /delta per-op 必填语义：set→to、update→from+to、add/remove→value；
-// target_type 注释：仅 character/setting/location/hook）、
-// （update 的 from 由客户端自动取目标当前 data 值——作者无需手填；data 后续被改 →
-// compute 时跳过 + conflicts 标注，机制兜底）、
-// shared ENTITY_DATA_SCHEMAS（字段名编译期断言：client 只消费类型不打包 zod，schema 变更即编译报错防漂移）
+// 变更记录创建表单的辅助纯函数与配置：目标仅实体类型、且下拉不含 event / timepoint / reference（口径见 `docs/api/50-api-delta.md` 的 POST /delta「实现」行）。
+// shared `ENTITY_DATA_SCHEMAS` 只做字段名编译期断言（client 不打包 zod，schema 变更即编译报错防漂移）。
 import type { DeltaChange, DeltaOp, EntityType } from "@whispering233/ai-editor-shared";
 import {
   ENTITY_TYPES,
@@ -22,11 +17,8 @@ import { targetTypeLabel } from "./delta";
 // ============ 目标类型选项（复用 lib/delta targetTypeLabel，不自行定义标签） ============
 
 /**
- * 变更目标类型下拉（仅四类实体——大纲节点不可作为变更目标；历史 outline_node
- * 目标数据保留展示）。
- * **过滤 event（oracle 审查）**：ENTITY_TYPES 扩为 5 种后，event（时间轴事件）
- * 不产生 Delta（时间轴为结构化数据，变更追踪语义未定义；服务端 delta 端点亦
- * 不校验 event 目标）——下拉泄漏会出现「事件」死选项（label 回退原文、字段列表空）。
+ * 变更目标类型下拉（仅四类实体——大纲节点不可作为变更目标，历史 outline_node 目标数据保留展示）。
+ * 过滤 event / timepoint / reference：它们不产生 Delta（口径 = `docs/api/50-api-delta.md` 的 POST /delta），泄漏会出现死选项。
  */
 export const DELTA_TARGET_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> =
   ENTITY_TYPES.filter(
@@ -109,11 +101,8 @@ const NUMERIC_FIELDS: Record<string, readonly string[]> = {
 };
 
 /**
- * 字段是否事实字段（只能「设为」，见 shared `SET_ONLY_FIELDS`）：**写路径已把当前值同步进 `data`** 的字段——
- * hook 的 `status`（复合写同步 `data.status`；终态守卫/列表分组/AI 统计直接读它）。
- * 对它用 `op=update` 必然假冲突（重放基座即最新值，`from` 永远对不上）；`set` 与写路径自洽。
- * 白名单**单一事实源 = shared `SET_ONLY_FIELDS`**（tools 侧写入守卫消费同一常量，禁止手抄）。
- * 依据：`docs/design/10-data-model.md` §4「物化事实字段不用 CAS」。
+ * 字段是否事实字段（只能「设为」）：白名单**单一事实源 = shared `SET_ONLY_FIELDS`**（tools 侧写入守卫消费同一常量，禁止手抄）；
+ * 这些字段的写路径已把当前值同步进 `data` ⇒ 用 `op=update` 必然假冲突（依据 = `docs/design/10-data-model.md` §4）。
  */
 export function isSetOnlyField(scope: string, key: string): boolean {
   return (SET_ONLY_FIELDS[scope] ?? []).includes(key);
@@ -150,12 +139,8 @@ export interface DeltaFieldOption {
 const NON_DELTA_FIELDS: readonly string[] = ["custom_fields", "ability_panel"];
 
 /**
- * 实体目标字段选项：ENTITY_DATA_KEYS 除去不可变字段、`custom_fields` 与整树 `ability_panel` → label + array 标记。
- *
- * `panel` = **当前所选目标实体**的 `data.ability_panel`（raw 可直接传）：面板叶子按
- * `abilityPanelFieldPath` 展开为额外选项（`key = ability_panel.<点分路径>`，label = 点分路径）——
- * 只有**已存在的叶子**可被 Delta 改（`docs/design/10-data-model.md` §14 不变式 4）；
- * 叶子是标量（`array: false`），且按其**当前值类型**标记 `numeric`（值输入解析依据）。
+ * 实体目标字段选项：`ENTITY_DATA_KEYS` 去掉不可变字段、`custom_fields` 与整树 `ability_panel` → label + array 标记；
+ * `panel` 的叶子展开为 `ability_panel.<点分路径>`（只有**已存在的叶子**可被 Delta 改，`docs/design/10-data-model.md` §14 不变式 4）。
  */
 export function entityDeltaFieldOptions(type: string, panel?: unknown): DeltaFieldOption[] {
   const keys = (ENTITY_DATA_KEYS as Record<string, readonly string[]>)[type] ?? [];

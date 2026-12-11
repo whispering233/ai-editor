@@ -1,15 +1,7 @@
-// 剧情推演 rail 宽度与收起态 hook（DESIGN.md `deduction-page`「宽度与收起」）：
-// - 桌面态（≥1024px）默认宽度 = max(280px, 中栏 1/3)：写成 CSS（`width` 的百分比按 flex 容器解析），
-//   布局自己算，不测中栏像素；**首次拖拽后**才变像素值
-// - 拖拽区间 240–480px（推演 rail 只有两行文字，不需要大纲页那么宽），可收起为 0px（宽度保留、展开恢复）
-// - 宽度 / 收起态持久化 localStorage（key ai-editor:deduction-rail，全局一份、不随书）
-// - 拖拽期间（moveResize）只更新内存态，结束（endResize）时一次写入 localStorage；收起 / 展开立即写
-// - 纯函数（defaultDeductionRailLayout / parseDeductionRailLayout）从 hook 抽出供测试；hook 本体依赖
-//   window，SSR 回退默认
-//
-// 与 `use-outline-rail` 的差别：本页右侧工作台不折叠（K8 页头没有右侧详情开关）⇒ 只有一档收起，
-// 持久化形状是 `{ width, collapsed }` 两字段（不做 `detailCollapsed`）。
-// 拖拽机 / 存储读写 / 跨断点清理 / 布局解析 = `use-persisted-rail`（本文件只声明本页的形状与区间）。
+// 剧情推演 rail 宽度与收起态 hook（契约 = `docs/ui/DESIGN.md` `deduction-page`「宽度与收起」）：
+// 默认宽度 / 区间 / 持久化 key 都由本文件的常量给出（`DEDUCTION_RAIL_*`，key 清单见 `docs/design/config.md`）；**首次拖拽后**才从 CSS 默认宽变像素值。
+// 拖拽期间只更新内存态、结束一次写存储，收起 / 展开立即写——拖拽机 / 存储 / 跨断点清理 / 布局解析 = `use-persisted-rail`。
+// 与 `use-outline-rail` 的差别：本页右侧工作台不折叠 ⇒ 只有一档收起，持久化形状是 `{ width, collapsed }`（不做 `detailCollapsed`）。
 import { createRailLayout, usePersistedRail } from "./use-persisted-rail";
 
 /** localStorage key（唯一 key，勿手抄字面量） */

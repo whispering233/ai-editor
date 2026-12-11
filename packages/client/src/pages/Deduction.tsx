@@ -1,9 +1,7 @@
-// 剧情推演页（路由 `#/deduction` / `#/deduction/session/:id` / `#/deduction/draft/:id`；契约 = docs/ui/DESIGN.md `deduction-page`）：
-// **中栏内 master-detail**：左 = 推演 rail（推演 + 副大纲两段，无页内 tab，`GET /deduction/sessions` + `GET /deduction/drafts`），右 = 工作台。
-// 工作台 = 页头（推演名 / 起点段 / 动作组）+ 路径面包屑 + 三列对照 + 生成与重跑（`POST /chat` 的 `context.deduction`，结果从 `tool_execution_end` 的 `details` 认领后重拉整棵树）。
-// 页头两枚入口：**参数面板**（只改下一轮）与**存为副大纲**（末轮有选中才可点）；提升在详情页内完成，成功后**不跳转**。
-// **选中唯一来源 = URL**：本页不存选中态；刷新走 `hooks/use-data-refresh`，在途态由 apiFetch 计数（`lib/inflight`），不养 loading 布尔。
-// 窄屏 <1024px 两级互斥（同大纲 / 设定页）；未保存守卫**不得**由壳代注册——注册者是持有脏表单的叶子 `DeductionDraftDetail`。
+// 剧情推演页（`#/deduction` / `#/deduction/session/:id` / `#/deduction/draft/:id`；契约 = docs/ui/DESIGN.md `deduction-page`）：
+// 中栏内 master-detail：左 = 推演 rail（推演 + 副大纲两段，无页内 tab），右 = 页头 + 路径面包屑 + 三列对照 + 生成与重跑。
+// **选中唯一来源 = URL**（本页不存选中态）；在途态由 apiFetch 计数（`lib/inflight`），不养 loading 布尔。
+// 窄屏 <1024px 两级互斥；未保存守卫**不得**由壳代注册——注册者是持有脏表单的叶子 `DeductionDraftDetail`。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode, RefObject } from "react";
 import { Button, Input, Segmented, Select } from "antd";

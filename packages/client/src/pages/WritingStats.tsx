@@ -1,13 +1,8 @@
-// 码字统计页（小说工作区 `#/stats`；DESIGN.md「码字统计页」/ docs/api/130-api-writing-stats.md）。
-//
-// 契约要点：
-// - 页头常驻模板（`section: h-full min-h-0 flex flex-col` + 内层 `flex min-h-0 flex-1 flex-col
-//   overflow-y-auto`）；不新增色值 / 字号 / 圆角 / 阴影，图表不引第三方库（自绘 CSS 柱 / 格子）。
-// - 数据只发一次 `GET /writing-stats`；月/年聚合、热力档位、窗口全部客户端派生（`lib/writing-stats.ts`）。
-// - 宽中栏 = 摘要 4 列 +「月历 320 + 趋势」并排 + 年热力全宽；窄中栏全部堆叠。**容器查询，不按 viewport**
-//   ——阈值常量 `STATS_TWO_COLUMN_MIN_WIDTH`（lib/writing-stats.ts）与 `@min-[<值>px]` 类字面量同值（Tailwind 只扫字面量类名，
-//   同值断言见 lib/writing-stats.test.ts；先例 = components/chat/session-status-bar.tsx）。
-// - 无数据 = 摘要 0 + 两个 EmptyState，不渲染空轴图；「本次会话」卡归悬浮面板，本页不画。
+// 码字统计页（小说工作区 `#/stats`；契约 = DESIGN.md「码字统计页」，端点 = docs/api/130-api-writing-stats.md）。
+// 数据只发一次 `GET /writing-stats`；月 / 年聚合、热力档位、窗口全部客户端派生（`lib/writing-stats.ts`）；图表不引第三方库（自绘 CSS）。
+// 宽中栏 = 摘要 4 列 +「月历 + 趋势」并排 + 年热力全宽，窄中栏全部堆叠。**容器查询，不按 viewport**：
+// 阈值 `STATS_TWO_COLUMN_MIN_WIDTH` 与 `@min-[<值>px]` 类字面量必须同值（Tailwind 只扫字面量类名；同值断言在该文件的测试）。
+// 无数据 = 摘要 0 + 两个 `EmptyState`，不渲染空轴图；「本次会话」卡归悬浮面板，本页不画。
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Skeleton, Switch } from "antd";

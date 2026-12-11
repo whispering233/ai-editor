@@ -1,14 +1,7 @@
-// 能力面板树变换纯函数
-//
-// 契约：`docs/db/10-db-novel.md`「人物 data 分层」/ `docs/design/10-data-model.md` §4「面板路径解析口径」、
-// `docs/design/10-data-model.md` §14 不变式 4/5/6（结构人工编辑不产生 Delta、叶子值 string|number、
-// 模板派生 = 结构快照深拷贝）。
-//
-// - **每次变换先过 `parseAbilityPanel`、变换后再过一遍** → 返回值恒为**规范形状**
-//   （分支丢弃 `value`、空 `children` 归一为叶子、未知键/坏元素在编辑入口即被清理）
-// - **节点寻址 = 索引路径**（`number[]`，空数组 = 根）：点分**名**路径在同层重名 / 名字含 `.`
-//   时有歧义（那是 Delta 字段路径的解析口径），编辑器内部不得复用，否则「改名后拖错行」
-// - 非法操作返回 `null`（空名、路径不存在、拖进自身子树）——**不静默改写数据**
+// 能力面板树变换纯函数（契约 = `docs/design/10-data-model.md` §4「面板路径解析口径」/ §14 不变式 4-6，分层见 `docs/db/10-db-novel.md`「人物 data 分层」）：
+// 每次变换前后都过 `parseAbilityPanel` ⇒ 返回值恒为规范形状（分支丢弃 `value`、空 `children` 归一为叶子、坏元素在编辑入口清理）。
+// **节点寻址 = 索引路径**（`number[]`）：点分名路径在同层重名 / 名字含 `.` 时有歧义（那是 Delta 字段路径的口径），编辑器内部不得复用。
+// 非法操作返回 `null`（空名、路径不存在、拖进自身子树）——**不静默改写数据**。
 import type { AbilityPanelNode } from "@whispering233/ai-editor-shared";
 import { coerceAbilityValue, isAbilityBranch, parseAbilityPanel } from "@whispering233/ai-editor-shared";
 
@@ -120,13 +113,8 @@ export function setPanelLeafValue(
 }
 
 /**
- * 移动/重排：`from` 节点移到 `to.parent` 的 `to.index` 位（`index` 越界收敛到末尾）。
- *
- * 语义（与大纲/设定树的拖拽语言一致）：
- * - `to.parent` 与被移动节点**同一父** → 同级重排（先摘后插，index 按**摘除后**的数组算）
- * - `to.parent` 为其它分支（或无值叶子→转分支） → 成为其子级
- * - **目标父是带值叶子 → null**（转分支会丢 `value`——不静默丢用户数据）
- * - **拖进自身/自身子树 → null**（防环）；`from === to.parent` 亦属此类
+ * 移动/重排：`from` 节点移到 `to.parent` 的 `to.index` 位（越界收敛到末尾）。同一父 → 同级重排（index 按**摘除后**的数组算）；
+ * 目标父是带值叶子 → null（转分支会丢 `value`）；拖进自身 / 自身子树 → null（防环）。
  */
 export function movePanelNode(
   nodes: readonly AbilityPanelNode[],
@@ -192,15 +180,8 @@ export function isPanelPathAtOrUnder(
 }
 
 /**
- * 行落点是否合法（**防自拖 / 防环**）。
- *
- * 非法落点由 UI 约定为**不显示任何反馈**（不显插入线、不显高亮——`docs/ui/DESIGN.md`：
- * 无反馈即「不可放」），且**不得冒泡成「拖到空白区移为末尾」**。
- *
- * - `from` 为空（根数组不可移动）→ 非法
- * - `to === from`（拖到自己身上，无意义）→ 非法
- * - **落点父**在 `from` 自身或其子树内 → 非法：`placement="on"` 的落点父 = `to`；
- *   `before`/`after` 的落点父 = `to` 的父
+ * 行落点是否合法（**防自拖 / 防环**）：`from` 为空（根数组不可移动）、`to === from`、落点父在 `from` 自身或子树内 → 非法
+ *（`placement="on"` 的落点父 = `to`，`before`/`after` 的落点父 = `to` 的父）。非法落点 UI 约定为**不显示任何反馈**，且不得冒泡成「拖到空白区移为末尾」。
  */
 export function isLegalPanelDrop(
   from: PanelIndexPath,
@@ -219,12 +200,8 @@ export type PanelRowDropPlan =
   | { kind: "reject-value-leaf" };
 
 /**
- * 行落点决策（拖拽的**唯一决策点**：dragover 与 drop 共用同一函数，防止两处判断漂移）。
- *
- * - `null` = 非法落点 → UI 不显示任何反馈，drop 也不产生动作（**也不弹 toast**——静默不可放）
- * - `{ kind: "reject-value-leaf" }` = 目标是**带值叶子**（成为其子级会丢值）→ UI 拒绝：
- *   不显高亮、松手时提示（文案与「新增子级」同源），**不改数据**
- * - `{ kind: "move" }` = 合法移动（`before`/`after` 的下标已按「先摘后插」折算）
+ * 行落点决策（拖拽的**唯一决策点**，dragover 与 drop 共用）：`null` = 非法落点（UI 不显反馈、drop 无动作、**也不弹 toast**）；
+ * `reject-value-leaf` = 目标是带值叶子（成为其子级会丢值，UI 拒绝且不改数据）；`move` = 合法移动（before/after 的下标已按「先摘后插」折算）。
  */
 export function planPanelRowDrop(
   nodes: readonly AbilityPanelNode[],

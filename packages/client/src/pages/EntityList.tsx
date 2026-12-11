@@ -1,8 +1,6 @@
-// 实体列表页：路由一级化——`#/characters` | `#/setting`（设定工作台 = pages/SettingWorkbench）| `#/locations` | `#/relations`，
-// main.tsx 按段路由传入 type；旧 `#/entities/:type[/:id]` 全量重定向到新段。类型切换 = 左栏 NavRail（本页只保留内容级控件）。
-// 数据：GET /api/v1/entity/:type?q=&offset=&limit=&sort=&order=（摘要列表）——搜索防抖 / 排序 / 分页（limit 20、total 驱动）/`SUMMARY_COLUMNS`。
-// `type==="relations"` 渲染 `RelationsView`，「+ 新建」变「+ 建立关联」（共用 `CreateRelationDialog`）。本页不再服务 setting。
-// 「+ 新建」→ 列表首行内联编辑行（`CREATE_FIRST_FIELD`），成功后**留在列表**、失败内联错误不关行；软删由服务端默认过滤（回收站 `#/trash`）。
+// 实体列表页（路由一级化：`#/characters` | `#/locations` | `#/relations`，`main.tsx` 按段传 type；设定页已独立为 `pages/SettingWorkbench`）。
+// 数据 = `GET /api/v1/entity/:type?q=&offset=&limit=&sort=&order=`（摘要列表）：搜索防抖 / 排序 / 分页（limit 20）；`relations` 段渲染 `RelationsView`。
+// 「+ 新建」走列表首行内联编辑行（成功后留在列表、失败内联错误不关行）；软删由服务端默认过滤。
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";

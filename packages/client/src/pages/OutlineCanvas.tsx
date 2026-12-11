@@ -1,9 +1,8 @@
-// 大纲画布页（路由 `#/canvas`；契约：docs/ui/DESIGN.md `outline-canvas`）。画布是**观察面**，不是第二个大纲页：
-// 结构与顺序的唯一编辑入口仍是大纲树——本页拖动卡片**只改坐标**（`localStorage` `ai-editor:canvas:{projectId}`，不进 outline.json / 备份 / 云端）。
-// 节点 = 章（唯一）：卷与场景不上画布；摆位 = 确定性网格（`lib/outline-canvas-layout` 纯函数，缺坐标的章按可见章序补位，已有手工坐标不动）。
-// 缩放分级（LOD）只换容器上的 `lod-far` 类（跨档才 setState）；显隐规则**只在** `components/outline-canvas/canvas-theme.css`。
-// 筛选（组件态）= 左上工具条 Popover：同维度 OR、跨维度 AND（判定全在 `lib/outline-canvas-filter`）——未命中卡只降透明度、不重排。
-// 连线 = `plot_edge`（章 → 章）：关系的列表是**唯一事实源**（`listRelations`），边每次从它派生（`lib/outline-canvas-edges`），写成功后**重拉列表**。
+// 大纲画布页（路由 `#/canvas`；契约 = docs/ui/DESIGN.md `outline-canvas`）。画布是**观察面**：结构与顺序的唯一编辑入口仍是大纲树，
+// 本页拖动卡片**只改坐标**（localStorage `ai-editor:canvas:{projectId}`，不进 outline.json / 备份 / 云端）。
+// 节点 = 章（唯一，卷与场景不上画布）；摆位 = 确定性网格（`lib/outline-canvas-layout`，缺坐标按可见章序补位，已有手工坐标不动）。
+// LOD 只换容器上的 `lod-far` 类（显隐规则**只在** `components/outline-canvas/canvas-theme.css`）；筛选是组件态（判定全在 `lib/outline-canvas-filter`）。
+// 连线 = `plot_edge`（章 → 章）：关系列表是**唯一事实源**（`listRelations`），边每次从它派生（`lib/outline-canvas-edges`），写成功后重拉列表。
 import "@xyflow/react/dist/base.css";
 import "../components/outline-canvas/canvas-theme.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -99,9 +98,8 @@ const ARIA_LABEL_CONFIG = {
 } as const;
 
 /**
- * `fitViewOptions`：**只服务 Controls 的「适应视图」按钮**（首次进入不再用 fitView，见 `CanvasViewportController`）。
- * - 上界 1 —— 小书（1–2 章）不放大到满屏；
- * - 下界 = 手动缩放下限 —— 「适应视图」就是「把整本书装进画布」，缩到多小由 LOD far 档承接可读性。
+ * `fitViewOptions`：**只服务 Controls 的「适应视图」按钮**（首次进入不用 fitView，见 `CanvasViewportController`）。
+ * 上界 1（小书不放大到满屏）、下界 = 手动缩放下限（缩多小由 LOD far 档承接可读性）。
  */
 const FIT_VIEW_OPTIONS = { padding: 0.1, minZoom: CANVAS_MIN_ZOOM, maxZoom: 1 } as const;
 
