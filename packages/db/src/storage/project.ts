@@ -17,22 +17,8 @@ export const PROJECT_FILE_NAME = "project.json";
 /** 项目规则文件名（re-export shared 的单一事实源；值 = `AGENTS.md`，项目根目录） */
 export { AGENTS_FILE_NAME };
 
-/**
- * 读取 project.json。
- *
- * 缺失文件语义：**返回 null**——project.json 是项目「是否已初始化」的判定文件
- * （首次初始化时自动创建），null 即未初始化，由上层决定创建流程；
- * 与 readOutlineFile（缺失返回空树）语义不同：大纲空树可直接使用，项目配置
- * 不存在则无法合成默认值（id 需生成、name 需取目录名，属初始化逻辑）。
- *
- * 文件存在但 JSON 损坏：**抛错**，不静默重建（同 readOutlineFile 的取舍）。
- * 工作区类型（kind）读侧容忍：缺失 / 非字符串 / 未知值均不视为有效类型（缺失不在返回对象上补键，
- * 避免被写回盘上），有效类型由 shared `resolveWorkspaceKind()` 在消费点兜底。
- *
- * @param dir 项目根目录
- * @returns 项目配置；文件不存在返回 null
- * @throws 文件存在但 JSON 解析失败或顶层结构不符时抛出
- */
+/** 读取 project.json：**缺失 → null**（= 未初始化，合成不了默认值——id / name 属初始化逻辑）；**JSON 损坏 → 抛错**，不静默重建。
+ * 工作区类型读侧容忍：无效 `kind` 直接剔出返回对象（补缺省会经 `PUT /project/config` 展开写回盘上 = 静默迁移），兜底由消费点 shared `resolveWorkspaceKind` 唯一负责。 */
 export function readProjectFile(dir: string): ProjectFileConfig | null {
   const raw = readTextFileOrNull(join(dir, PROJECT_FILE_NAME));
   if (raw === null) return null;
@@ -67,39 +53,17 @@ export function writeProjectFile(dir: string, config: ProjectFileConfig): void {
 
 // ============ 项目规则文件 ============
 
-/**
- * 读取项目规则文件 内容。
- *
- * 缺失文件语义：**返回 null**—— 是可选文件（新项目/未迁移项目可能没有），
- * 由上层决定（GET /project/agents 返回 exists:false + 空串；chat 注入跳过「## 项目设定」段）。
- *
- * @param dir 项目根目录
- * @returns 文件内容；文件不存在返回 null
- * @throws 文件存在但读取失败（权限等）时抛出
- */
+/** 读取项目规则：**缺失 → null**（可选文件，新项目 / 未迁移项目可能没有），上层据此给 `exists:false` 并跳过提示词里那段（见 docs/db/40-db-files.md 「AGENTS.md 项目规则」）。 */
 export function readAgentsFile(dir: string): string | null {
   return readTextFileOrNull(join(dir, AGENTS_FILE_NAME));
 }
 
-/**
- * 原子写项目规则文件 （同款流程：临时文件 + fsync + rename）。
- * 文件不存在时自动创建；内容**整体替换**（空串 = 清空规则，保留空文件不删除——exists 语义稳定）。
- *
- * @param dir 项目根目录
- * @param content 完整内容
- * @throws 目录不可写 / 磁盘错误时抛出，且原文件保持完好
- */
+/** 原子写项目规则（不存在则创建，内容**整体替换**）：空串 = 清空规则但**保留空文件**、不删（exists 语义稳定，见 docs/db/40-db-files.md 「AGENTS.md 项目规则」）。 */
 export function writeAgentsFile(dir: string, content: string): void {
   writeTextAtomic(join(dir, AGENTS_FILE_NAME), content);
 }
 
-/**
- * 读取 的 mtime（ISO 8601）——外部修改检测依据。
- * 文件不存在返回 null（与 GET /project/agents 的 updatedAt 语义一致）。
- *
- * @param dir 项目根目录
- * @returns 文件 mtime ISO 字符串；文件不存在返回 null
- */
+/** 项目规则文件的 mtime（ISO 8601，外部修改检测依据）；不存在 → null（与 `GET /project/agents` 的 `updatedAt` 同语义）。 */
 export function agentsFileMtimeIso(dir: string): string | null {
   try {
     return statSync(join(dir, AGENTS_FILE_NAME)).mtime.toISOString();

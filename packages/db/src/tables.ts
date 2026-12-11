@@ -1,16 +1,5 @@
-// @whispering233/ai-editor-db 表结构声明
-//
-// **双份声明**：sqliteTable 定义（查询构建/行类型推断用）+ 同文件 CREATE_TABLES_SQL 常量
-// （建表执行用，connection.openDatabase → schema.createTables 执行）——两处必须同步，
-// 由 schema.test.ts「DDL 与定义对齐」断言锁住（列名/类型/notNull/主键机械比对）。
-//
-// 边界：
-// - JSON 列（data/changes/metadata，及推演三表的 anchor/params/candidates/chapters）一律 **text 模式**，
-// 不用 drizzle `mode:'json'`——drizzle 的 json mode 对坏 JSON 直接 JSON.parse 抛错，
-// 会打挂整表查询；防御在 queries 的行映射层（entity.ts parseDataColumn）。
-// - 对话历史**不在库内**（项目目录 `sessions/*.jsonl`，见 sessions.ts / docs/db/40-db-files.md）。
-// - 标识符由 drizzle escapeName 双引号包裹输出（`"order"` 关键字列安全，无需特殊转义）。
-// - CHECK 约束与部分索引两处都声明（drizzle 侧供对齐核对；真实建表以 DDL 常量为准）。
+// @whispering233/ai-editor-db 表结构声明：drizzle `sqliteTable` + 同文件 `CREATE_TABLES_SQL` **双份声明**（对齐断言与事实源口径见 docs/db/00-db-index.md §事实源）。
+// JSON 列一律 **text 模式**、不用 drizzle `mode:'json'`（坏 JSON 会打挂整表查询，防御在 queries 的行映射层，见 docs/db/00-db-index.md §全局字段约定）；标识符由 drizzle `escapeName` 双引号包裹，关键字列安全。
 
 import { sql } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
@@ -156,16 +145,8 @@ export const documentSnapshots = sqliteTable(
   (t) => [index("idx_document_snapshots_owner").on(t.owner_kind, t.owner_id, t.seq)],
 );
 
-/**
- * annotation_records：段落批注（小说工作区专属，2026-12）——AI 审稿意见的**锚点 + 一句话意见**。
- * 语义与不变式见 `docs/design/95-annotations.md`、`docs/db/10-db-novel.md`「annotation_records」：
- * - 锚点唯一依据 = `quote`（AI 引用的原句）；**不存位置**（无 block_id / from / to——位置由客户端按当前
- *   文档现算，存下来就会与正文漂移、成为第二份真相）
- * - `author` 先留（v1 只有 `ai`；作者写批注是未排期能力）；`status` 三态见 shared `ANNOTATION_STATUSES`
- * - `kind` = 意见类型（4 类 + `general`；无 CHECK，加类型只改 shared 常量、不需要迁移）
- * - 无软删：生命周期跟随章（章软删期间不可见、章 purge 时物理删，同 `document_records`）
- * - 无索引：单书量级 = 章数 × 每轮上限，全扫可接受（与 `entities` 同口径）
- */
+/** annotation_records：段落批注（小说工作区专属）——AI 审稿意见的**锚点 + 一句话意见**；表结构与不变式见 docs/db/10-db-novel.md 「annotation_records 段落批注表」。
+ * 写入侧只收 `chapter`，`author` 列先留（v1 恒 `ai`）；列无 CHECK ⇒ 加类型只改 shared 常量、不需要迁移；无软删、无索引（生命周期跟随章）。 */
 export const annotationRecords = sqliteTable("annotation_records", {
   id: text("id").primaryKey(), // 'ann-*'
   chapter_id: text("chapter_id").notNull(), // 章节点 id（只收 chapter，写入侧守卫）

@@ -1,25 +1,6 @@
-// @whispering233/ai-editor-db 关系管理：查询（k 跳遍历）/ 创建（判重）/ 物理删除
-//
-// 关系端点（对齐 `docs/api/40-api-relation.md`）、关系表（定义见 `docs/db/10-db-novel.md`）、
-// 关系可见性联动端点状态：任一端点软删即不可见；手动删关系 = 物理删（`plot_edge` 剧情连线同规则）。
-//
-// 可见性过滤实现：
-// - SQL 层：关系自身 deleted_at IS NULL + 各过滤条件
-// - JS 层（统一处理两端点）：实体端点查 entities 软删集合（一次 IN 查询）；
-// 大纲端点读 outline.json（readOutlineFile 收集 deleted 节点 id 集合）
-// - name 联表填充同路径：实体查 entities.name、大纲节点用 outline.json title
-//
-// 级联软删：softDeleteEntity 已内联 relation_records 级联 UPDATE（source_id/target_id
-// 命中即标 deleted_at）——本卡不重复实现，注释确认。
-//
-//：**全部查询经 queryDb 走 drizzle 构建器**（混合风格 4A）。
-// 语义逐句对照旧实现（git show 52c7c13^:packages/db/src/queries/relation.ts）:
-// - deleted_at IS NULL ↔ isNull；deleted_at IS NOT NULL ↔ isNotNull；IN 占位符 ↔ inArray；
-// 动态 where 拼接 ↔ and(...)(SQL[])；ORDER BY r.created_at ↔ orderBy(relationRecords.created_at)
-// - listSettingHierarchyEdges 的同表双 JOIN（s/t 别名，均 INNER + deleted_at IS NULL）
-// ↔ drizzle alias(entities) 两次 innerJoin（同表两次需别名才可 join）
-// - SELECT 1 判重 ↔ select({ id }) 存在性（语义等同：有行即重复）
-// 事务/纯 JS 逻辑（collectPaths/buildEndpointContext 的 outline 部分/防环）不变。
+// @whispering233/ai-editor-db 关系管理：查询（k 跳遍历）/ 创建（判重 + 端点校验）/ 物理删除 / 元数据更新 / 悬空诊断（端点语义见 docs/api/40-api-relation.md，表见 docs/db/10-db-novel.md 「relation_records 通用关系表」）
+// 可见性 = 关系自身未软删 + 两端点均未软删（SQL 过滤自身；JS 统一处理端点：实体查软删集合一次 IN、大纲读 outline.json），`name` 同路径联表填充；手动删关系 = 物理删，`plot_edge` 同规则。
+// 级联软删由 `softDeleteEntity` 内联的 relation 级联 UPDATE 负责，本模块**不重复实现**；全部查询经 `queryDb` 走 drizzle 构建器（同表双 JOIN 需 `alias` 两次）。
 
 import { findOutlineNode, readOutlineFile } from "../storage/outline.js";
 import { assertEventSingleOccursAt, getEntity } from "./entity.js";
@@ -129,16 +110,8 @@ export function rowToRelationRow(row: Record<string, unknown>): RelationRow {
 const parseMetadata = (value: unknown): Record<string, unknown> | null =>
   parseJsonObjectColumn(value);
 
-/**
- * 关系列表 + k 跳路径（GET /api/v1/relation）：
- * 过滤条件组合（全部可选）+ 可见性过滤（关系自身未软删 + 两端点均未软删）。
- * depth=1：直接关系（relations，联表填充 sourceName/targetName）。
- * depth=2/3：追加 k 跳路径（paths：nodes/edges 结构）——**BFS 图不受 source_id/target_id
- * 过滤限制**（起点定位用 source_id，图遍历需要全量可见边，否则中间节点的出边被过滤截断）；
- * relations 数组仍按全部过滤条件返回（「追加路径信息」语义）。
- *
- * @param outlineDir 项目根（大纲端点软删/标题校验读 outline.json）
- */
+/** 关系列表 + k 跳路径（`GET /api/v1/relation`）：可选过滤条件组合 + 可见性过滤（关系自身未软删 + 两端点均未软删）；`depth=1` 只回直接关系并联表填 `sourceName` / `targetName`。
+ * `depth=2/3` 追加 k 跳 `paths`——**BFS 图不受 `source_id` / `target_id` 过滤限制**（起点用它定位，遍历需全量可见边，否则中间节点的出边被截断），`relations` 数组仍按全部过滤条件返回。 */
 export function listRelations(
   db: Db,
   query: RelationQuery,
@@ -292,20 +265,8 @@ export function getRelation(db: Db, id: string, outlineDir: string): RelationRow
   return relation;
 }
 
-/**
- * 创建关系（POST /api/v1/relation）：
- * - **判重**：同 (source_id, target_id, relation_type) 且未软删已存在 → RELATION_EXISTS（409 语义）
- * - relation_type **语法校验**（自由字符串 = 预定义 17 类 ∪ 自定义类型
- *   `trim` 非空 / ≤ 32 / 禁控制字符 —— 与 REST schema、client 预校验同一 shared 纯函数）
- * - **端点存在性**：实体端点查 entities（非软删）、大纲端点读 outline.json（存在且非软删）
- * - **写入不变式（本层唯一实现）**：`occurs_at` 1:n（一个事件至多挂一个时间点）与
- *   设定 `belongs_to` 自指/防环——REST 路由与 AI 执行器都经本函数落库，故不能只挂路由
- * - 时间戳应用层 ISO
- *
- * @param outlineDir 大纲端点校验读 outline.json
- * @throws RelationError RELATION_EXISTS / ENDPOINT_NOT_FOUND / INVALID_RELATION_TYPE /
- *   EVENT_ALREADY_MOUNTED / SETTING_CYCLE
- */
+/** 创建关系（`POST /api/v1/relation`）：判重（同三元组且未软删 → `RELATION_EXISTS`）、`relation_type` 语法校验（shared 纯函数，与 REST schema / client 预校验同源）、两端点存在性（实体查库、大纲读 `outline.json`）。
+ * **写入不变式的唯一实现**：`occurs_at` 1:n 与设定 `belongs_to` 自指 / 防环——REST 与 AI 执行器都经本函数落库，**不得**只挂在路由；错误码 `ENDPOINT_NOT_FOUND` / `INVALID_RELATION_TYPE` / `EVENT_ALREADY_MOUNTED` / `SETTING_CYCLE`。 */
 export function createRelation(
   db: Db,
   input: {
@@ -454,23 +415,13 @@ export function wouldCreateSettingCycle(db: Db, childId: string, newParentId: st
   return false;
 }
 
-/**
- * 物理删除关系（DELETE /api/v1/relation/:id，
- * 手动删关系 = 物理删，不进回收站）。
- * @returns 影响行数（0 = 不存在，路由层映射 404 RELATION_NOT_FOUND）
- */
+/** 物理删除关系（`DELETE /api/v1/relation/:id`）：手工删关系 = 物理删、**不进回收站**；返回影响行数（0 = 不存在，路由层 404）。 */
 export function deleteRelation(db: Db, id: string): number {
   return queryDb(db).delete(relationRecords).where(eq(relationRecords.id, id)).run().changes;
 }
 
-/**
- * 更新关系元数据（PUT /api/v1/relation/:id，「PUT /relation/:id」）：
- * metadata **整体替换**（非浅合并）——画布连线标签编辑传 `{ label }`，清空传 `{}`；
- * 同时刷新 updated_at（应用层 ISO，与全仓时间约定一致）。
- * 不存在或已软删（deleted_at IS NOT NULL）→ null（404 语义，软删关系不可编辑）。
- * 端点可见性不在此校验——编辑不改变三元组，与可见性无关。
- * @returns 更新后的 { id }；不存在/已软删 → null
- */
+/** 更新关系元数据（`PUT /api/v1/relation/:id`）：`metadata` **整体替换**（非浅合并——画布标签编辑传 `{ label }`、清空传 `{}`），并刷新 `updated_at`；不存在或已软删 → null（软删关系不可编辑）。
+ * 端点可见性**不在此校验**——编辑不改变三元组，与可见性无关。 */
 export function updateRelationMetadata(
   db: Db,
   id: string,
@@ -520,16 +471,8 @@ function checkEndpointState(
   return "missing"; // 未知端点类型（脏数据）
 }
 
-/**
- * 全量悬空关系诊断（工具 find_orphan_elements 下沉，「孤立元素」）：
- * 关系自身未软删，但端点异常——**每端点一条**记录（同一关系两端点异常时出两条）：
- * - *_missing：端点已物理删除（实体 purge / 大纲节点 purge）——dangling_relations 侧
- * - *_deleted：端点已软删但关系未级联软删（跨存储不一致的 relation 侧，
- * 级联软删/启动一致性校验兜底的对象同源）——inconsistent_soft_deletes 侧
- * 软删自身的关系（回收站对象）**不在此列**——由回收站管理，非悬空。
- * 实体端点状态一次 IN 批量收集（避免逐行查询——buildEndpointContext 同款先例）。
- * @param outlineDir 项目根（大纲端点存在性/软删校验读 outline.json）
- */
+/** 全量悬空关系诊断（`find_orphan_elements` 下沉）：关系自身未软删但端点异常，**每端点一条**（两端点都异常则两条）——`*_missing`（端点已物理删）归 `dangling_relations`，`*_deleted`（端点软删但关系未级联）归 `inconsistent_soft_deletes`。
+ * 软删自身的关系（回收站对象）**不在此列**；实体端点状态一次 IN 批量收集（见 docs/design/85-diagnostics.md §2.3）。 */
 export function listDanglingRelations(db: Db, outlineDir: string): DanglingRelationInfo[] {
   // SAFETY: 无投影 select() 返回 relation_records 全部列，widen 成列名映射的记录类型与行映射器 rowToRelationRow 的假设一致
   const rows = queryDb(db)

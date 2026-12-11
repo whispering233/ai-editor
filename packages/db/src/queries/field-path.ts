@@ -1,9 +1,4 @@
-// @whispering233/ai-editor-db 字段路径解析——computeState 的「点分嵌套路径」定位（契约单源与解析口径见 docs/design/10-data-model.md §4）。
-// ① **顶层精确键优先**：`Object.hasOwn(state, field)` 命中即按顶层字段处理（兼容字面含 `.` 的顶层键），无分隔符的
-//    字段不要求键已存在（`set` 可新建、`update` 读到 undefined）；② 未命中且含 `.` → 逐段下钻（对象段按键、数组段
-//    按同层 `name` 取先序第一个），逐段必须已存在；③ 中途段不存在 → 未命中（调用方按 skipped / conflicts 标注，不抛错）；
-// ④ `add`/`remove` 不走本模块（数组语义仅顶层字段，见 compute-state.ts）；面板形状 `[{ name, value?, children? }]`
-//    匹配到**分支**（非空 children）且已到最后一段 → 未命中（不静默写坏结构）。
+// @whispering233/ai-editor-db 字段路径解析——computeState 的「点分嵌套路径」定位（解析口径与四段优先级**单源** = docs/design/10-data-model.md §4，本节不复述）。
 import { isRecord } from "@whispering233/ai-editor-shared";
 
 /** 字段路径定位结果（可读写位置；`key` 同时承载「顶层精确键」与「对象段键」——两者仅优先级不同） */

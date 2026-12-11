@@ -48,18 +48,8 @@ export interface InsertDeltaInput {
   description: string;
 }
 
-/**
- * 追加属性变更记录（POST /api/v1/delta）：
- * - **order 服务端生成、全局单调递增**：SELECT COALESCE(MAX("order"), 0) + 1，包单库事务
- * （better-sqlite3 同步单连接下读-写无竞态，事务保证跨语句原子与回滚语义）
- * - **前置约定：本层不校验触发节点/目标存在性**—— POST /delta 未定义
- * 该错误码；指向不存在节点的记录会因可见性规则（触发节点缺失视同
- * 不可见、目标缺失仅省略 name）永久不可见。存在性校验由路由层负责。
- * - id = shared generateId("delta-")（与关系 generateId("rel-") 同构；mapping.test.ts
- * 的 "delta-1" 形状一致；前缀 + nanoid 全局唯一）
- * - created_at = updated_at = nowIso（应用层写时间约定）
- * @returns 完整行（DeltaRow，changes 已解析为数组）
- */
+/** 追加属性变更记录（`POST /api/v1/delta`）：`order` 服务端生成、**全局单调递增**（`COALESCE(MAX("order"),0)+1` 包在单库事务内；better-sqlite3 同步单连接下读-写无竞态）。
+ * 本层**不校验**触发节点 / 目标端点的存在性（路由层负责，见 docs/db/10-db-novel.md 「delta_records 属性变更表」）。 */
 export function insertDelta(db: Db, input: InsertDeltaInput): DeltaRow {
   return withTransaction(db, () => {
     const q = queryDb(db);
@@ -101,20 +91,8 @@ export function insertDelta(db: Db, input: InsertDeltaInput): DeltaRow {
   });
 }
 
-/**
- * 行数组 → 可见性三态过滤 + targetName 联表（AND）：
- * 1. delta 自身未软删（SQL 层 WHERE deleted_at IS NULL 保证，调用方负责）
- * 2. 触发节点未软删（outline.json：节点 deleted !== true；节点不存在视同不可见——
- * purge 已物理清除其 Delta，脏引用兜底为空）——**逐行判定**（listDeltasByTarget
- * 的行可来自不同触发节点，listDeltasByNode 复用同一逻辑，语义幂等）
- * 3. 目标端点未软删：实体 target 查 entities 软删集合（一次 IN 查询）；大纲 target 查树
- * （target 不存在 → 不过滤但省略 name——与 relation.ts 端点缺失语义一致）
- * - targetName 联表（参照 relation.ts buildEndpointContext）：实体 → entities.name
- * （一次 IN 查询）；大纲节点 → outline.json title；解析失败/缺失 → 省略字段
- *
- * 供 listDeltasByNode / listDeltasByNodes / listDeltasByTarget 共用（工具下沉：按目标查询复用同一语义）。
- * @param tree 已读取的 outline.json 树（调用方读取一次，避免重复 I/O）
- */
+/** 行数组 → 可见性三态过滤（AND）+ `targetName` 联表：delta 自身未软删（SQL 已保证）、触发节点未软删（缺失视同不可见——purge 已物理清除其 Delta）、目标端点未软删（实体查一次 IN，大纲 target 缺失则不过滤但省略 name）。
+ * 供 `listDeltasByNode` / `listDeltasByNodes` / `listDeltasByTarget` 共用（语义必须幂等，见 docs/design/10-data-model.md §6）；`tree` 由调用方读一次传入，避免重复 I/O。 */
 function filterVisibleDeltas(db: Db, rows: Array<Record<string, unknown>>, tree: OutlineFileTree): DeltaRecord[] {
  // 目标实体端点：一次 IN 查询收集软删集合与名称映射（含软删实体——名称填充不受可见性影响，过滤在另一层；
  // relation.ts 同款取舍）；重复 target_id 用 Set 去重，避免 IN 参数重复
@@ -153,15 +131,7 @@ function filterVisibleDeltas(db: Db, rows: Array<Record<string, unknown>>, tree:
   return records;
 }
 
-/**
- * 按 id 取单条 Delta（提案快照重校验）：
- * 记录级查询——自身软删（deleted_at 非空）视为不存在返回 null；
- * 触发节点/目标端点的可见性联动不在此判定：
- * 提案引用的对象是 delta_records 记录本身，「存在性 + 自身 updated_at」即
- * （与 getRelation 的端点联动过滤不同——关系引用同样只比对关系自身，见 proposal/relation.ts
- * buildProposeRemoveRelation 只采集 refRelation）。
- * @returns 完整行（DeltaRow，changes 已解析）；不存在或已软删返回 null
- */
+/** 按 id 取单条 Delta（提案快照重校验）：**只按记录级判**——自身软删即返回 null，端点可见性联动**不在此判定**（提案引用的对象是记录本身，「存在性 + 自身 `updated_at`」即足）。 */
 export function getDeltaRow(db: Db, id: string): DeltaRow | null {
   const q = queryDb(db);
   const row = q
@@ -173,13 +143,7 @@ export function getDeltaRow(db: Db, id: string): DeltaRow | null {
   return rowToDeltaRow(row);
 }
 
-/**
- * 按触发节点查询 Delta（GET /api/v1/delta/node/:nodeId）：
- * - SQL：node_id = ? AND deleted_at IS NULL，按 "order" 递增（computeState 同节点内应用序）
- * - **可见性三态过滤（AND）**：见 filterVisibleDeltas（本函数行同属一个
- * 触发节点，仍逐行判定——与 listDeltasByTarget 共用同一实现，语义幂等）
- * @param outlineDir 项目根（触发节点与大纲 target 的软删/标题校验读 outline.json）
- */
+/** 按触发节点查 Delta（`GET /api/v1/delta/node/:nodeId`）：SQL 按 `"order"` 递增（= computeState 同节点内的应用序），可见性三态过滤与按目标查询共用同一实现。 */
 export function listDeltasByNode(db: Db, nodeId: string, outlineDir: string): DeltaRecord[] {
   const q = queryDb(db);
   const rows = q
@@ -199,20 +163,8 @@ export function listDeltasByNode(db: Db, nodeId: string, outlineDir: string): De
   return filterVisibleDeltas(db, rows, tree);
 }
 
-/**
- * 按触发节点**批量**查询 Delta：computeState 的章序前缀收集专用——
- * 逐章调 listDeltasByNode 会 O(章数) 次 `readOutlineFile` + JSON parse（300 章 / 300 条 delta
- * 实测：逐章口径 132.9ms → 批量 2.9ms），本函数一次 `node_id IN (...)` + **一次** readOutlineFile
- * 支撑全部可见性过滤。
- * - SQL：node_id IN (...) AND deleted_at IS NULL，按 "order" 递增（全局单调 = 创建顺序）
- * - 可见性三态与 targetName 联表与 listDeltasByNode **完全一致**（filterVisibleDeltas 共享）
- * - 触发节点缺失/软删的行按行丢弃（与 listDeltasByNode 的整节点短路语义等价），
- *   且在实体 IN 查询前先过滤（不为不可见行做无谓查询）
- * - **调用方负责传章 id**（层级收窄不在本函数：传场景 id 会照实返回其 Delta；
- *   锚点仅章的写入侧约束见 `docs/design/10-data-model.md` §4）
- * @param nodeIds 触发节点 id 集合；**空数组 → 空结果**（不查库、不读文件）
- * @param outlineDir 项目根（触发节点与大纲 target 的软删/标题校验读 outline.json）
- */
+/** 按触发节点**批量**查 Delta（computeState 的章序前缀收集专用）：一次 `node_id IN (...)` + **一次** `readOutlineFile` 支撑全部可见性过滤——逐章调 `listDeltasByNode` 会 O(章数) 次文件读 + JSON parse。
+ * 可见性三态与 `targetName` 联表和 `listDeltasByNode` **完全一致**（`filterVisibleDeltas` 共享）；**调用方负责传章 id**（层级收窄不在本函数，见 docs/design/10-data-model.md §4）；空数组 → 空结果。 */
 export function listDeltasByNodes(db: Db, nodeIds: readonly string[], outlineDir: string): DeltaRecord[] {
   if (nodeIds.length === 0) return [];
   const q = queryDb(db);
@@ -235,14 +187,7 @@ export function listDeltasByNodes(db: Db, nodeIds: readonly string[], outlineDir
   return filterVisibleDeltas(db, visibleRows, tree);
 }
 
-/**
- * 按目标端点查询 Delta（工具 get_delta_history 下沉，「状态查询」）：
- * - SQL：target_id = ? AND deleted_at IS NULL，按 "order" 递增（order 全局单调 =
- * 创建顺序，即「按时间/节点排序」）
- * - 可见性过滤与 listDeltasByNode **完全一致**（filterVisibleDeltas 共享：delta 自身 /
- * 触发节点 / 目标端点三态软删判定 + targetName 联表）
- * @param outlineDir 项目根（触发节点与大纲 target 的软删/标题校验读 outline.json）
- */
+/** 按目标端点查 Delta（工具 `get_delta_history` 下沉）：按 `"order"` 递增（全局单调 = 创建顺序，即「按时间 / 节点排序」）；可见性过滤与 `listDeltasByNode` **完全一致**。 */
 export function listDeltasByTarget(db: Db, targetId: string, outlineDir: string): DeltaRecord[] {
   const q = queryDb(db);
   const rows = q
@@ -272,17 +217,8 @@ export interface DanglingDeltaInfo {
   reason: DanglingDeltaReason;
 }
 
-/**
- * 全量悬空 Delta 诊断（工具 find_orphan_elements 下沉，「孤立元素」）：
- * delta 自身未软删，但三态可见性后两态命中——该记录永不生效：
- * - trigger_missing：触发节点已物理删除（purge 后脏引用）
- * - trigger_deleted：触发节点已软删但本 delta 未级联软删（跨存储不一致的 delta 侧，
- * 与 outline-ops 级联软删/启动一致性校验兜底的对象同源）
- * - target_missing：目标端点已物理删除（实体 purge / 大纲节点 purge）
- * - target_deleted：目标端点已软删但本 delta 未级联软删
- * 软删自身的 delta（回收站对象）**不在此列**——由回收站管理，非悬空。
- * @param outlineDir 项目根（触发节点与大纲 target 的存在性/软删校验读 outline.json）
- */
+/** 全量悬空 Delta 诊断（`find_orphan_elements` 的 `unresolved_deltas` 下沉）：delta 自身未软删、但三态可见性的后两态命中 ⇒ 该记录永不生效——`trigger_missing` / `trigger_deleted`（跨存储未级联，对象同启动一致性校验）/ `target_missing` / `target_deleted`。
+ * 软删自身的 delta（回收站对象）**不在此列**（由回收站管理，非悬空）；见 docs/design/85-diagnostics.md §2.3。 */
 export function listDanglingDeltas(db: Db, outlineDir: string): DanglingDeltaInfo[] {
   const q = queryDb(db);
   const rows = q

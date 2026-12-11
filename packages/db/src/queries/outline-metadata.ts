@@ -17,14 +17,8 @@ export interface OutlineNodeCounts {
 
 const ZERO_COUNTS: OutlineNodeCounts = { hookCount: 0, charCount: 0, deltaCount: 0 };
 
-/**
- * 批量取多个大纲节点的三项计数。语义与逐节点 SQL 逐字一致：
- * - `hookCount`：`source_type = 'outline_node'` 且 `source_id = 节点` 且关系类型 ∈ `HOOK_RELATION_TYPES` 且未软删
- * - `charCount`：`target_type = 'outline_node'` 且 `target_id = 节点` 且 `relation_type = 'appears_in'` 且未软删
- * - `deltaCount`：`node_id = 节点` 的未软删 delta
- *
- * 返回的 Map 只含**有记录**的节点（查询结果不补齐全部 id；调用方按 {@link ZERO_COUNTS} 兜底）。
- */
+/** 批量取多个大纲节点的三项计数（三条 GROUP BY，**不得**退回逐节点点查，见 AGENTS.md「数据库」）：`hookCount` = 未软删、`source_type='outline_node'` 且类型 ∈ `HOOK_RELATION_TYPES`；`charCount` = 未软删、`appears_in` 且 `target_type='outline_node'`；`deltaCount` = 未软删 `node_id` 命中。
+ * 返回的 Map **只含有记录的节点**（不补齐；调用方按 {@link ZERO_COUNTS} 兜底）。 */
 export function getOutlineNodeCounts(db: Db, nodeIds: readonly string[]): Map<string, OutlineNodeCounts> {
   const out = new Map<string, OutlineNodeCounts>();
   if (nodeIds.length === 0) return out;

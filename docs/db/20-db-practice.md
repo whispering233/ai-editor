@@ -55,3 +55,4 @@
 - **无软删**：删除 = 物理删（回收站是小说语义）。
 - **`feedback` 是 JSON 文本列**：读取一律防御解析（坏 JSON 不得打挂列表查询）。
 - **写入面按列划分**：`draft` 只由用户经 REST 写；`feedback` / `topic` / `brief` 由 AI 工具写。语义见 `../design/10-data-model.md` §16。
+> 实现：db 侧返回形态——详情 / 写入 = 存储形态行（snake_case）、列表 = API 投影形状（camelCase）；列表投影的 `charCount` / `hasDraft` / `hasFeedback` 由 db 层派生（`charCount` 走 SQL `length(...)`，不把长文拉进内存），调用方不复算。

@@ -1,11 +1,5 @@
-// 测试装配基座：临时目录与库连接
-//
-// 只搬「与所测行为无关的装配不变量」：临时目录的建 / 删、连接在用例结束后的关闭。
-// 迁移用例仍直用 `openDatabase` + `setUserVersion`（那是被测口径，见 `docs/design/build.md`
-// 「测试装配（test-support）」）。
-//
-// 清理一律带 `maxRetries` + `retryDelay`：Windows 上目录仍被 SQLite 句柄占着时
-// `rmSync({ force: true })` 只吞 ENOENT、其余抛 EPERM（POSIX 不报）。
+// 测试装配基座：临时目录与库连接（只搬装配不变量——目录的建 / 删与用例结束后的关闭；口径见 docs/design/build.md「测试装配（test-support）」）；迁移用例仍直用 `openDatabase` + `setUserVersion`。
+// 清理一律带 `maxRetries` + `retryDelay`——Windows 上目录仍被 SQLite 句柄占着时 `rmSync({ force: true })` 只吞 ENOENT、其余抛 EPERM（POSIX 不报）。
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

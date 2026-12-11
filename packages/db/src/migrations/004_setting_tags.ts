@@ -1,15 +1,6 @@
-// 迁移 004：设定分类字段 tags 落地 + rules 恢复规则条款语义（K2 修订，2026-08）
-//
-// 背景：J1 曾把 setting.data.rules 复用为分类标签（UI 显示「标签」）；用户复核
-// 裁决（K2）：分类与规则条款是两种语义——**tags 承接分类（新字段 data.tags: string[]），
-// rules 恢复规则条款语义**（仅设定详情页编辑）。本迁移把旧 rules 数据按用户裁决
-// 「视为分类标签」复制到 data.tags 并移除 data.rules。
-//
-// 只动 entities.data JSON（表结构不变，无 DDL 无需换表）；规则：
-// - 仅 type='setting'；data 坏 JSON → 跳过（防御，不做宽松猜测）
-// - rules 为字符串数组且非空 → tags = 既有 tags（理论无）∪ rules，移除 rules 键
-// - rules 空/缺失/非字符串数组 → data 原样（新语义下无规则条款即无字段）
-// - 改写数据刷新 updated_at（迁移改写数据——版本戳刷新使旧提案快照自动失效）
+// 迁移 004：设定分类字段 tags 落地 + rules 恢复规则条款语义（K2 修订，2026-08）——J1 曾把 setting.data.rules 复用为分类标签（UI 显示「标签」），
+// K2 裁决分类与规则条款是两种语义：**tags 承接分类**（`data.tags: string[]`）、**rules 恢复规则条款语义**（仅设定详情页编辑），本迁移把旧 rules 按裁决「视为分类标签」复制到 tags 并移除 rules。
+// 只动 entities.data JSON（表结构不变，无 DDL）：仅 `type='setting'`；data 坏 JSON → 跳过（防御，不做宽松猜测）；rules 为字符串数组且非空 → tags = 既有 tags ∪ rules 并删 rules 键；其余 data 原样；改写数据刷新 updated_at（使旧提案快照自动失效）。
 // 幂等性：runMigrations 以 user_version 门控（版本已到 4 不再执行）。
 
 import type { Db } from "../connection.js";

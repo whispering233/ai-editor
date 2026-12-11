@@ -17,20 +17,8 @@ import { readFieldPath, writeFieldPath } from "./field-path.js";
 import { deriveChapterOrder, type ChapterOrderInfo } from "./outline-ops.js";
 import { findOutlineNode, getOutlinePathIds, readOutlineFile } from "../storage/outline.js";
 
-/**
- * 应用单条 change 到 state（四段规则 +）：
- * - `set`：按字段路径写入（顶层直接替换；嵌套路径需逐段命中，未命中 → **跳过 + 冲突标注**）
- * - `update`：字段路径处当前值 === from → 写入 to；否则（不相等 **或路径未命中**）**跳过该 change**——
- * 在 skipped 追加 { index, field, expected: from, actual } 且 conflicts 追加
- * { deltaId, field, expected: from, actual }（继续累积后续 change/delta，不抛 409——
- * 手动编辑 data 不产生 Delta 属正常用户行为；面板结构改名/删叶子使旧路径失效，产生同款冲突）
- * - `add`：state[field] 为数组 → 按 value 追加；非数组**静默跳过**（防御，不标 conflicts——
- * 仅定义 update/set 路径冲突）；**不走点分路径**（数组语义仅顶层字段）
- * - `remove`：state[field] 为数组 → 按值匹配移除**首个**匹配；值不存在静默忽略；
- * 非数组静默跳过；**不走点分路径**
- * 字段约定：add/remove 用 value，set/update 用 to。
- * 防御：非对象 change 静默忽略（changes 列来自 JSON 解析，坏项不打挂整条计算）。
- */
+/** 应用单条 change（四段语义与冲突标注**单源** = docs/design/10-data-model.md §4）：`set` / `update` 走字段路径，未命中 → 跳过 + 标 conflicts（**不抛 409**）；`add` / `remove` 只认顶层数组、不走点分路径。
+ * 防御：非数组 / 非对象 change **静默跳过**（changes 列来自 JSON 解析，坏项不得打挂整条计算；仅 `set` / `update` 定义路径冲突）。 */
 function applyChange(
   state: Record<string, unknown>,
   change: DeltaChange,
@@ -71,14 +59,6 @@ function applyChange(
   }
 }
 
-/**
- * 目标节点 → **进度章序**（0 = 尚未进入任何章：root / 无章的卷）：
- * - `chapter` → 自身章序；
- * - `scene` → 沿路径向上最近的 `chapter` 祖先（严格三层下即其父）；
- * - `volume` → 该卷**最后一个未软删章**（无章 → 0，表示该卷尚无写作进度）；
- * - `root` / 未知 → 0。
- * 防御：节点缺失返回 0（路由层已前置校验存在性，且 getOutlinePathIds 先行抛错）。
- */
 function resolveProgressChapterNumber(
   tree: OutlineFileTree,
   path: readonly string[],

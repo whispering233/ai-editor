@@ -9,13 +9,7 @@ import { createTables } from "./schema.js";
 /** better-sqlite3 连接实例类型 */
 export type Db = Database.Database;
 
-/**
- * 打开（或创建）data.db 并初始化：
- * 1. better-sqlite3 打开指定路径（文件不存在则创建）
- * 2. WAL 模式（journal_mode 为数据库持久属性，重复设置幂等）
- * 3. synchronous = FULL：每个事务提交后 WAL 落盘（fsync），写入即时持久化
- * 4. 自动建表（CREATE TABLE IF NOT EXISTS，表不存在时创建）
- */
+/** 打开（或创建）data.db：WAL + `synchronous = FULL`（提交即 fsync 落盘；备份的 `-wal` 变更判定依赖 WAL，见 docs/design/10-data-model.md §11），随后建表（幂等）。 */
 export function openDatabase(path: string): Db {
   const db = new Database(path);
   db.pragma("journal_mode = WAL");

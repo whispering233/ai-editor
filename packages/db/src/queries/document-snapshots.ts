@@ -1,13 +1,5 @@
-// @whispering233/ai-editor-db 章正文历史快照读写（document_snapshots，2026-11）
-//
-// 语义与不变式见 `docs/db/10-db-novel.md`「document_snapshots」、端点见 `docs/api/110-api-manuscript.md`「章级历史」：
-// - 快照记**被覆盖的旧内容**：保存钩子把 `document_records` 里的旧 content 压一份；当前内容不进历史
-// - **唯一排序键 = `seq`**（自增主键）：同秒多次保存也稳定，不靠 `created_at`
-// - 只存 content + char_count（不存 content_text——恢复时由服务端用 shared 派生重算）
-// - 节流间隔、年龄分桶（最近 / 每日 / 每周）与两个上限（单章份数 / 全书字数预算）是 shared 常量，本模块是唯一执行点
-// - 无软删：裁剪是物理删；章 purge 时随正文行一并物理删（deleteSnapshotsByOwner）
-//
-// 时间约定：ISO 8601 由调用方传入（`now`），模块内不生成时间。
+// @whispering233/ai-editor-db 章正文历史快照读写（表见 docs/db/10-db-novel.md 「document_snapshots 章正文历史快照表」，节流 / 分桶语义与端点见 docs/api/110-api-manuscript.md「章级历史」）。
+// 快照记**被覆盖的旧内容**（当前内容永不进历史），唯一排序键 = `seq`；节流 / 去重 / 分桶保留与两个上限都是 shared 常量、**唯一执行点 = 本模块**；无软删（裁剪即物理删）。时间由调用方传入（ISO 8601）。
 
 import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import {
@@ -78,14 +70,8 @@ function latestSnapshot(db: Db, ownerKind: DocumentOwnerKind, ownerId: string): 
   return row === undefined ? null : rowToSnapshot(row);
 }
 
-/**
- * 到期才压快照（节流 + 去重的**唯一执行点**）：
- * - 去重：最新一份内容与本次待压内容相同 → 跳过（这份旧内容已在历史里）
- * - 节流：距该章最后一份不足 `CHAPTER_SNAPSHOT_MIN_INTERVAL_MS` → 跳过（`force` 绕过）
- *
- * 时间比较用 `Date.parse` 差值；`created_at` 坏值退化为不节流（宁可留下一份，不丢历史）。
- * @returns `inserted` = 是否真的写入了一行
- */
+/** 到期才压快照（节流 + 去重的**唯一执行点**）：内容与最新一份相同 → 跳过（已在历史里）；距最后一份不足 `CHAPTER_SNAPSHOT_MIN_INTERVAL_MS` → 跳过（`force` 只绕过节流，去重照旧）。
+ * `created_at` 坏值退化为**不节流**（宁可多留一份，不丢历史）。 */
 export function insertSnapshotIfDue(db: Db, input: InsertSnapshotInput): { inserted: boolean } {
   const latest = latestSnapshot(db, input.ownerKind, input.ownerId);
   if (latest !== null) {
@@ -186,15 +172,8 @@ function retentionKeeps(rows: readonly RetentionRow[], now: string): Set<number>
   return capped;
 }
 
-/**
- * 裁剪（分桶 + 两个上限）：
- * 1. 每章按年龄桶选保留集（上限 `MAX_SNAPSHOTS_PER_DOCUMENT`）；
- * 2. 全书快照字数 ≤ `SNAPSHOT_BUDGET_MULTIPLIER` × 该书正文总量（从最新往最旧累计，超额的最旧部分删）。
- *
- * 调用时机：仅在本次真的压入一份快照之后（无新快照无需重算）。
- * @param now 本次保存时刻（与压快照的 `created_at` 同源；桶按它计算滚动年龄）
- * @returns 实际删除行数
- */
+/** 裁剪（分桶 + 两个上限，常量单源 = shared `constants/snapshot.ts`）：按年龄桶选每章保留集（≤ `MAX_SNAPSHOTS_PER_DOCUMENT`），再按全书快照字数 ≤ `SNAPSHOT_BUDGET_MULTIPLIER` × 正文总量从最旧删。
+ * 调用时机 = 仅在本次真的压入一份快照之后（无新快照无需重算）；`now` 与压快照的 `created_at` 同源。 */
 export function trimSnapshots(
   db: Db,
   ownerKind: DocumentOwnerKind,

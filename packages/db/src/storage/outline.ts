@@ -1,7 +1,5 @@
-// @whispering233/ai-editor-db outline.json 存储模块
-// 严格三层（卷→章→场景）、节点携带 updated_at 版本戳、顶层 schema_version、软删字段 deleted/deleted_at。读接口返回
-// shared 存储形态 OutlineFileTree（snake_case），映射到 API 形态由 @whispering233/ai-editor-shared/utils 的
-// mapOutlineFileToTree 负责（本模块不映射）。
+// @whispering233/ai-editor-db outline.json 存储模块（树形语义与节点字段约定见 docs/db/40-db-files.md 「outline.json 大纲树」）。
+// 本模块只读写存储形态 OutlineFileTree（snake_case）；映射到 API 形态 = shared 的 mapOutlineFileToTree，不在这边做。
 
 import { join } from "node:path";
 import type { OutlineFileNode, OutlineFileNodeBase, OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -19,22 +17,8 @@ const EMPTY_TREE: OutlineFileTree = {
   children: [],
 };
 
-/**
- * 读取 outline.json。
- *
- * 缺失文件语义（本项目首次初始化即创建）：**返回最小空树**而非抛错——
- * 调用方（server 打开项目前的探测、初始化流程）无需为「文件还不存在」分支处理；
- * 空树的 schema_version 取当前 SCHEMA_VERSION，与初始化流程写入的一致。
- * 注意：返回的是新对象，调用方修改它不会影响后续读取。
- *
- * JSON 损坏 / 结构不符：**抛错**，不静默重建——静默覆盖会掩盖文件损坏并可能
- * 丢弃用户数据，由上层决定提示用户还是重建。
- * schema_version 数值与 SCHEMA_VERSION 不一致时**不在此校验**（以
- * data.db 的 user_version 为准判定重建，JSON 版本仅用于结构判断，由上层流程处理）。
- *
- * @param dir 项目根目录
- * @throws 文件存在但 JSON 解析失败或顶层结构不符时抛出
- */
+/** 读取 outline.json：**缺失 → 最小空树**（调用方不必分支）、**JSON 损坏 / 结构不符 → 抛错**（不静默重建：那会掩盖损坏并可能丢数据）。
+ * schema_version 不在此校验（JSON 版本只管结构，重建判定以 `data.db` 的 `user_version` 为准）。 */
 export function readOutlineFile(dir: string): OutlineFileTree {
   const raw = readTextFileOrNull(join(dir, OUTLINE_FILE_NAME));
   if (raw === null) return { ...EMPTY_TREE, children: [] };
@@ -58,8 +42,7 @@ function validateOutlineFile(parsed: unknown): OutlineFileTree {
   return parsed as OutlineFileTree;
 }
 
-/** 原子写 outline.json（临时文件 + fsync + rename，见 writeJsonAtomic）：顶层 schema_version 随 tree.schema_version
- * 原样写入（与 project.json 同步是调用方职责）；节点 updated_at 由调用方经 touch / update 更新，本函数不隐式改树。 */
+/** 原子写 outline.json（流程见 `writeJsonAtomic`）：顶层 schema_version 与节点 updated_at 都由调用方定，本函数不隐式改树。 */
 export function writeOutlineFile(dir: string, tree: OutlineFileTree): void {
   writeJsonAtomic(join(dir, OUTLINE_FILE_NAME), tree);
 }
@@ -90,14 +73,8 @@ function nodeChildren(node: OutlineFileNode): readonly OutlineFileNode[] | undef
   return (node as { children?: readonly OutlineFileNode[] }).children;
 }
 
-/**
- * 更新节点版本戳（任何字段变更——含 children 重排、软删/还原——
- * 由服务端原子写时统一更新 updated_at，支撑 提案快照比对）。
- * 仅更新 updated_at，不改动其他字段；改 title/summary 用 updateOutlineNode。
- *
- * @param updatedAt ISO 8601，由调用方（应用层）传入，模块不生成时间
- * @throws 节点不存在时抛错——静默忽略会掩盖「改了个不存在的节点」的调用方 bug
- */
+/** 更新节点版本戳（任何字段变更——含 children 重排、软删 / 还原——都刷新 updated_at，提案快照比对据此失效，见 docs/db/40-db-files.md 「outline.json 大纲树」）。
+ * 只动 updated_at；节点不存在**抛错**（静默忽略会掩盖调用方 bug）。 */
 export function touchOutlineNode(tree: OutlineFileTree, nodeId: string, updatedAt: string): void {
   const node = findOutlineNode(tree, nodeId);
   if (node === undefined) {
@@ -112,15 +89,7 @@ export type OutlineNodePatch = Partial<
   Pick<OutlineFileNodeBase, "title" | "summary" | "data" | "deleted" | "deleted_at">
 >;
 
-/**
- * 更新节点字段并统一更新 updated_at 版本戳。
- * 就地修改树（返回节点引用），调用方随后 writeOutlineFile 落盘；
- * children 重排等无法用 patch 表达的变更请用 touchOutlineNode。
- *
- * @param updatedAt ISO 8601，由调用方（应用层）传入，模块不生成时间
- * @returns 更新后的节点引用
- * @throws 节点不存在时抛错
- */
+/** 更新节点字段并统一推进 `updated_at` 版本戳（就地改树、返回节点引用，调用方随后 `writeOutlineFile` 落盘）；children 重排等 patch 表达不了的变更用 `touchOutlineNode`；节点不存在抛错。 */
 export function updateOutlineNode(
   tree: OutlineFileTree,
   nodeId: string,

@@ -1,12 +1,5 @@
-// @whispering233/ai-editor-db 码字日统计读写（writing_stats_daily，2026-11）
-//
-// 口径与不变式见 `docs/db/10-db-novel.md`「writing_stats_daily」，端点见 `docs/api/130-api-writing-stats.md`：
-// - 按作品、按天累计**正增量**（只加不扣）；日键 = 服务端本地日（server 侧 `localDateKey` 生成）
-// - **库写入唯一入口 = addWritingChars**（不提供改 / 删 / 重算入口）
-// - 读取按 `stat_date` 升序；列表形状 = `{ date, chars }`（与 API 响应 `days` 同形）
-// - 写入是 best-effort：调用方（`PUT /manuscript`）自行 try/catch，本层抛错即失败
-//
-// 时间约定：ISO 8601 由调用方传入（`now`），模块内不生成时间。
+// @whispering233/ai-editor-db 码字日统计读写（表见 docs/db/10-db-novel.md 「writing_stats_daily 码字日统计表」，口径见 docs/design/10-data-model.md §13.1）：只累计正增量（不扣）、日键 = 服务端本地日；**库写入唯一入口 = `addWritingChars`**（不提供改 / 删 / 重算）。
+// 写入是 best-effort：调用方（`PUT /manuscript`）自行 try/catch，本层抛错即失败。时间由调用方传入（ISO 8601）。
 
 import { asc, sql } from "drizzle-orm";
 import type { Db } from "../connection.js";

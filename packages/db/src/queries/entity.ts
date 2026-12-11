@@ -349,15 +349,8 @@ export interface ExpectedHookItem {
   status: HookStatus;
 }
 
-/**
- * 写作页「本章待回收伏笔」：`data.expected_resolve_node_id === nodeId` 的 hook（未软删、状态未回收）。
- *
- * - **JSON 提取带 `json_valid` 守卫**：裸 `json_extract` 遇坏 JSON 直接抛 `malformed JSON`，单条坏行
- *   会打挂整表查询。CASE 懒求值 ⇒ 只有合法 JSON 才求值内层，坏行 / NULL 走 ELSE（NULL = 不匹配）。
- * - **只做字面相等**：不派生「已过期 / 该回收了」（那层判定属分析层 `hook.ts` 的 `ready_to_resolve`）。
- * - 无 limit：单章命中量天然很小（rail 附带信息块），分页无意义。
- * - 状态口径与客户端 `hookGroupOf` 同源：resolved / abandoned 不列（已回收、已弃用都不再「待回收」）。
- */
+/** 写作页「本章待回收伏笔」：`data.expected_resolve_node_id === nodeId` 的 hook（未软删、状态未回收，口径与客户端 `hookGroupOf` 同源）。
+ * **只用字面相等**，不派生「已过期 / 该回收了」（那层判定属 `hook.ts` 的 `ready_to_resolve`）；JSON 提取带 `json_valid` 守卫（裸 `json_extract` 遇坏 JSON 会打挂整表查询）。 */
 export function listExpectedHooks(db: Db, nodeId: string): ExpectedHookItem[] {
   const rows = queryDb(db)
     .select({ id: entities.id, name: entities.name, data: entities.data })
@@ -404,17 +397,8 @@ export interface WrittenUnresolvedHookItem {
   expectedResolveChapterTitle: string;
 }
 
-/**
- * 「已写未回收」伏笔：未软删 + 状态未回收（`planted` / `progressing`）+ 设了 `data.expected_resolve_node_id`
- * + **该章已写过正文**（`document_records.content_text` 非空白）。
- *
- * - 四个条件全在**一个 SQL** 里：正文判定走 `EXISTS` 子查询（不把 hook 先拉进内存再逐条扫正文）
- * - `json_valid` 守卫同 `listExpectedHooks`：裸 `json_extract` 遇坏 JSON 会打挂整表查询
- * - 章号 = `deriveChapterOrder`（阅读序单源，含软删章的既有口径）——本函数不另写遍历
- * - 排序 = 章号升序 + name + id（最早该回收的在前，行序可预期）
- * - **与 `analyze_hook_health` 的 `overdue` 无关**：`overdue` 是龄期 > 半衰期×2 的时间衰减；
- *   本查询是「预计回收的章已经写了、伏笔却仍未回收」的写作进度口径
- */
+/** 「已写未回收」伏笔（`analyze_hook_health` 的 `writtenUnresolved`，写作进度口径，见 docs/design/85-diagnostics.md §2.4）：未软删 + 状态未回收 + 设了预计回收章 + **该章已写过正文**（`EXISTS` 子查询判 `content_text`，不把 hook 拉进内存逐条扫）。
+ * 章号 = `deriveChapterOrder`（阅读序单源，含软删章）——本函数不另写遍历；**与 `overdue` 无关**（后者是龄期 > 半衰期×2 的时间衰减）。 */
 export function listHooksWrittenUnresolved(db: Db, outlineDir: string): WrittenUnresolvedHookItem[] {
   return listHooksWrittenUnresolvedFromTree(db, readOutlineFile(outlineDir));
 }
@@ -472,11 +456,7 @@ export function listHooksWrittenUnresolvedFromTree(
   return items;
 }
 
-/**
- * 创建实体（POST /api/v1/entity/:type）： * id = shared generateEntityId（char-/set-/loc-/hook- 前缀）、created_at/updated_at 应用层 ISO、
- * data 缺省 {}、type 必须 ∈ ENTITY_TYPES（非法抛错——路由层 schema 校验后一般不可达，防御）。
- * @returns 新行（EntityRow，data 已解析）
- */
+/** 创建实体（`POST /api/v1/entity/:type`）：id 前缀 / 时间戳 / `data` 缺省 `{}` 属行构造；`type` 白名单校验在路由层 schema（此处仅防御）。 */
 export function createEntity(
   db: Db,
   input: { type: EntityType; name: string; data?: Record<string, unknown> },
@@ -510,14 +490,7 @@ export function createEntity(
   return row;
 }
 
-/**
- * 部分更新实体（PUT /api/v1/entity/:type/:id）：
- * 仅合并传入字段——name 直接替换；data **浅合并**（未传字段保留）；
- * updated_at 刷新（提案快照比对）。软删实体不可更新（getEntity 过滤 → null，路由层 404）。
- * 读后写包 withTransaction（oracle 审核建议 2）：better-sqlite3 同步单连接下无竞态（安全），
- * 包事务统一风格（与 softDeleteEntity 一致）；返回行在事务内直接构造，无额外复杂度。
- * @returns 更新后的行；实体不存在或已软删返回 null
- */
+/** 部分更新实体：只合并传入字段（name 直接替换、`data` **浅合并**），刷新 `updated_at`（提案快照比对依据）——**软删实体不可更新**（`getEntity` 过滤 → null → 路由层 404）。 */
 export function updateEntity(
   db: Db,
   id: string,
@@ -545,19 +518,8 @@ export function updateEntity(
   });
 }
 
-/**
- * 移动时间轴事件（PUT /api/v1/entity/event/:id/move）：
- * 事件排序为**全局线性序**（跨所有事件，0-based）——
- * 1. 读出全部未软删 event 行按 sort_order 升序（NULL 沉底，id 作稳定次序）排成数组
- * 2. 目标 id 不存在或已软删 → 返回 null（路由层映射 404 ENTITY_NOT_FOUND）
- * 3. 剔除自身后，order clamp 到 [0, 剩余数]（负数→0、超总数→末尾），splice 插入——
- * 与大纲 moveOutlineNode 的数组 splice 语义一致、可验证
- * 4. 重写整个数组的 sort_order 为 0..n-1（事务内逐行 UPDATE），并刷新该行 updated_at
- *
- * 事务：withTransaction 包住读改写（better-sqlite3 同步单连接下无竞态，包事务统一风格，
- * 与 updateEntity/softDeleteEntity 一致）。
- * @returns { moved: true }；事件不存在或已软删返回 null
- */
+/** 移动时间轴事件（`PUT /api/v1/entity/event/:id/move`）：事件序是**全局线性序**（0-based）——剔除自身后 `order` clamp 到 `[0, 剩余数]`（负数 → 0、超总数 → 末尾）再 splice 插入，最后重写整个数组的 `sort_order` 为 `0..n-1`（事务内逐行 UPDATE）。
+ * 排序口径（`sort_order` 升序、NULL 沉底、id 稳定次序）与大纲 `moveOutlineNode` 的数组 splice 语义一致，见 docs/db/10-db-novel.md §`entities` 实体表；不存在 / 已软删 → null（路由层 404）。 */
 export function moveEvent(db: Db, id: string, order: number, updatedAt: string): { moved: true } | null {
   return withTransaction(db, () => {
     const q = queryDb(db);
@@ -603,19 +565,8 @@ export function listTimepoints(db: Db): EntityRow[] {
   return rows.map((r) => rowToEntityRow(r));
 }
 
-/**
- * 移动时间标签点（PUT/api/v1/entity/timepoint/:id/move）：
- * 语义与 moveEvent 完全一致（timepoint 全局线性序 0..n-1）——
- * 1. 读出全部未软删 timepoint 按 sort_order 升序（NULL 沉底，id 稳定次序）排成数组
- * 2. 目标 id 不存在或已软删 → 返回 null（路由层映射 404）
- * 3. 剔除自身后 order clamp 到 [0, 剩余数]，splice 插入
- * 4. 重写整个数组 sort_order 为 0..n-1，仅被移动行刷新 updated_at
- *
- * 注意：拖拽 timepoint **不改其下事件序**（双独立线性序）——
- * 本函数只碰 timepoint 行，event.sort_order 与 occurs_at 关系均不动。
- * 事务：withTransaction 包住读改写（同 moveEvent，better-sqlite3 同步单连接无竞态）。
- * @returns { moved: true }；timepoint 不存在或已软删返回 null
- */
+/** 移动时间标签点（`PUT /api/v1/entity/timepoint/:id/move`）：语义与 `moveEvent` 完全一致（timepoint 同样是全局线性序 `0..n-1`）。
+ * 拖拽 timepoint **不改其下事件序**——本函数只碰 timepoint 行，`event.sort_order` 与 `occurs_at` 关系均不动（双独立线性序，见 docs/design/10-data-model.md §9）。 */
 export function moveTimepoint(db: Db, id: string, order: number, updatedAt: string): { moved: true } | null {
   return withTransaction(db, () => {
     const q = queryDb(db);
@@ -645,21 +596,8 @@ export function moveTimepoint(db: Db, id: string, order: number, updatedAt: stri
 
 // ============ 设定手动排序（2026-08）：同级组内线性序 ============
 
-/**
- * 移动设定（PUT /api/v1/entity/setting/:id/move；修订「设定无 sort_order 语义」）：
- * **复合写**——改父 + 同级重排一次事务提交（对齐 event move_to 先例）：
- * 1. 存在性：目标设定不存在/已软删 → null（路由层映射 404）
- * 2. 防环（与 POST /relation 同级校验）：目标父 = 自身 → 自指；
- * 目标父的祖先链含该设定 → 成环——均抛 RelationError SETTING_CYCLE（路由层映射 400）
- * 3. 改父（targetParentId ≠ 当前父）→ 事务内先建新 belongs_to 边（createRelation 校验
- * 父端点存在性 → ENDPOINT_NOT_FOUND）后物理删旧边（先建后删防数据丢失，对齐 EntityDetail）
- * 4. 同级重排：目标组 = 新父的子级组 / 根 = 无父设定组（改父后按新边计算）；
- * 组内按（sort_order NULL 沉底 → sort_order → name → id）排齐，剔除自身后按 order
- * （0-based，缺省 = 组尾）splice 插入，重写组内 sort_order 0..n-1——
- * 仅被移行刷新 updated_at，其余行时间戳不动
- * @returns { moved: true }；设定不存在/已软删返回 null
- * @throws RelationError SETTING_CYCLE（自指/成环）/ ENDPOINT_NOT_FOUND（目标父不存在/已软删）
- */
+/** 移动设定（`PUT /api/v1/entity/setting/:id/move`）：**复合写**——改父 + 同级重排一次事务提交。
+ * 防环与 POST /relation 同级校验（自指 / 祖先链成环 → `RelationError SETTING_CYCLE`，路由映射 400）；改父先建新 `belongs_to` 边、后删旧边（防丢数据，父不存在 → `ENDPOINT_NOT_FOUND`）；组内按 `sort_order` NULL 沉底 → name → id 排齐后 splice 插入，**仅被移行刷新 `updated_at`**。 */
 export function moveSetting(
   db: Db,
   id: string,
@@ -775,13 +713,7 @@ export function moveSetting(
   });
 }
 
-/**
- * 事件当前挂载的时间点关系（occurs_at，timepoint → event 1:n）：
- * 查事件未软删的 occurs_at 挂载（source 为 timepoint 且 timepoint 本身未软删——
- * timepoint 软删时其 occurs_at 被级联软删，此处 EXISTS 校验是防御纵深）。
- * 供 1:n 挂载校验（assertEventSingleOccursAt）与前端展示（时间轴渲染）使用。
- * @returns 挂载关系（RelationRow，source_id = timepoint id）；未挂载/关系软删/timepoint 软删 → null
- */
+/** 事件当前挂载的时间点关系（`occurs_at`，timepoint → event **1:n**，见 docs/design/10-data-model.md §9）：`EXISTS` 再校验 timepoint 未软删属**防御纵深**（timepoint 软删时其 `occurs_at` 已被级联软删）。 */
 export function eventOccursAt(db: Db, eventId: string): RelationRow | null {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
   const row = queryDb(db)
@@ -816,17 +748,8 @@ export function assertEventSingleOccursAt(db: Db, eventId: string): void {
   }
 }
 
-/**
- * 批量重排时间标签点（LLM 按时间点 name 语义排序 → 提案确认后执行）：
- * 1. 事务内读出当前全部未软删 timepoint id 集合（listTimepoints 同款序）
- * 2. **校验 orderedIds 与当前集合完全相等**（缺/多/重复 → 抛错）——正常由提案 references
- * 快照校验先拦截，此处为防御纵深（LLM 幻觉漏时间点 / 确认前用户已拖拽增删）
- * 3. 按 orderedIds 序重写全部 timepoint sort_order 0..n-1
- * 4. **全部时间点 updated_at 统一刷新为 nowIso**——批量重排是**全量变化**，与
- * moveTimepoint 只刷被移单行区分
- *
- * @returns 重排时间点数（n）
- */
+/** 批量重排时间标签点（LLM 按 name 语义排序 → 提案确认后执行）：**校验 `orderedIds` 与当前未软删集合完全相等**（缺 / 多 / 重复 → 抛错；提案 references 快照已先拦，此处为防御纵深），再按它重写 `sort_order` `0..n-1`。
+ * **全部时间点 `updated_at` 统一刷新**——批量重排是全量变化，与 `moveTimepoint` 只刷被移单行区分。 */
 export function reorderTimepoints(db: Db, orderedIds: string[], nowIsoTimestamp: string): number {
   return withTransaction(db, () => {
     const rows = listTimepoints(db);
@@ -855,16 +778,8 @@ export function reorderTimepoints(db: Db, orderedIds: string[], nowIsoTimestamp:
   });
 }
 
-/**
- * 软删实体（DELETE /api/v1/entity/:type/:id）：
- * **级联软删关联关系与 Delta**（单库内事务保证原子性）：
- * - relation_records：source_id = id **或** target_id = id（任一端点软删即不可见）
- * - delta_records：target_id = id（目标实体软删即不可见）
- * - 自身：deleted_at 置位 + updated_at 刷新（软删亦更新版本戳）
- * 幂等：实体已软删（或不存在）→ 返回 null 且无任何副作用（级联 UPDATE 均带 deleted_at IS NULL 过滤）。
- *
- * @returns { relations, deltas } 实际级联行数；实体不存在/已软删返回 null
- */
+/** 软删实体（`DELETE /api/v1/entity/:type/:id`）：**同事务级联软删关联关系与 Delta**（relation 任一端点、delta 的 `target_id`）+ 自身置 `deleted_at` 并刷新 `updated_at`。
+ * 幂等：实体已软删 / 不存在 → null 且**无任何副作用**（级联 UPDATE 均带 `deleted_at IS NULL` 过滤）；返回实际级联行数。 */
 export function softDeleteEntity(db: Db, id: string, deletedAt: string): { relations: number; deltas: number } | null {
   return withTransaction(db, () => {
     const q = queryDb(db);

@@ -1,16 +1,5 @@
-// 备份命名统计段（人物 / 设定 / 章）——未软删口径
-//
-// 用途：writeBackup 生成文件名时顺便算出「这份备份里有多少东西」，让用户在文件管理器 /
-// 云盘网页里一眼看出备份内容的规模（契约见 `docs/api/20-api-backup.md`「设备与统计」）。
-//
-// 口径（与 `docs/api/20-api-backup.md` 逐字一致）：
-// - 人物 / 设定 = entities 表 type 匹配且 `deleted_at IS NULL` 的行数（**不含回收站**）
-// - 章 = outline.json 中 `type === "chapter"` 且未软删的节点数（严格三层：章挂卷下，场景不计数；
-//   2026-09 前允许存量根级章——计数逻辑不区分父层级，历史数据一并计入）
-//
-// 调用时机：备份打包之前（同一连接、同一时刻视角）；统计描述的是**备份内容**，
-// 因此重命名备份时一律沿用原文件名里的统计段，不得用当前项目状态重算
-// （见 server `renameBackup` 与 shared `formatBackupFileName` 注释）。
+// 备份命名统计段（人物 / 设定 / 章）——未软删口径（统计对象与“不含回收站”口径单源 = docs/api/20-api-backup.md「设备与统计」）。
+// 调用时机 = 备份打包之前（同一连接、同一时刻视角）；统计描述的是**备份内容** ⇒ 重命名备份时一律沿用原文件名里的统计段，**不得**用当前项目状态重算（见 server `renameBackup`）。
 
 import type { BackupStats, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { and, count, eq, isNull } from "drizzle-orm";
