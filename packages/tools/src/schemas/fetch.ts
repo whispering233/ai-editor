@@ -1,8 +1,4 @@
-// 工具参数 schema：网页抓取（fetch_content）
-//
-// 契约见 docs/api/tool-calling.md「外部检索（自动）」的 fetch_content 段：**只在摘要不够时打开原文**（先 web_search，再决定抓哪一条）；一次调用 = 一次上游请求，
-// 无缓存、无续读工具——长页超出单条工具结果预算时由运行时截断并显式告知。
-// URL 长度上限只在本文件定义：schema 与工具描述（`../index.ts`）都从这里插值，散文与注释只引常量名、不复述数字（docs/…「数值单源」）。
+// 工具参数 schema：网页抓取（fetch_content）——契约见 docs/api/tool-calling.md §外部检索：**只在摘要不够时打开原文**（先 web_search 再决定抓哪条），一次调用 = 一次上游请求，**无缓存、无续读工具**。URL 长度上限只在本文件定义：schema 与工具描述都从这里插值，散文只引常量名、不复述数字。
 
 import { Type, type Static } from "@earendil-works/pi-ai";
 

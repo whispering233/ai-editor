@@ -1,17 +1,5 @@
-// 提案类工具：伏笔（「工具扩展」提案类 5 个）
-// propose_create_hook / propose_update_hook / propose_advance_hook /
-// propose_resolve_hook / propose_abandon_hook
-//
-// 语义：只产出提案对象并返回 { proposal_id, summary }（2026-08 修订：tool_result 不含预览）；
-// **不落盘、不写任何数据**（advance_hook/resolve_hook/abandon_hook 复合写对比的核心差异）。
-//
-// 生成时校验：
-// - 伏笔即 type=hook 的实体（用户手动创建或 AI 提案创建）——requireHook 校验
-// 存在、未软删且类型一致，采集实体自身 updated_at 快照
-// - 推进/回收的节点（node_id）与埋设节点（plant_at_node_id）为**章**（存在且未软删——
-//   requireChapterNode：伏笔锚点仅章，卷/场景拒绝）——节点级 updated_at 快照
-// - 确认后的复合写（delta_records 记 status + relation_records 插 advances/resolves，
-// 一次提交、幂等）由执行工具承担，本模块只产出提案
+// 提案类工具：伏笔（propose_create_hook / propose_update_hook / propose_advance_hook / propose_resolve_hook / propose_abandon_hook）。只产出提案对象并返回 `{ proposal_id, summary }`；**不落盘、不写任何数据**（复合写由执行工具承担：一次提交、幂等）。
+// 生成时校验：`requireHook`（伏笔 = `type=hook` 的实体，存在且未软删）并采集实体自身 `updated_at` 快照；锚点**仅章**（`node_id` / `plant_at_node_id` 经 `requireChapterNode`，卷 / 场景拒）并采集节点级快照。
 
 import type {
   ProposeAbandonHookArgs,

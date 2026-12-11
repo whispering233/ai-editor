@@ -1,8 +1,5 @@
-// 推演边界标记纯函数：语义与不变式见 `docs/design/10-data-model.md` §15，字段契约见 `docs/db/40-db-files.md`（`project.json` `deduction_nodes`）、`docs/api/10-api-project.md`（PUT /config）。
-//
-// **唯一编号口径** = 本模块的 `orderVisibleChapters`（可见章先序：只计未软删章、含存量直挂 root 的章、软删节点的整棵子树跳过）。UI 徽标、注入文本、AI 工具三处一律消费本模块，禁止各自实现编号。
-// 与服务端 `deriveChapterOrder`（含软删章、保 Delta/伏笔引用稳定）**不同源**，二者不可互相替代。
-// **不 import zod**：纯函数，客户端可安全经 shared 根入口打包。
+// 推演边界标记纯函数：语义与不变式见 docs/design/10-data-model.md §15。**唯一编号口径** = 本模块的 `orderVisibleChapters`（可见章先序：只计未软删章、含存量直挂 root 的章、软删子树跳过）——UI 徽标 / 注入文本 / AI 工具三处一律消费本模块，禁止各自实现编号。
+// 与服务端 `deriveChapterOrder`（含软删章、保 Delta / 伏笔引用稳定）**不同源**，二者不可互相替代。**不 import zod**：纯函数，客户端可安全打包。
 
 /** 树的最小结构视图：API 形态（OutlineTree）与存储形态（OutlineFileTree）皆可传入（字段命名差异与本模块无关） */
 export interface DeductionTreeNode {

@@ -1,19 +1,5 @@
-// 工具参数 schema：剧情推演域（submit_deduction_round，2026-11）
-//
-// 术语区分：本域 = 剧情推演的**候选提交**（deduction_rounds）；
-// `query/deduction.ts` 与 `schemas/index.ts` 的 `getDeductionMarksArgsSchema` 是**推演边界标记**只读，不是一回事。
-//
-// **本文件是 `submit_deduction_round` 入参的唯一事实源**（shared 里刻意不放工具 schema，
-// 客户机不打包工具参数，见 docs/api/140-api-deduction.md「提交工具」）。
-//
-// 口径：
-// - 候选数**恰好** `DEDUCTION_CANDIDATES_PER_ROUND` 条（多一条 / 少一条都是参数校验失败，服务端不补齐不截断）
-// - 候选对象 `additionalProperties: false` ⇒ 模型给 `id` / `ord` 会被参数校验直接挡掉
-//   （这两个值由服务端生成 / 按数组序归一）
-// - 每份候选的章数静态上界 = `DEDUCTION_CHAPTER_COUNT_MAX`；**本轮上界 `params.chapter_count`
-//   是每请求上下文**，schema 表达不了，由 `run` 校验
-// - 长度上限全部插值自 shared 常量；`tags` 的条数与单字长度**不在这里复述**——
-//   校验单源是 shared `nodeTagsSchema`，由 `run` 直接用同一份 schema 校验
+// 工具参数 schema：剧情推演候选提交域——**本文件是 `submit_deduction_round` 入参的唯一事实源**（shared 刻意不放工具 schema）。与 `query/deduction.ts` 的**推演边界标记**只读不是一回事。口径见 docs/api/140-api-deduction.md「提交工具」。
+// 候选数**恰好** `DEDUCTION_CANDIDATES_PER_ROUND`（不补齐不截断）；`additionalProperties: false` ⇒ 模型给 `id` / `ord` 被参数校验挡掉（服务端生成 / 按数组序归一）；每份候选的章数十界 = `DEDUCTION_CHAPTER_COUNT_MAX`，本轮上界 `params.chapter_count` 来自每请求上下文、schema 表达不了，由 `run` 校验；`tags` 校验单源 = shared `nodeTagsSchema`。
 
 import { Type, type Static } from "@earendil-works/pi-ai";
 import {

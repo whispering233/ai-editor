@@ -41,14 +41,7 @@ type ChapterOwner = Pick<
   "chapterTitle" | "volumeId" | "volumeLabel" | "volumeTitle"
 >;
 
-/**
- * 推导大纲**展示编号**（卷序 + 章序）：
- *
- * - `volumes` = 顶层**可见**卷按树序 1-based；**无可见章的卷照样占号**（树视图徽标不能丢）
- * - `chapters` = `orderVisibleChapters` 顺序（跨卷连续，含存量直挂 root 的章；下标即章号）
- * - 直挂 root 的章：`volumeId` / `volumeLabel` / `volumeTitle` = `""`
- * - 软删节点及其整棵子树跳过；`null` / 空树 → 两数组皆空
- */
+/** 推导大纲**展示编号**（卷序 + 章序）：`volumes` = 顶层**可见**卷按树序 1-based（**无可见章的卷照样占号**，树视图徽标不能丢）；`chapters` = `orderVisibleChapters` 顺序（跨卷连续，含存量直挂 root 的章，下标即章号）；直挂 root 的章 `volumeId` / `volumeLabel` / `volumeTitle` = `""`；软删节点及其整棵子树跳过，`null` / 空树 → 两数组皆空。 */
 export function numberVisibleOutline(tree: DeductionTreeLike | null): VisibleOutlineNumbering {
   const volumes: OutlineVolumeNumber[] = [];
   // 归属只认「顶层卷的直接章子节点」与「顶层直挂章」（严格三层的数据契约下即全部章）；

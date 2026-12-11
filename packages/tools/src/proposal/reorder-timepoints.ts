@@ -23,14 +23,7 @@ function assertTimepointSetMatches(orderedIds: string[], currentIds: string[]): 
   }
 }
 
-/**
- * 产出时间轴时间点重排提案。
- * 1. 读当前全部未软删时间点（listTimepoints：sort_order 升序，NULL 沉底——与列表/执行层
- * 同款单一事实来源查询，排序语义一致）
- * 2. 校验 timepoint_ids 与当前集合完全相等（缺/多/重复 → 抛错，防 LLM 幻觉漏时间点）
- * 3. references = 全部时间点 updated_at 快照（确认时任一过期即 STALE）
- * 4. preview.changes：仅列位置变化时间点（「「<name>」从第 X 位移到第 Y 位」，1-based）
- */
+/** 产出时间轴时间点重排提案：读当前全部未软删时间点（`listTimepoints`，与列表页 / 执行层同款排序：sort_order 升序、NULL 沉底）→ 校验 `timepoint_ids` 与当前集合完全相等（缺 / 多 / 重复 → 抛错，防 LLM 幻觉漏点）→ `references` = 全部时间点 `updated_at` 快照（任一过期即 STALE）→ `preview.changes` 只列位置变化的时间点（1-based）。 */
 export function buildProposeReorderTimepoints(ctx: ToolContext, args: ProposeReorderTimepointsArgs): Proposal {
  // 当前序（listTimepoints 与列表页/moveTimepoint/reorderTimepoints 同款排序：sort_order 升序、NULL 沉底）
   const timepoints = listTimepoints(ctx.db);

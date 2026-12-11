@@ -1,8 +1,4 @@
-// pi 运行时：工具结果文本化与截断
-//
-// pi 只对内置工具做输出截断；自定义工具必须自己控制回填给模型的文本量，
-// 否则 `get_outline` 整树 / `query_relationships` depth=3 会撑爆上下文。
-// 契约（docs/design/20-context.md §2）：超上限即截断 + **显式告知**（模型必须知道数据不完整）。
+// pi 运行时：工具结果文本化与截断——pi 只对内置工具做输出截断，自定义工具必须自己控制回填给模型的文本量（否则 `get_outline` 整树 / `query_relationships` depth=3 会撑爆上下文）。契约见 docs/design/20-context.md §2：超上限即截断 + **显式告知**（模型必须知道数据不完整）。
 
 /** 单条工具结果 token 上限（**不可配**——失控保护常量，见 docs/design/config.md）：取在「外部网页正文」
  * 这一档（`fetch_content` 正文要能整篇进上下文）；其余工具引用本常量名，不复述数值。 */

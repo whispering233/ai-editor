@@ -1,18 +1,6 @@
-// 提案类工具：关系（「提案类」2 个）
-// propose_add_relation / propose_remove_relation
-//
-// 语义：只产出提案对象并返回 { proposal_id, summary }（2026-08 修订：tool_result 不含预览）；
-// **不落盘、不写任何数据**（本模块零写操作——与 add_relation/remove_relation 对比的核心差异）。
-//
-// 生成时校验：
-// - propose_add_relation：source/target 端点存在且未软删（resolveEndpoint：实体表优先、
-// 其次大纲树），采集各端点 updated_at 快照；args 规范化为执行形态
-// （source_type/source_id/target_type/target_id/relation_type/metadata——执行时可直接透传）
-// - **伏笔锚点仅章**：`plants`/`advances`/`resolves` **无条件**要求源端为
-// **章**大纲节点（requireChapterNode，与 REST 创建路径 server relation.ts 同口径）——
-// 卷/场景拒绝；「源端为实体」的反向组合（无消费者，数据卫生）同样拒绝。
-// - propose_remove_relation：关系存在且可见（getRelation 已含端点软删联动过滤），
-// 采集关系自身 updated_at 快照
+// 提案类工具：关系（propose_add_relation / propose_remove_relation）。只产出提案对象并返回 `{ proposal_id, summary }`；**不落盘、不写任何数据**（与 add_relation / remove_relation 执行工具的核心差异）。
+// 生成时校验：端点存在且未软删（`resolveEndpoint`：实体表优先、其次大纲树）并采集各端点 `updated_at` 快照，args 规范化为执行形态（`source_type` / `source_id` / `target_type` / `target_id` / `relation_type` / `metadata`）。
+// **伏笔锚点仅章**：`plants` / `advances` / `resolves` **无条件**要求源端为章大纲节点（`requireChapterNode`，与 REST 创建路径同口径），「源端为实体」的反向组合同样拒。
 
 import { getRelation } from "@whispering233/ai-editor-db";
 import {

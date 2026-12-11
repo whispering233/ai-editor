@@ -1,8 +1,4 @@
-// 执行层公共类型与参数提取辅助
-//
-// 执行函数统一签名 (ctx, proposal)：proposal.args 是已规范化的执行形态（add_relation 已派生 source_type/target_type、hook 变更 args.description 承载描述），可直接消费
-// proposal.summary 供 add_delta 取人类可读描述（delta.ts：description 由执行器取 summary）。参数提取做运行时防御（防脏调用），提取失败抛错即失败（转错误响应）。
-// **执行类不注册 registry**（registry 是 LLM 可见工具表；执行函数仅由 executor 门面调用）。
+// 执行层公共类型与参数提取辅助。执行函数统一签名 `(ctx, proposal)`：`proposal.args` 是已规范化的执行形态，`proposal.summary` 供 `add_delta` 取人类可读描述；参数提取做运行时防御（防脏调用），提取失败抛错即失败（转错误响应）。**执行类不注册 registry**（registry 只列 LLM 可见工具）。
 
 import type { ToolContext } from "../context.js";
 import type { Proposal } from "../proposal/types.js";

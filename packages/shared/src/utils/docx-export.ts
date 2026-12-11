@@ -1,8 +1,4 @@
-// Word（.docx）导出：最小 OOXML 条目组装（纯函数）。语义与边界见 `docs/design/110-docx-export.md`；
-// 端点契约见 `docs/api/10-api-project.md`「GET /api/v1/project/export-novel-docx」。
-//
-// **不 import fflate / zod / Node 内置**：本模块只产出 `{path, content}` 文本条目，zip 由服务端完成。
-// 条目顺序固定，`[Content_Types].xml` 第一项（OPC 不强制，但与 EPUB 的 `mimetype` 同款防御）。
+// Word（.docx）导出：最小 OOXML 条目组装（纯函数）。语义与边界 = docs/design/110-docx-export.md。**不 import fflate / zod / Node 内置**——只产出 `{path, content}` 文本条目，zip 由服务端完成；条目顺序固定、`[Content_Types].xml` 第一项（与 EPUB 的 `mimetype` 同款防御）。
 
 import { sanitizeDocumentFileName } from "./file-name.js";
 import { listExportOutlineItems, novelChapterBlock, novelHeading, textLines } from "./novel-export.js";

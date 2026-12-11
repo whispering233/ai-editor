@@ -1,17 +1,7 @@
-// 界面缩放档位（`docs/design/50-desktop.md` §4.1）：走 Electron 的 layout zoom（`setZoomFactor`），语义与浏览器
-// `Ctrl/Cmd + =/-/0` 一致；**不是** `transform: scale`（不参与布局，会破 ProseMirror 命中测试与画布拖拽坐标），
-// 也不改任何 `--writing-*` 偏好（正文视觉字号另由写作四档决定）。
-// 档位是**契约**：取 Chromium `kPresetZoomFactors` 在 80%–200% 的一段，⚠ 不照抄 `1.2^level` 连乘链。
-// 纯函数（接线 `main.ts`，持久化 `config.ts` 的 `zoom`）；改档位必须同步 `50-desktop.md` §4.1 表与 `zoom.test.ts`。
+// 界面缩放档位（docs/design/50-desktop.md §4.1）：Electron 的 layout zoom（`setZoomFactor`），**不是** `transform: scale`（不参与布局、会破 ProseMirror 命中测试与画布拖拽坐标），也不改任何 `--writing-*` 偏好。`ZOOM_FACTORS` 是**唯一定义处**（§4.1 表是契约：改档位必须同步并更新 `zoom.test.ts` 的字面值断言）；⚠ 不照抄 `1.2^level` 连乘链。
 export const ZOOM_FACTORS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2] as const;
 
-/**
- * 浮点比较容差，与 Chromium 判「两个缩放值相等」的口径同值（`page_zoom` 的 0.001）。
- *
- * 必要性：`webContents.getZoomFactor()` 读回的是 Chromium 由内部 ratio 反算的 double，
- * 1.1 会回成 `1.0999999999999999`——严格 `===` 判档位会把它当成「不在阶梯上」，
- * 于是按一次放大直接跳过 1.25 落到 1.5。
- */
+/** 浮点比较容差，与 Chromium 判「两个缩放值相等」的口径同值（`page_zoom` 的 0.001）：`getZoomFactor()` 读回的是内部 ratio 反算的 double（1.1 会回成 `1.0999999999999999`），严格 `===` 判档位会把它当成「不在阶梯上」而跳过一档。 */
 export const ZOOM_EPSILON = 0.001;
 
 /** 是否是阶梯上的档位（容差比较；非数值 / NaN / Infinity 一律不是） */
@@ -20,12 +10,7 @@ export function isZoomFactor(value: unknown): value is number {
   return typeof value === "number" && ZOOM_FACTORS.some((factor) => Math.abs(factor - value) <= ZOOM_EPSILON);
 }
 
-/**
- * 阶梯上的上/下一档（`direction: 1` 放大、`-1` 缩小），**严格**跨到相邻档位。
- *
- * 当前值不在阶梯上时（盘上被手改过、或旧版本遗留）按位置就近跨：1.37 放大 → 1.5、缩小 → 1.25。
- * 到端点夹住（2 再放大仍是 2、0.8 再缩小仍是 0.8）——调用方据此判「值没变就别写盘」。
- */
+/** 阶梯上的上 / 下一档（`direction: 1` 放大、`-1` 缩小）：当前值不在阶梯上（盘上被手改 / 旧版本遗留）时按位置就近跨，到端点夹住——调用方据此判「值没变就别写盘」。 */
 export function nextZoomFactor(current: number, direction: 1 | -1): number {
   if (direction === 1) {
     for (const factor of ZOOM_FACTORS) {
@@ -47,12 +32,7 @@ export function zoomPercent(factor: number): number {
 /** 缩放意图（键位 / 菜单 / preload 三处共用的唯一取值域；档位映射只在 `stepZoom`） */
 export type ZoomIntent = "in" | "out" | "reset";
 
-/**
- * 缩放状态的对外形状（菜单、IPC 下发、推送共用；渲染层也用它，但客户端**不重算**）。
- *
- * 三个端点布尔是给调用方的「还能不能动」信号：客户端据此置灰按钮，从而不需要在渲染层持一份
- * `ZOOM_FACTORS`（数值单源：档位表只在本文件）。
- */
+/** 缩放状态的对外形状（菜单、IPC 下发、推送共用；渲染层**不重算**）：三个端点布尔是给调用方的「还能不能动」信号，客户端据此置灰按钮，因而不需要在渲染层持一份 `ZOOM_FACTORS`（档位表只在本文件）。 */
 export interface ZoomState {
   /** 百分比整数（如 125） */
   percent: number;
@@ -74,17 +54,7 @@ export function zoomStateFrom(factor: number): ZoomState {
   };
 }
 
-/**
- * 缩放键位判定（`50-desktop.md` §4.1）：`Ctrl/Cmd + =` 放大、`-` 缩小、`0` 回 100%。
- *
- * 按 `key` 而不是 `code` 判，天生吃各键盘布局（德语 `+` 是不带 Shift 的独立键）；小键盘的 `key`
- * 在 NumLock 关闭时会变成 `Insert` / `End` / `ArrowDown`，所以另按 `code` 兜一层。
- *
- * 为什么不用菜单 accelerator：`CommandOrControl+Plus` 曾整条不触发（electron#14742）、macOS 上显示成
- * `Shift Cmd =`（#1507）、非美布局绑不上，而且 accelerator 与本判定会**双触发**。
- *
- * 入参就是 Electron `before-input-event` 的 `input` 子集（事件本身不可单测，判定才可）。
- */
+/** 缩放键位判定（docs/design/50-desktop.md §4.1「键位」）：按 `key` 判天生吃各键盘布局；小键盘 NumLock 关闭时 `key` 会变成 `Insert` / `End` / `ArrowDown`，故另按 `code` 兜一层。**不用菜单 accelerator**——`CommandOrControl+Plus` 曾整条不触发（electron#14742）且会与本判定双触发。入参 = `before-input-event` 的 `input` 子集（事件不可单测，判定才可）。 */
 export function zoomKeyIntent(input: {
   type: string;
   key: string;

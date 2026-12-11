@@ -1,16 +1,6 @@
-// 查询类工具：大纲侧实现
-// get_outline / get_outline_path / search_outline（「大纲查询」）
-//
-// db 层能力确认与分工：
-// - get_outline：db readOutlineFile 返回存储形态 OutlineFileTree——
-// 工具层 mapOutlineFileToTree 映射为 API 形态（camelCase），再投影成
-// **分层视图**（depth 从树根算层数；卷节点带聚合）；软删节点整棵剔除
-// （查询类工具不返回回收站中的对象）。不再整树返回：千章书的全树早已远超
-// `TOOL_RESULT_MAX_TOKENS`，导航靠「地图（depth=1）→ 放大（volume_id）→ 检索」。
-// - get_outline_path：db getOutlinePathIds 返回根 → 目标节点路径（含 root）；
-// 节点不存在抛错——工具层转 null（查询无结果）；路径上任一节点软删 → null（不可见）
-// - search_outline：全文检索落在 outline.json（卷/章/场景一棵树，无表）——不经 FTS5 也不开迁移，
-// 千章全树扫描是 ms 级；阅读序与章号一律取 db deriveChapterOrder（**不再另写一套遍历**）
+// 查询类工具：大纲侧实现（get_outline / get_outline_path / search_outline）。
+// `get_outline`：db 存储形态 → API 形态 → **分层视图**（千章书全树远超 `TOOL_RESULT_MAX_TOKENS`，导航靠「地图（depth=1）→ 放大（volume_id）→ 检索」）；`get_outline_path`：节点不存在 → null，路径上任一节点软删 → null（不可见）。
+// `search_outline`：检索落在 outline.json（一棵树、无表），全树扫描 ms 级、**不上 FTS5 也不开迁移**；阅读序与章号一律取 db `deriveChapterOrder`（**不再另写一套遍历**）；数据访问一律走 db 查询层，工具层无原生 SQL。
 
 import { deriveChapterOrder, findOutlineNode, getDocumentTextLengths, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
@@ -97,13 +87,7 @@ function projectNode(node: OutlineNode, levelsLeft: OutlineDepth): OutlineViewNo
   return out;
 }
 
-/**
- * 分层大纲视图（get_outline）。
- * - depth 从树根算层数（缺省 1 = 只回卷）：千章书先看地图，再 `volume_id` 放大单卷
- * - volume_id 只过滤（只留该卷，depth 语义不变）；不存在（含已软删）→ 抛错，不静默回空树
- * - depth=1 的卷节点带聚合四数；所有档位都不返回 updatedAt
- * - 软删节点过滤（查询类工具不返回回收站对象）
- */
+/** 分层大纲视图（get_outline）：depth 从树根算层数（缺省 1 = 只回卷），`volume_id` 只做过滤（depth 语义不变；不存在 / 已软删 → 抛错，不静默回空树）；depth=1 的卷节点带聚合四数，所有档位都不返回 `updatedAt`，软删节点整棵剔除。 */
 export function runGetOutline(ctx: ToolContext, args: GetOutlineArgs = {}): OutlineViewTree {
   const depth = args.depth ?? 1;
   const fileTree = readOutlineFile(ctx.outlineDir);
@@ -125,13 +109,7 @@ export function runGetOutline(ctx: ToolContext, args: GetOutlineArgs = {}): Outl
   return view;
 }
 
-/**
- * 根 → 目标节点的路径 ID 列表（get_outline_path(node_id)，含 root，
- * 如 ["root", "vol-1", "ch-3", "sc-15"]；严格三层下路径唯一）。
- * - 节点不存在 → null（db getOutlinePathIds 抛错，工具层转查询无结果）
- * - 路径上任一节点软删 → null（软删对象不可见——目标节点软删时
- * 其路径对 AI 无意义；防御手改 outline.json 产生的祖先软删不一致）
- */
+/** 根 → 目标节点的路径 ID 列表（get_outline_path，含 root；严格三层下路径唯一）：节点不存在 → null（db 抛错转查询无结果），路径上任一节点软删 → null（不可见；防手改 outline.json 产生的祖先软删不一致）。 */
 export function runGetOutlinePath(ctx: ToolContext, args: GetOutlinePathArgs): string[] | null {
   const tree = readOutlineFile(ctx.outlineDir);
   let path: string[];
@@ -231,15 +209,7 @@ function snippetOf(text: string, query: string): string {
   return `${from > 0 ? "…" : ""}${text.slice(from, to)}${to < text.length ? "…" : ""}`;
 }
 
-/**
- * 大纲检索（search_outline(query?, status?, tags?, volume_id?, offset?) → 命中章分页）。
- * - **至少一个条件**：四个条件全空 → 抛错（本工具不承担「列全书」，那会把整棵树的标题灌进上下文）
- * - 命中面 = `title` / `summary`（计划摘要）/ `data.result_summary`（实际摘要）；子串匹配
- *   （大小写不敏感，同 LIKE 语义；数据在 outline.json 里，不值得为 5–9ms 的全表扫上 FTS5）
- * - status / tags 为结构化过滤：tags **全含**（与 db `listEntities` 的 filters 同口径）
- * - 排序 + 章号 = db `deriveChapterOrder`（阅读序：卷序 → 卷内章序；工具层不再自排）
- * - 软删章不出现（可见章索引，见 `indexVisibleChapters`）
- */
+/** 大纲检索（search_outline → 命中章分页）：**至少一个条件**（query / status / tags / volume_id 全空 → 抛错，本工具不承担「列全书」）；命中面 = `title` / `summary` / `data.result_summary` 子串（大小写不敏感，同 LIKE 语义）；`status` / `tags` 为结构化过滤、tags **全含**（与 db `listEntities` 同口径）；排序 + 章号 = db `deriveChapterOrder`，软删章不出现。 */
 export function runSearchOutline(ctx: ToolContext, args: SearchOutlineArgs): SearchOutlineResult {
   const query = args.query?.trim() ?? "";
   const tags = (args.tags ?? []).filter((tag) => tag !== "");

@@ -1,8 +1,4 @@
-// pi 运行时：会话事件 → SSE 帧投影——契约 = docs/api/80-api-chat.md「SSE 事件集 + 过滤约定」，本模块是该契约的**唯一实现点**。
-// 三件**必须**做的事：① 剥离 `partial` / 完整消息大对象（原样转发单帧可达数百 KB）；② thinking 降预览（全文走按需端点）；
-// ③ AUTO 工具的 `details` 不下发（与 `content` 重复且可能极大），只放行「details 是 UI 真实消费面」的工具（提案工具 +
-// shared `TOOL_DETAILS_TO_CLIENT`）；pi 的内部状态事件一律丢弃（entry_appended / queue_update / session_info_changed /
-// thinking_level_changed / agent_settled / summarization_retry_* / bash_execution_update）——事件表没登记 = 没有消费方。
+// pi 运行时：会话事件 → SSE 帧投影——契约 = docs/api/80-api-chat.md「SSE 事件集 + 过滤约定」，本模块是该契约的**唯一实现点**：剥离 `partial` / 完整消息大对象、thinking 降预览（全文走按需端点）、AUTO 工具的 `details` 不下发（只放行提案工具与 shared `TOOL_DETAILS_TO_CLIENT`）、pi 内部状态事件一律丢弃——事件表没登记 = 没有消费方。
 
 import type { AgentSessionEvent, ContextUsage } from "@earendil-works/pi-coding-agent";
 import { PROPOSAL_TOOLS, TOOL_DETAILS_TO_CLIENT, type ChatUsage } from "@whispering233/ai-editor-shared";

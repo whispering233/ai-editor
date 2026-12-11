@@ -242,14 +242,7 @@ function toCrlf(text: string): string {
   return text.replace(/\r\n|\r|\n/g, "\r\n");
 }
 
-/**
- * 阅读序块 → 整本 TXT 文本：UTF-8 无 BOM、CRLF、**末尾一个换行**。
- *
- * - 块之间一个空行；章 = 标题行 + 一个空行 + 正文（空章只有标题行，不产出空文件）
- * - `preserve`：正文原样（段间空行保留），只去掉正文末尾空白（避免与下一块的空行叠加）
- * - `webnovel`：正文交给 `formatWebnovel`（段首缩进 / 段间不空行 / 非段落块前后空行）
- * - 不做额外包装：不写书名、不写目录、标题行不带 `#`
- */
+/** 阅读序块 → 整本 TXT（UTF-8 无 BOM、CRLF、**末尾一个换行**）：块之间一个空行，章 = 标题行 + 空行 + 正文（空章只有标题行）；`preserve` = 正文原样、只去末尾空白（避免与下一块的空行叠加），`webnovel` = 交给 `formatWebnovel`；**不做额外包装**（不写书名 / 目录，标题行不带 `#`）。 */
 export function buildNovelTxt(
   blocks: readonly NovelTxtBlock[],
   layout: NovelTxtLayout,

@@ -1,8 +1,4 @@
-// 桌面版应用级配置（`docs/design/50-desktop.md` §2）。
-//
-// 唯一载体 = `<userData>/desktop.json`，键 = 书库位置（创作根绝对路径）、界面缩放 factor、窗口几何。创作根属
-// 「部署级」，不能存进它自己的 `<创作根>/.ai-editor/config.json`（那要先知道创作根才能读）；CLI 形态永不读本文件。
-// 本模块只做纯路径 / 编解码（入参是路径，不碰 `app.getPath`）。
+// 桌面版应用级配置（docs/design/50-desktop.md §2）：唯一载体 = `<userData>/desktop.json`（创作根属「部署级」，不能存进它自己的 `<创作根>/.ai-editor/config.json`）。本模块只做纯路径 / 编解码——入参是路径，不碰 `app.getPath`；CLI 形态永不读本文件。
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join } from "node:path";
 import { parseWindowState, type WindowState } from "./window-state.js";
@@ -18,14 +14,7 @@ export interface DesktopConfig {
   window: WindowState | null;
 }
 
-/**
- * 写入入参：**只写调用方拥有的键**。`projectRoot` 必填（没有它这份文件就没意义），
- * `zoom` / `window` 可省——省略时由 writer 从盘上读回携带。
- *
- * 为什么这么拆：写入曾是「调用方拼全量对象」，于是任何一个写入点忘带一个键
- * 就是那个键静默重置（`zoom` 当年正是这么坏的）；拆成 patch 后，改缩放的那段代码里
- * 根本不会出现 `window`，漏带在结构上就不可能发生。
- */
+/** 写入入参：**只写调用方拥有的键**（`projectRoot` 必填，`zoom` / `window` 可省；省略的键由 writer 从盘上读回携带）——拆成 patch 后「改缩放的那段代码里根本不会出现 `window`」，漏带键在结构上不可能发生。见 docs/design/50-desktop.md §4.3「写入契约」。 */
 export interface DesktopConfigPatch {
   projectRoot: string;
   zoom?: number;
@@ -37,14 +26,7 @@ export function desktopConfigPath(userDataDir: string): string {
   return join(userDataDir, "desktop.json");
 }
 
-/**
- * 书库**签名文件**路径：`<书库>/.ai-editor/library.json`。
- *
- * 用途：卸载器只删带这个标记的目录。没有它的话，卸载器只能按目录名猜（如 `Documents\AI Editor`），
- * 一旦用户早就在那里手工建过同名目录（放自己的东西），`RMDir /r` 就是不可恢复的误删。
- * 文件名/位置由本应用独占（`.ai-editor/` 不进备份、不参与项目文件），因此「有这个文件」=
- * 「这个目录是本应用建的/用的」。
- */
+/** 书库**签名文件** `<书库>/.ai-editor/library.json`——卸载器只删带这个标记的目录（按目录名猜会让 `RMDir /r` 不可恢复地误删用户自建的同名目录）。见 docs/design/50-desktop.md §5.1。 */
 export function libraryMarkerPath(root: string): string {
   return join(root, ".ai-editor", "library.json");
 }
@@ -102,12 +84,7 @@ export function readDesktopConfig(file: string): DesktopConfig | null {
   }
 }
 
-/**
- * 原子写配置（临时文件 + rename；父目录不存在则先建——userData 首次可能尚未落盘）。
- *
- * **省略的键从盘上携带**：读不到（文件不存在 / 内容坏）时未提供的键回落缺省——
- * 「携带」只携带能读到的那一份，不会把坏文件救成好文件，也不会因此报错。
- */
+/** 原子写配置（临时文件 + rename；父目录不存在则先建——userData 首次可能尚未落盘）：**省略的键从盘上携带**，读不到（不存在 / 内容坏）时未提供的键回落缺省——只携带能读到的那一份，不把坏文件救成好文件、也不因此报错。 */
 export function writeDesktopConfig(file: string, patch: DesktopConfigPatch): void {
   const current = readDesktopConfig(file);
   const next: DesktopConfig = {

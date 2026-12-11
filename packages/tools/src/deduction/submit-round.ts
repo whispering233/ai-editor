@@ -1,18 +1,5 @@
-// 提交工具：submit_deduction_round（剧情推演，2026-11）
-//
-// 语义（docs/design/70-deduction.md §4 / §4.1、docs/api/140-api-deduction.md「提交工具」）：
-// 推演**不是提案**——候选是 AI 自己的产出（同练习提交工具族：直接写库、`details` 随帧下发），
-// 不改任何创作数据。工具面**只写轮次**，不写会话行（`session.updated_at` 只随改名推进）。
-//
-// 三条不变量：
-// - **候选数恰好 N 条、每候选章数 ≤ 本轮 `params.chapter_count`**：三条必须同刻同构才能对照，
-//   校验失败即工具失败（结构化错误喂回模型自纠），不写库
-// - **模型不提供 `id` / `ord`**：候选 id 由 db 层生成、`ord` 按数组序归一（TypeBox schema 已挡）
-// - **重跑 = 替换当前轮**：`replaceRoundId` 必须是同一推演的**叶子轮**（无下游轮次挂在它的候选上），
-//   删旧 + 写新在**同一个事务**里（失败不产生半截状态）
-//
-// 返回值：`ToolAckResult` 信封——`ack` 是一句话，`details` 是落库后的轮次行（含服务端生成的
-// 候选 id / `ord`）。信封的拆分在 agent 适配层（见 `registry.ts` 的 `ToolAckResult` 注释）。
+// 提交工具：submit_deduction_round（剧情推演）——推演**不是提案**：候选是 AI 自己的产出，只写轮次行（`session.updated_at` 只随改名推进），`details` 随 `tool_execution_end` 下发（信封拆分在 agent 适配层）。
+// 三条不变量（候选恰好 N 条且每候选章数 ≤ 本轮 `params.chapter_count` / 模型不提供 `id`、`ord` / 重跑替换当前轮且删旧写新同事务）与语义 = docs/api/140-api-deduction.md「提交工具」、docs/api/tool-calling.md §剧情推演。
 
 import {
   deleteDeductionRound,

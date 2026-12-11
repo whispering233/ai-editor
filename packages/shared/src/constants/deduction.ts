@@ -1,8 +1,5 @@
-// 剧情推演常量（docs/design/70-deduction.md / docs/api/140-api-deduction.md）
-// 数值单源：上限 / 档位只在本文件出现，散文与注释引用常量名、不复述数字。
-//
-// 合并纪律：「同值同概念」才复用既有常量——推演名 / 走向标签 / 三列宽度是推演专属概念（编辑面与生命周期都不同于实体名、节点剧情线标签），同值也不借用别人的名字。
-// **每章摘要上限不新建常量**：候选章摘要提升后就是大纲节点的 `summary`（同一个落库字段、同一个编辑面），属「同值同概念」，直接复用 `constants/outline.ts` 的 `MAX_NODE_SUMMARY_CHARS`。
+// 剧情推演常量（docs/design/70-deduction.md / docs/api/140-api-deduction.md）：数值单源——上限 / 档位只在本文件出现，散文与注释引用常量名、不复述数字。
+// 合并纪律：「同值同概念」才复用既有常量（推演名 / 走向标签 / 三列宽度是推演专属概念，同值也不借用别人的名字）；**每章摘要上限不新建常量**——候选章摘提升后就是大纲节点 `summary`，直接复用 `MAX_NODE_SUMMARY_CHARS`。
 
 /** 推演名 / 副大纲名字长上限（字符）：`POST /deduction/sessions`、`POST|PATCH /deduction/drafts` */
 export const MAX_DEDUCTION_NAME_CHARS = 100;

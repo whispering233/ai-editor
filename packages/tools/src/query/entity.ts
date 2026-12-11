@@ -1,14 +1,5 @@
-// 查询类工具：实体侧实现
-// get_entity / search_entities / get_entity_summary
-//
-// db 层能力确认与分工（数据访问一律走 db 查询层，工具层无原生 SQL）：
-// - get_entity：db getEntity 已过滤软删——工具层直接复用；
-// type 一致性校验（id 前缀体系全局唯一，type 传错 = 参数错误，返回 null 让 LLM 自纠）
-// - search_entities：db listEntities 已扩展 filters（tags/status data 字段 JS 过滤，
-// 下沉）+ offset 分页 + 软删过滤 + 摘要提取单一化（db toSummary）——工具层参数映射透传；
-// 命中未取完时附 truncated / next_offset（续读契约见 docs/api/tool-calling.md）
-// - get_entity_summary：db getEntitySummaryStats（下沉：总数 + 类型专属分布
-// 稀疏字段知识归拢 db 单一位置）——工具层透传
+// 查询类工具：实体侧实现（get_entity / search_entities / get_entity_summary）——**数据访问一律走 db 查询层，工具层无原生 SQL**。
+// 过滤 / 分页 / 软删 / 摘要提取全在 db 层（`getEntity` / `listEntities` 的 filters + `toSummary` / `getEntitySummaryStats`），工具层只做参数映射与续读契约（`truncated` / `next_offset`，见 docs/api/tool-calling.md）。
 
 import { getDocument, getEntity as dbGetEntity, getEntitySummaryStats, listEntities } from "@whispering233/ai-editor-db";
 import { MAX_ENTITY_LIST_LIMIT, mapRowToEntity } from "@whispering233/ai-editor-shared";
@@ -25,15 +16,7 @@ export interface GetEntityResult extends Entity {
   content?: string;
 }
 
-/**
- * 实体详情（get_entity(type, id) → 实体详情，含 data JSON 解析后的字段）。
- * - db 层 getEntity 默认过滤软删（回收站对象不可见）
- * - type 与行内实际类型不一致 → null（参数错误，id 前缀体系下正常调用不会出现；
- * LLM 传错类型时得到「不存在」而非脏数据）
- * - 不存在/已软删 → null（查询无结果 ≠ 失败，LLM 据 null 自纠或向用户确认）
- * - reference：附全文投影 `content`（未写过正文 → 空串；列表摘要的截断只在
- * search_references，详情取全文）
- */
+/** 实体详情（get_entity）：db `getEntity` 已过滤软删；`type` 与行内实际类型不一致或不存在 → null（参数错误 / 查询无结果 ≠ 失败，LLM 据 null 自纠）。reference 附全文投影 `content`（未写过正文 → 空串；列表摘要的截断只在 `search_references`，详情取全文）。 */
 export function runGetEntity(ctx: ToolContext, args: GetEntityArgs): GetEntityResult | null {
   const row = dbGetEntity(ctx.db, args.id);
   if (row === null || row.type !== args.type) return null;

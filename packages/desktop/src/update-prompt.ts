@@ -1,8 +1,4 @@
-// 「新版本已下载」原生对话框的按钮契约（`docs/design/50-desktop.md` §5.2「手动路径反馈 / 安装时机」）。
-//
-// 纯模块（零 electron 依赖，先例 `quit-sequence.ts`）：按钮表与「索引 → 动作」都在这里，`updater.ts` 只管弹框。
-// - **默认按钮与 Esc 都是「稍后」**（安装时机由用户决定，不在退出时静默替换——上游 #7807）；
-// - 第三枚「查看更新说明」是**只读动作**，不安装、不改变下载状态（看完再点「检查更新…」走缓存秒回并重弹）。
+// 「新版本已下载」原生对话框的按钮契约（docs/design/50-desktop.md §4.2 / §5.2）：纯模块（零 electron 依赖，先例 `quit-sequence.ts`），按钮表与「索引 → 动作」都在这里、`updater.ts` 只负责弹框。**默认按钮与 Esc 都是「稍后」**；第三枚「查看更新说明」是**只读动作**，不安装、不改变下载状态。
 export const UPDATE_PROMPT_BUTTONS = ["立即重启安装", "查看更新说明", "稍后"] as const;
 
 export type UpdatePromptAction = "install" | "notes" | "later";

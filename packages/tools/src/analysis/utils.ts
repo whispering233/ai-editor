@@ -64,13 +64,7 @@ export function intersectSets<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): T[] {
 export interface ChapterIndex {
  /** 节点 id → 全局章序号（scene 归入所属章、chapter 取自身；volume/root/不存在/**软删** → null） */
   chapterOf(nodeId: string): number | null;
- /**
- * 当前章节（「当前章节」= project.json 的 current_position 所属章——
- * 写作进度而非规划终点，与伏笔/孤儿工具口径一致）：
- * 1. current_position 已设置且可推导章号 → 该章序号
- * 2. 未设置/节点不存在/无章号 → 退化**最后一个未软删章**（合理默认；软删章不可作
- *    写作进度基准——章号是位置序含软删章，可见性由本退化分支处理）
- */
+ /** 当前章节 = `current_position` 所属章（写作进度而非规划终点，与伏笔 / 孤儿工具同口径）；未设置 / 不存在 / 无章号 → 退化**最后一个未软删章**（软删章不可作进度基准）。 */
   currentChapter: number | null;
 }
 

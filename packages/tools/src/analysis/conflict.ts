@@ -1,10 +1,5 @@
-// 分析类工具：detect_conflicts（跨实体设定矛盾检测）
-// 语义：从关系图自动发现设定矛盾（「A↔B 关系缺失导致的不一致」）：
-// - R1 对称缺失（error）：对称关系（注册表 `RELATION_TYPE_META[*].symmetric` = ally/rival/family）单向存在即矛盾
-// - R2 互斥并存（warning）：同一对实体同时互为盟友与对手（ally + rival 并存）
-// - R3 互杀（error）：A kills B 且 B kills A（双方互相击杀）
-// 数据访问：db 查询层（listEntityRows 全量非软删实体行 + listRelations 全量可见关系）+ 纯函数图分析，无原生 SQL。
-// signal：全量关系遍历为长任务候选，循环中检查。
+// 分析类工具：detect_conflicts（跨实体设定矛盾检测）——规则与严重级单源 = docs/design/85-diagnostics.md §2.1。
+// 数据只经 db 查询层（`listEntityRows` / `listRelations`）+ 纯函数图分析，无原生 SQL；全量关系遍历是长任务候选，循环中 `throwIfAborted`。
 
 import { listEntityRows, listRelations } from "@whispering233/ai-editor-db";
 import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";

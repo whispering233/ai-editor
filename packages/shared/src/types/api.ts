@@ -276,12 +276,7 @@ export const projectCloseResSchema = z.object({
   saved: z.literal(true),
 });
 
-// POST /api/v1/project/delete（删书：本地目录 + 可选云端目录）
-// 语义（docs/api/10-api-project.md）：**删除不可恢复**——该书 `.backups/` 在书目录内，随目录一并消失。
-// - `path` 须是 `<创作根>/books/` 的**直接子目录**且含 project.json（否则 400 INVALID_PROJECT_PATH）
-// - 该书有云同步记录（`cloud.json` 已配置 **且** 有 book state）→ 删前先推一份最新副本上云；
-//   推送失败默认中止不删，`force` 才继续（最新改动不上云的风险由用户确认时承担）
-// - `delete_remote` = 本地删除**之后**的 best-effort：失败不回退本地已删的结果，以 `remoteError` 告知
+// POST /api/v1/project/delete（删书）——语义见 docs/api/10-api-project.md：**删除不可恢复**（`.backups/` 在书目录内，随目录一并消失）；`path` 须是 `<创作根>/books/` 的**直接子目录**且含 project.json（否则 400 `INVALID_PROJECT_PATH`）；有云同步记录时删前先推一份最新副本，推送失败默认中止（`force` 才继续）；`delete_remote` 是本地删除后的 best-effort（失败以 `remoteError` 告知，不回退本地结果）。
 export const projectDeleteReqSchema = z
   .object({
     path: z.string(), // 书目录绝对路径（books/ 直接子目录 + 含 project.json）
@@ -392,12 +387,7 @@ export const projectAgentsPutResSchema = z.object({
   updatedAt: z.string(), // 写入后的文件 mtime（ISO 8601）——前端更新本地比对基线
 });
 
-// POST /api/v1/project/backup（新增：手动备份可携带自定义名称）
-// - 请求体可选 `name`（string）；空串/缺省 → 无自定义名称（纯时间戳文件名）。
-// - **形状校验仅限类型**（oracle 审核 P2-1：zod 与 sanitize 的「.zip 剥离 + 长度」判定
-// 顺序曾在 schema 内重复实现导致误拒——如 29 字符 + ".zip" schema 判超长而 sanitize 判合法）；
-// **名称规则（trim/.zip 剥离/长度/字符集）权威判定全部收敛在 shared sanitizeBackupName**——
-// writeBackup 为唯一执行点，非法 → 400 VALIDATION_ERROR。
+// POST /api/v1/project/backup（可选自定义名称）：`name` 空串 / 缺省 = 纯时间戳文件名。**形状校验仅限类型**——名称规则（trim / `.zip` 剥离 / 长度 / 字符集）的权威判定全部收敛在 shared `sanitizeBackupName`，唯一执行点 = `writeBackup`，非法 → 400 `VALIDATION_ERROR`。
 export const projectBackupReqSchema = z
   .object({
     name: z.string().optional(),
@@ -455,16 +445,8 @@ export const projectExportNovelTxtQuerySchema = z.object({
 
 export type ProjectExportNovelTxtQuery = z.infer<typeof projectExportNovelTxtQuerySchema>;
 
-// POST /api/v1/project/import（已落）
-// - 请求：multipart/form-data 文件上传——field "file"（zip 备份包）+ field "name"（书名，
-// 必填；禁路径分隔符/纯点/控制字符，与 client 新建项目同规则）——目标目录为
-// 服务端决定的 创作根/books/<name>/（客户端不可指定路径，防越权）
-// - 服务端流程：解压到临时目录 → 校验（条目白名单 = PROJECT_EXPORT_FILE_NAMES
-// 三文件名 + project.json/outline.json 顶层data.db user_version 匹配）→
-// 原子搬入新书目录（新建，不覆盖现有项目）→ 返回 200
-// - 错误码：坏包/缺文件/未知条目/不符 → 400 VALIDATION_ERROR；data.db user_version
-// 与当前程序版本不匹配 → 409 SCHEMA_VERSION_MISMATCH（拒绝导入，不静默重建）；
-// 目标书名已存在 → 409 PROJECT_ALREADY_EXISTS（服务端补充码，与 create 同语义）
+// POST /api/v1/project/import：multipart 上传（field `file` = zip 包 + field `name` = 书名）——目标目录由服务端决定 `创作根/books/<name>/`（客户端不可指定路径，防越权）；流程 = 解压到临时目录 → 校验（条目白名单 + `data.db` 的 `user_version` 匹配）→ 原子搬入新书目录（新建，不覆盖现有项目），返回 200。契约见 docs/api/10-api-project.md。
+// 错误码：坏包 / 缺文件 / 未知条目 → 400 `VALIDATION_ERROR`；`user_version` 不匹配 → 409 `SCHEMA_VERSION_MISMATCH`（拒绝导入，不静默重建）；书名已存在 → 409 `PROJECT_ALREADY_EXISTS`。
 export const projectImportResSchema = z.object({
   imported: z.literal(true),
   id: z.string(), // 项目 project_id（覆盖恢复 = 书架目标项目原 id；导入新书 = 沿用 zip 内 project.json 的 id）
@@ -788,15 +770,7 @@ export const deltaComputeResSchema: z.ZodType<ComputeStateResult> = z.object({
 
 // ============ outline 端点（「大纲操作」，严格三层） ============
 
-/**
- * 大纲节点 data 字段 schema（麦基《故事》字段集，outline.json「节点结构化信息」节）：
- * scene——goal/conflict_levels/value_from/value_to/tags；chapter——reversal/climax_scene
- * + 工作面四字段 status/tags/function/tension + 实际摘要 result_summary；volume——climax_scene/inciting_scene。
- * 宽松语义与 ENTITY_DATA_SCHEMAS 一致：
- * - `.passthrough` 允许未知字段（创作工具，用户自定义字段自由，未知字段原样保留透传）
- * - 引用字段（climax_scene/inciting_scene）仅类型校验（字符串），不校验存在性/范围（MVP 宽松）
- * 请求体 data 本体使用宽松 record（outlineCreateReqSchema），精确校验在服务端 route 层按层级选用
- */
+/** 大纲节点 data 字段 schema（麦基《故事》字段集）：scene——goal / conflict_levels / value_from / value_to / tags；chapter——reversal / climax_scene + 工作面四字段 status / tags / function / tension + 实际摘要 `result_summary`；volume——climax_scene / inciting_scene。宽松语义与 `ENTITY_DATA_SCHEMAS` 一致：`.passthrough` 允许未知字段原样保留，引用字段只校验类型不校验存在性；请求体 data 本体用宽松 record，精确校验在服务端路由按层级选用。 */
 export const sceneDataSchema = z
   .object({
     goal: z.string().max(1000).optional(), // 场景目标/欲望（麦基 Scene）
@@ -1146,13 +1120,7 @@ export const annotationReviewContextSchema = z
 
 export type AnnotationReviewContext = z.infer<typeof annotationReviewContextSchema>;
 
-/**
- * 行内补全的请求上下文（`context.completion`）——它是唯一接受客户端自由文本的上下文入参。
- *
- * - `chapter_id`：服务端据此**现读**章摘要 / 结构字段 / 上章结尾 / 本章出场实体名录；
- * - `before_cursor`：光標前正文。**空串合法**（章首 / 刚清空）；上限 = `INLINE_SUGGESTION_BEFORE_CHARS`，
- *   客户端截断留尾，服务端越界即 400（只校验不夹逼）。
- */
+/** 行内补全的请求上下文（`context.completion`）——**唯一接受客户端自由文本**的上下文入参：`chapter_id` 由服务端据此**现读**章摘要 / 结构字段 / 上章结尾 / 本章出场实体名录；`before_cursor` 为光标前正文，**空串合法**，上限 = `INLINE_SUGGESTION_BEFORE_CHARS`（客户端截断留尾，服务端越界即 400，只校验不夹逼）。 */
 export const completionContextSchema = z
   .object({
     chapter_id: z.string().min(1),
@@ -1708,15 +1676,7 @@ export const practiceStylePackPutReqSchema = z
   .strict();
 
 // ============ 云端存档（账号配置段） ============
-//
-// PUT /api/v1/cloud/config：写入云端账号配置与设备名、自动推送开关
-// - url / username：**空串 = 清空该项**（url+username+password 三项齐空 → 回到「未配置」）
-// - **凭据三件套要么齐、要么全无**：url 与 username 皆为空 ⇒ **password 一并丢弃**（避免磁盘留下已失效的密码）
-// - password：**缺省或空串 = 不修改**（响应从不回传，设置页表单留空即保留原值）
-// - **URL 内嵌 userinfo（`https://用户名:密码@host/dav`）直接 400 拒绝**（不静默剥离——那会让用户以为已生效）
-// - device：空串 = 回到缺省（简化 hostname）；语法规则执行点在 shared sanitizeDeviceName（非空时）
-// - autoPush：缺省 = 不修改（本机级开关，缺省 false）
-// - url 非空时的归一化（http(s) 绝对地址、去尾斜杠）在路由层校验（→ 400 VALIDATION_ERROR）
+// PUT /api/v1/cloud/config 的字段语义（空串 = 清空该项 / 凭据三件套齐或全无 / `password` 缺省不修改 / URL 内嵌 userinfo → 400 / `device` 与 `autoPush` 的缺省）见 docs/api/100-api-cloud.md「PUT /api/v1/cloud/config」。
 export const cloudConfigPutReqSchema = z
   .object({
     url: z.string().optional(),

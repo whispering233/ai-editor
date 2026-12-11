@@ -1,9 +1,4 @@
-// shared 测试装配基座（唯一入口）
-//
-// 约定与边界见 `docs/design/build.md`「测试装配（test-support）」：只搬 fixture **构造样板**
-// （大纲树的根信封 + 判别键 `type` + 版本戳），节点的 id / title / 软删标记 / data 等**取值**
-// 留在用例里（DAMP，不是 DRY：改字段名时该红的地方仍会红）。每个导出最多 2 个参数
-// （版本戳由工厂绑定，属于「传数据不传开关」）。
+// shared 测试装配基座（唯一入口）：只搬 fixture **构造样板**（大纲树的根信封 + 判别键 `type` + 版本戳），节点 id / title / 软删标记 / `data` 等**取值**留在用例里（DAMP：改字段名时该红的地方仍会红）。约定与边界见 docs/design/build.md「测试装配（test-support）」。
 
 import type {
   OutlineFileChapter,

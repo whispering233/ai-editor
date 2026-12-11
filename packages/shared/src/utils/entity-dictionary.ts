@@ -1,8 +1,4 @@
-// 实体词典（精度关键层）：把本书的人物 / 设定 / 地点名做成「最长优先」的整词覆盖。
-//
-// 为什么需要（口径见 docs/design/80-text-analysis.md §3.2）：`Intl.Segmenter` 的 ICU 词典是通用词典，人名与自造复合词会切成单字或半截（裴初霁 → 裴 / 初 / 霁，骨笛 → 骨 / 笛）；
-// 不覆盖词典，词云 / 词频 / 关键词里最该被看见的专有词会碎掉。命中区间直接作为整词词条，其余片段才交给分词器。
-// 纯函数模块（shared = 客户端打包安全，不碰数据库 / Node 内置）：入参是「实体名 + 可选假名」列表（由调用方从 db 取、已按未软删过滤）与待扫描文本。小说分析、人物正文提及、行内补全与写作页内联实体高亮共用这一份词典构建与匹配，禁止另写第二套正则。
+// 实体词典（精度关键层）：把本书人物 / 设定 / 地点名做成「最长优先」的整词覆盖——`Intl.Segmenter` 的通用词典会把人名与自造复合词切成单字或半截（口径见 docs/design/80-text-analysis.md §3.2），命中区间直接作为整词词条。纯函数模块（不碰数据库 / Node 内置）；小说分析、人物正文提及、行内补全与写作页内联实体高亮共用这一份构建与匹配，**禁止另写第二套正则**。
 
 import { MIN_ENTITY_WORD_LENGTH } from "../constants/mentions.js";
 import { compareCodeUnit } from "./compare.js";
@@ -35,12 +31,7 @@ export function escapeRegExpLiteral(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/**
- * 构建实体词典：
- * - 收 `name` 与 `alias`（去空白），长度 ≥ `MIN_ENTITY_WORD_LENGTH`，去重
- * - 排序 = 长度降序 + 同长码元序 → 正则交替集的**最长优先**由顺序保证
- * - 空词典 → `matcher = null`（调用方直接走分词器，不做空正则匹配）
- */
+/** 构建实体词典：收 `name` 与 `alias`（去空白）、长度 ≥ `MIN_ENTITY_WORD_LENGTH`、去重；排序 = 长度降序 + 同长码元序（正则交替集的**最长优先**由顺序保证）；空词典 → `matcher = null`（调用方直接走分词器，不做空正则匹配）。 */
 export function buildEntityDictionary(entries: readonly EntityNameEntry[]): EntityDictionary {
   const words = new Set<string>();
   for (const entry of entries) {

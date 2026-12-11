@@ -1,8 +1,4 @@
-// 人物正文提及的数值单源（契约 = docs/api/30-api-entity.md「GET /api/v1/entity/character/:id/mentions」）
-//
-// 只服务**提及索引**的展示与扫描：默认 / 上限章数、每章摘录条数、摘录上下文宽度。
-// `MIN_ENTITY_WORD_LENGTH` 同时服务小说分析的实体词典（短词不入典）与提及索引的 `indexable`
-// 判据——两处共用同一门槛，不要各写一份数字。
+// 人物正文提及的数值单源（契约 = docs/api/30-api-entity.md「GET /api/v1/entity/character/:id/mentions」）：默认 / 上限章数、每章摘录条数、摘录上下文宽度。`MIN_ENTITY_WORD_LENGTH` 同时服务实体词典与提及 `indexable` 判据——两处共用同一门槛，不要各写一份数字。
 
 /** 章列表默认返回条数（客户端首屏一页） */
 export const MENTION_DEFAULT_CHAPTER_LIMIT = 50;

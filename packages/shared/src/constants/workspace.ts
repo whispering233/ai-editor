@@ -1,8 +1,4 @@
-// 工作区类型（project.json 的 `kind`）常量与兜底（2026-10）
-//
-// 语义与不变式见 `docs/design/architecture.md`「工作区类型（kind）与能力收窄」，
-// 字段契约见 `docs/db/40-db-files.md`「`project.json`」与 `docs/api/10-api-project.md`。
-// **不 import zod**：纯常量 + 纯函数，客户端可安全经 shared 根入口打包。
+// 工作区类型（project.json 的 `kind`）常量与兜底：语义与不变式见 docs/design/architecture.md「工作区类型（kind）与能力收窄」。**不 import zod**：纯常量 + 纯函数，客户端可安全经 shared 根入口打包。
 
 /** 工作区类型：决定目录映射、AI 工具集与内核提示词、路由守卫与导航 */
 export type WorkspaceKind = "novel" | "practice";

@@ -1,18 +1,5 @@
-// 执行类工具：参考资料
-// execute_create_reference——propose_create_reference 确认后经 executeProposal 调度，
-// 复用 executeCreateEntity（type='reference' + data 合并），补 data.type 缺省 material。
-// 与其他执行工具同：不注册 registry（LLM 不可见）。
-//
-// 正文装载（与服务端约定一致）：
-// - 提案的 `data.content` = **纯文本摘录**（可含换行），落库时从 entities.data 拆出
-//   （`data` 只留 type/url/tags 等短字段）
-// - 真相 = `document_records.content`：按行拆为**段落块**（shared `plainTextToParagraphBlocks`
-//   ——每行一个 paragraph；不引 @blocknote，服务端不解析块语义，也不做 markdown 转换，
-//   作者在编辑器里自行排版）
-// - `content_text` = **由块内容重算**（shared `blocksToPlainMd`）——对齐 docs/db/10-db-novel.md
-//   「投影单一写入人」：投影只能从真相派生，提交的纯文本不得直接当投影落库
-//   （提交文本的单换行 ≠ 投影的块间空行，直落会让工具读到的文本与编辑器所见不一致）
-// - 同一事务写入：实体行与文档行要么都在，要么都不在
+// 执行类工具：`create_reference`——`propose_create_reference` 确认后经 `executeProposal` 调度，复用 `executeCreateEntity`（type='reference' + data 合并），补 `data.type` 缺省。同其它执行工具：**不注册 registry**（LLM 不可见）。
+// 正文装载：提案的 `data.content` = **纯文本摘录**（落库时从 `data` 拆出，`data` 只留 type / url / tags 等短字段），真相 = `document_records.content` 的**块数组**（shared `plainTextToParagraphBlocks` 按行拆段，不引 @blocknote、不做 markdown 转换）；`content_text` **由块内容重算**（`blocksToPlainMd`）——提交的纯文本**不得**直接当投影落库（单换行 ≠ 块间空行）。实体行与文档行同一事务。
 
 import { DEFAULT_REFERENCE_TYPE, blocksToPlainMd, plainTextToParagraphBlocks } from "@whispering233/ai-editor-shared";
 import { nowIso, upsertDocument, withTransaction } from "@whispering233/ai-editor-db";

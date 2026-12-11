@@ -1,8 +1,5 @@
-// 提案类工具：实体（「提案类」3 个）：propose_create_entity / propose_update_entity / propose_delete_entity
-//
-// 语义：AI 不能直接修改数据——build 函数只**产出提案对象**（buildProposal，prop_ 运行时 id），run 返回 { proposal_id, summary }（不含预览细节，防 LLM 误以为提案已生效而重复提案）；
-// **不落盘、不写任何数据**（本模块零写操作，执行工具的核心差异）；生成时校验引用实体存在且未软删（getEntity 已过滤软删），并采集其 updated_at 快照供确认时比对。
-// 参数单源 = packages/shared/src/types/tool.ts 的 propose*ArgsSchema（snake_case，与工具签名对齐）。
+// 提案类工具：实体（propose_create_entity / propose_update_entity / propose_delete_entity）。AI 不能直接修改数据——build 只**产出提案对象**，run 返回 `{ proposal_id, summary }`（不含预览细节，防 LLM 误以为已生效而重复提案）；**不落盘、不写任何数据**。
+// 生成时校验引用实体存在且未软删，并采集 `updated_at` 快照供确认时比对；参数单源 = `./schemas`（见 docs/api/tool-calling.md §提案类）。
 
 import { getEntity } from "@whispering233/ai-editor-db";
 import type { ProposeCreateEntityArgs, ProposeDeleteEntityArgs, ProposeUpdateEntityArgs } from "../schemas/index.js";

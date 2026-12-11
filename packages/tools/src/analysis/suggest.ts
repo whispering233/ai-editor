@@ -1,11 +1,5 @@
-// 分析类工具：suggest_connections（潜在关系发现）
-// 语义：为指定实体发现与同类型其他实体的潜在关联（启发式信号）：
-// - S1 共享场景（强信号）：两角色共同 appears_in 于同一大纲节点（同场戏出现过）
-// - S2 共同邻居（次信号）：两实体在实体关系图中共享直接关联实体（「朋友的朋友」）
-// 已存在直接关系的候选跳过；建议按信号强度降序取 SUGGESTION_LIMIT 条；relation_type 建议
-// ally（同场戏相识）/ ally（经中间人相识）。
-// 数据访问：db 查询层（getEntity/listEntities/listRelations）+ 纯函数图分析，无原生 SQL。
-// signal：全量候选 × 信号计算为长任务候选，循环中检查。
+// 分析类工具：suggest_connections（潜在关系发现）——信号 S1/S2、已存在关系跳过与取条上限见 docs/api/tool-calling.md §分析类。
+// 数据只经 db 查询层（getEntity / listEntities / listRelations）+ 纯函数图分析，无原生 SQL；全量候选 × 信号计算是长任务候选。
 
 import { getEntity, listEntities, listRelations } from "@whispering233/ai-editor-db";
 import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";

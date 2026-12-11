@@ -33,15 +33,8 @@ export function releaseNotesPageUrl(): string {
   return RELEASES_PAGE_URL;
 }
 
-/**
- * 抽取最近 `limit` 个版本的用户向要点。
- *
- * `limit` 按**版本段**计（含当前版本）：`limit = ABOUT_RELEASE_NOTE_LIMIT` 即「当前版本 + 之前 N−1 版」。
- * `Unreleased` 段永远跳过——它还没发布，出现在「关于」里只会让人以为装上了一个未发布的版本。
- *
- * @param markdown CHANGELOG 全文（构建期由 Node 读盘后传入）
- * @param limit 最多取几个版本段（≤0 → 空数组）
- */
+/** 抽取最近 `limit` 个版本的用户向要点（`limit` 按**版本段**计、含当前版本）；`Unreleased` 段永远跳过——它还没发布，出现在「关于」里只会让人以为装上了未发布的版本。
+ * `@param markdown` CHANGELOG 全文（构建期由 Node 读盘后传入）；`@param limit` ≤0 → 空数组。 */
 export function extractReleaseNotes(markdown: string, limit: number): ReleaseNoteEntry[] {
   const max = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
   if (max === 0) return [];

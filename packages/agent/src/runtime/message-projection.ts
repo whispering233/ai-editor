@@ -1,8 +1,4 @@
-// pi 运行时：消息 → 线协议投影（SSE 帧与历史回看共用同一份投影）
-// 【why 一层】thinking 全文可能极长，而流式期间已由 `thinking_delta` 下发过 ⇒ 帧/历史里只给「预览 + 可拉取标记」，
-// 全文走按需端点（契约见 docs/api/80-api-chat.md）；并抹平 pi 的原始消息形态，让 client 只面对文档登记过的字段。
-// 【why 一层】未知角色（pi 的 custom / bashExecution / branchSummary / compactionSummary 等）返回 null——
-// 文档的事件表只登记 user / assistant / tool 三类，多出来的角色没有消费方。
+// pi 运行时：消息 → 线协议投影（SSE 帧与历史回看共用同一份投影）：thinking 全文可能极长且流式期间已由 `thinking_delta` 下发过 ⇒ 帧 / 历史里只给「预览 + 可拉取标记」，全文走按需端点（docs/api/80-api-chat.md）；并抹平 pi 的原始消息形态，让 client 只面对文档登记过的字段。未知角色（pi 的 custom / bashExecution / branchSummary / compactionSummary 等）返回 null——事件表只登记 user / assistant / tool 三类。
 
 import type {
   AssistantMessage,

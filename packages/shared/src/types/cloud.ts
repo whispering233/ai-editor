@@ -1,8 +1,4 @@
-// 云端存档共享类型（纯类型文件——请求 schema 见 types/api.ts，不含任何运行时代码）
-//
-// 语义与不变式：`docs/design/40-cloud-sync.md`；端点契约：`docs/api/100-api-cloud.md`。
-// 客户端与服务端**共用同一份类型**（不各写一份响应形状）；备份条目的形状单源在
-// `types/backup.ts` 的 `BackupEntry`（本文件的 `CloudBackupEntry` 只是云端语义名）。
+// 云端存档共享类型（纯类型文件，请求 schema 见 `types/api.ts`）：语义与不变式 = docs/design/40-cloud-sync.md，端点契约 = docs/api/100-api-cloud.md。客户端与服务端**共用同一份类型**；备份条目形状单源 = `types/backup.ts` 的 `BackupEntry`（本文件的 `CloudBackupEntry` 只是云端语义名）。
 
 import type { BackupEntry } from "./backup.js";
 
@@ -29,16 +25,7 @@ export interface CloudAutoPushError {
   at: string;
 }
 
-/**
- * `cloud.json` 的 `books` 段（键 = `project.id`）：**本机视角**的书级同步状态。
- * 跨机器不共享（每台机器一份），字段含义见 `docs/design/40-cloud-sync.md` §7：
- * - `dirName`：云端书目录名缓存（改名后由回退扫描按 `-<id>` 后缀重新定位）
- * - `lastPushedFileName`：本机最后一次成功推送的云端文件名（冲突判定基准）
- * - `lastSeenHeadFileName`：本机最后一次看到的云端 head（推送后 / 拉取后更新）
- * - `lastSyncAt`：上次同步成功时刻（ISO 8601）
- * - `baseEntries`：**已停写**（2026-09 会话不进包后并集合并已取消）——字段仅读侧容忍，不再写入/使用
- * - `lastAutoPushAt` / `lastAutoPushError`：自动推送的节流基准与失败标记
- */
+/** `cloud.json` 的 `books` 段（键 = `project.id`）：**本机视角**的书级同步状态，跨机器不共享，字段含义见 docs/design/40-cloud-sync.md §7。`baseEntries` **已停写**（仅读侧容忍）；`lastAutoPushAt` / `lastAutoPushError` 是自动推送的节流基准与失败标记。 */
 export interface CloudBookSyncState {
   dirName?: string;
   /** **冲突判定基准**：本机最后一次成功**同步**（推送或拉取）到的云端文件名。推送时写本次推上去的份；拉取时写拉下来的那份（拉取后本机即基于该版本，再推送不应判冲突）。 */
@@ -155,14 +142,7 @@ export type CloudSyncState =
   | "remote-ahead" // 云端有更新且本机无改动（可拉取）
   | "conflict"; // 两边都有改动（需裁决）
 
-/**
- * `GET /api/v1/cloud/status` 响应（配置段 + `remote` + `local` + `state`，4/5 逐步落地）。
- *
- * 判定口径（定稿）：
- * - 「云端有更新」= 云端文件集合 ≠ `cloud.json` 里的 `lastSeenCloudFiles`（**不看时间戳**：跨机器时钟偏差会让 head 比较漏报；集合只计可解析备份名，`.tmp-*` 等不参与）
- * - 「本机有改动」= 创作数据（三文件 + `data.db-wal` + `AGENTS.md` 的 mtime）晚于 `lastSyncAt`
- * - 无同步记录（`lastSyncAt` 缺失）时按「本机有改动」处理（保守：先推/先拉由用户决定）
- */
+/** `GET /api/v1/cloud/status` 响应（判定口径见 docs/design/40-cloud-sync.md）：「云端有更新」= 云端文件集合 ≠ `cloud.json` 的 `lastSeenCloudFiles`（**不看时间戳**——跨机器时钟偏差会漏报；集合只计可解析备份名）；「本机有改动」= 创作数据 mtime 晚于 `lastSyncAt`；无同步记录时按「本机有改动」处理（保守，先推 / 先拉由用户决定）。 */
 export interface CloudStatus {
   /** webdav 三项（url/username/password）齐备且非空 */
   configured: boolean;
