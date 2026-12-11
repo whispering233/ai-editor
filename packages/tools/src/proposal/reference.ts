@@ -1,8 +1,5 @@
-// 提案类工具：参考资料（propose_create_reference）——AI 读到灵感/素材后建议保存为参考资料（外部素材/灵感笔记，非本书正文）
-//
-// 语义对齐提案工具：build 只产出提案对象（不落盘），run 返回 { proposal_id, summary }（不含预览细节，防 LLM 重复提案）；无引用对象（新实体 id 由执行时生成）；参数 = ./schemas 的 ProposeCreateReferenceArgs。
-// 执行：确认后 executeCreateReference 经 executeProposal 调度（executor/reference.ts）——content 是**纯文本摘录**，落库时从 data 拆出写进 document_records（不写 entities.data）。
-// 来源判重（2026-11）：带 url 且命中已有参考资料时，把「（该来源已存在《X》）」追加进一句话摘要（summary 恒显示，不另开 preview 字段）——**只告知不拦截**，提案照常产出。
+// 提案类工具：`propose_create_reference`——AI 读到灵感 / 素材后建议存为参考资料（外部素材 / 灵感笔记，非本书正文）。build 只产出提案对象（不落盘），run 返回 `{ proposal_id, summary }`；参数 = `./schemas` 的 `ProposeCreateReferenceArgs`。
+// 执行经 `executor/reference.ts`（`content` 是**纯文本摘录**，落库时从 `data` 拆出写进 `document_records`）。来源判重（带 url 且命中已有条目）只把「（该来源已存在《X》）」追加进一句话摘要——**只告知不拦截**，提案照常产出。
 
 import { normalizeSourceUrl, REFERENCE_EXCERPT_PREVIEW_CHARS, truncate } from "@whispering233/ai-editor-shared";
 import { listEntities } from "@whispering233/ai-editor-db";

@@ -1,11 +1,5 @@
-// 查询类工具：网页抓取（fetch_content，DeepSeek 单供应商）
-//
-// 口径（docs/api/tool-calling.md「外部检索（自动）」的 fetch_content 段）：
-// - **只在摘要不够时打开原文**：一次调用 = 一次上游请求（按次计费），**无缓存、无续读工具**
-// - 工具层职责：注入检查（port 未注入即抛错，不静默返回空）、URL 校验、结果原样返回
-//   （正文长度交给运行时按单条预算截断——工具层不裁剪，否则「数据不完整」的告知会失效）
-// - 网络与凭据**都不在这里**：`FetchPagePort` 由 server 注入（`packages/server/src/fetch.ts`）
-// - 只读：不写库、不落盘、与正文 / 参考资料没有任何写入关系
+// 查询类工具：网页抓取（fetch_content）——口径见 docs/api/tool-calling.md §外部检索：**只在摘要不够时打开原文**，一次调用 = 一次上游请求（按次计费），**无缓存、无续读工具**。
+// 工具层只管注入检查（port 未注入即抛错，不静默返回空）、URL 校验与结果原样返回（长度由运行时按单条预算截断，工具层不裁剪，否则「数据不完整」的告知会失效）；网络与凭据**都不在这里**（`FetchPagePort` 由 server 注入）；**只读**：不写库、不落盘。
 
 import type { ToolContext } from "../context.js";
 import { MAX_FETCH_URL_CHARS, type FetchContentArgs, type FetchedPage } from "../schemas/index.js";

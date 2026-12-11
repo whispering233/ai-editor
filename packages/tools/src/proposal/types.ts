@@ -19,12 +19,7 @@ export interface ProposalReference {
   id: string;
  /** 快照：实体/关系用自身 updated_at；大纲节点用节点级 updated_at */
   updated_at: string;
- /**
- * 确认时的校验方式（缺省 "version"，语义不变）：
- * - "version"：存在且未软删 + updated_at 一致（常规引用）
- * - "exists"：只校验存在且未软删，**忽略 updated_at**——仅用于大纲父容器
- * （`refOutlineNodeExists`）；updated_at 仍写入供诊断/展示，确认时不参与比对
- */
+ /** 确认时的校验方式（缺省 "version"，语义不变）："version" = 存在且未软删 + `updated_at` 一致；"exists" = 只校验存在且未软删、**忽略 `updated_at`**（仅用于大纲父容器 `refOutlineNodeExists`，快照仍写入供诊断 / 展示、不参与比对）。 */
   check?: "version" | "exists";
 }
 
@@ -127,16 +122,8 @@ export function requireOutlineNode(ctx: ToolContext, nodeId: string): OutlineFil
   return node;
 }
 
-/**
- * 按 id 取**章**节点（存在且未软删 + `type === "chapter"`）；否则抛错。
- * **锚点仅章**：伏笔锚点（埋设/推进/回收）与变更记录锚点
- * 一律为章——卷太粗、场景太碎（见 `docs/db/10-db-novel.md` 预定义关系类型表、
- * `docs/design/10-data-model.md` §14.7）。
- * 与 REST 创建路径（`server/src/routes/relation.ts` / `server/src/routes/delta.ts` 校验）同口径；
- * **executor 直写 db 绕过 REST 校验**，故提案层与 executor 层都调本函数（双管）。
- *
- * @param label 错误文案前缀（默认「伏笔锚点」；变更记录锚点传入「变更记录锚点」）
- */
+/** 按 id 取**章**节点（存在且未软删 + `type === "chapter"`），否则抛错。**锚点仅章**：伏笔锚点与变更记录锚点一律为章（卷太粗、场景太碎，见 docs/design/10-data-model.md §4）；与 REST 创建路径同口径，**executor 直写 db 绕过 REST 校验**故提案层与 executor 层都调本函数（双管）。
+ * `@param label` 错误文案前缀（默认「伏笔锚点」；变更记录锚点传「变更记录锚点」）。 */
 export function requireChapterNode(ctx: ToolContext, nodeId: string, label = "伏笔锚点"): OutlineFileNode {
   const node = requireOutlineNode(ctx, nodeId);
   if (node.type !== "chapter") {

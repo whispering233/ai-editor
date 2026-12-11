@@ -1,8 +1,4 @@
-// 桌面版主进程（ESM）。
-//
-// 职责（`docs/design/50-desktop.md` §1/§2）：解析书库位置（`<userData>/desktop.json`，首次启动弹
-// 原生目录选择框）→ 主进程内 in-process 启动 server → 窗口加载 `http://127.0.0.1:<实际端口>`
-// （与前端相对路径 API_BASE 同源）。**不开子进程**、**不依赖 `process.cwd()` / 命令行参数**。
+// 桌面版主进程（ESM）：解析书库位置 → 主进程内 in-process 启动 server → 窗口加载 `http://127.0.0.1:<实际端口>`（与前端相对路径 `API_BASE` 同源）。**不开子进程**、**不依赖 `process.cwd()` / 命令行参数**（职责见 docs/design/50-desktop.md §1/§2）。
 import {
   app,
   BrowserWindow,
@@ -52,13 +48,7 @@ let closing = false;
 /** 主窗口（单实例唤起要 restore + focus；`closed` 后置空，避免对已销毁窗口操作） */
 let mainWindow: BrowserWindow | null = null;
 
-/**
- * 单实例（`50-desktop.md` §1「单实例」）：拿不到锁的第二个实例**不建窗、不启 server**，
- * 把这次启动交给已有实例的 `second-instance` 处理器后立即退出。
- *
- * 申请必须早于 `whenReady`：晚申请等于让后来者先把 server 与窗口建出来再退出，
- * 那段窗口期正是「端口段被自己占用 ⇒ origin 变化 ⇒ `localStorage` 偏好重置」的来源。
- */
+/** 单实例（docs/design/50-desktop.md §1）：拿不到锁的第二个实例**不建窗、不启 server**，把这次启动交给已有实例的 `second-instance` 后立即退出。申请**必须早于 `whenReady`**——晚申请等于让后来者先把 server 与窗口建出来再退出，那段窗口期正是「端口段被自己占用 ⇒ origin 变化 ⇒ localStorage 偏好重置」的来源。 */
 const singleInstance = app.requestSingleInstanceLock();
 
 async function closeServer(): Promise<void> {
@@ -348,14 +338,7 @@ function guardNavigation(win: BrowserWindow, port: number): void {
   });
 }
 
-/**
- * 解析书库位置（创作根）：
- * - 已配置 → 优先用它（目录被手工删掉时重建）；**该位置不可用**（盘拔了/被删了/无写权限）→ 走候选链回退。
- * - 未配置（首次启动）→ 直接从候选链选第一个可用的（**不弹对话框**：先让用户进得去软件，
- *   要不要换目录是之后的决定，设置页「通用 → 书库位置」随时可改）。
- *
- * 候选链与「为什么需要它」见 `config.ts` 的 `libraryRootCandidates`。全部不可用才抛错。
- */
+/** 解析书库位置（创作根）：已配置就优先用它（目录被手工删掉时重建），该位置不可用（盘拔 / 被删 / 无写权限）→ 走候选链回退；未配置（首次启动）→ 直接取候选链第一个可用项（**不弹对话框**，先让用户进得去软件）。候选链见 `config.ts` 的 `libraryRootCandidates`；全部不可用才抛错。 */
 function resolveLibraryRoot(): string {
   const userData = app.getPath("userData");
   const configFile = desktopConfigPath(userData);

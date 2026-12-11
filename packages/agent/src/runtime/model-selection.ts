@@ -1,8 +1,4 @@
-// 模型激活 / 回落的纯规则（无 pi 依赖，可单测）——口径见 `docs/design/architecture.md`「模型激活与回落规则单源」。
-// 唯一规则：pi settings 的 `defaultProvider` + `defaultModel` 在目录里**真能取到**就用它，否则取首个可用模型；
-// 两者都没有 → `null`，错误语义留在调用点（server `resolveActiveSelection` 返回 `null`；
-// agent `resolveDefaultModel` 抛 `NoModelConfiguredError`）。
-// **为什么必须单源**：两份实现分叉的可见症状是「设置页显示 A、聊天实际用 B」，且不报错。
+// 模型激活 / 回落的纯规则（无 pi 依赖，可单测）——口径与单源纪律见 `docs/design/architecture.md`「模型激活与回落规则单源」：settings 的 `defaultProvider` + `defaultModel` 在目录里**真能取到**就用它，否则取首个可用模型；两者都没有 → `null`，错误语义留在调用点（server `resolveActiveSelection` 返 null，agent `resolveDefaultModel` 抛 `NoModelConfiguredError`）。两份实现分叉的可见症状是「设置页显示 A、聊天实际用 B」且不报错。
 export interface ModelRef {
   provider: string;
   modelId: string;

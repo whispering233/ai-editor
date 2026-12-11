@@ -125,12 +125,7 @@ function chapterNumbersOf(chapterIndex: ChapterIndex, relations: readonly Relati
   return out;
 }
 
-/**
- * 健康指标计算（**纯函数，不修改任何输入**——绝不写回 data）：
- * - age：current - 最早埋设章（plants 章节序 min）
- * - dormancy：current - 最后活跃章（advances 章节序 max；无 advances → 埋设章——埋下后从未推进）
- * - stale/overdue/ready_to_resolve/blocked 见 HookHealth 注释
- */
+/** 健康指标计算（**纯函数，不修改任何输入**——绝不写回 `data`）：age / dormancy 的口径与 stale / overdue / readyToResolve / blocked 见 `HookHealth`（判据单源 = docs/design/85-diagnostics.md §2.4）。 */
 export function computeHookHealth(
   chapterIndex: ChapterIndex,
   rec: HookRecord,
@@ -406,22 +401,7 @@ export interface HookOpportunity {
   reason: string;
 }
 
-/**
- * 埋设机会发现（find_hook_opportunities(outline_node_id)）：
- * **输入为章节点**——卷/场景 → 抛错（输入类型错误，与 propose_add_delta 非章拒绝同口径）；
- * 章不存在/已软删 → null。章级叙事特征 = 本章自身与其下场景**聚合**（锚点仅章后，
- * 埋设/在场/麦基字段可能落在章或其场景上，各规则按子树口径判定）：
- * - R1 无伏笔埋设（章或其场景无 plants 关系）→ mystery（悬念/谜团）
- * - R2 角色在场 ≥ 2（appears_in 目标为章或其场景，按角色去重）→ relationship（人物关系）
- * - R3 任一场景冲突含外部层面（extra_personal）→ world_building（世界观）
- * - R4 任一场景价值转向（value_from ≠ value_to 且均非空）→ character_growth（角色成长）
- * R3/R4 的 reason 带「命中计数 / 本章场景总数 + 最典型场景名」——章级聚合后单点信息会丢，
- * 而麦基口径下 R4 在成熟大纲里近乎恒真（「没有不转折的场景」），计数是判别信息的兜底。
- * **「最典型」判据 = 子树先序遍历第一个命中场景**（确定性；不做「冲突层最多」这类启发式猜测）。
- * **可见性**：软删节点**及其整棵子树**不参与任何规则（R1/R2 的 `subtreeIds`、
- * R3/R4 的命中集/分母/最典型均只算未软删节点）——同 `suggest_hook_payoff` 的 `node.deleted` 过滤
- * 与「查询类工具默认过滤软删对象」契约。
- */
+/** 埋设机会发现（find_hook_opportunities）：输入**只接受章节点**（非章 → 抛错，同 `propose_add_delta`；不存在 / 已软删 → null）。R1–R4 → 建议类型的映射、章级聚合、最典型判据与软删排除见 docs/api/tool-calling.md §伏笔分析工具 —— 软删节点**及其整棵子树**不参与任何规则、计数与分母。 */
 export function runFindHookOpportunities(ctx: ToolContext, args: FindHookOpportunitiesArgs, signal?: AbortSignal): { opportunities: HookOpportunity[] } | null {
   const tree = readOutlineFile(ctx.outlineDir);
   const node = findOutlineNode(tree, args.outline_node_id);
@@ -510,16 +490,7 @@ export interface HookConflict {
   description: string;
 }
 
-/**
- * 伏笔矛盾检测（detect_hook_conflicts，无参全项目扫描）：
- * - R1 循环依赖（error）：A depends_on B 且 B depends_on A——永远无法同时回收
- * **限制（MVP）**：仅检测二元互依赖（A↔B）；三节点及以上长环零检出——依赖图按
- * depends_on 稀疏构建，长环罕见，需 DFS 找环（后续切片评估），此处明示不静默承诺
- * - R2 依赖已废弃（error）：A depends_on B 且 B abandoned——依赖永远无法满足
- * - R3 回收早于埋设（error）：resolves 节点章节 < plants 节点章节——时间悖论
- * - R4 推进早于埋设（error）：advances 节点章节 < plants 节点章节——时间悖论
- * 输出按 (hook_a, hook_b) 稳定排序；signal：循环中检查。
- */
+/** 伏笔矛盾检测（detect_hook_conflicts，无参全项目扫描）：R1–R4 规则与「只检二元互依赖」的 MVP 限制见 docs/api/tool-calling.md §伏笔分析工具；输出按 (hook_a, hook_b) 稳定排序。 */
 export function runDetectHookConflicts(ctx: ToolContext, _args: DetectHookConflictsArgs, signal?: AbortSignal): { conflicts: HookConflict[] } {
   const chapterIndex = buildChapterIndex(ctx);
   const { hooks, hookStatuses } = collectHooks(ctx, signal);

@@ -1,8 +1,5 @@
-// 能力面板（character.data.ability_panel）纯函数库：结构防御解析 / 顶层分组名 / 叶子路径枚举 / 模板派生深拷贝 / 值类型判定。
-// 契约：docs/db/10-db-novel.md「人物 data 分层」（结构不变式）、docs/design/10-data-model.md §14（结构人工编辑、只有已存在叶子可被 Delta 改、模板派生 = 结构快照深拷贝）。
-// 消费方：db 列表摘要与统计、变更记录的叶子字段路径、人物页 panel-tree、面板模板与「从角色复制」。
-// 宽校验契约：**任何非法结构都不得抛错**——读取端按「空面板 / 跳过坏元素」处理（坏 JSON 不能打挂 computeState 或列表接口）；**读端自动规范化（幂等）**：`panelLeafPaths` / `panelTopLevelNames` / `cloneAbilityPanel`
-// 接受 `unknown` 并在内部先过 `parseAbilityPanel`，消费方不得假定 `data.ability_panel` 是规范形状。路径解析口径（docs/design/10-data-model.md §4）：点分路径的**数组段按同层 `name` 匹配、取先序第一个**；名字含 `.` 或同层重名属**已知歧义**（解析侧不拒绝，UI 给防呆提示）；前缀由 `abilityPanelFieldPath` 统一拼接，消费方禁止手拼。
+// 能力面板纯函数库：结构防御解析 / 顶层分组名 / 叶子路径枚举 / 模板派生深拷贝 / 值类型判定。契约 = docs/db/10-db-novel.md「人物 data 分层」、docs/design/10-data-model.md §14（结构人工编辑、只有已存在叶子可被 Delta 改、模板派生 = 结构快照深拷贝）。
+// 宽校验契约：**任何非法结构都不得抛错**（读取端按「空面板 / 跳过坏元素」处理，坏 JSON 不能打挂 computeState 或列表接口）；读端自动规范化且幂等，消费方**不得**假定 `data.ability_panel` 是规范形状；点分路径的数组段按同层 `name` 取先序第一个，前缀由 `abilityPanelFieldPath` 统一拼接，消费方禁止手拼。
 
 import type { AbilityPanelLeaf, AbilityPanelNode } from "../types/ability-panel.js";
 
@@ -56,14 +53,7 @@ export function cloneAbilityPanel(panel: unknown): AbilityPanelNode[] {
   return parseAbilityPanel(panel).map(cloneAbilityNode);
 }
 
-/**
- * UI 值输入 → 存储值：
- * - `trim` 后为空串/纯空白 → `undefined`（空值，叶子允许）
- * - 纯数字字面量 → `number`（`"12"` → 12）；超出双精度可表示范围（非有限数）→ 退回 `string`
- * - 其余非空文本 → `string`（原样去首尾空白）
- *
- * 已知瑕疵：`"007"` 存为 `7`（丢前导零——数值语义）；需保留前导零时写非纯数字文本（如 `"007级"`）。
- */
+/** UI 值输入 → 存储值（**判定单源**：面板行内输入与「+ 新建变更」的叶子值输入都消费它）：trim 后空 / 纯空白 → `undefined`（空值，叶子允许）；纯数字字面量 → `number`（非有限数退回 `string`）；其余非空文本 → `string`。已知瑕疵：`"007"` 存为 `7`（丢前导零——数值语义），要保留就写非纯数字文本。 */
 export function coerceAbilityValue(raw: string): AbilityPanelValue | undefined {
   const trimmed = raw.trim();
   if (trimmed === "") return undefined;

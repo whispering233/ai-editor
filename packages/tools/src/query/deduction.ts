@@ -1,15 +1,5 @@
-// 查询类工具：推演边界标记只读
-// get_deduction_marks——作者在大纲树上标定的「推演边界」（project.json `deduction_nodes`）。
-//
-// 口径（docs/api/tool-calling.md「推演边界」、docs/design/10-data-model.md §15）：
-// - 标记的**角色 / 文案 / 章号 / 顺序一律来自 shared `buildDeductionMarks`**（唯一编号口径
-//   `orderVisibleChapters` 的下游），本文件不重算章号、不手抄徽标文案；软删与已 purge 的 id
-//   在读侧过滤（不变式 6：读侧过滤，不自动清理）
-// - `path` = 根 → 章的标题链**去掉虚拟 root**（卷标题 + 章标题；存量直挂 root 的章只有章标题）
-// - `spans[]` = 相邻标记之间的区间骨架：`middle` = 可见章先序中**严格位于两端之间**的章
-//   （不含两端标记），`chapter_count` = `middle.length`，`written_chapters` = `middle` 中
-//   正文投影（`document_records.content_text`）非空的章数
-// - **只读**：工具面没有任何增删推演边界的提案 / 执行工具——推演边界是作者的判断
+// 查询类工具：推演边界标记只读（get_deduction_marks，读 project.json 的 `deduction_nodes`）。角色 / 文案 / 章号 / 顺序一律来自 shared `buildDeductionMarks`（唯一编号口径 `orderVisibleChapters` 的下游）——本文件不重算章号、不手抄徽标文案；软删与已 purge 的 id 在读侧过滤（不自动清理）。
+// `path`（根 → 章的标题链，去掉虚拟 root）与 `spans[]`（区间骨架：`middle` / `chapter_count` / `written_chapters`）的字段口径见 docs/api/tool-calling.md「推演边界」。**只读**：工具面没有任何增删推演边界的工具——边界是作者的判断。
 
 import {
   findOutlineNode,

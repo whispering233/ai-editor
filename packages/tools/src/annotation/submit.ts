@@ -1,19 +1,5 @@
-// 提交工具：submit_annotations（段落批注，2026-12）
-//
-// 语义（docs/design/95-annotations.md §3.3–§3.4、docs/api/tool-calling.md「段落批注」）：
-// 批注**不是提案**——它是 AI 自己的产出（同练习 / 推演提交工具族：直接写库、`details` 随帧下发），
-// 不改任何创作数据。工具**只写批注表**，不写正文（红线的结构保证：本文件里没有 `writeFile`）。
-//
-// 四条校验（**整批任一失败即抛错，不写半批**）：
-// 0. `kind` 由 schema 枚举挡（4 类；`general` 不在枚举）
-// 1. `quote` 必须是该章 `content_text` 的子串 —— 挡住「编造一句没写过的话来锚定」
-// 2. `quote` 必须**落在同一个块内**（不含空行）—— 客户端按块渲染高亮，跨段引文必落 orphan
-// 3. 条数 1..N 由 schema 挡；空字段同理（`minLength: 1`）
-// 4. 同章同 `quote` 且 `status = open` 的已存在 ⇒ **跳过并计入 `skipped`**（重审同一章是常态，
-//    不该因此报错；已 resolved / dismissed 的不算占位，重审可以再提一次）
-//
-// 返回值：`ToolAckResult` 信封——`ack` 一句话（写入 N / 跳过 M），`details` = 落库结果
-// （新建的批注行 + 跳过的原句）。信封拆分在 agent 适配层，见 `registry.ts` 的注释。
+// 提交工具：submit_annotations（段落批注）——批注**不是提案**，是 AI 自己的产出：只写批注表、**不写正文**（结构保证：本文件没有 `writeFile`），`ack + details` 信封的拆分在 agent 适配层（见 `registry.ts` 的 `ToolAckResult`）。
+// 四条校验与「整批任一失败即抛错、不写半批」的口径 = docs/design/95-annotations.md §3.3；返回值形状与常量见同文档 §3.4。
 
 import { insertAnnotation, findOpenAnnotationByQuote, type AnnotationRow } from "@whispering233/ai-editor-db";
 import type { ToolContext } from "../context.js";

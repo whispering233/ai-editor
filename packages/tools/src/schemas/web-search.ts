@@ -1,8 +1,4 @@
-// 工具参数 schema：外部检索（web_search）
-//
-// 契约见 docs/api/tool-calling.md「外部检索（自动）」：**只做检索，不做正文抓取、不落盘缓存**；过滤语法直接写在 query 里（DeepSeek 支持 `site:` / `-site:` / `after:` / `lang:` / `"精确短语"`），
-// 不自造 recency / domain 一类结构化字段——参数面越宽，模型越容易编出不存在的语义。
-// 上限常量**只在本文件定义**：schema 与工具描述（`../index.ts`）都从这里插值，散文与注释只引常量名、不复述数字（docs/…「数值单源」）。
+// 工具参数 schema：外部检索（web_search）——契约见 docs/api/tool-calling.md §外部检索：**只做检索，不做正文抓取、不落盘缓存**；过滤语法直接写在 query 里（`site:` / `-site:` / `after:` / `lang:` / 精确短语），不自造 recency / domain 一类结构化字段（参数面越宽，模型越容易编出不存在的语义）。上限常量只在本文件定义：schema 与工具描述都从这里插值。
 
 import { Type, type Static } from "@earendil-works/pi-ai";
 

@@ -1,15 +1,5 @@
-// 工具注册表：统一工具定义结构 + 注册/查询 API + 参数校验入口
-// registerTool 挂载新工具；executor 通过 getTool(name) 按名调度。
-//
-// 定义结构 { name, description, parameters, permission, scope, run }：
-// - parameters：TypeBox 参数 schema（运行时即 JSON Schema；执行前 preflight 校验，
-//   批量 tool_call 先全部校验再执行）；校验失败即抛错（executor 统一转结构化 tool_result 喂回 LLM）
-// - permission：TOOL_PERMISSION.AUTO（自动）/ PROPOSAL（提案确认）两级（「工具分级」）
-// - scope：ToolScope（工作区作用域）——装配层按当前工作区 `kind` 过滤（shared `isToolScopeRegistered`）；
-//   **必填**：漏标 = 该工具的工作区归属未定，工具集按 kind 收窄即失效
-// - run(ctx, args)：同步执行，返回 JSON 可序列化结果；抛错即失败（不把失败编码进正常 content）
-//
-// 注册语义：重复注册同名工具抛错（防后续切片扩展时撞名；注册表是唯一事实来源）。
+// 工具注册表：统一工具定义结构（`name` / `description` / `parameters` / `permission` / `scope` / `run`）+ 注册 / 查询 API + 参数校验入口；executor 按名 `getTool` 调度。
+// `scope` **必填**（漏标 = 工作区归属未定，按 `kind` 收窄即失效；装配侧过滤 = shared `isToolScopeRegistered`）；`parameters` 是 TypeBox schema（运行时即 JSON Schema），批量 tool_call 先全部校验再执行、校验失败即抛错；`run` 同步执行，抛错即失败（不把失败编码进正常 content）。重复注册同名工具抛错——注册表是唯一事实来源。权限两级见 docs/api/tool-calling.md §工具分级。
 
 import { validateToolArguments, type JsonObject, type Static, type TSchema } from "@earendil-works/pi-ai";
 import { TOOL_SCOPES, type ToolPermission, type ToolScope } from "@whispering233/ai-editor-shared";

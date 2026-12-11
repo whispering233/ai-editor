@@ -1,11 +1,5 @@
-// 查询类工具：外部检索（web_search，DeepSeek 单供应商）
-//
-// 口径（docs/api/tool-calling.md「外部检索（自动）」）：
-// - **只做检索**：`need_content` 恒 false（只回摘要，正文是否打开由用户决定），不落盘缓存
-// - 工具层职责只有三件：注入检查（port 未注入即抛错，不静默返回空）、query 空白校验、
-//   结果投影（**空字段省略** + `summary` 为空回落 `snippet` + 摘要仅做异常上限截断，**不改顺序**——顺序是上游相关性序）
-// - 网络与凭据**都不在这里**：`WebSearchPort` 由 server 注入（`packages/server/src/web-search.ts`）
-// - 每次成功请求按次计费，但这笔费用**不进会话 token 账目**（那里只有模型用量）
+// 查询类工具：外部检索（web_search）——口径见 docs/api/tool-calling.md §外部检索。工具层只有三件事：注入检查（port 未注入即抛错，不静默返回空）、query 空白校验、结果投影（**空字段省略** + `summary` 为空回落 `snippet` + 摘要仅做异常上限截断，**不改顺序**——顺序是上游相关性序）。
+// **只做检索**（`need_content` 恒 false，是否打开原文由用户决定）、不落盘缓存；网络与凭据**都不在这里**（`WebSearchPort` 由 server 注入）；按次计费但**不进会话 token 账目**（那里只有模型用量）。
 
 import type { ToolContext } from "../context.js";
 import {

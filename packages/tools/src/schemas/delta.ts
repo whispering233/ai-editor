@@ -1,8 +1,4 @@
-// 工具参数 schema：Delta 域（compute_state / get_delta_history + 单条变更共用 schema）
-//
-// deltaChangeSchema 与 shared `types/api.ts` 的 zod `deltaChangeSchema`（REST 入参校验）
-// 同构：字段/可选性/联合类型逐项对齐；此处用 TypeBox 是为工具参数校验与模型 schema 同源。
-// 嵌套对象 `additionalProperties: false` 与旧 zod `toJSONSchema()` 输出一致（模型-facing schema 不变）。
+// 工具参数 schema：Delta 域（compute_state / get_delta_history + 单条变更共用）。`deltaChangeSchema` 与 shared `types/api.ts` 的 zod schema 同构（字段 / 可选性 / 联合类型逐项对齐）；此处用 TypeBox 是为工具参数校验与模型 schema 同源，嵌套对象 `additionalProperties: false` 与旧 zod `toJSONSchema()` 输出一致（模型-facing schema 不变）。
 
 import { Type, type Static } from "@earendil-works/pi-ai";
 import { stringEnum } from "./helpers.js";

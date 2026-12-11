@@ -1,16 +1,6 @@
-// 查询类工具：章正文只读
-// get_chapter_text——AI 需要看「作者到底写了什么」时按需拉取（分析节奏、核对与设定的冲突、
-// 评价具体段落）。
-//
-// 口径（docs/api/tool-calling.md「正文只读查询（2026-09）」、
-// `docs/design/10-data-model.md` §13）：
-// - text = `document_records.content_text`（**服务端派生的轻量 md 投影**）——块 JSON 原文
-//   只服务编辑器，绝不进模型上下文
-// - 分页：offset / 长度均为 **JS 字符串下标**（与 `charCount` 同源口径）；截断时 text 末尾
-//   附续读提示（「截断必须显式告知」，docs/design/20-context.md §2 不变式）
-// - 节点必须存在、未软删且 `type === "chapter"`（复用提案层 requireChapterNode——与
-//   propose_add_delta 的章级口径同源，非章抛错）；未写过正文 → char_count=0、text=""（不报错）
-// - **只读**：工具面不存在任何正文/文档写工具（结构性保证，非提示词约束）
+// 查询类工具：章正文只读（get_chapter_text / search_manuscript）——口径见 docs/api/tool-calling.md「正文只读查询」。
+// text = `document_records.content_text`（**服务端派生的轻量 md 投影**；块 JSON 只服务编辑器，**绝不进模型上下文**）；分页用 JS 字符串下标（与 `charCount` 同源），截断时末尾附续读提示（**截断必须显式告知**，docs/design/20-context.md §2 不变式）。
+// `requireChapterNode` 保证章级（非章抛错，与 `propose_add_delta` 同源）；未写过正文 → `char_count=0`、`text=""`（不报错）。**只读**：工具面不存在任何正文写工具（结构性保证，非提示词约束）。
 
 import { deriveChapterOrder, getChapterNumber, getDocument, getDocumentTexts, readOutlineFile, searchChapterIds } from "@whispering233/ai-editor-db";
 import { stripDeletedNodes } from "@whispering233/ai-editor-shared";
@@ -130,17 +120,8 @@ function makeSnippet(text: string, query: string): string {
   return `${start > 0 ? "…" : ""}${body}${end < text.length ? "…" : ""}`;
 }
 
-/**
- * 正文检索（search_manuscript(query, offset?) → 命中章列表，按阅读序）。
- *
- * - 检索 = `document_records.content_text LIKE %query%`（`owner_kind='chapter'`；**不上 FTS5**——
- *   157 万字全表扫实测 5–9ms，检索量级不配一个索引结构 / 迁移）
- * - 排序 = 阅读序（卷序 → 卷内章序，复用 `deriveChapterOrder`）；软删章不出现
- * - 分页 = offset + `MAX_MANUSCRIPT_SEARCH_HITS` 一页；未取完 → truncated + next_offset（同 search_entities）
- * - 正文按页取（`getDocumentTexts`）：命中全书时也不必把 157 万字拉进内存求片段
- *
- * @throws query 空串 / 纯空白（否则退化为「列出全部已写章」）；offset 非非负整数
- */
+/** 正文检索（search_manuscript → 命中章列表，按阅读序）：`document_records.content_text` 的 `LIKE %query%`（`owner_kind='chapter'`；**不上 FTS5**——157 万字全表扫实测 5–9ms）；排序 = `deriveChapterOrder` 阅读序，软删章不出现；分页 = offset + `MAX_MANUSCRIPT_SEARCH_HITS`（未取完附 `truncated` / `next_offset`）；正文按页取（`getDocumentTexts`），命中全书也不把全文拉进内存。
+ * `@throws` query 空串 / 纯空白（否则退化为「列出全部已写章」）、offset 非非负整数。 */
 export function runSearchManuscript(ctx: ToolContext, args: SearchManuscriptArgs): SearchManuscriptResult {
   const query = args.query.trim();
   if (query === "") {

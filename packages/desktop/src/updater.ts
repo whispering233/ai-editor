@@ -1,8 +1,4 @@
-// 桌面版自动更新（Windows 安装态专属）。契约：`docs/design/50-desktop.md` §5.2。
-//
-// 形态：electron-updater（exact pin，与 electron-builder 同线）+ GitHub Releases（仓库 public ⇒ 不塞 token）。
-// **只对 Windows NSIS 安装态生效**：其他平台不出包也不检查。两条硬约定：① 提示与安装在 `update-downloaded`
-// 之后（下载期间不打扰）；② 安装前必须先 `await closeServer()`——安装器要替换正在运行的程序文件。
+// 桌面版自动更新（Windows 安装态专属，契约 = docs/design/50-desktop.md §5.2）：electron-updater（exact pin，与 electron-builder 同线）+ GitHub Releases（仓库 public ⇒ 不塞 token）。**只对 Windows NSIS 安装态生效**：提示与安装在 `update-downloaded` 之后（下载期间不打扰），且安装前**必须**先 `await closeServer()`——安装器要替换正在运行的程序文件。
 import { app, dialog, type BrowserWindow } from "electron";
 import { releaseTagUrl } from "@whispering233/ai-editor-shared";
 import { UPDATE_PROMPT_BUTTONS, UPDATE_PROMPT_DEFAULT_INDEX, updatePromptAction } from "./update-prompt.js";

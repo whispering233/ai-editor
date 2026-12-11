@@ -1,8 +1,5 @@
-// 剧情推演类型 + zod schema（**端点契约单源**：docs/api/140-api-deduction.md 的字段逐个对应）
-//
-// 命名口径（同 `api.ts` 文件头）：**请求体 snake_case / 响应体 camelCase**。**两处有意例外（`DeductionAnchor` / `DeductionParams`）**：它们是**输入形状**，又会在响应里原样回显
-// （`session.anchor` / `draft.anchor` / `round.params`）——若响应侧再 camelCase 一份，落库（tools）、注入展开（server）、提升解析（server）三处都要各写一层字段转换，收益为零，且转换漏一处就是静默错值。
-// 故两者统一 snake_case。本文件只依赖叶子模块（constants + `schema-base.ts`）：**禁止 import `./api.js`**——`api.ts` 的 `chatSendReqSchema` 要引用本文件的 `deductionContextSchema`，反向引用会形成循环初始化。
+// 剧情推演类型 + zod schema（**端点契约单源**：docs/api/140-api-deduction.md 的字段逐个对应）。命名口径同 `api.ts`（请求 snake_case / 响应 camelCase），**两处有意例外** `DeductionAnchor` / `DeductionParams`：它们是输入形状又原样回显，统一 snake_case。
+// **禁止 import `./api.js`**：`api.ts` 的 `chatSendReqSchema` 要引用本文件的 `deductionContextSchema`，反向引用会形成循环初始化；本文件只依赖叶子模块（constants + `schema-base.ts`）。
 
 import { z } from "zod";
 import {

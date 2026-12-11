@@ -1,14 +1,5 @@
-// 查询类工具：Delta 侧实现
-// compute_state / get_delta_history（「状态查询（Delta 相关）」）
-//
-// db 层能力确认与分工（数据访问一律走 db 查询层，工具层无原生 SQL）：
-// - compute_state：db computeState 已封装全部语义（章序前缀双层排序累积、op=update from
-// 校验失败跳过 + conflicts 标注不返回 409、软删过滤、目标实体缺失返回 null）——
-// 工具层参数映射透传；at_node_id 不存在时 db 抛错（视为调用方 bug，路由层前置校验
-// 的约定），工具层不捕获——executor 统一转结构化错误喂回 LLM 自纠
-// - get_delta_history：db listDeltasByTarget（由工具层下沉到 db 层）已实现按目标端点查询 +
-// 可见性三态过滤（delta 自身/触发节点/目标端点软删，与 listDeltasByNode
-// 共享 filterVisibleDeltas 实现）——工具层一行透传
+// 查询类工具：Delta（compute_state / get_delta_history）——**数据访问一律走 db 查询层，工具层无原生 SQL**。
+// 累积语义 / `op=update` 校验失败跳过并标 `conflicts` / 软删过滤全在 db `computeState`，工具层只映射参数（`at_node_id` 不存在时 db 抛错 = 调用方 bug，工具层不捕获，由 executor 统一转结构化错误喂回 LLM）；`get_delta_history` 一行透传 `listDeltasByTarget`（可见性三态由 db `filterVisibleDeltas` 统一）。
 
 import { computeState as dbComputeState, listDeltasByTarget } from "@whispering233/ai-editor-db";
 import type { ComputeStateResult, DeltaRecord } from "@whispering233/ai-editor-shared";

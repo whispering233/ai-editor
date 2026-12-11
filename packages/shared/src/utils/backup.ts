@@ -103,17 +103,7 @@ export function formatBackupFileName(
   return `${base}-${typeSegment}-${opts.device}${tag}${stats}.zip`;
 }
 
-/**
- * 备份名称规则：
- * - trim 后非空，长度 ≤ MAX_BACKUP_NAME_LENGTH（constants/backup.ts）
- * - 禁路径分隔符（/ \）与保留字符（* ? " < > |）与控制字符
- * - 禁纯点（. / ..）
- * - 自动剥离尾部 .zip（用户输入习惯，如「定稿.zip」→「定稿」；**循环剥尽**——
- * 「定稿.zip.zip」→「定稿」，避免双 .zip 文件名，oracle 审核 P2-2）
- *
- * 服务端唯一执行点：writeBackup（backup.ts）；路由层 zod schema 仅做形状校验。
- * @returns 规范化后的名称；非法 → null（调用方转 400 VALIDATION_ERROR）
- */
+/** 备份名称规则（服务端唯一执行点 = `writeBackup`，路由层 zod 只做形状校验）：trim 后非空、≤ `MAX_BACKUP_NAME_LENGTH`；禁路径分隔符（`/ \`）与保留字符（`* ? " < > |`）与控制字符；禁纯点；**循环剥尽**尾部 `.zip`（「定稿.zip.zip」→「定稿」，避免双 `.zip`）。非法 → null（调用方转 400 `VALIDATION_ERROR`）。 */
 export function sanitizeBackupName(raw: string): string | null {
   let name = raw.trim();
   if (name === "") return null;
@@ -129,17 +119,7 @@ export function sanitizeBackupName(raw: string): string | null {
   return name;
 }
 
-/**
- * 设备名规则（文件名的第 3 段）：
- * - trim 后非空，长度 ≤ MAX_DEVICE_NAME_LENGTH（constants/backup.ts）
- * - **禁 `-`**——段分隔符：设备段含 `-` 时与标签段不可区分（解析无法定位段边界）
- * - 禁路径分隔符（/ \）与保留字符（: * ? " < > |）与控制字符
- * - 禁纯点（. / ..）
- *
- * 服务端唯一执行点：云端配置写入（`PUT /api/v1/cloud/config`）；缺省设备名派生自 hostname
- * （见 deviceNameFromHostname，结果必然合法）。
- * @returns 规范化后的设备名；非法 → null（调用方转 400 VALIDATION_ERROR）
- */
+/** 设备名规则（文件名的第 3 段；服务端唯一执行点 = `PUT /api/v1/cloud/config`）：trim 后非空、≤ `MAX_DEVICE_NAME_LENGTH`；**禁 `-`**——段分隔符，设备段含 `-` 时与标签段不可区分（解析无法定位段边界）；禁路径分隔符与保留字符（`: * ? " < > |`）与控制字符；禁纯点。非法 → null（调用方转 400 `VALIDATION_ERROR`）。 */
 export function sanitizeDeviceName(raw: string): string | null {
   const name = raw.trim();
   if (name === "") return null;

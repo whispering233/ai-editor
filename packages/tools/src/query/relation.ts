@@ -1,13 +1,4 @@
-// 查询类工具：关系侧实现
-// query_relationships（「关系查询」→ 关系图子图）
-//
-// db 层能力确认：listRelations（db relation.ts）已实现全部所需语义——
-// 1. 关系自身软删过滤（SQL 层）
-// 2. **端点软删可见性校验**（buildEndpointContext：实体端点查 entities 软删集合、
-// 大纲端点读 outline.json 收集软删节点）
-// 3. name 联表填充（实体 entities.name、大纲节点 outline.json title）
-// 4. depth>=2 的 k 跳 BFS 路径（防环、多起点）
-// 工具层仅做参数映射透传，无额外过滤逻辑。
+// 查询类工具：关系侧实现（query_relationships）。db `listRelations` 已实现全部语义：关系自身软删过滤（SQL）、**端点软删可见性校验**（`buildEndpointContext`）、name 联表填充、depth ≥ 2 的 k 跳 BFS（防环、多起点）——工具层只做参数映射透传，无额外过滤，无原生 SQL。
 
 import { listRelations } from "@whispering233/ai-editor-db";
 import type { RelationQueryResult } from "@whispering233/ai-editor-shared";

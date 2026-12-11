@@ -1,16 +1,5 @@
-// 执行类工具：关系（「执行类」2 个）
-// add_relation / remove_relation
-//
-// - add_relation：端点类型（source_type/target_type）已由提案层派生规范化到 args
-// 此处直接透传 db createRelation（判重 RELATION_EXISTS / 端点存在性校验 db 层负责）；
-// **metadata 直写 db 绕过 REST，故在此过 shared `normalizeRelationMetadata`**（与 POST / PUT 同一实现：
-// label/description trim、空串删键、其余键保留）——不存在则不传键
-// 重复确认同一 add_relation 提案 → RELATION_EXISTS 抛错（幂等只保证 hook 复合写）
-// - **伏笔关系源端仅章**：executor **直写 db 绕过 REST 校验**，此处再拦一道
-// （与 `executor/delta.ts` 的 requireChapterNode 同模式）——plants/advances/resolves 无条件要求
-// 源端为章大纲节点（实体反向组合同样拒）；手工构造的越权 proposal 不会落库
-// - remove_relation：手动删关系 = **物理删**（不置 deleted_at、不进回收站）；
-// 0 行影响（关系不存在）→ 抛错（fail-fast，转错误响应）
+// 执行类工具：关系（`add_relation` / `remove_relation`）。端点类型已由提案层派生到 args，此处透传 db `createRelation`（判重 `RELATION_EXISTS` 与端点存在性归 db 层）；**metadata 直写 db 绕过 REST，故在此过 shared `normalizeRelationMetadata`**（与 POST / PUT 同一实现）。重复确认同一提案 → `RELATION_EXISTS` 抛错（幂等只保证 hook 复合写）。
+// **伏笔关系源端仅章**：executor 绕过 REST 校验，此处用 `requireChapterNode` 再拦一道（plants / advances / resolves 无条件要求源端为章，实体反向组合同样拒）。`remove_relation` = **物理删**（不置 `deleted_at`、不进回收站），0 行影响 → 抛错。
 
 import { createRelation, deleteRelation } from "@whispering233/ai-editor-db";
 import { HOOK_RELATION_TYPES, normalizeRelationMetadata } from "@whispering233/ai-editor-shared";

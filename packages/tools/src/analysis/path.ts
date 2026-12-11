@@ -1,10 +1,5 @@
-// 分析类工具：trace_plot_paths（剧情路径推演）
-// 语义：从 from_node_id 到 to_node_id 推演可能的剧情路径——两类来源：
-// 1. **树路径**：两节点在大纲树同一分支（祖先后裔关系）→ 沿树的直接推进链（严格三层下唯一）
-// 2. **连线路径**：沿 plot_edge 剧情连线（画布连线）从 from 出发的 k 跳路径（depth=3）
-// 风险因素（risk_factors，从节点属性推导）：路径过长（阈值见 collectRiskFactors）、途经 scene 缺 goal、
-// 途经 chapter 缺 reversal、路径经过软删节点（手改树的不一致形态）。
-// 数据访问：db 查询层（listRelations plot_edge）+ outline.json 读取（树路径），无原生 SQL。
+// 分析类工具：trace_plot_paths（剧情路径推演）——两类来源（树路径 / plot_edge k 跳）与空结果口径见 docs/api/tool-calling.md §分析类。
+// 数据只经 db 查询层（`listRelations` 的 plot_edge）+ outline.json 读取，无原生 SQL。
 
 import { findOutlineNode, getOutlinePathIds, listRelations, readOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -59,14 +54,7 @@ function treeSubPath(
   return null; // 不同分支
 }
 
-/**
- * 风险因素收集（树路径与连线路径共用）：从节点属性推导推进风险。
- * - 路径过长（≥4 节点）→ 中段易拖沓（连线路径 3 跳 = depth=3 推演上限，已达全量深度；
- * 树路径最多 3 层不触发）
- * - scene 缺 data.goal（麦基字段集）→ 场景缺乏目标
- * - chapter 缺 data.reversal → 章节缺乏反转
- * - 途经软删节点（手改 outline.json 的不一致形态）→ 数据不一致
- */
+/** 风险因素收集（树路径与连线路径共用）：判据（路径长度阈值 / 缺 `data.goal` 或 `data.reversal` / 途经软删节点）见 docs/api/tool-calling.md §分析类。 */
 function collectRiskFactors(tree: OutlineFileTree, nodes: readonly PlotPathNode[]): string[] {
   const risks: string[] = [];
   if (nodes.length >= 4) {

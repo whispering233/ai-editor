@@ -101,15 +101,8 @@ function checkParentReference(
   return [];
 }
 
-/**
- * 实体档案一致性检查（analyze_consistency(entity_id)）。
- * 规则表（按类型分发，均纯函数判定）：
- * - character：R1 负年龄（error）、R2 性格反义词对（warning）
- * - hook：R3 已兑现未标注节点（warning）、R4 兑现节点悬空引用（error）
- * - location：R5 parent_id 悬空引用（warning）——decision 30 起 setting 不再走 parent_id
- * （层级 = belongs_to 关系，由 POST /relation 校验），R5 仅适用 location
- * 实体不存在/已软删 → null（查询无结果，LLM 自纠）。
- */
+/** 实体档案一致性检查（analyze_consistency）：规则表按实体类型分发，规则本体即下方 R1–R5（单源 = 本文件），口径见 docs/design/85-diagnostics.md §2.2；实体不存在 / 已软删 → null（查询无结果，LLM 自纠）。
+ * R5 仅适用 location：setting 的层级走 `belongs_to` 关系（由 POST /relation 校验），不走 `data.parent_id`。 */
 export function analyzeEntityConsistencyFrom(
   row: EntityRow,
   tree: OutlineFileTree,

@@ -1,8 +1,4 @@
-// 项目元信息（**单源**）：仓库地址、「关于」页取多少段更新说明。
-//
-// 为什么要有这个文件：仓库地址此前只出现在 `electron-builder.yml` 的 publish 段、README 与文档散文里，
-// 代码侧零引用——一旦「关于」的外链与「更新提示」的 Release 页各写一份字面量，就是两份事实源
-// （改仓库名/转移组织时必然漏一处，而漏掉的那处表现为「按钮点了打不开」）。
+// 项目元信息（**单源**）：仓库地址、「关于」页取多少段更新说明。地址此前只散落在 electron-builder 的 publish 段、README 与文档散文里，代码侧零引用——外链与 Release 页各写一份就是两份事实源（改仓库名时漏掉的那处表现为「按钮点了打不开」）。
 export const REPO_URL = "https://github.com/whispering233/ai-editor";
 
 /** 发布页（「完整更新日志」的去处：CHANGELOG 即 Release 正文，见 `docs/design/50-desktop.md` §4.2） */

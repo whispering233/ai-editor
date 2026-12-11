@@ -1,8 +1,4 @@
-// 备份条目的唯一形状（本地 `.backups/` 列表与云端书目录共用；纯类型，无运行时代码）
-//
-// 字段来源恒定：`fileName` 之外的六项都由**文件名解析**得到（`utils/backup.ts` 的
-// `parseBackupFileName`），只有 `size` 由调用点决定（本地 statSync / 云端目录条目 / 内存字节
-// 长度）。因此投影单源 = `utils/backup.ts` 的 `toBackupEntry`，本文件的接口只描述形状。
+// 备份条目的唯一形状（本地 `.backups/` 列表与云端书目录共用；纯类型，无运行时代码）：除 `size` 由调用点决定外，各项都由**文件名解析**得到——投影单源 = `utils/backup.ts` 的 `toBackupEntry`，本文件的接口只描述形状。
 
 import type { BackupKind, BackupStats } from "../constants/backup.js";
 

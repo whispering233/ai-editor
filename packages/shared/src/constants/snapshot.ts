@@ -1,8 +1,4 @@
-// 章级历史快照的策略常量（2026-11）——唯一定义处
-//
-// 数值单源（AGENTS「数值单源」）：服务端保存钩子（`server/src/routes/manuscript.ts`）与裁剪（`db/src/queries/document-snapshots.ts`）一律取这里；
-// 文档（`docs/db/10-db-novel.md`「document_snapshots」、`docs/api/110-api-manuscript.md`「章级历史」）引用常量名，不复述数字。
-// 语义：快照记「被覆盖的旧内容」，节流与去重都在服务端判定（客户端零改动）。
+// 章级历史快照的策略常量——**唯一定义处**：服务端保存钩子与裁剪（db `insertSnapshotIfDue`）一律取这里，文档引用常量名、不复述数字；快照记「被覆盖的旧内容」，节流与去重都在服务端判定（客户端零改动）。见 docs/api/110-api-manuscript.md「章级历史」。
 
 /** 同一章两份快照的最小间隔（毫秒）——距该章最后一份 `created_at` 不足该间隔则保存不压快照 */
 export const CHAPTER_SNAPSHOT_MIN_INTERVAL_MS = 60_000;

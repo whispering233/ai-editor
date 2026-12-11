@@ -1,17 +1,5 @@
-// 执行类工具：实体（「执行类」3 个）
-// create_entity / update_entity / delete_entity
-//
-// 与提案工具的核心差异：**直接调 db 写层落库**（唯一写路径，确认后由 executor
-// 门面调用）；抛错即失败（事务/单语句失败向上传播，转错误响应）。不注册 registry
-// （registry 是 LLM 可见工具表；执行类不暴露给 LLM，「核心设计原则」）。
-//
-// 语义对齐：
-// - create_entity：type/name 必填 + data 可选，id 由 db 层生成（char-/set-/loc-/hook- 前缀）
-// - update_entity：patches 为 data **浅合并**字段（未传字段保留）；
-// 软删实体不可更新（getEntity 过滤 → null → 抛错）
-// - delete_entity：软删 + 级联关系与 Delta（本体保留可回收站还原）
-// 参数形态：与 proposal.args 对齐（propose_create_entity → { type, name, data? } 等）
-// 由 executeProposal 按 proposal.type 映射后直接消费。
+// 执行类工具：实体（create_entity / update_entity / delete_entity）。与提案工具的核心差异 = **直接调 db 写层落库**（唯一写路径，确认后由 executor 门面调用），抛错即失败；**不注册 registry**（registry 是 LLM 可见工具表，执行类不暴露给 LLM）。
+// 参数形态与 `proposal.args` 逐字对齐（由 `executeProposal` 按 `proposal.type` 映射后直接消费）；`update_entity` 的 patches 是 `data` **浅合并**，软删实体不可更新（`getEntity` 过滤 → null → 抛错）；`delete_entity` = 软删 + 级联关系与 Delta（可还原）。
 
 import { createEntity, nowIso, softDeleteEntity, updateEntity } from "@whispering233/ai-editor-db";
 import type { EntityType } from "@whispering233/ai-editor-shared";

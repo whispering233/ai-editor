@@ -1,8 +1,5 @@
-// 查询类工具：参考资料（search_references）——AI 不知道书里有哪些参考资料时先搜索（标题 + tags 关键词命中）再按需取全文，
-// 靠工具按需拉取保护 token 预算；全文取详情走 get_entity('reference', id) 的 reference 分支。
-// 实现：复用 db listEntities（type='reference' + q 名称软删过滤 + filters.tags AND 匹配 + 摘要提取）——db toSummary 已对 reference 做 type + content 投影摘要截断 + tags 条数截断
-// （两者长度/条数上限的数值单源在 db `toSummary`），列表/搜索不会把全文长文本带回（防 token 膨胀）。search 的 type 参数指「参考资料分类」（data.type 枚举），非实体类型——
-// listEntities 的 filters 不支持 data.type 过滤（仅 tags/status），故在结果层做 JS 过滤（total 同步修正）；`body: true`（2026-11）追加**正文命中面**：`document_records.content_text LIKE %query%`（`owner_kind='reference'`，**不上 FTS5**——与 search_manuscript 同取舍），正文命中的条目带 `snippet`（前后各 `REFERENCE_SNIPPET_WINDOW_CHARS` 字），只按名称/tags 命中的不带。
+// 查询类工具：参考资料搜索（search_references）——AI 先搜再按需取全文（全文走 get_entity('reference', id) 的 reference 分支，列表摘要与详情全文分离防长文撑爆响应）。口径见 docs/api/tool-calling.md「参考资料查询」。
+// 实现复用 db `listEntities`（`type='reference'` + 名称 / 软删 / tags AND + 摘要提取；摘要长度与 tags 条数的数值单源 = db `toSummary`）。`type` 参数是「参考资料分类」（`data.type`）而非实体类型——db filters 不支持 `data.type`，故在结果层 JS 过滤（total 同步修正）；`body: true` 追加正文命中面（`content_text LIKE %query%`，**不上 FTS5**），正文命中的条目带 `snippet`。
 
 import { getDocumentTexts, listEntities, searchReferenceIds } from "@whispering233/ai-editor-db";
 import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
@@ -36,14 +33,7 @@ function makeSnippet(text: string, query: string): string {
   return `${start > 0 ? "…" : ""}${body}${end < text.length ? "…" : ""}`;
 }
 
-/**
- * 参考资料搜索（search_references(query, type?, tags?, body?) → 摘要列表）。
- *
- * - 欠省 body（false）= 只按名称/tags 命中：逐字保留旧返回值（items 顺序与 total 都不动）
- * - `body: true` = 命中面再加正文（`searchReferenceIds`），命中的条目带 `snippet`；
- *   正文命中但名称未命中的条目追加在名称命中之后（顺序仍取自 listEntities 的同一排序）
- * - tags / type 过滤对正文命中同样生效（tags 在 SQL 层、type 在结果层，与名称命中同一口径）
- */
+/** 参考资料搜索（search_references）：`body` 缺省 = 只按名称 / tags 命中（旧行为逐字保留，items 顺序与 total 都不变）；`body: true` 追加正文命中（正文命中但名称未命中的条目追加在名称命中之后，顺序仍取 `listEntities` 的同一排序）；tags 在 SQL 层、type 在结果层，对两类命中同一口径。 */
 export function runSearchReferences(ctx: ToolContext, args: SearchReferencesArgs): SearchReferencesResult {
   const filters = args.tags !== undefined ? { tags: args.tags } : undefined;
   const named = listEntities(ctx.db, { type: "reference", q: args.query, filters, limit: MAX_ENTITY_LIST_LIMIT });

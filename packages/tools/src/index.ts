@@ -1,8 +1,5 @@
-// @whispering233/ai-editor-tools 入口：导出工具上下文 / 注册表 / 查询类与分析类工具实现
-// 查询类 13 个 + 分析类 5 个（自动权限）在此注册，伏笔 / 提案同经 registry.registerTool(s)（注册表是唯一事实来源）；执行类 13 个**不注册 registry**（LLM 不可见，仅经 executor 门面 executeProposal 导出）。
-// 注册语义 = 模块副作用（import 即挂载，executor 直接 getTool 调度）；工具定义集中在本入口（name/description/parameters/permission/scope/run），参数 TypeBox schema 统一从 ./schemas 出口取（见 docs/api/tool-calling.md）。
-// scope（工作区作用域，2026-10）：本入口的 40 个小说语义工具（实体/大纲/正文/伏笔/Delta/参考资料）一律 `scope: "novel"`（练习工作区不注册，含全部 propose_*）；七个练习工具 `scope: "practice"`；两个通用工具 `scope: "common"`（装配过滤见 agent `createCustomTools`）。
-// **`submit_deduction_round` 额外带 `deductionExclusive: true`**：剧情推演会话专用，普通聊天装配里不注册（装配轴 = `ToolContext.deduction`，见 70-deduction.md §3.2）。
+// @whispering233/ai-editor-tools 入口：工具上下文 / 注册表 / 查询类与分析类工具的定义与注册（注册语义 = 模块副作用，import 即挂载；工具定义集中在本入口，参数 TypeBox schema 统一从 ./schemas 出口取，见 docs/api/tool-calling.md）。
+// 执行类 13 个**不注册 registry**（LLM 不可见，仅经 executor 门面 `executeProposal` 导出）。scope：小说语义工具 `novel`（含全部 propose_*）、练习七个 `practice`、通用两个 `common`；`submit_deduction_round` 另带 `deductionExclusive`（装配轴 = `ToolContext.deduction`，见 docs/design/70-deduction.md §3.2）。
 
 // 包标识常量（与 shared 包风格一致：SHARED_PKG_NAME；agent 冒烟依赖）
 export const TOOLS_PKG_NAME = "@whispering233/ai-editor-tools";

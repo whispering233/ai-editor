@@ -1,8 +1,4 @@
-// pi 运行时：内核提示词（提示词三层的第一层 = **内置常量**，可被书级 `<工作区>/prompts.json` 逐键覆盖）；其余两层 =
-// 项目根 AGENTS.md（经 pi 的 `<project_instructions>` 注入）与聊天框临时指令（见 docs/design/20-context.md §1 / §1.1）。
-// 四份常量**同层并列、不拼接不继承**：小说 / 练习版按 `kind` 取（`KERNEL_PROMPTS` 唯一定义处）、推演版（`purpose = "deduction"`，
-// 70-deduction.md §3.2）、行内补全版（`purpose = "completion"`，**不能复用小说版**——其准则第 1 条逐字禁止生成正文，见 90-inline-completion.md §3）。
-// **覆盖只改文本、不影响工具注册**（结构性边界），键单源 = shared `PROMPT_KEYS`；**内置值改它等于改产品行为**。
+// pi 运行时：内核提示词（提示词三层的第一层 = **内置常量**，可被书级 `<工作区>/prompts.json` 逐键覆盖；其余两层 = 项目根 AGENTS.md 与聊天框临时指令，见 docs/design/20-context.md §1 / §1.1）。四份常量**同层并列、不拼接不继承**：`KERNEL_PROMPTS` 是唯一定义处；行内补全版**不能复用小说版**（其准则第 1 条逐字禁止生成正文）。**覆盖只改文本、不影响工具注册**，键单源 = shared `PROMPT_KEYS`；**内置值改它等于改产品行为**。
 
 import { type PromptKey, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 

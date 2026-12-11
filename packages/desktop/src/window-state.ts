@@ -1,8 +1,4 @@
-// 窗口几何的纯函数层（`docs/design/50-desktop.md` §4.3）。
-//
-// 本模块**不 import electron**：显示器面积由调用方（主进程）从 `screen.getAllDisplays()` 取来喂进来，
-// 于是「副屏被拔 / 分辨率变小 / 手改坏值」这些判定都能用假数据单测，不需要 Electron 运行时。
-// 三个常量是**契约**：数值表在 `50-desktop.md` §4.3，改值必须同步那份表并更新本文件测试里的字面值断言。
+// 窗口几何的纯函数层（docs/design/50-desktop.md §4.3）：**不 import electron**——显示器面积由调用方从 `screen.getAllDisplays()` 喂进来，于是「副屏被拔 / 分辨率变小 / 手改坏值」都能用假数据单测。三个常量是**契约**：数值表在 §4.3，改值必须同步那份表并更新测试里的字面值断言。
 
 /** 矩形（与 Electron `Rectangle` 同形，单位 DIP） */
 export interface WindowRect {
@@ -38,12 +34,7 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-/**
- * 宽容解析盘上的 `window` 键：结构不符 / 非有限数 / 取整后宽高 ≤ 0 → **null**（视为从未存过）。
- *
- * 与 `zoom` 同一条口径（`config.ts` 的 `parseDesktopConfig`）：单个键坏掉绝不连累整份配置——
- * 否则用户手改一下 `desktop.json` 就会连书库位置一起丢。
- */
+/** 宽容解析盘上的 `window` 键：结构不符 / 非有限数 / 取整后宽高 ≤ 0 → **null**（视为从未存过）。与 `zoom` 同一条口径（`config.ts` 的 `parseDesktopConfig`）：单个键坏掉绝不连累整份配置，否则用户手改一下 `desktop.json` 就连书库位置一起丢。 */
 export function parseWindowState(raw: unknown): WindowState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { x, y, width, height, maximized } = raw as Record<string, unknown>;

@@ -40,13 +40,7 @@ export function formatLogLine(level: string, args: unknown[], at: Date = new Dat
   return `${at.toISOString()} [${level}] ${formatLogArgs(args)}\n`;
 }
 
-/**
- * 把 console.log/warn/error 同时写进日志文件（stdout 行为不变）。
- * 写盘失败（磁盘满、权限）静默——日志写不进去不该影响创作主流程。
- *
- * 用**同步追加**而非写流：桌面版日志频率低（启动几条 + 错误），而「写即落盘」在崩溃现场
- * 比吞吐量重要——写流缓冲里的最后几行往往正是死因。
- */
+/** 把 console.log/warn/error 同时写进日志文件（stdout 行为不变）；写盘失败（磁盘满 / 权限）静默——日志写不进去不该影响创作主流程。用**同步追加**而非写流：桌面版日志频率低，「写即落盘」在崩溃现场比吞吐量重要（写流缓冲里的最后几行往往正是死因）。 */
 export function redirectConsoleToFile(file: string): void {
   mkdirSync(dirname(file), { recursive: true });
 

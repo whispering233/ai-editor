@@ -281,6 +281,8 @@ trace_plot_paths(from_node_id, to_node_id)
   用途：从节点A到节点B推演可能的剧情路径
   注：只覆盖**树路径**（祖先后裔）与 **plot_edge** k 跳——跨卷的两章之间既非祖先后裔、
       通常也无 plot_edge ⇒ 返回空。推演边界之间的**区间骨架**走 get_deduction_marks（2026-09）
+  risk_factors 判据：路径 ≥ 4 节点（中段易拖沓）/ 途经 scene 缺 `data.goal` / 途经 chapter
+      缺 `data.reversal` / 途经软删节点（手改 outline.json 的不一致形态）
 
 find_orphan_elements()
   → { unused_characters: [], unresolved_deltas: [], dangling_relations: [], inconsistent_soft_deletes: [] }
@@ -295,6 +297,9 @@ find_orphan_elements()
 suggest_connections(entity_id)
   → { suggestions: [{ target_id, relation_type, reason }] }
   用途：AI 主动发现"这个新角色和已有角色B有潜在关联"
+  信号：S1 共享场景（两角色共同 appears_in 同一大纲节点，强信号）/ S2 共同邻居（共享直接
+      关联实体，「朋友的朋友」）；已存在直接关系的候选跳过，按信号强度降序取上限条数，
+      建议类型恒为 ally（同场戏相识 / 经中间人相识）
 ```
 
 ### 伏笔分析工具
@@ -308,6 +313,8 @@ suggest_connections(entity_id)
 - `suggest_hook_payoff` 的候选由「场景」改为**章**（按与理想回收章的距离升序取 top 3）；
 - `find_hook_opportunities(outline_node_id)` 的输入只接受章节点（**非章 → 报错**，与 `propose_add_delta` 非章拒绝同口径；不存在/已软删仍返回 null）；
 - **章级存在性提示口径（2026-09）**：章级聚合后，埋设机会规则 R3/R4 改为「本章（含其下场景）存在即提示」——**不追求场景级精度**（麦基口径下"没有不转折的场景"→ R4 在成熟大纲里近乎恒真）；reason 带命中计数与最典型场景以保留判别信息。**最典型 = 子树先序第一个命中场景**（确定性判据，不做启发式猜测）；**软删场景不参与计数与典型判定**（与 `suggest_hook_payoff` 同口径）。R2 按角色去重（修掉跨场景重复计数）；
+- **`find_hook_opportunities` 的规则 → 建议类型**：R1 章或其场景无 `plants` → `mystery`；R2 在场角色 ≥ 2（按角色去重）→ `relationship`；R3 任一场景冲突含外部层面（`extra_personal`）→ `world_building`；R4 任一场景价值转向（`value_from ≠ value_to` 且均非空）→ `character_growth`。
+- **`detect_hook_conflicts` 的规则**：R1 循环依赖（A `depends_on` B 且 B `depends_on` A）/ R2 依赖已废弃（B `status = abandoned`）/ R3 回收早于埋设 / R4 推进早于埋设（按章序比）；输出按 `(hook_a, hook_b)` 稳定排序。**已知限制（MVP）**：只检二元互依赖，≥3 节点长环零检出——不静默承诺，改 DFS 找环需先改本节。
 - `data.expected_resolve_node_id` 为宽松 data 字段（服务端不硬校验），UI 选择器只列章；
 - 「当前章节」= `project.json` 的 `current_position` 所属章（未设置/失效 → 退化树末章），伏笔健康指标与孤儿诊断同口径。
 

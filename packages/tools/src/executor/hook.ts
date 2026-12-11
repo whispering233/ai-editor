@@ -68,13 +68,8 @@ function anchorNodeForAbandon(ctx: ToolContext): string {
   return lastChapter;
 }
 
-/**
- * 复合写公共骨架（advance/resolve/abandon 共用）：
- * 幂等判重 → 校验（伏笔/节点存在且未软删 + 终态守卫）→ delta 插入 → relation 插入，
- * **withTransaction 一次提交**——任一步抛错整体回滚（失败不产生半状态）。
- * @param relationType advance/resolve 插入的关系类型；abandon 传 null（无关系）
- * @param toStatus delta 记入的目标状态（progressing/resolved/abandoned）
- */
+/** 复合写公共骨架（advance / resolve / abandon 共用）：幂等判重 → 校验（伏笔 / 节点存在且未软删 + 终态守卫）→ delta 插入 → relation 插入，**withTransaction 一次提交**（任一步抛错整体回滚，失败不产生半状态）。
+ * `@param` relationType advance / resolve 插入的关系类型（abandon 传 null，无关系）；`toStatus` = delta 记入的目标状态。 */
 function executeHookTransition(
   ctx: ToolContext,
   proposal: Parameters<ExecutorFn>[1],

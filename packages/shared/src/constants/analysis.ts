@@ -1,11 +1,4 @@
-// 小说分析的**配置**缺省值与取值范围（口径见 docs/design/80-text-analysis.md §5.2）
-//
-// 这是唯一一处定义：客户端表单控件、客户端本地配置的读侧夹逼、服务端请求体校验（zod）全部从这里派生；
-// 设计文档 §5.2 只是登记表，散文与注释只引用常量名、不复述数字。
-//
-// 两组参数的作用面**不同**：
-// - `display`：只影响客户端展示（词云候选数 / 字号档 / 画布高），**不进端点 body**，存本机全局一份；
-// - `keywords` / 词表 / `entityExempt`：影响服务端统计口径，经 `POST /analysis/text` 的 body 下发，按书存。
+// 小说分析的**配置**缺省值与取值范围（**唯一一处定义**：客户端表单控件、客户端读侧夹逼、服务端 zod 校验全部从这里派生；口径见 docs/design/80-text-analysis.md §5.2）。散文与注释只引常量名、不复述数字；`display` 只影响客户端展示（不进端点 body），`keywords` / 词表 / `entityExempt` 经 `POST /analysis/text` 的 body 下发。
 
 export const ANALYSIS_DEFAULTS = {
   display: {

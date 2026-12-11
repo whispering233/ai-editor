@@ -1,8 +1,4 @@
-// pi 运行时：领域工具 → pi 工具定义（TypeBox 直通，不转换）：参数直通，execute 注入 `ToolContext`（db / outlineDir / projectId）
-// 并把 tools 包的返回值文本化回填、截断；提案载荷走 `details`（K3）。**拆分责任在这里**：`ToolAckResult` 的 content = ack、details = details。
-// **三层过滤都是结构性边界（靠注册过滤，不靠提示词）**：工作区 `kind`（shared `isToolScopeRegistered`，练习区根本没有小说工具与
-// `propose_*`）、会话 `deductionExclusive`（`ToolContext.deduction` 已注入才装配，70-deduction.md §3.2）、轮次 `annotationExclusive`
-// （95-annotations.md §3.2）；purpose 只注册 AUTO 工具（须与 `ToolContext.deduction` 同时成立）；契约见 docs/api/tool-calling.md（抛错即失败）。
+// pi 运行时：领域工具 → pi 工具定义（TypeBox 直通不转换）：execute 注入 `ToolContext` 并把 tools 包返回值文本化回填、截断；提案载荷走 `details`——**`ToolAckResult` 的拆分责任在这里**（content = ack、details = details）。三层过滤都是**结构性边界**（靠注册过滤，不靠提示词）：工作区 `kind`、会话 `deductionExclusive`（装配保证 `purpose === "deduction"` ⇔ `ToolContext.deduction` 存在，同一判据不写两份）、轮次 `annotationExclusive`（docs/design/95-annotations.md §3.2）；契约见 docs/api/tool-calling.md（抛错即失败）。
 
 import type { ToolDefinition as PiToolDefinition } from "@earendil-works/pi-coding-agent";
 import {

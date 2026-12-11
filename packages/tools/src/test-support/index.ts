@@ -1,10 +1,4 @@
-// tools 测试装配基座（唯一入口）
-//
-// 只搬「与所测行为无关的装配不变量」：每个用例一份临时目录（= 书籍目录，`outline.json` 的落点）
-// + 一份空 `data.db`，用例结束关连接、删目录。fixture 形状（大纲树 / 实体）、断言顺序与断言取值
-// 留在用例里（DAMP，不是 DRY）。约定见 `docs/design/build.md`「测试装配（test-support）」：
-// 每个导出最多 2 个参数、变体传数据不传开关；导出名不以 `use` 开头（仓库只开
-// `react-hooks/rules-of-hooks`，顶层调用会被误判成 Hook）。
+// tools 测试装配基座（唯一入口）：只搬「与所测行为无关的装配不变量」——每个用例一份临时目录（= 书籍目录，`outline.json` 落点）+ 一份空 `data.db`，用完关连接删目录；fixture 形状、断言顺序与取值留在用例里（DAMP，不是 DRY）。约定见 docs/design/build.md「测试装配（test-support）」。
 // 清理带 `maxRetries`：Windows 上目录仍被 SQLite 句柄占着时 `force` 只吞 ENOENT、其余抛 EPERM。
 
 import { mkdtempSync, rmSync } from "node:fs";

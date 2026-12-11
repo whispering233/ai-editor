@@ -1,8 +1,4 @@
-// 工具参数 schema 共用 helper（形状对齐旧 zod `toJSONSchema()` 输出，模型-facing schema 逐字不变）
-//
-// 背景（独立 oracle 比对新旧 JSON Schema 发现的差异）：`Type.Enum(values)` 产出 `{"enum":[...]}`（无 type）、`Type.Record(...)` 产出 `patternProperties`；旧 zod 分别产出
-// `{"type":"string","enum":[...]}` 与 `{"type":"object","additionalProperties":{},"propertyNames":{...}}`。两者都是合法 JSON Schema，但为降低 OpenAI 兼容端点对少见形态的拒绝风险，
-// 这里用 `Type.Unsafe` 产出旧形状（`Enum`/`Record` 不再使用）。校验语义：`Type.Unsafe` 不带 TypeBox Kind 标记 → pi 的 `validateToolArguments` 走纯 JSON Schema 路径（`coerceWithJsonSchema` + `Compile`），与 registry 的校验入口一致。
+// 工具参数 schema 共用 helper（形状对齐旧 zod `toJSONSchema()` 输出，模型-facing schema 逐字不变）：`Type.Enum` / `Type.Record` 产出的形状与旧 zod 不同（缺 `type` / 用 `patternProperties`），本文件用 `Type.Unsafe` 产出旧形状（降低 OpenAI 兼容端点对少见形态的拒绝风险）；`Type.Unsafe` 不带 TypeBox Kind 标记 ⇒ pi 的 `validateToolArguments` 走纯 JSON Schema 路径（`coerceWithJsonSchema` + `Compile`），与 registry 校验入口一致。
 
 import { Type } from "@earendil-works/pi-ai";
 

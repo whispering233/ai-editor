@@ -1,16 +1,5 @@
-// 分析类工具：find_orphan_elements（孤立元素诊断）
-// 语义（四维诊断，全项目扫描）：
-// 1. unused_characters：闲置角色——从未出场（无 appears_in 且无属性变更记录），或
-// 最后活跃章序号 < 当前最新章序号（「写到第30章但角色C第10章后就没出现」，章序号现推）
-// 2. unresolved_deltas：未解决变更——delta 自身未软删但已不可见（触发节点缺失 /
-// 目标端点软删或缺失），永不生效的「幽灵变更」
-// 3. dangling_relations：悬空关系——关系自身未软删但端点已物理删除（purge 残留）
-// 4. inconsistent_soft_deletes：跨存储软删不一致——大纲节点已软删但关联 relation/delta
-// 未级联软删（「可见记录指向已软删节点」的幽灵形态；诊断用途，兜底修复由启动一致性校验承担，
-// ——本工具只诊断与引导修复）
-// 数据访问：db 查询层（listEntityRows/listRelations/listDeltasByTarget/listDanglingDeltas/
-// listDanglingRelations/deriveChapterOrder/getChapterNumber）+ 纯函数分析，无原生 SQL。
-// signal：多角色 × 多记录的遍历为长任务候选，循环中检查。
+// 分析类工具：find_orphan_elements（孤立元素诊断，四维全项目扫描）——四维判据与严重级单源 = docs/design/85-diagnostics.md §2.3。
+// 数据只经 db 查询层（listEntityRows / listRelations / listDeltasByTarget / listDangling* / deriveChapterOrder）+ 纯函数分析，无原生 SQL；多角色 × 多记录遍历是长任务候选。
 
 import {
   listDanglingDeltas,
@@ -72,12 +61,7 @@ export interface OrphanElementsResult {
   inconsistent_soft_deletes: InconsistentSoftDelete[];
 }
 
-/**
- * 角色活跃度：appears_in 目标节点 + Delta 触发节点合并去重（卷级节点无章号，跳过）。
- * @returns { active, lastChapter }——active=false 表示从未出场；lastChapter 为最后活跃
- * 章序号（活跃点均在卷级等无章号节点时为 null，不做宽松猜测）。
- * 章序号经共享 ChapterIndex（伏笔工具同源）。
- */
+/** 角色活跃度：`appears_in` 目标节点 + Delta 触发节点合并去重（卷级节点无章号 → 跳过；活跃点全无章号 → lastChapter null，不做宽松猜测）。章序号经共享 `ChapterIndex`（伏笔工具同源）。 */
 function activityOf(
   ctx: ToolContext,
   chapterIndex: ReturnType<typeof buildChapterIndex>,
@@ -99,14 +83,7 @@ function activityOf(
   return { active: true, lastChapter: last };
 }
 
-/**
- * 闲置角色诊断（「写到第30章但角色C第10章后就没出现」）：
- * - 从未出场：无 appears_in 关系且无 Delta 记录
- * - 掉线角色：最后活跃章 < 当前最新章（「当前最新章」= current_position 所属章，
- *，经共享 ChapterIndex 推导——规划 40 章只写到 30 章时，活跃于第 35 章
- * （未写章节）的角色不算闲置；大纲无章或角色活跃点无章号时不下结论——不做宽松猜测）
- * 输出按 id 升序（稳定排序，跨维度可预测）。
- */
+/** 闲置角色诊断（「写到第 30 章但角色 C 第 10 章后就没出现」）：从未出场，或最后活跃章 < 当前最新章；输出按 id 升序（稳定排序，跨维度可预测）。 */
 function collectUnusedCharacters(
   ctx: ToolContext,
   characters: readonly EntityRow[],
@@ -145,19 +122,8 @@ function collectUnusedCharacters(
   return out;
 }
 
-/**
- * 孤立元素诊断（find_orphan_elements，无参全项目扫描）。
- * 软删对象（回收站）不计入任何维度（listEntities/listRelations 过滤 + listDangling* 自身
- * 未软删的前提）。signal：各维度循环中检查。
- *
- * **inconsistent_soft_deletes 与启动一致性校验补标范围对齐**（server/consistency.ts
- * ——本工具诊断、兜底修复，两侧口径必须一致）
- * - 补标范围：relation 按端点（source_id/target_id 命中软删节点）、delta 按触发节点
- * （node_id 命中软删节点）——对应本维度的 relation *_deleted 与 delta trigger_deleted
- * - **delta 的大纲 target（目标端点为大纲节点且已软删）不在补标范围**（补标不看
- * target）——该形态归 unresolved_deltas（reason=target_deleted），不列为本维度；
- * 维护者不得将 target_deleted 移入本维度（否则与修复范围脱节）
- */
+/** 孤立元素诊断（find_orphan_elements）；软删对象（回收站）不计入任何维度。`inconsistent_soft_deletes` 的补标范围与启动一致性校验对齐（server `consistency.ts`，两侧口径必须一致）：relation 按端点、delta 按触发节点。
+ * **delta 的大纲 target 不在补标范围**（补标不看 target；该形态归 `unresolved_deltas`）——维护者**不得**将 `target_deleted` 移入本维度，否则与修复范围脱节。 */
 export function findOrphanElementsFrom(
   ctx: ToolContext,
   characters: readonly EntityRow[],
