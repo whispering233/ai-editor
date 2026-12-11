@@ -1,13 +1,7 @@
-// 云端推送：把一份本地备份上传到云盘书目录
-//
-// 语义（`docs/design/40-cloud-sync.md` §3 整包 + 乐观并发 / §6 云端布局、保留、临时名 + MOVE）与
-// 端点契约（`docs/api/100-api-cloud.md` 的 `POST /cloud/push`）逐条对应。不变式：
-// - **推送 = 上传本地备份文件本身**（逐字节拷贝、文件名原样），不重新打包、不转换格式
-// - 云端正式文件名下**永远是完整包**（`PUT` 临时名 → `MOVE` 提交；中断只留 `.tmp-` 垃圾，下次推送前清理）
-// - **冲突判定 = 云端 head ≠ 本机 `lastPushedFileName`**（不看文件是否存在——旧份被清理也不误判）
-// - 保留策略：只删「能解析出时间戳」的份、**带用户标签的永不删**；只在推送成功后执行，失败不阻塞
-// - 云端书目录按 `project.id` 定位（缓存 `dirName` 快路径 → 404 回退扫描根目录按 `-<id>` 后缀匹配）
-// - 推送前本地体积检查（云盘单文件上限），不等服务器回 413
+// 云端推送：把一份本地备份上传到云盘书目录（语义见 docs/design/40-cloud-sync.md §3 / §6，端点 = docs/api/100-api-cloud.md 的 `POST /cloud/push`）
+// 不变式：推送 = 上传本地备份文件本身（逐字节拷贝、文件名原样）；云盘正式文件名下**永远是完整包**（`PUT` 临时名 → `MOVE` 提交）；
+// 冲突判定 = 云端 head ≠ 本机 `lastPushedFileName`（不看文件是否存在）；保留只删「能解析出时间戳」的份、**带用户标签的永不删**。
+// 云端书目录按 `project.id` 定位（缓存 `dirName` 快路径 → 404 回退扫描按 `-<id>` 后缀匹配）；推送前先做本地体积检查（不等服务器回 413）。
 
 import { existsSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
@@ -115,16 +109,8 @@ export async function findExistingCloudDir(
   return match?.name ?? null;
 }
 
-/** 推送用：已存在则用它，否则回落到预期名（由 `MKCOL` 创建） */
-/**
- * 幂等建书目录；**名字被云盘拒绝时回退短名**（坚果云实测：`<书名>-<id>` 可能触发
- * `400 IllegalArgument / sandbox name is too long`，其单段名字限制比文档里的 255 字符路径上限严得多）。
- *
- * 回退名务必**仍以 `-<id>` 结尾**——`findExistingCloudDir` 的回退扫描就是按这个后缀找目录的；
- * 长度 = `ai-editor-` (10) + `-` + id（26）≈ 37 字符纯 ASCII，比任意中文书名短且稳定。
- *
- * @returns 实际生效的目录名（正常 = 传入名；回退 = 短名）
- */
+/** 幂等建书目录；**名字被云盘拒绝时回退短名**（坚果云实测 `<书名>-<id>` 触发 `400 IllegalArgument`，口径见 docs/design/40-cloud-sync.md §6）。
+ * 回退名**务必仍以 `-<id>` 结尾**——`findExistingCloudDir` 的回退扫描按这个后缀找目录；返回实际生效的目录名。 */
 export async function ensureBookDir(
   client: WebdavClient,
   dirName: string,
@@ -240,16 +226,7 @@ export interface CloudSyncComputation {
   state: CloudSyncState;
 }
 
-/**
- * 计算本机侧状态与三态（定稿口径）：
- * - **「云端有更新」= 云端文件集合 ≠ `lastSeenCloudFiles`**（不看时间戳：跨机器时钟偏差会让 head 比较漏报，见设计文档 §3）
- * - **「本机有改动」= 创作数据 mtime 晚于 `lastSyncAt`**（`hasFileChangesSince`——与备份 tick / 自动推送
- *   同一把尺子：三文件 + `data.db-wal` + `AGENTS.md`；**不含 `.backups/`**——force 会把云端旧份写进那里；
- *   **也不含 `sessions/`**——会话不进包）。
- *   注意口径：`data.db`/`-wal` 比较带 1s 容差（checkpoint 会刷新其 mtime），其余（含 `AGENTS.md`）**严格比较**
- * - 自动推送的失败标记（`lastAutoPushError`）原样透出（面板显示一行，成功即消失）
- * - 无同步记录（`lastSyncAt`/`lastSeenCloudFiles` 缺失）→ 云端有份即视为「有更新」、本机按「有改动」处理（保守）
- */
+/** 定三态（口径见 docs/design/40-cloud-sync.md §3）：「云端有更新」= 云端文件集合 ≠ `lastSeenCloudFiles`（**不看时间戳**）；「本机有改动」= `hasFileChangesSince`（**不含 `.backups/` 与 `sessions/`**）。 */
 export function computeCloudSync(
   project: ProjectContext | null,
   webdavConfigured: boolean,

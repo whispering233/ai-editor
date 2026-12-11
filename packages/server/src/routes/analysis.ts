@@ -1,8 +1,5 @@
-// 小说分析路由（POST /api/v1/analysis/text）：**只读、无副作用、无分页、无写入口**
-//
-// 契约单一来源：docs/api/150-api-analysis.md；口径见 docs/design/80-text-analysis.md。形态是只读 POST
-// 只因入参有自定义词表（数组，放进 URL 长度与转义都不可控），语义仍是纯查询（可重放）；body 全可选，空 body = 全缺省。
-// 数据源 = outline.json 未软删章 ∩ document_records.content_text，词典 = entities（character / setting / location）；每次请求现算：不落库、不缓存、不建派生列。
+// 小说分析路由（POST /api/v1/analysis/text）：**只读、无副作用、无分页、无写入口**（契约 = docs/api/150-api-analysis.md，口径见 docs/design/80-text-analysis.md）。
+// 形态是只读 POST 只因入参有自定义词表（数组进 URL 长度与转义都不可控），语义仍是纯查询；数据源 = 未软删章的 `content_text` ∩ 实体词典，每次现算。
 import { Hono } from "hono";
 import { listDocumentTexts, listEntityNames, readOutlineFile } from "@whispering233/ai-editor-db";
 import { buildEntityDictionary, DICTIONARY_ENTITY_TYPES, orderVisibleChapters } from "@whispering233/ai-editor-shared";

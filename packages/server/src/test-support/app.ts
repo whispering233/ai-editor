@@ -1,8 +1,5 @@
-// 测试装配基座：手搭 Hono app（只挂被测路由组）
-//
-// 与 `bootTestServer` 分工：这一支**故意不装配 index.ts**，用于「只测一个路由组」的用例；
-// 走真实 app 的用例（守卫挂载点、SPA 兜底、启动流程）必须用 `bootTestServer`。
-// 两者都带 errorHandler 与来源校验——少了它们，403/400 的文案与状态码就不是生产口径。
+// 测试装配基座：手搭 Hono app（只挂被测路由组）+ errorHandler + 来源校验。
+// 与 `bootTestServer` 分工：这一支**故意不装配 index.ts**；走真实 app 的用例（守卫挂载点、SPA 兜底、启动流程）必须用 `bootTestServer`——手搭会漏掉「少挂一组 / 顺序挂错」。见 docs/design/build.md §测试装配。
 
 import { Hono } from "hono";
 import { errorHandler } from "../middleware/error.js";

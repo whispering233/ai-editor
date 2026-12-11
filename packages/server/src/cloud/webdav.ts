@@ -1,21 +1,8 @@
-// 最小 WebDAV 客户端（PROPFIND / MKCOL / PUT / DELETE + 窄 XML 解析）
-//
-// 为什么手写不引依赖（`docs/design/40-cloud-sync.md` §2）：只需要四个动词与四种响应字段，
-// 引 SDK 或 XML 解析器会带进体积与第二套错误模型。出站请求走**全局 fetch**
-// （服务启动时已安装 undici dispatcher：环境代理 + 连接族退避），**本模块不得自建 agent**。
-//
-// 路径约定：调用方传**解码后的相对路径**（如 `books/斗破苍穹-proj-x` 或 `""` = 根），
-// 编码在本模块内逐段完成（`encodeURIComponent`）；href 解码亦在此收口——中文书名/空格
-// 对调用方透明，且请求编码与解析解码口径一致。
-//
-// 错误映射（→ HttpError；码表 `docs/api/error-code.md`）：
-// - 401/403 → 502 `CLOUD_AUTH_FAILED`（凭据无效/被吊销/权限不足）
-// - 507 或 403 且响应体提示配额 → 502 `CLOUD_QUOTA_EXCEEDED`
-// - 其余 4xx/5xx、超时、网络错误 → 502 `CLOUD_UNREACHABLE`
-// - 404 **不抛错**：`list()` 返回 null（目录不存在，由调用方决定 MKCOL），`remove()` 幂等返回
-//
-// 范围：只实现上述四个动词（配置/连通性测试用）。GET（下载）与 MOVE（原子改名）在
-// 推送/拉取卡片按同一 `davFetch` 模板补——不在本卡预先实现未被调用的代码。
+// 最小 WebDAV 客户端（PROPFIND / MKCOL / PUT / MOVE / DELETE + 窄 XML 解析；不引依赖的理由见 docs/design/40-cloud-sync.md §2）
+// 出站请求走**全局 fetch**（服务启动时已安装 undici dispatcher：环境代理 + 连接族退避），**本模块不得自建 agent**。
+// 路径约定：调用方传**解码后的相对路径**，逐段编码与 href 解码都在本模块内完成（中文书名 / 空格对调用方透明，两侧口径一致）。
+// 错误映射：401/403 → 502 `CLOUD_AUTH_FAILED`；507 或 403 且提示配额 → 502 `CLOUD_QUOTA_EXCEEDED`；其余 4xx/5xx / 超时 / 网络错误 → 502 `CLOUD_UNREACHABLE`；
+// 404 **不抛错**（`list()` 返回 null，由调用方决定 MKCOL；`remove()` 幂等返回）。码表见 docs/api/error-code.md。
 
 import { HttpError } from "../middleware/error.js";
 

@@ -1,8 +1,5 @@
-// 检索编排（GET /api/v1/search）：正文组直接转发 tools 的 `runSearchManuscript`；
-// 实体组按 shared `ENTITY_TYPES` 循环 `runSearchEntities`，再由本文件的纯函数合并分档。
-//
-// 契约 = `docs/api/170-api-search.md`；纯函数单测 = `search.test.ts`。
-// 为什么编排不写在路由里：路由只做「取项目 + 校验 + okParsed 自检」，查询口径与排序必须可单测。
+// 检索编排（GET /api/v1/search）：正文组直接转发 tools 的 `runSearchManuscript`；实体组按 shared `ENTITY_TYPES` 循环 `runSearchEntities`，再由本文件的纯函数合并分档。
+// 为什么编排不写在路由里：路由只做「取项目 + 校验 + `okParsed` 自检」，查询口径与排序必须可单测。契约见 docs/api/170-api-search.md。
 import type { Db } from "@whispering233/ai-editor-db";
 import { ENTITY_TYPES } from "@whispering233/ai-editor-shared";
 import type { EntitySummary, SearchRes } from "@whispering233/ai-editor-shared";

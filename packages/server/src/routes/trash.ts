@@ -1,8 +1,6 @@
-// 回收站路由：GET /trash、restore 实体/节点、purge 实体/节点、clear 全部清空（大纲侧与实体侧同文件）
-//
-// relation/delta 级联 helper 在 db 包 `queries/trash.ts`；实体 restore/purge 为纯 DB 操作（无 outline.json 侧），
-// 写序天然满足「先 DB 后 JSON」。restore 祖先链校验（大纲侧）：存在软删祖先 → 409 OUTLINE_ANCESTOR_DELETED；
-// purge 语义拦截（两侧同构）：未软删对象拒绝 purge——仅用于回收站清理；clear = 一次读树 + 一次原子写，空回收站幂等返回 0/0。
+// 回收站路由：GET /trash、restore 实体 / 节点、purge 实体 / 节点、clear 全部清空（大纲侧与实体侧同文件；契约 = docs/api/70-api-trash.md）
+// relation / delta 级联与物理清除的**唯一实现**在 db `queries/trash.ts`；大纲侧写序「先 DB 后 JSON」，实体侧是纯 DB 操作（无 outline.json 侧）。
+// restore 祖先链软删 → 409 `OUTLINE_ANCESTOR_DELETED`；purge 只收已软删对象（未软删拒绕，仅用于回收站清理）；clear = 一次读树 + 一次原子写，空回收站幂等返回 0/0。
 import { Hono } from "hono";
 import { cascadePurge, cascadeRestore, deleteAnnotationsByChapter, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
 import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, purgeOutlineNodes, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";

@@ -1,9 +1,5 @@
-// 测试装配基座：teardown 生命周期（本目录唯一注册 afterEach 的地方）
-//
-// 为什么集中：临时目录、服务句柄、当前项目单例的清理**有先后**——句柄必须先关（否则 Windows
-// 上 data.db 的 -wal/-shm 还占着目录，rmSync 抛 EPERM），目录才能删。若各模块各注册一个
-// afterEach，执行顺序取决于 import 顺序（vitest 按注册逆序跑），一旦有人调整 import 就会
-// 变成「偶发 EPERM / 偶发连接泄漏」。这里用 LIFO 栈把顺序固定下来：后登记的清理先执行。
+// 测试装配基座：teardown 生命周期（**本目录唯一注册 afterEach 的地方**）——用 LIFO 栈固定顺序：**必须**先关句柄、再删目录。
+// 为什么集中：Windows 上 `-wal` / `-shm` 还占着目录时 `rmSync` 抛 EPERM；各模块各注册会把顺序交给 import 顺序（vitest 按注册逆序跑），表现为「偶发 EPERM / 偶发连接泄漏」。见 docs/design/build.md §测试装配。
 
 import { afterEach } from "vitest";
 

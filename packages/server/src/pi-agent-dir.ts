@@ -1,14 +1,7 @@
 // server：pi 配置目录（本机级，`docs/design/config.md` §1）
-//
-// 口径：
-// - 生效目录只来自 `~/.ai-editor/pi.json` 的 `agentDir`；缺失 / 空串 / 非绝对路径 → 缺省
-//   `~/.ai-editor/pi-agent`。**不读**父进程的 `PI_CODING_AGENT_DIR`——那个变量在本仓是**输出**
-//   （写进 env 让 pi 的 `getAgentDir()` 读到），不是输入，因此不存在优先级裁决。
-// - 唯一落地方式 = 写 `process.env.PI_CODING_AGENT_DIR`：pi 的凭据 / 模型 / settings / 缓存 / 资源目录
-//   全部由 `getAgentDir()` 惰性派生，所以只有一个开关，不需要逐调用点传参。
-// - 改目录与改配置文件共用同一个生效点 `applyPiConfigChange()`（重设 env → 重建单例 → 释放项目运行时
-//   → 重挂出站 dispatcher）。不重建就会继续用旧目录的凭据，且 httpProxy / 空闲超时也读不到新值。
-// - 本模块顶层零 I/O、不写 env；env 只在 `initPiAgentDir()` 内写（测试隔离依赖这一点）。
+// 生效目录**只来自** `~/.ai-editor/pi.json` 的 `agentDir`；缺失 / 空串 / 非绝对路径 → 缺省 `~/.ai-editor/pi-agent`。**不读**父进程的 `PI_CODING_AGENT_DIR`——那个变量在本仓是**输出**（写进 env 让 pi 的 `getAgentDir()` 读到），不是输入。
+// 唯一落地方式 = 写 `process.env.PI_CODING_AGENT_DIR`（pi 的凭据 / 模型 / settings / 缓存目录全由 `getAgentDir()` 惰性派生，只需一个开关）。
+// 改目录与改配置文件共用 `applyPiConfigChange()`（重设 env → 重建单例 → 释放项目运行时 → 重挂 dispatcher）；本模块顶层零 I/O、不写 env（测试隔离靠这一点）。
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
@@ -113,13 +106,7 @@ export function backupModelsConfig(configPath: string, content: string): boolean
 }
 
 /**
- * 配置文件文本校验：通过 → `null`；否则返回可直接呈现给用户的文案（不写盘）。
- *
- * 口径与 pi 的**读**一致（否则会拒绝 pi 自己读得懂的文件）：
- * - `auth.json` / `settings.json`：严格 `JSON.parse`（只去 BOM）
- * - `models.json`：去 `//` 注释与尾逗号后再 parse
- * - `search.json`：shared `searchConfigFileSchema`（strict，未知键拒绝）
- * 空文本允许（= 未配置，pi 读侧按缺失处理）；顶层必须是对象（数组 / 字面量会让 pi 抛或静默忽略）。
+ * 配置文件文本校验：通过 → `null`，否则返回可直接呈现给用户的文案（不写盘）；口径与 pi 的**读**一致（见 `docs/api/90-api-settings.md`）：`auth` / `settings` 严格 `JSON.parse`（只去 BOM）、`models.json` 先去注释与尾逗号、`search.json` 走 shared strict schema；空文本允许、顶层必须是对象。
  */
 export function checkConfigFileText(name: ConfigFileName, text: string): string | null {
   const body = text.replace(/^\uFEFF/, "");

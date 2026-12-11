@@ -1,8 +1,5 @@
-// 测试装配基座：临时目录
-//
-// Windows 上 `rmSync(..., { force: true })` 只吞 ENOENT——目录仍被句柄占着（SQLite 的
-// -wal/-shm、pi 的 session 追加流）时抛 EPERM，POSIX 上却合法 ⇒ 这类失败「本机红、CI 绿」。
-// 所以清理一律带 `maxRetries` + `retryDelay`（约定出处：`docs/design/build.md`）。
+// 测试装配基座：临时目录——**Windows 上 `rmSync(..., { force: true })` 只吞 ENOENT**：目录仍被句柄占着（SQLite 的 `-wal` / `-shm`、pi 的 session 追加流）时抛 EPERM，POSIX 上却合法 ⇒「本机红、CI 绿」。
+// 所以清理一律带 `maxRetries` + `retryDelay`（约定出处：docs/design/build.md）。
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

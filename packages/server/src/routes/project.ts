@@ -1,8 +1,6 @@
-// 项目路由：POST /create、/open、/close、GET/PUT /config、GET /export、GET /export-novel、POST /import、
-// GET /backups + POST /backup + /backup/rename + /backup/restore
-//
-// 校验失败统一 400 INVALID_PROJECT_PATH（shared ErrorCode）。
-// 备份管道/校验/恢复/重命名逻辑在 backup.ts（createBackupZip / validateBackupPackage / writeBackup / listBackups / restoreBackup / renameBackup——与自动定时器同模块）。
+// 项目路由：create / open / close、config、export、import、backups + backup / rename / restore（契约 = docs/api/10-api-project.md 与 docs/api/20-api-backup.md）。
+// 校验失败统一 400 `INVALID_PROJECT_PATH`（shared ErrorCode）。
+// 备份管道 / 校验 / 恢复 / 重命名逻辑在 `backup.ts`（与自动定时器同模块），本文件只做端点壳与写序。
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { Hono, type Context } from "hono";
@@ -422,12 +420,8 @@ function validateBookName(name: string): void {
 // 注：zip 解压（unzipWithBudget，含 zip 炸弹预算）、条目白名单、三文件顶层与 data.db user_version 三态校验已在
 // backup.ts 提取为 validateBackupPackage（restore 与 import 共用）；本文件只保留 import 专属的分流与搬入逻辑。
 
-// POST /api/v1/project/import —— 导入备份 zip 为新工作区（全部校验通过才搬入，失败不触碰任何工作区目录）
-// 流程：content-length 预检 → multipart（file=zip + name=书名）→ 书名校验（防路径逃逸）→ fflate 流式解压（**总字节预算**，未知条目仅记名）→
-// **条目白名单**（只接受三文件名 + 可选 AGENTS.md，逐名比对天然防 zip 路径穿越）→ 三文件齐全 → 顶层 JSON → data.db 校验（**大小 > 0 →
-// 打开成功 → user_version**；0 字节/非 SQLite → 400，版本不匹配 409 按相对版本分流、不静默重建）→ **分流**：id 命中 → 覆盖恢复
-// （先 `assertBackupKindMatches`，kind 不符 → 400 `KIND_MISMATCH` 且不写任何文件；通过后走 restore 管道）；id 不命中 → `<kind 目录>/<name>/`
-// （kind 取自包内 project.json，缺 → novel）同名自动去重 → mkdir + copy 原子搬入（失败清理半成品）→ 不打开（与 create 一致）。
+// POST /api/v1/project/import —— 导入备份 zip 为新工作区（全部校验通过才搬入，失败不触碰任何工作区目录）：content-length 预检 → multipart → 书名校验 → fflate 流式解压（**总字节预算**）→
+// **条目白名单**（三文件 + 可选 AGENTS.md，逐名比对天然防穿越）→ 顶层 JSON 与 data.db 校验（0 字节 / 非 SQLite → 400；版本不匹配 409 分流、**不静默重建**）→ id 命中走 restore 管道，未命中则去重后原子搬入且不打开。见 docs/api/10-api-project.md。
 projectRoutes.post("/import", async (c) => {
   const root = requireProjectRoot();
 
@@ -667,14 +661,8 @@ projectRoutes.put("/config", async (c) => {
   return c.json(ok({ updated: true as const }));
 });
 
-// GET /api/v1/project/agents —— 读取项目规则文件 （项目规则唯一事实源）
-//
-// 语义：
-// - 无当前项目 → 409 NO_PROJECT_OPEN（与 /config 一致）
-// - **文件不存在不报错**：是可选文件（新项目/未迁移项目可能没有），返回
-// exists:false + 空串，前端据此展示空编辑区
-// - updatedAt = 文件系统 mtime（ISO 8601）——外部修改检测依据
-// - 读取为**每次实时读文件**（不缓存）——外部编辑立即可见
+// GET /api/v1/project/agents —— 读取项目规则文件（项目规则**唯一事实源**）：无当前项目 → 409 `NO_PROJECT_OPEN`（与 /config 一致）；
+// **文件不存在不报错**（可选文件）→ `exists:false` + 空串；`updatedAt` = 文件系统 mtime（ISO 8601，外部修改检测依据）；每次实时读文件（不缓存）。见 docs/api/10-api-project.md §GET /api/v1/project/agents。
 projectRoutes.get("/agents", (c) => {
   const project = requireCurrentProject();
  // 实时读文件（不缓存）——外部编辑立即可见；readAgentsFile 返回 null = 文件不存在
@@ -685,14 +673,8 @@ projectRoutes.get("/agents", (c) => {
   return okParsed(c, projectAgentsGetResSchema, { content, exists, updatedAt }, "GET /project/agents");
 });
 
-// PUT /api/v1/project/agents —— 写入项目规则文件 （设置页直接编辑文件内容）
-//
-// 语义：
-// - 无当前项目 → 409 NO_PROJECT_OPEN
-// - **整体替换**（非追加）：content 为规则文件的完整内容；空串 = 清空规则（保留空文件不删除）
-// - 文件不存在时自动创建；写入走**原子写**（临时文件 + fsync + rename，同款）
-// - 写入后返回新 mtime，前端更新本地比对基线（外部修改检测用）
-// - 写入失败 → 500 INTERNAL_ERROR（errorHandler 兜底）
+// PUT /api/v1/project/agents —— 写入项目规则文件（设置页直编）：无当前项目 → 409 `NO_PROJECT_OPEN`；**整体替换**（非追加，空串 = 清空规则但保留空文件）；
+// 不存在时自动创建；写入走**原子写**（临时文件 + fsync + rename）；返回新 mtime 供前端更新比对基线；写失败 → 500 `INTERNAL_ERROR`。见 docs/api/10-api-project.md §PUT /api/v1/project/agents。
 projectRoutes.put("/agents", async (c) => {
   const project = requireCurrentProject();
   // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
@@ -803,13 +785,8 @@ projectRoutes.post("/backup", async (c) => {
   return c.json(ok({ backup }));
 });
 
-// POST /api/v1/project/backup/rename —— 重命名备份（只改名称段，时间戳与 kind 保持）
-//
-// 请求体（projectBackupRenameReqSchema）：
-// - fileName 必填：.backups/ 下可解析命名格式（parseBackupFileName 白名单校验 → 非法 400）
-// - name 可选：非空 → sanitizeBackupName 规范化（非法 400）；空串/缺省 → 清除名称段
-// 语义：重命名只改标签段（时间戳/类型/设备/统计保持原份的值，kind 不随重命名改变）；
-// 幂等——新文件名与原文件名相同 → 返回当前条目（不报错）。备份不存在 → 404。
+// POST /api/v1/project/backup/rename —— 重命名备份（**只改名称段**，时间戳 / 类型 / 设备 / 统计保持原份的值，kind 不随重命名改变）
+// `fileName` 必填（`parseBackupFileName` 白名单 → 非法 400）、`name` 可选（非空 → `sanitizeBackupName`，空串 / 缺省 = 清除名称段）；幂等（新旧同名 → 返回当前条目）；备份不存在 → 404。见 docs/api/20-api-backup.md。
 projectRoutes.post("/backup/rename", async (c) => {
   const project = requireCurrentProject(); // 无当前项目 → 409 NO_PROJECT_OPEN（与 /backup 一致）
   // 空 body / 非法 JSON → ZodError → errorHandler → 400 VALIDATION_ERROR（含 fields，与 /config PUT 同款语义）
@@ -817,13 +794,8 @@ projectRoutes.post("/backup/rename", async (c) => {
   return c.json(ok({ backup: renameBackup(project, data.fileName, data.name) }));
 });
 
-// POST /api/v1/project/backup/restore —— 从备份恢复当前项目（覆盖恢复）
-//
-// 流程：
-// 1. fileName 白名单校验（仅 .backups/ 下可解析命名格式，防路径穿越）→ 非法 400
-// 2. 覆盖前自动快照（复用备份管道，参与保留策略——后悔药）→ 备份不存在 404
-// 3. 备份包校验（zip/白名单//user_version 三态）→ 400/409 零触碰
-// 4. 原子替换三文件 + 项目规则 + 重连 data.db + 同步内存 config + 重启定时器（restoreBackup）
+// POST /api/v1/project/backup/restore —— 从备份恢复当前项目（覆盖恢复）：fileName 白名单（防路径穿越，非法 400）→ 覆盖前自动快照（参与保留策略）→
+// 备份包校验（zip / 白名单 / user_version 三态 → 400 / 409 零触碰）→ 原子替换三文件 + 项目规则 + 重连 data.db + 同步 config + 重启定时器（见 `backup.ts`）。见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore。
 projectRoutes.post("/backup/restore", async (c) => {
   const project = requireCurrentProject();
   // 在途对话 → 409：覆盖会释放运行时（中止在途流），先拦一次，不让一轮回复被静默掐断
@@ -850,25 +822,11 @@ projectRoutes.post("/backup/restore", async (c) => {
   }
 });
 
-// POST /api/v1/project/rename —— 重命名当前书籍（同名并存场景的区分配套；
-// 修正 f4424b7：仅当前打开项目，与导出按钮一致）
-//
-// 流程：
-// 1. 校验新名（同创建规则：禁路径分隔符/纯点/控制字符 → 400 VALIDATION_ERROR）
-// 2. 目标 books/<新名>/ 已存在且非当前书自身目录 → 409 PROJECT_ALREADY_EXISTS
-// 3. 原子移动：先更新 project.json 内 name（原目录原子写）→ **关库** → renameSync 移动目录
-// → 重新打开新目录的库；移动失败 → 还原 name 并把库接回原目录（回滚，不留下半成品）；
-// .backups/ 随目录移动自然携带。**关库不可省**：Windows 上 sqlite 句柄会锁住目录——
-// 移动「打开中的文件/目录」在 POSIX 合法（Linux CI 永远绿），Windows 上必报 EPERM。
-// 4. 引用同步：project.root 指向新目录（定时器持有同一 project 引用，tick 内按
-// project.root 计算路径，自动跟随）；会话/历史按 id 不受影响
-/**
- * 把当前项目的库连接切到 `dir`（**同一条打开管道** = `openProjectDatabase`）。
- *
- * 配套 `POST /rename` / 任何「移动目录再继续用」的入口：移动前必须 `closeProject`
- * （Windows 上 sqlite 句柄会锁住目录），移动后在这里重新打开。重开失败时连接已悬挂，
- * 交给 `rethrowGuardingDanglingProject` 清空单例——后续请求 409 NO_PROJECT_OPEN，而不是落到 500。
- */
+// POST /api/v1/project/rename —— 重命名当前书籍（仅当前打开项目；流程见 docs/api/20-api-backup.md §POST /api/v1/project/rename）：
+// `.backups/` 随目录移动自然携带；**关库不可省**（Windows 上 sqlite 句柄锁目录 ⇒ `renameSync` 报 EPERM，POSIX 不报故 CI 永远绿）。
+
+/** 把当前项目的库连接切到 `dir`（**同一条打开管道** = `openProjectDatabase`）：移动目录前必须 `closeProject`，移动后在这里重开；
+ * 重开失败时连接已悬挂，交给 `rethrowGuardingDanglingProject` 清空单例——后续请求 409 `NO_PROJECT_OPEN`，而不是落到 500。 */
 function reopenDatabaseAt(project: ProjectContext, dir: string): void {
   try {
     project.db = openProjectDatabase(dir).db;
@@ -937,16 +895,8 @@ projectRoutes.post("/rename", async (c) => {
   return c.json(ok({ renamed: true as const, path: targetDir, name }));
 });
 
-/**
- * 删书前置推送（`POST /project/delete` 第 1 步）：打包一份最新备份并推送。
- *
- * - **当前打开的书**：复用现有连接（`getCurrentProject`）走备份管道；
- * - **未打开的书**：临时 `openDatabase` data.db → 打包 → 关闭（同 `snapshotBookDir` 管道）；
- *   **不走 `openProjectDatabase`**——删书不该触发迁移/重建（删前最后一步只读不写结构）。
- *
- * @returns 本次推送的备份文件名
- * @throws 推送链路原错误（HttpError 502 CLOUD_* / 409；其他 → 500）
- */
+/** 删书前置推送（`POST /project/delete` 第 1 步）：打包一份最新备份并推送——当前打开的书复用现有连接走备份管道；**未打开的书**临时 `openDatabase` → 打包 → 关闭。
+ * **不走 `openProjectDatabase`**（删书不该触发迁移 / 重建）；失败抛原错误（HttpError 502 / 409，其他 → 500）。见 docs/api/10-api-project.md §POST /api/v1/project/delete。 */
 async function pushLatestBackupBeforeDelete(
   dir: string,
   config: ProjectFileConfig,

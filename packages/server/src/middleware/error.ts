@@ -34,13 +34,8 @@ export function ok<T>(data: T): { success: true; data: T } {
   return { success: true, data };
 }
 
-/**
- * 响应自检出口（**唯一实现**）：schema.parse 失败 = 服务端构造的响应不符合 shared 契约，属服务端 bug
- * —— 必须转 500 INTERNAL_ERROR，不能让 ZodError 冒泡（errorHandler 会把 ZodError 一律当入参校验
- * 错误转 400，那会把「我们自己的 bug」报成「用户参数错」）。
- *
- * @param label 响应名（进文案「<label> 响应不符合契约: …」，如 sessions / messages / list）
- */
+/** 响应自检出口（**唯一实现**）：schema.parse 失败 = 服务端构造的响应不符合 shared 契约，属服务端 bug——**必须转 500**，
+ * 不能让 `ZodError` 冒泡（`errorHandler` 会把 `ZodError` 一律当入参校验错误转 400，把「我们的 bug」报成「用户参数错」）。见 docs/api/api-public.md §响应自检与坏值兜底。 */
 export function okParsed<T>(
   c: Context,
   schema: { parse: (input: unknown) => T },

@@ -1,8 +1,6 @@
 // Delta 路由：POST /api/v1/delta（追加）/ GET /node/:nodeId（按节点查询）/ POST /compute（状态计算）
-//
-// 错误映射：参数校验失败（含 per-op 必填、target_type 白名单——schema 层为宽松 z.string，收紧在路由层）→ 400 VALIDATION_ERROR；
-// 触发节点不存在/已软删 → 404 OUTLINE_NODE_NOT_FOUND（db 层 insertDelta 不校验节点，路由层拦截防死记录）；POST /delta 触发节点非章 →
-// 400 VALIDATION_ERROR（锚点仅章，卷/场景拒绝；/delta/compute 的 at_node_id 不限层级）；目标实体不存在/已软删 → 404 ENTITY_NOT_FOUND。
+// 错误映射：参数校验失败（含 per-op 必填、`target_type` 白名单——schema 层宽松、收紧在路由层）→ 400；触发节点不存在或已软删 → 404 `OUTLINE_NODE_NOT_FOUND`；
+// 触发节点非章 → 400（锚点仅章，卷 / 场景拒绝；`/delta/compute` 的 `at_node_id` 不限层级）；目标实体不存在或已软删 → 404 `ENTITY_NOT_FOUND`。见 docs/api/50-api-delta.md。
 import { Hono } from "hono";
 import { computeState, findOutlineNode, getEntity, insertDelta, listDeltasByNode, readOutlineFile } from "@whispering233/ai-editor-db";
 import type { DeltaChange, OutlineFileNode } from "@whispering233/ai-editor-shared";

@@ -5,6 +5,8 @@
 
 推演只在**小说工作区**（`kind = "novel"`）可用：整组路由挂 `requireKind("novel")`，handler 内另有一处 `assertWorkspaceKind` 兜底（与练习端点同款）。
 
+> 实现：推演三表的**库读写唯一入口 = db 包 `queries/deduction.ts`**（路由层不碰表）；请求 schema 单一来源 = shared `types/deduction.ts`，响应一律过 `okParsed` 自检（不符 → 500）。字段命名：响应 camelCase，`anchor` / `params` 是输入形状原样回显（snake_case），映射只在该路由的 `toSession` / `toRound` 两处。推演不进回收站：删除 = 物理删（db 层同一事务删轮次），**不级联删副大纲**（draft 创建即脱钩）。
+
 ## 生成（复用 POST /chat）
 
 推演**没有专用生成端点**：客户端在既有对话请求的 `context` 里带上推演参数。

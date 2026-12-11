@@ -1,19 +1,7 @@
-// 服务端调试日志层（纯配置文件：<创作根>/.ai-editor/config.json）
-//
-// 背景：Node 侧 console.debug 无条件打印（无 NODE_DEBUG 类通道区分），必须显式开关防刷屏。
-// 2026-08 演进：环境变量布尔开关 → 配置文件 + 细粒度类别 → **删除 env 模式**（本版）——
-// 配置文件是唯一来源，环境变量开关不再支持。
-// - 配置文件：<创作根>/.ai-editor/config.json（startServer 启动时 initDebugConfig 读一次）
-// - 四类别：chat（agent 事件日志）/ request（LLM 请求完整 prompt）/ usage（tokens 统计）/
-// http（hono/logger 请求日志）——原 `stream`（原始 SSE chunk）已删（无生产者，见 CHANGELOG）
-// - 配置结构：{ "debug": { "enabled": true, "categories": ["request", "usage"] } }
-// enabled=false 或缺失 → 全关；categories 缺失 → 全部类别；未知名类别 → 忽略（前向兼容）
-// - 无 projectRoot / 文件不存在 / 非法 JSON / 结构不符 → **全关**（不阻断启动，不回退 env）
-// 关闭时零开销：debugLog 短路由早退（不拼接参数、不调用 console.debug）——调用方无需
-// 额外 if 守卫（调用方只在高频路径无条件调用，本层内部承担开销控制）。
-// 配置状态模块内持有（启动读一次；运行中改配置文件不生效——热加载 YAGNI）。
-// 测试可控性：initDebugConfig **可重复调用**（每次调用重置快照）——测试用临时目录写
-// 配置文件进入配置态，initDebugConfig(undefined) 回全关态。
+// 服务端调试日志层（**唯一来源** = `<创作根>/.ai-editor/config.json` 的 `debug` 段；口径见 docs/design/config.md §2）
+// 四个类别（chat / request / usage / http）：enabled=false 或缺失 → 全关；categories 缺失 → 全部类别，未知名忽略（前向兼容）。
+// 无创作根 / 文件不存在 / 非法 JSON / 结构不符 → 全关（**不阻断启动**）。关闭时零开销：`debugLog` 短路由早退，调用方**必须**在高频路径无条件调用、无需自己加 if 守卫。
+// 可重复调用（每次重置快照）是给测试的：临时目录写配置进配置态，`initDebugConfig(undefined)` 回全关态。
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ROOT_CONFIG_RELATIVE_PATH } from "./root-config.js";
@@ -33,13 +21,8 @@ interface DebugConfigFile {
 let configEnabled = false; // 配置 enabled（仅 true 开；缺失/非布尔 = false → 全关）
 let configCategories: ReadonlySet<DebugCategory> | null = null; // null = 全部类别
 
-/**
- * 读取并解析 <projectRoot>/.ai-editor/config.json；任何失败 → null（调用方按全关处理）：
- * - 文件不存在 / 读取失败 / 非法 JSON → null
- * - 顶层非对象 / debug 非对象 / categories 非数组 → 结构不符 → null
- * - enabled：缺失/非布尔 → false（「enabled=false 或缺失 → 全关」）
- * - categories：缺失 → null（全部类别）；数组 → 过滤出已知类别（未知名忽略，前向兼容）
- */
+/** 读取并解析 `<projectRoot>/.ai-editor/config.json`（结构与宽容口径见 docs/design/config.md §2）；任何失败 → null（调用方按全关处理）。
+ * `enabled` 缺失或非布尔 → false；`categories` 缺失 → null（全部类别），数组则只保留已知类别（未知名忽略，前向兼容）。 */
 function loadDebugConfigFile(
   projectRoot: string,
 ): { enabled: boolean; categories: ReadonlySet<DebugCategory> | null } | null {
@@ -73,25 +56,15 @@ function loadDebugConfigFile(
   return { enabled, categories };
 }
 
-/**
- * 初始化调试配置（**启动时调用一次**：startServer(projectRoot) 内注入创作根路径）。
- * - projectRoot 提供：读 <创作根>/.ai-editor/config.json，成功 → 配置生效（唯一来源）；
- * 失败（不存在/非法 JSON/结构不符）→ **全关**（不阻断启动，不回退 env）
- * - projectRoot 缺省：全关（测试重置状态用；兼容无项目场景）
- * 可重复调用：每次调用重置快照（测试经临时目录写配置进入配置态、传 undefined 退出）。
- * 运行中改配置文件不生效——模块持有启动快照（热加载 YAGNI）。
- */
+/** 初始化调试配置（**启动时一次**，`startServer(projectRoot)` 注入创作根；口径见 docs/design/config.md §2）：读成功 → 配置生效（**唯一来源**），失败 → **全关**（不阻断启动）。
+ * `projectRoot` 缺省 = 全关（测试重置用）；每次调用重置快照——运行中改配置文件不生效（热加载 YAGNI）。 */
 export function initDebugConfig(projectRoot?: string): void {
   const loaded = projectRoot !== undefined ? loadDebugConfigFile(projectRoot) : null;
   configEnabled = loaded?.enabled ?? false;
   configCategories = loaded?.categories ?? null;
 }
 
-/**
- * 类别开关（纯配置判定）：
- * - 总开关（enabled）关 → false
- * - categories 集合判定（null = 全部类别）
- */
+/** 类别开关（纯配置判定，见 docs/design/config.md §2）：总开关关 → false；`categories === null` = 全部类别。 */
 export function isCategoryEnabled(cat: DebugCategory): boolean {
   if (!configEnabled) return false;
   return configCategories === null || configCategories.has(cat);

@@ -1,8 +1,7 @@
-// 关系路由：GET / 查询（k 跳遍历）、POST / 创建（判重）、DELETE /:id 物理删
-//
-// **伏笔锚点仅章**：plants/advances/resolves **无条件**要求源端为章大纲节点（assertHookRelationSourceChapter → 400）——卷/场景不承载伏笔标记；
-// 「源端为实体」的反向组合（如 person → outline_node）无任何消费者（分析层只认 outline_node → hook），落库即数据卫生问题，同样拒绝。
-// 错误映射（db RelationError → HttpError）：RELATION_EXISTS → 409；EVENT_ALREADY_MOUNTED → 409（occurs_at 1:n 重复挂载）；ENDPOINT_NOT_FOUND / INVALID_RELATION_TYPE → 400 VALIDATION_ERROR；DELETE 0 影响行 → 404 RELATION_NOT_FOUND。
+// 关系路由：GET / 查询（k 跳遍历）、POST / 创建（判重）、DELETE /:id 物理删（契约 = docs/api/40-api-relation.md）
+// **伏笔锚点仅章**：plants / advances / resolves **无条件**要求源端为章大纲节点（`assertHookRelationSourceChapter` → 400）——卷 / 场景不承载伏笔标记；
+// 「源端为实体」的反向组合无任何消费者（分析层只认 outline_node → hook），落库即数据卫生问题，同样拒绝。
+// 错误映射（db `RelationError` → `HttpError`）：`RELATION_EXISTS` → 409；`EVENT_ALREADY_MOUNTED` → 409（occurs_at 1:n）；`ENDPOINT_NOT_FOUND` / `INVALID_RELATION_TYPE` → 400；DELETE 0 影响行 → 404 `RELATION_NOT_FOUND`。
 import { Hono } from "hono";
 import {
   createRelation,
@@ -28,16 +27,8 @@ import { requireCurrentProject, type ProjectContext } from "../project-context.j
 /** 关系路由（挂载于 /api/v1/relation，index.ts） */
 export const relationRoutes = new Hono();
 
-/**
- * 伏笔关系源端校验：`plants`/`advances`/`resolves` 的源端**必须是章大纲节点**。
- * - 源端不是大纲节点（实体等）→ 直接拒（反向组合无消费者，属数据卫生问题）；
- * - 源端是大纲节点但不是章（卷/场景）→ 拒（伏笔是章级叙事事件，与 Delta 锚点同口径）。
- *
- * **存在性/软删不在此报错**：交由 createRelation 的 ENDPOINT_NOT_FOUND → 400
- * VALIDATION_ERROR 统一处理（避免两处端点错误文案漂移）——仅当节点存在且未软删时校验层级。
- * 与 target_type 白名单同模式：shared schema 不动、路由层 400；AI 提案通道
- * （propose_add_relation）在 tools 层独立拒绝。
- */
+/** 伏笔关系源端校验：`plants`/`advances`/`resolves` 的源端**必须是章大纲节点**——源端是实体（反向组合无消费者，属数据卫生问题）或卷 / 场景（伏笔是章级叙事事件，与 Delta 锚点同口径）一律拒。
+ * **存在性 / 软删不在此报错**：交由 `createRelation` 的 `ENDPOINT_NOT_FOUND` → 400 统一处理（避免两处文案漂移）；AI 提案通道在 tools 层独立拒绝。见 docs/api/40-api-relation.md。 */
 function assertHookRelationSourceChapter(project: ProjectContext, sourceType: string, sourceId: string): void {
   if (sourceType !== "outline_node") {
     throw new HttpError(

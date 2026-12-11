@@ -1,19 +1,8 @@
-// 设置路由：GET/PUT /api/v1/settings/llm（pi 数据源）
-//
-// 契约 = docs/api/90-api-settings.md；配置载体与读写边界 = docs/design/config.md。
-//
-// **本模块不持有任何配置**：模型目录 / 凭据 / 运行参数全部来自 pi（`ModelRuntime` +
-// pi 配置目录的 auth.json / models.json / settings.json，缺省 `~/.ai-editor/pi-agent`），
-// 本端点只做「读快照 + 写 pi」。
-// 凭据解析顺序（`pi-ai` auth/resolve.js；**升级 pi 时必须复查**）——**auth.json 存量凭据优先**（一家一条，值可
-// 为字面 key / `$ENV_VAR` 引用 / `!命令`）→ 该家无条目时才回落到 provider 内置环境变量
-// （`DEEPSEEK_API_KEY` 等）——环境变量是兜底，不是与凭据并存的第二个来源。
-//
-// 写入语义（两个入口互不影响）：
-// - provider/model/thinking_level → pi settings（pi 配置目录的 `settings.json`）
-// - api_key（单家）→ pi credential store（同目录的 `auth.json`）；空串 = 清除该家存量的 API key 凭据
-//
-// 绝不写入项目文件（项目目录内的 `.pi/` 同样不参与：settings 实例 projectTrusted=false）。
+// 设置路由：GET/PUT /api/v1/settings/llm（数据源 = pi）：契约 = docs/api/90-api-settings.md，载体与读写边界 = docs/design/config.md。
+// **本模块不持有任何配置**：模型目录 / 凭据 / 运行参数全部来自 pi（`ModelRuntime` + pi 配置目录的 auth.json / models.json / settings.json），本端点只做「读快照 + 写 pi」。
+// **凭据解析顺序**（`pi-ai` auth/resolve）：auth.json 存量凭据优先（一家一条，值可为字面 key / `$ENV` 引用 / `!命令`）→ 无条目才回落 provider 内置环境变量——环境变量是兜底，不是第二个来源。**升级 pi 时必须复查**。
+// 写入语义（两个入口互不影响）：provider / model / thinking_level → pi settings；api_key（单家）→ pi credential store（空串 = 清除该家存量 key）。
+// **绝不写入项目文件**（项目目录内的 `.pi/` 同样不参与：`projectTrusted: false`）。
 
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
@@ -98,12 +87,8 @@ settingsRoutes.get("/llm", async (c) => {
   return okParsed(c, settingsLlmGetResSchema, payload, "GET /settings/llm");
 });
 
-/**
- * 解析 PUT 的目标 (provider, model) 对（不变式：model 必须属于目标 provider 目录）。
- * - provider+model 同传：跨 provider 激活（前端恒成对发送）
- * - 只给 model：唯一归属自动定 provider；无归属 / 撞名歧义 → 400
- * - 只给 provider：当前模型必须仍在其目录（防静默改用户选择）
- */
+/** 解析 PUT 的目标 (provider, model) 对（不变式：**model 必须属于目标 provider 目录**）：同传 = 跨 provider 激活（前端恒成对发送）；
+ * 只给 model = 按唯一归属定 provider（无归属 / 撞名歧义 → 400）；只给 provider = 当前模型必须仍在其目录（防静默改用户选择）。见 docs/api/90-api-settings.md。 */
 function resolveTargetModel(
   modelRuntime: ModelRuntime,
   input: { provider?: string; model?: string; currentModelId?: string },
@@ -157,13 +142,8 @@ function resolveTargetModel(
   return null;
 }
 
-/**
- * 写入 / 清除单家 API key 凭据（pi credential store）。
- * - 非空 key：走 pi 的 `login("api_key")`——交互式提示由我们不变量地回填本次输入
- *   （pi 会把凭据落盘到 auth.json 并做**本地**凭据同步，不联网）
- * - 空 key：删除该家存量的 api_key 凭据（回到 env 解析）；OAuth 凭据不在此入口删除
- *   （设置页只写 API key，误删会让用户的订阅登录失效）
- */
+/** 写入 / 清除单家 API key 凭据（pi credential store，见 docs/api/90-api-settings.md）：非空 → pi 的 `login("api_key")`（落 `auth.json`，本地凭据同步、不联网）；
+ * 空串 → 删除该家存量 api_key（回到 env 解析）。OAuth 凭据不在此入口删除（设置页只写 API key，误删会让订阅登录失效）。 */
 async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: string): Promise<void> {
   if (modelRuntime.getProvider(providerId) === undefined) {
     throw new HttpError(400, "VALIDATION_ERROR", `未知 provider: ${providerId}`);
@@ -255,15 +235,8 @@ settingsRoutes.put("/llm", async (c) => {
   return okParsed(c, settingsLlmPutResSchema, { saved: true }, "PUT /settings/llm");
 });
 
-// =============================================================================
-// 本机配置文件（`docs/api/90-api-settings.md`「本机配置文件」）
-//
-// 两个资源、职责不重叠：
-// - `GET/PUT /pi/dir`：pi 配置目录（`~/.ai-editor/pi.json` 的 `agentDir`；改完**立即生效**）
-// - `GET/PUT /config-file/:name`：4 份配置文件的整份文本（含明文凭据——只在本机回环端点回传）
-//
+// 本机配置文件（docs/api/90-api-settings.md「本机配置文件」）：`/pi/dir` 改 pi 配置目录（改完**立即生效**）；`/config-file/:name` 读写 4 份配置文件整份文本（含明文凭据，只在本机回环端点回传）。
 // `name` 一律走 shared `CONFIG_FILE_NAMES` 白名单 → 绝对路径映射表：**永不拼接客户端传入值**。
-// =============================================================================
 
 /** 生效目录 + 缺省目录（`GET` 与 `PUT` 同形） */
 function piDirPayload(): { dir: string; defaultDir: string } {

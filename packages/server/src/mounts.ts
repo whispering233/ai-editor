@@ -1,14 +1,6 @@
-// 路由挂载表（唯一来源）：`index.ts` 的挂载与 `routes/kind-guard.test.ts` 的探针覆盖断言都从这里派生。
-//
-// 为什么要有这张表：此前组清单被手抄三份——`index.ts` 的 `app.use(...requireKind(...))` +
-// `app.route(...)`、`kind-guard.test.ts` 的探针表、`middleware/kind.ts` 文件头的组名列表。
-// 漂移已经实际发生：`index.ts` 有 12 个 `requireKind("novel")` 组，探针表只覆盖 9 个
-// （漏 hook / proposal / deduction），`kind.ts` 的头注释也漏了 deduction。
-//
-// 约束：
-// - **数组顺序 = 注册顺序**（Hono 按注册序匹配）；`/deduction` 的两条 route 必须相邻且顺序不变；
-// - `kind` 缺省 = 通用组（不挂守卫）；带 `kind` 的组，守卫**先于**同前缀的 `app.route` 注册；
-// - 同一前缀只挂一次守卫（两条 route 共享前缀时按「首个已挂前缀」去重）。
+// 路由挂载表（**唯一来源**）：`index.ts` 的挂载与 `routes/kind-guard.test.ts` 的探针覆盖断言都从这里派生（契约见 docs/design/architecture.md）。
+// 约束：**数组顺序 = 注册顺序**（Hono 按注册序匹配；`/deduction` 的两条 route 必须相邻且顺序不变）；`kind` 缺省 = 通用组（不挂守卫）。
+// 带 `kind` 的组，守卫**先于**同前缀的 `app.route` 注册；同一前缀只挂一次守卫（两条 route 共享前缀时按「首个已挂前缀」去重）。
 import type { Hono } from "hono";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { chatRoutes } from "./routes/chat.js";

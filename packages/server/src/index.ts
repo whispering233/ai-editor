@@ -1,16 +1,9 @@
 #!/usr/bin/env node
 // @whispering233/ai-editor-server 入口（服务骨架）
-//
-// 职责：
-// - startServer(projectRoot, opts?)：检测/初始化项目→ 装配 Hono（错误中间件 +
-// 来源校验 + /api/v1/health 探活）→ 端口策略监听（按形态分段，见 `PORT_RANGES`）→
-// 启动日志打印地址（127.0.0.1，禁 localhost；不拉起系统浏览器）
-// - SPA 静态托管：client/dist 静态文件 + 非 /api GET fallback 到 index.html（单进程架构）
-// - 直接执行（node packages/server/dist/index.js [projectRoot]）时自动启动；业务路由（routes/）
-// 留到切片 1 挂载（结构预留：health 旁并列注册即可）
-// - bin 入口（打包安装）：package.json "bin": {"ai-editor": "dist/index.js"}——
-// shebang 必须是文件首行（tsc 构建保留），npm 全局/本地安装后生成 ai-editor 命令；
-// argv[2] 为项目根（缺省 cwd），NODE_ENV 非 development 即生产态（端口在 web 分段内自动 +1）
+// `startServer(projectRoot, opts?)`：检测 / 初始化项目 → 装配 Hono（errorHandler + 来源校验 + 路由 + SPA）→ 按形态分段监听（shared `PORT_RANGES`）→ 打印地址（127.0.0.1，**禁 localhost**；不拉起系统浏览器）。
+// SPA 静态托管：client/dist 静态文件 + 非 `/api` GET fallback 到 index.html（单进程架构）。
+// 直接执行（`node packages/server/dist/index.js [projectRoot]`）时自动启动；bin 入口的 shebang **必须是文件首行**（tsc 构建保留），`argv[2]` = 项目根（缺省 cwd），`NODE_ENV` 非 development 即生产态。
+// 启动流程与端口策略见 docs/design/build.md。
 import { readFile } from "node:fs/promises";
 import { existsSync, realpathSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
@@ -81,15 +74,8 @@ export interface ServerHandle {
   close: () => Promise<void>;
 }
 
-/**
- * 探测 client/dist 位置（双路径解析，纯函数——baseDir 为当前模块所在目录）：
- * 1. **monorepo 开发态**：packages/server/{dist,src} → ../../client/dist（Vite 构建产物原位）
- * 2. **打包安装态**（fallback）：node_modules/@whispering233/ai-editor-server/dist → ../client-dist
- * （prepack 时由 scripts/copy-client-dist.mjs 复制到包根，随 tarball 携带）
- * 探测优先：monorepo 路径存在即用（开发态 client/dist 已构建时走 1）；都不存在返回 2 的路径，
- * SPA fallback 优雅降级（404 JSON 提示「client/dist 未构建」，不崩溃）。
- * 导出供单测以 fixture 目录覆盖三种探测情形（defaultClientDist 保持私有调用）。
- */
+/** 探测 client/dist 位置（双路径，纯函数）：monorepo 开发态 `packages/server/{dist,src}` → `../../client/dist`；打包安装态 → `../client-dist`（prepack 时复制）。
+ * 优先 monorepo 路径；都不存在时返回 2 的路径，SPA fallback 降级为 404 JSON（**不崩溃**）。打包坑记录见 docs/design/build.md。 */
 export function resolveClientDist(baseDir: string): string {
   const monoDist = resolve(baseDir, "../../client/dist");
   if (existsSync(monoDist)) {
@@ -102,12 +88,8 @@ function defaultClientDist(): string {
   return resolveClientDist(dirname(fileURLToPath(import.meta.url)));
 }
 
-/**
- * 按创作根偏好恢复上次打开的项目（lastProject）：
- * - 无记录 / 目录已不存在（readProjectFile → null）→ null（待命）
- * - project.json 损坏或打开失败（readProjectFile/openDatabase 抛错）→ null（**不阻断启动**：
- * 宁回书架也不让一次坏数据把服务起不起来）
- */
+/** 按创作根偏好恢复上次打开的项目（lastProject，见 docs/design/build.md §启动流程）：无记录 / 目录已不存在 / 打开失败 → null（待命）。
+ * `project.json` 损坏或 open 抛错同样返回 null——**不阻断启动**：宁回书架，也不让一次坏数据把服务起不起来。 */
 function detectLastProject(root: string): ProjectContext | null {
   const last = readLastProject(root);
   if (last === null) return null;
@@ -131,14 +113,8 @@ async function readFileSafe(filePath: string): Promise<Buffer | null> {
   }
 }
 
-/**
- * 启动服务：
- * 1. 检测项目（detectProject）：目录含 project.json → 打开并设为当前项目（部署场景「启动即用」）；
- * 无 project.json → 待命（不初始化、不建文件——前端 Dashboard 引导 create/open）
- * 2. 装配 Hono：errorHandler → originCheck → 路由（health + project + settings + SPA）
- * 3. 监听端口：dev 被占直接报错；生产被占自动 +1 重试
- * 启动后不拉起系统浏览器：地址由调用方打印（bin 入口启动日志 / 桌面版窗口 / 测试）
- */
+/** 启动服务：检测项目（含 `project.json` → 打开并设为当前项目；否则待命，不建任何文件）→ 装配 Hono（errorHandler → originCheck → 路由 → SPA）→ 监听端口（dev 被占直接报错，生产自动 +1）。
+ * 启动后**不拉起系统浏览器**（地址由调用方打印：bin 日志 / 桌面窗口 / 测试）。步骤与端口策略见 docs/design/build.md §启动流程。 */
 export async function startServer(projectRoot: string, options: StartServerOptions = {}): Promise<ServerHandle> {
   const dev = options.dev ?? process.env.NODE_ENV === "development";
   const range = dev ? PORT_RANGES.dev : PORT_RANGES.web;

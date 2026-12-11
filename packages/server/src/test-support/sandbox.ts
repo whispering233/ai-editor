@@ -1,9 +1,5 @@
-// 测试装配基座：家目录沙箱
-//
-// Windows 的 `os.homedir()` **只读 `USERPROFILE`**，只改 `HOME` 会让用例静默读写真实
-// `~/.pi/agent` / `~/.ai-editor/pi-agent`（曾经因此污染过本机配置）。守卫 `expect(homedir())
-// .toBe(dir)` 的用处：沙箱失效时在 beforeEach 就红，而不是让用例去动真实家目录。
-// HOME 变了必须重建 pi 运行时单例（它持有 agent dir 的绝对路径）。
+// 测试装配基座：家目录沙箱——**Windows 的 `os.homedir()` 只读 `USERPROFILE`**，只改 `HOME` 会让用例静默读写真实 `~/.ai-editor/pi-agent`。
+// `expect(homedir()).toBe(dir)` 的用处：沙箱失效时在 beforeEach 就红；HOME 变了必须重建 pi 运行时单例（它持有 agent dir 绝对路径）。见 docs/design/build.md §测试装配。
 
 import { homedir } from "node:os";
 import { afterEach, beforeEach, expect } from "vitest";

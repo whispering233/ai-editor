@@ -1,10 +1,6 @@
-// 测试装配基座：项目周期（当前项目单例 + 模块级单例重置）
-//
-// 三件事必须成对做，否则「隔一个文件才红」：
-// 1. `setCurrentProject(null)`：当前项目是模块级单例，不清会串到下一个用例；
-// 2. `resetModelRuntime()`：pi 运行时单例持有 agent dir 与凭据快照，HOME 变了必须重建；
-// 3. `defaultProposalStore.clear()`：提案仓也是模块级单例，直连 store 的用例不 boot 服务，
-//    所以它不能只挂在 `bootTestServer` 的 teardown 上。
+// 测试装配基座：项目周期（当前项目单例 + 模块级单例重置）——三件事必须成对做，否则「隔一个文件才红」：`setCurrentProject(null)`、
+// `resetModelRuntime()`（pi 运行时单例持有 agent dir 与凭据快照，HOME 变了必须重建）、`defaultProposalStore.clear()`（直连 store 的用例不 boot 服务，不能只挂在 teardown 上）。
+// 见 docs/design/build.md §测试装配。
 
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
 import { afterEach, beforeEach } from "vitest";

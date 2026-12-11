@@ -1,8 +1,5 @@
-// 来源校验中间件（原 middleware/project.ts 拆出，2026-11）
-//
-// 全站请求校验 Origin（缺失时退化为 Host）的 host ∈ {127.0.0.1, localhost, ::1}，不匹配 403；
-// **不校验端口**（端口 +1 可变；dev 态 Vite proxy 转发后端口为 5173，校验端口会误杀开发请求）。
-// 防 CSRF / DNS rebinding——DNS rebinding 下读操作同样是敏感操作。
+// 来源校验中间件：Origin（缺失时退化为 Host）的 host ∈ {127.0.0.1, localhost, ::1}，不匹配 403；**不校验端口**（端口 +1 可变，dev 态 Vite proxy 转发后为 5173）。
+// 防 CSRF / DNS rebinding（rebinding 下读操作同样是敏感操作）。契约见 docs/api/api-public.md §请求来源校验。
 
 import type { MiddlewareHandler } from "hono";
 import { fail } from "./middleware/error.js";

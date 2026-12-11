@@ -1,16 +1,8 @@
-// 项目上下文与生命周期（原 middleware/project.ts 正名；**不是中间件**，也不注入任何按请求的上下文）
-//
-// 这是**进程内单例** + 打开/初始化/关闭的唯一实现处，业务一律经 `getCurrentProject()` /
-// `requireCurrentProject()` 读它（服务端没有「按请求的项目中间件」，不要重新引入）。
-//
-// 职责：
-// 1. currentProject 内存单例：create/open 切换、close 清空
-// 2. openProjectDatabase：data.db 打开 + schema 版本对齐的**唯一管道**（开机路径与
-//    POST /project/open 共用，开机直达不跳过迁移）
-// 3. detectProject（启动即用 / 不存在则待命）、initProject（显式建三文件）、closeProject
-// 4. 自动化排程的接线点：setProjectTick 在模块加载时注册一次（自动推送挂自动备份 tick 链）
-//
-// 来源校验（Origin / Host 白名单）与这里无关，在 origin-check.ts。
+// 项目上下文与生命周期（**不是中间件**，也不注入任何按请求的上下文）
+// `currentProject` 内存单例 + 打开 / 初始化 / 关闭的**唯一实现处**：业务一律经 `getCurrentProject()` / `requireCurrentProject()` 读它。
+// `openProjectDatabase` = data.db 打开 + schema 版本对齐的**唯一管道**（开机路径与 `POST /project/open` 共用，开机直达不跳过迁移）。
+// 另有 `detectProject`（启动即用 / 不存在则待命）、`initProject`（显式建三文件）、`setProjectTick`（自动推送挂自动备份 tick 链）。
+// 来源校验在 `origin-check.ts`；契约见 docs/design/build.md §启动流程 与 docs/design/architecture.md。
 import { basename, join } from "node:path";
 import { mkdirSync } from "node:fs";
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
@@ -84,20 +76,8 @@ export function rethrowGuardingDanglingProject(err: unknown): never {
   throw err;
 }
 
-/**
- * data.db 打开 + schema 版本对齐的**唯一管道**（两条打开路径收敛为这一条）：
- * 开机路径（detectProject）与显式 `POST /project/open` 共用，避免两条路径语义漂移。
- *
- * 语义（`docs/design/10-data-model.md` §7 三态分流）：
- * - `user_version === SCHEMA_VERSION` → 原连接返回（rebuilt=false）；
- * - 旧版本**有迁移路径** → 前向迁移（迁移前自动快照 `data.db.v{n}.{时间戳}.bak`）；
- * - 旧版本**无迁移路径** → 删库重建兜底（备份 `data.db.v{n}.bak` + outline 重置）；
- * - **未来版本** → 关闭连接并抛 `SchemaVersionError`（调用方决定策略：
- *   路由映射 409 `PROJECT_VERSION_NEWER`；开机态回待命）。
- *
- * @returns 已对齐版本的活动连接 + 迁移/重建结果（路由用于响应提示）
- * @throws SchemaVersionError 未来版本拒绝打开；迁移/重建过程的 I/O 错误
- */
+/** data.db 打开 + schema 版本对齐的**唯一管道**（开机路径与 `POST /project/open` 共用，避免两条路径语义漂移）：版本匹配 → 原连接返回；
+ * 旧版本有迁移路径 → 前向迁移（迁移前快照），无路径 → 删库重建兜底；**未来版本** → 抛 `SchemaVersionError`（路由映射 409，开机态回待命）。三态分流见 docs/design/10-data-model.md §7。 */
 export function openProjectDatabase(dir: string): { db: Db; result: MigrationResult } {
   const dbPath = join(dir, DATA_DB_FILE_NAME);
   const db = openDatabase(dbPath);
@@ -138,18 +118,8 @@ function logStartupOpenFailure(root: string, err: unknown): void {
   console.error(`[server] 启动自动打开失败（已回待命，下次 open/重启重试）: ${root}`, err);
 }
 
-/**
- * 显式初始化新项目（create 路由专用，「首次初始化三文件」语义）：
- * 建目录（mkdir recursive，含嵌套不存在的父目录）→ 写 project.json（id=proj- 前缀 nanoid、
- * name 默认取目录名、language 默认 zh、schema_version=SCHEMA_VERSION，created_at/updated_at
- * 应用层写当前 ISO 时间）→ 写 outline.json 最小空树 → openDatabase 建 data.db（自动建表）
- * → setUserVersion(SCHEMA_VERSION)（审核建议：brand-new 库立即写版本号
- * 避免后续 open 时 ensureSchemaCompatible 触发无意义重建并留空库 data.db.v0.bak）。
- *
- * @param configOverride 可选覆盖 {name?, language?, kind?, author_id?}（create 请求的 config 字段）；
- * 传入时 updated_at 一并刷新。
- * @returns 已打开的项目上下文（调用方负责 closeProject；create 路由创建后即关闭）
- */
+/** 显式初始化新项目（create 路由专用，「首次初始化三文件」语义）：建目录 → 写 `project.json`（id = `proj-` 前缀 nanoid、
+ * name 取目录名、language 默认 zh）→ 写最小 `outline.json` → 建 `data.db` 并**立即写 `SCHEMA_VERSION`**（否则下次 open 会无意义地重建并留空洞 `.bak`，见 docs/design/10-data-model.md §7）。 */
 export function initProject(
   root: string,
   configOverride?: Partial<Pick<ProjectFileConfig, "name" | "language" | "kind" | "author_id">>,

@@ -143,6 +143,8 @@ chapterNodeId: string;
 
 保存正文时**服务端自动**把「被覆盖的旧内容」压一份快照（用于误操作找回），客户端保存后无需任何额外调用；历史随 `data.db` 进备份 / 云端 / 导入导出。表与不变式见 [`../db/10-db-novel.md`](../db/10-db-novel.md)「document_snapshots」。
 
+> 实现：**章正文保存核心 `saveChapterContent` 是 `PUT` 与 `restore` 的唯一写路径**（禁止为恢复另起第二份保存逻辑）：浅校验 → 版本戳比对 → 派生投影 → 压被覆盖旧内容快照（节流 / 去重 + 裁剪）→ upsert → 码字统计正差。快照与裁剪失败只记日志、不影响保存（历史是附加能力，正文主数据优先）。
+
 - **显式强制留档 = `PUT` 的 `force_snapshot`**（同一条保存核心，不是第二条写路径）：客户端「整章覆盖」动作（当前 = 全部替换）用它绕过节流，保证关窗后仍能回退。
 
 - **数值单一定义** = shared `constants/snapshot.ts`：`CHAPTER_SNAPSHOT_MIN_INTERVAL_MS`（同一章两份快照的最小间隔）/ `SNAPSHOT_RECENT_KEEP`（最近保留份数）/ `SNAPSHOT_DAILY_BUCKET_MS` + `SNAPSHOT_DAILY_BUCKETS`（每日桶窗口与桶数）/ `SNAPSHOT_WEEKLY_BUCKET_MS` + `SNAPSHOT_WEEKLY_BUCKETS`（每周桶窗口与桶数）/ `MAX_SNAPSHOTS_PER_DOCUMENT`（单章份数上限）/ `SNAPSHOT_BUDGET_MULTIPLIER`（全书预算 = 该书正文总量 × 该倍数）。节流、去重与裁剪**全在服务端**（同一份 `data.db` 跨标签页天然一致）。

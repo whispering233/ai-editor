@@ -1,17 +1,8 @@
-// server：内核提示词的**书级**覆盖文件（契约见 `docs/design/20-context.md` §1.1）
-//
-// **唯一解析点**（`docs/design/config.md` §3 / `docs/db/40-db-files.md`）：
-// - 路径 = `<工作区>/prompts.json`（与 `AGENTS.md` 同款可选项目文件；随包、严格镜像）。
-// - **读**：宽容。文件缺失 → `missing`；坏 JSON / 顶层非对象 / `prompts` 非对象 / 某项非字符串 /
-//   `version` 非当前值 / `enabled` 非布尔 → **整份忽略**（回落内置）并报 `invalid` + 可读原因。
-//   未知键忽略；空串 / 全空白视为「该项未覆盖」；**本书不适用**的键（`PROMPT_KEYS_BY_KIND`）忽略。
-//   坏文件**不阻塞开书**——它是可选数据，不是 `project.json` 那种身份文件。
-// - **写**：归一。`trim` 后为空、或与内置逐字相同 → **不写该键**（= 恢复默认）；超限抛错
-//   （路由层 zod 已拦，这层再拦一次防直调）；父目录不建（工作区根必然存在）；
-//   **归一后一份覆盖也不剩 → 删掉文件**（回到 `missing`：空文件会白白进包、点亮 dirty）。
-// - **顶层零 I/O**：路径由调用方传根目录拼；函数收 `root` / `kind` 参数（测试用临时目录）。
-// - **不得 import `@whispering233/ai-editor-tools`**：覆盖只能改 system prompt 文本，
-//   不能成为工具注册的输入（「AI 不写正文」是工具面的结构性边界）。有源码守卫盯这一条。
+// server：内核提示词的**书级**覆盖文件（契约见 docs/design/20-context.md §1.1；路径 / 字段表见 docs/db/40-db-files.md）
+// **唯一解析点**：路径 = `<工作区>/prompts.json`（与 `AGENTS.md` 同款可选项目文件；随包、严格镜像）。
+// 读宽容：缺失 → `missing`；坏 JSON / 顶层或 `prompts` 非对象 / 某项非字符串 / `version` 非当前值 / `enabled` 非布尔 → **整份忽略**（回落内置）并报 `invalid`；坏文件**不阻塞开书**。
+// 写归一：`trim` 后为空或与内置逐字相同 → 不写该键；超限抛错；**归一后一份覆盖也不剩 → 删掉文件**（空文件会白白进包、点亮 dirty）。顶层零 I/O。
+// **不得 import `@whispering233/ai-editor-tools`**：覆盖只能改 system prompt 文本，不能成为工具注册的输入（有源码守卫盯这一条）。
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { writeJsonAtomic } from "@whispering233/ai-editor-db";

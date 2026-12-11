@@ -1,8 +1,6 @@
-// 云端存档路由：GET /status、PUT /config、POST /test、GET /remote-books、POST /import-book（挂载于 /api/v1/cloud）
-//
-// 契约 = `docs/api/100-api-cloud.md`；语义与不变式 = `docs/design/40-cloud-sync.md`。
-// 除 push/pull（需当前项目）外均**不要求**项目已打开（设置页需先能配账号；新机器恢复时书架还没打开任何书）。
-// 凭据纪律：password 永不进响应——不是脱敏展示，而是根本不回传。
+// 云端存档路由（/api/v1/cloud）：契约 = docs/api/100-api-cloud.md，语义与不变式 = docs/design/40-cloud-sync.md。
+// 除 push / pull（需当前项目）外均**不要求**项目已打开（设置页需先能配账号；新机器恢复时书架还没打开任何书）。
+// 凭据纪律：password **永不进响应**——不是脱敏展示，而是根本不回传。
 
 import { Hono } from "hono";
 import { mkdirSync, rmSync, statSync } from "node:fs";

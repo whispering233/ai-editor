@@ -1,19 +1,8 @@
-// 副大纲与提升路由（/api/v1/deduction/drafts/*，六个端点，2026-11）
-//
-// 契约：`docs/api/140-api-deduction.md`「副大纲（drafts）」全节（含 promote 的六条语义）、
-// `docs/api/error-code.md`（`DEDUCTION_DRAFT_NOT_FOUND` / `DEDUCTION_ANCHOR_BROKEN` / `DEDUCTION_DRAFT_PROMOTED`）；
-// 设计与不变式见 `docs/design/70-deduction.md` §5（§5.1 形状 / §5.2 出生即最终 id / §5.3 连带整链 / §5.4 纯追加）。
-//
-// 分工与口径（与 `routes/deduction.ts` 同风格）：
-// - **库读写唯一入口 = db 包 `queries/deduction.ts`**（本层不碰表）；大纲侧只用 `storage/outline.ts` 的
-//   读树 / 找节点 / 祖先路径 / **一次**原子写（`readOutlineFile` / `findOutlineNode` / `getOutlinePathIds` /
-//   `writeOutlineFile`——不新增存储层函数：插入位置依赖「本条链已落地了哪些章」，是提升专有的判定）
-// - **跨存储顺序不变式（不是事务）**：`outline.json` 与 SQLite 的 `promoted_at` 没有共同事务，唯一的
-//   「全有全无」边界是「一次读整树 → 内存里把整条链的生成章按链首→链尾一次追加 → 一次 `writeOutlineFile`」，
-//   **之后**才置 `promoted_at`（顺序固定不可反，分步注释见 `POST /drafts/:id/promote` 的 ①–⑥）；
-//   两步之间中断靠**按章 id 幂等**重试补写，**不靠 409 守卫**
-// - `ch-*` id **只在 `POST /drafts` 一处生成**（`generateId("ch-")`）——出生即最终 id，之后任何环节不得重新分配
-// - 字段命名同 `routes/deduction.ts`：响应 camelCase，`anchor` 是输入形状原样回显（snake_case）
+// 副大纲与提升路由（/api/v1/deduction/drafts/*，六个端点）：契约 = docs/api/140-api-deduction.md「副大纲（drafts）」全节 + docs/api/error-code.md，
+// 设计与不变式 = docs/design/70-deduction.md §5（形状 / 出生即最终 id / 连带整链 / 纯追加）。
+// **库读写唯一入口 = db 包 `queries/deduction.ts`**（本层不碰表）；大纲侧只用 `storage/outline.ts` 的读树 / 找节点 / 祖先路径 / **一次**原子写。
+// **跨存储顺序不变式（不是事务）**：`outline.json` 与 SQLite 的 `promoted_at` 没有共同事务 ⇒ 唯一「全有全无」边界 = 一次读整树 → 内存里追加整条链 → 一次写，
+// **之后**才置 `promoted_at`；两步之间中断靠**按章 id 幂等**重试补写，**不靠 409 守卫**。`ch-*` id **只在 `POST /drafts` 一处生成**，之后任何环节不得重新分配。
 import { Hono } from "hono";
 import {
   createDeductionDraft,
@@ -161,13 +150,8 @@ function draftChaptersOf(path: readonly DeductionCandidate[]): DeductionDraftCha
   );
 }
 
-/**
- * 生成章的部分合并（`PATCH` 的语义单点）：
- * - **请求数组即新顺序**（`chapters` 是整体替换：没列出的章不存在了 ⇒ 删除；章 id 不可改）
- * - 每个条目按 id 命中既有章，未传字段保留原值
- * - 未知 id / 重复 id → 400 `VALIDATION_ERROR`
- * - 可选字段没有「清除」表达（schema 不收 `null`）：传值即覆盖、缺省即保留
- */
+/** 生成章的部分合并（`PATCH` 的语义单点，见 docs/api/140-api-deduction.md §PATCH /api/v1/deduction/drafts/:id）：**请求数组即新顺序**（`chapters` 整体替换，未列出的即删除；章 id 不可改）。
+ * 每个条目按 id 命中既有章、未传字段保留原值；未知 / 重复 id → 400 `VALIDATION_ERROR`；可选字段没有「清除」表达（schema 不收 `null`）。 */
 function mergeDraftChapters(
   existing: readonly DeductionDraftChapter[],
   patch: readonly DeductionDraftPatchChapter[],
@@ -193,16 +177,8 @@ function mergeDraftChapters(
   });
 }
 
-/**
- * 起点之前的只读上下文（`inherited`）：**服务端现读，draft 不存内容**，解析失败一律降级
- * `nodes: []` + `broken: true`（**不抛错**：锚点破损是历史状态，读取要如实呈现，只有提升才拒）。
- *
- * - `kind="outline"`：现读大纲树的祖先链（卷 + 起点章，**含**起点章；root 不是节点故丢弃）。
- *   可见性口径与边界起点校验同宽：章不存在 / 已软删 / 祖先链软删 / 不是章 → 破损。
- * - `kind="volume"`：该卷 + 末章（非空时；空卷只有卷）；`inherited.kind` 仍是 `outline`（卷在主大纲里）。
- * - `kind="draft"`：读上游副大纲的生成章，只到锚点章为止（含）。
- *   **不回溯上游 draft 自己的继承段**：`kind` 是单值枚举，混链无法表达（同 `chat-context.ts` 的上游链口径）。
- */
+/** 起点之前的只读上下文（`inherited`，见 docs/api/140-api-deduction.md §GET /api/v1/deduction/drafts/:id）：**服务端现读，draft 不存内容**；解析失败降级 `nodes: []` + `broken: true`（**不抛错**）。
+ * `outline` = 现读祖先链（含起点章，丢弃 root）；`volume` = 该卷 + 末章；`draft` = 上游副大纲的生成章到锚点为止，**不回溯上游自己的继承段**。 */
 function resolveInherited(project: ProjectContext, anchor: DeductionAnchor): DeductionInherited {
   if (anchor.kind === "outline") {
     const tree = readOutlineFile(project.root);
@@ -269,17 +245,8 @@ type PromotionLanding =
   | { kind: "chapter"; chapterId: string }
   | { kind: "volume"; volumeId: string };
 
-/**
- * 沿 `anchor` 向上解析提升链（链首 → 目标）与**落地位置**：
- * - 锚点在主大纲 ⇒ 起点 = 该章，链里只含尚未提升的 draft；
- * - 锚点是卷（`kind="volume"`）⇒ 落地 = 该卷末尾，链首就是本 draft（卷锚点没有上游 draft）；
- * - 锚点是某份 draft（`kind="draft"`）：**未提升** ⇒ 递归排到链首方向（连带落地）；**已提升** ⇒ 它的章
- *   已在树上（同 id），起点 = 锚点章 id（该章必须在树里，否则锚点破损）。
- *
- * 环检测 = visited 集合：draft 派生链理论上无环（成环只可能来自外部改库），
- * **不设深度上限**——合法的「draft 从 draft 继续」层数由用户实际使用决定，硬上限会把正常用法误判成破损；
- * visited 集合保证循环每轮要么返回、要么新入一个 id，必然终止。
- */
+/** 沿 `anchor` 向上解析提升链与**落地位置**（见 docs/design/70-deduction.md §5）：锚点为主大纲 ⇒ 起点 = 该章、链里只含未提升 draft；锚点为卷 ⇒ 落地 = 卷末、链首即本 draft；
+ * 锚点为 draft ⇒ 未提升则递归到链首方向，已提升则起点 = 它的生成章（**必须**在树里，否则锚点破损）。环检测 = visited 集合，**不设深度上限**（硬上限会把合法层数误判成破损）。 */
 function resolvePromotionChain(
   project: ProjectContext,
   target: DeductionDraftRow,
@@ -310,11 +277,8 @@ function resolvePromotionChain(
   }
 }
 
-/**
- * 落地卷（v1 不跨卷）：起点章必须**可见**、且挂在某个**未软删**的卷下。
- * - 章不存在 / 已软删 / 不是章 / 不属于任何卷（存量直挂 root 的章）→ 400 `DEDUCTION_ANCHOR_BROKEN`
- * - 卷已软删 → 409 `OUTLINE_ANCESTOR_DELETED`（与 `restore` 同码同语义：祖先不可见，先还原）
- */
+/** 落地卷（v1 不跨卷，错误码见 docs/api/error-code.md）：起点章必须**可见**且挂在某个**未软删**的卷下——不存在 / 已软删 / 不是章 / 不属于任何卷 → 400 `DEDUCTION_ANCHOR_BROKEN`；
+ * 卷已软删 → 409 `OUTLINE_ANCESTOR_DELETED`（与 `restore` 同码同语义：祖先不可见，先还原）。 */
 function landingVolumeOf(tree: OutlineFileTree, chapterId: string): OutlineFileVolume {
   const chapter = findOutlineNode(tree, chapterId);
   if (chapter === undefined || chapter.type !== "chapter" || chapter.deleted === true) {
