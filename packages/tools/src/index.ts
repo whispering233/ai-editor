@@ -1,7 +1,3 @@
-// @whispering233/ai-editor-tools 入口：工具上下文 / 注册表 / 查询类与分析类工具的定义与注册（注册语义 = 模块副作用，import 即挂载；工具定义集中在本入口，参数 TypeBox schema 统一从 ./schemas 出口取，见 docs/api/tool-calling.md）。
-// 执行类 13 个**不注册 registry**（LLM 不可见，仅经 executor 门面 `executeProposal` 导出）。scope：小说语义工具 `novel`（含全部 propose_*）、练习七个 `practice`、通用两个 `common`；`submit_deduction_round` 另带 `deductionExclusive`（装配轴 = `ToolContext.deduction`，见 docs/design/70-deduction.md §3.2）。
-
-// 包标识常量（与 shared 包风格一致：SHARED_PKG_NAME；agent 冒烟依赖）
 export const TOOLS_PKG_NAME = "@whispering233/ai-editor-tools";
 
 export * from "./context.js";
@@ -32,7 +28,6 @@ export * from "./proposal/outline.js";
 export * from "./proposal/hook.js";
 export * from "./proposal/reorder-timepoints.js";
 export * from "./proposal/reference.js";
-// 执行层：导出 executor 门面与执行函数（不注册工具——见文件头注释）
 export * from "./executor/index.js";
 
 import {
@@ -68,27 +63,20 @@ import { runGetChapterText, runSearchManuscript, DEFAULT_TEXT_PAGE_CHARS, MAX_MA
 import { runGetDeductionMarks } from "./query/deduction.js";
 import { runComputeState, runGetDeltaHistory } from "./query/delta.js";
 
-/** 工具定义的「不含权限与工作区」部分：permission + scope 在同一组里恒为同一对值，
- * 逐条定义重复写这两行没有信息量——由下方组级装配一次给全组（定义体只留 name / description / parameters / run 与两个 `*Exclusive` 装配标记）。 */
 type ToolDefBody = Omit<ToolDefinition, "permission" | "scope">;
 
-/** 小说工作区的自动权限工具（查询 / 分析 / 伏笔 / 推演与批注提交） */
 const asNovelAuto = (defs: readonly ToolDefBody[]): ToolDefinition[] =>
   defs.map((def) => ({ ...def, permission: TOOL_PERMISSION.AUTO, scope: "novel" }));
 
-/** 小说工作区的提案工具（propose_*：用户确认后才落库） */
 const asNovelProposal = (defs: readonly ToolDefBody[]): ToolDefinition[] =>
   defs.map((def) => ({ ...def, permission: TOOL_PERMISSION.PROPOSAL, scope: "novel" }));
 
-/** 练习工作区的自动权限工具（四个只读 + 三个写 AI 产出） */
 const asPracticeAuto = (defs: readonly ToolDefBody[]): ToolDefinition[] =>
   defs.map((def) => ({ ...def, permission: TOOL_PERMISSION.AUTO, scope: "practice" }));
 
-/** 两种工作区都注册的通用工具（web_search / fetch_content） */
 const asCommonAuto = (defs: readonly ToolDefBody[]): ToolDefinition[] =>
   defs.map((def) => ({ ...def, permission: TOOL_PERMISSION.AUTO, scope: "common" }));
 
-/** 查询类工具定义（D4 + 千章导航，「查询类（自动）」13 个；权限全为 AUTO） */
 const queryToolDefs = asNovelAuto([
   {
     name: "get_entity",
@@ -127,7 +115,6 @@ const queryToolDefs = asNovelAuto([
   },
   {
     name: "get_outline",
-    // 大纲不再整树返回（千章书的整树远超单条结果上限）：地图 → 放大 → 检索，三档语义必须写在描述里
     description:
       "大纲地图查询（严格三层：卷→章→场景），按 depth 从树根算层数逐级展开：" +
       "depth=1（缺省）只回卷，每个卷带聚合 {chapterCount, charCount, draftCount, finalCount}；" +
@@ -151,7 +138,6 @@ const queryToolDefs = asNovelAuto([
   },
   {
     name: "search_outline",
-    // 分页上限与片段窗宽插值自 query/outline.ts 的常量（模型可见数字的唯一来源，禁止手写）
     description:
       "大纲检索：按关键词 / 写作状态 / 标签 / 卷检索**章**，返回阅读序的命中页（每项含 chapterNumber + volumeTitle）。" +
       "**至少一个条件**（query / status / tags / volume_id 全空即报错）：query 子串匹配标题、计划摘要（summary）" +
@@ -169,8 +155,6 @@ const queryToolDefs = asNovelAuto([
   },
   {
     name: "get_chapter_text",
-    // 分页数值插值自 query/manuscript.ts 的常量（模型可见上限的唯一来源，禁止手写数字）——
-    // 单源 ⇒ 改值不会静默漂移；回归断言见 index.test.ts「description 数字集合 = 两个常量」
     description:
       "章正文只读查询：按 node_id 分页读取某章正文的轻量 md 投影（服务端派生，保块级结构、弃行内样式）——" +
       "用于分析节奏、核对与设定的冲突、评价具体段落。node_id **必须是章节点**（卷/场景报错；不存在或已软删报错）。" +
@@ -187,7 +171,6 @@ const queryToolDefs = asNovelAuto([
   },
   {
     name: "search_manuscript",
-    // 条数 / 窗宽插值自 query/manuscript.ts 的常量（模型可见数值的唯一来源，禁止手写数字）
     description:
       "正文检索：按关键词在全书**已写正文**里模糊匹配，返回命中章列表（章名 + 阅读序章号 + 命中片段），按阅读序排列——" +
       "千章书里找「某人某物在哪几章出现过」先用它定位，再按需 get_chapter_text 读上下文（不要靠读大纲推断正文）。" +
@@ -269,7 +252,6 @@ import { runTracePlotPaths } from "./analysis/path.js";
 import { runFindOrphanElements } from "./analysis/orphan.js";
 import { runSuggestConnections } from "./analysis/suggest.js";
 
-/** 分析类工具定义（「分析类（自动）」5 个；权限全为 AUTO，长任务执行中检查 signal） */
 const analysisToolDefs = asNovelAuto([
   {
     name: "analyze_consistency",
@@ -331,20 +313,15 @@ import {
 } from "./schemas/index.js";
 import { runAnalyzeHookHealth, runDetectHookConflicts, runFindHookOpportunities, runSuggestHookPayoff, runTraceHookLifecycle } from "./analysis/hook.js";
 
-// 半衰期缺省映射的模型可见文案：插值自 shared `DEFAULT_HALF_LIFE`（数值单源，禁止手写数字）——
-// 回归断言见 index.test.ts「半衰期映射串 = 常量五项」
 const halfLifeDefaultsText = Object.entries(DEFAULT_HALF_LIFE)
   .map(([timing, chapters]) => `${timing}=${chapters}`)
   .join("/");
 
-// 角色优先级档的模型可见文案（两处实体提案 description 共用）：取值 / 顺序 / 中文标签插值自 shared `CHARACTER_PRIORITIES` / `CHARACTER_PRIORITY_LABELS`（单源，禁止复述字面量）
-// 回归断言见 index.test.ts「角色优先级档文案 = 常量插值」
 const characterPriorityText =
   "角色 priority=" +
   CHARACTER_PRIORITIES.map((key) => `${key}(${CHARACTER_PRIORITY_LABELS[key]})`).join("/") +
   "，省略或 null = 未分级";
 
-/** 伏笔分析工具定义（「工具扩展」；权限全为 AUTO） */
 const hookToolDefs = asNovelAuto([
   {
     name: "analyze_hook_health",
@@ -443,8 +420,6 @@ import {
 import { runProposeReorderTimepoints } from "./proposal/reorder-timepoints.js";
 import { runProposeCreateReference } from "./proposal/reference.js";
 
-/** 提案类工具定义（重排 + 时间点重排，「提案类」+ 「工具扩展」提案类；数量以 `PROPOSAL_TOOLS` 为准；权限全为 PROPOSAL）：AI 不能直接修改数据——
- * propose_* 仅产出提案（tool_result 只有 proposal_id + 一句话摘要，完整预览随 tool_execution_end 帧的 result.details 推送 GUI）；用户确认后由路由快照重校验并调用执行工具落库。*/
 const proposalToolDefs = asNovelProposal([
   {
     name: "propose_create_entity",
@@ -642,8 +617,6 @@ import {
   runSubmitStyleFeedback,
 } from "./query/practice.js";
 
-/** 练习工具定义（2026-10）：**仅 `kind = "practice"` 工作区注册**（`scope: "practice"`，四个只读 + 三个写 AI 产出，权限全为 AUTO）；
- * AI 能读范文 / 用户稿 / 风格说明、能写自己的产出（点评卡 / 题目），**不能写用户的稿**（工具面无写稿工具，结构性边界见 docs/design/60-practice.md §7）；分页数值插值自 `query/manuscript.ts` 常量（模型可见上限单源），维度 / 题目 / 写作要求上限插值自 shared 常量（禁止复述数字），回归断言见 index.test.ts。 */
 const practiceToolDefs = asPracticeAuto([
   {
     name: "get_practice_sample",
@@ -772,8 +745,6 @@ import {
 import { submitDeductionRoundArgsSchema } from "./schemas/index.js";
 import { runSubmitDeductionRound } from "./deduction/submit-round.js";
 
-/** 剧情推演工具定义（**只注册进推演会话**，`deductionExclusive: true`）：`submit_deduction_round` 写本轮三条候选——**不是提案**
- * （推演不改创作数据，候选是 AI 自己的产出，同练习提交工具族），故权限 AUTO、`content` 只一句 ack（全量候选走 `details`）；装配轴 = `ToolContext.deduction` 是否注入（不是 `scope`，见 docs/design/70-deduction.md §3.2）；描述数字插值自 shared 常量（数值单源），回归断言见 index.test.ts。 */
 const deductionToolDefs = asNovelAuto([
   {
     name: "submit_deduction_round",
@@ -818,8 +789,6 @@ import {
 import { submitAnnotationsArgsSchema } from "./schemas/index.js";
 import { runSubmitAnnotations } from "./annotation/submit.js";
 
-/** 段落批注工具定义（**只在带 `context.annotation_review` 的那一轮注册**，`annotationExclusive: true`）：`submit_annotations` 写 AI 对本章的批注
- * ——**不是提案**（不改创作数据，批注是 AI 自己的产出，同练习 / 推演提交工具族），故权限 AUTO、`content` 只一句 ack（落库走 `details`）；装配判据唯一 = `ToolContext.annotationReview` 是否注入（追问轮没有它 ⇒ 工具不存在，见 docs/design/95-annotations.md §3.2）；描述数字插值自 shared 常量（数值单源），回归断言见 index.test.ts。 */
 const annotationToolDefs = asNovelAuto([
   {
     name: "submit_annotations",
@@ -857,8 +826,6 @@ import { MAX_FETCH_URL_CHARS, fetchContentArgsSchema } from "./schemas/index.js"
 import { runWebSearch } from "./query/web-search.js";
 import { runFetchContent } from "./query/fetch-content.js";
 
-/** 通用工具定义（`scope: "common"`，**小说与练习工作区都注册**）：外部检索 `web_search` 与网页抓取 `fetch_content`；参数上限常量全部从
- * `schemas/web-search.ts` / `schemas/fetch.ts` 插值（数值单源，描述与常量同值有回归断言）；网络与凭据全在 server（`packages/server/src/web-search.ts`、`fetch.ts`），未注入 port 时工具直接报错，不静默返回空结果。 */
 const commonToolDefs = asCommonAuto([
   {
     name: "web_search",

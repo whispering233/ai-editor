@@ -1,7 +1,3 @@
-// 002 迁移测试（时间轴：entities CHECK 扩为 5 种 + sort_order 列；v1 库经全量迁移链
-// 002→003 升到 v3——002 负责换表加 event/列，003 无事件可迁，只做同款换表加 timepoint）
-// 覆盖：手工建 v1 结构库（旧 entities DDL）→ runMigrations(MIGRATIONS) →
-// 数据保留（行数/列值）、CHECK 现含 event（且含 timepoint）、sort_order 列存在且旧行为 NULL
 import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { join } from "node:path";
@@ -17,7 +13,6 @@ import { MIGRATIONS } from "./index.js";
 let db: Db;
 const temp = tempDb("ai-editor-db-m002-");
 
-/** v1 的 entities 旧 DDL（与 v0.0.4 schema.ts CREATE_TABLES_SQL 一致：无 sort_order、CHECK 4 种） */
 const ENTITIES_V1_DDL = `
 CREATE TABLE entities (
   id          TEXT PRIMARY KEY,
@@ -42,7 +37,6 @@ CREATE TABLE relation_records (
 );
 `;
 
-/** 手工建 v1 结构库（绕过 openDatabase 的 v2 建表），user_version = 1 */
 function createV1Db(): Db {
   const d = temp.track(new Database(join(temp.dir, "data.db")));
   d.exec(ENTITIES_V1_DDL);
@@ -67,7 +61,6 @@ describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () =>
     runMigrations(db, { migrations: MIGRATIONS });
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
 
- // 数据保留：3 行实体 + 1 行关系（行数与列值原样；v1 库无事件 → 003 无 time_label 可迁）
     const entities = db
       .prepare("SELECT id, type, name, data, created_at, updated_at, deleted_at FROM entities ORDER BY id")
       .all() as Array<Record<string, unknown>>;
@@ -76,16 +69,14 @@ describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () =>
     expect(entities[1]).toMatchObject({ id: "hook-1", type: "hook", name: "身世之谜", deleted_at: "2026-08-02T00:00:00Z" });
     expect(
       (db.prepare("SELECT COUNT(*) AS c FROM relation_records").get() as { c: number }).c,
-    ).toBe(1); // 关系表不受影响（003 无事件可迁，不建 occurs_at）
+    ).toBe(1);
 
- // sort_order 列存在且旧行为 NULL（时间轴从空序起步）
     expect(tableStructure(db, "entities").columns.find((c) => c.name === "sort_order")?.notNull).toBe(false);
     const nullOrders = db
       .prepare("SELECT COUNT(*) AS c FROM entities WHERE sort_order IS NULL")
       .get() as { c: number };
     expect(nullOrders.c).toBe(3);
 
- // CHECK 现含 event 与 timepoint：插入 event / timepoint 行成功（v1 结构下会被 CHECK 拒绝）
     expect(() =>
       db
         .prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, 'event', ?, ?, ?)")
@@ -104,7 +95,7 @@ describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () =>
     writeOutlineFile(temp.dir, outline);
 
     const { db: active, result } = ensureSchemaCompatible(db, join(temp.dir), join(temp.dir, "data.db"));
-    db = active; // 用例结束由 test-support 关闭新连接
+    db = active;
     expect(result.rebuilt).toBe(false);
     expect(result.migrated).toBe(true);
     expect(result.fromVersion).toBe(1);
@@ -112,7 +103,7 @@ describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () =>
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
     expect(
       (active.prepare("SELECT COUNT(*) AS c FROM entities").get() as { c: number }).c,
-    ).toBe(3); // 数据保全
+    ).toBe(3);
     closeDatabase(active);
   });
 });

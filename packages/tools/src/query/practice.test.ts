@@ -1,9 +1,3 @@
-// 查询类工具测试：作家文风练习（四只读 + 三写 AI 产出，2026-10 改版）
-// 覆盖：四个只读工具的形状与分页（截断显式告知 + 两页拼回原文 + clamp 上限 + 越界与负 offset）/
-// 未写稿空态 / 风格说明「用户覆盖 ?? 预置」与 customized / 作品名兜底「其他」/ 样本与篇不存在报错 /
-// 两个提交点评卡的引用校验源（按字段分源：`sample_quotes` ⊆ 依据——仿写 = 范文、自由练习 = 风格说明；
-// `draft_quotes` ⊆ 稿件；合法保留、非法丢弃计数、空串与纯空白丢弃、全部非法仍写卡）/ 维度超上限报错 / 出题题目的「题目非空 / 空白 / 篇不存在」拒绝 /
-// 三个写工具「只写 AI 自己的列」的边界（直查行验证其他列一字不动）
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -46,11 +40,9 @@ const DRAFT_TEXT = "我的仿写稿第一段。我的仿写稿第二段。";
 const PIECE_DRAFT_TEXT = "自由练习稿第一段。自由练习稿第二段。";
 
 beforeEach(() => {
-  // 工具从 project.json 现读 author_id（练习工作区 = 一位预置作家）
   writeProjectFile(temp.dir, projectFile(AUTHOR_ID));
 });
 
-/** 练习工作区的 project.json（工具从这里现读 author_id） */
 function projectFile(authorId: string) {
   return {
     id: "proj-practice-test",
@@ -67,7 +59,6 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-practice-test" };
 }
 
-/** 样本（范文 = SAMPLE_TEXT；可选稿件） */
 function seedSample(options: { text?: string; draft?: string; workId?: string | null; excerptLabel?: string } = {}): string {
   const sample = createPracticeSample(temp.db, {
     workId: options.workId === undefined ? null : options.workId,
@@ -78,7 +69,6 @@ function seedSample(options: { text?: string; draft?: string; workId?: string | 
   return sample.id;
 }
 
-/** 自由练习篇（可选题目 / 写作要求 / 稿件） */
 function seedPiece(options: { topic?: string; brief?: string; draft?: string } = {}): string {
   const piece = createPracticePiece(temp.db, {
     topicSource: options.topic === undefined ? "ai" : "user",
@@ -89,7 +79,6 @@ function seedPiece(options: { topic?: string; brief?: string; draft?: string } =
   return piece.id;
 }
 
-/** 一条维度（引用缺省 = 无证据） */
 function dimension(overrides: Partial<FeedbackDimensionArgs> = {}): FeedbackDimensionArgs {
   return {
     name: "句长节奏",
@@ -130,7 +119,7 @@ describe("get_practice_sample / get_practice_draft（只读分页）", () => {
 
     const first = runGetPracticeSample(makeCtx(), { sample_id: id });
     expect(first.truncated).toBe(true);
-    expect(first.returned_chars).toBe(DEFAULT_TEXT_PAGE_CHARS); // 缺省页 = DEFAULT（上限只在显式传 max_chars 时生效）
+    expect(first.returned_chars).toBe(DEFAULT_TEXT_PAGE_CHARS);
     expect(first.char_count).toBe(long.length);
     expect(first.text).toContain(`offset=${first.offset + first.returned_chars}`);
     expect(first.text).not.toBe(long.slice(0, MAX_TEXT_PAGE_CHARS));
@@ -138,7 +127,6 @@ describe("get_practice_sample / get_practice_draft（只读分页）", () => {
     const second = runGetPracticeSample(makeCtx(), { sample_id: id, offset: first.returned_chars });
     expect(second.text).toBe(long.slice(DEFAULT_TEXT_PAGE_CHARS));
     expect(second.truncated).toBe(false);
-    // 拼回 = 原文（续读提示只在截断页出现，不进 returned_chars）
     expect(long.slice(0, first.returned_chars) + second.text).toBe(long);
   });
 
@@ -276,7 +264,6 @@ describe("submit_style_feedback（仿写点评卡）", () => {
     expect(card.dimensions[0]!.sample_quotes).toEqual(["范文第一段。"]);
     expect(card.dimensions[0]!.draft_quotes).toEqual(["我的仿写稿第二段。"]);
     expect(card.summary).toBe("语感已接近");
-    // 只写 feedback：范文与用户稿一字不动
     expect(stored.text).toBe(SAMPLE_TEXT);
     expect(stored.draft).toBe(DRAFT_TEXT);
   });

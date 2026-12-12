@@ -1,5 +1,3 @@
-// Word（.docx）导出：最小 OOXML 条目组装（纯函数）。语义与边界 = docs/design/110-docx-export.md。**不 import fflate / zod / Node 内置**——只产出 `{path, content}` 文本条目，zip 由服务端完成；条目顺序固定、`[Content_Types].xml` 第一项（与 EPUB 的 `mimetype` 同款防御）。
-
 import { sanitizeDocumentFileName } from "./file-name.js";
 import { listExportOutlineItems, novelChapterBlock, novelHeading, textLines } from "./novel-export.js";
 import type { NovelTxtBlock } from "./novel-export.js";
@@ -7,13 +5,11 @@ import type { VisibleOutlineNumbering } from "./outline-numbering.js";
 import type { DeductionTreeLike } from "./deduction.js";
 import { escapeXml, toW3cDateStamp } from "./xml.js";
 
-/** DOCX 包内条目（全部文本；压缩由服务端 `fflate` 承担） */
 export interface DocxEntry {
   path: string;
   content: string;
 }
 
-/** 下载文件名：`{sanitize(书名)}.docx`（空书名 → `未命名.docx`） */
 export function novelDocxFileName(bookName: string): string {
   return `${sanitizeDocumentFileName(bookName)}.docx`;
 }
@@ -29,10 +25,8 @@ const DCMITYPE_NS = "http://purl.org/dc/dcmitype/";
 const XSI_NS = "http://www.w3.org/2001/XMLSchema-instance";
 const APP_NS = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
 
-/** WordprocessingML 主文档内容类型（硬契约，不得近似） */
 export const DOCX_DOCUMENT_CONTENT_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml";
-/** 下载响应的 MIME（客户端下载管道白名单同值） */
 export const DOCX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
@@ -105,18 +99,15 @@ function buildAppXml(): string {
   ].join("\n");
 }
 
-/** 一个段落（标题 / 正文共用；`pageBreak` 只出现在标题段落的 pPr，不写进样式） */
 function paragraphXml(styleId: string, text: string, pageBreak: boolean): string {
   const pPr = [`<w:pStyle w:val="${styleId}"/>`, ...(pageBreak ? ["<w:pageBreakBefore/>"] : [])];
   return `<w:p><w:pPr>${pPr.join("")}</w:pPr><w:r><w:t xml:space="preserve">${escapeXml(text)}</w:t></w:r></w:p>`;
 }
 
-/** 正文按行切段（见 shared `textLines`）：一行一个 BodyText 段落 */
 function bodyParagraphs(text: string): string[] {
   return textLines(text).map((line) => paragraphXml("BodyText", line.trim(), false));
 }
 
-/** DOCX 块序列（树序）：空卷也出卷标题；卷内第一章标 `firstOfVolume`（与卷标题同页）、直挂 root 的章不标。 */
 export function buildNovelDocxBlocks(
   numbering: VisibleOutlineNumbering,
   outline: DeductionTreeLike | null,
@@ -138,18 +129,14 @@ export function buildNovelDocxBlocks(
   return blocks;
 }
 
-/** `word/document.xml`：卷 / 章 Heading + 正文 + 文末 sectPr（页脚 / A4 / 页边距） */
 export function buildDocxDocumentXml(blocks: readonly NovelTxtBlock[]): string {
   const body: string[] = [];
   for (const [index, block] of blocks.entries()) {
     const isFirst = index === 0;
     if (block.kind === "volume") {
-      // 每卷另起一页；文档首块不分页
       body.push(paragraphXml("Heading1", block.label, !isFirst));
       continue;
     }
-    // 卷内第一章与卷标题同页（firstOfVolume 由服务端按树归属标记）；直挂 root 的章按普通章分页。
-    // 文档首块永远不分页（避免 Word 开头多一页）。
     const pageBreak = !isFirst && block.firstOfVolume !== true;
     body.push(paragraphXml("Heading2", block.label, pageBreak));
     body.push(...bodyParagraphs(block.text));
@@ -166,7 +153,6 @@ export function buildDocxDocumentXml(blocks: readonly NovelTxtBlock[]): string {
   ].join("\n");
 }
 
-/** `word/styles.xml`：docDefaults（宋体 / TNR、12pt、1.5 倍行距）+ Normal / BodyText / Heading1 / Heading2 */
 export function buildDocxStylesXml(): string {
   const headingStyle = (
     styleId: "Heading1" | "Heading2",
@@ -218,7 +204,6 @@ export function buildDocxStylesXml(): string {
   ].join("\n");
 }
 
-/** `word/footer1.xml`：居中 PAGE 域（begin → instrText → separate → 占位 1 → end） */
 export function buildDocxFooterXml(): string {
   return [
     XML_DECL,
@@ -235,8 +220,6 @@ export function buildDocxFooterXml(): string {
   ].join("\n");
 }
 
-/** 组装完整 docx 条目序列（顺序固定）：`[Content_Types].xml` → `_rels/.rels` → `docProps/core.xml` → `docProps/app.xml` → `word/document.xml` → `word/styles.xml` → `word/footer1.xml` → `word/_rels/document.xml.rels`。
- * `updatedAt` = 项目 `updated_at`（秒级 UTC 写进 created / modified；坏值回落 epoch）。空书由端点拒绝（本函数不产空包判断；无 blocks 时只产出包骨架）。 */
 export function buildNovelDocxEntries(
   bookName: string,
   blocks: readonly NovelTxtBlock[],

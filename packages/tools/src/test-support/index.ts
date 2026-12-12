@@ -1,6 +1,3 @@
-// tools 测试装配基座（唯一入口）：只搬「与所测行为无关的装配不变量」——每个用例一份临时目录（= 书籍目录，`outline.json` 落点）+ 一份空 `data.db`，用完关连接删目录；fixture 形状、断言顺序与取值留在用例里（DAMP，不是 DRY）。约定见 docs/design/build.md「测试装配（test-support）」。
-// 清理带 `maxRetries`：Windows 上目录仍被 SQLite 句柄占着时 `force` 只吞 ENOENT、其余抛 EPERM。
-
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,16 +5,10 @@ import { afterEach, beforeEach } from "vitest";
 import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
 
 export interface ToolFixture {
-  /** 本用例的临时书籍目录（工具的 `outlineDir`；用例结束删除） */
   readonly dir: string;
-  /** `<dir>/data.db` 连接（用例结束关闭） */
   readonly db: Db;
 }
 
-/**
- * 每个用例一份临时目录 + 空库。模块顶层调用一次；用例自己的 `beforeEach` 排在它之后，
- * 可以放心往里写 fixture（大纲树 / project.json / 实体）。
- */
 export function tempToolFixture(prefix: string): ToolFixture {
   let dir: string | undefined;
   let db: Db | undefined;

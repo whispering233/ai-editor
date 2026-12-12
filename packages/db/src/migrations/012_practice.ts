@@ -1,13 +1,6 @@
-// 迁移 012：练习两表——新增 practice_targets / practice_samples（2026-10）
-// 文风仿写练习是**独立工作区**（`kind = "practice"`），数据落专属两表（语义与不变式见
-// docs/design/60-practice.md §3、docs/design/10-data-model.md §16）；纯 DDL（无数据搬移），旧项目**无需回填**。
-// 本文件 DDL 与**当时的** `tables.ts` 的 `CREATE_TABLES_SQL` 逐字同形（两张旧表已随 013 整表拆除）；幂等 =
-// CREATE TABLE IF NOT EXISTS + user_version 门控。**不建 `idx_practice_samples_target`**：013 已拆旧模型，v13 库重跑 012 会报 no such column。
-
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";
 
-/** v12 练习两表 DDL（列序与 CREATE_TABLES_SQL 一致） */
 const PRACTICE_TABLES_DDL = `
 CREATE TABLE IF NOT EXISTS practice_targets (
   id          TEXT PRIMARY KEY,   -- 'pt-*'

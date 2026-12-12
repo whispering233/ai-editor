@@ -1,6 +1,3 @@
-// 实体 CRUD 查询（列表 q/分页/排序 + 摘要、详情 + deltaCount、创建/部分更新/软删级联）：契约见 docs/api/30-api-entity.md 各端点节；摘要字段 = **行内解析**（json_extract 要按类型拼动态列，换不到可测收益）。
-// 软删级联边界：本模块只做实体侧所需 UPDATE，relation / delta 的级联在各自查询模块（见 docs/design/10-data-model.md §6）；热循环重写 sort_order 时 builder 每次重编译 SQL，量小可接受。
-
 import type { DictionaryEntityType, EntityDirectoryItem, EntityRow, EntitySummary, EntityType, HookStatus, OutlineFileTree, RelationRow } from "@whispering233/ai-editor-shared";
 import { CHARACTER_PRIORITIES, DEFAULT_ENTITY_LIST_LIMIT, ENTITY_TYPES, MAX_ENTITY_LIST_LIMIT, generateEntityId, normalizeSourceUrl, panelTopLevelNames } from "@whispering233/ai-editor-shared";
 import { and, asc, count, desc, eq, inArray, isNull, like, or, sql, type SQLWrapper } from "drizzle-orm";
@@ -11,10 +8,7 @@ import { deltaRecords, entities, relationRecords } from "../tables.js";
 import { queryDb } from "../query-db.js";
 import { parseJsonObjectColumn } from "./json-columns.js";
 import { deriveChapterOrderFromTree } from "./outline-ops.js";
-// reference 列表摘要的 content 投影来源（一次批量查询，见 listEntities）
 import { getDocumentTexts } from "./document.js";
-// relation.ts ↔ entity.ts 循环引用（relation.ts import getEntity）：仅函数调用期使用
-// RelationError/rowToRelationRow，无模块顶层求值依赖，ESM 运行时安全。
 import {
   createRelation,
   deleteRelation,
@@ -24,41 +18,28 @@ import {
   wouldCreateSettingCycle,
 } from "./relation.js";
 
-/** 列表查询参数（缺省值语义与路由层对齐） */
 export interface EntityListQuery {
   type?: EntityType;
- /** 搜索关键词（模糊匹配 name；LIKE 通配符 %/_ 原样透传——模糊搜索语义，注释明示） */
   q?: string;
- /** data 字段过滤（工具 search_entities 下沉）：status 精确匹配 data.status、tags 要求 `data.tags` 含全部
- * 指定 tags（AND）；摘要不含 data 故走「全行查询 + JS 层判定」。url（仅 reference，判重单源 = shared `normalizeSourceUrl`）归一为空 = 不过滤。 */
   filters?: { tags?: string[]; status?: string; url?: string };
- /** 分页偏移，默认 0 */
   offset?: number;
- /** 每页条数，缺省 `DEFAULT_ENTITY_LIST_LIMIT`，上限 `MAX_ENTITY_LIST_LIMIT`（超限 clamp，防恶意大页） */
   limit?: number;
   sort?: "name" | "created_at" | "updated_at" | "priority";
   order?: "asc" | "desc";
- /** 上级设定筛选（仅 setting）：匹配 = 实体在设定层级树（belongs_to）中直接或间接属于该上级（**递归子树，不含
- * 自身**）——复用 listSettingHierarchyEdges 全量边建 childOf 邻接表 DFS 后走 JS 过滤；父不存在 / 已软删 → 空结果（宽松，不 404）。 */
   parentId?: string;
 }
 
-/** 列表结果（items 为 API 形态 EntitySummary，与 chat.ts 同款风格） */
 export interface EntityListResult {
   items: EntitySummary[];
   total: number;
 }
 
-/** 行 → 摘要：data 已解析，按类型提取关键字段（字段缺失即不出现——Record 稀疏语义）。
- * `contentText` = 文档表 `content_text` 投影（**仅 reference 传入**，列表摘要用；见 listEntities）。 */
 function toSummary(row: EntityRow, contentText?: string): EntitySummary {
   const data = row.data as Record<string, unknown>;
   const summary: Record<string, unknown> = {};
   switch (row.type) {
     case "character":
       if (data.role !== undefined) summary.role = data.role;
- // 两行式行布局字段：动机摘要定长截断（同 setting 口径，防工具上下文膨胀）+ 性格定条数截断 + 能力 =
- // **面板顶层分组名**定条数截断（叶子名多是「等级/熟练度」这类重复词，按叶子计数无意义）
       if (typeof data.description === "string" && data.description !== "") {
         summary.description = data.description.slice(0, 100);
       }
@@ -70,17 +51,13 @@ function toSummary(row: EntityRow, contentText?: string): EntitySummary {
           .filter((t): t is string => typeof t === "string" && t !== "")
           .slice(0, 2);
       }
- // 读端口径：面板结构宽校验（可能脏）→ 必过 parse（panelTopLevelNames 内部自动规范化）
       const panelGroups = panelTopLevelNames(data.ability_panel);
       if (panelGroups.length > 0) summary.ability_panel = panelGroups.slice(0, 2);
       break;
     case "setting":
- // K2（2026-08）：分类由 data.tags 承接（与 event 同字段语义）——摘要暴露 tags（定条数截断）
       if (Array.isArray(data.tags)) {
         summary.tags = (data.tags as unknown[]).filter((t): t is string => typeof t === "string" && t !== "").slice(0, 3);
       }
- // M2（2026-08）：描述摘要定长截断——列表行展示用；截断防 search_entities
- // 工具上下文膨胀（上限 limit × 长文描述会打爆 token 预算），完整文本在详情页
       if (typeof data.description === "string" && data.description !== "") {
         summary.description = data.description.slice(0, 100);
       }
@@ -95,14 +72,10 @@ function toSummary(row: EntityRow, contentText?: string): EntitySummary {
       if (data.status !== undefined) summary.status = data.status;
       if (data.payoff_timing !== undefined) summary.payoff_timing = data.payoff_timing;
       break;
- // event：description/tags 两字段摘要（
- // tags 为数组原样返回——Record 稀疏语义，字段缺失即不出现）
     case "event":
       if (data.description !== undefined) summary.description = data.description;
       if (data.tags !== undefined) summary.tags = data.tags;
       break;
- // reference（参考资料）：data 只留短字段（type/url/tags）；content 摘要定长截断 = **文档表的 content_text 投影**
- // （非 data.content、非块 JSON 原文——列表/搜索不得把块体拉入内存），完整正文在详情（GET /:type/:id 由 server 层装回）
     case "reference":
       if (data.type !== undefined) summary.type = data.type;
       if (typeof data.url === "string" && data.url !== "") summary.url = data.url;
@@ -117,21 +90,18 @@ function toSummary(row: EntityRow, contentText?: string): EntitySummary {
     type: row.type,
     name: row.name,
     summary,
- // （2026-08）：仅 setting 暴露同级手动排序位（稀疏——NULL 不出现）
     ...(row.type === "setting" && row.sort_order !== null ? { sortOrder: row.sort_order } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
-/** 行 → EntityRow（data 从 JSON 字符串解析为对象；坏行防御见 rowToEntityRow 注释） */
 export function rowToEntityRow(row: Record<string, unknown>): EntityRow {
   return {
     id: row.id as string,
     type: row.type as EntityType,
     name: row.name as string,
     data: parseDataColumn(row.data),
- // setting 复用 sort_order 列承载同级手动排序位（NULL = 未参与）；event/timepoint 为全局线性序
     sort_order: (row.sort_order as number | null) ?? null,
     created_at: row.created_at as string,
     updated_at: row.updated_at as string,
@@ -139,17 +109,13 @@ export function rowToEntityRow(row: Record<string, unknown>): EntityRow {
   };
 }
 
-/** 实体名 + 假名（文本分析词典的唯一来源；只取必要列、不分页、只含未软删） */
 export interface EntityNameEntryRow {
   id: string;
   type: EntityType;
   name: string;
- /** `character.data.alias`（单值假名；无 / 空串 → null） */
   alias: string | null;
 }
 
-/** 列全文实体名与假名（供小说分析的实体词典）。为什么不复用 `listEntities`：它按页返回摘要且有 `MAX_ENTITY_LIST_LIMIT` 上限，
- * 词典需要**全量**（截断会让一部分角色名回到「被切成单字」的状态）。 */
 export function listEntityNames(db: Db, types: readonly EntityType[]): EntityNameEntryRow[] {
   if (types.length === 0) return [];
   const rows = queryDb(db)
@@ -168,8 +134,6 @@ export function listEntityNames(db: Db, types: readonly EntityType[]): EntityNam
   });
 }
 
-/** 全量非软删实体行（含解析后的 `data`），供分析工具（关系矛盾 / 孤立元素 / 伏笔健康）扫描。不复用
- * `listEntities`：它按页返回摘要且有 `MAX_ENTITY_LIST_LIMIT` 上限，会静默漏检；排序按 id 码元序（避免 ICU 差异）。 */
 export function listEntityRows(db: Db, types: readonly EntityType[]): EntityRow[] {
   if (types.length === 0) return [];
 // SAFETY: 无投影 select() 返回 entities 全列，widen 成列名映射的记录类型与 rowToEntityRow 的假设一致
@@ -182,8 +146,6 @@ export function listEntityRows(db: Db, types: readonly EntityType[]): EntityRow[
   return rows.map(rowToEntityRow);
 }
 
-/** 全量实体名录（写作页内联实体高亮）：三类未软删实体的摘要 + alias，不分页、无 200 上限。复用 `listEntityRows`（全量行，
- * id 码元升序）与 `toSummary`（摘要单源）；坏 data 由行映射兜底为空对象。 */
 export function listEntityDirectory(db: Db, types: readonly DictionaryEntityType[]): EntityDirectoryItem[] {
   return listEntityRows(db, types).map((row) => {
     const alias = row.data.alias;
@@ -196,13 +158,9 @@ export function listEntityDirectory(db: Db, types: readonly DictionaryEntityType
   });
 }
 
-/** 解析 data 列：**对象语义**（非法 JSON / 数组 / 非字符串 → 空对象）。坏行以空 data 呈现而不打挂整表查询；修复入口是回收站清理 / 手动修正（本层不静默写回）。
- * 解析机制单源 = `json-columns.ts` 的 `parseJsonObjectColumn`，这里只钉本列的兜底值。 */
 const parseDataColumn = (value: unknown): Record<string, unknown> =>
   parseJsonObjectColumn(value) ?? {};
 
-/** data 字段过滤（工具 search_entities 下沉，语义见 EntityListQuery）：status 字符串相等匹配、tags 要求
- * `data.tags` 含全部 tags（AND，**分类字段统一为 data.tags**）；url 两侧都过 shared `normalizeSourceUrl` 后比较（同 filters 注释口径）、归一为空 = 不过滤；非数组一律不匹配。 */
 function matchDataFilters(
   data: Record<string, unknown>,
   filters: { tags?: string[]; status?: string; url?: string },
@@ -222,8 +180,6 @@ function matchDataFilters(
   return true;
 }
 
-/** 收集设定层级树中某节点的全部后代 id：复用 listSettingHierarchyEdges 全量边（只读 O(N)、走关系表索引、两端
- * 未软删）建 childOf 邻接表 DFS，收集**不含自身**的后代；防环 = 结果 Set 去重；父不存在 / 已软删 → 空集合。 */
 function collectSettingDescendants(db: Db, rootId: string): Set<string> {
   const childOf = new Map<string, string[]>();
   for (const e of listSettingHierarchyEdges(db)) {
@@ -244,13 +200,7 @@ function collectSettingDescendants(db: Db, rootId: string): Set<string> {
   return result;
 }
 
-/** 实体列表（GET /api/v1/entity/:type）：type 过滤 + q 模糊搜索（name LIKE）+ 排序（name/created_at/updated_at/
- * priority × asc/desc，**白名单防注入**；映射为列对象、禁止字符串拼接；event/timepoint 固定 sql 模板 NULL 沉底）
- * 分页（limit clamp 1..`MAX_ENTITY_LIST_LIMIT`）+ **默认过滤软删**；total 为过滤后总数。filters（由路由层下沉到本层）/
- * parentId 存在时 SQL 只做 type/q/软删、filters + 层级过滤 + 分页走 JS（AND），皆无则 COUNT + LIMIT（软删过滤恒为首条）。 */
 export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
-  /** 页面行 → 摘要：reference 的 content 摘要来自文档表 `content_text` 投影——按页面 id **一次 IN 查询** （勿逐行 getDocument 造成 N+1）；
-   * 其余类型摘要全来自 data，不需补查。截断在 toSummary 内（本文件唯一处）。 */
   const summarize = (pageRows: Array<Record<string, unknown>>): EntitySummary[] => {
     const items = pageRows.map(rowToEntityRow);
     const texts = query.type === "reference" ? getDocumentTexts(db, "reference", items.map((r) => r.id)) : null;
@@ -262,18 +212,12 @@ export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
     conds.push(eq(entities.type, query.type));
   }
   if (query.q !== undefined && query.q !== "") {
- // LIKE 通配符 %/_ 原样透传——模糊搜索语义（注释明示，不转义）
     conds.push(like(entities.name, `%${query.q}%`));
   }
   const whereExpr = and(...conds);
- // 排序白名单（列名不可参数化，只允许枚举值；id 作次级排序保证稳定分页）
   const sortCol =
     query.sort === "name" ? entities.name : query.sort === "created_at" ? entities.created_at : entities.updated_at;
- // 默认降序（query.order === "asc" 才升序，与旧 `"ASC" : "DESC"` 语义一致）
   const orderAsc = query.order === "asc";
- // 角色优先级档（`sort=priority`）：rank 由 shared `CHARACTER_PRIORITIES` 顺序派生——`json_extract`（**不是列**）
- // + CASE；未分级取档位数（沉底）、同级 updated_at 降序 → id 稳定次序；档位升序为固定口径（order 不参与），仅 character 有档位。
- // 外层 `json_valid` 守卫（**不是 `OR` 组合**）：坏 JSON 会让 `json_extract` 抛错打挂整表查询（单条坏行不得如此），CASE 懒求值 ⇒ 只有合法 JSON 才求内层。
   const priorityOrderBy =
     query.type === "character"
       ? [
@@ -285,8 +229,6 @@ export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
           asc(entities.id),
         ]
       : [desc(entities.updated_at), asc(entities.id)];
- // event / timepoint（时间轴）恒按 sort_order 升序、NULL 沉底（`sort_order IS NULL` 为 1 排最后 =
- // SQLite 布尔序），sort/order 参数不参与排序；id 作稳定次序
   const orderByExpr =
     query.type === "event" || query.type === "timepoint"
       ? [sql`${entities.sort_order} IS NULL`, asc(entities.sort_order), asc(entities.id)]
@@ -296,8 +238,6 @@ export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
   const offset = Math.max(0, Math.trunc(query.offset ?? 0));
   const limit = Math.min(MAX_ENTITY_LIST_LIMIT, Math.max(1, Math.trunc(query.limit ?? DEFAULT_ENTITY_LIST_LIMIT)));
 
- // JS 过滤路径：filters（工具下沉）或 parentId（上级设定筛选）存在时，SQL 只取全量候选行（type/q/软删），
- // JS 层做 data / 层级过滤 + 分页；两者皆无时保持 COUNT + LIMIT SQL 原路径（行为不变）。
   if (query.filters !== undefined || query.parentId !== undefined) {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
     const all = q.select().from(entities).where(whereExpr).orderBy(...orderByExpr).all() as unknown as Array<
@@ -330,7 +270,6 @@ export function listEntities(db: Db, query: EntityListQuery): EntityListResult {
   return { items: summarize(rows), total };
 }
 
-/** 按 id 取实体详情（GET /api/v1/entity/:type/:id）；不存在或已软删返回 null */
 export function getEntity(db: Db, id: string): EntityRow | null {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
   const row = queryDb(db)
@@ -341,16 +280,12 @@ export function getEntity(db: Db, id: string): EntityRow | null {
   return row === undefined ? null : rowToEntityRow(row);
 }
 
-/** 「本章待回收」列表项（`GET /api/v1/hook/expected`）：只需 id / name / status（rail 一行展示） */
 export interface ExpectedHookItem {
   id: string;
   name: string;
-  /** 归一后的状态：`resolved` / `abandoned` 已被本查询排除，其余未知值按 planted（创建即埋设） */
   status: HookStatus;
 }
 
-/** 写作页「本章待回收伏笔」：`data.expected_resolve_node_id === nodeId` 的 hook（未软删、状态未回收，口径与客户端 `hookGroupOf` 同源）。
- * **只用字面相等**，不派生「已过期 / 该回收了」（那层判定属 `hook.ts` 的 `ready_to_resolve`）；JSON 提取带 `json_valid` 守卫（裸 `json_extract` 遇坏 JSON 会打挂整表查询）。 */
 export function listExpectedHooks(db: Db, nodeId: string): ExpectedHookItem[] {
   const rows = queryDb(db)
     .select({ id: entities.id, name: entities.name, data: entities.data })
@@ -362,7 +297,6 @@ export function listExpectedHooks(db: Db, nodeId: string): ExpectedHookItem[] {
         sql`CASE WHEN json_valid(${entities.data}) THEN json_extract(${entities.data}, '$.expected_resolve_node_id') END = ${nodeId}`,
       ),
     )
-    // 名称升序 + id 稳定次序（rail 行序可预期，不随创建序漂移）
     .orderBy(asc(entities.name), asc(entities.id))
     .all();
 
@@ -375,7 +309,7 @@ export function listExpectedHooks(db: Db, nodeId: string): ExpectedHookItem[] {
   return items;
 }
 
-/** 实体的 Delta 计数（详情响应 deltaCount；目标实体软删的 Delta 不可见） */export function countDeltasForEntity(db: Db, id: string): number {
+export function countDeltasForEntity(db: Db, id: string): number {
   return (
     queryDb(db)
       .select({ c: count() })
@@ -385,25 +319,19 @@ export function listExpectedHooks(db: Db, nodeId: string): ExpectedHookItem[] {
   ).c;
 }
 
-/** 「已写未回收」列表项（`GET /api/v1/hook/written-unresolved` / `analyze_hook_health` 的 `written_unresolved`） */
 export interface WrittenUnresolvedHookItem {
   id: string;
   name: string;
-  /** 归一后的状态：`resolved` / `abandoned` 已被本查询排除，其余未知值按 planted（创建即埋设） */
   status: HookStatus;
   expectedResolveNodeId: string;
- /** 预计回收章的全局章序号（`deriveChapterOrder` 口径）；脏引用（章已不在树里）不列表 */
   expectedResolveChapterNumber: number;
   expectedResolveChapterTitle: string;
 }
 
-/** 「已写未回收」伏笔（`analyze_hook_health` 的 `writtenUnresolved`，写作进度口径，见 docs/design/85-diagnostics.md §2.4）：未软删 + 状态未回收 + 设了预计回收章 + **该章已写过正文**（`EXISTS` 子查询判 `content_text`，不把 hook 拉进内存逐条扫）。
- * 章号 = `deriveChapterOrder`（阅读序单源，含软删章）——本函数不另写遍历；**与 `overdue` 无关**（后者是龄期 > 半衰期×2 的时间衰减）。 */
 export function listHooksWrittenUnresolved(db: Db, outlineDir: string): WrittenUnresolvedHookItem[] {
   return listHooksWrittenUnresolvedFromTree(db, readOutlineFile(outlineDir));
 }
 
-/** 纯树版本（体检端点已读树一次，避免本查询再读 outline.json）。 */
 export function listHooksWrittenUnresolvedFromTree(
   db: Db,
   tree: OutlineFileTree,
@@ -417,10 +345,8 @@ export function listHooksWrittenUnresolvedFromTree(
       and(
         isNull(entities.deleted_at),
         eq(entities.type, "hook"),
-        // status 缺失 = 创建即埋设（与 listExpectedHooks 同口径）
         sql`COALESCE(CASE WHEN json_valid(${entities.data}) THEN json_extract(${entities.data}, '$.status') END, 'planted') IN ('planted', 'progressing')`,
         sql`${expectedNodeId()} IS NOT NULL AND ${expectedNodeId()} <> ''`,
-        // 预计回收章已写正文（空白投影视为未写——SQLite trim() 默认只去空格，故显式列出空白字符）
         sql`EXISTS (SELECT 1 FROM document_records d WHERE d.owner_kind = 'chapter' AND d.owner_id = ${expectedNodeId()} AND trim(d.content_text, char(9) || char(10) || char(13) || ' ') <> '')`,
       ),
     )
@@ -434,9 +360,9 @@ export function listHooksWrittenUnresolvedFromTree(
   for (const row of rows) {
     const data = parseDataColumn(row.data);
     const nodeId = data.expected_resolve_node_id;
-    if (typeof nodeId !== "string") continue; // 防御：SQL 已过滤（非字符串不可能命中）
+    if (typeof nodeId !== "string") continue;
     const chapterNumber = chapterNumbers.get(nodeId);
-    if (chapterNumber === undefined) continue; // 脏引用：预计回收章已不在大纲树里 → 无章号可报
+    if (chapterNumber === undefined) continue;
     items.push({
       id: row.id,
       name: row.name,
@@ -446,8 +372,6 @@ export function listHooksWrittenUnresolvedFromTree(
       expectedResolveChapterTitle: findOutlineNode(tree, nodeId)?.title ?? "",
     });
   }
-  // 排序键只用**章序 + id**（平台无关的码元比较）：禁止用 `name.localeCompare`——中文名在 ICU（Windows zh-CN）与
-  // C locale（Linux/CI）下顺序不同，会让同章号多条伏笔的次序随平台翻转（曾在 CI 上红）。
   items.sort(
     (a, b) =>
       a.expectedResolveChapterNumber - b.expectedResolveChapterNumber ||
@@ -456,7 +380,6 @@ export function listHooksWrittenUnresolvedFromTree(
   return items;
 }
 
-/** 创建实体（`POST /api/v1/entity/:type`）：id 前缀 / 时间戳 / `data` 缺省 `{}` 属行构造；`type` 白名单校验在路由层 schema（此处仅防御）。 */
 export function createEntity(
   db: Db,
   input: { type: EntityType; name: string; data?: Record<string, unknown> },
@@ -470,7 +393,6 @@ export function createEntity(
     type: input.type,
     name: input.name,
     data: input.data ?? {},
- // 新实体默认不参与手动排序（setting 首次手动移动时按组重写）
     sort_order: null,
     created_at: now,
     updated_at: now,
@@ -482,7 +404,7 @@ export function createEntity(
       id: row.id,
       type: row.type,
       name: row.name,
-      data: JSON.stringify(row.data), // JSON 列 text 模式
+      data: JSON.stringify(row.data),
       created_at: row.created_at,
       updated_at: row.updated_at,
     })
@@ -490,7 +412,6 @@ export function createEntity(
   return row;
 }
 
-/** 部分更新实体：只合并传入字段（name 直接替换、`data` **浅合并**），刷新 `updated_at`（提案快照比对依据）——**软删实体不可更新**（`getEntity` 过滤 → null → 路由层 404）。 */
 export function updateEntity(
   db: Db,
   id: string,
@@ -509,7 +430,7 @@ export function updateEntity(
       .update(entities)
       .set({
         name: next.name,
-        data: JSON.stringify(next.data), // JSON 列 text 模式
+        data: JSON.stringify(next.data),
         updated_at: next.updated_at,
       })
       .where(eq(entities.id, id))
@@ -518,8 +439,6 @@ export function updateEntity(
   });
 }
 
-/** 移动时间轴事件（`PUT /api/v1/entity/event/:id/move`）：事件序是**全局线性序**（0-based）——剔除自身后 `order` clamp 到 `[0, 剩余数]`（负数 → 0、超总数 → 末尾）再 splice 插入，最后重写整个数组的 `sort_order` 为 `0..n-1`（事务内逐行 UPDATE）。
- * 排序口径（`sort_order` 升序、NULL 沉底、id 稳定次序）与大纲 `moveOutlineNode` 的数组 splice 语义一致，见 docs/db/10-db-novel.md §`entities` 实体表；不存在 / 已软删 → null（路由层 404）。 */
 export function moveEvent(db: Db, id: string, order: number, updatedAt: string): { moved: true } | null {
   return withTransaction(db, () => {
     const q = queryDb(db);
@@ -532,13 +451,10 @@ export function moveEvent(db: Db, id: string, order: number, updatedAt: string):
       .orderBy(sql`${entities.sort_order} IS NULL`, asc(entities.sort_order), asc(entities.id))
       .all() as unknown as Array<Record<string, unknown>>;
     const idx = rows.findIndex((r) => r.id === id);
-    if (idx < 0) return null; // 不存在或已软删
+    if (idx < 0) return null;
     const [moved] = rows.splice(idx, 1);
- // clamp 到 [0, 剩余数]：负数→0、超总数→末尾
     const pos = Math.max(0, Math.min(Math.trunc(order), rows.length));
     rows.splice(pos, 0, moved);
- // 重写全局线性序 0..n-1；被移动行刷新 updated_at，其余行不动。热循环里 builder 每次 .run 重新编译 SQL
- // （数据量小可接受；要极致性能可改 sql 模板）
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i] as { id: string; updated_at: string };
       q.update(entities)
@@ -550,10 +466,6 @@ export function moveEvent(db: Db, id: string, order: number, updatedAt: string):
   });
 }
 
-// ============ 时间标签点：listTimepoints / moveTimepoint / occurs_at 挂载 ===========
-
-/** 全部未软删时间标签点：按 sort_order 升序（NULL 沉底，id 作稳定次序）—— timepoint 的全局线性序（组间序），与 listEntities 的 event 查询同款语义。
- * 时间轴渲染与 AI 排序 propose_reorder_timepoints 共用，单一事实来源查询。 */
 export function listTimepoints(db: Db): EntityRow[] {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
   const rows = queryDb(db)
@@ -565,8 +477,6 @@ export function listTimepoints(db: Db): EntityRow[] {
   return rows.map((r) => rowToEntityRow(r));
 }
 
-/** 移动时间标签点（`PUT /api/v1/entity/timepoint/:id/move`）：语义与 `moveEvent` 完全一致（timepoint 同样是全局线性序 `0..n-1`）。
- * 拖拽 timepoint **不改其下事件序**——本函数只碰 timepoint 行，`event.sort_order` 与 `occurs_at` 关系均不动（双独立线性序，见 docs/design/10-data-model.md §9）。 */
 export function moveTimepoint(db: Db, id: string, order: number, updatedAt: string): { moved: true } | null {
   return withTransaction(db, () => {
     const q = queryDb(db);
@@ -578,11 +488,10 @@ export function moveTimepoint(db: Db, id: string, order: number, updatedAt: stri
       .orderBy(sql`${entities.sort_order} IS NULL`, asc(entities.sort_order), asc(entities.id))
       .all() as unknown as Array<Record<string, unknown>>;
     const idx = rows.findIndex((r) => r.id === id);
-    if (idx < 0) return null; // 不存在或已软删
+    if (idx < 0) return null;
     const [moved] = rows.splice(idx, 1);
     const pos = Math.max(0, Math.min(Math.trunc(order), rows.length));
     rows.splice(pos, 0, moved);
- // 热循环：同 moveEvent（混合风格边界注释）
     for (let i = 0; i < rows.length; i++) {
       const row = rows[i] as { id: string; updated_at: string };
       q.update(entities)
@@ -594,10 +503,6 @@ export function moveTimepoint(db: Db, id: string, order: number, updatedAt: stri
   });
 }
 
-// ============ 设定手动排序（2026-08）：同级组内线性序 ============
-
-/** 移动设定（`PUT /api/v1/entity/setting/:id/move`）：**复合写**——改父 + 同级重排一次事务提交。
- * 防环与 POST /relation 同级校验（自指 / 祖先链成环 → `RelationError SETTING_CYCLE`，路由映射 400）；改父先建新 `belongs_to` 边、后删旧边（防丢数据，父不存在 → `ENDPOINT_NOT_FOUND`）；组内按 `sort_order` NULL 沉底 → name → id 排齐后 splice 插入，**仅被移行刷新 `updated_at`**。 */
 export function moveSetting(
   db: Db,
   id: string,
@@ -607,12 +512,11 @@ export function moveSetting(
   return withTransaction(db, () => {
     const q = queryDb(db);
     const row = getEntity(db, id);
-    if (row === null) return null; // 不存在或已软删
+    if (row === null) return null;
     const edges = listSettingHierarchyEdges(db);
     const parentOf = new Map(edges.map((e) => [e.childId, e.parentId]));
     const currentParent = parentOf.get(id) ?? null;
     const targetParent = input.parentId;
- // 防环/自指：先于任何写操作校验——目标父的祖先链不得含该设定
     if (targetParent !== null) {
       if (targetParent === id) {
         throw new RelationError("SETTING_CYCLE", "设定不能作为自己的上级");
@@ -620,12 +524,10 @@ export function moveSetting(
       if (wouldCreateSettingCycle(db, id, targetParent)) {
         throw new RelationError("SETTING_CYCLE", "设定层级不能成环（上级的祖先链包含该设定）");
       }
- // 父端点存在性（createRelation 也会校验——此处提前给出明确错误定位）
       if (getEntity(db, targetParent) === null) {
         throw new RelationError("ENDPOINT_NOT_FOUND", `上级设定不存在或已软删: ${targetParent}`);
       }
     }
- // 改父：先建新边后删旧边（同父含同为根 → 跳过）
     if (targetParent !== currentParent) {
       if (targetParent !== null) {
         createRelation(
@@ -640,8 +542,6 @@ export function moveSetting(
           outlineDir,
         );
       }
- // 删旧边：按旧父 target_id 精确匹配——**不能按 source_id 删**（刚建的新边同 source，
- // 会连同被删导致改父结果丢失，debug 实测踩坑）；一设定一父，至多一条
       if (currentParent !== null) {
         const oldRows = q
           .select({ id: relationRecords.id })
@@ -658,11 +558,10 @@ export function moveSetting(
           )
           .all();
         for (const r of oldRows) {
-          deleteRelation(db, r.id); // 手动删关系 = 物理删
+          deleteRelation(db, r.id);
         }
       }
     }
- // 目标同级组（改父后按新边计算：新父子级组 / 根 = 无父设定组）
     const edgesAfter = listSettingHierarchyEdges(db);
     const parentOfAfter = new Map(edgesAfter.map((e) => [e.childId, e.parentId]));
     let groupIds: string[];
@@ -676,8 +575,6 @@ export function moveSetting(
     } else {
       groupIds = edgesAfter.filter((e) => e.parentId === targetParent).map((e) => e.childId);
     }
- // 组内排齐（NULL 沉底 → sort_order → name → id，与 SQLite 排序语义一致）；
- // inArray 空集生成恒假 SQL（无组 → 空集，原 IN (NULL) 语义等价）
     const rows = (
       q
         .select({ id: entities.id, name: entities.name, sort_order: entities.sort_order, updated_at: entities.updated_at })
@@ -696,12 +593,10 @@ export function moveSetting(
     });
     const idx = rows.findIndex((r) => r.id === id);
     const moved = idx >= 0 ? rows.splice(idx, 1)[0] : { id, name: "", sort_order: null, updated_at: row.updated_at };
- // order 缺省 = 组尾；clamp 到 [0, 剩余数]（负数 400 schema 拒绝，此处防御）
     const pos = input.order === undefined
       ? rows.length
       : Math.max(0, Math.min(Math.trunc(input.order), rows.length));
     rows.splice(pos, 0, moved);
- // 热循环：builder 每次 .run 重新编译 SQL（prepare 不复用）；数据量小可接受（边界）
     const now = nowIso();
     for (let i = 0; i < rows.length; i++) {
       q.update(entities)
@@ -713,7 +608,6 @@ export function moveSetting(
   });
 }
 
-/** 事件当前挂载的时间点关系（`occurs_at`，timepoint → event **1:n**，见 docs/design/10-data-model.md §9）：`EXISTS` 再校验 timepoint 未软删属**防御纵深**（timepoint 软删时其 `occurs_at` 已被级联软删）。 */
 export function eventOccursAt(db: Db, eventId: string): RelationRow | null {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
   const row = queryDb(db)
@@ -726,8 +620,6 @@ export function eventOccursAt(db: Db, eventId: string): RelationRow | null {
         eq(relationRecords.relation_type, "occurs_at"),
         isNull(relationRecords.deleted_at),
         eq(relationRecords.source_type, "timepoint"),
- // EXISTS 防御：timepoint 软删时 occurs_at 已级联软删，
- // 此处兜底校验 source 端点未软删（跨表互引，sql 模板表达，4A 允许）
         sql`EXISTS (SELECT 1 FROM entities e WHERE e.id = ${relationRecords.source_id} AND e.deleted_at IS NULL)`,
       ),
     )
@@ -735,9 +627,6 @@ export function eventOccursAt(db: Db, eventId: string): RelationRow | null {
   return row === undefined ? null : rowToRelationRow(row);
 }
 
-/** occurs_at 1:n 挂载校验（一个事件至多挂一个时间点）：建 occurs_at 前调用——事件已有未软删挂载 → 抛
- * RelationError（现有关系校验风格一致，路由层 catch 映射 409）；未挂载 → 无副作用，可继续建关系。
- * @throws RelationError EVENT_ALREADY_MOUNTED（已挂载） */
 export function assertEventSingleOccursAt(db: Db, eventId: string): void {
   const mounted = eventOccursAt(db, eventId);
   if (mounted !== null) {
@@ -748,14 +637,11 @@ export function assertEventSingleOccursAt(db: Db, eventId: string): void {
   }
 }
 
-/** 批量重排时间标签点（LLM 按 name 语义排序 → 提案确认后执行）：**校验 `orderedIds` 与当前未软删集合完全相等**（缺 / 多 / 重复 → 抛错；提案 references 快照已先拦，此处为防御纵深），再按它重写 `sort_order` `0..n-1`。
- * **全部时间点 `updated_at` 统一刷新**——批量重排是全量变化，与 `moveTimepoint` 只刷被移单行区分。 */
 export function reorderTimepoints(db: Db, orderedIds: string[], nowIsoTimestamp: string): number {
   return withTransaction(db, () => {
     const rows = listTimepoints(db);
     const currentIds = new Set(rows.map((r) => r.id));
     const orderedSet = new Set(orderedIds);
- // 缺失 = 当前集合有而新序没有（漏时间点，LLM 幻觉）；多余 = 新序含当前集合没有的 id（不存在/已软删）
     const missing = rows.map((r) => r.id).filter((id) => !orderedSet.has(id));
     const extra = orderedIds.filter((id) => !currentIds.has(id));
     if (orderedSet.size !== orderedIds.length || missing.length > 0 || extra.length > 0) {
@@ -767,7 +653,6 @@ export function reorderTimepoints(db: Db, orderedIds: string[], nowIsoTimestamp:
       );
     }
     const q = queryDb(db);
- // 热循环：同 moveEvent（混合风格边界注释）
     for (let i = 0; i < orderedIds.length; i++) {
       q.update(entities)
         .set({ sort_order: i, updated_at: nowIsoTimestamp })
@@ -778,8 +663,6 @@ export function reorderTimepoints(db: Db, orderedIds: string[], nowIsoTimestamp:
   });
 }
 
-/** 软删实体（`DELETE /api/v1/entity/:type/:id`）：**同事务级联软删关联关系与 Delta**（relation 任一端点、delta 的 `target_id`）+ 自身置 `deleted_at` 并刷新 `updated_at`。
- * 幂等：实体已软删 / 不存在 → null 且**无任何副作用**（级联 UPDATE 均带 `deleted_at IS NULL` 过滤）；返回实际级联行数。 */
 export function softDeleteEntity(db: Db, id: string, deletedAt: string): { relations: number; deltas: number } | null {
   return withTransaction(db, () => {
     const q = queryDb(db);
@@ -808,30 +691,17 @@ export function softDeleteEntity(db: Db, id: string, deletedAt: string): { relat
   });
 }
 
-// ============ 聚合统计（工具 get_entity_summary 下沉，「聚合分析」） ============
-
-/** 实体聚合统计结果：总数 + 类型专属分布（稀疏字段，仅出现对应类型的分布） */
 export interface EntitySummaryStats {
   type: EntityType;
- /** 非软删实体总数（回收站对象不计入） */
   total: number;
- /** character：data.role 分布 */
   byRole?: Record<string, number>;
- /** **仅 hook**：data.status 分布（伏笔生命周期）——character 的 status 字段已移除，
- * 该类型不再输出本键 */
   byStatus?: Record<string, number>;
- /** setting：data.rules 标签分布（分类由 tags 承接，数组展平计数） */
   byTags?: Record<string, number>;
- /** location：data.type 分布 */
   byType?: Record<string, number>;
- /** hook：data.payoff_timing 分布 */
   byPayoffTiming?: Record<string, number>;
- /** character：**能力面板顶层分组名**频率（取前 10，防 token 爆炸）——叶子名多为「等级/熟练度」
- * 类重复词，按叶子计数无意义；条目形状沿用旧契约（`ability` = 分组名）保持输出稳定 */
   topAbilities?: { ability: string; count: number }[];
 }
 
-/** 标签数组直方图（rules 数组展平计数；非字符串项/空串不计入） */
 function countTags(values: unknown[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const v of values) {
@@ -846,7 +716,6 @@ function countTags(values: unknown[]): Record<string, number> {
   return out;
 }
 
-/** 字符串值直方图（非字符串/空串不计入——data 字段稀疏，防御） */
 function countBy(values: unknown[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const v of values) {
@@ -857,9 +726,6 @@ function countBy(values: unknown[]): Record<string, number> {
   return out;
 }
 
-/** 能力面板**顶层分组名**频率统计（取前 limit 名；频率降序、同频名称序，输出形状不变）。读端口径：面板结构
- * 可能脏 → `panelTopLevelNames` 内部自动过 `parseAbilityPanel`（非数组 = 空面板、坏元素跳过），脏数据不抛错、
- * 不阻断统计，缺 `ability_panel` 的角色不计入。计数口径：每个顶层节点出现一次计 1（同层重名重复计入，不去重）。 */
 function topAbilityPanelCounts(
   rows: Array<Record<string, unknown>>,
   limit: number,
@@ -876,8 +742,6 @@ function topAbilityPanelCounts(
     .map(([ability, count]) => ({ ability, count }));
 }
 
-/** 实体聚合统计（工具 get_entity_summary 下沉，「聚合分析」）：指定类型实体的总数 + 类型专属分布。仅统计非软删实体；分布字段按类型稀疏出现：character→byRole/topAbilities（能力面板顶层分组名）、
- * setting→byTags、location→byType、hook→byStatus/byPayoffTiming；缺字段（data 未填）不报错、不计入。 */
 export function getEntitySummaryStats(db: Db, type: EntityType): EntitySummaryStats {
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
   const rows = queryDb(db)
@@ -891,12 +755,9 @@ export function getEntitySummaryStats(db: Db, type: EntityType): EntitySummarySt
   switch (type) {
     case "character":
       result.byRole = countBy(rows.map((r) => dataOf(r).role));
- // character 的 status 字段已移除 → 不再输出 byStatus（hook 侧 byStatus 不受影响）；
- // 能力分布改读面板顶层分组名（abilities 已迁为 ability_panel）
       result.topAbilities = topAbilityPanelCounts(rows, 10);
       break;
     case "setting":
- // K2（2026-08）：分类由 data.tags 承接——分布统计标签（数组展平计数）
       result.byTags = countTags(rows.map((r) => dataOf(r).tags));
       break;
     case "location":

@@ -1,6 +1,3 @@
-// 剧情推演 schema 测试（docs/api/140-api-deduction.md 的硬约定逐条落地）：
-// 起点必须是判别联合、请求体拒绝未知键、三格标签是定长元组、章数在常量区间内。
-// 提交工具的**入参**不在这里：它是 TypeBox（packages/tools），用例见 tools 包。
 import { describe, expect, it } from "vitest";
 import {
   DEDUCTION_CHAPTER_COUNT_MAX,
@@ -16,7 +13,6 @@ import {
 } from "./deduction.js";
 import { chatSendReqSchema } from "./api.js";
 
-/** 合法参数（覆盖全部键）；用 overrides 局部改坏 */
 function params(overrides: Record<string, unknown> = {}) {
   return {
     chapter_count: DEDUCTION_CHAPTER_COUNT_MIN,
@@ -69,7 +65,6 @@ describe("请求体 .strict()：未知键拒绝", () => {
       chapter_count: 3,
     };
     expect(deductionSessionCreateReqSchema.safeParse(withExtra).success).toBe(false);
-    // params 同口径
     expect(deductionParamsSchema.safeParse(params({ mode: "append" })).success).toBe(false);
   });
 

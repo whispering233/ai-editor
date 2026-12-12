@@ -1,7 +1,3 @@
-// 分析工具测试：analyze_consistency
-// 覆盖：性格反义词对（warning）/ 负年龄（error）/ 伏笔已兑现未标注节点（warning）/
-// 兑现节点不存在与软删（error）/ parent_id 悬空（warning）/ 正常档案无 issues /
-// 软删实体 → null / signal aborted
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -16,7 +12,6 @@ const temp = tempToolFixture("ai-editor-tools-consistency-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一,场景二]] 的大纲树（R4 兑现节点引用校验用） */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -49,7 +44,6 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-/** 直接改 outline.json 软删指定节点 */
 function softDeleteNode(nodeId: string): void {
   const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId)!;
@@ -140,7 +134,6 @@ describe("analyze_consistency 边界", () => {
     const parent = createEntity(temp.db, { type: "location", name: "山门" });
     const okLocation = createEntity(temp.db, { type: "location", name: "前殿", data: { parent_id: parent.id } });
     const dangling = createEntity(temp.db, { type: "location", name: "藏经阁", data: { parent_id: "set-999" } });
- // setting：data.parent_id 废弃——遗留字段不再产生 issues
     const settingWithParent = createEntity(temp.db, { type: "setting", name: "门派", data: { parent_id: parent.id } });
 
     expect(runAnalyzeConsistency(makeCtx(), { entity_id: okLocation.id })!.issues).toEqual([]);
@@ -159,7 +152,6 @@ describe("analyze_consistency 边界", () => {
 
     const controller = new AbortController();
     controller.abort();
- // 专用 AbortedError（name="AbortError"）—— executor 判别「取消」与「工具失败」
     expect(() => runAnalyzeConsistency(makeCtx(), { entity_id: "char-x" }, controller.signal)).toThrowError(AbortedError);
     try {
       runAnalyzeConsistency(makeCtx(), { entity_id: "char-x" }, controller.signal);

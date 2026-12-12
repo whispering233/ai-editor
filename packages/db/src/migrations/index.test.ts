@@ -1,6 +1,3 @@
-// 增量迁移机制测试：runMigrations（顺序执行/失败回滚/快照）+ hasMigrationPath + snapshotDbFile
-// 全局管线用例（各 0NN 迁移用例只留该迁移独有的语义 / 数据断言）：MIGRATIONS 版本链 /
-// 建库路径（CREATE_TABLES_SQL）≡ 迁移路径的结构对等 / 全新空库短路
 import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +13,6 @@ import { MIGRATIONS, type Migration } from "./index.js";
 let db: Db;
 const temp = tempDb("ai-editor-db-migrate-");
 
-/** 注入用假迁移链：v1 加列 → v2 填值 → v3 插行（连续链 0→1→2→3） */
 const fakeMigrations: Migration[] = [
   { version: 1, up: (d) => d.exec("ALTER TABLE entities ADD COLUMN note TEXT") },
   {
@@ -32,7 +28,6 @@ const fakeMigrations: Migration[] = [
   },
 ];
 
-/** 造一行实体（供迁移副作用验证） */
 function seedEntity(d: Db, id = "char-1"): void {
   d.prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
     id, "character", "旧角色", "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z",
@@ -44,13 +39,13 @@ function countEntities(d: Db): number {
 }
 
 beforeEach(() => {
-  db = temp.open(); // 新库 user_version = 0（旧版本，模拟待迁移库）
+  db = temp.open();
 });
 
 describe("runMigrations（前向迁移）", () => {
   it("连续迁移链顺序执行：每步 setUserVersion、全部完成后版本对齐、副作用逐级可见", () => {
     seedEntity(db);
-    setUserVersion(db, 0); // 显式旧版本（新库默认 0，此处冗余但语义清晰）
+    setUserVersion(db, 0);
 
     const { applied, snapshot } = runMigrations(db, {
       migrations: fakeMigrations,
@@ -58,19 +53,15 @@ describe("runMigrations（前向迁移）", () => {
       dbPath: temp.dbPath,
     });
 
- // 执行顺序 = version 升序（v1 → v2 → v3）
     expect(applied.map((m) => m.version)).toEqual([1, 2, 3]);
-    expect(getUserVersion(db)).toBe(3); // 对齐 targetVersion
- // 副作用逐级可见：v1 加列 → v2 填值 → v3 插行
+    expect(getUserVersion(db)).toBe(3);
     const cols = db.prepare("PRAGMA table_info(entities)").all() as Array<{ name: string }>;
     expect(cols.some((c) => c.name === "note")).toBe(true);
     const row = db.prepare("SELECT note FROM entities WHERE id = ?").get("char-1") as { note: string };
     expect(row.note).toBe("migrated");
-    expect(countEntities(db)).toBe(2); // char-1 + char-m3
- // 迁移前快照已生成（带时间戳命名）
+    expect(countEntities(db)).toBe(2);
     expect(snapshot).toMatch(/data\.db\.v0\.\d{8}T\d{6}\.\d{3}Z\.bak$/);
     expect(existsSync(snapshot!)).toBe(true);
- // 快照内容 = 迁移前状态（user_version=0、实体 1 行）
     const snapDb = openDatabase(snapshot!);
     try {
       expect(getUserVersion(snapDb)).toBe(0);
@@ -93,7 +84,7 @@ describe("runMigrations（前向迁移）", () => {
     const { applied } = runMigrations(db, { migrations: fakeMigrations, targetVersion: 2, dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([1, 2]);
     expect(getUserVersion(db)).toBe(2);
-    expect(countEntities(db)).toBe(1); // v3 未执行
+    expect(countEntities(db)).toBe(1);
   });
 });
 
@@ -113,14 +104,10 @@ describe("runMigrations 失败回滚（原子性）", () => {
     ];
 
     expect(() => runMigrations(db, { migrations: failing, targetVersion: 3, dbPath: temp.dbPath })).toThrow("migration boom");
- // 版本停在前一迁移后（v1 已提交，v2 未生效）
     expect(getUserVersion(db)).toBe(1);
- // v2 副作用回滚：note 列存在（v1 提交）但值未写（v2 UPDATE 回滚）
     const row = db.prepare("SELECT note FROM entities WHERE id = ?").get("char-1") as { note: string | null };
     expect(row.note).toBeNull();
- // v3 未执行
     expect(countEntities(db)).toBe(1);
- // 迁移前快照保留（重试现场）：data.db.v0.{时间戳}.bak 存在（函数抛错返回值拿不到，扫目录确认）
     const snapFiles = readdirSync(temp.dir).filter((f) => /^data\.db\.v0\.\d{8}T\d{6}\.\d{3}Z\.bak$/.test(f));
     expect(snapFiles.length).toBeGreaterThan(0);
   });
@@ -136,7 +123,6 @@ describe("runMigrations 失败回滚（原子性）", () => {
         },
       },
     ];
- // 第一次：v2 抛错（模拟瞬时失败）
     const boom: Migration[] = [
       flaky[0],
       {
@@ -149,7 +135,6 @@ describe("runMigrations 失败回滚（原子性）", () => {
     ];
     expect(() => runMigrations(db, { migrations: boom, targetVersion: 2, dbPath: temp.dbPath })).toThrow("boom");
     expect(getUserVersion(db)).toBe(1);
- // 第二次：正常迁移链 → 从 v2 续跑
     const { applied } = runMigrations(db, { migrations: flaky, targetVersion: 2, dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([2]);
     expect(getUserVersion(db)).toBe(2);
@@ -160,12 +145,12 @@ describe("runMigrations 失败回滚（原子性）", () => {
 
 describe("hasMigrationPath（纯函数）", () => {
   it("连续链 true / 断链 false / 空迁移 false / 目标已达成 true", () => {
-    expect(hasMigrationPath(0, 3, fakeMigrations)).toBe(true); // v1,v2,v3 连续
-    expect(hasMigrationPath(1, 3, fakeMigrations)).toBe(true); // v2,v3
-    expect(hasMigrationPath(0, 2, [fakeMigrations[0], fakeMigrations[2]])).toBe(false); // v2 缺失（断链）
-    expect(hasMigrationPath(0, 1, [])).toBe(false); // 无迁移
+    expect(hasMigrationPath(0, 3, fakeMigrations)).toBe(true);
+    expect(hasMigrationPath(1, 3, fakeMigrations)).toBe(true);
+    expect(hasMigrationPath(0, 2, [fakeMigrations[0], fakeMigrations[2]])).toBe(false);
+    expect(hasMigrationPath(0, 1, [])).toBe(false);
     expect(hasMigrationPath(0, 2, [])).toBe(false);
-    expect(hasMigrationPath(3, 3, fakeMigrations)).toBe(true); // 已达成无需路径
+    expect(hasMigrationPath(3, 3, fakeMigrations)).toBe(true);
   });
 
   it("超出 targetVersion 的条目不影响路径判定", () => {
@@ -180,14 +165,9 @@ describe("snapshotDbFile（时间戳快照）", () => {
     const snap1 = snapshotDbFile(temp.dbPath, 0);
     expect(snap1).toMatch(/data\.db\.v0\.\d{8}T\d{6}\.\d{3}Z\.bak$/);
     expect(existsSync(snap1)).toBe(true);
- // 毫秒时间戳区分重试快照（同毫秒内两次调用可能同名——内容相同，覆盖无害；
- // 真实重试间隔远大于 1ms）
   });
 });
 
-// ============ 全局管线用例 ============
-
-/** 迁移 013→018 建出的 9 张表的列名与列序（DDL / CREATE_TABLES_SQL 逐字同形） */
 const MIGRATED_TABLE_COLUMNS: Record<string, readonly string[]> = {
   practice_samples: ["id", "work_id", "excerpt_label", "text", "draft", "feedback", "created_at", "updated_at"],
   practice_free_pieces: ["id", "topic", "brief", "topic_source", "draft", "feedback", "created_at", "updated_at"],
@@ -205,11 +185,9 @@ const MIGRATED_TABLE_COLUMNS: Record<string, readonly string[]> = {
     "created_at",
   ],
   deduction_drafts: ["id", "name", "anchor", "chapters", "promoted_at", "created_at", "updated_at"],
- // 017 建表 + 018 追加 kind：ALTER TABLE 只能追加 ⇒ kind 必须恒为末列
   annotation_records: ["id", "chapter_id", "quote", "body", "author", "status", "created_at", "updated_at", "kind"],
 };
 
-/** 列级契约：列名与列序之外的判据（类型 / NOT NULL / 缺省 / 主键位） */
 const COLUMN_CONTRACTS: Array<[string, string, Partial<TableStructure["columns"][number]>]> = [
   ["practice_samples", "work_id", { notNull: false, defaultValue: null, primaryKeyPosition: 0 }],
   ["practice_samples", "excerpt_label", { notNull: true, defaultValue: "''" }],
@@ -221,7 +199,6 @@ const COLUMN_CONTRACTS: Array<[string, string, Partial<TableStructure["columns"]
   ["annotation_records", "kind", { type: "TEXT", notNull: true, defaultValue: "'general'" }],
 ];
 
-/** 显式索引契约（列出的表 = 只有这些索引；未列出的表在上面的循环里取空数组） */
 const TABLE_INDEXES: Record<string, TableStructure["indexes"]> = {
   document_snapshots: [
     {
@@ -233,7 +210,6 @@ const TABLE_INDEXES: Record<string, TableStructure["indexes"]> = {
   ],
 };
 
-/** 有人写过内容的大纲树（空库短路「不碰 outline.json」的对照物） */
 function dirtyOutlineTree(): OutlineFileTree {
   const at = "2026-08-01T00:00:00Z";
   return {
@@ -279,20 +255,17 @@ describe("建库路径（CREATE_TABLES_SQL）与迁移路径的 schema 对等", 
 
     runMigrations(migrated, { dbPath: migratedPath });
     expect(getUserVersion(migrated)).toBe(SCHEMA_VERSION);
-    expect(entityCount(migrated)).toBe(1); // 纯 DDL 不搬移：存量行原样留下
+    expect(entityCount(migrated)).toBe(1);
 
-    expect(tableNames(migrated)).toEqual(tableNames(db)); // 表集合逐名相等
- // 已退役的表不得回到现役 DDL（chat_messages 出库；拆解两表 / 旧练习两表已移除）
+    expect(tableNames(migrated)).toEqual(tableNames(db));
     for (const retired of ["chat_messages", "decompose_jobs", "decompose_batches", "practice_targets"]) {
       expect(tableNames(db), retired).not.toContain(retired);
     }
     for (const [table, columns] of Object.entries(MIGRATED_TABLE_COLUMNS)) {
       expect(tableStructure(migrated, table), `${table} 两条路径结构不一致`).toEqual(tableStructure(db, table));
- // 快照本身不含糊（两条路径同错也拦得住）：列序与索引如契约
       expect(tableStructure(db, table).columns.map((c) => c.name), table).toEqual(columns);
       expect(tableStructure(db, table).indexes, table).toEqual(TABLE_INDEXES[table] ?? []);
     }
- // 列级契约（类型 / NOT NULL / 缺省 / 主键位）
     for (const [table, column, contract] of COLUMN_CONTRACTS) {
       expect(tableStructure(db, table).columns.find((c) => c.name === column), `${table}.${column}`).toMatchObject(
         contract,
@@ -311,12 +284,11 @@ describe("全新空库短路（user_version=0 且结构 = 当前 DDL）", () => 
     expect(result.rebuilt).toBe(false);
     expect(result.migrated).toBeUndefined();
     expect(result.backups).toEqual([]);
-    expect(active).toBe(db); // 连接原样（未重建）
+    expect(active).toBe(db);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
-    expect(readFileSync(join(temp.dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineRawBefore); // 原文一字未动
-    expect(readOutlineFile(temp.dir)).toEqual(dirtyOutlineTree()); // 大纲未被重置
-    expect(readdirSync(temp.dir).filter((f) => f.endsWith(".bak"))).toEqual([]); // 无任何备份产物
- // 表已由建库路径就位（无需迁移参与）：列序如契约
+    expect(readFileSync(join(temp.dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineRawBefore);
+    expect(readOutlineFile(temp.dir)).toEqual(dirtyOutlineTree());
+    expect(readdirSync(temp.dir).filter((f) => f.endsWith(".bak"))).toEqual([]);
     for (const [table, columns] of Object.entries(MIGRATED_TABLE_COLUMNS)) {
       expect(tableStructure(active, table).columns.map((c) => c.name), table).toEqual(columns);
     }

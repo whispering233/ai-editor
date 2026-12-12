@@ -1,21 +1,14 @@
-// @whispering233/ai-editor-db 字段路径解析——computeState 的「点分嵌套路径」定位（解析口径与四段优先级**单源** = docs/design/10-data-model.md §4，本节不复述）。
 import { isRecord } from "@whispering233/ai-editor-shared";
 
-/** 字段路径定位结果（可读写位置；`key` 同时承载「顶层精确键」与「对象段键」——两者仅优先级不同） */
 type FieldLocation =
- /** 对象容器上的键（顶层 = container 为 state 本身，由 ① 优先命中） */
   | { kind: "key"; container: Record<string, unknown>; key: string }
- /** 数组段匹配到的叶子节点（写 `node.value`；叶子可能尚无 value 键） */
   | { kind: "node-value"; node: Record<string, unknown> };
 
-/** 字段路径读取结果（供调用方一次性拿到「是否命中 + 当前值」） */
 export interface FieldPathResolution {
   found: boolean;
-  /** 命中时的当前值（叶子无 value 键 → undefined）；未命中 → undefined */
   value: unknown;
 }
 
-/** 数组段匹配：同层按 `name` 取**先序第一个**对象元素（宽校验：坏元素跳过） */
 function matchNodeByName(nodes: readonly unknown[], name: string): Record<string, unknown> | null {
   for (const item of nodes) {
     if (isRecord(item) && item.name === name) return item;
@@ -23,21 +16,13 @@ function matchNodeByName(nodes: readonly unknown[], name: string): Record<string
   return null;
 }
 
-/** 分支判定（非空 children 数组——与 shared `isAbilityBranch` 同口径） */
 function hasChildren(node: Record<string, unknown>): boolean {
   const children = node.children;
   return Array.isArray(children) && children.length > 0;
 }
 
-/**
- * 定位字段路径（①～③；只解析，不读写）。
- * @returns 定位结果；未命中（中途段缺失 / 末段命中分支 / 无点的非顶层字段）→ null
- */
 function locateFieldPath(state: Record<string, unknown>, field: string): FieldLocation | null {
- // ① 顶层精确键优先（先于任何点分解析）
   if (Object.hasOwn(state, field)) return { kind: "key", container: state, key: field };
- // 无分隔符的字段 = 顶层字段：**不要求键已存在**（`set` 可新建、`update` 读到 undefined——与历史语义一致）；
- // 含 `.` 的字段才走点分下钻（逐段必须已存在，缺失 → 未命中 → 冲突标注）
   if (!field.includes(".")) return { kind: "key", container: state, key: field };
 
   const segments = field.split(".");
@@ -47,37 +32,28 @@ function locateFieldPath(state: Record<string, unknown>, field: string): FieldLo
     const isLast = i === segments.length - 1;
 
     if (Array.isArray(container)) {
- // ② 数组段：按同层 name 匹配取先序第一个
       const node = matchNodeByName(container, segment);
       if (node === null) return null;
       if (isLast) {
- // 末段命中分支 → 分支不可赋值（不写坏结构，交调用方标注冲突）
         return hasChildren(node) ? null : { kind: "node-value", node };
       }
- // 非末段：继续在该节点的 children 里下钻（叶子节点无 children → 路径不可达）
       if (!hasChildren(node)) return null;
       container = node.children;
       continue;
     }
 
     if (isRecord(container)) {
- // ② 对象段：按键（末段同样要求键已存在——「只有已存在的字段可被 Delta 改」）
       if (!Object.hasOwn(container, segment)) return null;
       if (isLast) return { kind: "key", container, key: segment };
       container = container[segment];
       continue;
     }
 
- // 中途段落在标量上（string/number/null/undefined）→ 不可达
     return null;
   }
-  return null; // 防御：循环内必返回（保留以满足穷尽性检查）
+  return null;
 }
 
-/**
- * 读取字段路径当前值（**纯读**，不修改 state）。
- * @returns `{ found, value }`；未命中 → `{ found: false, value: undefined }`
- */
 export function readFieldPath(state: Record<string, unknown>, field: string): FieldPathResolution {
   const location = locateFieldPath(state, field);
   if (location === null) return { found: false, value: undefined };
@@ -85,7 +61,6 @@ export function readFieldPath(state: Record<string, unknown>, field: string): Fi
   return { found: true, value };
 }
 
-/** 写定位结果当前值（顶层键 / 对象键 / 叶子 value） */
 function writeLocated(location: FieldLocation, value: unknown): void {
   if (location.kind === "key") {
     location.container[location.key] = value;
@@ -94,10 +69,6 @@ function writeLocated(location: FieldLocation, value: unknown): void {
   location.node.value = value;
 }
 
-/**
- * 按字段路径写入值。
- * @returns 命中并写入 → true；未命中（中途段缺失 / 末段是分支）→ false（**不改动 state**）
- */
 export function writeFieldPath(
   state: Record<string, unknown>,
   field: string,

@@ -1,15 +1,10 @@
-// 执行类工具：`reorder_timepoints`——**直接调 db 写层**（唯一写路径，确认后由 executor 门面调用），抛错即失败，**不注册 registry**（不暴露给 LLM）。
-// 语义：`timepoint_ids` 是 LLM 排序提案的有序全量序列（非空去重）→ 读当前全部未软删时间点 → **集合相等校验**（缺 / 多 / 重复 → 抛错，兜底「确认前用户又拖拽增删」的竞态）→ db `reorderTimepoints` 事务内重写 `sort_order` 0..n-1（不改其下事件序——双独立线性序）。
-
 import { listTimepoints, nowIso, reorderTimepoints } from "@whispering233/ai-editor-db";
 import type { ToolContext } from "../context.js";
 import type { Proposal } from "../proposal/types.js";
 import { requireArray, type ExecutorResult } from "./types.js";
 
-/** reorder_timepoints（reorder_timepoints(timepoint_ids) → { reordered }） */
 export function executeReorderTimepoints(ctx: ToolContext, proposal: Proposal): ExecutorResult {
   const raw = requireArray(proposal.args, "timepoint_ids");
- // 元素防御：提案层 zod 已校验为 string[]，此处防脏调用（与 requireString 同风格）
   const timepointIds = raw.map((v) => {
     if (typeof v !== "string" || v === "") {
       throw new Error(`执行参数缺失或非法: timepoint_ids`);
@@ -19,13 +14,10 @@ export function executeReorderTimepoints(ctx: ToolContext, proposal: Proposal): 
   if (timepointIds.length === 0) {
     throw new Error(`执行参数缺失或非法: timepoint_ids`);
   }
- // 去重校验（重复 id 意味着集合不一致——显式拒绝，避免静默按去重后序重排）
   const unique = new Set(timepointIds);
   if (unique.size !== timepointIds.length) {
     throw new Error(`时间点集合与当前时间轴不一致（含重复）: timepoint_ids`);
   }
- // 集合相等校验（缺/多 → 抛错；db 层 reorderTimepoints 事务内同款校验兜底，此处先行给出明确错误）：缺失 = 当前集合有而新序没有（漏时间点，LLM 幻觉）；
- // 多余 = 新序含当前集合没有的 id（不存在/已软删）
   const currentIds = new Set(listTimepoints(ctx.db).map((t) => t.id));
   const missing = [...currentIds].filter((id) => !unique.has(id));
   const extra = timepointIds.filter((id) => !currentIds.has(id));

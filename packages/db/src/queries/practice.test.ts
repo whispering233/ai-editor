@@ -1,10 +1,3 @@
-// 练习 helper 读写测试（练习三表，2026-10 改版）
-// 覆盖：样本 CRUD（列表只出投影、详情含全文与点评卡、`work_id` 可空）/ 自由练习 CRUD
-// （空题目 = 待出题、出题入口只写 topic / brief）/ 风格说明素材包（覆盖 upsert、幂等删除、无覆盖 = 无行）/
-// 每列唯一写入口（范文与用户稿不被点评写入口碰到，反之亦然）/ feedback 坏 JSON 防御解析
-//
-// 注：`feedback` 的唯一**写**入口 = updatePracticeFeedback / updatePracticePieceFeedback（由 AI 工具调）；
-// 坏 JSON 防御解析用例仍用直写构造（写入口只会序列化出合法 JSON）。
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db } from "../connection.js";
@@ -31,7 +24,6 @@ import {
 const temp = tempDb("ai-editor-db-practice-");
 let db: Db;
 
-/** 直查行数（绕过 helper，验证落库形态而非 helper 自说自话） */
 function countSamples(): number {
   return (db.prepare("SELECT COUNT(*) AS c FROM practice_samples").get() as { c: number }).c;
 }
@@ -39,7 +31,6 @@ function countPieces(): number {
   return (db.prepare("SELECT COUNT(*) AS c FROM practice_free_pieces").get() as { c: number }).c;
 }
 
-/** 直写 updated_at（helper 内部取当前时刻，同毫秒会并列——排序测试用已知时间戳构造确定次序） */
 function setSampleUpdatedAt(id: string, t: string): void {
   db.prepare("UPDATE practice_samples SET created_at = ?, updated_at = ? WHERE id = ?").run(t, t, id);
 }
@@ -47,7 +38,6 @@ function setPieceUpdatedAt(id: string, t: string): void {
   db.prepare("UPDATE practice_free_pieces SET created_at = ?, updated_at = ? WHERE id = ?").run(t, t, id);
 }
 
-/** 直写点评卡（只为构造坏 JSON 行；合法写入走 updatePracticeFeedback 等写入口） */
 function setSampleFeedback(id: string, raw: string | null): void {
   db.prepare("UPDATE practice_samples SET feedback = ? WHERE id = ?").run(raw, id);
 }
@@ -55,7 +45,6 @@ function setPieceFeedback(id: string, raw: string | null): void {
   db.prepare("UPDATE practice_free_pieces SET feedback = ? WHERE id = ?").run(raw, id);
 }
 
-/** 直查范本 / 稿件原文（验证写入口没碰它们——不靠 helper 自说自话） */
 function readSampleVerbatim(id: string): { text: string; draft: string } {
   return db.prepare("SELECT text, draft FROM practice_samples WHERE id = ?").get(id) as { text: string; draft: string };
 }
@@ -92,7 +81,6 @@ describe("范文样本（practice_samples）", () => {
     expect(withWork.work_id).toBe("longzu");
     expect(countSamples()).toBe(3);
 
-    // 详情按 id 取回（存储形态）
     expect(getPracticeSample(db, withWork.id)).toEqual(withWork);
     expect(getPracticeSample(db, "ps-missing")).toBeNull();
   });
@@ -124,13 +112,11 @@ describe("范文样本（practice_samples）", () => {
       hasFeedback: false,
     });
 
-    // 写稿 → hasDraft；写卡 → hasFeedback（charCount 仍按范文，不受稿件影响）
     setSampleUpdatedAt(sample.id, "2026-10-02T00:00:00Z");
     updatePracticeSampleDraft(db, sample.id, "一二三");
     setSampleFeedback(sample.id, JSON.stringify({ dimensions: [], summary: "总评" }));
     expect(listPracticeSamples(db)[0]).toMatchObject({ charCount: 5, hasDraft: true, hasFeedback: true });
 
-    // 清空稿件 → hasDraft 回落（空串 = 未写稿）
     updatePracticeSampleDraft(db, sample.id, "");
     expect(listPracticeSamples(db)[0]!.hasDraft).toBe(false);
   });
@@ -143,7 +129,6 @@ describe("范文样本（practice_samples）", () => {
 
     expect(listPracticeSamples(db).map((s) => s.id)).toEqual([newer.id, older.id]);
 
-    // 同值（同毫秒写入）时按 id 升序作稳定次序——两行 updated_at 逐字相同，次序仍确定（可复现）
     const tieA = createPracticeSample(db, { text: "范文平一" });
     const tieB = createPracticeSample(db, { text: "范文平二" });
     setSampleUpdatedAt(tieA.id, "2026-10-03T00:00:00Z");
@@ -184,7 +169,7 @@ describe("范文样本（practice_samples）", () => {
     expect(first).toEqual({ updatedAt: getPracticeSample(db, sample.id)!.updated_at });
     expect(first!.updatedAt > "2026-10-01T00:00:00Z").toBe(true);
 
-    updatePracticeSampleDraft(db, sample.id, ""); // 清空稿件
+    updatePracticeSampleDraft(db, sample.id, "");
     expect(getPracticeSample(db, sample.id)).toMatchObject({
       text: "范文原样",
       draft: "",
@@ -218,7 +203,6 @@ describe("范文样本（practice_samples）", () => {
     expect(readSampleVerbatim(sample.id)).toEqual({ text: "范文原样", draft: "我的稿原样" });
     expect(getPracticeSample(db, sample.id)!.updated_at).toBe(written!.updatedAt);
 
-    // 覆盖同一张卡（重写 = 覆盖，不留历史）
     const rewritten = { dimensions: [] };
     updatePracticeFeedback(db, sample.id, rewritten);
     expect(getPracticeSample(db, sample.id)!.feedback).toEqual(rewritten);
@@ -334,7 +318,6 @@ describe("自由练习（practice_free_pieces）", () => {
     expect(getPracticePiece(db, piece.id)!.feedback).toEqual({ dimensions: [{ name: "旧卡" }] });
     expect(getPracticePiece(db, piece.id)!.updated_at).toBe(written!.updatedAt);
 
-    // brief 省略 = 保持原值（部分更新口径：省略字段不改）
     updatePracticePieceTopic(db, piece.id, { topic: "换个题" });
     expect(readPieceVerbatim(piece.id)).toEqual({
       topic: "换个题",
@@ -382,7 +365,6 @@ describe("风格说明素材包（practice_style_packs）", () => {
     expect(created).toEqual({ author_id: "jiangnan", content: "第一版覆盖", updated_at: expect.any(String) });
     expect(getStylePack(db, "jiangnan")).toEqual(created);
 
-    // 覆盖同作家 = 同一行（主键即作家 id），内容与时间戳推进，行数不增
     const overwritten = upsertStylePack(db, "jiangnan", "第二版覆盖");
     expect(overwritten.content).toBe("第二版覆盖");
     expect((db.prepare("SELECT COUNT(*) AS c FROM practice_style_packs").get() as { c: number }).c).toBe(1);
@@ -441,13 +423,13 @@ describe("feedback 防御解析与卡内层命名", () => {
       { label: "JSON 字符串", raw: '"就一段字符串"', expectCard: null },
       { label: "JSON 数组", raw: "[1,2,3]", expectCard: null },
       { label: "JSON null", raw: "null", expectCard: null },
-      { label: "空对象", raw: "{}", expectCard: {} }, // 合法 JSON 对象一律透传（形状校验在写入侧）
+      { label: "空对象", raw: "{}", expectCard: {} },
       { label: "合法卡", raw: JSON.stringify(card), expectCard: card },
       { label: "未点评", raw: null, expectCard: null },
     ];
     const sampleIds = rows.map((row, index) => {
       const sample = createPracticeSample(db, { excerptLabel: row.label, text: "范文" });
-      setSampleUpdatedAt(sample.id, `2026-10-0${index + 1}T00:00:00Z`); // 固定次序：列表按 updatedAt 倒序
+      setSampleUpdatedAt(sample.id, `2026-10-0${index + 1}T00:00:00Z`);
       setSampleFeedback(sample.id, row.raw);
       return sample.id;
     });
@@ -458,7 +440,6 @@ describe("feedback 防御解析与卡内层命名", () => {
       return piece.id;
     });
 
-    // 列表：整表照常返回（坏行不丢也不打挂），hasFeedback 与详情同口径（防御解析后非 null）
     const listedSamples = listPracticeSamples(db);
     const listedPieces = listPracticePieces(db);
     expect(listedSamples).toHaveLength(rows.length);
@@ -473,13 +454,11 @@ describe("feedback 防御解析与卡内层命名", () => {
       expect(listedSamples[index]!.charCount).toBe(2);
     }
 
-    // 详情：坏行 feedback = null（不抛错），合法行照常解析为对象
     for (const [index, row] of rows.entries()) {
       expect(getPracticeSample(db, sampleIds[index]!)!.feedback, `样本 ${row.label}`).toEqual(row.expectCard);
       expect(getPracticePiece(db, pieceIds[index]!)!.feedback, `自由练习 ${row.label}`).toEqual(row.expectCard);
     }
 
-    // 坏行仍可正常改稿 / 删除（防御解析只影响读呈现，不改数据）
     expect(updatePracticeSampleDraft(db, sampleIds[0]!, "仍可写")).toEqual({ updatedAt: expect.any(String) });
     expect(deletePracticeSample(db, sampleIds[0]!)).toBe(true);
     expect(updatePracticePieceDraft(db, pieceIds[0]!, "仍可写")).toEqual({ updatedAt: expect.any(String) });

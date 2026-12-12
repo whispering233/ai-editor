@@ -1,7 +1,3 @@
-// @whispering233/ai-editor-db 关系管理：查询（k 跳遍历）/ 创建（判重 + 端点校验）/ 物理删除 / 元数据更新 / 悬空诊断（端点语义见 docs/api/40-api-relation.md，表见 docs/db/10-db-novel.md 「relation_records 通用关系表」）
-// 可见性 = 关系自身未软删 + 两端点均未软删（SQL 过滤自身；JS 统一处理端点：实体查软删集合一次 IN、大纲读 outline.json），`name` 同路径联表填充；手动删关系 = 物理删，`plot_edge` 同规则。
-// 级联软删由 `softDeleteEntity` 内联的 relation 级联 UPDATE 负责，本模块**不重复实现**；全部查询经 `queryDb` 走 drizzle 构建器（同表双 JOIN 需 `alias` 两次）。
-
 import { findOutlineNode, readOutlineFile } from "../storage/outline.js";
 import { assertEventSingleOccursAt, getEntity } from "./entity.js";
 import type { Db } from "../connection.js";
@@ -15,17 +11,13 @@ import { queryDb } from "../query-db.js";
 import { parseJsonObjectColumn } from "./json-columns.js";
 import { loadEntityEndpoints, type EntityEndpointState } from "./entity-endpoints.js";
 
-/** 关系操作错误码（server 层映射 HttpError：RELATION_EXISTS → 409、其余 → 400；EVENT_ALREADY_MOUNTED（
- * 时间轴挂载 1:n 校验，assertEventSingleOccursAt 抛出）→ 409 由路由层映射，见 mapRelationError 注释） */
 export type RelationErrorCode =
   | "RELATION_EXISTS"
   | "ENDPOINT_NOT_FOUND"
   | "INVALID_RELATION_TYPE"
   | "EVENT_ALREADY_MOUNTED"
- // （2026-08）：设定手动排序自指/成环（moveSetting 抛出，路由层映射 400）
   | "SETTING_CYCLE";
 
-/** 关系操作错误（带 code，与 OutlineError 同风格；路由层 catch 映射） */
 export class RelationError extends Error {
   readonly code: RelationErrorCode;
   constructor(code: RelationErrorCode, message: string) {
@@ -35,7 +27,6 @@ export class RelationError extends Error {
   }
 }
 
-/** 关系查询过滤条件（全部可选，组合过滤） */
 export interface RelationQuery {
   sourceType?: string;
   sourceId?: string;
@@ -44,20 +35,15 @@ export interface RelationQuery {
   relationType?: string;
 }
 
-/** 大纲端点 id（relation_records 端点类型约定） */
 export const OUTLINE_ENDPOINT_TYPE = "outline_node";
 
-/** 设定层级边：childId → parentId（belongs_to 且两端均为 setting，两端点未软删） */
 export interface SettingHierarchyEdge {
   childId: string;
   parentId: string;
 }
 
-/** 实体端点类型集合（entities 表 type 列；含 event 时间轴事件——occurs_in 端点校验；
- * 含 timepoint 时间标签点——occurs_at 端点校验） */
 const ENTITY_ENDPOINT_TYPES = ["character", "setting", "location", "hook", "event", "timepoint"] as const;
 
-/** 构建可见性上下文：一次性收集两端点的软删集合与名称映射—— 实体端点走 entities 表（IN 查询），大纲端点走 outline.json（软删标记 + title）。 */
 function buildEndpointContext(
   db: Db,
   outlineDir: string,
@@ -65,16 +51,13 @@ function buildEndpointContext(
 ): { softDeleted: Set<string>; names: Map<string, string> } {
   const softDeleted = new Set<string>();
   const names = new Map<string, string>();
-  const entityIds = [...endpointIds].filter((id) => id !== "root"); // root 非实体端点（无实际关系）
- // 实体端点：一次 IN 查询取名称与软删态（名称含软删实体——过滤在另一层）
+  const entityIds = [...endpointIds].filter((id) => id !== "root");
   for (const [id, endpoint] of loadEntityEndpoints(db, entityIds)) {
     names.set(id, endpoint.name);
     if (endpoint.deletedAt !== null) softDeleted.add(id);
   }
- // 大纲端点：读一次树，收集软删节点与标题
   if (endpointIds.size > 0) {
     const tree = readOutlineFile(outlineDir);
- // 递归遍历（OutlineFileNode 联合：卷/章/场景，children 可选）
     const visit = (node: OutlineFileNode): void => {
       if (endpointIds.has(node.id)) {
         names.set(node.id, node.title);
@@ -90,7 +73,6 @@ function buildEndpointContext(
   return { softDeleted, names };
 }
 
-/** 行 → RelationRow（metadata JSON 解析；坏行防御同 entity.ts parseDataColumn 风格） */
 export function rowToRelationRow(row: Record<string, unknown>): RelationRow {
   return {
     id: row.id as string,
@@ -106,21 +88,16 @@ export function rowToRelationRow(row: Record<string, unknown>): RelationRow {
   };
 }
 
-/** metadata 列：**对象语义**（非法 JSON / 数组 → null）；解析机制单源 = `json-columns.ts` */
 const parseMetadata = (value: unknown): Record<string, unknown> | null =>
   parseJsonObjectColumn(value);
 
-/** 关系列表 + k 跳路径（`GET /api/v1/relation`）：可选过滤条件组合 + 可见性过滤（关系自身未软删 + 两端点均未软删）；`depth=1` 只回直接关系并联表填 `sourceName` / `targetName`。
- * `depth=2/3` 追加 k 跳 `paths`——**BFS 图不受 `source_id` / `target_id` 过滤限制**（起点用它定位，遍历需全量可见边，否则中间节点的出边被截断），`relations` 数组仍按全部过滤条件返回。 */
 export function listRelations(
   db: Db,
   query: RelationQuery,
   depth: 1 | 2 | 3,
   outlineDir: string,
 ): RelationQueryResult {
- // relations 查询：全部过滤条件（source/target 参与）
   const relationRows = queryRelationRows(db, query, true);
- // BFS 图查询（depth>=2）：仅 type/relation_type 过滤，source_id/target_id 不参与
   const graphRows = depth >= 2 ? queryRelationRows(db, query, false) : [];
 
   const endpointIds = new Set<string>();
@@ -133,7 +110,6 @@ export function listRelations(
     (r) => !ctx.softDeleted.has(r.source_id) && !ctx.softDeleted.has(r.target_id),
   );
 
- // name 联表填充
   const records: RelationRecord[] = visible.map((r) => ({
     id: r.id,
     sourceType: r.source_type,
@@ -150,7 +126,6 @@ export function listRelations(
   if (depth === 1) {
     return { relations: records };
   }
- // BFS 图的可见性过滤（独立上下文——图端点集合与 relations 端点集合不同）
   const graphEndpointIds = new Set<string>();
   for (const r of graphRows) {
     graphEndpointIds.add(r.source_id);
@@ -163,7 +138,6 @@ export function listRelations(
   return { relations: records, paths: collectPaths(graph, graphCtx.names, query, depth) };
 }
 
-/** 查询关系行：includeSourceTarget=false 时跳过 source_id/target_id 过滤（BFS 全图模式） */
 function queryRelationRows(db: Db, query: RelationQuery, includeSourceTarget: boolean): RelationRow[] {
   const conditions = [isNull(relationRecords.deleted_at)];
   if (query.sourceType !== undefined) conditions.push(eq(relationRecords.source_type, query.sourceType));
@@ -181,22 +155,18 @@ function queryRelationRows(db: Db, query: RelationQuery, includeSourceTarget: bo
   return rows.map(rowToRelationRow);
 }
 
-/** k 跳路径收集（depth=2/3）：有向 BFS（沿 source→target 出边）；起点 = query.sourceId（缺省时多起点：所有满足
- * sourceType 的节点）。防环 = 路径级 visited（同路径不重复经过节点）；depth=3 = 3 层内可达图。输出 { nodes, edges }，起点 → 终点。 */
 function collectPaths(
   visible: RelationRow[],
   names: Map<string, string>,
   query: RelationQuery,
   depth: 2 | 3,
 ): NonNullable<RelationQueryResult["paths"]> {
- // 邻接表（出边）
   const adj = new Map<string, Array<{ toId: string; toType: string; relationType: string }>>();
   for (const r of visible) {
     const list = adj.get(r.source_id) ?? [];
     list.push({ toId: r.target_id, toType: r.target_type, relationType: r.relation_type });
     adj.set(r.source_id, list);
   }
- // 起点集合：sourceId 优先；缺省时所有出现过的节点（满足过滤条件的图内节点）
   const allIds = new Set<string>();
   for (const r of visible) {
     allIds.add(r.source_id);
@@ -213,8 +183,7 @@ function collectPaths(
 
   const paths: NonNullable<RelationQueryResult["paths"]> = [];
   for (const start of starts) {
-    if (typeOf.get(start) === undefined) continue; // 起点不在图内（过滤条件外）——跳过
- // BFS：{ nodeId, nodes, edges }，路径级 visited 防环
+    if (typeOf.get(start) === undefined) continue;
     type BfsItem = { nodeId: string; nodes: { type: string; id: string; name: string }[]; edges: { from: string; to: string; relationType: string }[] };
     const queue: BfsItem[] = [
       {
@@ -229,7 +198,6 @@ function collectPaths(
         const item = queue.shift()!;
         const outEdges = adj.get(item.nodeId) ?? [];
         for (const edge of outEdges) {
- // 路径级防环：目标已在当前路径上则跳过
           if (item.nodes.some((n) => n.id === edge.toId)) continue;
           const path: BfsItem = {
             nodeId: edge.toId,
@@ -245,10 +213,6 @@ function collectPaths(
   return paths;
 }
 
-/**
- * 单条关系（含可见性过滤）；不存在/不可见返回 null。
- * @param outlineDir 大纲端点软删校验读 outline.json
- */
 export function getRelation(db: Db, id: string, outlineDir: string): RelationRow | null {
   // SAFETY: 无投影 select() 返回 relation_records 全部列，widen 成列名映射的记录类型与行映射器 rowToRelationRow 的假设一致
   const row = queryDb(db)
@@ -265,8 +229,6 @@ export function getRelation(db: Db, id: string, outlineDir: string): RelationRow
   return relation;
 }
 
-/** 创建关系（`POST /api/v1/relation`）：判重（同三元组且未软删 → `RELATION_EXISTS`）、`relation_type` 语法校验（shared 纯函数，与 REST schema / client 预校验同源）、两端点存在性（实体查库、大纲读 `outline.json`）。
- * **写入不变式的唯一实现**：`occurs_at` 1:n 与设定 `belongs_to` 自指 / 防环——REST 与 AI 执行器都经本函数落库，**不得**只挂在路由；错误码 `ENDPOINT_NOT_FOUND` / `INVALID_RELATION_TYPE` / `EVENT_ALREADY_MOUNTED` / `SETTING_CYCLE`。 */
 export function createRelation(
   db: Db,
   input: {
@@ -286,10 +248,8 @@ export function createRelation(
       `非法关系类型（${relationTypeError}）: ${input.relationType}`,
     );
   }
- // 端点存在性（软删端点不可建立新关系）
   assertEndpointExists(db, outlineDir, input.sourceType, input.sourceId);
   assertEndpointExists(db, outlineDir, input.targetType, input.targetId);
- // 判重（同三元组未软删即视为已存在）
   const dup = queryDb(db)
     .select({ id: relationRecords.id })
     .from(relationRecords)
@@ -299,8 +259,6 @@ export function createRelation(
     throw new RelationError("RELATION_EXISTS", `关系已存在: ${input.sourceId} → ${input.targetId} (${input.relationType})`);
   }
 
-  // 写入不变式（判重已先行：同三元组重复 → RELATION_EXISTS，此处只可能撞「别处已挂 / 成环」）。
-  // 放在 db 层而不是路由层：执行器（AI 提案确认）直写 db，绕不过去。
   if (
     input.sourceType === "timepoint" &&
     input.relationType === "occurs_at" &&
@@ -321,8 +279,6 @@ export function createRelation(
     }
   }
   const now = nowIso();
- // 关系 id：id 约定未列 rel- 前缀（运行时对象为 prop_/call_/会话 id），
- // 用 generateId("rel-") 保证唯一（前缀 + nanoid，与实体/节点同构）
   const row: RelationRow = {
     id: generateId("rel-"),
     source_type: input.sourceType,
@@ -344,7 +300,6 @@ export function createRelation(
       target_type: row.target_type,
       target_id: row.target_id,
       relation_type: row.relation_type,
- // metadata 为可空 text 列（JSON 扩展元数据，JSON.stringify 序列化写入；null 直接写空）
       metadata: row.metadata === null ? null : JSON.stringify(row.metadata),
       created_at: row.created_at,
       updated_at: row.updated_at,
@@ -353,7 +308,6 @@ export function createRelation(
   return row;
 }
 
-/** 端点存在性校验（实体非软删 / 大纲节点存在非软删） */
 function assertEndpointExists(db: Db, outlineDir: string, type: string, id: string): void {
   if (id === "root") {
     throw new RelationError("ENDPOINT_NOT_FOUND", `端点不存在或已软删: ${type}/${id}`);
@@ -375,11 +329,7 @@ function assertEndpointExists(db: Db, outlineDir: string, type: string, id: stri
   throw new RelationError("ENDPOINT_NOT_FOUND", `非法端点类型: ${type}`);
 }
 
-/** 全量设定层级边：读所有 setting→setting 的 belongs_to 边（两端点均未软删——软删端点不参与层级），供防环校验与
- * 设定树构建：O(N) 一次读取建内存邻接表（JSON 内 parent_id 需全表扫 + parse）。方向：childId → parentId。 */
 export function listSettingHierarchyEdges(db: Db): SettingHierarchyEdge[] {
- // 同表双 JOIN（source 实体 / target 实体均为非软删 setting）——IDs 的表对象在 FROM 中已占用，
- // 二次 join 需 alias 区分（s/t，语义与旧实现 SELECT R JOIN entities s JOIN entities t 一致）
   const sourceEntities = alias(entities, "s");
   const targetEntities = alias(entities, "t");
   const rows = queryDb(db)
@@ -399,8 +349,6 @@ export function listSettingHierarchyEdges(db: Db): SettingHierarchyEdge[] {
   return rows.map((r) => ({ childId: r.childId, parentId: r.parentId }));
 }
 
-/** 设定层级防环校验：判断建边 child → newParent 是否成环。规则：newParent 沿父链（child→parent 边）向上走，经过 child 即成环（child 将成为自身祖先）；
- * 祖先链查询 O(深度)；child 不在树中（新建场景）时必为 false；child 与 newParent 相同 = 自指环。 */
 export function wouldCreateSettingCycle(db: Db, childId: string, newParentId: string): boolean {
   if (childId === newParentId) return true;
   const parentOf = new Map<string, string>();
@@ -415,13 +363,10 @@ export function wouldCreateSettingCycle(db: Db, childId: string, newParentId: st
   return false;
 }
 
-/** 物理删除关系（`DELETE /api/v1/relation/:id`）：手工删关系 = 物理删、**不进回收站**；返回影响行数（0 = 不存在，路由层 404）。 */
 export function deleteRelation(db: Db, id: string): number {
   return queryDb(db).delete(relationRecords).where(eq(relationRecords.id, id)).run().changes;
 }
 
-/** 更新关系元数据（`PUT /api/v1/relation/:id`）：`metadata` **整体替换**（非浅合并——画布标签编辑传 `{ label }`、清空传 `{}`），并刷新 `updated_at`；不存在或已软删 → null（软删关系不可编辑）。
- * 端点可见性**不在此校验**——编辑不改变三元组，与可见性无关。 */
 export function updateRelationMetadata(
   db: Db,
   id: string,
@@ -436,12 +381,8 @@ export function updateRelationMetadata(
   return result.changes === 0 ? null : { id };
 }
 
-// ============ 悬空关系诊断（工具 find_orphan_elements 下沉） ============
-
-/** 悬空关系的端点异常原因（端点物理缺失 / 端点软删未级联） */
 export type DanglingRelationReason = "source_missing" | "target_missing" | "source_deleted" | "target_deleted";
 
-/** 悬空关系记录摘要（关系自身未软删但端点异常——每端点一条） */
 export interface DanglingRelationInfo {
   id: string;
   sourceType: string;
@@ -452,7 +393,6 @@ export interface DanglingRelationInfo {
   reason: DanglingRelationReason;
 }
 
-/** 端点状态判定（实体查预构建批量 Map / 大纲节点查树；root 恒为正常——树根非关系端点但无害） */
 function checkEndpointState(
   entityEndpoints: ReadonlyMap<string, EntityEndpointState>,
   tree: OutlineFileTree,
@@ -468,11 +408,9 @@ function checkEndpointState(
     const node = findOutlineNode(tree, id);
     return node === undefined ? "missing" : node.deleted === true ? "deleted" : "ok";
   }
-  return "missing"; // 未知端点类型（脏数据）
+  return "missing";
 }
 
-/** 全量悬空关系诊断（`find_orphan_elements` 下沉）：关系自身未软删但端点异常，**每端点一条**（两端点都异常则两条）——`*_missing`（端点已物理删）归 `dangling_relations`，`*_deleted`（端点软删但关系未级联）归 `inconsistent_soft_deletes`。
- * 软删自身的关系（回收站对象）**不在此列**；实体端点状态一次 IN 批量收集（见 docs/design/85-diagnostics.md §2.3）。 */
 export function listDanglingRelations(db: Db, outlineDir: string): DanglingRelationInfo[] {
   // SAFETY: 无投影 select() 返回 relation_records 全部列，widen 成列名映射的记录类型与行映射器 rowToRelationRow 的假设一致
   const rows = queryDb(db)
@@ -484,7 +422,6 @@ export function listDanglingRelations(db: Db, outlineDir: string): DanglingRelat
   if (rows.length === 0) return [];
 
   const tree = readOutlineFile(outlineDir);
- // 实体端点 id 集合（一次 IN 批量收集状态）
   const entityIds = new Set<string>();
   for (const raw of rows) {
     const r = rowToRelationRow(raw);

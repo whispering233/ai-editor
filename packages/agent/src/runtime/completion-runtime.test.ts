@@ -1,11 +1,3 @@
-// 行内补全会话的装配契约（docs/design/90-inline-completion.md §3）
-//
-// 覆盖：
-// - 工具白名单：`includeTools: []` = 零工具；不传白名单时集合与改动前逐项相同（正交，不是替换）
-// - 会话目录：`sessionsDirOf` 的表里 completion → `sessions/completion`（不进聊天列表）
-// - 装配结果：`purpose = "completion"` 的 system prompt 两次装配**逐字节相同**（前缀缓存的前提），
-//   且用的是补全那份内核提示词（不是小说版——后者明写「不生成正文」）
-// - 会话落盘：prompt 之后文件只出现在 `sessions/completion/`
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -18,7 +10,6 @@ import { sessionsDirOf } from "./paths.js";
 import { createProjectRuntime, type ProjectRuntime } from "./project-runtime.js";
 import { COMPLETION_KERNEL_PROMPT } from "./system-prompt.js";
 import { createCustomTools } from "./tools.js";
-
 
 function toolContextFor(projectRoot: string): ToolContext {
   return { db: {} as ToolContext["db"], outlineDir: projectRoot, projectId: "proj-completion-test" };
@@ -82,9 +73,8 @@ describe("补全运行时的装配", () => {
     const second = await setupCompletionRuntime({ projectRoot, env, agentDir });
     try {
       const prompt = first.session.systemPrompt;
-      expect(prompt).toBe(second.session.systemPrompt); // 前缀稳定性 = 缓存命中的前提
+      expect(prompt).toBe(second.session.systemPrompt);
       expect(prompt).toContain(COMPLETION_KERNEL_PROMPT.slice(0, 20));
-      // 不复用小说版：那句「不生成正文」会与本轮任务直接相反
       expect(prompt).not.toContain("不生成正文");
     } finally {
       first.dispose();
@@ -98,7 +88,6 @@ describe("补全运行时的装配", () => {
 
     const runtime = await setupCompletionRuntime({ projectRoot, env, agentDir });
     try {
-      // 工具声明为空：投影里没有工具（= 前缀里省掉整块工具说明）
       const projection = buildSessionProjection([...runtime.session.sessionManager.getEntries()]);
       expect(getCurrentTools(projection.messages)).toEqual([]);
 
@@ -106,7 +95,6 @@ describe("补全运行时的装配", () => {
       const completionDir = join(projectRoot, "sessions", "completion");
       const chatDir = join(projectRoot, "sessions");
       expect(readdirSync(completionDir).filter((name) => name.endsWith(".jsonl"))).toHaveLength(1);
-      // 聊天目录里不带它（`sessions/` 下只有子目录，没有平铺的 jsonl）
       expect(readdirSync(chatDir).filter((name) => name.endsWith(".jsonl"))).toEqual([]);
       expect(existsSync(join(chatDir, "completion"))).toBe(true);
     } finally {

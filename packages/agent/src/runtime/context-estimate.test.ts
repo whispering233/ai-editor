@@ -1,11 +1,3 @@
-// context-estimate 模块测试：历史会话占用估算（docs/design/20-context.md §2.1）
-//
-// 三条判据：
-// 1. 估算口径**借用 pi**（`estimateContextTokens`），不是我们自建的 chars→token 换算——
-//    所以断言方式是「与 pi-ai 直算同一个投影的结果相等」；
-// 2. 空会话 → null（调用方据此不报数字，而不是报 0）；
-// 3. `leafId` 决定看哪条分支（历史预览不得串到活动分支）。
-
 import { describe, expect, it } from "vitest";
 import type { Message, Usage } from "@earendil-works/pi-ai";
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
@@ -48,7 +40,6 @@ function assistantEntry(id: string, text: string, usage: Usage): SessionEntry {
   };
 }
 
-/** 同一条链的条目：每条父指向前面那条（pi 的分支重放按 parentId 串） */
 function chain(entries: SessionEntry[]): SessionEntry[] {
   return entries.map((entry, index) => ({
     ...entry,
@@ -75,7 +66,6 @@ describe("estimateSessionContextTokens", () => {
   });
 
   it("含压缩摘要的会话不抛错（compactionSummary 不是 pi-ai 的 Message，须先 convertToLlm）", () => {
-    // 回归：直接喂 AgentMessage 会 TypeError: message.content is not iterable（summary 是字符串字段）
     const entries: SessionEntry[] = [
       { ...userEntry("e1", "早先的问题"), parentId: null },
       { ...assistantEntry("e2", "早先的回答", makeUsage()), parentId: "e1" },
@@ -97,7 +87,6 @@ describe("estimateSessionContextTokens", () => {
   });
 
   it("leafId 决定看哪条分支（历史预览不得串到活动分支）", () => {
-    // e1 用户 → [旧分支] e2a 回答 + e3a 长追问（叶子）；e1 → [活动分支] e2b 新回答（最后追加 = 活动叶子）
     const tail = "这一段追问很长，".repeat(40);
     const entries: SessionEntry[] = [
       { ...userEntry("e1", "问题"), parentId: null },
@@ -110,9 +99,7 @@ describe("estimateSessionContextTokens", () => {
     const newTokens = estimateSessionContextTokens(entries, "e2b");
     expect(oldTokens).not.toBeNull();
     expect(newTokens).not.toBeNull();
-    // 旧分支多出一大段追问 ⇒ 估算必然更大（尾部按字符估算，不共用 usage）
     expect(oldTokens!).toBeGreaterThan(newTokens!);
-    // 缺省 = 活动叶子（pi 的 leaf 指针），与显式传活动叶子同值
     expect(estimateSessionContextTokens(entries)).toBe(newTokens);
   });
 });

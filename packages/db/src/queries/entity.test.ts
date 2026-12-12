@@ -1,6 +1,3 @@
-// 实体 CRUD 测试：create/list/get/update/softDelete
-// 覆盖：id 前缀与 type 校验、q 模糊/分页/四组合排序、软删过滤、
-// 部分更新浅合并、级联软删计数与幂等、时间戳
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { DICTIONARY_ENTITY_TYPES, type OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -40,14 +37,12 @@ beforeEach(() => {
   db = temp.open();
 });
 
-/** 预插一条 Delta（target 指向指定实体；"order" 列是 SQLite 关键字需引号，schema.ts 同款） */
 function seedDelta(targetId: string): void {
   db.prepare(
     'INSERT INTO delta_records (id, node_id, target_type, target_id, changes, description, "order", created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   ).run(`delta-${targetId}`, "sc-1", "character", targetId, "[]", "测试", 1, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
 }
 
-/** 预插一条关系（source=char → target=指定实体） */
 function seedRelation(targetId: string): void {
   db.prepare(
     "INSERT INTO relation_records (id, source_type, source_id, target_type, target_id, relation_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -68,7 +63,7 @@ describe("createEntity", () => {
     expect(event.id).toMatch(/^ev-/);
     for (const row of [char, setting, loc, hook, event]) {
       expect(Number.isNaN(Date.parse(row.created_at))).toBe(false);
-      expect(row.created_at).toBe(row.updated_at); // 创建时相同
+      expect(row.created_at).toBe(row.updated_at);
       expect(row.deleted_at).toBeNull();
     }
   });
@@ -86,8 +81,6 @@ describe("createEntity", () => {
 
 describe("listEntities", () => {
   beforeEach(() => {
- // 固定数据：3 角色 + 1 设定；创建后覆写时间戳为递增序列（nowIso 同毫秒精度，
- // 排序断言需可控时间——应用层写时间约定下由调用方控制，测试直接 UPDATE）
     createEntity(db, { type: "character", name: "阿强", data: { role: "主角", status: "活跃" } });
     createEntity(db, { type: "character", name: "阿珍", data: { role: "配角" } });
     createEntity(db, { type: "character", name: "李四", data: { status: "失踪" } });
@@ -106,12 +99,11 @@ describe("listEntities", () => {
     expect(chars.total).toBe(3);
     expect(chars.items).toHaveLength(3);
     const aqiang = chars.items.find((i) => i.name === "阿强")!;
- // 2026-09：character 摘要不再含 status（字段已移除，残留键不解析不展示）
     expect(aqiang.summary).toEqual({ role: "主角" });
     const azhen = chars.items.find((i) => i.name === "阿珍")!;
     expect(azhen.summary).toEqual({ role: "配角" });
     const lisi = chars.items.find((i) => i.name === "李四")!;
-    expect(lisi.summary).toEqual({}); // 仅旧 status 残留 → 不产生任何摘要字段
+    expect(lisi.summary).toEqual({});
     const settings = listEntities(db, { type: "setting" });
     expect(settings.total).toBe(1);
     expect(settings.items[0].summary).toEqual({ tags: ["世界"] });
@@ -127,7 +119,6 @@ describe("listEntities", () => {
         description: longDescription,
         motivation: longMotivation,
         personality: ["坚韧", "孤僻", "善良"],
- // 面板顶层分组 3 个 → 摘要只取前 2；叶子名（等级）不参与摘要
         ability_panel: [
           { name: "火系", children: [{ name: "等级", value: 3 }] },
           { name: "水系", children: [{ name: "等级" }] },
@@ -136,18 +127,17 @@ describe("listEntities", () => {
       },
     });
     createEntity(db, { type: "character", name: "行布局空", data: { role: "配角" } });
- // 脏面板（非数组结构）→ 宽校验：不抛错、不产生能力摘要
     createEntity(db, { type: "character", name: "行布局脏面板", data: { ability_panel: { nope: 1 } } });
     const items = listEntities(db, { type: "character" }).items;
     const rich = items.find((i) => i.name === "行布局测试")!;
-    expect(rich.summary.description).toBe("身".repeat(100)); // 截断 100（同 setting 口径）
-    expect(rich.summary.motivation).toBe("他".repeat(40)); // 截断 40
-    expect(rich.summary.personality).toEqual(["坚韧", "孤僻"]); // 前 2
-    expect(rich.summary.ability_panel).toEqual(["火系", "水系"]); // 顶层分组名前 2
+    expect(rich.summary.description).toBe("身".repeat(100));
+    expect(rich.summary.motivation).toBe("他".repeat(40));
+    expect(rich.summary.personality).toEqual(["坚韧", "孤僻"]);
+    expect(rich.summary.ability_panel).toEqual(["火系", "水系"]);
     const empty = items.find((i) => i.name === "行布局空")!;
-    expect(empty.summary).toEqual({ role: "配角" }); // 新字段缺失不出现
+    expect(empty.summary).toEqual({ role: "配角" });
     const dirty = items.find((i) => i.name === "行布局脏面板")!;
-    expect(dirty.summary).toEqual({}); // 脏面板 → 无能力摘要（不抛错）
+    expect(dirty.summary).toEqual({});
   });
 
   it("q 模糊匹配 name（LIKE），total 同步过滤", () => {
@@ -159,63 +149,57 @@ describe("listEntities", () => {
   it("分页 offset/limit", () => {
     const page = listEntities(db, { type: "character", offset: 1, limit: 1 });
     expect(page.items).toHaveLength(1);
-    expect(page.total).toBe(3); // total 不受分页影响
+    expect(page.total).toBe(3);
   });
 
   it("排序四组合（name/created_at/updated_at × asc/desc）", () => {
- // 时间戳顺序：阿强 < 阿珍 < 李四（覆写序列）
     const byCreatedAsc = listEntities(db, { type: "character", sort: "created_at", order: "asc" });
     expect(byCreatedAsc.items.map((i) => i.name)).toEqual(["阿强", "阿珍", "李四"]);
     const byCreatedDesc = listEntities(db, { type: "character", sort: "created_at", order: "desc" });
     expect(byCreatedDesc.items.map((i) => i.name)).toEqual(["李四", "阿珍", "阿强"]);
- // name 排序为 SQLite BINARY 字节序（非拼音序）：李(0x674E) < 阿(0x963F)
     const byNameAsc = listEntities(db, { type: "character", sort: "name", order: "asc" });
     expect(byNameAsc.items.map((i) => i.name)).toEqual(["李四", "阿强", "阿珍"]);
     const byNameDesc = listEntities(db, { type: "character", sort: "name", order: "desc" });
     expect(byNameDesc.items.map((i) => i.name)).toEqual(["阿珍", "阿强", "李四"]);
- // updated_at 排序（创建后未更新，同 created_at 序）
     const byUpdatedDesc = listEntities(db, { type: "character", sort: "updated_at", order: "desc" });
     expect(byUpdatedDesc.items.map((i) => i.name)).toEqual(["李四", "阿珍", "阿强"]);
   });
 
   it("默认排序 updated_at desc（最近更新在前）", () => {
     const first = listEntities(db, { type: "character" });
-    expect(first.items[0].name).toBe("李四"); // 最后创建
+    expect(first.items[0].name).toBe("李四");
   });
 
- // 角色优先级排序（2026-09）：rank 由 shared 常量顺序派生（json_extract data.priority）
   it("sort=priority：档位序（主角 → 龙套）→ 同级 updated_at 降序；未分级（缺键 / null / 脏值）沉底", () => {
- // 名字统一前缀 + q 过滤：与 beforeEach 的种子数据隔离，断言可写全序
     const seed = (name: string, data?: Record<string, unknown>): void => {
       createEntity(db, { type: "character", name, ...(data ? { data } : {}) });
     };
     seed("优先主角", { priority: "protagonist" });
-    seed("优先主角2", { priority: "protagonist" }); // 同级 rank → 靠 updated_at 降序分先后
+    seed("优先主角2", { priority: "protagonist" });
     seed("优先主要", { priority: "major" });
     seed("优先配角", { priority: "minor" });
     seed("优先龙套", { priority: "extra" });
-    seed("优先无档"); // 缺键
-    seed("优先空值", { priority: null }); // null = 未分级
-    seed("优先脏值", { priority: "幽灵档位" }); // 未知值（schema 外脏数据）不得抛错
+    seed("优先无档");
+    seed("优先空值", { priority: null });
+    seed("优先脏值", { priority: "幽灵档位" });
     const stamp = (name: string, t: string): void => {
       db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(t, t, name);
     };
     stamp("优先主角", "2026-09-01T00:00:00Z");
-    stamp("优先主角2", "2026-09-08T00:00:00Z"); // 同级里更新 → 排在「优先主角」前
+    stamp("优先主角2", "2026-09-08T00:00:00Z");
     stamp("优先主要", "2026-09-03T00:00:00Z");
     stamp("优先配角", "2026-09-04T00:00:00Z");
-    stamp("优先龙套", "2026-09-02T00:00:00Z"); // 更新但档位靠后 → 仍排主角/主要/配角之后
+    stamp("优先龙套", "2026-09-02T00:00:00Z");
     stamp("优先无档", "2026-09-05T00:00:00Z");
     stamp("优先空值", "2026-09-07T00:00:00Z");
     stamp("优先脏值", "2026-09-06T00:00:00Z");
     const items = listEntities(db, { type: "character", q: "优先", sort: "priority" }).items;
     expect(items.map((i) => i.name)).toEqual([
-      "优先主角2", // protagonist（updated_at 更新）
-      "优先主角", // protagonist
-      "优先主要", // major
-      "优先配角", // minor
-      "优先龙套", // extra（updated_at 最旧无意义——档位优先）
- // 未分级区：沉底（缺键 / null / 脏值），内部按 updated_at 降序
+      "优先主角2",
+      "优先主角",
+      "优先主要",
+      "优先配角",
+      "优先龙套",
       "优先空值",
       "优先脏值",
       "优先无档",
@@ -234,32 +218,24 @@ describe("listEntities", () => {
   });
 
   it("sort=priority：data 非法 JSON 的坏行沉底且不打挂整表（json_valid 守卫）", () => {
- // 预插一条 data 为非法 JSON 的坏行（模拟手改库/异常写入）：无守卫时 `json_extract` 抛
- // `malformed JSON` → 整表查询 500
     db.prepare(
       "INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     ).run("char-bad-priority", "character", "优先坏行", "{", "2026-09-09T00:00:00Z", "2026-09-09T00:00:00Z");
     createEntity(db, { type: "character", name: "优先有档", data: { priority: "protagonist" } });
     createEntity(db, { type: "character", name: "优先龙套", data: { priority: "extra" } });
     createEntity(db, { type: "character", name: "优先无档" });
- // 固定时间戳：坏行（09-09）新于「无档」（09-01）——证明二者同档、组内按 updated_at 降序；
- // 「龙套」取最老——证明坏行排在**最低已分级档之后**（断言 rank 分组，不只是「不抛错」）
     const stamp = (name: string, t: string): void => {
       db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(t, t, name);
     };
     stamp("优先龙套", "2026-09-01T00:00:00Z");
     stamp("优先无档", "2026-09-01T00:00:00Z");
-    const stamped = listEntities(db, { type: "character", q: "优先", sort: "priority" }); // 不抛错
- // 内外层 ELSE 都取档位数 ⇒ 坏行与未分级同档（最低档之后）；若 ELSE 被误写成 0（浮进主角档）
- // 或坏行被当成其他档，本断言即报红——只断言「不抛错」防不住这类回归
+    const stamped = listEntities(db, { type: "character", q: "优先", sort: "priority" });
     expect(stamped.items.map((i) => i.name)).toEqual(["优先有档", "优先龙套", "优先坏行", "优先无档"]);
     expect(stamped.total).toBe(4);
- // 回归对照：坏行在常规排序档下同样正常（本改动不影响其他档）
     expect(listEntities(db, { type: "character", q: "优先", sort: "updated_at" }).total).toBe(4);
   });
 
   it("sort=priority：非 character 类型无档位——退化为最近更新降序（不抛错）", () => {
- // setting 的 data 里即使被人为塞入 priority 也不参与（档位仅 character 有语义）
     createEntity(db, { type: "setting", name: "优先级设定旧", data: { priority: "protagonist" } });
     createEntity(db, { type: "setting", name: "优先级设定新", data: { priority: "extra" } });
     const stamp = (name: string, t: string): void => {
@@ -267,7 +243,6 @@ describe("listEntities", () => {
     };
     stamp("优先级设定旧", "2026-09-01T00:00:00Z");
     stamp("优先级设定新", "2026-09-02T00:00:00Z");
-    // 修仙界（beforeEach 种子）时间戳最旧
     const items = listEntities(db, { type: "setting", sort: "priority" }).items;
     expect(items.map((i) => i.name)).toEqual(["优先级设定新", "优先级设定旧", "修仙界"]);
   });
@@ -286,9 +261,8 @@ describe("listEntities", () => {
     expect(alive.total).toBe(1);
     const missing = listEntities(db, { type: "character", filters: { status: "不存在" } });
     expect(missing.items).toEqual([]);
- // 与 q 组合过滤
     const qAnd = listEntities(db, { type: "character", q: "阿", filters: { status: "失踪" } });
-    expect(qAnd.items).toEqual([]); // 阿强/阿珍均非失踪
+    expect(qAnd.items).toEqual([]);
   });
 
   it("filters.tags：data.tags 数组须包含全部指定标签（AND）；非数组/缺标签不匹配", () => {
@@ -298,11 +272,10 @@ describe("listEntities", () => {
     const r1 = listEntities(db, { type: "character", filters: { tags: ["门派甲"] } });
     expect(r1.items.map((i) => i.name).sort()).toEqual(["赵六", "钱七"]);
     const r2 = listEntities(db, { type: "character", filters: { tags: ["门派甲", "主世界"] } });
-    expect(r2.items.map((i) => i.name)).toEqual(["赵六"]); // AND 语义
+    expect(r2.items.map((i) => i.name)).toEqual(["赵六"]);
     const r3 = listEntities(db, { type: "character", filters: { tags: ["不存在"] } });
     expect(r3.items).toEqual([]);
     expect(r3.total).toBe(0);
- // 非数组 tags 一律不匹配（防御）
     expect(listEntities(db, { type: "character", filters: { tags: ["非数组"] } }).items).toEqual([]);
   });
 
@@ -310,8 +283,8 @@ describe("listEntities", () => {
     createEntity(db, { type: "character", name: "赵六", data: { status: "活跃" } });
     createEntity(db, { type: "character", name: "钱七", data: { status: "活跃" } });
     const res = listEntities(db, { type: "character", filters: { status: "活跃" }, offset: 1, limit: 1 });
-    expect(res.total).toBe(3); // 阿强 + 赵六 + 钱七（过滤后总数，不受分页影响）
-    expect(res.items).toHaveLength(1); // 分页第二页
+    expect(res.total).toBe(3);
+    expect(res.items).toHaveLength(1);
   });
 
   it("filters 分支：软删实体不参与", () => {
@@ -328,25 +301,21 @@ describe("listEntities", () => {
   });
 
   it("data 列非法 JSON 的坏行防御（oracle 建议 1）：不抛错、坏行 data 为 {}、其他行正常", () => {
- // 预插一条 data 为非法 JSON 的行（模拟手改库/异常写入）
     db.prepare(
       "INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     ).run("char-bad", "character", "坏行", "{ 这不是 JSON", "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
 
- // 列表不抛错，坏行以空 data 呈现，其余行正常
     const res = listEntities(db, { type: "character" });
-    expect(res.total).toBe(4); // 3 正常 + 1 坏行（坏行不丢）
+    expect(res.total).toBe(4);
     const bad = res.items.find((i) => i.id === "char-bad")!;
     expect(bad).toBeDefined();
-    expect(bad.summary).toEqual({}); // data 解析失败 → {} → 无摘要字段
+    expect(bad.summary).toEqual({});
     expect(res.items.filter((i) => i.name === "阿强")).toHaveLength(1);
- // 详情同样防御
     expect(getEntity(db, "char-bad")?.data).toEqual({});
   });
 });
 
 describe("listEntities reference 的 url 来源筛选（2026-11 来源判重）", () => {
-  /** 建一条参考资料（`url` 可选；来源归一后的比对口径见 shared `normalizeSourceUrl`） */
   const createReference = (name: string, data?: Record<string, unknown>): string =>
     createEntity(db, { type: "reference", name, data: { type: "material", ...data } }).id;
 
@@ -355,7 +324,6 @@ describe("listEntities reference 的 url 来源筛选（2026-11 来源判重）"
     const tailSlash = createReference("带尾斜杠", { url: "https://example.com/x/" });
     const fragment = createReference("带片段", { url: "https://example.com/x#sec-2" });
     const blank = createReference("带空白", { url: "  https://example.com/x  " });
- // 不命中：路径不同 / 查询串不归一（不剔 utm_*）/ 无来源
     createReference("其他路径", { url: "https://example.com/y" });
     createReference("带查询串", { url: "https://example.com/x?utm_source=feed" });
     createReference("无来源");
@@ -364,13 +332,11 @@ describe("listEntities reference 的 url 来源筛选（2026-11 来源判重）"
     expect(direct.total).toBe(4);
     expect(new Set(direct.items.map((i) => i.id))).toEqual(new Set([plain, tailSlash, fragment, blank]));
 
- // 查询值同样过归一：尾斜杠 / 片段 / 空白
     for (const query of ["https://example.com/x/", "https://example.com/x/#sec-2", " https://example.com/x\n"]) {
       const res = listEntities(db, { type: "reference", filters: { url: query } });
       expect(res.total, query).toBe(4);
     }
 
- // 未命中 → 空结果（宽松，同 tag 无匹配不抛错）
     const none = listEntities(db, { type: "reference", filters: { url: "https://example.com/z" } });
     expect(none.items).toEqual([]);
     expect(none.total).toBe(0);
@@ -392,9 +358,8 @@ describe("listEntities reference 的 url 来源筛选（2026-11 来源判重）"
     createReference("丙", { url: "https://example.com/q", tags: ["素材"] });
     createReference("丁", { url: "https://example.com/p", tags: ["其他"] });
 
- // limit=1 只影响 items，total 恒为过滤后总数（3 条命中）；两页各一条且不重叠
     const page1 = listEntities(db, { type: "reference", filters: { url: "https://example.com/p" }, limit: 1 });
-    expect(page1.total).toBe(3); // 甲乙 + 丁（tags 不参与本查询）
+    expect(page1.total).toBe(3);
     expect(page1.items).toHaveLength(1);
     const page2 = listEntities(db, {
       type: "reference",
@@ -406,7 +371,6 @@ describe("listEntities reference 的 url 来源筛选（2026-11 来源判重）"
     expect(page2.items).toHaveLength(1);
     expect(new Set([...page1.items, ...page2.items].map((i) => i.id)).size).toBe(2);
 
- // 与 tags 组合（AND）：来源命中且标签含「素材」→ 甲乙
     const combo = listEntities(db, {
       type: "reference",
       filters: { url: "https://example.com/p/", tags: ["素材"] },
@@ -448,12 +412,9 @@ describe("updateEntity", () => {
     });
     const updated = updateEntity(db, row.id, { name: "新名", data: { role: "反派", age: 30 } })!;
     expect(updated.name).toBe("新名");
-    expect(updated.data).toEqual({ role: "反派", age: 30, personality: ["坚毅"] }); // personality 保留
- // updated_at 刷新（nowIso 毫秒精度：同毫秒内 create/update 可能相等——语义上「更新时刷新」，
- // 断言不低于创建时间；精确刷新行为由实现保证）
+    expect(updated.data).toEqual({ role: "反派", age: 30, personality: ["坚毅"] });
     expect(Date.parse(updated.updated_at)).toBeGreaterThanOrEqual(Date.parse(row.updated_at));
     expect(updated.created_at).toBe(row.created_at);
- // 读回一致
     expect(getEntity(db, row.id)?.data).toEqual(updated.data);
   });
 
@@ -464,7 +425,7 @@ describe("updateEntity", () => {
     expect(Date.parse(touched.updated_at)).toBeGreaterThanOrEqual(Date.parse(row.updated_at));
     expect(updateEntity(db, "set-999", { name: "x" })).toBeNull();
     softDeleteEntity(db, row.id, "2026-08-02T00:00:00Z");
-    expect(updateEntity(db, row.id, { name: "x" })).toBeNull(); // 软删不可更新
+    expect(updateEntity(db, row.id, { name: "x" })).toBeNull();
   });
 });
 
@@ -476,21 +437,18 @@ describe("softDeleteEntity（级联）", () => {
 
     const r = softDeleteEntity(db, row.id, "2026-08-02T00:00:00Z")!;
     expect(r).toEqual({ relations: 1, deltas: 1 });
- // 自身软删标记 + 版本戳刷新
     const raw = db.prepare("SELECT deleted_at, updated_at FROM entities WHERE id = ?").get(row.id) as {
       deleted_at: string | null;
       updated_at: string;
     };
     expect(raw.deleted_at).toBe("2026-08-02T00:00:00Z");
     expect(raw.updated_at).toBe("2026-08-02T00:00:00Z");
- // DB 级联标记
     expect(
       (db.prepare("SELECT deleted_at FROM relation_records WHERE id = ?").get(`rel-${row.id}`) as { deleted_at: string | null }).deleted_at,
     ).toBeTruthy();
     expect(
       (db.prepare("SELECT deleted_at FROM delta_records WHERE id = ?").get(`delta-${row.id}`) as { deleted_at: string | null }).deleted_at,
     ).toBeTruthy();
- // 已软删的级联行不再重复计数（deleted_at IS NULL 过滤）
     const r2 = softDeleteEntity(db, row.id, "2026-08-03T00:00:00Z");
     expect(r2).toBeNull();
   });
@@ -535,9 +493,7 @@ describe("getEntitySummaryStats（S6.3 工具 get_entity_summary 下沉）", () 
     const result = getEntitySummaryStats(db, "character");
     expect(result.total).toBe(2);
     expect(result.byRole).toEqual({ 主角: 1, 配角: 1 });
- // character 的 status 字段已移除 → 不再输出 byStatus
     expect(result.byStatus).toBeUndefined();
- // 顶层分组名跨角色累加；同频按名称序（火系 2 > 剑术/水系 1）
     expect(result.topAbilities).toEqual([
       { ability: "火系", count: 2 },
       { ability: "剑术", count: 1 },
@@ -555,7 +511,7 @@ describe("getEntitySummaryStats（S6.3 工具 get_entity_summary 下沉）", () 
       byStatus: { planted: 2 },
       byPayoffTiming: { chapter: 1, book: 1 },
     });
-    expect(hook.byRole).toBeUndefined(); // 非 character 不出现角色分布
+    expect(hook.byRole).toBeUndefined();
 
     createEntity(db, { type: "setting", name: "修真界", data: { tags: ["世界观"] } });
     createEntity(db, { type: "setting", name: "江湖", data: { tags: ["世界观"] } });
@@ -576,24 +532,22 @@ describe("getEntitySummaryStats（S6.3 工具 get_entity_summary 下沉）", () 
   });
 
   it("缺字段/坏行不报错：无 data 不计入分布；非法 JSON 按空 data 防御；脏面板不抛错", () => {
-    createEntity(db, { type: "character", name: "无字段者" }); // data 空
-    createEntity(db, { type: "character", name: "空字符串分布" }); // 同上
+    createEntity(db, { type: "character", name: "无字段者" });
+    createEntity(db, { type: "character", name: "空字符串分布" });
     createEntity(db, { type: "character", name: "脏面板（非数组）", data: { ability_panel: "不是数组" } });
     createEntity(db, {
       type: "character",
       name: "脏面板（坏元素）",
       data: { ability_panel: [{ name: "火系" }, "坏元素", 42, { name: "" }, null] },
     });
- // 预插一条 data 为非法 JSON 的行（手改库/异常写入；parseDataColumn 防御 → {}）
     db.prepare(
       "INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
     ).run("char-bad", "character", "坏行", "{ 这不是 JSON", "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
 
     const result = getEntitySummaryStats(db, "character");
-    expect(result.total).toBe(5); // 4 正常 + 1 坏行（坏行不丢，data 视为 {}）
+    expect(result.total).toBe(5);
     expect(result.byRole).toEqual({});
     expect(result.byStatus).toBeUndefined();
- // 脏面板：非数组 → 空面板；坏元素跳过、合法顶层名保留
     expect(result.topAbilities).toEqual([{ ability: "火系", count: 1 }]);
   });
 
@@ -607,10 +561,7 @@ describe("getEntitySummaryStats（S6.3 工具 get_entity_summary 下沉）", () 
   });
 });
 
-// ============ 时间轴事件：listEntities 固定排序 + moveEvent ============
-
 describe("listEntities event（时间轴事件固定排序）", () => {
- /** 造 n 个 event，sort_order 按给定序列赋值（NULL 表示未设） */
   function seedEvents(names: string[], sortOrders: Array<number | null>): string[] {
     const ids: string[] = [];
     for (let i = 0; i < names.length; i++) {
@@ -628,11 +579,9 @@ describe("listEntities event（时间轴事件固定排序）", () => {
   it("恒按 sort_order 升序（NULL 沉底、id 稳定次序）；忽略 sort/order 参数", () => {
     seedEvents(["事件C", "事件A", "事件D", "事件B"], [2, 0, null, 1]);
     const res = listEntities(db, { type: "event" });
-    expect(res.items.map((i) => i.name)).toEqual(["事件A", "事件B", "事件C", "事件D"]); // NULL 沉底
- // sort/order 参数不参与事件排序——显式传 desc 仍按 sort_order 升序
+    expect(res.items.map((i) => i.name)).toEqual(["事件A", "事件B", "事件C", "事件D"]);
     const desc = listEntities(db, { type: "event", sort: "created_at", order: "desc" });
     expect(desc.items.map((i) => i.name)).toEqual(["事件A", "事件B", "事件C", "事件D"]);
- // q 过滤 + 分页照常生效
     const page = listEntities(db, { type: "event", offset: 1, limit: 2 });
     expect(page.items.map((i) => i.name)).toEqual(["事件B", "事件C"]);
     expect(page.total).toBe(4);
@@ -641,7 +590,6 @@ describe("listEntities event（时间轴事件固定排序）", () => {
   it("事件与其他类型互不干扰：非 event 类型仍按 sort/order 参数排序", () => {
     createEntity(db, { type: "character", name: "甲" });
     createEntity(db, { type: "character", name: "乙" });
- // 覆写时间戳为递增序列（nowIso 同毫秒精度，排序断言需可控时间——既有测试同款做法）
     db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(
       "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z", "甲",
     );
@@ -654,7 +602,6 @@ describe("listEntities event（时间轴事件固定排序）", () => {
 
   it("filters 分支同样固定 sort_order 排序（data.tags 过滤后仍为时间轴序）", () => {
     seedEvents(["事件A", "事件B", "事件C"], [2, 0, 1]);
- // 给事件 A/B 打 tags（filters 走 JS 层过滤路径）
     db.prepare("UPDATE entities SET data = ? WHERE name = ?").run(
       JSON.stringify({ tags: ["主线"] }),
       "事件B",
@@ -664,7 +611,7 @@ describe("listEntities event（时间轴事件固定排序）", () => {
       "事件C",
     );
     const res = listEntities(db, { type: "event", filters: { tags: ["主线"] } });
-    expect(res.items.map((i) => i.name)).toEqual(["事件B", "事件C"]); // 仍按 sort_order 0,1
+    expect(res.items.map((i) => i.name)).toEqual(["事件B", "事件C"]);
   });
 
   it("event 摘要字段提取：description/tags", () => {
@@ -678,7 +625,6 @@ describe("listEntities event（时间轴事件固定排序）", () => {
       description: "藏经阁发现玉佩",
       tags: ["主线", "伏笔"],
     });
- // 字段缺失不出现（稀疏语义）——事件B 无 data
     const b = res.items.find((i) => i.name === "事件B")!;
     expect(b.summary).toEqual({});
   });
@@ -687,12 +633,11 @@ describe("listEntities event（时间轴事件固定排序）", () => {
     const [a, b, c] = seedEvents(["事件A", "事件B", "事件C"], [0, 1, 2]);
     softDeleteEntity(db, b, "2026-08-02T00:00:00Z");
     const res = listEntities(db, { type: "event" });
-    expect(res.items.map((i) => i.id)).toEqual([a, c]); // B 软删不可见
+    expect(res.items.map((i) => i.id)).toEqual([a, c]);
   });
 });
 
 describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
- /** 造 n 个 event，sort_order 0..n-1；返回 id 数组（按序） */
   function seedEvents(n: number): string[] {
     const ids: string[] = [];
     for (let i = 0; i < n; i++) {
@@ -706,7 +651,6 @@ describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
     return ids;
   }
 
- /** 读全部未软删 event 的 id（按 sort_order 升序、NULL 沉底） */
   function eventIdsInOrder(): string[] {
     const rows = db
       .prepare(
@@ -718,14 +662,11 @@ describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
   }
 
   it("顺序重排：移后重写全局线性序 0..n-1，其余事件序保持相对位置", () => {
-    const ids = seedEvents(4); // [0,1,2,3]
- // 把 id[2] 移到位置 0 → [2,0,1,3]
+    const ids = seedEvents(4);
     expect(moveEvent(db, ids[2], 0, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
     expect(eventIdsInOrder()).toEqual([ids[2], ids[0], ids[1], ids[3]]);
- // 再移 id[0] 到末尾（order 3）→ [2,1,3,0]
     expect(moveEvent(db, ids[0], 3, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
     expect(eventIdsInOrder()).toEqual([ids[2], ids[1], ids[3], ids[0]]);
- // sort_order 列已重写为连续 0..n-1（可验证）
     const orders = db
       .prepare("SELECT sort_order FROM entities WHERE type = 'event' ORDER BY sort_order")
       .all() as Array<{ sort_order: number }>;
@@ -733,23 +674,23 @@ describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
   });
 
   it("updated_at：仅被移动行刷新（传入新时间戳），其余行保持不变", () => {
-    const ids = seedEvents(3); // 种子 updated_at = 2026-08-01T00:00:00Z
+    const ids = seedEvents(3);
     expect(moveEvent(db, ids[2], 0, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
     const rows = db
       .prepare("SELECT id, updated_at FROM entities WHERE type = 'event'")
       .all() as Array<{ id: string; updated_at: string }>;
     const byId = new Map(rows.map((r) => [r.id, r.updated_at]));
-    expect(byId.get(ids[2])).toBe("2026-08-02T00:00:00Z"); // 被移行：刷新为传入时间戳
-    expect(byId.get(ids[0])).toBe("2026-08-01T00:00:00Z"); // 未移行：保持不变
+    expect(byId.get(ids[2])).toBe("2026-08-02T00:00:00Z");
+    expect(byId.get(ids[0])).toBe("2026-08-01T00:00:00Z");
     expect(byId.get(ids[1])).toBe("2026-08-01T00:00:00Z");
   });
 
   it("clamp 边界：负数 → 0；超总数 → 末尾", () => {
-    const ids = seedEvents(3); // [0,1,2]
+    const ids = seedEvents(3);
     expect(moveEvent(db, ids[2], -5, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
-    expect(eventIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]); // 负数 clamp 到 0
+    expect(eventIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]);
     expect(moveEvent(db, ids[1], 999, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
-    expect(eventIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]); // 999 → 末尾（已在末尾，序不变）
+    expect(eventIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]);
   });
 
   it("原地移动：order = 当前位置 → 序不变，updated_at 仍刷新", () => {
@@ -773,12 +714,9 @@ describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
         `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at) VALUES (?, 'event', ?, ?, ?, ?)`,
       ).run(id, name, sort, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
     }
- // 初始：有序1（sort=1）在前，两个 NULL 沉底（id 序）
     expect(eventIdsInOrder()).toEqual(["ev-1", "ev-null-0", "ev-null-1"]);
- // 把 ev-null-0 移到 0 → NULL 行获得全局线性序 0
     expect(moveEvent(db, "ev-null-0", 0, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
     expect(eventIdsInOrder()).toEqual(["ev-null-0", "ev-1", "ev-null-1"]);
- // 全部行重写为连续序（NULL 清零）
     const orders = db
       .prepare("SELECT sort_order FROM entities WHERE type = 'event' ORDER BY sort_order")
       .all() as Array<{ sort_order: number }>;
@@ -790,21 +728,17 @@ describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
     softDeleteEntity(db, ids[0], "2026-08-02T00:00:00Z");
     expect(moveEvent(db, ids[0], 1, "2026-08-02T00:00:00Z")).toBeNull();
     expect(moveEvent(db, "ev-999", 0, "2026-08-02T00:00:00Z")).toBeNull();
- // 软删事件不参与剩余事件的排序空间（列表已过滤）
     expect(eventIdsInOrder()).toEqual([ids[1]]);
   });
 
   it("非 event 类型实体不受影响（moveEvent 只处理 event 行）", () => {
     const char = createEntity(db, { type: "character", name: "张三" });
     expect(moveEvent(db, char.id, 0, "2026-08-02T00:00:00Z")).toBeNull();
-    expect(getEntity(db, char.id)).not.toBeNull(); // character 行未被触碰
+    expect(getEntity(db, char.id)).not.toBeNull();
   });
 });
 
-// ============ 时间标签点：listTimepoints + moveTimepoint + occurs_at 挂载 ===========
-
 describe("listTimepoints（G2 时间标签点列表）", () => {
- /** 造 n 个 timepoint，sort_order 按给定序列赋值（NULL 表示未设） */
   function seedTimepoints(names: string[], sortOrders: Array<number | null>): string[] {
     const ids: string[] = [];
     for (let i = 0; i < names.length; i++) {
@@ -820,10 +754,10 @@ describe("listTimepoints（G2 时间标签点列表）", () => {
 
   it("恒按 sort_order 升序（NULL 沉底、id 稳定次序）；软删过滤", () => {
     seedTimepoints(["黄昏", "拂晓", "深夜", "正午"], [2, 0, null, 1]);
-    expect(listTimepoints(db).map((r) => r.name)).toEqual(["拂晓", "正午", "黄昏", "深夜"]); // NULL 沉底
+    expect(listTimepoints(db).map((r) => r.name)).toEqual(["拂晓", "正午", "黄昏", "深夜"]);
     const rows = listTimepoints(db);
     softDeleteEntity(db, rows[0].id, "2026-08-02T00:00:00Z");
-    expect(listTimepoints(db).map((r) => r.name)).toEqual(["正午", "黄昏", "深夜"]); // 软删不可见
+    expect(listTimepoints(db).map((r) => r.name)).toEqual(["正午", "黄昏", "深夜"]);
   });
 
   it("非 timepoint 类型不参与（与其他类型互不干扰）", () => {
@@ -834,7 +768,6 @@ describe("listTimepoints（G2 时间标签点列表）", () => {
 });
 
 describe("moveTimepoint（G2，同 moveEvent 语义：全局线性序 0..n-1）", () => {
- /** 造 n 个 timepoint，sort_order 0..n-1；返回 id 数组（按序） */
   function seedTimepoints(n: number): string[] {
     const ids: string[] = [];
     for (let i = 0; i < n; i++) {
@@ -848,35 +781,31 @@ describe("moveTimepoint（G2，同 moveEvent 语义：全局线性序 0..n-1）"
     return ids;
   }
 
- /** 读全部未软删 timepoint 的 id（按 sort_order 升序、NULL 沉底） */
   function timepointIdsInOrder(): string[] {
     return listTimepoints(db).map((r) => r.id);
   }
 
   it("顺序重排：移后重写全局线性序 0..n-1，其余相对位置保持；仅被移行刷新 updated_at", () => {
-    const ids = seedTimepoints(4); // [0,1,2,3]
- // 把 id[2] 移到位置 0 → [2,0,1,3]
+    const ids = seedTimepoints(4);
     expect(moveTimepoint(db, ids[2], 0, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
     expect(timepointIdsInOrder()).toEqual([ids[2], ids[0], ids[1], ids[3]]);
- // 再移 id[0] 到末尾（order 3）→ [2,1,3,0]
     expect(moveTimepoint(db, ids[0], 3, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
     expect(timepointIdsInOrder()).toEqual([ids[2], ids[1], ids[3], ids[0]]);
- // sort_order 已重写为连续 0..n-1；仅被移行 updated_at 刷新
     const rows = db
       .prepare("SELECT id, updated_at, sort_order FROM entities WHERE type = 'timepoint'")
       .all() as Array<{ id: string; updated_at: string; sort_order: number }>;
     const byId = new Map(rows.map((r) => [r.id, r]));
-    expect(byId.get(ids[2])!.updated_at).toBe("2026-08-02T00:00:00Z"); // 被移行：刷新
-    expect(byId.get(ids[1])!.updated_at).toBe("2026-08-01T00:00:00Z"); // 未移行：不变
+    expect(byId.get(ids[2])!.updated_at).toBe("2026-08-02T00:00:00Z");
+    expect(byId.get(ids[1])!.updated_at).toBe("2026-08-01T00:00:00Z");
     expect(rows.map((r) => r.sort_order).sort((a, b) => a - b)).toEqual([0, 1, 2, 3]);
   });
 
   it("clamp 边界：负数 → 0；超总数 → 末尾（同 moveEvent）", () => {
-    const ids = seedTimepoints(3); // [0,1,2]
+    const ids = seedTimepoints(3);
     expect(moveTimepoint(db, ids[2], -5, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
-    expect(timepointIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]); // 负数 clamp 到 0
+    expect(timepointIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]);
     expect(moveTimepoint(db, ids[1], 999, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
-    expect(timepointIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]); // 999 → 末尾（已在末尾，序不变）
+    expect(timepointIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]);
   });
 
   it("NULL sort_order 沉底参与排序：旧数据（迁移来的 NULL 序）可正常重排并清零", () => {
@@ -890,11 +819,9 @@ describe("moveTimepoint（G2，同 moveEvent 语义：全局线性序 0..n-1）"
         `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at) VALUES (?, 'timepoint', ?, ?, ?, ?)`,
       ).run(id, id, sort, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
     }
- // 初始：tp-1（sort=1）在前，两个 NULL 沉底（id 序）
     expect(timepointIdsInOrder()).toEqual(["tp-1", "tp-null-0", "tp-null-1"]);
     expect(moveTimepoint(db, "tp-null-0", 0, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
     expect(timepointIdsInOrder()).toEqual(["tp-null-0", "tp-1", "tp-null-1"]);
- // 全部行重写为连续序（NULL 清零）
     const orders = db
       .prepare("SELECT sort_order FROM entities WHERE type = 'timepoint' ORDER BY sort_order")
       .all() as Array<{ sort_order: number }>;
@@ -906,15 +833,14 @@ describe("moveTimepoint（G2，同 moveEvent 语义：全局线性序 0..n-1）"
     softDeleteEntity(db, ids[0], "2026-08-02T00:00:00Z");
     expect(moveTimepoint(db, ids[0], 1, "2026-08-02T00:00:00Z")).toBeNull();
     expect(moveTimepoint(db, "tp-999", 0, "2026-08-02T00:00:00Z")).toBeNull();
-    expect(timepointIdsInOrder()).toEqual([ids[1]]); // 软删行不参与排序空间
+    expect(timepointIdsInOrder()).toEqual([ids[1]]);
     const char = createEntity(db, { type: "character", name: "张三" });
     expect(moveTimepoint(db, char.id, 0, "2026-08-02T00:00:00Z")).toBeNull();
-    expect(getEntity(db, char.id)).not.toBeNull(); // character 行未被触碰
+    expect(getEntity(db, char.id)).not.toBeNull();
   });
 });
 
 describe("reorderTimepoints（G2 批量重排：LLM 按时间点 name 语义排序提案确认后执行）", () => {
- /** 造 n 个 timepoint，sort_order 0..n-1；返回 id 数组（按序） */
   function seedTimepoints(n: number): string[] {
     const ids: string[] = [];
     for (let i = 0; i < n; i++) {
@@ -929,16 +855,14 @@ describe("reorderTimepoints（G2 批量重排：LLM 按时间点 name 语义排�
   }
 
   it("正常重排：按新序重写 sort_order 0..n-1，全部时间点 updated_at 刷新为传入时间戳（全量变化语义）", () => {
-    const ids = seedTimepoints(4); // [0,1,2,3]
+    const ids = seedTimepoints(4);
     const newOrder = [ids[3], ids[1], ids[0], ids[2]];
     expect(reorderTimepoints(db, newOrder, "2026-08-02T00:00:00Z")).toBe(4);
     expect(listTimepoints(db).map((r) => r.id)).toEqual(newOrder);
- // 全部时间点 updated_at 统一刷新（与 moveTimepoint 只刷单行区分——批量重排全量变化）
     const rows = db
       .prepare("SELECT id, updated_at FROM entities WHERE type = 'timepoint'")
       .all() as Array<{ id: string; updated_at: string }>;
     expect(rows.every((r) => r.updated_at === "2026-08-02T00:00:00Z")).toBe(true);
- // sort_order 列已重写为连续 0..n-1
     const orders = db
       .prepare("SELECT sort_order FROM entities WHERE type = 'timepoint' ORDER BY sort_order")
       .all() as Array<{ sort_order: number }>;
@@ -947,27 +871,20 @@ describe("reorderTimepoints（G2 批量重排：LLM 按时间点 name 语义排�
 
   it("集合不一致 → 抛错且零副作用（缺时间点 / 多时间点 / 重复 id 均拒绝）", () => {
     const ids = seedTimepoints(3);
- // 缺一个时间点（LLM 幻觉漏时间点）
     expect(() => reorderTimepoints(db, [ids[2], ids[0]], "2026-08-02T00:00:00Z")).toThrow(/时间点集合与当前时间轴不一致.*缺失 1 个/);
- // 多一个不存在的 id
     expect(() => reorderTimepoints(db, [ids[2], ids[1], ids[0], "tp-999"], "2026-08-02T00:00:00Z")).toThrow(
       /时间点集合与当前时间轴不一致.*多余 1 个/,
     );
- // 重复 id
     expect(() => reorderTimepoints(db, [ids[0], ids[1], ids[0]], "2026-08-02T00:00:00Z")).toThrow(/时间点集合与当前时间轴不一致.*含重复/);
- // 零副作用：原序未被改动
     expect(listTimepoints(db).map((r) => r.id)).toEqual(ids);
   });
 
   it("软删时间点不参与集合：软删后必须从新序中剔除，否则抛错", () => {
     const ids = seedTimepoints(3);
     softDeleteEntity(db, ids[1], "2026-08-02T00:00:00Z");
- // 新序含已软删时间点 → 集合校验（软删 id 不在当前集合中）
     expect(() => reorderTimepoints(db, [ids[1], ids[0], ids[2]], "2026-08-02T00:00:00Z")).toThrow(/时间点集合与当前时间轴不一致/);
- // 按剩余未软删时间点提供新序 → 正常重排（软删行不被触碰）
     expect(reorderTimepoints(db, [ids[2], ids[0]], "2026-08-02T00:00:00Z")).toBe(2);
     expect(listTimepoints(db).map((r) => r.id)).toEqual([ids[2], ids[0]]);
- // 软删行仍保留（可回收站还原），sort_order 未被重写
     const raw = db.prepare("SELECT sort_order, deleted_at FROM entities WHERE id = ?").get(ids[1]) as {
       sort_order: number;
       deleted_at: string;
@@ -989,25 +906,23 @@ describe("reorderTimepoints（G2 批量重排：LLM 按时间点 name 语义排�
         `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at) VALUES (?, 'timepoint', ?, ?, ?, ?)`,
       ).run(id, id, sort, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
     }
- // 当前序（NULL 沉底）：tp-1 → tp-null-0 → tp-null-1；重排为新序
     const newOrder = [ids[1], ids[0], ids[2]];
     expect(reorderTimepoints(db, newOrder, "2026-08-02T00:00:00Z")).toBe(3);
     expect(listTimepoints(db).map((r) => r.id)).toEqual(newOrder);
     const orders = db
       .prepare("SELECT sort_order FROM entities WHERE type = 'timepoint' ORDER BY sort_order")
       .all() as Array<{ sort_order: number }>;
-    expect(orders.map((o) => o.sort_order)).toEqual([0, 1, 2]); // NULL 清零
+    expect(orders.map((o) => o.sort_order)).toEqual([0, 1, 2]);
   });
 
   it("非 timepoint 类型实体不受影响（reorderTimepoints 只处理 timepoint 行）", () => {
     const ev = createEntity(db, { type: "event", name: "事件" });
     expect(() => reorderTimepoints(db, [ev.id], "2026-08-02T00:00:00Z")).toThrow(/时间点集合与当前时间轴不一致/);
-    expect(getEntity(db, ev.id)).not.toBeNull(); // event 行未被触碰
+    expect(getEntity(db, ev.id)).not.toBeNull();
   });
 });
 
 describe("eventOccursAt / assertEventSingleOccursAt（G2 occurs_at 1:n 挂载）", () => {
- /** 造一个 timepoint + 一条 occurs_at 挂载（target = 指定事件；deleted = 关系软删；tpId 可传以复用同一 timepoint） */
   function seedMount(eventId: string, deleted = false, tpId = `tp-mount-${eventId}`): void {
     db.prepare(
       `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at) VALUES (?, 'timepoint', ?, 0, ?, ?)`,
@@ -1020,7 +935,7 @@ describe("eventOccursAt / assertEventSingleOccursAt（G2 occurs_at 1:n 挂载）
 
   it("命中：返回挂载关系（source_id = timepoint id）；未挂载 → null", () => {
     const ev = createEntity(db, { type: "event", name: "藏经阁" });
-    expect(eventOccursAt(db, ev.id)).toBeNull(); // 未挂载
+    expect(eventOccursAt(db, ev.id)).toBeNull();
     seedMount(ev.id);
     const rel = eventOccursAt(db, ev.id)!;
     expect(rel).toMatchObject({
@@ -1032,15 +947,13 @@ describe("eventOccursAt / assertEventSingleOccursAt（G2 occurs_at 1:n 挂载）
       relation_type: "occurs_at",
       deleted_at: null,
     });
- // 事件的挂载与前端展示所需字段齐备
     expect(rel.created_at).toBe("2026-08-01T00:00:00Z");
   });
 
   it("关系软删 → null（可见性）；timepoint 软删 → null（级联 + EXISTS 防御双路径）", () => {
     const ev = createEntity(db, { type: "event", name: "事件" });
-    seedMount(ev.id, true); // 关系软删
+    seedMount(ev.id, true);
     expect(eventOccursAt(db, ev.id)).toBeNull();
- // timepoint 软删（softDeleteEntity 级联软删其 occurs_at；即便级联遗漏，EXISTS 防御也兜底）
     const ev2 = createEntity(db, { type: "event", name: "事件2" });
     seedMount(ev2.id);
     softDeleteEntity(db, `tp-mount-${ev2.id}`, "2026-08-02T00:00:00Z");
@@ -1049,7 +962,7 @@ describe("eventOccursAt / assertEventSingleOccursAt（G2 occurs_at 1:n 挂载）
 
   it("assertEventSingleOccursAt：未挂载通过（无副作用）；已挂载抛 RelationError（EVENT_ALREADY_MOUNTED）", () => {
     const ev = createEntity(db, { type: "event", name: "事件" });
-    expect(() => assertEventSingleOccursAt(db, ev.id)).not.toThrow(); // 未挂载 → 放行
+    expect(() => assertEventSingleOccursAt(db, ev.id)).not.toThrow();
     seedMount(ev.id);
     try {
       assertEventSingleOccursAt(db, ev.id);
@@ -1072,11 +985,9 @@ describe("eventOccursAt / assertEventSingleOccursAt（G2 occurs_at 1:n 挂载）
 });
 
 describe("moveSetting（设定同级手动排序：改父 + 同级重排复合写）", () => {
- /** 创建设定（ASCII 名：码点序可预测 A<B<C<D，NULL 名称序断言不依赖拼音） */
   function addSetting(name: string): string {
     return createEntity(db, { type: "setting", name }).id;
   }
- /** 建立 belongs_to 边（child → parent） */
   function addEdge(childId: string, parentId: string): void {
     createRelation(
       db,
@@ -1084,13 +995,11 @@ describe("moveSetting（设定同级手动排序：改父 + 同级重排复合�
       dir,
     );
   }
- /** 读取全部设定行（id/name/sort_order） */
   function rows(): Array<{ id: string; name: string; sort_order: number | null }> {
     return db
       .prepare("SELECT id, name, sort_order FROM entities WHERE type = 'setting' AND deleted_at IS NULL")
       .all() as Array<{ id: string; name: string; sort_order: number | null }>;
   }
- /** 读取某父（null = 根）的直接子 id（边序——父子关系；同级序看 sort_order） */
   function childrenOf(parentId: string | null): string[] {
     const edges = listSettingHierarchyEdges(db);
     if (parentId === null) {
@@ -1104,14 +1013,12 @@ describe("moveSetting（设定同级手动排序：改父 + 同级重排复合�
     const a = addSetting("A");
     const b = addSetting("B");
     const c = addSetting("C");
- // 初始 NULL：按名称序 A/B/C
     expect(moveSetting(db, c, { parentId: null, order: 0 }, dir)).toEqual({ moved: true });
     const r = rows();
     expect(r.find((x) => x.id === c)!.sort_order).toBe(0);
     expect(r.find((x) => x.id === a)!.sort_order).toBe(1);
     expect(r.find((x) => x.id === b)!.sort_order).toBe(2);
-    expect(childrenOf(null)).toEqual([a, b, c]); // 根组边不变
- // order 越界 → clamp 组尾
+    expect(childrenOf(null)).toEqual([a, b, c]);
     expect(moveSetting(db, c, { parentId: null, order: 999 }, dir)).toEqual({ moved: true });
     expect(rows().find((x) => x.id === c)!.sort_order).toBe(2);
   });
@@ -1124,14 +1031,12 @@ describe("moveSetting（设定同级手动排序：改父 + 同级重排复合�
     addEdge(b, a);
     addEdge(c, a);
     addEdge(d, a);
- // 缺省 order = 组尾：C 移到 D 后（B/C/D → B/D/C）
     expect(moveSetting(db, c, { parentId: a }, dir)).toEqual({ moved: true });
-    expect(childrenOf(a)).toEqual([b, c, d]); // 父子边不变（同级序 = sort_order 列，非边序）
+    expect(childrenOf(a)).toEqual([b, c, d]);
     const r1 = rows();
     expect(r1.find((x) => x.id === b)!.sort_order).toBe(0);
     expect(r1.find((x) => x.id === d)!.sort_order).toBe(1);
     expect(r1.find((x) => x.id === c)!.sort_order).toBe(2);
- // 显式 order=0：C 移组首
     expect(moveSetting(db, c, { parentId: a, order: 0 }, dir)).toEqual({ moved: true });
     const r2 = rows();
     expect(r2.find((x) => x.id === c)!.sort_order).toBe(0);
@@ -1148,11 +1053,10 @@ describe("moveSetting（设定同级手动排序：改父 + 同级重排复合�
     addEdge(c, a);
     addEdge(d, a);
     expect(moveSetting(db, b, { parentId: d, order: 0 }, dir)).toEqual({ moved: true });
-    expect(childrenOf(d)).toEqual([b]); // 边：B 的新父是 D
-    expect(childrenOf(a)).toEqual([c, d]); // 边：B 的旧边已删
+    expect(childrenOf(d)).toEqual([b]);
+    expect(childrenOf(a)).toEqual([c, d]);
     const r = rows();
-    expect(r.find((x) => x.id === b)!.sort_order).toBe(0); // D 组内序：B（组首）
- // 旧父组不重排（只重排目标组——相对序不受影响，NULL 沉底语义保持不变）
+    expect(r.find((x) => x.id === b)!.sort_order).toBe(0);
     expect(r.find((x) => x.id === c)!.sort_order).toBeNull();
     expect(r.find((x) => x.id === d)!.sort_order).toBeNull();
   });
@@ -1195,9 +1099,8 @@ describe("moveSetting（设定同级手动排序：改父 + 同级重排复合�
     const c = addSetting("C");
     addEdge(b, a);
     addEdge(c, a);
- // C 移组首：NULL 组按名称（B/C）排齐 → C 移除 → B → 插入组首 → C/B
     expect(moveSetting(db, c, { parentId: a, order: 0 }, dir)).toEqual({ moved: true });
-    expect(childrenOf(a)).toEqual([b, c]); // 父子边不变
+    expect(childrenOf(a)).toEqual([b, c]);
     expect(rows().find((x) => x.id === c)!.sort_order).toBe(0);
     expect(rows().find((x) => x.id === b)!.sort_order).toBe(1);
   });
@@ -1210,18 +1113,15 @@ describe("moveSetting（设定同级手动排序：改父 + 同级重排复合�
     addEdge(c, a);
     const upd = (id: string): string =>
       (db.prepare("SELECT updated_at FROM entities WHERE id = ?").get(id) as { updated_at: string }).updated_at;
- // 拨旧被移行时间戳（同毫秒内创建/移动会假阴性—— 断言需可分辨）
     db.prepare("UPDATE entities SET updated_at = '2020-01-01T00:00:00.000Z' WHERE id = ?").run(c);
     const updB = upd(b);
     const updCBefore = upd(c);
     expect(updCBefore).toBe("2020-01-01T00:00:00.000Z");
     expect(moveSetting(db, c, { parentId: a, order: 2 }, dir)).toEqual({ moved: true });
-    expect(upd(b)).toBe(updB); // 未移动行时间戳不变
-    expect(upd(c)).not.toBe(updCBefore); // 被移行刷新
+    expect(upd(b)).toBe(updB);
+    expect(upd(c)).not.toBe(updCBefore);
   });
 });
-
-// ============ reference 列表摘要读 content_text 投影 ===========
 
 describe("listEntities reference 摘要（content_text 投影，卡 12.7a）", () => {
   it("content 摘要来自文档表投影（截断 120），data 里的旧正文不再进列表响应", () => {
@@ -1237,7 +1137,6 @@ describe("listEntities reference 摘要（content_text 投影，卡 12.7a）", (
       contentText: "长".repeat(200),
       now: "2026-10-01T00:00:00Z",
     });
- // 存量形态：data 里带旧正文且无文档行 → 摘要不出现 content（投影是唯一来源）
     createEntity(db, { type: "reference", name: "旧行", data: { type: "material", content: "旧正文" } });
 
     const { items, total } = listEntities(db, { type: "reference" });
@@ -1246,7 +1145,7 @@ describe("listEntities reference 摘要（content_text 投影，卡 12.7a）", (
       type: "摘抄",
       url: "https://example.com/a",
       content: "长".repeat(120),
-      tags: ["五行", "笔记", "素材"], // tags 前 3
+      tags: ["五行", "笔记", "素材"],
     });
     expect(items.find((i) => i.name === "旧行")!.summary).toEqual({ type: "material" });
   });
@@ -1258,7 +1157,6 @@ describe("listEntities reference 摘要（content_text 投影，卡 12.7a）", (
     upsertDocument(db, { ownerKind: "reference", ownerId: emptyDoc.id, content: "[]", contentText: "", now: "2026-10-01T00:00:00Z" });
     const noDoc = createEntity(db, { type: "reference", name: "C", data: { tags: ["命中"] } });
 
- // filters 走全量行 + JS 过滤路径（本卡新增的 summarize 在两路均生效）
     const { items, total } = listEntities(db, { type: "reference", filters: { tags: ["命中"] } });
     expect(total).toBe(3);
     expect(items.find((i) => i.id === withDoc.id)!.summary.content).toBe("正文摘要");
@@ -1266,11 +1164,9 @@ describe("listEntities reference 摘要（content_text 投影，卡 12.7a）", (
     expect(items.find((i) => i.id === noDoc.id)!.summary).not.toHaveProperty("content");
   });
 });
-// ============ listHooksWrittenUnresolved（「已写未回收」，2026-11） ============
 
 const T0 = "2026-11-01T00:00:00Z";
 
-/** 两卷三章：卷 1[第一章, 第二章] / 卷 2[第三章]（章号 1/2/3，跨卷连续） */
 function seedOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -1298,7 +1194,6 @@ function seedOutline(): OutlineFileTree {
   };
 }
 
-/** 写某章正文（content_text 非空即「已写」） */
 function writeChapter(chapterId: string, text: string): void {
   upsertDocument(db, {
     ownerKind: "chapter",
@@ -1324,13 +1219,9 @@ describe("listHooksWrittenUnresolved（预计回收章已写正文却未回收�
       name: "旧盟友背叛",
       data: { status: "progressing", expected_resolve_node_id: "ch-2" },
     });
-    // 状态缺失 = 创建即埋设（与 listExpectedHooks 同口径）
     const bare = createEntity(db, { type: "hook", name: "无名信", data: { expected_resolve_node_id: "ch-2" } });
 
     const items = listHooksWrittenUnresolved(db, dir);
-    // 排序键 = (章序, id)。id 是随机生成 ⇒ 同章号那两条的**相对次序不稳定**，
-    // 所以这里只钉「第一章在前」+「同章两条都在」（曾用 localeCompare 排序，中文名在
-    // ICU zh-CN 与 CI 的 C locale 下顺序不同，导致这条用例在 CI 上红）。
     expect(items).toHaveLength(3);
     expect(items[0]).toEqual({
       id: planted.id,
@@ -1416,7 +1307,6 @@ describe("listEntityNames（文本分析实体词典来源）", () => {
     createEntity(db, { type: "hook", name: "密信" });
     const deleted = createEntity(db, { type: "character", name: "旧角色" });
     db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, deleted.id);
-    // 坏 data 不得打挂整表：假名按 null 处理
     db.prepare("INSERT INTO entities (id, type, name, data, sort_order, created_at, updated_at) VALUES (?,?,?,?,?,?,?)").run(
       "char-bad",
       "character",

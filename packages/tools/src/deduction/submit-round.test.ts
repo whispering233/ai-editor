@@ -1,8 +1,3 @@
-// 提交工具测试：submit_deduction_round（剧情推演）
-// 覆盖：合法三条（落库 + details 含服务端生成的 id / ord + ack 不含候选正文）/ 候选数非三条被拒 /
-// 候选自带 id、章自带 ord 被拒 / 章数超本轮 chapter_count 被拒且库不变 / 空标签与超长标签被拒 /
-// ToolContext.deduction 缺失即抛错 / 重跑替换叶子轮（旧轮删除、新轮写入）/ 非叶子轮与跨推演被拒且库不变 /
-// 推演不存在即抛错。
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
@@ -29,12 +24,10 @@ beforeEach(() => {
   }).id;
 });
 
-/** 本轮参数（缺省 2 章；三格标签留空 = 让 AI 自定） */
 function params(overrides: Partial<DeductionParams> = {}): DeductionParams {
   return { chapter_count: 2, labels: [null, null, null], ...overrides };
 }
 
-/** 工具上下文：推演上下文按需注入（缺省 = 普通聊天装配，该工具不该被调到） */
 function ctx(deduction?: ToolContext["deduction"]): ToolContext {
   return {
     db: temp.db,
@@ -44,12 +37,10 @@ function ctx(deduction?: ToolContext["deduction"]): ToolContext {
   };
 }
 
-/** 一条候选（章只有 title / summary —— 模型能给的形状） */
 function candidate(label: string, titles: string[]) {
   return { label, chapters: titles.map((title) => ({ title, summary: `${title}的计划摘要` })) };
 }
 
-/** 三条合法候选（每候选 2 章 = 缺省 chapter_count） */
 function threeCandidates() {
   return [
     candidate("正面强攻", ["破城", "对决"]),
@@ -58,7 +49,6 @@ function threeCandidates() {
   ];
 }
 
-/** 走真实入口：先按注册表 schema 校验参数（与 executor 同一路径），再执行 */
 function submit(context: ToolContext, args: unknown) {
   const parsed = validateToolArgs(tool, args) as SubmitDeductionRoundArgs;
   return tool.run(context, parsed);
@@ -71,17 +61,14 @@ describe("submit_deduction_round", () => {
     const stored = listDeductionRounds(temp.db, sessionId);
     expect(stored).toHaveLength(1);
     expect(stored[0]).toEqual(result.details);
-    // 服务端生成：候选 id + 候选内序号 / 章内序号（模型不得提供）
     const candidates = result.details.candidates;
     expect(candidates).toHaveLength(3);
     expect(candidates.map((c) => c.ord)).toEqual([0, 1, 2]);
     expect(candidates.every((c) => c.id.startsWith("dc-"))).toBe(true);
     expect(candidates[0]?.chapters.map((chapter) => chapter.ord)).toEqual([0, 1]);
     expect(candidates[0]?.label).toBe("正面强攻");
-    // 本轮参数原样随轮落档
     expect(result.details.params).toEqual(params());
     expect(result.details.parent_candidate_id).toBeNull();
-    // content 只给一句 ack：任何章标题都不得出现在回填模型的文本里
     expect(result.ack).toContain("已提交 3 条候选");
     for (const chapter of threeCandidates().flatMap((c) => c.chapters)) {
       expect(result.ack).not.toContain(chapter.title);
@@ -165,14 +152,12 @@ describe("submit_deduction_round", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0]?.id).toBe(replacement.details.id);
     expect(stored.some((round) => round.id === first.details.id)).toBe(false);
-    // 被替换的轮让出位置：新轮仍是第 1 轮
     expect(replacement.ack).toContain("第 1 轮");
     expect(replacement.details.params.labels).toEqual(["正面强攻", "改过的第二格", null]);
   });
 
   it("replace_round_id = 非叶子轮 → 抛错且库不变（不产生半截状态）", () => {
     const first = submit(ctx({ sessionId, params: params() }), { candidates: threeCandidates() });
-    // 下游轮次挂在第 1 轮第 1 条候选上 ⇒ 第 1 轮不再是叶子轮
     insertDeductionRound(temp.db, {
       sessionId,
       parentCandidateId: first.details.candidates[0]!.id,

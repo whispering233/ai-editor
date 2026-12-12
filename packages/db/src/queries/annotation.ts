@@ -1,13 +1,9 @@
-// @whispering233/ai-editor-db 段落批注读写（表结构与不变式见 docs/db/10-db-novel.md 「annotation_records 段落批注表」，排序与端点见 docs/api/190-api-annotations.md）：
-// 锚点唯一依据 = `quote`、**不存位置**；`general` = 旧数据 / 异常兜底（读侧未知值回落，**坏数据不得打挂列表**）；无软删，生命周期跟随章。枚举列无 CHECK：`status` 三态单源 = shared `ANNOTATION_STATUSES`、`kind` 单源 = `ANNOTATION_KINDS`（加类型不改表）。时间由调用方传入（ISO 8601）。
-
 import { eq } from "drizzle-orm";
 import { ANNOTATION_KINDS, ANNOTATION_STATUSES, generateId, type AnnotationKind, type AnnotationStatus } from "@whispering233/ai-editor-shared";
 import type { Db } from "../connection.js";
 import { queryDb } from "../query-db.js";
 import { annotationRecords } from "../tables.js";
 
-/** annotation_records 行（列名与 DDL 同形；无 JSON 列，故无防御解析必要） */
 export interface AnnotationRow {
   id: string;
   chapter_id: string;
@@ -17,23 +13,18 @@ export interface AnnotationRow {
   status: AnnotationStatus;
   created_at: string;
   updated_at: string;
-  /** 意见类型（缺省 / 坏值 → general；工具枚举不含 general） */
   kind: AnnotationKind;
 }
 
-/** 新建入参（id 与时间由调用方或本模块生成，见 insertAnnotation） */
 export interface InsertAnnotationInput {
   chapterId: string;
   quote: string;
   body: string;
-  /** v1 恒 'ai'（作者写批注未排期） */
   author?: string;
-  /** 意见类型；缺省 general（工具必传） */
   kind?: AnnotationKind;
   now: string;
 }
 
-/** 行 → AnnotationRow（列名直映射；`status` 收窄为联合，未知值按 `open` 兜底——坏数据不得打挂列表） */
 function rowToAnnotation(row: Record<string, unknown>): AnnotationRow {
   const raw = row.status;
   const status = ANNOTATION_STATUSES.includes(raw as AnnotationStatus)
@@ -54,8 +45,6 @@ function rowToAnnotation(row: Record<string, unknown>): AnnotationRow {
   };
 }
 
-/** 列表排序（纯函数，导出供单测直测）：`open` 优先（`created_at` 升序）→ `resolved` / `dismissed`（`updated_at`
- * 降序）→ 同档 `id` 码元升序（稳定，不依赖 ICU）。 */
 export function compareAnnotations(a: AnnotationRow, b: AnnotationRow): number {
   const aOpen = a.status === "open" ? 0 : 1;
   const bOpen = b.status === "open" ? 0 : 1;
@@ -69,7 +58,6 @@ export function compareAnnotations(a: AnnotationRow, b: AnnotationRow): number {
   return a.id < b.id ? -1 : 1;
 }
 
-/** 列出某章的批注（排序见 compareAnnotations）；调用方负责章可见性判定 */
 export function listAnnotationsByChapter(db: Db, chapterId: string): AnnotationRow[] {
   const rows = queryDb(db)
     .select()
@@ -79,14 +67,12 @@ export function listAnnotationsByChapter(db: Db, chapterId: string): AnnotationR
   return rows.map((r) => rowToAnnotation(r as Record<string, unknown>)).sort(compareAnnotations);
 }
 
-/** 按 id 取一条（端点判可见性前要先知道它挂哪一章）；不存在 → null */
 export function findAnnotationById(db: Db, id: string): AnnotationRow | null {
   const rows = queryDb(db).select().from(annotationRecords).where(eq(annotationRecords.id, id)).all();
   const row = rows[0];
   return row === undefined ? null : rowToAnnotation(row as Record<string, unknown>);
 }
 
-/** 同章同 `quote` 且仍为 `open` 的批注（写入侧去重：重审同一章是常态，不重复堆条目） */
 export function findOpenAnnotationByQuote(
   db: Db,
   chapterId: string,
@@ -103,7 +89,6 @@ export function findOpenAnnotationByQuote(
   return hit ?? null;
 }
 
-/** 新建一条（id = `ann-` + nanoid；status 恒 `open`、`created_at = updated_at = now`） */
 export function insertAnnotation(db: Db, input: InsertAnnotationInput): AnnotationRow {
   const row: AnnotationRow = {
     id: generateId("ann-"),
@@ -120,7 +105,6 @@ export function insertAnnotation(db: Db, input: InsertAnnotationInput): Annotati
   return row;
 }
 
-/** 切换状态（三态可互相切换）；返回更新后的行，行不存在 → null。幂等：写同值也推进 `updated_at`。 */
 export function updateAnnotationStatus(
   db: Db,
   id: string,
@@ -134,7 +118,6 @@ export function updateAnnotationStatus(
   return rowToAnnotation({ ...(row as Record<string, unknown>), status, updated_at: now });
 }
 
-/** 物理删（orphan 清理 / 作者丢弃）；返回是否删掉了行 */
 export function deleteAnnotationById(db: Db, id: string): boolean {
   const existing = queryDb(db).select().from(annotationRecords).where(eq(annotationRecords.id, id)).all();
   if (existing[0] === undefined) return false;
@@ -142,7 +125,6 @@ export function deleteAnnotationById(db: Db, id: string): boolean {
   return true;
 }
 
-/** 按章物理删（章 purge 时调用）；返回删除行数 */
 export function deleteAnnotationsByChapter(db: Db, chapterId: string): number {
   const existing = queryDb(db)
     .select()

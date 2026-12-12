@@ -1,8 +1,3 @@
-// 提案类工具测试：关系（propose_add/remove_relation）
-// 覆盖：tool_result 仅 { proposal_id, summary } 无预览 / args 规范化执行形态
-// （端点类型生成时自动识别，直接消费）/ 引用快照（实体自身 / 节点级 updated_at，
-//）/ **不落盘**（关系表零变化）/ 端点不存在/软删、关系不可见抛错/
-// signal aborted
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -18,7 +13,6 @@ const temp = tempToolFixture("ai-editor-tools-prop-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一,场景二]] 的大纲树 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -56,9 +50,8 @@ describe("propose_add_relation", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const result = runProposeAddRelation(makeCtx(), { source: a.id, target: b.id, type: "ally" });
-    expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]); // 无预览细节
+    expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toBe(`新增关系: ${a.id} —ally→ ${b.id}`);
- // 完整提案对象（build 纯产出）：args 为执行形态 + references 快照
     const proposal = buildProposeAddRelation(makeCtx(), { source: a.id, target: b.id, type: "ally" });
     expect(proposal.type).toBe("propose_add_relation");
     expect(proposal.project_id).toBe("proj-test");
@@ -91,7 +84,6 @@ describe("propose_add_relation", () => {
     expect(ok.summary).toBe(`新增关系: ch-1 —plants→ ${hook.id}`);
     expect(() => runProposeAddRelation(makeCtx(), { source: "sc-1", target: hook.id, type: "plants" })).toThrow(/伏笔锚点须为章/);
     expect(() => runProposeAddRelation(makeCtx(), { source: "vol-1", target: hook.id, type: "advances" })).toThrow(/伏笔锚点须为章/);
- // 非伏笔关系类型的节点端点不受限（appears_in 仍可指向场景）
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(runProposeAddRelation(makeCtx(), { source: char.id, target: "sc-1", type: "appears_in" }).proposal_id).toMatch(/^prop_/);
   });
@@ -100,12 +92,10 @@ describe("propose_add_relation", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
- // 反向组合（旧行为可提案，但落库后无任何消费者——数据卫生）
     for (const type of ["plants", "advances", "resolves"] as const) {
       expect(() => runProposeAddRelation(makeCtx(), { source: char.id, target: "sc-1", type })).toThrow(/源端须为章大纲节点/);
     }
     expect(() => runProposeAddRelation(makeCtx(), { source: char.id, target: hook.id, type: "plants" })).toThrow(/源端须为章大纲节点/);
- // 非伏笔关系不受影响（人物 → 人物）
     const other = createEntity(temp.db, { type: "character", name: "乙" });
     expect(runProposeAddRelation(makeCtx(), { source: char.id, target: other.id, type: "ally" }).proposal_id).toMatch(/^prop_/);
   });
@@ -117,22 +107,18 @@ describe("propose_add_relation", () => {
     const other = createEntity(temp.db, { type: "character", name: "乙" });
     const timepoint = createEntity(temp.db, { type: "timepoint", name: "黄昏" });
     const event = createEntity(temp.db, { type: "event", name: "火并" });
- // 「盟友」仅人物↔人物：地点 → 人物 拒，文案带关系类型与两端中文类型
     expect(() => runProposeAddRelation(makeCtx(), { source: location.id, target: char.id, type: "ally" })).toThrow(
       /「盟友」不能用于 地点 → 人物/,
     );
     expect(runProposeAddRelation(makeCtx(), { source: char.id, target: other.id, type: "kills" }).proposal_id).toMatch(/^prop_/);
- // 剧情连线仅 章 → 章
     expect(runProposeAddRelation(makeCtx(), { source: "ch-1", target: "ch-2", type: "plot_edge" }).proposal_id).toMatch(/^prop_/);
     expect(() => runProposeAddRelation(makeCtx(), { source: "ch-1", target: "vol-1", type: "plot_edge" })).toThrow(
       /「剧情连线」不能用于 章 → 卷/,
     );
- // 出现于：任意 → 大纲节点；人物 → 人物 拒
     expect(runProposeAddRelation(makeCtx(), { source: char.id, target: "ch-1", type: "appears_in" }).proposal_id).toMatch(/^prop_/);
     expect(() => runProposeAddRelation(makeCtx(), { source: char.id, target: other.id, type: "appears_in" })).toThrow(
       /「出现于」不能用于 人物 → 人物/,
     );
- // 发生于：时间点 → 事件
     expect(runProposeAddRelation(makeCtx(), { source: timepoint.id, target: event.id, type: "occurs_at" }).proposal_id).toMatch(/^prop_/);
   });
 
@@ -187,7 +173,7 @@ describe("propose_remove_relation", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const rel = createRelation(temp.db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, temp.dir);
-    softDeleteEntity(temp.db, a.id, T0); // 端点软删 → 关系不可见（级联软删使 getRelation 返回 null）
+    softDeleteEntity(temp.db, a.id, T0);
     expect(() => runProposeRemoveRelation(makeCtx(), { relation_id: rel.id })).toThrow(/关系不存在或不可见/);
   });
 });

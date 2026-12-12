@@ -1,13 +1,6 @@
-// 迁移 009：拆解小说两表——新增 decompose_jobs / decompose_batches（2026-09）
-// **历史迁移（拆解功能已整功能移除，见 CHANGELOG）**：本迁移与 010 保留只为旧库升级链连续（v8 → v9 →
-// v10 → v11；011 再把两表 DROP）；新库不再建这两张表（tables.ts 已删声明）。纯 DDL（无数据搬移），
-// 旧项目无 job 行、**无需回填**。幂等：CREATE TABLE IF NOT EXISTS——回退版本号后重跑不报错，正常路径由
-// user_version 门控（到 9 不再执行）；事务由 runMigrations 保证（up + setUserVersion 原子提交）。
-
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";
 
-/** v9 拆解两表 DDL（列序与 CREATE_TABLES_SQL 一致） */
 const DECOMPOSE_TABLES_DDL = `
 CREATE TABLE IF NOT EXISTS decompose_jobs (
   id                 TEXT PRIMARY KEY,   -- 'job-*'

@@ -1,33 +1,20 @@
-// 备份文件名工具（时间戳命名 + 类型 / 设备标签 + 小说尾部统计段 + 重命名）：纯函数、零 Node 依赖；两种形态（写入 = 解析，按工作区 kind 选择）见 docs/api/20-api-backup.md 顶部约定。
-// 本地时区 + 毫秒精度 ⇒ `.backups/` 内文件名排序即时间序（保留策略依赖）；设备段禁 `-` ⇒ 小说形态尾部三段统计可从尾部倒切，练习区形态设备之后到 `.zip` 为止整段即标签。
-
 import { MAX_BACKUP_NAME_LENGTH, MAX_DEVICE_NAME_LENGTH, type BackupKind, type BackupStats } from "../constants/backup.js";
 import type { BackupEntry } from "../types/backup.js";
 
-/** 小说形态（设备段 + 尾部三段统计）：<时间戳>-<自动|手动>-<设备>[-<标签>]-人物N-设定N-章N.zip。设备与标签两组均排除路径分隔符（`/` 与 `\\`）——解析结果是 restore/rename 的文件名白名单，
- * 含分隔符即路径穿越。设备段另禁 `-`（与写入侧 sanitizeDeviceName 同口径）；标签自由文本（可含 `-`，故统计段从尾部固定倒切）。 */
 const NOVEL_BACKUP_FILE_NAME_PATTERN =
   /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(\d{3})-(手动|自动)-([^-/\\]+?)(?:-([^/\\]+?))?-人物(\d+)-设定(\d+)-章(\d+)\.zip$/;
 
-/** 练习区形态（无统计段）：<时间戳>-<自动|手动>-<设备>[-<标签>].zip。设备段禁 `-`，故设备之后到 `.zip` 为止整段即标签（标签可含 `-`）。 */
 const PRACTICE_BACKUP_FILE_NAME_PATTERN =
   /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})(\d{3})-(手动|自动)-([^-/\\]+?)(?:-([^/\\]+?))?\.zip$/;
 
-/** 备份文件名解析结果（time + 类型 + 可选标签 + 设备 + 小说统计） */
 export interface ParsedBackupFileName {
- /** 本地时区时间（文件名时间戳，毫秒精度） */
   time: Date;
- /** 备份类型（由类型段解析：自动/手动） */
   kind: BackupKind;
- /** 用户自定义标签（自动备份/覆盖前快照无此字段） */
   name?: string;
- /** 来源设备（两种形态恒有此段） */
   device: string;
- /** 小说形态的尾部三段统计（练习区形态无此字段） */
   stats?: BackupStats;
 }
 
-/** 时间戳 1-7 组（两种形态同序）→ 本地时间；越界日期回读不一致 → null。 Date 构造会对越界值滚动进位（20261301 → 2027-01-01），回读比对即拒绝。 */
 function parseBackupTimestamp(m: RegExpExecArray): Date | null {
   const y = Number(m[1]);
   const mo = Number(m[2]);
@@ -51,16 +38,11 @@ function parseBackupTimestamp(m: RegExpExecArray): Date | null {
   return date;
 }
 
-/**
- * 解析备份文件名 → { time, kind, name?, device, stats? }；两种形态都不符一律 null（非时间戳形状、路径分隔符、`..`、空串、多后缀、三类旧命名）——白名单校验语义（见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore）。
- * 已知歧义：练习区标签恰好以 `-人物N-设定N-章N` 收尾会按小说形态解析——标签是自由文本，无工作区上下文时无法消歧（只有手改坏的文件落进这条缝）。
- */
 export function parseBackupFileName(fileName: string): ParsedBackupFileName | null {
   const novel = NOVEL_BACKUP_FILE_NAME_PATTERN.exec(fileName);
   if (novel !== null) {
     const time = parseBackupTimestamp(novel);
     if (time === null) return null;
- // 组序：8 = 类型段（手动/自动）、9 = 设备、10 = 标签（可选）、11-13 = 尾部三段统计
     const result: ParsedBackupFileName = {
       time,
       kind: novel[8] === "手动" ? "manual" : "auto",
@@ -83,10 +65,6 @@ export function parseBackupFileName(fileName: string): ParsedBackupFileName | nu
   return result;
 }
 
-/**
- * 生成备份文件名（两种形态，按 `opts.stats` 选择）：与 parseBackupFileName 互为逆运算（`stats` 缺省 = 练习区形态，写入侧按工作区 kind 决定）。形态见 docs/api/20-api-backup.md 顶部约定。
- * `device` 必填且调用方保证已 sanitize（禁 `-`）、非空，`name` 同样由调用方 sanitize——本函数纯拼接、无运行时兜底分支（类型系统即约束）。
- */
 export function formatBackupFileName(
   date: Date,
   opts: { kind?: BackupKind; name?: string; device: string; stats?: BackupStats },
@@ -103,11 +81,9 @@ export function formatBackupFileName(
   return `${base}-${typeSegment}-${opts.device}${tag}${stats}.zip`;
 }
 
-/** 备份名称规则（服务端唯一执行点 = `writeBackup`，路由层 zod 只做形状校验）：trim 后非空、≤ `MAX_BACKUP_NAME_LENGTH`；禁路径分隔符（`/ \`）与保留字符（`* ? " < > |`）与控制字符；禁纯点；**循环剥尽**尾部 `.zip`（「定稿.zip.zip」→「定稿」，避免双 `.zip`）。非法 → null（调用方转 400 `VALIDATION_ERROR`）。 */
 export function sanitizeBackupName(raw: string): string | null {
   let name = raw.trim();
   if (name === "") return null;
- // 循环剥尽尾部 .zip（P2-2：「定稿.zip.zip」→「定稿」；".zip" 剥后为空 → 下方空判定拒绝）
   while (name.length >= 4 && /.zip$/i.test(name)) {
     name = name.slice(0, -4);
   }
@@ -119,7 +95,6 @@ export function sanitizeBackupName(raw: string): string | null {
   return name;
 }
 
-/** 设备名规则（文件名的第 3 段；服务端唯一执行点 = `PUT /api/v1/cloud/config`）：trim 后非空、≤ `MAX_DEVICE_NAME_LENGTH`；**禁 `-`**——段分隔符，设备段含 `-` 时与标签段不可区分（解析无法定位段边界）；禁路径分隔符与保留字符（`: * ? " < > |`）与控制字符；禁纯点。非法 → null（调用方转 400 `VALIDATION_ERROR`）。 */
 export function sanitizeDeviceName(raw: string): string | null {
   const name = raw.trim();
   if (name === "") return null;
@@ -129,21 +104,13 @@ export function sanitizeDeviceName(raw: string): string | null {
   return name;
 }
 
-/** 主机名 → 缺省设备名（纯函数，os.hostname() 的读取在服务端）：① trim → 取第一个 `.` 之前的部分 → ② 非法字符（含 `-`，Windows 主机名常见）替换为 `_` 并折叠连续 `_`
- * → ③ **剥首尾空白与 `_`**（必须在截断前做）→ ④ 截到 16 字符 → ⑤ **再去尾空白与 `_`** → ⑥ 空（含纯空白 / 纯点）兜底 `"unknown"`。**不变式**：`sanitizeDeviceName(deviceNameFromHostname(h)) === deviceNameFromHostname(h)` 且恒非 null（单测样本矩阵钤住 `"_ _:>"`、`"   "`、`"---"`、`"a".repeat(15) + " "` 等）。 */
 export function deviceNameFromHostname(hostname: string): string {
- // ① 取第一个 `.` 之前的部分（域名后缀丢弃；`.local` 即在此步消失）
   const first = hostname.trim().split(".")[0] ?? "";
- // ② 非法字符 → `_`，并折叠连续 `_`
   const mapped = first.replace(/[\\/:*?"<>|\x00-\x1f\x7f-]/g, "_").replace(/_+/g, "_");
- // ③ 剥首尾空白与 `_`（截断前；空白同属非规范字符——否则会产出 sanitizeDeviceName 拒绝的值）
   const trimmed = mapped.replace(/^[\s_]+|[\s_]+$/g, "");
- // ④⑤ 截断后再去尾（截断可能把空白/`_` 切到末尾）
   const cut = trimmed.slice(0, MAX_DEVICE_NAME_LENGTH).replace(/[\s_]+$/, "");
   return cut === "" ? "unknown" : cut;
 }
-/** 备份条目投影（**唯一实现**）：本地列表 / 改名返回 / 云端列表 / 推送返回四处共用。除 `size` 外全部字段来自文件名解析结果；`size` 由调用点决定来源（本地 statSync / 云端目录条目 / 内存字节长度）。
- * `override` 是**整体替换**而非合并：给了 override 就以其 `name` / `stats` 为准（值可以是 undefined——表示改名后该字段**被清空**，不会回退到文件名里的旧值）。 */
 export function toBackupEntry(
   fileName: string,
   parsed: ParsedBackupFileName,

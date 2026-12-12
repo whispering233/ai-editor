@@ -1,4 +1,3 @@
-// 常量聚合出口（新增子模块在此补 `export *`；不在注释里维护文件清单——`ls` 才是事实）
 export * from "./entity.js";
 export * from "./hook.js";
 export * from "./tool.js";

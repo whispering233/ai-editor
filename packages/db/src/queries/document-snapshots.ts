@@ -1,6 +1,3 @@
-// @whispering233/ai-editor-db 章正文历史快照读写（表见 docs/db/10-db-novel.md 「document_snapshots 章正文历史快照表」，节流 / 分桶语义与端点见 docs/api/110-api-manuscript.md「章级历史」）。
-// 快照记**被覆盖的旧内容**（当前内容永不进历史），唯一排序键 = `seq`；节流 / 去重 / 分桶保留与两个上限都是 shared 常量、**唯一执行点 = 本模块**；无软删（裁剪即物理删）。时间由调用方传入（ISO 8601）。
-
 import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import {
   CHAPTER_SNAPSHOT_MIN_INTERVAL_MS,
@@ -17,7 +14,6 @@ import { queryDb } from "../query-db.js";
 import { documentRecords, documentSnapshots } from "../tables.js";
 import type { DocumentOwnerKind } from "./document.js";
 
-/** document_snapshots 行（列名与 DDL 同形；无 JSON 列，故无防御解析必要） */
 export interface DocumentSnapshotRow {
   seq: number;
   owner_kind: DocumentOwnerKind;
@@ -27,25 +23,21 @@ export interface DocumentSnapshotRow {
   created_at: string;
 }
 
-/** 列表项（不带 content：历史抽屉只需要体积元信息，正文按需单取；字段与 API 响应同形） */
 export interface DocumentSnapshotSummary {
   seq: number;
   createdAt: string;
   charCount: number;
 }
 
-/** 压快照入参：content 是**被覆盖的旧内容**，charCount 是它的正文字数 */
 export interface InsertSnapshotInput {
   ownerKind: DocumentOwnerKind;
   ownerId: string;
   content: string;
   charCount: number;
   now: string;
-  /** true = 绕过节流（恢复前强压当前内容）；去重照旧生效 */
   force?: boolean;
 }
 
-/** 行 → DocumentSnapshotRow（列名直映射；表无 JSON 列） */
 function rowToSnapshot(row: Record<string, unknown>): DocumentSnapshotRow {
   return {
     seq: row.seq as number,
@@ -57,7 +49,6 @@ function rowToSnapshot(row: Record<string, unknown>): DocumentSnapshotRow {
   };
 }
 
-/** 该 owner 的最新一份快照（节流与去重的判定基准；无快照返回 null） */
 function latestSnapshot(db: Db, ownerKind: DocumentOwnerKind, ownerId: string): DocumentSnapshotRow | null {
   // SAFETY: 无投影 select() 返回该表全部列，widen 成列名映射的记录类型是等价的
   const row = queryDb(db)
@@ -70,8 +61,6 @@ function latestSnapshot(db: Db, ownerKind: DocumentOwnerKind, ownerId: string): 
   return row === undefined ? null : rowToSnapshot(row);
 }
 
-/** 到期才压快照（节流 + 去重的**唯一执行点**）：内容与最新一份相同 → 跳过（已在历史里）；距最后一份不足 `CHAPTER_SNAPSHOT_MIN_INTERVAL_MS` → 跳过（`force` 只绕过节流，去重照旧）。
- * `created_at` 坏值退化为**不节流**（宁可多留一份，不丢历史）。 */
 export function insertSnapshotIfDue(db: Db, input: InsertSnapshotInput): { inserted: boolean } {
   const latest = latestSnapshot(db, input.ownerKind, input.ownerId);
   if (latest !== null) {
@@ -92,28 +81,23 @@ export function insertSnapshotIfDue(db: Db, input: InsertSnapshotInput): { inser
   return { inserted: true };
 }
 
-/** 该书正文总量（全局预算的基数）：全部章正文投影字数之和 */
 function bookTextChars(db: Db): number {
   const row = queryDb(db)
     .select({ total: sql<number>`COALESCE(SUM(LENGTH(${documentRecords.content_text})), 0)` })
     .from(documentRecords)
     .where(eq(documentRecords.owner_kind, "chapter"))
     .get();
-  // 预算口径用 SQL LENGTH（字符数）：与 char_count（JS UTF-16 长度）只在增补平面字符上差 1，预算允许该误差
   return row?.total ?? 0;
 }
 
 const DAILY_WINDOW_MS = SNAPSHOT_DAILY_BUCKET_MS * SNAPSHOT_DAILY_BUCKETS;
 const WEEKLY_WINDOW_MS = SNAPSHOT_WEEKLY_BUCKET_MS * SNAPSHOT_WEEKLY_BUCKETS;
 
-/** 分桶只看 age 与 seq；行按 `seq` 降序传入（最新在前） */
 interface RetentionRow {
   seq: number;
   createdAt: string;
 }
 
-/** 按年龄桶选保留集：`SNAPSHOT_RECENT_KEEP` 份无条件保留；其余每日 / 每周桶各留最新 1 份。坏时间戳 / 未来时间不参与分桶，按「保留」处理（上限仍由调用方兜底）。
- * 超过 `MAX_SNAPSHOTS_PER_DOCUMENT` 时按 `seq` 取最新的上限份（坏值行也参与该上限）。 */
 function retentionKeeps(rows: readonly RetentionRow[], now: string): Set<number> {
   const keep = new Set<number>();
   const nowMs = Date.parse(now);
@@ -128,7 +112,7 @@ function retentionKeeps(rows: readonly RetentionRow[], now: string): Set<number>
   const markBucket = (row: RetentionRow): void => {
     const age = nowMs - Date.parse(row.createdAt);
     if (!Number.isFinite(age) || age < 0) {
-      keep.add(row.seq); // 坏值 / 未来时间：宁可多留，不因坏时间戳删历史
+      keep.add(row.seq);
       return;
     }
     if (age < DAILY_WINDOW_MS) {
@@ -146,7 +130,6 @@ function retentionKeeps(rows: readonly RetentionRow[], now: string): Set<number>
     }
   };
 
-  // 最近 N 份无条件保留，同时占住它们所在的桶。
   for (const row of rows.slice(0, SNAPSHOT_RECENT_KEEP)) {
     keep.add(row.seq);
     const age = nowMs - Date.parse(row.createdAt);
@@ -172,8 +155,6 @@ function retentionKeeps(rows: readonly RetentionRow[], now: string): Set<number>
   return capped;
 }
 
-/** 裁剪（分桶 + 两个上限，常量单源 = shared `constants/snapshot.ts`）：按年龄桶选每章保留集（≤ `MAX_SNAPSHOTS_PER_DOCUMENT`），再按全书快照字数 ≤ `SNAPSHOT_BUDGET_MULTIPLIER` × 正文总量从最旧删。
- * 调用时机 = 仅在本次真的压入一份快照之后（无新快照无需重算）；`now` 与压快照的 `created_at` 同源。 */
 export function trimSnapshots(
   db: Db,
   ownerKind: DocumentOwnerKind,
@@ -201,7 +182,6 @@ export function trimSnapshots(
           )
           .run().changes;
 
-  // 从最新往最旧累计字数：累计已超预算的行就是超额的「最旧部分」（整行删，不拆半份）
   const budget = bookTextChars(db) * SNAPSHOT_BUDGET_MULTIPLIER;
   const trimmedGlobal = queryDb(db).run(sql`
     DELETE FROM document_snapshots WHERE seq IN (
@@ -213,7 +193,6 @@ export function trimSnapshots(
   return trimmedPerDocument + trimmedGlobal;
 }
 
-/** 该章的全部快照元信息（`seq` 降序 = 新→旧；列表端点用） */
 export function listSnapshots(
   db: Db,
   ownerKind: DocumentOwnerKind,
@@ -231,7 +210,6 @@ export function listSnapshots(
     .all();
 }
 
-/** 取某一份快照（必须同时命中 owner 与 seq：`seq` 全局自增，跨章不可读） */
 export function getSnapshot(
   db: Db,
   ownerKind: DocumentOwnerKind,
@@ -253,10 +231,6 @@ export function getSnapshot(
   return row === undefined ? null : rowToSnapshot(row);
 }
 
-/**
- * 删某 owner 的全部快照（purge 级联：owner 被物理删时一并清历史，避免孤儿行占预算）。
- * @returns 实际删除行数（无历史返回 0，幂等）
- */
 export function deleteSnapshotsByOwner(db: Db, ownerKind: DocumentOwnerKind, ownerId: string): number {
   return queryDb(db)
     .delete(documentSnapshots)

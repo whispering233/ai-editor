@@ -1,4 +1,3 @@
-// 人物正文提及常量（2026-12）：默认 / 上限 / 摘录 / 词典最小词长。
 import { describe, expect, it } from "vitest";
 import {
   MENTION_DEFAULT_CHAPTER_LIMIT,

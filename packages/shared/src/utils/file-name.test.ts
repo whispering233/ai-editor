@@ -1,5 +1,3 @@
-// 文件名 sanitize 走查（自 `client/src/lib/document-io.test.ts` 原样搬入——实现随卡 E2 挪到 shared）。
-// 消费方：正文 md / 块 JSON 导入导出的文件名、小说文档导出的每一段名字（`novel-export.ts`）。
 import { describe, expect, it } from "vitest";
 import { attachmentDisposition, sanitizeDocumentFileName } from "./file-name.js";
 

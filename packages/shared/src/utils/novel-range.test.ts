@@ -1,11 +1,7 @@
-// 章区间解析（docs/api/10-api-project.md「章区间范围」）
-//
-// 钉住四件事：只认可见章、编号不重编（切片不产生新编号）、to 早于 from 拒、范围内空拒。
 import { describe, expect, it } from "vitest";
 import { resolveNovelRange } from "./novel-range";
 import type { VisibleOutlineNumbering } from "./outline-numbering";
 
-/** 两卷五章：vol-1[ch-1..ch-3] / vol-2[ch-4, ch-5] */
 function numbering(): VisibleOutlineNumbering {
   const chapter = (id: string, n: number, volumeId: string, volumeLabel: string) => ({
     chapterId: id,

@@ -1,11 +1,3 @@
-// K3 消息投影测试：pi 消息 → 线协议投影（thinking 降预览、未知角色丢弃）
-//
-// 覆盖面：
-// - user/assistant/tool 三类角色的投影字段与文本提取
-// - thinking 只给预览（240 字 + 定位参数 blockIndex/length），空思维链不投影
-// - 未知角色（custom/bashExecution/compactionSummary…）返回 null（帧层据此丢弃）
-// - 图片等非文本内容不进 content
-
 import { describe, expect, it } from "vitest";
 import type { ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import { assistantMessage as assistant } from "../test-support/index.js";

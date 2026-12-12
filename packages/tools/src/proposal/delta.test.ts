@@ -1,7 +1,3 @@
-// 提案类工具测试：Delta（propose_add_delta）
-// 覆盖：tool_result 仅 { proposal_id, summary } 无预览 / 完整提案结构（args 规范化执行形态 +
-// 触发节点/目标两端点引用快照）/ **不落盘**（Delta 表零新增——对比核心差异）/
-// 触发节点非章拒绝（锚点仅章）/ 节点不存在/软删、目标不存在抛错 / signal aborted
 import { describe, expect, it } from "vitest";
 
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -16,7 +12,6 @@ const temp = tempToolFixture("ai-editor-tools-prop-delta-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一,场景二]] 的大纲树 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -48,7 +43,6 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-/** 软删指定大纲节点（测试直写 outline.json） */
 function softDeleteNode(nodeId: string): void {
   const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId);
@@ -83,8 +77,8 @@ describe("propose_add_delta", () => {
     expect(proposal.type).toBe("propose_add_delta");
     expect(proposal.args).toEqual({ node_id: "ch-1", target_type: "character", target_id: char.id, changes });
     expect(proposal.references).toEqual([
-      { kind: "outline_node", id: "ch-1", updated_at: T0 }, // 节点级 updated_at
-      { kind: "entity", id: char.id, updated_at: char.updated_at }, // 实体自身 updated_at
+      { kind: "outline_node", id: "ch-1", updated_at: T0 },
+      { kind: "entity", id: char.id, updated_at: char.updated_at },
     ]);
     expect(proposal.project_id).toBe("proj-test");
   });
@@ -129,13 +123,11 @@ describe("propose_add_delta", () => {
       name: "阿强",
       data: { role: "主角", alias: "影", ability_panel: [{ name: "火系", children: [{ name: "等级", value: 3 }] }] },
     });
- // 不可变字段 → 拒绝（与前端字段下拉白名单同源：二者是列表摘要/AI 检索依据）
     for (const field of ["role", "description"] as const) {
       expect(() =>
         runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field, op: "set", to: "x" }] }),
       ).toThrow(/不可变字段不参与变更记录/);
     }
- // 可变字段（假名）与面板叶子路径不受影响
     expect(
       runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field: "alias", op: "set", to: "影武者" }] })
         .proposal_id,
@@ -147,7 +139,6 @@ describe("propose_add_delta", () => {
         changes: [{ field: "ability_panel.火系.等级", op: "set", to: 5 }],
       }).proposal_id,
     ).toMatch(/^prop_/);
- // 非 character 目标不受影响（hook 的 status 仍可记——它是可变的事实字段）
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
     expect(
       runProposeAddDelta(makeCtx(), {
@@ -161,7 +152,6 @@ describe("propose_add_delta", () => {
   it("hook 的事实字段 status（卡片 5.3）：非 set 的 op 拒绝；set 与其他字段的 update 不受影响", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
- // status 是写路径同步的事实字段 → 只能用 set（update/add/remove 均拒绝，update 会重放出假冲突）
     expect(() =>
       runProposeAddDelta(makeCtx(), {
         node_id: "ch-1",
@@ -176,7 +166,6 @@ describe("propose_add_delta", () => {
         changes: [{ field: "status", op: "add", value: "x" }],
       }),
     ).toThrow(/只能用 op=set/);
- // set → 通过
     expect(
       runProposeAddDelta(makeCtx(), {
         node_id: "ch-1",
@@ -184,7 +173,6 @@ describe("propose_add_delta", () => {
         changes: [{ field: "status", op: "set", to: "progressing" }],
       }).proposal_id,
     ).toMatch(/^prop_/);
- // hook 其他字段的 update 不受影响（只有 status 是事实字段）
     expect(
       runProposeAddDelta(makeCtx(), {
         node_id: "ch-1",
@@ -192,7 +180,6 @@ describe("propose_add_delta", () => {
         changes: [{ field: "category", op: "update", from: "旧", to: "新" }],
       }).proposal_id,
     ).toMatch(/^prop_/);
- // 其他实体类型的 update 不受影响（尤其不能误伤 update 的正常用法）
     for (const seeded of [
       createEntity(temp.db, { type: "character", name: "阿强", data: { alias: "影" } }),
       createEntity(temp.db, { type: "setting", name: "灵脉", data: { description: "旧" } }),
@@ -211,13 +198,11 @@ describe("propose_add_delta", () => {
   it("character 已移除字段（卡片 5.4）：status/abilities 拒绝；自定义字段/别名/面板叶子不受影响", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强", data: { alias: "影" } });
- // 已把两者从 schema 移除（status 无展示面、abilities 经 007 迁为 ability_panel）
     for (const field of ["status", "abilities"] as const) {
       expect(() =>
         runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field, op: "set", to: "x" }] }),
       ).toThrow(/已移除/);
     }
- // 自定义字段（schema 外，如战力）仍可写——**不得收窄成整字段白名单**（AI 的既有能力）
     expect(
       runProposeAddDelta(makeCtx(), {
         node_id: "ch-1",
@@ -225,12 +210,10 @@ describe("propose_add_delta", () => {
         changes: [{ field: "combat_power", op: "update", from: 100, to: 150 }],
       }).proposal_id,
     ).toMatch(/^prop_/);
- // 可变字段不受影响
     expect(
       runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field: "alias", op: "set", to: "影武者" }] })
         .proposal_id,
     ).toMatch(/^prop_/);
- // 其他类型的同名字段不受影响（hook.status 是事实字段，set 可用）
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
     expect(
       runProposeAddDelta(makeCtx(), {

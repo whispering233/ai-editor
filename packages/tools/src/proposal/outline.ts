@@ -1,6 +1,3 @@
-// 提案类工具：大纲（propose_outline_node / propose_move_node / propose_delete_node / propose_update_outline_node）——只产出提案，**不落盘**；校验与严格三层见 docs/api/tool-calling.md §提案类（需确认）、docs/design/10-data-model.md §2。
-// 引用快照：被移动 / 被删 / 被改的节点采集**节点级** updated_at，目标父只做存在性校验；move 只推进父版本戳 ⇒ 不误杀文本提案（位置与文本正交，有意口径）。
-
 import { assertCanHold } from "@whispering233/ai-editor-db";
 import type {
   ProposeDeleteNodeArgs,
@@ -20,9 +17,7 @@ import {
   type ProposalReference,
 } from "./types.js";
 
-/** 产出新增大纲节点提案（parent_id 缺省挂根；**只有 volume 能缺省**，chapter 必须显式指定卷） */
 export function buildProposeOutlineNode(ctx: ToolContext, args: ProposeOutlineNodeArgs): Proposal {
- // 层级约束（严格三层，2026-09 收紧）：root 仅收 volume；chapter 只能挂 volume；scene 必须挂 chapter
   const references: ProposalReference[] = [];
   if (args.parent_id === undefined) {
     assertCanHold("root", args.type);
@@ -40,18 +35,13 @@ export function buildProposeOutlineNode(ctx: ToolContext, args: ProposeOutlineNo
   );
 }
 
-/** propose_outline_node run */
 export const runProposeOutlineNode = proposalRun(buildProposeOutlineNode);
 
-/** 产出移动大纲节点提案（目标父须可容纳该层级）：parent_id 可为 "root"（**只有 volume 可挂 root**——db moveOutlineNode 支持 parentId === "root"，AI 可提案「把卷移到树首」），
- * root 恒存在、非节点，跳过 requireOutlineNode 且**不采集 root 引用快照**（与 propose_outline_node 缺省挂根语义对齐）；order = 目标父 children 数组中的目标位置（0 起），超出长度的行为（clamp 或抛错）由 /db 执行时定义，生成时不做上限校验。 */
 export function buildProposeMoveNode(ctx: ToolContext, args: ProposeMoveNodeArgs): Proposal {
   const node = requireOutlineNode(ctx, args.node_id);
   const references = [refOutlineNode(node)];
- // 目标父展示名（root 恒存在、非节点，无 title）
   let parentLabel = "树根";
   if (args.parent_id === "root") {
- // root 恒存在、非引用对象：仅校验层级（2026-09：root 只收 volume）
     assertCanHold("root", node.type);
   } else {
     const parent = requireOutlineNode(ctx, args.parent_id);
@@ -68,10 +58,8 @@ export function buildProposeMoveNode(ctx: ToolContext, args: ProposeMoveNodeArgs
   );
 }
 
-/** propose_move_node run */
 export const runProposeMoveNode = proposalRun(buildProposeMoveNode);
 
-/** 产出删除大纲节点提案（软删 + 递归子树，可回收站还原） */
 export function buildProposeDeleteNode(ctx: ToolContext, args: ProposeDeleteNodeArgs): Proposal {
   const node = requireOutlineNode(ctx, args.node_id);
   return buildProposal(
@@ -83,14 +71,10 @@ export function buildProposeDeleteNode(ctx: ToolContext, args: ProposeDeleteNode
   );
 }
 
-/** propose_delete_node run */
 export const runProposeDeleteNode = proposalRun(buildProposeDeleteNode);
 
-/** 产出更新大纲节点提案（标题 / 计划摘要 / 章实际摘要，浅合并进节点）。 `result_summary` 仅章：卷 / 场景带该键**抛错**（不静默忽略）——错误文案单源 = shared 的 `requireChapterNode`（与伏笔锚点、
- * 变更记录锚点同一条「须为章」判定）。快照用节点级 `updated_at`（见文件头：移动只推父节点，故不误杀文本提案）。 */
 export function buildProposeUpdateOutlineNode(ctx: ToolContext, args: ProposeUpdateOutlineNodeArgs): Proposal {
   const hasResultSummary = args.patches.result_summary !== undefined;
- // 实际摘要仅章：卷/场景带该键直接拒绝（不静默丢弃字段）
   const node = hasResultSummary
     ? requireChapterNode(ctx, args.node_id, "实际摘要")
     : requireOutlineNode(ctx, args.node_id);
@@ -104,5 +88,4 @@ export function buildProposeUpdateOutlineNode(ctx: ToolContext, args: ProposeUpd
   );
 }
 
-/** propose_update_outline_node run */
 export const runProposeUpdateOutlineNode = proposalRun(buildProposeUpdateOutlineNode);

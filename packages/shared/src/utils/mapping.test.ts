@@ -1,5 +1,3 @@
-// 文件 ↔ API 字段映射测试
-// 核心断言：往返一致性、嵌套 data 原样透传（2026-08 修订）、outline 递归 children 与软删字段
 import { describe, expect, it } from "vitest";
 import type { DeltaRow, EntityRow, RelationRow } from "../types/entity.js";
 import type { OutlineFileTree } from "../types/outline.js";
@@ -35,10 +33,8 @@ describe("实体映射", () => {
     name: "张三",
     data: {
       role: "主角",
- // 嵌套对象内部字段原样透传（2026-08 修订）：snake_case 不转换为 camelCase
       custom_fields: { expected_payoff: "揭示身世", half_life: 8 },
     },
- // sort_order 为存储列（API 形态不暴露，映射默认 null）
     sort_order: null,
     created_at: "2026-08-01T10:00:00Z",
     updated_at: "2026-08-01T11:00:00Z",
@@ -50,7 +46,6 @@ describe("实体映射", () => {
     expect(entity.createdAt).toBe("2026-08-01T10:00:00Z");
     expect(entity.updatedAt).toBe("2026-08-01T11:00:00Z");
     expect(entity.deletedAt).toBeNull();
- // 关键约束：嵌套 data 不做递归 camelCase（expected_payoff 保持 snake_case）
     expect(entity.data).toEqual(row.data);
     expect(entity.data.custom_fields).toEqual({ expected_payoff: "揭示身世", half_life: 8 });
     expect("expectedPayoff" in entity.data).toBe(false);
@@ -58,7 +53,6 @@ describe("实体映射", () => {
 
   it("往返一致：mapRowToEntity → mapEntityToRow 字段不丢", () => {
     expect(mapEntityToRow(mapRowToEntity(row))).toEqual(row);
- // 软删非空路径
     const deletedRow = { ...row, deleted_at: "2026-08-02T00:00:00Z" };
     expect(mapEntityToRow(mapRowToEntity(deletedRow))).toEqual(deletedRow);
   });
@@ -83,7 +77,6 @@ describe("关系 / Delta 映射", () => {
     expect(rel.targetId).toBe("sc-5");
     expect(rel.relationType).toBe("appears_in");
     expect(rel.metadata).toBeUndefined();
- // 有 metadata 时透传
     expect(mapRowToRelation({ ...row, metadata: { chapter: 5 } }).metadata).toEqual({ chapter: 5 });
   });
 
@@ -151,14 +144,12 @@ describe("大纲映射（递归 children + 软删字段）", () => {
         children: [outlineFileNode("scene", { id: "sc-9", title: "场景" })],
       }),
     ]);
- // 正向：直挂章不被误映射为 volume，递归 children 正确
     const tree = mapOutlineFileToTree(file);
     expect(tree.children).toHaveLength(2);
     expect(tree.children[0].type).toBe("volume");
     expect(tree.children[1].type).toBe("chapter");
     expect(tree.children[1].title).toBe("直挂章");
     expect(tree.children[1].children?.[0].type).toBe("scene");
- // 反向：往返一致
     expect(mapTreeToOutlineFile(tree)).toEqual(file);
   });
 });
@@ -179,26 +170,23 @@ describe("项目映射", () => {
     expect(config.schemaVersion).toBe(1);
     expect(config.currentPosition).toBe("sc-42");
     expect(config.language).toBe("zh");
- // 字段缺失 → 缺省 10（新项目默认开启）
     expect(config.backupFrequencyMinutes).toBe(10);
   });
 
   it("kind 读侧兜底三态：缺 kind → novel；合法值原样；非字符串 / 未知值 → novel（读侧不落盘）", () => {
-    expect(mapProjectFileToConfig(file).kind).toBe("novel"); // 旧文件（无该键）
+    expect(mapProjectFileToConfig(file).kind).toBe("novel");
     expect(mapProjectFileToConfig({ ...file, kind: "practice" }).kind).toBe("practice");
     expect(mapProjectFileToConfig({ ...file, kind: "x" as never }).kind).toBe("novel");
     expect(mapProjectFileToConfig({ ...file, kind: 42 as never }).kind).toBe("novel");
- // 写回不因读侧兜底而凭空添加 kind 键（写侧只写显式值）
     expect(mapConfigToProjectFile(mapProjectFileToConfig(file))).not.toHaveProperty("kind");
   });
 
   it("author_id 读侧映射：kind = practice 且命中预置清单 → authorId；缺字段 / 未知值 / 小说工作区 → null", () => {
-    expect(mapProjectFileToConfig(file).authorId).toBeNull(); // 旧文件（无该键）
+    expect(mapProjectFileToConfig(file).authorId).toBeNull();
     const practice = { ...file, kind: "practice" as const };
     expect(mapProjectFileToConfig({ ...practice, author_id: "jiangnan" }).authorId).toBe("jiangnan");
-    expect(mapProjectFileToConfig({ ...practice, author_id: "不存在" }).authorId).toBeNull(); // 未知值（客户端不列该行）
-    expect(mapProjectFileToConfig({ ...file, author_id: "jiangnan" }).authorId).toBeNull(); // 小说工作区：无值
- // 写回不因读侧映射而凭空添加 author_id 键（与 kind 同口径：写侧只写显式值）
+    expect(mapProjectFileToConfig({ ...practice, author_id: "不存在" }).authorId).toBeNull();
+    expect(mapProjectFileToConfig({ ...file, author_id: "jiangnan" }).authorId).toBeNull();
     expect(mapConfigToProjectFile(mapProjectFileToConfig({ ...practice, author_id: "jiangnan" }))).not.toHaveProperty(
       "author_id",
     );
@@ -232,7 +220,7 @@ describe("项目映射", () => {
   it("故事三字段读侧兜底：缺键 / 非字符串 → 空串（读侧不夹逼、不落盘）", () => {
     const config = mapProjectFileToConfig(file);
     expect(config.premise).toBe("");
-    expect(config.storyConcept).toBe(""); // 旧文件缺键
+    expect(config.storyConcept).toBe("");
     expect(config.logline).toBe("");
     const broken = { ...file, premise: 42, story_concept: null, logline: [] } as unknown as ProjectFileConfig;
     expect(mapProjectFileToConfig(broken)).toMatchObject({ premise: "", storyConcept: "", logline: "" });
@@ -243,7 +231,6 @@ describe("项目映射", () => {
       ...file,
       backup_frequency_minutes: 10,
       deduction_nodes: [],
-      // 旧文件缺三个故事键 → 读侧兜底空串，写侧恒写（全量映射）
       premise: "",
       story_concept: "",
       logline: "",

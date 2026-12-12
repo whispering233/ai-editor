@@ -1,5 +1,3 @@
-// JSON 列防御解析单测（唯一实现）
-// 覆盖：对象列 / 数组列各自的兜底；数组不能被当成对象（历史 bug：entities.data 曾把 [] 当对象）。
 import { describe, expect, it } from "vitest";
 import { parseJsonArrayColumn, parseJsonObjectColumn } from "./json-columns.js";
 
@@ -15,7 +13,6 @@ describe("parseJsonObjectColumn", () => {
     expect(parseJsonObjectColumn(42)).toBeNull();
     expect(parseJsonObjectColumn("")).toBeNull();
     expect(parseJsonObjectColumn("null")).toBeNull();
-    // 数组不是对象：`entities.data` 兜底为 {} 靠这条（调用点 `?? {}`）
     expect(parseJsonObjectColumn("[]")).toBeNull();
     expect(parseJsonObjectColumn("[1,2]")).toBeNull();
   });

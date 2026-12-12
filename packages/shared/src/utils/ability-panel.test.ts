@@ -1,7 +1,3 @@
-// 能力面板纯函数库测试（修复轮补：读端 raw 自动规范化 + 前缀 helper）
-// 覆盖：结构不变式（分支/叶子、children:[] 归一）、防御解析（坏 JSON 不抛错）、
-// 读端 raw 输入不抛错且等于「先 parse 再调用」、叶子路径（先序 + 点分 + 含 `.` 边界）、
-// Delta 字段路径前缀拼接、模板派生深拷贝独立性、值类型判定。
 import { describe, expect, it } from "vitest";
 import type { AbilityPanelNode } from "../types/ability-panel.js";
 import {
@@ -15,7 +11,6 @@ import {
   parseAbilityPanel,
 } from "./ability-panel.js";
 
-/** 三层样例面板（分支/叶子混合 + 空值叶子） */
 const PANEL: AbilityPanelNode[] = [
   {
     name: "火系",
@@ -35,7 +30,7 @@ describe("parseAbilityPanel —— 结构与规范形状", () => {
       { name: "境界", value: "筑基三层" },
     ]);
     expect(parsed).toEqual([
-      { name: "火系", children: [{ name: "等级", value: 3 }] }, // 分支上的 value 被丢弃
+      { name: "火系", children: [{ name: "等级", value: 3 }] },
       { name: "境界", value: "筑基三层" },
     ]);
   });
@@ -225,12 +220,11 @@ describe("coerceAbilityValue —— UI 输入 → 存储值", () => {
   it("已知瑕疵：\"007\" 存为 7（丢前导零）；超双精度范围退回 string", () => {
     expect(coerceAbilityValue("007")).toBe(7);
     const huge = "9".repeat(400);
-    expect(coerceAbilityValue(huge)).toBe(huge); // Number(huge) = Infinity → 不写入 Infinity
+    expect(coerceAbilityValue(huge)).toBe(huge);
   });
 });
 
 describe("读端自动规范化（raw 输入不抛错，结果 === 先 parse 再调用）", () => {
- /** 宽校验 JSON 可直接喂给读端（oracle 探针场景：顶层/嵌套坏元素、字符串 children、无 name） */
   const RAW_CASES: Array<[string, unknown]> = [
     ["顶层 [null]", [null]],
     ["嵌套 children:[null]", [{ name: "a", children: [null] }]],
@@ -278,7 +272,6 @@ describe("abilityPanelFieldPath —— Delta 字段路径前缀", () => {
     const leaves = panelLeafPaths(PANEL);
     expect(abilityPanelFieldPath(leaves[0])).toBe("ability_panel.火系.等级");
     expect(abilityPanelFieldPath("火系.等级")).toBe("ability_panel.火系.等级");
- // 串联消费：枚举 → 路径（消费方不得手拼前缀）
     expect(leaves.map((leaf) => abilityPanelFieldPath(leaf))).toEqual([
       "ability_panel.火系.等级",
       "ability_panel.火系.熟练度",

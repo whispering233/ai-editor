@@ -1,5 +1,3 @@
-// 码字日统计读写测试（writing_stats_daily，2026-11）
-// 覆盖：同日累加（upsert）/ 跨日分行 / 只接受正整数 / 表级 CHECK（chars > 0）/ 读取升序。
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db } from "../connection.js";

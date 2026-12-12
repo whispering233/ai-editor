@@ -1,7 +1,3 @@
-// 查询工具测试：compute_state / get_delta_history
-// 覆盖：compute_state 透传 db 累积语义（conflicts 标注不抛 409）/ 目标实体缺失 → null /
-// at_node 不存在 → 抛错（工具失败语义）/ get_delta_history 按 order 排序 /
-// targetName 联表填充 / 可见性三态过滤（delta 自身 / 触发节点 / 目标端点软删）
 import { describe, expect, it } from "vitest";
 
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -16,7 +12,6 @@ const temp = tempToolFixture("ai-editor-tools-delta-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一,场景二]] 的大纲树 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -49,19 +44,16 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-/** 种子：大纲树 + 角色阿强（初始 data），返回 charA */
 function seedBase(initialData: Record<string, unknown> = {}): { charA: string } {
   writeOutlineFile(temp.dir, seedOutlineTree());
   const charA = createEntity(temp.db, { type: "character", name: "阿强", data: initialData }).id;
   return { charA };
 }
 
-/** 便捷：在指定节点插入一条指向 charA 的 delta */
 function addDelta(nodeId: string, targetId: string, changes: DeltaChange[], description: string): void {
   insertDelta(temp.db, { nodeId, targetType: "character", targetId, changes, description });
 }
 
-/** 直接改 outline.json 软删指定节点（temp.db 无大纲软删 API，测试直写） */
 function softDeleteNode(nodeId: string): void {
   const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId);
@@ -78,7 +70,7 @@ describe("compute_state", () => {
       nodeId: "ch-1",
       targetType: "character",
       targetId: charA,
-      changes: [{ field: "power", op: "update", from: "100", to: "200" }], // 冲突：当前 500 ≠ 100
+      changes: [{ field: "power", op: "update", from: "100", to: "200" }],
       description: "冲突变更",
     });
     addDelta("ch-1", charA, [{ field: "power", op: "update", from: "500", to: "600" }], "正常变更");
@@ -89,7 +81,7 @@ describe("compute_state", () => {
       at_node_id: "sc-1",
     });
     expect(result).not.toBeNull();
-    expect(result!.state).toEqual({ power: "600" }); // 冲突 change 跳过，后续累积不打断
+    expect(result!.state).toEqual({ power: "600" });
     expect(result!.conflicts).toEqual([
       { deltaId: conflict.id, field: "power", expected: "100", actual: "500" },
     ]);
@@ -122,10 +114,10 @@ describe("get_delta_history", () => {
     addDelta("ch-1", charA, [{ field: "power", op: "set", to: "250" }], "章级");
 
     const records = runGetDeltaHistory(makeCtx(), { target_type: "character", target_id: charA });
-    expect(records.map((r) => r.description)).toEqual(["卷级", "场景级", "章级"]); // order 单调 → 插入序
+    expect(records.map((r) => r.description)).toEqual(["卷级", "场景级", "章级"]);
     for (const r of records) {
       expect(r.targetId).toBe(charA);
-      expect(r.targetName).toBe("阿强"); // 实体联表名
+      expect(r.targetName).toBe("阿强");
       expect(r.changes).toBeInstanceOf(Array);
       expect(Number.isNaN(Date.parse(r.createdAt))).toBe(false);
     }
@@ -153,12 +145,10 @@ describe("get_delta_history", () => {
       description: "场景级",
     });
 
- // a. delta 自身软删 → 过滤
     temp.db.prepare("UPDATE delta_records SET deleted_at = ? WHERE id = ?").run(T0, scDelta.id);
     let records = runGetDeltaHistory(makeCtx(), { target_type: "character", target_id: charA });
     expect(records.map((r) => r.description)).toEqual(["卷级"]);
 
- // b. 触发节点软删 → 该节点全部 delta 不可见
     temp.db.prepare("UPDATE delta_records SET deleted_at = NULL WHERE id = ?").run(scDelta.id);
     softDeleteNode("sc-1");
     records = runGetDeltaHistory(makeCtx(), { target_type: "character", target_id: charA });
@@ -171,7 +161,6 @@ describe("get_delta_history", () => {
     temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, charA);
     expect(runGetDeltaHistory(makeCtx(), { target_type: "character", target_id: charA })).toEqual([]);
 
- // 大纲节点作为 delta 目标（如状态标记场景自身）
     insertDelta(temp.db, {
       nodeId: "sc-1",
       targetType: "outline_node",
@@ -181,8 +170,7 @@ describe("get_delta_history", () => {
     });
     const nodeRecords = runGetDeltaHistory(makeCtx(), { target_type: "outline_node", target_id: "sc-2" });
     expect(nodeRecords).toHaveLength(1);
-    expect(nodeRecords[0].targetName).toBe("场景二"); // 大纲节点联表名（outline.json title）
- // 大纲目标软删 → 不可见
+    expect(nodeRecords[0].targetName).toBe("场景二");
     softDeleteNode("sc-2");
     expect(runGetDeltaHistory(makeCtx(), { target_type: "outline_node", target_id: "sc-2" })).toEqual([]);
   });

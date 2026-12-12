@@ -1,4 +1,3 @@
-// 上下文组成报告的纯函数测试（不碰磁盘：会话条目手工构造，口径逐条对照 docs/design/20-context.md §2.2）。
 import { describe, expect, it } from "vitest";
 import type { SessionEntry, SessionInfo } from "@earendil-works/pi-coding-agent";
 import { CONTEXT_REPORT_PREVIEW_CHARS } from "@whispering233/ai-editor-shared";
@@ -16,7 +15,6 @@ function info(id = "s1"): SessionInfo {
   } as SessionInfo;
 }
 
-/** 会话条目链（parentId 串起来；buildSessionPath 按它走） */
 class Chain {
   private last: string | null = null;
   private next = 0;
@@ -114,7 +112,6 @@ describe("buildContextReport", () => {
     expect(report.tools.items[1]!.family).toBe("common");
     expect(report.tools.families.map((family) => family.family)).toEqual(["query", "common"]);
 
-    // 消息层：两条 user + 两条 assistant + 一条工具结果
     expect(report.totals.messages).toBe(5);
     expect(report.totals.chars).toBe(
       report.system.chars + report.tools.chars + report.totals.leading.chars +
@@ -128,10 +125,9 @@ describe("buildContextReport", () => {
 
     expect(report.totals.turns).toBe(2);
     expect(report.turns.map((turn) => turn.index)).toEqual([1, 2]);
-    expect(report.turns[0]!.entryId).toBe("e2"); // 首轮 user 条目
+    expect(report.turns[0]!.entryId).toBe("e2");
     expect(report.turns[0]!.toolNames).toEqual(["get_chapter_text"]);
     expect(report.turns[0]!.user).toBe("第一轮的问题".length);
-    // assistant 桶 = 正文 + toolCall 参数（`JSON.stringify(arguments)`），与文档口径一致
     expect(report.turns[0]!.assistant).toBe("第一轮的回答".length + JSON.stringify({ offset: 0 }).length);
     expect(report.turns[0]!.toolResult).toBe("正文内容".length);
     for (const turn of report.turns) {
@@ -143,7 +139,6 @@ describe("buildContextReport", () => {
   it("lastRequest：真实 token = input + cacheRead + cacheWrite（不含 output），trailing 按投影算", () => {
     const chain = basicChain();
     const report = buildContextReport({ type: "chat", info: info(), entries: chain.entries });
-    // 第一条 assistant 带 usage；其后还有工具结果 + 一轮对话
     expect(report.lastRequest).toEqual({
       tokens: 1050,
       input: 100,
@@ -179,7 +174,6 @@ describe("buildContextReport", () => {
     const report = buildContextReport({ type: "chat", info: info(), entries: chain.entries });
     expect(report.compactions).toEqual([{ entryId: "e4", tokensBefore: 99_000, summaryChars: "摘要".length }]);
     expect(report.turns.map((turn) => turn.preview)).toEqual(["新问题"]);
-    // 压缩摘要不是 user 消息 ⇒ 进 leading
     expect(report.totals.leading.messages).toBe(1);
     expect(report.system.available).toBe(true);
   });
@@ -209,7 +203,6 @@ describe("buildContextReport", () => {
     chain.user("问题");
     const dropped = chain.assistant("被切换掉的分支", { input: 10, cacheRead: 0, cacheWrite: 0 });
     chain.user("另一条分支");
-    // 把被丢弃的条目从投影里去掉：模拟「文件里有、当前路径没有」
     const entries = chain.entries.filter((entry) => entry.id !== dropped.id);
     const report = buildContextReport({ type: "chat", info: info(), entries });
     expect(report.lastRequest).toBeUndefined();
@@ -221,7 +214,7 @@ describe("buildContextReport", () => {
     chain.user("问题");
     const report = buildContextReport({ type: "chat", info: info(), entries: chain.entries });
     expect(report.system.sections[0]!.chars).toBe(CONTEXT_REPORT_PREVIEW_CHARS + 20);
-    expect(report.system.sections[0]!.preview.length).toBe(CONTEXT_REPORT_PREVIEW_CHARS + 1); // 结尾一个省略号
+    expect(report.system.sections[0]!.preview.length).toBe(CONTEXT_REPORT_PREVIEW_CHARS + 1);
   });
 
   it("session 元信息来自投影与文件发现", () => {

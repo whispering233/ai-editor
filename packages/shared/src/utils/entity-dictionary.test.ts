@@ -1,6 +1,3 @@
-// 实体词典单测（口径：docs/design/80-text-analysis.md §3.2）
-// 只测纯函数：入典条件、最长优先、元字符转义、空词典退化、匹配的 ASCII 边界与 lastIndex 归零。
-
 import { describe, expect, it } from "vitest";
 import {
   buildEntityDictionary,
@@ -12,11 +9,11 @@ describe("buildEntityDictionary", () => {
   it("收 name 与 alias、去重、单字不入典、空条目剔除", () => {
     const dict = buildEntityDictionary([
       { name: "沈停云" },
-      { name: "沈停云" }, // 重复
+      { name: "沈停云" },
       { name: "顾明", alias: "小明" },
-      { name: "顾明", alias: "  小明  " }, // 去空白后重复
-      { name: "甲" }, // 单字不入典
-      { name: "   " }, // 空白剔除
+      { name: "顾明", alias: "  小明  " },
+      { name: "甲" },
+      { name: "   " },
       { name: "" },
     ]);
     expect(dict.words).toEqual(["沈停云", "小明", "顾明"]);
@@ -45,7 +42,6 @@ describe("buildEntityDictionary", () => {
 
   it("同长度词条按码元序（平台无关的稳定顺序）", () => {
     const dict = buildEntityDictionary([{ name: "乙乙" }, { name: "甲甲" }, { name: "丙丙" }]);
-    // 码元序：丙 U+4E19 < 乙 U+4E59 < 甲 U+7532（写死期望，不用 localeCompare 推）
     expect(dict.words).toEqual(["丙丙", "乙乙", "甲甲"]);
   });
 });

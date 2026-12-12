@@ -1,14 +1,3 @@
-// K3 事件投影测试：pi 会话事件 → SSE 帧（契约 = docs/api/80-api-chat.md 事件表 + 过滤约定）
-//
-// 硬性检查点：
-// - 丢弃表（内部状态事件 → null；未登记事件也 → null）
-// - `partial` 剥离（含 done/error 挂的完整消息）——帧的任意层级都不含大对象
-// - message_update 的 toolcall_* 附带 id/toolName（前端提前渲染用）
-// - thinking 降预览（全文不进帧）
-// - tool_execution_end 的 details 门控（提案工具 ∪ shared `TOOL_DETAILS_TO_CLIENT` 才下发；其它 AUTO 工具仍不下发）
-// - turn_end / agent_end 的 contextUsage（含 tokens/percent 为 null）与失败信息、usage
-// - assistant 的 message_end 的 speed（meter 喂入 / 无 meter / 非 assistant 三种情形）
-
 import { describe, expect, it } from "vitest";
 import type { ContextUsage } from "@earendil-works/pi-coding-agent";
 import type { ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
@@ -20,8 +9,6 @@ import {
 } from "../test-support/index.js";
 import { createPingFrame, createSessionFrame, toSseFrame, type SseProjectionOptions } from "./events.js";
 import { createSpeedMeter, SPEED_MIN_DURATION_MS, type SpeedMeter } from "./speed.js";
-
-// ============ 构造辅助 ============
 
 function user(text: string): UserMessage {
   return { role: "user", content: text, timestamp: 1_700_000_000_000 };
@@ -38,7 +25,6 @@ function toolResult(text: string, isError = false): ToolResultMessage {
   };
 }
 
-/** 帧里任意层级不允许出现的键（大对象/全量消息） */
 function collectKeys(value: unknown, keys = new Set<string>()): Set<string> {
   if (Array.isArray(value)) {
     for (const item of value) collectKeys(item, keys);
@@ -53,8 +39,6 @@ function collectKeys(value: unknown, keys = new Set<string>()): Set<string> {
   return keys;
 }
 
-// ============ 合成帧 ============
-
 describe("合成帧", () => {
   it("session：带 session_id（流首帧，客户端据此持久化当前会话）", () => {
     expect(createSessionFrame("sess-abc")).toEqual({ event: "session", data: { session_id: "sess-abc" } });
@@ -64,8 +48,6 @@ describe("合成帧", () => {
     expect(createPingFrame()).toEqual({ event: "ping", data: {} });
   });
 });
-
-// ============ 生命周期与轮次 ============
 
 describe("生命周期帧", () => {
   it("agent_start / turn_start → 空 data", () => {
@@ -88,8 +70,6 @@ describe("生命周期帧", () => {
     }
   });
 });
-
-// ============ 消息帧 ============
 
 describe("消息帧", () => {
   it("message_start / message_end：投影消息（user）", () => {
@@ -131,8 +111,6 @@ describe("消息帧", () => {
     expect(JSON.stringify(frame)).not.toContain(longThinking);
   });
 });
-
-// ============ message_update（增量） ============
 
 describe("message_update 投影", () => {
   it("剥离 partial（含完整消息快照），保留 delta 与 contentIndex", () => {
@@ -251,7 +229,6 @@ describe("message_update 投影", () => {
     });
     expect(collectKeys(toolEnd).has("partial")).toBe(false);
 
-    // thinking_end：整段思维链不得原样转发（客户端已从 thinking_delta 拿到全文）——降为预览 + 原长
     const longThinking = "思".repeat(5000);
     const withThinking = assistant([{ type: "thinking", thinking: longThinking }]);
     const thinkingEnd = toSseFrame(
@@ -284,8 +261,6 @@ describe("message_update 投影", () => {
     expect(toSseFrame(event)).toBeNull();
   });
 });
-
-// ============ 工具执行 ============
 
 describe("工具执行帧", () => {
   it("tool_execution_start / update：直通 id/name/args/partialResult", () => {
@@ -385,8 +360,6 @@ describe("工具执行帧", () => {
   });
 });
 
-// ============ 压缩 / 重试 ============
-
 describe("压缩与重试帧", () => {
   it("compaction_start / compaction_end", () => {
     expect(toSseFrame(asEvent({ type: "compaction_start", reason: "threshold" }))).toEqual({
@@ -441,8 +414,6 @@ describe("压缩与重试帧", () => {
     ).toEqual({ success: false, attempt: 3, finalError: "耗尽" });
   });
 });
-
-// ============ turn_end / agent_end ============
 
 describe("轮次结束与运行结束", () => {
   const usage: ContextUsage = { percent: 42, tokens: 42_000, contextWindow: 100_000 };
@@ -527,10 +498,7 @@ describe("轮次结束与运行结束", () => {
   });
 });
 
-// ============ 解码速度（assistant message_end 的 speed） ============
-
 describe("速度帧（speed）", () => {
-  /** 首字增量事件（meter 据此起表） */
   const firstDelta = (): AgentSessionEvent =>
     asEvent({
       type: "message_update",
@@ -543,7 +511,6 @@ describe("速度帧（speed）", () => {
       },
     });
 
-  /** assistant 收尾事件（带真实输出 token 数） */
   const assistantEnd = (output: number): AgentSessionEvent =>
     asEvent({ type: "message_end", message: assistant([{ type: "text", text: "答" }], { usage: { ...USAGE, output } }) });
 
@@ -552,7 +519,6 @@ describe("速度帧（speed）", () => {
     const meter = createSpeedMeter({ now: () => now });
     const options: SseProjectionOptions = { speedMeter: meter };
 
-    // 首字增量起表（该帧自身不带 speed）
     expect(toSseFrame(firstDelta(), options)?.data.speed).toBeUndefined();
     now += SPEED_MIN_DURATION_MS;
 
@@ -563,7 +529,6 @@ describe("速度帧（speed）", () => {
       tps: 100 / (SPEED_MIN_DURATION_MS / 1000),
     });
 
-    // 非 assistant 的 message_end 绝无 speed 键（同一 meter 已出过样本）
     expect(toSseFrame(asEvent({ type: "message_end", message: user("问") }), options)?.data.speed).toBeUndefined();
   });
 
@@ -588,8 +553,6 @@ describe("速度帧（speed）", () => {
     expect(seen).toEqual(["entry_appended", "turn_start"]);
   });
 });
-
-// ============ 通用不变量 ============
 
 describe("大对象剥离（通用不变量）", () => {
   it("覆盖全部被投影事件：帧里任意层级都没有 partial", () => {

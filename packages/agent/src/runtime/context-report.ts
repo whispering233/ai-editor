@@ -1,6 +1,3 @@
-// 会话上下文组成报告（调试页「会话上下文」的**唯一实现点**）：设计见 docs/design/20-context.md §2.2，契约见 docs/api/160-api-context.md。
-// **数据源零复刻**（全部建立在 buildSessionProjection + getCurrentSystemMessage / getCurrentTools 上，不重建装配）；token 只有 promptTokensOf 一处，图片计张数。
-
 import { getCurrentSystemMessage, getCurrentTools, type Tool } from "@earendil-works/pi-ai";
 import {
   buildSessionProjection,
@@ -24,7 +21,6 @@ import {
 } from "@whispering233/ai-editor-shared";
 import { promptTokensOf } from "./usage.js";
 
-/** 投影消息的结构化视图：只钉本报告真正读的两个字段（多角色消息本来也只能按结构读）。 */
 interface ContextMessage {
   role: string;
   content?: unknown;
@@ -32,11 +28,9 @@ interface ContextMessage {
   toolName?: string;
 }
 
-/** 每轮的分桶（顺序即展示顺序；`other` = custom / 分支摘要等） */
 const BUCKETS = ["user", "assistant", "toolResult", "thinking", "other"] as const;
 type Bucket = (typeof BUCKETS)[number];
 
-/** pi 的 system 段名 → 中文标签；**未知名原样回显段名**（不猜、不合并）。 */
 const SECTION_LABELS: Record<string, string> = {
   preamble: "内核提示词",
   project_context: "项目规则（AGENTS.md）",
@@ -55,7 +49,6 @@ interface Measurement {
   buckets: Record<Bucket, number>;
 }
 
-/** 字符口径的唯一定义处（见文件头） */
 function measureMessage(message: ContextMessage): Measurement {
   const buckets: Record<Bucket, number> = { user: 0, assistant: 0, toolResult: 0, thinking: 0, other: 0 };
   const role = message.role;
@@ -83,7 +76,6 @@ function measureMessage(message: ContextMessage): Measurement {
   return { chars, images, buckets };
 }
 
-/** 消息的纯文本（预览 / 全文用；不含工具参数） */
 function messageText(message: ContextMessage): string {
   const content = message.content;
   if (typeof content === "string") return content;
@@ -100,7 +92,6 @@ function messageText(message: ContextMessage): string {
     .join("\n");
 }
 
-/** 消息的完整文本（全文端点用：工具调用也落成文字行） */
 function messageDump(message: ContextMessage): string {
   const role = message.role;
   const content = message.content;
@@ -142,17 +133,14 @@ function truncateText(text: string): { text: string; chars: number; truncated: b
     : { text, chars, truncated: false };
 }
 
-/** 构造期可变（累加各桶），产出时即 `ContextReportTurn` */
 type MutableTurn = ContextReportTurn;
 
-/** 报告入参（`type` 只回显，不参与计算——目录由调用方按它解析） */
 export interface ContextReportInput {
   type: ContextSessionType;
   info: SessionInfo;
   entries: readonly SessionEntry[];
 }
 
-/** 会话上下文组成报告（纯函数：不做 IO、不落库、不调 LLM） */
 export function buildContextReport({ type, info, entries }: ContextReportInput): ContextReport {
   const projection = buildSessionProjection([...entries]);
   const systemMessage = getCurrentSystemMessage(projection.messages);
@@ -173,7 +161,7 @@ export function buildContextReport({ type, info, entries }: ContextReportInput):
   for (const projected of projection.entries) {
     for (const message of projected.messages) {
       const role = message.role;
-      if (role === "system") continue; // 段补丁不是上下文消息（解析后并入 system 层）
+      if (role === "system") continue;
       const measured = measureMessage(message);
       images += measured.images;
       messageCount += 1;
@@ -250,7 +238,6 @@ export function buildContextReport({ type, info, entries }: ContextReportInput):
   };
 }
 
-/** system 段清单：段值为 null 的段不出现（null = 该段被后续补丁删除） */
 function sectionList(systemMessage: {
   content: unknown;
   sections?: Record<string, string | null>;
@@ -264,14 +251,11 @@ function sectionList(systemMessage: {
       preview: preview(text),
     });
   };
-  // 强制提示词形态（`content` 非空、无段）在投影里只剩正文
   const content = systemMessage.content;
   if (typeof content === "string" && content !== "") push("content", content);
   for (const [name, value] of Object.entries(systemMessage.sections ?? {})) {
     if (typeof value === "string") push(name, value);
   }
-  // 投影里没有段 ≠ 没有系统提示：旧格式压缩条目没存 `systemMessage` 时整段丢失，
-  // 这里只按「投影为空」如实回报（`available` 由调用方判定），不猜原始文件里有什么。
   return sections;
 }
 
@@ -288,7 +272,6 @@ function measureTool(tool: Tool): ContextReport["tools"]["items"][number] {
   };
 }
 
-/** 家族汇总（只列实际出现的家族；按字符数降序，同值按家族名码元序） */
 function familySummary(
   items: ContextReport["tools"]["items"],
 ): ContextReport["tools"]["families"] {
@@ -316,8 +299,6 @@ function toolCallNames(message: ContextMessage): string[] {
     .map((part) => part.name as string);
 }
 
-/** 最近一次真实请求：usage 判定归 pi（`getLastAssistantUsage`），再按**对象同一性**定位那条回复；
- * 定位不到 = 它来自已被分支切换剔除的消息，整项省略（不给旧分支的数字）。 */
 function lastRequestOf(projection: ReturnType<typeof buildSessionProjection>): ContextReport["lastRequest"] {
   const usage = getLastAssistantUsage(projection.entries.map((entry) => entry.sourceEntry));
   if (usage === undefined) return undefined;
@@ -335,7 +316,6 @@ function lastRequestOf(projection: ReturnType<typeof buildSessionProjection>): C
   };
 }
 
-/** 按需全文（四种 kind）；未命中 → `null`（调用方转 404），kind 与参数不匹配也算未命中。 */
 export function renderContextText(entries: readonly SessionEntry[], query: ContextTextQuery): ContextTextRes | null {
   const projection = buildSessionProjection([...entries]);
   const dump = (text: string): ContextTextRes => ({ kind: query.kind, ...truncateText(text) });
@@ -381,7 +361,6 @@ export function renderContextText(entries: readonly SessionEntry[], query: Conte
     return dump(chunks.join("\n\n"));
   }
 
-  // summary：压缩摘要原文（按 entry id 定位；只在文件里，不在投影里也无所谓）
   const compaction = entries.find((entry) => entry.id === query.key && entry.type === "compaction") as
     | { summary?: string }
     | undefined;

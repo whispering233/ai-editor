@@ -1,20 +1,12 @@
-// 迁移 013：作家文风练习模型重建——旧两表（practice_targets / practice_samples）换为三表（practice_samples /
-// practice_free_pieces / practice_style_packs），2026-10；语义与不变式见 `docs/db/20-db-practice.md`、
-// `docs/design/60-practice.md` §5-6——一位预置作家 = 一个练习工作区，样本改挂工作区（`work_id` 可为 NULL）。
-// 纯 DDL（**无数据搬移**）：旧行随旧表丢弃（无法机械映射、可重录）。顺序固定 drop 旧索引 → drop 旧样本表 →
-// drop 旧目标表 → 建三张新表；幂等 = DROP/CREATE ... IF (NOT) EXISTS + user_version 门控；事务由 runMigrations 保证。
-
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";
 
-/** v12 旧练习两表的拆除（索引先于表；表已不存在时同样安全） */
 const DROP_LEGACY_PRACTICE_DDL = `
 DROP INDEX IF EXISTS idx_practice_samples_target;
 DROP TABLE IF EXISTS practice_samples;
 DROP TABLE IF EXISTS practice_targets;
 `;
 
-/** v13 练习三表 DDL（列序与 CREATE_TABLES_SQL 逐字同形；三表无外键、无索引） */
 const PRACTICE_TABLES_DDL = `
 CREATE TABLE IF NOT EXISTS practice_samples (
   id            TEXT PRIMARY KEY,          -- 'ps-*'

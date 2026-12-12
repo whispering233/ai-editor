@@ -1,4 +1,3 @@
-// 冒烟测试：验证 @whispering233/ai-editor-agent 入口可正常导入，且运行时装配面已导出
 import { describe, expect, it } from "vitest";
 import * as m from "./index";
 

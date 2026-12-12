@@ -1,4 +1,3 @@
-// 冒烟测试：验证 @whispering233/ai-editor-shared 入口可正常导入+ 类型断言
 import { describe, expect, expectTypeOf, it } from "vitest";
 import * as m from "./index.js";
 import type {
@@ -22,7 +21,6 @@ describe("@whispering233/ai-editor-shared 入口冒烟", () => {
     expect(m).not.toHaveProperty("apiSuccessSchema");
     expect(m).not.toHaveProperty("ENTITY_DATA_SCHEMAS");
     expect(m).not.toHaveProperty("errorCodeSchema");
-    // 推演 schema（`types/deduction.ts`）同样只经 `/schemas` 子路径供服务端使用
     expect(m).not.toHaveProperty("deductionParamsSchema");
     expect(m).not.toHaveProperty("submitDeductionRoundInputSchema");
   });
@@ -34,7 +32,6 @@ describe("@whispering233/ai-editor-shared 入口冒烟", () => {
   });
 });
 
-// 类型断言：字段形态与文档（/）一致
 describe("@whispering233/ai-editor-shared 类型（T1.1）", () => {
   it("Entity / EntitySummary 字段为 API 形态（camelCase）", () => {
     expectTypeOf<Entity>().toMatchTypeOf<{

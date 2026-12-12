@@ -1,7 +1,3 @@
-// 执行类工具测试：实体（create_entity / update_entity / delete_entity）
-// 覆盖：写路径正确性（创建 id 前缀 + data 落库 / 更新浅合并 + updated_at 刷新 /
-// 软删级联 relations+deltas 且本体保留）、失败语义（实体不存在/已软删抛错）、
-// 参数防御（缺字段抛错）
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -22,7 +18,6 @@ const temp = tempToolFixture("ai-editor-tools-exec-entity-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一,场景二]] 的大纲树 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -81,8 +76,8 @@ describe("update_entity", () => {
     const result = executeUpdateEntity(makeCtx(), makeProposal("propose_update_entity", { entity_id: row.id, patches: { status: "dead" } }));
     expect(result).toMatchObject({ id: row.id, updated: true });
     const updated = getEntity(temp.db, row.id)!;
-    expect(updated.data).toEqual({ role: "主角", status: "dead" }); // role 保留（浅合并）
-    expect(updated.updated_at >= row.updated_at).toBe(true); // updated_at 应用层刷新（快照比对）
+    expect(updated.data).toEqual({ role: "主角", status: "dead" });
+    expect(updated.updated_at >= row.updated_at).toBe(true);
   });
 
   it("实体不存在 → 抛错（fail-fast）", () => {
@@ -105,10 +100,9 @@ describe("delete_entity", () => {
     insertDelta(temp.db, { nodeId: "sc-1", targetType: "character", targetId: a.id, changes: [{ field: "hp", op: "set", to: 1 }], description: "d" });
     const result = executeDeleteEntity(makeCtx(), makeProposal("propose_delete_entity", { entity_id: a.id }));
     expect(result).toMatchObject({ id: a.id, deleted: true, cascaded: { relations: 1, deltas: 1 } });
- // 本体保留（回收站可还原），常规查询不可见
     expect(getEntity(temp.db, a.id)).toBeNull();
     expect(temp.db.prepare("SELECT id FROM entities WHERE id = ? AND deleted_at IS NOT NULL").get(a.id)).toBeDefined();
-    expect(listRelations(temp.db, {}, 3, temp.dir).relations).toHaveLength(0); // 关系级联软删
+    expect(listRelations(temp.db, {}, 3, temp.dir).relations).toHaveLength(0);
   });
 
   it("实体不存在/已软删 → 抛错（fail-fast）", () => {

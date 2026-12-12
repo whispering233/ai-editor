@@ -1,14 +1,9 @@
-// 提案类工具：实体（propose_create_entity / propose_update_entity / propose_delete_entity）。AI 不能直接修改数据——build 只**产出提案对象**，run 返回 `{ proposal_id, summary }`（不含预览细节，防 LLM 误以为已生效而重复提案）；**不落盘、不写任何数据**。
-// 生成时校验引用实体存在且未软删，并采集 `updated_at` 快照供确认时比对；参数单源 = `./schemas`（见 docs/api/tool-calling.md §提案类）。
-
 import { getEntity } from "@whispering233/ai-editor-db";
 import type { ProposeCreateEntityArgs, ProposeDeleteEntityArgs, ProposeUpdateEntityArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
 import { buildProposal, proposalRun, refEntity, type Proposal } from "./types.js";
 
-/** 产出创建实体提案（无引用对象——新实体 id 由执行时生成） */
 export function buildProposeCreateEntity(ctx: ToolContext, args: ProposeCreateEntityArgs): Proposal {
- // 引用为空：不依赖任何现存对象（type/name/data 已由 schema 校验）
   return buildProposal(
     ctx,
     "propose_create_entity",
@@ -18,10 +13,8 @@ export function buildProposeCreateEntity(ctx: ToolContext, args: ProposeCreateEn
   );
 }
 
-/** propose_create_entity run：中止检查 + 产出裁剪结果 */
 export const runProposeCreateEntity = proposalRun(buildProposeCreateEntity);
 
-/** 产出更新实体提案（引用实体存在 + updated_at 快照） */
 export function buildProposeUpdateEntity(ctx: ToolContext, args: ProposeUpdateEntityArgs): Proposal {
   const entity = getEntity(ctx.db, args.entity_id);
   if (entity === null) {
@@ -37,10 +30,8 @@ export function buildProposeUpdateEntity(ctx: ToolContext, args: ProposeUpdateEn
   );
 }
 
-/** propose_update_entity run */
 export const runProposeUpdateEntity = proposalRun(buildProposeUpdateEntity);
 
-/** 产出删除实体提案（软删 + 级联关系与 Delta，可回收站还原） */
 export function buildProposeDeleteEntity(ctx: ToolContext, args: ProposeDeleteEntityArgs): Proposal {
   const entity = getEntity(ctx.db, args.entity_id);
   if (entity === null) {
@@ -55,5 +46,4 @@ export function buildProposeDeleteEntity(ctx: ToolContext, args: ProposeDeleteEn
   );
 }
 
-/** propose_delete_entity run */
 export const runProposeDeleteEntity = proposalRun(buildProposeDeleteEntity);

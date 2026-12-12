@@ -1,4 +1,3 @@
-// 行内补全输出规则（shared 纯函数，服务端止损与客户端显示共用）
 import { describe, expect, it } from "vitest";
 import { INLINE_SUGGESTION_BEFORE_CHARS, MAX_INLINE_SUGGESTION_CHARS } from "../constants/inline-suggestion.js";
 import { isCompletionOverflow, trimCompletionText } from "./inline-suggestion.js";

@@ -1,8 +1,3 @@
-// 小说导出纯函数走查（md zip + 整本 TXT）：条目路径拼接（卷内章 / 无可见章的卷空目录 / 直挂 root 章）、
-// 条目顺序 = 大纲树序阅读序（直挂 root 章与无章卷目录按树位置交错）、空卷名 / 空章名、书名段 sanitize
-// （含 `/` 与超长）、软删卷与软删章不出现、章正文组装、下载文件名；TXT 的两种排版、CRLF / 末尾换行、
-// 标题原始名。契约：`docs/api/10-api-project.md` §`GET /api/v1/project/export-novel` /
-// §`GET /api/v1/project/export-novel-txt`；编号来源 = `numberVisibleOutline`。
 import { describe, expect, it } from "vitest";
 import type { OutlineTree } from "../types/outline.js";
 import { outlineNodes } from "../test-support/index.js";
@@ -19,11 +14,6 @@ import {
 
 const T = "2026-09-01T10:00:00Z";
 
-/**
- * 用例树（书名「我的书」）：vol-1「第一卷」→ ch-1「起点」/ ch-2（**空章名**）；
- * vol-empty（**空卷名**、无章）；vol-soft（软删整卷，含 ch-s1）；vol-2「第二卷」→ ch-3 / ch-d1（软删章）；
- * ch-9（存量直挂 root）。
- */
 const { tree: outlineTree, node } = outlineNodes(T);
 
 function tree(): OutlineTree {
@@ -81,7 +71,7 @@ describe("buildNovelExportEntries（zip 条目：路径 + 顺序）", () => {
         chapterLabel: "第2章",
         chapterTitle: "  ",
       },
-      { kind: "dir", path: "我的书/第2卷/" }, // 空卷名 → 只留标签；卷下无章 → 空目录条目
+      { kind: "dir", path: "我的书/第2卷/" },
       {
         kind: "chapter",
         path: "我的书/第3卷 第二卷/第3章 第三章.md",
@@ -91,7 +81,7 @@ describe("buildNovelExportEntries（zip 条目：路径 + 顺序）", () => {
       },
       {
         kind: "chapter",
-        path: "我的书/第4章 直挂章.md", // 直挂 root 章：不进任何卷目录，章号照常连续
+        path: "我的书/第4章 直挂章.md",
         chapterId: "ch-9",
         chapterLabel: "第4章",
         chapterTitle: "直挂章",
@@ -202,11 +192,6 @@ describe("novelExportZipFileName（下载文件名）", () => {
   });
 });
 
-// ============ 整本纯文本（TXT） ============
-// 契约：`docs/api/10-api-project.md` §`GET /api/v1/project/export-novel-txt`。块由调用方按阅读序
-// 排好（卷标题 / 章标题 + 正文），本模块只负责排版、CRLF 与末尾换行。
-
-/** 阅读序块：卷 1 → 章 1（两段）/ 章 2（空章）→ 卷 2 → 章 3（存量直挂 root 的章） */
 const txtBlocks: NovelTxtBlock[] = [
   { kind: "volume", label: "第1卷 风起" },
   { kind: "chapter", label: "第1章 初见", text: "第一段。\n\n第二段。" },

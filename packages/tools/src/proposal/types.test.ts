@@ -1,7 +1,3 @@
-// 提案公共层测试：提案对象结构（buildProposal）+ 端点/节点/伏笔解析辅助
-// 覆盖：proposal_id prop_ 前缀 / type/args/project_id/references 快照/summary/createdAt 结构完整、
-// refEntity/refRelation/refOutlineNode/refOutlineNodeExists 快照取值、resolveEndpoint 实体/大纲节点
-// 识别与软删拒绝、requireOutlineNode/requireHook 类型一致性、signal aborted
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -27,7 +23,6 @@ const temp = tempToolFixture("ai-editor-tools-prop-types-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一,场景二]] 的大纲树 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -60,7 +55,6 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-/** 直接改 outline.json 软删指定节点（temp.db 无大纲软删 API，测试直写） */
 function softDeleteNode(nodeId: string): void {
   const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId);
@@ -82,10 +76,10 @@ describe("buildProposal（提案对象结构）", () => {
     expect(proposal.proposal_id.startsWith("prop_")).toBe(true);
     expect(proposal.type).toBe("propose_update_entity");
     expect(proposal.args).toEqual({ entity_id: "char-1", patches: { status: "dead" } });
-    expect(proposal.project_id).toBe("proj-test"); // 项目绑定
-    expect(proposal.references).toEqual(sampleRefs); // 引用快照原样携带
+    expect(proposal.project_id).toBe("proj-test");
+    expect(proposal.references).toEqual(sampleRefs);
     expect(proposal.summary).toBe("更新实体「阿强」的 1 个字段");
-    expect(Number.isNaN(Date.parse(proposal.createdAt))).toBe(false); // ISO 8601（应用层写入约定）
+    expect(Number.isNaN(Date.parse(proposal.createdAt))).toBe(false);
   });
 
   it("proposal_id 每次生成唯一（prop_ 前缀 + nanoid）", () => {

@@ -1,6 +1,3 @@
-// 分析类工具：伏笔分析（5 个：analyze_hook_health / trace_hook_lifecycle / suggest_hook_payoff / find_hook_opportunities / detect_hook_conflicts）。
-// 章级锚点与指标口径见 docs/api/tool-calling.md §伏笔分析工具 与 docs/design/10-data-model.md §4；half_life 缺省取 shared `DEFAULT_HALF_LIFE`（数值单源），payoff_timing 缺失 → slow_burn，无章号 → null（不猜测）；`_health` 是运行时计算，**不入库**、不写回 `data`。
-
 import { findOutlineNode, getEntity, listEntityRows, listHooksWrittenUnresolved, listRelations, readOutlineFile } from "@whispering233/ai-editor-db";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import { DEFAULT_HALF_LIFE, PAYOFF_TIMING } from "@whispering233/ai-editor-shared";
@@ -20,25 +17,15 @@ import type {
   TraceHookLifecycleArgs,
 } from "../schemas/index.js";
 
-// ============ 数据收集（一次查询层调用支撑全量分析） ============
-
-/** 单个伏笔的完整上下文（实体 + 生命周期关系分组，源数据均来自 db 查询层） */
 export interface HookRecord {
   entity: EntityRow;
- /** 埋设节点关系（outline_node → hook，plants） */
   plants: RelationRecord[];
- /** 推进节点关系（advances） */
   advances: RelationRecord[];
- /** 回收节点关系（resolves） */
   resolves: RelationRecord[];
- /** 本 hook 依赖的其他 hook（source=本 hook，depends_on） */
   dependsOn: RelationRecord[];
- /** 依赖本 hook 的其他 hook（target=本 hook，depends_on——循环依赖检测用） */
   dependedOnBy: RelationRecord[];
 }
 
-/** 收集全部非软删伏笔及其生命周期关系（一次 listEntityRows + 两次 listRelations 查询层调用）。
- * status 缺失的 hook 视为 planted（生命周期：创建即埋设）——hookStatuses 供 blocked 判定。 */
 export function collectHooksFrom(
   hookRows: readonly EntityRow[],
   hookTargetRelations: readonly RelationRecord[],
@@ -53,7 +40,6 @@ export function collectHooksFrom(
     const status = entity.data.status;
     hookStatuses.set(entity.id, typeof status === "string" && status !== "" ? status : "planted");
   }
- // 指向 hook 的关系（plants/advances/resolves 的 target 均为 hook；depends_on 单独处理）
   for (const r of hookTargetRelations) {
     const rec = hooks.get(r.targetId);
     if (rec === undefined) continue;
@@ -61,7 +47,6 @@ export function collectHooksFrom(
     else if (r.relationType === "advances") rec.advances.push(r);
     else if (r.relationType === "resolves") rec.resolves.push(r);
   }
- // depends_on 全量：双向登记（source=依赖方、target=被依赖方）
   for (const r of dependsRelations) {
     const source = hooks.get(r.sourceId);
     const target = hooks.get(r.targetId);
@@ -71,7 +56,6 @@ export function collectHooksFrom(
   return { hooks, hookStatuses };
 }
 
-/** 取数入口（工具面）：全量 hook 实体行 + 两类关系查询，交给 `collectHooksFrom`。 */
 function collectHooks(ctx: ToolContext, signal?: AbortSignal): { hooks: Map<string, HookRecord>; hookStatuses: Map<string, string> } {
   const hookRows = listEntityRows(ctx.db, ["hook"]);
   const hookTargetRelations = listRelations(ctx.db, { targetType: "hook" }, 1, ctx.outlineDir).relations;
@@ -79,30 +63,17 @@ function collectHooks(ctx: ToolContext, signal?: AbortSignal): { hooks: Map<stri
   return collectHooksFrom(hookRows, hookTargetRelations, dependsRelations, signal);
 }
 
-// ============ _health 指标 ============
-
-/** 单 hook 健康指标（指标名与 逐字对齐） */
 export interface HookHealth {
- /** 当前章节 - 埋设章节（无 plants 或当前章节未定 → null） */
   age: number | null;
- /** 当前章节 - 最后活跃章节（advances 最新；无 advances → 埋设章；无埋设 → null） */
   dormancy: number | null;
- /** dormancy > half_life（缺数据 → null） */
   stale: boolean | null;
- /** age > half_life * 2（缺数据 → null） */
   overdue: boolean | null;
- /** expected_resolve_node_id 已设置：current >= 该节点章节序；未设置/节点无章号 → null（不猜测） */
   ready_to_resolve: boolean | null;
- /** 存在依赖（depends_on）尚未 resolved */
   blocked: boolean;
- /** 阻塞本 hook 的依赖 hook id 列表 */
   blocked_by: string[];
- /** 半衰期（显式 half_life 优先；缺省按 payoff_timing 映射） */
   half_life: number;
 }
 
-/** half_life 缺省映射：显式 half_life（正数）优先，未设置按 payoff_timing 取 DEFAULT_HALF_LIFE，payoff_timing 缺失/非法 → slow_burn（长线保守，避免过早判 stale 误报）。
- * 防御：trunc 后再次检查 > 0——0 < half_life < 1（如 0.5）截断为 0 会让 stale/overdue 恒真，此时退化走 payoff_timing 映射（oracle 修复轮）。 */
 export function resolveHalfLife(data: Record<string, unknown>): number {
   if (typeof data.half_life === "number" && Number.isFinite(data.half_life) && data.half_life > 0) {
     const truncated = Math.trunc(data.half_life);
@@ -115,7 +86,6 @@ export function resolveHalfLife(data: Record<string, unknown>): number {
   return DEFAULT_HALF_LIFE.slow_burn;
 }
 
-/** 关系源节点章节序列表（过滤无章号节点；plants 取最早埋设、advances 取最新推进） */
 function chapterNumbersOf(chapterIndex: ChapterIndex, relations: readonly RelationRecord[]): number[] {
   const out: number[] = [];
   for (const r of relations) {
@@ -125,7 +95,6 @@ function chapterNumbersOf(chapterIndex: ChapterIndex, relations: readonly Relati
   return out;
 }
 
-/** 健康指标计算（**纯函数，不修改任何输入**——绝不写回 `data`）：age / dormancy 的口径与 stale / overdue / readyToResolve / blocked 见 `HookHealth`（判据单源 = docs/design/85-diagnostics.md §2.4）。 */
 export function computeHookHealth(
   chapterIndex: ChapterIndex,
   rec: HookRecord,
@@ -144,8 +113,6 @@ export function computeHookHealth(
   const stale = dormancy !== null ? dormancy > halfLife : null;
   const overdue = age !== null ? age > halfLife * 2 : null;
 
- // ready_to_resolve：expected_resolve_node_id 已设置 → current >= 节点章节序；否则未计算（不猜测）。指向软删/不存在节点 → null
- // （软删节点不可作为兑现依据，与 consistency R4「兑现节点软删报 error」同口径，指标不基于不可见节点计算）
   let readyToResolve: boolean | null = null;
   const expectedNodeId = rec.entity.data.expected_resolve_node_id;
   if (typeof expectedNodeId === "string" && expectedNodeId !== "") {
@@ -155,8 +122,6 @@ export function computeHookHealth(
     }
   }
 
- // blocked：本 hook 依赖（depends_on 的 target）尚未 resolved（abandoned 亦未回收 → 永久阻塞）；软删的依赖 hook 不阻塞
- // （软删对象不可见——MVP 取舍：回收站对象不参与健康判定，符合「不可见即不存在」语义）
   const blockedBy: string[] = [];
   for (const r of rec.dependsOn) {
     const status = hookStatuses.get(r.targetId);
@@ -175,45 +140,30 @@ export function computeHookHealth(
   };
 }
 
-// ============ analyze_hook_health（伏笔健康总览） ============
-
-/** 「已写未回收」条目（snake_case 输出；数据源 = db `listHooksWrittenUnresolved`） */
 export interface WrittenUnresolvedHook {
   id: string;
   name: string;
   status: HookStatus;
   expected_resolve_node_id: string;
-  /** 预计回收章的全局章序号（`deriveChapterOrder` 口径） */
   expected_resolve_chapter_number: number;
   expected_resolve_chapter_title: string;
 }
 
-/** 伏笔健康总览结果（analyze_hook_health 返回结构，字段名逐字对齐 snake_case） */
 export interface HookHealthOverview {
- /** 当前章节（current_position 口径；未设置时退化树末章） */
   current_chapter: number | null;
- /** 活跃伏笔数（status ∈ planted/progressing） */
   active_count: number;
- /** 休眠超过半衰期的活跃伏笔 id */
   stale: string[];
- /** 埋设超过两倍半衰期的活跃伏笔 id（**时间衰减**口径，与 written_unresolved 无关） */
   overdue: string[];
- /** 预计回收章**已写正文**却仍未回收的活跃伏笔（写作进度口径，看正文是否已写，不看龄期） */
   written_unresolved: WrittenUnresolvedHook[];
- /** 被依赖阻塞的伏笔（blocked）及其阻塞源 */
   blocked_chains: { hookId: string; blockedBy: string[] }[];
- /** 人类可读警告（stale/overdue/blocked 各一条） */
   warnings: string[];
 }
 
-/** 活跃判定（status 缺失视为 planted—— 生命周期创建即埋设） */
 function isActive(hookStatuses: ReadonlyMap<string, string>, hookId: string): boolean {
   const status = hookStatuses.get(hookId) ?? "planted";
   return status === "planted" || status === "progressing";
 }
 
-/** 伏笔健康总览（analyze_hook_health，无参全项目扫描）：仅统计活跃伏笔（planted/progressing），_health 为运行时计算、不写回 data。
- * `written_unresolved` 是「预计回收章已写正文、伏笔仍未回收」的写作进度口径（db `listHooksWrittenUnresolved` 单查询），与 `overdue`（龄期 > 半衰期×2 的时间衰减）各自独立——同名不同义会让模型误改；输出按 hook id 升序，signal 循环中检查。 */
 export function analyzeHookHealthFrom(
   chapterIndex: ChapterIndex,
   hooks: ReadonlyMap<string, HookRecord>,
@@ -250,7 +200,6 @@ export function analyzeHookHealthFrom(
       overview.warnings.push(`「${name}」被「${blockers}」阻塞（依赖尚未回收）`);
     }
   }
- // 稳定排序（输出可预测）
   overview.stale.sort();
   overview.overdue.sort();
   overview.blocked_chains.sort((a, b) => (a.hookId < b.hookId ? -1 : a.hookId > b.hookId ? 1 : 0));
@@ -271,36 +220,25 @@ export function runAnalyzeHookHealth(ctx: ToolContext, _args: AnalyzeHookHealthA
   return analyzeHookHealthFrom(chapterIndex, hooks, hookStatuses, written, signal);
 }
 
-// ============ trace_hook_lifecycle（生命周期追踪） ============
-
-/** 生命周期节点事件（trace_hook_lifecycle） */
 export interface HookNodeEvent {
   nodeId: string;
   nodeName: string;
- /** 所属章序号（节点无章号 → null） */
   chapter: number | null;
 }
 
-/** 生命周期追踪结果（trace_hook_lifecycle(hook_id) 返回结构，字段名逐字对齐 snake_case） */
 export interface HookLifecycle {
   hook: EntityRow;
   plant: HookNodeEvent | null;
- /** 推进节点（按章节序升序） */
   advances: HookNodeEvent[];
   resolve: HookNodeEvent | null;
- /** 当前休眠章数（current - 最后活跃章；缺数据 → null） */
   dormancy: number | null;
- /** 时间线图（plant → advances → resolve 按章节序合并） */
   timeline_graph: { events: (HookNodeEvent & { kind: "plant" | "advance" | "resolve" })[] };
 }
 
-/** 关系 → 节点事件（source 为大纲节点；name 取 outline title） */
 function toNodeEvent(tree: ReturnType<typeof readOutlineFile>, chapterIndex: ChapterIndex, r: RelationRecord): HookNodeEvent {
   return { nodeId: r.sourceId, nodeName: outlineNodeName(tree, r.sourceId), chapter: chapterIndex.chapterOf(r.sourceId) };
 }
 
-/** 生命周期追踪（trace_hook_lifecycle(hook_id)）。 hook 不存在/已软删 → null（查询无结果）；plant 取最早埋设节点、
- * resolve 取最新回收节点； dormancy 口径与 _health 一致（advances 最新，无 advances → 埋设章）。 */
 export function runTraceHookLifecycle(ctx: ToolContext, args: TraceHookLifecycleArgs, signal?: AbortSignal): HookLifecycle | null {
   const entity = getEntity(ctx.db, args.hook_id);
   if (entity === null || entity.type !== "hook") return null;
@@ -313,19 +251,15 @@ export function runTraceHookLifecycle(ctx: ToolContext, args: TraceHookLifecycle
   const advances = relations.filter((r) => r.relationType === "advances").map((r) => toNodeEvent(tree, chapterIndex, r));
   const resolves = relations.filter((r) => r.relationType === "resolves").map((r) => toNodeEvent(tree, chapterIndex, r));
 
- // plant 取最早（章节序 min；无章号节点按原序保留）、resolve 取最新
   const byChapter = (a: HookNodeEvent, b: HookNodeEvent): number => (a.chapter ?? Infinity) - (b.chapter ?? Infinity);
   const plant = plants.length > 0 ? [...plants].sort(byChapter)[0] : null;
   const resolve = resolves.length > 0 ? [...resolves].sort(byChapter).reverse()[0] : null;
   advances.sort(byChapter);
 
- // dormancy：current - 最后活跃章（advances 最新或埋设章；公式仅计 advances——
- // resolve 不参与，回收后休眠语义由 status=resolved 表达）
   const lastActive = advances.length > 0 ? advances[advances.length - 1].chapter : plant?.chapter ?? null;
   const dormancy =
     chapterIndex.currentChapter !== null && lastActive !== null ? chapterIndex.currentChapter - lastActive : null;
 
- // 时间线图：plant/advance/resolve 按章节序合并
   const events: HookLifecycle["timeline_graph"]["events"] = [
     ...(plant !== null ? [{ ...plant, kind: "plant" as const }] : []),
     ...advances.map((e) => ({ ...e, kind: "advance" as const })),
@@ -335,16 +269,11 @@ export function runTraceHookLifecycle(ctx: ToolContext, args: TraceHookLifecycle
   return { hook: entity, plant, advances, resolve, dormancy, timeline_graph: { events } };
 }
 
-// ============ suggest_hook_payoff（回收建议） ============
-
-/** 回收建议结果（suggest_hook_payoff(hook_id) 返回结构） */
 export interface HookPayoffSuggestion {
   at_node: string;
   reason: string;
 }
 
-/** 回收建议（suggest_hook_payoff(hook_id)）：候选 = 大纲中**当前章节之后**（含当前章）的**章**节点（非软删），排除已回收节点（锚点仅章，
- * 与 REST/提案层 plants·advances·resolves 口径一致）；理想回收点 = 埋设章 + 半衰期（节奏匹配），按距离升序取前若干条；hook 不存在/已软删 → null。 */
 export function runSuggestHookPayoff(ctx: ToolContext, args: SuggestHookPayoffArgs, signal?: AbortSignal): { suggestions: HookPayoffSuggestion[] } | null {
   const entity = getEntity(ctx.db, args.hook_id);
   if (entity === null || entity.type !== "hook") return null;
@@ -355,16 +284,14 @@ export function runSuggestHookPayoff(ctx: ToolContext, args: SuggestHookPayoffAr
   const halfLife = resolveHalfLife(entity.data);
   const plants = listRelations(ctx.db, { targetType: "hook", targetId: args.hook_id, relationType: "plants" }, 1, ctx.outlineDir).relations;
   const plantChapters = chapterNumbersOf(chapterIndex, plants);
-  if (plantChapters.length === 0) return { suggestions: [] }; // 无埋设记录 → 无法基于节奏建议
+  if (plantChapters.length === 0) return { suggestions: [] };
   const plantChapter = Math.min(...plantChapters);
   const idealChapter = plantChapter + halfLife;
 
- // 已回收节点（排除）
   const resolvedNodes = new Set(
     listRelations(ctx.db, { targetType: "hook", targetId: args.hook_id, relationType: "resolves" }, 1, ctx.outlineDir).relations.map((r) => r.sourceId),
   );
 
- // 候选章：章节序 >= 当前章（current 未定 → 全部）
   interface ChapterCandidate {
     nodeId: string;
     nodeName: string;
@@ -393,15 +320,11 @@ export function runSuggestHookPayoff(ctx: ToolContext, args: SuggestHookPayoffAr
   return { suggestions };
 }
 
-// ============ find_hook_opportunities（埋设机会发现） ============
-
-/** 埋设机会结果（find_hook_opportunities(outline_node_id) 返回结构） */
 export interface HookOpportunity {
   category: string;
   reason: string;
 }
 
-/** 埋设机会发现（find_hook_opportunities）：输入**只接受章节点**（非章 → 抛错，同 `propose_add_delta`；不存在 / 已软删 → null）。R1–R4 → 建议类型的映射、章级聚合、最典型判据与软删排除见 docs/api/tool-calling.md §伏笔分析工具 —— 软删节点**及其整棵子树**不参与任何规则、计数与分母。 */
 export function runFindHookOpportunities(ctx: ToolContext, args: FindHookOpportunitiesArgs, signal?: AbortSignal): { opportunities: HookOpportunity[] } | null {
   const tree = readOutlineFile(ctx.outlineDir);
   const node = findOutlineNode(tree, args.outline_node_id);
@@ -411,14 +334,12 @@ export function runFindHookOpportunities(ctx: ToolContext, args: FindHookOpportu
     throw new Error(`埋设机会分析仅支持章节点（卷/场景无章级叙事特征）: ${args.outline_node_id}`);
   }
 
- // 子树节点集合（本章 + 其下场景）；场景节点单独收集供 R3/R4 读麦基字段。**软删子树整体跳过**（软删节点与其后代均不可见，与大纲/实体可见性同款口径）——
- // 否则软删场景会被计入 R3/R4 分母、并能当选「最典型」，subtreeIds 也会混入不可见节点
   const subtreeIds = new Set<string>([node.id]);
   const scenes: OutlineFileNode[] = [];
   const collect = (children: readonly OutlineFileNode[] | undefined): void => {
     if (children === undefined) return;
     for (const child of children) {
-      if (child.deleted === true) continue; // 软删节点不可见，其整棵子树一并不可见
+      if (child.deleted === true) continue;
       subtreeIds.add(child.id);
       if (child.type === "scene") scenes.push(child);
       collect((child as { children?: readonly OutlineFileNode[] }).children);
@@ -428,14 +349,12 @@ export function runFindHookOpportunities(ctx: ToolContext, args: FindHookOpportu
 
   const opportunities: HookOpportunity[] = [];
 
- // R1：本章（或其场景）尚无伏笔埋设
   const plantsCount = listRelations(ctx.db, { sourceType: "outline_node", relationType: "plants" }, 1, ctx.outlineDir)
     .relations.filter((r) => subtreeIds.has(r.sourceId)).length;
   if (plantsCount === 0) {
     opportunities.push({ category: "mystery", reason: "本章尚无伏笔埋设，适合设置悬念/谜团类伏笔（mystery）" });
   }
 
- // R2：在场角色数（appears_in 目标 = 本章或其场景；按角色去重）
   const cast = new Set(
     listRelations(ctx.db, { targetType: "outline_node", relationType: "appears_in" }, 1, ctx.outlineDir)
       .relations.filter((r) => subtreeIds.has(r.targetId))
@@ -445,7 +364,6 @@ export function runFindHookOpportunities(ctx: ToolContext, args: FindHookOpportu
     opportunities.push({ category: "relationship", reason: `本章有 ${cast.size} 个角色在场，适合人物关系类伏笔（relationship）` });
   }
 
- // R3：任一场景冲突含外部层面（命中集 + 最典型 = 先序第一个命中）
   const extraPersonalHits = scenes.filter((scene) => {
     const levels = scene.data?.conflict_levels;
     return Array.isArray(levels) && levels.includes("extra_personal");
@@ -460,7 +378,6 @@ export function runFindHookOpportunities(ctx: ToolContext, args: FindHookOpportu
     });
   }
 
- // R4：任一场景价值转向（命中集 + 最典型 = 先序第一个命中）
   const shiftedHits = scenes.filter((scene) => {
     const from = scene.data?.value_from;
     const to = scene.data?.value_to;
@@ -480,9 +397,6 @@ export function runFindHookOpportunities(ctx: ToolContext, args: FindHookOpportu
   return { opportunities };
 }
 
-// ============ detect_hook_conflicts（伏笔矛盾检测） ============
-
-/** 伏笔矛盾结果（detect_hook_conflicts() 返回结构） */
 export interface HookConflict {
   hook_a: string;
   hook_b: string;
@@ -490,7 +404,6 @@ export interface HookConflict {
   description: string;
 }
 
-/** 伏笔矛盾检测（detect_hook_conflicts，无参全项目扫描）：R1–R4 规则与「只检二元互依赖」的 MVP 限制见 docs/api/tool-calling.md §伏笔分析工具；输出按 (hook_a, hook_b) 稳定排序。 */
 export function runDetectHookConflicts(ctx: ToolContext, _args: DetectHookConflictsArgs, signal?: AbortSignal): { conflicts: HookConflict[] } {
   const chapterIndex = buildChapterIndex(ctx);
   const { hooks, hookStatuses } = collectHooks(ctx, signal);
@@ -499,8 +412,6 @@ export function runDetectHookConflicts(ctx: ToolContext, _args: DetectHookConfli
   for (const [hookId, rec] of hooks) {
     throwIfAborted(signal);
     const name = rec.entity.name;
- // R1 循环依赖：A 依赖 B 且 B 依赖 A（**仅二元互依赖**，见函数头限制注释；
- // 每对只报一次——仅字典序小者视角检查，hook_a < hook_b）
     for (const r of rec.dependsOn) {
       const other = hooks.get(r.targetId);
       if (other === undefined) continue;
@@ -513,7 +424,6 @@ export function runDetectHookConflicts(ctx: ToolContext, _args: DetectHookConfli
           description: `伏笔「${name}」与「${otherName}」互相依赖（循环依赖），永远无法同时回收`,
         });
       }
- // R2 依赖已废弃
       if (hookStatuses.get(r.targetId) === "abandoned") {
         conflicts.push({
           hook_a: hookId,
@@ -523,7 +433,6 @@ export function runDetectHookConflicts(ctx: ToolContext, _args: DetectHookConfli
         });
       }
     }
- // R3/R4 时间悖论（对比章节序；无章号节点跳过——不做宽松猜测）
     const plantChapters = chapterNumbersOf(chapterIndex, rec.plants);
     if (plantChapters.length > 0) {
       const plantChapter = Math.min(...plantChapters);

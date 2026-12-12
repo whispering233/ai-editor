@@ -1,7 +1,3 @@
-// 提案类工具测试：实体（propose_create/update/delete_entity）
-// 覆盖：tool_result 仅 { proposal_id(prop_ 前缀), summary } 无预览细节（2026-08 修订）/
-// **不落盘**（调用后实体零变化——与执行工具对比的核心差异）/
-// 引用不存在/已软删抛错/ signal aborted（AbortedError）
 import { describe, expect, it } from "vitest";
 
 import type { ToolContext } from "../context.js";
@@ -27,7 +23,7 @@ function makeCtx(): ToolContext {
 describe("propose_create_entity", () => {
   it("tool_result 仅 { proposal_id, summary }：prop_ 前缀 + 一句话摘要，无预览细节", () => {
     const result = runProposeCreateEntity(makeCtx(), { type: "character", name: "阿强", data: { role: "主角" } });
-    expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]); // 不含 preview/diff 等预览字段
+    expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.proposal_id.startsWith("prop_")).toBe(true);
     expect(result.summary).toBe("创建实体「阿强」（character）");
   });
@@ -55,7 +51,6 @@ describe("propose_update_entity", () => {
     const result = runProposeUpdateEntity(makeCtx(), { entity_id: row.id, patches: { status: "dead" } });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toContain("更新实体「阿强」的 1 个字段");
- // 快照语义：软删/编辑会更新 updated_at，此处实体未动，快照即创建时刻
     const fresh = getEntity(temp.db, row.id)!;
     expect(fresh.updated_at).toBe(row.updated_at);
   });
@@ -64,7 +59,7 @@ describe("propose_update_entity", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强", data: { status: "alive" } });
     runProposeUpdateEntity(makeCtx(), { entity_id: row.id, patches: { status: "dead", role: "主角" } });
     const fresh = getEntity(temp.db, row.id)!;
-    expect(fresh.data).toEqual({ status: "alive" }); // patches 未写入
+    expect(fresh.data).toEqual({ status: "alive" });
     expect(fresh.updated_at).toBe(row.updated_at);
   });
 
@@ -97,7 +92,7 @@ describe("propose_delete_entity", () => {
     expect(result.summary).toContain("删除实体「阿强」");
     const fresh = getEntity(temp.db, row.id)!;
     expect(fresh).not.toBeNull();
-    expect(fresh.deleted_at).toBeNull(); // 未被软删
+    expect(fresh.deleted_at).toBeNull();
   });
 
   it("引用不存在 / 已软删 → 抛错", () => {

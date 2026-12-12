@@ -1,5 +1,3 @@
-// 大纲可见性单测（软删节点整棵子树过滤的唯一实现）
-// 覆盖：软删章 / 软删卷连带整棵子树 / 未删节点不复制 / 叶子原样 / 顺序保持 / 不改原树。
 import { describe, expect, it } from "vitest";
 import { filterDeletedTree, isVisibleNode, stripDeletedNodes } from "./outline-visibility.js";
 
@@ -40,7 +38,6 @@ describe("stripDeletedNodes / filterDeletedTree", () => {
           title: "卷二（已删）",
           updated_at: T0,
           deleted: true,
-          // 软删只打在被删节点上：子章自身 deleted 仍缺省
           children: [chapter("ch-3")],
         },
         chapter("ch-4"),
@@ -49,7 +46,6 @@ describe("stripDeletedNodes / filterDeletedTree", () => {
     const filtered = filterDeletedTree(tree);
     expect(filtered.children?.map((node) => node.id)).toEqual(["vol-1", "ch-4"]);
     expect(filtered.children?.[0].children?.map((node) => node.id)).toEqual(["ch-1"]);
-    // 原树不被修改（过滤是复制，不是就地删）
     expect(tree.children?.map((node) => node.id)).toEqual(["vol-1", "vol-2", "ch-4"]);
     expect(tree.children?.[1].children?.map((node) => node.id)).toEqual(["ch-3"]);
   });

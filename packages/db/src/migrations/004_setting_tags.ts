@@ -1,13 +1,7 @@
-// 迁移 004：设定分类字段 tags 落地 + rules 恢复规则条款语义（K2 修订，2026-08）——J1 曾把 setting.data.rules 复用为分类标签（UI 显示「标签」），
-// K2 裁决分类与规则条款是两种语义：**tags 承接分类**（`data.tags: string[]`）、**rules 恢复规则条款语义**（仅设定详情页编辑），本迁移把旧 rules 按裁决「视为分类标签」复制到 tags 并移除 rules。
-// 只动 entities.data JSON（表结构不变，无 DDL）：仅 `type='setting'`；data 坏 JSON → 跳过（防御，不做宽松猜测）；rules 为字符串数组且非空 → tags = 既有 tags ∪ rules 并删 rules 键；其余 data 原样；改写数据刷新 updated_at（使旧提案快照自动失效）。
-// 幂等性：runMigrations 以 user_version 门控（版本已到 4 不再执行）。
-
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";
 import { nowIso } from "../storage/atomic.js";
 
-/** data 字段 JSON 迁移（用户裁决：旧 rules 值 = 分类标签 → tags） */
 const migration004: Migration = {
   version: 4,
   up(db: Db) {
@@ -21,15 +15,14 @@ const migration004: Migration = {
       try {
         parsed = JSON.parse(row.data);
       } catch {
-        continue; // 坏 JSON：不动（防御）
+        continue;
       }
       if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) continue;
       const rec = parsed as Record<string, unknown>;
       const rules = rec.rules;
       if (!Array.isArray(rules) || rules.length === 0 || !rules.every((t) => typeof t === "string")) {
-        continue; // 无有效旧标签：原样保留（rules 可能是合法规则条款数据——K2 后由用户自行整理）
+        continue;
       }
- // 旧 rules 值视为分类标签 → 合并入 tags（防御：既有 tags 保留在前），移除 rules
       const existing = Array.isArray(rec.tags) ? (rec.tags as string[]).filter((t) => typeof t === "string") : [];
       rec.tags = [...existing, ...(rules as string[])];
       delete rec.rules;
