@@ -1,11 +1,3 @@
-// 请求体解析的唯一入口（`src/json-body.ts`）的边界口径
-//
-// 锁住三件事：
-// ① 空 body（含纯空白）按 `emptyAs` 回落——`"object"` = `{}`（字段全可选的端点必须成功）、
-//    `"null"`（缺省）= 交给 schema 报 400；
-// ② **JSON 语法非法**是入参错误：两种模式都 400 `VALIDATION_ERROR`，文案指明不是合法 JSON
-//    （曾经被当成空 body 静默放行，`PUT /cloud/config` 还落过 500）；
-// ③ 抛的必须是 `ZodError`：`parseBackupBody` 靠它加「备份请求体非法:」前缀，`fields` 形状也靠它统一。
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -53,7 +45,7 @@ describe("parseJsonBody：空 body 与坏 JSON 是两件事", () => {
       const body = await res.json();
       expect(body.error.code).toBe("VALIDATION_ERROR");
       expect(body.error.message).toBe(INVALID_JSON_BODY_MESSAGE);
-      expect(body.error.fields).toEqual([""]); // body 级错误（与 zod 顶层 issue 同形）
+      expect(body.error.fields).toEqual([""]);
     }
   });
 

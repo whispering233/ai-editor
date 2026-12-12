@@ -1,19 +1,3 @@
-// 聊天聚焦上下文单测：剧情推演本轮段（`context.deduction`）
-//
-// 契约：`docs/design/70-deduction.md` §3.4「注入段（只给事实）」、`docs/design/20-context.md`「推演的注入段」、
-// `docs/api/80-api-chat.md` 的 `context.deduction`、`docs/api/140-api-deduction.md`「生成」。
-//
-// 断言口径（与练习 / 推演边界标记的注入测试同款）：
-// - **事实进、正文不进**：起点章号 / 标题 / 计划摘要、邻近骨架、标记数量、参数都进；章正文与全书章清单一字不进
-// - **参数三格标签**：已填 =「必须遵守」、留空 =「由你自定」（模型无法分辨「没填」与「被省略」就会跑偏）
-// - **起点失效不抛错**：章被 purge / 推演被删 → 注入一段说明（历史仍可回看），不把过期起点当成异常
-//
-// 本文件另含**段落批注审稿**（`context.annotation_review`）的注入段与目标解析：
-// 只给事实（章号 / 章名 / 单轮上限），正文不进 prompt；目标不存在 → 404、不是章 → 400（不静默省略）。
-//
-// 这里直接调注入纯函数（SSE 链路与 `context.deduction` 的接线在 `routes/chat.test.ts` 覆盖）——
-// 与 `routes/chat.test.ts` 既有「聚焦章注入」用例同一分工（纯函数直接调，不穿 SSE）。
-
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -43,13 +27,11 @@ import { closeProject, initProject, type ProjectContext } from "./project-contex
 
 const T0 = "2026-11-01T10:00:00Z";
 
-/** 正文独有标记（断言「不注入正文」用） */
 const CHAPTER_TEXT_MARK = "正文独有标记4f7a";
 
 const tmpDirs: string[] = [];
 const openProjects: ProjectContext[] = [];
 
-/** 大纲树：卷一[血夜 ch-1, 晨曦 ch-2, 归途 ch-3] + 卷二[远行 ch-4, 尾声 ch-5] */
 function outline(): OutlineFileTree {
   const chapter = (id: string, title: string, summary?: string) => ({
     id,
@@ -82,7 +64,6 @@ function outline(): OutlineFileTree {
   };
 }
 
-/** 打开一个新项目（默认小说工作区）并写入 fixture 大纲；返回上下文 */
 function openProjectWithOutline(tree: OutlineFileTree = outline()): ProjectContext {
   const root = mkdtempSync(join(tmpdir(), "ai-editor-chat-context-"));
   tmpDirs.push(root);
@@ -92,25 +73,22 @@ function openProjectWithOutline(tree: OutlineFileTree = outline()): ProjectConte
   return project;
 }
 
-/** 一轮参数（三格标签里第 1 格已填、另两格留空 = 只改一格的典型用法） */
 function params(overrides: Partial<DeductionParams> = {}): DeductionParams {
   return { chapter_count: 3, labels: ["错失良机", null, null], ...overrides };
 }
 
-/** 本轮 context（`session_id` 由调用点给） */
 function deductionContext(sessionId: string, overrides: Partial<DeductionContext> = {}): DeductionContext {
   return { session_id: sessionId, params: params(), ...overrides };
 }
 
 afterEach(() => {
-  for (const project of openProjects.splice(0)) closeProject(project); // 先释放 data.db，再删目录
+  for (const project of openProjects.splice(0)) closeProject(project);
   for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("剧情推演本轮段：起点与邻近骨架", () => {
   it("outline 起点：章号 · 标题 · 计划摘要 + 起点所在卷的邻近骨架进注入；正文与全书章清单一字不进", () => {
     const project = openProjectWithOutline();
-    // 起点章写过正文（断言正文零命中）
     upsertDocument(project.db, {
       ownerKind: "chapter",
       ownerId: "ch-2",
@@ -125,19 +103,15 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
 
     const text = deductionRoundText(project, deductionContext(session.id));
 
-    // 起点：章号来自 shared 编号口径（跨卷连续可见章序），标题与计划摘要来自大纲
     expect(text).toContain("起点：第2章 · 晨曦");
     expect(text).toContain("计划摘要：入宗");
-    // 邻近骨架 = 起点所在卷（卷一）的章：章号 + 标题 + 摘要
     expect(text).toContain("邻近骨架（起点所在卷的章：章号 · 标题 · 摘要）：");
     expect(text).toContain("第1章 · 血夜 · 家破人亡");
     expect(text).toContain("第2章 · 晨曦 · 入宗");
     expect(text).toContain("第3章 · 归途");
-    // 明确不注入：章正文、其它卷的章（全书章清单的替代物）
     expect(text).not.toContain(CHAPTER_TEXT_MARK);
     expect(text).not.toContain("远行");
     expect(text).not.toContain("尾声");
-    // 指令语义只活在推演内核提示词里（注入段不复述提交工具）
     expect(text).not.toContain("submit_deduction_round");
   });
 
@@ -155,7 +129,6 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
     expect(text).toContain("第1章 · 血夜 · 家破人亡");
     expect(text).toContain("第2章 · 晨曦 · 入宗");
     expect(text).toContain("第3章 · 归途");
-    // 其它卷的章一字不进；卷起点没有副大纲上游链，也没有计划摘要行
     expect(text).not.toContain("远行");
     expect(text).not.toContain("尾声");
     expect(text).not.toContain("上游链");
@@ -208,7 +181,6 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
 
     const text = deductionRoundText(project, deductionContext(session.id));
 
-    // 上限内的章都列出（第 N 章在内），上限外的章标题不出现（只补一行总章数）
     expect(text).toContain(`第${DEDUCTION_NEARBY_CHAPTERS_MAX}篇`);
     expect(text).not.toContain(`第${DEDUCTION_NEARBY_CHAPTERS_MAX + 1}篇`);
     expect(text).toContain(`（本卷共 ${total} 章，此处只列前 ${DEDUCTION_NEARBY_CHAPTERS_MAX} 章）`);
@@ -236,15 +208,13 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
     expect(text).toContain("计划摘要：连夜出城");
     expect(text).toContain("上游链（起点所在副大纲的生成章，到起点章为止：章序 · 标题 · 摘要）：");
     expect(text).toContain("第1章 · 夺嫡 · 太子被废");
-    expect(text).toContain("第2章 · 夜遁 · 连夜出城"); // 含起点章（同 `inherited.nodes` 口径）
-    // 起点之后的生成章不属上游链（也不属邻近骨架——draft 起点没有卷可言）
+    expect(text).toContain("第2章 · 夜遁 · 连夜出城");
     expect(text).not.toContain("第3章 · 回头");
     expect(text).not.toContain("邻近骨架");
   });
 });
 
 describe("剧情推演本轮段：故事前提（根轮 + 卷锚点 + 空卷）", () => {
-  /** 在基础树上加一个空卷：vol-empty（可见、无章） */
   function treeWithEmptyVolume(): OutlineFileTree {
     const result = outline();
     result.children.push({ id: "vol-empty", type: "volume", title: "空卷", updated_at: T0, children: [] });
@@ -335,16 +305,13 @@ describe("剧情推演本轮段：参数（不含推演边界）", () => {
 
     const text = deductionRoundText(project, context);
 
-    // 候选条数是**注入段的事实**（内核提示词零插值、可被整份覆盖）：数字只在参数段出现
     expect(text).toContain(`- 候选条数：${DEDUCTION_CANDIDATES_PER_ROUND} 条（必须遵守）`);
     expect(text).toContain("- 章数：每条候选最多 3 章（必须遵守）");
     expect(text).toContain("- 目标：让他付出代价（必须遵守）");
-    // 必含要素按 id 现读实体名（客户端只发 {type,id}）；禁忌是作者写的一句话，原样进注入段
     expect(text).toContain(`- 必含要素：character「沈砚」(id=${entity.id})`);
     expect(text).toContain("- 禁忌：不要用失忆梗（必须遵守）");
     expect(text).toContain("- 冲突强度：高（必须遵守）");
     expect(text).toContain("- 结构功能：转折（必须遵守）");
-    // 三格标签：已填 = 必须遵守（带上原标签），留空 = 由你自定
     expect(text).toContain("  · 第1格：“错失良机”（必须遵守）");
     expect(text).toContain("  · 第2格：由你自定");
     expect(text).toContain("  · 第3格：“孤注一掷”（必须遵守）");
@@ -388,7 +355,7 @@ describe("剧情推演本轮段：起点失效不抛错", () => {
 
     expect(text).toContain("起点已失效");
     expect(text).toContain("不要编造");
-    expect(text).not.toContain("起点：第2章"); // 失效时不给一个看着像事实的起点行
+    expect(text).not.toContain("起点：第2章");
   });
 
   it("卷起点已失效（卷不存在）→ 同样只给说明，不抛错", () => {
@@ -419,7 +386,6 @@ describe("剧情推演本轮段：起点失效不抛错", () => {
   });
 });
 
-// 轮次存在与否不影响本轮注入（注入只展开起点与参数；上游链的「已推了几轮」由工作台看，不在注入段）
 describe("剧情推演本轮段：与已存在的轮次无关", () => {
   it("推演已有轮次 → 注入段仍只给起点 / 边界 / 参数（不复述历史候选）", () => {
     const project = openProjectWithOutline();
@@ -455,7 +421,6 @@ describe("推演筹备注入（deduction_prep）", () => {
     expect(text).toContain("前三章");
     expect(text).toContain("不写正文");
     expect(text).not.toContain("推演边界集合");
-    // 不带 prep 时也不注入（该段不依赖项目数据）
     expect(buildFocusText(project, {})).toBeUndefined();
   });
 });
@@ -473,7 +438,7 @@ describe("段落批注审稿注入（annotation_review）", () => {
 
     const text = buildFocusText(project, { annotation_review: { chapter_id: "ch-2" } })!;
     expect(text).toContain("段落批注：");
-    expect(text).toContain("第1卷第2章"); // 卷号 + 章号前缀（编号单源 = numberVisibleOutline）
+    expect(text).toContain("第1卷第2章");
     expect(text).toContain("「晨曦」");
     expect(text).toContain("id=ch-2");
     expect(text).toContain("只锚定你确实读到的原句");
@@ -482,7 +447,6 @@ describe("段落批注审稿注入（annotation_review）", () => {
     expect(text).toContain("structure=结构与节奏");
     expect(text).toContain("prose=句子与文笔");
     expect(text).toContain("general 只给旧数据");
-    // 正文不进 prompt（走 get_chapter_text 分页读）
     expect(text).not.toContain(CHAPTER_TEXT_MARK);
   });
 

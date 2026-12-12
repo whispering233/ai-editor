@@ -1,14 +1,3 @@
-// prepack 脚本的中断自愈守卫（脚本没有自己的包，挂 server 包随 `pnpm -r test` 进 CI）。
-//
-// 两条路径：
-// 1. 残留备份（上次被 Ctrl-C / 崩溃打断）→ 脚本开头先恢复，且**必须早于** `workspace:` 扫描
-//    （残留包已无 `workspace:`，否则会走「跳过」分支永久停坏）。
-// 2. 正常替换 → `package.json` 是替换后的、备份**仍在**（交给 postpack / `publish-packages.mjs`
-//    的 finally）。这条同时咬住「exit 兜底不能无条件回滚」——无条件回滚会让发布链路拿到
-//    `workspace:*`（registry manifest 报 EUNSUPPORTEDPROTOCOL）。
-//
-// 夹具自包含：tmp 里自带 `pnpm-workspace.yaml` + `packages/shared/package.json`，脚本从 cwd
-// 向上找根时命中 tmp 而不是真仓库。
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -29,7 +18,6 @@ afterEach(() => {
   }
 });
 
-/** 自包含的假 workspace：目录内自带 `pnpm-workspace.yaml`，`findWorkspaceRoot` 不会走到真仓库 */
 function fixture(): { pkgDir: string; backupPath: string } {
   tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-publish-"));
   writeFileSync(join(tmpRoot, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");

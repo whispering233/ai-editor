@@ -1,15 +1,10 @@
-// WebDAV 客户端测试：窄 XML 解析 / 请求形态（URL 编码 / 认证头） / 错误映射
-//
-// 契约：docs/design/40-cloud-sync.md §2（传输层只做 WebDAV、出站走全局 fetch）、
-// docs/api/error-code.md（四个云错误码映射）。全部用 stub 的 fetch——不打真实网络。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "../middleware/error.js";
 import { DEFAULT_WEBDAV_TIMEOUT_MS, createWebdavClient, parsePropfind } from "./webdav.js";
 
-/** 构造客户端（默认指向一个假云盘根；timeoutMs 小值避免测试悬挂） */
 function makeClient(overrides: Partial<Parameters<typeof createWebdavClient>[0]> = {}) {
   return createWebdavClient({
-    url: "https://dav.example.com/dav", // 云盘根；工作根 `…/ai-editor` 由客户端拼接
+    url: "https://dav.example.com/dav",
     username: "me@example.com",
     password: "app-pw",
     timeoutMs: 1000,
@@ -17,27 +12,23 @@ function makeClient(overrides: Partial<Parameters<typeof createWebdavClient>[0]>
   });
 }
 
-/** stub 全局 fetch 并返回 spy */
 function stubFetch(handler: (url: string, init: RequestInit) => Response | Promise<Response>) {
   const spy = vi.fn((input: unknown, init?: RequestInit) => Promise.resolve(handler(String(input), init ?? {})));
   vi.stubGlobal("fetch", spy);
   return spy;
 }
 
-/** 断言 HttpError 的码与状态 */
 function expectHttpError(err: unknown, code: string, status: number): void {
   expect(err).toBeInstanceOf(HttpError);
   expect((err as HttpError).code).toBe(code);
   expect((err as HttpError).status).toBe(status);
 }
 
-/** 取一次调用（断言请求形态用） */
 function callOf(spy: ReturnType<typeof stubFetch>, index = 0): { url: string; init: RequestInit } {
   const call = spy.mock.calls[index] as unknown as [unknown, RequestInit];
   return { url: String(call[0]), init: call[1] };
 }
 
-/** 典型 PROPFIND 响应（命名空间前缀 `D:`、中文名百分号编码、含目录自身条目） */
 const PROPFIND_XML = `<?xml version="1.0" encoding="utf-8"?>
 <D:multistatus xmlns:D="DAV:">
   <D:response>
@@ -69,7 +60,7 @@ describe("parsePropfind（窄解析：命名空间前缀 / 编码 / 实体）", 
     const entries = parsePropfind(PROPFIND_XML);
     expect(entries.map((e) => e.name)).toEqual([
       "斗破-proj-x",
-      ".tmp-半截.zip", // 代码单元序：`.` (0x2E) < `2` (0x32)
+      ".tmp-半截.zip",
       "20260813-101530123-自动-苹果本-人物32-设定58-章120.zip",
     ]);
     expect(entries[0]).toMatchObject({
@@ -115,7 +106,6 @@ describe("list（Depth: 1，剔除目录自身）", () => {
       `Basic ${Buffer.from("me@example.com:app-pw").toString("base64")}`,
     );
     expect(String(init.body)).toContain("<d:propfind");
-    // 目录自身被剔除，只剩两个文件（代码单元序：`.tmp-` 在前）
     expect(entries?.map((e) => e.name)).toEqual([
       ".tmp-半截.zip",
       "20260813-101530123-自动-苹果本-人物32-设定58-章120.zip",
@@ -140,7 +130,6 @@ describe("list（Depth: 1，剔除目录自身）", () => {
     const rootXml = `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/ai-editor/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/dav/ai-editor/%E4%B9%A6-proj-x/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/dav/ai-editor/x.zip</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>3</d:getcontentlength></d:prop></d:propstat></d:response></d:multistatus>`;
     stubFetch(() => new Response(rootXml, { status: 207 }));
     const entries = await makeClient().list("");
-    // 无 `dav/ai-editor/` 前缀，也无幽灵根条目（代码单元序：x < 书）
     expect(entries?.map((e) => e.path)).toEqual(["x.zip", "书-proj-x"]);
 
     const subXml = `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/ai-editor/sub</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/dav/ai-editor/sub/y.zip</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>1</d:getcontentlength></d:prop></d:propstat></d:response></d:multistatus>`;
@@ -256,7 +245,6 @@ describe("错误映射（→ HttpError；码表 docs/api/error-code.md）", () =
 
   it("undici 笼统的 `fetch failed` 会带上 cause.code（对用户可行动：ECONNREFUSED/ENOTFOUND…）", async () => {
     stubFetch(() => {
- // undici 真实形态：message 笼统、诊断在 cause.code
       const err = new Error("fetch failed") as Error & { cause?: { code?: string } };
       err.cause = { code: "ECONNREFUSED" };
       throw err;
@@ -284,7 +272,7 @@ describe("PROPFIND 空 multistatus = 路径不存在（坚果云实测）", () =
       "fetch",
       vi.fn(() => Promise.resolve(new Response('<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"></D:multistatus>', { status: 207 }))),
     );
-    const client = createWebdavClient({ url: "https://dav.jianguoyun.com/dav" /* 云盘根 */, username: "u", password: "p" });
+    const client = createWebdavClient({ url: "https://dav.jianguoyun.com/dav", username: "u", password: "p" });
     await expect(client.list("")).resolves.toBeNull();
     vi.unstubAllGlobals();
   });
@@ -292,7 +280,7 @@ describe("PROPFIND 空 multistatus = 路径不存在（坚果云实测）", () =
   it("207 + 仅自身条目 → 存在但为空：返回 []（与「不存在」区分）", async () => {
     const selfOnly = `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>/dav/ai-editor/</D:href><D:propstat><D:prop><D:displayname>ai-editor</D:displayname><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response></D:multistatus>`;
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(selfOnly, { status: 207 }))));
-    const client = createWebdavClient({ url: "https://dav.jianguoyun.com/dav" /* 云盘根 */, username: "u", password: "p" });
+    const client = createWebdavClient({ url: "https://dav.jianguoyun.com/dav", username: "u", password: "p" });
     await expect(client.list("")).resolves.toEqual([]);
     vi.unstubAllGlobals();
   });
@@ -311,7 +299,7 @@ describe("MKCOL 形态与目录复核（坚果云实测反馈）", () => {
     vi.stubGlobal("fetch", spy);
     const client = createWebdavClient({ url: "https://dav.jianguoyun.com/dav", username: "u", password: "p" });
     await client.mkcol("ai-editor");
-    expect(spy.mock.calls[0]?.[0]).toBe("https://dav.jianguoyun.com/dav/ai-editor/ai-editor"); // 云盘根 + 工作根
+    expect(spy.mock.calls[0]?.[0]).toBe("https://dav.jianguoyun.com/dav/ai-editor/ai-editor");
     expect(String(spy.mock.calls[0]?.[0])).not.toMatch(/\/$/);
     vi.unstubAllGlobals();
   });
@@ -324,7 +312,6 @@ describe("MKCOL 形态与目录复核（坚果云实测反馈）", () => {
 
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("nope", { status: 409 }))));
     const client2 = createWebdavClient({ url: "https://dav.example.com/dav", username: "u", password: "p" });
-    // 报错带上完整 URL（自查路径用；本卡同时把「创建目录 x」改成目标地址）
     await expect(client2.mkcol("x")).rejects.toMatchObject({
       message: expect.stringContaining("创建目录 https://dav.example.com/dav/ai-editor/x"),
     });
@@ -352,9 +339,9 @@ describe("不可达文案的底层错误码（卡 C）", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.reject(agg)));
     const client = createWebdavClient({ url: "https://dav.example.com/dav", username: "u", password: "p" });
     const err = await client.list("").catch((e: unknown) => e as { message: string });
-    expect(err.message).toContain("ECONNREFUSED"); // 去重后合并展示
+    expect(err.message).toContain("ECONNREFUSED");
     expect(err.message).toContain("ETIMEDOUT");
-    expect(err.message).not.toContain("fetch failed）"); // 不再是「fetch failed」裸文案
+    expect(err.message).not.toContain("fetch failed）");
     vi.unstubAllGlobals();
   });
 

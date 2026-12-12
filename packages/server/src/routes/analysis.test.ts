@@ -1,9 +1,3 @@
-// 小说分析端点测试（POST /api/v1/analysis/text）
-// 覆盖：空 body ≡ 缺省、空书（0 / 空数组，仍是 200）、可见章 ∩ 正文（软删章不计）、
-// 实体词典（name + 假名整词）、主题词豁免门槛、自定义两表（停用 / 保留，保留词赢）、
-// `entity_exempt` 关、关键词门槛可调、非法参数 400、无项目 409。
-// 练习工作区 400 的整组守卫在 kind-guard.test.ts。
-
 import { describe, expect, it } from "vitest";
 import { SCHEMA_VERSION, createEntity, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -21,7 +15,6 @@ function openProject(): void {
   cycle.open(createTestBook());
 }
 
-/** 写大纲树：只有章节点（根级直挂），`deleted` 标记软删 */
 function writeChapters(chapters: Array<{ id: string; deleted?: boolean }>): void {
   const tree: OutlineFileTree = {
     id: "root",
@@ -89,7 +82,7 @@ describe("POST /api/v1/analysis/text", () => {
     writeChapters([{ id: "ch-1" }, { id: "ch-2" }, { id: "ch-3", deleted: true }]);
     writeChapterText("ch-1", "沈停云顾明");
     writeChapterText("ch-2", "沈停云");
-    writeChapterText("ch-3", "小明小明小明"); // 软删章：不进任何统计
+    writeChapterText("ch-3", "小明小明小明");
 
     const res = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
     expect(res.status).toBe(200);
@@ -99,9 +92,7 @@ describe("POST /api/v1/analysis/text", () => {
       { word: "沈停云", count: 2, chapters: 2, kind: "entity" },
       { word: "顾明", count: 1, chapters: 1, kind: "entity" },
     ]);
-    // 假名也整词命中，但只出现在软删章 → 不出现在结果里
     expect(body.words.some((word: { word: string }) => word.word === "小明")).toBe(false);
-    // 实体词豁免主题词门槛（顾明只出现 1 次也上榜）
     expect(body.keywords.entities.map((word: { word: string }) => word.word)).toEqual(["沈停云", "顾明"]);
     expect(body.keywords.plain).toEqual([]);
   });
@@ -147,8 +138,8 @@ describe("POST /api/v1/analysis/text", () => {
 
     const off = await app.request("/api/v1/analysis/text", apiRequest("POST", { entity_exempt: false, keywords: { min_doc_freq: 3 } }));
     const offBody = (await off.json()).data;
-    expect(offBody.words).toContainEqual({ word: "顾明", count: 1, chapters: 1, kind: "entity" }); // 词典命中不变
-    expect(offBody.keywords.entities).toEqual([]); // 门槛不再豁免
+    expect(offBody.words).toContainEqual({ word: "顾明", count: 1, chapters: 1, kind: "entity" });
+    expect(offBody.keywords.entities).toEqual([]);
   });
 
   it("关键词门槛可调：min_doc_freq 抬高后普通词榜变短", async () => {
@@ -164,7 +155,7 @@ describe("POST /api/v1/analysis/text", () => {
     const strict = await app.request("/api/v1/analysis/text", {
       method: "POST",
       headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ keywords: { min_doc_freq: 4 } }), // 4 > 章数 3 → min(3, …) = 3，仍上榜
+      body: JSON.stringify({ keywords: { min_doc_freq: 4 } }),
     });
     expect((await strict.json()).data.keywords.plain.map((word: { word: string }) => word.word)).toEqual(["残卷"]);
 

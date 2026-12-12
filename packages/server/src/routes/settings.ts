@@ -1,9 +1,3 @@
-// 设置路由：GET/PUT /api/v1/settings/llm（数据源 = pi）：契约 = docs/api/90-api-settings.md，载体与读写边界 = docs/design/config.md。
-// **本模块不持有任何配置**：模型目录 / 凭据 / 运行参数全部来自 pi（`ModelRuntime` + pi 配置目录的 auth.json / models.json / settings.json），本端点只做「读快照 + 写 pi」。
-// **凭据解析顺序**（`pi-ai` auth/resolve）：auth.json 存量凭据优先（一家一条，值可为字面 key / `$ENV` 引用 / `!命令`）→ 无条目才回落 provider 内置环境变量——环境变量是兜底，不是第二个来源。**升级 pi 时必须复查**。
-// 写入语义（两个入口互不影响）：provider / model / thinking_level → pi settings；api_key（单家）→ pi credential store（空串 = 清除该家存量 key）。
-// **绝不写入项目文件**（项目目录内的 `.pi/` 同样不参与：`projectTrusted: false`）。
-
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute } from "node:path";
 import { Hono } from "hono";
@@ -43,29 +37,23 @@ import {
   resolveActiveSelection,
 } from "../model-runtime.js";
 
-/** 设置路由（挂载于 /api/v1/settings） */
 export const settingsRoutes = new Hono();
 
-/** 错误信息文本（不泄露凭据内容：pi 的错误只含 provider id/原因） */
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-// GET /api/v1/settings/llm —— provider 目录 + 认证状态 + 激活模型（凭据明文永不回传）
 settingsRoutes.get("/llm", async (c) => {
   const modelRuntime = await getModelRuntime();
   const settings = getSettingsManager();
-  // 本地重载（不联网）：外部编辑 models.json / 环境变量变化在下次读取即可见
   await reloadModelRuntime(modelRuntime);
 
   const selection = await resolveActiveSelection(modelRuntime, settings);
 
   const payload = {
-    // 未配置任何模型 → 空串（前端展示「未配置」引导）
     provider: selection?.provider ?? "",
     model: selection?.modelId ?? "",
     thinkingLevel: settings.getDefaultThinkingLevel() ?? PI_DEFAULT_THINKING_LEVEL,
-    // 全量 provider（含未配置认证者）：设置页需要展示并引导录入 key
     providers: modelRuntime.getProviders().map((provider) => {
       const status = modelRuntime.getProviderAuthStatus(provider.id);
       return {
@@ -87,8 +75,6 @@ settingsRoutes.get("/llm", async (c) => {
   return okParsed(c, settingsLlmGetResSchema, payload, "GET /settings/llm");
 });
 
-/** 解析 PUT 的目标 (provider, model) 对（不变式：**model 必须属于目标 provider 目录**）：同传 = 跨 provider 激活（前端恒成对发送）；
- * 只给 model = 按唯一归属定 provider（无归属 / 撞名歧义 → 400）；只给 provider = 当前模型必须仍在其目录（防静默改用户选择）。见 docs/api/90-api-settings.md。 */
 function resolveTargetModel(
   modelRuntime: ModelRuntime,
   input: { provider?: string; model?: string; currentModelId?: string },
@@ -142,8 +128,6 @@ function resolveTargetModel(
   return null;
 }
 
-/** 写入 / 清除单家 API key 凭据（pi credential store，见 docs/api/90-api-settings.md）：非空 → pi 的 `login("api_key")`（落 `auth.json`，本地凭据同步、不联网）；
- * 空串 → 删除该家存量 api_key（回到 env 解析）。OAuth 凭据不在此入口删除（设置页只写 API key，误删会让订阅登录失效）。 */
 async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: string): Promise<void> {
   if (modelRuntime.getProvider(providerId) === undefined) {
     throw new HttpError(400, "VALIDATION_ERROR", `未知 provider: ${providerId}`);
@@ -163,8 +147,6 @@ async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: 
     return;
   }
 
-  // 与清除路径对称：存量 OAuth（订阅登录）不得被一次 API key 写入静默覆盖
-  // （pi 每 provider 只存一条凭据；覆盖后用户需用 pi CLI 重新登录才能恢复）
   const existing = (await modelRuntime.listCredentials()).find((entry) => entry.providerId === providerId);
   if (existing?.type === "oauth") {
     throw new HttpError(
@@ -176,7 +158,6 @@ async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: 
 
   const interaction: AuthInteraction = {
     notify: () => {
-      // pi 的登录进度提示（终端向）；本入口无 UI，忽略
     },
     prompt: async (prompt) => {
       if (prompt.type === "secret") return trimmed;
@@ -191,7 +172,6 @@ async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: 
   try {
     await modelRuntime.login(providerId, "api_key", interaction);
   } catch (err) {
-    // 凭据已落盘、仅本地状态同步失败：按服务端错误呈现（让用户重试而不是怀疑输入）
     if (err instanceof CredentialSynchronizationError) {
       throw new HttpError(
         500,
@@ -203,23 +183,18 @@ async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: 
   }
 }
 
-// PUT /api/v1/settings/llm —— 写 pi settings（模型/思考强度）+ pi credential store（key）
 settingsRoutes.put("/llm", async (c) => {
-  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
   const data = await parseJsonBody(c, settingsLlmPutReqSchema);
   const { provider, model, thinking_level, api_key } = data;
 
   const modelRuntime = await getModelRuntime();
   const settings = getSettingsManager();
-  // 本地重载（不联网）：PUT 与 GET 看到同一份目录（外部编辑 models.json 后直接 PUT 模型也能校验通过）
   await reloadModelRuntime(modelRuntime);
 
-  // ---- 凭据（独立于模型切换：只保存 key 不改激活模型） ----
   if (api_key !== undefined) {
     await applyApiKey(modelRuntime, api_key.provider, api_key.key);
   }
 
-  // ---- 激活模型（provider + model 成对；缺省按当前激活模型消歧） ----
   if (provider !== undefined || model !== undefined) {
     const selection = await resolveActiveSelection(modelRuntime, settings);
     const target = resolveTargetModel(modelRuntime, {
@@ -235,10 +210,6 @@ settingsRoutes.put("/llm", async (c) => {
   return okParsed(c, settingsLlmPutResSchema, { saved: true }, "PUT /settings/llm");
 });
 
-// 本机配置文件（docs/api/90-api-settings.md「本机配置文件」）：`/pi/dir` 改 pi 配置目录（改完**立即生效**）；`/config-file/:name` 读写 4 份配置文件整份文本（含明文凭据，只在本机回环端点回传）。
-// `name` 一律走 shared `CONFIG_FILE_NAMES` 白名单 → 绝对路径映射表：**永不拼接客户端传入值**。
-
-/** 生效目录 + 缺省目录（`GET` 与 `PUT` 同形） */
 function piDirPayload(): { dir: string; defaultDir: string } {
   return { dir: resolvePiAgentDir(), defaultDir: DEFAULT_PI_AGENT_DIR };
 }
@@ -247,13 +218,10 @@ settingsRoutes.get("/pi/dir", (c) =>
   okParsed(c, settingsPiDirResSchema, piDirPayload(), "GET /settings/pi/dir"),
 );
 
-// PUT /api/v1/settings/pi/dir —— 写 pi.json 并立即生效（在途对话拒绝：换目录会重建会话运行时）
 settingsRoutes.put("/pi/dir", async (c) => {
-  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR
   const data = await parseJsonBody(c, settingsPiDirPutReqSchema);
   const dir = data.dir.trim();
   if (dir === "" || !isAbsolute(dir)) {
-    // 相对路径会让 pi 把凭据写到 cwd（备份包/共享目录里）——必须在写盘前拒绝
     throw new HttpError(400, "VALIDATION_ERROR", "pi 配置目录必须是绝对路径");
   }
   const project = getCurrentProject();
@@ -265,13 +233,11 @@ settingsRoutes.put("/pi/dir", async (c) => {
   return okParsed(c, settingsPiDirResSchema, piDirPayload(), "PUT /settings/pi/dir");
 });
 
-/** `:name` 白名单校验（不在 shared 枚举内 → 400，绝不进入路径拼接） */
 function requireConfigFileName(raw: string): ConfigFileName {
   if (!isConfigFileName(raw)) throw new HttpError(400, "VALIDATION_ERROR", `不支持的文件名：${raw}`);
   return raw;
 }
 
-// GET /api/v1/settings/config-file/:name —— 整份文本（不存在 → exists:false + 空文本）
 settingsRoutes.get("/config-file/:name", (c) => {
   const name = requireConfigFileName(c.req.param("name"));
   const path = configFilePath(name);
@@ -284,7 +250,6 @@ settingsRoutes.get("/config-file/:name", (c) => {
   );
 });
 
-// PUT /api/v1/settings/config-file/:name —— 先按 pi 的读口径校验，再原子写（失败不落盘）
 settingsRoutes.put("/config-file/:name", async (c) => {
   const name = requireConfigFileName(c.req.param("name"));
   const data = await parseJsonBody(c, configFilePutReqSchema);
@@ -294,7 +259,6 @@ settingsRoutes.put("/config-file/:name", async (c) => {
 
   const path = configFilePath(name);
   if (name === "models.json") {
-    // 写入前滚动备份（失败中止保存：主文件暂不动——注释 / 未知键丢了就回不去）
     try {
       backupModelsConfig(path, content);
     } catch (err) {
@@ -302,7 +266,7 @@ settingsRoutes.put("/config-file/:name", async (c) => {
     }
   }
   mkdirSync(dirname(path), { recursive: true });
-  writeTextAtomic(path, content); // 保用户缩进与注释（models.json 允许注释）
-  applyPiConfigChange(); // 目录未变，但 pi 必须重新读文件（凭据 / 模型 / 参数）
+  writeTextAtomic(path, content);
+  applyPiConfigChange();
   return okParsed(c, configFilePutResSchema, { saved: true }, "PUT /settings/config-file/:name");
 });

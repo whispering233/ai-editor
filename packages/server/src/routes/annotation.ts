@@ -1,7 +1,3 @@
-// 段落批注路由：GET/PATCH/DELETE /api/v1/annotation（契约 = docs/api/190-api-annotations.md，设计见 docs/design/95-annotations.md）
-// **没有 POST**：批注只能由 AI 经 `submit_annotations` 工具写入（作者写批注未排期）。
-// GET 必须带 `chapter_id`（不分页——单章量级 = 每轮上限 × 重审次数）；章不存在 → 404、不是 chapter → 400，章软删 ⇒ GET 空列表，PATCH / DELETE 一律 404（不可见对象按不存在处理）。
-// 工作区守卫由 mounts.ts 挂 `requireKind("novel")`。
 import { Hono } from "hono";
 import {
   annotationDeleteResSchema,
@@ -24,10 +20,8 @@ import { HttpError, okParsed } from "../middleware/error.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { requireCurrentProject } from "../project-context.js";
 
-/** 段落批注路由（挂载于 /api/v1/annotation） */
 export const annotationRoutes = new Hono();
 
-/** 在大纲树里按 id 找节点（不判可见性——调用方各自决定怎么用） */
 function findNode(nodes: OutlineFileNode[], id: string): OutlineFileNode | null {
   for (const node of nodes) {
     if (node.id === id) return node;
@@ -37,7 +31,6 @@ function findNode(nodes: OutlineFileNode[], id: string): OutlineFileNode | null 
   return null;
 }
 
-/** 响应形态（行 → API）：列名 snake_case → 契约 camelCase */
 function toItem(row: AnnotationRow) {
   return {
     id: row.id,
@@ -52,7 +45,6 @@ function toItem(row: AnnotationRow) {
   };
 }
 
-/** 状态计数（客户端徽标直接消费，不再自算） */
 function countByStatus(rows: AnnotationRow[]) {
   return {
     open: rows.filter((r) => r.status === "open").length,
@@ -61,7 +53,6 @@ function countByStatus(rows: AnnotationRow[]) {
   };
 }
 
-// GET /api/v1/annotation?chapter_id=ch-* —— 按章列出（含状态计数）
 annotationRoutes.get("/", (c) => {
   const project = requireCurrentProject();
   const query = parseQuery(c, annotationListQuerySchema);
@@ -74,8 +65,6 @@ annotationRoutes.get("/", (c) => {
   if (node.type !== "chapter") {
     throw new HttpError(400, "VALIDATION_ERROR", "批注只能挂在章上（卷 / 场不支持）");
   }
-  // 章软删 ⇒ 整批不可见：空列表，不报错（`isVisibleNode` 只判自身；卷软删会级联标记子树，
-  // 正常写入路径下已覆盖，手改 outline.json 的畸形树不在此兜底）
   if (!isVisibleNode(node)) {
     return okParsed(
       c,
@@ -94,14 +83,11 @@ annotationRoutes.get("/", (c) => {
   );
 });
 
-// PATCH /api/v1/annotation/:id —— 三态互相切换（写同值也推进 updated_at）
 annotationRoutes.patch("/:id", async (c) => {
   const project = requireCurrentProject();
   const body = await parseJsonBody(c, annotationPatchReqSchema, { emptyAs: "object" });
   const id = c.req.param("id");
 
-  // **先查后写**：可见性判定必须在写库之前——否则软删章上会先落状态、再回 404，
-  // 章还原后批注被静默改掉（「不可见对象按不存在处理」就不成立了）
   const existing = findAnnotationById(project.db, id);
   if (existing === null) {
     throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
@@ -125,7 +111,6 @@ annotationRoutes.patch("/:id", async (c) => {
   );
 });
 
-// DELETE /api/v1/annotation/:id —— 物理删（不进回收站）
 annotationRoutes.delete("/:id", (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
@@ -134,7 +119,6 @@ annotationRoutes.delete("/:id", (c) => {
   if (existing === null) {
     throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
   }
-  // 章已不可见（软删 / 已被删）⇒ 与不存在同码（不可见对象一律按不存在处理）
   const outline = readOutlineFile(project.root);
   const node = outline === null ? null : findNode(outline.children, existing.chapter_id);
   if (node === null || !isVisibleNode(node)) {

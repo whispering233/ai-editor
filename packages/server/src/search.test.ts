@@ -1,5 +1,3 @@
-// 检索编排的纯函数单测：实体分档 / 合并排序 / 截断 / 常量关系。
-// 端点级用例在 `routes/search.test.ts`。
 import { describe, expect, it } from "vitest";
 import { MAX_MANUSCRIPT_SEARCH_HITS } from "@whispering233/ai-editor-tools";
 import { SEARCH_LIMIT_MAX, type EntitySummary } from "@whispering233/ai-editor-shared";
@@ -70,7 +68,6 @@ describe("mergeEntityHits：精确 > 前缀 > 包含 → updatedAt 降序 → �
   });
 });
 
-// 数值关系：API 的每组上限不能超过正文工具的单页上限，否则「请求 30 条只回 20 条」
 describe("常量关系", () => {
   it("SEARCH_LIMIT_MAX <= MAX_MANUSCRIPT_SEARCH_HITS", () => {
     expect(SEARCH_LIMIT_MAX).toBeLessThanOrEqual(MAX_MANUSCRIPT_SEARCH_HITS);

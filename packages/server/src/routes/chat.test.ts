@@ -1,21 +1,3 @@
-// 对话路由测试：POST /api/v1/chat（POST + SSE）、会话列表 / 消息历史 / 思维链全文 / 删除会话
-//
-// 契约 = docs/api/80-api-chat.md。测试全部**离线**：faux provider（pi-ai）+ 临时项目目录 +
-// 真实 SessionManager 落盘，不触碰真实 provider、不读写 ~/.pi/agent（HOME 隔离）。
-//
-// 覆盖：
-// - 会话列表：空 / 落盘后可列 / 倒序 + 50 字截断 / 项目隔离 / 旧 v1 文件被 pi 跳过
-// - 消息历史：角色顺序与 toolCalls/toolCallId、思维链只给预览、未知 id → 404、历史占用只回窗口（无模型省该键）
-// - 思维链端点：全文 / blockIndex 非法 400 / 非 thinking 块 404 / 未知会话 404
-// - 删除会话：未知 404 / 在途 409 SESSION_BUSY / 删除后列表消失 + 重复删 404
-// - POST /chat：开流前校验（400/404/409/LLM_API_KEY_MISSING）、首帧 session、事件集与
-//   `partial` 剥离、AUTO 工具 details 不下发、提案 details 下发、AGENTS.md 与聚焦注入、
-//   续聊历史喂回、单项目单流 409 CHAT_BUSY、断开取消（provider signal aborted + 提案作废）
-// - 练习点评链路：`context.practice_sample_id` / `context.practice_free_piece_id` 注入只给事实
-//   （仿写 = 样本 id + 作家名 + 作品名 + 片段说明；自由 = 篇 id + 作家名 + 题目 + 写作要求；
-//   正文 / 稿件零命中、空片段说明与空写作要求不给该行、待出题新篇给待出题说明）、
-//   样本 / 篇不存在或工作区未关联作家 → 静默省略、提交工具（三个）的 details 随帧下发 + 落库一致、帧集零新增
-// - 会话用量：turn_end / agent_end 的 usage、assistant message_end 的 speed、历史响应 usage 同源同值
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -96,20 +78,12 @@ import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-
 const cycle = projectCycle();
 sandboxHome();
 
-/**
- * 本用例开过的项目（含**已被 `setCurrentProject(null)` 摘下来**的那些）。
- *
- * 只按 `getCurrentProject()` 清理是不够的：摘单例不等于关库——Windows 上那意味着临时目录
- * 仍被 SQLite 句柄占着，`rmSync` 报 EPERM（POSIX 允许 unlink 打开的文件，所以 CI 看不出）。
- */
 const openedProjects: ProjectContext[] = [];
 
-/** 组装带中间件的测试 app（errorHandler + 来源校验由 `createTestApp` 装配） */
 function buildApp(routes: Hono): Hono {
   return createTestApp({ path: "/api/v1/chat", routes });
 }
 
-/** 打开新项目并设为当前项目（每次建书生成独立 project_id，天然隔离） */
 function openProject(): ProjectContext {
   const prev = getCurrentProject();
   if (prev) closeProject(prev);
@@ -118,7 +92,6 @@ function openProject(): ProjectContext {
   return project;
 }
 
-/** 聚焦注入测试用大纲树（单卷 → 两章：ch-1[sc-focus]，ch-2 用作「无正文的章」） */
 function focusOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -140,7 +113,6 @@ function focusOutline(): OutlineFileTree {
               { id: "sc-focus", type: "scene", title: "灵根测试失败", updated_at: "2026-08-01T10:00:00Z" },
             ],
           },
-          // 无正文的章（聚焦注入测试用：未写过正文 → 不注入节选）
           { id: "ch-2", type: "chapter", title: "第二章", updated_at: "2026-08-01T10:00:00Z" },
         ],
       },
@@ -148,18 +120,13 @@ function focusOutline(): OutlineFileTree {
   };
 }
 
-// ============ faux 环境（离线模型 + 运行时工厂） ============
-
 interface FauxEnv {
-  /** 运行时工厂（注入 faux 模型；会话仍然真实落盘到项目 sessions/） */
   factory: RuntimeFactory;
   faux: ReturnType<typeof fauxProvider>;
   model: Model<string>;
-  /** 每次模型请求的 TranscriptContext（断言系统提示词/历史/工具注入用） */
   requests: TranscriptContext[];
 }
 
-/** 单次 provider 请求的自定义响应：可挂起（gate）、可捕获 options.signal */
 type FauxStep = (
   context: TranscriptContext,
   options: SimpleStreamOptions | undefined,
@@ -171,11 +138,9 @@ interface FauxModel {
   model: Model<string>;
 }
 
-/** faux 模型 + 注册进独立 ModelRuntime（每个用例一份，不碰真实 provider / 凭据） */
 async function createFauxModel(options: { tokensPerSecond?: number } = {}): Promise<FauxModel> {
   const faux = fauxProvider({
     models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }],
-    // 速度样本需跨过 SPEED_MIN_DURATION_MS：需要 pacing 的用例按 tokensPerSecond 节流（缺省不节流）
     ...(options.tokensPerSecond === undefined ? {} : { tokensPerSecond: options.tokensPerSecond }),
   });
   const credentials = new InMemoryCredentialStore();
@@ -192,8 +157,6 @@ async function createFauxEnv(options: { tokensPerSecond?: number } = {}): Promis
   const { faux, modelRuntime, model } = await createFauxModel(options);
 
   const requests: TranscriptContext[] = [];
-  // 与生产 defaultRuntimeFactory 同款：项目 sessions/ + 真实 SessionManager（续聊打开既有文件）
-  // + **书级内核提示词覆盖**（每次装配读一次；工作区里没写文件时 = 全内置）
   const factory: RuntimeFactory = ({ target, sessionFile }) =>
     createProjectRuntime({
       projectRoot: target.root,
@@ -207,7 +170,6 @@ async function createFauxEnv(options: { tokensPerSecond?: number } = {}): Promis
   return { factory, faux, model, requests };
 }
 
-/** 把运行时的占用口径改成「未知」（pi 语义：压缩后到下一次模型响应之间 tokens/percent 为 null） */
 function withUnknownContextUsage(factory: RuntimeFactory, contextWindow: number): RuntimeFactory {
   return async (request) => {
     const runtime = await factory(request);
@@ -216,17 +178,14 @@ function withUnknownContextUsage(factory: RuntimeFactory, contextWindow: number)
   };
 }
 
-/** 把下一步响应设成「捕获 Context 的固定回复」 */
 function scripted(env: FauxEnv, steps: FauxStep[]): void {
   env.faux.setResponses(wrapSteps(env, steps));
 }
 
-/** 追加下一步响应（与 scripted 同款捕获包装） */
 function appendScripted(env: FauxEnv, steps: FauxStep[]): void {
   env.faux.appendResponses(wrapSteps(env, steps) as never);
 }
 
-/** 包装：每次 provider 请求都把 Context 记进 env.requests（断言提示词/历史注入用） */
 function wrapSteps(env: FauxEnv, steps: FauxStep[]) {
   return steps.map(
     (step) =>
@@ -237,8 +196,6 @@ function wrapSteps(env: FauxEnv, steps: FauxStep[]) {
   );
 }
 
-/** 未配置凭据的运行时工厂（断言 400 LLM_API_KEY_MISSING）
- * 用真实 provider（deepseek）注册：它要求 API key，而测试 HOME 隔离 + 无 env → 无可用模型 */
 async function createUncredentialedFactory(): Promise<RuntimeFactory> {
   const { deepseekProvider } = await import("@earendil-works/pi-ai/providers/deepseek");
   const modelRuntime = await ModelRuntime.create({
@@ -257,8 +214,6 @@ async function createUncredentialedFactory(): Promise<RuntimeFactory> {
       sessionManager: openProjectSessionManager(target.root, sessionFile),
     });
 }
-
-// ============ SSE 解析辅助 ============
 
 interface SseFrame {
   event: string;
@@ -282,12 +237,10 @@ function parseSseFrame(raw: string): SseFrame | null {
   try {
     data = JSON.parse(text);
   } catch {
-    // 非 JSON data 属异常流；测试中不应出现
   }
   return { event, data };
 }
 
-/** 读取 SSE 响应直至流结束/超时（返回全部帧） */
 async function readSseFrames(res: Response, timeoutMs = 5000): Promise<SseFrame[]> {
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
@@ -316,7 +269,6 @@ async function readSseFrames(res: Response, timeoutMs = 5000): Promise<SseFrame[
   return frames;
 }
 
-/** 收集帧里出现的所有键（断言 `partial` 不泄漏） */
 function collectKeys(value: unknown, into = new Set<string>()): Set<string> {
   if (Array.isArray(value)) {
     for (const item of value) collectKeys(item, into);
@@ -347,7 +299,6 @@ function postChat(body: unknown): RequestInit {
   };
 }
 
-/** 预置一条提案（断言「断开 → 未确认提案作废」用） */
 function seedProposal(project: ProjectContext, proposalId = "prop_seed"): Proposal {
   return {
     proposal_id: proposalId,
@@ -360,13 +311,10 @@ function seedProposal(project: ProjectContext, proposalId = "prop_seed"): Propos
   };
 }
 
-// ============ 本文件专属的环境隔离（HOME 沙箱 / 项目周期已由 test-support 接管） ============
-
 let originalDeepseekKey: string | undefined;
 let originalOpencodeKey: string | undefined;
 
 beforeEach(() => {
-  // 凭据隔离：本机可能已设 provider env key——“未配置凭据”用例需要确定性的“无凭据”状态
   originalDeepseekKey = process.env.DEEPSEEK_API_KEY;
   originalOpencodeKey = process.env.OPENCODE_API_KEY;
   delete process.env.DEEPSEEK_API_KEY;
@@ -375,7 +323,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // 先关「开过的」（含被摘下来的）——漏一个就是临时目录删不掉（当前项目的兜底在 projectCycle）
   for (const project of openedProjects.splice(0)) closeProject(project);
   vi.restoreAllMocks();
   initDebugConfig(undefined);
@@ -384,8 +331,6 @@ afterEach(() => {
   if (originalOpencodeKey !== undefined) process.env.OPENCODE_API_KEY = originalOpencodeKey;
   else delete process.env.OPENCODE_API_KEY;
 });
-
-// ============ GET /api/v1/chat/sessions ============
 
 describe("GET /chat/sessions 会话列表", () => {
   it.each([
@@ -406,12 +351,10 @@ describe("GET /chat/sessions 会话列表", () => {
     const env = await createFauxEnv();
     const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
 
-    // 会话 1：一问一答
     scripted(env, [() => fauxAssistantMessage("第一答")]);
     const first = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "第一个问题" })));
     const firstId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
-    // 会话 2：另一轮新会话（不带 session_id → 新会话；末条超长触发 50 字截断）
     scripted(env, [() => fauxAssistantMessage("甲".repeat(80))]);
     const second = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "第二问" })));
     const secondId = (second.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
@@ -425,7 +368,7 @@ describe("GET /chat/sessions 会话列表", () => {
     expect(new Set(ids)).toEqual(new Set([firstId, secondId]));
 
     const secondSummary = data.sessions.find((s: { id: string }) => s.id === secondId);
-    expect(secondSummary.messageCount).toBe(2); // user + assistant
+    expect(secondSummary.messageCount).toBe(2);
     expect(secondSummary.lastMessage).toBe(`${"甲".repeat(49)}…`);
     expect(secondSummary.lastMessage).toHaveLength(50);
     expect(typeof secondSummary.createdAt).toBe("string");
@@ -433,7 +376,6 @@ describe("GET /chat/sessions 会话列表", () => {
       new Date(secondSummary.createdAt).getTime(),
     );
 
-    // 按最后活动倒序：后创建的会话排在前
     expect(ids[0]).toBe(secondId);
   });
 
@@ -444,7 +386,7 @@ describe("GET /chat/sessions 会话列表", () => {
     const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
     await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "只属于 A" })));
 
-    openProject(); // 切换项目（新目录）
+    openProject();
     const res = await buildApp(createChatRoutes({ runtimeFactory: env.factory })).request("/api/v1/chat/sessions", {
       headers: HOST_HEADERS,
     });
@@ -464,12 +406,9 @@ describe("GET /chat/sessions 会话列表", () => {
     const res = await buildApp(createChatRoutes()).request("/api/v1/chat/sessions", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({ sessions: [] });
-    // 文件仍在磁盘（不迁移、不删除）
     expect(readdirSync(sessionsDir)).toContain("sess_legacy.jsonl");
   });
 });
-
-// ============ GET /api/v1/chat/sessions/:id/messages ============
 
 describe("GET /chat/sessions/:id/messages 消息历史", () => {
   it.each([
@@ -503,11 +442,8 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     expect(data.sessionId).toBe(sessionId);
     expect(data.messages.map((m: { role: string }) => m.role)).toEqual(["user", "assistant", "tool", "assistant"]);
     expect(data.messages[0].content).toBe("看下大纲");
-    // assistant（工具调用轮）：toolCalls 投影
     expect(data.messages[1].toolCalls[0].name).toBe("get_outline");
-    // tool 结果：toolCallId 与 assistant 的工具调用 id 成对
     expect(data.messages[2].toolCallId).toBe(data.messages[1].toolCalls[0].id);
-    // 末条 assistant：正文 + thinking 预览（不含全文）
     expect(data.messages[3].content).toBe("大纲读取完成");
     expect(data.messages[3].thinking).toHaveLength(1);
     expect(data.messages[3].thinking[0]).toEqual({
@@ -542,7 +478,6 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
       stopReason: "stop",
       timestamp: 1_700_000_000_000,
     });
-    // 真实 pi 会话文件：user → 旧回答；叶子移回 user 后追加新回答（旧回答成旁支、文件里仍在）
     const manager = SessionManager.create(project.root, sessionsDir);
     const userId = manager.appendMessage(userMessage("旧问题"));
     manager.appendMessage(assistantMessage("旧回答"));
@@ -564,9 +499,6 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     expect(target?.lastMessage).toBe("新回答");
   });
 
-  // 历史会话回**估算**占用（docs/design/20-context.md §2.1，2026-12）：窗口取**当前激活模型**目录
-  // （与 GET /settings/llm 同一条解析），tokens 由 pi 的估算器现算并置 `estimated: true`。
-  // 测试里进程级单例读隔离 HOME，激活模型由 provider env key 摆上。
   it("有激活模型 → 历史响应带 contextUsage（估算值 + estimated 标记 + 正数窗口）", async () => {
     openProject();
     const env = await createFauxEnv();
@@ -575,12 +507,11 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     const frames = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "你好" })));
     const sessionId = (frames.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
-    process.env.DEEPSEEK_API_KEY = "chat-test-key"; // 内置目录里唯一的可用模型来源（本机同名 key 已被 beforeEach 清掉）
-    resetModelRuntime(); // 单例重建：新 HOME / 新 env 后必须重新建目录快照
+    process.env.DEEPSEEK_API_KEY = "chat-test-key";
+    resetModelRuntime();
     const res = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     const { data } = await res.json();
-    // 有真实消息 ⇒ 估算值 > 0；标记必须为 true（估算不得冒充实测）
     expect(data.contextUsage.tokens).toBeGreaterThan(0);
     expect(data.contextUsage.percent).toBeGreaterThan(0);
     expect(data.contextUsage.estimated).toBe(true);
@@ -609,7 +540,6 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     const frames = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "你好" })));
     const sessionId = (frames.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
-    // 前置：隔离 HOME + 无 provider env key ⇒ 进程级单例里没有任何可用模型（本机 key 请一并清理）
     expect(await (await getModelRuntime()).getAvailable()).toHaveLength(0);
     const res = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
@@ -617,8 +547,6 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
     expect("contextUsage" in data).toBe(false);
   });
 });
-
-// ============ 分支元数据 / 预览 / 从旧分支继续（2026-12） ============
 
 describe("GET branches / messages?leaf / POST branch_from", () => {
   const USAGE = {
@@ -641,7 +569,6 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     timestamp: 1_700_000_000_000,
   });
 
-  /** 旧分支（旧问题 / 旧回答）+ 活动分支（新问题 / 新回答）：模拟 edit / regenerate 的 user 兄弟 */
   function seedSiblingSession(project: ProjectContext): {
     sessionId: string;
     oldUserId: string;
@@ -672,7 +599,7 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     const activeData = (await active.json()).data;
     expect(activeData.leafId).toBe(fixture.newAssistantId);
     expect(activeData.activeLeafId).toBe(fixture.newAssistantId);
-    expect(activeData.contextUsage).toBeTruthy(); // 活动分支保留占用
+    expect(activeData.contextUsage).toBeTruthy();
     expect(activeData.branchPoints).toEqual([
       {
         messageId: fixture.newUserId,
@@ -708,7 +635,7 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     expect(previewData.leafId).toBe(fixture.oldAssistantId);
     expect(previewData.activeLeafId).toBe(fixture.newAssistantId);
     expect(previewData.messages.map((m: { content: string }) => m.content)).toEqual(["旧问题", "旧回答"]);
-    expect("contextUsage" in previewData).toBe(false); // 预览不冒充活动上下文占用
+    expect("contextUsage" in previewData).toBe(false);
     expect(previewData.branchPoints[0].messageId).toBe(fixture.oldUserId);
 
     const unknown = await app.request(`/api/v1/chat/sessions/${fixture.sessionId}/messages?leaf=missing`, {
@@ -758,7 +685,6 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     expect(branchPoint.messageId).toBe(fixture.oldUserId);
     expect(branchPoint.alternatives).toHaveLength(1);
     const alternative = branchPoint.alternatives[0];
-    // leafId 是分支末端条目（可能是 assistant 之后的 label / session_info；投影仍只出可见消息）
     expect(alternative.leafId).not.toBe(fixture.oldAssistantId);
     expect(alternative.questionPreview).toBe("新问题");
     expect(alternative.answerPreview).toBe("新回答");
@@ -778,7 +704,7 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     const roles = (opened?.entries ?? []).flatMap((entry) =>
       entry.type === "message" ? [(entry.message as { role?: string }).role] : [],
     );
-    expect(roles.filter((role) => role === "user" || role === "assistant")).toHaveLength(6); // 三条分支的六条消息都在盘上
+    expect(roles.filter((role) => role === "user" || role === "assistant")).toHaveLength(6);
   });
 
   it("branch_from 校验：未知目标 / 与 branch 或一次性 context 互斥 → 400", async () => {
@@ -817,7 +743,6 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     expect(completion.status).toBe(400);
     expect((await completion.json()).error.code).toBe("VALIDATION_ERROR");
 
-    // system 首条 / 悬空 toolCall：预览与继续都应 400（预览 leaf 也拒绝 system）
     const sessionsDir = join(project.root, "sessions");
     mkdirSync(sessionsDir, { recursive: true });
     const manager = SessionManager.create(project.root, sessionsDir);
@@ -849,8 +774,6 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
     expect((await dangling.json()).error.code).toBe("BRANCH_TARGET_MISSING");
   });
 });
-
-// ============ GET .../messages/:messageId/thinking ============
 
 describe("GET 思维链全文", () => {
   it.each([
@@ -892,8 +815,6 @@ describe("GET 思维链全文", () => {
   });
 });
 
-// ============ DELETE /api/v1/chat/sessions/:id ============
-
 describe("DELETE /chat/sessions/:id", () => {
   it("未知会话 → 404 SESSION_NOT_FOUND；已删除 → 列表不再收录 + 重复删除 404", async () => {
     openProject();
@@ -932,12 +853,10 @@ describe("DELETE /chat/sessions/:id", () => {
     ]);
     const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
 
-    // 第一轮：先建会话
     scripted(env, [() => fauxAssistantMessage("快")]);
     const first = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "建会话" })));
     const sessionId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
-    // 第二轮（同一会话）：挂起中 → DELETE 409
     appendScripted(env, [
       async () => {
         await gate;
@@ -959,8 +878,6 @@ describe("DELETE /chat/sessions/:id", () => {
     expect(after.status).toBe(200);
   });
 });
-
-// ============ POST /api/v1/chat（开流前校验） ============
 
 describe("POST /chat 开流前校验（JSON 错误，非 SSE）", () => {
   it.each([
@@ -1021,7 +938,6 @@ describe("POST /chat 开流前校验（JSON 错误，非 SSE）", () => {
 
     release();
     await drain;
-    // 释放后可再次发送
     scripted(env, [() => fauxAssistantMessage("二")]);
     const third = await app.request("/api/v1/chat", postChat({ message: "三" }));
     expect(third.status).toBe(200);
@@ -1029,13 +945,10 @@ describe("POST /chat 开流前校验（JSON 错误，非 SSE）", () => {
   });
 });
 
-// ============ POST /api/v1/chat（SSE 事件集） ============
-
 describe("POST /chat SSE 事件集与过滤", () => {
   it("心跳：流存活期间周期性发 ping（空载荷），首帧仍为 session", async () => {
     openProject();
     const env = await createFauxEnv();
-    // 响应挂起 60ms 再返回：期间心跳（5ms 间隔）应发出多帧 ping
     scripted(env, [
       () => new Promise((resolve) => setTimeout(() => resolve(fauxAssistantMessage("慢答")), 60)) as never,
     ]);
@@ -1071,21 +984,17 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(names).toContain("turn_end");
     expect(names[names.length - 1]).toBe("agent_end");
 
-    // 会话 id 首帧回给客户端
     const sessionFrame = frames[0].data as { session_id: string };
     expect(sessionFrame.session_id).toMatch(/[a-zA-Z0-9_-]{4,}/);
 
-    // 事件表之外的内部状态事件不转发
     for (const dropped of ["entry_appended", "queue_update", "session_info_changed", "agent_settled"]) {
       expect(names).not.toContain(dropped);
     }
 
-    // `partial` 大对象不泄漏（含消息快照）
     for (const frame of frames) {
       expect(collectKeys(frame).has("partial")).toBe(false);
     }
 
-    // message_update：assistant 增量 + 工具调用元数据（id/toolName）
     const update = frames.find(
       (f) => f.event === "message_update" && (f.data as { assistantMessageEvent: { type: string } }).assistantMessageEvent.type === "toolcall_start",
     );
@@ -1094,7 +1003,6 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(delta.toolName).toBe("get_outline");
     expect(typeof delta.id).toBe("string");
 
-    // AUTO 工具：result 只有 content，details 不下发
     const toolEnd = frames.find((f) => f.event === "tool_execution_end")!;
     const toolData = toolEnd.data as { toolName: string; isError: boolean; result: Record<string, unknown> };
     expect(toolData.toolName).toBe("get_outline");
@@ -1102,11 +1010,9 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(toolData.result.details).toBeUndefined();
     expect(toolData.result.content).toBeDefined();
 
-    // agent_end 无错误信息（正常结束）
     const agentEnd = frames[frames.length - 1].data as { stopReason?: string; errorMessage?: string };
     expect(agentEnd.stopReason).toBeUndefined();
 
-    // 占用条口径：turn_end / agent_end 带 contextUsage（tokens 可能为 null，字段存在即可）
     const turnEnd = frames.find((f) => f.event === "turn_end")!.data as { contextUsage?: unknown };
     expect(turnEnd.contextUsage).toBeDefined();
   });
@@ -1132,7 +1038,6 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(data.result.details!.proposal_id).toMatch(/^prop_/);
     expect(typeof data.result.details!.preview.summary).toBe("string");
 
-    // 入仓（confirm 路由与对话链路同仓消费）
     expect(defaultProposalStore.get(data.result.details!.proposal_id, project.config.id)).not.toBeNull();
   });
 
@@ -1156,20 +1061,17 @@ describe("POST /chat SSE 事件集与过滤", () => {
     );
 
     const request = env.requests[0]!;
-    // pi 0.86 起提供商入参是 TranscriptContext：提示词在 messages 的 system 消息里（不再有顶层 systemPrompt）
     const systemPrompt = getCurrentSystemPrompt(request.messages);
-    expect(systemPrompt).toContain("创作顾问"); // 内核提示词
-    expect(systemPrompt).toContain("PROJECT_RULE_TOKEN"); // 项目规则（<project_instructions>）
+    expect(systemPrompt).toContain("创作顾问");
+    expect(systemPrompt).toContain("PROJECT_RULE_TOKEN");
     const userTexts = request.messages
       .filter((m) => m.role === "user")
       .map((m) => JSON.stringify(m.content))
       .join("\n");
     expect(userTexts).toContain("本轮问题");
-    // 聚焦注入正向路径：实体 + 大纲节点都以「当前聚焦」段进入**本轮用户消息**（不是 system）
     expect(userTexts).toContain("当前聚焦");
     expect(userTexts).toContain("阿强");
     expect(userTexts).toContain("灵根测试失败");
-    // 聚焦内容只能在本轮消息（内核提示词里的「当前聚焦」字样是行为准则第 6 条，不代表注入）
     expect(systemPrompt).not.toContain("阿强");
     expect(systemPrompt).not.toContain("灵根测试失败");
   });
@@ -1195,7 +1097,6 @@ describe("POST /chat SSE 事件集与过滤", () => {
   });
 
   it("聚焦章注入正文节选（节选标注 + 截断到 2000 字符）；非章/无正文维持现状", () => {
- // 直接调 buildFocusText（SSE 链路已在上一例覆盖；本卡只验注入内容与截断长度）
     const project = openProject();
     writeOutlineFile(project.root, focusOutline());
     const longText = "甲".repeat(FOCUS_CHAPTER_EXCERPT_CHARS + 500);
@@ -1210,15 +1111,13 @@ describe("POST /chat SSE 事件集与过滤", () => {
     const focused = buildFocusText(project, { focus_node_id: "ch-1" })!;
     expect(focused).toContain("大纲节点：chapter「第一章」");
     expect(focused).toContain("正文（节选，完整正文请用 get_chapter_text 读取）：");
-    expect(focused).toContain("甲".repeat(FOCUS_CHAPTER_EXCERPT_CHARS)); // 前 2000 字符在内
-    expect(focused).not.toContain("甲".repeat(FOCUS_CHAPTER_EXCERPT_CHARS + 1)); // 第 2001 字符已被截断
+    expect(focused).toContain("甲".repeat(FOCUS_CHAPTER_EXCERPT_CHARS));
+    expect(focused).not.toContain("甲".repeat(FOCUS_CHAPTER_EXCERPT_CHARS + 1));
 
- // 场景节点：不注入正文（正文只挂章）
     const scene = buildFocusText(project, { focus_node_id: "sc-focus" })!;
     expect(scene).toContain("大纲节点：scene「灵根测试失败」");
     expect(scene).not.toContain("节选");
 
- // 未写过正文的章：不注入正文段
     const empty = buildFocusText(project, { focus_node_id: "ch-2" })!;
     expect(empty).toContain("大纲节点：chapter「第二章」");
     expect(empty).not.toContain("节选");
@@ -1249,16 +1148,12 @@ describe("POST /chat SSE 事件集与过滤", () => {
     writeOutlineFile(project.root, focusOutline());
     expect(buildFocusText(project, { focus_node_id: "ch-1" })!).not.toContain("实际摘要");
 
- // 空串 = 无摘要（同 propose_update_outline_node 口径）
     const tree = focusOutline();
     tree.children[0]!.children![0]!.data = { result_summary: "" };
     writeOutlineFile(project.root, tree);
     expect(buildFocusText(project, { focus_node_id: "ch-1" })!).not.toContain("实际摘要");
   });
 
-  // ============ 推演边界集合注入（契约 docs/design/20-context.md §2） ============
-
-  /** 推演注入测试用大纲树：卷一[血夜 ch-1, 晨曦 ch-2, 归途 ch-3] + 卷二[远行 ch-4, 尾声 ch-5] */
   function deductionOutline(): OutlineFileTree {
     const chapter = (id: string, title: string, summary?: string) => ({
       id,
@@ -1291,7 +1186,6 @@ describe("POST /chat SSE 事件集与过滤", () => {
     };
   }
 
-  /** 推演注入测试项目：写盘 project.json（deduction_nodes）→ 重读入内存 config（与真实打开流程同口径） */
   function deductionProject(nodeIds: string[]): ProjectContext {
     const project = openProject();
     writeOutlineFile(project.root, deductionOutline());
@@ -1300,7 +1194,6 @@ describe("POST /chat SSE 事件集与过滤", () => {
     return project;
   }
 
-  /** 软删大纲节点（测试直写 outline.json；读侧过滤口径 = 不变式 6） */
   function softDeleteOutlineNode(root: string, nodeId: string): void {
     const tree = readOutlineFile(root);
     const node = findOutlineNode(tree, nodeId);
@@ -1311,8 +1204,8 @@ describe("POST /chat SSE 事件集与过滤", () => {
 
   it("推演注入：无标记（project.json 缺字段）/ 未带 focus_deduction → 不注入该段", () => {
     const project = deductionProject([]);
-    expect(buildFocusText(project, { focus_deduction: true })).toBeUndefined(); // 仅此一项且无标记 → 整段不注入
-    expect(buildFocusText(project, { focus_node_id: "ch-1" })!).not.toContain("推演"); // 不带布尔标记 → 维持现状
+    expect(buildFocusText(project, { focus_deduction: true })).toBeUndefined();
+    expect(buildFocusText(project, { focus_node_id: "ch-1" })!).not.toContain("推演");
   });
 
   it("推演注入：单标记 → 口径说明 + 一行标记（角色 · 章号 · 标题）；无区间段", () => {
@@ -1321,12 +1214,12 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(text).toContain("推演边界集合");
     expect(text).toContain("单标记 = 开放式讨论");
     expect(text).toContain("get_deduction_marks");
-    expect(text).toContain("1. 推演边界 · 第3章 · 归途"); // 角色/章号来自 shared 派生，不手抄
-    expect(text).not.toContain("相邻区间："); // 开放式发散没有区间
+    expect(text).toContain("1. 推演边界 · 第3章 · 归途");
+    expect(text).not.toContain("相邻区间：");
   });
 
   it("推演注入：多标记 → start/node/end 三行 + 相邻区间（跨越章数 · 已写章数）；不注入章摘要与正文", () => {
-    const project = deductionProject(["ch-5", "ch-1", "ch-4"]); // 乱序入参 → 树序输出
+    const project = deductionProject(["ch-5", "ch-1", "ch-4"]);
     upsertDocument(project.db, {
       ownerKind: "chapter",
       ownerId: "ch-2",
@@ -1338,10 +1231,8 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(text).toContain("1. 边界起点 · 第1章 · 血夜");
     expect(text).toContain("2. 边界 2 · 第4章 · 远行");
     expect(text).toContain("3. 边界终点 · 第5章 · 尾声");
-    // 区间 = 相邻标记之间（不含两端）：1→2 跨 ch-2 / ch-3（ch-2 已写正文）
     expect(text).toContain("边界起点（第1章）→ 边界 2（第4章）：跨越 2 章 · 已写 1 章");
     expect(text).toContain("边界 2（第4章）→ 边界终点（第5章）：跨越 0 章 · 已写 0 章");
-    // 不注入章摘要 / 区间内中间章清单 / 正文（区间明细走工具）
     expect(text).not.toContain("摘要不该被注入");
     expect(text).not.toContain("正文不该被注入");
     expect(text).not.toContain("晨曦");
@@ -1358,7 +1249,6 @@ describe("POST /chat SSE 事件集与过滤", () => {
     const both = buildFocusText(project, { focus_node_id: "ch-2", focus_deduction: true })!;
     expect(both).toContain("大纲节点：chapter「晨曦」");
     expect(both).toContain("1. 推演边界 · 第1章 · 血夜");
-    // 节点项失效（不存在）时推演段照旧注入
     const onlyDeduction = buildFocusText(project, { focus_node_id: "ch-404", focus_deduction: true })!;
     expect(onlyDeduction).not.toContain("大纲节点：");
     expect(onlyDeduction).toContain("1. 推演边界 · 第1章 · 血夜");
@@ -1398,18 +1288,15 @@ describe("POST /chat SSE 事件集与过滤", () => {
     );
     expect((second.find((f) => f.event === "session")!.data as { session_id: string }).session_id).toBe(sessionId);
 
-    // 模型只看到新分支：旧问题 / 旧回答都不在上下文里
     const texts = env.requests[1]!.messages.map((m) => JSON.stringify(m.content)).join("\n");
     expect(texts).toContain("新问题");
     expect(texts).not.toContain("旧问题");
     expect(texts).not.toContain("旧回答");
 
-    // 历史 = 新分支（T07 口径）
     const history = await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS });
     const { data } = await history.json();
     expect(data.messages.map((m: { content: string }) => m.content)).toEqual(["新问题", "新回答"]);
 
-    // 旧分支留档：文件里仍是两轮对话（不重写、不删除）
     const opened = await readProjectSession(project.root, sessionId);
     const roles = (opened?.entries ?? []).flatMap((entry) =>
       entry.type === "message" ? [(entry.message as { role?: string }).role] : [],
@@ -1449,7 +1336,6 @@ describe("POST /chat SSE 事件集与过滤", () => {
       timestamp: 1_700_000_000_000,
     });
     const userMessage = (content: string): UserMessage => ({ role: "user", content, timestamp: 1_700_000_000_000 });
-    // 首条 system entry + 一条 user entry，**没有 assistant**：叶子就是那条 user 消息（navigateTree 目标本身）
     const manager = SessionManager.create(project.root, sessionsDir);
     manager.appendMessage(systemMessage("sys"));
     manager.appendMessage(userMessage("唯一问题"));
@@ -1480,7 +1366,6 @@ describe("POST /chat SSE 事件集与过滤", () => {
     expect(noSession.status).toBe(400);
     expect((await noSession.json()).error.code).toBe("VALIDATION_ERROR");
 
-    // 只有 assistant 条目的会话（文件确实落盘，但没有 user 消息可回退）
     const sessionsDir = join(project.root, "sessions");
     mkdirSync(sessionsDir, { recursive: true });
     const manager = SessionManager.create(project.root, sessionsDir);
@@ -1540,17 +1425,15 @@ describe("POST /chat SSE 事件集与过滤", () => {
     const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
     const pending = await app.request("/api/v1/chat", postChat({ message: "慢问题" }));
     const reader = pending.body!.getReader();
-    await reader.read(); // 触发流启动（首帧 session）
+    await reader.read();
     await waitFor(() => env.requests.length >= 1);
 
-    // 模拟客户端断开（刷新/断网）
     await reader.cancel().catch(() => {});
 
     await waitFor(() => providerSignal?.aborted === true);
     release();
     await waitFor(() => defaultProposalStore.size() === 0);
 
-    // 在途登记已释放：同项目可再次发送（不再 409 CHAT_BUSY）
     scripted(env, [() => fauxAssistantMessage("新的回复")]);
     const again = await app.request("/api/v1/chat", postChat({ message: "再来" }));
     expect(again.status).toBe(200);
@@ -1558,15 +1441,6 @@ describe("POST /chat SSE 事件集与过滤", () => {
   });
 });
 
-// ============ 练习点评链路（注入 + 卡片 details 下发 + 落库） ============
-//
-// 契约：`docs/design/60-practice.md` §6（注入只给事实）、`docs/api/80-api-chat.md`
-// （context.practice_sample_id / tool_execution_end 的 details 例外）、`docs/api/120-api-practice.md`「点评链路」。
-
-/**
- * `docs/api/80-api-chat.md` 事件表登记的全部帧名——**帧集零新增**的断言基准
- * （新增帧名必须同步事件表，此处报红）。
- */
 const DOCUMENTED_SSE_EVENTS = new Set([
   "session",
   "ping",
@@ -1586,7 +1460,6 @@ const DOCUMENTED_SSE_EVENTS = new Set([
   "agent_end",
 ]);
 
-/** 打开新的练习工作区（`kind = "practice"` + 预置作家）并设为当前工作区（chat 组不挂练习守卫） */
 function openPracticeProject(): ProjectContext {
   const prev = getCurrentProject();
   if (prev) closeProject(prev);
@@ -1595,16 +1468,10 @@ function openPracticeProject(): ProjectContext {
   return project;
 }
 
-/** 本轮模型请求里的全部文本（正/负向断言同一个口径） */
 function requestText(request: TranscriptContext): string {
   return JSON.stringify(request.messages);
 }
 
-/**
- * 本轮**用户消息**里的全部文本：注入段（`## 当前聚焦`）就在用户消息里，
- * 而 system 消息除内核提示词外还带工具 schema（工具描述里的字段名会污染标签类断言）⇒
- * 「注入段不给某行」这类断言必须收在用户消息上。
- */
 function userMessageText(request: TranscriptContext): string {
   return request.messages
     .filter((m) => m.role === "user")
@@ -1613,16 +1480,11 @@ function userMessageText(request: TranscriptContext): string {
 }
 
 describe("练习点评链路：注入与卡片下发", () => {
-  /** 范文 / 稿件里的独特长标记（断言「正文一字不进 prompt」用） */
   const SAMPLE_TEXT_MARK = "范文独有标记9c1f";
   const DRAFT_TEXT_MARK = "稿件独有标记7b2e";
   const SAMPLE_QUOTE = "范文原句。";
   const DRAFT_QUOTE = "我的仿写句。";
 
-  /**
-   * 建一份样本（含关联作品 / 片段说明 / 范文与用户稿），返回样本 id 与期望的注入事实行。
-   * 注入只给事实（样本 id + 作家名 + 作品名 + 片段说明），口径 = docs/design/60-practice.md §8。
-   */
   function seedPractice(project: ProjectContext, options: { workId?: string | null; excerptLabel?: string } = {}): {
     sampleId: string;
     workLine: string;
@@ -1658,15 +1520,12 @@ describe("练习点评链路：注入与卡片下发", () => {
 
     const request = env.requests[0]!;
     const whole = requestText(request);
-    // 事实进本轮消息（样本 id / 作家名 / 作品名 / 片段说明）
     expect(whole).toContain(`练习样本：id=${sampleId}`);
     expect(whole).toContain(`作家：${author.name}`);
     expect(whole).toContain(workLine);
     expect(whole).toContain("片段说明：《受戒》节选");
-    // 范文与用户稿正文零命中（它们走只读工具分页拉取，不进 prompt）
     expect(whole).not.toContain(SAMPLE_TEXT_MARK);
     expect(whole).not.toContain(DRAFT_TEXT_MARK);
-    // 「提交工具」这类指令语义只活在练习内核提示词（system）里（下面正向命中），注入段不复述
     const systemPrompt = getCurrentSystemPrompt(request.messages);
     expect(systemPrompt).toContain("点评必须走提交工具");
     const userTexts = request.messages
@@ -1674,7 +1533,7 @@ describe("练习点评链路：注入与卡片下发", () => {
       .map((m) => JSON.stringify(m.content))
       .join("\n");
     expect(userTexts).toContain("请点评我的仿写稿");
-    expect(userTexts).toContain("当前聚焦"); // 注入是本轮用户消息的一部分
+    expect(userTexts).toContain("当前聚焦");
     expect(userTexts).not.toContain("点评必须走提交工具");
   });
 
@@ -1693,7 +1552,6 @@ describe("练习点评链路：注入与卡片下发", () => {
     const last = frames.at(-1)!;
     expect(last.event).toBe("agent_end");
     expect((last.data as { stopReason?: string; errorMessage?: string }).stopReason).toBeUndefined();
-    // 帧集零新增：全部帧名都在 docs/api/80-api-chat.md 的事件表里（注入不引入新帧）
     expect(frames.filter((f) => !DOCUMENTED_SSE_EVENTS.has(f.event))).toEqual([]);
 
     const userTexts = env.requests[0]!.messages
@@ -1701,14 +1559,13 @@ describe("练习点评链路：注入与卡片下发", () => {
       .map((m) => JSON.stringify(m.content))
       .join("\n");
     expect(userTexts).toContain("本轮问题");
-    expect(userTexts).not.toContain("当前聚焦"); // 唯一注入项被跳过 → 段标题不残留
+    expect(userTexts).not.toContain("当前聚焦");
     expect(userTexts).not.toContain("练习样本：");
   });
 
   it("注入：工作区未关联预置作家（author_id 缺失）→ 同样静默省略，不编造空作家名", async () => {
     const project = openPracticeProject();
     const { sampleId } = seedPractice(project);
-    // 直改内存 config：模拟存量 / 坏值练习工作区（chat 组不做练习前置守卫，注入是可选项）
     project.config = { ...project.config, author_id: undefined };
     expect(getPracticeSample(project.db, sampleId)).not.toBeNull();
 
@@ -1746,16 +1603,12 @@ describe("练习点评链路：注入与卡片下发", () => {
     const injected = userMessageText(env.requests[0]!);
     expect(injected).toContain(`练习样本：id=${sampleId}`);
     expect(injected).toContain(`作品：${PRACTICE_OTHER_WORK_LABEL}`);
-    expect(injected).not.toContain("片段说明"); // 链接断言：注入段里没有「片段说明」行（system 的工具描述不计）
+    expect(injected).not.toContain("片段说明");
   });
 
-  // ============ 自由练习（点评与出题共用 `practice_free_piece_id` 触发） ============
-
-  /** 自由练习稿里的独特长标记（断言「稿件一字不进 prompt」用） */
   const FREE_DRAFT_MARK = "自由稿独有标记3a5d";
   const FREE_DRAFT_QUOTE = "我的自由练习句。";
 
-  /** 建一篇自由练习（含稿件），返回篇 id */
   function seedPiece(project: ProjectContext, options: { topic?: string; brief?: string } = {}): string {
     const piece = createPracticePiece(project.db, {
       topicSource: options.topic === undefined ? "ai" : "user",
@@ -1786,11 +1639,10 @@ describe("练习点评链路：注入与卡片下发", () => {
     expect(userTexts).toContain(`自由练习：id=${pieceId}`);
     expect(userTexts).toContain(`作家：${author.name}`);
     expect(userTexts).toContain("题目：未出题");
-    expect(userTexts).not.toContain("写作要求："); // brief 空 = 不注入该行
-    expect(userTexts).not.toContain(FREE_DRAFT_MARK); // 用户稿不进 prompt（走 get_free_draft 分页拉取）
+    expect(userTexts).not.toContain("写作要求：");
+    expect(userTexts).not.toContain(FREE_DRAFT_MARK);
     expect(userTexts).toContain("请出一道练习题目");
     expect(userTexts).toContain("当前聚焦");
-    // 指令语义只活在练习内核提示词（system）里，注入段不复述
     expect(getCurrentSystemPrompt(request.messages)).toContain("submit_practice_topic");
     expect(userTexts).not.toContain("submit_practice_topic");
   });
@@ -1828,7 +1680,7 @@ describe("练习点评链路：注入与卡片下发", () => {
         postChat({ message: "本轮问题", context: { practice_free_piece_id: "pf-missing" } }),
       ),
     );
-    project.config = { ...project.config, author_id: undefined }; // 存量 / 坏值练习工作区
+    project.config = { ...project.config, author_id: undefined };
     scripted(env, [() => fauxAssistantMessage("收到")]);
     await readSseFrames(
       await app.request(
@@ -1840,7 +1692,7 @@ describe("练习点评链路：注入与卡片下发", () => {
     for (const request of env.requests) {
       const userTexts = userMessageText(request);
       expect(userTexts).toContain("本轮问题");
-      expect(userTexts).not.toContain("当前聚焦"); // 唯一注入项被跳过 → 段标题不残留
+      expect(userTexts).not.toContain("当前聚焦");
       expect(userTexts).not.toContain("自由练习：");
       expect(userTexts).not.toContain("作家：");
     }
@@ -1851,13 +1703,11 @@ describe("练习点评链路：注入与卡片下发", () => {
     const { sampleId } = seedPractice(project);
     const env = await createFauxEnv();
     scripted(env, [
-      // 第一轮：先读范文与稿件（AUTO 只读工具，details 不下发）
       () =>
         fauxAssistantMessage([
           fauxToolCall("get_practice_sample", { sample_id: sampleId }),
           fauxToolCall("get_practice_draft", { sample_id: sampleId }),
         ]),
-      // 第二轮：提交点评卡（AUTO 提交工具，details 随帧下发）
       () =>
         fauxAssistantMessage([
           fauxToolCall("submit_style_feedback", {
@@ -1886,30 +1736,26 @@ describe("练习点评链路：注入与卡片下发", () => {
       ),
     );
 
-    // 帧集零新增：全部帧名都在 docs/api/80-api-chat.md 的事件表里
     expect(frames.filter((f) => !DOCUMENTED_SSE_EVENTS.has(f.event))).toEqual([]);
 
     const ends = frames.filter((f) => f.event === "tool_execution_end");
     const sampleEnd = ends.find((f) => (f.data as { toolName: string }).toolName === "get_practice_sample")!;
     const submitEnd = ends.find((f) => (f.data as { toolName: string }).toolName === "submit_style_feedback")!;
 
-    // 负控制：同类只读 AUTO 工具的 details 仍不下发（门控没收宽成「全放行」）
     const sampleResult = (sampleEnd.data as { result: Record<string, unknown> }).result;
     expect(Object.keys(sampleResult)).toEqual(["content"]);
 
-    // 提交工具的 details 随帧下发（前端即时数据面）
     const submitResult = (submitEnd.data as { result: { details?: { saved: boolean; dimension_count: number; dropped_quotes: number } } })
       .result;
     expect(submitResult.details).toEqual({ saved: true, dimension_count: 1, dropped_quotes: 0 });
 
-    // 落库（经提交工具写 feedback）+ 帧里 details 与库内容一致；范文与稿件一字未动
     const stored = getPracticeSample(project.db, sampleId)!;
     const card = stored.feedback as {
       dimensions: { name: string; sample_quotes: string[]; draft_quotes: string[] }[];
       summary?: string;
     };
     expect(card.dimensions.map((d) => d.name)).toEqual(["句长节奏"]);
-    expect(card.dimensions[0]!.sample_quotes).toEqual([SAMPLE_QUOTE]); // 引用逐字命中，未被丢弃
+    expect(card.dimensions[0]!.sample_quotes).toEqual([SAMPLE_QUOTE]);
     expect(card.dimensions[0]!.draft_quotes).toEqual([DRAFT_QUOTE]);
     expect(card.summary).toBe("语感已接近，节奏还需收紧");
     expect(submitResult.details!.dimension_count).toBe(card.dimensions.length);
@@ -1923,13 +1769,11 @@ describe("练习点评链路：注入与卡片下发", () => {
     const pieceId = seedPiece(project);
     const env = await createFauxEnv();
     scripted(env, [
-      // 第一轮：读风格说明与自由稿（AUTO 只读工具，details 不下发）
       () =>
         fauxAssistantMessage([
           fauxToolCall("get_style_notes", {}),
           fauxToolCall("get_free_draft", { piece_id: pieceId }),
         ]),
-      // 第二轮：出题（写题目与写作要求，details 随帧下发）
       () =>
         fauxAssistantMessage([
           fauxToolCall("submit_practice_topic", {
@@ -1938,7 +1782,6 @@ describe("练习点评链路：注入与卡片下发", () => {
             brief: "第一人称，400 字",
           }),
         ]),
-      // 第三轮：自由练习点评（引用对风格说明与自由稿）
       () =>
         fauxAssistantMessage([
           fauxToolCall("submit_free_feedback", {
@@ -1973,9 +1816,7 @@ describe("练习点评链路：注入与卡片下发", () => {
         result: { details?: unknown };
       };
 
-    // 负控制：只读工具的 details 仍不下发
     expect(Object.keys(detailsOf("get_style_notes").result)).toEqual(["content"]);
-    // 出题 / 点评的 details 随帧下发（前端据此重拉该篇详情）
     expect(detailsOf("submit_practice_topic").result.details).toEqual({ saved: true, piece_id: pieceId });
     expect(detailsOf("submit_free_feedback").result.details).toEqual({
       saved: true,
@@ -1983,7 +1824,6 @@ describe("练习点评链路：注入与卡片下发", () => {
       dropped_quotes: 0,
     });
 
-    // 落库与帧一致：题目 / 写作要求 / 卡都写了；用户稿一字未动
     const stored = getPracticePiece(project.db, pieceId)!;
     expect(stored.topic).toBe("写一段雨夜独行");
     expect(stored.brief).toBe("第一人称，400 字");
@@ -2006,7 +1846,6 @@ describe("练习点评链路：注入与卡片下发", () => {
                 name: "句长节奏",
                 sample_trait: "以短句推进",
                 draft_trait: "长句偏多",
-                // 依据侧两条空 / 纯空白 + 稿件侧一条逐字命中 + 一条纯空白
                 sample_quotes: ["", "   "],
                 draft_quotes: [FREE_DRAFT_QUOTE, "\n\t"],
                 advice: "把超过三行的句子拆开",
@@ -2035,7 +1874,6 @@ describe("练习点评链路：注入与卡片下发", () => {
     expect(details.dimension_count).toBe(1);
     expect(details.dropped_quotes).toBe(3);
 
-    // 落盘与帧一致：空串 / 纯空白不进卡（`includes("")` 恒真会让无意义引用蒙过校验）
     const card = getPracticePiece(project.db, pieceId)!.feedback as {
       dimensions: { sample_quotes: string[]; draft_quotes: string[] }[];
     };
@@ -2044,12 +1882,8 @@ describe("练习点评链路：注入与卡片下发", () => {
   });
 });
 
-// ============ 会话用量下发（usage / speed；口径见 docs/design/20-context.md §2.1） ============
-
-/** 速度用例的 faux 节流值（tokens/s）：与正文长度一起保证时长跨过 `SPEED_MIN_DURATION_MS` */
 const SPEED_TEST_TOKENS_PER_SECOND = 100;
 
-/** 速度用例的正文长度（字符）：faux 按 4 字符/token 估算 ⇒ 输出 token 数与节流后时长都够 */
 const SPEED_TEST_TEXT_CHARS = 200;
 
 describe("会话用量下发（usage / speed）", () => {
@@ -2062,7 +1896,6 @@ describe("会话用量下发（usage / speed）", () => {
     const frames = await readSseFrames(await app.request("/api/v1/chat", postChat({ message: "写点什么" })));
     const sessionId = (frames.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
-    // speed：只挂 assistant 的 message_end（非 assistant 的 message_end 无该键）
     const messageEnds = frames.filter((f) => f.event === "message_end");
     const assistantEnd = messageEnds.find((f) => (f.data as { message: { role: string } }).message.role === "assistant");
     expect(assistantEnd).toBeDefined();
@@ -2076,7 +1909,6 @@ describe("会话用量下发（usage / speed）", () => {
       }
     }
 
-    // usage：turn_end 与 agent_end 都带，数值自洽（faux 无价格 ⇒ cost 恒 0；faux 非订阅凭据）
     const turnEndUsage = (frames.find((f) => f.event === "turn_end")!.data as { usage: ChatUsage }).usage;
     const agentEndUsage = (frames.at(-1)!.data as { usage: ChatUsage }).usage;
     for (const usage of [turnEndUsage, agentEndUsage]) {
@@ -2086,7 +1918,6 @@ describe("会话用量下发（usage / speed）", () => {
       expect(usage.subscription).toBe(false);
     }
 
-    // 历史响应：同一 `sessionUsage()` 实现 ⇒ 与帧同值（历史不带 speed）
     const history = await (
       await app.request(`/api/v1/chat/sessions/${sessionId}/messages`, { headers: HOST_HEADERS })
     ).json();
@@ -2111,9 +1942,6 @@ describe("会话用量下发（usage / speed）", () => {
   });
 });
 
-// ============ 调试日志（配置文件 debug 段；关闭时零开销） ============
-
-/** 写调试配置到临时创作根并生效（类别子集） */
 function enableDebug(categories: string[] | null): void {
   const root = tempDirs().make("debug-root-");
   mkdirSync(join(root, ".ai-editor"), { recursive: true });
@@ -2164,8 +1992,8 @@ describe("[chat]/[llm] 调试日志", () => {
     const lines = debugSpy.mock.calls.map((call) => call.map((part) => String(part)).join(" ")).join("\n");
     expect(lines).toContain("[llm] request model=faux-1");
     expect(lines).toContain("request messages=");
-    expect(lines).toContain("完整提示词检查"); // 不截断：用户原话出现在 messages JSON 里
-    expect(lines).toContain("get_outline"); // 工具名列表
+    expect(lines).toContain("完整提示词检查");
+    expect(lines).toContain("get_outline");
     expect(lines).not.toContain("[chat]");
   });
 
@@ -2187,8 +2015,6 @@ describe("[chat]/[llm] 调试日志", () => {
 describe("工具结果截断可观测性", () => {
   it("超上限的工具结果：截断 + 提示 + [usage] TOOL_RESULT_TOO_LARGE 日志", async () => {
     const project = openProject();
-    // 大 outline（严格三层）：让 get_outline 的结果远超单条工具结果上限（TOOL_RESULT_MAX_TOKENS）
-    // 必须显式 depth=3：缺省已改为 depth=1（只回卷 + 聚合，体量很小），不再能造出超限结果
     const bigTree = {
       id: "root",
       type: "root",
@@ -2234,8 +2060,6 @@ describe("工具结果截断可观测性", () => {
   });
 });
 
-// ============ 项目切换：释放运行时 + 中止在途流 + 清空提案 ============
-
 describe("项目切换清理", () => {
   it("切项目 → 在途流被中止（provider signal aborted）+ 未确认提案作废", async () => {
     const project = openProject();
@@ -2260,7 +2084,6 @@ describe("项目切换清理", () => {
     await reader.read();
     await waitFor(() => env.requests.length >= 1);
 
-    // 切换项目（create/open/close 全部经 setCurrentProject 单点）
     setCurrentProject(null);
 
     expect(providerSignal?.aborted).toBe(true);
@@ -2271,28 +2094,15 @@ describe("项目切换清理", () => {
   });
 });
 
-// ============ 剧情推演生成：接线（`context.deduction`） ============
-//
-// 契约：`docs/design/70-deduction.md` §3.1（走既有聊天链路、**每轮一个一次性会话**、落 `sessions/deduction`）、
-// §3.4（注入段只给事实）、`docs/api/140-api-deduction.md`「生成」（开流前校验）、
-// `docs/api/80-api-chat.md` 的 `context.deduction`。
-//
-// 断言分两层：**装配请求**（`purpose` / `toolContext.deduction` / 会话文件）与**装配结果**
-// （工具面 / 内核提示词 / 会话目录）——只看请求会漏掉「传了但装配时没用上」这类缺陷。
-
-/** 一次运行时装配的记录（断言推演接线用） */
 interface DeductionAssembly {
   purpose: SessionPurpose | undefined;
   deduction: DeductionToolContext | undefined;
   sessionFile: string | undefined;
-  /** 装配出的会话目录（推演必须是 `sessions/deduction`） */
   sessionDir: string;
-  /** pi 侧会话文件（新会话 = 尚未落盘的路径；每轮推演必须换一个新的） */
   runtimeSessionFile: string | undefined;
   toolNames: string[];
 }
 
-/** faux 环境 + 装配记录；工厂与生产 `defaultRuntimeFactory` 同款（推演不注入 sessionManager，目录由 purpose 决定） */
 async function createDeductionFauxEnv(): Promise<FauxEnv & { assemblies: DeductionAssembly[] }> {
   const { faux, modelRuntime, model } = await createFauxModel();
   const requests: TranscriptContext[] = [];
@@ -2326,16 +2136,12 @@ async function createDeductionFauxEnv(): Promise<FauxEnv & { assemblies: Deducti
   return { factory, faux, model, requests, assemblies };
 }
 
-// ============ 段落批注审稿接线（context.annotation_review，2026-12） ============
-
-/** 装配快照：门控值 + 工具面（断言「工具只在这一轮存在」用） */
 interface AnnotationAssembly {
   annotationReview: { chapterId: string; chapterText: string } | undefined;
   toolNames: string[];
   sessionFile: string | undefined;
 }
 
-/** faux 环境（额外记录每次装配的门控值与工具面） */
 async function createAnnotationFauxEnv(): Promise<FauxEnv & { assemblies: AnnotationAssembly[] }> {
   const { faux, modelRuntime, model } = await createFauxModel();
   const requests: TranscriptContext[] = [];
@@ -2365,7 +2171,6 @@ async function createAnnotationFauxEnv(): Promise<FauxEnv & { assemblies: Annota
 }
 
 describe("段落批注审稿接线（context.annotation_review）", () => {
-  /** 小说项目 + 大纲（卷一 ch-1 / ch-2） + ch-1 的正文（工具校验 quote 用） */
   function openAnnotationProject(): ProjectContext {
     const project = openProject();
     writeOutlineFile(project.root, focusOutline());
@@ -2396,14 +2201,13 @@ describe("段落批注审稿接线（context.annotation_review）", () => {
     const assembly = env.assemblies[0]!;
     expect(assembly.annotationReview).toEqual({ chapterId: "ch-1", chapterText: "他推开门，风灌了进来。" });
     expect(assembly.toolNames).toContain("submit_annotations");
-    // 提案工具照常（审稿是普通聊天会话，不是一次性会话）
     expect(assembly.toolNames).toContain("propose_create_entity");
 
     const userTexts = userMessageText(env.requests[0]!);
     expect(userTexts).toContain("段落批注：");
     expect(userTexts).toContain("「第一章」");
     expect(userTexts).toContain("只锚定你确实读到的原句");
-    expect(userTexts).toContain("当前聚焦"); // 注入走同一段「当前聚焦」
+    expect(userTexts).toContain("当前聚焦");
   });
 
   it("追问轮：同一会话不带该 context ⇒ 工具被拿掉、装配重建（同一会话文件）", async () => {
@@ -2425,14 +2229,13 @@ describe("段落批注审稿接线（context.annotation_review）", () => {
     );
     expect(second.at(-1)!.event).toBe("agent_end");
 
-    expect(env.assemblies).toHaveLength(2); // 门控值变了 ⇒ 必须重建（否则工具会留在追问轮）
+    expect(env.assemblies).toHaveLength(2);
     expect(env.assemblies[0]!.toolNames).toContain("submit_annotations");
     expect(env.assemblies[1]!.annotationReview).toBeUndefined();
     expect(env.assemblies[1]!.toolNames).not.toContain("submit_annotations");
-    // 仍然是同一个会话（追问接在同一段历史后面：第二轮带上了第一轮建出的会话文件）
-    expect(env.assemblies[0]!.sessionFile).toBeUndefined(); // 第一轮是新会话
+    expect(env.assemblies[0]!.sessionFile).toBeUndefined();
     expect(env.assemblies[1]!.sessionFile).toBeDefined();
-    expect(env.requests[1]!.messages.some((m) => m.role === "assistant")).toBe(true); // 第一轮回答在历史里
+    expect(env.requests[1]!.messages.some((m) => m.role === "assistant")).toBe(true);
   });
 
   it("同一章改过正文后再审一次 → 仍重建运行时（门控键含正文快照）", async () => {
@@ -2445,7 +2248,6 @@ describe("段落批注审稿接线（context.annotation_review）", () => {
     const first = await readSseFrames(await app.request("/api/v1/chat", postChat(reviewBody)));
     const sessionId = (first.find((frame) => frame.event === "session")!.data as { session_id: string }).session_id;
 
-    // 作者改了这一章的正文：旧快照不能再拿去校验 quote
     upsertDocument(project.db, {
       ownerKind: "chapter",
       ownerId: "ch-1",
@@ -2512,7 +2314,6 @@ describe("段落批注审稿接线（context.annotation_review）", () => {
 });
 
 describe("剧情推演生成接线（context.deduction）", () => {
-  /** 小说项目 + 大纲（卷一 ch-1 / ch-2）+ 一条从 ch-1 起的推演 */
   function openDeductionProject(): { project: ProjectContext; sessionId: string } {
     const project = openProject();
     writeOutlineFile(project.root, focusOutline());
@@ -2523,7 +2324,6 @@ describe("剧情推演生成接线（context.deduction）", () => {
     return { project, sessionId: session.id };
   }
 
-  /** 一轮参数（三格标签全留空 = 让 AI 自定） */
   function roundParams(chapterCount = 2): DeductionParams {
     return { chapter_count: chapterCount, labels: [null, null, null] };
   }
@@ -2544,7 +2344,7 @@ describe("剧情推演生成接线（context.deduction）", () => {
     expect(res.status).toBe(404);
     const body = await res.json();
     expect(body.error.code).toBe("DEDUCTION_SESSION_NOT_FOUND");
-    expect(env.assemblies).toEqual([]); // 校验失败不开流、不装配运行时
+    expect(env.assemblies).toEqual([]);
   });
 
   it("正常路径：purpose 与 toolContext.deduction 都进装配（工具面 / 内核提示词 / 会话目录随之改变）", async () => {
@@ -2565,22 +2365,18 @@ describe("剧情推演生成接线（context.deduction）", () => {
     expect(frames.at(-1)!.event).toBe("agent_end");
 
     const assembly = env.assemblies[0]!;
-    // ① 装配请求：purpose 与轮次上下文同进（缺一会被 agent 包的装配不变式挡住）
     expect(assembly.purpose).toBe("deduction");
     expect(assembly.deduction).toEqual({ sessionId, params: roundParams() });
-    // ② 装配结果：工具面收窄到自动权限 + 提交工具（提案工具一件都不在）；内核提示词换成推演版
     expect(assembly.toolNames).toContain("submit_deduction_round");
     expect(assembly.toolNames.filter((name) => name.startsWith("propose_"))).toEqual([]);
     const systemPrompt = getCurrentSystemPrompt(env.requests[0]!.messages);
     expect(systemPrompt).toContain("剧情推演参谋");
     expect(systemPrompt).not.toContain("创作顾问");
-    // ③ 会话落 `<项目根>/sessions/deduction`（pi 的会话发现不递归 ⇒ 不进聊天面板列表）
     expect(assembly.sessionDir).toBe(projectDeductionSessionsDir(project.root));
-    // ④ 注入段进本轮用户消息：起点章（章号 · 标题）在、参数段在
     const userTexts = userMessageText(env.requests[0]!);
     expect(userTexts).toContain("起点：第1章 · 第一章");
     expect(userTexts).toContain("本轮参数：");
-    expect(userTexts).toContain("当前聚焦"); // 注入是「当前聚焦」段的一部分
+    expect(userTexts).toContain("当前聚焦");
   });
 
   it("每轮一个新会话文件：连续两次请求装配出的会话文件不同，且都在 sessions/deduction 下", async () => {
@@ -2602,15 +2398,12 @@ describe("剧情推演生成接线（context.deduction）", () => {
     const [first, second] = env.assemblies;
     expect(first!.runtimeSessionFile).toBeDefined();
     expect(second!.runtimeSessionFile).toBeDefined();
-    // 本轮的核心判据：两轮拿到的会话文件不同（同文件 = 上一轮的对话历史被带进新一轮）
     expect(first!.runtimeSessionFile).not.toBe(second!.runtimeSessionFile);
-    // 两次都不续聊（不解析 session_id）且都落在推演子目录
     for (const assembly of env.assemblies) {
       expect(assembly.sessionFile).toBeUndefined();
       expect(assembly.sessionDir).toBe(projectDeductionSessionsDir(project.root));
       expect(assembly.runtimeSessionFile!.startsWith(projectDeductionSessionsDir(project.root))).toBe(true);
     }
-    // 盘上确实是两份独立文件（每轮留档 = 审计「这一轮 AI 看到了什么、产出了什么」）
     const files = readdirSync(projectDeductionSessionsDir(project.root)).filter((name) => name.endsWith(".jsonl"));
     expect(files).toHaveLength(2);
   });
@@ -2646,7 +2439,7 @@ describe("剧情推演生成接线（context.deduction）", () => {
     });
     const leafRound = insertDeductionRound(project.db, {
       sessionId,
-      parentCandidateId: rootRound.candidates[0]!.id, // 首轮因此变成非叶子轮
+      parentCandidateId: rootRound.candidates[0]!.id,
       params: roundParams(),
       candidates: [
         { label: "走向甲", chapters: [{ title: "章甲", summary: "摘要甲" }] },
@@ -2667,7 +2460,6 @@ describe("剧情推演生成接线（context.deduction）", () => {
     expect(notLeaf.status).toBe(400);
     expect((await notLeaf.json()).error.code).toBe("VALIDATION_ERROR");
 
-    // 叶子轮可以重跑（校验通过 ⇒ 开流；真正的删旧写新在提交工具的事务里，这里只验接线）
     scripted(env, [() => fauxAssistantMessage("收到")]);
     const leafFrames = await readSseFrames(
       await app.request(
@@ -2678,7 +2470,7 @@ describe("剧情推演生成接线（context.deduction）", () => {
         }),
       ),
     );
-    expect(leafFrames.at(-1)!.event).toBe("agent_end"); // 真的开流并跑完（不是组装到一半就挂）
+    expect(leafFrames.at(-1)!.event).toBe("agent_end");
     expect(env.assemblies).toHaveLength(1);
     expect(env.assemblies[0]!.deduction?.replaceRoundId).toBe(leafRound.id);
   });
@@ -2700,12 +2492,6 @@ describe("剧情推演生成接线（context.deduction）", () => {
   });
 });
 
-// ============ 内核提示词覆盖（DEBUG 批 T04） ============
-//
-// 契约：docs/design/20-context.md §1.1（覆盖只改 system prompt 文本；保存后释放运行时，下一轮生效）。
-// 这条端到端用例是「sections 补丁在**同一会话**里生效」的唯一实证点：
-// 若 pi 不把补丁落进会话文件，第二轮请求的 system prompt 会仍是内置文本——此时按 T04 卡片的降级口径
-// 改成「新会话生效」并改调试页文案，**不要**让文档继续承诺「下一轮生效」。
 describe("内核提示词覆盖", () => {
   it("同一会话：PUT 后下一轮请求的 system prompt = 覆盖文本（整份替换，不是追加）", async () => {
     openProject();
@@ -2720,10 +2506,9 @@ describe("内核提示词覆盖", () => {
     const sessionId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
     const builtinPrompt = getCurrentSystemPrompt(env.requests[0]!.messages);
-    expect(builtinPrompt).toContain("创作顾问"); // 内置小说版
+    expect(builtinPrompt).toContain("创作顾问");
     expect(builtinPrompt).not.toContain("OVERRIDE_PROMPT_TOKEN");
 
-    // 覆盖经**端点**写入（无在途对话 ⇒ 200；写后释放运行时）
     const put = await app.request("/api/v1/project/prompts", {
       method: "PUT",
       headers: { ...HOST_HEADERS, "content-type": "application/json" },
@@ -2739,8 +2524,7 @@ describe("内核提示词覆盖", () => {
     const second = env.requests.at(-1)!;
     const prompt = getCurrentSystemPrompt(second.messages);
     expect(prompt).toContain("OVERRIDE_PROMPT_TOKEN");
-    expect(prompt).not.toContain("创作顾问"); // 整份替换（不拼接内置）
-    // 其余段不受影响（覆盖只换 preamble；本项目没写 AGENTS.md ⇒ 没有 project_context 段）
+    expect(prompt).not.toContain("创作顾问");
     expect(prompt).toContain("<cwd>");
   });
 });

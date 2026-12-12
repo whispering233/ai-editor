@@ -1,21 +1,13 @@
-// 出站 HTTP dispatcher（嵌入 pi 运行时必需的一环）：pi CLI 自己装一份 undici dispatcher（`pi-coding-agent` 的
-// `core/http-dispatcher.ts`，未从包根导出），其中两项对本机 / 弱网环境是必需的：`connect.autoSelectFamilyAttemptTimeout`
-// 与环境代理支持（`EnvHttpProxyAgent`，配合 `httpProxy` 设置 / `HTTP(S)_PROXY`）——不装时 pi 的 SDK 走 Node 自带连接策略，
-// 症状是「pi CLI 能连、本仓不能连」。实现取自该模块（pi-web 也以拷贝方式复用）：**升级 pi 时必须复查**（清单见根 `AGENTS.md`）。
-// **与 pi 的已知差异只有一处**：本仓不跟踪 `installedGlobalFetch`（重复调用只换 dispatcher、不重跑 `undici.install()`）。口径见 docs/design/architecture.md。
-
 import { EventEmitter } from "node:events";
 import * as undici from "undici";
 
 export const DEFAULT_HTTP_IDLE_TIMEOUT_MS = 300_000;
 
-/** Node 默认 250ms 在高延迟/黑洞链路上会过早终止连接尝试（见文件头注释） */
 const DEFAULT_AUTO_SELECT_FAMILY_ATTEMPT_TIMEOUT_MS = 2_000;
 
 const originalGlobalFetch = globalThis.fetch;
 const ignoreUndiciDispatcherError = (): void => {};
 
-/** 解析空闲超时配置：字符串（"disabled" / 数字串）/ 数字；非法 → undefined */
 export function parseHttpIdleTimeoutMs(value: unknown): number | undefined {
   if (typeof value === "string") {
     const trimmed = value.trim();
@@ -27,7 +19,6 @@ export function parseHttpIdleTimeoutMs(value: unknown): number | undefined {
   return Math.floor(value);
 }
 
-/** 把 `httpProxy` 设置写入环境（仅在未设置时；供 EnvHttpProxyAgent 读取） */
 export function applyHttpProxySettings(httpProxy: string | undefined): void {
   const proxy = httpProxy?.trim();
   if (!proxy) return;
@@ -35,7 +26,6 @@ export function applyHttpProxySettings(httpProxy: string | undefined): void {
   process.env.HTTPS_PROXY ??= proxy;
 }
 
-/** undici 在终止响应体时可能发出 Client 级 error：挂空监听防 EventEmitter 未处理错误打挂进程 */
 function withUndiciErrorListener<T extends undici.Dispatcher>(dispatcher: T): T {
   if (dispatcher instanceof EventEmitter) {
     EventEmitter.prototype.on.call(dispatcher, "error", ignoreUndiciDispatcherError);
@@ -62,10 +52,6 @@ function createUndiciOriginDispatcher(origin: string | URL, options: object): un
   );
 }
 
-/**
- * 安装全局 undici dispatcher（启动时调用一次；设置变更后可再次调用覆盖）。
- * @param timeoutMs 空闲超时（`bodyTimeout`/`headersTimeout`）
- */
 export function configureHttpDispatcher(timeoutMs: number): void {
   const normalizedTimeoutMs = parseHttpIdleTimeoutMs(timeoutMs);
   if (normalizedTimeoutMs === undefined) {
@@ -74,7 +60,6 @@ export function configureHttpDispatcher(timeoutMs: number): void {
   const dispatcher = withUndiciErrorListener(
     new undici.EnvHttpProxyAgent({
       allowH2: false,
-      // HTTP origin 仍走 CONNECT 隧道（与 pi 行为一致）
       proxyTunnel: true,
       bodyTimeout: normalizedTimeoutMs,
       headersTimeout: normalizedTimeoutMs,
@@ -86,8 +71,6 @@ export function configureHttpDispatcher(timeoutMs: number): void {
     }),
   );
   undici.setGlobalDispatcher(dispatcher);
-  // fetch 与 dispatcher 用同一 undici 实现（否则 Node 自带 fetch 可能读到未解压响应）；
-  // 若调用方在模块加载后主动替换过 fetch，则尊重该覆盖。
   if (globalThis.fetch === originalGlobalFetch) {
     undici.install?.();
   }

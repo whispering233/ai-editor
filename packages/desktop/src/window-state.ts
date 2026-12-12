@@ -1,6 +1,3 @@
-// 窗口几何的纯函数层（docs/design/50-desktop.md §4.3）：**不 import electron**——显示器面积由调用方从 `screen.getAllDisplays()` 喂进来，于是「副屏被拔 / 分辨率变小 / 手改坏值」都能用假数据单测。三个常量是**契约**：数值表在 §4.3，改值必须同步那份表并更新测试里的字面值断言。
-
-/** 矩形（与 Electron `Rectangle` 同形，单位 DIP） */
 export interface WindowRect {
   x: number;
   y: number;
@@ -8,12 +5,10 @@ export interface WindowRect {
   height: number;
 }
 
-/** 落盘的窗口几何（`maximized` 与几何同存一条，避免两处状态各写一半） */
 export interface WindowState extends WindowRect {
   maximized: boolean;
 }
 
-/** 一块显示器的可用区（已扣任务栏 / dock）；`primary` 只服务「回落默认尺寸」时的居中基准 */
 export interface ScreenArea {
   workArea: WindowRect;
   primary: boolean;
@@ -21,25 +16,20 @@ export interface ScreenArea {
 
 export const DEFAULT_WINDOW_SIZE = { width: 1280, height: 860 } as const;
 
-/** 最小可拖尺寸：界面缩放改的是 CSS px 而不是窗口 DIP 尺寸，故它只保护「窄屏形态没被压烂」 */
 export const WINDOW_MIN_SIZE = { width: 960, height: 640 } as const;
 
-/** 可抓阈值：跨屏 / 溢出时只要求这么多落在屏上（标题栏与边框抓得到） */
 export const WINDOW_GRAB_MIN = { width: 160, height: 120 } as const;
 
-/** 拖动窗口时几何更新 → 落盘的防抖窗口（落盘是 tmp + rename 的原子写，可以比非原子实现更省） */
 export const WINDOW_STATE_DEBOUNCE_MS = 600;
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-/** 宽容解析盘上的 `window` 键：结构不符 / 非有限数 / 取整后宽高 ≤ 0 → **null**（视为从未存过）。与 `zoom` 同一条口径（`config.ts` 的 `parseDesktopConfig`）：单个键坏掉绝不连累整份配置，否则用户手改一下 `desktop.json` 就连书库位置一起丢。 */
 export function parseWindowState(raw: unknown): WindowState | null {
   if (typeof raw !== "object" || raw === null) return null;
   const { x, y, width, height, maximized } = raw as Record<string, unknown>;
   if (!isFiniteNumber(x) || !isFiniteNumber(y) || !isFiniteNumber(width) || !isFiniteNumber(height)) return null;
-  // Electron 不喜欢非整数坐标（VS Code 同口径）：先取整，再判宽高是否还有效
   const roundedWidth = Math.round(width);
   const roundedHeight = Math.round(height);
   if (roundedWidth <= 0 || roundedHeight <= 0) return null;
@@ -52,7 +42,6 @@ export function parseWindowState(raw: unknown): WindowState | null {
   };
 }
 
-/** 两份几何是否等价（落盘前「值未变则跳过」的判据） */
 export function windowStateEqual(a: WindowState | null, b: WindowState | null): boolean {
   if (a === null || b === null) return a === b;
   return (
@@ -61,7 +50,6 @@ export function windowStateEqual(a: WindowState | null, b: WindowState | null): 
 }
 
 function clamp(value: number, lo: number, hi: number): number {
-  // lo > hi 时（屏比最小尺寸还窄）返回 hi：宁可小于最小尺寸，也不把窗口顶出屏外
   return Math.min(Math.max(value, lo), hi);
 }
 
@@ -81,7 +69,6 @@ function contains(outer: WindowRect, inner: WindowRect): boolean {
   );
 }
 
-/** 默认尺寸居中于主屏可用区（屏比默认尺寸小时按屏夹，居中退化成贴左上） */
 function defaultBounds(screens: readonly ScreenArea[]): WindowRect {
   const home = screens.find((screen) => screen.primary) ?? screens[0];
   if (home === undefined) return { x: 0, y: 0, ...DEFAULT_WINDOW_SIZE };
@@ -95,10 +82,6 @@ function defaultBounds(screens: readonly ScreenArea[]): WindowRect {
   };
 }
 
-/**
- * 盘上的几何 → 本次要用的几何（三分支，口径见 docs/design/50-desktop.md §4.3 窗口几何记忆「越界兜底」）：完全落在屏内 → 宽高夹到 [最小尺寸, 该屏] 后重夹位置；
- * 跨屏或溢出 → 不动尺寸位置，只要求与目标屏可见交集 ≥ WINDOW_GRAB_MIN（双屏拉通是正常用法）；交集不足（副屏被拔 / 分辨率剧变）→ 丢弃存储值，主屏居中 + 默认尺寸。
- */
 export function resolveWindowBounds(
   saved: WindowState | null,
   screens: readonly ScreenArea[],

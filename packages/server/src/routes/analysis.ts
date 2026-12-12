@@ -1,5 +1,3 @@
-// 小说分析路由（POST /api/v1/analysis/text）：**只读、无副作用、无分页、无写入口**（契约 = docs/api/150-api-analysis.md，口径见 docs/design/80-text-analysis.md）。
-// 形态是只读 POST 只因入参有自定义词表（数组进 URL 长度与转义都不可控），语义仍是纯查询；数据源 = 未软删章的 `content_text` ∩ 实体词典，每次现算。
 import { Hono } from "hono";
 import { listDocumentTexts, listEntityNames, readOutlineFile } from "@whispering233/ai-editor-db";
 import { buildEntityDictionary, DICTIONARY_ENTITY_TYPES, orderVisibleChapters } from "@whispering233/ai-editor-shared";
@@ -10,17 +8,13 @@ import { parseJsonBody } from "../json-body.js";
 import { okParsed } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 
-/** 小说分析路由（挂载于 /api/v1/analysis，index.ts） */
 export const analysisRoutes = new Hono();
 
-// POST /api/v1/analysis/text —— 当前小说的全书文本统计快照（空库 → 0 / 空数组，仍是 200）
 analysisRoutes.post("/text", async (c) => {
   const project = requireCurrentProject();
-  // 越界 / 多余键 / 旧 camelCase 键名 → ZodError → 400 VALIDATION_ERROR（服务端只校验不夹逼）
   const body = await parseJsonBody(c, textAnalysisReqSchema, { emptyAs: "object" });
 
   const visibleChapterIdsSet = new Set(orderVisibleChapters(readOutlineFile(project.root)));
-  // 章范围与正文取交：document_records 无 deleted_at，软删章的行仍在表里；空正文章不计入 chapters / chars
   const texts = listDocumentTexts(project.db, "chapter")
     .filter((row) => visibleChapterIdsSet.has(row.ownerId))
     .map((row) => row.contentText)

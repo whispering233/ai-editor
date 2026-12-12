@@ -1,12 +1,3 @@
-// Delta 路由测试：POST 追加 / GET /node/:nodeId / POST /compute
-// 覆盖：201 ok 包裹与 applied 全字段、order 全局单调递增、空 changes/非法 op/per-op 缺必填（400，
-// 四 op 全表驱动）、触发节点前置校验（404 OUTLINE_NODE_NOT_FOUND，防死记录，含软删）、
-// **触发节点仅章（400 VALIDATION_ERROR，卷/场景）**、
-// target_type 白名单（outline_node/未知类型 → 400 VALIDATION_ERROR；character → 201 回归）、
-// GET 可见性（软删触发节点 → 空数组）与 order 升序、
-// compute 章序前缀累积（跨章累积 + 前缀截断；同章内按 order）+ 回显（targetType/targetId/atNodeId）、
-// update 冲突（conflicts + 保持手动值）、compute 404 映射（OUTLINE_NODE_NOT_FOUND /
-// ENTITY_NOT_FOUND，含 at_node 软删）
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
 import { createEntity, SCHEMA_VERSION, updateEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
@@ -19,7 +10,6 @@ import { deltaRoutes } from "./delta.js";
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/delta", routes: deltaRoutes });
 
-/** 标准大纲树：卷 vol-1 → 章 ch-1 → 场景 sc-1（compute 树路径测试用） */
 function standardOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -45,7 +35,6 @@ function standardOutline(): OutlineFileTree {
   };
 }
 
-/** 大纲树变体：sc-1 已软删（软删语义；路由前置校验应 404） */
 function softDeletedSceneOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -80,7 +69,6 @@ function softDeletedSceneOutline(): OutlineFileTree {
   };
 }
 
-/** 大纲树变体：ch-1 已软删（章节锚点可见性联动测试用：Delta 挂章 → 软删章 → 过滤） */
 function softDeletedChapterOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -108,7 +96,6 @@ function softDeletedChapterOutline(): OutlineFileTree {
   };
 }
 
-/** 大纲树变体：双章（ch-1/ch-2 同级，各带一场景）——章序前缀测试用（更早章参与累积、之后的章不参与） */
 function twoChapterOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -141,7 +128,6 @@ function twoChapterOutline(): OutlineFileTree {
   };
 }
 
-/** open 项目 + 标准大纲树 + 角色实体（data 初始 combat_power=100、tags=["剑"]），返回 { app, charId } */
 function seed(): { app: Hono; charId: string } {
   const project = cycle.open(createTestBook({ outline: standardOutline() }));
   const char = createEntity(project.db, {
@@ -152,7 +138,6 @@ function seed(): { app: Hono; charId: string } {
   return { app, charId: char.id };
 }
 
-/** POST /api/v1/delta 辅助（返回 { status, body }） */
 async function postDelta(
   app: Hono,
   body: Record<string, unknown>,
@@ -160,8 +145,6 @@ async function postDelta(
   const res = await app.request("/api/v1/delta", apiRequest("POST", body));
   return { status: res.status, body: (await res.json()) as { success: boolean; data?: Record<string, unknown>; error?: { code: string; message?: string; fields?: string[] } } };
 }
-
-// ============ POST /api/v1/delta ============
 
 describe("POST /api/v1/delta 追加", () => {
   it("201 + ok 包裹 + applied 全字段（id 前缀 delta-、changes 原样、order 服务端生成）", async () => {
@@ -203,8 +186,6 @@ describe("POST /api/v1/delta 追加", () => {
     expect((second.body.data?.applied as { order?: number } | undefined)?.order).toBe(2);
   });
 
-  // 行里的 target_id 用固定占位值：POST /delta 的校验链（schema → target_type 白名单 → 节点存在性/层级
-  // → per-op 必填）不解析目标实体，行断言只咬错误信封（compute 侧的 ENTITY_NOT_FOUND 另有用例）
   it.each([
     { name: "空 changes → 400 VALIDATION_ERROR（含 fields）", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["changes"] },
     { name: "非法 op → 400 VALIDATION_ERROR（schema enum 拦截）", method: "POST", path: "/api/v1/delta", body: { node_id: "ch-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "replace", to: 1 }], description: "x" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
@@ -263,13 +244,10 @@ describe("POST /api/v1/delta 追加", () => {
     { name: "node_id 指向软删节点 → 404 OUTLINE_NODE_NOT_FOUND（防死记录）", method: "POST", path: "/api/v1/delta", body: { node_id: "sc-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     seed();
-    // 重写大纲树：sc-1 标 deleted（软删语义；存在性校验先于层级校验 → 404 而非 400）
     writeOutlineFile(getCurrentProject()!.root, softDeletedSceneOutline());
     await expectHttpError(app, row);
   });
 });
-
-// ============ GET /api/v1/delta/node/:nodeId ============
 
 describe("GET /api/v1/delta/node/:nodeId", () => {
   it("有 Delta → 200 列表含 targetName + 按 order 升序", async () => {
@@ -314,7 +292,6 @@ describe("GET /api/v1/delta/node/:nodeId", () => {
 
   it("触发节点已软删 → 200 空数组（可见性联动：先挂 Delta 再软删，记录被过滤）", async () => {
     const { app, charId } = await seed();
- // 先挂一条正常可见的 Delta（触发节点 ch-1 未删）
     await postDelta(app, {
       node_id: "ch-1",
       target_type: "character",
@@ -322,7 +299,6 @@ describe("GET /api/v1/delta/node/:nodeId", () => {
       changes: [{ field: "a", op: "set", to: 1 }],
       description: "d1",
     });
- // 软删触发节点（章）：其余」全部 Delta 视同不可见（listDeltasByNode 三态过滤）
     const project = getCurrentProject()!;
     writeOutlineFile(project.root, softDeletedChapterOutline());
     const res = await app.request("/api/v1/delta/node/ch-1", { headers: HOST_HEADERS });
@@ -331,14 +307,9 @@ describe("GET /api/v1/delta/node/:nodeId", () => {
   });
 });
 
-// ============ POST /api/v1/delta/compute ============
-
 describe("POST /api/v1/delta/compute 状态计算", () => {
   it("章序前缀累积：章上的 Delta 在 at_node=其下场景时生效（同章内按 order 序）", async () => {
     const { app, charId } = await seed();
- // 章上的两条 Delta（锚点仅章——场景/卷上的存量 Delta 不参与
- // 跨章累积与截断见下一条用例）：
- // 第一条 set status=alive，第二条 set combat_power=150 + add tags
     await postDelta(app, {
       node_id: "ch-1",
       target_type: "character",
@@ -370,7 +341,6 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
       };
     };
     expect(body.success).toBe(true);
- // 回显断言（oracle 建议补齐）：targetType/targetId/atNodeId 原样回显
     expect(body.data.targetType).toBe("character");
     expect(body.data.targetId).toBe(charId);
     expect(body.data.atNodeId).toBe("sc-1");
@@ -378,7 +348,6 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
     expect(body.data.appliedDeltas).toHaveLength(2);
     expect(body.data.appliedDeltas[0].nodeId).toBe("ch-1");
     expect(body.data.appliedDeltas[1].nodeId).toBe("ch-1");
- // 同章内按 order 升序（全局单调递增的服务端 order）
     expect(body.data.appliedDeltas[0].description).toBe("章内变更一");
     expect(body.data.appliedDeltas[1].description).toBe("章内变更二");
     expect(body.data.conflicts).toEqual([]);
@@ -386,7 +355,6 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
 
   it("章序前缀：更早章的 Delta 参与累积，之后的章不参与（10-data-model §4 章序前缀累积）", async () => {
     const { app, charId } = await seed();
- // 换成双章树（ch-1 / ch-2 同级），两章各挂一条 Delta（第二条 update 依赖第一条，证明按章序应用）
     const project = getCurrentProject()!;
     writeOutlineFile(project.root, twoChapterOutline());
     await postDelta(app, {
@@ -403,7 +371,6 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
       changes: [{ field: "combat_power", op: "update", from: 150, to: 200 }],
       description: "第二章变更",
     });
- // 查询点在 ch-2 下（sc-2）：章序前缀 = [ch-1, ch-2] → 两条都参与（跨章累积）
     const atCh2 = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-2" }));
     expect(atCh2.status).toBe(200);
     const body = (await atCh2.json()) as {
@@ -416,7 +383,6 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
     expect(body.data.state.combat_power).toBe(200);
     expect(body.data.appliedDeltas.map((d) => d.nodeId)).toEqual(["ch-1", "ch-2"]);
     expect(body.data.conflicts).toEqual([]);
- // 查询点在 ch-1 下（sc-1）：前缀 = [ch-1] → 第二章的 Delta 不参与（前缀截断）
     const atCh1 = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }));
     expect(atCh1.status).toBe(200);
     const body1 = (await atCh1.json()) as {
@@ -428,10 +394,8 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
 
   it("update 冲突：手动改值后 from 断裂 → conflicts 非空 + state 保持手动值", async () => {
     const { app, charId } = await seed();
- // 手动编辑 data（不产生 Delta，属正常用户行为）：combat_power 100 → 250
     const project = getCurrentProject()!;
     updateEntity(project.db, charId, { data: { combat_power: 250 } });
- // 挂 update Delta（from=100 已与当前值断裂）
     await postDelta(app, {
       node_id: "ch-1",
       target_type: "character",
@@ -448,7 +412,7 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
         conflicts: Array<Record<string, unknown>>;
       };
     };
-    expect(body.data.state).toEqual({ combat_power: 250, tags: ["剑"] }); // 手动值保持，update 被跳过
+    expect(body.data.state).toEqual({ combat_power: 250, tags: ["剑"] });
     expect(body.data.conflicts).toHaveLength(1);
     expect(body.data.conflicts[0]).toMatchObject({
       deltaId: expect.stringMatching(/^delta-/),
@@ -471,7 +435,6 @@ describe("POST /api/v1/delta/compute 状态计算", () => {
     { name: "at_node_id 指向软删节点 → 404 OUTLINE_NODE_NOT_FOUND（路由层前置校验）", method: "POST", path: "/api/v1/delta/compute", body: { target_type: "character", target_id: "char-1", at_node_id: "sc-1" }, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: null },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     seed();
-    // 重写大纲树：sc-1 标 deleted（软删语义；assertOutlineNode 同 POST 前置校验）
     writeOutlineFile(getCurrentProject()!.root, softDeletedSceneOutline());
     await expectHttpError(app, row);
   });

@@ -1,5 +1,3 @@
-// 项目上下文与生命周期测试（原 middleware/project.ts 的 detect/init/版本对齐用例；
-// 来源校验段已拆到 origin-check.test.ts）
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -27,7 +25,6 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
   it("空目录：detectProject 返回 null，且不创建任何文件（含目录）", () => {
     const dir = makeTmpDir();
     expect(detectProject(dir)).toBeNull();
- // 三文件均不存在（不初始化）
     expect(existsSync(join(dir, "project.json"))).toBe(false);
     expect(existsSync(join(dir, "outline.json"))).toBe(false);
     expect(existsSync(join(dir, "data.db"))).toBe(false);
@@ -36,7 +33,7 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
   it("不存在的嵌套目录：detectProject 返回 null 且不建目录（待命语义，修复前会建目录初始化）", () => {
     const dir = join(makeTmpDir(), "nested", "deep", "proj");
     expect(detectProject(dir)).toBeNull();
-    expect(existsSync(dir)).toBe(false); // 目录未被创建
+    expect(existsSync(dir)).toBe(false);
   });
 
   it("存在 project.json：detectProject 打开返回上下文（两次检测 id 一致、db 已打开）", () => {
@@ -44,11 +41,10 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
     const p1 = initProject(dir);
     const id1 = p1.config.id;
     closeProject(p1);
- // 第二次检测（模拟重启后）：打开而非重复初始化
     const p2 = detectProject(dir);
     try {
       expect(p2).not.toBeNull();
-      expect(p2!.config.id).toBe(id1); // id 跨启动稳定
+      expect(p2!.config.id).toBe(id1);
       expect(p2!.db.open).toBe(true);
     } finally {
       closeProject(p2!);
@@ -56,22 +52,17 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
   });
 
   it("initProject 显式初始化：建嵌套目录 + 三文件 + proj- 前缀 id + schema_version 同步写库（create 路由语义）", () => {
- // 两级不存在的目录（父目录也不存在）——initProject 负责建目录（原 ensureProject mkdir 语义迁移至此）
     const dir = join(makeTmpDir(), "nested", "deep", "proj");
     const project = initProject(dir, { name: "指定名" });
     try {
- // 目录被创建
       expect(existsSync(dir)).toBe(true);
- // project.json：id/name/schema_version + config 覆盖参数生效
       const config = JSON.parse(readFileSync(join(dir, "project.json"), "utf8"));
       expect(config.id).toMatch(/^proj-/);
       expect(config.name).toBe("指定名");
       expect(config.schema_version).toBeTypeOf("number");
       expect(config.current_position).toBeNull();
- // outline.json：空树 + schema_version 同步
       const outline = JSON.parse(readFileSync(join(dir, "outline.json"), "utf8"));
       expect(outline).toEqual({ id: "root", type: "root", schema_version: config.schema_version, children: [] });
- // data.db：SQLite 文件 + user_version 已写（审核建议：避免 open 时无意义重建）
       const dbHead = readFileSync(join(dir, "data.db"));
       expect(dbHead.subarray(0, 15).toString("utf8")).toBe("SQLite format 3");
       expect(getUserVersion(project.db)).toBe(SCHEMA_VERSION);
@@ -81,19 +72,10 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
   });
 });
 
-// ============ 启动路径的版本对齐（开机直达不再跳过迁移） ============
-
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 可迁移的旧版本号（当前版本 - 1）——模拟「上一版程序写的库」；
- * 注：本仓迁移存在数据型（如 007）与 DDL 型两类，此处用「当前 DDL 库 + 旧 user_version」
- * 模拟旧库（数据型迁移的忠实仿真；DDL 型迁移另有 routes/project.test.ts 的手建旧表用例） */
-/** 可迁移的旧版本号——**最后一个「数据型」迁移（007 abilities→ability_panel）的前一版本 v6**；
- * 008 起为纯 DDL 迁移（document_records），数据型仿真的起点固定在 v6，否则 v7 库只剩 008 可跑、
- * 旧 abilities 不会被迁移（DDL 型迁移另有 routes/project.test.ts 的手建旧表用例） */
 const PREV_VERSION = 6;
 
-/** 造旧版本项目：project.json + outline.json + data.db（user_version=version，含一条旧 abilities 角色行） */
 function seedLegacyProject(dir: string, version: number): void {
   mkdirSync(dir, { recursive: true });
   const config: ProjectFileConfig = {
@@ -136,7 +118,6 @@ describe("启动路径的版本对齐（卡 2.8）", () => {
     } finally {
       closeProject(project!);
     }
- // 迁移前自动快照：data.db.v{n}.{时间戳}.bak
     const snapshots = readdirSync(dir).filter(
       (f) => f.startsWith(`data.db.v${PREV_VERSION}.`) && f.endsWith(".bak"),
     );
@@ -152,9 +133,9 @@ describe("启动路径的版本对齐（卡 2.8）", () => {
 
     const db = openDatabase(join(dir, "data.db"));
     try {
-      expect(getUserVersion(db)).toBe(future); // 版本未被改写
+      expect(getUserVersion(db)).toBe(future);
       const count = db.prepare("SELECT COUNT(*) AS n FROM entities").get() as { n: number };
-      expect(count.n).toBe(1); // 数据仍在（未重建、未清空）
+      expect(count.n).toBe(1);
     } finally {
       closeDatabase(db);
     }
@@ -180,9 +161,6 @@ describe("启动路径的版本对齐（卡 2.8）", () => {
   });
 });
 
-// ============ 全新空库（缺 data.db 的书不得被重建 + 重置大纲） ============
-
-/** 造「缺 data.db 的书」：project.json + 有内容的 outline.json，不建 data.db */
 function seedBookWithoutDb(dir: string): void {
   mkdirSync(dir, { recursive: true });
   const config: ProjectFileConfig = {
@@ -213,14 +191,10 @@ describe("全新空库（卡 2.9：缺 data.db 的书）", () => {
     try {
       expect(project).not.toBeNull();
       expect(getUserVersion(project!.db)).toBe(SCHEMA_VERSION);
- // 大纲原样（修复前：无迁移路径 → 删库重建 → 重置为空树）
       expect(readFileSync(join(dir, "outline.json"), "utf8")).toBe(outlineRawBefore);
- // 无 .bak 产物（无数据可备）
       expect(readdirSync(dir).filter((f) => f.endsWith(".bak"))).toEqual([]);
     } finally {
       closeProject(project!);
     }
   });
 });
-
-

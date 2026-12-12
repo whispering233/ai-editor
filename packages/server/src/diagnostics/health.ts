@@ -1,8 +1,3 @@
-// 作品体检聚合层（确定性规则诊断）：**一次取数 → 交给 tools 的纯规则函数 → 映射成 API 形状**。
-// 实体全量读（`listEntityRows`，不走列表 200 条分页），超硬上限截断并置 `truncated`；关系与伏笔共用同一棵树；`scanned` / `truncated` 只在这里数。
-// `severity` 与本页字段只在聚合层补（`entityIssues` / `relationConflicts` 来自分析器）；排序一律码元比较（**禁** `localeCompare`，Windows 与 CI 的 ICU 不同）。
-// 语义见 docs/design/85-diagnostics.md；端点契约见 docs/api/180-api-diagnostics.md。
-
 import {
   ENTITY_TYPES,
   type DiagnosticsHealthRes,
@@ -28,15 +23,12 @@ import {
 } from "@whispering233/ai-editor-tools";
 import type { ProjectContext } from "../project-context.js";
 
-/** 实体扫描硬上限：只防失控（命中即 `truncated`，不是产品配额） */
 export const DIAGNOSTICS_MAX_ENTITIES = 5000;
 
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** 严重级排序：error 前，其余保持码元序 */
 const severityRank = (severity: DiagnosticsSeverity): number => (severity === "error" ? 0 : 1);
 
-/** 未软删章数（软删节点的子树整棵跳过，与大纲可见性口径一致） */
 function countVisibleChapters(nodes: readonly OutlineFileNode[]): number {
   let count = 0;
   for (const node of nodes) {
@@ -52,7 +44,6 @@ function entityRef(entity: EntityRow): DiagnosticsHealthRes["groups"]["relationC
   return { id: entity.id, type: entity.type, name: entity.name };
 }
 
-/** 计算当前书的体检结果（纯读；无缓存、不落库）。 `project` 必须是已打开的小说工作区（路由守卫保证）；本函数不写任何文件。 */
 export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHealthRes {
   const tree = readOutlineFile(project.root);
   const allEntities = listEntityRows(project.db, ENTITY_TYPES);
@@ -66,7 +57,6 @@ export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHeal
   const hookRows = entities.filter((entity) => entity.type === "hook");
   const hookNames = new Map(hookRows.map((entity) => [entity.id, entity.name]));
 
-  // ---- 档案矛盾（单实体规则；parent_id 存在性用全量 id，避免截断造成假悬空） ----
   const entityIssues = entities.flatMap((row) =>
     analyzeEntityConsistencyFrom(row, tree, (id) => allEntityIds.has(id)).map((issue) => ({
       entityId: row.id,
@@ -84,7 +74,6 @@ export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHeal
       byCodeUnit(a.field, b.field),
   );
 
-  // ---- 关系矛盾（只保留两端都在扫描集合内的对；截断期间其余对不展示） ----
   const relationConflicts = detectConflictsFrom(entities, relations).conflicts.flatMap((conflict) => {
     const a = entityById.get(conflict.entity_a);
     const b = entityById.get(conflict.entity_b);
@@ -108,7 +97,6 @@ export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHeal
       byCodeUnit(a.rule, b.rule),
   );
 
-  // ---- 孤立与幽灵（角色集合已截断；delta / 悬空记录仍走 db 诊断层） ----
   const orphans = findOrphanElementsFrom(
     ctx,
     entities.filter((entity) => entity.type === "character"),
@@ -128,7 +116,6 @@ export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHeal
     .map((item) => ({ ...item, severity: "error" as const }))
     .sort((a, b) => byCodeUnit(a.recordId, b.recordId));
 
-  // ---- 伏笔健康（hooks 只取扫描集合；关系全量；written 用同一棵树） ----
   const { hooks, hookStatuses } = collectHooksFrom(
     hookRows,
     relations.filter((relation) => relation.targetType === "hook"),

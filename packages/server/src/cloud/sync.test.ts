@@ -1,8 +1,3 @@
-// 云端推送测试：冲突判定 / force 留档 / 保留策略 / 目录定位回退 / 体积与白名单 / 状态更新
-//
-// 策略：**内存版最小 WebDAV**（stub 全局 fetch）——精确控制目录内容（含带标签份、非本程序命名的
-// 文件、`.tmp-` 残留），覆盖本地 WebDAV 服务难以构造的组合；协议本身由 `webdav.test.ts` 与
-// `webdav.integration.test.ts`（真 HTTP）覆盖。
 import { mkdirSync, readdirSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -27,35 +22,26 @@ import { cloudFileSet, computeCloudSync, pullBackup, pushBackup, renameCloudDir 
 import { openBareProject, stubFakeDav, tempDirs, writeTestProject } from "../test-support/index.js";
 import type { FakeDav, FakeDavCall } from "../test-support/index.js";
 
-const BASE = "https://dav.example.com/dav"; // 云盘根（配置值）；客户端会拼上工作根 `ai-editor`
+const BASE = "https://dav.example.com/dav";
 const USER = "u@example.com";
 const PASSWORD = "app-pw";
 const T0 = "2026-08-01T10:00:00Z";
 
-// ============ 内存版最小 WebDAV ============
-
-/** 假云盘（stub 全局 fetch；机制见 `test-support/cloud.ts`） */
 let dav: FakeDav;
-/** 云盘状态与请求记录的本地视图（与 `dav` 上的同一对象：用例里直接 `store.get/has/set`） */
 let store: FakeDav["store"];
 let calls: FakeDavCall[];
 
-/** 在内存 DAV 里预置一份云端备份（文件名即协议；content 可为字符串或真实字节） */
 function seedCloudFile(fileName: string, content: string | Uint8Array = "zip"): void {
   const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
   store.set(fileName, { isDir: false, bytes, mtime: Date.now() });
 }
 
-// ============ 项目夹具 ============
-
 const dirs = tempDirs();
 let root: string;
 let project: ProjectContext;
 
-/** 本用例开过的项目：teardown 统一关库（目录由 harness 清理） */
 const openedProjects: ProjectContext[] = [];
 
-/** 造一个真项目目录（三文件 + 两个打包目录），返回可用 ProjectContext */
 function makeProject(id = "proj-sync-1", name = "测试书"): ProjectContext {
   const dir = writeTestProject(dirs.make("ai-editor-sync-"), {
     config: {
@@ -91,7 +77,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** 三文件 sha256（判据「三文件内容不变」的比对口径：逐文件字节指纹；**不比字节绝对性**——类型校验在覆盖前快照之后，快照的 wal_checkpoint 会重写 data.db 字节） */
 function threeFileSha256(dir: string): Record<string, string> {
   const digest = (file: string): string => createHash("sha256").update(readFileSync(join(dir, file))).digest("hex");
   return {
@@ -101,7 +86,6 @@ function threeFileSha256(dir: string): Record<string, string> {
   };
 }
 
-/** 通过备份管道造一份真备份（三文件——`sessions/` 不进包） */
 function makeBackup(name?: string, kind: "auto" | "manual" = "manual"): string {
   return writeBackup(project, { kind, ...(name !== undefined ? { name } : {}) }).fileName;
 }
@@ -120,14 +104,12 @@ describe("pushBackup：上传管道（临时名 + MOVE）", () => {
     expect(dir?.isDir).toBe(true);
     const cloudFile = store.get(`测试书-${project.config.id}/${localName}`);
     expect(cloudFile?.isDir).toBe(false);
-    // 临时名不留残（PUT 的那个 key 已被 MOVE 消费）
     expect(store.has(`测试书-${project.config.id}/.tmp-${localName}`)).toBe(false);
 
-    // 调用序列：PROPFIND（根扫描找 `-<id>` 后缀目录）→ MKCOL → PROPFIND → PUT(.tmp-) → MOVE → 清理/保留 PROPFIND
     const methods = calls.map((c) => c.method);
-    expect(methods[0]).toBe("PROPFIND"); // 首次必是根扫描（按 `-<id>` 后缀找已存在的目录）
+    expect(methods[0]).toBe("PROPFIND");
     expect(methods.indexOf("MKCOL")).toBeGreaterThan(-1);
-    expect(methods.indexOf("MKCOL")).toBeLessThan(methods.indexOf("PUT")); // 先建目录再上传
+    expect(methods.indexOf("MKCOL")).toBeLessThan(methods.indexOf("PUT"));
     const put = calls.find((c) => c.method === "PUT");
     expect(put?.path).toBe(`测试书-${project.config.id}/.tmp-${localName}`);
     const move = calls.find((c) => c.method === "MOVE");
@@ -155,10 +137,9 @@ describe("pushBackup：上传管道（临时名 + MOVE）", () => {
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
     dav.moveFailure = (_rel, destination) => destination.endsWith(localName);
 
-    // 假服务器的 MOVE 返回 403 → 按错误码表映射为 CLOUD_AUTH_FAILED（真实云盘上「只读/权限不足」即此路）
     await expect(pushBackup(project)).rejects.toMatchObject({ code: "CLOUD_AUTH_FAILED" });
-    expect(store.has(`${dirName}/.tmp-${localName}`)).toBe(false); // 临时名被清理
-    expect(store.has(`${dirName}/${localName}`)).toBe(false); // 正式名没有半截内容
+    expect(store.has(`${dirName}/.tmp-${localName}`)).toBe(false);
+    expect(store.has(`${dirName}/${localName}`)).toBe(false);
   });
 });
 
@@ -169,7 +150,7 @@ describe("pushBackup：冲突判定与 force", () => {
     const otherName = "20260101-000000000-自动-别的机器-人物0-设定0-章0.zip";
     seedCloudFile(`${dirName}/${otherName}`);
     writeBookState(project.config.id, { dirName, lastPushedFileName: "20250101-000000000-自动-本机-人物0-设定0-章0.zip" });
-    makeBackup("本机的"); // 本机要先有一份可推的备份，才走得到冲突判定
+    makeBackup("本机的");
 
     await expect(pushBackup(project)).rejects.toMatchObject({ code: "CLOUD_CONFLICT" });
     expect(calls.some((c) => c.method === "PUT")).toBe(false);
@@ -185,7 +166,6 @@ describe("pushBackup：冲突判定与 force", () => {
 
     const result = await pushBackup(project);
     expect(result.remote.headFileName).toBe(localName);
-    // 覆盖成功（内容更新为本机那份）
     expect((store.get(`${dirName}/${localName}`)?.bytes.length ?? 0) > 4).toBe(true);
   });
 
@@ -202,7 +182,7 @@ describe("pushBackup：冲突判定与 force", () => {
     expect(existsSync(join(project.root, BACKUPS_DIR_NAME, otherName))).toBe(true);
     const archived = readdirSync(join(project.root, BACKUPS_DIR_NAME));
     expect(archived).toContain(otherName);
-    expect(archived).toContain(result.pushed.fileName); // 本机那份也还在
+    expect(archived).toContain(result.pushed.fileName);
   });
 
   it("无冲突记录但云端有 head（状态文件丢失）→ 仍按冲突处理（保守：不静默覆盖别人的份）", async () => {
@@ -218,23 +198,20 @@ describe("pushBackup：保留策略（只删可解析且无标签的份，最多
   it("第 6 份起删最旧；带标签的份永不删；非本程序命名的文件不动", async () => {
     const dirName = `测试书-${project.config.id}`;
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
-    // 5 份旧的可删 + 1 份带标签 + 1 个陌生文件
     const olds = Array.from({ length: MAX_CLOUD_BACKUPS }, (_, i) => `2026010${i + 1}-000000000-自动-旧${i}-人物0-设定0-章0.zip`);
     for (const name of olds) seedCloudFile(`${dirName}/${name}`);
     const labeled = "20251231-000000000-手动-本机-定稿-人物0-设定0-章0.zip";
     seedCloudFile(`${dirName}/${labeled}`);
     seedCloudFile(`${dirName}/别人的笔记.txt`);
-    makeBackup(); // 不带标签 → 参与保留策略
-    // 让冲突判定通过：本机 lastPushed = 云端当前 head（最新那份旧备份）
+    makeBackup();
     writeBookState(project.config.id, { dirName, lastPushedFileName: olds[MAX_CLOUD_BACKUPS - 1] as string });
 
-    const result = await pushBackup(project); // 推送后共 6 份可删 → 删最旧的 1 份
-    // 夹具说明：本机那份必须是**不带标签**的（带标签的永不清理，见下方豁免断言）
+    const result = await pushBackup(project);
 
     expect(result.pruned).toEqual([olds[0]]);
     expect(store.has(`${dirName}/${olds[0]}`)).toBe(false);
     for (const name of olds.slice(1)) expect(store.has(`${dirName}/${name}`)).toBe(true);
-    expect(store.has(`${dirName}/${labeled}`)).toBe(true); // 标签豁免
+    expect(store.has(`${dirName}/${labeled}`)).toBe(true);
     expect(store.has(`${dirName}/别人的笔记.txt`)).toBe(true);
     expect(store.has(`${dirName}/${result.pushed.fileName}`)).toBe(true);
   });
@@ -244,15 +221,15 @@ describe("pushBackup：保留策略（只删可解析且无标签的份，最多
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
     const olds = Array.from({ length: MAX_CLOUD_BACKUPS }, (_, i) => `2026010${i + 1}-000000000-自动-旧${i}-人物0-设定0-章0.zip`);
     for (const name of olds) seedCloudFile(`${dirName}/${name}`);
-    dav.deleteFailure = (rel) => rel.includes("20260101-"); // 最旧那份（olds[0]）删不掉
-    makeBackup(); // 不带标签 → 参与保留策略
+    dav.deleteFailure = (rel) => rel.includes("20260101-");
+    makeBackup();
     writeBookState(project.config.id, { dirName, lastPushedFileName: olds[MAX_CLOUD_BACKUPS - 1] as string });
 
     const result = await pushBackup(project);
 
-    expect(result.pruned).toEqual([]); // 删除失败 → 不计入 pruned
-    expect(store.has(`${dirName}/${olds[0]}`)).toBe(true); // 残留但不影响推送
-    expect(store.has(`${dirName}/${result.pushed.fileName}`)).toBe(true); // 推送本身成功
+    expect(result.pruned).toEqual([]);
+    expect(store.has(`${dirName}/${olds[0]}`)).toBe(true);
+    expect(store.has(`${dirName}/${result.pushed.fileName}`)).toBe(true);
   });
 });
 
@@ -263,7 +240,6 @@ describe("pushBackup：目录定位与体积/白名单校验", () => {
     writeBookState(project.config.id, { dirName });
     makeBackup("本机的");
     await pushBackup(project);
-    // 第一次 PROPFIND 就打在缓存目录上
     const firstPropfind = calls.find((c) => c.method === "PROPFIND");
     expect(firstPropfind?.path).toBe(dirName);
   });
@@ -271,11 +247,11 @@ describe("pushBackup：目录定位与体积/白名单校验", () => {
   it("缓存失效 → 扫描根目录按 `-<projectId>` 后缀重新定位（改名后仍认得出）", async () => {
     const renamed = `新书名-${project.config.id}`;
     store.set(renamed, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
-    writeBookState(project.config.id, { dirName: "旧书名-" + project.config.id }); // 缓存已失效
+    writeBookState(project.config.id, { dirName: "旧书名-" + project.config.id });
     makeBackup("本机的");
     const result = await pushBackup(project);
     expect(result.remote.dirName).toBe(renamed);
-    expect(readBookState(project.config.id)?.dirName).toBe(renamed); // 缓存被修正
+    expect(readBookState(project.config.id)?.dirName).toBe(renamed);
   });
 
   it("云端无该书目录 → 用预期名 `<书名>-<id>` 新建", async () => {
@@ -287,7 +263,6 @@ describe("pushBackup：目录定位与体积/白名单校验", () => {
 
   it("超过 500MB → 400 CLOUD_BACKUP_TOO_LARGE（不发起上传）", async () => {
     const localName = makeBackup();
-    // 用稀疏文件撑到上限之上（不真写 500MB 数据）
     const { openSync, ftruncateSync, closeSync: close } = await import("node:fs");
     const fd = openSync(join(project.root, BACKUPS_DIR_NAME, localName), "r+");
     ftruncateSync(fd, 520 * 1024 * 1024);
@@ -304,7 +279,7 @@ describe("pushBackup：目录定位与体积/白名单校验", () => {
   });
 
   it("本地备份不存在 → 404；没有可推送备份 → 404", async () => {
-    await expect(pushBackup(project)).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 404 }); // 还没有任何备份
+    await expect(pushBackup(project)).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 404 });
     await expect(pushBackup(project, { fileName: "20260101-000000000-自动-苹果本-人物0-设定0-章0.zip" })).rejects.toMatchObject({
       status: 404,
     });
@@ -326,7 +301,7 @@ describe("pushBackup：目录定位与体积/白名单校验", () => {
 
 describe("pushBackup：状态更新（cloud.json 的 books 段）", () => {
   it("写入 dirName / lastPushedFileName / lastSeenHeadFileName / lastSyncAt；`baseEntries` 停写（旧值原样保留）", async () => {
-    writeBookState(project.config.id, { baseEntries: ["sessions/旧基线.jsonl"] }); // 存量旧值（读侧容忍）
+    writeBookState(project.config.id, { baseEntries: ["sessions/旧基线.jsonl"] });
     makeBackup("本机的");
     const result = await pushBackup(project);
     const state = readBookState(project.config.id);
@@ -335,7 +310,6 @@ describe("pushBackup：状态更新（cloud.json 的 books 段）", () => {
     expect(state?.lastPushedFileName).toBe(result.pushed.fileName);
     expect(state?.lastSeenHeadFileName).toBe(result.pushed.fileName);
     expect(typeof state?.lastSyncAt).toBe("string");
-    // 并集合并已取消：字段读侧容忍但不重写（推送后仍是旧值）
     expect(state?.baseEntries).toEqual(["sessions/旧基线.jsonl"]);
   });
 
@@ -351,7 +325,6 @@ describe("pushBackup：状态更新（cloud.json 的 books 段）", () => {
 
 describe("renameCloudDir：改名后 MOVE 云端目录名", () => {
   it("练习工作区改名：MOVE <旧名>-<id> → <新名>-<id>，回写 book state 的 dirName", async () => {
- // 把项目改成练习工作区 + 新名（renameCloudDir 只读 config 的 id/name，与 kind 无关）
     writeProjectFile(project.root, { ...project.config, name: "新练习区", kind: "practice" });
     project.config = readProjectFile(project.root) as ProjectFileConfig;
     const dirName = `旧练习区-${project.config.id}`;
@@ -368,9 +341,9 @@ describe("renameCloudDir：改名后 MOVE 云端目录名", () => {
     const move = calls.find((call) => call.method === "MOVE");
     expect(move?.path).toBe(dirName);
     expect(move?.destination).toBe(`新练习区-${project.config.id}`);
-    expect(store.has(`新练习区-${project.config.id}`)).toBe(true); // 目录（含份）随之搬到新名
+    expect(store.has(`新练习区-${project.config.id}`)).toBe(true);
     expect(store.has(dirName)).toBe(false);
-    expect(readBookState(project.config.id)?.dirName).toBe(`新练习区-${project.config.id}`); // state 跟上
+    expect(readBookState(project.config.id)?.dirName).toBe(`新练习区-${project.config.id}`);
   });
 
   it("云端不可达（MOVE 403）→ 抛错（路由侧 catch 记日志，不阻塞本地改名）", async () => {
@@ -382,7 +355,7 @@ describe("renameCloudDir：改名后 MOVE 云端目录名", () => {
     dav.moveFailure = () => true;
 
     await expect(renameCloudDir(project)).rejects.toThrow();
-    expect(readBookState(project.config.id)?.dirName).toBe(dirName); // 失败不推进 state（下轮按 id 回退扫描重定位）
+    expect(readBookState(project.config.id)?.dirName).toBe(dirName);
   });
 });
 
@@ -394,15 +367,9 @@ describe("HttpError 基本形态（防回归：码与状态成对）", () => {
   });
 });
 
-// ============ 拉取（三文件覆盖）与三态判定 ===========
-
 import { readFileSync as readFile, writeFileSync as writeFile, mkdirSync as mkdirP, utimesSync } from "node:fs";
 import { MAX_CLOUD_BACKUPS } from "@whispering233/ai-editor-shared";
 
-/**
- * 造一份「云端侧」备份 zip（真走备份管道 → 三文件）。`legacySessions` 用于模拟**存量旧包**：
- * 在真包上追加 `sessions/**` 条目（读取侧一律忽略——只验证「接受但不用」）。
- */
 function makeCloudZip(opts: { legacySessions?: string[] } = {}): { bytes: Uint8Array; fileName: string } {
   const dir = writeTestProject(dirs.make("ai-editor-sync-cloud-"), {
     config: {
@@ -429,12 +396,10 @@ function makeCloudZip(opts: { legacySessions?: string[] } = {}): { bytes: Uint8A
 
 describe("pullBackup：三文件覆盖（sessions/ 是纯本地目录，不写不删）", () => {
   it("拉取只覆盖三文件：本机会话字节不变、本机独有文件不被删、旧包条目不被写入", async () => {
-    // 本机会话：与旧包同名的一份（内容不同）+ 本机独有的一份
     const sessDir = join(project.root, "sessions");
     writeFile(join(sessDir, "sess_same.jsonl"), "本机版本");
     writeFile(join(sessDir, "本机独有.jsonl"), "只在本机");
 
-    // 云端那份 = 存量旧包形态（额外带 sessions/** 条目）
     const cloud = makeCloudZip({ legacySessions: ["sess_same.jsonl", "sess_from_cloud.jsonl"] });
     const dirName = `测试书-${project.config.id}`;
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
@@ -444,10 +409,9 @@ describe("pullBackup：三文件覆盖（sessions/ 是纯本地目录，不写�
     const result = await pullBackup(project, { fileName: cloud.fileName });
 
     expect(result.pulled.fileName).toBe(cloud.fileName);
-    expect(readFile(join(sessDir, "sess_same.jsonl"), "utf8")).toBe("本机版本"); // 同名不被覆盖
-    expect(readFile(join(sessDir, "本机独有.jsonl"), "utf8")).toBe("只在本机"); // 不被删
-    expect(existsSync(join(sessDir, "sess_from_cloud.jsonl"))).toBe(false); // 旧包条目不写入
-    // restore 管道本身生效：覆盖前快照 + 云端那份落进本地 .backups/（参与保留策略）
+    expect(readFile(join(sessDir, "sess_same.jsonl"), "utf8")).toBe("本机版本");
+    expect(readFile(join(sessDir, "本机独有.jsonl"), "utf8")).toBe("只在本机");
+    expect(existsSync(join(sessDir, "sess_from_cloud.jsonl"))).toBe(false);
     expect(existsSync(join(project.root, BACKUPS_DIR_NAME, result.snapshot.fileName))).toBe(true);
     expect(existsSync(join(project.root, BACKUPS_DIR_NAME, cloud.fileName))).toBe(true);
   });
@@ -470,7 +434,7 @@ describe("pullBackup：三文件覆盖（sessions/ 是纯本地目录，不写�
     const dirName = `测试书-${project.config.id}`;
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
     seedCloudFile(`${dirName}/${cloud.fileName}`, cloud.bytes);
-    writeBookState(project.config.id, { dirName, baseEntries: ["sessions/旧基线.jsonl"] }); // 存量旧值
+    writeBookState(project.config.id, { dirName, baseEntries: ["sessions/旧基线.jsonl"] });
 
     await pullBackup(project);
 
@@ -478,7 +442,7 @@ describe("pullBackup：三文件覆盖（sessions/ 是纯本地目录，不写�
     expect(state?.lastPushedFileName).toBe(cloud.fileName);
     expect(state?.lastSeenHeadFileName).toBe(cloud.fileName);
     expect(state?.lastSeenCloudFiles).toEqual([cloud.fileName]);
-    expect(state?.baseEntries).toEqual(["sessions/旧基线.jsonl"]); // 读侧容忍 + 停写
+    expect(state?.baseEntries).toEqual(["sessions/旧基线.jsonl"]);
   });
 
   it("缺省拉取云端 head；指定不存在/非法文件名 → 404/400；未配置 → 409", async () => {
@@ -486,13 +450,12 @@ describe("pullBackup：三文件覆盖（sessions/ 是纯本地目录，不写�
     const newer = makeCloudZip();
     const dirName = `测试书-${project.config.id}`;
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
-    // 让 newer 的时间戳晚于 older：直接改 store 里的键名时间戳不可行 → 用两个真备份名（时间戳由管道生成，newer 必然更晚）
     seedCloudFile(`${dirName}/${older.fileName}`, older.bytes);
     seedCloudFile(`${dirName}/${newer.fileName}`, newer.bytes);
-    expect(newer.fileName > older.fileName).toBe(true); // 同秒内毫秒递增（前置断言）
+    expect(newer.fileName > older.fileName).toBe(true);
 
     const head = await pullBackup(project);
-    expect(head.pulled.fileName).toBe(newer.fileName); // 缺省 = head（时间戳最大）
+    expect(head.pulled.fileName).toBe(newer.fileName);
 
     await expect(pullBackup(project, { fileName: "../../etc/passwd" })).rejects.toMatchObject({ status: 400 });
     await expect(
@@ -504,7 +467,6 @@ describe("pullBackup：三文件覆盖（sessions/ 是纯本地目录，不写�
   });
 
   it("云端那份 kind ≠ 当前工作区 kind → 400 KIND_MISMATCH，三文件内容不变、同步状态不推进、本地不留那份包", async () => {
-    // 当前工作区改成练习（practice）：云端那份 makeCloudZip 是小说包（project.json 无 kind → novel）
     writeProjectFile(project.root, { ...project.config, kind: "practice" });
     project.config = readProjectFile(project.root) as ProjectFileConfig;
 
@@ -521,39 +483,29 @@ describe("pullBackup：三文件覆盖（sessions/ 是纯本地目录，不写�
       message: "备份包的工作区类型（小说）与当前工作区（文风练习）不符",
     });
 
-    // 三文件内容不变（sha256 逐文件比对——与本地 restore 同一函数同一口径）
     expect(threeFileSha256(project.root)).toEqual(before);
-    // 那份包未被留在本地 .backups/（校验失败回收，同坏包口径）
     expect(existsSync(join(project.root, BACKUPS_DIR_NAME, cloud.fileName))).toBe(false);
-    // 同步状态不推进（writeBookState 在 restore 之后，被拒即未执行）
     expect(readBookState(project.config.id)?.lastPushedFileName).toBe("旧基准.zip");
   });
 
   it("云端那份版本过高（SCHEMA_VERSION_MISMATCH）→ 409 且不留坏包、数据零触碰", async () => {
-    // 造一份 user_version 更高的 data.db 的 zip
     const cloud = makeCloudZip();
     const dirName = `测试书-${project.config.id}`;
     store.set(dirName, { isDir: true, bytes: new Uint8Array(), mtime: Date.now() });
     seedCloudFile(`${dirName}/${cloud.fileName}`, cloud.bytes);
     writeBookState(project.config.id, { dirName });
-    // 直接改 zip 内的 data.db 不可行 → 用 validateBackupPackage 的版本分流已由 backup.test.ts 覆盖；
-    // 本用例只验「拉取失败后不留坏包」这条路径：用一个坏包（非 zip 内容）触发 400
     const bogus = `${dirName}/20200101-000000000-自动-机上-人物0-设定0-章0.zip`;
     seedCloudFile(bogus, "NOT-A-ZIP");
     writeBookState(project.config.id, { dirName, lastPushedFileName: bogus });
 
     await expect(pullBackup(project, { fileName: bogus })).rejects.toMatchObject({ status: 400 });
-    expect(existsSync(join(project.root, BACKUPS_DIR_NAME, bogus))).toBe(false); // 坏包被回收
-    // 数据零触碰：sessions/s1.jsonl 仍在、a.jsonl 未被写入
+    expect(existsSync(join(project.root, BACKUPS_DIR_NAME, bogus))).toBe(false);
     expect(existsSync(join(project.root, "sessions", "s1.jsonl"))).toBe(true);
     expect(existsSync(join(project.root, "sessions", "a.jsonl"))).toBe(false);
   });
 });
 
 describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含 .backups/）", () => {
-  /** 「刚同步完」的基准 = **未来 10s**：文件系统 mtime 与 `Date.now()` 的毫秒截断之间有亚毫秒抖动，
-   *  用 `new Date()` 当基准会把 beforeEach 刚写完的 `project.json` / `outline.json`（严格比较，无容差）读成「本机有改动」——
-   *  实测约半数 flake（同一毫秒内写入）；基准设在未来等价于「同步后本机无改动」，且不损灵敏度（见同组 0.5s 用例）。 */
   const SYNCED_BASE = new Date(Date.now() + 10_000).toISOString();
   const files = (names: string[]): { files: string[] } => ({ files: names });
 
@@ -575,7 +527,6 @@ describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含
     expect(out.state).toBe("remote-ahead");
   });
 
-  /** 列目录结果 → 集合（与 `GET /cloud/status` 同一入口：`cloudFileSet(entries)`） */
   const cloudFiles = (names: string[]): { files: string[] } => ({
     files: cloudFileSet(
       names.map((name) => ({ href: name, name, path: name, isCollection: false, size: 1, lastModified: null })),
@@ -610,11 +561,9 @@ describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含
   it("两边都有改动 → conflict；无同步记录 + 云端有份 → conflict（保守）", () => {
     writeBookState(project.config.id, { lastSyncAt: "2026-01-01T00:00:00.000Z", lastSeenCloudFiles: ["x.zip"] });
     expect(computeCloudSync(project, true, files(["x.zip", "y.zip"])).state).toBe("conflict");
-    // 无同步记录：`writeBookState` 是合并写（不能清字段）→ 用全新项目模拟「从未同步过」
     const fresh = makeProject("proj-sync-fresh", "从没同步过");
-    // 无记录 ⇒ dirty 视为 true（保守）⇒ 云端也有份 = 两边都有 → conflict（用户裁决：拉取或强推）
     expect(computeCloudSync(fresh, true, files(["x.zip"])).state).toBe("conflict");
-    expect(computeCloudSync(fresh, true, files([])).state).toBe("local-ahead"); // 无记录 + 云端空 → 本机先推
+    expect(computeCloudSync(fresh, true, files([])).state).toBe("local-ahead");
   });
 
   it("`.backups/` 的变化**不算**本机改动（force 会把云端旧份写进那里）", () => {
@@ -630,7 +579,6 @@ describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含
   });
 
   it("sessions/ 改动**不算**本机改动（纯本地目录，不进包 ⇒ 纯聊天不产生「有东西待推」）", () => {
-    // 基准设在未来：夹具写入的三文件的 mtime 都早于它 → 初始不 dirty（确定性构造）
     const base = new Date(Date.now() + 10_000);
     writeBookState(project.config.id, { lastSyncAt: base.toISOString(), lastSeenCloudFiles: [] });
     expect(computeCloudSync(project, true, files([])).local?.dirty).toBe(false);
@@ -638,9 +586,9 @@ describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含
     const sessDir = join(project.root, "sessions");
     const sessPath = join(sessDir, "同.jsonl");
     writeFile(sessPath, "edited");
-    const after = new Date(base.getTime() + 500); // 晚于基准（且落在 data.db 的 1s 容差窗口内）
+    const after = new Date(base.getTime() + 500);
     utimesSync(sessPath, after, after);
-    utimesSync(sessDir, after, after); // 目录自身 mtime 同样不参与
+    utimesSync(sessDir, after, after);
 
     const out = computeCloudSync(project, true, files([]));
     expect(out.local?.dirty).toBe(false);
@@ -648,11 +596,11 @@ describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含
   });
 
   it("AGENTS.md 改动**算**本机改动（项目规则也是创作数据，与备份 tick / 自动推送同一把尺子）", () => {
-    const base = new Date(Date.now() + 10_000); // 基准放在未来：夹具文件都算「已同步」
+    const base = new Date(Date.now() + 10_000);
     writeBookState(project.config.id, { lastSyncAt: base.toISOString(), lastSeenCloudFiles: [] });
     const agents = join(project.root, AGENTS_FILE_NAME);
     writeFile(agents, "新的项目规则");
-    const after = new Date(base.getTime() + 500); // 落在 data.db 的 1s 容差窗口内：只有规则严格比较能抓到
+    const after = new Date(base.getTime() + 500);
     utimesSync(agents, after, after);
 
     expect(computeCloudSync(project, true, files([])).local?.dirty).toBe(true);
@@ -662,14 +610,14 @@ describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含
   it("容差给 data.db / -wal：其 mtime 落在窗口内不算 dirty（防 checkpoint 自激）", () => {
     const base = new Date(Date.now() + 10_000);
     writeBookState(project.config.id, { lastSyncAt: base.toISOString(), lastSeenCloudFiles: [] });
-    const within = new Date(base.getTime() + 500); // +0.5s：仍在容差内
+    const within = new Date(base.getTime() + 500);
     const dbPath = join(project.root, DATA_DB_FILE_NAME);
     utimesSync(dbPath, within, within);
     const walPath = `${dbPath}-wal`;
     if (existsSync(walPath)) utimesSync(walPath, within, within);
 
     const out = computeCloudSync(project, true, files([]));
-    expect(out.local?.dirty).toBe(false); // data.db/-wal 在容差窗口内 → 不算改动
+    expect(out.local?.dirty).toBe(false);
     expect(out.state).toBe("synced");
   });
 
@@ -685,18 +633,15 @@ describe("computeCloudSync：三态判定（集合基准 + 本机 mtime，不含
     const out = computeCloudSync(project, true, files([cloud.fileName]));
     expect(out.local?.dirty).toBe(false);
     expect(out.state).toBe("synced");
-    // **拉取后不再误报「有改动未进最新备份」**（用户实测）：覆盖前快照的时间戳早于拉取写入的文件，
-    // 只看 mtime 会永远为真 ⇒ `backupStale` 必须与「确有未同步改动」合取
     expect(out.local?.backupStale).toBe(false);
   });
 
   it("backupStale 与 dirty 合取：同步后新改动才为真", () => {
     const backupName = makeBackup("基线");
-    const base = new Date(Date.now() + 10_000).toISOString(); // 基准放未来 → 夹具文件都算「已覆盖」
+    const base = new Date(Date.now() + 10_000).toISOString();
     writeBookState(project.config.id, { lastSyncAt: base, lastSeenCloudFiles: [] });
     expect(computeCloudSync(project, true, files([])).local?.backupStale).toBe(false);
 
-    // 改一处本机创作数据（outline.json）且晚于 lastSyncAt → dirty=true 且备份未覆盖 → backupStale=true
     const outline = join(project.root, OUTLINE_FILE_NAME);
     writeFile(outline, "{}");
     const after = new Date(Date.now() + 20_000);

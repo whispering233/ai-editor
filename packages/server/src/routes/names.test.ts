@@ -1,7 +1,3 @@
-// 名称解析路由测试（14.1）：POST /api/v1/names/resolve
-// 覆盖：实体 id（character/timepoint/reference 前缀分流 + 类型中文 label）、大纲节点 id（vol/ch/sc）、
-// 软删实体 → null、未知 id / rel- → null、空数组 → 空对象、重复 id 去重、超过 50 个 → 400、
-// 无项目 → 409 NO_PROJECT_OPEN
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
 import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
@@ -20,7 +16,6 @@ function openProject(): void {
   cycle.open(createTestBook());
 }
 
-/** JSON 请求辅助 */
 function jsonRequest(method: string, _path: string, body?: unknown): RequestInit {
   return {
     method,
@@ -29,7 +24,6 @@ function jsonRequest(method: string, _path: string, body?: unknown): RequestInit
   };
 }
 
-/** POST /names/resolve 请求辅助（返回响应体 data） */
 async function resolveIds(app: Hono, ids: string[]): Promise<{ names: Record<string, { label: string; name: string } | null> }> {
   const res = await app.request("/api/v1/names/resolve", jsonRequest("POST", "", { ids }));
   expect(res.status).toBe(200);
@@ -37,14 +31,12 @@ async function resolveIds(app: Hono, ids: string[]): Promise<{ names: Record<str
   return body.data as { names: Record<string, { label: string; name: string } | null> };
 }
 
-/** 创建实体辅助（返回 id） */
 async function createEntity(app: Hono, type: string, name: string, data?: Record<string, unknown>): Promise<string> {
   const res = await app.request(`/api/v1/entity/${type}`, jsonRequest("POST", "", { name, ...(data !== undefined ? { data } : {}) }));
   expect(res.status).toBe(201);
   return ((await res.json()).data as { id: string }).id;
 }
 
-/** 创建大纲节点辅助（返回 id；parentId 支持 "root"） */
 async function createOutline(app: Hono, type: "volume" | "chapter" | "scene", title: string, parentId: string): Promise<string> {
   const res = await app.request("/api/v1/outline", jsonRequest("POST", "", { type, title, parent_id: parentId }));
   expect(res.status).toBe(201);
@@ -130,7 +122,6 @@ describe("POST /api/v1/names/resolve", () => {
   });
 
   it("无项目打开 → 409 NO_PROJECT_OPEN", async () => {
- // 不 openProject：单例为空 → requireCurrentProject 兜底 409
     const res = await app.request("/api/v1/names/resolve", jsonRequest("POST", "", { ids: ["char-x"] }));
     expect(res.status).toBe(409);
     const body = await res.json();

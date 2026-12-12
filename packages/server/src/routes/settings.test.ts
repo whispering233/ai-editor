@@ -1,10 +1,3 @@
-// 设置路由测试：GET/PUT /api/v1/settings/llm —— 数据源全部来自 pi
-//
-// 契约 = docs/api/90-api-settings.md、docs/design/config.md（配置所有权在 pi agent dir）。
-// 隔离策略：
-// - 临时 HOME（getAgentDir → $HOME/.pi/agent）：auth.json / models.json / settings.json 读写不出沙箱
-// - provider 环境变量在每个用例前后清理（本机可能已设 DEEPSEEK_API_KEY，会让「无凭据」用例非确定）
-// - pi 运行时单例每个用例后重置（HOME 变化必须重建：authPath/modelsPath/settings 都在创建期解析）
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,12 +7,10 @@ import { createTestApp, HOST_HEADERS, JSON_HEADERS, sandboxHome } from "../test-
 
 const home = sandboxHome();
 
-/** 组装带错误处理的测试 app（settings 路由 + 统一错误包裹） */
 const app = createTestApp({ path: "/api/v1/settings", routes: settingsRoutes });
 
 const ORIGINAL_ENVS: Record<string, string | undefined> = {};
 
-/** 本机环境可能已设的 provider 凭据（清掉才能断言「无凭据」状态） */
 const ENVS = ["DEEPSEEK_API_KEY", "OPENCODE_API_KEY"] as const;
 
 beforeEach(() => {
@@ -35,8 +26,6 @@ afterEach(() => {
   }
 });
 
-// ============ pi agent dir 辅助（断言落盘与预置状态） ============
-
 function agentDirPath(): string {
   return join(home.home(), ".pi", "agent");
 }
@@ -49,19 +38,16 @@ function settingsPath(): string {
   return join(agentDirPath(), "settings.json");
 }
 
-/** 预写 pi settings（激活模型 / 思考强度） */
 function seedPiSettings(settings: Record<string, unknown>): void {
   mkdirSync(agentDirPath(), { recursive: true });
   writeFileSync(settingsPath(), JSON.stringify(settings), "utf8");
 }
 
-/** 预写 pi 凭据库 */
 function seedPiAuth(auth: unknown): void {
   mkdirSync(agentDirPath(), { recursive: true });
   writeFileSync(authPath(), JSON.stringify(auth), "utf8");
 }
 
-/** 预写已废弃的自建配置（必须被忽略：K5 起不再读取） */
 function seedLegacyConfig(config: Record<string, unknown>): void {
   const file = join(home.home(), ".ai-editor", "config.json");
   mkdirSync(join(home.home(), ".ai-editor"), { recursive: true });
@@ -105,16 +91,6 @@ function providerOf(data: GetData, id: string): ProviderEntry {
   return found!;
 }
 
-/**
- * 现算一个满足本文件断言前提的模型 id：属 opencode-go、跨家撞名（≥2 家）、且不在 deepseek 目录。
- *
- * 为什么不写死：pi 目录会改名 / 下架（0.87.1 改过 deepseek 家，1.0.4 下架了 qwen3.7-max），写死等于
- * 每次升级 pi 都红一次；而这里断言的是「跨 provider 撞名」这种**集合性质**，不依赖某个具体名字。
- * 前提消失（目录结构变了）→ 直接抛，而不是静默换成别的模型。
- *
- * 读目录要经 `getData()`（与路由同一读路径），而这会创建 pi 运行时单例（SettingsManager 当场快照沙箱状态）
- * ⇒ 返回前必须重置：否则调用方随后的 `seedPiSettings` 写了也白写（单例手里的还是旧配置）。
- */
 async function pickAmbiguousOpencodeModel(): Promise<string> {
   const owners = new Map<string, Set<string>>();
   for (const provider of (await getData()).providers) {
@@ -137,8 +113,8 @@ describe("GET /api/v1/settings/llm（pi 数据源）", () => {
     const data = await getData();
     expect(data.provider).toBe("");
     expect(data.model).toBe("");
-    expect(data.thinkingLevel).toBe("medium"); // pi 缺省（core/defaults.ts）
-    expect(data.providers.length).toBeGreaterThan(2); // 全量内置 provider（非白名单）
+    expect(data.thinkingLevel).toBe("medium");
+    expect(data.providers.length).toBeGreaterThan(2);
     const deep = providerOf(data, "deepseek");
     expect(deep.displayName).toBe("DeepSeek");
     expect(deep.authConfigured).toBe(false);
@@ -158,12 +134,11 @@ describe("GET /api/v1/settings/llm（pi 数据源）", () => {
 
   it("环境变量凭据 → authConfigured=true + authSource=environment（并据此解析激活模型）", async () => {
     process.env.DEEPSEEK_API_KEY = "sk-env-key-123456";
-    resetModelRuntime(); // 单例已按旧环境快照；重建以反映新 env（生产态 env 在进程启动即固定）
+    resetModelRuntime();
     const data = await getData();
     const deep = providerOf(data, "deepseek");
     expect(deep.authConfigured).toBe(true);
     expect(deep.authSource).toBe("environment");
-    // 无 pi settings defaultModel → 首个有凭据的可用模型
     expect(data.provider).toBe("deepseek");
     expect(data.model).toBe("deepseek-flash");
     expect(providerOf(data, "opencode-go").authConfigured).toBe(false);
@@ -195,7 +170,7 @@ describe("GET /api/v1/settings/llm（pi 数据源）", () => {
     seedLegacyConfig({
       schema_version: 2,
       provider: "opencode-go",
-      model: await pickAmbiguousOpencodeModel(), // 目录内的真实 id 也一样被忽略
+      model: await pickAmbiguousOpencodeModel(),
       thinking_level: "low",
       api_keys: { deepseek: "sk-legacy-123456" },
     });
@@ -224,16 +199,14 @@ describe("PUT /api/v1/settings/llm（写 pi settings）", () => {
     };
     expect(onDisk.defaultProvider).toBe("opencode-go");
     expect(onDisk.defaultModel).toBe(model);
-    // 自建配置文件绝不产生（配置所有权在 pi）
     expect(existsSync(join(home.home(), ".ai-editor", "config.json"))).toBe(false);
   });
 
   it("只给 model：唯一归属自动定 provider；撞名 / 无归属 → 400", async () => {
-    // pi 全量目录下模型可归属多家：只在唯一一家出现的模型才能免 provider
     expect((await put({ model: "amazon.nova-2-lite-v1:0" })).status).toBe(200);
     expect((await getData()).provider).toBe("amazon-bedrock");
 
-    const ambiguous = await put({ model: await pickAmbiguousOpencodeModel() }); // 跨家撞名（现算，见 helper）
+    const ambiguous = await put({ model: await pickAmbiguousOpencodeModel() });
     expect(ambiguous.status).toBe(400);
     expect(ambiguous.body.error?.message).toContain("撞名");
 
@@ -253,7 +226,6 @@ describe("PUT /api/v1/settings/llm（写 pi settings）", () => {
   });
 
   it("只给 provider：当前模型不在其目录 → 400（须显式 model）；当前无激活模型同样 400", async () => {
-    // 激活模型属 opencode-go；切到 deepseek 而不指定 model → 当前模型不在目标目录 → 400
     const model = await pickAmbiguousOpencodeModel();
     seedPiSettings({ defaultProvider: "opencode-go", defaultModel: model });
     seedPiAuth({ "opencode-go": { type: "api_key", key: "oc-stored-123456" } });
@@ -261,7 +233,6 @@ describe("PUT /api/v1/settings/llm（写 pi settings）", () => {
     expect(res.status).toBe(400);
     expect(res.body.error?.message).toContain(model);
 
-    // 无任何凭据 / 无激活模型 → 切 provider 无从消歧
     resetModelRuntime();
     rmSync(agentDirPath(), { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });    const none = await put({ provider: "deepseek" });
     expect(none.status).toBe(400);
@@ -285,7 +256,6 @@ describe("PUT /api/v1/settings/llm（api_key → pi credential store）", () => 
     expect(deep.authConfigured).toBe(true);
     expect(deep.authSource).toBe("stored");
 
-    // 落盘位置 = pi agent dir（沙箱内），凭据只存 key 本身
     const stored = JSON.parse(readFileSync(authPath(), "utf8")) as Record<string, { type: string; key?: string }>;
     expect(stored.deepseek?.type).toBe("api_key");
     expect(stored.deepseek?.key).toBe("sk-typed-123456");
@@ -321,7 +291,7 @@ describe("PUT /api/v1/settings/llm（api_key → pi credential store）", () => 
     expect(res.status).toBe(400);
     expect(res.body.error?.message).toContain("OAuth");
     const stored = JSON.parse(readFileSync(authPath(), "utf8")) as Record<string, unknown>;
-    expect(stored.deepseek).toBeDefined(); // 凭据未被删除
+    expect(stored.deepseek).toBeDefined();
   });
 
   it("存量 OAuth 凭据 → 非空 API key 写入也被拒（不静默覆盖订阅登录）", async () => {
@@ -332,7 +302,7 @@ describe("PUT /api/v1/settings/llm（api_key → pi credential store）", () => 
     expect(res.status).toBe(400);
     expect(res.body.error?.message).toContain("OAuth");
     const stored = JSON.parse(readFileSync(authPath(), "utf8")) as Record<string, unknown>;
-    expect((stored.deepseek as { type?: string }).type).toBe("oauth"); // 原凭据未被覆盖
+    expect((stored.deepseek as { type?: string }).type).toBe("oauth");
   });
 
   it("未知 provider 的 key 写入 → 400", async () => {
@@ -342,7 +312,6 @@ describe("PUT /api/v1/settings/llm（api_key → pi credential store）", () => 
   });
 
   it("无交互式 api_key login 的 provider → 400（不静默成功）", async () => {
-    // openai-codex 只支持订阅登录（pi 目录中唯一没有 auth.apiKey.login 的 provider）
     const res = await put({ api_key: { provider: "openai-codex", key: "sk-x" } });
     expect(res.status).toBe(400);
     expect(res.body.error?.code).toBe("VALIDATION_ERROR");

@@ -1,9 +1,3 @@
-// 对话路由：POST /api/v1/chat（POST + SSE）、会话列表 / 消息历史 / 思维链全文 / 删除会话
-// **本文件是 docs/api/80-api-chat.md 那份契约的服务端实现**——事件投影的**唯一实现**在 agent 包 `runtime/events.ts`（本文件只做「取帧 → 写帧」与日志）。
-// 错误语义：无项目 → 409 `NO_PROJECT_OPEN`；请求体校验失败 / 模型凭据缺失 → 开流**之前**的 JSON 400；单项目单在途流 → 409 `CHAT_BUSY`；在途会话 → 409 `SESSION_BUSY`。
-// 会话归属由项目目录表达：`session_id` 只经磁盘发现映射到文件（**不做路径拼接**），缺省则新建会话（pi 生成 id，首帧 `session` 回给客户端）。
-// 断开（刷新 / 断网）→ 三路检测 → `AgentSession.abort()`，未确认提案随取消作废；`createChatRoutes(deps)` 注入依赖以便离线测试。
-
 import { unlinkSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -70,31 +64,17 @@ import {
 } from "../chat-runtime.js";
 import { buildCompletionInjection, CompletionStopGuard } from "../inline-completion.js";
 
-// ============ 常量 ============
-
-/** 心跳间隔（15-30s 随机；测试经 deps.heartbeat 覆盖为毫秒级） */
 export const DEFAULT_HEARTBEAT_MS = { minMs: 15_000, maxMs: 30_000 } as const;
 
-/** 工具结果截断标记（agent 包 runtime/tool-result.ts 的同款文案；用于 TOOL_RESULT_TOO_LARGE 日志） */
 const TOOL_RESULT_TRUNCATION_MARKER = "[工具结果已截断";
 
-// ============ 路由依赖注入（测试覆盖用） ============
-
-/** chat 路由可注入依赖（全部可选；缺省走真实实现） */
 export interface ChatRouteDeps {
-  /** 运行时工厂（缺省 = 项目 sessions/ + pi 装配；测试注入 faux provider 运行时） */
   runtimeFactory?: RuntimeFactory;
-  /** 心跳间隔覆盖 ms（缺省 15-30s 随机；测试注入毫秒级） */
   heartbeat?: { minMs: number; maxMs: number };
 }
 
-
-// ============ 调试日志（配置文件 debug 段；关闭时零开销） ============
-
-/** 调试日志字段摘要长度上限（工具参数/结果长文本截断，防刷屏） */
 const DEBUG_FIELD_MAX = 200;
 
-/** 调试日志字段摘要：字符串原样、对象 JSON，超长截断并标注原长 */
 function debugSummary(value: unknown, max = DEBUG_FIELD_MAX): string {
   let text: string;
   try {
@@ -105,14 +85,11 @@ function debugSummary(value: unknown, max = DEBUG_FIELD_MAX): string {
   return text.length > max ? `${text.slice(0, max)}…(${text.length} 字符)` : text;
 }
 
-/** pi 会话事件的最小结构形态（结构性类型：server 包不直接依赖 pi 的类型） */
 interface MinimalAgentEvent {
   type: string;
   [key: string]: unknown;
 }
 
-/** 会话事件调试日志器（配置文件 debug 段；类别全关时零开销早退）：chat = 事件摘要（增量只打长度、工具起止打参数与结果摘要）；
- * request = 每次模型请求前一次，打模型名 + 工具名 + **完整 messages JSON（不截断）**；usage = assistant 真实 usage 与工具结果被截断记录。类别口径见 docs/design/config.md §2。 */
 export function createChatDebugLogger(runtime: ProjectRuntime): (event: MinimalAgentEvent) => void {
   return (event) => {
     const chatOn = isCategoryEnabled("chat");
@@ -143,7 +120,6 @@ export function createChatDebugLogger(runtime: ProjectRuntime): (event: MinimalA
               stopReason?: string;
             }
           | undefined;
-        // 模型请求前的最后一个可观测点：user / toolResult 消息落定后紧跟一次请求
         if (requestOn && (message?.role === "user" || message?.role === "toolResult")) {
           const model = runtime.session.model;
           debugLog(
@@ -151,7 +127,6 @@ export function createChatDebugLogger(runtime: ProjectRuntime): (event: MinimalA
             "llm",
             `request model=${model?.id ?? "?"} tools=[${runtime.session.getActiveToolNames().join(", ")}]`,
           );
-          // 完整 messages（不截断）：模型实际看到的历史 + 即将发出的那一轮输入
           debugLog("request", "llm", `request messages=${JSON.stringify(runtime.session.messages, null, 2)}`);
         }
         if (!usageOn || message?.role !== "assistant" || message.usage === undefined) return;
@@ -173,7 +148,6 @@ export function createChatDebugLogger(runtime: ProjectRuntime): (event: MinimalA
       }
       case "tool_execution_end": {
         const result = event.result as { content?: unknown } | undefined;
-        // 全量序列化（截断标记在尾部，不能拿截断后的摘要去做判定）
         let fullText: string;
         try {
           fullText = JSON.stringify(result?.content ?? result ?? "") ?? "";
@@ -239,8 +213,6 @@ export function createChatDebugLogger(runtime: ProjectRuntime): (event: MinimalA
   };
 }
 
-/** 推演请求的**开流前**校验（失败走统一 JSON 错误，不是 SSE）：`session_id` 必须存在（404 `DEDUCTION_SESSION_NOT_FOUND`）；
- * `parent_candidate_id` 必须是本推演的候选、`replace_round_id` 必须是**叶子轮**（否则 400）。事务内的唯一防线在 tools 的 `submit_deduction_round`，这里只是早失败。见 docs/api/140-api-deduction.md。 */
 function assertDeductionRequestValid(project: ProjectContext, deduction: DeductionContext): void {
   const sessionId = deduction.session_id;
   if (getDeductionSession(project.db, sessionId) === null) {
@@ -266,9 +238,6 @@ function assertDeductionRequestValid(project: ProjectContext, deduction: Deducti
   }
 }
 
-// ============ 内部辅助 ============
-
-/** 可中止 sleep：任一 signal 触发即提前返回（心跳停止 / 断连即时唤醒，不空等满间隔） */
 function sleepAbortable(ms: number, signals: readonly AbortSignal[]): Promise<void> {
   return new Promise((resolve) => {
     if (signals.some((s) => s.aborted)) {
@@ -287,15 +256,10 @@ function sleepAbortable(ms: number, signals: readonly AbortSignal[]): Promise<vo
   });
 }
 
-/** 订阅判定谓词（帧与历史响应用量同源；**不用 `isUsingOAuth()`**——OAuth ≠ 订阅，口径见 docs/design/20-context.md §2.1）。pi 方法名只在此处出现一次。 */
 function subscriptionPredicate(modelRuntime: ProjectRuntime["modelRuntime"]): (provider: string) => boolean {
   return (provider) => modelRuntime.isUsingSubscription(provider);
 }
 
-// ============ POST /api/v1/chat（POST + SSE） ============
-
-/** 取 assistant 的**正文**增量（其余事件 / 思维链增量 → null）。补全的止损守卫用它累计输出；
- * `thinking_delta` 也带 `delta`，先按内层 `type` 收窄，否则思维链会被算进正文。 */
 function textDeltaOf(event: { type: string; assistantMessageEvent?: { type?: unknown; delta?: unknown } }): string | null {
   if (event.type !== "message_update") return null;
   const update = event.assistantMessageEvent;
@@ -303,8 +267,6 @@ function textDeltaOf(event: { type: string; assistantMessageEvent?: { type?: unk
   return typeof update.delta === "string" ? update.delta : null;
 }
 
-/** 装配本轮运行时：推演带 `purpose: "deduction"` + `toolContext.deduction`（两者必须同进，
- * 否则 agent 包的装配不变式会抛）；补全带 `purpose: "completion"`（工具面恒空）；聊天两者都不传。 */
 function acquireRuntimeFor(
   target: ChatProjectTarget,
   sessionFile: string | undefined,
@@ -314,8 +276,6 @@ function acquireRuntimeFor(
   return acquireProjectRuntime(target, sessionFile, factory, options);
 }
 
-/** POST /chat 处理器工厂（测试经 createChatRoutes 注入 deps）：项目/请求校验（不开流）→ 会话解析（磁盘发现或新建）→ 运行时装配 + 凭据预检 → 开流（首帧 session + 事件投影帧 + 心跳）→ `session.prompt()` → 收尾（取消则作废提案）。 */
-/** 编辑重发 / 重新生成：把活动分支回退到最后一轮 user 消息之前，返回本轮要发送的文本。**目标由服务端从活动分支自己取**（客户端流式期的 id 是 `local-*`，不可定位；旧分支 append-only 留档），语义与实现约束见 `docs/design/30-agent-loop.md` §5。 */
 async function resolveBranchPromptText(
   runtime: ProjectRuntime,
   branch: "edit" | "regenerate",
@@ -328,8 +288,6 @@ async function resolveBranchPromptText(
   if (target === undefined) {
     throw new HttpError(400, "BRANCH_TARGET_MISSING", "会话里没有可回退的用户消息");
   }
-  // 「叶子已是目标」（上一轮 assistant 未落盘）：navigateTree 早退不动叶子，直接把新消息挂成它的子节点
-  // 会让同一个问题在活动分支出现两次 ⇒ 改以其父节点为分支点。
   const branchFrom = manager.getLeafId() === target.id ? target.parentId : target.id;
   if (branchFrom === null) {
     throw new HttpError(400, "BRANCH_TARGET_MISSING", "会话里没有可回退的用户消息");
@@ -343,8 +301,6 @@ async function resolveBranchPromptText(
   return text;
 }
 
-/** 从旧分支继续（2026-12）：校验目标（存在 / 非 system / 非 tool / 路径无未配对 toolCall）后把 leaf 移到目标，
- * 随后由普通 prompt 追加新消息。目标无效 → 400 BRANCH_TARGET_MISSING。 */
 async function resolveBranchFrom(runtime: ProjectRuntime, branchFrom: string): Promise<void> {
   const entries = runtime.session.sessionManager.getEntries();
   assertBranchContinuable(entries, branchFrom);
@@ -355,17 +311,11 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
   return async (c) => {
     const project = requireCurrentProject();
 
-    // ---- 请求校验（开流之前：失败走统一 JSON 错误，非 SSE） ----
-    // 空 body / 非法 JSON → ZodError → app.onError → 400 VALIDATION_ERROR（含 fields）
     const data = await parseJsonBody(c, chatSendReqSchema);
     const { message, session_id, context } = data;
-    // 剧情推演生成（`context.deduction`）：有值 = 本轮不是聊天，而是「按参数产出三条候选」的一次性会话
     const deduction = context?.deduction;
     if (deduction !== undefined) assertDeductionRequestValid(project, deduction);
-    // 行内补全（`context.completion`）：有值 = 本轮是一次性补全（恒开新会话、工具面恒空）
     const completion = context?.completion;
-    // 段落批注审稿（`context.annotation_review`）：**开流前**解析目标——章不存在 / 软删 → 404，
-    // 不是章 → 400（流已经开了就没法改成 JSON 错误）。解析结果同时用于注入段与工具上下文。
     const annotationReview =
       context?.annotation_review === undefined
         ? undefined
@@ -374,8 +324,6 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
             return { chapterId: target.chapterId, chapterText: target.chapterText };
           })();
 
-    // ---- 在途流登记：判定与占位相邻且中间无 await（不留竞态窗口） ----
-    // 聊天与推演互斥（单项目单聊天流）；**补全自成一路**（写作与问答要能并行），不占 `409 CHAT_BUSY` 名额，只登记在「全部在途流」里。
     if (completion === undefined && hasActiveChat(project.root)) {
       throw new HttpError(409, "CHAT_BUSY", "当前项目已有在途对话流，请等待本轮结束或停止生成后再发送");
     }
@@ -398,8 +346,6 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
         premise: project.config.premise ?? "",
       };
 
-      // ---- 目标会话：session_id 只经磁盘发现映射（未命中 → 404） ----
-      // **推演恒开新会话**：推演不是对话（不续聊、不进会话列表），客户端传来的 session_id 一律不解析、不传递（`sessionFile` 留空 = 不复用运行时）
       let sessionFile: string | undefined;
       if (deduction === undefined && completion === undefined && session_id !== undefined) {
         const info = await findProjectSession(target.root, session_id);
@@ -409,8 +355,6 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
         sessionFile = info.path;
       }
 
-      // ---- 运行时装配（模型/凭据/会话/工具都由 pi 提供） + 凭据预检（开流前 JSON 错误） ----
-      // 推演：`purpose` 与 `toolContext.deduction` **必须同时给**（agent 包装配不变式，缺一即抛）——换内核提示词 + 收窄到自动权限工具。
       const deductionToolContext: DeductionToolContext | undefined =
         deduction === undefined
           ? undefined
@@ -451,7 +395,6 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
         );
       }
 
-      // 从旧分支继续：在开流前校验并移动 leaf；失败是普通 JSON 400，不是 SSE 帧
       if (data.branch_from !== undefined) {
         try {
           await resolveBranchFrom(runtime, data.branch_from);
@@ -465,11 +408,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
 
       const sessionId = runtime.session.sessionId;
       const store = defaultProposalStore;
-      // 聚焦上下文注入为本轮用户消息的一部分（system 提示词只有内核提示词 + 项目 AGENTS.md 两层）
-      // 行内补全：本轮消息**就是注入段本身**（`message` 不参与）；章不存在 / 已软删在开流前就 404
       const focusText = completion === undefined ? buildFocusText(project, context) : undefined;
-      // 编辑重发 / 重新生成：先把活动分支回退到最后一轮 user 消息之前，再按普通一轮 prompt
-      //（聚焦段随原文存在会话里；schema 已禁 branch + context，不会二次注入）
       const promptText =
         data.branch !== undefined
           ? await resolveBranchPromptText(runtime, data.branch, message)
@@ -481,10 +420,8 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
             : focusText === undefined
               ? message
               : `${FOCUS_TITLE}\n${focusText}\n\n${message}`;
-      // 补全的止损守卫：累计模型输出，越过「不跨段 / 字面上限」即中止生成（省 token，不是省显示）
       const completionGuard = completion === undefined ? null : new CompletionStopGuard();
       const logEvent = createChatDebugLogger(runtime);
-      // 状态栏投影（每流一份）：占用 = pi getContextUsage()，账目 = sessionUsage()，速度 = 每流一个 meter
       const projectionOptions: SseProjectionOptions = {
         getContextUsage: () => runtime.session.getContextUsage(),
         getSessionUsage: () =>
@@ -494,7 +431,6 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
         speedMeter: createSpeedMeter(),
       };
 
-      // 项目切换/关闭时由 chat-runtime 触发中止（占位已在，中止回调就绪即可被叫停）
       chat.setAbort(() => {
         void runtime.session.abort();
       });
@@ -502,15 +438,12 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
       return streamSSE(
         c,
         async (stream) => {
-          // ---- 取消信号 + 三路断开检测 ----
           const controller = new AbortController();
           const cancel = (): void => {
             if (!controller.signal.aborted) controller.abort();
-            void runtime.session.abort(); // pi 侧中止：模型请求 / 工具执行 / 重试退避
+            void runtime.session.abort();
           };
-          // ① stream.onAbort：客户端断开 → 响应流 cancel → Hono StreamingApi.abort
           stream.onAbort(cancel);
-          // ② 请求 signal（@hono/node-server v2 的 c.req.raw 是标准 Request）；老形态的 close/error 也挂
           c.req.raw.signal.addEventListener("abort", cancel, { once: true });
           // SAFETY: @hono/node-server v2 的 c.req.raw 是标准 Request（无 on）；老形态的 IncomingMessage
           // 才有 close/error —— 这里探测后调用，缺 on 时整段跳过，故双重断言不改变运行时行为。
@@ -520,17 +453,15 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
             rawReq.on("error", cancel);
           }
 
-          // ---- 帧写入器（断连后不再写；写失败即视为断开） ----
           const writeFrame = async (frame: SseFrame): Promise<void> => {
             if (controller.signal.aborted) return;
             try {
               await stream.writeSSE({ event: frame.event, data: JSON.stringify(frame.data) });
             } catch {
-              cancel(); // writeSSE 理论上吞错，防御路径
+              cancel();
             }
           };
 
-          // ---- 心跳协程（15-30s 随机 ping；停止/断连即时唤醒退出）----
           const heartbeatStop = new AbortController();
           const heartbeat = (async () => {
             const { minMs, maxMs } = deps.heartbeat ?? DEFAULT_HEARTBEAT_MS;
@@ -539,7 +470,6 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
               await sleepAbortable(ms, [heartbeatStop.signal, controller.signal]);
               if (heartbeatStop.signal.aborted || controller.signal.aborted) return;
               await writeFrame(createPingFrame());
-              // ③ 心跳写后复查：onAbort 已置位 controller（写失败检测的最后一道防线）
               if (controller.signal.aborted) return;
             }
           })();
@@ -547,10 +477,8 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
           let entered = false;
           let unsubscribe: (() => void) | undefined;
           try {
-            // ---- 首帧：会话（客户端据此持久化「当前会话」）----
             await writeFrame(createSessionFrame(sessionId));
 
-            // ---- 事件订阅：pi 会话事件 → SSE 帧（投影唯一实现在 agent 包）----
             enterInFlightSession(sessionId);
             entered = true;
             unsubscribe = runtime.session.subscribe((event) => {
@@ -559,18 +487,16 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
               logEvent(event as unknown as MinimalAgentEvent);
               if (completionGuard !== null) {
                 const delta = textDeltaOf(event);
-                // 越界即中止：模型的后续输出一个字也不再付费（显示截断由 shared 纯函数两端共用）
                 if (delta !== null && completionGuard.onDelta(delta)) void runtime.session.abort();
               }
               const frame = toSseFrame(event, projectionOptions);
               if (frame === null) return;
-              void writeFrame(frame); // 排入 writer（FIFO 保证顺序），不阻塞循环
+              void writeFrame(frame);
             });
 
             await runtime.session.prompt(promptText);
             await runtime.session.waitForIdle();
           } catch (err) {
-            // 开流后的失败（如 prompt 前置校验）：事件表没有独立 error 帧——以 agent_end 表达终止
             const message = err instanceof Error ? err.message : String(err);
             debugLog("chat", "chat", `prompt 失败：${message}`);
             await writeFrame({
@@ -579,17 +505,14 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
             });
           } finally {
             unsubscribe?.();
-            // 注销在途登记紧跟本轮结束（其后还有 heartbeat/close 两个 await）：
-            // 客户端读到 agent_end 立刻删会话不能落进 SESSION_BUSY 窗口
             if (entered) leaveInFlightSession(sessionId);
             release();
-            heartbeatStop.abort(); // sleep 即时唤醒
+            heartbeatStop.abort();
             await heartbeat;
-            if (controller.signal.aborted) store.clear(); // 未确认提案随取消作废
+            if (controller.signal.aborted) store.clear();
             await stream.close();
           }
         },
-        // 防御路径 onError：cb 内部异常（agent 层错误已由事件表达）——记日志 + 尽力通知
         async (err, stream) => {
           console.error("[server] chat SSE 流异常:", err);
           try {
@@ -601,22 +524,16 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
               }),
             });
           } catch {
-            // 客户端已断开：放弃通知
           }
         },
       );
     } catch (err) {
-      // 开流前的任何失败（校验/会话解析/装配）都要把在途占位还回去
       release();
       throw err;
     }
   };
 }
 
-// ============ 会话端点辅助 ============
-
-/** 历史响应的 `contextUsage`：窗口取**当前激活模型**目录（与 GET /settings/llm 同一解析），占用用 pi 的估算器现算并**标记 `estimated: true`**（估算不得冒充实测——实时帧才是不带该键的实测值，见 `docs/design/20-context.md` §2.1）。
- * 无模型 / 窗口非正 → undefined（响应省该键，不给 0）；估不出（空投影）→ 仍回窗口，`tokens` / `percent` 为 null（UI 渲染 `? · 窗口`）。 */
 async function historyContextUsage(
   modelRuntime: ModelRuntime,
   entries: readonly SessionEntry[],
@@ -631,13 +548,9 @@ async function historyContextUsage(
   return { tokens, percent: (tokens / contextWindow) * 100, contextWindow, estimated: true };
 }
 
-// ============ 路由装配 ============
-
-/** 创建对话路由（index.ts 挂载默认实例；测试注入 deps 构造独立实例）。 */
 export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
   const routes = new Hono();
 
-  // GET /api/v1/chat/sessions —— 会话列表（按最后活动倒序）
   routes.get("/sessions", async (c) => {
     const project = requireCurrentProject();
     const target: ChatProjectTarget = {
@@ -652,7 +565,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     const items = await Promise.all(
       sessions.map(async (info) => ({
         id: info.id,
-        name: info.name, // pi `session_info` 条目（普通 chat 会话没有 ⇒ undefined 被 JSON 序列化丢掉）
+        name: info.name,
         ...(await sessionSummaryFields(target.root, "chat", info)),
         createdAt: info.created.toISOString(),
         updatedAt: info.modified.toISOString(),
@@ -661,7 +574,6 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     return sessionsResponse(c, items);
   });
 
-  // GET /api/v1/chat/sessions/:id/messages —— 消息历史（含思维链预览；`?leaf=` 只读预览旁支）
   routes.get("/sessions/:id/messages", async (c) => {
     const project = requireCurrentProject();
     const sessionId = c.req.param("id");
@@ -673,7 +585,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     if (opened === null) {
       throw new HttpError(404, "SESSION_NOT_FOUND", `会话不存在: ${sessionId}`);
     }
-    const modelRuntime = await getModelRuntime(); // 历史响应侧无会话运行时：订阅判定与窗口都从进程级模型运行时取
+    const modelRuntime = await getModelRuntime();
     const usage: ChatUsage = sessionUsage(opened.entries, {
       isUsingSubscription: subscriptionPredicate(modelRuntime),
     });
@@ -693,7 +605,6 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     );
   });
 
-  // GET /api/v1/chat/sessions/:id/branches —— 只读分支元数据（轻量刷新；不返回消息 / usage）
   routes.get("/sessions/:id/branches", async (c) => {
     const project = requireCurrentProject();
     const sessionId = c.req.param("id");
@@ -708,7 +619,6 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     return branchesResponse(c, opened.leafId, opened.activeLeafId, opened.branchPoints);
   });
 
-  // GET /api/v1/chat/sessions/:id/messages/:messageId/thinking —— 思维链全文（按块按需拉取）
   routes.get("/sessions/:id/messages/:messageId/thinking", async (c) => {
     const project = requireCurrentProject();
     const sessionId = c.req.param("id");
@@ -731,8 +641,6 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     return thinkingResponse(c, thinking);
   });
 
-  // DELETE /api/v1/chat/sessions/:id —— 物理删除会话（无回收站；前端二次确认）
-  // 校验顺序：在途流（防流把文件原地重建）→ 文件存在性（磁盘发现未命中即 404）
   routes.delete("/sessions/:id", async (c) => {
     const project = requireCurrentProject();
     const sessionId = c.req.param("id");
@@ -746,23 +654,18 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     try {
       unlinkSync(info.path);
     } catch {
-      // 发现与删除之间被外部删除：同样是「不存在」
       throw new HttpError(404, "SESSION_NOT_FOUND", `会话不存在: ${sessionId}`);
     }
     return sessionDeleteResponse(c);
   });
 
-  // POST /api/v1/chat —— POST + SSE 对话端点
   routes.post("/", chatSendHandler(deps));
 
   return routes;
 }
 
-/** 默认对话路由实例（index.ts 挂载于 /api/v1/chat） */
 export const chatRoutes = createChatRoutes();
 
-/** 响应自检出口（参照 project.ts listResponse）：parse 失败 = 服务端构造的响应不符合 shared 契约，
- * 转 500 INTERNAL_ERROR——不让 ZodError 冒泡（否则 errorHandler 按入参语义误报 400）。 */
 function sessionsResponse(c: Context, sessions: unknown[]): Response {
   return okParsed(c, chatSessionsResSchema, { sessions }, "sessions");
 }

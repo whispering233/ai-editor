@@ -1,6 +1,3 @@
-// 作品体检端点测试（2026-12）：GET /api/v1/diagnostics/health
-// 覆盖：带数据的 200 形状（四组 + scanned / counts）、空书 200、未打开项目 409、
-// 练习工作区 400（经真实 startServer 的工作区守卫，与 kind-guard 探针互补）。
 import { describe, expect, it } from "vitest";
 import type { DiagnosticsHealthRes, OutlineFileTree, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { SCHEMA_VERSION, createEntity, createRelation } from "@whispering233/ai-editor-db";
@@ -37,7 +34,6 @@ function outlineWithChapter(): OutlineFileTree {
   };
 }
 
-/** 启动一个工作区；seed=true 时造一条档案矛盾 / 关系矛盾 / 闲置角色。 */
 async function seedWorkspace(kind: WorkspaceKind, seed: boolean): Promise<ServerHandle> {
   const outline = seed ? outlineWithChapter() : { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] };
   const handle = await bootTestServer(createTestBook({ kind, outline }));
@@ -45,7 +41,7 @@ async function seedWorkspace(kind: WorkspaceKind, seed: boolean): Promise<Server
     const db = getCurrentProject()!.db;
     const a = createEntity(db, { type: "character", name: "甲", data: { personality: ["勇敢", "怯懦"] } }).id;
     const b = createEntity(db, { type: "character", name: "乙" }).id;
-    createEntity(db, { type: "character", name: "丙", data: { age: -1 } }); // error：负年龄
+    createEntity(db, { type: "character", name: "丙", data: { age: -1 } });
     createEntity(db, { type: "hook", name: "密信", data: { status: "planted" } });
     createRelation(
       db,
@@ -73,7 +69,6 @@ describe("GET /api/v1/diagnostics/health", () => {
 
     const groups = data.groups;
     expect(groups.entityIssues).toHaveLength(2);
-    // 排序：error 前（负年龄）→ warning（性格反义词）
     expect(groups.entityIssues[0]).toMatchObject({ entityType: "character", severity: "error", field: "age" });
     expect(groups.entityIssues[1]).toMatchObject({ entityType: "character", severity: "warning", field: "personality" });
     expect(groups.relationConflicts).toHaveLength(1);

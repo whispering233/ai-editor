@@ -1,7 +1,3 @@
-// server：pi 配置目录内核的单测
-//
-// 隔离纪律：**不依赖 HOME 重定向**（Windows 的 `os.homedir()` 读 `USERPROFILE`，改 HOME 不生效），
-// 一律用 mkdtemp 的临时路径注入；`process.env.PI_CODING_AGENT_DIR` 用例后原样恢复。
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +22,6 @@ function tempDir(): string {
   return dir;
 }
 
-/** 写一份 pi.json 并返回其路径（config 由用例决定形状，可以是非法 JSON 文本） */
 function configFile(content: string): string {
   const path = join(tempDir(), "pi.json");
   writeFileSync(path, content);
@@ -38,7 +33,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  // 先释放单例（它持有用例内的路径），再恢复 env
   resetModelRuntime();
   if (originalEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
   else process.env.PI_CODING_AGENT_DIR = originalEnv;
@@ -83,7 +77,6 @@ describe("写：合并写 + 原子写", () => {
     writeConfiguredAgentDir(target, path);
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ agentDir: target });
 
-    // 预置未知键后再写一次：未知键必须原样保留
     writeFileSync(path, JSON.stringify({ agentDir: "/old", keepMe: { a: 1 } }));
     writeConfiguredAgentDir(target, path);
     expect(JSON.parse(readFileSync(path, "utf8"))).toEqual({ agentDir: target, keepMe: { a: 1 } });
@@ -95,7 +88,7 @@ describe("落地：env 与生效点", () => {
     const target = join(tempDir(), "pi-agent");
     expect(initPiAgentDir(target)).toBe(target);
     expect(process.env.PI_CODING_AGENT_DIR).toBe(target);
-    expect(getAgentDir()).toBe(target); // pi 自己的读取函数——字面量写错这里就红
+    expect(getAgentDir()).toBe(target);
   });
 
   it("initPiAgentDir() 无参 = 配置值（本机无 pi.json 时为缺省）", () => {

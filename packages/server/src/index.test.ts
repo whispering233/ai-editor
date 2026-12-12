@@ -1,6 +1,3 @@
-// startServer 集成测试：
-// health 探活 / SPA fallback（fixture clientDist）/ 静态文件 / 未知 API 404 /
-// clientDist 缺失优雅降级 / 端口策略（分段起点默认、窗口内 +1、严格单端口报错）/ close 释放
 import { createServer, type Server } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,10 +16,8 @@ function makeTmpDir(): string {
   return dirs.make("ai-editor-srv-");
 }
 
-/** 用例占用的真实端口（EADDRINUSE 触发用；逐条关闭，端口不留给下一个用例） */
 const occupiedServers: Server[] = [];
 
-/** 构造 client/dist fixture：index.html + assets/app.js */
 function makeClientDist(root: string): string {
   const dist = join(root, "client-dist");
   mkdirSync(join(dist, "assets"), { recursive: true });
@@ -31,7 +26,6 @@ function makeClientDist(root: string): string {
   return dist;
 }
 
-/** 占用一个真实端口（EADDRINUSE 触发用；不传端口 = 系统随机分配） */
 function occupyPort(port = 0): Promise<number> {
   return new Promise((resolve) => {
     const server = createServer();
@@ -75,9 +69,6 @@ describe("startServer 基础路由", () => {
   });
 
   it("相对路径创作根 → list 返回绝对 rootPath（2026-08 修复：前端拼路径可过 isAbsolute 校验）", async () => {
- // 模拟 CLI 相对路径启动（node dist/index.js test-project）：startServer 内部须归一化为
- // 绝对路径（基于 process.cwd resolve），否则 list 返回相对 rootPath → 前端
- // buildWorkspacePath 拼出相对路径 → POST /project/create 的 resolveProjectDir 400 拒绝
     const dir = makeTmpDir();
     const handle = await startServer(relative(process.cwd(), dir), { port: 0 });
     try {
@@ -85,7 +76,7 @@ describe("startServer 基础路由", () => {
       expect(res.status).toBe(200);
       const body = await res.json();
       expect(body.success).toBe(true);
-      expect(body.data.rootPath).toBe(resolve(dir)); // 绝对路径（resolve 对绝对输入幂等）
+      expect(body.data.rootPath).toBe(resolve(dir));
     } finally {
       await handle.close();
     }
@@ -99,7 +90,7 @@ describe("SPA 静态服务（单进程架构）", () => {
       clientDist: makeClientDist(makeTmpDir()),
     });
     try {
-      const res = await handle.app.request("http://127.0.0.1/outline", { headers: { host: "127.0.0.1" } }); // 前端路由
+      const res = await handle.app.request("http://127.0.0.1/outline", { headers: { host: "127.0.0.1" } });
       expect(res.status).toBe(200);
       expect(res.headers.get("content-type")).toContain("text/html");
       expect(await res.text()).toContain("<title>测试 SPA</title>");
@@ -145,7 +136,6 @@ describe("SPA 静态服务（单进程架构）", () => {
     const handle = await startServer(makeTmpDir(), { port: 0, clientDist: dist });
     try {
       const res = await handle.app.request("http://127.0.0.1/../../etc/passwd", { headers: { host: "127.0.0.1" } });
- // 不返回文件内容（回退到 index.html 或 404）
       const text = await res.text();
       expect(text).not.toContain("root:");
     } finally {
@@ -155,21 +145,17 @@ describe("SPA 静态服务（单进程架构）", () => {
 });
 
 describe("defaultClientDist 双路径探测（resolveClientDist 纯函数）", () => {
- // fixture 结构（模拟模块目录）：
- // <tmp>/packages/server/dist → baseDir（对应 dist 或 src）
- // <tmp>/packages/client/dist → monorepo 路径（resolve ../../client/dist）
- // <tmp>/packages/server/client-dist → 安装态路径（resolve ../client-dist）
   it("monorepo 路径存在时优先", () => {
     const dir = makeTmpDir();
     const baseDir = join(dir, "packages", "server", "dist");
-    mkdirSync(join(dir, "packages", "client", "dist"), { recursive: true }); // 仅 monorepo 路径
+    mkdirSync(join(dir, "packages", "client", "dist"), { recursive: true });
     expect(resolveClientDist(baseDir)).toBe(resolve(baseDir, "../../client/dist"));
   });
 
   it("monorepo 缺失时回退安装态路径", () => {
     const dir = makeTmpDir();
     const baseDir = join(dir, "packages", "server", "dist");
-    mkdirSync(join(baseDir, "..", "client-dist"), { recursive: true }); // 仅安装态路径
+    mkdirSync(join(baseDir, "..", "client-dist"), { recursive: true });
     expect(resolveClientDist(baseDir)).toBe(resolve(baseDir, "../client-dist"));
   });
 
@@ -205,7 +191,6 @@ describe("端口策略", () => {
     const handle = await startServer(makeTmpDir(), { port: occupiedPort });
     try {
       expect(handle.port).toBe(occupiedPort + 1);
- // 实际可访问
       const res = await fetch(`http://127.0.0.1:${handle.port}/api/v1/health`);
       expect(res.status).toBe(200);
     } finally {
@@ -240,13 +225,7 @@ describe("端口策略", () => {
   });
 });
 
-// ============ 启动恢复上次书籍（lastProject，2026-09） ============
-//
-// 语义见 docs/design/build.md §启动流程：创作根自身不是项目时，按 <创作根>/.ai-editor/config.json
-// 的 lastProject（POST /project/open 成功时写入）恢复上次那本书；路径失效/坏数据一律静默待命。
-
 describe("启动恢复上次书籍（lastProject）", () => {
-  /** 造一本「书架上的书」：books/<书名>/project.json（detectProject 只认这个文件） */
   function seedBook(root: string, name: string): string {
     const dir = join(root, "books", name);
     mkdirSync(dir, { recursive: true });
@@ -272,7 +251,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
   }
 
   afterEach(() => {
-    setProjectRoot(null); // 当前项目的关闭由 `projectCycle` 负责
+    setProjectRoot(null);
   });
 
   it("lastProject 指向的书存在 → 启动即打开（config 端点直接可用）", async () => {
@@ -302,7 +281,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
       const res = await handle.app.request("http://127.0.0.1/api/v1/project/config", {
         headers: { host: "127.0.0.1" },
       });
-      expect(res.status).toBe(409); // NO_PROJECT_OPEN：前端回书架引导
+      expect(res.status).toBe(409);
     } finally {
       await handle.close();
     }

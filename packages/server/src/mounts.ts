@@ -1,6 +1,3 @@
-// 路由挂载表（**唯一来源**）：`index.ts` 的挂载与 `routes/kind-guard.test.ts` 的探针覆盖断言都从这里派生（契约见 docs/design/architecture.md）。
-// 约束：**数组顺序 = 注册顺序**（Hono 按注册序匹配；`/deduction` 的两条 route 必须相邻且顺序不变）；`kind` 缺省 = 通用组（不挂守卫）。
-// 带 `kind` 的组，守卫**先于**同前缀的 `app.route` 注册；同一前缀只挂一次守卫（两条 route 共享前缀时按「首个已挂前缀」去重）。
 import type { Hono } from "hono";
 import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { chatRoutes } from "./routes/chat.js";
@@ -27,15 +24,11 @@ import { diagnosticsRoutes } from "./routes/diagnostics.js";
 import { searchRoutes } from "./routes/search.js";
 
 export interface RouteMount {
-  /** 挂载前缀（相对 `API_BASE_PATH`），如 `"/outline"` */
   path: string;
-  /** 挂到该前缀的 Hono 子应用 */
   routes: Hono;
-  /** 工作区守卫；缺省 = 通用组（project / cloud / chat / settings） */
   kind?: WorkspaceKind;
 }
 
-/** 挂载表（顺序即注册顺序，勿排序） */
 export const ROUTE_MOUNTS: RouteMount[] = [
   { path: "/settings", routes: settingsRoutes },
   { path: "/entity", routes: entityRoutes, kind: "novel" },
@@ -54,16 +47,13 @@ export const ROUTE_MOUNTS: RouteMount[] = [
   { path: "/cloud", routes: cloudRoutes },
   { path: "/delta", routes: deltaRoutes, kind: "novel" },
   { path: "/chat", routes: chatRoutes },
-  // 上下文报告：通用组（两种工作区都能看自己的会话；不挂 kind 守卫）
   { path: "/context", routes: contextRoutes },
   { path: "/proposal", routes: proposalRoutes, kind: "novel" },
   { path: "/practice", routes: practiceRoutes, kind: "practice" },
   { path: "/deduction", routes: deductionRoutes, kind: "novel" },
-  // 副大纲与提升挂同一前缀（`/drafts` 与 `/sessions` 路径不重叠，Hono 按注册序匹配）
   { path: "/deduction", routes: deductionDraftRoutes, kind: "novel" },
 ];
 
-/** 带工作区守卫的挂载（按前缀去重；`kind-guard.test.ts` 用它断言探针覆盖） */
 export const KIND_GUARDED_MOUNTS = ROUTE_MOUNTS.filter(
   (mount, index, all) =>
     mount.kind !== undefined && all.findIndex((m) => m.path === mount.path) === index,

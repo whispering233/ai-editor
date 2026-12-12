@@ -1,7 +1,3 @@
-// server 搜索凭据单测（readSearchApiKey / resolveSearchAuth）
-// 覆盖：唯一来源 search.json 的读取口径（缺失 / 坏 JSON / 非对象 / apiKey 非字符串 / 空串 → null）、
-// 有 key 的 AuthResult 形状（source = "search.json"）、**无任何回退**（环境变量 DEEPSEEK_API_KEY 不顶用）。
-// 路径一律注入 mkdtemp 临时文件——绝不碰真实家目录。
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readSearchApiKey, resolveSearchAuth } from "./search-config.js";
 
 let dir: string;
-/** 本用例的 search.json 路径（不存在的文件也直接传它） */
 let path: string;
 const savedEnv: Record<string, string | undefined> = {};
 

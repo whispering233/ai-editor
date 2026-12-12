@@ -1,5 +1,3 @@
-// `before-quit` 的关服务端时机：只在**没有窗口**时关（菜单「退出」路径下那时 flush 已经跑完）。
-// `close` 的跳过 flush 判定同理：看不见的时序只能靠纯函数 + 真值表钉住。
 import { describe, expect, it } from "vitest";
 import { shouldCloseServerOnBeforeQuit, shouldSkipFlushOnClose } from "./quit-sequence.js";
 

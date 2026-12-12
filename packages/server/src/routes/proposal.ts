@@ -1,6 +1,3 @@
-// 提案路由：POST /api/v1/proposal/:proposalId/confirm | reject（错误映射 = docs/api/80-api-chat.md §提案确认）
-// 不存在 / 已过期 → 404 `PROPOSAL_NOT_FOUND`；所属项目 ≠ 当前项目 → 409 `PROPOSAL_PROJECT_MISMATCH`（get 返回 null 而 peek 仍可见）；
-// 快照重校验失败 → 409 `PROPOSAL_STALE`；执行失败 → 500 `INTERNAL_ERROR`。**一次性消费**：confirm / reject 任一动作到达即终态（remove 出仓）——残留会让无引用提案被重复执行。
 import { Hono } from "hono";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
 import { executeProposal } from "@whispering233/ai-editor-tools";
@@ -11,10 +8,8 @@ import { findOutlineNode, getDeltaRow, getEntity, getRelation, readOutlineFile }
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
-/** 提案路由（挂载于 /api/v1/proposal，index.ts） */
 export const proposalRoutes = new Hono();
 
-/** 快照校验失败统一映射 409 PROPOSAL_STALE（存在性 + updated_at 任一失败即 STALE） */
 function throwProposalStale(ref: ProposalReference): never {
   throw new HttpError(
     409,
@@ -23,8 +18,6 @@ function throwProposalStale(ref: ProposalReference): never {
   );
 }
 
-/** 单条引用快照重校验：实体 / 关系 / Delta 比**自身** `updated_at`（三者均已过滤软删）——不可见或版本变了 → STALE；大纲节点查**调用方预读的树**。
- * `check: "exists"`（大纲**父容器**）只校验存在且未软删、**不比对 updated_at**（父节点版本戳含 children 变更，按版本比对会把同父下第二个合法提案误判为过期）；未知 kind 属上层调度 bug → 显式拒绝。见 docs/design/30-agent-loop.md §2。 */
 function assertReferenceFresh(project: ProjectContext, tree: OutlineFileTree, ref: ProposalReference): void {
   switch (ref.kind) {
     case "entity": {
@@ -47,22 +40,18 @@ function assertReferenceFresh(project: ProjectContext, tree: OutlineFileTree, re
       if (!isVisibleNode(node)) {
         throwProposalStale(ref);
       }
- // 父容器引用只校验存在性（父节点版本戳会被同父下其他新增/移入推进）
       if (ref.check !== "exists" && node.updated_at !== ref.updated_at) {
         throwProposalStale(ref);
       }
       return;
     }
     default: {
- // 防静默：never 断言提供编译期穷尽性——未来 ProposalReferenceKind 新增成员时
- // 本行编译报错，强制补 case 而非静默漏校验（oracle S1）
       const exhaustive: never = ref.kind;
       throw new HttpError(500, "INTERNAL_ERROR", `未知提案引用类型: ${String(exhaustive)}`);
     }
   }
 }
 
-/** 取当前项目提案（confirm/reject 共用，项目绑定）：store.get(id, projectId) 校验项目归属；返回 null 时 peek 区分两种不可见——peek 可见 ⇒ 属于其他项目 → 409 PROPOSAL_PROJECT_MISMATCH（不误报 404）；peek 不可见 ⇒ 不存在或已过期 → 404 PROPOSAL_NOT_FOUND（peek 走仓内惰性过期清理，超期条目同样归 404）。 */
 function resolveProposal(proposalId: string, projectId: string): Proposal {
   const proposal = defaultProposalStore.get(proposalId, projectId);
   if (proposal !== null) return proposal;
@@ -72,14 +61,10 @@ function resolveProposal(proposalId: string, projectId: string): Proposal {
   throw new HttpError(404, "PROPOSAL_NOT_FOUND", `提案不存在或已过期: ${proposalId}`);
 }
 
-// POST /api/v1/proposal/:proposalId/confirm —— 用户确认提案：项目归属解析（404/409）→ 快照逐条重校验（按引用 check 语义，失败 409 PROPOSAL_STALE）→
-// executeProposal({ db, outlineDir: project.root, projectId }, proposal) → 200 { confirmed: true, result }；提案移除在 finally 中，404/409 MISMATCH 在 try 之前抛出、不消费。
 proposalRoutes.post("/:proposalId/confirm", (c) => {
   const project = requireCurrentProject();
   const proposal = resolveProposal(c.req.param("proposalId"), project.config.id);
   try {
- // 快照重校验（存在性 + updated_at 比对，任一失败 409 PROPOSAL_STALE）；
- // 树在校验前读一次（S2：多条 outline_node 引用不重复读文件，同步读取无间隙）
     const tree = readOutlineFile(project.root);
     for (const ref of proposal.references) {
       assertReferenceFresh(project, tree, ref);
@@ -91,20 +76,14 @@ proposalRoutes.post("/:proposalId/confirm", (c) => {
         proposal,
       );
     } catch (err) {
- // 执行失败（幂等冲突/数据竞争/防御校验抛错）：未定义该错误码，按 500 内部错误呈现；
- // 前端按通用错误引导重新生成，不保留重试（重试仍会失败）
       throw new HttpError(500, "INTERNAL_ERROR", err instanceof Error ? err.message : "提案执行失败");
     }
     return c.json(ok({ confirmed: true, result }));
   } finally {
- // 一次性消费（瞬态交互对象）：终态即移除——残留只会让重复 confirm
- // 对无引用提案（propose_create_entity）产生重复执行，或对过期提案反复返回 409
     defaultProposalStore.remove(proposal.proposal_id);
   }
 });
 
-// POST /api/v1/proposal/:proposalId/reject —— 用户拒绝提案。项目归属校验与 confirm 同语义（拒绝同样是不可逆消费动作，
-// 跨项目拒绝会误伤他项目待确认提案，故 404/409 MISMATCH 同 confirm）；校验通过 → 移除（拒绝即消费）→ 200 { rejected: true }。
 proposalRoutes.post("/:proposalId/reject", (c) => {
   const project = requireCurrentProject();
   const proposal = resolveProposal(c.req.param("proposalId"), project.config.id);

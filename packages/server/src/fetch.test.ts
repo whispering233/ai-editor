@@ -1,7 +1,3 @@
-// server 网页抓取通道单测（createDeepSeekFetch）
-// 覆盖：请求形状（URL / Authorization / body）、响应投影与回落、缺凭据文案（不调 fetch）、
-// 401/402/403/404/408/413/429/5xx 文案、空正文报错、网络错误原因、超时中止、调用方中止、非 JSON 响应。
-// **零真实网络**：fetch 与凭据解析都是注入的 fake。
 import { describe, expect, it, vi } from "vitest";
 import type { AuthResult } from "@earendil-works/pi-ai";
 import { createDeepSeekFetch, FETCH_TIMEOUT_MS } from "./fetch.js";
@@ -9,7 +5,6 @@ import { createDeepSeekFetch, FETCH_TIMEOUT_MS } from "./fetch.js";
 const AUTH: AuthResult = { auth: { apiKey: "sk-test" }, source: "DEEPSEEK_API_KEY" };
 const REQUESTED = "https://example.com/article";
 
-/** 永不返回的 fetch：只在 signal 中止时拒绝（测超时与调用方中止两条路径） */
 const hangingFetch = (async (_url: string, init?: RequestInit) =>
   new Promise((_resolve, reject) => {
     if (init?.signal?.aborted === true) reject(new Error("aborted"));
@@ -41,7 +36,7 @@ describe("createDeepSeekFetch", () => {
     await port.fetchPage({ url: REQUESTED });
 
     const calls = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls;
-    expect(calls).toHaveLength(1); // 一次抓取 = 一次 fetch（无缓存、无重试链）
+    expect(calls).toHaveLength(1);
     const [url, init] = calls[0] as [string, RequestInit];
     expect(url).toBe("https://api.deepseek.com/v1/tools/fetch");
     expect(init.method).toBe("POST");
@@ -102,7 +97,7 @@ describe("createDeepSeekFetch", () => {
   ])("HTTP %i → 可读文案且不重试", async (status, expected) => {
     const current = client({ response: jsonResponse({ error: "x" }, status) });
     await expect(current.port.fetchPage({ url: REQUESTED })).rejects.toThrow(expected);
-    expect(current.fetchMock.mock.calls).toHaveLength(1); // 无重试链（是否重试由模型决定）
+    expect(current.fetchMock.mock.calls).toHaveLength(1);
   });
 
   it("网络错误：带上 undici 的 cause.code（笼统 fetch failed 之外的可诊断原因）", async () => {
@@ -122,7 +117,7 @@ describe("createDeepSeekFetch", () => {
     const port = createDeepSeekFetch({ resolveAuth: async () => AUTH, fetchImpl: hangingFetch, timeoutMs: 60_000 });
     const controller = new AbortController();
     const pending = port.fetchPage({ url: REQUESTED }, controller.signal);
-    await new Promise((resolve) => setTimeout(resolve, 0)); // 让请求真的发出去（listen 已挂上）
+    await new Promise((resolve) => setTimeout(resolve, 0));
     controller.abort();
     await expect(pending).rejects.toThrow(/网页抓取请求失败/);
   });

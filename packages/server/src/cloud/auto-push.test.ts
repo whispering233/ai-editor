@@ -1,10 +1,3 @@
-// 自动推送测试：三条触发路径 / 2h 节流 / 变更口径（排除 sessions/）/ 单一定时器排程 / 失败只记状态
-//
-// 契约：`docs/design/40-cloud-sync.md` §5（触发口径与排程口径）、§7（cloud.json 字段）、
-// `docs/api/100-api-cloud.md`（`GET /cloud/status` 的 `local.lastAutoPushError`）。
-// 策略：**内存版最小 WebDAV**（stub 全局 fetch，记录每个动词）+ 假时钟（节流与「本机没有备份」
-// 都在本地判定，不打真网络）——与 `sync.test.ts` 同款手法（协议本身由 `webdav.test.ts` /
-// `webdav.integration.test.ts` 覆盖）。
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -31,22 +24,16 @@ import { autoPushAfterManualBackup, autoPushOnClose, maybeAutoPush } from "./aut
 import { openBareProject, stubFakeDav, tempDirs, writeTestProject } from "../test-support/index.js";
 import type { FakeDav } from "../test-support/index.js";
 
-const BASE = "https://dav.example.com/dav"; // 云盘根（配置值）；客户端会拼上工作根 `ai-editor`
+const BASE = "https://dav.example.com/dav";
 const USER = "u@example.com";
 const PASSWORD = "app-pw";
 const T0 = "2026-08-01T10:00:00Z";
 
-// ============ 内存版最小 WebDAV ============
-
-/** 假云盘（stub 全局 fetch；机制见 `test-support/cloud.ts`） */
 let dav: FakeDav;
 
-/** 上传次数（一次成功推送 = 一个 PUT） */
 function putCount(): number {
   return dav.calls.filter((c) => c.method === "PUT").length;
 }
-
-// ============ 项目夹具 ============
 
 const dirs = tempDirs();
 let cloudRoot: string;
@@ -70,7 +57,6 @@ function makeProject(id = "proj-autopush-1", name = "自动推送测试书"): Pr
   return openBareProject(dir);
 }
 
-/** 新增/覆盖项目内文件并把 mtime 显式置到 `baseMs + deltaMs`（严格比较口径下确定性地制造「有变更」） */
 function writeAfter(rel: string, baseMs: number, deltaMs = 60_000): void {
   const full = join(project.root, rel);
   mkdirSync(dirname(full), { recursive: true });
@@ -79,10 +65,6 @@ function writeAfter(rel: string, baseMs: number, deltaMs = 60_000): void {
   utimesSync(full, at, at);
 }
 
-/**
- * 造一份可推送的真备份（`pushBackup` 缺省目标）+ 把同步基准 `lastSyncAt` 设到**当下**
- * （晚于夹具与备份管道的全部写入——含 wal_checkpoint 刷新 data.db mtime），返回该基准毫秒值。
- */
 function makeBackupAndBaseline(): number {
   writeBackup(project, { kind: "manual" });
   const base = Date.now();
@@ -90,21 +72,12 @@ function makeBackupAndBaseline(): number {
   return base;
 }
 
-/**
- * `outline.json` 的「改动」制造：写**合法大纲** + 显式置 mtime——备份管道要读它取统计，
- * 不能用 `writeAfter` 塞非 JSON 内容（stats 解析会抛）。
- */
 function changeOutlineAfter(baseMs: number, deltaMs = 60_000): void {
   const at = new Date(baseMs + deltaMs);
   writeOutlineFile(project.root, { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
   utimesSync(join(project.root, OUTLINE_FILE_NAME), at, at);
 }
 
-/**
- * 造「有改动，且已被最新备份涵盖」的形态（卡 B 守卫的前提）：
- * 变更 mtime 落在 (lastSyncAt, 备份时间戳) 之间——先把 lastSyncAt 与变更都放到过去，再生成备份。
- * 注意不能用 `writeAfter(rel, base)`（mtime = base + 60s 落在未来），那样任何备份都「盖不住」它。
- */
 function changeCoveredByBackup(rel: string): void {
   const now = Date.now();
   writeBookState(project.config.id, { lastSyncAt: new Date(now - 300_000).toISOString() });
@@ -134,7 +107,7 @@ describe("自动推送：开关与三条触发路径", () => {
   it("autoPush 关：三条路径都不推（零网络请求，也不写任何自动推送状态）", async () => {
     writeCloudConfig({ autoPush: false });
     const base = makeBackupAndBaseline();
-    writeAfter(AGENTS_FILE_NAME, base); // 确有创作变更（AGENTS.md）——被开关挡下
+    writeAfter(AGENTS_FILE_NAME, base);
 
     expect(await maybeAutoPush(project)).toBe(false);
     await autoPushOnClose(project);
@@ -147,13 +120,13 @@ describe("自动推送：开关与三条触发路径", () => {
 
   it("纯聊天变更（只动 sessions/）不触发定时推送；AGENTS.md（创作数据）变更即推一次", async () => {
     makeBackupAndBaseline();
-    writeAfter(join("sessions", "s2.jsonl"), Date.now() - 60_000, 0); // 1 分钟前的纯聊天改动
+    writeAfter(join("sessions", "s2.jsonl"), Date.now() - 60_000, 0);
 
     expect(await maybeAutoPush(project)).toBe(false);
     expect(putCount()).toBe(0);
     expect(readBookState(project.config.id)?.lastAutoPushAt).toBeUndefined();
 
-    changeCoveredByBackup(AGENTS_FILE_NAME); // 生产里 tick 内先 maybeAutoBackup 生成新份
+    changeCoveredByBackup(AGENTS_FILE_NAME);
 
     expect(await maybeAutoPush(project)).toBe(true);
     expect(putCount()).toBe(1);
@@ -162,16 +135,16 @@ describe("自动推送：开关与三条触发路径", () => {
   });
 
   it("节流（注入 throttleMs 与假时钟）：窗口内的第二次变更不推，越过窗口即推", async () => {
-    changeCoveredByBackup(AGENTS_FILE_NAME); // 变更已被最新备份涵盖（卡 B 守卫的前提）
+    changeCoveredByBackup(AGENTS_FILE_NAME);
     let clock = Date.now();
     const push = (): Promise<boolean> => maybeAutoPush(project, { throttleMs: 1000, now: () => clock });
 
-    expect(await push()).toBe(true); // 首次：无 lastAutoPushAt → 放行
+    expect(await push()).toBe(true);
     expect(readBookState(project.config.id)?.lastAutoPushAt).toBe(new Date(clock).toISOString());
     expect(putCount()).toBe(1);
 
-    changeCoveredByBackup(AGENTS_FILE_NAME); // 确有新变更（且已被备份涵盖）
-    expect(await push()).toBe(false); // 距上次 < 1000ms → 节流挡下
+    changeCoveredByBackup(AGENTS_FILE_NAME);
+    expect(await push()).toBe(false);
     expect(putCount()).toBe(1);
 
     clock += 1000;
@@ -181,33 +154,29 @@ describe("自动推送：开关与三条触发路径", () => {
 
   it("关闭项目：三文件改动未进最新备份则跳过；已被备份涵盖则推一次（不受节流、不推进 lastAutoPushAt）；纯聊天不推", async () => {
     changeCoveredByBackup(AGENTS_FILE_NAME);
-    expect(await maybeAutoPush(project, { throttleMs: 10 * 60_000 })).toBe(true); // 先占住节流基准
+    expect(await maybeAutoPush(project, { throttleMs: 10 * 60_000 })).toBe(true);
     const throttledAt = readBookState(project.config.id)?.lastAutoPushAt;
 
-    // 场景 A：本机改动**未**进最新备份 → 关闭项目跳过（卡 B (ii)：不静默推旧包）
     const backupAt = latestParseableBackupTime(project);
     expect(backupAt).not.toBeNull();
-    changeOutlineAfter(backupAt!.getTime(), 1); // 1ms 晚于最新备份（真实序：备份刚结束就改了一笔）
+    changeOutlineAfter(backupAt!.getTime(), 1);
     const beforeSkip = putCount();
     await autoPushOnClose(project);
     expect(putCount()).toBe(beforeSkip);
     expect(readBookState(project.config.id)?.lastAutoPushError).toBeUndefined();
 
-    // 场景 B：三文件改动已被备份涵盖 → 关闭项目推一次（不受节流、不推进节流基准）
     changeCoveredByBackup(OUTLINE_FILE_NAME);
     await autoPushOnClose(project);
     expect(putCount()).toBe(beforeSkip + 1);
     expect(readBookState(project.config.id)?.lastAutoPushAt).toBe(throttledAt);
     expect(readBookState(project.config.id)?.lastAutoPushError).toBeUndefined();
 
-    // 场景 C：只动 sessions/（纯聊天）→ 不推（会话是纯本地目录，不进包；基准放到未来 ⇒ 三文件都算「已同步」）
     writeBookState(project.config.id, { lastSyncAt: new Date(Date.now() + 10_000).toISOString() });
     writeAfter(join("sessions", "s2.jsonl"), Date.now());
     const beforeChat = putCount();
     await autoPushOnClose(project);
     expect(putCount()).toBe(beforeChat);
 
-    // 场景 D：只改项目规则（AGENTS.md）→ 关闭项目路径同样算创作变更（与定时路径同一把尺子）
     changeCoveredByBackup(AGENTS_FILE_NAME);
     await autoPushOnClose(project);
     expect(putCount()).toBe(beforeChat + 1);
@@ -233,12 +202,10 @@ describe("自动推送：开关与三条触发路径", () => {
     expect(await maybeAutoPush(project, { throttleMs: 10 * 60_000 })).toBe(true);
     const throttledAt = readBookState(project.config.id)?.lastAutoPushAt;
 
-    // 场景 A：同一份再推一次 → 幂等跳过上传（云端已有同名同大小份；省配额、避开 MOVE 覆盖语义差异）
     await autoPushAfterManualBackup(project);
     expect(putCount()).toBe(1);
     expect(readBookState(project.config.id)?.lastAutoPushAt).toBe(throttledAt);
 
-    // 场景 B：**新**一份（手动备份刚生成的那份）→ 真的上传
     writeBackup(project, { kind: "manual", name: "新一份" });
     await autoPushAfterManualBackup(project);
     expect(putCount()).toBe(2);
@@ -252,46 +219,40 @@ describe("自动推送：开关与三条触发路径", () => {
 
     expect(await maybeAutoPush(project)).toBe(false);
     await autoPushOnClose(project);
-    // 手动备份后的路径**不查** backupStale（调用方刚生成备份）——这里没有备份，
-    // 走到 pushBackup 的 404 分支：跳过而非失败（该分支的唯一可达用例）
     await autoPushAfterManualBackup(project);
 
-    expect(dav.calls).toEqual([]); // 「没有可推送的备份」在本地判定，先于任何网络动作
+    expect(dav.calls).toEqual([]);
     expect(readBookState(project.config.id)?.lastAutoPushError).toBeUndefined();
     expect(readBookState(project.config.id)?.lastAutoPushAt).toBeUndefined();
   });
 });
 
   it("失败标记的清除是**任何一次推送成功**就清（手动推送成功后台账不再残留）", async () => {
-    // 先制造一条自动推送失败（云盘不可达）
     vi.stubGlobal("fetch", () => Promise.reject(new Error("ECONNREFUSED")));
-    await maybeAutoPush(project); // 无变更/或失败都行——这里直接构造失败态
-    dav = stubFakeDav(BASE); // 恢复可用的假云盘
+    await maybeAutoPush(project);
+    dav = stubFakeDav(BASE);
     writeBookState(project.config.id, {
       lastAutoPushError: { code: "CLOUD_UNREACHABLE", message: "旧失败", at: T0 },
     });
     expect(readBookState(project.config.id)?.lastAutoPushError?.code).toBe("CLOUD_UNREACHABLE");
 
-    // 手动推送成功（走 pushBackup 的成功写）→ 标记应被清除
-    writeBackup(project, { kind: "manual" }); // 推送需要一份本地备份
+    writeBackup(project, { kind: "manual" });
     await pushBackup(project);
     expect(readBookState(project.config.id)?.lastAutoPushError).toBeUndefined();
   });
 
   it("卡 B：有改动未进最新备份（backupStale）→ 定时与关闭项目路径都跳过（零网络请求、不写失败标记）", async () => {
-    makeBackupAndBaseline(); // 写一份备份 + 把 lastSyncAt 设到 base
-    // 让「最新改动」晚于最新备份：mtime = 备份时间戳 + 1ms（真实序：备份刚结束就改了一笔；不造未来 mtime）
+    makeBackupAndBaseline();
     const backupAt = latestParseableBackupTime(project);
     expect(backupAt).not.toBeNull();
     changeOutlineAfter(backupAt!.getTime(), 1);
     expect(hasUnbackedChanges(project)).toBe(true);
 
     const before = putCount();
-    expect(await maybeAutoPush(project)).toBe(false); // 定时路径跳过
-    await autoPushOnClose(project); // 关闭项目路径跳过
-    expect(putCount()).toBe(before); // 零 PUT
-    expect(readBookState(project.config.id)?.lastAutoPushError).toBeUndefined(); // 不是失败
-    // 把该改动"收进"备份（mtime 回到过去 + 生成新份）→ 状态消除
+    expect(await maybeAutoPush(project)).toBe(false);
+    await autoPushOnClose(project);
+    expect(putCount()).toBe(before);
+    expect(readBookState(project.config.id)?.lastAutoPushError).toBeUndefined();
     changeOutlineAfter(Date.now() - 60_000, 0);
     writeBackup(project, { kind: "manual" });
     expect(hasUnbackedChanges(project)).toBe(false);
@@ -299,11 +260,11 @@ describe("自动推送：开关与三条触发路径", () => {
 
   it("卡 B：手动备份后的路径不受 backupStale 限制（刚生成的份必然最新）", async () => {
     makeBackupAndBaseline();
-    writeBackup(project, { kind: "manual" }); // 模拟「手动备份成功」
+    writeBackup(project, { kind: "manual" });
     expect(hasUnbackedChanges(project)).toBe(false);
     const before = putCount();
     await autoPushAfterManualBackup(project);
-    expect(putCount()).toBeGreaterThan(before); // 真的推了
+    expect(putCount()).toBeGreaterThan(before);
   });
 
 describe("hasFileChangesSince：唯一一把尺子（三文件 + data.db-wal + 可选项目文件，排除 sessions/）", () => {
@@ -361,9 +322,8 @@ describe("排程钩子：自动推送挂在自动备份的同一条 tick 链上�
     vi.useFakeTimers();
     startAutoBackup(freqOff);
     try {
-      // 断言"没排程"而不是"60ms 内没 tick"：后者挡不住"改回某个更长兜底间隔"的回归
       expect(vi.getTimerCount()).toBe(0);
-      vi.advanceTimersByTime(24 * 60 * 60_000); // 假时钟推一天，仍然零 tick
+      vi.advanceTimersByTime(24 * 60 * 60_000);
       expect(ticks).toBe(0);
     } finally {
       stopAutoBackup();
@@ -386,7 +346,7 @@ describe("排程钩子：自动推送挂在自动备份的同一条 tick 链上�
       vi.advanceTimersByTime(80);
       expect(ticks).toBe(0);
       vi.advanceTimersByTime(5 * 60_000);
-      expect(ticks).toBe(1); // 频率 5 分钟到点
+      expect(ticks).toBe(1);
     } finally {
       stopAutoBackup();
       vi.useRealTimers();

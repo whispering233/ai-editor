@@ -1,8 +1,3 @@
-// 云端推送：把一份本地备份上传到云盘书目录（语义见 docs/design/40-cloud-sync.md §3 / §6，端点 = docs/api/100-api-cloud.md 的 `POST /cloud/push`）
-// 不变式：推送 = 上传本地备份文件本身（逐字节拷贝、文件名原样）；云盘正式文件名下**永远是完整包**（`PUT` 临时名 → `MOVE` 提交）；
-// 冲突判定 = 云端 head ≠ 本机 `lastPushedFileName`（不看文件是否存在）；保留只删「能解析出时间戳」的份、**带用户标签的永不删**。
-// 云端书目录按 `project.id` 定位（缓存 `dirName` 快路径 → 404 回退扫描按 `-<id>` 后缀匹配）；推送前先做本地体积检查（不等服务器回 413）。
-
 import { existsSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -21,23 +16,17 @@ import { BACKUPS_DIR_NAME, hasFileChangesSince, hasUnbackedChanges, restoreBacku
 import { readBookState, readWebdavConfig, requireWebdav, writeBookState } from "./state.js";
 import { createWebdavClient, type DavEntry, type WebdavClient } from "./webdav.js";
 
-/** 云盘单文件上限（实测口径：坚果云 WebDAV 500MB，见设计文档 §2 限制表） */
 export const MAX_CLOUD_FILE_BYTES = 500 * 1024 * 1024;
 
-/** 上传中/中断遗留的临时文件名前缀（正式名与保留策略都不认它们；推送前清理） */
 export const CLOUD_TMP_PREFIX = ".tmp-";
 
-/** 推送结果 = shared `CloudPushResult`（响应形状单一来源；client 读同一份类型） */
 export type PushResult = CloudPushResult;
 
 export interface PushOptions {
-  /** 要推送的本地备份文件名（缺省 = 最新一份）；须通过 parseBackupFileName 白名单 */
   fileName?: string;
-  /** true = 云端 head ≠ lastPushed 时「用本机强推」（先把云端那份下载存进本地 .backups/） */
   force?: boolean;
 }
 
-/** 本地 `.backups/` 下最新一份（按文件名时间戳；无合法备份 → null） */
 function latestLocalBackupName(backupsDir: string): string | null {
   let files: string[];
   try {
@@ -55,7 +44,6 @@ function latestLocalBackupName(backupsDir: string): string | null {
   return latest?.name ?? null;
 }
 
-/** 解析并读取待推送的本地备份（白名单校验防路径穿越；缺文件 404） */
 function resolveLocalBackup(
   project: ProjectContext,
   fileName?: string,
@@ -76,7 +64,6 @@ function resolveLocalBackup(
   return { fileName: name, bytes, size: bytes.length };
 }
 
-/** 云端条目 → 备份投影（只认能解析出时间戳的文件；目录与非本程序命名的文件跳过） */
 export function toCloudBackups(entries: readonly DavEntry[]): CloudBackupEntry[] {
   const out: CloudBackupEntry[] = [];
   for (const entry of entries) {
@@ -85,12 +72,9 @@ export function toCloudBackups(entries: readonly DavEntry[]): CloudBackupEntry[]
     if (parsed === null) continue;
     out.push(toBackupEntry(entry.name, parsed, entry.size ?? 0));
   }
-  // 时间倒序（最新在前；head = [0]）——与本地备份列表同口径
   return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/** 定位云端书目录名： ① 缓存 `dirName` 且目录存在 → 用它； ② 否则回退扫描云盘根目录，取名字以 `-<projectId>` 结尾的集合（改名后仍能认出来）；
- * ③ 都没有 → 用预期名 `<书名>-<完整 id>`（后续 `MKCOL` 创建；旧目录留存不影响正确性）。 */
 export async function findExistingCloudDir(
   client: WebdavClient,
   project: ProjectContext,
@@ -101,22 +85,17 @@ export async function findExistingCloudDir(
     return cachedDirName;
   }
   const root = await client.list("");
-  // 匹配三种命名（都含完整 id）：`<书名>-<id>`（默认）、`ai-editor-<id>`（名字被拒后的回退）、
-  // `<id>`（回退链最后一档，某些云盘对名字长度限制极严时用）
   const match = (root ?? []).find(
     (entry) => entry.isCollection && (entry.name === id || entry.name.endsWith(`-${id}`)),
   );
   return match?.name ?? null;
 }
 
-/** 幂等建书目录；**名字被云盘拒绝时回退短名**（坚果云实测 `<书名>-<id>` 触发 `400 IllegalArgument`，口径见 docs/design/40-cloud-sync.md §6）。
- * 回退名**务必仍以 `-<id>` 结尾**——`findExistingCloudDir` 的回退扫描按这个后缀找目录；返回实际生效的目录名。 */
 export async function ensureBookDir(
   client: WebdavClient,
   dirName: string,
   project: ProjectContext,
 ): Promise<string> {
-  // 候选链：漂亮名 → 短前缀名 → 纯 id（后者一定最短，且仍被回退扫描匹配）
   const candidates = [dirName, `ai-editor-${project.config.id}`, project.config.id].filter(
     (name, i, all) => all.indexOf(name) === i,
   );
@@ -130,8 +109,6 @@ export async function ensureBookDir(
       return name;
     } catch (err) {
       lastErr = err;
-      // 只在「名字不被接受」这类 4xx 上换名字重试；网络/认证/配额等照旧抛。
-      // 注意用 `upstreamStatus`（上游原始码）——对外的 `status` 一律是映射后的 502。
       const upstream = err instanceof HttpError ? err.upstreamStatus : undefined;
       if (upstream === undefined || upstream < 400 || upstream >= 500) throw err;
     }
@@ -149,12 +126,10 @@ export async function resolveBookDirName(
   );
 }
 
-/** 云端 head = 能解析出时间戳的备份里时间最新的一份（目录内没有合法备份 → null） */
 function headOf(backups: readonly CloudBackupEntry[]): CloudBackupEntry | null {
   return backups.length === 0 ? null : (backups[0] as CloudBackupEntry);
 }
 
-/** 清理书目录里遗留的 `.tmp-*`（我们自己的前缀；可能来自中断的上传）。只删前缀匹配的**文件**；失败仅记日志（垃圾清理不该阻塞推送）。 */
 export async function cleanCloudTempFiles(client: WebdavClient, dirName: string, entries: readonly DavEntry[]): Promise<void> {
   for (const entry of entries) {
     if (entry.isCollection || !entry.name.startsWith(CLOUD_TMP_PREFIX)) continue;
@@ -166,8 +141,6 @@ export async function cleanCloudTempFiles(client: WebdavClient, dirName: string,
   }
 }
 
-/** 保留策略：把「能解析出时间戳且**没有用户标签**」的份按时间倒序保留最近 `MAX_CLOUD_BACKUPS` 份，
- * 其余删除（带标签的份、目录、非本程序命名的文件一律不动）。返回本次删除的文件名。 */
 export async function pruneCloudBackups(
   client: WebdavClient,
   dirName: string,
@@ -177,7 +150,7 @@ export async function pruneCloudBackups(
     .filter((entry) => !entry.isCollection)
     .map((entry) => ({ entry, parsed: parseBackupFileName(entry.name) }))
     .filter((x): x is { entry: DavEntry; parsed: NonNullable<ReturnType<typeof parseBackupFileName>> } => x.parsed !== null)
-    .filter((x) => x.parsed.name === undefined) // 带标签的永不清理
+    .filter((x) => x.parsed.name === undefined)
     .sort((a, b) => b.parsed.time.getTime() - a.parsed.time.getTime());
   const pruned: string[] = [];
   for (const { entry } of deletable.slice(MAX_CLOUD_BACKUPS)) {
@@ -191,13 +164,11 @@ export async function pruneCloudBackups(
   return pruned;
 }
 
-/** 把云端 head 原样下载存进本地 `.backups/`（强推前的「两边都留档」；本地已有同名则保留本地那份） */
 function archiveCloudHead(project: ProjectContext, fileName: string, bytes: Uint8Array): { fileName: string } {
-  writeRawBackupFile(project.root, fileName, bytes); // 原子写；同名保留
+  writeRawBackupFile(project.root, fileName, bytes);
   return { fileName };
 }
 
-/** 书名改名后同步云端目录名（WebDAV `MOVE`）：调用方（`POST /project/rename`）**不阻塞本地改名**——云端慢/不可达时改名照常成功，失败只记日志，下一轮推送/状态检查按 `-<projectId>` 后缀回退扫描重新定位（只是云端目录名暂时落后）；云端还没有这本书的目录（从未推送过）→ 直接返回，不创建。 */
 export async function renameCloudDir(project: ProjectContext): Promise<void> {
   const webdav = readWebdavConfig();
   if (webdav === null) return;
@@ -211,8 +182,6 @@ export async function renameCloudDir(project: ProjectContext): Promise<void> {
   writeBookState(project.config.id, { dirName: next });
 }
 
-/** 云端书目录内的**备份名字集合**（排序）——「云端有更新」的判定基准（与时间戳无关）。只计 `parseBackupFileName` 命中的名字：`.tmp-*` 上传残留与杂项文件不参与，
- * 否则一次失败上传的临时名会让「云端有更新」永久为真（拉取也清不掉）。见 `docs/design/40-cloud-sync.md` §3。 */
 export function cloudFileSet(entries: readonly DavEntry[]): string[] {
   return entries
     .filter((entry) => !entry.isCollection && parseBackupFileName(entry.name) !== null)
@@ -220,13 +189,11 @@ export function cloudFileSet(entries: readonly DavEntry[]): string[] {
     .sort();
 }
 
-/** `GET /cloud/status` 的本机段 + 三态（UI 据此决定提示与可用动作） */
 export interface CloudSyncComputation {
   local: CloudLocalState | null;
   state: CloudSyncState;
 }
 
-/** 定三态（口径见 docs/design/40-cloud-sync.md §3）：「云端有更新」= 云端文件集合 ≠ `lastSeenCloudFiles`（**不看时间戳**）；「本机有改动」= `hasFileChangesSince`（**不含 `.backups/` 与 `sessions/`**）。 */
 export function computeCloudSync(
   project: ProjectContext | null,
   webdavConfigured: boolean,
@@ -243,10 +210,7 @@ export function computeCloudSync(
     lastSyncAt,
     dirty,
     latestBackupFileName: latestLocalBackupName(join(project.root, BACKUPS_DIR_NAME)),
-    // 「有改动未进最新备份」**且**「确有未同步改动」：后者把「管道自己刚写下的文件」排掉——拉取/恢复会用刚生成的快照
-    // （时间戳早于写入）当最新备份，只看 mtime 会立刻误报（用户实测）；自动路径的守卫用的是**纯** `hasUnbackedChanges`（那边必须严格），口径不同是有意的。
     backupStale: hasUnbackedChanges(project) && dirty,
-    // 自动推送最近一次失败（缺省不出现——成功即清，见 cloud/auto-push.ts）
     ...(state?.lastAutoPushError !== undefined ? { lastAutoPushError: state.lastAutoPushError } : {}),
   };
   if (!webdavConfigured) return { local, state: "unconfigured" };
@@ -261,12 +225,9 @@ export function computeCloudSync(
 }
 
 export interface PullOptions {
-  /** 要拉取的云端备份文件名（缺省 = 云端 head）；须通过 parseBackupFileName 白名单 */
   fileName?: string;
 }
 
-/** 从云端拉取一份备份应用到当前项目（`POST /cloud/pull`）：定位书目录 → 列目录取目标（缺省 head）→ 下载 → 原样落本地 `.backups/`（校验失败则回收）→ 走 **restore 管道**（覆盖前自动快照 + 校验 + **工作区类型校验**（包内 kind ≠ 当前 → 400 `KIND_MISMATCH`，不动三文件）+ 三文件与项目规则覆盖 + db 重连 + 重启备份定时器；本机 `sessions/` 不写不删）→ 更新同步状态。
- * 同步状态 = `lastPushedFileName`（拉到的这份：既是新的冲突判定基准，也是「本机已基于该版本」标记）+ `lastSeenCloudFiles`（当前云端集合 ⇒ 立刻复查不会判「云端有更新」）。抛出：409 `CLOUD_NOT_CONFIGURED`、404 `CLOUD_FILE_NOT_FOUND`、400 `VALIDATION_ERROR`（坏包/文件名非法）/ `KIND_MISMATCH`、409 `SCHEMA_VERSION_MISMATCH`、502 三码。 */
 export async function pullBackup(project: ProjectContext, options: PullOptions = {}): Promise<CloudPullResult> {
   const webdav = requireWebdav();
   if (options.fileName !== undefined && parseBackupFileName(options.fileName) === null) {
@@ -296,7 +257,6 @@ export async function pullBackup(project: ProjectContext, options: PullOptions =
     throw new HttpError(404, "CLOUD_FILE_NOT_FOUND", `云端那份备份已不存在: ${target.fileName}`);
   }
 
-  // 原样落进本地 .backups/（成为一份普通本地备份，参与保留策略；校验失败则回收，不留坏包）
   const backupsDir = join(project.root, BACKUPS_DIR_NAME);
   const localPath = join(backupsDir, target.fileName);
   const createdLocally = !existsSync(localPath);
@@ -304,14 +264,12 @@ export async function pullBackup(project: ProjectContext, options: PullOptions =
 
   let restored: ReturnType<typeof restoreBackup>;
   try {
-    // 走 restore 管道（覆盖前自动快照 / 校验 / 三文件 + 规则覆盖 / 重连 / 定时器；本机会话不写不删）
     restored = restoreBackup(project, target.fileName);
   } catch (err) {
     if (createdLocally) {
       try {
-        unlinkSync(localPath); // 坏包/版本不兼容：不留一份无法使用的“备份”
+        unlinkSync(localPath);
       } catch {
-        // 回收失败不掩盖原始错误
       }
     }
     throw err;
@@ -331,28 +289,22 @@ export async function pullBackup(project: ProjectContext, options: PullOptions =
   };
 }
 
-/** 推送一份本地备份到云端（`POST /cloud/push`）。抛出：409 `CLOUD_NOT_CONFIGURED` / `CLOUD_CONFLICT`、400 `VALIDATION_ERROR` / `CLOUD_BACKUP_TOO_LARGE`、404 `VALIDATION_ERROR`（本地备份不存在）、502 `CLOUD_AUTH_FAILED` / `CLOUD_UNREACHABLE` / `CLOUD_QUOTA_EXCEEDED`。 */
 export async function pushBackup(project: ProjectContext, options: PushOptions = {}): Promise<PushResult> {
   const webdav = requireWebdav();
   const local = resolveLocalBackup(project, options.fileName);
   const projectId = project.config.id;
   const client = createWebdavClient(webdav);
 
-  // ① 定位云端书目录（缓存 → 回退扫描 → 预期名）；目录不存在 → 幂等 MKCOL
   const stateBefore = readBookState(projectId);
   const resolved = await resolveBookDirName(client, project, stateBefore?.dirName);
   let dirName = resolved;
   let entries = await client.list(dirName);
   if (entries === null) {
-    // 工作区可能还不存在（从未跑过「测试连接」）——幂等建「云盘根 + 工作根」，
-    // 否则 MKCOL 书目录会因父目录缺失报 409（被映射成「云盘不可达」，文案误导）
     if ((await client.list("")) === null) await client.ensureWorkingRoot();
-    // 名字过长被拒时回退短名（坚果云实测），回退结果就是这次真正使用的目录名
     dirName = await ensureBookDir(client, dirName, project);
     entries = (await client.list(dirName)) ?? [];
   }
 
-  // ② 清理遗留临时文件后重新列目录（残留来自中断的上传）；冲突判定基于 head
   await cleanCloudTempFiles(client, dirName, entries);
   entries = (await client.list(dirName)) ?? [];
   const backups = toCloudBackups(entries);
@@ -360,7 +312,6 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
   const lastPushed = stateBefore?.lastPushedFileName;
   const conflicted = head !== null && head.fileName !== lastPushed;
 
-  // ③ 冲突：默认拒绝（人裁决在 UI）；force = 先把云端那份存进本地 .backups/（两边都留档）
   let snapshot: { fileName: string } | undefined;
   if (conflicted && options.force === true) {
     const bytes = await client.get(`${dirName}/${head.fileName}`);
@@ -373,7 +324,6 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
     );
   }
 
-  // ④ 体积检查（本地判定，不等服务器回 413）
   if (local.size > MAX_CLOUD_FILE_BYTES) {
     throw new HttpError(
       400,
@@ -382,8 +332,6 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
     );
   }
 
-  // ⑤ 上传：临时名 → MOVE（正式名下永远是完整包；MOVE 失败清理临时名后抛出）。已存在同名同大小的份 → **跳过上传**：
-  // 省云盘配额，也避开「目标已存在」在部分云盘上的 MOVE 语义差异（坚果云即使带 `Overwrite: T` 也回 409 DuplicateName）
   const alreadyThere = entries.some((entry) => !entry.isCollection && entry.name === local.fileName && entry.size === local.size);
   if (!alreadyThere) {
     const tmpName = `${CLOUD_TMP_PREFIX}${local.fileName}`;
@@ -394,19 +342,14 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
       try {
         await client.remove(`${dirName}/${tmpName}`);
       } catch {
-        // 临时名残留由下次推送前清理；原始错误优先
       }
       throw err;
     }
   }
 
-  // ⑥ 保留清理（只在推送成功后；失败不阻塞——pruneCloudBackups 内部吞错记日志）
-  // 注意：状态里的 lastSeenCloudFiles 必须记**清理后**的集合（否则下次检查会把被清理的份当成变化）
   const pruned = await pruneCloudBackups(client, dirName, await client.list(dirName).then((list) => list ?? []));
   const after = (await client.list(dirName)) ?? [];
 
-  // ⑦ 更新本机同步状态（推送成功后；`baseEntries` 已停写——存量旧值读侧容忍，不再重写）。
-  // `lastAutoPushError` 的**唯一清除点**在这里：任何一次推送成功都证明「最近一次自动推送失败」已过期，不能只由自动路径清（否则手动推送成功后面板仍常驻过期提示）
   writeBookState(projectId, {
     dirName,
     lastPushedFileName: local.fileName,

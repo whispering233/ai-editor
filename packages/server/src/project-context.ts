@@ -1,8 +1,3 @@
-// 项目上下文与生命周期（**不是中间件**，也不注入任何按请求的上下文）
-// `currentProject` 内存单例 + 打开 / 初始化 / 关闭的**唯一实现处**：业务一律经 `getCurrentProject()` / `requireCurrentProject()` 读它。
-// `openProjectDatabase` = data.db 打开 + schema 版本对齐的**唯一管道**（开机路径与 `POST /project/open` 共用，开机直达不跳过迁移）。
-// 另有 `detectProject`（启动即用 / 不存在则待命）、`initProject`（显式建三文件）、`setProjectTick`（自动推送挂自动备份 tick 链）。
-// 来源校验在 `origin-check.ts`；契约见 docs/design/build.md §启动流程 与 docs/design/architecture.md。
 import { basename, join } from "node:path";
 import { mkdirSync } from "node:fs";
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
@@ -19,35 +14,22 @@ import { ensureParseableBackup, setProjectTick, startAutoBackup, stopAutoBackup 
 import { maybeAutoPush } from "./cloud/auto-push.js";
 import { disposeProjectRuntime } from "./chat-runtime.js";
 
-/** 项目上下文：内存中单一 currentProject（所有 API 共享） */
 export interface ProjectContext {
   root: string;
   config: ProjectFileConfig;
   db: Db;
 }
 
-// ============ currentProject 内存单例 ============
-// 单进程只有一个 currentProject，所有 API 调用共享：create/open 切换、close 清空（多项目并发打开不在 MVP 范围，见 `docs/design/00-master-design.md`「不做的能力」）；模块级可变状态 + 显式读写函数。
-
-/** 当前打开的项目（null = 无） */
 let currentProject: ProjectContext | null = null;
 
-/** 定时器钩子注册——**模块加载时注册一次**：自动推送**不新起定时器**，挂在自动备份的 tick 链上（`setProjectTick`）；排程条件 = 自动备份频率开启（`docs/design/40-cloud-sync.md` §5；`startServer` 已保证 `initCloudState` 先于第一次 open）。
- * 钩子内的读写（`maybeAutoPush` 里的 `readWebdavConfig` / `readAutoPush`）依赖 `initCloudState(root)` 已执行；未注入（测试/降级）→ 读到「未配置」→ 不排程，无副作用。 */
 setProjectTick({
-  onTick: (project) => void maybeAutoPush(project), // 内部自记失败状态，永不 reject
+  onTick: (project) => void maybeAutoPush(project),
 });
 
-/** 设置当前项目（create/open 成功后调用；传 null 清空——close 时）。 自动备份定时器跟随当前项目生命周期——设置非空 → 启动调度（open/切换/启动即打开），
- * 清空 → 停止（close）。频率变化（restore 等）由调度器 tick 内重读 config 自行跟随。 */
 export function setCurrentProject(project: ProjectContext | null): void {
-  // 旧项目的对话运行时在此释放：中止在途流 → dispose 会话订阅 → 清空提案仓
-  //（单点覆盖 create/open/close/restore 全部切换路径，见 chat-runtime.ts）
   disposeProjectRuntime();
   currentProject = project;
   if (project !== null) {
- // 升级兜底（卡 A）：旧命名份不再被解析，若磁盘上只剩旧命名且**自动备份频率关闭**，用户点「立即备份」前列表会是空的
- // ——先补一份新格式档（best-effort，自吞异常记日志、不阻塞打开；已有可解析份则不做任何事）
     ensureParseableBackup(project);
     startAutoBackup(project);
   } else {
@@ -55,12 +37,10 @@ export function setCurrentProject(project: ProjectContext | null): void {
   }
 }
 
-/** 读取当前项目（可能为 null） */
 export function getCurrentProject(): ProjectContext | null {
   return currentProject;
 }
 
-/** 路由内取当前项目；无已打开项目 → 409 NO_PROJECT_OPEN。（错误码为服务端补充码，不在 shared ErrorCode——记录待收敛，见 error.ts 注释） */
 export function requireCurrentProject(): ProjectContext {
   if (currentProject === null) {
     throw new HttpError(409, "NO_PROJECT_OPEN" as ApiErrorCode, "当前无已打开的项目，请先 POST /api/v1/project/open");
@@ -68,16 +48,12 @@ export function requireCurrentProject(): ProjectContext {
   return currentProject;
 }
 
-/** 覆盖类入口（open / import / restore）失败后的单例自愈：连接已悬挂（`db.open === false`）时清空单例，让后续请求走
- * `requireCurrentProject` → 409 NO_PROJECT_OPEN（而不是落到 500）。**始终 rethrow**——调用点写 `catch (err) { rethrowGuardingDanglingProject(err); }` 即结束。 */
 export function rethrowGuardingDanglingProject(err: unknown): never {
   const current = currentProject;
   if (current !== null && !current.db.open) setCurrentProject(null);
   throw err;
 }
 
-/** data.db 打开 + schema 版本对齐的**唯一管道**（开机路径与 `POST /project/open` 共用，避免两条路径语义漂移）：版本匹配 → 原连接返回；
- * 旧版本有迁移路径 → 前向迁移（迁移前快照），无路径 → 删库重建兜底；**未来版本** → 抛 `SchemaVersionError`（路由映射 409，开机态回待命）。三态分流见 docs/design/10-data-model.md §7。 */
 export function openProjectDatabase(dir: string): { db: Db; result: MigrationResult } {
   const dbPath = join(dir, DATA_DB_FILE_NAME);
   const db = openDatabase(dbPath);
@@ -85,14 +61,11 @@ export function openProjectDatabase(dir: string): { db: Db; result: MigrationRes
     const out = ensureSchemaCompatible(db, dir, dbPath);
     return { db: out.db, result: out.result };
   } catch (err) {
- // 幂等：拒绝/迁移失败分支内已关连接（db 包保证无句柄泄漏），此处仅防御
     closeDatabase(db);
     throw err;
   }
 }
 
-/** 检测并打开项目：project.json 存在 → 走 `openProjectDatabase`（版本检测 + 迁移/重建，与 open 路由同管道）；不存在 → **返回 null（待命）**——不初始化、不建任何文件（含目录），由前端引导走 POST /project/create 或 /project/open（此前无条件初始化导致引导永不显示、dev 态污染包目录）；损坏（JSON 解析失败）→ 抛错（不静默重建）。
- * **版本对齐**：有迁移路径 → 前向迁移（含迁移前快照）；无路径 → 删库重建兜底；**未来版本库**（`SchemaVersionError`）→ 拒绝打开、**零写操作**，记日志并回待命（点开时 open 路由仍返回 409 `PROJECT_VERSION_NEWER`）；其他错误同理回待命——与 `detectLastProject` 的「不阻断启动」语义一致。 */
 export function detectProject(root: string): ProjectContext | null {
   const existing = readProjectFile(root);
   if (existing === null) {
@@ -109,7 +82,6 @@ export function detectProject(root: string): ProjectContext | null {
   return project;
 }
 
-/** 启动路径打开失败的日志（不阻断启动；未来版本另给明确文案） */
 function logStartupOpenFailure(root: string, err: unknown): void {
   if (err instanceof SchemaVersionError) {
     console.error(`[server] 启动自动打开被拒绝（data.db 版本高于程序版本，已回待命）: ${root} — ${err.message}`);
@@ -118,8 +90,6 @@ function logStartupOpenFailure(root: string, err: unknown): void {
   console.error(`[server] 启动自动打开失败（已回待命，下次 open/重启重试）: ${root}`, err);
 }
 
-/** 显式初始化新项目（create 路由专用，「首次初始化三文件」语义）：建目录 → 写 `project.json`（id = `proj-` 前缀 nanoid、
- * name 取目录名、language 默认 zh）→ 写最小 `outline.json` → 建 `data.db` 并**立即写 `SCHEMA_VERSION`**（否则下次 open 会无意义地重建并留空洞 `.bak`，见 docs/design/10-data-model.md §7）。 */
 export function initProject(
   root: string,
   configOverride?: Partial<Pick<ProjectFileConfig, "name" | "language" | "kind" | "author_id">>,
@@ -127,29 +97,24 @@ export function initProject(
   mkdirSync(root, { recursive: true });
   const now = nowIso();
   const config: ProjectFileConfig = {
-    id: generateProjectId(), // proj- 前缀（id 约定）
+    id: generateProjectId(),
     name: basename(root),
     language: "zh",
     schema_version: SCHEMA_VERSION,
     current_position: null,
- // 新项目默认开启自动备份（显式写入缺省 10，跟随书籍）
     backup_frequency_minutes: DEFAULT_BACKUP_FREQUENCY_MINUTES,
     created_at: now,
     updated_at: now,
-    ...configOverride, // 覆盖参数 name / language / kind / author_id（若有）；updated_at 已含当前时间
- // 工作区类型：创建时**显式写入**（缺省 novel）——存量文件缺 kind 的读侧兜底不落盘，
- // 新文件恒带该键；归一唯一入口 = shared resolveWorkspaceKind
+    ...configOverride,
     kind: resolveWorkspaceKind(configOverride?.kind),
   };
   writeProjectFile(root, config);
   writeOutlineFile(root, { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
-  const db = openDatabase(join(root, DATA_DB_FILE_NAME)); // 文件不存在则创建 + 自动建表
-  setUserVersion(db, SCHEMA_VERSION); // 与 project.json/outline.json 的 schema_version 同步
+  const db = openDatabase(join(root, DATA_DB_FILE_NAME));
+  setUserVersion(db, SCHEMA_VERSION);
   return { root, config, db };
 }
 
-/** 关闭项目：释放数据库连接（WAL + synchronous=FULL 已即时落盘） */
 export function closeProject(project: ProjectContext): void {
   closeDatabase(project.db);
 }
-

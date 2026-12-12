@@ -1,7 +1,3 @@
-// settings 端点：pi 配置目录 + 本机配置文件（docs/api/90-api-settings.md）
-//
-// 隔离手法：路径/生效动作被 mock（`state.agentDir` 指向临时目录），**校验逻辑用真实实现**
-// （vi.importActual）——非法 JSON 不写盘这条必须验真，不能跟着一起 mock 掉。
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,7 +14,6 @@ vi.mock("../project-context.js", () => ({
 }));
 
 vi.mock("../chat-runtime.js", () => ({
-  // 设置变更守卫看「全部在途流」（含补全）；这里两种判定同源（无补全流时等价）
   hasActiveChat: (root: string) => state.activeChat && root === state.currentProjectRoot,
   hasActiveStream: (root: string) => state.activeChat && root === state.currentProjectRoot,
 }));
@@ -62,7 +57,6 @@ async function put(path: string, payload: unknown): Promise<{ status: number; bo
   return { status: res.status, body: (await res.json()) as Record<string, unknown> };
 }
 
-/** 成功响应里的 data（信封 = { code, msg, data }） */
 function data(body: Record<string, unknown>): Record<string, unknown> {
   return body.data as Record<string, unknown>;
 }
@@ -178,7 +172,7 @@ describe("models.json 写入前滚动备份（models.json.bak）", () => {
     expect(readFileSync(modelsPath(), "utf8")).toBe(second);
 
     expect((await put("/api/v1/settings/config-file/models.json", { content: third })).status).toBe(200);
-    expect(readFileSync(bakPath(), "utf8")).toBe(second); // 单份滚动：上一代被覆盖
+    expect(readFileSync(bakPath(), "utf8")).toBe(second);
     expect(readFileSync(modelsPath(), "utf8")).toBe(third);
   });
 
@@ -203,13 +197,13 @@ describe("models.json 写入前滚动备份（models.json.bak）", () => {
 
   it("备份失败 → 500 INTERNAL_ERROR，主文件不动", async () => {
     writeFileSync(modelsPath(), first);
-    mkdirSync(bakPath()); // .bak 是目录 → 原子改名失败
+    mkdirSync(bakPath());
     const { status, body } = await put("/api/v1/settings/config-file/models.json", { content: second });
     expect(status).toBe(500);
     expect((body.error as Record<string, unknown>).code).toBe("INTERNAL_ERROR");
     expect(String((body.error as Record<string, unknown>).message)).toContain("models.json.bak");
     expect(readFileSync(modelsPath(), "utf8")).toBe(first);
-    expect(state.calls).toEqual([]); // 中止保存，不再触发「立即生效」
+    expect(state.calls).toEqual([]);
   });
 
   it(".bak 不在白名单 → 该对端点读写不到它（GET / PUT 都 400）", async () => {

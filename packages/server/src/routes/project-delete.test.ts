@@ -1,10 +1,3 @@
-// 删书端点测试：路径校验 / 云端前置推送（零请求 · 顺序 · 失败中止与 force）/
-// 当前书收尾（连接 + currentProject + lastProject）/ delete_remote（成功、best-effort 失败、推送后取目录名）/
-// 跨书 state 隔离 / 删非当前书不影响当前项目的运行态。
-//
-// 契约：docs/api/10-api-project.md §POST /project/delete、docs/design/40-cloud-sync.md §4 / §8.5。
-// 云端用**内存版最小 WebDAV**（stub 全局 fetch）：既能断言请求序列与「推送发生在本地删除之前」，
-// 又能注入失败（PUT / DELETE 403）。协议本身由 webdav.test.ts / webdav.integration.test.ts 覆盖。
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,15 +10,12 @@ import { createTestApp, HOST_HEADERS, projectCycle, tempDirs } from "../test-sup
 import { setProjectRoot } from "../workspace.js";
 
 const DAV_BASE = "https://dav.example.com/dav";
-/** 客户端实际读写的前缀 = 云盘根 + 工作根 `ai-editor`（createWebdavClient 唯一拼接点） */
 const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
 
 projectCycle();
 
-/** 项目路由 app（harness 装配：路由组 + errorHandler + 来源校验；用例共用同一个实例） */
 const app = createTestApp({ path: "/api/v1/project", routes: projectRoutes });
 
-/** 三处内联断言里的 `buildApp()` 调用原样保留：这里只返回 harness 装配好的 app（不再手搭中间件） */
 const buildApp = () => app;
 
 let root: string;
@@ -47,14 +37,12 @@ async function responseData<T>(res: Response): Promise<T> {
   return ((await res.json()) as { data: T }).data;
 }
 
-/** 建一本书（走 create 端点，返回书目录）；书目录 = <创作根>/books/<名> */
 async function createBook(name: string): Promise<string> {
   const dir = join(root, "books", name);
   expect((await request("/api/v1/project/create", { path: dir })).status).toBe(200);
   return dir;
 }
 
-/** 建一个练习工作区（kind: practice）；目录 = <创作根>/practice/<名> */
 async function createPractice(name: string): Promise<string> {
   const dir = join(root, "practice", name);
   expect(
@@ -63,7 +51,6 @@ async function createPractice(name: string): Promise<string> {
   return dir;
 }
 
-/** 书架列表（GET /project/list）里的工作区路径 */
 async function listedPaths(): Promise<string[]> {
   const res = await app.request("/api/v1/project/list", { headers: HOST_HEADERS });
   expect(res.status).toBe(200);
@@ -86,12 +73,9 @@ function configureCloud(): void {
 
 const EXISTING_BACKUP = "20260801-100000000-手动-测试机-人物0-设定0-章0.zip";
 
-// ============ 内存版最小 WebDAV（只覆盖删书路径用到的动词） ============
-
 interface DavCall {
   method: string;
   path: string;
-  /** 该请求发出时本地书目录 / `.backups/` 的状态（断言「先推后删」的顺序） */
   localDirExists: boolean;
   backupCount: number;
   depth?: string;
@@ -212,10 +196,6 @@ afterEach(() => {
 });
 
 
-/**
- * 建符号链接；**无权限**（Windows 非特权进程需 SeCreateSymbolicLinkPrivilege）返回 false，
- * 让用例跳过而不是红——拿不到链接就没有可测的输入，Linux CI 照常覆盖。
- */
 function trySymlink(target: string, path: string): boolean {
   try {
     symlinkSync(target, path);
@@ -272,14 +252,13 @@ describe("POST /project/delete —— 云端前置推送", () => {
     expect(data.deleted).toBe(true);
     expect(data.path).toBe(dir);
     expect(data.pushed.fileName).toMatch(/\.zip$/);
- // 推送的是**刚生成的那一份**（PUT 的临时名 = `.tmp-<本次备份名>`）
     const put = dav.calls.find((call) => call.method === "PUT");
     expect(put?.path).toBe(`${dirName}/.tmp-${data.pushed.fileName}`);
-    expect(put?.backupCount).toBeGreaterThan(0); // 打包先落盘，再上传
-    expect(put?.localDirExists).toBe(true); // 推送发生在本地删除之前
+    expect(put?.backupCount).toBeGreaterThan(0);
+    expect(put?.localDirExists).toBe(true);
     expect(dav.calls.some((call) => call.method === "MOVE")).toBe(true);
     expect(existsSync(dir)).toBe(false);
-    expect(dav.calls.some((call) => call.method === "DELETE")).toBe(false); // 未勾「删云端」→ 原样保留
+    expect(dav.calls.some((call) => call.method === "DELETE")).toBe(false);
   });
 
   it("删除前推送失败 → 不删且回原错误码；force:true 才继续删", async () => {
@@ -294,14 +273,14 @@ describe("POST /project/delete —— 云端前置推送", () => {
 
     expect(blocked.status).toBe(502);
     expect(await errorCode(blocked)).toBe("CLOUD_AUTH_FAILED");
-    expect(existsSync(dir)).toBe(true); // 一个字节都没删
+    expect(existsSync(dir)).toBe(true);
     expect(readBookState(id)).not.toBeNull();
 
     const forced = await request("/api/v1/project/delete", { path: dir, force: true });
 
     expect(forced.status).toBe(200);
     expect(existsSync(dir)).toBe(false);
-    expect(readBookState(id)).not.toBeNull(); // 未勾「删云端」→ 同步状态保留
+    expect(readBookState(id)).not.toBeNull();
   });
 });
 
@@ -311,7 +290,7 @@ describe("POST /project/delete —— 当前书收尾", () => {
     writeFileSync(join(root, ".ai-editor", "config.json"), JSON.stringify({ debug: { enabled: true } }), "utf8");
     const dir = await createBook("当前书");
     expect((await openBook(dir)).status).toBe(200);
-    expect(readLastProject(root)).toBe(dir); // open 成功即记住（前置条件）
+    expect(readLastProject(root)).toBe(dir);
     const id = bookId(dir);
     configureCloud();
     writeBookState(id, { dirName: `当前书-${id}` });
@@ -321,14 +300,14 @@ describe("POST /project/delete —— 当前书收尾", () => {
     const data = await responseData<{ pushed?: { fileName: string } }>(res);
 
     expect(res.status).toBe(200);
-    expect(data.pushed?.fileName).toMatch(/\.zip$/); // 当前打开的书走现有连接也推一份
+    expect(data.pushed?.fileName).toMatch(/\.zip$/);
     expect(dav.calls.some((call) => call.method === "PUT")).toBe(true);
     expect(existsSync(dir)).toBe(false);
     expect(getCurrentProject()).toBeNull();
     expect((await buildApp().request("/api/v1/project/config", { headers: HOST_HEADERS })).status).toBe(409);
     const rootConfig = JSON.parse(readFileSync(join(root, ".ai-editor", "config.json"), "utf8")) as Record<string, unknown>;
     expect(rootConfig.lastProject).toBeUndefined();
-    expect(rootConfig.debug).toEqual({ enabled: true }); // 同文件其他键原样保留
+    expect(rootConfig.debug).toEqual({ enabled: true });
   });
 
   it("删非当前书：当前项目保持打开、连接不动（零云端请求）", async () => {
@@ -350,33 +329,32 @@ describe("POST /project/delete —— 当前书收尾", () => {
   });
 });
 
-// 工作区类型（kind）：练习工作区走**同一条**删书管道，只把目录约束换成该 kind 对应的目录。
 describe("POST /project/delete —— 练习工作区（kind = practice）", () => {
   it("练习工作区可删：目录消失 + 书架刷新不再列出；小说侧不受影响", async () => {
     const novelDir = await createBook("保留小说");
     const practiceDir = await createPractice("删掉的练习区");
-    expect(await listedPaths()).toContain(practiceDir); // 前置：删除前在书架里
+    expect(await listedPaths()).toContain(practiceDir);
 
     const res = await request("/api/v1/project/delete", { path: practiceDir });
 
     expect(res.status).toBe(200);
     expect(await responseData(res)).toEqual({ deleted: true, path: practiceDir });
     expect(existsSync(practiceDir)).toBe(false);
-    expect(await listedPaths()).toEqual([novelDir]); // 练习区消失，小说还在
+    expect(await listedPaths()).toEqual([novelDir]);
     expect(existsSync(novelDir)).toBe(true);
   });
 
   it("删当前练习工作区：关连接 + 清 currentProject + 抹 lastProject（同小说口径）", async () => {
     const dir = await createPractice("当前练习区");
     expect((await openBook(dir)).status).toBe(200);
-    expect(readLastProject(root)).toBe(dir); // 前置：open 成功即记住
+    expect(readLastProject(root)).toBe(dir);
 
     const res = await request("/api/v1/project/delete", { path: dir });
 
     expect(res.status).toBe(200);
     expect(existsSync(dir)).toBe(false);
     expect(getCurrentProject()).toBeNull();
-    expect(readLastProject(root)).toBeNull(); // 下次启动回书架，不指向已删目录
+    expect(readLastProject(root)).toBeNull();
     expect((await buildApp().request("/api/v1/project/config", { headers: HOST_HEADERS })).status).toBe(409);
     expect(await listedPaths()).toEqual([]);
   });
@@ -400,9 +378,9 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     expect(data.remoteDeleted).toBe(true);
     expect(data.remoteError).toBeUndefined();
     const del = dav.calls.find((call) => call.method === "DELETE");
-    expect(del?.path).toBe(dirName); // 只认 state 记录的目录名，不猜
+    expect(del?.path).toBe(dirName);
     expect(del?.depth).toBe("infinity");
-    expect(del?.localDirExists).toBe(false); // 云端删除在本地删除之后
+    expect(del?.localDirExists).toBe(false);
     expect(dav.dirs.has(dirName)).toBe(false);
     expect(existsSync(dir)).toBe(false);
     expect(readBookState(id)).toBeNull();
@@ -426,16 +404,16 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     expect(data.deleted).toBe(true);
     expect(data.remoteDeleted).toBeUndefined();
     expect(data.remoteError.code).toBe("CLOUD_AUTH_FAILED");
-    expect(existsSync(dir)).toBe(false); // 本地已删的结果不回退
-    expect(readBookState(id)?.dirName).toBe(dirName); // 云端未删 → state 不清理
+    expect(existsSync(dir)).toBe(false);
+    expect(readBookState(id)?.dirName).toBe(dirName);
   });
 
   it("state 无 dirName + 云端原本没有目录 → 前置推送建目录后按写回的 dirName 发 DELETE（不猜名、不漏删）", async () => {
     const dir = await createBook("无目录记录");
     configureCloud();
     const id = bookId(dir);
-    writeBookState(id, {}); // 有 state 但没 dirName（存量形态）
-    const dav = stubDav(dir); // 云端没有任何目录：目录来自本次前置推送的 MKCOL
+    writeBookState(id, {});
+    const dav = stubDav(dir);
 
     const res = await request("/api/v1/project/delete", { path: dir, delete_remote: true });
     const data = await responseData<{ remoteDeleted?: true; remoteError?: { code: string } }>(res);
@@ -444,9 +422,9 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     expect(data.remoteError).toBeUndefined();
     expect(data.remoteDeleted).toBe(true);
     const del = dav.calls.find((call) => call.method === "DELETE");
-    expect(del?.path).toBe(`无目录记录-${id}`); // 推送写回 state 的那个目录名，不是猜的
-    expect(del?.localDirExists).toBe(false); // 删除在本地删除之后
-    expect(dav.dirs.has(`无目录记录-${id}`)).toBe(false); // 刚推上去的副本不留在云端
+    expect(del?.path).toBe(`无目录记录-${id}`);
+    expect(del?.localDirExists).toBe(false);
+    expect(dav.dirs.has(`无目录记录-${id}`)).toBe(false);
     expect(existsSync(dir)).toBe(false);
     expect(readBookState(id)).toBeNull();
   });
@@ -471,8 +449,8 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     expect(res.status).toBe(200);
     expect(data.remoteDeleted).toBe(true);
     expect(dav.dirs.has(dirNameB)).toBe(false);
-    expect(readBookState(idB)).toBeNull(); // 删的那本 state 清掉
-    expect(readBookState(idA)).toEqual(stateA); // 另一本（及其 dirName/lastPushed）不动
+    expect(readBookState(idB)).toBeNull();
+    expect(readBookState(idA)).toEqual(stateA);
     expect(existsSync(dirA)).toBe(true);
   });
 });
@@ -481,32 +459,26 @@ describe("POST /project/delete —— 路径与入参校验", () => {
   it("相对路径 / books 之外 / 缺 project.json / 符号链接 / 重复删除 → 400 INVALID_PROJECT_PATH", async () => {
     const dir = await createBook("合法书");
 
- // 相对路径（resolveProjectDir 拒绝歧义输入）
     expect(await errorCode(await request("/api/v1/project/delete", { path: "books/合法书" }))).toBe("INVALID_PROJECT_PATH");
- // books/ 之外的项目目录（创作根下的 outside/）
     const outside = join(root, "outside");
     expect((await request("/api/v1/project/create", { path: outside })).status).toBe(200);
     const outRes = await request("/api/v1/project/delete", { path: outside });
     expect(outRes.status).toBe(400);
     expect(await errorCode(outRes)).toBe("INVALID_PROJECT_PATH");
     expect(existsSync(outside)).toBe(true);
- // `..` 折叠后落在 books/ 之外（逃逸形态：resolve 先行，不拿原始串拼路径）
     const escape = await request("/api/v1/project/delete", { path: join(root, "books", "合法书", "..", "..", "outside") });
     expect(escape.status).toBe(400);
     expect(await errorCode(escape)).toBe("INVALID_PROJECT_PATH");
- // books/ 下但没有 project.json（草稿目录）
     const draft = join(root, "books", "草稿");
     mkdirSync(draft, { recursive: true });
     const draftRes = await request("/api/v1/project/delete", { path: draft });
     expect(draftRes.status).toBe(400);
     expect(await errorCode(draftRes)).toBe("INVALID_PROJECT_PATH");
- // books/ 下的符号链接（realpath 不一致 → 拒绝，不跟随）
     const link = join(root, "books", "链接书");
     if (trySymlink(outside, link)) {
       expect(await errorCode(await request("/api/v1/project/delete", { path: link }))).toBe("INVALID_PROJECT_PATH");
     }
 
- // kind 与目录不一致（practice 文件放在 books/ 下）→ 400（目录约束按**该工作区的 kind**）
     const misplaced = join(root, "books", "错位练习区");
     expect(
       (await request("/api/v1/project/create", { path: misplaced, config: { name: "错位练习区", kind: "practice" } })).status,
@@ -514,9 +486,8 @@ describe("POST /project/delete —— 路径与入参校验", () => {
     const misplacedRes = await request("/api/v1/project/delete", { path: misplaced });
     expect(misplacedRes.status).toBe(400);
     expect(await errorCode(misplacedRes)).toBe("INVALID_PROJECT_PATH");
-    expect(existsSync(misplaced)).toBe(true); // 目录未动
+    expect(existsSync(misplaced)).toBe(true);
 
- // 正常删除一次后重复删除 → 目录已不存在 → 400
     expect((await request("/api/v1/project/delete", { path: dir })).status).toBe(200);
     const again = await request("/api/v1/project/delete", { path: dir });
     expect(again.status).toBe(400);
@@ -531,8 +502,7 @@ describe("POST /project/delete —— 路径与入参校验", () => {
       expect(res.status).toBe(400);
       expect(await errorCode(res)).toBe("VALIDATION_ERROR");
     }
-    expect(existsSync(dir)).toBe(true); // 校验失败不触碰目录
- // 顺带确认：未被校验拦下的正常请求能删（同一目录）
+    expect(existsSync(dir)).toBe(true);
     expect((await request("/api/v1/project/delete", { path: dir })).status).toBe(200);
   });
 });
