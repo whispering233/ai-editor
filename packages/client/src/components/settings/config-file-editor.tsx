@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { messageOf } from "../../lib/error-messages";
 import { Button, Input, Segmented } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
-import { ApiError, getConfigFile, saveConfigFile } from "../../lib/api";
+import { getConfigFile, saveConfigFile } from "../../lib/api";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import {
   fileDirty,
@@ -22,10 +23,6 @@ import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { useUiStore } from "../../stores/ui";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
-
-function messageOf(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
-}
 
 export function ConfigFileEditor() {
   const showToast = useUiStore((s) => s.showToast);

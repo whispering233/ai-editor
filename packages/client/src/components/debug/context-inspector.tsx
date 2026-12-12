@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { messageOf } from "../../lib/error-messages";
 import type {
   ContextReport,
   ContextSessionsRes,
@@ -13,10 +14,6 @@ import {
 } from "../../lib/context-report";
 import { useUiStore } from "../../stores/ui";
 import { ContextInspectorView, type GroupKey, type RowRequest, type RowTextState } from "./context-report-view";
-
-function messageOf(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
-}
 
 export function ContextInspector() {
   const showToast = useUiStore((s) => s.showToast);

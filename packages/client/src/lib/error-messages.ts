@@ -1,3 +1,5 @@
+import { ApiError } from "./api";
+
 export function describeOpenError(code: string | null): string {
   switch (code) {
     case "INVALID_PROJECT_PATH":
@@ -56,4 +58,8 @@ export function describeDeleteBookError(code: string | null, message: string): s
     default:
       return message === "" ? "删除失败，请稍后重试" : message;
   }
+}
+
+export function messageOf(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback;
 }

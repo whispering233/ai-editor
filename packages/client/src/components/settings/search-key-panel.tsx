@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { messageOf } from "../../lib/error-messages";
 import { Button, Input } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
-import { ApiError, getConfigFile, saveConfigFile } from "../../lib/api";
+import { getConfigFile, saveConfigFile } from "../../lib/api";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import { composeSearchConfigText, parseSearchKey } from "../../lib/search-key";
 import { useRegisterDirty } from "../../hooks/use-leave-guard";
@@ -27,10 +28,6 @@ export interface SearchKeyFormProps {
   onDraftChange(value: string): void;
   onSave(): void;
   onReload(): void;
-}
-
-function messageOf(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
 }
 
 export function SearchKeyForm({ state, draft, saving, saveError, onDraftChange, onSave, onReload }: SearchKeyFormProps) {

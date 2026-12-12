@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import { messageOf } from "../../lib/error-messages";
 import { Button, InputNumber, Select } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
-import { ApiError, getConfigFile, saveConfigFile } from "../../lib/api";
+import { getConfigFile, saveConfigFile } from "../../lib/api";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import {
   HTTP_IDLE_TIMEOUT_MIN_MS,
@@ -25,10 +26,6 @@ export interface RuntimeParamsDraft {
   retryEnabled: boolean | undefined;
   compactionEnabled: boolean | undefined;
   httpIdleTimeoutMs: number | null;
-}
-
-function messageOf(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
 }
 
 function draftFrom(params: RuntimeParams): RuntimeParamsDraft {

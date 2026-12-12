@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
+import { messageOf } from "../../lib/error-messages";
 import { Button, Input, Switch } from "antd";
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
 import {
-  ApiError,
   getConfigFile,
   getSettingsLlm,
   saveConfigFile,
@@ -30,10 +30,6 @@ export type ModelsProvidersState =
   | { status: "ready" }
   | { status: "load-failed"; reason: string }
   | { status: "parse-failed"; reason: string };
-
-function messageOf(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
-}
 
 type CommitOutcome = { status: "saved" } | { status: "cancelled" } | { status: "failed"; error: string };
 

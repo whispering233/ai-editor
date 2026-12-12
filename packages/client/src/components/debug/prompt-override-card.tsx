@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { messageOf } from "../../lib/error-messages";
 import { Button, Input, Segmented, Switch } from "antd";
 import { CopyOutlined } from "@ant-design/icons";
 import Markdown from "@ant-design/x-markdown";
@@ -21,10 +22,6 @@ import { ConfirmDialog } from "../outline/dialogs";
 export interface KeyDraft {
   editing: boolean;
   text: string;
-}
-
-function messageOf(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? err.message : fallback;
 }
 
 export function sourceLabel(override: string | undefined, enabled: boolean): string {
