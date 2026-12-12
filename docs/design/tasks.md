@@ -11,7 +11,7 @@
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿
   2. 四个包 `src/**` 的注释块数 = 0（白名单块除外），且白名单行数与清理前逐项相等
-  3. `git diff --numstat` 在四包内新增行只能是空行或去尾注释后的同一行
+  3. `git diff --numstat` 在四包内**新增的空白行 = 0**（注释独占行必须整行删除），非空新增行只能是「去掉行尾注释后的同一行代码」
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §7
 
