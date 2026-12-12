@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 const dashboard = readFileSync(new URL("./Dashboard.tsx", import.meta.url), "utf8");
 const navRail = readFileSync(new URL("../components/nav/NavRail.tsx", import.meta.url), "utf8");
 
-describe("书架「从云端恢复」入口（卡 23.7）", () => {
+describe("书架「从云端恢复」入口", () => {
   it("「导入备份」旁并列一个「从云端恢复…」按钮（同一页头 action 行内）", () => {
     expect(dashboard).toContain("导入备份");
     expect(dashboard).toMatch(/从云端恢复…\s*<\/Button>/);

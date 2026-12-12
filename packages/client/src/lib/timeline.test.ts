@@ -55,7 +55,7 @@ function mountOf(timepointId: string, eventId: string): RelationSummaryItem {
   };
 }
 
-describe("eventDropOrder（拖拽插入位 → order，C3；G2 双轨共用——事件/时间点各自调用）", () => {
+describe("eventDropOrder（拖拽插入位 → order；双轨共用——事件/时间点各自调用）", () => {
   const ids = ["ev-a", "ev-b", "ev-c"];
 
   it("before → 锚点 index；after → index+1；end → 长度（同 dropInsertOrder 语义）", () => {
@@ -74,13 +74,13 @@ describe("eventDropOrder（拖拽插入位 → order，C3；G2 双轨共用—�
     expect(eventDropOrder(ids, { kind: "before", id: "ev-ghost" })).toBe(3);
   });
 
-  it("时间点列表同款调用（全局时间点线性序，G2 双独立线性序）", () => {
+  it("时间点列表同款调用（全局时间点线性序，双独立线性序）", () => {
     const tpIds = ["tp-a", "tp-b", "tp-c"];
     expect(eventDropOrder(tpIds, { kind: "after", id: "tp-b" }, "tp-a")).toBe(1);
   });
 });
 
-describe("eventTagsOf / eventDescription（事件行摘要防御提取，F3 垂直时间轴行渲染）", () => {
+describe("eventTagsOf / eventDescription（事件行摘要防御提取，垂直时间轴行渲染）", () => {
   it("eventTagsOf：tags 缺失/非数组 → 空数组；过滤非字符串成员", () => {
     expect(eventTagsOf(eventOf("a"))).toEqual([]);
     expect(eventTagsOf(eventOf("b", ["主线", 42 as unknown as string]))).toEqual(["主线"]);
@@ -95,7 +95,7 @@ describe("eventTagsOf / eventDescription（事件行摘要防御提取，F3 垂�
   });
 });
 
-describe("buildTimelineModel（G2 双实体模型：时间点组块 + 事件挂载 + 未挂载兜底区）", () => {
+describe("buildTimelineModel（双实体模型：时间点组块 + 事件挂载 + 未挂载兜底区）", () => {
   const tps = [timepointOf("tp-a", "第二天黄昏"), timepointOf("tp-b", "少年时")];
 
   it("组序 = timepoints 传入序（timepoint.sort_order 投影）；组内事件 = 事件传入序投影；未挂载独立", () => {
@@ -154,7 +154,7 @@ describe("buildTimelineModel（G2 双实体模型：时间点组块 + 事件挂�
   });
 });
 
-describe("eventOrderIntoGroup（事件拖入组块的插入位 order，G2 双轨拖拽）", () => {
+describe("eventOrderIntoGroup（事件拖入组块的插入位 order，双轨拖拽）", () => {
   const tps = [timepointOf("tp-a", "A"), timepointOf("tp-b", "B"), timepointOf("tp-c", "C")];
   const events = [eventOf("e1"), eventOf("e2"), eventOf("e3"), eventOf("u1"), eventOf("u2")];
   const edges = [mountOf("tp-a", "e1"), mountOf("tp-a", "e2"), mountOf("tp-b", "e3")];
@@ -301,7 +301,7 @@ describe("parseTagsInput / tagsToInput（标签输入解析，新建/编辑表�
   });
 });
 
-describe("eventFormFromDetail（详情响应 → 表单初始值；C3 编辑预填/C4 详情页共用；G2 无 time_label）", () => {
+describe("eventFormFromDetail（详情响应 → 表单初始值；编辑预填/详情页共用；无 time_label）", () => {
   it("name + data 两字段完整提取（tags 数组 → 逗号输入串）", () => {
     const form = eventFormFromDetail({
       name: "主角踏入宗门",
@@ -323,7 +323,7 @@ describe("eventFormFromDetail（详情响应 → 表单初始值；C3 编辑预�
   });
 });
 
-describe("buildEventDetailPatch（保存 patch，稀疏提交 + 清空语义；G2：仅 description/tags）", () => {
+describe("buildEventDetailPatch（保存 patch，稀疏提交 + 清空语义；仅 description/tags）", () => {
   const original = {
     name: "主角踏入宗门",
     data: { description: "拜入山门", tags: ["主线"] },

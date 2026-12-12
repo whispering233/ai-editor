@@ -133,7 +133,7 @@ describe("findNode / isDescendant（拖拽「不能挂自己/后代」判定）"
   });
 });
 
-describe("findNodePath（根到节点祖先链，U4 跨页定位）", () => {
+describe("findNodePath（根到节点祖先链跨页定位）", () => {
   it("深层节点 → [卷, 章, 场] 全链（含自身，不含 root）", () => {
     expect(findNodePath(tree, "sc-2")).toEqual(["vol-1", "ch-1", "sc-2"]);
     expect(findNodePath(tree, "ch-3")).toEqual(["vol-2", "ch-3"]);
@@ -149,7 +149,7 @@ describe("findNodePath（根到节点祖先链，U4 跨页定位）", () => {
   });
 });
 
-describe("canMoveTo（拖拽目标合法性，S2.4）", () => {
+describe("canMoveTo（拖拽目标合法性）", () => {
   const vol1 = findNode(tree, "vol-1")!;
   const vol2 = findNode(tree, "vol-2")!;
   const ch1 = findNode(tree, "ch-1")!;
@@ -191,7 +191,7 @@ describe("canMoveTo（拖拽目标合法性，S2.4）", () => {
   });
 });
 
-describe("shouldCommitTitle / shouldCommitSummary（行内编辑提交判定，S2.4）", () => {
+describe("shouldCommitTitle / shouldCommitSummary（行内编辑提交判定）", () => {
   it("标题：非空且有变化才提交；空值/无变化不提交", () => {
     expect(shouldCommitTitle("第一章", "第一章改")).toBe(true);
     expect(shouldCommitTitle("第一章", " 第一章改 ")).toBe(true);
@@ -209,7 +209,7 @@ describe("shouldCommitTitle / shouldCommitSummary（行内编辑提交判定，S
   });
 });
 
-describe("editFailureRecovery（行内编辑失败恢复决策，S2.4 oracle 补丁）", () => {
+describe("editFailureRecovery（行内编辑失败恢复决策）", () => {
   it("OUTLINE_NODE_NOT_FOUND → abandon（节点已不存在，放弃编辑并重拉树）", () => {
     expect(editFailureRecovery("OUTLINE_NODE_NOT_FOUND")).toBe("abandon");
   });
@@ -222,7 +222,7 @@ describe("editFailureRecovery（行内编辑失败恢复决策，S2.4 oracle 补
   });
 });
 
-describe("flattenTree（大纲节点选择器选项，S3.6）", () => {
+describe("flattenTree（大纲节点选择器选项）", () => {
   it("树序遍历展开（卷→章→场），带深度（root=0、卷=1、章=2）", () => {
     const flat = flattenTree(tree);
     expect(flat.map((o) => o.id)).toEqual([
@@ -244,7 +244,7 @@ describe("flattenTree（大纲节点选择器选项，S3.6）", () => {
   });
 });
 
-describe("dropInsertOrder（拖拽插入位置 → order，S13.1）", () => {
+describe("dropInsertOrder（拖拽插入位置 → order）", () => {
   const children = ((tree[0] as { children?: OutlineNode[] }).children ?? []) as OutlineNode[];
 
   it("before = 目标 index；after = index + 1；end = children.length", () => {
@@ -269,7 +269,7 @@ describe("dropInsertOrder（拖拽插入位置 → order，S13.1）", () => {
   });
 });
 
-describe("sameDragTarget（dragover 高频去重，S13.1）", () => {
+describe("sameDragTarget（dragover 高频去重）", () => {
   it("同位置等价（含 null），不同位置不等价", () => {
     expect(sameDragTarget(null, null)).toBe(true);
     expect(
@@ -296,7 +296,7 @@ describe("sameDragTarget（dragover 高频去重，S13.1）", () => {
   });
 });
 
-describe("findParentIdOf / findNodePosition（拖拽目标父与原地判定，S13.1）", () => {
+describe("findParentIdOf / findNodePosition（拖拽目标父与原地判定）", () => {
   it("findParentIdOf：深层/root 顶层/找不到", () => {
     expect(findParentIdOf(tree, "sc-1")).toBe("ch-1");
     expect(findParentIdOf(tree, "ch-1")).toBe("vol-1");
@@ -326,7 +326,7 @@ describe("findParentIdOf / findNodePosition（拖拽目标父与原地判定，S
   });
 });
 
-describe("isNoopDrop（原地放置判定，S13.1 oracle M1 方案 B 修订）", () => {
+describe("isNoopDrop（原地放置判定）", () => {
   it("同父且 order === 当前 index → 原地", () => {
     expect(isNoopDrop(tree, "ch-1", "vol-1", 0)).toBe(true);
     expect(isNoopDrop(tree, "ch-2", "vol-1", 1)).toBe(true);

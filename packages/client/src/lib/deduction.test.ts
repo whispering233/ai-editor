@@ -28,7 +28,7 @@ const TREE: DeductionTreeLike = {
   ],
 };
 
-describe("toggledDeductionNodes（提交基底 = 可见标记，防失效 id 锁死——oracle F1 回归）", () => {
+describe("toggledDeductionNodes（提交基底 = 可见标记，防失效 id 锁死）", () => {
   const RAW_WITH_STALE = ["ch-1", "ch-2"];
   const TREE_WITH_DELETED: DeductionTreeLike = {
     children: [

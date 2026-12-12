@@ -136,7 +136,7 @@ describe("advance_hook（复合写：delta + advances 一次提交）", () => {
     expect(hookRelations(hookId).map((r) => r.sourceId)).toEqual(["ch-1", "ch-2"]);
   });
 
-  it("同 hook 两次不同节点推进 → 两条 delta 均 op=set，重放无 conflicts（卡 1.9 验收）", () => {
+  it("同 hook 两次不同节点推进 → 两条 delta 均 op=set，重放无 conflicts（验收）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hookId = makeHook("身世之谜");
     executeAdvanceHook(makeCtx(), advanceProposal(hookId, "ch-1"));
@@ -152,7 +152,7 @@ describe("advance_hook（复合写：delta + advances 一次提交）", () => {
     expect(result!.conflicts).toEqual([]);
   });
 
-  it("多次转移（推进 → 回收）后重放无 conflicts，且中间章回看为当时状态（卡 1.9 验收）", () => {
+  it("多次转移（推进 → 回收）后重放无 conflicts，且中间章回看为当时状态（验收）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hookId = makeHook("身世之谜");
     executeAdvanceHook(makeCtx(), advanceProposal(hookId, "ch-1"));
@@ -166,7 +166,7 @@ describe("advance_hook（复合写：delta + advances 一次提交）", () => {
     expect(midway!.conflicts).toEqual([]);
   });
 
-  it("已知边界：at_node 落在首次转移之前 → 返回最新值（基座即 data，卡 1.9 登记的近似）", () => {
+  it("已知边界：at_node 落在首次转移之前 → 返回最新值（基座即 data，属已知近似）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hookId = makeHook("身世之谜");
     executeAdvanceHook(makeCtx(), advanceProposal(hookId, "ch-2"));
@@ -184,7 +184,7 @@ describe("advance_hook（复合写：delta + advances 一次提交）", () => {
     expect(() => executeAdvanceHook(makeCtx(), advanceProposal(abandoned, "ch-1"))).toThrow(/已处于终态 abandoned/);
   });
 
-  it("生命周期链：advance → resolve 后 data.status 已同步为 resolved → 再 advance 抛终态错误（S6.7 修复轮必须改）", () => {
+  it("生命周期链：advance → resolve 后 data.status 已同步为 resolved → 再 advance 抛终态错误（必须改）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hookId = makeHook("身世之谜");
     executeAdvanceHook(makeCtx(), advanceProposal(hookId, "ch-1"));
@@ -293,7 +293,7 @@ describe("abandon_hook（复合写：仅 delta 记 status=abandoned；无 node_i
     expect(hookDeltas(hookId)).toHaveLength(1);
   });
 
-  it("幂等判定精确（S6.7 修复轮）：非 status 字段的 to=abandoned delta 不误命中", () => {
+  it("幂等判定精确：非 status 字段的 to=abandoned delta 不误命中", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hookId = makeHook("身世之谜");
     insertDelta(temp.db, {
@@ -338,7 +338,7 @@ describe("复合写原子性", () => {
 });
 
 describe("signal", () => {
-  it("执行类是短同步事务，无 signal 参数（中止检查由 S7.5 确认路由承担——见 executor/hook.ts 注释）", () => {
+  it("执行类是短同步事务，无 signal 参数（中止检查由确认路由承担）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hookId = makeHook("身世之谜");
     const result = executeAdvanceHook(makeCtx(), advanceProposal(hookId, "ch-1"));

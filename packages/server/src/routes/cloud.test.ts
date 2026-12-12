@@ -122,7 +122,7 @@ describe("PUT /api/v1/cloud/config", () => {
     expect(readWebdavConfig()).toEqual({ url: "https://dav.example.com/dav", username: "u", password: PASSWORD });
   });
 
-  it("url 归一化：去尾斜杠；**三项齐空 → 回到未配置且密码一并丢弃**（oracle 卡 2 F3）", async () => {
+  it("url 归一化：去尾斜杠；**三项齐空 → 回到未配置且密码一并丢弃**", async () => {
     await putConfig({ url: "https://dav.example.com/dav/ai-editor///", username: "u", password: "SECRET-PW" });
     expect(readWebdavConfig()?.url).toBe("https://dav.example.com/dav/ai-editor");
     await putConfig({ url: "", username: "" });
@@ -132,7 +132,7 @@ describe("PUT /api/v1/cloud/config", () => {
     expect((await (await app.request("/api/v1/cloud/status", { headers: HOST_HEADERS })).json()).data.configured).toBe(false);
   });
 
-  it("url 内嵌用户名/密码（userinfo）→ 400，且不静默剥离、不落盘（oracle 卡 2 F1）", async () => {
+  it("url 内嵌用户名/密码（userinfo）→ 400，且不静默剥离、不落盘", async () => {
     const res = await putConfig({ url: "https://user:URL-SECRET@dav.example.com/dav", username: "u", password: "pw" });
     expect(res.status).toBe(400);
     const body = await res.json();

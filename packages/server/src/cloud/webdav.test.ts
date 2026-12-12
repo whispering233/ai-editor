@@ -126,7 +126,7 @@ describe("list（Depth: 1，剔除目录自身）", () => {
     expect(entries?.[0]).toMatchObject({ name: "书-proj-x", isCollection: true });
   });
 
-  it("带路径前缀的 base：自身条目被剔除，且 path 为 **base 相对**（oracle 卡 2 F2）", async () => {
+  it("带路径前缀的 base：自身条目被剔除，且 path 为 **base 相对**", async () => {
     const rootXml = `<d:multistatus xmlns:d="DAV:"><d:response><d:href>/dav/ai-editor/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/dav/ai-editor/%E4%B9%A6-proj-x/</d:href><d:propstat><d:prop><d:resourcetype><d:collection/></d:resourcetype></d:prop></d:propstat></d:response><d:response><d:href>/dav/ai-editor/x.zip</d:href><d:propstat><d:prop><d:resourcetype/><d:getcontentlength>3</d:getcontentlength></d:prop></d:propstat></d:response></d:multistatus>`;
     stubFetch(() => new Response(rootXml, { status: 207 }));
     const entries = await makeClient().list("");

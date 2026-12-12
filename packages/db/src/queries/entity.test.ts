@@ -255,7 +255,7 @@ describe("listEntities", () => {
     expect(res.items.find((i) => i.id === target.id)).toBeUndefined();
   });
 
-  it("filters.status：data.status 精确匹配（S6.3 工具 search_entities 下沉）", () => {
+  it("filters.status：data.status 精确匹配（工具 search_entities 下沉）", () => {
     const alive = listEntities(db, { type: "character", filters: { status: "活跃" } });
     expect(alive.items.map((i) => i.name)).toEqual(["阿强"]);
     expect(alive.total).toBe(1);
@@ -468,7 +468,7 @@ describe("softDeleteEntity（级联）", () => {
   });
 });
 
-describe("getEntitySummaryStats（S6.3 工具 get_entity_summary 下沉）", () => {
+describe("getEntitySummaryStats（工具 get_entity_summary 下沉）", () => {
   it("character：total/byRole/topAbilities（面板顶层分组名；软删不计入）", () => {
     createEntity(db, {
       type: "character",
@@ -738,7 +738,7 @@ describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
   });
 });
 
-describe("listTimepoints（G2 时间标签点列表）", () => {
+describe("listTimepoints（时间标签点列表）", () => {
   function seedTimepoints(names: string[], sortOrders: Array<number | null>): string[] {
     const ids: string[] = [];
     for (let i = 0; i < names.length; i++) {
@@ -767,7 +767,7 @@ describe("listTimepoints（G2 时间标签点列表）", () => {
   });
 });
 
-describe("moveTimepoint（G2，同 moveEvent 语义：全局线性序 0..n-1）", () => {
+describe("moveTimepoint（同 moveEvent 语义：全局线性序 0..n-1）", () => {
   function seedTimepoints(n: number): string[] {
     const ids: string[] = [];
     for (let i = 0; i < n; i++) {
@@ -840,7 +840,7 @@ describe("moveTimepoint（G2，同 moveEvent 语义：全局线性序 0..n-1）"
   });
 });
 
-describe("reorderTimepoints（G2 批量重排：LLM 按时间点 name 语义排序提案确认后执行）", () => {
+describe("reorderTimepoints（批量重排：LLM 按时间点 name 语义排序提案确认后执行）", () => {
   function seedTimepoints(n: number): string[] {
     const ids: string[] = [];
     for (let i = 0; i < n; i++) {
@@ -922,7 +922,7 @@ describe("reorderTimepoints（G2 批量重排：LLM 按时间点 name 语义排�
   });
 });
 
-describe("eventOccursAt / assertEventSingleOccursAt（G2 occurs_at 1:n 挂载）", () => {
+describe("eventOccursAt / assertEventSingleOccursAt（occurs_at 1:n 挂载）", () => {
   function seedMount(eventId: string, deleted = false, tpId = `tp-mount-${eventId}`): void {
     db.prepare(
       `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at) VALUES (?, 'timepoint', ?, 0, ?, ?)`,
@@ -1123,7 +1123,7 @@ describe("moveSetting（设定同级手动排序：改父 + 同级重排复合�
   });
 });
 
-describe("listEntities reference 摘要（content_text 投影，卡 12.7a）", () => {
+describe("listEntities reference 摘要（content_text 投影）", () => {
   it("content 摘要来自文档表投影（截断 120），data 里的旧正文不再进列表响应", () => {
     const live = createEntity(db, {
       type: "reference",

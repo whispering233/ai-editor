@@ -69,7 +69,7 @@ function deletedAtOf(db: Db, table: "relation_records" | "delta_records", id: st
   return (db.prepare(`SELECT deleted_at FROM ${table} WHERE id = ?`).get(id) as { deleted_at: string | null }).deleted_at;
 }
 
-describe("reconcileSoftDelete（S4.2）", () => {
+describe("reconcileSoftDelete", () => {
   it("不一致：节点已软删、DB 关系/Delta 未软删 → 补标并返回计数", () => {
     const { project, nodeId } = makeProjectWithDeletedNode();
     try {

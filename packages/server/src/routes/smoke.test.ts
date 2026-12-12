@@ -143,7 +143,7 @@ afterEach(() => {
   else delete process.env.DEEPSEEK_API_KEY;
 });
 
-describe("S11.2 端到端冒烟：建项目→大纲→实体→关系→Delta→回收站→伏笔→对话（真实 HTTP + tmp 项目 + 离线 faux LLM）", () => {
+describe("端到端冒烟：建项目→大纲→实体→关系→Delta→回收站→伏笔→对话（真实 HTTP + tmp 项目 + 离线 faux LLM）", () => {
   it("完整链路 8 步走查全绿", async () => {
     const projectDir = tempDirs().make("smoke-");
 

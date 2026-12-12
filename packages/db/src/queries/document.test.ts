@@ -99,7 +99,7 @@ describe("deleteDocumentsByOwner / 未知 owner", () => {
   });
 });
 
-describe("getDocumentTexts（实体列表 reference 摘要的批量来源，卡 12.7a）", () => {
+describe("getDocumentTexts（实体列表 reference 摘要的批量来源）", () => {
   it("一次查询多 owner：命中行给投影、无行不出现、跨 kind 不混入、空集返回空 Map", () => {
     upsertDocument(db, { ownerKind: "reference", ownerId: "ref-1", content: doc("木曰曲直"), contentText: "木曰曲直", now: T1 });
     upsertDocument(db, { ownerKind: "reference", ownerId: "ref-2", content: "[]", contentText: "", now: T1 });

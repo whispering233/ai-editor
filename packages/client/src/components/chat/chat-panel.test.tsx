@@ -720,7 +720,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
     ).toEqual({ id: "c", tool: "z", name: "z", args: "not-json{" });
   });
 
-  it("asToolCall：投影形状（{id,name,arguments}）args 不丢——展开态摘要能拿到 id 字段（oracle F1 回归护栏）", () => {
+  it("asToolCall：投影形状（{id,name,arguments}）args 不丢——展开态摘要能拿到 id 字段（回归护栏）", () => {
     const message: ChatMessageView = {
       id: "m6",
       sessionId: "sess-1",
@@ -1315,7 +1315,7 @@ describe("ErrorBoundary 兜底（问题 3 防护：渲染异常 → 可恢复错
   });
 });
 
-describe("focus 小条文案（C2：不再直显裸 entity id）", () => {
+describe("focus 小条文案（不再直显裸 entity id）", () => {
   it("解析命中 → 类型 + 名称；解析中只显类型；失败退 id", () => {
     const ctx = { focus_entity_type: "character", focus_entity_id: "char-1" };
     expect(focusLabel(ctx, "张三")).toBe("角色 张三");

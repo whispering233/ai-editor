@@ -213,7 +213,7 @@ describe("fetchSSE（流式分发）", () => {
     expect(events.filter(([e]) => e === "ping")).toHaveLength(3);
   });
 
-  it("fetch 抛错（网络失败）→ 补发 error 事件 + 不触发 onEnd（S8.1 oracle S1：消除静默失败）", async () => {
+  it("fetch 抛错（网络失败）→ 补发 error 事件 + 不触发 onEnd（消除静默失败）", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {

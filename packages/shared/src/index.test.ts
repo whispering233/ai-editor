@@ -32,7 +32,7 @@ describe("@whispering233/ai-editor-shared 入口冒烟", () => {
   });
 });
 
-describe("@whispering233/ai-editor-shared 类型（T1.1）", () => {
+describe("@whispering233/ai-editor-shared 类型", () => {
   it("Entity / EntitySummary 字段为 API 形态（camelCase）", () => {
     expectTypeOf<Entity>().toMatchTypeOf<{
       id: string;

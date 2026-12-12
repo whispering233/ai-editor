@@ -73,7 +73,7 @@ describe("detect_conflicts 规则检出", () => {
     expect(conflicts[0].description).toContain("单向 ally");
   });
 
-  it("R1 覆盖 rival（卡 8.1 起对称）→ 单向 rival 报矛盾；双向 rival 无检出", () => {
+  it("R1 覆盖 rival（对称）→ 单向 rival 报矛盾；双向 rival 无检出", () => {
     const { a, b, c, d } = seedBase();
     rel(a, b, "rival");
     rel(c, d, "rival");

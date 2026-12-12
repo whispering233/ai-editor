@@ -45,7 +45,7 @@ describe("resolveCurrentAtNode", () => {
     expect(resolveCurrentAtNode("", ["ch-1"])).toBe("");
   });
 
-  it("选项只列章：存量指向场景/卷的 current_position → 空串（卡 7.1 收窄）", () => {
+  it("选项只列章：存量指向场景/卷的 current_position → 空串（收窄）", () => {
     expect(resolveCurrentAtNode("sc-1", ["ch-1", "ch-2"])).toBe("");
     expect(resolveCurrentAtNode("vol-1", ["ch-1"])).toBe("");
   });
@@ -89,11 +89,11 @@ describe("characterDetailFields（详情页字段：单一顺序清单）", () =
     }
   });
 
-  it("不可变字段键 = shared 白名单（卡片 5.6：单一定义，禁止手抄）", () => {
+  it("不可变字段键 = shared 白名单（单一定义，禁止手抄）", () => {
     expect(CHARACTER_BASICS_DATA_KEYS).toEqual(IMMUTABLE_FIELDS.character);
   });
 
-  it("基础 ∪ 可变 === 详情页字段清单（集合相等，卡 8.3：两清单不漂移）", () => {
+  it("基础 ∪ 可变 === 详情页字段清单（集合相等：两清单不漂移）", () => {
     const split = [...CHARACTER_BASICS_DATA_KEYS, ...CHARACTER_MUTABLE_DATA_KEYS];
     const detail = [...CHARACTER_DETAIL_FIELD_KEYS];
     const union = new Set(split);
@@ -196,7 +196,7 @@ describe("resolveTabState（默认 tab 与四态同源）", () => {
     expect(s).toEqual({ tab: "current", positionState: "ok" });
   });
 
-  it("存量指向场景/卷（非章）→ invalid（选项只列章，提示去大纲重设；卡 7.1）", () => {
+  it("存量指向场景/卷（非章）→ invalid（选项只列章，提示去大纲重设）", () => {
     const s = resolveTabState({
       configLoaded: true,
       currentPosition: "sc-1",
@@ -268,7 +268,7 @@ describe("readOnlyFieldValue", () => {
   });
 });
 
-describe("isEmptyTextField / DESCRIPTION_EMPTY_HINT（卡 3.3 修复轮）", () => {
+describe("isEmptyTextField / DESCRIPTION_EMPTY_HINT", () => {
   it("非字符串（undefined/null/数字）与纯空白均判空", () => {
     expect(isEmptyTextField(undefined)).toBe(true);
     expect(isEmptyTextField(null)).toBe(true);

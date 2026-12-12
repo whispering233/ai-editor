@@ -12,7 +12,7 @@ describe("describeOpenError（项目开/建错误码映射）", () => {
     expect(describeOpenError("INVALID_PROJECT_PATH")).toContain("project.json");
   });
 
-  it("PROJECT_ALREADY_EXISTS → 提示直接打开（书架形态，S1.5 修订文案）", () => {
+  it("PROJECT_ALREADY_EXISTS → 提示直接打开（书架形态修订文案）", () => {
     expect(describeOpenError("PROJECT_ALREADY_EXISTS")).toContain("打开");
   });
 
@@ -85,7 +85,7 @@ describe("describeExportError（导出错误码映射）", () => {
   });
 });
 
-describe("describeDeleteBookError（删书框内文案，卡 23.5）", () => {
+describe("describeDeleteBookError（删书框内文案）", () => {
   it("409 CLOUD_CONFLICT：透传服务端 message（含两份文件名）并写明本机未删任何东西", () => {
     const text = describeDeleteBookError(
       "CLOUD_CONFLICT",

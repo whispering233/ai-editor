@@ -469,7 +469,7 @@ describe("entity 端点", () => {
     ).toBe("主角");
   });
 
-  it("详情响应 parse：entityDetailResSchema（relations/deltaCount 形状，S3.3 锁定）", () => {
+  it("详情响应 parse：entityDetailResSchema（relations/deltaCount 形状锁定）", () => {
     const detail = entityDetailResSchema.parse({
       id: "char-1",
       type: "character",
@@ -951,7 +951,7 @@ describe("导出/导入", () => {
     expect(errorCodeSchema.safeParse("PROJECT_VERSION_NEWER").success).toBe(true);
   });
 
-  it("import 响应 { imported: true, id, path, name, mode } parse（B2.3 同步：mode 分流字段必填）", () => {
+  it("import 响应 { imported: true, id, path, name, mode } parse（mode 分流字段必填）", () => {
     expect(
       projectImportResSchema.parse({ imported: true, id: "proj-1", path: "/books/我的小说", name: "我的小说", mode: "new" }),
     ).toEqual({ imported: true, id: "proj-1", path: "/books/我的小说", name: "我的小说", mode: "new" });

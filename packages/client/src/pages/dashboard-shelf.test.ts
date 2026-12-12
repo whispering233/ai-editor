@@ -19,7 +19,7 @@ describe("书架行渲染", () => {
   });
 });
 
-describe("书架行结构（卡 23.5）", () => {
+describe("书架行结构", () => {
   it("行容器是 div（不再是整行 button），内层「打开」按钮与行尾垃圾桶并列", () => {
     expect(dashboard).toMatch(/<li key=\{book\.path\}>\s*<div/);
     expect(dashboard).toMatch(/title=\{[\s\S]{0,120}?打开《\$\{book\.name\}》/);
@@ -55,7 +55,7 @@ describe("读不出的工作区提示", () => {
   });
 });
 
-describe("当前书条导出入口（卡 E5）", () => {
+describe("当前书条导出入口", () => {
   it("「导出」按钮开弹窗（不再直接发起下载）", () => {
     expect(dashboard).toMatch(/导出\s*<\/Button>/);
     expect(dashboard).toMatch(/onClick=\{\(\) => setExportOpen\(true\)\}/);

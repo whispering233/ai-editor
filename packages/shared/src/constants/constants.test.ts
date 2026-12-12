@@ -62,7 +62,7 @@ import {
 } from "./index.js";
 
 describe("实体 / 关系常量", () => {
-  it("ENTITY_TYPES 为 7 种实体类型（含 event 时间轴事件；timepoint G2 时间标签点；reference 参考资料），且与 types 的 EntityType 一致", () => {
+  it("ENTITY_TYPES 为 7 种实体类型（含 event 时间轴事件；timepoint 时间标签点；reference 参考资料），且与 types 的 EntityType 一致", () => {
     expect(ENTITY_TYPES).toEqual(["character", "setting", "location", "hook", "event", "timepoint", "reference"]);
     expectTypeOf<(typeof ENTITY_TYPES)[number]>().toEqualTypeOf<EntityType>();
   });
@@ -154,12 +154,12 @@ describe("伏笔常量", () => {
     expect(PAYOFF_TIMING).toHaveLength(5);
   });
 
-  it("Delta 字段约束常量（卡片 5.5）：单一定义——client 下拉与 tools 写入守卫共消费", () => {
+  it("Delta 字段约束常量：单一定义——client 下拉与 tools 写入守卫共消费", () => {
     expect(SET_ONLY_FIELDS).toEqual({ hook: ["status"] });
     expect(REMOVED_CHARACTER_FIELDS).toEqual(["status", "abilities"]);
   });
 
-  it("不可变字段白名单（卡片 5.6）：character 为 role/description/priority——单一定义供 client 与 tools 消费", () => {
+  it("不可变字段白名单：character 为 role/description/priority——单一定义供 client 与 tools 消费", () => {
     expect(IMMUTABLE_FIELDS).toEqual({ character: ["role", "description", "priority"] });
     expect(IMMUTABLE_FIELDS.character.filter((f) => REMOVED_CHARACTER_FIELDS.includes(f))).toEqual([]);
   });
@@ -393,7 +393,7 @@ describe("章级历史快照常量（2026-11，2026-12 分桶）", () => {
   });
 });
 
-describe("自动备份常量（B2.1）", () => {
+describe("自动备份常量", () => {
   it("BACKUP_FREQUENCIES 为 [1, 5, 10, 15, 30, 60]", () => {
     expect(BACKUP_FREQUENCIES).toEqual([1, 5, 10, 15, 30, 60]);
     expect(BACKUP_FREQUENCIES).toHaveLength(6);

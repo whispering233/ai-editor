@@ -409,7 +409,7 @@ describe("POST /project/open", () => {
     expect(readOutlineFile(dir)).toEqual({ id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
   });
 
-  it("v1 旧库（有迁移路径 002）→ open 前向迁移：migrated 提示 + 数据保全 + v2 结构生效（event 可用，C2）", async () => {
+  it("v1 旧库（有迁移路径 002）→ open 前向迁移：migrated 提示 + 数据保全 + v2 结构生效（event 可用）", async () => {
     const dir = makeTmpDir();
     mkdirSync(dir, { recursive: true });
     writeProjectFile(dir, makeConfig("proj-v1", "v1项目"));
@@ -450,7 +450,7 @@ describe("POST /project/open", () => {
     ).not.toThrow();
   });
 
-  it("开机直达与显式 open 的版本对齐结果一致（卡 2.8）——两条路径同源旧库产出相同版本与迁移产物", async () => {
+  it("开机直达与显式 open 的版本对齐结果一致——两条路径同源旧库产出相同版本与迁移产物", async () => {
     const dirStartup = makeTmpDir();
     const dirOpen = makeTmpDir();
     seedMigratableProject(dirStartup);
@@ -2511,7 +2511,7 @@ describe("导出/导入 zip 条目（ora-4）", () => {
   });
 });
 
-describe("卡 7 自动推送接线", () => {
+describe("自动推送接线", () => {
   beforeEach(() => {
     vi.mocked(mockAutoPushOnClose).mockReset().mockResolvedValue(undefined);
     vi.mocked(mockAutoPushAfterManualBackup).mockReset().mockResolvedValue(undefined);

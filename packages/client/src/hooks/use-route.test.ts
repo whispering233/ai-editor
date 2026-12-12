@@ -80,7 +80,7 @@ describe("parseHashRoute", () => {
     expect(parseHashRoute("#/references/ref-abc")).toEqual({ path: "/references/ref-abc", segments: ["references", "ref-abc"], isFallback: false });
   });
 
-  it("manuscript 章正文段解析（卡 12.5：2 段 = #/manuscript/:chapterId）", () => {
+  it("manuscript 章正文段解析（2 段 = #/manuscript/:chapterId）", () => {
     expect(parseHashRoute("#/manuscript/ch-1")).toEqual({
       path: "/manuscript/ch-1",
       segments: ["manuscript", "ch-1"],

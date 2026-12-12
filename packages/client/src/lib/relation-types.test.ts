@@ -148,7 +148,7 @@ describe("relationSubmitError（提交判定纯函数）", () => {
   });
 });
 
-describe("customRelationTypeUsages（已用自定义类型派生，卡片 8.2）", () => {
+describe("customRelationTypeUsages（已用自定义类型派生）", () => {
   const rows = (types: string[]) => types.map((relationType) => ({ relationType }));
 
   it("distinct + 计数；预定义类型不计入", () => {

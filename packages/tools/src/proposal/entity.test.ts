@@ -28,7 +28,7 @@ describe("propose_create_entity", () => {
     expect(result.summary).toBe("创建实体「阿强」（character）");
   });
 
-  it("不落盘：调用后实体表零新增（S6.7 对比核心差异）", () => {
+  it("不落盘：调用后实体表零新增（对比核心差异）", () => {
     runProposeCreateEntity(makeCtx(), { type: "character", name: "阿强", data: { role: "主角" } });
     expect(listEntities(temp.db, { type: "character", limit: 200 }).items).toHaveLength(0);
     expect(listEntities(temp.db, { limit: 200 }).total).toBe(0);

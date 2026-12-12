@@ -62,7 +62,7 @@ describe("buildOccursRelationBody", () => {
   });
 });
 
-describe("mountedTimepointId（详情 relations → 当前挂载时间点，G2 挂载选择器）", () => {
+describe("mountedTimepointId（详情 relations → 当前挂载时间点）", () => {
   it("occurs_at 且事件为 target 端 → 返回时间点 sourceId（timepoint → event 方向约定）", () => {
     const relations = [
       relOf({
@@ -109,7 +109,7 @@ describe("mountedTimepointId（详情 relations → 当前挂载时间点，G2 �
   });
 });
 
-describe("buildOccursAtRelationBody（挂载请求体，G2 组内新建/详情选择器复用）", () => {
+describe("buildOccursAtRelationBody（挂载请求体，组内新建/详情选择器复用）", () => {
   it("timepoint → event，occurs_at；id 原样透传", () => {
     expect(buildOccursAtRelationBody("tp-a", "ev-1")).toEqual({
       source_type: "timepoint",
