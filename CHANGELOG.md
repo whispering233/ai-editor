@@ -11,6 +11,10 @@
 
 ## [Unreleased]
 
+### Changed
+- 内部代码整理（界面与功能不变）：`agent` 包导出面收窄到真实消费者所用符号；`moveEvent` / `moveTimepoint` 合并为单一实现；六份重复的 `messageOf` 收敛到 `client/src/lib/error-messages.ts`。
+- 测试侧：抽出 `expectRequest` 断言助手（43 处 URL 断言合并）、五处本地 `HOST_HEADERS` 收敛到 `test-support/http.ts`、删除 11 处紧跟 `toEqual` 的冗余长度断言。
+
 ## [v0.0.93] - 2026-12-12
 
 ### Highlights

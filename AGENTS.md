@@ -18,6 +18,7 @@
 - 提交信息用中文、遵循 conventional commits；文档里的日期用真实日期（`date +%F`）。
 - **源码注释零容忍**（2026-12 定）：**代码文件**（`.ts` / `.tsx` / `.cts` / `.mjs` / `.js` / `.css`，扫描面见 `docs/research/21-code-metrics.md` §7）里**不得有任何注释**；白名单只有四类——`<human>` 开头、`pi-lens-ignore:` / `SAFETY:`（整块含来源句）、`@ts-*`、前瞻的工具指令（`eslint-disable*` / `prettier-ignore` / `@vitest-environment` / `@__PURE__`）。**shebang 不是注释**，必须保留。守卫 = `packages/client/src/comment-ledger.test.ts`（同一张扫描面；测试标题的批次代号也归它）。要指路就写函数名 / 文件名 / 文档章节名，**禁行号**（`第 N 行` 已实证 3/3 全烂）。**合同文档（`docs/api` / `docs/db` / `docs/ui` / `docs/design` 正文）不写任务卡编号 / 阶段编号**——卡清空后编号即成悬空引用；可追溯性由 commit 首行（`T03 <标题>`）与 `CHANGELOG.md` 承担。**冲突合并的提交要带 `GIT_MERGE_AUTOEDIT=no`**（或 `--no-edit`）：merge 状态下 `git commit` 会为了编辑 `MERGE_MSG` 开编辑器，自动化会直接挂住。
 - 日常不 push、不建 PR、不新增 CI；远端与 CI 只服务发布链路（push `v*` tag 触发 `.github/workflows/`）。
+- **减行 / 瘦身目标的口径见 `docs/research/21-code-metrics.md`**：`packages/*/src` 的「毛量」（结构重叠行数、子代理报的预估可删行数）**不等于净可删量**——纯删除类折损 ≈1/3，抽 hook / 抽组件类 ≈1/4（四次实测合并 32%）。下单前先把毛量除下去，否则验收必然打回。该文档 **§5 是已实测否决项的清单**（`api.ts` 类型派生、Hono `hc()`、宽 `useDetailRecord`、契约常量镜像测试等），**重开任何一条前先读它**；§9 有本轮「计划 vs 实际」的完整对照。
 
 ## 版本发布
 
