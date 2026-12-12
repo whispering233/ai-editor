@@ -1,6 +1,3 @@
-// 推演边界标记纯函数测试（剧情推演）
-// 覆盖：可见章先序（软删子树跳过 / 存量根级章 / 空树）、单/多标记文案与序号、软删后编号重排、
-// 失效 id 过滤（不存在 / 软删 / 非章）、重复 id 去重、空数组。
 import { describe, expect, it } from "vitest";
 import type { OutlineTree } from "../types/outline.js";
 import { outlineNodes } from "../test-support/index.js";
@@ -13,10 +10,6 @@ import {
 
 const T = "2026-08-01T10:00:00Z";
 
-/**
- * 用例树：vol-1 → ch-1（可见章 1）/ ch-2（可见章 2）；vol-2 → ch-3（可见章 3）；
- * 软删卷 vol-soft（含 ch-s1）/ 软删章 ch-d1（直挂 root）——整棵软删子树与软删章都不计。
- */
 const { tree: outlineTree, node } = outlineNodes(T);
 
 function tree(): OutlineTree {
@@ -121,7 +114,7 @@ describe("buildDeductionMarks（标记集合 → 有序派生标记）", () => {
       "sc-1",
     ]);
     expect(marks.map((m) => m.nodeId)).toEqual(["ch-1"]);
-    expect(marks[0].label).toBe("推演边界"); // 过滤后只剩一个 → 回到单标记口径
+    expect(marks[0].label).toBe("推演边界");
   });
 
   it("全部失效 → []（不抛错）", () => {
@@ -142,20 +135,18 @@ describe("buildDeductionMarks（标记集合 → 有序派生标记）", () => {
     ]);
     const marks = buildDeductionMarks(withDeletedFirst, ["ch-1", "ch-2", "ch-3"]);
     expect(marks.map((m) => [m.nodeId, m.label, m.chapterNumber])).toEqual([
-      ["ch-2", "边界起点", 1], // 软删 ch-1 被过滤，ch-2 重排为第 1 章并升为起点
+      ["ch-2", "边界起点", 1],
       ["ch-3", "边界终点", 2],
     ]);
   });
 
   it("非数组脏数据（手编 project.json）→ 视为空集合，不抛错", () => {
-    // `deduction_nodes: 5` 这类手编脏值会一路传到本函数；直接 new Set(5) 会打挂大纲页与 AI 工具
     expect(buildDeductionMarks(tree(), 5 as unknown as string[])).toEqual([]);
     expect(buildDeductionMarks(tree(), null as unknown as string[])).toEqual([]);
   });
 });
 
 describe("deductionPremiseApplies（唯一判据：根轮 + 卷锚点 + 该卷无可见章）", () => {
-  /** 在基础树上加一个空卷：vol-empty（可见、无章） */
   const withEmpty = (): OutlineTree => {
     const base = tree();
     return {

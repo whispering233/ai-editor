@@ -1,7 +1,3 @@
-// 007 迁移测试（角色旧 abilities[] → ability_panel，2026-09）
-// 覆盖：标签迁为「能力」分组叶子 + 旧键移除 + updated_at 刷新 / 幂等（回退版本重跑无副作用）/
-// 不覆盖已有面板 / 空数组与全空白标签只删键 / 非 character 不动 / 坏 JSON 与非对象 data 跳过 /
-// 版本推进到 SCHEMA_VERSION
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { Db } from "../connection.js";
@@ -13,7 +9,6 @@ import { MIGRATIONS } from "./index.js";
 let db: Db;
 const temp = tempDb("ai-editor-mig-007-");
 
-/** 种子时间戳 */
 const T0 = "2026-08-01T00:00:00Z";
 
 interface EntitySeed {
@@ -31,7 +26,6 @@ function seedEntities(seeds: EntitySeed[]): void {
   }
 }
 
-/** 行 data 解析（坏 JSON → null，helper 防御） */
 function dataOf(id: string): Record<string, unknown> | null {
   const row = db.prepare("SELECT data FROM entities WHERE id = ?").get(id) as { data: string };
   try {
@@ -41,20 +35,19 @@ function dataOf(id: string): Record<string, unknown> | null {
   }
 }
 
-/** 行 updated_at */
 function updatedAtOf(id: string): string {
   return (db.prepare("SELECT updated_at FROM entities WHERE id = ?").get(id) as { updated_at: string }).updated_at;
 }
 
 beforeEach(() => {
-  db = temp.open(); // 新库建当前结构（007 无 DDL——结构与 v6 一致）
-  setUserVersion(db, 6); // 模拟 v6 旧库（待迁移）
+  db = temp.open();
+  setUserVersion(db, 6);
   seedEntities([
     { id: "char-a", type: "character", data: JSON.stringify({ role: "主角", abilities: ["剑术", "炼丹"] }) },
     {
       id: "char-b",
       type: "character",
-      data: JSON.stringify({ abilities: ["  剑术  ", "", 42, "炼丹"] }), // 去空白 + 丢非字符串/空串
+      data: JSON.stringify({ abilities: ["  剑术  ", "", 42, "炼丹"] }),
     },
     {
       id: "char-c",
@@ -62,17 +55,16 @@ beforeEach(() => {
       data: JSON.stringify({
         abilities: ["旧标签"],
         ability_panel: [{ name: "火系", children: [{ name: "等级", value: 3 }] }],
-      }), // 已有面板：不覆盖
+      }),
     },
-    { id: "char-d", type: "character", data: JSON.stringify({ abilities: [] }) }, // 空数组：只删键
-    { id: "char-e", type: "character", data: JSON.stringify({ abilities: ["   "] }) }, // 全空白：只删键
-    { id: "char-f", type: "character", data: "not-json" }, // 坏 JSON：跳过
-    { id: "char-g", type: "character", data: "[]" }, // 非对象 data：跳过
-    { id: "set-a", type: "setting", data: JSON.stringify({ abilities: ["同名残留"] }) }, // 非 character：不动
+    { id: "char-d", type: "character", data: JSON.stringify({ abilities: [] }) },
+    { id: "char-e", type: "character", data: JSON.stringify({ abilities: ["   "] }) },
+    { id: "char-f", type: "character", data: "not-json" },
+    { id: "char-g", type: "character", data: "[]" },
+    { id: "set-a", type: "setting", data: JSON.stringify({ abilities: ["同名残留"] }) },
   ]);
 });
 
-/** 把「能力」分组下的叶子名取出来（断言用） */
 function abilityLeafNames(id: string): string[] {
   const panel = dataOf(id)?.ability_panel;
   if (!Array.isArray(panel) || panel.length === 0) return [];
@@ -107,20 +99,20 @@ describe("迁移 007（character 旧 abilities → ability_panel，2026-09）", 
       abilities: ["旧标签"],
       ability_panel: [{ name: "火系", children: [{ name: "等级", value: 3 }] }],
     });
-    expect(updatedAtOf("char-c")).toBe(T0); // 未改写 → 版本戳不动
+    expect(updatedAtOf("char-c")).toBe(T0);
   });
 
   it("空数组 / 全空白标签 → 只删键不建面板", () => {
     runMigrations(db, { migrations: MIGRATIONS, dbPath: temp.dbPath });
     expect(dataOf("char-d")).toEqual({});
     expect(dataOf("char-e")).toEqual({});
-    expect(updatedAtOf("char-d")).not.toBe(T0); // 删键也算改写
+    expect(updatedAtOf("char-d")).not.toBe(T0);
   });
 
   it("坏 JSON / 非对象 data 跳过；非 character 类型的同名残留不动", () => {
     runMigrations(db, { migrations: MIGRATIONS, dbPath: temp.dbPath });
-    expect(dataOf("char-f")).toBeNull(); // 坏 JSON 原样保留
-    expect(dataOf("char-g")).toEqual([]); // 非对象 data 原样保留
+    expect(dataOf("char-f")).toBeNull();
+    expect(dataOf("char-g")).toEqual([]);
     expect(dataOf("set-a")).toEqual({ abilities: ["同名残留"] });
     expect(updatedAtOf("set-a")).toBe(T0);
   });
@@ -130,11 +122,11 @@ describe("迁移 007（character 旧 abilities → ability_panel，2026-09）", 
     const after = JSON.stringify(dataOf("char-a"));
     const stampAfter = updatedAtOf("char-a");
 
-    setUserVersion(db, 6); // 模拟异常重试路径（版本回退后重跑）
+    setUserVersion(db, 6);
     runMigrations(db, { migrations: MIGRATIONS, dbPath: temp.dbPath });
 
     expect(JSON.stringify(dataOf("char-a"))).toBe(after);
-    expect(updatedAtOf("char-a")).toBe(stampAfter); // 无操作 → 不改写
+    expect(updatedAtOf("char-a")).toBe(stampAfter);
     expect(abilityLeafNames("char-a")).toEqual(["剑术", "炼丹"]);
   });
 });

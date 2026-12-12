@@ -1,15 +1,9 @@
-// 迁移 006：对话历史出库——`chat_messages` 表导出为 `sessions/<session_id>.jsonl` 后 DROP（一 session 一 JSONL，契约见 docs/db/40-db-files.md「sessions/」）。
-// 导出是「按表内容整文件重写」（输出仅由入参决定），文件写不可回滚 ⇒ 靠完整性收敛：崩溃在提交前 ⇒ 重跑按同一张表重写同内容，提交后 ⇒ 表已消失不再重跑；事务由 runMigrations 保证（up + setUserVersion 原子提交）。
-// session_id 不合法（不匹配 `^sess_[A-Za-z0-9_-]{1,64}$`，无法直接作文件名）的旧会话以 `sess_legacy_<sha256 前 16 位>` 为文件名落盘（**保数据不丢，会话 id 变更**）——确定性映射，重跑产出同一文件名。
-// 本迁移需要项目目录（写文件）——经 MigrationContext.projectRoot 取得（迁移框架透传）。
-
 import { createHash } from "node:crypto";
 import type { Db } from "../connection.js";
 import type { LegacySessionRow } from "./legacy-sessions.js";
 import { isValidLegacySessionId, writeLegacySessionFile } from "./legacy-sessions.js";
 import type { Migration } from "./index.js";
 
-/** chat_messages 旧表行（迁移读取用；tool_calls 为 TEXT 列，需防御解析） */
 interface LegacyChatRow {
   id: string;
   session_id: string;
@@ -20,7 +14,6 @@ interface LegacyChatRow {
   created_at: string;
 }
 
-/** tool_calls TEXT 列 → 数组；NULL / 非法 JSON / 非数组 → null（与旧 parseToolCalls 同口径） */
 function parseToolCallsColumn(json: string | null): unknown[] | null {
   if (json === null) return null;
   try {
@@ -31,8 +24,6 @@ function parseToolCallsColumn(json: string | null): unknown[] | null {
   }
 }
 
-/** 读全表并按 session_id 分组（组内保持查询序：created_at 升序、同时间戳按 rowid 插入序）。
- * 直接 `prepare` 属迁移管线（AGENTS 硬约束「查询层统一经 queryDb」的明确例外）。 */
 function readLegacyRowsBySession(db: Db): Map<string, LegacySessionRow[]> {
   const rows = db
     .prepare(
@@ -61,12 +52,10 @@ function readLegacyRowsBySession(db: Db): Map<string, LegacySessionRow[]> {
 const migration006: Migration = {
   version: 6,
   up(db: Db, ctx) {
- // 旧库无 chat_messages（新库从未建过该表 / 已迁移过）→ 无事可做（不因缺表中断迁移链）
     if (!tableExists(db, "chat_messages")) return;
     const bySession = readLegacyRowsBySession(db);
     const exportable = [...bySession.keys()].filter((id) => isValidLegacySessionId(id));
     if (exportable.length > 0 && ctx.projectRoot === "") {
-      // 防御：有会话要导出却无项目目录（ensureSchemaCompatible 恒传 dir；纯逻辑调用才缺失）
       throw new Error("迁移 006 需要项目目录（projectRoot）才能导出会话文件");
     }
     let remapped = 0;
@@ -84,13 +73,10 @@ const migration006: Migration = {
   },
 };
 
-/** 非法旧 id → 稳定的合法文件名 id：`sess_legacy_` + sha256 前 16 位十六进制。
- * 同一输入恒同输出（迁移重跑幂等）；碰撞概率可忽略；原始 id 不再保留（旧 id 仅作文件名，无对外语义）。 */
 function legacySessionId(originalId: string): string {
   return `sess_legacy_${createHash("sha256").update(originalId).digest("hex").slice(0, 16)}`;
 }
 
-/** 表是否存在（sqlite_master 查询；迁移内的存在性判定） */
 function tableExists(db: Db, name: string): boolean {
   const row = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
   return row !== undefined;

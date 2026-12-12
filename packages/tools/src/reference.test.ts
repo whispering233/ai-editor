@@ -1,7 +1,3 @@
-// 参考资料工具测试
-// 覆盖：search_references（标题/摘要返回 + type 分类过滤 + 软删不可见）/ get_entity 的 reference 分支
-// （附 content = 投影文本，无块 JSON 片段）/ propose_create_reference（提案产出/不落库/来源命中提示
-// 「该来源已存在」且不拦截）/ executor executeCreateReference（确认后写入参考实体 + 正文文档行）
 import { describe, expect, it } from "vitest";
 
 import { REFERENCE_EXCERPT_PREVIEW_CHARS } from "@whispering233/ai-editor-shared";
@@ -21,7 +17,6 @@ function makeCtx(): ToolContext {
 
 describe("search_references", () => {
   it("返回匹配参考资料摘要列表（content 截断 120 字 + type 分类）", () => {
- // 正文真相在 document_records（data.content 不再被读）——摘要 content = content_text 投影
     const row = createEntity(temp.db, {
       type: "reference",
       name: "五行相生摘抄",
@@ -41,7 +36,6 @@ describe("search_references", () => {
     expect(r.items[0].name).toBe("五行相生摘抄");
     expect(r.items[0].summary?.type).toBe("theory");
     expect((r.items[0].summary?.content as string).length).toBeLessThanOrEqual(120);
- // 摘要来源 = 文档表投影（核对；data.content 已不在读路径上）
     expect(r.items[0].summary?.content).toBe(("金生水、水生木……（长文省略）".repeat(40)).slice(0, 120));
   });
 
@@ -63,7 +57,6 @@ describe("search_references", () => {
 });
 
 describe("search_references body（正文命中面，2026-11）", () => {
-  /** 参考资料（正文写进 document_records.content_text） */
   function makeReference(name: string, contentText?: string, data: Record<string, unknown> = {}): string {
     const row = createEntity(temp.db, { type: "reference", name, data });
     if (contentText !== undefined) {
@@ -141,7 +134,6 @@ describe("get_entity（reference 分支：卡 12.9）", () => {
     });
     const found = runGetEntity(makeCtx(), { type: "reference", id: withDoc.id });
     expect(found!.content).toBe("## 五行摘抄\n\n木曰曲直");
- // 响应里不得出现块 JSON 片段（块体只服务编辑器，不进模型上下文）
     const serialized = JSON.stringify(found);
     expect(serialized).not.toContain("paragraph");
     expect(serialized).not.toContain("text\":");
@@ -168,10 +160,9 @@ describe("propose_create_reference", () => {
     const proposal = buildProposeCreateReference(ctx, { name: "江湖三要素", type: "theory", content: "恩怨、情仇、得失", tags: ["方法论"] });
     expect(proposal.type).toBe("propose_create_reference");
     expect(proposal.args).toMatchObject({ name: "江湖三要素", data: { type: "theory", content: "恩怨、情仇、得失", tags: ["方法论"] } });
-    expect(proposal.references).toEqual([]); // 无引用对象
- // 不落库：无 reference 实体被创建
+    expect(proposal.references).toEqual([]);
     const result = runProposeCreateReference(ctx, { name: "江湖三要素", type: "theory", content: "x" });
-    expect(result.proposal_id).toMatch(/^prop_/); // 随机运行时 id
+    expect(result.proposal_id).toMatch(/^prop_/);
     expect(typeof result.summary).toBe("string");
   });
 
@@ -179,12 +170,10 @@ describe("propose_create_reference", () => {
     createEntity(temp.db, { type: "reference", name: "已有条目", data: { type: "material", url: "https://example.com/a" } });
     const ctx = makeCtx();
 
-    // 归一后相等即可命中（尾斜杠 / fragment 不影响：比对口径由 db 侧承担）
     const result = runProposeCreateReference(ctx, { name: "新摘录", type: "material", url: "https://example.com/a/#s1" });
-    expect(result.proposal_id).toMatch(/^prop_/); // 命中不拦截
+    expect(result.proposal_id).toMatch(/^prop_/);
     expect(result.summary).toBe("创建参考资料「新摘录」（material）（该来源已存在《已有条目》）");
 
-    // 同一来源的另一条摘录仍可再提案（无数量限制、无抛错）
     const second = runProposeCreateReference(ctx, { name: "另一段摘录", url: "https://example.com/a" });
     expect(second.summary).toContain("（该来源已存在《已有条目》）");
   });
@@ -202,7 +191,6 @@ describe("propose_create_reference", () => {
   });
 
   it("无 url → 不查库（prepare 零调用：url 缺失/空串/纯空白/归一为空）", () => {
-    // 计数代理：只要提案路径碰了 SQL 就会被记到（真断言，不靠语义推断）
     let prepareCalls = 0;
     const countingDb = new Proxy(temp.db, {
       get(target, prop, receiver) {
@@ -217,7 +205,6 @@ describe("propose_create_reference", () => {
     });
     const ctx: ToolContext = { ...makeCtx(), db: countingDb };
 
-    // 控制组：同一计数器在「有 url」时确实会数到查询（否则下面的 0 可能是空断言）
     createEntity(temp.db, { type: "reference", name: "已有条目", data: { url: "https://example.com/a" } });
     prepareCalls = 0;
     const hit = runProposeCreateReference(ctx, { name: "素材", url: "https://example.com/a" });
@@ -257,28 +244,24 @@ describe("propose_create_reference", () => {
       tags: ["灵感"],
       content,
     });
-    // 预览 = 展示投影（自带 type/args：toProposalPayload 的 preview 是整体替换）
     const preview = proposal.preview as { type: string; args: Record<string, unknown> };
     expect(preview.type).toBe("propose_create_reference");
     const previewData = preview.args.data as Record<string, unknown>;
     expect(previewData).toMatchObject({ type: "theory", url: "https://example.com/long", tags: ["灵感"] });
     const excerpt = previewData.content as string;
-    expect(excerpt.length).toBeLessThanOrEqual(REFERENCE_EXCERPT_PREVIEW_CHARS); // 总长含省略号不超上限
+    expect(excerpt.length).toBeLessThanOrEqual(REFERENCE_EXCERPT_PREVIEW_CHARS);
     expect(excerpt.endsWith("…")).toBe(true);
-    expect(excerpt).not.toContain("第二行"); // 只取首行
-    // 提案 args 不反向裁剪（确认执行用完整正文）
+    expect(excerpt).not.toContain("第二行");
     expect((proposal.args.data as Record<string, unknown>).content).toBe(content);
   });
 });
 
 describe("executeCreateReference（确认后写入）", () => {
-  /** 直查实体行 data（绕过端点自说自话） */
   function entityData(id: string): Record<string, unknown> {
     const row = temp.db.prepare("SELECT data FROM entities WHERE id = ?").get(id) as { data: string };
     return JSON.parse(row.data) as Record<string, unknown>;
   }
 
-  /** 直查文档行（owner_kind='reference'） */
   function docRow(id: string): { content: string; content_text: string } | undefined {
     return temp.db
       .prepare("SELECT content, content_text FROM document_records WHERE owner_kind = 'reference' AND owner_id = ?")
@@ -312,7 +295,6 @@ describe("executeCreateReference（确认后写入）", () => {
       ctx,
       buildProposeCreateReference(ctx, { name: "两段摘录", content: "第一行\n第二行" }),
     );
-    // 提交是单换行，投影是块间空行（与编辑器所见一致）；直落原文会让 AI 读到的文本与块投影不一致
     expect(docRow(twoLines.id!)!.content_text).toBe("第一行\n\n第二行");
 
     const single = executeCreateReference(
@@ -327,7 +309,7 @@ describe("executeCreateReference（确认后写入）", () => {
     const proposal = buildProposeCreateReference(ctx, { name: "素材库第二条", type: undefined });
     const result = executeCreateReference(ctx, proposal);
     expect(result.id).toMatch(/^ref-/);
-    expect(entityData(result.id!)).toEqual({ type: "material" }); // 缺省默认，且无遗留 content 键
+    expect(entityData(result.id!)).toEqual({ type: "material" });
     expect(docRow(result.id!)).toBeUndefined();
   });
 });

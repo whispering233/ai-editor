@@ -1,6 +1,3 @@
-// 关系类型自定义值语法校验测试
-// 覆盖边界：非字符串 / 空 / 纯空白 / 合法最短 / 32 字（上限内）/ 33 字（超限）/ 中文 / 控制字符 /
-// 归一（trim）；并锁「错误消息是可直接回显的中文」。
 import { describe, expect, it } from "vitest";
 import {
   allowedRelationTypes,
@@ -35,7 +32,6 @@ describe("relationTypeSyntaxError（语法校验单一来源）", () => {
     expect(relationTypeSyntaxError(overLimit)).toBe(
       `关系类型不能超过 ${RELATION_TYPE_MAX_LENGTH} 个字符`,
     );
-    // 首尾空白不计入长度
     expect(relationTypeSyntaxError(` ${atLimit} `)).toBeNull();
     expect(relationTypeSyntaxError(`  ${overLimit}`)).toBe(
       `关系类型不能超过 ${RELATION_TYPE_MAX_LENGTH} 个字符`,
@@ -51,7 +47,7 @@ describe("relationTypeSyntaxError（语法校验单一来源）", () => {
     expect(relationTypeSyntaxError("宿\u0000敌")).toBe("关系类型不能包含控制字符");
     expect(relationTypeSyntaxError("宿\u001f敌")).toBe("关系类型不能包含控制字符");
     expect(relationTypeSyntaxError("宿\u007f敌")).toBe("关系类型不能包含控制字符");
-    expect(relationTypeSyntaxError("宿\u0080敌")).toBeNull(); // 边界外（非控制字符区）放行
+    expect(relationTypeSyntaxError("宿\u0080敌")).toBeNull();
   });
 
   it("预定义与自定义混用同一口径（不再枚举白名单）", () => {
@@ -69,7 +65,6 @@ describe("normalizeRelationType（归一）", () => {
   });
 });
 
-// 端点适用性矩阵：声明源 = docs/db/10-db-novel.md「预定义关系类型表」的「端点」列
 const character: RelationEndpointRef = { type: "character" };
 const location: RelationEndpointRef = { type: "location" };
 const setting: RelationEndpointRef = { type: "setting" };

@@ -1,12 +1,3 @@
-// 备份文件名纯函数测试（B2.1 + B2.5 + B2.6 + 云端存档批次 1）
-//
-// 覆盖：
-// - 两种形态（按工作区 kind）：小说 `<YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>]-人物N-设定N-章N.zip`
-//   与练习区 `<YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>].zip` 的生成/解析；
-//   小说形态「尾部三段固定倒切」的消歧能力；练习区无统计段（stats 缺省）
-// - 旧命名（秒级 / 带名称无类型段 / 单字母 `-m`/`-a` 段）一律不解析（→ null，文件留盘不识别）
-// - 设备名规则（sanitizeDeviceName）与 hostname 派生（deviceNameFromHostname）
-// - sanitizeBackupName 规则（标签）
 import { describe, expect, it } from "vitest";
 import { MAX_BACKUP_NAME_LENGTH, MAX_DEVICE_NAME_LENGTH } from "../constants/backup.js";
 import {
@@ -17,9 +8,7 @@ import {
   sanitizeDeviceName,
 } from "./backup.js";
 
-/** 统计段样本（人物32 · 设定58 · 章120） */
 const STATS = { characters: 32, settings: 58, chapters: 120 };
-/** 标准时间戳（2026-08-13 10:15:30.123 本地时间） */
 const AT = new Date(2026, 7, 13, 10, 15, 30, 123);
 
 describe("formatBackupFileName：小说形态（时间戳 + 类型 + 设备 + 标签 + 统计）", () => {
@@ -128,7 +117,6 @@ describe("parseBackupFileName（→ { time, kind, name?, device, stats? } | null
   it("练习区形态接受无统计段；缺设备段仍 null", () => {
     expect(parseBackupFileName("20260813-101530123-自动-苹果本.zip")).toMatchObject({ device: "苹果本" });
     expect(parseBackupFileName("20260813-101530123-自动-苹果本.zip")?.stats).toBeUndefined();
- // 少 `-章N` 的小说残缺名会落进练习区形态（标签 = 定稿-人物32-设定58）——无上下文时无法消歧
     expect(parseBackupFileName("20260813-101530123-手动-苹果本-定稿-人物32-设定58.zip")).toMatchObject({
       device: "苹果本",
       name: "定稿-人物32-设定58",
@@ -149,18 +137,18 @@ describe("parseBackupFileName（→ { time, kind, name?, device, stats? } | null
   });
 
   it("三类旧命名一律 null（秒级 / 带名称无类型段 / 单字母 -m/-a 段）", () => {
-    expect(parseBackupFileName("20260813-101500.zip")).toBeNull(); // 旧秒级
-    expect(parseBackupFileName("20260813-101530123-初稿.zip")).toBeNull(); // 旧带名称（无类型段）
+    expect(parseBackupFileName("20260813-101500.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101530123-初稿.zip")).toBeNull();
     expect(parseBackupFileName("20260813-101530123-定稿-最终版 v2.zip")).toBeNull();
     expect(parseBackupFileName("20260813-101530123-定稿.v2.zip")).toBeNull();
-    expect(parseBackupFileName("20260813-101530123-m.zip")).toBeNull(); // 旧单字母类型段
+    expect(parseBackupFileName("20260813-101530123-m.zip")).toBeNull();
     expect(parseBackupFileName("20260813-101530123-a.zip")).toBeNull();
     expect(parseBackupFileName("20260813-101530123-m-定稿.zip")).toBeNull();
     expect(parseBackupFileName("20260813-101530123-a-定稿.zip")).toBeNull();
     expect(parseBackupFileName("20260813-101530123-m-定稿-最终版.zip")).toBeNull();
-    expect(parseBackupFileName("20260813-101530123-m-.zip")).toBeNull(); // 类型段后空名称
-    expect(parseBackupFileName("20260813-101530123-m-苹果本-人物1-设定2-章3.zip")).toBeNull(); // 单字母段 + 设备/统计
-    expect(parseBackupFileName("20260813-101530123-随意-设备-人物1-设定2-章3.zip")).toBeNull(); // 类型段仅接受 手动/自动
+    expect(parseBackupFileName("20260813-101530123-m-.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101530123-m-苹果本-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101530123-随意-设备-人物1-设定2-章3.zip")).toBeNull();
   });
 
   it("个位数分量（20260103-050709123-自动-d-人物1-设定2-章3.zip）解析正确（kind auto）", () => {
@@ -175,33 +163,33 @@ describe("parseBackupFileName（→ { time, kind, name?, device, stats? } | null
     expect(parseBackupFileName("a/20260813-101500123.zip")).toBeNull();
     expect(parseBackupFileName("20260813-101500123.zip/..")).toBeNull();
     expect(parseBackupFileName(".backups/20260813-101500123.zip")).toBeNull();
-    expect(parseBackupFileName("20260813-101500123-自动-设备-标/签-人物1-设定2-章3.zip")).toBeNull(); // 标签含 /
-    expect(parseBackupFileName("20260813-101500123-自动-设备-标\\签-人物1-设定2-章3.zip")).toBeNull(); // 标签含 \\
-    expect(parseBackupFileName("20260813-101500123-自动-设备/甲-人物1-设定2-章3.zip")).toBeNull(); // 设备含 /
-    expect(parseBackupFileName("20260813-101500123-自动-设备-定稿/甲-人物1-设定2-章3.zip")).toBeNull(); // 标签含 /
+    expect(parseBackupFileName("20260813-101500123-自动-设备-标/签-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101500123-自动-设备-标\\签-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101500123-自动-设备/甲-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101500123-自动-设备-定稿/甲-人物1-设定2-章3.zip")).toBeNull();
   });
 
   it("格式不符 → null：非 17 位时间戳 / 缺 .zip 后缀 / 非法字符 / 空串", () => {
-    expect(parseBackupFileName("20260813-10150.zip")).toBeNull(); // 秒位缺失
-    expect(parseBackupFileName("20260813-101500123")).toBeNull(); // 无 .zip
-    expect(parseBackupFileName("20260813-101500123.zip.bak")).toBeNull(); // 多后缀
-    expect(parseBackupFileName("2026-08-13-101500123.zip")).toBeNull(); // 含分隔符
-    expect(parseBackupFileName("abcdefgh-abcdef123.zip")).toBeNull(); // 非数字
-    expect(parseBackupFileName("20260813-101500123.ZIP")).toBeNull(); // 大小写不符
+    expect(parseBackupFileName("20260813-10150.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101500123")).toBeNull();
+    expect(parseBackupFileName("20260813-101500123.zip.bak")).toBeNull();
+    expect(parseBackupFileName("2026-08-13-101500123.zip")).toBeNull();
+    expect(parseBackupFileName("abcdefgh-abcdef123.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101500123.ZIP")).toBeNull();
     expect(parseBackupFileName("")).toBeNull();
     expect(parseBackupFileName("20260813-101500123.zipx")).toBeNull();
-    expect(parseBackupFileName("20260813-101500123-.zip")).toBeNull(); // 无类型段
-    expect(parseBackupFileName("20260813-101500123-自动-.zip")).toBeNull(); // 类型段后无设备/统计段
+    expect(parseBackupFileName("20260813-101500123-.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101500123-自动-.zip")).toBeNull();
   });
 
   it("数字合法但日期不存在 → null（Date 滚动进位回读校验拒绝，含毫秒进位）", () => {
-    expect(parseBackupFileName("20261301-101500123-自动-设备-人物1-设定2-章3.zip")).toBeNull(); // 13 月
-    expect(parseBackupFileName("20260230-101500123-自动-设备-人物1-设定2-章3.zip")).toBeNull(); // 2 月 30 日
-    expect(parseBackupFileName("20260832-101500123-自动-设备-人物1-设定2-章3.zip")).toBeNull(); // 8 月 32 日
-    expect(parseBackupFileName("20260813-246000123-自动-设备-人物1-设定2-章3.zip")).toBeNull(); // 24 时
-    expect(parseBackupFileName("20260813-106000123-自动-设备-人物1-设定2-章3.zip")).toBeNull(); // 60 分
-    expect(parseBackupFileName("20260813-101060123-自动-设备-人物1-设定2-章3.zip")).toBeNull(); // 60 秒
-    expect(parseBackupFileName("20260813-1015309999-自动-设备-人物1-设定2-章3.zip")).toBeNull(); // 4 位毫秒
+    expect(parseBackupFileName("20261301-101500123-自动-设备-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260230-101500123-自动-设备-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260832-101500123-自动-设备-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-246000123-自动-设备-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-106000123-自动-设备-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-101060123-自动-设备-人物1-设定2-章3.zip")).toBeNull();
+    expect(parseBackupFileName("20260813-1015309999-自动-设备-人物1-设定2-章3.zip")).toBeNull();
   });
 });
 
@@ -248,13 +236,11 @@ describe("deviceNameFromHostname（主机名 → 缺省设备名）", () => {
   });
 
   it("首尾空白一律剥除（空格 / 制表符 / NBSP）——含剥后为空与截断后再剥两类", () => {
- // oracle 实测反例：截断处落在空白上（5 例）
     expect(deviceNameFromHostname("aaaaaaaaaaaaaaa bcdef")).toBe("aaaaaaaaaaaaaaa");
     expect(deviceNameFromHostname(" ? 99|")).toBe("99");
     expect(deviceNameFromHostname("?>//-<\t   ~")).toBe("~");
     expect(deviceNameFromHostname("<<| a~:")).toBe("a~");
-    expect(deviceNameFromHostname("\u00a0甲\u00a0")).toBe("甲"); // NBSP 也算空白（trim 口径）
- // 剥后为空（含纯空白 / 只剩分隔符）→ unknown
+    expect(deviceNameFromHostname("\u00a0甲\u00a0")).toBe("甲");
     expect(deviceNameFromHostname("_ _:>")).toBe("unknown");
     expect(deviceNameFromHostname("   ")).toBe("unknown");
     expect(deviceNameFromHostname("\t \u00a0")).toBe("unknown");
@@ -269,7 +255,6 @@ describe("deviceNameFromHostname（主机名 → 缺省设备名）", () => {
   it("超长截断到 MAX_DEVICE_NAME_LENGTH，且截断后不残留尾随下划线", () => {
     const long = "a".repeat(MAX_DEVICE_NAME_LENGTH + 5);
     expect(deviceNameFromHostname(long)).toBe("a".repeat(MAX_DEVICE_NAME_LENGTH));
-    // 第 16 位恰为 `_` → 截断后再去尾部下划线
     expect(deviceNameFromHostname(`${"a".repeat(15)}-bcd`)).toBe("a".repeat(15));
   });
 
@@ -300,7 +285,6 @@ describe("deviceNameFromHostname（主机名 → 缺省设备名）", () => {
   });
 
   it("不变式（恒合法且已规范）：sanitizeDeviceName(d) === d 且非 null——含空白/分隔符边界样本矩阵", () => {
- // oracle 验证轮实测的 277 样本里的失败集 + 边界集：修前 44 例非幂等、1 例被 sanitize 拒绝
     const samples = [
       "_ _:>",
       " ? 99|",
@@ -327,7 +311,7 @@ describe("deviceNameFromHostname（主机名 → 缺省设备名）", () => {
     ];
     for (const h of samples) {
       const device = deviceNameFromHostname(h);
-      expect(sanitizeDeviceName(device)).toBe(device); // 等价于同时挡住 null 与首尾空白
+      expect(sanitizeDeviceName(device)).toBe(device);
       expect(device.length).toBeLessThanOrEqual(MAX_DEVICE_NAME_LENGTH);
       expect(device).not.toContain("-");
       expect(device.trim()).toBe(device);
@@ -363,9 +347,7 @@ describe("sanitizeBackupName（标签规则，写侧权威校验）", () => {
   it("超长（> MAX_BACKUP_NAME_LENGTH）→ null", () => {
     expect(sanitizeBackupName("a".repeat(MAX_BACKUP_NAME_LENGTH))).toBe("a".repeat(MAX_BACKUP_NAME_LENGTH));
     expect(sanitizeBackupName("a".repeat(MAX_BACKUP_NAME_LENGTH + 1))).toBeNull();
- // 剥 .zip 前超长但剥离后不超长 → 合法（先剥后判长）
     expect(sanitizeBackupName("a".repeat(MAX_BACKUP_NAME_LENGTH) + ".zip")).toBe("a".repeat(MAX_BACKUP_NAME_LENGTH));
- // 剥 .zip 后仍超长 → null
     expect(sanitizeBackupName("a".repeat(MAX_BACKUP_NAME_LENGTH + 1) + ".zip")).toBeNull();
   });
 
@@ -379,7 +361,7 @@ describe("sanitizeBackupName（标签规则，写侧权威校验）", () => {
     expect(sanitizeBackupName("a<b")).toBeNull();
     expect(sanitizeBackupName("a>b")).toBeNull();
     expect(sanitizeBackupName("a|b")).toBeNull();
-    expect(sanitizeBackupName("a\nb")).toBeNull(); // 控制字符
+    expect(sanitizeBackupName("a\nb")).toBeNull();
   });
 
   it("纯点（. / ..）→ null", () => {

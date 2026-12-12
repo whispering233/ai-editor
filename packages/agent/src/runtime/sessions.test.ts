@@ -1,9 +1,3 @@
-// 末条可见文本（会话列表摘要 → 客户端会话标题）的纯函数口径
-//
-// 触发本测试的缺陷（ui-verifier 像素走查实录）：会话标题栏出现工具结果 JSON
-// `{"author_id":"jiangnan","author_name":"江南",…}`——以工具调用收尾的轮次（练习点评 / 出题、
-// 小说侧提案类工具）会把工具输出当成「末条可见文本」。
-// 契约：`docs/api/80-api-chat.md`（会话列表 `lastMessage` = 最后一条**非工具**可见文本摘要）。
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -65,7 +59,6 @@ function toolResult(content: string): ToolResultMessage {
   };
 }
 
-/** 造 pi 会话条目（只关心 message 型；类型细节用 cast 抹平，本文件只钉投影口径） */
 function entry(id: string, message: unknown): SessionEntry {
   return { type: "message", id, message } as unknown as SessionEntry;
 }
@@ -107,8 +100,6 @@ describe("lastVisibleSessionText（末条可见文本，列表摘要 / 会话标
   });
 });
 
-// ============ 活动分支口径（编辑重发 / 重新生成留下的旁支不参与历史与计数） ============
-
 describe("readProjectSession / sessionSummaryFields 的活动分支口径", () => {
   const roots: string[] = [];
 
@@ -116,7 +107,6 @@ describe("readProjectSession / sessionSummaryFields 的活动分支口径", () =
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   });
 
-  /** 造一个带旁支的真实会话文件：user → 旧回答；再把叶子移回 user、追加新回答（旧回答成旁支） */
   function branchFixture(): { root: string; sessionId: string } {
     const root = mkdtempSync(join(tmpdir(), "ai-editor-session-branch-"));
     roots.push(root);
@@ -174,8 +164,6 @@ describe("readProjectSession / sessionSummaryFields 的活动分支口径", () =
   });
 });
 
-// ============ 分支点与从旧分支继续（2026-12） ============
-
 describe("buildBranchPoints / readProjectSessionBranch", () => {
   const roots: string[] = [];
 
@@ -187,7 +175,6 @@ describe("buildBranchPoints / readProjectSessionBranch", () => {
     return { role: "system", content: [{ type: "text", text }], timestamp: 1_700_000_000_000 };
   }
 
-  /** 模拟 edit / regenerate：旧 user + 旧回答；leaf 回到父节点后追加新 user + 新回答（user 兄弟） */
   function siblingUserFixture(): {
     root: string;
     sessionId: string;

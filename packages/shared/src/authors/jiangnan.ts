@@ -1,6 +1,3 @@
-// 江南（唯一预置作家）——素材**原创撰写**，不逐字搬运百科 / 豆瓣 / 作品原文；
-// 风格说明里不引作品原文长段（示例句一律自拟）。
-// 作品清单封闭：8 部代表作品，`id` 为全局唯一 slug。
 import type { AuthorEntry } from "./types.js";
 
 export const JIANGNAN: AuthorEntry = {

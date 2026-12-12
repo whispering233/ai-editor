@@ -1,6 +1,3 @@
-// 提交工具：submit_deduction_round（剧情推演）——推演**不是提案**：候选是 AI 自己的产出，只写轮次行（`session.updated_at` 只随改名推进），`details` 随 `tool_execution_end` 下发（信封拆分在 agent 适配层）。
-// 三条不变量（候选恰好 N 条且每候选章数 ≤ 本轮 `params.chapter_count` / 模型不提供 `id`、`ord` / 重跑替换当前轮且删旧写新同事务）与语义 = docs/api/140-api-deduction.md「提交工具」、docs/api/tool-calling.md §剧情推演。
-
 import {
   deleteDeductionRound,
   getDeductionSession,
@@ -10,20 +7,15 @@ import {
   type DeductionCandidateInput,
   type DeductionRoundRow,
 } from "@whispering233/ai-editor-db";
-// 运行时 zod schema 从 shared 的 /schemas 子路径取（主出口是类型-only barrel，禁把 zod 拉进 barrel）
 import { nodeTagsSchema } from "@whispering233/ai-editor-shared/schemas";
 import type { DeductionToolContext, ToolContext } from "../context.js";
 import type { ToolAckResult } from "../registry.js";
 import type { SubmitDeductionRoundArgs } from "../schemas/index.js";
 
-/** 单条候选入参（= schema 推断出的单条形状；`SubmitDeductionRoundArgs["candidates"][number]`） */
 type CandidateArgs = SubmitDeductionRoundArgs["candidates"][number];
 
-/** 提交结果：`ack` 一句话，`details` = 落库的轮次行 */
 export type SubmitDeductionRoundResult = ToolAckResult<DeductionRoundRow>;
 
-/** 提交本轮三条候选（`deduction_rounds` 的唯一写入点）。
- * @throws Error `ToolContext.deduction` 缺失（装配错误）；推演不存在；候选形状非法；`replaceRoundId` 不属本推演或不是叶子轮 */
 export function runSubmitDeductionRound(ctx: ToolContext, args: SubmitDeductionRoundArgs): SubmitDeductionRoundResult {
   const deduction = requireDeductionContext(ctx);
   validateCandidates(args.candidates, deduction.params.chapter_count);
@@ -32,12 +24,10 @@ export function runSubmitDeductionRound(ctx: ToolContext, args: SubmitDeductionR
   }
 
   return withTransaction(ctx.db, () => {
-    // 存在性与叶子轮判定必须在事务内：判定与删除之间不得插入别的写入（同 practice 写入侧口径）
     const existing = listDeductionRounds(ctx.db, deduction.sessionId);
     if (deduction.replaceRoundId !== undefined) {
       assertReplaceableRound(existing, deduction.replaceRoundId);
     }
-    // 轮次序号（1 起）：被替换的旧轮让出它的位置，其余轮次不受影响
     const roundOrdinal = existing.filter((round) => round.id !== deduction.replaceRoundId).length + 1;
     if (deduction.replaceRoundId !== undefined) {
       deleteDeductionRound(ctx.db, deduction.replaceRoundId);
@@ -52,7 +42,6 @@ export function runSubmitDeductionRound(ctx: ToolContext, args: SubmitDeductionR
   });
 }
 
-/** 推演上下文必须存在：该工具只在推演会话里注册，缺失即装配错误（不是模型能自纠的问题，故消息里直说装配）。 */
 function requireDeductionContext(ctx: ToolContext): DeductionToolContext {
   const deduction = ctx.deduction;
   if (deduction === undefined) {
@@ -63,8 +52,6 @@ function requireDeductionContext(ctx: ToolContext): DeductionToolContext {
   return deduction;
 }
 
-/** 候选的业务校验（schema 表达不了的部分）：label `trim` 后非空、章数不超本轮上界、`tags` 走 shared `nodeTagsSchema`（条数与单字长度上限的唯一来源）。
- * @throws Error 第一条不合规的候选 / 章的位置与原因 */
 function validateCandidates(candidates: readonly CandidateArgs[], chapterCount: number): void {
   candidates.forEach((candidate, candidateIndex) => {
     const at = `第 ${candidateIndex + 1} 条候选`;
@@ -88,8 +75,6 @@ function validateCandidates(candidates: readonly CandidateArgs[], chapterCount: 
   });
 }
 
-/** 旧轮必须可替换：属本推演 + 叶子轮（叶子轮判据 = 没有其它轮次的 `parent_candidate_id` 指向它的任一候选，删掉会让下游变成树上不可达的分支）。
- * @throws Error 轮次不在本推演（含不存在）/ 已有下游轮次 */
 function assertReplaceableRound(rounds: readonly DeductionRoundRow[], roundId: string): void {
   const target = rounds.find((round) => round.id === roundId);
   if (target === undefined) {
@@ -106,7 +91,6 @@ function assertReplaceableRound(rounds: readonly DeductionRoundRow[], roundId: s
   }
 }
 
-/** 参数 → db 入参：`label` 去首尾空白（`label` 是三条对照的判据，带空白会让标签看起来一样却不等），章序与候选 id 都由 db 层按数组序生成（本层不传）。 */
 function toCandidateInput(candidate: CandidateArgs): DeductionCandidateInput {
   return {
     label: candidate.label.trim(),
@@ -120,7 +104,6 @@ function toCandidateInput(candidate: CandidateArgs): DeductionCandidateInput {
   };
 }
 
-/** 回填模型的一句话：候选正文只在 `details` 里，不在这里复述（避免三条候选回灌上下文） */
 function ackText(row: DeductionRoundRow, roundOrdinal: number): string {
   return (
     `已提交 ${row.candidates.length} 条候选（第 ${roundOrdinal} 轮，round_id=${row.id}）。` +

@@ -1,6 +1,3 @@
-// 执行类工具测试：Delta（add_delta）
-// 覆盖：写路径正确性（order 服务端全局单调生成、changes 原样落库）、
-// description 取 **proposal.summary**（delta.ts 执行器取 summary 作人类可读描述）
 import { describe, expect, it } from "vitest";
 
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -15,7 +12,6 @@ const temp = tempToolFixture("ai-editor-tools-exec-delta-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一]] 的大纲树 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -65,7 +61,7 @@ describe("add_delta", () => {
       targetType: "character",
       targetId: char.id,
       changes: [{ field: "hp", op: "update", from: 100, to: 80 }],
-      description: "为节点「第一章」追加 1 项属性变更", // proposal.summary
+      description: "为节点「第一章」追加 1 项属性变更",
     });
   });
 
@@ -73,15 +69,12 @@ describe("add_delta", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const changes = [{ field: "hp", op: "set", to: 1 }];
- // 场景锚点：executor 直写 db 绕过 REST，本层必须自行拒绝（否则产生静默不参与累积的死数据）
     expect(() =>
       executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "sc-1", target_type: "character", target_id: char.id, changes }, [], "s")),
     ).toThrow(/变更记录锚点须为章/);
- // 卷锚点同样拒绝
     expect(() =>
       executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "vol-1", target_type: "character", target_id: char.id, changes }, [], "s")),
     ).toThrow(/变更记录锚点须为章/);
- // 节点不存在也拒绝（requireOutlineNode 前置）
     expect(() =>
       executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-404", target_type: "character", target_id: char.id, changes }, [], "s")),
     ).toThrow(/大纲节点不存在或已软删/);
@@ -91,8 +84,6 @@ describe("add_delta", () => {
   it("事实字段兜底：hook + status 非 set → 抛错且不落库（卡片 5.4）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
- // hook.status 是写路径同步的事实字段（重放基座即最新值 → update+from 必然假冲突）：
- // executor 直写 db 绕过提案层守卫，本层必须自行拒绍（锚点兜底同模式）
     const rejected: DeltaChange[] = [
       { field: "status", op: "update", from: "planted", to: "progressing" },
       { field: "status", op: "add", value: "x" },
@@ -112,8 +103,7 @@ describe("add_delta", () => {
         ),
       ).toThrow(/只能用 op=set/);
     }
-    expect(listDeltasByTarget(temp.db, hook.id, temp.dir)).toHaveLength(0); // 抛错路径不落库
- // set → 正常落库；hook 其他字段（非事实字段）的 update 不受影响
+    expect(listDeltasByTarget(temp.db, hook.id, temp.dir)).toHaveLength(0);
     executeAddDelta(
       makeCtx(),
       buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "hook", target_id: hook.id, changes: [{ field: "status", op: "set", to: "progressing" }] }, [], "s1"),
@@ -128,8 +118,6 @@ describe("add_delta", () => {
   it("character 已移除字段兜底：status/abilities → 抛错且不落库；自定义字段与面板叶子不受影响（卡片 5.5）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强", data: { alias: "影" } });
- // status（无展示面）/ abilities（经 007 迁为 ability_panel）已从 schema 移除——
- // executor 直写 db 绕过提案层，本层必须自行拒绍（与提案层同源守卫：assertRemovedCharacterFields）
     for (const field of ["status", "abilities"] as const) {
       expect(() =>
         executeAddDelta(
@@ -144,8 +132,7 @@ describe("add_delta", () => {
         ),
       ).toThrow(/已移除/);
     }
-    expect(listDeltasByTarget(temp.db, char.id, temp.dir)).toHaveLength(0); // 抛错路径不落库
- // 自定义字段（schema 外，如战力）与可变字段、面板叶子仍可写入——不得收窄成整字段白名单
+    expect(listDeltasByTarget(temp.db, char.id, temp.dir)).toHaveLength(0);
     executeAddDelta(
       makeCtx(),
       buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "combat_power", op: "update", from: 100, to: 150 }] }, [], "s1"),

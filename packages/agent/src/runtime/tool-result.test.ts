@@ -1,5 +1,3 @@
-// K2 工具结果文本化/截断测试（契约：超上限即截断 + 显式告知，见 docs/design/20-context.md §2）
-
 import { describe, expect, it } from "vitest";
 import {
   estimateTokens,
@@ -39,6 +37,6 @@ describe("truncateToolResultText", () => {
     expect(truncated.length).toBeLessThan(text.length);
     expect(truncated).toContain("已截断");
     expect(truncated).toContain(String(TOOL_RESULT_MAX_TOKENS));
-    expect(estimateTokens(truncated)).toBeGreaterThan(TOOL_RESULT_MAX_TOKENS); // 提示文本本身计入
+    expect(estimateTokens(truncated)).toBeGreaterThan(TOOL_RESULT_MAX_TOKENS);
   });
 });

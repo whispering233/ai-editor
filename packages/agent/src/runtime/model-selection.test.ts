@@ -1,5 +1,3 @@
-// 模型回落规则的纯函数真值表：命中已选 → 用它；否则首个可用；都没有 → null。
-// 两处调用点的一致性在 server 的 `model-runtime.test.ts` 里做交叉断言。
 import { describe, expect, it } from "vitest";
 import { resolveModelRef, type ModelSelectionInput } from "./model-selection.js";
 

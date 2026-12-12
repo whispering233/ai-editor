@@ -1,6 +1,3 @@
-// 查询类工具：外部检索（web_search）——口径见 docs/api/tool-calling.md §外部检索。工具层只有三件事：注入检查（port 未注入即抛错，不静默返回空）、query 空白校验、结果投影（**空字段省略** + `summary` 为空回落 `snippet` + 摘要仅做异常上限截断，**不改顺序**——顺序是上游相关性序）。
-// **只做检索**（`need_content` 恒 false，是否打开原文由用户决定）、不落盘缓存；网络与凭据**都不在这里**（`WebSearchPort` 由 server 注入）；按次计费但**不进会话 token 账目**（那里只有模型用量）。
-
 import type { ToolContext } from "../context.js";
 import {
   DEFAULT_SEARCH_RESULT_COUNT,
@@ -9,18 +6,15 @@ import {
   type WebSearchHit,
 } from "../schemas/index.js";
 
-/** 非空字符串（纯空白按空处理：空串落进结果只会让模型引用不存在的值） */
 function nonEmpty(value: string | undefined): string | undefined {
   return value !== undefined && value.trim() !== "" ? value : undefined;
 }
 
-/** 摘要异常保护：超上限才截断，结果长度（含省略号）不超过上限；正常摘要原样返回 */
 function capSummary(summary: string): { summary: string; truncated?: true } {
   if (summary.length <= MAX_SEARCH_SUMMARY_CHARS) return { summary };
   return { summary: summary.slice(0, MAX_SEARCH_SUMMARY_CHARS - 1) + "…", truncated: true };
 }
 
-/** 单条命中投影：title/url 必留；summary 回落 snippet；其余字段为空即省略。 `content` 回落已由 server 的 `toHit` 折进 `summary`（tools 不发网络请求）。 */
 function projectHit(hit: WebSearchHit): WebSearchHit {
   const projected: WebSearchHit = { title: hit.title, url: hit.url };
   const rawSummary = nonEmpty(hit.summary) ?? nonEmpty(hit.snippet);
@@ -36,8 +30,6 @@ function projectHit(hit: WebSearchHit): WebSearchHit {
   return projected;
 }
 
-/** 检索外部网页，返回可引用的摘要列表（保持上游顺序）。
- * @throws Error 未注入检索通道 / query 为空白 / 上游失败（server 侧映射为可读文案） */
 export async function runWebSearch(
   ctx: ToolContext,
   args: WebSearchArgs,

@@ -1,13 +1,8 @@
-// 提案类工具：时间点批量重排（propose_reorder_timepoints）——只产出提案对象，**不落盘**；确认后由 reorder_timepoints 执行器落库，参数与预览见 docs/api/tool-calling.md §提案类（需确认）。
-// timepoint_ids 必须与当前**全部未软删时间点**集合完全相等（缺 / 多 / 重复 → 抛错）；references 用自身 updated_at 快照 ⇒ 拖拽后提案 409 PROPOSAL_STALE；双独立线性序见 docs/design/10-data-model.md §9。
-
 import { listTimepoints } from "@whispering233/ai-editor-db";
 import type { ProposeReorderTimepointsArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
 import { buildProposal, proposalRun, refEntity, type Proposal } from "./types.js";
 
-/** 校验 args.timepoint_ids 与当前时间点 id 集合完全相等（缺/多/重复 → 抛错）。集合比较自动覆盖重复：orderedIds 含重复时 Set 大小 < 数组长度，必然无法相等。
- * 缺失 = 当前集合有而新序没有（漏时间点）；多余 = 新序含当前集合没有的 id（不存在/已软删）——错误信息列出两类 id（截断展示），LLM 幻觉漏时间点时工具报错喂回自纠。 */
 function assertTimepointSetMatches(orderedIds: string[], currentIds: string[]): void {
   const current = new Set(currentIds);
   const orderedSet = new Set(orderedIds);
@@ -23,25 +18,17 @@ function assertTimepointSetMatches(orderedIds: string[], currentIds: string[]): 
   }
 }
 
-/** 产出时间轴时间点重排提案：读当前全部未软删时间点（`listTimepoints`，与列表页 / 执行层同款排序：sort_order 升序、NULL 沉底）→ 校验 `timepoint_ids` 与当前集合完全相等（缺 / 多 / 重复 → 抛错，防 LLM 幻觉漏点）→ `references` = 全部时间点 `updated_at` 快照（任一过期即 STALE）→ `preview.changes` 只列位置变化的时间点（1-based）。 */
 export function buildProposeReorderTimepoints(ctx: ToolContext, args: ProposeReorderTimepointsArgs): Proposal {
- // 当前序（listTimepoints 与列表页/moveTimepoint/reorderTimepoints 同款排序：sort_order 升序、NULL 沉底）
   const timepoints = listTimepoints(ctx.db);
   assertTimepointSetMatches(args.timepoint_ids, timepoints.map((t) => t.id));
- // 时间点行按 id 索引（集合相等校验已保证 args.timepoint_ids 全覆盖、无重复）
   const byId = new Map(timepoints.map((t) => [t.id, t]));
- // 当前序位置索引（preview 对比基准：oldPos = 时间点在现有时间轴上的位置）
   const currentIndex = new Map(timepoints.map((t, i) => [t.id, i]));
- // references 按**新序**（args.timepoint_ids）逐时间点快照（确认时逐一比对
- // 存在性 + updated_at，任一过期即 STALE）——顺序即建议新序，校验遍历顺序与执行一致
   const references = args.timepoint_ids.map((id) => refEntity(byId.get(id)!));
- // preview.changes 按新序排列（提案卡按最终时间轴顺序从上到下展示变化，1-based）；
- // 仅列位置变化的时间点（name 缺失/空串用 id 兜底）
   const changes: string[] = [];
   for (let newPos = 0; newPos < args.timepoint_ids.length; newPos++) {
     const id = args.timepoint_ids[newPos];
-    const oldPos = currentIndex.get(id)!; // 集合相等校验已保证存在
-    if (oldPos === newPos) continue; // 位置未变的时间点不进预览
+    const oldPos = currentIndex.get(id)!;
+    if (oldPos === newPos) continue;
     const timepoint = byId.get(id)!;
     const label = timepoint.name !== "" ? timepoint.name : id;
     changes.push(`「${label}」从第 ${oldPos + 1} 位移到第 ${newPos + 1} 位`);
@@ -50,11 +37,10 @@ export function buildProposeReorderTimepoints(ctx: ToolContext, args: ProposeReo
     ctx,
     "propose_reorder_timepoints",
     { timepoint_ids: args.timepoint_ids },
-    references, // 全部时间点 updated_at 快照
+    references,
     `按时间标签语义排序 ${timepoints.length} 个时间点`,
-    { changes }, // preview：顺序变化说明（随 tool_execution_end 帧的 result.details 推送 GUI）
+    { changes },
   );
 }
 
-/** propose_reorder_timepoints run：中止检查 + 产出裁剪结果（tool_result 不含预览，2026-08 修订） */
 export const runProposeReorderTimepoints = proposalRun(buildProposeReorderTimepoints);

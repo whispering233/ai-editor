@@ -1,5 +1,3 @@
-// 常量断言测试：常量集与文档逐一核对
-// 文档来源：关系类型表、hook 字段、half_life 映射、工具目录
 import { describe, expect, expectTypeOf, it } from "vitest";
 import type { EntityType } from "../types/entity.js";
 import type { ToolScope } from "./tool.js";
@@ -114,11 +112,9 @@ describe("实体 / 关系常量", () => {
       expect(RELATION_TYPE_META[t].label.trim().length).toBeGreaterThan(0);
       expect(groups.has(RELATION_TYPE_META[t].group)).toBe(true);
     }
- // 抽样核对实际口径（避免只断言结构）
     expect(RELATION_TYPE_META.ally.label).toBe("盟友");
     expect(RELATION_TYPE_META.occurs_at).toMatchObject({ label: "发生于", group: "mount" });
     expect(RELATION_TYPE_META.plot_edge).toMatchObject({ label: "剧情连线", group: "canvas" });
- // 对称集合 = symmetric 派生（单一来源；tools/client 消费方同此口径）
     expect(RELATION_TYPES.filter((t) => RELATION_TYPE_META[t].symmetric === true)).toEqual([
       "ally",
       "rival",
@@ -129,7 +125,6 @@ describe("实体 / 关系常量", () => {
 
 describe("角色优先级常量（2026-09）", () => {
   it("CHARACTER_PRIORITIES 四档有序（主角 → 龙套）；标签映射一一对应且与顺序同口径", () => {
- // 顺序即排序 rank（db 的 CASE 与 UI 下拉同源）；单一定义见 `docs/db/10-db-novel.md`「人物 data 分层」
     expect(CHARACTER_PRIORITIES).toEqual(["protagonist", "major", "minor", "extra"]);
     expect(Object.keys(CHARACTER_PRIORITY_LABELS).sort()).toEqual([...CHARACTER_PRIORITIES].sort());
     expect(CHARACTER_PRIORITIES.map((k) => CHARACTER_PRIORITY_LABELS[k])).toEqual([
@@ -160,18 +155,12 @@ describe("伏笔常量", () => {
   });
 
   it("Delta 字段约束常量（卡片 5.5）：单一定义——client 下拉与 tools 写入守卫共消费", () => {
- // 事实字段（只能用 op=set）：`docs/design/10-data-model.md` §4
     expect(SET_ONLY_FIELDS).toEqual({ hook: ["status"] });
- // character 已移除字段（schema 已删，写入只会留脏键）：`docs/db/10-db-novel.md`「人物 data 分层」
     expect(REMOVED_CHARACTER_FIELDS).toEqual(["status", "abilities"]);
   });
 
   it("不可变字段白名单（卡片 5.6）：character 为 role/description/priority——单一定义供 client 与 tools 消费", () => {
- // `docs/db/10-db-novel.md`「人物 data 分层」/`docs/design/10-data-model.md` §14 不变式 1
- //（client：字段下拉排除 + 基础信息区字段集；tools：`proposal/delta` 提案层守卫）
- // priority（2026-09）：作者视角档位分类，不随阅读进度变化 → 同归不可变层
     expect(IMMUTABLE_FIELDS).toEqual({ character: ["role", "description", "priority"] });
- // 与「已移除字段」互斥：同一字段不得同时是不可变与已移除（否则消费方语义互诉）
     expect(IMMUTABLE_FIELDS.character.filter((f) => REMOVED_CHARACTER_FIELDS.includes(f))).toEqual([]);
   });
 
@@ -205,14 +194,14 @@ describe("工具常量", () => {
     expect(QUERY_TOOLS).toEqual([
       "get_entity",
       "search_entities",
-      "search_references", //
+      "search_references",
       "query_relationships",
       "get_outline",
       "get_outline_path",
-      "search_outline", // 大纲结构化检索（关键词 / 状态 / 标签 / 卷）
-      "get_deduction_marks", // 推演边界标记（剧情推演）
-      "get_chapter_text", // 章正文只读
-      "search_manuscript", // 正文检索（跨章 LIKE，回命中章 + 片段）
+      "search_outline",
+      "get_deduction_marks",
+      "get_chapter_text",
+      "search_manuscript",
       "compute_state",
       "get_delta_history",
       "get_entity_summary",
@@ -305,7 +294,6 @@ describe("工具常量", () => {
       "submit_deduction_round",
       "submit_annotations",
     ]);
-    // 提案工具的 details 另行由 PROPOSAL_TOOLS 表达（投影层取并集）：两份清单不重叠
     expect(TOOL_DETAILS_TO_CLIENT.filter((name) => (PROPOSAL_TOOLS as readonly string[]).includes(name))).toEqual(
       [],
     );
@@ -319,19 +307,16 @@ describe("工具常量", () => {
 
   it("批注工具 1 个、独立成组、不属于 AUTO_TOOLS（写自己的产出，不是只读查询）", () => {
     expect(ANNOTATION_TOOLS).toEqual(["submit_annotations"]);
-    // 不并入 DEDUCTION_TOOLS：两组门控字段不同（推演会话 vs 审稿那一轮）
     expect(DEDUCTION_TOOLS.filter((name) => (ANNOTATION_TOOLS as readonly string[]).includes(name))).toEqual([]);
     expect(AUTO_TOOLS.filter((name) => (ANNOTATION_TOOLS as readonly string[]).includes(name))).toEqual([]);
   });
 
   it("分组无重叠且全量 64 个", () => {
-    expect(AUTO_TOOLS).toHaveLength(23); // get_chapter_text、get_deduction_marks（剧情推演）、search_outline / search_manuscript（千章导航）
-    expect(COMMON_TOOLS).toEqual(["web_search", "fetch_content"]); // 通用工具：两种工作区都注册
-    expect(TOOL_NAMES).toHaveLength(64); // 44 + 练习七个（四只读 + 三写 AI 产出，均自动）+ 推演一个 + 批注一个 + 通用两个 + 大纲文本更新提案 + 千章导航两个
- // 各分组互不重叠
+    expect(AUTO_TOOLS).toHaveLength(23);
+    expect(COMMON_TOOLS).toEqual(["web_search", "fetch_content"]);
+    expect(TOOL_NAMES).toHaveLength(64);
     const all = [...QUERY_TOOLS, ...ANALYSIS_TOOLS, ...HOOK_ANALYSIS_TOOLS, ...COMMON_TOOLS, ...PRACTICE_TOOLS, ...DEDUCTION_TOOLS, ...ANNOTATION_TOOLS, ...PROPOSAL_TOOLS, ...EXECUTOR_TOOLS];
     expect(new Set(all).size).toBe(all.length);
- // 全量集合 = 各分组之和
     expect(new Set(TOOL_NAMES)).toEqual(new Set(all));
   });
 });
@@ -341,20 +326,19 @@ describe("工作区类型常量（kind，2026-10）", () => {
     expect(WORKSPACE_DIRS).toEqual({ novel: "books", practice: "practice" });
     expect(WORKSPACE_KINDS).toEqual(["novel", "practice"]);
     expect(DEFAULT_WORKSPACE_KIND).toBe("novel");
-    expect(DEFAULT_WORKSPACE_KIND).toBe(WORKSPACE_KINDS[0]); // 缺省 = 目录表首键（同一份定义）
+    expect(DEFAULT_WORKSPACE_KIND).toBe(WORKSPACE_KINDS[0]);
     expectTypeOf<WorkspaceKind>().toEqualTypeOf<"novel" | "practice">();
   });
 
   it("resolveWorkspaceKind 唯一兜底函数：合法值原样；缺值 / 非字符串 / 未知值 → novel", () => {
     expect(resolveWorkspaceKind("novel")).toBe("novel");
     expect(resolveWorkspaceKind("practice")).toBe("practice");
- // 三态兜底（旧文件缺 kind / 非法值）
     expect(resolveWorkspaceKind(undefined)).toBe("novel");
     expect(resolveWorkspaceKind(null)).toBe("novel");
     expect(resolveWorkspaceKind("x")).toBe("novel");
     expect(resolveWorkspaceKind(42)).toBe("novel");
     expect(resolveWorkspaceKind({ kind: "practice" })).toBe("novel");
-    expect(resolveWorkspaceKind("__proto__")).toBe("novel"); // 原型链键不得被认作合法类型
+    expect(resolveWorkspaceKind("__proto__")).toBe("novel");
   });
 });
 
@@ -363,7 +347,6 @@ describe("工具 scope 与工作区映射（2026-10）", () => {
     expect(TOOL_SCOPES).toEqual(["novel", "practice", "common"]);
     expectTypeOf<ToolScope>().toEqualTypeOf<"novel" | "practice" | "common">();
     expect(WORKSPACE_TOOL_SCOPES).toEqual({ novel: ["novel", "common"], practice: ["practice", "common"] });
- // 覆盖全部工作区类型（新增 kind 而不定义 scope 集合 = 装配层取不到映射）
     expect(Object.keys(WORKSPACE_TOOL_SCOPES).sort()).toEqual([...WORKSPACE_KINDS].sort());
   });
 
@@ -402,8 +385,6 @@ describe("章级历史快照常量（2026-11，2026-12 分桶）", () => {
     expect(SNAPSHOT_BUDGET_MULTIPLIER).toBe(15);
   });
 
-  // 三段分桶之和 = 单章上限；预算倍数 = 单章上限。只改其中一项会被另一项静默压回，
-  // 表现为「历史莫名很短」且不报错——这里把 AGENTS.md 的散文约束变成红绿信号。
   it("单章上限 = 三段之和，且预算倍数与上限同值", () => {
     expect(MAX_SNAPSHOTS_PER_DOCUMENT).toBe(
       SNAPSHOT_RECENT_KEEP + SNAPSHOT_DAILY_BUCKETS + SNAPSHOT_WEEKLY_BUCKETS,

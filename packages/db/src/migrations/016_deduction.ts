@@ -1,13 +1,6 @@
-// 迁移 016：剧情推演三表（deduction_sessions / deduction_rounds / deduction_drafts），2026-11
-// 语义与不变式见 `docs/db/30-db-deduction.md`「剧情推演三表」、设计见 `docs/design/70-deduction.md`：一次推演 =
-// 从某一章长出的树（rounds 存每轮三条同刻同构候选），副大纲（drafts）= 冻结的一条路径、与树脱钩；三表**不进**
-// 小说语义（不参与 Delta / 关系表 / 回收站 / 章序 / 码字统计）。**无外键、无索引**（同 practice 先例）：跨表引用
-// （`session_id` / `parent_candidate_id` / `selected_candidate_id` / `anchor` 章 id）存在性由写入侧守卫；纯 DDL、无需回填；幂等 = CREATE ... IF NOT EXISTS + user_version 门控。
-
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";
 
-/** v16 剧情推演三表 DDL（列序与 CREATE_TABLES_SQL 逐字同形；三表无外键、无索引） */
 const DEDUCTION_TABLES_DDL = `
 CREATE TABLE IF NOT EXISTS deduction_sessions (
   id         TEXT PRIMARY KEY,   -- 'dd-*'

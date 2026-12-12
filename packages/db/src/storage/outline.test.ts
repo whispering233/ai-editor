@@ -1,4 +1,3 @@
-// outline.json 存储模块测试：读写 / 缺失语义 / 损坏抛错 / 节点查找 / 版本戳更新 / 路径
 import { beforeEach, describe, expect, it } from "vitest";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,7 +24,6 @@ beforeEach(() => {
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 构造一个严格三层的大纲树（卷→章→场景） */
 function makeTree(): OutlineFileTree {
   return {
     id: "root",
@@ -56,7 +54,6 @@ function makeTree(): OutlineFileTree {
   };
 }
 
-/** 收集树上所有节点的 updated_at 快照（id → updated_at） */
 function allUpdatedAt(tree: OutlineFileTree): Record<string, string> {
   const map: Record<string, string> = {};
   const visit = (n: OutlineFileNode): void => {
@@ -92,7 +89,7 @@ describe("readOutlineFile", () => {
   });
 
   it("顶层结构不符抛错（id/type/schema_version/children 任一缺失）", () => {
-    writeFileSync(join(dir, OUTLINE_FILE_NAME), '{"id":"root","type":"root","children":[]}', "utf8"); // 缺 schema_version
+    writeFileSync(join(dir, OUTLINE_FILE_NAME), '{"id":"root","type":"root","children":[]}', "utf8");
     expect(() => readOutlineFile(dir)).toThrow(/顶层结构不符/);
     writeFileSync(join(dir, OUTLINE_FILE_NAME), '{"id":"vol-1","type":"volume","schema_version":1,"children":[]}', "utf8");
     expect(() => readOutlineFile(dir)).toThrow(/顶层结构不符/);
@@ -105,7 +102,6 @@ describe("findOutlineNode", () => {
     expect(findOutlineNode(tree, "vol-1")?.title).toBe("第一卷");
     expect(findOutlineNode(tree, "ch-1")?.title).toBe("第一章");
     expect(findOutlineNode(tree, "sc-2")?.title).toBe("拜入山门");
- // 无 children 的卷（vol-2）也能被找到
     expect(findOutlineNode(tree, "vol-2")?.title).toBe("第二卷");
   });
 
@@ -125,7 +121,6 @@ describe("touchOutlineNode（版本戳统一更新）", () => {
 
     expect(after["ch-1"]).toBe(t1);
     expect(after["ch-1"]).not.toBe(before["ch-1"]);
- // 其余节点（含父卷与子场景）版本戳不变
     for (const id of Object.keys(after)) {
       if (id !== "ch-1") expect(after[id]).toBe(before[id]);
     }
@@ -151,7 +146,6 @@ describe("updateOutlineNode（字段更新 + 版本戳统一更新）", () => {
     for (const id of Object.keys(after)) {
       if (id !== "sc-1") expect(after[id]).toBe(before[id]);
     }
- // 修改的是树内同一引用（就地修改）
     expect(findOutlineNode(tree, "sc-1")?.title).toBe("灵根测试失败");
   });
 

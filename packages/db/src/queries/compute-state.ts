@@ -1,6 +1,3 @@
-// 状态计算（computeState）：按**章序前缀**累积 Delta，批量取数 = listDeltasByNodes（一次 IN + 一次 readOutlineFile，取代逐章 O(章数) 次文件读）；章序 = deriveChapterOrder、树路径 = getOutlinePathIds。
-// 口径与不变式（字段点分路径、plot_edge 不参与、appliedDeltas 增长）见 docs/design/10-data-model.md §4；端点与 404 映射见 docs/api/50-api-delta.md §POST /api/v1/delta/compute。
-
 import type {
   AppliedDelta,
   AppliedDeltaSkippedChange,
@@ -17,8 +14,6 @@ import { readFieldPath, writeFieldPath } from "./field-path.js";
 import { deriveChapterOrder, type ChapterOrderInfo } from "./outline-ops.js";
 import { findOutlineNode, getOutlinePathIds, readOutlineFile } from "../storage/outline.js";
 
-/** 应用单条 change（四段语义与冲突标注**单源** = docs/design/10-data-model.md §4）：`set` / `update` 走字段路径，未命中 → 跳过 + 标 conflicts（**不抛 409**）；`add` / `remove` 只认顶层数组、不走点分路径。
- * 防御：非数组 / 非对象 change **静默跳过**（changes 列来自 JSON 解析，坏项不得打挂整条计算；仅 `set` / `update` 定义路径冲突）。 */
 function applyChange(
   state: Record<string, unknown>,
   change: DeltaChange,
@@ -30,13 +25,13 @@ function applyChange(
   if (change === null || typeof change !== "object") return;
   const { field, op } = change;
   switch (op) {
-    case "set": // set：按字段路径写入（嵌套路径未命中 → 跳过 + 冲突标注）
+    case "set":
       if (!writeFieldPath(state, field, change.to)) {
         skipped.push({ index, field, expected: change.from, actual: undefined });
         conflicts.push({ deltaId, field, expected: change.from, actual: undefined });
       }
       break;
-    case "update": { // update：旧值 → 新值，校验当前值 === from（路径未命中同不走写入 → 冲突）
+    case "update": {
       const { found, value } = readFieldPath(state, field);
       if (found && value === change.from && writeFieldPath(state, field, change.to)) break;
       const actual = found ? value : undefined;
@@ -44,12 +39,12 @@ function applyChange(
       conflicts.push({ deltaId, field, expected: change.from, actual });
       break;
     }
-    case "add": // add：按 value 向数组追加（非数组静默跳过；不走点分路径）
+    case "add":
       if (Array.isArray(state[field])) {
         (state[field] as unknown[]).push(change.value);
       }
       break;
-    case "remove": // remove：按值匹配移除首个（值不存在静默忽略；非数组静默跳过）
+    case "remove":
       if (Array.isArray(state[field])) {
         const arr = state[field] as unknown[];
         const idx = arr.findIndex((v) => v === change.value);
@@ -73,23 +68,21 @@ function resolveProgressChapterNumber(
     case "chapter":
       return numberOf(node.id);
     case "scene":
- // 路径 = [root, (vol), (ch), scene]——从末段前一项回溯找章（章直挂 root 时同样命中）
       for (let i = path.length - 2; i >= 0; i--) {
         const ancestor = path[i];
         if (findOutlineNode(tree, ancestor)?.type === "chapter") return numberOf(ancestor);
       }
-      return 0; // 防御：无章祖先（严格三层下不可达）
+      return 0;
     case "volume": {
       const chapters = (node.children ?? []).filter((c) => c.type === "chapter" && c.deleted !== true);
       const last = chapters[chapters.length - 1];
       return last === undefined ? 0 : numberOf(last.id);
     }
     default:
-      return 0; // root：只返回初始值
+      return 0;
   }
 }
 
-/** 批量 Delta 结果 → 按触发节点分组（组内保持全局 order ASC——listDeltasByNodes 已按 order 升序，同节点内的相对序因此天然正确）。 */
 function groupDeltasByNode(deltas: readonly DeltaRecord[]): Map<string, DeltaRecord[]> {
   const byNode = new Map<string, DeltaRecord[]>();
   for (const delta of deltas) {
@@ -100,31 +93,22 @@ function groupDeltasByNode(deltas: readonly DeltaRecord[]): Map<string, DeltaRec
   return byNode;
 }
 
-/**
- * 计算实体到达指定大纲节点时的累积状态（POST /api/v1/delta/compute）：口径与响应字段见 docs/api/50-api-delta.md §POST /api/v1/delta/compute。
- * atNodeId 缺失由路由层映射 404（本层 `getOutlinePathIds` 抛错），目标实体不存在或已软删返回 **null**（路由层映射 404）。
- */
 export function computeState(
   db: Db,
   outlineDir: string,
   input: { targetType: string; targetId: string; atNodeId: string },
 ): ComputeStateResult | null {
- // 1. 目标实体：不存在或已软删 → null（路由层映射 404 ENTITY_NOT_FOUND）
   const entity = getEntity(db, input.targetId);
   if (entity === null) return null;
 
- // 2. 树路径（根 → at_node；缺失节点抛错——路由层前置校验后的调用方 bug，不捕获）
   const tree = readOutlineFile(outlineDir);
   const path = getOutlinePathIds(tree, input.atNodeId);
 
- // 3. state 基座：初始 data 深拷贝（每次计算独立，不污染实体行）
   const state: Record<string, unknown> = structuredClone(entity.data);
 
   const appliedDeltas: AppliedDelta[] = [];
   const conflicts: DeltaConflict[] = [];
 
- // 4. 章序前缀（deriveChapterOrder 已是先序升序，filter 保持升序）→ 一次批量取数，
- // 再按（章序 ASC, 章内 order ASC）累积（分组回放，同节点内相对序保持）
   const chapterOrder = deriveChapterOrder(outlineDir);
   const progressChapter = resolveProgressChapterNumber(tree, path, chapterOrder, input.atNodeId);
   const prefixChapters = chapterOrder.filter((c) => c.chapterNumber <= progressChapter);
@@ -133,7 +117,7 @@ export function computeState(
   );
   for (const chapter of prefixChapters) {
     for (const delta of deltasByNode.get(chapter.chapterId) ?? []) {
-      if (delta.targetId !== input.targetId) continue; // 只取目标实体的 Delta
+      if (delta.targetId !== input.targetId) continue;
       const skipped: AppliedDeltaSkippedChange[] = [];
       const changes = delta.changes;
       for (let i = 0; i < changes.length; i++) {
@@ -142,9 +126,9 @@ export function computeState(
       const applied: AppliedDelta = {
         nodeId: delta.nodeId,
         description: delta.description,
-        changes, // 原样 changes 数组（本模块不修改，可安全共享引用）
+        changes,
       };
-      if (skipped.length > 0) applied.skipped = skipped; // 仅该 delta 有跳过时出现
+      if (skipped.length > 0) applied.skipped = skipped;
       appliedDeltas.push(applied);
     }
   }

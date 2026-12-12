@@ -1,10 +1,3 @@
-// 018 迁移测试（annotation_records 新增 kind 列：批注意见类型，纯 DDL + 存量行回填 general）
-//
-// 覆盖：
-// - v17 库跑 018：`kind` 追加为**末列**（ALTER TABLE 只能追加；fresh DDL 必须同序）、
-//   存量行回填 `general`、既有表数据完好
-// - 空库路径与迁移路径的 annotation_records 结构对等由 017_annotations.test.ts 断言（本文件不重复）
-// - 重复执行幂等（版本已对齐无 pending；手工回退版本重跑不撞 duplicate column）
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
@@ -14,7 +7,6 @@ import { entityCount, tableStructure, tempDb, type TableStructure } from "../tes
 
 const T1 = "2026-12-08T10:00:00Z";
 
-/** v17 的 annotation_records 形状（018 之前；kind 尚不存在） */
 const V17_COLUMNS = [
   "id",
   "chapter_id",
@@ -41,7 +33,6 @@ CREATE TABLE annotation_records (
 let db: Db;
 const temp = tempDb("ai-editor-db-migration-018-");
 
-/** 造 v17 库：当前 DDL 库把 annotation_records 换回 v17 形状 + 一条旧批注 + 一条实体 */
 function createV17Db(path: string): Db {
   const d = temp.track(openDatabase(path));
   d.exec("DROP TABLE IF EXISTS annotation_records;");
@@ -66,14 +57,14 @@ function columnInfo(d: Db): TableStructure["columns"] {
 }
 
 beforeEach(() => {
-  db = temp.open(); // 空库路径：CREATE_TABLES_SQL 建出全部表（user_version = 0）
+  db = temp.open();
 });
 
 describe("迁移 018（v17 → v18：段落批注 kind 列）", () => {
   it("v17 库前向迁移：kind 追加为末列、旧行回填 general、重复执行幂等", () => {
-    closeDatabase(db); // 改用 v17 夹具库（同一 data.db 不能同时开两个连接）
+    closeDatabase(db);
     db = createV17Db(temp.dbPath);
-    expect(columnInfo(db).map((c) => c.name)).toEqual([...V17_COLUMNS]); // 前置：v17 无 kind
+    expect(columnInfo(db).map((c) => c.name)).toEqual([...V17_COLUMNS]);
 
     const { applied } = runMigrations(db, { dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([18]);
@@ -90,9 +81,8 @@ describe("迁移 018（v17 → v18：段落批注 kind 列）", () => {
 
     const old = db.prepare("SELECT kind FROM annotation_records WHERE id = 'ann-old'").get() as { kind: string };
     expect(old.kind).toBe("general");
-    expect(entityCount(db)).toBe(1); // 纯 DDL：既有数据不动
+    expect(entityCount(db)).toBe(1);
 
-    // 幂等：版本已对齐 → 无 pending；手工回退版本重跑 → hasColumn 守卫，不撞 duplicate column
     expect(runMigrations(db, { dbPath: temp.dbPath }).applied).toEqual([]);
     setUserVersion(db, 17);
     expect(() => runMigrations(db, { dbPath: temp.dbPath })).not.toThrow();

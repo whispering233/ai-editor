@@ -1,7 +1,3 @@
-// 查询工具测试：query_relationships
-// 覆盖：depth=1 直接关系（含联表 name）/ 端点过滤 / relation_type 过滤 /
-// 端点软删不可见（实体端点软删 / 大纲节点软删均不可见）/
-// depth=3 全量路径结构
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -16,7 +12,6 @@ const temp = tempToolFixture("ai-editor-tools-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一,场景二]] 的大纲树（sc-1/sc-2 可作关系端点） */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -49,7 +44,6 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-/** 种子：大纲树 + 角色阿强/阿珍 + 一条 ally 关系，返回 id */
 function seedBase(): { charA: string; charB: string } {
   writeOutlineFile(temp.dir, seedOutlineTree());
   const charA = createEntity(temp.db, { type: "character", name: "阿强" }).id;
@@ -62,7 +56,6 @@ function seedBase(): { charA: string; charB: string } {
   return { charA, charB };
 }
 
-/** 直接改 outline.json 软删指定节点（temp.db 无大纲软删 API，测试直写，compute-state.test.ts 同款） */
 function softDeleteNode(nodeId: string): void {
   const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId);
@@ -83,7 +76,7 @@ describe("query_relationships depth=1", () => {
     expect(rel.targetId).toBe(charB);
     expect(rel.targetName).toBe("阿珍");
     expect(rel.relationType).toBe("ally");
-    expect(result.paths).toBeUndefined(); // depth=1 无路径
+    expect(result.paths).toBeUndefined();
   });
 
   it("端点过滤（source_id/target_id）与 relation_type 过滤", () => {
@@ -115,7 +108,6 @@ describe("query_relationships depth=1", () => {
     );
     softDeleteNode("sc-1");
     const result = runQueryRelationships(makeCtx(), { depth: 1 });
- // 只剩 charA → charB 的 ally；appears_in 因端点软删不可见
     expect(result.relations.map((r) => r.relationType)).toEqual(["ally"]);
   });
 });
@@ -130,13 +122,11 @@ describe("query_relationships depth=2/3", () => {
     createRelation(temp.db, { sourceType: "character", sourceId: b, targetType: "character", targetId: c, relationType: "rival" }, temp.dir);
 
     const result = runQueryRelationships(makeCtx(), { depth: 3, source_id: a });
-    expect(result.relations).toHaveLength(1); // relations 按过滤条件返回
+    expect(result.relations).toHaveLength(1);
     expect(result.paths).toBeDefined();
- // 路径 a→b 与 a→b→c
     const paths = result.paths!;
     expect(paths.some((p) => p.nodes.map((n) => n.id).join(">") === `${a}>${b}`)).toBe(true);
     expect(paths.some((p) => p.nodes.map((n) => n.id).join(">") === `${a}>${b}>${c}`)).toBe(true);
- // 路径边携带关系类型与名称
     const twoHop = paths.find((p) => p.nodes.length === 3)!;
     expect(twoHop.edges).toEqual([
       { from: a, to: b, relationType: "ally" },
@@ -152,7 +142,7 @@ describe("query_relationships depth=2/3", () => {
     const c = createEntity(temp.db, { type: "character", name: "阿刚" }).id;
     createRelation(temp.db, { sourceType: "character", sourceId: a, targetType: "character", targetId: b, relationType: "ally" }, temp.dir);
     createRelation(temp.db, { sourceType: "character", sourceId: b, targetType: "character", targetId: c, relationType: "rival" }, temp.dir);
-    softDeleteEntity(temp.db, b, T0); // 中间端点软删 → 全图不可达
+    softDeleteEntity(temp.db, b, T0);
 
     const result = runQueryRelationships(makeCtx(), { depth: 3 });
     expect(result.paths).toEqual([]);

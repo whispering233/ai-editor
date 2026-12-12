@@ -1,7 +1,3 @@
-// 执行类工具测试：关系（add_relation / remove_relation）
-// 覆盖：写路径正确性（端点类型透传 / metadata 透传 / 判重 RELATION_EXISTS 抛错 /
-// 端点不存在抛错）、remove_relation **物理删**（不置 deleted_at、不进回收站）、
-// 0 行影响抛错（fail-fast）
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -16,7 +12,6 @@ const temp = tempToolFixture("ai-editor-tools-exec-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一]] 的大纲树 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -107,7 +102,6 @@ describe("add_relation", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
- // 章源端 → 落库
     const ok = executeAddRelation(
       makeCtx(),
       makeProposal("propose_add_relation", {
@@ -119,7 +113,6 @@ describe("add_relation", () => {
       }),
     );
     expect(ok.id).toMatch(/^rel-/);
- // 场景源端 → 拒（绕过 REST 的手工提案也不得落库）
     expect(() =>
       executeAddRelation(
         makeCtx(),
@@ -132,7 +125,6 @@ describe("add_relation", () => {
         }),
       ),
     ).toThrow(/伏笔锚点须为章/);
- // 实体源端（反向组合）→ 拒
     expect(() =>
       executeAddRelation(
         makeCtx(),
@@ -229,7 +221,6 @@ describe("remove_relation", () => {
     const result = executeRemoveRelation(makeCtx(), makeProposal("propose_remove_relation", { relation_id: rel.id }));
     expect(result).toEqual({ id: rel.id, deleted: true });
     expect(getRelation(temp.db, rel.id as string, temp.dir)).toBeNull();
- // 物理删：回收站（deleted_at）无该关系
     expect(temp.db.prepare("SELECT id FROM relation_records WHERE id = ?").get(rel.id)).toBeUndefined();
   });
 

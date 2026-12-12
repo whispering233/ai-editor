@@ -1,9 +1,3 @@
-// 查询工具测试：get_outline / get_outline_path
-// 覆盖：分层视图（depth 1/2/3 节点数递增、volume_id 只过滤）/ 卷聚合四数（含软删不计）/
-// 所有档位都不返回 updatedAt / 缺省 = depth 1 / volume_id 不存在抛错 /
-// 软删节点整棵剔除 / 路径含 root / 节点不存在 → null / 软删节点路径 → null
-// + search_outline（C2）：三个命中面 / status+tags 组合 / volume_id / 全空抛错 /
-//   阅读序与章号 / 软删不出现 / 分页连续两次取完不重不漏
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -18,7 +12,6 @@ const temp = tempToolFixture("ai-editor-tools-outline-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 两卷树：vol-1[ch-1[sc-1,sc-2], ch-2] + vol-2[ch-3, ch-4]（章状态覆盖缺省 draft / final / revision） */
 function seedTwoVolumes(): OutlineFileTree {
   return {
     id: "root",
@@ -62,7 +55,6 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-/** 直接改 outline.json 软删指定节点（temp.db 无大纲软删 API，测试直写） */
 function softDeleteNode(nodeId: string): void {
   const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId);
@@ -72,12 +64,10 @@ function softDeleteNode(nodeId: string): void {
   writeOutlineFile(temp.dir, tree);
 }
 
-/** 结果树全部节点（先序） */
 function allNodes(nodes: readonly OutlineViewNode[]): OutlineViewNode[] {
   return nodes.flatMap((node) => [node, ...allNodes(node.children ?? [])]);
 }
 
-/** 正文字数来源：写一段正文投影（charCount = JS 字符串长度，与 with_metadata 的 textLength 同义） */
 function writeChapterText(chapterId: string, text: string): void {
   upsertDocument(temp.db, { ownerKind: "chapter", ownerId: chapterId, content: "[]", contentText: text, now: T0 });
 }
@@ -90,18 +80,16 @@ describe("get_outline", () => {
     const view: OutlineViewTree = runGetOutline(makeCtx());
     expect(view.id).toBe("root");
     expect(view.schemaVersion).toBe(1);
-    expect(view.children).toHaveLength(2); // 只到卷
+    expect(view.children).toHaveLength(2);
     expect(view.children.every((node) => node.children === undefined)).toBe(true);
-    // vol-1：2 章（ch-1 缺省 draft、ch-2 final），正文字数 3 + 2
     expect(view.children[0]!.stats).toEqual({ chapterCount: 2, charCount: 5, draftCount: 1, finalCount: 1 });
-    // vol-2：ch-3 revision 既不计 draft 也不计 final；无正文
     expect(view.children[1]!.stats).toEqual({ chapterCount: 2, charCount: 0, draftCount: 1, finalCount: 0 });
   });
 
   it("三档节点数递增：depth 1 = 卷 / 2 = 卷 + 章 / 3 = 卷 + 章 + 场景", () => {
     writeOutlineFile(temp.dir, seedTwoVolumes());
     const counts = ([1, 2, 3] as const).map((depth) => allNodes(runGetOutline(makeCtx(), { depth }).children).length);
-    expect(counts).toEqual([2, 6, 8]); // 2 卷 → +4 章 → +2 场景
+    expect(counts).toEqual([2, 6, 8]);
     const depth3 = runGetOutline(makeCtx(), { depth: 3 });
     expect(allNodes(depth3.children).map((node) => node.type)).toEqual([
       "volume", "chapter", "scene", "scene", "chapter", "volume", "chapter", "chapter",
@@ -113,7 +101,6 @@ describe("get_outline", () => {
     const view = runGetOutline(makeCtx(), { volume_id: "vol-2", depth: 2 });
     expect(view.children.map((node) => node.id)).toEqual(["vol-2"]);
     expect(view.children[0]!.children?.map((node) => node.title)).toEqual(["第三章", "第四章"]);
-    // depth=1 + volume_id：单卷地图 + 聚合
     expect(runGetOutline(makeCtx(), { volume_id: "vol-1" }).children[0]!.stats).toEqual({
       chapterCount: 2,
       charCount: 0,
@@ -163,13 +150,12 @@ describe("get_outline", () => {
 
   it("软删节点整棵剔除（不返回回收站对象）", () => {
     writeOutlineFile(temp.dir, seedTwoVolumes());
-    softDeleteNode("ch-1"); // 软删章 → 其下场景一并不可见
+    softDeleteNode("ch-1");
     const view = runGetOutline(makeCtx(), { depth: 3 });
     expect(view.children[0]!.children?.map((node) => node.id)).toEqual(["ch-2"]);
   });
 
   it("outline.json 缺失（项目刚初始化/空树）：返回空树不抛错（readOutlineFile 空树语义）", () => {
-    // 不写 outline.json（临时目录中仅 data.db）
     const view = runGetOutline(makeCtx());
     expect(view.id).toBe("root");
     expect(view.schemaVersion).toBeGreaterThanOrEqual(1);
@@ -193,7 +179,6 @@ describe("get_outline_path", () => {
     writeOutlineFile(temp.dir, seedTwoVolumes());
     softDeleteNode("sc-1");
     expect(runGetOutlinePath(makeCtx(), { node_id: "sc-1" })).toBeNull();
- // 路径中间节点软删（手改树的不一致形态）→ 同样不可见
     writeOutlineFile(temp.dir, seedTwoVolumes());
     softDeleteNode("ch-1");
     expect(runGetOutlinePath(makeCtx(), { node_id: "sc-2" })).toBeNull();
@@ -201,7 +186,6 @@ describe("get_outline_path", () => {
 });
 
 describe("search_outline", () => {
-  /** 两卷 + 直挂 root 的章（存量形态）：ch-3 在第二卷，ch-4 直挂 root（无卷归属） */
   function seedSearchTree(): OutlineFileTree {
     return {
       id: "root",
@@ -245,7 +229,6 @@ describe("search_outline", () => {
     };
   }
 
-  /** N 章同卷（每条标题都含「灵脉」），用于分页取完不重不漏 */
   function seedManyChapters(count: number): OutlineFileTree {
     return {
       id: "root",
@@ -277,7 +260,7 @@ describe("search_outline", () => {
 
   it("命中项含阅读序章号与所属卷；直挂 root 的章两项为空串；按阅读序（跨卷）", () => {
     writeOutlineFile(temp.dir, seedSearchTree());
-    const result = runSearchOutline(makeCtx(), { query: "剑" }); // 夺剑（ch-1 计划摘要）+ 断剑重铸（ch-3 标题）
+    const result = runSearchOutline(makeCtx(), { query: "剑" });
     expect(result.items).toEqual([
       {
         id: "ch-1",
@@ -295,28 +278,25 @@ describe("search_outline", () => {
         chapterNumber: 3,
         volumeId: "vol-2",
         volumeTitle: "第二卷",
-        status: "draft", // 缺省即草稿
+        status: "draft",
         tags: ["主线"],
         snippet: "断剑重铸",
       },
     ]);
     expect(result.total).toBe(2);
     expect(result.truncated).toBeUndefined();
-    // 直挂 root 的章：无卷归属（与 shared numberVisibleOutline 同口径）
     const orphan = runSearchOutline(makeCtx(), { query: "尾声" }).items[0];
     expect(orphan).toMatchObject({ id: "ch-4", chapterNumber: 4, volumeId: "", volumeTitle: "" });
   });
 
   it("status 过滤：data.status 缺省算 draft；status + tags 组合（tags 全含）", () => {
     writeOutlineFile(temp.dir, seedSearchTree());
-    // ch-2 / ch-3 / ch-4 都没有 data.status → 草稿
     expect(runSearchOutline(makeCtx(), { status: "draft" }).items.map((item) => item.id)).toEqual([
       "ch-2",
       "ch-3",
       "ch-4",
     ]);
     expect(runSearchOutline(makeCtx(), { status: "revision" }).items.map((item) => item.id)).toEqual(["ch-1"]);
-    // 全含：只要「主线」→ ch-1 / ch-3；再要「复仇」→ 只剩 ch-1
     expect(runSearchOutline(makeCtx(), { tags: ["主线"] }).items.map((item) => item.id)).toEqual(["ch-1", "ch-3"]);
     expect(runSearchOutline(makeCtx(), { tags: ["主线", "复仇"] }).items.map((item) => item.id)).toEqual(["ch-1"]);
     expect(
@@ -343,9 +323,7 @@ describe("search_outline", () => {
     writeOutlineFile(temp.dir, seedSearchTree());
     softDeleteNode("ch-2");
     expect(runSearchOutline(makeCtx(), { status: "draft" }).items.map((item) => item.id)).toEqual(["ch-3", "ch-4"]);
-    // 删掉前一章后，ch-3 仍是第 3 章（章号单源 = 服务端 deriveChapterOrder，与 get_chapter_text 同口径）
     expect(runSearchOutline(makeCtx(), { query: "重铸" }).items[0].chapterNumber).toBe(3);
-    // 卷软删 → 其章随级联不可见（不进可见章索引）
     writeOutlineFile(temp.dir, seedSearchTree());
     softDeleteNode("vol-2");
     expect(runSearchOutline(makeCtx(), { tags: ["主线"] }).items.map((item) => item.id)).toEqual(["ch-1"]);
@@ -365,7 +343,6 @@ describe("search_outline", () => {
     expect(snippet).toContain("灵脉");
     expect(snippet.startsWith("…")).toBe(true);
     expect(snippet.endsWith("…")).toBe(true);
-    // 窗宽以外的正文不出现（防整段摘要灌进上下文）
     expect(snippet.length).toBeLessThanOrEqual(2 * OUTLINE_SEARCH_SNIPPET_CHARS + "灵脉".length + 2);
   });
 
@@ -383,8 +360,8 @@ describe("search_outline", () => {
     expect(second.truncated).toBeUndefined();
     expect(second.next_offset).toBeUndefined();
     const ids = [...first.items, ...second.items].map((item) => item.id);
-    expect(new Set(ids).size).toBe(count); // 不重
-    expect(ids).toEqual(Array.from({ length: count }, (_, i) => `ch-${i + 1}`)); // 不漏、且是阅读序
+    expect(new Set(ids).size).toBe(count);
+    expect(ids).toEqual(Array.from({ length: count }, (_, i) => `ch-${i + 1}`));
     expect(first.items.map((item) => item.chapterNumber)).toEqual(
       Array.from({ length: MAX_OUTLINE_SEARCH_LIMIT }, (_, i) => i + 1),
     );

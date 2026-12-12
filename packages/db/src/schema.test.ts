@@ -1,5 +1,3 @@
-// 建表与 schema 版本管理测试
-// 临时目录建库，断言表结构 / 索引 / CHECK 约束 / user_version 读写往返
 import { beforeEach, describe, expect, it } from "vitest";
 import { getTableConfig, type SQLiteTable } from "drizzle-orm/sqlite-core";
 
@@ -30,7 +28,6 @@ beforeEach(() => {
   db = temp.open();
 });
 
-/** 查 sqlite_master 中的业务表名集合 */
 function listTables(d: Db): string[] {
   const rows = d
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
@@ -38,13 +35,11 @@ function listTables(d: Db): string[] {
   return rows.map((r) => r.name);
 }
 
-/** 查 PRAGMA index_list 中由 CREATE INDEX 语句创建的索引（排除 PRIMARY KEY 的 sqlite_autoindex_*） */
 function listIndexes(d: Db, table: string): Array<{ name: string; partial: number; origin: string }> {
   const rows = d.pragma(`index_list(${table})`) as Array<{ name: string; partial: number; origin: string }>;
   return rows.filter((i) => i.origin === "c");
 }
 
-/** 断言某操作抛出指定错误码的 SQLite 约束错误（better-sqlite3 错误码在 error.code，不在 message） */
 function expectConstraintError(fn: () => unknown, code: string): void {
   try {
     fn();
@@ -55,7 +50,6 @@ function expectConstraintError(fn: () => unknown, code: string): void {
 }
 
 describe("tables.ts 双份声明对齐", () => {
- // drizzle 侧声明（键 = 表名）
   const drizzleTables: Record<string, SQLiteTable> = {
     entities,
     relation_records: relationRecords,
@@ -74,7 +68,6 @@ describe("tables.ts 双份声明对齐", () => {
 
   it("DDL 常量与 sqliteTable 定义列级对齐（列名/类型/notNull/主键）", () => {
     const ddl = parseDdlColumns(CREATE_TABLES_SQL);
- // 表集合双向一致
     expect([...ddl.keys()].sort()).toEqual(Object.keys(drizzleTables).sort());
     for (const [tableName, table] of Object.entries(drizzleTables)) {
       const ddlCols = ddl.get(tableName);
@@ -85,9 +78,7 @@ describe("tables.ts 双份声明对齐", () => {
           { type: c.getSQLType().toLowerCase(), notNull: c.notNull, primaryKey: c.primary },
         ]),
       );
- // 列名集合一致（防漏列/多列）
       expect([...drizzleCols.keys()].sort(), `${tableName} 列名集合`).toEqual([...ddlCols!.keys()].sort());
- // 每列 type/notNull/primary 一致（防类型或约束漂移）
       for (const [colName, actual] of drizzleCols) {
         expect(actual, `${tableName}.${colName} 声明不一致`).toEqual(ddlCols!.get(colName));
       }
@@ -102,12 +93,6 @@ describe("tables.ts 双份声明对齐", () => {
   });
 });
 
-/**
- * 从 DDL 常量解析每张表的列声明（顶层两空格缩进行）：
- * ` <列名> <类型> <其余约束...>`，列名可能带双引号（"order" 关键字列）。
- * 返回 表名 → 列名 → { type: 'text'|'integer', notNull, primaryKey }。
- * 注释行（开头）、空行与表级约束行（`PRIMARY KEY (...)`——复合主键由行为测试锁定）忽略。
- */
 function parseDdlColumns(
   ddl: string,
 ): Map<string, Map<string, { type: "text" | "integer"; notNull: boolean; primaryKey: boolean }>> {
@@ -117,17 +102,14 @@ function parseDdlColumns(
     for (const line of m[2].split("\n")) {
       const trimmed = line.trim();
       if (trimmed === "" || trimmed.startsWith("--")) continue;
-      if (/^(PRIMARY KEY|UNIQUE|CHECK|FOREIGN KEY|CONSTRAINT)\b/i.test(trimmed)) continue; // 表级约束非列声明
+      if (/^(PRIMARY KEY|UNIQUE|CHECK|FOREIGN KEY|CONSTRAINT)\b/i.test(trimmed)) continue;
       const colMatch = line.match(/^\s{2}(?:"([^"]+)"|(\w+))\s+(\w+)(.*)$/);
       if (!colMatch) continue;
       const colName = colMatch[1] ?? colMatch[2];
       const rawType = colMatch[3].toLowerCase();
       const rest = colMatch[4];
       cols.set(colName, {
- // 本项目 DDL 仅 TEXT/INTEGER 两种（每列 getSQLType 输出同为 text/integer）
         type: rawType === "text" ? "text" : "integer",
- // SQLite 中（INTEGER PRIMARY KEY rowid 别名除外）主键隐式 NOT NULL——
- // DDL 文本不显式写 NOT NULL 时语义仍为 NOT NULL，与 drizzle .primaryKey 对齐
         notNull: /NOT NULL/.test(rest) || /PRIMARY KEY/.test(rest),
         primaryKey: /PRIMARY KEY/.test(rest),
       });
@@ -162,7 +144,6 @@ describe("schema.ts 建表", () => {
     const indexes = listIndexes(db, "relation_records");
     const names = indexes.map((i) => i.name).sort();
     expect(names).toEqual(["idx_relation_source", "idx_relation_target", "idx_relation_type"].sort());
- // 全部为部分索引（partial=1）
     for (const idx of indexes) {
       expect(idx.partial).toBe(1);
     }
@@ -183,19 +164,16 @@ describe("schema.ts 建表", () => {
     const insert = db.prepare(
       "INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     );
- // 非法 type：SQLITE_CONSTRAINT_CHECK
     expectConstraintError(
       () => insert.run("char-1", "invalid", "测试", "2026-08-01T10:00:00Z", "2026-08-01T10:00:00Z"),
       "SQLITE_CONSTRAINT_CHECK",
     );
- // 合法 type：六类均可插入
     for (const type of ["character", "setting", "location", "hook", "event", "timepoint"]) {
       expect(() => insert.run(`e-${type}`, type, "测试", "2026-08-01T10:00:00Z", "2026-08-01T10:00:00Z")).not.toThrow();
     }
   });
 
   it("user_version 读写往返（SCHEMA_VERSION = 18，v1→v18 走增量迁移 002→…→018）", () => {
- // 新库默认 0
     expect(getUserVersion(db)).toBe(0);
     setUserVersion(db, SCHEMA_VERSION);
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
@@ -205,7 +183,6 @@ describe("schema.ts 建表", () => {
   it("entities 有 sort_order 列（时间轴事件全局线性序，仅 event 使用，其余类型 NULL）", () => {
     const cols = db.prepare("PRAGMA table_info(entities)").all() as Array<{ name: string; dflt_value: string | null }>;
     expect(cols.some((c) => c.name === "sort_order")).toBe(true);
- // 非 event 类型插入后 sort_order 为 NULL（未显式指定走默认）
     db.prepare(
       "INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     ).run("char-1", "character", "张三", "2026-08-01T10:00:00Z", "2026-08-01T10:00:00Z");
@@ -214,10 +191,8 @@ describe("schema.ts 建表", () => {
   });
 
   it("setUserVersion 拒绝非整数版本号（防模板拼接注入面）", () => {
- // 非整数：1.5 / NaN / 字符串数字均拒绝
     expect(() => setUserVersion(db, 1.5)).toThrow(/必须是整数/);
     expect(() => setUserVersion(db, Number.NaN)).toThrow(/必须是整数/);
- // 整数正常写入
     expect(() => setUserVersion(db, 2)).not.toThrow();
     expect(getUserVersion(db)).toBe(2);
   });

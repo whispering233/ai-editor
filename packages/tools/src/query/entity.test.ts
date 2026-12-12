@@ -1,6 +1,3 @@
-// 查询工具测试：get_entity / search_entities / get_entity_summary
-// 覆盖：详情返回（data 解析）/ type 不一致 → null / 软删不可见/
-// search filters（status/tags）/ 摘要结构（character→role/description/motivation…）/ 聚合统计分布与软删不计入
 import { describe, expect, it } from "vitest";
 
 import type { ToolContext } from "../context.js";
@@ -12,7 +9,6 @@ const temp = tempToolFixture("ai-editor-tools-entity-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 工具上下文（outlineDir 本组测试用不到实体关系，仍按真实形态构造） */
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
@@ -77,7 +73,6 @@ describe("search_entities", () => {
     expect(result.items.map((i) => i.id).sort()).toEqual([charA, charC].sort());
     expect(result.total).toBe(2);
     const byId = new Map(result.items.map((i) => [i.id, i]));
- // 种子里的 status 只是旧数据残留（.passthrough 容错）——摘要不再提取它
     expect(byId.get(charA)!.summary).toEqual({ role: "主角" });
     expect(byId.get(charB)).toBeUndefined();
   });
@@ -138,20 +133,18 @@ describe("search_entities", () => {
     expect(page2.truncated).toBeUndefined();
     expect(page2.next_offset).toBeUndefined();
 
- // 越过末页不误报截断（否则模型会拿同一个 offset 反复续读）
     const beyond = runSearchEntities(makeCtx(), { type: "character", offset: 300 });
     expect(beyond.items).toEqual([]);
     expect(beyond.truncated).toBeUndefined();
   });
 
   it("limit 传 200（db clamp 上限）：超过默认 50 条时全量返回", () => {
- // 插入 60 条同名前缀实体（name 均含「批量」）；默认 listEntities limit 50 会截断
     for (let i = 0; i < 60; i++) {
       createEntity(temp.db, { type: "character", name: `批量角色${i}` });
     }
     const result = runSearchEntities(makeCtx(), { type: "character", query: "批量" });
     expect(result.total).toBe(60);
-    expect(result.items).toHaveLength(60); // limit 200 生效（非默认 50）
+    expect(result.items).toHaveLength(60);
   });
 
   it("status 匹配摘要层与 data 层一致（hook → status/payoff_timing 摘要）", () => {
@@ -184,14 +177,12 @@ describe("get_entity_summary", () => {
       name: "阿灭",
       data: { role: "反派", ability_panel: [{ name: "毒术" }] },
     });
-    softDeleteEntity(temp.db, dead.id, T0); // 软删不计入统计
+    softDeleteEntity(temp.db, dead.id, T0);
 
     const result = runGetEntitySummary(makeCtx(), { type: "character" });
     expect(result.total).toBe(2);
     expect(result.byRole).toEqual({ 主角: 1, 配角: 1 });
- // character 不再输出 byStatus（status 字段已移除）
     expect(result.byStatus).toBeUndefined();
- // 顶层分组名跨角色累加；同频按名称序
     expect(result.topAbilities).toEqual([
       { ability: "火系", count: 2 },
       { ability: "剑术", count: 1 },

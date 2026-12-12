@@ -1,5 +1,3 @@
-// DOCX 条目组装单测：包结构 / 样式 / 分页 / 页脚 / XML 安全 / 无书名页。
-// 契约 = docs/design/110-docx-export.md（§8 的 shared 条目）。
 import { describe, expect, it } from "vitest";
 import type { NovelTxtBlock } from "./novel-export.js";
 import {
@@ -9,7 +7,6 @@ import {
   type DocxEntry,
 } from "./docx-export.js";
 
-/** 覆盖：卷首章同页、后续章分页、空章、空卷、空卷后的直挂章、多卷。 */
 const BLOCKS: NovelTxtBlock[] = [
   { kind: "volume", label: "第1卷 山门" },
   { kind: "chapter", label: "第1章 初入", text: "第一段\n\n第二段", firstOfVolume: true },
@@ -92,7 +89,6 @@ describe("document.xml（正文 / 分页 / 页面）", () => {
     expect(doc).toContain('<w:pStyle w:val="BodyText"/></w:pPr><w:r><w:t xml:space="preserve">第二段</w:t>');
     expect(doc).toContain("第2章 空章");
     expect(doc).toContain("第2卷 空卷");
-    // 空章没有正文段（只在第 2 章标题与第 2 卷标题之间检查）
     const emptyChapter = doc.slice(doc.indexOf("第2章 空章"), doc.indexOf("第2卷 空卷"));
     expect(emptyChapter).not.toContain("BodyText");
   });
@@ -100,16 +96,12 @@ describe("document.xml（正文 / 分页 / 页面）", () => {
   it("分页 = 段落级 pageBreakBefore：首块不分页、卷首章同页、后续章 / 新卷 / 空卷后的直挂章分页", () => {
     const doc = content("word/document.xml");
     expect(doc.match(/<w:pageBreakBefore\/>/g)).toHaveLength(4);
-    // 第一个 pPr 必须是卷标题且无分页
     expect(doc.indexOf('<w:pStyle w:val="Heading1"/>')).toBeLessThan(doc.indexOf("<w:pageBreakBefore/>"));
-    // 卷首章：紧随第 1 卷标题后的 Heading2 没有 pageBreakBefore
     const firstVolume = doc.indexOf("第1卷 山门");
     const firstChapter = doc.indexOf("第1章 初入");
     expect(doc.slice(firstVolume, firstChapter)).not.toContain("pageBreakBefore");
-    // 空卷后的直挂章按普通章分页（firstOfVolume 未标记）
     const direct = doc.indexOf("第3章 直挂");
     expect(doc.slice(0, direct)).toContain("pageBreakBefore");
-    // 每卷另起一页
     expect(doc.slice(doc.indexOf("第2卷 空卷"), doc.indexOf("第3章 直挂"))).toContain("pageBreakBefore");
   });
 
@@ -118,7 +110,7 @@ describe("document.xml（正文 / 分页 / 页面）", () => {
     expect(doc).toContain('<w:pgSz w:w="11906" w:h="16838"/>');
     expect(doc).toContain('w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720"');
     expect(doc).toContain('<w:footerReference w:type="default" r:id="rId2"/>');
-    expect(doc).not.toContain("测试 &amp; &lt;书&gt;"); // 书名不进正文
+    expect(doc).not.toContain("测试 &amp; &lt;书&gt;");
     expect(doc).not.toContain("TOC");
   });
 });
@@ -137,7 +129,6 @@ describe("styles.xml / footer1.xml", () => {
     expect(styles).toContain('<w:outlineLvl w:val="0"/>');
     expect(styles).toContain('<w:outlineLvl w:val="1"/>');
     expect(styles).toContain('<w:ind w:firstLineChars="0"/>');
-    // 防首行缩进挂到标题：两张标题样式内都不得出现 firstLineChars="200"
     const headingStyles = styles.slice(styles.indexOf('w:styleId="Heading1"'));
     expect(headingStyles).not.toContain('w:ind w:firstLineChars="200"');
   });

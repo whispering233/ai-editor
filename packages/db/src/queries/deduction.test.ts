@@ -1,10 +1,3 @@
-// 卡 K2 剧情推演 helper 读写测试（deduction_sessions / deduction_rounds / deduction_drafts，2026-11）
-// 覆盖：会话 CRUD（列表按 updated_at 倒序、改名推进版本戳、删会话连同轮次且不碰 draft）/
-// 轮次追加与按 session 读回（created_at 升序、候选 id 与 ord 由本层生成、选中覆盖、删除幂等）/
-// 副大纲 CRUD（改名 / 整替 chapters / 已提升只读）/ markDeductionDraftPromoted 的幂等守卫 /
-// 坏 JSON 行不打挂列表（对象列降级 null、数组列降级 []）
-//
-// 注：坏 JSON 行只能用直写构造（写入口只会序列化出合法 JSON）。
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { DeductionAnchor, DeductionParams } from "@whispering233/ai-editor-shared";
@@ -37,15 +30,12 @@ const T2 = "2026-11-02T00:00:00Z";
 const OUTLINE_ANCHOR: DeductionAnchor = { kind: "outline", chapter_id: "ch-1" };
 const DRAFT_ANCHOR: DeductionAnchor = { kind: "draft", draft_id: "df-up", chapter_id: "ch-up-1" };
 
-/** 两章一轮的参数快照（章数落在 shared 区间内；labels 三格可留空 = 让 AI 自定） */
 const PARAMS: DeductionParams = { chapter_count: 2, labels: [null, "反转", null] };
 
-/** 一条候选入参（无 id / 无 ord——由 insertDeductionRound 生成） */
 function candidateInput(label: string, titles: string[]) {
   return { label, chapters: titles.map((title) => ({ title, summary: `${title}的计划摘要` })) };
 }
 
-/** 直查行数（绕过 helper，验证落库形态而非 helper 自说自话） */
 function countSessions(): number {
   return (db.prepare("SELECT COUNT(*) AS c FROM deduction_sessions").get() as { c: number }).c;
 }
@@ -53,7 +43,6 @@ function countRounds(): number {
   return (db.prepare("SELECT COUNT(*) AS c FROM deduction_rounds").get() as { c: number }).c;
 }
 
-/** 直写时间戳（helper 内部取当前时刻，同毫秒会并列——排序测试用已知时间戳构造确定次序） */
 function setSessionUpdatedAt(id: string, t: string): void {
   db.prepare("UPDATE deduction_sessions SET updated_at = ? WHERE id = ?").run(t, id);
 }
@@ -64,7 +53,6 @@ function setRoundCreatedAt(id: string, t: string): void {
   db.prepare("UPDATE deduction_rounds SET created_at = ? WHERE id = ?").run(t, id);
 }
 
-// 直写坏值（只为构造坏 JSON 行；合法写入一律走 helper）
 function corruptSessionAnchor(id: string, raw: string): void {
   db.prepare("UPDATE deduction_sessions SET anchor = ? WHERE id = ?").run(raw, id);
 }
@@ -89,12 +77,10 @@ describe("推演会话（deduction_sessions）", () => {
     expect(session.id).toMatch(/^dd-/);
     expect(session).toMatchObject({ name: "从第三章推演", anchor: OUTLINE_ANCHOR });
     expect(session.created_at).toBe(session.updated_at);
- // 详情按 id 取回（存储形态，anchor 已是对象）
     expect(getDeductionSession(db, session.id)).toEqual(session);
     expect(getDeductionSession(db, "dd-missing")).toBeNull();
     expect(listDeductionRounds(db, session.id)).toEqual([]);
 
- // draft 起点同样合法（可从副大纲继续推演）
     const fromDraft = createDeductionSession(db, { name: "继续推演", anchor: DRAFT_ANCHOR });
     expect(getDeductionSession(db, fromDraft.id)?.anchor).toEqual(DRAFT_ANCHOR);
     expect(countSessions()).toBe(2);
@@ -109,7 +95,7 @@ describe("推演会话（deduction_sessions）", () => {
     setSessionUpdatedAt(c.id, T2);
 
     const ids = listDeductionSessions(db).map((s) => s.id);
-    expect(ids.slice(0, 2)).toEqual([b.id, c.id].sort()); // 同刻按 id 升序
+    expect(ids.slice(0, 2)).toEqual([b.id, c.id].sort());
     expect(ids[2]).toBe(a.id);
   });
 
@@ -123,8 +109,8 @@ describe("推演会话（deduction_sessions）", () => {
     const fresh = getDeductionSession(db, session.id)!;
     expect(fresh.name).toBe("新名");
     expect(fresh.updated_at).toBe(renamed!.updatedAt);
-    expect(fresh.updated_at).not.toBe(T1); // 版本戳推进
-    expect(fresh.anchor).toEqual(OUTLINE_ANCHOR); // 起点创建后不可改
+    expect(fresh.updated_at).not.toBe(T1);
+    expect(fresh.anchor).toEqual(OUTLINE_ANCHOR);
 
     expect(renameDeductionSession(db, "dd-missing", "新名")).toBeNull();
     expect(countSessions()).toBe(1);
@@ -151,10 +137,10 @@ describe("推演会话（deduction_sessions）", () => {
     expect(countRounds()).toBe(2);
 
     expect(deleteDeductionSession(db, target.id)).toBe(true);
-    expect(listDeductionRounds(db, target.id)).toEqual([]); // 轮次随会话消失
-    expect(listDeductionRounds(db, other.id)).toHaveLength(1); // 别的会话的轮次不动
+    expect(listDeductionRounds(db, target.id)).toEqual([]);
+    expect(listDeductionRounds(db, other.id)).toHaveLength(1);
     expect(getDeductionSession(db, other.id)).not.toBeNull();
-    expect(getDeductionDraft(db, draft.id)).not.toBeNull(); // draft 与树脱钩：不级联删
+    expect(getDeductionDraft(db, draft.id)).not.toBeNull();
 
     expect(deleteDeductionSession(db, target.id)).toBe(false);
   });
@@ -172,8 +158,8 @@ describe("轮次（deduction_rounds）", () => {
 
     expect(round.id).toMatch(/^dr-/);
     expect(round.session_id).toBe(session.id);
-    expect(round.parent_candidate_id).toBeNull(); // 缺省 = 根轮
-    expect(round.selected_candidate_id).toBeNull(); // 未选
+    expect(round.parent_candidate_id).toBeNull();
+    expect(round.selected_candidate_id).toBeNull();
     expect(round.params).toEqual(PARAMS);
     expect(round.candidates.map((c) => c.ord)).toEqual([0, 1, 2]);
     expect(round.candidates.map((c) => c.label)).toEqual(["甲", "乙", "丙"]);
@@ -181,7 +167,6 @@ describe("轮次（deduction_rounds）", () => {
     expect(round.candidates[0]!.chapters.map((c) => c.ord)).toEqual([0, 1]);
     expect(round.candidates[0]!.chapters[0]!.title).toBe("一");
 
- // 读回同一份（存储形态一致——写入返回值不是自说自话）
     expect(listDeductionRounds(db, session.id)).toEqual([round]);
   });
 
@@ -197,13 +182,12 @@ describe("轮次（deduction_rounds）", () => {
       candidates,
     });
     insertDeductionRound(db, { sessionId: other.id, params: PARAMS, candidates });
- // 后写入的那轮反而更早（排序键是 created_at，不是插入序）
     setRoundCreatedAt(first.id, T2);
     setRoundCreatedAt(second.id, T1);
 
     const rounds = listDeductionRounds(db, session.id);
     expect(rounds.map((r) => r.id)).toEqual([second.id, first.id]);
-    expect(rounds[0]!.parent_candidate_id).toBe(first.candidates[0]!.id); // 树靠这列重建
+    expect(rounds[0]!.parent_candidate_id).toBe(first.candidates[0]!.id);
     expect(rounds[1]!.parent_candidate_id).toBeNull();
   });
 
@@ -219,11 +203,10 @@ describe("轮次（deduction_rounds）", () => {
     expect(setSelectedCandidate(db, round.id, round.candidates[1]!.id)).toBe(true);
     const afterFirst = listDeductionRounds(db, session.id)[0]!;
     expect(afterFirst.selected_candidate_id).toBe(round.candidates[1]!.id);
-    expect(afterFirst.created_at).toBe(T1); // 选中不改排序键
+    expect(afterFirst.created_at).toBe(T1);
 
     expect(setSelectedCandidate(db, round.id, round.candidates[2]!.id)).toBe(true);
     expect(listDeductionRounds(db, session.id)[0]!.selected_candidate_id).toBe(round.candidates[2]!.id);
- // 候选本体不可变（选中不改 candidates）
     expect(listDeductionRounds(db, session.id)[0]!.candidates).toEqual(round.candidates);
 
     expect(setSelectedCandidate(db, "dr-missing", round.candidates[0]!.id)).toBe(false);
@@ -239,7 +222,7 @@ describe("轮次（deduction_rounds）", () => {
 
     expect(deleteDeductionRound(db, round.id)).toBe(true);
     expect(listDeductionRounds(db, session.id)).toEqual([]);
-    expect(getDeductionSession(db, session.id)).not.toBeNull(); // 会话本身不动
+    expect(getDeductionSession(db, session.id)).not.toBeNull();
     expect(deleteDeductionRound(db, round.id)).toBe(false);
   });
 
@@ -254,9 +237,9 @@ describe("轮次（deduction_rounds）", () => {
     setRoundCreatedAt(good.id, T2);
     corruptRoundParams(broken.id, "{ 不是 JSON");
     corruptRoundCandidates(broken.id, "not-json");
-    corruptRoundCandidates(brokenArray.id, '{"oops":true}'); // 合法 JSON 但不是数组
+    corruptRoundCandidates(brokenArray.id, '{"oops":true}');
 
-    const rounds = listDeductionRounds(db, session.id); // 不抛错
+    const rounds = listDeductionRounds(db, session.id);
     expect(rounds).toHaveLength(3);
     expect(rounds[0]!).toMatchObject({ id: broken.id, params: null, candidates: [] });
     expect(rounds[1]!).toMatchObject({ id: brokenArray.id, params: PARAMS, candidates: [] });
@@ -287,7 +270,6 @@ describe("副大纲（deduction_drafts）", () => {
     expect(draft.created_at).toBe(draft.updated_at);
     expect(getDeductionDraft(db, draft.id)).toEqual(draft);
     expect(getDeductionDraft(db, "df-missing")).toBeNull();
- // 详情读回的章 id 就是传入的最终 id（提升时原样写入 outline.json，不重新分配）
     expect(getDeductionDraft(db, draft.id)!.chapters.map((c) => c.id)).toEqual(["ch-gen-1", "ch-gen-2"]);
   });
 
@@ -306,7 +288,6 @@ describe("副大纲（deduction_drafts）", () => {
     setDraftUpdatedAt(b.id, T2);
     expect(listDeductionDrafts(db).map((d) => d.id)).toEqual([b.id, a.id]);
 
- // 省略 chapters = 不改（部分更新口径同 practice 的 brief）
     const renamed = updateDeductionDraft(db, a.id, { name: "改名后的甲" });
     expect(renamed).not.toBeNull();
     const afterRename = getDeductionDraft(db, a.id)!;
@@ -314,7 +295,6 @@ describe("副大纲（deduction_drafts）", () => {
     expect(afterRename.chapters.map((c) => c.id)).toEqual(["ch-a-1"]);
     expect(afterRename.updated_at).toBe(renamed!.updatedAt);
 
- // chapters 给出即整体替换（合并 / 缺省章 = 删除由写入侧算好后传入）
     const replaced = updateDeductionDraft(db, a.id, {
       chapters: [
         { id: "ch-a-1", title: "一（改）", summary: "新摘要" },
@@ -323,7 +303,7 @@ describe("副大纲（deduction_drafts）", () => {
     });
     expect(replaced).not.toBeNull();
     const afterReplace = getDeductionDraft(db, a.id)!;
-    expect(afterReplace.name).toBe("改名后的甲"); // name 省略 = 保留
+    expect(afterReplace.name).toBe("改名后的甲");
     expect(afterReplace.chapters.map((c) => c.id)).toEqual(["ch-a-1", "ch-a-2"]);
     expect(afterReplace.chapters[0]!.title).toBe("一（改）");
 
@@ -343,11 +323,9 @@ describe("副大纲（deduction_drafts）", () => {
     expect(promoted.promoted_at).toBe(T1);
     expect(promoted.updated_at).toBe(T1);
 
- // 幂等守卫：重试 / 重复点击不得改写第一次的落地时刻
     expect(markDeductionDraftPromoted(db, draft.id, T2)).toBe(false);
     expect(getDeductionDraft(db, draft.id)!.promoted_at).toBe(T1);
 
- // 已提升 ⇒ 只读（否则改了生成章会与 outline.json 里同 id 的副本静默分叉）
     expect(updateDeductionDraft(db, draft.id, { name: "想改" })).toBeNull();
     expect(updateDeductionDraft(db, draft.id, { chapters: [] })).toBeNull();
     const untouched = getDeductionDraft(db, draft.id)!;

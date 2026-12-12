@@ -1,25 +1,18 @@
-// 章区间范围：四条正文出口（md / TXT / EPUB / DOCX）共用的**唯一解析点**（契约 = docs/api/10-api-project.md「章区间范围」）。过滤只发生在导出取数层、**编号不重编**（范围内的「第 7 章」仍是全书第 7 章）；区间内一章都没命中的卷整体不输出。
-// 解析失败（id 不存在 / 不可见 / 不是章 / `to` 早于 `from` / 范围内无可见章）不抛 HTTP 语义——shared 不 import 错误码，这里只报「为什么不行」，由调用方转 400。
-
 import type { VisibleOutlineNumbering } from "./outline-numbering.js";
 
-/** 区间入参（都省略 = 全书） */
 export interface NovelRangeInput {
   fromChapterId?: string;
   toChapterId?: string;
 }
 
-/** 解析失败的原因（server 按它出 400 文案；shared 不认 HTTP） */
 export type NovelRangeFailureReason =
-  | "chapter_not_found" // id 不在可见章序列里（不存在 / 已软删 / 不是章 / 不可见）
-  | "reversed"; // to 早于 from
+  | "chapter_not_found"
+  | "reversed";
 
 export type NovelRangeResult =
   | { ok: true; chapterIds: ReadonlySet<string> }
   | { ok: false; reason: NovelRangeFailureReason };
 
-/** 把「起点 / 终点章 id」解析成**要导出的章 id 集合**（按全书可见章序切片，含两端）。两个 id 都必须是**可见章**：可见章序以外的一切（软删章、卷、场、拼错的 id）
- * 一律按 `chapter_not_found` 拒绝——静默忽略会让作者以为导出了整段，实际少了几章。 */
 export function resolveNovelRange(
   numbering: VisibleOutlineNumbering,
   range: NovelRangeInput,
@@ -35,6 +28,5 @@ export function resolveNovelRange(
     return { ok: false, reason: "chapter_not_found" };
   }
   if (end < start) return { ok: false, reason: "reversed" };
-  // 两端都是合法索引 ⇒ 切片长度必然 ≥ 1（「全书没有可见章」由调用方在更早处拦：本书还没有章节）
   return { ok: true, chapterIds: new Set(order.slice(start, end + 1)) };
 }

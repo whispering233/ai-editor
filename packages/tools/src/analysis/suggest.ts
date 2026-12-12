@@ -1,48 +1,36 @@
-// 分析类工具：suggest_connections（潜在关系发现）——信号 S1/S2、已存在关系跳过与取条上限见 docs/api/tool-calling.md §分析类。
-// 数据只经 db 查询层（getEntity / listEntities / listRelations）+ 纯函数图分析，无原生 SQL；全量候选 × 信号计算是长任务候选。
-
 import { getEntity, listEntities, listRelations } from "@whispering233/ai-editor-db";
 import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { buildEntityGraph, intersectSets, isEntityType, throwIfAborted } from "./utils.js";
 import type { SuggestConnectionsArgs } from "../schemas/index.js";
 
-/** 潜在关联建议（suggest_connections 返回项） */
 export interface ConnectionSuggestion {
   target_id: string;
- /** 建议的关系类型（预定义枚举；用户确认后可建立） */
   relation_type: string;
   reason: string;
 }
 
-/** 建议条数上限（防 token 爆炸） */
 const SUGGESTION_LIMIT = 10;
 
-/** 场景标题映射（outline_node 端点的 targetName 由 listRelations 联表填充） */
 function sceneTitleOf(relations: ReadonlyArray<{ targetId: string; targetName?: string }>, sceneId: string): string {
   return relations.find((r) => r.targetId === sceneId)?.targetName ?? sceneId;
 }
 
-/** 潜在关系发现（suggest_connections(entity_id)）。实体不存在/已软删 → null（查询无结果）；同类型无其他实体 → 空建议。
- * 信号优先级：共享场景（S1）> 共同邻居（S2），每候选最多一条建议（取最强信号）；软删对象不可见（查询层默认过滤）；已有直接关系的候选跳过。 */
 export function runSuggestConnections(ctx: ToolContext, args: SuggestConnectionsArgs, signal?: AbortSignal): { suggestions: ConnectionSuggestion[] } | null {
   const entity = getEntity(ctx.db, args.entity_id);
   if (entity === null) return null;
   throwIfAborted(signal);
 
- // 1. 同类型候选（非软删，排除自身）；全量实体名映射（S2 共同邻居可能跨类型——
- // 邻居名从全量映射取，避免退化为 id）
   const candidates = listEntities(ctx.db, { type: entity.type, limit: MAX_ENTITY_LIST_LIMIT }).items.filter((c) => c.id !== entity.id);
   const allEntities = listEntities(ctx.db, { limit: MAX_ENTITY_LIST_LIMIT }).items;
   const entityName = new Map(allEntities.map((e) => [e.id, e.name]));
   if (candidates.length === 0) return { suggestions: [] };
 
- // 2. 全量可见关系：实体图（共同邻居）+ appears_in 分组（共享场景）+ 直接关联集合
   const relations = listRelations(ctx.db, {}, 1, ctx.outlineDir).relations;
   throwIfAborted(signal);
   const graph = buildEntityGraph(relations);
-  const appearsIn = new Map<string, string[]>(); // 实体 id → 出现节点集合
-  const directlyLinked = new Set<string>(); // 与目标实体已有实体-实体直接关系的候选
+  const appearsIn = new Map<string, string[]>();
+  const directlyLinked = new Set<string>();
   for (const r of relations) {
     if (r.relationType === "appears_in" && isEntityType(r.sourceType) && r.targetType === "outline_node") {
       const list = appearsIn.get(r.sourceId) ?? [];
@@ -55,7 +43,6 @@ export function runSuggestConnections(ctx: ToolContext, args: SuggestConnections
     }
   }
 
- // 3. 逐候选信号计算（S1 共享场景 > S2 共同邻居）
   interface Scored {
     targetId: string;
     score: number;
@@ -67,23 +54,21 @@ export function runSuggestConnections(ctx: ToolContext, args: SuggestConnections
   const myNeighbors = new Set(graph.get(entity.id) ?? []);
   for (const c of candidates) {
     throwIfAborted(signal);
-    if (directlyLinked.has(c.id)) continue; // 已有直接关系，无需建议
- // S1：共享场景（同场戏出现过）
+    if (directlyLinked.has(c.id)) continue;
     const sharedScenes = intersectSets(myScenes, new Set(appearsIn.get(c.id) ?? []));
     if (sharedScenes.length > 0) {
       const sceneName = sceneTitleOf(relations, sharedScenes[0]);
       scored.push({
         targetId: c.id,
-        score: 100 + sharedScenes.length, // 场景信号优先于邻居信号
+        score: 100 + sharedScenes.length,
         relationType: "ally",
         reason: `与「${c.name}」共同出现于 ${sharedScenes.length} 个场景（如「${sceneName}」），可建立相识/盟友关系`,
       });
       continue;
     }
- // S2：共同邻居（「朋友的朋友」）
     const sharedNeighbors = intersectSets(myNeighbors, new Set(graph.get(c.id) ?? []));
     if (sharedNeighbors.length > 0) {
-      const neighborName = entityName.get(sharedNeighbors[0]) ?? sharedNeighbors[0]; // 跨类型邻居名（全量映射）
+      const neighborName = entityName.get(sharedNeighbors[0]) ?? sharedNeighbors[0];
       scored.push({
         targetId: c.id,
         score: sharedNeighbors.length,
@@ -93,7 +78,6 @@ export function runSuggestConnections(ctx: ToolContext, args: SuggestConnections
     }
   }
 
- // 4. 信号强度降序 → 取 SUGGESTION_LIMIT 条（并列按 target_id 稳定排序）
   scored.sort((a, b) => (b.score === a.score ? a.targetId.localeCompare(b.targetId) : b.score - a.score));
   return {
     suggestions: scored.slice(0, SUGGESTION_LIMIT).map((s) => ({ target_id: s.targetId, relation_type: s.relationType, reason: s.reason })),

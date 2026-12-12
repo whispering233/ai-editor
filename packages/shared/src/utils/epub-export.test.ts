@@ -1,5 +1,3 @@
-// EPUB 3 条目组装单测：包结构 / 元数据 / 目录 / 章 XHTML / 转义与边界。
-// 契约 = docs/design/100-epub-export.md（§8 的 shared 条目）。
 import { describe, expect, it } from "vitest";
 import type { DeductionTreeLike } from "./deduction.js";
 import {
@@ -144,11 +142,8 @@ describe("nav.xhtml", () => {
     expect(nav).toContain(
       `<li><span>第1卷 山门</span><ol><li><a href="text/chapter-001.xhtml">第1章 初入宗门</a></li><li><a href="text/chapter-002.xhtml">第2章</a></li></ol></li>`,
     );
-    // 空章名 = 只留标签（无尾随空格）
     expect(nav).not.toContain("第2章 ");
-    // 直挂 root 的章：顶层 li
     expect(nav).toContain(`<li><a href="text/chapter-003.xhtml">第3章 直挂章</a></li>`);
-    // 空卷：li 内只有 span，没有 ol
     expect(nav).toContain(`<li><span>第2卷 空卷</span></li>`);
   });
 });
@@ -200,16 +195,13 @@ describe("buildChapterXhtml（换行 / 空白 / 控制字符）", () => {
       numbering,
       outline: OUTLINE,
       chapterTexts: TEXTS,
-      keepChapterIds: new Set(["ch-3"]), // 直挂章：vol-1 / vol-2 都落空
+      keepChapterIds: new Set(["ch-3"]),
     });
     const nav = entries.find((entry) => entry.path === "OEBPS/nav.xhtml")!.content;
-    // 区间内没有章的卷不出现（不能退化成只有卷名的空条目）
     expect(nav).not.toContain("山门");
     expect(nav).not.toContain("空卷");
     expect(nav).toContain("直挂章");
-    // 章号仍是全书第 3 章（ch-1 / ch-2 在前）——不因区间重编
     expect(nav).toContain("第3章 直挂章");
-    // 章节条目只出区间内那一篇
     expect(entries.filter((entry) => entry.path.startsWith("OEBPS/text/"))).toHaveLength(1);
   });
 });

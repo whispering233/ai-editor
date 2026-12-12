@@ -1,6 +1,3 @@
-// 分析类工具：find_orphan_elements（孤立元素诊断，四维全项目扫描）——四维判据与严重级单源 = docs/design/85-diagnostics.md §2.3。
-// 数据只经 db 查询层（listEntityRows / listRelations / listDeltasByTarget / listDangling* / deriveChapterOrder）+ 纯函数分析，无原生 SQL；多角色 × 多记录遍历是长任务候选。
-
 import {
   listDanglingDeltas,
   listDanglingRelations,
@@ -13,27 +10,22 @@ import type { EntityRow, RelationRecord } from "@whispering233/ai-editor-shared"
 import { buildChapterIndex, throwIfAborted } from "./utils.js";
 import type { FindOrphanElementsArgs } from "../schemas/index.js";
 
-/** 闲置角色条目 */
 export interface UnusedCharacter {
   id: string;
   name: string;
- /** 最后活跃章序号（从未出场为 null） */
   lastActiveChapter: number | null;
   description: string;
 }
 
-/** 未解决变更条目（delta 自身未软删但不可见） */
 export interface UnresolvedDelta {
   id: string;
   nodeId: string;
   targetType: string;
   targetId: string;
   description: string;
- /** 不可见原因（listDanglingDeltas reason，触发/目标侧） */
   reason: string;
 }
 
-/** 悬空关系条目（端点已物理删除） */
 export interface DanglingRelation {
   id: string;
   sourceId: string;
@@ -42,18 +34,14 @@ export interface DanglingRelation {
   reason: string;
 }
 
-/** 跨存储软删不一致条目（大纲节点软删但 DB 记录未级联） */
 export interface InconsistentSoftDelete {
   kind: "relation" | "delta";
   recordId: string;
- /** delta 侧：触发节点 id；relation 侧：null */
   nodeId: string | null;
- /** relation 侧：已软删的端点 id；delta 侧：null */
   endpointId: string | null;
   description: string;
 }
 
-/** 孤立元素诊断结果（find_orphan_elements 返回结构） */
 export interface OrphanElementsResult {
   unused_characters: UnusedCharacter[];
   unresolved_deltas: UnresolvedDelta[];
@@ -61,7 +49,6 @@ export interface OrphanElementsResult {
   inconsistent_soft_deletes: InconsistentSoftDelete[];
 }
 
-/** 角色活跃度：`appears_in` 目标节点 + Delta 触发节点合并去重（卷级节点无章号 → 跳过；活跃点全无章号 → lastChapter null，不做宽松猜测）。章序号经共享 `ChapterIndex`（伏笔工具同源）。 */
 function activityOf(
   ctx: ToolContext,
   chapterIndex: ReturnType<typeof buildChapterIndex>,
@@ -83,7 +70,6 @@ function activityOf(
   return { active: true, lastChapter: last };
 }
 
-/** 闲置角色诊断（「写到第 30 章但角色 C 第 10 章后就没出现」）：从未出场，或最后活跃章 < 当前最新章；输出按 id 升序（稳定排序，跨维度可预测）。 */
 function collectUnusedCharacters(
   ctx: ToolContext,
   characters: readonly EntityRow[],
@@ -91,7 +77,6 @@ function collectUnusedCharacters(
   chapterIndex: ReturnType<typeof buildChapterIndex>,
   signal?: AbortSignal,
 ): UnusedCharacter[] {
- // appears_in（角色 → 大纲节点）按 sourceId 分组（从调用方传入的同一份可见关系派生）
   const appearsIn = new Map<string, string[]>();
   for (const r of relations) {
     if (r.sourceType !== "character" || r.relationType !== "appears_in") continue;
@@ -118,12 +103,10 @@ function collectUnusedCharacters(
       });
     }
   }
-  out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)); // 稳定排序（码元序；不随 ICU 漂移）
+  out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return out;
 }
 
-/** 孤立元素诊断（find_orphan_elements）；软删对象（回收站）不计入任何维度。`inconsistent_soft_deletes` 的补标范围与启动一致性校验对齐（server `consistency.ts`，两侧口径必须一致）：relation 按端点、delta 按触发节点。
- * **delta 的大纲 target 不在补标范围**（补标不看 target；该形态归 `unresolved_deltas`）——维护者**不得**将 `target_deleted` 移入本维度，否则与修复范围脱节。 */
 export function findOrphanElementsFrom(
   ctx: ToolContext,
   characters: readonly EntityRow[],
@@ -131,20 +114,14 @@ export function findOrphanElementsFrom(
   chapterIndex: ReturnType<typeof buildChapterIndex>,
   signal?: AbortSignal,
 ): OrphanElementsResult {
- // 1. 闲置角色（只扫描调用方传入的角色行——体检端点按实体上限截断后传入）
   const unusedCharacters = collectUnusedCharacters(ctx, characters, relations, chapterIndex, signal);
 
- // 2-4. 悬空记录（db 诊断层：delta 自身/关系自身均未软删，只报不可见/悬空形态）
   const danglingDeltas = listDanglingDeltas(ctx.db, ctx.outlineDir);
   const danglingRelations = listDanglingRelations(ctx.db, ctx.outlineDir);
   throwIfAborted(signal);
 
- // 2. 未解决变更：触发节点缺失 / 目标端点软删或缺失（目标侧不可见）
   const unresolvedDeltas: UnresolvedDelta[] = [];
- // 3. 悬空关系：端点物理删除
   const danglingRelationList: DanglingRelation[] = [];
- // 4. 跨存储软删不一致：大纲节点已软删但记录未级联（trigger_deleted / *_deleted；
- // 口径见函数头注释——与补标范围对齐，delta 大纲 target 归 unresolved_deltas）
   const inconsistentSoftDeletes: InconsistentSoftDelete[] = [];
 
   for (const d of danglingDeltas) {
@@ -186,7 +163,7 @@ export function findOrphanElementsFrom(
   }
   inconsistentSoftDeletes.sort((a, b) =>
     a.recordId < b.recordId ? -1 : a.recordId > b.recordId ? 1 : 0,
-  ); // 稳定排序（码元序；不随 ICU 漂移）
+  );
 
   return {
     unused_characters: unusedCharacters,
@@ -196,7 +173,6 @@ export function findOrphanElementsFrom(
   };
 }
 
-/** 工具入口：取全量角色行 + 可见关系 + 一次章节序索引，再交给纯聚合函数。 */
 export function runFindOrphanElements(
   ctx: ToolContext,
   _args: FindOrphanElementsArgs,

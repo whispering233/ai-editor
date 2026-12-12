@@ -1,4 +1,3 @@
-// 预置作家素材目录测试：清单稳定性 / id 形状与全局唯一 / 解析守卫（契约为 docs/design/60-practice.md §3）
 import { describe, expect, it } from "vitest";
 import {
   AUTHOR_CATALOG,

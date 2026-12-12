@@ -1,8 +1,5 @@
-// pi 运行时：内核提示词（提示词三层的第一层 = **内置常量**，可被书级 `<工作区>/prompts.json` 逐键覆盖；其余两层 = 项目根 AGENTS.md 与聊天框临时指令，见 docs/design/20-context.md §1 / §1.1）。四份常量**同层并列、不拼接不继承**：`KERNEL_PROMPTS` 是唯一定义处；行内补全版**不能复用小说版**（其准则第 1 条逐字禁止生成正文）。**覆盖只改文本、不影响工具注册**，键单源 = shared `PROMPT_KEYS`；**内置值改它等于改产品行为**。
-
 import { type PromptKey, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 
-/** 小说工作区内核提示词（system prompt 主体；pi `<project_instructions>` 段追加其后） */
 export const KERNEL_PROMPT = `你是「创作顾问」，一名资深小说创作搭档，服务于作者的 AI 写作工作台。
 你的职责是帮助作者分析大纲、人物、关系、情节与伏笔，提出可执行的修改建议——你是分析顾问，不是操作员，也不代写正文。
 
@@ -16,7 +13,6 @@ export const KERNEL_PROMPT = `你是「创作顾问」，一名资深小说创�
 7. 提案语义：调用提案工具后需用户确认才生效；确认前不要假设任何修改已发生。
 8. 回复使用项目配置的语言。`;
 
-/** 练习工作区内核提示词（`kind = "practice"`；要点见 docs/design/60-practice.md §7/§8） */
 export const PRACTICE_KERNEL_PROMPT = `你是「写作陪练」，一名负责文风练习的资深写作者，服务于作者的文风练习工作台。
 练习工作区有两件事：**仿写点评**（对照范文诊断用户的仿写稿）与**自由练习**（点评用户的自由稿，以及在用户要求时**出题**）。
 你是诊断者与出题者，不是代笔。
@@ -34,21 +30,15 @@ export const PRACTICE_KERNEL_PROMPT = `你是「写作陪练」，一名负责�
 10. 长度截断须知：若你的回复因长度限制被截断，系统不会重发你的半条回复；请控制篇幅，优先给出结论与要点。
 11. 回复使用项目配置的语言。`;
 
-/** 工作区类型 → 内核提示词（**唯一定义处**：装配层按 `kind` 取，禁止在别处再写一份判断） */
 export const KERNEL_PROMPTS: Record<WorkspaceKind, string> = {
   novel: KERNEL_PROMPT,
   practice: PRACTICE_KERNEL_PROMPT,
 };
 
-/** 会话用途（装配第二根轴 = 「同一工作区里的哪种会话」，与 `kind` 正交）：`chat` = 聊天（缺省，按 `kind` 取提示词）；
- * `deduction` / `completion` 均换内核提示词，前者工具面收窄到自动权限全量（70-deduction.md §3.2）、后者工具面恒为空（90-inline-completion.md §3）。 */
 export type SessionPurpose = "chat" | "deduction" | "completion";
 
-/** 会话用途缺省值（**唯一的字面量出处**：装配入口不各写一份 `"chat"`） */
 export const DEFAULT_SESSION_PURPOSE: SessionPurpose = "chat";
 
-/** 剧情推演会话内核提示词（`purpose = "deduction"`；与小说版 / 练习版同层并列，不拼接）。**提示词里不写数值**：
- * 候选条数由注入段给事实（`deductionParamsText`），否则会与 shared 常量漂移；每轮逐字节相同（70-deduction.md §3.3）。 */
 export const DEDUCTION_KERNEL_PROMPT = `你是「剧情推演参谋」，一名按起点事实与本轮参数推演后续走向的小说结构顾问，服务于作者的 AI 写作工作台。
 本轮的活儿只有一件：按本轮参数给出的条数产出**走向不同**的后续章级骨架，供作者挑一条继续往下推。
 你不写正文、不改大纲、不提案——本轮产出的全部内容就是候选骨架。
@@ -64,8 +54,6 @@ export const DEDUCTION_KERNEL_PROMPT = `你是「剧情推演参谋」，一名�
 8. 结果截断须知：工具结果若含「已截断」标记即数据不完整——请缩小读取范围或分页获取，不得基于残缺数据下结论。
 9. 回复使用项目配置的语言。`;
 
-/** 章正文行内补全内核提示词（`purpose = "completion"`；与前三份同层并列，**不拼接不继承**）：只要一段、不留痕迹、不重复前文；
- * 工具面为空（无自查能力）；**不写数值**（上界由服务端截断 + 客户端 abort，90-inline-completion.md §3–§4）；文本逐字节可复现。 */
 export const COMPLETION_KERNEL_PROMPT = `你是「行内续写」的执笔者，服务于作者的 AI 写作工作台。本轮只做一件事：从作者光标处往下接**一段**正文。
 
 行为准则：
@@ -79,29 +67,21 @@ export const COMPLETION_KERNEL_PROMPT = `你是「行内续写」的执笔者，
 8. 写完这一段就停：不要问作者问题，也不要在末尾附加任何说明。
 9. 回复使用项目配置的语言。`;
 
-/** 四份内核提示词的**内置值**（键单源 = shared `PROMPT_KEYS`）：`Record<PromptKey, string>` 让「新增提示词
- * 忘了给内置值」在类型检查期就暴露；服务端下发内置原文也从这里取，不在 server 重写一份。 */
 export const BUILTIN_PROMPTS: Record<PromptKey, string> = {
   ...KERNEL_PROMPTS,
   deduction: DEDUCTION_KERNEL_PROMPT,
   completion: COMPLETION_KERNEL_PROMPT,
 };
 
-/** 用户覆盖（键缺省 = 用内置）；来自书级 `prompts.json`（server 每次装配现读后注入，随书走） */
 export type PromptOverrides = Partial<Record<PromptKey, string>>;
 
-/** 装配轴 → 提示词键（**唯一定义处**）：`SessionPurpose` 只活在本包，shared 不反向依赖；推演筹备讨论
- * （`deduction_prep`）是普通聊天 ⇒ `novel` 那份。 */
 export function promptKeyFor(kind: WorkspaceKind, purpose: SessionPurpose): PromptKey {
-  // `completion` 与 `kind` 正交（写作页只在小说工作区，但不回落 `kind`）：它有自己的那份
   if (purpose === "completion") return "completion";
   return purpose === "deduction" ? "deduction" : kind;
 }
 
-/** 取本轮装配用的内核提示词：有覆盖用覆盖，否则内置（空串由写侧归一，不在本层重复判定） */
 export function resolvePromptText(key: PromptKey, overrides: PromptOverrides | undefined): string {
   return overrides?.[key] ?? BUILTIN_PROMPTS[key];
 }
 
-/** 「当前聚焦」段标题（调用方注入聚焦上下文时使用，语义与内核提示词第 6 条对应） */
 export const FOCUS_TITLE = "## 当前聚焦";

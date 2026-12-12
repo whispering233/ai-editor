@@ -1,6 +1,3 @@
-// annotation_records 查询层测试（2026-12）
-// 覆盖：排序口径（open 优先 → 其余按 updated_at 降序 → 同档 id 码元序）、去重查询、
-// 状态切换（含未知值兜底）、物理删、按章批量删。
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db } from "../connection.js";
@@ -19,7 +16,6 @@ import {
 let db: Db;
 const temp = tempDb("ai-editor-annotation-");
 
-/** 只提供排序比较所需字段的构造器 */
 function row(partial: Partial<AnnotationRow> & Pick<AnnotationRow, "id">): AnnotationRow {
   return {
     chapter_id: "ch-1",

@@ -1,19 +1,13 @@
-// @whispering233/ai-editor-db 表结构声明：drizzle `sqliteTable` + 同文件 `CREATE_TABLES_SQL` **双份声明**（对齐断言与事实源口径见 docs/db/00-db-index.md §事实源）。
-// JSON 列一律 **text 模式**、不用 drizzle `mode:'json'`（坏 JSON 会打挂整表查询，防御在 queries 的行映射层，见 docs/db/00-db-index.md §全局字段约定）；标识符由 drizzle `escapeName` 双引号包裹，关键字列安全。
-
 import { sql } from "drizzle-orm";
 import { check, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
-/** entities：实体表（人物/设定/地点/伏笔/时间轴事件/时间标签点/参考资料） */
 export const entities = sqliteTable(
   "entities",
   {
     id: text("id").primaryKey(),
     type: text("type").notNull(),
     name: text("name").notNull(),
- // data 列保持 text 模式（坏 JSON 防御在行映射层，不用 drizzle json mode）
     data: text("data").notNull().default("{}"),
- // 时间轴线性序：event 与 timepoint 各类型内线性（各自 0..n-1），其余类型恒为 NULL
     sort_order: integer("sort_order"),
     created_at: text("created_at").notNull(),
     updated_at: text("updated_at").notNull(),
@@ -27,7 +21,6 @@ export const entities = sqliteTable(
   ],
 );
 
-/** relation_records：通用关系表（含 plot_edge 剧情连线、occurs_in 事件锚定） */
 export const relationRecords = sqliteTable(
   "relation_records",
   {
@@ -37,165 +30,138 @@ export const relationRecords = sqliteTable(
     target_type: text("target_type").notNull(),
     target_id: text("target_id").notNull(),
     relation_type: text("relation_type").notNull(),
-    metadata: text("metadata"), // JSON 扩展元数据（text 模式）
+    metadata: text("metadata"),
     created_at: text("created_at").notNull(),
     updated_at: text("updated_at").notNull(),
     deleted_at: text("deleted_at"),
   },
   (t) => [
- // 3 个部分索引，仅覆盖未软删行
     index("idx_relation_source").on(t.source_id).where(sql`${t.deleted_at} IS NULL`),
     index("idx_relation_target").on(t.target_id).where(sql`${t.deleted_at} IS NULL`),
     index("idx_relation_type").on(t.relation_type).where(sql`${t.deleted_at} IS NULL`),
   ],
 );
 
-/** delta_records：属性变更表（"order" 关键字列由 drizzle 双引号转义，标识符安全） */
 export const deltaRecords = sqliteTable(
   "delta_records",
   {
     id: text("id").primaryKey(),
-    node_id: text("node_id").notNull(), // 触发变更的大纲节点
+    node_id: text("node_id").notNull(),
     target_type: text("target_type").notNull(),
     target_id: text("target_id").notNull(),
-    changes: text("changes").notNull(), // JSON: [{field, op, from?, to?, value?}]（text 模式）
+    changes: text("changes").notNull(),
     description: text("description").notNull(),
-    order: integer("order").notNull().default(0), // 同一节点内多个 Delta 的排序（全局单调递增，服务端生成）
+    order: integer("order").notNull().default(0),
     created_at: text("created_at").notNull(),
     updated_at: text("updated_at").notNull(),
     deleted_at: text("deleted_at"),
   },
 );
 
-/** chat_messages：已删除（迁移 006：对话历史出库为 `sessions/*.jsonl`，表已 DROP） */
-
-/** document_records：块文档表（章正文 / 参考资料正文，2026-09）——块数组 JSON 为真相 + 服务端派生的纯文本投影；owner 无外键（章在 outline.json、
- * 参考资料在 entities，存在性由写入侧守卫），无 deleted_at（生命周期跟随 owner：软删即不可见、purge 时调用方删行）。 */
 export const documentRecords = sqliteTable(
   "document_records",
   {
-    owner_kind: text("owner_kind").notNull(), // 'chapter' | 'reference'（枚举值少且稳定，不加 CHECK）
-    owner_id: text("owner_id").notNull(), // 'ch-*'（章节点 id）| 'ref-*'（参考资料实体 id）
-    content: text("content").notNull(), // 块数组 JSON 字符串（真相；服务端读路径不解析）
-    content_text: text("content_text").notNull(), // 服务端派生的轻量 md 投影（AI 读取/摘要/字数）
+    owner_kind: text("owner_kind").notNull(),
+    owner_id: text("owner_id").notNull(),
+    content: text("content").notNull(),
+    content_text: text("content_text").notNull(),
     created_at: text("created_at").notNull(),
-    updated_at: text("updated_at").notNull(), // 版本戳：多标签页防覆盖（base_updated_at 比对）
+    updated_at: text("updated_at").notNull(),
   },
   (t) => [primaryKey({ columns: [t.owner_kind, t.owner_id] })],
 );
 
-/** practice_samples：范文样本（练习工作区专属，`kind = "practice"`）——不进 Delta / 关系表 / 回收站；一工作区 =
- * 一位预置作家，故无归属列；`work_id` 无外键（写入侧守卫）；删除 = 物理删；`feedback` 保持 **text 模式**（见 queries/practice.ts）。 */
 export const practiceSamples = sqliteTable("practice_samples", {
-  id: text("id").primaryKey(), // 'ps-*'
-  work_id: text("work_id"), // 关联预置作品 id（NULL = 「其他」）
-  excerpt_label: text("excerpt_label").notNull().default(""), // 片段说明（空串 = 未填）
-  text: text("text").notNull(), // 范文快照（不可变）
-  draft: text("draft").notNull().default(""), // 用户仿写稿（只有用户能写）
-  feedback: text("feedback"), // 点评卡 JSON（AI 产出；NULL = 未点评）
-  created_at: text("created_at").notNull(), // ISO 8601，应用层写入
+  id: text("id").primaryKey(),
+  work_id: text("work_id"),
+  excerpt_label: text("excerpt_label").notNull().default(""),
+  text: text("text").notNull(),
+  draft: text("draft").notNull().default(""),
+  feedback: text("feedback"),
+  created_at: text("created_at").notNull(),
   updated_at: text("updated_at").notNull(),
 });
 
-/** practice_free_pieces：自由练习篇（练习工作区专属，2026-10）——题目 + 写作要求 + 用户稿 + 点评卡。
- * 空题目（`topic = ''`）正是「待出题」状态（由出题工具写入）；无 deleted_at（删除 = 物理删）。 */
 export const practiceFreePieces = sqliteTable("practice_free_pieces", {
-  id: text("id").primaryKey(), // 'pf-*'
-  topic: text("topic").notNull().default(""), // 题目（空串 = 待出题）
-  brief: text("brief").notNull().default(""), // 写作要求（空串 = 无）
-  topic_source: text("topic_source").notNull(), // 'user' | 'ai'（出题来源；枚举值少且稳定，不加 CHECK）
-  draft: text("draft").notNull().default(""), // 用户稿件（只有用户能写）
-  feedback: text("feedback"), // 点评卡 JSON（AI 产出；NULL = 未点评）
-  created_at: text("created_at").notNull(), // ISO 8601，应用层写入
+  id: text("id").primaryKey(),
+  topic: text("topic").notNull().default(""),
+  brief: text("brief").notNull().default(""),
+  topic_source: text("topic_source").notNull(),
+  draft: text("draft").notNull().default(""),
+  feedback: text("feedback"),
+  created_at: text("created_at").notNull(),
   updated_at: text("updated_at").notNull(),
 });
 
-/** practice_style_packs：风格说明素材包（2026-10）——只存**用户对作家风格说明的覆盖**；无覆盖 = 无行（读侧回退 shared 预置常量），
- * 删除行 = 恢复预置。主键 = shared `AUTHOR_CATALOG` 的键。 */
 export const practiceStylePacks = sqliteTable("practice_style_packs", {
-  author_id: text("author_id").primaryKey(), // 预置作家 id
-  content: text("content").notNull(), // 用户覆盖内容
-  updated_at: text("updated_at").notNull(), // ISO 8601，应用层写入
+  author_id: text("author_id").primaryKey(),
+  content: text("content").notNull(),
+  updated_at: text("updated_at").notNull(),
 });
 
-/** writing_stats_daily：码字日统计（小说工作区专属，2026-11）——按作品、按天累计正文新增正字数。一个 data.db = 一部作品 = 一份统计；
- * 无外键 / 无软删 / 无索引（主键即日期，范围查询走主键）。 `chars > 0` 是表级 CHECK：只加正增量，空日不建行。 */
 export const writingStatsDaily = sqliteTable(
   "writing_stats_daily",
   {
-    stat_date: text("stat_date").primaryKey(), // 服务端本地日 YYYY-MM-DD（不带时区）
-    chars: integer("chars").notNull(), // 当日累计新增正文字数（只加正增量）
-    updated_at: text("updated_at").notNull(), // 最后一次累计写入时刻（ISO 8601）
+    stat_date: text("stat_date").primaryKey(),
+    chars: integer("chars").notNull(),
+    updated_at: text("updated_at").notNull(),
   },
   (t) => [check("writing_stats_chars_check", sql`${t.chars} > 0`)],
 );
 
-/** document_snapshots：章正文历史快照——保存时把**被覆盖的旧内容**压一份，用于误操作找回。语义与不变式见
- * `docs/db/10-db-novel.md`：只存 content + char_count（恢复时由服务端重算）；`seq` 是唯一排序键；无软删（物理删）。 */
 export const documentSnapshots = sqliteTable(
   "document_snapshots",
   {
-    seq: integer("seq").primaryKey({ autoIncrement: true }), // 自增排序键（同秒 / 跨秒都单调）
-    owner_kind: text("owner_kind").notNull(), // 'chapter'（本期只压章正文）
-    owner_id: text("owner_id").notNull(), // 章节点 id
-    content: text("content").notNull(), // 被覆盖的旧块数组 JSON 字符串
-    char_count: integer("char_count").notNull(), // 该快照正文字数（content_text 长度；恢复时投影重算）
-    created_at: text("created_at").notNull(), // ISO 8601，应用层写入
+    seq: integer("seq").primaryKey({ autoIncrement: true }),
+    owner_kind: text("owner_kind").notNull(),
+    owner_id: text("owner_id").notNull(),
+    content: text("content").notNull(),
+    char_count: integer("char_count").notNull(),
+    created_at: text("created_at").notNull(),
   },
   (t) => [index("idx_document_snapshots_owner").on(t.owner_kind, t.owner_id, t.seq)],
 );
 
-/** annotation_records：段落批注（小说工作区专属）——AI 审稿意见的**锚点 + 一句话意见**；表结构与不变式见 docs/db/10-db-novel.md 「annotation_records 段落批注表」。
- * 写入侧只收 `chapter`，`author` 列先留（v1 恒 `ai`）；列无 CHECK ⇒ 加类型只改 shared 常量、不需要迁移；无软删、无索引（生命周期跟随章）。 */
 export const annotationRecords = sqliteTable("annotation_records", {
-  id: text("id").primaryKey(), // 'ann-*'
-  chapter_id: text("chapter_id").notNull(), // 章节点 id（只收 chapter，写入侧守卫）
-  quote: text("quote").notNull(), // 锚点原句（AI 实际读到的文本；客户端据此现算位置）
-  body: text("body").notNull(), // 意见正文（纯文本；上限 = 常量 ANNOTATION_BODY_MAX_CHARS）
-  author: text("author").notNull(), // 'ai'（v1 唯一值；列先留）
-  status: text("status").notNull().default("open"), // open / resolved / dismissed
-  created_at: text("created_at").notNull(), // ISO 8601，应用层写入
-  updated_at: text("updated_at").notNull(), // ISO 8601；状态切换也推进
-  kind: text("kind").notNull().default("general"), // structure / character / dialogue / prose / general（无 CHECK）
+  id: text("id").primaryKey(),
+  chapter_id: text("chapter_id").notNull(),
+  quote: text("quote").notNull(),
+  body: text("body").notNull(),
+  author: text("author").notNull(),
+  status: text("status").notNull().default("open"),
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
+  kind: text("kind").notNull().default("general"),
 });
 
-/** deduction_sessions：剧情推演会话（小说工作区专属）——**沙盒数据结构**，不进小说语义（不参与 Delta / 关系表 / 回收站 /
- * 章序 / 码字统计）。`anchor` 无外键（`chapter_id` / `draft_id` 存在性由写入侧守卫）；删除 = 物理删；`anchor` 保持
- * **text 模式**（防御解析见 queries/deduction.ts）。 */
 export const deductionSessions = sqliteTable("deduction_sessions", {
-  id: text("id").primaryKey(), // 'dd-*'
+  id: text("id").primaryKey(),
   name: text("name").notNull(),
-  anchor: text("anchor").notNull(), // 起点 JSON（形状单源 = shared DeductionAnchor）
-  created_at: text("created_at").notNull(), // ISO 8601，应用层写入
-  updated_at: text("updated_at").notNull(), // 只随改名推进（轮次写入不碰本表）
+  anchor: text("anchor").notNull(),
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
 });
 
-/** deduction_rounds：推演轮次（一轮 = 三条同刻同构的候选，2026-11）——`candidates` 落库后**不可变** （对照要同构同刻；改一个字走 draft）；
- * `parent_candidate_id` 无外键（树由本列在内存里重建）； `params` / `candidates` 均为 **text 模式** JSON 列。 */
 export const deductionRounds = sqliteTable("deduction_rounds", {
-  id: text("id").primaryKey(), // 'dr-*'
-  session_id: text("session_id").notNull(), // 所属推演
-  parent_candidate_id: text("parent_candidate_id"), // NULL = 根轮
-  params: text("params").notNull(), // 本轮参数快照 JSON
-  candidates: text("candidates").notNull(), // 三条候选 JSON：[{ id, ord, label, chapters[] }]
-  selected_candidate_id: text("selected_candidate_id"), // NULL = 未选
-  created_at: text("created_at").notNull(), // 该轮的排序键（升序 = 树的生成序）
+  id: text("id").primaryKey(),
+  session_id: text("session_id").notNull(),
+  parent_candidate_id: text("parent_candidate_id"),
+  params: text("params").notNull(),
+  candidates: text("candidates").notNull(),
+  selected_candidate_id: text("selected_candidate_id"),
+  created_at: text("created_at").notNull(),
 });
 
-/** deduction_drafts：副大纲（显式冻结的一条路径，2026-11）——生成章出生即带最终 `ch-*` id （提升时原样写入 outline.json）；`promoted_at` 非 NULL = 已提升（幂等守卫 + 只读判据）；
- * 与树脱钩（随后续推演/删树不自动变化）；`chapters` 为 text 模式 JSON 列。 */
 export const deductionDrafts = sqliteTable("deduction_drafts", {
-  id: text("id").primaryKey(), // 'df-*'
-  name: text("name").notNull(), // 允许重名
-  anchor: text("anchor").notNull(), // = 推演的 anchor 原样拷贝（不引入第三种锚点）
-  chapters: text("chapters").notNull(), // 生成章 JSON：[{ id:'ch-*', title, summary, … }]
-  promoted_at: text("promoted_at"), // NULL = 未提升
-  created_at: text("created_at").notNull(), // ISO 8601，应用层写入
-  updated_at: text("updated_at").notNull(), // ISO 8601，应用层写入
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  anchor: text("anchor").notNull(),
+  chapters: text("chapters").notNull(),
+  promoted_at: text("promoted_at"),
+  created_at: text("created_at").notNull(),
+  updated_at: text("updated_at").notNull(),
 });
 
-/** 全部业务表 + 索引的建表 SQL（幂等：CREATE TABLE/INDEX IF NOT EXISTS）——建表执行的事实来源。
- * 与上方 sqliteTable 定义必须同步（schema.test.ts 对齐断言覆盖）。 */
 export const CREATE_TABLES_SQL = `
 -- entities：实体表（人物/设定/地点/伏笔/时间轴事件/时间标签点）
 CREATE TABLE IF NOT EXISTS entities (

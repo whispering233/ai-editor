@@ -1,5 +1,3 @@
-// 观察面工具家族（家族 ≠ scope）与报告数值的单源守卫。
-// 家族必须由既有清单派生——另立一张「工具名 → 家族」名单就是第二事实源，所以这里连源码一起钉。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -25,7 +23,6 @@ import {
 
 const toolSource = readFileSync(fileURLToPath(new URL("./tool.ts", import.meta.url)), "utf8");
 
-/** `toolFamilyOf` 的函数体（源码守卫只扫这一段） */
 function toolFamilyOfBody(): string {
   const start = toolSource.indexOf("export function toolFamilyOf");
   expect(start).toBeGreaterThan(-1);

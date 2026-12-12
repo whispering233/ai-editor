@@ -1,6 +1,3 @@
-// 查询类工具测试：章正文只读（get_chapter_text）
-// 覆盖：正常读取（投影 + 章号 + 字数）/ 分页续读拼回原文 / 截断标记含续读 offset /
-// max_chars 缺省与上限 clamp / 非章报错 / 不存在与软删报错 / 空正文（未写过 = 不报错）
 import { beforeEach, describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -13,7 +10,6 @@ const temp = tempToolFixture("ai-editor-tools-manuscript-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 卷[第一章[场景一], 第二章]（章序：ch-1 = 1、ch-2 = 2） */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -44,7 +40,6 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-/** 写某章正文（真相 = 块数组 JSON；投影 = 服务端派生，测试直接给期望文本——不自证） */
 function seedChapterText(chapterId: string, text: string): void {
   upsertDocument(temp.db, {
     ownerKind: "chapter",
@@ -55,7 +50,6 @@ function seedChapterText(chapterId: string, text: string): void {
   });
 }
 
-/** 软删大纲节点（测试直写 outline.json） */
 function softDeleteNode(nodeId: string): void {
   const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId);
@@ -99,7 +93,6 @@ describe("get_chapter_text", () => {
     let offset = 0;
     let result = runGetChapterText(ctx, { node_id: "ch-1", offset, max_chars: 8 });
     for (;;) {
-      // 截断页的正文 = text 前缀（提示文案不在 returned_chars 内）
       pages.push(result.text.slice(0, result.returned_chars));
       if (!result.truncated) break;
       expect(result.text).toContain(`已截断，可用 offset=${offset + result.returned_chars} 继续读取`);
@@ -107,13 +100,11 @@ describe("get_chapter_text", () => {
       result = runGetChapterText(ctx, { node_id: "ch-1", offset, max_chars: 8 });
     }
     expect(pages.join("")).toBe(text);
-    expect(offset).toBe(text.length - result.returned_chars); // 末页起点 = 全长 − 末页长度
-    expect(result.char_count).toBe(text.length); // 全长与 offset 无关
+    expect(offset).toBe(text.length - result.returned_chars);
+    expect(result.char_count).toBe(text.length);
   });
 
   it("max_chars 缺省 6000；超上限按 MAX_TEXT_PAGE_CHARS clamp（压进外层 TOOL_RESULT_MAX_TOKENS 预算 + ≥10% 余量）", () => {
-    // 数值与实测绑定：外层单条上限 = TOOL_RESULT_MAX_TOKENS（agent/src/runtime/tool-result.ts），
-    // CJK 约 1 token/字；上限页 + JSON 信封 + 续读提示必须留在预算内并留白——超了就丢「可用 offset 续读」提示
     expect(MAX_TEXT_PAGE_CHARS).toBe(7000);
     const long = "甲".repeat(MAX_TEXT_PAGE_CHARS + 1000);
     seedChapterText("ch-1", long);
@@ -121,7 +112,6 @@ describe("get_chapter_text", () => {
     const clamped = runGetChapterText(ctx, { node_id: "ch-1", max_chars: 999999 });
     expect(clamped.returned_chars).toBe(MAX_TEXT_PAGE_CHARS);
     expect(clamped.truncated).toBe(true);
-    // 缺省值一次读完 6000 字符以内文本（超长文本才有截断，此处用中等长度验缺省不报错）
     seedChapterText("ch-2", "乙".repeat(6000));
     expect(runGetChapterText(ctx, { node_id: "ch-2" }).truncated).toBe(false);
   });
@@ -160,7 +150,6 @@ describe("get_chapter_text", () => {
 });
 
 describe("search_manuscript", () => {
-  /** 章数 > 单页上限的书：ch-1..ch-n 全挂同一卷（章号 = 1..n） */
   function seedLongBook(chapterCount: number): void {
     writeOutlineFile(temp.dir, {
       id: "root",
@@ -207,9 +196,8 @@ describe("search_manuscript", () => {
     seedChapterText("ch-1", text);
     const [hit] = runSearchManuscript(makeCtx(), { query: "断刃峡" }).items;
     expect(hit!.snippet).toContain("断刃峡");
-    expect(hit!.snippet.startsWith("…")).toBe(true); // 命中在章中段 → 两侧都省略
+    expect(hit!.snippet.startsWith("…")).toBe(true);
     expect(hit!.snippet.endsWith("…")).toBe(true);
-    // 窗宽单源：长度 = 两倍窗宽 + query 长度 + 两个省略号
     expect(hit!.snippet).toHaveLength(MANUSCRIPT_SNIPPET_WINDOW_CHARS * 2 + "断刃峡".length + 2);
   });
 
@@ -231,10 +219,9 @@ describe("search_manuscript", () => {
     expect(first.truncated).toBe(true);
     expect(first.next_offset).toBe(MAX_MANUSCRIPT_SEARCH_HITS);
     const second = runSearchManuscript(ctx, { query: "断刃峡", offset: first.next_offset });
-    expect(second.total).toBe(chapterCount); // total 与 offset 无关
+    expect(second.total).toBe(chapterCount);
     expect(second.items).toHaveLength(chapterCount - MAX_MANUSCRIPT_SEARCH_HITS);
     expect(second.truncated).toBeUndefined();
-    // 不重不漏：两页拼起来 = 整本书的章序（1..n），无重复
     const ids = [...first.items, ...second.items].map((item) => item.chapterId);
     expect(ids).toEqual(Array.from({ length: chapterCount }, (_, i) => `ch-${i + 1}`));
   });
@@ -265,7 +252,6 @@ describe("search_manuscript", () => {
     const result = runSearchManuscript(makeCtx(), { query: "断刃峡" });
     expect(result.items.map((item) => item.chapterId)).toEqual(["ch-1"]);
     expect(result.total).toBe(1);
-    // 卷软删 → 其下全部章不可见（防手改 outline.json 的畸形树）
     softDeleteNode("vol-1");
     expect(runSearchManuscript(makeCtx(), { query: "断刃峡" })).toEqual({ items: [], total: 0 });
   });

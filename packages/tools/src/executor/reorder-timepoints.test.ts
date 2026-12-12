@@ -1,7 +1,3 @@
-// 执行类工具测试：时间轴时间点重排（reorder_timepoints）
-// 覆盖：写路径正确性（按新序重写 sort_order 0..n-1 + 全部时间点 updated_at 刷新——全量变化语义，
-// 与 moveTimepoint 只刷被移单行区分）/ 返回 { reordered: n }（批量操作无单对象 id，ExecutorResult.id 可选）/
-// 失败语义（集合不一致缺/多/重复抛错，零副作用）/ 参数防御（非数组/空数组/非字符串元素抛错）
 import { describe, expect, it } from "vitest";
 
 import type { ToolContext } from "../context.js";
@@ -22,7 +18,6 @@ function makeProposal(type: string, args: Record<string, unknown>): ReturnType<t
   return buildProposal(makeCtx(), type, args, [], `测试摘要 ${type}`);
 }
 
-/** 造 n 个 timepoint，sort_order 0..n-1；返回 id 数组（按序） */
 function seedTimepoints(names: string[]): string[] {
   const ids: string[] = [];
   names.forEach((name, i) => {
@@ -43,14 +38,12 @@ describe("reorder_timepoints", () => {
     const result = executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: newOrder }));
     expect(result).toEqual({ reordered: 4 });
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(newOrder);
- // 全部时间点 updated_at 刷新（与 moveTimepoint 只刷被移单行区分——批量重排全量变化）
     const rows = temp.db
       .prepare("SELECT updated_at FROM entities WHERE type = 'timepoint'")
       .all() as Array<{ updated_at: string }>;
     const fresh = rows[0].updated_at;
-    expect(fresh).not.toBe(T0); // nowIso() 生成的新时间戳
+    expect(fresh).not.toBe(T0);
     expect(rows.every((r) => r.updated_at === fresh)).toBe(true);
- // sort_order 列已重写为连续 0..n-1
     const orders = temp.db
       .prepare("SELECT sort_order FROM entities WHERE type = 'timepoint' ORDER BY sort_order")
       .all() as Array<{ sort_order: number }>;
@@ -59,19 +52,15 @@ describe("reorder_timepoints", () => {
 
   it("集合与当前时间轴不一致 → 抛错且零副作用（缺/多/重复均拒绝）", () => {
     const ids = seedTimepoints(["拂晓", "正午", "黄昏"]);
- // 缺一个时间点
     expect(() =>
       executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[2], ids[0]] })),
     ).toThrow(/时间点集合与当前时间轴不一致.*缺失 1 个/);
- // 多一个不存在的 id
     expect(() =>
       executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[2], ids[1], ids[0], "tp-999"] })),
     ).toThrow(/时间点集合与当前时间轴不一致.*多余 1 个/);
- // 重复 id
     expect(() =>
       executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[0], ids[1], ids[0]] })),
     ).toThrow(/时间点集合与当前时间轴不一致.*含重复/);
- // 零副作用：原序未被改动、updated_at 未刷新
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(ids);
     const raw = temp.db.prepare("SELECT updated_at FROM entities WHERE type = 'timepoint' ORDER BY id").all() as Array<{
       updated_at: string;
@@ -88,7 +77,6 @@ describe("reorder_timepoints", () => {
     const result = executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[2], ids[0]] }));
     expect(result).toEqual({ reordered: 2 });
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual([ids[2], ids[0]]);
- // 软删行保留且未被重写（可回收站还原）
     const raw = temp.db.prepare("SELECT sort_order, deleted_at FROM entities WHERE id = ?").get(ids[1]) as {
       sort_order: number;
       deleted_at: string;
@@ -108,6 +96,6 @@ describe("reorder_timepoints", () => {
     expect(() =>
       executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[0], 42] })),
     ).toThrow(/执行参数缺失或非法: timepoint_ids/);
-    expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(ids); // 零副作用
+    expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(ids);
   });
 });

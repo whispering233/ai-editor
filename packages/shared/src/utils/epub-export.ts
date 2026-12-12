@@ -1,8 +1,3 @@
-// EPUB 3 导出：包条目组装（纯函数）。语义与边界见 `docs/design/100-epub-export.md`；端点契约见 `docs/api/10-api-project.md`「GET /api/v1/project/export-novel-epub」。
-//
-// **不 import fflate / zod / Node 内置**：本模块只产出 `{path, content, store?}` 文本条目，zip 由服务端（`fflate` 的 `zipSync`）完成——shared 会进客户端包，压缩实现不在这里。
-// **编号不重算**：卷号 / 章号 / 卷归属一律取 `numberVisibleOutline`（`outline-numbering.ts`）。
-
 import type { DeductionTreeLike } from "./deduction.js";
 import { sanitizeDocumentFileName } from "./file-name.js";
 import { listExportOutlineItems, novelHeading, textLines } from "./novel-export.js";
@@ -12,7 +7,6 @@ import type {
   VisibleOutlineNumbering,
 } from "./outline-numbering.js";
 
-/** EPUB 包内条目（`store` = zip 不压缩；唯一使用者 = `mimetype`，OCF 硬要求） */
 export interface EpubEntry {
   path: string;
   content: string;
@@ -20,38 +14,26 @@ export interface EpubEntry {
 }
 
 export interface EpubBuildInput {
-  /** 书名（`dc:title` 原样转义；下载文件名另走 `novelEpubFileName`） */
   bookName: string;
-  /** 项目 id（`urn:ai-editor:<id>`，稳定唯一） */
   projectId: string;
-  /** 项目语言（BCP47 主语言子标签：`zh` / `en`），同时写进 `dc:language` 与 `xml:lang` */
   language: string;
-  /** 项目 `updated_at`（ISO，可带毫秒；写进 `dcterms:modified` 前截到秒） */
   updatedAt: string;
   numbering: VisibleOutlineNumbering;
   outline: DeductionTreeLike | null;
-  /** chapterId → `content_text`；缺省 = 空正文 */
   chapterTexts: ReadonlyMap<string, string>;
-  /** 章区间（缺省 = 全书）：只导出这些章，**编号仍取 `numbering`（全书编号，不重编）**。区间内没有章的卷在目录里整体省略（不得留下只有卷名的空条目）。 */
   keepChapterIds?: ReadonlySet<string>;
 }
 
-/** EPUB 的固定媒体类型（zip 首条目内容，无换行、无 BOM） */
 export const EPUB_MEDIA_TYPE = "application/epub+zip";
 
-/** EPUB 3 的修改时间：`CCYY-MM-DDThh:mm:ssZ`（秒级 UTC，无毫秒）；坏值回落 epoch，不抛错 */
 export function epubModifiedStamp(value: string): string {
   return toW3cDateStamp(value);
 }
 
-/** 下载文件名：`{sanitize(书名)}.epub` */
 export function novelEpubFileName(bookName: string): string {
   return `${sanitizeDocumentFileName(bookName)}.epub`;
 }
 
-/** `content_text` → 段落（行切 + 丢空行，见 shared `textLines`） */
-
-/** 章 → 文件名 / 条目 id（`chapter-NNN`；同一份 `numbering` 只派生一次） */
 function chapterRefs(
   numbering: VisibleOutlineNumbering,
 ): { chapter: OutlineChapterNumber; file: string; id: string }[] {
@@ -61,19 +43,16 @@ function chapterRefs(
   });
 }
 
-/** 章文件查找（内部不变式：序号表由同一 `numbering` 构建，缺失即编程错误） */
 function fileOf(files: ReadonlyMap<string, string>, chapterId: string): string {
   const file = files.get(chapterId);
   if (file === undefined) throw new Error(`EPUB 章文件未生成: ${chapterId}`);
   return file;
 }
 
-/** 章 id → 文件名（nav 按树序取章，需要按 id 反查） */
 function filesOf(numbering: VisibleOutlineNumbering): Map<string, string> {
   return new Map(chapterRefs(numbering).map((ref) => [ref.chapter.chapterId, ref.file]));
 }
 
-/** 章 XHTML（XHTML5；`epub:type="chapter"` 的命名空间由调用方在 `<html>` 上声明） */
 export function buildChapterXhtml(input: {
   language: string;
   label: string;
@@ -95,7 +74,6 @@ export function buildChapterXhtml(input: {
   ].join("\n");
 }
 
-/** `META-INF/container.xml`（OCF：指向 OPF，命名空间不可省） */
 export function buildContainerXml(): string {
   return [
     `<?xml version="1.0" encoding="utf-8"?>`,
@@ -108,14 +86,12 @@ export function buildContainerXml(): string {
   ].join("\n");
 }
 
-/** `OEBPS/content.opf`：metadata（title / language / identifier / dcterms:modified）+ manifest + spine */
 export function buildContentOpf(input: {
   bookName: string;
   projectId: string;
   language: string;
   updatedAt: string;
   numbering: VisibleOutlineNumbering;
-  /** 章区间（缺省 = 全书）：只列这些章（编号不变） */
   keepChapterIds?: ReadonlySet<string>;
 }): string {
   const refs = chapterRefs(input.numbering);
@@ -147,12 +123,10 @@ export function buildContentOpf(input: {
   ].join("\n");
 }
 
-/** `OEBPS/nav.xhtml`：TOC 两级（卷 → 章；直挂 root 的章在顶层；空卷只留卷名） */
 export function buildNavXhtml(input: {
   language: string;
   numbering: VisibleOutlineNumbering;
   outline: DeductionTreeLike | null;
-  /** 章区间（缺省 = 全书）：区间内没有章的卷整体省略（不退化成只有卷名的空条目） */
   keepChapterIds?: ReadonlySet<string>;
 }): string {
   const files = filesOf(input.numbering);
@@ -164,7 +138,6 @@ export function buildNavXhtml(input: {
   const items = listExportOutlineItems(input.numbering, input.outline, input.keepChapterIds).map((item) => {
     if (item.kind === "chapter") return chapterItem(item.chapter);
     const label = escapeXml(novelHeading(item.volume.volumeLabel, item.volume.volumeTitle));
-    // 全书模式：空卷也留一行卷名（区间模式的空卷已被 listExportOutlineItems 省略）
     return item.chapters.length === 0
       ? `<li><span>${label}</span></li>`
       : `<li><span>${label}</span><ol>${item.chapters.map(chapterItem).join("")}</ol></li>`;
@@ -181,16 +154,12 @@ export function buildNavXhtml(input: {
   ].join("\n");
 }
 
-/** 极简阅读样式（不随书定制；EPUB 只为可读性，不做排版编辑器） */
 export const EPUB_BOOK_CSS = `body { margin: 1.5em; line-height: 1.75; }
 h1 { margin: 1.2em 0; font-size: 1.4em; text-align: center; }
 p { margin: 0.4em 0; text-indent: 2em; }
 `;
 
-/** 组装完整 EPUB 3 条目序列（顺序固定）：`mimetype`（stored）→ `META-INF/container.xml` → `OEBPS/content.opf` → `OEBPS/nav.xhtml`
- * → `OEBPS/styles/book.css` → 每可见章一个 `OEBPS/text/chapter-NNN.xhtml`。 */
 export function buildEpubEntries(input: EpubBuildInput): EpubEntry[] {
-  // 章区间：只在**取数层**过滤；`numbering` 仍是全书编号（章号不重编），卷号也不变
   const kept =
     input.keepChapterIds === undefined
       ? input.numbering

@@ -1,5 +1,3 @@
-// 关系类型（`relation_type`）自定义值语法校验的**单一来源**（口径 = docs/api/40-api-relation.md「关系类型自由化」）：`trim` 后非空、长度 ≤ 32、禁控制字符；消费方三处共用本文件（REST schema、db `createRelation` 守卫、client 提交前预校验），**禁止各自手抄**。**不 import zod**：纯函数，客户端可安全打包；端点适用性（`endpoints`）谓词也在此，声明源 = `RELATION_TYPE_META`。
-
 import {
   RELATION_TYPES,
   RELATION_TYPE_META,
@@ -8,13 +6,11 @@ import {
 } from "../constants/entity.js";
 import type { OutlineNodeType } from "../types/outline.js";
 
-/** 关系端点：实体侧 = 已有实体类型；`outline_node` 侧可带 `nodeType`（章/卷/场景）收窄；`"*"` = 任一端点类型 */
 export type RelationEndpointRef = {
   type: EntityTypeValue | "outline_node" | "*";
   nodeType?: OutlineNodeType;
 };
 
-/** 端点对匹配：声明侧 `"*"` 通配任意类型；`nodeType` 只在两侧都给出时比较（未给 = 通配） */
 function endpointMatches(declared: RelationEndpointRef, actual: RelationEndpointRef): boolean {
   if (declared.type === "*") return true;
   return (
@@ -23,8 +19,6 @@ function endpointMatches(declared: RelationEndpointRef, actual: RelationEndpoint
   );
 }
 
-/** 关系类型是否适用于该端点对（单一实现；消费方 = 对话框/关联页筛选、AI 工具白名单）。
- * 未知 / 自定义类型（不在 `RELATION_TYPE_META`）与无 `endpoints` 声明的类型恒通过。 */
 export function relationTypeAllowedFor(type: string, from: RelationEndpointRef, to: RelationEndpointRef): boolean {
   if (!Object.hasOwn(RELATION_TYPE_META, type)) return true;
   const endpoints = RELATION_TYPE_META[type as RelationType].endpoints;
@@ -32,23 +26,18 @@ export function relationTypeAllowedFor(type: string, from: RelationEndpointRef, 
   return endpoints.some((pair) => endpointMatches(pair.from, from) && endpointMatches(pair.to, to));
 }
 
-/** 该端点对下全部可用关系类型（UI 一次取全，不手抄子集） */
 export function allowedRelationTypes(from: RelationEndpointRef, to: RelationEndpointRef): RelationType[] {
   return RELATION_TYPES.filter((type) => relationTypeAllowedFor(type, from, to));
 }
 
-/** 关系类型长度上限（`trim` 后计） */
 export const RELATION_TYPE_MAX_LENGTH = 32;
 
-/** 控制字符（U+0000–U+001F 与 U+007F）：落库即脏数据，禁 */
 const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 
-/** 归一：去首尾空白（REST schema 落库前应用，避免「宿敌」与「宿敌 」并存为两个类型） */
 export function normalizeRelationType(value: string): string {
   return value.trim();
 }
 
-/** 语法校验：合法 → null；非法 → 中文错误消息（直接可回显给作者）。顺序：trim 后为空 → 控制字符 → 长度（按 trim 后计）。 */
 export function relationTypeSyntaxError(value: unknown): string | null {
   if (typeof value !== "string") return "关系类型必须是字符串";
   const trimmed = value.trim();

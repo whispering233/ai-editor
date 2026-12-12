@@ -1,5 +1,3 @@
-// pi 运行时入口：装配 + 资源收窄 + 工具适配 + 事件投影 + 提案仓
-
 export * from "./paths.js";
 export * from "./resources.js";
 export * from "./sessions.js";

@@ -1,19 +1,7 @@
-// usage 模块测试：会话累计用量口径（docs/api/80-api-chat.md「会话用量字段」/ docs/design/20-context.md §2.1）
-//
-// 逐条对齐 pi `AgentSession.getSessionStats()`：
-// - 计入的四类 = assistant 消息 / toolResult.usage / compaction · branch_summary 的 usage / 独立 `usage` 条目
-//   （`usage` 条目 = pi 0.86 起的 cache warming 记账，见 docs/design/20-context.md §2.1）
-// - total = input + output + cacheRead + cacheWrite
-// - 命中率分母 = input + cacheRead + cacheWrite；分母 0 → 省略键（不报 0%）
-// - 订阅判定取**末条 assistant 消息的 provider**，按 `isUsingSubscription` 口径（非 `isUsingOAuth`）
-//   + `kimi-coding` 字面量兜底（API-key 订阅家）
-
 import { describe, expect, it } from "vitest";
 import type { Usage } from "@earendil-works/pi-ai";
 import type { SessionEntry } from "@earendil-works/pi-coding-agent";
 import { sessionUsage, type SessionUsageOptions } from "./usage.js";
-
-// ============ 构造辅助 ============
 
 const BASE = { id: "e0", parentId: null, timestamp: "2026-09-22T00:00:00.000Z" };
 
@@ -63,7 +51,6 @@ function toolResultEntry(id: string, usage?: Usage): SessionEntry {
   };
 }
 
-/** 用户消息（不产生费用） */
 function userEntry(id: string): SessionEntry {
   return { ...BASE, id, type: "message", message: { role: "user", content: "hi", timestamp: 1_700_000_000_000 } };
 }
@@ -76,19 +63,15 @@ function branchSummaryEntry(id: string, usage: Usage): SessionEntry {
   return { ...BASE, id, type: "branch_summary", fromId: "e0", summary: "分支摘要", usage };
 }
 
-/** 独立 `usage` 条目（pi 0.86 起：cache warming 的 `kind: "cache_warm"`，pi 计入总量） */
 function cacheWarmEntry(id: string, provider: string, usage: Usage): SessionEntry {
   return { ...BASE, id, type: "usage", kind: "cache_warm", provider, model: "model-1", usage };
 }
 
-/** 无 usage 字段的摘要条目（pi 允许 usage 缺失 ⇒ 不计入且不炸） */
 function bareCompactionEntry(id: string): SessionEntry {
   return { ...BASE, id, type: "compaction", summary: "摘要", firstKeptEntryId: "e0", tokensBefore: 100 };
 }
 
 const NO_SUBSCRIPTION: SessionUsageOptions = { isUsingSubscription: () => false };
-
-// ============ 累加口径 ============
 
 describe("sessionUsage 累加", () => {
   it("assistant + toolResult.usage + compaction + branch_summary 四类累加（user / 无 usage 条目不计入）", () => {
@@ -107,7 +90,7 @@ describe("sessionUsage 累加", () => {
           }),
         ),
         toolResultEntry("e3", makeUsage({ input: 5, output: 0, totalTokens: 5 })),
-        toolResultEntry("e3b"), // 工具未上报 usage ⇒ 不计入也不炸
+        toolResultEntry("e3b"),
         compactionEntry(
           "e4",
           makeUsage({ input: 7, output: 3, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.5 } }),
@@ -180,8 +163,6 @@ describe("sessionUsage 累加", () => {
   });
 });
 
-// ============ 命中率 ============
-
 describe("sessionUsage 命中率", () => {
   it("cacheHitRate = cacheRead / (input + cacheRead + cacheWrite)", () => {
     const result = sessionUsage(
@@ -206,8 +187,6 @@ describe("sessionUsage 命中率", () => {
     expect(result.cacheHitRate).toBe(0);
   });
 });
-
-// ============ 订阅判定 ============
 
 describe("sessionUsage 订阅判定", () => {
   it("末条 assistant 的 provider 按订阅计费 → true", () => {

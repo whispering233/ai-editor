@@ -1,13 +1,3 @@
-// K3 提案仓 + sink 测试
-//
-// 覆盖面：
-// - 仓：往返 / 项目绑定 / 假时钟 TTL / 条数上限淘汰最旧 / peek 不过滤项目 / remove / clear
-// - sink：build 层重建完整 Proposal 入仓、proposal_id 以 run 返回值为准覆盖、
-//   preview 缺省回落 `{type, summary, args}`、结构化 preview 原样透传、
-//   run 返回值形状不符 → 抛错（由工具适配层转 error tool result）、非提案工具 → undefined
-//
-// 仓的断言从旧 executor.test.ts 原样搬运（行为不变），sink 为 K3 新增接线。
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOOL_PERMISSION } from "@whispering233/ai-editor-shared";
 import { registerTool, getEntityArgsSchema, type Proposal, type ToolContext } from "@whispering233/ai-editor-tools";
@@ -20,12 +10,10 @@ import {
   defaultProposalStore,
 } from "./proposals.js";
 
-/** 最小 ToolContext（agent 不依赖 db——只透传，测试不触达 db/文件） */
 function makeCtx(projectId = "proj-test"): ToolContext {
   return { db: undefined as never, outlineDir: "", projectId };
 }
 
-/** 构造 Proposal（仓直测用；createdAt 缺省取当前假时钟时刻） */
 function makeProposal(id: string, projectId = "proj-1", createdAt?: string): Proposal {
   return {
     proposal_id: id,
@@ -37,8 +25,6 @@ function makeProposal(id: string, projectId = "proj-1", createdAt?: string): Pro
     createdAt: createdAt ?? new Date().toISOString(),
   };
 }
-
-// ============ 提案内存仓（行为与旧 executor.test.ts 一致） ============
 
 describe("提案内存仓（TTL / 上限 / 项目绑定 / clear）", () => {
   beforeEach(() => {
@@ -54,7 +40,7 @@ describe("提案内存仓（TTL / 上限 / 项目绑定 / clear）", () => {
     store.set(makeProposal("prop_1", "proj-1"));
     store.set(makeProposal("prop_2", "proj-2"));
     expect(store.get("prop_1", "proj-1")?.proposal_id).toBe("prop_1");
-    expect(store.get("prop_1", "proj-2")).toBeNull(); // 跨项目 → null
+    expect(store.get("prop_1", "proj-2")).toBeNull();
     expect(store.get("prop_2", "proj-2")?.proposal_id).toBe("prop_2");
     expect(store.get("prop_2", "proj-1")).toBeNull();
     expect(store.get("prop_missing", "proj-1")).toBeNull();
@@ -66,10 +52,10 @@ describe("提案内存仓（TTL / 上限 / 项目绑定 / clear）", () => {
     store.set(makeProposal("prop_1"));
     expect(store.get("prop_1", "proj-1")).not.toBeNull();
     vi.advanceTimersByTime(PROPOSAL_TTL_MS - 1);
-    expect(store.get("prop_1", "proj-1")).not.toBeNull(); // 未到 TTL 仍可取
+    expect(store.get("prop_1", "proj-1")).not.toBeNull();
     vi.advanceTimersByTime(2);
-    expect(store.get("prop_1", "proj-1")).toBeNull(); // 过期
-    expect(store.size()).toBe(0); // 惰性清理已移除
+    expect(store.get("prop_1", "proj-1")).toBeNull();
+    expect(store.size()).toBe(0);
   });
 
   it("TTL 覆盖选项 ttlMs 生效", () => {
@@ -88,7 +74,7 @@ describe("提案内存仓（TTL / 上限 / 项目绑定 / clear）", () => {
     store.set(makeProposal("prop_3", "proj-1", "2026-08-03T12:00:02.000Z"));
     store.set(makeProposal("prop_4", "proj-1", "2026-08-03T12:00:03.000Z"));
     expect(store.size()).toBe(3);
-    expect(store.get("prop_1", "proj-1")).toBeNull(); // 最旧被淘汰
+    expect(store.get("prop_1", "proj-1")).toBeNull();
     expect(store.get("prop_2", "proj-1")).not.toBeNull();
     expect(store.get("prop_3", "proj-1")).not.toBeNull();
     expect(store.get("prop_4", "proj-1")).not.toBeNull();
@@ -96,11 +82,11 @@ describe("提案内存仓（TTL / 上限 / 项目绑定 / clear）", () => {
 
   it("过期条目不占上限：set 前 sweep 后仍可容纳新提案", () => {
     const store = createProposalStore({ maxCount: 2 });
-    store.set(makeProposal("prop_1", "proj-1", "2026-08-03T11:50:00.000Z")); // 10 分钟前 → 已过期
+    store.set(makeProposal("prop_1", "proj-1", "2026-08-03T11:50:00.000Z"));
     store.set(makeProposal("prop_2", "proj-1", "2026-08-03T12:00:00.000Z"));
     store.set(makeProposal("prop_3", "proj-1", "2026-08-03T12:00:01.000Z"));
     expect(store.size()).toBe(2);
-    expect(store.get("prop_1", "proj-1")).toBeNull(); // 过期且已被 sweep 清理
+    expect(store.get("prop_1", "proj-1")).toBeNull();
     expect(store.get("prop_2", "proj-1")).not.toBeNull();
     expect(store.get("prop_3", "proj-1")).not.toBeNull();
   });
@@ -128,10 +114,10 @@ describe("提案内存仓（TTL / 上限 / 项目绑定 / clear）", () => {
   it("peek 不过滤项目（区分 404 PROPOSAL_NOT_FOUND / 409 PROPOSAL_PROJECT_MISMATCH 用），过期同样失效", () => {
     const store = createProposalStore();
     store.set(makeProposal("prop_1", "proj-1"));
-    expect(store.peek("prop_1")).not.toBeNull(); // 跨项目存在性仍可见
+    expect(store.peek("prop_1")).not.toBeNull();
     expect(store.peek("prop_missing")).toBeNull();
     vi.advanceTimersByTime(PROPOSAL_TTL_MS + 1);
-    expect(store.peek("prop_1")).toBeNull(); // 过期即视为不存在
+    expect(store.peek("prop_1")).toBeNull();
   });
 
   it("默认常量：TTL 10 分钟 / 上限 200", () => {
@@ -139,8 +125,6 @@ describe("提案内存仓（TTL / 上限 / 项目绑定 / clear）", () => {
     expect(PROPOSAL_MAX_COUNT).toBe(200);
   });
 });
-
-// ============ 提案 sink（pi 工具执行 → 仓 + 前端载荷） ============
 
 describe("createProposalSink", () => {
   it("重建完整 Proposal 入仓，proposal_id 以 run 返回值为准，preview 缺省回落 {type,summary,args}", () => {
@@ -164,8 +148,6 @@ describe("createProposalSink", () => {
     expect(stored?.type).toBe("propose_outline_node");
     expect(stored?.args).toEqual({ type: "volume", title: "第一卷" });
 
-    // preview 缺省回落：`{type, summary, args}`，其中 summary 取 **build 层**的措辞
-    // （run 返回值里的 summary 只进模型可见的 tool content，见 tools.ts 的 ack 文案）
     expect(payload?.preview).toEqual({
       type: "propose_outline_node",
       summary: stored?.summary,
@@ -193,7 +175,6 @@ describe("createProposalSink", () => {
         result: { proposal_id: "prop_structured", summary: "重排时间点" },
         toolContext: makeCtx("proj-1"),
       });
-      // preview 恒含 summary（模型可见 tool content 与提案卡都要用），结构化字段平铺其上
       expect(payload).toEqual({
         proposal_id: "prop_structured",
         type: toolName,
@@ -266,10 +247,7 @@ describe("createProposalSink", () => {
   });
 });
 
-// ============ 与真实工具组合（sink 走真实 build 函数） ============
-
 describe("sink × 真实提案工具", () => {
-  // registry 无注销 API：测试工具用唯一名注册一次（模块级）
   const PROPOSAL_TOOL_NAME = "k3_test_propose";
   registerTool({
     name: PROPOSAL_TOOL_NAME,

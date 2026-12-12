@@ -1,5 +1,3 @@
-// project.json 存储模块测试：缺失返回 null / 写读往返 / 原子写不残留 / 损坏抛错
-// + 项目规则文件读写（readAgentsFile/writeAgentsFile/agentsFileMtimeIso）
 import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +22,6 @@ beforeEach(() => {
   dir = temp.dir;
 });
 
-/** 合法 project.json 配置（字段全量） */
 function makeConfig(): ProjectFileConfig {
   return {
     id: "proj-abc123",
@@ -69,7 +66,6 @@ describe("readProjectFile", () => {
 });
 
 describe("readProjectFile：工作区类型（kind）读侧容忍（2026-10）", () => {
- /** 直接写原始 project.json（绕过 ProjectFileConfig 类型，模拟存量/脏值文件） */
   function writeRawProjectFile(json: Record<string, unknown>): void {
     writeFileSync(
       join(dir, PROJECT_FILE_NAME),
@@ -92,9 +88,7 @@ describe("readProjectFile：工作区类型（kind）读侧容忍（2026-10）",
       writeRawProjectFile(kind === undefined ? {} : { kind });
       const config = readProjectFile(dir);
       expect(config).not.toBeNull();
- // 不补键：读侧兜底不得变成写回（补键会被 PUT /config 的 config 展开写回盘上）
       expect(config).not.toHaveProperty("kind");
- // 归一口径 = shared 唯一兜底函数
       expect(resolveWorkspaceKind(config?.kind)).toBe("novel");
     }
   });
@@ -129,8 +123,6 @@ describe("writeProjectFile", () => {
     expect(readProjectFile(dir)).toEqual(updated);
   });
 });
-
-// ============ 项目规则文件 ============
 
 describe("AGENTS.md 读写（项目规则唯一事实源）", () => {
   it("readAgentsFile：文件不存在返回 null（可选文件语义）", () => {

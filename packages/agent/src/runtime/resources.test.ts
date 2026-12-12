@@ -1,9 +1,3 @@
-// 资源加载选项：内核提示词选取（内置 / 覆盖）与「只改文本、不改工具面」
-//
-// 契约：docs/design/20-context.md §1.1（覆盖是可选整份替换，缺键回落内置）、
-// docs/design/70-deduction.md §3.2（推演那份与聊天版并列、不拼接）。
-// 这里只测**纯装配产物**（`ResourceLoaderOptions`），不建 pi 运行时——运行时的装配断言在
-// `project-runtime.test.ts` / `deduction-runtime.test.ts`。
 import { describe, expect, it } from "vitest";
 import { tempDir } from "../test-support/index.js";
 import { buildResourceLoaderOptions, composeSystemPrompt, LOGLINE_TITLE } from "./resources.js";
@@ -23,15 +17,13 @@ describe("内核提示词的选取", () => {
 
     const novel = buildResourceLoaderOptions(root, "novel", "chat", overrides).systemPrompt;
     expect(novel).toBe("OVERRIDE_NOVEL_TOKEN");
-    expect(novel).not.toContain(BUILTIN_PROMPTS.novel.slice(0, 8)); // 整份替换，不是追加
+    expect(novel).not.toContain(BUILTIN_PROMPTS.novel.slice(0, 8));
 
-    // 推演覆盖只在 purpose = deduction 时生效（同一工作区的聊天仍走 novel 覆盖）
     expect(buildResourceLoaderOptions(root, "novel", "deduction", overrides).systemPrompt).toBe(
       "OVERRIDE_DEDUCTION_TOKEN",
     );
     expect(buildResourceLoaderOptions(root, "novel", "chat", overrides).systemPrompt).toBe("OVERRIDE_NOVEL_TOKEN");
 
-    // 未给 practice 覆盖 → 回落内置
     expect(buildResourceLoaderOptions(root, "practice", "chat", overrides).systemPrompt).toBe(
       BUILTIN_PROMPTS.practice,
     );
@@ -43,7 +35,6 @@ describe("内核提示词的选取", () => {
     expect(options.noExtensions).toBe(true);
     expect(options.noSkills).toBe(true);
     expect(options.noPromptTemplates).toBe(true);
-    // 空项目根 → 没有任何 AGENTS.md（不向上遍历、不读 agent dir）
     expect(options.agentsFilesOverride?.({ agentsFiles: [] })?.agentsFiles).toEqual([]);
   });
 });
@@ -67,13 +58,11 @@ describe("书级故事字段（2026-12）：内核提示词之后的固定段", 
     expect(prompt.startsWith(kernel)).toBe(true);
     expect(loglineAt).toBeGreaterThan(kernel.length);
     expect(premiseAt).toBeGreaterThan(loglineAt);
-    // 只有一条线时另一段（含标题）整段不出现
     expect(composeSystemPrompt(kernel, "只有主线", "")).toBe(`${kernel}\n\n${LOGLINE_TITLE}\n只有主线`);
   });
 
   it("两字段都为空 / 只有空白 ⇒ 与内核原文**逐字节相同**（不留空标题行）", () => {
     const none = buildResourceLoaderOptions(dir, "novel").systemPrompt;
-    // 绝对断言（不能只比「两次装配相等」：两侧都追加标题时那条相对断言仍会通过）
     expect(none).toBe(kernel);
     expect(buildResourceLoaderOptions(dir, "novel", "chat", undefined, "", "").systemPrompt).toBe(kernel);
     expect(buildResourceLoaderOptions(dir, "novel", "chat", undefined, "   \n ", "   \n ").systemPrompt).toBe(kernel);

@@ -1,11 +1,3 @@
-// submit_annotations 测试（docs/design/95-annotations.md §3.3–§3.4）
-//
-// 四条校验各自「抛错且库内零新增」，外加两条写入行为：
-// - 同章同 quote 且仍 open 的已存在 ⇒ 跳过并计入 `skipped`（重审同一章是常态，不报错）
-// - 已 resolved / dismissed 的不占位（重审可以再提）
-//
-// 库用真 SQLite 临时目录（同其它 tools 测试），不 mock 查询层。
-
 import { describe, expect, it } from "vitest";
 import {
   ANNOTATION_MAX_PER_SUBMISSION,
@@ -68,7 +60,6 @@ describe("runSubmitAnnotations", () => {
         ],
       }),
     ).toThrow(/不是本章正文里的原句/);
-    // 整批失败：连有效的那条也不写
     expect(listAnnotationsByChapter(temp.db, "ch-1")).toHaveLength(0);
   });
 
@@ -90,7 +81,6 @@ describe("runSubmitAnnotations", () => {
   });
 
   it("超长原句（> ANNOTATION_QUOTE_MAX_CHARS）由 schema 挡；本函数只做子串与跨段校验", () => {
-    // 直接调 run 时 schema 已在上游校验过长度，这里只确认「长度合法但不在正文里」仍然报错
     const longQuote = "甲".repeat(ANNOTATION_QUOTE_MAX_CHARS + 1);
     expect(() => runSubmitAnnotations(ctx(), { items: [{ kind: "structure", quote: longQuote, body: "太长" }] })).toThrow(
       /不是本章正文里的原句/,
@@ -147,21 +137,17 @@ describe("runSubmitAnnotations", () => {
   });
 
   it("超条数 / 空字段由 schema 挡（走 validateToolArgs，证明不是「run 里没截断」而已）", () => {
-    // 直接拿本域 schema 走同一校验入口（不依赖 registry 的注册副作用）
     const tool = { name: "submit_annotations", description: "", parameters: submitAnnotationsArgsSchema };
     const items = Array.from({ length: ANNOTATION_MAX_PER_SUBMISSION + 1 }, (_, index) => ({
       kind: "structure",
       quote: `第 ${index} 句`,
       body: `第 ${index} 条`,
     }));
-    // 超一条即失败（不静默截断成 N 条——截断会让模型以为都写进去了）
     expect(() => validateToolArgs(tool, { items })).toThrow(/submit_annotations/);
     expect(() => validateToolArgs(tool, { items: items.slice(0, ANNOTATION_MAX_PER_SUBMISSION) })).not.toThrow();
 
-    // 空 quote / 空 body 同样是参数校验失败（不在 run 里兜）
     expect(() => validateToolArgs(tool, { items: [{ kind: "structure", quote: "", body: "意见" }] })).toThrow(/submit_annotations/);
     expect(() => validateToolArgs(tool, { items: [{ kind: "structure", quote: "一句话", body: "" }] })).toThrow(/submit_annotations/);
-    // 超长原句（> ANNOTATION_QUOTE_MAX_CHARS）也在 schema 层挡掉
     expect(() =>
       validateToolArgs(tool, { items: [{ kind: "structure", quote: "甲".repeat(ANNOTATION_QUOTE_MAX_CHARS + 1), body: "意见" }] }),
     ).toThrow(/submit_annotations/);

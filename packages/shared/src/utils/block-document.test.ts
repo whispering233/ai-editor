@@ -1,16 +1,10 @@
-// 块文档纯函数测试
-// 覆盖：全部启用块型（段落/标题/无序/有序/任务/引用/代码/分隔/图/表格）+ 嵌套列表缩进 +
-// inline link + 未知块跳过（children 仍投影）+ 坏输入（非数组/字符串/null/缺 children/循环引用）
-// + 纯文本→段落块（多行/空行/空串/`\r\n`）。
 import { describe, expect, it } from "vitest";
 import { blocksToPlainMd, isBlockArray, plainTextToParagraphBlocks } from "./block-document.js";
 
-/** 造文本 inline 元素（块级内容的最小合法形状） */
 function text(value: string) {
   return [{ type: "text", text: value, styles: {} }];
 }
 
-/** 造块（默认段落；children 缺省 = 无） */
 function block(type: string, props: Record<string, unknown>, content: unknown, children?: unknown[]) {
   const value: Record<string, unknown> = { id: `b-${type}`, type, props, content };
   if (children) value.children = children;

@@ -1,5 +1,3 @@
-// pi 运行时：项目会话文件的读写与投影（server 只经本模块接触会话存储）——会话文件是 pi `SessionManager` 的所有物（v3 树状 JSONL，见 docs/db/40-db-files.md），依赖方向 server → agent。**路径只从磁盘发现来**：`listProjectSessions` 扫 `<项目根>/sessions` 得到 `{id, path}` 映射，客户端传入值**永不**参与路径拼接。
-
 import { SessionManager, type SessionEntry, type SessionInfo } from "@earendil-works/pi-coding-agent";
 import type { ChatBranchPoint, ContextSessionType } from "@whispering233/ai-editor-shared";
 import { truncate } from "@whispering233/ai-editor-shared";
@@ -8,20 +6,12 @@ import { projectSessionsDir, sessionsDirOf } from "./paths.js";
 
 export type { SessionEntry, SessionInfo } from "@earendil-works/pi-coding-agent";
 
-/** 会话消息投影（比线协议消息多一个 entry id：历史接口与思维链端点按它定位） */
 export interface WireSessionMessage extends WireMessage {
   id: string;
 }
 
-/** 会话列表摘要的截断长度（字符）。与 `CONTEXT_REPORT_PREVIEW_CHARS` 是**两个概念**（会话标题 / 上下文报告
- * 行内预览），不要互相借值。 */
 export const SESSION_LAST_MESSAGE_MAX_LEN = 50;
 
-// 会话目录的唯一映射在 `paths.ts`（类型 → 子目录表）：list / find / read 三处都经它取目录，
-// 各传一次目录就是三个会各自漂移的口径。
-
-/** 项目会话列表（pi 发现）：只认 `<项目根>/sessions` 下的 v3 会话文件（旧 v1 无 `cwd` 头字段 ⇒
- * 被 pi 的 cwd 过滤丢弃）；头部异常（时间不可解析）的候选跳过，避免后续 `toISOString()` 抛错。 */
 export async function listProjectSessions(
   projectRoot: string,
   type: ContextSessionType = "chat",
@@ -30,7 +20,6 @@ export async function listProjectSessions(
   return infos.filter((info) => !Number.isNaN(info.created.getTime()) && !Number.isNaN(info.modified.getTime()));
 }
 
-/** 按 id 找会话（磁盘发现映射；未命中 → null） */
 export async function findProjectSession(
   projectRoot: string,
   sessionId: string,
@@ -40,12 +29,9 @@ export async function findProjectSession(
   return sessions.find((info) => info.id === sessionId) ?? null;
 }
 
-/** 打开会话读条目；会话不存在 / 文件在发现与打开之间损坏 → null（调用方转 404，不 500） */
 export interface OpenedProjectSession {
   info: SessionInfo;
-  /** 整份文件条目：计费（`sessionUsage`）与思维链定位用——成本不随分支消失 */
   entries: SessionEntry[];
-  /** 活动分支路径（叶子 → 根，不含旁支；**不**做 compaction 裁剪）：历史消息与列表摘要按它投影 */
   branchEntries: SessionEntry[];
 }
 
@@ -59,8 +45,6 @@ export async function readProjectSession(
   return openProjectSessionInfo(projectRoot, info, type);
 }
 
-/** 按**已发现的** `SessionInfo` 打开会话（不再反查目录）。列表摘要必须走这里——`findProjectSession`
- * 会重扫目录（N 个会话 = N 次扫描，O(N²)）；打开失败（发现与打开之间损坏）→ null。 */
 async function openProjectSessionInfo(
   projectRoot: string,
   info: SessionInfo,
@@ -74,10 +58,8 @@ async function openProjectSessionInfo(
   }
 }
 
-/** 分支点预览截断长度（提问 / 回答各自首行；与会话摘要 / 上下文报告的预览常量是不同概念） */
 export const BRANCH_PREVIEW_MAX_CHARS = 80;
 
-/** 分支目标无效（不存在 / 不属于该会话 / 首条 system / 不可继续）——server 映射 400 BRANCH_TARGET_MISSING */
 export class BranchTargetMissingError extends Error {
   constructor(message = "分支目标不存在或不可继续") {
     super(message);
@@ -85,13 +67,9 @@ export class BranchTargetMissingError extends Error {
   }
 }
 
-/** 打开会话并读取指定分支（缺省 = 活动分支）；显式 leaf 无效时抛 BranchTargetMissingError */
 export interface OpenedProjectSessionBranch extends OpenedProjectSession {
-  /** 本次投影的叶子（缺省 = 活动 leaf；空会话 = null） */
   leafId: string | null;
-  /** 会话文件当前的活动 leaf */
   activeLeafId: string | null;
-  /** 本次投影路径上的分支点（旧 → 新；无旁支 = []） */
   branchPoints: ChatBranchPoint[];
 }
 
@@ -130,7 +108,6 @@ function entryWireMessage(entry: SessionEntry): WireMessage | null {
   return entry.type === "message" ? projectMessageForWire(entry.message) : null;
 }
 
-/** 会话首条 system 消息（pi transcript 快照）不可作为分支目标 */
 function isSystemEntry(entry: SessionEntry): boolean {
   if (entry.type !== "message") return false;
   return (entry.message as { role?: unknown }).role === "system";
@@ -152,7 +129,6 @@ function buildTreeMaps(entries: readonly SessionEntry[]): {
   return { byId, children };
 }
 
-/** leaf → root 的条目链（root → leaf 顺序）；坏父链在缺失处截断，不抛错 */
 function pathToRoot(byId: Map<string, SessionEntry>, leafId: string): SessionEntry[] {
   const path: SessionEntry[] = [];
   const seen = new Set<string>();
@@ -165,7 +141,6 @@ function pathToRoot(byId: Map<string, SessionEntry>, leafId: string): SessionEnt
   return path.slice().reverse();
 }
 
-/** 沿“文件中最后追加的子节点”走到叶子（含 label / compaction 等非消息条目） */
 function lastDescendant(children: Map<string, SessionEntry[]>, entry: SessionEntry): SessionEntry {
   let current = entry;
   for (;;) {
@@ -177,7 +152,6 @@ function lastDescendant(children: Map<string, SessionEntry[]>, entry: SessionEnt
   }
 }
 
-/** 路径上最后一个可见 assistant 文本（未回答 → 空串） */
 function lastAssistantText(path: readonly SessionEntry[]): string {
   for (let index = path.length - 1; index >= 0; index -= 1) {
     const candidate = path[index];
@@ -193,7 +167,6 @@ function previewText(text: string): string {
   return truncate(firstLine.trimEnd(), BRANCH_PREVIEW_MAX_CHARS);
 }
 
-/** 显式 leaf 必须存在且不是首条 system 消息（预览允许 tool / 非消息条目） */
 export function assertBranchTarget(entries: readonly SessionEntry[], leafId: string): void {
   const { byId } = buildTreeMaps(entries);
   const entry = byId.get(leafId);
@@ -201,7 +174,6 @@ export function assertBranchTarget(entries: readonly SessionEntry[], leafId: str
   if (isSystemEntry(entry)) throw new BranchTargetMissingError("不能把会话首条 system 消息作为分支目标");
 }
 
-/** 从该 leaf 继续是否合法：目标存在、不是 system / tool、路径上没有未配对的 toolCall */
 export function assertBranchContinuable(entries: readonly SessionEntry[], leafId: string): void {
   const { byId } = buildTreeMaps(entries);
   const entry = byId.get(leafId);
@@ -223,7 +195,6 @@ export function assertBranchContinuable(entries: readonly SessionEntry[], leafId
   if (pending.size > 0) throw new BranchTargetMissingError("分支末端有未完成的工具调用，不能从这里继续");
 }
 
-/** 能否从该 leaf 继续：直接复用 `assertBranchContinuable` 的判定（不另写一份） */
 function isBranchContinuable(entries: readonly SessionEntry[], leafId: string): boolean {
   try {
     assertBranchContinuable(entries, leafId);
@@ -233,7 +204,6 @@ function isBranchContinuable(entries: readonly SessionEntry[], leafId: string): 
   }
 }
 
-/** 计算某条路径上的分支点：只按 user 消息聚合其它提问版本（旧 → 新） */
 export function buildBranchPoints(entries: readonly SessionEntry[], leafId: string): ChatBranchPoint[] {
   const { byId, children } = buildTreeMaps(entries);
   if (!byId.has(leafId)) throw new BranchTargetMissingError("分支目标不存在或不属于该会话");
@@ -260,7 +230,6 @@ export function buildBranchPoints(entries: readonly SessionEntry[], leafId: stri
   return points;
 }
 
-/** 打开指定会话文件的 SessionManager（续聊装配用）；缺省（无 sessionFile）→ 在项目目录新建会话。 */
 export function openProjectSessionManager(projectRoot: string, sessionFile?: string): SessionManager {
   const sessionsDir = projectSessionsDir(projectRoot);
   return sessionFile === undefined
@@ -268,7 +237,6 @@ export function openProjectSessionManager(projectRoot: string, sessionFile?: str
     : SessionManager.open(sessionFile, sessionsDir);
 }
 
-/** 条目 → API 消息投影（只保留 user/assistant/tool 三类；未知角色不投影） */
 export function projectSessionMessages(entries: readonly SessionEntry[]): WireSessionMessage[] {
   const messages: WireSessionMessage[] = [];
   for (const entry of entries) {
@@ -280,8 +248,6 @@ export function projectSessionMessages(entries: readonly SessionEntry[]): WireSe
   return messages;
 }
 
-/** 末条可见文本（会话列表摘要用；全为空 → 空串）。**工具结果不算「可见文本」**（`role === "tool"` 跳过）：
- * 工具结果是大段 JSON，以工具调用收尾的轮次会把工具输出当会话标题显示（ui-verifier 像素走查实录）。 */
 export function lastVisibleSessionText(entries: readonly SessionEntry[]): string {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
@@ -293,8 +259,6 @@ export function lastVisibleSessionText(entries: readonly SessionEntry[]): string
   return "";
 }
 
-/** 读取某条 assistant 消息指定下标块的思维链全文；不是 thinking 块 / 下标越界 → null
- * （调用方转 404 THINKING_NOT_FOUND——列表只回预览，全文按需拉取）。 */
 export function readSessionThinking(
   entries: readonly SessionEntry[],
   messageId: string,
@@ -309,8 +273,6 @@ export function readSessionThinking(
   return block.thinking;
 }
 
-/** 会话列表字段（`lastMessage` + `messageCount`）——**唯一定义处**（`GET /chat/sessions` 与 `GET /context/sessions` 两个消费点）；
- * 计数**不用** pi `SessionInfo.messageCount`（含 system 条目）而是 `projectSessionMessages` 长度、**按活动分支**（旁支不计）、只 `open(info.path)` 不按 id 反查（O(N²)）。 */
 export async function sessionSummaryFields(
   projectRoot: string,
   type: ContextSessionType,

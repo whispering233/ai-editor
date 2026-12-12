@@ -1,6 +1,3 @@
-// 分析类工具：detect_conflicts（跨实体设定矛盾检测）——规则与严重级单源 = docs/design/85-diagnostics.md §2.1。
-// 数据只经 db 查询层（`listEntityRows` / `listRelations`）+ 纯函数图分析，无原生 SQL；全量关系遍历是长任务候选，循环中 `throwIfAborted`。
-
 import { listEntityRows, listRelations } from "@whispering233/ai-editor-db";
 import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
 import type { EntityRow, EntityType, RelationRecord } from "@whispering233/ai-editor-shared";
@@ -8,52 +5,42 @@ import type { ToolContext } from "../context.js";
 import { isEntityType, throwIfAborted } from "./utils.js";
 import type { DetectConflictsArgs } from "../schemas/index.js";
 
-/** 单条跨实体矛盾（detect_conflicts 返回项；entity_a/entity_b 为实体 id） */
 export interface ConflictIssue {
   entity_a: string;
   entity_b: string;
-  field: string; // 矛盾所在字段（本实现固定 "relations"——关系图矛盾）
-  rule: ConflictRule; // 命中的规则（体检按规则分组 / 展示同源）
-  severity: ConflictSeverity; // R1/R3 = error，R2 = warning；与体检响应同一口径
+  field: string;
+  rule: ConflictRule;
+  severity: ConflictSeverity;
   description: string;
 }
 
-/** 关系矛盾规则标识（与文档 / 体检响应同值） */
 export type ConflictRule = "symmetric_missing" | "mutually_exclusive" | "mutual_kill";
 export type ConflictSeverity = "error" | "warning";
 
-/** 对称关系类型（R1：单向存在即矛盾）= 注册表 `symmetric` 派生（ally/rival/family），禁止手抄 */
 const SYMMETRIC_RELATION_TYPES: readonly string[] = RELATION_TYPES.filter(
   (t) => RELATION_TYPE_META[t].symmetric === true,
 );
 
-/** 互斥关系对（R2：同一对实体并存即矛盾） */
 const MUTUALLY_EXCLUSIVE_PAIRS: ReadonlyArray<readonly [string, string]> = [["ally", "rival"]] as const;
 
-/** 互杀关系类型（R3：双向同时存在即矛盾） */
 const KILLS_RELATION_TYPE = "kills" as const;
 
-/** 实体 id → 名字（矛盾描述可读化） */
 function nameOf(entities: readonly EntityRow[], id: string): string {
   return entities.find((e) => e.id === id)?.name ?? id;
 }
 
-/** 有向对聚合：pairKey → { a→b 关系类型集合, b→a 关系类型集合 } */
 interface DirectedPair {
   a: string;
   b: string;
-  ab: Set<string>; // a → b 方向的关系类型
-  ba: Set<string>; // b → a 方向的关系类型
+  ab: Set<string>;
+  ba: Set<string>;
 }
 
-/** 关系矛盾检测参数（纯函数与工具共用） */
 export interface DetectConflictsOptions {
   types?: readonly EntityType[];
   relation_filter?: readonly string[];
 }
 
-/** 关系矛盾检测的纯规则函数（体检端点与工具共用同一份判定）：types / relation_filter 限定参与检测的实体类型与关系类型（缺省全部，
- * 规则按交集生效：R1 只查集合内的对称类型、R2 只查互斥对均在集合内、R3 只查集合含 kills）；调用方负责传入**未软删**实体行 / 可见关系；返回按 (entity_a, entity_b) 稳定排序。 */
 export function detectConflictsFrom(
   entities: readonly EntityRow[],
   relations: readonly RelationRecord[],
@@ -64,7 +51,6 @@ export function detectConflictsFrom(
   const relFilter = options.relation_filter !== undefined ? new Set<string>(options.relation_filter) : null;
   throwIfAborted(signal);
 
- // 2. 过滤：两端均为实体、类型在 types 内、关系类型在 relFilter 内（或缺省全量）
   const typeFilter = types !== undefined ? new Set(types) : null;
   const relevant = relations.filter(
     (r) =>
@@ -76,7 +62,6 @@ export function detectConflictsFrom(
   );
   throwIfAborted(signal);
 
- // 3. 有向对聚合（无向 pairKey 归一，方向集合分别记录）
   const pairs = new Map<string, DirectedPair>();
   for (const r of relevant) {
     const [a, b] = r.sourceId < r.targetId ? [r.sourceId, r.targetId] : [r.targetId, r.sourceId];
@@ -89,13 +74,11 @@ export function detectConflictsFrom(
     else pair.ba.add(r.relationType);
   }
 
- // 4. 规则判定（R1/R2/R3，逐对）
   const conflicts: ConflictIssue[] = [];
   for (const pair of pairs.values()) {
     throwIfAborted(signal);
     const nameA = nameOf(entities, pair.a);
     const nameB = nameOf(entities, pair.b);
- // R1：对称关系单向缺失
     for (const sym of SYMMETRIC_RELATION_TYPES) {
       if (relFilter !== null && !relFilter.has(sym)) continue;
       const hasAb = pair.ab.has(sym);
@@ -120,7 +103,6 @@ export function detectConflictsFrom(
         });
       }
     }
- // R2：互斥关系并存（无向）
     for (const [x, y] of MUTUALLY_EXCLUSIVE_PAIRS) {
       if (relFilter !== null && (!relFilter.has(x) || !relFilter.has(y))) continue;
       const both = (pair.ab.has(x) && (pair.ab.has(y) || pair.ba.has(y))) || (pair.ba.has(x) && (pair.ab.has(y) || pair.ba.has(y)));
@@ -135,7 +117,6 @@ export function detectConflictsFrom(
         });
       }
     }
- // R3：互杀（双向 kills）
     if (relFilter === null || relFilter.has(KILLS_RELATION_TYPE)) {
       if (pair.ab.has(KILLS_RELATION_TYPE) && pair.ba.has(KILLS_RELATION_TYPE)) {
         conflicts.push({
@@ -150,13 +131,11 @@ export function detectConflictsFrom(
     }
   }
 
- // 5. 稳定排序（entity_a 升序，再 entity_b 升序）——可预测输出
   const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
   conflicts.sort((x, y) => byCodeUnit(x.entity_a, y.entity_a) || byCodeUnit(x.entity_b, y.entity_b));
   return { conflicts };
 }
 
-/** 工具入口：取全量实体行 + 可见关系后交给纯规则函数（全量扫描，不走列表 200 条分页上限）。 */
 export function runDetectConflicts(
   ctx: ToolContext,
   args: DetectConflictsArgs,

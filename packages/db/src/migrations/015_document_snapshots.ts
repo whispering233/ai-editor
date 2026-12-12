@@ -1,13 +1,6 @@
-// 迁移 015：新增 document_snapshots 章正文历史快照表（2026-11）
-// 语义与不变式见 `docs/db/10-db-novel.md`「document_snapshots」、端点见 `docs/api/110-api-manuscript.md`
-// 「章级历史」：保存时把被覆盖的旧内容压一份供找回；`seq` 是唯一排序键，`char_count` 只记字数、不存 content_text；
-// 上限与节流间隔是 shared 常量，由写入 / 裁剪侧执行。纯 DDL（**无数据搬移**）；幂等 = CREATE TABLE/INDEX IF NOT EXISTS
-// + user_version 门控；DDL 与 tables.ts 的 CREATE_TABLES_SQL 同名段必须逐字同形（schema.test.ts 断言锁住）；事务由 runMigrations 保证。
-
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";
 
-/** v15 document_snapshots 表与索引 DDL（列序与 CREATE_TABLES_SQL 一致） */
 const DOCUMENT_SNAPSHOTS_DDL = `
 CREATE TABLE IF NOT EXISTS document_snapshots (
   seq        INTEGER PRIMARY KEY AUTOINCREMENT,  -- 自增排序键（同秒多次保存不会打乱顺序）

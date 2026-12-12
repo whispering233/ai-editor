@@ -1,8 +1,3 @@
-// K3 端到端接线测试：faux 模型调用 propose_* 工具 → 提案入仓 + SSE 帧携带载荷
-//
-// 这是「sink 真的接上了」的证明：不 mock 工具与运行时，只把模型换成 faux provider，
-// 断言三处同一 id（tool content / SSE details / 提案仓 key）。
-
 import { describe, expect, it } from "vitest";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +9,6 @@ import { createProjectRuntime, type ProjectRuntime } from "./project-runtime.js"
 import { createProposalStore } from "./proposals.js";
 
 const PROJECT_ID = "proj-k3-flow";
-/** 合法大纲 fixture（提案 build 层会读大纲校验层级） */
 function writeOutline(projectRoot: string): void {
   writeFileSync(
     join(projectRoot, "outline.json"),
@@ -59,7 +53,6 @@ describe("提案链路（模型工具调用 → 仓 + SSE）", () => {
 
       await runtime.session.prompt("帮我加一章");
 
-      // 工具帧：PROPOSAL 工具的 details 下发（AUTO 工具的 details 会被剥掉）
       const toolEnd = frames.find(
         (frame) => frame.event === "tool_execution_end" && frame.data.toolName === "propose_outline_node",
       );
@@ -70,19 +63,16 @@ describe("提案链路（模型工具调用 → 仓 + SSE）", () => {
       expect(payload.proposal_id.startsWith("prop_")).toBe(true);
       expect(payload.preview).toMatchObject({ type: "propose_outline_node" });
 
-      // tool content 只给「提案已发出」提示（不含预览细节）
       const content = (toolEnd?.data as { result: { content: Array<{ type: string; text?: string }> } }).result.content;
       const text = content.map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("");
       expect(text).toContain(payload.proposal_id);
       expect(text).not.toContain("args");
 
-      // 仓内可查：同一 id、绑定项目、args 为执行参数
       const stored = store.get(payload.proposal_id, PROJECT_ID);
       expect(stored).not.toBeNull();
       expect(stored?.args).toEqual({ type: "volume", title: "第一卷" });
       expect(store.get(payload.proposal_id, "proj-other")).toBeNull();
 
-      // 帧序列完整性：本轮没有 partial（delta 帧也不带完整消息）
       expect(frames.map((frame) => frame.event)).toContain("agent_end");
       for (const frame of frames) {
         expect(JSON.stringify(frame)).not.toContain("\"partial\"");

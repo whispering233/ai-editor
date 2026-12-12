@@ -1,14 +1,7 @@
-// speed 模块测试：解码速度口径与守卫（docs/api/80-api-chat.md「会话用量字段 · speed」/ 20-context.md §2.1）
-//
-// 区间 = 首个流式增量 → assistant 的 message_end；分子 = 该条消息 usage.output。
-// 守卫逐条覆盖：无增量 / output <= 0 / 时长低于 SPEED_MIN_DURATION_MS / stopReason error · aborted。
-
 import { describe, expect, it } from "vitest";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
 import { EMPTY_USAGE as USAGE, sessionEvent as asEvent } from "../test-support/index.js";
 import { SPEED_MIN_DURATION_MS, createSpeedMeter, type SpeedMeter } from "./speed.js";
-
-// ============ 构造辅助 ============
 
 function assistant(output: number, stopReason: AssistantMessage["stopReason"] = "stop"): AssistantMessage {
   return {
@@ -35,7 +28,6 @@ function messageEnd(message: AssistantMessage) {
   return asEvent({ type: "message_end", message });
 }
 
-/** 假时钟 + 测量器（`advance` 推进到下一个采样时刻） */
 function fakeMeter(): { meter: SpeedMeter; advance: (ms: number) => void } {
   let clock = 0;
   return {
@@ -45,8 +37,6 @@ function fakeMeter(): { meter: SpeedMeter; advance: (ms: number) => void } {
     },
   };
 }
-
-// ============ 正常样本 ============
 
 describe("createSpeedMeter 正常样本", () => {
   it("首个增量 → message_end：ms = 区间差、tps = output / (ms / 1000)", () => {
@@ -90,7 +80,7 @@ describe("createSpeedMeter 正常样本", () => {
     expect(meter.onEvent(messageEnd(assistant(100)))).not.toBeNull();
 
     advance(5_000);
-    expect(meter.onEvent(messageEnd(assistant(100)))).toBeNull(); // 上一轮的起点不能复用
+    expect(meter.onEvent(messageEnd(assistant(100)))).toBeNull();
 
     meter.onEvent(delta("text_delta"));
     advance(1_000);
@@ -108,8 +98,6 @@ describe("createSpeedMeter 正常样本", () => {
     expect(meter.onEvent(messageEnd(assistant(20)))).toEqual({ outputTokens: 20, ms: 2_000, tps: 10 });
   });
 });
-
-// ============ 守卫 ============
 
 describe("createSpeedMeter 守卫", () => {
   it("从未收到增量（非流式回退）→ null；非增量事件（text_start）不起表", () => {
@@ -162,7 +150,6 @@ describe("createSpeedMeter 守卫", () => {
     });
 
     expect(meter.onEvent(toolResult)).toBeNull();
-    // toolResult 的 message_end 不应吃掉在表样本：同一条 assistant 消息仍能出 speed
     expect(meter.onEvent(messageEnd(assistant(80)))).toEqual({ outputTokens: 80, ms: 5_000, tps: 16 });
   });
 

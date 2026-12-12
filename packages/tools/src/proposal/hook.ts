@@ -1,6 +1,3 @@
-// 提案类工具：伏笔（propose_create_hook / propose_update_hook / propose_advance_hook / propose_resolve_hook / propose_abandon_hook）。只产出提案对象并返回 `{ proposal_id, summary }`；**不落盘、不写任何数据**（复合写由执行工具承担：一次提交、幂等）。
-// 生成时校验：`requireHook`（伏笔 = `type=hook` 的实体，存在且未软删）并采集实体自身 `updated_at` 快照；锚点**仅章**（`node_id` / `plant_at_node_id` 经 `requireChapterNode`，卷 / 场景拒）并采集节点级快照。
-
 import type {
   ProposeAbandonHookArgs,
   ProposeAdvanceHookArgs,
@@ -11,7 +8,6 @@ import type {
 import type { ToolContext } from "../context.js";
 import { buildProposal, proposalRun, refEntity, refOutlineNode, requireChapterNode, requireHook, type Proposal, type ProposalReference } from "./types.js";
 
-/** 产出创建伏笔提案（plant_at_node_id 可选指定埋设章节点） */
 export function buildProposeCreateHook(ctx: ToolContext, args: ProposeCreateHookArgs): Proposal {
   const references: ProposalReference[] = [];
   if (args.plant_at_node_id !== undefined) {
@@ -30,10 +26,8 @@ export function buildProposeCreateHook(ctx: ToolContext, args: ProposeCreateHook
   );
 }
 
-/** propose_create_hook run */
 export const runProposeCreateHook = proposalRun(buildProposeCreateHook);
 
-/** 产出更新伏笔提案（引用伏笔实体 updated_at 快照） */
 export function buildProposeUpdateHook(ctx: ToolContext, args: ProposeUpdateHookArgs): Proposal {
   const hook = requireHook(ctx, args.hook_id);
   const fieldCount = Object.keys(args.patches).length;
@@ -46,10 +40,8 @@ export function buildProposeUpdateHook(ctx: ToolContext, args: ProposeUpdateHook
   );
 }
 
-/** propose_update_hook run */
 export const runProposeUpdateHook = proposalRun(buildProposeUpdateHook);
 
-/** 产出推进伏笔提案（确认后复合写：delta 记 status=progressing + advances 关系；node_id 仅章） */
 export function buildProposeAdvanceHook(ctx: ToolContext, args: ProposeAdvanceHookArgs): Proposal {
   const hook = requireHook(ctx, args.hook_id);
   const node = requireChapterNode(ctx, args.node_id);
@@ -62,10 +54,8 @@ export function buildProposeAdvanceHook(ctx: ToolContext, args: ProposeAdvanceHo
   );
 }
 
-/** propose_advance_hook run */
 export const runProposeAdvanceHook = proposalRun(buildProposeAdvanceHook);
 
-/** 产出回收伏笔提案（确认后复合写：delta 记 status=resolved + resolves 关系；node_id 仅章） */
 export function buildProposeResolveHook(ctx: ToolContext, args: ProposeResolveHookArgs): Proposal {
   const hook = requireHook(ctx, args.hook_id);
   const node = requireChapterNode(ctx, args.node_id);
@@ -78,10 +68,8 @@ export function buildProposeResolveHook(ctx: ToolContext, args: ProposeResolveHo
   );
 }
 
-/** propose_resolve_hook run */
 export const runProposeResolveHook = proposalRun(buildProposeResolveHook);
 
-/** 产出废弃伏笔提案（确认后复合写：delta 记 status=abandoned） */
 export function buildProposeAbandonHook(ctx: ToolContext, args: ProposeAbandonHookArgs): Proposal {
   const hook = requireHook(ctx, args.hook_id);
   return buildProposal(
@@ -93,5 +81,4 @@ export function buildProposeAbandonHook(ctx: ToolContext, args: ProposeAbandonHo
   );
 }
 
-/** propose_abandon_hook run */
 export const runProposeAbandonHook = proposalRun(buildProposeAbandonHook);

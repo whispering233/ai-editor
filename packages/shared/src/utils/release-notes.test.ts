@@ -1,7 +1,3 @@
-// 版本更新说明抽取（`docs/design/50-desktop.md` §4.2「内容通道 / 版本号口径」）
-//
-// 这里守的三件事都是**会静默出错**的：① 版本号不归一 ⇒ 关于页「当前版本永不展开」；② 把 Added / Changed
-// 也抽进去 ⇒ 用户看到 `hooks/use-unsaved-guard.ts` 这类工程语言；③ 历史坏样本（v0.0.58 缺段头）让解析抛错。
 import { describe, expect, it } from "vitest";
 import { ABOUT_RELEASE_NOTE_LIMIT, RELEASES_PAGE_URL, REPO_URL } from "../constants/project.js";
 import {
@@ -60,7 +56,6 @@ describe("extractReleaseNotes", () => {
       date: "2026-11-28",
       highlights: ["新增「关于」页，能看到最近几版的更新要点。", "聊天可以就地停止生成。"],
     });
-    // Added 段里的工程条目不得混进来
     expect(latest.highlights.join()).not.toContain("useUnsavedGuard");
   });
 

@@ -1,6 +1,3 @@
-// 大纲展示编号派生测试（卷号 + 章号单一来源）。
-// 覆盖：卷号（含无可见章的卷照样占号）、章号（跨卷连续 + 存量直挂 root 章）、软删跳过、直挂 root 章空卷归属、空树。
-// 消费方（大纲页徽标 / 小说文档导出）的字段契约见 `docs/ui/DESIGN.md` §`type-badge`、`docs/api/10-api-project.md`。
 import { describe, expect, it } from "vitest";
 import type { OutlineTree } from "../types/outline.js";
 import { outlineNodes } from "../test-support/index.js";
@@ -8,10 +5,6 @@ import { numberVisibleOutline } from "./outline-numbering.js";
 
 const T = "2026-09-01T10:00:00Z";
 
-/**
- * 用例树：vol-1 → ch-1 / ch-2；vol-empty（无章）；vol-soft（软删整卷，含 ch-s1）；
- * vol-2 → ch-3 / ch-d1（软删章）；ch-9（存量直挂 root）。
- */
 const { tree: outlineTree, node } = outlineNodes(T);
 
 function tree(): OutlineTree {
@@ -98,7 +91,7 @@ describe("numberVisibleOutline（展示口径编号：卷序 + 全局章序）",
     const ids = [...volumes.map((v) => v.volumeId), ...chapters.map((c) => c.chapterId)];
     expect(ids).not.toContain("vol-soft");
     expect(ids).not.toContain("ch-s1");
-    expect(ids).not.toContain("ch-d1"); // 软删章不占号：其后 ch-9 仍是第4章（下标不重排）
+    expect(ids).not.toContain("ch-d1");
   });
 
   it("null / 空树 → 两数组皆空", () => {

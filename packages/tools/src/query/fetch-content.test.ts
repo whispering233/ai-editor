@@ -1,12 +1,8 @@
-// 查询类工具测试：网页抓取（fetch_content）工具层职责
-// 覆盖：URL 校验各分支（无法解析 / 非 http(s) / 含账号密码 / 过长 / 空白）、未注入 port 报错、
-// 结果原样返回（不裁剪正文）、port 抛错原样上抛。**零网络**：port 是注入的 fake。
 import { describe, expect, it, vi } from "vitest";
 import type { ToolContext } from "../context.js";
 import { MAX_FETCH_URL_CHARS, type FetchedPage, type FetchPagePort } from "../schemas/index.js";
 import { runFetchContent } from "./fetch-content.js";
 
-/** 只带 fetchPage 的上下文（本工具不碰 db/outlineDir/projectId） */
 function contextWith(port?: FetchPagePort): ToolContext {
   return {
     db: {} as ToolContext["db"],
@@ -16,7 +12,6 @@ function contextWith(port?: FetchPagePort): ToolContext {
   };
 }
 
-/** fake port：记录入参，返回固定页面 */
 function fakePort(page: FetchedPage): FetchPagePort & { calls: { url: string }[] } {
   const calls: { url: string }[] = [];
   return {
@@ -50,7 +45,7 @@ describe("runFetchContent", () => {
   it.each([
     ["", /URL 不能为空/],
     ["   ", /URL 不能为空/],
-    ["example.com/a", /URL 无法解析/], // 无协议：不做猜测补全
+    ["example.com/a", /URL 无法解析/],
     ["ftp://example.com/a", /仅支持 http\/https/],
     ["file:///etc/passwd", /仅支持 http\/https/],
     ["https://user:pass@example.com/a", /不得包含账号密码/],

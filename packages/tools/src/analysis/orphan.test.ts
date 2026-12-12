@@ -1,7 +1,3 @@
-// 分析工具测试：find_orphan_elements
-// 覆盖：unused_characters（从未出场 / 最后活跃章 < 最新章）/ unresolved_deltas（目标不可见）/
-// dangling_relations（端点 purge）/ inconsistent_soft_deletes（节点软删未级联 relation/delta）/
-// 软删对象不出现/ signal aborted
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -16,7 +12,6 @@ const temp = tempToolFixture("ai-editor-tools-orphan-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 两章结构：ch-1[sc-1,sc-2]（第 1 章）+ ch-2[sc-3,sc-4]（第 2 章）——章节序现推 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -59,7 +54,6 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-/** 角色出场（appears_in 关系：角色 → 大纲节点） */
 function appearsIn(characterId: string, nodeId: string): void {
   createRelation(
     temp.db,
@@ -68,7 +62,6 @@ function appearsIn(characterId: string, nodeId: string): void {
   );
 }
 
-/** 直接 SQL 插入关系行（悬空关系无法经 createRelation 构造——端点存在性校验） */
 function insertRelationRaw(
   input: { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string },
 ): { id: string } {
@@ -80,7 +73,6 @@ function insertRelationRaw(
   return { id };
 }
 
-/** 直接改 outline.json 软删指定节点 */
 function softDeleteNode(nodeId: string): void {
   const tree = readOutlineFile(temp.dir);
   const node = findOutlineNode(tree, nodeId)!;
@@ -89,7 +81,6 @@ function softDeleteNode(nodeId: string): void {
   writeOutlineFile(temp.dir, tree);
 }
 
-/** 大纲节点物理删除（purge 语义：从树中移除） */
 function purgeNode(nodeId: string): void {
   const tree = readOutlineFile(temp.dir);
   const ch1 = findOutlineNode(tree, "ch-1")!;
@@ -101,14 +92,14 @@ function purgeNode(nodeId: string): void {
 describe("find_orphan_elements unused_characters", () => {
   it("从未出场 / 最后活跃章早于最新章 → 检出；当前章活跃与软删角色不列", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
-    createEntity(temp.db, { type: "character", name: "隐形人" }); // 无任何记录
-    const stale = createEntity(temp.db, { type: "character", name: "掉线者" }).id; // 第 1 章出场
-    const active = createEntity(temp.db, { type: "character", name: "活跃者" }).id; // 第 2 章出场
-    const viaDelta = createEntity(temp.db, { type: "character", name: "变更活跃" }).id; // delta 在第 2 章
-    const deleted = createEntity(temp.db, { type: "character", name: "幽灵角色" }).id; // 软删 → 不参与
+    createEntity(temp.db, { type: "character", name: "隐形人" });
+    const stale = createEntity(temp.db, { type: "character", name: "掉线者" }).id;
+    const active = createEntity(temp.db, { type: "character", name: "活跃者" }).id;
+    const viaDelta = createEntity(temp.db, { type: "character", name: "变更活跃" }).id;
+    const deleted = createEntity(temp.db, { type: "character", name: "幽灵角色" }).id;
 
-    appearsIn(stale, "sc-1"); // ch-1（第 1 章）
-    appearsIn(active, "sc-3"); // ch-2（第 2 章）
+    appearsIn(stale, "sc-1");
+    appearsIn(active, "sc-3");
     insertDelta(temp.db, { nodeId: "sc-4", targetType: "character", targetId: viaDelta, changes: [{ field: "power", op: "set", to: "1" }], description: "第2章变更" });
     softDeleteEntity(temp.db, deleted, T0);
 
@@ -118,10 +109,10 @@ describe("find_orphan_elements unused_characters", () => {
     expect(byName.get("隐形人")!.description).toContain("从未出场");
     expect(byName.get("掉线者")).toMatchObject({ lastActiveChapter: 1 });
     expect(byName.get("掉线者")!.description).toContain("第 1 章");
-    expect(byName.get("掉线者")!.description).toContain("第 2 章"); // 当前最新章
-    expect(byName.has("活跃者")).toBe(false); // 最新章出场
-    expect(byName.has("变更活跃")).toBe(false); // delta 活跃于最新章
-    expect(byName.has("幽灵角色")).toBe(false); // 软删不参与
+    expect(byName.get("掉线者")!.description).toContain("第 2 章");
+    expect(byName.has("活跃者")).toBe(false);
+    expect(byName.has("变更活跃")).toBe(false);
+    expect(byName.has("幽灵角色")).toBe(false);
   });
 
   it("超过实体列表上限（200）的角色仍被扫描", () => {
@@ -135,7 +126,6 @@ describe("find_orphan_elements unused_characters", () => {
   });
 
   it("「当前最新章」口径 = current_position：规划未写章节的活跃角色不误报", () => {
- // 三章树：ch-1[sc-1]（第 1 章）/ ch-2[sc-2]（第 2 章）/ ch-3[sc-3]（第 3 章）
     writeOutlineFile(temp.dir, {
       id: "root",
       type: "root",
@@ -172,7 +162,6 @@ describe("find_orphan_elements unused_characters", () => {
         },
       ],
     });
- // 写到第 1 章（current_position = sc-1）；树规划 3 章
     writeProjectFile(temp.dir, {
       id: "proj-test",
       name: "测试书",
@@ -182,17 +171,16 @@ describe("find_orphan_elements unused_characters", () => {
       created_at: T0,
       updated_at: T0,
     });
-    const future = createEntity(temp.db, { type: "character", name: "预写角色" }).id; // 活跃于第 2 章（规划未写）
-    const current = createEntity(temp.db, { type: "character", name: "当前角色" }).id; // 活跃于第 1 章
-    appearsIn(future, "sc-2"); // 第 2 章——旧口径（树末章 3）会误报「已 1 章未出场」
-    appearsIn(current, "sc-1"); // 第 1 章 = current_position
+    const future = createEntity(temp.db, { type: "character", name: "预写角色" }).id;
+    const current = createEntity(temp.db, { type: "character", name: "当前角色" }).id;
+    appearsIn(future, "sc-2");
+    appearsIn(current, "sc-1");
 
     const result = runFindOrphanElements(makeCtx(), {});
     const byName = new Map(result.unused_characters.map((u) => [u.name, u]));
-    expect(byName.has("预写角色")).toBe(false); // 活跃于未写章节不算闲置（新口径）
+    expect(byName.has("预写角色")).toBe(false);
     expect(byName.has("当前角色")).toBe(false);
 
- // 推进 current_position 到第 3 章后：预写角色第 2 章 < 当前第 3 章 → 闲置
     writeProjectFile(temp.dir, {
       id: "proj-test",
       name: "测试书",
@@ -206,7 +194,6 @@ describe("find_orphan_elements unused_characters", () => {
     const byName2 = new Map(advanced.unused_characters.map((u) => [u.name, u]));
     expect(byName2.get("预写角色")).toMatchObject({ lastActiveChapter: 2 });
     expect(byName2.get("预写角色")!.description).toContain("当前最新第 3 章");
- // 「当前角色」最后活跃第 1 章，写到第 3 章后同样闲置（口径一致性：以 current_position 为基准）
     expect(byName2.get("当前角色")).toMatchObject({ lastActiveChapter: 1 });
   });
 });
@@ -219,8 +206,8 @@ describe("find_orphan_elements 悬空与不一致", () => {
     insertDelta(temp.db, { nodeId: "sc-2", targetType: "character", targetId: "char-ghost", changes: [{ field: "b", op: "set", to: "2" }], description: "目标已缺失" });
     insertDelta(temp.db, { nodeId: "sc-1", targetType: "character", targetId: target, changes: [{ field: "c", op: "set", to: "3" }], description: "触发节点已缺失" });
 
-    temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, target); // 目标软删（delta 未级联）
-    purgeNode("sc-1"); // 触发节点物理删除 → trigger_missing
+    temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, target);
+    purgeNode("sc-1");
 
     const { unresolved_deltas } = runFindOrphanElements(makeCtx(), {});
     const byDesc = new Map(unresolved_deltas.map((d) => [d.description, d]));
@@ -234,7 +221,7 @@ describe("find_orphan_elements 悬空与不一致", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
     const rel = insertRelationRaw({ sourceType: "character", sourceId: a, targetType: "outline_node", targetId: "sc-gone", relationType: "appears_in" });
-    insertRelationRaw({ sourceType: "character", sourceId: a, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" }); // 正常
+    insertRelationRaw({ sourceType: "character", sourceId: a, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" });
 
     const { dangling_relations, inconsistent_soft_deletes } = runFindOrphanElements(makeCtx(), {});
     expect(dangling_relations).toHaveLength(1);
@@ -245,7 +232,6 @@ describe("find_orphan_elements 悬空与不一致", () => {
   it("inconsistent_soft_deletes：大纲节点软删但 relation/delta 未级联（幽灵形态，诊断）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
- // 软删节点 sc-2：关系 + delta 均指向它但未级联（绕过级联直接构造）
     insertRelationRaw({ sourceType: "character", sourceId: a, targetType: "outline_node", targetId: "sc-2", relationType: "appears_in" });
     insertDelta(temp.db, { nodeId: "sc-2", targetType: "character", targetId: a, changes: [{ field: "a", op: "set", to: "1" }], description: "软删节点的变更" });
     softDeleteNode("sc-2");
@@ -265,7 +251,7 @@ describe("find_orphan_elements 悬空与不一致", () => {
   it("干净项目 → 四维全空；signal 已中止 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
-    appearsIn(a, "sc-3"); // 活跃于第 2 章（最新章）→ 不闲置
+    appearsIn(a, "sc-3");
     const result = runFindOrphanElements(makeCtx(), {});
     expect(result.unused_characters).toEqual([]);
     expect(result.unresolved_deltas).toEqual([]);

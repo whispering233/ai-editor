@@ -1,6 +1,3 @@
-// 分析工具测试：suggest_connections
-// 覆盖：共享场景信号（S1 优先）/ 共同邻居信号（S2）/ 已有直接关系跳过 / 无信号无建议 /
-// 软删对象不出现/ 实体不存在 → null / 信号强度排序与 top 上限 / signal aborted
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -15,7 +12,6 @@ const temp = tempToolFixture("ai-editor-tools-suggest-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一,场景二]] 的大纲树 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -48,7 +44,6 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-/** 角色出场（appears_in：角色 → 大纲节点） */
 function appearsIn(characterId: string, nodeId: string): void {
   createRelation(
     temp.db,
@@ -57,7 +52,6 @@ function appearsIn(characterId: string, nodeId: string): void {
   );
 }
 
-/** 角色间关系（实体-实体边） */
 function link(a: string, b: string, relationType: string): void {
   createRelation(temp.db, { sourceType: "character", sourceId: a, targetType: "character", targetId: b, relationType }, temp.dir);
 }
@@ -71,9 +65,9 @@ describe("suggest_connections 信号", () => {
 
     appearsIn(a, "sc-1");
     appearsIn(a, "sc-2");
-    appearsIn(b, "sc-1"); // 与阿强共享 sc-1
-    appearsIn(b, "sc-2"); // 共享 2 个场景
-    appearsIn(c, "sc-2"); // 与阿强共享 sc-2（1 个）
+    appearsIn(b, "sc-1");
+    appearsIn(b, "sc-2");
+    appearsIn(c, "sc-2");
 
     const { suggestions } = runSuggestConnections(makeCtx(), { entity_id: a })!;
     expect(suggestions).toHaveLength(2);
@@ -92,15 +86,14 @@ describe("suggest_connections 信号", () => {
     const sceneBuddy = createEntity(temp.db, { type: "character", name: "同场者" }).id;
 
     link(a, x, "ally");
-    link(neighbor, x, "ally"); // 阿强 与 邻居者 共享邻居 x
+    link(neighbor, x, "ally");
     appearsIn(a, "sc-1");
-    appearsIn(sceneBuddy, "sc-1"); // 同场者 与 阿强 共享场景（信号更强）
+    appearsIn(sceneBuddy, "sc-1");
 
     const { suggestions } = runSuggestConnections(makeCtx(), { entity_id: a })!;
     const byTarget = new Map(suggestions.map((s) => [s.target_id, s]));
     expect(byTarget.has(neighbor)).toBe(true);
     expect(byTarget.get(neighbor)!.reason).toContain("中间人");
- // 场景信号排在前（场景 > 邻居）
     expect(suggestions[0].target_id).toBe(sceneBuddy);
     expect(suggestions[0].reason).toContain("共同出现");
   });
@@ -112,11 +105,11 @@ describe("suggest_connections 信号", () => {
     const shared = createEntity(temp.db, { type: "character", name: "同场者" }).id;
     const deleted = createEntity(temp.db, { type: "character", name: "幽灵" }).id;
 
-    link(a, linked, "ally"); // 已有直接关系 → 跳过
+    link(a, linked, "ally");
     appearsIn(a, "sc-1");
     appearsIn(shared, "sc-1");
-    appearsIn(deleted, "sc-1"); // 共享场景
-    softDeleteEntity(temp.db, deleted, T0); // 软删 → 不在候选中
+    appearsIn(deleted, "sc-1");
+    softDeleteEntity(temp.db, deleted, T0);
 
     const { suggestions } = runSuggestConnections(makeCtx(), { entity_id: a })!;
     expect(suggestions).toHaveLength(1);
@@ -129,7 +122,6 @@ describe("suggest_connections 边界", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const a = createEntity(temp.db, { type: "character", name: "独行侠" }).id;
     const b = createEntity(temp.db, { type: "character", name: "另一个人" }).id;
- // 无 appears_in、无共同邻居
     expect(runSuggestConnections(makeCtx(), { entity_id: a })).toEqual({ suggestions: [] });
     expect(runSuggestConnections(makeCtx(), { entity_id: "char-999" })).toBeNull();
     softDeleteEntity(temp.db, b, T0);

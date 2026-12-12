@@ -1,10 +1,3 @@
-// executor 门面测试（executeProposal）
-// 覆盖：
-// - 提案类型（`PROPOSAL_TOOLS`）→ 执行函数（`EXECUTOR_TOOLS`）映射正确（proposal → 执行函数 → 结果落库；含 create_hook
-// → create_entity(type=hook) + plants 关系适配、update_hook → update_entity 适配、
-// propose_reorder_timepoints → reorder_timepoints 批量重排（取代已废弃的 reorder_events））
-// - 未知提案类型 → 抛错（防静默）
-// - **执行类不注册 registry**：工具注册表（LLM 可见）不包含任何 EXECUTOR_TOOLS 名
 import { describe, expect, it } from "vitest";
 
 import { EXECUTOR_TOOLS, type OutlineFileTree } from "@whispering233/ai-editor-shared";
@@ -24,13 +17,12 @@ import { runGetOutline } from "../query/outline.js";
 import { executeProposal } from "./index.js";
 import { listTools } from "../registry.js";
 import { tempToolFixture } from "../test-support/index.js";
-import * as toolsEntry from "../index.js"; // 副作用注册（LLM 可见工具）
+import * as toolsEntry from "../index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-index-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-/** 一棵 卷[章[场景一,场景二]] 的大纲树 */
 function seedOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -139,7 +131,6 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     expect(findOutlineNode(readOutlineFile(temp.dir), "ch-1")!.deleted).toBe(true);
   });
 
-  // C1 闸门用例：「写 result_summary 不覆盖 tags / status」（db updateOutlineNodeInfo 的 data 浅合并）
   it("propose_update_outline_node → updateOutlineNodeInfo：result_summary 落进 data，tags / status 与其他 data 字段不变", () => {
     const tree = seedOutlineTree();
     const ch1 = findOutlineNode(tree, "ch-1")!;
@@ -154,10 +145,8 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     expect(result).toMatchObject({ id: "ch-1", updated: true });
 
     const node = findOutlineNode(readOutlineFile(temp.dir), "ch-1")!;
- // 浅合并：只换 result_summary，其余 data 字段原样保留
     expect(node.data).toEqual({ status: "revision", tags: ["主线"], function: "turn", result_summary: "主角拿到断剑" });
     expect(node.summary).toBe("计划摘要");
- // get_outline 能带出 result_summary（data 原样透传；depth=2 才展开到章）
     expect(runGetOutline(makeCtx(), { depth: 2 }).children[0].children?.[0].data?.result_summary).toBe("主角拿到断剑");
   });
 
@@ -166,7 +155,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     expect(() =>
       executeProposal(makeCtx(), makeProposal("propose_update_outline_node", { node_id: "ch-1", patches: { title: 42 } })),
     ).toThrow(/执行参数缺失或非法: title/);
-    expect(findOutlineNode(readOutlineFile(temp.dir), "ch-1")!.updated_at).toBe(T0); // 节点版本未变，在途提案不因空写失效
+    expect(findOutlineNode(readOutlineFile(temp.dir), "ch-1")!.updated_at).toBe(T0);
   });
 
   it("propose_update_outline_node：title / summary 直接写节点字段；空串 result_summary = 清空", () => {
@@ -180,7 +169,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     const node = findOutlineNode(readOutlineFile(temp.dir), "ch-1")!;
     expect(node.title).toBe("第一章（改）");
     expect(node.summary).toBe("计划");
-    expect(node.data?.result_summary).toBe(""); // 空串就是「无摘要」，不删键
+    expect(node.data?.result_summary).toBe("");
   });
 
   it("propose_update_outline_node：卷 / 场景带 result_summary → 抛错；软删节点 → 抛错", () => {
@@ -206,7 +195,6 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     const hook = getEntity(temp.db, result.id as string)!;
     expect(hook.type).toBe("hook");
     expect(hook.data).toEqual({ payoff_timing: "near_term" });
- // plants 关系（章节点 → hook；伏笔锚点仅章）
     const relations = listRelations(temp.db, { sourceId: "ch-1" }, 1, temp.dir).relations;
     expect(relations).toEqual([
       expect.objectContaining({ sourceType: "outline_node", sourceId: "ch-1", targetId: result.id, relationType: "plants" }),
@@ -218,7 +206,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     expect(() =>
       executeProposal(makeCtx(), makeProposal("propose_create_hook", { name: "身世之谜", plant_at_node_id: "sc-1" })),
     ).toThrow(/伏笔锚点须为章/);
-    expect(listRelations(temp.db, { relationType: "plants" }, 1, temp.dir).relations).toHaveLength(0); // 未建实体/关系
+    expect(listRelations(temp.db, { relationType: "plants" }, 1, temp.dir).relations).toHaveLength(0);
   });
 
   it("propose_create_hook 无 plant_at_node_id → 仅建实体", () => {
@@ -232,7 +220,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
     const result = executeProposal(makeCtx(), makeProposal("propose_update_hook", { hook_id: hook.id, patches: { payoff_timing: "endgame" } }));
     expect(result).toMatchObject({ id: hook.id, updated: true });
-    expect(getEntity(temp.db, hook.id)!.data).toEqual({ status: "planted", payoff_timing: "endgame" }); // 浅合并
+    expect(getEntity(temp.db, hook.id)!.data).toEqual({ status: "planted", payoff_timing: "endgame" });
   });
 
   it("propose_update_hook 适配器复核实体类型（S6.7 修复轮建议 4）：目标非 hook → 抛错", () => {
@@ -269,7 +257,6 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_reorder_timepoints → reorder_timepoints：批量重排 sort_order（G2，取代 F9 的 reorder_events）", () => {
- // 造 3 个 timepoint，sort_order 0..2（db 测试同款 INSERT 模式——createEntity 不设 sort_order）
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) {
       const id = `tp-exec-reorder-${i}`;
@@ -281,7 +268,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     }
     const newOrder = [ids[2], ids[0], ids[1]];
     const result = executeProposal(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: newOrder }));
-    expect(result).toEqual({ reordered: 3 }); // 批量操作无单对象 id（ExecutorResult.id 可选）
+    expect(result).toEqual({ reordered: 3 });
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(newOrder);
   });
 
@@ -296,7 +283,7 @@ describe("执行类不注册 registry", () => {
     for (const name of EXECUTOR_TOOLS) {
       expect(names.has(name)).toBe(false);
     }
-    expect(toolsEntry.toolCount()).toBe(51); // 查询 13 + 分析 5 + 伏笔 5 + 提案 17 + 练习 7 + 推演 1 + 批注 1 + 通用 2（执行 13 不注册）
+    expect(toolsEntry.toolCount()).toBe(51);
   });
 
   it("executeProposal 导出存在（S7.5 确认路由的消费入口）", () => {
