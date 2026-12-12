@@ -41,18 +41,6 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §5「一个宽 `useDetailRecord` 覆盖全部详情页」否决项 —— 只抽同构的窄 hook，差异大的页面继续各写各的
 
-### T04 测试冗余零风险清理
-- **目标**：删冗余断言与重写样板而不减少任何行为分支覆盖，净减 ≥150 行
-- **改动范围**：`packages/client/src/lib/api.test.ts`、`packages/client/src/lib/relation-types.test.ts`、`packages/shared/src/constants/constants.test.ts`、`packages/server/src/routes/{project,backup,deduction,deduction-drafts,practice}.test.ts`、`packages/server/src/cloud/webdav.integration.test.ts`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r test` 全绿
-  2. `git diff --numstat` 本卡净减 ≥150
-  3. 改前改后 `expect(` 出现次数对比，条数不得减少（只允许合表与抽助手）
-  4. 五处 `HOST_HEADERS` 统一为 `test-support/http.ts` 的口径，两种旧写法（带 / 不带端口）都不再出现
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §9「测试重复」行
-
 ### T05 移动排序函数去重与测试合表
 - **目标**：`moveEvent` 与 `moveTimepoint`（逐字节相同、只差 type 字面量）合并为一份私有实现，对应测试改表驱动，净减 ≥280 行
 - **改动范围**：`packages/db/src/queries/entity.ts`、`packages/db/src/queries/entity.test.ts`、`packages/server/src/routes/deduction-drafts.test.ts`
