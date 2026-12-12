@@ -113,7 +113,7 @@
 - **项目上下文没有按请求中间件**：业务一律读 `getCurrentProject()` / `requireCurrentProject()` 单例（`c.set("project")` 那套已删，不要重新引入；服务端不再有 `projectMiddleware`）。
 - 单例与 `openProjectDatabase` 的唯一归属 = `src/project-context.ts`（**不是中间件**），来源校验 = `src/origin-check.ts`；覆盖类入口失败后的单例自愈唯一实现 = `project-context.ts` 的 `rethrowGuardingDanglingProject`（返回 `never`，调用点不可能吞错）。**移动项目目录前必须先 `closeProject`**（Windows 上 sqlite 句柄锁目录 ⇒ `renameSync` 报 EPERM，POSIX 不报，CI 永远绿），移动后统一经 `routes/project.ts` 的 `reopenDatabaseAt` 用 `openProjectDatabase` 重开；回滚分支同样要把连接接回原目录。rename 成功后必须 `writeLastProject(root, targetDir)`（否则启动恢复仍指向旧目录，退回书架）。
 - 聊天聚焦上下文（注入文本纯函数）= `src/chat-context.ts`，**不要塞回路由文件**。
-- 响应自检（schema.parse 失败 → 500）唯一实现 = `middleware/error.ts` 的 `okParsed`，不要再手写 try/catch 包 `c.json(ok(schema.parse(…)))`；守卫 = `packages/server/src/response-contract.test.ts`（禁路由层 `*ResSchema.parse/safeParse`，`okParsed` 内部与 `*.test.ts` 除外）。
+- **成功响应只有两条出口**：`middleware/error.ts` 的 `okParsed`（运行时 shared schema 自检，**只校验不改数据**——出网的是路由构造的原对象、未声明字段照常出网；失败转 500 `INTERNAL_ERROR`；可选 `status` 参数覆盖 201 等非 200）与 `okShared<T>`（编译期由**调用点显式写出的类型**保证，类型实参靠 `NoInfer` + `T = never` 强制写，省略即编译不过）。**`ok()` 不再导出**，路由层拿不到裸信封。守卫 = `packages/server/src/response-contract.test.ts`（禁路由层 `*ResSchema.parse/safeParse`；扫描面 `routes/**` 内禁 `c.json(ok(`、手写 `{ success: true, … }`、省略类型实参的 `okShared(`）。**豁免判据**：响应在服务端已被 shared 类型注解且客户端读同一类型 ⇒ 编译期已保证，用 `okShared` 而不重复建 runtime 镜像（账目见 `docs/api/api-public.md`）。
 - API 路径前缀 = shared `API_BASE_PATH`（**不加 `: string` 注解**——会让 Hono 的 `MergePath` 推导退化）；`src/index.ts` 有源码守卫禁止再写字面量，`path.startsWith("/api/")` 是根前缀例外。**路由挂载与工作区守卫的唯一来源 = `src/mounts.ts`**（`ROUTE_MOUNTS` 顺序即注册序；`kind-guard.test.ts` 的探针从同一张表派生并断言全覆盖，新增组漏挂探针即红）。
 
 ### 数值单源

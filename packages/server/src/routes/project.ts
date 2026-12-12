@@ -66,13 +66,14 @@ import {
   projectPromptsPutReqSchema,
   projectPromptsResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
-import { projectCloseResSchema, projectConfigUpdateResSchema, projectCreateResSchema, projectDeleteResSchema, projectImportResSchema, projectOpenResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { projectBackupRestoreResSchema, projectCloseResSchema, projectConfigUpdateResSchema, projectCreateResSchema, projectDeleteResSchema, projectImportResSchema, projectOpenResSchema, projectRenameResSchema } from "@whispering233/ai-editor-shared/schemas";
+import type { BackupEntry, ProjectConfig } from "@whispering233/ai-editor-shared";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
 import { readBookPrompts, readLegacyPrompts, writeBookPrompts, promptKeysFor } from "../prompts-config.js";
 import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";
 import { assertBackupKindMatches, createBackupZip, listBackups, overwriteProjectFiles, renameBackup, restoreBackup, snapshotBookDir, validateBackupPackage, writeBackup, writeProjectFilesFromBackup } from "../backup.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, ok, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, okShared } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
 import {
   closeProject,
@@ -436,7 +437,7 @@ projectRoutes.post("/import", async (c) => {
 
 projectRoutes.get("/config", (c) => {
   const project = requireCurrentProject();
-  return c.json(ok(mapProjectFileToConfig(project.config)));
+  return c.json(okShared<ProjectConfig>(mapProjectFileToConfig(project.config)));
 });
 
 projectRoutes.put("/config", async (c) => {
@@ -611,7 +612,7 @@ projectRoutes.put("/prompts", async (c) => {
 
 projectRoutes.get("/backups", (c) => {
   const project = requireCurrentProject();
-  return c.json(ok({ backups: listBackups(project) }));
+  return c.json(okShared<{ backups: BackupEntry[] }>({ backups: listBackups(project) }));
 });
 
 async function parseBackupBody(c: Context) {
@@ -630,13 +631,13 @@ projectRoutes.post("/backup", async (c) => {
   const data = await parseBackupBody(c);
   const backup = writeBackup(project, { name: data.name, kind: "manual" });
   void autoPushAfterManualBackup(project);
-  return c.json(ok({ backup }));
+  return c.json(okShared<{ backup: BackupEntry }>({ backup }));
 });
 
 projectRoutes.post("/backup/rename", async (c) => {
   const project = requireCurrentProject();
   const data = await parseJsonBody(c, projectBackupRenameReqSchema);
-  return c.json(ok({ backup: renameBackup(project, data.fileName, data.name) }));
+  return c.json(okShared<{ backup: BackupEntry }>({ backup: renameBackup(project, data.fileName, data.name) }));
 });
 
 projectRoutes.post("/backup/restore", async (c) => {
@@ -655,7 +656,7 @@ projectRoutes.post("/backup/restore", async (c) => {
   try {
     const result = restoreBackup(project, fileName);
     disposeProjectRuntime();
-    return c.json(ok({ restored: true as const, ...result }));
+    return okParsed(c, projectBackupRestoreResSchema, { restored: true as const, ...result }, "backup restore");
   } catch (err) {
     rethrowGuardingDanglingProject(err);
   }
@@ -690,7 +691,7 @@ projectRoutes.post("/rename", async (c) => {
   const oldDir = project.root;
   const targetDir = join(kindDir, name);
   if (targetDir === oldDir) {
-    return c.json(ok({ renamed: true as const, path: oldDir, name }));
+    return okParsed(c, projectRenameResSchema, { renamed: true as const, path: oldDir, name }, "project rename");
   }
   if (existsSync(targetDir)) {
     throw new HttpError(409, "PROJECT_ALREADY_EXISTS", `同名工作区已存在: ${name}`);
@@ -717,7 +718,7 @@ projectRoutes.post("/rename", async (c) => {
     console.error("[cloud] 云端书目录改名失败（不阻塞本地改名，下次同步会按 id 重新定位）:", err);
   });
 
-  return c.json(ok({ renamed: true as const, path: targetDir, name }));
+  return okParsed(c, projectRenameResSchema, { renamed: true as const, path: targetDir, name }, "project rename");
 });
 
 async function pushLatestBackupBeforeDelete(

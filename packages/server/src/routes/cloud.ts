@@ -12,6 +12,8 @@ import {
 import type {
   CloudConfigPutResult,
   CloudImportBookResult,
+  CloudPullResult,
+  CloudPushResult,
   CloudRemoteBook,
   CloudRemoteBooksResult,
   CloudStatus,
@@ -20,7 +22,7 @@ import type {
 import { MAX_DEVICE_NAME_LENGTH, parseBackupFileName, sanitizeDeviceName } from "@whispering233/ai-editor-shared";
 import { cloudImportBookResSchema, cloudRemoteBooksResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, ok, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, okShared } from "../middleware/error.js";
 import { getCurrentProject, requireCurrentProject } from "../project-context.js";
 import { currentDeviceName } from "../cloud/device.js";
 import {
@@ -102,7 +104,7 @@ cloudRoutes.get("/status", async (c) => {
     state,
     ...(errorCode !== undefined ? { errorCode } : {}),
   };
-  return c.json(ok(payload));
+  return c.json(okShared<CloudStatus>(payload));
 });
 
 cloudRoutes.post("/pull", async (c) => {
@@ -115,7 +117,7 @@ cloudRoutes.post("/pull", async (c) => {
     ...(data.file_name !== undefined ? { fileName: data.file_name } : {}),
   });
   disposeProjectRuntime();
-  return c.json(ok(result));
+  return c.json(okShared<CloudPullResult>(result));
 });
 
 cloudRoutes.put("/config", async (c) => {
@@ -153,7 +155,7 @@ cloudRoutes.put("/config", async (c) => {
   if (project !== null) startAutoBackup(project);
 
   const payload: CloudConfigPutResult = { saved: true };
-  return c.json(ok(payload));
+  return c.json(okShared<CloudConfigPutResult>(payload));
 });
 
 cloudRoutes.post("/push", async (c) => {
@@ -163,7 +165,7 @@ cloudRoutes.post("/push", async (c) => {
     ...(data.file_name !== undefined ? { fileName: data.file_name } : {}),
     ...(data.force !== undefined ? { force: data.force } : {}),
   });
-  return c.json(ok(result));
+  return c.json(okShared<CloudPushResult>(result));
 });
 
 cloudRoutes.post("/test", async (c) => {
@@ -208,7 +210,7 @@ cloudRoutes.post("/test", async (c) => {
   }
 
   const payload: CloudTestResult = { connected: true, baseUrl: webdav.url, created, ...(leftover ? { leftoverWriteTestFile: true } : {}) };
-  return c.json(ok(payload));
+  return c.json(okShared<CloudTestResult>(payload));
 });
 
 function parseCloudBookDirName(dirName: string): { name: string | null; projectId: string } | null {

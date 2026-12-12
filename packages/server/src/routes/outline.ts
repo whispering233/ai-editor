@@ -21,7 +21,7 @@ import {
 } from "@whispering233/ai-editor-shared/schemas";
 import { outlineCreateResSchema, outlineDeleteResSchema, outlineMoveResSchema, outlineUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, ok, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, okShared } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 
 export const outlineRoutes = new Hono();
@@ -61,7 +61,7 @@ outlineRoutes.get("/", (c) => {
   if (query.with_metadata === true) {
     attachMetadata(apiTree, project.db);
   }
-  return c.json(ok(apiTree));
+  return c.json(okShared<OutlineTree>(apiTree));
 });
 
 function attachMetadata(tree: OutlineTree, db: Db): void {

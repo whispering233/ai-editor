@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { listExpectedHooks, listHooksWrittenUnresolved } from "@whispering233/ai-editor-db";
-import { HttpError, ok } from "../middleware/error.js";
+import { hookExpectedResSchema, hookWrittenUnresolvedResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 
 export const hookRoutes = new Hono();
@@ -11,10 +12,10 @@ hookRoutes.get("/expected", (c) => {
     throw new HttpError(400, "VALIDATION_ERROR", "缺少 node_id");
   }
   const project = requireCurrentProject();
-  return c.json(ok({ items: listExpectedHooks(project.db, nodeId) }));
+  return okParsed(c, hookExpectedResSchema, { items: listExpectedHooks(project.db, nodeId) }, "expected hooks");
 });
 
 hookRoutes.get("/written-unresolved", (c) => {
   const project = requireCurrentProject();
-  return c.json(ok({ items: listHooksWrittenUnresolved(project.db, project.root) }));
+  return okParsed(c, hookWrittenUnresolvedResSchema, { items: listHooksWrittenUnresolved(project.db, project.root) }, "written unresolved hooks");
 });

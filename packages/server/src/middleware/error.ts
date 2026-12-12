@@ -22,7 +22,7 @@ export type ServerErrorCode = (typeof SERVER_ERROR_CODES)[number];
 
 export type ApiErrorCode = ErrorCode | ServerErrorCode;
 
-export function ok<T>(data: T): { success: true; data: T } {
+function ok<T>(data: T): { success: true; data: T } {
   return { success: true, data };
 }
 
@@ -50,6 +50,10 @@ export function okParsed(
     );
   }
   return status === undefined ? c.json(ok(payload)) : c.json(ok(payload), status);
+}
+
+export function okShared<T = never>(payload: NoInfer<T>): { success: true; data: T } {
+  return { success: true, data: payload as T };
 }
 
 export function fail(

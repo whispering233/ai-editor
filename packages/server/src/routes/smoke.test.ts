@@ -12,7 +12,7 @@ import {
 import { ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { createProjectRuntime, openProjectSessionManager } from "@whispering233/ai-editor-agent";
 import type { RuntimeFactory } from "../chat-runtime.js";
-import { ok } from "../middleware/error.js";
+import { okShared } from "../middleware/error.js";
 import { initDebugConfig } from "../debug.js";
 import { createTestApp, HOST_HEADERS, projectCycle, sandboxHome, tempDirs } from "../test-support/index.js";
 import { projectRoutes } from "./project.js";
@@ -40,7 +40,7 @@ function buildApp(chat: Hono): Hono {
     { path: "/api/v1/chat", routes: chat },
     { path: "/api/v1/proposal", routes: proposalRoutes },
   ]);
-  app.get("/api/v1/health", (c) => c.json(ok({ status: "ok" })));
+  app.get("/api/v1/health", (c) => c.json(okShared<{ status: "ok" }>({ status: "ok" })));
   return app;
 }
 

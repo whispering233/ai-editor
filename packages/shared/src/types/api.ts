@@ -1756,3 +1756,48 @@ export const diagnosticsHealthResSchema = z.object({
   }),
 });
 export type DiagnosticsHealthRes = z.infer<typeof diagnosticsHealthResSchema>;
+
+export const healthResSchema = z.object({ status: z.literal("ok") });
+
+export const manuscriptSnapshotsResSchema = z.object({
+  snapshots: z.array(
+    z.object({ seq: z.number().int(), createdAt: z.string(), charCount: z.number().int() }),
+  ),
+});
+
+export const manuscriptSnapshotDetailResSchema = z.object({
+  seq: z.number().int(),
+  createdAt: z.string(),
+  charCount: z.number().int(),
+  content: z.string(),
+});
+
+export const hookExpectedResSchema = z.object({
+  items: z.array(z.object({ id: z.string(), name: z.string(), status: z.enum(HOOK_STATUSES) })),
+});
+
+export const hookWrittenUnresolvedResSchema = z.object({
+  items: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      status: z.enum(HOOK_STATUSES),
+      expectedResolveNodeId: z.string(),
+      expectedResolveChapterNumber: z.number().int(),
+      expectedResolveChapterTitle: z.string(),
+    }),
+  ),
+});
+
+export const projectBackupRestoreResSchema = z.object({
+  restored: z.literal(true),
+  snapshot: z.object({ fileName: z.string(), createdAt: z.string() }),
+});
+
+export const projectRenameResSchema = z.object({
+  renamed: z.literal(true),
+  path: z.string(),
+  name: z.string(),
+});
+
+export const relationUpdateResSchema = z.object({ updated: z.literal(true) });

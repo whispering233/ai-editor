@@ -16,9 +16,9 @@ import {
   relationQuerySchema,
   relationUpdateMetaReqSchema,
 } from "@whispering233/ai-editor-shared/schemas";
-import { relationCreateResSchema, relationDeleteResSchema, relationQueryResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { relationCreateResSchema, relationDeleteResSchema, relationQueryResSchema, relationUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, ok, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const relationRoutes = new Hono();
@@ -106,7 +106,7 @@ relationRoutes.put("/:id", async (c) => {
   if (row === null) {
     throw new HttpError(404, "RELATION_NOT_FOUND", `关系不存在: ${id}`);
   }
-  return c.json(ok({ updated: true as const }));
+  return okParsed(c, relationUpdateResSchema, { updated: true as const }, "relation update");
 });
 
 export function mapRelationError(err: unknown): never {

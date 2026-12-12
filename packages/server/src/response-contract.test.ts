@@ -54,3 +54,44 @@ describe("响应自检单源（源码守卫）", () => {
     );
   });
 });
+
+const ROUTES = join(SRC, "routes");
+const ROUTE_BANNED: { pattern: RegExp; why: string }[] = [
+  { pattern: /c\.json\(\s*ok\(/, why: "成功响应必须走 okParsed / okShared" },
+  { pattern: /success:\s*true/, why: "不得在路由手写成功信封" },
+  { pattern: /okShared\((?!<)/, why: "okShared 必须显式给类型实参" },
+];
+
+function routeOffenders(text: string): string[] {
+  return ROUTE_BANNED.filter((rule) => rule.pattern.test(text)).map((rule) => rule.why);
+}
+
+describe("响应出口门禁（routes 专用源码守卫）", () => {
+  it("routes 不得出现裸 ok() 出口 / 手写成功信封 / 省略类型实参的 okShared", () => {
+    const hits = sourceFiles(ROUTES)
+      .map((file) => ({ path: file.path, why: routeOffenders(file.text) }))
+      .filter(({ why }) => why.length > 0)
+      .map(({ path, why }) => `${path}: ${why.join("；")}`);
+    expect(hits).toEqual([]);
+  });
+
+  it("守卫覆盖面非空（防路径写错导致静默全绿）", () => {
+    const files = sourceFiles(ROUTES);
+    expect(files.length).toBeGreaterThan(10);
+    expect(files.some((file) => file.text.includes("okParsed("))).toBe(true);
+    expect(files.some((file) => file.text.includes("okShared<"))).toBe(true);
+  });
+
+  it("规则自检", () => {
+    expect(routeOffenders("return c.json(ok(payload));")).toHaveLength(1);
+    expect(routeOffenders("return c.json({ success: true, data });")).toHaveLength(1);
+    expect(routeOffenders("return c.json(okShared(payload));")).toHaveLength(1);
+    expect(routeOffenders("return c.json(okShared<ProjectConfig>(payload));")).toEqual([]);
+    expect(routeOffenders("return okParsed(c, projectListResSchema, result, \"list\");")).toEqual([]);
+  });
+
+  it("ok 已不再对外导出（路由拿不到裸信封）", () => {
+    const text = readFileSync(join(SRC, "middleware/error.ts"), "utf8");
+    expect(/export function ok\s*[<(]/.test(text)).toBe(false);
+  });
+});

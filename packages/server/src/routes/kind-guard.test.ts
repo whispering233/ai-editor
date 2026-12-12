@@ -4,7 +4,7 @@ import type { OutlineFileTree, WorkspaceKind } from "@whispering233/ai-editor-sh
 import { SCHEMA_VERSION, readProjectFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "@whispering233/ai-editor-tools";
 import type { ServerHandle } from "../index.js";
-import { errorHandler, ok } from "../middleware/error.js";
+import { errorHandler, okShared } from "../middleware/error.js";
 import { requireKind } from "../middleware/kind.js";
 import { KIND_GUARDED_MOUNTS } from "../mounts.js";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
@@ -145,7 +145,7 @@ describe("工作区类型守卫（requireKind）", () => {
     const app = new Hono();
     app.onError(errorHandler());
     app.use("/api/v1/practice/*", requireKind("practice"));
-    app.get("/api/v1/practice/targets", (c) => c.json(ok({ targets: [] })));
+    app.get("/api/v1/practice/targets", (c) => c.json(okShared<{ targets: unknown[] }>({ targets: [] })));
 
     const novel = await startWorkspace("novel", novelOutline());
     const denied = await app.request("/api/v1/practice/targets", { headers: HOST_HEADERS });

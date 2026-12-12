@@ -8,7 +8,8 @@ import { logger } from "hono/logger";
 import { createAdaptorServer, type ServerType } from "@hono/node-server";
 import type { AddressInfo } from "node:net";
 import { PORT_RANGES, API_BASE_PATH } from "@whispering233/ai-editor-shared";
-import { errorHandler, fail, ok } from "./middleware/error.js";
+import { healthResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { errorHandler, fail, okParsed } from "./middleware/error.js";
 import { stopAutoBackup } from "./backup.js";
 import { initDebugConfig, isCategoryEnabled } from "./debug.js";
 import { applyHttpProxySettings, configureHttpDispatcher } from "./http-dispatcher.js";
@@ -129,7 +130,7 @@ export async function startServer(projectRoot: string, options: StartServerOptio
   }
   app.use("*", originCheckMiddleware());
 
-  app.get(`${API_BASE_PATH}/health`, (c) => c.json(ok({ status: "ok" })));
+  app.get(`${API_BASE_PATH}/health`, (c) => okParsed(c, healthResSchema, { status: "ok" }, "health"));
 
   const guarded = new Set<string>();
   for (const mount of ROUTE_MOUNTS) {

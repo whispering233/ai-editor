@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { z } from "zod";
-import { errorHandler, fail, HttpError, ok, okParsed } from "./error.js";
+import { errorHandler, fail, HttpError, okParsed, okShared } from "./error.js";
 
-describe("ok / fail 帮助函数", () => {
-  it("ok 返回成功包裹", () => {
-    expect(ok({ a: 1 })).toEqual({ success: true, data: { a: 1 } });
+describe("okShared / fail 帮助函数", () => {
+  it("okShared 返回成功包裹", () => {
+    expect(okShared<{ a: number }>({ a: 1 })).toEqual({ success: true, data: { a: 1 } });
   });
 
   it("fail 返回错误包裹", () => {
@@ -94,7 +94,7 @@ describe("errorHandler", () => {
   it("正常路由不受影响（成功包裹直通）", async () => {
     const app = new Hono();
     app.onError(errorHandler());
-    app.get("/ok", (c) => c.json(ok({ status: "ok" })));
+    app.get("/ok", (c) => c.json(okShared<{ status: string }>({ status: "ok" })));
     const res = await app.request("http://127.0.0.1/ok");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: { status: "ok" } });

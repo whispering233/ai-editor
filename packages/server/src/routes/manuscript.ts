@@ -7,11 +7,11 @@ import {
   manuscriptRestoreReqSchema,
   manuscriptTextResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
-import { manuscriptGetResSchema, manuscriptPutResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { manuscriptGetResSchema, manuscriptPutResSchema, manuscriptSnapshotDetailResSchema, manuscriptSnapshotsResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, ok, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { localDateKey } from "../local-date.js";
 
@@ -106,7 +106,7 @@ manuscriptRoutes.get("/:chapterNodeId/snapshots", (c) => {
   const project = requireCurrentProject();
   const nodeId = c.req.param("chapterNodeId");
   requireChapterNode(project, nodeId);
-  return c.json(ok({ snapshots: listSnapshots(project.db, "chapter", nodeId) }));
+  return okParsed(c, manuscriptSnapshotsResSchema, { snapshots: listSnapshots(project.db, "chapter", nodeId) }, "chapter snapshots");
 });
 
 manuscriptRoutes.get("/:chapterNodeId/snapshots/:seq", (c) => {
@@ -121,8 +121,11 @@ manuscriptRoutes.get("/:chapterNodeId/snapshots/:seq", (c) => {
   if (row === null) {
     throw new HttpError(404, "SNAPSHOT_NOT_FOUND", `快照不存在: ${seq}`);
   }
-  return c.json(
-    ok({ seq: row.seq, createdAt: row.created_at, charCount: row.char_count, content: row.content }),
+  return okParsed(
+    c,
+    manuscriptSnapshotDetailResSchema,
+    { seq: row.seq, createdAt: row.created_at, charCount: row.char_count, content: row.content },
+    "chapter snapshot",
   );
 });
 
