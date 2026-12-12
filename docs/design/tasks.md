@@ -4,31 +4,6 @@
 
 ## 当前
 
-### T01 客户端请求/响应类型改为从 shared schema 派生
-- **目标**：`client/src/lib/api.ts` 里手抄的 `*Body` / `*Res` interface 改为从 `shared/types/api.ts` 已有 zod schema 派生（`z.input<>` / `z.infer<>`），手抄块净减 ≥200 行，且 client 运行时行为零变化
-- **改动范围**：`packages/client/src/lib/api.ts`、`packages/shared/src/types/api.ts`（只补导出别名，不改 schema 结构与校验语义）；不改 `apiFetch` 信封解包、不碰 SSE
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck` 全绿
-  2. `pnpm -r test` 全绿（`client/src/lib/api.test.ts` 1741 行原样通过，断言不改）
-  3. `git diff --numstat` 本卡净减 ≥200
-  4. 汇报附「interface → schema」逐条映射表；无对应 schema 的（如 `ChapterSnapshotSummary`、`ExportDownloadRes`、`SettingsLlmConfig`）逐条列出并保留手写
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §9「逐池重测」与 §5「已被实测划出菜单的项」
-
-### T02 删除本机副本改共享单源
-- **目标**：四处重复实现收敛成 shared/client 单源——`cloneJsonRecord`、`isMember`、`stringTagsOf` 新增到既有 utils，`pad2` 从 `format.ts` 导出；`asRecord` 两份本地副本删除；`messageOf` 6 份收敛；净减 ≥70 行
-- **改动范围**：`packages/shared/src/utils/{object,compare,format}.ts`、`packages/client/src/{lib,stores,components,pages}` 中的调用点、`packages/server/src/local-date.ts`、`packages/db/src/queries/entity.ts`（仅 tags 过滤）；**不含 `components/entity/setting-rail.tsx` 与 `pages/HookPanel.tsx`**（归 T03，避免与本卡并行冲突）
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm -r test` 全绿；`pnpm lint` 绿
-  2. `git diff --numstat` 本卡净减 ≥70
-  3. `asRecord` 两份副本合并前，列出 `stores/chat.ts:247` 与 `lib/deduction-generation.ts:32` 的输入形状，证明调用点不会收到数组（shared `isRecord` 排除数组，本地副本不排除——这是行为差异不是纯重构）
-  4. `messageOf` 只收 6 份 `(err, fallback)`；`lib/reference-source.ts` 与 `server/routes/settings.ts` 的单参版本保留
-  5. `pad2` 的 8 处消费方全部改为 import，本地 `pad` 闭包删除
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §9「两个合并前必须复核的行为差异」
-
 ### T03 详情页与工作台抽逻辑 hook
 - **目标**：把逐字节同构的页面逻辑抽成窄 hook（**不抽 markup 组件**），并顺手收敛交集文件里的本地副本，净减 ≥400 行
 - **改动范围**：新增 `packages/client/src/hooks/{use-practice-draft-page,use-entity-detail-load,use-tree-inline-edit,use-inline-rename,use-reloadable-list,use-relation-metadata-form}.ts` 与 `packages/client/src/lib/{entity-delete,tree-drag}.ts`；改动 `pages/{EntityDetail,FreeDetail,PracticeDetail,TimelineDetail,ReferenceDetail,ReferenceList,Timeline,HookPanel,Trash,StyleNotes}.tsx`、`components/{character,entity,timeline,settings,outline-canvas}/**`
