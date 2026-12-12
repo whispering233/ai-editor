@@ -96,7 +96,7 @@
 ## 7. 实现边界与改动点
 
 - 条目组装**唯一实现** = `packages/shared/src/utils/epub-export.ts`（纯函数，返回 `{path, content, store?}`，**不 import fflate**——shared 进客户端包，zip 只在 server；同 barrel 登记）。
-- 路由 = `GET /api/v1/project/export-novel-epub`（`routes/project.ts`），流程与 `export-novel` 同构：`requireCurrentProject` → `assertWorkspaceKind(novel)` → 读 outline → 无可见章 400 → `getDocumentTexts` → `buildEpubEntries` → `zipSync`（`mimetype` 条目 `[bytes, {level: 0}]`）。`middleware/kind.ts` 头注释里的「三处」要同步改为四处。
+- 路由 = `GET /api/v1/project/export-novel-epub`（`routes/project.ts`），流程与 `export-novel` 同构：`requireCurrentProject` → `assertWorkspaceKind(novel)` → 读 outline → 无可见章 400 → `getDocumentTexts` → `buildEpubEntries` → `zipSync`（`mimetype` 条目 `[bytes, {level: 0}]`）。
 - 客户端改动点：`lib/api.ts` 新 `exportNovelEpubZip()`（`fetchDownload`，`ARCHIVE_CONTENT_TYPE` 已能匹配 `application/epub+zip`）；`export-book-dialog.tsx` 的 `ExportBookKind` 加 `"epub"` + `EXPORT_BOOK_OPTIONS` 第 4 项 + `exportBookToast` 分支；`Dashboard` 的导出三分支加第 4 支；`exportBookOptions` 只需按 kind 放行（现有 `workspaceKind === "novel" || kind === "project"` 单表达式自动覆盖）。
 - 会被打破的既有守卫（必须同步改）：`pages/dashboard-shelf.test.ts` 逐字钉住的三元表达式、`export-book-dialog.test.tsx` 的选项与 toast 断言。
 - **失败面**：无项目 409 `NO_PROJECT_OPEN` / 练习工作区 400 `KIND_MISMATCH` / 无可见章 400 `VALIDATION_ERROR`；其余异常 500。

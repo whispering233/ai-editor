@@ -319,7 +319,7 @@
 
 导出当前项目完整数据为 zip 备份包（产品承诺「数据主权归用户」的载体，见 `../design/00-master-design.md`）。
 
-> **响应为二进制 zip（`application/zip`），不走 `{success, data}` 包裹**——「通用约定」成功响应的显式例外（契约见 `@whispering233/ai-editor-shared` 的 `PROJECT_EXPORT_FILE_NAMES` 常量注释）。
+> **响应为二进制 zip（`application/zip`），不走 `{success, data}` 包裹**——「通用约定」成功响应的显式例外（条目名契约见 `@whispering233/ai-editor-shared` 的 `PROJECT_EXPORT_FILE_NAMES`）。
 
 ```typescript
 // Query: (none)
