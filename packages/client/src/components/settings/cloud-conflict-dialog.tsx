@@ -1,8 +1,3 @@
-// `cloud-conflict-dialog`（见 docs/ui/DESIGN.md「cloud-conflict-dialog」）：冲突裁决框——左栏「同步云端」与设置页面板**共用同一个实例**
-// （开关在 `stores/cloud.ts` 的 `conflictOpen`，宿主挂在 AppShell，左栏收起时也在）。形态 = 并排对比「云端那份」与「本机最新份」。
-// Footer 两个选项**等权、都用 `button-default`**（不用主色、不用 danger：任何一方都不比另一方「正确」，主色按钮会诱导误点）。
-// 「用本机覆盖云端」走 `force` 推送，成功后 `conflictOpen` 归位；云端仍有更晚的他机份时角标会再次亮起（可**再次强推**）。
-// 本机没有可推送的备份时该按钮禁用并提示「先立即备份」（服务端会 404 拒绝）。
 import { Button } from "antd";
 import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { useCloudStore } from "../../stores/cloud";
@@ -17,7 +12,6 @@ import {
 } from "../ui/dialog";
 import { FieldError } from "@/components/ui/field-error";
 
-/** 对比行（两列同一组标签：时间 / 设备 / 统计 / 大小） */
 function CompareColumn({
   title,
   lines,
@@ -107,7 +101,6 @@ export function CloudConflictDialog() {
         </div>
 
         {lastError !== null && <FieldError className="mt-1">{lastError}</FieldError>}
-        {/* 读取失败 ≠ 没有备份（卡 C）：把故障说成事实会误导（用户会以为备份丢了） */}
         {localUnavailable && (
           <FieldError className="mt-1">
             本机备份列表读取失败——无法确认本机有没有可用备份，先刷新设置页面板再裁决。
@@ -123,7 +116,7 @@ export function CloudConflictDialog() {
           <Button
             disabled={busy !== null || remote === null}
             loading={busy === "pull"}
-            onClick={() => void keepCloud()} // 拉取**框里展示的这份**（卡 C）
+            onClick={() => void keepCloud()}
           >
             保留云端（拉取覆盖本机）
           </Button>

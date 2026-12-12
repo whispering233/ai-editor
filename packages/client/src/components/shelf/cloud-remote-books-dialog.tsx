@@ -1,6 +1,3 @@
-// `cloud-remote-books-dialog`（见 docs/ui/DESIGN.md「cloud-remote-books-dialog」、docs/api/100-api-cloud.md）：书架「导入备份」旁入口。
-// 行 = 书名（解析不出回退目录名）+ 元信息 + 行尾状态（「本机已有」/「无备份」置灰）；导入成功 → 关框 + toast + 刷新书架（**不自动打开**）。
-// 失败 → 框内错误、框不关；未配置云端 → 「去设置页」引导。分层：容器 + presenter（纯渲染 ⇒ `renderToString` 走查，仓内无 jsdom）。
 import { useEffect, useRef, useState } from "react";
 import { Button } from "antd";
 import type { CloudRemoteBook } from "@whispering233/ai-editor-shared";
@@ -27,15 +24,10 @@ import { useCloudStore } from "@/stores/cloud";
 import { useUiStore } from "@/stores/ui";
 
 export interface CloudRemoteBooksViewProps {
-  /** 云端书目录（null = 加载中；错误态由 `loadError` 表达） */
   books: CloudRemoteBook[] | null;
-  /** 列表拉取失败文案（null = 正常） */
   loadError: string | null;
-  /** 失败因「云端还没配置」→ 给「去设置页」入口（本机解决不了） */
   loadNotConfigured: boolean;
-  /** 导入失败文案（框内一行；框不关，可换一本再试） */
   importError: string | null;
-  /** 在途导入的云端目录名（该行 `loading`、其余行禁用——防连点） */
   importingDir: string | null;
   onImport: (book: CloudRemoteBook) => void;
   onRetry: () => void;
@@ -43,7 +35,6 @@ export interface CloudRemoteBooksViewProps {
   onClose: () => void;
 }
 
-/** presenter：加载态 / 失败态（含「去设置页」）/ 空态 / 行列表（三分支行状态） */
 export function CloudRemoteBooksView({
   books,
   loadError,
@@ -132,11 +123,9 @@ export function CloudRemoteBooksView({
 export interface CloudRemoteBooksDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** 导入成功后的收敛（书架页刷新书架；**不自动打开**新书） */
   onImported: () => void;
 }
 
-/** 容器：打开即拉列表 + 导入动作（presenter 只收展示值与回调） */
 export function CloudRemoteBooksDialog({
   open,
   onOpenChange,
@@ -147,7 +136,6 @@ export function CloudRemoteBooksDialog({
   const [loadNotConfigured, setLoadNotConfigured] = useState(false);
   const [importingDir, setImportingDir] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  /** 请求序号：关框后迟到的列表响应不得写进下一次打开的状态（事件级身份守卫） */
   const seq = useRef(0);
 
   async function load() {
@@ -169,7 +157,6 @@ export function CloudRemoteBooksDialog({
     }
   }
 
-  // 打开即拉（依赖仅 [open]：load 每次渲染重建，但只有「打开那一刻」需要拉一次）
   useEffect(() => {
     if (!open) return;
     void load();
@@ -181,8 +168,7 @@ export function CloudRemoteBooksDialog({
     setImportError(null);
     try {
       const res = await importCloudBook({ dirName: book.dirName });
-      // 成功：关框 + toast（带书名）+ 刷新书架；不自动打开（用户自己决定何时进这本书）
-      seq.current += 1; // 关框后迟到的列表响应作废
+      seq.current += 1;
       onOpenChange(false);
       useUiStore.getState().showToast(`已从云端恢复《${res.name}》`, "success");
       onImported();
@@ -198,7 +184,6 @@ export function CloudRemoteBooksDialog({
     }
   }
 
-  /** 未配置云端：跳设置页「备份 → 云端备份」（跨页意图一次性下传，设置页消费后置回 null） */
   function openCloudSettings() {
     useCloudStore.getState().requestCloudPane();
     navigate("/preferences");
@@ -208,8 +193,6 @@ export function CloudRemoteBooksDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        // 导入在途不许关框（在途请求与框状态不错位，同 `book-delete-dialog`）：服务端那份照样落盘，
-        // 关掉框会让「已从云端恢复」的 toast 来得莫名其妙
         if (!next && importingDir !== null) return;
         onOpenChange(next);
       }}

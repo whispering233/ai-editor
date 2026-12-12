@@ -1,7 +1,3 @@
-// 推演树 → 选中路径（面包屑）+ 页头起点文案（纯函数，页面只做渲染；契约 = docs/ui/DESIGN.md `deduction-page`「路径面包屑」）。
-// 树由 `rounds` 的 `parentCandidateId` 重建；**面包屑只走选中路径**（非末轮的选中被下游依赖，不显示未选中的兄弟）。
-// 两条降级：根轮缺失 → 以最早一条轮次当链首；选中链中途断掉而盘上还有更深的轮次 → 按 createdAt 接在链尾、每级 `selected: null`。
-// 服务端对这些轮次的操作（select / 重跑）会 400，错误照常呈现——本地不另造校验。
 import type {
   DeductionAnchor,
   DeductionCandidate,
@@ -10,18 +6,13 @@ import type {
 } from "@whispering233/ai-editor-shared";
 import { findNode, numberOutline } from "./outline-tree";
 
-/** 路径上的一级 = 一轮 + 它被选中的候选 */
 export interface DeductionPathLevel {
   round: DeductionRound;
-  /** 该轮被选中的候选；`null` = 未选（或 `selectedCandidateId` 已不在候选里 = 断链） */
   selected: DeductionCandidate | null;
 }
 
-/** 选中路径（链首 → 链尾） */
 export interface DeductionPath {
-  /** 空数组 = 还没有轮次 */
   levels: DeductionPathLevel[];
-  /** 末轮 id = 链尾轮次；无轮次 → `null` */
   leafRoundId: string | null;
 }
 
@@ -33,10 +24,8 @@ function levelOf(round: DeductionRound): DeductionPathLevel {
   return { round, selected };
 }
 
-/** 重建选中路径。`rounds` 须按 createdAt 升序（服务端契约），降级分支按该序接尾。 */
 export function buildDeductionPath(rounds: readonly DeductionRound[]): DeductionPath {
   if (rounds.length === 0) return { levels: [], leafRoundId: null };
-  // 父候选 id → 以它为父的下游轮次（`parentCandidateId` 的唯一消费点）
   const childOf = new Map<string, DeductionRound>();
   for (const round of rounds) {
     if (round.parentCandidateId !== null) childOf.set(round.parentCandidateId, round);
@@ -51,7 +40,6 @@ export function buildDeductionPath(rounds: readonly DeductionRound[]): Deduction
     levels.push(level);
     current = level.selected === null ? undefined : childOf.get(level.selected.id);
   }
-  // 降级：接上没走到的轮次（断链 / 孤儿），轮次不得从界面消失
   for (const round of rounds) {
     if (visited.has(round.id)) continue;
     visited.add(round.id);
@@ -60,7 +48,6 @@ export function buildDeductionPath(rounds: readonly DeductionRound[]): Deduction
   return { levels, leafRoundId: levels[levels.length - 1]?.round.id ?? null };
 }
 
-/** 当前展示的轮次：`roundId` 缺省（末轮）/ 已不在路径上（重跑换掉了轮次、切了推演）→ 末轮。无轮次 → `null`。 */
 export function viewedPathLevel(
   path: DeductionPath,
   roundId: string | null,
@@ -72,16 +59,11 @@ export function viewedPathLevel(
   return path.levels[path.levels.length - 1] ?? null;
 }
 
-/** 页头元信息行的起点文案 */
 export interface DeductionAnchorMeta {
-  /** `起点 · 第3章 雪夜出走` / `起点已失效` */
   text: string;
-  /** 起点已不可用（元信息行转错误色，生成 / 重跑禁用） */
   broken: boolean;
 }
 
-/** 起点文案：`outline` 锚点读大纲树（章号 = `numberOutline` 的展示编号，本页不自算），章已软删 / 找不到 → `起点已失效`；
- * `volume` 锚点读卷号与卷内可见章（空卷 = 卷首），失效同标；`draft` 锚点的章标题在**那份副大纲**里 ⇒ 只陈述起点性质。 */
 export function deductionAnchorMeta(
   anchor: DeductionAnchor,
   outline: OutlineTree | null,

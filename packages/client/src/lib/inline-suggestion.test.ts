@@ -1,4 +1,3 @@
-// 行内补全的客户端纯函数（契约见 docs/design/90-inline-completion.md §4 / §5）
 import { describe, expect, it } from "vitest";
 import { INLINE_SUGGESTION_BEFORE_CHARS, MAX_INLINE_SUGGESTION_CHARS } from "@whispering233/ai-editor-shared";
 import {
@@ -33,7 +32,7 @@ describe("请求体", () => {
     const long = "早".repeat(INLINE_SUGGESTION_BEFORE_CHARS) + "近";
     const clamped = clampBeforeCursor(long);
     expect(clamped.length).toBe(INLINE_SUGGESTION_BEFORE_CHARS);
-    expect(clamped.endsWith("近")).toBe(true); // 留尾：越靠近光标越重要
+    expect(clamped.endsWith("近")).toBe(true);
 
     const body = buildInlineSuggestionBody("ch-1", long);
     expect(body.context.completion.chapter_id).toBe("ch-1");

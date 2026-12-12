@@ -1,6 +1,3 @@
-// lib/delta-create 纯函数测试（目标仅实体类型——DELTA_TARGET_TYPE_OPTIONS
-// 不含 outline_node、节点字段选项已删除）：字段选项（实体 schema keys）、op 推断
-// （数组 add/remove、标量 set/update）、changes 构造（update 自动 from）、值解析（数字字段）
 import { describe, expect, it } from "vitest";
 import {
   DELTA_TARGET_TYPE_OPTIONS,
@@ -41,10 +38,9 @@ describe("entityDeltaFieldOptions（字段名 = shared ENTITY_DATA_SCHEMAS keys�
       "personality",
       "motivation",
     ]);
- // 2026-09：不可变字段不参与 Delta（docs/db/10-db-novel.md「人物 data 分层」）
     expect(opts.some((o) => o.key === "role" || o.key === "description")).toBe(false);
-    expect(opts.some((o) => o.key === "ability_panel")).toBe(false); // 面板叶子走嵌套路径，整树不进下拉
-    expect(opts.some((o) => o.key === "status" || o.key === "abilities")).toBe(false); // 已移除
+    expect(opts.some((o) => o.key === "ability_panel")).toBe(false);
+    expect(opts.some((o) => o.key === "status" || o.key === "abilities")).toBe(false);
     const personality = opts.find((o) => o.key === "personality");
     expect(personality).toMatchObject({ label: "性格", array: true });
     const age = opts.find((o) => o.key === "age");
@@ -71,10 +67,8 @@ describe("entityDeltaFieldOptions（字段名 = shared ENTITY_DATA_SCHEMAS keys�
     expect(keys).toContain("ability_panel.火系.熟练度");
     const level = opts.find((o) => o.key === "ability_panel.火系.等级");
     expect(level).toMatchObject({ label: "火系.等级", array: false, numeric: true, panelLeaf: true });
-    // 无值的叶子 → 不标 numeric（值输入仍走面板同源解析：`panelLeaf`）
     const proficiency = opts.find((o) => o.key === "ability_panel.火系.熟练度");
     expect(proficiency).toMatchObject({ array: false, numeric: false, panelLeaf: true });
-    // 整树仍不进下拉（只有叶子）
     expect(keys).not.toContain("ability_panel");
   });
 
@@ -97,7 +91,6 @@ describe("deltaFieldCurrentValue（update 的 from 来源）", () => {
     };
     expect(deltaFieldCurrentValue("character", "age", data)).toBe(18);
     expect(deltaFieldCurrentValue("character", "ability_panel.火系.等级", data)).toBe(3);
-    // 无值叶子 / 路径未命中 / data 为空 → undefined（update 无旧值可写，表单引导改「设为」）
     expect(deltaFieldCurrentValue("character", "ability_panel.火系.未知", data)).toBeUndefined();
     expect(deltaFieldCurrentValue("character", "ability_panel.火系.等级", null)).toBeUndefined();
     expect(deltaFieldCurrentValue("hook", "status", { status: "planted" })).toBe("planted");
@@ -107,7 +100,6 @@ describe("deltaFieldCurrentValue（update 的 from 来源）", () => {
 describe("isArrayField / isNumericField", () => {
   it("数组字段：character.personality、setting.tags/rules（K2：分类与规则条款均为数组）", () => {
     expect(isArrayField("character", "personality")).toBe(true);
- // 2026-09：abilities 已迁为 ability_panel（面板叶子走嵌套路径，非数组 op）
     expect(isArrayField("character", "ability_panel")).toBe(false);
     expect(isArrayField("setting", "tags")).toBe(true);
     expect(isArrayField("setting", "rules")).toBe(true);
@@ -165,7 +157,6 @@ describe("inferOpOptions（op 推断）", () => {
   });
 
   it("事实字段（setOnly）→ 仅 [set] 默认 set（卡片 5.2：写路径已同步当前值，update 恒假冲突）", () => {
- // 即便当前值可作 from（如 hook.status="planted"），也只能「设为」
     expect(inferOpOptions({ array: false, currentValue: "planted", setOnly: true })).toEqual({
       options: ["set"],
       default: "set",
@@ -289,7 +280,6 @@ describe("buildDeltaChange（per-op 必填语义 + update 自动 from）", () =>
   });
 
   it("面板叶子：与面板编辑器同源解析（纯数字 → number；无值叶子不因 numeric=false 而分流）", () => {
-    // 有值叶子（numeric=true）与无值叶子（numeric=false）输入 "12" → 均为 number 12
     for (const numeric of [true, false]) {
       expect(
         buildDeltaChange({
@@ -302,7 +292,6 @@ describe("buildDeltaChange（per-op 必填语义 + update 自动 from）", () =>
         }),
       ).toEqual({ change: { field: "ability_panel.火系.等级", op: "set", to: 12 } });
     }
-    // 非纯数字文本 → 原样字符串（与面板编辑器同口径）
     expect(
       buildDeltaChange({
         field: "ability_panel.火系.等级",
@@ -313,7 +302,6 @@ describe("buildDeltaChange（per-op 必填语义 + update 自动 from）", () =>
         panelLeaf: true,
       }),
     ).toEqual({ change: { field: "ability_panel.火系.等级", op: "set", to: "初阶" } });
-    // 面板编辑器不支持的字面（指数/十六进制/前导 +）→ 文本（与 coerceAbilityValue 同源）
     for (const raw of ["1e3", "0x10", "+5"]) {
       expect(
         buildDeltaChange({
@@ -326,7 +314,6 @@ describe("buildDeltaChange（per-op 必填语义 + update 自动 from）", () =>
         }),
       ).toEqual({ change: { field: "ability_panel.火系.等级", op: "set", to: raw } });
     }
-    // update：from 取自目标当前值（面板叶子路径解析），to 同源解析
     expect(
       buildDeltaChange({
         field: "ability_panel.火系.等级",

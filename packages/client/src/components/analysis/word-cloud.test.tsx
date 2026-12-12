@@ -1,6 +1,3 @@
-// 词云组件 SSR 走查（仓内无 jsdom）：容器不跑 effect ⇒ 只出空壳 + 披露行 + sr-only 等价列表。
-// 布局与交互由浏览器实测覆盖（见任务卡「analysis-wordcloud」的验收条目）。
-
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ANALYSIS_DEFAULTS } from "@whispering233/ai-editor-shared";

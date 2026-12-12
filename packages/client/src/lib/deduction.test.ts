@@ -1,7 +1,3 @@
-// 推演边界标记的切换与派生文案测试：徽标文案 / 章号一律来自 shared
-// `buildDeductionMarks`（唯一编号口径，§15 不变式 2/3）——本测试也经 shared 派生，防止两处手抄。
-// `submitDeductionMarks` 只在调用点触发 store action + toast（无纯逻辑），服务端契约由
-// packages/server/src/routes/project.test.ts 覆盖（非章 / 不可见 → 400）。
 import { describe, expect, it } from "vitest";
 import { buildDeductionMarks, type DeductionTreeLike } from "@whispering233/ai-editor-shared";
 import {
@@ -12,7 +8,6 @@ import {
   toggledDeductionNodes,
 } from "./deduction";
 
-/** 卷1（ch-1、ch-2）+ 卷2（ch-3） */
 const TREE: DeductionTreeLike = {
   children: [
     {
@@ -34,10 +29,7 @@ const TREE: DeductionTreeLike = {
 };
 
 describe("toggledDeductionNodes（提交基底 = 可见标记，防失效 id 锁死——oracle F1 回归）", () => {
-  // 盘上 raw 含失效 id（软删章 ch-1）：读侧原样返回、不自动清理；若拿 raw 当基底回传，
-  // 服务端对任一失效 id 严格 400 ⇒ 该书任何标记操作永久失败。基底取可见标记后，
-  // 下一次全量写入只含可见 id，盘上自然收敛（§15 不变式 6）。
-  const RAW_WITH_STALE = ["ch-1", "ch-2"]; // ch-1 已软删（见 TREE_WITH_DELETED）
+  const RAW_WITH_STALE = ["ch-1", "ch-2"];
   const TREE_WITH_DELETED: DeductionTreeLike = {
     children: [
       {
@@ -60,7 +52,7 @@ describe("toggledDeductionNodes（提交基底 = 可见标记，防失效 id 锁
 
   it("新增标记：输出不含失效 id（盘上收敛为可见标记 + 新标记）", () => {
     const marks = buildDeductionMarks(TREE_WITH_DELETED, RAW_WITH_STALE);
-    expect(marks.map((m) => m.nodeId)).toEqual(["ch-2"]); // 派生侧已过滤 ch-1
+    expect(marks.map((m) => m.nodeId)).toEqual(["ch-2"]);
     expect(toggledDeductionNodes(marks, "ch-3")).toEqual(["ch-2", "ch-3"]);
   });
 
@@ -116,7 +108,7 @@ describe("deductionMenuLabel（入口文案按当前状态切换）", () => {
 describe("deductionMarkTitle（徽标 hover 完整语义）", () => {
   it("单标记 = 文案（第N章），不附 k / N", () => {
     const [mark] = buildDeductionMarks(TREE, ["ch-2"]);
-    expect(mark.label).toBe("推演边界"); // 文案来自 shared
+    expect(mark.label).toBe("推演边界");
     expect(deductionMarkTitle(mark, 1)).toBe("推演边界（第2章）");
   });
 

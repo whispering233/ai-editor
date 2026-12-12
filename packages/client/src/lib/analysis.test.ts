@@ -1,5 +1,3 @@
-// 小说分析客户端纯函数单测：筛选（搜索 + 类型）、覆盖率格式化（除零）、覆盖率详情。
-
 import { describe, expect, it } from "vitest";
 import { ANALYSIS_DEFAULTS, ANALYSIS_LIMITS, type TextAnalysisRes } from "@whispering233/ai-editor-shared";
 import {
@@ -93,7 +91,7 @@ describe("词云字号映射 / 画布高度 / 候选切片", () => {
     expect(wordCloudBoxHeight(100)).toBe(WORD_CLOUD_MIN_BOX_PX);
     expect(wordCloudBoxHeight(320)).toBe(320);
     expect(wordCloudBoxHeight(2000)).toBe(ANALYSIS_DEFAULTS.display.maxBox);
-    expect(wordCloudBoxHeight(2000, 800)).toBe(800); // 配置上限可覆盖
+    expect(wordCloudBoxHeight(2000, 800)).toBe(800);
   });
 
   it("候选按配置条数切片（缺省 = 配置缺省值）", () => {

@@ -1,8 +1,3 @@
-// 左栏项集常量表（kind → 形态）单测。
-//
-// 为什么测常量表：NavRail 的形态由当前工作区类型决定，而 SSR 快照下 store 的 config 为 null
-//（渲不出练习形态）——判据必须落在**表本身**（项集/标识文案/是否渲染回收站与书名按钮），
-// 并加一条源码守卫防止「表之外又手写一份项集」。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { WORKSPACE_KINDS } from "@whispering233/ai-editor-shared";
@@ -53,7 +48,6 @@ describe("NAV_RAIL_BY_KIND（kind → 左栏形态的唯一定义处）", () => 
       "小说分析",
       "作品体检",
     ]);
-    // 「写作」= 一级页入口，排在大纲之前；「概览」不占一级导航位（入口 = 书名按钮）
     expect(novel.items[0]?.label).toBe("写作");
     expect(novel.items.map((item) => item.key).indexOf("/writing")).toBeLessThan(
       novel.items.map((item) => item.key).indexOf("/outline"),
@@ -126,11 +120,10 @@ describe("NavRail 消费常量表（形态不在组件里手写第二份）", ()
       navRail.indexOf(label),
     );
     expect(order.every((index) => index > -1)).toBe(true);
-    expect([...order].sort((a, b) => a - b)).toEqual(order); // 出现顺序即声明顺序
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
   it("调试模式与设置一样：无项目不禁用（本机级页面）+ 走 leaveTo（离开守卫）", () => {
-    // 以点击目标为锚取按钮块（「调试模式」字样也出现在文件头注释里，不能用它定位）
     const anchor = navRail.indexOf('leaveTo("/debug")');
     expect(anchor).toBeGreaterThan(-1);
     const block = navRail.slice(anchor - 500, anchor + 200);

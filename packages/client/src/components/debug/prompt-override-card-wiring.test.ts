@@ -1,5 +1,3 @@
-// 容器接线的源码守卫（本仓无 jsdom：行为面只能靠读源码断言；`.test.ts` 不进 typecheck，
-// 所以这里可以 import `node:fs` —— 与 `lib/session-status.test.ts` 读组件源码同款）。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -7,9 +5,6 @@ const source = readFileSync(new URL("./prompt-override-card.tsx", import.meta.ur
 
 describe("PromptOverrideCard 容器接线", () => {
   it("早退之前不漏 hooks：数据未到时也要跑同一批 hook（漏了首帧就崩整页）", () => {
-    // 2026-12 实测事故：`copyText` 的 useCallback 写在 `if (data === null) return` 之后
-    // ⇒ 首帧少跑一个 hook，React 抛「Rendered fewer hooks than expected」，整页变兜底页。
-    // SSR 走查只渲染视图层（`PromptOverrideView`），看不到容器里的 hooks 顺序 ⇒ 用源码守卫。
     const container = source.slice(source.indexOf("function PromptOverrideCard"));
     expect(container.length).toBeGreaterThan(0);
     const earlyReturn = container.indexOf("if (data === null) {");

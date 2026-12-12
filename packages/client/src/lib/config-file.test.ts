@@ -1,7 +1,3 @@
-// 配置文本快照比对的真值表（`lib/config-file.ts`）
-//
-// 判定只有逐字比较：服务端 `saveConfigFile` 原样落盘，任何「仅空白 / 仅注释 / 仅换行」的差异
-// 都可能来自另一个写入口 ⇒ 一律视为已变化（宁可让用户点一次「重新读取」，也不静默回写）。
 import { describe, expect, it } from "vitest";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "./config-file";
 

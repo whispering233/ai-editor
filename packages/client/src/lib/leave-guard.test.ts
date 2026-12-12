@@ -1,9 +1,6 @@
-// 离开守卫真值表：无守卫放行 / 有守卫转发答案 / 在途确认不重入 / 注销后放行。
-// 守卫是模块级单槽 ⇒ 每例后必须注销，否则会污染后续用例（含其它文件的同进程运行）。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { confirmLeave, setLeaveGuard } from "./leave-guard";
 
-/** 可手动落地的确认框（模拟用户点在弹框上） */
 function pendingConfirm() {
   let resolve!: (ok: boolean) => void;
   const promise = new Promise<boolean>((r) => (resolve = r));
@@ -49,7 +46,6 @@ describe("confirmLeave", () => {
     answer(true);
     await expect(first).resolves.toBe(true);
 
-    // 上一轮已落地 ⇒ 不再是同一个 promise（守卫会被再问一次）
     const second = confirmLeave();
     expect(guard).toHaveBeenCalledTimes(2);
     answer(true);

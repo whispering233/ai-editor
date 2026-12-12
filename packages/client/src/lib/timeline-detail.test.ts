@@ -1,7 +1,3 @@
-// lib/timeline-detail 纯函数测试（C4；occurs_at 挂载提取/请求体构造）
-// 覆盖：occurs_in 关系提取（详情页关联节点列表）、occurs_at 挂载提取（详情页挂载选择器）、
-// 关联/挂载请求体构造
-// （事件表单共享函数 eventFormFromDetail / buildEventDetailPatch 已随函数迁入 timeline.test.ts）
 import { describe, expect, it } from "vitest";
 import type { RelationSummaryItem } from "./api";
 import {
@@ -11,7 +7,6 @@ import {
   occursInRelations,
 } from "./timeline-detail";
 
-/** 构造关系摘要（只关心 relationType/sourceType/sourceId/targetId 等展示与过滤字段） */
 function relOf(over: Partial<RelationSummaryItem>): RelationSummaryItem {
   return {
     id: "rel-1",
@@ -78,7 +73,7 @@ describe("mountedTimepointId（详情 relations → 当前挂载时间点，G2 �
         targetId: "ev-a",
         relationType: "occurs_at",
       }),
-      relOf({ id: "r2", sourceId: "ev-a", targetId: "sc-1" }), // occurs_in 不参与
+      relOf({ id: "r2", sourceId: "ev-a", targetId: "sc-1" }),
     ];
     expect(mountedTimepointId(relations, "ev-a")).toBe("tp-a");
   });
@@ -91,7 +86,7 @@ describe("mountedTimepointId（详情 relations → 当前挂载时间点，G2 �
         sourceType: "timepoint",
         sourceId: "tp-a",
         targetType: "event",
-        targetId: "ev-b", // 其他事件为 target
+        targetId: "ev-b",
         relationType: "occurs_at",
       }),
     ];

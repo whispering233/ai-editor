@@ -1,5 +1,3 @@
-// RelationsView 纯逻辑测试（U8 关联 tab）：仓库无 jsdom / @testing-library 环境（node 纯逻辑测试），
-// 只测过滤纯函数 filterRelations——前端过滤是关联视图的核心（服务端名称 q 不支持模糊，视图仍拉全量）。
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -100,7 +98,6 @@ describe("filterRelations（关联总览前端过滤）", () => {
   });
 
   it("端点类型：反向回归——源端类型不因目标端命中而误命中", () => {
-    // 旧的「任一端 OR」会误命中 r4（其目标是 hook）
     expect(filterRelations(SAMPLE, { ...EMPTY_RELATION_FILTER, sourceType: "hook" })).toHaveLength(
       0,
     );
@@ -116,7 +113,6 @@ describe("filterRelations（关联总览前端过滤）", () => {
     expect(out.map((r) => r.id)).toEqual(["r1"]);
     const upper = filterRelations(SAMPLE, { ...EMPTY_RELATION_FILTER, nameQuery: "灵根" });
     expect(upper.map((r) => r.id)).toEqual(["r1"]);
- // 拉丁字母真正触达 toLowerCase 分支（中文无大小写概念）
     const latin = [
       makeRel({
         id: "r6",
@@ -179,8 +175,6 @@ describe("filterRelations（关联总览前端过滤）", () => {
   });
 });
 
-// 端点类型徽标文案：曾手抄一张只含四类的表，导致 event/timepoint/reference 在关联页
-// 原样显示英文；改为派生 shared `ENTITY_TYPE_LABELS` 后本条守住「新增实体类型不再漏中文名」。
 describe("ENDPOINT_TYPE_LABEL（端点类型徽标中文名）", () => {
   it("覆盖全部实体类型（与 shared 同名同值）+ 大纲节点", () => {
     for (const t of ENTITY_TYPES) {
@@ -193,9 +187,6 @@ describe("ENDPOINT_TYPE_LABEL（端点类型徽标中文名）", () => {
   });
 });
 
-// 端点单元格渲染序：类型徽标恒在名称前——徽标排在名称尾部时其 x 随名称长度浮动，
-// 短名行与长名行的徽标不在同一条竖线上（列内视觉对齐靠「位置固定」而非「等宽」）。
-// 走 react-dom/server 直渲（仓内无 jsdom，既有纪律）。
 describe("EndpointLink（端点单元格：徽标在前）", () => {
   it("可点端点：徽标文案下标 < 名称下标", () => {
     const html = renderToString(

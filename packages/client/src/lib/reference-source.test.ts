@@ -1,6 +1,3 @@
-// 来源卡「存为参考资料」纯逻辑单测（DESIGN.md `chat-source-cards`「动作：存为参考资料」）：
-// 载荷投影（名称截断 / 块数组 JSON / 无摘要不带 content）与落库流程（判重门 / 确认门 / 反馈）。
-// 流程函数全依赖注入 ⇒ 这里不碰 api / store，也不需要 jsdom。
 import { describe, expect, it } from "vitest";
 import { MAX_ENTITY_NAME_CHARS, plainTextToParagraphBlocks } from "@whispering233/ai-editor-shared";
 import type { ReferenceSourceDraft, SaveReferenceDeps } from "./reference-source";
@@ -12,7 +9,6 @@ const card = {
   summary: "第一行摘要\n第二行摘要",
 };
 
-/** 全部依赖的缺省桩（各用例只覆盖关心的那几个） */
 function makeDeps(overrides: Partial<SaveReferenceDeps> = {}): SaveReferenceDeps {
   return {
     findExisting: async () => false,
@@ -24,7 +20,6 @@ function makeDeps(overrides: Partial<SaveReferenceDeps> = {}): SaveReferenceDeps
   };
 }
 
-/** 记录一次流程里各依赖收到的调用（计数 + 参数即全部断言面） */
 function recorder() {
   const log = {
     findExisting: [] as string[],
@@ -41,7 +36,6 @@ describe("referenceDraftFromCard · 载荷投影", () => {
     const draft = referenceDraftFromCard(card);
     expect(draft.data.type).toBe("material");
     expect(draft.data.url).toBe("https://www.example.com/a");
-    // REST 只收块数组 JSON 字符串（不是 md、不是块对象数组）
     expect(typeof draft.data.content).toBe("string");
     expect(JSON.parse(draft.data.content ?? "")).toEqual(
       plainTextToParagraphBlocks("第一行摘要\n第二行摘要"),
@@ -52,7 +46,6 @@ describe("referenceDraftFromCard · 载荷投影", () => {
   it("无摘要：只建条目，content 键整个缺席（空串会被服务端 400）", () => {
     const withoutSummary = referenceDraftFromCard({ url: card.url, title: card.title });
     expect("content" in withoutSummary.data).toBe(false);
-    // 空白摘要同「无摘要」（空段落块等于把空行写进正文）
     const blankSummary = referenceDraftFromCard({ ...card, summary: "   " });
     expect("content" in blankSummary.data).toBe(false);
   });
@@ -64,7 +57,6 @@ describe("referenceDraftFromCard · 载荷投影", () => {
     });
     expect(draft.name.length).toBeLessThanOrEqual(MAX_ENTITY_NAME_CHARS);
     expect(draft.name.endsWith("…")).toBe(true);
-    // 未超长原样不动
     expect(referenceDraftFromCard(card).name.length).toBe(card.title.length);
   });
 });
@@ -92,10 +84,8 @@ describe("saveReferenceFromCard · 判重与写入", () => {
       }),
     );
 
-    // 查重值 = 归一后的来源（去片段、去尾斜杠）
     expect(log.findExisting).toEqual(["https://www.example.com/a"]);
     expect(log.create).toHaveLength(1);
-    // 落库来源仍是卡片的原始 url（归一只服务比对）
     expect(log.create[0].data.url).toBe("https://www.example.com/a/#片段");
     expect(log.toast).toEqual([{ text: `已存为参考资料《${card.title}》` }]);
     expect(log.notify).toBe(1);

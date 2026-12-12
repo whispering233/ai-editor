@@ -1,7 +1,3 @@
-// 当日码字悬浮面板（见 docs/ui/DESIGN.md「stats-hud」）：宿主 = MainPanel 的 `<main>`，本组件是**绝对定位直接子元素**，
-// 不能放进 `overflow-y-auto` 内容区。渲染条件 = 小说工作区 + 已打开项目 + 非专注模式，但**追踪器与归零照常**（始终挂载）。
-// 数字：本次四项来自 `stores/writing-session`（不落库、不发请求）；「今日目标」读 `GET /writing-stats`（第三个消费点，
-// 仅可见 + 目标开启时拉取，按 `WRITING_PROGRESS_REFRESH_MS` 节流、无定时器）；位置与开关偏好见 `lib/stats-hud`。
 import {
   useEffect,
   useLayoutEffect,
@@ -51,18 +47,13 @@ export function StatsHud({ focusMode }: { focusMode: boolean }) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const dragOffsetRef = useRef({ x: 0, y: 0 });
-  /** 上一次「保存触发」的刷新时刻；打开面板那次请求不占窗口 */
   const lastRefreshAt = useRef<number | null>(null);
   const lastSaveVersion = useRef(saveVersion);
 
-  // 换书 / 关闭项目立即归零（不等下一次增量）：用 layout effect——绘制前完成归零，
-  // 不会有一帧旧书数字
   useLayoutEffect(() => {
     syncProject(projectId);
   }, [projectId, syncProject]);
 
-  // 今日目标：仅可见 + 目标开启 + 小说工作区时拉；打开面板由 enabled 变 true 触发首拉。
-  // 注意 hooks 必须在下面的 early return 之前。
   const { stats: progressStats } = useWritingProgress({
     enabled:
       hudEnabled && visible && goalPreference.enabled && !focusMode && config?.kind === "novel",
@@ -70,8 +61,6 @@ export function StatsHud({ focusMode }: { focusMode: boolean }) {
     projectId,
   });
 
-  // 章节保存信号 → 按节流窗口重拉（复用写作页同一窗口与判定；无定时器）。
-  // 打开面板不改 saveVersion，因此不会与 enabled 的首拉重复。
   useEffect(() => {
     if (!visible) {
       lastRefreshAt.current = null;
@@ -87,7 +76,6 @@ export function StatsHud({ focusMode }: { focusMode: boolean }) {
     }
   }, [saveVersion, visible]);
 
-  // 空闲时间秒级刷新：只在面板可见时跑 interval（隐藏 / 专注 / 卸载即清理）
   useEffect(() => {
     if (!visible || focusMode) return;
     setNow(Date.now());
@@ -108,8 +96,6 @@ export function StatsHud({ focusMode }: { focusMode: boolean }) {
           percent: goalPercent(todayProgress.chars, goalPreference.goal),
         };
 
-  // 首次显示 / 中栏尺寸变化 / 今日目标节延迟出现：把位置收敛进宿主矩形
-  // （区块出现会改变面板高度，必须重测；只观察宿主 resize 不够）。
   const hasGoalSection = goalInfo !== null;
   useLayoutEffect(() => {
     if (!visible) return;
@@ -128,20 +114,18 @@ export function StatsHud({ focusMode }: { focusMode: boolean }) {
       );
     };
     measure();
-    if (typeof ResizeObserver === "undefined") return; // 无 ResizeObserver 的环境安全跳过
+    if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => measure());
     observer.observe(host);
     return () => observer.disconnect();
   }, [visible, focusMode, hasGoalSection]);
 
-  // 拖动期间禁止选中文本（松手即恢复）
   useEffect(() => {
     if (!dragging) return;
     document.body.classList.add("select-none");
     return () => document.body.classList.remove("select-none");
   }, [dragging]);
 
-  /** 指针位置 → 面板位置（按宿主矩形与面板尺寸 clamp） */
   function dragPosition(clientX: number, clientY: number): StatsPanelPosition | null {
     const host = hostRef.current;
     const panel = panelRef.current;
@@ -181,11 +165,10 @@ export function StatsHud({ focusMode }: { focusMode: boolean }) {
     const next = dragPosition(event.clientX, event.clientY);
     if (next !== null) {
       setPosition(next);
-      writeStatsPanelPosition(next); // 只存位置，不存数字
+      writeStatsPanelPosition(next);
     }
   }
 
-  // 练习工作区 / 无项目 / 专注模式 / 开关关闭：不渲染入口与面板（syncProject 仍在上面的 effect 里执行）
   if (config === null || config.kind === "practice" || focusMode || !hudEnabled) return null;
 
   const idle = lastEditAt === null ? 0 : now - lastEditAt;

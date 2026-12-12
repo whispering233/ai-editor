@@ -1,5 +1,3 @@
-// outline-tree 纯函数测试（就地编辑）：父节点过滤、子节点查找、
-// 拖拽移动合法性（canMoveTo/isDescendant）、行内编辑提交判定
 import { describe, expect, it } from "vitest";
 import type { OutlineNode, OutlineTree } from "@whispering233/ai-editor-shared";
 import {
@@ -35,7 +33,6 @@ import {
   type DropInsert,
 } from "./outline-tree";
 
-/** 造树：卷1（章1（场1/场2）、章2）、卷2（章3） */
 const tree: OutlineNode[] = [
   {
     id: "vol-1",
@@ -129,10 +126,10 @@ describe("findNode / isDescendant（拖拽「不能挂自己/后代」判定）"
   it("isDescendant：target 在 node 子树中（含自身）→ true；无关/祖先 → false", () => {
     expect(isDescendant(tree, "vol-1", "ch-1")).toBe(true);
     expect(isDescendant(tree, "vol-1", "sc-2")).toBe(true);
-    expect(isDescendant(tree, "vol-1", "vol-1")).toBe(true); // 含自身
-    expect(isDescendant(tree, "ch-1", "vol-1")).toBe(false); // 祖先不是后代
-    expect(isDescendant(tree, "vol-1", "vol-2")).toBe(false); // 无关节点
-    expect(isDescendant(tree, "vol-999", "ch-1")).toBe(false); // node 不存在
+    expect(isDescendant(tree, "vol-1", "vol-1")).toBe(true);
+    expect(isDescendant(tree, "ch-1", "vol-1")).toBe(false);
+    expect(isDescendant(tree, "vol-1", "vol-2")).toBe(false);
+    expect(isDescendant(tree, "vol-999", "ch-1")).toBe(false);
   });
 });
 
@@ -197,17 +194,17 @@ describe("canMoveTo（拖拽目标合法性，S2.4）", () => {
 describe("shouldCommitTitle / shouldCommitSummary（行内编辑提交判定，S2.4）", () => {
   it("标题：非空且有变化才提交；空值/无变化不提交", () => {
     expect(shouldCommitTitle("第一章", "第一章改")).toBe(true);
-    expect(shouldCommitTitle("第一章", " 第一章改 ")).toBe(true); // 首尾空白裁剪后比较
-    expect(shouldCommitTitle("第一章", "第一章")).toBe(false); // 无变化
-    expect(shouldCommitTitle("第一章", "   ")).toBe(false); // 空值
+    expect(shouldCommitTitle("第一章", " 第一章改 ")).toBe(true);
+    expect(shouldCommitTitle("第一章", "第一章")).toBe(false);
+    expect(shouldCommitTitle("第一章", "   ")).toBe(false);
     expect(shouldCommitTitle("第一章", "")).toBe(false);
   });
 
   it("摘要：有变化才提交；允许清空（清除摘要）", () => {
     expect(shouldCommitSummary("旧摘要", "新摘要")).toBe(true);
-    expect(shouldCommitSummary("旧摘要", "")).toBe(true); // 清空
+    expect(shouldCommitSummary("旧摘要", "")).toBe(true);
     expect(shouldCommitSummary("旧摘要", "旧摘要")).toBe(false);
-    expect(shouldCommitSummary(undefined, "")).toBe(false); // 本来就无摘要
+    expect(shouldCommitSummary(undefined, "")).toBe(false);
     expect(shouldCommitSummary(undefined, "新增")).toBe(true);
   });
 });
@@ -248,7 +245,6 @@ describe("flattenTree（大纲节点选择器选项，S3.6）", () => {
 });
 
 describe("dropInsertOrder（拖拽插入位置 → order，S13.1）", () => {
- /** tree[0] = 卷1（children: [ch-1, ch-2]）——索引访问不做判别收窄，显式断言 */
   const children = ((tree[0] as { children?: OutlineNode[] }).children ?? []) as OutlineNode[];
 
   it("before = 目标 index；after = index + 1；end = children.length", () => {
@@ -265,13 +261,9 @@ describe("dropInsertOrder（拖拽插入位置 → order，S13.1）", () => {
   });
 
   it("excludeId：剔除拖拽节点后计算（oracle M1 方案 B——同父重排不错位）", () => {
- // [ch-1, ch-2] 剔除 ch-2 后 = [ch-1]：after ch-1 → 1（= ch-2 当前 index → 原地）
     expect(dropInsertOrder(children, { kind: "after", nodeId: "ch-1" }, "ch-2")).toBe(1);
- // 剔除 ch-2 后 = [ch-1]：before ch-1 → 0（= 移到最前）
     expect(dropInsertOrder(children, { kind: "before", nodeId: "ch-1" }, "ch-2")).toBe(0);
- // 剔除 ch-1 后 = [ch-2]：after ch-2 → 1（末尾）
     expect(dropInsertOrder(children, { kind: "after", nodeId: "ch-2" }, "ch-1")).toBe(1);
- // 交叉父/锚点不在 children：剔除无效果（行为与不传一致）
     expect(dropInsertOrder(children, { kind: "before", nodeId: "ch-2" }, "ghost")).toBe(1);
     expect(dropInsertOrder(children, { kind: "end" }, "ch-1")).toBe(1);
   });
@@ -294,7 +286,6 @@ describe("sameDragTarget（dragover 高频去重，S13.1）", () => {
     expect(
       sameDragTarget({ kind: "before", nodeId: "ch-1" }, { kind: "after", nodeId: "ch-1" }),
     ).toBe(false);
-    // 同一行：同级前后 ≠ 落为子级（三种落点互不等价）
     expect(
       sameDragTarget({ kind: "before", nodeId: "ch-1" }, { kind: "inside", nodeId: "ch-1" }),
     ).toBe(false);
@@ -336,19 +327,17 @@ describe("findParentIdOf / findNodePosition（拖拽目标父与原地判定，S
 });
 
 describe("isNoopDrop（原地放置判定，S13.1 oracle M1 方案 B 修订）", () => {
- // children [ch-1, ch-2] 在 vol-1 下；ch-1 index 0、ch-2 index 1；
- // order 语义 = 剔除拖拽节点后的插入位置（dropInsertOrder 第三参）——order === 当前 index 即原地
   it("同父且 order === 当前 index → 原地", () => {
     expect(isNoopDrop(tree, "ch-1", "vol-1", 0)).toBe(true);
     expect(isNoopDrop(tree, "ch-2", "vol-1", 1)).toBe(true);
   });
 
   it("同父但 order ≠ index → 移动；跨父 → 必然移动", () => {
-    expect(isNoopDrop(tree, "ch-2", "vol-1", 0)).toBe(false); // 移到最前
+    expect(isNoopDrop(tree, "ch-2", "vol-1", 0)).toBe(false);
     expect(isNoopDrop(tree, "ch-2", "vol-1", 2)).toBe(false);
     expect(isNoopDrop(tree, "ch-1", "vol-1", 1)).toBe(false);
-    expect(isNoopDrop(tree, "ch-1", "vol-2", 0)).toBe(false); // 跨父
-    expect(isNoopDrop(tree, "ch-2", ROOT_NODE_ID, 2)).toBe(false); // 跨父到 root
+    expect(isNoopDrop(tree, "ch-1", "vol-2", 0)).toBe(false);
+    expect(isNoopDrop(tree, "ch-2", ROOT_NODE_ID, 2)).toBe(false);
   });
 
   it("节点不存在 → false（无当前位置可判定）", () => {
@@ -356,7 +345,6 @@ describe("isNoopDrop（原地放置判定，S13.1 oracle M1 方案 B 修订）",
   });
 });
 
-/** 造树（拖拽落点）：卷1（章1（场1）、空章）、空卷、卷3（章3） */
 const dropTree: OutlineNode[] = [
   {
     id: "vol-1",
@@ -437,7 +425,6 @@ describe("resolveDropPlan（拖拽落点：父不合法 → 落为目标行子�
 });
 
 describe("同父重排端到端模拟（oracle S1：dropInsertOrder → isNoopDrop → 服务端 remove-then-insert）", () => {
- /** 四兄弟 [a,b,c,d] 挂卷 vol-x 下（≥3 兄弟才能暴露 pre-removal 数组 off-by-one，oracle M1） */
   const four: OutlineNode[] = [
     { id: "a", type: "chapter", title: "A", updatedAt: "t0" },
     { id: "b", type: "chapter", title: "B", updatedAt: "t0" },
@@ -448,21 +435,14 @@ describe("同父重排端到端模拟（oracle S1：dropInsertOrder → isNoopDr
     { id: "vol-x", type: "volume", title: "卷", updatedAt: "t0", children: four },
   ] as OutlineNode[];
 
- /**
- * 模拟完整拖放链（与 Outline.tsx handleDrop 同逻辑）：
- * 1) 锚点 = 拖拽节点自身 → 原地（handleDrop 提前拦截——剔除后锚点消失会误回退末尾）
- * 2) dropInsertOrder(children, insert, dragId)（剔除拖拽节点）
- * 3) isNoopDrop 判定 → 原地则返回原序
- * 4) 服务端语义：从 children 移除 dragId 后插入 order（越界 clamp）→ 断言最终顺序
- */
   function simulateDrop(dragId: string, insert: DropInsert): string[] {
     const children = (findNodeChildren(tree4, "vol-x") ?? []) as OutlineNode[];
     if (insert.kind !== "end" && insert.nodeId === dragId) {
-      return children.map((n) => n.id); // 拖自己到自己前/后 = 原地
+      return children.map((n) => n.id);
     }
     const order = dropInsertOrder(children, insert, dragId);
     if (isNoopDrop(tree4, dragId, "vol-x", order)) {
-      return children.map((n) => n.id); // 原地放置 → 不发请求
+      return children.map((n) => n.id);
     }
     const rest = children.filter((n) => n.id !== dragId);
     const clamped = Math.min(order, rest.length);
@@ -474,13 +454,13 @@ describe("同父重排端到端模拟（oracle S1：dropInsertOrder → isNoopDr
   it("拖 B 到下方锚点（oracle M1 四 case 全部修正——修复前 [A,C,D,B] 错位）", () => {
     expect(simulateDrop("b", { kind: "after", nodeId: "c" })).toEqual(["a", "c", "b", "d"]);
     expect(simulateDrop("b", { kind: "before", nodeId: "d" })).toEqual(["a", "c", "b", "d"]);
-    expect(simulateDrop("b", { kind: "before", nodeId: "c" })).toEqual(["a", "b", "c", "d"]); // 相邻 → noop
-    expect(simulateDrop("b", { kind: "after", nodeId: "d" })).toEqual(["a", "c", "d", "b"]); // 末尾
+    expect(simulateDrop("b", { kind: "before", nodeId: "c" })).toEqual(["a", "b", "c", "d"]);
+    expect(simulateDrop("b", { kind: "after", nodeId: "d" })).toEqual(["a", "c", "d", "b"]);
   });
 
   it("拖 B 到上方锚点 / 顶端 / 空白末尾", () => {
     expect(simulateDrop("b", { kind: "before", nodeId: "a" })).toEqual(["b", "a", "c", "d"]);
-    expect(simulateDrop("b", { kind: "after", nodeId: "a" })).toEqual(["a", "b", "c", "d"]); // 相邻 → noop
+    expect(simulateDrop("b", { kind: "after", nodeId: "a" })).toEqual(["a", "b", "c", "d"]);
     expect(simulateDrop("b", { kind: "end" })).toEqual(["a", "c", "d", "b"]);
   });
 
@@ -492,9 +472,6 @@ describe("同父重排端到端模拟（oracle S1：dropInsertOrder → isNoopDr
   });
 });
 
-// ============ 章节点选项（锚点仅章：所有"选章"下拉共用） ============
-
-/** 造树：卷1（章1（场1、软删场）、章2）、卷2（软删章3）、游离场（root 直挂） */
 const chapterTree = (): OutlineTree => ({
   id: "root",
   type: "root",
@@ -557,7 +534,6 @@ describe("chapterNodeOptions / chapterNodeExists（卷/场景不承载锚点）"
   });
 });
 
-/** 造树：卷1（章1（场1）、章2）、卷2（章3）、存量根级章 ch-9（直挂 root） */
 const numberTree = (): OutlineTree => ({
   id: "root",
   type: "root",
@@ -677,8 +653,8 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
     expect(labels.get("ch-1")).toBe("第1章");
     expect(labels.get("ch-2")).toBe("第2章");
     expect(labels.get("ch-3")).toBe("第3章");
-    expect(labels.get("ch-9")).toBe("第4章"); // 根级章参与全局章序（在卷 2 之后 = 第4章）
-    expect(labels.has("sc-1")).toBe(false); // 场景不编号
+    expect(labels.get("ch-9")).toBe("第4章");
+    expect(labels.has("sc-1")).toBe(false);
   });
 
   it("chapterRows = 阅读序，带所属卷的 id 与卷号；根级章 volumeLabel 为空", () => {
@@ -720,9 +696,9 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
     };
     const { labels, chapterRows } = numberOutline(softDeleted);
     expect(labels.get("vol-1")).toBe("第1卷");
-    expect(labels.has("ch-1")).toBe(false); // 软删章不占号
-    expect(labels.get("ch-2")).toBe("第1章"); // 删后重排
-    expect(labels.has("vol-2")).toBe(false); // 软删卷整卷跳过
+    expect(labels.has("ch-1")).toBe(false);
+    expect(labels.get("ch-2")).toBe("第1章");
+    expect(labels.has("vol-2")).toBe(false);
     expect(labels.has("ch-3")).toBe(false);
     expect(labels.get("ch-9")).toBe("第2章");
     expect(chapterRows.map((r) => r.chapter.id)).toEqual(["ch-2", "ch-9"]);
@@ -760,17 +736,13 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
     };
     const { labels } = numberOutline(tree);
     expect(labels.has("vol-deleted")).toBe(false);
-    expect(labels.get("vol-1")).toBe("第1卷"); // 软删卷不占卷号
+    expect(labels.get("vol-1")).toBe("第1卷");
     expect(labels.get("vol-2")).toBe("第2卷");
     expect(labels.get("ch-1")).toBe("第1章");
     expect(labels.get("ch-2")).toBe("第2章");
   });
 
   it("畸形树（场景直挂卷 / 卷下套卷）：非章不编号、嵌套章不建行（严格三层前提回归锁）", () => {
-    // 历史实现把「卷下的任意子节点」一律当章编号（sc-x → 第1章）；shared 可见章序只认 type === "chapter"。
-    // **前提**：严格三层（卷→章）是数据契约（`assertCanHold` 写入侧单点）——本条只锁「手改 outline.json 的
-    // 防御面」下客户端不产出错误编号（嵌套卷下的章不建行：shared 可见章序会递归、客户端行归属卷只认一层，
-    // 两者在畸形树上刻意不同——客户端宁可不出行，也不给出无卷归属的错行）。
     const tree = {
       id: "root",
       type: "root",
@@ -811,7 +783,6 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
 });
 
 describe("initialCollapsedNodes（千章书首屏只展开卷）", () => {
-  /** 造树：一卷 + count-1 章（总节点数 = count） */
   const flatTree = (count: number): OutlineTree => ({
     id: "root",
     type: "root",
@@ -884,9 +855,6 @@ describe("initialCollapsedNodes（千章书首屏只展开卷）", () => {
   });
 });
 
-// ============ 树筛选（状态 / 剧情线标签；隐藏不重排，编号恒按全树） ============
-
-/** 卷1（ch-1 草稿·主线（sc-1 主线 / sc-2 支线）、ch-2 定稿·支线、ch-del 软删·定稿·主线）+ 卷2（ch-3 定稿·主线） */
 const FILTER_TREE: OutlineTree = {
   id: "root",
   type: "root",
@@ -944,7 +912,6 @@ const FILTER_TREE: OutlineTree = {
   ],
 };
 
-/** 树序全 id（含软删；用于「哪些行还在」的断言） */
 function ids(nodes: readonly OutlineNode[]): string[] {
   return nodes.flatMap((node) => [node.id, ...(node.type === "scene" ? [] : ids(node.children ?? []))]);
 }
@@ -952,15 +919,12 @@ function ids(nodes: readonly OutlineNode[]): string[] {
 describe("filterOutlineNodes（树筛选：隐藏不重排）", () => {
   it("命中节点连同祖先链保留：按状态筛「定稿」→ 卷留作容器、草稿章整枝丢弃", () => {
     const kept = filterOutlineNodes(FILTER_TREE.children, { statuses: ["final"], tags: [] });
-    // vol-1 只留 ch-2（ch-1 草稿 → 连它的场景一并丢弃）；vol-2 留 ch-3
     expect(ids(kept)).toEqual(["vol-1", "ch-2", "vol-2", "ch-3"]);
   });
 
   it("祖先链不是命中项：标签命中场景时，它的章与卷一并保留（否则场景无处挂）", () => {
     const kept = filterOutlineNodes(FILTER_TREE.children, { statuses: [], tags: ["主线"] });
-    // 命中：ch-1、sc-1、ch-3；祖先：vol-1、vol-2；ch-2（支线）与 sc-2（支线）整枝丢弃
     expect(ids(kept)).toEqual(["vol-1", "ch-1", "sc-1", "vol-2", "ch-3"]);
-    // 未命中章被删掉时，其子节点不会「升级」成卷的子节点（结构不变）
     const vol1 = kept[0];
     expect(vol1.type === "volume" && vol1.children?.map((c) => c.id)).toEqual(["ch-1"]);
   });
@@ -1020,8 +984,6 @@ describe("filterOutlineNodes（树筛选：隐藏不重排）", () => {
     const labels = numberOutline(FILTER_TREE).labels;
     const kept = filterOutlineNodes(FILTER_TREE.children, { statuses: ["final"], tags: [] });
     expect(labels.get("ch-3")).toBe("第3章");
-    // 反向守卫：对筛选结果重新编号会变成「第2章」（ch-2 成了第1章）⇒ 页面必须用全树 labels
-    // （接线由 pages/outline-filter-wiring.test.ts 守）
     expect(numberOutline({ ...FILTER_TREE, children: kept }).labels.get("ch-3")).toBe("第2章");
   });
 });

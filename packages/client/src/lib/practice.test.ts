@@ -1,12 +1,7 @@
-// 练习展示口径单测：状态徽标三态映射 + 作品显示名与列表分组 + 点评卡可渲染视图 + 点评帧刷新判定。
-// 契约：docs/ui/DESIGN.md §作家文风练习区（徽标文案三态 / 列表按作品分组 / 点评卡渲染）、
-// docs/api/120-api-practice.md（列表项字段 + 卡体形状）、docs/design/60-practice.md §3（作品清单封闭 + 「其他」兜底）。
-// 页面级 DOM 断言在 pages/practice.test.tsx 与 pages/practice-detail.test.tsx（SSR 走查）；本文件只钉纯函数口径。
 import { describe, expect, it, vi } from "vitest";
 import type { AuthorEntry, PracticeSampleSummary } from "@whispering233/ai-editor-shared";
 import { ApiError } from "./api";
 
-// 保存动作要真发 PUT ⇒ mock 掉 api 模块（保留 ApiError 真实实现，错误码断言才有意义）
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
   return { ...actual, updatePracticeSampleDraft: vi.fn() };
@@ -90,7 +85,6 @@ describe("practiceSampleStatus（样本状态徽标三态）", () => {
   });
 });
 
-/** 测试用作家（作品顺序 = 分组断言的前提：龙族 → 上海堡垒；不需要真实预置素材） */
 const author: AuthorEntry = {
   id: "jiangnan",
   name: "江南",
@@ -133,12 +127,10 @@ describe("practiceSampleGroups（列表分组：预置顺序 + 末尾「其他�
       sample("s2", "dragon-raja", "2026-10-02T00:00:00.000Z"),
       sample("s3", "gone", "2026-10-03T00:00:00.000Z"),
     ]);
-    // 作品清单 = [龙族, 上海堡垒]，但 上海堡垒 无样本 → 不出现
     expect(groups.map((g) => [g.workId, g.name])).toEqual([
       ["dragon-raja", "龙族"],
       [null, "其他"],
     ]);
-    // 未知 id 与 null 同组（组内按 updatedAt 倒序：s3 比 s1 新）
     expect(groups[1].samples.map((s) => s.id)).toEqual(["s3", "s1"]);
   });
 
@@ -160,8 +152,6 @@ describe("practiceSampleGroups（列表分组：预置顺序 + 末尾「其他�
     expect(groups[0].samples.map((s) => s.id)).toEqual(["b", "a"]);
   });
 });
-
-// ============ 点评卡可渲染视图 + 点评帧刷新判定 ===========
 
 describe("practiceFeedbackView（点评卡 → 可渲染视图）", () => {
   const dimension = {
@@ -195,7 +185,6 @@ describe("practiceFeedbackView（点评卡 → 可渲染视图）", () => {
   });
 
   it("合法 JSON 对象但无内容（`{}`）→ null：不出现空白卡面", () => {
-    // 读取侧只防「非对象」（合法 JSON 对象一律透传，`{}` 亦然）⇒ 渲染前必须逐字段收窄
     expect(practiceFeedbackView({} as never)).toBeNull();
     expect(practiceFeedbackView({ dimensions: [], summary: "   " } as never)).toBeNull();
   });

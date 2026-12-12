@@ -1,14 +1,9 @@
-// 品牌标记 `AppMark`（见 docs/ui/DESIGN.md「app-mark」，全站唯一实现）：书脊 + 三条递减条目线 = 卷 / 章 / 场三层，无外围容器。
-// - **色一律 `currentColor`**：文件内不得出现任何字面色值（`design-discipline.test.ts` 的 `hardcoded-color` 守卫覆盖）。
-// - **尺寸随字号类**，不做 Filled 变体；落点一处 = 左栏顶部标识，中栏工具栏不承载品牌标记。
 import { cn } from "../../lib/utils";
 
 export interface AppMarkProps {
-  /** 上下文附加类（外边距 / 对齐由调用点给；`shrink-0` 已默认内置） */
   className?: string;
 }
 
-/** 界内品牌标记（描边态）：左栏顶部标识（唯一落点） */
 export function AppMark({ className }: AppMarkProps) {
   return (
     <svg

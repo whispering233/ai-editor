@@ -1,7 +1,3 @@
-// 「首帧直达上次工作区」判定（纯函数走查）：
-// 服务端启动时已按创作根 lastProject 打开上次那个工作区（docs/design/build.md §启动流程），
-// 本判定决定前端首帧是否把它送到该工作区，落点按 kind（`WORKSPACE_ENTRY_PATH`：小说 → #/overview、
-// 练习 → #/practice）。
 import { describe, expect, it } from "vitest";
 import type { ProjectConfig, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { shouldEnterLastBook } from "./use-enter-last-book";
@@ -14,7 +10,7 @@ const config: ProjectConfig = {
   kind: "novel",
   schemaVersion: 1,
   currentPosition: null,
-  deductionNodes: [], // （推演边界字段）
+  deductionNodes: [],
   backupFrequencyMinutes: 10,
   premise: "",
   storyConcept: "",
@@ -43,8 +39,6 @@ describe("shouldEnterLastBook", () => {
   });
 });
 
-// 首帧落点按 kind：小说 → #/overview（**现状无回归**）、练习 → #/practice（它没有概览页，
-// 落概览会打小说端点得 400 KIND_MISMATCH）。落点常量与 useEnterLastBook 消费同一处。
 describe("首帧落点按工作区类型", () => {
   const forKind = (kind: WorkspaceKind): ProjectConfig => ({ ...config, kind });
 

@@ -1,7 +1,3 @@
-// 设置页「高级 → 联网搜索」（docs/ui/DESIGN.md `tab-advanced` → `search-key`）：一张表单管 `~/.ai-editor/search.json` 的 `apiKey`——
-// 读 = `getConfigFile`，写 = `saveConfigFile`（服务端 strict 校验 + 原子写 + 立即生效）。
-// 不复用四槽位草稿机（`lib/config-file-draft.ts`）：这里只有一份文件一个字段。
-// 解析失败时输入与保存都禁用、指路下方 JSON 编辑器——客户端不替用户改文件。
 import { useEffect, useState } from "react";
 import { Button, Input } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
@@ -13,15 +9,12 @@ import { useUiStore } from "../../stores/ui";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
 
-/** 表单侧的读取态（loading / ready / 两种失败都只能重读） */
 export type SearchKeyState =
   | { status: "loading" }
-  /** `loadedKey` = 解析后的 key（dirty 基准）；`loadedText` = 原文快照（保存前逐字比对用） */
   | { status: "ready"; loadedKey: string; loadedText: string }
   | { status: "load-failed"; reason: string }
   | { status: "parse-failed"; reason: string };
 
-/** 表单是否脏（草稿差已加载 key）：展示层与容器（离开守卫报到）共用这一处判定 */
 export function searchKeyDirty(state: SearchKeyState, draft: string): boolean {
   return state.status === "ready" && draft.trim() !== state.loadedKey.trim();
 }
@@ -30,7 +23,6 @@ export interface SearchKeyFormProps {
   state: SearchKeyState;
   draft: string;
   saving: boolean;
-  /** 保存失败的服务端文案（不覆盖 draft） */
   saveError: string | null;
   onDraftChange(value: string): void;
   onSave(): void;
@@ -41,7 +33,6 @@ function messageOf(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
 
-/** 纯展示层（容器负责请求）；导出以便 SSR 走查各态 */
 export function SearchKeyForm({ state, draft, saving, saveError, onDraftChange, onSave, onReload }: SearchKeyFormProps) {
   const dirty = searchKeyDirty(state, draft);
   const editable = state.status === "ready";
@@ -67,7 +58,6 @@ export function SearchKeyForm({ state, draft, saving, saveError, onDraftChange, 
         </div>
       }
     >
-      {/* 弹性宽度挂外层：antd Input 会给自身注入 min-width: 0（见 AGENTS.md） */}
       <div className="flex-1">
         <Input.Password
           value={draft}
@@ -106,10 +96,8 @@ export function SearchKeyPanel() {
   const [draft, setDraft] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  /** 每次「重新读取」自增（effect 依赖它，避免把拉取写进事件处理器） */
   const [attempt, setAttempt] = useState(0);
 
-  // 离开守卫：hook 放容器（展示层只按 props 渲染，不自己报到）
   useRegisterDirty(searchKeyDirty(state, draft));
 
   useEffect(() => {
@@ -140,7 +128,6 @@ export function SearchKeyPanel() {
     setSaving(true);
     setSaveError(null);
     try {
-      // 保存前先重读：JSON 编辑器 / 别的窗口可能刚改过别的键或同一个键，旧草稿整份回写会静默覆盖
       const current = await getConfigFile("search.json");
       if (configFileChanged(state.loadedText, current.content)) {
         setSaveError(CONFIG_STALE_MESSAGE);
@@ -153,14 +140,12 @@ export function SearchKeyPanel() {
       setState({ status: "ready", loadedKey: saved, loadedText: text });
       showToast("已保存，立即生效");
     } catch (err) {
-      // 保存失败（校验 / 网络）：保留输入，就地展示服务端原文；本表单产物恒为单键 `{ apiKey }`，未知键不会由这里产生
       setSaveError(messageOf(err, "保存失败，请重试"));
     } finally {
       setSaving(false);
     }
   }
 
-  /** 显式重新读取：dirty 时先确认（确认后用磁盘原文覆盖草稿，不保留本地输入） */
   async function requestReload(): Promise<void> {
     if (searchKeyDirty(state, draft)) {
       const ok = await useUiStore.getState().confirm({

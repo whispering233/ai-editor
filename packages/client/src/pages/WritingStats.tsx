@@ -1,8 +1,3 @@
-// 码字统计页（小说工作区 `#/stats`；契约 = DESIGN.md「码字统计页」，端点 = docs/api/130-api-writing-stats.md）。
-// 数据只发一次 `GET /writing-stats`；月 / 年聚合、热力档位、窗口全部客户端派生（`lib/writing-stats.ts`）；图表不引第三方库（自绘 CSS）。
-// 宽中栏 = 摘要 4 列 +「月历 + 趋势」并排 + 年热力全宽，窄中栏全部堆叠。**容器查询，不按 viewport**：
-// 阈值 `STATS_TWO_COLUMN_MIN_WIDTH` 与 `@min-[<值>px]` 类字面量必须同值（Tailwind 只扫字面量类名；同值断言在该文件的测试）。
-// 无数据 = 摘要 0 + 两个 `EmptyState`，不渲染空轴图；「本次会话」卡归悬浮面板，本页不画。
 import { useEffect, useMemo, useState } from "react";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Skeleton, Switch } from "antd";
@@ -28,7 +23,6 @@ import { GoalCard } from "@/components/stats/goal-card";
 import { useProjectStore } from "../stores/project";
 import { useWritingSessionStore } from "../stores/writing-session";
 
-/** 四张摘要卡（顺序 = DESIGN.md 摘要区顺序：「今日」读服务端 today 日键） */
 const METRIC_LABELS = ["今日", "本月", "累计", "码字天数"] as const;
 
 function StatCard({ label, value }: { label: string; value: number }) {
@@ -40,7 +34,6 @@ function StatCard({ label, value }: { label: string; value: number }) {
   );
 }
 
-/** 悬浮面板开关（全局偏好；不能放进数据分支——统计失败时仍要能重新打开面板） */
 function StatsHudCard() {
   const hudEnabled = useWritingSessionStore((s) => s.hudEnabled);
   const setHudEnabled = useWritingSessionStore((s) => s.setHudEnabled);
@@ -63,7 +56,6 @@ function StatsHudCard() {
   );
 }
 
-/** 加载态：摘要 + 两块卡骨架（DESIGN.md「状态」） */
 function StatsSkeleton() {
   return (
     <div className="@container flex flex-col gap-4">
@@ -88,12 +80,10 @@ function StatsSkeleton() {
 
 export default function WritingStats() {
   const config = useProjectStore((s) => s.config);
-  /** 每日目标偏好按书隔离（key 里带项目 id） */
   const projectId = config?.id ?? null;
   const [stats, setStats] = useState<WritingStatsRes | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  /** 选中日（月历与热力共用；首帧取服务端 today，月视图跟随选中日） */
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [trendRange, setTrendRange] = useState<WritingTrendKey>(WRITING_TREND_RANGES[0].key);
 
@@ -117,7 +107,6 @@ export default function WritingStats() {
 
   const chars = useMemo(() => charsByDate(stats?.days ?? []), [stats]);
 
-  /** 月历翻月 = 把选中日挪到目标月的同一天（月末溢出取该月最后一天） */
   function handleMonthChange(year: number, monthIndex: number): void {
     if (selectedDate === null) return;
     const day = Math.min(parseDateKey(selectedDate).day, daysInMonth(year, monthIndex));
@@ -138,7 +127,6 @@ export default function WritingStats() {
           累计: stats.totalChars,
           码字天数: stats.totalDays,
         };
-  // 选中日缺省 = 服务端 today（首帧与「只有统计没有选中」的防御；月视图跟随选中日）
   const effectiveDate = selectedDate ?? stats?.today ?? null;
   const cursor = effectiveDate === null ? null : parseDateKey(effectiveDate);
   const empty = stats !== null && stats.days.length === 0;

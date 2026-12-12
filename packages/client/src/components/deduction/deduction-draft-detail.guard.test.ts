@@ -1,16 +1,7 @@
-// 副大纲详情的「未保存守卫」与「提升接线」源码守卫（本文件是 `.test.ts`：不进 `pnpm typecheck`，可读源码与 node:fs）。
-//
-// 为什么要有：`dirty → 离开先确认` 与「提升只发一次请求 / 成功后不自动跳转」都是行为契约，
-// 但仓内无 jsdom，没法驱动「点 rail / 后退 / 连点两下」。能断言的是：
-// ① dirty 判定（`lib/deduction-draft.test.ts` 的 `deductionDraftDirty`）；
-// ② **注册点**——必须是持有脏表单的叶子组件，且必须走唯一入口 `useUnsavedGuard`
-//（`design-discipline.test.ts` 的 `unsaved-guard-shell` 只管「不得直连旧两 hook」，不管「有没有注册」）；
-// ③ 提升的在途闸门与「不跳转」——源码级锁（SSR 只能看到 `loading` 输出，看不到第二次点击）。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// 与 design-discipline 同写法：`import.meta.url` 取同目录文件，不依赖 vitest 的 cwd
 const SOURCE = readFileSync(
   fileURLToPath(new URL("./deduction-draft-detail.tsx", import.meta.url)),
   "utf8",
@@ -42,7 +33,6 @@ describe("提升的接线", () => {
 
   it("在途只给 `loading`，不叠 `disabled`（两个入口同一口径）", () => {
     expect(SOURCE.match(/loading=\{promoting\}/g)).toHaveLength(2);
-    // 禁用只由「已提升 / 起点失效 / 详情未到」决定，不得把在途态塞进 disabled
     expect(SOURCE).not.toContain("disabled={promoting}");
     expect(SOURCE).not.toContain("disabled={promoting ||");
   });

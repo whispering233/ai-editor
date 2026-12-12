@@ -1,5 +1,3 @@
-// 推演树派生测试（lib/deduction-path）：父指针成链、未选中的轮、断链降级、当前展示轮次、起点文案。
-// 数据形状 = `GET /deduction/sessions/:id` 的 `rounds`（createdAt 升序；树由 `parentCandidateId` 重建）。
 import { describe, expect, it } from "vitest";
 import type {
   DeductionCandidate,
@@ -13,17 +11,14 @@ import {
   viewedPathLevel,
 } from "./deduction-path";
 
-/** 一条章骨架（`ord` = 候选内序号 0-based） */
 function chapter(ord: number, title: string): DeductionChapter {
   return { ord, title, summary: "" };
 }
 
-/** 一条候选（三条对照之一） */
 function candidate(id: string, label: string): DeductionCandidate {
   return { id, ord: 0, label, chapters: [chapter(0, `${label} 的第一章`)] };
 }
 
-/** 一轮（`selectedCandidateId` = 该轮当前选中；`parentCandidateId` = 从哪个候选继续） */
 function round(
   id: string,
   parentCandidateId: string | null,
@@ -41,7 +36,6 @@ function round(
   };
 }
 
-/** 根轮（三条候选 dc-1a / dc-1b / dc-1c） */
 function rootRound(selectedCandidateId: string | null = "dc-1a"): DeductionRound {
   return round(
     "dr-1",
@@ -100,7 +94,6 @@ describe("buildDeductionPath", () => {
   it("断链降级（parent 指向不存在的候选）：未到达的轮次接在链尾，不从界面消失", () => {
     const rounds = [
       rootRound(null),
-      // 父候选 dc-gone 在整棵树里都不存在（上游轮次被删）⇒ 孤儿轮
       round(
         "dr-2",
         "dc-gone",
@@ -156,7 +149,6 @@ describe("buildDeductionPath", () => {
       ),
     ];
     const path = buildDeductionPath(rounds);
-    // dr-1 的选中坏引用 ⇒ 链断在 dr-1，dr-2 走不到 → 降级接尾（顺序仍是 createdAt）
     expect(path.levels.map((level) => level.round.id)).toEqual(["dr-1", "dr-2"]);
     expect(path.levels[0].selected).toBeNull();
     expect(path.leafRoundId).toBe("dr-2");
@@ -189,7 +181,6 @@ describe("viewedPathLevel", () => {
   });
 });
 
-/** 大纲树：卷1（ch-1 雪夜出走 / ch-2 旧盟友） */
 const OUTLINE: OutlineTree = {
   id: "root",
   type: "root",

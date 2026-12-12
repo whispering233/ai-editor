@@ -1,6 +1,3 @@
-// 能力面板树变换纯函数测试
-// 覆盖：索引路径寻址 / 增删改名 / 同级重排与拖成子级 / 叶子赋值与类型判定 /
-//       规范形状保持（分支丢 value、空 children 归一为叶子）/ 防环 / 警告表 / 模板常量。
 import { describe, expect, it } from "vitest";
 import {
   PANEL_TEMPLATES,
@@ -19,7 +16,6 @@ import {
 } from "./panel-tree";
 import type { AbilityPanelNode } from "@whispering233/ai-editor-shared";
 
-/** 面板夹具：火系（等级 3 / 熟练度空）+ 水系（无子节点 → 叶子） */
 function fixture(): AbilityPanelNode[] {
   return [
     { name: "火系", children: [{ name: "等级", value: 3 }, { name: "熟练度" }] },
@@ -46,7 +42,7 @@ describe("insertPanelNode（新增同级 / 子级）", () => {
     const appended = insertPanelNode(nodes, [], 99, "土系");
     expect(appended?.map((n) => n.name)).toEqual(["火系", "水系", "土系"]);
     const inserted = insertPanelNode(nodes, [], 0, "  土系  ");
-    expect(inserted?.[0]?.name).toBe("土系"); // trim
+    expect(inserted?.[0]?.name).toBe("土系");
     expect(insertPanelNode(nodes, [], 0, "   ")).toBeNull();
     expect(insertPanelNode(nodes, [9], 0, "x")).toBeNull();
   });
@@ -55,7 +51,7 @@ describe("insertPanelNode（新增同级 / 子级）", () => {
     const nodes = fixture();
     const next = insertPanelNode(nodes, [1], 0, "感知");
     expect(next?.[1]).toEqual({ name: "水系", children: [{ name: "感知" }] });
-    expect(nodes[1]).toEqual({ name: "水系" }); // 原数组未被改写
+    expect(nodes[1]).toEqual({ name: "水系" });
     expect(next).not.toBe(nodes);
   });
 });
@@ -75,11 +71,11 @@ describe("renamePanelNode / removePanelNode", () => {
     const afterBranch = removePanelNode(nodes, [0]);
     expect(afterBranch?.map((n) => n.name)).toEqual(["水系"]);
     const emptied = removePanelNode(insertPanelNode([], [], 0, "只此一子")!, []);
-    expect(emptied).toBeNull(); // 根数组不可删
+    expect(emptied).toBeNull();
     const single = insertPanelNode([], [], 0, "分组")!;
     const withChild = insertPanelNode(single, [0], 0, "子")!;
     const degraded = removePanelNode(withChild, [0, 0]);
-    expect(degraded).toEqual([{ name: "分组" }]); // 空 children 归一为叶子
+    expect(degraded).toEqual([{ name: "分组" }]);
   });
 });
 
@@ -92,7 +88,7 @@ describe("setPanelLeafValue（叶子赋值；分支不可赋值）", () => {
     expect(text?.at(0)?.children?.[1]?.value).toBe("初阶");
     const cleared = setPanelLeafValue(num!, [0, 0], "   ");
     expect(cleared?.at(0)?.children?.[0]).toEqual({ name: "等级" });
-    expect(setPanelLeafValue(nodes, [0, 0], "3")).toBe(nodes); // 未变化 → 同引用
+    expect(setPanelLeafValue(nodes, [0, 0], "3")).toBe(nodes);
   });
 
   it("分支不可赋值（返回 null）；路径不存在 → null", () => {
@@ -120,10 +116,8 @@ describe("movePanelNode（同级重排 / 拖成子级 / 防环）", () => {
     expect(next?.[0]).toEqual({ name: "水系", children: [nodes[0]] });
     const withValue = setPanelLeafValue(nodes, [1], "5")!;
     expect(withValue[1]?.value).toBe(5);
-    // 目标父是带值叶子 → 拒绝（返回 null，值不丢）——策略同源：新增子级 / 拖成子级
     expect(movePanelNode(withValue, [0], { parent: [1], index: 0 })).toBeNull();
     expect(withValue[1]).toEqual({ name: "水系", value: 5 });
-    // 新增子级（insert）同策略
     expect(insertPanelNode(withValue, [1], 0, "新字段")).toBeNull();
   });
 
@@ -135,10 +129,10 @@ describe("movePanelNode（同级重排 / 拖成子级 / 防环）", () => {
   });
 
   it("siblingDropIndex：同父且原下标在目标位之前 → 摘除后左移一位", () => {
-    expect(siblingDropIndex([0], [2], "after")).toBe(2); // 0 < 3 → 3-1
+    expect(siblingDropIndex([0], [2], "after")).toBe(2);
     expect(siblingDropIndex([2], [0], "before")).toBe(0);
     expect(siblingDropIndex([0, 1], [0, 0], "after")).toBe(1);
-    expect(siblingDropIndex([0], [1, 0], "after")).toBe(1); // 跨父不折算
+    expect(siblingDropIndex([0], [1, 0], "after")).toBe(1);
   });
 });
 
@@ -161,21 +155,21 @@ describe("panelWarningMap（内联警告；不改写数据）", () => {
 
 describe("isLegalPanelDrop / planPanelRowDrop（落点合法性；非法落点无反馈）", () => {
   it("子树前缀判断：自身 / 子孙 / 兄弟 / 跨分支 / 根", () => {
-    expect(isPanelPathAtOrUnder([], [])).toBe(true); // 根包含一切（空路径 = 根）
+    expect(isPanelPathAtOrUnder([], [])).toBe(true);
     expect(isPanelPathAtOrUnder([1], [])).toBe(true);
-    expect(isPanelPathAtOrUnder([0, 1], [0])).toBe(true); // 子孙
-    expect(isPanelPathAtOrUnder([0], [0, 1])).toBe(false); // 父不在子内
-    expect(isPanelPathAtOrUnder([1, 0], [0])).toBe(false); // 兄弟子树
+    expect(isPanelPathAtOrUnder([0, 1], [0])).toBe(true);
+    expect(isPanelPathAtOrUnder([0], [0, 1])).toBe(false);
+    expect(isPanelPathAtOrUnder([1, 0], [0])).toBe(false);
   });
 
   it("非法落点：自拖 / 拖进自身子树（含 before·after 落在自身子孙行上）/ 根 / 目标行不存在", () => {
     expect(isLegalPanelDrop([0], [0], "on")).toBe(false);
-    expect(isLegalPanelDrop([0], [0], "before")).toBe(false); // 自拖（无意义）
+    expect(isLegalPanelDrop([0], [0], "before")).toBe(false);
     expect(isLegalPanelDrop([0], [0], "after")).toBe(false);
-    expect(isLegalPanelDrop([0], [0, 1], "on")).toBe(false); // 拖进自身子树
-    expect(isLegalPanelDrop([0], [0, 1], "before")).toBe(false); // 落点父 = [0]（自身）
+    expect(isLegalPanelDrop([0], [0, 1], "on")).toBe(false);
+    expect(isLegalPanelDrop([0], [0, 1], "before")).toBe(false);
     expect(isLegalPanelDrop([0], [0, 1], "after")).toBe(false);
-    expect(isLegalPanelDrop([], [1], "on")).toBe(false); // 根不可移动
+    expect(isLegalPanelDrop([], [1], "on")).toBe(false);
   });
 
   it("合法落点：兄弟 / 跨分支 / 子级升到根；计划带折算后的下标", () => {
@@ -184,15 +178,14 @@ describe("isLegalPanelDrop / planPanelRowDrop（落点合法性；非法落点�
     expect(planPanelRowDrop(nodes, [0], [1], "before")).toEqual({
       kind: "move",
       parent: [],
-      index: 0, // 同父“先摘后插”折算（0 在目标位之前 → 目标位左移一位）
+      index: 0,
     });
-    expect(isLegalPanelDrop([0, 1], [1], "on")).toBe(true); // 子级升到根分支下
+    expect(isLegalPanelDrop([0, 1], [1], "on")).toBe(true);
     expect(planPanelRowDrop(nodes, [0, 1], [1], "on")).toEqual({
       kind: "move",
       parent: [1],
-      index: 0, // 目标原为无值叶子 → 成为其首个子级
+      index: 0,
     });
-    // 非法（拖进自身子树）→ null：UI 不显插入线/高亮，也不弹 toast
     expect(planPanelRowDrop(nodes, [0], [0, 0], "on")).toBeNull();
   });
 
@@ -205,7 +198,6 @@ describe("isLegalPanelDrop / planPanelRowDrop（落点合法性；非法落点�
       parent: [1],
       index: 0,
     });
-    // 同一条策略下，move 也拒绝（纯函数层兜底）
     expect(movePanelNode(withValue, [0], { parent: [1], index: 0 })).toBeNull();
   });
 });

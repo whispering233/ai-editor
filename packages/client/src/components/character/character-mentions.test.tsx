@@ -1,5 +1,3 @@
-// 人物「正文提及」tab 的 SSR 走查（仓内无 jsdom；交互由源码断言 + 浏览器核对承担）
-// 契约：docs/ui/DESIGN.md `character-workbench`「正文提及」/ docs/api/30-api-entity.md mentions。
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";

@@ -1,6 +1,3 @@
-// chat store 测试（U3 会话列表/当前会话选择/项目切换联动 + U5 消息流/SSE 运行态/focus/断连）
-// 订阅在 chat.ts 模块加载时激活：测试通过操作 useProjectStore.setState({config}) 驱动联动
-// mock lib/api 模块（保留 ApiError 类真实实现）与 use-sse（fetchSSE 捕获 options 后手动驱动事件回调）
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   ChatSessionSummary,
@@ -27,7 +24,6 @@ vi.mock("../hooks/use-sse", () => ({
   fetchSSE: vi.fn(() => () => {}),
 }));
 
-// YOLO 开关由 localStorage 现读：测试用 mock 控制，不依赖 window
 vi.mock("../hooks/use-yolo", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../hooks/use-yolo")>();
   return { ...actual, readYoloPreference: vi.fn(() => false) };
@@ -66,7 +62,6 @@ const mocked = {
   readYoloPreference: vi.mocked(readYoloPreference),
 };
 
-/** 最近一次 fetchSSE 调用的 options（sendMessage 用例驱动事件回调用）；store 必然传入全部回调，断言非空 */
 const sseOptions = () => {
   const calls = mocked.fetchSSE.mock.calls;
   expect(calls.length).toBeGreaterThan(0);
@@ -87,7 +82,7 @@ const makeConfig = (id: string): ProjectConfig => ({
   language: "zh",
   schemaVersion: 1,
   currentPosition: null,
-  deductionNodes: [], // （推演边界字段）
+  deductionNodes: [],
   createdAt: "2026-08-01T10:00:00Z",
   updatedAt: "2026-08-01T10:00:00Z",
 });
@@ -100,14 +95,12 @@ const makeMsg = (over: Partial<ChatMessageView> & { id: string }): ChatMessageVi
   ...over,
 });
 
-/** 提案卡 fixture（confirm/reject 用例用；默认 pending） */
 const makeProposal = (over: Partial<ProposalCard> & { proposalId: string }): ProposalCard => ({
   type: "propose_create_entity",
   status: "pending",
   ...over,
 });
 
-/** 会话累计用量 fixture（形状 = shared `chatUsageSchema`；docs/api/80-api-chat.md §会话用量字段） */
 const sampleUsage = {
   input: 1200,
   output: 300,
@@ -118,11 +111,9 @@ const sampleUsage = {
   subscription: false,
 };
 
-/** 解码速度 fixture（assistant `message_end` 帧） */
 const sampleSpeed = { outputTokens: 300, ms: 6000, tps: 50 };
 
 beforeEach(() => {
- // 默认 mock：历史为空、fetchSSE 返回空 abort 函数（用例内按需覆盖）
   mocked.getSessionMessages.mockResolvedValue({ sessionId: "sess-x", messages: [] });
   mocked.getSessionBranches.mockResolvedValue({ leafId: null, activeLeafId: null, branchPoints: [] });
   mocked.fetchSSE.mockReturnValue(() => {});
@@ -131,7 +122,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
- // 先关项目（触发订阅清空，不产生请求），再重置 chat store 与 project store 其余字段
   useProjectStore.setState({
     config: null,
     loadError: null,
@@ -167,7 +157,6 @@ afterEach(() => {
     streamTools: [],
     lastToolDetails: null,
   });
- // 全局反馈状态复位（提案动作 toast 断言用；ui store 的 toast 定时器按 id 守卫，旧定时器不污染新 toast）
   useUiStore.setState({ error: null, toast: null, confirmState: null, dataVersion: 0 });
 });
 
@@ -194,21 +183,19 @@ describe("loadSessions", () => {
       () => new Promise<ChatSessionSummary[]>((r) => (resolveFirst = r)),
     );
     const p1 = useChatStore.getState().loadSessions();
-    await useChatStore.getState().loadSessions(); // loading=true → 直接返回
+    await useChatStore.getState().loadSessions();
     resolveFirst([sampleSession]);
     await p1;
     expect(mocked.listSessions).toHaveBeenCalledTimes(1);
   });
 
   it("非空列表且无当前会话 → 自动激活最近会话（问题 2：刷新页面/切项目后恢复最近对话）", async () => {
- // sessions[0] = 服务端按最后活动倒序的最近会话（「一项目一会话」心智）
     const older = { ...sampleSession, id: "sess-older", updatedAt: "2026-08-01T09:00:00Z" };
     mocked.listSessions.mockResolvedValue([sampleSession, older]);
     await useChatStore.getState().loadSessions();
     const s = useChatStore.getState();
     expect(s.sessions).toEqual([sampleSession, older]);
-    expect(s.currentSessionId).toBe("sess-1"); // 最近会话（列表 [0]）
- // 激活即恢复历史（setCurrentSession → loadMessages）
+    expect(s.currentSessionId).toBe("sess-1");
     await vi.waitFor(() => expect(mocked.getSessionMessages).toHaveBeenCalledWith("sess-1"));
   });
 
@@ -223,7 +210,7 @@ describe("loadSessions", () => {
     mocked.listSessions.mockResolvedValue([sampleSession]);
     await useChatStore.getState().loadSessions();
     expect(useChatStore.getState().currentSessionId).toBe("sess-keep");
-    expect(mocked.getSessionMessages).not.toHaveBeenCalled(); // 未触发 setCurrentSession
+    expect(mocked.getSessionMessages).not.toHaveBeenCalled();
   });
 
   it("newSession 作废在途列表请求 → 响应不自动激活（ora S1：不拉回开新会话意图）", async () => {
@@ -233,12 +220,12 @@ describe("loadSessions", () => {
         resolveList = r;
       }),
     );
-    const p = useChatStore.getState().loadSessions(); // 在途（不 await）
-    useChatStore.getState().newSession(); // 在途期间点「新会话」（loadSeq++ 作废在途请求）
+    const p = useChatStore.getState().loadSessions();
+    useChatStore.getState().newSession();
     resolveList([sampleSession]);
     await p;
-    expect(useChatStore.getState().currentSessionId).toBeNull(); // 作废响应不自动激活
-    expect(useChatStore.getState().sessions).toBeNull(); // 作废响应不落列表
+    expect(useChatStore.getState().currentSessionId).toBeNull();
+    expect(useChatStore.getState().sessions).toBeNull();
   });
 });
 
@@ -306,7 +293,7 @@ describe("loadMessages（U5：会话历史恢复）", () => {
   });
 
   it("历史响应带 usage → 写入账目且 speed 置 null（时序不落盘）", async () => {
-    useChatStore.setState({ usage: sampleUsage, speed: sampleSpeed }); // 旧会话残留：整会话重载应覆盖
+    useChatStore.setState({ usage: sampleUsage, speed: sampleSpeed });
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",
       messages: [{ id: "m1", role: "user", content: "历史", createdAt: "t" }],
@@ -329,13 +316,13 @@ describe("loadMessages（U5：会话历史恢复）", () => {
     expect(useChatStore.getState().usage).toBeNull();
 
     useChatStore.setState({ usage: sampleUsage });
-    mocked.getSessionMessages.mockResolvedValue({ sessionId: "sess-1", messages: [] }); // 旧服务端：无 usage 字段
+    mocked.getSessionMessages.mockResolvedValue({ sessionId: "sess-1", messages: [] });
     await useChatStore.getState().loadMessages("sess-1");
     expect(useChatStore.getState().usage).toBeNull();
   });
 
   it("历史响应带 contextUsage（估算值：estimated + tokens/percent 有值）→ 写入占用", async () => {
-    useChatStore.setState({ contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 } }); // 旧会话残留
+    useChatStore.setState({ contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 } });
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",
       messages: [{ id: "m1", role: "user", content: "历史", createdAt: "t" }],
@@ -347,7 +334,7 @@ describe("loadMessages（U5：会话历史恢复）", () => {
 
   it("历史响应 contextUsage 缺省/非法 → null（不保留上一会话占用）", async () => {
     useChatStore.setState({ contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 } });
-    mocked.getSessionMessages.mockResolvedValue({ sessionId: "sess-1", messages: [] }); // 无模型：服务端省略该键
+    mocked.getSessionMessages.mockResolvedValue({ sessionId: "sess-1", messages: [] });
     await useChatStore.getState().loadMessages("sess-1");
     expect(useChatStore.getState().contextUsage).toBeNull();
 
@@ -355,7 +342,7 @@ describe("loadMessages（U5：会话历史恢复）", () => {
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",
       messages: [],
-      contextUsage: { tokens: null, percent: null, contextWindow: 0 }, // 窗口非正 ⇒ 整帧非法
+      contextUsage: { tokens: null, percent: null, contextWindow: 0 },
     });
     await useChatStore.getState().loadMessages("sess-1");
     expect(useChatStore.getState().contextUsage).toBeNull();
@@ -570,13 +557,11 @@ describe("setCurrentSession / newSession / clearSessions（U5：选择即恢复�
     await vi.waitFor(() => expect(mocked.getSessionMessages).toHaveBeenCalledWith("sess-1"));
     await vi.waitFor(() => expect(useChatStore.getState().messages).toHaveLength(1));
 
- // newSession：清空消息区显示「新会话」（含瞬态：streaming/disconnected/focus/提案）
     useChatStore.setState({
       streaming: true,
       disconnected: true,
       focusContext: { focus_entity_type: "character", focus_entity_id: "char-1" },
       proposals: [{ proposalId: "prop-1", type: "propose_create_entity", status: "pending" }],
- // 瞬时占用也属「旧会话视图」，必须一并清零（占用条不得显示上一会话的数值）
       contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 },
       usage: sampleUsage,
       speed: sampleSpeed,
@@ -637,7 +622,7 @@ describe("setCurrentSession / newSession / clearSessions（U5：选择即恢复�
     await vi.waitFor(() => expect(useChatStore.getState().messages).toHaveLength(1));
     mocked.getSessionMessages.mockClear();
     useChatStore.setState({ focusContext: { focus_entity_id: "char-1" } });
-    useChatStore.getState().setCurrentSession("sess-1"); // 同 id：直接返回
+    useChatStore.getState().setCurrentSession("sess-1");
     expect(mocked.getSessionMessages).not.toHaveBeenCalled();
     expect(useChatStore.getState().focusContext).toEqual({ focus_entity_id: "char-1" });
     expect(useChatStore.getState().messagesLoading).toBe(false);
@@ -660,7 +645,7 @@ describe("setCurrentSession / newSession / clearSessions（U5：选择即恢复�
     const s = useChatStore.getState();
     expect(mocked.deleteChatSession).toHaveBeenCalledWith("sess-1");
     expect(s.sessions?.map((x) => x.id)).toEqual(["sess-2"]);
-    expect(s.currentSessionId).toBeNull(); // 当前会话被删 → 新会话
+    expect(s.currentSessionId).toBeNull();
     expect(s.messages).toEqual([]);
     expect(s.contextUsage).toBeNull();
     expect(s.usage).toBeNull();
@@ -691,7 +676,7 @@ describe("setCurrentSession / newSession / clearSessions（U5：选择即恢复�
     await expect(useChatStore.getState().deleteSession("sess-1")).rejects.toThrow("该会话有在途流");
 
     const s = useChatStore.getState();
-    expect(s.sessions?.map((x) => x.id)).toEqual(["sess-1"]); // 不移除
+    expect(s.sessions?.map((x) => x.id)).toEqual(["sess-1"]);
     expect(s.currentSessionId).toBe("sess-1");
     expect(useUiStore.getState().toast?.text).toBe("该会话正在生成中，请稍后再删");
   });
@@ -752,7 +737,6 @@ describe("focus context 与断连标记（U5）", () => {
     expect(useChatStore.getState().focusContext).toEqual({ focus_node_id: "ch-3" });
     useChatStore.getState().clearFocusContext();
     expect(useChatStore.getState().focusContext).toBeNull();
- // setFocusContext(null) 亦清除
     useChatStore.getState().setFocusContext({ focus_entity_id: "char-1" });
     useChatStore.getState().setFocusContext(null);
     expect(useChatStore.getState().focusContext).toBeNull();
@@ -852,7 +836,6 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
       session_id: "sess-1",
       context: { practice_sample_id: "ps-1" },
     });
-    // focus 小条的上下文不被清掉（本次只换了这一条消息的 context）
     expect(useChatStore.getState().focusContext).toEqual({
       focus_entity_type: "character",
       focus_entity_id: "char-1",
@@ -883,7 +866,6 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     const { onEvent } = sseOptions();
     onEvent("session", { session_id: "sess-new-1" });
     expect(useChatStore.getState().currentSessionId).toBe("sess-new-1");
-    // 非法负载忽略（不写入空串）
     onEvent("session", { session_id: "" });
     expect(useChatStore.getState().currentSessionId).toBe("sess-new-1");
   });
@@ -906,21 +888,17 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     onEvent("message_update", { assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "先看" } });
     onEvent("message_update", { assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "大纲" } });
     expect(useChatStore.getState().messages[1].thinkingText).toBe("先看大纲");
-    // thinking_end：帧里只有 240 字预览，客户端保留已累积的全量；**不折叠**
-    // （逐次调用折叠 = 思考块高度反复跳变、下方工具行跟着上下窜）
     onEvent("message_update", {
       assistantMessageEvent: { type: "thinking_end", contentIndex: 0, content: "先看大纲", contentLength: 4 },
     });
     const m = useChatStore.getState().messages[1];
     expect(m.thinkingText).toBe("先看大纲");
     expect(m.thinkingStreaming).toBe(true);
-    // 同一轮内第二次调用（工具之后）继续追加到同一块，标记不变
     onEvent("message_update", { assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "再想" } });
     expect(useChatStore.getState().messages[1]).toMatchObject({
       thinkingText: "先看大纲再想",
       thinkingStreaming: true,
     });
-    // 本轮结束才收尾折叠
     onEvent("agent_end", {});
     expect(useChatStore.getState().messages[1].thinkingStreaming).toBe(false);
   });
@@ -940,11 +918,11 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
       },
     });
     const m = useChatStore.getState().messages[1];
-    expect(m.content).toBe("终态正文"); // 权威覆盖流式累积
+    expect(m.content).toBe("终态正文");
     expect(m.thinkingText).toBe("推理全文");
     expect(m.thinking).toEqual([{ preview: "推理全文", deferred: true, blockIndex: 0, length: 4 }]);
     expect(m.toolCalls).toEqual([{ id: "call-1", name: "get_entity", arguments: { id: "char-1" } }]);
-    expect(m.thinkingStreaming).toBe(true); // message_end 不收尾（轮级口径，收尾在 agent_end）
+    expect(m.thinkingStreaming).toBe(true);
   });
 
   it("工具行并入流式消息：tool_execution_start 追加（按 id 防重）、message_end 按 id 合并（不覆盖）", () => {
@@ -952,7 +930,6 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     const { onEvent } = sseOptions();
     const idsIn = (): unknown[] =>
       ((useChatStore.getState().messages[1].toolCalls ?? []) as { id?: string }[]).map((c) => c.id);
-    // 第一次调用：message_end 先到（wire 形状）→ tool_execution_start 同 id 不得重复追加
     onEvent("message_end", {
       message: {
         role: "assistant",
@@ -963,14 +940,12 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     });
     onEvent("tool_execution_start", { toolCallId: "call-1", toolName: "get_entity", args: { id: "char-1" } });
     expect(idsIn()).toEqual(["call-1"]);
-    // 保留的是 message_end 那条（服务端投影形状：args 在 `arguments` 键上——渲染层 asToolCall 归一）
     expect(useChatStore.getState().messages[1].toolCalls?.[0]).toEqual({
       id: "call-1",
       name: "get_entity",
       arguments: { id: "char-1" },
     });
-    expect(useChatStore.getState().streamTools).toHaveLength(1); // 状态表不受影响（结果/状态来源）
-    // 第二次调用的 message_end 只带自己的 toolCalls → 与已有条目合并（旧实现在此抹掉 call-1）
+    expect(useChatStore.getState().streamTools).toHaveLength(1);
     onEvent("message_end", {
       message: {
         role: "assistant",
@@ -980,7 +955,6 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
       },
     });
     expect(idsIn()).toEqual(["call-1", "call-2"]);
-    // 正常顺序（start 先到）：内部形状进消息，供渲染层多形态归一
     onEvent("tool_execution_start", { toolCallId: "call-3", toolName: "get_outline", args: {} });
     expect(idsIn()).toEqual(["call-1", "call-2", "call-3"]);
     expect(useChatStore.getState().messages[1].toolCalls?.[2]).toEqual({
@@ -988,7 +962,6 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
       tool: "get_outline",
       args: {},
     });
-    // 同一批内重复 id（模型重放/续聊重写块）也只留一条
     onEvent("message_end", {
       message: {
         role: "assistant",
@@ -1068,7 +1041,6 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
         type: "propose_create_entity",
         preview: { summary: "创建角色张三" },
         status: "pending",
-        // 历史只读卡去重依据：与 start 帧同一 toolCallId（同帧下发）
         toolCallId: "call-3",
       },
     ]);
@@ -1092,14 +1064,12 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
       isError: false,
     });
     const first = useChatStore.getState().lastToolDetails;
-    // details 帧本身不带对象 id ⇒ args 必须从同 id 的 start 帧并进来（练习页据此认领「本样本」）
     expect(first).toMatchObject({
       tool: "submit_style_feedback",
       args: { sample_id: "ps-1", dimensions: [] },
       details: { saved: true, dimension_count: 2, dropped_quotes: 1 },
     });
     expect(first?.seq).toBeGreaterThan(0);
-    // 第二帧：序号前进（消费方靠它判「是不是新帧」，同一值不得重复触发）
     onEvent("tool_execution_start", {
       toolCallId: "call-10",
       toolName: "submit_style_feedback",
@@ -1184,11 +1154,9 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
       contextWindow: 10000,
       estimated: true,
     });
-    // 非 true（缺键 / false / 非布尔）⇒ 不带该键，按实测处理
     expect("estimated" in (parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10 }) ?? {})).toBe(false);
     expect("estimated" in (parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10, estimated: false }) ?? {})).toBe(false);
     expect("estimated" in (parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10, estimated: "true" }) ?? {})).toBe(false);
-    // 未知态同样透传（历史会话估不出时仍是估算口径）
     expect(parseContextUsage({ percent: null, tokens: null, contextWindow: 10000, estimated: true })).toEqual({
       percent: null,
       tokens: null,
@@ -1207,10 +1175,8 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
 
   it("parseContextUsage：tokens / percent 不一致组合 → 归为未知态并保留窗口；窗口非法仍整帧丢弃", () => {
     const unknown = { percent: null, tokens: null, contextWindow: 10000 };
-    // 压缩后 tokens=null 但服务端仍给了 percent（或反之）——两种不一致负载都归为未知态
     expect(parseContextUsage({ percent: 12, tokens: null, contextWindow: 10000 })).toEqual(unknown);
     expect(parseContextUsage({ percent: null, tokens: 1200, contextWindow: 10000 })).toEqual(unknown);
-    // 未知态也要有可用窗口（UI 据窗口渲染 `? · 窗口`）——窗口非法/缺失 ⇒ 整帧丢弃
     expect(parseContextUsage({ percent: null, tokens: null, contextWindow: 0 })).toBeNull();
     expect(parseContextUsage({ percent: null, tokens: null, contextWindow: Number.NaN })).toBeNull();
     expect(parseContextUsage({ percent: null, tokens: null })).toBeNull();
@@ -1236,7 +1202,6 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     const second = { ...sampleUsage, cost: 0.5, subscription: true };
     onEvent("agent_end", { usage: second });
     expect(useChatStore.getState().usage).toEqual(second);
-    // 非法（NaN） / 缺 usage 键：保留上一轮账目
     onEvent("agent_end", { usage: { ...sampleUsage, total: Number.NaN } });
     onEvent("turn_end", { toolResults: [] });
     expect(useChatStore.getState().usage).toEqual(second);
@@ -1247,16 +1212,13 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     const { onEvent } = sseOptions();
     onEvent("message_end", { message: { role: "assistant", content: "答", createdAt: "t" }, speed: sampleSpeed });
     expect(useChatStore.getState().speed).toEqual(sampleSpeed);
-    // 无增量到达（非流式回退）⇒ 帧里没有 speed 键
     onEvent("message_end", { message: { role: "assistant", content: "答二", createdAt: "t" } });
     expect(useChatStore.getState().speed).toEqual(sampleSpeed);
-    // 非法速度（tps 非正）同样不写
     onEvent("message_end", {
       message: { role: "assistant", content: "答三", createdAt: "t" },
       speed: { ...sampleSpeed, tps: 0 },
     });
     expect(useChatStore.getState().speed).toEqual(sampleSpeed);
-    // 非 assistant 帧：即使带 speed 也不采（速度只属 assistant 终态）
     const bogus = { outputTokens: 9, ms: 1, tps: 9 };
     onEvent("message_end", { message: { role: "user", content: "问", createdAt: "t" }, speed: bogus });
     onEvent("message_end", { message: { role: "tool", content: "结果", createdAt: "t" }, speed: bogus });
@@ -1265,14 +1227,13 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
 
   it("parseChatUsage：合法（含/不含 cacheHitRate）/ 缺键 / 非法值 → null", () => {
     expect(parseChatUsage({ ...sampleUsage, cacheHitRate: 0.4 })).toEqual({ ...sampleUsage, cacheHitRate: 0.4 });
-    // 分母为 0 ⇒ 服务端省略 cacheHitRate（可选键，不写 0%）
     expect(parseChatUsage(sampleUsage)).toEqual(sampleUsage);
     expect(parseChatUsage(undefined)).toBeNull();
     expect(parseChatUsage(null)).toBeNull();
     expect(parseChatUsage("usage")).toBeNull();
     const missingCost: Record<string, unknown> = { ...sampleUsage };
     delete missingCost.cost;
-    expect(parseChatUsage(missingCost)).toBeNull(); // 缺必选键
+    expect(parseChatUsage(missingCost)).toBeNull();
     expect(parseChatUsage({ ...sampleUsage, total: Number.NaN })).toBeNull();
     expect(parseChatUsage({ ...sampleUsage, cacheRead: -1 })).toBeNull();
     expect(parseChatUsage({ ...sampleUsage, input: "1200" })).toBeNull();
@@ -1285,7 +1246,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     expect(parseSpeed({ outputTokens: 1, ms: 0, tps: 1 })).toEqual({ outputTokens: 1, ms: 0, tps: 1 });
     expect(parseSpeed(undefined)).toBeNull();
     expect(parseSpeed([1, 2])).toBeNull();
-    expect(parseSpeed({ ms: 6000, tps: 50 })).toBeNull(); // 缺 outputTokens
+    expect(parseSpeed({ ms: 6000, tps: 50 })).toBeNull();
     expect(parseSpeed({ outputTokens: 0, ms: 6000, tps: 50 })).toBeNull();
     expect(parseSpeed({ outputTokens: 300, ms: -1, tps: 50 })).toBeNull();
     expect(parseSpeed({ outputTokens: 300, ms: 6000, tps: 0 })).toBeNull();
@@ -1465,7 +1426,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   it("resendLast（断连横幅 [重新发送]）→ 移除残留重复消息后重发", () => {
     useChatStore.getState().sendMessage("你好");
     const { onTimeout } = sseOptions();
-    onTimeout(); // 断连（AI 占位无产出）
+    onTimeout();
     mocked.fetchSSE.mockClear();
     useChatStore.getState().resendLast();
     expect(mocked.fetchSSE).toHaveBeenCalledTimes(1);
@@ -1511,13 +1472,11 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     useChatStore.getState().sendMessage("第一轮");
     const first = sseOptions();
     first.onEvent("session", { session_id: "sess-first" });
-    // 切会话（abort 在途）后开新流
     useChatStore.getState().newSession();
     useChatStore.getState().sendMessage("第二轮");
     sseOptions().onEvent("session", { session_id: "sess-second" });
     const before = useChatStore.getState();
 
-    // 旧流迟到帧：会话身份 / 工具卡 / 状态提示均不得被改写
     first.onEvent("session", { session_id: "sess-stale" });
     first.onEvent("tool_execution_start", { toolCallId: "stale-1", toolName: "get_outline", args: {} });
     first.onEvent("compaction_start", { reason: "threshold" });
@@ -1560,14 +1519,11 @@ describe("stopStreaming（chat-stop：主动停止 = 客户端本地收尾，DES
     useChatStore.getState().stopStreaming();
 
     const s = useChatStore.getState();
-    // abort = 触发服务端断开检测 → AgentSession.abort()（本轮不会再有 agent_end 帧）
     expect(abort).toHaveBeenCalledTimes(1);
     expect(s.streaming).toBe(false);
     expect(s.statusNote).toBe("已停止生成");
-    // 对齐服务端 store.clear()：未确认提案与运行态工具表一并作废
     expect(s.proposals).toEqual([]);
     expect(s.streamTools).toEqual([]);
-    // 已生成的半截正文保留（不丢用户已经看到的内容）
     expect(s.messages[1]).toMatchObject({ role: "assistant", content: "半截" });
   });
 
@@ -1580,7 +1536,6 @@ describe("stopStreaming（chat-stop：主动停止 = 客户端本地收尾，DES
 
     useChatStore.getState().stopStreaming();
 
-    // 顺序敏感：折叠必须发生在 currentStreamMsgId 置 null 之前（之后身份守卫会挡掉自己这次 patch）
     expect(useChatStore.getState().messages[1]).toMatchObject({
       thinkingText: "推理",
       thinkingStreaming: false,
@@ -1613,12 +1568,10 @@ describe("stopStreaming（chat-stop：主动停止 = 客户端本地收尾，DES
 
     useChatStore.getState().sendMessage("第二轮");
 
-    // sendMessage 的防御性 abortCurrentStream?.() 证明引用已置 null（否则会二次调用旧 abort）
     expect(abort).toHaveBeenCalledTimes(1);
     const s = useChatStore.getState();
     expect(s.streaming).toBe(true);
     expect(s.statusNote).toBeNull();
-    // 新流的增量照常落到新占位消息上
     sseOptions().onEvent("message_update", { assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "新" } });
     expect(useChatStore.getState().messages.at(-1)).toMatchObject({ role: "assistant", content: "新" });
   });
@@ -1698,8 +1651,6 @@ describe("confirmProposal / rejectProposal（S8.2：提案卡接入 S7.5 confirm
   });
 
   it("其他错误（500 INTERNAL_ERROR 执行失败）→ 保持 pending 可重试 + toast 错误提示（U6 全局反馈）", async () => {
- // INTERNAL_ERROR 不在 shared ErrorCode 枚举（proposal.ts 注释：未定义该错误码，前端按通用错误呈现）——
- // 运行时错误码是普通字符串，store default 分支按字符串匹配，测试构造仅需类型断言
     mocked.confirmProposal.mockRejectedValue(
       new ApiError("INTERNAL_ERROR" as ErrorCode, "提案执行失败"),
     );
@@ -1731,7 +1682,6 @@ describe("confirmProposal / rejectProposal（S8.2：提案卡接入 S7.5 confirm
     mocked.confirmProposal.mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)));
     useChatStore.setState({ proposals: [makeProposal({ proposalId: "prop-1" })] });
     const p1 = useChatStore.getState().confirmProposal("prop-1");
- // 在途（processing=true）：重复点击被状态层忽略
     await useChatStore.getState().confirmProposal("prop-1");
     expect(mocked.confirmProposal).toHaveBeenCalledTimes(1);
     resolveFirst({ confirmed: true, result: undefined });
@@ -1768,7 +1718,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
       "confirmed",
       "confirmed",
     ]);
-    expect(useUiStore.getState().dataVersion).toBe(1); // 三条成功仍只刷新一次
+    expect(useUiStore.getState().dataVersion).toBe(1);
     expect(useUiStore.getState().toast).toMatchObject({
       kind: "success",
       text: "已确认 3 条提案",
@@ -1804,7 +1754,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
       proposals: ["p1", "p2", "p3"].map((proposalId) => makeProposal({ proposalId })),
     });
     await useChatStore.getState().confirmAllProposals();
-    expect(mocked.confirmProposal).toHaveBeenCalledTimes(3); // 失败不中断后续
+    expect(mocked.confirmProposal).toHaveBeenCalledTimes(3);
     expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
       "confirmed",
       "pending",
@@ -1944,7 +1894,6 @@ describe("项目切换联动（U5：清空消息/运行态 + 中止在途流）"
     useProjectStore.setState({ config: makeConfig("proj-a") });
     await vi.waitFor(() => expect(useChatStore.getState().sessions).toEqual([sampleSession]));
     expect(mocked.listSessions).toHaveBeenCalledTimes(1);
- // 切项目时旧项目会话不残留；新项目列表加载后自动激活最近会话（问题 2 行为）
     await vi.waitFor(() => expect(useChatStore.getState().currentSessionId).toBe("sess-1"));
   });
 
@@ -1962,9 +1911,7 @@ describe("项目切换联动（U5：清空消息/运行态 + 中止在途流）"
   it("切项目 → 清空消息/streaming/disconnected/focusContext 并中止在途 SSE 流", async () => {
     const abortFn = vi.fn();
     mocked.fetchSSE.mockReturnValue(abortFn);
- // 在途流：sendMessage 建立（streaming=true + abortCurrentStream 挂载）
     useChatStore.getState().sendMessage("你好");
- // 注入切项目前应被清理的残留状态（focusContext 不被发送流程触碰，可真实模拟）
     useChatStore.setState({
       focusContext: { focus_entity_id: "char-1" },
       disconnected: true,
@@ -1980,7 +1927,6 @@ describe("项目切换联动（U5：清空消息/运行态 + 中止在途流）"
     expect(s.focusContext).toBeNull();
     expect(s.proposals).toEqual([]);
     expect(s.streamError).toBeNull();
- // 新项目列表自动加载
     mocked.listSessions.mockResolvedValue([sampleSession]);
     await vi.waitFor(() => expect(useChatStore.getState().sessions).toEqual([sampleSession]));
   });
@@ -1992,14 +1938,11 @@ describe("项目切换联动（U5：清空消息/运行态 + 中止在途流）"
     );
     const sessionA = { ...sampleSession, id: "sess-a", lastMessage: "A 的会话" };
     const sessionB = { ...sampleSession, id: "sess-b", lastMessage: "B 的会话" };
- // 打开项目 A → 列表请求挂起
     useProjectStore.setState({ config: makeConfig("proj-a") });
     expect(useChatStore.getState().sessionsLoading).toBe(true);
- // 切到项目 B → 新请求立即返回
     mocked.listSessions.mockResolvedValueOnce([sessionB]);
     useProjectStore.setState({ config: makeConfig("proj-b") });
     await vi.waitFor(() => expect(useChatStore.getState().sessions).toEqual([sessionB]));
- // 旧请求（A）此刻才完成 → 必须被作废
     resolveFirst([sessionA]);
     await Promise.resolve();
     expect(useChatStore.getState().sessions).toEqual([sessionB]);
@@ -2013,7 +1956,6 @@ describe("项目切换联动（U5：清空消息/运行态 + 中止在途流）"
     expect(useChatStore.getState().focusInputSeq).toBe(before + 2);
   });
 });
-
 
 describe("regenerateLast（会话分支重跑最后一条 assistant；契约 = docs/api/80-api-chat.md）", () => {
   const seed = (): void => {
@@ -2033,7 +1975,6 @@ describe("regenerateLast（会话分支重跑最后一条 assistant；契约 = d
     useChatStore.getState().regenerateLast();
     const s = useChatStore.getState();
     expect(s.streaming).toBe(true);
-    // u1 / a1 / u2 + 新 assistant 占位（旧「第二版」被丢弃）
     expect(s.messages.map((m) => m.content)).toEqual(["问题", "第一版", "追问", ""]);
     expect(s.messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant"]);
     expect(sseOptions().body).toEqual({ message: "", session_id: "sess-1", branch: "regenerate" });

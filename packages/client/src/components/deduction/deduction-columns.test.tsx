@@ -1,7 +1,3 @@
-// 三列对照 + 路径面包屑的渲染契约（DESIGN.md `deduction-page`「三列对照」/「路径面包屑」）。
-// 仓内无 jsdom（同 `pages/hook-panel.test.tsx` 惯例，一律 SSR 静态断言）：末轮 / 历史轮的按钮差、
-// 列头文案与 `N 章`、章条目的编号 / 枚举 chip、已选中列的描边与主色，以及面包屑的级数与点击回调
-// （回调靠元素树派发——组件无 hooks，直接调用函数拿到元素描述后取 `RefChip` 的 onClick 跑一遍）。
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement, ReactNode } from "react";
 import { describe, expect, it } from "vitest";
@@ -16,7 +12,6 @@ import { DeductionColumns } from "./deduction-columns";
 import { RefChip } from "../ui/ref-chip";
 import { buildDeductionPath } from "@/lib/deduction-path";
 
-/** 沿元素树收集 `RefChip`（面包屑每级 = 一枚可点 chip；跳过分隔符与 Fragment 包装） */
 function collectRefChips(node: ReactNode): ReactElement<{ onClick?: () => void }>[] {
   if (node === null || node === undefined || typeof node === "boolean") return [];
   if (Array.isArray(node)) return node.flatMap((child) => collectRefChips(child));
@@ -26,12 +21,10 @@ function collectRefChips(node: ReactNode): ReactElement<{ onClick?: () => void }
   return collectRefChips(element.props?.children);
 }
 
-/** 一条章骨架 */
 function chapter(ord: number, title: string, extra: Partial<DeductionChapter> = {}): DeductionChapter {
   return { ord, title, summary: `${title}的计划摘要`, ...extra };
 }
 
-/** 一条候选 */
 function candidate(
   id: string,
   ord: number,
@@ -41,7 +34,6 @@ function candidate(
   return { id, ord, label, chapters };
 }
 
-/** 一轮：三条候选（两条 2 章 + 一条 1 章），选中第一条 */
 const ROUND: DeductionRound = {
   id: "dr-2",
   parentCandidateId: "dc-1a",
@@ -58,12 +50,10 @@ const ROUND: DeductionRound = {
   ],
 };
 
-/** 某段文本在 html 里出现的次数 */
 function count(html: string, text: string): number {
   return html.split(text).length - 1;
 }
 
-/** SSR 在相邻文本节点之间插 `<!-- -->`（`{n} 章` = 数字 + 「 章」两段）——断言前归一掉 */
 function render(node: ReactElement): string {
   return renderToStaticMarkup(node).replaceAll("<!-- -->", "");
 }
@@ -105,10 +95,8 @@ describe("DeductionColumns · 列头与列体", () => {
     expect(html).toContain("第2章");
     expect(html).toContain("雪夜出走");
     expect(html).toContain("雪夜出走的计划摘要");
-    // 叙事功能 / 张力度 → 中文标签（shared 常量单源）
     expect(html).toContain("转折");
     expect(html).toContain("张力·高");
-    // 未填枚举的章：不渲染空 chip（`旧盟友` 那一条只有编号 + 标题 + 摘要）
     expect(html).not.toContain("张力·低");
   });
 
@@ -127,7 +115,6 @@ describe("DeductionColumns · 列头与列体", () => {
 });
 
 describe("DeductionBreadcrumb · 级数与当前轮", () => {
-  /** 三轮路径：dr-1（选中 走向 A）→ dr-2（选中 续走向 A）→ dr-3（未选） */
   const PATH = buildDeductionPath([
     {
       id: "dr-1",
@@ -171,7 +158,6 @@ describe("DeductionBreadcrumb · 级数与当前轮", () => {
       <DeductionBreadcrumb path={PATH} currentRoundId="dr-1" onSelectRound={() => {}} />,
     );
     expect(html).toContain("text-primary");
-    // 每级的 `title` 带轮次序号（回看中 / 末轮都靠它定位）
     expect(html).toContain("第 1 轮");
     expect(html).toContain("第 3 轮");
   });
@@ -196,7 +182,6 @@ describe("DeductionBreadcrumb · 级数与当前轮", () => {
 
   it("点击任一级 → 回调该级的轮次 id（回看那一轮）", () => {
     const clicks: string[] = [];
-    // 组件无 hooks：直接调用得到元素描述，再取 `RefChip` 的 onClick 跑一遍（= 点击派发）
     const element = DeductionBreadcrumb({
       path: PATH,
       currentRoundId: "dr-3",

@@ -1,8 +1,3 @@
-// 项目概览页的故事卡（`#/overview` 的唯一 hero 卡）：三个书级字段的只读摘要 + 整卡编辑
-// （见 docs/ui/DESIGN.md「项目概览页」、docs/design/10-data-model.md §17）。
-// - **只发变更键**：保存走 `storyPatch`（三键都未改不发请求），字段留空 + 保存 = 清空（空串是显式写）。
-// - 草稿 dirty 时卡头给 `SaveStatus`、`Ctrl/Cmd + S` 走注册栈、离开页面由 `useUnsavedGuard` 兜底；保存失败不丢草稿
-//   （`SaveError` 落卡底，含 `logline` / `premise` 命中在途对话的 409 `CHAT_BUSY`）。
 import { useEffect, useState } from "react";
 import { Button, Input } from "antd";
 import { EditOutlined } from "@ant-design/icons";
@@ -29,11 +24,9 @@ import type { StoryFields } from "@/lib/overview";
 import { useProjectStore } from "@/stores/project";
 import { useUiStore } from "@/stores/ui";
 
-/** 「展开 / 收起」的内联弱动作形态 = ref-chip（展开类动作共用的 `tone="primary"` + `ariaExpanded`） */
 const EXPAND_CHIP_CLASS = "mt-1 text-xs";
 
 export interface StoryCardProps {
-  /** 服务端当前值（配置侧 camelCase）——草稿的基线 */
   baseline: StoryFields;
   className?: string;
 }
@@ -46,14 +39,12 @@ export function StoryCard({ baseline, className }: StoryCardProps) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  // 未编辑时草稿跟随服务端值（保存后重拉 / AI 或其它入口改了配置都会同步过来）
   useEffect(() => {
     if (!editing) setDraft(baseline);
   }, [editing, baseline.logline, baseline.premise, baseline.storyConcept]);
 
   const dirty = storyDraftDirty(baseline, draft);
 
-  /** 未保存守卫：**叶子自注册**（持有脏草稿的组件是唯一注册者），确认框走 ui store 的受控 `ConfirmDialog` */
   async function confirmDiscard(): Promise<boolean> {
     if (!dirty) return true;
     return useUiStore.getState().confirm({
@@ -63,7 +54,6 @@ export function StoryCard({ baseline, className }: StoryCardProps) {
   }
   useUnsavedGuard(dirty, confirmDiscard);
 
-  /** 保存：只提交变更键；成功后重拉配置（服务端是事实源）并退出编辑态。失败保留草稿 */
   async function handleSave(): Promise<boolean> {
     if (!editing || saving) return false;
     const patch = storyPatch(baseline, draft);

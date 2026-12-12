@@ -1,7 +1,3 @@
-// 关系区渲染走查（pane 制）：仓内无 jsdom/@testing-library
-// （既有纪律：不引新依赖），用 react-dom/server renderToString 直渲染展示层 `CharacterRelationsView`（数据由 props 注入）。
-// 覆盖：两个 pane（render 时按 `pane` 只渲一个）/ 组头「类型 · 条数」/ 行（对方姓名 + 方向箭头 + 备注）/
-//       「双向」徽标 / 各自 pane 的添加入口与空态 / 删除入口（**不再有折叠态**——其他关联本身即 tab）。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { CharacterRelationsView } from "./character-relations";
@@ -63,9 +59,7 @@ describe("关系区渲染（卡 6.3：两个 pane）", () => {
     expect(html).toContain("对手 · 1");
     expect(html).toContain("李四");
     expect(html).toContain("自幼相识");
-    // 对方姓名可点跳转（人物详情路由）
     expect(html).toContain('href="#/characters/char-2"');
-    // 其他关联内容不混入关系网 pane
     expect(html).not.toContain("第一章");
     expect(html).not.toContain("+ 添加关联");
   });

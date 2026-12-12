@@ -1,8 +1,3 @@
-// 作家风格说明页（`#/style`）——预置风格说明的渲染 / 编辑 / 导入 `.md` / 恢复预置（契约 = `docs/ui/DESIGN.md` §作家文风练习区，端点 = `docs/api/120-api-practice.md`）。
-// 读 = 用户覆盖 `??` 预置（`getPracticeStylePack` 的 `customized` 判覆盖）；写 = `PUT`（**禁用空内容**——空覆盖等于恢复预置），恢复 = `DELETE`（幂等）。
-// **导入与恢复预置都会丢弃当前生效内容** ⇒ 一律先过受控确认框（`[确认]` 走 `type="primary" danger`，与删书确认框同口径）。
-// 保存 = 页内按钮 + 全站 `Ctrl/Cmd+S`：失败必须 `return false`（本次未保存）；导入 / 恢复不是「保存当前编辑」，**不接快捷键**。
-// 作家未解析 → 空态且**不给任何动作按钮**（端点必然 400）；`StyleNotesBody` = 纯展示，默认导出 = 容器（取数 + 动作 + 确认框）。
 import { useEffect, useRef, useState } from "react";
 import {
   MAX_PRACTICE_STYLE_PACK_CHARS,
@@ -38,13 +33,10 @@ import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
 
-/** 编辑态文本域行数下限（内容更多时自动长高；纯布局常量，无第二处引用） */
 const EDIT_MIN_ROWS = 16;
 
 export interface StyleNotesBodyProps {
-  /** 当前工作区的预置作家（`null` = 未解析 → 空态、无动作按钮） */
   author: AuthorEntry | null;
-  /** 生效内容（用户覆盖 `??` 预置）；`null` = 加载中或加载失败（由 `loadError` 区分） */
   pack: PracticeStylePack | null;
   loadError: string | null;
   onRetry: () => void;
@@ -54,15 +46,12 @@ export interface StyleNotesBodyProps {
   onStartEdit: () => void;
   onCancelEdit: () => void;
   saving: boolean;
-  /** 保存失败文案（编辑态内可见，不静默） */
   saveError: string | null;
-  /** 「保存」（`Ctrl/Cmd+S` 走同一动作） */
   onSave: () => void;
   onImportClick: () => void;
   onResetClick: () => void;
 }
 
-/** 页面全貌（页头 + 内容区；动作经 props 传入，纯展示） */
 export function StyleNotesBody({
   author,
   pack,
@@ -93,7 +82,6 @@ export function StyleNotesBody({
               <Button size="small" icon={<ImportOutlined />} onClick={onImportClick}>
                 导入 .md
               </Button>
-              {/* 恢复预置只在对预置有覆盖时出现（无覆盖时它是个 no-op 按钮） */}
               {customized && (
                 <Button size="small" onClick={onResetClick}>
                   恢复预置
@@ -118,7 +106,6 @@ export function StyleNotesBody({
             {saveError !== null ? (
               <SaveError className="mt-2">{saveError}</SaveError>
             ) : (
-              // 上限提示：数字由常量插值（数值单源，不复述）
               <p className="mt-2 text-xs text-muted-foreground">
                 最多 {MAX_PRACTICE_STYLE_PACK_CHARS} 字
               </p>
@@ -151,7 +138,6 @@ export function StyleNotesBody({
   );
 }
 
-/** 待确认的破坏性动作（两者都会丢弃当前生效内容） */
 type PendingAction = "import" | "reset";
 
 export default function StyleNotes() {
@@ -165,11 +151,9 @@ export default function StyleNotes() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
-  /** 保存失败（编辑态内可见）与导入失败（页内一行）分开记：两者出现的位置不同 */
   const [saveError, setSaveError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
-  /** 已读入、等待确认的导入内容（`null` = 还没选文件） */
   const [importText, setImportText] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -192,10 +176,8 @@ export default function StyleNotes() {
     return () => {
       cancelled = true;
     };
-    // 依赖按 [authorId, reloadTick] 记（作者对象由 authorId 派生；本仓库未启用 exhaustive-deps 规则）
   }, [authorId, reloadTick]);
 
-  /** 保存编辑中的 md 源码（页内「保存」与 `Ctrl/Cmd+S` 的同一入口）；**返回 false = 本次失败** */
   async function save(): Promise<boolean> {
     if (draft.trim() === "") {
       setSaveError("风格说明不能为空");
@@ -216,7 +198,6 @@ export default function StyleNotes() {
     }
   }
 
-  // 只在编辑态接快捷键：非编辑态的本页没有「保存当前编辑」语义
   useSaveShortcut(() => save(), editing);
 
   function startEdit(): void {
@@ -237,7 +218,6 @@ export default function StyleNotes() {
     setActionError(null);
   }
 
-  /** 选文件 → 读文本（UTF-8 → GB18030 回落）→ 校验 → **开确认框**（确认前不写库） */
   async function handleImportFile(file: File | null): Promise<void> {
     if (file === null) return;
     setActionError(null);
@@ -260,7 +240,6 @@ export default function StyleNotes() {
     setPending("import");
   }
 
-  /** 确认框的落地动作（失败留框并就地报错，不关框——重新选文件的代价比再看一眼错误高） */
   async function confirmPending(): Promise<void> {
     if (pending === null) return;
     setSaving(true);
@@ -306,7 +285,6 @@ export default function StyleNotes() {
           setPending("reset");
         }}
       />
-      {/* 导入的选文件入口（`[导入 .md]` 触发；读出的文本先进确认框，不直接写库） */}
       <input
         ref={fileInputRef}
         type="file"
@@ -315,7 +293,7 @@ export default function StyleNotes() {
         className="hidden"
         onChange={(e) => {
           void handleImportFile(e.target.files?.[0] ?? null);
-          e.target.value = ""; // 同一文件可再次选择（否则 change 不触发）
+          e.target.value = "";
         }}
       />
       {actionError !== null && pending === null && (

@@ -1,6 +1,3 @@
-// 配置行写失败的回滚口径（DESIGN.md `session-status-bar`「配置写入」）：
-// ① 只写回本次失败的字段（另一字段的在途成功值不得被盖掉）；
-// ② 回读失败时退回写入前的本地快照（不留假的「已切换」值）。
 import { describe, expect, it } from "vitest";
 import type { SettingsLlmConfig } from "./api";
 import { rollbackLlmConfig } from "./llm-config";
@@ -19,7 +16,6 @@ describe("rollbackLlmConfig（配置行失败回滚）", () => {
     const next = rollbackLlmConfig("model", current, fresh);
     expect(next.provider).toBe("p1");
     expect(next.model).toBe("m1");
-    // 关键：界面上的思考强度是用户刚选的 low，不得被服务端旧值 max 盖回
     expect(next.thinkingLevel).toBe("low");
   });
 

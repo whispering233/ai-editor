@@ -1,5 +1,3 @@
-// 作品体检展示层 SSR 走查（仓库无 jsdom）：区块 / 严重级图标 / 引用 href / truncated / 空态。
-// 数据投影的纯函数断言与视图断言放在同一文件，避免两张皮。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import type { DiagnosticsHealthRes } from "@whispering233/ai-editor-shared";
@@ -138,9 +136,9 @@ describe("buildDiagnosticsSections（展示投影）", () => {
     expect(entity.refs[0]!.to).toBe("/characters/char-1");
     const orphans = sections[2]!.rows;
     expect(orphans[0]!.refs[0]!.to).toBe("/characters/char-3");
-    expect(orphans[1]!.refs).toEqual([]); // unresolvedDeltas：无展示名
-    expect(orphans[2]!.refs).toEqual([]); // danglingRelations：端点已物理删除
-    expect(orphans[3]!.refs).toEqual([]); // inconsistentSoftDeletes：同样不伪造名字
+    expect(orphans[1]!.refs).toEqual([]);
+    expect(orphans[2]!.refs).toEqual([]);
+    expect(orphans[3]!.refs).toEqual([]);
     const written = sections[3]!.rows[3]!;
     expect(written.refs.map((ref) => ref.to)).toEqual(["/hooks/hook-4", "/outline/ch-1"]);
   });
@@ -167,7 +165,7 @@ describe("DiagnosticsView（SSR）", () => {
       <DiagnosticsView data={EMPTY} error="网络请求失败" onRetry={() => {}} />,
     ).replace(/<!--[^>]*-->/g, "");
     expect(out).toContain("网络请求失败");
-    expect(out).toContain("重 试"); // antd 两字按钮自动插入间距
+    expect(out).toContain("重 试");
     expect(out).toContain("当前规则集未发现问题");
   });
 

@@ -1,7 +1,3 @@
-// 设置页「高级 → 运行参数」的文本口径（`lib/runtime-params.ts`）：
-// 读 settings.json → 三个值（空文本 / 空对象 = 皆缺省；坏 JSON / 顶层非对象 / 类型不符 = 原因），
-// 三个值 → 整份文本（**浅合并**：retry / compaction 的其它字段与顶层未知键原样保留；undefined = 删键）。
-// 下界依据 = pi `schemas/settings.schema.json`（`httpIdleTimeoutMs` = number minimum 0 或 "disabled"）。
 import { describe, expect, it } from "vitest";
 import {
   HTTP_IDLE_TIMEOUT_MIN_MS,
@@ -130,7 +126,7 @@ describe("composeSettingsText", () => {
       customKey: { nested: true },
       httpIdleTimeoutMs: 60_000,
     });
-    expect(text).toContain('\n  "retry"'); // 两空格缩进
+    expect(text).toContain('\n  "retry"');
   });
 
   it("「默认」= 删键：enabled 被删掉，容器里的其它字段还在", () => {

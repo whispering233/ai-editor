@@ -1,9 +1,3 @@
-// 词云（见 docs/ui/DESIGN.md「text-analysis-page」）：`d3-cloud` 只出坐标，SVG 渲染 / 交互 / 配色 100% 自写
-//（它是布局算法而不是图表库——「图表不引第三方库」的唯一例外）。
-// - **布局必须在 effect 内跑**：SSR / node 单测没有 `document`，渲染期创建布局会抛。
-// - **精灵图与渲染必须共用 `WORD_CLOUD_FONT_FAMILY`**：字体串不一致会压字（canvas 掩码与实际字形对不上）。
-// - `overflow(false)` + 「已展示 K / 共 N 个候选词」披露；`<title>` + 同卡 `sr-only` 列表给读屏，但**词本身不做 Tab 停靠点**（候选上限 = `ANALYSIS_LIMITS.words.max`，等价操作在「词频」tab）。
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import CloudLayout, { type CloudSprite } from "d3-cloud";
 import { SectionCard } from "@/components/ui/section-card";
@@ -19,7 +13,6 @@ import {
   type WordCloudOptions,
 } from "@/lib/analysis";
 
-/** 已放置的一个词（布局坐标以 0 为中心；`y` 是 alphabetic baseline） */
 interface PlacedWord {
   text: string;
   x: number;
@@ -29,7 +22,6 @@ interface PlacedWord {
   kind: AnalysisWord["kind"];
 }
 
-/** 固定种子的伪随机（mulberry32）：布局可复现，不引入第三方 */
 function seededRandom(seed: number): () => number {
   let state = seed;
   return () => {
@@ -42,24 +34,19 @@ function seededRandom(seed: number): () => number {
 }
 
 export interface WordCloudProps {
-  /** 词频清单（响应 `words`；本组件只取前 `options.words` 条） */
   words: readonly AnalysisWord[];
-  /** 配置参数（候选数 / 字号档 / 画布高度上限）；改任一项只重排，不发请求 */
   options: WordCloudOptions;
-  /** 点击某个词（页面据此切到词频 tab 并把搜索框填成该词） */
   onSelectWord: (word: string) => void;
 }
 
 export function WordCloud({ words, options, onSelectWord }: WordCloudProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  /** 布局实例与精灵图缓存跨 resize 复用：resize 只重跑 place()，不重新光栅化字形 */
   const layoutRef = useRef<CloudLayout | null>(null);
   const spriteCacheRef = useRef(new Map<string, CloudSprite<AnalysisWord, never>>());
   const [width, setWidth] = useState(0);
   const [placed, setPlaced] = useState<PlacedWord[]>([]);
   const candidates = useMemo(() => selectCloudWords(words, options.words), [words, options.words]);
 
-  // 容器宽度（容器查询的 JS 侧：布局必须知道像素宽度，不能用 CSS 断点）
   useEffect(() => {
     const element = containerRef.current;
     if (element === null) return;
@@ -71,7 +58,6 @@ export function WordCloud({ words, options, onSelectWord }: WordCloudProps) {
     return () => observer.disconnect();
   }, []);
 
-  // 布局（effect 内跑：SSR / node 环境没有 document）
   useEffect(() => {
     if (width <= 0 || candidates.length === 0) {
       setPlaced([]);
@@ -82,7 +68,6 @@ export function WordCloud({ words, options, onSelectWord }: WordCloudProps) {
     const minCount = Math.min(...counts);
     const maxCount = Math.max(...counts);
     const layout = (layoutRef.current ??= new CloudLayout());
-    // 每次重排都重置随机序列与边界：同一宽度多次进入得到同一布局（固定种子）
     layout.clear();
     layout
       .size([width, height])
@@ -91,7 +76,7 @@ export function WordCloud({ words, options, onSelectWord }: WordCloudProps) {
       .random(seededRandom(WORD_CLOUD_SEED));
 
     const cache = spriteCacheRef.current;
-    if (cache.size > 2 * candidates.length * 8) cache.clear(); // 极端 resize 下防无限增长
+    if (cache.size > 2 * candidates.length * 8) cache.clear();
     const sprites: Array<{ word: AnalysisWord; sprite: CloudSprite<AnalysisWord, never> }> = [];
     for (const word of candidates) {
       const size = wordCloudFontSize({
@@ -111,7 +96,7 @@ export function WordCloud({ words, options, onSelectWord }: WordCloudProps) {
           rotate: 0,
           datum: word,
         });
-        if (created === null) continue; // 掩码失败（字体无法解析等）→ 跳过该词
+        if (created === null) continue;
         sprite = created;
         cache.set(cacheKey, sprite);
       }
@@ -122,8 +107,7 @@ export function WordCloud({ words, options, onSelectWord }: WordCloudProps) {
     const next: PlacedWord[] = [];
     for (const { word, sprite } of sprites) {
       const spot = layout.place(sprite);
-      if (spot === null) continue; // 放不下 = 舍弃（按字号从大到小放，丢的一定是长尾）
-      // 次数 / 类型取**当前**词条（精灵图按 text+size 缓存，datum 可能是上一份数据的旧对象）
+      if (spot === null) continue;
       next.push({
         text: word.word,
         x: spot.x,

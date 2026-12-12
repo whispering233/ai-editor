@@ -1,10 +1,8 @@
-// use-sse 单测：帧解析纯函数 + fetchSSE 流式分发（mock fetch/ReadableStream，node 环境原生可用）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fetchSSE, parseSSEFrame, parseSSEFrames } from "./use-sse";
 
 const encoder = new TextEncoder();
 
-/** 构造按 chunks 分片到达的 SSE 响应体流 */
 function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
   return new ReadableStream({
     start(controller) {
@@ -14,7 +12,6 @@ function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
   });
 }
 
-/** 永不结束的流（start 中不 enqueue 不 close，read() 永远挂起）——超时/手动 abort 测试用 */
 function neverEndingStream(): ReadableStream<Uint8Array> {
   return new ReadableStream({ start() {} });
 }
@@ -26,7 +23,6 @@ function mockSseResponse(stream: ReadableStream<Uint8Array>, status = 200) {
   );
 }
 
-/** 等待微任务链（fetch 解析 → read → 解码 → 分发）完成 */
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
 afterEach(() => {
@@ -124,7 +120,6 @@ describe("fetchSSE（流式分发）", () => {
   });
 
   it("error 事件透传并终止解析", async () => {
- // error 事件用于 HTTP 级失败（非 2xx REST 包裹 / 网络失败）；流内错误由 agent_end 帧表达
     mockSseResponse(
       streamOf([
         'event: error\ndata: {"code":"CHAT_BUSY","message":"当前项目已有在途对话流"}\n\n',
@@ -138,7 +133,7 @@ describe("fetchSSE（流式分发）", () => {
   });
 
   it("EOF 无结尾空行时 flush 残余帧", async () => {
-    mockSseResponse(streamOf(['event: session\ndata: {"session_id":"s1"}'])); // 无 \n\n 结尾
+    mockSseResponse(streamOf(['event: session\ndata: {"session_id":"s1"}']));
     const events: Array<[string, unknown]> = [];
     fetchSSE("/api/v1/chat", { onEvent: (e, d) => events.push([e, d]) });
     await flush();
@@ -177,16 +172,15 @@ describe("fetchSSE（流式分发）", () => {
       onTimeout,
       onEnd,
     });
-    await Promise.resolve(); // 让 fetch mock 的 promise 落定、read() 挂起
+    await Promise.resolve();
     await Promise.resolve();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(onTimeout).toHaveBeenCalledTimes(1);
-    expect(onEnd).not.toHaveBeenCalled(); // 超时不视为正常结束
+    expect(onEnd).not.toHaveBeenCalled();
   });
 
   it("有事件到达时重置超时（心跳 keep-alive 不被误判断开）", async () => {
     vi.useFakeTimers();
- // 模拟：25s 一个 ping（心跳周期 15-30s），持续 90s——不应触发超时
     const chunks: string[] = [];
     for (let i = 0; i < 3; i++) chunks.push("event: ping\ndata: {}\n\n");
     vi.stubGlobal(
@@ -223,7 +217,7 @@ describe("fetchSSE（流式分发）", () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => {
-        throw new TypeError("fetch failed"); // 服务未起/断网等网络层失败（非 AbortError）
+        throw new TypeError("fetch failed");
       }),
     );
     const events: Array<[string, unknown]> = [];
@@ -234,7 +228,7 @@ describe("fetchSSE（流式分发）", () => {
     });
     await flush();
     expect(events).toEqual([["error", { code: "CLIENT_NETWORK_ERROR", message: "网络请求失败" }]]);
-    expect(ended).toBe(false); // 网络失败 ≠ 正常关闭：onEnd 语义（正常结束才触发）不得误触发
+    expect(ended).toBe(false);
   });
 
   it("返回的 abort 函数取消流，不触发 onTimeout / onEnd", async () => {

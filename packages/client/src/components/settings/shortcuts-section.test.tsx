@@ -1,6 +1,3 @@
-// 设置页「快捷键」区 SSR 走查：说明页渲染出清单行（组合键徽标 + 说明）——不是空 tab。
-// 平台化：node 环境（无浏览器 navigator）按非 Apple 渲染 ⇒ 期望 `Ctrl + S` / `Ctrl + B` /
-// `Ctrl + Shift + B`（带 Shift 的条目由 ShortcutEntry.shift 表达）。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ShortcutsSection } from "./shortcuts-section";

@@ -1,22 +1,3 @@
-/* 大纲画布（@xyflow/react）的**唯一改色入口**（契约：docs/ui/DESIGN.md `outline-canvas`「样式例外」；
-   与 components/blocknote/blocknote.css 同构）。调用点不得写 --xy-* 覆盖、不得内联色值
-   （守卫 design-discipline.test.ts 的 hardcoded-color 扫色值 ⇒ 颜色只能出现在这里）。
-
-   只引 `@xyflow/react/dist/base.css`（结构样式，无颜色）⇒ 可见部分全部靠这张表；
-   映射目标 = index.css 语义变量（--background / --card / --border / --input / --muted-foreground）与
-   antd token（--ant-color-*）。深浅两态由 html.dark 翻转这些变量跟随，**不写两份色值**。
-   选择器：库的深色默认值挂在 `.react-flow.dark`（只有 colorMode="dark"/"system" 时才出现），
-   并列进同一张表压住它（本页用默认 colorMode，`.react-flow` 一支即生效）。
-
-   变量清单（从 node_modules 的 dist/base.css 核出，只映射本页真实可见的部分）：
-     --xy-background-color-default / --xy-background-pattern-dots-color-default
-     --xy-minimap-background-color-default / -mask-background-color-default /
-     -mask-stroke-color-default / -node-background-color-default / -node-stroke-color-default
-     --xy-attribution-background-color-default
-     --xy-edge-stroke-default / -stroke-selected-default（连线 + 选中态）
-     --xy-connectionline-stroke-default（拖出连接时的预览线）
-     --xy-handle-background-color-default（卡片两侧的连线落点）
-   选择框（--xy-selection-*）本页不渲染（不做框选），不预先占位。 */
 .react-flow,
 .react-flow.dark {
   --xy-background-color-default: var(--background);
@@ -33,8 +14,6 @@
   --xy-handle-background-color-default: var(--card);
 }
 
-/* MiniMap：底 / 节点色 / 遮罩色全由上面那一族变量承担，这里只补 base.css 缺的外框
-   （1px 结构描边 + {rounded.sm}；尺寸由页面的 style 给，见 OutlineCanvas）。 */
 .react-flow__minimap {
   box-sizing: border-box;
   overflow: hidden;
@@ -42,14 +21,10 @@
   border-radius: 6px;
 }
 
-/* 右下角的库署名（base.css 把链接色硬编码成灰、背景留变量）：只补字色，位置与文案不动 */
 .react-flow__attribution a {
   color: var(--muted-foreground);
 }
 
-/* 连线落点：base.css 只给 5px 方块 + 背景色（无圆角 / 无描边、pointer-events 靠库加的
-   `connectionindicator` 类放行），这里补成贴着卡片边线的小圆点；静止态压淡（不抢卡片内容），
-   hover / 拖线中恢复不透明，让「从这里拖」这件事可见。 */
 .react-flow__handle {
   width: 8px;
   height: 8px;
@@ -58,7 +33,6 @@
   opacity: 0.45;
 }
 
-/* 拖线中 / 悬停：落点染成线色并恢复不透明（默认底色是卡片色，等于隐形） */
 .react-flow__handle:hover,
 .react-flow__handle.connectingfrom,
 .react-flow__handle.connectingto {
@@ -66,8 +40,6 @@
   opacity: 1;
 }
 
-/* 边上的短标签（`metadata.label`）：fill 与字号只在 style.css 里有（本页只引 base.css）
-   ⇒ 不在这里补就继承浏览器默认的 16px 黑字，深色态下不可读。 */
 .react-flow__edge-text {
   fill: var(--muted-foreground);
   font-size: 12px;
@@ -77,8 +49,6 @@
   fill: var(--background);
 }
 
-/* Controls：base.css 只给了面板定位与按钮尺寸（26px），**配色没有变量**（在未引的 style.css 里）
-   ⇒ 在本文件自补 chrome：按钮 28px、圆角 / 描边 / 底与卡片同一套语义变量。 */
 .react-flow__controls {
   overflow: hidden;
   border: 1px solid var(--border);
@@ -103,31 +73,20 @@
   background: var(--accent);
 }
 
-/* 左上工具条（筛选按钮 + Controls）：库给每个 Panel 15px 外边距 + 绝对定位；嵌套时内层
-   会再吃一份外距并叠在按钮上 ⇒ 内层归零外距、回到文档流，外距只留外层一份。 */
 .canvas-toolbar .react-flow__panel {
   position: static;
   margin: 0;
 }
 
-/* 筛选未命中：整卡透明度降到 25%（保留坐标与拖拽 / 选中交互，不删除、不重排） */
 .react-flow [data-filtered="true"] {
   opacity: 0.25;
 }
 
-/* ===== 缩放分级（LOD，契约：DESIGN.md `outline-canvas`「缩放分级（LOD）」）=====
-   档位类挂在包 ReactFlow 的容器上（只有 `.lod-far`，full 档不挂类；页面按
-   `canvasLodLevel` 只在跨档时切换），显隐规则只在这一处：卡片组件只提供 `data-lod` 钩子。
-   视口缩放**不改字号**（14px × 0.5 = 7px 不可读），换的是卡面颗粒度：两档。 */
-
-/* far：章名 + 左上角纯数字章号（+ 在读条，它在布局外、不属这几段） */
 .lod-far [data-lod="head"],
 .lod-far [data-lod="status"] {
   display: none;
 }
 
-/* 章号角标：默认（全量档）不显示，far 档才占左上角。纯数字、无底色 / 无描边——它只回答
-   「这是第几章」，不能抢 26px 章名；数字与全量档徽标同源（卡片 `chapterNumber`）。 */
 [data-lod="far-number"] {
   display: none;
 }
@@ -144,9 +103,6 @@
   color: var(--muted-foreground);
 }
 
-/* 章名 = far 档唯一的内容行：单行居中、放大到 26px（`truncate` 由卡片类的
-   overflow / text-overflow / white-space 承担）；`margin-block: auto` 让它在
-   68 / 92 两种卡高里都垂直居中 */
 .lod-far [data-lod="title"] {
   display: block;
   margin-block: auto;
@@ -156,13 +112,10 @@
   text-align: center;
 }
 
-/* 未写章在 far 档换底色（surface-muted = --accent）：两档底色的对比让「哪几章还空着」在缩略规模上仍可辨。
-   已写章保持卡底色（--card = colors.canvas）。不引新色。 */
 .lod-far [data-written="false"] {
   background: var(--accent);
 }
 
-/* 边标签：z < 0.72（far 档）就不画（文字在缩略规模下只是噪点；底色块同理） */
 .lod-far .react-flow__edge-text,
 .lod-far .react-flow__edge-textbg {
   display: none;

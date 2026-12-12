@@ -1,8 +1,3 @@
-// `stores/cloud.ts` 测试：一键状态机的分支判定 + 角标三态 + 不轮询/并发合并
-//
-// 契约：`docs/ui/DESIGN.md` §备份与云端存档（角标只在三种状态亮；点击 = 一键状态机；不做轮询）、
-// `docs/design/40-cloud-sync.md` §3（三态流转）、`docs/api/100-api-cloud.md`（信封与错误码）。
-// mock 方式与 `stores/project.test.ts` 一致：部分 mock `lib/api`（ApiError 保持真实实现）。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudStatus, CloudSyncState } from "@whispering233/ai-editor-shared";
 import { ApiError } from "../lib/api";
@@ -31,7 +26,6 @@ import { navigate } from "../hooks/use-route";
 import { cloudBadgeTone, useCloudStore } from "./cloud";
 import { useUiStore } from "./ui";
 
-/** 造一份状态快照（只有 state 是断言关心的；其余字段给合法空值） */
 function status(
   state: CloudSyncState,
   extra: Partial<CloudStatus> = {},
@@ -84,7 +78,6 @@ describe("cloudBadgeTone：角标只在需要用户动手时亮", () => {
     expect(cloudBadgeTone(status("conflict"))).toBe("error");
     expect(cloudBadgeTone(status("local-ahead"))).toBe("warning");
     expect(cloudBadgeTone(status("remote-ahead"))).toBe("warning");
-    // unreachable 明确不亮（离线可用底线：角标不常亮、不弹窗）
     expect(cloudBadgeTone(status("unreachable"))).toBeNull();
     expect(cloudBadgeTone(status("synced"))).toBeNull();
     expect(cloudBadgeTone(status("unconfigured"))).toBeNull();
@@ -202,7 +195,6 @@ describe("push / pull：失败态与裁决框归位", () => {
     await useCloudStore.getState().push({ force: true });
     expect(apiPushCloudBackup).toHaveBeenCalledWith({ force: true });
     expect(useCloudStore.getState().conflictOpen).toBe(false);
-    // 留档文件名回显（债 5：两条路都要说明「另一边留档在哪」）
     expect(useStoreToast()).toContain("20260915-013216970-自动-验证机-人物0-设定0-章0.zip");
   });
 
@@ -319,10 +311,9 @@ describe("卡 B：有改动未进最新备份（backupStale）", () => {
 describe("卡 C：busy 归属 / 冲突框带份 / 读取失败区分 / 宿主上移", () => {
   it("refresh 在 push 在途时不抢也不清 busy（谁设的谁清）", async () => {
     vi.mocked(apiGetCloudStatus).mockResolvedValue(status("synced"));
-    // 模拟 push 在途：busy 已由 push 设为 "push"
     useCloudStore.setState({ busy: "push" });
     await useCloudStore.getState().refresh();
-    expect(useCloudStore.getState().busy).toBe("push"); // 未被 refresh 清掉
+    expect(useCloudStore.getState().busy).toBe("push");
   });
 
   it("refresh 自己设的 busy 在结束后归位", async () => {
@@ -366,7 +357,6 @@ describe("卡 C：busy 归属 / 冲突框带份 / 读取失败区分 / 宿主上
   });
 });
 
-/** toast 文案（`ui` store 的 toast 快照） */
 function useStoreToast(): string {
   return useUiStore.getState().toast?.text ?? "";
 }

@@ -1,6 +1,3 @@
-// `cloud-pull-confirm`（见 docs/ui/DESIGN.md「cloud-pull-confirm」）：拉取确认框——面板行内「拉取」与左栏「同步云端」
-// 共用同一个实例（状态在 `stores/cloud.ts` 的 `pullTarget`，宿主挂在 AppShell）。
-// 确认按钮走 **danger**：拉取会覆盖三文件与可选项目文件，红色警示比主色更诚实（与本地 restore 的 `[加载]` 同口径）。
 import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { useCloudStore } from "../../stores/cloud";
 import { useProjectStore } from "../../stores/project";

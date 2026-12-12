@@ -1,4 +1,3 @@
-// 配置文件草稿状态机的单测：核心承诺是「切 tab / 保存失败都不会吃掉用户输入」
 import { describe, expect, it } from "vitest";
 import {
   fileDirty,
@@ -34,7 +33,7 @@ describe("配置文件草稿状态", () => {
     const edited = fileEdited(fileLoaded(initialFileState, { exists: true, content: "server" }), "local-edit");
     const reloaded = fileLoaded(edited, { exists: true, content: "server-2" });
     expect(reloaded.draft).toBe("local-edit");
-    expect(reloaded.saved).toBe("server-2"); // 基准跟随服务端，脏判定仍然正确
+    expect(reloaded.saved).toBe("server-2");
     expect(fileDirty(reloaded)).toBe(true);
   });
 
@@ -45,7 +44,7 @@ describe("配置文件草稿状态", () => {
     expect(reloaded.draft).toBe("server-2");
     expect(reloaded.saved).toBe("server-2");
     expect(fileDirty(reloaded)).toBe(false);
-    expect(edited.draft).toBe("local-edit"); // 纯函数：不就地改写旧 state
+    expect(edited.draft).toBe("local-edit");
 
     const missing = fileReloaded({ exists: false, content: "" });
     expect(missing.exists).toBe(false);
@@ -72,7 +71,6 @@ describe("配置文件草稿状态", () => {
   it("stateOf：未访问过的文件返回初始态，且状态更新从不就地改写它", () => {
     const state = stateOf({}, "auth.json");
     expect(state).toEqual(initialFileState);
-    // 共享同一个初始对象是安全的：所有更新函数都是纯函数（返回新对象）
     fileEdited(state, "改了");
     fileLoaded(state, { exists: true, content: "x" });
     expect(initialFileState.draft).toBe("");

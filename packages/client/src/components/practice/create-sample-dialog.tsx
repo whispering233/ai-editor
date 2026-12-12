@@ -1,8 +1,3 @@
-// 新建范文样本弹窗（见 docs/ui/DESIGN.md「新建样本弹窗」、docs/api/120-api-practice.md「范文样本」）：关联作品（必选，默认「其他」）+ 片段说明（可空）+ 范文 + 导入。
-// - 作品选项与「其他」文案**一律取 shared**（预置清单经 `AuthorEntry` 传入、兜底 `PRACTICE_OTHER_WORK_LABEL`），不手抄字面量。
-// - 上限取 shared 常量（`MAX_PRACTICE_SAMPLE_CHARS` / `MAX_PRACTICE_EXCERPT_LABEL_CHARS`），提示数字由常量插值。
-// - 导入 = 读文件（`readTextFile`：UTF-8 → GB18030 回落）→ 校验 → 落地：超上限 / 空文件只报框内错误并**保留已输入内容**，不静默截断；文件名去扩展名预填片段说明。
-// - 范文是**快照**（落库后不可变），故不提供编辑入口。分层：`CreateSampleFormBody` = 纯展示，`CreateSampleDialog` = 容器。
 import { useRef, useState, type FormEvent } from "react";
 import { Button, Input, Select } from "antd";
 import { ImportOutlined } from "@ant-design/icons";
@@ -24,28 +19,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** `select` 里「其他」的选项值：`work_id` 用 `null` 表达，控件的字符串值域拿空串兜底 */
 export const OTHER_WORK_SELECT_VALUE = "";
 
-/** 字段块（标签 + 控件 + 提示；间距由容器 gap 给，不在标签上写 margin） */
 const FIELD_CLASS = "flex flex-col gap-1";
-/** 字段标签（标签档） */
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
-/** 字段说明 / 上限提示（caption 档） */
 const FIELD_HINT_CLASS = "text-xs text-muted-foreground";
 
-/** 文件名去掉扩展名 = 片段说明的预填值（超上限按上限裁——控件侧同样以它 `maxLength`） */
 export function sampleExcerptLabelFromFileName(fileName: string): string {
   return fileName.replace(/\.[^./\\]+$/, "").slice(0, MAX_PRACTICE_EXCERPT_LABEL_CHARS);
 }
 
-/** 导入落地判定（纯函数，便于钉住「不静默截断」） */
 export type SampleImportPlan =
   | { action: "apply"; excerptLabel: string; text: string }
   | { action: "error"; message: string };
 
-/** 导入文本文件的落地判定：正文 trim 空（含空文件）→ 报错；超上限 → 报错并**丢弃这次导入** （调用点保留原输入，
- * 绝不静默截断）；否则成功 = 正文原样 + 文件名预填片段说明。 */
 export function planSampleImport(fileName: string, text: string): SampleImportPlan {
   if (text.trim() === "") return { action: "error", message: "这个文件里没有文本" };
   if (text.length > MAX_PRACTICE_SAMPLE_CHARS) {
@@ -58,7 +45,6 @@ export function planSampleImport(fileName: string, text: string): SampleImportPl
 }
 
 export interface CreateSampleFormBodyProps {
-  /** 关联作品选项（预置作品清单 + 末尾「其他」） */
   workOptions: { value: string; label: string }[];
   workId: string;
   onWorkIdChange: (value: string) => void;
@@ -67,7 +53,6 @@ export interface CreateSampleFormBodyProps {
   text: string;
   onTextChange: (value: string) => void;
   textError: string | null;
-  /** 导入失败文案（读不出文本 / 超上限；框内可见，原输入保留） */
   importError: string | null;
   onImportClick: () => void;
   submitting: boolean;
@@ -76,7 +61,6 @@ export interface CreateSampleFormBodyProps {
   onCancel: () => void;
 }
 
-/** 新建范文样本表单内容体（纯展示：无 effect、无请求） */
 export function CreateSampleFormBody({
   workOptions,
   workId,
@@ -141,7 +125,6 @@ export function CreateSampleFormBody({
         ) : importError !== null ? (
           <FieldError>{importError}</FieldError>
         ) : (
-          // 上限提示：数字由常量插值（数值单源，禁复述）
           <p className={FIELD_HINT_CLASS}>最多 {MAX_PRACTICE_SAMPLE_CHARS} 字</p>
         )}
       </div>
@@ -161,23 +144,18 @@ export function CreateSampleFormBody({
 }
 
 export interface CreateSampleDialogProps {
-  /** 当前工作区的预置作家（`null` = 未解析：选项只剩「其他」） */
   author: AuthorEntry | null;
-  /** 预选作品（`null` = 「其他」；列表分组用它预选本组作品） */
   defaultWorkId: string | null;
   onOpenChange: (open: boolean) => void;
-  /** 创建成功（调用方据此重拉列表；不做乐观更新） */
   onCreated: () => void;
 }
 
-/** 新建范文样本弹窗（容器：作品 / 片段说明 / 范文状态 + 文件导入 + POST /practice/samples） */
 export function CreateSampleDialog({
   author,
   defaultWorkId,
   onOpenChange,
   onCreated,
 }: CreateSampleDialogProps) {
-  // 只在挂载时取初值：调用点在打开时才挂载本组件（关窗即卸载）⇒ 每次打开都是干净表单
   const [workId, setWorkId] = useState(defaultWorkId ?? OTHER_WORK_SELECT_VALUE);
   const [excerptLabel, setExcerptLabel] = useState("");
   const [text, setText] = useState("");
@@ -185,7 +163,6 @@ export function CreateSampleDialog({
   const [importError, setImportError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  /** 隐藏的文件选择框（导入入口：文件读进输入框，不新增传输形态） */
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const workOptions = [
@@ -193,7 +170,6 @@ export function CreateSampleDialog({
     { value: OTHER_WORK_SELECT_VALUE, label: PRACTICE_OTHER_WORK_LABEL },
   ];
 
-  /** 导入文本文件：读 → 校验 → 落地或报错（失败时输入框原样不动） */
   async function importFile(file: File): Promise<void> {
     try {
       const plan = planSampleImport(file.name, await readTextFile(file));
@@ -202,8 +178,6 @@ export function CreateSampleDialog({
         return;
       }
       setText(plan.text);
-      // 文件名预填片段说明——**仅在该字段还是空的时候**（不静默覆盖用户已输入的说明）；
-      // 导入成功即清掉上一次的导入错误
       setExcerptLabel((current) => (current === "" ? plan.excerptLabel : current));
       setImportError(null);
       setTextError(null);
@@ -224,9 +198,7 @@ export function CreateSampleDialog({
     try {
       const trimmedLabel = excerptLabel.trim();
       await createPracticeSample({
-        // 空串 = 「其他」⇒ 送 null（服务端不认空串 work id）
         work_id: workId === OTHER_WORK_SELECT_VALUE ? null : workId,
-        // 留空 = 不送该字段（服务端写空串）
         ...(trimmedLabel === "" ? {} : { excerpt_label: trimmedLabel }),
         text: trimmedText,
       });
@@ -234,7 +206,6 @@ export function CreateSampleDialog({
       onOpenChange(false);
       onCreated();
     } catch (err) {
-      // 不吞错：服务端 400（超上限 / 未知作品）与网络失败都留在框内可读
       setSubmitError(err instanceof ApiError ? err.message : "创建失败，请重试");
     } finally {
       setSubmitting(false);
@@ -267,7 +238,6 @@ export function CreateSampleDialog({
           onSubmit={(e) => void handleSubmit(e)}
           onCancel={() => onOpenChange(false)}
         />
-        {/* 导入入口：隐藏文件框（浏览器与桌面同一套；选完清空 value 以便重复选同一文件） */}
         <input
           ref={fileInputRef}
           type="file"

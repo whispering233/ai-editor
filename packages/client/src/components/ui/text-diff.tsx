@@ -1,6 +1,3 @@
-// 通用 unified diff 渲染（见 docs/ui/DESIGN.md「text-diff」；纯数据 = `lib/text-diff.ts`）：**唯一实现**，调试页提示词对比与章历史抽屉共用（`text-block` 只渲染给定字符串、故不复用）。
-// 三条显示红线：① 未变段折叠成一行「… 未变 N 行 …」可展开；② 行内高亮 = **加粗 + 下划线**，不另起第三档底色；
-// ③ **不做行号**（`+` / `-` 前缀列就是 gutter，diff 的新旧两套编号一列装不下且没人看）。
 import { useMemo, useState } from "react";
 import { Button } from "antd";
 import {
@@ -15,13 +12,10 @@ import {
 } from "@/lib/text-diff";
 import { cn } from "@/lib/utils";
 
-/** 壳串（与 `text-block` 同档：描边 + 6px 圆角） */
 const SHELL_CLASS = "rounded-md border border-border";
 
-/** 滚动区：等宽 12px + 限高（与 `text-block` 同值） */
 const BODY_CLASS = "max-h-96 overflow-auto py-1 font-mono text-xs leading-5";
 
-/** 三种行：`+` / `-` / 空格前缀（前缀列固定宽，正文不随行类跳动） */
 const ROW_CLASS: Record<DiffRow["type"], string> = {
   add: "bg-diff-add-bg",
   del: "bg-diff-remove-bg",
@@ -31,26 +25,16 @@ const ROW_CLASS: Record<DiffRow["type"], string> = {
 const PREFIX: Record<DiffRow["type"], string> = { add: "+", del: "-", same: " " };
 
 export interface TextDiffProps {
-  /** 旧文本（差异左侧 / 被删的那一版） */
   oldText: string;
-  /** 新文本（当前版本） */
   newText: string;
-  /** 滚动区的无障碍名称（例如「与内置原文的差异」） */
   ariaLabel: string;
-  /** 两段完全相同时的文案（缺省「两段文本完全一致」） */
   identicalText?: string;
-  /** 复制旧文本（不传则不渲染该按钮） */
   copyOld?: () => void;
-  /** 复制按钮文案（缺省「复制旧版本」） */
   copyOldLabel?: string;
-  /** 超过 `maxChars` 时的补充提示（例如「可切换「原文」查看」） */
   tooLargeHint?: string;
-  /** 长度上限（缺省 = `TEXT_DIFF_MAX_CHARS`；只覆盖，不在此重复定义数值） */
   maxChars?: number;
-  /** 差异行上限（缺省 = `TEXT_DIFF_MAX_ROWS`） */
   maxRows?: number;
   className?: string;
-  /** 滚动区额外样式（例如历史抽屉的 `max-h-[60vh]`） */
   bodyClassName?: string;
 }
 
@@ -81,8 +65,6 @@ function Row({ row }: { row: DiffRow }) {
   );
 }
 
-/** 未变段折叠行（点击展开全部；展开后这一行就不在了）自绘 `<button>` 而不走 antd `Button`：这一行嵌在逐行文本流里，高度必须与行一致（20px），
- * antd `Button` 的 24px 会把折叠行顶高一行；且它是「块内展开器」，与上下文卡的组头同一语义。 */
 function Gap({ count, onExpand }: { count: number; onExpand: () => void }) {
   return (
     <div className="flex gap-2 px-2">
@@ -99,7 +81,6 @@ function Gap({ count, onExpand }: { count: number; onExpand: () => void }) {
   );
 }
 
-/** 通用逐行对比块（纯展示 + 一个「展开未变段」的本地状态） */
 export function TextDiff({
   oldText,
   newText,

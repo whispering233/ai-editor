@@ -1,6 +1,3 @@
-// 设置页「高级 → 自定义模型」（见 docs/ui/DESIGN.md「models-providers」）：管 `models.json` 里**自定义 provider** 的常用字段，
-// 读写 = `getConfigFile` / `saveConfigFile`（服务端按 pi 读口径校验 + 原子写 + `models.json.bak` 备份）；组装 / 校验全在 `lib/models-config.ts`。
-// 保存失败**不清空输入**；`parse → stringify` 会丢注释，`countJsoncLosses > 0` 时先确认。
 import { useEffect, useState } from "react";
 import { Button, Input, Switch } from "antd";
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
@@ -28,7 +25,6 @@ import { EmptyState } from "../ui/empty-state";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
 
-/** 列表侧的读取态（loading / ready / 两种失败都只能重读） */
 export type ModelsProvidersState =
   | { status: "loading" }
   | { status: "ready" }
@@ -39,7 +35,6 @@ function messageOf(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
 
-/** 保存链路的结果：cancelled = 用户在「会丢注释」确认里点了取消 */
 type CommitOutcome = { status: "saved" } | { status: "cancelled" } | { status: "failed"; error: string };
 
 export interface ModelsProvidersCardProps {
@@ -51,7 +46,6 @@ export interface ModelsProvidersCardProps {
   onReload(): void;
 }
 
-/** 纯展示层（容器负责请求）；导出以便 SSR 走查各态 */
 export function ModelsProvidersCard({
   state,
   providers,
@@ -159,12 +153,9 @@ function FormField({
 interface ProviderDialogProps {
   draft: CustomProviderForm;
   isNew: boolean;
-  /** 非空 = 已尝试保存过，校验错误就地展示 */
   errors: ProviderFormErrors | null;
   saving: boolean;
-  /** 保存失败的服务端文案（不覆盖输入） */
   saveError: string | null;
-  /** 该 id 与 pi 内置 provider 同名（= 覆盖而非新增家）；目录取不到时恒 false */
   isBuiltinId(id: string): boolean;
   onChange(next: CustomProviderForm): void;
   onSave(): void;
@@ -189,7 +180,6 @@ function ProviderDialog({
   const modelErrors = errors?.models ?? [];
 
   return (
-    // 保存中不允许关闭（Esc / 遮罩 / X 都走 onOpenChange）：同 cloud-conflict-dialog 的 busy 守卫
     <Dialog open onOpenChange={(open) => !open && !saving && onCancel()}>
       <DialogContent width="2xl">
         <DialogHeader>
@@ -277,7 +267,6 @@ function ProviderDialog({
             </p>
           ) : (
             <div className="flex flex-col gap-1">
-              {/* 列头单独一行：每行都挂 label 会让输入框高低不齐 */}
               <div className="grid grid-cols-[1.2fr_1fr_6rem_6rem_2rem_1.5rem] gap-1 text-xs text-muted-foreground">
                 <span>模型 id</span>
                 <span>名称</span>
@@ -365,7 +354,6 @@ function ProviderDialog({
   );
 }
 
-/** 新加的一行模型（表单值全空，保存时按校验规则补） */
 function emptyModelRow(): CustomModelRowForm {
   return { id: "", name: "", contextWindow: "", maxTokens: "", reasoning: false, extra: {} };
 }
@@ -374,15 +362,10 @@ export function ModelsProvidersPanel() {
   const showToast = useUiStore((s) => s.showToast);
   const [state, setState] = useState<ModelsProvidersState>({ status: "loading" });
   const [providers, setProviders] = useState<CustomProviderForm[]>([]);
-  /** 读到的顶层原始对象（未知键透传的基底） */
   const [original, setOriginal] = useState<Record<string, unknown>>({});
-  /** 读到的原文（注释计数用；保存后重读会变成格式化结果） */
   const [loadedText, setLoadedText] = useState("");
-  /** 文件里已有的 provider id（内置冲突警告要把它排除掉：目录里也含自定义家） */
   const [loadedIds, setLoadedIds] = useState<ReadonlySet<string>>(new Set());
-  /** pi provider 目录的 id（拿不到 = null ⇒ 只给通用文案，不阻塞表单） */
   const [catalogIds, setCatalogIds] = useState<ReadonlySet<string> | null>(null);
-  /** 每次「重新读取」/ 保存成功后自增（effect 依赖它，避免把拉取写进事件处理器） */
   const [attempt, setAttempt] = useState(0);
 
   const [draft, setDraft] = useState<CustomProviderForm | null>(null);
@@ -416,8 +399,6 @@ export function ModelsProvidersPanel() {
     };
   }, [attempt]);
 
-  // 内置 provider id 只取一次：保存后目录里会混进自定义家，再取一次就会把它们全当成「内置同名」。
-  // 取失败 = 降级（只留弹窗里那句通用说明），不阻塞表单。
   useEffect(() => {
     let cancelled = false;
     void getSettingsLlm()
@@ -437,9 +418,7 @@ export function ModelsProvidersPanel() {
     return catalogIds !== null && trimmed !== "" && !loadedIds.has(trimmed) && catalogIds.has(trimmed);
   }
 
-  /** 组装 → 旧快照守卫 → 注释确认 → 保存 → toast + 重读（服务端原样落盘，本地不自己改列表） */
   async function commit(next: readonly CustomProviderForm[]): Promise<CommitOutcome> {
-    // 旧快照守卫：JSON 编辑器 / 外部编辑器可能已改过同一份文件
     let current: string;
     try {
       current = (await getConfigFile("models.json")).content;
@@ -490,7 +469,6 @@ export function ModelsProvidersPanel() {
     setSaveError(null);
   }
 
-  /** 重新读取：弹窗有未保存修改时先确认（否则旧草稿会叠到新快照上） */
   async function requestReload(): Promise<void> {
     if (draft !== null) {
       const ok = await useUiStore.getState().confirm({

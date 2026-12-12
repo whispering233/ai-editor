@@ -1,5 +1,3 @@
-// 大纲树 rail 的搜索行（定位型；见 docs/ui/DESIGN.md「outline-search」）：header 下常驻、不随行区滚动；纯展示 + 回调（命中由 `matchOutlineNodes` 算）。
-// 命中列表**内联**、不用浮层：rail 的 `overflow-y-auto` 会裁掉绝对定位面板，portal 又会脱离 rail 的焦点顺序。
 import type { ReactNode } from "react";
 import { SearchOutlined } from "@ant-design/icons";
 import { Input } from "antd";
@@ -11,15 +9,10 @@ export interface OutlineSearchRowProps {
   value: string;
   onChange: (value: string) => void;
   hits: readonly OutlineSearchHit[];
-  /** 筛选是否生效（生效时命中只在筛选结果内，给一行说明） */
   filterActive?: boolean;
-  /** 卷 / 章编号徽标映射（`numberOutline(outline).labels`；场没有） */
   labels: ReadonlyMap<string, string>;
-  /** 输入框占位文案（缺省「搜索大纲…」；写作 rail 用「搜索卷章…」） */
   placeholder?: string;
-  /** 命中行尾的附加提示（如卷命中的「N 章命中」）；null = 不显示 */
   hintOf?: (hit: OutlineSearchHit) => string | null;
-  /** 覆盖外层容器（画布工具条里用 `w-48 px-0 pb-0` 收掉 rail 的内距） */
   className?: string;
   onPick: (hit: OutlineSearchHit) => void;
 }

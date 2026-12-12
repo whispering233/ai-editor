@@ -1,12 +1,3 @@
-// Dialog 换芯 antd Modal 的可测契约（DESIGN.md §Components `dialog`）。
-//
-// **不要在这里断言弹窗内容的可见性**：`@rc-component/portal` 在无 DOM 环境恒 `return null`
-// （`Portal.js` 的 `!canUseDom()`），且 `DialogWrap` 在 `destroyOnHidden && !animatedVisible` 时
-// 自己也 `return null` —— `open=true` 与 `open=false` 的 `renderToString` **都是空串**，
-// 这类断言无论实现对错都不会红（本文件曾有一条这样的空跑用例，2026-11 复核删除）。
-// 可见性 / 焦点陷阱 / 叠层行为只能浏览器核对；实现层面的守卫在 `design-discipline.test.ts`
-// 的 `dialog-width-prop`（宽度只走 prop）。
-// 本文件只锁一件可测的事：宽度档位映射是单一来源。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 

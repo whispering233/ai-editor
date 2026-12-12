@@ -1,5 +1,3 @@
-// 人物「正文提及」接线的源码守卫（仓内无 jsdom；真实点击由浏览器核对承担）
-// 守住三处一改就静默失效的约定：点行先过离开守卫、页头与 tab 共用同一份数据、tab 追加在末尾。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -8,7 +6,6 @@ const source = readFileSync(
   "utf8",
 );
 
-/** 组件内某个函数声明到其闭合行（同缩进的 `  }`）之间的源码 */
 function functionSource(start: string): string {
   const from = source.indexOf(start);
   expect(from).toBeGreaterThan(-1);

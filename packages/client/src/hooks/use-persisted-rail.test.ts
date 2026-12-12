@@ -1,13 +1,3 @@
-// use-persisted-rail（rail 公共实现）测试：2026-12 五栏收敛
-//
-// 覆盖两件事：
-// 1. 存储原语的退化口径（SSR / 隐私模式 / 配额失败一律静默，不抛错、不回写坏值）
-// 2. **存储 key 单源**：五个 rail 的 localStorage key 在 `src`（除本文件）里各只出现一次，
-//    且都在各自的 hook 与 `usePersistedRail({ storageKey })` 之间传递（防「页面里手抄 key」漂移）
-//
-// 为什么不做 hook 渲染测试：本仓无 jsdom（见 AGENTS.md「测试与验证」），拖拽机由浏览器走查覆盖；
-// 能用纯函数锁的部分放这里。
-
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,10 +5,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { readRailStorage, writeRailStorage } from "./use-persisted-rail";
 
-// 本文件在 `src/hooks/` 下，扫描根 = 上一级（`src/`），路径一律写成 `hooks/…` 形态
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 
-/** 递归收集 src 下的非测试源码（与 design-discipline.test.ts 同一扫描口径） */
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir)) {
@@ -67,7 +55,6 @@ describe("readRailStorage / writeRailStorage（退化口径）", () => {
   });
 });
 
-/** 取一段源码里的「同级相对依赖」（`from "./xxx"`，仓内不写扩展名；写了 `.js` 也认） */
 function railDeps(text: string): string[] {
   return [...text.matchAll(/from "\.\/(use-[a-z-]+)(?:\.js)?"/g)].map((m) => m[1] as string);
 }
@@ -99,17 +86,14 @@ describe("存储 key 单源（五个 rail）", () => {
       const file = files.find((f) => f.path === name);
       expect(file, `${name} 应存在`).toBeDefined();
       expect(file?.text).toContain("storageKey:");
-      // 只有 use-persisted-rail 允许直接碰 localStorage
       expect(file?.text.includes("window.localStorage")).toBe(false);
     }
-    // 双栏 hook 保留自己的拖拽机，只复用存储原语（同样不得直碰 localStorage）
     const panels = files.find((f) => f.path === "hooks/use-panels.ts");
     expect(panels?.text.includes("window.localStorage")).toBe(false);
     expect(panels?.text).toContain("readRailStorage(PANELS_STORAGE_KEY)");
   });
 
   it("四个 rail hook 之间不互相依赖（依赖只能向下：use-persisted-rail / use-panels 的 clamp 原语）", () => {
-    // 自检：解析器必须能从无扩展名的相对 import 里取出依赖名（仓内 import 一律不带 `.js`）
     expect(
       railDeps('import { a } from "./use-panels";\nimport { b } from "./use-persisted-rail";'),
     ).toEqual(["use-panels", "use-persisted-rail"]);
@@ -125,7 +109,6 @@ describe("存储 key 单源（五个 rail）", () => {
       const self = path.replace("hooks/", "").replace(/\.ts$/, "");
       const text = files.find((f) => f.path === path)?.text ?? "";
       for (const dep of railDeps(text)) {
-        // 兄弟 rail 之间不许互相引用（同构逻辑若被抄成依赖，收敛就白做了）
         expect(dep, `${path} 不得依赖兄弟 rail ${dep}`).not.toBe(
           ["use-outline-rail", "use-setting-rail", "use-deduction-rail", "use-writing-rail"]
             .filter((name) => name !== self)

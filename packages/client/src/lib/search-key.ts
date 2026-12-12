@@ -1,9 +1,5 @@
-// 联网搜索凭据（`~/.ai-editor/search.json`）的单字段文本口径（纯函数，可测）。
-// 服务端对这份文件 strict 校验（shared `searchConfigFileSchema`：只认 `{ apiKey?: string }`），客户端只做两件事：
-// 把文件读成表单里的一个值、把表单一值写回整份文本（`composeSearchConfigText`，未知键会被丢弃）。契约见 docs/ui/DESIGN.md `tab-advanced` → `search-key`。
 export type SearchKeyParseResult = { ok: true; apiKey: string } | { ok: false; reason: string };
 
-/** 文件文本 → 当前 key。空文本 / 缺 `apiKey` 都算「未配置」（空串） */
 export function parseSearchKey(text: string): SearchKeyParseResult {
   if (text.trim() === "") return { ok: true, apiKey: "" };
   let parsed: unknown;
@@ -21,7 +17,6 @@ export function parseSearchKey(text: string): SearchKeyParseResult {
   return { ok: true, apiKey };
 }
 
-/** 表单值 → 整份文件文本（`apiKey` 去首尾空白；空串 = 未配置 / 清空） */
 export function composeSearchConfigText(apiKey: string): string {
   return JSON.stringify({ apiKey: apiKey.trim() }, null, 2);
 }

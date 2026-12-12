@@ -1,5 +1,3 @@
-// 变更记录创建表单的辅助纯函数与配置：目标仅实体类型、且下拉不含 event / timepoint / reference（口径见 `docs/api/50-api-delta.md` 的 POST /delta「实现」行）。
-// shared `ENTITY_DATA_SCHEMAS` 只做字段名编译期断言（client 不打包 zod，schema 变更即编译报错防漂移）。
 import type { DeltaChange, DeltaOp, EntityType } from "@whispering233/ai-editor-shared";
 import {
   ENTITY_TYPES,
@@ -9,33 +7,21 @@ import {
   coerceAbilityValue,
   panelLeafPaths,
 } from "@whispering233/ai-editor-shared";
-// 类型-only 导入 schema 常量（编译期擦除，不打包 zod；用于断言本地字段清单 = shared schema keys）
 import type { ENTITY_DATA_SCHEMAS } from "@whispering233/ai-editor-shared/schemas";
 import { detailFieldsForType } from "./entity-detail";
 import { targetTypeLabel } from "./delta";
 
-// ============ 目标类型选项（复用 lib/delta targetTypeLabel，不自行定义标签） ============
-
-/**
- * 变更目标类型下拉（仅四类实体——大纲节点不可作为变更目标，历史 outline_node 目标数据保留展示）。
- * 过滤 event / timepoint / reference：它们不产生 Delta（口径 = `docs/api/50-api-delta.md` 的 POST /delta），泄漏会出现死选项。
- */
 export const DELTA_TARGET_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: string }> =
   ENTITY_TYPES.filter(
- // event（编辑事件 data 不产生 Delta）；timepoint（data 恒空无可变更字段）；
- // reference（参考资料素材库，变更追踪语义未定义）均排除
     (t) => t !== "event" && t !== "timepoint" && t !== "reference",
   ).map((t) => ({
     value: t,
     label: targetTypeLabel(t),
   }));
 
-// ============ 字段清单（编译期断言 = shared ENTITY_DATA_SCHEMAS 的 keys） ============
-
 type EntityDataKey<T extends keyof typeof ENTITY_DATA_SCHEMAS> =
   keyof (typeof ENTITY_DATA_SCHEMAS)[T]["shape"];
 
-/** 各实体类型 data 字段名（全量含 custom_fields；断言见下——shared schema 增删字段会编译报错） */
 const ENTITY_DATA_KEYS = {
   character: [
     "role",
@@ -49,7 +35,6 @@ const ENTITY_DATA_KEYS = {
     "ability_panel",
     "custom_fields",
   ] as const satisfies readonly EntityDataKey<"character">[],
- // + K2（2026-08）：setting 字段 = description/tags（分类标签）/rules（规则条款）/custom_fields
   setting: [
     "description",
     "tags",
@@ -74,7 +59,6 @@ const ENTITY_DATA_KEYS = {
   ] as const satisfies readonly EntityDataKey<"hook">[],
 } as const;
 
-/** 实体字段中文标签（复用 lib/entity-detail detailFieldsForType 的 label 配置；未收录回退字段名原文） */
 const ENTITY_FIELD_LABELS: Record<string, Record<string, string>> = {
   character: labelsOf("character"),
   setting: labelsOf("setting"),
@@ -86,66 +70,40 @@ function labelsOf(t: EntityType): Record<string, string> {
   return Object.fromEntries(detailFieldsForType(t).map((f) => [f.key, f.label]));
 }
 
-// ============ 数组字段 / 数字字段（op 推断与值解析依据） ============
-
-/** 数组字段（op 推断：默认 add/remove；余下标量默认 set/update）——字段名须在对应清单内（单测断言） */
 const ARRAY_FIELDS: Record<string, readonly string[]> = {
-  character: ["personality"], // 2026-09：abilities 已迁为 ability_panel（面板叶子走嵌套路径，非数组 op）
-  setting: ["tags", "rules"], // K2：分类标签与规则条款均为数组
+  character: ["personality"],
+  setting: ["tags", "rules"],
 };
 
-/** 数字字段（值输入解析为 number；余下保持字符串——服务端 delta value 类型 string|number） */
 const NUMERIC_FIELDS: Record<string, readonly string[]> = {
   character: ["age"],
   hook: ["half_life"],
 };
 
-/**
- * 字段是否事实字段（只能「设为」）：白名单**单一事实源 = shared `SET_ONLY_FIELDS`**（tools 侧写入守卫消费同一常量，禁止手抄）；
- * 这些字段的写路径已把当前值同步进 `data` ⇒ 用 `op=update` 必然假冲突（依据 = `docs/design/10-data-model.md` §4）。
- */
 export function isSetOnlyField(scope: string, key: string): boolean {
   return (SET_ONLY_FIELDS[scope] ?? []).includes(key);
 }
 
-/** 字段是否数组（决定 op 选项）；scope = 实体类型 */
 export function isArrayField(scope: string, key: string): boolean {
   return (ARRAY_FIELDS[scope] ?? []).includes(key);
 }
 
-/** 字段是否数字（类型清单静态判定；面板叶子另由 `DeltaFieldOption.numeric` 动态覆盖） */
 export function isNumericField(scope: string, key: string): boolean {
   return (NUMERIC_FIELDS[scope] ?? []).includes(key);
 }
 
-// ============ 字段下拉选项 ============
-
-/** 字段下拉项（delta 表单「字段」选择器） */
 export interface DeltaFieldOption {
   key: string;
   label: string;
- /** 数组字段（op 推断依据） */
   array: boolean;
- /** 数字字段（值输入解析为 number）；缺省 = 按 `isNumericField` 的类型清单判定。
- * 面板叶子按**其当前值类型**携带该标记（叶子值域 `string | number`） */
   numeric?: boolean;
- /** 面板叶子（`ability_panel.<点分路径>`）：值输入走 shared `coerceAbilityValue`
- *（与面板编辑器同源——两条写入路径的类型判定一致，无值叶子也不例外） */
   panelLeaf?: boolean;
 }
 
-/** 整字段不进下拉的额外排除：`custom_fields`（record 无法用标量值表达）+ `ability_panel` （面板是用户自定义树，**只有已存在的叶子**可被 Delta 改——整树不进下拉，
- * 叶子按**点分路径**动态展开，见 `entityDeltaFieldOptions` 的 `panel` 入参） */
 const NON_DELTA_FIELDS: readonly string[] = ["custom_fields", "ability_panel"];
 
-/**
- * 实体目标字段选项：`ENTITY_DATA_KEYS` 去掉不可变字段、`custom_fields` 与整树 `ability_panel` → label + array 标记；
- * `panel` 的叶子展开为 `ability_panel.<点分路径>`（只有**已存在的叶子**可被 Delta 改，`docs/design/10-data-model.md` §14 不变式 4）。
- */
 export function entityDeltaFieldOptions(type: string, panel?: unknown): DeltaFieldOption[] {
   const keys = (ENTITY_DATA_KEYS as Record<string, readonly string[]>)[type] ?? [];
- // 不可变字段（`role`/`description`，`docs/design/10-data-model.md` §14 不变式 1）不进下拉：
- // 白名单**单一事实源 = shared `IMMUTABLE_FIELDS`**（tools 提案层消费同一常量，禁止手抄）
   const immutable = IMMUTABLE_FIELDS[type] ?? [];
   const base = keys
     .filter((k) => !NON_DELTA_FIELDS.includes(k) && !immutable.includes(k))
@@ -165,8 +123,6 @@ export function entityDeltaFieldOptions(type: string, panel?: unknown): DeltaFie
   return [...base, ...leaves];
 }
 
-/** 字段的「目标当前值」（op=update 的 from 来源 / op 推断依据）。面板叶子路径（`ability_panel.<点分路径>`）→ 从面板里取该叶子的值；
- * 其余 → data 顶层字段。 */
 export function deltaFieldCurrentValue(
   type: string,
   field: string,
@@ -179,10 +135,6 @@ export function deltaFieldCurrentValue(
   return data?.[field];
 }
 
-// ============ op 推断与 changes 构造 ============
-
-/** 当前值可否作为 op=update 的 from（服务端 schema：string | number | null）： string/number → 原值；null → null（字段存在但为空，
- * 「旧值：空」）； undefined（字段缺失）/boolean/数组/对象 → 不可表达（update 无旧值可写，引导改「设为」） */
 export function resolvableFromValue(v: unknown): string | number | null | undefined {
   if (v === undefined) return undefined;
   if (v === null) return null;
@@ -190,8 +142,6 @@ export function resolvableFromValue(v: unknown): string | number | null | undefi
   return undefined;
 }
 
-/** op 选项与默认值：事实字段 → 仅 [set]（写路径已同步当前值，update 恒假冲突）；数组 → [add, remove] 默认 add；标量 → 当前值可作 from 时 [update, set] 默认 update，
- * 否则仅 [set]（update 无旧值可写，避免提交被 400 拒绝） */
 export function inferOpOptions(args: { array: boolean; currentValue: unknown; setOnly?: boolean }): {
   options: DeltaOp[];
   default: DeltaOp;
@@ -203,27 +153,21 @@ export function inferOpOptions(args: { array: boolean; currentValue: unknown; se
     : { options: ["set"], default: "set" };
 }
 
-/** changes 构造参数（表单提交路径） */
 export interface BuildDeltaChangeArgs {
   field: string;
   op: DeltaOp;
- /** 值输入原文（trim 后非空校验；数字字段解析 Number，NaN 回退字符串） */
   rawValue: string;
   numeric: boolean;
- /** op=update 用：目标当前值（实体详情 data；自动取 from） */
   currentValue: unknown;
- /** 面板叶子：值解析走 shared `coerceAbilityValue`（与面板编辑器同源） */
   panelLeaf?: boolean;
 }
 
 export type BuildDeltaChangeResult = { change: DeltaChange } | { error: string };
 
-/** 构造单条 change（per-op 必填语义对齐；update 自动填 from——不可解析则报错引导改「设为」） */
 export function buildDeltaChange(args: BuildDeltaChangeArgs): BuildDeltaChangeResult {
   const v = args.rawValue.trim();
   if (v === "") return { error: "请填写值" };
   const num = Number(v);
-  // 面板叶子：与面板编辑器同源解析（纯数字 → number，其余 → 原文本；`""` 已在上面拦下）
   const parsed: string | number = args.panelLeaf
     ? (coerceAbilityValue(v) ?? v)
     : args.numeric && !Number.isNaN(num)

@@ -1,5 +1,3 @@
-// 写作页卷章导航栏行派生（2026-11）。契约：docs/ui/DESIGN.md `writing-page`。
-// 重点：文件序（不按 chapterRows 重组）、存量根级章原位、0 章卷保留、软删跳过、编号徽标同源。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   OutlineChapter,
@@ -166,8 +164,6 @@ describe("buildWritingRailRows", () => {
   });
 });
 
-// ============ 最近导航（`#/writing` 无 id 时的目标解析）============
-
 describe("parseLastOpenedChapters（storage 脏值防御）", () => {
   it("坏 JSON / null / 数组 / 非对象 / 标量 → 空表", () => {
     expect(parseLastOpenedChapters(null)).toEqual({});
@@ -272,7 +268,6 @@ describe("pickRecentChapter（服务端回退：documentUpdatedAt 最大）", ()
   });
 
   it("只看 documentUpdatedAt：正文为空的章不参与回退", () => {
-    // 章存在但正文为空（无 documentUpdatedAt）仍可打开，但回退指针只认已保存正文
     const outline = tree([volume("vol-1", "卷一", [chapter("ch-1", "空章"), chapter("ch-2", "有正文", { documentUpdatedAt: "2026-11-01T10:00:00Z" })])]);
     expect(pickRecentChapter(outline)).toBe("ch-2");
   });

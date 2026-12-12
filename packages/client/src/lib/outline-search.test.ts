@@ -1,4 +1,3 @@
-// 大纲树搜索的纯函数契约：匹配面（标题 / 摘要）、大小写、软删、类型收窄、路径与阅读序。
 import { describe, expect, it } from "vitest";
 import type { OutlineChapter, OutlineScene, OutlineVolume } from "@whispering233/ai-editor-shared";
 import { matchOutlineNodes, OUTLINE_SEARCH_LIMIT } from "./outline-search";

@@ -1,8 +1,3 @@
-// 设置页「AI 模型」分区（见 docs/ui/DESIGN.md §设置页「AI 模型」）：左侧三级导航 = **已配置的 provider**（160px，选中面 `menu-item-selected`）+ 下方「添加」，
-// 右侧该 provider 面板（标题行 + 「当前」徽标 + 模型只读行 + key 行），说明 Alert 置底；导航 = `authConfigured ∪ 当前激活 ∪ 刚点选`。
-// 模型激活**唯一入口**在聊天栏 ComposerConfigRow（浏览目录与切换激活是两种意图，同处一入口会误改）。
-// 凭据解析（pi 事实，**升级 pi 时必须复查**）：key 存 pi 配置目录的 `auth.json`（缺省 `~/.ai-editor/pi-agent`，**不是** `~/.pi/agent`），
-// **一家一条**且**存量凭据优先**——无该家条目才回落 provider 内置环境变量（引用环境变量写在该文件的值里）。
 import { useEffect, useState } from "react";
 import { Alert, Button, Input, Menu, Tag, Typography } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
@@ -28,7 +23,6 @@ import { ProviderIcon } from "./provider-icon";
 import { useUiStore, type ErrorBanner } from "../../stores/ui";
 import { FieldError } from "@/components/ui/field-error";
 
-/** 从任意错误提取错误码（ApiError → 服务端/客户端码；未知 → 网络错误） */
 function errorCodeOf(err: unknown): ErrorBanner["code"] {
   return err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR;
 }
@@ -39,25 +33,16 @@ export function LlmSection() {
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  /** 当前 LLM 配置快照（激活 provider/model + 各家 key 状态 + 目录） */
   const [settings, setSettings] = useState<SettingsLlmConfig | null>(null);
-  /** 三级导航选中的 provider（null = 跟随激活 provider） */
   const [pickedProviderId, setPickedProviderId] = useState<string | null>(null);
-  /** 各家 key 输入草稿（provider id → 输入值；三级导航面板与添加弹窗共用） */
   const [keyDrafts, setKeyDrafts] = useState<Record<string, string>>({});
-  /** 卡内 key 表单内联错误（provider id → 错误文案） */
   const [keyErrors, setKeyErrors] = useState<Record<string, string | null>>({});
-  /** 添加弹窗展开态 */
   const [addOpen, setAddOpen] = useState(false);
-  /** 添加弹窗当前处于配置步的 provider（null = 选择步：先挑 provider） */
   const [addTargetId, setAddTargetId] = useState<string | null>(null);
-  /** 选择步的搜索词（关窗即清） */
   const [query, setQuery] = useState("");
 
-  // 离开守卫：任一家 key 输入框非空 = 有未保存的 key（输完没按保存就切走同样会丢）
   useRegisterDirty(Object.values(keyDrafts).some((draft) => draft.trim() !== ""));
 
-  /** 拉取当前配置（保存/清除后刷新掩码状态） */
   async function refresh() {
     try {
       const config = await getSettingsLlm();
@@ -73,7 +58,6 @@ export function LlmSection() {
     void refresh();
   }, []);
 
-  /** 保存该家 key（草稿非空；成功 true + 清草稿 + 刷新状态；覆盖旧 key）——面板与添加弹窗共用 */
   async function handleSaveKey(providerId: string): Promise<boolean> {
     const draft = (keyDrafts[providerId] ?? "").trim();
     if (!draft) {
@@ -100,7 +84,6 @@ export function LlmSection() {
     }
   }
 
-  /** 清除该家已保存凭据（PUT api_key.key 空串，清除语义） */
   async function handleClearKey(providerId: string) {
     setKeyErrors((m) => ({ ...m, [providerId]: null }));
     setSaving(true);
@@ -126,7 +109,6 @@ export function LlmSection() {
     setQuery("");
   }
 
-  /** 添加弹窗内保存：成功 → 关窗 + 选中新接入的家（失败留在弹窗里显示错误） */
   async function handleAddSave(providerId: string) {
     if (await handleSaveKey(providerId)) {
       setPickedProviderId(providerId);
@@ -138,24 +120,20 @@ export function LlmSection() {
 
   const providers = settings?.providers ?? [];
   const activeProviderId = settings?.provider ?? "";
-  // 三级导航 = 已配置 ∪ 当前激活 ∪ 刚点选（纯函数：lib/llm-providers.navProviderIds）
   const navIds = new Set(navProviderIds(providers, activeProviderId, pickedProviderId));
   const navProviders = providers.filter((p) => navIds.has(p.id));
-  // 面板展示的家：点选优先 → 激活 → 第一家已配置（纯派生，无需同步 effect）
   const panelProvider: SettingsProviderInfo | null =
     providers.find((p) => p.id === pickedProviderId) ??
     providers.find((p) => p.id === activeProviderId) ??
     providers.find((p) => p.authConfigured) ??
     null;
   const panelIsCurrent = panelProvider !== null && activeProviderId === panelProvider.id;
-  // 只读当前模型名：在激活 provider 目录内查 displayName（模型属于激活 provider 目录是不变式，查不到则回退裸 id）
   const currentModelLabel =
     providers
       .find((p) => p.id === activeProviderId)
       ?.models.find((m) => m.id === settings?.model)?.displayName ??
     settings?.model ??
     "";
-  // 添加弹窗：配置步的家 + 选择步的候选（未配置的家，搜索过滤在纯函数里）
   const addTarget = providers.find((p) => p.id === addTargetId) ?? null;
   const addCandidates = unconfiguredProviders(providers, query);
   const allConfigured = providers.length > 0 && providers.every((p) => p.authConfigured);
@@ -166,8 +144,6 @@ export function LlmSection() {
         <p className="text-xs text-muted-foreground">模型配置读取失败，请刷新页面重试。</p>
       ) : (
         <div className="flex gap-4">
-          {/* 三级导航（sub-nav，DESIGN.md §Components）：已配置的 provider 列表 160px；
-              选中面 = `menu-item-selected` 灰面——不新增设计语言。宽度由外层容器承载（antd 根元素不挂布局类） */}
           <div className="w-40 shrink-0">
             {navProviders.length === 0 ? (
               <p className="px-1 text-xs text-muted-foreground">还没有配置 provider</p>
@@ -178,7 +154,6 @@ export function LlmSection() {
                 onClick={({ key }) => setPickedProviderId(key)}
                 items={navProviders.map((p) => ({
                   key: p.id,
-                  // 窄栏（160px）超宽截断；title = 全文提示
                   label: <span className="block truncate">{p.displayName}</span>,
                   title: p.displayName,
                   icon: <ProviderIcon id={p.id} />,
@@ -186,7 +161,6 @@ export function LlmSection() {
               />
             )}
 
-            {/* 添加：打开添加弹窗（选择 → 配置 → 保存成功才进导航） */}
             <div className="mt-2">
               <Button size="small" block icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>
                 添加
@@ -194,7 +168,6 @@ export function LlmSection() {
             </div>
           </div>
 
-          {/* provider 面板（裸区块：标题行 + 模型只读行 + key） */}
           <div className="min-w-0 flex-1">
             {panelProvider === null ? (
               <p className="text-sm text-muted-foreground">
@@ -243,7 +216,6 @@ export function LlmSection() {
                     >
                       保存
                     </Button>
-                    {/* 环境变量兜底的凭据没有可清除的存量条目（删除只会给出误导性的「已清除」提示） */}
                     {panelProvider.authConfigured &&
                       panelProvider.authSource !== "environment" && (
                         <Button
@@ -267,7 +239,6 @@ export function LlmSection() {
         </div>
       )}
 
-      {/* 添加弹窗：选择步（搜索 + 未配置列表）→ 配置步（凭证 + key）；取消/X/Esc/遮罩关闭都不落状态 */}
       <Dialog open={addOpen} onOpenChange={(open) => (open ? setAddOpen(true) : resetAddDialog())}>
         <DialogContent width="md">
           {addTarget === null ? (
@@ -340,7 +311,6 @@ export function LlmSection() {
                 )}
               </div>
               <DialogFooter>
-                {/* 取消/关闭 = 什么都不改（不落导航项） */}
                 <Button onClick={resetAddDialog}>取消</Button>
                 <Button
                   type="primary"
@@ -356,7 +326,6 @@ export function LlmSection() {
         </DialogContent>
       </Dialog>
 
-      {/* 常驻说明（每 provider 独立解析链；跨整宽） */}
       <Alert
         type="info"
         showIcon

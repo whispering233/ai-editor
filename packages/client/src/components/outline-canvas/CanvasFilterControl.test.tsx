@@ -1,7 +1,3 @@
-// 画布筛选面板 SSR 走查（仓内无 jsdom，同 panel-header.test.tsx 惯例）。
-// 守的是**窄屏不换行破版**：面板固定宽（`w-56`）+ 单列（`flex-col`，全程无 `flex-wrap`），
-// 卷 / 标签两个长列表各自竖向滚动——窄屏只会让列表滚，不会把面板横向撑破或折行。
-// 面板内容是三个维度（卷 / 状态 / 标签）+「清除」；卷段只在有卷时渲染。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { EMPTY_CANVAS_FILTER, type CanvasFilter } from "../../lib/outline-canvas-filter";

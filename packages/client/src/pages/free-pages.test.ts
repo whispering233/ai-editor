@@ -1,11 +1,3 @@
-// 自由练习两页的**容器接线**守卫（覆盖「让 AI 出题」链路 / 新建题目提交 /
-// `PRACTICE_NOT_FOUND` → 404 态 / `canReview` 接线四处无测试）。
-//
-// 为什么用源码扫描：这几条断言全在**容器**里（`Free.tsx` / `FreeDetail.tsx` 的请求、跳转与分流），
-// 仓内无 jsdom（既有纪律：不引新依赖）⇒ 容器渲不出来、点击也发不出去。与 `practice-pages.test.ts`
-// 同一手法：断言用**整句表达式 + 出现次序**（不是随处命中的短语），改坏任一处即红。
-// 纯函数口径（四态徽标 / 触发文案 / 保存动作 / 帧守卫）在 `lib/free-practice.test.ts`；展示层在
-// `pages/free.test.tsx` / `pages/free-detail.test.tsx`。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -16,7 +8,6 @@ const createPieceDialog = readFileSync(
   "utf8",
 );
 
-/** 各片段在源码里的出现位置（任一缺失即 -1，下面的断言会指名失败的那一段） */
 function positions(source: string, fragments: string[]): number[] {
   return fragments.map((fragment) => {
     const index = source.indexOf(fragment);
@@ -36,7 +27,6 @@ describe("「让 AI 出题」链路（#/free 页头按钮，卡 5）", () => {
   });
 
   it("建行成功即跳详情（题目由 `tool_execution_end` 帧驱动重拉，列表页不订阅帧）；失败只提示不跳", () => {
-    // 跳转在 try 里、提示在 catch 里：失败路径不会把用户丢进不存在的篇
     const order = positions(free, [
       "navigate(`/free/${piece.id}`)",
       'showToast(err instanceof ApiError ? err.message : "创建失败，请重试", "error")',
@@ -79,7 +69,7 @@ describe("`PRACTICE_NOT_FOUND` → 整页 404 态（读失败与写失败两条�
       "setLoadError(failure);",
       "setSaveError(failure.message);",
     ]);
-    expect(order[0]).toBeLessThan(order[3]); // 404 分支在前；其余码才走错误条
+    expect(order[0]).toBeLessThan(order[3]);
   });
 });
 
@@ -95,7 +85,6 @@ describe("「让 AI 点评」的 canReview 接线（FreeDetail 容器 → 展示
   });
 });
 
-// 容器接线（无 jsdom 渲不出容器，故用源码级咬合：删掉接线即红）
 describe("自由练习详情容器的两条接线（帧刷新 / 保存失败信号）", () => {
   it("点评 / 出题帧刷新：本篇的新帧才重拉，且首帧守卫 ref 已同步当前序号", () => {
     expect(freeDetail).toContain("useRef<number | null>(detailsSeq)");
@@ -109,7 +98,6 @@ describe("自由练习详情容器的两条接线（帧刷新 / 保存失败信�
   });
 });
 
-// 删除入口（页头垃圾桶 + 确认框）：容器渲不出按钮点击，故用源码级咬合
 describe("自由练习详情页的删除入口（不可恢复 → 确认框必须写后果）", () => {
   it("页头按钮 = `color=\"danger\" variant=\"text\"`（`danger` 糖与 `color` 同给会被忽略）+ 可读文案", () => {
     expect(freeDetail).toMatch(/color="danger"\s+variant="text"/);
@@ -121,8 +109,6 @@ describe("自由练习详情页的删除入口（不可恢复 → 确认框必�
   it("删除经 lib/api 封装 + 复用 ConfirmDialog（不新造浮层），成功回列表", () => {
     expect(freeDetail).toContain("await deletePracticePiece(pieceId)");
     expect(freeDetail).toContain('from "../components/outline/dialogs"');
-    // 绑定 toast → navigate 的相邻关系（本文件另有空态「返回列表」的 `navigate("/free")`
-    // ⇒ 整句 `toContain` 会被那处永远满足，变异改成 /practice 也报绿）
     expect(freeDetail).toMatch(/showToast\("已删除"\);\s*navigate\("\/free"\);/);
     expect(freeDetail).not.toContain("fetch(");
   });

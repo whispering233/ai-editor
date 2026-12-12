@@ -1,8 +1,3 @@
-// 根首页（工作区聚合）+ 项目概览两形态（mode prop 路由分发：`#/` → home、`#/overview` → overview；契约 = docs/ui/DESIGN.md §根首页 / §项目概览页）。
-// home = **按 kind 分区**：小说（书籍列表 + 新建入口 + 打开其他路径）与文风练习（预置作家卡：全部预置作家 ∪ 已有练习工作区，未开始的也能点 = 懒创建）。
-// overview（仅小说）= 单栅格 bento + 故事卡（唯一 hero，整卡编辑只发变更键）+ 右列（继续写作 + 最近会话 3 条）+ 栅格外的状态行；无项目 → 回书架引导卡。
-// 交互：页内出口先过 `confirmLeave`（故事卡 dirty 时确认）；阅读进度 → `#/outline/:id` 并定位节点（ui store 跨页传参）；会话行 → chat store 恢复会话。
-// 错误 / 加载 / 空态：区块级骨架、区块内「加载失败 [重试]」、空态一句说明 + 主操作。
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent, FormEvent } from "react";
 import { formatRelativeTime, numberVisibleOutline } from "@whispering233/ai-editor-shared";
@@ -88,12 +83,10 @@ import { useElapsedSeconds, longTaskElapsedLabel } from "../hooks/use-elapsed-se
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
 
-/** 从任意错误提取错误码（ApiError → 服务端/客户端码；未知 → null 走兜底文案） */
 function openErrorCode(err: unknown): string | null {
   return err instanceof ApiError ? err.code : null;
 }
 
-/** 页面形态：home = 书架主页（#/）；overview = 项目概览（#/overview） */
 export type DashboardMode = "home" | "overview";
 
 export default function Dashboard({ mode }: { mode: DashboardMode }) {
@@ -101,53 +94,39 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
   const configLoading = useProjectStore((s) => s.configLoading);
   const outline = useProjectStore((s) => s.outline);
   const outlineLoading = useProjectStore((s) => s.outlineLoading);
-  // 当前树是否带了联查统计（章 `metadata.textLength`）：概览的「继续写作」要显示章字数
   const outlineWithMetadata = useProjectStore((s) => s.outlineWithMetadata);
   const loadOutline = useProjectStore((s) => s.loadOutline);
-  // 列表用于 rootPath（buildWorkspacePath 拼新建目录）+ 根首页两分区的行数据（有书时列出可打开）
   const bookshelf = useProjectStore((s) => s.bookshelf);
   const bookshelfLoading = useProjectStore((s) => s.bookshelfLoading);
   const bookshelfError = useProjectStore((s) => s.bookshelfError);
   const loadBookshelf = useProjectStore((s) => s.loadBookshelf);
   const openProjectAt = useProjectStore((s) => s.openProjectAt);
   const createProjectAt = useProjectStore((s) => s.createProjectAt);
-  // 会话（chat store 已按项目联动加载：切项目自动重载，本页仅补拉与消费）
   const sessions = useChatStore((s) => s.sessions);
   const sessionsLoading = useChatStore((s) => s.sessionsLoading);
   const sessionsError = useChatStore((s) => s.sessionsError);
   const loadSessions = useChatStore((s) => s.loadSessions);
 
-  // 引导表单状态
   const [bookName, setBookName] = useState("");
   const [bookError, setBookError] = useState<string | null>(null);
-  /** 有书形态下书籍点击打开失败的行内错误（describeOpenError 映射，同 pathError 模式） */
   const [bookOpenError, setBookOpenError] = useState<string | null>(null);
-  /** 小说分区的新建表单是否展开（练习分区没有新建入口——作家是产品预置的） */
   const [createOpen, setCreateOpen] = useState(false);
-  /** 当前打开的那个练习工作区的范文篇数（`null` = 未打开练习工作区 / 还没拿到）——
-   * 只有它拿得到：样本列表端点读的是**当前工作区**，`GET /project/list` 不带样本数 */
   const [practiceSampleCount, setPracticeSampleCount] = useState<number | null>(null);
   const [showPathForm, setShowPathForm] = useState(false);
   const [path, setPath] = useState("");
-  // 桌面版能力桥（浏览器形态为 null → 「浏览…」按钮不渲染；每次渲染取值，桥是无状态对象）
   const bridge = desktopBridge();
   const [pathError, setPathError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  // 导入备份（Sidebar 独有能力搬入书架主页——zip + 书名，同名二选一冲突态）
   const [importOpen, setImportOpen] = useState(false);
-  // 从云端恢复：列云端书目录 → 导入为本机新书（新机器路径，入口在页头「导入备份」旁）
   const [cloudRestoreOpen, setCloudRestoreOpen] = useState(false);
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importName, setImportName] = useState("");
   const [importError, setImportError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  // 导入也是单次请求：只能给「在跑 + 跑了多久」（阀值之前不显）
   const importElapsedHint = longTaskElapsedLabel(useElapsedSeconds(importing));
   const [importConflict, setImportConflict] = useState(false);
   const [importConflictBase, setImportConflictBase] = useState("");
-  // 导出清单选类型框（先弹框选「项目压缩文件 / 小说文档 / 纯文本」，不再点一下直接下载）
   const [exportOpen, setExportOpen] = useState(false);
-  // 章区间候选（导出用）：可见章 + 全书编号（编号单源 = shared numberVisibleOutline）
   const exportRangeChapters = useMemo(() => {
     if (outline === null) return null;
     const numbering = numberVisibleOutline(outline);
@@ -157,41 +136,30 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       label: `${chapter.volumeLabel}${chapter.chapterLabel} ${chapter.chapterTitle}`.trim(),
     }));
   }, [outline]);
-  // 导出进行态（防连点）
   const [exporting, setExporting] = useState(false);
-  // 删书确认框：非 null = 打开；目标恒带项目 id（删的是不是当前书按 id 判定）
   const [deleteTarget, setDeleteTarget] = useState<BookDeleteTarget | null>(null);
-  // 当前书行内重命名（仅当前打开书；行内输入态，Enter/失焦提交、Esc 取消）
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [renameError, setRenameError] = useState<string | null>(null);
   const [renamingSubmitting, setRenamingSubmitting] = useState(false);
   const renameInputRef = useRef<InputRef>(null);
-  // 创作要素计数（四类型并行 limit=1 取 total；缺键 = 该类请求失败 → 状态行给占位）
   const [entityCounts, setEntityCounts] = useState<Partial<Record<EntityType, number>> | null>(
     null,
   );
   const [entitiesTick, setEntitiesTick] = useState(0);
 
-  // 大纲概要：outline 已在 project store（openProjectAt 会加载）；未加载则补拉，
-  // 失败用本地 attempted 标记呈现「加载失败 [重试]」（store 的 loadOutline 静默吞错）
   const [outlineAttempted, setOutlineAttempted] = useState(false);
-  // 树已在 store 但没带统计（其他页加载的）→ 本页补拉一次（章字数要 metadata.textLength）；
-  // 记的是「已经为哪一棵树补过」，换树（别的页重拉 / 换项目）才会再补，失败也不无限重试
   const [metadataRepairedTree, setMetadataRepairedTree] = useState<OutlineTree | null>(null);
 
   const noProject = config === null && !configLoading;
   const outlineSummary = outline ? summarizeOutline(outline.children) : null;
 
-  // 书架加载（home 常驻：无项目与已打开项目均需展示书架列表；失败由 bookshelfError 呈现 + 重试）
   useEffect(() => {
     if (mode === "home" && !bookshelfLoading && bookshelf === null && bookshelfError === null) {
       void loadBookshelf();
     }
   }, [mode, bookshelfLoading, bookshelf, bookshelfError, loadBookshelf]);
 
-  // 当前打开的练习工作区的范文篇数（根首页作家卡状态行用）：样本列表端点读的是**当前工作区**
-  // ⇒ 拿不到就省略状态行里那一段（`GET /project/list` 不带样本数）；失败静默（状态行只是观测层）
   useEffect(() => {
     if (mode !== "home" || config?.kind !== "practice") {
       setPracticeSampleCount(null);
@@ -208,17 +176,13 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     return () => {
       cancelled = true;
     };
-    // 依赖按 [mode, config?.id, config?.kind] 记（本仓库未启用 exhaustive-deps 规则）
   }, [mode, config?.id, config?.kind]);
 
-  // 项目切换（同页不卸载场景：Sidebar 开新项目）时重置大纲加载标记，使新项目树重新拉取（overview 专属）
   useEffect(() => {
     if (mode !== "overview") return;
     setOutlineAttempted(false);
   }, [mode, config?.id]);
 
-  // 数据变更信号（问题 1）：AI 提案确认写库 / MainToolbar 刷新按钮 → 重拉各区块（overview 专属）
-  // 大纲仍要带统计（与首拉同口径，否则刷新后章字数凭空消失）
   useDataRefresh(() => {
     if (mode !== "overview") return;
     setEntitiesTick((t) => t + 1);
@@ -226,13 +190,10 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     void loadSessions();
   });
 
-  // 项目切换同样清除书籍打开错误（防下次进入引导形态时残留上次失败文案）
   useEffect(() => {
     setBookOpenError(null);
   }, [config?.id]);
 
-  // 概览态：大纲树未加载则补拉（attempted 防重复）；首拉就要 withMetadata（本页要章字数 `metadata.textLength`）。
-  // mode **必须**在依赖里：`#/` → `#/overview` 是同实例改 prop，漏了它继续写作卡永远骨架
   useEffect(() => {
     if (mode !== "overview" || config === null) return;
     if (outline === null && !outlineLoading && !outlineAttempted) {
@@ -241,12 +202,10 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }, [mode, config, outline, outlineLoading, outlineAttempted, loadOutline]);
 
-  // 概览态：树已在 store 但没带统计（其他页加载的）→ 本页补拉一次（与 useOutlineLoader 的判定同口径）：
-  // 在途加载结束后重跑（outlineLoading 在依赖里），否则 store 的并发早退会让本页永远停在无统计的树上
   useEffect(() => {
     if (mode !== "overview" || config === null) return;
     if (outlineLoading || outline === null || outlineWithMetadata) return;
-    if (metadataRepairedTree === outline) return; // 这棵树已经补过（失败时 outline 会变 null，交给首拉分支）
+    if (metadataRepairedTree === outline) return;
     setMetadataRepairedTree(outline);
     void loadOutline({ withMetadata: true });
   }, [
@@ -259,8 +218,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     loadOutline,
   ]);
 
-  // 概览态：创作要素四类型并行计数（limit=1 仅取 total）；失败的类型不阻断其他类型，
-  // 状态行按缺失展示为占位（不另做重试按钮——刷新信号会重拉）
   useEffect(() => {
     if (mode !== "overview" || config === null) return;
     let cancelled = false;
@@ -283,7 +240,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     };
   }, [mode, config, entitiesTick]);
 
-  // 概览态：会话列表补拉（chat store 订阅项目切换已自动加载；此处兜底「未尝试过」的场景）
   useEffect(() => {
     if (mode !== "overview" || config === null) return;
     if (sessions === null && !sessionsLoading && sessionsError === null) {
@@ -291,12 +247,9 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }, [mode, config, sessions, sessionsLoading, sessionsError, loadSessions]);
 
-  /** 新建小说工作区（根首页小说分区两处入口共用）：目录 = 创作根/<kind 目录>/<名字>（目录映射单源 = shared `WORKSPACE_DIRS`，
-   * 经 buildWorkspacePath 拼）；创建后直接进入（原书架行为不变） */
   async function handleCreateWorkspace(e: FormEvent) {
     e.preventDefault();
     const name = bookName.trim();
-    // 书名校验复用 lib/book-name（与导入同款规则——防路径逃逸，错误文案直接用于内联提示）
     const nameError = validateBookName(name);
     if (nameError !== null) {
       setBookError(nameError);
@@ -314,7 +267,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         language: "zh",
         kind: "novel",
       });
-      // 成功后刷新列表（新书出现在小说分区）；config 已由 openProjectAt 刷新 → 切概览形态
       await loadBookshelf();
       setBookName("");
       setCreateOpen(false);
@@ -327,8 +279,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }
 
-  /** 点未开始的作家卡 = **懒创建**练习工作区（`60-practice.md` §2）：名字 = 作家名（不可改，改名会与预置清单脱钩）、`author_id` = 预置作家 id，
-   * 建档即打开 + 落 `#/practice`；目录已存在（同名目录，用户曾手建 / 并发点击）→ 服务端 409 ⇒ **直接打开那条路径** */
   async function handleStartPractice(author: AuthorEntry) {
     if (bookshelf === null || submitting) return;
     const workspacePath = buildWorkspacePath(bookshelf.rootPath, "practice", author.name);
@@ -345,8 +295,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       useUiStore.getState().showToast(`已开始《${author.name}》文风练习`);
       navigate(WORKSPACE_ENTRY_PATH.practice);
     } catch (err) {
-      // 该目录已是工作区：**直接打开它**——没有可识别 `author_id` 时它不会出现在练习分区，行内报错等于把人堵在死路。
-      // （`PROJECT_ALREADY_EXISTS` 是服务端补充码，不在 shared `ERROR_CODES` 联合里 ⇒ 先宽化再比）
       const code: string | null = err instanceof ApiError ? err.code : null;
       if (code === "PROJECT_ALREADY_EXISTS") {
         await handleOpenBook(workspacePath, "practice");
@@ -358,14 +306,12 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }
 
-  /** 切换小说分区的新建表单展开态（收起即清空上次的名称与错误） */
   function toggleCreateForm() {
     setCreateOpen((current) => !current);
     setBookName("");
     setBookError(null);
   }
 
-  /** 打开其他路径（保留能力；绝对路径 openProjectAt） */
   async function handleOpenPath(e: FormEvent) {
     e.preventDefault();
     if (!path.trim()) {
@@ -384,8 +330,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }
 
-  /** 打开根首页某一行的工作区（两分区共用；成功落点按 kind —— 单源 = WORKSPACE_ENTRY_PATH；
-   * 失败行内展示 describeOpenError（页内行内文案） */
   async function handleOpenBook(path: string, kind: WorkspaceKind) {
     setBookOpenError(null);
     try {
@@ -396,7 +340,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }
 
-  /** 桌面版「浏览…」：原生选目录 → 直接以该路径打开（取消则不动任何状态） */
   async function handleBrowse() {
     if (bridge === null || submitting) return;
     setPathError(null);
@@ -414,10 +357,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }
 
-  // ============ 书架行能力（Sidebar 迁入） ============
-
-  /** 导出当前项目（产物 → 临时 <a> 下载）；五种产物按 kind 分派端点（纯文本带排版参数），
-   * 落盘管道与错误分流共用 */
   async function handleExportBook(
     name: string,
     kind: ExportBookKind,
@@ -444,10 +383,9 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      // 延迟到下一帧 revoke（ora-1：旧版 Safari 下载前 revoke 中断竞态防御）
       setTimeout(() => URL.revokeObjectURL(url), 0);
       useUiStore.getState().showToast(exportBookToast(kind, name));
-      setExportOpen(false); // 成功关框；失败留框（下面的 catch 不改 exportOpen）
+      setExportOpen(false);
     } catch (err) {
       useUiStore
         .getState()
@@ -463,8 +401,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }
 
-  /** 导入同名冲突评估（同名不再 409，前端二选一；预填 `<名> (2)` 可编辑；
-   * 粘性冲突态直到明确选择/改名；预填导致的 onChange 不退出冲突态） */
   function evaluateImportConflict(next: string) {
     const trimmed = next.trim();
     const isBookName = (name: string) => bookshelf?.books.some((b) => b.name === name) ?? false;
@@ -473,7 +409,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         trimmed === `${importConflictBase} (2)` ||
         (trimmed === importConflictBase && isBookName(trimmed))
       ) {
-        return; // 预填名 / 回改基础名：保持冲突态
+        return;
       }
       if (isBookName(trimmed)) {
         setImportConflictBase(trimmed);
@@ -501,12 +437,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     const file = e.target.files?.[0] ?? null;
     setImportFile(file);
     setImportError(null);
-    // 不把 zip 文件名预填为书名：备份命名是 `<时间戳>-<自动|手动>-<设备>[-<标签>][-人物N-设定N-章N].zip`，
-    // 拿它当书名会把一整串元信息写进目录名与 project.json。书名留空 = 服务端用备份内的书名。
   }
 
-  /** 导入提交（普通 = 当前输入名；冲突态 = 基础名「保持原样」/ 编辑名「重命名导入」）；
-   * restored/new 分流 toast；失败内联保持打开可重试 */
   async function handleImportSubmit(name: string, e?: FormEvent) {
     e?.preventDefault();
     const trimmed = name.trim();
@@ -514,7 +446,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       setImportError("请选择备份文件");
       return;
     }
-    // 留空 = 用备份内的书名（服务端以备份 project.json 为准）；填了才做本地预校验
     if (trimmed !== "") {
       const err = validateBookName(trimmed);
       if (err !== null) {
@@ -539,7 +470,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         err instanceof ApiError ? err.message : "导入失败，请重试",
       );
       setImportError(text);
-      // 兜底反馈（ora-1）：中途关闭后内联错误不可见，toast 保证失败必有反馈
       if (text !== "") useUiStore.getState().showToast(text, "error");
     } finally {
       setImporting(false);
@@ -561,8 +491,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     setRenameError(null);
   }
 
-  /** 行内重命名提交（Enter/失焦）：POST /project/rename → 刷新书架 + config；
-   * 409 PROJECT_ALREADY_EXISTS → 行内错误不关输入态；值未变化直接退出 */
   async function handleRenameSubmit() {
     if (!renaming || renamingSubmitting) return;
     const name = renameValue.trim();
@@ -596,22 +524,17 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }
 
-  /** 删除成功后由书架页收敛（对话框回调）：刷新书架；删的是当前书 → 回书架并清项目/云端镜像 */
   async function handleBookDeleted(target: BookDeleteTarget) {
     await loadBookshelf();
-    if (config === null || target.id !== config.id) return; // 删非当前书：只刷新书架
-    // 删的是当前书：服务端已关连接 + 清 currentProject，这里再走一次 store 的 closeProject 是幂等调用，
-    // 作用 = **清空客户端镜像**（config / outline / agents → null，下游 AppShell 的云端状态随之收敛）
+    if (config === null || target.id !== config.id) return;
     useCloudStore.getState().clearStatus();
     try {
       await useProjectStore.getState().closeProject();
     } catch {
-      // 网络层失败：书架区已有「加载失败 + 重试」入口，刷新后收敛（不另造第二套镜像清理）
     }
     navigate("/");
   }
 
-  /** 开始行内重命名（当前书条输入态；autoFocus 后失焦守卫：挂载即失焦不误退） */
   function startRename() {
     setRenameValue(config?.name ?? "");
     setRenameError(null);
@@ -619,7 +542,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     window.setTimeout(() => renameInputRef.current?.focus(), 0);
   }
 
-  // ============ 加载态（config 拉取中：未判定形态前不渲染引导/概览） ============
   if (configLoading) {
     return (
       <section>
@@ -628,23 +550,14 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     );
   }
 
-  // ============ 根首页（mode=home，路由 #/）：工作区聚合入口，按 kind 分区 ============
-  // 分区与标题口径 = lib/workspace.ts（服务端 list 不分组）；当前工作区高亮仍按**项目 id**（isCurrentBook）
   if (mode === "home") {
     const shelfLoading = bookshelf === null && bookshelfLoading;
     const shelfError = bookshelfError !== null;
-    // 分区（只分组、不重排：服务端已按 updatedAt 倒序跨目录统一排序）
     const partitions = partitionWorkspaces(bookshelf?.books ?? null);
-    // 坏 project.json 的工作区（不列表但记账）：两个 kind 目录共用一张表 ⇒ 提示渲染在两分区之上
     const unreadable = bookshelf?.unreadable ?? [];
-    // 练习分区的卡片 = 全部预置作家 ∪ 已有练习工作区（未识别 authorId 的存量工作区不列出）
     const practiceCards = practiceAuthorCards(bookshelf?.books ?? null);
-    // 当前工作区在列表里的那一条（删除入口需要目录绝对路径，走 isCurrentBook 同一判据）：用「打开其他路径」打开的项目
-    // 不在任何工作区目录下，而删除只支持对应目录的直接子目录 ⇒ 这类项目不给删除入口（不给必然会 400 的死路按钮）。
     const currentShelfBook = bookshelf?.books.find((b) => isCurrentBook(b, config)) ?? null;
 
-    /** 新建小说工作区表单（根首页小说分区两处入口共用同一实现：一份定义 + 两处调用；
-     *  名称/错误/提交态由页面持有）。练习工作区没有新建入口——作家是产品预置的 */
     function renderCreateBookForm(className: string) {
       return (
         <form onSubmit={(e) => void handleCreateWorkspace(e)} className={className}>
@@ -679,13 +592,10 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           }
           action={
             <>
-              {/* 导入备份（Sidebar 迁入，1-3b）：zip 导入/覆盖恢复，Dialog 内同名二选一 */}
               <Button className="shrink-0" onClick={() => setImportOpen(true)}>
                 <UploadOutlined className="text-sm" />
                 导入备份
               </Button>
-              {/* 从云端恢复：新机器路径——列云端备份并导入为本机新书（不自动打开）；
-                  不新增一级导航，入口只在该行 */}
               <Button className="shrink-0" onClick={() => setCloudRestoreOpen(true)}>
                 从云端恢复…
               </Button>
@@ -707,14 +617,11 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         )}
         <UnreadableShelfBanner items={unreadable} onRetry={() => void loadBookshelf()} />
 
-        {/* 当前打开的工作区条（页级：根首页是聚合入口，两种 kind 都可能处于打开态）：
-            继续创作按 kind 落点（WORKSPACE_ENTRY_PATH）；行内导出/重命名/删除直显（红线） */}
         {config !== null && (
           <div className="mt-4 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3">
             <div className="flex items-center gap-3">
               <BookOutlined className="shrink-0 text-xl text-primary" />
               {renaming ? (
-                /* 重命名输入态：Enter/失焦提交、Esc 取消（div 而非 button——输入不可嵌交互元素） */
                 <div className="flex min-w-0 flex-1 items-center gap-2">
                   <Input
                     ref={renameInputRef}
@@ -777,15 +684,12 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           </div>
         )}
 
-        {/* 打开失败：两分区的行共用同一反馈位（点练习区的行失败也显示在这里） */}
         {bookOpenError !== null && <p className="mt-3 text-sm text-error-text">{bookOpenError}</p>}
 
-        {/* 分区 1：小说（原书架主页内容与行为不变） */}
         <section className="mt-6">
           <Typography.Title level={5}>{WORKSPACE_SECTION_TITLE.novel}</Typography.Title>
           <div className="mt-3 rounded-lg border border-dashed border-border bg-card px-6 py-6">
             {shelfLoading ? (
-              /* 加载中骨架（防「还没有书」误闪——bookshelf 未就绪前不渲染任何文案分支） */
               <div className="py-2">
                 <div className={cn(skeletonClass, "mx-auto h-6 w-2/3")} />
                 <div className={cn(skeletonClass, "mx-auto mt-2 h-4 w-1/2")} />
@@ -798,17 +702,12 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               <>
                 <ul className="divide-y divide-hairline-soft overflow-hidden rounded-lg border border-border">
                   {partitions.novel.map((book) => {
-                    // 当前书判定按**项目 id**（不是书名）：同名不同 id 并存时按 name 会高亮错书
-                    //（纯函数 isCurrentBook，收口；行为级用例见 lib/shelf.test.ts）
                     const isCurrent = isCurrentBook(book, config);
-                    // 行容器 = div：行内既要有「打开」又要行尾垃圾桶，而 HTML 不允许按钮嵌套
-                    // ——整行 <button> 包图标按钮是无效结构（点击冒泡成「打开」）
                     return (
                       <li key={book.path}>
                         <div
                           className={cn(
                             "flex w-full items-center gap-1 px-3 py-2.5 transition-colors hover:bg-muted",
-                            // 当前打开的书：primary 淡染面（近白的 surface-muted 面在卡片白底上不可见）
                             isCurrent && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
                           )}
                         >
@@ -818,7 +717,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
                               isCurrent ? `继续创作《${book.name}》` : `打开《${book.name}》`
                             }
                             onClick={() => {
-                              // 落点按 kind（单源 = lib/workspace 的 WORKSPACE_ENTRY_PATH）
                               if (isCurrent) navigate(WORKSPACE_ENTRY_PATH[book.kind]);
                               else void handleOpenBook(book.path, book.kind);
                             }}
@@ -837,7 +735,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
                               {formatRelativeTime(book.updatedAt)}
                             </span>
                           </button>
-                          {/* 行尾垃圾桶（恒贴行尾；删除书不可恢复 → color="danger"，**不能**用 danger 糖：与 color+variant 同给时被忽略） */}
                           <Button
                             color="danger"
                             variant="text"
@@ -867,12 +764,10 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
                 </div>
               </>
             ) : shelfError ? (
-              /* 书架加载失败：卡内中性占位（错误块在上方提供重试；不显示「还没有书」误导） */
               <p className="py-6 text-center text-sm text-muted-foreground">
                 书架加载失败，重试后可查看书籍或新建
               </p>
             ) : (
-              /* 空书架：创建引导（「还没有书」仅此分支） */
               <>
                 <p className="text-base font-semibold text-foreground">还没有书，先创建一本</p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -885,7 +780,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               </>
             )}
 
-            {/* 打开其他路径（保留能力，折叠；次级操作；不依赖列表，错误形态同样可用） */}
             <div className="mt-4 border-t border-border pt-3">
               <button
                 type="button"
@@ -905,7 +799,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
                         disabled={submitting}
                       />
                     </div>
-                    {/* 桌面版专属：原生目录选择框直接打开所选项目；浏览器形态无桥 → 不渲染 */}
                     {bridge !== null && (
                       <Button disabled={submitting} onClick={() => void handleBrowse()}>
                         浏览…
@@ -924,9 +817,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           </div>
         </section>
 
-        {/* 分区 2：文风练习 = **预置作家卡**（全部预置作家 ∪ 已有练习工作区）：作家名 + 一行介绍摘录
-            + 状态行；点未开始卡 = 懒创建（名字 = 作家名 + author_id），点已有卡 = 打开。
-            **无「新建练习区」入口**（作家为产品预置，不可新建 / 不可重命名） */}
         <section className="mt-6">
           <Typography.Title level={5}>{WORKSPACE_SECTION_TITLE.practice}</Typography.Title>
           {shelfLoading ? (
@@ -935,20 +825,16 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
               <div className={cn(skeletonClass, "h-16 rounded-lg")} />
             </div>
           ) : shelfError ? (
-            /* 加载失败：与小说分区同一错误块提供重试，这里只说「重试后可看到什么」 */
             <p className="mt-3 text-sm text-muted-foreground">加载失败，重试后可查看练习区</p>
           ) : (
             <ul className="mt-3 divide-y divide-hairline-soft overflow-hidden rounded-lg border border-border">
               {practiceCards.map((card) => {
-                // 当前工作区同样只按**项目 id** 判定（与小说分区同一判据、同一淡染面）；
-                // 范文篇数只对当前打开的那个练习工作区有意义（见 practiceCardStatus）
                 const isCurrent =
                   card.workspace !== null && isCurrentBook(card.workspace, config);
                 return (
                   <li key={card.author.id}>
                     <button
                       type="button"
-                      // 书库未到（首帧）同样禁点：以前点了会静默 `return`，用户看不出为何没反应
                       disabled={submitting || bookshelf === null}
                       title={
                         card.workspace === null
@@ -975,7 +861,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
                           </span>
                         )}
                       </span>
-                      {/* 一行介绍摘录（截断，不换行） */}
                       <span className="w-full truncate text-xs text-muted-foreground">
                         {card.author.intro}
                       </span>
@@ -990,7 +875,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           )}
         </section>
 
-        {/* 导入备份 Dialog（zip + 书名；同名二选一冲突态） */}
         <Dialog
           open={importOpen}
           onOpenChange={(v) => (v ? setImportOpen(true) : closeImportDialog())}
@@ -1074,8 +958,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           </DialogContent>
         </Dialog>
 
-        {/* 导出类型框（受控）：五种产物共用同一 <a download> 管道；成功关框、失败留框；
-            可选导出项按当前工作区 kind（练习工作区只留「项目压缩文件」） */}
         <ExportBookDialog
           open={exportOpen}
           name={config?.name ?? ""}
@@ -1086,7 +968,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           onOpenChange={setExportOpen}
         />
 
-        {/* 删书确认框（行尾垃圾桶与当前书条「删除」共用同一实例；受控：deleteTarget） */}
         <BookDeleteDialog
           book={deleteTarget}
           onOpenChange={(open) => {
@@ -1095,7 +976,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
           onDeleted={(book) => void handleBookDeleted(book)}
         />
 
-        {/* 从云端恢复对话框（受控）：导入成功只刷新书架，**不自动打开**新书 */}
         <CloudRemoteBooksDialog
           open={cloudRestoreOpen}
           onOpenChange={setCloudRestoreOpen}
@@ -1105,7 +985,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     );
   }
 
-  // ============ 项目概览（mode=overview，路由 #/overview；无项目 → 回书架引导卡） ============
   if (noProject) {
     return (
       <section className="mx-auto w-full max-w-xl px-4">
@@ -1125,14 +1004,10 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     );
   }
 
-  // configLoading 与 noProject 两支都已返回 ⇒ 概览态下 config 必非空（这里窄化一次，下面不再 `?.`）
   if (config === null) return null;
 
-  // 概览的派生口径全在 lib/overview.ts（纯函数，单测覆盖）：继续写作目标（解析单源 =
-  // lib/writing.ts 的 resolveWritingTarget）/ 阅读进度 / 状态行条目 / 会话行
   const writingChapter = continueWritingInfo(outline, readLastOpenedChapter(config.id));
   const readingProgress = readingProgressInfo(outline, config.currentPosition);
-  // 大纲首拉中（骨架）与首拉失败（给重试）是两件事：store 的 loadOutline 静默吞错，attempted 是唯一痕迹
   const outlinePending = outline === null && (outlineLoading || !outlineAttempted);
   const outlineFailed = outline === null && !outlineLoading && outlineAttempted;
   const sessionItems = recentSessionItems(sessions ?? []);
@@ -1161,8 +1036,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         }
       />
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto @container">
-        {/* 单栅格 bento（不嵌套第二套栅格）：故事卡占 2/3 列（唯一 hero）+ 右列 1/3 列（继续写作 + 最近会话）。
-            断点用**容器**宽度（`@min-[460px]`）而不是视口 `lg:`——右栏聊天展开时中栏只剩 ~309px。 */}
         <div className="grid grid-cols-1 gap-4 @min-[460px]:grid-cols-3">
           <StoryCard
             className="min-w-0 @min-[460px]:col-span-2"
@@ -1188,7 +1061,6 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
             />
           </div>
         </div>
-        {/* 底部状态行：栅格之外的独立一行（不占 col-span） */}
         <OverviewStatusRow items={statusItems} />
       </div>
     </section>

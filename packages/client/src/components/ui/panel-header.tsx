@@ -1,23 +1,13 @@
-// 工作台子栏页头：写作 / 阅读 / 大纲 / 设定四页 master-detail 两列的**唯一实现**（见 docs/ui/DESIGN.md §Layout「工作台子栏页头」）。
-// 与 `PageHeader` 的分工**不得互串**：普通中栏页面用后者，本组件只给窄子栏（标题 16px 单行截断、操作一律 24px 图标）。
-// 元信息行**恒渲染**（rail 侧留 24px 空带、详情侧同样留白），两列几何才逐像素同构；横向内距只加在两行外层包装上（`insetClassName`），
-// `PageDivider` 是 header 盒的直接子节点、不吃内距 ⇒ 分割线全幅横贯列宽。
 import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 import { PageDivider } from "./page-header";
 
 export interface PanelHeaderProps {
-  /** 列标题（16px / 600，单行截断） */
   title: ReactNode;
-  /** 标题行最左的前置元素（24px 图标，如最左可见列的左钮） */
   leading?: ReactNode;
-  /** 标题行右端的操作组（24px 图标按钮，自带 `title` / `aria-label`） */
   actions?: ReactNode;
-  /** 元信息行内容（单行、不折行）；不传 = 保留 24px 空带 */
   meta?: ReactNode;
-  /** header 盒附加类（只放外边距 / 负边距，如详情列 `-mx-6`；横向内距走 `insetClassName`） */
   className?: string;
-  /** 标题行 + 元信息行的横向内距（默认 `px-3`；详情列传 `px-6`）——分割线不吃内距，保持全幅 */
   insetClassName?: string;
 }
 

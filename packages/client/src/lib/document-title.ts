@@ -1,9 +1,5 @@
-// 窗口 / 标签标题的派生（`AppShell` 是唯一设置点；桌面版 BrowserWindow 不传 title，跟随页面标题）：
-// 书架（`#/`，无首段）不挂书名（那页列的是全部书）；有书 + 页名/章名 → 「书名 · 页名或章名」；无书 → 应用名
-//（口径 = `docs/ui/DESIGN.md` §导航与外壳「窗口 / 标签标题」）。`PAGE_LABELS` 与导航项 label 同值，守卫 = `document-title.test.ts`。
 export const APP_TITLE = "AI 小说编辑器";
 
-/** 首段 → 页名（与左栏导航项 label 同值；旧址重定向段也给它要去的那一页的名字） */
 export const PAGE_LABELS: Readonly<Record<string, string>> = {
   writing: "写作",
   reading: "阅读",
@@ -11,7 +7,7 @@ export const PAGE_LABELS: Readonly<Record<string, string>> = {
   canvas: "大纲画布",
   deduction: "剧情推演",
   overview: "概览",
-  entities: "书架", // 旧址重定向（#/entities/* → 根首页）
+  entities: "书架",
   characters: "人物",
   setting: "设定",
   locations: "地点",
@@ -20,7 +16,7 @@ export const PAGE_LABELS: Readonly<Record<string, string>> = {
   timeline: "时间轴",
   timepoints: "时间点",
   references: "参考资料",
-  manuscript: "写作", // 旧址重定向（#/manuscript/:id → 写作页）
+  manuscript: "写作",
   stats: "码字统计",
   analysis: "小说分析",
   health: "作品体检",
@@ -35,14 +31,12 @@ export const PAGE_LABELS: Readonly<Record<string, string>> = {
   free: "自由练习",
 };
 
-/** 路由首段 → 页名；无首段 = 书架；未知首段返回 null（由 documentTitle 回落成书名 / 应用名） */
 export function pageLabelFor(segments: readonly string[]): string | null {
   const first = segments[0];
   if (first === undefined) return "书架";
   return PAGE_LABELS[first] ?? null;
 }
 
-/** 组合最终标题（纯函数；空串 / 纯空白一律按「没有」处理） */
 export function documentTitle(input: {
   bookName?: string | null;
   section?: string | null;
@@ -54,13 +48,11 @@ export function documentTitle(input: {
   return detail === "" ? book : `${book} · ${detail}`;
 }
 
-/** 路由 + 书 → 标题（外壳只传数据；「书架不挂书名」这条规则在这里，可单测） */
 export function documentTitleForRoute(input: {
   segments: readonly string[];
   bookName?: string | null;
   chapterTitle?: string | null;
 }): string {
-  // 书架（无首段）列的是全部书，挂「上次打开的书」会误导
   const bookName = input.segments.length === 0 ? null : input.bookName;
   return documentTitle({
     bookName,

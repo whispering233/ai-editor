@@ -1,9 +1,7 @@
-// outline-hooks 纯函数测试：关系行 → 节点标记映射——聚合/过滤/名称兜底/稳定排序/空数据
 import { describe, expect, it } from "vitest";
 import type { RelationSummaryItem } from "./api";
 import { buildNodeHookMarks, HOOK_MARK_TYPE_ORDER, HOOK_MARK_TYPES } from "./outline-hooks";
 
-/** 关系 fixture（默认 outline_node → hook 的 plants；标记关系方向） */
 function rel(
   sourceId: string,
   targetId: string,
@@ -55,9 +53,9 @@ describe("buildNodeHookMarks（关系行 → 节点标记映射）", () => {
 
   it("过滤方向不符的关系（source 非 outline_node / target 非 hook 的脏数据）", () => {
     const map = buildNodeHookMarks([
-      rel("sc-12", "hook-1", "plants", { sourceType: "chapter" }), // 节点侧语义不符
-      rel("hook-1", "sc-12", "plants", { sourceType: "hook", targetType: "outline_node" }), // 反方向
-      rel("sc-12", "char-3", "plants", { targetType: "character" }), // 对端非伏笔
+      rel("sc-12", "hook-1", "plants", { sourceType: "chapter" }),
+      rel("hook-1", "sc-12", "plants", { sourceType: "hook", targetType: "outline_node" }),
+      rel("sc-12", "char-3", "plants", { targetType: "character" }),
     ]);
     expect(map.size).toBe(0);
   });
@@ -76,7 +74,6 @@ describe("buildNodeHookMarks（关系行 → 节点标记映射）", () => {
   });
 
   it("稳定排序：类型序（plants → advances → resolves）优先，同类型按名称、名称同按 id", () => {
- // 乱序输入（跨请求合并后顺序不定）→ 输出按类型序 + 名称 + id 全序确定化
     const map = buildNodeHookMarks([
       rel("sc-1", "hook-z", "resolves"),
       rel("sc-1", "hook-a", "advances"),

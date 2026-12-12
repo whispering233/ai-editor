@@ -1,13 +1,8 @@
-// 「命令帮助」弹窗的内容走查。仓内无 jsdom，故只测**纯数据层** `commandHelpSections()`
-// （弹窗渲染与像素核对由浏览器走查承担，同 document-editor.tsx 的口径）。
-// 断什么：① 三组齐全且条目名不空 / 组内不重名；② 快捷键一律经库字典插值（**不得漏出 `Mod-` 原文**，
-// 否则「手抄库文案」这类回归会静默通过）；③ 组名与字典里的按钮文案同值（换字典即随动）。
 import { describe, expect, it } from "vitest";
 import { isAppleOS } from "@blocknote/core";
 import { zh } from "@blocknote/core/locales";
 import { commandHelpSections } from "./command-help";
 
-/** 平台化前缀：与库的 `formatKeyboardShortcut` 同口径（Mac = ⌘，其余 = Ctrl） */
 const MOD = isAppleOS() ? "⌘" : "Ctrl";
 
 const sections = commandHelpSections();
@@ -36,12 +31,10 @@ describe("commandHelpSections（帮助内容）", () => {
     const shortcuts = section("快捷键").entries.map((entry) => entry.shortcut ?? "");
     expect(shortcuts.every((value) => value.length > 0)).toBe(true);
     expect(shortcuts.filter((value) => value.includes("Mod"))).toEqual([]);
-    // 字典值 → 平台化文案（值本身不在本仓复述）
     expect(shortcutOf("快捷键", zh.formatting_toolbar.bold.tooltip)).toBe(`${MOD}+B`);
     expect(shortcutOf("快捷键", zh.formatting_toolbar.strike.tooltip)).toBe(`${MOD}+Shift+X`);
     expect(shortcutOf("快捷键", zh.formatting_toolbar.nest.tooltip)).toBe("Tab");
     expect(shortcutOf("快捷键", zh.formatting_toolbar.unnest.tooltip)).toBe("Shift+Tab");
-    // 字典里没有撤销 / 重做 ⇒ 条目取库 keymap 字面量（Mod-z / Mod-y），仍要过平台化
     expect(shortcutOf("快捷键", "撤销")).toBe(`${MOD}+Z`);
     expect(shortcutOf("快捷键", "重做")).toBe(`${MOD}+Y`);
   });
@@ -63,7 +56,6 @@ describe("commandHelpSections（帮助内容）", () => {
 
   it("工具条条目含「保存」且带说明（卡 14.1：加按钮就补条目，同 DESIGN.md `command-help` 条）", () => {
     const save = section("写作工具条").entries.find((entry) => entry.name === "保存");
-    // 说明里提自动保存：手动按钮是保底入口，用户要知道它在干什么（时长由 AUTOSAVE_DELAY_MS 插值）
     expect(save?.note).toContain("自动保存");
   });
 

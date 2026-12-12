@@ -1,6 +1,3 @@
-// 改名弹窗（推演 / 副大纲共用）：端点 = `PATCH /deduction/sessions/:id` 与 `PATCH /deduction/drafts/:id`，
-// 名称上限同 = shared `MAX_DEDUCTION_NAME_CHARS`。抽一份免得在途不可关 / 字段级错误 / 上限三处漂移（同 `lib/confirm-dialog` 收口的理由）。
-// 提交归调用方（`onSubmit` 抛错 → 框内内联错误且不关框）；本组件只管校验空前缀与在途态。
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Input } from "antd";
@@ -25,11 +22,9 @@ export function DeductionRenameDialog({
   onSubmit,
 }: {
   title: string;
-  /** 预填的当前名（换对象时调用方按 id 重挂本组件，不留上一次的草稿） */
   initialName: string;
   submitLabel?: string;
   onOpenChange: (open: boolean) => void;
-  /** 提交（抛错 = 失败：留在框内显示服务端文案） */
   onSubmit: (name: string) => Promise<void>;
 }) {
   const [name, setName] = useState(initialName);
@@ -50,7 +45,6 @@ export function DeductionRenameDialog({
       await onSubmit(trimmed);
       onOpenChange(false);
     } catch (err) {
-      // 不吞错：400（名称非法）/ 409（在途对话）与网络失败都留在框内可读
       setSubmitError(err instanceof ApiError ? err.message : "重命名失败，请重试");
     } finally {
       setSubmitting(false);
@@ -60,7 +54,6 @@ export function DeductionRenameDialog({
   return (
     <Dialog
       open
-      // 在途不可关（判定单源 = `lib/confirm-dialog` 的 canCloseConfirm）
       onOpenChange={(next) => {
         if (canCloseConfirm(submitting, next)) onOpenChange(false);
       }}

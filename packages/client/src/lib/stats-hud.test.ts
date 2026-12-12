@@ -1,6 +1,3 @@
-// 码字悬浮面板位置（`lib/stats-hud.ts`）：坏 JSON / 缺字段 / 负数回落、越界 clamp、
-// 默认槽位（right 16 / bottom 72）、宿主收缩后重新 clamp、位置读写容错。
-// 契约 = DESIGN.md「当日码字悬浮面板」→「拖动 / 持久化」。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clampStatsPanelPosition,

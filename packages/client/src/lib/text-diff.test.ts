@@ -1,11 +1,8 @@
-// 差异计算的单测（纯函数；渲染在 `components/ui/text-diff.tsx`）
-// 口径见 `lib/text-diff.ts` 文件头：行级差异 + 删除块/新增块按行号对齐后的字符级分段。
 import { describe, expect, it } from "vitest";
 import { collapseDiff, diffStats, diffTextRows, type DiffRow } from "./text-diff";
 
 const kinds = (rows: readonly DiffRow[]): string => rows.map((row) => row.type).join(",");
 
-/** 一行里被标为改动的字符（拼起来看，比逐个下标好读） */
 const changedText = (row: DiffRow): string =>
   row.segments.filter((segment) => segment.changed).map((segment) => segment.text).join("");
 
@@ -42,9 +39,7 @@ describe("diffTextRows · 字符级分段", () => {
     const rows = diffTextRows(builtin, custom);
     expect(kinds(rows)).toBe("del,add");
     const [removed, added] = rows;
-    // 新增的那半：标出来的正是多出来的那段
     expect(changedText(added!)).toContain("外加实体名录");
-    // 未变的部分仍在分段里（说明不是整行标红/标绿）
     expect(removed!.segments.some((segment) => !segment.changed && segment.text.includes("只依据注入的事实"))).toBe(true);
     expect(changedText(removed!)).toBe("");
   });
@@ -52,7 +47,7 @@ describe("diffTextRows · 字符级分段", () => {
   it("删除块比新增块长时，多出来的删除行没有配对分段（不猜）", () => {
     const rows = diffTextRows("甲\n乙\n丙", "甲\n丙X");
     expect(kinds(rows)).toBe("same,del,del,add");
-    expect(rows[1]!.segments.length).toBeGreaterThan(0); // 甲 vs 丙X 之外的配对行
+    expect(rows[1]!.segments.length).toBeGreaterThan(0);
     expect(rows[2]!.segments).toEqual([]);
   });
 
@@ -69,7 +64,6 @@ describe("collapseDiff · 未变段折叠", () => {
   it("连续未变行超过 2×context+1 时只留首尾各 context 行，中间给 gap", () => {
     const rows = [add("改"), ...Array.from({ length: 5 }, (_, index) => same(`未变${index}`)), add("再改")];
     const items = collapseDiff(rows, 1);
-    // 折叠不吞上下文：gap 两侧各留 1 行（context = 1），gap.count 只数被折叠掉的那 3 行
     expect(items.map((item) => (item.type === "gap" ? `gap:${item.count}` : item.row.type)).join(",")).toBe(
       "add,same,gap:3,same,add",
     );

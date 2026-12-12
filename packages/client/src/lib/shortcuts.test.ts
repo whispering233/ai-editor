@@ -1,4 +1,3 @@
-// 快捷键清单契约测试：平台判定、组合键文案、清单键位与真实绑定同源。
 import { describe, expect, it } from "vitest";
 import { SAVE_SHORTCUT_KEY } from "./save-shortcut";
 import { formatShortcutKey, isApplePlatform, SHORTCUTS } from "./shortcuts";

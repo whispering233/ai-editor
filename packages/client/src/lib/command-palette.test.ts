@@ -1,5 +1,3 @@
-// 命令面板纯逻辑测试：快捷键判定 + 行装配 + 分组 + AppShell 接线（源码扫描）。
-// 契约 = DESIGN.md §Components「command-palette」/ docs/api/170-api-search.md。
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";

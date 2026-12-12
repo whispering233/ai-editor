@@ -1,6 +1,3 @@
-// 导出章区间的 URL 拼装（`docs/api/10-api-project.md`「章区间范围」）
-// 两条路径都要钉住：纯文本用 `?layout=`（无范围）/ `?from…&layout=`（有范围）——
-// 写反了不会报错，只会静默丢掉范围或丢掉排版。
 import { describe, expect, it } from "vitest";
 import { novelRangeQuery } from "./api";
 

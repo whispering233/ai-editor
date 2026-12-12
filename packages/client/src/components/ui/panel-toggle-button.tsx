@@ -1,21 +1,13 @@
-// 子栏面板开关 `PanelToggleButton`（DESIGN.md §Components `icon-button` / `panel-toggle-icon`）：内部 = 普通 `icon-button` 表皮
-// （**不是圆钮**）+ 静态 `PanelToggleIcon`，与外壳 `ShellPanelToggles` **共用同一面板图形**，靠位置区分控制哪一栏。
-// `side` 由栏位决定，**图标不随收起态换向**：状态只由这里统一生成的 `aria-label` / `title` / `aria-expanded` 表达。
-// 放置 = 最左可见列 `leading` / 最右可见列 `actions` 末尾（外端锚定，见 DESIGN.md §Layout「工作台子栏页头」）。
 import { Button } from "antd";
 import { PanelToggleIcon } from "./panel-toggle-icon";
 
 export interface PanelToggleButtonProps {
-  /** 被开关的栏位：`side` 只决定面板图形里竖线靠哪侧（左栏靠左、右栏靠右镜像） */
   side: "left" | "right";
-  /** 该栏当前是否已收起（文案 = 收起 / 展开 + `label`） */
   collapsed: boolean;
-  /** 栏名（如「卷章导航栏」「右侧详情」）：`aria-label` / `title` = `收起|展开` + 本值 */
   label: string;
   onToggle: () => void;
 }
 
-/** 面板内子栏的收起 / 展开按钮（静态面板图标 + 动态 aria / title） */
 export function PanelToggleButton({ side, collapsed, label, onToggle }: PanelToggleButtonProps) {
   const text = `${collapsed ? "展开" : "收起"}${label}`;
   return (

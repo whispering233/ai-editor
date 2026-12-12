@@ -1,6 +1,3 @@
-// use-outline-rail 纯函数测试（同 use-writing-rail.test.ts 约定）：默认值、localStorage 防御解析
-// （坏 JSON / 非对象 / 数组 / width 缺失或非有限 → 只丢宽度保留两档收起态）、宽度收敛、收起态仅严格 true。
-// hook 本体依赖 window/localStorage + 拖拽副作用，node 环境不渲染（仓库无 jsdom）。
 import { describe, expect, it } from "vitest";
 import {
   OUTLINE_RAIL_MAX_WIDTH,
@@ -44,13 +41,11 @@ describe("parseOutlineRailLayout（防御解析）", () => {
       collapsed: true,
       detailCollapsed: false,
     });
-    // JSON 无法表达 NaN/Infinity，用溢出成 Infinity 的字面量验证非有限分支
     expect(parseOutlineRailLayout('{"width":1e999}')).toEqual({
       width: null,
       collapsed: false,
       detailCollapsed: false,
     });
-    // 旧存储只有 width / collapsed：右侧详情缺字段 = 未收起，宽度与左栏收起照旧
     expect(parseOutlineRailLayout('{"width":333,"collapsed":true}')).toEqual({
       width: 333,
       collapsed: true,

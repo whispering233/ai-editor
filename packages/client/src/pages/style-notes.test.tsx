@@ -1,13 +1,3 @@
-// 作家风格说明页（`#/style`）SSR 走查：仓内无 jsdom/@testing-library，用 `react-dom/server` 直渲染。
-// 契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「作家风格说明」（页头常驻模板；渲染态 = `card` 面 markdown；
-// 页头右端组 `[编辑]` `[导入 .md]` `[恢复预置]`；编辑态 `Input.TextArea` + `[保存]`（primary）+ `[取消]`；
-// 有覆盖时一行「当前为自定义版本」；导入 / 恢复预置**都要先过 danger 确认框**）
-// + `docs/api/120-api-practice.md`「作家风格说明素材包」（读 = 覆盖 `??` 预置，`customized` 判覆盖）。
-//
-// 覆盖：三种页面态（渲染 / 编辑 / 加载·失败）+ 覆盖态文案与 [恢复预置] 的出现条件 + 上限提示取常量
-// + 作家未解析的空态（不崩、不空白）。**确认框 / 快捷键失败信号是源码级断言**（确认框只在打开时挂载，
-// SSR 看不到）——在 `pages/practice-pages.test.ts` 里（`.ts` 才能读文件：client 的 `.test.tsx` 会被
-// typecheck，而 tsconfig 不含 @types/node）。
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -20,7 +10,6 @@ import {
 import { AUTHOR_MISSING_HINT } from "../lib/workspace";
 import StyleNotes, { StyleNotesBody } from "./StyleNotes";
 
-// x-markdown 的 CJS lib 包内 require css，vitest node 直跑会 SyntaxError——mock 为纯文本渲染
 vi.mock("@ant-design/x-markdown", () => ({
   default: ({ children }: { children?: string }) => children ?? null,
 }));
@@ -29,15 +18,12 @@ const AUTHOR = resolveAuthor(AUTHOR_IDS[0]);
 if (AUTHOR === null) throw new Error("预置作家清单为空：风格说明页无可渲染素材");
 const AUTHOR_ID = AUTHOR.id;
 
-/** SSR 归一：相邻文本节点之间的 `<!-- -->` + antd `Button` 对「两字中文」插入的空格（「保 存」→「保存」），
- * 否则「保存 / 取消 / 编辑 / 重试」这类双字按钮文案在断言里找不到 */
 function renderHtml(node: ReactElement): string {
   return renderToString(node)
     .replace(/<!--[^>]*-->/g, "")
     .replace(/<span>([\u4e00-\u9fa5]) ([\u4e00-\u9fa5])<\/span>/g, "<span>$1$2</span>");
 }
 
-/** 含某文案的那个 button 元素（antd Button 的类型 / 可用性开关都在元素上） */
 function buttonHtml(html: string, label: string): string {
   const index = html.indexOf(label);
   expect(index, label).toBeGreaterThan(0);

@@ -1,5 +1,3 @@
-// 设置页「备份 → 自动备份」面板（挂载点 = backup-section.tsx 的 sub-nav 容器）：端点与交互见 docs/api/20-api-backup.md（频率、立即备份、列表、行内重命名与加载恢复）。
-// 行下元信息由 API 的 device / stats 送达，**UI 不解析文件名**；restore 后要刷新 config / outline 并手动重载会话（config.id 不变）；409 / 400 在确认框内阻断提示。
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Select, Skeleton, Tag, Typography } from "antd";
 import { CheckOutlined, CloseOutlined, EditOutlined } from "@ant-design/icons";
@@ -26,11 +24,8 @@ import { useChatStore } from "../../stores/chat";
 import { ConfirmDialog } from "../outline/dialogs";
 import { FieldError } from "@/components/ui/field-error";
 
-/** 备份列表请求序号（模块级，仿 chat store loadSeq 模式——P2-1 代际守卫）：每次发请求递增；响应落地时校验序号未变才写入列表，
- * 项目已切换/关闭的在途响应直接丢弃，避免「关项目后旧响应落地覆盖新列表 / 切项目后闪现旧项目数据」的竞态 */
 let backupListSeq = 0;
 
-/** 加载确认框描述：时间 · 类型 · 标签 · 设备/规模 · 大小 + 后果声明（规模按工作区 kind 门控） */
 function restoreDescription(entry: BackupEntry, workspaceKind: WorkspaceKind): string {
   const meta = formatBackupMeta(entry, workspaceKind);
   const parts = [
@@ -54,33 +49,22 @@ export function AutoBackupPanel() {
   const loadOutline = useProjectStore((s) => s.loadOutline);
   const workspaceKind = resolveWorkspaceKind(config?.kind);
 
-  /** 频率保存中（选择即保存；保存中禁用下拉防连点） */
   const [frequencySaving, setFrequencySaving] = useState(false);
-  /** 备份列表；null = 未加载/加载失败 */
   const [backups, setBackups] = useState<BackupEntry[] | null>(null);
   const [backupsLoading, setBackupsLoading] = useState(false);
-  /** 列表加载失败的错误码（CLIENT_NETWORK_ERROR 等；null = 无错误/未加载） */
   const [backupsError, setBackupsError] = useState<string | null>(null);
   const [backupNowRunning, setBackupNowRunning] = useState(false);
-  /** 待加载的备份（非 null 时渲染强确认 Dialog） */
   const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
-  /** 立即备份的自定义名称（trim 后非空才随请求提交，成功后清空） */
   const [backupName, setBackupName] = useState("");
-  /** 行内重命名编辑态（单行同时编辑；null = 无编辑中）： fileName = 目标备份；value = 输入框当前值（预填 b.name ?? ""）；
-   * saving = 提交中（禁用输入/按钮防连点）；error = 行内错误提示（400/404 透传 message，网络失败固定文案） */
   const [renaming, setRenaming] = useState<{
     fileName: string;
     value: string;
     saving: boolean;
     error: string | null;
   } | null>(null);
-  /** renaming 最新值镜像（渲染时同步，oracle P1-2）： onBlur 守卫与 catch 兜底需要读「当前」而非事件绑定时闭包快照——saving 置位后 input 被 disabled，
-   * 浏览器对持有焦点的禁用元素自动触发 blur，此时必须能读到 saving 已为 true */
   const renamingRef = useRef(renaming);
   renamingRef.current = renaming;
 
-  /** 拉取备份列表（仅项目打开时有效；无项目 → 直接返回防 409 NO_PROJECT_OPEN 误报）；
-   * 代际守卫：响应落地时校验请求序号未变（关项目/切项目时在途响应丢弃，P2-1） */
   async function loadBackups() {
     if (useProjectStore.getState().config === null) return;
     const seq = ++backupListSeq;
@@ -88,7 +72,7 @@ export function AutoBackupPanel() {
     setBackupsError(null);
     try {
       const res = await getProjectBackups();
-      if (seq !== backupListSeq) return; // 请求期间项目已切换/关闭，旧列表作废
+      if (seq !== backupListSeq) return;
       setBackups(res.backups);
     } catch (err) {
       if (seq !== backupListSeq) return;
@@ -99,17 +83,15 @@ export function AutoBackupPanel() {
     }
   }
 
-  // 项目身份驱动：切项目（id 变化）→ 重拉列表；关闭项目（null）→ 清空 + 作废在途请求 + 关闭残留确认框。
-  // prevProjectId 初始 null：挂载时项目已打开（store 缓存）也能触发首载
   const projectId = config?.id ?? null;
   const prevProjectId = useRef<string | null>(null);
   useEffect(() => {
     if (projectId === null) {
-      backupListSeq++; // 作废在途列表请求（关项目时丢弃旧响应，防闪旧数据）
+      backupListSeq++;
       setBackups(null);
       setBackupsError(null);
       setRestoreTarget(null);
-      setRenaming(null); // 关项目同时退出行内重命名编辑态
+      setRenaming(null);
       prevProjectId.current = null;
       return;
     }
@@ -119,11 +101,10 @@ export function AutoBackupPanel() {
     }
   }, [projectId]);
 
-  /** 频率选择即保存（null = 关闭；select 受控值回弹由 store config 重拉保证） */
   async function handleFrequencyChange(raw: string) {
     if (config === null) return;
     const value = raw === "null" ? null : Number(raw);
-    if (value === config.backupFrequencyMinutes) return; // 防重复提交
+    if (value === config.backupFrequencyMinutes) return;
     setFrequencySaving(true);
     try {
       await updateConfig({ backup_frequency_minutes: value });
@@ -139,14 +120,13 @@ export function AutoBackupPanel() {
     }
   }
 
-  /** 立即备份：成功刷新列表（新条目在顶部）+ toast；失败 toast（磁盘错误透传服务端 message） */
   async function handleBackupNow() {
     if (config === null || backupNowRunning) return;
     setBackupNowRunning(true);
     try {
       const name = backupName.trim();
-      await createProjectBackup(name.length > 0 ? name : undefined); // 空输入不传 name
-      setBackupName(""); // 成功后清空（同频率下拉「选择即保存」惯例）
+      await createProjectBackup(name.length > 0 ? name : undefined);
+      setBackupName("");
       showToast(name.length > 0 ? `已备份「${name}」` : "已备份");
       await loadBackups();
     } catch (err) {
@@ -161,8 +141,6 @@ export function AutoBackupPanel() {
     }
   }
 
-  /** 加载备份（强确认通过后）：restore → toast → 刷新项目数据：config / outline 重拉 + 会话重载（restore 保留 id ⇒
-   * 手动 clearSessions + loadSessions）；失败（409 SCHEMA_VERSION_MISMATCH 等）抛给 ConfirmDialog 显示并保持打开。 */
   async function handleRestore() {
     if (restoreTarget === null) return;
     const res = await restoreProjectBackup(restoreTarget.fileName);
@@ -171,19 +149,15 @@ export function AutoBackupPanel() {
     notifyDataChanged();
     useChatStore.getState().clearSessions();
     void useChatStore.getState().loadSessions();
-    void loadBackups(); // 顶部出现覆盖前自动快照
+    void loadBackups();
   }
 
-  /**
-   * 行内重命名提交：输入 trim 后与原名称一致 → 不发请求直接退出编辑态；空输入 = 清除名称段。
-   * 失败必留反馈：400/404 走行内错误并保持编辑态；编辑态若已被别处清掉则 catch 读 ref 兜底 toast（放 updater 外，避免 StrictMode 双执行）。
-   */
   async function handleRenameSubmit() {
     if (renaming === null || renaming.saving) return;
     const originalName = backups?.find((b) => b.fileName === renaming.fileName)?.name ?? "";
     const trimmed = renaming.value.trim();
     if (trimmed === originalName) {
-      setRenaming(null); // 未变更：视为取消，不发请求
+      setRenaming(null);
       return;
     }
     setRenaming({ ...renaming, saving: true, error: null });
@@ -198,7 +172,6 @@ export function AutoBackupPanel() {
           ? err.message
           : "无法连接服务，重命名失败";
       if (renamingRef.current === null) {
-        // 编辑态已被清掉（行内错误无处可挂）→ 兜底 toast，避免静默失败
         showToast(message, "error");
         return;
       }
@@ -206,8 +179,6 @@ export function AutoBackupPanel() {
     }
   }
 
-  /** 频率下拉选中值：缺省 10 → 「每 10 分钟」；null → 关闭；非枚举脏值（旧数据手工写入，读侧
-   * 原样透传）→ 归为关闭——与服务端定时器 resolveBackupFrequency（非枚举 = 关闭）语义一致 */
   const frequencyValue =
     config === null
       ? ""
@@ -262,13 +233,11 @@ export function AutoBackupPanel() {
         <p className="mt-1 text-xs text-muted-foreground">打开项目后可用</p>
       )}
 
-      {/* 历史备份列表（仅项目打开时渲染；无项目 → 引导文案已在上方） */}
       {config !== null && (
         <div className="mt-3">
           <p className="mb-1 text-xs font-semibold text-muted-foreground">历史备份</p>
           <div className="overflow-hidden rounded-lg border border-border">
             {backupsLoading && backups === null ? (
-              /* 首载骨架（重载不闪骨架：条件含 backups === null） */
               <div className="p-2">
                 <Skeleton active title={false} paragraph={{ rows: 2 }} />
               </div>
@@ -289,18 +258,14 @@ export function AutoBackupPanel() {
               <ul className="divide-y divide-hairline-soft">
                 {backups.map((b) => {
                   const editing = renaming !== null && renaming.fileName === b.fileName;
-                  // 元信息行（设备 + 规模）：小说带统计段、练习区只有设备
                   const meta = formatBackupMeta(b, workspaceKind);
                   return (
                     <li key={b.fileName} className="px-2 py-1.5">
                       <div className="flex items-center gap-2">
-                        {/* 行身份区：时间 + 类型标签 + 自定义名称（完整文件名 title tooltip 保持） */}
                         <span className="min-w-0 flex-1 truncate text-sm" title={b.fileName}>
                           <Typography.Text type="secondary">
                             {formatBackupTime(b.createdAt)}
                           </Typography.Text>
-                          {/* 类型标签：统一中性灰底（DESIGN.md tag 默认 `{colors.surface-muted}`）——
-                              手动/自动的区别由标签文案传达，不用 antd preset 色（全站禁止 preset 蓝） */}
                           <Tag className="ml-1.5">{BACKUP_KIND_LABELS[b.kind]}</Tag>
                           {!editing && b.name !== undefined ? (
                             <Typography.Text strong>{b.name}</Typography.Text>
@@ -311,7 +276,6 @@ export function AutoBackupPanel() {
                           </span>
                         ) : null}
                         {editing ? (
-                          /* 行内编辑态：input（预填当前名称）+ 确认/取消；Enter 提交 / Esc 或失焦取消 */
                           <>
                             <Input
                               autoComplete="off"
@@ -327,8 +291,6 @@ export function AutoBackupPanel() {
                                 else if (e.key === "Escape") setRenaming(null);
                               }}
                               onBlur={() => {
-                                // 竞态守卫：saving 置位后 input 被 disabled，浏览器对聚焦中的禁用元素自动触发 blur——
-                                // 此时**不得**清编辑态，否则异步失败返回时行内错误无处可挂（静默失败）。
                                 if (!renamingRef.current?.saving) setRenaming(null);
                               }}
                               maxLength={MAX_BACKUP_NAME_LENGTH}
@@ -343,7 +305,7 @@ export function AutoBackupPanel() {
                               onClick={() => void handleRenameSubmit()}
                               disabled={renaming.saving}
                               loading={renaming.saving}
-                              onMouseDown={(e) => e.preventDefault()} // 防抢焦点触发 input 失焦取消
+                              onMouseDown={(e) => e.preventDefault()}
                               aria-label="确认重命名"
                               title="确认（Enter）"
                               icon={<CheckOutlined />}
@@ -382,11 +344,9 @@ export function AutoBackupPanel() {
                           </>
                         )}
                       </div>
-                      {/* 元信息行（设备 · 规模）：字段来自 API，UI 不自行解析文件名 */}
                       <p className="mt-0.5 truncate text-xs text-muted-foreground" title={meta}>
                         {meta}
                       </p>
-                      {/* 行内错误提示（400/404 透传服务端 message / 网络失败固定文案），保持编辑态 */}
                       {editing && renaming.error !== null ? (
                         <FieldError className="mt-1">{renaming.error}</FieldError>
                       ) : null}
@@ -399,8 +359,6 @@ export function AutoBackupPanel() {
         </div>
       )}
 
-      {/* 加载强确认（「关键交互」：展示备份时间 + 类型标签 + 名称 + 大小 + 覆盖说明 +
-          后悔药提示）；409 SCHEMA_VERSION_MISMATCH 时 ConfirmDialog 显示服务端 message 保持打开（阻断） */}
       {restoreTarget !== null && (
         <ConfirmDialog
           title="加载备份"

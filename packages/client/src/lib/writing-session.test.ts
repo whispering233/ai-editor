@@ -1,5 +1,3 @@
-// 会话累计口径（`lib/writing-session.ts`）：负增量不扣、空闲超阈值不计时、精确边界、
-// 显示尾段、速率窗口与格式化。契约 = DESIGN.md「当日码字悬浮面板」→「指标计算」。
 import { describe, expect, it } from "vitest";
 import {
   applyActivity,
@@ -22,7 +20,7 @@ describe("applyActivity", () => {
     const state = applyActivity({ chars: 120, typingMs: 2_000, lastEditAt: 1_000 }, -30, 4_000);
     expect(state.chars).toBe(120);
     expect(state.lastEditAt).toBe(4_000);
-    expect(state.typingMs).toBe(5_000); // 原 2000 + 间隔 3000（≤ 阈值）
+    expect(state.typingMs).toBe(5_000);
   });
 
   it("间隔超阈值不计入码字时间（离开后重新起算）", () => {
@@ -55,7 +53,6 @@ describe("formatRate", () => {
   });
 
   it("窗口 = 阈值即可算，四舍五入 + 千分位", () => {
-    // 10 字 / (5000ms = 1/720 小时) = 7200 字/时
     expect(formatRate(10, MIN_RATE_WINDOW_MS)).toBe("7,200");
     expect(formatRate(1_234, 3_600_000)).toBe("1,234");
     expect(formatRate(0, 60_000)).toBe("0");

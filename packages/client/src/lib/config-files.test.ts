@@ -1,4 +1,3 @@
-// 展示层文件清单与服务端白名单必须逐字同序（客户端不 import 那个模块：会连带打进 zod）
 import { CONFIG_FILE_NAMES } from "@whispering233/ai-editor-shared/schemas";
 import { describe, expect, it } from "vitest";
 import { CONFIG_FILE_ENTRIES, configFileEntry } from "./config-files";

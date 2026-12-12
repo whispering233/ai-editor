@@ -1,12 +1,9 @@
-// 通用 TextDiff 的 SSR 走查（仓内无 jsdom；交互只由源码断言 / 浏览器像素承担）
-// 契约：docs/ui/DESIGN.md §Components「text-diff」。
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TextDiff, type TextDiffProps } from "./text-diff";
 
 function render(props: Partial<TextDiffProps> & Pick<TextDiffProps, "oldText" | "newText">): string {
-  // SSR 会在相邻文本节点间插 `<!-- -->`（`+{0} · -{0}`），断言前去掉，避免把 React 实现细节写进契约
   return renderToString(createElement(TextDiff, { ariaLabel: "与当前正文的差异", ...props })).replace(
     /<!-- -->/g,
     "",

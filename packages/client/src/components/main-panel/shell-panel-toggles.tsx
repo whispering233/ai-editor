@@ -1,7 +1,3 @@
-// 整栏开关（DESIGN.md §Layout「三栏」/ §Components `panel-toggle-icon`）：左 / 右栏的收起展开**不在中栏工具栏、也不在任何会伸缩的列里**——
-// 两枚 `PanelToggleButton` 绝对定位于应用根两角（y 恒 12px，左钮 `left:16px` / 右钮 `right:16px`），坐标只由视口决定 ⇒ 拖拽栏宽、
-// 收起 / 展开都不移动、不卸载（焦点保留、连点不丢）；各栏自己让出 48px 槽位（`reserveShellToggle`），内容起点不随收起态跳动。
-// 面板内子栏的开关仍按外端锚定放在 `PanelHeader`（**两套口径不得互换**）。
 import { PanelToggleButton } from "../ui/panel-toggle-button";
 
 export interface ShellPanelTogglesProps {
@@ -11,7 +7,6 @@ export interface ShellPanelTogglesProps {
   onToggleChat: () => void;
 }
 
-/** 视口顶带两角的整栏开关（桌面且非专注模式时由 `AppShell` 常驻渲染） */
 export function ShellPanelToggles({
   sidebarCollapsed,
   chatCollapsed,

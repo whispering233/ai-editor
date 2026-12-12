@@ -1,12 +1,8 @@
-// 今日目标 10×10 网格 SSR 走查（`react-dom/server`，仓内无 jsdom）：
-// 恒 100 格、已填格数随字数变化、百分比可 > 100、容器带可读摘要。
-// 契约依据 = DESIGN.md「码字统计页」→「今日目标」；口径 = lib/writing-goal.ts。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { GOAL_GRID_CELLS } from "../../lib/writing-goal";
 import { GoalGrid } from "./goal-grid";
 
-/** 已填格数（`data-goal-cell` 是网格唯一的测试锚点） */
 function filledCells(html: string): number {
   return (html.match(/data-goal-cell="filled"/g) ?? []).length;
 }

@@ -1,6 +1,3 @@
-// 建立关联对话框的关系类型下拉 + 提交 guard 测试
-// 端点谓词单一实现 = shared `relationTypeAllowedFor`（矩阵本身由 packages/shared/src/utils/relation-type.test.ts 锁），
-// 本测试锁客户端派生：双端收窄 + 两条非矩阵口径（mount 组不进对话框、层级未知的节点源 fail-closed）。
 import { describe, expect, it } from "vitest";
 import {
   HOOK_RELATION_TYPES,
@@ -61,7 +58,6 @@ describe("dialogRelationTypeOptions（双端端点收窄）", () => {
   it("nodeType 缺失 → 不含伏笔三类（fail-closed；shared 谓词此时通配）", () => {
     const options = dialogRelationTypeOptions({ type: "outline_node" }, { type: "hook" });
     for (const t of HOOK_TYPES) expect(options).not.toContain(t);
-    // 反向对照：同端点对上 shared 谓词是通配（客户端更严的理由）
     expect(relationTypeAllowedFor("plants", { type: "outline_node" }, { type: "hook" })).toBe(true);
   });
 

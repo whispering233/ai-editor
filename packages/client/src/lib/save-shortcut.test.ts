@@ -1,4 +1,3 @@
-// 保存快捷键契约测试：谓词判定 + 注册栈后进先出 + keydown 流程（只保存，不生成存档 / 不请求备份端点）。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isSaveShortcut,
@@ -18,7 +17,6 @@ const key = (over: Partial<Parameters<typeof isSaveShortcut>[0]> = {}) => ({
   ...over,
 });
 
-/** 注册栈为模块级状态：用例注册的 handler 逐个在 afterEach 注销，用例间互不污染 */
 const disposers: Array<() => void> = [];
 function register(handler: () => void | Promise<void>): () => void {
   const dispose = registerSaveHandler(handler);
@@ -57,14 +55,14 @@ describe("保存注册栈", () => {
     const first = triggerSaveShortcut();
     expect(first).not.toBeNull();
     await first;
-    expect(calls).toEqual(["inline"]); // 行内编辑晚于页面注册 → 优先
+    expect(calls).toEqual(["inline"]);
 
     unregisterInline();
     await triggerSaveShortcut();
-    expect(calls).toEqual(["inline", "page"]); // 编辑退出 → 回落页面保存
+    expect(calls).toEqual(["inline", "page"]);
 
     unregisterPage();
-    expect(triggerSaveShortcut()).toBeNull(); // 无注册者：本页没有保存动作
+    expect(triggerSaveShortcut()).toBeNull();
     expect(calls).toEqual(["inline", "page"]);
   });
 
@@ -101,7 +99,7 @@ describe("runSaveShortcut（keydown 的流程）", () => {
 
     runSaveShortcut();
     await vi.waitFor(() => expect(saved).toEqual([1]));
-    expect(fetchSpy).not.toHaveBeenCalled(); // 不写 .backups/、不推云端
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("无保存动作：什么都不做（不请求、不提示）", () => {
@@ -122,7 +120,7 @@ describe("runSaveShortcut（keydown 的流程）", () => {
 
     runSaveShortcut();
     await vi.waitFor(() => expect(settled).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 0)); // 让 .then 回调排空
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -144,9 +142,6 @@ describe("runSaveShortcut（keydown 的流程）", () => {
     expect(Object.keys(mod).filter((name) => /archive/i.test(name))).toEqual([]);
   });
 });
-
-// hook 层（useSaveShortcut 的 ref 转发 + enabled 门禁）依赖 React/浏览器运行时，
-// 由纯函数层契约 + 各页面 typecheck 覆盖；vitest 未引入 @testing-library，不做 renderHook。
 
 describe("resolveSaveKeydown（keydown 判定）", () => {
   const event = (

@@ -1,5 +1,3 @@
-// 关系说明表单（受控）：短标签 + 说明。关联页编辑对话框与画布连线抽屉**共用这一份**，
-// 所以字段不写进任何对话框。上限 = `lib/relation-metadata.ts` 的常量；字数由 antd `showCount` 显示。
 import { Input } from "antd";
 import {
   RELATION_DESCRIPTION_MAX,
@@ -7,9 +5,7 @@ import {
   type RelationMetadataDraft,
 } from "../../lib/relation-metadata";
 
-/** 字段块（标签 + 控件；间距由容器 gap 给） */
 const FIELD_CLASS = "flex flex-col gap-1";
-/** 字段标签 */
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
 
 export function RelationMetadataForm({

@@ -1,4 +1,3 @@
-// 实体悬停卡纯函数测试（位置四向 clamp + 三类摘要投影）
 import { describe, expect, it } from "vitest";
 import type { EntityDirectoryItem } from "@whispering233/ai-editor-shared";
 import { entityCardPosition, entitySummaryLines } from "./entity-card";

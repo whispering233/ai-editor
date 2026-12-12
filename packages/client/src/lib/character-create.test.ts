@@ -1,6 +1,3 @@
-// 新建人物弹窗纯函数判据走查
-// 覆盖：必填三项判据（含空白串）→ 载荷裁剪（空值不写键、数字 0 保留、数组过滤）→
-//       重名软提示判据（trim/大小写）→ 面板三选（模板深拷贝独立性 / 从角色复制 / 计数）。
 import { describe, expect, it } from "vitest";
 import { ApiError } from "./api";
 import {
@@ -106,7 +103,7 @@ describe("buildCharacterCreatePayload（姓名走列 / 其余走 data / 面板�
     });
     expect(payload.name).toBe("张三");
     expect(payload.data).toEqual({ role: "主角", description: "青云门弟子", alias: "张铁柱", age: 18 });
-    expect("ability_panel" in payload.data).toBe(false); // 空白面板 → 不写键
+    expect("ability_panel" in payload.data).toBe(false);
   });
 
   it("非空面板 → 深拷贝写入（改返回值不影响源结构）", () => {
@@ -135,7 +132,6 @@ describe("面板三选（空白 / 内置模板 / 从已有角色复制）", () =
     const panel = panelFromTemplate("numeric");
     expect(panel).toEqual([{ name: "基础属性", children: [{ name: "等级" }, { name: "熟练度" }] }]);
     expect(panelNodeCount(panel)).toBe(3);
-    // 独立性：两次派生互不共享引用
     const again = panelFromTemplate("numeric");
     again[0].name = "改过的分组";
     expect(panelFromTemplate("numeric")[0].name).toBe("基础属性");

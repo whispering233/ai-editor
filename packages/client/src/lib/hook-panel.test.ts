@@ -1,10 +1,7 @@
-// hook-panel 纯函数与复合写编排测试：
-// 分组逻辑、依赖链解析（含环守卫/深度限制）、废弃锚点、复合写请求序列（delta → relation → status 同步）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EntitySummary, OutlineTree, ProjectConfig } from "@whispering233/ai-editor-shared";
 import { ApiError, type RelationSummaryItem, type WrittenUnresolvedHookItem } from "./api";
 
-// 部分 mock api：保留 ApiError 真实实现，替换写函数为 spy（断言调用序列与请求体形状）
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
   return {
@@ -47,9 +44,6 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-// ============ fixture ============
-
-/** 列表摘要（summary 字段仅传测试需要的键） */
 function summaryOf(id: string, name: string, status: unknown): EntitySummary {
   return {
     id,
@@ -61,7 +55,6 @@ function summaryOf(id: string, name: string, status: unknown): EntitySummary {
   };
 }
 
-/** 关系 fixture（默认 depends_on：source 依赖 target——「B 依赖 A 先解开」） */
 function rel(
   sourceId: string,
   targetId: string,
@@ -120,12 +113,10 @@ const makeConfig = (currentPosition: string | null): ProjectConfig => ({
   language: "zh",
   schemaVersion: 1,
   currentPosition,
-  deductionNodes: [], // （推演边界字段）
+  deductionNodes: [],
   createdAt: "2026-08-01T10:00:00Z",
   updatedAt: "2026-08-01T10:00:00Z",
 });
-
-// ============ 分组逻辑 ============
 
 describe("hookGroupOf（状态 → 分组）", () => {
   it("planted/progressing → 活跃；resolved → 已回收；abandoned → 已废弃", () => {
@@ -163,12 +154,10 @@ describe("groupHooksByStatus（伏笔池按状态分组）", () => {
   });
 });
 
-// ============ 关系解析 ============
-
 describe("依赖关系解析（depends_on：source 依赖 target）", () => {
   const relations = [
-    rel("hook-2", "hook-1", "depends_on", { s: "玉佩来历", t: "身世之谜" }), // 玉佩来历 依赖 身世之谜
-    rel("hook-3", "hook-2", "depends_on", { s: "断剑认主", t: "玉佩来历" }), // 断剑认主 依赖 玉佩来历
+    rel("hook-2", "hook-1", "depends_on", { s: "玉佩来历", t: "身世之谜" }),
+    rel("hook-3", "hook-2", "depends_on", { s: "断剑认主", t: "玉佩来历" }),
     rel("sc-5", "hook-1", "plants", { s: "入梦", t: "身世之谜" }),
   ];
 
@@ -197,10 +186,7 @@ describe("依赖关系解析（depends_on：source 依赖 target）", () => {
   });
 });
 
-// ============ 依赖链展开 ============
-
 describe("expandDependencyChain（递归依赖链，点击行内「依赖: …」展开）", () => {
- /** 构造 depsOf/names 映射：edges = 直接依赖边（source 依赖 target） */
   function mapsFor(edges: Array<[string, string, string]>): {
     depsOf: Map<string, RelationSummaryItem[]>;
     names: Map<string, string>;
@@ -262,8 +248,6 @@ describe("expandDependencyChain（递归依赖链，点击行内「依赖: …�
   });
 });
 
-// ============ 废弃锚点节点 ============
-
 describe("anchorNodeForAbandon（废弃 Delta 锚定节点——锚点仅章）", () => {
   it("current_position 有效（存在、未软删且为章）→ 优先", () => {
     expect(anchorNodeForAbandon(makeConfig("ch-2"), makeTree())).toBe("ch-2");
@@ -320,8 +304,6 @@ describe("lastChapterNode（锚点仅章：先序最后章）", () => {
   });
 });
 
-// ============ 请求构造 ============
-
 describe("复合写请求构造", () => {
   it("buildStatusDeltaChange：op=set + to 目标状态（不声明 from——物化事实字段，卡 1.9）", () => {
     expect(buildStatusDeltaChange("progressing")).toEqual({
@@ -352,8 +334,6 @@ describe("复合写请求构造", () => {
   });
 });
 
-// ============ 复合写编排（请求序列） ============
-
 describe("runLifecycleWrite（推进/回收复合写序列）", () => {
   it("请求顺序：POST /delta → POST /relation → PUT /entity（status 同步）", async () => {
     mocked.createDelta.mockResolvedValue({ id: "delta-1", applied: {} as never });
@@ -376,7 +356,6 @@ describe("runLifecycleWrite（推进/回收复合写序列）", () => {
       description: "主角发现玉佩秘密",
     });
 
- // delta 请求体：node_id/target_type/target_id/changes/description（snake_case）
     expect(mocked.createDelta).toHaveBeenCalledTimes(1);
     expect(mocked.createDelta).toHaveBeenCalledWith({
       node_id: "sc-12",
@@ -385,7 +364,6 @@ describe("runLifecycleWrite（推进/回收复合写序列）", () => {
       changes: [{ field: "status", op: "set", to: "progressing" }],
       description: "主角发现玉佩秘密",
     });
- // relation 请求体（advances）
     expect(mocked.createRelation).toHaveBeenCalledTimes(1);
     expect(mocked.createRelation).toHaveBeenCalledWith({
       source_type: "outline_node",
@@ -394,12 +372,10 @@ describe("runLifecycleWrite（推进/回收复合写序列）", () => {
       target_id: "hook-1",
       relation_type: "advances",
     });
- // status 同步（语义：data.status 为唯一事实来源）
     expect(mocked.updateEntity).toHaveBeenCalledWith("hook", "hook-1", {
       data: { status: "progressing" },
     });
 
- // 顺序断言：delta → relation → sync（按 mock 调用次序）
     const order = [
       mocked.createDelta.mock.invocationCallOrder[0],
       mocked.createRelation.mock.invocationCallOrder[0],
@@ -475,7 +451,6 @@ describe("runLifecycleWrite（推进/回收复合写序列）", () => {
   });
 
   it("status 同步失败（第 3 步）→ 抛出（半状态：delta/relation 已写、data.status 未同步），后续重试收敛", async () => {
- // 第 1 次提交：delta + relation 成功，PUT 失败（模拟网络抖动/服务端瞬时错误）
     mocked.createDelta.mockResolvedValueOnce({ id: "delta-1", applied: {} as never });
     mocked.createRelation.mockResolvedValueOnce({ id: "rel-1", relation: {} as never });
     mocked.updateEntity.mockRejectedValueOnce(new ApiError("CLIENT_NETWORK_ERROR", "网络请求失败"));
@@ -488,8 +463,6 @@ describe("runLifecycleWrite（推进/回收复合写序列）", () => {
       }),
     ).rejects.toMatchObject({ code: "CLIENT_NETWORK_ERROR" });
 
- // 重试：delta 重复写（op=set 的单点状态，重复写可安全覆盖）+ relation 409 幂等放行 +
- // status 同步成功 → 整体成功
     mocked.createDelta.mockResolvedValueOnce({ id: "delta-2", applied: {} as never });
     mocked.createRelation.mockRejectedValueOnce(
       new ApiError("RELATION_EXISTS", "这条关系已经存在"),
@@ -504,7 +477,6 @@ describe("runLifecycleWrite（推进/回收复合写序列）", () => {
       }),
     ).resolves.toBeUndefined();
 
- // 收敛断言：两次 delta、relation 409 未重写、两次 status 同步（末次成功）
     expect(mocked.createDelta).toHaveBeenCalledTimes(2);
     expect(mocked.createRelation).toHaveBeenCalledTimes(2);
     expect(mocked.updateEntity).toHaveBeenCalledTimes(2);

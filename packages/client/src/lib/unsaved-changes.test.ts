@@ -1,5 +1,3 @@
-// 浏览器形态关窗 / 刷新提示的契约测试（`lib/unsaved-changes.ts`）：
-// 多来源登记、beforeunload 只在有改动时拦、只浏览器形态挂（桌面版走 flush 握手）。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   handleBeforeUnload,
@@ -21,7 +19,7 @@ describe("未落盘登记（多来源）", () => {
     expect(hasUnsavedChanges()).toBe(true);
     setUnsavedChanges("guard", true);
     setUnsavedChanges("chapter", false);
-    expect(hasUnsavedChanges()).toBe(true); // guard 仍脏
+    expect(hasUnsavedChanges()).toBe(true);
     setUnsavedChanges("guard", false);
     expect(hasUnsavedChanges()).toBe(false);
   });

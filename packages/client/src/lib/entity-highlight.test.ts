@@ -1,4 +1,3 @@
-// 内联实体高亮的纯函数测试（契约 = docs/design/96-entity-highlight.md §3–§4）
 import { describe, expect, it } from "vitest";
 import type { EntityDirectoryItem } from "@whispering233/ai-editor-shared";
 import { entityWordToId, toEntityMarkTargets } from "./entity-highlight";

@@ -1,5 +1,3 @@
-// outline-detail 纯函数测试（节点详情页）：data 字段配置（麦基字段集，按层级）、
-// 冲突层次多选切换、场景节点选择器选项（仅 scene 叶子）、引用字段「未设置」值归一
 import { describe, expect, it } from "vitest";
 import type { OutlineNode } from "@whispering233/ai-editor-shared";
 import {
@@ -14,7 +12,6 @@ import {
 } from "./outline-detail";
 import { diffData } from "./entity-detail";
 
-/** 造树：卷1（章1（场1/场2）、章2）+ 根直挂章3（无场景） */
 const tree: OutlineNode[] = [
   {
     id: "vol-1",
@@ -71,7 +68,6 @@ describe("detailFieldsForNodeType（data 字段按层级）", () => {
       "textarea",
       "scene-select",
     ]);
-    // 枚举下拉复用 options / optionsLabels；状态缺省即草稿（服务端 schema 同口径）
     expect(fields[0].options).toEqual(["draft", "revision", "final"]);
     expect(fields[0].optionsLabels?.final).toBe("定稿");
     expect(fields[0].defaultValue).toBe("draft");
@@ -192,21 +188,18 @@ describe("normalizeOutlineDataForm（tags 归一：末行空串 / 前后空格�
     expect(normalizeOutlineDataForm(scalarTags)).toBe(scalarTags);
   });
 
-  // K5 回归：TagsEditor 保留末行空串续输 → 归一后 payload 里不得再出现空串（schema min(1) 会 400）
   it("diffData(normalize(...)) 提交的 tags 不含空串", () => {
     const form = { tags: ["验收线", ""] };
     expect(diffData({}, normalizeOutlineDataForm(form))).toEqual({ tags: ["验收线"] });
     expect(diffData({ tags: ["验收线"] }, normalizeOutlineDataForm(form))).toBeNull();
   });
 
-  // C4 章实际摘要：空串 = 不写该键（空表单不是一次提交），有值 = trim 后进 patches
   it("result_summary：空串 / 纯空白 → 不写该键", () => {
     expect(normalizeOutlineDataForm({ result_summary: "", status: "draft" })).toEqual({
       status: "draft",
     });
     expect(normalizeOutlineDataForm({ result_summary: "   " })).toEqual({});
     expect(normalizeOutlineDataForm({ result_summary: "" })).not.toHaveProperty("result_summary");
-    // 与 tags 归一叠加时两键都不丢口径：空 result_summary 删键、tags 仍去空串
     expect(normalizeOutlineDataForm({ tags: ["主线", ""], result_summary: "  " })).toEqual({
       tags: ["主线"],
     });
@@ -219,7 +212,6 @@ describe("normalizeOutlineDataForm（tags 归一：末行空串 / 前后空格�
     expect(diffData({ result_summary: "主角拿到断剑" }, normalizeOutlineDataForm(form))).toBeNull();
   });
 
-  // 清空已有摘要 = 一次提交（空串 = 清空，与工具侧同口径；删键会被 diffData 当「不提交」）
   it("result_summary：基线有值 + 表单清空 → 写空串（清空进 patches）", () => {
     const baseline = { result_summary: "旧摘要" };
     expect(normalizeOutlineDataForm({ result_summary: "" }, baseline)).toEqual({ result_summary: "" });
@@ -227,7 +219,6 @@ describe("normalizeOutlineDataForm（tags 归一：末行空串 / 前后空格�
     expect(diffData(baseline, normalizeOutlineDataForm({ result_summary: "" }, baseline))).toEqual({
       result_summary: "",
     });
-    // 基线该键为纯空白 = 本来就没摘要 ⇒ 不写该键
     expect(normalizeOutlineDataForm({ result_summary: "" }, { result_summary: "  " })).not.toHaveProperty(
       "result_summary",
     );
@@ -254,7 +245,6 @@ describe("normalizeOutlineDataForm（tags 归一：末行空串 / 前后空格�
   });
 });
 
-// 回归钉：保存路径（handleSave）用的是这个函数——基线丢了就会把「清空实际摘要」再弄丢
 describe("buildOutlineDetailPatch（保存路径：归一再 diff，基线参与）", () => {
   it("基线有值 + 表单清空 → patch 写空串（不是 {} / null）", () => {
     const { normalizedData, dataPatch } = buildOutlineDetailPatch(

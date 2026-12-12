@@ -1,12 +1,7 @@
-// 保存态文案（唯一实现 = components/ui/save-status.tsx）SSR 走查：仓内无 jsdom/@testing-library
-// （既有纪律：不引新依赖），用 `react-dom/server` 直渲染。
-// 契约依据 = `docs/ui/DESIGN.md` §Components「save-status」：四态（idle 不渲染 / 编辑中… / 保存中… /
-// 已保存 · HH:MM，时刻 = 最近一次保存完成的本地时间），字号 / 字色沿用 `text-xs text-muted-foreground`。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SaveStatus, type SaveState } from "./save-status";
 
-/** SSR 在相邻文本节点之间插 `<!-- -->`（模板插值的两段文本）——断言前归一掉 */
 function render(state: SaveState, savedAt: Date | null = null): string {
   return renderToString(<SaveStatus state={state} savedAt={savedAt} />).replace(
     /<!--[^>]*-->/g,

@@ -1,9 +1,3 @@
-// 设置页「备份 → 云端备份」面板（见 docs/api/100-api-cloud.md、docs/ui/DESIGN.md「cloud-backup-panel」）。
-// - 「清除凭据」= 清空 url + username；三件套要么齐、要么全无（凭据不全时不提交 password，判断收敛在 `lib/cloud-config.ts`）。
-// - `/cloud/test` 与 `/cloud/*` 的 400/409/502 文案为中文可读，直接展示。
-// **状态归属**：`status` / 本机份数 / 推送 / 拉取 / 两个对话框都已上提到 `stores/cloud.ts`（左栏「同步云端」是第二个消费者——
-// 两份消费者必须看到同一份状态，否则会出现「角标说冲突、面板说已同步」）；本面板只留表单草稿（切走即弃）。
-
 import { useEffect, useState } from "react";
 import { Button, Input, Switch, Tag, Typography } from "antd";
 import { putCloudConfig, testCloudConnection } from "../../lib/api";
@@ -36,11 +30,9 @@ import { useProjectStore } from "../../stores/project";
 import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { SectionCard } from "../ui/section-card";
 
-/** 节流窗口的小时数（文案插值用；单源 = shared 的 AUTO_PUSH_THROTTLE_MS） */
 const AUTO_PUSH_THROTTLE_HOURS = AUTO_PUSH_THROTTLE_MS / 3_600_000;
 import { FieldError } from "@/components/ui/field-error";
 
-/** 三态文案（`state` → 一句人话；左栏按钮的提示与动作都据此派生） */
 const SYNC_STATE_LABELS: Record<CloudSyncState, string> = {
   unconfigured: "未配置云盘",
   "no-project": "未打开项目",
@@ -54,11 +46,9 @@ const SYNC_STATE_LABELS: Record<CloudSyncState, string> = {
 export function CloudBackupPanel() {
   const showToast = useUiStore((s) => s.showToast);
 
-  /** 云端状态与动作（唯一状态源；与左栏「同步云端」共享） */
   const status = useCloudStore((s) => s.status);
   const statusFailed = useCloudStore((s) => s.statusFailed);
   const localLatest = useCloudStore((s) => s.localLatest);
-  /** 本机份列表读取失败（≠ 真的没有备份；卡 C）——面板据此显示「读取失败」而不是「无备份」 */
   const localUnavailable = useCloudStore((s) => s.localLatestUnavailable);
   const busy = useCloudStore((s) => s.busy);
   const lastError = useCloudStore((s) => s.lastError);
@@ -66,34 +56,26 @@ export function CloudBackupPanel() {
   const push = useCloudStore((s) => s.push);
   const openPullConfirm = useCloudStore((s) => s.openPullConfirm);
 
-  /** 表单草稿（status 就绪后预填；密码恒为空串） */
   const [form, setForm] = useState<CloudConfigForm>({ ...EMPTY_CLOUD_CONFIG_FORM });
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  /** 测试连接失败文案（完整；toast 只显示摘要——长文案在 toast 里会被截断） */
   const [testError, setTestError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
 
   useEffect(() => {
     void refresh().then((next) => {
-      // 首帧预填表单草稿（之后只在「保存成功」时回填，避免清掉用户正在编辑的内容）
       if (next !== null) setForm(cloudConfigFormFrom(next));
     });
   }, [refresh]);
 
   const configured = status?.configured === true;
-  /** 云端最新一份（head = 列表首项；无云端目录/无备份 → null） */
   const remoteHead = status?.remote?.backups[0] ?? null;
-  /** 云端份列表（≤ 云端保留上限；时间倒序） */
   const remoteBackups = status?.remote?.backups.slice(0, MAX_CLOUD_BACKUPS) ?? [];
   const autoPush = status?.autoPush === true;
-  /** 自动推送随备份频率触发（DESIGN.md）：频率为「关闭」时开关开着也不会推 → 开关下给一行提示 */
   const backupFrequencyOff = useProjectStore((s) => s.config?.backupFrequencyMinutes === null);
   const configKind = useProjectStore((s) => s.config?.kind);
   const workspaceKind = resolveWorkspaceKind(configKind);
-  /** 云端那份 vs 本机那份的新旧（行尾徽标；任一侧缺失 → null 不显示） */
   const freshness = compareBackupTime(remoteHead, localLatest);
-  /** 自动推送最近一次失败（`status.local.lastAutoPushError`；成功即消失，只显示一行不弹窗） */
   const autoPushError = status?.local?.lastAutoPushError ?? null;
   const dirty = isCloudConfigDirty(form, status);
   useRegisterDirty(dirty);
@@ -106,7 +88,6 @@ export function CloudBackupPanel() {
     setSaving(true);
     try {
       await putCloudConfig(buildCloudConfigPatch(form));
-      // 保存成功才回填（密码框随之清空）；status 由 store 统一刷新
       const next = await refresh();
       if (next !== null) setForm(cloudConfigFormFrom(next));
       showToast("云端配置已保存");
@@ -123,8 +104,6 @@ export function CloudBackupPanel() {
     setTestError(null);
     try {
       const res = await testCloudConnection();
-      // created = 本次测试顺带在云盘上创建了根目录（首次接入的常见路径）
-      // leftoverWriteTestFile = 云盘不允许删除：连接与写权限都正常，只是测试文件留在根目录（卡 C）
       showToast(
         res.leftoverWriteTestFile === true
           ? "连接成功（云盘不允许删除，根目录残留 .tmp- 测试文件，可手动删除）"
@@ -134,7 +113,7 @@ export function CloudBackupPanel() {
       );
     } catch (err) {
       const message = cloudErrorText(err, "无法连接服务，测试未完成");
-      setTestError(message); // 完整文案落面板（toast 只给摘要）
+      setTestError(message);
       showToast(`${cloudToastText(message)}（完整信息见下方）`, "error");
     } finally {
       setTesting(false);
@@ -145,7 +124,7 @@ export function CloudBackupPanel() {
     setSwitching(true);
     try {
       await putCloudConfig({ autoPush: next });
-      await refresh(); // 只刷状态：不动用户未保存的表单草稿
+      await refresh();
       showToast(next ? "已开启自动推送" : "已关闭自动推送");
     } catch (err) {
       showToast(cloudErrorText(err, "自动推送开关未保存"), "error");
@@ -154,12 +133,10 @@ export function CloudBackupPanel() {
     }
   }
 
-  /** 本机最新份为空时的推送目标提示（缺省推送本机最新一份，服务端解析） */
   const noLocalBackup = localLatest === null;
 
   return (
     <div className="flex flex-col gap-4">
-      {/* ① 账号配置 */}
       <SectionCard title="账号配置">
         <p className="mb-3 text-xs text-muted-foreground">
           把备份 zip 推送到你自己的 WebDAV 云盘（坚果云原生支持；其他云盘可用 rclone / AList 自建桥接）。
@@ -181,8 +158,6 @@ export function CloudBackupPanel() {
             placeholder="用户名（坚果云填注册邮箱）"
             aria-label="WebDAV 用户名"
           />
-          {/* 密码从不回传（安全），输入框恒为空——占位符按「是否已保存」变化，
-              否则用户输完密码保存后看到空框会以为没存上 */}
           <Input.Password
             value={form.password}
             onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
@@ -205,7 +180,6 @@ export function CloudBackupPanel() {
         {!configured && status !== null && !halfFilled && (
           <p className="mt-2 text-xs text-muted-foreground">填写地址与用户名/应用密码并保存后即可测试连接。</p>
         )}
-        {/* 测试连接失败的**完整**文案（可换行；toast 里长文案会被截断，用户反馈过） */}
         {testError !== null && (
           <p className="mt-2 break-all text-xs text-error-text">测试连接失败：{testError}</p>
         )}
@@ -237,7 +211,6 @@ export function CloudBackupPanel() {
         </p>
       </SectionCard>
 
-      {/* ② 自动推送 */}
       <SectionCard title="自动推送">
         <p className="mb-2 text-xs text-muted-foreground">
           随自动备份频率触发：创作数据（正文、参考资料、大纲、项目设置、项目规则、本书提示词）有变更、且最新备份已涵盖时才推，两次自动推送至少间隔 {AUTO_PUSH_THROTTLE_HOURS} 小时；关闭项目与手动备份后各额外触发一次，
@@ -255,7 +228,6 @@ export function CloudBackupPanel() {
           <span className="text-sm">{autoPush ? "已开启" : "已关闭"}</span>
           {!configured && <span className="text-xs text-muted-foreground">先完成账号配置</span>}
         </div>
-        {/* 条件提示（不弹窗、不禁用开关）：开着自动推送但备份频率为「关闭」→ 排程不成立 */}
         {autoPush && backupFrequencyOff && (
           <p className="mt-2 text-xs text-muted-foreground">
             当前自动备份频率为「关闭」→ 自动推送不会触发（至少选一个备份频率）
@@ -263,10 +235,7 @@ export function CloudBackupPanel() {
         )}
       </SectionCard>
 
-      {/* ③ 同步状态（状态行 + 云端份列表 + 推送 / 拉取） */}
       <SectionCard title="同步状态">
-        {/* 三行 **同字段同顺序**（时间 · 类型 · 标签 · 设备 · 统计 · 大小），行尾给「云端更新 / 本机更新 / 相同」
-            的相对判定——用户不必自己比时间（2026-09 反馈：原先三行各说各话，看不出哪份更新） */}
         <div className="flex flex-col gap-1 text-xs text-muted-foreground">
           <span className="flex flex-wrap items-baseline gap-x-1.5">
             <span className="shrink-0">云端最新份</span>
@@ -304,7 +273,6 @@ export function CloudBackupPanel() {
           </span>
         </div>
 
-        {/* 有改动未进最新备份（卡 B）：一行提示，不弹窗——自动路径在该状态跳过不推，用户可点「立即备份」 */}
         {status?.local?.backupStale === true && (
           <p className="mt-2 text-xs text-muted-foreground">
             本机有改动未进最新备份（最新备份：{status.local.latestBackupFileName ?? "（还没有备份）"}）——云端只会上传旧份，
@@ -312,7 +280,6 @@ export function CloudBackupPanel() {
           </p>
         )}
 
-        {/* 自动推送失败：一行，不弹窗；任何一次推送成功后消失（唯一清除点 = pushBackup 成功写） */}
         {autoPushError !== null && (
           <FieldError className="mt-2">
             自动推送失败（{formatBackupTime(autoPushError.at)} · {autoPushError.code}）：{autoPushError.message}
@@ -322,7 +289,6 @@ export function CloudBackupPanel() {
           </FieldError>
         )}
 
-        {/* 云端份列表（≤5 行 = 云端保留上限；行尾标「云端最新」、行内可拉取任一份） */}
         {remoteBackups.length > 0 && (
           <ul className="mt-3 divide-y divide-hairline-soft rounded-lg border border-border">
             {remoteBackups.map((entry, index) => (
@@ -363,7 +329,6 @@ export function CloudBackupPanel() {
           )}
         </div>
 
-        {/* 动作失败文案（推送/拉取）：toast 会消失，行内留一份可回看；冲突另开裁决框 */}
         {lastError !== null && <FieldError className="mt-2">{lastError}</FieldError>}
       </SectionCard>
     </div>

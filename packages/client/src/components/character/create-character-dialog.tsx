@@ -1,7 +1,3 @@
-// 新建人物弹窗：契约 = `docs/ui/DESIGN.md` §数据展示 `character-create-dialog` 与 `character-workbench`（左栏行头「+ 新建」`button-primary`、受控 `Dialog`、不新增色值字号）。
-// `description` 必填 = **仅前端**、能力面板结构见 `docs/db/10-db-novel.md`「人物 data 分层」。
-// 分层：`CreateCharacterFormView` = 纯展示（SSR 走查用，仓内无 jsdom）；`CreateCharacterDialog` = 容器（取数 / 提交）。
-// 单窗两段（基础信息 / 可选字段 / 能力面板），不做多步向导；能力面板三选 = 空白 / 内置模板 / 从已有角色复制。
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Button, Input, Select } from "antd";
 import type { AbilityPanelNode, EntitySummary } from "@whispering233/ai-editor-shared";
@@ -37,32 +33,25 @@ import { FieldError } from "@/components/ui/field-error";
 import { Field } from "@/components/ui/field";
 import { SaveError } from "@/components/ui/save-error";
 
-/** 模板下拉项：排除 `blank`（与「空白面板」模式重复） */
 const TEMPLATE_OPTIONS = PANEL_TEMPLATES.filter((t) => t.id !== "blank");
 
 const NO_ERRORS: CharacterCreateErrors = { name: null, role: null, description: null };
 
-/** 弹窗字段标签（与详情页同款字色/字重；DESIGN `section-title` 之下的一档） */
 const SECTION_LABEL_CLASS = "text-sm font-medium text-foreground";
 
 export interface CreateCharacterFormViewProps {
   name: string;
   onNameChange: (value: string) => void;
-  /** 基础信息区 + 可选字段区的值（`role`/`description` + 可变字段） */
   values: Record<string, unknown>;
   onFieldChange: (key: string, value: unknown) => void;
   errors: CharacterCreateErrors;
-  /** 重名软提示（命中时给既有条目原文名；不阻断提交） */
   duplicateName: string | null;
   panelChoice: PanelChoice;
   onPanelChoiceChange: (patch: Partial<PanelChoice>) => void;
-  /** 「从已有角色复制」候选（`null` = 未加载） */
   copyCandidates: EntitySummary[] | null;
   copyLoading: boolean;
   copyError: string | null;
-  /** 已解析的面板结构（预览计数用） */
   panel: AbilityPanelNode[];
-  /** 面板区提示（如「该角色没有能力面板结构」；`null` = 不提示） */
   panelHint: string | null;
   submitting: boolean;
   submitError: string | null;
@@ -70,7 +59,6 @@ export interface CreateCharacterFormViewProps {
   onCancel: () => void;
 }
 
-/** 新建人物表单视图（纯展示：无 effect、无请求——SSR 可直渲染） */
 export function CreateCharacterFormView(props: CreateCharacterFormViewProps) {
   return (
     <Dialog open onOpenChange={(v) => !v && props.onCancel()}>
@@ -84,7 +72,6 @@ export function CreateCharacterFormView(props: CreateCharacterFormViewProps) {
   );
 }
 
-/** 新建人物表单内容体（纯展示：无 effect、无请求；portal 不能在 SSR 渲染，故拆出本层供 `renderToString` 走查） */
 export function CreateCharacterFormBody({
   name,
   onNameChange,
@@ -104,7 +91,6 @@ export function CreateCharacterFormBody({
   onSubmit,
   onCancel,
 }: CreateCharacterFormViewProps) {
-  // 弹窗自持两段标题（必填段 / 可选段）：分段仅服务“留空不写 data”的边界，不是数据层可变性分区
   const basicsFields = characterFieldsByKeys(CHARACTER_BASICS_DATA_KEYS);
   const mutableFields = characterFieldsByKeys(CHARACTER_MUTABLE_DATA_KEYS);
   const panelCount = panelNodeCount(panel);
@@ -113,7 +99,6 @@ export function CreateCharacterFormBody({
 
   return (
     <form id="create-character-form" onSubmit={onSubmit} className="flex flex-col gap-4">
-      {/* 段 1：基础信息（必填三项） */}
       <div className="flex flex-col gap-3">
         <p className={SECTION_LABEL_CLASS}>基础信息</p>
         <Field label="姓名" id="create-character-name">
@@ -133,13 +118,11 @@ export function CreateCharacterFormBody({
         />
       </div>
 
-      {/* 段 2：可选字段（留空即不写入 data） */}
       <div className="flex flex-col gap-3 border-t border-border pt-3">
         <p className={SECTION_LABEL_CLASS}>可选字段</p>
         <CharacterFieldsForm fields={mutableFields} values={values} onChange={onFieldChange} />
       </div>
 
-      {/* 段 3：能力面板（三选；结构快照深拷贝） */}
       <div className="flex flex-col gap-2 border-t border-border pt-3">
         <p className={SECTION_LABEL_CLASS}>能力面板</p>
         <div className="flex flex-wrap items-center gap-2">
@@ -188,7 +171,6 @@ export function CreateCharacterFormBody({
         )}
       </div>
 
-      {/* 重名软提示（不阻断）+ 提交错误 */}
       {duplicateName !== null && (
         <p className="text-xs text-muted-foreground">已有同名角色：{duplicateName}（仍可创建）</p>
       )}
@@ -204,8 +186,6 @@ export function CreateCharacterFormBody({
   );
 }
 
-/** 新建人物弹窗容器：取候选角色（同时供重名判据 + 复制来源）、解析所选面板、提交 `POST /entity/character`。
- * 成功后关闭弹窗并把新角色 id 交回调用方（工作台负责选中与左栏刷新）。 */
 export function CreateCharacterDialog({
   open,
   onOpenChange,
@@ -229,7 +209,6 @@ export function CreateCharacterDialog({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // 打开即重置（上次残留不带到下一次）+ 拉候选角色（重名判据与复制来源共用一份）
   useEffect(() => {
     if (!open) return;
     setName("");
@@ -253,7 +232,6 @@ export function CreateCharacterDialog({
     };
   }, [open]);
 
-  // 复制来源：选中即读源角色详情取面板结构（深拷贝快照）
   useEffect(() => {
     if (panelChoice.mode !== "copy" || panelChoice.sourceId === "") return;
     const sourceId = panelChoice.sourceId;
@@ -309,7 +287,6 @@ export function CreateCharacterDialog({
     [characters, name],
   );
 
-  /** 面板来源变化：切到模板时预选首个模板；其余按 patch 合并 */
   function handlePanelChoiceChange(patch: Partial<PanelChoice>): void {
     setPanelChoice((prev) => {
       const next = { ...prev, ...patch };
@@ -322,7 +299,6 @@ export function CreateCharacterDialog({
 
   function handleFieldChange(key: string, value: unknown): void {
     setValues((prev) => ({ ...prev, [key]: value }));
-    // 错误态随输入即时消解（首次提交前的 errors 恒为空，不会误报）
     setErrors((prev) => {
       if (prev[key as keyof CharacterCreateErrors] === undefined) return prev;
       if (key === "role" || key === "description") return { ...prev, [key]: null };

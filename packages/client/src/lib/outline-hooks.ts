@@ -1,44 +1,28 @@
-// 大纲节点伏笔标记纯函数
-// 数据流：Outline.tsx 并行三请求（GET /relation，source_type=outline_node，relation_type 单值）→
-// 本模块 buildNodeHookMarks 聚合为「节点 id → 标记列表」→ 节点行 title 尾紧凑徽标渲染
 import { HOOK_RELATION_TYPES } from "@whispering233/ai-editor-shared";
 import type { RelationSummaryItem } from "./api";
 
-/** 伏笔标记关系类型（plants 埋下 / advances 推进 / resolves 回收；source = outline_node）
- * —— **派生自 shared `HOOK_RELATION_TYPES`**（禁止手抄：项目规则「关系类型清单单一来源」） */
 export const HOOK_MARK_TYPES = HOOK_RELATION_TYPES;
 
-/** 单个标记类型（运行时值 = HOOK_MARK_TYPES 元素） */
 export type HookMarkType = (typeof HOOK_MARK_TYPES)[number];
 
-/** 单个节点标记：类型 + 对端伏笔（联表 targetName 优先、id 兜底——同 dependencyNames 口径） */
 export interface NodeHookMark {
   relationType: HookMarkType;
- /** 对端伏笔 id（relation targetId） */
   hookId: string;
- /** 对端伏笔名（联表 targetName 优先；缺省 targetId） */
   hookName: string;
 }
 
-/** 标记类型展示序（生命周期序：埋下 → 推进 → 回收；同节点多标记排列确定化）——同 shared 常量 */
 export const HOOK_MARK_TYPE_ORDER: readonly HookMarkType[] = HOOK_RELATION_TYPES;
 
-/** 类型 → 排序位（类型序 + 稳定排序用；未知类型置尾） */
 function typeRank(relationType: string): number {
   const idx = HOOK_MARK_TYPE_ORDER.indexOf(relationType as HookMarkType);
   return idx === -1 ? HOOK_MARK_TYPE_ORDER.length : idx;
 }
 
-/**
- * 关系行 → 节点标记映射：只收 `relation_type` ∈ plants/advances/resolves 且 `source_type` = outline_node、`target_type` = hook 的关系
- *（其余不构成标记，纯函数内再做形状校验防脏数据）；名称 `targetName` 优先、缺省 `targetId`，按类型序 → 名称 → id 稳定排序。
- */
 export function buildNodeHookMarks(
   relations: readonly RelationSummaryItem[],
 ): Map<string, NodeHookMark[]> {
   const marksByNode = new Map<string, NodeHookMark[]>();
   for (const r of relations) {
- // 形状防御：类型必须属于标记集、且符合 「outline_node → hook」方向（source 节点侧）
     if (!HOOK_MARK_TYPES.includes(r.relationType as HookMarkType)) continue;
     if (r.sourceType !== "outline_node" || r.targetType !== "hook") continue;
     const mark: NodeHookMark = {
@@ -50,7 +34,6 @@ export function buildNodeHookMarks(
     if (list === undefined) marksByNode.set(r.sourceId, [mark]);
     else list.push(mark);
   }
- // 稳定排序（同节点多标记排列确定化；名称相同 → id 兜底保证全序）
   for (const list of marksByNode.values()) {
     list.sort(
       (a, b) =>

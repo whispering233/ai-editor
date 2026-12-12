@@ -1,7 +1,3 @@
-// 三列对照（见 docs/ui/DESIGN.md「deduction-page」）：`grid` + `repeat(auto-fit, minmax({DEDUCTION_COLUMN_MIN_WIDTH}px, 1fr))` + `gap-3`。
-// - 列宽下限是 shared 常量（页面不写死像素）；**宽度只决定排几列**（不够自然折成两列 / 一列堆叠），不弹 Segmented、不做列内滚动。
-// - **只有末轮才渲染「选这条」**：select 端点也只接受末轮，回看历史轮时不传 `onSelect`（三列只读）——UI 不留必定 400 的入口。
-// - 三列只读、候选不可编辑（要改就「选这条 → 存为副大纲」再改）；已选中列 = 1px `{colors.primary}` 描边、列头随主色。
 import { Button } from "antd";
 import type { DeductionChapter, DeductionRound } from "@whispering233/ai-editor-shared";
 import {
@@ -12,7 +8,6 @@ import {
 import { TypeChip } from "../ui/tag-chip";
 import { cn } from "@/lib/utils";
 
-/** 列宽下限交给 `minmax()`（shared 常量单源） */
 const GRID_STYLE = {
   gridTemplateColumns: `repeat(auto-fit, minmax(${DEDUCTION_COLUMN_MIN_WIDTH}px, 1fr))`,
   alignItems: "start",
@@ -20,13 +15,10 @@ const GRID_STYLE = {
 
 export interface DeductionColumnsProps {
   round: DeductionRound;
-  /** 末轮才传：点「选这条」提交该列候选；不传 = 历史轮回看（三列只读，列底不渲染按钮） */
   onSelect?: (candidateId: string) => void;
-  /** 选中提交在途：列底按钮禁用（防连点） */
   selecting?: boolean;
 }
 
-/** 一条章骨架（章号 = 候选内序号 1-based；摘要最多 3 行，`title` 给全文） */
 function DeductionChapterItem({ chapter }: { chapter: DeductionChapter }) {
   return (
     <li className="flex flex-col gap-1">
@@ -57,7 +49,6 @@ function DeductionChapterItem({ chapter }: { chapter: DeductionChapter }) {
   );
 }
 
-/** 三列对照（候选数由服务端固定，本组件按数组渲染，不补不裁） */
 export function DeductionColumns({ round, onSelect, selecting = false }: DeductionColumnsProps) {
   return (
     <div className="grid gap-3" style={GRID_STYLE}>

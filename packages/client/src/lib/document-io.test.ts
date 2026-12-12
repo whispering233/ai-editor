@@ -1,9 +1,3 @@
-// 正文导入导出通用件（2026-11 补单章 TXT）走查：md 往返有损判定、块 JSON 浅校验 / 空文档分支、
-// 导入分派（坏 JSON → 可见错误 / md 有损 → 先确认 / 无差异 → 直接覆盖）、单章 TXT 导出（标题回退 / 两种排版 /
-// 空内容 / 文件名 / 非法 JSON 不抛）。契约 docs/api/110-api-manuscript.md「导入导出（无端点）」。
-// （文件名 sanitize 的用例已随实现搬到 shared `utils/file-name.test.ts`）
-// 「块 JSON ↔ md」由持有编辑器实例的一侧以函数参数传入，本文件用 stub 替代（仓内无 jsdom，真实互转
-// 与下载的系统文件行为由浏览器走查承担——同 tasks.md 口径）。
 import { describe, expect, it } from "vitest";
 import {
   chapterTxtLabel,
@@ -47,7 +41,7 @@ describe("exportDocumentMarkdown（有损：文件名 + 有损提示）", () => 
       return "# 标题\n\n第一段\n";
     });
     expect(file).toEqual({ fileName: "第一章 起点.md", body: "# 标题\n\n第一段\n" });
-    expect(calls).toEqual(["[]"]); // 转换拿到的就是待导出内容（本文件不自己解析块）
+    expect(calls).toEqual(["[]"]);
   });
 
   it("有损提示文案覆盖 md 的四种无表达结构（导出前必须给用户看）", () => {
@@ -95,7 +89,6 @@ describe("documentJsonToPlainText（块 JSON → 正文投影）", () => {
 });
 
 describe("exportDocumentTxt（单章纯文本：shared buildNovelTxt / novelTxtFileName）", () => {
-  /** 两段正文的块 JSON（投影 = 段间空行，与 content_text 同源口径） */
   const blocks = JSON.stringify([
     { type: "paragraph", content: [{ type: "text", text: "第一段", styles: {} }] },
     { type: "paragraph", content: [{ type: "text", text: "第二段", styles: {} }] },
@@ -168,7 +161,6 @@ describe("markdownImportCheck（原文 vs 解析后回写的往返比对）", ()
   });
 
   it("颜色（HTML 行内样式）与嵌套（缩进）无法回写 → 报有损并给出条数", () => {
-    // 原文两处 md 表达不了：颜色包裹 + 非列表块的子块缩进（导出 md 时会被摊平）
     const original = '<span style="color:red">红字</span>\n\n母块\n  子块\n';
     const roundTripped = "红字\n\n母块\n子块\n";
     expect(markdownImportCheck(original, roundTripped)).toEqual({
@@ -206,7 +198,6 @@ describe("parseDocumentJson（导入浅校验：isBlockArray 口径）", () => {
 
 describe("planDocumentImport（导入分派：json 浅校验 / md 往返比对）", () => {
   const parsedBlockJson = '[{"type":"paragraph","content":"导入的正文"}]';
-  /** 编辑器解析 stub（真实互转由浏览器走查保证）：content 固定，roundTripped 由用例给 */
   function parseStub(roundTripped: string | ((markdown: string) => string)) {
     return (markdown: string) => ({
       content: parsedBlockJson,
@@ -236,7 +227,7 @@ describe("planDocumentImport（导入分派：json 浅校验 / md 往返比对�
   });
 
   it(".md / .txt 有差异 → confirm-lossy（列条数；用户确认前不落地）", () => {
-    const lossy = parseStub("红字\n"); // 编辑器回写时丢掉 HTML 颜色包裹
+    const lossy = parseStub("红字\n");
     expect(planDocumentImport("章.md", '<span style="color:red">红字</span>\n', lossy)).toEqual({
       action: "confirm-lossy",
       content: parsedBlockJson,
@@ -264,7 +255,6 @@ describe("decodeTextFileBytes（编码：先 UTF-8 严格，失败回落 GB18030
   });
 
   it("GB18030 字节（非法 UTF-8 序列）→ 回落解码出可读中文", () => {
-    // 你 好 的 GBK / GB18030 编码：0xC4 0xE3 / 0xBA 0xC3（0xC4 0xE3 不是合法 UTF-8 起始）
     const bytes = new Uint8Array([0xc4, 0xe3, 0xba, 0xc3]);
     expect(decodeTextFileBytes(bytes.buffer as ArrayBuffer)).toBe("你好");
   });

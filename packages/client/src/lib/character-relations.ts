@@ -1,64 +1,46 @@
-// 人物关系网 / 其他关联分区纯函数。契约：`docs/ui/DESIGN.md` §数据展示 `character-relations`（分组 + 方向箭头 + 对称关系去重 +
-// 「其他关联」折叠区）与 `docs/design/10-data-model.md` §14（关系网 = `relation_records`，**不参与 computeState**，故都在 tab 之下）。
-// 分区判据 = **另一端端点类型**（另一端是 `character` → 关系网；否则 → 其他关联）——不维护白名单，新增人↔人关系类型自动落对分区。
-// 本模块只做数据整形（分区/分组/去重/排序/文案），不碰 DOM、不发请求（仓内无 jsdom）。
 import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
 import type { EntityType } from "@whispering233/ai-editor-shared";
 import type { RelationSummaryItem } from "./api";
 import { entityDetailPath } from "./entity-paths";
 import { relationTypeLabel } from "./entity-detail";
 
-/** 人↔人关系类型（关系网区「+ 添加人物关系」下拉集）= 注册表 `group === "character"` 派生（`ally`/`rival`/`mentor`/`family`/`kills`）；
- * 序 = `RELATION_TYPES` 序。 */
 export const INTER_CHARACTER_RELATION_TYPES: readonly string[] = RELATION_TYPES.filter(
   (t) => RELATION_TYPE_META[t].group === "character",
 );
 
-/** 对称关系类型（语义对称，不区分方向）= 注册表 `symmetric` 派生（`ally`/`rival`/`family`）：同时存在 A→B 与 B→A 两条边时**合并显示一行 + 「双向」徽标**。 **仅显示层去重**——不自动建反边（不做双写）；
- * 删行只删其中一条（见 `characterRelationDeleteDescription`）。 `mentor`（师徒）/ `kills` 有向，不去重。 */
 export const SYMMETRIC_CHARACTER_RELATION_TYPES: readonly string[] = RELATION_TYPES.filter(
   (t) => RELATION_TYPE_META[t].symmetric === true,
 );
 
-/** 关系端点（另一端） */
 export interface CharacterRelationEndpoint {
   type: string;
   id: string;
   name: string;
 }
 
-/** 行方向：out = 本角色 → 对方；in = 对方 → 本角色；both = 对称关系的双向合并行；self = 自环 */
 export type CharacterRelationDirection = "out" | "in" | "both" | "self";
 
-/** 关系网/其他关联的一行 */
 export interface CharacterRelationRow {
-  /** 行 key（含类型与端点，稳定） */
   key: string;
-  /** 删除目标：本行代表的那条边（**合并行 = 本角色为 source 的那条**） */
   relationId: string;
   relationType: string;
   other: CharacterRelationEndpoint;
   direction: CharacterRelationDirection;
-  /** `metadata` 备注（无内容 → null） */
   note: string | null;
 }
 
-/** 按关系类型分组的关系网内容（组序 = `RELATION_TYPES` 序，未知类型置尾） */
 export interface CharacterRelationGroup {
   relationType: string;
   rows: CharacterRelationRow[];
 }
 
-/** 「另一端」备注截断长度（长 metadata 会撑破行布局） */
 export const RELATION_NOTE_MAX_LENGTH = 120;
 
-/** 关系视角入参（行构造统一入口：自环名称需要本角色名） */
 export interface CharacterRelationSelf {
   selfId: string;
   selfName: string;
 }
 
-/** 方向判据（本角色为 source 且对方不是自己 → out；反之 in；两端都是自己 → self；都不是 → null） */
 function directionOf(
   relation: RelationSummaryItem,
   selfId: string,
@@ -71,8 +53,6 @@ function directionOf(
   return null;
 }
 
-/** 另一端端点（另一端 = 不是本角色的那一端；自环时两端都是自己 → 返回本角色自身）。名称：联表 `targetName`/`sourceName` 优先，
- * 缺省用 id（与既有 `relationEndpointName` 同口径）；自环/两端同 id 时用本角色名（联表值优先——它是权威展示名）。 */
 export function relationOtherEndpoint(
   relation: RelationSummaryItem,
   self: CharacterRelationSelf,
@@ -100,7 +80,6 @@ export function relationOtherEndpoint(
   };
 }
 
-/** `metadata` → 备注行（`label` 字符串优先；否则紧凑 JSON；空对象/非对象 → null）。防御：解析失败不抛错 */
 export function characterRelationNote(metadata: unknown): string | null {
   if (metadata === null || typeof metadata !== "object" || Array.isArray(metadata)) return null;
   const record = metadata as Record<string, unknown>;
@@ -119,8 +98,6 @@ export function characterRelationNote(metadata: unknown): string | null {
   }
 }
 
-/** 分区（另一端端点类型）：`network` = 另一端是 `character`；`other` = 其余（`appears_in`/`belongs_to`/`owns`/`masters`…）。
- * 两端都不是本角色的脏数据（1 跳查询不应出现）→ 归入 `other`（不静默丢数据）。 */
 export function partitionCharacterRelations(
   relations: readonly RelationSummaryItem[],
   self: CharacterRelationSelf,
@@ -135,13 +112,11 @@ export function partitionCharacterRelations(
   return { network, other };
 }
 
-/** 类型序（`RELATION_TYPES` 下标；未知类型置尾，同尾按名称稳定） */
 function relationTypeRank(relationType: string): number {
   const index = RELATION_TYPES.indexOf(relationType as (typeof RELATION_TYPES)[number]);
   return index === -1 ? RELATION_TYPES.length : index;
 }
 
-/** 行比较器（对方姓名 → 对方 id → 方向 → relationId，全序稳定） */
 const DIRECTION_RANK: Record<CharacterRelationDirection, number> = {
   out: 0,
   both: 1,
@@ -158,7 +133,6 @@ function compareRows(a: CharacterRelationRow, b: CharacterRelationRow): number {
   );
 }
 
-/** 边 → 行（方向为 null 的脏数据 → null，调用方跳过） */
 function toRow(
   relation: RelationSummaryItem,
   self: CharacterRelationSelf,
@@ -176,15 +150,10 @@ function toRow(
   };
 }
 
-/**
- * 关系网 → 按关系类型分组的行：类型序（`RELATION_TYPES`）稳定 + 组内按对方姓名排序；对称类型的同一 (类型, 对方)
- * 合并成 `direction: "both"` 一行（`relationId` / 备注取 out 边），有向类型不去重、自环单独一行不参与合并。
- */
 export function buildCharacterRelationGroups(
   network: readonly RelationSummaryItem[],
   self: CharacterRelationSelf,
 ): CharacterRelationGroup[] {
-  /** (类型, 对方 id) → { out, in, self } 边桶 */
   interface Bucket {
     out: RelationSummaryItem[];
     in: RelationSummaryItem[];
@@ -195,7 +164,7 @@ export function buildCharacterRelationGroups(
   for (const relation of network) {
     const direction = directionOf(relation, self.selfId);
     const endpoint = relationOtherEndpoint(relation, self);
-    if (direction === null || endpoint === null) continue; // 脏数据（两端都不是本角色）——分区已兜进 other
+    if (direction === null || endpoint === null) continue;
     let buckets = byType.get(relation.relationType);
     if (buckets === undefined) {
       buckets = new Map();
@@ -225,7 +194,7 @@ export function buildCharacterRelationGroups(
         const inbound = bucket.in[0];
         rows.push({
           key: `${relationType}:both:${out.id}:${inbound.id}`,
-          relationId: out.id, // 删除删本角色为 source 的那条（文案已声明只删一条）
+          relationId: out.id,
           relationType,
           other: bucket.other,
           direction: "both",
@@ -249,7 +218,6 @@ export function buildCharacterRelationGroups(
   return groups;
 }
 
-/** 其他关联 → 行（**不去重、不分组**；按类型序 → 对方姓名稳定排序） */
 export function buildOtherRelationRows(
   other: readonly RelationSummaryItem[],
   self: CharacterRelationSelf,
@@ -269,19 +237,12 @@ export function buildOtherRelationRows(
   return rows;
 }
 
-/** 端点 → **anchor href（hash 路由，含 `#` 前缀）**：实体类型（含 event/timepoint/reference 各宿主段）→ `entityDetailPath`；大纲节点 → `#/outline/:nodeId`；
- * 其余未知类型 → null（不可点，渲染纯文本）。**必须带回 `#`**：裸路径 href 会触发整页导航（丢路由）；`entityDetailPath` 是 `navigate()` 用的路径，二者语义不同。 */
 export function relationEndpointHref(type: string, id: string): string | null {
   if (type === "outline_node") return `#/outline/${id}`;
   if (!(ENTITY_TYPES as readonly string[]).includes(type)) return null;
   return `#${entityDetailPath(type as EntityType, id)}`;
 }
 
-/**
- * 删除确认文案（列出被删那条边的三段式）：
- * - `both`（合并行）额外声明「双向显示由两条独立的边合成，本次只删其中一条」——避免用户以为删掉了整段关系；
- * - `in` 方向按「对方 类型 本角色」书写（与既有详情页文案同构）。
- */
 export function characterRelationDeleteDescription(
   row: CharacterRelationRow,
   selfName: string,

@@ -1,10 +1,3 @@
-// 写作页（`#/writing` / `#/writing/:chapterId`）SSR 走查（仓内无 jsdom，同 pages/practice.test.tsx 惯例）。
-// 契约 = docs/ui/DESIGN.md `writing-page` + §Layout「写作页的中栏内分栏」「页头常驻」。
-//
-// writing-2 起本页 = rail（固定 240px）+ 正文列；窄屏两级互斥、专注模式隐藏 rail / 返回条。
-// `useMediaQuery` 的 useState 初始化器读 `window.matchMedia`，SSR 下直接跑会崩 ⇒ 用 `vi.hoisted`
-// 变量 mock（浏览器行为不变；测试只切 desktop / narrow 两态）。
-// 有 id 的用例在 SSR 下不跑 effect ⇒ 只有编辑面板的加载骨架（不发请求）。
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -41,7 +34,6 @@ const volume = (id: string, title: string, children: OutlineChapter[]): OutlineV
   children,
 });
 
-/** 卷1（ch-1、ch-2）+ 卷2（ch-3） */
 const OUTLINE: OutlineTree = {
   id: "root",
   type: "root",
@@ -88,10 +80,6 @@ interface RenderOptions {
   desktop?: boolean;
 }
 
-/**
- * SSR 预置 store：zustand 的服务端快照取 `getInitialState()`（不是 `getState()`）——`setState` 对
- * `renderToString` 无效，故本用例直接往初始 state 对象（`getInitialState()` 返回的就是它）上写。
- */
 function render({
   chapterId,
   outline = OUTLINE,
@@ -134,26 +122,21 @@ describe("写作页 · 桌面（rail + 正文列）", () => {
   it("全高分栏外壳（抵消中栏 p-6）+ rail 240px + 右边界手柄与收起按钮 + 正文列吸收剩余宽度", () => {
     const html = render();
     expect(html).toContain("-m-6 flex h-[calc(100%+3rem)] min-h-0 overflow-hidden");
-    // 桌面端正文列 pt-0：页头 `-mx-6` 穿透后分割线全幅（DESIGN.md §Layout「工作台子栏页头」）
     expect(html).toContain("flex min-h-0 min-w-0 flex-1 flex-col p-6 pt-0");
     expect(html).toContain("width:240px");
-    // 分栏线归 rail 自己的 border-r（手柄不再画线，DESIGN.md §Layout「分栏边线单所有权」）
     expect(html).toContain("border-r border-border");
     expect(html).toContain(">卷章<");
     expect(html).toContain("第1卷");
     expect(html).toContain("第1章");
     expect(html).toContain("2章");
-    // 展开态 = 右边界 6px 手柄 + rail 页头标题行最左的收起按钮（外端锚定：两枚钮各在最外端）
     expect(html).toContain('aria-label="调整卷章导航栏宽度"');
     expect(html).toContain('role="separator"');
     expect(html).toContain('aria-label="收起卷章导航栏"');
     expect(html).not.toContain('aria-label="展开卷章导航栏"');
-    // 普通 `icon-button` 表皮 + 静态面板图形（左栏 ⇒ 竖线靠左），不是圆钮、也不是整栏双箭头
     expect(html).toContain('viewBox="0 0 24 24"');
     expect(html).toContain('d="M9 4 V20"');
     expect(html).not.toContain("ant-btn-circle");
     expect(html).not.toContain("anticon-double-left");
-    // 两栏都开：左钮 = 最左可见列（rail）页头标题行最左，在「卷章」标题之前
     expect(html.indexOf('aria-label="收起卷章导航栏"')).toBeLessThan(
       html.indexOf(">卷章<"),
     );
@@ -165,7 +148,6 @@ describe("写作页 · 桌面（rail + 正文列）", () => {
     expect(html).toContain("truncate text-base font-semibold");
     expect(html).toContain("flex h-10 min-w-0 items-center gap-2");
     expect(html).toContain("flex h-6 min-w-0 items-center gap-2");
-    // 正文列页头：内距在包装上、header 只负边距 ⇒ 分割线全幅（不经 px-6 内缩）
     expect(html).toContain('<div class="flex flex-col px-6">');
     expect(html).toContain('<header class="flex shrink-0 flex-col mb-4 -mx-6">');
     expect(html).toContain("从左侧选择一章开始写作");
@@ -200,16 +182,15 @@ describe("写作页 · 桌面（rail + 正文列）", () => {
     const html = render({ chapterId: "ch-2" });
     expect(html).toContain('href="#/writing/ch-2"');
     expect(html).toContain('aria-current="page"');
-    expect(html).toContain("1.2 千字"); // rail 字数取 metadata.textLength
+    expect(html).toContain("1.2 千字");
     expect(html).toContain(">旧盟友</");
     expect(html).toContain('aria-label="上一章"');
     expect(html).toContain('aria-label="下一章"');
-    // 页头折叠：SSR 拿不到正文列宽度 ⇒ 渲染折叠态（导入 / 导出 / 摘要 / 历史 / 批注都在「更多」里）
     expect(html).toContain('aria-label="AI 辅助"');
     expect(html).toContain('aria-label="更多"');
     expect(html).not.toContain('aria-label="导入"');
     expect(html).not.toContain('aria-label="导出"');
-    expect(html).toContain("h-5"); // 正文加载骨架（SSR 不跑 effect，拿不到正文）
+    expect(html).toContain("h-5");
     expect(html).not.toContain("从左侧选择一章开始写作");
   });
 });
@@ -257,7 +238,6 @@ describe("写作页 · 窄屏两级互斥（<1024px）", () => {
   it("无 id：只渲染 rail 全宽（无正文、无「写作」页头；窄屏无手柄 / 收起）", () => {
     const html = render({ desktop: false });
     expect(html).toContain("w-full");
-    // 窄屏全宽无邻居：页面传 `border-r-0` 抹掉 rail 自带的右边线（DESIGN.md §Layout「分栏边线单所有权」）
     expect(html).toContain("border-r-0");
     expect(html).not.toContain("border-r border-border");
     expect(html).toContain(">卷章<");
@@ -277,14 +257,12 @@ describe("写作页 · 窄屏两级互斥（<1024px）", () => {
     expect(html).toContain("章节目录");
     expect(html).toContain('href="#/writing"');
     expect(html).toContain(">雪夜出走</");
-    // 窄屏保留列内边距（只有桌面端 pt-0）
     expect(html).toContain("flex min-h-0 min-w-0 flex-1 flex-col p-6");
     expect(html).not.toContain("pt-0");
   });
 });
 
 describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
-  /** hook 初始 state 在 SSR 读一次 localStorage（`typeof window` 守卫）⇒ 用 window stub 预置 */
   function stubRailStorage(layout: {
     width: number;
     collapsed: boolean;
@@ -317,17 +295,14 @@ describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
     const html = render({ chapterId: "ch-1" });
     expect(html).toContain('aria-label="展开卷章导航栏"');
     expect(html).toContain('aria-expanded="false"');
-    // 图标静态不换向（仍是左栏面板图形）
     expect(html).toContain('d="M9 4 V20"');
     expect(html).not.toContain("ant-btn-circle");
-    // 收起 = 0px：rail 完全不渲染（无 header 标题 / 无内联宽度）+ 无窄条占位 + 无手柄
     expect(html).not.toContain(">卷章<");
     expect(html).not.toContain('aria-label="卷章导航栏"');
     expect(html).not.toContain("width:333px");
     expect(html).not.toContain("w-8");
     expect(html).not.toContain('aria-label="调整卷章导航栏宽度"');
     expect(html).not.toContain('aria-label="收起卷章导航栏"');
-    // 正文列照常渲染（宽度保留在存储里，展开恢复原宽）
     expect(html).toContain('aria-label="上一章"');
   });
 
@@ -350,7 +325,6 @@ describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
 });
 
 describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与收起」）", () => {
-  /** 同上方：SSR 下 hook 的初始 state 从 localStorage 预置 */
   function stubRailStorage(layout: {
     width: number;
     collapsed: boolean;
@@ -371,17 +345,14 @@ describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与�
     expect(html).toContain('aria-label="收起右侧详情"');
     expect(html).toContain('aria-expanded="true"');
     expect(html).not.toContain('aria-label="展开右侧详情"');
-    // 图标 = 静态面板图形（右侧详情栏 ⇒ 竖线靠右；不是圆钮 / 双箭头）
     expect(html).toContain('d="M15 4 V20"');
     expect(html).not.toContain("ant-btn-circle");
-    // 位置 = 正文页头动作组末尾（上一章 / 下一章 / 导入 / 导出之后），不在 rail 页头
     expect(html.indexOf('aria-label="收起右侧详情"')).toBeGreaterThan(
       html.indexOf('aria-label="导出"'),
     );
     expect(html.indexOf('aria-label="收起右侧详情"')).toBeGreaterThan(
       html.indexOf("flex min-h-0 min-w-0 flex-1 flex-col p-6"),
     );
-    // 正常两栏：rail 像素宽 + 手柄 + 正文列
     expect(html).toContain("width:333px");
     expect(html).toContain("border-r border-border");
     expect(html).toContain('aria-label="调整卷章导航栏宽度"');
@@ -391,22 +362,17 @@ describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与�
   it("收起态：正文列整列不渲染、rail 全宽（无内联宽 / 无右边线 / 无手柄）、按钮转为展开", () => {
     stubRailStorage({ width: 333, collapsed: false, detailCollapsed: true });
     const html = render({ chapterId: "ch-1" });
-    // 按钮：静态面板图形（不随收起态换向）+ 「展开右侧详情」
     expect(html).toContain('aria-label="展开右侧详情"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('d="M15 4 V20"');
     expect(html).not.toContain('aria-label="收起右侧详情"');
-    // rail 吸收全宽：不传 width（无内联宽）+ `w-full border-r-0`（邻栏不在，不画分栏线）
     expect(html).not.toContain("width:333px");
     expect(html).toContain("w-full border-r-0");
     expect(html).not.toContain("border-r border-border");
-    // 不渲染手柄（拖拽只在两栏展开态有意义）
     expect(html).not.toContain('aria-label="调整卷章导航栏宽度"');
-    // 正文列（含页头 / 编辑器）整列卸载；rail 本身照常（选中行保留）
     expect(html).not.toContain(">写作<");
     expect(html).not.toContain('aria-label="上一章"');
     expect(html).toContain('aria-current="page"');
-    // 右钮回到 rail 页头右端组（详情收起 = rail 是最右可见列）：标题之后、行区之前
     expect(html.indexOf('aria-label="展开右侧详情"')).toBeGreaterThan(
       html.indexOf(">卷章<"),
     );
@@ -432,7 +398,6 @@ describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与�
     expect(html).not.toContain('aria-label="展开右侧详情"');
     expect(html).not.toContain('aria-label="收起右侧详情"');
     expect(html).toContain('aria-label="上一章"');
-    // 左钮在正文页头标题行最左（在「雪夜出走」标题之前）
     expect(html.indexOf('aria-label="展开卷章导航栏"')).toBeLessThan(
       html.indexOf(">雪夜出走<"),
     );

@@ -1,7 +1,3 @@
-// 章级历史抽屉的可测逻辑（C2）：列表行文案（相对 / 绝对时间 + 字数 + 与当前字数之差）、
-// 空态文案、列表 / 恢复两类失败文案。契约：docs/api/110-api-manuscript.md「章级历史（快照 + 恢复）」。
-// 抽屉组件本身（含只读预览）不参与渲染单测——仓内无 jsdom（同 lib/manuscript.test.ts 口径）；
-// 叶子列表组件 `ChapterHistoryList` 的 SSR 走查见 components/manuscript/chapter-history-drawer.test.tsx。
 import { describe, expect, it } from "vitest";
 import {
   SNAPSHOT_DAILY_BUCKETS,
@@ -20,7 +16,6 @@ import {
   restoreErrorText,
 } from "./chapter-history";
 
-/** 本地时区的某个时刻的 ISO 串（绝对时间按本地时区渲染，断言与运行机器时区无关） */
 function isoAt(year: number, month: number, day: number, hour: number, minute: number): string {
   return new Date(year, month - 1, day, hour, minute).toISOString();
 }

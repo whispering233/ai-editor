@@ -1,6 +1,3 @@
-// use-deduction-rail 纯函数测试（同 use-outline-rail.test.ts 约定）：默认值、localStorage 防御解析
-// （坏 JSON / 非对象 / 数组 / width 缺失或非有限 → 只丢宽度保留收起态）、宽度收敛、收起态仅严格 true。
-// hook 本体依赖 window/localStorage + 拖拽副作用，node 环境不渲染（仓库无 jsdom）。
 import { describe, expect, it } from "vitest";
 import {
   DEDUCTION_RAIL_MAX_WIDTH,
@@ -43,7 +40,6 @@ describe("parseDeductionRailLayout（防御解析）", () => {
       width: null,
       collapsed: true,
     });
-    // JSON 无法表达 NaN/Infinity，用溢出成 Infinity 的字面量验证非有限分支
     expect(parseDeductionRailLayout('{"width":1e999}')).toEqual({
       width: null,
       collapsed: false,

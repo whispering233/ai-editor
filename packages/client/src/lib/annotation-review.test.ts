@@ -1,9 +1,3 @@
-// 批注审稿的刷新判定与行分组（docs/design/95-annotations.md §5）
-//
-// 这里盯的是「最易错但最难在浏览器里复现」的三条：
-// - details 帧的 seq 去重（同一帧不得刷两次）
-// - 帧归属（别的章的落库行不得刷本页）
-// - 全部被跳过（details.created 为空）时只有本页正在审才刷
 import { describe, expect, it } from "vitest";
 import type { AnnotationKind } from "@whispering233/ai-editor-shared";
 import {

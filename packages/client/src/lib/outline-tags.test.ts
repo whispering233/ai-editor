@@ -1,5 +1,3 @@
-// 大纲标签读侧窄化 + 预览条数（DESIGN.md `data-row`「章行的第三行」/ `tag`）：
-// 窄化口径 = 非数组 → 空、只留非空字符串（不 trim / 不去重）；预览固定前 N 个 + 溢出计数。
 import { describe, expect, it } from "vitest";
 import {
   OUTLINE_TAG_PREVIEW_LIMIT,

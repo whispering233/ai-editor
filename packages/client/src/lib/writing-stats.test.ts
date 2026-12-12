@@ -1,6 +1,3 @@
-// 码字统计纯函数（`#/stats` 页面派生口径）单测：日期键 / 月矩阵 / 翻月 / 窗口 / 聚合 / 热力档位 / 格式化。
-// 覆盖 DESIGN.md「码字统计页」的派生边界：闰年 2 月、跨年翻月、月首对齐、近 N 天、近 12 月聚合、
-// 档位边界（阈值单一定义处 = WRITING_HEAT_THRESHOLDS）、合计/日均/最高、容量（年热力 53×7）。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -41,7 +38,7 @@ describe("日期键与本地日算术", () => {
 
   it("平移天数跨月 / 跨年由本地 Date 归一", () => {
     expect(addDays("2026-01-01", -1)).toBe("2025-12-31");
-    expect(addDays("2024-02-28", 1)).toBe("2024-02-29"); // 闰年
+    expect(addDays("2024-02-28", 1)).toBe("2024-02-29");
     expect(addDays("2026-02-28", 1)).toBe("2026-03-01");
   });
 
@@ -59,9 +56,9 @@ describe("日期键与本地日算术", () => {
   });
 
   it("周一起始星期序号（周日 = 6，周一 = 0）", () => {
-    expect(weekdayIndex("2026-11-01")).toBe(6); // 2026-11-01 周日
-    expect(weekdayIndex("2026-06-01")).toBe(0); // 2026-06-01 周一
-    expect(weekdayIndex("2024-02-01")).toBe(3); // 2024-02-01 周四
+    expect(weekdayIndex("2026-11-01")).toBe(6);
+    expect(weekdayIndex("2026-06-01")).toBe(0);
+    expect(weekdayIndex("2024-02-01")).toBe(3);
   });
 
   it("展示文案", () => {
@@ -90,7 +87,7 @@ describe("月矩阵（7 列、周一起始、月首对齐）", () => {
     expect(rows.length).toBe(5);
     const cells = rows.flat();
     expect(cells).toContain("2024-02-29");
-    expect(cells.every((cell, index) => index % 7 < 5)).toBe(false); // 每行 7 列（含 2 个尾空位）
+    expect(cells.every((cell, index) => index % 7 < 5)).toBe(false);
     expect(cells).toHaveLength(35);
   });
 });
@@ -120,7 +117,7 @@ describe("聚合与合计", () => {
     day("2026-01-01", 50),
     day("2026-02-01", 200),
     day("2026-11-15", 300),
-  ]; // 服务端只返回正增量的日期
+  ];
 
   it("日键映射（无记录 = 未命中）", () => {
     const map = charsByDate(days);
@@ -207,7 +204,7 @@ describe("年热力网格（53 列 × 7 行、周一起始、近 365 天）", ()
     const weeks = heatmapWeeks("2026-11-15");
     const first = weeks[0].find((cell): cell is string => cell !== null);
     expect(first).toBe("2025-11-16");
-    expect(weekdayIndex(first as string)).toBe(6); // 先补周日；窗口首日前 6 格为空
+    expect(weekdayIndex(first as string)).toBe(6);
     expect(weeks[0].slice(0, 6).every((cell) => cell === null)).toBe(true);
   });
 });

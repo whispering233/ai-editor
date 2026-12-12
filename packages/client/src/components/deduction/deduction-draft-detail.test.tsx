@@ -1,9 +1,3 @@
-// 副大纲详情内容体的 SSR 走查（仓内无 jsdom：`react-dom/server` 直渲染内容体）。
-// 契约依据 = DESIGN.md `deduction-page`「副大纲详情」+「提升的反馈」：
-// 继承段只读（破损换错误条）、生成章可编辑且可删、**已提升整页只读**（字段 disabled / 无删除按钮 /
-// 页内说明）；提升入口可点、在途只给 `loading`、成功后结果条 / 失败后错误条。
-// dirty → 离开确认走 `useUnsavedGuard`（本组件是持有脏表单的叶子，注册点在这里），
-// 判定本身由 `lib/deduction-draft` 的 `deductionDraftDirty` 覆盖（见同名 lib 测试）。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type {
@@ -37,7 +31,6 @@ const INHERITED: DeductionInherited = {
   ],
 };
 
-/** 提升后的树：起点章 → 本副大纲的两章 → 既有章 */
 const PROMOTED_TREE: OutlineTree = {
   id: "root",
   type: "root",
@@ -58,7 +51,6 @@ const PROMOTED_TREE: OutlineTree = {
   ],
 };
 
-/** 本副大纲自己的落地清单（非链式） */
 const PROMOTE_RES: DeductionPromoteRes = {
   alreadyPromoted: false,
   promoted: [
@@ -70,7 +62,6 @@ const PROMOTE_RES: DeductionPromoteRes = {
   ],
 };
 
-/** SSR 在相邻文本节点之间插 `<!-- -->`——断言前归一掉 */
 function render(overrides: Partial<DeductionDraftFormProps> = {}): string {
   return renderToString(
     <DeductionDraftForm
@@ -95,7 +86,6 @@ function render(overrides: Partial<DeductionDraftFormProps> = {}): string {
   ).replace(/<!--[^>]*-->/g, "");
 }
 
-/** 包含某段文字（或匹配某个模式）的那个元素起始标签（`<input … value="雪夜出走"` / `<button … aria-label="删除第1章"`） */
 function tagBefore(html: string, needle: string | RegExp, tag: "input" | "button" | "textarea"): string {
   const index = typeof needle === "string" ? html.indexOf(needle) : html.search(needle);
   expect(index).toBeGreaterThan(-1);
@@ -109,7 +99,6 @@ describe("继承段（只读）", () => {
     const html = render();
     expect(html).toContain("起点之前的章");
     expect(html).toContain("序章");
-    // 卷只是层级背景，不占行
     expect(html).not.toContain("第一卷");
     expect(html).toContain("来自主大纲 / 上游副大纲，不可在此编辑");
     expect(html).toContain("第1章");
@@ -145,8 +134,6 @@ describe("生成章：可编辑、可删", () => {
     expect(tagBefore(clean, /保\s*存/, "button")).toContain("disabled");
     const dirty = render({ dirty: true });
     expect(tagBefore(dirty, /保\s*存/, "button")).not.toContain("disabled");
-    // 用 `>提升为主大纲` 定位**文本节点**：`title` 属性里也有同一串字，
-    // 直接搜字符串会命中属性、切出一条残缺的开标签（曾如此误判）。
     expect(tagBefore(clean, ">提升为主大纲", "button")).not.toContain("disabled");
   });
 
@@ -173,7 +160,6 @@ describe("已提升：整页只读", () => {
     expect(tagBefore(html, "主角被逐出师门", "textarea")).toContain("disabled");
     expect(html).not.toContain("删除第1章");
     expect(html).not.toContain("回车续行");
-    // 标签降级为只读文本
     expect(html).toContain("主线");
   });
 
@@ -187,15 +173,12 @@ describe("提升的结果条（成功后 / 幂等命中）", () => {
     const html = render({ promoteResult: promoteResultView(PROMOTE_RES, PROMOTED_TREE) });
     const resultAt = html.indexOf("已落地");
     expect(resultAt).toBeGreaterThan(-1);
-    // 只在结果条内部断言：章编号在生成章卡里也出现（第N章），全文搜会假阳
     const resultHtml = html.slice(resultAt);
     expect(resultHtml).toContain("第一卷 风起");
-    // 章号由大纲编号派生：第1章 = 序章，第2 / 3 章 = 落地章
     expect(resultHtml).toContain("第2章");
     expect(resultHtml).toContain("第3章");
     expect(resultHtml).toContain('href="#/outline/ch-1"');
     expect(resultHtml).toContain('href="#/outline/ch-2"');
-    // 单段（没连带提升上游）不渲染链清单
     expect(resultHtml).not.toContain("连带提升了上游副大纲");
   });
 
@@ -212,7 +195,7 @@ describe("提升的结果条（成功后 / 幂等命中）", () => {
     const upstream = html.indexOf("上游");
     const self = html.indexOf("下一卷");
     expect(upstream).toBeGreaterThan(-1);
-    expect(self).toBeGreaterThan(upstream); // 链首 → 本 draft
+    expect(self).toBeGreaterThan(upstream);
     expect(html).toContain("1 章");
   });
 
@@ -222,7 +205,6 @@ describe("提升的结果条（成功后 / 幂等命中）", () => {
     });
     expect(html).toContain("已落地");
     expect(html).toContain('href="#/outline/ch-1"');
-    // 错误条壳串（唯一实现 = components/ui/error-banner）：命中即说明渲染了错误面
     expect(html).not.toContain("border-destructive/30");
     expect(html).not.toContain("已提升过");
   });
@@ -236,7 +218,6 @@ describe("提升的错误面", () => {
     expect(html).toContain("起点已失效：副大纲或起点章 / 卷已被彻底删除");
     expect(html).toContain('href="#/outline"');
     expect(html).toContain("去大纲页");
-    // 不转只读：字段仍可改、删除入口仍在、没出现「内容已冻结」
     expect(tagBefore(html, 'value="雪夜出走"', "input")).not.toContain("disabled");
     expect(html).toContain('aria-label="删除第1章"');
     expect(html).not.toContain("已提升到主大纲，内容已冻结");
@@ -266,7 +247,6 @@ describe("提升在途：只给 loading（不叠 disabled）", () => {
 
 describe("未保存守卫：注册点在叶子（源码守卫的补充断言，见同名 .guard.test.ts）", () => {
   it("已提升 = 不注册守卫（只读表单不可能脏）", () => {
-    // 组件内部用 `useUnsavedGuard(dirty && !readOnly, …)`；只读态 dirty 恒 false，进不了确认分支
     expect(render({ readOnly: true })).toContain("已提升到主大纲");
   });
 });

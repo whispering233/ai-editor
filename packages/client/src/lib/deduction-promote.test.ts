@@ -1,8 +1,3 @@
-// 提升的结果面（`lib/deduction-promote`）单测：契约 = DESIGN.md `deduction-page`「提升的反馈」+
-// `docs/api/140-api-deduction.md`「POST /deduction/drafts/:id/promote」（六条语义，尤其幂等命中不是 409）。
-//
-// 覆盖：结果条视图的数据来源（`promoted[]` 链序 + `nodes` 章标题 + 大纲树的编号 / 卷名）、
-// 树里缺章时编号降级为 `null`（不编造）、失败码 → 人话与处置分支、按钮禁用理由、确认文案的纯追加语义。
 import { describe, expect, it } from "vitest";
 import type {
   DeductionPromoteRes,
@@ -18,7 +13,6 @@ import {
   promoteResultView,
 } from "./deduction-promote";
 
-/** 落地章节点（promote 响应的 `nodes` = 大纲节点投影，客户端只用 id / title） */
 function node(id: string, title: string): OutlineNode {
   return { id, type: "chapter", title, updatedAt: "t" };
 }
@@ -32,7 +26,6 @@ function entry(
   return { draftId, name, createdNodeIds, volumeId };
 }
 
-/** 提升后的大纲树：起点章 → 落地章 → 既有章 */
 const TREE: OutlineTree = {
   id: "root",
   type: "root",

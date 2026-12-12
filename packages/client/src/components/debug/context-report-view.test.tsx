@@ -1,6 +1,3 @@
-// 调试页「会话上下文」卡的 SSR 走查（仓内无 jsdom ⇒ 只渲染纯展示层 `ContextInspectorView`）。
-// 契约 = docs/ui/DESIGN.md `context-inspector`：三个折叠组默认收起、组头写「占三层字符」、
-// 三段占比条、行内全文、无项目/无会话/失败三态、系统提示「读不到」与「空」可分辨。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ContextReport, ContextSessionsRes } from "@whispering233/ai-editor-shared";
@@ -8,7 +5,6 @@ import { layerShares } from "../../lib/context-report";
 import { ContextInspectorView, type ContextInspectorViewProps, type RowTextState } from "./context-report-view";
 import { emptyContextSessions } from "../../lib/context-report";
 
-/** SSR 在相邻文本节点间插 `<!-- -->`，断言前归一掉 */
 const clean = (html: string): string => html.replace(/<!-- -->/g, "");
 
 const SESSIONS: ContextSessionsRes = {
@@ -159,7 +155,6 @@ describe("ContextInspectorView", () => {
     expect(html).toContain("占三层字符");
     expect(html.match(/占三层字符 \d+%/g)?.length).toBe(3);
     for (const share of shares) expect(html).toContain(`width:${share.percent}%`);
-    // 摘要行：真实 token 与「其后又有 N 条消息」
     expect(html).toContain("最近一次请求 12,345 tokens");
     expect(html).toContain("其后又有 2 条消息");
   });
@@ -170,17 +165,16 @@ describe("ContextInspectorView", () => {
     expect(html).toContain("get_chapter_text");
     expect(html).toContain("web_search");
     expect(html).toContain("查看全文");
-    // 9,000 / 18,000 = 50%（分母是工具层，不是三层总和）
     expect(html.match(/占本层 50%/g)?.length).toBe(2);
   });
 
   it("系统段与轮次的占比各自按本层算", () => {
     const sections = render({ openGroups: { system: true } });
-    expect(sections).toContain("占本层 67%"); // 600 / 900
-    expect(sections).toContain("占本层 33%"); // 300 / 900
+    expect(sections).toContain("占本层 67%");
+    expect(sections).toContain("占本层 33%");
     const turns = render({ openGroups: { messages: true } });
-    expect(turns).toContain("占本层 71%"); // 1,500 / 2,100
-    expect(turns).toContain("占本层 29%"); // 600 / 2,100
+    expect(turns).toContain("占本层 71%");
+    expect(turns).toContain("占本层 29%");
   });
 
   it("系统提示「读不到」与「空」可分辨", () => {

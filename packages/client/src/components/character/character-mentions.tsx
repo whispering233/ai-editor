@@ -1,6 +1,3 @@
-// 人物详情第五 tab「正文提及」的展示层（只读派生；契约 = docs/ui/DESIGN.md `character-workbench`）
-//
-// 数据由容器 `CharacterDetail` 拉取（页头元信息与 tab 共用同一份响应）；本组件不请求、不缓存。
 import { Button } from "antd";
 import { MIN_ENTITY_WORD_LENGTH, type CharacterMentionsRes } from "@whispering233/ai-editor-shared";
 import { ErrorBanner } from "../ui/error-banner";

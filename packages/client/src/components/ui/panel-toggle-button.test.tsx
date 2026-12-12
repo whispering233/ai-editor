@@ -1,6 +1,3 @@
-// `PanelToggleButton` SSR 走查（仓内无 jsdom/@testing-library，用 react-dom/server，同 MainToolbar.test）。
-// 契约 = docs/ui/DESIGN.md §Components `icon-button` / `panel-toggle-icon`：普通 icon-button 表皮
-// （不是圆钮）+ 静态面板图形；状态只由动态 `aria-label` / `title` / `aria-expanded` 表达，图标不换向。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PanelToggleButton } from "./panel-toggle-button";

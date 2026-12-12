@@ -1,5 +1,3 @@
-// 人物工作台左栏：**它就是人物列表本身**（人物不再有独立列表页）——纯展示组件，数据 / 请求由页面持有。
-// 行 = 姓名 + 角色定位（caption/tertiary）、32px 行高、选中 = `bg-accent` 灰面 + 文字不变色（见 docs/ui/DESIGN.md「character-workbench」）。
 import type { ReactNode } from "react";
 import { Input, Select } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
@@ -8,30 +6,22 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { cn } from "../../lib/utils";
 import { RAIL_SORT_OPTIONS, type CharacterRailItem } from "../../lib/character-workbench";
 
-/** 左栏宽度（DESIGN 登记档：240px） */
 export const RAIL_WIDTH_CLASS = "w-60";
 
 export interface CharacterRailProps {
   items: CharacterRailItem[];
-  /** 当前选中角色 id（未选中 = 空态右栏） */
   selectedId: string | null;
   loading: boolean;
-  /** 错误文案（非空 → 错误横幅 + 重试；列表不可用） */
   error: string | null;
-  /** 搜索输入值（受控；服务端模糊匹配 name） */
   qInput: string;
   onQInputChange: (value: string) => void;
   sortValue: string;
   onSortChange: (value: string) => void;
-  /** 溢出提示（`railOverflowHint` 产出；空串 = 不渲染） */
   overflowHint: string;
   onSelect: (id: string) => void;
   onRetry: () => void;
-  /** 行尾操作区（新建入口挂在控件行；行尾留给更多动作） */
   headerExtra?: ReactNode;
-  /** 空列表主操作（「新建人物」——**仅在无搜索词的真空态**渲染；搜索无结果的空态不给新建入口） */
   emptyAction?: ReactNode;
-  /** 覆盖类（窄屏两级导航时全宽：`w-full border-r-0`——`cn` 用 twMerge，同属性后者胜） */
   className?: string;
 }
 
@@ -55,7 +45,6 @@ export function CharacterRail({
     <aside
       className={cn("flex shrink-0 flex-col border-r border-border", RAIL_WIDTH_CLASS, className)}
     >
-      {/* 控件行：搜索（192px 登记档）+ 排序；窄栏放不下并排，故拆两行（见报告说明） */}
       <div className="flex shrink-0 flex-col gap-2 border-b border-border px-3 py-2">
         <div className="w-48">
           <Input
@@ -81,7 +70,6 @@ export function CharacterRail({
         {overflowHint !== "" && <p className="text-xs text-muted-foreground">{overflowHint}</p>}
       </div>
 
-      {/* 列表区（独立滚动） */}
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {error !== null && <ErrorBanner layout="stack" message={error} onRetry={onRetry} />}
 

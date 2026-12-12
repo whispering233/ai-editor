@@ -1,5 +1,3 @@
-// 码字统计页 SSR 走查（`react-dom/server`，仓内无 jsdom）：页头常驻模板 + 标题/说明 + 加载骨架。
-// 数据态（摘要 / 月历 / 趋势 / 热力）由子组件测试 + 纯函数测试覆盖；容器在 SSR 不跑 effect（无请求）。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import WritingStats from "./WritingStats";

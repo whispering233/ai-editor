@@ -1,15 +1,12 @@
-// 年度热力 SSR 走查（`react-dom/server`，仓内无 jsdom）：53 列 × 7 行、周一起始、365 个可点格子、
-// 每格原生 title「日期 · N 字」、0 档与正档类、图例「少 → 多」+ 活跃天数。
-// 契约依据 = DESIGN.md「码字统计页」→「年度热力」；档位阈值单源 = lib/writing-stats.ts。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { YearHeatmap } from "./year-heatmap";
 
 const days = new Map([
-  ["2025-11-16", 50], // 1 档
-  ["2025-12-01", 200], // 2 档
-  ["2026-06-01", 500], // 3 档
-  ["2026-11-15", 1000], // 4 档（today）
+  ["2025-11-16", 50],
+  ["2025-12-01", 200],
+  ["2026-06-01", 500],
+  ["2026-11-15", 1000],
 ]);
 
 function renderHeatmap(selectedDate = "2026-11-15"): string {
@@ -37,7 +34,6 @@ describe("年度热力", () => {
     expect(html.match(/<button/g) ?? []).toHaveLength(365);
     expect(html).toContain('title="2025-11-16 · 50 字"');
     expect(html).toContain('title="2026-11-15 · 1,000 字"');
-    // 窄栏横向滚动（不压缩格子）
     expect(html).toContain("overflow-x-auto");
   });
 

@@ -1,8 +1,3 @@
-// 新建题目弹窗（见 docs/ui/DESIGN.md「新建题目弹窗」、docs/api/120-api-practice.md「自由练习」）：题目必填 + 写作要求可空。
-// - 上限取 shared 常量（`MAX_PRACTICE_TOPIC_CHARS` / `MAX_PRACTICE_BRIEF_CHARS`），提示文案的数字由常量插值，不复述。
-// - 提交 = `POST /practice/free`（`topic_source: "user"`）；**不做乐观更新**——成功后重拉列表归调用方，本弹窗只关窗。
-// - 「让 AI 出题」不走本弹窗（它建的是空题行）：两入口分开是为了让自拟题的必填校验只活在一个表单里。
-// 分层：`CreatePieceFormBody` = 纯展示（SSR 走查用，portal 在 SSR 不支持），`CreatePieceDialog` = 容器。
 import { useState, type FormEvent } from "react";
 import { Button, Input } from "antd";
 import {
@@ -20,11 +15,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-/** 字段块（标签 + 控件 + 提示；间距由容器 gap 给，不在标签上写 margin） */
 const FIELD_CLASS = "flex flex-col gap-1";
-/** 字段标签（标签档） */
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
-/** 字段说明 / 上限提示（caption 档） */
 const FIELD_HINT_CLASS = "text-xs text-muted-foreground";
 
 export interface CreatePieceFormBodyProps {
@@ -39,7 +31,6 @@ export interface CreatePieceFormBodyProps {
   onCancel: () => void;
 }
 
-/** 新建题目表单内容体（纯展示：无 effect、无请求） */
 export function CreatePieceFormBody({
   topic,
   onTopicChange,
@@ -76,7 +67,6 @@ export function CreatePieceFormBody({
           placeholder="字数、视角、必须写到的东西……（可留空）"
           onChange={(e) => onBriefChange(e.target.value)}
         />
-        {/* 上限提示：数字由常量插值（数值单源，禁复述） */}
         <p className={FIELD_HINT_CLASS}>最多 {MAX_PRACTICE_BRIEF_CHARS} 字</p>
       </div>
 
@@ -96,13 +86,10 @@ export function CreatePieceFormBody({
 
 export interface CreatePieceDialogProps {
   onOpenChange: (open: boolean) => void;
-  /** 创建成功（调用方据此重拉列表；不做乐观更新） */
   onCreated: () => void;
 }
 
-/** 新建题目弹窗（容器：题目 / 写作要求状态 + POST /practice/free） */
 export function CreatePieceDialog({ onOpenChange, onCreated }: CreatePieceDialogProps) {
-  // 只在挂载时取初值：调用点在打开时才挂载本组件（关窗即卸载）⇒ 每次打开都是干净表单
   const [topic, setTopic] = useState("");
   const [brief, setBrief] = useState("");
   const [topicError, setTopicError] = useState<string | null>(null);
@@ -123,14 +110,12 @@ export function CreatePieceDialog({ onOpenChange, onCreated }: CreatePieceDialog
       await createPracticePiece({
         topic_source: "user",
         topic: trimmedTopic,
-        // 留空 = 不送该字段（服务端写空串 = 无写作要求）
         ...(trimmedBrief === "" ? {} : { brief: trimmedBrief }),
       });
       useUiStore.getState().showToast("已新建题目");
       onOpenChange(false);
       onCreated();
     } catch (err) {
-      // 不吞错：服务端 400（超上限 / 未关联作家）与网络失败都留在框内可读
       setSubmitError(err instanceof ApiError ? err.message : "创建失败，请重试");
     } finally {
       setSubmitting(false);

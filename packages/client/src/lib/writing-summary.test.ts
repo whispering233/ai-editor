@@ -1,7 +1,3 @@
-// 写作页「回填本章摘要」口径单测（章摘要回填闭环 C2）：消息文案 + 按钮可点性。
-// 契约：`docs/ui/DESIGN.md` `writing-page`「页头『回填本章摘要』」。
-// 页头接线（`sendMessage(..., { focus_node_id })` + 按钮位置）在 `components/manuscript/chapter-editor.test.ts`
-// 的源码扫描里（仓内无 jsdom，同该文件既有手法）；本文件只钉纯函数口径。
 import { describe, expect, it } from "vitest";
 import { CHAPTER_SUMMARY_MESSAGE, canRequestChapterSummary } from "./writing-summary";
 

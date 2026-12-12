@@ -1,5 +1,3 @@
-// 命令面板正文的 SSR 渲染走查（仓内无 jsdom：react-dom/server 直渲染纯展示体）。
-// 覆盖：空查询引导 / 三组标题与行 / 类型徽标 / 片段 / 「共 N 条」/ 错误行 + 重试 / 检索中 / 无命中 / 页脚提示 / 选中面。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { CommandPaletteBody, type CommandPaletteBodyProps } from "./command-palette";
@@ -13,7 +11,6 @@ const ROWS = buildPaletteRows({
 
 const TOTALS = { structure: 12, chapter: 1, entity: 1 };
 
-/** 去掉 SSR 的文本节点注释分隔符（`共 <!-- -->12<!-- --> 条`），按用户可见文本断言 */
 function plain(html: string): string {
   return html.replace(/<!--.*?-->/g, "");
 }
@@ -71,7 +68,6 @@ describe("CommandPaletteBody", () => {
     const html = render({ error: "网络错误", totals: { structure: 12, chapter: 0, entity: 0 } });
     expect(html).toContain("检索失败");
     expect(html).toContain("网络错误");
-    // antd 会给「两个汉字」的按钮插入一个空格（重 试）
     expect(plain(html)).toMatch(/重\s*试/);
     expect(html).toContain("第一卷 山门");
   });

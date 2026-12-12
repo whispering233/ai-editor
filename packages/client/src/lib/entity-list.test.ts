@@ -1,4 +1,3 @@
-// entity-list 纯函数与配置测试：分页计算、摘要列配置完整性、单元格文案映射、创建首字段配置
 import { describe, expect, it } from "vitest";
 import {
   CREATE_FIRST_FIELD,
@@ -37,8 +36,6 @@ describe("SUMMARY_COLUMNS（摘要列配置——原型信息层级表）", () =
     expect(SUMMARY_COLUMNS.character.key3).toBe("ability_panel");
     expect(SUMMARY_COLUMNS.character.label3).toBe("能力");
     expect(SUMMARY_COLUMNS.hook.key2).toBe("payoff_timing");
- // （2026-08）：设定 tab 改为树形视图（不走表格），「上级设定」特殊列
- // （key2="parent"，M2）随表格移除；「描述」列配置保留
     expect(SUMMARY_COLUMNS.setting.key2).toBeUndefined();
     expect(SUMMARY_COLUMNS.setting.key3).toBe("description");
     expect(SUMMARY_COLUMNS.setting.label3).toBe("描述");
@@ -78,7 +75,6 @@ describe("summaryCellText（摘要单元格文案）", () => {
 describe("CREATE_FIRST_FIELD（创建对话框首字段配置——原型「name + 该类型首字段」）", () => {
   it("四类型都有首字段配置", () => {
     expect(CREATE_FIRST_FIELD.character.key).toBe("role");
- // K2（2026-08 用户复核）：设定首字段 = tags 分类标签（逗号分隔多值）
     expect(CREATE_FIRST_FIELD.setting.key).toBe("tags");
     expect(CREATE_FIRST_FIELD.setting.input).toBe("tags");
     expect(CREATE_FIRST_FIELD.location.key).toBe("type");

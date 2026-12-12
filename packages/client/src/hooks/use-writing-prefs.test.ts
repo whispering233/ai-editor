@@ -1,7 +1,3 @@
-// use-writing-prefs 纯函数测试：档位常量字面值（= DESIGN.md §Colors「写作面偏好」表的契约，
-// 改档位不同步那张表就在这里报红）、防御解析（坏 JSON / 缺键 / 坏类型 / 越界 / 未知键）、
-// 每个合法档位往返、偏好 → CSS 变量映射。
-// hook 本体依赖 window/localStorage（含副作用），node 环境不渲染（仓库无 jsdom，同 use-panels.test.ts）。
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WRITING_PREFS,
@@ -37,7 +33,6 @@ describe("档位常量（DESIGN.md 表同值）", () => {
       "仿宋",
       "等宽",
     ]);
-    // 默认档仍是全站无衬线栈；衬线档最终落 serif；等宽落 ui-monospace/Consolas/monospace
     expect(writingFontCss("sans")).toBe("var(--font-sans)");
     for (const [font, needle] of [
       ["song", "Songti SC"],
@@ -109,7 +104,6 @@ describe("parseWritingPrefs（防御解析）", () => {
       paperTexture: "none",
       indent: false,
     });
-    // 13.3 新字段单独缺 / 旧存量值（只有 13.2 三键）照旧可读，各自回落默认
     expect(parseWritingPrefs('{"paperTexture": "grid"}')).toEqual({
       ...DEFAULT_WRITING_PREFS,
       paperTexture: "grid",
@@ -124,7 +118,6 @@ describe("parseWritingPrefs（防御解析）", () => {
   });
 
   it("类型错 / 越界值 → 该字段回落默认", () => {
-    // 字符串数字不算（存储侧永远是数字）；17 / 1.7 / "comic" 不在档位白名单内
     expect(parseWritingPrefs('{"fontSize": "big", "lineHeight": "1.8", "font": 3}')).toEqual(
       DEFAULT_WRITING_PREFS,
     );
@@ -132,13 +125,11 @@ describe("parseWritingPrefs（防御解析）", () => {
     expect(parseWritingPrefs('{"fontSize": 17, "lineHeight": 1.7, "font": "comic"}')).toEqual(
       DEFAULT_WRITING_PREFS,
     );
-    // 逐字段独立回落：只有非法那一项回到默认
     expect(parseWritingPrefs('{"fontSize": 17, "lineHeight": 1.8}')).toEqual({
       ...DEFAULT_WRITING_PREFS,
       fontSize: 16,
       lineHeight: 1.8,
     });
-    // 13.3：纸张 / 纹理 / 缩进坏值同样各自回落（1 / "true" / null 都不在白名单内）
     expect(parseWritingPrefs('{"paper": "sepia", "paperTexture": 1, "indent": "true"}')).toEqual(
       DEFAULT_WRITING_PREFS,
     );
@@ -214,7 +205,6 @@ describe("toWritingCssVars", () => {
     expect(
       toWritingCssVars({ ...DEFAULT_WRITING_PREFS, paper: "warm" })["--paper-bg"],
     ).toBe("var(--paper-warm)");
-    // 纹理 / 缩进**不经 CSS 变量**（走容器属性）⇒ 三个变量档位与它们无关
     expect(
       toWritingCssVars({ ...DEFAULT_WRITING_PREFS, paperTexture: "grid", indent: true }),
     ).toEqual({
@@ -246,7 +236,6 @@ describe("toWritingCssVars", () => {
       "--writing-line-height": "1.8",
     });
     expect("--paper-bg" in vars).toBe(false);
-    // 与完整变量的唯一差异就是纸张那一项（页面换用哪个入口不会出现另一套值）
     const full: Record<string, unknown> = toWritingCssVars({ ...DEFAULT_WRITING_PREFS, paper: "warm" });
     delete full["--paper-bg"];
     expect(full).toEqual(toWritingTypeCssVars(DEFAULT_WRITING_PREFS));

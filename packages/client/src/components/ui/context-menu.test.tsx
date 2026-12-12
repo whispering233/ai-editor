@@ -1,6 +1,3 @@
-// ContextMenu 自绘换芯走查（Base UI → 原生；#31 契约退役）
-// SSR 语义：菜单默认关闭 → Content portal 不渲染；Trigger clone 注入 children 可在 SSR 验证；
-// 裸 Label 渲染不再依赖 Group 上下文（自绘实现无此约束）。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import {
@@ -28,8 +25,8 @@ describe("ContextMenu 自绘实现走查", () => {
         </ContextMenuContent>
       </ContextMenuRoot>,
     );
-    expect(html).toContain("行"); // trigger 原样渲染
-    expect(html).not.toContain("注入会话上下文"); // 关闭态菜单不渲染
+    expect(html).toContain("行");
+    expect(html).not.toContain("注入会话上下文");
   });
 
   it("Trigger 行内容 children 注入 render 元素内部（右键菜单触发区=整行）", () => {

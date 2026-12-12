@@ -1,6 +1,3 @@
-// 会话状态栏视图口径测试（contract = DESIGN.md `session-status-bar` + docs/design/20-context.md §2.1）
-// 覆盖面：compact 格式化（k / M 边界）、占用段三态与占比取色阈值、段清单与窄栏优先级/阈值常量、
-// 行级 title 组装。数字口径全部由服务端下发，本模块只格式化——故用例只断言渲染值，不重算账目。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ChatUsage } from "@whispering233/ai-editor-shared";
@@ -38,7 +35,7 @@ describe("compact 格式化", () => {
     expect(compactTokens(1_200)).toBe("1.2k");
     expect(compactTokens(15_000)).toBe("15k");
     expect(compactTokens(999_999)).toBe("1M");
-    expect(compactTokens(1_000_000)).toBe("1M"); // 窗口取值（DESIGN 示例 `42% · 1M`）
+    expect(compactTokens(1_000_000)).toBe("1M");
     expect(compactTokens(1_200_000)).toBe("1.2M");
   });
 
@@ -152,7 +149,7 @@ describe("sessionStatusView（段清单 / 无数据即隐藏 / title 组装）",
       usage: usage({ cacheHitRate: 0 }),
       speed: null,
     });
-    expect(zeroRate?.segments.some((s) => s.text === "缓存 0%")).toBe(true); // 真实 0% 是有效值，不隐藏
+    expect(zeroRate?.segments.some((s) => s.text === "缓存 0%")).toBe(true);
   });
 
   it("账目全零（无 usage 条目的会话）+ 无占用 / 无速度 → null（不留只有 mt-1 的空行）", () => {
@@ -171,7 +168,7 @@ describe("sessionStatusView（段清单 / 无数据即隐藏 / title 组装）",
       speed: null,
     });
     expect(view?.context).toEqual({ percent: null, text: "? · 1M" });
-    expect(view?.segments.map((s) => s.key)).toEqual(["cost", "total"]); // 无命中率 ⇒ 缓存段隐藏
+    expect(view?.segments.map((s) => s.key)).toEqual(["cost", "total"]);
     expect(view?.title).not.toContain("tok/s");
   });
 

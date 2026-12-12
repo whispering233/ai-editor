@@ -1,4 +1,3 @@
-// 页头折叠判据（契约 = docs/ui/DESIGN.md `writing-page`「页头按正文列宽折叠」）。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { chapterHeaderDensity, WRITING_HEADER_FOLD_MIN_WIDTH } from "./chapter-header";

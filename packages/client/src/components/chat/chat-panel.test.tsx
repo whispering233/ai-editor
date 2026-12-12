@@ -1,18 +1,3 @@
-// ChatPanel「新会话」路径渲染走查（问题 3）：
-// 用户实测「点击新会话后整页白屏」。仓库无 jsdom/@testing-library（FeedbackHost.test.tsx 注释：
-// 避免引入新依赖），本测试用 react-dom/server renderToString（react-dom 既有依赖）走查。
-// SSR 限制（重要）：zustand v5 useStore 的 getServerSnapshot = 创建时初始态（hydration 一致性设计），
-// renderToString 只能渲染「初始态」而看不到 setState 后的当前态——因此激活会话→newSession 的
-// 状态迁移在 store 层验证（stores/chat.test.ts「setCurrentSession / newSession」既有用例 + 本文件
-// 下方走查），组件渲染层用「叶子组件直渲染富数据」覆盖（MessageItem/ProposalCardView/工具行，
-// 即任务侦察标注的 ChatPanel 200-280 行未读路径——已导出供测试）。
-// 走查结论（根因评估）：静态走查未见确定性崩溃点——setCurrentSession(null) 清空
-// messages/proposals/streamTools/streaming 后各渲染分支均落在空值守卫（MessageItem 的
-// Array.isArray(toolCalls)、ProposalCardView 的 preview undefined 守卫、MessageList 空态等），
-// zustand selector 均为字段级引用（无新引用无限渲染）；白屏更可能源自版本/环境相关的组件内部
-// （Base UI v1.6 菜单等）或未覆盖边界。故交付两层防护：本走查测试作回归护栏 + 应用级
-// ErrorBoundary（main.tsx 包裹，components/feedback/ErrorBoundary.tsx）——任何渲染异常
-// 展示可恢复错误卡（错误信息 + 重新加载/回到首页）而非无提示白屏（下方有兜底行为验证用例）。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { renderToString } from "react-dom/server";
@@ -41,9 +26,6 @@ vi.mock("../../hooks/use-sse", () => ({
   fetchSSE: vi.fn(() => () => {}),
 }));
 
-// x-markdown 的 CJS lib 包内 require css，vitest node 直跑会 SyntaxError——
-// mock 为纯文本渲染（真实渲染路径由 vite build 管线验证，见 antd-smoke.test 注记）；
-// 收到的 props 记一份，供正文流式口径用例断言（组件内部不可从 HTML 观测）
 const markdownCalls = vi.hoisted(() => [] as Array<{ streaming?: Record<string, unknown> }>);
 vi.mock("@ant-design/x-markdown", () => ({
   default: (props: { children?: string; streaming?: Record<string, unknown> }) => {
@@ -108,26 +90,23 @@ const makeConfig = (id: string): ProjectConfig => ({
   id,
   name: "我的小说",
   language: "zh",
-  kind: "novel", // 工作区类型（恒下发字段，API 形态必填）
-  authorId: null, // 预置作家 id（仅练习工作区有值）
+  kind: "novel",
+  authorId: null,
   schemaVersion: 1,
   currentPosition: null,
-  deductionNodes: [], // （推演边界字段）
-  backupFrequencyMinutes: 10, // （B2.1 新增字段）
-  premise: "", // 项目级故事前提（2026-12）
-  storyConcept: "", // 故事构思（不进系统提示）
-  logline: "", // 一句话主线（进系统提示，排在前提之前）
+  deductionNodes: [],
+  backupFrequencyMinutes: 10,
+  premise: "",
+  storyConcept: "",
+  logline: "",
   createdAt: "2026-08-01T10:00:00Z",
   updatedAt: "2026-08-01T10:00:00Z",
 });
 
-/** renderToString 运行于 node：ChatPanel 内 useMediaQuery 的 useState 初始化器读取 window.matchMedia，
- * stub 最小可用实现（SSR 不执行 effect，无需真实监听） */
 const windowStub = {
   matchMedia: () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }),
 };
 
-/** 取「目标文案最近的前一个 <button> 起始标签」：antd SSR 的 disabled 落在该标签上（组卡头部按钮态断言） */
 const buttonTagBefore = (html: string, label: string): string => {
   const idx = html.indexOf(label);
   expect(idx).toBeGreaterThan(-1);
@@ -146,14 +125,12 @@ beforeEach(() => {
     activeLeafId: null,
     branchPoints: [],
   });
-  // 打开项目：触发 chat store 订阅联动（clearSessions + loadSessions——问题 2 行为自动激活最近会话）
   useProjectStore.setState({ config: makeConfig("proj-a"), configLoading: false });
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
-  // 关闭项目（触发订阅清空）后重置两 store，防跨用例状态残留
   useProjectStore.setState({
     config: null,
     loadError: null,
@@ -180,7 +157,6 @@ afterEach(() => {
 describe("会话状态栏（session-status-bar 契约：只读观测层 / 段无数据即隐藏 / 窄栏容器查询）", () => {
   const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
 
-  // 富数据视图：占用 42% · 1M + 账目 + 速度（无数据的段/明细行由 lib 层单测覆盖）
   const fullInput = {
     contextUsage: { percent: 42, tokens: 420_000, contextWindow: 1_000_000 },
     usage: {
@@ -211,7 +187,6 @@ describe("会话状态栏（session-status-bar 契约：只读观测层 / 段无
     expect(out).toContain("@container");
     expect(out).toContain("text-xs");
     expect(out).toContain("tabular-nums");
-    // 段 ↔ 阈值映射（互换两个字面量即红；常量值本身的断言在 lib 层）
     expect(out).toMatch(/class="@max-\[420px\]:hidden">累计 3\.5k<\/span>/);
     expect(out).toMatch(/class="@max-\[340px\]:hidden">缓存 25%<\/span>/);
   });
@@ -223,8 +198,8 @@ describe("会话状态栏（session-status-bar 契约：只读观测层 / 段无
     })!;
     const out = html(<SessionStatusBarView view={view} />);
     expect(out).toContain("? · 1M");
-    expect(out).not.toContain("w-16"); // 无条（轨道元素不渲染）
-    expect(out).not.toContain("style="); // 也没有条填充
+    expect(out).not.toContain("w-16");
+    expect(out).not.toContain("style=");
   });
 
   it("无 speed（历史会话）：速度段与速度明细行都不渲染", () => {
@@ -242,7 +217,6 @@ describe("会话状态栏（session-status-bar 契约：只读观测层 / 段无
 });
 
 describe("thinking-block 契约（默认折叠摘要 / 展开正文 / 流式自动展开-结束自动折叠 / 按需拉全文）", () => {
-  // SSR 会在相邻文本节点间插 `<!-- -->`（计数与「 字」是两个节点）——归一后再断言
   const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
 
   it("默认折叠：只渲染一行摘要「思考过程 · N 字」，不渲染正文", () => {
@@ -317,7 +291,6 @@ describe("thinking-block 契约（默认折叠摘要 / 展开正文 / 流式自�
     const out = html(<MessageItem message={message} toolResults={new Map()} />);
     expect(out.match(/思考过程/g) ?? []).toHaveLength(1);
     expect(out).toContain("思考过程 · 10 字");
-    // 折叠态不渲染正文（全量文本仍保留在 message.thinkingText，展开后才可见）
     expect(out).not.toContain("本轮累积的全量思维链");
   });
 
@@ -335,7 +308,6 @@ describe("thinking-block 契约（默认折叠摘要 / 展开正文 / 流式自�
       hasNextChunk: true,
       incompleteMarkdown: "complete",
     });
-    // 历史 / 已结束的消息：关掉 hasNextChunk（一次性定稿），其余口径同一份
     html(<MessageItem message={message} toolResults={new Map()} />);
     expect(markdownCalls.at(-1)?.streaming).toEqual({
       hasNextChunk: false,
@@ -345,9 +317,6 @@ describe("thinking-block 契约（默认折叠摘要 / 展开正文 / 流式自�
 });
 
 describe("状态提示行（statusNote：主动停止后已非流式，提示仍须显示）", () => {
-  // SSR 只能观测叶子组件（zustand getServerSnapshot = 初始态，看不到 setState 后的 streaming/statusNote 组合），
-  // 所以护栏是「组件签名里没有流式标记」+ stores/chat.test.ts 的「stopStreaming 后 statusNote 保留」：
-  // 要重现「&& streaming」那个 bug，必须主动给这个叶子加一个 prop。
   it("有提示就渲染（caption 字号 + 弱化字色），不依赖流式态", () => {
     const out = renderToString(<StatusNote note="已停止生成" />);
     expect(out).toContain("已停止生成");
@@ -367,15 +336,10 @@ describe("ChatPanel 挂载渲染冒烟（SSR 初始态：zustand v5 getServerSna
   });
 
   it("初始态（已打开项目）渲染不抛异常：空态引导 + 「新会话」标题", async () => {
-    // 等订阅联动 settle（避免与下方断言竞态；SSR 渲染仍取初始态，故这里只验证不抛异常）
     await vi.waitFor(() => expect(useChatStore.getState().sessions).toEqual([sampleSession]));
     expect(() => renderToString(<ChatPanel open={false} onClose={() => {}} />)).not.toThrow();
   });
 
-  // 会话列表项（用户反馈 #3#4）：结构层纯函数走查——弹层内容在 Dropdown 弹层里，SSR 渲染不到
-  // （rc-trigger 不开就不渲染浮层），故把项构造抽成 sessionItems 直测。
-  // 入参 = store 三字段：`sessions === null` 同时意味着「未加载」与「加载失败」，不能并成一句。
-  /** 会话列表有数据时的基准入参（三态字段取「已加载好」） */
   const loaded = (sessions: ChatSessionSummary[] | null) =>
     ({ sessions, loading: false, error: null }) as const;
 
@@ -404,11 +368,9 @@ describe("ChatPanel 挂载渲染冒烟（SSR 初始态：zustand v5 getServerSna
   });
 
   it("sessionItems：失败不造列表项（空数组）——会话项只由真实会话构成", () => {
-    // 失败面 = 弹层内的 `ErrorBanner`（接线由 chat-panel-wiring.test.ts 守）
     expect(
       sessionItems({ sessions: null, loading: false, error: "CLIENT_NETWORK_ERROR" }),
     ).toEqual([]);
-    // 失败且盘上已有列表时同样不出项（不拿旧列表冒充当前态）
     expect(
       sessionItems({ sessions: [sampleSession], loading: false, error: "CLIENT_NETWORK_ERROR" }),
     ).toEqual([]);
@@ -428,20 +390,17 @@ describe("ChatPanel 挂载渲染冒烟（SSR 初始态：zustand v5 getServerSna
   });
 
   it("sessionItems：每会话一项（key = 会话 id），label 两行（标题 + 条数 · 相对时间）", () => {
-    // SSR 会在相邻文本节点间插 `<!-- -->`（messageCount 与「 条 · 」是两个节点）——归一后再断言
     const textOf = (node: ReactNode) =>
       renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
     const items = sessionItems(loaded([sampleSession]));
     expect(items.map((i) => i.key)).toEqual(["sess-1"]);
     const html = textOf((items[0] as { label: ReactNode }).label);
-    expect(html).toContain("帮我梳理第三章的冲突"); // 摘要行（截断靠 CSS）
-    expect(html).toContain("3 条"); // 元信息行
-    // 空摘要会话不得渲染出空白项（退「（空会话）」）
+    expect(html).toContain("帮我梳理第三章的冲突");
+    expect(html).toContain("3 条");
     const blank = sessionItems(loaded([{ ...sampleSession, lastMessage: "" }]));
     expect(textOf((blank[0] as { label: ReactNode }).label)).toContain("（空会话）");
   });
 
-  // 列表项标题优先级（chat-session-item-menu）：会话名 / 摘要 / 空态兜底
   it("sessionItems：有 name 时显示会话名（不回退被截断的原文）；无 name 仍显示摘要", () => {
     const textOf = (node: ReactNode) =>
       renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
@@ -449,7 +408,6 @@ describe("ChatPanel 挂载渲染冒烟（SSR 初始态：zustand v5 getServerSna
     const namedHtml = textOf((named[0] as { label: ReactNode }).label);
     expect(namedHtml).toContain("《测试书》讨论");
     expect(namedHtml).not.toContain("帮我梳理第三章的冲突");
-    // 空 name 不得渲染成空标题（退 lastMessage，再退「（空会话）」）
     const emptyName = sessionItems(loaded([{ ...sampleSession, name: "", lastMessage: "" }]));
     expect(textOf((emptyName[0] as { label: ReactNode }).label)).toContain("（空会话）");
   });
@@ -458,7 +416,7 @@ describe("ChatPanel 挂载渲染冒烟（SSR 初始态：zustand v5 getServerSna
     const textOf = (node: ReactNode) =>
       renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
     const out = textOf((sessionItems(loaded([sampleSession]))[0] as { label: ReactNode }).label);
-    expect(out).not.toContain("border-type-badge-border"); // 无 TypeChip（描边式类型徽标）
+    expect(out).not.toContain("border-type-badge-border");
   });
 });
 
@@ -467,13 +425,12 @@ describe("会话项操作菜单（chat-session-item-menu 契约：唯一项「�
     const onDelete = vi.fn();
     const menu = sessionItemMenu(false, onDelete)({ key: "sess-7" });
     expect(menu.items).toHaveLength(1);
-    // items 为联合类型（含 MenuDividerType），按 toMatchObject 断言而非属性访问
     expect(menu.items?.[0]).toMatchObject({ key: MENU_KEY_DELETE_SESSION, danger: true });
     expect(menu.items?.[0]).not.toMatchObject({ disabled: true });
 
     const stopPropagation = vi.fn();
     menu.onClick?.({ key: MENU_KEY_DELETE_SESSION, domEvent: { stopPropagation } } as never);
-    expect(stopPropagation).toHaveBeenCalledTimes(1); // 不得触发会话项选中
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
     expect(onDelete).toHaveBeenCalledWith("sess-7");
   });
 
@@ -495,8 +452,6 @@ describe("ComposerArea（底部区：focus 小条 + 输入区）", () => {
     expect(out).toContain("输入消息…");
   });
 
-  // SSR 预置 store：zustand 的服务端快照取 getInitialState()（setState 对 renderToString 无效）
-  /** 卷1[ch-1, ch-2] + 卷2[ch-3]（推演边界数测试用） */
   const DEDUCTION_OUTLINE: OutlineTree = {
     id: "root",
     type: "root",
@@ -529,7 +484,6 @@ describe("ComposerArea（底部区：focus 小条 + 输入区）", () => {
       outline: DEDUCTION_OUTLINE,
     });
     const out = html(<ComposerArea />);
-    // SSR 在静态文本与插值之间插 `<!-- -->` 注释 → 只断言插值段自身
     expect(out).toContain("正在讨论：");
     expect(out).toContain("推演边界 · 1 个");
   });
@@ -545,9 +499,7 @@ describe("ComposerArea（底部区：focus 小条 + 输入区）", () => {
 
 describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", () => {
   it("isNearBottom：贴底 / 差一像素 / 超出阈值 / 内容未溢出恒为贴底", () => {
-    // 内容未溢出（scrollHeight = clientHeight = scrollTop 0）
     expect(isNearBottom({ scrollTop: 0, scrollHeight: 300, clientHeight: 300 })).toBe(true);
-    // 正好在阈值边界上（含等号）
     expect(
       isNearBottom({
         scrollTop: 700 - STICK_BOTTOM_THRESHOLD_PX,
@@ -555,7 +507,6 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
         clientHeight: 300,
       }),
     ).toBe(true);
-    // 差一像素即视为已脱离
     expect(
       isNearBottom({
         scrollTop: 700 - STICK_BOTTOM_THRESHOLD_PX - 1,
@@ -563,7 +514,6 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
         clientHeight: 300,
       }),
     ).toBe(false);
-    // 已在底部
     expect(isNearBottom({ scrollTop: 700, scrollHeight: 1000, clientHeight: 300 })).toBe(true);
   });
 
@@ -581,7 +531,6 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
     const liveTools = new Map<string, StreamToolRecord>([
       ["call-9", { id: "call-9", tool: "get_entity", args: { id: "char-1" }, status: "running" }],
     ]);
-    // 同 id 的历史结果也存在（不该发生的组合）：运行态优先 ⇒ 仍为「调用中」，而不是被历史结果盖成 ✓
     const toolResults = new Map<string, ChatMessageView>([
       [
         "call-9",
@@ -604,7 +553,6 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
     expect(iThinking).toBeGreaterThanOrEqual(0);
     expect(iThinking).toBeLessThan(iTool);
     expect(iTool).toBeLessThan(iText);
-    // 运行态优先于历史结果（状态轴按状态类名断言：进行中 = loading）
     expect(html).toContain("ant-thought-chain-status-loading");
     expect(html).not.toContain("ant-thought-chain-status-error");
   });
@@ -629,7 +577,6 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
     const html = renderToString(
       <MessageItem message={message} toolResults={new Map()} liveTools={liveTools} />,
     );
-    // 成功不染绿（成功 = 常态，gutter 回落序号），失败才走 error 状态轴
     expect(html).not.toContain("ant-thought-chain-status-success");
     expect(html.split("ant-thought-chain-status-error").length - 1).toBe(1);
   });
@@ -673,7 +620,7 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
       <MessageItem message={{ ...base, content: "## 标题" }} toolResults={new Map()} />,
     );
     expect(withContent).toContain('aria-label="复制正文"');
-    expect(withContent).toContain("## 标题"); // 复制源是原始 markdown（此处 markdown 组件被 mock 为纯文本）
+    expect(withContent).toContain("## 标题");
 
     const blank = renderToString(
       <MessageItem message={{ ...base, content: "   " }} toolResults={new Map()} />,
@@ -721,8 +668,6 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       <MessageItem message={assistantMsg} toolResults={toolResults} />,
     );
     expect(assistantHtml).toContain("好的，我来分析一下");
-    // 成对渲染：有 tool result 的调用行 ✓、无 result 的孤儿调用行（tool 消息不单独渲染）；
-    // 注意 SSR 会在文本与表达式间插入 <!-- --> 注释节点，断言用关键词而非整句
     expect(assistantHtml).toContain("get_entity");
     expect(assistantHtml).toContain("list_entities");
   });
@@ -733,7 +678,6 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       sessionId: "sess-1",
       role: "assistant",
       content: null,
-      // 续聊重建/落库形态（server 直存 agent 输出；渲染层归一为内部形状）
       toolCalls: [
         {
           id: "call-w1",
@@ -744,9 +688,8 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       createdAt: "t2",
     };
     const html = renderToString(<MessageItem message={wireMsg} toolResults={new Map()} />);
-    expect(html).toContain("调用了"); // 名称自 function.name（不再回退「工具」；SSR 词间含注释节点，分开断言）
+    expect(html).toContain("调用了");
     expect(html).toContain("get_entity");
-    // args 解析由 asToolCall 单测覆盖（工具行展开态为 client state，SSR 不可达）
     const call = asToolCall(wireMsg.toolCalls![0]);
     expect(call).toEqual({
       id: "call-w1",
@@ -757,7 +700,6 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
   });
 
   it("asToolCall 多形态归一：服务端投影（name/arguments）、wire（function.name/arguments JSON 串）、内部形态（tool/args）", () => {
-    // 服务端投影形状（SSE message_end 帧与历史接口共用；真实数据见 test-project 会话文件）
     expect(asToolCall({ id: "a0", name: "get_entity", arguments: { id: "char-1" } })).toEqual({
       id: "a0",
       tool: "get_entity",
@@ -773,7 +715,6 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       args: { v: 2 },
     });
     expect(asToolCall("bad")).toEqual({});
-    // arguments 非法 JSON：保留原串（渲染兜底展示原文）
     expect(
       asToolCall({ id: "c", type: "function", function: { name: "z", arguments: "not-json{" } }),
     ).toEqual({ id: "c", tool: "z", name: "z", args: "not-json{" });
@@ -785,14 +726,12 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       sessionId: "sess-1",
       role: "assistant",
       content: "答",
-      // 真实帧序（pi：message_end 先、tool_execution_start 后）下保留的就是这条投影形状
       toolCalls: [{ id: "call-p1", name: "get_entity", arguments: { id: "char-1" } }],
       createdAt: "t5",
     };
     const call = asToolCall(message.toolCalls![0]);
-    expect(call.args).toEqual({ id: "char-1" }); // 非 undefined：展开态摘要能渲染「查询实体：实体「…」」
+    expect(call.args).toEqual({ id: "char-1" });
     expect(call.tool).toBe("get_entity");
-    // 展开态渲染由 summarizeToolCall 单测覆盖（工具行展开为 client state，SSR 不可达）
   });
 
   it("MessageItem：tool 消息本身返回 null（成对渲染，不单独出现）", () => {
@@ -827,7 +766,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       />,
     );
     expect(running).toContain("get_entity");
-    expect(running).toContain("ant-thought-chain-status-loading"); // 进行中
+    expect(running).toContain("ant-thought-chain-status-loading");
 
     const error = renderToString(
       <MessageItem
@@ -842,9 +781,8 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       />,
     );
     expect(error).toContain("update_entity");
-    expect(error).toContain("ant-thought-chain-status-error"); // 失败
+    expect(error).toContain("ant-thought-chain-status-error");
 
-    // 成功：不传 status（成功 = 常态）⇒ gutter 回落序号，行文字不被染绿
     const ok = renderToString(
       <MessageItem
         message={assistant([{ id: "c3", name: "get_entity", arguments: { id: "char-1" } }])}
@@ -866,12 +804,10 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       />,
     );
     expect(ok).not.toContain("ant-thought-chain-status-");
-    // 折叠头仍是我们自己的 button（x 的 collapsible 是 div onClick，键盘不可操作）
     expect(ok.split('aria-expanded="false"').length - 1).toBe(1);
   });
 
   it("工具行：联网来源卡片在折叠头之后、无需展开即可见（非来源工具零影响）", () => {
-    // 数据源 = 工具结果文本（`stringifyToolResult` 产物）
     const result = JSON.stringify([
       { title: "第一条命中", url: "https://www.example.com/a", summary: "摘要" },
       { title: "第二条命中", url: "https://example.org/b" },
@@ -903,14 +839,13 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
         }
       />,
     );
-    const header = html.indexOf("调用了"); // SSR 在文本与表达式间插 <!-- -->，断言分片
+    const header = html.indexOf("调用了");
     const card = html.indexOf("第一条命中");
     expect(header).toBeGreaterThan(-1);
     expect(html).toContain("web_search");
-    expect(card).toBeGreaterThan(header); // 折叠头之下
-    // 折叠态内容（原始 JSON 区）不渲染 ⇒ 卡片出现即“无需展开”
+    expect(card).toBeGreaterThan(header);
     expect(html).not.toContain("max-h-40");
-    expect(html).toContain(">example.com</span>"); // 域名（本条无 date → meta 只有域名）
+    expect(html).toContain(">example.com</span>");
 
     const other = renderToString(
       <MessageItem
@@ -955,16 +890,14 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
         ]}
       />,
     );
-    // 头部文案整串在 JS 拼接（SSR 相邻表达式之间会插注释节点）
     expect(html).toContain("本轮提案 · 1 条（1 待处理）");
     expect(html).toContain("全部确认");
     expect(html).toContain("全部拒绝");
     expect(buttonTagBefore(html, "全部确认")).not.toContain("disabled");
     expect(buttonTagBefore(html, "全部拒绝")).not.toContain("disabled");
-    expect(html).toContain("新建实体"); // PROPOSAL_TYPE_LABELS 映射
-    expect(html).toContain("创建角色张三"); // 摘要首行
+    expect(html).toContain("新建实体");
+    expect(html).toContain("创建角色张三");
     expect(html).toContain("待处理");
-    // 行尾逐条按钮（antd 对两字中文按钮插空格：确 认 / 拒 绝）
     expect(html).toMatch(/<span>确\s*认<\/span>/);
     expect(html).toMatch(/<span>拒\s*绝<\/span>/);
   });
@@ -995,7 +928,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       />,
     );
     expect(html).toContain("本轮提案 · 3 条（1 待处理）");
-    expect(html.split("本轮提案").length - 1).toBe(1); // 一轮一张卡（不再是逐条 ProposalCardView）
+    expect(html.split("本轮提案").length - 1).toBe(1);
     for (const label of ["新建实体", "更新实体", "新建伏笔"]) expect(html).toContain(label);
     expect(html).toContain("创建角色张三");
     expect(html).toContain("更新角色张三");
@@ -1045,18 +978,18 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       <ProposalRow proposal={proposal} expanded={false} onToggle={() => {}} />,
     );
     expect(collapsed).toContain("追加变更");
-    expect(collapsed).toContain("第一条改动"); // 摘要首行
+    expect(collapsed).toContain("第一条改动");
     expect(collapsed).not.toContain("第二条改动");
-    expect(collapsed).toContain("truncate"); // 首行独占一行（truncate）
+    expect(collapsed).toContain("truncate");
     expect(collapsed).toContain('aria-expanded="false"');
-    expect(collapsed).toMatch(/<span>确\s*认<\/span>/); // 逐条按钮不受折叠影响
+    expect(collapsed).toMatch(/<span>确\s*认<\/span>/);
     expect(collapsed).toMatch(/<span>拒\s*绝<\/span>/);
     const expanded = renderToString(
       <ProposalRow proposal={proposal} expanded onToggle={() => {}} />,
     );
     expect(expanded).toContain('aria-expanded="true"');
     expect(expanded).toContain("第一条改动");
-    expect(expanded).toContain("第二条改动"); // 展开 = 完整预览
+    expect(expanded).toContain("第二条改动");
   });
 
   it("ProposalRow：stale 行尾「⚠ 已失效」+ title 全句；展开再给正文全句", () => {
@@ -1077,7 +1010,6 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
   });
 
   it("PROPOSAL_TYPE_LABELS 覆盖服务端注册的全部 propose_*（17 个，无多余/无遗漏）", () => {
-    // 清单来源 = packages/tools/src/index.ts 实际注册的提案工具（新增提案工具必须补中文名）
     const registered = [
       "propose_create_entity",
       "propose_update_entity",
@@ -1099,7 +1031,6 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
     ];
     for (const type of registered) expect(PROPOSAL_TYPE_LABELS[type], type).toBeTruthy();
     expect(Object.keys(PROPOSAL_TYPE_LABELS).sort()).toEqual([...registered].sort());
-    // 未知 type 回退裸工具名（行内仍能显示类型）
     const html = renderToString(
       <ProposalRow
         proposal={{ proposalId: "prop-x", type: "propose_future_tool", status: "pending" }}
@@ -1123,9 +1054,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
         onToggle={() => {}}
       />,
     );
-    expect(html).toContain("重排时间轴时间点"); // PROPOSAL_TYPE_LABELS 映射（propose_reorder_timepoints）
-    // preview 摘要渲染——changes 对象项 id 未解析（SSR 不跑 useEffect）→ 兜底「调整位置」；
-    // 不再 JSON dump（changes 字面量不出现）
+    expect(html).toContain("重排时间轴时间点");
     expect(html).toContain("调整位置");
     expect(html).not.toContain("changes");
   });
@@ -1137,7 +1066,6 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
           proposalId: "prop-ref-1",
           type: "propose_create_reference",
           status: "pending",
-          // 服务端预览投影（toProposalPayload：summary 平铺 + 自带 type/args）
           preview: {
             summary: "创建参考资料「江湖三要素」（theory）",
             type: "propose_create_reference",
@@ -1161,7 +1089,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
     expect(html).toContain("来源：https://example.com/a");
     expect(html).toContain("标签：方法论、摘抄");
     expect(html).toContain("摘录：恩怨、情仇、得失");
-    expect(html).not.toContain("第二行"); // 只取首行
+    expect(html).not.toContain("第二行");
   });
 
   it("历史提案卡：propose_create_reference 扁平参数 {name, type, url…} 同样渲染分类/来源", () => {
@@ -1202,12 +1130,11 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
 
   it("2 条提案调用 → 一张卡、2 行；无按钮、无状态文案（只读）", () => {
     const html = renderToString(<HistoricalProposalCard calls={proposalCalls} />);
-    expect(html.split("历史提案 · 2 条（只读）").length - 1).toBe(1); // 一张卡
-    expect(html).toContain("新建实体"); // PROPOSAL_TYPE_LABELS 映射
+    expect(html.split("历史提案 · 2 条（只读）").length - 1).toBe(1);
+    expect(html).toContain("新建实体");
     expect(html).toContain("更新实体");
-    expect(html.split('aria-expanded="false"').length - 1).toBe(2); // 每条调用一行（均折叠）
-    expect(html).not.toContain("类型：character"); // 折叠态只给首行，不给完整摘要
-    // 只读：无确认/拒绝按钮、无状态文案
+    expect(html.split('aria-expanded="false"').length - 1).toBe(2);
+    expect(html).not.toContain("类型：character");
     expect(html).not.toContain("确认");
     expect(html).not.toContain("拒绝");
     expect(html).not.toContain("待处理");
@@ -1221,29 +1148,28 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
     const [first] = proposalCalls;
     const collapsed = renderToString(<HistoricalProposalRow call={first} expanded={false} onToggle={() => {}} />);
     expect(collapsed).toContain("新建实体");
-    expect(collapsed).toContain("truncate"); // 首行独占一行
-    expect(collapsed).not.toContain("类型：character"); // 后续摘要行不泄露到折叠态
+    expect(collapsed).toContain("truncate");
+    expect(collapsed).not.toContain("类型：character");
     expect(collapsed).toContain('aria-expanded="false"');
     const expanded = renderToString(<HistoricalProposalRow call={first} expanded onToggle={() => {}} />);
     expect(expanded).toContain('aria-expanded="true"');
-    expect(expanded).toContain("新建实体：名称：张三"); // summarizePreview 首行（动词短语：主参）
-    expect(expanded).toContain("类型：character"); // 完整摘要行
+    expect(expanded).toContain("新建实体：名称：张三");
+    expect(expanded).toContain("类型：character");
     expect(expanded).not.toContain("确认");
-    // 摘要中 id 不做名称解析（names 恒 null，无法解析的 id 字段按 summarizePreview 口径省略）
     const withId = renderToString(
       <HistoricalProposalRow call={proposalCalls[1]} expanded onToggle={() => {}} />,
     );
     expect(withId).toContain("更新实体：变更字段：name");
-    expect(withId).not.toContain("char-1"); // 不泄露裸 id、不发解析请求
+    expect(withId).not.toContain("char-1");
   });
 
   it("未知类型回退裸名；无摘要时展开显示原始 JSON", () => {
     const call = { id: "call-x", tool: "propose_future_tool", args: { name: "张三" } };
     const collapsed = renderToString(<HistoricalProposalRow call={call} expanded={false} onToggle={() => {}} />);
-    expect(collapsed).toContain("propose_future_tool"); // 未知回退裸工具名
-    expect(collapsed).not.toContain("张三"); // 无摘要 → 折叠态只有占位
+    expect(collapsed).toContain("propose_future_tool");
+    expect(collapsed).not.toContain("张三");
     const expanded = renderToString(<HistoricalProposalRow call={call} expanded onToggle={() => {}} />);
-    expect(expanded).toContain("张三"); // 原始 JSON 兜底（未知工具 summarizePreview = null）
+    expect(expanded).toContain("张三");
   });
 
   it("id-only 提案：折叠不重复 label，展开原始 JSON 原样显示 id", () => {
@@ -1328,7 +1254,7 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
     );
     expect(partial).toContain("历史提案 · 1 条（只读）");
     expect(partial).toContain("更新实体");
-    expect(partial).not.toContain("新建实体"); // 被 live 组卡承载
+    expect(partial).not.toContain("新建实体");
     const empty = renderToString(
       <MessageItem
         message={assistantMsg(proposalCalls)}
@@ -1336,7 +1262,7 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
         liveProposalToolCallIds={new Set()}
       />,
     );
-    expect(empty).toContain("历史提案 · 2 条（只读）"); // 集合为空 → 全量
+    expect(empty).toContain("历史提案 · 2 条（只读）");
     const allLive = renderToString(
       <MessageItem
         message={assistantMsg(proposalCalls)}
@@ -1344,7 +1270,7 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
         liveProposalToolCallIds={new Set(["call-1", "call-2"])}
       />,
     );
-    expect(allLive).not.toContain("历史提案"); // 全部由 live 组卡承载 → 不渲染历史卡
+    expect(allLive).not.toContain("历史提案");
   });
 });
 
@@ -1378,9 +1304,6 @@ describe("store 层「新会话」状态迁移走查（问题 3 场景：激活�
 });
 
 describe("ErrorBoundary 兜底（问题 3 防护：渲染异常 → 可恢复错误卡而非白屏）", () => {
-  // 注意：React 设计上 renderToString 不会让 error boundary 捕获渲染异常（边界仅客户端渲染生效，
-  // SSR 异常直接上抛调用方）——本测试只能验证「无异常时正常透传 children」；边界捕获行为
-  // （getDerivedStateFromError → fallback 错误卡）需真实浏览器验证，列入交付走查清单
   it("无异常时正常渲染 children（错误卡不出现）", () => {
     const html = renderToString(
       <ErrorBoundary>
@@ -1392,27 +1315,19 @@ describe("ErrorBoundary 兜底（问题 3 防护：渲染异常 → 可恢复错
   });
 });
 
-// ============ Base UI Menu 护栏（问题 3 实机根因：error #31） ============
-// 根因（已确证）：SessionTitleBar 曾把 DropdownMenuLabel（= Menu.GroupLabel）**裸**放在
-// DropdownMenuContent（Popup）内——点击 trigger 打开菜单 → Popup 挂载 → GroupLabel 读
-// MenuGroupContext 缺失 → 抛「Base UI error #31; visit https://base-ui.com/production-error?code=31」
-// （dev 消息：MenuGroupContext is missing. Menu group parts must be used within <Menu.Group> or
-// <Menu.RadioGroup>.）。此前无 ErrorBoundary 时 = 整页白屏（原始问题 3 现象），ErrorBoundary 落地后
-// = 错误卡（用户实测确认）。修复：Label 用 DropdownMenuGroup（= Menu.Group）包裹（ChatPanel.tsx）。
-
 describe("focus 小条文案（C2：不再直显裸 entity id）", () => {
   it("解析命中 → 类型 + 名称；解析中只显类型；失败退 id", () => {
     const ctx = { focus_entity_type: "character", focus_entity_id: "char-1" };
-    expect(focusLabel(ctx, "张三")).toBe("角色 张三"); // 命中
-    expect(focusLabel(ctx, undefined)).toBe("角色"); // 解析中：不闪裸 id
-    expect(focusLabel(ctx, null)).toBe("角色 char-1"); // 解析失败：退 id（信息不丢）
+    expect(focusLabel(ctx, "张三")).toBe("角色 张三");
+    expect(focusLabel(ctx, undefined)).toBe("角色");
+    expect(focusLabel(ctx, null)).toBe("角色 char-1");
   });
 
   it("未知类型显原文；无类型时仅名称；全空退「当前内容」", () => {
     expect(focusLabel({ focus_entity_type: "timeline_span", focus_entity_id: "x" }, "序章")).toBe(
       "timeline_span 序章",
     );
-    expect(focusLabel({ focus_node_id: "ch-1" }, "第一章")).toBe("大纲节点 第一章"); // 节点默认标签
+    expect(focusLabel({ focus_node_id: "ch-1" }, "第一章")).toBe("大纲节点 第一章");
     expect(focusLabel({}, "孤立名称")).toBe("孤立名称");
     expect(focusLabel({})).toBe("当前内容");
   });
@@ -1424,7 +1339,6 @@ describe("focus 小条文案（C2：不再直显裸 entity id）", () => {
 
   it("推演形态：文案 = 「推演边界 · N 个」；集合无名称位；N 缺失 → 省略数字", () => {
     expect(focusLabel({ focus_deduction: true }, undefined, 2)).toBe("推演边界 · 2 个");
-    // 无名称可解析（名称参数不参与）；N 缺失（大纲/配置未加载）→ 不显「0 个」假值
     expect(focusLabel({ focus_deduction: true }, "不该出现", 2)).toBe("推演边界 · 2 个");
     expect(focusLabel({ focus_deduction: true })).toBe("推演边界");
   });

@@ -1,8 +1,3 @@
-// 调试页「会话上下文」卡的纯展示层（见 docs/ui/DESIGN.md「context-inspector」）：只吃现成状态（SSR 走查用，仓内无 jsdom），
-// 请求 / 选择 / 全文按需拉取全在容器 `ContextInspector`。
-// 三条展示红线：折叠头是我们自己的 `<button aria-expanded>`（不用 antd `Collapse`，它的头是 `div onClick`、无键盘语义）；
-// 组头写「占三层字符 N%」而不是「占比」（后者会被读成上下文窗口占用，本页不给占用百分比）；全文在行内展开
-// （`Dialog` 最大档读不下单行 JSON schema），块本身 = `TextBlock`，字数恒取报告里的测量值。
 import { Button, Select, Typography } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
 import type {
@@ -26,10 +21,8 @@ import { ErrorBanner } from "../ui/error-banner";
 import { SkeletonBlock } from "../ui/skeleton-block";
 import { TextBlock } from "../ui/text-block";
 
-/** 三个折叠组 */
 export type GroupKey = "system" | "tools" | "messages";
 
-/** 行内全文的状态（容器按需拉取后回填） */
 export interface RowTextState {
   loading?: boolean;
   error?: string | null;
@@ -38,7 +31,6 @@ export interface RowTextState {
   truncated?: boolean;
 }
 
-/** 一行全文的请求（`rowKey` 是缓存键，`kind/name/key` 是服务端参数） */
 export interface RowRequest {
   rowKey: string;
   kind: ContextTextKind;
@@ -47,12 +39,9 @@ export interface RowRequest {
 }
 
 export interface ContextInspectorViewProps {
-  /** 清单（null = 还没拉到） */
   sessions: ContextSessionsRes | null;
   sessionsError: string | null;
-  /** 未打开项目（端点 409 NO_PROJECT_OPEN）：走空态，不是错误 */
   noProject: boolean;
-  /** `type:id`（与清单项 value 同形） */
   selectedKey: string | null;
   report: ContextReport | null;
   reportLoading: boolean;
@@ -76,10 +65,8 @@ function Caption({ children }: { children: React.ReactNode }) {
   return <Typography.Text type="secondary" className="text-xs">{children}</Typography.Text>;
 }
 
-/** 折叠组头：自绘 button（键盘可达），右侧是调用方算好的元信息串 */
 function GroupHeader(props: {
   label: string;
-  /** 右侧元信息（「N 项 · X 字 · 占三层字符 N%」；读不到时由调用方换成如实文案） */
   meta: string;
   open: boolean;
   onToggle: () => void;
@@ -97,11 +84,9 @@ function GroupHeader(props: {
   );
 }
 
-/** 一行明细：名称 + 字数 + 预览 + 「查看全文」；全文在行下方就地展开 */
 function DetailRow(props: {
   label: string;
   chars: number;
-  /** 占本层百分比（分母 = 各自那一层；组间不可相加、组内不求和） */
   percent: number;
   preview: string;
   rowKey: string;
@@ -132,9 +117,7 @@ function DetailRow(props: {
       {state?.error != null && <Caption>读取失败：{state.error}</Caption>}
       {state?.text !== undefined && (
         <div className="mt-1">
-          {/* 美化只在展示层：服务端 `text` 与 `chars` 口径都不变（见 20-context.md §2.2） */}
           <TextBlock
-            // 截断过的文本不美化（可能正好切在合法 JSON 边界），原样展示
             text={state.truncated === true ? state.text : prettyContextText(props.request.kind, state.text)}
             label={`${props.label} 全文`}
             onCopy={props.onCopy}
@@ -146,7 +129,6 @@ function DetailRow(props: {
   );
 }
 
-/** 会话上下文卡（纯展示） */
 export function ContextInspectorView(props: ContextInspectorViewProps) {
   const { sessions, report } = props;
   const options = (sessions === null ? [] : CONTEXT_SESSION_TYPES).map((type: ContextSessionType) => ({
@@ -228,11 +210,9 @@ export function ContextInspectorView(props: ContextInspectorViewProps) {
               ))}
             </div>
 
-            {/* 系统提示 */}
             <div>
               <GroupHeader
                 label={GROUP_LABELS.system}
-                // 读不到 ≠ 空：没有系统提示快照时不展示「0 段 · 0 字」（会被读成「提示词是空的」）
                 meta={
                   report.system.available
                     ? `${report.system.sections.length} 段 · ${formatChars(report.system.chars)} 字 · 占三层字符 ${shares[0]!.percent}%`
@@ -264,7 +244,6 @@ export function ContextInspectorView(props: ContextInspectorViewProps) {
                 ))}
             </div>
 
-            {/* 工具声明：先家族汇总，再逐个工具 */}
             <div>
               <GroupHeader
                 label={GROUP_LABELS.tools}
@@ -300,7 +279,6 @@ export function ContextInspectorView(props: ContextInspectorViewProps) {
               )}
             </div>
 
-            {/* 历史消息：上下文前缀 + 逐轮 */}
             <div>
               <GroupHeader
                 label={GROUP_LABELS.messages}

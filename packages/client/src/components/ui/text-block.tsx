@@ -1,39 +1,24 @@
-// 只读长文本块（见 docs/ui/DESIGN.md「text-block」）：只做三件事——行号槽 / 换行开关 / 复制；**不认识** markdown、JSON、折叠、语法高亮。
-// 为什么不用只读 `TextArea` 或裸 `<pre>`：**表单控件的值不属于文档文本**，浏览器 Ctrl+F 搜不到，且没有行号可指认。
-// 三条实现约束：① 等宽字体类挂外层 `div`（antd 根元素会注入无层的 `font-*`，挂它上面会被压掉）；
-// ② 行号按逻辑行编号（软折出来的续行不重复编号；行号 `aria-hidden` + `select-none`，不进读屏也不进选区）；
-// ③ 空行也要占一行高（空串会塌成 0 高，行号与内容就错位）。
 import { useState } from "react";
 import { Button, Switch } from "antd";
 import { CopyOutlined } from "@ant-design/icons";
 import { cn } from "@/lib/utils";
 
-/** 壳串（描边 + 淡底 + 6px 圆角 = `{rounded.sm}`；与它替换掉的裸 `<pre>` 同档，迁移零像素漂移） */
 const SHELL_CLASS = "rounded-md border border-border bg-muted/40";
 
-/** 滚动区限高：与旧 `TextArea` 的 `maxRows=20` 同一量级（约 20 行），不做成可配项 */
 const BODY_CLASS = "max-h-96 overflow-auto p-2 font-mono text-xs leading-5";
 
-/** 一行 = 一个逻辑行；`min-h-5` 保证空行不塌（见文件头第 3 条） */
 const LINE_CLASS = "flex min-h-5";
 
-/** 行号槽：右对齐 + 等宽数字；`select-none` 让它不进选区 */
 const LINE_NUMBER_CLASS = "min-w-6 shrink-0 select-none pr-2 text-right tabular-nums text-muted-foreground/70";
 
 export interface TextBlockProps {
-  /** 要显示的原文（行号与复制都不改变它） */
   text: string;
-  /** 无障碍名（读屏与测试定位用） */
   label: string;
-  /** 复制回调（`toast` 由调用点发）。**不传就不渲染复制按钮**：调用点若在块外另有复制入口（如提示词卡的视图切换行），避免出现两个复制按钮。 */
   onCopy?: (text: string) => void;
-  /** 缺省软折（`whitespace-pre-wrap`）；关 = 逐行不折、横向滚（看对齐 / 逐行保真时用） */
   defaultWrap?: boolean;
-  /** 附加类（外边距 / 网格位置由调用点给） */
   className?: string;
 }
 
-/** 只读长文本块（SSR 走查入口；纯展示，交互只有换行开关与复制） */
 export function TextBlock({ text, label, onCopy, defaultWrap = true, className }: TextBlockProps) {
   const [wrap, setWrap] = useState(defaultWrap);
   const lines = text.split("\n");
@@ -65,8 +50,6 @@ export function TextBlock({ text, label, onCopy, defaultWrap = true, className }
             <span aria-hidden className={LINE_NUMBER_CLASS}>
               {index + 1}
             </span>
-            {/* `break-words`：`pre-wrap` 只在空格/换行处折，遇到长英文串（JSON 的键名、URL）仍会横向滚出——
-                换行开关的语义是「不出现横向滚动」，所以补一条按词内断行的兜底 */}
             <span className="min-w-0 flex-1 break-words">{line}</span>
           </div>
         ))}

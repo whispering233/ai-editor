@@ -1,8 +1,3 @@
-// 自由练习列表页（`#/free`）——平铺题目行 + 新建题目弹窗 + 「让 AI 出题」（契约 = `docs/ui/DESIGN.md` §作家文风练习区，端点 = `docs/api/120-api-practice.md`）。
-// 一次拿全部篇（不回稿件与卡体）；四态徽标与空题占位文案的唯一派生入口 = `lib/free-practice.ts`；相对时间用 shared `formatRelativeTime`。
-// 「让 AI 出题」= `topic_source: "ai"` 建空题行 → 发一条**普通用户消息** + 聚焦右栏输入框，然后**必须跳进该篇详情**——
-// 题目的产生靠 `tool_execution_end` 帧驱动重拉，而该帧守卫只在详情页（留在列表页会看不到题出现）。用户侧文案只用「题目 / 写作要求 / 我的稿 / 点评」。
-// 分层：`FreeList` / `FreePieceRow` = 纯展示（导出供 SSR 走查，仓内无 jsdom）；默认导出 = 容器（取数 + 弹窗开关 + 建空题行并触发出题）。
 import { useEffect, useRef, useState } from "react";
 import type { PracticePieceSummary } from "@whispering233/ai-editor-shared";
 import { formatRelativeTime, resolveAuthor } from "@whispering233/ai-editor-shared";
@@ -27,14 +22,10 @@ import { useChatStore } from "../stores/chat";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 
-// ============ 纯展示层（导出供 SSR 走查） ============
-
 export interface FreePieceRowProps {
   piece: PracticePieceSummary;
 }
 
-/** 题目行（`data-row` 行语言）：题目（`truncate`；空题 = 「（待出题）」灰字）+ 四态徽标 + 相对时间；
- * 整行 = 进该篇详情的链接——hash 导航不另接 onClick，键盘/中键也照常工作 */
 export function FreePieceRow({ piece }: FreePieceRowProps) {
   const topic = freePracticeTopicText(piece.topic);
   return (
@@ -60,11 +51,9 @@ export function FreePieceRow({ piece }: FreePieceRowProps) {
 }
 
 export interface FreeListProps {
-  /** `null` = 加载中（骨架）；`[]` = 无练习篇（空态） */
   pieces: PracticePieceSummary[] | null;
 }
 
-/** 列表主体：加载态 / 空态 / 平铺题目行（页头之外的全部滚动内容） */
 export function FreeList({ pieces }: FreeListProps) {
   if (pieces === null) return <Skeleton active title={false} paragraph={{ rows: 3 }} />;
   if (pieces.length === 0) {
@@ -79,10 +68,7 @@ export function FreeList({ pieces }: FreeListProps) {
   );
 }
 
-// ============ 容器 ============
-
 export default function Free() {
-  /** 当前工作区的预置作家（`author_id` 缺失 / 未知 → null：选项与分组一律归「其他」；两处「新建样本」据此禁用） */
   const author = resolveAuthor(useProjectStore((s) => s.config?.authorId ?? null));
   const sendMessage = useChatStore((s) => s.sendMessage);
   const requestFocusInput = useChatStore((s) => s.requestFocusInput);
@@ -92,12 +78,9 @@ export default function Free() {
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [createOpen, setCreateOpen] = useState(false);
-  /** 「让 AI 出题」在途（建行 + 跳转）：防连点 */
   const [creatingTopic, setCreatingTopic] = useState(false);
-  /** 重拉时**仅首帧**置 `null`（后续保留旧列表，避免提案确认 / MainToolbar 刷新时整页骨架闪） */
   const loadedOnceRef = useRef(false);
 
-  // AI 提案确认 / MainToolbar 刷新后重拉（列表数据统一订阅 dataVersion）
   useDataRefresh(() => setReloadTick((t) => t + 1));
 
   useEffect(() => {
@@ -118,13 +101,10 @@ export default function Free() {
     };
   }, [reloadTick]);
 
-  /** 新建题目成功 → 重拉列表（不做乐观更新） */
   function reload(): void {
     setReloadTick((t) => t + 1);
   }
 
-  /** 「让 AI 出题」：先建**空题行**（`topic_source: "ai"`，题目由 `submit_practice_topic` 工具写入），
-   * 再发一条普通用户消息把出题交给 AI，并聚焦右栏输入框；随后跳进该篇详情等题目落库（建行失败只提示一句——列表里不会凭空多出一行）。 */
   async function requestAiTopic(): Promise<void> {
     setCreatingTopic(true);
     try {
@@ -139,12 +119,10 @@ export default function Free() {
     }
   }
 
-  // 未解析到预置作家（配置未到 / 不在清单）时不能建篇：服务端同样按 400 拒（`120-api-practice.md` 前置条件）
   const disabled = author === null;
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      {/* 页头（常驻）：标题 + 控件行右端组 [+ 新建题目] [让 AI 出题] + 分割线 */}
       <PageHeader
         title="自由练习"
         controls={
@@ -169,7 +147,6 @@ export default function Free() {
         }
       />
 
-      {/* 错误条（页头之下、滚动区之上：页头常驻模板，见 DESIGN.md §Layout） */}
       {error !== null && (
         <ErrorBanner
           className="mb-2"
@@ -178,12 +155,10 @@ export default function Free() {
         />
       )}
 
-      {/* 滚动区：列表（页头不随内容滚动） */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <FreeList pieces={pieces} />
       </div>
 
-      {/* 每次打开都是新挂载（初值干净、关窗即卸载），不残留上一题 */}
       {createOpen && (
         <CreatePieceDialog
           onOpenChange={(open) => {

@@ -1,7 +1,3 @@
-// 大纲节点详情页（路由 `#/outline/:nodeId`）：**节点由页面壳 `findNode` 派生传入**，本组件不自拉大纲、不重拉整树。
-// 数据 = `GET /delta/node/:nodeId`（**变更记录仅章**——卷 / 场景不渲染，也不留必定 400 的入口）+ 相关实体 `GET /relation`。
-// 编辑 = `PUT /outline/:nodeId`，diff 只提交变更字段（title 非空且有变化、summary 允许清空、data 走 `diffData`），成功后由壳收敛整树。
-// 引用字段「未设置」→ 空串（服务端 schema 不接受 null）；header 另有两枚：设为阅读进度（`lib/current-position.ts` 唯一实现，仅章）、标记为推演边界。样式一律走 token 类，**禁止**硬编码色类。
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
@@ -60,15 +56,12 @@ import {
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 
-/** 详情表单是否 dirty：标题 / 摘要 / data 任一有未提交变化（纯函数，供壳的未保存守卫与测试共用）。基准 `baseline` = 上次同步 / 保存的服务端值，
- * 不是当前 node——rail 改名后 node 先变，拿 node 当基准会把旧表单误判成 dirty 并让同步 effect 跳过，保存再把旧标题 PUT 回去。 */
 export function isOutlineDetailDirty(
   baseline: OutlineNode,
   titleValue: string,
   summaryValue: string,
   dataForm: Record<string, unknown>,
 ): boolean {
-  // 两侧都归一：末尾空行（TagsEditor 续输用）不算 dirty，基线里带空格的旧值也不会一进表单就脏
   const rawBaseline = baseline.data ?? {};
   const baselineData = normalizeOutlineDataForm(rawBaseline);
   const { normalizedData } = buildOutlineDetailPatch(baselineData, dataForm);
@@ -79,8 +72,6 @@ export function isOutlineDetailDirty(
   );
 }
 
-/** 状态缺省 = 草稿：两者等价（否则默认值一进表单就永久 dirty）。只在本判定内归一，不改
- * `diffData` 的通用语义——`status: undefined` 在 diffData 里是「不提交」 */
 function normalizeDefaultStatus(
   baselineData: Record<string, unknown>,
   dataForm: Record<string, unknown>,
@@ -89,8 +80,6 @@ function normalizeDefaultStatus(
   return { ...dataForm, status: undefined };
 }
 
-/** 可嵌入（中栏分栏壳的右列）：节点由壳 `findNode` 派生传入（本组件不自拉大纲）；`leading` / `headerActions` = 壳注入的 rail 与详情收起钮；
- * `onReload` = 保存后由壳收敛整树；`onNavigate` = 壳的离开守卫（不给则退回裸 `href` 跳转）。**未保存守卫由本组件自注册**（壳不得代注册）。 */
 export default function OutlineDetail({
   node,
   nodeId,
@@ -108,29 +97,21 @@ export default function OutlineDetail({
 }) {
   const outline = useProjectStore((s) => s.outline);
   const config = useProjectStore((s) => s.config);
-  // 表单（node 数据副本；干净表单跟随服务端，dirty 表单保留——见下方同步 effect）
   const [titleValue, setTitleValue] = useState(node.title);
   const [summaryValue, setSummaryValue] = useState(node.summary ?? "");
   const [dataForm, setDataForm] = useState<Record<string, unknown>>(
     () => JSON.parse(JSON.stringify(node.data ?? {})) as Record<string, unknown>,
   );
-  // 表单的基线 = 上次同步 / 保存的服务端值（dirty 判定与同步 effect 的闸门都用它，不用当前 node）
   const [baseline, setBaseline] = useState<OutlineNode>(node);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  // 设为阅读进度提交态（防重复提交）
   const [settingCurrent, setSettingCurrent] = useState(false);
-  // 推演边界提交态（防重复提交）
   const [markingDeduction, setMarkingDeduction] = useState(false);
-  // 相关实体：新建关系对话框 + 重载信号
   const [relationDialogOpen, setRelationDialogOpen] = useState(false);
   const [relKey, setRelKey] = useState(0);
-  // 变更记录：新建表单展开态 + 列表重载信号
   const [deltaFormOpen, setDeltaFormOpen] = useState(false);
   const [deltaReloadKey, setDeltaReloadKey] = useState(0);
 
-  // 数据变更信号：AI 提案确认写库 / MainToolbar 刷新 → 只重载相关实体与变更记录（AI 可能为本节点新增关系 / 变更记录）；
-  // 整树由壳的 `useDataRefresh` 重拉一次，本组件**不得**触发第二棵树的 GET（DESIGN.md `outline-page`「数据与刷新」）。
   useDataRefresh(() => {
     setRelKey((k) => k + 1);
     setDeltaReloadKey((k) => k + 1);
@@ -138,40 +119,29 @@ export default function OutlineDetail({
 
   const fields = detailFieldsForNodeType(node.type);
   const sceneOptions = sceneNodeOptions(outline?.children ?? []);
-  // 章标签候选 = 全书章 / 场景已用标签（使用次数降序；不新增请求——树就在 store 里）
   const tagPool = useMemo(
     () => chapterTagPool(outline?.children ?? []).map((t) => t.value),
     [outline],
   );
   const isCurrent = config?.currentPosition === nodeId;
-  /** 本节点是否可承载「阅读进度」（章级收窄：仅章） */
   const currentPositionHost = isCurrentPositionHost(node.type);
-  /** 本页节点的推演边界（未标记 / 非章 / 失效 id → undefined）：标记集合由 shared
-   * `buildDeductionMarks` 现算（文案与章号同源），`config.deductionNodes` 由 store 重拉驱动刷新 */
   const deduction = useMemo(
     () => buildDeductionMarks(outline, config?.deductionNodes ?? []),
     [outline, config?.deductionNodes],
   );
   const deductionMark = deduction.find((mark) => mark.nodeId === nodeId);
 
-  // 悬浮「问 AI」的页面焦点：有可见推演边界 → 注入边界集合（只发布尔，服务端现读配置展开）；无标记 / 全失效 → null。
-  // 判据**必须**用 shared 派生结果而非裸 `config.deductionNodes.length`（失效 id 在读侧原样保留）；依赖 `outline` 与 `config`。
   const setCurrentFocus = useUiStore((s) => s.setCurrentFocus);
   const deductionVisible = deduction.length > 0;
   useEffect(() => {
     setCurrentFocus(deductionVisible ? { focus_deduction: true } : null);
   }, [deductionVisible, setCurrentFocus]);
 
-  /** 本页节点是否可标记（§15 不变式 1：仅章；卷/场景不渲染入口——不留必定 400 的按钮） */
   const deductionHost = isDeductionMarkHost(node.type);
-  /** 本章正文字数文案（卷/场景无正文，0 或未写 → null 不显示）——
-   *  数据来自 GET /outline?with_metadata=true 的 metadata.textLength（不读正文全文） */
   const textLengthLabel = formatTextLength(
     node.type === "chapter" ? (node.metadata?.textLength ?? 0) : 0,
   );
 
-  // 节点 → 表单：换节点必同步；同节点则干净表单跟随服务端、dirty 表单保留。依赖 `node` 引用：树 reload 换了引用时，
-  // 干净表单**必须**同步服务端的新值，否则之后点保存会把旧值 PUT 回去。
   useEffect(() => {
     if (node.id !== baseline.id) {
       setTitleValue(node.title);
@@ -180,7 +150,6 @@ export default function OutlineDetail({
       setBaseline(node);
       return;
     }
-    // 上次同步后用户改过表单 → 保留；否则跟随服务端（rail 改名 / AI 写库 / 刷新）
     if (isOutlineDetailDirty(baseline, titleValue, summaryValue, dataForm)) return;
     setTitleValue(node.title);
     setSummaryValue(node.summary ?? "");
@@ -188,10 +157,8 @@ export default function OutlineDetail({
     setBaseline(node);
   }, [node]);
 
-  // 未保存判定（与保存用的归一同一口径：末尾空行不算 dirty）
   const dirty = isOutlineDetailDirty(baseline, titleValue, summaryValue, dataForm);
 
-  /** 未保存守卫：**叶子自注册**（持有脏表单的组件是唯一注册者，壳不得代注册） */
   async function confirmDiscard(): Promise<boolean> {
     if (!dirty) return true;
     return useUiStore.getState().confirm({
@@ -201,25 +168,19 @@ export default function OutlineDetail({
   }
   useUnsavedGuard(dirty, confirmDiscard);
 
-  /** 保存：diff 只提交变更字段（title/summary/data 一次提交，服务端部分更新 + data 浅合并） */
   async function handleSave() {
-    // 保存中：本次不产生保存 ⇒ 返回 false（本次未保存）
     if (saving) return false;
     const title = titleValue.trim();
     if (title === "") {
       setSaveError("标题不能为空");
-      return false; // 保存失败：Ctrl+S 据此不生成备份
+      return false;
     }
     const patch: UpdateOutlineBody = {};
     if (shouldCommitTitle(baseline.title, titleValue)) patch.title = title;
     if (shouldCommitSummary(baseline.summary, summaryValue)) patch.summary = summaryValue.trim();
-    // 归一后再 diff / 提交（lib 唯一实现）：tags 末尾空行不能进 payload（nodeTagsSchema min(1) 会 400）；
-    // 带基线归一，清空实际摘要才落成 `""`（删键会被 diffData 当「不提交」）
     const { normalizedData, dataPatch } = buildOutlineDetailPatch(baseline.data ?? {}, dataForm);
     if (dataPatch !== null) patch.data = dataPatch;
     if (Object.keys(patch).length === 0) {
-      // 表单已与基线同值：node 可能被外部改名（rail）/ AI 写库更新，先让表单跟随服务端再归零基线，
-      // 否则旧表单会被判 dirty 卡死
       setTitleValue(node.title);
       setSummaryValue(node.summary ?? "");
       setDataForm(JSON.parse(JSON.stringify(node.data ?? {})) as Record<string, unknown>);
@@ -231,7 +192,6 @@ export default function OutlineDetail({
     setSaveError(null);
     try {
       await updateOutlineNode(node.id, patch);
-      // 回写 trimmed / 归一值并把基线前移到刚提交的值：保存后 dirty 立即归零（重拉的新 node 走同步 effect 收敛）
       setTitleValue(title);
       setSummaryValue(summaryValue.trim());
       setDataForm(normalizedData);
@@ -240,25 +200,20 @@ export default function OutlineDetail({
       await onReload();
     } catch (err) {
       if (err instanceof ApiError && err.code === "OUTLINE_NODE_NOT_FOUND") {
-        // 节点已被 purge：壳重拉树后自然进入坏 id 空态（节点不在树中）
         await onReload();
         return false;
       }
       setSaveError(err instanceof ApiError ? err.message : "保存失败，请重试");
-      return false; // 保存失败：Ctrl+S 据此不生成备份
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
-  /** 设置 data 表单字段值 */
   function setDataField(key: string, value: unknown) {
     setDataForm((prev) => ({ ...prev, [key]: value }));
   }
 
-  /** 设为阅读进度：提交实现 = `lib/current-position.ts` **唯一入口**（大纲行右键菜单共用）——PUT /project/config { current_position }，
-   * store 成功后自动重拉 config，联动概览页 / 行尾徽标 / compute 默认节点。服务端只接受章节点（卷 / 场景 → 400），
-   * 本页对非章节点禁用按钮（`currentPositionHost`）；已是阅读进度 → 禁用；在途防重入由 `settingCurrent` 承担。 */
   async function handleSetCurrent() {
     if (settingCurrent || isCurrent || !currentPositionHost) return;
     setSettingCurrent(true);
@@ -269,8 +224,6 @@ export default function OutlineDetail({
     }
   }
 
-  /** 标记 / 移出推演边界：提交实现 = lib/deduction.ts 唯一入口（大纲行右键菜单共用）—— PUT /project/config { deduction_nodes } 全量替换，
-   * store 成功后重拉 config，联动本页元信息行徽标 / 大纲树行尾徽标。已标记 → 按钮文案变「移出推演边界」（点即切换，不置灰）；在途防重入由 markingDeduction 承担。 */
   async function handleToggleDeduction() {
     if (markingDeduction || !deductionHost) return;
     setMarkingDeduction(true);
@@ -281,18 +234,10 @@ export default function OutlineDetail({
     }
   }
 
-  // Ctrl/Cmd+S 保存：行内编辑时 rail 的保存先注册在栈顶，未编辑时落到本详情表单
   useSaveShortcut(() => handleSave());
-
-  // ============ 渲染 ============
 
   return (
     <section className="flex min-h-0 flex-1 flex-col">
-      {/* 页头（工作台子栏页头，见 DESIGN.md §Layout「工作台子栏页头」）：标题 + 操作区
-          （写正文 / 设为阅读进度 / 推演边界 / 保存）+ 单行元信息 + 全幅分割线（`-mx-6` 穿透列内边距）。
-          窄列不折行：节点动作压成 24px icon-button（`title` + `aria-label` 保留文字语义），
-          保存是唯一主操作 = `type="primary"` 图标按钮。元信息行也不折行：文字与徽标 `shrink-0`，
-          日期只显示 `MM-DD`（完整时间进 `title`），超宽时尾部被裁切。 */}
       <PanelHeader
         title={node.title}
         leading={leading}
@@ -300,9 +245,6 @@ export default function OutlineDetail({
         insetClassName="px-6"
         actions={
           <>
-            {/* 写正文：仅章节点（正文只挂章，卷/场景 → 端点 400，不留必定失败的入口）；
-                入口指向写作页 #/writing/:id，`Button href` 渲染成 `<a>` ⇒ 保住导航链接语义；
-                普通左键经 onNavigate 走未保存确认，修饰键 / 非主键保留浏览器原生新标签页 */}
             {node.type === "chapter" && (
               <Button
                 color="default"
@@ -312,7 +254,6 @@ export default function OutlineDetail({
                 onClick={
                   onNavigate &&
                   ((e) => {
-                    // 带修饰键 / 非主键 = 浏览器原生链接行为（新标签页 / 新窗口）；新页不会清当前页表单，无需守卫
                     if (!isPlainLeftClick(e)) return;
                     e.preventDefault();
                     void onNavigate(`/writing/${node.id}`);
@@ -323,10 +264,6 @@ export default function OutlineDetail({
                 aria-label="写正文"
               />
             )}
-            {/* 设为阅读进度（动作入口；状态徽标在元信息行）：已是阅读进度 → 禁用 + 「阅读进度」标记，
-                与大纲页 disabled={isCurrent || busy} 语义一致；
-                章级收窄：非章节点（卷/场景）禁用并说明原因——服务端接受非章会 400，
-                留一个必定失败的按钮只会报出误导性错误（同上） */}
             <Button
               color="default"
               variant="text"
@@ -343,8 +280,6 @@ export default function OutlineDetail({
               }
               onClick={() => void handleSetCurrent()}
             />
-            {/* D2 推演边界标记（动作入口；状态徽标在元信息行）：仅章节点渲染（§15 不变式 1——
-                卷/场景服务端 400，不留必定失败的入口），文案按当前状态切换（已标记 → 移出） */}
             {deductionHost && (
               <Button
                 color="default"
@@ -398,12 +333,9 @@ export default function OutlineDetail({
         }
       />
 
-      {/* 内容区：独立滚动（页头不跟着走） */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        {/* 表单区：信息区（基础信息/结构化信息/变更记录/伏笔标记）在上，关联区（相关实体）在下 */}
         <div className="flex flex-col gap-4">
           <div className="flex min-w-0 flex-col gap-4">
-            {/* 基础信息：标题/摘要/实际摘要（仅章） */}
             <SectionCard title="基础信息">
               <div className="flex flex-col gap-3">
                 <Field label="标题" id="outline-title">
@@ -425,8 +357,6 @@ export default function OutlineDetail({
                     placeholder="一句话概括本节点内容（可选）"
                   />
                 </Field>
-                {/* 实际摘要（章专有，`data.result_summary`）：作者手填 / AI 读正文后提案回填；
-                    只在本表单出现（大纲树行不展示），空值由 normalizeOutlineDataForm 按基线决定吞不吞 */}
                 {node.type === "chapter" && (
                   <Field label="实际摘要" id="outline-result-summary">
                     <Input.TextArea
@@ -444,7 +374,6 @@ export default function OutlineDetail({
               </div>
             </SectionCard>
 
-            {/* 结构化信息：data 字段表单（按层级渲染） */}
             <SectionCard title={`结构化信息（${TYPE_LABEL[node.type]}）`}>
               <div className="flex flex-col gap-3">
                 {fields.map((f) => {
@@ -466,8 +395,6 @@ export default function OutlineDetail({
               {saveError && <SaveError className="mt-3">{saveError}</SaveError>}
             </SectionCard>
 
-            {/* 变更记录（行内面板逻辑迁入；「+ 新建变更」：内联表单 + 成功后重拉列表）
-             * 锚点仅章——卷/场景节点整块不渲染（不落一个点下去必定 400 的入口） */}
             {node.type === "chapter" && (
               <SectionCard
                 title="变更记录"
@@ -491,13 +418,11 @@ export default function OutlineDetail({
               </SectionCard>
             )}
 
-            {/* 伏笔标记占位（S9 伏笔面板落地后接入 plants/advances/resolves 标记） */}
             <SectionCard title="伏笔标记" className="border-dashed">
               <p className="text-sm text-muted-foreground">伏笔标记将在伏笔面板（S9）落地</p>
             </SectionCard>
           </div>
 
-          {/* 关联区：相关实体（本节点作为 source；scope 模式复用 RelationsView） */}
           <div className="flex min-w-0 flex-col gap-4">
             <SectionCard title="相关实体">
               <div className="mb-3 flex items-center justify-between">
@@ -514,7 +439,6 @@ export default function OutlineDetail({
         </div>
       </div>
 
-      {/* 新增关联对话框（详情模式：源固定为本大纲节点） */}
       {relationDialogOpen && (
         <CreateRelationDialog
           source={{ type: "outline_node", id: node.id, name: node.title, nodeType: node.type }}
@@ -526,7 +450,6 @@ export default function OutlineDetail({
   );
 }
 
-/** 单个 data 字段控件（text/textarea/checkbox-group/scene-select/select/tags） */
 function FieldControl({
   field,
   value,
@@ -537,12 +460,9 @@ function FieldControl({
 }: {
   field: NodeFieldConfig;
   value: unknown;
-  /** scene-select 用：场景节点选项（树中全部 scene 叶子） */
   sceneOptions: Array<{ id: string; label: string; depth: number }>;
-  /** tags 用：候选标签（全书已用标签） */
   tagPool: string[];
   onChange: (v: unknown) => void;
-  /** 控件 id（标签由调用点的 `Field` 关联；tags / checkbox-group 复合形态忽略它） */
   id?: string;
 }) {
   switch (field.control) {
@@ -561,7 +481,6 @@ function FieldControl({
         />
       );
     }
-    // tags / checkbox-group 是复合形态，不接 id：一个标签对应不到单个输入框
     case "tags":
       return (
         <TagsEditor
@@ -605,7 +524,6 @@ function FieldControl({
     }
     case "scene-select": {
       const current = sceneSelectValue(value);
-      // 防御分支：当前引用不在选项集（引用节点已被删/purge）→ 追加临时 option 标注，避免 select 静默空白
       const stale = current !== "" && !sceneOptions.some((o) => o.id === current);
       return (
         <Select

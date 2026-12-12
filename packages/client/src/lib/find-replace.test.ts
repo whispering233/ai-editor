@@ -1,5 +1,3 @@
-// 章内查找的纯逻辑单测（契约 = docs/design/97-find-replace.md §2–§3）。
-// 只覆盖可判定的判定与匹配：DOM / 装饰行为由浏览器核对（仓内无 jsdom）。
 import { describe, expect, it } from "vitest";
 import {
   clampQuery,
@@ -11,7 +9,6 @@ import {
   nextMatchIndex,
 } from "./find-replace";
 
-/** 结构化 closest：模拟 `.bn-container` 命中 / 未命中 */
 function targetIn(matches: boolean): { closest: (selector: string) => object | null } {
   return { closest: (selector) => (matches && selector === ".bn-container" ? {} : null) };
 }

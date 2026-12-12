@@ -1,11 +1,7 @@
-// 章正文页的两个整页状态：页容器按错误码分流后渲染——
-// ① 404 态（章不存在 / 已软删，写法同 OutlineDetail）；② 加载失败态（错误文案 + 重试）。
-// 拆成 presenter（纯 props、无请求）以便 SSR 走查：仓内无 jsdom，页面容器渲染依赖 effect 后的状态。
 import { Button } from "antd";
 import { EmptyState } from "@/components/ui/empty-state";
 import { navigate } from "@/hooks/use-route";
 
-/** 章不存在或已被软删（GET/PUT 404 OUTLINE_NODE_NOT_FOUND） */
 export function ManuscriptMissing() {
   return (
     <section>
@@ -24,12 +20,10 @@ export function ManuscriptMissing() {
   );
 }
 
-/** 正文加载失败（网络层 / 非章节点等：展示服务端文案 + 重试） */
 export function ManuscriptLoadFailure({
   message,
   onRetry,
 }: {
- /** 失败文案（ApiError.message；网络层失败为兜底中文） */
   message: string;
   onRetry: () => void;
 }) {

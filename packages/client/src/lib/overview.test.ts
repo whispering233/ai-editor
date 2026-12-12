@@ -1,8 +1,3 @@
-// 项目概览页的派生口径（纯函数）。契约：docs/ui/DESIGN.md §「项目概览页」；
-// 书级三字段语义：docs/design/10-data-model.md §17。
-//
-// 重点：patch **只带变更键**（含清空 / 多键同改 / 全未改 → 空对象）、状态行条目与占位、
-// 会话行压平截断、继续写作 / 阅读进度的章信息。
 import { describe, expect, it } from "vitest";
 import type {
   ChatSessionSummary,
@@ -143,7 +138,6 @@ describe("overviewStatusItems（底部一行）", () => {
       "伏笔 4",
       "最近更新 —",
     ]);
-    // 实体顺序与并行请求同源（不另抄一份）
     expect(OVERVIEW_ENTITY_ORDER).toEqual(["character", "setting", "location", "hook"]);
   });
 

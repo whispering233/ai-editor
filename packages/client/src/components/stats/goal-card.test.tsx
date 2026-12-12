@@ -1,8 +1,3 @@
-// 今日目标卡 SSR 走查（`react-dom/server`，仓内无 jsdom）：开启态 = 10×10 网格 + 进度文案 + 两个控件；
-// 关闭态 = 只剩标题 + 一行说明且开关仍在（唯一重开入口）；达标态 = 主色 + 尾部 `✓`。
-// 契约依据 = DESIGN.md「码字统计页」→「今日目标」；口径 = docs/api/130-api-writing-stats.md。
-//
-// 偏好来源是本机 localStorage，SSR 下没有 `window` ⇒ 用桩对象注入（先例 = pi-dir-panel.test.tsx）。
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { GOAL_CARD_TWO_COLUMN_MIN_WIDTH } from "../../lib/writing-stats";
@@ -12,7 +7,6 @@ type Globals = { window?: unknown };
 
 const DAYS = [{ date: "2026-11-16", chars: 600 }];
 
-/** 注入本机偏好（`null` = 未存过任何偏好 ⇒ 走缺省值） */
 function storeGoal(preference: unknown): void {
   (globalThis as unknown as Globals).window = {
     localStorage: {
@@ -26,14 +20,12 @@ afterEach(() => {
   delete (globalThis as unknown as Globals).window;
 });
 
-/** SSR 会在相邻文本节点之间插 `<!-- -->`——断言前归一掉 */
 function renderCard(days: { date: string; chars: number }[] = DAYS): string {
   return renderToString(
     <GoalCard days={days} today="2026-11-16" projectId="novel-1" />,
   ).replace(/<!--[^>]*-->/g, "");
 }
 
-/** 已填格数（`data-goal-cell` 是网格唯一的测试锚点） */
 function filledCells(html: string): number {
   return (html.match(/data-goal-cell="filled"/g) ?? []).length;
 }
@@ -54,7 +46,7 @@ describe("今日目标卡 · 开启态", () => {
     const html = renderCard();
     expect(html).toContain('aria-label="每日目标字数"');
     expect(html).toContain("每日目标");
-    expect(html).not.toContain("ant-segmented"); // 不再有档位表
+    expect(html).not.toContain("ant-segmented");
     expect(html).toContain('role="img"');
     expect(html).toContain("今日目标进度 120%");
     expect(filledCells(html)).toBe(100);
@@ -63,7 +55,7 @@ describe("今日目标卡 · 开启态", () => {
     expect(html).toContain("周一");
     expect(html).toContain("周日");
     expect(html).toContain("未勾的日子不计入连续天数");
-    expect(html).not.toContain("ant-progress"); // 自绘进度网格，不引 antd Progress
+    expect(html).not.toContain("ant-progress");
   });
 
   it("今日 0 字照常渲染 0 进度，不打 EmptyState", () => {
@@ -97,7 +89,7 @@ describe("今日目标卡 · 达标态", () => {
     expect(html).toContain("text-primary");
     expect(html).toContain("✓");
     expect(filledCells(html)).toBe(100);
-    expect(html).not.toContain("width:100%"); // 横条已退场
+    expect(html).not.toContain("width:100%");
   });
 
   it("未达标：按 floor 填格且不出现 `✓`", () => {

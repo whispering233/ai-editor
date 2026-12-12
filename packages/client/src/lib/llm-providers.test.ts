@@ -1,7 +1,3 @@
-// 「AI 模型」三级导航 / 添加列表的纯逻辑走查：
-// - navProviderIds：导航只列已配置 ∪ 当前激活 ∪ 刚点选（「配置了多少显示多少」）
-// - unconfiguredProviders：「添加」列表 = 未配置的家 + 搜索过滤
-// - providerIcon：pi provider id → 精灵 symbol（未命中 → null → 组件回退 ApiOutlined）
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { SettingsProviderInfo } from "./api";

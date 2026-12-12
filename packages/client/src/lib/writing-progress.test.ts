@@ -1,6 +1,3 @@
-// 今日目标元信息行纯函数单测（DESIGN.md `writing-page`「卷章导航栏 · 今日目标元信息行」/
-// 130-api-writing-stats.md「每日目标与连续天数」）。
-// 覆盖：节流窗口边界（从未因保存刷新 / 窗口内 / 恰到窗口）与文案派生（达标 / 未达标 / 目标关闭 / 无数据）。
 import { describe, expect, it } from "vitest";
 import type { WritingStatsRes } from "@whispering233/ai-editor-shared";
 import { defaultWritingGoalPreference } from "./writing-goal";
@@ -68,9 +65,8 @@ describe("元信息行文案", () => {
   });
 
   it("数字走 formatChars（千分位），目标与字数同源格式化", () => {
-    const goal = 1000; // 自定义目标值（档位表已移除）
+    const goal = 1000;
     const meta = writingProgressMeta(stats([{ date: TODAY, chars: 1234 }]), preference({ goal }));
-    // 字面量断言千分位（不依赖 ICU）
     expect(meta?.text).toBe("今日 1,234 / 1,000 字 · 连续 1 天");
   });
 

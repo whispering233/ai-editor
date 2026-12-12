@@ -1,6 +1,3 @@
-// 实体 `custom_fields` 键值组编辑器（`EntityDetail` 与人物详情共用一份；此前两处逐字节重复）。
-// 边界：**仅有值时显示**——MVP 无法新增键（调用点按响应 data 已有该键渲染），行内部 state、
-// 变更经 `onChange` 交回父表单（空键 / 纯空白键不落 record）。
 import { useEffect, useState } from "react";
 import { Button, Input } from "antd";
 
@@ -15,7 +12,6 @@ export function CustomFieldsEditor({
     Object.entries(value ?? {}).map(([k, v]) => ({ key: k, value: String(v ?? "") })),
   );
 
-  // 外部值变化（重拉详情）时同步
   useEffect(() => {
     setRows(Object.entries(value ?? {}).map(([k, v]) => ({ key: k, value: String(v ?? "") })));
   }, [value]);

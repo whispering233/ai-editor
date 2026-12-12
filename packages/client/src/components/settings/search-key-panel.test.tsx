@@ -1,12 +1,7 @@
-// 设置页「高级 → 联网搜索」表单的 SSR 走查（仓内无 jsdom，用 react-dom/server 直渲染展示层；
-// 请求与 state 由容器 `SearchKeyPanel` 承担，这里只断言 `SearchKeyForm` 各态）。
-// 契约依据 = docs/ui/DESIGN.md `tab-advanced` → `search-key`：
-// 回显当前 key（密码框 + 眼睛切换）、有改动才可保存、解析失败时输入与保存都禁用并指路 JSON 编辑器。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { SearchKeyForm, type SearchKeyState } from "./search-key-panel";
 
-/** SSR 在相邻文本节点之间插 `<!-- -->`（文案 + 插值拼起来的行）——断言前归一掉 */
 function render(state: SearchKeyState, draft: string, saveError: string | null = null): string {
   return renderToString(
     <SearchKeyForm
@@ -21,14 +16,12 @@ function render(state: SearchKeyState, draft: string, saveError: string | null =
   ).replace(/<!--[^>]*-->/g, "");
 }
 
-/** 含「保存」的那个 button 起始标签（antd 两字按钮会插空格：`保 存`） */
 function saveButtonTag(html: string): string {
   const index = html.search(/保\s*存/);
   expect(index).toBeGreaterThan(-1);
   return html.slice(0, index).split("<button").pop() ?? "";
 }
 
-/** 「重新读取」图标按钮的完整起始标签（标题行常备，加载中禁用） */
 function reloadButtonTag(html: string): string {
   const index = html.indexOf('aria-label="重新读取"');
   expect(index).toBeGreaterThan(-1);
@@ -39,7 +32,6 @@ function reloadButtonTag(html: string): string {
   return html.slice(start, end + 1);
 }
 
-/** 那个密码框的 `<input` 标签（`disabled` 落在这里） */
 function keyInputTag(html: string): string {
   const match = /<input[^>]*aria-label="联网搜索 API key"[^>]*>/.exec(html);
   expect(match).not.toBeNull();
@@ -59,7 +51,6 @@ describe("SearchKeyForm · 读取态", () => {
     expect(html).toContain("读取中…");
     expect(keyInputTag(html)).toContain('disabled=""');
     expect(saveButtonTag(html)).toContain("disabled");
-    // 标题行常备「重新读取」：加载中渲染但禁用（失败态就要靠它重来，不能只在失败态才出现）
     expect(html).toContain("重新读取");
     expect(reloadButtonTag(html)).toContain("disabled");
   });
@@ -70,7 +61,7 @@ describe("SearchKeyForm · 读取态", () => {
     expect(keyInputTag(html)).toContain('type="password"');
     expect(keyInputTag(html)).toContain('value="sk-deepseek"');
     expect(keyInputTag(html)).not.toContain("disabled");
-    expect(html).toContain("ant-input-password-icon"); // 眼睛切换按钮（visibilityToggle 缺省开）
+    expect(html).toContain("ant-input-password-icon");
     expect(saveButtonTag(html)).toContain("disabled");
   });
 

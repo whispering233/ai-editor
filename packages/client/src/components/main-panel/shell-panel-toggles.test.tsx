@@ -1,7 +1,3 @@
-// `ShellPanelToggles` SSR 走查（仓内无 jsdom/@testing-library，用 react-dom/server，同 MainToolbar.test）。
-// 契约 = docs/ui/DESIGN.md §Layout「三栏」子条「整栏开关锚定视口顶带两角」/ §Components `panel-toggle-icon`：
-// 两枚 `PanelToggleButton` 绝对定位于应用根两角（`left-4` / `right-4` + `top-3`），坐标只由视口决定；
-// 图标静态不换向，状态只由动态 `aria-label` / `title` / `aria-expanded` 表达。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ShellPanelToggles } from "./shell-panel-toggles";

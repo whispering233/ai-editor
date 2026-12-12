@@ -1,8 +1,3 @@
-// `about-dialog` 渲染走查（`docs/ui/DESIGN.md` `about-dialog`、`docs/design/50-desktop.md` §4.2）
-//
-// 仓内无 jsdom：只渲染纯内容体 `AboutBody`（弹窗外壳走 portal，SSR 不渲染——同 `export-book-dialog`）。
-// 断言的都是**会静默出错**的口径：当前版本默认展开、缺要点给占位而不是空白、环境块按空串隐藏、
-// 外链指向发布页而不是 CHANGELOG 源码。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { releaseNotesPageUrl } from "@whispering233/ai-editor-shared";
@@ -24,8 +19,6 @@ const INFO = {
 };
 
 function renderBody(over: Partial<Parameters<typeof AboutBody>[0]> = {}): string {
-  // React 会在相邻文本节点之间插 `<!-- -->`（`v{version} · {date}` 这种拼接）——去掉再断言文案，
-  // 否则断言失败只是因为它，不是因为界面真的少了一段。
   return renderToString(<AboutBody notes={NOTES} info={INFO} infoError={null} {...over} />).replace(/<!--.*?-->/g, "");
 }
 
@@ -39,7 +32,6 @@ describe("AboutBody", () => {
     const html = renderBody();
     expect(html).toContain("新增「关于」页。");
     expect(html).toContain("聊天可以就地停止生成。");
-    // v0.0.72 的要点不在展开态 ⇒ 不应出现
     expect(html).not.toContain("码字目标按书隔离。");
     expect(html).toContain("v0.0.74 · 2026-11-28");
   });
@@ -52,12 +44,10 @@ describe("AboutBody", () => {
   it("环境块只在拿到 AboutInfo 时出现；空串字段整行不渲染", () => {
     expect(renderBody()).toContain("44.3.0");
     expect(renderBody()).toContain("C:/books/青云记");
-    // 非桌面形态：没有环境数据
     const bare = renderBody({ info: null });
     expect(bare).not.toContain("Electron");
     expect(bare).not.toContain("书库位置");
     expect(bare).toContain("AI Editor");
-    // 版本字段缺失（主进程给空串）⇒ 该行隐藏，但路径仍在
     const partial = renderBody({ info: { ...INFO, electron: "", chromium: "", node: "" } });
     expect(partial).not.toContain("Electron");
     expect(partial).toContain("C:/books/青云记");

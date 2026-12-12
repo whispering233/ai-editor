@@ -1,13 +1,9 @@
-// 保存态文案（唯一实现；见 docs/ui/DESIGN.md「save-status」）：四处共用，页面只提供状态与时刻，不各写一份 span。
-// 四态：`idle` 不渲染 / `pending`「编辑中…」（输入即 pending，自动保存防抖期间不得谎报已保存）/ `saving`「保存中…」/
-// `saved`「已保存 · HH:MM」（时刻 = 最近一次保存**完成**的本地时间）。字号 / 字色沿用 `text-xs text-muted-foreground`。
 import { formatSavedAt } from "../../lib/manuscript";
 
 export type SaveState = "idle" | "pending" | "saving" | "saved";
 
 export interface SaveStatusProps {
   state: SaveState;
-  /** 最近一次保存完成的本地时刻；`saved` 无时刻 = 无可展示内容（不画半个文案） */
   savedAt?: Date | null;
 }
 
@@ -21,5 +17,5 @@ export function SaveStatus({ state, savedAt }: SaveStatusProps) {
       <span className={`${STATUS_CLASS} tabular-nums`}>已保存 · {formatSavedAt(savedAt)}</span>
     );
   }
-  return null; // idle（或 saved 无时刻）：不占位
+  return null;
 }

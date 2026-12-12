@@ -1,6 +1,3 @@
-// `models.json` 表单纯函数走查（契约 = docs/ui/DESIGN.md `tab-advanced` → `models-providers`；
-// 字段约束以 pi `schemas/models.schema.json` 为准）。
-// 守两条硬纪律：未知键原样透传（只覆盖表单负责的字段）、空文本 = 无自定义 provider（不是解析失败）。
 import { describe, expect, it } from "vitest";
 import {
   commentsLostOnSave,
@@ -12,7 +9,6 @@ import {
   type CustomProviderForm,
 } from "./models-config";
 
-/** 读 + 改名 + 回写一步到位（多数用例的公共路径） */
 function roundTrip(text: string, edit: (providers: CustomProviderForm[]) => CustomProviderForm[]): string {
   const parsed = readCustomProviders(text);
   if (!parsed.ok) throw new Error(parsed.reason);

@@ -1,12 +1,8 @@
-// 写作页导出菜单守卫（单章 TXT）：仓内无 jsdom，走源码扫描断言菜单项与「TXT 不弹确认框」口径；
-// 标题回退 / 两种排版 / 空内容 / 文件名的行为断言在 lib/document-io.test.ts。
-// 契约：docs/api/110-api-manuscript.md「导入导出（无端点）」、docs/ui/DESIGN.md §`writing-page`。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const chapterEditor = readFileSync(new URL("./chapter-editor.tsx", import.meta.url), "utf8");
 
-/** 取组件内某个函数声明到其闭合行（同缩进的 `  }`）之间的源码 */
 function functionSource(start: string): string {
   const from = chapterEditor.indexOf(start);
   expect(from).toBeGreaterThan(-1);
@@ -62,7 +58,6 @@ describe("单章 TXT 导出（exportPlainText）", () => {
 });
 
 describe("页头「回填本章摘要」（C2）", () => {
-  /** 按钮切片：`<Button` 开头到它的自闭合 `/>`（其中含 disabled / aria-label / onClick） */
   function summaryButtonSource(): string {
     const label = chapterEditor.indexOf('aria-label="回填本章摘要"');
     expect(label).toBeGreaterThan(-1);
@@ -91,7 +86,6 @@ describe("页头「回填本章摘要」（C2）", () => {
   });
 
   it("生成中 + 空章都禁点：判据单源 = actionsState.canSummary（宽列按钮与窄列菜单共用）", () => {
-    // streaming 来自 chat store（`sendMessage` 在生成中直接 return，点了只会静默无反应）
     expect(chapterEditor).toContain("const streaming = useChatStore((s) => s.streaming);");
     expect(chapterEditor).toContain(
       "canSummary: !streaming && canRequestChapterSummary(charCount),",

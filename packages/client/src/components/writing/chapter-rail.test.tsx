@@ -1,8 +1,3 @@
-// 写作页卷章导航栏 SSR 走查（2026-11）：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
-// 用 react-dom/server renderToString 直渲染富数据（组件是纯展示的，无 api/store 依赖）。
-// 契约 = docs/ui/DESIGN.md `writing-page`：卷行 N章 / 章行字数（0 不显示）/ 根级章顶层 /
-// 0 章卷 / 选中 aria-current / 折叠箭头；以及否定契约（无结构编辑、无宽度手柄 / 收起态状态），
-// 面板开关 = `leading` / `onToggleDetail` 由页面按外端锚定传入。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import type {
@@ -35,7 +30,6 @@ function tree(children: OutlineTree["children"]): OutlineTree {
   return { id: "root", type: "root", schemaVersion: 1, children };
 }
 
-/** 卷1（ch-1 有字数、ch-2 无字数）+ 存量根级章 ch-3 + 卷2（ch-4） */
 const ROWS = buildWritingRailRows(
   tree([
     volume("vol-1", "第一卷", [
@@ -59,7 +53,6 @@ function render(overrides: Partial<ChapterRailProps> = {}): string {
   ).replace(/<!--[^>]*-->/g, "");
 }
 
-/** 取某章行 <a> 开标签（属性顺序：data-chapter-id 在 href / aria-current 之前） */
 function chapterTag(html: string, id: string): string {
   return (
     new RegExp(`<a[^>]*data-chapter-id="${id}"[^>]*>`).exec(html)?.[0] ?? ""
@@ -70,22 +63,18 @@ describe("ChapterRail · 几何与行内容", () => {
   it("宽度由 width prop 决定（仅传入时内联）+ 自带右边线 + PanelHeader「卷章」；行区独立滚动", () => {
     const html = render({ width: 240 });
     expect(html).toContain("width:240px");
-    // 桌面展开态分栏线归本栏（DESIGN.md §Layout「分栏边线单所有权」）；手柄不画线
     expect(html).toContain("border-r border-border");
-    // 子栏页头 = PanelHeader（标题行 40 + 元信息行 24 + 1px 分割线），不再自绘 40px 行 + border-b
     expect(html).toContain(">卷章<");
     expect(html).toContain("truncate text-base font-semibold");
     expect(html).toContain("flex h-10 min-w-0 items-center gap-2");
     expect(html).toContain("flex h-6 min-w-0 items-center gap-2");
     expect(html).toContain("h-px w-full shrink-0 bg-border");
-    // 行区紧随分割线（header 无 mb）；横向内距在两行包装上，分割线是 header 直接子节点（全幅）
     expect(html).toContain('<header class="flex shrink-0 flex-col mb-0">');
     expect(html).toContain('<div class="flex flex-col px-3">');
     expect(html).toContain(
       '</div></div><div class="h-px w-full shrink-0 bg-border"></div></header>',
     );
     expect(html).toContain("overflow-y-auto");
-    // 不传 width：不写内联宽（窄屏全宽走 className，同属性后者胜）
     expect(render()).not.toContain("width:240px");
   });
 
@@ -115,7 +104,6 @@ describe("ChapterRail · 几何与行内容", () => {
 
   it("层级双档（DESIGN.md §Colors `type-badge`）：卷行徽标默认红褐、章行徽标软灰", () => {
     const html = render();
-    // 4 个章行（含存量根级章 ch-3）/ 2 个卷行——`-soft` 是默认类的前缀，必须用负向前瞻分开数
     expect((html.match(/border-type-badge-border-soft/g) ?? []).length).toBe(4);
     expect((html.match(/border-type-badge-border(?!-)/g) ?? []).length).toBe(2);
   });
@@ -124,7 +112,6 @@ describe("ChapterRail · 几何与行内容", () => {
     const html = render();
     expect(html.indexOf("根级旧章")).toBeGreaterThan(html.indexOf("旧盟友"));
     expect(html.indexOf("根级旧章")).toBeLessThan(html.indexOf("第二卷"));
-    // 章号跨卷连续（展示口径）
     expect(html).toContain("第3章");
   });
 
@@ -133,7 +120,6 @@ describe("ChapterRail · 几何与行内容", () => {
     const html = render({ rows });
     expect(html).toContain("空卷");
     expect(html).toContain("0章");
-    // 不画可点折叠箭头：按可访问名断言（搜索框的 allowClear 自带一个 <button>，不能再用「整页无 button」）
     expect(html).not.toContain('aria-label="折叠"');
     expect(html).not.toContain('aria-label="展开"');
   });
@@ -214,9 +200,7 @@ describe("ChapterRail · 否定契约（rail 不是第二个大纲页）", () =>
     });
     expect(html).toContain('aria-label="收起卷章导航栏"');
     expect(html).toContain('aria-expanded="true"');
-    // 位置 = 标题行最左（在「卷章」标题之前）
     expect(html.indexOf('aria-label="收起卷章导航栏"')).toBeLessThan(html.indexOf(">卷章<"));
-    // 承载开关时横向内距 = px-6（与详情页头同内距，钮点击前后 x 不变）
     expect(html).toContain('<div class="flex flex-col px-6">');
     expect(html).not.toContain("ant-btn-circle");
   });
@@ -255,7 +239,6 @@ describe("ChapterRail · 本章待回收伏笔", () => {
     expect(html).toContain("已埋设");
     expect(html).toContain("推进中");
     expect(html).toContain('href="#/hooks/hook-1"');
-    // 折叠头是我们自己的 button（键盘可达），不是 div onClick
     expect(html).toContain('aria-expanded="true"');
   });
 
@@ -328,7 +311,6 @@ describe("ChapterRail · 已写未回收", () => {
 });
 
 describe("ChapterRail · 今日目标元信息行", () => {
-  // 四种不渲染情形（目标关闭 / 未打开项目 / 拉取失败 / 无数据）在页面侧都派生成 `meta = undefined`
   it("不传 meta → 元信息行保持 24px 空带（不留假占位）", () => {
     expect(render()).toContain('<div class="flex h-6 min-w-0 items-center gap-2"></div>');
   });

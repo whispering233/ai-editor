@@ -1,7 +1,3 @@
-// 能力面板树控件（视觉契约见 docs/ui/DESIGN.md「panel-tree」）：结构编辑 + 叶子赋值 + 模板 / 从角色复制。
-// - **结构编辑是人工编辑**：产物走 `onChange` 进表单 state，由 `PUT partial` 落库，**不产生 Delta**（只有已存在叶子可被 Delta 改）。
-// - 树变换全在 `lib/panel-tree.ts`（索引路径寻址；点分**名**路径留给 Delta 解析）。
-// - `readOnly`（阅读进度 tab）：只渲染同缩进的「名称 + 值文本」行，无输入框 / 工具条 / 行操作 / 拖拽。
 import { useEffect, useMemo, useState } from "react";
 import type { DragEvent, KeyboardEvent } from "react";
 import { Button, Input, Select } from "antd";
@@ -38,26 +34,20 @@ import { DropIndicator } from "../ui/drop-indicator";
 import { FieldError } from "../ui/field-error";
 import { cn } from "../../lib/utils";
 import { useUiStore } from "../../stores/ui";
-/** 叶子值 → 输入框文本（空值 → 空串 = 空输入框；不给 `—` 占位符——占位符会被误读为已有值） */
 function valueText(value: string | number | undefined): string {
   return value === undefined ? "" : String(value);
 }
 
-/** 拖拽形态：索引路径字符串载荷 + 目标行（上/下插入线，中段 = 成为子级）。
- * `reject: true` = **会被拒绝的落点**（目标为带值叶子）：不显任何反馈，但需放行 drop 以给提示 */
 type PanelDragTarget =
   | { path: string; placement: "before" | "on" | "after"; reject?: boolean }
   | null;
 
-/** 「带值叶子」提示文案（新增子级 / 拖成子级两条路径**同源**——策略：拒绝而非丢值） */
 const LEAF_HAS_VALUE_HINT = "该字段已有值，先清空值再添加子级";
 
-/** 索引路径字符串 → 下标链（`panelPathKey` 的逆；空串 = 根层级） */
 function parsePathKey(key: string): PanelIndexPath {
   return key === "" ? [] : key.split(".").map((s) => Number(s));
 }
 
-/** 待确认的替换（模板 / 从角色复制——两者都是**整体替换**语义） */
 interface PendingReplace {
   label: string;
   panel: AbilityPanelNode[];
@@ -69,13 +59,9 @@ export function PanelTree({
   readOnly = false,
   selfId,
 }: {
-  /** 面板原始值（可 raw——内部先过 `parseAbilityPanel` 规范化） */
   panel: unknown;
-  /** 结构变更出口（只读形态不触发；新建弹窗/阅读进度 tab 可不传） */
   onChange?: (next: AbilityPanelNode[]) => void;
-  /** 只读形态（阅读进度 tab）：只渲染「名称 + 值文本」行，不渲染可编辑树 */
   readOnly?: boolean;
-  /** 本角色 id（「从角色复制」候选里排除自己） */
   selfId?: string;
 }) {
   const nodes = useMemo(() => parseAbilityPanel(panel), [panel]);
@@ -92,14 +78,12 @@ export function PanelTree({
   const [copyCandidates, setCopyCandidates] = useState<EntitySummary[] | null>(null);
   const [copyLoading, setCopyLoading] = useState(false);
 
-  /** 全部行展开（新建/切换角色时重置折叠态——折叠集以索引路径为键，跨角色会错位） */
   useEffect(() => {
     setCollapsed([]);
     setEditing(null);
     setDropTarget(null);
   }, [selfId]);
 
-  // 只读形态：hooks 已全部声明（不得条件调用），这里只换渲染分支
   if (readOnly) {
     return (
       <div className="mt-4 border-t border-border pt-3">
@@ -114,8 +98,8 @@ export function PanelTree({
   }
 
   function commit(next: AbilityPanelNode[] | null): void {
-    if (next === null) return; // 非法操作（空名/路径失效）→ 不改数据
-    if (next === nodes) return; // 值未变化
+    if (next === null) return;
+    if (next === nodes) return;
     onChange?.(next);
   }
 
@@ -123,18 +107,15 @@ export function PanelTree({
     setCollapsed((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   }
 
-  /** 新增节点（同级或子级）：插到目标位后立刻进入改名态（空名节点无意义，不允许落库） */
   function addNode(parentPath: PanelIndexPath, index: number, defaultName: string): void {
     const next = insertPanelNode(nodes, parentPath, index, defaultName);
     if (next === null) return;
     commit(next);
     const insertedPath = [...parentPath, index];
-    // 展开父级并进入改名（新节点默认名只是占位，避免用户忘记命名即落库）
     setCollapsed((prev) => prev.filter((k) => k !== panelPathKey(parentPath)));
     setEditing({ path: panelPathKey(insertedPath), draft: defaultName });
   }
 
-  /** 新增子级：目标为**带值的叶子**时先要求清空（分支不可赋值 → 静默丢值是数据损失） */
   function addChild(path: PanelIndexPath, node: AbilityPanelNode): void {
     if (isAbilityBranch(node)) {
       addNode(path, node.children?.length ?? 0, "新字段");
@@ -157,13 +138,11 @@ export function PanelTree({
 
   function handleDelete(path: PanelIndexPath, node: AbilityPanelNode): void {
     if (isAbilityBranch(node)) {
-      setPendingDelete({ path, name: node.name }); // 分支 = 子树一并删 → 二次确认
+      setPendingDelete({ path, name: node.name });
       return;
     }
     commit(removePanelNode(nodes, path));
   }
-
-  // ============ 拖拽（同级插入线 + 拖到行中段成为子级；语言同大纲/设定树） ============
 
   function handleDragStart(e: DragEvent, key: string): void {
     e.dataTransfer.setData("text/plain", key);
@@ -179,7 +158,6 @@ export function PanelTree({
     return "on";
   }
 
-  /** 行落点决策（**唯一决策点**：dragover 与 drop 共用 `planPanelRowDrop`，防两处判断漂移） */
   function rowDropPlan(key: string, placement: "before" | "on" | "after") {
     if (dragPath === null) return null;
     return planPanelRowDrop(nodes, parsePathKey(dragPath), parsePathKey(key), placement);
@@ -187,17 +165,15 @@ export function PanelTree({
 
   function handleRowDragOver(e: DragEvent, key: string): void {
     if (dragPath === null) return;
-    e.stopPropagation(); // 行内接管判定：非法落点不得冒泡成「拖到空白区移为末尾」
+    e.stopPropagation();
     const placement = rowPlacement(e);
     const plan = rowDropPlan(key, placement);
     if (plan === null) {
-      // 非法落点（防自拖/防环）：**不显示任何反馈**（不显插入线、不显高亮），也不放行 drop
       setDropTarget(null);
       return;
     }
-    e.preventDefault(); // 放行 drop（拒绝型落点也需要 drop 事件来给提示）
+    e.preventDefault();
     if (plan.kind === "reject-value-leaf") {
-      // 带值叶子：不显高亮（不可放），但松手时给提示（不丢值）
       setDropTarget({ path: key, placement, reject: true });
       return;
     }
@@ -214,7 +190,7 @@ export function PanelTree({
     if (dragPath === null || target === null) return;
     const from = parsePathKey(dragPath);
     const plan = planPanelRowDrop(nodes, from, parsePathKey(target.path), target.placement);
-    if (plan === null) return; // 非法：无动作、无提示（静默不可放）
+    if (plan === null) return;
     if (plan.kind === "reject-value-leaf") {
       useUiStore.getState().showToast(LEAF_HAS_VALUE_HINT, "error");
       return;
@@ -222,7 +198,6 @@ export function PanelTree({
     commit(movePanelNode(nodes, from, { parent: plan.parent, index: plan.index }));
   }
 
-  /** 拖到列表空白区 = 移为顶层末尾（同级拖拽的兜底出口，同设定树「拖到空白区移为根」） */
   function handleRootDrop(e: DragEvent): void {
     e.preventDefault();
     if (dragPath === null) return;
@@ -231,8 +206,6 @@ export function PanelTree({
     setDropTarget(null);
     commit(movePanelNode(nodes, from, { parent: [], index: nodes.length }));
   }
-
-  // ============ 模板 / 从角色复制（**整体替换**语义，均带确认） ============
 
   function applyTemplate(templateId: string, label: string): void {
     const template = PANEL_TEMPLATES.find((t) => t.id === templateId);
@@ -355,7 +328,6 @@ export function PanelTree({
         </div>
       )}
 
-      {/* 分支删除确认（子树一并删——不可逆的编辑操作，走 ConfirmDialog） */}
       {pendingDelete !== null && (
         <ConfirmDialog
           title={`删除「${pendingDelete.name}」及其全部子字段？`}
@@ -369,7 +341,6 @@ export function PanelTree({
         />
       )}
 
-      {/* 替换确认（模板 / 从角色复制：整体替换当前面板结构） */}
       {pendingReplace !== null && (
         <ConfirmDialog
           title={`${pendingReplace.label}？`}
@@ -386,7 +357,6 @@ export function PanelTree({
   );
 }
 
-/** 递归行渲染（分支 → 子行；叶子 → 值输入框） */
 function PanelRows({
   nodes,
   parentPath,
@@ -440,7 +410,6 @@ function PanelRows({
         const branch = isAbilityBranch(node);
         const isCollapsed = collapsed.includes(key);
         const warning = warnings.get(key);
-        // 视觉目标：拒绝型落点不显示任何反馈（不显插入线、不显高亮）
         const target =
           dropTarget?.path === key && dropTarget.reject !== true ? dropTarget.placement : null;
         const isDragging = dragPath === key;
@@ -462,7 +431,6 @@ function PanelRows({
               {target === "before" && <DropIndicator position="top" />}
               {target === "after" && <DropIndicator position="bottom" />}
 
-              {/* 展开箭头（分支）/ 占位（叶子——缩进对齐） */}
               {branch ? (
                 <Button
                   color="default"
@@ -480,7 +448,6 @@ function PanelRows({
                 <span className="w-6 shrink-0" aria-hidden="true" />
               )}
 
-              {/* 名称（点击进入改名；分支加粗以区分层级） */}
               {editing?.path === key ? (
                 <>
                   <Input
@@ -517,7 +484,6 @@ function PanelRows({
                 </button>
               )}
 
-              {/* 叶子值（失焦/回车提交，类型自动判定） */}
               {!branch && (
                 <LeafValueInput
                   value={node.value}
@@ -525,7 +491,6 @@ function PanelRows({
                 />
               )}
 
-              {/* 行尾操作（悬停显示；语言同设定树） */}
               <span className="ml-auto flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                 <Button
                   color="default"
@@ -566,7 +531,6 @@ function PanelRows({
               </span>
             </div>
 
-            {/* 内联警告：名字含 `.` / 同层重名 → 变更记录无法按点分路径定位（不改写数据） */}
             {warning !== undefined && (
               <p
                 className="flex items-center gap-1 text-xs text-muted-foreground"
@@ -609,8 +573,6 @@ function PanelRows({
   );
 }
 
-/** 只读形态行（阅读进度 tab）：同缩进的「名称 + 值文本」——分支名为分组标题，叶子名 muted、值 foreground；**空值不渲染占位符**
- * （与可编辑形态「空值 = 空输入框」同口径；`—` 只留给字段网格的只读值）。不渲染输入框 / 工具条 / 行操作 / 拖拽。 */
 function PanelReadOnlyRows({
   nodes,
   depth,
@@ -650,7 +612,6 @@ function PanelReadOnlyRows({
   );
 }
 
-/** 叶子值输入：本地草稿 + 失焦/回车提交（外部值变化时同步——重载/位置视图切换） */
 function LeafValueInput({
   value,
   onCommit,

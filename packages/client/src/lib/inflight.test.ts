@@ -11,7 +11,6 @@ describe("在途读计数（GET in flight）", () => {
     endRead();
     endRead();
     expect(getActiveReads()).toBe(base);
-    // 多减一次（异常路径重复 finally）不得变成负数——否则刷新按钮会永久转圈
     endRead();
     expect(getActiveReads()).toBe(base);
   });

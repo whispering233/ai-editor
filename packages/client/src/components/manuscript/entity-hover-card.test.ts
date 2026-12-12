@@ -1,4 +1,3 @@
-// 实体悬停卡（仓内无 jsdom，走源码断言）：链接单源 = entityDetailPath；位置走纯函数
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
