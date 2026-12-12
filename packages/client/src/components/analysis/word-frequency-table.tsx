@@ -1,14 +1,9 @@
-// 词频表（见 docs/ui/DESIGN.md「text-analysis-page」）：真 `<table>`（不用 antd `Table`）。
-// 列 = # / 词（专有词行尾挂 `TypeChip`）/ 次数 / 覆盖率；排序由服务端给定（次数降序），
-// 客户端只做搜索与类型筛选——两处各排一次必然漂移。
-
 import { TypeChip } from "@/components/ui/tag-chip";
 import { formatChars } from "@/lib/writing-stats";
 import { coverageDetail, formatCoverage, type AnalysisWord } from "@/lib/analysis";
 
 export interface WordFrequencyTableProps {
   words: readonly AnalysisWord[];
-  /** 参与统计的章数（覆盖率分母；0 时单元格回 `—`） */
   totalChapters: number;
 }
 

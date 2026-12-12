@@ -1,6 +1,3 @@
-// 阅读页（`#/reading` 无选中 / `#/reading/:chapterId` 单章；契约 = docs/ui/DESIGN.md `reading-page`）：中栏 master-detail = 目录 rail + 阅读列。
-// 正文来自 `GET /api/v1/manuscript/:chapterNodeId/text`（`content_text` **单源**）——**不读块 JSON、不进保存路径**；章序 / 前后章只消费 shared 单源。
-// 响应式 <1024px 两级互斥；桌面无 id → `location.replace` 到第一个可见章（replace 不入历史；窄屏先看目录）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "antd";
 import { ArrowLeftOutlined, EditOutlined } from "@ant-design/icons";
@@ -21,7 +18,6 @@ import { skeletonClass } from "../lib/styles";
 import { cn } from "../lib/utils";
 import { useProjectStore } from "../stores/project";
 
-/** 正文加载失败的文案（404 = 章节不存在 / 已删除；其余按网络 / 服务端失败处理） */
 function loadErrorMessage(err: unknown): string {
   return err instanceof ApiError && err.code === "OUTLINE_NODE_NOT_FOUND"
     ? "章节不存在或已删除"
@@ -32,12 +28,9 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
   const outline = useProjectStore((s) => s.outline);
   const outlineError = useProjectStore((s) => s.outlineError);
   const configLoading = useProjectStore((s) => s.configLoading);
-  // 大纲按页加载（页壳持有生命周期；目录不自行发请求）。阅读页不需要统计 ⇒ 不带 metadata
   const { retry } = useOutlineLoader({ withMetadata: false });
   const isDesktop = useMediaQuery("(min-width: 1024px)");
-  // 排版偏好 = 与写作面**同一份**（`ai-editor:writing`）：阅读页不新增自己的偏好 / localStorage key
   const { prefs: writingPrefs } = useWritingPrefs();
-  // 目录宽度 / 收起态：与写作页共用一份（`ai-editor:writing-rail`；改宽会同时影响写作页，有意复用）
   const {
     layout: railLayout,
     resizing,
@@ -48,7 +41,6 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
     toggleDetail,
   } = useWritingRail(isDesktop);
 
-  // 卷折叠 state = 页面 state（session；不写 localStorage，刷新复位、切章不重置）
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
   const toggleVolume = useCallback((volumeId: string) => {
     setCollapsed((prev) => {
@@ -69,9 +61,6 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
   const firstChapterId = toc.chapters[0]?.id ?? null;
   const outlineFailed = outline === null && outlineError !== null;
 
-  // ============ 无 id 落点（桌面）============
-  // 目标 = 第一个可见章（**不**沿用写作页的「最近打开」——阅读进度不持久化）。replace 不入历史（`navigate` 是 push）；
-  // 以「当前 hash 已是目标」作幂等守卫；窄屏不自动跳（先显示目录）。
   const landingTarget =
     chapterId === undefined && isDesktop && !configLoading && outline !== null
       ? firstChapterId
@@ -83,8 +72,6 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
     window.location.replace(targetHash);
   }, [landingTarget]);
 
-  // ============ 正文（seq + AbortController）============
-  // 切章迟到的响应**必须**丢弃（渲染侧只认当前章）；大纲未就绪 / 坏 id 不发请求（否则坏 chapterId 会先打一次 404）。
   const requestId = chapterExists ? (chapterId ?? null) : null;
   const [text, setText] = useState<{ chapterId: string; text: string } | null>(null);
   const [error, setError] = useState<{ chapterId: string; message: string } | null>(null);
@@ -117,7 +104,6 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
     return () => abort.abort();
   }, [requestId]);
 
-  // 换章滚到顶部（滚动容器是正文列，不是窗口）
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 });
@@ -127,11 +113,10 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
   const loadedError =
     error !== null && error.chapterId === chapterId
       ? error.message
-      : // 坏 id（不在可见大纲）：不降级成空章文案
+      :
         chapterId !== undefined && outline !== null && !chapterExists
         ? "章节不存在或已删除"
         : null;
-  // 大纲未就绪时一律按加载中（坏 id 的判定要等树到达）
   const view = readingViewState({
     loading: loading || (chapterId !== undefined && outline === null),
     error: loadedError,
@@ -145,7 +130,6 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
   const charCount = loadedText?.length ?? null;
   const charLabel = charCount === null ? null : formatTextLength(charCount);
 
-  // 面板开关外端锚定（DESIGN.md §Layout「工作台子栏页头」）：左钮只在最左可见列、右钮只在最右可见列
   const railCollapsed = isDesktop && railLayout.collapsed;
   const detailHidden = isDesktop && !railCollapsed && railLayout.detailCollapsed;
   const railToggle = isDesktop ? (
@@ -177,10 +161,8 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
         loading={outline === null}
         error={!isDesktop && outlineFailed ? "大纲加载失败，目录暂不可用" : null}
         onRetry={retry}
-        // 右侧阅读栏收起 = 目录吸收全宽（不写 layout.width）；窄屏全宽同此口径
         width={isDesktop && !detailHidden ? railLayout.width : undefined}
         className={cn(isDesktop && !detailHidden ? undefined : "w-full border-r-0")}
-        // 两栏都开时左钮在本 header 的 `leading`；阅读栏收起时左钮隐藏、右钮回到本栏（唯一可见列）
         leading={!detailHidden ? railToggle : undefined}
         actions={detailHidden ? detailToggle : undefined}
       />
@@ -225,7 +207,6 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
           ) : toc.chapters.length === 0 ? (
             emptyChapters
           ) : (
-            // 桌面端这一帧正在 replace 到第一个可见章；窄屏不会走到这里（无 id = 目录页）
             bodySkeleton
           )}
         </div>
@@ -318,8 +299,6 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
   }
 
   return (
-    // -m-6 / h-[calc(100%+3rem)]：抵消中栏内容区的 p-6（同写作页外壳，见 DESIGN.md §Layout
-    // 「工作台子栏页头」）。拖拽期间根容器禁文本选中。
     <section
       className={cn(
         "-m-6 flex h-[calc(100%+3rem)] min-h-0 overflow-hidden",
@@ -327,7 +306,6 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
       )}
     >
       {rail}
-      {/* 桌面展开态右边界 6px 拖拽手柄；收起态 / 阅读栏收起（目录全宽）不渲染 */}
       {isDesktop && !railCollapsed && !detailHidden && (
         <ResizeHandle
           label="调整目录宽度"
@@ -339,7 +317,6 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
       )}
       {showDetail && bodyContent !== null && (
         <div className={cn("flex min-h-0 min-w-0 flex-1 flex-col p-6", isDesktop && "pt-0")}>
-          {/* 窄屏「目录」返回条（32px，滚动区之外） */}
           {!isDesktop && chapterId !== undefined && (
             <a
               href="#/reading"

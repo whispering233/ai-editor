@@ -1,6 +1,3 @@
-// 查找条（见 docs/design/97-find-replace.md §2、docs/ui/DESIGN.md「writing-toolbar」）。
-// 只做**显示与输入**：匹配 / 高亮 / 滚动都在 `find-replace.ts` 的扩展句柄里。
-// 挂载位置 = 工具条的最后一个子节点 + `basis-full` ⇒ flex 自动折到第二行（同一 sticky 容器内）。
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Switch, type InputRef } from "antd";
 import { CloseOutlined, DownOutlined, UpOutlined } from "@ant-design/icons";
@@ -10,13 +7,9 @@ import type { FindReplaceHandle, FindSnapshot } from "./find-replace";
 
 export interface FindBarProps {
   handle: FindReplaceHandle;
-  /** 每次 +1 = 请求聚焦输入框（首次打开 / 条已开时再按 `Mod+F`） */
   focusSeq: number;
-  /** 打开时带入的选区文本（单块内、已按上限截断；空串 = 不带入） */
   initialQuery: string;
-  /** 触发过「全部替换」：章节页据此给下一次保存带上 `force_snapshot`（参考资料页不传） */
   onReplacedAll?: () => void;
-  /** 「全部替换」额外禁用（章节页传 `saving`：与工具条保存同一门禁，防同章双发） */
   replaceDisabled?: boolean;
   onClose: () => void;
   className?: string;
@@ -38,16 +31,12 @@ export function FindBar({
   const [snapshot, setSnapshot] = useState<FindSnapshot>({ total: 0, current: -1 });
   const inputRef = useRef<InputRef | null>(null);
 
-  // 订阅命中变化（含文档被输入 / 撤销改动后的重算）
   useEffect(() => handle.subscribe(setSnapshot), [handle]);
-  // 关条时清掉装饰（组件卸载 = 条关闭）
   useEffect(() => () => handle.clear(), [handle]);
-  // 查询 / 大小写口径变化 → 下发给扩展（失败 / 空查询由扩展侧静默处理）；结果行随之清空
   useEffect(() => {
     handle.setQuery(query, { caseSensitive });
     setResult(null);
   }, [handle, query, caseSensitive]);
-  // 聚焦请求：`focusSeq` 只在打开 / 重复按 Mod+F 时前进
   useEffect(() => {
     if (focusSeq === 0) return;
     inputRef.current?.focus({ cursor: "all" });
@@ -55,13 +44,11 @@ export function FindBar({
 
   const noHit = snapshot.total === 0;
 
-  /** 单次替换：替换当前命中（光标留在这里，便于连续替换下一处） */
   function replaceOne(): void {
     const count = handle.replaceCurrent(replacement);
     setResult(count > 0 ? "已替换 1 处" : "没有可替换的命中");
   }
 
-  /** 全部替换：单事务（可一次撤销）；章节页据此给下一次保存带上 `force_snapshot` */
   function replaceEvery(): void {
     if (replaceDisabled) return;
     const count = handle.replaceAll(replacement);
@@ -136,7 +123,6 @@ export function FindBar({
         aria-label="下一处"
         onClick={() => handle.next()}
       />
-      {/* 替换：单次 = 一个事务；全部替换 = 一个事务（一次撤销）；空替换串 = 删除 */}
       <span className="mx-1 h-4 w-px bg-border" aria-hidden="true" />
       <div className="w-44 min-w-0">
         <Input

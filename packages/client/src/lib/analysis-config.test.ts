@@ -1,6 +1,3 @@
-// 小说分析配置单测（口径：docs/design/80-text-analysis.md §5.2–5.3）
-// 纯函数 + 注入的假 storage：不依赖 jsdom，也不碰真实 localStorage。
-
 import { describe, expect, it } from "vitest";
 import { ANALYSIS_DEFAULTS, ANALYSIS_LIMITS } from "@whispering233/ai-editor-shared";
 import {
@@ -56,7 +53,7 @@ describe("sanitizeDisplay（缺省 / 夹逼 / 离散档）", () => {
   it("画布高是离散档：取最近档（并列取较小档）", () => {
     const [first, second, third] = ANALYSIS_LIMITS.maxBox.options;
     expect(sanitizeDisplay({ maxBox: first }).maxBox).toBe(first);
-    expect(sanitizeDisplay({ maxBox: 700 }).maxBox).toBe(second); // 700 → 640 更近
+    expect(sanitizeDisplay({ maxBox: 700 }).maxBox).toBe(second);
     expect(sanitizeDisplay({ maxBox: 9999 }).maxBox).toBe(third);
     expect(sanitizeDisplay({ maxBox: 0 }).maxBox).toBe(first);
   });

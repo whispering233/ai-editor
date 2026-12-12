@@ -1,6 +1,3 @@
-// 实体高亮装饰层（仓内无 jsdom，走源码断言）：
-// - 只画 Decoration.inline + data-entity-id，不写事务 / 不改文档
-// - 匹配走 shared findEntityMatches；悬停只 emit，不挂 click（点击归批注）
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

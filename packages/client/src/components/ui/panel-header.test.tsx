@@ -1,6 +1,3 @@
-// 工作台子栏页头 SSR 走查（仓内无 jsdom，同 pages/writing.test.tsx 惯例）。
-// 契约 = docs/ui/DESIGN.md §Layout「工作台子栏页头」：标题行 40 + 元信息行 24（恒渲染）+ 1px 分割线
-// ⇒ 分割线恒落在内容顶下方 64px；标题 16px / 600 单行截断不换行；leading / actions 同处标题行。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { PanelHeader } from "./panel-header";
@@ -16,7 +13,7 @@ describe("PanelHeader · 几何（标题行 40 + 元信息行 24 + 分割线）"
     expect(html).toContain("truncate text-base font-semibold");
     expect(html).toContain(">卷章<");
     expect(html).not.toContain("flex-wrap");
-    expect(html).not.toContain("ant-typography"); // 不用 PageTitle（20px antd 标题档）
+    expect(html).not.toContain("ant-typography");
   });
 
   it("元信息行恒渲染 24px（不传 meta 也留白）；带内容时原样放入同一行", () => {
@@ -32,18 +29,15 @@ describe("PanelHeader · 几何（标题行 40 + 元信息行 24 + 分割线）"
     const html = render(<PanelHeader title="写作" />);
     expect(html).toContain("mb-4 flex shrink-0 flex-col");
     expect(html).toContain("h-px w-full shrink-0 bg-border");
-    // 顺序：标题行 → 元信息行 → 分割线（中间无 mt-* / 额外留白）
     expect(html.indexOf("h-10")).toBeLessThan(html.indexOf("h-6"));
     expect(html.indexOf("h-6")).toBeLessThan(html.indexOf("h-px"));
   });
 
   it("横向内距只加在两行包装上：分割线是 header 的直接子节点（全幅横贯列宽）", () => {
     const html = render(<PanelHeader title="卷章" />);
-    // 默认内距 px-3 作用于两行包装（标题 / 元信息与内容对齐）
     expect(html).toContain('<div class="flex flex-col px-3">');
     const headerTag = /<header[^>]*>/.exec(html)?.[0] ?? "";
     expect(headerTag).not.toContain("px-");
-    // 包装闭合后紧跟分割线，再闭合 header ⇒ 分割线不在带内距的包装内
     expect(html).toContain(
       '</div></div><div class="h-px w-full shrink-0 bg-border"></div></header>',
     );
@@ -75,6 +69,6 @@ describe("PanelHeader · leading / actions / className", () => {
     const rail = render(<PanelHeader title="卷章" className="mb-0" />);
     expect(rail).toContain('<header class="flex shrink-0 flex-col mb-0">');
     expect(rail).toContain('<div class="flex flex-col px-3">');
-    expect(rail).not.toContain("mb-4"); // twMerge：同属性后者胜
+    expect(rail).not.toContain("mb-4");
   });
 });

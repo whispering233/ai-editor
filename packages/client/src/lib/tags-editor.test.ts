@@ -1,4 +1,3 @@
-// tags-editor 纯函数测试（M1/M3）：回车添加下一项行为决策 + 拖拽排序数组移动
 import { describe, expect, it } from "vitest";
 import { enterBehavior, moveArrayItem } from "./tags-editor";
 
@@ -11,7 +10,6 @@ describe("enterBehavior（标签行内回车行为决策——M1「输入后回�
   it("末行且当前值非空：追加空行并聚焦新行", () => {
     expect(enterBehavior(["a", "b"], 1)).toEqual({ append: true, focusIndex: 2 });
     expect(enterBehavior(["规则一"], 0)).toEqual({ append: true, focusIndex: 1 });
- // 纯空格视为空值（trim 判定）——不追加
     expect(enterBehavior(["a", "   "], 1)).toBeNull();
   });
 
@@ -39,7 +37,7 @@ describe("moveArrayItem（拖拽排序数组移动——M3）", () => {
   it("原地放下（from === to）：顺序不变，返回副本", () => {
     const src = ["规则一", "规则二"];
     expect(moveArrayItem(src, 1, 1)).toEqual(src);
-    expect(moveArrayItem(src, 1, 1)).not.toBe(src); // 副本（不修改原数组）
+    expect(moveArrayItem(src, 1, 1)).not.toBe(src);
   });
 
   it("下标越界：防御返回副本不抛错", () => {

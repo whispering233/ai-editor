@@ -1,6 +1,3 @@
-// 设定树折叠态单测（契约：DESIGN.md `setting-page`「节点折叠态（2026-12）」+ docs/design/config.md 的 key 清单）：
-// 读侧坏值回退、写侧剪枝、筛选强制展开——三条都是「不得静默改掉用户折叠态」的守卫，
-// 所以坏值一律整份回退全展开，剪枝只在当前树的可折叠集合内取值。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   effectiveCollapsedIds,

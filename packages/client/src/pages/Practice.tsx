@@ -1,7 +1,3 @@
-// 文风练习列表页（`#/practice`）——范文样本按作品分组的列表 + 新建样本弹窗（契约 = `docs/ui/DESIGN.md` §作家文风练习区，端点 = `docs/api/120-api-practice.md`）。
-// 一次拿全部样本（不回正文与卡体）；**分组在客户端做**（服务端不复制作品名——第二事实源）；创建成功后**重拉列表**，不做乐观更新。
-// 分组顺序 / 作品名兜底 / 状态徽标三态的唯一派生入口 = `lib/practice.ts`；用户侧文案只用「范文 / 我的稿 / 点评 / 作品」。
-// 分层：`PracticeList` / `PracticeWorkGroup` / `PracticeSampleRow` = 纯展示（导出供 SSR 走查，仓内无 jsdom）；默认导出 = 容器。
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PracticeSampleSummary } from "@whispering233/ai-editor-shared";
 import { formatRelativeTime, resolveAuthor } from "@whispering233/ai-editor-shared";
@@ -17,14 +13,10 @@ import { CreateSampleDialog } from "@/components/practice/create-sample-dialog";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 
-// ============ 纯展示层（导出供 SSR 走查） ============
-
 export interface PracticeSampleRowProps {
   sample: PracticeSampleSummary;
 }
 
-/** 样本行（`data-row` 行语言）：片段说明（`truncate`；**空着不占文本**）+ 状态徽标 + 相对时间；
- * 整行 = 进练习页（`#/practice/:sampleId`）的链接——hash 导航不另接 onClick，键盘/中键也照常工作 */
 export function PracticeSampleRow({ sample }: PracticeSampleRowProps) {
   const label = sample.excerptLabel.trim();
   return (
@@ -32,7 +24,6 @@ export function PracticeSampleRow({ sample }: PracticeSampleRowProps) {
       href={`#/practice/${sample.id}`}
       className="flex items-center gap-3 border-b border-border/50 py-2 transition-colors last:border-b-0 hover:bg-muted"
     >
-      {/* 片段说明控件留着撑开中间段（徽标与时间仍靠右），内容为空时就是空的，不占文本 */}
       <span
         className="min-w-0 flex-1 truncate text-sm text-foreground"
         title={label === "" ? undefined : label}
@@ -49,13 +40,10 @@ export function PracticeSampleRow({ sample }: PracticeSampleRowProps) {
 
 export interface PracticeWorkGroupProps {
   group: PracticeSampleGroup;
-  /** 组内「+ 新建样本」（该组作品预选；弹窗由容器开） */
   onCreateSample: (workId: string | null) => void;
-  /** 作家未解析时禁建（与页头按钮同口径：服务端同样按 400 拒） */
   disabled: boolean;
 }
 
-/** 作品分组：`section-title` 作品名 + `caption-text` 计数 + 组内 `[+ 新建样本]` + 样本行 */
 export function PracticeWorkGroup({ group, onCreateSample, disabled }: PracticeWorkGroupProps) {
   return (
     <section>
@@ -88,14 +76,11 @@ export function PracticeWorkGroup({ group, onCreateSample, disabled }: PracticeW
 }
 
 export interface PracticeListProps {
-  /** `null` = 加载中（骨架）；`[]` = 无样本（空态） */
   groups: PracticeSampleGroup[] | null;
   onCreateSample: (workId: string | null) => void;
-  /** 作家未解析（配置未到 / 不在清单）→ 两处「新建样本」都禁点 */
   disabled: boolean;
 }
 
-/** 列表主体：加载态 / 空态 / 作品分组（页头之外的全部滚动内容） */
 export function PracticeList({ groups, onCreateSample, disabled }: PracticeListProps) {
   if (groups === null) return <Skeleton active title={false} paragraph={{ rows: 3 }} />;
   if (groups.length === 0) {
@@ -117,23 +102,16 @@ export function PracticeList({ groups, onCreateSample, disabled }: PracticeListP
   );
 }
 
-// ============ 容器 ============
-
 export default function Practice() {
-  /** 预置作家 id（练习工作区特有；`project.json` 缺失 / 未知 → null，作品一律归「其他」） */
   const authorId = useProjectStore((s) => s.config?.authorId ?? null);
   const [samples, setSamples] = useState<PracticeSampleSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
-  /** 首帧是否已拿到列表：重拉（提案确认 / MainToolbar）时保留旧列表，不整页回骨架 */
   const loadedOnceRef = useRef(false);
-  /** 新建样本弹窗的预选作品（`null` = 关窗；`{ workId: null }` = 预选「其他」） */
   const [sampleDialog, setSampleDialog] = useState<{ workId: string | null } | null>(null);
 
-  // AI 提案确认 / MainToolbar 刷新后重拉（列表数据统一订阅 dataVersion）
   useDataRefresh(() => setReloadTick((t) => t + 1));
 
-  // 作家解析放渲染期（配置可能晚于样本到达）：分组只依赖当前作家，不缓存一份可能过期的
   const author = resolveAuthor(authorId);
   const groups = useMemo(
     () => (samples === null ? null : practiceSampleGroups(author, samples)),
@@ -142,7 +120,6 @@ export default function Practice() {
 
   useEffect(() => {
     let cancelled = false;
-    // 只有首帧置 `null`（骨架）；重拉保留旧列表（提案确认后不闪）
     if (!loadedOnceRef.current) setSamples(null);
     setError(null);
     getPracticeSamples()
@@ -159,17 +136,14 @@ export default function Practice() {
     };
   }, [reloadTick]);
 
-  /** 创建成功 → 重拉列表（不做乐观更新） */
   function reload(): void {
     setReloadTick((t) => t + 1);
   }
 
-  // 未解析到预置作家（配置未到 / 不在清单）时不能建样本：服务端同样按 400 拒（`120-api-practice.md` 前置条件）
   const disabled = author === null;
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      {/* 页头（常驻）：标题 + 控件行右端组 [+ 新建样本]（默认「其他」）+ 分割线 */}
       <PageHeader
         title="文风练习"
         controls={
@@ -186,7 +160,6 @@ export default function Practice() {
         }
       />
 
-      {/* 错误条（页头之下、滚动区之上：页头常驻模板，见 DESIGN.md §Layout） */}
       {error !== null && (
         <ErrorBanner
           className="mb-2"
@@ -195,7 +168,6 @@ export default function Practice() {
         />
       )}
 
-      {/* 滚动区：列表（页头不随内容滚动） */}
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <PracticeList
           groups={groups}
@@ -204,7 +176,6 @@ export default function Practice() {
         />
       </div>
 
-      {/* 每次打开都是新挂载（初值 = 预选作品、表单干净），关窗即卸载，不残留上一条范文 */}
       {sampleDialog !== null && (
         <CreateSampleDialog
           author={author}

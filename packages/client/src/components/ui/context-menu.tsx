@@ -1,5 +1,3 @@
-// 行级右键菜单浮层（自绘，API 面不变；浮层形态见 docs/ui/DESIGN.md §浮层与反馈）：触发 = 行元素 `onContextMenu`，行内容经 `cloneElement` 注入 trigger 内部。
-// 菜单浮层 = portal fixed（指针坐标 + 视口 clamp）；Esc / 外部 pointerdown / 滚动关闭。
 import * as React from "react";
 import { createPortal } from "react-dom";
 
@@ -17,7 +15,6 @@ interface MenuApi {
 }
 const MenuContext = React.createContext<MenuApi | null>(null);
 
-/** 根：菜单开关状态（不渲染 DOM；Esc/外部 pointerdown/滚动关闭监听） */
 function ContextMenuRoot({ children }: { children: React.ReactNode }) {
   const [state, setState] = React.useState<MenuState>({ open: false, x: 0, y: 0 });
   const openAt = React.useCallback((x: number, y: number) => setState({ open: true, x, y }), []);
@@ -50,7 +47,6 @@ function ContextMenuRoot({ children }: { children: React.ReactNode }) {
   return <MenuContext.Provider value={api}>{children}</MenuContext.Provider>;
 }
 
-/** 弹出区域：render 行元素 + children 注入其内部；右键打开于指针位置 */
 function ContextMenuTrigger({
   render,
   children,
@@ -59,8 +55,7 @@ function ContextMenuTrigger({
   children?: React.ReactNode;
 }) {
   const menu = React.useContext(MenuContext);
-  if (!menu) return render; // 无 Root 包裹（结构测试路径）：原样渲染
-  // createElement 手工合并（cloneElement 传 undefined children 会清空 render 自带 children）
+  if (!menu) return render;
   const el = render as React.ReactElement<Record<string, unknown>>;
   const props = {
     ...el.props,
@@ -73,12 +68,10 @@ function ContextMenuTrigger({
   return React.createElement(el.type, props, children === undefined ? rowChildren : children);
 }
 
-/** Portal 容器（保持导出兼容；Content 自身 createPortal） */
 function ContextMenuPortal({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-/** 菜单浮层：打开时 portal fixed 于指针坐标（视口 clamp 保守 192×128） */
 function ContextMenuContent({
   className,
   children,

@@ -1,4 +1,3 @@
-// 大纲页对话框组件（见 docs/ui/DESIGN.md「dialog」）：就地编辑 / 新建替代后只保留**不可恢复操作必须二次确认**——`ConfirmDialog`（彻底删除 purge / 物理删关系）。
 import { useState } from "react";
 import { Button } from "antd";
 import type { OutlineNodeType } from "../../lib/api";
@@ -13,20 +12,17 @@ import {
 } from "@/components/ui/dialog";
 import { SaveError } from "@/components/ui/save-error";
 
-/** 类型徽标/按钮文案（卷/章/场） */
 export const TYPE_LABEL: Record<OutlineNodeType, string> = {
   volume: "卷",
   chapter: "章",
   scene: "场",
 };
 
-/** 节点下一层类型（scene 无子节点——严格三层）；行尾「＋ 新建」用 */
 export const CHILD_TYPE: Record<OutlineNodeType, OutlineNodeType | null> = {
   volume: "chapter",
   chapter: "scene",
   scene: null,
 };
-/** 危险操作确认对话框（彻底删除/物理删关系等不可恢复操作；onConfirm 抛错则保持打开并显示错误） */
 export function ConfirmDialog({
   title,
   description,
@@ -61,7 +57,6 @@ export function ConfirmDialog({
   return (
     <Dialog
       open
-      // 在途不可关：Esc / 遮罩 / 关闭钮都不生效（判定单源 = lib/confirm-dialog 的 canCloseConfirm）
       onOpenChange={(v) => {
         if (canCloseConfirm(submitting, v)) onClose();
       }}

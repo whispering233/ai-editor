@@ -1,7 +1,3 @@
-// 书架行渲染守卫：「当前书按 id 判定」与行结构。
-//
-// 为什么扫源码不 SSR：Dashboard 的书架数据来自 zustand store，
-// SSR 走 getServerSnapshot（初始 state），预置的书架在 renderToString 里不可见。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -23,8 +19,6 @@ describe("书架行渲染", () => {
   });
 });
 
-// 行结构：整行 `<button>` → `div` 行容器 + 内层「打开」按钮 + 行尾垃圾桶。
-// 为什么必须拆：HTML 不允许按钮嵌按钮——整行按钮 + 行尾图标按钮是无效结构（点击冒泡成「打开」）。
 describe("书架行结构（卡 23.5）", () => {
   it("行容器是 div（不再是整行 button），内层「打开」按钮与行尾垃圾桶并列", () => {
     expect(dashboard).toMatch(/<li key=\{book\.path\}>\s*<div/);
@@ -48,7 +42,6 @@ describe("书架行结构（卡 23.5）", () => {
   });
 });
 
-// 坏 project.json：不静默跳过、也不让一本坏书挡住整张书架。
 describe("读不出的工作区提示", () => {
   it("根首页读 bookshelf.unreadable，提示渲染在两分区之上", () => {
     expect(dashboard).toContain("bookshelf?.unreadable ?? []");
@@ -62,7 +55,6 @@ describe("读不出的工作区提示", () => {
   });
 });
 
-// 导出入口：点「导出」不再直接下载，先弹类型选择框（五种产物五个端点 + 同一落盘管道）。
 describe("当前书条导出入口（卡 E5）", () => {
   it("「导出」按钮开弹窗（不再直接发起下载）", () => {
     expect(dashboard).toMatch(/导出\s*<\/Button>/);

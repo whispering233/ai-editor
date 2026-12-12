@@ -1,5 +1,3 @@
-// 会话 store（`stores/writing-session.ts`）：换书归零、关闭后不自动弹、重开显示累计、
-// 负增量不扣、项目变化立即归零（不等下一次增量）。契约 = DESIGN.md「当日码字悬浮面板」。
 import { beforeEach, describe, expect, it } from "vitest";
 import { useWritingSessionStore } from "./writing-session";
 
@@ -126,8 +124,8 @@ describe("关闭 / 重开", () => {
     expect(store.getState().dismissed).toBe(true);
 
     store.getState().recordDelta("book-a", 50, 2_000);
-    expect(store.getState().visible).toBe(false); // 不自动弹
-    expect(store.getState().chars).toBe(150); // 追踪继续
+    expect(store.getState().visible).toBe(false);
+    expect(store.getState().chars).toBe(150);
 
     store.getState().open();
     expect(store.getState().visible).toBe(true);

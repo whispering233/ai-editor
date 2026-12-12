@@ -1,7 +1,3 @@
-// `TextBlock` 接线守卫（本仓无 jsdom：交互面只能读源码断；`.test.ts` 不进 typecheck ⇒ 可 import `node:fs`，
-// 与 `prompt-override-card-wiring.test.ts` 同款）。
-//
-// 断的是三件 SSR 断不到的事：复制回调拿的是整串还是逐行、换行开关是否真的驱动类、行号是否排除在无障碍树外。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

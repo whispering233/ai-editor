@@ -1,9 +1,3 @@
-// 批注抽屉的守卫：列表 SSR 走查（空态 / orphan 分组 / 行文案）+ 关键接线源码断言。
-// 仓内无 jsdom（同 chapter-history-drawer.test.ts 口径）：装饰层与「审这一章」的端到端证据由
-// 浏览态实测承担（卡片判据 ③），这里守「改一处就静默失效」的纪律：
-// - orphan 沉底并单独标注（设计 §4.3：失效不删除）
-// - 当前态的按钮不重复出现（三态互相切换，不是三个并列开关）
-// - 抽屉打开期间把右栏临时收起并在卸载时还原（同章历史抽屉）
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -78,17 +72,14 @@ describe("orphan 分组（失效不删除）", () => {
   it("orphan 行落在末尾并带「位置已失效」标注", () => {
     const html = renderList([row({ id: "ann-1" }), row({ id: "ann-2", orphan: true, quote: "已删除的句子" })]);
     expect(html).toContain(ANNOTATION_ORPHAN_LABEL);
-    // 分组标题出现在命中行之后（顺序 = 命中 → orphan）
     expect(html.indexOf(ANNOTATION_ORPHAN_LABEL)).toBeGreaterThan(html.indexOf("开门这个动作与上一段重复"));
   });
 
   it("行里显示状态标签，且**当前态**不重复出现动作按钮", () => {
     const html = renderList([row({ status: "open" })]);
     expect(html).toContain(ANNOTATION_STATUS_LABELS.open);
-    // 待处理行只提供「已处理 / 已忽略」两个动作
     expect(html).toContain("已处理");
     expect(html).toContain("已忽略");
-    // 动作按钮只出现两次（另两个状态），当前态不重复
     expect(html.match(/ant-btn/g)?.length ?? 0).toBeGreaterThan(0);
     expect(html).not.toContain("退回待处理");
   });
@@ -153,7 +144,6 @@ describe("接线（源码断言）", () => {
 
   it("装饰层是 Decoration.inline（不落文档）：只给 attrs，不写 state.tr", () => {
     expect(marksSource).toContain("Decoration.inline(");
-    // 刷新用空事务（只让 decorations 重新求值），不得改动文档内容
     expect(marksSource).not.toContain("tr.insertText");
     expect(marksSource).not.toContain("tr.replaceWith");
   });

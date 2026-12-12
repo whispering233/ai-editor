@@ -1,12 +1,7 @@
-// `TextBlock` SSR 走查（仓内无 jsdom / @testing-library，用 react-dom/server）。
-// 契约 = docs/ui/DESIGN.md §Components `text-block`：行号按逻辑行、软折可切、复制交调用点。
-// 交互（Switch 切换、点复制）在 SSR 里点不了 ⇒ 接线用源码守卫断（`text-block-wiring.test.ts`；
-// 本文件是 `.test.tsx` 会进 typecheck，所以不能 import `node:fs`）。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { TextBlock } from "./text-block";
 
-/** 逻辑行数 = 行号槽个数（`select-none` 只出现在行号上） */
 function lineCount(html: string): number {
   return (html.match(/select-none/g) ?? []).length;
 }

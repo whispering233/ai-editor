@@ -1,6 +1,3 @@
-// 中栏工具栏（见 docs/ui/DESIGN.md「main-toolbar」）：**只承载全局操作，不承载项目信息**——不读项目配置、不按 `kind` 分叉。
-// 桌面态右端组 = 刷新（**不含整栏开关**，那两枚由外壳锚定视口顶带），左 / 右栏收起时让出 48px 槽位（`pl-12` / `pr-12`）。
-// 刷新 = 一个入口刷所有数据页（`notifyDataChanged`）；**在途态 = 真实的 GET 计数**（`lib/inflight.ts`，只数读），不另养 per-page 布尔。
 import { Button } from "antd";
 import { MessageOutlined, ReloadOutlined } from "@ant-design/icons";
 import { cn } from "../../lib/utils";
@@ -15,13 +12,9 @@ export function MainToolbar({
   chatCollapsed,
 }: {
   chatOpen: boolean;
-  /** 小屏右栏抽屉开关（桌面态不渲染该按钮） */
   onToggleChat: () => void;
-  /** 桌面标记（与三栏装配同一判定）：顶带开关仅桌面存在，槽位也只在桌面让出 */
   isDesktop: boolean;
-  /** 左栏收起态：桌面收起时工具栏左端起于开关右侧 48px 槽位之外（16 槽 + 24 钮 + 8 呼吸） */
   sidebarCollapsed: boolean;
-  /** 右栏收起态：桌面收起时工具栏右端止于开关左侧 48px 槽位之内（16 槽 + 24 钮 + 8 呼吸） */
   chatCollapsed: boolean;
 }) {
   const notifyDataChanged = useUiStore((s) => s.notifyDataChanged);
@@ -35,8 +28,6 @@ export function MainToolbar({
         isDesktop && chatCollapsed ? "pr-12" : "pr-4",
       )}
     >
-      {/* 右端组：刷新（`ml-auto` 起右对齐）+ 小屏聊天开关
-          （问 AI 入口已迁至中栏右下悬浮按钮） */}
       <Button
         color="default" variant="text"
         size="small"

@@ -1,13 +1,9 @@
-// 设置页「通用 → 界面缩放」面板（桌面版专属；浏览器形态不渲染）。契约 = `docs/ui/DESIGN.md` `zoom-panel` + `docs/design/50-desktop.md` §4.1。
-// **档位表不存在于客户端**——`percent` / `atMin` / `atMax` / `atDefault` 全由主进程给（与菜单同一份端点判定），这里只画和派发意图。
-// 容器 / 展示层分离（`ZoomControl` 纯 props）：仓内无 jsdom，测试走 `react-dom/server`（同 `SearchKeyForm`）。
 import { useEffect, useState } from "react";
 import { Button } from "antd";
 import { MinusOutlined, PlusOutlined } from "@ant-design/icons";
 import { SectionCard } from "../ui/section-card";
 import { desktopBridge, type ZoomIntent, type ZoomState } from "../../lib/desktop";
 
-/** 展示层：`state === null` = 还没读到（三个按钮全禁用，文案「读取中…」） */
 export function ZoomControl({
   state,
   onStep,
@@ -24,7 +20,6 @@ export function ZoomControl({
         disabled={!ready || state.atMin}
         onClick={() => onStep("out")}
       />
-      {/* 定宽 + 等宽数字：百分比变化时两侧按钮不挪位；aria-live 让读屏用户听到变化 */}
       <span aria-live="polite" className="min-w-12 text-center text-sm tabular-nums">
         {ready ? `${state.percent}%` : "读取中…"}
       </span>
@@ -47,7 +42,6 @@ export function ZoomPanel() {
 
   useEffect(() => {
     if (bridge === null) return;
-    // 推送比挂载读新：读到旧值就别再盖回去（缩放键在挂载瞬间被按下时的竞态）
     let pushed = false;
     const off = bridge.onZoomChanged((next) => {
       pushed = true;

@@ -1,6 +1,3 @@
-// 人物工作台左栏渲染走查：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
-// 用 react-dom/server renderToString 直渲染富数据（组件是纯展示的，无需 mock api/store）。
-// 覆盖：行（姓名 + 角色定位）、选中面、空态两种文案、错误横幅 + 重试、加载骨架、溢出提示。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { CharacterRail } from "./character-rail";
@@ -30,7 +27,6 @@ function render(overrides: Partial<Parameters<typeof CharacterRail>[0]> = {}): s
   );
 }
 
-/** 取某 id 行的 class（HTML 里属性顺序固定为 data-character-id 在前、class 在后） */
 function rowClass(html: string, id: string): string {
   const match = new RegExp(`data-character-id="${id}"[^>]*class="([^"]*)"`).exec(html);
   return match?.[1] ?? "";
@@ -84,7 +80,6 @@ describe("CharacterRail", () => {
   });
 
   it("排序下拉用内容宽（popupMatchSelectWidth=false——窄触发器硬约束）", () => {
-    // antd Select 的该 prop 不落到 DOM 属性上，改为断言下拉触发器存在且宽度类为 flex-1
     const html = render();
     expect(html).toContain("ant-select");
   });

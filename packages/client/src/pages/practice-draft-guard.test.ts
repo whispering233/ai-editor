@@ -1,8 +1,3 @@
-// 练习 / 自由练习写稿页的草稿守卫接线（源码扫描）
-//
-// 为什么用源码扫描：仓内无 jsdom，容器渲不出来、点击也发不出去（同 `free-pages.test.ts` 的手法）。
-// 钉三件事：① 两页都注册全站离开守卫；② dirty 同时含「编辑中」与「保存中」；③ hook 在早退之前
-// （`PromptOverrideCard` 那次整页崩溃就是 hook 落在 `if` 之后，SSR 走查看不出来）。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 

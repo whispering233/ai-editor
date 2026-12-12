@@ -1,11 +1,3 @@
-// `export-book-dialog` 渲染走查（卡 E5）：仓内无 jsdom，用 react-dom/server 直渲染
-// **内容体** `ExportBookFormBody`（弹窗外壳走 `createPortal`，SSR 不支持，见 `ui/dialog.test.tsx`）。
-// 契约 = docs/ui/DESIGN.md §书架主页 `export-book-dialog`：标题 `导出《书名》` + 竖排单选项
-// （默认 `项目压缩文件`，小说工作区五项）+ 五处 caption + Footer `[取消]` / `[导出]`；
-// 选中 `纯文本` 时在单选组**之外**多一个「网文排版」勾选（默认不勾、在途禁用）；
-// 练习工作区**只给三文件包一项**（四个 `export-novel*` 端点是小说语义，对练习 400
-// `KIND_MISMATCH`）——`exportBookOptions(workspaceKind)` 是这层过滤的
-// 唯一实现。注意：antd `Button` 会在两字中文之间插空格（「导 出」/「取 消」）⇒ 这些断言用正则。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import {
@@ -38,12 +30,10 @@ function renderBody(over: Partial<Parameters<typeof ExportBookFormBody>[0]> = {}
   );
 }
 
-/** 单选项的 `<input>` 标签（按 value 取出，避免受排版/文案影响） */
 function radioInput(html: string, kind: ExportBookKind): string {
   return html.match(new RegExp(`<input[^>]*value="${kind}"[^>]*>`))?.[0] ?? "";
 }
 
-/** 排版勾选的 `<input type="checkbox">` 标签（无则空串） */
 function checkboxInput(html: string): string {
   return html.match(/<input[^>]*type="checkbox"[^>]*>/)?.[0] ?? "";
 }
@@ -74,7 +64,6 @@ describe("ExportBookFormBody（导出类型框内容体）", () => {
       expect(html).toContain(option.label);
       expect(html).toContain(option.caption("青云记"));
     }
-    // caption 是产物说明：无损那条明写「可再导入」，有损两条明写「有损」（口径不许互换）
     expect(html).toContain("青云记.zip · 三文件 + 项目规则/提示词（若有）· 可再导入（无损）");
     expect(html).toContain("青云记-小说文档.zip · 卷/章 markdown 目录树 · 有损");
     expect(html).toContain("青云记.txt · 整本单文件 · UTF-8 · 有损");
@@ -88,15 +77,11 @@ describe("ExportBookFormBody（导出类型框内容体）", () => {
   });
 
   it("「网文排版」勾选只在选中纯文本时出现、在单选组之外、默认不勾", () => {
-    // 默认（项目压缩文件）不渲染勾选
     expect(checkboxInput(html)).toBe("");
     const txtHtml = renderBody({ kind: "txt" });
     expect(txtHtml).toContain(WEBNOVEL_LAYOUT_LABEL);
-    // 默认不勾
     expect(checkboxInput(txtHtml)).not.toContain("checked");
-    // 位置：单选组之外（在所有 radio 之后）
     expect(txtHtml.indexOf('type="checkbox"')).toBeGreaterThan(txtHtml.lastIndexOf('type="radio"'));
-    // 勾选态照传入值渲染（不记忆 = 每次打开由容器重置）
     expect(checkboxInput(renderBody({ kind: "txt", webnovel: true }))).toContain("checked");
   });
 
@@ -137,7 +122,6 @@ describe("exportBookOptions（按工作区 kind 收窄导出项）", () => {
       expect(practiceHtml).not.toContain(option.label);
       expect(practiceHtml).not.toContain(option.caption("青云记"));
     }
-    // 单选项仍默认选中唯一那项（默认值 = 第一项 = 三文件包）
     expect(radioInput(practiceHtml, "project")).toContain("checked");
     expect(practiceHtml.match(/<input[^>]*type="radio"/g) ?? []).toHaveLength(1);
     expect(checkboxInput(practiceHtml)).toBe("");

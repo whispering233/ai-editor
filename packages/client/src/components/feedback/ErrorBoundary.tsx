@@ -1,6 +1,3 @@
-// 应用级错误边界：防止渲染异常导致整页白屏——无 ErrorBoundary 时 React 渲染异常会卸载整棵组件树（#root 清空）。
-// 异常时展示可恢复的错误卡（错误信息 + 重新加载 / 回到首页），而不是无提示白屏。
-// 实现约束：**必须是 class 组件**（React 对函数组件无 componentDidCatch）；样式用 token 类（禁止硬编码色类）。
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "antd";
 import { ExclamationCircleFilled, UndoOutlined } from "@ant-design/icons";
@@ -10,7 +7,6 @@ interface Props {
 }
 
 interface State {
-  /** 渲染异常信息（null = 无异常） */
   error: Error | null;
 }
 
@@ -22,7 +18,6 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    // 异常上抛给全局（浏览器控制台可见原始堆栈，便于排查），UI 侧由本组件承接
     console.error("[ErrorBoundary] 渲染异常:", error, info.componentStack);
   }
 
@@ -47,7 +42,6 @@ export class ErrorBoundary extends Component<Props, State> {
             </Button>
             <Button
               onClick={() => {
-                // 回到首页：重置 hash 后 reload 完整恢复（仅重置 hash 可能仍落在异常路由上）
                 window.location.hash = "#/";
                 window.location.reload();
               }}

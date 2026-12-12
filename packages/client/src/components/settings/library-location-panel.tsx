@@ -1,6 +1,3 @@
-// 设置页「通用 → 书库位置」面板（桌面版专属，浏览器形态整个 tab 不渲染；见 docs/ui/DESIGN.md「library-location」）。
-// 「更改」走 preload 桥 → 主进程原生目录框 → 写 `<userData>/desktop.json` → 重启应用，故成功后本页不会再有交互
-// （取消 / 选了同一目录返回 null）。
 import { useEffect, useState } from "react";
 import { Button } from "antd";
 import { SectionCard } from "../ui/section-card";
@@ -22,7 +19,6 @@ export function LibraryLocationPanel() {
     setBusy(true);
     try {
       const next = await bridge.changeLibraryRoot();
-      // 非 null = 已写配置并触发重启（正常不会走到这里）；null = 取消或未变更
       if (next === null) useUiStore.getState().showToast("未更改书库位置");
     } finally {
       setBusy(false);

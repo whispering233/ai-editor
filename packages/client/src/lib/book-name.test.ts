@@ -1,4 +1,3 @@
-// lib/book-name 书名校验测试（UX2 抽取：新建项目行内化后校验逻辑独立可测，创建/导入共用）
 import { describe, expect, it } from "vitest";
 import { validateBookName } from "./book-name";
 

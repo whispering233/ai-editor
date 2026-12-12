@@ -1,6 +1,3 @@
-// 命令面板（`Mod+K`）——跨域检索的唯一实现；契约 = `docs/ui/DESIGN.md` §Components「command-palette」/ `docs/api/170-api-search.md`。
-// 结构组 = 已加载大纲树的本地匹配（`matchOutlineNodes`，即时、零请求）；正文 + 创作要素两组 = `GET /api/v1/search`（防抖 + AbortController）。
-// 跳转先过离开守卫；可编辑区不抢键（判定在 `lib/command-palette.ts`，与 `Mod+B` 同口径）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Input } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
@@ -30,10 +27,8 @@ export interface CommandPaletteProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** 每组命中总数（结构组 = 本地匹配总数，正文 / 实体 = 服务端 `total`） */
 type PaletteTotals = Record<PaletteGroup, number>;
 
-/** 行首类型徽标文案（枚举 → 中文的唯一映射仍在上游：大纲 `TYPE_LABEL` / shared `ENTITY_TYPE_LABELS`） */
 function badgeLabel(badge: PaletteRowBadge): string {
   return badge.kind === "outline" ? TYPE_LABEL[badge.type] : ENTITY_TYPE_LABELS[badge.type];
 }
@@ -52,8 +47,6 @@ export interface CommandPaletteBodyProps {
   onRetry: () => void;
 }
 
-/** 面板正文（纯展示）：Dialog 之外的宿主可分别单测（SSR 直渲染，不依赖 portal）。
- * 空查询 = 一句引导、不渲染分组；请求失败只落在服务端两组的位置，结构组照常可点。 */
 export function CommandPaletteBody({
   query,
   onQueryChange,
@@ -71,13 +64,11 @@ export function CommandPaletteBody({
   const empty = query.trim() === "";
   const selectedRef = useRef<HTMLButtonElement | null>(null);
 
-  // 选中项滚动进可视区（`block: "nearest"` 只在不全可见时滚）
   useEffect(() => {
     selectedRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [selected]);
 
   function onKeyDown(e: React.KeyboardEvent<HTMLInputElement>): void {
-    // 中文输入法组字期间的回车 / ↑↓ 属于输入法，不当作面板操作
     if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -125,8 +116,6 @@ export function CommandPaletteBody({
                   key={row.key}
                   ref={index === selected ? selectedRef : undefined}
                   type="button"
-                  // 用 mousemove 而非 mouseenter：确认框/遮罩消失后浏览器会把指针下的元素当作「新进入」
-                  // ，mouseenter 会就把选中项改掉（契约要求取消后选中不变）；只有真实移动指针才跟随
                   onMouseMove={() => onSelect(index)}
                   onClick={() => onActivate(row)}
                   className={cn(
@@ -147,7 +136,6 @@ export function CommandPaletteBody({
             </section>
           ))}
 
-          {/* 请求失败只落在服务端两组的位置：结构组（本地）照常可点，不砸掉它 */}
           {error !== null && (
             <ErrorBanner
               layout="row"
@@ -169,7 +157,6 @@ export function CommandPaletteBody({
   );
 }
 
-/** 命令面板（`AppShell` 只在小说工作区挂载；练习工作区不注册快捷键） */
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): ReactNode {
   const outline = useProjectStore((s) => s.outline);
   const [query, setQuery] = useState("");
@@ -180,7 +167,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState(0);
 
-  // 每次打开归零（关闭时不清：内容不可见，重开由这里重置）
   useEffect(() => {
     if (!open) return;
     setQuery("");
@@ -191,7 +177,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
     setSelected(0);
   }, [open]);
 
-  // 输入 → 防抖（空串立刻生效、不发请求）
   useEffect(() => {
     const trimmed = query.trim();
     if (trimmed === "") {
@@ -202,7 +187,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
     return () => window.clearTimeout(timer);
   }, [query]);
 
-  // 正文 + 实体：防抖后一次请求；输入变化即中止上一次（结果一并清掉，避免旧查询的行挂在新查询下）
   useEffect(() => {
     if (!open || debounced === "") {
       setResult(null);
@@ -235,7 +219,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
     };
   }, [open, debounced, attempt]);
 
-  // 结构组：本地匹配（不请求）——`query` 而不是 `debounced`，打开即出
   const structureHits = useMemo(
     () => (query.trim() === "" ? [] : matchOutlineNodes(outline?.children ?? [], query)),
     [outline, query],
@@ -260,7 +243,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
     [structureHits.length, result],
   );
 
-  // 行数变化（新查询 / 新响应）后把选中项夹回范围内
   useEffect(() => {
     setSelected((current) => (rows.length === 0 ? 0 : Math.min(current, rows.length - 1)));
   }, [rows.length]);
@@ -275,7 +257,6 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps): Rea
     [rows.length],
   );
 
-  // 跳转先过离开守卫（同一动作只问一次）；取消 → 面板保持打开、选中不变
   const onActivate = useCallback(
     async (row: PaletteRow) => {
       if (!(await confirmLeave())) return;

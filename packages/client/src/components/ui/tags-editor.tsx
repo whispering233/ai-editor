@@ -1,7 +1,3 @@
-// 标签列表编辑器（实体属性 `personality` / `tags` / `rules` 等字符串数组字段）：拖拽排序 + 回车续行。
-// 交互决策全在 `lib/tags-editor.ts`（enterBehavior / moveArrayItem），本组件只是薄封装。
-// suggestions 提供时绑定 datalist（J2：浏览器原生自动完成——输入时弹出已有标签候选）；
-// quickTags 提供时渲染「已有标签」快捷选择 chips（K2：点击追加到列表，已选的隐藏）。
 import { useRef, useState } from "react";
 import { HolderOutlined } from "@ant-design/icons";
 import { Button, Input } from "antd";
@@ -17,16 +13,12 @@ export interface TagsEditorProps {
   values: string[];
   onChange: (v: string[]) => void;
   placeholder?: string;
-  /** datalist 候选（缺省 = 不绑定自动完成） */
   suggestions?: readonly string[];
-  /** 「已有标签」快捷 chips（缺省 = 不渲染该行；已选的隐藏） */
   quickTags?: readonly string[];
 }
 
 export function TagsEditor({ values, onChange, placeholder, suggestions, quickTags }: TagsEditorProps) {
-  // 输入框 ref 表（M1：回车后聚焦下一行/新行；下标即行号，追加行在渲染后经 rAF 聚焦）
   const inputRefs = useRef<Array<InputRef | null>>([]);
-  // 拖拽排序态（M3）：dragIndex = 被拖行；dragOverIndex = 当前悬停目标行（高亮提示）
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
   return (
@@ -43,8 +35,6 @@ export function TagsEditor({ values, onChange, placeholder, suggestions, quickTa
               "bg-muted/60 ring-1 ring-ring",
           )}
           onDragOver={(e) => {
-            // 仅自身拖拽进行中响应（dragIndex 非空）——不 preventDefault 时保留浏览器默认
-            // 行为（输入框内文本拖选/拖入照常），不干扰文本编辑
             if (dragIndex === null) return;
             e.preventDefault();
             e.dataTransfer.dropEffect = "move";
@@ -58,7 +48,6 @@ export function TagsEditor({ values, onChange, placeholder, suggestions, quickTa
             setDragOverIndex(null);
           }}
         >
-          {/* 拖拽手柄（M3：HTML5 原生 DnD，零依赖；draggable 仅手柄——输入框内文本选择不受影响） */}
           <span className="flex shrink-0 cursor-grab active:cursor-grabbing">
             <Button
               color="default"
@@ -70,7 +59,6 @@ export function TagsEditor({ values, onChange, placeholder, suggestions, quickTa
               onDragStart={(e) => {
                 setDragIndex(i);
                 e.dataTransfer.effectAllowed = "move";
-                // Firefox 需 setData 才启动拖拽（types 含 text/plain 亦可作自识别标记）
                 e.dataTransfer.setData("text/plain", String(i));
               }}
               onDragEnd={() => {
@@ -91,14 +79,11 @@ export function TagsEditor({ values, onChange, placeholder, suggestions, quickTa
               inputRefs.current[i] = el;
             }}
             onKeyDown={(e) => {
-              // M1（2026-08 用户反馈）：「输入后回车添加下一项」——回车 = 非末行聚焦下一行 /
-              // 末行非空追加空行并聚焦 / 末行空无操作（决策纯函数 enterBehavior）
               if (e.key !== "Enter") return;
               e.preventDefault();
               const b = enterBehavior(values, i);
               if (!b) return;
               if (b.append) onChange([...values, ""]);
-              // 追加行渲染完成后聚焦（rAF 确保新输入框已挂载）
               requestAnimationFrame(() => inputRefs.current[b.focusIndex]?.focus());
             }}
             placeholder={placeholder}
@@ -111,7 +96,6 @@ export function TagsEditor({ values, onChange, placeholder, suggestions, quickTa
       <Button className="self-start" onClick={() => onChange([...values, ""])}>
         + 添加
       </Button>
-      {/* 快捷选择既有标签（K2：点击追加，去重——已选的不再展示） */}
       {quickTags && quickTags.length > 0 && (
         <div className="flex flex-wrap items-center gap-1">
           <span className="text-xs text-muted-foreground">已有标签：</span>

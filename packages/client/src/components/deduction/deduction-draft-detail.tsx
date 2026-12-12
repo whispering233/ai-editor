@@ -1,8 +1,3 @@
-// 副大纲详情（见 docs/ui/DESIGN.md「deduction-page」、docs/api/140-api-deduction.md「副大纲」）：继承段（只读，锚点破损整段换 `error-banner`）
-// / 生成章列表（每章一张卡；PATCH 部分合并，缺省的章 = 删除）/ 操作（保存 + 提升）。
-// **提升的反馈**：成功给结果条（数据全来自 promote 响应），**不自动跳转**；失败只落错误条、页面不转只读（`promotedAt` 没变）。
-// **已提升（`promotedAt` 非空）→ 整页只读**：服务端 PATCH 一律 400 `DEDUCTION_DRAFT_PROMOTED`（否则会与 `outline.json` 里的同 id 副本静默分叉）。
-// 靠重拉 draft 拿 `promotedAt`。未保存守卫 = `useUnsavedGuard(dirty, confirm)`（**唯一入口**，不得直连旧 `useLeaveGuard` / `useBackGuard`）；注册者恒为本组件，dirty 判定 = `lib/deduction-draft` 的 `deductionDraftDirty`。
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Input, Select } from "antd";
 import { DeleteOutlined, EditOutlined, ExportOutlined } from "@ant-design/icons";
@@ -57,31 +52,25 @@ import { useUiStore } from "@/stores/ui";
 import { cn } from "@/lib/utils";
 import { DeductionRenameDialog } from "./deduction-rename-dialog";
 
-/** 提示行（caption 档，`caption-text` 契约） */
 const CAPTION_CLASS = "text-xs text-muted-foreground";
-/** 字段块 / 字段标签 */
 const FIELD_CLASS = "flex flex-col gap-1";
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
 
-/** 详情快照（本组件由壳按 `draftId` 重挂，快照不跨副大纲） */
 interface DeductionDraftSnapshot {
   draft: DeductionDraft;
   inherited: DeductionInherited;
 }
 
-/** 叙事功能下拉（枚举复用章字段；**不提供清除档**——PATCH 未传 = 保留原值，见 lib/deduction-draft 文件头） */
 const FUNCTION_OPTIONS = CHAPTER_FUNCTIONS.map((value) => ({
   value,
   label: CHAPTER_FUNCTION_LABEL[value],
 }));
 
-/** 张力度下拉（同上） */
 const TENSION_OPTIONS = CHAPTER_TENSIONS.map((value) => ({
   value,
   label: CHAPTER_TENSION_LABEL[value],
 }));
 
-/** 一章的编辑卡（只受 `readOnly` 影响：已提升时字段全 disabled、删除按钮不渲染） */
 function DraftChapterCard({
   index,
   chapter,
@@ -89,12 +78,10 @@ function DraftChapterCard({
   onChange,
   onRemove,
 }: {
-  /** 落地序（1-based 展示为「第N章」，序号由表单顺序派生，不允许改） */
   index: number;
   chapter: DeductionDraftChapterForm;
   readOnly: boolean;
   onChange: (next: DeductionDraftChapterForm) => void;
-  /** 不传 = 不渲染删除入口（已提升） */
   onRemove?: () => void;
 }) {
   return (
@@ -179,32 +166,22 @@ function DraftChapterCard({
 export interface DeductionDraftFormProps {
   draft: DeductionDraft;
   inherited: DeductionInherited;
-  /** 上游副大纲名（`anchor.kind === "draft"` 时进页头文案；列表没拉到传 `null`） */
   upstreamDraftName: string | null;
   chapters: DeductionDraftChapterForm[];
-  /** 已提升 = 整页只读 */
   readOnly: boolean;
-  /** 表单是否与基线不同（保存按钮的可用性） */
   dirty: boolean;
   saving: boolean;
   saveError: string | null;
-  /** 提升在途（按钮只给 `loading`，不再叠 `disabled`） */
   promoting: boolean;
-  /** 提升不可点的理由（`null` = 可点；已提升 / 起点失效 / 详情未到） */
   promoteBlockedReason: string | null;
-  /** 上次提升的失败面（页头下方的错误条；成功 / 未提过 = `null`） */
   promoteError: PromoteFailure | null;
-  /** 提升成功后重放的结果条（`alreadyPromoted` 命中时同样渲染） */
   promoteResult: PromoteResultView | null;
   onChangeChapter: (index: number, next: DeductionDraftChapterForm) => void;
   onRemoveChapter: (index: number) => void;
   onSave: () => void;
-  /** 提升（确认与请求在容器；重试按钮也走它） */
   onPromote: () => void;
 }
 
-/** 结果条（DESIGN.md「提升的反馈」）：落地清单每行 `第N章 标题`，点行跳 `#/outline/:id`；连带提升了上游副大纲时再列整条链（链首 → 本 draft，
- * 每段一行：副大纲名 + 落地章数）。不渲染「本次 / 上次」之类差异——幂等命中与首次提升的结果必须长得一样。 */
 function PromoteResultCard({ result }: { result: PromoteResultView }) {
   return (
     <SectionCard title="已落地">
@@ -256,7 +233,6 @@ function PromoteResultCard({ result }: { result: PromoteResultView }) {
   );
 }
 
-/** 详情三段的内容体（页头在容器里：它要承载动作组；本层供 SSR 走查） */
 export function DeductionDraftForm({
   draft,
   inherited,
@@ -275,12 +251,10 @@ export function DeductionDraftForm({
   onSave,
   onPromote,
 }: DeductionDraftFormProps) {
-  /** 继承段只展示章（卷只是层级背景，不占行；行序 = 链上顺序） */
   const inheritedChapters = inherited.nodes.filter((node) => node.type === "chapter");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
-      {/* 提升的失败面：页头下方的第一条（指路链接 / 重试二选一，判定在 lib/deduction-promote 的 `kind`） */}
       {promoteError !== null && (
         <ErrorBanner
           message={promoteError.message}
@@ -339,7 +313,6 @@ export function DeductionDraftForm({
             chapter={chapter}
             readOnly={readOnly}
             onChange={(next) => onChangeChapter(index, next)}
-            // 已提升：不渲染删除入口（服务端也会 400）
             onRemove={readOnly ? undefined : () => onRemoveChapter(index)}
           />
         ))
@@ -372,8 +345,6 @@ export function DeductionDraftForm({
   );
 }
 
-/** 副大纲工作台页头（`PanelHeader`）：名字 + 继承文案 + 动作组 `[重命名] [删除] [提升]`。已提升 → 重命名禁用（服务端对已提升 draft 的任意 PATCH 都 400）、
- * 提升禁用；删除仍可（manifest 已落大纲）。起点失效 → 提升禁用（`title` 给理由）；重命名 / 删除不受影响。 */
 function DeductionDraftHeader({
   name,
   metaText,
@@ -386,17 +357,12 @@ function DeductionDraftHeader({
   onDelete,
   onPromote,
 }: {
-  /** `null` = 详情未到（标题给骨架条，几何不跳） */
   name: string | null;
   metaText: string;
   leading?: React.ReactNode;
-  /** 已提升（整页只读） */
   promoted: boolean;
-  /** 在途（保存 / 提升）：重命名与删除的禁用判据 */
   busy: boolean;
-  /** 提升在途（只给 `loading`，不再叠 `disabled`） */
   promoting: boolean;
-  /** 提升不可点的理由（`null` = 可点） */
   promoteBlockedReason: string | null;
   onRename: () => void;
   onDelete: () => void;
@@ -447,8 +413,6 @@ function DeductionDraftHeader({
   );
 }
 
-/** 副大纲详情容器：拉 `GET /deduction/drafts/:id`（详情 + 继承段），持有表单状态与未保存守卫，
- * 页头给 `[重命名] [删除] [提升]`；提升的确认 / 请求 / 结果面都收在这里（页面只做编排）。 */
 export function DeductionDraftDetail({
   draftId,
   availableDrafts,
@@ -457,31 +421,24 @@ export function DeductionDraftDetail({
   onDeleted,
 }: {
   draftId: string;
-  /** rail 里的副大纲列表（`anchor.kind === "draft"` 时用它反查上游名字，进页头文案） */
   availableDrafts?: ReadonlyArray<{ id: string; name: string }>;
-  /** 标题行最左的 rail 展开钮（rail 收起时） */
   leading?: React.ReactNode;
-  /** 改名 / 保存 / 删除成功（rail 的 `N 章` 与名称跟着收敛） */
   onMutated: () => void;
-  /** 副大纲已删除（壳据此回 `#/deduction`） */
   onDeleted: () => void;
 }) {
   const [snapshot, setSnapshot] = useState<DeductionDraftSnapshot | null>(null);
   const [failed, setFailed] = useState(false);
   const [tick, setTick] = useState(0);
-  /** 表单（`draftId` 也记在里面：换副大纲重挂时清空，同 id 重拉时按 dirty 决定是否跟随） */
   const [form, setForm] = useState<{ draftId: string; chapters: DeductionDraftChapterForm[] } | null>(
     null,
   );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [promoting, setPromoting] = useState(false);
-  /** 提升响应（原始响应体；视图由它 + 大纲树派生，树重拉后编号自动跟上） */
   const [promoteRes, setPromoteRes] = useState<DeductionPromoteRes | null>(null);
   const [promoteError, setPromoteError] = useState<PromoteFailure | null>(null);
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  /** 大纲树（章号 / 卷名的唯一来源；提升成功后重拉一次） */
   const outline = useProjectStore((s) => s.outline);
 
   const load = useCallback(async () => {
@@ -499,7 +456,6 @@ export function DeductionDraftDetail({
   }, [load, tick]);
   useDataRefresh(() => setTick((t) => t + 1));
 
-  // 表单 ↔ 基线：首次（或换了副大纲）强制同步；同 id 重拉时**脏表单保留**（外部改动不覆盖手上未保存的编辑）
   useEffect(() => {
     if (snapshot === null) return;
     const next = snapshot.draft;
@@ -515,7 +471,6 @@ export function DeductionDraftDetail({
   const draft = snapshot?.draft ?? null;
   const inherited = snapshot?.inherited ?? null;
   const readOnly = draft !== null && isDraftPromoted(draft);
-  /** 上游副大纲名（锚点 = 副大纲的生成章时才有；rail 还没拉到时为 `null`） */
   const anchor = draft?.anchor ?? null;
   const upstreamDraftName =
     anchor !== null && anchor.kind === "draft"
@@ -526,19 +481,16 @@ export function DeductionDraftDetail({
     () => (draft === null || form === null ? false : deductionDraftDirty(draft.chapters, form.chapters)),
     [draft, form],
   );
-  /** 结果条视图（响应 + 大纲树：树一变，章号 / 卷名跟着变，不需要在 action 里拼字符串） */
   const promoteResult = useMemo(
     () => (promoteRes === null ? null : promoteResultView(promoteRes, outline)),
     [promoteRes, outline],
   );
-  /** 提升不可点的理由（两个入口同一判据） */
   const promoteBlocked = promoteBlockedReason({
     loaded: draft !== null && inherited !== null,
     promoted: readOnly,
     anchorBroken: inherited?.broken === true,
   });
 
-  /** 未保存守卫：**叶子自注册**（持有脏表单的组件是唯一注册者） */
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (!dirty) return true;
     return useUiStore.getState().confirm({
@@ -550,7 +502,6 @@ export function DeductionDraftDetail({
 
   const handleSave = async (): Promise<void> => {
     if (draft === null || form === null || saving || readOnly) return;
-    // 章标题必填（服务端 `title` min(1)）：就地拦下，不留必定 400 的保存入口
     if (form.chapters.some((chapter) => chapter.title.trim() === "")) {
       setSaveError("章标题不能为空");
       return;
@@ -558,7 +509,6 @@ export function DeductionDraftDetail({
     setSaving(true);
     setSaveError(null);
     try {
-      // 部分合并：整份传回去（缺省的章 = 删除），基线随服务端响应前移 ⇒ dirty 立即归零
       const res = await updateDeductionDraft(draftId, {
         chapters: deductionDraftPatchChapters(form.chapters),
       });
@@ -567,7 +517,6 @@ export function DeductionDraftDetail({
       useUiStore.getState().showToast("已保存");
       onMutated();
     } catch (err) {
-      // 已提升 / 被删等竞态：错误照常呈现，并重拉一次让只读态 / 空态收敛
       setSaveError(err instanceof ApiError ? err.message : "保存失败，请重试");
       void load();
     } finally {
@@ -575,20 +524,14 @@ export function DeductionDraftDetail({
     }
   };
 
-  /**
-   * 提升：二次确认（纯追加语义）→ `POST /drafts/:id/promote`。成功后重拉 draft（`promotedAt` 非空 ⇒ 只读）与大纲树，**不跳转**；
-   * 失败只落错误条（`promotedAt` 没变 ⇒ 页面仍可编辑，不硬改本地只读态）。
-   */
   const handlePromote = async (): Promise<void> => {
-    // 在途闸门：antd 的 loading 已阻断点击，这里是第二道（同一请求不发两次）
     if (draft === null || promoting || readOnly || promoteBlocked !== null) return;
-    if (!(await confirmDiscard())) return; // 未保存守卫：带脏表单提升先问一次
+    if (!(await confirmDiscard())) return;
     if (!(await useUiStore.getState().confirm(PROMOTE_CONFIRM))) return;
     setPromoting(true);
     setPromoteError(null);
     try {
       const res = await promoteDeductionDraft(draftId);
-      // `alreadyPromoted: true`（幂等命中）走同一条路：结果条一致地展示，不当错误、不提示「已提升过」
       setPromoteRes(res);
       useUiStore.getState().showToast("已提升到主大纲");
       onMutated();

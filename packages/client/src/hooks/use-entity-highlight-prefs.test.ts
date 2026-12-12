@@ -1,4 +1,3 @@
-// 实体高亮本机偏好的解析测试（缺省开；坏值 / 非布尔 → 缺省）
 import { describe, expect, it } from "vitest";
 import { DEFAULT_ENTITY_HIGHLIGHT_PREFS, parseEntityHighlightPrefs } from "./use-entity-highlight-prefs";
 

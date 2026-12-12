@@ -1,13 +1,6 @@
-// 批注锚点匹配测试（docs/design/95-annotations.md §4）
-//
-// 三条降级各一条真值：精确 → 归一空白 → orphan；外加两条边界：
-// - 短引文（< ANNOTATION_QUOTE_MIN_MATCH_CHARS）一律 orphan（太短会命中多处，高亮到错段落更糟）
-// - 归一命中的区间必须映射回**原文本偏移**（折叠掉多少空白就错多少位，这是最容易写错的一处）
-
 import { describe, expect, it } from "vitest";
 import { ANNOTATION_QUOTE_MIN_MATCH_CHARS } from "@whispering233/ai-editor-shared";
 import { findQuoteInBlock, normalizeWithIndex, quoteExistsInText } from "./annotation-anchor";
-
 
 describe("findQuoteInBlock", () => {
   it("精确命中：给出块内区间，normalized = false", () => {
@@ -23,7 +16,6 @@ describe("findQuoteInBlock", () => {
     const text = "他推开门，\n风   灌了进来。";
     const hit = findQuoteInBlock(text, "风 灌了进来")!;
     expect(hit.normalized).toBe(true);
-    // 切出来的原文片段（去掉空白）必须与引文（去掉空白）逐字相同——不是错位几个字符的另一个片断
     expect(squeeze(text.slice(hit.from, hit.to))).toBe(squeeze("风 灌了进来"));
   });
 
@@ -36,7 +28,6 @@ describe("findQuoteInBlock", () => {
   it("短于最小匹配长度的引文一律 null（太短会命中多处）", () => {
     const short = "甲".repeat(ANNOTATION_QUOTE_MIN_MATCH_CHARS - 1);
     expect(findQuoteInBlock(`开头${short}结尾`, short)).toBeNull();
-    // 恰好到下限则照常匹配
     const ok = "甲".repeat(ANNOTATION_QUOTE_MIN_MATCH_CHARS);
     expect(findQuoteInBlock(`开头${ok}结尾`, ok)).not.toBeNull();
   });
@@ -50,7 +41,7 @@ describe("normalizeWithIndex", () => {
   it("空白全部去掉，且索引表指回原文", () => {
     const { text, indexMap } = normalizeWithIndex("甲   乙\n丙");
     expect(text).toBe("甲乙丙");
-    expect(indexMap).toEqual([0, 4, 6, 7]); // 每个归一字符 → 原文下标 + 末尾哨兵
+    expect(indexMap).toEqual([0, 4, 6, 7]);
   });
 
   it("空串与纯空白：不产生前导空格", () => {

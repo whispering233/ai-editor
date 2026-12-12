@@ -1,9 +1,6 @@
-// 桌面版能力检测单测（`lib/desktop.ts`）：浏览器形态必须拿到 null（按钮因此不渲染），
-// SSR（无 window）同样 null；只有 preload 桥形状合法时才返回桥。
 import { afterEach, describe, expect, it } from "vitest";
 import { desktopBridge } from "./desktop";
 
-/** 受控替换全局 window（node 环境下默认没有 window；每例后恢复） */
 function setWindow(value: unknown): void {
   (globalThis as unknown as { window?: unknown }).window = value;
 }

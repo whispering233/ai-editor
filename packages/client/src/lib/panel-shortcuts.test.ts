@@ -1,10 +1,7 @@
-// 整栏快捷键契约测试：左/右栏判定、修饰键边界、可编辑区不抢键。
 import { describe, expect, it } from "vitest";
 import { isEditableShortcutTarget, PANEL_SHORTCUT_KEY, panelShortcutFor } from "./panel-shortcuts";
 
-/** 普通（非可编辑）事件目标：closest 一律未命中 */
 const plainTarget = { closest: () => null };
-/** 可编辑区事件目标（输入框内命中自身） */
 const editableTarget = { closest: (selector: string) => ({ selector }) };
 
 const key = (over: Partial<Parameters<typeof panelShortcutFor>[0]> = {}) => ({

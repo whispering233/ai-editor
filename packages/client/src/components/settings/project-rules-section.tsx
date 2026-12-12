@@ -1,6 +1,3 @@
-// 设置页「项目规则」分区（数据 = docs/api/10-api-project.md「GET /api/v1/project/agents」）：项目目录 `AGENTS.md` 是项目规则唯一事实源，
-// 注入 AI 上下文「## 项目设定」段（每轮有效，空则整段跳过）。载入优先读 project store 已缓存内容；保存后 toast + `dataVersion` +1。
-// 外部修改检测：GET 返回 mtime 与上次读取比对，不一致提示重新加载；无项目打开灰显禁用。
 import { useEffect, useState } from "react";
 import { Button, Input, Typography } from "antd";
 import { ApiError, CLIENT_NETWORK_ERROR } from "../../lib/api";
@@ -9,7 +6,6 @@ import { useProjectStore } from "../../stores/project";
 import { useUiStore } from "../../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
 
-/** 从任意错误提取错误码（ApiError → 服务端码；未知 → 网络错误） */
 function errorCodeOf(err: unknown): string {
   return err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR;
 }
@@ -29,22 +25,15 @@ export function ProjectRulesSection() {
   const saveAgents = useProjectStore((s) => s.saveAgents);
 
   const [agentsContent, setAgentsContent] = useState("");
-  /** 已加载的项目 id（null = 尚未/无项目）：id 变化（切换项目）→ 重新加载；
-   * 同项目内 store 重拉（loadAgents）→ 不覆盖用户草稿 */
   const [agentsLoadedFor, setAgentsLoadedFor] = useState<string | null>(null);
   const [agentsSaving, setAgentsSaving] = useState(false);
-  /** 规则区表单内联错误 */
   const [agentsErrorLocal, setAgentsErrorLocal] = useState<string | null>(null);
-  /** 外部修改提示：store 检测到 mtime 变化 → 展示「文件已被外部修改，请刷新/重新加载」 */
   const [externalModified, setExternalModified] = useState(false);
 
-  /** 草稿脏判：与已加载的 AGENTS.md 不同（未加载完 / 其它项目的基线不算脏） */
   const dirty =
     agents !== null && agentsProjectId === config?.id && agentsContent !== agents.content;
   useRegisterDirty(dirty);
 
-  // 载入：优先用 project store 已缓存的 config（AppShell 挂载时已拉取）；无缓存补拉一次——仅本挂载触发一次
-  // （store 内部有并发防抖），避免「无项目 / 失败后 config 恒为 null」时反复重拉
   useEffect(() => {
     const state = useProjectStore.getState();
     if (state.config === null && !state.configLoading) {
@@ -52,8 +41,6 @@ export function ProjectRulesSection() {
     }
   }, []);
 
-  // config 就绪后按项目身份加载：关闭项目（null）→ 重置；切换项目（id 变化）→
-  // 重新加载（清空旧草稿，等待新项目加载完成）；同项目内 store 重拉 → 不覆盖用户正在编辑的草稿
   useEffect(() => {
     if (config === null) {
       setAgentsLoadedFor(null);
@@ -63,14 +50,12 @@ export function ProjectRulesSection() {
     }
     if (config.id !== agentsLoadedFor) {
       setAgentsLoadedFor(config.id);
-      setAgentsContent(""); // 切换项目：清空旧草稿，等待新项目加载
+      setAgentsContent("");
       setExternalModified(false);
       void loadAgents();
     }
   }, [config, agentsLoadedFor]);
 
-  // agents 加载完成 → 填充（仅当前项目：agentsProjectId 与 config.id 一致才填充，防串项目）；
-  // 外部修改检测结果同步展示
   useEffect(() => {
     if (agents !== null && agentsProjectId === config?.id) {
       setAgentsContent(agents.content);
@@ -78,8 +63,6 @@ export function ProjectRulesSection() {
     }
   }, [agents, agentsProjectId, config, agentsExternalModified]);
 
-  /** 保存规则：整体替换 内容（空值 = 清空规则文件，保留空文件）；
-   * store saveAgents 内部 PUT 成功后更新本地基线（新 mtime）；toast + dataVersion +1 触发中栏数据页刷新 */
   async function handleSaveAgents() {
     setAgentsErrorLocal(null);
     setAgentsSaving(true);
@@ -112,7 +95,6 @@ export function ProjectRulesSection() {
         value={agentsContent}
         onChange={(e) => setAgentsContent(e.target.value)}
         rows={6}
-        // 首填完成前不可输入（含 config 拉取中/切换项目后未加载），消除草稿被首填覆盖窗口
         disabled={config === null || config.id !== agentsLoadedFor || agentsLoading}
         placeholder="输入项目规则/行业要求…"
       />

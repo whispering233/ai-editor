@@ -1,5 +1,3 @@
-// 作品体检页的展示壳（纯展示，导出供 SSR 走查）：摘要 + 四个固定区块 + 全页空态。
-// 数据投影在 `lib/diagnostics.ts`；本文件只管几何与语义色，不重新判定严重级。
 import { CloseCircleFilled, ExclamationCircleFilled } from "@ant-design/icons";
 import { formatRelativeTime } from "@whispering233/ai-editor-shared";
 import type { DiagnosticsHealthRes, DiagnosticsSeverity } from "@whispering233/ai-editor-shared";
@@ -14,7 +12,6 @@ import { RefChip } from "../ui/ref-chip";
 import { SkeletonBlock } from "../ui/skeleton-block";
 import { ErrorBanner } from "../ui/error-banner";
 
-/** 严重级图标（Filled 变体 + 可访问名；颜色只走既有语义 token） */
 function SeverityIcon({ severity }: { severity: DiagnosticsSeverity }) {
   const Icon = severity === "error" ? CloseCircleFilled : ExclamationCircleFilled;
   return (
@@ -44,7 +41,6 @@ function DiagnosticsRowView({ row }: { row: DiagnosticsRow }) {
   );
 }
 
-/** 摘要：两枚计数 + 一行扫描计数 + truncated 披露（空书也渲染） */
 export function DiagnosticsSummary({ data }: { data: DiagnosticsHealthRes }) {
   return (
     <SectionCard>
@@ -72,7 +68,6 @@ export function DiagnosticsSummary({ data }: { data: DiagnosticsHealthRes }) {
   );
 }
 
-/** 加载骨架：摘要 + 四个区块同几何（`SkeletonBlock` 圆角与 `SectionCard` 同为 8px） */
 export function DiagnosticsSkeleton() {
   return (
     <div className="flex flex-col gap-3">
@@ -84,8 +79,6 @@ export function DiagnosticsSkeleton() {
   );
 }
 
-/** 主视图（纯展示）：全页空态时只留摘要 + EmptyState；否则四个区块都渲染（空块给「未命中」）。
- * `error` = 重拉失败但保留旧结果时的错误条（初载失败由页面在无数据分支处理）。 */
 export function DiagnosticsView({
   data,
   error = null,

@@ -1,6 +1,3 @@
-// 实体详情「变更记录 · 状态预览」：`POST /api/v1/delta/compute` → `ComputeStateResult`（见 docs/api/50-api-delta.md）。
-// update from 不匹配 → 跳过 + conflicts 标注（非 409）；结果区三段 = 状态差异 / 应用的变更 / conflicts 警示块；
-// 空态（`deltaCount === 0`）只给轻量文案，不展示计算控件。
 import { useEffect, useState } from "react";
 import { Button, Select } from "antd";
 import { SectionCard } from "@/components/ui/section-card";
@@ -20,13 +17,9 @@ export function ComputePreview({
   currentData,
   deltaCount,
 }: {
-  /** 目标实体类型（target_type） */
   type: string;
-  /** 目标实体 id（target_id） */
   id: string;
-  /** 实体当前 data（GET /entity/:type/:id 响应；状态差异比较基准） */
   currentData: Record<string, unknown>;
-  /** 实体 Delta 计数（0 条 → 轻量空态，不展示计算控件） */
   deltaCount: number;
 }) {
   const outline = useProjectStore((s) => s.outline);
@@ -34,7 +27,6 @@ export function ComputePreview({
   const loadOutline = useProjectStore((s) => s.loadOutline);
 
   const [atNodeId, setAtNodeId] = useState<string>(() => {
-    // 默认取阅读进度：须在大纲树中存在（软删后选择无意义，回退为空要求手动选择）
     const cp = useProjectStore.getState().config?.currentPosition ?? "";
     const tree = useProjectStore.getState().outline;
     return cp !== "" && chapterNodeOptions(tree).some((o) => o.id === cp) ? cp : "";
@@ -43,8 +35,6 @@ export function ComputePreview({
   const [result, setResult] = useState<ComputeStateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // config/outline 异步到位后的回填：惰性初始化只跑一次，若当时 currentPosition 未加载
-  // （或树未就绪）会得到空——此处补上；用户已手动选择（prev 非空）不覆盖
   useEffect(() => {
     setAtNodeId((prev) => {
       if (prev !== "") return prev;
@@ -53,11 +43,9 @@ export function ComputePreview({
     });
   }, [config?.currentPosition, outline]);
 
-  // 进度节点只列章（状态按章序前缀累积；场景/卷只是某章的别名——见 DESIGN.md `character-workbench`）
   const options = chapterNodeOptions(outline);
   const nodeTitles = new Map(options.map((o) => [o.id, o.label]));
 
-  /** [计算] → POST /delta/compute；OUTLINE_NODE_NOT_FOUND → 行内提示重新选择 */
   async function handleCompute() {
     if (!atNodeId || computing) return;
     setComputing(true);
@@ -94,11 +82,9 @@ export function ComputePreview({
       }
     >
       {deltaCount === 0 ? (
-        /* 空态：无 Delta 时轻量提示（当前状态即初始值），不展示计算控件 */
         <p className="text-sm text-muted-foreground">暂无变更记录——实体当前状态即初始值</p>
       ) : (
         <>
-          {/* 进度节点选择 + [计算] */}
           <div className="flex flex-wrap items-end gap-2">
             <div className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground">
@@ -135,14 +121,12 @@ export function ComputePreview({
             <p className="mt-1 text-xs text-muted-foreground">未设置阅读进度，请手动选择进度节点</p>
           )}
 
-          {/* 计算失败：行内提示（不阻塞表单操作） */}
           {error !== null && (
             <div className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {error}
             </div>
           )}
 
-          {/* 计算中骨架 */}
           {computing && (
             <div className="mt-3 space-y-2">
               <div className={cn(skeletonClass, "h-4 w-2/3")} />
@@ -151,7 +135,6 @@ export function ComputePreview({
             </div>
           )}
 
-          {/* 结果区 */}
           {!computing && result !== null && (
             <ComputeResult result={result} currentData={currentData} nodeTitles={nodeTitles} />
           )}
@@ -161,8 +144,6 @@ export function ComputePreview({
   );
 }
 
-/** 计算结果展示（三段：conflicts 警示 / 状态差异 / 应用的变更记录）。
- * 导出供人物页「阅读进度」tab 复用——conflicts/skipped 标注照搬，本组件行为不变。 */
 export function ComputeResult({
   result,
   currentData,
@@ -177,7 +158,6 @@ export function ComputeResult({
 
   return (
     <div className="mt-3 space-y-3">
-      {/* ① conflicts 警示块（醒目弱化样式；跳过 + 标注，非 409） */}
       {result.conflicts.length > 0 && (
         <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2">
           <div className="flex items-center gap-1.5 text-sm font-medium text-destructive">
@@ -198,7 +178,6 @@ export function ComputeResult({
         </div>
       )}
 
-      {/* ② 状态差异（相对当前 data） */}
       <div>
         <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
           状态差异（相对当前数据 · 到达《{atNodeTitle}》
@@ -221,7 +200,6 @@ export function ComputeResult({
         )}
       </div>
 
-      {/* ③ 应用的变更记录（含 skipped 内联标注） */}
       <div>
         <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
           应用的变更记录（{result.appliedDeltas.length}）
@@ -243,7 +221,6 @@ export function ComputeResult({
                     《{nodeTitles.get(d.nodeId) ?? d.nodeId}》
                   </span>
                 </div>
-                {/* skipped：该 delta 中被跳过的 change，destructive 弱化标注 */}
                 {d.skipped !== undefined && d.skipped.length > 0 && (
                   <ul className="mt-1 space-y-0.5">
                     {d.skipped.map((s) => (

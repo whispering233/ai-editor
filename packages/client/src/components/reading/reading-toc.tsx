@@ -1,5 +1,3 @@
-// 阅读页目录 rail（见 docs/ui/DESIGN.md「reading-page」）：**纯 presenter**——行数据与折叠 state 由页面持有，本组件不发请求、
-// 不做结构编辑（结构编辑唯一入口仍是大纲树）。与写作页 `ChapterRail` 的收窄是有意的：无字数 / 今日目标 / 搜索行 / 伏笔块。
 import { RightOutlined } from "@ant-design/icons";
 import type { ReactNode } from "react";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -11,25 +9,18 @@ import { PanelHeader } from "../ui/panel-header";
 
 export interface ReadingTocProps {
   toc: ReadingTocData;
-  /** 当前选中章 id（路由已解析；未选中 = null） */
   selectedId: string | null;
-  /** 折叠的卷 id 集合（页面 state，刷新复位、切章不重置） */
   collapsed: Set<string>;
   onToggleVolume: (volumeId: string) => void;
-  /** 大纲加载中 / 失败时保持骨架（不显示「还没有章节」） */
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
-  /** 展开态宽度（px）；不传 = 不设内联宽（窄屏全宽走 className） */
   width?: number;
   className?: string;
-  /** 标题行最左的面板开关（详情列可见时 = 左钮） */
   leading?: ReactNode;
-  /** 标题行右端的操作组（详情收起时 = 右钮，此时本栏是全宽唯一可见列） */
   actions?: ReactNode;
 }
 
-/** 章行（选中 = `aria-current="page"` + 底色） */
 function chapterRowClass(selected: boolean): string {
   return cn(
     "flex h-8 items-center gap-2 rounded-md pl-2 pr-2 text-sm transition-colors",

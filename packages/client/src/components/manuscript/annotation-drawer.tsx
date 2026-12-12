@@ -1,6 +1,3 @@
-// 批注抽屉（写作页页头「批注」入口）：契约 = `docs/design/95-annotations.md` §5、`docs/ui/DESIGN.md` `writing-page`「批注」。
-// 姿势与 `chapter-history-drawer.tsx` 同款（右贴边 / 无遮罩 / 打开期间右栏聊天临时收起）——**理由也相同**：遮罩会把正文压暗。
-// 与历史的差别：主操作是**生成**（「审这一章」），落库由 AI 的 `submit_annotations` 完成；每行只有三态操作，无编辑 / 删除（v1 口径）。
 import { useEffect, useMemo, useState } from "react";
 import { Button, Drawer } from "antd";
 import { ANNOTATION_KIND_LABELS, type AnnotationStatus } from "@whispering233/ai-editor-shared";
@@ -24,14 +21,10 @@ import { TypeChip } from "../ui/tag-chip";
 import { cn } from "../../lib/utils";
 import { useUiStore } from "../../stores/ui";
 
-/** 抽屉宽度（与章历史同档：原句 + 意见首行 + 状态在 480 下一行放得完） */
 const DRAWER_WIDTH = 480;
 
-/** 三态动作的展示顺序（待处理 → 已处理 → 已忽略；当前态的按钮不重复出现） */
 const ACTIONS: AnnotationStatus[] = ["resolved", "dismissed", "open"];
 
-/** 抽屉列表（纯展示、导出供单测）：命中行在前，orphan 沉底并单独标题。行是原生 `<button>`（键盘可达），
- * 不套 antd 组件（`.ant-btn` 会注入 `position: relative`）。 */
 export function AnnotationList({
   rows,
   filter,
@@ -43,21 +36,15 @@ export function AnnotationList({
   selectedId,
 }: {
   rows: AnnotationRow[];
-  /** 当前类型筛选（`all` = 全部；`general` 只在全部里出现） */
   filter: AnnotationKindFilter;
-  /** 各筛选档的条数（= 该类型全部状态的行数） */
   counts: Record<AnnotationKindFilter, number>;
   onFilterChange: (filter: AnnotationKindFilter) => void;
   onSelect: (id: string) => void;
   onStatusChange: (id: string, status: AnnotationStatus) => void;
-  /** 该行正在提交状态变更（按钮禁用，防连点） */
   busyId: string | null;
-  /** 当前选中的行（点正文高亮 / 点行都会置它；抽屉关闭即清空） */
   selectedId: string | null;
 }) {
   const emptyText = filter === ANNOTATION_KIND_ALL ? ANNOTATION_EMPTY_TEXT : ANNOTATION_KIND_EMPTY_TEXT;
-  // 顺序由 lib 的 `annotationRows` 决定（orphan 已沉底）：这里只在第一条 orphan 前插分组标题，
-  // 不再二次 filter——两处各分一次区就是两份排序口径（谁改一处都不报错）
   const firstOrphanIndex = rows.findIndex((row) => row.orphan);
   return (
     <div className="flex flex-col gap-2">
@@ -88,7 +75,6 @@ export function AnnotationList({
   );
 }
 
-/** 类型筛选行（抽屉内一行；组件态、不持久化） */
 function AnnotationKindFilterBar({
   filter,
   counts,
@@ -178,13 +164,9 @@ function AnnotationRowItem({
 export interface AnnotationDrawerProps {
   chapterTitle: string;
   rows: AnnotationRow[];
-  /** 首次加载中（列表尚未回来） */
   loading: boolean;
-  /** 本轮审稿在途（按钮禁用 + 「审稿中…」） */
   reviewing: boolean;
-  /** 状态变更在途的行 id */
   busyId: string | null;
-  /** 选中的行（点正文高亮或点行时置位） */
   selectedId: string | null;
   error: string | null;
   onRequestReview: () => void;
@@ -211,13 +193,11 @@ export function AnnotationDrawer({
   const counts = useMemo(() => countAnnotationRows(rows), [rows]);
   const filteredRows = useMemo(() => filterAnnotationRows(rows, filter), [rows, filter]);
 
-  // 右栏临时收起（瞬态）：卸载 = 抽屉关闭 / 换章 / 离开写作页，一律还原用户的栏位偏好
   useEffect(() => {
     setChatPanelSuppressed(true);
     return () => useUiStore.getState().setChatPanelSuppressed(false);
   }, [setChatPanelSuppressed]);
 
-  // 点正文高亮选中的行若不在当前筛选内 ⇒ 回到「全部」，否则抽屉里看不到它（选中态静默失效）
   useEffect(() => {
     const selectedKind = selectedId === null ? null : (rows.find((row) => row.id === selectedId)?.kind ?? null);
     if (shouldResetAnnotationKindFilter(filter, selectedKind)) setFilter(ANNOTATION_KIND_ALL);
@@ -229,7 +209,6 @@ export function AnnotationDrawer({
       placement="right"
       size={DRAWER_WIDTH}
       zIndex={40}
-      /* 无遮罩：作者要一边看正文一边读意见（同章历史抽屉） */
       mask={false}
       title={`批注 · ${chapterTitle}`}
       onClose={onClose}

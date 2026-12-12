@@ -1,8 +1,3 @@
-// 窗口 / 标签标题的派生真值表 + 页名覆盖守卫
-//
-// 两条必须同时成立：
-// ① 每个已知路由首段都有页名（枚举 `KNOWN_ROUTE_SEGMENTS`，新增路由段忘了配标题会红）；
-// ② 导航项的 label 与 `PAGE_LABELS` 同值（防两处写法漂移）。
 import { describe, expect, it } from "vitest";
 import { KNOWN_ROUTE_SEGMENTS } from "../hooks/use-route";
 import { NAV_RAIL_BY_KIND, TRASH_ITEM } from "../components/nav/nav-items";

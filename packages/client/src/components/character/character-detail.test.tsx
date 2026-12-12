@@ -1,10 +1,3 @@
-// 人物详情双视图渲染走查（必填内联错误/位置失效提示；档案网格 + 只读纯文本）。
-// 仓内无 jsdom/@testing-library（既有纪律：不引新依赖），用 react-dom/server renderToString 直渲染展示层
-// （`CharacterDetailView`——数据/副作用在容器，SSR 不跑 effect；且 SSR 读的是 store 的 server snapshot，
-// 故阅读进度/大纲一律由 props 注入，不依赖 setState 播种）。
-// 覆盖：页头壳（元信息行无「变更记录」入口）/ tab 行五 tab / 档案字段网格与顺序（**无分区标题**）/
-//       `description` 必填内联错误 / 人物档案 tab 可编辑 / 阅读进度 tab 纯文本值（无输入控件）/
-//       未设置与已失效两种提示 / 关系两个 tab（人物关系网 + 其他关联 · N，各自独立内容）。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { CharacterDetailView, type CharacterMentionsState } from "./character-detail";
@@ -18,7 +11,7 @@ const DETAIL: EntityDetailRes = {
   name: "张三",
   data: {
     role: "主角",
-    priority: "major", // 角色优先级档（未分级 = 值缺失；只读展示走中文标签）
+    priority: "major",
     description: "青云门弟子",
     alias: "张铁柱",
     gender: "男",
@@ -79,17 +72,14 @@ function render(
   );
 }
 
-/** 只读态断言用：SSR 输出里 antd 的禁用控件渲染为 `disabled=""` */
 function countDisabled(html: string): number {
   return html.split('disabled=""').length - 1;
 }
 
-/** 字段顺序断言用：字符串首次出现位置（不存在 → -1） */
 function orderOf(html: string, needles: readonly string[]): number[] {
   return needles.map((n) => html.indexOf(n));
 }
 
-/** 空值只读断言用：race 置空串（DETAIL 各字段均有值，借 detail.data 覆写；deltaCount=0 时只读值 = detail.data） */
 function renderWithEmptyRace(): string {
   return renderWith({
     tab: "current",
@@ -101,19 +91,16 @@ describe("CharacterDetailView（页头 + tab 行）", () => {
   it("保存按钮：无未提交修改时禁用，有改动时可点", () => {
     const clean = render("initial", { dirty: false });
     const dirty = render("initial", { dirty: true });
-    // 干净态只多一个禁用控件 = 保存按钮
     expect(countDisabled(clean)).toBe(countDisabled(dirty) + 1);
   });
 
   it("页头保持：标题 + 保存/移入回收站 + 元信息行；元信息行的「变更记录 N 条」按钮已取消", () => {
     const html = render("initial");
     expect(html).toContain("张三");
-    // antd 会给两个汉字的按钮文案插空格（autoInsertSpace）——按可含空格断言
     expect(html).toMatch(/保\s*存/);
     expect(html).toContain("移入回收站");
     expect(html).toContain("创建于");
     expect(html).toContain("更新于");
-    // 被 tab 2 吸收的入口（原按钮 title）：不再渲染
     expect(html).not.toContain("展开状态预览");
   });
 
@@ -122,7 +109,7 @@ describe("CharacterDetailView（页头 + tab 行）", () => {
     expect(html).toContain("人物档案");
     expect(html).toContain("阅读进度");
     expect(html).toContain("人物关系网");
-    expect(html).toContain("其他关联 · 0"); // DETAIL.relations 为空
+    expect(html).toContain("其他关联 · 0");
     expect(html).toContain("正文提及");
   });
 });
@@ -195,7 +182,6 @@ describe("CharacterDetailView（正文提及 tab + 页头元信息）", () => {
   });
 });
 
-/** 关系 tab 断言用：1 条人↔人（ally）+ 1 条其他关联（appears_in） */
 const RELATIONS: RelationSummaryItem[] = [
   {
     id: "r1",
@@ -279,32 +265,26 @@ describe("CharacterDetailView（档案字段网格：单一 card、无分区标�
     expect(race).toBeLessThan(description);
     expect(description).toBeLessThan(personality);
     expect(personality).toBeLessThan(motivation);
-    // 姓名 input 带当前值（entities.name）
     expect(html).toContain('value="张三"');
   });
 
   it("能力面板与自定义字段在网格之下仍各自成块（网格下出标题行）", () => {
     const html = render("initial");
     expect(html).toContain("能力面板");
-    // 分支行与叶子行分别渲染（不再是只读的点分路径文本）
     expect(html).toContain(">火系</button>");
     expect(html).toContain(">等级</button>");
-    expect(html).toContain('value="3"'); // 叶子值
-    // 工具条：新增分组 / 应用模板 / 从角色复制（模板与派生入口）
+    expect(html).toContain('value="3"');
     expect(html).toContain("+ 新增分组");
     expect(html).toContain("应用模板");
     expect(html).toContain("从角色复制");
-    // 可编辑态：行可拖拽（结构编辑 = 人工编辑，不产生 Delta）
     expect(html).toContain('draggable="true"');
   });
 
   it("默认无拖拽反馈（非法落点不显插入线/高亮；拒绝型落点同样无高亮）", () => {
     const html = render("initial");
     const panel = html.slice(html.indexOf("能力面板"));
-    // DropIndicator（插入线）与拖拽目标行高亮都是「合法落点」专属的临时态
-    expect(panel).not.toContain("ring-primary/30"); // 目标行高亮
-    expect(panel).not.toContain("bg-primary/10"); // 目标行淡染面
-    // 插入线 = DropIndicator 的绝对定位横线（aria-hidden 小圆点 + 横条）
+    expect(panel).not.toContain("ring-primary/30");
+    expect(panel).not.toContain("bg-primary/10");
     expect(panel).not.toContain("-top-[3px]");
     expect(panel).not.toContain("-bottom-[3px]");
     expect(panel).not.toContain("bg-primary");
@@ -405,25 +385,23 @@ describe("CharacterDetailView（阅读进度 tab 只读：纯文本值）", () =
     for (const label of ["姓名", "角色定位", "优先级", "假名", "性别", "年龄", "种族", "描述", "性格", "动机"]) {
       expect(html).toContain(label);
     }
-    // 只读画的是文本值（不再是灰底 disabled 输入框）：字段区无禁用控件
     expect(countDisabled(html)).toBe(0);
-    // 计算节点选择器保留（可手选任意节点）
     expect(html).toContain("进度节点");
   });
 
   it("只读值 = 文本（字符串原样 / 数组「、」连接 / 空值给 —）", () => {
     const html = render("current", { currentPosition: "ch-1" });
-    expect(html).toContain("青云门弟子"); // 描述
-    expect(html).toContain("坚韧、多疑"); // personality[] 连接展示
-    expect(html).toContain(">18<"); // 数字字段
+    expect(html).toContain("青云门弟子");
+    expect(html).toContain("坚韧、多疑");
+    expect(html).toContain(">18<");
     const empty = renderWithEmptyRace();
     expect(empty).toContain(">—<");
   });
 
   it("枚举字段（priority）只读值 = 中文标签，不显原始 key", () => {
     const html = render("current", { currentPosition: "ch-1" });
-    expect(html).toContain("主要配角"); // 档位标签（单一定义 = shared 常量）
-    expect(html).not.toContain("major"); // 原始档位 key 不得进只读视图
+    expect(html).toContain("主要配角");
+    expect(html).not.toContain("major");
   });
 
   it("阅读进度 tab：面板树只读（无输入框/工具条/行操作/拖拽，但名称与值文本仍在）", () => {
@@ -434,9 +412,9 @@ describe("CharacterDetailView（阅读进度 tab 只读：纯文本值）", () =
     expect(panel).not.toContain("应用模板");
     expect(panel).not.toContain("从角色复制");
     expect(panel).not.toContain('aria-label="字段值"');
-    expect(panel).toContain("火系"); // 分组名
-    expect(panel).toContain("等级"); // 叶子名
-    expect(panel).toContain(">3<"); // 叶子值（文本）
+    expect(panel).toContain("火系");
+    expect(panel).toContain("等级");
+    expect(panel).toContain(">3<");
   });
 
   it("阅读进度 tab：能力面板空值叶子不渲染占位符（`—` 只留给字段网格）", () => {
@@ -451,8 +429,8 @@ describe("CharacterDetailView（阅读进度 tab 只读：纯文本值）", () =
       },
     });
     const panel = html.slice(html.indexOf("能力面板"));
-    expect(panel).toContain("抗性"); // 叶子名仍在（行不消失）
-    expect(panel).not.toContain("—"); // 空值不给占位符（会被误读为已有值）
+    expect(panel).toContain("抗性");
+    expect(panel).not.toContain("—");
   });
 
   it("未设置当前位置（已确认）→ 提示 + 「去大纲设进度」入口（#/outline）", () => {
@@ -513,9 +491,6 @@ describe("CharacterDetailView（阅读进度已失效）", () => {
   });
 });
 
-// ============ 修复轮（oracle 三条打磨） ============
-
-/** 修复轮断言用：可覆盖 form / tab 的直渲染（harness `render` 用模块级 FORM 常量） */
 function renderWith(opts: {
   tab?: "initial" | "current" | "relations" | "other" | "mentions";
   form?: Record<string, unknown>;
@@ -624,7 +599,6 @@ describe("CharacterDetailView（修复轮③：对象值只读渲染）", () => 
     };
     const html = renderWith({ tab: "current", detail });
     expect(html).not.toContain("[object Object]");
-    // 键与值都在（React 会把 JSON 里的引号转义，故按内容片段断言）
     expect(html).toMatch(/门派[\s\S]{0,120}青云门/);
     expect(html).toMatch(/rank/);
   });

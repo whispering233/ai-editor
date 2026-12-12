@@ -1,4 +1,3 @@
-// parseHashRoute 纯函数单测（路由骨架）
 import { describe, expect, it } from "vitest";
 import { parseHashRoute } from "./use-route";
 
@@ -42,7 +41,6 @@ describe("parseHashRoute", () => {
     expect(route.segments).toEqual([]);
   });
 
- // 一级化：新段解析 + 旧址段仍属已知（main.tsx 重定向，不误判回退）
   it.each([
     ["#/characters", ["characters"]],
     ["#/characters/char-abc", ["characters", "char-abc"]],
@@ -52,22 +50,19 @@ describe("parseHashRoute", () => {
     ["#/hooks/hook-abc", ["hooks", "hook-abc"]],
     ["#/timepoints/tp-abc", ["timepoints", "tp-abc"]],
     ["#/preferences", ["preferences"]],
-    ["#/debug", ["debug"]], // 调试模式（一级页；无子路径）
+    ["#/debug", ["debug"]],
     ["#/overview", ["overview"]],
-    // 写作页：无选中章 + 章正文两态（写作页 = 一级页，见 DESIGN.md `writing-page`）
     ["#/writing", ["writing"]],
     ["#/writing/ch-1", ["writing", "ch-1"]],
-    ["#/entities/character", ["entities", "character"]], // 旧址：已知段，redirect 兜底
+    ["#/entities/character", ["entities", "character"]],
     ["#/settings", ["settings"]],
     ["#/practice", ["practice"]],
     ["#/practice/sample-1", ["practice", "sample-1"]],
-    // 练习工作区其余四页：三张素材页 + 自由练习（含子路径）
     ["#/author", ["author"]],
     ["#/works", ["works"]],
     ["#/style", ["style"]],
     ["#/free", ["free"]],
     ["#/free/piece-1", ["free", "piece-1"]],
-    // 剧情推演（三形态：无选中 + session / draft 两种带 id 形态，中段是判别键）
     ["#/deduction", ["deduction"]],
     ["#/deduction/session/dd-1", ["deduction", "session", "dd-1"]],
     ["#/deduction/draft/df-1", ["deduction", "draft", "df-1"]],
@@ -80,7 +75,6 @@ describe("parseHashRoute", () => {
   });
 });
 
-
   it("references 参考资料段解析（1 段列表 / 2 段详情）", () => {
     expect(parseHashRoute("#/references")).toEqual({ path: "/references", segments: ["references"], isFallback: false });
     expect(parseHashRoute("#/references/ref-abc")).toEqual({ path: "/references/ref-abc", segments: ["references", "ref-abc"], isFallback: false });
@@ -92,6 +86,5 @@ describe("parseHashRoute", () => {
       segments: ["manuscript", "ch-1"],
       isFallback: false,
     });
- // 1 段（缺章 id）也是已知段：由 main.tsx `ReplaceTo` replace 回大纲页，不当作未知 hash 回退
     expect(parseHashRoute("#/manuscript").isFallback).toBe(false);
   });

@@ -1,8 +1,3 @@
-// `cloud-remote-books-dialog` presenter 渲染走查：仓内无 jsdom，用 react-dom/server
-// 直渲染 presenter（容器 `CloudRemoteBooksDialog` 的拉取/导入副作用走浏览器手测）。
-// 契约 = docs/ui/DESIGN.md §书架主页 `cloud-remote-books-dialog`：行 = 书名（回退目录名）+ 元信息 +
-// 行尾状态（「本机已有」/「无备份」置灰、可导入给「导入」）；另有加载 / 空 / 失败三态。
-// 注意：antd `Button` 会在两字中文之间插空格（「导 入」/「关 闭」）⇒ 这些断言用正则。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { CloudBackupEntry, CloudRemoteBook } from "@whispering233/ai-editor-shared";
@@ -40,12 +35,10 @@ const NO_BACKUP: CloudRemoteBook = {
   backups: [],
 };
 const FALLBACK_NAME: CloudRemoteBook = { ...IMPORTABLE, dirName: "ai-editor-abc123", name: null };
-/** 目录名**不带 id**（`projectId: null`，用户手工建的目录）：仍可导入（无 id 声明，不置灰） */
 const NO_ID: CloudRemoteBook = { ...IMPORTABLE, dirName: "我手工建的目录", name: "手工目录", projectId: null };
 
 const noop = () => {};
 
-/** 行块（`<li>` 块级提取）：逐行断言行尾形态，不受排版或文案里出现「导入」二字影响 */
 function rowChunks(html: string): string[] {
   return [...html.matchAll(/<li[\s\S]*?<\/li>/g)].map((m) => m[0]);
 }
@@ -73,7 +66,7 @@ describe("CloudRemoteBooksView 行列表（三分支行状态）", () => {
   it("可导入行：给「导入」按钮（行尾），且只有它显示按钮文案", () => {
     const rows = rowChunks(html);
     expect(rows[0]).toContain("<span>导 入</span>");
-    expect(rows[3]).toContain("<span>导 入</span>"); // 回退命名那份同样可导入
+    expect(rows[3]).toContain("<span>导 入</span>");
   });
 
   it("目录名不带 id（projectId: null）：仍可导入，不置灰", () => {
@@ -99,27 +92,27 @@ describe("CloudRemoteBooksView 行列表（三分支行状态）", () => {
     expect(html).toContain("云端书");
     expect(html).toContain("本机书");
     expect(html).toContain("空目录");
-    expect(html).toContain("ai-editor-abc123"); // 回退命名 → 显示目录名，不是空标题
+    expect(html).toContain("ai-editor-abc123");
     expect(html).toContain(formatBackupTime(HEAD.createdAt));
     expect(html).toContain("1 份");
     expect(html).toContain("2 KB");
   });
 
   it("无备份行不渲染元信息行（行尾已是「无备份」，不复述）", () => {
-    expect(rowChunks(html)[2]?.match(/<p /g)).toHaveLength(1); // 只有书名那行
+    expect(rowChunks(html)[2]?.match(/<p /g)).toHaveLength(1);
   });
 
   it("导入在途：命中那份行内 loading、其余可导入行禁用（防连点）", () => {
     const rows = rowChunks(render({ importingDir: IMPORTABLE.dirName }));
     expect(rows[0]).toContain("ant-btn-loading");
     expect(rows[0]).toContain('disabled=""');
-    expect(rows[3]).toContain('disabled=""'); // 另一枚「导入」按钮同时禁用
+    expect(rows[3]).toContain('disabled=""');
   });
 
   it("导入失败：框内一行错误文案（框不关——presenter 仍渲染行列表）", () => {
     const failed = render({ importError: "本机已有这本书，打开后同步即可" });
     expect(failed).toContain("本机已有这本书，打开后同步即可");
-    expect(failed).toContain("云端书"); // 行列表没被错误态顶掉
+    expect(failed).toContain("云端书");
   });
 });
 

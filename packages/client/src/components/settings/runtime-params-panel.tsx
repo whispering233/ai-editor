@@ -1,7 +1,3 @@
-// 设置页「高级 → 运行参数」（见 docs/ui/DESIGN.md「runtime-params」）：一张表单管 `settings.json` 的三个键（重试 / 压缩 / 出站空闲超时），
-// 读写 = `getConfigFile` / `saveConfigFile`，组装 / 浅合并 / 校验全在 `lib/runtime-params.ts`。
-// 两个 `Select` 是**三态**（默认 / 启用 / 关闭）而不是 `Switch`：「默认」= **删键**，客户端不知道 pi 的缺省值；
-// `settings.json` 是严格 JSON，解析失败禁用编辑并指路下方 JSON 页，**不替用户改文件**。
 import { useEffect, useState } from "react";
 import { Button, InputNumber, Select } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
@@ -19,14 +15,12 @@ import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
 
-/** 表单侧的读取态（loading / ready / 两种失败都只能重读） */
 export type RuntimeParamsState =
   | { status: "loading" }
   | { status: "ready"; params: RuntimeParams; original: Record<string, unknown>; text: string }
   | { status: "load-failed"; reason: string }
   | { status: "parse-failed"; reason: string };
 
-/** 表单草稿：`null` = 输入框留空（= 删键） */
 export interface RuntimeParamsDraft {
   retryEnabled: boolean | undefined;
   compactionEnabled: boolean | undefined;
@@ -53,7 +47,6 @@ function paramsFrom(draft: RuntimeParamsDraft): RuntimeParams {
   };
 }
 
-/** 三态值 ↔ 草稿值（antd `Select` 的 value 只收字符串） */
 const TRI_STATE_OPTIONS = [
   { value: "default", label: "默认（跟随 pi）" },
   { value: "true", label: "启用" },
@@ -68,7 +61,6 @@ function triStateFrom(value: string): boolean | undefined {
   return value === "default" ? undefined : value === "true";
 }
 
-/** 草稿是否脏（三个控件任一与已加载参数不同）：展示层的「保存」置灰与容器（离开守卫）共用这一处判定 */
 export function runtimeParamsDirty(
   state: RuntimeParamsState,
   draft: RuntimeParamsDraft,
@@ -87,16 +79,13 @@ export interface RuntimeParamsFormProps {
   state: RuntimeParamsState;
   draft: RuntimeParamsDraft;
   saving: boolean;
-  /** 保存失败的服务端文案（不覆盖草稿） */
   saveError: string | null;
-  /** 保存前的本地校验（如下界） */
   validationError: string | null;
   onDraftChange(next: RuntimeParamsDraft): void;
   onSave(): void;
   onReload(): void;
 }
 
-/** 纯展示层（容器负责请求 + 已加载值）；`loaded` 用于判 dirty，导出以便 SSR 走查各态 */
 export function RuntimeParamsForm({
   state,
   draft,
@@ -167,7 +156,6 @@ export function RuntimeParamsForm({
         </div>
         <div className="flex flex-col gap-1">
           <span className="text-xs text-muted-foreground">出站空闲超时（ms）</span>
-          {/* 不设 min：下界由保存前的本地校验给行内错误（antd 的 min 会在失焦时静默夹值） */}
           <InputNumber
             size="small"
             value={draft.httpIdleTimeoutMs}
@@ -200,10 +188,8 @@ export function RuntimeParamsPanel() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  /** 每次「重新读取」自增（effect 依赖它，避免把拉取写进事件处理器） */
   const [attempt, setAttempt] = useState(0);
 
-  // 离开守卫：hook 放容器（展示层只按 props 渲染，不自己报到）
   useRegisterDirty(runtimeParamsDirty(state, draft));
 
   useEffect(() => {
@@ -232,7 +218,6 @@ export function RuntimeParamsPanel() {
 
   async function handleSave(): Promise<void> {
     if (saving || state.status !== "ready") return;
-    // 旧快照守卫：JSON 编辑器 / 外部编辑器可能已改过同一份文件
     let current: string;
     try {
       current = (await getConfigFile("settings.json")).content;
@@ -257,19 +242,16 @@ export function RuntimeParamsPanel() {
     setSaving(true);
     const text = composeSettingsText(state.original, next);
     try {
-      // 服务端按 pi 读口径严格 parse → 原子写 → 立即生效；原文里的其它字段由浅合并保住
       await saveConfigFile("settings.json", text);
       setState({ status: "ready", params: next, original: state.original, text });
       showToast("已保存，立即生效");
     } catch (err) {
-      // 保存失败（校验 / 网络）：保留草稿，就地展示服务端原文
       setSaveError(messageOf(err, "保存失败，请重试"));
     } finally {
       setSaving(false);
     }
   }
 
-  /** 重新读取：表单 dirty 时先确认（否则一键丢掉刚输入的内容） */
   async function requestReload(): Promise<void> {
     if (runtimeParamsDirty(state, draft)) {
       const ok = await useUiStore.getState().confirm({

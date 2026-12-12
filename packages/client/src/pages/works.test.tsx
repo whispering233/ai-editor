@@ -1,9 +1,3 @@
-// 作品介绍页（`#/works`）SSR 走查：仓内无 jsdom/@testing-library，用 `react-dom/server` 直渲染。
-// 契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「作品介绍」（每部作品一个 `card`：作品名 `section-title`
-// + 介绍 markdown；**无编辑入口、无「新建作品」**）+ `docs/design/60-practice.md` §3（作品清单是封闭集合）。
-//
-// 覆盖：每部预置作品各一张卡（名字 + 介绍齐备，顺序 = 清单顺序）；页头常驻模板；
-// 无编辑 / 新建入口；作家未解析 → 空态。
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -11,7 +5,6 @@ import { AUTHOR_IDS, resolveAuthor } from "@whispering233/ai-editor-shared";
 import { AUTHOR_MISSING_HINT } from "../lib/workspace";
 import Works, { WorksBody } from "./Works";
 
-// x-markdown 的 CJS lib 包内 require css，vitest node 直跑会 SyntaxError——mock 为纯文本渲染
 vi.mock("@ant-design/x-markdown", () => ({
   default: ({ children }: { children?: string }) => children ?? null,
 }));
@@ -19,7 +12,6 @@ vi.mock("@ant-design/x-markdown", () => ({
 const AUTHOR = resolveAuthor(AUTHOR_IDS[0]);
 if (AUTHOR === null) throw new Error("预置作家清单为空：作品介绍页无可渲染素材");
 
-/** SSR 会在相邻文本节点之间插 `<!-- -->`——断言前归一掉 */
 function renderHtml(node: ReactElement): string {
   return renderToString(node).replace(/<!--[^>]*-->/g, "");
 }

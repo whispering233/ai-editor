@@ -1,11 +1,7 @@
-// 阅读页纯函数单测（契约 = docs/ui/DESIGN.md `reading-page`）：
-// 正文块切分（Markdown 投影 → 标题 / 段落）、目录分组（可见卷 / 章、跨卷连续编号）、
-// 正文四态（**404 ≠ 空章**：错误优先于空态）。
 import { describe, expect, it } from "vitest";
 import type { OutlineTree } from "@whispering233/ai-editor-shared";
 import { buildReadingToc, readingBlocks, readingViewState } from "./reading";
 
-/** 造树：卷1（第1章、第2章）、卷2（第3章）+ 存量根级章 */
 function tree(): OutlineTree {
   const chapter = (id: string, title: string) => ({
     id,
@@ -113,7 +109,7 @@ describe("buildReadingToc（可见卷 / 章；编号跨卷连续）", () => {
     };
     const toc = buildReadingToc(withDeleted);
     expect(toc.chapters.map((chapter) => chapter.id)).toEqual(["ch-3"]);
-    expect(toc.volumes[0]?.chapters).toEqual([]); // 空卷仍占卷号（与大纲徽标同口径）
+    expect(toc.volumes[0]?.chapters).toEqual([]);
     expect(toc.volumes[0]?.label).toBe("第1卷");
   });
 

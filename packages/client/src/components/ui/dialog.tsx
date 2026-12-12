@@ -1,14 +1,9 @@
-// 受控弹窗（见 docs/ui/DESIGN.md「dialog」）：壳是 antd `Modal`，**API 面与换芯前一致**——`Dialog` + `DialogContent` / Header / Title / Description / Footer。
-// 几何钉子（不钉就是静默错位）：container padding 必须是 16（否则 `-mx-4 -mb-4` 的页脚缩进 4~8px）；原 `grid gap-4` 搬进 `styles.body`（antd body 无 gap）。
-// 宽度**只能用 `width` prop**（`DIALOG_WIDTHS`）：`.ant-modal` 的无层 `max-width` 会压掉 Tailwind `max-w-*`；色值走 `index.css` 变量（`hardcoded-color` 守卫只放行 AntdProvider）。
-// 焦点归还由本文件承担（**必须留在这里**）：antd 的 `focusTriggerAfterClose` 在本仓拿不到触发器（模态内聚焦早于它保存 `activeElement`）。
 import * as React from "react";
 import { Modal } from "antd";
 import { CloseOutlined } from "@ant-design/icons";
 
 import { cn } from "@/lib/utils";
 
-/** 弹窗宽度档位（唯一来源）；调用点只给档位名，不给像素 */
 export const DIALOG_WIDTHS = {
   sm: 384,
   md: 448,
@@ -25,7 +20,6 @@ interface DialogContextValue {
 }
 const DialogContext = React.createContext<DialogContextValue | null>(null);
 
-/** 受控根（不渲染 DOM；提供 open / close 上下文） */
 function Dialog({
   open,
   onOpenChange,
@@ -42,10 +36,7 @@ function Dialog({
   return <DialogContext.Provider value={value}>{children}</DialogContext.Provider>;
 }
 
-// 关闭后焦点归还（**必须**留在这一个文件里）：antd 的 `focusTriggerAfterClose` 在本仓拿不到触发器（模态内聚焦早于它存 `activeElement`），
-// 关闭后焦点会落回 body ⇒ 这里改记「最后一个在弹窗外获得焦点的元素」（document 级 focusin，一次注册，与弹窗数量无关）。
 let lastFocusOutsideDialog: HTMLElement | null = null;
-// 单例注册：Vite HMR 每次重载本模块都会再执行一遍顶层代码，没有这道闸会累积监听
 const FOCUS_TRACKER_KEY = "__aiEditorDialogFocusTracker";
 const globals = globalThis as typeof globalThis & { [FOCUS_TRACKER_KEY]?: boolean };
 if (typeof document !== "undefined" && globals[FOCUS_TRACKER_KEY] !== true) {
@@ -55,7 +46,7 @@ if (typeof document !== "undefined" && globals[FOCUS_TRACKER_KEY] !== true) {
     (event) => {
       const target = event.target;
       if (!(target instanceof HTMLElement)) return;
-      if (target.closest(".ant-modal")) return; // 弹窗内部（含 close 钮）不算触发器
+      if (target.closest(".ant-modal")) return;
       lastFocusOutsideDialog = target;
     },
     true,
@@ -67,7 +58,6 @@ function restoreFocusOutsideDialog() {
   if (target !== null && target.isConnected) target.focus({ preventScroll: true });
 }
 
-/** 关闭钮（内部用：Content 右上 + Footer 的 showCloseButton；不对外导出） */
 function DialogClose({ children, ...props }: React.ComponentProps<"button">) {
   const ctx = React.useContext(DialogContext);
   return (
@@ -77,13 +67,10 @@ function DialogClose({ children, ...props }: React.ComponentProps<"button">) {
   );
 }
 
-// 模块级常量：styles 对象每渲染都新建会让 antd 反复算样式
 const CONTAINER_STYLE: React.CSSProperties = {
   padding: 16,
   border: "1px solid var(--ant-color-border-secondary)",
   boxShadow: "var(--float-shadow)",
-  // 滚动放在容器上而不是 body：body 一旦是滚动容器，页脚的 `-mx-4 -mb-4` 只能抵到内容盒，
-  // 底部会多出一条 16px 白边（实测），换芯前那条通栏页脚就没了
   maxHeight: "calc(100vh - 4rem)",
   overflowY: "auto",
 };
@@ -108,9 +95,6 @@ function DialogContent({
 }) {
   const ctx = React.useContext(DialogContext);
   const open = ctx?.open ?? false;
-  // 调用点两种形态：`<Dialog open>` 常挂（关闭走 open=false）与 `{open && <Dialog open>}`（关闭 = 整棵子树卸载，
-  // 不触发 afterClose ⇒ 卸载也要归还焦点）。`wasOpenRef` 是必要条件：常挂形态在 `<StrictMode>` 下会挂载→卸载→再挂载，
-  // 不加这道闸会在 dev 里每次挂载都抢一次焦点。
   const wasOpenRef = React.useRef(false);
   React.useEffect(() => {
     if (open) wasOpenRef.current = true;
@@ -130,11 +114,8 @@ function DialogContent({
       footer={null}
       closable={false}
       centered
-      // 关闭即卸载子树：与换芯前「关闭态不渲染」同语义。
-      // 注意它**不**负责页面级 state 里的草稿复位（HookPanel 的 createName 那样，关窗只置 open=false）
       destroyOnHidden
       keyboard
-      // v6：maskClosable 已弃用，遮罩行为走 mask 配置
       mask={{ closable: true }}
             focusable={{ trap: true, focusTriggerAfterClose: false }}
       width={DIALOG_WIDTHS[width]}

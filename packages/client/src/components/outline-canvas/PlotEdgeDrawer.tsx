@@ -1,7 +1,3 @@
-// 画布连线抽屉（点边打开；契约：docs/ui/DESIGN.md `outline-canvas`「连线 = plot_edge」段）。
-// 字段与上限全部复用 `RelationMetadataForm`（本组件只管外壳 + 保存 + 删除）；提交 `PUT /relation/:id` 只 patch `metadata`
-// （整体替换，其它键由 buildRelationMetadataPayload 保留）；调用点按 `relation.id` 做 key ⇒ 不必监听 prop 变化复位草稿。
-// zIndex 40：房内 Dialog 是 z-50（components/ui/dialog.tsx），删除确认必须压在抽屉**之上**；40 又高于画布（5）与浮钮（30）。
 import { useState, type FormEvent } from "react";
 import { Button, Drawer } from "antd";
 import { ApiError, updateRelationMeta, type RelationSummaryItem } from "../../lib/api";
@@ -14,7 +10,6 @@ import { useUiStore } from "../../stores/ui";
 import { RelationMetadataForm } from "../entity/relation-metadata-form";
 import { FieldError } from "@/components/ui/field-error";
 
-/** 抽屉宽度（右栏；窄屏仍按此宽贴着右边缘） */
 const DRAWER_WIDTH = 360;
 
 export function PlotEdgeDrawer({
@@ -25,11 +20,8 @@ export function PlotEdgeDrawer({
   onClose,
 }: {
   relation: RelationSummaryItem;
-  /** 两端说明（`第1章 章名 → 第2章 章名`） */
   headline: string;
-  /** 保存成功（调用方重拉边列表） */
   onSaved: () => Promise<void>;
-  /** 删除入口：交给调用点弹 ConfirmDialog（物理删，不可恢复） */
   onRequestDelete: () => void;
   onClose: () => void;
 }) {
@@ -52,7 +44,6 @@ export function PlotEdgeDrawer({
       await onSaved();
       onClose();
     } catch (err) {
-      // 不吞错：400 / 404 与网络失败都留在抽屉里可读，输入原样保留
       setError(err instanceof ApiError ? err.message : "保存失败，请重试");
     } finally {
       setSubmitting(false);

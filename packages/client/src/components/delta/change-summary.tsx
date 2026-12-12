@@ -1,7 +1,3 @@
-// Delta changes 紧凑摘要：每条 change 一个 chip（op 徽标 + describeChange 摘要）
-// 大纲节点变更记录面板与实体详情状态预览共用；skipped（compute 中被跳过的 change，
-//）用 destructive 弱化样式标注
-// 样式 token 类（禁止硬编码色类）
 import type { DeltaChange } from "@whispering233/ai-editor-shared";
 import { DELTA_OP_LABEL, describeChange } from "../../lib/delta";
 import { cn } from "../../lib/utils";
@@ -11,7 +7,6 @@ export function ChangeSummary({
   skipped,
 }: {
   changes: DeltaChange[];
-  /** 被跳过的 change 下标（compute appliedDeltas[].skipped[].index）；空 = 无跳过 */
   skipped?: number[];
 }) {
   const skippedSet = skipped ? new Set(skipped) : null;

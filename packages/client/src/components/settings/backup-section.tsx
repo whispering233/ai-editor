@@ -1,7 +1,3 @@
-// 设置页「备份」pane（`backup-section.tsx`）：sub-nav（自动备份 / 云端备份）+ 右侧面板。
-// 布局契约 = docs/ui/DESIGN.md §备份与云端存档 的 `backup-pane`：左 160px 固定两项（与「AI 模型」同款 `sub-nav`，
-// 复用 `menu-item` / `menu-item-selected` 语言）；**选中态是页内 state、不进 URL**（刷新回落默认项）。
-// 本文件 = 容器 + 导航，两个面板分别是 `auto-backup-panel.tsx` / `cloud-backup-panel.tsx`。
 import { useEffect, useState } from "react";
 import { Menu } from "antd";
 import { AutoBackupPanel } from "./auto-backup-panel";
@@ -9,7 +5,6 @@ import { CloudBackupPanel } from "./cloud-backup-panel";
 import { useCloudStore } from "../../stores/cloud";
 import { confirmLeave } from "../../lib/leave-guard";
 
-/** 面板键（缺省「自动备份」——数据安全的第一落点） */
 type BackupPanelKey = "auto" | "cloud";
 
 const PANEL_ITEMS = [
@@ -19,11 +14,9 @@ const PANEL_ITEMS = [
 
 export function BackupSection() {
   const [panel, setPanel] = useState<BackupPanelKey>("auto");
-  /** 跨页意图：左栏「同步云端」在未配置时会跳到这里并请求选中「云端备份」 */
   const pendingPane = useCloudStore((s) => s.pendingSettingsPane);
   const consumePendingPane = useCloudStore((s) => s.consumePendingPane);
 
-  // 订阅而非只看 mount：设置页已在「备份」时再次请求（路由未变、组件未重挂）也能切过去
   useEffect(() => {
     if (pendingPane !== "cloud") return;
     setPanel("cloud");
@@ -32,15 +25,13 @@ export function BackupSection() {
 
   return (
     <div className="flex gap-4">
-      {/* sub-nav（三级导航）：固定两项，160px；宽度由外层容器承载（antd 根元素不挂布局类） */}
       <div className="w-40 shrink-0">
         <Menu
           mode="inline"
           selectedKeys={[panel]}
           onClick={({ key }) => {
             const next = key as BackupPanelKey;
-            if (next === panel) return; // 点已选中项：不弹、不切
-            // 切走即卸载当前面板（条件渲染）⇒ 有草稿先问；程序化切换（pendingSettingsPane）不拦
+            if (next === panel) return;
             void confirmLeave().then((ok) => {
               if (ok) setPanel(next);
             });
@@ -49,7 +40,6 @@ export function BackupSection() {
         />
       </div>
 
-      {/* 面板区：两个面板各自持有数据加载与草稿（未选中的面板不挂载 → 不拉数据） */}
       <div className="min-w-0 flex-1">
         {panel === "auto" ? <AutoBackupPanel /> : <CloudBackupPanel />}
       </div>

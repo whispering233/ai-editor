@@ -1,7 +1,3 @@
-// 参考资料列表页：点击标题 = 行内编辑（Enter 提交 / Esc 取消 / 失焦保存），单击行其余处 = 进详情页。
-// 行信息 = [标题、分类、标签、来源]，来源列**只认 `url`**（kind / file_name / source 是文件机制遗留字段，不读）。
-// 新建入口收敛为**一个**（`#/references/new`）；「导入 md 新建」是文件机制退役后的替代路径（frontmatter title 作条目名，有损必须先确认）。
-// 数据一次全量拉取（`listEntities("reference", { limit: MAX_ENTITY_LIST_LIMIT })`），分类 / 标签 / 关键词过滤在前端。
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import type { MouseEvent } from "react";
@@ -37,17 +33,14 @@ export default function ReferenceList() {
   const [reloadTick, setReloadTick] = useState(0);
   useDataRefresh(() => setReloadTick((t) => t + 1));
 
-  // 筛选状态
   const [keyword, setKeyword] = useState("");
   const [activeType, setActiveType] = useState<string | "all">("all");
   const [activeTag, setActiveTag] = useState<string | null>(null);
 
-  // 「导入 md 新建」：隐藏文件框 + 隐藏块编辑器实例（md → 块的解析要真实例，能力出口 = DocumentEditorApi）
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importArmed, setImportArmed] = useState(false);
   const [editorApi, setEditorApi] = useState<DocumentEditorApi | null>(null);
 
-  /** 「导入 md 新建」：读文本 → frontmatter 取名 + md → 块（有损必须先确认）→ POST 建条目 → 跳详情 */
   async function importMarkdown(file: File): Promise<void> {
     if (editorApi === null) {
       useUiStore.getState().showToast("编辑器未就绪，请重试", "error");
@@ -95,7 +88,6 @@ export default function ReferenceList() {
     }
   }
 
-  // 数据加载
   useEffect(() => {
     let cancelled = false;
     setItems(null);
@@ -112,7 +104,6 @@ export default function ReferenceList() {
     };
   }, [reloadTick]);
 
-  // 聚合标签池（列表摘要 tags 前 3 个 —— 为覆盖全量已用上限 limit 拉取）
   const tagPool = useMemo(() => {
     const set = new Set<string>();
     for (const it of items ?? []) {
@@ -123,7 +114,6 @@ export default function ReferenceList() {
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [items]);
 
-  // 聚合分类池（筛选下拉选项 = 项目内已用分类，无预置枚举）
   const typePool = useMemo(() => {
     const set = new Set<string>();
     for (const it of items ?? []) {
@@ -133,7 +123,6 @@ export default function ReferenceList() {
     return [...set].sort((a, b) => a.localeCompare(b));
   }, [items]);
 
-  // 过滤后可见列表：分类 + 标签 + 关键词（前端过滤，列表量小）
   const visible = useMemo(() => {
     if (items === null) return null;
     const kw = keyword.trim().toLowerCase();
@@ -155,7 +144,6 @@ export default function ReferenceList() {
       .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
   }, [items, keyword, activeType, activeTag]);
 
-  /** 行内编辑标题提交（点击标题行内编辑，PUT name；失败 toast 后 rethrow——组件保持编辑态 + 保留输入值，对齐时间轴 editFailureRecovery） */
   async function handleRename(id: string, name: string) {
     try {
       await updateEntity("reference", id, { name });
@@ -172,7 +160,6 @@ export default function ReferenceList() {
   async function handleDelete(item: EntitySummary) {
     try {
       await deleteEntity("reference", item.id);
-      // 删除要**推送**才传播（见 `docs/design/40-cloud-sync.md`）：本地删除不会被拉取复活，但另一台的删除要等这次推送
       useUiStore
         .getState()
         .showToast(`已移入回收站：《${item.name}》，可随时还原；推送到云端后，另一台也会同步删除`);
@@ -186,7 +173,6 @@ export default function ReferenceList() {
 
   const disabled = config === null;
 
-  /** 页头控件行（左=搜索/分类/标签；右=导入 md 新建 / 新建） */
   const headerControls = (
     <>
       <div className="w-48">
@@ -200,7 +186,6 @@ export default function ReferenceList() {
       </div>
       <Select
         className="w-32"
-        // 浮层按内容宽展开：跟随触发器宽度（128px）会把长分类名/长标签截成省略号
         popupMatchSelectWidth={false}
         value={activeType}
         onChange={(value) => setActiveType(value === "all" ? "all" : String(value))}
@@ -211,7 +196,6 @@ export default function ReferenceList() {
       />
       <Select
         className="w-32"
-        // 同上：标签是用户自定义文本，跟随触发器宽度必然截断
         popupMatchSelectWidth={false}
         value={activeTag ?? ""}
         onChange={(value) => setActiveTag(value === "" ? null : String(value))}
@@ -224,7 +208,6 @@ export default function ReferenceList() {
         className="ml-auto flex items-center gap-2"
         title={disabled ? "请先打开项目" : undefined}
       >
-        {/* 导入入口：隐藏文件框（浏览器与桌面同一套；选完清空 value 以便重复选同一文件） */}
         <input
           ref={fileInputRef}
           type="file"
@@ -242,7 +225,6 @@ export default function ReferenceList() {
           icon={<ImportOutlined />}
           title="把一个 markdown 文件新建为参考资料（frontmatter title 作名称）"
           onClick={() => {
-            // 先挂隐藏编辑器（md → 块的解析要真实例）：文件对话框打开期间完成挂载
             setImportArmed(true);
             fileInputRef.current?.click();
           }}
@@ -263,18 +245,14 @@ export default function ReferenceList() {
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      {/* 页头（统一壳）：标题 + 控件行（左=搜索/分类/标签；右=导入 md 新建 / 新建）+ 分割线 */}
       <PageHeader title="参考资料" controls={headerControls} />
 
-      {/* 隐藏块编辑器实例：**只**作「导入 md 新建」的 md → 块能力出口（DocumentEditorApi 要真实例）；
-          点过导入后才挂载——列表页空转的编辑器不存在，SSR/单测也不渲染它 */}
       {importArmed && (
         <div className="hidden" aria-hidden="true">
           <DocumentEditor initialContent="" onChange={() => {}} onReady={setEditorApi} />
         </div>
       )}
 
-      {/* 错误条（单区块失败不阻塞其他） */}
       {error !== null && (
         <ErrorBanner
           className="mb-2"
@@ -283,15 +261,12 @@ export default function ReferenceList() {
         />
       )}
 
-      {/* 滚动区：列表 */}
       <div className="min-h-0 flex-1 overflow-y-auto">
         {items === null ? (
           <div className="space-y-2">
             <Skeleton active title={false} paragraph={{ rows: 3 }} />
           </div>
         ) : visible === null || visible.length === 0 ? (
-          /* 空态（R2）：无条目分支去重——纯文字提示，不显示书籍图标与新建按钮
-             （顶部标题行已有新建入口）；筛选/搜索无匹配分支保留「清空筛选」操作 */
           <EmptyState
             padding="sm"
             action={
@@ -313,8 +288,6 @@ export default function ReferenceList() {
               : "还没有参考资料，先新建一条——把书籍摘抄、灵感记录、写作理论保存到这里，AI 创作顾问会参考它们给出建议"}
           </EmptyState>
         ) : (
-          /* 表格平铺（R3）：thead 四列 + 单行 tr，行高从两行收为一行；
-             对齐 EntityList 表格样式（border + thead bg-muted/50） */
           <div className="overflow-hidden rounded-lg border border-border">
             <table className="w-full text-left text-sm">
               <thead>
@@ -348,41 +321,30 @@ export default function ReferenceList() {
 
 interface RefRowProps {
   item: EntitySummary;
-  /** 行内编辑标题提交（页面 PUT name + 刷新；失败 rethrow——组件保持编辑态） */
   onRename: (id: string, name: string) => Promise<void>;
   onDelete: (item: EntitySummary) => void;
-  /** 单击行进详情页（标题与按钮区除外） */
   onGoto: () => void;
-  /** 建立关联成功后的数据刷新（页面 reloadTick+1） */
   onRelationCreated: () => void;
 }
 
-/** 列表行（R3 表格平铺）：单行 tr，四列 [标题（点击行内编辑）、分类、标签、来源] + 删除；来源列只认 `url`（有 url → 可点击链接，
- * 否则不显示来源）；单击行 = 进详情页；右键菜单 [注入会话上下文、建立关联] 复用 */
 function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowProps) {
   const type = (item.summary?.type as string | undefined) ?? DEFAULT_REFERENCE_TYPE;
   const tags = Array.isArray(item.summary?.tags)
     ? (item.summary?.tags as string[]).filter((t): t is string => typeof t === "string" && t !== "")
     : [];
-  // 来源列：只认 url（文件机制遗留的 kind / file_name / source 不再读）
   const source = referenceSource(item.summary);
 
-  // 标题行内编辑（点击标题进入，Enter 提交 / Esc 取消 / 失焦保存；对齐时间轴 TimelineEvent 模式）
   const [editing, setEditing] = useState(false);
   const [nameValue, setNameValue] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // Ctrl/Cmd+S：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
   useSaveShortcut(() => commitEdit(), editing);
 
-  /** 点击标题进入行内编辑（预填当前名） */
   function startEdit() {
     setNameValue(item.name);
     setEditing(true);
   }
 
-  /** Enter/失焦提交：trim 后空/未变 → 退出编辑不发请求；saving 守卫防 Enter+blur 双提交；
-   * 失败保持编辑态 + 保留输入值（页面已 toast，此处 catch 吞掉防 unhandled rejection） */
   async function commitEdit() {
     if (saving) return;
     const name = nameValue.trim();
@@ -395,15 +357,12 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
       await onRename(item.id, name);
       setEditing(false);
     } catch {
-      // 失败保持编辑态（setEditing(false) 未执行）+ 输入值保留，可修正后重试
-      return false; // 保存失败：Ctrl+S 据此不生成备份
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
-  /** 行单击：单击 = 详情；冲突防护：标题是 `<button>`（点击 = 行内编辑），被 `closest` 守卫拦住；
-   * 已进编辑态时 `editing` 再兜一层，点按钮区同样不跳详情 */
   function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
     if (editing) return;
@@ -423,7 +382,6 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
         />
       }
     >
-      {/* 标题列：点击 = 行内编辑（Enter 提交 / Esc 取消 / 失焦保存） */}
       <td className="max-w-56 px-3 py-2">
         {editing ? (
           <Input
@@ -454,14 +412,11 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
           </button>
         )}
       </td>
-      {/* 分类列（2026-09）：分类 = 类型徽标 → `TypeChip`（描边式，与标签列的 tint 实底两套形态语言；
-          此前是裸文字——分类既不像标签也不像类型，两页还各手抄一份中文名映射） */}
       <td className="max-w-28 px-3 py-2">
         {referenceTypeLabel(type) !== "" && (
           <TypeChip className="max-w-full truncate">{referenceTypeLabel(type)}</TypeChip>
         )}
       </td>
-      {/* 标签列：tags 前 3 个徽标 */}
       <td className="px-3 py-2">
         {tags.length > 0 && (
           <div className="flex flex-wrap items-center gap-1">
@@ -471,7 +426,6 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
           </div>
         )}
       </td>
-      {/* 来源列：有 url 显示链接（http(s) 可点击），否则不显示来源 */}
       <td className="max-w-44 px-3 py-2">
         {source !== "" &&
           (/^https?:\/\//.test(source) ? (
@@ -491,9 +445,7 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
             </span>
           ))}
       </td>
-      {/* 操作列：删除（H3 直接平铺不收 ⋯） */}
       <td className="w-10 px-2 py-2 text-right">
-        {/* 移入回收站 = 软删（可还原）→ 常规色，**不用**危险色（DESIGN §icon-button：危险色只给不可撤销） */}
         <Button
           color="default"
           variant="text"

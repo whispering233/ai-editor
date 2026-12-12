@@ -1,7 +1,3 @@
-// 「帮助 → 关于」（见 docs/ui/DESIGN.md「about-dialog」、docs/design/50-desktop.md §4.2）。
-// 内容两半来源不同、**不要合并**：更新要点 = 构建期注入（`lib/release-notes.ts`，来自仓库根 CHANGELOG），
-// 版本号与环境块 = preload `getAboutInfo()`（主进程 `app.getVersion()` / `process.versions`）。
-// `AboutBody` 是纯内容体（SSR 可渲染），`AboutDialog` 只是弹窗外壳（`createPortal` 在 SSR 下不渲染）。
 import { useState } from "react";
 import { CaretRightOutlined, ExportOutlined } from "@ant-design/icons";
 import { type ReleaseNoteEntry, releaseNotesPageUrl } from "@whispering233/ai-editor-shared";
@@ -10,14 +6,11 @@ import { initiallyExpandedVersion } from "../lib/release-notes";
 import { cn } from "../lib/utils";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./ui/dialog";
 
-/** 缺 `### Highlights` 的版本显示这一行（`50-desktop.md` §4.2 / `CHANGELOG.md` 头部；不回落工程向正文） */
 const NO_HIGHLIGHTS_HINT = "这一版没有面向用户的更新要点，详见完整更新日志。";
 
 const APP_NAME = "AI Editor";
 
-/** 更新要点列表：单开（手风琴），默认展开当前已装版本，其余折叠 */
 function ReleaseNoteList({ notes, appVersion }: { notes: ReleaseNoteEntry[]; appVersion: string | null }) {
-  // `undefined` = 用户还没点过（听默认）；`null` = 用户把展开项收起来了；字符串 = 用户指定的版本
   const [touched, setTouched] = useState<string | null>();
   const defaultVersion = initiallyExpandedVersion(notes, appVersion);
   const expandedVersion = touched === undefined ? defaultVersion : touched;
@@ -33,7 +26,6 @@ function ReleaseNoteList({ notes, appVersion }: { notes: ReleaseNoteEntry[]; app
             <button
               type="button"
               aria-expanded={expanded}
-              // 版本头：`vX · 日期`（历史段没有日期时不显示那个分割点）
               className="flex w-full items-center gap-2 py-2 text-left text-sm"
               onClick={() => setTouched(expanded ? null : entry.version)}
             >
@@ -66,7 +58,6 @@ function ReleaseNoteList({ notes, appVersion }: { notes: ReleaseNoteEntry[]; app
   );
 }
 
-/** 桌面环境块：排障时要问的三件事（运行时版本 / 书库位置 / 日志），读失败单独说一句 */
 function EnvironmentBlock({ info, infoError }: { info: AboutInfo | null; infoError: string | null }) {
   const rows: { label: string; value: string }[] =
     info === null
@@ -78,7 +69,6 @@ function EnvironmentBlock({ info, infoError }: { info: AboutInfo | null; infoErr
           { label: "书库位置", value: info.libraryRoot },
           { label: "日志", value: info.logFile },
         ];
-  // 缺失的版本字段给的是空串 ⇒ 整行不渲染（不显示 `Electron` 后面空着这种东西）
   const visible = rows.filter((row) => row.value !== "");
 
   return (
@@ -120,7 +110,6 @@ function AboutBody({ notes, info, infoError }: { notes: ReleaseNoteEntry[]; info
       <EnvironmentBlock info={info} infoError={infoError} />
 
       <DialogFooter>
-        {/* 外链交给主进程 `openExternal`（`50-desktop.md` §4「外链与导航」）；用 inline-link 形态，不是蓝色正文链接 */}
         <a
           href={releaseNotesPageUrl()}
           target="_blank"
@@ -158,5 +147,4 @@ export function AboutDialog({
   );
 }
 
-/** 内容体单独导出：SSR 走查只渲染它（弹窗外壳走 portal，`ui/dialog.test.tsx` 有同一条口径） */
 export { AboutBody };

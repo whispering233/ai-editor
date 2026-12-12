@@ -1,5 +1,3 @@
-// 「浏览…」的形态守卫（docs/ui/DESIGN.md `tab-advanced` → `pi-dir`）：仅桌面形态（preload 桥非空）
-// 才渲染该按钮。SSR 不跑 effect ⇒ 只出加载态，不会真的请求。
 import { renderToString } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { PiDirPanel } from "./pi-dir-panel";

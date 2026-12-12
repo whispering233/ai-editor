@@ -1,6 +1,3 @@
-// `book-delete-dialog`（见 docs/ui/DESIGN.md「book-delete-dialog」、docs/api/10-api-project.md）：删书确认框。
-// 形态 = 书名 + 三行后果 + 复选项「同时删除云端备份」（**默认不勾**）+ `[删除]`（danger）。
-// **删除前的云端推送失败**（未 force，含 409 `CLOUD_CONFLICT`）→ 服务端什么都没删：框内显示错误，Footer 换成 `[仍要删除]`（`force: true`）。
 import { useState } from "react";
 import { Button, Checkbox } from "antd";
 import type { ProjectDeleteRes } from "@whispering233/ai-editor-shared";
@@ -17,23 +14,19 @@ import { describeDeleteBookError } from "@/lib/error-messages";
 import { useUiStore } from "@/stores/ui";
 import { SaveError } from "@/components/ui/save-error";
 
-/** 删除目标：项目 id（调用方用它判定「是不是当前书」）+ 书名（文案）+ 书目录绝对路径（服务端入参） */
 export interface BookDeleteTarget {
   id: string;
   name: string;
   path: string;
 }
 
-/** 复选项初始值：**默认不勾**——云端那份是唯一不在本机的副本，删它必须是显式选择 */
 export const BOOK_DELETE_REMOTE_DEFAULT = false;
 
-/** 框内两行后果（文案单一定义） */
 export const BOOK_DELETE_CONSEQUENCES = [
   "本地目录连同 .backups/ 里的全部备份一并删除，不可恢复",
   "已启用云备份时，会先把当前状态推送到云端（云端不会停在旧状态）",
 ] as const;
 
-/** 确认按钮视图：有错误 → 换「仍要删除」（force）并写明最新改动不上云 */
 export function bookDeleteConfirmView(error: string | null): {
   confirmLabel: string;
   force: boolean;
@@ -48,7 +41,6 @@ export function bookDeleteConfirmView(error: string | null): {
       };
 }
 
-/** 成功结果 → toast（三种口径：只删本机 / 删前推送过一份 / 本地已删但云端保留） */
 export function bookDeleteToast(
   res: ProjectDeleteRes,
   name: string,
@@ -70,9 +62,7 @@ export function BookDeleteDialog({
   onDeleted,
   onOpenChange,
 }: {
-  /** 非 null = 打开（受控：删除目标由书架页持有） */
   book: BookDeleteTarget | null;
-  /** 删除成功后由调用方收敛：刷新书架；删的是当前书时回书架并清项目/云端镜像 */
   onDeleted: (book: BookDeleteTarget) => void;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -81,13 +71,11 @@ export function BookDeleteDialog({
   const [error, setError] = useState<string | null>(null);
   const view = bookDeleteConfirmView(error);
 
-  /** 清本地状态（关闭与成功后都走它）：下次打开是干净的一遍 */
   function resetLocal() {
     setError(null);
     setDeleteRemote(BOOK_DELETE_REMOTE_DEFAULT);
   }
 
-  /** 关闭路径（Esc / 遮罩 / 取消）；删除在途不许关（在途请求与框状态不许错位） */
   function close() {
     if (deleting) return;
     resetLocal();

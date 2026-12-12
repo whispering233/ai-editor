@@ -1,64 +1,22 @@
-/* 块编辑器（@blocknote/*）的**唯一改色入口**（契约：docs/ui/DESIGN.md §Colors「块编辑器（--bn-*）」）。
-   调用点不得写 --bn-* 覆盖、不得内联色值（守卫 design-discipline.test.ts 的 hardcoded-color 扫色值）。
-
-   变量名清单（装包后从 node_modules 核出，**只映射文档登记表里有的**；未列出的库内变量保留库默认）：
-   `@blocknote/react/src/editor/styles.css` 定义默认值（浅色段 + `.bn-root[data-color-scheme="dark"]` 段）：
-     --bn-colors-editor-text / --bn-colors-editor-background
-     --bn-colors-menu-text / --bn-colors-menu-background
-     --bn-colors-tooltip-text / --bn-colors-tooltip-background
-     --bn-colors-hovered-text / --bn-colors-hovered-background
-     --bn-colors-selected-text / --bn-colors-selected-background
-     --bn-colors-border / --bn-colors-side-menu / --bn-colors-highlights-<色>-text|background
-     --bn-font-family（另有派生/尺寸类变量 --bn-border-radius*、--bn-shadow-*、--bn-border、
-     --bn-table-handle-size、--bn-table-widget-size、--bn-ui-base-z-index、--bn-mobile-keyboard-offset、
-     --bn-source-popup-anchor：不映射，吃库默认）
-   映射目标全部是 antd token（--ant-*，经 <html class="ai-editor-theme"> 全局可用）或 index.css 的
-   语义变量（--accent = surface-muted / --border = hairline）——不写任何色值 ⇒ 深浅两态由 antd 双算法跟随。
-
-   选择器：浅色态挂 .bn-root 即可；深色态库自己有一段 `.bn-root[data-color-scheme="dark"]` 默认值
-   （#cfcfcf 一批），**必须与它同特异性且后加载**才压得住——故把 dark 选择器并列写进同一张表
-   （映射值两态同源，不复制两份色值，DESIGN.md 的两态映射表由此兑现）。 */
 .bn-root,
 .bn-root[data-color-scheme="dark"] {
   --bn-colors-editor-text: var(--ant-color-text);
   --bn-colors-editor-background: var(--ant-color-bg-container);
   --bn-colors-menu-text: var(--ant-color-text);
   --bn-colors-menu-background: var(--ant-color-bg-container);
-  /* tooltip-text / tooltip-background / hovered-text / selected-background：@blocknote 0.54.2 只声明不读取（var() 命中 0），已删；selected-text 与 hovered-background 库内确有读取，保留。 */
-  --bn-colors-hovered-background: var(--accent); /* = surface-muted（colorFillTertiary） */
+  --bn-colors-hovered-background: var(--accent);
   --bn-colors-selected-text: var(--ant-color-text);
-  --bn-colors-border: var(--border); /* 结构描边 = hairline（colorBorderSecondary） */
-  --bn-colors-side-menu: var(--ant-color-text-quaternary); /* 块手柄/加号 */
-  /* --bn-colors-highlights-*（高亮/颜色选项）：**有意不映射**——留库自带色板（DESIGN.md 登记表） */
-  --bn-font-family: var(--font-sans); /* 这是**界面 chrome** 的字体（工具条 / 浮层 / 菜单）；写作面字体不走这里（见下面 .bn-container .bn-editor） */
+  --bn-colors-border: var(--border);
+  --bn-colors-side-menu: var(--ant-color-text-quaternary);
+  --bn-font-family: var(--font-sans);
 }
 
-/* ── 写作面偏好：字体 / 字号 / 行高（卡 13.2）──────────────────────────────────────
-   契约：DESIGN.md §Colors「写作面偏好」——`--writing-font-size` / `--writing-line-height` 由调用侧
-   （document-editor.tsx 经 BlockNoteView 的 style，落在 .bn-root.bn-container 上）给出，本文件只做**间接引用**
-   （调用点不写 --bn-*，DESIGN.md 硬约束 ④）。`var()` 的 fallback = 库默认值 ⇒ 没设变量时观感与库一致
-   （fallback 不重复定义档位：档位常量的唯一定义处 = hooks/use-writing-prefs.ts）。
-
-   两个选择器的来历与特异性（装包构建产物核实：@blocknote/core/dist/style.css，v0.54.2）：
-   - 基准字号在 `.bn-default-styles{font-size:16px}`（该 class 挂在 `.bn-editor` 那个 contentEditable 上，
-     core 源码 `ee("bn-editor", t.defaultStyles ? "bn-default-styles" : "", …)`）；标题级别是 em 基准
-     （`[data-content-type=heading]{--level:3em}`…）⇒ 改基准字号标题同比缩放。
-   - 行高在 `.bn-block-outer{line-height:1.5}`：它**自带声明**，写在 .bn-editor 上会被它自己覆盖，必须钉在它身上。
-   - 两者都是单类（0,1,0）⇒ 这里用 `.bn-container …` 前缀凑到 0,2,0 压过；且本文件在
-     `@blocknote/ariakit/style.css` 之后引入（import 顺序，同 12.5 的深浅两态选择器口径），顺序上也占后。
-   深浅两态不相干（字号/行高不随主题变）⇒ 只有这一段声明，不复制两份。 */
 .bn-container .bn-editor {
-  /* 可编辑区自身延伸到底（同一 flex 链，见上方「写作面高度」）：点最后一行下方的空白即聚焦文末 */
   flex: 1 1 auto;
   font-size: var(--writing-font-size, 16px);
-  /* 库把基准字体写在 `.bn-default-styles{font-family:Inter,…}`（0,1,0）上，而该 class **就挂在 `.bn-editor` 身上**
-     ⇒ 正文元素自带的声明压过从 `.bn-root` 继承来的值，写作面字体只能落在正文元素上（本选择器 0,2,0 压过它）；
-     反过来若改 `--bn-font-family`（登记在 .bn-root）：既到不了正文，又会被工具条 / 库浮层继承成衬线 —— 两头错。 */
   font-family: var(--writing-font, var(--font-sans));
 }
 
-/* 库未给 codeBlock 设等宽（core/dist/style.css 里只有 `.bn-inline-content code{font-family:monospace}` 与源码弹窗的
-   monospace）⇒ 写作面字体落到正文后，代码块会跟着变衬线，这里钉住；inline `code` 库内已是 monospace，不动。 */
 .bn-container [data-content-type="codeBlock"] pre {
   font-family: ui-monospace, Consolas, monospace;
 }
@@ -67,23 +25,6 @@
   line-height: var(--writing-line-height, 1.5);
 }
 
-/* ── 写作面偏好：纸张 / 纹理 / 段首缩进（卡 13.3）─────────────────────────
-   契约：DESIGN.md §Colors「写作面偏好」的纸张 / 纹理 / 段首缩进三行。
-   - 纸张：`--paper-bg` 由调用侧（document-editor.tsx 经 BlockNoteView 的 style）**只在非默认档**给出，
-     值 = `var(--paper-cream)` / `var(--paper-warm)`（色值唯一定义处 = index.css，同 --tag-* 口径：浅/深两段）。
-     默认档**不给变量** ⇒ 下面两个 `var()` 的 fallback 兜回现行为（`--bn-colors-editor-background` = {colors.canvas}）。
-   - 落点为何两处（硬约束⑤：间接引用必须落在库自己也显式声明过的元素上）：
-     库在 `.bn-editor` 上自带 `background-color: var(--bn-colors-editor-background)`（ariakit/dist/style.css，0,1,0）
-     —— 那才是真正的**正文底**元素，只写 `.bn-container` 会被它自己的声明盖住（纸色根本渲染不出来）；
-     容器加上声明只为补工具条以外的容器面（工具条底在下面单独一条，跟同一张纸）。
-   - 纹理：重复线性渐变，**纯装饰**——间距是固定常量、**有意不与文本行对齐**（标题/列表/图片高度各异，
-     相位必然错开；真对齐要锁死行高与段距并禁用标题类块，得不偿失，DESIGN.md 已登记）。
-     线色 = `--ant-color-border-secondary`（= {colors.hairline}，实测线 vs 纸底 1.13–1.23:1）——
-     深浅两态同源，**不另造灰**。
-   - 段首缩进：只作用于段落块（`data-content-type="paragraph"` 下的 `.bn-inline-content`，
-     装包核实的 DOM 形状：`div.bn-block-content[data-content-type=paragraph] > p.bn-inline-content`）。 */
-/* 纹理间距常量（唯一出现处）：固定值，不随字号/行高变——装饰不参与排版（DESIGN.md：「不与文本行对齐」）。
-   `.reading-surface`（阅读页正文容器）与 `.bn-container` 共用同一常量：两处纹理几何由这一条声明统一。 */
 .bn-container,
 .reading-surface {
   --writing-paper-step: 28px;
@@ -97,7 +38,6 @@
   background-color: var(--paper-bg, var(--bn-colors-editor-background));
 }
 
-/* 横线（to bottom = 每格顶部一条线） */
 .bn-container[data-writing-paper="ruled"] .bn-editor,
 .reading-surface[data-writing-paper="ruled"] {
   background-image: repeating-linear-gradient(
@@ -107,7 +47,6 @@
   );
 }
 
-/* 网格 = 两层。CSS 里排在前面的层画在上面（同色 1px 线，交叉点无差别），两层同间距常量 */
 .bn-container[data-writing-paper="grid"] .bn-editor,
 .reading-surface[data-writing-paper="grid"] {
   background-image:
@@ -123,12 +62,6 @@
     );
 }
 
-/* ── 阅读页排版（2026-12）────────────────────────────────────────────────
-   契约：DESIGN.md `reading-page`「排版复用写作面偏好」。`.reading-surface` = 阅读页正文容器（普通 div，
-   不是块编辑器）：变量由页面经 `toWritingCssVars` 挂到本元素上（字体 / 字号 / 行高 / 可选 `--paper-bg`），
-   这里做**间接引用**。写作面上这些消费者只存在于 `.bn-*` 作用域，阅读列不补这组规则 ⇒ 变量声明了也没有
-   消费者（白底 + 默认字体，功能测试全绿）。**不套段首缩进**（阅读列用段间距，不应用 `data-writing-indent`）。
-   纸张底色 fallback 用 `--ant-color-bg-container`（`--bn-colors-editor-background` 只在 `.bn-root` 内有定义）。 */
 .reading-surface {
   background-color: var(--paper-bg, var(--ant-color-bg-container));
   font-family: var(--writing-font, var(--font-sans));
@@ -136,58 +69,33 @@
   line-height: var(--writing-line-height, 1.5);
 }
 
-/* 段首缩进两字符（中文小说惯例）：只段落，标题 / 列表 / 引用不受影响（属性值约定见 document-editor.tsx） */
 .bn-container[data-writing-indent="on"] [data-content-type="paragraph"] .bn-inline-content {
   text-indent: 2em;
 }
 
-/* ── 常显写作工具条（卡 13.1）──────────────────────────────────────────────
-   契约：DESIGN.md §Components「写作面（工具条 / 专注模式）」——几何 40px（4px 内边距 + 32px 档按钮）、
-   底 = 正文底、底部 1px 结构描边、无阴影、sticky 贴中栏内容区顶部。
-   唯一实现 = components/blocknote/editor-toolbar.tsx，它作为 `BlockNoteView` 的 children 渲染——在 DOM 里
-   排在编辑器**之后**（`.bn-container` 内、contentEditable 之外），故靠 flex `order:-1` 提到顶部。
-   色值全部走上面那批 `--bn-*`（含 `--bn-colors-editor-background`）：深浅两态同源，不写第二套值。 */
-/* ── 写作面高度 = 填满剩余视口（卡 15.1）────────────────────────────────────
-   契约：DESIGN.md §Components「写作面（工具条 / 专注模式）」的「写作面高度」条。
-   下面 `.bn-container` 与 `.bn-container .bn-editor` 各自的 `flex: 1 1 auto` **只靠页面的 flex 链生效**
-   （章节页 = `section: h-full` + 内层滚动容器 `flex min-h-0 flex-1 flex-col`（见 DESIGN.md §Layout「页头常驻」），且中栏滚动容器
-   `min-h-0 flex-1 overflow-y-auto` 给了确定高度 ⇒ `min-height:100%` 解析得出来）；
-   容器高度为 auto 时（参考资料详情页：编辑器父级是普通 block，非 flex item）无剩余空间可分配，
-   `flex` 不产生任何效果 ⇒ 那边外观不变。`min-height` 不封顶 ⇒ 长文照旧滚动。 */
 .bn-container {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
 }
 
-/* 用 `.bn-container` + 本类提高特异性，压掉 ariakit `.bn-ak-toolbar`（含它的 dark 变体）自带的
-   白底 / 阴影 / `.5rem` 圆角 / `overflow`。
-   **工具条不得成为自身滚动容器**（故下面必须显式写 `overflow: visible`）：`position: sticky` 已经让工具条
-   成为后代绝对定位元素的包含块（库给按钮挂 tooltip、块类型/颜色下拉挂 `.bn-ak-popover`），它一旦同时是
-   滚动容器（注意 `overflow-x: auto` 会把 `overflow-y: visible` 的计算值也变成 `auto`），这些浮层就被工具条
-   自己的盒子裁掉——实测 hover 按钮的 tooltip 整条落在工具条盒外（不可见），块类型下拉只剩 18px 高
-   （⇒「改块类型 / 改颜色」实际不可用）。库自带的浮动工具条 `.bn-ak-toolbar` 同样 `overflow:scroll` 却没事，
-   是因为它**没有 position** ⇒ 其 abspos 子元素的包含块在滚动容器之外。
-   窄幅因此不靠横向滚动，靠 `flex-wrap` 折行（工具条增高，不溢出/不裁切）。 */
 .bn-container .ai-writing-toolbar {
   order: -1;
   position: sticky;
   top: 0;
-  z-index: 1; /* 压住正文（静态内容）；库的浮动工具条与浮层走 portal + z-index 40/50，仍在上面 */
-  min-height: 40px; /* 单行 = 4px 内边距 + 32px 档按钮；折行时增高而非溢出 */
+  z-index: 1;
+  min-height: 40px;
   flex-wrap: wrap;
   align-items: center;
   padding: 4px;
-  gap: 4px; /* 折行时上下间距同值 */
+  gap: 4px;
   border-radius: 0;
-  background-color: var(--paper-bg, var(--bn-colors-editor-background)); /* 与正文底同源 ⇒ 纸上一色，不留异色带 */
+  background-color: var(--paper-bg, var(--bn-colors-editor-background));
   border-bottom: 1px solid var(--bn-colors-border);
   box-shadow: none;
   overflow: visible;
 }
 
-/* 工具条内的库按钮压到 32px 档（4px 内边距 + 32px = 40px，与 DESIGN.md 几何同构）；
-   宽度不锁死：块类型下拉要装「图标 + 当前块类型名 + 箭头」（库给它 200px 宽 / 1rem 内边距，工具条里太肥）。 */
 .bn-container .ai-writing-toolbar .bn-ak-button {
   height: 2rem;
   min-width: 2rem;
@@ -196,10 +104,6 @@
   border-radius: var(--bn-border-radius-small);
 }
 
-/* ── 行内补全的灰字（契约 = docs/ui/DESIGN.md `inline-suggestion`）────────────────────────
-   装饰层节点（`Decoration.widget` + contenteditable=false）：**不在文档里**，不可选中、不吃点击。
-   色 = `--ant-color-text-secondary`（不用 tertiary：它在纸张预设上只有约 4.2:1 / 4.0:1，
-   而灰字必须读得清才敢按 Tab）；深浅两态由 antd cssVar 跟随，**不写任何色值**。 */
 .ai-inline-suggestion {
   color: var(--ant-color-text-secondary);
   font-style: normal;
@@ -208,9 +112,6 @@
   white-space: pre-wrap;
 }
 
-/* 查找命中（`find-replace.ts` 的 `Decoration.inline`）：第四层临时装饰，压在其他三层之上。
-   其余命中 = 警示色淡底；当前命中 = 同色更深 + 1px 描边。**不新增色值**（色相取自 antd warning，
-   与批注的主色淡底不撞）；不吃点击 / 悬停（不挂事件，点击仍归批注、悬浮仍归实体）。 */
 .find-match {
   background-color: color-mix(in srgb, var(--ant-color-warning) 16%, transparent);
   border-radius: 2px;
@@ -220,29 +121,23 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ant-color-warning) 60%, transparent);
 }
 
-/* 批注高亮（`annotation-marks.ts` 的 Decoration.inline）：淡底 + 虚线，不落文档、不计字数。
-   色值全部走 token（`blocknote.css` 是 `--bn-*` 映射的唯一入口）；点中高亮 = 打开抽屉并定位 */
 .annotation-mark {
   background-color: color-mix(in srgb, var(--ant-color-primary) 12%, transparent);
   border-bottom: 1px dashed var(--ant-color-primary);
   cursor: pointer;
 }
 
-/* 实体高亮（`entity-marks.ts` 的 Decoration.inline）：点状下划线，不落文档、不计字数。
-   与批注的淡底 + 虚线区分（批注看底、实体看字下点线）；色值走 token。 */
 .entity-mark {
   text-decoration: underline dotted var(--ant-color-text-tertiary);
   text-underline-offset: 2px;
   cursor: help;
 }
 
-/* 从抽屉点行跳过来时闪一下：正文可能很长，只靠 scrollIntoView 作者看不出来落在哪 */
 .annotation-mark-flash {
   background-color: color-mix(in srgb, var(--ant-color-primary) 28%, transparent);
   transition: background-color 150ms ease-out;
 }
 
-/* 「等待中」占位：首字 1–3 秒才到，这段时间光标处必须有可见反馈，否则作者以为没按到 */
 .ai-inline-suggestion-pending {
   color: var(--ant-color-text-secondary);
   font-style: normal;
@@ -252,7 +147,6 @@
   animation: ai-inline-suggestion-pulse 1.4s ease-in-out infinite;
 }
 
-/* 只动透明度（不是文字颜色档位）：这是「还在等」的呼吸感，不是正文样式 */
 @keyframes ai-inline-suggestion-pulse {
   0%,
   100% {

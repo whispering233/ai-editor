@@ -1,4 +1,3 @@
-// 三段占比 / 显示名 / 千分位的展示派生（口径见 docs/ui/DESIGN.md `context-inspector`）
 import { describe, expect, it } from "vitest";
 import type { ContextReport } from "@whispering233/ai-editor-shared";
 import {
@@ -43,7 +42,6 @@ describe("layerShares", () => {
     expect(shares.map((share) => share.key)).toEqual(["system", "tools", "messages"]);
     expect(shares.map((share) => share.chars)).toEqual([900, 18_000, 100]);
     expect(shares.reduce((sum, share) => sum + share.percent, 0)).toBe(100);
-    // 工具声明是大头（实测 20 倍于提示词）
     expect(shares[1]!.percent).toBeGreaterThan(shares[0]!.percent);
   });
 

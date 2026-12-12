@@ -1,6 +1,3 @@
-// 查找条接线的源码守卫（仓内无 jsdom：装配点用源码扫描钉住，交互由浏览器核对）。
-// 契约 = docs/design/97-find-replace.md §2 / §6：装饰层挂在编辑器扩展里、`Mod+F` 判据单源、
-// 条挂在工具条第二行、`Esc` 三态链里查找条排在专注之前。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -57,7 +54,6 @@ describe("全部替换的留档接线", () => {
     expect(from).toBeGreaterThan(-1);
     expect(chapterEditor.slice(from, from + 200)).toContain("saveRef.current(text, { forceSnapshot })");
     expect(chapterEditor).toContain("replaceDisabled={saveState === \"saving\"}");
-    // 参考资料详情不注入 onReplaceAll ⇒ 不发 force_snapshot（无快照体系，见 97 §1）
     const referenceDetail = read("../../pages/ReferenceDetail.tsx");
     expect(referenceDetail).not.toContain("onReplaceAll");
   });
@@ -73,7 +69,6 @@ describe("Esc 三态链：查找条先于专注", () => {
   it("chapter-editor 的捕获阶段处理里 `findOpen` 分支在 `setFocusMode(false)` 之前", () => {
     const from = chapterEditor.indexOf("window.addEventListener(\"keydown\", onKeyDown, true)");
     expect(from).toBeGreaterThan(-1);
-    // 取该处理器的函数体（从 effect 起点到注册监听）
     const body = chapterEditor.slice(chapterEditor.lastIndexOf("useEffect", from), from);
     const findAt = body.indexOf("if (findOpen)");
     const focusAt = body.indexOf("setFocusMode(false)");

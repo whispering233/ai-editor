@@ -1,27 +1,13 @@
-// 自由练习列表页（`#/free`）渲染走查：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
-// 用 `react-dom/server` 直渲染。契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「自由练习列表」
-// + §Layout「中栏页头结构」（页头常驻模板）、`docs/api/120-api-practice.md`「自由练习」（列表项字段）。
-//
-// 覆盖：
-// - 页头常驻模板（`section` 全高 + 内容进内层可滚容器）+ 页头右端组 `[+ 新建题目]` `[让 AI 出题]`
-// - 平铺 `data-row`：题目（`truncate`；空题 = 「（待出题）」灰字、不占 tooltip）+ 四态徽标 + 相对时间
-// - 空态 = 「还没有练习篇——新建题目，或让 AI 出一题」；首帧 = 骨架（不误报「还没有」）
-// - 用户侧文案口径：不出现接口侧词（`60-practice.md` §4）
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { PracticePieceSummary } from "@whispering233/ai-editor-shared";
 import Free, { FreeList, FreePieceRow } from "./Free";
 
-/** 相对时间断言用（5 分钟前不会跨档：断言时距 < 6 分钟） */
 function minutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * 60_000).toISOString();
 }
 
-/**
- * SSR 会在相邻文本节点之间插 `<!-- -->`——断言前归一掉，避免把「同一句被拆成两段」误判成缺失
- * （同 `pages/practice.test.tsx` 惯例）。
- */
 function renderHtml(node: ReactElement): string {
   return renderToString(node).replace(/<!--[^>]*-->/g, "");
 }
@@ -89,7 +75,6 @@ describe("题目行（data-row：题目 + 四态徽标 + 相对时间）", () =>
     for (const [flags, label] of cases) {
       const html = renderHtml(<FreePieceRow piece={makePiece(flags)} />);
       expect(html, label).toContain(label);
-      // 同一行只挂一枚状态徽标（四态互斥，不并列）
       expect(html.match(/border-type-badge-border/g)).toHaveLength(1);
     }
   });
@@ -98,9 +83,8 @@ describe("题目行（data-row：题目 + 四态徽标 + 相对时间）", () =>
     const html = renderHtml(<FreePieceRow piece={makePiece()} />);
     expect(html).toContain("写一段雨夜的告别");
     expect(html).toContain("truncate");
-    expect(html).toContain("border-type-badge-border"); // type-badge 形态（TypeChip）
+    expect(html).toContain("border-type-badge-border");
     expect(html).toContain("5 分钟前");
-    // 用户侧文案口径：行里不得泄出接口侧字段名（此处才真能渲染出行）
     expect(html).not.toContain("topic_source");
     expect(html).not.toContain("topicSource");
   });
@@ -116,6 +100,6 @@ describe("题目行（data-row：题目 + 四态徽标 + 相对时间）", () =>
   it("整行 = 进该篇详情的链接（`#/free/:pieceId`）", () => {
     const html = renderHtml(<FreePieceRow piece={makePiece({ id: "pf-7" })} />);
     expect(html).toContain('<a href="#/free/pf-7"');
-    expect(html).toContain("hover:bg-muted"); // data-row 行 hover（surface-soft）
+    expect(html).toContain("hover:bg-muted");
   });
 });

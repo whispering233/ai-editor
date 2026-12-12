@@ -1,15 +1,6 @@
-// 作品体检页的展示投影（纯函数；SSR 测试直接覆盖，不在 JSX 里拼判断）。
-//
-// 输入 = 端点响应 `DiagnosticsHealthRes`；输出 = 四个固定区块 + 每行统一形状：
-// - 严重级只用于图标 / 字色，不把 `severity` 这个词暴露给用户；
-// - 引用统一成 `{ label, to }`，路由由 `entityDetailPath` / `#/outline/:id` / `#/hooks/:id` 派生；
-// - 物理删除的端点（danglingRelations）不给引用 chip（名字取不到，不伪造）；
-// - 区块顺序固定 = 关系矛盾 / 档案矛盾 / 孤立与幽灵 / 伏笔健康；空块保留（「检查跑过了」的信号）。
-
 import type { DiagnosticsHealthRes, DiagnosticsSeverity } from "@whispering233/ai-editor-shared";
 import { entityDetailPath } from "./entity-paths";
 
-/** 用户侧严重级文案（可访问名用；不出现「severity」这类设计侧词） */
 export const DIAGNOSTICS_SEVERITY_LABEL: Readonly<Record<DiagnosticsSeverity, string>> = {
   error: "确定矛盾",
   warning: "待确认",
@@ -17,7 +8,6 @@ export const DIAGNOSTICS_SEVERITY_LABEL: Readonly<Record<DiagnosticsSeverity, st
 
 export interface DiagnosticsRef {
   label: string;
-  /** 不含 `#`（RefChip 负责补 hash） */
   to: string;
 }
 
@@ -46,7 +36,6 @@ const chapterRef = (id: string, label: string): DiagnosticsRef => ({
   to: `/outline/${id}`,
 });
 
-/** 四个固定区块（顺序与文案 = DESIGN.md `diagnostics-page`） */
 export function buildDiagnosticsSections(data: DiagnosticsHealthRes): DiagnosticsSection[] {
   const { groups } = data;
 
@@ -78,7 +67,6 @@ export function buildDiagnosticsSections(data: DiagnosticsHealthRes): Diagnostic
       key: `orphan:delta:${item.id}`,
       severity: item.severity,
       description: item.description,
-      // 触发节点 / 目标端点可能已删除，且没有展示名——不渲染引用 chip
       refs: [],
     })),
     ...groups.orphans.danglingRelations.map((item) => ({

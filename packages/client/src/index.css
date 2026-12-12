@@ -1,6 +1,3 @@
-/* Tailwind 4 CSS-first 入口（无 tailwind.config.js，architecture.md 技术栈约定） */
-/* 主题 tokens 契约：语义变量映射 antd cssVar tokens（ConfigProvider cssVar 模式，
-   浅/深双算法动态注入）；颜色一律经 antd token——禁硬编码色值（FOUC 兜底色为唯一例外） */
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -24,20 +21,11 @@
 }
 
 @theme inline {
-  /* 系统字体栈（DESIGN.md §Typography：不下载 web 字体，本地优先离线可用）——
-     全站单一无衬线栈，无例外（衬线已退役：T1 删 --font-serif / --font-heading，
-     T10 删除无消费者的书封取色模块） */
   --font-sans: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
-  /* 行分隔（DESIGN.md §Colors：hairline-soft = antd `colorSplit`）——列表行 / 表格内线的**唯一** Tailwind 写法；
-     此前各处用 `divide-border/70` 手工近似，深浅两态与 `colorSplit` 不等价 */
   --color-hairline-soft: var(--ant-color-split);
-  /* 通用 diff（`text-diff`：提示词对比与章历史）的两档行底色：只映射 antd 的语义背景档，
-     深色态随算法重注入 `--ant-*` 自动跟随——不另存深色值（DESIGN.md §Components `text-diff`）*/
-  /* 正文 / UI 文案里的**链接**字色（DESIGN.md §Colors「Link」）——链接是蓝的、按钮是墨的。
-     此前多处写成 `text-primary`（墨），与 `colorLink` 契约相反；单向语义值，深色态随 antd 算法重注入。*/
   --color-link: var(--ant-color-link);
   --color-diff-add-bg: var(--ant-color-success-bg);
   --color-diff-remove-bg: var(--ant-color-error-bg);
@@ -53,72 +41,38 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  /* 圆角档 = DESIGN.md §Shapes（4/6/8 与 antd borderRadiusSM/base/LG 一致）——
-     不再用 calc(--radius * k) 派生（旧值 9.6/7.7/5.8 与文档不符）；
-     xl/2xl/3xl/4xl（12/16/24/32）随组件收敛到 antd 后已无消费者，T10 删除 */
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
-  /* 标签 tint 三色（DESIGN.md §Colors 标签色；浅色底 + 墨字，最低 8.80:1）——tint 不是 antd token
-     （无法从 seed 派生），因此色调定义在 CSS（本文件与 AntdProvider 并列 = 设计系统仅有的两处色值定义点 */
   --color-tag-sky: var(--tag-sky);
   --color-tag-sage: var(--tag-sage);
   --color-tag-yellow: var(--tag-yellow);
-  /* 码字热力绿色阶（GitHub 贡献图口径；chart 专用，不参与状态语义） */
   --color-heat-1: var(--heat-1);
   --color-heat-2: var(--heat-2);
   --color-heat-3: var(--heat-3);
   --color-heat-4: var(--heat-4);
-  /* 类型徽标边框色（描边式 chip；底/字随主题翻转；大纲层级双档：卷 = 默认红褐 / 章·场 = soft 软灰）；
-     人物页「角色定位」字色（两态不同值）*/
   --color-type-badge-border: var(--type-badge-border);
   --color-type-badge-border-soft: var(--type-badge-border-soft);
   --color-character-role: var(--character-role);
-  /* 错误文案色（`field-error` / `save-error`）：不能直接用 `text-destructive`——antd 的 `colorError`
-     在浅色 layout 底（`#f6f5f4`）上只有 4.14:1、深色容器底上 3.61:1，均不达 WCAG AA 小字号 4.5:1。
-     本对值实测：浅 `#c02828` → 白底 5.87 / 灰底 5.39；深 `#f06a63` → 容器 5.39 / 布局 5.82 /
-     首帧底 6.09。**不改 `colorError` 本体**（它还管危险按钮与警告图标）。
-     对比度断言见 `components/antd-tokens.test.ts`（直读本文件的变量，不另存一份色值）*/
   --color-error-text: var(--error-text);
-  /* 警告文案色（作品体检页 warning 行）：白底 3.77:1 的 `colorWarning` 不能当 12px 字色；
-     本对值实测：浅 `#a34700` → 白底 6.07 / 页面灰底 5.58 / 卡片灰底 5.25；深 `#f0a252` →
-     容器 7.75 / 布局 8.37 / 首帧底 7.20。只在体检页消费（DESIGN.md §Colors「Warning text」）*/
   --color-warning-text: var(--warning-text);
 }
 
-/* 标签 tint 色值（浅色 = DESIGN.md §Colors 登记值；深色 = 同色相 20% 不透明度叠在深色面板上
-   ——保留色相又不刺眼，字色随 --foreground 变 81% 白；2026-09 收到 3 档时验算：叠色合成底 + 81% 白字 5.96–6.18 均达标）。
-   分配规则见 lib/tag-tint.ts（名称 hash 取模 3，同名恒同色）。*/
 :root {
   --tag-sky: #cce9fc;
   --tag-sage: #d1e2c4;
   --tag-yellow: #ffd800;
-  /* 码字热力绿色阶：GitHub 浅色贡献图（heat-1 最浅 → heat-4 最深）；0 档走 surface-muted */
   --heat-1: #9be9a8;
   --heat-2: #40c463;
   --heat-3: #30a14e;
   --heat-4: #216e39;
-  /* 类型徽标边框（描边式 chip）：两态同一值——1px 线在灰底上需 ≥3:1 才可见（浅底 3.61 / 深底 3.34）。
-     底与字不在这里定义：底 = --accent（surface-muted）、字 = --foreground，两者都随主题翻转 */
   --type-badge-border: #d94a4a;
-  /* 大纲层级第二档（章/场）：软灰表达「下一级」，不是禁用——两态取值见 DESIGN.md §Colors `type-badge`
-     （浅底 3.92:1 / 深底 4.84:1）；卷、状态徽标与其它枚举类型仍用上面的红褐 */
   --type-badge-border-soft: #787671;
-  /* 人物页左栏「角色定位」字色（浅色态加深到 4.93:1；深色态换回原橙 6.24:1）*/
   --character-role: #b4551f;
-  /* 错误文案色（深浅两态的分工见 `@theme inline` 的说明）*/
   --error-text: #c02828;
-  /* 警告文案色（作品体检页 warning 行；对比度断言见 antd-tokens.test.ts）*/
   --warning-text: #a34700;
-  /* 写作面纸张（DESIGN.md §Colors「写作面偏好」，浅色 = 登记值 colors.paper-cream / paper-warm）——
-     色值唯一定义处就在这里（同 --tag-* 口径）；CSS 侧只有 blocknote.css 消费（`--paper-bg` 的间接引用），
-     变量本体由 use-writing-prefs 经 style 下传，
-     不进项目文件 / 备份 / 云同步（偏好本体只落 localStorage）*/
   --paper-cream: #fbf7ee;
   --paper-warm: #f2f0eb;
-  /* 浮层遮罩与阴影（DESIGN.md §Elevation 登记值）——定义在 CSS 而不是组件里：
-     design-discipline 的 hardcoded-color 守卫只放行 AntdProvider，dialog.tsx 只能写 var()。
-     `--float-shadow` 与 dropdown-panel / toast 同值；遮罩两态同值（不随主题加深） */
   --modal-mask: rgb(0 0 0 / 0.1);
   --float-shadow: 0 8px 24px rgb(15 15 15 / 0.1);
 }
@@ -127,29 +81,18 @@
   --tag-sky: rgb(204 233 252 / 0.2);
   --tag-sage: rgb(209 226 196 / 0.2);
   --tag-yellow: rgb(255 216 0 / 0.2);
-  /* 码字热力绿色阶：GitHub 深色贡献图（低档暗 → 高档亮，保证深底可辨） */
   --heat-1: #0e4429;
   --heat-2: #006d32;
   --heat-3: #26a641;
   --heat-4: #39d353;
   --character-role: #ef8354;
-  /* 错误文案色（深色态）：容器底 #202020 上 5.39:1、布局底 #191919 上 5.82:1 */
   --error-text: #f06a63;
-  /* 警告文案色（深色态）：容器底 7.75:1、布局底 8.37:1、首帧底 7.20:1 */
   --warning-text: #f0a252;
-  /* 章节层级徽标软灰：深底上浅灰（vs 深底 4.84:1）；浅色态见 :root */
   --type-badge-border-soft: rgba(255, 255, 255, 0.51);
-  /* 纸张深色值 = 「暖色深色纸」推断值（DESIGN.md §Known gaps：「纸张深色值未与实机比对」）——
-     观感不对只改这一处，别去动 blocknote.css 的引用 */
   --paper-cream: #221f19;
   --paper-warm: #262522;
 }
 
-/* 浅色 = antd defaultAlgorithm tokens（cssVar 映射）：--ant-* 由 ConfigProvider 注入到「组件级 class
-   作用域」，靠 <html class="ai-editor-theme">（= AntdProvider 的 CSS_VAR_KEY）把同一份变量带到 :root
-   ——脱钩即全站语义色集体变透明（守卫 cssvar-scope 锁两处字面量；见 DESIGN.md §Colors 踩坑段）。
-   **不要再照抄 shadcn 模板的 sidebar-* / secondary / card-foreground**：那三组 2026-11 随模板残留删除
-   （左栏走 bg-background + border-border），dead-token 守卫会拦住无消费者的新变量 */
 :root {
   color-scheme: light;
   --background: var(--ant-color-bg-layout);
@@ -164,25 +107,19 @@
   --accent: var(--ant-color-fill-tertiary);
   --accent-foreground: var(--ant-color-text);
   --destructive: var(--ant-color-error);
-  --border: var(--ant-color-border-secondary); /* 结构描边（card/表格/分栏）= hairline；交互描边用 --input */
-  --input: var(--ant-color-border); /* 交互描边 = hairline-strong（输入框/次级按钮） */
+  --border: var(--ant-color-border-secondary);
+  --input: var(--ant-color-border);
   --ring: var(--ant-color-primary);
 }
 
-/* 深色 = antd darkAlgorithm tokens（切算法后由 antd 重新注入到同一 class 作用域；此处只放
-   color-scheme 与 tint 深色值——tint 不是 antd token，必须自己给深色态） */
 .dark {
   color-scheme: dark;
 }
 
-/* FOUC 首帧兜底（antd cssVar 注入前）：深色用户先见深底，防闪白 */
 html.dark body {
   background-color: #141414;
 }
 
-/* 减少动态效果（DESIGN.md §Do）：系统开启「减少动态效果」时关掉骨架脉冲与过渡。
-   唯一实现 = 这一块，不逐组件加 `motion-reduce:` 类（散落会漏、且 antd 自身的过渡管不到）。
-   时长取 0.01ms 而不是 0：保留 transitionend / animationend 事件的触发语义。 */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -1,17 +1,3 @@
-// 自由练习详情页（`#/free/:pieceId`）SSR 走查：仓内无 jsdom/@testing-library（既有纪律：
-// 不引新依赖），用 `react-dom/server` 直渲染纯展示层。
-// 契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「自由练习详情」（页头 title = 题目、空题写「待出题」；
-// 三段 = 题目卡（空题态 `[让 AI 出题]` + 一行 `caption-text` 引导）→ 我的稿 → 点评卡；
-// 点评卡依据侧标签 = 「风格特征」）+ §Layout「中栏页头结构」；
-// `docs/api/120-api-practice.md`「自由练习」（详情字段 / 稿件上限 / 卡体形状）。
-//
-// 覆盖：
-// - 页头：题目非空 → 用它（去首尾空白）+ `truncateTitle`；空题 → 「待出题」；未加载 → 「自由练习」
-// - 三段纵向在渲染；题目卡只读（唯一 `textarea` 是我的稿）
-// - 空题态 = 引导一行 + `[让 AI 出题]`；有题态不出现该按钮，`brief` 空则整块「写作要求」不渲染
-// - 我的稿的字体 / 字号 / 行高来自 `--writing-*`（按非默认档断言），**不出现 `--paper-bg`**
-// - 点评卡**复用仿写页卡面**：仅依据侧标签变「风格特征」（「你的写法 / 引用 / 建议」三行不动）
-// 点评 / 出题触发与 saving 态由容器（真实请求）承担 ⇒ 这里只断言按下前的可点性（`disabled` 三态）。
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -29,7 +15,6 @@ import FreeDetail, {
 import { canRequestPracticeReview } from "../lib/practice";
 import { DEFAULT_WRITING_PREFS, type WritingPrefs } from "../hooks/use-writing-prefs";
 
-/** SSR 在相邻文本节点之间插 `<!-- -->`（数字与「 字」是两段）——断言前归一掉 */
 function renderHtml(node: ReactElement): string {
   return renderToString(node).replace(/<!--[^>]*-->/g, "");
 }
@@ -45,7 +30,6 @@ const DETAIL: PracticePieceDetail = {
   updatedAt: "2026-10-01T11:00:00Z",
 };
 
-/** 非默认写作面偏好：字号 20 / 行高 1.8 / 宋体 / 米黄纸——用来证明「参数真的被消费」且纸张不参与 */
 const PREFS: WritingPrefs = {
   ...DEFAULT_WRITING_PREFS,
   font: "song",
@@ -74,12 +58,10 @@ function render(overrides: Partial<Parameters<typeof FreePieceSections>[0]> = {}
   );
 }
 
-/** 渲染出的 textarea（题目卡不得有；「我的稿」恒有且只有一个） */
 function textareas(html: string): string[] {
   return [...html.matchAll(/<textarea[\s\S]*?<\/textarea>/g)].map((match) => match[0]);
 }
 
-/** 含某文案的那个 button 元素（antd Button 的可用性开关 = 元素上的 `disabled`） */
 function buttonHtml(html: string, label: string): string {
   const index = html.indexOf(label);
   expect(index, label).toBeGreaterThan(0);
@@ -90,7 +72,7 @@ describe("页头（题目 → 标题；空题 → 「待出题」）", () => {
   it("题目非空 → 标题 = 题目（去首尾空白）+ `truncateTitle`", () => {
     const html = renderHtml(<FreeHeader detail={{ ...DETAIL, topic: "  写一段雨夜的告别  " }} />);
     expect(html).toContain("写一段雨夜的告别");
-    expect(html).not.toContain("写一段雨夜的告别  "); // 尾随空白不落到标题
+    expect(html).not.toContain("写一段雨夜的告别  ");
     expect(html).toContain("truncate");
   });
 
@@ -111,7 +93,7 @@ describe("页头（题目 → 标题；空题 → 「待出题」）", () => {
       <FreeHeader detail={DETAIL} action={<button type="button">探针</button>} />,
     );
     expect(html).toContain("探针");
-    expect(html).toContain("ml-auto"); // 页头右侧操作区容器
+    expect(html).toContain("ml-auto");
     expect(renderHtml(<FreeHeader detail={DETAIL} />)).not.toContain("探针");
   });
 });
@@ -156,11 +138,9 @@ describe("详情三段（题目卡 → 我的稿 → 点评卡）", () => {
     expect(html).toContain("--writing-font-size:20px");
     expect(html).toContain("--writing-line-height:1.8");
     expect(html).toContain("--writing-font:");
-    // textarea 侧只做间接引用（不写死 px / 字体栈）
     expect(html).toContain("font-size:var(--writing-font-size)");
     expect(html).toContain("font-family:var(--writing-font)");
     expect(html).toContain("line-height:var(--writing-line-height)");
-    // 纸张是块编辑器写作面的语义：练习稿不着纸（偏好里选了米黄也不给）
     expect(html).not.toContain("--paper-bg");
     expect(html).not.toContain("paper-cream");
   });
@@ -180,7 +160,6 @@ describe("详情三段（题目卡 → 我的稿 → 点评卡）", () => {
   it("保存失败可见（不静默）：错误条 + 重试", () => {
     const html = render({ saveError: "参数校验失败" });
     expect(html).toContain("参数校验失败");
-    // antd 在两字中文之间插空格（「重 试」）⇒ 正则断言
     expect(html).toMatch(/重\s*试/);
   });
 });
@@ -189,7 +168,7 @@ describe("空题态（引导一行 + [让 AI 出题]）", () => {
   it("空题 → 一行 `caption-text` 引导 + `[让 AI 出题]` 按钮", () => {
     const html = render({ detail: { ...DETAIL, topic: "", brief: "" } });
     expect(html).toContain("这一篇还没有题目——让 AI 出一题，题目写好会显示在这里");
-    expect(html).toContain("text-muted-foreground"); // caption 档
+    expect(html).toContain("text-muted-foreground");
     expect(html).toContain("让 AI 出题");
   });
 
@@ -214,7 +193,6 @@ describe("「让 AI 点评」可点性（有已保存且非空的稿件才可点
   });
 
   it("输入框有未保存改动 → 谓词判 `canReview=false`，禁点（生成在途同样禁点）", () => {
-    // 真实场景：库里的稿是 A，输入框里是 B（未保存）⇒ AI 读的会是旧稿，禁点
     const canReview = canRequestPracticeReview(DETAIL, `${DETAIL.draft}又添一句`);
     expect(canReview).toBe(false);
     expect(buttonHtml(render({ canReview }), "让 AI 点评")).toContain("disabled");
@@ -248,7 +226,6 @@ describe("点评卡渲染（复用仿写页卡面，仅依据侧标签变「风�
     for (const label of ["风格特征", "你的写法", "引用", "建议"]) {
       expect(html, label).toContain(label);
     }
-    // 依据侧 = 风格说明（不是范文）⇒ 该行标签不得回落到仿写口径
     expect(html).not.toContain("范文特征");
     expect(html).toContain("短句为主");
     expect(html).toContain("把长句拆开");
@@ -260,7 +237,7 @@ describe("点评卡渲染（复用仿写页卡面，仅依据侧标签变「风�
     });
     expect(html).toContain("我的稿「雨下了一夜，我们没有说再见。」");
     expect(html).toContain("风格说明「少用修饰」");
-    expect(html).not.toContain("范文「"); // 自由练习的依据是风格说明，不得回落成仿写侧来源词
+    expect(html).not.toContain("范文「");
     expect(html).not.toContain("<mark");
   });
 });
@@ -283,6 +260,6 @@ describe("整页态（篇不存在 / 加载失败）", () => {
     const html = renderHtml(<FreeDetail pieceId="pf-1" />);
     expect(html).toContain("flex h-full min-h-0 flex-col");
     expect(html).toContain("flex min-h-0 flex-1 flex-col overflow-y-auto");
-    expect(html).toContain("自由练习"); // 详情未到时的页头标题
+    expect(html).toContain("自由练习");
   });
 });

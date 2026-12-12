@@ -1,11 +1,6 @@
-// 调试页「提示词」卡的 SSR 走查（仓内无 jsdom ⇒ 只渲染纯展示层 `PromptOverrideView`，
-// 请求与状态机由容器 `PromptOverrideCard` 承担）。契约 = docs/ui/DESIGN.md `debug-page`：
-// 只读态 / 编辑态分离、「自定义」显式动作、「恢复默认」恒显示（未覆盖时禁用）、脏才可保存、坏文件报警。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-// x-markdown 的 CJS lib 包内 require css，vitest node 直跑会 SyntaxError——mock 为纯文本渲染
-// （真实渲染路径由 vite build 与浏览器核对，先例见 `chat-panel.test.tsx` / `author-intro.test.tsx`）
 vi.mock("@ant-design/x-markdown", () => ({
   default: ({ children }: { children?: string }) => children ?? null,
 }));
@@ -44,7 +39,6 @@ interface ViewOptions {
   overrides?: Partial<ProjectPromptsPayload>;
 }
 
-/** 渲染视图（SSR 在相邻文本节点间插 `<!-- -->`，断言前归一掉） */
 function render(options: ViewOptions = {}): string {
   const data: ProjectPromptsPayload = { ...DATA, ...options.overrides };
   const overrideCount = data.keys.filter((key) => data.prompts[key] !== undefined).length;
@@ -80,7 +74,6 @@ function render(options: ViewOptions = {}): string {
   ).replace(/<!--[^>]*-->/g, "");
 }
 
-/** 含指定文案的按钮起始标签（antd 两字按钮会插空格：`保 存` / `恢 复 默 认`） */
 function buttonTag(html: string, label: string): string {
   const pattern = new RegExp(label.split("").join("\\s*"));
   const match = pattern.exec(html);
@@ -88,7 +81,6 @@ function buttonTag(html: string, label: string): string {
   return html.slice(0, match!.index).split("<button").pop() ?? "";
 }
 
-/** 提示词文本框（唯一的 textarea 带 aria-label；弹窗不在本视图内） */
 function textareaTag(html: string): string {
   const match = /<textarea[^>]*aria-label="[^"]+提示词"[^>]*>/.exec(html);
   expect(match).not.toBeNull();
@@ -101,7 +93,6 @@ describe("PromptOverrideView · 只读态", () => {
     expect(html).toContain("NOVEL_BUILTIN");
     expect(html).toContain("内置");
     expect(html).toContain("自定义");
-    // 只读面 = 排版/原文两档，TextArea 只出现在编辑态（AGENTS.md 的 text-block 口径）
     expect(html).not.toContain("<textarea");
     expect(html).not.toContain("与内置对比");
   });
@@ -126,7 +117,6 @@ describe("PromptOverrideView · 只读态", () => {
 
   it("状态行同时给内置与当前字数", () => {
     const html = render({ overrides: { prompts: { novel: "短" } } });
-    // antd / SSR 会插 `<!-- -->`（已归一），这里只断两段文案与各自的数字
     expect(html).toContain("内置 21 字");
     expect(html).toContain("当前 1 字");
   });
@@ -139,7 +129,6 @@ describe("PromptOverrideView · 只读态", () => {
     expect(buttonTag(html, "编辑")).toBeTruthy();
     expect(buttonTag(html, "恢复默认")).toBeTruthy();
     expect(buttonTag(html, "与内置对比")).toBeTruthy();
-    // 原「查看内置原文」弹窗已删除（- 行即内置原文）
     expect(html).not.toContain("查看内置原文");
   });
 
@@ -174,9 +163,8 @@ describe("PromptOverrideView · 编辑态与校验", () => {
     const html = render({ draft: { editing: true, text: "过滤掉旧值" }, dirty: true });
     expect(textareaTag(html)).not.toMatch(/readOnly/i);
     expect(html).toContain("过滤掉旧值");
-    expect(html).toMatch(/取\s*消/); // antd 两字按钮插空格：`取 消`
+    expect(html).toMatch(/取\s*消/);
     expect(html).toContain("保存后下一轮对话生效");
-    // 编辑态：不出现视图切换 / 对比 / 恢复（它们都是只读态的事）
     expect(html).not.toContain("与内置对比");
     expect(html).not.toContain("恢复默认");
     expect(html).not.toContain("原文");
@@ -185,7 +173,6 @@ describe("PromptOverrideView · 编辑态与校验", () => {
   it("保存按钮：脏才可点（未改动 / 保存中均禁用）", () => {
     expect(buttonTag(render({ dirty: false }), "保存")).toContain("disabled");
     expect(buttonTag(render({ dirty: true }), "保存")).not.toContain("disabled");
-    // antd 的 loading 不会给按钮加 disabled 属性（运行时截点击），只加 `ant-btn-loading` 类
     expect(buttonTag(render({ dirty: true, saving: true }), "保存")).toContain("ant-btn-loading");
   });
 
@@ -229,7 +216,7 @@ describe("sourceLabel（来源徽标单源）", () => {
 
   it("无覆盖一律「内置」；有覆盖按开关分「自定义 / 已停用」", () => {
     expect(sourceLabel(undefined, true)).toBe("内置");
-    expect(sourceLabel(undefined, false)).toBe("内置"); // 没覆盖时开关无意义，不谎报「已停用」
+    expect(sourceLabel(undefined, false)).toBe("内置");
     expect(sourceLabel("自定义文本", true)).toBe("自定义");
     expect(sourceLabel("自定义文本", false)).toBe("已停用");
   });

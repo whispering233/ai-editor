@@ -1,7 +1,3 @@
-// 设置页「高级 → 本机配置文件」编辑器（见 docs/api/90-api-settings.md）：整份 JSON 文本直编，不为每份 pi 配置做表单。
-// - 四份文件的白名单在 shared `CONFIG_FILE_NAMES`，展示登记在 `lib/config-files.ts`。
-// - 保存前服务端按 **pi 的读口径** 校验，失败 400 且不写盘；本组件必须保留用户输入并展示服务端文案。
-// - 明文凭据只在这个本机回环端点回传：文本框里就是原文，不做掩码（掩码挡不住响应体，只会挡住用户）。
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, Segmented } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
@@ -27,7 +23,6 @@ import { useUiStore } from "../../stores/ui";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
 
-/** 拉取失败 / 网络错误的统一文案 */
 function messageOf(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
@@ -38,22 +33,18 @@ export function ConfigFileEditor() {
   const [files, setFiles] = useState<FileStateMap>({});
   const [saving, setSaving] = useState(false);
 
-  /** 只在读当前槽位时用它（不放进 effect 依赖，避免「拉取→setState→再拉取」的自激） */
   const filesRef = useRef<FileStateMap>(files);
   filesRef.current = files;
 
   const state = stateOf(files, active);
   const entry = configFileEntry(active);
   const dirty = fileDirty(state);
-  // 离开守卫看**四个槽位全休**，不是当前槽位：切到别的槽再离开，前一个槽的草稿同样会丢
   useRegisterDirty(Object.values(files).some(fileDirty));
 
-  /** 按名字更新一个槽位（函数式更新：并发保存/拉取不会互相覆盖） */
   function update(name: ConfigFileName, fn: (prev: FileState) => FileState): void {
     setFiles((prev) => ({ ...prev, [name]: fn(stateOf(prev, name)) }));
   }
 
-  // 首次进入 / 上次拉取失败的槽位才去读；已经就绪的槽位不再重读（保留用户草稿）
   useEffect(() => {
     const slot = stateOf(filesRef.current, active);
     if (slot.status === "ready" || slot.status === "loading") return;
@@ -71,14 +62,12 @@ export function ConfigFileEditor() {
     return () => {
       cancelled = true;
     };
-    // 依赖只留 active：槽位状态经 filesRef 读，避免「拉取 → setState → 再拉取」的自激
   }, [active]);
 
   async function handleSave(): Promise<void> {
     if (saving || !dirty) return;
     setSaving(true);
     try {
-      // 保存前先重读：另一表单 / 别的窗口可能刚写过同一份文件，旧快照整份回写会静默抹掉它
       const current = await getConfigFile(active);
       if (configFileChanged(state.saved, current.content)) {
         update(active, (prev) => fileSaveFailed(prev, CONFIG_STALE_MESSAGE));
@@ -88,14 +77,12 @@ export function ConfigFileEditor() {
       update(active, fileSaved);
       showToast(`${active} 已保存，立即生效`);
     } catch (err) {
-      // 400 = 校验失败（服务端文案已说明哪一行哪里不对）：保留输入，展示原文
       update(active, (prev) => fileSaveFailed(prev, messageOf(err, "保存失败，请重试")));
     } finally {
       setSaving(false);
     }
   }
 
-  /** 显式重新读取当前槽位：dirty 时先确认（确认后用磁盘原文覆盖草稿，不保留本地输入） */
   async function requestReload(): Promise<void> {
     if (dirty) {
       const ok = await useUiStore.getState().confirm({
@@ -154,7 +141,6 @@ export function ConfigFileEditor() {
         {state.status === "ready" && !state.exists && <span className="text-muted-foreground">文件不存在，保存即创建</span>}
         {dirty && <span className="text-muted-foreground">未保存</span>}
       </div>
-      {/* 等宽与内距挂外层（antd 根元素上的 class 会被它后注入的无层 CSS 压掉，见 design-discipline 守卫） */}
       <div className="mt-2 font-mono text-xs">
         <Input.TextArea
           value={state.draft}

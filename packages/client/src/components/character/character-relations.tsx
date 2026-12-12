@@ -1,6 +1,3 @@
-// 人物关系网 + 其他关联（两个独立 tab，见 docs/ui/DESIGN.md「character-relations」）：按 `relationType` 分组 + 条数，
-// 对称关系显示去重 + 「双向」徽标但**不自动建反边**；分区 / 去重 / 排序口径全在 `lib/character-relations.ts`（纯函数，单测覆盖）。
-// 关系不参与 `computeState`，故两 tab **平级**、不随阅读进度只读（docs/design/10-data-model.md §14 分层表）。
 import { useMemo, useState } from "react";
 import { DeleteOutlined } from "@ant-design/icons";
 import { Button } from "antd";
@@ -23,21 +20,17 @@ import { SectionCard } from "../ui/section-card";
 import { TypeChip } from "../ui/tag-chip";
 import { useUiStore } from "../../stores/ui";
 
-/** 关系区的两个 pane（= 两个 tab 内容：人↔人关系网 / 其他关联） */
 export type CharacterRelationsPane = "network" | "other";
 
-/** 方向 → 箭头（相对本角色：out = 我 → 对方；in = 对方 → 我；self = 自环；both 由徽标表达） */
 function directionArrow(direction: CharacterRelationRow["direction"]): string {
   return direction === "in" ? "←" : "→";
 }
 
-/** 行副标题（`metadata` 备注；无内容不渲染） */
 function RelationNote({ note }: { note: string | null }) {
   if (note === null) return null;
   return <p className="mt-0.5 truncate text-xs text-muted-foreground">{note}</p>;
 }
 
-/** 对方端点展示（已知类型 → 可点跳转；未知类型 → 纯文本） */
 function RelationOtherName({ row }: { row: CharacterRelationRow }) {
   const href = relationEndpointHref(row.other.type, row.other.id);
   if (href === null) return <span className="truncate text-foreground">{row.other.name}</span>;
@@ -48,7 +41,6 @@ function RelationOtherName({ row }: { row: CharacterRelationRow }) {
   );
 }
 
-/** 关系行（关系网与其他关联共用行语言；`withType` = 其他关联不分组，需自带类型 chip） */
 function RelationRow({
   row,
   withType,
@@ -96,19 +88,14 @@ function RelationRow({
 }
 
 export interface CharacterRelationsViewProps {
-  /** 只渲染哪个 pane（tab 内容）——两个 tab 各自独立挂载，不共享折叠态 */
   pane: CharacterRelationsPane;
-  /** 关系网（按类型分组，已去重） */
   groups: CharacterRelationGroup[];
-  /** 其他关联行（未分组、未去重） */
   otherRows: CharacterRelationRow[];
   onAddCharacterRelation: () => void;
   onAddOtherRelation: () => void;
   onDeleteRow: (row: CharacterRelationRow) => void;
 }
 
-/** 关系区展示层（与容器分离：便于 `react-dom/server` 走查——仓内无 jsdom，见既有纪律）。每个 pane = 一张 `card`：一行操作区（右对齐的添加入口）+ 行列表/空态。
- * **不放区标题**：tab 标签已是区名（`其他关联` 的条数也常显在标签上），再画标题就是重复。 */
 export function CharacterRelationsView({
   pane,
   groups,
@@ -165,8 +152,6 @@ export function CharacterRelationsView({
   );
 }
 
-/** 关系区容器（数据整形 + 建/删副作用）：`pane` 决定渲染哪张卡，两个 pane 各自挂载（同一 tab 集内）。建关联：关系网 pane 目标端类型锁 `character` 且关系类型收窄为人↔人 5 类；
- * 其他关联 pane 走通用对话框（全类型端）。删除：物理删（`DELETE /relation`）——确认文案列出被删那条边（合并行额外声明只删一条）。 */
 export function CharacterRelations({
   detail,
   onChanged,

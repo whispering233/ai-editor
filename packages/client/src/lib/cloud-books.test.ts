@@ -1,9 +1,3 @@
-// 「从云端恢复」对话框的展示口径：行状态三分支 + 元信息文案 + 失败文案。
-//
-// 契约 = docs/ui/DESIGN.md §书架主页 `cloud-remote-books-dialog`、docs/api/100-api-cloud.md
-//（GET /cloud/remote-books 字段、POST /cloud/import-book 错误码）。
-// 纯函数落在 lib/ 的理由：框走 `createPortal`（node 无 document 即崩），分支与文案必须可单测
-//（同 `components/shelf/book-delete-dialog.test.ts` 惯例）。
 import { describe, expect, it } from "vitest";
 import type { CloudBackupEntry, CloudRemoteBook } from "@whispering233/ai-editor-shared";
 import {

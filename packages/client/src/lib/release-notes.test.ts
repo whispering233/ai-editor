@@ -1,7 +1,3 @@
-// 「关于」页默认展开哪一版（`components/about-dialog.tsx` 的初值判定）
-//
-// 只测纯函数：`RELEASE_NOTES` 是构建期注入值，测试断言它等于「仓库此刻的 CHANGELOG」会随发版漂移
-// （那正是 `extractReleaseNotes` 自己的单测要管的事）。这里用 fixture 覆盖三条回落路径。
 import { describe, expect, it } from "vitest";
 import { initiallyExpandedVersion } from "./release-notes";
 

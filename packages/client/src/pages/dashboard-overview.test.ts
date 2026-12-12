@@ -1,10 +1,3 @@
-// 项目概览页（`#/overview`）结构守卫（2026-12 重做）：
-// 单栅格 bento（故事卡 hero + 右列 + 栅格外状态行）、页头常驻与「继续写作」、故事卡草稿的保存 /
-// 离开守卫、页内出口先确认、大纲带统计口径。
-//
-// 为什么扫源码不 SSR：Dashboard 的数据来自 zustand store（SSR 拿不到），且布局契约是**类名与接线**
-// 而不是渲染文本；派生口径本身由 `lib/overview.test.ts` 覆盖，这里只钉住「页面确实用了那一份口径 +
-// 结构不被改回去」。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { OVERVIEW_THREE_COLUMN_MIN_WIDTH } from "../lib/overview";
@@ -26,7 +19,6 @@ describe("概览页的栅格（单栅格 bento）", () => {
     expect(dashboard).toContain(`${bp}:grid-cols-3`);
     expect(dashboard).toContain(`${bp}:col-span-2`);
     expect(dashboard).toContain(`${bp}:col-span-1`);
-    // 旧的两列布局（右侧留空的根因）不得回退；视口断点也不得回退（聊天展开时中栏只有 ~309px）
     expect(dashboard).not.toContain("lg:grid-cols-3");
     expect(dashboard).not.toContain("lg:grid-cols-2");
   });
@@ -53,7 +45,6 @@ describe("页头常驻 + 继续写作", () => {
     expect(dashboard).toContain("继续写作");
     expect(dashboard).toContain("disabled={writingChapter === null}");
     expect(dashboard).toContain('title={writingChapter === null ? "还没有可继续的章" : undefined}');
-    // 目标不是页面自己拼的：单源在 lib/overview.ts，后者只经 resolveWritingTarget 解析
     expect(overviewLib).toContain('from "./writing"');
     expect(overviewLib.match(/resolveWritingTarget\(/g)).toHaveLength(1);
     expect(dashboard).toContain("continueWritingInfo(outline, readLastOpenedChapter(config.id))");
@@ -65,9 +56,7 @@ describe("旧的四张计数大卡与「项目信息」卡已删", () => {
     expect(dashboard).not.toContain('title="项目信息"');
     expect(dashboard).not.toContain('title="创作要素"');
     expect(dashboard).not.toContain('title="大纲概览"');
-    // 概览不再用区块卡（故事卡 / 右列两卡都在 components/overview 里）
     expect(dashboard).not.toContain("SectionCard");
-    // 实体卡原来的跳转列表也不再需要
     expect(dashboard).not.toContain("entityListHost");
   });
 
@@ -123,7 +112,6 @@ describe("页内出口先过 confirmLeave（与左栏导航 / 后退共用同一
     expect(dashboard).toContain("leaveAfterConfirm(");
     expect(continueCard).toContain("leaveAfterConfirm(");
     expect(sessionsCard).toContain("leaveAfterConfirm(");
-    // 组件不得绕过闸门自己问
     for (const source of [dashboard, continueCard, sessionsCard]) {
       expect(source).not.toContain("useLeaveGuard(");
       expect(source).not.toContain("useBackGuard(");

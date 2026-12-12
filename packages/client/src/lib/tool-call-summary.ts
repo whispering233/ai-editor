@@ -1,26 +1,18 @@
-// 工具调用摘要渲染纯函数：把 args 渲染成人类可读摘要行——id 字段经 names/resolve 解析为名称（不暴露裸 id），其余显示 label: value。
-// 显示定义按工具名查 `TOOL_DISPLAY_SPECS`（未知工具返回 null，由调用方回退原始 JSON，不丢信息）；id 字段解析失败即省略，对象值只列键名（避免 JSON 刷屏）。
-// 工具参数 schema 单源 = packages/shared/src/types/tool.ts。
 import { REFERENCE_EXCERPT_PREVIEW_CHARS, truncate } from "@whispering233/ai-editor-shared";
 import type { ResolvedNames } from "./api";
 
-/** 字段显示定义：label = 中文标签；id = true 时该字段值为 id 类（需 names/resolve 解析名称） */
 interface FieldDisplaySpec {
   label: string;
   id?: boolean;
 }
 
-/** 工具显示定义：lead = 行首动词短语；fields = 字段显示映射（未收录字段不渲染）；
- * render = 自定义摘要（给出则取代 fields 逐字段渲染——参数需组合表达的工具用） */
 interface ToolDisplaySpec {
   lead: string;
   fields: Record<string, FieldDisplaySpec>;
   render?: (args: Record<string, unknown>, names: ResolvedNames | null | undefined) => string[];
 }
 
-/** 工具 → 显示定义（key 与 /registry 工具名一致；未知工具 → 无定义 → 回退 JSON） */
 const TOOL_DISPLAY_SPECS: Record<string, ToolDisplaySpec> = {
- // —— 查询类（「查询类（自动）」） ——
   get_entity: {
     lead: "查询实体",
     fields: { id: { label: "实体", id: true }, type: { label: "类型" } },
@@ -61,7 +53,6 @@ const TOOL_DISPLAY_SPECS: Record<string, ToolDisplaySpec> = {
     lead: "搜索参考资料",
     fields: { query: { label: "关键词" }, type: { label: "分类" }, tags: { label: "标签" } },
   },
- // —— 分析类（「分析类（自动）」） ——
   analyze_consistency: { lead: "一致性分析", fields: { entity_id: { label: "实体", id: true } } },
   detect_conflicts: { lead: "跨实体矛盾检测", fields: {} },
   trace_plot_paths: {
@@ -81,7 +72,6 @@ const TOOL_DISPLAY_SPECS: Record<string, ToolDisplaySpec> = {
     fields: { outline_node_id: { label: "节点", id: true } },
   },
   detect_hook_conflicts: { lead: "伏笔矛盾检测", fields: {} },
- // —— 提案类（「提案类（需确认）」；preview 的 args 走同一摘要） ——
   propose_create_entity: {
     lead: "新建实体",
     fields: { name: { label: "名称" }, type: { label: "类型" }, data: { label: "字段" } },
@@ -142,7 +132,6 @@ const TOOL_DISPLAY_SPECS: Record<string, ToolDisplaySpec> = {
     fields: { hook_id: { label: "伏笔", id: true }, node_id: { label: "节点", id: true } },
   },
   propose_abandon_hook: { lead: "废弃伏笔", fields: { hook_id: { label: "伏笔", id: true } } },
- // 重排时间点的可读描述由 preview.changes 承载（服务端已解析名称，tools proposal/reorder-timepoints.ts）
   propose_reorder_timepoints: { lead: "重排时间点", fields: {} },
   propose_create_reference: {
     lead: "新建参考资料",
@@ -151,11 +140,9 @@ const TOOL_DISPLAY_SPECS: Record<string, ToolDisplaySpec> = {
   },
 };
 
-/** 值 → 展示文本：字符串原样；数字/布尔 String；对象数组 → 项数（对象项 String() 会成 [object Object]）；字符串数组 join；对象 → 键名列表（避免整段 JSON） */
 export function formatValue(v: unknown): string {
   if (typeof v === "string") return v;
   if (Array.isArray(v)) {
- // 对象数组（如 propose_add_delta 的 changes: DeltaChange[]）→ 项数（避免 [object Object] 刷屏）
     if (v.length > 0 && typeof v[0] === "object" && v[0] !== null) return `${v.length} 项`;
     return v.map((x) => String(x)).join("、");
   }
@@ -163,7 +150,6 @@ export function formatValue(v: unknown): string {
   return String(v);
 }
 
-/** 单字段渲染：id 字段解析失败 → null（省略该字段）；无值 → null */
 function renderField(
   spec: FieldDisplaySpec,
   value: unknown,
@@ -179,8 +165,6 @@ function renderField(
   return text === "" ? null : `${spec.label}：${text}`;
 }
 
-/** get_chapter_text 摘要：节点名 + 分页位置合成一行——offset / max_chars 逐字段分行读不出「从第 N 字起读 M 字」的语义；offset 口径与工具截断提示的 `offset=` 一致。
- * 节点 id 解析失败 / names 缺失 → 只留动词短语行（不泄漏裸 id，同 summarizeToolCall 约定）。 */
 function summarizeChapterText(
   args: Record<string, unknown>,
   names: ResolvedNames | null | undefined,
@@ -200,19 +184,13 @@ function summarizeChapterText(
   return [range === null ? head : `${head}（${range}）`];
 }
 
-/**
- * propose_create_reference 摘要：标题行 + 分类 / 来源 / 标签 / 摘录首行，读取一律 `data.x ?? x`（live 提案载荷与
- * 历史扁平参数两种形状，见 AGENTS.md）；摘录只给首行并截到 `REFERENCE_EXCERPT_PREVIEW_CHARS`（摘要不是正文通道）。
- */
 function summarizeCreateReference(args: Record<string, unknown>): string[] {
   const rawData = args.data;
   const data = (typeof rawData === "object" && rawData !== null ? rawData : {}) as Record<string, unknown>;
-  /** 两侧都是 LLM 产出的未知值（`data.x ?? x`）⇒ 在**这里**收窄：非字符串 / 空串一律视为缺席。 */
   const pickText = (key: string): string | null => {
     const value = data[key] ?? args[key];
     return typeof value === "string" && value !== "" ? value : null;
   };
-  /** 标签：只留非空字符串成员；非数组或过滤后为空 ⇒ 缺席 */
   const pickTags = (key: string): string[] | null => {
     const value = data[key] ?? args[key];
     if (!Array.isArray(value)) return null;
@@ -235,10 +213,6 @@ function summarizeCreateReference(args: Record<string, unknown>): string[] {
   return lines;
 }
 
-/**
- * 工具调用摘要：首行 = `{动词短语}：{主参}`，其余字段逐行；未知工具 → null（调用方回退原始 JSON），
- * id 字段解析失败即省略（`names` = 批量解析结果，未解析时 id 字段省略）。
- */
 export function summarizeToolCall(
   tool: string,
   args: Record<string, unknown> | null | undefined,
@@ -248,12 +222,10 @@ export function summarizeToolCall(
   if (spec === undefined) return null;
   if (typeof args !== "object" || args === null) return [spec.lead];
   if (spec.render !== undefined) return spec.render(args, names);
- // 按 args 字段顺序收集可渲染行（id 字段优先作主参——LLM 生成的字段顺序不可控，
- // type 等前置字段不应抢走「查询实体：实体「名称」」的主位）
   const rows: Array<{ isId: boolean; text: string }> = [];
   for (const [key, value] of Object.entries(args)) {
     const field = spec.fields[key];
-    if (field === undefined) continue; // 未收录字段不渲染（避免裸 id 泄漏）
+    if (field === undefined) continue;
     const rendered = renderField(field, value, names);
     if (rendered === null) continue;
     rows.push({ isId: field.id === true, text: rendered });
@@ -264,7 +236,6 @@ export function summarizeToolCall(
   return [`${spec.lead}：${primary.text}`, ...rest.map((r) => r.text)];
 }
 
-/** 从工具参数中收集 id 候选（字符串值 + 数组内字符串元素；timepoint_ids 等数组字段） */
 export function collectIdCandidates(args: unknown): string[] {
   if (typeof args !== "object" || args === null) return [];
   const out: string[] = [];
@@ -279,13 +250,6 @@ export function collectIdCandidates(args: unknown): string[] {
   return out;
 }
 
-/**
- * 提案卡 preview 摘要化：不再 JSON dump。
- * 渲染顺序：summary（回退形态 { type, summary, args } 只显示摘要）→ changes（服务端已解析名称的
- * 字符串数组，如 propose_reorder_timepoints 的「「黄昏」从第 3 位移到第 2 位」；对象项按 id 解析）
- * → args（走 summarizeToolCall）→ 其余字段键值行。无可渲染内容 → null。
- * @param type 提案工具名（propose_*）
- */
 export function summarizePreview(
   type: string,
   preview: unknown,
@@ -300,7 +264,7 @@ export function summarizePreview(
   if (Array.isArray(obj.changes)) {
     for (const c of obj.changes) {
       if (typeof c === "string") {
-        lines.push(c); // 服务端已解析名称（propose_reorder_timepoints，tools proposal/reorder-timepoints.ts）
+        lines.push(c);
       } else if (typeof c === "object" && c !== null) {
         const ch = c as { id?: unknown; order?: unknown; name?: unknown };
         const resolved = typeof ch.id === "string" ? names?.[ch.id] : undefined;

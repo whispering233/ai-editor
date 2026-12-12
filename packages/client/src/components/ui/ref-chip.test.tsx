@@ -1,11 +1,7 @@
-// `RefChip` SSR 走查（仓内无 jsdom / @testing-library，用 react-dom/server，同 PanelToggleButton.test）。
-// 契约 = docs/ui/DESIGN.md §Components `ref-chip`：可点内联引用的第三种 chip；
-// 元素语义（`to` → `<a>`、`onClick` → `<button>`）、三档语义色、防拖透传。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RefChip } from "./ref-chip";
 
-/** 本轮迁移的 8 处里出现过的形态：导航 / 弱动作 / 强调动作 */
 describe("RefChip · 元素语义", () => {
   it("给 `to` 渲染成锚点（保住中键 / ⌘ 新标签页），不渲染 button", () => {
     const html = renderToString(<RefChip to="/setting/abc">上级设定</RefChip>);
@@ -36,9 +32,7 @@ describe("RefChip · 几何与语义色", () => {
     const html = renderToString(<RefChip onClick={() => {}}>x</RefChip>);
     expect(html).toContain("rounded-sm");
     expect(html).toContain("border-border");
-    // 4px 档由 index.css 的 --radius-sm 承担；这里只钉类名，钉像素值会与 token 漂移
     expect(html).not.toContain("rounded-md");
-    // `inline-flex`：块级 `flex` 会把「依赖: …」这类文字 chip 撑成整行宽的描边条
     expect(html).toContain("inline-flex");
   });
 

@@ -1,6 +1,3 @@
-// 联网搜索凭据的单字段文本口径（`lib/search-key.ts`）：
-// 读文件 → 一个值（空文本 / 缺 apiKey = 未配置；坏 JSON / 非对象 / apiKey 非字符串 = 失败原因），
-// 表单值 → 整份文本（apiKey 去空白；空串 = 清空）。未知键不在读取时处理（服务端 strict 会拒）。
 import { describe, expect, it } from "vitest";
 import { composeSearchConfigText, parseSearchKey } from "./search-key";
 

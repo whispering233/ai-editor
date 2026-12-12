@@ -1,6 +1,3 @@
-// 会话状态栏（见 docs/ui/DESIGN.md「session-status-bar」）：输入区最底一行只读观测层，数字全由服务端算好下发
-// （口径 = docs/design/20-context.md §2.1），本组件只渲染 `lib/session-status.ts` 的视图。
-// 窄栏自适应 = 容器查询声明式隐藏（不 JS 测宽）；类字面量只能写在这里（Tailwind 只扫字面量），阈值数值唯一定义处 = `lib/session-status.ts`。
 import { theme } from "antd";
 import { useChatStore } from "../../stores/chat";
 import {
@@ -10,14 +7,11 @@ import {
   type SessionStatusView,
 } from "../../lib/session-status";
 
-/** 两级窄栏隐藏：段键 → 容器查询类（阈值 = lib 的 STATUS_NARROW_WIDTH / STATUS_CRAMPED_WIDTH） */
 const NARROW_HIDE_CLASS: Partial<Record<SessionStatusSegmentKey, string>> = {
   total: "@max-[420px]:hidden",
   cache: "@max-[340px]:hidden",
 };
 
-/** 展示组件（导出供 SSR 走查：zustand 的 getServerSnapshot 恒为初始态，store 数据在 SSR 看不到）：容器 = 本行自身（`@container`），
- * 宽度不足时按 `NARROW_HIDE_CLASS` 声明式隐藏，永不折行。 */
 export function SessionStatusBarView({ view }: { view: SessionStatusView }) {
   const { token } = theme.useToken();
   return (
@@ -27,7 +21,6 @@ export function SessionStatusBarView({ view }: { view: SessionStatusView }) {
     >
       {view.context !== null && (
         <span className="flex shrink-0 items-center gap-1.5">
-          {/* 估算值不画条：chars/3.5 的启发式画成条就等于把它当实测占比 */}
           {view.context.percent !== null && view.context.estimated !== true && (
             <span className="block h-0.5 w-16 overflow-hidden rounded-full bg-accent">
               <span
@@ -51,7 +44,6 @@ export function SessionStatusBarView({ view }: { view: SessionStatusView }) {
   );
 }
 
-/** 状态栏：usage / 占用段 / speed 全为空 → 不渲染 */
 export function SessionStatusBar() {
   const contextUsage = useChatStore((s) => s.contextUsage);
   const usage = useChatStore((s) => s.usage);

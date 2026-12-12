@@ -1,7 +1,3 @@
-// lib/cloud-config 纯函数测试：表单 ↔ API 补丁 / 预填 / 脏判定
-//
-// 契约：docs/api/100-api-cloud.md 的 PUT /cloud/config（服务端语义）；
-// 关键语义（oracle 复核第 1/2 条）：密码留空不提交、凭据不全不提交密码、双清空即清凭据。
 import { describe, expect, it } from "vitest";
 import type { CloudStatus } from "@whispering233/ai-editor-shared";
 import {
@@ -12,7 +8,6 @@ import {
   isCredentialHalfFilled,
 } from "./cloud-config";
 
-/** 用户**显式设过**设备名（`device` = 配置值，`deviceConfigured` = true） */
 const STATUS: CloudStatus = {
   configured: true,
   url: "https://dav.jianguoyun.com/dav/ai-editor",
@@ -23,7 +18,6 @@ const STATUS: CloudStatus = {
   projectId: "proj-x",
 };
 
-/** 用户**没设过**设备名：`device` 是 hostname 派生值，`deviceConfigured` = false（卡 (a) 修的场景） */
 const STATUS_UNSET_DEVICE: CloudStatus = { ...STATUS, device: "whispering2333", deviceConfigured: false };
 
 describe("cloudConfigFormFrom（status → 表单预填）", () => {
@@ -36,7 +30,7 @@ describe("cloudConfigFormFrom（status → 表单预填）", () => {
       url: STATUS.url,
       username: STATUS.username,
       password: "",
-      device: "家里的台式机", // 用户设过的值 → 预填
+      device: "家里的台式机",
     });
   });
 
@@ -47,8 +41,8 @@ describe("cloudConfigFormFrom（status → 表单预填）", () => {
   it("没设过时脏判定对齐空串：原样保存不算改动（保存按钮保持禁用）", () => {
     const form = cloudConfigFormFrom(STATUS_UNSET_DEVICE);
     expect(form.device).toBe("");
-    expect(isCloudConfigDirty(form, STATUS_UNSET_DEVICE)).toBe(false); // 不因「派生值 vs 空串」误判为脏
-    expect(isCloudConfigDirty({ ...form, device: "家里的台式机" }, STATUS_UNSET_DEVICE)).toBe(true); // 用户主动填 → 脏
+    expect(isCloudConfigDirty(form, STATUS_UNSET_DEVICE)).toBe(false);
+    expect(isCloudConfigDirty({ ...form, device: "家里的台式机" }, STATUS_UNSET_DEVICE)).toBe(true);
   });
 
   it("已配置但 url/username 缺失（异常态）→ 回显空串，不抛错", () => {
@@ -93,7 +87,6 @@ describe("buildCloudConfigPatch（表单 → PUT /cloud/config 补丁）", () =>
       const patch = buildCloudConfigPatch({ url: "https://dav/x", username: "u", password: blank, device: "" });
       expect("password" in patch).toBe(false);
     }
-    // 非空密码提交**原值**（不做 trim——不改用户密码内容）
     expect(buildCloudConfigPatch({ url: "https://dav/x", username: "u", password: " pw ", device: "" }).password).toBe(
       " pw ",
     );

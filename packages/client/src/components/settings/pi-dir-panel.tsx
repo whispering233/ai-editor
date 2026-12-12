@@ -1,7 +1,3 @@
-// 设置页「高级 → pi 配置目录」（契约见 docs/api/90-api-settings.md）
-//
-// 一个值一件事：当前生效目录（可编辑）+ 缺省目录（「恢复默认」= 原样 PUT 缺省值）。
-// 保存即生效（服务端重建 pi 实例），不重启应用；有在途对话时服务端 409，文案直接呈现。
 import { useEffect, useState } from "react";
 import { Button, Input } from "antd";
 import { ApiError, getPiConfigDir, setPiConfigDir } from "../../lib/api";
@@ -13,9 +9,7 @@ import { SectionCard } from "../ui/section-card";
 export function PiDirPanel() {
   const showToast = useUiStore((s) => s.showToast);
   const bridge = desktopBridge();
-  /** 生效目录（服务端值）；null = 加载中或读取失败 */
   const [dir, setDir] = useState<string | null>(null);
-  /** 缺省目录（「恢复默认」用的值） */
   const [defaultDir, setDefaultDir] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
@@ -40,14 +34,12 @@ export function PiDirPanel() {
       setDraft(res.dir);
       showToast("已切换 pi 配置目录，立即生效");
     } catch (err) {
-      // 409 = 当前项目有在途对话（服务端拒绝换目录，会话运行时不能中途重建）
       showToast(err instanceof ApiError ? err.message : "保存失败，请重试", "error");
     } finally {
       setSaving(false);
     }
   }
 
-  /** 桌面版「浏览…」：原生选目录 → 只填输入框，不自动保存（换目录由用户按「保存」确认） */
   async function browse(): Promise<void> {
     if (bridge === null) return;
     const picked = await bridge.pickDirectory();
@@ -72,7 +64,6 @@ export function PiDirPanel() {
         </Button>
       }
     >
-      {/* 弹性宽度挂外层：antd Input 会给自身注入 min-width: 0（见 AGENTS.md） */}
       <div className="flex items-center gap-2">
         <div className="flex-1">
           <Input

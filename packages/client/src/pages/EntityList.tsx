@@ -1,6 +1,3 @@
-// 实体列表页（路由一级化：`#/characters` | `#/locations` | `#/relations`，`main.tsx` 按段传 type；设定页已独立为 `pages/SettingWorkbench`）。
-// 数据 = `GET /api/v1/entity/:type?q=&offset=&limit=&sort=&order=`（摘要列表）：搜索防抖 / 排序 / 分页（limit 20）；`relations` 段渲染 `RelationsView`。
-// 「+ 新建」走列表首行内联编辑行（成功后留在列表、失败内联错误不关行）；软删由服务端默认过滤。
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
@@ -37,9 +34,6 @@ import { EmptyState } from "../components/ui/empty-state";
 import { SaveError } from "../components/ui/save-error";
 import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
 
-// 注：`TYPE_LABEL.reference` 已移除——参考资料走独立中栏 tab `#/references`；导航仅保留列表宿主类型（hook / event / timepoint 由富页承接）。
-
-/** 排序下拉选项（sort × order 组合；移除 updated_at 项，默认创建时间倒序） */
 const SORT_OPTIONS: Array<{
   value: string;
   label: string;
@@ -53,44 +47,31 @@ const SORT_OPTIONS: Array<{
 ];
 
 export default function EntityList({ type }: { type: string }) {
-  /** 关联 tab：type==="relations" 时渲染关联总览视图，不参与四类实体逻辑 */
   const isRelations = type === "relations";
-  // main.tsx 已把未知 type 归一化为 character；此处双保险
   const entityType = (ENTITY_TYPES as readonly string[]).includes(type)
     ? (type as ListableEntityType)
     : ("character" as ListableEntityType);
-  /** 页头控件行是否由子视图渲染（关联总览：工具栏随视图结构与状态）——
-   * 该页的 `PageHeader` 不画分割线，由视图在工具栏之后放 `PageDivider` */
   const viewOwnsToolbar = isRelations;
 
   const [items, setItems] = useState<EntitySummary[] | null>(null);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** 搜索框即时值（防抖输入） */
   const [qInput, setQInput] = useState("");
-  /** 防抖后的查询关键词（空 = 不过滤） */
   const [q, setQ] = useState("");
   const [offset, setOffset] = useState(0);
   const [sort, setSort] = useState<"name" | "created_at">("created_at");
   const [order, setOrder] = useState<"asc" | "desc">("desc");
-  /** 重试计数（错误后手动重新加载） */
   const [reloadTick, setReloadTick] = useState(0);
-  // 数据变更信号：AI 提案确认写库 / MainToolbar 刷新 → 重拉列表（`RelationsView` 以 `reloadKey={reloadTick}` 联动；ref 守卫防首帧重复拉）。
   useDataRefresh(() => setReloadTick((t) => t + 1));
-  // 行内新建（UX4）打开态与表单状态
   const [createOpen, setCreateOpen] = useState(false);
   const [createName, setCreateName] = useState("");
   const [firstValue, setFirstValue] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [createSubmitting, setCreateSubmitting] = useState(false);
-  /** 新建成功后的聚焦目标 id（A2：新行滚动到位 + 高亮 + 键盘焦点落行；3s 后清除） */
   const [newItemId, setNewItemId] = useState<string | null>(null);
-  /** 已聚焦过的新建行 id（一次性守卫：数据重拉不重复聚焦抢焦点） */
   const focusedNewItemRef = useRef<string | null>(null);
 
-  // 新建行聚焦：新行已进入当前页数据（items 含 id）时滚动 + 聚焦；排序 / 分页导致新行不在当前视图 → `focusNewItem` 返回 false，静默忽略。
-  // 一次性守卫（`focusedNewItemRef`）：3s 高亮窗口内列表重拉不重复抢焦点
   useEffect(() => {
     if (newItemId === null || focusedNewItemRef.current === newItemId) return;
     const t = setTimeout(() => {
@@ -99,7 +80,6 @@ export default function EntityList({ type }: { type: string }) {
     return () => clearTimeout(t);
   }, [newItemId, items]);
 
-  // 新建行高亮自动消失（3s）
   useEffect(() => {
     if (newItemId === null) return;
     const t = setTimeout(() => setNewItemId(null), HIGHLIGHT_CLEAR_MS);
@@ -109,10 +89,7 @@ export default function EntityList({ type }: { type: string }) {
   const col = SUMMARY_COLUMNS[entityType];
   const firstField = CREATE_FIRST_FIELD[entityType];
   const page = Math.floor(offset / PAGE_LIMIT) + 1;
-  // 新建行 datalist 候选（J2）：从当前列表聚合已有名称 / 首字段值
-  // （浏览器原生自动完成——输入时弹出已有候选，如输入「势」弹出「势力」）
   const createNameSuggestions = uniqueStrings(items?.map((i) => i.name) ?? []);
-  // 首字段候选：text 单值取 summary 字段值；tags 多值（K1：setting.rules）flatMap 聚合数组元素
   const createFirstSuggestions =
     firstField.key === ""
       ? []
@@ -126,7 +103,6 @@ export default function EntityList({ type }: { type: string }) {
           )
         : uniqueStrings(items?.map((i) => String(i.summary[firstField.key] ?? "")) ?? []);
 
-  // tab 切换（type 变化，含进出关联 tab）：重置搜索/分页/排序（原型「MVP 切换时重置搜索与分页」）
   useEffect(() => {
     setQInput("");
     setQ("");
@@ -138,7 +114,6 @@ export default function EntityList({ type }: { type: string }) {
     setCreateOpen(false);
   }, [type]);
 
-  // 搜索防抖 300ms；关键词变化时页码重置 0（同批 setState，只发一次请求）
   useEffect(() => {
     const t = setTimeout(() => {
       setQ(qInput.trim());
@@ -147,8 +122,6 @@ export default function EntityList({ type }: { type: string }) {
     return () => clearTimeout(t);
   }, [qInput]);
 
-  // 列表加载：type/q/offset/sort/order 变化驱动；卸载或参数变化时丢弃过期响应
-  // 关联 tab（关系总览视图自拉数据）：列表请求不发起
   useEffect(() => {
     if (isRelations) return;
     let cancelled = false;
@@ -181,7 +154,6 @@ export default function EntityList({ type }: { type: string }) {
     };
   }, [entityType, q, offset, sort, order, reloadTick, isRelations]);
 
-  /** 排序切换：重置页码（原型交互） */
   function handleSortChange(value: string) {
     const opt = SORT_OPTIONS.find((o) => o.value === value);
     if (!opt) return;
@@ -190,7 +162,6 @@ export default function EntityList({ type }: { type: string }) {
     setOffset(0);
   }
 
-  /** 打开行内新建（UX4）：重置表单防上次残留；实体 tab 用（关联 tab 走 CreateRelationDialog） */
   function openCreateRow() {
     setCreateName("");
     setFirstValue("");
@@ -198,16 +169,13 @@ export default function EntityList({ type }: { type: string }) {
     setCreateOpen(true);
   }
 
-  /** 取消行内新建（Esc / 取消按钮共用） */
   function cancelCreateRow() {
     setCreateOpen(false);
     setCreateError(null);
   }
 
-  /** 行内新建提交：POST → toast → 留在列表刷新（2026-08 用户反馈：不自动跳详情页）；失败内联错误不关行 */
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
-    // name 必填（服务端 1-100 校验；前端先拦空值）
     const name = createName.trim();
     if (!name) {
       setCreateError("请输入名称");
@@ -218,10 +186,8 @@ export default function EntityList({ type }: { type: string }) {
     try {
       const first = CREATE_FIRST_FIELD[entityType];
       const data: Record<string, unknown> = {};
-      // 空 key = 该类型无 data 首字段（timepoint：时间标签文本即 name）——跳过不写 data
       if (first.key !== "" && firstValue.trim()) {
         if (first.input === "tags") {
-          // K1：逗号分隔多值标签（中英文逗号均可）→ rules 数组
           data[first.key] = firstValue
             .split(/[,，]/)
             .map((s) => s.trim())
@@ -232,8 +198,6 @@ export default function EntityList({ type }: { type: string }) {
       }
       const res = await createEntity(entityType, { name, data });
       useUiStore.getState().showToast(`已创建${ENTITY_TYPE_LABELS[entityType]}《${name}》`);
-      // 创建后留在列表（2026-08 用户反馈：不自动跳详情页——打断性行为；关行 + 刷新列表
-      // 让新项按排序出现在当前视图，需要进详情可点行进入）；A2：新行滚动到位 + 高亮 + 聚焦
       setCreateOpen(false);
       setNewItemId(res.id);
       setReloadTick((t) => t + 1);
@@ -244,14 +208,12 @@ export default function EntityList({ type }: { type: string }) {
     }
   }
 
-  /** 清空搜索（搜索空态操作） */
   function clearSearch() {
     setQInput("");
     setQ("");
     setOffset(0);
   }
 
-  /** 页头控件行（左：搜索/排序/总数；右：新建）；由子视图渲染工具栏的两页不渲染 */
   const headerControls = viewOwnsToolbar ? undefined : (
     <>
       <div className="w-48">
@@ -281,9 +243,6 @@ export default function EntityList({ type }: { type: string }) {
 
   return (
     <section>
-      {/* 页头（统一壳）：标题 + 控件行（左：搜索/排序/总数；右：操作按钮）+ 分割线。
-          设定（树）与关联（关系总览）的控件行在各自视图内渲染（工具栏随视图结构）——
-          那两页的页头不带分割线（`className` 给标题到工具栏的 12px 间距），由视图在工具栏之后放 `PageDivider` */}
       <PageHeader
         title={isRelations ? "关联" : ENTITY_TYPE_LABELS[entityType]}
         className={viewOwnsToolbar ? "mb-3" : undefined}
@@ -291,15 +250,11 @@ export default function EntityList({ type }: { type: string }) {
         controls={headerControls}
       />
 
-      {/* 关联 tab：关系总览视图（前端过滤全量）；其余类型 tab：原表格视图 */}
       {isRelations ? (
         <RelationsView reloadKey={reloadTick} onOpenCreate={() => setCreateOpen(true)} />
       ) : (
         <>
 
-          {/* 行内新建（UX4）：列表首行内联编辑——name + 该类型首字段（hook 的 status 下拉，其余文本；
-          字段配置复用 lib/entity-list.ts CREATE_FIRST_FIELD）；回车/「创建」提交（成功留在列表刷新），
-          Esc/「取消」关闭，失败内联错误不关行（可修正重试） */}
           {createOpen && (
             <form
               id="create-entity-row"
@@ -324,7 +279,6 @@ export default function EntityList({ type }: { type: string }) {
                 id={`entity-create-name-${entityType}`}
                 options={createNameSuggestions}
               />
-              {/* 首字段（空 key = 无 data 首字段——timepoint 仅 name；行内新建退化为纯名称输入） */}
               {firstField.key !== "" &&
                 (firstField.input === "select" ? (
                   <Select
@@ -372,7 +326,6 @@ export default function EntityList({ type }: { type: string }) {
             </form>
           )}
 
-          {/* 错误横幅（列表请求失败） */}
           {error !== null && (
             <ErrorBanner
               className="mb-3"
@@ -385,14 +338,12 @@ export default function EntityList({ type }: { type: string }) {
             />
           )}
 
-          {/* 加载骨架（首次加载） */}
           {loading && items === null && error === null && (
             <div className="rounded-md border border-border p-3">
               <Skeleton active title={false} paragraph={{ rows: 6 }} />
             </div>
           )}
 
-          {/* 空态（两种文案区分：无实体 vs 搜索无结果；均走 EmptyState 虚线卡） */}
           {!loading && items !== null && items.length === 0 && (
             <EmptyState
               padding="sm"
@@ -413,7 +364,6 @@ export default function EntityList({ type }: { type: string }) {
             </EmptyState>
           )}
 
-          {/* 列表表格 */}
           {!loading && items !== null && items.length > 0 && (
             <div className="overflow-hidden rounded-md border border-border">
               <table className="w-full text-left text-sm">
@@ -427,8 +377,6 @@ export default function EntityList({ type }: { type: string }) {
                 </thead>
                 <tbody>
                   {items.map((item) => (
-                    // 行级右键菜单：注入会话上下文（focus_entity_type/id）+ 建立关联（源端点按行实体类型预填）；
-                    // 行点击跳详情保持（`ContextMenuTrigger` 内建 onContextMenu，不干扰行 onClick）
                     <RowContextMenu
                       key={item.id}
                       focus={{ focus_entity_type: entityType, focus_entity_id: item.id }}
@@ -440,7 +388,7 @@ export default function EntityList({ type }: { type: string }) {
                           tabIndex={-1}
                           className={cn(
                             "cursor-pointer border-b border-border/50 transition-colors last:border-0 hover:bg-muted",
-                            item.id === newItemId && "bg-primary/10 ring-1 ring-primary/30 ring-inset", // 新建成功临时高亮（3s，A2）
+                            item.id === newItemId && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
                           )}
                           onClick={() =>
                             navigate(entityDetailPath(entityType as EntityType, item.id))
@@ -461,7 +409,6 @@ export default function EntityList({ type }: { type: string }) {
                         </td>
                       )}
                       {col.key3 && (
-                        // 第三摘要列（key3；当前列表仅 location / relations 路由进来，该列是 character / setting 的历史配置）：行内 truncate + hover title 查看完整摘要（服务端已截断 100 字符）
                         <td
                           className="max-w-40 truncate px-3 py-2 text-muted-foreground"
                           title={
@@ -480,7 +427,6 @@ export default function EntityList({ type }: { type: string }) {
             </div>
           )}
 
-          {/* 分页控件（total 驱动；MVP limit 固定 20） */}
           {!loading && items !== null && items.length > 0 && (
             <div className="mt-4 flex justify-center">
               <Pagination
@@ -496,7 +442,6 @@ export default function EntityList({ type }: { type: string }) {
         </>
       )}
 
-      {/* 关联 tab 建立关联对话框（列表模式：源实体可选） */}
       {isRelations && createOpen && (
         <CreateRelationDialog
           source={null}

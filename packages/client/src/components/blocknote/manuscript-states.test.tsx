@@ -1,5 +1,3 @@
-// 章正文页两个整页状态的渲染走查：仓内无 jsdom，用 react-dom/server `renderToString`
-// 直渲染 presenter（数据与副作用在容器 components/manuscript/chapter-editor.tsx）——覆盖「404 态」与「加载失败 + 重试」。
 import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { ManuscriptLoadFailure, ManuscriptMissing } from "./manuscript-states";
@@ -22,6 +20,6 @@ describe("ManuscriptLoadFailure（加载失败态）", () => {
     );
     expect(html).toContain("正文加载失败");
     expect(html).toContain("正文只能挂在章节点上: vol-1");
-    expect(html).toMatch(/重\s试/); // antd 会在两个中文字之间插空格（autoInsertSpace）
+    expect(html).toMatch(/重\s试/);
   });
 });

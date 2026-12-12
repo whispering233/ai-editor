@@ -1,7 +1,3 @@
-// 章正文页可测逻辑：自动保存调度（假定时器）、相邻章推导、字数文案、错误码分流。
-// 专注模式 Esc 的开层守卫（hasVisibleOverlay）。保存时刻文案（formatSavedAt）。
-// 页面组件（含 BlockNote 编辑器）不参与单测——仓内无 jsdom，BlockNote 内部不测（tasks.md 口径）。
-// 切章卸载后保存失败的 toast 文案（detachedSaveFailureMessage）也在这里，组件侧只有源码扫描守卫。
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OutlineTree } from "@whispering233/ai-editor-shared";
 import {
@@ -29,13 +25,13 @@ describe("createAutosave（空闲落盘 / flush / 丢弃）", () => {
 
     autosave.schedule("第一版");
     vi.advanceTimersByTime(AUTOSAVE_DELAY_MS - 1);
-    expect(save).not.toHaveBeenCalled(); // 未到空闲时长：不落盘
-    autosave.schedule("第二版"); // 新输入重置计时
+    expect(save).not.toHaveBeenCalled();
+    autosave.schedule("第二版");
     vi.advanceTimersByTime(AUTOSAVE_DELAY_MS - 1);
     expect(save).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
     await vi.waitFor(() => expect(save).toHaveBeenCalledWith("第二版"));
-    expect(save).toHaveBeenCalledTimes(1); // 中间版本被折叠丢弃
+    expect(save).toHaveBeenCalledTimes(1);
   });
 
   it("flush 立即提交待存内容（不等计时），无待存内容时是 no-op", async () => {
@@ -43,12 +39,11 @@ describe("createAutosave（空闲落盘 / flush / 丢弃）", () => {
     const autosave = createAutosave({ delayMs: AUTOSAVE_DELAY_MS, save });
 
     await autosave.flush();
-    expect(save).not.toHaveBeenCalled(); // 无待存 = 不发请求
+    expect(save).not.toHaveBeenCalled();
 
     autosave.schedule("未落盘内容");
     await autosave.flush();
     expect(save).toHaveBeenCalledWith("未落盘内容");
-    // flush 已提交：原计时器被取消，不会再重复提交
     vi.advanceTimersByTime(AUTOSAVE_DELAY_MS + 1);
     expect(save).toHaveBeenCalledTimes(1);
   });
@@ -65,7 +60,6 @@ describe("createAutosave（空闲落盘 / flush / 丢弃）", () => {
   });
 });
 
-/** 造树：卷1（第1章、第2章）、卷2（第3章）+ 存量根级章 */
 function tree(): OutlineTree {
   const chapter = (id: string, title: string, textLength?: number) => ({
     id,
@@ -95,7 +89,7 @@ describe("chapterNeighbors（阅读序相邻章：卷序 → 卷内章序）", (
   it("中间章：两侧都有；跨卷也接得上（ch-2 → ch-3）", () => {
     expect(ids("ch-1")).toEqual({ prev: null, next: "ch-2" });
     expect(ids("ch-2")).toEqual({ prev: "ch-1", next: "ch-3" });
-    expect(ids("ch-3")).toEqual({ prev: "ch-2", next: "ch-9" }); // 跨卷 + 存量根级章
+    expect(ids("ch-3")).toEqual({ prev: "ch-2", next: "ch-9" });
   });
 
   it("末章：下一章为 null（页面据此禁用按钮）", () => {
@@ -125,7 +119,6 @@ describe("formatTextLength（字数文案：0 不显示）", () => {
 });
 
 describe("formatSavedAt（保存时刻文案：本地 HH:MM，卡 13.6）", () => {
-  // 用「本地时间分量」构造，断言与运行时时区无关（getHours/getMinutes 取的就是同一份本地分量）
   it("个位数小时/分钟两位补零", () => {
     expect(formatSavedAt(new Date(2026, 8, 1, 9, 5))).toBe("09:05");
   });
@@ -145,7 +138,7 @@ describe("manuscriptErrorAction（正文端点错误码 → 页面动作）", ()
   it("409 → 冲突对话框；404 → 页面 404 态；其余 → 错误条 + 重试", () => {
     expect(manuscriptErrorAction("DOCUMENT_STALE")).toBe("conflict");
     expect(manuscriptErrorAction("OUTLINE_NODE_NOT_FOUND")).toBe("missing");
-    expect(manuscriptErrorAction("VALIDATION_ERROR")).toBe("retry"); // 非章节点（400）
+    expect(manuscriptErrorAction("VALIDATION_ERROR")).toBe("retry");
     expect(manuscriptErrorAction("CLIENT_NETWORK_ERROR")).toBe("retry");
     expect(manuscriptErrorAction(null)).toBe("retry");
   });
@@ -157,7 +150,6 @@ describe("detachedSaveFailureMessage（卸载后保存失败的 toast 文案）"
     expect(message).toContain("第12章");
     expect(message).toContain("未保存");
     expect(message).toContain("这次改动可能已丢失");
-    // 卸载即销毁实例、无本地草稿 ⇒ 回章拉到的是服务端旧版本，没有可重试的对象
     expect(message).not.toContain("重试");
     expect(message).not.toContain("回到该章");
   });
@@ -183,7 +175,6 @@ describe("detachedSaveFailureMessage（卸载后保存失败的 toast 文案）"
 });
 
 describe("hasVisibleOverlay（专注模式 Esc 的开层守卫，卡 13.4）", () => {
-  // 仓内无 jsdom：打桩 document，只锁「可见性判据」这一条契约（关掉的浮层仍留在 DOM 里）
   afterEach(() => {
     vi.unstubAllGlobals();
   });

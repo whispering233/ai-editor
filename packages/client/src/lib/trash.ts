@@ -1,6 +1,3 @@
-// 回收站页纯函数：toast 文案组装 + 409 祖先 id 解析（无副作用，可单测）
-
-/** 还原实体 toast 文案：连带恢复计数为 0 时省略对应部分（如「已还原」/「已还原，连带恢复 2 条关系」） */
 export function restoreEntityToast(relations: number, deltas: number): string {
   const parts: string[] = [];
   if (relations > 0) parts.push(`${relations} 条关系`);
@@ -8,13 +5,10 @@ export function restoreEntityToast(relations: number, deltas: number): string {
   return parts.length > 0 ? `已还原，连带恢复 ${parts.join("、")}` : "已还原";
 }
 
-/** 还原节点 toast 文案：子节点计数为 0 时省略（如「已还原」/「已还原（含 3 个子节点）」） */
 export function restoreNodeToast(children: number): string {
   return children > 0 ? `已还原（含 ${children} 个子节点）` : "已还原";
 }
 
-/** 从 409 OUTLINE_ANCESTOR_DELETED 的 message 提取软删祖先 id。服务端 message 格式：`存在软删祖先 ch-3，
- * 请先还原祖先再还原本节点`；解析失败（格式变化）返回 null——页面此时只提示「先还原上级」不渲染快捷按钮。 */
 export function parseAncestorId(message: string): string | null {
   const m = /软删祖先\s+([^\s，,]+)/.exec(message);
   return m?.[1] ?? null;

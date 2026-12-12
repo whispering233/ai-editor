@@ -1,6 +1,3 @@
-// `cloud-stale-backup-dialog`：旧包上传确认框——「有改动未进最新备份」时用户主动同步的二选一
-// （背景见 docs/design/40-cloud-sync.md §5「职责分离」：**云端永不创建备份**，自动路径在该状态下**跳过不推**）。
-// 两个选项**等权、都用 `button-default`**（不用主色、不用 danger）——主色会诱导用户点更慢、更耗流量的那条。
 import { Button } from "antd";
 import { useCloudStore } from "../../stores/cloud";
 import { BACKUP_KIND_LABELS, formatBackupTime } from "../../lib/backup";
@@ -57,7 +54,6 @@ export function CloudStaleBackupDialog() {
         )}
 
         <DialogFooter>
-          {/* 本机没有任何备份（或列表读取失败）→ 禁用「上传旧备份」（服务端会 404；DESIGN.md §备份与云端存档） */}
           <Button
             disabled={busy !== null || localLatest === null || localUnavailable}
             loading={busy === "push"}

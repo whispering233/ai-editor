@@ -1,15 +1,9 @@
-// 设置页「高级 → 运行参数」的 SSR 走查（仓内无 jsdom，用 react-dom/server 直渲染展示层；
-// 请求与 state 由容器 `RuntimeParamsPanel` 承担，这里只断言 `RuntimeParamsForm` 各态）。
-// 契约依据 = docs/ui/DESIGN.md `tab-advanced` → `runtime-params`：
-// 标题行 = 「保存」primary（仅 dirty 时可点）+ icon-button「重新读取」、两个三态 Select + InputNumber、
-// 未改动不可保存、解析 / 读取失败时控件禁用并指路下方 JSON 编辑器。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { HTTP_IDLE_TIMEOUT_MIN_MS, type RuntimeParams } from "../../lib/runtime-params";
 import { RuntimeParamsForm, type RuntimeParamsDraft, type RuntimeParamsState } from "./runtime-params-panel";
 import { PiConfigSection } from "./pi-config-section";
 
-/** SSR 在相邻文本节点之间插 `<!-- -->`（文案 + 插值拼起来的行）——断言前归一掉 */
 function render(state: RuntimeParamsState, draft: RuntimeParamsDraft, extra: Partial<{ validationError: string; saveError: string }> = {}): string {
   return renderToString(
     <RuntimeParamsForm
@@ -33,14 +27,12 @@ function draftOf(params: RuntimeParams): RuntimeParamsDraft {
   };
 }
 
-/** 含「保存」的那个 button 起始标签（antd 两字按钮会插空格：`保 存`） */
 function saveButtonTag(html: string): string {
   const index = html.search(/保\s*存/);
   expect(index).toBeGreaterThan(-1);
   return html.slice(0, index).split("<button").pop() ?? "";
 }
 
-/** 禁用态的控件计数（antd 把 `disabled` 翻成根元素上的 `ant-*-disabled` 类） */
 function disabledControls(html: string): { selects: number; numbers: number } {
   return {
     selects: (html.match(/ant-select-disabled/g) ?? []).length,
@@ -64,8 +56,8 @@ describe("RuntimeParamsForm · 读取态与控件", () => {
   it("已就绪：回显三项当前值（关闭 / 默认 / 60000），未改动时「保存」禁用", () => {
     const html = render(READY, draftOf(LOADED));
 
-    expect(html).toContain('title="关闭"'); // retry.enabled = false
-    expect(html).toContain("默认（跟随 pi）"); // compaction 缺省
+    expect(html).toContain('title="关闭"');
+    expect(html).toContain("默认（跟随 pi）");
     expect(html).toContain("60000");
     expect(disabledControls(html)).toEqual({ selects: 0, numbers: 0 });
     expect(saveButtonTag(html)).toContain("disabled");
@@ -79,17 +71,14 @@ describe("RuntimeParamsForm · 读取态与控件", () => {
   });
 
   it("空闲超时 = 0：回显 0（不是空），且 0 是「有值」——同值不 dirty、不同于加载值才可保存", () => {
-    // 下界就是 0（pi schema），`0 → undefined` 的 `||` 写法会把它误当成「留空 = 删键」
     const zero: RuntimeParams = { ...LOADED, httpIdleTimeoutMs: 0 };
     const same = render({ status: "ready", params: zero, original: {}, text: "" }, draftOf(zero));
 
     expect(same).toContain('aria-label="出站空闲超时（毫秒）" value="0"');
     expect(same).not.toContain('aria-label="出站空闲超时（毫秒）" value=""');
-    expect(saveButtonTag(same)).toContain("disabled"); // 0 与加载值相同 ⇒ 不算改动
+    expect(saveButtonTag(same)).toContain("disabled");
 
-    // 加载值非 0、草稿改成 0 ⇒ 是改动（0 没被当成「空」抹掉）
     expect(saveButtonTag(render(READY, draftOf(zero)))).not.toContain("disabled");
-    // 加载值 0、草稿改成留空 ⇒ 也是改动（删键）
     expect(saveButtonTag(render({ status: "ready", params: zero, original: {}, text: "" }, draftOf(LOADED)))).not.toContain("disabled");
   });
 
@@ -133,7 +122,6 @@ describe("RuntimeParamsForm · 读取态与控件", () => {
 describe("PiConfigSection · 五张卡的顺序", () => {
   it("pi 目录 → 联网搜索 → 自定义模型 → 运行参数 → 本机配置文件", () => {
     const html = renderToString(<PiConfigSection />).replace(/<!--[^>]*-->/g, "");
-    // 卡片标题 = `SectionCard` 的 `Typography.Title level={5}`（正文里也可能出现同名短语，故只数标题）
     const titles = [...html.matchAll(/<h5[^>]*>([^<]*)<\/h5>/g)].map((match) => match[1]);
 
     expect(titles).toEqual(["pi 配置目录", "联网搜索", "自定义模型", "运行参数", "本机配置文件"]);

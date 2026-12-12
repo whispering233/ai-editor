@@ -1,8 +1,3 @@
-// FeedbackHost 纯逻辑测试（U6 全局反馈组件）：仓库无 jsdom / @testing-library 环境，
-// 组件渲染测试不可行（避免引入新依赖），故只测两个桥接纯函数：
-// - `shouldNotifyToast`：同一 toast 快照（同 id）在重渲染 / StrictMode 双执行下只触发一次；
-// - `toastMessageArgs`：store 快照 → antd `message.open` 参数（三分支合并 + key 同槽位升级，
-//   契约 = DESIGN.md §Components「toast」同槽位升级）。
 import { describe, expect, it } from "vitest";
 import { TOAST_DURATION_MS, type Toast } from "../../stores/ui";
 import { shouldNotifyToast, toastMessageArgs } from "./FeedbackHost";

@@ -1,18 +1,11 @@
-// 设置页「高级」可编辑的本机配置文件（展示层登记表）
-//
-// **单源纪律**：文件名枚举的唯一来源 = shared `CONFIG_FILE_NAMES`（`@whispering233/ai-editor-shared/schemas`）。
-// 客户端不 import 那个模块（它会连带打进 zod），改由 `config-files.test.ts` 断言两份列表逐字同序——
-// 不一致就红，而不是靠人记。
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 
-/** 一个文件项：名字（= 端点 `:name`）+ tab 标签 + 一句「这是干什么的」 */
 export interface ConfigFileEntry {
   name: ConfigFileName;
   label: string;
   hint: string;
 }
 
-/** tab 顺序 = 用户理解顺序（凭据 → 自定义模型 → 运行参数 → 搜索） */
 export const CONFIG_FILE_ENTRIES: readonly ConfigFileEntry[] = [
   {
     name: "auth.json",
@@ -36,7 +29,6 @@ export const CONFIG_FILE_ENTRIES: readonly ConfigFileEntry[] = [
   },
 ] as const;
 
-/** 名字 → 展示项（找不到返回 undefined：端点白名单是另一道闸） */
 export function configFileEntry(name: string): ConfigFileEntry | undefined {
   return CONFIG_FILE_ENTRIES.find((entry) => entry.name === name);
 }

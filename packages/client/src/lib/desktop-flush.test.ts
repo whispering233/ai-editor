@@ -1,4 +1,3 @@
-// 关窗前落盘的成败判定（`lib/desktop-flush.ts`）：真值表 + reject 即失败。
 import { describe, expect, it } from "vitest";
 import { flushSucceeded } from "./desktop-flush";
 

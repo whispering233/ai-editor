@@ -1,6 +1,3 @@
-// 实体详情/编辑页（路由 `#/entities/:type/:id`；数据 = `GET /api/v1/entity/:type/:id`）：data 表单按类型差异化（`lib/entity-detail.ts`），PUT partial 只提交变更字段。
-// 关系双向展示 + 共用创建对话框（409 `RELATION_EXISTS` 提示，详情模式 source 固定本实体）；删关系 = 物理删确认，软删直接执行（**不弹确认**）+ 级联计数。
-// 边界：`custom_fields` 仅在响应 data 已有该键时显示（MVP 无法新增键）。
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { DeleteOutlined, SaveOutlined } from "@ant-design/icons";
@@ -56,7 +53,6 @@ import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 
-/** 字段值 → 表单字符串（undefined/null → 空串） */
 function fieldValue(form: Record<string, unknown>, key: string): string {
   const v = form[key];
   return v === undefined || v === null ? "" : String(v);
@@ -73,23 +69,14 @@ export default function EntityDetail({
 }: {
   type: string;
   id: string;
-  /** 标题行前置元素（`PageHeader` / `PanelHeader` 的 `leading`；设定工作台在左栏收起时放「设定树」展开钮） */
   leading?: ReactNode;
-  /** 追加到页头操作组末尾的元素（设定工作台放右侧详情收起钮）；compact 与非 compact 两条路径都接 */
   headerActions?: ReactNode;
-  /** 工作台子栏形态（仅设定页传）：页头换 `PanelHeader`（图标操作 + 单行元信息），
-   * 分割线 `-mx-6` 穿透详情列内边距；不传 = 普通中栏页（`PageHeader` 文字按钮） */
   compact?: boolean;
-  /** 保存成功回调（可选，附加）：人物工作台用它刷新左栏列表的姓名/角色定位——
-   * 不传则行为与本卡前完全一致（其他宿主无感） */
   onSaved?: () => void;
-  /** 未保存状态上报宿主（可选）：detail 与表单有差异即 dirty；宿主仅用它做自身行为
-   * （如设定工作台在 dirty 时不重置表单）——**守卫由本组件自己注册**，不再交宿主 */
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const entityType = type as EntityType;
 
-  // 挂载/切换实体时上报页面焦点（右下「问 AI」携带当前实体上下文注入右栏；路由切换时已清空）
   const setCurrentFocus = useUiStore((s) => s.setCurrentFocus);
   useEffect(() => {
     setCurrentFocus({ focus_entity_type: entityType, focus_entity_id: id });
@@ -99,25 +86,19 @@ export default function EntityDetail({
   const [loading, setLoading] = useState(false);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  /** 表单值（detail.data 副本；null = 未加载） */
   const [form, setForm] = useState<Record<string, unknown> | null>(null);
   const [saving, setSaving] = useState(false);
-  /** 最近一次保存**完成**的本地时刻（`save-status` 的 `saved` 态；进页恒 null = idle） */
   const [savedAt, setSavedAt] = useState<Date | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [relationDialogOpen, setRelationDialogOpen] = useState(false);
   const [deleteRelationTarget, setDeleteRelationTarget] = useState<RelationSummaryItem | null>(
     null,
   );
-  /** 「变更记录 N 条」展开状态（下方渲染状态预览区块） */
   const [deltaOpen, setDeltaOpen] = useState(false);
-  /** 设定层级修改态（I3b：修改/清除上级——先建后删，防数据丢失） */
   const [hierarchySaving, setHierarchySaving] = useState(false);
   const [hierarchyError, setHierarchyError] = useState<string | null>(null);
-  /** 标签建议池（J2 + K2，setting 详情 tags 输入 datalist 候选 + 快捷选择——全量聚合既有标签；失败静默） */
   const [tagPool, setTagPool] = useState<string[]>([]);
 
-  // 补拉全量设定标签池（setting 类型才拉；复用 Timeline 详情 loadTagPool 同款模式）
   useEffect(() => {
     if (entityType !== "setting") {
       setTagPool([]);
@@ -138,7 +119,6 @@ export default function EntityDetail({
         setTagPool(Array.from(tags).sort());
       })
       .catch(() => {
-        // 失败静默（无建议不影响表单）
       });
     return () => {
       cancelled = true;
@@ -147,7 +127,6 @@ export default function EntityDetail({
 
   const fields = detailFieldsForType(entityType);
 
-  /** 加载详情（id/type 变化重载；成功重置表单为 data 副本） */
   async function loadDetail() {
     setLoading(true);
     setLoadError(null);
@@ -171,15 +150,10 @@ export default function EntityDetail({
 
   useEffect(() => {
     void loadDetail();
-    // 依赖仅 [entityType, id]：loadDetail 每次渲染重建，但页面切换才需重载（项目未启用 exhaustive-deps 检查）
   }, [entityType, id]);
 
-  // 数据变更信号（问题 1）：AI 提案确认写库 / MainToolbar 刷新按钮 → 重拉详情——
-  // 表单以服务端权威为准整体重置（AI 改动的字段随之同步，本地未保存编辑被覆盖属预期语义）
   useDataRefresh(() => void loadDetail());
 
-  // 未保存状态上报宿主（设定工作台：dirty 时不重置表单）；
-  // 只在值真正变化时回调（不要让每次渲染都通知宿主），卸载时清掉宿主标记（含 StrictMode 重挂）
   const dirty = detail !== null && form !== null && diffData(detail.data, form) !== null;
   const lastDirtyRef = useRef<boolean | null>(null);
   const onDirtyChangeRef = useRef(onDirtyChange);
@@ -199,8 +173,6 @@ export default function EntityDetail({
     [],
   );
 
-  /** 未保存守卫：**叶子自注册**（持有脏表单的组件是唯一注册者，壳不得代注册）
-   * ——本组件既服务三条独立路由，也内嵌在设定工作台里，两种宿主的离开动作都归一到 confirmLeave */
   async function confirmDiscard(): Promise<boolean> {
     if (!dirty) return true;
     return useUiStore.getState().confirm({
@@ -210,8 +182,6 @@ export default function EntityDetail({
   }
   useUnsavedGuard(dirty, confirmDiscard);
 
-  /** 层级引用 chip 的跳转：普通左键先过离开守卫，确认后才跳；修饰键 / 中键交给浏览器开新标签页。
-   * 走模块级 `confirmLeave()` 而不是本组件的 `confirmDiscard`——与左栏导航 / 后退共享同一个在途确认。 */
   function openSettingWithGuard(to: string, event: ReactMouseEvent<HTMLElement>): void {
     if (!isPlainLeftClick(event)) return;
     event.preventDefault();
@@ -220,13 +190,9 @@ export default function EntityDetail({
     });
   }
 
-  // 保存态四态（单源 = components/ui/save-status）：进页 idle、改字段 pending、提交中 saving、
-  // 成功后 saved + 本地时刻。不拿服务端 updated_at 冒充「刚保存过」。
   const saveState = saving ? "saving" : dirty ? "pending" : savedAt !== null ? "saved" : "idle";
 
-  /** 保存：diffData 只提交变更字段（partial 浅合并）；成功后重拉（服务端权威） */
   async function handleSave() {
-    // 未就绪 / 保存中：本次不产生保存 ⇒ 返回 false（本次未保存）
     if (!detail || !form || saving) return false;
     const changed = diffData(detail.data, form);
     if (!changed) {
@@ -247,21 +213,18 @@ export default function EntityDetail({
         return false;
       }
       setSaveError(err instanceof ApiError ? err.message : "保存失败，请重试");
-      return false; // 保存失败：Ctrl+S 据此不生成备份
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
-  // Ctrl/Cmd+S 保存：页面级保存注册（本页无行内编辑注册者）
   useSaveShortcut(() => handleSave(), detail !== null && form !== null);
 
-  /** 设置字段值（tags/select 等通用入口） */
   function setField(key: string, value: unknown) {
     setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
   }
 
-  /** 软删直接执行（H2：不再弹二次确认）：DELETE → toast（级联计数）→ 跳回列表 */
   async function handleDelete() {
     if (!detail) return;
     try {
@@ -282,7 +245,6 @@ export default function EntityDetail({
     }
   }
 
-  /** 删除关系（物理删，确认后执行） */
   async function handleDeleteRelation() {
     if (!deleteRelationTarget) return;
     try {
@@ -296,12 +258,10 @@ export default function EntityDetail({
     }
   }
 
-  /** 修改上级（I3b）：先建新边再删旧父边——建失败则旧父保留（防数据丢失）；新父与当前相同 → 幂等跳过（不重建关系）。
-   * 服务端防环/自指兜底（400 VALIDATION_ERROR 内联提示）。 */
   async function handleSetParent(newParentId: string) {
     if (!detail || hierarchySaving) return;
     const current = settingHierarchyFromRelations(detail.relations, id).parent;
-    if (newParentId === current?.parentId) return; // 幂等：未变更不重建
+    if (newParentId === current?.parentId) return;
     setHierarchySaving(true);
     setHierarchyError(null);
     try {
@@ -312,7 +272,7 @@ export default function EntityDetail({
         target_id: newParentId,
         relation_type: "belongs_to",
       });
-      if (current) await deleteRelation(current.relationId); // 先建后删
+      if (current) await deleteRelation(current.relationId);
       useUiStore.getState().showToast(current ? "已修改上级设定" : "已设置上级设定");
       await loadDetail();
       onSaved?.();
@@ -323,7 +283,6 @@ export default function EntityDetail({
     }
   }
 
-  /** 清除上级：删除旧父边（物理删，可重新设置） */
   async function handleClearParent() {
     if (!detail || hierarchySaving) return;
     const current = settingHierarchyFromRelations(detail.relations, id).parent;
@@ -342,13 +301,11 @@ export default function EntityDetail({
     }
   }
 
-  /** 新增关联成功：重拉详情（服务端权威）+ 通知宿主刷新外列表（层级边也走这条） */
   async function handleRelationCreated() {
     await loadDetail();
     onSaved?.();
   }
 
-  /** 关系行端点名称（本实体端用名称，另一端优先联表名称，缺省 id） */
   function relationEndpointName(r: RelationSummaryItem, side: "source" | "target"): string {
     const isSelf = (side === "source" ? r.sourceId : r.targetId) === id;
     if (isSelf) return detail?.name ?? "本实体";
@@ -357,8 +314,6 @@ export default function EntityDetail({
       (side === "source" ? r.sourceId : r.targetId)
     );
   }
-
-  // ============ 渲染 ============
 
   if (notFound) {
     return (
@@ -381,8 +336,6 @@ export default function EntityDetail({
   return (
     <section>
       {compact ? (
-        /* 页头（工作台子栏页头，DESIGN.md §Layout「工作台子栏页头」）：分割线 `-mx-6` 穿透列内边距；
-           操作一律 24px 图标（窄列不折行），保存是唯一主操作；元信息单行不折行（MM-DD + 完整时间进 title） */
         <PanelHeader
           leading={leading}
           title={detail?.name ?? "…"}
@@ -436,7 +389,6 @@ export default function EntityDetail({
           }
         />
       ) : (
-        /* 普通中栏页头（统一壳）：标题 + 操作 + 元信息行 + 分割线 */
         <PageHeader
           leading={leading}
           title={detail?.name ?? "…"}
@@ -453,7 +405,6 @@ export default function EntityDetail({
             </>
           }
           description={
-            /* 元信息行（文字与「变更记录 N 条」入口同用 muted-foreground，双主题一致） */
             detail ? (
               <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                 <span className="min-w-0 truncate">
@@ -475,7 +426,6 @@ export default function EntityDetail({
         />
       )}
 
-      {/* 状态预览区块（元信息行入口展开；位于表单上方） */}
       {detail && deltaOpen && (
         <ComputePreview
           type={entityType}
@@ -485,7 +435,6 @@ export default function EntityDetail({
         />
       )}
 
-      {/* 加载骨架 */}
       {loading && !detail && (
         <div className="flex flex-col gap-4">
           <SkeletonBlock rows={5} />
@@ -493,7 +442,6 @@ export default function EntityDetail({
         </div>
       )}
 
-      {/* 加载失败 */}
       {!loading && !detail && loadError !== null && (
         <ErrorBanner
           message={
@@ -507,7 +455,6 @@ export default function EntityDetail({
 
       {detail && form && (
         <div className="flex flex-col gap-4">
-          {/* 信息区：data 表单（按类型差异化渲染） */}
           <SectionCard title="基础信息">
             <div className="flex flex-col gap-3">
               {fields.map((f) => {
@@ -524,7 +471,6 @@ export default function EntityDetail({
                   </Field>
                 );
               })}
-              {/* custom_fields：响应 data 已有该键时显示（MVP 边界：无键时不可新增，见文件头注释） */}
               {"custom_fields" in detail.data && (
                 <div>
                   <p className="mb-1 text-sm font-medium text-foreground">自定义字段</p>
@@ -538,13 +484,10 @@ export default function EntityDetail({
             {saveError && <SaveError className="mt-3">{saveError}</SaveError>}
           </SectionCard>
 
-          {/* 关联区：关联（1 跳双向）——setting 类型前置「层级」区块（父子边独自分区，
-              下方关联列表过滤掉层级边，避免同一条边两处重复展示） */}
           <SectionCard
             title="关联"
             action={<Button onClick={() => setRelationDialogOpen(true)}>+ 新增关联</Button>}
           >
-            {/* 层级区块（仅 setting）：父/子分区展示 + 设置/修改/清除上级 */}
             {entityType === "setting" &&
               (() => {
                 const h = settingHierarchyFromRelations(detail.relations, id);
@@ -620,7 +563,6 @@ export default function EntityDetail({
               })()}
 
             {(() => {
-              // 关联列表：setting 类型过滤掉层级边（belongs_to setting→setting）
               const list =
                 entityType === "setting"
                   ? detail.relations.filter(
@@ -645,8 +587,6 @@ export default function EntityDetail({
                     return (
                       <li key={r.id} className="flex items-center gap-2 py-2 text-sm">
                         <span className="max-w-28 min-w-0 truncate text-foreground">{left}</span>
-                        {/* 关系类型 = 枚举，走中性 type-badge（与关联页 / 人物页关系区同实现；
-                            曾用 bg-muted 内联 span ⇒ 同语义两种灰） */}
                         <TypeChip className="shrink-0">
                           {relationTypeLabel(r.relationType)} {isSource ? "→" : "←"}
                         </TypeChip>
@@ -669,7 +609,6 @@ export default function EntityDetail({
         </div>
       )}
 
-      {/* 新增关联对话框（共用组件，详情模式：源固定为本实体） */}
       {relationDialogOpen && (
         <CreateRelationDialog
           source={{ type: entityType, id, name: detail?.name ?? "" }}
@@ -678,7 +617,6 @@ export default function EntityDetail({
         />
       )}
 
-      {/* 删关系确认（物理删，不可恢复） */}
       {deleteRelationTarget && (
         <ConfirmDialog
           title="删除关系"
@@ -693,7 +631,6 @@ export default function EntityDetail({
   );
 }
 
-/** 单个 data 字段控件（text/textarea/number/tags/select/toggle/outline-node） */
 function FormField({
   field,
   value,
@@ -704,13 +641,9 @@ function FormField({
   field: DetailFieldConfig;
   value: unknown;
   onChange: (v: unknown) => void;
-  /** 规则标签建议池（J2：仅 setting.rules 使用；datalist 候选） */
   tagPool?: readonly string[];
-  /** 控件 id（标签由调用点的 `Field` 关联；无 label 落点的分支忽略它） */
   id?: string;
 }) {
-  // 大纲节点选择器的候选：只列章（预计回收节点是「伏笔在哪一章兑现」的预测，与 HookPanel 同字段
-  // 选择器同口径（锚点仅章）；服务端只校验悬空引用，故这是 UI 收窄、API/tools 契约不动）
   const outline = useProjectStore((s) => s.outline);
   const outlineNodeOptions = useMemo(() => chapterNodeOptions(outline), [outline]);
 
@@ -733,8 +666,6 @@ function FormField({
           onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
         />
       );
-    // tags 分支**故意不接 id**：`TagsEditor` 是多行编辑器，单个 `htmlFor` 没有落点
-    //（调用点的 `Field` 因此传 `id: null`）
     case "tags":
       return (
         <TagsEditor
@@ -758,7 +689,6 @@ function FormField({
           }))}
         />
       );
-    // toggle / outline-node 是复合形态，不接 id（switch 与节点选择器共用一个 label 没有意义）
     case "toggle":
       return (
         <input
@@ -772,8 +702,6 @@ function FormField({
       return (
         <OutlineNodeSelect
           value={fieldValue({ [field.key]: value }, field.key)}
-          // 清空（「未设置」）存 null 而非空串：服务端 schema 为 `z.string().nullable()`，
-          // 健康指标按 null 判定（见 `lib/entity-detail.ts` diffData 的 null 透传语义）
           onChange={(v) => onChange(v === "" ? null : v)}
           nodeOptions={outlineNodeOptions}
         />

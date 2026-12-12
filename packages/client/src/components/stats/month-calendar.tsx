@@ -1,7 +1,3 @@
-// 码字日历（月历，DESIGN.md「码字统计页」→「码字日历（月历）」）：
-// 7 列、周一起始；每格 = 日号 + 仅正字数时显示当日字数；点格选中日期；标题行 = 今天，下一行 = 翻月导航。
-// 栅格固定 `MONTH_CALENDAR_WEEKS` 周：`monthMatrix` 返回 4–6 行，尾部补空位到 `MONTH_CALENDAR_WEEKS × WRITING_STATS_WEEKDAYS.length` 格，翻月时卡高不变。
-// 月矩阵 / 月合计 / 活跃天数 / 千分位都取 `lib/writing-stats.ts`，组件不重复写派生。
 import { Button } from "antd";
 import { LeftOutlined, RightOutlined } from "@ant-design/icons";
 import { cn } from "../../lib/utils";
@@ -17,23 +13,18 @@ import {
   WRITING_STATS_WEEKDAYS,
 } from "../../lib/writing-stats";
 
-/** 月历固定周数（DESIGN.md：高度恒定，4/5/6 周月份翻月时下方年度热力不跳动） */
 const MONTH_CALENDAR_WEEKS = 6;
 
 export interface MonthCalendarProps {
   year: number;
-  /** 0-based（与 `Date` 一致） */
   monthIndex: number;
-  /** 日键 → 当日字数 */
   charsByDate: ReadonlyMap<string, number>;
-  /** 服务端本地日（今天按钮与选中判定） */
   today: string;
   selectedDate: string;
   onMonthChange: (year: number, monthIndex: number) => void;
   onSelectDate: (date: string) => void;
 }
 
-/** 月历卡（纯展示：月份与选中日由页面持有——年热力点选要能跳到对应月） */
 export function MonthCalendar({
   year,
   monthIndex,
@@ -44,7 +35,6 @@ export function MonthCalendar({
   onSelectDate,
 }: MonthCalendarProps) {
   const cells = monthMatrix(year, monthIndex).flat();
-  // 尾部补空位到固定 6 周（不裁短：`monthMatrix` 最多 6 行）
   const gridCells: (string | null)[] = [
     ...cells,
     ...Array.from(

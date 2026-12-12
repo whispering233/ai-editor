@@ -1,11 +1,5 @@
-// 书架行判定（纯函数）。
-//
-// 为什么落在 lib/ 的纯函数里而不是页面组件里：client 无 jsdom，zustand 的 SSR 快照读不到
-// 预置的书架 state（预置值只能在纯函数层测），判定逻辑必须可单测。
 import type { ProjectListBook } from "@whispering233/ai-editor-shared";
 
-/** 当前打开的书是不是这一行（高亮 / 「已打开」徽标 / 打开语义的唯一判据）。判据 = **项目 id**（`project.json` 的 id），**不得**改用书名或目录名：
- * 同名不同 id 的两本书并存时按 name 会把高亮发到错的那一行。未打开项目（`config === null`）→ 恒不高亮。 */
 export function isCurrentBook(
   book: Pick<ProjectListBook, "id">,
   config: { id: string } | null,

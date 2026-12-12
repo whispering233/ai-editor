@@ -1,4 +1,3 @@
-// 可搜索下拉过滤辅助测试（O1，2026-08）：filterOptions 客户端候选过滤
 import { describe, expect, it } from "vitest";
 import { filterOptions, type SearchableSelectOption } from "./searchable-select";
 
@@ -13,14 +12,14 @@ describe("filterOptions（候选关键词过滤）", () => {
   it("空 q（含纯空白）→ 全量副本", () => {
     expect(filterOptions(OPTIONS, "")).toEqual(OPTIONS);
     expect(filterOptions(OPTIONS, "   ")).toEqual(OPTIONS);
-    expect(filterOptions(OPTIONS, "")).not.toBe(OPTIONS); // 返回副本，不引用原数组
+    expect(filterOptions(OPTIONS, "")).not.toBe(OPTIONS);
   });
 
   it("大小写不敏感匹配 label", () => {
     expect(filterOptions(OPTIONS, "修")).toEqual([{ value: "set-1", label: "修真界" }]);
     expect(filterOptions(OPTIONS, "MAP")).toEqual([{ value: "set-4", label: "Map 地图" }]);
     expect(filterOptions(OPTIONS, "map")).toEqual([{ value: "set-4", label: "Map 地图" }]);
-    expect(filterOptions(OPTIONS, "界")).toHaveLength(2); // 修真界 / 灵界大陆
+    expect(filterOptions(OPTIONS, "界")).toHaveLength(2);
   });
 
   it("trim 后再匹配（首尾空白忽略）", () => {

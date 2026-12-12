@@ -1,8 +1,3 @@
-// 副大纲详情的表单模型（`lib/deduction-draft`）单测：契约 = DESIGN.md `deduction-page`「副大纲详情」+
-// `docs/api/140-api-deduction.md`「PATCH /deduction/drafts/:id」（部分合并；缺省的章 = 删除）。
-//
-// 覆盖：dirty 判定（改字段 / 删章为脏，trim 与末尾空标签不算脏）、PATCH 条目的删键口径、
-// 已提升判定、页头继承文案、存为副大纲的默认名与禁用理由。
 import { describe, expect, it } from "vitest";
 import { MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import type { DeductionDraft, DeductionDraftChapter } from "@whispering233/ai-editor-shared";
@@ -42,7 +37,6 @@ function draft(chapters: DeductionDraftChapter[] = [CHAPTER_ONE, CHAPTER_TWO]): 
   };
 }
 
-/** 表单（详情 → 表单）的浅拷贝改写：只改第 index 章 */
 function withChapter(
   forms: DeductionDraftChapterForm[],
   index: number,

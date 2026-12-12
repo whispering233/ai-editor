@@ -1,10 +1,6 @@
-// 自写 SSE 客户端（chat 端点 POST + SSE，浏览器原生 EventSource 只支持 GET）；帧解析抽为纯函数（parseSSEFrames / parseSSEFrame）便于单测。
-// 与事件契约（docs/api/80-api-chat.md）的分工：本模块**只管传输**——帧原样交给 onEvent；唯一「合成事件」是 `error`：非 2xx 的 REST 错误包裹与
-// 网络层失败由本模块补发 `error { code, message }`（流内业务错误没有 error 帧，它们经 agent_end 的 stopReason/errorMessage 表达）。[DONE] 哨兵与 error 均终止解析。
 import type { ErrorCode } from "@whispering233/ai-editor-shared";
 import { CLIENT_NETWORK_ERROR } from "../lib/api";
 
-/** 已解析的 SSE 消息 */
 export interface SSEMessage {
   event: string;
   data: string;
@@ -12,25 +8,17 @@ export interface SSEMessage {
 
 export const SSE_DONE = "[DONE]";
 
-/** 默认超时：60s 无任何事件即判定断开（客户端兜底） */
 export const DEFAULT_SSE_TIMEOUT_MS = 60_000;
 
 export interface SSEOptions {
- /** 事件分发：event 名 + data（JSON 解析成功为对象/数组，解析失败按原文字符串透传） */
   onEvent: (event: string, data: unknown) => void;
- /** 无任何事件的超时阈值（默认 60s） */
   timeoutMs?: number;
- /** 超时回调（随后自动中止 fetch） */
   onTimeout?: () => void;
- /** 流正常结束（服务端关闭 / [DONE] / error 事件终止）；手动 abort 与超时不触发 */
   onEnd?: () => void;
- /** 外部取消信号（与返回的 abort 函数等效） */
   signal?: AbortSignal;
- /** 请求体（chat 端点 POST 必需：message / session_id / context） */
   body?: unknown;
 }
 
-/** 按空行（\n\n）切分帧（纯函数，可单测）输入为累积文本（已归一化 \r\n → \n），返回完整帧数组与剩余不完整文本 */
 export function parseSSEFrames(buffer: string): { frames: string[]; rest: string } {
   const frames: string[] = [];
   let rest = buffer;
@@ -42,21 +30,18 @@ export function parseSSEFrames(buffer: string): { frames: string[]; rest: string
   return { frames, rest };
 }
 
-/** 解析单个帧为 {event, data}（纯函数，可单测） SSE 规范：注释行（开头）跳过、无字段行忽略；event: 行取事件名；
- * data: 行合并（多行以 \n 拼接，仅剥离一个前导空格）；无 data 的帧返回 null */
 export function parseSSEFrame(frame: string): SSEMessage | null {
   let event = "message";
   const dataLines: string[] = [];
   for (const line of frame.split("\n")) {
-    if (line === "" || line.startsWith(":")) continue; // 注释行跳过
+    if (line === "" || line.startsWith(":")) continue;
     if (line.startsWith("event:")) {
       event = line.slice("event:".length).trim();
     } else if (line.startsWith("data:")) {
       let value = line.slice("data:".length);
-      if (value.startsWith(" ")) value = value.slice(1); // 仅剥离一个前导空格
+      if (value.startsWith(" ")) value = value.slice(1);
       dataLines.push(value);
     }
- // id: / retry: 字段本客户端不需要，忽略
   }
   if (dataLines.length === 0) return null;
   return { event, data: dataLines.join("\n") };
@@ -73,10 +58,6 @@ function isErrorPayload(v: unknown): v is { error: { code: ErrorCode; message: s
   );
 }
 
-/**
- * 发起 SSE 请求（fetch + ReadableStream 逐块读取，跨 chunk 拼接后按帧分发）
- * @returns abort 函数（手动取消流：不触发 onTimeout / onEnd）
- */
 export function fetchSSE(url: string, options: SSEOptions): () => void {
   const { onEvent, timeoutMs = DEFAULT_SSE_TIMEOUT_MS, onTimeout, onEnd, signal, body } = options;
 
@@ -88,10 +69,10 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
   }
 
   let buffer = "";
-  let done = false; // 任何终止路径置位（哨兵 / error / EOF / 超时 / 手动 abort）
+  let done = false;
   let timedOut = false;
   let manualAbort = false;
-  let failed = false; // 请求级失败（非 2xx / 无响应体）：不触发 onEnd
+  let failed = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const clearTimer = () => {
@@ -108,21 +89,19 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
       timedOut = true;
       done = true;
       onTimeout?.();
-      controller.abort(); // 超时视为连接断开，中止 fetch
+      controller.abort();
     }, timeoutMs);
   };
 
- /** 分发一帧；返回 false 表示应终止解析（[DONE] 哨兵 / error 事件） */
   const dispatch = (msg: SSEMessage): boolean => {
-    if (msg.data === SSE_DONE) return false; // 哨兵终止
+    if (msg.data === SSE_DONE) return false;
     let payload: unknown = msg.data;
     try {
       payload = JSON.parse(msg.data) as unknown;
     } catch {
- // data 非 JSON：按原文字符串透传（如 text 事件异常负载）
     }
     onEvent(msg.event, payload);
-    return msg.event !== "error"; // error 事件后流立即关闭
+    return msg.event !== "error";
   };
 
   armTimer();
@@ -137,7 +116,6 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
       });
 
       if (!res.ok || !res.body) {
- // 非 2xx：尝试解析 REST 错误包裹并透传为 error 事件后结束（不视为正常结束）
         const json: unknown = await res.json().catch(() => null);
         const code = isErrorPayload(json) ? json.error.code : CLIENT_NETWORK_ERROR;
         const message = isErrorPayload(json)
@@ -155,7 +133,6 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
       while (!done) {
         const { done: streamDone, value } = await reader.read();
         if (streamDone) break;
- // 追加解码 + 归一化 CRLF（\r 可能跨 chunk 分片，整 buffer 归一化最稳）
         buffer = (buffer + decoder.decode(value, { stream: true })).replace(/\r\n/g, "\n");
         const { frames, rest } = parseSSEFrames(buffer);
         buffer = rest;
@@ -163,21 +140,18 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
           const msg = parseSSEFrame(frame);
           if (!msg) continue;
           if (!dispatch(msg)) {
-            done = true; // [DONE] / error：终止解析
+            done = true;
             break;
           }
-          armTimer(); // 有事件即重置超时（60s 无任何事件才判定断开）
+          armTimer();
         }
       }
 
- // EOF 时 flush 残余 buffer（服务端可能不写结尾空行）
       if (!done && buffer.trim() !== "") {
         const msg = parseSSEFrame(buffer.trim());
         if (msg && !dispatch(msg)) done = true;
       }
     } catch {
- // 区分终止原因：timedOut / manualAbort 已由超时 / 手动取消置位 → 静默；其余（fetch 网络层失败 / 读流中途重置）
- // 补发 error 事件 + failed 置位，避免「气泡无回复无提示」的静默失败；onEnd 不被误触发
       if (!timedOut && !manualAbort) {
         done = true;
         failed = true;
@@ -191,7 +165,6 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
     }
   })();
 
- /** 取消流（用户手动停止生成） */
   return () => {
     if (done) return;
     manualAbort = true;

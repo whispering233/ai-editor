@@ -1,8 +1,3 @@
-// 新建人物弹窗渲染走查
-// 仓内无 jsdom/@testing-library（既有纪律：不引新依赖），用 react-dom/server renderToString 直渲染
-// **内容体** `CreateCharacterFormBody`（弹窗外壳走 `createPortal`，SSR 不支持，见 `dialog.test.tsx` 同款边界）。
-// 覆盖：三段结构（基础信息必填 / 可选字段 / 能力面板）→ 必填内联错误 → 重名软提示 →
-//       面板三选（空白无二级下拉 / 模板计数 / 从角色复制提示）→ 提交错误 → 页脚两按钮。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { CreateCharacterFormBody } from "./create-character-dialog";
@@ -73,7 +68,6 @@ describe("CreateCharacterFormBody（新建人物弹窗内容体）", () => {
 
   it("重名软提示渲染（并声明仍可创建）", () => {
     const html = render({ duplicateName: "张三" });
-    // React SSR 在相邻文本/表达式之间插 `<!-- -->` 注释，故按片段断言
     expect(html).toContain("已有同名角色：");
     expect(html).toContain("张三");
     expect(html).toContain("仍可创建");
@@ -128,7 +122,6 @@ describe("CreateCharacterFormBody（新建人物弹窗内容体）", () => {
   it("提交错误渲染 + 页脚两按钮", () => {
     const html = render({ submitError: "创建失败，请重试" });
     expect(html).toContain("创建失败，请重试");
-    // antd 会给两个汉字的按钮文案插空格（autoInsertSpace）——按可含空格断言
     expect(html).toMatch(/取\s*消/);
     expect(html).toMatch(/创\s*建/);
     expect(html).toContain('type="submit"');

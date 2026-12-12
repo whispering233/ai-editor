@@ -1,9 +1,6 @@
-// 后退守卫真值表（C2）：哨兵挂 / 撤、popstate 的确认 / 取消 / 回声抑制、卸载后在途确认。
-// 不碰真 window.history——守卫只经 BackGuardHistory 动历史，假实现在 calls 里记流水。
 import { describe, expect, it, vi } from "vitest";
 import { createBackGuard, type BackGuardHistory } from "./back-guard";
 
-/** 假历史：记录 push / back 流水，onSentinel / 地址都可手动摆（模拟「已离开哨兵」与 fragment 跳转） */
 function fakeHistory(onSentinel = false, initialHref = "http://x/#/page") {
   const calls: string[] = [];
   let sentinel = onSentinel;
@@ -24,12 +21,10 @@ function fakeHistory(onSentinel = false, initialHref = "http://x/#/page") {
     calls,
     history,
     leaveSentinel: () => (sentinel = false),
-    /** 跳转到别的 hash（fragment 导航：新条目压栈，URL 变） */
     navigateTo: (next: string) => {
       sentinel = false;
       href = next;
     },
-    /** 真的退到哨兵：落点 URL = 哨兵地址 */
     backToSentinel: () => {
       sentinel = true;
       href = "http://x/#/page";
@@ -37,14 +32,12 @@ function fakeHistory(onSentinel = false, initialHref = "http://x/#/page") {
   };
 }
 
-/** 可手动落地的确认框（模拟用户点在弹框上） */
 function pendingConfirm() {
   let resolve!: (ok: boolean) => void;
   const promise = new Promise<boolean>((r) => (resolve = r));
   return { confirm: vi.fn(() => promise), answer: resolve };
 }
 
-/** 让 .then 链跑完（confirm 落地后的历史操作在微任务里） */
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
 describe("哨兵挂载", () => {
@@ -80,12 +73,12 @@ describe("popstate", () => {
     guard.setDirty(true);
     calls.length = 0;
 
-    guard.handlePopState(); // 用户后退，落到同 URL 的哨兵条目
+    guard.handlePopState();
     expect(confirm).toHaveBeenCalledTimes(1);
     answer(false);
     await settle();
 
-    expect(calls).toEqual(["push"]); // 复位，没有 back
+    expect(calls).toEqual(["push"]);
   });
 
   it("有哨兵 + 确认：真正 back 一次；紧接着的回声 popstate 不再弹框", async () => {
@@ -100,10 +93,10 @@ describe("popstate", () => {
     await settle();
     expect(calls).toEqual(["back"]);
 
-    guard.handlePopState(); // 自己那次 back 的回声
+    guard.handlePopState();
     await settle();
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(calls).toEqual(["back"]); // 不再退一条
+    expect(calls).toEqual(["back"]);
   });
 
   it("在途期间再按后退：不叠第二个确认框，确认落地后也不再 back（浏览器已退一格）", async () => {
@@ -114,12 +107,12 @@ describe("popstate", () => {
     calls.length = 0;
 
     guard.handlePopState();
-    guard.handlePopState(); // 在途期间又退一格
+    guard.handlePopState();
     expect(confirm).toHaveBeenCalledTimes(1);
 
     answer(true);
     await settle();
-    expect(calls).toEqual([]); // 再 back() 就是一次决定退两页
+    expect(calls).toEqual([]);
   });
 
   it("fragment 导航的 popstate（URL 已变）：不确认、不消费哨兵、不动历史", async () => {
@@ -129,16 +122,13 @@ describe("popstate", () => {
     guard.setDirty(true);
     calls.length = 0;
 
-    // 点左栏导航 = location.hash 跳转：新条目压栈（URL 变），Chrome 对 fragment navigation 也派发 popstate。
-    // 旧写法会把它当成「退到哨兵」，消费哨兵后再问一次 → 目标页上叠出第二个确认框。
     navigateTo("http://x/#/writing");
     guard.handlePopState();
     await settle();
 
     expect(confirm).not.toHaveBeenCalled();
-    expect(calls).toEqual([]); // 既不 back，也不重复 push
+    expect(calls).toEqual([]);
 
-    // 哨兵没被消费：之后真的退到哨兵（落点 URL 与哨兵一致）仍然要问
     backToSentinel();
     guard.handlePopState();
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -151,14 +141,14 @@ describe("popstate", () => {
     guard.setDirty(true);
     calls.length = 0;
 
-    guard.handlePopState(); // 第一次后退：落到哨兵，问
+    guard.handlePopState();
     navigateTo("http://x/#/previous");
-    guard.handlePopState(); // 在途期间又退一格（落点 URL 与哨兵不同）
+    guard.handlePopState();
     answer(true);
     await settle();
 
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(calls).toEqual([]); // 再 back() 就退两页
+    expect(calls).toEqual([]);
   });
 
   it("在途期间再按后退 + 取消：仍复位哨兵（取消路径不受 stale 影响）", async () => {
@@ -173,7 +163,7 @@ describe("popstate", () => {
     answer(false);
     await settle();
 
-    expect(calls).toEqual(["push"]); // 用户留在原地，哨兵必须重新挂上
+    expect(calls).toEqual(["push"]);
   });
 });
 
@@ -186,7 +176,7 @@ describe("撤离哨兵", () => {
     guard.setDirty(false);
 
     expect(calls).toEqual(["push", "back"]);
-    guard.handlePopState(); // 撤哨兵那次 back 的回声
+    guard.handlePopState();
     await settle();
     expect(confirm).not.toHaveBeenCalled();
   });
@@ -207,15 +197,15 @@ describe("撤离哨兵", () => {
     const guard = createBackGuard(history, confirm);
     guard.setDirty(true);
     guard.handlePopState();
-    answer(true); // 确认 → back，回声始终没来（无可退条目）
+    answer(true);
     await settle();
     expect(calls).toEqual(["push", "back"]);
 
-    guard.setDirty(false); // 已不在哨兵上：不动历史
-    guard.setDirty(true); // 再次变脏：重新挂，抑制标志清零
+    guard.setDirty(false);
+    guard.setDirty(true);
     expect(calls).toEqual(["push", "back", "push"]);
 
-    guard.handlePopState(); // 这次后退是真的，要问
+    guard.handlePopState();
     expect(confirm).toHaveBeenCalledTimes(2);
   });
 });
@@ -226,14 +216,14 @@ describe("卸载", () => {
     const { confirm, answer } = pendingConfirm();
     const guard = createBackGuard(history, confirm);
     guard.setDirty(true);
-    guard.handlePopState(); // 确认框在途
+    guard.handlePopState();
 
     guard.reset();
     answer(true);
     await settle();
 
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(calls).toEqual(["push"]); // 没有 back
+    expect(calls).toEqual(["push"]);
   });
 
   it("reset 之后 setDirty(true) 不会重挂哨兵（disposed 语义）", () => {

@@ -1,6 +1,3 @@
-// 人物关系网/其他关联分区纯函数单测
-// 覆盖：分区判据（另一端端点类型）/ 方向 / 对称关系显示去重（含 metadata 取舍与有向类型不去重）/
-//       分组与排序稳定性 / 自环 / 脏数据（两端都不是本角色）/ 备注提取 / 端点路由 / 删除文案。
 import { describe, expect, it } from "vitest";
 import type { RelationSummaryItem } from "./api";
 import {
@@ -34,8 +31,8 @@ function rel(over: Partial<RelationSummaryItem> & { id: string }): RelationSumma
 describe("分区判据（另一端端点类型）", () => {
   it("另一端是 character → 关系网；其余类型 → 其他关联", () => {
     const relations: RelationSummaryItem[] = [
-      rel({ id: "r1" }), // out，另一端 character
-      rel({ id: "r2", sourceType: "character", sourceId: "char-2", sourceName: "李四", targetId: "char-1", targetName: "张三", relationType: "rival" }), // in
+      rel({ id: "r1" }),
+      rel({ id: "r2", sourceType: "character", sourceId: "char-2", sourceName: "李四", targetId: "char-1", targetName: "张三", relationType: "rival" }),
       rel({ id: "r3", targetType: "outline_node", targetId: "ch-1", targetName: "第一章", relationType: "appears_in" }),
       rel({ id: "r4", targetType: "setting", targetId: "set-1", targetName: "青云门", relationType: "belongs_to" }),
       rel({ id: "r5", targetType: "location", targetId: "loc-1", targetName: "青云山", relationType: "owns" }),
@@ -174,7 +171,7 @@ describe("对称关系显示去重", () => {
       SELF,
     );
     const rows = groups[0].rows;
-    expect(rows).toHaveLength(2); // 自环一行 + (out,in) 合并一行
+    expect(rows).toHaveLength(2);
     expect(rows.map((r) => r.direction).sort()).toEqual(["both", "self"]);
   });
 });
@@ -200,8 +197,6 @@ describe("分组与排序稳定性", () => {
     ]);
   });
 
-  // 排序基线：`localeCompare`（与仓内既有排序同款；CJK 实际按码位序 = 后端 `ORDER BY name` 的字节序）
-  // ——测试用 ASCII 名称，避免把 ICU 语言相关排序钉进断言。
   it("未知关系类型置尾；组内按对方姓名排序", () => {
     const groups = buildCharacterRelationGroups(
       [
@@ -231,7 +226,6 @@ describe("分组与排序稳定性", () => {
       ],
       SELF,
     );
-    // 组头与折叠区计数同源 = 各行数组长度（去重后）
     expect(groups.map((g) => g.rows.length)).toEqual([1, 1]);
     expect(groups[0].rows).toHaveLength(1);
   });

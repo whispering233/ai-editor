@@ -1,6 +1,3 @@
-// 参考资料页共享纯逻辑：来源取值、保存载荷、「导入 md 新建」分派。
-// 页面组件不参与单测（仓内无 jsdom），故这里覆盖页面里**会出错但看不见**的分支：
-// 只认 url 的来源列、空 content 不可发送（服务端 400）、导入有损必须走确认分支。
 import { describe, expect, it, vi } from "vitest";
 import {
   planReferenceImport,
@@ -86,7 +83,6 @@ describe("referenceSaveData（实体 PUT 的 data 载荷）", () => {
 });
 
 describe("planReferenceImport（导入 md 新建：frontmatter 取名 + 有损必须确认）", () => {
-  /** 假编辑器：md → 块 JSON；roundTripped 与原文一致 = 无有损 */
   const lossless = (markdown: string) => ({
     content: JSON.stringify([{ markdown }]),
     roundTripped: markdown,
@@ -117,7 +113,7 @@ describe("planReferenceImport（导入 md 新建：frontmatter 取名 + 有损�
     }));
     const plan = planReferenceImport("note.md", "---\ntitle: 有损笔记\n---\n第一段", parseMarkdown);
     expect(plan).toMatchObject({ action: "confirm-lossy", name: "有损笔记", unsupportedCount: 1 });
-    expect(parseMarkdown).toHaveBeenCalledWith("第一段"); // frontmatter 段不进解析
+    expect(parseMarkdown).toHaveBeenCalledWith("第一段");
   });
 
   it("块 JSON 不合法（.json 文件名）→ error（页面报可见错误）", () => {

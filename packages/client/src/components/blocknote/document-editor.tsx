@@ -1,8 +1,3 @@
-// 块编辑器封装：章正文与参考资料正文共用（见 docs/ui/DESIGN.md §Colors「块编辑器」、§Components「写作面」）。
-// - 实例 = `useCreateBlockNote`：**初始内容只在挂载时消费一次**（BlockNote 非受控，外部改写必须换 key 重挂，见 chapter-editor.tsx 的 editorEpoch）。
-// - 常显工具条 = children：落在 `.bn-container` 内、contentEditable **之外**，靠 blocknote.css 的 flex `order:-1` 提到上方；浮动工具条保持默认开启。
-// - 改色唯一入口 = 同目录 blocknote.css（调用点不得写 `--bn-*` 覆盖或内联色值）；md ↔ 块的互转经 `DocumentEditorApi`（`lib/document-io.ts` 不 import @blocknote）。
-// - 写作面偏好经 `useWritingPrefs` 以 CSS 变量 / 容器属性设在 `BlockNoteView` 上；`--paper-bg` **只在非默认纸张时给值**（默认档靠 `var()` 兜底）。
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PartialBlock } from "@blocknote/core";
 import { zh } from "@blocknote/core/locales";
@@ -22,9 +17,6 @@ import { clampQuery, isFindShortcut } from "../../lib/find-replace";
 import "@blocknote/ariakit/style.css";
 import "./blocknote.css";
 
-/** 块数组 JSON 字符串 → 初始块：空串 / 解析失败 / 非块数组 → `undefined`（交给 BlockNote 的默认空段落）。
- * **绝不能返回 `[]`**：`[]` 是 truthy，`@blocknote/core` 的 `t.initialContent || [...]` 不拿默认段落兜底、随后命中 `e.length === 0` 抛错。
- * 空缺内容（服务端「从未写过」= `""`，或合法但为空的 `"[]"`）**必须**传 `undefined`。 */
 export function parseBlockContent(content: string): PartialBlock[] | undefined {
   if (content === "") return undefined;
   try {
@@ -35,62 +27,33 @@ export function parseBlockContent(content: string): PartialBlock[] | undefined {
   }
 }
 
-/** 编辑器能力出口（导入导出用）：markdown ↔ 块的互转只有持有实例的一侧能做（`blocksToMarkdownLossy` / `tryParseMarkdownToBlocks` 都要 pmSchema + 实例），
- * 借此把能力递给页面，让 lib/document-io 保持纯函数（不 import @blocknote）。 */
 export interface DocumentEditorApi {
- /** 块数组 JSON → markdown（库的有损导出；content 空 / 坏数据 → ""） */
   toMarkdown(content: string): string;
- /** markdown → { content: 块数组 JSON, roundTripped: 解析后回写的 md }（导入先解析，回写供往返比对） */
   parseMarkdown(markdown: string): { content: string; roundTripped: string };
- /** 行内补全的装饰层句柄（灰字不进文档：`setText` 只是显示，`Tab` 才落笔） */
   inlineSuggestion: GhostTextHandle;
-  /** 批注高亮句柄（页面换章时可直接 set；正常路径用 `annotations` prop） */
   annotations: AnnotationMarksHandle;
-  /** 实体高亮句柄（与批注同构；页面正常路径用 `entities` prop） */
   entities: EntityMarksHandle;
 }
 
 export interface DocumentEditorProps {
- /** 初始内容（块数组 JSON 字符串；空串 / 空数组 = 空文档）——仅挂载时消费，外部改写请换 key 重挂 */
   initialContent: string;
-  /** 内容变化：把 editor.document 序列化为块数组 JSON 字符串交给调用方（保存/自动保存）；
-   * 只读预览（`readOnly`）不传——内容不会被改动 */
   onChange?: (content: string) => void;
- /** 纯文本长度变化（码字悬浮面板累计用）：只在文本长度变化时回调（纯格式变更 = 0 不回调）；
-   * 传了才计算（参考资料编辑器不传，行为零变化） */
   onTextDelta?: (delta: number) => void;
- /** 实例能力出口：挂载（含换 key 重挂）后回调一次，页面存进 ref/state 供导入导出使用 */
   onReady?: (api: DocumentEditorApi) => void;
- /** 工具条右端状态区（章正文页注入「字数 · 保存态」）；不传 = 该区不渲染 */
   status?: ReactNode;
- /** 专注模式开关（仅章正文页注入）；不传 = 工具条无专注入口 */
   focus?: ToolbarFocus;
-  /** 手动保存（章正文页 / 参考资料详情页编辑态各自注入）；不传 = 工具条无保存按钮 */
   save?: ToolbarSave;
-  /** 只读预览（章历史抽屉）：锁编辑（`editable={false}`）+ **不渲染写作工具条**；
-   * 恢复前的「看一眼旧版」用它，不另写一套 markdown 渲染 */
   readOnly?: boolean;
-  /** 行内提议被采纳（`Tab`）：参数 = 落进正文的文本。页面据此**抑制那一笔**的码字增量
-   *（章字数照常含它——章字数是事实，码字统计是「作者今天写了多少」） */
   onInlineSuggestionAccepted?: (text: string) => void;
-  /** 批注内联高亮的数据（只给 `{ id, quote }`）：装饰层按当前文档现算位置，不改文档
-   *（`docs/design/95-annotations.md` §4–§5） */
   annotations?: readonly AnchorTarget[];
-  /** 点中批注高亮（页面据此打开抽屉并选中那一行） */
   onAnnotationClick?: (id: string) => void;
-  /** 实体高亮数据（只给 `{ id, name, alias? }`）：装饰层按当前文档现算位置，不改文档 */
   entities?: readonly EntityMarkTarget[];
-  /** 悬停实体名（离开 = null）；卡片由页面渲染 */
   onEntityHover?: (hover: EntityHoverPayload | null) => void;
-  /** 触发过「全部替换」（章节页用它给下一次保存带 `force_snapshot`；参考资料页不传） */
   onReplaceAll?: () => void;
-  /** 「全部替换」额外禁用（章节页传 `saving`） */
   replaceDisabled?: boolean;
-  /** 查找条开合上报（页面只用它做 `Esc` 三态链的判据，见 97-find-replace §2） */
   onFindOpenChange?: (open: boolean) => void;
 }
 
-/** 块数组 → 纯文本长度（码字增量的唯一口径，与保存/导出共用 shared 投影） */
 function plainLength(blocks: unknown): number {
   return blocksToPlainMd(blocks).length;
 }
@@ -115,16 +78,10 @@ export function DocumentEditor({
 }: DocumentEditorProps) {
   const theme = useThemeMode();
   const { prefs, setPref } = useWritingPrefs();
-  // UI 语言 = 中文（项目语言恒 zh）：不传 dictionary 时 placeholder / 斜杠菜单 / 工具栏走英文默认（本仓无 i18n 切换）。
-  // 行内补全的装饰层：一个编辑器实例一个（重挂 = 新实例 ⇒ 句柄跟着换）
   const ghost = useMemo(() => createGhostTextExtension(), []);
-  // 批注高亮：同一实例一个句柄（重挂 = 新实例 ⇒ 跟随新编辑器）
   const annotationMarks = useMemo(() => createAnnotationMarksExtension(), []);
-  // 实体高亮：同一实例一个句柄（与批注层并存，互不抢点击）
   const entityMarks = useMemo(() => createEntityMarksExtension(), []);
-  // 查找 / 替换：同一实例一个句柄（不落文档；关条即清装饰）
   const find = useMemo(() => createFindReplaceExtension(), []);
-  // 查找条开合（本组件持有：`Mod+F` 只在这里监听，工具条只负责显示）
   const [findOpen, setFindOpen] = useState(false);
   const [findFocusSeq, setFindFocusSeq] = useState(0);
   const [findSeed, setFindSeed] = useState("");
@@ -134,13 +91,11 @@ export function DocumentEditor({
     extensions: [ghost.extension, annotationMarks.extension, entityMarks.extension, find.extension],
   });
 
-  // 码字增量基线（仅传 onTextDelta 时维护）：挂载时从初始内容取，之后每次 onChange 前移
   const plainLengthRef = useRef<number | null>(null);
   if (plainLengthRef.current === null && onTextDelta !== undefined) {
     plainLengthRef.current = plainLength(parseBlockContent(initialContent));
   }
 
-  // 能力出口（随实例变化：换 key 重挂 = 新实例）。onReady 只在 effect 里回调，避免渲染期改父组件状态
   const api = useMemo<DocumentEditorApi>(
     () => ({
       toMarkdown: (content) => {
@@ -160,37 +115,30 @@ export function DocumentEditor({
   useEffect(() => {
     onReady?.(api);
   }, [api, onReady]);
-  // 采纳通知（页面据此抑制码字增量）：订阅随回调变化重建
   useEffect(
     () => ghost.handle.onAccept((text) => onInlineSuggestionAccepted?.(text)),
     [ghost, onInlineSuggestionAccepted],
   );
-  // 批注数据变化 → 重算装饰（只影响显示层）
   useEffect(() => {
     annotationMarks.handle.set(annotations ?? []);
   }, [annotationMarks, annotations]);
-  // 点高亮 → 页面回调
   useEffect(() => {
     if (onAnnotationClick === undefined) return;
     return annotationMarks.handle.onClick(onAnnotationClick);
   }, [annotationMarks, onAnnotationClick]);
-  // 实体名录变化 → 重算装饰（只影响显示层；空名录 = 全部清除）
   useEffect(() => {
     entityMarks.handle.set(entities ?? []);
   }, [entityMarks, entities]);
-  // 悬停实体名 → 页面回调（卡片在页面层，装饰层不渲染 React）
   useEffect(() => {
     if (onEntityHover === undefined) return;
     return entityMarks.handle.onHover(onEntityHover);
   }, [entityMarks, onEntityHover]);
 
-  // 查找条开关上报（页面用它做 Esc 三态链的第一档）
   useEffect(() => {
     onFindOpenChange?.(findOpen);
   }, [findOpen, onFindOpenChange]);
   useEffect(() => () => onFindOpenChange?.(false), [onFindOpenChange]);
 
-  /** 打开时的带入文本：编辑器有选区、单块内、不超上限（跨块不取——匹配粒度就是块内） */
   function selectionSeed(): string {
     const { from, to } = editor.prosemirrorView.state.selection;
     if (from === to) return "";
@@ -206,11 +154,9 @@ export function DocumentEditor({
 
   const closeFind = useCallback(() => {
     setFindOpen(false);
-    editor.prosemirrorView.focus(); // 焦点还给正文（不退专注，那条由页面判）
+    editor.prosemirrorView.focus();
   }, [editor]);
 
-  // `Mod+F`：**只在编辑器内接管**（判据单源 = lib/find-replace 的 isFindShortcut；
-  // 其余位置放行浏览器原生查找——调试页 text-block 靠它）。IME 组合期间不抢键。
   useEffect(() => {
     if (readOnly) return;
     function onKeyDown(event: KeyboardEvent): void {
@@ -233,8 +179,6 @@ export function DocumentEditor({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [readOnly, openFind]);
 
-  // 查找条开着时的 `Esc`：关条 + 焦点还正文。捕获阶段注册，且页面侧只**消费**不处理
-  //（ChapterEditor 看到 `findOpen` 就 preventDefault 后退出，不退专注）⇒ 两边谁先跑都不会错。
   useEffect(() => {
     if (!findOpen) return;
     function onKeyDown(event: KeyboardEvent): void {
@@ -252,8 +196,6 @@ export function DocumentEditor({
       theme={theme}
       editable={!readOnly}
       style={toWritingCssVars(prefs)}
-      /* 属性值的约定：data-writing-paper 直接用纹理档名（none/ruled/grid，档位表是唯一定义处）；
-         data-writing-indent 是开关（on/off）——两串都要与 blocknote.css 的属性选择器逐字对应。 */
       data-writing-paper={prefs.paperTexture}
       data-writing-indent={prefs.indent ? "on" : "off"}
       onChange={(next) => {

@@ -1,6 +1,3 @@
-// 码字趋势（DESIGN.md「码字统计页」→「码字趋势」）：Segmented 切近 7/15/30 天 / 按月（近 12 月），
-// 自绘柱状（CSS 高度百分比、柱色 `bg-primary`），每柱原生 `title`；图下三格 = 合计 / 日均 / 最高。
-// 序列与汇总全部取自 `lib/writing-stats.ts`（`trendSeries` / `summarizeChars`），组件不重算窗口。
 import { Segmented } from "antd";
 import { SectionCard } from "@/components/ui/section-card";
 import {
@@ -12,18 +9,15 @@ import {
   type WritingTrendKey,
 } from "../../lib/writing-stats";
 
-/** Segmented 选项（顺序 = 常量表顺序：近7天 / 近15天 / 近30天 / 按月） */
 const TREND_OPTIONS = WRITING_TREND_RANGES.map(({ key, label }) => ({ value: key, label }));
 
 export interface DailyBarsProps {
   days: readonly WritingStatsDay[];
-  /** 服务端本地日（窗口末位） */
   today: string;
   range: WritingTrendKey;
   onRangeChange: (range: WritingTrendKey) => void;
 }
 
-/** 趋势卡（纯展示） */
 export function DailyBars({ days, today, range, onRangeChange }: DailyBarsProps) {
   const series = trendSeries(days, today, range);
   const { total, average, max } = summarizeChars(series.map((point) => point.chars));
@@ -57,7 +51,6 @@ export function DailyBars({ days, today, range, onRangeChange }: DailyBarsProps)
         ))}
       </div>
 
-      {/* 按月模式才标月名（逐日模式的日期在原生 title 里，不挤 30 个日号） */}
       {range === "month" && (
         <div className="mt-1 flex gap-1 text-center text-xs text-muted-foreground">
           {series.map((point) => (

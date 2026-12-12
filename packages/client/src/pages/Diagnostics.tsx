@@ -1,6 +1,3 @@
-// 作品体检页（小说工作区 `#/health`；契约 = DESIGN.md `diagnostics-page`，端点 = docs/api/180-api-diagnostics.md）。
-// 进页拉一次 `GET /diagnostics/health`（「重新检查」重拉、在途防连点）；失败保留旧结果，只显示 `ErrorBanner` + 重试，初载失败不挂空区块。
-// 页面只消费端点响应；投影（区块 / 引用 / 严重级文案）在 `lib/diagnostics.ts`。
 import { useEffect, useRef, useState } from "react";
 import { Button } from "antd";
 import type { DiagnosticsHealthRes } from "@whispering233/ai-editor-shared";
@@ -18,7 +15,6 @@ export default function Diagnostics() {
   const [reloadTick, setReloadTick] = useState(0);
   const previousProject = useRef(projectId);
 
-  // 换书：先丢掉上一本书的结果（服务端 currentProject 已切，旧清单不能留在屏幕上）
   useEffect(() => {
     if (previousProject.current === projectId) return;
     previousProject.current = projectId;
@@ -35,7 +31,6 @@ export default function Diagnostics() {
         if (!cancelled) setData(res);
       })
       .catch((cause) => {
-        // 重拉失败保留旧结果（DESIGN.md「失败保留旧结果」），只显示错误条
         if (!cancelled) setError(cause instanceof ApiError ? cause.message : "加载失败，请重试");
       })
       .finally(() => {

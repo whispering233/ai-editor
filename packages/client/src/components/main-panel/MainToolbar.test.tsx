@@ -1,11 +1,3 @@
-// MainToolbar 是**纯工具栏**（DESIGN.md §Components `main-toolbar`）：只承载全局操作、不承载项目信息——
-// 品牌标记 / 项目名 / 阅读进度 / 语言与 `#/overview` / `#/outline` 链接一律不在（项目名见左栏书名按钮，
-// 阅读进度与语言见概览页 / 大纲页）。因此它**不读项目配置、不按工作区类型（`kind`）分叉**：
-// 本文件不预置 zustand store（`novel` / `practice` 的渲染差别本就不存在，无需两条用例去比对）。
-// 整栏开关已迁到视口顶带两角（`ShellPanelToggles`，见 shell-panel-toggles.test）：本工具栏桌面只剩刷新，
-// 左 / 右栏收起时只让出 48px 槽位（`pl-12` / `pr-12`）；窄屏 = 刷新 + 聊天开关，永不渲染面板图形。
-// 渲染手法同 chat-panel.test / cloud-backup-panel.test（仓内无 jsdom/@testing-library 纪律，用 react-dom/server）；
-// `isDesktop` 由调用方传入（不再是组件内部媒体查询），测试无需 stub `matchMedia`。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MainToolbar } from "./MainToolbar";
@@ -49,7 +41,7 @@ describe("MainToolbar · 不承载项目信息", () => {
     expect(out).not.toContain("<a");
     expect(out).not.toContain("#/overview");
     expect(out).not.toContain("#/outline");
-    expect(out).not.toContain('viewBox="0 0 64 64"'); // app-mark 品牌标记
+    expect(out).not.toContain('viewBox="0 0 64 64"');
   });
 });
 

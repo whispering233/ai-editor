@@ -1,8 +1,3 @@
-// 首访主题判定的真值表 + FOUC 脚本同口径守卫
-//
-// 两处必须一致（否则首帧与挂载后不一致）：
-// - `lib/theme.ts` 的 `resolveInitialTheme`（`useTheme` 用）
-// - `index.html` 的内联脚本（import 不了 TS，只能是同一判定的复刻）
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,7 +31,6 @@ describe("index.html 的 FOUC 脚本与 lib/theme 同口径", () => {
   it("读同一个 key，且缺省分支查 prefers-color-scheme", () => {
     expect(html).toContain(THEME_KEY);
     expect(html).toContain("prefers-color-scheme: dark");
-    // 持久化值优先：脚本里 dark 的判定必须排除 "light"
     expect(html).toContain('stored !== "light"');
   });
 

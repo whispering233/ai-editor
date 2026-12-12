@@ -1,5 +1,3 @@
-// 项目概览页的「最近会话」卡：前 3 条会话行 + 底部「开始新对话」（见 docs/ui/DESIGN.md「项目概览页」）。
-// 加载 / 失败 / 空态三态都落在卡内；行点击 = 切右栏会话（`setCurrentSession`），与页内出口同一口径先过一次离开确认。
 import { Button } from "antd";
 import { formatRelativeTime } from "@whispering233/ai-editor-shared";
 import { SectionCard } from "@/components/ui/section-card";
@@ -12,7 +10,6 @@ import type { OverviewSessionItem } from "@/lib/overview";
 import { leaveAfterConfirm } from "./guarded-exit";
 
 export interface RecentSessionsCardProps {
-  /** 前 N 条会话的展示投影（`lib/overview.ts` 的 `recentSessionItems`） */
   items: OverviewSessionItem[];
   loading: boolean;
   error: boolean;
@@ -23,7 +20,6 @@ export function RecentSessionsCard({ items, loading, error, onRetry }: RecentSes
   const currentSessionId = useChatStore((s) => s.currentSessionId);
   const setCurrentSession = useChatStore((s) => s.setCurrentSession);
 
-  /** 新对话不离开页面（右栏换会话），但右栏焦点会切走 ⇒ 与「点会话行」同一口径过确认 */
   function startNewChat(): void {
     leaveAfterConfirm(() => setCurrentSession(null));
   }
@@ -53,7 +49,6 @@ export function RecentSessionsCard({ items, loading, error, onRetry }: RecentSes
                   onClick={() => leaveAfterConfirm(() => setCurrentSession(session.id))}
                   className={cn(
                     "flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-muted",
-                    // 当前会话：主色淡染面（与右栏选中态同口径）
                     currentSessionId === session.id &&
                       "bg-primary/10 ring-1 ring-primary/30 ring-inset",
                   )}

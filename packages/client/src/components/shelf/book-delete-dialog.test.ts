@@ -1,8 +1,3 @@
-// `book-delete-dialog` 的 presenter 断言：框内文案 / 确认按钮分支 / 成功 toast 三口径。
-//
-// 为什么不 SSR 断言：client 无 jsdom，而本框走 `components/ui/dialog.tsx`（`createPortal(…, document.body)`）
-// ——node 环境里没有 document，渲染即崩。故文案与分支收在可测的纯函数里（组件只负责摆放），
-// 结构（书架行形态）另由 `pages/dashboard-shelf.test.ts` 扫源码守卫。
 import { describe, expect, it } from "vitest";
 import type { ProjectDeleteRes } from "@whispering233/ai-editor-shared";
 import {

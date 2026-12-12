@@ -1,34 +1,23 @@
-// 大纲树搜索（**定位型**）：只找位置，不改变树的可见性与折叠（两种搜索语义见 `docs/ui/DESIGN.md` §Components `search-input`）。
-// 与「筛选」（`filterOutlineNodes`）分工：筛选**隐藏**未命中（树是导航器），搜索不隐藏任何行、只给命中列表 + 跳转。
-// 匹配面 = 标题 + 摘要（**不搜正文**：正文检索归 AI 的 `search_manuscript`）；大纲树 / 写作卷章栏 / 画布三个消费者共用这一份内核。
 import type { OutlineNode, OutlineNodeType } from "@whispering233/ai-editor-shared";
 
-/** 可搜索的节点类型（root 是虚拟根，不是树节点） */
 export type OutlineSearchableType = Exclude<OutlineNodeType, "root">;
 
-/** 搜索命中（按阅读序返回；`path` 含自身，用于跳转时展开祖先） */
 export interface OutlineSearchHit {
   id: string;
   type: OutlineSearchableType;
   title: string;
-  /** 命中字段：标题优先（同一节点只记一次） */
   field: "title" | "summary";
-  /** 从根到该节点的 id 路径（含自身） */
   path: string[];
 }
 
-/** 命中列表一次最多渲染的条数（UI 约定；纯函数返回全部命中，调用方据此截断并显示 `k / N`） */
 export const OUTLINE_SEARCH_LIMIT = 8;
 
 export interface OutlineSearchOptions {
-  /** 只看这些类型（缺省 = 卷 / 章 / 场全部） */
   types?: readonly OutlineSearchableType[];
 }
 
-/** 递归视图：scene 没有 children 字段，遍历时统一收窄 */
 type SearchableNode = OutlineNode & { children?: SearchableNode[] };
 
-/** 命中字段（标题优先；摘要为空串时不算命中） */
 function hitField(node: OutlineNode, query: string): "title" | "summary" | null {
   if (node.title.toLowerCase().includes(query)) return "title";
   if (node.summary !== undefined && node.summary.toLowerCase().includes(query)) return "summary";
@@ -57,7 +46,6 @@ function collect(
   }
 }
 
-/** 搜索大纲树：匹配 title + summary（大小写不敏感），跳过软删节点，按阅读序（DFS = 树序）返回**全部**命中。空查询 / 纯空白 → 空数组（不显示命中列表）。 */
 export function matchOutlineNodes(
   nodes: readonly OutlineNode[],
   query: string,

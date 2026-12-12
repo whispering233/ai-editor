@@ -1,5 +1,3 @@
-// lib/backup 纯函数测试（B2.4 + 云端存档批次 1）：
-// 备份时间/大小格式化 + 频率选项常量 + 行元信息行（设备与规模）
 import { describe, expect, it } from "vitest";
 import { BACKUP_FREQUENCIES } from "@whispering233/ai-editor-shared";
 import {
@@ -12,7 +10,6 @@ import {
 } from "./backup";
 
 describe("formatBackupTime", () => {
- // 固定基准时间：2026-08-13 12:00（本地时区构造，与实现同用本地时间）
   const now = new Date(2026, 7, 13, 12, 0, 0);
 
   it("当年：MM-DD HH:mm:ss（08-13 10:15:00）", () => {
@@ -47,7 +44,7 @@ describe("formatBytes", () => {
   it("KB：整数（四舍五入）", () => {
     expect(formatBytes(986 * 1024)).toBe("986 KB");
     expect(formatBytes(1024)).toBe("1 KB");
-    expect(formatBytes(1023)).toBe("1023 B"); // < 1 KB 仍走 B 分支
+    expect(formatBytes(1023)).toBe("1023 B");
   });
 
   it("MB：一位小数", () => {
@@ -69,7 +66,7 @@ describe("BACKUP_FREQUENCY_OPTIONS（修订：关闭 + 1/5/10/15/30/60，与 sha
   });
 
   it("label 格式：每 N 分钟", () => {
-    expect(BACKUP_FREQUENCY_OPTIONS[1]).toEqual({ value: 1, label: "每 1 分钟" }); // 新增档位
+    expect(BACKUP_FREQUENCY_OPTIONS[1]).toEqual({ value: 1, label: "每 1 分钟" });
     expect(BACKUP_FREQUENCY_OPTIONS[6]).toEqual({ value: 60, label: "每 60 分钟" });
   });
 

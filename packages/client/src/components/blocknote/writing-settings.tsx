@@ -1,6 +1,3 @@
-// 「写作设置」下拉（工具条右端，撤销 / 重做之后）：六行档位切换——字体 / 字号 / 行高 / 纸张 / 纹理 / 段首缩进。
-// 档位数值与中文档位名的唯一定义 = `hooks/use-writing-prefs.ts`（见 docs/ui/DESIGN.md §Components「写作面（工具条 / 专注模式）」）。
-// prefs / setPref 由 DocumentEditor 经 props 传入，**不在本组件再调一次 hook**（两份状态会互不同步）。
 import { Popover, Segmented } from "antd";
 import type { ReactNode } from "react";
 import {
@@ -20,13 +17,10 @@ import {
 
 interface WritingSettingsProps {
   prefs: WritingPrefs;
-  /** 单字段更新（类型收窄：`setPref("fontSize", 18)`），写入即持久化 */
   setPref: <K extends keyof WritingPrefs>(key: K, value: WritingPrefs[K]) => void;
-  /** 触发器（工具条传入：与撤销/重做同表的库工具条按钮） */
   children: ReactNode;
 }
 
-/** 一行档位：定宽标签 + 档位组（标签宽度固定 ⇒ 六行档位组左缘对齐；`w-14` 装得下最长标签「段首缩进」） */
 function PrefRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-center gap-2">

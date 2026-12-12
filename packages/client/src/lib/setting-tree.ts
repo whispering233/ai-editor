@@ -1,25 +1,16 @@
-// 设定树构建纯函数：由全量 setting 摘要 + 全量 `belongs_to` 层级边组装递归树（方向 child → parent，根 = 不在任何边 target 端的设定）。
-// **溢出防御**：父实体 id 未出现在 settings 中（命中 limit 截断）时该子节点提升为根，避免子树整体丢失。
-// 交互树另需完整摘要 / 直接父 id / 关系 id（`SettingTreeEdge.relationId`）——都是可选字段，旧只读树调用行为不变。
 export interface SettingTreeEdge {
   childId: string;
   parentId: string;
- /** belongs_to 关系 id（交互树：拖拽改父时删旧边用；旧只读树可省略） */
   relationId?: string;
 }
 
 export interface SettingTreeInput {
   id: string;
   name: string;
- /** 列表摘要 category（EntitySummary.summary.category，字符串或缺失；已废弃，防御容错） */
   category?: unknown;
- /** 完整列表摘要（交互树：标签过滤/描述展示用；EntitySummary.summary） */
   summary?: Record<string, unknown>;
- /** 直接父设定 id（交互树：拖拽 no-op 判定；根节点无此字段） */
   parentId?: string;
- /** 创建时间（排序模式「创建时间」用；EntitySummary.createdAt） */
   createdAt?: string;
- /** 同级手动排序位（EntitySummary.sortOrder，NULL = 未参与 → 不出现） */
   sortOrder?: number;
 }
 
@@ -27,21 +18,15 @@ export interface SettingTreeNode {
   id: string;
   name: string;
   category?: string;
- /** 完整列表摘要（交互树：标签过滤/描述展示用） */
   summary?: Record<string, unknown>;
- /** 直接父设定 id（交互树：拖拽 no-op 判定；根节点无此字段） */
   parentId?: string;
- /** 创建时间（排序模式「创建时间」用） */
   createdAt?: string;
- /** 同级手动排序位（NULL = 未参与 → 不出现，手动模式沉底按名称） */
   sortOrder?: number;
   children: SettingTreeNode[];
 }
 
 export interface BuiltSettingTree {
- /** 树根（无父的设定 + 父截断提升的节点） */
   roots: SettingTreeNode[];
- /** 是否有孤儿边（父不在已加载 settings 中——命中 limit 截断时的防御场景） */
   hasOrphanEdges: boolean;
 }
 
@@ -52,7 +37,6 @@ export function buildSettingTree(
   const byId = new Map<string, SettingTreeInput>();
   for (const s of settings) byId.set(s.id, s);
 
- // parentOf：childId → parentId（根判定用）；childOf：parentId → 子 id 数组（组装用，保持输入序）
   const parentOf = new Map<string, string>();
   const childOf = new Map<string, string[]>();
   for (const e of edges) {
@@ -62,10 +46,9 @@ export function buildSettingTree(
     childOf.set(e.parentId, list);
   }
 
- // 递归组装（服务端已防环，无需环守卫；叶子 children 为空数组）
   function assemble(id: string): SettingTreeNode | null {
     const raw = byId.get(id);
-    if (raw === undefined) return null; // 防御：父在截断外 → 由调用方提升为根
+    if (raw === undefined) return null;
     const node: SettingTreeNode = {
       id: raw.id,
       name: raw.name,
@@ -91,9 +74,8 @@ export function buildSettingTree(
   for (const s of settings) {
     const parentId = parentOf.get(s.id);
     if (parentId === undefined) {
-      roots.push(assemble(s.id)!); // 无父 → 根（assemble 必非 null：byId 命中自身）
+      roots.push(assemble(s.id)!);
     } else if (!byId.has(parentId)) {
- // 防御：父实体未加载（>limit 截断）→ 提升为根，不丢子树
       hasOrphanEdges = true;
       roots.push(assemble(s.id)!);
     }
@@ -101,8 +83,6 @@ export function buildSettingTree(
   return { roots, hasOrphanEdges };
 }
 
-/** 收集所有非叶子（有子节点）设定节点 id ——「全部折叠」用（O5，2026-08）。叶子无折叠箭头不参与；
- * 返回序为树先根序（折叠态集合无序，序无关紧要，保持确定性便于测试）。 */
 export function expandableSettingNodeIds(roots: readonly SettingTreeNode[]): string[] {
   const out: string[] = [];
   function walk(node: SettingTreeNode): void {
@@ -115,9 +95,6 @@ export function expandableSettingNodeIds(roots: readonly SettingTreeNode[]): str
   return out;
 }
 
-// ============ 交互树辅助（拖拽层级调整 / 树内过滤，2026-08） ============
-
-/** 在树中查找节点（按 id，先根序）；找不到 → null */
 export function findSettingNode(
   roots: readonly SettingTreeNode[],
   id: string,
@@ -130,7 +107,6 @@ export function findSettingNode(
   return null;
 }
 
-/** targetId 是否在 ancestorId 的子树中（含 ancestorId 自身）——拖拽「不能挂自己/后代」判定 */
 export function isSettingDescendant(
   roots: readonly SettingTreeNode[],
   ancestorId: string,
@@ -145,13 +121,6 @@ export function isSettingDescendant(
   return search(ancestor);
 }
 
-/**
- * 拖拽层级合法性（belongs_to 语义，参考大纲 canMoveTo 纯函数思路）：
- * - targetParentId null = 移到根（无上级），恒合法
- * - 不能挂到自己（targetParentId === dragNode.id）
- * - 不能挂到自己的后代（防环，新父沿祖先链向上不得经过该子设定）
- * - 其余任意设定可互为父子（belongs_to 无层级深度限制）
- */
 export function canMoveSettingTo(
   dragNode: SettingTreeNode,
   targetParentId: string | null,
@@ -162,7 +131,6 @@ export function canMoveSettingTo(
   return !isSettingDescendant(roots, dragNode.id, targetParentId);
 }
 
-/** 节点标签（summary.tags 数组，防御非数组/缺失；统一字段） */
 export function nodeTags(node: SettingTreeNode): string[] {
   const tags = node.summary?.tags;
   return Array.isArray(tags)
@@ -170,21 +138,17 @@ export function nodeTags(node: SettingTreeNode): string[] {
     : [];
 }
 
-/** 节点是否命中搜索（名称包含，大小写不敏感；空 q = 全部） */
 export function matchesSettingSearch(node: SettingTreeNode, q: string): boolean {
   const query = q.trim().toLowerCase();
   if (query === "") return true;
   return node.name.toLowerCase().includes(query);
 }
 
-/** 节点是否命中标签（tags 包含；空 tag = 全部） */
 export function matchesSettingTag(node: SettingTreeNode, tag: string): boolean {
   if (tag === "") return true;
   return nodeTags(node).includes(tag);
 }
 
-/** 树内过滤：命中节点及其祖先链保留展示，非命中子树隐藏。返回过滤后的新树（不改原树）；节点「命中」= 名称含 q（空 = 全部）且 tags 含 tag（空 = 全部）。
- * 命中节点的祖先即使自身不命中也被保留（作为上下文链）；命中节点的非命中子节点被裁剪。 */
 export function filterSettingTree(
   roots: readonly SettingTreeNode[],
   q: string,
@@ -201,25 +165,14 @@ export function filterSettingTree(
   return roots.map(filterNode).filter((n): n is SettingTreeNode => n !== null);
 }
 
-// ============ （2026-08）：同级排序模式 ============
-
-/** 设定树排序方式：name = 名称（原默认）；created = 创建时间（新→旧）； manual = 手动排序（sortOrder 升序，
- * NULL 沉底按名称——未参与手动排序的渐进生效）。排序粒度 = 同级兄弟（每个父/根级的子列表），层级结构不变。 */
 export type SettingSortMode = "name" | "created" | "manual";
 
-/** 排序键辅助：字符串比较（与 SQLite 默认字节序一致，名称排序可预期） */
 function compareName(a: string, b: string): number {
   if (a < b) return -1;
   if (a > b) return 1;
   return 0;
 }
 
-/**
- * 同级组排序：返回**新数组**（不改原数组——原树保持组装序）：
- * - name：名称升序（id 决胜稳定）
- * - created：创建时间降序（新→旧；缺失时间戳沉底，id 决胜）
- * - manual：sortOrder 升序（NULL/缺失 = 未参与 → 沉底按名称），同序值按名称
- */
 export function sortSettingChildren(
   nodes: readonly SettingTreeNode[],
   mode: SettingSortMode,
@@ -228,9 +181,9 @@ export function sortSettingChildren(
   list.sort((a, b) => {
     if (mode === "created") {
       if (a.createdAt !== undefined && b.createdAt !== undefined && a.createdAt !== b.createdAt) {
-        return a.createdAt < b.createdAt ? 1 : -1; // 新→旧
+        return a.createdAt < b.createdAt ? 1 : -1;
       }
-      if (a.createdAt === undefined && b.createdAt !== undefined) return 1; // 缺失沉底
+      if (a.createdAt === undefined && b.createdAt !== undefined) return 1;
       if (a.createdAt !== undefined && b.createdAt === undefined) return -1;
     } else if (mode === "manual") {
       const ao = a.sortOrder ?? Number.POSITIVE_INFINITY;

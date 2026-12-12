@@ -1,11 +1,3 @@
-// 章历史抽屉（C2）的守卫：叶子列表组件 SSR 走查（空态 / 行文案）+ 组件源码对恢复链路的关键断言。
-// 为什么源码扫描：仓内无 jsdom / @testing-library（同 chapter-editor.test.ts 口径），抽屉的异步链路
-//（confirm → flush → POST restore → 正文刷新 → 重拉列表）无法在 node 里点得动；
-// 恢复链路的**真实端到端**证据由浏览态实测（见 tasks.md 卡 C2 判据 ①②③ 的汇报输出）承担，
-// 这里守住「顺序不能颠倒」「失败必须可见」「预览必须只读」这些一改就静默失效的接线。
-// 文件是 `.test.ts`（不进 typecheck）：需要读 node:fs 做源码扫描，又用 createElement 做 SSR
-//（`.test.tsx` 在 typecheck 里没有 node 类型，见 AGENTS「*.test.ts 不进 pnpm typecheck」）。
-// 契约：docs/api/110-api-manuscript.md「章级历史（快照 + 恢复）」、docs/ui/DESIGN.md §`writing-page`。
 import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
@@ -27,7 +19,6 @@ const chapterEditorSource = readFileSync(
 );
 const appShellSource = readFileSync(new URL("../AppShell.tsx", import.meta.url), "utf8");
 
-/** 组件内某个函数声明到其闭合行（同缩进的 `  }`）之间的源码 */
 function functionSource(source: string, start: string): string {
   const from = source.indexOf(start);
   expect(from).toBeGreaterThan(-1);
@@ -174,7 +165,6 @@ describe("打开抽屉时右栏（AI 聊天）临时收起，关闭还原", () =
     );
     expect(appShellSource).toContain("{(!isDesktop || chatVisible) && (");
     expect(appShellSource).toMatch(/isDesktop && chatVisible && \(\s*<ResizeHandle/);
-    // 临时收起不得写回 localStorage（写点只有 usePanels 的 endResize / toggleCollapse）
     expect(appShellSource).not.toContain("writeStorage");
   });
 });

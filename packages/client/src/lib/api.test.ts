@@ -1,5 +1,3 @@
-// lib/api 端点函数测试：create/open/close project + settings/llm
-// 用 mock fetch 验证请求路径/方法/body 形状与响应解析（含 open 的 rebuilt 透传）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
@@ -56,7 +54,6 @@ import {
 
 const originalFetch = globalThis.fetch;
 
-/** 会话端点（GET 消息历史 / GET 思维链全文）：路径、查询参数与响应解析 */
 describe("chat 会话端点（docs/api/80-api-chat.md）", () => {
   it("getSessionMessages：GET /chat/sessions/:id/messages（id 经 encodeURIComponent）", async () => {
     const calls = mockFetchOnce({
@@ -97,7 +94,6 @@ describe("chat 会话端点（docs/api/80-api-chat.md）", () => {
   });
 });
 
-/** mock fetch：记录请求参数，返回给定响应 */
 function mockFetchOnce(response: { status?: number; body: unknown }) {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -443,7 +439,6 @@ describe("settings/llm（S1.3 端点）", () => {
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch;
     await expect(getSettingsLlm()).rejects.toMatchObject({ code: CLIENT_NETWORK_ERROR });
- // ApiError 类型断言（code 字段可访问）
     try {
       await getSettingsLlm();
     } catch (err) {
@@ -825,7 +820,6 @@ describe("关系端点", () => {
     expect(calls[0].url).toBe("/api/v1/relation/rel-1");
     expect(calls[0].init?.method).toBe("PUT");
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ metadata: { label: "新标签" } });
- // 清空标签 → 传 {}
     const empty = mockFetchOnce({ body: { success: true, data: { updated: true } } });
     await updateRelationMeta("rel-1", {});
     expect(JSON.parse(String(empty[0].init?.body))).toEqual({ metadata: {} });
@@ -1008,9 +1002,7 @@ describe("提案确认/拒绝", () => {
     expect(calls[0].init?.body).toBeUndefined();
   });
 });
-// ============ 导出/导入（二进制 zip 分流 + FormData 上传） ============
 
-/** mock fetch 返回二进制/任意响应（export 走 apiFetch 之外的裸 fetch） */
 function mockRawResponse(body: BodyInit | null, status: number, headers: Record<string, string>) {
   globalThis.fetch = vi.fn(
     async () => new Response(body, { status, headers }),
@@ -1027,7 +1019,6 @@ describe("exportProjectZip（GET /project/export：二进制 zip 与 JSON 错误
     const res = await exportProjectZip();
     expect(res.filename).toBe("我的书.zip");
     expect(new Uint8Array(await res.blob.arrayBuffer())).toEqual(zipBytes);
- // 请求：GET /api/v1/project/export（裸 fetch，无 options——GET 无 body/header）
     expect(globalThis.fetch).toHaveBeenCalledWith("/api/v1/project/export");
   });
 
@@ -1282,7 +1273,6 @@ describe("importProjectZip（POST /project/import：FormData multipart 上传）
     });
     expect(calls[0].url).toBe("/api/v1/project/import");
     expect(calls[0].init?.method).toBe("POST");
- // FormData 原样透传（apiFetch 扩展：不 JSON.stringify、不设 Content-Type）
     expect(calls[0].init?.body).toBeInstanceOf(FormData);
     const form = calls[0].init?.body as FormData;
     expect(form.get("name")).toBe("新书");
@@ -1307,7 +1297,6 @@ describe("importProjectZip（POST /project/import：FormData multipart 上传）
     expect(res).toMatchObject({ name: "我的小说", mode: "restored" });
   });
 
-  /** 纯错误码用例（表化）：mock 一份 4xx 错误包裹，只断言 ApiError 透传的 code（message 只进响应体） */
   const importErrorCases: Array<[string, number, string, string]> = [
     ["409 PROJECT_ALREADY_EXISTS → ApiError code 透传", 409, "PROJECT_ALREADY_EXISTS", "书架已存在同名书: 新书"],
     ["400 VALIDATION_ERROR（坏包）→ ApiError code 透传", 400, "VALIDATION_ERROR", "不是有效的项目备份包"],
@@ -1562,8 +1551,6 @@ describe("备份管理", () => {
   });
 });
 
-// 云端远程书架：GET /cloud/remote-books（无请求体）+ POST /cloud/import-book
-//（**请求体 snake_case**：dir_name / file_name；省略 file_name 时该键不得出现在 body）
 describe("云端远程书架端点（docs/api/100-api-cloud.md）", () => {
   it("getCloudRemoteBooks：GET /cloud/remote-books，响应原样解析（books 内字段 camelCase）", async () => {
     const calls = mockFetchOnce({
@@ -1630,7 +1617,7 @@ describe("云端远程书架端点（docs/api/100-api-cloud.md）", () => {
       dir_name: "云端书-abc123",
       file_name: "2026-09-20-auto-苹果本-人物3-设定5-章12.zip",
     });
-    expect(body).not.toHaveProperty("dirName"); // 线上字段名 = snake_case，不得漏成 camelCase
+    expect(body).not.toHaveProperty("dirName");
     expect(res.name).toBe("云端书");
   });
 
@@ -1670,7 +1657,6 @@ describe("云端远程书架端点（docs/api/100-api-cloud.md）", () => {
   });
 });
 
-/** 伏笔专属只读端点（docs/api/30-api-entity.md）：`written-unresolved` 无查询参数、无分页 */
 describe("hook 端点（已写未回收）", () => {
   it("getWrittenUnresolvedHooks：GET /api/v1/hook/written-unresolved，解析 items 字段", async () => {
     const calls = mockFetchOnce({
@@ -1713,7 +1699,6 @@ describe("hook 端点（已写未回收）", () => {
   });
 });
 
-/** 副大纲提升（docs/api/140-api-deduction.md；空 body + 幂等命中不是 409） */
 describe("剧情推演：提升端点", () => {
   const PROMOTE_DATA = {
     alreadyPromoted: false,
@@ -1728,7 +1713,7 @@ describe("剧情推演：提升端点", () => {
 
     const res = await promoteDeductionDraft("df-1");
 
-    expect(calls).toHaveLength(1); // 一次调用 = 一个请求（在途去重由页面状态守，见详情源码守卫）
+    expect(calls).toHaveLength(1);
     expect(calls[0].url).toBe("/api/v1/deduction/drafts/df-1/promote");
     expect(calls[0].init?.method).toBe("POST");
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({});

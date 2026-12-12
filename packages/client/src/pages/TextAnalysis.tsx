@@ -1,8 +1,3 @@
-// 小说分析页（小说工作区 `#/analysis`；契约 = DESIGN.md `text-analysis-page`，端点 = docs/api/150-api-analysis.md）。
-// 二级 tab 是**页面 state**（词云 / 词频 / 关键词 / **配置**恒末位，不进 URL）；**Tabs 恒渲染**——骨架与空态只落在三个数据 tab 内，空书也要能进配置调参数。
-// 数据进页拉一次；口径参数变更后防抖重算（`ANALYSIS_RECOMPUTE_DEBOUNCE_MS`），**重算不清空旧数据**；显示参数只重排、不发请求。
-// 三视图共用一份响应：词频（按次数）/ 关键词（按覆盖率）/ 词云（前 N 个候选）。
-
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Input, Segmented, Skeleton, Tabs } from "antd";
@@ -27,7 +22,6 @@ import { WordCloud } from "@/components/analysis/word-cloud";
 import { WordFrequencyTable } from "@/components/analysis/word-frequency-table";
 import { TopicWords } from "@/components/analysis/topic-words";
 
-/** 二级 tab（顺序 = 渲染顺序；默认「词云」= 首屏给整体印象，精确清单在「词频」，配置恒末位） */
 type AnalysisTab = "cloud" | "frequency" | "keywords" | "config";
 
 function AnalysisSkeleton() {
@@ -49,7 +43,6 @@ export default function TextAnalysis() {
     useAnalysisConfig(projectId);
 
   const [data, setData] = useState<TextAnalysisRes | null>(null);
-  /** 已有数据 = 重算时保留旧结果、只给「正在重算…」（初载才出骨架） */
   const hasDataRef = useRef(false);
   const [recomputing, setRecomputing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,10 +51,8 @@ export default function TextAnalysis() {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<WordKindFilter>("all");
 
-  // 口径参数 → 请求体（camelCase → snake_case 只在这里发生）；对象在 book 不变时保持引用稳定
   const requestBody = useMemo<TextAnalysisReq>(() => toAnalysisRequestBody(book), [book]);
   const requestKey = JSON.stringify(requestBody);
-  // 已应用的请求体：口径连续变更只在防抖窗口后应用一次（拖动数字 / 连续加词不刷请求）
   const [appliedBody, setAppliedBody] = useState<TextAnalysisReq>(requestBody);
   const appliedKey = JSON.stringify(appliedBody);
 
@@ -71,12 +62,11 @@ export default function TextAnalysis() {
     return () => clearTimeout(timer);
   }, [requestKey, appliedKey, requestBody]);
 
-  // 换书：口径按书存 ⇒ 立即切到新书的配置并重拉（不等防抖；数据也必须换成本书的）
   const previousProjectRef = useRef(projectId);
   useEffect(() => {
     const previous = previousProjectRef.current;
     previousProjectRef.current = projectId;
-    if (previous === null || previous === projectId) return; // 首次拿到 id：防抖路径会收敛
+    if (previous === null || previous === projectId) return;
     setAppliedBody(toAnalysisRequestBody(book));
   }, [projectId, book]);
 
@@ -90,7 +80,6 @@ export default function TextAnalysis() {
         if (!cancelled) setData(res);
       })
       .catch((cause) => {
-        // 重算失败保留上一份数据（配置保持用户刚改的值，不回滚）
         if (!cancelled) setError(cause instanceof ApiError ? cause.message : "加载失败，请重试");
       })
       .finally(() => {
@@ -112,7 +101,6 @@ export default function TextAnalysis() {
       ? "纯本地统计"
       : `全书 ${summary.chapters} 章 · ${formatChars(summary.chars)} 字 · 纯本地统计`;
 
-  /** 三个数据 tab 共用的状态壳：骨架 / 空态都不落在配置 tab 上 */
   const renderDataTab = (render: (payload: TextAnalysisRes) => ReactNode): ReactNode => {
     if (data === null) return error === null ? <AnalysisSkeleton /> : null;
     if (data.summary.chapters === 0) return <EmptyState>还没有可分析的正文</EmptyState>;

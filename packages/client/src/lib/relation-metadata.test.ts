@@ -1,4 +1,3 @@
-// 关系说明 payload 构造测试：metadata 是**整体替换**，丢键 = 静默删数据（docs/api/40-api-relation.md PUT 段）。
 import { describe, expect, it } from "vitest";
 import { buildRelationMetadataPayload, relationMetadataDraft } from "./relation-metadata";
 

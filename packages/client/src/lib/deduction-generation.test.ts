@@ -1,6 +1,3 @@
-// 推演生成请求（lib/deduction-generation）的接线测试：请求体 + 结果帧认领判据 + 失败文案。
-// `fetchSSE` 是传输层（真 SSE 解析由 hooks/use-sse 自己覆盖），这里按 chat store 测试的既有做法整体
-// mock，只驱动 onEvent / onEnd 回调。本文件是 `.test.ts`（不进 `pnpm typecheck`，同其余 wiring 测试）。
 import { describe, expect, it, vi } from "vitest";
 import { API_BASE_PATH, DEDUCTION_CHAPTER_COUNT_MIN } from "@whispering233/ai-editor-shared";
 import { fetchSSE } from "../hooks/use-sse";
@@ -16,13 +13,11 @@ vi.mock("../hooks/use-sse", () => ({ fetchSSE: vi.fn(() => () => {}) }));
 
 const mocked = vi.mocked(fetchSSE);
 
-/** 最近一次请求的 options（store 会传齐回调；用例内驱动它） */
 function lastOptions(): SSEOptions {
   const calls = mocked.mock.calls;
   return calls[calls.length - 1][1];
 }
 
-/** POST /chat 的请求体（本模块自己拼的那一段） */
 interface ChatBody {
   message: string;
   context: { deduction: Record<string, unknown> };
@@ -32,10 +27,8 @@ function lastBody(): ChatBody {
   return lastOptions().body as ChatBody;
 }
 
-/** 一次请求的本轮参数（页面状态的取值；用例默认用首值） */
 const PARAMS = defaultDeductionParams();
 
-/** 提交帧（`details` = 落库的轮次行：`session_id` 是它的字段） */
 function submitFrame(sessionId: string, isError = false): Record<string, unknown> {
   return {
     toolCallId: "call-1",
@@ -45,7 +38,6 @@ function submitFrame(sessionId: string, isError = false): Record<string, unknown
   };
 }
 
-/** 建一套桩回调（生成成功 / 失败 / 结束各自的计数） */
 function harness() {
   const submitted: number[] = [];
   const failed: string[] = [];
@@ -215,6 +207,6 @@ describe("withoutDeductionPremise（非根轮去掉前提）", () => {
     expect(next).not.toHaveProperty("premise");
     expect(next.goal).toBe("活下去");
     expect(next.labels).toEqual(params.labels);
-    expect(params.premise).toBe("少年在末世醒来"); // 原对象不变
+    expect(params.premise).toBe("少年在末世醒来");
   });
 });

@@ -1,8 +1,3 @@
-// 时间轴事件行：纯展示 + 单条拖拽——行 = 小圆点 + 内容卡（事件名 → tags → 「N 节点」→ 操作按钮 + 描述区）。
-// 手势同大纲：单击行 = 详情（#/timeline/:id）、点事件名 = 行内编辑（Enter 提交 / Esc 取消 / 失焦保存）；只留删除按钮。
-// 拖拽协调在容器（components/timeline/Timeline.tsx）——本行只负责 draggable 挂载与回调转发：行内按钮 `draggable={false}` 防拖。
-// 名称编辑：`saving` 守卫防 Enter+blur 双提交（悲观提交：提交期间保持编辑态，成功后退出——同大纲 busy 守卫语义）。
-// 描述区：`text-sm text-muted-foreground`；两行截断（line-clamp-2），**超过两行才显示「展开」**；空描述不渲染。
 import { useLayoutEffect, useRef, useState } from "react";
 import type { DragEvent, MouseEvent } from "react";
 import { Button, Input } from "antd";
@@ -17,7 +12,6 @@ import { useSaveShortcut } from "../../lib/save-shortcut";
 import { cn } from "../../lib/utils";
 import { MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 
-/** 事件行拖拽回调（容器统一装配：dragstart/dragover/drop 需结合拖拽来源与落点行判定） */
 export interface EventDragHandlers {
   onDragStart: (e: DragEvent<HTMLDivElement>, ev: EntitySummary) => void;
   onDragEnd: () => void;
@@ -27,23 +21,16 @@ export interface EventDragHandlers {
 
 interface TimelineEventProps {
   ev: EntitySummary;
-  /** 行内「N 节点」计数（occurs_in 关联数；锚定边拉取失败时页面传 0 + hasOccursData=false 降级隐藏） */
   occursCount: (id: string) => number;
   hasOccursData: boolean;
-  /** 本行被拖拽中（opacity-50） */
   dragging: boolean;
-  /** 拖拽在途（防并发；draggable 禁用） */
   busy: boolean;
-  /** 插入指示线（S13 模式：行上下边缘——事件拖拽落点判定以行中点为准） */
   showInsertBefore: boolean;
   showInsertAfter: boolean;
   eventDrag: EventDragHandlers;
-  /** 行操作回调（页面级动作：详情跳转 / 名称行内编辑提交 / 软删直接执行） */
   onDetail: (ev: EntitySummary) => void;
-  /** 名称行内编辑提交（页面执行 PUT /entity/event/:id { name }；失败抛错——页面 toast） */
   onEditName: (id: string, name: string) => Promise<void>;
   onDelete: (ev: EntitySummary) => void;
-  /** 建立关联成功后的数据刷新（页面 reloadTick+1；事件行右键菜单用） */
   onRelationCreated: () => void;
 }
 
@@ -64,22 +51,17 @@ export function TimelineEvent({
   const tags = eventTagsOf(ev);
   const description = eventDescription(ev);
   const count = occursCount(ev.id);
-  // 名称行内编辑（点击事件名进入；Enter 提交 / Esc 取消 / 失焦保存）
   const [editing, setEditing] = useState(false);
   const [nameValue, setNameValue] = useState("");
-  /** 提交在途（防 Enter+blur 双提交；悲观提交：提交期间保持编辑态，成功后退出——同大纲 busy 守卫语义） */
   const [saving, setSaving] = useState(false);
-  // 描述展开态（事件行级独立 state；展开后 line-clamp-none）
   const [expanded, setExpanded] = useState(false);
-  // 描述是否超过两行（clamp 态 scrollHeight > clientHeight → 才显示「展开」）。测量时机：挂载 / 描述变化 / resize；
-  // 展开态**跳过测量**（clamp 解除后恒不溢出，照测会污染 overflowing）；用 useLayoutEffect 消除首帧延迟与 CLS。
   const descRef = useRef<HTMLParagraphElement>(null);
   const [overflowing, setOverflowing] = useState(false);
   useLayoutEffect(() => {
     const el = descRef.current;
     if (el === null) return;
     const check = () => {
-      if (expanded) return; // 展开态无法测 clamp 溢出，保留上次 clamped 测量值
+      if (expanded) return;
       setOverflowing(el.scrollHeight > el.clientHeight + 1);
     };
     check();
@@ -87,17 +69,13 @@ export function TimelineEvent({
     return () => window.removeEventListener("resize", check);
   }, [description, expanded]);
 
-  // Ctrl/Cmd+S：行内编辑进行中 → 提交当前编辑（Enter 同语义）；未编辑时不参与
   useSaveShortcut(() => commitEdit(), editing);
 
-  /** 点击事件名进入行内编辑（预填当前名） */
   function startEdit() {
     setNameValue(ev.name);
     setEditing(true);
   }
 
-  /** Enter/失焦提交：trim 后空/未变 → 退出编辑不发请求；否则交页面（PUT + toast + 刷新）； saving 守卫防 Enter+blur 双提交（悲观提交：提交期间保持编辑态，成功后退出——同大纲 busy 守卫语义）；
-   * 失败保持编辑态 + 保留输入值（页面已 toast，此处 catch 吞掉防 unhandled rejection）——同大纲 editFailureRecovery */
   async function commitEdit() {
     if (saving) return;
     const name = nameValue.trim();
@@ -110,22 +88,18 @@ export function TimelineEvent({
       await onEditName(ev.id, name);
       setEditing(false);
     } catch {
-      // 失败保持编辑态（setEditing(false) 未执行）+ 输入值保留，可修正后重试；页面已 toast，不重复提示
-      return false; // 保存失败：Ctrl+S 据此不生成备份
+      return false;
     } finally {
       setSaving(false);
     }
   }
 
-  /** 行单击：单击 = 详情（#/timeline/:id；与大纲页 / 设定页同一手势口径）。冲突防护：点标题 = 编辑（标题是 button，
-   * 命中 closest 守卫）；按钮区 / 输入框 / 链接同样不跳详情；拖拽后浏览器不派发 click，故拖动排序不会误跳 */
   function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
     if (editing) return;
     onDetail(ev);
   }
 
-  // 事件行根 props（右键菜单 trigger 与普通 div 共用）
   const rowProps = {
     draggable: !busy && !editing,
     onDragStart: (e: DragEvent<HTMLDivElement>) => eventDrag.onDragStart(e, ev),
@@ -136,26 +110,18 @@ export function TimelineEvent({
     title: "拖拽调整事件顺序/挂载；单击查看详情",
     className: cn("relative flex items-start", dragging && "opacity-50"),
   };
-  // 事件行内容（插入指示线 + 圆点列 + 内容卡）
   const rowChildren = (
     <>
-      {/* 插入指示线（S13 模式：行上下边缘，跨圆点列与内容；共享 DropIndicator） */}
       {showInsertBefore && <DropIndicator position="top" />}
       {showInsertAfter && <DropIndicator position="bottom" />}
-      {/* 组内小圆点（组内事件堆叠，小圆点 size-2 bg-primary/60 居中于轴线列——
-          不再画大圆点盖线，轴线容器级贯穿；mt-[16px] = 内容中心 20px - 小圆点高 8px 中心 offset 4px） */}
       <div className="w-[22px] shrink-0">
         <span
           aria-hidden="true"
           className="mx-auto mt-[16px] block size-2 rounded-full bg-primary/60"
         />
       </div>
-      {/* 内容卡（事件行：从左到右 事件名 → tags；右侧：N 节点 + 直接操作按钮；
-          描述区在事件名行下方全宽换行，不挤占行内元素） */}
       <div className="min-w-0 flex-1 rounded-md border border-border bg-card px-3 py-2">
         <div className="flex items-center gap-2">
-          {/* 事件名：点击行内编辑（Enter 提交 / Esc 取消 / 失焦保存）；stopPropagation 隔离——
-              单击标题 = 编辑而非其他行为（冲突设计） */}
           {editing ? (
             <Input
               size="small"
@@ -166,7 +132,7 @@ export function TimelineEvent({
               onChange={(e) => setNameValue(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
-                  e.preventDefault(); // 对齐大纲 handleEditKeyDown：防未来被包进 form 触发提交
+                  e.preventDefault();
                   void commitEdit();
                 } else if (e.key === "Escape") {
                   setEditing(false);
@@ -193,14 +159,10 @@ export function TimelineEvent({
               {tag}
             </TagChip>
           ))}
-          {/* 右侧信息与操作区（H6：N 节点计数靠右，与操作按钮一起，减少左侧干扰；
-              详情/编辑按钮已移除——单击行 = 详情、点击标题 = 行内编辑（标题 span 自吞点击），只留删除；
-              AskAiButton 已移除——右键菜单替代） */}
           <span className="ml-auto flex shrink-0 items-center gap-1">
             {hasOccursData && (
               <span className="shrink-0 text-xs text-muted-foreground">{count} 节点</span>
             )}
-            {/* 操作按钮全部展开（H3：禁止收进 ⋯ 二级展开；图标 + title/aria-label） */}
             <Button
               color="default" variant="text"
               size="small"
@@ -212,8 +174,6 @@ export function TimelineEvent({
             />
           </span>
         </div>
-        {/* 描述区：text-sm text-muted-foreground 次要层级；两行截断 + 展开/收起；
-             trim 后为空不渲染；「展开」仅在超过两行时出现（overflowing 运行时测量） */}
         {description.trim() !== "" && (
           <div className="mt-1.5">
             <p
@@ -241,7 +201,6 @@ export function TimelineEvent({
       </div>
     </>
   );
-  // 编辑态（事件名行内输入）不挂右键菜单：保留原生文本菜单（复制/粘贴），不干扰输入
   return editing ? (
     <div {...rowProps}>{rowChildren}</div>
   ) : (

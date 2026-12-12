@@ -1,8 +1,3 @@
-// 作家介绍页（`#/author`）SSR 走查：仓内无 jsdom/@testing-library（既有纪律：不引新依赖），
-// 用 `react-dom/server` 直渲染。契约依据 = `docs/ui/DESIGN.md` §作家文风练习区「作家介绍」
-//（页头常驻模板 + `card` 面 markdown 只读）+ `docs/design/60-practice.md` §3（素材 = shared 常量，无端点）。
-//
-// 覆盖：卡片面渲染作家名与介绍 markdown；页头常驻模板；作家未解析 → 空态（不崩、不空白）。
 import type { ReactElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -10,8 +5,6 @@ import { AUTHOR_CATALOG, AUTHOR_IDS, resolveAuthor } from "@whispering233/ai-edi
 import { AUTHOR_MISSING_HINT } from "../lib/workspace";
 import AuthorIntro, { AuthorIntroBody } from "./AuthorIntro";
 
-// x-markdown 的 CJS lib 包内 require css，vitest node 直跑会 SyntaxError——
-// mock 为纯文本渲染（同 `components/chat/chat-panel.test.tsx` 先例）
 vi.mock("@ant-design/x-markdown", () => ({
   default: ({ children }: { children?: string }) => children ?? null,
 }));
@@ -19,7 +12,6 @@ vi.mock("@ant-design/x-markdown", () => ({
 const AUTHOR = resolveAuthor(AUTHOR_IDS[0]);
 if (AUTHOR === null) throw new Error("预置作家清单为空：介绍页无可渲染素材");
 
-/** SSR 会在相邻文本节点之间插 `<!-- -->`——断言前归一掉（同 pages/practice.test.tsx 惯例） */
 function renderHtml(node: ReactElement): string {
   return renderToString(node).replace(/<!--[^>]*-->/g, "");
 }

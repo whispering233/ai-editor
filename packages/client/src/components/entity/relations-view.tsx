@@ -1,6 +1,3 @@
-// 关联 tab 视图：`GET /api/v1/relation?depth=1` 一次拉全量，过滤全在前端（`filterRelations` 纯函数：源 / 目标类型各自独立、同时给 = AND，
-// 名称大小写不敏感、`undefined` 回退 id）；行 = 源 → 关系类型 → 目标 → [编辑说明][删除]，端点点击跳各自宿主段详情
-// （见 docs/ui/DESIGN.md「relations-view」）。样式 token 类、**禁止**硬编码色类。
 import { useEffect, useState } from "react";
 import { ENTITY_TYPES, RELATION_TYPES, ENTITY_TYPE_LABELS } from "@whispering233/ai-editor-shared";
 import { ApiError, CLIENT_NETWORK_ERROR, deleteRelation, listRelations } from "../../lib/api";
@@ -20,27 +17,19 @@ import { ErrorBanner } from "@/components/ui/error-banner";
 import { navigate } from "../../hooks/use-route";
 import { useUiStore } from "../../stores/ui";
 
-/** 端点类型 → 中文徽标（`relation_records` 端点类型）：**单一来源 = shared `ENTITY_TYPE_LABELS`**（曾在本文件手抄四类表 →
- * `event` / `timepoint` / `reference` 徽标漏出英文）；`outline_node` 不是实体类型，单独补上。未知类型仍原样显示（不骗人）。 */
 export const ENDPOINT_TYPE_LABEL: Record<string, string> = {
   ...ENTITY_TYPE_LABELS,
   outline_node: "大纲节点",
 };
 
-/** 端点类型过滤选项（源 / 目标两个下拉共用；含大纲节点） */
 const ENDPOINT_TYPE_FILTER_OPTIONS = Object.entries(ENDPOINT_TYPE_LABEL).map(
   ([value, label]) => ({ value, label }),
 );
 
-/** 过滤条件（"" = 全部） */
 export interface RelationFilter {
-  /** 源端点类型（"" = 不限） */
   sourceType: string;
-  /** 目标端点类型（"" = 不限；与源类型同时给 = AND） */
   targetType: string;
-  /** 关系类型 */
   relationType: string;
-  /** 名称关键词（源/目标名称任一包含；大小写不敏感；trim 后为空忽略） */
   nameQuery: string;
 }
 
@@ -51,7 +40,6 @@ export const EMPTY_RELATION_FILTER: RelationFilter = {
   nameQuery: "",
 };
 
-/** 按过滤条件筛选关系（纯函数）：源类型 / 目标类型各自判断、同时给 = AND；名称缺失回退 id，id 也能被搜到 */
 export function filterRelations(
   relations: RelationSummaryItem[],
   filter: RelationFilter,
@@ -78,13 +66,10 @@ export function filterRelations(
   });
 }
 
-/** 端点类型徽标（人物/设定/地点/伏笔/大纲节点）；`shrink-0` = 名称再长也不挤压徽标（名称一侧负责截断） */
 function EndpointBadge({ type }: { type: string }) {
   return <TypeChip className="shrink-0">{ENDPOINT_TYPE_LABEL[type] ?? type}</TypeChip>;
 }
 
-/** 端点名（含徽标）：**徽标恒在名称前**（徽标在尾时其 x 随名称长度浮动，跨行落不到同一竖线——DESIGN.md §relations-view）；
- * 四类实体跳实体详情；大纲节点跳节点详情 #/outline/:nodeId；未知类型灰显不可点 */
 export function EndpointLink({ type, id, name }: { type: string; id: string; name?: string }) {
   const label = name ?? id;
   const clickable = (ENTITY_TYPES as readonly string[]).includes(type) || type === "outline_node";
@@ -115,7 +100,6 @@ export function EndpointLink({ type, id, name }: { type: string; id: string; nam
   );
 }
 
-/** 端点显示名（确认框文案用；名称缺失回退 id） */
 function endpointLabel(r: RelationSummaryItem, side: "source" | "target"): string {
   const name = side === "source" ? r.sourceName : r.targetName;
   const id = side === "source" ? r.sourceId : r.targetId;
@@ -127,24 +111,18 @@ export function RelationsView({
   onOpenCreate,
   scope,
 }: {
-  /** 外部重载信号（建立关联成功后由宿主 +1，触发重拉） */
   reloadKey: number;
-  /** 打开建立关联对话框（空态按钮用；宿主持有对话框） */
   onOpenCreate: () => void;
-  /** 端点范围（大纲节点详情页用）：仅查该端点作为 source 的 1 跳关系（服务端过滤），隐藏前端过滤区 */
   scope?: { type: string; id: string };
 }) {
   const [relations, setRelations] = useState<RelationSummaryItem[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** 内部重载计数（错误重试 / 删除后刷新） */
   const [tick, setTick] = useState(0);
   const [filter, setFilter] = useState<RelationFilter>(EMPTY_RELATION_FILTER);
   const [deleteTarget, setDeleteTarget] = useState<RelationSummaryItem | null>(null);
   const [editTarget, setEditTarget] = useState<RelationSummaryItem | null>(null);
 
-  // 拉关系列表：scope 模式按端点过滤（source_type+source_id，depth=1）；
-  // 列表模式拉全量（depth=1 双向紧邻；进入 tab 挂载即拉，外部 reloadKey / 内部 tick 变化重拉）
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
@@ -171,7 +149,6 @@ export function RelationsView({
     };
   }, [reloadKey, tick, scope?.type, scope?.id]);
 
-  /** 删除关系（物理删，确认后执行；成功 toast + 重拉） */
   async function handleDelete() {
     if (!deleteTarget) return;
     try {
@@ -180,12 +157,11 @@ export function RelationsView({
       setDeleteTarget(null);
       setTick((t) => t + 1);
     } catch (err) {
-      throw err; // 冒泡给 ConfirmDialog 内联显示
+      throw err;
     }
   }
 
   const filtered = relations === null ? [] : filterRelations(relations, filter);
-  // 关系类型过滤选项 = 预定义全量 ∪ 本页已拉到的自定义类型（本视图本就拉全量，零额外请求）
   const relationTypeFilterOptions = relationTypeSelectOptions(
     RELATION_TYPES,
     relations === null ? [] : customRelationTypeUsages(relations),
@@ -193,11 +169,8 @@ export function RelationsView({
 
   return (
     <div>
-      {/* 页头控件行（由本视图渲染，工具栏随视图结构）：左=搜索/源类型/目标类型/关系类型；右=建立关联
-          （前端过滤；scope 模式隐藏——列表已按端点过滤，操作入口由宿主详情页给） */}
       {scope === undefined && (
         <div className="mb-3 flex flex-wrap items-center gap-3">
-          {/* 搜索固定在最左（DESIGN.md「中栏页头结构」） */}
           <div className="w-48">
             <Input
               prefix={<SearchOutlined />}
@@ -251,11 +224,8 @@ export function RelationsView({
         </div>
       )}
 
-      {/* 页头分割线（本视图渲染控件行 → 分割线同由此处放，与 `PageHeader` 同一实现；
-          scope 模式无控件行也无分割线） */}
       {scope === undefined && <PageDivider className="mb-4" />}
 
-      {/* 错误态：请求失败 → 区块内重试 */}
       {error !== null && (
         <ErrorBanner
           className="mb-3"
@@ -268,14 +238,12 @@ export function RelationsView({
         />
       )}
 
-      {/* 加载骨架（首次加载） */}
       {loading && relations === null && error === null && (
         <div className="rounded-md border border-border p-3">
           <Skeleton active title={false} paragraph={{ rows: 5 }} />
         </div>
       )}
 
-      {/* 空态两种：无任何关系 vs 过滤无结果（均走 EmptyState 虚线卡） */}
       {!loading && relations !== null && relations.length === 0 && (
         <EmptyState
           padding="sm"
@@ -297,11 +265,9 @@ export function RelationsView({
         </EmptyState>
       )}
 
-      {/* 关联列表：scope 模式行 = 关系类型 → 目标 + [删除]（源固定为本端点）；列表模式三列（源/关系/目标） */}
       {!loading && relations !== null && filtered.length > 0 && (
         <div className="overflow-hidden rounded-md border border-border">
           {scope === undefined && (
-            /* 表头：源 / 关系 / 目标 */
             <div className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
               <span className="w-1/4 shrink-0">源</span>
               <span className="w-1/4 shrink-0">关系</span>
@@ -326,7 +292,6 @@ export function RelationsView({
                     <span className="w-1/4 min-w-0 shrink-0">
                       <EndpointLink type={r.sourceType} id={r.sourceId} name={r.sourceName} />
                     </span>
-                    {/* 关系类型列：等宽 1/4 + 左对齐（与源/目标列、表头同列同对齐——居中会让 chip 相对表头位移） */}
                     <div className="w-1/4 min-w-0 shrink-0">
                       <TypeChip className="max-w-full truncate">
                         {relationTypeLabel(r.relationType)} →
@@ -337,7 +302,6 @@ export function RelationsView({
                     </span>
                   </>
                 )}
-                {/* 编辑说明（label / description）——按钮在删除左侧；保存后走既有重载路径 */}
                 <Button
                   color="default" variant="text"
                   size="small"
@@ -360,7 +324,6 @@ export function RelationsView({
         </div>
       )}
 
-      {/* 编辑关系说明（metadata 整体替换；成功 → toast + 重拉） */}
       {editTarget && (
         <EditRelationDialog
           relation={editTarget}
@@ -369,7 +332,6 @@ export function RelationsView({
         />
       )}
 
-      {/* 删关系确认（物理删，不可恢复，可重新建立——与详情页文案一致） */}
       {deleteTarget && (
         <ConfirmDialog
           title="删除关系"

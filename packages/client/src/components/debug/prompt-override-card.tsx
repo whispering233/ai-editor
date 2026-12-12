@@ -1,8 +1,3 @@
-// 调试页「提示词」卡（见 docs/ui/DESIGN.md「prompt-override」、docs/design/20-context.md §1.1）：内置常量 + **本书**可选整份覆盖 `<工作区>/prompts.json`。
-// **份数不进文案**：份数的唯一出处 = shared `PROMPT_KEYS_BY_KIND`。本卡只管「写」与「显示」——内置原文由服务端下发，
-// 覆盖语义（归一 / 上限 / 回落 / 越界键忽略）全在服务端，这里只提交整份状态。
-// 交互三条（契约 = DESIGN.md 同节）：①「自定义」是显式动作（默认只读，点了才把文本复制进编辑框，避免「点开看看顺手保存」生成快照）；
-// ② 恢复类动作只在只读态可点、脏时禁用（立即落盘的服务端写）；③「与内置对比」是只读态的行内展开块。分层：容器 `PromptOverrideCard` / 展示 `PromptOverrideView`（SSR 走查用）。
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Input, Segmented, Switch } from "antd";
 import { CopyOutlined } from "@ant-design/icons";
@@ -23,46 +18,35 @@ import { TypeChip } from "../ui/tag-chip";
 import { PromptDiff } from "./prompt-diff";
 import { ConfirmDialog } from "../outline/dialogs";
 
-/** 某项的编辑草稿（`editing = false` 时 text 不参与判定） */
 export interface KeyDraft {
   editing: boolean;
   text: string;
 }
 
-/** 错误文案（服务端文案优先，网络错误给可读兜底） */
 function messageOf(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
 
-/** 来源徽标文案：有覆盖时区分「自定义 / 已停用」，没有覆盖一律「内置」 */
 export function sourceLabel(override: string | undefined, enabled: boolean): string {
   if (override === undefined) return "内置";
   return enabled ? "自定义" : "已停用";
 }
 
-/** 只读态的两档视图（默认排版；切换只影响展示，不落盘） */
 export type PromptView = "rendered" | "raw";
 
 export interface PromptOverrideViewProps {
   data: ProjectPromptsPayload;
   enabled: boolean;
   active: PromptKey;
-  /** 当前项的草稿（缺省 = 只读态） */
   draft: KeyDraft | undefined;
   dirty: boolean;
   saving: boolean;
   saveError: string | null;
-  /** 只读态：该项已有覆盖（决定「编辑 / 与内置对比」是否出现） */
   overridden: boolean;
-  /** 有覆盖的份数（≥1 才渲染「全部恢复内置」） */
   overrideCount: number;
-  /** 两个恢复按钮共用：有未保存改动（草稿 / `enabled` 脏）时禁用——它们都是立即落盘的服务端写 */
   restoreDisabled: boolean;
-  /** 本机旧配置里还有本书适用的文本（渲染「导入本机旧配置」入口） */
   legacyAvailable: boolean;
-  /** 只读态的视图（`排版` / `原文`） */
   view: PromptView;
-  /** 对比块是否展开 */
   diffOpen: boolean;
   onEnabledChange: (next: boolean) => void;
   onActiveChange: (next: PromptKey) => void;
@@ -79,7 +63,6 @@ export interface PromptOverrideViewProps {
   onCopyBuiltin: (text: string) => void;
 }
 
-/** 纯展示层（SSR 走查入口；不含请求与弹窗） */
 export function PromptOverrideView({
   data,
   enabled,
@@ -110,10 +93,8 @@ export function PromptOverrideView({
 }: PromptOverrideViewProps) {
   const builtin = data.builtin[active];
   const editing = draft?.editing === true;
-  /** 「当前」= 落盘后真正会用的文本（草稿只在编辑态正文里，不算当前） */
   const current = data.prompts[active] ?? builtin;
   const shown = editing ? (draft?.text ?? "") : current;
-  /** 恢复按钮的禁用理由（未覆盖 / 有未保存改动），写进 `title`——不只靠禁用态自己解释 */
   const restoreTitle = !overridden ? "当前就在用内置" : restoreDisabled ? "有未保存的修改，先保存或取消" : undefined;
 
   return (
@@ -169,7 +150,6 @@ export function PromptOverrideView({
               导入本机旧配置
             </Button>
           )}
-          {/* 复制与视图切换同处右端：两个视图共用同一个复制入口（复制的是底层文本） */}
           {!editing && (
             <div className="ml-auto flex items-center gap-2">
               <Segmented
@@ -194,7 +174,6 @@ export function PromptOverrideView({
         </div>
 
         {editing ? (
-          // 等宽挂外层：antd 根元素上的 `font-*` / `text-*` 会被它后注入的无层 CSS 压掉（design-discipline 守卫）
           <div className="font-mono text-xs">
             <Input.TextArea
               value={shown}
@@ -206,7 +185,6 @@ export function PromptOverrideView({
             />
           </div>
         ) : view === "rendered" ? (
-          /* 排版视图：与 `StyleNotes` 同一条分工——只读看排版、编辑看源码 */
           <div className="rounded-md border border-border p-3 text-sm">
             <Markdown>{current}</Markdown>
           </div>
@@ -246,32 +224,25 @@ export function PromptOverrideView({
   );
 }
 
-/** 容器：请求 / 状态机 / 离开守卫 / 两个弹窗 */
 export function PromptOverrideCard() {
   const showToast = useUiStore((s) => s.showToast);
   const projectId = useProjectStore((s) => s.config?.id ?? null);
   const [data, setData] = useState<ProjectPromptsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  /** 未打开项目（409 NO_PROJECT_OPEN）= 空态，不是错误（提示词属于书） */
   const [noProject, setNoProject] = useState(false);
   const [enabled, setEnabled] = useState(true);
   const [drafts, setDrafts] = useState<Partial<Record<PromptKey, KeyDraft>>>({});
   const [active, setActive] = useState<PromptKey>("novel");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  /** 只读态视图（展示偏好，不落盘）：换键 / 重新读取都不重置 */
   const [view, setView] = useState<PromptView>("rendered");
-  /** 对比块（默认收起；换键 / 进编辑态 / 恢复成功都收起） */
   const [diffOpen, setDiffOpen] = useState(false);
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [confirmingResetAll, setConfirmingResetAll] = useState(false);
-  /** 本次请求发起的项目 id（换书判定 + 丢弃草稿提示用） */
   const projectIdRef = useRef<string | null>(null);
   projectIdRef.current = projectId;
-  /** 上次 load 命中的项目（`undefined` = 尚未跑完第一次，`null` = 当时无项目）：换书才重拉，首帧不重复拉 */
   const loadedForRef = useRef<string | null | undefined>(undefined);
-  /** 换书 effect 读最新脏值（不把 dirty 写进依赖，免得每次输入都重订一次） */
   const dirtyRef = useRef(false);
 
   const load = useCallback(async (): Promise<void> => {
@@ -284,9 +255,8 @@ export function PromptOverrideCard() {
       loadedForRef.current = requestProject;
       setData(res);
       setEnabled(res.enabled);
-      setDrafts({}); // 重新读取 = 丢弃草稿（用户显式动作 / 换书）
+      setDrafts({});
     } catch (err) {
-      // 无项目 = 空态（不是错误样式）：没书就没有可编辑对象
       if (err instanceof ApiError && (err.code as string) === "NO_PROJECT_OPEN") {
         loadedForRef.current = requestProject;
         setNoProject(true);
@@ -303,7 +273,6 @@ export function PromptOverrideCard() {
     void load();
   }, [load]);
 
-  /** 任一键在编辑态且文本与落盘值不同 = 脏；`enabled` 开关也算 */
   const dirty = useMemo(() => {
     if (data === null) return false;
     if (enabled !== data.enabled) return true;
@@ -315,10 +284,8 @@ export function PromptOverrideCard() {
   }, [data, enabled, drafts]);
   dirtyRef.current = dirty;
 
-  /** 换书：旧草稿属于上一本书，不能带过去。**页面离开守卫是第一道闸**（真正的丢稿确认在导航时），
-   * 这里只做防御性重拉 + 一句可见提示，不弹「取消后仍把草稿留在新书上」的假选择。 */
   useEffect(() => {
-    if (loadedForRef.current === undefined) return; // 首次 load 还在途：挂载 effect 已经发过了
+    if (loadedForRef.current === undefined) return;
     if (projectId === loadedForRef.current) return;
     if (loadedForRef.current !== null && dirtyRef.current) {
       showToast("已切换书籍，未保存的提示词修改已丢弃", "info", "prompts-switch");
@@ -326,27 +293,18 @@ export function PromptOverrideCard() {
     void load();
   }, [projectId, load, showToast]);
 
-  /** 换书后适用键集可能变了（小说三份 / 练习一份）：选中项落到新书的第一份 */
   useEffect(() => {
     if (data === null) return;
     if (!data.keys.includes(active)) setActive(data.keys[0] ?? "novel");
   }, [data, active]);
 
-  /** 本书适用的键（服务端下发，= shared `PROMPT_KEYS_BY_KIND`）——所有循环都只走它 */
   const keys = data?.keys ?? [];
-  /** 本机旧配置（已退役）里还有本书适用的文本 → 渲染一次性导入入口 */
   const legacy = data?.legacy?.prompts;
   const legacyAvailable = legacy !== undefined && Object.keys(legacy).length > 0;
   const anyEditing = keys.some((key) => drafts[key]?.editing === true);
-  /** 有覆盖的份数（≥1 才渲染「全部恢复内置」） */
   const overrideCount = keys.filter((key) => data?.prompts[key] !== undefined).length;
-  /**
-   * 两个恢复按钮共用一条禁用判据：它们是**立即落盘**的服务端写——任一键在编辑态（就算文本没改）、或 `enabled` 脏时都不能点
-   * （否则「服务端已删、草稿还在，下一次保存又写回」，或用户拨了开关再点恢复、开关默默弹回）。
-   */
   const restoreDisabled = anyEditing || (data !== null && enabled !== data.enabled);
 
-  /** 离开守卫：本卡是叶子草稿源（注册模块槽；页内没有切换动作，不需要 confirmLeave） */
   const confirmDiscard = useCallback(async (): Promise<boolean> => {
     if (!dirty) return true;
     return useUiStore.getState().confirm({
@@ -356,7 +314,6 @@ export function PromptOverrideCard() {
   }, [dirty]);
   useUnsavedGuard(dirty, confirmDiscard);
 
-  /** 保存 = 整份写入：编辑态发草稿、未编辑的键保留既有覆盖（没有键 = 恢复默认） */
   async function handleSave(): Promise<void> {
     if (data === null || saving || !dirty) return;
     setSaving(true);
@@ -380,7 +337,6 @@ export function PromptOverrideCard() {
     }
   }
 
-  /** 恢复默认 = 删除该键（立即落盘；只在只读态出现——见文件头第 2 条） */
   async function handleReset(): Promise<void> {
     if (data === null) return;
     const prompts: Partial<Record<PromptKey, string>> = {};
@@ -392,11 +348,10 @@ export function PromptOverrideCard() {
     setData(res);
     setEnabled(res.enabled);
     setDrafts({});
-    setDiffOpen(false); // 覆盖已删：对比对象不存在了
+    setDiffOpen(false);
     showToast("已恢复内置提示词", "success", "prompts");
   }
 
-  /** 全部恢复 = 清空所有覆盖（`prompts: {}` 合法；`enabled` 保留落盘值，不跟着重置） */
   async function handleResetAll(): Promise<void> {
     if (data === null) return;
     const res = await saveProjectPrompts({ enabled: data.enabled, prompts: {} });
@@ -407,8 +362,6 @@ export function PromptOverrideCard() {
     showToast("已全部恢复内置", "success", "prompts");
   }
 
-  /** 导入本机旧配置：**只填编辑草稿、不落盘**（保存仍是一次显式动作），只搬文本不搬旧 `enabled`。
-   * 当前项没有旧文本时跳到第一份有旧文本的键，免得「点了没反应」。 */
   function handleImportLegacy(): void {
     if (data === null || !legacyAvailable) return;
     const source = data.legacy?.prompts ?? {};
@@ -427,8 +380,6 @@ export function PromptOverrideCard() {
     showToast("已填入草稿", "info", "prompts-import");
   }
 
-  /** 复制：两个面（当前提示词 / 内置原文）共用同一个 toast key，连点不会叠条。
-   * **必须在早退分支之前定义**：早退分支里也要跑同一批 hooks，否则首帧（数据未到）会少跑一个 hook、整页兜底（React 抛错）。 */
   const onCopy = useCallback(
     (text: string): void => {
       void copyText(text).then((ok) => {
@@ -477,13 +428,13 @@ export function PromptOverrideCard() {
         onEnabledChange={setEnabled}
         onActiveChange={(key) => {
           setActive(key);
-          setDiffOpen(false); // 换提示词 = 对比对象换了，收起来（不把上一份的差异留在屏幕上）
+          setDiffOpen(false);
           setSaveError(null);
         }}
         onViewChange={setView}
         onToggleDiff={() => setDiffOpen((open) => !open)}
         onStartEditing={() => {
-          setDiffOpen(false); // 进编辑态 = 看草稿，不是看差异
+          setDiffOpen(false);
           setDrafts((prev) => ({ ...prev, [active]: { editing: true, text: data.prompts[active] ?? data.builtin[active] } }));
           setSaveError(null);
         }}

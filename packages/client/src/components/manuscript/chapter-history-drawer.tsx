@@ -1,8 +1,3 @@
-// 章历史抽屉（写作页页头「历史」入口；见 docs/api/110-api-manuscript.md「章级历史」、docs/ui/DESIGN.md「writing-page」）。
-// - **打开时右栏临时收起**（ui store 瞬态 `chatPanelSuppressed`），关闭 / 卸载即还原，**不改用户的栏位偏好**（`ai-editor:panels` 一个字节都不动）。
-// - 点行 → 预览默认「对比」（通用 `TextDiff`，快照 → 当前），可切「原文」（`DocumentEditor readOnly`，不另写 md 渲染）。
-// - 恢复 = 二次确认 → 先把本地待存内容落盘（不 flush 的话它会被覆盖且进不了历史）→ `POST restore` → `onRestored` 换 key 重挂编辑器（正文立即刷新、不刷页面）→ **重拉列表**（服务端强压过当前内容，多出的一项 = 可再退回去）。
-// - 失败（404 / 409 / 网络）一律在抽屉内可见，不静默；404 `SNAPSHOT_NOT_FOUND` 同时刷新列表（该版已被裁剪）。
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Drawer, Segmented } from "antd";
 import {
@@ -28,18 +23,14 @@ import { cn } from "../../lib/utils";
 import { DocumentEditor } from "../blocknote/document-editor";
 import { TextDiff } from "../ui/text-diff";
 
-/** 抽屉宽度（右栏；历史行四段文案在 360 下会换行，480 够一行放完） */
 const DRAWER_WIDTH = 480;
 
-/** 历史列表（纯展示、导出供 SSR 走查）：空列表 → 空态文案（本卡选择的空态行为），有行 → 四段行文案。行是原生 `<button>`（键盘可达），
- * 不套 antd 组件（`.ant-btn` 会注入 `position: relative`，见 AGENTS）。 */
 export function ChapterHistoryList({
   rows,
   selectedSeq,
   onSelect,
 }: {
   rows: ChapterHistoryRow[];
-  /** 当前预览的 seq（行加深底；无预览 = null） */
   selectedSeq: number | null;
   onSelect: (seq: number) => void;
 }) {
@@ -76,11 +67,8 @@ export function ChapterHistoryList({
 
 export interface ChapterHistoryDrawerProps {
   chapterId: string;
-  /** 编辑器最新块 JSON（「比当前」与 diff 的「当前」同源；含未保存改动） */
   currentContent: string;
-  /** 恢复前把编辑器待存内容落盘（章编辑器的 autosave.flush） */
   flushPending: () => Promise<void>;
-  /** 恢复成功：目标内容 + 服务端新版本戳 + 字数（章编辑器据此重挂编辑器、前移基准） */
   onRestored: (info: { content: string; updatedAt: string; charCount: number }) => void;
   onClose: () => void;
 }
@@ -92,33 +80,27 @@ export function ChapterHistoryDrawer({
   onRestored,
   onClose,
 }: ChapterHistoryDrawerProps) {
-  /** 列表（null = 首次加载中；[] = 空历史）；顺序沿用服务端 seq 降序 */
   const [snapshots, setSnapshots] = useState<ChapterSnapshotSummary[] | null>(null);
-  /** 预览中的那份（含正文）；null = 列表视图 */
   const [preview, setPreview] = useState<{
     seq: number;
     createdAt: string;
     charCount: number;
     content: string;
   } | null>(null);
-  /** 预览视图：对比（默认）/ 原文 */
   const [previewMode, setPreviewMode] = useState<"diff" | "text">("diff");
   const [error, setError] = useState<string | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const setChatPanelSuppressed = useUiStore((s) => s.setChatPanelSuppressed);
 
-  /** 列表 delta 与 diff 共用这一份文本（同源，避免「字数相同但 diff 一堆 +」） */
   const currentText = useMemo(() => documentJsonToPlainText(currentContent), [currentContent]);
   const currentCharCount = currentText.length;
 
-  // 右栏临时收起（瞬态）：卸载 = 抽屉关闭 / 换章 / 离开写作页，一律还原用户的栏位偏好
   useEffect(() => {
     setChatPanelSuppressed(true);
     return () => useUiStore.getState().setChatPanelSuppressed(false);
   }, [setChatPanelSuppressed]);
 
-  /** 拉列表（打开时 + 恢复成功后；服务端已按 seq 降序排好，客户端不重排） */
   const reload = useCallback(async (): Promise<void> => {
     try {
       const res = await listChapterSnapshots(chapterId);
@@ -134,7 +116,6 @@ export function ChapterHistoryDrawer({
     void reload();
   }, [reload]);
 
-  /** 点行 → 取单份正文做只读预览（404 = 该版已被裁剪 ⇒ 刷新列表后可见错误） */
   async function selectSnapshot(seq: number): Promise<void> {
     setPreviewing(true);
     setError(null);
@@ -150,7 +131,6 @@ export function ChapterHistoryDrawer({
     }
   }
 
-  /** 恢复：二次确认 → flush 待存 → POST restore → 正文立即刷新 → 重拉列表（多出恢复前那一版） */
   async function restore(): Promise<void> {
     if (preview === null) return;
     const ok = await useUiStore.getState().confirm({
@@ -163,13 +143,13 @@ export function ChapterHistoryDrawer({
     setRestoring(true);
     setError(null);
     try {
-      await flushPending(); // 待存内容先落盘：否则它会被这次恢复覆盖，且进不了历史
+      await flushPending();
       const res = await restoreChapterSnapshot(chapterId, preview.seq);
       onRestored({ content: preview.content, ...res });
       useUiStore.getState().showToast("已恢复到该版本");
       setPreview(null);
       setPreviewMode("diff");
-      await reload(); // 列表多出一项 = 恢复前那一版（可再退回去）
+      await reload();
     } catch (err) {
       setError(restoreErrorText(err));
       if (err instanceof ApiError && err.code === "SNAPSHOT_NOT_FOUND") {
@@ -194,8 +174,6 @@ export function ChapterHistoryDrawer({
       placement="right"
       size={DRAWER_WIDTH}
       zIndex={40}
-      /* **无遮罩**（与 PlotEdgeDrawer 的模态抽屉有意不同）：历史抽屉打开时正文仍要看得见、点得动
-         （对照旧版与当前正文），右栏已临时收起让出宽度；遮罩会把正文压暗并挡住点击 */
       mask={false}
       title="历史版本"
       onClose={onClose}
@@ -213,7 +191,6 @@ export function ChapterHistoryDrawer({
         </div>
       }
     >
-      {/* 失败可见（不静默）：列表 / 预览 / 恢复三种失败共用这一行文案 */}
       {error !== null && (
         <p className="mb-3 rounded-md border border-border px-3 py-2 text-xs text-error-text">
           {error}
@@ -274,7 +251,6 @@ export function ChapterHistoryDrawer({
               bodyClassName="max-h-[60vh]"
             />
           ) : (
-            /* 只读预览：固定高度让块编辑器自己有滚动区（写作面高度链在抽屉里不成立） */
             <div className="flex h-[60vh] min-h-0 flex-col overflow-y-auto rounded-md border border-border p-3">
               <DocumentEditor key={preview.seq} initialContent={preview.content} readOnly />
             </div>

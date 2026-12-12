@@ -1,6 +1,3 @@
-// 人物工作台（master-detail 宿主：左栏 = 人物列表，右栏 = 角色详情；契约 = docs/ui/DESIGN.md §数据展示 `character-workbench`）：
-// 路由 `#/characters`（无 id → 按 `resolveListRouteSelection` 推导后重定向）/ `#/characters/:id`；响应式 <1024px 退化为两级。
-// 数据 = `GET /api/v1/entity/character`（摘要列表）；新建入口三处（左栏行头 / 空态 / 右栏空态）共用同一弹窗，同时只出现一个主操作。
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { Button } from "antd";
@@ -27,7 +24,6 @@ import { SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
 
 const LIST_ROUTE = entityListPath("character");
 
-/** 错误码 → 左栏错误文案（与列表页同款映射；网络错误单列） */
 function railErrorText(code: string): string {
   return code === CLIENT_NETWORK_ERROR ? "无法连接服务，请重试" : "人物列表加载失败，请重试";
 }
@@ -43,21 +39,15 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
   const [q, setQ] = useState("");
   const [sortValue, setSortValue] = useState<string>(RAIL_DEFAULT_SORT);
   const [reloadTick, setReloadTick] = useState(0);
-  /** 新建人物弹窗开合（三处入口共用） */
   const [createOpen, setCreateOpen] = useState(false);
 
-  /** 上一次选中（详情路由时更新；回到列表路由后仍保留——软删推导「下一个」的依据） */
   const previousIdRef = useRef<string | null>(null);
-  /** 上一次列表快照（软删推导用：已删项已不在新列表，需在旧列表里定位其相邻项） */
   const previousItemsRef = useRef<CharacterRailItem[]>([]);
-  /** 最新 id prop（异步加载回调里读最新路由，不引入渲染期依赖） */
   const idRef = useRef<string | undefined>(id);
   idRef.current = id;
-  /** 最新桌面态标记（同上：加载回调里判定「是否自动选首个」） */
   const isDesktopRef = useRef(isDesktop);
   isDesktopRef.current = isDesktop;
 
-  // 路由 id ↔ 选中记忆：进入详情 → 记住；详情 → 列表跃迁 → 列表可能已过期（软删），强制重拉
   const prevIdPropRef = useRef<string | undefined>(id);
   useEffect(() => {
     const prev = prevIdPropRef.current;
@@ -69,7 +59,6 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
     if (prev !== undefined) setReloadTick((t) => t + 1);
   }, [id]);
 
-  // 搜索防抖 300ms（与泛型列表页同语义）
   useEffect(() => {
     const timer = setTimeout(() => setQ(qInput.trim()), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -77,10 +66,9 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
 
   const { sort, order } = resolveRailSort(sortValue);
 
-  // 列表加载：q / 排序 / reloadTick 驱动；过期响应丢弃
   useEffect(() => {
     let cancelled = false;
-    const preItems = previousItemsRef.current; // 本次加载前的快照（选中推导用）
+    const preItems = previousItemsRef.current;
     setLoading(true);
     setError(null);
     listEntities("character", { q: q || undefined, limit: RAIL_LIMIT, sort, order })
@@ -90,8 +78,6 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
         previousItemsRef.current = railItems;
         setItems(railItems);
         setTotal(res.total);
-        // 仅在「桌面态 + 列表路由（无 id）」时推导选中并重定向：
-        // 窄屏是两级导航（列表 ↔ 详情互斥），若也自动选首个，返回按钮会被立即弹回详情（闭环卡死）
         if (idRef.current !== undefined || !isDesktopRef.current) return;
         const next = resolveListRouteSelection({
           items: railItems,
@@ -113,13 +99,11 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
     };
   }, [q, sort, order, reloadTick]);
 
-  // 全局数据刷新（MainToolbar 刷新按钮 / AI 提案确认写库）→ 重拉左栏
   useDataRefresh(() => setReloadTick((t) => t + 1));
 
   const railItems = items ?? [];
   const selectedId = id ?? null;
 
-  /** 选中角色（rail 行单击）：同 id 早退——rail 对已选中行也会触发 `onSelect`，不挡会白弹一个未保存框 */
   function selectCharacter(nextId: string) {
     if (nextId === (id ?? null)) return;
     void confirmLeave().then((ok) => {
@@ -127,14 +111,12 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
     });
   }
 
-  /** 窄屏「人物列表」返回条：与 rail 切人同一口径，先过一次离开守卫 */
   function backToList() {
     void confirmLeave().then((ok) => {
       if (ok) navigate(LIST_ROUTE);
     });
   }
 
-  /** 打开新建弹窗：**在开窗前**过离开守卫。若等到创建成功后再问，取消会留下一个用户没打算切过去的角色（新角色已入库，右栏却被拦在原地）。 */
   function openCreate() {
     void confirmLeave().then((ok) => {
       if (ok) setCreateOpen(true);
@@ -164,13 +146,10 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
     />
   );
 
-  // 窄屏：列表与详情互斥（两级导航）；桌面：并排
   const showRail = isDesktop || id === undefined;
   const showDetail = isDesktop || id !== undefined;
 
   return (
-    // -m-6 / h-[calc(100%+3rem)]：抵消中栏内容区的 p-6（MainPanel 统一内边距），
-    // 让本页自己成为「两条独立滚动区」的全高布局（左栏与右栏各自滚动）
     <section className="-m-6 flex h-[calc(100%+3rem)] min-h-0 overflow-hidden">
       {showRail && rail}
       {showDetail && (
@@ -190,8 +169,6 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
           )}
           <div className="min-h-0 flex-1 overflow-y-auto p-6">
             {id !== undefined ? (
-              // key = id：切角色强制卸载重挂（详情表单按角色重置，既有纪律）；
-              // 右栏改为人物专用详情（双视图 tab）——泛型 EntityDetail 仍服务 setting/location/hook/timepoint
               <CharacterDetail
                 key={`character:${id}`}
                 id={id}
@@ -216,14 +193,11 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
         </div>
       )}
 
-      {/* 新建人物弹窗（三处入口共用；成功后左栏重拉 + 右栏切到新角色） */}
       <CreateCharacterDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
         onCreated={(newId) => {
           setReloadTick((t) => t + 1);
-          // 不加离开守卫（次序刻意）：此刻新角色已建成，取消只会留下一个没人打算切过去的新角色；
-          // 旧稿的「放弃？」已经在打开弹窗前问过（openCreate）
           navigate(entityDetailPath("character", newId));
         }}
       />

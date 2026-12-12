@@ -1,8 +1,3 @@
-// 人物详情双视图判据单测：默认 tab / 进度节点默认值 / 只读取值展示。
-// 基础信息必填判据、位置四态与默认 tab 的同源判据。
-// 字段分区标题已删 → 改为「详情页字段顺序单一清单 + 单行字段判据」。
-// 契约：docs/ui/DESIGN.md `character-workbench`（档案网格、有阅读进度 → 阅读进度 tab、未设置 → 人物档案 tab + 提示）；
-// docs/design/10-data-model.md §14（不可变字段不参与 Delta ⇒ 两视图一致；阅读进度 tab 只读）。
 import { describe, expect, it } from "vitest";
 import { IMMUTABLE_FIELDS } from "@whispering233/ai-editor-shared";
 import {
@@ -95,7 +90,6 @@ describe("characterDetailFields（详情页字段：单一顺序清单）", () =
   });
 
   it("不可变字段键 = shared 白名单（卡片 5.6：单一定义，禁止手抄）", () => {
- // 值相等 + 顺序一致；tools 提案层守卫消费同一常量
     expect(CHARACTER_BASICS_DATA_KEYS).toEqual(IMMUTABLE_FIELDS.character);
   });
 
@@ -103,7 +97,6 @@ describe("characterDetailFields（详情页字段：单一顺序清单）", () =
     const split = [...CHARACTER_BASICS_DATA_KEYS, ...CHARACTER_MUTABLE_DATA_KEYS];
     const detail = [...CHARACTER_DETAIL_FIELD_KEYS];
     const union = new Set(split);
-    // 既无遗漏（详情字段都在拆分清单里）、也无重复登记（拆分歧义的先兆）
     expect(split.length).toBe(union.size);
     expect(union).toEqual(new Set(detail));
     expect(detail.length).toBe(union.size);
@@ -263,7 +256,7 @@ describe("readOnlyFieldValue", () => {
   it("超长对象值 → 截断到上限 + 省略号（有界串不撐破行布局）", () => {
     const long = { key: "值".repeat(400) };
     const out = readOnlyFieldValue(long);
-    expect(out.length).toBe(READONLY_JSON_MAX_LENGTH + 1); // 截断段 + 「…」
+    expect(out.length).toBe(READONLY_JSON_MAX_LENGTH + 1);
     expect(out.endsWith("…")).toBe(true);
     expect(out.startsWith('{"key":"值值')).toBe(true);
   });

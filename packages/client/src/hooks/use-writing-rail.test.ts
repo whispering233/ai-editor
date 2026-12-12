@@ -1,6 +1,3 @@
-// use-writing-rail 纯函数测试：默认值、localStorage 防御解析（坏 JSON / 非对象 / 数组 / width
-// 缺失或非有限 → 整体回退默认）、宽度收敛、两档收起态仅严格 true。hook 本体依赖 window/localStorage
-// （含拖拽/持久化副作用），node 环境不渲染（仓库无 jsdom，同 use-panels.test.ts 约定）。
 import { describe, expect, it } from "vitest";
 import {
   WRITING_CONTENT_MIN_WIDTH,
@@ -43,7 +40,6 @@ describe("parseWritingRailLayout（防御解析）", () => {
     expect(parseWritingRailLayout('{"width":"240","collapsed":true}')).toEqual(
       defaultWritingRailLayout(),
     );
-    // JSON 无法表达 NaN/Infinity，用溢出成 Infinity 的字面量验证非有限分支
     expect(parseWritingRailLayout('{"width":1e999}')).toEqual(defaultWritingRailLayout());
   });
 
@@ -84,19 +80,15 @@ describe("中栏内部保底（正文最小宽 / 动态上限 / 让位回差）"
   it("writingRailMaxWidth：中栏宽 − 正文最小宽，收敛到 [200, 480]", () => {
     expect(writingRailMaxWidth(null)).toBe(WRITING_RAIL_MAX_WIDTH);
     expect(writingRailMaxWidth(1000)).toBe(WRITING_RAIL_MAX_WIDTH);
-    expect(writingRailMaxWidth(600)).toBe(280); // 600 − 320
-    expect(writingRailMaxWidth(400)).toBe(WRITING_RAIL_MIN_WIDTH); // 80 → 夹到下限
+    expect(writingRailMaxWidth(600)).toBe(280);
+    expect(writingRailMaxWidth(400)).toBe(WRITING_RAIL_MIN_WIDTH);
   });
 
   it("resolveRailYield：可用宽 < 320 让位；已让位要 ≥ 320 + 24 才恢复（回差锁存）", () => {
     const base = { railWidth: 240, detailCollapsed: false };
-    // 未让位：356 − 6 = 350 ≥ 320 → 不让位
     expect(resolveRailYield({ ...base, middleWidth: 596, yielded: false })).toBe(false);
-    // 560 − 240 − 6 = 314 < 320 → 让位
     expect(resolveRailYield({ ...base, middleWidth: 560, yielded: false })).toBe(true);
-    // 已让位：330 < 344 → 保持让位（回差带内）
     expect(resolveRailYield({ ...base, middleWidth: 576, yielded: true })).toBe(true);
-    // 已让位：350 ≥ 344 → 恢复
     expect(resolveRailYield({ ...base, middleWidth: 596, yielded: true })).toBe(false);
   });
 

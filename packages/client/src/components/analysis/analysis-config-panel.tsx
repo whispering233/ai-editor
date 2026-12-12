@@ -1,7 +1,3 @@
-// 「配置」tab（见 docs/ui/DESIGN.md「text-analysis-page」、docs/design/80-text-analysis.md §5.2）。
-// 两区：**词云**（本机 · 全局：换书不改字号与候选数）/ **统计口径**（按书：换书后各自独立）。
-// 无保存按钮：显示类改动立刻重排词云（不发请求），口径类改动由页面防抖后重算一次端点。
-// 取值范围与档位一律来自 shared `ANALYSIS_LIMITS`，本组件不写字面量。
 import { Button, InputNumber, Segmented, Select, Switch } from "antd";
 import type { ReactNode } from "react";
 import { ANALYSIS_LIMITS } from "@whispering233/ai-editor-shared";
@@ -16,7 +12,6 @@ export interface AnalysisConfigPanelProps {
   onResetDisplay: () => void;
   onResetBook: () => void;
   onResetAll: () => void;
-  /** 口径参数正在重算（保留上一份数据，不闪骨架） */
   recomputing: boolean;
 }
 
@@ -26,8 +21,6 @@ interface ConfigRowProps {
   control: ReactNode;
 }
 
-/** 一行配置：标签 + 说明在上、控件整行在下（= DESIGN「控件全宽单列」）。 **不要**改成 label 左 / 控件右：320 视口下中栏只有两百来像素，
- * 右列固定宽会把标签压成单字竖排、包裹层右溢卡片。 */
 function ConfigRow({ label, hint, control }: ConfigRowProps) {
   return (
     <div className="py-2">
@@ -38,7 +31,6 @@ function ConfigRow({ label, hint, control }: ConfigRowProps) {
   );
 }
 
-/** 一张配置卡的壳：标题行右侧「恢复默认」+ 顶部一句归属说明 */
 function ConfigSection(props: {
   title: string;
   description: string;

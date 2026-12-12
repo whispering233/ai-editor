@@ -1,8 +1,3 @@
-// 参数面板的表单模型（`lib/deduction-params`）单测：契约 = DESIGN.md `deduction-page`「参数面板」+
-// shared `DeductionParams`（`.strict()`：多键 400，所以「不约束」只能靠删键表达）。
-//
-// 覆盖：章数档位落在常量区间、三格标签的留空 / 预填与去重、必含要素按 `type:id` 去重、
-// 目标与禁忌的 trim / 删键、两个下拉的「由 AI 自定」档反解。
 import { describe, expect, it } from "vitest";
 import {
   DEDUCTION_CHAPTER_COUNT_MAX,
@@ -22,7 +17,6 @@ import {
   type DeductionParamsForm,
 } from "./deduction-params";
 
-/** 空表单（面板打开时的形态；章数取下界） */
 function emptyForm(overrides: Partial<DeductionParamsForm> = {}): DeductionParamsForm {
   return {
     premise: "",
@@ -75,7 +69,7 @@ describe("三格走向标签：留空 = null、填了 = trim 后的原标签", (
       labels: ["正面冲突", "正面冲突", null],
     });
     expect(form.labels).toEqual(["正面冲突", "", ""]);
-    expect(form.premise).toBe("  少年在末世醒来 "); // 表单保留原样，提交时才 trim
+    expect(form.premise).toBe("  少年在末世醒来 ");
     expect(deductionParamsFromForm(form).labels).toEqual(["正面冲突", null, null]);
     expect(deductionParamsFromForm(form).premise).toBe("少年在末世醒来");
   });

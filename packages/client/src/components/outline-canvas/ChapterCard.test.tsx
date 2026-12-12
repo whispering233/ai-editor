@@ -1,6 +1,3 @@
-// 画布卡片第三行（状态 + 剧情线标签）渲染单测：草稿不占位、标签截断 +N、全空不渲染整行。
-// 卡面是画布的读数面（状态 / 标签只能在这里看到），显隐错了等于信息静默丢失。
-// 另守高度两档：68px 只装得下两行（章号 + 章名），第三行必须在无元信息时不渲染。
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { ReactFlowProvider, type NodeProps } from "@xyflow/react";
@@ -58,7 +55,6 @@ describe("ChapterCard 第三行（状态 + 剧情线标签）", () => {
 
   it("标签最多 2 个，超出显示 +N；完整列表进 title", () => {
     const html = render({ card: card({ tags: ["伏笔", "转折", "高潮"] }) });
-    // 卡面只有前两个（title 里有完整列表，故按 tint 底色计数，不按文案）
     expect(html.match(/bg-tag-/g)).toHaveLength(2);
     expect(html).toContain("+<!-- -->1");
     expect(html).toContain("#伏笔 #转折 #高潮");
@@ -82,7 +78,6 @@ describe("ChapterCard 第三行（状态 + 剧情线标签）", () => {
 });
 
 describe("ChapterCard 高度两档（68 / 92）", () => {
-  // 两行内容高 = py-2 (16) + 徽标 22 + gap-1 (4) + 章名 20 = 62；再挂第三行 +20 ⇒ 82
   const TWO_ROWS = 62;
   const THREE_ROWS = 82;
 
@@ -92,7 +87,6 @@ describe("ChapterCard 高度两档（68 / 92）", () => {
     expect(html).toContain('data-lod="head"');
     expect(html).toContain('data-lod="title"');
     expect(html).not.toContain('data-lod="status"');
-    // 68 刚好夹在两行与三行之间：装得下两行、装不下第三行（这就是 base 档的由来）
     expect(CANVAS_CARD_HEIGHT_BASE).toBeGreaterThanOrEqual(TWO_ROWS);
     expect(CANVAS_CARD_HEIGHT_BASE).toBeLessThan(THREE_ROWS);
   });

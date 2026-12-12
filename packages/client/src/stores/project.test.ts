@@ -1,12 +1,7 @@
-// project store 测试（openProjectAt 的 rebuilt toast、loadConfig 的 loadError 区分）
-// 书架 loadBookshelf 成功/失败、buildWorkspacePath 路径拼接（按 kind 拼）
-// + loadAgents/saveAgents（加载/保存 + 外部修改检测）
-// mock lib/api 模块（保留 ApiError 类真实实现）
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OutlineTree, OutlineVolume, ProjectConfig } from "@whispering233/ai-editor-shared";
 import { ApiError } from "../lib/api";
 
-// 部分 mock：端点函数全部替换，ApiError 类保持真实
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
   return {
@@ -51,11 +46,11 @@ const sampleConfig: ProjectConfig = {
   id: "proj-1",
   name: "我的小说",
   language: "zh",
-  kind: "novel", // 工作区类型（恒下发字段）
+  kind: "novel",
   schemaVersion: 1,
   currentPosition: null,
-  deductionNodes: [], // （推演边界字段）
-  backupFrequencyMinutes: 10, // （B2.1 新增字段）
+  deductionNodes: [],
+  backupFrequencyMinutes: 10,
   createdAt: "2026-08-01T10:00:00Z",
   updatedAt: "2026-08-01T10:00:00Z",
 };
@@ -84,7 +79,6 @@ afterEach(() => {
 
 describe("loadConfig 的错误区分（无项目 vs 网络失败）", () => {
   it("NO_PROJECT_OPEN → config=null + loadError=NO_PROJECT_OPEN", async () => {
- // NO_PROJECT_OPEN 为 server 侧自定义码（不在 shared ErrorCode 枚举），运行时按字符串处理
     mocked.getProjectConfig.mockRejectedValue(
       new ApiError("NO_PROJECT_OPEN" as ApiError["code"], "未打开项目"),
     );
@@ -125,10 +119,8 @@ describe("loadConfig 在途复用（多调用点并发 → 只发一次请求，
 
     resolveConfig(sampleConfig);
     await Promise.all([first, second]);
- // 两个调用都拿到真实结果（而非 null）
     expect(useProjectStore.getState().config).toEqual(sampleConfig);
     expect(useProjectStore.getState().configLoading).toBe(false);
- // 请求落地后再调 → 重新发（复用只在在途期间）
     mocked.getProjectConfig.mockResolvedValue(sampleConfig);
     await useProjectStore.getState().loadConfig();
     expect(mocked.getProjectConfig).toHaveBeenCalledTimes(2);
@@ -147,7 +139,6 @@ describe("loadOutline 的 withMetadata 口径（卡 12.5：统计按页开启）
   });
 
   it("页面传 withMetadata:true → 带统计拉取，标记落 true（返回后本页不再重拉）", async () => {
- // 先无统计加载（其他页路径），再带统计补拉
     mocked.getOutline.mockResolvedValue(emptyTree);
     await useProjectStore.getState().loadOutline();
     await useProjectStore.getState().loadOutline({ withMetadata: true });
@@ -181,7 +172,6 @@ describe("loadOutline 的 withMetadata 口径（卡 12.5：统计按页开启）
 });
 
 describe("patchChapterMetadata（保存后不可变补丁，不重拉大纲）", () => {
-  // 卷1（ch-1、ch-2）+ 根级章 ch-root + 卷2（ch-3）
   const makeTree = (): OutlineTree => ({
     id: "root",
     type: "root",
@@ -215,16 +205,16 @@ describe("patchChapterMetadata（保存后不可变补丁，不重拉大纲）",
 
     const next = useProjectStore.getState().outline!;
     expect(next).not.toBe(outline);
-    expect(next.children[0]).not.toBe(vol1); // 祖先链浅拷贝
+    expect(next.children[0]).not.toBe(vol1);
     expect((next.children[0] as OutlineVolume).children![0].metadata).toEqual({
       textLength: 42,
       documentUpdatedAt: "2026-11-01T10:00:00Z",
     });
-    expect(next.children[1]).toBe(untouchedRootChapter); // 未变化分支保持原引用
-    expect(outline.children[0]).toBe(vol1); // 原树未被修改
+    expect(next.children[1]).toBe(untouchedRootChapter);
+    expect(outline.children[0]).toBe(vol1);
     expect((vol1 as OutlineVolume).children![0].metadata).toEqual({ textLength: 10 });
     expect(useProjectStore.getState().outlineWithMetadata).toBe(true);
-    expect(mocked.getOutline).not.toHaveBeenCalled(); // 补丁不触发重拉
+    expect(mocked.getOutline).not.toHaveBeenCalled();
   });
 
   it("无 metadata 的章也补上；根级章命中同样生效", () => {
@@ -464,7 +454,6 @@ describe("AGENTS.md loadAgents/saveAgents", () => {
 
   it("loadAgents 外部修改检测：上次读取后 mtime 变化 → agentsExternalModified=true", async () => {
     useProjectStore.setState({ config: sampleConfig });
- // 首次加载（基线 mtime A）
     mocked.getProjectAgents.mockResolvedValueOnce({
       content: "旧规则",
       exists: true,
@@ -472,7 +461,6 @@ describe("AGENTS.md loadAgents/saveAgents", () => {
     });
     await useProjectStore.getState().loadAgents();
     expect(useProjectStore.getState().agentsExternalModified).toBe(false);
- // 外部修改后重新加载（mtime 变化）→ 标记
     mocked.getProjectAgents.mockResolvedValueOnce({
       content: "外部改的规则",
       exists: true,

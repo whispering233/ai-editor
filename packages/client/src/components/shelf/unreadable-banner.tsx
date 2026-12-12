@@ -1,8 +1,3 @@
-// 根首页「读不出的工作区」提示条：不静默跳过坏书，也不让一本坏书挡住整张书架。
-//
-// 数据 = `GET /project/list` 的 `unreadable`（两个 kind 目录共用一张表 ⇒ 渲染在两分区之上）。
-// 布局按条数选：单条 `row`、多条 `stack`（`error-banner` 的两种布局都在这里被调用，不另起形态）。
-// **原始错误消息只进 `title`**：可见面给目录名 + 路径，排障细节悬停可读。
 import type { ProjectListUnreadable } from "@whispering233/ai-editor-shared";
 import { ErrorBanner } from "@/components/ui/error-banner";
 

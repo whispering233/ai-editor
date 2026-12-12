@@ -1,13 +1,8 @@
-// 设置页「高级 → 自定义模型」列表的 SSR 走查（仓内无 jsdom，用 react-dom/server 直渲染展示层；
-// 请求与 state 由容器 `ModelsProvidersPanel` 承担，这里只断言 `ModelsProvidersCard` 各态）。
-// 契约依据 = docs/ui/DESIGN.md `tab-advanced` → `models-providers`：只列自定义 provider（名称 + id + N 个模型）、
-// 标题行 = 「添加」primary + icon-button「重新读取」、空列表 empty-state、读取 / 解析失败禁用编辑。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { emptyProviderForm, type CustomProviderForm } from "../../lib/models-config";
 import { ModelsProvidersCard, type ModelsProvidersState } from "./models-providers-panel";
 
-/** SSR 在相邻文本节点之间插 `<!-- -->`（文案 + 插值拼起来的行）——断言前归一掉 */
 function render(state: ModelsProvidersState, providers: CustomProviderForm[] = []): string {
   return renderToString(
     <ModelsProvidersCard
@@ -21,7 +16,6 @@ function render(state: ModelsProvidersState, providers: CustomProviderForm[] = [
   ).replace(/<!--[^>]*-->/g, "");
 }
 
-/** 含「添加」的那个 button 起始标签（antd 两字按钮会插空格：`添 加`） */
 function addButtonTag(html: string): string {
   const index = html.search(/添\s*加/);
   expect(index).toBeGreaterThan(-1);

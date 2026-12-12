@@ -1,10 +1,3 @@
-// 根首页分区渲染守卫（练习分区 = 预置作家卡 + 懒创建）：两个分区、小说侧新建、
-// 当前工作区高亮、练习卡列表与懒创建入口、五条练习路由的注册。
-//
-// 为什么扫源码不 SSR：Dashboard 的数据来自 zustand store（SSR 走 getServerSnapshot 初始 state），
-// 预置的小说 / 练习两个工作区在 renderToString 里不可见——卡片合并 / 过滤 / 排序、状态行与懒创建载荷
-// 本身由 `lib/workspace.test.ts` + `lib/workspace-route-guard.test.ts` 覆盖，
-// 这里只钉住「页面确实用了那一份口径 + 结构不被改回去」。
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -18,9 +11,7 @@ const routeGuard = readFileSync(new URL("../lib/workspace-route-guard.ts", impor
 describe("根首页分区（#/：小说 / 文风练习）", () => {
   it("分区口径只有一处：partitionWorkspaces（不按 kind 各写一遍 filter）", () => {
     expect(dashboard).toContain("partitionWorkspaces(bookshelf?.books ?? null)");
-    // 调用只有一处（第二处就是自己又分了一遍）
     expect(dashboard.match(/partitionWorkspaces\(/g)).toHaveLength(1);
-    // 现值挑选的写法不得回归：练习分区不自己挑书，比较口径只用 `!==`（如 `config?.kind !== "practice"`）
     expect(dashboard).not.toContain('kind === "practice"');
     expect(dashboard).not.toMatch(/\.filter\([^)]{0,30}\.kind ===/);
   });
@@ -37,7 +28,7 @@ describe("根首页分区（#/：小说 / 文风练习）", () => {
   });
 
   it("当前工作区高亮仍按项目 id（两分区同一判据，不是按名字）", () => {
-    expect(dashboard.match(/isCurrentBook\(/g)?.length).toBeGreaterThanOrEqual(3); // strip + 两分区行
+    expect(dashboard.match(/isCurrentBook\(/g)?.length).toBeGreaterThanOrEqual(3);
     expect(dashboard).not.toMatch(/card\.author\.name\s*===\s*config\??\.name/);
   });
 });
@@ -54,7 +45,6 @@ describe("小说分区的新建表单（练习分区没有新建入口）", () =
     expect(dashboard).toContain('buildWorkspacePath(bookshelf.rootPath, "novel", name)');
     expect(dashboard).toContain('buildWorkspacePath(bookshelf.rootPath, "practice", author.name)');
     expect(store).toContain("WORKSPACE_DIRS[kind]");
-    // 客户端不得再手写字面量目录名（注释里的路径示例不算）
     expect(store).not.toMatch(/\/books\/\$\{|[`'"]\/books\/[`'"]/);
     expect(store).not.toMatch(/[`'"]\/practice\/[`'"]/);
   });
@@ -64,8 +54,6 @@ describe("小说分区的新建表单（练习分区没有新建入口）", () =
   });
 
   it("创建成功后刷新列表 + 创建即打开（小说侧行为不变）", () => {
-    // 三句必须在**同一个函数里按序出现**：只断言「文件里出现过 await loadBookshelf();」是空断言
-    //（文件内共四处），删掉新建路径里的那一处照样绿（P2）。
     const create = dashboard.indexOf(
       'await createProjectAt(buildWorkspacePath(bookshelf.rootPath, "novel", name)',
     );
@@ -107,8 +95,8 @@ describe("练习分区 = 预置作家卡（卡 6）", () => {
     const open = dashboard.indexOf('await handleOpenBook(workspacePath, "practice");', start);
     const report = dashboard.indexOf("setBookOpenError(describeOpenError(openErrorCode(err)));", start);
     expect(create).toBeGreaterThan(start);
-    expect(open).toBeGreaterThan(create); // 懒创建撞上已有目录 → 先直接打开，不报死路
-    expect(report).toBeGreaterThan(open); // 其余错误才走行内提示
+    expect(open).toBeGreaterThan(create);
+    expect(report).toBeGreaterThan(open);
   });
 
   it("点已有的卡 = 打开（当前工作区直接落点，其余走 handleOpenBook）", () => {
@@ -145,10 +133,8 @@ describe("练习工作区的入口落点（不开项目概览）", () => {
 
   it("工作区类型守卫在**渲染前**判定：被挡下的 hash 只渲染 RedirectTo，不挂载目标页面", () => {
     expect(main).toContain("workspaceRedirectPath(kind, route)");
-    // 页面渲染器只有一处调用（另一处是它的定义）：放行分支渲染页面、被挡分支渲染 RedirectTo
     expect(main.match(/renderPage\(/g)).toHaveLength(2);
     expect(main).toContain("{redirect === null ? renderPage(route) : <RedirectTo to={redirect} />}");
-    // 旧写法（挂载后 effect 补跳）不得回退：被挡下的页面会先打出对面工作区的请求（400）
     expect(main).not.toContain("useWorkspaceRouteGuard");
     expect(routeGuard).not.toContain("useEffect");
     expect(routeGuard).not.toMatch(/export function use[A-Z]/);

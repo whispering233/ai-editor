@@ -1,7 +1,3 @@
-// 实体悬停卡（非模态、fixed + portal；卡片本身可交互，指针可从命中段移进来）——见 docs/design/96-entity-highlight.md §5。
-// 位置由纯函数 `entityCardPosition` 算（高度首帧用估计值，测量后立即校正）；链接 = 普通 `<a href="#…">`（保住中键 / 新标签页），
-// 目标单源 = `entityDetailPath`；样式只走语义 token（无硬编码色值）。
-
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ENTITY_TYPE_LABELS, type EntityDirectoryItem } from "@whispering233/ai-editor-shared";
@@ -16,13 +12,9 @@ import {
 
 export interface EntityHoverCardProps {
   entity: EntityDirectoryItem;
-  /** 命中段的视口矩形（悬停时捕获；滚动 / 缩放由页面关闭） */
   anchor: DOMRect;
-  /** 指针进入卡片：取消页面上的关闭宽限 */
   onMouseEnter: () => void;
-  /** 指针离开卡片：交给页面按宽限关闭 */
   onMouseLeave: () => void;
-  /** 点「查看档案」立即关闭（随后走正常 hash 导航） */
   onClose: () => void;
 }
 
@@ -39,7 +31,6 @@ export function EntityHoverCard({
     height: ENTITY_CARD_HEIGHT_ESTIMATE,
   });
 
-  // 测量实际高度（描述行数会变）；宽度固定，仍按实测值参与 clamp。
   useLayoutEffect(() => {
     const rect = cardRef.current?.getBoundingClientRect();
     if (rect === undefined) return;

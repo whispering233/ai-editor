@@ -1,5 +1,3 @@
-// 大纲画布连线纯函数单测（卡 C7）：建边 payload、脏边丢弃、邻边聚焦派生、删边确认路径
-// 都是「服务端数据 ↔ 画布边」的边界——错了会凭空多边、删错边，或在刷屏的脏数据上打挂画布。
 import { describe, expect, it } from "vitest";
 import type { RelationSummaryItem } from "./api";
 import {

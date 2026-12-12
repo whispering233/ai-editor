@@ -1,14 +1,7 @@
-// 自由练习展示口径单测：四态徽标映射 + 题目空态文案 + 「让 AI 点评」可点性 + 稿件保存动作
-// + 出题 / 点评共用的帧刷新判定。
-// 契约：`docs/ui/DESIGN.md` §作家文风练习区（列表行「（待出题）」与四态徽标 / 详情页头「待出题」）、
-// `docs/api/120-api-practice.md`「自由练习」（列表项字段 + 写稿唯一入口）、
-// `docs/design/60-practice.md` §4（两种形态与流程）/ §6（卡体两形态同形）。
-// 页面级 DOM 断言在 `pages/free.test.tsx` 与 `pages/free-detail.test.tsx`（SSR 走查）；本文件只钉纯函数口径。
 import { describe, expect, it, vi } from "vitest";
 import { TOOL_DETAILS_TO_CLIENT } from "@whispering233/ai-editor-shared";
 import { ApiError } from "./api";
 
-// 保存动作要真发 PUT ⇒ mock 掉 api 模块（保留 ApiError 真实实现，错误码断言才有意义）
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
   return { ...actual, updatePracticePieceDraft: vi.fn() };
@@ -28,10 +21,6 @@ import {
 
 const mockedSave = vi.mocked(updatePracticePieceDraft);
 
-/**
- * 随 `details` 帧下发的工具名（取 shared 白名单首项，**不写工具名字面量**）：白名单已扩到
- * 出题 / 自由练习点评工具，测试跟着白名单走 ⇒ 扩表后本文件不需要改（也不锁死今天的单元素状态）。
- */
 const DETAILS_TOOL = TOOL_DETAILS_TO_CLIENT[0];
 
 describe("freePracticeStatus（自由练习状态徽标四态）", () => {
@@ -79,10 +68,6 @@ describe("题目文案（空题的唯一字面量来源）", () => {
     expect(freePracticeTopicText("  写一段雨夜的告别  ")).toBe("写一段雨夜的告别");
   });
 });
-
-// 「让 AI 点评」可点性 = `lib/practice.ts` 的 `canRequestPracticeReview`（两形态共用同一谓词）；
-// 自由练习侧：组件三态在 `free-detail.test.tsx`（显式传 canReview）、谓词本身在 `practice.test.ts`、
-// `FreeDetail.tsx` 的接线在 `pages/free-pages.test.ts`（源码级扫描）。
 
 describe("saveFreeDraft（稿件保存动作）", () => {
   it("成功：`updatedAt` 交给 onSaved 并返回 true（本次保存成功）", async () => {

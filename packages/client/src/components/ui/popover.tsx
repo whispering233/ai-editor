@@ -1,6 +1,3 @@
-// 轻量非模态弹层（自绘换芯：Base UI Popover → 原生，API 面不变）
-// 受控模式：<Popover open onOpenChange><PopoverTrigger render={<按钮/>}/><PopoverContent>…</PopoverContent></Popover>
-// 锚定 trigger 底部（左对齐 + 视口右缘 clamp）；点击外部 / Esc 关闭。
 import * as React from "react";
 import { createPortal } from "react-dom";
 
@@ -15,7 +12,6 @@ interface PopupApi {
 }
 const PopupContext = React.createContext<PopupApi | null>(null);
 
-/** 受控根：持有 trigger 元素引用 + close（不渲染 DOM） */
 function Popover({
   open,
   onOpenChange,
@@ -56,7 +52,6 @@ function Popover({
   return <PopupContext.Provider value={api}>{children}</PopupContext.Provider>;
 }
 
-/** 触发元素：render 元素克隆注入 onClick/ref；缺省 = 按钮 */
 function PopoverTrigger({
   render,
   ...props
@@ -86,7 +81,6 @@ function PopoverTrigger({
   return React.createElement(el.type, merged, inner);
 }
 
-/** 浮层：open 时 portal fixed 于 trigger 下方（左对齐 + 视口右缘 clamp 320px 估算） */
 function PopoverContent({
   className,
   children,

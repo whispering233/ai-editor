@@ -1,7 +1,3 @@
-// 剪贴板写入的唯一实现（`lib/clipboard.ts`）的边界口径
-//
-// 只返回布尔：成功 → 调用点发成功 toast；失败 / 能力缺失 → 调用点发「请手动选择文本」。
-// 不抛错（复制失败是最常见的用户环境问题，不该把页面打崩）。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { copyText } from "./clipboard";
 

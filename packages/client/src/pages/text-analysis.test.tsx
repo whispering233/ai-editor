@@ -1,6 +1,3 @@
-// 小说分析页 SSR 走查（`react-dom/server`，仓内无 jsdom）：页头常驻模板 + 标题 + 口径说明 +
-// 四项 tab（配置恒末位）+ 加载骨架。数据态（词频表 / 主题榜 / 配置面板）由纯函数与组件测试覆盖；
-// 容器在 SSR 不跑 effect（无请求）。
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import TextAnalysis from "./TextAnalysis";
@@ -28,7 +25,6 @@ describe("小说分析页骨架", () => {
     const html = renderPage();
     const labels = ["词云", "词频", "关键词", "配置"].map((label) => html.indexOf(label));
     for (const index of labels) expect(index).toBeGreaterThanOrEqual(0);
-    // 顺序 = 渲染顺序（配置恒末位）
     expect(labels).toEqual([...labels].sort((a, b) => a - b));
   });
 });

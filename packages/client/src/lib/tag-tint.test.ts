@@ -1,5 +1,3 @@
-// 标签 tint 分配测试（DESIGN.md §Colors 分配规则的执行断言）：
-// 规则值 = 「同名恒同色 + 跨进程稳定 + 不抛错」；改名/改哈希实现若破坏前两条即红。
 import { describe, expect, it } from "vitest";
 import { TAG_TINTS, tagTint, tagTintClass } from "./tag-tint";
 
@@ -14,7 +12,6 @@ describe("tagTint：名称 → tint 稳定性", () => {
     expect(tagTint("主角")).toBe("sky");
     expect(tagTint("宗门")).toBe("yellow");
     expect(tagTintClass("伏笔")).toBe("bg-tag-sage");
-    // 3 个色档都可达（不同名称散列到不同档，避免实现退化成常量）
     const reached = new Set(Array.from({ length: 200 }, (_, i) => tagTint(`标签${i}`)));
     expect(reached.size).toBe(TAG_TINTS.length);
   });

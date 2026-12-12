@@ -1,8 +1,3 @@
-// 推演参数面板（见 docs/ui/DESIGN.md「deduction-page」）：受控 `Dialog`，四段分组 = ①故事前提（仅「卷起点 + 该卷暂无可见章 + 根轮」显示）
-// ② 本轮章数（`Segmented`，档位 = shared 常量）③ 目标 / 必含要素 / 禁忌 ④ 冲突强度 / 结构功能 / 走向标签。
-// 保存后只作为**下一轮**的参数（参数随轮落档在服务端，`DeductionRound.params` 是那轮快照），不回写已生成的轮次。
-// 内容体 `DeductionParamsFormBody` 单独导出供 `renderToString` 走查（portal 在 SSR 渲染不出来）。
-// 必含要素候选 = `GET /api/v1/entity/:type`（7 类各一次，`MAX_ENTITY_LIST_LIMIT` 取满，不静默截断）；不新增跨类型聚合端点。
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Input, Segmented, Select } from "antd";
@@ -42,32 +37,24 @@ import { PageDivider } from "@/components/ui/page-header";
 import { SaveError } from "@/components/ui/save-error";
 import { cn } from "@/lib/utils";
 
-/** 字段块（标签 + 控件 + 提示；间距由容器 gap 给） */
 const FIELD_CLASS = "flex flex-col gap-1";
-/** 字段标签 */
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
-/** 提示行（caption 档，`caption-text` 契约） */
 const CAPTION_CLASS = "text-xs text-muted-foreground";
 
-/** 章数档位（模块级常量：每次渲染重建数组会让 Segmented 白算一遍）；标签带单位，值仍是数字 */
 const CHAPTER_COUNT_OPTIONS = deductionChapterCountOptions().map((count) => ({
   value: count,
   label: `${count} 章`,
 }));
 
-/** 关框闸门（在途 `submitting` 时不可关）：判定单源 = `lib/confirm-dialog` 的 `canCloseConfirm`，
- * 本导出只是让「参数面板在途不可关」这条契约可被单独断言。 */
 export function canCloseParamsDialog(submitting: boolean, next: boolean): boolean {
   return canCloseConfirm(submitting, next);
 }
 
-/** 一组候选实体（按类型分组：`label` = 类型中文名） */
 interface EntityOptionGroup {
   label: string;
   options: { value: string; label: string }[];
 }
 
-/** 实体候选的加载态（`refs` 同时是「键 → 引用」的反解表） */
 interface EntityCandidates {
   status: "loading" | "ready" | "failed";
   groups: EntityOptionGroup[];
@@ -76,7 +63,6 @@ interface EntityCandidates {
 
 const NO_CANDIDATES: EntityCandidates = { status: "loading", groups: [], refs: [] };
 
-/** 拉全部实体候选（7 类各一次）。**不因失败禁用面板**：其余参数照样能填，只把必含要素标成不可选。 */
 function useEntityCandidates(enabled: boolean, reloadToken: number): EntityCandidates {
   const [candidates, setCandidates] = useState<EntityCandidates>(NO_CANDIDATES);
   useEffect(() => {
@@ -114,21 +100,16 @@ function useEntityCandidates(enabled: boolean, reloadToken: number): EntityCandi
 
 export interface DeductionParamsFormBodyProps {
   form: DeductionParamsForm;
-  /** 故事前提字段是否适用（根轮 + 卷锚点 + 该卷无可见章；判定单源 = shared `deductionPremiseApplies`） */
   premiseApplicable?: boolean;
   onChange: (next: DeductionParamsForm) => void;
-  /** 实体候选（`ready` 之外都禁用必含要素的多选） */
   candidates: EntityCandidates;
   onRetryCandidates: () => void;
-  /** 在途（保存中）：控件与两个按钮全禁用 */
   submitting: boolean;
-  /** 提交失败的整句说明（落页脚上方，不丢已填内容） */
   submitError: string | null;
   onSubmit: () => void;
   onCancel: () => void;
 }
 
-/** 参数面板内容体（不含弹窗外壳：portal 在 SSR 里渲染不出来） */
 export function DeductionParamsFormBody({
   form,
   premiseApplicable = false,
@@ -140,10 +121,8 @@ export function DeductionParamsFormBody({
   onSubmit,
   onCancel,
 }: DeductionParamsFormBodyProps) {
-  /** 已知引用 = 表单里已有的 ∪ 候选里的（实体已删的旧引用也要能显示 / 取消） */
   const knownRefs = [...form.mustInclude, ...candidates.refs];
   const selectedKeys = form.mustInclude.map(entityRefKey);
-  /** 已选但候选里没有（实体已删 / 不在前 N 条）：补一条只读选项，免得 Select 显示裸键 */
   const orphanOptions = form.mustInclude
     .filter((ref) => !candidates.refs.some((known) => entityRefKey(known) === entityRefKey(ref)))
     .map((ref) => ({
@@ -162,7 +141,6 @@ export function DeductionParamsFormBody({
 
   return (
     <form id="deduction-params-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
-      {/* ① 故事前提（仅空卷第 1 卷根轮） */}
       {premiseApplicable && (
         <div className={FIELD_CLASS}>
           <p className={FIELD_LABEL_CLASS}>故事前提</p>
@@ -179,7 +157,6 @@ export function DeductionParamsFormBody({
         </div>
       )}
 
-      {/* ② 本轮章数 */}
       <div className={FIELD_CLASS}>
         <p className={FIELD_LABEL_CLASS}>本轮章数</p>
         <Segmented<number>
@@ -194,7 +171,6 @@ export function DeductionParamsFormBody({
 
       <PageDivider />
 
-      {/* ② 目标 / 必含要素 / 禁忌 */}
       <div className={FIELD_CLASS}>
         <p className={FIELD_LABEL_CLASS}>本轮目标</p>
         <Input
@@ -244,7 +220,6 @@ export function DeductionParamsFormBody({
 
       <PageDivider />
 
-      {/* ③ 冲突强度 / 结构功能 + 三格走向标签 */}
       <div className={FIELD_CLASS}>
         <p className={FIELD_LABEL_CLASS}>冲突强度</p>
         <Segmented<string>
@@ -306,16 +281,12 @@ export function DeductionParamsFormBody({
 }
 
 export interface DeductionParamsDialogProps {
-  /** 预填参数（页面状态：首轮 = 默认值，之后 = 上次保存的面板值） */
   initial: DeductionParams;
-  /** 故事前提字段是否适用（根轮 + 卷锚点 + 该卷无可见章） */
   premiseApplicable: boolean;
   onOpenChange: (open: boolean) => void;
-  /** 提交（抛错 = 失败：留在框内显示错误，不关框；K10 的重跑把生成请求挂在这里） */
   onSave: (params: DeductionParams) => Promise<void>;
 }
 
-/** 参数面板容器：弹窗外壳 + 表单状态 + 实体候选 + 在途闸门 */
 export function DeductionParamsDialog({
   initial,
   premiseApplicable,
@@ -345,7 +316,6 @@ export function DeductionParamsDialog({
   return (
     <Dialog
       open
-      // 在途不可关：Esc / 遮罩 / 关闭钮都不生效（判定单源 = lib/confirm-dialog 的 canCloseConfirm）
       onOpenChange={(next) => {
         if (canCloseParamsDialog(submitting, next)) onOpenChange(false);
       }}

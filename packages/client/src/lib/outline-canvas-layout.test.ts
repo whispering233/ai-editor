@@ -1,6 +1,3 @@
-// 大纲画布摆位纯函数单测：摆位规则与 localStorage 读侧兼容是「结构不得被展示层改写」的
-// 边界，坏了会让手工摆位被网格覆盖或旧坐标读不回来；另守首屏落点（居中 / 钳到 0.85 左上）、
-// 卡片高度两档、行距按行算、缩放分级边界与存储版本（v3 之前整体丢弃）。
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   OutlineChapter,
@@ -62,8 +59,6 @@ function tree(children: OutlineTree["children"]): OutlineTree {
   return { id: "root", type: "root", schemaVersion: 2, children };
 }
 
-/** 第 index 个缺坐标章应落的网格位（全短卡行：行距 = `CANVAS_CARD_HEIGHT_BASE` + 间距；
- *  与实现同一套常量，断言「每行 N 张」而不是手抄像素） */
 const gridPosition = (index: number) => ({
   x: (index % CANVAS_CHAPTERS_PER_ROW) * (CANVAS_CARD_WIDTH + CANVAS_CARD_GAP),
   y: Math.floor(index / CANVAS_CHAPTERS_PER_ROW) * (CANVAS_CARD_HEIGHT_BASE + CANVAS_CARD_GAP),
@@ -217,7 +212,6 @@ describe("layoutCanvasChapters（确定性网格 + 手工坐标优先）", () =>
     expect(positions[`ch-${CANVAS_CHAPTERS_PER_ROW - 1}`]).toEqual(
       gridPosition(CANVAS_CHAPTERS_PER_ROW - 1),
     );
-    // 第 N+1 张换行（x 回到行首，y 增加一行）
     expect(positions[`ch-${CANVAS_CHAPTERS_PER_ROW}`]).toEqual(gridPosition(CANVAS_CHAPTERS_PER_ROW));
     expect(Object.keys(positions)).toHaveLength(CANVAS_CHAPTERS_PER_ROW + 1);
   });
@@ -225,14 +219,11 @@ describe("layoutCanvasChapters（确定性网格 + 手工坐标优先）", () =>
   it("行距按行算：含高卡的行 116，全短行 92（行距 = 该行最高卡片 + 间距）", () => {
     const mixed = Array.from({ length: CANVAS_CHAPTERS_PER_ROW + 1 }, (_, i) => ({
       id: `ch-${i}`,
-      // 第一行第二张带标签 → 该行最高 92；其余行全短 68
       ...(i === 1 ? { status: "final" as const } : {}),
     }));
     const positions = layoutCanvasChapters(mixed, {});
     expect(positions["ch-0"]?.y).toBe(0);
-    // 第二行 = 第一行行距（92 + 24）
     expect(positions[`ch-${CANVAS_CHAPTERS_PER_ROW}`]?.y).toBe(CANVAS_CARD_HEIGHT + CANVAS_CARD_GAP);
-    // 第一行行内仍按同一 y
     expect(positions[`ch-${CANVAS_CHAPTERS_PER_ROW - 1}`]?.y).toBe(0);
     const allShort = layoutCanvasChapters(
       Array.from({ length: CANVAS_CHAPTERS_PER_ROW * 2 }, (_, i) => ({ id: `ch-${i}` })),
@@ -307,7 +298,6 @@ describe("canvasContentBounds（内容外包）", () => {
       width: CANVAS_CARD_WIDTH,
       height: CANVAS_CARD_HEIGHT_BASE,
     });
-    // 高卡在下方：外包取各自高度，不被短卡的 68 截断
     expect(
       canvasContentBounds({ a: { x: 0, y: 0 }, b: { x: 0, y: 100 } }, [
         { id: "a" },
