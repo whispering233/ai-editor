@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T04 守卫改写为零注释 + 清失效指针
-- **目标**：守卫能判定「代码文件里除白名单外不得有注释」，且失效的注释指针与批次代号清零
-- **改动范围**：`packages/client/src/comment-ledger.test.ts`；`packages/*/src/**/*.test.ts(x)` 的 `it` / `describe` 标题字面量
-- **依赖**：T03
-- **验收**：
-  1. 新守卫用 parser 取注释（不复用 `commentLines`）、白名单按整块判定、扫描面与 `docs/research/21-code-metrics.md` §7 清单一致（排除 `dist` / `client-dist` / `release` / `.deploy`），变异自检两条（注入普通注释必红、注入 `<human>` / `SAFETY:` 块放行）
-  2. 全仓注释 0 命中、测试标题批次代号 0 命中、「见 … 注释」类指针 0 命中
-  3. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §7、`AGENTS.md`「代码级硬约束」
-
 ### T05 文档终态与 CHANGELOG
 - **目标**：文档不再把契约指向源码注释，版本变更如实记录零注释结果
 - **改动范围**：`CHANGELOG.md`、`docs/research/21-code-metrics.md`（实测回填）、其余 `docs/` 与 `README.md` 的残余指针
