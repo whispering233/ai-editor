@@ -439,15 +439,20 @@ export function updateEntity(
   });
 }
 
-export function moveEvent(db: Db, id: string, order: number, updatedAt: string): { moved: true } | null {
+function moveEntityOfType(
+  db: Db,
+  type: "event" | "timepoint",
+  id: string,
+  order: number,
+  updatedAt: string,
+): { moved: true } | null {
   return withTransaction(db, () => {
     const q = queryDb(db);
- // 全部未软删 event，按 sort_order 升序（NULL 沉底）排成数组（id 作稳定次序）
 // SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
     const rows = q
       .select()
       .from(entities)
-      .where(and(eq(entities.type, "event"), isNull(entities.deleted_at)))
+      .where(and(eq(entities.type, type), isNull(entities.deleted_at)))
       .orderBy(sql`${entities.sort_order} IS NULL`, asc(entities.sort_order), asc(entities.id))
       .all() as unknown as Array<Record<string, unknown>>;
     const idx = rows.findIndex((r) => r.id === id);
@@ -464,6 +469,10 @@ export function moveEvent(db: Db, id: string, order: number, updatedAt: string):
     }
     return { moved: true };
   });
+}
+
+export function moveEvent(db: Db, id: string, order: number, updatedAt: string): { moved: true } | null {
+  return moveEntityOfType(db, "event", id, order, updatedAt);
 }
 
 export function listTimepoints(db: Db): EntityRow[] {
@@ -478,29 +487,7 @@ export function listTimepoints(db: Db): EntityRow[] {
 }
 
 export function moveTimepoint(db: Db, id: string, order: number, updatedAt: string): { moved: true } | null {
-  return withTransaction(db, () => {
-    const q = queryDb(db);
-// SAFETY: 无投影 select() 返回 entities/relation_records 全列，widen 成列名映射的记录类型与行映射器（rowToXxx）的假设一致
-    const rows = q
-      .select()
-      .from(entities)
-      .where(and(eq(entities.type, "timepoint"), isNull(entities.deleted_at)))
-      .orderBy(sql`${entities.sort_order} IS NULL`, asc(entities.sort_order), asc(entities.id))
-      .all() as unknown as Array<Record<string, unknown>>;
-    const idx = rows.findIndex((r) => r.id === id);
-    if (idx < 0) return null;
-    const [moved] = rows.splice(idx, 1);
-    const pos = Math.max(0, Math.min(Math.trunc(order), rows.length));
-    rows.splice(pos, 0, moved);
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i] as { id: string; updated_at: string };
-      q.update(entities)
-        .set({ sort_order: i, updated_at: row.id === id ? updatedAt : row.updated_at })
-        .where(eq(entities.id, row.id))
-        .run();
-    }
-    return { moved: true };
-  });
+  return moveEntityOfType(db, "timepoint", id, order, updatedAt);
 }
 
 export function moveSetting(

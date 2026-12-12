@@ -767,7 +767,7 @@ describe("listTimepoints（时间标签点列表）", () => {
   });
 });
 
-describe("moveTimepoint（同 moveEvent 语义：全局线性序 0..n-1）", () => {
+describe("moveTimepoint（同 moveEntityOfType：只换 type 字面量）", () => {
   function seedTimepoints(n: number): string[] {
     const ids: string[] = [];
     for (let i = 0; i < n; i++) {
@@ -785,57 +785,13 @@ describe("moveTimepoint（同 moveEvent 语义：全局线性序 0..n-1）", () 
     return listTimepoints(db).map((r) => r.id);
   }
 
-  it("顺序重排：移后重写全局线性序 0..n-1，其余相对位置保持；仅被移行刷新 updated_at", () => {
-    const ids = seedTimepoints(4);
-    expect(moveTimepoint(db, ids[2], 0, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
-    expect(timepointIdsInOrder()).toEqual([ids[2], ids[0], ids[1], ids[3]]);
-    expect(moveTimepoint(db, ids[0], 3, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
-    expect(timepointIdsInOrder()).toEqual([ids[2], ids[1], ids[3], ids[0]]);
-    const rows = db
-      .prepare("SELECT id, updated_at, sort_order FROM entities WHERE type = 'timepoint'")
-      .all() as Array<{ id: string; updated_at: string; sort_order: number }>;
-    const byId = new Map(rows.map((r) => [r.id, r]));
-    expect(byId.get(ids[2])!.updated_at).toBe("2026-08-02T00:00:00Z");
-    expect(byId.get(ids[1])!.updated_at).toBe("2026-08-01T00:00:00Z");
-    expect(rows.map((r) => r.sort_order).sort((a, b) => a - b)).toEqual([0, 1, 2, 3]);
-  });
-
-  it("clamp 边界：负数 → 0；超总数 → 末尾（同 moveEvent）", () => {
+  it("timepoint 行走同一份 moveEntityOfType：顺序重排生效；其它类型与不存在 id → null", () => {
     const ids = seedTimepoints(3);
-    expect(moveTimepoint(db, ids[2], -5, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
+    expect(moveTimepoint(db, ids[2], 0, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
     expect(timepointIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]);
-    expect(moveTimepoint(db, ids[1], 999, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
-    expect(timepointIdsInOrder()).toEqual([ids[2], ids[0], ids[1]]);
-  });
-
-  it("NULL sort_order 沉底参与排序：旧数据（迁移来的 NULL 序）可正常重排并清零", () => {
-    const inserts: Array<[string, number | null]> = [
-      ["tp-null-0", null],
-      ["tp-null-1", null],
-      ["tp-1", 1],
-    ];
-    for (const [id, sort] of inserts) {
-      db.prepare(
-        `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at) VALUES (?, 'timepoint', ?, ?, ?, ?)`,
-      ).run(id, id, sort, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
-    }
-    expect(timepointIdsInOrder()).toEqual(["tp-1", "tp-null-0", "tp-null-1"]);
-    expect(moveTimepoint(db, "tp-null-0", 0, "2026-08-02T00:00:00Z")).toEqual({ moved: true });
-    expect(timepointIdsInOrder()).toEqual(["tp-null-0", "tp-1", "tp-null-1"]);
-    const orders = db
-      .prepare("SELECT sort_order FROM entities WHERE type = 'timepoint' ORDER BY sort_order")
-      .all() as Array<{ sort_order: number }>;
-    expect(orders.map((o) => o.sort_order)).toEqual([0, 1, 2]);
-  });
-
-  it("软删/不存在 → null；非 timepoint 类型不受影响", () => {
-    const ids = seedTimepoints(2);
-    softDeleteEntity(db, ids[0], "2026-08-02T00:00:00Z");
-    expect(moveTimepoint(db, ids[0], 1, "2026-08-02T00:00:00Z")).toBeNull();
-    expect(moveTimepoint(db, "tp-999", 0, "2026-08-02T00:00:00Z")).toBeNull();
-    expect(timepointIdsInOrder()).toEqual([ids[1]]);
     const char = createEntity(db, { type: "character", name: "张三" });
     expect(moveTimepoint(db, char.id, 0, "2026-08-02T00:00:00Z")).toBeNull();
+    expect(moveTimepoint(db, "tp-999", 0, "2026-08-02T00:00:00Z")).toBeNull();
     expect(getEntity(db, char.id)).not.toBeNull();
   });
 });
