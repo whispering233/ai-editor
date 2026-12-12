@@ -26,19 +26,30 @@ export function ok<T>(data: T): { success: true; data: T } {
   return { success: true, data };
 }
 
-export function okParsed<T>(
+export interface ResponseSchema {
+  safeParse: (
+    input: unknown,
+  ) =>
+    | { success: true; data: unknown }
+    | { success: false; error: { message: string } };
+}
+
+export function okParsed(
   c: Context,
-  schema: { parse: (input: unknown) => T },
+  schema: ResponseSchema,
   payload: unknown,
   label: string,
+  status?: ContentfulStatusCode,
 ): Response {
-  let parsed: T;
-  try {
-    parsed = schema.parse(payload);
-  } catch (err) {
-    throw new HttpError(500, "INTERNAL_ERROR", `${label} 响应不符合契约: ${err instanceof Error ? err.message : String(err)}`);
+  const result = schema.safeParse(payload);
+  if (!result.success) {
+    throw new HttpError(
+      500,
+      "INTERNAL_ERROR",
+      `${label} 响应不符合契约: ${result.error.message}`,
+    );
   }
-  return c.json(ok(parsed));
+  return status === undefined ? c.json(ok(payload)) : c.json(ok(payload), status);
 }
 
 export function fail(

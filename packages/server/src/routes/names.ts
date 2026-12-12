@@ -3,8 +3,9 @@ import { getEntity, findOutlineNode, readOutlineFile } from "@whispering233/ai-e
 import { isVisibleNode, ENTITY_ID_PREFIX, ENTITY_TYPE_LABELS, OUTLINE_NODE_ID_PREFIX, OUTLINE_NODE_TYPE_LABELS } from "@whispering233/ai-editor-shared";
 import { namesResolveReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
+import { namesResolveResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
-import { ok } from "../middleware/error.js";
+import { okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const namesRoutes = new Hono();
@@ -39,5 +40,5 @@ namesRoutes.post("/resolve", async (c) => {
   for (const id of uniqueIds) {
     names[id] = resolveOne(id, project);
   }
-  return c.json(ok({ names }));
+  return okParsed(c, namesResolveResSchema, { names }, "names resolve");
 });

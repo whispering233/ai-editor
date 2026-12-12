@@ -178,7 +178,7 @@
 
 **`knip` 的两个盲区**（重测时踩到，下次直接用）：`ignoreExportsUsedInFile: true` 会掩掉「挂了 export 但只有本文件在用」的导出面过宽；默认 `includeEntryExports: false` 会把 `packages/*/src/index.ts` 当对外契约而不报。加 `--include-entry-exports` 才看到真实导出面：**45 个未用导出 + 56 个未用类型**。**没有任何 importer 的文件 = 0**（初扫的 14 个 orphan 全是 `@/` 别名解析缺陷造成的假阳性）。
 
-**导出面里最容易被误删的一类**：`shared/types/api.ts` 的 `*ResSchema` 共 68 个，其中 **35 个（合计 257 行）零引用**，但它们**不是死代码**——`docs/api` 里逐条都有对应契约（`{ updated: true }` / `{ deleted: true }` / `{ created: true }` 等）。零引用的真因是端点没走 `okParsed`：全仓 **61 处 `c.json(ok(...))` 绕过自检 vs 43 处 `okParsed`**（59% 的响应在运行时没有契约校验）。删这 257 行等于删掉契约的唯一代码镜像，且缺口修复时要原样写回 ⇒ **保留，另案处理响应自检的覆盖面**。
+**导出面里最容易被误删的一类**：`shared/types/api.ts` 的 `*ResSchema` 共 68 个，其中 **35 个（合计 257 行）零引用**，但它们**不是死代码**——`docs/api` 里逐条都有对应契约（`{ updated: true }` / `{ deleted: true }` / `{ created: true }` 等）。零引用的真因是端点没走 `okParsed`：全仓 **74 处 `c.json(ok(...))` 绕过自检 vs 43 处 `okParsed`**（63% 的响应在运行时没有契约校验）。74 是**多行感知**口径（单行 `grep` 只得 61，漏掉 `c.json(\n ok({` 13 处），其中 56 处已有现成 schema、18 处根本没有 schema。删这 257 行等于删掉契约的唯一代码镜像，且缺口修复时要原样写回 ⇒ **保留，另案处理响应自检的覆盖面**。
 
 **裁定与执行结果（必须一起读）**：计划只取「无损、逐行验证过」的四笔 = 1,167–1,267 行，但**实际只拿到 177 行**：
 

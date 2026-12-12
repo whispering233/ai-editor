@@ -220,6 +220,9 @@ export const projectOpenResSchema = z.object({
   name: z.string(),
   language: projectLanguageSchema,
   config: projectConfigSchema,
+  rebuilt: z.literal(true).optional(),
+  migrated: z.literal(true).optional(),
+  fromVersion: z.number().optional(),
 });
 
 export const projectCloseResSchema = z.object({
@@ -1246,6 +1249,12 @@ export const practiceFeedbackSchema = z.object({
 });
 export type PracticeFeedbackCard = z.infer<typeof practiceFeedbackSchema>;
 
+export const practiceFeedbackReadSchema = z
+  .custom<PracticeFeedbackCard>(
+    (value) => typeof value === "object" && value !== null && !Array.isArray(value),
+  )
+  .nullable();
+
 export const practiceTopicSourceSchema = z.enum(["user", "ai"]);
 export type PracticeTopicSource = z.infer<typeof practiceTopicSourceSchema>;
 
@@ -1278,7 +1287,7 @@ export const practiceSampleDetailResSchema = z.object({
   excerptLabel: z.string(),
   text: z.string(),
   draft: z.string(),
-  feedback: practiceFeedbackSchema.nullable(),
+  feedback: practiceFeedbackReadSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -1324,7 +1333,7 @@ export const practicePieceDetailResSchema = z.object({
   brief: z.string(),
   topicSource: practiceTopicSourceSchema,
   draft: z.string(),
-  feedback: practiceFeedbackSchema.nullable(),
+  feedback: practiceFeedbackReadSchema,
   createdAt: z.string(),
   updatedAt: z.string(),
 });

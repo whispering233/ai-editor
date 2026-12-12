@@ -19,8 +19,9 @@ import {
   outlineUpdateReqSchema,
   OUTLINE_NODE_DATA_SCHEMAS,
 } from "@whispering233/ai-editor-shared/schemas";
+import { outlineCreateResSchema, outlineDeleteResSchema, outlineMoveResSchema, outlineUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, ok, okParsed } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 
 export const outlineRoutes = new Hono();
@@ -106,16 +107,13 @@ outlineRoutes.post("/", async (c) => {
   } catch (err) {
     throw mapOutlineError(err);
   }
-  return c.json(
-    ok({
+  return okParsed(c, outlineCreateResSchema, {
       id: node.id,
       type: node.type,
       title: node.title,
       parentId: parent_id,
       updatedAt: node.updated_at,
-    }),
-    201,
-  );
+    }, "create node", 201);
 });
 
 outlineRoutes.put("/:nodeId", async (c) => {
@@ -134,7 +132,7 @@ outlineRoutes.put("/:nodeId", async (c) => {
   } catch (err) {
     throw mapOutlineError(err);
   }
-  return c.json(ok({ updated: true as const }));
+  return okParsed(c, outlineUpdateResSchema, { updated: true as const }, "update node");
 });
 
 outlineRoutes.put("/:nodeId/move", async (c) => {
@@ -151,7 +149,7 @@ outlineRoutes.put("/:nodeId/move", async (c) => {
   } catch (err) {
     throw mapOutlineError(err);
   }
-  return c.json(ok({ moved: true as const, ...result }));
+  return okParsed(c, outlineMoveResSchema, { moved: true as const, ...result }, "move node");
 });
 
 outlineRoutes.delete("/:nodeId", (c) => {
@@ -167,7 +165,7 @@ outlineRoutes.delete("/:nodeId", (c) => {
   } catch (err) {
     throw mapOutlineError(err);
   }
-  return c.json(ok({ deleted: true as const, cascaded: { children, relations, deltas } }));
+  return okParsed(c, outlineDeleteResSchema, { deleted: true as const, cascaded: { children, relations, deltas } }, "delete node");
 });
 
 export function mapOutlineError(err: unknown): never {

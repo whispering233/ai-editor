@@ -3,8 +3,9 @@ import { computeState, findOutlineNode, getEntity, insertDelta, listDeltasByNode
 import type { DeltaChange, OutlineFileNode } from "@whispering233/ai-editor-shared";
 import { isVisibleNode, ENTITY_TYPES, mapRowToDelta } from "@whispering233/ai-editor-shared";
 import { deltaComputeReqSchema, deltaCreateReqSchema } from "@whispering233/ai-editor-shared/schemas";
+import { deltaByNodeResSchema, deltaComputeResSchema, deltaCreateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const deltaRoutes = new Hono();
@@ -79,14 +80,14 @@ deltaRoutes.post("/", async (c) => {
     changes,
     description,
   });
-  return c.json(ok({ id: row.id, applied: mapRowToDelta(row) }), 201);
+  return okParsed(c, deltaCreateResSchema, { id: row.id, applied: mapRowToDelta(row) }, "delta create", 201);
 });
 
 deltaRoutes.get("/node/:nodeId", (c) => {
   const project = requireCurrentProject();
   const nodeId = c.req.param("nodeId");
   const deltas = listDeltasByNode(project.db, nodeId, project.root);
-  return c.json(ok({ nodeId, deltas }));
+  return okParsed(c, deltaByNodeResSchema, { nodeId, deltas }, "deltas by node");
 });
 
 deltaRoutes.post("/compute", async (c) => {
@@ -105,5 +106,5 @@ deltaRoutes.post("/compute", async (c) => {
   if (result === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在: ${target_id}`);
   }
-  return c.json(ok(result));
+  return okParsed(c, deltaComputeResSchema, result, "delta compute");
 });

@@ -33,9 +33,10 @@ import {
   type EntityType,
 } from "@whispering233/ai-editor-shared";
 import { characterMentionsQuerySchema, characterMentionsResSchema, entityCreateReqSchema, entityDirectoryResSchema, ENTITY_DATA_SCHEMAS, entityListQuerySchema, entityMoveReqSchema, entityTypeSchema, entityUpdateReqSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
+import { entityCreateResSchema, entityDeleteResSchema, entityDetailResSchema, entityListResSchema, entityMoveResSchema, entityUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { okParsed, HttpError, ok } from "../middleware/error.js";
+import { okParsed, HttpError } from "../middleware/error.js";
 import { collectCharacterMentions } from "../mentions.js";
 import { requireCurrentProject } from "../project-context.js";
 import { mapRelationError } from "./relation.js";
@@ -134,14 +135,12 @@ entityRoutes.get("/:type", (c) => {
       return parent !== undefined ? { ...item, ...parent } : item;
     });
   }
-  return c.json(
-    ok({
+  return okParsed(c, entityListResSchema, {
       items: result.items,
       total: result.total,
       offset,
       limit,
-    }),
-  );
+    }, "entity list");
 });
 
 entityRoutes.get("/:type/:id", (c) => {
@@ -162,8 +161,7 @@ entityRoutes.get("/:type/:id", (c) => {
     seenIds.add(r.id);
     return true;
   });
-  return c.json(
-    ok({
+  return okParsed(c, entityDetailResSchema, {
       id: row.id,
       type: row.type,
       name: row.name,
@@ -172,8 +170,7 @@ entityRoutes.get("/:type/:id", (c) => {
       deltaCount,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
-    }),
-  );
+    }, "entity detail");
 });
 
 entityRoutes.get("/character/:id/mentions", (c) => {
@@ -255,16 +252,13 @@ entityRoutes.post("/:type", async (c) => {
     }
     return created;
   });
-  return c.json(
-    ok({
+  return okParsed(c, entityCreateResSchema, {
       id: row.id,
       type: row.type,
       name: row.name,
       data: content === null ? row.data : { ...row.data, content: content.raw },
       createdAt: row.created_at,
-    }),
-    201,
-  );
+    }, "entity create", 201);
 });
 
 entityRoutes.put("/:type/:id", async (c) => {
@@ -295,7 +289,7 @@ entityRoutes.put("/:type/:id", async (c) => {
     }
     return updated;
   });
-  return c.json(ok({ id: row.id, updated: true }));
+  return okParsed(c, entityUpdateResSchema, { id: row.id, updated: true }, "entity update");
 });
 
 entityRoutes.put("/event/:id/move", async (c) => {
@@ -306,7 +300,7 @@ entityRoutes.put("/event/:id/move", async (c) => {
   if (result === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `事件不存在: ${id}`);
   }
-  return c.json(ok({ moved: true }));
+  return okParsed(c, entityMoveResSchema, { moved: true }, "event move");
 });
 
 entityRoutes.put("/timepoint/:id/move", async (c) => {
@@ -317,7 +311,7 @@ entityRoutes.put("/timepoint/:id/move", async (c) => {
   if (result === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `时间点不存在: ${id}`);
   }
-  return c.json(ok({ moved: true }));
+  return okParsed(c, entityMoveResSchema, { moved: true }, "timepoint move");
 });
 
 class MoveToTargetNotFoundError extends Error {}
@@ -336,7 +330,7 @@ entityRoutes.put("/setting/:id/move", async (c) => {
     if (result === null) {
       throw new HttpError(404, "ENTITY_NOT_FOUND", `设定不存在: ${id}`);
     }
-    return c.json(ok(result));
+    return okParsed(c, entityMoveResSchema, result, "setting move");
   } catch (err) {
     if (err instanceof RelationError) {
       if (err.code === "SETTING_CYCLE" || err.code === "ENDPOINT_NOT_FOUND") {
@@ -379,7 +373,7 @@ entityRoutes.post("/event/:id/move_to", async (c) => {
       }
       return moved;
     });
-    return c.json(ok(result));
+    return okParsed(c, entityMoveResSchema, result, "event move_to");
   } catch (err) {
     if (err instanceof MoveToTargetNotFoundError) {
       throw new HttpError(404, "ENTITY_NOT_FOUND", `事件不存在: ${id}`);
@@ -396,10 +390,8 @@ entityRoutes.delete("/:type/:id", (c) => {
   if (result === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在: ${id}`);
   }
-  return c.json(
-    ok({
+  return okParsed(c, entityDeleteResSchema, {
       deleted: true,
       cascaded: { relations: result.relations, deltas: result.deltas },
-    }),
-  );
+    }, "entity delete");
 });

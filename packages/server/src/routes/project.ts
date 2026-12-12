@@ -66,6 +66,7 @@ import {
   projectPromptsPutReqSchema,
   projectPromptsResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
+import { projectCloseResSchema, projectConfigUpdateResSchema, projectCreateResSchema, projectDeleteResSchema, projectImportResSchema, projectOpenResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
 import { readBookPrompts, readLegacyPrompts, writeBookPrompts, promptKeysFor } from "../prompts-config.js";
 import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";
@@ -134,13 +135,11 @@ projectRoutes.post("/create", async (c) => {
 
   closeProject(project);
 
-  return c.json(
-    ok({
+  return okParsed(c, projectCreateResSchema, {
       id: project.config.id,
       path: dir,
       created: true as const,
-    }),
-  );
+    }, "project create");
 });
 
 projectRoutes.post("/open", async (c) => {
@@ -176,16 +175,14 @@ projectRoutes.post("/open", async (c) => {
     }
     logSoftDeleteReconcile(reconcileSoftDelete(project));
 
-    return c.json(
-      ok({
+    return okParsed(c, projectOpenResSchema, {
         id: config.id,
         name: config.name,
         language: config.language,
         config: mapProjectFileToConfig(config),
         ...(result.rebuilt ? { rebuilt: true, fromVersion: result.fromVersion } : {}),
         ...(result.migrated ? { migrated: true, fromVersion: result.fromVersion } : {}),
-      }),
-    );
+      }, "project open");
   } catch (err) {
     rethrowGuardingDanglingProject(err);
   }
@@ -215,7 +212,7 @@ projectRoutes.post("/close", (c) => {
     closeProject(project);
     setCurrentProject(null);
   }
-  return c.json(ok({ saved: true as const }));
+  return okParsed(c, projectCloseResSchema, { saved: true as const }, "project close");
 });
 
 projectRoutes.get("/export", (c) => {
@@ -422,7 +419,7 @@ projectRoutes.post("/import", async (c) => {
         snapshotFileName: snapshot.fileName,
       });
     }
-    return c.json(ok({ imported: true as const, id: projectId, path: matchedDir, name: basename(matchedDir), mode: "restored" as const }));
+    return okParsed(c, projectImportResSchema, { imported: true as const, id: projectId, path: matchedDir, name: basename(matchedDir), mode: "restored" as const }, "project import");
   }
 
   const bookDir = uniqueBookDir(root, name, packageKind);
@@ -434,7 +431,7 @@ projectRoutes.post("/import", async (c) => {
     throw err;
   }
 
-  return c.json(ok({ imported: true as const, id: projectId, path: bookDir, name: basename(bookDir), mode: "new" as const }));
+  return okParsed(c, projectImportResSchema, { imported: true as const, id: projectId, path: bookDir, name: basename(bookDir), mode: "new" as const }, "project import");
 });
 
 projectRoutes.get("/config", (c) => {
@@ -540,7 +537,7 @@ projectRoutes.put("/config", async (c) => {
   project.config = next;
   if (loglineChanged || premiseChanged) disposeProjectRuntime();
 
-  return c.json(ok({ updated: true as const }));
+  return okParsed(c, projectConfigUpdateResSchema, { updated: true as const }, "project config");
 });
 
 projectRoutes.get("/agents", (c) => {
@@ -801,13 +798,11 @@ projectRoutes.post("/delete", async (c) => {
     }
   }
 
-  return c.json(
-    ok({
+  return okParsed(c, projectDeleteResSchema, {
       deleted: true as const,
       path: dir,
       ...(pushed !== undefined ? { pushed } : {}),
       ...(remoteDeleted ? { remoteDeleted: true as const } : {}),
       ...(remoteError !== undefined ? { remoteError } : {}),
-    }),
-  );
+    }, "project delete");
 });

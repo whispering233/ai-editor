@@ -7,6 +7,7 @@ import {
   manuscriptRestoreReqSchema,
   manuscriptTextResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
+import { manuscriptGetResSchema, manuscriptPutResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { nowIso } from "@whispering233/ai-editor-db";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody } from "../json-body.js";
@@ -84,14 +85,12 @@ manuscriptRoutes.get("/:chapterNodeId", (c) => {
   const nodeId = c.req.param("chapterNodeId");
   requireChapterNode(project, nodeId);
   const row = getDocument(project.db, "chapter", nodeId);
-  return c.json(
-    ok({
+  return okParsed(c, manuscriptGetResSchema, {
       chapterNodeId: nodeId,
       content: row?.content ?? "",
       updatedAt: row?.updated_at ?? null,
       charCount: row?.content_text.length ?? 0,
-    }),
-  );
+    }, "chapter content");
 });
 
 manuscriptRoutes.get("/:chapterNodeId/text", (c) => {
@@ -137,7 +136,7 @@ manuscriptRoutes.put("/:chapterNodeId", async (c) => {
     baseUpdatedAt: data.base_updated_at,
     forceSnapshot: data.force_snapshot,
   });
-  return c.json(ok({ updated: true as const, updatedAt, charCount }));
+  return okParsed(c, manuscriptPutResSchema, { updated: true as const, updatedAt, charCount }, "save chapter");
 });
 
 manuscriptRoutes.post("/:chapterNodeId/restore", async (c) => {
@@ -151,13 +150,11 @@ manuscriptRoutes.post("/:chapterNodeId/restore", async (c) => {
   }
   const current = getDocument(project.db, "chapter", nodeId);
   if (current !== null && current.content === target.content) {
-    return c.json(
-      ok({ updated: true as const, updatedAt: current.updated_at, charCount: current.content_text.length }),
-    );
+    return okParsed(c, manuscriptPutResSchema, { updated: true as const, updatedAt: current.updated_at, charCount: current.content_text.length }, "restore snapshot");
   }
   const { updatedAt, charCount } = saveChapterContent(project, nodeId, {
     content: target.content,
     forceSnapshot: true,
   });
-  return c.json(ok({ updated: true as const, updatedAt, charCount }));
+  return okParsed(c, manuscriptPutResSchema, { updated: true as const, updatedAt, charCount }, "restore snapshot");
 });

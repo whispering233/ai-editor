@@ -3,8 +3,9 @@ import { cascadePurge, cascadeRestore, deleteAnnotationsByChapter, deleteDocumen
 import { getEntityPurgeState, listDeletedEntities, listDeletedNodes, purgeEntity, purgeOutlineNode, purgeOutlineNodes, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { trashClearResSchema, trashListResSchema, trashPurgeResSchema, trashRestoreEntityResSchema, trashRestoreNodeResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { nowIso } from "@whispering233/ai-editor-db";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 import { collectSubtreeIds, mapOutlineError } from "./outline.js";
 import { parseTypeParam } from "./entity.js";
@@ -19,7 +20,7 @@ trashRoutes.get("/", (c) => {
     title: n.title,
     deletedAt: n.deleted_at,
   }));
-  return c.json(ok({ entities: listDeletedEntities(project.db), nodes }));
+  return okParsed(c, trashListResSchema, { entities: listDeletedEntities(project.db), nodes }, "trash list");
 });
 
 trashRoutes.post("/outline/:nodeId/restore", (c) => {
@@ -41,7 +42,7 @@ trashRoutes.post("/outline/:nodeId/restore", (c) => {
   } catch (err) {
     throw mapOutlineError(err);
   }
-  return c.json(ok({ restored: true as const, restoredChildren, restoredRelations: relations, restoredDeltas: deltas }));
+  return okParsed(c, trashRestoreNodeResSchema, { restored: true as const, restoredChildren, restoredRelations: relations, restoredDeltas: deltas }, "restore node");
 });
 
 trashRoutes.delete("/outline/:nodeId", (c) => {
@@ -59,7 +60,7 @@ trashRoutes.delete("/outline/:nodeId", (c) => {
     deleteAnnotationsByChapter(project.db, id);
   }
   purgeOutlineNode(project.root, nodeId);
-  return c.json(ok({ purged: true as const }));
+  return okParsed(c, trashPurgeResSchema, { purged: true as const }, "purge node");
 });
 
 trashRoutes.post("/entity/:type/:id/restore", (c) => {
@@ -70,9 +71,7 @@ trashRoutes.post("/entity/:type/:id/restore", (c) => {
   if (result === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在或未软删: ${id}`);
   }
-  return c.json(
-    ok({ restored: true as const, restoredRelations: result.restoredRelations, restoredDeltas: result.restoredDeltas }),
-  );
+  return okParsed(c, trashRestoreEntityResSchema, { restored: true as const, restoredRelations: result.restoredRelations, restoredDeltas: result.restoredDeltas }, "restore entity");
 });
 
 trashRoutes.delete("/entity/:type/:id", (c) => {
@@ -92,7 +91,7 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
   if (type === "reference") {
     deleteDocumentsByOwner(project.db, "reference", id);
   }
-  return c.json(ok({ purged: true as const }));
+  return okParsed(c, trashPurgeResSchema, { purged: true as const }, "purge entity");
 });
 
 function collectPurgeTargets(tree: OutlineFileTree): { topLevelIds: string[]; subtreeIds: string[] } {
@@ -139,7 +138,7 @@ trashRoutes.post("/clear", (c) => {
       deleteDocumentsByOwner(project.db, "reference", entity.id);
     }
   }
-  return c.json(ok({ purgedEntities, purgedNodes }));
+  return okParsed(c, trashClearResSchema, { purgedEntities, purgedNodes }, "clear trash");
 });
 
 function isSoftDeleted(tree: OutlineFileTree, nodeId: string): boolean {

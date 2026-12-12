@@ -18,8 +18,9 @@ import type {
   CloudTestResult,
 } from "@whispering233/ai-editor-shared";
 import { MAX_DEVICE_NAME_LENGTH, parseBackupFileName, sanitizeDeviceName } from "@whispering233/ai-editor-shared";
+import { cloudImportBookResSchema, cloudRemoteBooksResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, ok, okParsed } from "../middleware/error.js";
 import { getCurrentProject, requireCurrentProject } from "../project-context.js";
 import { currentDeviceName } from "../cloud/device.js";
 import {
@@ -235,7 +236,7 @@ cloudRoutes.get("/remote-books", async (c) => {
   const rootEntries = await client.list("");
   if (rootEntries === null) {
     const empty: CloudRemoteBooksResult = { books: [] };
-    return c.json(ok(empty));
+    return okParsed(c, cloudRemoteBooksResSchema, empty, "remote books");
   }
   const root = getProjectRoot();
   const books: CloudRemoteBook[] = [];
@@ -251,7 +252,7 @@ cloudRoutes.get("/remote-books", async (c) => {
     });
   }
   const payload: CloudRemoteBooksResult = { books };
-  return c.json(ok(payload));
+  return okParsed(c, cloudRemoteBooksResSchema, payload, "remote books");
 });
 
 cloudRoutes.post("/import-book", async (c) => {
@@ -335,5 +336,5 @@ cloudRoutes.post("/import-book", async (c) => {
     fileName: target.fileName,
     size: bytes.length,
   };
-  return c.json(ok(payload));
+  return okParsed(c, cloudImportBookResSchema, payload, "import book");
 });

@@ -4,8 +4,9 @@ import { executeProposal } from "@whispering233/ai-editor-tools";
 import type { Proposal, ProposalReference } from "@whispering233/ai-editor-tools";
 import { isVisibleNode } from "@whispering233/ai-editor-shared";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { proposalConfirmResSchema, proposalRejectResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { findOutlineNode, getDeltaRow, getEntity, getRelation, readOutlineFile } from "@whispering233/ai-editor-db";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const proposalRoutes = new Hono();
@@ -78,7 +79,7 @@ proposalRoutes.post("/:proposalId/confirm", (c) => {
     } catch (err) {
       throw new HttpError(500, "INTERNAL_ERROR", err instanceof Error ? err.message : "提案执行失败");
     }
-    return c.json(ok({ confirmed: true, result }));
+    return okParsed(c, proposalConfirmResSchema, { confirmed: true, result }, "proposal confirm");
   } finally {
     defaultProposalStore.remove(proposal.proposal_id);
   }
@@ -88,5 +89,5 @@ proposalRoutes.post("/:proposalId/reject", (c) => {
   const project = requireCurrentProject();
   const proposal = resolveProposal(c.req.param("proposalId"), project.config.id);
   defaultProposalStore.remove(proposal.proposal_id);
-  return c.json(ok({ rejected: true }));
+  return okParsed(c, proposalRejectResSchema, { rejected: true }, "proposal reject");
 });

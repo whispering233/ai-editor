@@ -52,4 +52,5 @@
 ## 响应自检与坏值兜底（服务端内部错误）
 
 - **响应自检**：端点的响应一律过 shared schema 自检，**唯一实现 = 服务端 `middleware/error.ts` 的 `okParsed`**。解析失败 = 服务端构造的响应不符合契约，属**我们自己的 bug ⇒ 必须转 500 `INTERNAL_ERROR`**，不能让 `ZodError` 冒泡——`errorHandler` 会把 `ZodError` 一律当入参校验错误转 400，那会把「我们自己的 bug」报成「用户参数错」。
+- **校验不改数据**：`okParsed` 只判定、不改造，出网的是路由构造的那个对象——**schema 未声明的字段照常出网**（不做剪枝），所以「schema 漏声明」不会静默丢字段，只会让自检少一层意思。可选 `status` 参数让非 200 的成功响应（如 201 创建）也走同一自检。
 - **已落库 JSON 列的坏值兜底是另一件事**：db 层把非法 JSON 降级成 `null`，而推演会话 / 轮次的 `anchor` / `params` 在契约里是**必选对象**——读侧必须**显式报 500**，不编一份假值让调用方当真。唯一实现 = 服务端 `src/json-column.ts` 的 `requireJsonColumn`，文案 `"<label> 损坏（非 JSON 对象）: <id>"`（`label` = 列的中文名、`id` = 行 id，两个占位符都不能少）；它与**请求体**解析（`src/json-body.ts` 的 `parseJsonBody`，坏 JSON → 400）不是同一层。

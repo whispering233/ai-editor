@@ -1,7 +1,8 @@
 import { Hono } from "hono";
 import { listWritingStats } from "@whispering233/ai-editor-db";
 import type { WritingStatsRes } from "@whispering233/ai-editor-shared";
-import { ok } from "../middleware/error.js";
+import { writingStatsResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { okParsed } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 import { localDateKey } from "../local-date.js";
 
@@ -16,5 +17,5 @@ writingStatsRoutes.get("/", (c) => {
     totalDays: days.length,
     days,
   };
-  return c.json(ok(body));
+  return okParsed(c, writingStatsResSchema, body, "writing stats");
 });

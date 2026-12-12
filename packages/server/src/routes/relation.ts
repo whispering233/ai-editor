@@ -16,8 +16,9 @@ import {
   relationQuerySchema,
   relationUpdateMetaReqSchema,
 } from "@whispering233/ai-editor-shared/schemas";
+import { relationCreateResSchema, relationDeleteResSchema, relationQueryResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, ok, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const relationRoutes = new Hono();
@@ -47,7 +48,7 @@ relationRoutes.get("/", (c) => {
     depth as 1 | 2 | 3,
     project.root,
   );
-  return c.json(ok(result));
+  return okParsed(c, relationQueryResSchema, result, "relations");
 });
 
 relationRoutes.post("/", async (c) => {
@@ -74,8 +75,7 @@ relationRoutes.post("/", async (c) => {
   } catch (err) {
     throw mapRelationError(err);
   }
-  return c.json(
-    ok({
+  return okParsed(c, relationCreateResSchema, {
       id: row.id,
       relation: {
         sourceType: row.source_type,
@@ -84,9 +84,7 @@ relationRoutes.post("/", async (c) => {
         targetId: row.target_id,
         relationType: row.relation_type,
       },
-    }),
-    201,
-  );
+    }, "relation create", 201);
 });
 
 relationRoutes.delete("/:id", (c) => {
@@ -96,7 +94,7 @@ relationRoutes.delete("/:id", (c) => {
   if (changes === 0) {
     throw new HttpError(404, "RELATION_NOT_FOUND", `关系不存在: ${id}`);
   }
-  return c.json(ok({ deleted: true as const }));
+  return okParsed(c, relationDeleteResSchema, { deleted: true as const }, "relation delete");
 });
 
 relationRoutes.put("/:id", async (c) => {

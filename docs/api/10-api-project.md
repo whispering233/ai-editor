@@ -52,7 +52,7 @@
   language: "zh" | "en";
   config: ProjectConfig;  // 完整项目配置
   // ProjectConfig 含 schema_version: number（对应 project.json 的 schema_version）
-  // 附加字段（shared projectOpenResSchema 未含，服务端附加构造）：
+  // 附加字段（与 shared projectOpenResSchema 一致，均为可选，仅在发生重建 / 迁移时出现）：
   //   rebuilt?: true    —— 删库重建发生（提示客户端「已重建」）
   //   migrated?: true   —— 前向迁移发生（旧版本经 runMigrations 自动升级；与 rebuilt 互斥）
   //   fromVersion?: number —— 重建/迁移前的旧版本号（备份/快照命名 v{n}）

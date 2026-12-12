@@ -30,8 +30,9 @@ import {
   practiceSampleCreateReqSchema,
   practiceStylePackPutReqSchema,
 } from "@whispering233/ai-editor-shared/schemas";
+import { practiceDeleteResSchema, practiceDraftPutResSchema, practicePieceDetailResSchema, practicePiecesResSchema, practiceSampleDetailResSchema, practiceSamplesResSchema, practiceStylePackResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, ok } from "../middleware/error.js";
+import { HttpError, okParsed } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
@@ -83,7 +84,7 @@ function toPieceDetail(row: PracticePieceRow): PracticePieceDetail {
 
 practiceRoutes.get("/samples", (c) => {
   const { project } = requirePracticeWorkspace();
-  return c.json(ok({ samples: listPracticeSamples(project.db) }));
+  return okParsed(c, practiceSamplesResSchema, { samples: listPracticeSamples(project.db) }, "samples");
 });
 
 practiceRoutes.post("/samples", async (c) => {
@@ -98,14 +99,14 @@ practiceRoutes.post("/samples", async (c) => {
     excerptLabel: data.excerpt_label,
     text: data.text,
   });
-  return c.json(ok(toSampleDetail(row)));
+  return okParsed(c, practiceSampleDetailResSchema, toSampleDetail(row), "sample create");
 });
 
 practiceRoutes.get("/samples/:id", (c) => {
   const { project } = requirePracticeWorkspace();
   const row = getPracticeSample(project.db, c.req.param("id"));
   if (row === null) throw sampleNotFound();
-  return c.json(ok(toSampleDetail(row)));
+  return okParsed(c, practiceSampleDetailResSchema, toSampleDetail(row), "sample detail");
 });
 
 practiceRoutes.put("/samples/:id", async (c) => {
@@ -113,13 +114,13 @@ practiceRoutes.put("/samples/:id", async (c) => {
   const data = await parseJsonBody(c, practiceDraftPutReqSchema);
   const result = updatePracticeSampleDraft(project.db, c.req.param("id"), data.draft);
   if (result === null) throw sampleNotFound();
-  return c.json(ok(result));
+  return okParsed(c, practiceDraftPutResSchema, result, "sample draft");
 });
 
 practiceRoutes.delete("/samples/:id", (c) => {
   const { project } = requirePracticeWorkspace();
   if (!deletePracticeSample(project.db, c.req.param("id"))) throw sampleNotFound();
-  return c.json(ok({ deleted: true as const }));
+  return okParsed(c, practiceDeleteResSchema, { deleted: true as const }, "sample delete");
 });
 
 function toStylePack(author: AuthorEntry, override: PracticeStylePackRow | null): PracticeStylePack {
@@ -133,24 +134,24 @@ function toStylePack(author: AuthorEntry, override: PracticeStylePackRow | null)
 
 practiceRoutes.get("/style-pack", (c) => {
   const { project, author } = requirePracticeWorkspace();
-  return c.json(ok(toStylePack(author, getStylePack(project.db, author.id))));
+  return okParsed(c, practiceStylePackResSchema, toStylePack(author, getStylePack(project.db, author.id)), "style pack");
 });
 
 practiceRoutes.put("/style-pack", async (c) => {
   const { project, author } = requirePracticeWorkspace();
   const data = await parseJsonBody(c, practiceStylePackPutReqSchema);
-  return c.json(ok(toStylePack(author, upsertStylePack(project.db, author.id, data.content))));
+  return okParsed(c, practiceStylePackResSchema, toStylePack(author, upsertStylePack(project.db, author.id, data.content)), "style pack");
 });
 
 practiceRoutes.delete("/style-pack", (c) => {
   const { project, author } = requirePracticeWorkspace();
   deleteStylePack(project.db, author.id);
-  return c.json(ok(toStylePack(author, null)));
+  return okParsed(c, practiceStylePackResSchema, toStylePack(author, null), "style pack");
 });
 
 practiceRoutes.get("/free", (c) => {
   const { project } = requirePracticeWorkspace();
-  return c.json(ok({ pieces: listPracticePieces(project.db) }));
+  return okParsed(c, practicePiecesResSchema, { pieces: listPracticePieces(project.db) }, "pieces");
 });
 
 practiceRoutes.post("/free", async (c) => {
@@ -161,14 +162,14 @@ practiceRoutes.post("/free", async (c) => {
     topic: data.topic,
     brief: data.brief,
   });
-  return c.json(ok(toPieceDetail(row)));
+  return okParsed(c, practicePieceDetailResSchema, toPieceDetail(row), "piece create");
 });
 
 practiceRoutes.get("/free/:id", (c) => {
   const { project } = requirePracticeWorkspace();
   const row = getPracticePiece(project.db, c.req.param("id"));
   if (row === null) throw pieceNotFound();
-  return c.json(ok(toPieceDetail(row)));
+  return okParsed(c, practicePieceDetailResSchema, toPieceDetail(row), "piece detail");
 });
 
 practiceRoutes.put("/free/:id", async (c) => {
@@ -176,11 +177,11 @@ practiceRoutes.put("/free/:id", async (c) => {
   const data = await parseJsonBody(c, practiceDraftPutReqSchema);
   const result = updatePracticePieceDraft(project.db, c.req.param("id"), data.draft);
   if (result === null) throw pieceNotFound();
-  return c.json(ok(result));
+  return okParsed(c, practiceDraftPutResSchema, result, "piece draft");
 });
 
 practiceRoutes.delete("/free/:id", (c) => {
   const { project } = requirePracticeWorkspace();
   if (!deletePracticePiece(project.db, c.req.param("id"))) throw pieceNotFound();
-  return c.json(ok({ deleted: true as const }));
+  return okParsed(c, practiceDeleteResSchema, { deleted: true as const }, "piece delete");
 });
