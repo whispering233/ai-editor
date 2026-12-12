@@ -64,15 +64,3 @@
   4. `moveEvent` 与 `moveTimepoint` 的公开签名、事务边界、`updated_at` 只更新被移动行 —— 三项行为逐条对照改前实现
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §9「测试重复」与「结构重复」两行
-
-### T06 agent 包导出面收缩
-- **目标**：删掉 `agent/src/index.ts` 里零消费的 21 个 `export` 与 56 个 `export type`，公开面只保留真实消费者用到的符号，净减 77 行
-- **改动范围**：`packages/agent/src/index.ts` 单文件
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm -r test` 全绿
-  2. `git diff --numstat` 本卡净减 = 77（删 77 行，无新增）
-  3. `node_modules/.bin/knip --no-progress --include-entry-exports` 中 `packages/agent/src/index.ts` 的 unused exports / unused types 归零
-  4. **保留** `shared/types/api.ts` 的 35 个零引用 `*ResSchema`（257 行）——它们是 `docs/api` 契约的唯一代码镜像，不在本卡范围
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §9「导出面里最容易被误删的一类」
