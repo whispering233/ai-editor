@@ -223,7 +223,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     expect(getEntity(temp.db, hook.id)!.data).toEqual({ status: "planted", payoff_timing: "endgame" });
   });
 
-  it("propose_update_hook 适配器复核实体类型（S6.7 修复轮建议 4）：目标非 hook → 抛错", () => {
+  it("propose_update_hook 适配器复核实体类型：目标非 hook → 抛错", () => {
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(() =>
       executeProposal(makeCtx(), makeProposal("propose_update_hook", { hook_id: char.id, patches: { status: "resolved" } })),
@@ -256,7 +256,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     expect(listDeltasByTarget(temp.db, hook.id, temp.dir)[0].changes).toEqual([{ field: "status", op: "set", to: "abandoned" }]);
   });
 
-  it("propose_reorder_timepoints → reorder_timepoints：批量重排 sort_order（G2，取代 F9 的 reorder_events）", () => {
+  it("propose_reorder_timepoints → reorder_timepoints：批量重排 sort_order（取代 reorder_events）", () => {
     const ids: string[] = [];
     for (let i = 0; i < 3; i++) {
       const id = `tp-exec-reorder-${i}`;
@@ -286,7 +286,7 @@ describe("执行类不注册 registry", () => {
     expect(toolsEntry.toolCount()).toBe(51);
   });
 
-  it("executeProposal 导出存在（S7.5 确认路由的消费入口）", () => {
+  it("executeProposal 导出存在（确认路由的消费入口）", () => {
     expect(typeof toolsEntry.executeProposal).toBe("function");
   });
 });

@@ -111,7 +111,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("章正文端点（卡 12.5；docs/api/110-api-manuscript.md）", () => {
+describe("章正文端点（docs/api/110-api-manuscript.md）", () => {
   it("getManuscript：GET /manuscript/:chapterNodeId；内容/版本戳/字数透传", async () => {
     const calls = mockFetchOnce({
       body: {
@@ -307,7 +307,7 @@ describe("closeProject（POST /api/v1/project/close）", () => {
   });
 });
 
-describe("listProjects（GET /api/v1/project/list，S1.5 书架）", () => {
+describe("listProjects（GET /api/v1/project/list）", () => {
   it("请求路径与方法；响应解析 rootPath + books（id/name/path/updatedAt）", async () => {
     const calls = mockFetchOnce({
       body: {
@@ -351,7 +351,7 @@ describe("listProjects（GET /api/v1/project/list，S1.5 书架）", () => {
   });
 });
 
-describe("deleteProject（POST /api/v1/project/delete，卡 23.5）", () => {
+describe("deleteProject（POST /api/v1/project/delete）", () => {
   it("请求体 snake_case：path + force + delete_remote；响应解析 pushed / remoteError", async () => {
     const calls = mockFetchOnce({
       body: {
@@ -402,7 +402,7 @@ describe("deleteProject（POST /api/v1/project/delete，卡 23.5）", () => {
   });
 });
 
-describe("settings/llm（S1.3 端点）", () => {
+describe("settings/llm 端点", () => {
   it("getSettingsLlm：GET /settings/llm 返回激活模型 + provider 认证状态", async () => {
     const calls = mockFetchOnce({
       body: {
@@ -447,7 +447,7 @@ describe("settings/llm（S1.3 端点）", () => {
   });
 });
 
-describe("大纲端点（S2.3，严格三层）", () => {
+describe("大纲端点（严格三层）", () => {
   it("createOutlineNode：POST /outline，body snake_case（type/title/parent_id/summary）", async () => {
     const calls = mockFetchOnce({
       body: {
@@ -554,7 +554,7 @@ describe("大纲端点（S2.3，严格三层）", () => {
   });
 });
 
-describe("回收站端点（S2.3）", () => {
+describe("回收站端点", () => {
   it("getTrashList：GET /trash；nodes（大纲节点）解析", async () => {
     const calls = mockFetchOnce({
       body: {

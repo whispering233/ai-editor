@@ -51,7 +51,7 @@ function render(
   );
 }
 
-describe("关系区渲染（卡 6.3：两个 pane）", () => {
+describe("关系区渲染（两个 pane）", () => {
   it("关系网 pane：组头「类型 · 条数」+ 行（对方姓名 + 箭头 + 备注）+ 添加入口", () => {
     const html = render("network");
     expect(html).toContain("+ 添加人物关系");

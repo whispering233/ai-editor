@@ -94,7 +94,7 @@ describe("propose_add_delta", () => {
     expect(proposal.references[1]).toEqual({ kind: "outline_node", id: "sc-1", updated_at: T0 });
   });
 
-  it("不落盘：调用后 Delta 表零新增（S6.7 对比核心差异）", () => {
+  it("不落盘：调用后 Delta 表零新增（对比核心差异）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     runProposeAddDelta(makeCtx(), {
@@ -105,7 +105,7 @@ describe("propose_add_delta", () => {
     expect(listDeltasByNode(temp.db, "ch-1", temp.dir)).toHaveLength(0);
   });
 
-  it("触发节点非章（场景/卷）→ 抛错（卡片 1.2：锚点仅章）", () => {
+  it("触发节点非章（场景/卷）→ 抛错（锚点仅章）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(() =>
@@ -116,7 +116,7 @@ describe("propose_add_delta", () => {
     ).toThrow(/须为章/);
   });
 
-  it("character 不可变字段白名单（卡片 5.2）：role/description 拒绝；可变字段与面板叶子、hook.status 不受影响", () => {
+  it("character 不可变字段白名单：role/description 拒绝；可变字段与面板叶子、hook.status 不受影响", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, {
       type: "character",
@@ -149,7 +149,7 @@ describe("propose_add_delta", () => {
     ).toMatch(/^prop_/);
   });
 
-  it("hook 的事实字段 status（卡片 5.3）：非 set 的 op 拒绝；set 与其他字段的 update 不受影响", () => {
+  it("hook 的事实字段 status：非 set 的 op 拒绝；set 与其他字段的 update 不受影响", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
     expect(() =>
@@ -195,7 +195,7 @@ describe("propose_add_delta", () => {
     }
   });
 
-  it("character 已移除字段（卡片 5.4）：status/abilities 拒绝；自定义字段/别名/面板叶子不受影响", () => {
+  it("character 已移除字段：status/abilities 拒绝；自定义字段/别名/面板叶子不受影响", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强", data: { alias: "影" } });
     for (const field of ["status", "abilities"] as const) {

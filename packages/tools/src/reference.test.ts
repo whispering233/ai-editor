@@ -119,7 +119,7 @@ describe("search_references body（正文命中面，2026-11）", () => {
   });
 });
 
-describe("get_entity（reference 分支：卡 12.9）", () => {
+describe("get_entity（reference 分支）", () => {
   it("返回投影文本 content（非块 JSON 原文）；未写过正文 → 空串", () => {
     const withDoc = createEntity(temp.db, { type: "reference", name: "五行摘抄", data: { type: "theory" } });
     upsertDocument(temp.db, {

@@ -42,7 +42,7 @@ function seedRelation(sourceId: string, targetId: string): void {
   );
 }
 
-describe("GET /api/v1/trash 列表（S4.3 entities 填充）", () => {
+describe("GET /api/v1/trash 列表（entities 填充）", () => {
   it("entities 含软删实体（deletedAt camelCase 透传），nodes 为空", async () => {
     openProject();
     const { id } = await createCharacter(app, "张三");

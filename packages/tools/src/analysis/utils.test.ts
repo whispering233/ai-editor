@@ -59,7 +59,7 @@ function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
-describe("ChapterIndex 软删可见性（卡片 2.7）", () => {
+describe("ChapterIndex 软删可见性", () => {
   it("末章软删 → currentChapter 取最后一个**可见**章的章号（不再虚报进度一章）", () => {
     seedBase(null, ["ch-3"]);
     const index = buildChapterIndex(makeCtx());

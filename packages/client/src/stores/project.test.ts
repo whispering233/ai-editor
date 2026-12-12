@@ -127,7 +127,7 @@ describe("loadConfig 在途复用（多调用点并发 → 只发一次请求，
   });
 });
 
-describe("loadOutline 的 withMetadata 口径（卡 12.5：统计按页开启）", () => {
+describe("loadOutline 的 withMetadata 口径（统计按页开启）", () => {
   const emptyTree = { id: "root" as const, type: "root" as const, schemaVersion: 1, children: [] };
 
   it("默认不带统计：getOutline({withMetadata:false}) + 标记落 false", async () => {
@@ -318,7 +318,7 @@ describe("openProjectAt（打开项目 + rebuilt 提示）", () => {
 });
 
 describe("createProjectAt / closeProject", () => {
-  it("create → open 顺序调用（create 不打开项目，S1.2 语义）", async () => {
+  it("create → open 顺序调用（create 不打开项目）", async () => {
     mocked.createProject.mockResolvedValue({ id: "proj-1", path: "/tmp/p", created: true });
     mocked.openProject.mockResolvedValue({
       id: "proj-1",
@@ -398,7 +398,7 @@ describe("createProjectAt / closeProject", () => {
   });
 });
 
-describe("书架 loadBookshelf（S1.5）", () => {
+describe("书架 loadBookshelf", () => {
   it("成功 → bookshelf 设置 + bookshelfError 清空", async () => {
     mocked.listProjects.mockResolvedValue({
       rootPath: "/home/me/novels",

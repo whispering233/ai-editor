@@ -102,7 +102,7 @@ function seedLegacyProject(dir: string, version: number): void {
   closeDatabase(db);
 }
 
-describe("启动路径的版本对齐（卡 2.8）", () => {
+describe("启动路径的版本对齐", () => {
   it("旧版本库（可迁移）：开机直达即前向迁移——版本对齐 + abilities→ability_panel + 迁移前快照", () => {
     const dir = makeTmpDir();
     seedLegacyProject(dir, PREV_VERSION);
@@ -181,7 +181,7 @@ function seedBookWithoutDb(dir: string): void {
   });
 }
 
-describe("全新空库（卡 2.9：缺 data.db 的书）", () => {
+describe("全新空库（缺 data.db 的书）", () => {
   it("开机直达缺 data.db 的书：就地建库写版本号——大纲不被重置、无 .bak 产物", () => {
     const dir = makeTmpDir();
     seedBookWithoutDb(dir);

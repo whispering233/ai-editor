@@ -4,7 +4,7 @@ import ReferenceList from "./ReferenceList";
 
 const html = renderToString(<ReferenceList />);
 
-describe("参考资料列表页页头（卡 12.8）", () => {
+describe("参考资料列表页页头", () => {
   it("不再有文件扫描入口（「扫描」按钮 / 「未同步的本地文档」提示条）", () => {
     expect(html).not.toContain("扫描");
     expect(html).not.toContain("未同步");

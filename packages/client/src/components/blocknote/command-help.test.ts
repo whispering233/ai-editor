@@ -54,7 +54,7 @@ describe("commandHelpSections（帮助内容）", () => {
     }
   });
 
-  it("工具条条目含「保存」且带说明（卡 14.1：加按钮就补条目，同 DESIGN.md `command-help` 条）", () => {
+  it("工具条条目含「保存」且带说明（加按钮就补条目，同 DESIGN.md `command-help` 条）", () => {
     const save = section("写作工具条").entries.find((entry) => entry.name === "保存");
     expect(save?.note).toContain("自动保存");
   });

@@ -231,7 +231,7 @@ describe("maybeAutoBackup（有变更才备份）", () => {
     expect(backupFileNames(dir)).toHaveLength(2);
   });
 
-  it("频率关闭（null / 0 / 非枚举值）→ 不备份（B2.1 疑问裁决 2：读侧非枚举按关闭）", async () => {
+  it("频率关闭（null / 0 / 非枚举值）→ 不备份（读侧非枚举按关闭）", async () => {
     for (const freq of [null, 0, 7]) {
       const dir = makeProjectDir({ ...makeConfig("proj-off", "关闭备份"), backup_frequency_minutes: freq });
       const { project } = await openProject(dir);
@@ -240,7 +240,7 @@ describe("maybeAutoBackup（有变更才备份）", () => {
     }
   });
 
-  it("仅 data.db-wal 变更触发备份（F2：WAL 模式下普通写事务只追加 -wal 伴生文件、主文件 mtime 不动）", async () => {
+  it("仅 data.db-wal 变更触发备份（WAL 模式下普通写事务只追加 -wal 伴生文件、主文件 mtime 不动）", async () => {
     const dir = makeProjectDir({ ...makeConfig("proj-wal", "wal 变更"), backup_frequency_minutes: 5 });
     const { project } = await openProject(dir);
 

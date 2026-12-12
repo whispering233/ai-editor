@@ -11,7 +11,7 @@ import {
   resolvableFromValue,
 } from "./delta-create";
 
-describe("DELTA_TARGET_TYPE_OPTIONS（S13.3 收紧：仅实体类型）", () => {
+describe("DELTA_TARGET_TYPE_OPTIONS（收紧：仅实体类型）", () => {
   it("四类实体齐备（character/setting/location/hook）", () => {
     expect(DELTA_TARGET_TYPE_OPTIONS.map((o) => o.value)).toEqual([
       "character",
@@ -156,7 +156,7 @@ describe("inferOpOptions（op 推断）", () => {
     });
   });
 
-  it("事实字段（setOnly）→ 仅 [set] 默认 set（卡片 5.2：写路径已同步当前值，update 恒假冲突）", () => {
+  it("事实字段（setOnly）→ 仅 [set] 默认 set（写路径已同步当前值，update 恒假冲突）", () => {
     expect(inferOpOptions({ array: false, currentValue: "planted", setOnly: true })).toEqual({
       options: ["set"],
       default: "set",

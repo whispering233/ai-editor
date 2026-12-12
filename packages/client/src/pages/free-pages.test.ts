@@ -16,7 +16,7 @@ function positions(source: string, fragments: string[]): number[] {
   });
 }
 
-describe("「让 AI 出题」链路（#/free 页头按钮，卡 5）", () => {
+describe("「让 AI 出题」链路（#/free 页头按钮）", () => {
   it("建空题行 → 发触发消息（带篇 id）→ 落点该篇详情：三步齐备且顺序不得颠倒", () => {
     const order = positions(free, [
       'createPracticePiece({ topic_source: "ai" })',

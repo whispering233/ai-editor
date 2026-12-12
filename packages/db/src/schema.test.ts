@@ -160,7 +160,7 @@ describe("schema.ts 建表", () => {
     expect(listTables(db)).toHaveLength(13);
   });
 
-  it("entities.type CHECK 约束生效：非法 type 插入报错，合法 type 可插入（含 event、timepoint G2）", () => {
+  it("entities.type CHECK 约束生效：非法 type 插入报错，合法 type 可插入（含 event、timepoint）", () => {
     const insert = db.prepare(
       "INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
     );

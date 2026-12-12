@@ -229,7 +229,7 @@ describe("loadSessions", () => {
   });
 });
 
-describe("loadMessages（U5：会话历史恢复）", () => {
+describe("loadMessages（会话历史恢复）", () => {
   it("成功 → messages 设置（响应条目补全 sessionId，shared ChatSessionMessage）", async () => {
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",
@@ -546,7 +546,7 @@ describe("分支浏览 / 从旧分支继续（2026-12）", () => {
   });
 });
 
-describe("setCurrentSession / newSession / clearSessions（U5：选择即恢复历史）", () => {
+describe("setCurrentSession / newSession / clearSessions（选择即恢复历史）", () => {
   it("setCurrentSession 设置当前会话并自动加载历史；newSession 重置为 null 并清空消息", async () => {
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",
@@ -731,7 +731,7 @@ describe("setCurrentSession / newSession / clearSessions（U5：选择即恢复�
   });
 });
 
-describe("focus context 与断连标记（U5）", () => {
+describe("focus context 与断连标记", () => {
   it("setFocusContext / clearFocusContext", () => {
     useChatStore.getState().setFocusContext({ focus_node_id: "ch-3" });
     expect(useChatStore.getState().focusContext).toEqual({ focus_node_id: "ch-3" });
@@ -781,7 +781,7 @@ describe("describeStreamError（错误文案映射）", () => {
     expect(describeStreamError("AGENT_ERROR", "模型调用失败：429")).toBe("模型调用失败：429");
   });
 });
-describe("describeProposalActionError（S8.2：提案动作非错误文案）", () => {
+describe("describeProposalActionError（提案动作非错误文案）", () => {
   it("INTERNAL_ERROR（500 执行失败）→ 引导重新生成提案", () => {
     expect(describeProposalActionError("INTERNAL_ERROR", "提案执行失败")).toBe(
       "提案执行失败，请让 AI 重新生成提案",
@@ -1577,7 +1577,7 @@ describe("stopStreaming（chat-stop：主动停止 = 客户端本地收尾，DES
   });
 });
 
-describe("confirmProposal / rejectProposal（S8.2：提案卡接入 S7.5 confirm/reject 真实调用）", () => {
+describe("confirmProposal / rejectProposal（提案卡接入 confirm/reject 真实调用）", () => {
   it("confirm 成功 → status=confirmed + processing 复位（终态，按钮禁用由 status 驱动）", async () => {
     mocked.confirmProposal.mockResolvedValue({ confirmed: true, result: "char-9" });
     useChatStore.setState({ proposals: [makeProposal({ proposalId: "prop-1" })] });
@@ -1650,7 +1650,7 @@ describe("confirmProposal / rejectProposal（S8.2：提案卡接入 S7.5 confirm
     expect(useChatStore.getState().proposals).toEqual([]);
   });
 
-  it("其他错误（500 INTERNAL_ERROR 执行失败）→ 保持 pending 可重试 + toast 错误提示（U6 全局反馈）", async () => {
+  it("其他错误（500 INTERNAL_ERROR 执行失败）→ 保持 pending 可重试 + toast 错误提示（全局反馈）", async () => {
     mocked.confirmProposal.mockRejectedValue(
       new ApiError("INTERNAL_ERROR" as ErrorCode, "提案执行失败"),
     );
@@ -1887,7 +1887,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
   });
 });
 
-describe("项目切换联动（U5：清空消息/运行态 + 中止在途流）", () => {
+describe("项目切换联动（清空消息/运行态 + 中止在途流）", () => {
   it("打开项目（config null → id）→ 清空并自动加载会话列表并激活最近会话", async () => {
     mocked.listSessions.mockResolvedValue([sampleSession]);
     useChatStore.setState({ currentSessionId: "sess-old", sessions: [sampleSession] });

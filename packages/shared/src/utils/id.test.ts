@@ -22,7 +22,7 @@ describe("generateId", () => {
 });
 
 describe("前缀映射", () => {
-  it("实体类型前缀：char-/set-/loc-/hook-/ev-/tp-/ref-（ev- 时间轴事件；tp- 时间标签点 G2；ref- 参考资料）", () => {
+  it("实体类型前缀：char-/set-/loc-/hook-/ev-/tp-/ref-（ev- 时间轴事件；tp- 时间标签点；ref- 参考资料）", () => {
     expect(ENTITY_ID_PREFIX).toEqual({
       character: "char-",
       setting: "set-",

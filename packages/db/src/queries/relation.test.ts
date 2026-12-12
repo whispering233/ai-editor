@@ -115,7 +115,7 @@ describe("createRelation", () => {
     ).not.toThrow();
   });
 
-  it("relation_type 语法非法拒绝 → INVALID_RELATION_TYPE（自定义类型通过，卡片 8.2）", () => {
+  it("relation_type 语法非法拒绝 → INVALID_RELATION_TYPE（自定义类型通过）", () => {
     const { charA, charB } = seedBase();
     expectRelationError(
       () =>
@@ -422,7 +422,7 @@ describe("updateRelationMetadata", () => {
   });
 });
 
-describe("listDanglingRelations（S6.4 工具 find_orphan_elements 下沉）", () => {
+describe("listDanglingRelations（工具 find_orphan_elements 下沉）", () => {
   function purgeEntity(id: string): void {
     db.prepare("DELETE FROM entities WHERE id = ?").run(id);
   }

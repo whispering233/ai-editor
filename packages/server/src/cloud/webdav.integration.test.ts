@@ -246,7 +246,7 @@ describe("WebDAV 客户端 × 真 HTTP 服务", () => {
     expect(entries?.[1]?.lastModified).toMatch(/GMT$/);
   });
 
-  it("带路径前缀的 base（真 HTTP）：根条目剔除且 path 为 base 相对（oracle 卡 2 F2）", async () => {
+  it("带路径前缀的 base（真 HTTP）：根条目剔除且 path 为 base 相对", async () => {
     dav = await startFakeDav(root);
     mkdirSync(join(root, "dav", "nested", "ai-editor", "书-proj-x"), { recursive: true });
     writeFileSync(join(root, "dav", "nested", "ai-editor", "x.zip"), "PK");

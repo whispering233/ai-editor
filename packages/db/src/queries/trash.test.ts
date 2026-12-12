@@ -151,7 +151,7 @@ describe("purgeEntity（物理清除）", () => {
     expect(db.prepare("SELECT id FROM entities WHERE id = ?").get(row.id)).toBeDefined();
   });
 
-  it("未软删实体也可物理清除（本层不拦截——「仅回收站清理」语义由路由层 S4.3 拦截）", () => {
+  it("未软删实体也可物理清除（本层不拦截——「仅回收站清理」语义由路由层拦截）", () => {
     const row = createEntity(db, { type: "character", name: "直接清" });
     seedRelation(row.id);
     expect(purgeEntity(db, "character", row.id)).toBe(true);

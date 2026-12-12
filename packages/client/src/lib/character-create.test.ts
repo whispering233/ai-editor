@@ -143,7 +143,7 @@ describe("面板三选（空白 / 内置模板 / 从已有角色复制）", () =
     expect(panelFromTemplate("nope")).toEqual([]);
   });
 
-  it("内置模板清单含 blank + 至少两套可派生模板（卡 3.5 要求 ≥2 套）", () => {
+  it("内置模板清单含 blank + 至少两套可派生模板（要求 ≥2 套）", () => {
     const derivable = PANEL_TEMPLATES.filter((t) => t.id !== "blank");
     expect(derivable.length).toBeGreaterThanOrEqual(2);
     for (const template of derivable) expect(panelNodeCount(template.panel)).toBeGreaterThan(0);
@@ -171,7 +171,7 @@ describe("submitCharacterCreate（提交编排：校验失败不发请求）", (
     panel: [],
   };
 
-  it("校验失败 → 不调用 createEntity、不进入提交态（卡片 5.1 (h)）", async () => {
+  it("校验失败 → 不调用 createEntity、不进入提交态", async () => {
     let calls = 0;
     let startCalls = 0;
     let endCalls = 0;

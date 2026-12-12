@@ -101,7 +101,7 @@ describe("propose_reorder_timepoints run", () => {
     expect(result.summary).toBe("按时间标签语义排序 2 个时间点");
   });
 
-  it("不落盘：调用后时间点序零变化（与 S6.7 reorder_timepoints 对比的核心差异）", () => {
+  it("不落盘：调用后时间点序零变化（与 reorder_timepoints 对比的核心差异）", () => {
     const ids = seedTimepoints(["拂晓", "正午", "黄昏"]);
     runProposeReorderTimepoints(makeCtx(), { timepoint_ids: [ids[2], ids[0], ids[1]] });
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(ids);

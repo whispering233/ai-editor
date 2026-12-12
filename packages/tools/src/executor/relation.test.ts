@@ -46,7 +46,7 @@ function makeProposal(type: string, args: Record<string, unknown>): ReturnType<t
 }
 
 describe("add_relation", () => {
-  it("写路径：端点类型透传（S6.6 已派生 source_type/target_type），返回新 id（rel- 前缀）", () => {
+  it("写路径：端点类型透传（已派生 source_type/target_type），返回新 id（rel- 前缀）", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const result = executeAddRelation(
@@ -98,7 +98,7 @@ describe("add_relation", () => {
     expect(getRelation(temp.db, result.id as string, temp.dir)!.metadata).toEqual({ label: "x", extra: 1 });
   });
 
-  it("伏笔关系源端仅章（卡片 1.3 + 5.2）：executor 直写 db 也拦——非章节点/实体源端均拒", () => {
+  it("伏笔关系源端仅章：executor 直写 db 也拦——非章节点/实体源端均拒", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const char = createEntity(temp.db, { type: "character", name: "阿强" });

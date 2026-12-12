@@ -303,7 +303,7 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
     expect(body.data.relations).toEqual([]);
   });
 
-  it("relations 紧邻：建立关系后详情返回（S3.2 接入，camelCase + name 填充）", async () => {
+  it("relations 紧邻：建立关系后详情返回（camelCase + name 填充）", async () => {
     openProject();
     const { id: a } = await createCharacter(app, "张三");
     const { id: b } = await createCharacter(app, "李四");
@@ -461,7 +461,7 @@ const REF_BLOCKS = [
 const REF_BLOCKS_JSON = JSON.stringify(REF_BLOCKS);
 const REF_PLAIN_MD = "## 五行摘抄\n\n木曰曲直";
 
-describe("reference 参考资料（卡 12.7a：正文进 document_records）", () => {
+describe("reference 参考资料（正文进 document_records）", () => {
   async function createRef(app: Hono, body: Record<string, unknown>) {
     const res = await app.request("/api/v1/entity/reference", apiRequest("POST", body));
     return {
@@ -657,7 +657,7 @@ describe("reference 参考资料（卡 12.7a：正文进 document_records）", (
   });
 });
 
-describe("event 时间轴（C2）", () => {
+describe("event 时间轴", () => {
   async function createEvent(app: Hono, name: string, data?: Record<string, unknown>): Promise<{ id: string }> {
     const res = await app.request(`/api/v1/entity/event`, apiRequest("POST", { name, ...(data ? { data } : {}) }));
     expect(res.status).toBe(201);
@@ -725,7 +725,7 @@ describe("event 时间轴（C2）", () => {
     expect(after[after.length - 1]).toBe(e0);
   });
 
-  it("move：clamp 超大→末尾；负数被 schema 拒绝（z.min(0)，db 层 clamp 负数由 C1 测试覆盖）", async () => {
+  it("move：clamp 超大→末尾；负数被 schema 拒绝（z.min(0)，db 层 clamp 负数由测试覆盖）", async () => {
     openProject();
     const e0 = (await createEvent(app, "事件0")).id;
     const e2 = (await createEvent(app, "事件2")).id;
@@ -790,7 +790,7 @@ describe("event 时间轴（C2）", () => {
   });
 });
 
-describe("timepoint 时间轴（G2）", () => {
+describe("timepoint 时间轴", () => {
   async function createEvent(app: Hono, name: string): Promise<{ id: string }> {
     const res = await app.request(`/api/v1/entity/event`, apiRequest("POST", { name }));
     expect(res.status).toBe(201);

@@ -104,7 +104,7 @@ describe("设定页：详情紧凑页头（compact）", () => {
   });
 });
 
-describe("设定页：右侧详情收起（卡 4）", () => {
+describe("设定页：右侧详情收起", () => {
   it("桌面收起态：不渲染详情列（无「移入回收站」）、rail 全宽、「展开右侧详情」按钮在", () => {
     railHook.detailCollapsed = true;
     const html = render("s-1");

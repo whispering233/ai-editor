@@ -12,7 +12,7 @@ describe("@whispering233/ai-editor-db 入口冒烟", () => {
     expect(typeof m.SCHEMA_VERSION).toBe("number");
   });
 
-  it("导出 JSON 存储（T2.2）与迁移（B2）的真实 API", () => {
+  it("导出 JSON 存储与迁移的真实 API", () => {
     expect(typeof m.writeJsonAtomic).toBe("function");
     expect(typeof m.nowIso).toBe("function");
     expect(typeof m.readOutlineFile).toBe("function");

@@ -65,7 +65,7 @@ describe("add_delta", () => {
     });
   });
 
-  it("章级兜底：非章锚点（卷/场景）→ 抛错，不落库（卡片 1.5）", () => {
+  it("章级兜底：非章锚点（卷/场景）→ 抛错，不落库", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const changes = [{ field: "hp", op: "set", to: 1 }];
@@ -81,7 +81,7 @@ describe("add_delta", () => {
     expect(listDeltasByTarget(temp.db, char.id, temp.dir)).toHaveLength(0);
   });
 
-  it("事实字段兜底：hook + status 非 set → 抛错且不落库（卡片 5.4）", () => {
+  it("事实字段兜底：hook + status 非 set → 抛错且不落库", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
     const rejected: DeltaChange[] = [
@@ -115,7 +115,7 @@ describe("add_delta", () => {
     expect(listDeltasByTarget(temp.db, hook.id, temp.dir)).toHaveLength(2);
   });
 
-  it("character 已移除字段兜底：status/abilities → 抛错且不落库；自定义字段与面板叶子不受影响（卡片 5.5）", () => {
+  it("character 已移除字段兜底：status/abilities → 抛错且不落库；自定义字段与面板叶子不受影响", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强", data: { alias: "影" } });
     for (const field of ["status", "abilities"] as const) {

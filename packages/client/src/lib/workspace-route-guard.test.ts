@@ -123,7 +123,7 @@ describe("小说工作区的反向守卫（kind = novel）", () => {
   });
 });
 
-describe("渲染前判定的输入（卡 8 收尾：被挡下的 hash 不挂载目标页面）", () => {
+describe("渲染前判定的输入（被挡下的 hash 不挂载目标页面）", () => {
   it("练习态手输 `#/outline` / `#/characters` / `#/trash` / `#/overview` → 全部指向 `#/practice`", () => {
     for (const hash of ["#/outline", "#/characters", "#/trash", "#/overview"]) {
       expect(workspaceRedirectPath("practice", route(hash)), hash).toBe(PRACTICE_REDIRECT_PATH);

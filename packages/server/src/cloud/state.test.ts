@@ -140,7 +140,7 @@ describe("云端配置写入（合并写 + 0600）", () => {
     expect(configuredDeviceName()).toBe("苹果本");
   });
 
-  it("凭据三件套要么齐、要么全无：url 与 username 皆空 ⇒ password 一并丢弃（oracle 卡 2 F3）", () => {
+  it("凭据三件套要么齐、要么全无：url 与 username 皆空 ⇒ password 一并丢弃", () => {
     writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "SECRET-PW" });
     writeCloudConfig({ url: "", username: "" });
     expect(JSON.stringify(readCloudFile())).not.toContain("SECRET-PW");

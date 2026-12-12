@@ -504,7 +504,7 @@ describe("find_hook_opportunities", () => {
     expect(byCategory.get("character_growth")).toContain("场景一");
   });
 
-  it("软删场景不计入分母、不当选最典型（卡片 1.8）", () => {
+  it("软删场景不计入分母、不当选最典型", () => {
     seedBase();
     const tree = readOutlineFile(temp.dir);
     const sc1 = findOutlineNode(tree, "sc-1")!;
@@ -524,7 +524,7 @@ describe("find_hook_opportunities", () => {
     );
   });
 
-  it("全章场景均软删 → R3/R4 不触发（分母为空，卡片 1.8）", () => {
+  it("全章场景均软删 → R3/R4 不触发（分母为空）", () => {
     seedBase();
     const tree = readOutlineFile(temp.dir);
     const sc1 = findOutlineNode(tree, "sc-1")!;
@@ -540,7 +540,7 @@ describe("find_hook_opportunities", () => {
     expect(categories).not.toContain("character_growth");
   });
 
-  it("软删场景上的 plants/appears_in 不参与 R1/R2（subtreeIds 可见性口径锁，卡片 1.8）", () => {
+  it("软删场景上的 plants/appears_in 不参与 R1/R2（subtreeIds 可见性口径锁）", () => {
     seedBase();
     const c1 = createEntity(temp.db, { type: "character", name: "甲" }).id;
     const c2 = createEntity(temp.db, { type: "character", name: "乙" }).id;
@@ -662,7 +662,7 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     expect(after.dormancy).toBe(0);
   });
 
-  it("current_position 推进：指标随写作进度变化（与 S6.4 孤儿工具同口径）", () => {
+  it("current_position 推进：指标随写作进度变化（与孤儿工具同口径）", () => {
     seedBase("sc-1");
     const hookId = makeHook("身世之谜", { status: "progressing", half_life: 2 });
     plant(hookId, "sc-1");
@@ -687,7 +687,7 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     expect(fallback.current_chapter).toBe(3);
   });
 
-  it("末章软删 → 当前章基准取最后一个未软删章（不再虚报进度一章，卡片 2.7）", () => {
+  it("末章软删 → 当前章基准取最后一个未软删章（不再虚报进度一章）", () => {
     seedBase(null);
     const hookId = makeHook("身世之谜", { status: "progressing", half_life: 1 });
     plant(hookId, "ch-1");

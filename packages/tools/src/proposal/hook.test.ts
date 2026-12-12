@@ -84,7 +84,7 @@ describe("propose_create_hook", () => {
     expect(proposal.references).toEqual([{ kind: "outline_node", id: "ch-1", updated_at: T0 }]);
   });
 
-  it("不落盘：实体表零新增（S6.7 对比核心差异）；埋设节点不存在/软删 → 抛错", () => {
+  it("不落盘：实体表零新增（对比核心差异）；埋设节点不存在/软删 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     runProposeCreateHook(makeCtx(), { name: "玉佩来历", plant_at_node_id: "ch-1" });
     expect(listEntities(temp.db, { type: "hook", limit: 200 }).items).toHaveLength(0);
@@ -93,7 +93,7 @@ describe("propose_create_hook", () => {
     expect(() => runProposeCreateHook(makeCtx(), { name: "x", plant_at_node_id: "ch-1" })).toThrow(/大纲节点不存在或已软删/);
   });
 
-  it("伏笔锚点仅章（卡片 1.3）：场景/卷埋设节点 → 抛错", () => {
+  it("伏笔锚点仅章：场景/卷埋设节点 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     expect(() => runProposeCreateHook(makeCtx(), { name: "x", plant_at_node_id: "sc-1" })).toThrow(/伏笔锚点须为章/);
     expect(() => runProposeCreateHook(makeCtx(), { name: "x", plant_at_node_id: "vol-1" })).toThrow(/伏笔锚点须为章/);
@@ -139,7 +139,7 @@ describe("propose_advance_hook / propose_resolve_hook", () => {
     expect(resolve.references).toEqual(advance.references);
   });
 
-  it("不落盘：实体与关系表零变化（确认后的复合写 delta+relations 属 S6.7）", () => {
+  it("不落盘：实体与关系表零变化（确认后的复合写 delta+relations）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = seedHook();
     runProposeAdvanceHook(makeCtx(), { hook_id: hook.id, node_id: "ch-1", description: "玉佩现身" });

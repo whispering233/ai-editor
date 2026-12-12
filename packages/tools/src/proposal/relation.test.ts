@@ -77,7 +77,7 @@ describe("propose_add_relation", () => {
     expect(refOutlineNode(node)).toEqual({ kind: "outline_node", id: "sc-1", updated_at: T0 });
   });
 
-  it("伏笔锚点仅章（卡片 1.3）：plants 源端章 → 通过；场景/卷 → 抛错；非伏笔关系不受限", () => {
+  it("伏笔锚点仅章：plants 源端章 → 通过；场景/卷 → 抛错；非伏笔关系不受限", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const ok = runProposeAddRelation(makeCtx(), { source: "ch-1", target: hook.id, type: "plants" });
@@ -88,7 +88,7 @@ describe("propose_add_relation", () => {
     expect(runProposeAddRelation(makeCtx(), { source: char.id, target: "sc-1", type: "appears_in" }).proposal_id).toMatch(/^prop_/);
   });
 
-  it("反向伏笔关系收口（卡片 5.2）：源端为实体（→ 节点 / → hook）一律拒绝", () => {
+  it("反向伏笔关系收口：源端为实体（→ 节点 / → hook）一律拒绝", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
@@ -129,7 +129,7 @@ describe("propose_add_relation", () => {
     expect(result.proposal_id.startsWith("prop_")).toBe(true);
   });
 
-  it("不落盘：调用后关系表零新增（S6.7 对比核心差异）", () => {
+  it("不落盘：调用后关系表零新增（对比核心差异）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });

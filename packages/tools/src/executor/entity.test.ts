@@ -114,7 +114,7 @@ describe("delete_entity", () => {
 });
 
 describe("signal", () => {
-  it("执行类是短同步事务，无 signal 参数（中止检查由 S7.5 确认路由承担——见 executor/types.ts 注释）", () => {
+  it("执行类是短同步事务，无 signal 参数（中止检查由确认路由承担）", () => {
     const result = executeCreateEntity(makeCtx(), makeProposal("propose_create_entity", { type: "setting", name: "宗门" }));
     expect(getEntity(temp.db, result.id as string)!.name).toBe("宗门");
   });

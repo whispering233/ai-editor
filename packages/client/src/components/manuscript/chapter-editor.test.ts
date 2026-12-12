@@ -57,7 +57,7 @@ describe("单章 TXT 导出（exportPlainText）", () => {
   });
 });
 
-describe("页头「回填本章摘要」（C2）", () => {
+describe("页头「回填本章摘要」", () => {
   function summaryButtonSource(): string {
     const label = chapterEditor.indexOf('aria-label="回填本章摘要"');
     expect(label).toBeGreaterThan(-1);

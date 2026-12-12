@@ -118,7 +118,7 @@ describe("formatTextLength（字数文案：0 不显示）", () => {
   });
 });
 
-describe("formatSavedAt（保存时刻文案：本地 HH:MM，卡 13.6）", () => {
+describe("formatSavedAt（保存时刻文案：本地 HH:MM）", () => {
   it("个位数小时/分钟两位补零", () => {
     expect(formatSavedAt(new Date(2026, 8, 1, 9, 5))).toBe("09:05");
   });
@@ -174,7 +174,7 @@ describe("detachedSaveFailureMessage（卸载后保存失败的 toast 文案）"
   });
 });
 
-describe("hasVisibleOverlay（专注模式 Esc 的开层守卫，卡 13.4）", () => {
+describe("hasVisibleOverlay（专注模式 Esc 的开层守卫）", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });

@@ -171,7 +171,7 @@ function openScratchProject(subdir: string, chapters: number, deltasPerChapter: 
   };
 }
 
-describe("computeState 批量化（卡 2.6：一次批量取数取代逐章查询）", () => {
+describe("computeState 批量化（一次批量取数取代逐章查询）", () => {
   it("SQL 语句数不随章数增长：2 章与 6 章项目语句数相同（护栏——逐章口径会随章数线性增长）", () => {
     const small = openScratchProject("small", 2, 1);
     const large = openScratchProject("large", 6, 1);

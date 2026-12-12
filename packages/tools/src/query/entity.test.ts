@@ -67,7 +67,7 @@ describe("search_entities", () => {
     return { charA: a.id, charB: b.id, charC: c.id };
   }
 
-  it("名称模糊匹配 + 摘要结构（character → role；2026-09 卡片 2.1：status 不再进摘要）", () => {
+  it("名称模糊匹配 + 摘要结构（character → role；status 不再进摘要）", () => {
     const { charA, charB, charC } = seedSearch();
     const result = runSearchEntities(makeCtx(), { type: "character", query: "阿强" });
     expect(result.items.map((i) => i.id).sort()).toEqual([charA, charC].sort());

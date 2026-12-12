@@ -65,7 +65,7 @@ describe("小说分区的新建表单（练习分区没有新建入口）", () =
   });
 });
 
-describe("练习分区 = 预置作家卡（卡 6）", () => {
+describe("练习分区 = 预置作家卡", () => {
   it("卡片合并口径只有一处：practiceAuthorCards（未识别 authorId 的存量工作区不列出）", () => {
     expect(dashboard).toContain("practiceAuthorCards(bookshelf?.books ?? null)");
     expect(dashboard).toContain("practiceCards.map((card)");
@@ -140,7 +140,7 @@ describe("练习工作区的入口落点（不开项目概览）", () => {
     expect(routeGuard).not.toMatch(/export function use[A-Z]/);
   });
 
-  it("练习列表页走 lib/api 的封装（不自建 fetch；`/practice/*` 调用属卡 4，端点契约在 lib/api.ts）", () => {
+  it("练习列表页走 lib/api 的封装（不自建 fetch；`/practice/*` 端点契约在 lib/api.ts）", () => {
     expect(practicePage).toContain('from "../lib/api"');
     expect(practicePage).not.toContain("fetch(");
   });

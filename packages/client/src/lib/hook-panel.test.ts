@@ -305,7 +305,7 @@ describe("lastChapterNode（锚点仅章：先序最后章）", () => {
 });
 
 describe("复合写请求构造", () => {
-  it("buildStatusDeltaChange：op=set + to 目标状态（不声明 from——物化事实字段，卡 1.9）", () => {
+  it("buildStatusDeltaChange：op=set + to 目标状态（不声明 from——物化事实字段）", () => {
     expect(buildStatusDeltaChange("progressing")).toEqual({
       field: "status",
       op: "set",

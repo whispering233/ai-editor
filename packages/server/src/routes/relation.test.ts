@@ -108,7 +108,7 @@ describe("POST /relation 创建", () => {
     await expectHttpError(app, row);
   });
 
-  it("自定义类型（非预定义但语法合法）→ 201 原样落库（卡片 8.2）", async () => {
+  it("自定义类型（非预定义但语法合法）→ 201 原样落库", async () => {
     const { app, charA, charB } = await seed();
     const { status, body } = await createRel(app, {
       source_type: "character",
@@ -198,7 +198,7 @@ describe("POST /relation 创建", () => {
     expect(meta.description).toBeUndefined();
   });
 
-  it("反向伏笔关系收口（卡片 5.2）：源端非章大纲节点（实体 → 节点 / 实体 → hook）一律 400", async () => {
+  it("反向伏笔关系收口：源端非章大纲节点（实体 → 节点 / 实体 → hook）一律 400", async () => {
     const { app, sc1 } = await seed();
     const project = getCurrentProject()!;
     const hook = createEntity(project.db, { type: "hook", name: "身世之谜" });
@@ -235,7 +235,7 @@ describe("POST /relation 创建", () => {
     expect(ally.status).toBe(201);
   });
 
-  it("伏笔锚点仅章（卡片 1.3）：章源端 → 201；场景/卷源端 → 400 VALIDATION_ERROR", async () => {
+  it("伏笔锚点仅章：章源端 → 201；场景/卷源端 → 400 VALIDATION_ERROR", async () => {
     const { app, sc1 } = await seed();
     const project = getCurrentProject()!;
     const hook = createEntity(project.db, { type: "hook", name: "身世之谜" });
@@ -294,7 +294,7 @@ describe("POST /relation 创建", () => {
     expect(missing.body.error.message).toContain("sc-999");
   });
 
-  it("occurs_at 1:n（G2）：重复挂载 → 409 EVENT_ALREADY_MOUNTED；换时间点挂载需先删旧关系", async () => {
+  it("occurs_at 1:n：重复挂载 → 409 EVENT_ALREADY_MOUNTED；换时间点挂载需先删旧关系", async () => {
     const { app } = await seed();
     const project = getCurrentProject()!;
     const tpA = createEntity(project.db, { type: "timepoint", name: "第二天黄昏" });
@@ -570,7 +570,7 @@ describe("PUT /relation/:id 更新元数据", () => {
   });
 });
 
-describe("occurs_at 1:n 挂载（G2）", () => {
+describe("occurs_at 1:n 挂载", () => {
   function seedTimepointEvent(): { app: Hono; tp0: string; tp1: string; ev: string } {
     const project = cycle.open(createTestBook());
     const tp0 = createEntity(project.db, { type: "timepoint", name: "拂晓" });

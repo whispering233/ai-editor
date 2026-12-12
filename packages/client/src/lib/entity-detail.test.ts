@@ -62,11 +62,11 @@ describe("detailFieldsForType", () => {
     expect(fields.find((f) => f.key === "half_life")?.control).toBe("number");
   });
 
-  it("event：description/tags——G2 移除 time_label（时间标签 = 时间点挂载）", () => {
+  it("event：description/tags——移除 time_label（时间标签 = 时间点挂载）", () => {
     expect(detailFieldsForType("event").map((f) => f.key)).toEqual(["description", "tags"]);
   });
 
-  it("timepoint（G2 时间标签点）：data 空——无字段配置（名称 = 时间标签文本，仅名称可编辑）", () => {
+  it("timepoint（时间标签点）：data 空——无字段配置（名称 = 时间标签文本，仅名称可编辑）", () => {
     expect(detailFieldsForType("timepoint")).toEqual([]);
   });
 });
