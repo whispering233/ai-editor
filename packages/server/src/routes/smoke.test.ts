@@ -80,6 +80,14 @@ interface SseFrame {
   data: unknown;
 }
 
+function parseFrameData(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
 function parseSseFrame(raw: string): SseFrame | null {
   let event = "message";
   const dataLines: string[] = [];
@@ -93,12 +101,7 @@ function parseSseFrame(raw: string): SseFrame | null {
   }
   if (dataLines.length === 0) return null;
   const text = dataLines.join("\n");
-  let data: unknown = text;
-  try {
-    data = JSON.parse(text);
-  } catch {
-  }
-  return { event, data };
+  return { event, data: parseFrameData(text) };
 }
 
 async function readSseFrames(res: Response, timeoutMs = 5000): Promise<SseFrame[]> {

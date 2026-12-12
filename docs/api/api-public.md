@@ -51,7 +51,7 @@
 
 ## 响应自检与坏值兜底（服务端内部错误）
 
-- **响应自检**：端点的响应一律过 shared schema 自检，**唯一实现 = 服务端 `middleware/error.ts` 的 `okParsed`**。解析失败 = 服务端构造的响应不符合契约，属**我们自己的 bug ⇒ 必须转 500 `INTERNAL_ERROR`**，不能让 `ZodError` 冒泡——`errorHandler` 会把 `ZodError` 一律当入参校验错误转 400，那会把「我们自己的 bug」报成「用户参数错」。
+- **响应自检**：端点的成功响应一律过 shared schema 自检，**运行时检查的唯一实现 = 服务端 `middleware/error.ts` 的 `okParsed`**（编译期保证的那条出口见下条）。解析失败 = 服务端构造的响应不符合契约，属**我们自己的 bug ⇒ 必须转 500 `INTERNAL_ERROR`**，不能让 `ZodError` 冒泡——`errorHandler` 会把 `ZodError` 一律当入参校验错误转 400，那会把「我们自己的 bug」报成「用户参数错」。
 - **校验不改数据**：`okParsed` 只判定、不改造，出网的是路由构造的那个对象——**schema 未声明的字段照常出网**（不做剪枝），所以「schema 漏声明」不会静默丢字段，只会让自检少一层意思。可选 `status` 参数让非 200 的成功响应（如 201 创建）也走同一自检。
 - **两条出口**：路由层只有两种成功响应写法——`okParsed(c, schema, payload, label, status?)`（运行时由 shared `*ResSchema` 保证）与 `okShared<T>(payload)`（编译期由**调用点显式写出的类型**保证，通常是 shared 类型或由 shared 成员类型组合而成）；`ok()` 本身不再对路由可见。守卫 = `response-contract.test.ts`：`routes/**` 内出现 `c.json(ok(`、手写 `{ success: true, … }`、或省略类型实参的 `okShared(` 即红。
 - **豁免账目**（服务端响应已被 shared 类型注解、客户端读同一个类型 ⇒ 编译期已保证，不再重复建 runtime 镜像）：cloud `GET /status`（`CloudStatus`）/ `POST /pull`（`CloudPullResult`）/ `PUT /config`（`CloudConfigPutResult`）/ `POST /push`（`CloudPushResult`）/ `POST /test`（`CloudTestResult`）；project `GET /config`（`ProjectConfig`）与 `GET /backups` / `POST /backup` / `POST /backup/rename`（`BackupEntry`）；outline `GET /`（`OutlineTree`）。
