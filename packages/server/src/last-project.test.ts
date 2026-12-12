@@ -1,4 +1,3 @@
-// 创作根偏好（last-project.ts）单测：lastProject 读写 + 合并语义 + 容错
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -33,13 +32,13 @@ afterEach(() => {
 describe("lastProject 读写", () => {
   it("无配置文件 / 无该键 / 键非字符串 → null（待命语义）", () => {
     const root = makeTmpDir();
-    expect(readLastProject(root)).toBeNull(); // 文件不存在
+    expect(readLastProject(root)).toBeNull();
     writeRootConfig(root, JSON.stringify({ debug: { enabled: true } }));
-    expect(readLastProject(root)).toBeNull(); // 只有 debug 段
+    expect(readLastProject(root)).toBeNull();
     writeRootConfig(root, JSON.stringify({ [LAST_PROJECT_KEY]: 42 }));
-    expect(readLastProject(root)).toBeNull(); // 类型不符
+    expect(readLastProject(root)).toBeNull();
     writeRootConfig(root, "not json");
-    expect(readLastProject(root)).toBeNull(); // 非法 JSON
+    expect(readLastProject(root)).toBeNull();
   });
 
   it("写入后读回同一路径，且不碰同文件其他键（debug 段）", () => {
@@ -66,7 +65,6 @@ describe("lastProject 读写", () => {
 
   it("写入失败静默（创作根不可写：只读父目录）", () => {
     const root = makeTmpDir();
-    // .ai-editor 是文件（非目录）→ mkdir 失败 → 静默；调用方（open 流程）不受影响
     writeFileSync(join(root, ".ai-editor"), "占位", "utf8");
     expect(() => writeLastProject(root, "/books/新")).not.toThrow();
   });
@@ -81,15 +79,15 @@ describe("lastProject 读写", () => {
 
   it("clearLastProject：无该键 / 无文件 / 非法 JSON / 不可写 → 静默", () => {
     const root = makeTmpDir();
-    expect(() => clearLastProject(root)).not.toThrow(); // 文件不存在
+    expect(() => clearLastProject(root)).not.toThrow();
     writeRootConfig(root, JSON.stringify({ debug: { enabled: true } }));
-    clearLastProject(root); // 无该键 → 不写盘
+    clearLastProject(root);
     expect(readRootConfig(root)).toEqual({ debug: { enabled: true } });
     const broken = makeTmpDir();
     writeRootConfig(broken, "{ 坏文件");
     expect(() => clearLastProject(broken)).not.toThrow();
     const unwritable = makeTmpDir();
-    writeFileSync(join(unwritable, ".ai-editor"), "占位", "utf8"); // .ai-editor 被文件占住 → mkdir 失败
+    writeFileSync(join(unwritable, ".ai-editor"), "占位", "utf8");
     expect(() => clearLastProject(unwritable)).not.toThrow();
   });
 });

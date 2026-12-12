@@ -1,8 +1,3 @@
-// 测试装配基座：内存版最小 WebDAV 服务端（stub 全局 fetch）——真 HTTP 造不出「残留 `.tmp-` / 别人手放的文件 / 指定路径 403」这些组合。
-// 协议细节（MKCOL 父目录缺失 409、`Overwrite: F` 412、DELETE / MOVE 404）按 WebDAV 语义给。
-// **变体靠数据表达、不加开关**：失败注入直接改返回对象上的 `deleteFailure` / `moveFailure`（缺省 null = 不注入），零注入时行为与没有这两个字段一致。
-// `getlastmodified` 取节点自己的 mtime，`cloud/webdav.ts` 只原样解析、不消费（集合与时间戳都以文件名为准）。见 docs/design/build.md §测试装配。
-
 import { vi } from "vitest";
 
 export interface FakeDavNode {
@@ -13,24 +8,17 @@ export interface FakeDavNode {
 
 export interface FakeDavCall {
   method: string;
-  /** 相对云盘根的路径（"" = 根） */
   path: string;
-  /** MOVE 的目标路径（其它动词没有） */
   destination?: string;
 }
 
 export interface FakeDav {
-  /** 云盘状态：相对云盘根的路径（"" = 根）→ 节点 */
   store: Map<string, FakeDavNode>;
-  /** 按发生顺序记录的请求（断言「一次推送」与「零网络请求」） */
   calls: FakeDavCall[];
-  /** 命中路径的 DELETE 返回 403（缺省不注入） */
   deleteFailure: ((rel: string) => boolean) | null;
-  /** 命中 (rel, destination) 的 MOVE 返回 403（缺省不注入） */
   moveFailure: ((rel: string, destination: string) => boolean) | null;
 }
 
-/** 绝对 URL → 相对云盘根的路径（请求路径 = base + `/ai-editor` + relPath） */
 function relOfUrl(base: string, input: string): string {
   const pathname = new URL(input).pathname;
   const basePath = `${new URL(base).pathname.replace(/\/+$/, "")}/ai-editor`;
@@ -42,7 +30,6 @@ function relOfUrl(base: string, input: string): string {
     .join("/");
 }
 
-/** 相对路径 → PROPFIND 里的 href（逐段百分号编码；目录带尾斜杠） */
 function hrefOf(base: string, rel: string, isDir: boolean): string {
   const basePath = new URL(base).pathname.replace(/\/+$/, "");
   const encoded = rel
@@ -53,7 +40,6 @@ function hrefOf(base: string, rel: string, isDir: boolean): string {
   return encoded === "" ? `${basePath}/` : `${basePath}/${encoded}${isDir ? "/" : ""}`;
 }
 
-/** 目录自身 + 直接子项的 multistatus（Depth: 1 口径） */
 function propfindXml(base: string, store: Map<string, FakeDavNode>, rel: string): string {
   const self = store.get(rel);
   if (self === undefined) return "";
@@ -79,7 +65,6 @@ function propfindXml(base: string, store: Map<string, FakeDavNode>, rel: string)
   return `<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">${responses}</d:multistatus>`;
 }
 
-/** 装载内存 DAV 到全局 fetch（base = 云盘根配置值） */
 export function stubFakeDav(base: string): FakeDav {
   const dav: FakeDav = {
     store: new Map([["", { isDir: true, bytes: new Uint8Array(), mtime: Date.now() }]]),
@@ -135,7 +120,6 @@ export function stubFakeDav(base: string): FakeDav {
         }
         dav.store.delete(rel);
         dav.store.set(destination, node);
-        // 目录改名：连同子孙一起搬（本套用例不用，但保持语义正确）
         for (const key of [...dav.store.keys()]) {
           if (key.startsWith(`${rel}/`)) {
             const moved = `${destination}${key.slice(rel.length)}`;

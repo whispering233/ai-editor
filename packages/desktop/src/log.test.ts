@@ -1,4 +1,3 @@
-// 日志模块单测：格式化（Error / 对象 / 多参 / 截断）与「同时写 stdout 与文件」的拦截行为。
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,12 +33,10 @@ describe("formatLogArgs", () => {
   });
 
   it("logFilePath 落在 userData 的 logs 子目录", () => {
-    // `join()` 在 Windows 出反斜杠：断言只关心逻辑路径
     expect(logFilePath("/ud").replaceAll("\\", "/")).toBe("/ud/logs/ai-editor.log");
   });
 });
 
-/** 拦截 console 三方法并把 stdout 调用记入数组，返回还原函数 */
 function stubConsole(): { stdout: unknown[][]; restore: () => void } {
   const stdout: unknown[][] = [];
   const original = { log: console.log, warn: console.warn, error: console.error };

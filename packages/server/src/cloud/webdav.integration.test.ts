@@ -1,9 +1,3 @@
-// 云端存档集成测试：对**真的 HTTP 服务**跑 WebDAV 客户端与 `/cloud/test` 端点
-//
-// 为什么需要：单测（`webdav.test.ts`）用 stub 的 fetch 覆盖协议与错误映射；本文件起一个最小
-// WebDAV 服务（node:http + 真文件系统）验证「真 HTTP 往返」：URL 编码（中文书名）、邮箱风格
-// 用户名、Basic 认证、目录列举、MKCOL/PUT/DELETE、以及 `/cloud/test` 的读+写探测结果。
-// 本机无 rclone / wsgidav（已确认），故用最小自建服务——它只服务本测试文件，不入包。
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -47,33 +41,25 @@ const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
 const USER = "me@example.com";
 const PASSWORD = "app-password-秘密值";
 
-// ============ 最小 WebDAV 服务（仅本测试用） ============
-
 interface FakeDavOptions {
   username?: string;
   password?: string;
-  /** 非空时，PUT 一律返回该状态码（配额用例） */
   putStatus?: number;
-  /** 非空时，MKCOL 的目标名超过该长度 → 400 IllegalArgument（模拟坚果云 "sandbox name is too long"） */
   mkcolRejectLongNames?: number;
 }
 
 interface FakeDav {
-  /** `http://127.0.0.1:<port>/dav` */
   url: string;
   close: () => Promise<void>;
-  /** 已处理的请求（method + 目标路径）——断言「零上传」这类行为用 */
   calls: Array<{ method: string; path: string }>;
 }
 
-/** 把请求 URL 映射到根目录下的真实路径（越界 → null，防穿越） */
 function resolveTarget(davRoot: string, rawUrl: string): string | null {
   const pathname = decodeURIComponent(new URL(rawUrl, "http://placeholder").pathname);
   const target = resolve(davRoot, `.${pathname}`);
   return target === davRoot || target.startsWith(`${davRoot}/`) ? target : null;
 }
 
-/** 目录列举响应（含自身条目；href 逐段百分号编码 + 集合带尾斜杠，与真实服务器一致） */
 function propfindXml(davRoot: string, target: string): string {
   const entries: Array<{ abs: string; isDir: boolean }> = [
     { abs: target, isDir: true },
@@ -96,11 +82,10 @@ function propfindXml(davRoot: string, target: string): string {
   return `<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">${responses}</d:multistatus>`;
 }
 
-/** 启动最小 WebDAV 服务（根 = `<root>/dav`） */
 async function startFakeDav(root: string, options: FakeDavOptions = {}): Promise<FakeDav> {
   const username = options.username ?? USER;
   const password = options.password ?? PASSWORD;
-  const davRoot = join(root, "dav"); // HTTP 挂载点（与客户端拼的 `ai-editor` 工作根无关）
+  const davRoot = join(root, "dav");
   mkdirSync(davRoot, { recursive: true });
 
   const calls: Array<{ method: string; path: string }> = [];
@@ -203,7 +188,6 @@ async function startFakeDav(root: string, options: FakeDavOptions = {}): Promise
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const port = (server.address() as AddressInfo).port;
   return {
- // 假服务的根就是 davRoot（无 URL 前缀）：需要前缀的用例自行拼子路径（`${url}/ai-editor`）
     url: `http://127.0.0.1:${port}`,
     calls,
     close: () =>
@@ -212,8 +196,6 @@ async function startFakeDav(root: string, options: FakeDavOptions = {}): Promise
       }),
   };
 }
-
-// ============ 集成用例 ============
 
 let root: string;
 let dav: FakeDav | null = null;
@@ -233,11 +215,10 @@ afterEach(async () => {
     dav = null;
   }
   initCloudState(null);
-  setProjectRoot(null); // 创作根是模块级状态（用例内注入，用后复位）
+  setProjectRoot(null);
   rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
-/** 配置云盘指向当前假服务（走真实端点，顺带覆盖写入路径） */
 async function configure(url: string, password: string = PASSWORD) {
   const res = await app.request("/api/v1/cloud/config", {
     method: "PUT",
@@ -250,7 +231,7 @@ async function configure(url: string, password: string = PASSWORD) {
 describe("WebDAV 客户端 × 真 HTTP 服务", () => {
   it("list() 真往返：中文名 / 百分号编码 / size / 集合判定（真实 PROPFIND 解析）", async () => {
     dav = await startFakeDav(root);
-    const davRoot = join(root, "dav", "ai-editor"); // 工作根（`<云盘根>/ai-editor`）
+    const davRoot = join(root, "dav", "ai-editor");
     mkdirSync(join(davRoot, "斗破苍穹-proj-x"), { recursive: true });
     writeFileSync(join(davRoot, "斗破苍穹-proj-x", "20260813-101530123-自动-苹果本-人物32-设定58-章120.zip"), "zip-bytes");
     writeFileSync(join(davRoot, "斗破苍穹-proj-x", ".tmp-半截.zip"), "");
@@ -267,7 +248,6 @@ describe("WebDAV 客户端 × 真 HTTP 服务", () => {
 
   it("带路径前缀的 base（真 HTTP）：根条目剔除且 path 为 base 相对（oracle 卡 2 F2）", async () => {
     dav = await startFakeDav(root);
-    // 配置值 = 用户云盘根下的自定义前缀（`nested`）；客户端的 base 是 `<配置值>/ai-editor`
     mkdirSync(join(root, "dav", "nested", "ai-editor", "书-proj-x"), { recursive: true });
     writeFileSync(join(root, "dav", "nested", "ai-editor", "x.zip"), "PK");
     const client = createWebdavClient({
@@ -283,32 +263,28 @@ describe("WebDAV 客户端 × 真 HTTP 服务", () => {
   it("mkcol（幂等）/ put / remove 真往返；根目录不存在时 404 → 创建", async () => {
     dav = await startFakeDav(root);
     const client = createWebdavClient({ url: dav.url, username: USER, password: PASSWORD, timeoutMs: 5000 });
-    // 工作根先建出来（真实流程：/cloud/test 或 push 的「建根」步骤；MKCOL 不递归，父缺失时服务器回 409）
     expect(await client.list("")).toBeNull();
     expect(await client.mkcol("")).toBe(true);
-    // 目录不存在 → list null → mkcol 创建 → 再列得空
     expect(await client.list("新书-proj-y")).toBeNull();
     expect(await client.mkcol("新书-proj-y")).toBe(true);
-    expect(await client.mkcol("新书-proj-y")).toBe(false); // 已存在
+    expect(await client.mkcol("新书-proj-y")).toBe(false);
     expect(await client.list("新书-proj-y")).toEqual([]);
-    // 上传 + 删除（真字节与真文件）
     await client.put("新书-proj-y/a.zip", new TextEncoder().encode("PK"));
     expect(statSync(join(root, "dav", "ai-editor", "新书-proj-y", "a.zip")).size).toBe(2);
     await client.remove("新书-proj-y/a.zip");
     expect(existsSync(join(root, "dav", "ai-editor", "新书-proj-y", "a.zip"))).toBe(false);
-    await expect(client.remove("新书-proj-y/a.zip")).resolves.toBeUndefined(); // 幂等
+    await expect(client.remove("新书-proj-y/a.zip")).resolves.toBeUndefined();
   });
 });
 
 describe("POST /api/v1/cloud/test × 真 HTTP 服务", () => {
   it("读 + 写探测通过：200 {connected:true, created:false}，服务端不留临时文件", async () => {
     dav = await startFakeDav(root);
-    mkdirSync(join(root, "dav", "ai-editor"), { recursive: true }); // 工作根预先存在 → created:false
+    mkdirSync(join(root, "dav", "ai-editor"), { recursive: true });
     await configure(dav.url);
     const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({ connected: true, baseUrl: dav.url, created: false });
-    // 写探测的临时文件已被删除（不留垃圾）
     expect(readdirSync(join(root, "dav", "ai-editor"))).toEqual([]);
   });
 
@@ -317,7 +293,6 @@ describe("POST /api/v1/cloud/test × 真 HTTP 服务", () => {
     const nested = `${dav.url}/nested`;
     await configure(nested);
     const res = await app.request("/api/v1/cloud/test", { method: "POST", headers: HOST_HEADERS });
-    // baseUrl 回显**用户的云盘根**（配置值）；实际读写发生在 `<配置值>/ai-editor` 下
     expect((await res.json()).data).toMatchObject({ connected: true, created: true, baseUrl: nested });
     expect(existsSync(join(root, "dav", "nested", "ai-editor"))).toBe(true);
     expect(readdirSync(join(root, "dav", "nested", "ai-editor"))).toEqual([]);
@@ -353,9 +328,6 @@ describe("POST /api/v1/cloud/test × 真 HTTP 服务", () => {
   });
 });
 
-// ============ 推送端到端（真 HTTP + 真文件系统） ============
-
-/** 造一个真项目（三文件 + sessions/），返回可直接喂给 pushBackup 的上下文 */
 function makeProjectFixture(id: string, name: string): { project: ProjectContext; dir: string } {
   const dir = mkdtempSync(join(tmpdir(), "ai-editor-push-"));
   writeProjectFile(dir, {
@@ -385,10 +357,9 @@ describe("pullBackup × 真 HTTP 服务", () => {
     mkdirSync(join(dir, ".backups"), { recursive: true });
     const { writeBackup } = await import("../backup.js");
     const { pullBackup } = await import("./sync.js");
-    writeBackup(project, { kind: "manual" }); // 先生成一份本地备份
-    const pushed = await pushBackup(project); // 推上去（云端 head = 本机这份）
+    writeBackup(project, { kind: "manual" });
+    const pushed = await pushBackup(project);
 
-    // 本机改动：改了已有会话文件 + 新增一份本机独有会话（会话是纯本地目录 → 拉取不碰）
     const sessDir = join(dir, "sessions");
     writeFileSync(join(sessDir, "s1.jsonl"), "本机改过的会话");
     writeFileSync(join(sessDir, "本机独有.jsonl"), "只在本机");
@@ -396,10 +367,8 @@ describe("pullBackup × 真 HTTP 服务", () => {
     const result = await pullBackup(project);
 
     expect(result.pulled.fileName).toBe(pushed.pushed.fileName);
-    // 会话不被写、不被删：两份都保持本机字节
     expect(readFileSync(join(sessDir, "s1.jsonl"), "utf8")).toBe("本机改过的会话");
     expect(readFileSync(join(sessDir, "本机独有.jsonl"), "utf8")).toBe("只在本机");
-    // 三文件覆盖前自动快照 + 云端那份落进本地 .backups/
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, result.snapshot.fileName))).toBe(true);
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, result.pulled.fileName))).toBe(true);
 
@@ -421,10 +390,9 @@ describe("重复推送同一份 = 幂等跳过上传（坚果云 409 DuplicateNa
     expect(first.pushed.fileName).toBe(info.fileName);
     const before = dav.calls.filter((c) => c.method === "PUT" || c.method === "MOVE").length;
 
-    const second = await pushBackup(project); // 同一份再推
+    const second = await pushBackup(project);
     expect(second.pushed.fileName).toBe(info.fileName);
     const after = dav.calls.filter((c) => c.method === "PUT" || c.method === "MOVE").length;
-    // **零 PUT / 零 MOVE**（同名同大小 ⇒ 跳过上传；只做状态刷新用的 PROPFIND）
     expect(after - before).toBe(0);
 
     closeDatabase(project.db);
@@ -443,7 +411,7 @@ describe("书目录名被云盘拒绝 → 回退短名（坚果云实测口径�
 
     const result = await pushBackup(project);
 
-    expect(result.remote.dirName).toBe("proj-dirname-fallback"); // 三档候选里最后那档（纯 id）
+    expect(result.remote.dirName).toBe("proj-dirname-fallback");
     expect(existsSync(join(root, "dav", "ai-editor", "proj-dirname-fallback"))).toBe(true);
     expect(readBookState("proj-dirname-fallback")?.dirName).toBe("proj-dirname-fallback");
 
@@ -460,18 +428,15 @@ describe("pushBackup × 真 HTTP 服务", () => {
 
     const backupDir = join(dir, ".backups");
     mkdirSync(backupDir, { recursive: true });
-    // 走真备份管道生成 zip（三文件）
     const { writeBackup } = await import("../backup.js");
     const info = writeBackup(project, { kind: "manual", name: "定稿" });
 
     const result = await pushBackup(project);
     expect(result.pushed.fileName).toBe(info.fileName);
     const cloudDir = join(root, "dav", "ai-editor", result.remote.dirName);
-    expect(readdirSync(cloudDir)).toEqual([info.fileName]); // 只有正式名（无 .tmp- 残留）
-    // 云端内容与本地逐字节一致
+    expect(readdirSync(cloudDir)).toEqual([info.fileName]);
     expect(readFileSync(join(cloudDir, info.fileName)).equals(readFileSync(join(backupDir, info.fileName)))).toBe(true);
 
-    // 同步状态落盘（本机视角）；`baseEntries` 已停写（会话不进包 ⇒ 无并集基线）
     const state = readBookState("proj-push-e2e");
     expect(state?.dirName).toBe(result.remote.dirName);
     expect(state?.lastPushedFileName).toBe(info.fileName);
@@ -490,19 +455,17 @@ describe("pushBackup × 真 HTTP 服务", () => {
     mkdirSync(backupDir, { recursive: true });
     const { writeBackup } = await import("../backup.js");
     writeBackup(project, { kind: "manual" });
-    await pushBackup(project); // 本机先推一份（lastPushed = 它）
+    await pushBackup(project);
 
-    // 模拟另一台机器写了更新的份（时间戳更晚 → 成为 head）
     const cloudDir = join(root, "dav", "ai-editor", readBookState("proj-push-conflict")?.dirName ?? "");
     const otherName = "20990101-000000000-自动-别的机器-人物1-设定2-章3.zip";
     writeFileSync(join(cloudDir, otherName), "CLOUD-FROM-OTHER-MACHINE");
 
     await expect(pushBackup(project)).rejects.toMatchObject({ code: "CLOUD_CONFLICT" });
-    expect(existsSync(join(cloudDir, otherName))).toBe(true); // 冲突时云端未被改写
+    expect(existsSync(join(cloudDir, otherName))).toBe(true);
 
     const forced = await pushBackup(project, { force: true });
     expect(forced.snapshot?.fileName).toBe(otherName);
-    // 云端旧份原样存进本地 .backups/（两边都留档）
     expect(readFileSync(join(backupDir, otherName), "utf8")).toBe("CLOUD-FROM-OTHER-MACHINE");
 
     closeDatabase(project.db);
@@ -514,14 +477,13 @@ describe("云端书架端点 × 真 HTTP 服务（列 + 导入新书，中文目
   it("GET /cloud/remote-books 列目录 → POST /cloud/import-book 落地新书（zip 逐字节一致 + 同步状态）", async () => {
     dav = await startFakeDav(root);
     await configure(dav.url);
-    setProjectRoot(root); // 生产由 startServer 注入（`localExists` / 新书目录都基于它）
+    setProjectRoot(root);
     const { project, dir } = makeProjectFixture(generateProjectId(), "斗破苍穹");
     const backupName = formatBackupFileName(new Date("2026-08-01T10:00:00Z"), {
       kind: "manual",
       device: "苹果本",
       stats: { characters: 32, settings: 58, chapters: 120 },
     });
-    // 云端预置：一本中文书名目录 + 一份真备份 zip（模拟另一台机器推上去的那份）
     const cloudBookDir = join(root, "dav", "ai-editor", `斗破苍穹-${project.config.id}`);
     mkdirSync(cloudBookDir, { recursive: true });
     const zip = createBackupZip(project);
@@ -535,7 +497,7 @@ describe("云端书架端点 × 真 HTTP 服务（列 + 导入新书，中文目
         dirName: `斗破苍穹-${project.config.id}`,
         name: "斗破苍穹",
         projectId: project.config.id,
-        localExists: false, // 这本书还没在本机书架（zip 来源目录不在 books/ 下）
+        localExists: false,
         backups: [
           {
             fileName: backupName,
@@ -564,7 +526,6 @@ describe("云端书架端点 × 真 HTTP 服务（列 + 导入新书，中文目
       fileName: backupName,
       size: zip.length,
     });
-    // 新书三文件 + 那份 zip 原样落 .backups/（逐字节一致）；云端那份不动
     expect(readProjectFile(bookDir)?.id).toBe(project.config.id);
     expect(readFileSync(join(bookDir, BACKUPS_DIR_NAME, backupName)).equals(Buffer.from(zip))).toBe(true);
     expect(existsSync(join(cloudBookDir, backupName))).toBe(true);

@@ -1,4 +1,3 @@
-// 统一错误中间件测试：500 包裹格式 / HttpError 透传 / ok/fail 形状
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { z } from "zod";
@@ -50,8 +49,7 @@ describe("errorHandler", () => {
     const app = new Hono();
     app.onError(errorHandler());
     app.get("/zod", () => {
- // 路由层 schema 校验失败的真实路径（如 settings PUT 的 safeParse 抛错）
-      throw z.object({ name: z.string() }).parse({}); // name 缺失 → ZodError
+      throw z.object({ name: z.string() }).parse({});
     });
     const res = await app.request("http://127.0.0.1/zod");
     expect(res.status).toBe(400);

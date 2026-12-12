@@ -1,17 +1,9 @@
-// server pi 运行时单例：激活设置应用（配置变更只影响新请求）的单元测试
-//
-// 覆盖 `applyActiveSettings` 的三条语义：设置指向别的模型 → 切；已一致 → 不切（避免反复写
-// model_change entry）；失败不抛穿（最佳努力）。用 pi 的 faux provider + 内存 settings，
-// 不碰真实 provider / 不写真实 agent dir。
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { InMemoryCredentialStore, fauxProvider, type Model } from "@earendil-works/pi-ai";
 import { ModelRuntime, SettingsManager } from "@earendil-works/pi-coding-agent";
 import type { ProjectRuntime } from "@whispering233/ai-editor-agent";
 import { applyActiveSettings, resolveActiveSelection } from "./model-runtime.js";
 
-// 本机可能已设 provider env key：不清掉会让内置 provider 抢在 faux 之前成为「首个可用模型」，
-// 断言失去确定性（测试只关心 faux 两个模型之间的切换语义）。
 const ENVS = ["DEEPSEEK_API_KEY", "OPENCODE_API_KEY"] as const;
 const ORIGINAL_ENVS: Record<string, string | undefined> = {};
 
@@ -30,7 +22,6 @@ afterEach(() => {
   }
 });
 
-/** 内存 ModelRuntime：单个 faux provider，两个模型（同一 provider 内切换） */
 async function createRuntime(): Promise<{ modelRuntime: ModelRuntime; models: [Model<string>, Model<string>] }> {
   const faux = fauxProvider({
     models: [
@@ -49,7 +40,6 @@ async function createRuntime(): Promise<{ modelRuntime: ModelRuntime; models: [M
   return { modelRuntime, models: [a, b] };
 }
 
-/** 会话桩：只暴露 applyActiveSettings 触及的成员（model/getter + 两个 setter） */
 function createSessionStub(current: Model<string>): {
   session: ProjectRuntime["session"];
   setModel: ReturnType<typeof vi.fn>;
@@ -95,7 +85,6 @@ describe("applyActiveSettings（配置变更只影响新请求）", () => {
     expect(setModel).toHaveBeenCalledTimes(1);
     expect(setModel.mock.calls[0]![0].id).toBe(b.id);
 
-    // 第二次：settings 与会话一致 → 无写操作
     await applyActiveSettings(runtimeOf(modelRuntime, settings, session));
     expect(setModel).toHaveBeenCalledTimes(1);
   });
@@ -103,7 +92,6 @@ describe("applyActiveSettings（配置变更只影响新请求）", () => {
   it("settings 未配置 defaultModel → 沿用会话当前模型（不切）", async () => {
     const { modelRuntime, models } = await createRuntime();
     const [a] = models;
-    // 无 defaultModel 时 resolveActiveSelection 回落到「首个可用模型」= faux-a，与会话一致
     const settings = SettingsManager.inMemory({});
     const { session, setModel } = createSessionStub(a);
 

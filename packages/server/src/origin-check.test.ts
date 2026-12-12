@@ -1,10 +1,8 @@
-// 来源校验中间件测试（原 middleware/project.test.ts 的「来源校验」段拆出）
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { errorHandler } from "./middleware/error.js";
 import { originCheckMiddleware } from "./origin-check.js";
 
-/** 来源校验不依赖项目上下文：只挂中间件 + 一个健康端点 */
 function buildApp() {
   const app = new Hono();
   app.onError(errorHandler());
@@ -54,4 +52,3 @@ describe("来源校验（host 白名单，不校验端口）", () => {
     expect(res.status).toBe(200);
   });
 });
-

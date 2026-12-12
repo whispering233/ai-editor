@@ -1,4 +1,3 @@
-// 窗口几何纯函数单测（`docs/design/50-desktop.md` §4.3）：喂假显示器，不需要 Electron 运行时。
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_WINDOW_SIZE,
@@ -13,13 +12,9 @@ import {
   type WindowState,
 } from "./window-state.js";
 
-/** 1920×1080 屏的可用区（扣掉 40px 任务栏） */
 const FULL_HD: WindowRect = { x: 0, y: 0, width: 1920, height: 1040 };
-/** 右侧第二块屏 */
 const RIGHT: WindowRect = { x: 1920, y: 0, width: 1920, height: 1040 };
-/** 左侧第二块屏（多屏坐标为负，是正常情况） */
 const LEFT: WindowRect = { x: -1920, y: 0, width: 1920, height: 1040 };
-/** 800×600 的小屏：比最小尺寸还窄 */
 const SMALL: WindowRect = { x: 0, y: 0, width: 800, height: 600 };
 
 const screen = (workArea: WindowRect, primary = false): ScreenArea => ({ workArea, primary });
@@ -125,7 +120,6 @@ describe("resolveWindowBounds（越界兜底三分支）", () => {
   });
 
   it("分支①：宽度或高度小于最小尺寸 → 抬到下限，再按抬后的宽高重夹位置", () => {
-    // 右下角的小窗口：宽高抬到 960×640 后右边缘会溢出 ⇒ x 从 1800 回夹到 960
     expect(resolveWindowBounds(state({ x: 1800, y: 100, width: 100, height: 100 }), [screen(FULL_HD, true)])).toEqual({
       bounds: { x: 960, y: 100, width: 960, height: 640 },
       maximized: false,
@@ -173,7 +167,6 @@ describe("resolveWindowBounds（越界兜底三分支）", () => {
   });
 
   it("分支③：只剩不足可抓阈值的缝隙 → 同样回落默认（不留一条缝给用户）", () => {
-    // 右侧只剩 120px 可见 < 160 阈值
     expect(resolveWindowBounds(state({ x: 1800, y: 0, width: 900, height: 700 }), [screen(FULL_HD, true)])).toEqual({
       bounds: { x: 320, y: 90, width: 1280, height: 860 },
       maximized: false,
@@ -181,7 +174,6 @@ describe("resolveWindowBounds（越界兜底三分支）", () => {
   });
 
   it("分支②：分辨率变小到只剩一条可抓高度 → 保留尺寸，不静默缩窗", () => {
-    // 窗口 700 高、屏只有 200 高 ⇒ 可见高 200 ≥ 120，保留
     expect(
       resolveWindowBounds(state({ x: 0, y: 0, width: 1000, height: 700 }), [screen({ x: 0, y: 0, width: 1200, height: 200 }, true)]),
     ).toEqual({ bounds: { x: 0, y: 0, width: 1000, height: 700 }, maximized: false });

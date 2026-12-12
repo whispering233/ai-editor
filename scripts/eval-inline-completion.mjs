@@ -1,18 +1,4 @@
 #!/usr/bin/env node
-// 章正文行内补全的离线评测脚本（页面：docs/design/90-inline-completion.md §9）
-//
-// 两段式：
-//   1) `--capture`：从**已打开的书**取 12 处「段末光标」快照（正文前缀 + 章 id）。
-//      快照含正文，**永不入库** —— 默认落 `test-project/`（已在 .gitignore）。
-//   2) `--run`：对每个快照发一次补全请求，记录首字延迟 / 总耗时 / 输出字数，产出 markdown 表头。
-//
-// 用法（服务需先跑起来且已打开目标书，端口默认 3459）：
-//   node scripts/eval-inline-completion.mjs --capture [--base http://127.0.0.1:3459] [--samples 12]
-//   node scripts/eval-inline-completion.mjs --run     [--base ...]
-//
-// 已知边界（不是缺陷）：**C 臂（带只读工具）当前跑不了**——它需要服务端一个「补全也带只读工具」的
-// 开发期开关，而产品面没有这个开关（Q4 裁决：C 臂只活在评测里，先不暴露）。脚本遇到 `--arm c` 会
-// 明确报错并说明「C 臂未立项」，不静默退化成 B 臂。
 
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -24,12 +10,10 @@ const valueOf = (flag, fallback) => {
   return index === -1 ? fallback : args[index + 1];
 };
 
-// 开发服务通常落在 3500（共享常量是首选端口，被占用时会顺延）⇒ 显式传 --base 更稳
 const BASE = valueOf("--base", "http://127.0.0.1:3500");
 const SAMPLES_PATH = join("test-project", "eval-completion-samples.json");
 const SAMPLE_COUNT = Number(valueOf("--samples", "12"));
 const ARM = valueOf("--arm", "b");
-/** 单次请求的超时（补全正常应在数秒内出首字） */
 const TIMEOUT_MS = 60_000;
 
 async function api(path, init) {
@@ -38,19 +22,16 @@ async function api(path, init) {
     headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
   });
   if (!res.ok) throw new Error(`${path} → HTTP ${res.status}: ${await res.text()}`);
-  // 服务端统一信封 { success, data }：脚本只关心 data，别把信封当业务字段
   const body = await res.json();
   return body?.data ?? body;
 }
 
-/** 大纲里按阅读序取章（只要章；卷/场景跳过） */
 function chaptersInOrder(node, out = []) {
   if (node.type === "chapter") out.push(node);
   for (const child of node.children ?? []) chaptersInOrder(child, out);
   return out;
 }
 
-/** 块 JSON → 纯文本（每块一行；块内联文本递归取 `type: "text"` 节点） */
 function plainTextOf(rawContent) {
   let blocks;
   try {
@@ -78,11 +59,9 @@ function plainTextOf(rawContent) {
     .join("\n\n");
 }
 
-/** 把章正文切成「段末」候选：保留到段号 + 段尾位置，样本 = 该段之前的全部文本 */
 function cutSample(fullText) {
   const paragraphs = fullText.split(/\n+/).filter((p) => p.trim() !== "");
   if (paragraphs.length < 2) return null;
-  // 取中间偏后的一段作光标（前面要有足够上下文，后面留文章给模型写）
   const index = Math.max(1, Math.floor(paragraphs.length * 0.75));
   return paragraphs.slice(0, index).join("\n\n");
 }
@@ -90,7 +69,6 @@ function cutSample(fullText) {
 async function capture() {
   const config = await api("/project/config");
   const outline = await api("/outline");
-  // 大纲根是 `{type:"root", children:[卷…]}`；也兼容直接给 children 数组的形态
   const root = outline.tree ?? outline;
   const chapters = Array.isArray(root) ? root.flatMap((node) => chaptersInOrder(node)) : chaptersInOrder(root);
   const picked = [];
@@ -107,7 +85,6 @@ async function capture() {
   console.log(`已取 ${picked.length} 个样本 → ${SAMPLES_PATH}（含正文，勿入库）`);
 }
 
-/** 解析 SSE：返回首字延迟、总耗时、正文 */
 async function runOne(sample) {
   const startedAt = Date.now();
   const controller = new AbortController();
@@ -152,7 +129,6 @@ async function runOne(sample) {
 }
 
 const PARAGRAPH_BREAK = /\n/;
-/** 自动判据：跨段 / 超限 / 复述光标前尾部 / 可见长度 */
 function judge(sample, text, limit) {
   const crossesParagraph = PARAGRAPH_BREAK.test(text);
   const overLimit = text.length > limit;
@@ -175,7 +151,7 @@ async function run() {
     throw new Error(`样本文件不是合法 JSON：${SAMPLES_PATH}（${err instanceof Error ? err.message : String(err)}）`);
   }
   const { samples } = parsed;
-  const limit = 240; // = shared MAX_INLINE_SUGGESTION_CHARS（脚本独立跑，不引 client 包）
+  const limit = 240;
   const rows = [];
   for (const [index, sample] of samples.entries()) {
     const result = await runOne(sample);

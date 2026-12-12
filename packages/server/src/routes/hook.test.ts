@@ -1,7 +1,3 @@
-// 伏笔专属只读端点测试：GET /api/v1/hook/expected?node_id= / GET /api/v1/hook/written-unresolved
-// /expected 覆盖：命中（字面相等）/ 已回收与已弃用不列 / 已软删不列 / 空命中 / 坏 JSON 行不打挂列表 / 缺 node_id 400。
-// /written-unresolved 覆盖：已写正文的预计回收章 → 列出（章号 + 章标题）/ 未写正文不列 / 空命中。
-// 走真实 sqlite（同 entity.test.ts 的装配方式），不经泛型列表端点——两个端点各自走 db 查询。
 import { describe, expect, it } from "vitest";
 import { createEntity, softDeleteEntity, updateEntity, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
@@ -15,7 +11,6 @@ function openProject(): void {
   cycle.open(createTestBook());
 }
 
-/** 预插一条 data 为非法 JSON 的 hook 行（手改库 / 异常写入） */
 function seedBadJsonHook(): void {
   getCurrentProject()!
     .db.prepare("INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -36,9 +31,7 @@ describe("GET /api/v1/hook/expected", () => {
       name: "旧盟友背叛",
       data: { status: "progressing", expected_resolve_node_id: "ch-2" },
     });
-    // 状态缺失 = 创建即埋设（按 planted 归一）
     const bare = createEntity(db, { type: "hook", name: "无名信", data: { expected_resolve_node_id: "ch-2" } });
-    // 其他章 / 已回收 / 已弃用 / 已软删 → 都不列
     createEntity(db, { type: "hook", name: "别章的坑", data: { expected_resolve_node_id: "ch-3" } });
     createEntity(db, {
       type: "hook",
@@ -115,7 +108,6 @@ describe("GET /api/v1/hook/expected", () => {
   });
 });
 describe("GET /api/v1/hook/written-unresolved", () => {
-  /** 两章大纲（ch-1 = 第 1 章、ch-2 = 第 2 章） */
   function seedOutline(): void {
     writeOutlineFile(getCurrentProject()!.root, {
       id: "root",
@@ -140,7 +132,6 @@ describe("GET /api/v1/hook/written-unresolved", () => {
     openProject();
     seedOutline();
     const db = getCurrentProject()!.db;
-    // ch-2 已写正文、ch-1 未写
     upsertDocument(db, {
       ownerKind: "chapter",
       ownerId: "ch-2",

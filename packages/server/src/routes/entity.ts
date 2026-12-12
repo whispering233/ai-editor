@@ -1,6 +1,3 @@
-// 实体路由：列表 / 创建 / 详情 / 部分更新 / 软删 / 时间轴两条移动端点（event 的 sort_order 与 timepoint 的 occurs_at 挂载分离）。
-// reference 特例（docs/api/30-api-entity.md）：正文是块文档——`data.content` 拆写进 `document_records`（owner_kind='reference'，单事务），详情再装回；列表摘要读 `content_text` 投影。
-// 错误映射：type 非法 / 参数校验失败 → 400 `VALIDATION_ERROR`（含 fields）；实体不存在或已软删 → 404 `ENTITY_NOT_FOUND`。
 import { Hono } from "hono";
 import {
   countDeltasForEntity,
@@ -43,10 +40,8 @@ import { collectCharacterMentions } from "../mentions.js";
 import { requireCurrentProject } from "../project-context.js";
 import { mapRelationError } from "./relation.js";
 
-/** 实体路由（挂载于 /api/v1/entity，index.ts） */
 export const entityRoutes = new Hono();
 
-/** 校验 :type 路径参数为合法实体类型（非法 → 400 VALIDATION_ERROR；trash 路由复用） */
 export function parseTypeParam(type: string): EntityType {
   const parsed = entityTypeSchema.safeParse(type);
   if (!parsed.success) {
@@ -55,16 +50,13 @@ export function parseTypeParam(type: string): EntityType {
   return parsed.data;
 }
 
-/** 按类型精确校验 data（各 type 的 data 字段 schema；宽松 record 之外的精校验） */
 function validateDataByType(type: EntityType, data: Record<string, unknown>): void {
   const check = ENTITY_DATA_SCHEMAS[type].safeParse(data);
   if (!check.success) {
-    throw check.error; // → errorHandler → 400 VALIDATION_ERROR（含 fields）
+    throw check.error;
   }
 }
 
-/** reference 的 `data.content` 拆分（docs/api/30-api-entity.md「reference 特例」）：`content` 是**端点对外字段名**，真相落 `document_records` ⇒ 返回的 data 已剔除 content。
- * `content` 未携带（字段不存在或 data 非对象）→ `content` 为 null = **正文保持不动**；非字符串 → 400（schema 已拦，此处防御）；非 reference 类型原样透传。 */
 function splitReferenceContent(
   type: EntityType,
   data: Record<string, unknown> | undefined,
@@ -76,15 +68,12 @@ function splitReferenceContent(
   if (typeof raw !== "string") {
     throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
   }
-  // 服务端派生投影（唯一写入人）；blocksToPlainMd 容错、绝不抛错 ⇒ 派生失败也不阻断保存
   const text = blocksToPlainMd(parseBlockContent(raw));
   const rest = { ...data };
   delete rest.content;
   return { data: rest, content: { raw, text } };
 }
 
-/** 剔除存量行遗留的 `data.content` 旧键：旧版把参考资料正文写在 `entities.data.content` 里，正文真相 = `document_records`；`updateEntity` 的 data 浅合并只增不减 ⇒ 用 `content: undefined` 作「删该键」的显式标记（`JSON.stringify` 不写 undefined 值）。
- * 行内其余字段照旧浅合并；「未带 content = 正文行（document_records）不动」语义不受影响；无旧键（或非 reference / 实体不存在）→ 原样返回请求 data。 */
 function stripLegacyReferenceContent(
   db: Db,
   type: EntityType,
@@ -97,8 +86,6 @@ function stripLegacyReferenceContent(
   return { ...(data ?? {}), content: undefined };
 }
 
-// GET /api/v1/entity/directory —— 全量三类名录（写作页内联实体高亮；只读、无分页）
-// 必须注册在 `/:type` 之前：Hono 按注册序匹配，否则 "directory" 会被当成非法实体类型。
 entityRoutes.get("/directory", (c) => {
   const project = requireCurrentProject();
   return okParsed(
@@ -109,17 +96,12 @@ entityRoutes.get("/directory", (c) => {
   );
 });
 
-// GET /api/v1/entity/:type —— 列表（q/offset/limit/sort/order；响应 camelCase）
 entityRoutes.get("/:type", (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
   const data = parseQuery(c, entityListQuerySchema);
   const { q, offset, limit, sort, order, tag, parent_id, url } = data;
- // 来源筛选（2026-11，来源判重）：仅 reference 生效，其他类型传 url 忽略且不报错；
- // 空串 = 不过滤（与 parent_id 同一先例）；归一（尾斜杠 / #fragment / 空白）由 db 层 `matchDataFilters` 统一做
   const sourceUrl = type === "reference" && url !== "" ? url : undefined;
- // 标签筛选：走既有 matchDataFilters.tags 内部管道（工具下沉能力挂到 REST）；
- // 两者可同时存在（AND 组合），任一存在即走 db 的 JS 过滤路径
   const hasFilters = tag !== undefined || sourceUrl !== undefined;
   const result = listEntities(project.db, {
     type,
@@ -131,11 +113,8 @@ entityRoutes.get("/:type", (c) => {
     filters: hasFilters
       ? { ...(tag !== undefined ? { tags: [tag] } : {}), ...(sourceUrl !== undefined ? { url: sourceUrl } : {}) }
       : undefined,
- // 空串防御（oracle P2）：`?parent_id=` 空串与「不传 = 不过滤」不一致——归一化为 undefined
     parentId: type === "setting" && parent_id !== "" ? parent_id : undefined,
   });
- // setting 列表附加上级设定（层级 = belongs_to）：补查全量设定间层级边（listRelations 已做软删端点可见性过滤），
- // 按 childId 映射附加 parentId/parentName（稀疏：无父的设定不出现该字段）；其余类型不附加。
   if (type === "setting") {
     const { relations } = listRelations(
       project.db,
@@ -157,7 +136,7 @@ entityRoutes.get("/:type", (c) => {
   }
   return c.json(
     ok({
-      items: result.items, // EntitySummary（db 已提取：id/type/name/summary/createdAt/updatedAt，camelCase）
+      items: result.items,
       total: result.total,
       offset,
       limit,
@@ -165,8 +144,6 @@ entityRoutes.get("/:type", (c) => {
   );
 });
 
-// GET /api/v1/entity/:type/:id —— 详情（含紧邻 relations + deltaCount）。reference 特例：`data.content` 不在 entities.data 里，
-// 从 document_records 装回（写入侧拆分的逆操作）——库内无行（从未写过正文）→ 不附加 content 键（不凭空造空文档）。
 entityRoutes.get("/:type/:id", (c) => {
   const project = requireCurrentProject();
   parseTypeParam(c.req.param("type"));
@@ -177,8 +154,6 @@ entityRoutes.get("/:type/:id", (c) => {
   }
   const doc = row.type === "reference" ? getDocument(project.db, "reference", id) : null;
   const deltaCount = countDeltasForEntity(project.db, id);
- // relations 紧邻（listRelations depth=1，任一端点软删即不可见；outline.json 校验路径 = project.root）。**双向邻接**：
- // source 方向（作为起点）+ target 方向（作为终点）两次查询，按关系 id 去重（source 优先、保持稳定顺序；自环 A→A 只出现一次）。
   const sourceRels = listRelations(project.db, { sourceId: row.id }, 1, project.root).relations;
   const targetRels = listRelations(project.db, { targetId: row.id }, 1, project.root).relations;
   const seenIds = new Set<string>();
@@ -201,8 +176,6 @@ entityRoutes.get("/:type/:id", (c) => {
   );
 });
 
-// GET /api/v1/entity/character/:id/mentions —— 人物正文提及（只读派生；仅人物）
-// 文本源 = 未软删章的 content_text；章序 = shared numberVisibleOutline；不建索引 / 不跨请求缓存。
 entityRoutes.get("/character/:id/mentions", (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
@@ -261,8 +234,6 @@ entityRoutes.get("/character/:id/mentions", (c) => {
   );
 });
 
-// POST /api/v1/entity/:type —— 创建（name 必填 1-100；data 按类型精确校验；201）。reference 特例：`data.content`（块数组 JSON 字符串）
-// **不进 entities.data**，与实体行同一事务拆写进 `document_records`（服务端派生 content_text 投影）；未携带 content = 允许先建条目后写正文。
 entityRoutes.post("/:type", async (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
@@ -277,7 +248,7 @@ entityRoutes.post("/:type", async (c) => {
       upsertDocument(project.db, {
         ownerKind: "reference",
         ownerId: created.id,
-        content: content.raw, // 真相原样存（不重新序列化）
+        content: content.raw,
         contentText: content.text,
         now: nowIso(),
       });
@@ -289,7 +260,6 @@ entityRoutes.post("/:type", async (c) => {
       id: row.id,
       type: row.type,
       name: row.name,
-      // 对外形态不变：携带了 content 就回显（真相在文档表）
       data: content === null ? row.data : { ...row.data, content: content.raw },
       createdAt: row.created_at,
     }),
@@ -297,8 +267,6 @@ entityRoutes.post("/:type", async (c) => {
   );
 });
 
-// PUT /api/v1/entity/:type/:id —— 部分更新（仅合并传入字段；data 浅合并）。reference 特例：传入 `data.content` → 与实体行同一事务
-// 整篇覆盖文档行（无「先写文件后写库」的先后性问题）；**未携带 content 时正文保持不动**；存量遗留 `data.content` 旧键随本次写入剔除。
 entityRoutes.put("/:type/:id", async (c) => {
   const project = requireCurrentProject();
   const type = parseTypeParam(c.req.param("type"));
@@ -330,12 +298,10 @@ entityRoutes.put("/:type/:id", async (c) => {
   return c.json(ok({ id: row.id, updated: true }));
 });
 
-// PUT /api/v1/entity/event/:id/move —— 时间轴事件重排：请求 { order }（0-based 全局事件线性序；越界 clamp：负数→0、
-// 超总数→末尾）；响应 200 { moved: true }；事件不存在或已软删 → 404 ENTITY_NOT_FOUND。仅 event 支持（专端点路径）。
 entityRoutes.put("/event/:id/move", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
-  const data = await parseJsonBody(c, entityMoveReqSchema); // .strict()：未知键 → 400
+  const data = await parseJsonBody(c, entityMoveReqSchema);
   const result = moveEvent(project.db, id, data.order, nowIso());
   if (result === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `事件不存在: ${id}`);
@@ -343,12 +309,10 @@ entityRoutes.put("/event/:id/move", async (c) => {
   return c.json(ok({ moved: true }));
 });
 
-// PUT /api/v1/entity/timepoint/:id/move —— 时间轴时间点重排：请求 { order }（0-based 全局时间点线性序；越界 clamp、
-// 负数 400 schema 拒绝）；响应 200 { moved: true }；不存在或已软删 → 404。拖拽时间点**不改其下事件序**（双独立线性序）。
 entityRoutes.put("/timepoint/:id/move", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
-  const data = await parseJsonBody(c, entityMoveReqSchema); // .strict()：未知键 → 400
+  const data = await parseJsonBody(c, entityMoveReqSchema);
   const result = moveTimepoint(project.db, id, data.order, nowIso());
   if (result === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `时间点不存在: ${id}`);
@@ -356,15 +320,12 @@ entityRoutes.put("/timepoint/:id/move", async (c) => {
   return c.json(ok({ moved: true }));
 });
 
-/** move_to 事务内哨兵：moveEvent 返回 null（事件不存在/已软删）→ 抛错回滚事务，路由映射 404 */
 class MoveToTargetNotFoundError extends Error {}
 
-// PUT /api/v1/entity/setting/:id/move —— 设定同级重排 / 改父 + 重排：请求 { parent_id: string | null, order?: number }（settingMoveReqSchema，strict）；
-// 改父 = 事务内建新 belongs_to 边（防环沿用，违反 → 400）+ 删旧边；重排 = 目标组内 sort_order 重写 0..n-1（NULL 沉底）。响应 { moved: true }；不存在/已软删 → 404；自指/成环/父不存在 → 400。
 entityRoutes.put("/setting/:id/move", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
-  const data = await parseJsonBody(c, settingMoveReqSchema); // .strict()：未知键 → 400
+  const data = await parseJsonBody(c, settingMoveReqSchema);
   try {
     const result = moveSetting(
       project.db,
@@ -377,7 +338,6 @@ entityRoutes.put("/setting/:id/move", async (c) => {
     }
     return c.json(ok(result));
   } catch (err) {
- // 防环/自指/目标父缺失 → 400（与 POST /relation 的设定层级校验同语义）
     if (err instanceof RelationError) {
       if (err.code === "SETTING_CYCLE" || err.code === "ENDPOINT_NOT_FOUND") {
         throw new HttpError(400, "VALIDATION_ERROR", err.message);
@@ -386,31 +346,20 @@ entityRoutes.put("/setting/:id/move", async (c) => {
     throw mapRelationError(err);
   }
 });
-// POST /api/v1/entity/event/:id/move_to —— 事件跨组拖拽复合端点（`{ timepoint_id: string | null, order: number }`）：事务内一次完成——存在性先校验（404）→
-// 移除旧 occurs_at 挂载（物理删；**同 timepoint 幂等**，关系 id 不变）→ 非 null 时建新挂载（400）→ 按 order 重排全局线性序；null = 移出到「未挂载」区。见 docs/api/30-api-entity.md。
 entityRoutes.post("/event/:id/move_to", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
-  const data = await parseJsonBody(c, eventMoveToReqSchema); // .strict()：未知键 → 400
+  const data = await parseJsonBody(c, eventMoveToReqSchema);
   try {
     const result = withTransaction(project.db, () => {
- // 1. 事件存在性先校验（不存在/已软删 → null → 404）——**必须在任何写操作之前**，
- // 杜绝「建了新挂载/删了旧挂载却 404」的半状态（moveEvent 的 null 检查在最后，
- // 不能依赖它做首查——createRelation 会在前面以 400 抢先抛出）
       if (getEntity(project.db, id) === null) {
         throw new MoveToTargetNotFoundError();
       }
- // 2. 读当前挂载（未软删 occurs_at；无挂载 → null）
       const oldMount = eventOccursAt(project.db, id);
- // 目标与旧挂载不同（含目标为 null 移出挂载）→ 需要重建挂载；相同 → 幂等跳过（只重排）
       const targetChanged = oldMount === null || oldMount.source_id !== data.timepoint_id;
- // 3. 改挂载：目标与旧挂载不同（或目标为 null）→ 移除旧挂载（物理删——
- // 「手动删关系 = 物理删」，改挂载即重建轻量关系）
       if (oldMount !== null && targetChanged) {
         deleteRelation(project.db, oldMount.id);
       }
- // 4. 建新挂载（timepoint_id 非 null 且目标已变；createRelation 校验 timepoint 端点存在性——
- // 不存在/已软删抛 RelationError ENDPOINT_NOT_FOUND → 400；旧挂载已删，不会 RELATION_EXISTS）
       if (data.timepoint_id !== null && targetChanged) {
         createRelation(
           project.db,
@@ -424,7 +373,6 @@ entityRoutes.post("/event/:id/move_to", async (c) => {
           project.root,
         );
       }
- // 5. 重排全局事件序（事件存在性已在第 1 步校验——moveEvent 返回 null 理论不可达，防御保留）
       const moved = moveEvent(project.db, id, data.order, nowIso());
       if (moved === null) {
         throw new MoveToTargetNotFoundError();
@@ -436,12 +384,10 @@ entityRoutes.post("/event/:id/move_to", async (c) => {
     if (err instanceof MoveToTargetNotFoundError) {
       throw new HttpError(404, "ENTITY_NOT_FOUND", `事件不存在: ${id}`);
     }
-    throw mapRelationError(err); // RelationError（ENDPOINT_NOT_FOUND → 400 / RELATION_EXISTS → 409）
+    throw mapRelationError(err);
   }
 });
 
-// DELETE /api/v1/entity/:type/:id —— 软删（级联软删关系与 Delta，本体保留可还原）。reference 特例：正文行（document_records）
-// **保留**——软删期间端点 404 不可见，还原后原样可见；purge 时才随实体物理删（trash 路由）。
 entityRoutes.delete("/:type/:id", (c) => {
   const project = requireCurrentProject();
   parseTypeParam(c.req.param("type"));

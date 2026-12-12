@@ -1,6 +1,3 @@
-// 服务端本地日键测试（local-date.ts，2026-11）
-// 覆盖：本地 00:00 前后、跨月 / 跨年边界、单数字月日补零。
-// **用本地 `new Date(y, m, d, h, min)` 构造**——不经字符串解析，不依赖运行机时区。
 import { describe, expect, it } from "vitest";
 import { localDateKey } from "./local-date.js";
 

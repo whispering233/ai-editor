@@ -1,6 +1,3 @@
-// 大纲路由：GET/POST /outline、PUT /outline/:nodeId、PUT move、DELETE、GET path
-// 错误映射（db `OutlineError` → `HttpError`）：`NODE_NOT_FOUND` → 404 `OUTLINE_NODE_NOT_FOUND`；`PARENT_NOT_FOUND` → 400（父不存在是参数问题）；`INVALID_HIERARCHY` → 400 `VALIDATION_ERROR`；`OUTLINE_ANCESTOR_DELETED` → 409。
-// 级联还原 / 物理清除 / 软删都在 db 包 `queries/trash.ts`——本文件只负责「先 DB 后 JSON」的写序与错误映射（见 docs/api/70-api-trash.md）。
 import { Hono } from "hono";
 import type { Db } from "@whispering233/ai-editor-db";
 import { cascadeSoftDeleteRelations, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
@@ -26,11 +23,8 @@ import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, ok } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 
-/** 大纲路由（挂载于 /api/v1/outline，index.ts） */
 export const outlineRoutes = new Hono();
 
-/** 按节点层级精确校验 data（麦基字段集，OUTLINE_NODE_DATA_SCHEMAS；宽松 record 之外的精校验，与 entity.ts validateDataByType 同构；
- * 失败 → errorHandler → 400 VALIDATION_ERROR（含 fields）） */
 function validateNodeData(type: Exclude<OutlineNodeType, "root">, data: Record<string, unknown>): void {
   const check = OUTLINE_NODE_DATA_SCHEMAS[type].safeParse(data);
   if (!check.success) {
@@ -38,8 +32,6 @@ function validateNodeData(type: Exclude<OutlineNodeType, "root">, data: Record<s
   }
 }
 
-/** 收集 nodeId 及其**全部后代**的 id 集（含自身；**不含祖先**——供 relation/delta 级联软删/还原/清除用）。语义与函数名/docs 一致：「删卷必然带上卷下所有章与场景」「删场景不动祖先与兄弟」。
- * 节点不存在 → 404 OUTLINE_NODE_NOT_FOUND。 */
 export function collectSubtreeIds(tree: OutlineFileTree, nodeId: string): string[] {
   const ids: string[] = [];
   const collectDescendants = (node: OutlineFileNode): void => {
@@ -60,13 +52,10 @@ export function collectSubtreeIds(tree: OutlineFileTree, nodeId: string): string
   throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
 }
 
-// GET /api/v1/outline —— 完整大纲树（软删过滤；with_metadata=true 联查统计）
 outlineRoutes.get("/", (c) => {
   const project = requireCurrentProject();
   const query = parseQuery(c, outlineGetQuerySchema);
   const tree = readOutlineFile(project.root);
- // shared 映射（oracle 回修后支持任意顶层节点类型——卷/存量根级章均不误映射，
- // 换回 mapOutlineFileToTree，删除多余的自写 mapTreeToApi 绕过）
   const apiTree = mapOutlineFileToTree(filterDeletedTree(tree));
   if (query.with_metadata === true) {
     attachMetadata(apiTree, project.db);
@@ -74,10 +63,7 @@ outlineRoutes.get("/", (c) => {
   return c.json(ok(apiTree));
 });
 
-/** with_metadata 联查统计（跨 outline.json × data.db）：hookCount（该节点出发的伏笔关系）/ charCount（appears_in）/ deltaCount（`node_id` 触发）/ textLength（仅章，`content_text` 长度，**不读块 JSON 全文**，一次批量取长度勿 N+1）/
- * documentUpdatedAt（仅章，有文档时；**无文档行 = 字段缺省**，不写 undefined / 空串）。均为运行时计算，不写回数据。字段定义见 docs/api/60-api-outline.md。 */
 function attachMetadata(tree: OutlineTree, db: Db): void {
- // 一次收全节点 id（章的正文长度另用批量接口取），三组计数 = 三条 GROUP BY（不再逐节点点查）
   const nodeIds: string[] = [];
   const chapterIds: string[] = [];
   const collect = (node: OutlineNode): void => {
@@ -107,10 +93,8 @@ function attachMetadata(tree: OutlineTree, db: Db): void {
   for (const vol of tree.children) visit(vol);
 }
 
-// POST /api/v1/outline —— 创建节点（严格三层，parent_id 必填；data 按层级精校验）
 outlineRoutes.post("/", async (c) => {
   const project = requireCurrentProject();
-  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
   const body = await parseJsonBody(c, outlineCreateReqSchema);
   const { type, title, parent_id, summary, data } = body;
   if (data !== undefined) {
@@ -134,12 +118,10 @@ outlineRoutes.post("/", async (c) => {
   );
 });
 
-// PUT /api/v1/outline/:nodeId —— 更新标题/描述/结构化 data（data 部分合并）
 outlineRoutes.put("/:nodeId", async (c) => {
   const project = requireCurrentProject();
   const data = await parseJsonBody(c, outlineUpdateReqSchema);
   const nodeId = c.req.param("nodeId");
- // data 精校验需要节点实际层级（请求体不含 type）：先定位节点（404 语义），再按层级校验
   if (data.data !== undefined) {
     const node = findOutlineNode(readOutlineFile(project.root), nodeId);
     if (node === undefined) {
@@ -155,7 +137,6 @@ outlineRoutes.put("/:nodeId", async (c) => {
   return c.json(ok({ updated: true as const }));
 });
 
-// PUT /api/v1/outline/:nodeId/move —— 移动/重排（严格三层约束同创建）
 outlineRoutes.put("/:nodeId/move", async (c) => {
   const project = requireCurrentProject();
   const data = await parseJsonBody(c, outlineMoveReqSchema);
@@ -164,7 +145,7 @@ outlineRoutes.put("/:nodeId/move", async (c) => {
     result = moveOutlineNode(
       project.root,
       c.req.param("nodeId"),
-      { parentId: data.parent_id, order: data.order }, // snake_case → camelCase
+      { parentId: data.parent_id, order: data.order },
       nowIso(),
     );
   } catch (err) {
@@ -173,17 +154,13 @@ outlineRoutes.put("/:nodeId/move", async (c) => {
   return c.json(ok({ moved: true as const, ...result }));
 });
 
-// DELETE /api/v1/outline/:nodeId —— 软删 + 递归级联。写序：**先 DB 后 JSON**——先级联软删 relation/delta，再原子写 outline.json；
-// 崩溃残留方向（DB 已级联、JSON 未标）无法从 DB 记录可靠反推，不在补标范围；启动一致性校验（consistency.ts）兜底幽灵反向（节点已软删而关联 relation/delta 未软删 → 以节点软删为准补标，幂等自愈）。
 outlineRoutes.delete("/:nodeId", (c) => {
   const project = requireCurrentProject();
   const nodeId = c.req.param("nodeId");
   const tree = readOutlineFile(project.root);
-  const subtreeIds = collectSubtreeIds(tree, nodeId); // 404 语义
+  const subtreeIds = collectSubtreeIds(tree, nodeId);
   const deletedAt = nowIso();
- // 1. DB 级联软删关联关系与 Delta（节点/端点软删即不可见）
   const { relations, deltas } = cascadeSoftDeleteRelations(project.db, subtreeIds, deletedAt);
- // 2. JSON 原子写（软删节点 + 递归子树，版本戳）
   let children: number;
   try {
     children = deleteOutlineNode(project.root, nodeId, deletedAt).children;
@@ -193,7 +170,6 @@ outlineRoutes.delete("/:nodeId", (c) => {
   return c.json(ok({ deleted: true as const, cascaded: { children, relations, deltas } }));
 });
 
-/** OutlineError → HttpError 映射（表见文件头注释） */
 export function mapOutlineError(err: unknown): never {
   if (err instanceof OutlineError) {
     switch (err.code) {

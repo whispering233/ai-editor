@@ -1,10 +1,3 @@
-// 启动一致性校验测试：
-// (a) 不一致 fixture：outline.json 节点已软删、DB 关系/Delta 未软删 → 补标并返回计数
-// (b) 一致：节点与关联记录均已软删 → 零补标
-// (c) 幂等：二次运行零补标
-// (d) 无软删节点 → 零补标（常规启动）；无关关系不受影响
-// fixture 风格与 routes/outline.test.ts seedVolWithRelation 一致（直接 INSERT，绕过端点校验）；
-// 项目装配沿用 project-context.test.ts（initProject + 临时目录）。
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +20,6 @@ afterEach(() => {
   }
 });
 
-/** 建项目 + 一个已软删卷节点（JSON 侧已标 deleted），返回上下文与节点 id */
 function makeProjectWithDeletedNode(): { project: ProjectContext; nodeId: string } {
   const project = initProject(makeTmpDir());
   const node = createOutlineNode(project.root, { type: "volume", title: "卷", parentId: "root", updatedAt: nowIso() });
@@ -35,7 +27,6 @@ function makeProjectWithDeletedNode(): { project: ProjectContext; nodeId: string
   return { project, nodeId: node.id };
 }
 
-/** 直接插一条关系（fixture 用；deletedAt 传值模拟「DB 已级联」的干净状态） */
 function insertRelation(
   db: Db,
   id: string,
@@ -52,7 +43,6 @@ function insertRelation(
   ).run(id, sourceType, sourceId, targetType, targetId, relationType, T0, T0, deletedAt);
 }
 
-/** 直接插一条 Delta（fixture 用；node_id = 触发节点，target_id = 目标实体） */
 function insertDelta(db: Db, id: string, nodeId: string, targetId: string, deletedAt: string | null = null): void {
   db.prepare(
     `INSERT INTO delta_records (id, node_id, target_type, target_id, changes, description, "order", created_at, updated_at, deleted_at)
@@ -73,7 +63,6 @@ function insertDelta(db: Db, id: string, nodeId: string, targetId: string, delet
 
 const T0 = "2026-01-01T00:00:00.000Z";
 
-/** 读单行 deleted_at 的辅助（断言补标结果用） */
 function deletedAtOf(db: Db, table: "relation_records" | "delta_records", id: string): string | null {
   // 插值仅来自 table 参数的字面量联合类型（编译期固定两个表名，无运行时输入串）⇒ 无注入面
   // pi-lens-ignore: sql-injection
@@ -90,7 +79,6 @@ describe("reconcileSoftDelete（S4.2）", () => {
       const result = reconcileSoftDelete(project);
       expect(result).toEqual({ deletedNodes: 1, relations: 1, deltas: 1 });
 
- // 补标值符合应用层 ISO 8601 约定
       expect(deletedAtOf(project.db, "relation_records", "rel-1")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(deletedAtOf(project.db, "delta_records", "delta-1")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     } finally {
@@ -101,12 +89,10 @@ describe("reconcileSoftDelete（S4.2）", () => {
   it("一致：节点与关联记录均已软删 → 零补标", () => {
     const { project, nodeId } = makeProjectWithDeletedNode();
     try {
- // 已软删的 relation/delta（deleted_at 非空）——模拟「DB 已级联」的干净状态
       insertRelation(project.db, "rel-2", "outline_node", nodeId, "character", "char-2", "appears_in", T0);
       insertDelta(project.db, "delta-2", nodeId, "char-2", T0);
 
       expect(reconcileSoftDelete(project)).toEqual({ deletedNodes: 1, relations: 0, deltas: 0 });
- // 原有 deleted_at 不被改写（保持 T0 原值）
       expect(deletedAtOf(project.db, "relation_records", "rel-2")).toBe(T0);
       expect(deletedAtOf(project.db, "delta_records", "delta-2")).toBe(T0);
     } finally {
@@ -120,7 +106,6 @@ describe("reconcileSoftDelete（S4.2）", () => {
       insertRelation(project.db, "rel-3", "outline_node", nodeId, "character", "char-3");
 
       expect(reconcileSoftDelete(project)).toEqual({ deletedNodes: 1, relations: 1, deltas: 0 });
- // 第二次：全部已补标 → 零补标（无副作用）
       expect(reconcileSoftDelete(project)).toEqual({ deletedNodes: 1, relations: 0, deltas: 0 });
     } finally {
       closeProject(project);
@@ -137,7 +122,6 @@ describe("reconcileSoftDelete（S4.2）", () => {
         updatedAt: nowIso(),
       });
       insertRelation(project.db, "rel-4", "character", "char-1", "character", "char-2", "ally");
- // 存活节点上的关系同样不补标（驱动集合为空，不执行任何 UPDATE）
       insertRelation(project.db, "rel-5", "outline_node", node.id, "character", "char-1");
 
       expect(reconcileSoftDelete(project)).toEqual({ deletedNodes: 0, relations: 0, deltas: 0 });
@@ -153,18 +137,18 @@ describe("reconcileSoftDelete（S4.2）", () => {
       const t0 = nowIso();
       const vol = createOutlineNode(project.root, { type: "volume", title: "卷", parentId: "root", updatedAt: t0 });
       const ch = createOutlineNode(project.root, { type: "chapter", title: "章", parentId: vol.id, updatedAt: t0 });
-      deleteOutlineNode(project.root, vol.id, nowIso()); // 递归软删 vol + ch（JSON 侧）
+      deleteOutlineNode(project.root, vol.id, nowIso());
 
-      insertRelation(project.db, "rel-src", "outline_node", vol.id, "character", "char-1"); // source 命中
-      insertRelation(project.db, "rel-tgt", "character", "char-2", "outline_node", ch.id); // target 命中
-      insertRelation(project.db, "rel-other", "character", "char-1", "character", "char-3", "ally"); // 无关
-      insertDelta(project.db, "delta-ch", ch.id, "char-2"); // 子节点触发
+      insertRelation(project.db, "rel-src", "outline_node", vol.id, "character", "char-1");
+      insertRelation(project.db, "rel-tgt", "character", "char-2", "outline_node", ch.id);
+      insertRelation(project.db, "rel-other", "character", "char-1", "character", "char-3", "ally");
+      insertDelta(project.db, "delta-ch", ch.id, "char-2");
 
       expect(reconcileSoftDelete(project)).toEqual({ deletedNodes: 2, relations: 2, deltas: 1 });
       expect(deletedAtOf(project.db, "relation_records", "rel-src")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(deletedAtOf(project.db, "relation_records", "rel-tgt")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
       expect(deletedAtOf(project.db, "delta_records", "delta-ch")).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-      expect(deletedAtOf(project.db, "relation_records", "rel-other")).toBeNull(); // 不在节点集内，保持原状
+      expect(deletedAtOf(project.db, "relation_records", "rel-other")).toBeNull();
     } finally {
       closeProject(project);
     }

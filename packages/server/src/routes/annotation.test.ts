@@ -1,7 +1,3 @@
-// 段落批注端点测试（2026-12）：GET/PATCH/DELETE /api/v1/annotation
-// 覆盖：GET 排序（open 升序 → 其余 updated_at 降序 → id 码元升序）+ 计数、章不存在 404、
-// 卷 / 场 400、章软删 ⇒ 空列表；PATCH 三态互切 + 同值幂等推进 updated_at + 章不可见 404；
-// DELETE 物理删 + 二次删 404。练习工作区整组 400 由 kind-guard.test.ts 覆盖。
 import { describe, expect, it } from "vitest";
 import {
   SCHEMA_VERSION,
@@ -55,7 +51,6 @@ describe("GET /api/v1/annotation", () => {
   it("按章返回全部批注：open 优先（created_at 升序）→ 其余 updated_at 降序 → id 码元升序", async () => {
     openProject();
     const db = getCurrentProject()!.db;
-    // created_at 乱序写入：open 组按 created_at 升序 ⇒ a < b
     const a = insertAnnotation(db, {
       chapterId: "ch-1",
       quote: "甲",
@@ -66,7 +61,6 @@ describe("GET /api/v1/annotation", () => {
     const b = insertAnnotation(db, { chapterId: "ch-1", quote: "乙", body: "2", now: "2026-12-01T10:00:01Z" });
     const c = insertAnnotation(db, { chapterId: "ch-1", quote: "丙", body: "3", now: "2026-12-01T10:00:03Z" });
     const d = insertAnnotation(db, { chapterId: "ch-1", quote: "丁", body: "4", now: "2026-12-01T10:00:04Z" });
-    // c 已解决、d 已丢弃：非 open 组按 updated_at 降序 ⇒ d(05) 在 c(04) 前
     db.prepare("UPDATE annotation_records SET status = 'resolved', updated_at = ? WHERE id = ?").run(
       "2026-12-01T10:00:04Z",
       c.id,
@@ -81,9 +75,7 @@ describe("GET /api/v1/annotation", () => {
     const body = (await res.json()) as {
       data: { items: { id: string; kind: string }[]; counts: Record<string, number> };
     };
-    // open 组按 created_at 升序（b 01 → a 02），非 open 组按 updated_at 降序（d 05 → c 04）
     expect(body.data.items.map((item) => item.id)).toEqual([b.id, a.id, d.id, c.id]);
-    // kind 原样返回：显式值保留、未传时落库缺省 general
     expect(body.data.items.find((item) => item.id === a.id)?.kind).toBe("dialogue");
     expect(body.data.items.find((item) => item.id === b.id)?.kind).toBe("general");
     expect(body.data.counts).toEqual({ open: 2, resolved: 1, dismissed: 1 });
@@ -147,13 +139,11 @@ describe("PATCH /api/v1/annotation/:id", () => {
     expect(first.data.status).toBe("resolved");
     expect(first.data.updatedAt >= T0).toBe(true);
 
-    // 同值幂等：仍 200，updated_at 推进
     const again = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status: "resolved" }));
     expect(again.status).toBe(200);
     const second = (await again.json()) as { data: { updatedAt: string } };
     expect(second.data.updatedAt >= first.data.updatedAt).toBe(true);
 
-    // 已解决 → 丢弃 → 重开（三态可互切）
     for (const status of ["dismissed", "open"]) {
       const res = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status }));
       expect(res.status).toBe(200);
@@ -179,13 +169,11 @@ describe("PATCH /api/v1/annotation/:id", () => {
     openProject();
     const db = getCurrentProject()!.db;
     const row = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "问题", now: T0 });
-    // 章软删（同一项目内改写大纲）
     writeOutlineFile(getCurrentProject()!.root, outline(true));
 
     const res = await app.request(`/api/v1/annotation/${row.id}`, apiRequest("PATCH", { status: "resolved" }));
     expect(res.status).toBe(404);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("ANNOTATION_NOT_FOUND");
-    // 行仍在表里（软删不删批注；purge 才删），且**状态一字未改**——可见性必须在写库之前判定
     const rows = listAnnotationsByChapter(db, "ch-1");
     expect(rows).toHaveLength(1);
     expect(rows[0]?.status).toBe("open");

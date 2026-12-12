@@ -1,8 +1,3 @@
-// server 联网检索通道单测（createDeepSeekWebSearch）
-// 覆盖：请求形状（URL / Authorization / body / 不返正文）、结果投影（两种列表形态 + 无 url 丢弃）、
-// 缺凭据文案（不调 fetch）、默认凭据来源只有 search.json（DEEPSEEK_API_KEY 不顶用）、
-// 401/402/429/5xx 文案、网络错误原因、超时中止、调用方中止。
-// **零真实网络**：fetch 与凭据解析都是注入的 fake。
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +7,6 @@ import { createDeepSeekWebSearch, SEARCH_TIMEOUT_MS } from "./web-search.js";
 
 const AUTH: AuthResult = { auth: { apiKey: "sk-test" }, source: "DEEPSEEK_API_KEY" };
 
-/** 永不返回的 fetch：只在 signal 中止时拒绝（测超时与调用方中止两条路径） */
 const hangingFetch = (async (_url: string, init?: RequestInit) =>
   new Promise((_resolve, reject) => {
     if (init?.signal?.aborted === true) reject(new Error("aborted"));
@@ -44,13 +38,12 @@ describe("createDeepSeekWebSearch", () => {
     await port.search({ query: "site:nature.com 气候", count: 5 });
 
     const calls = (fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls;
-    expect(calls).toHaveLength(1); // 一次检索 = 一次 fetch（无重试链）
+    expect(calls).toHaveLength(1);
     const [url, init] = calls[0] as [string, RequestInit];
     expect(url).toBe("https://api.deepseek.com/v1/tools/search");
     expect(init.method).toBe("POST");
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer sk-test");
     expect((init.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
-    // count 由工具层填缺省后透传（缺省值断言见 tools 包 web-search.test.ts）；正文一律不取
     expect(JSON.parse(init.body as string)).toEqual({ query: "site:nature.com 气候", count: 5, need_content: false });
     expect(init.signal).toBeInstanceOf(AbortSignal);
   });
@@ -63,7 +56,6 @@ describe("createDeepSeekWebSearch", () => {
     ];
     const asArray = client({ response: jsonResponse(hits) });
     expect(await asArray.port.search({ query: "q", count: 3 })).toEqual([
-      // authority 上游是整数 0–4（-1 = 未知）⇒ 转字符串 / 未知省略
       { title: "A", url: "https://a.example", summary: "正文摘要 A", snippet: undefined, date: "2026-09-01", authority: "3" },
       { title: "B", url: "https://b.example", summary: "摘要 B", snippet: "片段 B", date: undefined, authority: undefined },
     ]);
@@ -86,15 +78,13 @@ describe("createDeepSeekWebSearch", () => {
     await expect(port.search({ query: "q", count: 1 })).rejects.toThrow(/未配置搜索凭据/);
   });
 
-  // 默认接线（不注入 resolveAuth）= 只读 ~/.ai-editor/search.json：模型凭据（环境变量 / auth.json）不顶用。
-  // 临时把家目录指到空目录：既证明无回退，又不读真实家目录。
   it("设置了 DEEPSEEK_API_KEY 也仍报未配置（无回退，默认来源只是 search.json）", async () => {
     const home = mkdtempSync(join(tmpdir(), "ai-editor-home-"));
     const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY };
     process.env.HOME = home;
-    process.env.USERPROFILE = home; // Windows 的 homedir() 只看 USERPROFILE
+    process.env.USERPROFILE = home;
     process.env.DEEPSEEK_API_KEY = "sk-env-should-not-be-read";
-    vi.resetModules(); // 重算 search-config 的 SEARCH_CONFIG_PATH
+    vi.resetModules();
     try {
       const fresh = await import("./web-search.js");
       const fetchImpl = vi.fn(async () => jsonResponse([])) as unknown as typeof fetch;
@@ -120,7 +110,7 @@ describe("createDeepSeekWebSearch", () => {
   ])("HTTP %i → 可读文案且不重试", async (status, expected) => {
     const current = client({ response: jsonResponse({ error: "x" }, status) });
     await expect(current.port.search({ query: "q", count: 1 })).rejects.toThrow(expected);
-    expect(current.fetchMock.mock.calls).toHaveLength(1); // 无重试链（是否重试由模型决定）
+    expect(current.fetchMock.mock.calls).toHaveLength(1);
   });
 
   it("网络错误：带上 undici 的 cause.code（笼统 fetch failed 之外的可诊断原因）", async () => {
@@ -140,7 +130,7 @@ describe("createDeepSeekWebSearch", () => {
     const port = createDeepSeekWebSearch({ resolveAuth: async () => AUTH, fetchImpl: hangingFetch, timeoutMs: 60_000 });
     const controller = new AbortController();
     const pending = port.search({ query: "q", count: 1 }, controller.signal);
-    await new Promise((resolve) => setTimeout(resolve, 0)); // 让请求真的发出去（listen 已挂上）
+    await new Promise((resolve) => setTimeout(resolve, 0));
     controller.abort();
     await expect(pending).rejects.toThrow(/联网检索请求失败/);
   });

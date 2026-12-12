@@ -1,8 +1,3 @@
-// 云端状态层测试：cloud.json 的读写/合并写/权限/设备名解析
-//
-// 契约：docs/design/40-cloud-sync.md §7、docs/design/config.md「读写边界」、docs/api/100-api-cloud.md。
-// 隔离：每个用例一个临时创作根 + `initCloudState(root)`；用例后复位 `null`（模块级状态，
-// 防止污染其它用例——尤其 backup 管道的设备名解析）。
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -21,10 +16,8 @@ import {
 
 const dirs = tempDirs();
 let root: string;
-/** 读写测试用配置路径（<创作根>/.ai-editor/cloud.json） */
 const configPath = (): string => join(root, ".ai-editor", "cloud.json");
 
-/** 绕过写守卫直接改盘写设备名（模拟旧版本/手工编辑留下的坏配置） */
 function putRawDevice(device: string): void {
   const file = readCloudFile() as Record<string, unknown>;
   writeFileSync(configPath(), JSON.stringify({ ...file, webdav: { ...(file.webdav as object), device } }));
@@ -94,7 +87,6 @@ describe("云端配置读取（宽松语义）", () => {
 });
 
 describe("云端配置写入（合并写 + 0600）", () => {
-  // NTFS 不映射 POSIX 权限位：Windows 上 `statSync().mode & 0o777` 恒为 0666，这条断言只能在 POSIX 上验
   it.skipIf(process.platform === "win32")(
     "创建即 0600，且**重写后仍是 0600**（原子写临时文件按 0600 创建，rename 保持模式）",
     () => {
@@ -138,23 +130,21 @@ describe("云端配置写入（合并写 + 0600）", () => {
     writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "pw", autoPush: true });
     writeCloudConfig({ url: null, username: null, password: null });
     expect(readWebdavConfig()).toBeNull();
-    expect(readAutoPush()).toBe(true); // autoPush 是独立键，不受凭据清除影响
+    expect(readAutoPush()).toBe(true);
   });
 
   it("清除凭据但设备名非空 → 保留设备名（设备不是凭据，仍作用于备份文件名）", () => {
     writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "pw", device: "苹果本" });
     writeCloudConfig({ url: null, username: null, password: null });
-    expect(readWebdavConfig()).toBeNull(); // 未配置（三项不齐）
-    expect(configuredDeviceName()).toBe("苹果本"); // 但设备名还在
+    expect(readWebdavConfig()).toBeNull();
+    expect(configuredDeviceName()).toBe("苹果本");
   });
 
   it("凭据三件套要么齐、要么全无：url 与 username 皆空 ⇒ password 一并丢弃（oracle 卡 2 F3）", () => {
     writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "SECRET-PW" });
- // UI「清除凭据」流程：清空 url + username，密码框留空（patch 不传 password）
     writeCloudConfig({ url: "", username: "" });
     expect(JSON.stringify(readCloudFile())).not.toContain("SECRET-PW");
     expect(readWebdavConfig()).toBeNull();
- // 仅清 url（username 仍在）→ 未配置，但密码保留（尚未真正「清空凭据」）
     writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "SECRET-PW" });
     writeCloudConfig({ url: "" });
     expect(readWebdavConfig()).toBeNull();
@@ -169,13 +159,12 @@ describe("云端配置写入（合并写 + 0600）", () => {
   });
 
   it("已保存密码：设备名改成它 → 400 且零落盘（trim 口径）；清除凭据后同值放行", () => {
-    // 密码首尾带空白（粘贴常见）——与设备名（trim 后）同值时也需命中
     writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: " atqrrh2u3k8mp57p " });
     const before = readFileSync(configPath(), "utf8");
     expect(() => writeCloudConfig({ device: "atqrrh2u3k8mp57p" })).toThrowError(/设备名不能与 WebDAV 应用密码相同/);
-    expect(readFileSync(configPath(), "utf8")).toBe(before); // 抛错发生在写盘前
-    writeCloudConfig({ url: null, username: null, password: null }); // 清除凭据（密码一并丢弃）
-    writeCloudConfig({ device: "atqrrh2u3k8mp57p" }); // 不再是凭据 → 放行
+    expect(readFileSync(configPath(), "utf8")).toBe(before);
+    writeCloudConfig({ url: null, username: null, password: null });
+    writeCloudConfig({ device: "atqrrh2u3k8mp57p" });
     expect(configuredDeviceName()).toBe("atqrrh2u3k8mp57p");
   });
 
@@ -183,7 +172,7 @@ describe("云端配置写入（合并写 + 0600）", () => {
     expect(() =>
       writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "atqrrh2u3k8mp57p", device: "atqrrh2u3k8mp57p" }),
     ).toThrowError(/设备名不能与 WebDAV 应用密码相同/);
-    expect(readCloudFile()).toBeNull(); // 整个请求零落盘（不留下半套凭据）
+    expect(readCloudFile()).toBeNull();
   });
 
   it("未初始化创作根 → 写入 500 INTERNAL_ERROR（装配错误不静默吞）", () => {
@@ -208,7 +197,6 @@ describe("设备名解析（配置优先，缺省 hostname 派生）", () => {
 
   it("非法配置值（含 `-` / 纯空白）不生效 → 回缺省 hostname", () => {
     writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "pw" });
-    // 绕过路由层直接写盘（模拟手工编辑/旧版本写入的脏值）
     const file = readCloudFile() as Record<string, unknown>;
     writeFileSync(configPath(), JSON.stringify({ ...file, webdav: { ...(file.webdav as object), device: "MacBook-Pro" } }));
     expect(configuredDeviceName()).toBeNull();
@@ -233,7 +221,7 @@ describe("设备名解析（配置优先，缺省 hostname 派生）", () => {
     writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "atqrrh2u3k8mp57p" });
     putRawDevice("atqrrh2u3k8mp57p");
     expect(configuredDeviceName()).toBeNull();
-    writeCloudConfig({ url: null, username: null, password: null }); // 密码一并丢弃
+    writeCloudConfig({ url: null, username: null, password: null });
     expect(configuredDeviceName()).toBe("atqrrh2u3k8mp57p");
   });
 });

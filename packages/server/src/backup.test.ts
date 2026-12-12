@@ -1,6 +1,3 @@
-// 自动备份与恢复测试（B2.2 + B2.5）：
-// 备份管道（有变更才备份/同毫秒去重/保留策略）、备份管理端点（列表/立即备份/restore）、
-// 定时器生命周期（open 启/close 停/无变更跳过）；自定义名称/命名唯一化（旧命名不解析 + 开项目兜底备份）
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { basename, join } from "node:path";
@@ -46,7 +43,6 @@ import { beginActiveChat } from "./chat-runtime.js";
 import { BACKUPS_DIR_NAME, createBackupZip, ensureParseableBackup, isAllowedBackupEntry, listBackups, maybeAutoBackup, pruneBackups, renameBackup, validateBackupPackage, writeBackup, writeProjectFilesFromBackup, writeRawBackupFile } from "./backup.js";
 import { unzipSync } from "fflate";
 
-/** 旧会话格式（v1 扁平 JSONL）夹具写入：备份管道只按目录条目处理 sessions/，与文件内容格式无关 */
 function legacySessionsDir(root: string): string {
   return join(root, "sessions");
 }
@@ -70,7 +66,6 @@ function appendLegacySessionMessage(
   );
 }
 
-/** 读旧会话文件的消息行（跳过 header 行/空行） */
 function readLegacySessionLines(root: string, sessionId: string): Array<Record<string, unknown>> {
   const file = join(legacySessionsDir(root), `${sessionId}.jsonl`);
   if (!existsSync(file)) return [];
@@ -81,7 +76,7 @@ function readLegacySessionLines(root: string, sessionId: string): Array<Record<s
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" }; // 来源校验 host 白名单
+const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const T0 = "2026-08-01T10:00:00Z";
 
 const dirs = tempDirs();
@@ -93,7 +88,6 @@ function makeTmpDir(): string {
   return mkdtempSync(join(tmpRoot, "bk-"));
 }
 
-/** 组装带中间件的测试 app */
 function buildApp(): Hono {
   const app = new Hono();
   app.onError(errorHandler());
@@ -102,7 +96,6 @@ function buildApp(): Hono {
   return app;
 }
 
-/** 合法项目配置（手工构造；缺省不含 backup_frequency_minutes——读侧兜底 10） */
 function makeConfig(id: string, name: string): ProjectFileConfig {
   return {
     id,
@@ -115,7 +108,6 @@ function makeConfig(id: string, name: string): ProjectFileConfig {
   };
 }
 
-/** 含非软删/软删节点的正常大纲（供 initProjectDir 与恢复断言用） */
 function makeOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -141,17 +133,14 @@ function makeOutlineTree(): OutlineFileTree {
   };
 }
 
-/** 构造「正常（版本匹配）项目」：project.json + outline.json + data.db（user_version=SCHEMA_VERSION） */
 function initProjectDir(dir: string, config: ProjectFileConfig, outline: OutlineFileTree = makeOutlineTree()): void {
   writeTestProject(dir, { config, outline });
 }
 
-/** 造一个「三文件已落盘」的项目目录（目录本身也由夹具建；config 决定 id/name/备份频率） */
 function makeProjectDir(config: ProjectFileConfig, outline: OutlineFileTree = makeOutlineTree()): string {
   return writeTestProject(makeTmpDir(), { config, outline });
 }
 
-/** 手工打包一本书目录三文件为 zip（造「包内 kind ≠ 目标工作区」等异构恢复场景用） */
 function bookZipBytes(dir: string): Uint8Array {
   return zipSync({
     [PROJECT_FILE_NAME]: readFileSync(join(dir, PROJECT_FILE_NAME)),
@@ -160,7 +149,6 @@ function bookZipBytes(dir: string): Uint8Array {
   });
 }
 
-/** 三文件 sha256（判据「三文件内容不变」的比对口径：逐文件字节指纹；**不比字节绝对性**——类型校验在覆盖前快照之后，快照的 wal_checkpoint 会重写 data.db 字节） */
 function threeFileSha256(dir: string): Record<string, string> {
   const digest = (file: string): string => createHash("sha256").update(readFileSync(join(dir, file))).digest("hex");
   return {
@@ -170,13 +158,8 @@ function threeFileSha256(dir: string): Record<string, string> {
   };
 }
 
-/** 本用例开过的项目：open 会替换单例，前一个若不再关就是句柄泄漏（Windows 上临时目录删不掉） */
 const openedProjects: NonNullable<ReturnType<typeof getCurrentProject>>[] = [];
 
-/**
- * open 一个项目，返回测试 app 与它的 ProjectContext（`setCurrentProject` 联动启动自动备份调度）。
- * 两个都给：端点类用例要 app，服务层用例要 context，成对返回省掉「app 拿一个、上下文再 casts 一遍」。
- */
 async function openProject(dir: string): Promise<{ app: Hono; project: ProjectContext }> {
   const app = buildApp();
   const res = await app.request("/api/v1/project/open", {
@@ -191,27 +174,24 @@ async function openProject(dir: string): Promise<{ app: Hono; project: ProjectCo
   return { app, project: opened };
 }
 
-/** 当前项目 .backups/ 下可解析的备份文件名列表（按文件名升序 = 时间升序） */
 function backupFileNames(dir: string): string[] {
   let files: string[];
   try {
     files = readdirSync(join(dir, BACKUPS_DIR_NAME));
   } catch {
-    return []; // .backups/ 不存在
+    return [];
   }
   return files.filter((f) => parseBackupFileName(f) !== null).sort();
 }
 
-/** 唯一格式假备份名（列表/保留策略/改名只解析文件名，不读 zip 内容）：`i` = 秒序（同日递增 = 时间递增） */
 function fakeBackupName(i: number): string {
   return `20260813-${String(i).padStart(6, "0")}000-自动-设备-人物0-设定0-章0.zip`;
 }
 
-/** .backups/ 最新备份时间（文件名解析） */
 function latestBackupTime(dir: string): Date {
   const names = backupFileNames(dir);
   expect(names.length).toBeGreaterThan(0);
-  return (parseBackupFileName(names[names.length - 1]) as NonNullable<ReturnType<typeof parseBackupFileName>>).time; // 升序取最后一个
+  return (parseBackupFileName(names[names.length - 1]) as NonNullable<ReturnType<typeof parseBackupFileName>>).time;
 }
 
 beforeEach(() => {
@@ -220,23 +200,20 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  vi.useRealTimers(); // 复位 fake timers（部分用例使用）
-  // 先关「开过的」（含被摘下来的）；当前项目的兜底由 `projectCycle` 负责
+  vi.useRealTimers();
   for (const project of openedProjects.splice(0)) closeProject(project);
   setProjectRoot(null);
 });
-
-// ============ maybeAutoBackup（有变更才备份） ============
 
 describe("maybeAutoBackup（有变更才备份）", () => {
   it(".backups/ 为空 → 备份；随后无变更 → 跳过（不产生垃圾备份）", async () => {
     const dir = makeProjectDir({ ...makeConfig("proj-m", "变更判定"), backup_frequency_minutes: 5 });
     const { project } = await openProject(dir);
 
-    expect(maybeAutoBackup(project)).toBe(true); // 首次：无上次备份时刻 → 需要备份
+    expect(maybeAutoBackup(project)).toBe(true);
     expect(backupFileNames(dir)).toHaveLength(1);
 
-    expect(maybeAutoBackup(project)).toBe(false); // 三文件 mtime 未变 → 跳过
+    expect(maybeAutoBackup(project)).toBe(false);
     expect(backupFileNames(dir)).toHaveLength(1);
   });
 
@@ -245,11 +222,8 @@ describe("maybeAutoBackup（有变更才备份）", () => {
     const { project } = await openProject(dir);
     maybeAutoBackup(project);
 
- // 备份完成后 checkpoint 刷新了 data.db mtime（毫秒，落在文件名秒时间 + 1s 容差内）
- // → 不误判为变更
     expect(maybeAutoBackup(project)).toBe(false);
 
- // 用户修改 outline.json：mtime 置为「上次备份时刻 + 2s」（超出 1s 容差）→ 判定有变更
     const last = latestBackupTime(dir);
     const later = new Date(last.getTime() + 2000);
     utimesSync(join(dir, OUTLINE_FILE_NAME), later, later);
@@ -270,32 +244,26 @@ describe("maybeAutoBackup（有变更才备份）", () => {
     const dir = makeProjectDir({ ...makeConfig("proj-wal", "wal 变更"), backup_frequency_minutes: 5 });
     const { project } = await openProject(dir);
 
-    expect(maybeAutoBackup(project)).toBe(true); // 首备（.backups/ 为空）
+    expect(maybeAutoBackup(project)).toBe(true);
     expect(backupFileNames(dir)).toHaveLength(1);
 
- // 模拟 WAL 写入：-wal 文件 mtime 置为「上次备份 + 2s」（超出 1s 容差；三主文件不碰）
     const walPath = join(dir, `${DATA_DB_FILE_NAME}-wal`);
-    writeFileSync(walPath, ""); // 确保 wal 存在（SQLite 连接打开时可能尚无 wal 文件）
+    writeFileSync(walPath, "");
     const later = new Date(latestBackupTime(dir).getTime() + 2000);
     utimesSync(walPath, later, later);
-    expect(maybeAutoBackup(project)).toBe(true); // 检测到 wal 变更 → 备份
+    expect(maybeAutoBackup(project)).toBe(true);
     expect(backupFileNames(dir)).toHaveLength(2);
- // 备份管道 wal_checkpoint(TRUNCATE) 已把 wal mtime 刷新到备份时刻（容差内）→ 不持续误报；
- // 空 wal 文件（0 字节）存在且 mtime ≈ 备份时刻 → 判定无变更（wal 缺失语义见下用例）
     expect(maybeAutoBackup(project)).toBe(false);
     expect(backupFileNames(dir)).toHaveLength(2);
   });
 
-  // Windows 上不能删「仍被打开连接」的 WAL（句柄占着 ⇒ EPERM），该场景本机无法构造 ⇒ 跳过。
-  // 语义本身由「无未 checkpoint 的写不产生垃圾备份」这条在 Linux CI 上守。
   it.skipIf(process.platform === "win32")("data.db-wal 缺失 ≠ 变更（F2：无未 checkpoint 的写属正常状态，不产生垃圾备份）", async () => {
     const dir = makeProjectDir({ ...makeConfig("proj-wal-miss", "wal 缺失"), backup_frequency_minutes: 5 });
     const { project } = await openProject(dir);
 
-    expect(maybeAutoBackup(project)).toBe(true); // 首备
+    expect(maybeAutoBackup(project)).toBe(true);
     expect(backupFileNames(dir)).toHaveLength(1);
 
- // 删除 wal 文件（期间无任何 DB 操作，SQLite 不会重建路径）→ 判定无变更
     rmSync(join(dir, `${DATA_DB_FILE_NAME}-wal`), { force: true });
     expect(maybeAutoBackup(project)).toBe(false);
     expect(backupFileNames(dir)).toHaveLength(1);
@@ -305,20 +273,18 @@ describe("maybeAutoBackup（有变更才备份）", () => {
     const dir = makeProjectDir({ ...makeConfig("proj-dir-del", "目录删除"), backup_frequency_minutes: 5 });
     const { project } = await openProject(dir);
 
-    expect(maybeAutoBackup(project)).toBe(true); // 首备
+    expect(maybeAutoBackup(project)).toBe(true);
     expect(backupFileNames(dir)).toHaveLength(1);
 
- // 造一份本地会话文件（含目录自身 mtime 前移，删除场景的检出依据）：显式置 mtime（避开 1s 容差）
     const sessDir = join(dir, "sessions");
     mkdirSync(sessDir, { recursive: true });
     writeFileSync(join(sessDir, "sess_a.jsonl"), "{}\n");
     const added = new Date(latestBackupTime(dir).getTime() + 2000);
     utimesSync(join(sessDir, "sess_a.jsonl"), added, added);
     utimesSync(sessDir, added, added);
-    expect(maybeAutoBackup(project)).toBe(false); // 新增文件不产生备份
+    expect(maybeAutoBackup(project)).toBe(false);
     expect(backupFileNames(dir)).toHaveLength(1);
 
- // 删除该文件：只有 sessions/ 目录自身 mtime 变化 → 仍不触发
     rmSync(join(sessDir, "sess_a.jsonl"));
     const removed = new Date(latestBackupTime(dir).getTime() + 4000);
     utimesSync(sessDir, removed, removed);
@@ -327,19 +293,15 @@ describe("maybeAutoBackup（有变更才备份）", () => {
   });
 });
 
-// ============ writeBackup / 保留策略 ============
-
 describe("writeBackup 与保留策略", () => {
   it("同毫秒连续备份不覆盖：文件名时间戳 +1 毫秒去重（保持 <YYYYMMDD-HHmmssSSS>.zip 格式）", () => {
     const dir = makeProjectDir(makeConfig("proj-dedup", "去重"));
- // 固定系统时间：两次 writeBackup 落在同一毫秒 → 第二个文件名 +1ms
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 7, 13, 10, 15, 30, 0));
     const project = openBareProject(dir);
     try {
       const a = writeBackup(project);
       const b = writeBackup(project);
- // 当前格式：<时间戳>-自动-<设备>-人物0-设定0-章1.zip；同毫秒第二次 +1ms 去重
       const parsedA = parseBackupFileName(a.fileName);
       const parsedB = parseBackupFileName(b.fileName);
       expect(parsedA).not.toBeNull();
@@ -361,13 +323,12 @@ describe("writeBackup 与保留策略", () => {
     try {
       const a = writeBackup(project, { name: "  定稿.zip  " });
       expect(a.fileName).toMatch(/^\d{8}-\d{9}-自动-.+-定稿-人物0-设定0-章1\.zip$/);
-      expect(a.kind).toBe("auto"); // kind 缺省 auto
+      expect(a.kind).toBe("auto");
       expect(a.name).toBe("定稿");
       expect(a.device).toBe(defaultDeviceName());
       expect(a.stats).toEqual({ characters: 0, settings: 0, chapters: 1 });
       expect(parseBackupFileName(a.fileName)).toMatchObject({ kind: "auto", name: "定稿" });
       expect(existsSync(join(dir, BACKUPS_DIR_NAME, a.fileName))).toBe(true);
- // 同毫秒同名称再备份 → +1ms 去重且名称保留
       const b = writeBackup(project, { name: "定稿" });
       expect(b.fileName).toMatch(/^\d{8}-\d{9}-自动-.+-定稿-人物0-设定0-章1\.zip$/);
       expect(b.fileName).not.toBe(a.fileName);
@@ -402,7 +363,6 @@ describe("writeBackup 与保留策略", () => {
       for (const bad of ["a/b", "a\\b", "a:b", "..", "a".repeat(31), "a\nb"]) {
         expect(() => writeBackup(project, { name: bad })).toThrow(/备份名称非法/);
       }
- // 非法名称不产出备份文件
       expect(backupFileNames(dir)).toHaveLength(0);
     } finally {
       closeDatabase(project.db);
@@ -411,20 +371,20 @@ describe("writeBackup 与保留策略", () => {
 
   it("备份标签等于 WebDAV 应用密码 → 400（凭据不得进文件名段，与设备名同一不变式）", () => {
     const dir = makeProjectDir(makeConfig("proj-pw-label", "标签即密码"));
-    initCloudState(dir); // 创作根 = 本临时目录（cloud.json 写在 <root>/.ai-editor/）
+    initCloudState(dir);
     try {
       writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "atqrrh2u3k8mp57p" });
       const project = openBareProject(dir);
       try {
         expect(() => writeBackup(project, { name: "atqrrh2u3k8mp57p" })).toThrow(/备份名称不能与 WebDAV 应用密码相同/);
-        expect(() => writeBackup(project, { name: " atqrrh2u3k8mp57p " })).toThrow(/应用密码相同/); // trim 后同值
-        expect(backupFileNames(dir)).toHaveLength(0); // 拦在写盘前，零产出
-        expect(writeBackup(project, { name: "定稿" }).fileName).toContain("-定稿-"); // 普通标签照常
+        expect(() => writeBackup(project, { name: " atqrrh2u3k8mp57p " })).toThrow(/应用密码相同/);
+        expect(backupFileNames(dir)).toHaveLength(0);
+        expect(writeBackup(project, { name: "定稿" }).fileName).toContain("-定稿-");
       } finally {
         closeDatabase(project.db);
       }
     } finally {
-      initCloudState(null); // 复位（模块级状态：不影响其它用例的设备名解析）
+      initCloudState(null);
     }
   });
 
@@ -432,14 +392,13 @@ describe("writeBackup 与保留策略", () => {
     const dir = makeTmpDir();
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
- // 手工造 25 份唯一格式假备份（秒序递增，i=0 最旧）
     for (let i = 0; i < 25; i++) {
       writeFileSync(join(backupsDir, fakeBackupName(i)), `fake-${i}`);
     }
     pruneBackups(backupsDir);
     const remaining = readdirSync(backupsDir).sort();
     expect(remaining).toHaveLength(20);
-    expect(remaining[0]).toBe(fakeBackupName(5)); // 最旧 5 份（i=0-4）被删
+    expect(remaining[0]).toBe(fakeBackupName(5));
     expect(remaining[19]).toBe(fakeBackupName(24));
   });
 
@@ -450,27 +409,23 @@ describe("writeBackup 与保留策略", () => {
     for (let i = 0; i < 21; i++) {
       writeFileSync(join(backupsDir, fakeBackupName(i)), "x");
     }
-    writeFileSync(join(backupsDir, "notes.txt"), "非法文件"); // 不在可解析命名格式内
-    writeFileSync(join(backupsDir, "20260813-101500.zip"), "旧命名"); // 旧秒级：不解析 ⇒ 不参与清理
+    writeFileSync(join(backupsDir, "notes.txt"), "非法文件");
+    writeFileSync(join(backupsDir, "20260813-101500.zip"), "旧命名");
     pruneBackups(backupsDir);
-    expect(existsSync(join(backupsDir, "notes.txt"))).toBe(true); // 非法文件不参与清理
-    expect(existsSync(join(backupsDir, "20260813-101500.zip"))).toBe(true); // 旧命名不参与清理
+    expect(existsSync(join(backupsDir, "notes.txt"))).toBe(true);
+    expect(existsSync(join(backupsDir, "20260813-101500.zip"))).toBe(true);
     expect(readdirSync(backupsDir).filter((f) => f.endsWith(".zip"))).toHaveLength(21);
   });
 });
-
-// ============ 备份管理端点（「备份管理」节） ============
 
 describe("GET /project/backups 与 POST /project/backup", () => {
   it("GET /backups：时间倒序（最新在前）+ fileName/size/createdAt；.backups/ 不存在 → 空数组", async () => {
     const dir = makeProjectDir(makeConfig("proj-list", "列表"));
     const { app } = await openProject(dir);
- // 空 .backups/ → 空数组
     const emptyRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
     expect(emptyRes.status).toBe(200);
     expect((await emptyRes.json()).data.backups).toEqual([]);
 
- // 手工造 3 份不同时间的唯一格式备份（内容随意，列表不校验内容）
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
     writeFileSync(join(backupsDir, "20260813-120000000-自动-设备-人物0-设定0-章0.zip"), "a");
@@ -501,19 +456,18 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     const backup = body.data.backup;
-    expect(backup.fileName).toMatch(/^\d{8}-\d{9}-手动-.+-人物0-设定0-章1\.zip$/); // 毫秒精度 + manual 类型段 + 设备 + 统计
+    expect(backup.fileName).toMatch(/^\d{8}-\d{9}-手动-.+-人物0-设定0-章1\.zip$/);
     expect(backup.kind).toBe("manual");
     expect(backup.device).toBe(defaultDeviceName());
     expect(backup.stats).toEqual({ characters: 0, settings: 0, chapters: 1 });
     expect(typeof backup.size).toBe("number");
     expect(backup.size).toBeGreaterThan(0);
- // createdAt 由文件名时间戳解析（无状态语义）
     expect(backup.createdAt).toBe(parseBackupFileName(backup.fileName)?.time.toISOString());
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, backup.fileName))).toBe(true);
   });
 
   it("练习工作区：备份文件名不带人物/设定/章统计段（写入侧按 kind 分支）", async () => {
-    const dir = join(makeTmpDir(), "practice", "仿写练习"); // 目录映射 = practice/（open 直接给路径，目录语义同其他用例）
+    const dir = join(makeTmpDir(), "practice", "仿写练习");
     initProjectDir(
       dir,
       { ...makeConfig("proj-practice-bk", "仿写练习"), kind: "practice" },
@@ -521,7 +475,6 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     );
     const { app } = await openProject(dir);
 
- // 手动备份（端点）：无统计段（练习数据在专属表，不参与人物/设定/章计数）
     const res = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     const manual = (await res.json()).data.backup;
@@ -531,7 +484,6 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     expect(parseBackupFileName(manual.fileName)?.stats).toBeUndefined();
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, manual.fileName))).toBe(true);
 
- // 可列出 + 可恢复（白名单 = parseBackupFileName，练习区形态同样合法）
     expect(listBackups(getCurrentProject()!).map((b) => b.fileName)).toContain(manual.fileName);
     const restored = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
@@ -540,12 +492,11 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     });
     expect(restored.status).toBe(200);
 
- // 自动备份（同一管道）：类型段换「自动」，同样无统计段
     const auto = writeBackup(getCurrentProject()!, { kind: "auto" });
     expect(auto).not.toHaveProperty("stats");
     expect(auto.fileName).toMatch(/^\d{8}-\d{9}-自动-.+\.zip$/);
     expect(auto.fileName).not.toMatch(/-人物\d+-设定\d+-章\d+\.zip$/);
-    expect(readProjectFile(dir)?.kind).toBe("practice"); // 备份不改 project.json
+    expect(readProjectFile(dir)?.kind).toBe("practice");
   });
 
   it("POST /backup 带自定义名称：文件名带标签段 + 响应 name 字段", async () => {
@@ -563,7 +514,6 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     expect(backup.name).toBe("交编辑前");
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, backup.fileName))).toBe(true);
 
- // GET /backups 列表项带 name 与 kind
     const listRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
     const backups = (await listRes.json()).data.backups;
     expect(backups).toHaveLength(1);
@@ -573,11 +523,10 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   it("GET /backups 的 device/stats 与项目实际存量一致（HTTP 层非零统计：2 人物 / 1 设定 / 1 章）", async () => {
     const dir = makeProjectDir(makeConfig("proj-stats-http", "统计非零"));
     const { app, project } = await openProject(dir);
- // 造真实存量（走 db 层：2 人物 + 1 设定；夹具大纲自带 1 章）
     createEntity(project.db, { type: "character", name: "张三" });
     createEntity(project.db, { type: "character", name: "李四" });
     createEntity(project.db, { type: "setting", name: "灵气" });
-    createEntity(project.db, { type: "location", name: "青云山" }); // 不计入统计段
+    createEntity(project.db, { type: "location", name: "青云山" });
 
     const created = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
     expect(created.status).toBe(200);
@@ -586,7 +535,6 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     expect(backup.stats).toEqual({ characters: 2, settings: 1, chapters: 1 });
     expect(backup.fileName).toMatch(/-人物2-设定1-章1\.zip$/);
 
- // 列表端点回一样的统计（HTTP 黑盒：非全零）
     const listRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
     const listed = (await listRes.json()).data.backups[0];
     expect(listed).toMatchObject({ fileName: backup.fileName, device: backup.device, stats: backup.stats });
@@ -594,7 +542,6 @@ describe("GET /project/backups 与 POST /project/backup", () => {
 
   it("配置了云端设备名时，备份文件名用配置值（而非 hostname 派生）", async () => {
     const dir = makeProjectDir(makeConfig("proj-device-cfg", "设备名配置"));
- // 云端配置载体 = 创作根 `.ai-editor/cloud.json`（本用例把临时目录同时当作创作根）
     initCloudState(dir);
     try {
       writeCloudConfig({ device: "家里的台式机" });
@@ -603,14 +550,13 @@ describe("GET /project/backups 与 POST /project/backup", () => {
         const info = writeBackup(project, { kind: "manual" });
         expect(info.device).toBe("家里的台式机");
         expect(info.fileName).toContain("-手动-家里的台式机-");
-        // 收到标签时设备段仍在前（段序固定）
         const named = writeBackup(project, { kind: "manual", name: "定稿" });
         expect(named.fileName).toContain("-手动-家里的台式机-定稿-");
       } finally {
         closeDatabase(project.db);
       }
     } finally {
-      initCloudState(null); // 复位（模块级状态：不影响其它用例的设备名解析）
+      initCloudState(null);
     }
   });
 
@@ -626,7 +572,6 @@ describe("GET /project/backups 与 POST /project/backup", () => {
       expect(res.status).toBe(400);
       expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
     }
- // 无任何备份产出
     const listRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
     expect((await listRes.json()).data.backups).toEqual([]);
   });
@@ -636,18 +581,17 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     const { app } = await openProject(dir);
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
-    writeFileSync(join(backupsDir, "20260813-120000.zip"), "legacy"); // 旧秒级
-    writeFileSync(join(backupsDir, "20260813-130000999-初稿.zip"), "named"); // 旧带名称（无类型段）
-    writeFileSync(join(backupsDir, "20260813-140000000-m-定稿.zip"), "letter"); // 旧单字母类型段
+    writeFileSync(join(backupsDir, "20260813-120000.zip"), "legacy");
+    writeFileSync(join(backupsDir, "20260813-130000999-初稿.zip"), "named");
+    writeFileSync(join(backupsDir, "20260813-140000000-m-定稿.zip"), "letter");
 
     const res = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
-    expect((await res.json()).data.backups).toEqual([]); // 旧命名一律不解析
+    expect((await res.json()).data.backups).toEqual([]);
   });
 
   it("无当前项目时备份端点 → 409 NO_PROJECT_OPEN（与 /config 一致）", async () => {
     const app = buildApp();
- // GET 不带 body；POST 带请求体
     const getRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
     expect(getRes.status).toBe(409);
     const postBackupRes = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
@@ -667,8 +611,6 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   });
 });
 
-// ============ renameBackup（只改名称段，时间戳与 kind 保持） ============
-
 describe("renameBackup", () => {
   it("成功改名：类型/时间戳/设备/统计保持、只改标签段、文件确实改名", async () => {
     const dir = makeProjectDir(makeConfig("proj-rn1", "改名"));
@@ -680,10 +622,10 @@ describe("renameBackup", () => {
     expect(parsedA).not.toBeNull();
     expect(parsedRes).not.toBeNull();
     expect(res.fileName).not.toBe(a.fileName);
-    expect(parsedRes!.time).toEqual(parsedA!.time); // 时间戳段不变
+    expect(parsedRes!.time).toEqual(parsedA!.time);
     expect(parsedRes!.kind).toBe("manual");
-    expect(parsedRes!.device).toBe(parsedA!.device); // 设备段不变
-    expect(parsedRes!.stats).toEqual(parsedA!.stats); // 统计段不变
+    expect(parsedRes!.device).toBe(parsedA!.device);
+    expect(parsedRes!.stats).toEqual(parsedA!.stats);
     expect(parsedRes!.name).toBe("新名");
     expect(res.kind).toBe("manual");
     expect(res.name).toBe("新名");
@@ -691,7 +633,6 @@ describe("renameBackup", () => {
     expect(res.size).toBe(a.size);
     expect(res.device).toBe(a.device);
     expect(res.stats).toEqual(a.stats);
- // 文件确实改名：旧名消失、新名存在
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, a.fileName))).toBe(false);
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, res.fileName))).toBe(true);
   });
@@ -726,13 +667,12 @@ describe("renameBackup", () => {
     expect(res.kind).toBe("manual");
     expect(res.name).toBe("旧名");
     expect(res.size).toBe(a.size);
-    expect(existsSync(join(dir, BACKUPS_DIR_NAME, a.fileName))).toBe(true); // 文件原样保留
+    expect(existsSync(join(dir, BACKUPS_DIR_NAME, a.fileName))).toBe(true);
   });
 
   it("清除名称：manual → 无标签段（name 缺省）；auto → 无标签段（name 空串）；设备/统计段保持", async () => {
     const dir = makeProjectDir(makeConfig("proj-rn3", "清名"));
     const { project } = await openProject(dir);
- // manual：请求未传 name → 清除标签段
     const m = writeBackup(project, { kind: "manual", name: "名" });
     const mRes = renameBackup(project, m.fileName);
     expect(parseBackupFileName(mRes.fileName)).toMatchObject({ kind: "manual", device: m.device, stats: m.stats });
@@ -741,7 +681,6 @@ describe("renameBackup", () => {
     expect(mRes).not.toHaveProperty("name");
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, m.fileName))).toBe(false);
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, mRes.fileName))).toBe(true);
- // auto：name 传空串 → 清除标签段
     const a = writeBackup(project, { kind: "auto", name: "名" });
     const aRes = renameBackup(project, a.fileName, "");
     expect(parseBackupFileName(aRes.fileName)).toMatchObject({ kind: "auto", device: a.device, stats: a.stats });
@@ -769,7 +708,6 @@ describe("renameBackup", () => {
     const { project } = await openProject(dir);
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
- // 同毫秒双 manual：T-手动-设备-来源.zip（源）与 T-手动-设备-目标.zip（已存在目标）——改名撞名场景
     writeFileSync(join(backupsDir, "20260813-101500000-手动-设备-来源-人物0-设定0-章0.zip"), "src");
     writeFileSync(join(backupsDir, "20260813-101500000-手动-设备-目标-人物0-设定0-章0.zip"), "target");
     let err: unknown;
@@ -783,7 +721,6 @@ describe("renameBackup", () => {
     expect(he.status).toBe(409);
     expect(he.code).toBe("BACKUP_TARGET_EXISTS");
     expect(he.message).toContain("目标备份文件名已存在");
- // 数据零损失：源文件未被移动、目标文件原内容未被覆盖
     expect(existsSync(join(backupsDir, "20260813-101500000-手动-设备-来源-人物0-设定0-章0.zip"))).toBe(true);
     expect(readFileSync(join(backupsDir, "20260813-101500000-手动-设备-目标-人物0-设定0-章0.zip"), "utf8")).toBe("target");
   });
@@ -839,7 +776,6 @@ describe("renameBackup", () => {
       expect(he.code).toBe("VALIDATION_ERROR");
       expect(he.message).toContain("备份名称非法");
     }
- // 非法名称不产生改名副作用（原文件仍在）
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, a.fileName))).toBe(true);
   });
 
@@ -847,32 +783,27 @@ describe("renameBackup", () => {
     const dir = makeProjectDir(makeConfig("proj-rn-pw", "改名为密码"));
     const { project } = await openProject(dir);
     const a = writeBackup(project, { kind: "manual", name: "旧名" });
-    initCloudState(dir); // 创作根 = 本临时目录
+    initCloudState(dir);
     try {
       writeCloudConfig({ url: "https://dav.example.com/dav", username: "u", password: "atqrrh2u3k8mp57p" });
       expect(() => renameBackup(project, a.fileName, "atqrrh2u3k8mp57p")).toThrow(/备份名称不能与 WebDAV 应用密码相同/);
       expect(existsSync(join(dir, BACKUPS_DIR_NAME, a.fileName))).toBe(true);
     } finally {
-      initCloudState(null); // 复位
+      initCloudState(null);
     }
   });
 });
-
-// ============ POST /project/backup/restore ============
 
 describe("POST /project/backup/restore", () => {
   it("全流程：覆盖前自动快照 → 校验 → 原子替换 → 数据回滚 + 快照留档 + 连接可用", async () => {
     const dir = makeProjectDir(makeConfig("proj-r", "恢复书"));
     const { app, project } = await openProject(dir);
 
- // 备份当前状态
     const bkp = writeBackup(project);
- // 修改内容（language + 大纲）
     const changedOutline: OutlineFileTree = { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] };
     writeProjectFile(dir, { ...makeConfig("proj-r", "恢复书"), language: "en" });
     writeOutlineFile(dir, changedOutline);
 
- // restore 旧备份
     const res = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
       headers: HOST_HEADERS,
@@ -885,15 +816,11 @@ describe("POST /project/backup/restore", () => {
       snapshot: { fileName: expect.any(String), createdAt: expect.any(String) },
     });
 
- // 数据回滚：project.json 回到 zh、大纲恢复（非空树）
     expect(readProjectFile(dir)?.language).toBe("zh");
     expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toContain("第一卷");
- // 覆盖前快照已生成并留档（后悔药，参与保留策略）
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, body.data.snapshot.fileName))).toBe(true);
- // 备份文件本身仍在（restore 不删除源备份）
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, bkp.fileName))).toBe(true);
 
- // 替换后连接可用：config 端点正常、可继续立即备份
     const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
     expect(cfg.status).toBe(200);
     const again = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
@@ -907,7 +834,6 @@ describe("POST /project/backup/restore", () => {
       { ...makeConfig("proj-kind-target", "仿写练习"), kind: "practice" },
       { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] },
     );
- // 练习数据（范文样本 + 自由练习篇；恢复被拒后行数必须不变）
     const seedDb = openDatabase(join(dir, DATA_DB_FILE_NAME));
     createPracticeSample(seedDb, { excerptLabel: "节选", text: "范文正文" });
     createPracticePiece(seedDb, { topicSource: "user", topic: "题目" });
@@ -915,7 +841,6 @@ describe("POST /project/backup/restore", () => {
 
     const { app } = await openProject(dir);
 
- // 包 = novel 工作区的备份（显式 kind: novel），手工放进本工作区 .backups/
     const srcDir = makeTmpDir();
     initProjectDir(srcDir, { ...makeConfig("proj-kind-src", "小说包"), kind: "novel" });
     const fileName = "20260813-101500000-自动-设备-人物0-设定0-章0.zip";
@@ -931,9 +856,7 @@ describe("POST /project/backup/restore", () => {
     const body = await res.json();
     expect(body.error.code).toBe("KIND_MISMATCH");
     expect(body.error.message).toBe("备份包的工作区类型（小说）与当前工作区（文风练习）不符");
- // 判据 1：三文件内容不变（sha256 逐文件比对——类型校验在覆盖前快照之后，快照只可能 checkpoint data.db）
     expect(threeFileSha256(dir)).toEqual(before);
- // 练习数据行数不变（专属表直查）
     const checkDb = openDatabase(join(dir, DATA_DB_FILE_NAME));
     try {
       expect(listPracticeSamples(checkDb)).toHaveLength(1);
@@ -941,15 +864,14 @@ describe("POST /project/backup/restore", () => {
     } finally {
       closeDatabase(checkDb);
     }
- // 被拒后连接仍可用（未被关闭/悬挂）
     expect((await app.request("/api/v1/project/config", { headers: HOST_HEADERS })).status).toBe(200);
   });
 
   it("旧包（缺 kind）→ 小说工作区：正常恢复，且盘上被**补写** kind: \"novel\"（kind 引入前只存在小说工作区）", async () => {
     const dir = makeProjectDir(makeConfig("proj-legacy-kind", "旧包恢复"));
-    expect(readProjectFile(dir)?.kind).toBeUndefined(); // 前置：目标自身也是旧形态
+    expect(readProjectFile(dir)?.kind).toBeUndefined();
     const { app, project } = await openProject(dir);
-    const bkp = writeBackup(project); // 包内 project.json 同样缺 kind（旧包）
+    const bkp = writeBackup(project);
     writeProjectFile(dir, { ...(readProjectFile(dir) as ProjectFileConfig), language: "en" });
 
     const res = await app.request("/api/v1/project/backup/restore", {
@@ -958,10 +880,10 @@ describe("POST /project/backup/restore", () => {
       body: JSON.stringify({ fileName: bkp.fileName }),
     });
     expect(res.status).toBe(200);
-    expect(readProjectFile(dir)?.language).toBe("zh"); // 数据回滚（恢复真发生）
-    expect(readProjectFile(dir)?.kind).toBe("novel"); // 旧包被补写显式 kind（写侧只写显式值）
-    expect(readProjectFile(dir)?.id).toBe("proj-legacy-kind"); // id 保留（身份不变）
-    expect(getCurrentProject()?.config.kind).toBe("novel"); // 内存 config 同步为盘上值
+    expect(readProjectFile(dir)?.language).toBe("zh");
+    expect(readProjectFile(dir)?.kind).toBe("novel");
+    expect(readProjectFile(dir)?.id).toBe("proj-legacy-kind");
+    expect(getCurrentProject()?.config.kind).toBe("novel");
   });
 
   it("旧包（缺 kind）→ 练习工作区：400 KIND_MISMATCH（缺字段即小说包，异类型不受理）", async () => {
@@ -974,7 +896,7 @@ describe("POST /project/backup/restore", () => {
     const { app } = await openProject(dir);
 
     const srcDir = makeTmpDir();
-    initProjectDir(srcDir, makeConfig("proj-legacy-src", "旧包源")); // 无 kind 键
+    initProjectDir(srcDir, makeConfig("proj-legacy-src", "旧包源"));
     expect(readProjectFile(srcDir)?.kind).toBeUndefined();
     const fileName = "20260813-101500000-自动-设备-人物0-设定0-章0.zip";
     writeRawBackupFile(dir, fileName, bookZipBytes(srcDir));
@@ -997,7 +919,6 @@ describe("POST /project/backup/restore", () => {
     initProjectDir(dirA, makeConfig("proj-A", "书A"));
     await openProject(dirA);
 
- // 异项目备份：项目 B 的备份文件 copy 进 A 的 .backups/（手工构造跨项目恢复场景）
     const dirB = makeTmpDir();
     initProjectDir(dirB, makeConfig("proj-B", "书B"));
     const ctxB = openBareProject(dirB);
@@ -1013,11 +934,9 @@ describe("POST /project/backup/restore", () => {
       body: JSON.stringify({ fileName: bkpB.fileName }),
     });
     expect(res.status).toBe(200);
- // id 保留当前项目（proj-A）；name 归一为当前目录名（审核裁决：与 import 覆盖一致，
- // 维持「目录名 = 书名」不变式——id 是身份、name 是展示名，不再随备份包）
     expect(readProjectFile(dirA)?.id).toBe("proj-A");
-    expect(readProjectFile(dirA)?.name).toBe(basename(dirA)); // 归一为目录名（makeTmpDir 随机目录）
-    expect(readProjectFile(dirA)?.name).not.toBe("书B"); // 不再使用备份包内 name
+    expect(readProjectFile(dirA)?.name).toBe(basename(dirA));
+    expect(readProjectFile(dirA)?.name).not.toBe("书B");
   });
 
   it("跨项目恢复：无会话归属迁移（会话随目录走，不再依赖 project_id）", async () => {
@@ -1025,7 +944,6 @@ describe("POST /project/backup/restore", () => {
     initProjectDir(dirA, makeConfig("proj-mig-a", "迁移书A"));
     await openProject(dirA);
 
- // 异项目备份 B（含 B 自己的会话文件——sessions/ 不进包，此处只验证恢复不因本机会话而失败）
     const dirB = makeTmpDir();
     initProjectDir(dirB, makeConfig("proj-mig-b", "迁移书B"));
     appendLegacySessionMessage(dirB, "sess_b", { id: "m-b1", role: "user", content: "B 的消息 1", created_at: T0 });
@@ -1044,7 +962,6 @@ describe("POST /project/backup/restore", () => {
     });
     expect(res.status).toBe(200);
 
- // 库内无 chat_messages 表（对话历史已出库）；恢复不因该表缺失而失败
     const dbA = openDatabase(join(dirA, DATA_DB_FILE_NAME));
     try {
       const tables = dbA.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>;
@@ -1057,7 +974,6 @@ describe("POST /project/backup/restore", () => {
   it("同项目恢复：会话文件不参与三文件替换（sessions/ 是纯本地目录，恢复不写不删）", async () => {
     const dir = makeProjectDir(makeConfig("proj-same", "同项目"));
     const { app } = await openProject(dir);
- // 当前项目写一条会话消息后备份（zip id = 当前 id）
     appendLegacySessionMessage(dir, "sess_1", { id: "m-1", role: "user", content: "消息", created_at: T0 });
     const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
     const bkp = writeBackup(project);
@@ -1068,7 +984,6 @@ describe("POST /project/backup/restore", () => {
       body: JSON.stringify({ fileName: bkp.fileName }),
     });
     expect(res.status).toBe(200);
- // 会话文件仍在（三文件替换不触碰 sessions/）
     expect(readLegacySessionLines(dir, "sess_1").map((r) => r.id)).toEqual(["m-1"]);
   });
 
@@ -1076,17 +991,15 @@ describe("POST /project/backup/restore", () => {
     const dir = makeProjectDir(makeConfig("proj-log", "日志"));
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
- // 构造缺 outline.json 的 entries（绕过校验直接调用——模拟替换中途失败：
- // project.json 已替换成功、outline.json 抛错）
       const entries = {
         "project.json": new TextEncoder().encode(JSON.stringify(makeConfig("proj-log", "日志"))),
         "data.db": new Uint8Array([1, 2, 3]),
       } as unknown as Record<string, Uint8Array>;
       expect(() => writeProjectFilesFromBackup(dir, entries, { name: "日志", snapshotFileName: "20260813-000000.zip" })).toThrow();
       const log = errorSpy.mock.calls.map((c) => String(c[0])).join("\n");
-      expect(log).toContain("project.json"); // 已替换清单
-      expect(log).toContain("outline.json"); // 未替换清单
-      expect(log).toContain("20260813-000000.zip"); // 覆盖前快照名
+      expect(log).toContain("project.json");
+      expect(log).toContain("outline.json");
+      expect(log).toContain("20260813-000000.zip");
     } finally {
       errorSpy.mockRestore();
     }
@@ -1112,7 +1025,7 @@ describe("POST /project/backup/restore", () => {
     const res = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
       headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: "20260813-101500000-自动-设备-人物0-设定0-章0.zip" }), // 唯一格式合法，.backups/ 内不存在
+      body: JSON.stringify({ fileName: "20260813-101500000-自动-设备-人物0-设定0-章0.zip" }),
     });
     const body = await res.json();
     expect(res.status).toBe(404);
@@ -1123,7 +1036,6 @@ describe("POST /project/backup/restore", () => {
   it("坏包（缺文件）→ 400，数据零触碰（outline/project 未被污染）", async () => {
     const dir = makeProjectDir(makeConfig("proj-bad", "坏包"));
     const { app } = await openProject(dir);
- // 造坏包：只含 project.json 的 zip
     const badZip = zipSync({ [PROJECT_FILE_NAME]: readFileSync(join(dir, PROJECT_FILE_NAME)) });
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
@@ -1138,7 +1050,6 @@ describe("POST /project/backup/restore", () => {
     });
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toContain("缺少文件");
- // 数据零触碰（快照管道只 checkpoint data.db，不碰 outline/project）
     expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineBefore);
     expect(readFileSync(join(dir, PROJECT_FILE_NAME), "utf8")).toBe(configBefore);
   });
@@ -1146,7 +1057,6 @@ describe("POST /project/backup/restore", () => {
   it("高版本备份（user_version > 当前）→ 409 SCHEMA_VERSION_MISMATCH，零触碰", async () => {
     const dir = makeProjectDir(makeConfig("proj-high", "高版本"));
     const { app } = await openProject(dir);
- // 造高版本 data.db：复制当前库 → setUserVersion(SCHEMA_VERSION + 1) → 打包
     const highDbPath = join(dir, "high-version.db");
     copyFileSync(join(dir, DATA_DB_FILE_NAME), highDbPath);
     const db = openDatabase(highDbPath);
@@ -1174,7 +1084,6 @@ describe("POST /project/backup/restore", () => {
     expect(body.error.message).toContain("更高版本程序");
     expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineBefore);
     expect(readFileSync(join(dir, PROJECT_FILE_NAME), "utf8")).toBe(configBefore);
- // 校验失败后连接仍有效（未悬挂）
     const cfg = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
     expect(cfg.status).toBe(200);
   });
@@ -1183,12 +1092,10 @@ describe("POST /project/backup/restore", () => {
     const dir = makeProjectDir(makeConfig("proj-named-restore", "命名恢复"));
     const { app, project } = await openProject(dir);
 
- // 带标签备份当前状态（kind 缺省 auto）
     const bkp = writeBackup(project, { name: "定稿前" });
     expect(parseBackupFileName(bkp.fileName)).toMatchObject({ kind: "auto", name: "定稿前" });
     expect(bkp.fileName).toMatch(/^\d{8}-\d{9}-自动-.+-定稿前-人物\d+-设定\d+-章\d+\.zip$/);
 
- // 修改内容后按自定义名称恢复
     writeProjectFile(dir, { ...readProjectFile(dir)!, language: "en" });
     const res = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
@@ -1196,19 +1103,17 @@ describe("POST /project/backup/restore", () => {
       body: JSON.stringify({ fileName: bkp.fileName }),
     });
     expect(res.status).toBe(200);
-    expect(readProjectFile(dir)?.language).toBe("zh"); // 数据回滚
+    expect(readProjectFile(dir)?.language).toBe("zh");
   });
 
   it("旧命名份不可恢复（白名单只认可解析命名格式：旧秒级 → 400）", async () => {
     const dir = makeProjectDir(makeConfig("proj-legacy-restore", "旧命名恢复"));
     const { app, project } = await openProject(dir);
 
- // 生成合法备份后改名为旧秒级格式文件名（模拟升级前遗留的历史备份，zip 内容合法）
     const bkp = writeBackup(project);
     const legacyName = "20260813-101500.zip";
     renameSync(join(dir, BACKUPS_DIR_NAME, bkp.fileName), join(dir, BACKUPS_DIR_NAME, legacyName));
 
- // 按旧格式名恢复 → 400（文件留盘但不可引用），数据未被覆盖
     writeProjectFile(dir, { ...readProjectFile(dir)!, language: "en" });
     const res = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
@@ -1221,22 +1126,19 @@ describe("POST /project/backup/restore", () => {
   });
 });
 
-// ============ ensureParseableBackup（开项目升级兜底） ============
-
 describe("ensureParseableBackup（开项目升级兜底）", () => {
   it(".backups/ 只剩旧命名 → 生成一份新格式备份并返回 true（该份可被 parseBackupFileName 解析）", async () => {
     const dir = makeProjectDir(makeConfig("proj-ensure", "旧命名兜底"));
     const { project } = await openProject(dir);
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
-    writeFileSync(join(backupsDir, "20260813-120000.zip"), "legacy"); // 旧秒级
-    writeFileSync(join(backupsDir, "20260813-130000999-初稿.zip"), "named"); // 旧带名称
+    writeFileSync(join(backupsDir, "20260813-120000.zip"), "legacy");
+    writeFileSync(join(backupsDir, "20260813-130000999-初稿.zip"), "named");
 
     expect(ensureParseableBackup(project)).toBe(true);
     const created = backupFileNames(dir);
     expect(created).toHaveLength(1);
     expect(parseBackupFileName(created[0] as string)).toMatchObject({ kind: "auto", device: defaultDeviceName() });
- // 旧命名份留盘不动（不重命名、不删除——重命名会谎报统计）
     expect(existsSync(join(backupsDir, "20260813-120000.zip"))).toBe(true);
     expect(existsSync(join(backupsDir, "20260813-130000999-初稿.zip"))).toBe(true);
   });
@@ -1244,12 +1146,12 @@ describe("ensureParseableBackup（开项目升级兜底）", () => {
   it("已有可解析份（哪怕再放一个旧命名文件）→ 返回 false 且不新增文件", async () => {
     const dir = makeProjectDir(makeConfig("proj-ensure2", "已有可解析份"));
     const { project } = await openProject(dir);
-    writeBackup(project); // 先有一份新格式
-    writeFileSync(join(dir, BACKUPS_DIR_NAME, "20260813-120000.zip"), "legacy"); // 旧命名混入
+    writeBackup(project);
+    writeFileSync(join(dir, BACKUPS_DIR_NAME, "20260813-120000.zip"), "legacy");
     const before = backupFileNames(dir);
 
     expect(ensureParseableBackup(project)).toBe(false);
-    expect(backupFileNames(dir)).toEqual(before); // 不重复备份
+    expect(backupFileNames(dir)).toEqual(before);
   });
 
   it(".backups/ 为空或不存在 → 返回 false（无旧命名残留，不预生成备份）", async () => {
@@ -1262,7 +1164,7 @@ describe("ensureParseableBackup（开项目升级兜底）", () => {
   it("兜底失败（打包抛错）→ 只记日志返回 false，不向上抛", async () => {
     const dir = makeProjectDir(makeConfig("proj-ensure4", "兜底失败"));
     const { project } = await openProject(dir);
-    const brokenRoot = makeTmpDir(); // 三文件缺失的「项目目录」→ 打包必失败
+    const brokenRoot = makeTmpDir();
     mkdirSync(join(brokenRoot, BACKUPS_DIR_NAME), { recursive: true });
     writeFileSync(join(brokenRoot, BACKUPS_DIR_NAME, "20260813-120000.zip"), "legacy");
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -1275,8 +1177,6 @@ describe("ensureParseableBackup（开项目升级兜底）", () => {
   });
 });
 
-// ============ 自动定时器（跟随当前项目生命周期） ============
-
 describe("自动定时器（open 启 / close 停 / 切换重启）", () => {
   it("open 后按频率自动备份：有变更才备份、无变更跳过、close 停止", async () => {
     vi.useFakeTimers();
@@ -1284,22 +1184,18 @@ describe("自动定时器（open 启 / close 停 / 切换重启）", () => {
       const dir = makeProjectDir({ ...makeConfig("proj-timer", "定时"), backup_frequency_minutes: 5 });
       const { app } = await openProject(dir);
 
- // 首个 tick：.backups/ 为空 → 备份
       vi.advanceTimersByTime(5 * 60_000);
       expect(backupFileNames(dir)).toHaveLength(1);
 
- // 无变更 → 跳过（不产生垃圾备份）
       vi.advanceTimersByTime(10 * 60_000);
       expect(backupFileNames(dir)).toHaveLength(1);
 
- // 有变更（outline.json mtime 置为上次备份 + 2s）→ 备份
       const last = latestBackupTime(dir);
       const later = new Date(last.getTime() + 2000);
       utimesSync(join(dir, OUTLINE_FILE_NAME), later, later);
       vi.advanceTimersByTime(5 * 60_000);
       expect(backupFileNames(dir)).toHaveLength(2);
 
- // close → 定时器停止
       const closeRes = await app.request("/api/v1/project/close", { method: "POST", headers: HOST_HEADERS });
       expect(closeRes.status).toBe(200);
       vi.advanceTimersByTime(30 * 60_000);
@@ -1329,22 +1225,18 @@ describe("自动定时器（open 启 / close 停 / 切换重启）", () => {
       const dirB = makeTmpDir();
       initProjectDir(dirB, { ...makeConfig("proj-sw-b", "切换B"), backup_frequency_minutes: 30 });
       const { app } = await openProject(dirA);
- // A 的 tick（5 分钟）→ 备份 A
       vi.advanceTimersByTime(5 * 60_000);
       expect(backupFileNames(dirA)).toHaveLength(1);
 
- // 切到 B（open B 路由内部 setCurrentProject → 重启调度）
       const openB = await app.request("/api/v1/project/open", {
         method: "POST",
         headers: HOST_HEADERS,
         body: JSON.stringify({ path: dirB }),
       });
       expect(openB.status).toBe(200);
- // B 频率 30 分钟：5 分钟后 A 的调度已停（不产生新备份），B 未到 tick
       vi.advanceTimersByTime(5 * 60_000);
-      expect(backupFileNames(dirA)).toHaveLength(1); // A 已停止
-      expect(backupFileNames(dirB)).toHaveLength(0); // B 未到 30 分钟
- // 到 B 的 tick → 备份 B
+      expect(backupFileNames(dirA)).toHaveLength(1);
+      expect(backupFileNames(dirB)).toHaveLength(0);
       vi.advanceTimersByTime(25 * 60_000);
       expect(backupFileNames(dirB)).toHaveLength(1);
     } finally {
@@ -1352,8 +1244,6 @@ describe("自动定时器（open 启 / close 停 / 切换重启）", () => {
     }
   });
 });
-
-// ============ sessions/ 是纯本地目录（不进任何 zip、恢复/导入不触碰） ============
 
 describe("sessions/ 纯本地目录", () => {
   it("createBackupZip 无规则 → 恰好三文件：有/无 sessions/ 都不产生 sessions 条目", async () => {
@@ -1364,7 +1254,6 @@ describe("sessions/ 纯本地目录", () => {
 
     expect(Object.keys(unzipSync(createBackupZip(project))).sort()).toEqual(["data.db", "outline.json", "project.json"]);
 
- // 无 sessions/ 目录 → 条目集合相同（只由三文件决定）
     const dir2 = makeTmpDir();
     initProjectDir(dir2, makeConfig("proj-sess2", "无会话"));
     await openProject(dir2);
@@ -1393,10 +1282,8 @@ describe("sessions/ 纯本地目录", () => {
       "sessions/sess_from_backup.jsonl": new TextEncoder().encode("只在旧包里\n"),
     };
 
- // 旧包能被校验通过（sessions/ 属遗留白名单；条目内容一律忽略）
     const validated = validateBackupPackage(zipSync(legacyEntries));
 
- // 目标项目：本机已有会话（含本机独有文件）
     const dst = makeTmpDir();
     initProjectDir(dst, makeConfig("proj-sess4", "目标"));
     appendLegacySessionMessage(dst, "sess_same", { id: "m1", role: "user", content: "本机版本", created_at: T0 });
@@ -1406,7 +1293,6 @@ describe("sessions/ 纯本地目录", () => {
 
     writeProjectFilesFromBackup(dst, validated.entries, { name: "目标" });
 
- // 本机会话：不写不删（同名文件保持本机字节，本机独有文件仍在，旧包条目不被写进来）
     expect(readFileSync(join(legacySessionsDir(dst), "sess_same.jsonl")).equals(beforeSame)).toBe(true);
     expect(readFileSync(join(legacySessionsDir(dst), "sess_local.jsonl")).equals(beforeLocal)).toBe(true);
     expect(existsSync(join(legacySessionsDir(dst), "sess_from_backup.jsonl"))).toBe(false);
@@ -1420,7 +1306,6 @@ describe("sessions/ 纯本地目录", () => {
     const beforeSame = readFileSync(join(legacySessionsDir(dir), "sess_same.jsonl"));
     const beforeLocal = readFileSync(join(legacySessionsDir(dir), "sess_local.jsonl"));
 
- // 手工造存量旧包（三文件 + 旧包内的会话条目，内容与本机不同）
     const legacyName = "20260101-000000000-手动-验证机-人物0-设定0-章0.zip";
     const backupsDir = join(dir, BACKUPS_DIR_NAME);
     mkdirSync(backupsDir, { recursive: true });
@@ -1450,14 +1335,14 @@ describe("sessions/ 纯本地目录", () => {
   it("白名单：sessions/ 前缀接受；sessions/../ 与裸 sessions 拒绝", () => {
     expect(isAllowedBackupEntry("sessions/sess_a.jsonl")).toBe(true);
     expect(isAllowedBackupEntry("sessions/会话.jsonl")).toBe(true);
-    expect(isAllowedBackupEntry("sessions")).toBe(false); // 目录条目本身不接受
-    expect(isAllowedBackupEntry("sessions/../evil.jsonl")).toBe(false); // 路径穿越
+    expect(isAllowedBackupEntry("sessions")).toBe(false);
+    expect(isAllowedBackupEntry("sessions/../evil.jsonl")).toBe(false);
     expect(isAllowedBackupEntry("sessions/a/../../evil.jsonl")).toBe(false);
   });
 
   it("白名单：AGENTS.md（可选条目）放行；其他项目根文件仍拒绝", () => {
     expect(isAllowedBackupEntry(AGENTS_FILE_NAME)).toBe(true);
-    expect(isAllowedBackupEntry("agents.md")).toBe(false); // 逐字比对（不忽略大小写）
+    expect(isAllowedBackupEntry("agents.md")).toBe(false);
     expect(isAllowedBackupEntry("AGENTS.md.bak")).toBe(false);
   });
 
@@ -1472,8 +1357,6 @@ describe("sessions/ 纯本地目录", () => {
     expect(() => validateBackupPackage(zip)).toThrowError(/未知条目/);
   });
 });
-
-// ============ 项目规则随包搬运（AGENTS.md 存在才打包；恢复严格镜像） ============
 
 describe("项目规则随包搬运（AGENTS.md）", () => {
   it("createBackupZip：规则存在 → 4 条目（含规则内容）；不存在 → 3 条目", async () => {
@@ -1494,7 +1377,7 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
     const { app } = await openProject(dir);
     const fileName = fakeBackupName(11);
     mkdirSync(join(dir, BACKUPS_DIR_NAME), { recursive: true });
-    writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir)); // 三文件（不含规则）
+    writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir));
 
     const res = await app.request("/api/v1/project/backup/restore", {
       method: "POST",
@@ -1507,7 +1390,6 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
   });
 
   it("restore 含规则的包 → 项目规则被覆盖为包内版本（无规则包不涉本机时也不报错）", async () => {
- // 源项目（有规则） vs 目标项目（有另一份规则）：同一 project id（覆盖恢复按 id 命中）
     const src = makeTmpDir();
     initProjectDir(src, makeConfig("proj-rule-new", "源书"));
     writeAgentsFile(src, "包内规则\n");
@@ -1554,8 +1436,6 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
     expect(readAgentsFile(dir)).toBeNull();
   });
 });
-
-// ============ 书级提示词随包搬运（prompts.json 存在才打包；恢复严格镜像） ============
 
 describe("书级提示词随包搬运（prompts.json）", () => {
   const PROMPTS = "prompts.json";
@@ -1652,8 +1532,6 @@ describe("书级提示词随包搬运（prompts.json）", () => {
   });
 });
 
-// ============ writeRawBackupFile（云端导入把 zip 原样落进新书 .backups/） ============
-
 describe("writeRawBackupFile", () => {
   it("非法名（穿越/子路径/反斜杠/缺 .zip/随意名）→ 抛错且盘上无落点", () => {
     const dir = makeTmpDir();
@@ -1669,9 +1547,9 @@ describe("writeRawBackupFile", () => {
     } catch (err) {
       code = (err as HttpError).code;
     }
-    expect(code).toBe("VALIDATION_ERROR"); // 与 rename/restore 同一道 assertBackupFileNameFormat
-    expect(readdirSync(dir)).toEqual([]); // 未建 .backups/、未落任何文件
-    expect(existsSync(join(tmpRoot, "evil.zip"))).toBe(false); // 未逃出项目目录
+    expect(code).toBe("VALIDATION_ERROR");
+    expect(readdirSync(dir)).toEqual([]);
+    expect(existsSync(join(tmpRoot, "evil.zip"))).toBe(false);
   });
 
   it("合法名 → 原样落盘（字节一致）；同名已存在 → 保留原有那份（不覆盖）", () => {
@@ -1682,7 +1560,7 @@ describe("writeRawBackupFile", () => {
 
     const landed = join(dir, BACKUPS_DIR_NAME, fileName);
     expect([...readFileSync(landed)]).toEqual([1, 2, 3]);
-    writeRawBackupFile(dir, fileName, new Uint8Array([9, 9])); // 同名再写一份不同的
-    expect([...readFileSync(landed)]).toEqual([1, 2, 3]); // 原份保留（导入不覆盖已有备份）
+    writeRawBackupFile(dir, fileName, new Uint8Array([9, 9]));
+    expect([...readFileSync(landed)]).toEqual([1, 2, 3]);
   });
 });

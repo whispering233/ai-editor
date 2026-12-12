@@ -1,4 +1,3 @@
-// 人物正文提及扫描的纯函数测试（第一版仅人物；契约 docs/api/30-api-entity.md）
 import { describe, expect, it } from "vitest";
 import {
   collectCharacterMentions,
@@ -53,7 +52,7 @@ describe("collectCharacterMentions（最长优先 + 目标词过滤）", () => {
       chapter("ch-1", "小绘 绘梨衣。"),
     ]);
     expect(scan.indexable).toBe(true);
-    expect(scan.items[0]!.count).toBe(1); // 「小」不入词典
+    expect(scan.items[0]!.count).toBe(1);
   });
 
   it("名称与别名都短于最小词长 → indexable:false，不返回命中", () => {

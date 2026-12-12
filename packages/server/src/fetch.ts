@@ -1,29 +1,17 @@
-// server：网页抓取通道实现（fetch_content 的唯一出站 HTTP 调用点）
-// 凭据**只经** `resolveSearchAuth()`（**唯一来源** `~/.ai-editor/search.json` 的 `apiKey`，与 web_search 同源）——**不复用模型凭据**、不读环境变量、无回退；未配置即抛可读错误。
-// 一次调用 = 一次上游请求（**不缓存、不重试**，是否重试由模型决定），无多供应商回退；正文不落盘、不进项目文件 / 备份 / 云端。
-// HTTP 走全局 `fetch`（服务启动时已安装 undici dispatcher）——**不自建 Agent / 代理头**。口径见 docs/api/tool-calling.md「外部检索（自动）」。
-
 import type { FetchedPage, FetchPagePort } from "@whispering233/ai-editor-tools";
 import { MISSING_SEARCH_KEY_MESSAGE, resolveSearchAuth } from "./search-config.js";
 import { describeError, text, type AuthResolver } from "./search-http.js";
 
-/** 抓取超时（毫秒）：整页提取比检索慢，仍要远早于「挂住整轮对话」 */
 export const FETCH_TIMEOUT_MS = 30_000;
 
-/** DeepSeek 抓取端点（单供应商，与 web_search 同一凭据） */
 const FETCH_ENDPOINT = "https://api.deepseek.com/v1/tools/fetch";
 
 export interface DeepSeekFetchOptions {
-  /** 凭据来源（缺省 `resolveSearchAuth`——search.json，与模型凭据无关） */
   resolveAuth?: AuthResolver;
-  /** 出站 fetch（缺省全局 fetch） */
   fetchImpl?: typeof fetch;
-  /** 超时毫秒（缺省 `FETCH_TIMEOUT_MS`） */
   timeoutMs?: number;
 }
 
-/** 上游响应 → 抓取结果（`url` / `title` 缺失时回落到请求值：调用方已经知道抓的是哪个地址）。
- * 没有正文即失败——空正文喂给模型只会换来一次无意义的「页面打不开」猜测。 */
 function toPage(body: unknown, requestedUrl: string): FetchedPage {
   const record = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
   const content = text(record.content);
@@ -34,8 +22,6 @@ function toPage(body: unknown, requestedUrl: string): FetchedPage {
   return { title: text(record.title) ?? url, url, content };
 }
 
-/** DeepSeek 网页抓取通道（`ToolContext.fetchPage` 的注入值，见 `chat-runtime.ts`）。
- * 工厂只闭包配置、不在创建期联网/读凭据——每次调用才解析凭据（设置页改 key 后立即生效）。 */
 export function createDeepSeekFetch(options: DeepSeekFetchOptions = {}): FetchPagePort {
   const resolveAuth: AuthResolver = options.resolveAuth ?? (() => resolveSearchAuth());
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -62,7 +48,6 @@ export function createDeepSeekFetch(options: DeepSeekFetchOptions = {}): FetchPa
       }
 
       if (!res.ok) {
-        // 按码给可行动文案；**不重试、不换供应商**——失败原因直接交回模型（docs/api/tool-calling.md）
         if (res.status === 401) {
           throw new Error("DeepSeek 抓取凭据无效（HTTP 401）——请检查设置 → 高级的 search.json");
         }

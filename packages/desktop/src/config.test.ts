@@ -1,4 +1,3 @@
-// 桌面版配置层单测：解析防御、建议路径、原子写往返。
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,12 +13,10 @@ import {
   writeLibraryMarker,
 } from "./config.js";
 
-/** 建一个临时目录（每个用例独立，避免互相污染） */
 function tempDir(): string {
   return mkdtempSync(join(tmpdir(), "ai-editor-desktop-"));
 }
 
-/** 路径断言归一：`join()` 在 Windows 出反斜杠，这些用例只关心逻辑路径 */
 function posix(p: string): string {
   return p.replaceAll("\\", "/");
 }
@@ -138,7 +135,7 @@ describe("libraryMarker（卸载器的删除依据）", () => {
     });
     writeLibraryMarker(root, new Date("2030-01-01T00:00:00.000Z"));
     expect(JSON.parse(readFileSync(file, "utf-8")).createdAt).toBe("2026-01-02T03:04:05.000Z");
-    expect(() => readFileSync(`${file}.tmp`, "utf-8")).toThrow(); // 不留临时文件
+    expect(() => readFileSync(`${file}.tmp`, "utf-8")).toThrow();
   });
 });
 

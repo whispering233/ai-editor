@@ -1,6 +1,3 @@
-// 四条整本导出端点（md zip / TXT / DOCX / EPUB）测试：**共用一套 fixture**（同一批大纲树、同一
-// `openProject`、同一解压取值），各端点契约按 `describe` 分组。断言真实解压后的条目与文本（不 mock zip
-// 管道）；编号 / 命名 / 排版一律走 shared 纯函数实现。契约：`docs/api/10-api-project.md`。
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -23,16 +20,13 @@ import {
 import { projectRoutes } from "./project.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 
-const T0 = "2026-08-01T10:00:00Z"; // 固定时刻（project.json 的 created_at / updated_at 基准）
-/** 带毫秒的 updated_at：断言 dcterms:modified / core.xml 被截到秒 */
+const T0 = "2026-08-01T10:00:00Z";
 const T0_MS = "2026-08-01T10:00:00.123Z";
 
 const cycle = projectCycle();
 sandboxHome();
-/** 只挂被导出的路由组（errorHandler + 来源校验由 `createTestApp` 装配） */
 const app = createTestApp({ path: "/api/v1/project", routes: projectRoutes });
 
-/** 卷「风起」= 章 ch-1（有正文）/ ch-2（软删）/ ch-3（空章）；卷「云涌」= 无可见章；root 直挂 ch-4 */
 function makeExportOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -56,7 +50,6 @@ function makeExportOutline(): OutlineFileTree {
   };
 }
 
-/** 存量「直挂 root 的章在卷前」：根章 ch-0 → 卷「风起」（ch-1）→ 无可见章卷「云涌」→ 根章 ch-9 */
 function makeRootFirstOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -77,7 +70,6 @@ function makeRootFirstOutline(): OutlineFileTree {
   };
 }
 
-/** 全部章软删的大纲（卷下唯一章 deleted） */
 function makeAllDeletedOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -97,7 +89,6 @@ function makeAllDeletedOutline(): OutlineFileTree {
   };
 }
 
-/** 卷「风起」= ch-1（有正文）/ ch-2（软删）；卷「云涌」= 无可见章；root 直挂 ch-3（DOCX / EPUB 用） */
 function makeOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -129,11 +120,6 @@ function makeEmptyOutline(): OutlineFileTree {
   };
 }
 
-/**
- * 阅读序用例（TXT，书名「测试书」）：root 直挂章 ch-r（**树序在卷前** = 第1章）→ 卷「风起」
- * （ch-1 有正文 / ch-del 软删）→ 卷「云涌」（**无可见章**，软删章也未进编号）→ 卷「落日」
- * （ch-3 无 document 行 = **空章**）。
- */
 function makeTxtOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -171,18 +157,13 @@ function makeTxtOutline(): OutlineFileTree {
   };
 }
 
-/**
- * 建一本书（`createTestBook` 写三文件 + 空库）并打开：书名 / id / updated_at 写进 project.json
- * （导出文件名、OPF urn 标识与 core.xml 元数据都取它）。`docs` = `[chapterId, contentText]`
- * （正文行经 db 包 upsertDocument，投影随行写入——导出不读块 JSON）。
- */
 function openProject(
   outline: OutlineFileTree,
   docs: [string, string][] = [],
   options: { name?: string; kind?: WorkspaceKind; updatedAt?: string } = {},
 ): { dir: string } {
   const prev = getCurrentProject();
-  if (prev !== null) closeProject(prev); // 同一用例内换书（错误面用例）：先关旧连接，Windows 上目录才删得掉
+  if (prev !== null) closeProject(prev);
   const book = createTestBook({ kind: options.kind, outline });
   writeProjectFile(book.root, {
     ...readProjectFile(book.root)!,
@@ -203,10 +184,8 @@ function openProject(
   return { dir: book.root };
 }
 
-/** zip 条目 / 响应体 → UTF-8 文本（字节返回的条目要断言文本时用） */
 const textOf = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
-/** 打开带正文的整本 TXT 用例项目 */
 function openTxtProject(): void {
   openProject(
     makeTxtOutline(),
@@ -236,23 +215,17 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
     expect(decodeURIComponent(disposition)).toContain("测试书-小说文档.zip");
 
     const unzipped = unzipSync(new Uint8Array(await res.arrayBuffer()));
-    // 条目名与顺序 = 大纲树序：卷内章按章序落在卷位置，无可见章卷的空目录条目与直挂 root 章按树位置
     expect(Object.keys(unzipped)).toEqual([
       "测试书/第1卷 风起/第1章 初见.md",
       "测试书/第1卷 风起/第2章 空白.md",
       "测试书/第2卷 云涌/",
       "测试书/第3章 直挂.md",
     ]);
-    // 软删章不进包（编号侧已过滤，且其正文行在库内 → 证明过滤发生在条目侧）
     expect(Object.keys(unzipped).some((key) => key.includes("已删章"))).toBe(false);
 
-    // 章文件内容：标题行 + 空行 + 投影；章名/编号由 shared 组装
     expect(textOf(unzipped["测试书/第1卷 风起/第1章 初见.md"])).toBe("# 第1章 初见\n\n初见正文");
-    // 空章（无 document 行）→ 只有标题行，无尾随换行
     expect(textOf(unzipped["测试书/第1卷 风起/第2章 空白.md"])).toBe("# 第2章 空白");
-    // 无可见章的卷 → 显式空目录条目（内容为空字节）
     expect(unzipped["测试书/第2卷 云涌/"].length).toBe(0);
-    // 存量直挂 root 的章：不落任何卷目录、章号照常连续
     expect(textOf(unzipped["测试书/第3章 直挂.md"])).toBe("# 第3章 直挂\n\n直挂正文");
   });
 
@@ -272,7 +245,6 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
       "测试书/第2卷 云涌/",
       "测试书/第3章 收尾.md",
     ]);
-    // 根章仍是普通章文件（标题行 + 空行 + 投影），只是位置回到树序
     expect(textOf(unzipped["测试书/第1章 开篇.md"])).toBe("# 第1章 开篇\n\n开篇正文");
     expect(textOf(unzipped["测试书/第3章 收尾.md"])).toBe("# 第3章 收尾\n\n收尾正文");
     expect(unzipped["测试书/第2卷 云涌/"].length).toBe(0);
@@ -290,7 +262,6 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
       ["ch-3", "第三章正文"],
     ]);
 
-    // ch-3 是全书第 2 个可见章（ch-2 软删）——编号不重编
     const res = await app.request("/api/v1/project/export-novel?from_chapter_id=ch-3&to_chapter_id=ch-4", {
       headers: HOST_HEADERS,
     });
@@ -299,8 +270,7 @@ describe("GET /project/export-novel（小说文档 zip）", () => {
     const names = Object.keys(unzipped);
     expect(names.some((name) => name.includes("第2章 空白"))).toBe(true);
     expect(names.some((name) => name.includes("第3章 直挂"))).toBe(true);
-    expect(names.some((name) => name.includes("第1章"))).toBe(false); // 区间外的章不来
-    // 直挂 root 的章不进卷目录（与全书模式同一条）
+    expect(names.some((name) => name.includes("第1章"))).toBe(false);
     expect(names.some((name) => name === "测试书/第3章 直挂.md")).toBe(true);
   });
 
@@ -325,7 +295,6 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
     expect(disposition).toContain(encodeURIComponent("测试书.txt"));
 
     const bytes = new Uint8Array(await res.arrayBuffer());
-    // UTF-8 无 BOM（首字节就是「第」）
     expect(Array.from(bytes.slice(0, 3))).not.toEqual([0xef, 0xbb, 0xbf]);
     const text = new TextDecoder().decode(bytes);
     expect(text).toBe(
@@ -347,7 +316,6 @@ describe("GET /project/export-novel-txt（整本纯文本）", () => {
         "第3章 末章",
       ].join("\r\n") + "\r\n",
     );
-    // 无可见章的卷（云涌）不输出卷标题；软删章不进文件
     expect(text).not.toContain("云涌");
     expect(text).not.toContain("已删章");
     expect(text.replace(/\r\n/g, "").includes("\n")).toBe(false);
@@ -464,7 +432,6 @@ describe("GET /project/export-novel-docx", () => {
     expect(doc).toContain("第二段");
     expect(doc).toContain("直挂正文");
     expect(doc).not.toContain("已删章");
-    // 空卷只有卷标题（第2卷与直挂章之间没有其它 Heading2 / 正文段落）
     const directParagraph = doc.lastIndexOf("<w:p><w:pPr>", doc.indexOf("第2章 直挂"));
     const emptyVolume = doc.slice(doc.indexOf("第2卷 云涌"), directParagraph);
     expect(emptyVolume).not.toContain("Heading2");
@@ -475,7 +442,6 @@ describe("GET /project/export-novel-docx", () => {
     openProject(makeOutline(), [["ch-1", "正文"], ["ch-3", "直挂"]]);
     const res = await app.request("/api/v1/project/export-novel-docx", { headers: HOST_HEADERS });
     const doc = textOf(unzipSync(new Uint8Array(await res.arrayBuffer()))["word/document.xml"]);
-    // 第1卷（首块）+ 第1章（firstOfVolume）+ 第2卷 + 直挂章 = 2 个分页
     expect(doc.match(/<w:pageBreakBefore\/>/g)).toHaveLength(2);
     expect(doc.slice(0, doc.indexOf("第1章 初见"))).not.toContain("pageBreakBefore");
     expect(doc.slice(doc.indexOf("第2卷 云涌"), doc.indexOf("第2章 直挂"))).toContain("pageBreakBefore");
@@ -521,7 +487,6 @@ describe("GET /project/export-novel-epub", () => {
     expect(res.headers.get("content-disposition")).toContain(`filename*=UTF-8''`);
 
     const bytes = new Uint8Array(await res.arrayBuffer());
-    // local file header：offset 30 起是条目名；offset 8 是压缩方法（0 = stored）
     expect(new TextDecoder().decode(bytes.slice(30, 38))).toBe("mimetype");
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     expect(view.getUint16(8, true)).toBe(0);
@@ -541,7 +506,6 @@ describe("GET /project/export-novel-epub", () => {
     expect(opf).not.toContain(".123Z");
     expect(opf).toContain(`<dc:identifier id="bookid">urn:ai-editor:proj-novel</dc:identifier>`);
     expect(opf).not.toContain("dc:creator");
-    // 可见章 = ch-1（第1章）+ root 直挂 ch-3（第2章）
     expect(opf).toContain(`<item id="chapter-001" href="text/chapter-001.xhtml"`);
     expect(opf).toContain(`<item id="chapter-002" href="text/chapter-002.xhtml"`);
     expect(opf).toContain(`<itemref idref="chapter-001"/>`);
@@ -561,10 +525,8 @@ describe("GET /project/export-novel-epub", () => {
     expect(nav).toContain(`<a href="text/chapter-001.xhtml">第1章 初见</a>`);
     expect(nav).toContain(`<li><span>第2卷 云涌</span></li>`);
     expect(nav).toContain(`<li><a href="text/chapter-002.xhtml">第2章 直挂</a></li>`);
-    // 软删章不产出文件、也不进 nav
     expect(Object.keys(unzipped)).not.toContain("OEBPS/text/chapter-003.xhtml");
     expect(nav).not.toContain("已删章");
-    // 空章 / 有正文章都产出 XHTML
     const chapter = textOf(unzipped["OEBPS/text/chapter-001.xhtml"]);
     expect(chapter).toContain(`<h1>第1章 初见</h1>`);
     expect(chapter).toContain(`<p>第一段</p><p>第二段</p>`);
@@ -581,8 +543,6 @@ describe("GET /project/export-novel-epub", () => {
   });
 });
 
-// 四条导出端点（md zip / TXT / DOCX / EPUB）的错误面同一口径，按「准备态」分组：同一准备态下的四条
-// 端点差异全在请求路径与（各自原用例的）断言粒度上——原块只断 code 的端点，`message` 记 `null`。
 describe("四条导出端点共有的错误面（同口径，按准备态分组）", () => {
   it.each([
     { name: "export-novel（md zip）整本无可见章", method: "GET", path: "/api/v1/project/export-novel", body: undefined, status: 400, code: "VALIDATION_ERROR", message: "本书还没有章节", fields: null },

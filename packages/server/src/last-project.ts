@@ -1,6 +1,3 @@
-// 创作根级偏好：`<创作根>/.ai-editor/config.json` 的 `lastProject` 键（= `POST /project/open` 成功后记下的目标目录绝对路径）
-// 与 `debug` 段同文件不同键：本键由服务端**合并写**（先读整份、只覆盖本键，否则会清掉 debug 段）。
-// 任何失败（文件不存在 / 非法 JSON / 只读目录）都不抛错——偏好丢失只意味着下次启动回到书架。口径见 docs/design/config.md §2。
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { writeJsonAtomic } from "@whispering233/ai-editor-db";
@@ -10,39 +7,31 @@ function configFilePath(projectRoot: string): string {
   return join(projectRoot, ROOT_CONFIG_RELATIVE_PATH);
 }
 
-/** `lastProject` 键名（读写的唯一字面量处） */
 export const LAST_PROJECT_KEY = "lastProject";
 
-/** 读取整份配置（文件不存在/非法 JSON/顶层非对象 → 空对象——调用方按「无该键」处理） */
 function readRootConfig(projectRoot: string): Record<string, unknown> {
   try {
     const parsed: unknown = JSON.parse(readFileSync(configFilePath(projectRoot), "utf8"));
     if (typeof parsed === "object" && parsed !== null) return parsed as Record<string, unknown>;
   } catch {
-    // 文件不存在 / 读取失败 / 非法 JSON：都退化为空配置
   }
   return {};
 }
 
-/** 上次打开的项目目录绝对路径（无记录 / 字段非字符串 → null） */
 export function readLastProject(projectRoot: string): string | null {
   const value = readRootConfig(projectRoot)[LAST_PROJECT_KEY];
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-/** 记下本次打开的项目目录（合并写；失败静默——见文件头注释） */
 export function writeLastProject(projectRoot: string, projectDir: string): void {
   try {
     const next = { ...readRootConfig(projectRoot), [LAST_PROJECT_KEY]: projectDir };
     mkdirSync(dirname(configFilePath(projectRoot)), { recursive: true });
     writeJsonAtomic(configFilePath(projectRoot), next);
   } catch {
-    // 只读创作根 / 磁盘错误：偏好写入失败不影响已完成的 open
   }
 }
 
-/** 抹掉 `lastProject` 键（删书端点：下次启动回书架，不指向已删目录）。合并写（同文件其他键原样保留）；
- * **无该键 → 不写盘**；失败静默（偏好清理失败不影响删除本身）。 */
 export function clearLastProject(projectRoot: string): void {
   try {
     const current = readRootConfig(projectRoot);
@@ -52,6 +41,5 @@ export function clearLastProject(projectRoot: string): void {
     mkdirSync(dirname(configFilePath(projectRoot)), { recursive: true });
     writeJsonAtomic(configFilePath(projectRoot), next);
   } catch {
-    // 只读创作根 / 磁盘错误：偏好清理失败不影响已完成的删除
   }
 }

@@ -1,8 +1,3 @@
-// 行内补全端点链路（docs/api/80-api-chat.md `context.completion`；设计见 docs/design/90-inline-completion.md）
-//
-// 离线：faux provider + 临时项目目录，不触碰真实 provider / 凭据。
-// 覆盖：注入段只给事实（含计划摘要 / 上章结尾 / 实体名录，**不含光标之后的正文**）、
-//       章不存在开流前 404、越界（换行）即中止生成、补全会话落 sessions/completion。
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -79,7 +74,6 @@ function factoryOf(env: FauxEnv): RuntimeFactory {
   };
 }
 
-/** 单步响应并记录本轮 Context（断言注入段用） */
 function scriptedOnce(env: FauxEnv, reply: string): void {
   env.faux.setResponses([
     (context: TranscriptContext) => {
@@ -132,7 +126,6 @@ function parseFrames(text: string): SseFrame[] {
   return frames;
 }
 
-/** 把 frames 里的正文增量拼起来（模拟客户端的累积） */
 function collectedText(frames: readonly SseFrame[]): string {
   let text = "";
   for (const frame of frames) {
@@ -159,12 +152,11 @@ async function postCompletion(env: FauxEnv, body: unknown): Promise<{ status: nu
 }
 
 beforeEach(() => {
-  expect(homedir()).toBe(home.home()); // 沙箱失效即红，绝不读写真实家目录
+  expect(homedir()).toBe(home.home());
   project = cycle.open(createTestBook({ outline: outlineFixture() }));
   root = project.root;
   writeFileSync(join(root, "AGENTS.md"), "项目规则");
   mkdirSync(join(root, "sessions"), { recursive: true });
-  // 上一章正文（尾部标记用于断言「上章结尾」注入）
   upsertDocument(project.db, {
     ownerKind: "chapter",
     ownerId: "ch-1",
@@ -172,7 +164,6 @@ beforeEach(() => {
     contentText: `${PREV_TAIL_TOKEN}`,
     now: "2026-12-01T10:00:00Z",
   });
-  // 本章已落库的完整正文（含「光标之后」的标记：补全不得把它注入）
   upsertDocument(project.db, {
     ownerKind: "chapter",
     ownerId: "ch-2",
@@ -202,9 +193,7 @@ describe("POST /chat（context.completion）", () => {
     expect(injected).toContain(PREV_TAIL_TOKEN);
     expect(injected).toContain("林霜");
     expect(injected).toContain("他推开门。");
-    // 光标之后的正文绝不能进上下文（否则模型会往回倒，变成改写）
     expect(injected).not.toContain(AFTER_CURSOR_TOKEN);
-    // 补全那份内核提示词（不是小说版：「不生成正文」）
     const system = JSON.stringify(requests[0]?.messages?.[0] ?? {});
     expect(system).not.toContain("不生成正文");
     expect(system).toContain("行内续写");
@@ -239,7 +228,6 @@ describe("POST /chat（context.completion）", () => {
 
   it("越过边界的输出不会到客户端：按 shared 规则裁下来只剩第一段", async () => {
     const env = await createFauxEnv();
-    // 两段 + 超长：faux 一次吐完（真实流式下守卫会更早中止），无论哪种，落到客户端的都必须是合规文本
     scriptedOnce(env, `${"字".repeat(MAX_INLINE_SUGGESTION_CHARS)}\n第二段不该出现`);
 
     const res = await postCompletion(env, {
@@ -284,7 +272,6 @@ describe("POST /chat（context.completion）", () => {
     );
     await waitFor(() => requests.length >= 1);
 
-    // 聊天流仍挂起时发补全：不占 409 名额，照常 200
     const completionRes = await postCompletion(env, {
       message: "接着写",
       context: { completion: { chapter_id: "ch-2", before_cursor: "他推开门。" } },
@@ -306,7 +293,6 @@ describe("POST /chat（context.completion）", () => {
     expect(byLength.onDelta("字".repeat(MAX_INLINE_SUGGESTION_CHARS - 1))).toBe(false);
     expect(byLength.onDelta("字")).toBe(true);
 
-    // 越界后恒为 true（调用点每帧都会问一次，不该因为文本不再增长就翻转）
     expect(byParagraph.onDelta("")).toBe(true);
   });
 });
@@ -319,7 +305,6 @@ async function waitFor(check: () => boolean): Promise<void> {
   throw new Error("等待条件超时");
 }
 
-/** 目录里的 jsonl 文件名（目录不存在 → 空） */
 function collectFiles(dir: string): string[] {
   try {
     return readdirSync(dir).filter((name) => name.endsWith(".jsonl"));

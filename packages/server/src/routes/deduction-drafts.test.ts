@@ -1,17 +1,3 @@
-// 副大纲与提升 REST 端点测试：/api/v1/deduction/drafts 六个端点（2026-11）
-//
-// **形态：经 `startServer` 装配真实 app**（不是手搭 Hono）——`requireKind("novel")` 与两个推演路由组的挂载点
-// 只在 `index.ts` 一处（同 deduction.test.ts / kind-guard.test.ts 口径）。断言落在真 HTTP 响应 + 真 `outline.json`：
-// 状态码、与 `docs/api/140-api-deduction.md` 逐字对齐的字段名键集、**卷 children 的具体顺序**。
-//
-// 判据覆盖（140 文档「副大纲（drafts）」全节）：
-// ① 存为副大纲（多轮选取后的路径拼接顺序 / 生成章 `ch-*` id / `anchor` = 推演 anchor 原样拷贝）
-// ② 列表（`chapterCount` + 倒序）③ 详情 `inherited`（outline 起点 / draft 起点 / 上游已删 → `broken`）
-// ④ PATCH（改名 / 改章 / 删章 / 未知章 id / 已提升只读 / 空对象幂等）
-// ⑤ DELETE（不级联下游 draft）⑥ promote 六条语义（纯追加位置 / 链式连带 / 中断重试幂等 / 已提升幂等 /
-// 锚点破损 400 + 树不变 / 卷软删 409）。
-//
-// 轮次一律用 K2 的查询函数直接写（`insertDeductionRound` / `setSelectedCandidate`）——不经 chat 链路（那属 K5b）。
 import { describe, expect, it } from "vitest";
 import type {
   DeductionAnchor,
@@ -51,24 +37,16 @@ const SESSIONS_PATH = "/api/v1/deduction/sessions";
 sandboxHome();
 projectCycle();
 
-/** 文档逐字给定的字段名键集（键集断言 = 响应字段名与 140 文档一字不差） */
 const DRAFT_KEYS = ["anchor", "chapters", "createdAt", "id", "name", "promotedAt", "updatedAt"];
 const SUMMARY_KEYS = ["anchor", "chapterCount", "createdAt", "id", "name", "promotedAt", "updatedAt"];
 const DETAIL_KEYS = ["draft", "inherited"];
 const PROMOTE_KEYS = ["alreadyPromoted", "nodes", "promoted"];
 const PROMOTED_ENTRY_KEYS = ["createdNodeIds", "draftId", "name", "volumeId"];
 
-/** 一轮的最小合法参数（`labels` 三格 null = 让 AI 自定） */
 function params(): DeductionParams {
   return { chapter_count: 2, labels: [null, null, null] };
 }
 
-/**
- * 小说工作区 fixture：
- * - `vol-1` 正常卷：`ch-1` / `ch-2`（提升的落地位置与卷序断言都看这一卷）
- * - `vol-2` **已软删**卷：`ch-9`（用于 409 `OUTLINE_ANCESTOR_DELETED`）
- * - `vol-3` 正常空卷（卷锚点的空卷路径：继承只有卷、提升落卷首）
- */
 function novelOutline(): OutlineFileTree {
   return {
     id: "root",
@@ -99,21 +77,18 @@ function novelOutline(): OutlineFileTree {
   };
 }
 
-/** 建小说工作区（三文件落盘）并以该目录为创作根启动真实服务 */
 async function startNovelWorkspace(): Promise<ServerHandle> {
   const handle = await bootTestServer(createTestBook({ kind: "novel", outline: novelOutline() }));
   expect(handle.project?.config.kind, "前置：服务已打开该小说工作区").toBe("novel");
   return handle;
 }
 
-/** 当前工作区的创作根（读 / 写 outline.json 用） */
 function rootOf(handle: ServerHandle): string {
   const project = handle.project;
   if (project === null) throw new Error("前置失败：没有打开的当前工作区");
   return project.root;
 }
 
-/** 当前工作区的 data.db（造轮次 / 造 draft 用） */
 function dbOf(handle: ServerHandle): Db {
   const project = handle.project;
   if (project === null) throw new Error("前置失败：没有打开的当前工作区");
@@ -126,7 +101,6 @@ interface ApiResult<T> {
   error?: { code: string; message: string; fields?: string[] };
 }
 
-/** 发一条 JSON 请求并拆出 { status, data, error }（body 省略 = 不带请求体） */
 async function api<T = unknown>(
   handle: ServerHandle,
   method: string,
@@ -142,19 +116,16 @@ async function api<T = unknown>(
   return { status: res.status, data: json.data, error: json.error };
 }
 
-/** 键集断言（与文档字段名逐字对齐；顺序无关） */
 function expectKeys(actual: object, expected: string[], note?: string): void {
   expect(Object.keys(actual).sort(), note).toEqual([...expected].sort());
 }
 
-/** 建推演（前置） */
 async function createSession(handle: ServerHandle, input: { name: string; anchor: DeductionAnchor }): Promise<DeductionSession> {
   const res = await api<{ session: DeductionSession }>(handle, "POST", SESSIONS_PATH, input);
   expect(res.status, "前置：建推演 200").toBe(200);
   return res.data.session;
 }
 
-/** 直接落一轮（不走 chat）：章标题带 `tag` 前缀，便于断言路径拼接顺序 */
 function seedRound(
   handle: ServerHandle,
   sessionId: string,
@@ -179,19 +150,16 @@ function seedRound(
   return { id: row.id, candidateIds: row.candidates.map((candidate) => candidate.id) };
 }
 
-/** 某卷的 children（落地顺序断言用） */
 function volumeChildren(tree: OutlineFileTree, volumeId: string): OutlineFileNode[] {
   const volume = findOutlineNode(tree, volumeId);
   if (volume === undefined || volume.type !== "volume") throw new Error(`fixture: 卷不存在 ${volumeId}`);
   return volume.children ?? [];
 }
 
-/** 卷内章的 id 列表（顺序即章序） */
 function chapterIdsOf(tree: OutlineFileTree, volumeId: string): string[] {
   return volumeChildren(tree, volumeId).map((child) => child.id);
 }
 
-/** 把给定章节点插到某卷的某章之后（模拟「树已写、promoted_at 未置」的中断状态） */
 function insertChaptersInto(
   root: string,
   volumeId: string,
@@ -211,7 +179,6 @@ describe("POST/GET /deduction/drafts", () => {
     const h = await startNovelWorkspace();
     const session = await createSession(h, { name: "主线推演", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const root = seedRound(h, session.id, "R1", { chapterCount: 2 });
-    // 第一轮选走向一，再从它继续第二轮（路径由结构链决定：R1-1/R1-2 → R2-1）
     setSelectedCandidate(dbOf(h), root.id, root.candidateIds[0]!);
     const second = seedRound(h, session.id, "R2", { parentCandidateId: root.candidateIds[0]! });
     setSelectedCandidate(dbOf(h), second.id, second.candidateIds[1]!);
@@ -226,8 +193,8 @@ describe("POST/GET /deduction/drafts", () => {
     const draft = created.data.draft;
     expectKeys(draft, DRAFT_KEYS);
     expect(draft.id.startsWith("df-")).toBe(true);
-    expect(draft.name).toBe("第一份副大纲"); // trim 后落库
-    expect(draft.anchor).toEqual({ kind: "outline", chapter_id: "ch-1" }); // 原样拷贝
+    expect(draft.name).toBe("第一份副大纲");
+    expect(draft.anchor).toEqual({ kind: "outline", chapter_id: "ch-1" });
     expect(draft.promotedAt).toBeNull();
     expect(draft.createdAt).toBe(draft.updatedAt);
     expect(draft.chapters.map((chapter) => chapter.title)).toEqual(["R1-1", "R1-2", "R2-1"]);
@@ -235,7 +202,6 @@ describe("POST/GET /deduction/drafts", () => {
     const ids = draft.chapters.map((chapter) => chapter.id);
     ids.forEach((chapterId) => expect(chapterId.startsWith("ch-")).toBe(true));
     expect(new Set(ids).size).toBe(ids.length);
-    // 生成章只活在 draft 里：创建即与树脱钩（不在 outline.json 里）
     const tree = readOutlineFile(rootOf(h));
     ids.forEach((chapterId) => expect(findOutlineNode(tree, chapterId), "生成章不落树").toBeUndefined());
 
@@ -255,7 +221,6 @@ describe("POST/GET /deduction/drafts", () => {
       updatedAt: draft.updatedAt,
     });
 
-    // 第二份：按名字定位（同名允许；**不断言跨条顺序**——同毫秒写入时次序由 id 决定，不是契约）
     const later = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: root.candidateIds[2]!,
@@ -264,7 +229,7 @@ describe("POST/GET /deduction/drafts", () => {
     expect(later.status).toBe(200);
     const list2 = await api<DeductionDraftsRes>(h, "GET", DRAFTS_PATH);
     expect(list2.data.drafts.map((one) => one.name).sort()).toEqual(["第一份副大纲", "第二份副大纲"]);
-    expect(list2.data.drafts.find((one) => one.name === "第二份副大纲")?.chapterCount).toBe(2); // 第一轮另一条候选自身的 2 章
+    expect(list2.data.drafts.find((one) => one.name === "第二份副大纲")?.chapterCount).toBe(2);
   });
 
   it("候选不属于该推演 → 400；推演不存在 → 404；空名 → 400", async () => {
@@ -296,7 +261,7 @@ describe("POST/GET /deduction/drafts", () => {
     expect(emptyName.status).toBe(400);
     expect(emptyName.error?.code).toBe("VALIDATION_ERROR");
 
-    expect((await api<DeductionDraftsRes>(h, "GET", DRAFTS_PATH)).data.drafts).toEqual([]); // 一枚都没落库
+    expect((await api<DeductionDraftsRes>(h, "GET", DRAFTS_PATH)).data.drafts).toEqual([]);
   });
 });
 
@@ -325,7 +290,6 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
       ],
     });
 
-    // 从上游副大纲的「第 2 章」继续推演 ⇒ 下游 draft 的 inherited = 上游的生成章，只到起点章为止
     const startChapter = upstream.chapters[1]!;
     const downstreamSession = await createSession(h, {
       name: "从副大纲继续",
@@ -371,7 +335,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
       name: "卷末副大纲",
     });
     expect(created.status).toBe(200);
-    expect(created.data.draft.anchor).toEqual({ kind: "volume", volume_id: "vol-1" }); // 原样拷贝
+    expect(created.data.draft.anchor).toEqual({ kind: "volume", volume_id: "vol-1" });
     const detail = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${created.data.draft.id}`);
     expect(detail.data.inherited).toEqual({
       kind: "outline",
@@ -428,12 +392,12 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
       chapters: [{ id: "ch-ghost", title: "孤儿生成章", summary: "" }],
     });
 
-    deleteDeductionDraft(dbOf(h), upstream.id); // 上游物理删（下游不级联删）
+    deleteDeductionDraft(dbOf(h), upstream.id);
 
     const broken = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${orphan.id}`);
     expect(broken.status).toBe(200);
     expect(broken.data.inherited).toEqual({ kind: "draft", nodes: [], broken: true });
-    expect(broken.data.draft.chapters.map((chapter) => chapter.id)).toEqual(["ch-down1"]); // 生成章照常可读
+    expect(broken.data.draft.chapters.map((chapter) => chapter.id)).toEqual(["ch-down1"]);
 
     const ghost = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${purged.id}`);
     expect(ghost.status).toBe(200);
@@ -458,10 +422,9 @@ describe("PATCH /deduction/drafts/:id", () => {
     expect(renamed.status).toBe(200);
     expectKeys(renamed.data.draft, DRAFT_KEYS);
     expect(renamed.data.draft.name).toBe("新名");
-    expect(renamed.data.draft.chapters).toEqual(draft.chapters); // 章原样保留
+    expect(renamed.data.draft.chapters).toEqual(draft.chapters);
     expect(renamed.data.draft.createdAt).toBe(draft.createdAt);
 
-    // 改章：只传 title ⇒ summary 保留；顺序按请求数组
     const edited = await api<{ draft: DeductionDraft }>(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, {
       chapters: [{ id: second.id, title: "改过的第二章", function: CHAPTER_FUNCTIONS[2] }, { id: first.id }],
     });
@@ -473,19 +436,16 @@ describe("PATCH /deduction/drafts/:id", () => {
     expect(chapters[0]!.function).toBe(CHAPTER_FUNCTIONS[2]);
     expect(chapters[1]).toEqual(first);
 
-    // 缺省的章 = 删除
     const trimmed = await api<{ draft: DeductionDraft }>(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, {
       chapters: [{ id: first.id }],
     });
     expect(trimmed.status).toBe(200);
     expect(trimmed.data.draft.chapters.map((chapter) => chapter.id)).toEqual([first.id]);
 
-    // 空对象 = 幂等：不写库、updatedAt 不推进
     const noop = await api<{ draft: DeductionDraft }>(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, {});
     expect(noop.status).toBe(200);
     expect(noop.data.draft).toEqual(trimmed.data.draft);
 
-    // 未知章 id → 400 且不写库
     const unknown = await api(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, {
       chapters: [{ id: first.id }, { id: "ch-404", title: "凭空一章" }],
     });
@@ -520,7 +480,6 @@ describe("PATCH /deduction/drafts/:id", () => {
     expect(rechaptered.status).toBe(400);
     expect(rechaptered.error?.code).toBe("DEDUCTION_DRAFT_PROMOTED");
 
-    // 落库内容一字未动
     const row = getDeductionDraft(dbOf(h), draft.id);
     expect(row?.name).toBe("将被提升");
     expect(row?.chapters[0]!.title).toBe(draft.chapters[0]!.title);
@@ -557,7 +516,6 @@ describe("DELETE /deduction/drafts/:id", () => {
 });
 
 describe("POST /deduction/drafts/:id/promote", () => {
-  /** 建一份「起点 = ch-1」的 draft，返回 { draft, chapterIds } */
   async function seedDraftFromCh1(h: ServerHandle, name: string, chapterCount = 2): Promise<DeductionDraft> {
     const session = await createSession(h, { name: `${name} 推演`, anchor: { kind: "outline", chapter_id: "ch-1" } });
     const round = seedRound(h, session.id, name, { chapterCount });
@@ -606,25 +564,23 @@ describe("POST /deduction/drafts/:id/promote", () => {
     expect(entry).toEqual({
       draftId: draft.id,
       name: "待提升",
-      createdNodeIds: [one.id, two.id], // 章 id 原样落地
-      volumeId: "vol-1", // = 起点章所属卷
+      createdNodeIds: [one.id, two.id],
+      volumeId: "vol-1",
     });
     expect(promoted.data.nodes.map((node) => node.id)).toEqual([one.id, two.id]);
     expect(promoted.data.nodes.every((node) => node.type === "chapter")).toBe(true);
 
     const tree = readOutlineFile(rootOf(h));
-    // 落地位置 = 起点章之后（同卷），既有章不软删、顺序不变
     expect(chapterIdsOf(tree, "vol-1")).toEqual(["ch-1", one.id, two.id, "ch-2"]);
     const landedOne = findOutlineNode(tree, one.id) as OutlineFileChapter;
     expect(landedOne.title).toBe("生成一");
     expect(landedOne.summary).toBe("摘要一");
     expect(landedOne.data).toEqual({ function: CHAPTER_FUNCTIONS[1], tension: CHAPTER_TENSIONS[2] });
-    expect(landedOne.children).toEqual([]); // 章要能挂场景
+    expect(landedOne.children).toEqual([]);
     const landedTwo = findOutlineNode(tree, two.id) as OutlineFileChapter;
-    expect(landedTwo.summary).toBeUndefined(); // 空摘要不落键
+    expect(landedTwo.summary).toBeUndefined();
     expect(landedTwo.data).toEqual({ tags: ["主线"] });
 
-    // 提升后 draft 冻结（promotedAt 非空）
     expect(getDeductionDraft(dbOf(h), draft.id)?.promoted_at).not.toBeNull();
   });
 
@@ -646,7 +602,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
 
     const promoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${tail.id}/promote`);
     expect(promoted.status).toBe(200);
-    expect(promoted.data.promoted.map((one) => one.draftId)).toEqual([upstream.id, tail.id]); // 链首 → 链尾
+    expect(promoted.data.promoted.map((one) => one.draftId)).toEqual([upstream.id, tail.id]);
     expect(promoted.data.promoted.map((one) => one.name)).toEqual(["上游", "下游"]);
     expect(promoted.data.promoted.every((one) => one.volumeId === "vol-1")).toBe(true);
     expect(promoted.data.promoted[0]!.createdNodeIds).toEqual(upstream.chapters.map((chapter) => chapter.id));
@@ -659,7 +615,6 @@ describe("POST /deduction/drafts/:id/promote", () => {
       ...tail.chapters.map((chapter) => chapter.id),
       "ch-2",
     ]);
-    // 两份 draft 都被标记为已提升
     expect(getDeductionDraft(dbOf(h), upstream.id)?.promoted_at).not.toBeNull();
     expect(getDeductionDraft(dbOf(h), tail.id)?.promoted_at).not.toBeNull();
   });
@@ -674,7 +629,6 @@ describe("POST /deduction/drafts/:id/promote", () => {
         { id: "ch-half2", title: "还没写进去的第二章", summary: "" },
       ],
     });
-    // 模拟「一次写之后、promoted_at 之前」的中断：只有第一章在树上
     insertChaptersInto(rootOf(h), "vol-1", "ch-1", [
       { id: "ch-half1", type: "chapter", title: "已写进树的第一章", updated_at: T0, children: [] },
     ]);
@@ -682,12 +636,11 @@ describe("POST /deduction/drafts/:id/promote", () => {
     const promoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`);
     expect(promoted.status).toBe(200);
     expect(promoted.data.alreadyPromoted).toBe(false);
-    // 落地清单 = 「章 id 在树里存在的那些」（本次补写的 + 之前已写的），与幂等命中同一把尺子
     expect(promoted.data.promoted[0]!.createdNodeIds).toEqual(["ch-half1", "ch-half2"]);
     expect(promoted.data.nodes.map((node) => node.id)).toEqual(["ch-half1", "ch-half2"]);
 
     const tree = readOutlineFile(rootOf(h));
-    expect(chapterIdsOf(tree, "vol-1")).toEqual(["ch-1", "ch-half1", "ch-half2", "ch-2"]); // 无重复、链序不断档
+    expect(chapterIdsOf(tree, "vol-1")).toEqual(["ch-1", "ch-half1", "ch-half2", "ch-2"]);
     expect(getDeductionDraft(dbOf(h), draft.id)?.promoted_at).not.toBeNull();
   });
 
@@ -710,8 +663,8 @@ describe("POST /deduction/drafts/:id/promote", () => {
     });
     expect(again.data.nodes.map((node) => node.id)).toEqual(draft.chapters.map((chapter) => chapter.id));
 
-    expect(readOutlineFile(rootOf(h))).toEqual(treeBefore); // 树一字未动
-    expect(getDeductionDraft(dbOf(h), draft.id)).toEqual(rowBefore); // promoted_at 不被改写
+    expect(readOutlineFile(rootOf(h))).toEqual(treeBefore);
+    expect(getDeductionDraft(dbOf(h), draft.id)).toEqual(rowBefore);
   });
 
   it("卷锚点：追加到该卷 children 末尾（提升前的既有章保持在前）；空卷落卷首", async () => {
@@ -726,7 +679,6 @@ describe("POST /deduction/drafts/:id/promote", () => {
     const draft = created.data.draft;
     const [one, two] = draft.chapters;
 
-    // 提升前作者又给该卷写了新章：卷末移动，提升必须追加到当时的卷末
     insertChaptersInto(rootOf(h), "vol-1", "ch-2", [
       { id: "ch-new", type: "chapter", title: "提升前新写", updated_at: T0, children: [] },
     ]);
@@ -737,7 +689,6 @@ describe("POST /deduction/drafts/:id/promote", () => {
     expect(promoted.data.nodes.map((node) => node.id)).toEqual([one!.id, two!.id]);
     expect(chapterIdsOf(readOutlineFile(rootOf(h)), "vol-1")).toEqual(["ch-1", "ch-2", "ch-new", one!.id, two!.id]);
 
-    // 空卷：生成的章落卷首
     const emptySession = await createSession(h, { name: "空卷推演", anchor: { kind: "volume", volume_id: "vol-3" } });
     const emptyRound = seedRound(h, emptySession.id, "V2");
     const emptyDraft = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
@@ -817,7 +768,6 @@ describe("POST /deduction/drafts/:id/promote", () => {
     const h = await startNovelWorkspace();
     const treeBefore = readOutlineFile(rootOf(h));
 
-    // ① 上游 draft 已删
     const upstream = createDeductionDraft(dbOf(h), {
       name: "会被删的上游",
       anchor: { kind: "outline", chapter_id: "ch-1" },
@@ -833,7 +783,6 @@ describe("POST /deduction/drafts/:id/promote", () => {
     expect(broken.status).toBe(400);
     expect(broken.error?.code).toBe("DEDUCTION_ANCHOR_BROKEN");
 
-    // ② 起点章已 purge（锚点指向不存在的章）
     const ghost = createDeductionDraft(dbOf(h), {
       name: "锚在已 purge 的章",
       anchor: { kind: "outline", chapter_id: "ch-404" },
@@ -843,7 +792,6 @@ describe("POST /deduction/drafts/:id/promote", () => {
     expect(ghostPromote.status).toBe(400);
     expect(ghostPromote.error?.code).toBe("DEDUCTION_ANCHOR_BROKEN");
 
-    // ③ 起点所在卷已软删 → 409（与 restore 同码：祖先不可见，先还原）
     const deletedVolume = createDeductionDraft(dbOf(h), {
       name: "锚在软删卷里",
       anchor: { kind: "outline", chapter_id: "ch-9" },
@@ -853,7 +801,6 @@ describe("POST /deduction/drafts/:id/promote", () => {
     expect(ancestorDeleted.status).toBe(409);
     expect(ancestorDeleted.error?.code).toBe("OUTLINE_ANCESTOR_DELETED");
 
-    // 三次失败都没写半截：树不变、三份 draft 都还没标已提升
     expect(readOutlineFile(rootOf(h))).toEqual(treeBefore);
     for (const id of [orphan.id, ghost.id, deletedVolume.id]) {
       expect(getDeductionDraft(dbOf(h), id)?.promoted_at).toBeNull();

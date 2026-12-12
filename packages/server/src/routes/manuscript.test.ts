@@ -1,10 +1,3 @@
-// 章正文路由测试：GET/PUT /api/v1/manuscript/:chapterNodeId
-// 覆盖：首写/读取（空文档语义）、覆盖写版本戳推进、非章 400、不存在/软删 404、坏 content 400、
-// 409 DOCUMENT_STALE、省略 base 即覆盖、空块数组合法（charCount 0）、
-// charCount 与派生投影一致（直查 SQLite）、保存无 Delta 副作用、purge 级联删正文行；
-// 以及 stats-1 的码字日统计副作用（正差累加 / 缩短不扣 / best-effort 失败仍 200）；
-// 章级历史（快照写入钩子 / 读端点 / 恢复端点 / purge 级联）：节流、去重、年龄分桶、
-// 全局预算、恢复可逆、同秒排序、恢复后版本戳与码字统计。
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
 import {
@@ -22,17 +15,12 @@ import { outlineRoutes } from "./outline.js";
 import { trashRoutes } from "./trash.js";
 
 const cycle = projectCycle();
-/** manuscript + outline + trash（建树与 purge 级联用） */
 const app = createTestApp([
   { path: "/api/v1/manuscript", routes: manuscriptRoutes },
   { path: "/api/v1/outline", routes: outlineRoutes },
   { path: "/api/v1/trash", routes: trashRoutes },
 ]);
 
-/**
- * 统计写入的探测开关（vi.hoisted：提升到 import 之前，供 vi.mock 工厂引用）：
- * 默认透传真实 `addWritingChars` 并记账；`fail` = 打开后模拟统计写入抛错（best-effort 用例）。
- */
 const statsProbe = vi.hoisted(() => ({
   fail: false,
   calls: [] as Array<{ date: string; chars: number }>,
@@ -55,7 +43,6 @@ vi.mock("@whispering233/ai-editor-db", async (importOriginal) => {
   };
 });
 
-/** 测试块数组（真相载荷）+ 其投影（literal 期望值——不调 blocksToPlainMd，避免自证） */
 const BLOCKS = [
   { id: "b1", type: "heading", props: { level: 1 }, content: [{ type: "text", text: "第一章" }] },
   { id: "b2", type: "paragraph", content: [{ type: "text", text: "正文内容" }] },
@@ -63,36 +50,30 @@ const BLOCKS = [
 const BLOCKS_JSON = JSON.stringify(BLOCKS);
 const PLAIN_MD = "# 第一章\n\n正文内容";
 
-/** 打开一本书（三文件 + user_version），返回书籍目录 */
 function openProject(): string {
   return cycle.open(createTestBook()).root;
 }
 
-/** 建 卷[章]（经大纲 API），返回 id */
 async function seedChapter(app: Hono, title = "第一章"): Promise<{ vol: string; ch: string }> {
   const vol = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "第一卷", parent_id: "root" }))).json()).data;
   const ch = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title, parent_id: vol.id }))).json()).data;
   return { vol: vol.id, ch: ch.id };
 }
 
-/** PUT 正文辅助 */
 function putBody(app: Hono, ch: string, body: Record<string, unknown>): Promise<Response> {
   return app.request(`/api/v1/manuscript/${ch}`, apiRequest("PUT", body));
 }
 
-/** 单段正文的块数组 JSON（投影 = 文本本身，字面长度可直接比） */
 function textBlocks(text: string): string {
   return JSON.stringify([{ id: "b1", type: "paragraph", content: [{ type: "text", text }] }]);
 }
 
-/** 直查统计行（按日升序；验证副作用落在 writing_stats_daily） */
 function statsRows(): Array<{ date: string; chars: number }> {
   return getCurrentProject()!
     .db.prepare("SELECT stat_date AS date, chars FROM writing_stats_daily ORDER BY stat_date")
     .all() as Array<{ date: string; chars: number }>;
 }
 
-/** 直查正文行（绕过端点自说自话） */
 function docRow(ch: string): { content: string; content_text: string; created_at: string; updated_at: string } | undefined {
   return getCurrentProject()!
     .db.prepare("SELECT content, content_text, created_at, updated_at FROM document_records WHERE owner_kind = 'chapter' AND owner_id = ?")
@@ -103,8 +84,6 @@ beforeEach(() => {
   statsProbe.fail = false;
   statsProbe.calls.length = 0;
 });
-
-// ============ GET ============
 
 describe("GET /manuscript/:chapterNodeId", () => {
   it("从未写过 → 空文档语义：content \"\" / updatedAt null / charCount 0", async () => {
@@ -125,11 +104,9 @@ describe("GET /manuscript/:chapterNodeId", () => {
     expect(body.content).toBe(BLOCKS_JSON);
     expect(body.updatedAt).toBe(put.updatedAt);
     expect(body.charCount).toBe(PLAIN_MD.length);
-    expect(docRow(ch)!.content_text).toBe(PLAIN_MD); // 直查：投影落库
+    expect(docRow(ch)!.content_text).toBe(PLAIN_MD);
   });
 });
-
-// ============ PUT ============
 
 describe("PUT /manuscript/:chapterNodeId", () => {
   it("首写：200 updated/updatedAt/charCount，content 原样落库（不重新序列化）", async () => {
@@ -146,14 +123,14 @@ describe("PUT /manuscript/:chapterNodeId", () => {
     const row = docRow(ch)!;
     expect(row.content).toBe(BLOCKS_JSON);
     expect(row.content_text).toBe(PLAIN_MD);
-    expect(row.created_at).toBe(body.updatedAt); // 首写：创建时间 = 版本戳
+    expect(row.created_at).toBe(body.updatedAt);
   });
 
   it("覆盖写：版本戳推进、created_at 保留、投影替换", async () => {
     openProject();
     const { ch } = await seedChapter(app);
     const first = (await (await putBody(app, ch, { content: BLOCKS_JSON })).json()).data;
-    await new Promise((r) => setTimeout(r, 5)); // nowIso 毫秒精度：确保版本戳可区分
+    await new Promise((r) => setTimeout(r, 5));
 
     const next = JSON.stringify([{ id: "b9", type: "paragraph", content: [{ type: "text", text: "改稿" }] }]);
     const second = (await (await putBody(app, ch, { content: next })).json()).data;
@@ -163,7 +140,7 @@ describe("PUT /manuscript/:chapterNodeId", () => {
     const row = docRow(ch)!;
     expect(row.content).toBe(next);
     expect(row.content_text).toBe("改稿");
-    expect(row.created_at).toBe(first.updatedAt); // 覆盖写不动创建时间
+    expect(row.created_at).toBe(first.updatedAt);
     expect(row.updated_at).toBe(second.updatedAt);
   });
 
@@ -187,7 +164,7 @@ describe("PUT /manuscript/:chapterNodeId", () => {
       { name: `PUT /manuscript/${nodeId === vol ? "卷" : "场景"} 非章`, method: "PUT", path: `/api/v1/manuscript/${nodeId}`, body: { content: "[]" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
     ]);
     for (const row of rows) await expectHttpError(app, row);
-    expect(docRow(sc.id)).toBeUndefined(); // 非章不落行
+    expect(docRow(sc.id)).toBeUndefined();
   });
 
   it.each([
@@ -208,7 +185,7 @@ describe("PUT /manuscript/:chapterNodeId", () => {
     await putBody(app, ch, { content: BLOCKS_JSON });
     await app.request(`/api/v1/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS });
     await expectHttpError(app, row);
-    expect(docRow(ch)).not.toBeUndefined(); // 软删只改可见性：正文行仍在（purge 才物理删）
+    expect(docRow(ch)).not.toBeUndefined();
   });
 
   it("坏 content → 400 VALIDATION_ERROR 且不落行（非 JSON / JSON 非数组 / 非字符串 / 缺失）", async () => {
@@ -231,20 +208,17 @@ describe("PUT /manuscript/:chapterNodeId", () => {
     const { ch } = await seedChapter(app);
     const staleBase = "2026-10-01T00:00:00Z";
 
-    // 库内无行 + 传非空 base → 不一致
     const noRow = await putBody(app, ch, { content: "[]", base_updated_at: staleBase });
     expect(noRow.status).toBe(409);
     expect((await noRow.json()).error.code).toBe("DOCUMENT_STALE");
     expect(docRow(ch)).toBeUndefined();
 
-    // 正常写入后用过时 base 覆盖 → 409
     const first = (await (await putBody(app, ch, { content: BLOCKS_JSON })).json()).data;
     const conflict = await putBody(app, ch, { content: "[]", base_updated_at: staleBase });
     expect(conflict.status).toBe(409);
     expect((await conflict.json()).error.code).toBe("DOCUMENT_STALE");
-    expect(docRow(ch)!.content).toBe(BLOCKS_JSON); // 冲突请求零副作用
+    expect(docRow(ch)!.content).toBe(BLOCKS_JSON);
 
-    // 携带正确 base → 200（版本戳推进）
     await new Promise((r) => setTimeout(r, 5));
     const okRes = await putBody(app, ch, { content: "[]", base_updated_at: first.updatedAt });
     expect(okRes.status).toBe(200);
@@ -272,8 +246,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
   });
 });
 
-// ============ 码字日统计副作用（stats-1） ============
-
 describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", () => {
   it("首次保存：正文字数计入今天一行（日键 = 服务端本地日）", async () => {
     openProject();
@@ -291,8 +263,8 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
     const ch2 = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "第二章", parent_id: vol }))).json()).data;
 
     await putBody(app, ch, { content: textBlocks("一二三") });
-    await putBody(app, ch, { content: textBlocks("一二三四五六") }); // 差值 3
-    await putBody(app, ch2.id, { content: textBlocks("四五") }); // 另一章 +2
+    await putBody(app, ch, { content: textBlocks("一二三四五六") });
+    await putBody(app, ch2.id, { content: textBlocks("四五") });
 
     expect(statsRows()).toEqual([{ date: localDateKey(), chars: 8 }]);
     expect(statsProbe.calls.map((c) => c.chars)).toEqual([3, 3, 2]);
@@ -303,8 +275,8 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
     const { ch } = await seedChapter(app);
 
     await putBody(app, ch, { content: textBlocks("一二三四五") });
-    await putBody(app, ch, { content: textBlocks("一二") }); // 缩短
-    await putBody(app, ch, { content: "[]" }); // 清空
+    await putBody(app, ch, { content: textBlocks("一二") });
+    await putBody(app, ch, { content: "[]" });
 
     expect(statsRows()).toEqual([{ date: localDateKey(), chars: 5 }]);
     expect(statsProbe.calls).toEqual([{ date: localDateKey(), chars: 5 }]);
@@ -315,7 +287,7 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
     const { ch } = await seedChapter(app);
 
     await putBody(app, ch, { content: textBlocks("初始") });
-    await putBody(app, ch, { content: textBlocks("初始扩张内容") }); // 覆盖保存，净正差 4
+    await putBody(app, ch, { content: textBlocks("初始扩张内容") });
 
     expect(statsRows()).toEqual([{ date: localDateKey(), chars: 6 }]);
     expect(statsProbe.calls.map((c) => c.chars)).toEqual([2, 4]);
@@ -331,8 +303,8 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
       const res = await putBody(app, ch, { content: textBlocks("仍然保存") });
       expect(res.status).toBe(200);
       expect((await res.json()).data.charCount).toBe(4);
-      expect(docRow(ch)!.content_text).toBe("仍然保存"); // 正文主数据不受影响
-      expect(statsRows()).toEqual([]); // 统计未写入（最坏少记一次）
+      expect(docRow(ch)!.content_text).toBe("仍然保存");
+      expect(statsRows()).toEqual([]);
       expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("[stats]"), expect.any(Error));
     } finally {
       errorSpy.mockRestore();
@@ -340,14 +312,12 @@ describe("PUT /manuscript 的码字日统计（正差累加，best-effort）", (
   });
 });
 
-// ============ purge 级联 ============
 describe("purge 级联删正文行", () => {
   it("软删后 purge 单章 → document_records 行物理删（purge 前行仍在）", async () => {
     openProject();
     const { ch } = await seedChapter(app);
     await putBody(app, ch, { content: BLOCKS_JSON });
 
-    // 未软删 purge → 400 拦截，行不动
     expect((await app.request(`/api/v1/trash/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS })).status).toBe(400);
     expect(docRow(ch)).not.toBeUndefined();
 
@@ -370,16 +340,13 @@ describe("purge 级联删正文行", () => {
     expect((getCurrentProject()!.db.prepare("SELECT COUNT(*) AS c FROM document_records").get() as { c: number }).c).toBe(0);
   });
 });
-// ============ 章级历史（快照写入钩子 + 恢复/读端点） ============
 
-/** 把该章的快照 created_at 全部推到过去：节流窗口之外（同秒排序用例也因此拿到相同时间） */
 function ageSnapshots(ch: string): void {
   getCurrentProject()!
     .db.prepare("UPDATE document_snapshots SET created_at = ? WHERE owner_kind = 'chapter' AND owner_id = ?")
     .run("2020-01-01T00:00:00Z", ch);
 }
 
-/** 直查该章快照（升序 = 最旧→最新；绕过端点自说自话） */
 function snapshotRows(ch: string): Array<{ seq: number; content: string; char_count: number; created_at: string }> {
   return getCurrentProject()!
     .db.prepare(
@@ -388,7 +355,6 @@ function snapshotRows(ch: string): Array<{ seq: number; content: string; char_co
     .all(ch) as Array<{ seq: number; content: string; char_count: number; created_at: string }>;
 }
 
-/** 快照列表端点（seq 降序 = 新→旧） */
 async function listSnapshotsApi(
   app: Hono,
   ch: string,
@@ -397,22 +363,18 @@ async function listSnapshotsApi(
     .snapshots;
 }
 
-/** 单份快照端点 */
 function getSnapshotApi(app: Hono, ch: string, seq: number): Promise<Response> {
   return app.request(`/api/v1/manuscript/${ch}/snapshots/${seq}`, { headers: HOST_HEADERS });
 }
 
-/** 恢复端点 */
 function restoreApi(app: Hono, ch: string, body: Record<string, unknown>): Promise<Response> {
   return app.request(`/api/v1/manuscript/${ch}/restore`, apiRequest("POST", body));
 }
 
-/** 当前正文（GET 端点） */
 async function currentContent(app: Hono, ch: string): Promise<{ content: string; updatedAt: string | null }> {
   return (await (await app.request(`/api/v1/manuscript/${ch}`, { headers: HOST_HEADERS })).json()).data;
 }
 
-/** 反复保存同一章（每轮前把快照时间推旧 = 模拟「过了节流窗口」），产出份份不同的历史 */
 async function saveMany(app: Hono, ch: string, times: number, text = "正文"): Promise<void> {
   for (let i = 0; i < times; i++) {
     ageSnapshots(ch);
@@ -426,12 +388,12 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
     const { ch } = await seedChapter(app);
 
     await putBody(app, ch, { content: textBlocks("第一版") });
-    expect(snapshotRows(ch)).toEqual([]); // 首写没有旧内容可压
+    expect(snapshotRows(ch)).toEqual([]);
 
     await putBody(app, ch, { content: textBlocks("第二版") });
     const rows = snapshotRows(ch);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.content).toBe(textBlocks("第一版")); // 压的是旧内容，当前内容不进历史
+    expect(rows[0]!.content).toBe(textBlocks("第一版"));
     expect(rows[0]!.char_count).toBe("第一版".length);
   });
 
@@ -440,15 +402,15 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
     const { ch } = await seedChapter(app);
 
     await putBody(app, ch, { content: textBlocks("一") });
-    await putBody(app, ch, { content: textBlocks("二") }); // 压「一」
-    await putBody(app, ch, { content: textBlocks("三") }); // 节流窗口内 → 不压
+    await putBody(app, ch, { content: textBlocks("二") });
+    await putBody(app, ch, { content: textBlocks("三") });
     expect(snapshotRows(ch)).toHaveLength(1);
 
-    ageSnapshots(ch); // 时间推过节流窗口
+    ageSnapshots(ch);
     await putBody(app, ch, { content: textBlocks("四") });
     const rows = snapshotRows(ch);
     expect(rows).toHaveLength(2);
-    expect(rows[1]!.content).toBe(textBlocks("三")); // 过窗口后压的是最近一次被覆盖的内容
+    expect(rows[1]!.content).toBe(textBlocks("三"));
     expect(rows[1]!.char_count).toBe("三".length);
   });
 
@@ -457,20 +419,17 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
     const { ch } = await seedChapter(app);
 
     await putBody(app, ch, { content: textBlocks("一") });
-    await putBody(app, ch, { content: textBlocks("二") }); // 压「一」
+    await putBody(app, ch, { content: textBlocks("二") });
     expect(snapshotRows(ch)).toHaveLength(1);
 
-    // 节流窗口内，带 force_snapshot → 压「二」
     await putBody(app, ch, { content: textBlocks("三"), force_snapshot: true });
     const forced = snapshotRows(ch);
     expect(forced).toHaveLength(2);
     expect(forced[1]!.content).toBe(textBlocks("二"));
 
-    // 同内容再强制：没有「被覆盖的旧内容」→ 不压
     await putBody(app, ch, { content: textBlocks("三"), force_snapshot: true });
     expect(snapshotRows(ch)).toHaveLength(2);
 
-    // 409：版本戳不一致 → 零副作用（不压快照、不落内容）
     const conflict = await putBody(app, ch, {
       content: textBlocks("四"),
       base_updated_at: "2020-01-01T00:00:00Z",
@@ -480,7 +439,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
     expect(snapshotRows(ch)).toHaveLength(2);
     expect(docRow(ch)!.content).toBe(textBlocks("三"));
 
-    // 类型错：进 schema 层 400（.strict() 字段类型）
     const badType = await putBody(app, ch, { content: textBlocks("五"), force_snapshot: "yes" });
     expect(badType.status).toBe(400);
     expect(snapshotRows(ch)).toHaveLength(2);
@@ -493,17 +451,15 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
     await putBody(app, ch, { content: textBlocks("定稿") });
     expect(snapshotRows(ch)).toHaveLength(0);
 
-    // 同内容重复保存（超过节流窗口也一样）：旧内容 == 新内容 → 没有「被覆盖的旧内容」
     ageSnapshots(ch);
     await putBody(app, ch, { content: textBlocks("定稿") });
     expect(snapshotRows(ch)).toHaveLength(0);
 
-    // 改一版再改回来：只在真正变化的那一刻压一份，不会把同一份历史堆两遍
-    await putBody(app, ch, { content: textBlocks("修订") }); // 压「定稿」
+    await putBody(app, ch, { content: textBlocks("修订") });
     ageSnapshots(ch);
-    await putBody(app, ch, { content: textBlocks("定稿") }); // 压「修订」
+    await putBody(app, ch, { content: textBlocks("定稿") });
     ageSnapshots(ch);
-    await putBody(app, ch, { content: textBlocks("定稿") }); // 内容未变 → 不压
+    await putBody(app, ch, { content: textBlocks("定稿") });
     expect(snapshotRows(ch).map((r) => r.content)).toEqual([textBlocks("定稿"), textBlocks("修订")]);
   });
 
@@ -515,7 +471,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
 
     const rows = snapshotRows(ch);
     expect(rows).toHaveLength(SNAPSHOT_RECENT_KEEP);
-    // 删掉的是较旧的份：留下的第一份是第 saves - N - 1 次保存前的内容
     expect(rows[0]!.content).toBe(textBlocks(`正文${saves - SNAPSHOT_RECENT_KEEP - 1}`));
     expect(rows[rows.length - 1]!.content).toBe(textBlocks(`正文${saves - 2}`));
   });
@@ -526,8 +481,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
     const longText = "长".repeat(50);
     const short1 = "短".repeat(10);
     const short2 = "微".repeat(10);
-    // 先留 4 份 51 字快照；正文缩到 10 字。全局预算在下一次保存时才按新正文量重算，
-    // 因此再存一版，让 10 + 51 + 51 + 51 > 150，验证从最旧删。
     for (let i = 0; i < SNAPSHOT_RECENT_KEEP + 1; i++) {
       ageSnapshots(ch);
       await putBody(app, ch, { content: textBlocks(`${longText}${i}`) });
@@ -539,11 +492,11 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
 
     const rows = snapshotRows(ch);
     const budgetChars = short1.length * SNAPSHOT_BUDGET_MULTIPLIER;
-    expect(rows).toHaveLength(SNAPSHOT_RECENT_KEEP - 1); // 10 + 3 × 51 > 150 → 从最旧删 1 份
+    expect(rows).toHaveLength(SNAPSHOT_RECENT_KEEP - 1);
     expect(rows.reduce((sum, r) => sum + r.char_count, 0)).toBeLessThanOrEqual(budgetChars);
-    expect(rows[0]!.content).toBe(textBlocks(`${longText}3`)); // 最旧的 long2 已删
+    expect(rows[0]!.content).toBe(textBlocks(`${longText}3`));
     expect(rows[rows.length - 1]!.content).toBe(textBlocks(short1));
-    expect(readProjectFile(dir)!.current_position).toBeNull(); // 裁剪不动正文状态
+    expect(readProjectFile(dir)!.current_position).toBeNull();
   });
 });
 
@@ -551,7 +504,7 @@ describe("章级历史：读端点", () => {
   it("列表返回 seq / createdAt / charCount（seq 降序），单份返回 content；空历史返回空数组", async () => {
     openProject();
     const { ch } = await seedChapter(app);
-    expect(await listSnapshotsApi(app, ch)).toEqual([]); // 从未保存过 = 空历史
+    expect(await listSnapshotsApi(app, ch)).toEqual([]);
 
     await putBody(app, ch, { content: textBlocks("旧一") });
     await putBody(app, ch, { content: textBlocks("旧二") });
@@ -560,9 +513,9 @@ describe("章级历史：读端点", () => {
 
     const list = await listSnapshotsApi(app, ch);
     expect(list).toHaveLength(2);
-    expect(list[0]!.seq).toBeGreaterThan(list[1]!.seq); // 降序（新→旧）
-    expect(list[0]!.charCount).toBe("旧二".length); // 最新一份 = 最后一次被覆盖的「旧二」
-    expect(list[1]!.createdAt).toBe("2020-01-01T00:00:00Z"); // 时间已被推旧（节流窗口外）
+    expect(list[0]!.seq).toBeGreaterThan(list[1]!.seq);
+    expect(list[0]!.charCount).toBe("旧二".length);
+    expect(list[1]!.createdAt).toBe("2020-01-01T00:00:00Z");
 
     const single = (await (await getSnapshotApi(app, ch, list[1]!.seq)).json()).data;
     expect(single).toMatchObject({ seq: list[1]!.seq, charCount: "旧一".length, content: textBlocks("旧一") });
@@ -602,20 +555,17 @@ describe("章级历史：恢复端点", () => {
     await putBody(app, ch, { content: textBlocks("第二版") });
     ageSnapshots(ch);
     await putBody(app, ch, { content: textBlocks("第三版") });
-    // 历史 = [第一版, 第二版]，当前 = 第三版
     const before = snapshotRows(ch);
     expect(before.map((r) => r.content)).toEqual([textBlocks("第一版"), textBlocks("第二版")]);
 
-    // 恢复到「第一版」：节流窗口内（刚压过）也必须先把当前（第三版）压进历史
     const restored = await restoreApi(app, ch, { snapshot_id: before[0]!.seq });
     expect(restored.status).toBe(200);
     expect((await currentContent(app, ch)).content).toBe(textBlocks("第一版"));
 
     const afterRestore = snapshotRows(ch);
     expect(afterRestore).toHaveLength(3);
-    expect(afterRestore[2]!.content).toBe(textBlocks("第三版")); // 恢复前的版本已进历史（强压，绕过节流）
+    expect(afterRestore[2]!.content).toBe(textBlocks("第三版"));
 
-    // 退回恢复前那一版：恢复完的内容再次被压进历史，正文回到第三版
     const back = await restoreApi(app, ch, { snapshot_id: afterRestore[2]!.seq });
     expect(back.status).toBe(200);
     expect((await currentContent(app, ch)).content).toBe(textBlocks("第三版"));
@@ -623,7 +573,7 @@ describe("章级历史：恢复端点", () => {
       textBlocks("第一版"),
       textBlocks("第二版"),
       textBlocks("第三版"),
-      textBlocks("第一版"), // 第二次恢复前的当前内容
+      textBlocks("第一版"),
     ]);
   });
 
@@ -634,7 +584,6 @@ describe("章级历史：恢复端点", () => {
     await putBody(app, ch, { content: textBlocks("二") });
     const [snap] = snapshotRows(ch);
 
-    // 先回到「一」，再对同一份快照恢复第二次：正文已是目标版本
     await restoreApi(app, ch, { snapshot_id: snap!.seq });
     const afterFirst = await currentContent(app, ch);
     const snapshotsAfterFirst = snapshotRows(ch);
@@ -642,23 +591,22 @@ describe("章级历史：恢复端点", () => {
     const again = await restoreApi(app, ch, { snapshot_id: snap!.seq });
     expect(again.status).toBe(200);
     const body = (await again.json()).data;
-    expect(body.updatedAt).toBe(afterFirst.updatedAt); // 幂等：版本戳不推进
+    expect(body.updatedAt).toBe(afterFirst.updatedAt);
     expect(body.charCount).toBe("一".length);
-    expect(snapshotRows(ch)).toEqual(snapshotsAfterFirst); // 无新快照
+    expect(snapshotRows(ch)).toEqual(snapshotsAfterFirst);
   });
 
   it("⑥ 同秒多次保存：排序与读取都按 seq（created_at 完全相同也不乱）", async () => {
     openProject();
     const { ch } = await seedChapter(app);
-    await saveMany(app, ch, 5); // 每轮 created_at 都被推到同一个过去时刻（N 次保存压 N-1 份）
-    ageSnapshots(ch); // 最后一轮压入的那份也是同一时刻
+    await saveMany(app, ch, 5);
+    ageSnapshots(ch);
     const rows = snapshotRows(ch);
     expect(rows).toHaveLength(4);
-    expect(new Set(rows.map((r) => r.created_at)).size).toBe(1); // 前置：时间戳全部相同
+    expect(new Set(rows.map((r) => r.created_at)).size).toBe(1);
 
     const list = await listSnapshotsApi(app, ch);
     expect(list.map((s) => s.seq)).toEqual([...list.map((s) => s.seq)].sort((a, b) => b - a));
-    // 新→旧与保存顺序严格对应（只可能由 seq 决定）
     expect(list.map((s) => s.seq)).toEqual(rows.map((r) => r.seq).reverse());
     for (const [i, item] of list.entries()) {
       const single = (await (await getSnapshotApi(app, ch, item.seq)).json()).data;
@@ -670,28 +618,27 @@ describe("章级历史：恢复端点", () => {
     openProject();
     const { ch } = await seedChapter(app);
 
-    await putBody(app, ch, { content: textBlocks("短") }); // 统计 +1
+    await putBody(app, ch, { content: textBlocks("短") });
     ageSnapshots(ch);
-    await putBody(app, ch, { content: textBlocks("加长后的正文字数") }); // 统计 +7（共 8）
+    await putBody(app, ch, { content: textBlocks("加长后的正文字数") });
     const longVersion = (await currentContent(app, ch)).updatedAt;
     await new Promise((r) => setTimeout(r, 5));
-    const [shortSnapshot] = snapshotRows(ch); // 恢复到「短」那一版
+    const [shortSnapshot] = snapshotRows(ch);
 
     const res = await restoreApi(app, ch, { snapshot_id: shortSnapshot!.seq });
     const body = (await res.json()).data;
     expect(body.charCount).toBe("短".length);
-    expect(Date.parse(body.updatedAt)).toBeGreaterThan(Date.parse(longVersion!)); // 版本戳推进
-    expect((await currentContent(app, ch)).updatedAt).toBe(body.updatedAt); // 落库与响应一致
-    expect(statsRows()).toEqual([{ date: localDateKey(), chars: 8 }]); // 缩短不扣：仍是 1+7
+    expect(Date.parse(body.updatedAt)).toBeGreaterThan(Date.parse(longVersion!));
+    expect((await currentContent(app, ch)).updatedAt).toBe(body.updatedAt);
+    expect(statsRows()).toEqual([{ date: localDateKey(), chars: 8 }]);
 
-    // 再从历史恢复回长版本：正差照旧计入（+7）
     ageSnapshots(ch);
     const beforeRestoreBack = (await currentContent(app, ch)).updatedAt;
     await new Promise((r) => setTimeout(r, 5));
     const back = (await (await restoreApi(app, ch, { snapshot_id: snapshotRows(ch).at(-1)!.seq })).json()).data;
     expect(back.charCount).toBe("加长后的正文字数".length);
     expect(Date.parse(back.updatedAt)).toBeGreaterThan(Date.parse(beforeRestoreBack!));
-    expect(statsRows()).toEqual([{ date: localDateKey(), chars: 15 }]); // 8 + 7
+    expect(statsRows()).toEqual([{ date: localDateKey(), chars: 15 }]);
   });
 });
 
@@ -704,7 +651,7 @@ describe("章级历史：purge 级联", () => {
     expect(snapshotRows(ch)).toHaveLength(1);
 
     await app.request(`/api/v1/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS });
-    expect(snapshotRows(ch)).toHaveLength(1); // 软删期间保留（还原后原样回来）
+    expect(snapshotRows(ch)).toHaveLength(1);
 
     expect((await app.request(`/api/v1/trash/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS })).status).toBe(200);
     expect(snapshotRows(ch)).toEqual([]);
@@ -741,7 +688,6 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
     expect(scene.status).toBe(400);
     expect((await scene.json()).error.code).toBe("VALIDATION_ERROR");
 
-    // 软删章（级联软删其场景）——先验 400 再删
     await app.request(`/api/v1/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS });
 
     const deleted = await app.request(`/api/v1/manuscript/${ch}/text`, { headers: HOST_HEADERS });

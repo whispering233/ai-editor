@@ -1,6 +1,3 @@
-// 上下文报告路由（GET /api/v1/context/...）：**只读、无副作用、不调 LLM、不落库、不缓存**（契约 = docs/api/160-api-context.md）
-// 数据源全在 agent 包（会话投影 + 报告纯函数），本文件只做路由 / 校验 / 错误映射：会话类型进路径（短 uuid 跨目录不保证唯一，**禁止**扫两个目录取第一个）、
-// 会话 id 是不透明值只经磁盘发现解析、响应一律过 `okParsed`。
 import { Hono } from "hono";
 import {
   buildContextReport,
@@ -20,7 +17,6 @@ import { parseQuery } from "../json-body.js";
 import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 
-/** 上下文报告路由（挂载于 /api/v1/context，见 mounts.ts；通用组，不按工作区类型收窄） */
 export const contextRoutes = new Hono();
 
 function parseSessionType(raw: string | undefined): ContextSessionType {
@@ -31,7 +27,6 @@ function parseSessionType(raw: string | undefined): ContextSessionType {
   return found;
 }
 
-/** 按类型打开会话；未命中 / 文件损坏 → 404（不给 500） */
 async function openSession(root: string, type: ContextSessionType, sessionId: string) {
   const opened = await readProjectSession(root, sessionId, type);
   if (opened === null) {
@@ -40,7 +35,6 @@ async function openSession(root: string, type: ContextSessionType, sessionId: st
   return opened;
 }
 
-// GET /api/v1/context/sessions —— 会话清单（分组集从 shared `CONTEXT_SESSION_TYPES` 派生，不手写类型数组）
 contextRoutes.get("/sessions", async (c) => {
   const project = requireCurrentProject();
   const summariesOf = async (type: ContextSessionType) => {
@@ -48,7 +42,7 @@ contextRoutes.get("/sessions", async (c) => {
     return Promise.all(
       sessions.map(async (info) => ({
         id: info.id,
-        name: info.name, // 普通 chat / 推演 / 补全会话没有 `session_info` 名字 ⇒ undefined 被 JSON 丢掉
+        name: info.name,
         ...(await sessionSummaryFields(project.root, type, info)),
         createdAt: info.created.toISOString(),
         updatedAt: info.modified.toISOString(),
@@ -59,8 +53,6 @@ contextRoutes.get("/sessions", async (c) => {
   return okParsed(c, contextSessionsResSchema, Object.fromEntries(groups), "context sessions");
 });
 
-// GET /api/v1/context/sessions/:type/:id/text —— 按需全文（列表只给字数与预览）
-// 注册在 `:type/:id` 之前：更长的路径先匹配，避免将来加参数时被短模式吃掉。
 contextRoutes.get("/sessions/:type/:id/text", async (c) => {
   const project = requireCurrentProject();
   const type = parseSessionType(c.req.param("type"));
@@ -78,7 +70,6 @@ contextRoutes.get("/sessions/:type/:id/text", async (c) => {
   return okParsed(c, contextTextResSchema, text, "context text");
 });
 
-// GET /api/v1/context/sessions/:type/:id —— 会话上下文组成报告（元数据 + 字数 + 预览）
 contextRoutes.get("/sessions/:type/:id", async (c) => {
   const project = requireCurrentProject();
   const type = parseSessionType(c.req.param("type"));

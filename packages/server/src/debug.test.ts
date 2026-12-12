@@ -1,9 +1,3 @@
-// 服务端调试日志层测试（纯配置文件模式：<创作根>/.ai-editor/config.json）
-//
-// 覆盖：配置文件解析（enabled/categories 组合）、边界语义（无 root/文件不存在/非法 JSON/
-// 结构不符 → 全关）、缺省语义（enabled 缺失全关 / categories 缺失全部类别）、
-// 未知名类别忽略、initDebugConfig 可重复调用（快照重置）、debugLog 类别门控
-// 状态重置：每个用例后 initDebugConfig(undefined) 回全关态（模块状态测试间隔离）
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +6,6 @@ import { DEBUG_CATEGORIES, debugLog, initDebugConfig, isCategoryEnabled } from "
 
 let tmpRoot: string;
 
-/** 写入调试配置文件（<root>/.ai-editor/config.json） */
 function writeDebugConfig(projectRoot: string, content: unknown): void {
   const dir = join(projectRoot, ".ai-editor");
   mkdirSync(dir, { recursive: true });
@@ -24,7 +17,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  initDebugConfig(undefined); // 回全关态（模块状态重置，防用例间泄漏）
+  initDebugConfig(undefined);
   vi.restoreAllMocks();
   rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
@@ -73,7 +66,7 @@ describe("initDebugConfig 配置文件解析", () => {
 
 describe("initDebugConfig 边界语义（无配置/坏配置 → 全关）", () => {
   it("文件不存在 → 全关（不阻断启动）", () => {
-    initDebugConfig(tmpRoot); // 目录无 .ai-editor/config.json
+    initDebugConfig(tmpRoot);
     for (const cat of DEBUG_CATEGORIES) expect(isCategoryEnabled(cat)).toBe(false);
   });
 
@@ -90,7 +83,7 @@ describe("initDebugConfig 边界语义（无配置/坏配置 → 全关）", () 
     writeDebugConfig(tmpRoot, { debug: { enabled: true, categories: "request" } });
     initDebugConfig(tmpRoot);
     expect(isCategoryEnabled("chat")).toBe(false);
-    writeDebugConfig(tmpRoot, [1, 2, 3]); // 顶层数组
+    writeDebugConfig(tmpRoot, [1, 2, 3]);
     initDebugConfig(tmpRoot);
     expect(isCategoryEnabled("chat")).toBe(false);
   });
@@ -99,7 +92,7 @@ describe("initDebugConfig 边界语义（无配置/坏配置 → 全关）", () 
     writeDebugConfig(tmpRoot, { debug: { enabled: true, categories: ["request"] } });
     initDebugConfig(tmpRoot);
     expect(isCategoryEnabled("request")).toBe(true);
-    initDebugConfig(); // 重置：无 projectRoot → 全关
+    initDebugConfig();
     for (const cat of DEBUG_CATEGORIES) expect(isCategoryEnabled(cat)).toBe(false);
   });
 });
@@ -110,12 +103,12 @@ describe("initDebugConfig 可重复调用（快照重置）", () => {
     initDebugConfig(tmpRoot);
     expect(isCategoryEnabled("request")).toBe(true);
     writeDebugConfig(tmpRoot, { debug: { enabled: true, categories: ["chat"] } });
-    initDebugConfig(tmpRoot); // 重复调用：重置快照
+    initDebugConfig(tmpRoot);
     expect(isCategoryEnabled("chat")).toBe(true);
     expect(isCategoryEnabled("request")).toBe(false);
     writeDebugConfig(tmpRoot, { debug: { enabled: false } });
     initDebugConfig(tmpRoot);
-    expect(isCategoryEnabled("chat")).toBe(false); // 再重置为全关
+    expect(isCategoryEnabled("chat")).toBe(false);
   });
 });
 
@@ -124,7 +117,7 @@ describe("debugLog 类别门控", () => {
     writeDebugConfig(tmpRoot, { debug: { enabled: true, categories: ["request"] } });
     initDebugConfig(tmpRoot);
     const spy = vi.spyOn(console, "debug").mockImplementation(() => {});
-    debugLog("chat", "chat", "turn_start round=1"); // chat 类别未开
+    debugLog("chat", "chat", "turn_start round=1");
     expect(spy).not.toHaveBeenCalled();
   });
 

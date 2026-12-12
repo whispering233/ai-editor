@@ -1,6 +1,3 @@
-// 项目路由：create / open / close、config、export、import、backups + backup / rename / restore（契约 = docs/api/10-api-project.md 与 docs/api/20-api-backup.md）。
-// 校验失败统一 400 `INVALID_PROJECT_PATH`（shared ErrorCode）。
-// 备份管道 / 校验 / 恢复 / 重命名逻辑在 `backup.ts`（与自动定时器同模块），本文件只做端点壳与写序。
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { Hono, type Context } from "hono";
@@ -103,18 +100,12 @@ import {
   uniqueBookDir,
 } from "../workspace.js";
 
-// 创作根语义（启动目录 = 书架，工作区 = <kind 目录>/<名字>/）与目录能力的**唯一来源 = `src/workspace.ts`**（集合/定位/去重名都在那里，本文件只消费）。
-/** 项目路由（挂载于 /api/v1/project，index.ts） */
 export const projectRoutes = new Hono();
 
-// POST /api/v1/project/create —— 创建新项目（初始化三文件）
 projectRoutes.post("/create", async (c) => {
-  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
   const data = await parseJsonBody(c, projectCreateReqSchema);
   const { path: rawPath, config } = data;
 
- // author_id（2026-10）：仅练习工作区可传，且必须是预置作家 id（**懒创建练习工作区**的唯一写入口）——
- // novel 传入 / 值不在预置清单 → 400 VALIDATION_ERROR（不静默丢弃：静默会让练习区缺作家关联）
   if (config?.author_id !== undefined) {
     if (resolveWorkspaceKind(config.kind) !== "practice") {
       throw new HttpError(400, "VALIDATION_ERROR", "author_id 仅练习工作区（kind = practice）可传");
@@ -124,7 +115,6 @@ projectRoutes.post("/create", async (c) => {
     }
   }
 
- // 路径校验：绝对路径 + 规范化 + 链接检查；create 允许目录尚不存在——先建目录再校验
   if (!isAbsolute(rawPath)) {
     throw new HttpError(400, "INVALID_PROJECT_PATH", "path 必须是绝对路径");
   }
@@ -136,16 +126,12 @@ projectRoutes.post("/create", async (c) => {
   }
   const dir = resolveProjectDir(resolved);
 
- // create 语义：新建项目；目录已是项目（含 project.json）→ 409 拒绝（不幂等复用，与 open 区分）
   if (readProjectFile(dir) !== null) {
     throw new HttpError(409, "PROJECT_ALREADY_EXISTS", `目录已是项目（含 project.json），请用 open 打开: ${dir}`);
   }
 
- // 初始化三文件（project.json + data.db + outline.json，schema_version 同步写入）：initProject 内置建目录（幂等）
- // + 三文件 + config 覆盖参数 + user_version=SCHEMA_VERSION（避免 brand-new 库在 open 时触发无意义删库重建）
   const project = initProject(dir, config);
 
- // create 不打开项目（不设 currentProject；open 才打开），创建的 db 连接即刻释放
   closeProject(project);
 
   return c.json(
@@ -157,55 +143,39 @@ projectRoutes.post("/create", async (c) => {
   );
 });
 
-// POST /api/v1/project/open —— 打开已有项目（schema 版本检测 + 删库重建）
 projectRoutes.post("/open", async (c) => {
   const data = await parseJsonBody(c, projectOpenReqSchema);
-  const dir = resolveProjectDir(data.path); // 目录不存在 / 链接跳转 → 400
+  const dir = resolveProjectDir(data.path);
 
- // open 必须包含 project.json
   const config = readProjectFile(dir);
   if (config === null) {
     throw new HttpError(400, "INVALID_PROJECT_PATH", `目标目录不含 project.json，不是项目: ${dir}`);
   }
 
- // 打开顺序：**先开新项目成功后再关旧的**——否则 openProjectDatabase 抛错时 currentProject 悬挂指向已关闭的旧项目（后续请求 → 500）；
- // open 失败 = 操作未生效。schema 版本：旧版本 → 删库重建（.v{n}.bak + 重置空树、清空回收站）；**未来版本 → 409 PROJECT_VERSION_NEWER**。
   try {
- // 打开管道：与开机路径 detectProject 共用 `openProjectDatabase`——
- // 版本对齐（迁移/重建/迁移前快照）与未来版本拒绝只有一处实现
     let activeDb: Db;
     let result: MigrationResult;
     try {
       ({ db: activeDb, result } = openProjectDatabase(dir));
     } catch (err) {
- // 未来版本拒绝（SchemaVersionError → 409 PROJECT_VERSION_NEWER，message 透传
- // 「请升级程序后打开」；连接已由 openProjectDatabase 关闭，此处仅做错误码映射）
       if (err instanceof SchemaVersionError) {
         throw new HttpError(409, "PROJECT_VERSION_NEWER", err.message);
       }
       throw err;
     }
 
- // 新项目就绪，切换单例：释放旧项目连接（重建分支已关闭旧连接，closeProject 幂等；
- // 匹配分支旧连接仍开，此处统一释放）
     const prev = getCurrentProject();
     if (prev !== null && prev.db !== activeDb) {
       closeProject(prev);
     }
     const project: ProjectContext = { root: dir, config, db: activeDb };
     setCurrentProject(project);
- // 记住本次打开（创作根 .ai-editor/config.json 的 lastProject）：下次启动自动打开这本书
- //（服务端启动恢复，见 index.ts startServer；写入失败静默——偏好丢失不影响 open）
     const lastRoot = getProjectRoot();
     if (lastRoot !== null) {
       writeLastProject(lastRoot, dir);
     }
- // 启动一致性校验：打开项目即以大纲节点软删为准补标 DB 关联记录
- //（先 DB 后 JSON 崩溃窗口的幽灵形态兜底，幂等；无软删节点不输出日志）
     logSoftDeleteReconcile(reconcileSoftDelete(project));
 
- // 响应：openResSchema 核心字段 + rebuilt / fromVersion 附加字段（shared 冻结，故不经 schema parse 直接构造，避免 zod 默认 strip）
- // 有迁移路径的旧版本经前向迁移打开时附加 migrated:true（提示客户端已自动升级数据）
     return c.json(
       ok({
         id: config.id,
@@ -217,26 +187,20 @@ projectRoutes.post("/open", async (c) => {
       }),
     );
   } catch (err) {
-    // open 失败恢复（oracle 审核建议 1 兜底）：正常情况下当前项目连接未被触碰（见上注释）；
-    // 连接若已悬挂（openProjectDatabase 失败路径提前关了），清空单例让后续请求走 409
     rethrowGuardingDanglingProject(err);
   }
 });
 
-// GET /api/v1/project/list ——书架列表：扫描创作根各工作区目录下含 project.json 的工作区
 projectRoutes.get("/list", (c) => {
   const root = requireProjectRoot();
- // 目录不存在 → 该类型暂无工作区（不报错——新建创作根首次启动的正常状态）
   const scanned = WORKSPACE_KINDS.map((kind) => listWorkspaceDir(kind, root));
   const books = scanned
     .flatMap((result) => result.books)
- // 倒序：最近更新在前（ISO 8601 字符串字典序 = 时间序）——跨两个目录统一排序
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const unreadable = scanned.flatMap((result) => result.unreadable);
   return listResponse(c, { rootPath: root, books, unreadable });
 });
 
-/** list 响应统一出口：经 projectListResSchema 自检（自检实现见 middleware/error.ts 的 okParsed） */
 function listResponse(
   c: Context,
   result: { rootPath: string; books: ProjectListBook[]; unreadable: ProjectListUnreadable[] },
@@ -244,51 +208,38 @@ function listResponse(
   return okParsed(c, projectListResSchema, result, "list");
 }
 
-// POST /api/v1/project/close —— 关闭当前项目（释放数据库连接）
 projectRoutes.post("/close", (c) => {
   const project = getCurrentProject();
   if (project !== null) {
- // 自动推送：「工作段结束」语义——变更判定 = 创作数据（三文件 + `AGENTS.md`；`sessions/` 不参与），不受 2h 节流。**fire-and-forget**
- // （不 await）：网络差时一次 push 可能数秒，不能拖住关闭；失败只记 lastAutoPushError + 日志（响应语义与无云盘时一致）
     void autoPushOnClose(project);
     closeProject(project);
     setCurrentProject(null);
   }
- // 无当前项目时幂等返回 saved:true（close 语义是「确保已关闭」，非报错）
   return c.json(ok({ saved: true as const }));
 });
 
-// GET /api/v1/project/export —— 导出当前项目三文件 + 可选项目规则为 zip。响应 application/zip **二进制**（通用约定显式例外，见 shared
-// `PROJECT_EXPORT_FILE_NAMES` 注释）+ RFC 5987 文件名。流程：requireCurrentProject（409）→ 三文件存在性防御（缺失 500）→ createBackupZip（wal_checkpoint + zipSync）。
 projectRoutes.get("/export", (c) => {
   const project = requireCurrentProject();
   const dir = project.root;
 
- // 三文件缺失任一 → 500（数据完整性推断：打开的项目三文件必然齐全，缺失即损坏）
   for (const f of [PROJECT_FILE_NAME, OUTLINE_FILE_NAME, DATA_DB_FILE_NAME]) {
     if (!existsSync(join(dir, f))) {
       throw new HttpError(500, "INTERNAL_ERROR", `项目数据文件缺失，无法导出: ${f}`);
     }
   }
 
- // 备份管道复用：WAL checkpoint + fflate zipSync（键序稳定）
   const zipData = createBackupZip(project);
 
-  // Content-Disposition：ASCII fallback + RFC 5987 filename*（中文/空格书名编码安全）
   const fileName = `${project.config.name}.zip`;
   c.header("Content-Type", "application/zip");
   c.header("Content-Disposition", attachmentDisposition(fileName, "book.zip"));
   return c.body(zipData);
 });
 
-/** 章区间查询参数（四条正文导出共用；shared 的 `resolveNovelRange` 是唯一解析口径） */
 type NovelRangeQuery = { from_chapter_id?: string; to_chapter_id?: string };
 
-/** 四条正文导出共用的取数序（展示编号 + `content_text` 投影 + 章区间）：无可见章一律 400（不产空包 / 空文件）。
- * 只读项目数据（outline.json + data.db）：**不做 wal_checkpoint**、不写项目目录任何文件。 */
 function loadNovelExportSource(query: NovelRangeQuery) {
   const project = requireCurrentProject();
- // 仅小说工作区（同组的 /export 对两种 kind 都放行，因此不能整组挂 → handler 内断言）
   assertWorkspaceKind(project, "novel");
   const outline = readOutlineFile(project.root);
   const numbering = numberVisibleOutline(outline);
@@ -301,8 +252,6 @@ function loadNovelExportSource(query: NovelRangeQuery) {
   return { project, outline, numbering, texts, keep: resolveExportRange(numbering, query) };
 }
 
-/** 章区间解析：未指定范围 → `undefined`（而不是全集——md / EPUB 的「空卷出空目录条目」只在全书模式生效），
- * 非法区间一律 400（文案按原因区分）。语义单源 = shared `resolveNovelRange`（编号不重编）。 */
 function resolveExportRange(
   numbering: VisibleOutlineNumbering,
   query: NovelRangeQuery,
@@ -320,7 +269,6 @@ function resolveExportRange(
   throw new HttpError(400, "VALIDATION_ERROR", messages[result.reason]);
 }
 
-/** 文本条目 → zip 响应：`level 6` 包（`store` 条目不压缩）+ RFC 5987 下载头（条目顺序由调用方固定） */
 function zipDownload(
   c: Context,
   entries: readonly { path: string; content: string; store?: boolean }[],
@@ -338,13 +286,10 @@ function zipDownload(
   return c.body(zipSync(zipEntries, { level: 6 }));
 }
 
-// GET /api/v1/project/export-novel —— 导出当前项目正文为 markdown 小说文档 zip（契约：`docs/api/10-api-project.md`）
-// 条目名 / 顺序 / 章正文**一律走 shared 纯函数**（`buildNovelExportEntries` / `buildNovelChapterMarkdown`），服务端只打包。
 projectRoutes.get("/export-novel", (c) => {
   const { project, outline, numbering, texts, keep } = loadNovelExportSource(
     parseQuery(c, projectExportNovelRangeQuerySchema),
   );
-  // 无可见章的卷 = 空目录条目（内容空字节）
   const entries = buildNovelExportEntries(project.config.name, numbering, outline, keep).map((entry) => ({
     path: entry.path,
     content: entry.kind === "dir" ? "" : buildNovelChapterMarkdown(entry.chapterLabel, entry.chapterTitle, texts.get(entry.chapterId) ?? ""),
@@ -352,8 +297,6 @@ projectRoutes.get("/export-novel", (c) => {
   return zipDownload(c, entries, "application/zip", novelExportZipFileName(project.config.name), "book.zip");
 });
 
-// GET /api/v1/project/export-novel-txt —— 导出当前项目正文为单个纯文本（`.txt`）
-// 排版 / 换行归一 / 块序 / 文件名**一律走 shared 纯函数**（`buildNovelTxtBlocks` / `buildNovelTxt`）。
 projectRoutes.get("/export-novel-txt", (c) => {
   const query = parseQuery(c, projectExportNovelTxtQuerySchema);
   const layout = query.layout ?? "preserve";
@@ -364,8 +307,6 @@ projectRoutes.get("/export-novel-txt", (c) => {
   return c.body(buildNovelTxt(buildNovelTxtBlocks(numbering, outline, texts, keep), layout));
 });
 
-// GET /api/v1/project/export-novel-docx —— 导出当前项目正文为 Word（`.docx`）
-// 块序（`buildNovelDocxBlocks`）与条目组装（`buildNovelDocxEntries`）**一律走 shared**（见 `docs/design/110-docx-export.md`）。
 projectRoutes.get("/export-novel-docx", (c) => {
   const { project, outline, numbering, texts, keep } = loadNovelExportSource(
     parseQuery(c, projectExportNovelRangeQuerySchema),
@@ -378,8 +319,6 @@ projectRoutes.get("/export-novel-docx", (c) => {
   return zipDownload(c, entries, DOCX_MIME_TYPE, novelDocxFileName(project.config.name), "book.docx");
 });
 
-// GET /api/v1/project/export-novel-epub —— 导出当前项目正文为 EPUB 3 电子书：条目组装**一律走 shared** `buildEpubEntries`
-// （见 `docs/design/100-epub-export.md`），服务端只负责按条目标记打包（`mimetype` 必须 **stored 且第一项**，OCF 硬要求）。
 projectRoutes.get("/export-novel-epub", (c) => {
   const { project, outline, numbering, texts, keep } = loadNovelExportSource(
     parseQuery(c, projectExportNovelRangeQuerySchema),
@@ -397,44 +336,27 @@ projectRoutes.get("/export-novel-epub", (c) => {
   return zipDownload(c, entries, "application/epub+zip", novelEpubFileName(project.config.name), "book.epub");
 });
 
-// ============ 导入与备份管理 ============
-
-/** 上传大小上限（50MB；ora-4 复核保留——zip 含 data.db，正常项目远小于此） */
 export const MAX_IMPORT_SIZE = 50 * 1024 * 1024;
 
-/** 书名为空/非法时的兜底名（后续会被 uniqueBookDir 去重成「导入的书籍 (2)」等） */
 const FALLBACK_IMPORT_NAME = "导入的书籍";
 
-/** 书名校验（与 client `lib/book-name.ts` 同规则）：禁路径分隔符/纯点/控制字符 */
 function validateBookName(name: string): void {
   if (!name) {
     throw new HttpError(400, "VALIDATION_ERROR", "缺少书名字段 name");
   }
- // 与 client 同规则（lib/book-name.ts）："/"、"\"、纯点（. / ..）、控制字符一律拒绝——
- // name 直接拼 books/<name>/ 目录名，否则可逃出 books/（防越权精神）
   if (!isBookNameValid(name)) {
     throw new HttpError(400, "VALIDATION_ERROR", "书名不能包含 /、\\ 或为 . / ..");
   }
 }
 
-// 注：zip 解压（unzipWithBudget，含 zip 炸弹预算）、条目白名单、三文件顶层与 data.db user_version 三态校验已在
-// backup.ts 提取为 validateBackupPackage（restore 与 import 共用）；本文件只保留 import 专属的分流与搬入逻辑。
-
-// POST /api/v1/project/import —— 导入备份 zip 为新工作区（全部校验通过才搬入，失败不触碰任何工作区目录）：content-length 预检 → multipart → 书名校验 → fflate 流式解压（**总字节预算**）→
-// **条目白名单**（三文件 + 可选 AGENTS.md，逐名比对天然防穿越）→ 顶层 JSON 与 data.db 校验（0 字节 / 非 SQLite → 400；版本不匹配 409 分流、**不静默重建**）→ id 命中走 restore 管道，未命中则去重后原子搬入且不打开。见 docs/api/10-api-project.md。
 projectRoutes.post("/import", async (c) => {
   const root = requireProjectRoot();
 
- // 0. 上传大小预检（ora-4：parseBody 缓冲前先查 content-length，快速拒绝超大请求，
- // 避免先把几十上百 MB 读进内存；与 file.size 检查双保险——content-length 可缺失/不可信）
   const contentLength = Number(c.req.header("content-length") ?? "0");
   if (contentLength > MAX_IMPORT_SIZE) {
     throw new HttpError(400, "VALIDATION_ERROR", `备份包超过大小上限（${MAX_IMPORT_SIZE / 1024 / 1024}MB）`);
   }
 
- // 1. multipart 解析（Hono 4 c.req.parseBody；非 multipart body → 解析失败 → 400）
- // 书名为**可选**：留空 = 用备份内的书名（备份是权威——备份文件名是
- // `<时间戳>-<自动|手动>-<设备>[-<标签>][-人物N-设定N-章N].zip`，拿它当书名是错的）
   const body = await c.req.parseBody().catch(() => null);
   const requestedName = typeof body?.name === "string" ? body.name.trim() : "";
   const file = body?.file;
@@ -445,8 +367,6 @@ projectRoutes.post("/import", async (c) => {
     throw new HttpError(400, "VALIDATION_ERROR", `备份包超过大小上限（${MAX_IMPORT_SIZE / 1024 / 1024}MB）`);
   }
 
- // 备份包校验（validateBackupPackage，restore 与 import 共用）：zip 解析（流式 + 预算）→ 条目白名单（防穿越）→ 三文件齐全
- // → 临时目录顶层 → data.db user_version 三态分流（拒绝不静默重建）。通过返回内存 entries 与 project_id，失败抛 HttpError 且未触碰目标数据。
   let entries: Record<string, Uint8Array>;
   let projectId: string;
   let projectName: string;
@@ -462,8 +382,6 @@ projectRoutes.post("/import", async (c) => {
     throw new HttpError(400, "VALIDATION_ERROR", "不是有效的项目备份包（zip 解析失败）");
   }
 
- // 最终书名：用户显式填写优先（非法 → 400，与原语义一致）；留空 → 用备份内的
- // （备份名可能为空串或非法字符——isValidProjectFile 只校验类型，故需兜底）
   let name: string;
   if (requestedName !== "") {
     validateBookName(requestedName);
@@ -473,42 +391,30 @@ projectRoutes.post("/import", async (c) => {
     name = isBookNameValid(backed) ? backed : FALLBACK_IMPORT_NAME;
   }
 
- // 5. 分流（import 节）：id 匹配书架已有项目 → 覆盖恢复；
- // 不匹配 → 导入为新书（同名不再 409，目录自动去重）
   const matched = findBookDirById(root, projectId);
   if (matched !== null) {
     const matchedDir = matched.dir;
- // —— 覆盖恢复（restore 同款管道）——覆盖目标按 id 定位目录（不是按 name，请求体 name 在覆盖场景不生效）；覆盖时
- // project.json 内 name 与 kind **都归一到目标目录**（目录是事实：name → 「目录名 = 书名」不变式；kind → 目标目录所属工作区）。
     const dirKind = matched.kind;
- // 工作区类型校验（覆盖类写包入口）：包内 kind（缺失/未知 → novel）≠ 目标工作区 kind（目录推出）→ 400 KIND_MISMATCH，
- // **不写任何文件**（含覆盖前快照）；相等则照旧覆盖（kind 归一为目标目录侧）。
     assertBackupKindMatches(packageKind, dirKind);
     const cur = getCurrentProject();
     const overwritesCurrent = cur !== null && cur.root === matchedDir;
-    // 在途对话 → 409：覆盖当前书会释放运行时（中止在途流），先拦一次
     if (overwritesCurrent && hasActiveStream(cur.root)) {
       throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再导入覆盖");
     }
     if (overwritesCurrent) {
- // 目标是当前打开的书：复用现有连接快照 + 覆盖管道（重连 data.db + 定时器重启）
       try {
-        const snapshot = writeBackup(cur); // 覆盖前自动快照（后悔药）
+        const snapshot = writeBackup(cur);
         overwriteProjectFiles(cur, entries, {
           name: basename(matchedDir),
           kind: dirKind,
           snapshotFileName: snapshot.fileName,
         });
-        // 覆盖成功后释放运行时：否则复用中的旧提示词 / 旧项目规则会继续生效（20-context.md §1.1）
         disposeProjectRuntime();
       } catch (err) {
-        // P1-2：覆盖失败——overwriteProjectFiles 已尝试恢复连接；重连失败时连接悬挂，
-        // 清空单例（与 open 路由同款防御），后续请求 409 而非 500
         rethrowGuardingDanglingProject(err);
       }
     } else {
- // 目标是书架其他书（未打开）：无连接，临时连接快照 + 文件层替换
-      const snapshot = snapshotBookDir(matchedDir); // 覆盖前自动快照
+      const snapshot = snapshotBookDir(matchedDir);
       writeProjectFilesFromBackup(matchedDir, entries, {
         keepId: projectId,
         name: basename(matchedDir),
@@ -519,30 +425,23 @@ projectRoutes.post("/import", async (c) => {
     return c.json(ok({ imported: true as const, id: projectId, path: matchedDir, name: basename(matchedDir), mode: "restored" as const }));
   }
 
-  // —— 导入为新工作区 —— 目标目录 `<kind 目录>/<name>/`（kind 取自**包内 project.json**，备份是权威）冲突 → 自动去重
- // `<kind 目录>/<名字> (N)/`（N 最小正整数，从 2 起）；project.json 内部 name 同步为去重名（维持「目录名 = 名字」不变式）
   const bookDir = uniqueBookDir(root, name, packageKind);
   try {
     mkdirSync(bookDir, { recursive: true });
- // zip id 沿用（keepId 不传）；name 归一为最终目录名
     writeProjectFilesFromBackup(bookDir, entries, { name: basename(bookDir) });
   } catch (err) {
-    rmSync(bookDir, { recursive: true, force: true }); // 不留下残缺书
-    throw err; // → errorHandler 500 INTERNAL_ERROR
+    rmSync(bookDir, { recursive: true, force: true });
+    throw err;
   }
 
   return c.json(ok({ imported: true as const, id: projectId, path: bookDir, name: basename(bookDir), mode: "new" as const }));
 });
 
-// GET /api/v1/project/config —— 获取当前项目配置
 projectRoutes.get("/config", (c) => {
-  const project = requireCurrentProject(); // 无当前项目 → 409 NO_PROJECT_OPEN
- // 读内存 config（open 时载入、PUT 同步更新；单进程下与盘一致）
+  const project = requireCurrentProject();
   return c.json(ok(mapProjectFileToConfig(project.config)));
 });
 
-// PUT /api/v1/project/config —— 更新当前项目配置
-// 注：`prompt` 已移除——strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；项目规则改由 PUT /api/v1/project/agents 写入
 projectRoutes.put("/config", async (c) => {
   const project = requireCurrentProject();
   const data = await parseJsonBody(c, projectConfigUpdateReqSchema);
@@ -557,8 +456,6 @@ projectRoutes.put("/config", async (c) => {
     logline,
   } = data;
 
- // 工作区类型约束：`current_position` / `deduction_nodes` / 三个故事字段是**小说工作区**语义——练习工作区上出现即 400 KIND_MISMATCH
- // （`null` / `[]` / `""` 同样算「出现」——全量替换语义的显式写）；name / language / backup_frequency_minutes 对所有工作区通用。
   if (
     current_position !== undefined ||
     deduction_nodes !== undefined ||
@@ -569,16 +466,12 @@ projectRoutes.put("/config", async (c) => {
     assertWorkspaceKind(project, "novel");
   }
 
- // 「进系统提示」的两个字段（logline / premise）**值发生变化** ⇒ 前缀变了 ⇒ 释放运行时重建；有在途对话时**直接 409**
- // （不许静默中止一轮回复）。**值未变化的显式写不触发**（前端全量提交传回旧值不该把对话打掉）；`story_concept` 不进提示，永不触发。
   const loglineChanged = logline !== undefined && logline !== (project.config.logline ?? "");
   const premiseChanged = premise !== undefined && premise !== (project.config.premise ?? "");
   if ((loglineChanged || premiseChanged) && hasActiveStream(project.root)) {
     throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再改书级故事字段");
   }
 
- // current_position 校验：须指向存在的**非软删**大纲节点；
- // 400 + OUTLINE_NODE_NOT_FOUND（参数语义错误用 400，非资源访问 404）
   if (current_position !== undefined && current_position !== null) {
     const tree = readOutlineFile(project.root);
     const node = findOutlineNode(tree, current_position);
@@ -589,8 +482,6 @@ projectRoutes.put("/config", async (c) => {
         `current_position 指向的大纲节点不存在或已软删: ${current_position}`,
       );
     }
- // 章级收窄：「当前位置」表达写作进度，只承载在章上——卷太粗、
- // 场景太碎；非章 → 400 VALIDATION_ERROR（收窄仅限写入侧，读侧不校验存量值）
     if (node.type !== "chapter") {
       throw new HttpError(
         400,
@@ -600,12 +491,10 @@ projectRoutes.put("/config", async (c) => {
     }
   }
 
- // deduction_nodes 校验（同 current_position 口径）：逐 id 须存在 + 未软删 + 是 **章**，且落在**可见章序**内；不存在 / 不可见
- // （自身软删，或所属卷被软删 ⇒ 整棵子树软删）→ 400 OUTLINE_NODE_NOT_FOUND；非章（卷/场景）→ 400 VALIDATION_ERROR
   let normalizedDeductionNodes: string[] | undefined;
   if (deduction_nodes !== undefined) {
     const tree = readOutlineFile(project.root);
-    const visibleChapters = orderVisibleChapters(tree); // 唯一编号口径（shared）
+    const visibleChapters = orderVisibleChapters(tree);
     const visible = new Set(visibleChapters);
     for (const nodeId of deduction_nodes) {
       const node = findOutlineNode(tree, nodeId);
@@ -623,7 +512,6 @@ projectRoutes.put("/config", async (c) => {
           `deduction_nodes 须指向章节点（卷/场景不承载推演边界）: ${nodeId}`,
         );
       }
- // 章但不可见（所属卷被软删 ⇒ 整棵子树软删）：同样视为已失效
       if (!visible.has(nodeId)) {
         throw new HttpError(
           400,
@@ -632,13 +520,10 @@ projectRoutes.put("/config", async (c) => {
         );
       }
     }
- // 归一：去重 + 按可见章先序（库里不表达标记先后）——可见章序上过滤，天然去重且保序
     const marked = new Set(deduction_nodes);
     normalizedDeductionNodes = visibleChapters.filter((id) => marked.has(id));
   }
 
- // 合并更新 + 刷新 updated_at（时间 ISO 8601 应用层写入），写盘并同步内存。backup_frequency_minutes 写侧「只写显式」：
- // 未在 patch 中出现不写盘（旧项目缺字段时不因无关更新被补成缺省值）；显式 null = 关闭（写入 null）；枚举值原样写入。
   const next: ProjectFileConfig = {
     ...project.config,
     ...(name !== undefined ? { name } : {}),
@@ -646,7 +531,6 @@ projectRoutes.put("/config", async (c) => {
     ...(current_position !== undefined ? { current_position } : {}),
     ...(backup_frequency_minutes !== undefined ? { backup_frequency_minutes } : {}),
     ...(normalizedDeductionNodes !== undefined ? { deduction_nodes: normalizedDeductionNodes } : {}),
-    // 书级故事字段（空串 = 清空；**零覆盖也保留空串**——它们不是「可选文件」，删键会让读侧兜底与写侧不一致）
     ...(premise !== undefined ? { premise } : {}),
     ...(story_concept !== undefined ? { story_concept } : {}),
     ...(logline !== undefined ? { logline } : {}),
@@ -654,30 +538,22 @@ projectRoutes.put("/config", async (c) => {
   };
   writeProjectFile(project.root, next);
   project.config = next;
-  // logline / premise 进系统提示（内核提示词之后的固定段）：**值变了**就必须释放运行时，否则复用中的旧前缀会继续生效
-  //（与 prompts 覆盖同一条纪律：前缀变了就得重建，见 docs/design/20-context.md §1.1）
   if (loglineChanged || premiseChanged) disposeProjectRuntime();
 
   return c.json(ok({ updated: true as const }));
 });
 
-// GET /api/v1/project/agents —— 读取项目规则文件（项目规则**唯一事实源**）：无当前项目 → 409 `NO_PROJECT_OPEN`（与 /config 一致）；
-// **文件不存在不报错**（可选文件）→ `exists:false` + 空串；`updatedAt` = 文件系统 mtime（ISO 8601，外部修改检测依据）；每次实时读文件（不缓存）。见 docs/api/10-api-project.md §GET /api/v1/project/agents。
 projectRoutes.get("/agents", (c) => {
   const project = requireCurrentProject();
- // 实时读文件（不缓存）——外部编辑立即可见；readAgentsFile 返回 null = 文件不存在
   const fileContent = readAgentsFile(project.root);
   const content = fileContent ?? "";
-  const exists = fileContent !== null; // 空文件（清空规则后保留）exists 仍为 true
+  const exists = fileContent !== null;
   const updatedAt = agentsFileMtimeIso(project.root);
   return okParsed(c, projectAgentsGetResSchema, { content, exists, updatedAt }, "GET /project/agents");
 });
 
-// PUT /api/v1/project/agents —— 写入项目规则文件（设置页直编）：无当前项目 → 409 `NO_PROJECT_OPEN`；**整体替换**（非追加，空串 = 清空规则但保留空文件）；
-// 不存在时自动创建；写入走**原子写**（临时文件 + fsync + rename）；返回新 mtime 供前端更新比对基线；写失败 → 500 `INTERNAL_ERROR`。见 docs/api/10-api-project.md §PUT /api/v1/project/agents。
 projectRoutes.put("/agents", async (c) => {
   const project = requireCurrentProject();
-  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
   const data = await parseJsonBody(c, projectAgentsPutReqSchema);
   writeAgentsFile(project.root, data.content);
   const updatedAt = agentsFileMtimeIso(project.root);
@@ -689,20 +565,13 @@ projectRoutes.put("/agents", async (c) => {
   );
 });
 
-// ============ 内核提示词覆盖（书级 `prompts.json`） ============
-// 契约：`docs/api/10-api-project.md`（GET/PUT /project/prompts）、`docs/design/20-context.md` §1.1；与 `AGENTS.md` 同款的可选项目文件（存在才进包、恢复严格镜像、进变更判定）。
-
-/** 工作区类型（读侧兜底单源）——`kind` 决定本书适用的提示词键集 */
 function promptsKindOf(project: ProjectContext): WorkspaceKind {
   return resolveWorkspaceKind(project.config.kind);
 }
 
-/** `GET/PUT /project/prompts` 响应载荷（两处同形：写后回读，前端据此更新来源徽标）。 `builtin` 只能由服务端下发（客户端拿不到 agent 包）；
- * `maxChars` 与 zod 校验同值； `keys` = 本书适用键（shared `PROMPT_KEYS_BY_KIND`，客户端据此渲染分段控件）。 */
 function promptsPayload(project: ProjectContext) {
   const kind = promptsKindOf(project);
   const state = readBookPrompts(project.root, kind);
-  // 旧本机配置（已退役）只作一次性导入来源：有可导入内容才下发（只读、不生效、不搬 enabled）
   const legacy = readLegacyPrompts(kind);
   return {
     enabled: state.enabled,
@@ -716,24 +585,19 @@ function promptsPayload(project: ProjectContext) {
   };
 }
 
-// GET /api/v1/project/prompts —— 本书的内核提示词覆盖状态
-// 无当前项目 → 409 NO_PROJECT_OPEN（提示词属于书，没书就没有可编辑对象）
 projectRoutes.get("/prompts", (c) => {
   const project = requireCurrentProject();
   return okParsed(c, projectPromptsResSchema, promptsPayload(project), "GET /project/prompts");
 });
 
-// PUT /api/v1/project/prompts —— 整份写入本书覆盖文件并立即生效（下一轮装配重读）
 projectRoutes.put("/prompts", async (c) => {
   const project = requireCurrentProject();
-  // 空 body / 非法 JSON / 未知键 / 超限 → 400 VALIDATION_ERROR（zod 在解析层拦）
   const data = await parseJsonBody(c, projectPromptsPutReqSchema);
   if (hasActiveStream(project.root)) {
     throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再改提示词");
   }
   const kind = promptsKindOf(project);
   const allowed = promptKeysFor(kind) as readonly string[];
-  // 越界键 → 400：存了也永远不会生效，早暴露客户端 bug（文件读取侧则是忽略）
   const stray = Object.keys(data.prompts).filter((key) => !allowed.includes(key));
   if (stray.length > 0) {
     throw new HttpError(400, "VALIDATION_ERROR", `提示词「${stray.join(" / ")}」不属于该工作区，不能覆盖`);
@@ -741,30 +605,20 @@ projectRoutes.put("/prompts", async (c) => {
   try {
     writeBookPrompts(project.root, { enabled: data.enabled, prompts: data.prompts }, kind);
   } catch (err) {
-    // normalizePrompts 的上限兜底（zod 已拦一次；这里防「绕过路由直接调」的错误外泄成 500）
     if (err instanceof RangeError) throw new HttpError(400, "VALIDATION_ERROR", err.message);
     throw err;
   }
-  // 释放当前项目运行时：下一轮对话重建时重读书级覆盖（会话里的旧提示词由 pi 的 sections 补丁替换）。
-  // 这是**有意**的连带效果：在途流已被上面的 409 挡住，未确认提案随运行时释放一起作废。
   disposeProjectRuntime();
   return okParsed(c, projectPromptsResSchema, promptsPayload(project), "PUT /project/prompts");
 });
 
-// ============ 备份管理 ============
-// 备份管道/保留策略/校验/恢复逻辑集中 backup.ts（与自动定时器同模块）；本文件只挂端点：requireCurrentProject（无项目 → 409 NO_PROJECT_OPEN，与 /config 一致）。
-
-// GET /api/v1/project/backups —— 备份列表（时间倒序；.backups/ 不存在 → 空数组不报错）
 projectRoutes.get("/backups", (c) => {
   const project = requireCurrentProject();
   return c.json(ok({ backups: listBackups(project) }));
 });
 
-// POST /api/v1/project/backup —— 立即备份（手动触发；同款管道 + 保留策略清理）：可选 name（trim 后 1-30 字符，zod 形状校验，
-// 规范化收敛 sanitizeBackupName → writeBackup 唯一执行点）。本端点 400 文案有专属前缀且**刻意不带 fields**（历史契约），故保留本地转换。
 async function parseBackupBody(c: Context) {
   try {
-    // 空 body = {}（字段全可选：不带 body 也 200）
     return await parseJsonBody(c, projectBackupReqSchema, { emptyAs: "object" });
   } catch (err) {
     if (err instanceof ZodError) {
@@ -777,28 +631,19 @@ async function parseBackupBody(c: Context) {
 projectRoutes.post("/backup", async (c) => {
   const project = requireCurrentProject();
   const data = await parseBackupBody(c);
- // kind 显式传 "manual"：name undefined 时 writeBackup 内部不 sanitize、无标签段
   const backup = writeBackup(project, { name: data.name, kind: "manual" });
- // 自动推送：手动备份成功后无条件推一次（**fire-and-forget**，不 await；不受节流、不推进
- // lastAutoPushAt；推的内容 = 最新一份 = 刚生成的这份）。推送失败不影响备份响应
   void autoPushAfterManualBackup(project);
   return c.json(ok({ backup }));
 });
 
-// POST /api/v1/project/backup/rename —— 重命名备份（**只改名称段**，时间戳 / 类型 / 设备 / 统计保持原份的值，kind 不随重命名改变）
-// `fileName` 必填（`parseBackupFileName` 白名单 → 非法 400）、`name` 可选（非空 → `sanitizeBackupName`，空串 / 缺省 = 清除名称段）；幂等（新旧同名 → 返回当前条目）；备份不存在 → 404。见 docs/api/20-api-backup.md。
 projectRoutes.post("/backup/rename", async (c) => {
-  const project = requireCurrentProject(); // 无当前项目 → 409 NO_PROJECT_OPEN（与 /backup 一致）
-  // 空 body / 非法 JSON → ZodError → errorHandler → 400 VALIDATION_ERROR（含 fields，与 /config PUT 同款语义）
+  const project = requireCurrentProject();
   const data = await parseJsonBody(c, projectBackupRenameReqSchema);
   return c.json(ok({ backup: renameBackup(project, data.fileName, data.name) }));
 });
 
-// POST /api/v1/project/backup/restore —— 从备份恢复当前项目（覆盖恢复）：fileName 白名单（防路径穿越，非法 400）→ 覆盖前自动快照（参与保留策略）→
-// 备份包校验（zip / 白名单 / user_version 三态 → 400 / 409 零触碰）→ 原子替换三文件 + 项目规则 + 重连 data.db + 同步 config + 重启定时器（见 `backup.ts`）。见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore。
 projectRoutes.post("/backup/restore", async (c) => {
   const project = requireCurrentProject();
-  // 在途对话 → 409：覆盖会释放运行时（中止在途流），先拦一次，不让一轮回复被静默掐断
   if (hasActiveStream(project.root)) {
     throw new HttpError(409, "CHAT_BUSY", "当前项目有进行中的对话，等它结束后再恢复备份");
   }
@@ -812,21 +657,13 @@ projectRoutes.post("/backup/restore", async (c) => {
   }
   try {
     const result = restoreBackup(project, fileName);
-    // 覆盖成功后释放运行时：否则复用中的旧提示词 / 旧项目规则会继续生效（20-context.md §1.1）
     disposeProjectRuntime();
     return c.json(ok({ restored: true as const, ...result }));
   } catch (err) {
-    // P1-2：restore 失败——overwriteProjectFiles 已尝试恢复连接；重连失败时连接悬挂，
-    // 清空单例（与 open 路由同款防御），后续请求 409 而非 500
     rethrowGuardingDanglingProject(err);
   }
 });
 
-// POST /api/v1/project/rename —— 重命名当前书籍（仅当前打开项目；流程见 docs/api/20-api-backup.md §POST /api/v1/project/rename）：
-// `.backups/` 随目录移动自然携带；**关库不可省**（Windows 上 sqlite 句柄锁目录 ⇒ `renameSync` 报 EPERM，POSIX 不报故 CI 永远绿）。
-
-/** 把当前项目的库连接切到 `dir`（**同一条打开管道** = `openProjectDatabase`）：移动目录前必须 `closeProject`，移动后在这里重开；
- * 重开失败时连接已悬挂，交给 `rethrowGuardingDanglingProject` 清空单例——后续请求 409 `NO_PROJECT_OPEN`，而不是落到 500。 */
 function reopenDatabaseAt(project: ProjectContext, dir: string): void {
   try {
     project.db = openProjectDatabase(dir).db;
@@ -836,17 +673,15 @@ function reopenDatabaseAt(project: ProjectContext, dir: string): void {
 }
 
 projectRoutes.post("/rename", async (c) => {
-  const project = requireCurrentProject(); // 无当前项目 → 409 NO_PROJECT_OPEN
+  const project = requireCurrentProject();
   const root = requireProjectRoot();
   const raw = await c.req.json().catch(() => null);
   const name =
     typeof raw === "object" && raw !== null && typeof (raw as Record<string, unknown>).name === "string"
       ? ((raw as Record<string, unknown>).name as string).trim()
       : "";
-  validateBookName(name); // 400（缺字段/非法字符）
+  validateBookName(name);
 
- // 仅支持移动「该工作区 kind 对应目录」下的直接子目录（创作根自身是项目时不可改名——
- // 移动创作根会破坏书架语义；目录名一律取 shared WORKSPACE_DIRS，本文件不手抄字面量）
   const kindDir = workspaceDirOf(root, project.config.kind);
   if (dirname(project.root) !== kindDir) {
     throw new HttpError(
@@ -858,14 +693,12 @@ projectRoutes.post("/rename", async (c) => {
   const oldDir = project.root;
   const targetDir = join(kindDir, name);
   if (targetDir === oldDir) {
- // 目录名未变（自身）→ 幂等成功（name 已是目录名，无需写盘）
     return c.json(ok({ renamed: true as const, path: oldDir, name }));
   }
   if (existsSync(targetDir)) {
     throw new HttpError(409, "PROJECT_ALREADY_EXISTS", `同名工作区已存在: ${name}`);
   }
 
- // 原子移动：先写新 name 到原目录 → 关库 → rename 移动目录 → 接回新路径的库
   const oldName = project.config.name;
   const written = { ...project.config, name, updated_at: nowIso() };
   writeProjectFile(oldDir, written);
@@ -873,21 +706,16 @@ projectRoutes.post("/rename", async (c) => {
   try {
     renameSync(oldDir, targetDir);
   } catch (err) {
- // 回滚：目录未移动，还原 project.json 内 name（不留下半成品）并把库接回原目录
     writeProjectFile(oldDir, { ...written, name: oldName, updated_at: nowIso() });
     reopenDatabaseAt(project, oldDir);
-    throw err; // → errorHandler 500 INTERNAL_ERROR
+    throw err;
   }
   reopenDatabaseAt(project, targetDir);
 
-  // 引用同步：当前项目路径指向新目录（config 内存同步为写盘值；会话按 id 不受影响）
   project.root = targetDir;
   project.config = written;
-  // lastProject 跟随新目录：否则重启后按旧路径直达——目录已不在，启动恢复只能退回书架
   writeLastProject(root, targetDir);
 
- // 云端书目录跟随改名：**不阻塞本地改名**（云端慢/不可达时改名照常成功）；
- // 失败只记日志——下一轮同步按 `-<projectId>` 回退扫描仍能定位（云端目录名暂时落后）
   void renameCloudDir(project).catch((err: unknown) => {
     console.error("[cloud] 云端书目录改名失败（不阻塞本地改名，下次同步会按 id 重新定位）:", err);
   });
@@ -895,8 +723,6 @@ projectRoutes.post("/rename", async (c) => {
   return c.json(ok({ renamed: true as const, path: targetDir, name }));
 });
 
-/** 删书前置推送（`POST /project/delete` 第 1 步）：打包一份最新备份并推送——当前打开的书复用现有连接走备份管道；**未打开的书**临时 `openDatabase` → 打包 → 关闭。
- * **不走 `openProjectDatabase`**（删书不该触发迁移 / 重建）；失败抛原错误（HttpError 502 / 409，其他 → 500）。见 docs/api/10-api-project.md §POST /api/v1/project/delete。 */
 async function pushLatestBackupBeforeDelete(
   dir: string,
   config: ProjectFileConfig,
@@ -918,25 +744,18 @@ async function pushLatestBackupBeforeDelete(
   }
 }
 
-// POST /api/v1/project/delete —— 删除书架中的一个工作区（本地目录；可选云端），两种 kind 同口径（目录约束按该工作区
-// kind 对应的 `WORKSPACE_DIRS`）。契约 = `docs/api/10-api-project.md` §POST /project/delete、`docs/design/40-cloud-sync.md` §4 / §8.5。
-// **删除不可恢复**（`.backups/` 随目录消失）⇒ 有云同步记录的工作区删前必推一份最新副本（或用户明确 `force`）；当前书先 closeProject + setCurrentProject(null) + 抹 lastProject → rm，`delete_remote` 在本地删除**之后** best-effort（只回 `remoteError`）。
 projectRoutes.post("/delete", async (c) => {
   const root = requireProjectRoot();
-  // 空 body / 非法 JSON → ZodError → 400 VALIDATION_ERROR（含 fields）
   const data = await parseJsonBody(c, projectDeleteReqSchema);
-  const dir = resolveProjectDir(data.path); // 绝对路径 + 规范化 + 链接校验（不存在/链接跳转 → 400）
-  const config = readProjectFile(dir); // 目录不含 project.json → 400（同 open 口径）
+  const dir = resolveProjectDir(data.path);
+  const config = readProjectFile(dir);
   if (config === null) {
     throw new HttpError(400, "INVALID_PROJECT_PATH", `目标目录不含 project.json，不是工作区: ${dir}`);
   }
- // 只删「该工作区 kind 对应目录」的**直接子目录**（创作根自身、嵌套目录、工作区目录之外一律拒——路径归一后比较，
- // 不再拼用户输入）；kind 取 project.json 的 kind 经 shared 兜底（缺 kind → novel），目录名取 shared WORKSPACE_DIRS。
   if (dirname(dir) !== workspaceDirOf(root, config.kind)) {
     throw new HttpError(400, "INVALID_PROJECT_PATH", `仅支持删除创作根工作区目录下的工作区: ${dir}`);
   }
 
- // 前置推送（判据**纯本地**：云盘已配置 **且** 该书有同步记录（推过/拉过）；其余情况零云端请求）
   const stateBefore = readBookState(config.id);
   const webdav = readWebdavConfig();
   let pushed: { fileName: string } | undefined;
@@ -944,26 +763,22 @@ projectRoutes.post("/delete", async (c) => {
     try {
       pushed = await pushLatestBackupBeforeDelete(dir, config);
     } catch (err) {
-      if (data.force !== true) throw err; // 不删：原错误码透传（502 CLOUD_* / 409 CLOUD_CONFLICT / 500 INTERNAL_ERROR）
+      if (data.force !== true) throw err;
       console.error(`[cloud] 删书前置推送失败，force 继续删除: ${dir}`, err);
     }
   }
 
- // 删除：当前书先收尾（关连接 + 清单例 → 释放会话运行时、停定时器）
   const current = getCurrentProject();
   if (current !== null && current.root === dir) {
     closeProject(current);
     setCurrentProject(null);
-    clearLastProject(root); // 下次启动回书架，不指向已删目录
+    clearLastProject(root);
   }
   rmSync(dir, { recursive: true, force: true });
 
- // 云端书目录删除（本地删除之后；目录名只认 book state 的记录，**不猜**；失败不回退本地结果）
   let remoteDeleted = false;
   let remoteError: { code: string; message: string } | undefined;
   if (data.delete_remote === true) {
-    // 目录名在**前置推送之后**重读：原来没有 `dirName` 的书，推送成功会把这次建/用的目录名写回 state；
-    // 照推送前的快照取名字就会漏掉刚推上去的那份（只回 remoteError，一次 DELETE 都不发）
     const dirName = readBookState(config.id)?.dirName ?? stateBefore?.dirName;
     if (webdav === null) {
       remoteError = { code: "CLOUD_NOT_CONFIGURED", message: "云盘未配置，云端备份未删除（本地已删除）" };
@@ -974,8 +789,8 @@ projectRoutes.post("/delete", async (c) => {
       };
     } else {
       try {
-        await createWebdavClient(webdav).removeDir(dirName); // 集合删除：尾斜杠 + Depth: infinity 由客户端负责
-        deleteBookState(config.id); // 云端已删 → 清掉该书 state（失败静默，不影响已删结果）
+        await createWebdavClient(webdav).removeDir(dirName);
+        deleteBookState(config.id);
         remoteDeleted = true;
       } catch (err) {
         remoteError = {

@@ -1,8 +1,3 @@
-// 分词 + 清洗管线单测（口径：docs/design/80-text-analysis.md §3.3）
-//
-// 规则断言一律作用在**构造词**上（`isDroppedPlainWord`），不拿 ICU 当前切出的某个具体碎片当锚点
-// —— ICU 词典随运行时升级会静默改切片，锚在切片上的测试会假红 / 假绿。
-
 import { describe, expect, it } from "vitest";
 import { buildEntityDictionary } from "@whispering233/ai-editor-shared";
 import { KEEP_WORDS_SET } from "./stopwords.js";
@@ -34,10 +29,10 @@ describe("isDroppedPlainWord（L2.5 → L7）", () => {
   it("自定义两表压过内置规则：停用词可丢白名单词，保留词同词冲突时赢", () => {
     const stop = new Set(["了解"]);
     const keep = new Set(["了解"]);
-    expect(isDroppedPlainWord("了解")).toBe(false); // 内置白名单
-    expect(isDroppedPlainWord("了解", { stopwords: stop })).toBe(true); // 用户显式丢
-    expect(isDroppedPlainWord("了解", { stopwords: stop, keepWords: keep })).toBe(false); // 保留词赢
-    expect(isDroppedPlainWord("剑", { keepWords: new Set(["剑"]) })).toBe(false); // 单字也能被显式救回
+    expect(isDroppedPlainWord("了解")).toBe(false);
+    expect(isDroppedPlainWord("了解", { stopwords: stop })).toBe(true);
+    expect(isDroppedPlainWord("了解", { stopwords: stop, keepWords: keep })).toBe(false);
+    expect(isDroppedPlainWord("剑", { keepWords: new Set(["剑"]) })).toBe(false);
   });
 
   it("普通实词保留（不受规则误伤）", () => {
@@ -68,7 +63,7 @@ describe("tokenizeText（实体覆盖 + 分词）", () => {
     const dict = buildEntityDictionary([{ name: "沈停云" }]);
     const tokens = tokenizeText("沈停云推开门。", dict);
     expect(tokens[0]).toEqual({ word: "沈停云", kind: "entity" });
-    expect(tokens.length).toBeGreaterThan(1); // 其余片段仍由分词器产出
+    expect(tokens.length).toBeGreaterThan(1);
     expect(tokens.every((token) => token.word.length >= 2)).toBe(true);
     expect(tokens.filter((token) => token.kind === "entity")).toHaveLength(1);
   });
@@ -91,7 +86,7 @@ describe("tokenizeText（实体覆盖 + 分词）", () => {
   it("空文本 → 空结果；空词典 → 纯分词（单字全被丢）", () => {
     const empty = buildEntityDictionary([]);
     expect(tokenizeText("", empty)).toEqual([]);
-    expect(tokenizeText("他他", empty)).toEqual([]); // 单字一律丢
+    expect(tokenizeText("他他", empty)).toEqual([]);
   });
 
   it("未建档的自造复合词不在词典时不报错（按 ICU 结果走，可能被切成两半）", () => {

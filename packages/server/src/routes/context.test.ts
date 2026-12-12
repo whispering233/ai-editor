@@ -1,6 +1,3 @@
-// 上下文报告端点测试（GET /api/v1/context/...）
-// 覆盖：清单两组各自只含自己的会话、报告形状与 schema、全文四种 kind、
-// 未知会话类型 400、未命中 404、无项目 409（整组不按工作区收窄，见 kind-guard 探针）。
 import { mkdirSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -15,7 +12,6 @@ function openProject(): string {
   return cycle.open(createTestBook()).root;
 }
 
-/** 用 pi 的 SessionManager 写一份真会话文件（测试不手搓 JSONL 格式） */
 function writeSession(root: string, type: "chat" | "deduction", messages: Array<Record<string, unknown>>): string {
   const dir = type === "chat" ? join(root, "sessions") : join(root, "sessions", "deduction");
   mkdirSync(dir, { recursive: true });
@@ -57,7 +53,7 @@ describe("GET /api/v1/context/sessions", () => {
     expect(data.chat.map((item: { id: string }) => item.id)).toEqual([chatId]);
     expect(data.deduction.map((item: { id: string }) => item.id)).toEqual([deductionId]);
     expect(data.chat[0].lastMessage).toBe("聊天问题");
-    expect(data.chat[0].messageCount).toBe(1); // 可见消息数：不含 pi 的 system 条目
+    expect(data.chat[0].messageCount).toBe(1);
   });
 
   it("无项目 → 409", async () => {
@@ -144,7 +140,6 @@ describe("GET /api/v1/context/sessions/:type/:id/text", () => {
   });
 });
 
-/** 取首条 user 条目的 id（turn 全文的 key = 该轮首条 user 条目） */
 function entryIdOf(root: string, sessionId: string): string {
   const dir = join(root, "sessions");
   const manager = SessionManager.open(join(dir, `${sessionFileNameOf(dir, sessionId)}`), dir);
@@ -154,7 +149,6 @@ function entryIdOf(root: string, sessionId: string): string {
 }
 
 function sessionFileNameOf(dir: string, sessionId: string): string {
-  // 会话文件名 = `<时间戳>_<id>.jsonl`（pi 的命名）；测试按 id 后缀找唯一一份
   const file = readdirSync(dir).find((name) => name.endsWith(`_${sessionId}.jsonl`));
   if (file === undefined) throw new Error(`找不到会话文件: ${sessionId}`);
   return file;

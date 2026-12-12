@@ -1,6 +1,3 @@
-// 码字统计路由测试（GET /api/v1/writing-stats，stats-1）
-// 覆盖：空库（0 / 0 / []、today 格式）、两日累计与升序、无项目 409。
-// 练习工作区 400 KIND_MISMATCH 的整组守卫在 kind-guard.test.ts（真实 startServer 装配）。
 import { describe, expect, it } from "vitest";
 import { addWritingChars } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";

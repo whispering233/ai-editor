@@ -1,6 +1,3 @@
-// 聊天聚焦上下文（本轮用户消息的一部分；契约见 docs/design/20-context.md §2）——纯函数，只读、无副作用。
-// 查询不到（已软删 / 不存在 / 跨项目 / 样本已删）一律**静默跳过**；唯一例外 = 推演本轮段（没有起点就推不了，**恒注入**，失效时给说明）。
-
 import {
   findOutlineNode,
   getDeductionDraft,
@@ -40,12 +37,8 @@ import type {
 import { HttpError } from "./middleware/error.js";
 import type { ProjectContext } from "./project-context.js";
 
-// ============ 聚焦上下文（本轮消息的一部分，见 docs/design/20-context.md §2） ============
-
-/** 聚焦章注入的正文节选上限（字符；完整正文由模型调 get_chapter_text 按 offset 分页拉取） */
 export const FOCUS_CHAPTER_EXCERPT_CHARS = 2000;
 
-/** 聚焦上下文文本：focus_entity_id / focus_node_id / focus_deduction / practice_sample_id / practice_free_piece_id / deduction 各段拼成结构化文本；查询不到（已软删 / 不存在 / 跨项目 / 样本已删）→ **跳过该项**（客户端可能携带过期 focus），各项皆无或均无效 → undefined。聚焦**章**另注入正文前 `FOCUS_CHAPTER_EXCERPT_CHARS` 字符节选（带「节选」标注），**不做整章自动入上下文**（正文预算与对话历史共享同一窗口，见 docs/design/20-context.md §2）。 */
 export function buildFocusText(
   project: ProjectContext,
   context:
@@ -54,14 +47,10 @@ export function buildFocusText(
         focus_entity_id?: string;
         focus_node_id?: string;
         focus_deduction?: boolean;
-        /** 推演页零大纲空态的筹备讨论（只发布尔；服务端注入固定说明，不读项目数据） */
         deduction_prep?: boolean;
         practice_sample_id?: string;
         practice_free_piece_id?: string;
-        /** 剧情推演本轮（有值 = 本轮是推演生成；段内只给事实，见 deductionRoundText） */
         deduction?: DeductionContext;
-        /** 段落批注审稿（有值 = 本轮「审这一章」；见 docs/design/95-annotations.md §3.2）。
-         * 段内只给事实：章号 / 章名 / 「只锚定你确实读到的原句」/ 单轮上限——**正文不进 prompt**。 */
         annotation_review?: AnnotationReviewContext;
       }
     | undefined,
@@ -76,7 +65,6 @@ export function buildFocusText(
   if (context?.focus_node_id !== undefined) {
     const node = findOutlineNode(readOutlineFile(project.root), context.focus_node_id);
     if (node !== undefined && node.deleted !== true) {
-      // 实际摘要（data.result_summary）：与计划摘要 summary 并列，空串等价于无摘要（同 propose_update_outline_node 口径）
       const resultSummary = node.data?.result_summary;
       const actualSummary = typeof resultSummary === "string" && resultSummary !== "" ? `\n实际摘要：${resultSummary}` : "";
       parts.push(
@@ -87,10 +75,9 @@ export function buildFocusText(
   }
   if (context?.focus_deduction === true) {
     const deduction = deductionFocusText(project);
-    if (deduction !== undefined) parts.push(deduction); // 无标记 / 全部失效 → 不注入该段（不影响其余项）
+    if (deduction !== undefined) parts.push(deduction);
   }
   if (context?.deduction_prep === true) {
-    // 固定说明段：不读项目数据、不写推演三表；讨论是普通聊天会话（进聊天列表）。
     parts.push(
       [
         "剧情推演筹备（这本书还没有大纲）：",
@@ -101,23 +88,21 @@ export function buildFocusText(
   }
   if (context?.practice_sample_id !== undefined) {
     const practice = practiceSampleFocusText(project, context.practice_sample_id);
-    if (practice !== undefined) parts.push(practice); // 样本不存在 / 工作区未关联作家 → 不注入该段（不影响其余项）
+    if (practice !== undefined) parts.push(practice);
   }
   if (context?.practice_free_piece_id !== undefined) {
     const free = freePracticeFocusText(project, context.practice_free_piece_id);
-    if (free !== undefined) parts.push(free); // 篇不存在 / 工作区未关联作家 → 不注入该段（不影响其余项）
+    if (free !== undefined) parts.push(free);
   }
   if (context?.annotation_review !== undefined) {
-    // 章不存在 / 不是章 ⇒ 抛 404 / 400（审稿目标必须真实可见，不静默省略）
     parts.push(annotationReviewText(resolveAnnotationReviewTarget(project, context.annotation_review.chapter_id)));
   }
   if (context?.deduction !== undefined) {
-    parts.push(deductionRoundText(project, context.deduction)); // 推演本轮：**恒注入**（失效也有说明段，不报错）
+    parts.push(deductionRoundText(project, context.deduction));
   }
   return parts.length > 0 ? parts.join("\n\n") : undefined;
 }
 
-/** 练习样本段（`context.practice_sample_id`，见 `docs/design/60-practice.md` §8）：**只给事实**——样本 id、作家名、作品名（`work_id` 空 / 未知 → shared `PRACTICE_OTHER_WORK_LABEL`）、片段说明（空则不注入该行）；范文 `text` 与用户稿 `draft` **绝不注入**（走两个只读工具分页拉取），「点评必须走提交工具」这类指令语义只活在 agent 包 `PRACTICE_KERNEL_PROMPT`（再写一份 = 第二事实源）。样本不存在 / 工作区未关联预置作家 → undefined（静默省略，**不编造空作家名**）。 */
 function practiceSampleFocusText(project: ProjectContext, sampleId: string): string | undefined {
   const sample = getPracticeSample(project.db, sampleId);
   if (sample === null) return undefined;
@@ -133,7 +118,6 @@ function practiceSampleFocusText(project: ProjectContext, sampleId: string): str
   return lines.join("\n");
 }
 
-/** 自由练习段（`context.practice_free_piece_id`，见 `docs/design/60-practice.md` §8）——点评与出题共用同一触发口径（携带空题篇 = 出题，否则 = 点评）：**只给事实**——篇 id、作家名、题目（空题行说明待出题）、写作要求（`brief` 空则不注入该行）；用户稿 `draft` 与点评卡**绝不注入**（走 `get_free_draft` 分页拉取），出题指令语义只活在 `PRACTICE_KERNEL_PROMPT`。篇不存在 / 未关联预置作家 → undefined（静默省略，**不编造空作家名**）。 */
 function freePracticeFocusText(project: ProjectContext, pieceId: string): string | undefined {
   const piece = getPracticePiece(project.db, pieceId);
   if (piece === null) return undefined;
@@ -148,7 +132,6 @@ function freePracticeFocusText(project: ProjectContext, pieceId: string): string
   return lines.join("\n");
 }
 
-/** 推演边界集合段（`context.focus_deduction`，见 docs/design/20-context.md §2）：三段短文本——口径说明 + 有序标记清单（角色 · 章号 · 标题）+ 相邻区间摘要（跨越章数 · 已写章数）；标记的角色 / 顺序 / 章号一律来自 shared `buildDeductionMarks`（唯一编号口径），标记源是**服务端现读**的 `project.json` `deduction_nodes`（客户端只发布尔，见 `docs/api/80-api-chat.md`）。**不注入**章摘要 / 中间章清单 / 正文；无标记或全部失效 → undefined。 */
 function deductionFocusText(project: ProjectContext): string | undefined {
   const tree = readOutlineFile(project.root);
   const marks = buildDeductionMarks(tree, project.config.deduction_nodes ?? []);
@@ -161,7 +144,6 @@ function deductionFocusText(project: ProjectContext): string | undefined {
     ...marks.map((mark) => `${mark.index}. ${mark.label} · 第${mark.chapterNumber}章 · ${mark.title}`),
   ];
   if (marks.length > 1) {
-    // 区间 = 相邻标记之间（**不含两端标记**，与 get_deduction_marks 的 spans 同口径）：只给骨架，不给中间章清单
     const order = orderVisibleChapters(tree);
     lines.push("相邻区间：");
     for (let i = 1; i < marks.length; i++) {
@@ -179,29 +161,18 @@ function deductionFocusText(project: ProjectContext): string | undefined {
   return lines.join("\n");
 }
 
-// ============ 剧情推演本轮段（`context.deduction`） ============
-
-/** 已解析的起点（三种 anchor 三种来源，后续四段共用同一形状） */
 interface DeductionStart {
-  /** 起点标识（`第3章` / `第1卷 · 卷名` / `副大纲《名》第2章`；章号不可得时为空串） */
   label: string;
   title: string;
-  /** 计划摘要（缺省 = 空串，不注入该行；卷起点没有摘要） */
   summary: string;
-  /** 邻近骨架行（章 / 卷起点有所属卷；draft 起点没有卷，故为空） */
   nearby: string[];
-  /** 上游链行（仅 draft 起点有；卷起点没有上游链） */
   upstream: string[];
 }
 
-/** 批注审稿的目标（`context.annotation_review`）：**唯一解析点**——章是否存在 / 可见 / 是章、章号与章名、本章正文快照，都在这里取（routes/chat 用它建工具上下文，
- * 注入段用它出事实）。章不存在 / 已软删 ⇒ 404；不是章 ⇒ 400（**早失败**：静默省略会让模型对着一个不存在的章写批注）。 */
 export interface AnnotationReviewTarget {
   chapterId: string;
   chapterTitle: string;
-  /** 展示编号前缀（`第一卷第一章 `；存量直挂 root 的章为空串） */
   label: string;
-  /** 本章 `content_text`（工具校验 quote 是否真在正文里） */
   chapterText: string;
 }
 
@@ -228,8 +199,6 @@ export function resolveAnnotationReviewTarget(
   };
 }
 
-/** 批注审稿段：**只给事实**——章号 / 章名 / 类型目录（4 类 + 中文文案）/ 「只锚定你确实读到的原句」/ 单轮条数上限。正文**不注入**（模型用 `get_chapter_text` 分页读，
- * 与「不做整章自动入上下文」同一条纪律）。纯函数（入参已解析好）：请求侧只解析一次，注入与工具上下文共用同一份事实。 */
 export function annotationReviewText(target: AnnotationReviewTarget): string {
   return [
     `段落批注：${target.label}「${target.chapterTitle}」（id=${target.chapterId}）`,
@@ -241,8 +210,6 @@ export function annotationReviewText(target: AnnotationReviewTarget): string {
   ].join("\n");
 }
 
-/** 推演本轮段（`context.deduction`，见 `docs/design/70-deduction.md` §3.4 与 `docs/design/20-context.md`「推演的注入段」）——**只给事实**：起点（章号 · 标题 · 计划摘要）、邻近骨架（起点卷的章，上限 `DEDUCTION_NEARBY_CHAPTERS_MAX`）、本轮参数（三格走向标签区分「必须遵守 / 由你自定」）、上游链。
- * **不注入**推演边界（边界是讨论阶段的事实，要约束生成就写进 `params.goal` / `params.forbidden`）与正文/全书章清单（正文走 `get_chapter_text` 分页拉取，区间明细走 `get_deduction_marks`——同 `deductionFocusText` 口径）；交付指令唯一出处 = agent 包 `DEDUCTION_KERNEL_PROMPT`。起点已失效**不抛错**：注入一段说明（历史仍可回看；路由层 404/400 只管参数）。 */
 export function deductionRoundText(project: ProjectContext, deduction: DeductionContext): string {
   const session = getDeductionSession(project.db, deduction.session_id);
   const anchor = session?.anchor ?? null;
@@ -270,18 +237,14 @@ export function deductionRoundText(project: ProjectContext, deduction: Deduction
   if (start.upstream.length > 0) {
     lines.push("上游链（起点所在副大纲的生成章，到起点章为止：章序 · 标题 · 摘要）：", ...start.upstream);
   }
-  // 故事前提是「根轮 + 卷锚点 + 该卷无可见章」的专属事实；判据单源 = shared `deductionPremiseApplies`。
-  // 客户端在前提为空时禁用生成并给可见入口；服务端不做硬校验（直接 API 调用仍可按起点自由发散）。
   const premiseApplies = deductionPremiseApplies(readOutlineFile(project.root), anchor, deduction.parent_candidate_id);
   lines.push(deductionParamsText(project, deduction.params, premiseApplies));
   return lines.join("\n");
 }
 
-/** outline 起点：现读大纲树（章号 / 卷归属 / 摘要全从树与 shared 编号口径出，不手抄） */
 function outlineStartOf(project: ProjectContext, chapterId: string): DeductionStart | undefined {
   const tree = readOutlineFile(project.root);
   const node = findOutlineNode(tree, chapterId);
-  // 非章 / 已软删（含祖先软删后不可见）→ 起点失效（不抛错，由调用方转成说明段）
   if (node === undefined || node.deleted === true || node.type !== "chapter") return undefined;
   const numbering = numberVisibleOutline(tree);
   const numbered = numbering.chapters.find((chapter) => chapter.chapterId === chapterId);
@@ -289,21 +252,18 @@ function outlineStartOf(project: ProjectContext, chapterId: string): DeductionSt
     label: numbered?.chapterLabel ?? "",
     title: node.title,
     summary: node.summary ?? "",
-    // 直挂 root 的存量章（无卷）与无编号的章：不编一个卷出来，该段留空
     nearby: numbered === undefined || numbered.volumeId === "" ? [] : nearbyChapterLines(tree, numbering, numbered.volumeId),
     upstream: [],
   };
 }
 
-/** 卷起点：起点 = 该卷最后一个可见章之后（空卷 = 卷首）。卷号 / 卷名 / 末章号全部来自 shared `numberVisibleOutline`，
- * 本函数不另写卷序；邻近骨架 = 该卷的章清单；空卷该段留空。 */
 function volumeStartOf(project: ProjectContext, volumeId: string): DeductionStart | undefined {
   const tree = readOutlineFile(project.root);
   const node = findOutlineNode(tree, volumeId);
   if (node === undefined || node.deleted === true || node.type !== "volume") return undefined;
   const numbering = numberVisibleOutline(tree);
   const volume = numbering.volumes.find((one) => one.volumeId === volumeId);
-  if (volume === undefined) return undefined; // 非顶层可见卷：不编一个卷号出来
+  if (volume === undefined) return undefined;
   const members = numbering.chapters.filter((chapter) => chapter.volumeId === volumeId);
   const last = members[members.length - 1];
   return {
@@ -315,7 +275,6 @@ function volumeStartOf(project: ProjectContext, volumeId: string): DeductionStar
   };
 }
 
-/** draft 起点：现读副大纲的生成章（起点不在主大纲树里 ⇒ 没有卷，邻近骨架留空、改给上游链） */
 function draftStartOf(project: ProjectContext, draftId: string, chapterId: string): DeductionStart | undefined {
   const draft = getDeductionDraft(project.db, draftId);
   if (draft === null) return undefined;
@@ -327,7 +286,6 @@ function draftStartOf(project: ProjectContext, draftId: string, chapterId: strin
     title: start.title,
     summary: start.summary,
     nearby: [],
-    // 上游链 = 链首到起点章（**含**起点，与 `GET /deduction/drafts/:id` 的 `inherited.nodes` 同口径）
     upstream: draft.chapters
       .slice(0, index + 1)
       .map(
@@ -336,8 +294,6 @@ function draftStartOf(project: ProjectContext, draftId: string, chapterId: strin
   };
 }
 
-/** 邻近骨架行：起点所在卷的章（章号 · 标题 · 摘要），上限 `DEDUCTION_NEARBY_CHAPTERS_MAX`；
- * 超出时只补一行总章数（明细由模型自己调工具拉，不在注入段展开——预算是输入 token）。 */
 function nearbyChapterLines(tree: OutlineFileTree, numbering: VisibleOutlineNumbering, volumeId: string): string[] {
   const members = numbering.chapters.filter((chapter) => chapter.volumeId === volumeId);
   const shown = members.slice(0, DEDUCTION_NEARBY_CHAPTERS_MAX);
@@ -349,7 +305,6 @@ function nearbyChapterLines(tree: OutlineFileTree, numbering: VisibleOutlineNumb
   return lines;
 }
 
-/** 本轮参数段（`DeductionParams`，随每轮落档）：故事前提（仅适用场景）、**候选条数**、章数、目标、必含要素、禁忌、冲突强度 / 结构功能、三格走向标签。候选条数是**事实**而非提示词文字：内核提示词零插值（可整份覆盖），数字只在注入段出现（单源 = `DEDUCTION_CANDIDATES_PER_ROUND`，提交工具 schema 同源）。**填了的就是硬约束**（「必须遵守」）、**留空的就是交给模型**（「由你自定」）——两者必须显式区分；必含要素按 id 现读实体名，禁忌原样进注入段；故事前提只在 `premiseApplies`（根轮 + 卷锚点 + 空卷）时注入。 */
 function deductionParamsText(
   project: ProjectContext,
   params: DeductionParams,
@@ -373,8 +328,6 @@ function deductionParamsText(
   return lines.join("\n");
 }
 
-/** 必含要素引用 → `类型「名字」(id=…)`；库中已不存在 → 如实标出（不编名字，也不静默丢掉这条约束）。
- * （唯一调用点 = 必含要素：禁忌是作者写的一句话，不走实体解析。） */
 function entityRefsText(project: ProjectContext, refs: DeductionEntityRef[] | undefined, empty: string): string {
   if (refs === undefined || refs.length === 0) return empty;
   return refs
@@ -385,7 +338,6 @@ function entityRefsText(project: ProjectContext, refs: DeductionEntityRef[] | un
     .join("；");
 }
 
-/** 聚焦章的正文节选段：非章 / 未写过正文 → 空串（维持现状）；只取前 N 字符，完整正文由工具拉取 */
 function chapterExcerptOf(project: ProjectContext, nodeType: string, nodeId: string): string {
   if (nodeType !== "chapter") return "";
   const text = getDocument(project.db, "chapter", nodeId)?.content_text ?? "";

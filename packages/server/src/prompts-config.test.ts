@@ -1,10 +1,3 @@
-// 书级提示词覆盖文件单源测试（契约见 docs/design/20-context.md §1.1）
-//
-// 关注四件事：
-// 1) **宽容读**：任何结构问题都整份忽略（回落内置）并报 invalid，绝不「用半份」；越界键只忽略该项；
-// 2) **归一写**：空串 / 与内置逐字相同 → 不写该键（避免「假自定义」快照）；零覆盖 → 删文件；超限抛错；
-// 3) **按工作区收窄**：小说书三份 / 练习书一份（shared `PROMPT_KEYS_BY_KIND` 唯一派生）；
-// 4) **测试隔离**：函数收 `root` 参数，不靠改 HOME / 真实工作区。
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -29,7 +22,6 @@ function mkTempDir(): string {
   return dir;
 }
 
-/** 在临时目录写一份覆盖文件，返回目录 */
 function dirWithContent(content: string): string {
   const dir = mkTempDir();
   writeFileSync(join(dir, "prompts.json"), content, "utf8");
@@ -57,11 +49,10 @@ describe("读取（宽容）", () => {
       JSON.stringify({ prompts: { novel: "自定义小说", practice: "练习键（小说书不适用）", legacy: "忽略我" } }),
     );
     expect(readBookPrompts(dir, "novel")).toEqual({
-      enabled: true, // 缺 enabled = 开
-      prompts: { novel: "自定义小说" }, // practice 越界（忽略但不判坏）、legacy 未知
+      enabled: true,
+      prompts: { novel: "自定义小说" },
       fileStatus: "ok",
     });
-    // 同一份文件在练习书里则只认 practice
     expect(readBookPrompts(dir, "practice").prompts).toEqual({ practice: "练习键（小说书不适用）" });
   });
 
@@ -73,8 +64,8 @@ describe("读取（宽容）", () => {
   it("enabled:false 保留文本但装配时全用内置", () => {
     const dir = dirWithContent(JSON.stringify({ enabled: false, prompts: { novel: "自定义" } }));
     expect(readBookPrompts(dir, "novel").enabled).toBe(false);
-    expect(readBookPrompts(dir, "novel").prompts).toEqual({ novel: "自定义" }); // 文本仍在（调试页要能显示/恢复）
-    expect(readBookPromptOverrides(dir, "novel")).toEqual({}); // 装配口径 = 忽略
+    expect(readBookPrompts(dir, "novel").prompts).toEqual({ novel: "自定义" });
+    expect(readBookPromptOverrides(dir, "novel")).toEqual({});
   });
 
   it.each([
@@ -101,9 +92,9 @@ describe("归一写入", () => {
       {
         enabled: true,
         prompts: {
-          novel: `  ${BUILTIN_PROMPTS.novel}  `, // 与内置一致（仅空白差异）→ 不写
+          novel: `  ${BUILTIN_PROMPTS.novel}  `,
           deduction: "  自定义推演  ",
-          completion: "   ", // 空 → 不写
+          completion: "   ",
         },
       },
       "novel",
@@ -146,11 +137,11 @@ describe("旧本机配置（已退役，只读导入源）", () => {
     writeFileSync(
       path,
       JSON.stringify({
-        enabled: false, // 旧开关不参与导入
+        enabled: false,
         prompts: {
           novel: "  旧小说文本  ",
           practice: "练习键（小说书不适用）",
-          deduction: BUILTIN_PROMPTS.deduction, // 与内置相同 → 不算可导入
+          deduction: BUILTIN_PROMPTS.deduction,
           completion: "   ",
         },
       }),
@@ -172,7 +163,6 @@ describe("旧本机配置（已退役，只读导入源）", () => {
 describe("源码守卫：覆盖不得成为工具注册的输入", () => {
   it("prompts-config.ts 不 import tools 包（结构性边界，同 docs/design/20-context.md §1.1）", () => {
     const source = readFileSync(new URL("./prompts-config.ts", import.meta.url), "utf8");
-    // 只看真正的模块引用（静态 import / 动态 import），不误伤注释里对该包的说明
     expect(source).not.toMatch(/from\s+["']@whispering233\/ai-editor-tools["']/);
     expect(source).not.toMatch(/import\(\s*["']@whispering233\/ai-editor-tools["']\s*\)/);
   });

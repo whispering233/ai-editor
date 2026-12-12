@@ -1,7 +1,3 @@
-// 检索端点测试（GET /api/v1/search）
-// 覆盖：q 校验（空 / 纯空白 / 超长）、limit 越界、无项目 409、正文命中（字段 + 软删章排除）、
-// 实体跨类型命中（分档 / 大小写 / 软删排除 / limit 截断 + total/truncated）。
-// 练习工作区 400 的整组守卫在 kind-guard.test.ts（挂载表探针）。
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
 import {
@@ -26,7 +22,6 @@ function openProject(): void {
   cycle.open(createTestBook());
 }
 
-/** 一根两章（ch-2 软删）——软删章即使有正文也不得出现在正文组 */
 function writeOutline(): void {
   const tree: OutlineFileTree = {
     id: "root",

@@ -1,7 +1,3 @@
-// 「新版本已下载」按钮契约（`docs/design/50-desktop.md` §5.2 / §4.2「更新提示联动」）
-//
-// 守两件真机踩过的事：① 默认按钮与 Esc 必须是「稍后」（安装只能由用户显式发起）；
-// ② 新增的「查看更新说明」是只读动作，绝不能落到安装分支。
 import { describe, expect, it } from "vitest";
 import { UPDATE_PROMPT_BUTTONS, UPDATE_PROMPT_DEFAULT_INDEX, updatePromptAction } from "./update-prompt.js";
 

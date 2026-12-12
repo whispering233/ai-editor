@@ -1,12 +1,3 @@
-// 运行时池与在途流登记（契约 = docs/design/90-inline-completion.md §7）
-//
-// 覆盖：
-// - 槽复用：同用途 + 同会话复用同一运行时（工厂只调一次）
-// - 跨用途并存：建另一类槽不释放聊天槽（行内补全与聊天并行是这条的地基）
-// - 槽淘汰：换会话只淘汰同类槽，**不动其它用途、不动提案仓**
-// - 整池释放：`disposeProjectRuntime` 释放所有槽 + 清空提案仓
-// - 两层在途流：补全流不占 `409 CHAT_BUSY` 名额，但设置守卫看得见
-// - **真实并发**：两个 pi `AgentSession` 同时 `prompt()`（faux provider，不碰真实凭据 / 网络）
 import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,15 +30,12 @@ import {
   type RuntimeFactory,
 } from "./chat-runtime.js";
 
-/** 测试沙箱：pi 的配置目录与缓存都从家目录派生，必须同时改 HOME 与 USERPROFILE（Windows 读后者） */
 beforeAll(() => {
   const home = mkdtempSync(join(tmpdir(), "ai-editor-chat-runtime-home-"));
   process.env.HOME = home;
   process.env.USERPROFILE = home;
   expect(homedir()).toBe(home);
 });
-
-// ============ 桩运行时（池语义，不碰 pi） ============
 
 type StubRuntime = ProjectRuntime & { disposed: boolean };
 
@@ -71,12 +59,10 @@ function isDisposed(runtime: ProjectRuntime): boolean {
   return (runtime as StubRuntime).disposed === true;
 }
 
-/** 目标上下文：本组用例不执行工具，db 只需占位（执行期才用得上） */
 function targetOf(root: string): ChatProjectTarget {
   return { root, projectId: "proj-1", db: {} as Db, kind: "novel" };
 }
 
-/** 提案仓占位（`set` 只读 proposal_id / createdAt / project_id） */
 function fakeProposal(): Proposal {
   return {
     proposal_id: "prop-test",
@@ -86,7 +72,6 @@ function fakeProposal(): Proposal {
   } as unknown as Proposal;
 }
 
-// 池是模块级单例：每条用例前后都清一遍，避免互相污染
 beforeEach(() => {
   disposeProjectRuntime();
 });
@@ -127,7 +112,6 @@ describe("运行时池", () => {
     expect(isDisposed(chatA)).toBe(true);
     expect(isDisposed(chatB)).toBe(false);
     expect(isDisposed(deduction)).toBe(false);
-    // 槽淘汰**不**作废提案：否则自动模式下每次补全都会清掉聊天里未确认的提案
     expect(defaultProposalStore.size()).toBe(1);
   });
 
@@ -143,7 +127,6 @@ describe("运行时池", () => {
     expect(isDisposed(deduction)).toBe(true);
     expect(defaultProposalStore.size()).toBe(0);
 
-    // 释放后同键再取 = 新运行时（槽已清空）
     const again = await acquireProjectRuntime(target, "/tmp/proj-dispose/sessions/a.jsonl", factory);
     expect(again).not.toBe(chat);
   });
@@ -174,8 +157,6 @@ describe("两层在途流判定", () => {
   });
 });
 
-// ============ 真实并发（pi 会话层） ============
-
 interface FauxEnv {
   faux: ReturnType<typeof fauxProvider>;
   modelRuntime: ModelRuntime;
@@ -195,7 +176,6 @@ async function createFauxEnv(): Promise<FauxEnv> {
   return { faux, modelRuntime, model, requests: [] };
 }
 
-/** 直接建运行时（**绕过池**）：并发可行性是 pi 会话层的问题，与池策略正交 */
 function runtimeFactoryOf(env: FauxEnv): RuntimeFactory {
   return ({ target, sessionFile }) =>
     createProjectRuntime({
@@ -241,7 +221,6 @@ describe("两个 AgentSession 并发 prompt", () => {
     const projectA = join(base, "book-a");
     const projectB = join(base, "book-b");
 
-    // 第一路：**挂起**到 gate 释放；第二路立即返回。两路共用同一份 ModelRuntime（进程级单例）
     let releaseGate: (() => void) | undefined;
     const gate = new Promise<void>((resolve) => {
       releaseGate = resolve;
@@ -264,7 +243,6 @@ describe("两个 AgentSession 并发 prompt", () => {
       const promptA = runtimeA.session.prompt("甲提问");
       await waitFor(() => env.requests.length === 1);
 
-      // A 仍被挂起时 B 完整跑完 ⇒ 两个会话确实是并发的（不是排队串行）
       const promptB = runtimeB.session.prompt("乙提问");
       await promptB;
       expect(env.requests).toHaveLength(2);

@@ -1,8 +1,3 @@
-// 自动备份与恢复：备份管道（三文件 + 可选 AGENTS.md + wal_checkpoint）、保留策略、升级兜底、变更检测、包校验与 restore / rename。
-// 命名 / 保留 / 变更判定 / 恢复语义见 docs/api/20-api-backup.md，包内条目与目录布局见 docs/db/40-db-files.md「存储布局」。
-// 变更判定**唯一尺子** = hasFileChangesSince（云端 dirty 与自动推送共用，见 docs/design/10-data-model.md §11）——只有可解析命名的文件参与保留策略。
-// **本模块不依赖** middleware / cloud（避免循环依赖）：定时器持有被调度项目的引用，tick 钩子由 project-context.ts 注册。
-
 import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -29,21 +24,16 @@ import { equalsCredential, readWebdavConfig } from "./cloud/state.js";
 import { HttpError } from "./middleware/error.js";
 import type { ProjectContext } from "./project-context.js";
 
-/** 备份目录名（项目目录内 .backups/，随书籍移动自然携带） */
 export const BACKUPS_DIR_NAME = ".backups";
 
-/** **遗留白名单**：只服务「接受旧包」——`isAllowedBackupEntry` / `validateBackupPackage` 放行 `sessions/**` 条目且内容**一律忽略**（`sessions/` 已移出备份、不进任何 zip）。`SESSIONS_DIR_NAME` 取自 agent 包 pi 运行时（会话目录唯一事实来源）。 */
 export const LEGACY_PACKED_DIR_NAMES: readonly string[] = [SESSIONS_DIR_NAME];
 
-/** 备份包条目白名单判定（三文件 + 可选 AGENTS.md + 遗留目录前缀——逐名比对天然防 zip 路径穿越；
- * 目录子路径拒绝含 `..` 的条目防相对路径逃逸） */
 export function isAllowedBackupEntry(name: string): boolean {
   if ((PROJECT_EXPORT_FILE_NAMES as readonly string[]).includes(name)) return true;
   if ((PROJECT_EXPORT_OPTIONAL_FILE_NAMES as readonly string[]).includes(name)) return true;
   return LEGACY_PACKED_DIR_NAMES.some((d) => name.startsWith(`${d}/`)) && !name.split("/").includes("..");
 }
 
-/** 备份标签（名称段）不得等于 WebDAV 应用密码：标签会进 `.backups/` 文件名并上传云盘，凭据落在文件名上即向云端广播（`cloud/state.ts` `equalsCredential` 的事故记录）；与设备名（`configuredDeviceName` / `writeCloudConfig`）同一不变式与比较口径。标签等于应用密码 → 400 `VALIDATION_ERROR`（未配置云盘/无密码恒不触发）。 */
 function assertNotCredential(label: string): void {
   if (!equalsCredential(label, readWebdavConfig()?.password)) return;
   throw new HttpError(
@@ -53,14 +43,10 @@ function assertNotCredential(label: string): void {
   );
 }
 
-/** 解压总字节预算（200MB，zip 炸弹防御——与 import 同款，restore 复用） */
 export const MAX_UNZIP_BUDGET = 200 * 1024 * 1024;
 
-/** mtime 变更判定容差（毫秒）：备份管道内 wal_checkpoint 会把 WAL 合并回主文件并把 mtime 刷到「备份时刻」，故**保留 1s**——粗粒度 mtime 文件系统（FAT/exFAT 2s 粒度）下严格 `mtime > lastBackupAt` 仍可能误判；最小 tick 5 分钟，用户变更必然超出容差窗口。 */
 const BACKUP_CHANGE_TOLERANCE_MS = 1000;
 
-/** 备份文件名白名单校验（rename / restore / 云端落盘共用，防路径穿越，见 docs/api/20-api-backup.md）：`parseBackupFileName` 全格式校验（时间戳纯数字 + 段内容拒 `/\\`，
- * 旧命名不可解析 ⇒ 同样被拒）；非法 → 400 `VALIDATION_ERROR`，通过即返回解析结果（免二次解析）。 */
 function assertBackupFileNameFormat(fileName: string): NonNullable<ReturnType<typeof parseBackupFileName>> {
   const parsed = parseBackupFileName(fileName);
   if (parsed === null) {
@@ -73,9 +59,6 @@ function assertBackupFileNameFormat(fileName: string): NonNullable<ReturnType<ty
   return parsed;
 }
 
-// ============ 备份管道（与导出共用打包管道，避免复制） ============
-
-/** 打包当前项目为 zip（export 同款管道）：wal_checkpoint(TRUNCATE) 把 WAL 合并回主文件（zip 内 data.db 即完整快照，无需 -wal/-shm）→ zipSync 打包（键序稳定：project.json → outline.json → data.db → AGENTS.md）。**条目 = 三文件 + 可选项目文件（`AGENTS.md` / `prompts.json`，存在才追加）**；`sessions/` 是纯本地目录、不进任何 zip；三文件缺失任一即抛错（不导出半成品包）。 */
 export function createBackupZip(project: ProjectContext): Uint8Array<ArrayBuffer> {
   const dir = project.root;
   checkpointWal(project.db);
@@ -84,8 +67,6 @@ export function createBackupZip(project: ProjectContext): Uint8Array<ArrayBuffer
     [OUTLINE_FILE_NAME]: readFileSync(join(dir, OUTLINE_FILE_NAME)),
     [DATA_DB_FILE_NAME]: readFileSync(join(dir, DATA_DB_FILE_NAME)),
   };
- // 可选项目文件（项目规则 / 书级提示词）：**存在才进包**；不存在（ENOENT）= 该书没有那份文件，
- // 不多出空条目；其余读错照旧上抛
   for (const name of PROJECT_EXPORT_OPTIONAL_FILE_NAMES) {
     try {
       zipEntries[name] = readFileSync(join(dir, name));
@@ -96,8 +77,6 @@ export function createBackupZip(project: ProjectContext): Uint8Array<ArrayBuffer
   return zipSync(zipEntries, { level: 6 });
 }
 
-/** 生成不冲突的备份文件名（`<时间戳>-<类型>-<设备>[-<标签>][-人物N-设定N-章N].zip`，格式单源 = shared `formatBackupFileName`，见 docs/api/20-api-backup.md）：
- * 同毫秒冲突（如「立即备份 + restore 覆盖前快照」连续触发）时时间戳 +1ms 循环去重，**保持格式契约可解析**；返回的 date 与文件名时间戳段一致。 */
 function uniqueBackupFileName(
   backupsDir: string,
   date: Date,
@@ -112,8 +91,6 @@ function uniqueBackupFileName(
   return { fileName, date };
 }
 
-/** 立即备份当前项目（手动触发 / 自动定时器 / restore 覆盖前快照共用）：打包 → 写 `.backups/` → 保留策略清理（失败不阻塞）；写盘失败向上抛（errorHandler → 500 `INTERNAL_ERROR`）。
- * `opts.name` 的校验 / 规范化**唯一执行点** = shared `sanitizeBackupName`（非法或等于 WebDAV 应用密码 → 400 `VALIDATION_ERROR`，见 docs/api/20-api-backup.md）。 */
 export function writeBackup(project: ProjectContext, opts?: { name?: string; kind?: BackupKind }): BackupEntry {
   const kind = opts?.kind ?? "auto";
   let name: string | undefined;
@@ -129,22 +106,17 @@ export function writeBackup(project: ProjectContext, opts?: { name?: string; kin
     assertNotCredential(sanitized);
     name = sanitized;
   }
- // 统计快照仅小说工作区需要（练习区没有人物/设定/章，文件名不写统计段），在打包前取；
- // 设备名 = 当前生效值（云端配置的 device 优先，缺省 = 本机 hostname 派生，见 cloud/device.ts）
   const stats = resolveWorkspaceKind(project.config.kind) === "novel" ? getBackupStats(project.db, project.root) : undefined;
   const device = currentDeviceName();
   const zip = createBackupZip(project);
   const backupsDir = join(project.root, BACKUPS_DIR_NAME);
   mkdirSync(backupsDir, { recursive: true });
   const { fileName, date } = uniqueBackupFileName(backupsDir, new Date(), { kind, name, device, stats });
-  writeRawBackupFile(project.root, fileName, zip); // 原子写；失败抛错 → 500（不产出半截备份）
-  pruneBackups(backupsDir); // 清理失败仅记日志，不阻塞备份主流程
-  // date = 最终去重后的时间戳，与 fileName 时间戳段一致（无状态语义）
+  writeRawBackupFile(project.root, fileName, zip);
+  pruneBackups(backupsDir);
   return toBackupEntry(fileName, { time: date, kind, name, device, stats }, zip.length);
 }
 
-/** 把一份**原始字节**的备份原样落进某项目目录的 `.backups/`（不重新打包、不改名、不参与保留策略）——云端导入专用（新机器立刻有一份「最新本地备份」，见 docs/design/40-cloud-sync.md §10）。
- * 文件名走 `assertBackupFileNameFormat` 白名单（防路径穿越 → 400）；同名文件已存在则保留原份（不覆盖）；写入走原子写。 */
 export function writeRawBackupFile(projectDir: string, fileName: string, bytes: Uint8Array): void {
   assertBackupFileNameFormat(fileName);
   const backupsDir = join(projectDir, BACKUPS_DIR_NAME);
@@ -153,8 +125,6 @@ export function writeRawBackupFile(projectDir: string, fileName: string, bytes: 
   if (!existsSync(path)) writeFileAtomic(path, bytes);
 }
 
-/** 升级兜底：`.backups/` 里**有文件但没有任何一份可解析**（旧命名残留）→ 立即补一份新格式备份并返回 true；已有可解析份（或目录为空 / 不存在）→ 不动、返回 false。
- * **不重命名旧份**（旧份无设备 / 统计信息，硬补会谎报，见 docs/design/10-data-model.md §11）；best-effort——异常只记日志，**打开项目不得因兜底备份失败而失败**。 */
 export function ensureParseableBackup(project: ProjectContext): boolean {
   try {
     let files: string[];
@@ -163,10 +133,10 @@ export function ensureParseableBackup(project: ProjectContext): boolean {
         .filter((e) => e.isFile())
         .map((e) => e.name);
     } catch {
-      return false; // 目录不存在/不可读 → 没有「有文件但无一可解析」的形态
+      return false;
     }
     if (files.length === 0) return false;
-    if (files.some((f) => parseBackupFileName(f) !== null)) return false; // 已有可解析份 → 不动
+    if (files.some((f) => parseBackupFileName(f) !== null)) return false;
     writeBackup(project, { kind: "auto" });
     return true;
   } catch (err) {
@@ -175,21 +145,13 @@ export function ensureParseableBackup(project: ProjectContext): boolean {
   }
 }
 
-/**
- * 重命名备份（POST /project/backup/rename）：**只改名称段**，时间戳 / 类型 / 设备保持原值（统计段仅小说保留）——流程与幂等口径见 docs/api/20-api-backup.md §POST /api/v1/project/backup/rename。
- * 目标文件名已存在（≠ 原文件）→ 409 BACKUP_TARGET_EXISTS（POSIX rename 目标存在时静默替换，同毫秒双 manual 可达该路径）；改名后统一 stat 取 size（被删等竞态 → 404）。
- */
 export function renameBackup(project: ProjectContext, fileName: string, name?: string): BackupEntry {
- // 1. 白名单校验（assertBackupFileNameFormat：parseBackupFileName 全格式校验，防路径穿越；
- // 非法 → 400；返回解析结果直接取 time/kind）
   const parsed = assertBackupFileNameFormat(fileName);
   const backupsDir = join(project.root, BACKUPS_DIR_NAME);
   if (!existsSync(join(backupsDir, fileName))) {
     throw new HttpError(404, "VALIDATION_ERROR", `备份不存在: ${fileName}`);
   }
 
- // 2. 新名称解析：请求未传 name → 清除名称；传空串/纯空白 → 清除名称（sanitize null 且 trim 空）；
- // 非空 → sanitize 规范化（null 且 trim 非空 → 400，文案同 writeBackup）
   let nextName: string | undefined;
   if (name !== undefined) {
     const sanitized = sanitizeBackupName(name);
@@ -206,8 +168,6 @@ export function renameBackup(project: ProjectContext, fileName: string, name?: s
     }
   }
 
- // 3. 新文件名（时间戳/类型/设备保持原备份；统计段仅小说工作区保留，
- // 练习区（含存量旧名的 `-人物0-设定0-章0`）一律收敛为无统计段形态）
   const nextStats = resolveWorkspaceKind(project.config.kind) === "novel" ? parsed.stats : undefined;
   const newFileName = formatBackupFileName(parsed.time, {
     kind: parsed.kind,
@@ -216,7 +176,6 @@ export function renameBackup(project: ProjectContext, fileName: string, name?: s
     stats: nextStats,
   });
 
- // 4. 幂等：名称未变 → 不移动文件，返回当前条目（重新 stat 取 size；读不到 → 404）
   if (newFileName === fileName) {
     try {
       return toBackupEntry(fileName, parsed, statSync(join(backupsDir, fileName)).size, {
@@ -228,17 +187,12 @@ export function renameBackup(project: ProjectContext, fileName: string, name?: s
     }
   }
 
- // 5. 目标冲突防御（oracle P1-1）：POSIX rename 目标存在时静默替换（数据丢失风险）——
- // 可达路径：同毫秒双 manual（`<T>-手动-设备-A.zip` 清标签后撞上 `<T>-手动-设备.zip`）等；
- // 显式 409 拒绝。幂等分支（target === fileName）已在第 4 步提前返回，此处必然 target ≠ fileName。
   if (existsSync(join(backupsDir, newFileName))) {
     throw new HttpError(409, "BACKUP_TARGET_EXISTS", `目标备份文件名已存在: ${newFileName}`);
   }
 
- // 6. 同目录原子改名（失败向上抛 → 500 INTERNAL_ERROR）
   renameSync(join(backupsDir, fileName), join(backupsDir, newFileName));
 
- // 7. 改名后统一 stat 取 size（改名瞬间文件被删等竞态 → 404「备份不存在」）
   let size: number;
   try {
     size = statSync(join(backupsDir, newFileName)).size;
@@ -248,14 +202,12 @@ export function renameBackup(project: ProjectContext, fileName: string, name?: s
   return toBackupEntry(newFileName, parsed, size, { name: nextName, stats: nextStats });
 }
 
-/** 保留策略：每项目保留最近 MAX_BACKUPS_PER_PROJECT 份，超出删除最旧。排序依据 = 文件名时间戳（可解析的才参与；
- * 非法文件名不参与保留判定）。清理失败不阻塞调用方（记日志即可，「清理失败不阻塞备份主流程」）。 */
 export function pruneBackups(backupsDir: string): void {
   let files: string[];
   try {
     files = readdirSync(backupsDir);
   } catch {
-    return; // 目录不存在 → 无事可做
+    return;
   }
   const parsed = files
     .map((f) => {
@@ -263,7 +215,7 @@ export function pruneBackups(backupsDir: string): void {
       return p === null ? null : { fileName: f, time: p.time };
     })
     .filter((x): x is { fileName: string; time: Date } => x !== null)
-    .sort((a, b) => b.time.getTime() - a.time.getTime()); // 最新在前
+    .sort((a, b) => b.time.getTime() - a.time.getTime());
   for (const extra of parsed.slice(MAX_BACKUPS_PER_PROJECT)) {
     try {
       unlinkSync(join(backupsDir, extra.fileName));
@@ -273,7 +225,6 @@ export function pruneBackups(backupsDir: string): void {
   }
 }
 
-/** 备份列表（GET /backups）：时间倒序（最新在前）；.backups/ 不存在 → 空数组（不报错） */
 export function listBackups(project: ProjectContext): BackupEntry[] {
   const backupsDir = join(project.root, BACKUPS_DIR_NAME);
   let files: string[];
@@ -285,20 +236,17 @@ export function listBackups(project: ProjectContext): BackupEntry[] {
   return files
     .map((f) => {
       const parsed = parseBackupFileName(f);
-      if (parsed === null) return null; // 非法文件名（手工放入等）不展示
+      if (parsed === null) return null;
       try {
         return toBackupEntry(f, parsed, statSync(join(backupsDir, f)).size);
       } catch {
-        return null; // 列表读取瞬间被删（竞态）→ 跳过
+        return null;
       }
     })
     .filter((x): x is BackupEntry => x !== null)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt)); // ISO 字符串字典序 = 时间序
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-// ============ 备份包校验（restore 与 import 共用，import 校验顺序 3-7 提取） ============
-
-/** 拼接 Uint8Array 分块（Unzip ondata 流累计） */
 function concatChunks(chunks: Uint8Array[], totalSize: number): Uint8Array {
   const out = new Uint8Array(totalSize);
   let offset = 0;
@@ -309,14 +257,13 @@ function concatChunks(chunks: Uint8Array[], totalSize: number): Uint8Array {
   return out;
 }
 
-/** 带预算的 zip 解压（zip 炸弹防御，自 import 提取）：fflate Unzip 流式解压（同步 push）——onfile 回调中**只解压白名单条目**（未知条目仅记名不 start，白名单判定由调用方用 names 执行），ondata 累计解压总字节、超预算抛 HttpError 中止。返回 { entries, names }。 */
 function unzipWithBudget(zipData: Uint8Array, budget: number): { entries: Record<string, Uint8Array>; names: string[] } {
   const entries: Record<string, Uint8Array> = {};
   const names: string[] = [];
   let total = 0;
   const unzipper = new Unzip((file) => {
     names.push(file.name);
-    if (!isAllowedBackupEntry(file.name)) return; // 未知条目不解压（白名单 = 三文件 + 可选 AGENTS.md + 遗留 sessions/）
+    if (!isAllowedBackupEntry(file.name)) return;
     const chunks: Uint8Array[] = [];
     let size = 0;
     file.ondata = (err, chunk, final) => {
@@ -331,19 +278,14 @@ function unzipWithBudget(zipData: Uint8Array, budget: number): { entries: Record
     };
     file.start();
   });
- // 关键（fflate API）：Unzip 默认仅注册 stored(0) 解码器——deflate(8) 压缩的 zip（zipSync 默认）
- // 必须显式 register(UnzipInflate)，否则 start 报 unknown compression type
   unzipper.register(UnzipInflate);
   unzipper.push(zipData, true);
- // 防御：无 EOCD/零条目的输入 Unzip 流式**静默返回空**（unzipSync 会抛）——
- // 显式判定坏包（非 zip 内容 → 「不是有效的项目备份包」而非「缺少文件」）
   if (names.length === 0) {
     throw new HttpError(400, "VALIDATION_ERROR", "不是有效的项目备份包（zip 解析失败）");
   }
   return { entries, names };
 }
 
-/** project.json 顶层最小校验（shared 无文件形态 schema，不扩范围） */
 function isValidProjectFile(
   parsed: unknown,
 ): parsed is { id: string; name: string; schema_version: number; kind?: unknown } {
@@ -352,27 +294,18 @@ function isValidProjectFile(
   return typeof p.id === "string" && p.id.length > 0 && typeof p.name === "string" && typeof p.schema_version === "number";
 }
 
-/** outline.json 顶层校验（与 db 包 validateOutlineFile 同构：root 根 + schema_version 数字 + children 数组） */
 function isValidOutlineFile(parsed: unknown): boolean {
   if (typeof parsed !== "object" || parsed === null) return false;
   const p = parsed as Record<string, unknown>;
   return p.id === "root" && p.type === "root" && typeof p.schema_version === "number" && Array.isArray(p.children);
 }
 
-/**
- * 备份包完整校验（restore 与 import 共用）：zip 解析 → 条目白名单 → 三文件齐全 → 顶层 JSON → data.db user_version 三态，步骤见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore（第 3 步）与 docs/api/10-api-project.md §POST /api/v1/project/import。
- * 校验在 mkdtemp 临时目录完成（finally 清理）；解压有总字节预算（zip 炸弹防御，常量在本模块），拒绝均不静默重建。
- */
 export function validateBackupPackage(zipData: Uint8Array): {
   entries: Record<string, Uint8Array>;
   projectId: string;
-  /** 备份内的书名（project.json 的 name，已校验为非空字符串）——导入时未指定书名则用它 */
   projectName: string;
-  /** 备份内的工作区类型（project.json 的 kind，经 shared 兜底：缺失/未知 → novel）——
-   * **导入/云端导入按它落 `<kind 目录>/<名字>/`**（备份是权威，见 `docs/api/10-api-project.md` §import） */
   kind: WorkspaceKind;
 } {
- // 1/2. 解压 + 白名单（严格拒绝）：三数据文件名 + 可选 AGENTS.md + 遗留的 sessions/ 前缀
   let entries: Record<string, Uint8Array>;
   let entryNames: string[];
   try {
@@ -396,14 +329,12 @@ export function validateBackupPackage(zipData: Uint8Array): {
     throw new HttpError(400, "VALIDATION_ERROR", `备份包缺少文件: ${missing.join(", ")}（非完整项目备份）`);
   }
 
- // 3-5. 临时目录校验（全部通过才算有效；finally 清理）
   const tmpDir = mkdtempSync(join(tmpdir(), "ai-editor-restore-"));
   try {
     for (const f of PROJECT_EXPORT_FILE_NAMES) {
       writeFileSync(join(tmpDir, f), entries[f]);
     }
 
- // project.json 顶层（JSON 可解析 + id/name/schema_version）
     let projectConfig: unknown;
     try {
       projectConfig = JSON.parse(readFileSync(join(tmpDir, PROJECT_FILE_NAME), "utf8"));
@@ -414,7 +345,6 @@ export function validateBackupPackage(zipData: Uint8Array): {
       throw new HttpError(400, "VALIDATION_ERROR", "备份包内 project.json 顶层不符（需 id/name/schema_version）");
     }
 
- // outline.json 顶层（{id:"root",type:"root",schema_version,children[]}）
     try {
       const outline = JSON.parse(readFileSync(join(tmpDir, OUTLINE_FILE_NAME), "utf8"));
       if (!isValidOutlineFile(outline)) {
@@ -425,8 +355,6 @@ export function validateBackupPackage(zipData: Uint8Array): {
       throw new HttpError(400, "VALIDATION_ERROR", "备份包内 outline.json 不是合法 JSON");
     }
 
- // data.db 校验顺序：**大小 > 0 → 打开成功 → user_version**——0 字节文件 SQLite 会当新库打开（user_version=0），
- // 必须先按坏包拒绝（400 而非 409）。v === SCHEMA_VERSION 接受；v < 且有迁移路径接受、无路径 409；v > 409（来自更高版本）
     const dbPath = join(tmpDir, DATA_DB_FILE_NAME);
     if (statSync(dbPath).size === 0) {
       throw new HttpError(400, "VALIDATION_ERROR", "备份包内 data.db 为空文件（损坏包）");
@@ -462,7 +390,6 @@ export function validateBackupPackage(zipData: Uint8Array): {
   }
 }
 
-/** 写包入口的类型校验：包内 kind（缺失/未知 → `novel`，`validateBackupPackage` 已 shared 兜底）必须等于**目标工作区**的 kind；不等 → 400 `KIND_MISMATCH`（`docs/api/error-code.md` 逐字；中文名取 shared `WORKSPACE_KIND_LABELS`），**调用方不得改动三文件内容**。消费点 = `restoreBackup`（restore 与 `POST /cloud/pull` 共用）与 `POST /project/import` 的 id 命中覆盖分支（`docs/design/60-practice.md`「周边管道零新增」的唯一例外）；新建入口不校验（按包内 kind）。 */
 export function assertBackupKindMatches(packageKind: WorkspaceKind, targetKind: WorkspaceKind): void {
   if (packageKind === targetKind) return;
   throw new HttpError(
@@ -472,16 +399,12 @@ export function assertBackupKindMatches(packageKind: WorkspaceKind, targetKind: 
   );
 }
 
-// ============ 自动定时器（有变更才备份，跟随项目生命周期） ============
-
-/** 备份频率读侧语义（与 shared 读映射一致 + 疑问裁决 2）：缺失 → 缺省 10；null/0/非枚举 → 关闭（null） */
 function resolveBackupFrequency(value: number | null | undefined): number | null {
   if (value === undefined) return DEFAULT_BACKUP_FREQUENCY_MINUTES;
   if (value === null || value === 0) return null;
   return (BACKUP_FREQUENCIES as readonly number[]).includes(value) ? value : null;
 }
 
-/** .backups/ 中最新备份时间（文件名时间戳最大值）；目录不存在/无合法备份 → null */
 function latestBackupTime(backupsDir: string): Date | null {
   let files: string[];
   try {
@@ -497,13 +420,10 @@ function latestBackupTime(backupsDir: string): Date | null {
   return latest;
 }
 
-/** 「本机创作数据自 since 后有改动」——**唯一一把尺子**（备份 tick / 云端 `dirty` / 自动推送共用，见 docs/api/20-api-backup.md）。
- * 主文件（project.json / outline.json / data.db）缺失视为**有变更**（防御：不静默跳过）；`data.db-wal` 与 `AGENTS.md` 缺失**不算**变更；`sessions/` 不参与。 */
 export function hasFileChangesSince(project: ProjectContext, since: Date): boolean {
   return hasChangesSince(project, since, { extraFiles: PROJECT_EXPORT_OPTIONAL_FILE_NAMES });
 }
 
-/** mtime 变更判定内核（唯一调用方 `hasFileChangesSince`）：三文件（`data.db` / `-wal` 带 `BACKUP_CHANGE_TOLERANCE_MS` 容差，其余**严格** `>`）→ 额外单文件（`scope.extraFiles`，严格；ENOENT = 该可选文件不存在，不算变更）。容差只给 `data.db` 与 `-wal`：管道内的 `wal_checkpoint` 会把它们的 mtime 刷到同步时刻，严格比较会自激误判「永远有改动」；其余文件不被管道写入，给容差反而长期漏判。 */
 function hasChangesSince(
   project: ProjectContext,
   since: Date,
@@ -515,7 +435,7 @@ function hasChangesSince(
     try {
       if (statSync(join(project.root, name)).mtimeMs > strictLimit) return true;
     } catch {
-      return true; // 主文件缺失 = 损坏，视为有改动（不静默）
+      return true;
     }
   }
   try {
@@ -539,20 +459,16 @@ function hasChangesSince(
   return false;
 }
 
-/** 最新一份**可解析**备份的时间（旧命名不算；无 → null）。`hasUnbackedChanges` 的基准，也用于「升级兜底后是否已有新格式档」的判断。 */
 export function latestParseableBackupTime(project: ProjectContext): Date | null {
   return latestBackupTime(join(project.root, BACKUPS_DIR_NAME));
 }
 
-/** 「本机有改动未进最新备份」（`GET /cloud/status` 的 `local.backupStale`）：最新一份本地备份的时间早于最新创作改动（口径 = `hasFileChangesSince`，与备份 tick / 自动推送同一把尺子）。**没有任何可解析备份 → true**（那时推送会 404）。用途 = 自动推送守卫（有未备份改动时跳过，不做「按需备份」）。 */
 export function hasUnbackedChanges(project: ProjectContext): boolean {
   const latest = latestParseableBackupTime(project);
   if (latest === null) return true;
   return hasFileChangesSince(project, latest);
 }
 
-/** 自动备份单次检查（定时器 tick 核心，纯同步、可单测，见 docs/design/10-data-model.md §11）：频率关闭（null / 0 / 非枚举 → 按关闭处理）→ 返回 false；
- * 否则「`.backups/` 为空（无上次备份时刻）」或 `hasFileChangesSince` 报有变更才 `writeBackup`（**无变更跳过、不产生垃圾备份**）。 */
 export function maybeAutoBackup(project: ProjectContext): boolean {
   if (resolveBackupFrequency(project.config.backup_frequency_minutes) === null) return false;
   const backupsDir = join(project.root, BACKUPS_DIR_NAME);
@@ -562,35 +478,23 @@ export function maybeAutoBackup(project: ProjectContext): boolean {
   return true;
 }
 
-// ============ 定时器调度（跟随当前项目生命周期，middleware setCurrentProject 挂载） ============
-
-/** 当前排程的定时器句柄（null = 未排程/已停止） */
 let backupTimer: ReturnType<typeof setTimeout> | null = null;
 
-/** tick 钩子（composition 层注入）：自动推送不新起定时器，
- * 挂在同一条 tick 链上—— 本模块不 import `cloud/`（那会形成 backup → cloud → backup 的循环依赖），故由上层注册。 */
 export interface ProjectTickHooks {
-  /** tick 内自动备份之后调用（同步函数；抛错只记日志，不中断定时链） */
   onTick?: (project: ProjectContext) => void;
 }
 
-/** 已注册的 tick 钩子（缺省空 = 仅备份行为，与之前一致） */
 let tickHooks: ProjectTickHooks = {};
 
-/** 注册 tick 钩子（`project-context.ts` **模块加载时**注册一次；**整体替换**；测试可注入 `onTick`）。
- * 用模块级注册而不是每次 `startAutoBackup` 传参：`overwriteProjectFiles` 尾部那次重启（restore / 导入 / 云拉取后）也必须带上同一套钩子。 */
 export function setProjectTick(hooks: ProjectTickHooks): void {
   tickHooks = hooks;
 }
 
-/** 启动/重启自动备份调度（open/切换项目时调用；restore 后频率可能变化也调用）：按当前项目频率 setTimeout 链——每 tick 检查「有变更才备份」后按最新间隔重新排程（tick 内重读 config，
- * restore 改变频率无需显式通知）。频率关闭（null/0/非枚举）→ 不排程（等价停止）。 */
 export function startAutoBackup(project: ProjectContext): void {
   stopAutoBackup();
   scheduleNext(project);
 }
 
-/** 停止自动备份调度（close 项目/服务关闭时调用；幂等） */
 export function stopAutoBackup(): void {
   if (backupTimer !== null) {
     clearTimeout(backupTimer);
@@ -598,7 +502,6 @@ export function stopAutoBackup(): void {
   }
 }
 
-/** 按项目当前间隔排程下一次检查：备份频率开启 → `freq * 60_000`；关闭 → 不排程。 */
 function scheduleNext(project: ProjectContext): void {
   const freq = resolveBackupFrequency(project.config.backup_frequency_minutes);
   if (freq === null) return;
@@ -606,42 +509,30 @@ function scheduleNext(project: ProjectContext): void {
   backupTimer = setTimeout(() => {
     backupTimer = null;
     try {
-      maybeAutoBackup(project); // 单次检查失败（如 I/O 错）不中断调度，记日志继续
+      maybeAutoBackup(project);
     } catch (err) {
       console.error("[backup] 自动备份检查失败:", err);
     }
     try {
-      tickHooks.onTick?.(project); // 钩子抛错同样不中断调度（自动推送的失败在钩子内部自记状态）
+      tickHooks.onTick?.(project);
     } catch (err) {
       console.error("[backup] 定时器钩子失败:", err);
     }
-    scheduleNext(project); // 每次 tick 重读频率与钩子（restore/切换/云端配置可能改变）
+    scheduleNext(project);
   }, intervalMs);
- // unref：定时器不阻止进程退出（测试/服务关闭后无残留句柄）
   (backupTimer as { unref?: () => void }).unref?.();
 }
 
-// ============ 恢复（restore：白名单 → 快照 → 校验 → 原子替换） ============
-
-// ============ 覆盖恢复共享管道（restore / import 覆盖 / 新书导入共用） ============
-
-/**
- * 用备份包内容替换目录三文件 + 项目规则（restore 与 import 分流共用）：覆盖语义（keepId / name / kind 归一、规则严格镜像、sessions/ 一律不碰）见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore 与 docs/design/40-cloud-sync.md §4。
- * 本函数只管文件层，不含 data.db 连接管理（重连见 overwriteProjectFiles）；包内缺 AGENTS.md = 该项目当时没有规则（旧包亦然），覆盖前快照可回滚。
- */
 export function writeProjectFilesFromBackup(
   dir: string,
   entries: Record<string, Uint8Array>,
   opts: {
     keepId?: string;
     name?: string;
-    /** 覆盖恢复传目标目录的 kind（新书导入不传——落目录已由包内 kind 决定） */
     kind?: WorkspaceKind;
     snapshotFileName?: string;
   } = {},
 ): void {
- // 替换顺序：JSON 两文件在前，data.db 最后——db 替换失败时其余已替换
- // （校验已通过，文件内容本身有效，部分替换可经重新恢复修复）；replaced 清单供失败日志使用（P1-2）
   const targetNames = [...PROJECT_EXPORT_FILE_NAMES, ...PROJECT_EXPORT_OPTIONAL_FILE_NAMES];
   const replaced: string[] = [];
   try {
@@ -658,7 +549,6 @@ export function writeProjectFilesFromBackup(
     replaced.push(OUTLINE_FILE_NAME);
     writeFileAtomic(join(dir, DATA_DB_FILE_NAME), entries[DATA_DB_FILE_NAME]);
     replaced.push(DATA_DB_FILE_NAME);
- // 可选项目文件严格镜像（放在三文件之后：它们是最容易因权限/占位失败的一步，放最后让三文件先落定）
     for (const name of PROJECT_EXPORT_OPTIONAL_FILE_NAMES) {
       const bytes = entries[name];
       if (bytes !== undefined) {
@@ -673,7 +563,6 @@ export function writeProjectFilesFromBackup(
       replaced.push(name);
     }
   } catch (err) {
- // P1-2：失败路径日志（对齐「记日志暴露部分替换」承诺）——已替换/未替换文件清单 + 覆盖前快照名
     const notReplaced = targetNames.filter((n) => !replaced.includes(n));
     console.error(
       `[backup] 覆盖文件替换失败（已替换: ${replaced.join(", ") || "无"}；未替换: ${notReplaced.join(", ") || "无"}${
@@ -685,8 +574,6 @@ export function writeProjectFilesFromBackup(
   }
 }
 
-/** 覆盖管道（restore 与 import 覆盖当前打开的书共用）：释放连接（替换 data.db 前**必须**，顺带清陈旧 WAL/SHM 残留——替换后新库**不得**复用旧 WAL）→
- * 原子替换三文件 + 项目规则（保留当前 id，`name` / `kind` 按需归一）→ 重连 + 版本对齐 → 同步内存 config → 重启定时器。失败语义见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore。 */
 export function overwriteProjectFiles(
   project: ProjectContext,
   entries: Record<string, Uint8Array>,
@@ -697,9 +584,8 @@ export function overwriteProjectFiles(
   } = {},
 ): void {
   const dbPath = join(project.root, DATA_DB_FILE_NAME);
-  closeDatabase(project.db); // 释放当前连接（替换 data.db 前必须；替换失败恢复见 catch）
+  closeDatabase(project.db);
   try {
- // 清理陈旧 WAL/SHM 残留（正常关闭通常已清理；防御：替换后新库不得复用旧 WAL）
     for (const suffix of ["-wal", "-shm"]) {
       try {
         unlinkSync(`${dbPath}${suffix}`);
@@ -713,20 +599,16 @@ export function overwriteProjectFiles(
       ...(opts.kind !== undefined ? { kind: opts.kind } : {}),
       ...(opts.snapshotFileName !== undefined ? { snapshotFileName: opts.snapshotFileName } : {}),
     });
- // 重连 + 版本对齐
     let active = openDatabase(dbPath);
     const out = ensureSchemaCompatible(active, project.root, dbPath);
     active = out.db;
     project.db = active;
- // 同步内存 config（覆盖后的 project.json——含 name / kind / backup_frequency_minutes 等）
     const restoredConfig = readProjectFile(project.root);
     if (restoredConfig === null) {
       throw new HttpError(500, "INTERNAL_ERROR", "覆盖后 project.json 读取失败");
     }
     project.config = restoredConfig;
   } catch (err) {
- // P1-2：替换/重连失败——writeProjectFilesFromBackup 已记录文件替换清单（含快照名），此处尝试恢复连接；
- // 重连失败时连接悬挂，记日志供排查，由路由层（restore/import）catch 后检查 db.open 清空单例
     let reopened = true;
     try {
       project.db = openDatabase(dbPath);
@@ -741,11 +623,9 @@ export function overwriteProjectFiles(
     );
     throw err;
   }
-  startAutoBackup(project); // 重启定时器（覆盖包内频率可能不同）
+  startAutoBackup(project);
 }
 
-/** 为**未打开的书**生成覆盖前快照（import 覆盖书架其他书场景，「覆盖前自动快照」）：临时打开 data.db 连接走备份管道（wal_checkpoint 保证快照完整性），
- * 完成后关闭连接。已打开的书走 writeBackup(project)（复用现有连接，见 import 路由分流）。 */
 export function snapshotBookDir(dir: string): BackupEntry {
   const config = readProjectFile(dir);
   if (config === null) {
@@ -759,13 +639,10 @@ export function snapshotBookDir(dir: string): BackupEntry {
   }
 }
 
-/** 原子写任意字节（同款流程：写同目录临时文件 → fsync → rename 覆盖；供 restore/import 替换三文件与规则用——JSON 版见 db 包 writeJsonAtomic，
- * 此处为通用 bytes 版）。失败保留临时文件供排查，原文件未被触碰。 */
 function writeFileAtomic(filePath: string, data: Uint8Array): void {
   const tmpPath = join(dirname(filePath), `.${basename(filePath)}.restore-tmp`);
   let fd: number | undefined;
   try {
- // 清理上次崩溃可能残留的临时文件（ENOENT 忽略），再独占创建——杜绝并发/残留覆盖
     try {
       unlinkSync(tmpPath);
     } catch (err) {
@@ -776,61 +653,42 @@ function writeFileAtomic(filePath: string, data: Uint8Array): void {
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
-    renameSync(tmpPath, filePath); // 原子覆盖
+    renameSync(tmpPath, filePath);
   } catch (err) {
     if (fd !== undefined) {
       try {
         closeSync(fd);
       } catch {
- // 忽略关闭失败，原始异常优先
       }
     }
     throw err;
   }
 }
 
-/**
- * 从备份恢复当前项目（POST /project/backup/restore）：白名单 → 覆盖前自动快照 → 包校验 → 工作区类型校验 → 原子替换，顺序与错误码见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore。
- * 校验通过前不触碰任何数据文件；恢复后 id 保留、释放项目运行时并重启定时器（频率可能随备份变化）。
- */
 export function restoreBackup(
   project: ProjectContext,
   fileName: string,
 ): { snapshot: Pick<BackupEntry, "fileName" | "createdAt"> } {
- // 1. 白名单校验（assertBackupFileNameFormat：parseBackupFileName 全格式校验，防路径穿越；
- // 旧命名不可解析 ⇒ 一并被拒）
   assertBackupFileNameFormat(fileName);
   const backupPath = join(project.root, BACKUPS_DIR_NAME, fileName);
   if (!existsSync(backupPath)) {
     throw new HttpError(404, "VALIDATION_ERROR", `备份不存在: ${fileName}`);
   }
 
- // 2. 覆盖前自动快照（复用备份管道；误操作/选错备份永远有后悔药）
   const snapshot = writeBackup(project);
 
- // 3. 备份包校验（零触碰：通过前不写任何数据文件）
   const zip = readFileSync(backupPath);
   const { entries, kind } = validateBackupPackage(zip);
 
- // 4. 工作区类型校验（覆盖类写包入口，2026-10 裁定 d）：包内 kind ≠ 当前工作区 kind →
- // 400 KIND_MISMATCH 且不动三文件 + 项目规则。目标 kind 与端点/requireKind 同一来源
- //（project.config.kind 经 shared 兜底）；校验在覆盖前快照之后，与既有「校验失败也留快照」
- // 顺序一致（docs/api/20-api-backup.md §顺序说明）。
   const currentKind = resolveWorkspaceKind(project.config.kind);
   assertBackupKindMatches(kind, currentKind);
 
- // 5. 覆盖管道（import 覆盖复用；见 `overwriteProjectFiles`）：name 归一为当前目录名（维持「目录名 = 书名」不变式，id 是身份），
- // kind 归一为当前工作区（上面已校验相等 ⇒ 旧包被补写显式 kind）；覆盖语义见 docs/api/20-api-backup.md §POST /api/v1/project/backup/restore。
   overwriteProjectFiles(project, entries, {
     name: basename(project.root),
     kind: currentKind,
     snapshotFileName: snapshot.fileName,
   });
 
- // 6. `sessions/` 不碰：对话历史是纯本地目录（不进任何 zip）——本机会话在恢复里不写不删；
- // 存量旧包内的 `sessions/**` 条目接受但忽略（见 writeProjectFilesFromBackup）。
-
-  // snapshot 仅含 fileName/createdAt（size 属内部信息不暴露）
   return {
     snapshot: { fileName: snapshot.fileName, createdAt: snapshot.createdAt },
   };

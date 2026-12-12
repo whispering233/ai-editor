@@ -1,34 +1,21 @@
-// server：联网检索通道实现（web_search 的唯一出站 HTTP 调用点；凭据与 fetch_content 同源）
-// 凭据**只经** `resolveSearchAuth()`（**唯一来源** `~/.ai-editor/search.json` 的 `apiKey`）——**不复用模型凭据**、不读环境变量、无回退；未配置即抛可读错误。
-// 只做检索（`need_content` 恒 false）、不落盘缓存、不重试（是否重试由模型决定）、无多供应商回退；HTTP 走全局 `fetch`（服务启动时已安装 undici dispatcher）——**不自建 Agent / 代理头**。
-// 工具层（`packages/tools`）只有 port 接口：本文件是两者的接缝，tools 不做网络与凭据。口径见 docs/api/tool-calling.md「外部检索（自动）」。
-
 import type { WebSearchHit, WebSearchPort, WebSearchRequest } from "@whispering233/ai-editor-tools";
 import { MISSING_SEARCH_KEY_MESSAGE, resolveSearchAuth } from "./search-config.js";
 import { describeError, text, type AuthResolver } from "./search-http.js";
 
-/** 检索请求超时（毫秒）：模型等待之外还有 SSE 在途，宁可快速失败也不挂住整轮对话 */
 export const SEARCH_TIMEOUT_MS = 20_000;
 
-/** DeepSeek 搜索端点（单供应商，见卡片「不做」清单） */
 const SEARCH_ENDPOINT = "https://api.deepseek.com/v1/tools/search";
 
 export interface DeepSeekWebSearchOptions {
-  /** 凭据来源（缺省 `resolveSearchAuth`——search.json，与模型凭据无关） */
   resolveAuth?: AuthResolver;
-  /** 出站 fetch（缺省全局 fetch） */
   fetchImpl?: typeof fetch;
-  /** 超时毫秒（缺省 `SEARCH_TIMEOUT_MS`） */
   timeoutMs?: number;
 }
 
-/** 权威性：上游是整数 0–4（`-1` 表示未知）⇒ 转字符串；未知即省略。 shortcut: 不把分档翻成文案（语义随上游调整），模型看原始值即可。 */
 function authorityText(value: unknown): string | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? String(value) : text(value);
 }
 
-/** 上游结果列表：请求是「一次检索」，响应体形态未在契约里固定（数组 / `results` / `search_results`）。
- * shortcut: 只认这三个列表键，上游改形状即回落到空结果——届时改这里（并补一条解析测试）。 */
 function readItems(body: unknown): Record<string, unknown>[] {
   const raw = Array.isArray(body)
     ? body
@@ -37,7 +24,6 @@ function readItems(body: unknown): Record<string, unknown>[] {
   return Array.isArray(raw) ? (raw.filter((item) => typeof item === "object" && item !== null) as Record<string, unknown>[]) : [];
 }
 
-/** 单条上游项 → 命中（无 url 的项丢弃：引用不了的结果没有价值） */
 function toHit(item: Record<string, unknown>): WebSearchHit | null {
   const url = text(item.url);
   if (url === undefined) return null;
@@ -51,8 +37,6 @@ function toHit(item: Record<string, unknown>): WebSearchHit | null {
   };
 }
 
-/** DeepSeek 联网检索通道（`ToolContext.webSearch` 的注入值，见 `chat-runtime.ts`）。
- * 工厂只闭包配置、不在创建期联网/读凭据——每次调用才解析凭据（设置页改 key 后立即生效）。 */
 export function createDeepSeekWebSearch(options: DeepSeekWebSearchOptions = {}): WebSearchPort {
   const resolveAuth: AuthResolver = options.resolveAuth ?? (() => resolveSearchAuth());
   const fetchImpl = options.fetchImpl ?? fetch;
@@ -79,7 +63,6 @@ export function createDeepSeekWebSearch(options: DeepSeekWebSearchOptions = {}):
       }
 
       if (!res.ok) {
-        // 按码给可行动文案；**不重试、不换供应商**——失败原因直接交回模型（docs/api/tool-calling.md）
         if (res.status === 401) {
           throw new Error("DeepSeek 搜索凭据无效（HTTP 401）——请检查设置 → 高级的 search.json");
         }

@@ -1,7 +1,3 @@
-// 「关于」环境块（`docs/design/50-desktop.md` §4.2）
-//
-// 纯函数才可测：`electron` 的 API 在 vitest 里不可用（只有 CJS 路径字符串），所以组装逻辑必须在这里，
-// 主进程只负责把 `app.getVersion()` / `process.versions` / 书库路径 / 日志路径喂进来。
 import { describe, expect, it } from "vitest";
 import { buildAboutInfo } from "./about-info.js";
 

@@ -1,5 +1,3 @@
-// 停用词 / 保留词（**唯一数据源**；组成、筛选口径、provenance 与优先级见 docs/design/80-text-analysis.md §3.4）
-
 const BAIDU_STOPWORDS: readonly string[] = [
   "一", "一下", "一些", "一切", "一则", "一天", "一定", "一方面", "一旦", "一时", "一来", "一样",
   "一次", "一片", "一直", "一致", "一般", "一起", "一边", "一面", "万一", "上下", "上升", "上去",
@@ -74,7 +72,6 @@ const BAIDU_STOPWORDS: readonly string[] = [
   "首先", "高兴",
 ];
 
-/** 高频虚词（补百度表的两字缺口；单字条目在 L3 单字规则下不生效，保留只为语料微调时可直接启用） */
 const FUNCTION_WORDS: readonly string[] = [
   "什么", "自己", "这样", "那样", "这些", "那些", "这个", "那个", "这里", "那里",
   "哪里", "怎么", "为什么", "因为", "所以", "但是", "可是", "不过", "如果", "虽然",
@@ -88,7 +85,6 @@ const FUNCTION_WORDS: readonly string[] = [
   "之前", "以后", "以前", "接着",
 ];
 
-/** 小说套话（对话标签 / 神情动作 / 时序副词——词频榜上的主要噪声源） */
 const NOVEL_CLICHES: readonly string[] = [
   "说道", "笑道", "沉声道", "低声道", "轻声道", "大声道", "问道", "答道", "喊道", "叫道",
   "叹道", "回应道", "心中", "心里", "眼中", "眼里", "脸上", "嘴角", "挑眉", "皱眉",
@@ -103,7 +99,6 @@ const NOVEL_CLICHES: readonly string[] = [
   "难道", "不由得", "不由自主", "不知为何", "不知不觉", "顿了顿", "稍作停顿",
 ];
 
-/** 语气与拟声（L3 之后只剩两字条目生效，单字保留同 FUNCTION_WORDS 口径） */
 const INTERJECTIONS: readonly string[] = [
   "啊", "呀", "哦", "嗯", "唉", "嘿", "哼", "哎", "哎哟", "咦",
   "哇", "呵", "呵呵", "哈哈", "嘿嘿", "嘻嘻", "罢了", "而已", "么", "嘛",
@@ -112,13 +107,11 @@ const INTERJECTIONS: readonly string[] = [
   "嗤", "嘶", "嘎吱", "叮", "哐",
 ];
 
-/** 保留词白名单：优先级高于停用词表与「首尾功能字」规则（否则「地牢 / 得手 / 着火 / 过道」会被误杀） */
 const KEEP_WORDS: readonly string[] = [
   "了解", "目的", "的确", "着火", "过道", "地牢", "得手", "白发",
   "门把手", "似的", "行李",
 ];
 
-/** 合并后的停用词集合（单一来源；调用方不要再拼第二份） */
 export const STOPWORDS: ReadonlySet<string> = new Set([
   ...BAIDU_STOPWORDS,
   ...FUNCTION_WORDS,
@@ -126,15 +119,12 @@ export const STOPWORDS: ReadonlySet<string> = new Set([
   ...INTERJECTIONS,
 ]);
 
-/** 保留词集合 */
 export const KEEP_WORDS_SET: ReadonlySet<string> = new Set(KEEP_WORDS);
 
-/** 是否停用词（**保留词优先**：返回 false 的词即便在停用词表里也照常保留） */
 export function isStopword(word: string): boolean {
   return !KEEP_WORDS_SET.has(word) && STOPWORDS.has(word);
 }
 
-/** 是否保留词（白名单命中） */
 export function isKeepWord(word: string): boolean {
   return KEEP_WORDS_SET.has(word);
 }
