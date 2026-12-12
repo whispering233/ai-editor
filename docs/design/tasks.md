@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 清 server/desktop/脚本/配置注释
-- **目标**：服务端、桌面端、全部脚本与构建配置的代码零注释（白名单除外），shebang 逐字保留
-- **改动范围**：`packages/{server,desktop}/src/**`、`packages/*/scripts/**`、`packages/*/vite.config.ts`、`scripts/**`、`eslint.config.js`；不含 `.yml` / `.nsh` / `.svg`
-- **依赖**：T01
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿
-  2. 上述范围内注释块数 = 0（白名单除外）；8 个带 shebang 的文件首行逐字未变（含 `packages/server/src/index.ts`）
-  3. `git diff --numstat` 新增行只能是空行或去尾注释后的同一行
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §7
-
 ### T03 清 client 注释（含 JSX）
 - **目标**：`client/src` 零注释（白名单除外），`{/* … */}` 花括号组整体撤销且无残留空表达式
 - **改动范围**：`packages/client/src/**`（`comment-ledger.test.ts` 除外，归 T04）
