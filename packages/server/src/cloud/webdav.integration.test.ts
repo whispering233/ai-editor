@@ -35,9 +35,8 @@ import { BACKUPS_DIR_NAME, createBackupZip } from "../backup.js";
 import type { ProjectContext } from "../project-context.js";
 import { setProjectRoot } from "../workspace.js";
 import { createWebdavClient } from "./webdav.js";
+import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
-const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
 const USER = "me@example.com";
 const PASSWORD = "app-password-秘密值";
 

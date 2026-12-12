@@ -74,7 +74,7 @@ describe("chat 会话端点（docs/api/80-api-chat.md）", () => {
       },
     });
     const res = await getSessionMessages("0192-sess");
-    expect(calls[0].url).toBe("/api/v1/chat/sessions/0192-sess/messages");
+    expectRequest(calls, { url: "/api/v1/chat/sessions/0192-sess/messages" });
     expect(res.messages[0].thinking?.[0]).toEqual({
       preview: "推理",
       deferred: true,
@@ -87,10 +87,7 @@ describe("chat 会话端点（docs/api/80-api-chat.md）", () => {
     const calls = mockFetchOnce({ body: { success: true, data: { thinking: "思维链全文" } } });
     const res = await getSessionThinking("sess-1", "entry-2", 1);
     expect(res.thinking).toBe("思维链全文");
-    expect(calls[0].url).toBe(
-      "/api/v1/chat/sessions/sess-1/messages/entry-2/thinking?blockIndex=1",
-    );
-    expect(calls[0].init?.method).toBe("GET");
+    expectRequest(calls, { url: "/api/v1/chat/sessions/sess-1/messages/entry-2/thinking?blockIndex=1", method: "GET" });
   });
 });
 
@@ -104,6 +101,17 @@ function mockFetchOnce(response: { status?: number; body: unknown }) {
     });
   }) as unknown as typeof fetch;
   return calls;
+}
+
+function expectRequest(
+  calls: Array<{ url: string; init?: RequestInit }>,
+  expected: { url: string; method?: string; body?: unknown },
+) {
+  expect(calls[0].url).toBe(expected.url);
+  if (expected.method !== undefined) expect(calls[0].init?.method).toBe(expected.method);
+  if (expected.body !== undefined) {
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual(expected.body);
+  }
 }
 
 afterEach(() => {
@@ -120,8 +128,7 @@ describe("章正文端点（docs/api/110-api-manuscript.md）", () => {
       },
     });
     const res = await getManuscript("ch-1");
-    expect(calls[0].url).toBe("/api/v1/manuscript/ch-1");
-    expect(calls[0].init?.method).toBe("GET");
+    expectRequest(calls, { url: "/api/v1/manuscript/ch-1", method: "GET" });
     expect(res).toEqual({
       chapterNodeId: "ch-1",
       content: '[{"type":"paragraph"}]',
@@ -143,8 +150,7 @@ describe("章正文端点（docs/api/110-api-manuscript.md）", () => {
       body: { success: true, data: { updated: true, updatedAt: "t2", charCount: 3 } },
     });
     const res = await saveManuscript("ch-1", { content: "[{}]", baseUpdatedAt: "t1" });
-    expect(calls[0].url).toBe("/api/v1/manuscript/ch-1");
-    expect(calls[0].init?.method).toBe("PUT");
+    expectRequest(calls, { url: "/api/v1/manuscript/ch-1", method: "PUT" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
       content: "[{}]",
       base_updated_at: "t1",
@@ -196,8 +202,7 @@ describe("createProject（POST /api/v1/project/create）", () => {
     const res = await createProject("/tmp/p", { name: "我的小说", language: "zh" });
     expect(res).toEqual({ id: "proj-1", path: "/tmp/p", created: true });
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe("/api/v1/project/create");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/project/create", method: "POST" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
       path: "/tmp/p",
       config: { name: "我的小说", language: "zh" },
@@ -253,9 +258,7 @@ describe("openProject（POST /api/v1/project/open）", () => {
     expect(res.rebuilt).toBe(true);
     expect(res.fromVersion).toBe(0);
     expect(res.config.name).toBe("我的小说");
-    expect(calls[0].url).toBe("/api/v1/project/open");
-    expect(calls[0].init?.method).toBe("POST");
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ path: "/tmp/p" });
+    expectRequest(calls, { url: "/api/v1/project/open", method: "POST", body: { path: "/tmp/p" } });
   });
 
   it("响应透传 migrated 附加字段（前向迁移自动升级提示，与 rebuilt 互斥）", async () => {
@@ -301,8 +304,7 @@ describe("closeProject（POST /api/v1/project/close）", () => {
   it("无 body；返回 { saved: true }", async () => {
     const calls = mockFetchOnce({ body: { success: true, data: { saved: true } } });
     await expect(closeProject()).resolves.toEqual({ saved: true });
-    expect(calls[0].url).toBe("/api/v1/project/close");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/project/close", method: "POST" });
     expect(calls[0].init?.body).toBeUndefined();
   });
 });
@@ -340,8 +342,7 @@ describe("listProjects（GET /api/v1/project/list）", () => {
       path: "/home/me/novels/books/我的小说",
       updatedAt: "2026-08-01T22:30:00Z",
     });
-    expect(calls[0].url).toBe("/api/v1/project/list");
-    expect(calls[0].init?.method).toBe("GET");
+    expectRequest(calls, { url: "/api/v1/project/list", method: "GET" });
   });
 
   it("空书架 → books 空数组（空态「还没有书」）", async () => {
@@ -368,8 +369,7 @@ describe("deleteProject（POST /api/v1/project/delete）", () => {
       force: true,
       delete_remote: true,
     });
-    expect(calls[0].url).toBe("/api/v1/project/delete");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/project/delete", method: "POST" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
       path: "/home/me/novels/books/书1",
       force: true,
@@ -422,16 +422,13 @@ describe("settings/llm 端点", () => {
       thinkingLevel: "medium",
       providers: [{ id: "deepseek", displayName: "DeepSeek", authConfigured: true, authSource: "environment", models: [] }],
     });
-    expect(calls[0].url).toBe("/api/v1/settings/llm");
-    expect(calls[0].init?.method).toBe("GET");
+    expectRequest(calls, { url: "/api/v1/settings/llm", method: "GET" });
   });
 
   it("updateSettingsLlm：PUT body snake_case + api_key 单家凭据（空串 = 清除语义）", async () => {
     const calls = mockFetchOnce({ body: { success: true, data: { saved: true } } });
     await updateSettingsLlm({ api_key: { provider: "deepseek", key: "" } });
-    expect(calls[0].url).toBe("/api/v1/settings/llm");
-    expect(calls[0].init?.method).toBe("PUT");
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ api_key: { provider: "deepseek", key: "" } });
+    expectRequest(calls, { url: "/api/v1/settings/llm", method: "PUT", body: { api_key: { provider: "deepseek", key: "" } } });
   });
 
   it("网络失败 → 抛 CLIENT_NETWORK_ERROR", async () => {
@@ -468,8 +465,7 @@ describe("大纲端点（严格三层）", () => {
       summary: "主线",
     });
     expect(res).toMatchObject({ id: "vol-2", parentId: "root" });
-    expect(calls[0].url).toBe("/api/v1/outline");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/outline", method: "POST" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
       type: "volume",
       title: "第二卷",
@@ -510,9 +506,7 @@ describe("大纲端点（严格三层）", () => {
     await expect(updateOutlineNode("ch-3", { title: "新标题" })).resolves.toEqual({
       updated: true,
     });
-    expect(calls[0].url).toBe("/api/v1/outline/ch-3");
-    expect(calls[0].init?.method).toBe("PUT");
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ title: "新标题" });
+    expectRequest(calls, { url: "/api/v1/outline/ch-3", method: "PUT", body: { title: "新标题" } });
   });
 
   it("moveOutlineNode：PUT /outline/:nodeId/move，body { parent_id, order }；响应透传 newParentId", async () => {
@@ -524,9 +518,7 @@ describe("大纲端点（严格三层）", () => {
     });
     const res = await moveOutlineNode("ch-3", { parent_id: "vol-2", order: 0 });
     expect(res.newParentId).toBe("vol-2");
-    expect(calls[0].url).toBe("/api/v1/outline/ch-3/move");
-    expect(calls[0].init?.method).toBe("PUT");
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ parent_id: "vol-2", order: 0 });
+    expectRequest(calls, { url: "/api/v1/outline/ch-3/move", method: "PUT", body: { parent_id: "vol-2", order: 0 } });
   });
 
   it("deleteOutlineNode：DELETE；响应 cascaded 计数透传（软删级联提示用）", async () => {
@@ -538,8 +530,7 @@ describe("大纲端点（严格三层）", () => {
     });
     const res = await deleteOutlineNode("vol-1");
     expect(res.cascaded).toEqual({ children: 3, relations: 2, deltas: 1 });
-    expect(calls[0].url).toBe("/api/v1/outline/vol-1");
-    expect(calls[0].init?.method).toBe("DELETE");
+    expectRequest(calls, { url: "/api/v1/outline/vol-1", method: "DELETE" });
     expect(calls[0].init?.body).toBeUndefined();
   });
 
@@ -570,7 +561,7 @@ describe("回收站端点", () => {
     const res = await getTrashList();
     expect(res.nodes).toHaveLength(1);
     expect(res.nodes[0]).toMatchObject({ id: "ch-2", title: "已删章" });
-    expect(calls[0].url).toBe("/api/v1/trash");
+    expectRequest(calls, { url: "/api/v1/trash" });
   });
 
   it("restoreOutlineNode：POST /trash/outline/:nodeId/restore；restoredChildren 透传", async () => {
@@ -582,8 +573,7 @@ describe("回收站端点", () => {
     });
     const res = await restoreOutlineNode("vol-1");
     expect(res.restoredChildren).toBe(2);
-    expect(calls[0].url).toBe("/api/v1/trash/outline/vol-1/restore");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/trash/outline/vol-1/restore", method: "POST" });
   });
 
   it("restoreOutlineNode：409 OUTLINE_ANCESTOR_DELETED → ApiError（祖先软删提示）", async () => {
@@ -602,8 +592,7 @@ describe("回收站端点", () => {
   it("purgeOutlineNode：DELETE /trash/outline/:nodeId；{ purged: true }", async () => {
     const calls = mockFetchOnce({ body: { success: true, data: { purged: true } } });
     await expect(purgeOutlineNode("sc-1")).resolves.toEqual({ purged: true });
-    expect(calls[0].url).toBe("/api/v1/trash/outline/sc-1");
-    expect(calls[0].init?.method).toBe("DELETE");
+    expectRequest(calls, { url: "/api/v1/trash/outline/sc-1", method: "DELETE" });
   });
 });
 
@@ -638,10 +627,7 @@ describe("实体端点", () => {
     });
     expect(res.items[0].name).toBe("张三");
     expect(res.total).toBe(1);
-    expect(calls[0].url).toBe(
-      "/api/v1/entity/character?q=%E5%BC%A0&offset=0&limit=20&sort=updated_at&order=desc",
-    );
-    expect(calls[0].init?.method).toBe("GET");
+    expectRequest(calls, { url: "/api/v1/entity/character?q=%E5%BC%A0&offset=0&limit=20&sort=updated_at&order=desc", method: "GET" });
   });
 
   it("listEntities：空 query 不拼多余参数（undefined 跳过）", async () => {
@@ -649,7 +635,7 @@ describe("实体端点", () => {
       body: { success: true, data: { items: [], total: 0, offset: 0, limit: 50 } },
     });
     await listEntities("hook");
-    expect(calls[0].url).toBe("/api/v1/entity/hook");
+    expectRequest(calls, { url: "/api/v1/entity/hook" });
   });
 
   it("getEntityDetail：GET /entity/:type/:id；解析 data/relations/deltaCount", async () => {
@@ -671,7 +657,7 @@ describe("实体端点", () => {
     const res = await getEntityDetail("character", "char-1");
     expect(res.data).toEqual({ role: "主角" });
     expect(res.deltaCount).toBe(2);
-    expect(calls[0].url).toBe("/api/v1/entity/character/char-1");
+    expectRequest(calls, { url: "/api/v1/entity/character/char-1" });
   });
 
   it("createEntity：POST body { name, data }；201 响应透传 id", async () => {
@@ -689,8 +675,7 @@ describe("实体端点", () => {
     });
     const res = await createEntity("character", { name: "李四", data: { role: "配角" } });
     expect(res.id).toBe("char-9");
-    expect(calls[0].url).toBe("/api/v1/entity/character");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/entity/character", method: "POST" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
       name: "李四",
       data: { role: "配角" },
@@ -702,9 +687,7 @@ describe("实体端点", () => {
     await expect(
       updateEntity("character", "char-1", { data: { status: "退场" } }),
     ).resolves.toEqual({ id: "char-1", updated: true });
-    expect(calls[0].url).toBe("/api/v1/entity/character/char-1");
-    expect(calls[0].init?.method).toBe("PUT");
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ data: { status: "退场" } });
+    expectRequest(calls, { url: "/api/v1/entity/character/char-1", method: "PUT", body: { data: { status: "退场" } } });
   });
 
   it("deleteEntity：DELETE 软删；cascaded 计数透传；404 ENTITY_NOT_FOUND → ApiError", async () => {
@@ -713,8 +696,7 @@ describe("实体端点", () => {
     });
     const res = await deleteEntity("location", "loc-1");
     expect(res.cascaded).toEqual({ relations: 3, deltas: 1 });
-    expect(calls[0].url).toBe("/api/v1/entity/location/loc-1");
-    expect(calls[0].init?.method).toBe("DELETE");
+    expectRequest(calls, { url: "/api/v1/entity/location/loc-1", method: "DELETE" });
     mockFetchOnce({
       status: 404,
       body: { success: false, error: { code: "ENTITY_NOT_FOUND", message: "不存在" } },
@@ -749,7 +731,7 @@ describe("关系端点", () => {
     });
     const res = await listRelations({ source_type: "character", source_id: "char-1", depth: 1 });
     expect(res.relations[0]).toMatchObject({ relationType: "appears_in", sourceName: "张三" });
-    expect(calls[0].url).toBe("/api/v1/relation?source_type=character&source_id=char-1&depth=1");
+    expectRequest(calls, { url: "/api/v1/relation?source_type=character&source_id=char-1&depth=1" });
   });
 
   it("createRelation：POST body snake_case；201 响应透传；409 RELATION_EXISTS → ApiError", async () => {
@@ -776,8 +758,7 @@ describe("关系端点", () => {
       relation_type: "plants",
     });
     expect(res.id).toBe("rel-9");
-    expect(calls[0].url).toBe("/api/v1/relation");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/relation", method: "POST" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
       source_type: "character",
       source_id: "char-1",
@@ -803,8 +784,7 @@ describe("关系端点", () => {
   it("deleteRelation：DELETE /relation/:id（物理删）；404 → ApiError", async () => {
     const calls = mockFetchOnce({ body: { success: true, data: { deleted: true } } });
     await expect(deleteRelation("rel-1")).resolves.toEqual({ deleted: true });
-    expect(calls[0].url).toBe("/api/v1/relation/rel-1");
-    expect(calls[0].init?.method).toBe("DELETE");
+    expectRequest(calls, { url: "/api/v1/relation/rel-1", method: "DELETE" });
     mockFetchOnce({
       status: 404,
       body: { success: false, error: { code: "RELATION_NOT_FOUND", message: "不存在" } },
@@ -817,9 +797,7 @@ describe("关系端点", () => {
     await expect(updateRelationMeta("rel-1", { label: "新标签" })).resolves.toEqual({
       updated: true,
     });
-    expect(calls[0].url).toBe("/api/v1/relation/rel-1");
-    expect(calls[0].init?.method).toBe("PUT");
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ metadata: { label: "新标签" } });
+    expectRequest(calls, { url: "/api/v1/relation/rel-1", method: "PUT", body: { metadata: { label: "新标签" } } });
     const empty = mockFetchOnce({ body: { success: true, data: { updated: true } } });
     await updateRelationMeta("rel-1", {});
     expect(JSON.parse(String(empty[0].init?.body))).toEqual({ metadata: {} });
@@ -854,8 +832,7 @@ describe("delta 端点", () => {
     const calls = mockFetchOnce({ body: { success: true, data: body } });
     const res = await getDeltasByNode("sc-37");
     expect(res).toEqual(body);
-    expect(calls[0].url).toBe("/api/v1/delta/node/sc-37");
-    expect(calls[0].init?.method).toBe("GET");
+    expectRequest(calls, { url: "/api/v1/delta/node/sc-37", method: "GET" });
     mockFetchOnce({
       status: 404,
       body: { success: false, error: { code: "OUTLINE_NODE_NOT_FOUND", message: "节点不存在" } },
@@ -888,8 +865,7 @@ describe("delta 端点", () => {
       at_node_id: "sc-37",
     });
     expect(res).toEqual(body);
-    expect(calls[0].url).toBe("/api/v1/delta/compute");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/delta/compute", method: "POST" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
       target_type: "character",
       target_id: "char-3",
@@ -931,8 +907,7 @@ describe("delta 端点", () => {
       description: "张三获得断剑认可",
     });
     expect(res).toEqual(body);
-    expect(calls[0].url).toBe("/api/v1/delta");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/delta", method: "POST" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
       node_id: "sc-37",
       target_type: "character",
@@ -963,8 +938,7 @@ describe("提案确认/拒绝", () => {
     });
     const res = await confirmProposal("prop-1");
     expect(res).toEqual({ confirmed: true, result: "char-9" });
-    expect(calls[0].url).toBe("/api/v1/proposal/prop-1/confirm");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/proposal/prop-1/confirm", method: "POST" });
     expect(calls[0].init?.body).toBeUndefined();
   });
 
@@ -997,8 +971,7 @@ describe("提案确认/拒绝", () => {
   it("rejectProposal：POST /proposal/:id/reject，无 body；响应 { rejected: true }", async () => {
     const calls = mockFetchOnce({ body: { success: true, data: { rejected: true } } });
     await expect(rejectProposal("prop-1")).resolves.toEqual({ rejected: true });
-    expect(calls[0].url).toBe("/api/v1/proposal/prop-1/reject");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/proposal/prop-1/reject", method: "POST" });
     expect(calls[0].init?.body).toBeUndefined();
   });
 });
@@ -1271,8 +1244,7 @@ describe("importProjectZip（POST /project/import：FormData multipart 上传）
       name: "新书",
       mode: "new",
     });
-    expect(calls[0].url).toBe("/api/v1/project/import");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/project/import", method: "POST" });
     expect(calls[0].init?.body).toBeInstanceOf(FormData);
     const form = calls[0].init?.body as FormData;
     expect(form.get("name")).toBe("新书");
@@ -1374,8 +1346,7 @@ describe("备份管理", () => {
       },
     });
     const res = await createProjectBackup();
-    expect(calls[0].url).toBe("/api/v1/project/backup");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/project/backup", method: "POST" });
     expect(res.backup.fileName).toBe("20260813-110000000-m.zip");
     expect(res.backup.kind).toBe("manual");
   });
@@ -1396,9 +1367,7 @@ describe("备份管理", () => {
       },
     });
     const res = await createProjectBackup("定稿");
-    expect(calls[0].url).toBe("/api/v1/project/backup");
-    expect(calls[0].init?.method).toBe("POST");
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ name: "定稿" });
+    expectRequest(calls, { url: "/api/v1/project/backup", method: "POST", body: { name: "定稿" } });
     expect(res.backup.name).toBe("定稿");
     expect(res.backup.kind).toBe("manual");
   });
@@ -1437,8 +1406,7 @@ describe("备份管理", () => {
       },
     });
     const res = await renameProjectBackup("20260813-110000123.zip", "  终稿  ");
-    expect(calls[0].url).toBe("/api/v1/project/backup/rename");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/project/backup/rename", method: "POST" });
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({
       fileName: "20260813-110000123.zip",
       name: "终稿",
@@ -1508,7 +1476,7 @@ describe("备份管理", () => {
       },
     });
     const res = await restoreProjectBackup("20260813-101500.zip");
-    expect(calls[0].url).toBe("/api/v1/project/backup/restore");
+    expectRequest(calls, { url: "/api/v1/project/backup/restore" });
     expect(calls[0].init?.body).toEqual(JSON.stringify({ fileName: "20260813-101500.zip" }));
     expect(res).toEqual({
       restored: true,
@@ -1534,7 +1502,7 @@ describe("备份管理", () => {
       body: { success: true, data: { renamed: true, path: "/books/新名", name: "新名" } },
     });
     const res = await renameProject("新名");
-    expect(calls[0].url).toBe("/api/v1/project/rename");
+    expectRequest(calls, { url: "/api/v1/project/rename" });
     expect(calls[0].init?.body).toEqual(JSON.stringify({ name: "新名" }));
     expect(res).toEqual({ renamed: true, path: "/books/新名", name: "新名" });
   });
@@ -1581,8 +1549,7 @@ describe("云端远程书架端点（docs/api/100-api-cloud.md）", () => {
 
     const res = await getCloudRemoteBooks();
 
-    expect(calls[0].url).toBe("/api/v1/cloud/remote-books");
-    expect(calls[0].init?.method).toBe("GET");
+    expectRequest(calls, { url: "/api/v1/cloud/remote-books", method: "GET" });
     expect(calls[0].init?.body).toBeUndefined();
     expect(res.books[0]?.dirName).toBe("云端书-abc123");
     expect(res.books[0]?.backups[0]?.fileName).toBe(
@@ -1610,8 +1577,7 @@ describe("云端远程书架端点（docs/api/100-api-cloud.md）", () => {
       fileName: "2026-09-20-auto-苹果本-人物3-设定5-章12.zip",
     });
 
-    expect(calls[0].url).toBe("/api/v1/cloud/import-book");
-    expect(calls[0].init?.method).toBe("POST");
+    expectRequest(calls, { url: "/api/v1/cloud/import-book", method: "POST" });
     const body = JSON.parse(String(calls[0].init?.body)) as Record<string, unknown>;
     expect(body).toEqual({
       dir_name: "云端书-abc123",
@@ -1679,8 +1645,7 @@ describe("hook 端点（已写未回收）", () => {
 
     const res = await getWrittenUnresolvedHooks();
 
-    expect(calls[0].url).toBe("/api/v1/hook/written-unresolved");
-    expect(calls[0].init?.method).toBe("GET");
+    expectRequest(calls, { url: "/api/v1/hook/written-unresolved", method: "GET" });
     expect(res.items).toEqual([
       {
         id: "hook-1",
@@ -1714,9 +1679,7 @@ describe("剧情推演：提升端点", () => {
     const res = await promoteDeductionDraft("df-1");
 
     expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe("/api/v1/deduction/drafts/df-1/promote");
-    expect(calls[0].init?.method).toBe("POST");
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({});
+    expectRequest(calls, { url: "/api/v1/deduction/drafts/df-1/promote", method: "POST", body: {} });
     expect(res).toEqual(PROMOTE_DATA);
   });
 

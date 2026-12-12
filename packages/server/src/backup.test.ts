@@ -42,6 +42,7 @@ import { setProjectRoot } from "./workspace.js";
 import { beginActiveChat } from "./chat-runtime.js";
 import { BACKUPS_DIR_NAME, createBackupZip, ensureParseableBackup, isAllowedBackupEntry, listBackups, maybeAutoBackup, pruneBackups, renameBackup, validateBackupPackage, writeBackup, writeProjectFilesFromBackup, writeRawBackupFile } from "./backup.js";
 import { unzipSync } from "fflate";
+import { HOST_HEADERS } from "./test-support/http.js";
 
 function legacySessionsDir(root: string): string {
   return join(root, "sessions");
@@ -76,7 +77,6 @@ function readLegacySessionLines(root: string, sessionId: string): Array<Record<s
     .map((line) => JSON.parse(line) as Record<string, unknown>);
 }
 
-const HOST_HEADERS = { host: "127.0.0.1:3456" };
 const T0 = "2026-08-01T10:00:00Z";
 
 const dirs = tempDirs();

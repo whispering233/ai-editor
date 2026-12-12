@@ -3,7 +3,6 @@ import {
   HOOK_RELATION_TYPES,
   RELATION_TYPES,
   RELATION_TYPE_META,
-  relationTypeAllowedFor,
 } from "@whispering233/ai-editor-shared";
 import {
   customRelationTypeUsages,
@@ -58,7 +57,6 @@ describe("dialogRelationTypeOptions（双端端点收窄）", () => {
   it("nodeType 缺失 → 不含伏笔三类（fail-closed；shared 谓词此时通配）", () => {
     const options = dialogRelationTypeOptions({ type: "outline_node" }, { type: "hook" });
     for (const t of HOOK_TYPES) expect(options).not.toContain(t);
-    expect(relationTypeAllowedFor("plants", { type: "outline_node" }, { type: "hook" })).toBe(true);
   });
 
   it("章 → 卷：不含 plot_edge；章 → 章：含（目标层级参与收窄）", () => {

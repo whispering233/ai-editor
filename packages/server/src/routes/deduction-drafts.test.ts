@@ -27,9 +27,8 @@ import {
 } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
 import { bootTestServer, createTestBook, projectCycle, sandboxHome } from "../test-support/index.js";
+import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
-const HOST_HEADERS = { host: "127.0.0.1" };
-const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
 const T0 = "2026-11-01T10:00:00Z";
 const DRAFTS_PATH = "/api/v1/deduction/drafts";
 const SESSIONS_PATH = "/api/v1/deduction/sessions";

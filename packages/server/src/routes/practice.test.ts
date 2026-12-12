@@ -26,9 +26,8 @@ import type { ServerHandle } from "../index.js";
 import { setCurrentProject } from "../project-context.js";
 import { bootTestServer, createTestBook, projectCycle, sandboxHome } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
+import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
-const HOST_HEADERS = { host: "127.0.0.1" };
-const JSON_HEADERS = { ...HOST_HEADERS, "content-type": "application/json" };
 const T0 = "2026-10-01T10:00:00Z";
 
 sandboxHome();

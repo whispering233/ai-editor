@@ -98,7 +98,6 @@ describe("实体 / 关系常量", () => {
       "involves",
       "occurs_in",
     ]);
-    expect(RELATION_TYPES).toHaveLength(17);
   });
 
   it("分类常量：伏笔三关系", () => {
@@ -139,19 +138,16 @@ describe("角色优先级常量（2026-09）", () => {
 describe("大纲节点常量（麦基字段集）", () => {
   it("CONFLICT_LEVELS 为麦基冲突三层次（inner/personal/extra_personal）", () => {
     expect(CONFLICT_LEVELS).toEqual(["inner", "personal", "extra_personal"]);
-    expect(CONFLICT_LEVELS).toHaveLength(3);
   });
 });
 
 describe("伏笔常量", () => {
   it("HOOK_STATUSES 4 个状态（planted → progressing → resolved / abandoned）", () => {
     expect(HOOK_STATUSES).toEqual(["planted", "progressing", "resolved", "abandoned"]);
-    expect(HOOK_STATUSES).toHaveLength(4);
   });
 
   it("PAYOFF_TIMING 5 种节奏", () => {
     expect(PAYOFF_TIMING).toEqual(["immediate", "near_term", "mid_arc", "slow_burn", "endgame"]);
-    expect(PAYOFF_TIMING).toHaveLength(5);
   });
 
   it("Delta 字段约束常量：单一定义——client 下拉与 tools 写入守卫共消费", () => {
@@ -206,7 +202,6 @@ describe("工具常量", () => {
       "get_delta_history",
       "get_entity_summary",
     ]);
-    expect(QUERY_TOOLS).toHaveLength(13);
   });
 
   it("分析类 5 个", () => {
@@ -217,7 +212,6 @@ describe("工具常量", () => {
       "find_orphan_elements",
       "suggest_connections",
     ]);
-    expect(ANALYSIS_TOOLS).toHaveLength(5);
   });
 
   it("伏笔分析 5 个", () => {
@@ -228,7 +222,6 @@ describe("工具常量", () => {
       "find_hook_opportunities",
       "detect_hook_conflicts",
     ]);
-    expect(HOOK_ANALYSIS_TOOLS).toHaveLength(5);
   });
 
   it("提案类 17 个", () => {
@@ -251,7 +244,6 @@ describe("工具常量", () => {
       "propose_reorder_timepoints",
       "propose_create_reference",
     ]);
-    expect(PROPOSAL_TOOLS).toHaveLength(17);
   });
 
   it("执行类 13 个", () => {
@@ -270,7 +262,6 @@ describe("工具常量", () => {
       "abandon_hook",
       "reorder_timepoints",
     ]);
-    expect(EXECUTOR_TOOLS).toHaveLength(13);
   });
 
   it("练习工具 7 个（仅 practice 工作区注册；四个只读 + 三个写 AI 产出）", () => {
@@ -283,7 +274,6 @@ describe("工具常量", () => {
       "submit_free_feedback",
       "submit_practice_topic",
     ]);
-    expect(PRACTICE_TOOLS).toHaveLength(7);
   });
 
   it("TOOL_DETAILS_TO_CLIENT 只列「details 随帧下发」的提交类工具（非提案例外；名字都在 TOOL_NAMES 里）", () => {
@@ -396,7 +386,6 @@ describe("章级历史快照常量（2026-11，2026-12 分桶）", () => {
 describe("自动备份常量", () => {
   it("BACKUP_FREQUENCIES 为 [1, 5, 10, 15, 30, 60]", () => {
     expect(BACKUP_FREQUENCIES).toEqual([1, 5, 10, 15, 30, 60]);
-    expect(BACKUP_FREQUENCIES).toHaveLength(6);
     expect(BACKUP_FREQUENCIES).toContain(DEFAULT_BACKUP_FREQUENCY_MINUTES);
   });
 

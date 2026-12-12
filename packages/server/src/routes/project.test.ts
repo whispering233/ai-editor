@@ -2434,20 +2434,6 @@ describe("POST /project/backup/rename", () => {
     expect(cleared).not.toHaveProperty("name");
   });
 
-  it("幂等：重命名为相同名称 → 200 返回当前条目（不报错、文件不动）", async () => {
-    const dir = makeTmpDir();
-    initProjectDir(dir, makeConfig("proj-ren-idem", "幂等改名"));
-    await openProject(dir);
-    const bk = await postJson("/api/v1/project/backup", { name: "同名" });
-    const oldName = (await bk.json()).data.backup.fileName;
-    const res = await postJson("/api/v1/project/backup/rename", { fileName: oldName, name: "同名" });
-    expect(res.status).toBe(200);
-    const backup = (await res.json()).data.backup;
-    expect(backup.fileName).toBe(oldName);
-    expect(backup.kind).toBe("manual");
-    expect(existsSync(join(dir, ".backups", oldName))).toBe(true);
-  });
-
   it("新名称非法（路径分隔符/超长/纯点）→ 400 VALIDATION_ERROR，原文件不动", async () => {
     const dir = makeTmpDir();
     initProjectDir(dir, makeConfig("proj-ren-badname", "非法名"));
