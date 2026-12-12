@@ -40,15 +40,3 @@
   4. 涉及 UI 的改动整页重载后在浏览器核一次（含离开守卫、保存态文案、删除确认真实生效）
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/research/21-code-metrics.md` §5「一个宽 `useDetailRecord` 覆盖全部详情页」否决项 —— 只抽同构的窄 hook，差异大的页面继续各写各的
-
-### T05 移动排序函数去重与测试合表
-- **目标**：`moveEvent` 与 `moveTimepoint`（逐字节相同、只差 type 字面量）合并为一份私有实现，对应测试改表驱动，净减 ≥280 行
-- **改动范围**：`packages/db/src/queries/entity.ts`、`packages/db/src/queries/entity.test.ts`、`packages/server/src/routes/deduction-drafts.test.ts`
-- **依赖**：无
-- **验收**：
-  1. `pnpm --filter @whispering233/ai-editor-db test` 与 `pnpm -r test` 全绿
-  2. `git diff --numstat` 本卡净减 ≥280
-  3. 四条分支逐条对应保留：顺序重排 / `order` 越界 clamp / `NULL` sort_order 沉底 / 不存在或已软删返回 `null`
-  4. `moveEvent` 与 `moveTimepoint` 的公开签名、事务边界、`updated_at` 只更新被移动行 —— 三项行为逐条对照改前实现
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §9「测试重复」与「结构重复」两行
