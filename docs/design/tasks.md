@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T03 清 client 注释（含 JSX）
-- **目标**：`client/src` 零注释（白名单除外），`{/* … */}` 花括号组整体撤销且无残留空表达式
-- **改动范围**：`packages/client/src/**`（`comment-ledger.test.ts` 除外，归 T04）
-- **依赖**：T02
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿
-  2. `client/src` 注释块数 = 0（白名单除外）；`{/*` 残留 0；全部 `.tsx` 解析无错
-  3. `git diff --numstat` 新增行只能是空行或去尾注释后的同一行（JSX 花括号组按整组删除计）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §7
-
 ### T04 守卫改写为零注释 + 清失效指针
 - **目标**：守卫能判定「代码文件里除白名单外不得有注释」，且失效的注释指针与批次代号清零
 - **改动范围**：`packages/client/src/comment-ledger.test.ts`；`packages/*/src/**/*.test.ts(x)` 的 `it` / `describe` 标题字面量
