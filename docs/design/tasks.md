@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T01 拆守卫的注释派生探针 + 清 db/shared/tools/agent 注释
-- **目标**：`db` / `shared` / `tools` / `agent` 四包的代码零注释（白名单除外），且注释守卫不再依赖注释存在
-- **改动范围**：`packages/{db,shared,tools,agent}/src/**`；`packages/client/src/comment-ledger.test.ts` 的 `pointerLines > 80` 探针（`docIndex` 两条自检并入相邻用例）。不改客户端其它文件
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 全绿
-  2. 四个包 `src/**` 的注释块数 = 0（白名单块除外），且白名单行数与清理前逐项相等
-  3. `git diff --numstat` 在四包内**新增的空白行 = 0**（注释独占行必须整行删除），非空新增行只能是「去掉行尾注释后的同一行代码」
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §7
-
 ### T02 清 server/desktop/脚本/配置注释
 - **目标**：服务端、桌面端、全部脚本与构建配置的代码零注释（白名单除外），shebang 逐字保留
 - **改动范围**：`packages/{server,desktop}/src/**`、`packages/*/scripts/**`、`packages/*/vite.config.ts`、`scripts/**`、`eslint.config.js`；不含 `.yml` / `.nsh` / `.svg`
