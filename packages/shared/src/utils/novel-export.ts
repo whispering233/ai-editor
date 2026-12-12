@@ -116,7 +116,7 @@ export function novelExportZipFileName(bookName: string): string {
 
 export type NovelTxtBlock =
   | { kind: "volume"; label: string }
-  | { kind: "chapter"; label: string; text: string;  firstOfVolume?: boolean };
+  | { kind: "chapter"; label: string; text: string; firstOfVolume?: boolean };
 
 export function novelChapterBlock(
   chapter: OutlineChapterNumber,
