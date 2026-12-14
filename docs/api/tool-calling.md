@@ -4,7 +4,7 @@
 
 ## 工具定义（TypeBox）
 
-工具参数 schema 用 **TypeBox** 定义（`packages/tools` 内），经 `@earendil-works/pi-ai` 重导出使用（`import { Type, type Static } from "@earendil-works/pi-ai"`，不单独装 typebox）：
+工具参数 schema 用 **TypeBox** 定义（`packages/tools` 内），直接依赖 `typebox`（`import { Type, type Static } from "typebox"`，版本与 pi 自身依赖同值）：
 
 - **一份定义三用**：运行时对象即 JSON Schema（直接作为模型 tool parameters）、`Static<typeof schema>` 给 TS 类型、pi 的 `validateToolArguments` 用它做执行前校验。不需要 zod→JSON Schema 转换。
 - **schema 不放在 `shared`**：client 不打包工具 schema（与 Zod API 校验同理）。

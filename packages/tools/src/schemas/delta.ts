@@ -1,4 +1,4 @@
-import { Type, type Static } from "@earendil-works/pi-ai";
+import { Type, type Static } from "typebox";
 import { stringEnum } from "./helpers.js";
 
 export const deltaOpSchema = stringEnum(["set", "update", "add", "remove"] as const);

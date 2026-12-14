@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Type } from "@earendil-works/pi-ai";
+import { Type } from "typebox";
 import { TOOL_PERMISSION } from "@whispering233/ai-editor-shared";
 import { registerTool, type ToolContext } from "@whispering233/ai-editor-tools";
 import { createCustomTools } from "./tools.js";

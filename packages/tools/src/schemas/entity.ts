@@ -1,4 +1,4 @@
-import { Type, type Static } from "@earendil-works/pi-ai";
+import { Type, type Static } from "typebox";
 import { ENTITY_TYPES } from "@whispering233/ai-editor-shared";
 import { stringEnum } from "./helpers.js";
 

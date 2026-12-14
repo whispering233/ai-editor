@@ -1,4 +1,5 @@
-import { validateToolArguments, type JsonObject, type Static, type TSchema } from "@earendil-works/pi-ai";
+import { validateToolArguments, type JsonObject } from "@earendil-works/pi-ai";
+import type { Static, TSchema } from "typebox";
 import { TOOL_SCOPES, type ToolPermission, type ToolScope } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "./context.js";
 

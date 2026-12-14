@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type TSchema } from "@earendil-works/pi-ai";
+import { type TSchema } from "typebox";
 import { MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_NODE_SUMMARY_CHARS, TOOL_PERMISSION } from "@whispering233/ai-editor-shared";
 import { validateToolArgs } from "../registry.js";
 import {

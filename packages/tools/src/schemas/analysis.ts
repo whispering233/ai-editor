@@ -1,4 +1,4 @@
-import { Type, type Static } from "@earendil-works/pi-ai";
+import { Type, type Static } from "typebox";
 import { entityTypeSchema } from "./entity.js";
 import { relationTypeSchema } from "./relation.js";
 

@@ -4,7 +4,7 @@
 
 ## 运行环境
 
-Node ≥ 22.12（engines 声明；CI 用 22）、**全仓 ESM**、pnpm 由根 package.json `packageManager: "pnpm@12.4.2"` 钉版本（CI `pnpm/action-setup` 读同一字段——两侧天然一致）。pnpm-workspace.yaml `allowBuilds` 至少含 `better-sqlite3`/`esbuild`/`@google/genai`/`protobufjs`；引入新的原生/含 postinstall 的依赖时按 pnpm 安装提示补充批准项。
+Node ≥ 22.19（engines 声明；CI 用 22，该下限来自 pi 自身的 `engines`）、**全仓 ESM**、pnpm 由根 package.json `packageManager: "pnpm@12.4.2"` 钉版本（CI `pnpm/action-setup` 读同一字段——两侧天然一致）。pnpm-workspace.yaml `allowBuilds` 至少含 `better-sqlite3`/`esbuild`/`@google/genai`/`protobufjs`；引入新的原生/含 postinstall 的依赖时按 pnpm 安装提示补充批准项。
 
 ⚠ **fresh clone 后先 `pnpm -r build` 再 `pnpm typecheck`**——`dist/` 不入库（gitignore），`@whispering233/ai-editor-*` 的 `types`/`exports` 指向 `./dist/index.d.ts`，不先构建则 tsc 报 TS2307。
 

@@ -1,4 +1,4 @@
-import { Type, type Static } from "@earendil-works/pi-ai";
+import { Type, type Static } from "typebox";
 import {
   ANNOTATION_BODY_MAX_CHARS,
   ANNOTATION_MAX_PER_SUBMISSION,

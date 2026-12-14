@@ -12,6 +12,8 @@
 ## [Unreleased]
 
 ### Changed
+- 依赖升级：AI 运行时 `@earendil-works/pi-coding-agent` / `@earendil-works/pi-ai` 由 `1.4.0` 抬到 `1.10.0`（传输、流式、重试、压缩、会话文件格式与工具参数校验全部随上游更新；工具参数改由 pi-schema 校验，模型目录新增 `google-ai-ultra` 与 `qwen-token-plan-individual-cn` 两家）；`undici` 抬到 `8.12.4`（6 项 GHSA）；工具 schema 的 TypeBox 改为直接依赖 `typebox`（pi 自 1.5.0 起不再重导出）。
+- **运行环境要求 Node ≥ 22.19**（原为 22.12，新下限来自 pi 的 `engines`）：低版本 Node 请先升级再启动，否则服务无法保证正常运行。
 - 响应出口收口（界面与功能不变）：服务端成功响应只剩两条出口——`okParsed`（运行时按 shared schema 自检，只校验不改数据，支持 201 等非 200 状态码）与 `okShared<T>`（编译期由 shared 类型保证，类型实参必须显式写出）；`ok` 不再导出，路由层无法再手写信封。受校验的响应点由 43 处增至 108 处，另 10 处按「服务端已被 shared 类型注解、客户端读同一类型」豁免；新增源码守卫禁止再出现裸 `c.json(ok(…)`、手写成功信封与省略类型实参的 `okShared(`。
 - 内部代码整理（界面与功能不变）：`agent` 包导出面收窄到真实消费者所用符号；`moveEvent` / `moveTimepoint` 合并为单一实现；六份重复的 `messageOf` 收敛到 `client/src/lib/error-messages.ts`。
 - 测试侧：抽出 `expectRequest` 断言助手（43 处 URL 断言合并）、五处本地 `HOST_HEADERS` 收敛到 `test-support/http.ts`、删除 11 处紧跟 `toEqual` 的冗余长度断言。

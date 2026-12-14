@@ -1,4 +1,4 @@
-import { Type, type Static } from "@earendil-works/pi-ai";
+import { Type, type Static } from "typebox";
 import { MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_ENTITY_LIST_LIMIT, MAX_NODE_SUMMARY_CHARS } from "@whispering233/ai-editor-shared";
 import { entityTypeSchema } from "./entity.js";
 import { relationTypeSchema } from "./relation.js";
