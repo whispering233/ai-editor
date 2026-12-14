@@ -11,6 +11,13 @@
 
 ## [Unreleased]
 
+## [v0.0.94] - 2026-12-14
+
+### Highlights
+- 本版为内部维护版本：界面与功能与 v0.0.93 一致。
+- AI 内核升级到 pi 1.10.0：模型清单随之更新（新增 Google AI Ultra 与 Qwen Token Plan Individual CN 两家），长会话的流式、自动重试与上下文压缩跟随上游更稳。
+- 运行环境要求 Node 22.19 或更高（原为 22.12）：升级前请先更新 Node，否则服务无法保证正常运行。
+
 ### Changed
 - 依赖升级：AI 运行时 `@earendil-works/pi-coding-agent` / `@earendil-works/pi-ai` 由 `1.4.0` 抬到 `1.10.0`（传输、流式、重试、压缩、会话文件格式与工具参数校验全部随上游更新；工具参数改由 pi-schema 校验，模型目录新增 `google-ai-ultra` 与 `qwen-token-plan-individual-cn` 两家）；`undici` 抬到 `8.12.4`（6 项 GHSA）；工具 schema 的 TypeBox 改为直接依赖 `typebox`（pi 自 1.5.0 起不再重导出）。
 - **运行环境要求 Node ≥ 22.19**（原为 22.12，新下限来自 pi 的 `engines`）：低版本 Node 请先升级再启动，否则服务无法保证正常运行。
