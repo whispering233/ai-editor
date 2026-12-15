@@ -22,25 +22,19 @@ describe("defaultWritingRailLayout", () => {
 });
 
 describe("parseWritingRailLayout（防御解析）", () => {
-  it("null / 空串 → 默认", () => {
-    expect(parseWritingRailLayout(null)).toEqual(defaultWritingRailLayout());
-    expect(parseWritingRailLayout("")).toEqual(defaultWritingRailLayout());
-  });
-
-  it("非法 JSON / 非对象 / 数组 → 整体回退默认", () => {
-    expect(parseWritingRailLayout("not-json")).toEqual(defaultWritingRailLayout());
-    expect(parseWritingRailLayout("[]")).toEqual(defaultWritingRailLayout());
-    expect(parseWritingRailLayout("null")).toEqual(defaultWritingRailLayout());
-    expect(parseWritingRailLayout('"240"')).toEqual(defaultWritingRailLayout());
-    expect(parseWritingRailLayout("{}")).toEqual(defaultWritingRailLayout());
-  });
-
-  it("width 缺失 / 非数值 / 非有限 → 整体回退默认", () => {
-    expect(parseWritingRailLayout('{"collapsed":true}')).toEqual(defaultWritingRailLayout());
-    expect(parseWritingRailLayout('{"width":"240","collapsed":true}')).toEqual(
-      defaultWritingRailLayout(),
-    );
-    expect(parseWritingRailLayout('{"width":1e999}')).toEqual(defaultWritingRailLayout());
+  it.each([
+    null,
+    "",
+    "not-json",
+    "[]",
+    "null",
+    '"240"',
+    "{}",
+    '{"collapsed":true}',
+    '{"width":"240","collapsed":true}',
+    '{"width":1e999}',
+  ])("非法 / 缺宽输入 %s → 默认", (raw) => {
+    expect(parseWritingRailLayout(raw)).toEqual(defaultWritingRailLayout());
   });
 
   it("越界宽度收敛到 [200, 480]", () => {
@@ -50,24 +44,18 @@ describe("parseWritingRailLayout（防御解析）", () => {
     expect(parseWritingRailLayout('{"width":333}').width).toBe(333);
   });
 
-  it("收起态仅严格 true 生效", () => {
-    expect(parseWritingRailLayout('{"width":240,"collapsed":true}').collapsed).toBe(true);
-    expect(parseWritingRailLayout('{"width":240,"collapsed":"yes"}').collapsed).toBe(false);
-    expect(parseWritingRailLayout('{"width":240,"collapsed":1}').collapsed).toBe(false);
-    expect(parseWritingRailLayout('{"width":240}').collapsed).toBe(false);
-  });
-
-  it("右侧详情收起仅严格 true 生效（旧存储缺字段 = false）", () => {
-    expect(
-      parseWritingRailLayout('{"width":240,"detailCollapsed":true}').detailCollapsed,
-    ).toBe(true);
-    expect(
-      parseWritingRailLayout('{"width":240,"detailCollapsed":"yes"}').detailCollapsed,
-    ).toBe(false);
-    expect(parseWritingRailLayout('{"width":240,"detailCollapsed":1}').detailCollapsed).toBe(
-      false,
-    );
-    expect(parseWritingRailLayout('{"width":240,"collapsed":true}').detailCollapsed).toBe(false);
+  it.each([
+    ['{"width":240,"collapsed":true}', true, false],
+    ['{"width":240,"collapsed":"yes"}', false, false],
+    ['{"width":240,"collapsed":1}', false, false],
+    ['{"width":240}', false, false],
+    ['{"width":240,"detailCollapsed":true}', false, true],
+    ['{"width":240,"detailCollapsed":"yes"}', false, false],
+    ['{"width":240,"detailCollapsed":1}', false, false],
+  ])("收起态仅严格 true 生效（旧存储缺字段 = false）：%s", (raw, collapsed, detailCollapsed) => {
+    const parsed = parseWritingRailLayout(raw);
+    expect(parsed.collapsed).toBe(collapsed);
+    expect(parsed.detailCollapsed).toBe(detailCollapsed);
   });
 });
 

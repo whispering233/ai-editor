@@ -18,32 +18,19 @@ describe("defaultDeductionRailLayout", () => {
 });
 
 describe("parseDeductionRailLayout（防御解析）", () => {
-  it("null / 空串 → 默认", () => {
-    expect(parseDeductionRailLayout(null)).toEqual(defaultDeductionRailLayout());
-    expect(parseDeductionRailLayout("")).toEqual(defaultDeductionRailLayout());
-  });
+  it.each([null, "", "not-json", "[]", "null", '"333"', "{}"])(
+    "非法 / 空输入 %j → 默认",
+    (raw) => {
+      expect(parseDeductionRailLayout(raw)).toEqual(defaultDeductionRailLayout());
+    },
+  );
 
-  it("非法 JSON / 非对象 / 数组 → 整体回退默认", () => {
-    expect(parseDeductionRailLayout("not-json")).toEqual(defaultDeductionRailLayout());
-    expect(parseDeductionRailLayout("[]")).toEqual(defaultDeductionRailLayout());
-    expect(parseDeductionRailLayout("null")).toEqual(defaultDeductionRailLayout());
-    expect(parseDeductionRailLayout('"333"')).toEqual(defaultDeductionRailLayout());
-    expect(parseDeductionRailLayout("{}")).toEqual(defaultDeductionRailLayout());
-  });
-
-  it("width 缺失 / 非数值 / 非有限 → 只回到默认宽度，收起态照旧生效", () => {
-    expect(parseDeductionRailLayout('{"collapsed":true}')).toEqual({
-      width: null,
-      collapsed: true,
-    });
-    expect(parseDeductionRailLayout('{"width":"333","collapsed":true}')).toEqual({
-      width: null,
-      collapsed: true,
-    });
-    expect(parseDeductionRailLayout('{"width":1e999}')).toEqual({
-      width: null,
-      collapsed: false,
-    });
+  it.each([
+    ['{"collapsed":true}', { width: null, collapsed: true }],
+    ['{"width":"333","collapsed":true}', { width: null, collapsed: true }],
+    ['{"width":1e999}', { width: null, collapsed: false }],
+  ])("width 缺失 / 非数值 / 非有限：%s", (raw, expected) => {
+    expect(parseDeductionRailLayout(raw)).toEqual(expected);
   });
 
   it("越界宽度收敛到 [240, 480]、小数取整", () => {
@@ -53,10 +40,12 @@ describe("parseDeductionRailLayout（防御解析）", () => {
     expect(parseDeductionRailLayout('{"width":333}').width).toBe(333);
   });
 
-  it("收起态仅严格 true 生效", () => {
-    expect(parseDeductionRailLayout('{"width":333,"collapsed":true}').collapsed).toBe(true);
-    expect(parseDeductionRailLayout('{"width":333,"collapsed":"yes"}').collapsed).toBe(false);
-    expect(parseDeductionRailLayout('{"width":333,"collapsed":1}').collapsed).toBe(false);
-    expect(parseDeductionRailLayout('{"width":333}').collapsed).toBe(false);
+  it.each([
+    ['{"width":333,"collapsed":true}', true],
+    ['{"width":333,"collapsed":"yes"}', false],
+    ['{"width":333,"collapsed":1}', false],
+    ['{"width":333}', false],
+  ])("收起态仅严格 true 生效：%s", (raw, expected) => {
+    expect(parseDeductionRailLayout(raw).collapsed).toBe(expected);
   });
 });

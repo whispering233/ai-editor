@@ -26,37 +26,20 @@ describe("defaultSettingRailLayout", () => {
 });
 
 describe("parseSettingRailLayout（防御解析）", () => {
-  it("null / 空串 → 默认", () => {
-    expect(parseSettingRailLayout(null)).toEqual(defaultSettingRailLayout());
-    expect(parseSettingRailLayout("")).toEqual(defaultSettingRailLayout());
-  });
+  it.each([null, "", "not-json", "{", "[]", "null", "42", "true", '"333"'])(
+    "非法 / 空输入 %j → 默认",
+    (raw) => {
+      expect(parseSettingRailLayout(raw)).toEqual(defaultSettingRailLayout());
+    },
+  );
 
-  it("坏 JSON → 整体回退默认", () => {
-    expect(parseSettingRailLayout("not-json")).toEqual(defaultSettingRailLayout());
-    expect(parseSettingRailLayout("{")).toEqual(defaultSettingRailLayout());
-  });
-
-  it("非对象 / 数组 → 整体回退默认", () => {
-    expect(parseSettingRailLayout("[]")).toEqual(defaultSettingRailLayout());
-    expect(parseSettingRailLayout("null")).toEqual(defaultSettingRailLayout());
-    expect(parseSettingRailLayout("42")).toEqual(defaultSettingRailLayout());
-    expect(parseSettingRailLayout("true")).toEqual(defaultSettingRailLayout());
-    expect(parseSettingRailLayout('"333"')).toEqual(defaultSettingRailLayout());
-  });
-
-  it("width 缺失 / 非数值 / 非有限 → 只回到默认宽度，两档收起态照旧生效", () => {
-    expect(parseSettingRailLayout('{"collapsed":true,"detailCollapsed":true}')).toEqual({
-      width: null,
-      collapsed: true,
-      detailCollapsed: true,
-    });
-    expect(parseSettingRailLayout('{"width":"333","collapsed":true}')).toEqual({
-      width: null,
-      collapsed: true,
-      detailCollapsed: false,
-    });
-    expect(parseSettingRailLayout('{"width":null}')).toEqual(defaultSettingRailLayout());
-    expect(parseSettingRailLayout('{"width":1e999}')).toEqual(defaultSettingRailLayout());
+  it.each([
+    ['{"collapsed":true,"detailCollapsed":true}', { width: null, collapsed: true, detailCollapsed: true }],
+    ['{"width":"333","collapsed":true}', { width: null, collapsed: true, detailCollapsed: false }],
+    ['{"width":null}', { width: null, collapsed: false, detailCollapsed: false }],
+    ['{"width":1e999}', { width: null, collapsed: false, detailCollapsed: false }],
+  ])("width 缺失 / 非数值 / 非有限：%s", (raw, expected) => {
+    expect(parseSettingRailLayout(raw)).toEqual(expected);
   });
 
   it("越界宽度收敛到 [280, 720]、小数取整", () => {
@@ -66,19 +49,12 @@ describe("parseSettingRailLayout（防御解析）", () => {
     expect(parseSettingRailLayout('{"width":333}').width).toBe(333);
   });
 
-  it("两档收起态仅严格 true 生效", () => {
-    expect(
-      parseSettingRailLayout('{"collapsed":true,"detailCollapsed":true}'),
-    ).toMatchObject({ collapsed: true, detailCollapsed: true });
-    expect(
-      parseSettingRailLayout('{"collapsed":"yes","detailCollapsed":"yes"}'),
-    ).toMatchObject({ collapsed: false, detailCollapsed: false });
-    expect(
-      parseSettingRailLayout('{"collapsed":1,"detailCollapsed":0}'),
-    ).toMatchObject({ collapsed: false, detailCollapsed: false });
-    expect(parseSettingRailLayout('{"width":333}')).toMatchObject({
-      collapsed: false,
-      detailCollapsed: false,
-    });
+  it.each([
+    ['{"collapsed":true,"detailCollapsed":true}', { collapsed: true, detailCollapsed: true }],
+    ['{"collapsed":"yes","detailCollapsed":"yes"}', { collapsed: false, detailCollapsed: false }],
+    ['{"collapsed":1,"detailCollapsed":0}', { collapsed: false, detailCollapsed: false }],
+    ['{"width":333}', { collapsed: false, detailCollapsed: false }],
+  ])("两档收起态仅严格 true 生效：%s", (raw, expected) => {
+    expect(parseSettingRailLayout(raw)).toMatchObject(expected);
   });
 });
