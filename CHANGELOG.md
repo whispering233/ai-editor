@@ -11,6 +11,19 @@
 
 ## [Unreleased]
 
+## [v0.0.96] - 2026-12-16
+
+### Highlights
+- 本版为内部维护版本：界面与功能与 v0.0.95 一致。
+- 源码与测试净减 3,985 行（约 2.48%）：重复测试、重复 import 与同形组件/helper 收编，行为与测试覆盖不变。
+- 无数据库迁移或配置变更，升级后原有数据与凭据直接沿用。
+
+### Changed
+- 测试整理：跨层重复行为测试按覆盖矩阵合并（每模块保留 HTTP 映射 / 参数透传 / kind 守卫 / 错误信封等代表性断言）；tools / server / db 与客户端测试 helper、fixture 与 setup 样板收编到各包 `test-support` 或同文件复用。
+- 生产侧无损收编：shared 节点映射与 db 迁移 / 级联辅助、tools 参数校验与分页 / 摘要 helper、server 备份 / 云端 / 注解 / 调试等内部 helper 合并；客户端收编 HookPanel / Deduction / Timeline / cloud-conflict-dialog / analysis-config-panel / 设置页卡片动作 / 大纲与画布筛选面板 / 时间轴与参考资料行内改名 / 关联筛选等重复 JSX 与 helper，DOM、行为与快捷键语义不变。
+- 跨包重复 import 合并：151 个文件、197 组同模块 import 合并（990 → 197 行），经 AST 校验非 import 文本逐字未变、绑定集合等价。
+- 删除客户端两处零引用函数与 server 行内补全未用 getter；清理若干空 `catch` 与重复错误文案分支。
+
 ## [v0.0.95] - 2026-12-16
 
 ### Highlights
