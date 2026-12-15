@@ -46,7 +46,7 @@ import {
   type WrittenUnresolvedHookItem,
 } from "../lib/api";
 import { detailFieldsForType, diffData, fieldControlId, type DetailFieldConfig } from "../lib/entity-detail";
-import { HOOK_STATUS_LABEL, HOOK_TIMING_LABEL } from "../lib/entity-list";
+import { HOOK_STATUS_LABEL } from "../lib/entity-list";
 import {
   anchorNodeForAbandon,
   buildPlantRelationBody,
@@ -963,21 +963,7 @@ function RelationBlock({ title, items }: { title: string; items: string[] }) {
   );
 }
 
-const CREATE_DATA_FIELDS: DetailFieldConfig[] = [
-  { key: "category", label: "类别", control: "text" },
-  { key: "expected_payoff", label: "预期回收", control: "textarea" },
-  {
-    key: "payoff_timing",
-    label: "回收时机",
-    control: "select",
-    options: ["immediate", "near_term", "mid_arc", "slow_burn", "endgame"],
-    optionsLabels: HOOK_TIMING_LABEL,
-  },
-  { key: "half_life", label: "半衰期（章数）", control: "number" },
-  { key: "is_core", label: "主线伏笔", control: "toggle" },
-  { key: "notes", label: "备注", control: "textarea" },
-  { key: "expected_resolve_node_id", label: "预计回收节点", control: "outline-node" },
-];
+const CREATE_DATA_FIELDS: DetailFieldConfig[] = detailFieldsForType("hook").filter((f) => f.key !== "status");
 
 function HookDataFields({
   fields,

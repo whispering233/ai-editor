@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T10 HookPanel 字段表派生
-- **目标**：`HookPanel.tsx` 的 `CREATE_DATA_FIELDS` 从 `detailFieldsForType("hook")` 过滤掉 `status` 派生，删除不再使用的 `HOOK_TIMING_LABEL` import；字段顺序、标签与选项不变
-- **改动范围**：`packages/client/src/pages/HookPanel.tsx`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过，`hook-panel-wiring.test.ts` 等源码守卫通过
-  2. 浏览器整页重载后核对伏笔页新建/编辑字段无变化；`git diff --numstat` 净减 > 0
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10
-
 ### T11 字段控件三份收敛
 - **目标**：收敛 `character-detail.tsx` 的 `FieldControl`、`EntityDetail.tsx` 的字段控件分支与 `HookPanel.tsx` 的 `HookDataField` 三份 switch，逐项保留差异（rows、tags suggestions/quickTags、select allowClear/placeholder/空选项、toggle 类、default 分支的 placeholder/datalist 片段、outline-node 变更语义、fieldValue 形态）；不并 `OutlineDetail.tsx` 的 `NodeFieldConfig`
 - **改动范围**：`packages/client/src/components/character/character-detail.tsx`、`packages/client/src/pages/EntityDetail.tsx`、`packages/client/src/pages/HookPanel.tsx`、`packages/client/src/components/entity/**`（新建字段控件组件）；如需同步设计守卫，仅允许 `packages/client/src/components/antd-tokens.test.ts` / `design-discipline.test.ts` 的对应断言
@@ -57,7 +47,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T10、T11、T12、T13、T14
+- **依赖**：T11、T12、T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报
