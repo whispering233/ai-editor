@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T06 server 跨层重复行为测试删除 A（审批卡）
-- **目标**：删除 project/relation/entity/delta/outline/backup/project-context 路由测试中已由下层完整覆盖的重复行为断言，每模块保留 HTTP 映射/参数透传/错误码代表断言，净减 > 0。
-- **改动范围**：`packages/server/src/routes/project.test.ts`、`routes/relation.test.ts`、`routes/entity.test.ts`、`routes/delta.test.ts`、`routes/outline.test.ts`、`backup.test.ts`、`project-context.test.ts`；不改生产代码。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-server test && pnpm lint` 通过（Windows 既有平台红按基线记录、不新增红）。
-  3. 提交说明附逐文件覆盖矩阵（删除块 / 下层覆盖测试 / 保留的代表性断言），独立 oracle 确认保留 kind 守卫、HTTP 映射与错误信封代表断言。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11 决策 2、`docs/design/build.md`「度量」。
-
 ### T07 server 跨层重复行为测试删除 B（审批卡）
 - **目标**：删除 manuscript/practice/annotation/trash/export-novel/cloud 测试中已由下层完整覆盖的重复行为断言，每模块保留 HTTP 映射/参数透传/错误码代表断言，净减 > 0。
 - **改动范围**：`packages/server/src/routes/manuscript.test.ts`、`routes/practice.test.ts`、`routes/annotation.test.ts`、`routes/trash.test.ts`、`routes/export-novel.test.ts`、`routes/cloud.test.ts`、`routes/cloud-remote-books.test.ts`、`cloud/webdav.integration.test.ts`；不改生产代码。
