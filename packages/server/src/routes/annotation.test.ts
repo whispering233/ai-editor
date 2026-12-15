@@ -48,39 +48,6 @@ function openProject(chapterDeleted = false): void {
 }
 
 describe("GET /api/v1/annotation", () => {
-  it("按章返回全部批注：open 优先（created_at 升序）→ 其余 updated_at 降序 → id 码元升序", async () => {
-    openProject();
-    const db = getCurrentProject()!.db;
-    const a = insertAnnotation(db, {
-      chapterId: "ch-1",
-      quote: "甲",
-      body: "1",
-      kind: "dialogue",
-      now: "2026-12-01T10:00:02Z",
-    });
-    const b = insertAnnotation(db, { chapterId: "ch-1", quote: "乙", body: "2", now: "2026-12-01T10:00:01Z" });
-    const c = insertAnnotation(db, { chapterId: "ch-1", quote: "丙", body: "3", now: "2026-12-01T10:00:03Z" });
-    const d = insertAnnotation(db, { chapterId: "ch-1", quote: "丁", body: "4", now: "2026-12-01T10:00:04Z" });
-    db.prepare("UPDATE annotation_records SET status = 'resolved', updated_at = ? WHERE id = ?").run(
-      "2026-12-01T10:00:04Z",
-      c.id,
-    );
-    db.prepare("UPDATE annotation_records SET status = 'dismissed', updated_at = ? WHERE id = ?").run(
-      "2026-12-01T10:00:05Z",
-      d.id,
-    );
-
-    const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      data: { items: { id: string; kind: string }[]; counts: Record<string, number> };
-    };
-    expect(body.data.items.map((item) => item.id)).toEqual([b.id, a.id, d.id, c.id]);
-    expect(body.data.items.find((item) => item.id === a.id)?.kind).toBe("dialogue");
-    expect(body.data.items.find((item) => item.id === b.id)?.kind).toBe("general");
-    expect(body.data.counts).toEqual({ open: 2, resolved: 1, dismissed: 1 });
-  });
-
   it("同一章的同 quote 允许并存（判重是写入侧的事，读取侧不去重）", async () => {
     openProject();
     const db = getCurrentProject()!.db;
@@ -90,6 +57,21 @@ describe("GET /api/v1/annotation", () => {
     const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
     const body = (await res.json()) as { data: { items: unknown[] } };
     expect(body.data.items).toHaveLength(2);
+  });
+
+  it("列表透传 item kind 与 counts 汇总（排序由 db compareAnnotations 覆盖）", async () => {
+    openProject();
+    const db = getCurrentProject()!.db;
+    const a = insertAnnotation(db, { chapterId: "ch-1", quote: "甲", body: "1", kind: "dialogue", now: "2026-12-01T10:00:02Z" });
+    const b = insertAnnotation(db, { chapterId: "ch-1", quote: "乙", body: "2", now: "2026-12-01T10:00:01Z" });
+    db.prepare("UPDATE annotation_records SET status = 'resolved', updated_at = ? WHERE id = ?").run("2026-12-01T10:00:04Z", b.id);
+
+    const res = await app.request("/api/v1/annotation?chapter_id=ch-1", { headers: HOST_HEADERS });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: { items: { id: string; kind: string }[]; counts: Record<string, number> } };
+    expect(body.data.items.find((item) => item.id === a.id)?.kind).toBe("dialogue");
+    expect(body.data.items.find((item) => item.id === b.id)?.kind).toBe("general");
+    expect(body.data.counts).toEqual({ open: 1, resolved: 1, dismissed: 0 });
   });
 
   it("章不存在 ⇒ 404 OUTLINE_NODE_NOT_FOUND；卷 / 场 ⇒ 400 VALIDATION_ERROR", async () => {

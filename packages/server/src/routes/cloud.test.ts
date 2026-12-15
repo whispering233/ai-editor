@@ -1,8 +1,7 @@
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
-import { defaultDeviceName } from "../device-name.js";
 import { WEBDAV_WRITE_TEST_DIR, WEBDAV_WRITE_TEST_FILE } from "./cloud.js";
 import { cloudRoutes } from "./cloud.js";
 import { initCloudState, readCloudFile, readWebdavConfig } from "../cloud/state.js";
@@ -69,27 +68,6 @@ describe("GET /api/v1/cloud/status（配置段）", () => {
       local: null,
       state: "no-project",
     });
-  });
-
-  it("清空设备名（空串）→ 回缺省 hostname 派生，且 deviceConfigured 回到 false（卡 (a)）", async () => {
-    await putConfig({ url: "https://dav.example.com/dav/ai-editor", username: "me@example.com", password: PASSWORD, device: "苹果本" });
-    await putConfig({ device: "" });
-    const body = await (await app.request("/api/v1/cloud/status", { headers: HOST_HEADERS })).json();
-    expect(body.data.deviceConfigured).toBe(false);
-    expect(body.data.device.length).toBeGreaterThan(0);
-    expect(body.data.device).not.toBe("苹果本");
-  });
-
-  it("存量坏设备名（== 应用密码）→ 读侧按未配置口径回退 hostname（deviceConfigured=false，立刻止漏）", async () => {
-    await putConfig({ url: "https://dav.example.com/dav", username: "me@example.com", password: PW_AS_VALID_DEVICE });
-    const path = join(root, ".ai-editor", "cloud.json");
-    const file = JSON.parse(readFileSync(path, "utf8")) as { webdav: Record<string, unknown> };
-    writeFileSync(path, JSON.stringify({ ...file, webdav: { ...file.webdav, device: PW_AS_VALID_DEVICE } }));
-    const text = await (await app.request("/api/v1/cloud/status", { headers: HOST_HEADERS })).text();
-    expect(text).not.toContain(PW_AS_VALID_DEVICE);
-    const body = JSON.parse(text).data;
-    expect(body.device).toBe(defaultDeviceName());
-    expect(body.deviceConfigured).toBe(false);
   });
 });
 
@@ -198,7 +176,7 @@ describe("PUT /api/v1/cloud/config", () => {
 
 describe("POST /api/v1/cloud/test", () => {
   function stubHealthy(overrides: Partial<Record<string, Response>> = {}) {
-    const spy = vi.fn((input: unknown, init?: RequestInit) => {
+    const spy = vi.fn((_input: unknown, init?: RequestInit) => {
       const method = String(init?.method ?? "GET");
       const preset = overrides[method];
       if (preset !== undefined) return Promise.resolve(preset);

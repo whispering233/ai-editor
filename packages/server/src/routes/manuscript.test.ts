@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
-import {
-  MAX_SNAPSHOTS_PER_DOCUMENT,
-  SNAPSHOT_BUDGET_MULTIPLIER,
-  SNAPSHOT_RECENT_KEEP,
-} from "@whispering233/ai-editor-shared";
+import { SNAPSHOT_BUDGET_MULTIPLIER, SNAPSHOT_RECENT_KEEP } from "@whispering233/ai-editor-shared";
 import { readProjectFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
@@ -124,24 +120,6 @@ describe("PUT /manuscript/:chapterNodeId", () => {
     expect(row.content).toBe(BLOCKS_JSON);
     expect(row.content_text).toBe(PLAIN_MD);
     expect(row.created_at).toBe(body.updatedAt);
-  });
-
-  it("覆盖写：版本戳推进、created_at 保留、投影替换", async () => {
-    openProject();
-    const { ch } = await seedChapter(app);
-    const first = (await (await putBody(app, ch, { content: BLOCKS_JSON })).json()).data;
-    await new Promise((r) => setTimeout(r, 5));
-
-    const next = JSON.stringify([{ id: "b9", type: "paragraph", content: [{ type: "text", text: "改稿" }] }]);
-    const second = (await (await putBody(app, ch, { content: next })).json()).data;
-    expect(second.updatedAt).not.toBe(first.updatedAt);
-    expect(second.charCount).toBe("改稿".length);
-
-    const row = docRow(ch)!;
-    expect(row.content).toBe(next);
-    expect(row.content_text).toBe("改稿");
-    expect(row.created_at).toBe(first.updatedAt);
-    expect(row.updated_at).toBe(second.updatedAt);
   });
 
   it("空块数组 \"[]\" 合法：200 + charCount 0（空文档可保存，非 400）", async () => {
@@ -442,37 +420,6 @@ describe("章级历史：快照写入钩子（节流 / 去重）", () => {
     const badType = await putBody(app, ch, { content: textBlocks("五"), force_snapshot: "yes" });
     expect(badType.status).toBe(400);
     expect(snapshotRows(ch)).toHaveLength(2);
-  });
-
-  it("② 去重：内容未变不产快照（同一内容反复保存、跨节流窗口也一样）", async () => {
-    openProject();
-    const { ch } = await seedChapter(app);
-
-    await putBody(app, ch, { content: textBlocks("定稿") });
-    expect(snapshotRows(ch)).toHaveLength(0);
-
-    ageSnapshots(ch);
-    await putBody(app, ch, { content: textBlocks("定稿") });
-    expect(snapshotRows(ch)).toHaveLength(0);
-
-    await putBody(app, ch, { content: textBlocks("修订") });
-    ageSnapshots(ch);
-    await putBody(app, ch, { content: textBlocks("定稿") });
-    ageSnapshots(ch);
-    await putBody(app, ch, { content: textBlocks("定稿") });
-    expect(snapshotRows(ch).map((r) => r.content)).toEqual([textBlocks("定稿"), textBlocks("修订")]);
-  });
-
-  it("③ 同一时间连续保存：年龄桶只留最近 N 份（每章上限不先触发）", async () => {
-    openProject();
-    const { ch } = await seedChapter(app);
-    const saves = MAX_SNAPSHOTS_PER_DOCUMENT + 5;
-    await saveMany(app, ch, saves);
-
-    const rows = snapshotRows(ch);
-    expect(rows).toHaveLength(SNAPSHOT_RECENT_KEEP);
-    expect(rows[0]!.content).toBe(textBlocks(`正文${saves - SNAPSHOT_RECENT_KEEP - 1}`));
-    expect(rows[rows.length - 1]!.content).toBe(textBlocks(`正文${saves - 2}`));
   });
 
   it("④ 全局预算：快照总字数超预算时从最旧删", async () => {

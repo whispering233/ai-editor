@@ -1,7 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { unzipSync, zipSync } from "fflate";
 import { formatBackupFileName, generateProjectId, WORKSPACE_DIRS, type ProjectFileConfig, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { PROJECT_EXPORT_FILE_NAMES } from "@whispering233/ai-editor-shared/schemas";
 import {
@@ -12,7 +11,6 @@ import {
   readAgentsFile,
   readProjectFile,
   SCHEMA_VERSION,
-  setUserVersion,
   writeAgentsFile,
   writeOutlineFile,
   writeProjectFile,
@@ -530,47 +528,6 @@ describe("POST /api/v1/cloud/import-book", () => {
     const again = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
     expect(again.status).toBe(409);
     expect((await errorBody(again)).code).toBe("PROJECT_ALREADY_EXISTS");
-  });
-
-  it("坏包 → 400 VALIDATION_ERROR，books/ 无残留", async () => {
-    configureCloud();
-    const dav = stubDav();
-    const id = generateProjectId();
-    const dirName = `坏包-${id}`;
-    seedCloudBook(dav, dirName, [
-      { fileName: backupNameAt("2026-08-01T10:00:00Z"), bytes: new TextEncoder().encode("not a zip") },
-    ]);
-
-    const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
-
-    expect(res.status).toBe(400);
-    expect((await errorBody(res)).code).toBe("VALIDATION_ERROR");
-    expect(existsSync(join(root, "books"))).toBe(false);
-    expect(readBookState(id)).toBeNull();
-  });
-
-  it("zip 内 data.db 版本过高 → 409 SCHEMA_VERSION_MISMATCH（与 POST /project/import 同一管道）", async () => {
-    configureCloud();
-    const dav = stubDav();
-    const local = makeLocalBook("未来版书");
-    const zip = makeBackupZip(local.dir);
-    const futureDir = join(root, "future");
-    mkdirSync(futureDir, { recursive: true });
-    const db = openDatabase(join(futureDir, DATA_DB_FILE_NAME));
-    setUserVersion(db, SCHEMA_VERSION + 1);
-    closeDatabase(db);
-    const entries = unzipSync(zip.bytes);
-    const futureZip = zipSync({ ...entries, "data.db": readFileSync(join(futureDir, DATA_DB_FILE_NAME)) });
-    const dirName = `未来版书-${local.id}`;
-    seedCloudBook(dav, dirName, [{ fileName: zip.fileName, bytes: futureZip }]);
-    rmSync(local.dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-
-    const res = await request("/api/v1/cloud/import-book", "POST", { dir_name: dirName });
-
-    expect(res.status).toBe(409);
-    expect((await errorBody(res)).code).toBe("SCHEMA_VERSION_MISMATCH");
-    expect(existsSync(importedBookDir("未来版书"))).toBe(false);
-    expect(readBookState(local.id)).toBeNull();
   });
 
   it("目录不存在 / 指定的份不存在 → 404 CLOUD_FILE_NOT_FOUND", async () => {

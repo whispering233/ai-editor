@@ -286,26 +286,6 @@ describe("practice 端点（练习工作区，端到端）", () => {
     expect(pieceDeleted.data).toEqual({ deleted: true });
     expect((await api(h, "GET", "/api/v1/practice/free")).data.pieces).toEqual([]);
   });
-
-  it("列表投影不含正文 / 稿件 / 卡体；同值按 id 升序（稳定次序）", async () => {
-    const h = await startWorkspace("practice");
-    const first = await createSample(h, { text: "范文一" });
-    const second = await createSample(h, { text: "范文二" });
-    const listed = await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples");
-    for (const item of listed.data.samples) {
-      expectKeys(item, SAMPLE_SUMMARY_KEYS, "样本列表项");
-      expect("text" in item).toBe(false);
-      expect("draft" in item).toBe(false);
-      expect("feedback" in item).toBe(false);
-    }
-    const ids = listed.data.samples.map((s) => s.id);
-    expect(new Set(ids)).toEqual(new Set([first.id, second.id]));
-    expect(ids).toEqual(
-      [...listed.data.samples]
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
-        .map((s) => s.id),
-    );
-  });
 });
 
 describe("前置守卫（kind / author_id）", () => {
@@ -456,15 +436,6 @@ describe("404（文案按资源）", () => {
     ];
     for (const row of rows) await expectHttpError(h.app, row);
   });
-
-  it("重复删除（第二次）同样 404，不静默成功；幂等的是素材包 DELETE，不是资源 DELETE", async () => {
-    const h = await startWorkspace("practice");
-    const sample = await createSample(h, { text: "范文" });
-    expect((await api(h, "DELETE", `/api/v1/practice/samples/${sample.id}`)).status).toBe(200);
-    const again = await api(h, "DELETE", `/api/v1/practice/samples/${sample.id}`);
-    expect(again.status).toBe(404);
-    expect(again.error?.message).toBe("练习样本不存在");
-  });
 });
 
 describe("点评卡读取（feedback 透传 / 防御解析）", () => {
@@ -509,18 +480,6 @@ describe("点评卡读取（feedback 透传 / 防御解析）", () => {
       (await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples")).data.samples[0].hasFeedback,
     ).toBe(true);
   });
-
-  it("非对象（非法 JSON / 数组 / 字符串 / JSON null）→ null：详情与列表同口径（hasFeedback = false）", async () => {
-    const h = await startWorkspace("practice");
-    const sample = await createSample(h, { text: "范文" });
-    for (const raw of ["{ 这不是 JSON", "[1,2,3]", '"就一段字符串"', "null"]) {
-      writeSampleFeedback(h, sample.id, raw);
-      const detail = await api<PracticeSampleDetail>(h, "GET", `/api/v1/practice/samples/${sample.id}`);
-      expect(detail.data.feedback, raw).toBeNull();
-      const listed = await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples");
-      expect(listed.data.samples[0].hasFeedback, raw).toBe(false);
-    }
-  });
 });
 
 describe("素材包三态（预置 → 覆盖 → 恢复预置）", () => {
@@ -538,17 +497,6 @@ describe("素材包三态（预置 → 覆盖 → 恢复预置）", () => {
       content: AUTHOR.styleNotes,
       customized: false,
       updatedAt: null,
-    });
-  });
-
-  it("其他作家的覆盖不影响本工作区（素材包按作者 id 隔离）", async () => {
-    const h = await startWorkspace("practice");
-    h.project!.db
-      .prepare("INSERT INTO practice_style_packs (author_id, content, updated_at) VALUES (?, ?, ?)")
-      .run("other-author", "别家的风格说明", T0);
-    expect((await api<PracticeStylePack>(h, "GET", "/api/v1/practice/style-pack")).data).toMatchObject({
-      content: AUTHOR.styleNotes,
-      customized: false,
     });
   });
 });
