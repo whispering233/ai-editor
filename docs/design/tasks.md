@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T01 清理真死代码
-- **目标**：零引用的 `findOutlineNodeTitle`/`findNodeInTree` 与 `CompletionStopGuard` 两个未用 getter 删除，行为不变，净减 > 0。
-- **改动范围**：`packages/client/src/stores/project.ts`、`packages/server/src/inline-completion.ts`；不改测试、公开包 API 与文档。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm lint` 通过；`pnpm --filter @whispering233/ai-editor-client test` 与 `pnpm --filter @whispering233/ai-editor-server exec vitest run src/routes/chat-completion.test.ts` 通过（Windows 既有平台红按 `docs/design/build.md` 逐条记录、不新增红）。
-  3. 源码检索确认无残留引用；无新增注释。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11。
-
 ### T02 tools 测试低风险整理（helper/compact）
 - **目标**：tools 测试的局部 `makeCtx` 与重复 compact fixture 收编，测试语义不变，净减 > 0。
 - **改动范围**：`packages/tools/src/test-support/index.ts`、`packages/tools/src/test-support/outline-compact.ts`（删除）、`packages/tools/src/**/*.test.ts`（移除局部 `makeCtx` 与 compact 引用）、`docs/design/build.md`（仅同步 test-support 登记表）。
@@ -229,7 +218,7 @@
 ### T21 跨包重复 import 合并（收口前）
 - **目标**：合并 `packages/*/src` 中同一模块的多条重复 `import` 语句，不改变任何逻辑/类型/行为，净减 > 0。
 - **改动范围**：`packages/*/src/**/*.{ts,tsx}`（仅同一模块重复 import 语句合并）；不改 `docs/`、测试断言与 `dist`。
-- **依赖**：T01–T20
+- **依赖**：T02–T20
 - **验收**：
   1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
   2. `pnpm -r build && pnpm typecheck && pnpm lint && pnpm -r --workspace-concurrency=1 test` 通过（Windows 既有平台红按 `docs/design/build.md` 逐条记录、不新增红）。
