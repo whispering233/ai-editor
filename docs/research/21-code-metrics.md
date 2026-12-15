@@ -199,3 +199,21 @@
 
 1. **`asRecord` 两份本地副本不排除数组，shared `isRecord` 排除数组** ⇒ 合并是行为变化，不是纯重构，逐调用点确认。
 2. **`messageOf` 有 8 份但不是同形**：6 份是 `(err, fallback)`（`components/debug/*` 与 `components/settings/*`），2 份是单参 `(err)`（`lib/reference-source.ts`、`server/routes/settings.ts`）且语义不同（`String(err)` vs 固定文案）⇒ 只能收前 6 份，后 2 份保留。
+
+## 10. 2026-12 复核与无损池口径
+
+**基线（2026-12-16，main）**：`packages/*/src` 的 `*.ts` / `*.tsx` / `*.css` = **162,021 行 / 1,004 文件**（生产 77,779【含 `test-support` 734】 / 测试 83,823 / CSS 419），3% = **4,861 行**；`scripts/` 798 行与 `docs/` 契约不计入。§7 的注释零容忍已落地，注释侧可减 ≈ 0。
+
+**裁定复核**：§9 的「3% 不可达」结论维持。重新测量确认的跨文件重复池（与 `docs/ui/DESIGN.md` / `docs/design/build.md` 冲突或无净收益的项不列入）：
+
+| 池 | 重测证据 | 可搬量 / excess | 预计净减 | 说明 |
+| :--- | :--- | ---: | ---: | :--- |
+| 测试逐字重复 helper | tools：`seedOutlineTree` 27 行×8、24 行×4、26 行×2（tools 副本；另 2 份同形副本在 db（db 共 3 份），不可跨包共享），`softDeleteNode` 7 行×3、8 行×9；server：`readSseFrames` 27×2、`standardOutline` 24×2、`makeConfig` 11×2、`trySymlink` 10×2、`writeChapterText` 9×2、`threeFileSha256` 8×2、`waitFor` 7×2 等 | tools excess 365；server excess ≈106 | tools ≈300–340；server ≈80–100 | 只合并逐字相同族；不跨包 import 源码；按 `build.md` 拆 `test-support/*.ts`（每文件 ≤80 行、每导出 ≤2 参数、禁布尔/枚举分支） |
+| 测试 setup / temp 样板 | `routes/project.test.ts` 多处相邻 `makeTmpDir() + setProjectRoot(root)`（拟新增 `makeRoot`）；`backup.test.ts` restore 请求块；`chat.test.ts` / `chat-completion.test.ts` / `chat-runtime.test.ts` 的 `createFauxEnv` / `createFauxModel` 定义；`outline-tree.test.ts` 手工 root 包装；`api.test.ts` success 包装；`character-detail.test.tsx` 的 `render` / `renderWith`；server 约 10 个单测手写 `mkdtemp + afterEach rmSync` 可改用 `tempDirs()` / `makeTempDir()`（排除 `beforeAll` HOME 等例外） | 逐项机械估算 | ≈110–190（setup ≈60–100 / temp ≈50–90） | 不把 `createFauxEnv()` 调用点提升为 `beforeEach`（会改 setup 时序）；client 不新建 test-support；仅保留逐文件实测净减为正的 helper |
+| 后端/共享生产小内核 | `db/storage/atomic.ts` 合并 `writeJsonAtomic` / `writeTextAtomic` 内部实现；`server/backup.ts` 与 `cloud/sync.ts` 的备份扫描 helper（仅在 server 内部收敛，不新增 db 导出）；`shared/types/api.ts` n≥3 重复字段序列；`tools/schemas/proposal.ts` 同形 schema；`tools/query/practice.ts` 同体查询；`tools/index.ts` 同模块 import 合并；`server/routes/entity.ts` 同形段（可回滚） | 逐项公式估算 | ≈90–130 | 不改公开包 API；保留 `backup.ts` 既有 `.restore-tmp`、无 `fsyncDir`、`prune` 不 stat / `list` 容错等行为差异 |
+| 客户端生产小池（核心 5 项） | `HookPanel` 字段表从 `detailFieldsForType("hook")` 派生；无项目空态 4 处；Markdown 导入前置流程 3 处；弹窗页脚/提交态合格项（例外保留）；字段控件三份收敛（逐项保持 rows / allowClear / tags suggestions / toggle 类差异） | 逐项公式估算 | ≈125–175 | 骨架屏收敛与 `DESIGN.md`「只承接卡形占位、入参只有 rows/className、人物页不用、行内骨架不进组件」直接冲突，不改视觉时净减 ≈0–5 且需改守卫/单测，排除；边际项（prefs store 抽取、BlockNote 插件工厂、confirmDiscard 文案）、§4 反例、§9 已否决项均排除 |
+| 死代码 / 注释 / CSS / 桌面端 | `knip --include-entry-exports`：1 未用导出 + 38 未用导出类型（≈42 行，属 shared 公开包 API 决策）；2 组重复 alias 净减 ≈0；client 无未用导出/文件；CSS 419 行受守卫；desktop 无跨文件重复 | 42（不选） | 0 | 公开包 API 不收紧；注释已归零；CSS/桌面端无可减项 |
+
+**外部与依赖审计结论**：`jscpd` 仅作按需重复审计（量 token 级 clone / 覆盖行而非净可删行，与 §3 自建脚本口径不可比；生产逐字重复实测 ≈24 行，宽松口径剔除 import 后 ≈331 行），不新增长期门禁/CI；`knip` 已接入，`ignoreExportsUsedInFile` 掩盖的导出面收窄属于 churn，不按减行做；已引入的 antd / @ant-design/x / @xyflow/react / BlockNote / Zod / Hono / Drizzle / TypeBox / Vitest 未发现净减为正的替换（`Dialog` 已是 antd `Modal` 薄壳；自建 `Popover` / `ContextMenu` / `SearchableSelect` / `TagsEditor` 受 portal 层级、交互语义与守卫约束，替换净行数 ≈0 或为负）；剩余 `it.each` 表化与 Zod 字段组合均只有约 0–30 行的净空间。不新增依赖、不做框架迁移。
+
+**本轮执行口径**：不把 3% 当硬指标，只做无损/低风险候选池；不重开 §5/§9 否决项、不删测试覆盖、不删功能、不改公开包 API、不压缩注释。范围 = 测试逐字 helper / setup / temp 样板 + 后端/共享生产小内核 + 客户端核心 5 项（字段控件、弹窗页脚、Markdown 导入、无项目空态、HookPanel 字段派生）；骨架屏收敛因与 `docs/ui/DESIGN.md` 契约冲突且无视觉变更时净收益 ≈0 而排除。按卡验收，无总行数硬下限：行为不变 + `pnpm -r build`（改 shared/db/tools 后先跑，下游读 dist）/ `pnpm typecheck` / 对应包测试 / `pnpm lint`；`pnpm typecheck` 不覆盖 `src/test-support/**` 与 `*.test.ts`，这些改动靠包测试 + lint 验证；UI 卡整页重载后浏览器核像素；源码守卫同步；Windows 本地既有红按基线记录；新增 test-support 模块同步登记到 `docs/design/build.md`。以 `git diff --numstat` 汇总实际净减，单卡净减 ≤0 或明显增加维护负担则回滚，不追加百分比守卫。预计合计约 705–935 行（区间估算，以实际 diff 为准）。
