@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T10 server 生产小内核收敛
-- **目标**：server 请求/JSON 读取/路由小重复段与云同步/自动推送小内核收编，行为与错误文案不变，净减 > 0。
-- **改动范围**：`packages/server/src/web-search.ts`、`fetch.ts`、`cloud/state.ts`、`last-project.ts`、`pi-agent-dir.ts`、`search-config.ts`、`debug.ts`、`routes/annotation.ts`、`routes/entity.ts`、`mentions.ts`、`backup.ts`、`cloud/sync.ts`、`routes/cloud.ts`、`cloud/auto-push.ts`、`routes/trash.ts`、`routes/chat.ts`；不改公开包 API、数据库结构与响应契约。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-server test && pnpm lint` 通过（Windows 既有平台红按基线记录、不新增红）。
-  3. 保留各点错误文案、软删章 200 空列表与 404 差异、备份命名/凭据守卫、JSON reader 对数组的原判定；无新增注释。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11。
-
 ### T11 客户端 rail 解析测试合表
 - **目标**：四个 rail 的解析防御套件收成共享表驱动，覆盖不降，净减 > 0。
 - **改动范围**：`packages/client/src/hooks/use-persisted-rail.test.ts`、`use-outline-rail.test.ts`、`use-deduction-rail.test.ts`、`use-setting-rail.test.ts`、`use-writing-rail.test.ts`。
