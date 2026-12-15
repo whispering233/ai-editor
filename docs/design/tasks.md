@@ -6,21 +6,10 @@
 
 ## 当前
 
-### T05 server 测试低风险整理（helper/fixture/setup）
-- **目标**：server 测试的重复 api helper、`openProject`/`makeTmpDir` 壳与 fixture 构造器收编，断言语义不变，净减 > 0。
-- **改动范围**：`packages/server/src/test-support/http.ts`、`packages/server/src/test-support/index.ts`、`packages/server/src/routes/deduction-drafts.test.ts`、`routes/deduction.test.ts`、`routes/practice.test.ts`、`routes/analysis.test.ts`、`routes/entity.test.ts`、`routes/hook.test.ts`、`routes/names.test.ts`、`routes/search.test.ts`、`routes/trash.test.ts`、`routes/writing-stats.test.ts`、`routes/delta.test.ts`、`routes/export-novel.test.ts`、`backup.test.ts`、`packages/server/src/consistency.test.ts`、`index.test.ts`、`last-project.test.ts`、`project-context.test.ts`、`routes/project.test.ts`；不改生产代码与既有测试断言。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-server test && pnpm lint` 通过（Windows 既有平台红按 `docs/design/build.md` 逐条记录、不新增红）。
-  3. 不新建 test-support 模块；`http.ts` 保持在 80 行内且不引入布尔/枚举分流 helper；无新增注释。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11、`docs/design/build.md`「测试装配（test-support）」。
-
 ### T06 server 跨层重复行为测试删除 A（审批卡）
 - **目标**：删除 project/relation/entity/delta/outline/backup/project-context 路由测试中已由下层完整覆盖的重复行为断言，每模块保留 HTTP 映射/参数透传/错误码代表断言，净减 > 0。
 - **改动范围**：`packages/server/src/routes/project.test.ts`、`routes/relation.test.ts`、`routes/entity.test.ts`、`routes/delta.test.ts`、`routes/outline.test.ts`、`backup.test.ts`、`project-context.test.ts`；不改生产代码。
-- **依赖**：T05
+- **依赖**：无
 - **验收**：
   1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
   2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-server test && pnpm lint` 通过（Windows 既有平台红按基线记录、不新增红）。
@@ -31,7 +20,7 @@
 ### T07 server 跨层重复行为测试删除 B（审批卡）
 - **目标**：删除 manuscript/practice/annotation/trash/export-novel/cloud 测试中已由下层完整覆盖的重复行为断言，每模块保留 HTTP 映射/参数透传/错误码代表断言，净减 > 0。
 - **改动范围**：`packages/server/src/routes/manuscript.test.ts`、`routes/practice.test.ts`、`routes/annotation.test.ts`、`routes/trash.test.ts`、`routes/export-novel.test.ts`、`routes/cloud.test.ts`、`routes/cloud-remote-books.test.ts`、`cloud/webdav.integration.test.ts`；不改生产代码。
-- **依赖**：T05
+- **依赖**：无
 - **验收**：
   1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
   2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-server test && pnpm lint` 通过（Windows 既有平台红按基线记录、不新增红）。
