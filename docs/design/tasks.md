@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T03 server 单文件 setup 模板收敛
-- **目标**：`project.test.ts` 的相邻 `makeTmpDir() + setProjectRoot(root)` 收敛为 `makeRoot()`；`backup.test.ts` 的 restore 请求块按实测提炼 helper；仅保留净减为正的模板
-- **改动范围**：`packages/server/src/routes/project.test.ts`、`packages/server/src/backup.test.ts`
-- **依赖**：无
-- **验收**：
-  1. 验证命令同 T02 口径无新增失败；`makeRoot()` 仍经 `tempDirs()` 清理，断言与请求时序不变
-  2. 只做逐字/机械重复块，不提升 `createFauxEnv` 或其他 setup；`git diff --numstat` 净减 > 0（否则回滚该辅助改动）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10
-
 ### T04 server 单测 temp 样板收敛
 - **目标**：server 非 harness 单测手写 `mkdtempSync + afterEach rmSync` 样板改用 `tempDirs()` / `makeTempDir()`；保留文件 `afterEach` 的 `closeProject`、env 恢复、Dav 关闭与 `lifecycle.ts` 的 LIFO 顺序
 - **改动范围**：`packages/server/src/test-support/**`（如需补充导出）、`packages/server/src/chat-context.test.ts`、`chat-runtime.test.ts`（仅并发 prompt 用例的 base 临时目录块）、`consistency.test.ts`、`debug.test.ts`、`last-project.test.ts`、`pi-agent-dir.test.ts`、`prompts-config.test.ts`、`publish-scripts.test.ts`、`search-config.test.ts`、`web-search.test.ts`（仅用例内 try/finally 目录）、`cloud/webdav.integration.test.ts`（仅 root 临时目录块）
@@ -127,7 +117,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T03、T04、T05、T06、T07、T08、T09、T10、T11、T12、T13、T14
+- **依赖**：T04、T05、T06、T07、T08、T09、T10、T11、T12、T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报

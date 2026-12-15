@@ -162,6 +162,14 @@ afterEach(() => {
   setProjectRoot(null);
 });
 
+function restoreBackup(app: Hono, fileName: string): Promise<Response> {
+  return app.request("/api/v1/project/backup/restore", {
+    method: "POST",
+    headers: HOST_HEADERS,
+    body: JSON.stringify({ fileName }),
+  });
+}
+
 describe("maybeAutoBackup（有变更才备份）", () => {
   it(".backups/ 为空 → 备份；随后无变更 → 跳过（不产生垃圾备份）", async () => {
     const dir = makeProjectDir({ ...makeConfig("proj-m", "变更判定"), backup_frequency_minutes: 5 });
@@ -442,11 +450,7 @@ describe("GET /project/backups 与 POST /project/backup", () => {
     expect(existsSync(join(dir, BACKUPS_DIR_NAME, manual.fileName))).toBe(true);
 
     expect(listBackups(getCurrentProject()!).map((b) => b.fileName)).toContain(manual.fileName);
-    const restored = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify({ fileName: manual.fileName }),
-    });
+    const restored = await restoreBackup(app, manual.fileName);
     expect(restored.status).toBe(200);
 
     const auto = writeBackup(getCurrentProject()!, { kind: "auto" });
@@ -559,11 +563,7 @@ describe("GET /project/backups 与 POST /project/backup", () => {
       body: JSON.stringify({ fileName: "20260813-101500000-手动-设备-人物0-设定0-章0.zip", name: "新名" }),
     });
     expect(renameRes.status).toBe(409);
-    const restoreRes = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: "x.zip" }),
-    });
+    const restoreRes = await restoreBackup(app, "x.zip");
     expect(restoreRes.status).toBe(409);
   });
 });
@@ -761,11 +761,7 @@ describe("POST /project/backup/restore", () => {
     writeProjectFile(dir, { ...makeConfig("proj-r", "恢复书"), language: "en" });
     writeOutlineFile(dir, changedOutline);
 
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: bkp.fileName }),
-    });
+    const res = await restoreBackup(app, bkp.fileName);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data).toEqual({
@@ -804,11 +800,7 @@ describe("POST /project/backup/restore", () => {
     writeRawBackupFile(dir, fileName, bookZipBytes(srcDir));
 
     const before = threeFileSha256(dir);
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName }),
-    });
+    const res = await restoreBackup(app, fileName);
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error.code).toBe("KIND_MISMATCH");
@@ -831,11 +823,7 @@ describe("POST /project/backup/restore", () => {
     const bkp = writeBackup(project);
     writeProjectFile(dir, { ...(readProjectFile(dir) as ProjectFileConfig), language: "en" });
 
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: bkp.fileName }),
-    });
+    const res = await restoreBackup(app, bkp.fileName);
     expect(res.status).toBe(200);
     expect(readProjectFile(dir)?.language).toBe("zh");
     expect(readProjectFile(dir)?.kind).toBe("novel");
@@ -859,11 +847,7 @@ describe("POST /project/backup/restore", () => {
     writeRawBackupFile(dir, fileName, bookZipBytes(srcDir));
 
     const before = threeFileSha256(dir);
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName }),
-    });
+    const res = await restoreBackup(app, fileName);
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error.code).toBe("KIND_MISMATCH");
@@ -885,11 +869,7 @@ describe("POST /project/backup/restore", () => {
     mkdirSync(backupsDirA, { recursive: true });
     copyFileSync(join(dirB, BACKUPS_DIR_NAME, bkpB.fileName), join(backupsDirA, bkpB.fileName));
 
-    const res = await buildApp().request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: bkpB.fileName }),
-    });
+    const res = await restoreBackup(buildApp(), bkpB.fileName);
     expect(res.status).toBe(200);
     expect(readProjectFile(dirA)?.id).toBe("proj-A");
     expect(readProjectFile(dirA)?.name).toBe(basename(dirA));
@@ -912,11 +892,7 @@ describe("POST /project/backup/restore", () => {
     mkdirSync(backupsDirA, { recursive: true });
     copyFileSync(join(dirB, BACKUPS_DIR_NAME, bkpB.fileName), join(backupsDirA, bkpB.fileName));
 
-    const res = await buildApp().request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: bkpB.fileName }),
-    });
+    const res = await restoreBackup(buildApp(), bkpB.fileName);
     expect(res.status).toBe(200);
 
     const dbA = openDatabase(join(dirA, DATA_DB_FILE_NAME));
@@ -935,11 +911,7 @@ describe("POST /project/backup/restore", () => {
     const project = getCurrentProject() as NonNullable<ReturnType<typeof getCurrentProject>>;
     const bkp = writeBackup(project);
 
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: bkp.fileName }),
-    });
+    const res = await restoreBackup(app, bkp.fileName);
     expect(res.status).toBe(200);
     expect(readLegacySessionLines(dir, "sess_1").map((r) => r.id)).toEqual(["m-1"]);
   });
@@ -966,11 +938,7 @@ describe("POST /project/backup/restore", () => {
     const dir = makeProjectDir(makeConfig("proj-x", "穿越"));
     const { app } = await openProject(dir);
     for (const bad of ["../20260813-101500.zip", "a/20260813-101500.zip", "..\\20260813-101500.zip", "20260813-101500.zip/..", ""]) {
-      const res = await app.request("/api/v1/project/backup/restore", {
-        method: "POST",
-        headers: HOST_HEADERS,
-        body: JSON.stringify({ fileName: bad }),
-      });
+      const res = await restoreBackup(app, bad);
       expect(res.status).toBe(400);
       expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
     }
@@ -979,11 +947,7 @@ describe("POST /project/backup/restore", () => {
   it("格式合法但备份不存在 → 404 VALIDATION_ERROR", async () => {
     const dir = makeProjectDir(makeConfig("proj-404", "缺失"));
     const { app } = await openProject(dir);
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: "20260813-101500000-自动-设备-人物0-设定0-章0.zip" }),
-    });
+    const res = await restoreBackup(app, "20260813-101500000-自动-设备-人物0-设定0-章0.zip");
     const body = await res.json();
     expect(res.status).toBe(404);
     expect(body.error.code).toBe("VALIDATION_ERROR");
@@ -1000,11 +964,7 @@ describe("POST /project/backup/restore", () => {
 
     const outlineBefore = readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8");
     const configBefore = readFileSync(join(dir, PROJECT_FILE_NAME), "utf8");
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: "20260813-101500000-自动-设备-人物0-设定0-章0.zip" }),
-    });
+    const res = await restoreBackup(app, "20260813-101500000-自动-设备-人物0-设定0-章0.zip");
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toContain("缺少文件");
     expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineBefore);
@@ -1030,11 +990,7 @@ describe("POST /project/backup/restore", () => {
 
     const outlineBefore = readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8");
     const configBefore = readFileSync(join(dir, PROJECT_FILE_NAME), "utf8");
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: "20260813-101500000-自动-设备-人物0-设定0-章0.zip" }),
-    });
+    const res = await restoreBackup(app, "20260813-101500000-自动-设备-人物0-设定0-章0.zip");
     const body = await res.json();
     expect(res.status).toBe(409);
     expect(body.error.code).toBe("SCHEMA_VERSION_MISMATCH");
@@ -1054,11 +1010,7 @@ describe("POST /project/backup/restore", () => {
     expect(bkp.fileName).toMatch(/^\d{8}-\d{9}-自动-.+-定稿前-人物\d+-设定\d+-章\d+\.zip$/);
 
     writeProjectFile(dir, { ...readProjectFile(dir)!, language: "en" });
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: bkp.fileName }),
-    });
+    const res = await restoreBackup(app, bkp.fileName);
     expect(res.status).toBe(200);
     expect(readProjectFile(dir)?.language).toBe("zh");
   });
@@ -1072,11 +1024,7 @@ describe("POST /project/backup/restore", () => {
     renameSync(join(dir, BACKUPS_DIR_NAME, bkp.fileName), join(dir, BACKUPS_DIR_NAME, legacyName));
 
     writeProjectFile(dir, { ...readProjectFile(dir)!, language: "en" });
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: legacyName }),
-    });
+    const res = await restoreBackup(app, legacyName);
     expect(res.status).toBe(400);
     expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
     expect(readProjectFile(dir)?.language).toBe("en");
@@ -1277,11 +1225,7 @@ describe("sessions/ 纯本地目录", () => {
       }),
     );
 
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: legacyName }),
-    });
+    const res = await restoreBackup(app, legacyName);
     expect(res.status).toBe(200);
 
     expect(readFileSync(join(legacySessionsDir(dir), "sess_same.jsonl")).equals(beforeSame)).toBe(true);
@@ -1336,11 +1280,7 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
     mkdirSync(join(dir, BACKUPS_DIR_NAME), { recursive: true });
     writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir));
 
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName }),
-    });
+    const res = await restoreBackup(app, fileName);
 
     expect(res.status).toBe(200);
     expect(readAgentsFile(dir)).toBeNull();
@@ -1366,11 +1306,7 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
       }),
     );
 
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName }),
-    });
+    const res = await restoreBackup(app, fileName);
 
     expect(res.status).toBe(200);
     expect(readAgentsFile(dst)).toBe("包内规则\n");
@@ -1383,11 +1319,7 @@ describe("项目规则随包搬运（AGENTS.md）", () => {
     mkdirSync(join(dir, BACKUPS_DIR_NAME), { recursive: true });
     writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir));
 
-    const res = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName }),
-    });
+    const res = await restoreBackup(app, fileName);
 
     expect(res.status).toBe(200);
     expect(readAgentsFile(dir)).toBeNull();
@@ -1448,21 +1380,13 @@ describe("书级提示词随包搬运（prompts.json）", () => {
         [PROMPTS]: readFileSync(join(src, PROMPTS)),
       }),
     );
-    const restored = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: withPrompts }),
-    });
+    const restored = await restoreBackup(app, withPrompts);
     expect(restored.status).toBe(200);
     expect(JSON.parse(readFileSync(join(dst, PROMPTS), "utf8")).prompts).toEqual({ novel: "包内提示词" });
 
     const noPrompts = fakeBackupName(22);
     writeFileSync(join(dst, BACKUPS_DIR_NAME, noPrompts), bookZipBytes(dst));
-    const restoredOld = await app.request("/api/v1/project/backup/restore", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: noPrompts }),
-    });
+    const restoredOld = await restoreBackup(app, noPrompts);
     expect(restoredOld.status).toBe(200);
     expect(existsSync(join(dst, PROMPTS))).toBe(false);
   });
@@ -1476,11 +1400,7 @@ describe("书级提示词随包搬运（prompts.json）", () => {
 
     const chat = beginActiveChat(dir);
     try {
-      const res = await app.request("/api/v1/project/backup/restore", {
-        method: "POST",
-        headers: HOST_HEADERS,
-        body: JSON.stringify({ fileName }),
-      });
+      const res = await restoreBackup(app, fileName);
       expect(res.status).toBe(409);
       expect((await res.json()).error.code).toBe("CHAT_BUSY");
     } finally {
