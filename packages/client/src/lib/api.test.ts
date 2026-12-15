@@ -102,6 +102,16 @@ function mockOk(data: unknown, status = 200) {
   return mockFetchOnce({ status, body: { success: true, data } });
 }
 
+function mockApiError(code: string, message: string, status = 400) {
+  mockFetchOnce({ status, body: { success: false, error: { code, message } } });
+}
+
+function mockFetchThrow(message = "Failed to fetch") {
+  globalThis.fetch = vi.fn(async () => {
+    throw new TypeError(message);
+  }) as unknown as typeof fetch;
+}
+
 function expectRequest(
   calls: Array<{ url: string; init?: RequestInit }>,
   expected: { url: string; method?: string; body?: unknown },
@@ -132,10 +142,7 @@ describe("章正文端点（docs/api/110-api-manuscript.md）", () => {
   });
 
   it("getManuscript：404 OUTLINE_NODE_NOT_FOUND → ApiError code 透传（页面 404 态）", async () => {
-    mockFetchOnce({
-      status: 404,
-      body: { success: false, error: { code: "OUTLINE_NODE_NOT_FOUND", message: "大纲节点不存在" } },
-    });
+    mockApiError("OUTLINE_NODE_NOT_FOUND", "大纲节点不存在", 404);
     await expect(getManuscript("ch-x")).rejects.toMatchObject({ code: "OUTLINE_NODE_NOT_FOUND" });
   });
 
@@ -170,10 +177,7 @@ describe("章正文端点（docs/api/110-api-manuscript.md）", () => {
   });
 
   it("saveManuscript：409 DOCUMENT_STALE → ApiError code 透传（冲突对话框分支）", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: { success: false, error: { code: "DOCUMENT_STALE", message: "正文已被其他窗口修改" } },
-    });
+    mockApiError("DOCUMENT_STALE", "正文已被其他窗口修改", 409);
     await expect(saveManuscript("ch-1", { content: "[{}]" })).rejects.toMatchObject({
       code: "DOCUMENT_STALE",
     });
@@ -200,10 +204,7 @@ describe("createProject（POST /api/v1/project/create）", () => {
   });
 
   it("409 PROJECT_ALREADY_EXISTS → 抛 ApiError（code 透传）", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: { success: false, error: { code: "PROJECT_ALREADY_EXISTS", message: "目录已是项目" } },
-    });
+    mockApiError("PROJECT_ALREADY_EXISTS", "目录已是项目", 409);
     await expect(createProject("/tmp/p")).rejects.toMatchObject({
       code: "PROJECT_ALREADY_EXISTS",
       message: "目录已是项目",
@@ -212,22 +213,23 @@ describe("createProject（POST /api/v1/project/create）", () => {
 });
 
 describe("openProject（POST /api/v1/project/open）", () => {
+  const openConfig = {
+    id: "proj-1",
+    name: "我的小说",
+    language: "zh",
+    schemaVersion: 1,
+    currentPosition: null,
+    deductionNodes: [],
+    createdAt: "2026-08-01T10:00:00Z",
+    updatedAt: "2026-08-01T10:00:00Z",
+  };
+
   it("请求 body { path }；响应透传 config 与 rebuilt/fromVersion", async () => {
-    const config = {
-      id: "proj-1",
-      name: "我的小说",
-      language: "zh",
-      schemaVersion: 1,
-      currentPosition: null,
-      deductionNodes: [],
-      createdAt: "2026-08-01T10:00:00Z",
-      updatedAt: "2026-08-01T10:00:00Z",
-    };
-    const calls = mockOk({
+        const calls = mockOk({
           id: "proj-1",
           name: "我的小说",
           language: "zh",
-          config,
+          config: openConfig,
           rebuilt: true,
           fromVersion: 0,
         });
@@ -239,21 +241,11 @@ describe("openProject（POST /api/v1/project/open）", () => {
   });
 
   it("响应透传 migrated 附加字段（前向迁移自动升级提示，与 rebuilt 互斥）", async () => {
-    const config = {
-      id: "proj-1",
-      name: "我的小说",
-      language: "zh",
-      schemaVersion: 1,
-      currentPosition: null,
-      deductionNodes: [],
-      createdAt: "2026-08-01T10:00:00Z",
-      updatedAt: "2026-08-01T10:00:00Z",
-    };
-    mockOk({
+        mockOk({
           id: "proj-1",
           name: "我的小说",
           language: "zh",
-          config,
+          config: openConfig,
           migrated: true,
           fromVersion: 0,
         });
@@ -264,10 +256,7 @@ describe("openProject（POST /api/v1/project/open）", () => {
   });
 
   it("400 INVALID_PROJECT_PATH → 抛 ApiError", async () => {
-    mockFetchOnce({
-      status: 400,
-      body: { success: false, error: { code: "INVALID_PROJECT_PATH", message: "路径不存在" } },
-    });
+    mockApiError("INVALID_PROJECT_PATH", "路径不存在");
     await expect(openProject("/nope")).rejects.toMatchObject({ code: "INVALID_PROJECT_PATH" });
   });
 });
@@ -349,13 +338,7 @@ describe("deleteProject（POST /api/v1/project/delete）", () => {
   });
 
   it("409 CLOUD_CONFLICT → 抛 ApiError（框内走 force 分支的依据）", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: {
-        success: false,
-        error: { code: "CLOUD_CONFLICT", message: "云端已有更新的备份（x.zip）" },
-      },
-    });
+    mockApiError("CLOUD_CONFLICT", "云端已有更新的备份（x.zip）", 409);
     await expect(deleteProject({ path: "/p/books/书1" })).rejects.toMatchObject({
       code: "CLOUD_CONFLICT",
     });
@@ -387,9 +370,7 @@ describe("settings/llm 端点", () => {
   });
 
   it("网络失败 → 抛 CLIENT_NETWORK_ERROR", async () => {
-    globalThis.fetch = vi.fn(async () => {
-      throw new TypeError("fetch failed");
-    }) as unknown as typeof fetch;
+    mockFetchThrow("fetch failed");
     await expect(getSettingsLlm()).rejects.toMatchObject({ code: CLIENT_NETWORK_ERROR });
     try {
       await getSettingsLlm();
@@ -432,13 +413,7 @@ describe("大纲端点（严格三层）", () => {
       title: "新场景",
       parent_id: "ch-1",
     });
-    mockFetchOnce({
-      status: 400,
-      body: {
-        success: false,
-        error: { code: "VALIDATION_ERROR", message: "parent_id is required" },
-      },
-    });
+    mockApiError("VALIDATION_ERROR", "parent_id is required");
     await expect(
       createOutlineNode({ type: "scene", title: "x", parent_id: "" }),
     ).rejects.toMatchObject({
@@ -502,13 +477,7 @@ describe("回收站端点", () => {
   });
 
   it("restoreOutlineNode：409 OUTLINE_ANCESTOR_DELETED → ApiError（祖先软删提示）", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: {
-        success: false,
-        error: { code: "OUTLINE_ANCESTOR_DELETED", message: "存在软删祖先" },
-      },
-    });
+    mockApiError("OUTLINE_ANCESTOR_DELETED", "存在软删祖先", 409);
     await expect(restoreOutlineNode("ch-3")).rejects.toMatchObject({
       code: "OUTLINE_ANCESTOR_DELETED",
     });
@@ -603,10 +572,7 @@ describe("实体端点", () => {
     const res = await deleteEntity("location", "loc-1");
     expect(res.cascaded).toEqual({ relations: 3, deltas: 1 });
     expectRequest(calls, { url: "/api/v1/entity/location/loc-1", method: "DELETE" });
-    mockFetchOnce({
-      status: 404,
-      body: { success: false, error: { code: "ENTITY_NOT_FOUND", message: "不存在" } },
-    });
+    mockApiError("ENTITY_NOT_FOUND", "不存在", 404);
     await expect(deleteEntity("location", "loc-999")).rejects.toMatchObject({
       code: "ENTITY_NOT_FOUND",
     });
@@ -662,10 +628,7 @@ describe("关系端点", () => {
       target_id: "hook-1",
       relation_type: "plants",
     });
-    mockFetchOnce({
-      status: 409,
-      body: { success: false, error: { code: "RELATION_EXISTS", message: "已存在" } },
-    });
+    mockApiError("RELATION_EXISTS", "已存在", 409);
     await expect(
       createRelation({
         source_type: "character",
@@ -681,10 +644,7 @@ describe("关系端点", () => {
     const calls = mockOk({ deleted: true });
     await expect(deleteRelation("rel-1")).resolves.toEqual({ deleted: true });
     expectRequest(calls, { url: "/api/v1/relation/rel-1", method: "DELETE" });
-    mockFetchOnce({
-      status: 404,
-      body: { success: false, error: { code: "RELATION_NOT_FOUND", message: "不存在" } },
-    });
+    mockApiError("RELATION_NOT_FOUND", "不存在", 404);
     await expect(deleteRelation("rel-999")).rejects.toMatchObject({ code: "RELATION_NOT_FOUND" });
   });
 
@@ -697,10 +657,7 @@ describe("关系端点", () => {
     const empty = mockOk({ updated: true });
     await updateRelationMeta("rel-1", {});
     expect(JSON.parse(String(empty[0].init?.body))).toEqual({ metadata: {} });
-    mockFetchOnce({
-      status: 404,
-      body: { success: false, error: { code: "RELATION_NOT_FOUND", message: "不存在" } },
-    });
+    mockApiError("RELATION_NOT_FOUND", "不存在", 404);
     await expect(updateRelationMeta("rel-999", {})).rejects.toMatchObject({
       code: "RELATION_NOT_FOUND",
     });
@@ -729,10 +686,7 @@ describe("delta 端点", () => {
     const res = await getDeltasByNode("sc-37");
     expect(res).toEqual(body);
     expectRequest(calls, { url: "/api/v1/delta/node/sc-37", method: "GET" });
-    mockFetchOnce({
-      status: 404,
-      body: { success: false, error: { code: "OUTLINE_NODE_NOT_FOUND", message: "节点不存在" } },
-    });
+    mockApiError("OUTLINE_NODE_NOT_FOUND", "节点不存在", 404);
     await expect(getDeltasByNode("sc-999")).rejects.toMatchObject({
       code: "OUTLINE_NODE_NOT_FOUND",
     });
@@ -770,10 +724,7 @@ describe("delta 端点", () => {
   });
 
   it("computeDeltaState：404 OUTLINE_NODE_NOT_FOUND（at_node 已 purge）→ ApiError", async () => {
-    mockFetchOnce({
-      status: 404,
-      body: { success: false, error: { code: "OUTLINE_NODE_NOT_FOUND", message: "节点不存在" } },
-    });
+    mockApiError("OUTLINE_NODE_NOT_FOUND", "节点不存在", 404);
     await expect(
       computeDeltaState({ target_type: "character", target_id: "char-3", at_node_id: "sc-999" }),
     ).rejects.toMatchObject({ code: "OUTLINE_NODE_NOT_FOUND" });
@@ -811,10 +762,7 @@ describe("delta 端点", () => {
       changes: [{ field: "status", op: "update", from: "活跃", to: "中立" }],
       description: "张三获得断剑认可",
     });
-    mockFetchOnce({
-      status: 404,
-      body: { success: false, error: { code: "OUTLINE_NODE_NOT_FOUND", message: "节点不存在" } },
-    });
+    mockApiError("OUTLINE_NODE_NOT_FOUND", "节点不存在", 404);
     await expect(
       createDelta({
         node_id: "sc-999",
@@ -837,26 +785,14 @@ describe("提案确认/拒绝", () => {
   });
 
   it("confirmProposal：409 PROPOSAL_STALE → ApiError 透传（前端标 stale 引导重新生成）", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: {
-        success: false,
-        error: { code: "PROPOSAL_STALE", message: "提案引用对象已变化: entity char-9" },
-      },
-    });
+    mockApiError("PROPOSAL_STALE", "提案引用对象已变化: entity char-9", 409);
     await expect(confirmProposal("prop-1")).rejects.toMatchObject({ code: "PROPOSAL_STALE" });
   });
 
   it("confirmProposal：404 PROPOSAL_NOT_FOUND / 409 PROPOSAL_PROJECT_MISMATCH → ApiError 透传", async () => {
-    mockFetchOnce({
-      status: 404,
-      body: { success: false, error: { code: "PROPOSAL_NOT_FOUND", message: "不存在" } },
-    });
+    mockApiError("PROPOSAL_NOT_FOUND", "不存在", 404);
     await expect(confirmProposal("prop-1")).rejects.toMatchObject({ code: "PROPOSAL_NOT_FOUND" });
-    mockFetchOnce({
-      status: 409,
-      body: { success: false, error: { code: "PROPOSAL_PROJECT_MISMATCH", message: "项目不一致" } },
-    });
+    mockApiError("PROPOSAL_PROJECT_MISMATCH", "项目不一致", 409);
     await expect(confirmProposal("prop-1")).rejects.toMatchObject({
       code: "PROPOSAL_PROJECT_MISMATCH",
     });
@@ -919,11 +855,7 @@ describe("exportProjectZip（GET /project/export：二进制 zip 与 JSON 错误
   });
 
   it("409 NO_PROJECT_OPEN（JSON 错误包裹）→ 抛 ApiError code 透传", async () => {
-    mockRawResponse(
-      JSON.stringify({ success: false, error: { code: "NO_PROJECT_OPEN", message: "未打开项目" } }),
-      409,
-      { "Content-Type": "application/json" },
-    );
+    mockApiError("NO_PROJECT_OPEN", "未打开项目", 409);
     await expect(exportProjectZip()).rejects.toMatchObject({
       code: "NO_PROJECT_OPEN",
       message: "未打开项目",
@@ -931,21 +863,12 @@ describe("exportProjectZip（GET /project/export：二进制 zip 与 JSON 错误
   });
 
   it("500 INTERNAL_ERROR（JSON 错误包裹）→ 抛 ApiError code 透传", async () => {
-    mockRawResponse(
-      JSON.stringify({
-        success: false,
-        error: { code: "INTERNAL_ERROR", message: "项目数据文件缺失" },
-      }),
-      500,
-      { "Content-Type": "application/json" },
-    );
+    mockApiError("INTERNAL_ERROR", "项目数据文件缺失", 500);
     await expect(exportProjectZip()).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
   });
 
   it("网络失败 → CLIENT_NETWORK_ERROR", async () => {
-    globalThis.fetch = vi.fn(async () => {
-      throw new TypeError("Failed to fetch");
-    }) as unknown as typeof fetch;
+    mockFetchThrow();
     await expect(exportProjectZip()).rejects.toMatchObject({ code: CLIENT_NETWORK_ERROR });
   });
 });
@@ -964,14 +887,7 @@ describe("exportNovelZip（GET /project/export-novel：与 exportProjectZip 同�
   });
 
   it("400 VALIDATION_ERROR（本书还没有章节）→ ApiError code 与 message 透传", async () => {
-    mockRawResponse(
-      JSON.stringify({
-        success: false,
-        error: { code: "VALIDATION_ERROR", message: "本书还没有章节" },
-      }),
-      400,
-      { "Content-Type": "application/json" },
-    );
+    mockApiError("VALIDATION_ERROR", "本书还没有章节");
     await expect(exportNovelZip()).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
       message: "本书还没有章节",
@@ -979,11 +895,7 @@ describe("exportNovelZip（GET /project/export-novel：与 exportProjectZip 同�
   });
 
   it("409 NO_PROJECT_OPEN（JSON 错误包裹）→ ApiError code 透传", async () => {
-    mockRawResponse(
-      JSON.stringify({ success: false, error: { code: "NO_PROJECT_OPEN", message: "未打开项目" } }),
-      409,
-      { "Content-Type": "application/json" },
-    );
+    mockApiError("NO_PROJECT_OPEN", "未打开项目", 409);
     await expect(exportNovelZip()).rejects.toMatchObject({ code: "NO_PROJECT_OPEN" });
   });
 
@@ -993,9 +905,7 @@ describe("exportNovelZip（GET /project/export-novel：与 exportProjectZip 同�
   });
 
   it("网络失败 → CLIENT_NETWORK_ERROR", async () => {
-    globalThis.fetch = vi.fn(async () => {
-      throw new TypeError("Failed to fetch");
-    }) as unknown as typeof fetch;
+    mockFetchThrow();
     await expect(exportNovelZip()).rejects.toMatchObject({ code: CLIENT_NETWORK_ERROR });
   });
 });
@@ -1034,23 +944,12 @@ describe("exportNovelTxt（GET /project/export-novel-txt：text/plain 分流 + l
   });
 
   it("400 VALIDATION_ERROR / KIND_MISMATCH（JSON 错误包裹）→ ApiError code 与 message 透传", async () => {
-    mockRawResponse(
-      JSON.stringify({ success: false, error: { code: "VALIDATION_ERROR", message: "本书还没有章节" } }),
-      400,
-      { "Content-Type": "application/json" },
-    );
+    mockApiError("VALIDATION_ERROR", "本书还没有章节");
     await expect(exportNovelTxt("preserve")).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
       message: "本书还没有章节",
     });
-    mockRawResponse(
-      JSON.stringify({
-        success: false,
-        error: { code: "KIND_MISMATCH", message: "该端点仅适用于小说工作区" },
-      }),
-      400,
-      { "Content-Type": "application/json" },
-    );
+    mockApiError("KIND_MISMATCH", "该端点仅适用于小说工作区");
     await expect(exportNovelTxt("preserve")).rejects.toMatchObject({ code: "KIND_MISMATCH" });
   });
 });
@@ -1079,11 +978,7 @@ describe("exportNovelDocx（GET /project/export-novel-docx：独立 MIME 白名�
   it("无 Content-Disposition → 回退 book.docx；JSON 错误包裹透传", async () => {
     mockRawResponse(new Blob(["docx"]), 200, { "Content-Type": DOCX_MIME });
     await expect(exportNovelDocx().then((r) => r.filename)).resolves.toBe("book.docx");
-    mockRawResponse(
-      JSON.stringify({ success: false, error: { code: "VALIDATION_ERROR", message: "本书还没有章节" } }),
-      400,
-      { "Content-Type": "application/json" },
-    );
+    mockApiError("VALIDATION_ERROR", "本书还没有章节");
     await expect(exportNovelDocx()).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
       message: "本书还没有章节",
@@ -1163,16 +1058,7 @@ describe("importProjectZip（POST /project/import：FormData multipart 上传）
   });
 
   it("409 SCHEMA_VERSION_MISMATCH → ApiError code 透传（版本分流文案在 message）", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: {
-        success: false,
-        error: {
-          code: "SCHEMA_VERSION_MISMATCH",
-          message: "备份包 data.db 版本 (2) 备份来自更高版本程序",
-        },
-      },
-    });
+    mockApiError("SCHEMA_VERSION_MISMATCH", "备份包 data.db 版本 (2) 备份来自更高版本程序", 409);
     await expect(importProjectZip(new File(["x"], "b.zip"), "新书")).rejects.toMatchObject({
       code: "SCHEMA_VERSION_MISMATCH",
       message: expect.stringContaining("更高版本程序"),
@@ -1301,18 +1187,12 @@ describe("备份管理", () => {
   });
 
   it("renameProjectBackup：404（备份不存在）/ 400（名称非法）→ ApiError code + message 透传（与 restore 一致，404 也返回 VALIDATION_ERROR）", async () => {
-    mockFetchOnce({
-      status: 404,
-      body: { success: false, error: { code: "VALIDATION_ERROR", message: "备份不存在" } },
-    });
+    mockApiError("VALIDATION_ERROR", "备份不存在", 404);
     await expect(renameProjectBackup("nope.zip", "x")).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
       message: "备份不存在",
     });
-    mockFetchOnce({
-      status: 400,
-      body: { success: false, error: { code: "VALIDATION_ERROR", message: "备份名称含非法字符" } },
-    });
+    mockApiError("VALIDATION_ERROR", "备份名称含非法字符");
     await expect(renameProjectBackup("20260813-110000000.zip", "a/b")).rejects.toMatchObject({
       code: "VALIDATION_ERROR",
       message: "备份名称含非法字符",
@@ -1334,13 +1214,7 @@ describe("备份管理", () => {
   });
 
   it("restoreProjectBackup：409 SCHEMA_VERSION_MISMATCH → ApiError code 透传（前端阻断提示）", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: {
-        success: false,
-        error: { code: "SCHEMA_VERSION_MISMATCH", message: "备份来自更高版本程序，请升级后打开" },
-      },
-    });
+    mockApiError("SCHEMA_VERSION_MISMATCH", "备份来自更高版本程序，请升级后打开", 409);
     await expect(restoreProjectBackup("20260813-101500.zip")).rejects.toMatchObject({
       code: "SCHEMA_VERSION_MISMATCH",
     });
@@ -1355,13 +1229,7 @@ describe("备份管理", () => {
   });
 
   it("renameProject：409 PROJECT_ALREADY_EXISTS → ApiError code 透传（行内错误不关闭输入态）", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: {
-        success: false,
-        error: { code: "PROJECT_ALREADY_EXISTS", message: "书架已存在同名书: 新名" },
-      },
-    });
+    mockApiError("PROJECT_ALREADY_EXISTS", "书架已存在同名书: 新名", 409);
     await expect(renameProject("新名")).rejects.toMatchObject({ code: "PROJECT_ALREADY_EXISTS" });
   });
 });
@@ -1440,13 +1308,7 @@ describe("云端远程书架端点（docs/api/100-api-cloud.md）", () => {
   });
 
   it("importCloudBook：409 PROJECT_ALREADY_EXISTS → ApiError code 与中文 message 透传（框内文案据此分支）", async () => {
-    mockFetchOnce({
-      status: 409,
-      body: {
-        success: false,
-        error: { code: "PROJECT_ALREADY_EXISTS", message: "本机书架已有这本书（id: abc123）" },
-      },
-    });
+    mockApiError("PROJECT_ALREADY_EXISTS", "本机书架已有这本书（id: abc123）", 409);
 
     const err = await importCloudBook({ dirName: "云端书-abc123" }).catch((e: unknown) => e);
 
@@ -1516,13 +1378,7 @@ describe("剧情推演：提升端点", () => {
   });
 
   it("promoteDeductionDraft：400 DEDUCTION_ANCHOR_BROKEN → ApiError code 透传（错误面据此分支）", async () => {
-    mockFetchOnce({
-      status: 400,
-      body: {
-        success: false,
-        error: { code: "DEDUCTION_ANCHOR_BROKEN", message: "链上任一环锚点解析失败" },
-      },
-    });
+    mockApiError("DEDUCTION_ANCHOR_BROKEN", "链上任一环锚点解析失败");
 
     await expect(promoteDeductionDraft("df-1")).rejects.toMatchObject({
       code: "DEDUCTION_ANCHOR_BROKEN",
