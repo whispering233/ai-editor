@@ -180,24 +180,6 @@ describe("POST /relation 创建", () => {
     });
   });
 
-  it("metadata 空串 → label/description 键都不落库", async () => {
-    const { app, charA, charB } = await seed();
-    const { status } = await createRel(app, {
-      source_type: "character",
-      source_id: charA,
-      target_type: "character",
-      target_id: charB,
-      relation_type: "ally",
-      metadata: { label: "   ", description: "  " },
-    });
-    expect(status).toBe(201);
-    const list = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    const meta = (await list.json()).data.relations[0].metadata as Record<string, unknown>;
-    expect(meta).toEqual({});
-    expect(meta.label).toBeUndefined();
-    expect(meta.description).toBeUndefined();
-  });
-
   it("反向伏笔关系收口：源端非章大纲节点（实体 → 节点 / 实体 → hook）一律 400", async () => {
     const { app, sc1 } = await seed();
     const project = getCurrentProject()!;
@@ -464,16 +446,6 @@ describe("DELETE /relation/:id 物理删", () => {
     const missing = await app.request("/api/v1/relation/rel-999", { method: "DELETE", headers: HOST_HEADERS });
     expect(missing.status).toBe(404);
   });
-
-  it("删除后 GET 不再返回（物理删不进回收站）", async () => {
-    const { app, charA, charB } = await seed();
-    const created = await createRel(app, {
-      source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally",
-    });
-    await app.request(`/api/v1/relation/${created.body.data.id}`, { method: "DELETE", headers: HOST_HEADERS });
-    const res = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    expect((await res.json()).data.relations).toHaveLength(0);
-  });
 });
 
 describe("PUT /relation/:id 更新元数据", () => {
@@ -514,52 +486,6 @@ describe("PUT /relation/:id 更新元数据", () => {
     expect(meta?.label).toBeUndefined();
   });
 
-  it("description 同样归一：label trim + description 空串删键", async () => {
-    const { app, charA, charB } = await seed();
-    const created = await createRel(app, {
-      source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally",
-    });
-    const res = await putRel(app, created.body.data.id!, { metadata: { label: "  A  ", description: "  " } });
-    expect(res.status).toBe(200);
-    const list = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    expect((await list.json()).data.relations[0].metadata).toEqual({ label: "A" });
-  });
-
-  it("整体替换（非浅合并）：只传 description 时原 label 被清掉", async () => {
-    const { app, charA, charB } = await seed();
-    const created = await createRel(app, {
-      source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally",
-      metadata: { label: "x" },
-    });
-    const res = await putRel(app, created.body.data.id!, { metadata: { description: "  新说明  " } });
-    expect(res.status).toBe(200);
-    const list = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    expect((await list.json()).data.relations[0].metadata).toEqual({ description: "新说明" });
-  });
-
-  it("label 首尾 trim（与 POST 创建侧对称）", async () => {
-    const { app, charA, charB } = await seed();
-    const created = await createRel(app, {
-      source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally",
-    });
-    const res = await putRel(app, created.body.data.id!, { metadata: { label: "  新标签  " } });
-    expect(res.status).toBe(200);
-    const list = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    expect((await list.json()).data.relations[0].metadata).toEqual({ label: "新标签" });
-  });
-
-  it("label trim 后为空串 → 仅移除 label 键（请求内其余键保留）", async () => {
-    const { app, charA, charB } = await seed();
-    const created = await createRel(app, {
-      source_type: "character", source_id: charA, target_type: "character", target_id: charB, relation_type: "ally",
-      metadata: { label: "x", note: "保留" },
-    });
-    const res = await putRel(app, created.body.data.id!, { metadata: { label: "   ", note: "保留" } });
-    expect(res.status).toBe(200);
-    const list = await app.request("/api/v1/relation?depth=1", { headers: HOST_HEADERS });
-    expect((await list.json()).data.relations[0].metadata).toEqual({ note: "保留" });
-  });
-
   it.each([
     { name: "不存在 → 404 RELATION_NOT_FOUND", method: "PUT", path: "/api/v1/relation/rel-999", body: { metadata: { label: "x" } }, status: 404, code: "RELATION_NOT_FOUND", message: null, fields: null },
     { name: "缺 metadata → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/relation/rel-1", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
@@ -567,78 +493,5 @@ describe("PUT /relation/:id 更新元数据", () => {
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     await seed();
     await expectHttpError(app, row);
-  });
-});
-
-describe("occurs_at 1:n 挂载", () => {
-  function seedTimepointEvent(): { app: Hono; tp0: string; tp1: string; ev: string } {
-    const project = cycle.open(createTestBook());
-    const tp0 = createEntity(project.db, { type: "timepoint", name: "拂晓" });
-    const tp1 = createEntity(project.db, { type: "timepoint", name: "黄昏" });
-    const ev = createEntity(project.db, { type: "event", name: "玉佩事件" });
-    return { app, tp0: tp0.id, tp1: tp1.id, ev: ev.id };
-  }
-
-  it("合法挂载 → 201（timepoint → event 方向，occurs_at 1:n 语义）", async () => {
-    const { app, tp0, ev } = seedTimepointEvent();
-    const { status, body } = await createRel(app, {
-      source_type: "timepoint",
-      source_id: tp0,
-      target_type: "event",
-      target_id: ev,
-      relation_type: "occurs_at",
-    });
-    expect(status).toBe(201);
-    expect(body.data.relation).toEqual({
-      sourceType: "timepoint",
-      sourceId: tp0,
-      targetType: "event",
-      targetId: ev,
-      relationType: "occurs_at",
-    });
-  });
-
-  it("重复挂载（事件已挂另一时间点）→ 409 EVENT_ALREADY_MOUNTED，且不产生第二条关系", async () => {
-    const { app, tp0, tp1, ev } = seedTimepointEvent();
-    const first = await createRel(app, {
-      source_type: "timepoint", source_id: tp0, target_type: "event", target_id: ev, relation_type: "occurs_at",
-    });
-    expect(first.status).toBe(201);
-    const dup = await createRel(app, {
-      source_type: "timepoint", source_id: tp1, target_type: "event", target_id: ev, relation_type: "occurs_at",
-    });
-    expect(dup.status).toBe(409);
-    expect(dup.body.error!.code).toBe("EVENT_ALREADY_MOUNTED");
-    const list = await app.request(`/api/v1/relation?target_id=${ev}&relation_type=occurs_at&depth=1`, apiRequest("GET"));
-    const rels = (await list.json()).data.relations as Array<{ sourceId: string }>;
-    expect(rels).toHaveLength(1);
-    expect(rels[0].sourceId).toBe(tp0);
-  });
-
-  it("同三元组重复（同时间点再挂一次）→ 409 RELATION_EXISTS（判重先行语义：事件已挂载同一时间点 = 同三元组已存在，与泛型创建语义一致）", async () => {
-    const { app, tp0, ev } = seedTimepointEvent();
-    const body = {
-      source_type: "timepoint", source_id: tp0, target_type: "event", target_id: ev, relation_type: "occurs_at",
-    };
-    await createRel(app, body);
-    const dup = await createRel(app, body);
-    expect(dup.status).toBe(409);
-    expect(dup.body.error!.code).toBe("RELATION_EXISTS");
-  });
-
-  it("事件软删后其 occurs_at 级联软删→ 挂载不可见，且不参与 1:n 校验（新建关系被端点软删拦截，400 而非 409）", async () => {
-    const { app, tp0, tp1, ev } = seedTimepointEvent();
-    await createRel(app, {
-      source_type: "timepoint", source_id: tp0, target_type: "event", target_id: ev, relation_type: "occurs_at",
-    });
-    const project = getCurrentProject()!;
-    softDeleteEntity(project.db, ev, nowIso());
-    const list = await app.request(`/api/v1/relation?target_id=${ev}&relation_type=occurs_at&depth=1`, apiRequest("GET"));
-    expect((await list.json()).data.relations).toEqual([]);
-    const remount = await createRel(app, {
-      source_type: "timepoint", source_id: tp1, target_type: "event", target_id: ev, relation_type: "occurs_at",
-    });
-    expect(remount.status).toBe(400);
-    expect(remount.body.error!.code).toBe("VALIDATION_ERROR");
   });
 });

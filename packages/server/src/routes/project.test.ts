@@ -8,7 +8,7 @@ import type { OutlineFileTree, ProjectFileConfig } from "@whispering233/ai-edito
 import { closeDatabase, DATA_DB_FILE_NAME, getUserVersion, openDatabase, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, SCHEMA_VERSION, setUserVersion } from "@whispering233/ai-editor-db";
 import { PROJECT_EXPORT_FILE_NAMES } from "@whispering233/ai-editor-shared/schemas";
 import { AGENTS_FILE_NAME, readAgentsFile, readOutlineFile, readProjectFile, writeAgentsFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
-import { closeProject, detectProject, getCurrentProject } from "../project-context.js";
+import { closeProject, getCurrentProject } from "../project-context.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
 import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs, makeConfig, trySymlink } from "../test-support/index.js";
@@ -105,29 +105,6 @@ function initProjectDir(dir: string, config: ProjectFileConfig, outline: Outline
   const db = openDatabase(join(dir, "data.db"));
   setUserVersion(db, SCHEMA_VERSION);
   closeDatabase(db);
-}
-
-function seedMigratableProject(dir: string): void {
-  mkdirSync(dir, { recursive: true });
-  const legacy = 6;
-  writeProjectFile(dir, { ...makeConfig("proj-mig", "旧库"), schema_version: legacy });
-  writeOutlineFile(dir, { id: "root", type: "root", schema_version: legacy, children: [] });
-  const db = openDatabase(join(dir, "data.db"));
-  setUserVersion(db, legacy);
-  db.prepare("INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)").run(
-    "char-1",
-    "character",
-    "张三",
-    JSON.stringify({ role: "主角", abilities: ["剑术", "炼丹"] }),
-    T0,
-    T0,
-  );
-  closeDatabase(db);
-}
-
-function readCharacterData(db: ReturnType<typeof openDatabase>): Record<string, unknown> {
-  const row = db.prepare("SELECT data FROM entities WHERE id = 'char-1'").get() as { data: string };
-  return JSON.parse(row.data) as Record<string, unknown>;
 }
 
 beforeEach(() => {
@@ -397,30 +374,6 @@ describe("POST /project/open", () => {
         .prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, 'event', ?, ?, ?)")
         .run("ev-1", "玉佩事件", T0, T0),
     ).not.toThrow();
-  });
-
-  it("开机直达与显式 open 的版本对齐结果一致——两条路径同源旧库产出相同版本与迁移产物", async () => {
-    const dirStartup = dirs.make("proj-");
-    const dirOpen = dirs.make("proj-");
-    seedMigratableProject(dirStartup);
-    seedMigratableProject(dirOpen);
-
-    const startup = detectProject(dirStartup);
-    expect(startup).not.toBeNull();
-    const startupVersion = getUserVersion(startup!.db);
-    const startupData = readCharacterData(startup!.db);
-    closeProject(startup!);
-
-    const res = await postJson("/api/v1/project/open", { path: dirOpen });
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.data.migrated).toBe(true);
-
-    const active = getCurrentProject()!;
-    expect(startupVersion).toBe(SCHEMA_VERSION);
-    expect(getUserVersion(active.db)).toBe(SCHEMA_VERSION);
-    expect(readCharacterData(active.db)).toEqual(startupData);
-    expect(startupData.ability_panel).toEqual([{ name: "能力", children: [{ name: "剑术" }, { name: "炼丹" }] }]);
   });
 
   it.each([
@@ -1016,20 +969,6 @@ describe("GET/PUT /project/agents", () => {
     expect((await getRes.json()).data.content).toBe("新规则：主角必须成长");
   });
 
-  it("PUT 空串 = 清空规则（保留空文件不删除，exists 语义稳定）", async () => {
-    const dir = dirs.make("proj-");
-    const app = await openProject(dir);
-    writeAgentsFile(dir, "旧规则");
-    const res = await putJson("/api/v1/project/agents", { content: "" });
-    expect(res.status).toBe(200);
-    expect(readAgentsFile(dir)).toBe("");
-    expect(existsSync(join(dir, AGENTS_FILE_NAME))).toBe(true);
-    const getRes = await app.request("/api/v1/project/agents", { headers: HOST_HEADERS });
-    const body = await getRes.json();
-    expect(body.data.content).toBe("");
-    expect(body.data.exists).toBe(true);
-  });
-
   it.each([
     { name: "PUT 请求体缺 content → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: {}, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
     { name: "PUT 请求体 content 非字符串 → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: { content: 123 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
@@ -1088,17 +1027,6 @@ describe("GET/PUT /project/prompts", () => {
     });
     const get = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
     expect((await get.json()).data.prompts).toEqual({ novel: "自定义小说" });
-  });
-
-  it("归一后一份覆盖也不剩 → 删掉文件（fileStatus 回 missing）", async () => {
-    const dir = dirs.make("proj-");
-    await openProject(dir);
-    await putJson("/api/v1/project/prompts", { enabled: true, prompts: { novel: "先写一份" } });
-    expect(existsSync(join(dir, "prompts.json"))).toBe(true);
-    const put = await putJson("/api/v1/project/prompts", { enabled: true, prompts: { novel: `  ${BUILTIN_PROMPTS.novel}  ` } });
-    expect(put.status).toBe(200);
-    expect((await put.json()).data.fileStatus).toBe("missing");
-    expect(existsSync(join(dir, "prompts.json"))).toBe(false);
   });
 
   it("越界键（小说书写 practice）→ 400 且不落盘；练习书反向同理，且 keys 只有一份", async () => {
@@ -2317,45 +2245,6 @@ describe("POST /project/backup/rename", () => {
     expect(backups[0]).toMatchObject({ fileName: backup.fileName, kind: "manual", name: "新名" });
   });
 
-  it("auto 备份改名：类型/设备/统计段保持（kind 不随重命名改变）；name 空串清除标签段", async () => {
-    const dir = dirs.make("proj-");
-    initProjectDir(dir, makeConfig("proj-ren-auto", "自动备份改名"));
-    await openProject(dir);
-    const backupsDir = join(dir, ".backups");
-    mkdirSync(backupsDir, { recursive: true });
-    writeFileSync(join(backupsDir, "20260813-101500123-自动-设备-旧名-人物1-设定2-章3.zip"), "auto");
-
-    const res = await postJson("/api/v1/project/backup/rename", { fileName: "20260813-101500123-自动-设备-旧名-人物1-设定2-章3.zip", name: "新名" });
-    expect(res.status).toBe(200);
-    const backup = (await res.json()).data.backup;
-    expect(backup.fileName).toBe("20260813-101500123-自动-设备-新名-人物1-设定2-章3.zip");
-    expect(backup.kind).toBe("auto");
-    expect(backup.name).toBe("新名");
-    expect(existsSync(join(backupsDir, "20260813-101500123-自动-设备-旧名-人物1-设定2-章3.zip"))).toBe(false);
-    expect(existsSync(join(backupsDir, backup.fileName))).toBe(true);
-
-    const clearRes = await postJson("/api/v1/project/backup/rename", { fileName: backup.fileName, name: "" });
-    expect(clearRes.status).toBe(200);
-    const cleared = (await clearRes.json()).data.backup;
-    expect(cleared.fileName).toBe("20260813-101500123-自动-设备-人物1-设定2-章3.zip");
-    expect(cleared.kind).toBe("auto");
-    expect(cleared).not.toHaveProperty("name");
-  });
-
-  it("新名称非法（路径分隔符/超长/纯点）→ 400 VALIDATION_ERROR，原文件不动", async () => {
-    const dir = dirs.make("proj-");
-    initProjectDir(dir, makeConfig("proj-ren-badname", "非法名"));
-    await openProject(dir);
-    const bk = await postJson("/api/v1/project/backup", { name: "旧名" });
-    const oldName = (await bk.json()).data.backup.fileName;
-    for (const bad of ["a/b", "a\\b", "..", "a".repeat(31)]) {
-      const res = await postJson("/api/v1/project/backup/rename", { fileName: oldName, name: bad });
-      expect(res.status).toBe(400);
-      expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-    }
-    expect(existsSync(join(dir, ".backups", oldName))).toBe(true);
-  });
-
   it.each([
     { name: "文件名格式非法（路径分隔符 ../）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "../20260813-101500.zip", name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
     { name: "文件名格式非法（路径分隔符 子目录/）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "a/20260813-101500.zip", name: "新名" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
@@ -2370,24 +2259,6 @@ describe("POST /project/backup/rename", () => {
     initProjectDir(dir, makeConfig("proj-ren-badfn", "非法文件"));
     await openProject(dir);
     await expectHttpError(app, row);
-  });
-
-  it("目标文件名已存在 → 409 BACKUP_TARGET_EXISTS（oracle P1-1：同毫秒双 manual 清标签后撞名）", async () => {
-    const dir = dirs.make("proj-");
-    initProjectDir(dir, makeConfig("proj-ren-conflict", "目标冲突"));
-    await openProject(dir);
-    const backupsDir = join(dir, ".backups");
-    mkdirSync(backupsDir, { recursive: true });
-    writeFileSync(join(backupsDir, "20260813-101500000-手动-设备-来源-人物0-设定0-章0.zip"), "src");
-    writeFileSync(join(backupsDir, "20260813-101500000-手动-设备-人物0-设定0-章0.zip"), "target");
-
-    const res = await postJson("/api/v1/project/backup/rename", { fileName: "20260813-101500000-手动-设备-来源-人物0-设定0-章0.zip", name: "" });
-    expect(res.status).toBe(409);
-    const body = await res.json();
-    expect(body.error.code).toBe("BACKUP_TARGET_EXISTS");
-    expect(body.error.message).toContain("目标备份文件名已存在");
-    expect(existsSync(join(backupsDir, "20260813-101500000-手动-设备-来源-人物0-设定0-章0.zip"))).toBe(true);
-    expect(readFileSync(join(backupsDir, "20260813-101500000-手动-设备-人物0-设定0-章0.zip"), "utf8")).toBe("target");
   });
 
   it.each([

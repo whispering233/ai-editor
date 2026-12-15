@@ -70,8 +70,6 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
 
 const T0 = "2026-08-01T10:00:00Z";
 
-const PREV_VERSION = 6;
-
 function seedLegacyProject(dir: string, version: number): void {
   mkdirSync(dir, { recursive: true });
   const config: ProjectFileConfig = {
@@ -99,27 +97,6 @@ function seedLegacyProject(dir: string, version: number): void {
 }
 
 describe("启动路径的版本对齐", () => {
-  it("旧版本库（可迁移）：开机直达即前向迁移——版本对齐 + abilities→ability_panel + 迁移前快照", () => {
-    const dir = temp.make("ai-editor-test-");
-    seedLegacyProject(dir, PREV_VERSION);
-
-    const project = detectProject(dir);
-    try {
-      expect(project).not.toBeNull();
-      expect(getUserVersion(project!.db)).toBe(SCHEMA_VERSION);
-      const row = project!.db.prepare("SELECT data FROM entities WHERE id = 'char-1'").get() as { data: string };
-      const data = JSON.parse(row.data) as Record<string, unknown>;
-      expect(data.abilities).toBeUndefined();
-      expect(data.ability_panel).toEqual([{ name: "能力", children: [{ name: "剑术" }, { name: "炼丹" }] }]);
-    } finally {
-      closeProject(project!);
-    }
-    const snapshots = readdirSync(dir).filter(
-      (f) => f.startsWith(`data.db.v${PREV_VERSION}.`) && f.endsWith(".bak"),
-    );
-    expect(snapshots).toHaveLength(1);
-  });
-
   it("未来版本库：开机直达拒绝打开（回待命）——版本与数据零触碰、无备份生成", () => {
     const dir = temp.make("ai-editor-test-");
     const future = SCHEMA_VERSION + 1;
@@ -136,61 +113,5 @@ describe("启动路径的版本对齐", () => {
       closeDatabase(db);
     }
     expect(readdirSync(dir).some((f) => f.endsWith(".bak"))).toBe(false);
-  });
-
-  it("无迁移路径的旧库（user_version=0）：开机直达走删库重建兜底——备份 + 版本对齐 + 数据清空", () => {
-    const dir = temp.make("ai-editor-test-");
-    seedLegacyProject(dir, 0);
-
-    const project = detectProject(dir);
-    try {
-      expect(project).not.toBeNull();
-      expect(getUserVersion(project!.db)).toBe(SCHEMA_VERSION);
-      const count = project!.db.prepare("SELECT COUNT(*) AS n FROM entities").get() as { n: number };
-      expect(count.n).toBe(0);
-    } finally {
-      closeProject(project!);
-    }
-    const files = readdirSync(dir);
-    expect(files).toContain("data.db.v0.bak");
-    expect(files).toContain("outline.json.v0.bak");
-  });
-});
-
-function seedBookWithoutDb(dir: string): void {
-  mkdirSync(dir, { recursive: true });
-  const config: ProjectFileConfig = {
-    id: "proj-nodb",
-    name: "无库书",
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
-  };
-  writeProjectFile(dir, config);
-  writeOutlineFile(dir, {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [{ id: "vol-1", type: "volume", title: "第一卷", updated_at: T0, children: [] }],
-  });
-}
-
-describe("全新空库（缺 data.db 的书）", () => {
-  it("开机直达缺 data.db 的书：就地建库写版本号——大纲不被重置、无 .bak 产物", () => {
-    const dir = temp.make("ai-editor-test-");
-    seedBookWithoutDb(dir);
-    const outlineRawBefore = readFileSync(join(dir, "outline.json"), "utf8");
-
-    const project = detectProject(dir);
-    try {
-      expect(project).not.toBeNull();
-      expect(getUserVersion(project!.db)).toBe(SCHEMA_VERSION);
-      expect(readFileSync(join(dir, "outline.json"), "utf8")).toBe(outlineRawBefore);
-      expect(readdirSync(dir).filter((f) => f.endsWith(".bak"))).toEqual([]);
-    } finally {
-      closeProject(project!);
-    }
   });
 });

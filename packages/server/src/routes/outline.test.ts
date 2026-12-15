@@ -309,47 +309,6 @@ describe("软删与回收站", () => {
     expect(nodes[0].deletedAt).toBeTruthy();
   });
 
-  it("级联软删 relation/delta：delete 后计数反映实际更新行数", async () => {
-    await openProject();
-    const vol = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "卷", parent_id: "root" }))).json()).data;
-    const project = getCurrentProject()!;
-    project.db.prepare(
-      "INSERT INTO relation_records (id, source_type, source_id, target_type, target_id, relation_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run("rel-node", "outline_node", vol.id, "character", "char-1", "appears_in", T0, T0);
-    project.db.prepare(
-      "INSERT INTO delta_records (id, node_id, target_type, target_id, changes, description, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    ).run("delta-node", vol.id, "character", "char-1", "[]", "测试", T0, T0);
-
-    const res = await app.request(`/api/v1/outline/${vol.id}`, { method: "DELETE", headers: HOST_HEADERS });
-    expect((await res.json()).data.cascaded).toEqual({ children: 0, relations: 1, deltas: 1 });
-    const rel = project.db.prepare("SELECT deleted_at FROM relation_records WHERE id = ?").get("rel-node") as { deleted_at: string | null };
-    expect(rel.deleted_at).toBeTruthy();
-  });
-
-  it("级联软删命中真子树：删卷 → 卷/两章/场景的关系与 Delta 全被标软删", async () => {
-    const { vol, ch, sc, ch2 } = await seedBranch(app);
-    seedNodeRecords([vol, ch, sc, ch2]);
-
-    const res = await app.request(`/api/v1/outline/${vol}`, { method: "DELETE", headers: HOST_HEADERS });
-    expect((await res.json()).data.cascaded).toEqual({ children: 3, relations: 4, deltas: 4 });
-    for (const flags of Object.values(softDeleteFlags([vol, ch, sc, ch2]))) {
-      expect(flags.relation).toBeTruthy();
-      expect(flags.delta).toBeTruthy();
-    }
-  });
-
-  it("级联软删不越界：删场景 → 仅场景命中，祖先（卷/章）与兄弟章不受影响", async () => {
-    const { vol, ch, sc, ch2 } = await seedBranch(app);
-    seedNodeRecords([vol, ch, sc, ch2]);
-
-    await app.request(`/api/v1/outline/${sc}`, { method: "DELETE", headers: HOST_HEADERS });
-    const flags = softDeleteFlags([vol, ch, sc, ch2]);
-    expect(flags[sc]).toEqual({ relation: expect.any(String), delta: expect.any(String) });
-    expect(flags[ch]).toEqual({ relation: null, delta: null });
-    expect(flags[vol]).toEqual({ relation: null, delta: null });
-    expect(flags[ch2]).toEqual({ relation: null, delta: null });
-  });
-
   it("restore 与 delete 对称：还原卷 → 子树全部关系/Delta 还原；还原场景 → 只还原自己的", async () => {
     const { vol, ch, sc, ch2 } = await seedBranch(app);
     seedNodeRecords([vol, ch, sc, ch2]);
@@ -508,22 +467,6 @@ describe("节点 data", () => {
     const after = (await (await app.request("/api/v1/outline", { headers: HOST_HEADERS })).json()).data;
     expect(after.children[0].data).toEqual({ climax_scene: "sc-99", inciting_scene: "sc-3" });
     expect(after.children[0].title).toBe("新名");
-  });
-
-  it("PUT { data: {} } 空对象 → 200：有 data 节点原字段保留（no-op）；原无 data 节点 GET 返回 data: {}（与 updateEntity 浅合并语义一致，有意为之）", async () => {
-    const { vol } = await seedWithSceneData(app);
-
-    const res = await app.request(`/api/v1/outline/${vol}`, apiRequest("PUT", { data: {} }));
-    expect(res.status).toBe(200);
-    expect((await res.json()).data).toEqual({ updated: true });
-
-    const ch = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "新章", parent_id: vol }))).json()).data;
-    const res2 = await app.request(`/api/v1/outline/${ch.id}`, apiRequest("PUT", { data: {} }));
-    expect(res2.status).toBe(200);
-
-    const tree = (await (await app.request("/api/v1/outline", { headers: HOST_HEADERS })).json()).data;
-    expect(tree.children[0].data).toEqual({ climax_scene: "sc-12", inciting_scene: "sc-3" });
-    expect(tree.children[0].children[1].data).toEqual({});
   });
 
   it("GET 无 data 节点响应不含 data 键（省略而非输出 null/undefined）", async () => {

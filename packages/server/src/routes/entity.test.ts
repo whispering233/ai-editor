@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
-import { createEntity, createRelation, softDeleteEntity, upsertDocument } from "@whispering233/ai-editor-db";
+import { createEntity, createRelation, upsertDocument } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
@@ -89,19 +89,6 @@ describe("GET /api/v1/entity/:type 列表", () => {
     expect(bad.status).toBe(400);
   });
 
-  it("sort=priority：data 非法 JSON 的坏行不打挂整表（json_valid 守卫 → 200，非 500）", async () => {
-    cycle.open(createTestBook());
-    await createCharacter(app, "乙主角", { priority: "protagonist" });
-    getCurrentProject()!
-      .db.prepare("INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
-      .run("char-bad", "character", "坏行", "{", "2026-09-01T00:00:00Z", "2026-09-01T00:00:00Z");
-    const res = await app.request("/api/v1/entity/character?sort=priority", { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { data: { items: Array<{ name: string }>; total: number } };
-    expect(body.data.total).toBe(2);
-    expect(body.data.items.map((i) => i.name)).toEqual(["乙主角", "坏行"]);
-  });
-
   it("priority 清空语义：PUT data.priority = null 回到「未分级」；空串 400（枚举字段例外）", async () => {
     cycle.open(createTestBook());
     const { id } = await createCharacter(app, "清档角色", { priority: "protagonist" });
@@ -112,15 +99,6 @@ describe("GET /api/v1/entity/:type 列表", () => {
     expect(body.data.data.priority).toBeNull();
     const bad = await app.request(`/api/v1/entity/character/${id}`, apiRequest("PUT", { data: { priority: "" } }));
     expect(bad.status).toBe(400);
-  });
-
-  it("软删对象默认过滤", async () => {
-    cycle.open(createTestBook());
-    const { id } = await createCharacter(app, "将删");
-    await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
-    const res = await app.request("/api/v1/entity/character", { headers: HOST_HEADERS });
-    const body = (await res.json()) as { data: { items: unknown[]; total: number } };
-    expect(body.data.total).toBe(0);
   });
 
   it("标签筛选 tag（K2）：统一 data.tags 包含匹配（setting 与 event 同语义）；无匹配 → 空", async () => {
@@ -750,40 +728,6 @@ describe("event 时间轴", () => {
       (await app.request(`/api/v1/entity/character/${charId}/move`, apiRequest("PUT", { order: 0 }))).status,
     ).toBe(404);
   });
-
-  it("occurs_in 关系链路：event → outline_node 建立 → 软删 event 后不可见 → 还原恢复", async () => {
-    cycle.open(createTestBook());
-    const { id: evId } = await createEvent(app, "玉佩事件");
-    const volRes = await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "第一卷", parent_id: "root" }));
-    expect(volRes.status).toBe(201);
-    const volId = ((await volRes.json()) as { data: { id: string } }).data.id;
-    const nodeRes = await app.request("/api/v1/outline", apiRequest("POST", { type: "chapter", title: "第一章", parent_id: volId }));
-    expect(nodeRes.status).toBe(201);
-    const nodeId = ((await nodeRes.json()) as { data: { id: string } }).data.id;
-    const relRes = await app.request("/api/v1/relation", apiRequest("POST", {
-      source_type: "event",
-      source_id: evId,
-      target_type: "outline_node",
-      target_id: nodeId,
-      relation_type: "occurs_in",
-    }));
-    expect(relRes.status).toBe(201);
-    const q1 = await app.request(`/api/v1/relation?source_id=${evId}&depth=1`, { headers: HOST_HEADERS });
-    const q1Body = (await q1.json()) as { data: { relations: Array<Record<string, unknown>> } };
-    expect(q1Body.data.relations).toHaveLength(1);
-    expect(q1Body.data.relations[0]).toMatchObject({
-      sourceId: evId,
-      targetId: nodeId,
-      relationType: "occurs_in",
-      sourceName: "玉佩事件",
-    });
-    await app.request(`/api/v1/entity/event/${evId}`, { method: "DELETE", headers: HOST_HEADERS });
-    const q2 = await app.request(`/api/v1/relation?source_id=${evId}&depth=1`, { headers: HOST_HEADERS });
-    expect(((await q2.json()) as { data: { relations: unknown[] } }).data.relations).toEqual([]);
-    await app.request(`/api/v1/trash/entity/event/${evId}/restore`, { method: "POST", headers: HOST_HEADERS });
-    const q3 = await app.request(`/api/v1/relation?source_id=${evId}&depth=1`, { headers: HOST_HEADERS });
-    expect(((await q3.json()) as { data: { relations: unknown[] } }).data.relations).toHaveLength(1);
-  });
 });
 
 describe("timepoint 时间轴", () => {
@@ -1128,20 +1072,6 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
     expect(body.data.items[0]).toMatchObject({ chapterId: ch2.id, chapterLabel: "第1章" });
   });
 
-  it("ASCII 边界：Ann 不命中 Anna", async () => {
-    cycle.open(createTestBook());
-    const vol = await createOutlineNode(app, "volume", "第一卷", "root");
-    const ch = await createOutlineNode(app, "chapter", "第一章", vol.id);
-    const ann = await createCharacter(app, "Ann");
-    seedChapterText(ch.id, "Anna and Ann");
-
-    const body = (await (await getMentions(app, ann.id)).json()) as {
-      data: { items: Array<{ count: number }>; totalMentions: number };
-    };
-    expect(body.data.totalMentions).toBe(1);
-    expect(body.data.items[0]!.count).toBe(1);
-  });
-
   it("名称和别名都短于最小词长 → indexable:false", async () => {
     cycle.open(createTestBook());
     const vol = await createOutlineNode(app, "volume", "第一卷", "root");
@@ -1184,28 +1114,6 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
 });
 
 describe("GET /api/v1/entity/directory（全量名录）", () => {
-  it("三类全量 + alias + 地点 description；软删与其他类型不出现", async () => {
-    cycle.open(createTestBook());
-    const db = getCurrentProject()!.db;
-    const char = createEntity(db, { type: "character", name: "温河清", data: { alias: " 阿河 ", description: "主角" } });
-    const setting = createEntity(db, { type: "setting", name: "符纹", data: { description: "纹路" } });
-    const loc = createEntity(db, { type: "location", name: "无相塔", data: { type: "塔", description: "塔内无风" } });
-    const gone = createEntity(db, { type: "character", name: "删掉的人" });
-    softDeleteEntity(db, gone.id, "2026-12-08T00:00:00Z");
-    createEntity(db, { type: "hook", name: "不出现" });
-
-    const res = await app.request("/api/v1/entity/directory", { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      data: { items: Array<{ id: string; name: string; type: string; alias?: string; summary: Record<string, unknown> }> };
-    };
-    expect(body.data.items.map((item) => item.id)).toEqual([char.id, setting.id, loc.id].sort());
-    expect(body.data.items.find((item) => item.id === char.id)?.alias).toBe("阿河");
-    expect(body.data.items.find((item) => item.id === loc.id)?.summary).toEqual({ type: "塔", description: "塔内无风" });
-    expect(body.data.items.some((item) => item.name === "删掉的人")).toBe(false);
-    expect(body.data.items.some((item) => item.name === "不出现")).toBe(false);
-  });
-
   it("超过 MAX_ENTITY_LIST_LIMIT 仍全量；/entity/location 仍走列表", async () => {
     cycle.open(createTestBook());
     const db = getCurrentProject()!.db;

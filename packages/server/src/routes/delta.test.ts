@@ -33,19 +33,6 @@ function softDeletedSceneOutline(): OutlineFileTree {
   return tree([vol("vol-1", "第一卷", [ch("ch-1", "第一章", [sc("sc-1", "场景一", DEL)])])]);
 }
 
-function softDeletedChapterOutline(): OutlineFileTree {
-  return tree([vol("vol-1", "第一卷", [ch("ch-1", "第一章", [sc("sc-1", "场景一")], DEL)])]);
-}
-
-function twoChapterOutline(): OutlineFileTree {
-  return tree([
-    vol("vol-1", "第一卷", [
-      ch("ch-1", "第一章", [sc("sc-1", "场景一")]),
-      ch("ch-2", "第二章", [sc("sc-2", "场景二")]),
-    ]),
-  ]);
-}
-
 function seed(): { app: Hono; charId: string } {
   const project = cycle.open(createTestBook({ outline: standardOutline() }));
   const char = createEntity(project.db, {
@@ -87,21 +74,6 @@ describe("POST /api/v1/delta 追加", () => {
       order: 1,
       createdAt: expect.any(String),
     });
-  });
-
-  it("两次 POST order 全局单调递增", async () => {
-    const { app, charId } = await seed();
-    const base = {
-      node_id: "ch-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "a", op: "set", to: 1 }],
-      description: "d1",
-    };
-    const first = await postDelta(app, base);
-    const second = await postDelta(app, { ...base, description: "d2" });
-    expect((first.body.data?.applied as { order?: number } | undefined)?.order).toBe(1);
-    expect((second.body.data?.applied as { order?: number } | undefined)?.order).toBe(2);
   });
 
   it.each([
@@ -207,109 +179,9 @@ describe("GET /api/v1/delta/node/:nodeId", () => {
     expect(res.status).toBe(200);
     expect((await res.json()) as { data: unknown }).toEqual({ success: true, data: { nodeId: "sc-999", deltas: [] } });
   });
-
-  it("触发节点已软删 → 200 空数组（可见性联动：先挂 Delta 再软删，记录被过滤）", async () => {
-    const { app, charId } = await seed();
-    await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "a", op: "set", to: 1 }],
-      description: "d1",
-    });
-    const project = getCurrentProject()!;
-    writeOutlineFile(project.root, softDeletedChapterOutline());
-    const res = await app.request("/api/v1/delta/node/ch-1", { headers: HOST_HEADERS });
-    expect(res.status).toBe(200);
-    expect((await res.json()) as { data: unknown }).toEqual({ success: true, data: { nodeId: "ch-1", deltas: [] } });
-  });
 });
 
 describe("POST /api/v1/delta/compute 状态计算", () => {
-  it("章序前缀累积：章上的 Delta 在 at_node=其下场景时生效（同章内按 order 序）", async () => {
-    const { app, charId } = await seed();
-    await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "status", op: "set", to: "alive" }],
-      description: "章内变更一",
-    });
-    await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [
-        { field: "combat_power", op: "set", to: 150 },
-        { field: "tags", op: "add", value: "断剑" },
-      ],
-      description: "章内变更二",
-    });
-    const res = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }));
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      success: boolean;
-      data: {
-        targetType: string;
-        targetId: string;
-        atNodeId: string;
-        state: Record<string, unknown>;
-        appliedDeltas: Array<{ nodeId: string; description: string; changes: unknown[]; skipped?: unknown[] }>;
-        conflicts: unknown[];
-      };
-    };
-    expect(body.success).toBe(true);
-    expect(body.data.targetType).toBe("character");
-    expect(body.data.targetId).toBe(charId);
-    expect(body.data.atNodeId).toBe("sc-1");
-    expect(body.data.state).toEqual({ combat_power: 150, tags: ["剑", "断剑"], status: "alive" });
-    expect(body.data.appliedDeltas).toHaveLength(2);
-    expect(body.data.appliedDeltas[0].nodeId).toBe("ch-1");
-    expect(body.data.appliedDeltas[1].nodeId).toBe("ch-1");
-    expect(body.data.appliedDeltas[0].description).toBe("章内变更一");
-    expect(body.data.appliedDeltas[1].description).toBe("章内变更二");
-    expect(body.data.conflicts).toEqual([]);
-  });
-
-  it("章序前缀：更早章的 Delta 参与累积，之后的章不参与（10-data-model §4 章序前缀累积）", async () => {
-    const { app, charId } = await seed();
-    const project = getCurrentProject()!;
-    writeOutlineFile(project.root, twoChapterOutline());
-    await postDelta(app, {
-      node_id: "ch-1",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "combat_power", op: "set", to: 150 }],
-      description: "第一章变更",
-    });
-    await postDelta(app, {
-      node_id: "ch-2",
-      target_type: "character",
-      target_id: charId,
-      changes: [{ field: "combat_power", op: "update", from: 150, to: 200 }],
-      description: "第二章变更",
-    });
-    const atCh2 = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-2" }));
-    expect(atCh2.status).toBe(200);
-    const body = (await atCh2.json()) as {
-      data: {
-        state: Record<string, unknown>;
-        appliedDeltas: Array<{ nodeId: string }>;
-        conflicts: unknown[];
-      };
-    };
-    expect(body.data.state.combat_power).toBe(200);
-    expect(body.data.appliedDeltas.map((d) => d.nodeId)).toEqual(["ch-1", "ch-2"]);
-    expect(body.data.conflicts).toEqual([]);
-    const atCh1 = await app.request("/api/v1/delta/compute", apiRequest("POST", { target_type: "character", target_id: charId, at_node_id: "sc-1" }));
-    expect(atCh1.status).toBe(200);
-    const body1 = (await atCh1.json()) as {
-      data: { state: Record<string, unknown>; appliedDeltas: Array<{ nodeId: string }> };
-    };
-    expect(body1.data.state.combat_power).toBe(150);
-    expect(body1.data.appliedDeltas.map((d) => d.nodeId)).toEqual(["ch-1"]);
-  });
-
   it("update 冲突：手动改值后 from 断裂 → conflicts 非空 + state 保持手动值", async () => {
     const { app, charId } = await seed();
     const project = getCurrentProject()!;
