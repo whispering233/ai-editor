@@ -52,10 +52,15 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | `sandboxHome()` | `HOME` + `USERPROFILE` 双写、`expect(homedir()).toBe(dir)` 守卫、还原 | Windows 的 `os.homedir()` 只读后者；HOME 变了必须 `resetModelRuntime()` |
 | `tempDirs()` | `mkdtempSync` + `afterEach` 清理 | `rmSync(..., { maxRetries, retryDelay })`：`force` 只吞 ENOENT（见上「临时目录清理必须带重试」） |
 | `createTestBook({ kind, outline? })` | 建目录 + **`openProjectDatabase`**（唯一打开管道，含迁移与未来版本判定）+ 写 `project.json` / `outline.json` + 默认「一卷 · 一章」fixture | **不要**在 server 侧手掰 `openDatabase` + `setUserVersion`：那会与生产打开口径分叉，迁移 / 坏库用例也就测不到真实入口；只有 `packages/db` 自身的迁移测试直用 `openDatabase` |
+| tools `seedOutlineTree(t0)` 等 | 工具测试大纲 fixture：`seedOutlineTree`（卷-章-场）、`seedOutlineTreeSingleScene`、`seedOutlineTreeSingleSceneCompact`、`softDeleteNode({ dir, nodeId, now })` | 时间戳由调用点传入；`softDeleteNode` 写回 `outline.json` 前重读，保留现有节点顺序 |
 | `projectCycle()` | 非 HTTP 用例的 `initProject` / `setCurrentProject` + `afterEach` 置 `null`；**server 模块级单例重置（含 `defaultProposalStore.clear()`、`resetModelRuntime()`）的唯一实现**，`bootTestServer` 复用它 | 直连 store 的用例不 boot，单例不重置会串到下一个文件 |
 | `bootTestServer(book)` | `startServer({ port: 0 })` + teardown（`handle.close` → `projectCycle` 的同一份重置） | teardown 顺序错会让「中止在途流」类用例隔一个文件才红 |
 | `createTestApp`（server） | 手搭 Hono app，**故意不装配 `index.ts`**（只挂被测路由组）+ `errorHandler` + 来源校验 | 适用边界：只测单个路由组用它；**守卫挂载点 / SPA 兜底 / 启动与待命流程必须用 `bootTestServer`**（手搭 Hono 会漏掉「少挂一组 / 顺序挂错」，而那正是那些用例要咬的缺陷） |
 | `readEnvelope(res)` 等 | 公共 `Host` / JSON 头、`T0`、信封解析 | 只做解析，不做断言 |
+| `readSseFrames(res)` / `waitFor(check)` | SSE 帧读取与超时轮询（`SseFrame` 类型） | 帧解析在模块内收口；`waitFor` 默认 5000ms 上限可传参 |
+| `standardOutline()` / `startNovelWorkspace(outline)` / `dbOf(handle)` | 标准大纲树 fixture、启动 novel 工作区、取服务端 db 句柄 | 服务生命周期走既有 `ServerHandle` 关闭语义 |
+| `makeConfig(id, name)` / `writeChapterText(chapterId, text)` / `threeFileSha256(dir)` / `trySymlink(target, path)` / `T1` | 测试项目配置、章正文写入、三文件哈希、软链接探测、章正文固定时间戳 | `T1` 与 `T0` 分开（`T0` 为错误信封/通用时间）；`trySymlink` 返回是否成功（Windows 权限差异） |
+| `createFauxEnv()` / `createFauxModel()` | faux 模型环境与模型工厂（`FauxEnv` / `FauxModel` 类型） | 用例保留各自 `beforeEach` / `beforeAll` 时序，不把调用点提升到共享初始化 |
 | `http-error-table`（server） | 「只断言错误信封」的 `it` 块收成端点表 + `expectHttpError`；`status` / `code` / `msg` / `fields` 四字段必填 | `fields` 三态：数组 = 精确键集、`null` = 断言**没有**该键、`"any"` = 原块未断言；`CASE_DIR` 占位为每行新建一个空临时目录 |
 | client `renderSsr(ui)` | `renderToString` + 去掉 React 的 `<!-- -->` 文本分隔注释 | 仓内无 jsdom |
 | client `stubGlobals({ window?, navigator? })` | `vi.stubGlobal` + `afterEach` `unstubAllGlobals` | `vi.mock` 仍留用例内（hoisted 约束） |
