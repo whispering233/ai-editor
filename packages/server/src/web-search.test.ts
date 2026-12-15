@@ -1,9 +1,7 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { AuthResult } from "@earendil-works/pi-ai";
 import { createDeepSeekWebSearch, SEARCH_TIMEOUT_MS } from "./web-search.js";
+import { tempDirs } from "./test-support/index.js";
 
 const AUTH: AuthResult = { auth: { apiKey: "sk-test" }, source: "DEEPSEEK_API_KEY" };
 
@@ -79,7 +77,7 @@ describe("createDeepSeekWebSearch", () => {
   });
 
   it("设置了 DEEPSEEK_API_KEY 也仍报未配置（无回退，默认来源只是 search.json）", async () => {
-    const home = mkdtempSync(join(tmpdir(), "ai-editor-home-"));
+    const home = tempDirs().make("ai-editor-home-");
     const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, DEEPSEEK_API_KEY: process.env.DEEPSEEK_API_KEY };
     process.env.HOME = home;
     process.env.USERPROFILE = home;
@@ -96,7 +94,6 @@ describe("createDeepSeekWebSearch", () => {
         if (value === undefined) delete process.env[name];
         else process.env[name] = value;
       }
-      rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
       vi.resetModules();
     }
   });

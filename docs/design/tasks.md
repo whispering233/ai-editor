@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T04 server 单测 temp 样板收敛
-- **目标**：server 非 harness 单测手写 `mkdtempSync + afterEach rmSync` 样板改用 `tempDirs()` / `makeTempDir()`；保留文件 `afterEach` 的 `closeProject`、env 恢复、Dav 关闭与 `lifecycle.ts` 的 LIFO 顺序
-- **改动范围**：`packages/server/src/test-support/**`（如需补充导出）、`packages/server/src/chat-context.test.ts`、`chat-runtime.test.ts`（仅并发 prompt 用例的 base 临时目录块）、`consistency.test.ts`、`debug.test.ts`、`last-project.test.ts`、`pi-agent-dir.test.ts`、`prompts-config.test.ts`、`publish-scripts.test.ts`、`search-config.test.ts`、`web-search.test.ts`（仅用例内 try/finally 目录）、`cloud/webdav.integration.test.ts`（仅 root 临时目录块）
-- **依赖**：无
-- **验收**：
-  1. 验证命令同 T02 口径无新增失败；`chat-runtime.test.ts` 的 `beforeAll` HOME 保持原样；`webdav.integration.test.ts` 的 `dav.close()` 留在文件 `afterEach`
-  2. 目录清理只经 `lifecycle.ts`（不新增模块级 `afterEach` 清理注册）；每文件实测净减 > 0
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10、`docs/design/build.md`「测试装配（test-support）」
-
 ### T05 client 单文件测试 setup 模板收敛
 - **目标**：client 单文件内重复 setup 模板按逐文件实测收敛：`api.test.ts` success 响应包装、`outline-tree.test.ts` root 包装、`character-detail.test.tsx` 的 `render` / `renderWith` 合并（仅在净减为正且默认值全保时做）
 - **改动范围**：`packages/client/src/lib/api.test.ts`、`packages/client/src/lib/outline-tree.test.ts`、`packages/client/src/components/character/character-detail.test.tsx`
@@ -117,7 +107,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T04、T05、T06、T07、T08、T09、T10、T11、T12、T13、T14
+- **依赖**：T05、T06、T07、T08、T09、T10、T11、T12、T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报

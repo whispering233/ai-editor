@@ -1,24 +1,16 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createOutlineNode, deleteOutlineNode, nowIso, type Db } from "@whispering233/ai-editor-db";
 import { closeProject, initProject, type ProjectContext } from "./project-context.js";
 import { reconcileSoftDelete } from "./consistency.js";
+import { tempDirs } from "./test-support/index.js";
 
-const tmpDirs: string[] = [];
+const dirs = tempDirs();
 
 function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-consistency-"));
-  tmpDirs.push(dir);
-  return dir;
+  return dirs.make("ai-editor-consistency-");
 }
-
-afterEach(() => {
-  for (const dir of tmpDirs.splice(0)) {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-  }
-});
 
 function makeProjectWithDeletedNode(): { project: ProjectContext; nodeId: string } {
   const project = initProject(makeTmpDir());

@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEBUG_CATEGORIES, debugLog, initDebugConfig, isCategoryEnabled } from "./debug.js";
+import { tempDirs } from "./test-support/index.js";
 
+const dirs = tempDirs();
 let tmpRoot: string;
 
 function writeDebugConfig(projectRoot: string, content: unknown): void {
@@ -13,13 +14,12 @@ function writeDebugConfig(projectRoot: string, content: unknown): void {
 }
 
 beforeEach(() => {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-debug-"));
+  tmpRoot = dirs.make("ai-editor-debug-");
 });
 
 afterEach(() => {
   initDebugConfig(undefined);
   vi.restoreAllMocks();
-  rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("initDebugConfig 配置文件解析", () => {

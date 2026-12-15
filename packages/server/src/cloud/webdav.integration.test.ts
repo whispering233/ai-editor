@@ -36,6 +36,7 @@ import type { ProjectContext } from "../project-context.js";
 import { setProjectRoot } from "../workspace.js";
 import { createWebdavClient } from "./webdav.js";
 import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
+import { tempDirs } from "../test-support/index.js";
 
 const USER = "me@example.com";
 const PASSWORD = "app-password-秘密值";
@@ -196,12 +197,13 @@ async function startFakeDav(root: string, options: FakeDavOptions = {}): Promise
   };
 }
 
+const dirs = tempDirs();
 let root: string;
 let dav: FakeDav | null = null;
 let app: Hono;
 
 beforeEach(() => {
-  root = mkdtempSync(join(tmpdir(), "ai-editor-cloud-integ-"));
+  root = dirs.make("ai-editor-cloud-integ-");
   initCloudState(root);
   app = new Hono();
   app.onError(errorHandler());
@@ -215,7 +217,6 @@ afterEach(async () => {
   }
   initCloudState(null);
   setProjectRoot(null);
-  rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 async function configure(url: string, password: string = PASSWORD) {

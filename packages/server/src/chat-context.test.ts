@@ -1,6 +1,3 @@
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   createDeductionDraft,
@@ -24,12 +21,13 @@ import {
 import { buildFocusText, deductionRoundText, resolveAnnotationReviewTarget } from "./chat-context.js";
 import { HttpError } from "./middleware/error.js";
 import { closeProject, initProject, type ProjectContext } from "./project-context.js";
+import { tempDirs } from "./test-support/index.js";
 
 const T0 = "2026-11-01T10:00:00Z";
 
 const CHAPTER_TEXT_MARK = "正文独有标记4f7a";
 
-const tmpDirs: string[] = [];
+const dirs = tempDirs();
 const openProjects: ProjectContext[] = [];
 
 function outline(): OutlineFileTree {
@@ -65,8 +63,7 @@ function outline(): OutlineFileTree {
 }
 
 function openProjectWithOutline(tree: OutlineFileTree = outline()): ProjectContext {
-  const root = mkdtempSync(join(tmpdir(), "ai-editor-chat-context-"));
-  tmpDirs.push(root);
+  const root = dirs.make("ai-editor-chat-context-");
   const project = initProject(root);
   openProjects.push(project);
   writeOutlineFile(project.root, tree);
@@ -83,7 +80,6 @@ function deductionContext(sessionId: string, overrides: Partial<DeductionContext
 
 afterEach(() => {
   for (const project of openProjects.splice(0)) closeProject(project);
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("剧情推演本轮段：起点与邻近骨架", () => {

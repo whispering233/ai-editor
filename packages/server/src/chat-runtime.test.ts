@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +7,7 @@ import { fauxAssistantMessage, fauxText, type TranscriptContext } from "@earendi
 import { createProjectRuntime, defaultProposalStore, openProjectSessionManager, type Proposal, type ProjectRuntime } from "@whispering233/ai-editor-agent";
 import type { Db } from "@whispering233/ai-editor-db";
 import { acquireProjectRuntime, beginActiveChat, beginActiveStream, disposeProjectRuntime, hasActiveChat, hasActiveStream, type ChatProjectTarget, type RuntimeFactory } from "./chat-runtime.js";
-import { createFauxEnv, waitFor, type FauxEnv } from "./test-support/index.js";
+import { createFauxEnv, tempDirs, waitFor, type FauxEnv } from "./test-support/index.js";
 
 beforeAll(() => {
   const home = mkdtempSync(join(tmpdir(), "ai-editor-chat-runtime-home-"));
@@ -155,16 +155,13 @@ function assistantText(runtime: ProjectRuntime): string {
     .join("\n");
 }
 
+const dirs = tempDirs();
+
 describe("两个 AgentSession 并发 prompt", () => {
-  const roots: string[] = [];
   let base: string;
 
   beforeEach(() => {
-    base = mkdtempSync(join(tmpdir(), "ai-editor-concurrent-"));
-    roots.push(base);
-  });
-  afterEach(() => {
-    for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    base = dirs.make("ai-editor-concurrent-");
   });
 
   it("一路被挂起时另一路仍能跑完，且两路文本不交叉", async () => {

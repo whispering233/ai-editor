@@ -1,21 +1,21 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readSearchApiKey, resolveSearchAuth } from "./search-config.js";
+import { tempDirs } from "./test-support/index.js";
 
+const dirs = tempDirs();
 let dir: string;
 let path: string;
 const savedEnv: Record<string, string | undefined> = {};
 
 beforeEach(() => {
-  dir = mkdtempSync(join(tmpdir(), "ai-editor-search-"));
+  dir = dirs.make("ai-editor-search-");
   path = join(dir, "search.json");
   for (const name of ["DEEPSEEK_API_KEY", "HOME", "USERPROFILE"]) savedEnv[name] = process.env[name];
 });
 
 afterEach(() => {
-  rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   for (const [name, value] of Object.entries(savedEnv)) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;

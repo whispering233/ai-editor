@@ -1,25 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { tempDirs } from "./test-support/index.js";
 
 const SCRIPT = fileURLToPath(new URL("../../../scripts/prepare-package-for-publish.mjs", import.meta.url));
 const WORKSPACE_NAME = "@whispering233/ai-editor-shared";
 const WORKSPACE_VERSION = "9.9.9";
 
-let tmpRoot: string | null = null;
-
-afterEach(() => {
-  if (tmpRoot !== null) {
-    rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-    tmpRoot = null;
-  }
-});
+const dirs = tempDirs();
 
 function fixture(): { pkgDir: string; backupPath: string } {
-  tmpRoot = mkdtempSync(join(tmpdir(), "ai-editor-publish-"));
+  const tmpRoot = dirs.make("ai-editor-publish-");
   writeFileSync(join(tmpRoot, "pnpm-workspace.yaml"), "packages:\n  - packages/*\n");
   const sharedDir = join(tmpRoot, "packages", "shared");
   mkdirSync(sharedDir, { recursive: true });

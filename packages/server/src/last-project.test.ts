@@ -1,15 +1,13 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { LAST_PROJECT_KEY, clearLastProject, readLastProject, writeLastProject } from "./last-project.js";
+import { tempDirs } from "./test-support/index.js";
 
-const tmpDirs: string[] = [];
+const dirs = tempDirs();
 
 function makeTmpDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-lastproject-"));
-  tmpDirs.push(dir);
-  return dir;
+  return dirs.make("ai-editor-lastproject-");
 }
 
 function configFile(root: string): string {
@@ -24,10 +22,6 @@ function writeRootConfig(root: string, content: string): void {
 function readRootConfig(root: string): Record<string, unknown> {
   return JSON.parse(readFileSync(configFile(root), "utf8")) as Record<string, unknown>;
 }
-
-afterEach(() => {
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
 
 describe("lastProject 读写", () => {
   it("无配置文件 / 无该键 / 键非字符串 → null（待命语义）", () => {

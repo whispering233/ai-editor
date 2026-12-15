@@ -1,7 +1,6 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
 import { MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
 import {
@@ -13,13 +12,12 @@ import {
   readLegacyPrompts,
   writeBookPrompts,
 } from "./prompts-config.js";
+import { tempDirs } from "./test-support/index.js";
 
-const tmpDirs: string[] = [];
+const dirs = tempDirs();
 
 function mkTempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-prompts-"));
-  tmpDirs.push(dir);
-  return dir;
+  return dirs.make("ai-editor-prompts-");
 }
 
 function dirWithContent(content: string): string {
@@ -27,10 +25,6 @@ function dirWithContent(content: string): string {
   writeFileSync(join(dir, "prompts.json"), content, "utf8");
   return dir;
 }
-
-afterEach(() => {
-  for (const dir of tmpDirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-});
 
 describe("适用键集（按工作区）", () => {
   it("小说三份 / 练习一份；派生自 shared PROMPT_KEYS_BY_KIND", () => {

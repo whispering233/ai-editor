@@ -1,5 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -12,14 +11,13 @@ import {
   writeConfiguredAgentDir,
 } from "./pi-agent-dir.js";
 import { getSettingsManager, resetModelRuntime } from "./model-runtime.js";
+import { tempDirs } from "./test-support/index.js";
 
-const dirs: string[] = [];
+const dirs = tempDirs();
 let originalEnv: string | undefined;
 
 function tempDir(): string {
-  const dir = mkdtempSync(join(tmpdir(), "ai-editor-pi-dir-"));
-  dirs.push(dir);
-  return dir;
+  return dirs.make("ai-editor-pi-dir-");
 }
 
 function configFile(content: string): string {
@@ -37,7 +35,6 @@ afterEach(() => {
   if (originalEnv === undefined) delete process.env.PI_CODING_AGENT_DIR;
   else process.env.PI_CODING_AGENT_DIR = originalEnv;
   originalEnv = undefined;
-  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 describe("解析：配置值 → 缺省", () => {
