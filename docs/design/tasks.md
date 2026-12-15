@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T07 shared API schema 字段基座收敛
-- **目标**：`shared/src/types/api.ts` 抽取 n≥3 的重复字段序列为共享字段对象并用 spread 复用，不改变任何 schema 的校验形状、字段顺序与导出名
-- **改动范围**：`packages/shared/src/types/api.ts`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-shared test && pnpm --filter @whispering233/ai-editor-server test && pnpm lint` 无新增失败
-  2. schema 契约测试与 `shared` / `server` 响应校验测试通过；`git diff --numstat` 净减 > 0
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10
-
 ### T08 tools 生产小内核收敛
 - **目标**：`tools/schemas/proposal.ts` 的 advance/resolve 同形 schema 复用；`tools/query/practice.ts` 的 sample/draft 同体与 feedback 公共段收敛；`tools/index.ts` 仅合并同模块相邻 import
 - **改动范围**：`packages/tools/src/schemas/proposal.ts`、`packages/tools/src/query/practice.ts`、`packages/tools/src/index.ts`
@@ -87,7 +77,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T07、T08、T09、T10、T11、T12、T13、T14
+- **依赖**：T08、T09、T10、T11、T12、T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报

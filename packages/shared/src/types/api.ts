@@ -37,6 +37,15 @@ export * from "./deduction.js";
 
 export { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
 
+const timestampFields = { createdAt: z.string(), updatedAt: z.string() };
+const idNameFields = { id: z.string(), name: z.string() };
+const entityIdentityFields = { id: z.string(), type: entityTypeSchema, name: z.string() };
+const targetPairFields = { targetType: z.string(), targetId: z.string() };
+const targetSnakeFields = { target_type: z.string(), target_id: z.string() };
+const idPathFields = { id: z.string(), path: z.string() };
+const pathNameFields = { path: z.string(), name: z.string() };
+const idPathNameFields = { id: z.string(), path: z.string(), name: z.string() };
+
 export const projectLanguageSchema = z.enum(["zh", "en"]);
 
 export const workspaceKindSchema = z.enum(WORKSPACE_KINDS);
@@ -172,8 +181,7 @@ export const ENTITY_DATA_SCHEMAS = {
 } as const;
 
 export const projectConfigSchema: z.ZodType<ProjectConfig> = z.object({
-  id: z.string(),
-  name: z.string(),
+  ...idNameFields,
   language: projectLanguageSchema,
   kind: workspaceKindSchema,
   authorId: z.string().nullable(),
@@ -184,8 +192,7 @@ export const projectConfigSchema: z.ZodType<ProjectConfig> = z.object({
   premise: z.string(),
   storyConcept: z.string(),
   logline: z.string(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 
 export const projectCreateReqSchema = z
@@ -204,8 +211,7 @@ export const projectCreateReqSchema = z
   .strict();
 
 export const projectCreateResSchema = z.object({
-  id: z.string(),
-  path: z.string(),
+  ...idPathFields,
   created: z.literal(true),
 });
 
@@ -216,8 +222,7 @@ export const projectOpenReqSchema = z
   .strict();
 
 export const projectOpenResSchema = z.object({
-  id: z.string(),
-  name: z.string(),
+  ...idNameFields,
   language: projectLanguageSchema,
   config: projectConfigSchema,
   rebuilt: z.literal(true).optional(),
@@ -251,8 +256,7 @@ export const projectListResSchema = z.object({
   rootPath: z.string(),
   books: z.array(
     z.object({
-      id: z.string(),
-      name: z.string(),
+      ...idNameFields,
       path: z.string(),
       kind: workspaceKindSchema,
       authorId: z.string().nullable(),
@@ -344,9 +348,7 @@ export type ProjectExportNovelTxtQuery = z.infer<typeof projectExportNovelTxtQue
 
 export const projectImportResSchema = z.object({
   imported: z.literal(true),
-  id: z.string(),
-  path: z.string(),
-  name: z.string(),
+  ...idPathNameFields,
   mode: z.enum(["restored", "new"]),
 });
 export type ProjectImportRes = z.infer<typeof projectImportResSchema>;
@@ -359,8 +361,7 @@ export const relationRecordSchema: z.ZodType<RelationRecord> = z.object({
   sourceType: z.string(),
   sourceId: z.string(),
   sourceName: z.string().optional(),
-  targetType: z.string(),
-  targetId: z.string(),
+  ...targetPairFields,
   targetName: z.string().optional(),
   relationType: z.string(),
   metadata: z.record(z.string(), z.unknown()).optional(),
@@ -368,15 +369,12 @@ export const relationRecordSchema: z.ZodType<RelationRecord> = z.object({
 });
 
 const entitySummaryObject = z.object({
-  id: z.string(),
-  type: entityTypeSchema,
-  name: z.string(),
+  ...entityIdentityFields,
   summary: z.record(z.string(), z.unknown()),
   parentId: z.string().optional(),
   parentName: z.string().optional(),
   sortOrder: z.number().int().optional(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 
 export const entitySummarySchema: z.ZodType<EntitySummary> = entitySummaryObject;
@@ -409,14 +407,11 @@ export const entityListResSchema = z.object({
 });
 
 export const entityDetailResSchema = z.object({
-  id: z.string(),
-  type: entityTypeSchema,
-  name: z.string(),
+  ...entityIdentityFields,
   data: z.record(z.string(), z.unknown()),
   relations: z.array(relationRecordSchema),
   deltaCount: z.number().int(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 
 export const characterMentionsQuerySchema = z.object({
@@ -455,9 +450,7 @@ export const entityCreateReqSchema = z
   .strict();
 
 export const entityCreateResSchema = z.object({
-  id: z.string(),
-  type: entityTypeSchema,
-  name: z.string(),
+  ...entityIdentityFields,
   data: z.record(z.string(), z.unknown()),
   createdAt: z.string(),
 });
@@ -505,8 +498,7 @@ export const relationCreateReqSchema = z
   .object({
     source_type: z.string(),
     source_id: z.string(),
-    target_type: z.string(),
-    target_id: z.string(),
+    ...targetSnakeFields,
     relation_type: z
       .string()
       .transform(normalizeRelationType)
@@ -523,8 +515,7 @@ export const relationCreateResSchema = z.object({
   relation: z.object({
     sourceType: z.string(),
     sourceId: z.string(),
-    targetType: z.string(),
-    targetId: z.string(),
+    ...targetPairFields,
     relationType: z.string(),
   }),
 });
@@ -552,8 +543,7 @@ export const deltaChangeSchema = z.object({
 export const deltaRecordSchema: z.ZodType<DeltaRecord> = z.object({
   id: z.string(),
   nodeId: z.string(),
-  targetType: z.string(),
-  targetId: z.string(),
+  ...targetPairFields,
   targetName: z.string().optional(),
   changes: z.array(deltaChangeSchema),
   description: z.string(),
@@ -564,8 +554,7 @@ export const deltaRecordSchema: z.ZodType<DeltaRecord> = z.object({
 export const deltaCreateReqSchema = z
   .object({
     node_id: z.string(),
-    target_type: z.string(),
-    target_id: z.string(),
+    ...targetSnakeFields,
     changes: z.array(deltaChangeSchema).min(1),
     description: z.string(),
   })
@@ -583,15 +572,13 @@ export const deltaByNodeResSchema = z.object({
 
 export const deltaComputeReqSchema = z
   .object({
-    target_type: z.string(),
-    target_id: z.string(),
+    ...targetSnakeFields,
     at_node_id: z.string(),
   })
   .strict();
 
 export const deltaComputeResSchema: z.ZodType<ComputeStateResult> = z.object({
-  targetType: z.string(),
-  targetId: z.string(),
+  ...targetPairFields,
   atNodeId: z.string(),
   state: z.record(z.string(), z.unknown()),
   appliedDeltas: z.array(
@@ -991,8 +978,7 @@ export const chatSessionSummarySchema = z.object({
   name: z.string().optional(),
   lastMessage: z.string(),
   messageCount: z.number().int(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 
 export const chatSessionsResSchema = z.object({
@@ -1265,8 +1251,7 @@ export const practiceSampleSummarySchema = z.object({
   charCount: z.number().int(),
   hasDraft: z.boolean(),
   hasFeedback: z.boolean(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 export type PracticeSampleSummary = z.infer<typeof practiceSampleSummarySchema>;
 
@@ -1288,8 +1273,7 @@ export const practiceSampleDetailResSchema = z.object({
   text: z.string(),
   draft: z.string(),
   feedback: practiceFeedbackReadSchema,
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 export type PracticeSampleDetail = z.infer<typeof practiceSampleDetailResSchema>;
 
@@ -1301,8 +1285,7 @@ export const practicePieceSummarySchema = z.object({
   charCount: z.number().int(),
   hasDraft: z.boolean(),
   hasFeedback: z.boolean(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 export type PracticePieceSummary = z.infer<typeof practicePieceSummarySchema>;
 
@@ -1334,8 +1317,7 @@ export const practicePieceDetailResSchema = z.object({
   topicSource: practiceTopicSourceSchema,
   draft: z.string(),
   feedback: practiceFeedbackReadSchema,
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 export type PracticePieceDetail = z.infer<typeof practicePieceDetailResSchema>;
 
@@ -1423,9 +1405,7 @@ export type CloudImportBookReq = z.infer<typeof cloudImportBookReqSchema>;
 
 export const cloudImportBookResSchema: z.ZodType<CloudImportBookResult> = z.object({
   imported: z.literal(true),
-  id: z.string(),
-  path: z.string(),
-  name: z.string(),
+  ...idPathNameFields,
   fileName: z.string(),
   size: z.number(),
 });
@@ -1483,8 +1463,7 @@ export const contextReportResSchema = z.object({
     name: z.string().optional(),
     model: z.string().nullable(),
     thinkingLevel: z.string(),
-    createdAt: z.string(),
-    updatedAt: z.string(),
+    ...timestampFields,
     entries: z.number().int().nonnegative(),
   }),
   totals: z.object({
@@ -1562,8 +1541,7 @@ export type SearchChapterHit = z.infer<typeof searchChapterHitSchema>;
 
 export const searchEntityHitSchema = z.object({
   type: entityTypeSchema,
-  id: z.string(),
-  name: z.string(),
+  ...idNameFields,
 });
 export type SearchEntityHit = z.infer<typeof searchEntityHitSchema>;
 
@@ -1596,9 +1574,7 @@ export const diagnosticsRelationRuleSchema = z.enum([
 export type DiagnosticsRelationRule = z.infer<typeof diagnosticsRelationRuleSchema>;
 
 const diagnosticsEntityRefSchema = z.object({
-  id: z.string(),
-  type: entityTypeSchema,
-  name: z.string(),
+  ...entityIdentityFields,
 });
 
 export const annotationStatusSchema = z.enum(ANNOTATION_STATUSES);
@@ -1613,8 +1589,7 @@ export const annotationItemSchema = z.object({
   author: z.literal("ai"),
   status: annotationStatusSchema,
   kind: annotationKindSchema,
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 
 export const annotationListResSchema = z.object({
@@ -1689,8 +1664,7 @@ export const diagnosticsHealthResSchema = z.object({
     orphans: z.object({
       unusedCharacters: z.array(
         z.object({
-          id: z.string(),
-          name: z.string(),
+          ...idNameFields,
           lastActiveChapter: z.number().int().nullable(),
           severity: diagnosticsSeveritySchema,
           description: z.string(),
@@ -1700,8 +1674,7 @@ export const diagnosticsHealthResSchema = z.object({
         z.object({
           id: z.string(),
           nodeId: z.string(),
-          targetType: z.string(),
-          targetId: z.string(),
+          ...targetPairFields,
           reason: z.string(),
           severity: diagnosticsSeveritySchema,
           description: z.string(),
@@ -1743,8 +1716,7 @@ export const diagnosticsHealthResSchema = z.object({
       ),
       writtenUnresolved: z.array(
         z.object({
-          id: z.string(),
-          name: z.string(),
+          ...idNameFields,
           status: z.string(),
           expectedResolveNodeId: z.string(),
           expectedResolveChapterNumber: z.number().int(),
@@ -1779,8 +1751,7 @@ export const hookExpectedResSchema = z.object({
 export const hookWrittenUnresolvedResSchema = z.object({
   items: z.array(
     z.object({
-      id: z.string(),
-      name: z.string(),
+      ...idNameFields,
       status: z.enum(HOOK_STATUSES),
       expectedResolveNodeId: z.string(),
       expectedResolveChapterNumber: z.number().int(),
@@ -1796,8 +1767,7 @@ export const projectBackupRestoreResSchema = z.object({
 
 export const projectRenameResSchema = z.object({
   renamed: z.literal(true),
-  path: z.string(),
-  name: z.string(),
+  ...pathNameFields,
 });
 
 export const relationUpdateResSchema = z.object({ updated: z.literal(true) });
