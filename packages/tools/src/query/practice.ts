@@ -18,6 +18,7 @@ import {
   type PracticeFeedbackCard,
 } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
+import { paginateText } from "../executor/types.js";
 import { DEFAULT_TEXT_PAGE_CHARS, MAX_TEXT_PAGE_CHARS } from "./manuscript.js";
 import type {
   FeedbackDimensionArgs,
@@ -103,22 +104,7 @@ function readTextPage<T extends object>(
   sourceText: string,
   args: { offset?: number; max_chars?: number },
 ): T & PracticeTextPage {
-  const offset = args.offset ?? 0;
-  if (!Number.isInteger(offset) || offset < 0) {
-    throw new Error(`offset 必须为非负整数: ${String(args.offset)}`);
-  }
-  const maxChars = Math.min(
-    MAX_TEXT_PAGE_CHARS,
-    Math.max(1, Math.trunc(args.max_chars ?? DEFAULT_TEXT_PAGE_CHARS)),
-  );
-
-  const slice = sourceText.slice(offset, offset + maxChars);
-  const truncated = offset + slice.length < sourceText.length;
-  const text = truncated
-    ? `${slice}\n\n（已截断，可用 offset=${offset + slice.length} 继续读取）`
-    : slice;
-
-  return { ...fields, char_count: sourceText.length, offset, returned_chars: slice.length, text, truncated };
+  return { ...fields, ...paginateText(sourceText, args, { defaultChars: DEFAULT_TEXT_PAGE_CHARS, maxChars: MAX_TEXT_PAGE_CHARS }) };
 }
 
 function readPracticeSamplePage(

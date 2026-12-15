@@ -32,18 +32,13 @@ export interface OutlineViewTree {
   children: OutlineViewNode[];
 }
 
-function chapterStatusOf(node: OutlineNode): string {
-  const status = node.data?.["status"];
-  return typeof status === "string" && (OUTLINE_STATUS as readonly string[]).includes(status) ? status : "draft";
-}
-
 function volumeStats(chapters: readonly OutlineNode[], textLengths: Map<string, number>): OutlineVolumeStats {
   let charCount = 0;
   let draftCount = 0;
   let finalCount = 0;
   for (const chapter of chapters) {
     charCount += textLengths.get(chapter.id) ?? 0;
-    const status = chapterStatusOf(chapter);
+    const status = chapterStatus(chapter.data);
     if (status === "draft") draftCount++;
     else if (status === "final") finalCount++;
   }
@@ -154,8 +149,8 @@ function indexVisibleChapters(tree: OutlineFileTree): Map<string, VisibleChapter
   return index;
 }
 
-function chapterStatus(data: Record<string, unknown>): OutlineStatus {
-  const raw = data.status;
+function chapterStatus(data: Record<string, unknown> | undefined): OutlineStatus {
+  const raw = data?.status;
   return typeof raw === "string" && (OUTLINE_STATUS as readonly string[]).includes(raw)
     ? (raw as OutlineStatus)
     : "draft";

@@ -436,26 +436,17 @@ export function runDetectHookConflicts(ctx: ToolContext, _args: DetectHookConfli
     const plantChapters = chapterNumbersOf(chapterIndex, rec.plants);
     if (plantChapters.length > 0) {
       const plantChapter = Math.min(...plantChapters);
-      for (const r of rec.resolves) {
-        const chapter = chapterIndex.chapterOf(r.sourceId);
-        if (chapter !== null && chapter < plantChapter) {
-          conflicts.push({
-            hook_a: hookId,
-            hook_b: hookId,
-            field: "timeline",
-            description: `伏笔「${name}」的回收节点（第 ${chapter} 章）早于埋设节点（第 ${plantChapter} 章），时间悖论`,
-          });
-        }
-      }
-      for (const r of rec.advances) {
-        const chapter = chapterIndex.chapterOf(r.sourceId);
-        if (chapter !== null && chapter < plantChapter) {
-          conflicts.push({
-            hook_a: hookId,
-            hook_b: hookId,
-            field: "timeline",
-            description: `伏笔「${name}」的推进节点（第 ${chapter} 章）早于埋设节点（第 ${plantChapter} 章），时间悖论`,
-          });
+      for (const [kind, label] of [["resolves", "回收"], ["advances", "推进"]] as const) {
+        for (const r of rec[kind]) {
+          const chapter = chapterIndex.chapterOf(r.sourceId);
+          if (chapter !== null && chapter < plantChapter) {
+            conflicts.push({
+              hook_a: hookId,
+              hook_b: hookId,
+              field: "timeline",
+              description: `伏笔「${name}」的${label}节点（第 ${chapter} 章）早于埋设节点（第 ${plantChapter} 章），时间悖论`,
+            });
+          }
         }
       }
     }
