@@ -57,19 +57,8 @@ const REMOTE_ENTRY = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  useUiStore.setState({ toast: null });
-  useCloudStore.setState({
-    status: null,
-    statusFailed: false,
-    localLatest: null,
-    busy: null,
-    lastError: null,
-    conflictOpen: false,
-    pullTarget: null,
-    pendingSettingsPane: null,
-    staleDialogOpen: false,
-    localLatestUnavailable: false,
-  });
+  useUiStore.setState(useUiStore.getInitialState(), true);
+  useCloudStore.setState(useCloudStore.getInitialState(), true);
   vi.mocked(apiGetProjectBackups).mockResolvedValue({ backups: [] });
 });
 

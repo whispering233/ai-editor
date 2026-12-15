@@ -57,24 +57,8 @@ const sampleConfig: ProjectConfig = {
 
 afterEach(() => {
   vi.clearAllMocks();
-  useProjectStore.setState({
-    config: null,
-    loadError: null,
-    outline: null,
-    outlineWithMetadata: false,
-    configLoading: false,
-    outlineLoading: false,
-    bookshelf: null,
-    bookshelfLoading: false,
-    bookshelfError: null,
-    outlineError: null,
-    agents: null,
-    agentsProjectId: null,
-    agentsLoading: false,
-    agentsError: null,
-    agentsExternalModified: false,
-  });
-  useUiStore.setState({ toast: null, error: null });
+  useProjectStore.setState(useProjectStore.getInitialState(), true);
+  useUiStore.setState(useUiStore.getInitialState(), true);
 });
 
 describe("loadConfig 的错误区分（无项目 vs 网络失败）", () => {

@@ -113,6 +113,40 @@ const buttonTagBefore = (html: string, label: string): string => {
   return html.slice(0, idx).split("<button").pop() ?? "";
 };
 
+const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
+const EMPTY_TOOL_RESULTS = new Map<string, ChatMessageView>();
+const toolResult = (id: string, toolCallId: string, content: string, createdAt = "t1"): ChatMessageView => ({
+  id,
+  sessionId: "sess-1",
+  role: "tool",
+  toolCallId,
+  content,
+  createdAt,
+});
+const toolResultsMap = (...messages: ChatMessageView[]): Map<string, ChatMessageView> =>
+  new Map(messages.map((message) => [message.toolCallId ?? "", message] as const));
+const liveToolsMap = (...records: StreamToolRecord[]): Map<string, StreamToolRecord> =>
+  new Map(records.map((record) => [record.id, record] as const));
+
+function withServerState(
+  chat: Partial<ReturnType<typeof useChatStore.getInitialState>>,
+  project: Partial<ReturnType<typeof useProjectStore.getInitialState>>,
+  run: () => void,
+): void {
+  const chatInitial = useChatStore.getInitialState();
+  const projectInitial = useProjectStore.getInitialState();
+  const chatPrev = { ...chatInitial };
+  const projectPrev = { ...projectInitial };
+  Object.assign(chatInitial, chat);
+  Object.assign(projectInitial, project);
+  try {
+    run();
+  } finally {
+    Object.assign(chatInitial, chatPrev);
+    Object.assign(projectInitial, projectPrev);
+  }
+}
+
 beforeEach(() => {
   vi.stubGlobal("window", windowStub);
   mocked.listSessions.mockResolvedValue([sampleSession]);
@@ -131,31 +165,11 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
-  useProjectStore.setState({
-    config: null,
-    loadError: null,
-    outline: null,
-    configLoading: false,
-    outlineLoading: false,
-  });
-  useChatStore.setState({
-    sessions: null,
-    sessionsLoading: false,
-    sessionsError: null,
-    currentSessionId: null,
-    messages: [],
-    messagesLoading: false,
-    streaming: false,
-    streamError: null,
-    focusContext: null,
-    disconnected: false,
-    proposals: [],
-    streamTools: [],
-  });
+  useProjectStore.setState(useProjectStore.getInitialState(), true);
+  useChatStore.setState(useChatStore.getInitialState(), true);
 });
 
 describe("会话状态栏（session-status-bar 契约：只读观测层 / 段无数据即隐藏 / 窄栏容器查询）", () => {
-  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
 
   const fullInput = {
     contextUsage: { percent: 42, tokens: 420_000, contextWindow: 1_000_000 },
@@ -217,7 +231,6 @@ describe("会话状态栏（session-status-bar 契约：只读观测层 / 段无
 });
 
 describe("thinking-block 契约（默认折叠摘要 / 展开正文 / 流式自动展开-结束自动折叠 / 按需拉全文）", () => {
-  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
 
   it("默认折叠：只渲染一行摘要「思考过程 · N 字」，不渲染正文", () => {
     const out = html(<ThinkingBlock text="先看大纲再回答" length={7} />);
@@ -256,7 +269,7 @@ describe("thinking-block 契约（默认折叠摘要 / 展开正文 / 流式自�
       thinking: [{ preview: "内部推理预览", deferred: true as const, blockIndex: 0, length: 6 }],
       createdAt: "2026-08-01T10:00:00Z",
     };
-    const out = html(<MessageItem message={message} toolResults={new Map()} />);
+    const out = html(<MessageItem message={message} toolResults={EMPTY_TOOL_RESULTS} />);
     expect(out).toContain("思考过程 · 6 字");
     expect(out).toContain("正式回答");
     expect(out.indexOf("思考过程")).toBeLessThan(out.indexOf("正式回答"));
@@ -272,7 +285,7 @@ describe("thinking-block 契约（默认折叠摘要 / 展开正文 / 流式自�
       thinkingStreaming: true,
       createdAt: "2026-08-01T10:00:00Z",
     };
-    const out = html(<MessageItem message={message} toolResults={new Map()} />);
+    const out = html(<MessageItem message={message} toolResults={EMPTY_TOOL_RESULTS} />);
     expect(out).toContain("流式思维链");
     expect(out).toContain("思考过程 · 5 字");
   });
@@ -288,7 +301,7 @@ describe("thinking-block 契约（默认折叠摘要 / 展开正文 / 流式自�
       thinking: [{ preview: "本轮累积的全量思维链", deferred: true as const, blockIndex: 0, length: 10 }],
       createdAt: "2026-08-01T10:00:00Z",
     };
-    const out = html(<MessageItem message={message} toolResults={new Map()} />);
+    const out = html(<MessageItem message={message} toolResults={EMPTY_TOOL_RESULTS} />);
     expect(out.match(/思考过程/g) ?? []).toHaveLength(1);
     expect(out).toContain("思考过程 · 10 字");
     expect(out).not.toContain("本轮累积的全量思维链");
@@ -303,12 +316,12 @@ describe("thinking-block 契约（默认折叠摘要 / 展开正文 / 流式自�
       createdAt: "2026-08-01T10:00:00Z",
     };
     markdownCalls.length = 0;
-    html(<MessageItem message={message} toolResults={new Map()} streaming />);
+    html(<MessageItem message={message} toolResults={EMPTY_TOOL_RESULTS} streaming />);
     expect(markdownCalls.at(-1)?.streaming).toEqual({
       hasNextChunk: true,
       incompleteMarkdown: "complete",
     });
-    html(<MessageItem message={message} toolResults={new Map()} />);
+    html(<MessageItem message={message} toolResults={EMPTY_TOOL_RESULTS} />);
     expect(markdownCalls.at(-1)?.streaming).toEqual({
       hasNextChunk: false,
       incompleteMarkdown: "complete",
@@ -390,32 +403,26 @@ describe("ChatPanel 挂载渲染冒烟（SSR 初始态：zustand v5 getServerSna
   });
 
   it("sessionItems：每会话一项（key = 会话 id），label 两行（标题 + 条数 · 相对时间）", () => {
-    const textOf = (node: ReactNode) =>
-      renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
     const items = sessionItems(loaded([sampleSession]));
     expect(items.map((i) => i.key)).toEqual(["sess-1"]);
-    const html = textOf((items[0] as { label: ReactNode }).label);
-    expect(html).toContain("帮我梳理第三章的冲突");
-    expect(html).toContain("3 条");
+    const out = html((items[0] as { label: ReactNode }).label);
+    expect(out).toContain("帮我梳理第三章的冲突");
+    expect(out).toContain("3 条");
     const blank = sessionItems(loaded([{ ...sampleSession, lastMessage: "" }]));
-    expect(textOf((blank[0] as { label: ReactNode }).label)).toContain("（空会话）");
+    expect(html((blank[0] as { label: ReactNode }).label)).toContain("（空会话）");
   });
 
   it("sessionItems：有 name 时显示会话名（不回退被截断的原文）；无 name 仍显示摘要", () => {
-    const textOf = (node: ReactNode) =>
-      renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
     const named = sessionItems(loaded([{ ...sampleSession, name: "《测试书》讨论" }]));
-    const namedHtml = textOf((named[0] as { label: ReactNode }).label);
+    const namedHtml = html((named[0] as { label: ReactNode }).label);
     expect(namedHtml).toContain("《测试书》讨论");
     expect(namedHtml).not.toContain("帮我梳理第三章的冲突");
     const emptyName = sessionItems(loaded([{ ...sampleSession, name: "", lastMessage: "" }]));
-    expect(textOf((emptyName[0] as { label: ReactNode }).label)).toContain("（空会话）");
+    expect(html((emptyName[0] as { label: ReactNode }).label)).toContain("（空会话）");
   });
 
   it("sessionItems：每项只有标题 + 元信息两行（不挂类型徽标）", () => {
-    const textOf = (node: ReactNode) =>
-      renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
-    const out = textOf((sessionItems(loaded([sampleSession]))[0] as { label: ReactNode }).label);
+    const out = html((sessionItems(loaded([sampleSession]))[0] as { label: ReactNode }).label);
     expect(out).not.toContain("border-type-badge-border");
   });
 });
@@ -445,7 +452,6 @@ describe("会话项操作菜单（chat-session-item-menu 契约：唯一项「�
 });
 
 describe("ComposerArea（底部区：focus 小条 + 输入区）", () => {
-  const html = (node: ReactNode) => renderToString(<div>{node}</div>);
 
   it("渲染输入框（无 focus 上下文 → focus 小条不渲染）", () => {
     const out = html(<ComposerArea />);
@@ -478,22 +484,23 @@ describe("ComposerArea（底部区：focus 小条 + 输入区）", () => {
   };
 
   it("推演形态：小条显「推演边界 · N 个」，N = 项目**可见**标记数（失效 id 不计）", () => {
-    Object.assign(useChatStore.getInitialState(), { focusContext: { focus_deduction: true } });
-    Object.assign(useProjectStore.getInitialState(), {
-      config: { ...makeConfig("p-1"), deductionNodes: ["ch-1", "ch-404"] },
-      outline: DEDUCTION_OUTLINE,
-    });
-    const out = html(<ComposerArea />);
-    expect(out).toContain("正在讨论：");
-    expect(out).toContain("推演边界 · 1 个");
+    withServerState(
+      { focusContext: { focus_deduction: true } },
+      { config: { ...makeConfig("p-1"), deductionNodes: ["ch-1", "ch-404"] }, outline: DEDUCTION_OUTLINE },
+      () => {
+        const out = html(<ComposerArea />);
+        expect(out).toContain("正在讨论：");
+        expect(out).toContain("推演边界 · 1 个");
+      },
+    );
   });
 
   it("推演形态：大纲/配置未加载（N 缺失）→ 省略数字，不显「0 个」假值", () => {
-    Object.assign(useChatStore.getInitialState(), { focusContext: { focus_deduction: true } });
-    Object.assign(useProjectStore.getInitialState(), { config: null, outline: null });
-    const out = html(<ComposerArea />);
-    expect(out).toContain("推演边界");
-    expect(out).not.toContain("推演边界 ·");
+    withServerState({ focusContext: { focus_deduction: true } }, { config: null, outline: null }, () => {
+      const out = html(<ComposerArea />);
+      expect(out).toContain("推演边界");
+      expect(out).not.toContain("推演边界 ·");
+    });
   });
 });
 
@@ -528,22 +535,8 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
       toolCalls: [{ id: "call-9", tool: "get_entity", args: { id: "char-1" } }],
       createdAt: "t3",
     };
-    const liveTools = new Map<string, StreamToolRecord>([
-      ["call-9", { id: "call-9", tool: "get_entity", args: { id: "char-1" }, status: "running" }],
-    ]);
-    const toolResults = new Map<string, ChatMessageView>([
-      [
-        "call-9",
-        {
-          id: "t9",
-          sessionId: "sess-1",
-          role: "tool",
-          toolCallId: "call-9",
-          content: '{"name":"张三"}',
-          createdAt: "t3",
-        },
-      ],
-    ]);
+    const liveTools = liveToolsMap({ id: "call-9", tool: "get_entity", args: { id: "char-1" }, status: "running" });
+    const toolResults = toolResultsMap(toolResult("t9", "call-9", '{"name":"张三"}', "t3"));
     const html = renderToString(
       <MessageItem message={streaming} toolResults={toolResults} liveTools={liveTools} />,
     );
@@ -570,12 +563,9 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
       toolCalls: calls,
       createdAt: "t4",
     };
-    const liveTools = new Map<string, StreamToolRecord>([
-      ["call-ok", { id: "call-ok", tool: "get_entity", result: "{}", status: "ok" }],
-      ["call-err", { id: "call-err", tool: "get_outline", isError: true, status: "error" }],
-    ]);
+    const liveTools = liveToolsMap({ id: "call-ok", tool: "get_entity", result: "{}", status: "ok" }, { id: "call-err", tool: "get_outline", isError: true, status: "error" });
     const html = renderToString(
-      <MessageItem message={message} toolResults={new Map()} liveTools={liveTools} />,
+      <MessageItem message={message} toolResults={EMPTY_TOOL_RESULTS} liveTools={liveTools} />,
     );
     expect(html).not.toContain("ant-thought-chain-status-success");
     expect(html.split("ant-thought-chain-status-error").length - 1).toBe(1);
@@ -594,13 +584,9 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
       ],
       createdAt: "t5",
     };
-    const liveTools = new Map<string, StreamToolRecord>([
-      ["c-run", { id: "c-run", tool: "get_entity", status: "running" }],
-      ["c-err", { id: "c-err", tool: "get_outline", isError: true, status: "error" }],
-      ["c-ok", { id: "c-ok", tool: "get_entity", result: "{}", status: "ok" }],
-    ]);
+    const liveTools = liveToolsMap({ id: "c-run", tool: "get_entity", status: "running" }, { id: "c-err", tool: "get_outline", isError: true, status: "error" }, { id: "c-ok", tool: "get_entity", result: "{}", status: "ok" });
     const html = renderToString(
-      <MessageItem message={message} toolResults={new Map()} liveTools={liveTools} />,
+      <MessageItem message={message} toolResults={EMPTY_TOOL_RESULTS} liveTools={liveTools} />,
     );
     expect(html).toContain("调用了 get_entity，进行中");
     expect(html).toContain("调用了 get_outline，失败");
@@ -617,13 +603,13 @@ describe("消息流顺序与滚动跟随（DESIGN.md `chat-message-stream`）", 
   it("MessageItem：有正文的 assistant 渲染「复制正文」动作条，空白正文不渲染", () => {
     const base = { id: "m7", sessionId: "sess-1", role: "assistant" as const, createdAt: "t6" };
     const withContent = renderToString(
-      <MessageItem message={{ ...base, content: "## 标题" }} toolResults={new Map()} />,
+      <MessageItem message={{ ...base, content: "## 标题" }} toolResults={EMPTY_TOOL_RESULTS} />,
     );
     expect(withContent).toContain('aria-label="复制正文"');
     expect(withContent).toContain("## 标题");
 
     const blank = renderToString(
-      <MessageItem message={{ ...base, content: "   " }} toolResults={new Map()} />,
+      <MessageItem message={{ ...base, content: "   " }} toolResults={EMPTY_TOOL_RESULTS} />,
     );
     expect(blank).not.toContain('aria-label="复制正文"');
   });
@@ -649,19 +635,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       ],
       createdAt: "t1",
     };
-    const toolResults = new Map<string, ChatMessageView>([
-      [
-        "call-1",
-        {
-          id: "t1",
-          sessionId: "sess-1",
-          role: "tool",
-          toolCallId: "call-1",
-          content: '{"name":"张三"}',
-          createdAt: "t1",
-        },
-      ],
-    ]);
+    const toolResults = toolResultsMap(toolResult("t1", "call-1", '{"name":"张三"}'));
     const userHtml = renderToString(<MessageItem message={userMsg} toolResults={toolResults} />);
     expect(userHtml).toContain("帮我看看这个设定有没有漏洞");
     const assistantHtml = renderToString(
@@ -687,7 +661,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       ],
       createdAt: "t2",
     };
-    const html = renderToString(<MessageItem message={wireMsg} toolResults={new Map()} />);
+    const html = renderToString(<MessageItem message={wireMsg} toolResults={EMPTY_TOOL_RESULTS} />);
     expect(html).toContain("调用了");
     expect(html).toContain("get_entity");
     const call = asToolCall(wireMsg.toolCalls![0]);
@@ -743,7 +717,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       content: '{"name":"张三"}',
       createdAt: "t1",
     };
-    expect(renderToString(<MessageItem message={toolMsg} toolResults={new Map()} />)).toBe("");
+    expect(renderToString(<MessageItem message={toolMsg} toolResults={EMPTY_TOOL_RESULTS} />)).toBe("");
   });
 
   it("工具行：running / ok / error 三态（ThoughtChain 状态轴：进行中 = loading、失败 = error、成功不染色）", () => {
@@ -755,14 +729,11 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
       toolCalls: calls,
       createdAt: "t0",
     });
-    const live = (record: StreamToolRecord): Map<string, StreamToolRecord> =>
-      new Map([[record.id, record]]);
-
     const running = renderToString(
       <MessageItem
         message={assistant([{ id: "c1", tool: "get_entity", args: { id: "char-1" } }])}
-        toolResults={new Map()}
-        liveTools={live({ id: "c1", tool: "get_entity", status: "running" })}
+        toolResults={EMPTY_TOOL_RESULTS}
+        liveTools={liveToolsMap({ id: "c1", tool: "get_entity", status: "running" })}
       />,
     );
     expect(running).toContain("get_entity");
@@ -771,8 +742,8 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
     const error = renderToString(
       <MessageItem
         message={assistant([{ id: "c2", tool: "update_entity" }])}
-        toolResults={new Map()}
-        liveTools={live({
+        toolResults={EMPTY_TOOL_RESULTS}
+        liveTools={liveToolsMap({
           id: "c2",
           tool: "update_entity",
           status: "error",
@@ -786,21 +757,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
     const ok = renderToString(
       <MessageItem
         message={assistant([{ id: "c3", name: "get_entity", arguments: { id: "char-1" } }])}
-        toolResults={
-          new Map([
-            [
-              "c3",
-              {
-                id: "t3",
-                sessionId: "sess-1",
-                role: "tool",
-                toolCallId: "c3",
-                content: '{"name":"张三"}',
-                createdAt: "t1",
-              },
-            ],
-          ])
-        }
+        toolResults={toolResultsMap(toolResult("t3", "c3", '{"name":"张三"}'))}
       />,
     );
     expect(ok).not.toContain("ant-thought-chain-status-");
@@ -822,21 +779,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
           toolCalls: [{ id: "c1", name: "web_search", arguments: { query: "测试" } }],
           createdAt: "t0",
         }}
-        toolResults={
-          new Map([
-            [
-              "c1",
-              {
-                id: "t1",
-                sessionId: "sess-1",
-                role: "tool",
-                toolCallId: "c1",
-                content: result,
-                createdAt: "t1",
-              },
-            ],
-          ])
-        }
+        toolResults={toolResultsMap(toolResult("t1", "c1", result))}
       />,
     );
     const header = html.indexOf("调用了");
@@ -857,21 +800,7 @@ describe("新会话路径叶子组件富数据渲染走查（问题 3）+ 提案
           toolCalls: [{ id: "c9", name: "get_entity", arguments: { id: "char-1" } }],
           createdAt: "t0",
         }}
-        toolResults={
-          new Map([
-            [
-              "c9",
-              {
-                id: "t9",
-                sessionId: "sess-1",
-                role: "tool",
-                toolCallId: "c9",
-                content: result,
-                createdAt: "t1",
-              },
-            ],
-          ])
-        }
+        toolResults={toolResultsMap(toolResult("t9", "c9", result))}
       />,
     );
     expect(other).not.toContain("第一条命中");
@@ -1212,7 +1141,7 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
       arguments: { name: "张三", type: "character" },
     };
     const objectHtml = renderToString(
-      <MessageItem message={assistantMsg([objectCall])} toolResults={new Map()} />,
+      <MessageItem message={assistantMsg([objectCall])} toolResults={EMPTY_TOOL_RESULTS} />,
     );
     expect(objectHtml).toContain("新建实体");
     expect(objectHtml).toContain("名称：张三");
@@ -1223,7 +1152,7 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
       arguments: JSON.stringify({ name: "李四", type: "character" }),
     };
     const stringHtml = renderToString(
-      <MessageItem message={assistantMsg([stringCall])} toolResults={new Map()} />,
+      <MessageItem message={assistantMsg([stringCall])} toolResults={EMPTY_TOOL_RESULTS} />,
     );
     expect(stringHtml).toContain("新建实体");
     expect(stringHtml).toContain("名称：李四");
@@ -1233,12 +1162,12 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
     const plain = renderToString(
       <MessageItem
         message={assistantMsg([{ id: "call-0", tool: "get_entity", args: { id: "char-1" } }])}
-        toolResults={new Map()}
+        toolResults={EMPTY_TOOL_RESULTS}
       />,
     );
     expect(plain).not.toContain("历史提案");
     const proposed = renderToString(
-      <MessageItem message={assistantMsg(proposalCalls)} toolResults={new Map()} />,
+      <MessageItem message={assistantMsg(proposalCalls)} toolResults={EMPTY_TOOL_RESULTS} />,
     );
     expect(proposed).toContain("历史提案 · 2 条（只读）");
     expect(proposed.indexOf("历史提案")).toBeGreaterThan(proposed.indexOf("好的，已给出提案"));
@@ -1248,7 +1177,7 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
     const partial = renderToString(
       <MessageItem
         message={assistantMsg(proposalCalls)}
-        toolResults={new Map()}
+        toolResults={EMPTY_TOOL_RESULTS}
         liveProposalToolCallIds={new Set(["call-1"])}
       />,
     );
@@ -1258,7 +1187,7 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
     const empty = renderToString(
       <MessageItem
         message={assistantMsg(proposalCalls)}
-        toolResults={new Map()}
+        toolResults={EMPTY_TOOL_RESULTS}
         liveProposalToolCallIds={new Set()}
       />,
     );
@@ -1266,7 +1195,7 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
     const allLive = renderToString(
       <MessageItem
         message={assistantMsg(proposalCalls)}
-        toolResults={new Map()}
+        toolResults={EMPTY_TOOL_RESULTS}
         liveProposalToolCallIds={new Set(["call-1", "call-2"])}
       />,
     );
@@ -1345,7 +1274,6 @@ describe("focus 小条文案（不再直显裸 entity id）", () => {
 });
 
 describe("MessageItem 动作条（chat-message-actions：复制正文 / 重新生成）", () => {
-  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
   const assistant = (content: string): ChatMessageView => ({
     id: "a1",
     sessionId: "sess-1",
@@ -1354,29 +1282,21 @@ describe("MessageItem 动作条（chat-message-actions：复制正文 / 重新�
     createdAt: "2026-08-01T10:00:00Z",
   });
   const renderItem = (message: ChatMessageView, canRegenerate: boolean) =>
-    html(<MessageItem message={message} toolResults={new Map()} canRegenerate={canRegenerate} onRegenerate={() => {}} />);
+    html(<MessageItem message={message} toolResults={EMPTY_TOOL_RESULTS} canRegenerate={canRegenerate} onRegenerate={() => {}} />);
 
-  it("最后一条 assistant：复制正文 + 重新生成两枚动作", () => {
-    const out = renderItem(assistant("答案"), true);
-    expect(out).toContain('aria-label="复制正文"');
-    expect(out).toContain('aria-label="重新生成"');
-  });
-
-  it("正文为空但可重生成（中止轮）：动作条仍渲染，只有重新生成", () => {
-    const out = renderItem(assistant(""), true);
-    expect(out).toContain('aria-label="重新生成"');
-    expect(out).not.toContain('aria-label="复制正文"');
-  });
-
-  it("正文为空且不可重生成（非最后一条）：动作条不渲染", () => {
-    const out = renderItem(assistant(""), false);
-    expect(out).not.toContain('aria-label="重新生成"');
-    expect(out).not.toContain('aria-label="复制正文"');
+  const cases: Array<[string, string, boolean, string[], string[]]> = [
+    ["最后一条 assistant：复制正文 + 重新生成两枚动作", "答案", true, ['aria-label="复制正文"', 'aria-label="重新生成"'], []],
+    ["正文为空但可重生成（中止轮）：动作条仍渲染，只有重新生成", "", true, ['aria-label="重新生成"'], ['aria-label="复制正文"']],
+    ["正文为空且不可重生成（非最后一条）：动作条不渲染", "", false, [], ['aria-label="重新生成"', 'aria-label="复制正文"']],
+  ];
+  it.each(cases)("%s", (_title, content, canRegenerate, expected, missing) => {
+    const out = renderItem(assistant(content), canRegenerate);
+    for (const fragment of expected) expect(out).toContain(fragment);
+    for (const fragment of missing) expect(out).not.toContain(fragment);
   });
 });
 
 describe("MessageItem user 气泡「编辑」入口（chat-message-actions）", () => {
-  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
   const user = (content: string): ChatMessageView => ({
     id: "u1",
     sessionId: "sess-1",
@@ -1386,12 +1306,12 @@ describe("MessageItem user 气泡「编辑」入口（chat-message-actions）", 
   });
 
   it("最后一条 user（canEdit）→ 气泡下缘渲染「编辑」", () => {
-    const out = html(<MessageItem message={user("问题")} toolResults={new Map()} canEdit onEditSubmit={() => {}} />);
+    const out = html(<MessageItem message={user("问题")} toolResults={EMPTY_TOOL_RESULTS} canEdit onEditSubmit={() => {}} />);
     expect(out).toContain('aria-label="编辑"');
   });
 
   it("非最后一条 user（canEdit=false）→ 不渲染「编辑」", () => {
-    const out = html(<MessageItem message={user("问题")} toolResults={new Map()} canEdit={false} />);
+    const out = html(<MessageItem message={user("问题")} toolResults={EMPTY_TOOL_RESULTS} canEdit={false} />);
     expect(out).not.toContain('aria-label="编辑"');
   });
 
@@ -1399,7 +1319,7 @@ describe("MessageItem user 气泡「编辑」入口（chat-message-actions）", 
     const out = html(
       <MessageItem
         message={{ ...user("问题"), id: "a1", role: "assistant", content: "答案" }}
-        toolResults={new Map()}
+        toolResults={EMPTY_TOOL_RESULTS}
         canEdit
       />,
     );
@@ -1408,7 +1328,6 @@ describe("MessageItem user 气泡「编辑」入口（chat-message-actions）", 
 });
 
 describe("分支浏览 UI（chat-message-actions）", () => {
-  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
   const user = (content: string): ChatMessageView => ({
     id: "u1",
     sessionId: "sess-1",
@@ -1430,10 +1349,10 @@ describe("分支浏览 UI（chat-message-actions）", () => {
   };
 
   it("无旁支 → 不渲染「旁支」；有旁支 → 显示数量与可访问名称", () => {
-    const without = html(<MessageItem message={user("问题")} toolResults={new Map()} />);
+    const without = html(<MessageItem message={user("问题")} toolResults={EMPTY_TOOL_RESULTS} />);
     expect(without).not.toContain("旁支 1");
     const withBranch = html(
-      <MessageItem message={user("问题")} toolResults={new Map()} branchPoint={point} />,
+      <MessageItem message={user("问题")} toolResults={EMPTY_TOOL_RESULTS} branchPoint={point} />,
     );
     expect(withBranch).toContain("旁支 1");
     expect(withBranch).toContain('aria-label="查看旁支（还有 1 条提问版本）"');
@@ -1443,7 +1362,7 @@ describe("分支浏览 UI（chat-message-actions）", () => {
     const out = html(
       <MessageItem
         message={user("问题")}
-        toolResults={new Map()}
+        toolResults={EMPTY_TOOL_RESULTS}
         branchPoint={point}
         branchDisabled
       />,
@@ -1495,7 +1414,6 @@ describe("分支浏览 UI（chat-message-actions）", () => {
 });
 
 describe("停止按钮可访问名（chat-stop）", () => {
-  const html = (node: ReactNode) => renderToString(<div>{node}</div>).replace(/<!--[^>]*-->/g, "");
   const StubLoadingButton = (props: { "aria-label"?: string; title?: string }) => <button {...props} />;
   const components = { LoadingButton: StubLoadingButton as never };
 

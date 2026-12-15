@@ -122,42 +122,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.clearAllMocks();
-  useProjectStore.setState({
-    config: null,
-    loadError: null,
-    outline: null,
-    configLoading: false,
-    outlineLoading: false,
-    bookshelf: null,
-    bookshelfLoading: false,
-    bookshelfError: null,
-  });
-  useChatStore.setState({
-    sessions: null,
-    sessionsLoading: false,
-    sessionsError: null,
-    currentSessionId: null,
-    messages: [],
-    messagesLoading: false,
-    leafId: null,
-    activeLeafId: null,
-    branchPoints: [],
-    previewLeafId: null,
-    continuingFromLeafId: null,
-    streaming: false,
-    streamError: null,
-    focusContext: null,
-    contextUsage: null,
-    usage: null,
-    speed: null,
-    statusNote: null,
-    disconnected: false,
-    proposals: [],
-    proposalBatchRunning: false,
-    streamTools: [],
-    lastToolDetails: null,
-  });
-  useUiStore.setState({ error: null, toast: null, confirmState: null, dataVersion: 0 });
+  useProjectStore.setState(useProjectStore.getInitialState(), true);
+  useChatStore.setState(useChatStore.getInitialState(), true);
+  useUiStore.setState(useUiStore.getInitialState(), true);
 });
 
 describe("loadSessions", () => {
