@@ -5,7 +5,7 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
-export function writeJsonAtomic(filePath: string, data: unknown, opts?: { mode?: number }): void {
+function writeAtomic(filePath: string, mode: number, payload: () => string | Uint8Array): void {
   const dir = dirname(filePath);
   const tmpPath = join(dir, `.${basename(filePath)}.tmp`);
   let fd: number | undefined;
@@ -15,9 +15,9 @@ export function writeJsonAtomic(filePath: string, data: unknown, opts?: { mode?:
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     }
-    const payload = `${JSON.stringify(data, null, 2)}\n`;
-    fd = openSync(tmpPath, "wx", opts?.mode ?? 0o644);
-    writeFileSync(fd, payload);
+    const value = payload();
+    fd = openSync(tmpPath, "wx", mode);
+    writeFileSync(fd, value);
     fsyncSync(fd);
     closeSync(fd);
     fd = undefined;
@@ -32,6 +32,10 @@ export function writeJsonAtomic(filePath: string, data: unknown, opts?: { mode?:
     }
     throw err;
   }
+}
+
+export function writeJsonAtomic(filePath: string, data: unknown, opts?: { mode?: number }): void {
+  writeAtomic(filePath, opts?.mode ?? 0o644, () => `${JSON.stringify(data, null, 2)}\n`);
 }
 
 function fsyncDir(dir: string): void {
@@ -51,31 +55,7 @@ function fsyncDir(dir: string): void {
 }
 
 export function writeTextAtomic(filePath: string, content: string): void {
-  const dir = dirname(filePath);
-  const tmpPath = join(dir, `.${basename(filePath)}.tmp`);
-  let fd: number | undefined;
-  try {
-    try {
-      unlinkSync(tmpPath);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    }
-    fd = openSync(tmpPath, "wx", 0o644);
-    writeFileSync(fd, content);
-    fsyncSync(fd);
-    closeSync(fd);
-    fd = undefined;
-    renameSync(tmpPath, filePath);
-    fsyncDir(dir);
-  } catch (err) {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd);
-      } catch {
-      }
-    }
-    throw err;
-  }
+  writeAtomic(filePath, 0o644, () => content);
 }
 
 export function readTextFileOrNull(filePath: string): string | null {

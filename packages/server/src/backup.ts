@@ -202,19 +202,29 @@ export function renameBackup(project: ProjectContext, fileName: string, name?: s
   return toBackupEntry(newFileName, parsed, size, { name: nextName, stats: nextStats });
 }
 
-export function pruneBackups(backupsDir: string): void {
+export interface ParsedBackupFile {
+  fileName: string;
+  parsed: NonNullable<ReturnType<typeof parseBackupFileName>>;
+}
+
+export function collectParsedBackups(backupsDir: string): ParsedBackupFile[] {
   let files: string[];
   try {
     files = readdirSync(backupsDir);
   } catch {
-    return;
+    return [];
   }
-  const parsed = files
-    .map((f) => {
-      const p = parseBackupFileName(f);
-      return p === null ? null : { fileName: f, time: p.time };
-    })
-    .filter((x): x is { fileName: string; time: Date } => x !== null)
+  const out: ParsedBackupFile[] = [];
+  for (const fileName of files) {
+    const parsed = parseBackupFileName(fileName);
+    if (parsed !== null) out.push({ fileName, parsed });
+  }
+  return out;
+}
+
+export function pruneBackups(backupsDir: string): void {
+  const parsed = collectParsedBackups(backupsDir)
+    .map(({ fileName, parsed }) => ({ fileName, time: parsed.time }))
     .sort((a, b) => b.time.getTime() - a.time.getTime());
   for (const extra of parsed.slice(MAX_BACKUPS_PER_PROJECT)) {
     try {
@@ -227,18 +237,10 @@ export function pruneBackups(backupsDir: string): void {
 
 export function listBackups(project: ProjectContext): BackupEntry[] {
   const backupsDir = join(project.root, BACKUPS_DIR_NAME);
-  let files: string[];
-  try {
-    files = readdirSync(backupsDir);
-  } catch {
-    return [];
-  }
-  return files
-    .map((f) => {
-      const parsed = parseBackupFileName(f);
-      if (parsed === null) return null;
+  return collectParsedBackups(backupsDir)
+    .map(({ fileName, parsed }) => {
       try {
-        return toBackupEntry(f, parsed, statSync(join(backupsDir, f)).size);
+        return toBackupEntry(fileName, parsed, statSync(join(backupsDir, fileName)).size);
       } catch {
         return null;
       }
@@ -406,16 +408,9 @@ function resolveBackupFrequency(value: number | null | undefined): number | null
 }
 
 function latestBackupTime(backupsDir: string): Date | null {
-  let files: string[];
-  try {
-    files = readdirSync(backupsDir);
-  } catch {
-    return null;
-  }
   let latest: Date | null = null;
-  for (const f of files) {
-    const p = parseBackupFileName(f);
-    if (p !== null && (latest === null || p.time.getTime() > latest.getTime())) latest = p.time;
+  for (const { parsed } of collectParsedBackups(backupsDir)) {
+    if (latest === null || parsed.time.getTime() > latest.getTime()) latest = parsed.time;
   }
   return latest;
 }

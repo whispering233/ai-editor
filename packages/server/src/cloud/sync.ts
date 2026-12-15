@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, unlinkSync } from "node:fs";
+import { existsSync, readFileSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import {
   MAX_CLOUD_BACKUPS,
@@ -12,7 +12,7 @@ import {
 } from "@whispering233/ai-editor-shared";
 import { HttpError } from "../middleware/error.js";
 import type { ProjectContext } from "../project-context.js";
-import { BACKUPS_DIR_NAME, hasFileChangesSince, hasUnbackedChanges, restoreBackup, writeRawBackupFile } from "../backup.js";
+import { BACKUPS_DIR_NAME, collectParsedBackups, hasFileChangesSince, hasUnbackedChanges, restoreBackup, writeRawBackupFile } from "../backup.js";
 import { readBookState, readWebdavConfig, requireWebdav, writeBookState } from "./state.js";
 import { createWebdavClient, type DavEntry, type WebdavClient } from "./webdav.js";
 
@@ -28,18 +28,10 @@ export interface PushOptions {
 }
 
 function latestLocalBackupName(backupsDir: string): string | null {
-  let files: string[];
-  try {
-    files = readdirSync(backupsDir);
-  } catch {
-    return null;
-  }
   let latest: { name: string; time: number } | null = null;
-  for (const file of files) {
-    const parsed = parseBackupFileName(file);
-    if (parsed === null) continue;
+  for (const { fileName, parsed } of collectParsedBackups(backupsDir)) {
     const time = parsed.time.getTime();
-    if (latest === null || time > latest.time) latest = { name: file, time };
+    if (latest === null || time > latest.time) latest = { name: fileName, time };
   }
   return latest?.name ?? null;
 }

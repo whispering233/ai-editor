@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T06 后端文件原子写与备份扫描收敛
-- **目标**：合并 `db/storage/atomic.ts` 的 `writeJsonAtomic` / `writeTextAtomic` 内部实现（导出面不变）；在 server 内部收敛 `backup.ts` / `cloud/sync.ts` 的备份扫描 helper（不新增 db 导出）
-- **改动范围**：`packages/db/src/storage/atomic.ts`、`packages/server/src/backup.ts`、`packages/server/src/cloud/sync.ts` 及 server 内部新增 helper 文件（如有）；不改公开导出、不改测试
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-db test && pnpm --filter @whispering233/ai-editor-server test && pnpm lint` 无新增失败
-  2. 保留 `backup.ts` 的 `.restore-tmp` 后缀、无 `fsyncDir`、`prune` 不 stat、`list` 逐文件容错与排序语义；`db` 导出面无新增；`git diff --numstat` 净减 > 0
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10
-
 ### T07 shared API schema 字段基座收敛
 - **目标**：`shared/src/types/api.ts` 抽取 n≥3 的重复字段序列为共享字段对象并用 spread 复用，不改变任何 schema 的校验形状、字段顺序与导出名
 - **改动范围**：`packages/shared/src/types/api.ts`
@@ -97,7 +87,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T06、T07、T08、T09、T10、T11、T12、T13、T14
+- **依赖**：T07、T08、T09、T10、T11、T12、T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报
