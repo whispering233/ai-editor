@@ -61,7 +61,7 @@ beforeEach(() => {
 });
 
 describe("迁移 018（v17 → v18：段落批注 kind 列）", () => {
-  it("v17 库前向迁移：kind 追加为末列、旧行回填 general、重复执行幂等", () => {
+  it("v17 库前向迁移：kind 追加为末列、旧行回填 general", () => {
     closeDatabase(db);
     db = createV17Db(temp.dbPath);
     expect(columnInfo(db).map((c) => c.name)).toEqual([...V17_COLUMNS]);
@@ -81,12 +81,6 @@ describe("迁移 018（v17 → v18：段落批注 kind 列）", () => {
 
     const old = db.prepare("SELECT kind FROM annotation_records WHERE id = 'ann-old'").get() as { kind: string };
     expect(old.kind).toBe("general");
-    expect(entityCount(db)).toBe(1);
-
-    expect(runMigrations(db, { dbPath: temp.dbPath }).applied).toEqual([]);
-    setUserVersion(db, 17);
-    expect(() => runMigrations(db, { dbPath: temp.dbPath })).not.toThrow();
-    expect(columnInfo(db).filter((c) => c.name === "kind")).toHaveLength(1);
     expect(entityCount(db)).toBe(1);
   });
 });

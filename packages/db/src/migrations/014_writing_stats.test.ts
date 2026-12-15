@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { tableStructure, tempDb } from "../test-support/index.js";
+import { tempDb } from "../test-support/index.js";
 
 const T1 = "2026-11-01T10:00:00Z";
 
@@ -33,7 +33,7 @@ beforeEach(() => {
 });
 
 describe("迁移 014（v13 → v14：码字日统计表）", () => {
-  it("v13 存量库跑迁移：表已建且可写可读、既有表数据完好、重跑与回退版本重跑均幂等", () => {
+  it("v13 存量库跑迁移：表已建且可写可读、既有表数据完好", () => {
     closeDatabase(db);
     db = createV13Db(temp.dbPath);
     expect(getUserVersion(db)).toBe(13);
@@ -49,16 +49,6 @@ describe("迁移 014（v13 → v14：码字日统计表）", () => {
       120,
       T1,
     );
-    expect(db.prepare("SELECT chars FROM writing_stats_daily WHERE stat_date = ?").get("2026-11-01")).toEqual({
-      chars: 120,
-    });
-
-    const afterFirst = tableStructure(db, "writing_stats_daily");
-    expect(runMigrations(db, { dbPath: temp.dbPath }).applied).toEqual([]);
-    setUserVersion(db, 13);
-    expect(() => runMigrations(db, { dbPath: temp.dbPath })).not.toThrow();
-    expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-    expect(tableStructure(db, "writing_stats_daily")).toEqual(afterFirst);
     expect(db.prepare("SELECT chars FROM writing_stats_daily WHERE stat_date = ?").get("2026-11-01")).toEqual({
       chars: 120,
     });

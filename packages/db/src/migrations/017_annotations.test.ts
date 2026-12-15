@@ -49,21 +49,4 @@ describe("迁移 017（v16 → v17：段落批注表）", () => {
     }
   });
 
-  it("重跑幂等：版本已对齐无 pending；手工回退版本重跑不报错且结构不变", () => {
-    const migratedPath = join(temp.dir, "rerun.db");
-    try {
-      closeDatabase(db);
-      db = createV16Db(migratedPath);
-      runMigrations(db, { dbPath: migratedPath });
-      const before = tableStructure(db, "annotation_records");
-
-      expect(runMigrations(db, { dbPath: migratedPath }).applied).toEqual([]);
-      setUserVersion(db, 16);
-      expect(() => runMigrations(db, { dbPath: migratedPath })).not.toThrow();
-      expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-      expect(tableStructure(db, "annotation_records")).toEqual(before);
-    } finally {
-      if (db.open) closeDatabase(db);
-    }
-  });
 });

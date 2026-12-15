@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, type Db } from "../connection";
-import { tempDb } from "../test-support/index";
+import { entityCount, tableNames, tempDb } from "../test-support/index";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema";
 import migration009 from "../migrations/009_decompose.js";
 import migration010 from "../migrations/010_decompose_concurrency.js";
@@ -41,17 +41,6 @@ function insertOldEntity(d: Db, id: string): void {
   );
 }
 
-function countEntities(d: Db): number {
-  return (d.prepare("SELECT COUNT(*) AS c FROM entities").get() as { c: number }).c;
-}
-
-function tableNames(d: Db): string[] {
-  const rows = d
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all() as Array<{ name: string }>;
-  return rows.map((r) => r.name);
-}
-
 function countDocuments(d: Db): number {
   return (d.prepare("SELECT COUNT(*) AS c FROM document_records").get() as { c: number }).c;
 }
@@ -79,7 +68,7 @@ describe("ensureSchemaCompatible 版本匹配", () => {
     expect(result.rebuilt).toBe(false);
     expect(result.backups).toEqual([]);
     expect(active).toBe(db);
-    expect(countEntities(active)).toBe(1);
+    expect(entityCount(active)).toBe(1);
     expect(readOutlineFile(dir)).toEqual(oldTree());
   });
 });
@@ -96,7 +85,7 @@ describe("ensureSchemaCompatible 版本不匹配 → 删库重建", () => {
     expect(result.fromVersion).toBe(0);
     expect(result.toVersion).toBe(SCHEMA_VERSION);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
-    expect(countEntities(active)).toBe(0);
+    expect(entityCount(active)).toBe(0);
     expect(readOutlineFile(dir)).toEqual({
       id: "root",
       type: "root",
@@ -122,7 +111,7 @@ describe("ensureSchemaCompatible 版本不匹配 → 删库重建", () => {
     closeDatabase(active);
 
     const backupDb = openDatabase(join(dir, "data.db.v0.bak"));
-    expect(countEntities(backupDb)).toBe(1);
+    expect(entityCount(backupDb)).toBe(1);
     closeDatabase(backupDb);
     expect(readFileSync(join(dir, "outline.json.v0.bak"), "utf8")).toBe(outlineRawBefore);
   });
@@ -149,7 +138,7 @@ describe("ensureSchemaCompatible 版本不匹配 → 删库重建", () => {
     const reopened = openDatabase(dbPath);
     try {
       expect(getUserVersion(reopened)).toBe(SCHEMA_VERSION + 1);
-      expect(countEntities(reopened)).toBe(1);
+      expect(entityCount(reopened)).toBe(1);
     } finally {
       closeDatabase(reopened);
     }
@@ -262,14 +251,14 @@ describe("迁移 008（v7 → v8：document_records 块文档表）", () => {
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
     insertDocument(db, "ch-1");
     expect(countDocuments(db)).toBe(1);
-    expect(countEntities(db)).toBe(1);
+    expect(entityCount(db)).toBe(1);
     const again = runMigrations(db, { dbPath });
     expect(again.applied).toEqual([]);
     expect(countDocuments(db)).toBe(1);
     setUserVersion(db, 7);
     expect(() => runMigrations(db, { dbPath })).not.toThrow();
     expect(countDocuments(db)).toBe(1);
-    expect(countEntities(db)).toBe(1);
+    expect(entityCount(db)).toBe(1);
   });
 });
 
@@ -296,14 +285,14 @@ describe("迁移 011（v10 → v11：移除拆解两表）", () => {
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
     expect(tableNames(db)).not.toContain("decompose_jobs");
     expect(tableNames(db)).not.toContain("decompose_batches");
-    expect(countEntities(db)).toBe(1);
+    expect(entityCount(db)).toBe(1);
 
     const again = runMigrations(db, { dbPath });
     expect(again.applied).toEqual([]);
     setUserVersion(db, 10);
     expect(() => runMigrations(db, { dbPath })).not.toThrow();
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-    expect(countEntities(db)).toBe(1);
+    expect(entityCount(db)).toBe(1);
   });
 
   it("全新空库（createTables 路径）：两表不存在，删表迁移无对象可删", () => {
@@ -364,7 +353,7 @@ describe("ensureSchemaCompatible 旧版本有迁移路径", () => {
     expect(result.migrated).toBe(true);
     expect(result.fromVersion).toBe(0);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
-    expect(countEntities(active)).toBe(1);
+    expect(entityCount(active)).toBe(1);
     expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineRawBefore);
     const cols = active.prepare("PRAGMA table_info(entities)").all() as Array<{ name: string }>;
     expect(cols.some((c) => c.name === "note")).toBe(true);
@@ -421,7 +410,7 @@ describe("ensureSchemaCompatible 旧版本有迁移路径", () => {
     const reopened = openDatabase(dbPath);
     try {
       expect(getUserVersion(reopened)).toBe(1);
-      expect(countEntities(reopened)).toBe(1);
+      expect(entityCount(reopened)).toBe(1);
     } finally {
       closeDatabase(reopened);
     }

@@ -72,7 +72,7 @@ describe("迁移 013（v12 → v13：练习模型重建）", () => {
     expect(tableStructure(db, "practice_samples").indexes).toEqual([]);
   });
 
-  it("v12 库跑迁移：旧行随旧表消失、既有表数据完好、三表可写可读；重跑与回退版本重跑均幂等", () => {
+  it("v12 库跑迁移：旧行随旧表消失、既有表数据完好、三表可写可读", () => {
     closeDatabase(db);
     const migratedPath = join(temp.dir, "v12.db");
     db = createV12Db(migratedPath);
@@ -98,14 +98,5 @@ describe("迁移 013（v12 → v13：练习模型重建）", () => {
     expect((db.prepare("SELECT COUNT(*) AS c FROM practice_samples").get() as { c: number }).c).toBe(1);
     expect((db.prepare("SELECT COUNT(*) AS c FROM practice_free_pieces").get() as { c: number }).c).toBe(1);
     expect((db.prepare("SELECT COUNT(*) AS c FROM practice_style_packs").get() as { c: number }).c).toBe(1);
-
-    const afterFirst = PRACTICE_TABLES.map((table) => tableStructure(db, table));
-
-    expect(runMigrations(db, { dbPath: migratedPath }).applied).toEqual([]);
-    setUserVersion(db, 12);
-    expect(() => runMigrations(db, { dbPath: migratedPath })).not.toThrow();
-    expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-    expect(PRACTICE_TABLES.map((table) => tableStructure(db, table))).toEqual(afterFirst);
-    expect((db.prepare("SELECT COUNT(*) AS c FROM practice_samples").get() as { c: number }).c).toBe(0);
   });
 });

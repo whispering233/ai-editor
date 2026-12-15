@@ -233,6 +233,22 @@ describe("MIGRATIONS 版本链", () => {
   });
 });
 
+describe("迁移幂等（回退版本重跑）", () => {
+  it.each([11, 12, 13, 14, 15, 16, 17])(
+    "user_version=%i 回退后重跑：不抛错、版本回到终点且表结构不变",
+    (version) => {
+      const path = join(temp.dir, `rerun-${version}.db`);
+      const d = temp.track(openDatabase(path));
+      runMigrations(d, { dbPath: path });
+      const before = tableNames(d).map((name) => [name, tableStructure(d, name)] as const);
+      setUserVersion(d, version);
+      expect(() => runMigrations(d, { dbPath: path })).not.toThrow();
+      expect(getUserVersion(d)).toBe(SCHEMA_VERSION);
+      expect(tableNames(d).map((name) => [name, tableStructure(d, name)] as const)).toEqual(before);
+    },
+  );
+});
+
 describe("建库路径（CREATE_TABLES_SQL）与迁移路径的 schema 对等", () => {
   it("v12 库跑 013→018：9 张表的列序 / 类型 / NOT NULL / 缺省 / 主键 / 索引与新建库逐项一致", () => {
     const migratedPath = join(temp.dir, "migrated.db");

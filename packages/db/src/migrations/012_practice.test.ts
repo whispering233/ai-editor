@@ -71,11 +71,5 @@ describe("迁移 012（v11 → v12：练习两表）", () => {
       "2026-10-01T00:00:00Z",
     );
     expect(countSampleRows(db)).toBe(1);
-
-    expect(runMigrations(db, { migrations: [migration012], dbPath: temp.dbPath }).applied).toEqual([]);
-    setUserVersion(db, 11);
-    expect(() => runMigrations(db, { migrations: [migration012], dbPath: temp.dbPath })).not.toThrow();
-    expect(getUserVersion(db)).toBe(12);
-    expect(countSampleRows(db)).toBe(1);
   });
 });

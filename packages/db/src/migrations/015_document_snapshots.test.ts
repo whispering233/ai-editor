@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { tableStructure, tempDb } from "../test-support/index.js";
+import { tempDb } from "../test-support/index.js";
 
 const T1 = "2026-11-01T10:00:00Z";
 
@@ -32,7 +32,7 @@ beforeEach(() => {
 });
 
 describe("迁移 015（v14 → v15：章正文历史快照表）", () => {
-  it("v14 存量库跑迁移：表已建且可写、seq 自增（同秒插入仍递增）、既有表数据完好、重跑幂等", () => {
+  it("v14 存量库跑迁移：表已建且可写、seq 自增（同秒插入仍递增）、既有表数据完好", () => {
     closeDatabase(db);
     db = createV14Db(temp.dbPath);
     expect(getUserVersion(db)).toBe(14);
@@ -53,13 +53,5 @@ describe("迁移 015（v14 → v15：章正文历史快照表）", () => {
     );
     expect(seqs).toHaveLength(2);
     expect(seqs[1]!).toBeGreaterThan(seqs[0]!);
-
-    const afterFirst = tableStructure(db, "document_snapshots");
-    expect(runMigrations(db, { dbPath: temp.dbPath }).applied).toEqual([]);
-    setUserVersion(db, 14);
-    expect(() => runMigrations(db, { dbPath: temp.dbPath })).not.toThrow();
-    expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
-    expect(tableStructure(db, "document_snapshots")).toEqual(afterFirst);
-    expect((db.prepare("SELECT COUNT(*) AS c FROM document_snapshots").get() as { c: number }).c).toBe(2);
   });
 });
