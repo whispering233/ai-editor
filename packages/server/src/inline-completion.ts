@@ -114,12 +114,4 @@ export class CompletionStopGuard {
     this.overflowed = isCompletionOverflow(this.text);
     return this.overflowed;
   }
-
-  get overflow(): boolean {
-    return this.overflowed;
-  }
-
-  get received(): string {
-    return this.text;
-  }
 }

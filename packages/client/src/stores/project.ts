@@ -240,26 +240,6 @@ function patchChapterNode(
   return changed ? ({ ...node, children: next } as OutlineNode) : null;
 }
 
-function findNodeInTree(node: OutlineNode, id: string): OutlineNode | null {
-  if (node.id === id) return node;
-  if ("children" in node && node.children) {
-    for (const child of node.children) {
-      const found = findNodeInTree(child, id);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-export function findOutlineNodeTitle(tree: OutlineTree | null, id: string | null): string | null {
-  if (!tree || !id) return null;
-  for (const child of tree.children) {
-    const found = findNodeInTree(child, id);
-    if (found) return found.title;
-  }
-  return null;
-}
-
 export function buildWorkspacePath(rootPath: string, kind: WorkspaceKind, name: string): string {
   return `${rootPath.replace(/\/+$/, "")}/${WORKSPACE_DIRS[kind]}/${name.trim()}`;
 }
