@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T19 客户端设置页卡片动作与 llm 小池收敛
-- **目标**：设置页 4 个配置文件卡片的动作/重读样板与 `llm-section` 保存/清除重复收编，dirty/stale/守卫语义不变，净减 > 0。
-- **改动范围**：`packages/client/src/components/settings/search-key-panel.tsx`、`runtime-params-panel.tsx`、`models-providers-panel.tsx`、`config-file-editor.tsx`、`llm-section.tsx`（如需共用动作组件，新增文件仅限 `packages/client/src/components/settings/` 内）。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过（含 settings 守卫与 leave-guard 测试）。
-  3. 保留快照比对、`CONFIG_STALE_MESSAGE`、重读确认与 `section-card` 动作顺序；整页重载后浏览器核像素并核对提交含验证记录。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11、`docs/design/config.md`、`docs/ui/DESIGN.md`。
-
 ### T20 客户端其余同形小池收敛
 - **目标**：outline/canvas 筛选面板、时间轴行内改名、标签池与关系筛选等小池收编，交互与排序语义不变，净减 > 0。
 - **改动范围**：`packages/client/src/components/outline/outline-filter-control.tsx`、`components/outline-canvas/CanvasFilterControl.tsx`、`components/timeline/TimelineEvent.tsx`、`components/timeline/TimelineGroup.tsx`、`pages/ReferenceDetail.tsx`、`pages/ReferenceList.tsx`、`pages/EntityDetail.tsx`、`components/entity/setting-rail.tsx`、`components/entity/relations-view.tsx`。
@@ -31,7 +20,7 @@
 ### T21 跨包重复 import 合并（收口前）
 - **目标**：合并 `packages/*/src` 中同一模块的多条重复 `import` 语句，不改变任何逻辑/类型/行为，净减 > 0。
 - **改动范围**：`packages/*/src/**/*.{ts,tsx}`（仅同一模块重复 import 语句合并）；不改 `docs/`、测试断言与 `dist`。
-- **依赖**：T19–T20
+- **依赖**：T20
 - **验收**：
   1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
   2. `pnpm -r build && pnpm typecheck && pnpm lint && pnpm -r --workspace-concurrency=1 test` 通过（Windows 既有平台红按 `docs/design/build.md` 逐条记录、不新增红）。
