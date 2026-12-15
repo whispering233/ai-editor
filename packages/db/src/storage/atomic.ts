@@ -5,6 +5,15 @@ export function nowIso(): string {
   return new Date().toISOString();
 }
 
+function closeQuietly(fd: number | undefined): void {
+  if (fd === undefined) return;
+  try {
+    closeSync(fd);
+  } catch {
+    return;
+  }
+}
+
 function writeAtomic(filePath: string, mode: number, payload: () => string | Uint8Array): void {
   const dir = dirname(filePath);
   const tmpPath = join(dir, `.${basename(filePath)}.tmp`);
@@ -24,12 +33,7 @@ function writeAtomic(filePath: string, mode: number, payload: () => string | Uin
     renameSync(tmpPath, filePath);
     fsyncDir(dir);
   } catch (err) {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd);
-      } catch {
-      }
-    }
+    closeQuietly(fd);
     throw err;
   }
 }
@@ -44,13 +48,9 @@ function fsyncDir(dir: string): void {
     dfd = openSync(dir, "r");
     fsyncSync(dfd);
   } catch {
+    return;
   } finally {
-    if (dfd !== undefined) {
-      try {
-        closeSync(dfd);
-      } catch {
-      }
-    }
+    closeQuietly(dfd);
   }
 }
 

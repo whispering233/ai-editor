@@ -331,10 +331,7 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
     try {
       await client.move(`${dirName}/${tmpName}`, `${dirName}/${local.fileName}`);
     } catch (err) {
-      try {
-        await client.remove(`${dirName}/${tmpName}`);
-      } catch {
-      }
+      await client.remove(`${dirName}/${tmpName}`).catch(() => undefined);
       throw err;
     }
   }

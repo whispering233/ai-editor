@@ -634,6 +634,15 @@ export function snapshotBookDir(dir: string): BackupEntry {
   }
 }
 
+function closeQuietly(fd: number | undefined): void {
+  if (fd === undefined) return;
+  try {
+    closeSync(fd);
+  } catch {
+    return;
+  }
+}
+
 function writeFileAtomic(filePath: string, data: Uint8Array): void {
   const tmpPath = join(dirname(filePath), `.${basename(filePath)}.restore-tmp`);
   let fd: number | undefined;
@@ -650,12 +659,7 @@ function writeFileAtomic(filePath: string, data: Uint8Array): void {
     fd = undefined;
     renameSync(tmpPath, filePath);
   } catch (err) {
-    if (fd !== undefined) {
-      try {
-        closeSync(fd);
-      } catch {
-      }
-    }
+    closeQuietly(fd);
     throw err;
   }
 }
