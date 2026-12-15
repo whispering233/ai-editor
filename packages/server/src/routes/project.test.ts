@@ -1,55 +1,29 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
 import { unzipSync, zipSync } from "fflate";
 import type { OutlineFileTree, ProjectFileConfig } from "@whispering233/ai-editor-shared";
-import {
-  closeDatabase,
-  DATA_DB_FILE_NAME,
-  getUserVersion,
-  openDatabase,
-  OUTLINE_FILE_NAME,
-  PROJECT_FILE_NAME,
-  SCHEMA_VERSION,
-  setUserVersion,
-} from "@whispering233/ai-editor-db";
+import { closeDatabase, DATA_DB_FILE_NAME, getUserVersion, openDatabase, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, SCHEMA_VERSION, setUserVersion } from "@whispering233/ai-editor-db";
 import { PROJECT_EXPORT_FILE_NAMES } from "@whispering233/ai-editor-shared/schemas";
-import {
-  AGENTS_FILE_NAME,
-  readAgentsFile,
-  readOutlineFile,
-  readProjectFile,
-  writeAgentsFile,
-  writeOutlineFile,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
+import { AGENTS_FILE_NAME, readAgentsFile, readOutlineFile, readProjectFile, writeAgentsFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { closeProject, detectProject, getCurrentProject } from "../project-context.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
-import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs } from "../test-support/index.js";
+import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs, makeConfig, trySymlink } from "../test-support/index.js";
 import { CASE_DIR, expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { setProjectRoot } from "../workspace.js";
 import { beginActiveStream, beginActiveChat } from "../chat-runtime.js";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
-import {
-  AUTHOR_IDS,
-  MAX_PROJECT_LOGLINE_CHARS,
-  MAX_PROJECT_PREMISE_CHARS,
-  MAX_PROJECT_STORY_CONCEPT_CHARS,
-  MAX_PROMPT_OVERRIDE_CHARS,
-} from "@whispering233/ai-editor-shared";
+import { AUTHOR_IDS, MAX_PROJECT_LOGLINE_CHARS, MAX_PROJECT_PREMISE_CHARS, MAX_PROJECT_STORY_CONCEPT_CHARS, MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
 
 vi.mock("../cloud/auto-push.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../cloud/auto-push.js")>();
   return { ...actual, maybeAutoPush: vi.fn(), autoPushOnClose: vi.fn(), autoPushAfterManualBackup: vi.fn() };
 });
 
-import {
-  autoPushAfterManualBackup as mockAutoPushAfterManualBackup,
-  autoPushOnClose as mockAutoPushOnClose,
-} from "../cloud/auto-push.js";
+import { autoPushAfterManualBackup as mockAutoPushAfterManualBackup, autoPushOnClose as mockAutoPushOnClose } from "../cloud/auto-push.js";
 
 const T0 = "2026-08-01T10:00:00Z";
 
@@ -76,31 +50,8 @@ function putJson(path: string, body: unknown): Promise<Response> {
   return app.request(path, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
 }
 
-function trySymlink(target: string, path: string): boolean {
-  try {
-    symlinkSync(target, path);
-    return true;
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "EPERM" || code === "EACCES") return false;
-    throw err;
-  }
-}
-
 function fileSha256(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
-}
-
-function makeConfig(id: string, name: string): ProjectFileConfig {
-  return {
-    id,
-    name,
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
-  };
 }
 
 function seedOldProject(dir: string): void {

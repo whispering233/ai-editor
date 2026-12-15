@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readProjectFile } from "@whispering233/ai-editor-db";
@@ -6,7 +6,7 @@ import { getCurrentProject } from "../project-context.js";
 import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "../cloud/state.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
-import { createTestApp, HOST_HEADERS, projectCycle, tempDirs } from "../test-support/index.js";
+import { createTestApp, HOST_HEADERS, projectCycle, tempDirs, trySymlink } from "../test-support/index.js";
 import { setProjectRoot } from "../workspace.js";
 
 const DAV_BASE = "https://dav.example.com/dav";
@@ -194,18 +194,6 @@ afterEach(() => {
   initCloudState(null);
   vi.unstubAllGlobals();
 });
-
-
-function trySymlink(target: string, path: string): boolean {
-  try {
-    symlinkSync(target, path);
-    return true;
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "EPERM" || code === "EACCES") return false;
-    throw err;
-  }
-}
 
 describe("POST /project/delete —— 无云状态", () => {
   it("未配置云盘 → 直接删目录且零云端请求（响应不带 pushed/remote）", async () => {

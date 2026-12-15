@@ -1,25 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type {
-  DeductionAnchor,
-  DeductionParams,
-  DeductionRound,
-  DeductionSession,
-  DeductionSessionDetailRes,
-  DeductionSessionsRes,
-  DeductionSelectRes,
-  OutlineFileTree,
-} from "@whispering233/ai-editor-shared";
-import {
-  SCHEMA_VERSION,
-  type Db,
-  createDeductionDraft,
-  getDeductionSession,
-  insertDeductionRound,
-  listDeductionDrafts,
-  listDeductionRounds,
-} from "@whispering233/ai-editor-db";
+import type { DeductionAnchor, DeductionParams, DeductionRound, DeductionSession, DeductionSessionDetailRes, DeductionSessionsRes, DeductionSelectRes, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { SCHEMA_VERSION, createDeductionDraft, getDeductionSession, insertDeductionRound, listDeductionDrafts, listDeductionRounds } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
-import { bootTestServer, createTestBook, projectCycle, sandboxHome } from "../test-support/index.js";
+import { projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
 import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
 const T0 = "2026-11-01T10:00:00Z";
@@ -81,18 +64,6 @@ function novelOutline(): OutlineFileTree {
   };
 }
 
-async function startNovelWorkspace(): Promise<ServerHandle> {
-  const handle = await bootTestServer(createTestBook({ kind: "novel", outline: novelOutline() }));
-  expect(handle.project?.config.kind, "前置：服务已打开该小说工作区").toBe("novel");
-  return handle;
-}
-
-function dbOf(handle: ServerHandle): Db {
-  const project = handle.project;
-  if (project === null) throw new Error("前置失败：没有打开的当前工作区");
-  return project.db;
-}
-
 interface ApiResult<T> {
   status: number;
   data: T;
@@ -149,7 +120,7 @@ function seedRound(
 
 describe("GET/POST /deduction/sessions", () => {
   it("空态列表 + 新建（outline 起点）：字段名逐字对齐、roundCount = 0", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
 
     const empty = await api<DeductionSessionsRes>(h, "GET", SESSIONS_PATH);
     expect(empty.status).toBe(200);
@@ -177,7 +148,7 @@ describe("GET/POST /deduction/sessions", () => {
   });
 
   it("outline 起点四种失败：不存在 / 已软删 / 祖先链软删 / 不是章 → 400 OUTLINE_NODE_NOT_FOUND", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const cases = [
       { chapter_id: "ch-404", note: "不存在" },
       { chapter_id: "ch-3", note: "章已软删" },
@@ -197,7 +168,7 @@ describe("GET/POST /deduction/sessions", () => {
   });
 
   it("draft 起点：生成章成功 / 副大纲不存在 404 / 章不属于该副大纲 400", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const draft = createDeductionDraft(dbOf(h), {
       name: "上游副大纲",
       anchor: { kind: "outline", chapter_id: "ch-1" },
@@ -237,7 +208,7 @@ describe("GET/POST /deduction/sessions", () => {
   });
 
   it("volume 起点：非空卷 / 空卷成功；卷不存在或软删 400 OUTLINE_NODE_NOT_FOUND；非卷 400 VALIDATION_ERROR", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
 
     for (const [volumeId, note] of [
       ["vol-1", "非空卷 卷末"],
@@ -278,7 +249,7 @@ describe("GET/POST /deduction/sessions", () => {
 
 describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
   it("详情：整棵树一次返回（轮次升序、parentCandidateId 成树、params 原样回显）；roundCount 一致", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "树", anchor: { kind: "outline", chapter_id: "ch-2" } });
     const root = seedRound(h, session.id);
     const child = seedRound(h, session.id, root.candidateIds[0]!);
@@ -310,7 +281,7 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
   });
 
   it("改名：推进 updatedAt 且 roundCount 不变；空对象幂等；空名 400；不存在 404", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "旧名", anchor: { kind: "outline", chapter_id: "ch-1" } });
     seedRound(h, session.id);
 
@@ -339,7 +310,7 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
   });
 
   it("删除：连同轮次物理删；不级联删副大纲；重复删 404", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "待删", anchor: { kind: "outline", chapter_id: "ch-1" } });
     seedRound(h, session.id);
     seedRound(h, session.id);
@@ -364,7 +335,7 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
 
 describe("POST /deduction/sessions/:id/select", () => {
   it("末轮可改选中（同轮多次取最后一次）；非末轮 400；候选不属于该轮 400；跨推演的轮次 id 400", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "选中", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const root = seedRound(h, session.id);
     const child = seedRound(h, session.id, root.candidateIds[0]!);

@@ -14,7 +14,7 @@ import { createProjectRuntime, openProjectSessionManager } from "@whispering233/
 import type { RuntimeFactory } from "../chat-runtime.js";
 import { okShared } from "../middleware/error.js";
 import { initDebugConfig } from "../debug.js";
-import { createTestApp, HOST_HEADERS, projectCycle, sandboxHome, tempDirs } from "../test-support/index.js";
+import { createTestApp, HOST_HEADERS, projectCycle, sandboxHome, tempDirs, readSseFrames } from "../test-support/index.js";
 import { projectRoutes } from "./project.js";
 import { createChatRoutes } from "./chat.js";
 import { deltaRoutes } from "./delta.js";
@@ -73,63 +73,6 @@ async function api(app: Hono, method: string, path: string, body?: unknown) {
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json() };
-}
-
-interface SseFrame {
-  event: string;
-  data: unknown;
-}
-
-function parseFrameData(text: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-}
-
-function parseSseFrame(raw: string): SseFrame | null {
-  let event = "message";
-  const dataLines: string[] = [];
-  for (const line of raw.split("\n")) {
-    if (line.startsWith("event:")) event = line.slice("event:".length).trim();
-    else if (line.startsWith("data:")) {
-      let value = line.slice("data:".length);
-      if (value.startsWith(" ")) value = value.slice(1);
-      dataLines.push(value);
-    }
-  }
-  if (dataLines.length === 0) return null;
-  const text = dataLines.join("\n");
-  return { event, data: parseFrameData(text) };
-}
-
-async function readSseFrames(res: Response, timeoutMs = 5000): Promise<SseFrame[]> {
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const frames: SseFrame[] = [];
-  let pending: Promise<{ done: boolean; value?: Uint8Array }> | null = null;
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    pending = reader.read();
-    const remaining = deadline - Date.now();
-    const timer = new Promise<"timeout">((r) => setTimeout(() => r("timeout"), Math.max(remaining, 1)));
-    const out = await Promise.race([pending, timer]);
-    if (out === "timeout") break;
-    if (out.done) break;
-    buffer += decoder.decode(out.value as Uint8Array, { stream: true });
-    let idx: number;
-    while ((idx = buffer.indexOf("\n\n")) !== -1) {
-      const raw = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      const frame = parseSseFrame(raw);
-      if (frame) frames.push(frame);
-    }
-  }
-  await reader.cancel().catch(() => {});
-  await pending?.catch(() => {});
-  return frames;
 }
 
 let originalKey: string | undefined;

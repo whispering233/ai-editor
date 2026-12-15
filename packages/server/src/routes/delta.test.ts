@@ -3,37 +3,12 @@ import type { Hono } from "hono";
 import { createEntity, SCHEMA_VERSION, updateEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle, standardOutline } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { deltaRoutes } from "./delta.js";
 
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/delta", routes: deltaRoutes });
-
-function standardOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: "2026-08-01T10:00:00Z",
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: "2026-08-01T10:00:00Z" }],
-          },
-        ],
-      },
-    ],
-  };
-}
 
 function softDeletedSceneOutline(): OutlineFileTree {
   return {

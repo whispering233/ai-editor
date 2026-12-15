@@ -1,32 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type {
-  DeductionAnchor,
-  DeductionDraft,
-  DeductionDraftDetailRes,
-  DeductionDraftSummary,
-  DeductionDraftsRes,
-  DeductionParams,
-  DeductionPromoteRes,
-  DeductionSession,
-  OutlineFileChapter,
-  OutlineFileNode,
-  OutlineFileTree,
-} from "@whispering233/ai-editor-shared";
+import type { DeductionAnchor, DeductionDraft, DeductionDraftDetailRes, DeductionDraftSummary, DeductionDraftsRes, DeductionParams, DeductionPromoteRes, DeductionSession, OutlineFileChapter, OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { CHAPTER_FUNCTIONS, CHAPTER_TENSIONS } from "@whispering233/ai-editor-shared";
-import {
-  type Db,
-  createDeductionDraft,
-  deleteDeductionDraft,
-  findOutlineNode,
-  getDeductionDraft,
-  insertDeductionRound,
-  readOutlineFile,
-  SCHEMA_VERSION,
-  setSelectedCandidate,
-  writeOutlineFile,
-} from "@whispering233/ai-editor-db";
+import { createDeductionDraft, deleteDeductionDraft, findOutlineNode, getDeductionDraft, insertDeductionRound, readOutlineFile, SCHEMA_VERSION, setSelectedCandidate, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
-import { bootTestServer, createTestBook, projectCycle, sandboxHome } from "../test-support/index.js";
+import { projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
 import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
 const T0 = "2026-11-01T10:00:00Z";
@@ -76,22 +53,10 @@ function novelOutline(): OutlineFileTree {
   };
 }
 
-async function startNovelWorkspace(): Promise<ServerHandle> {
-  const handle = await bootTestServer(createTestBook({ kind: "novel", outline: novelOutline() }));
-  expect(handle.project?.config.kind, "前置：服务已打开该小说工作区").toBe("novel");
-  return handle;
-}
-
 function rootOf(handle: ServerHandle): string {
   const project = handle.project;
   if (project === null) throw new Error("前置失败：没有打开的当前工作区");
   return project.root;
-}
-
-function dbOf(handle: ServerHandle): Db {
-  const project = handle.project;
-  if (project === null) throw new Error("前置失败：没有打开的当前工作区");
-  return project.db;
 }
 
 interface ApiResult<T> {
@@ -175,7 +140,7 @@ function insertChaptersInto(
 
 describe("POST/GET /deduction/drafts", () => {
   it("存为副大纲：路径按轮序拼接、生成章带 ch-* id、anchor = 推演 anchor 原样拷贝；列表只给章数", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "主线推演", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const root = seedRound(h, session.id, "R1", { chapterCount: 2 });
     setSelectedCandidate(dbOf(h), root.id, root.candidateIds[0]!);
@@ -232,7 +197,7 @@ describe("POST/GET /deduction/drafts", () => {
   });
 
   it("候选不属于该推演 → 400；推演不存在 → 404；空名 → 400", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "推演", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const root = seedRound(h, session.id, "R1");
 
@@ -266,7 +231,7 @@ describe("POST/GET /deduction/drafts", () => {
 
 describe("GET /deduction/drafts/:id（inherited）", () => {
   it("outline 起点：祖先链只到起点章为止（含）；draft 起点：读上游 draft 的章", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "推演", anchor: { kind: "outline", chapter_id: "ch-2" } });
     const round = seedRound(h, session.id, "R1", { chapterCount: 2 });
     const first = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
@@ -325,7 +290,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
   });
 
   it("卷起点：inherited = 卷 + 末章（空卷只有卷）；卷缺失 / 软删 → broken", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "卷末推演", anchor: { kind: "volume", volume_id: "vol-1" } });
     const round = seedRound(h, session.id, "RV");
     const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
@@ -374,7 +339,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
   });
 
   it("锚点破损不抛错：上游 draft 已删 / 起点章已 purge → 200 + broken + nodes 空", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const upstream = createDeductionDraft(dbOf(h), {
       name: "会被删的上游",
       anchor: { kind: "outline", chapter_id: "ch-1" },
@@ -406,7 +371,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
 
 describe("PATCH /deduction/drafts/:id", () => {
   it("改名 / 改章（部分合并）/ 删章（缺省即删）/ 空对象幂等 / 未知章 id 400", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "推演", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const round = seedRound(h, session.id, "R1", { chapterCount: 2 });
     const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
@@ -458,7 +423,7 @@ describe("PATCH /deduction/drafts/:id", () => {
   });
 
   it("已提升的 draft 只读 → 400 DEDUCTION_DRAFT_PROMOTED（改名与改章都拒）", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "推演", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const round = seedRound(h, session.id, "R1");
     const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
@@ -487,7 +452,7 @@ describe("PATCH /deduction/drafts/:id", () => {
 
 describe("DELETE /deduction/drafts/:id", () => {
   it("物理删；下游 draft 不级联删（锚点转破损）；重复删 404", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const upstream = createDeductionDraft(dbOf(h), {
       name: "上游",
       anchor: { kind: "outline", chapter_id: "ch-1" },
@@ -528,7 +493,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
   }
 
   it("单份 draft：纯追加到起点章之后（卷 children 顺序 + 章 id 原样 + 结构化字段进 data）", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "推演", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const round = insertDeductionRound(dbOf(h), {
       sessionId: session.id,
@@ -584,7 +549,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
   });
 
   it("链式：上游未提升 ⇒ 一起落地，链首在前（含上游的连带清单）", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const upstream = await seedDraftFromCh1(h, "上游", 2);
     const startChapter = upstream.chapters[1]!;
     const downstreamSession = await createSession(h, {
@@ -619,7 +584,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
   });
 
   it("中断重试：树里已有部分章 ⇒ 只补缺的、不重复插章，最后补置 promoted_at", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const draft = createDeductionDraft(dbOf(h), {
       name: "半截落地",
       anchor: { kind: "outline", chapter_id: "ch-1" },
@@ -644,7 +609,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
   });
 
   it("已提升再调：alreadyPromoted = true，树与库都不再写", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const draft = await seedDraftFromCh1(h, "提升一次", 2);
     expect((await api(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`)).status).toBe(200);
     const treeBefore = readOutlineFile(rootOf(h));
@@ -667,7 +632,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
   });
 
   it("卷锚点：追加到该卷 children 末尾（提升前的既有章保持在前）；空卷落卷首", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "卷末推演", anchor: { kind: "volume", volume_id: "vol-1" } });
     const round = seedRound(h, session.id, "V1", { chapterCount: 2 });
     const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
@@ -704,7 +669,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
   });
 
   it("卷锚点的下游链：上游未提升 ⇒ 一起追加到卷末，链首在前", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const upstreamSession = await createSession(h, {
       name: "卷末上游",
       anchor: { kind: "volume", volume_id: "vol-1" },
@@ -742,7 +707,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
   });
 
   it("卷锚点破损：卷已软删 → 409；卷不存在 / 不是卷 → 400；都不写半截", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const treeBefore = readOutlineFile(rootOf(h));
     const cases = [
       { volumeId: "vol-2", code: "OUTLINE_ANCESTOR_DELETED", status: 409, note: "卷已软删" },
@@ -764,7 +729,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
   });
 
   it("锚点破损 → 400 DEDUCTION_ANCHOR_BROKEN 且不写半截；卷已软删 → 409；draft 不存在 → 404", async () => {
-    const h = await startNovelWorkspace();
+    const h = await startNovelWorkspace(novelOutline());
     const treeBefore = readOutlineFile(rootOf(h));
 
     const upstream = createDeductionDraft(dbOf(h), {

@@ -28,7 +28,7 @@ import {
 } from "@whispering233/ai-editor-tools";
 import type { Proposal } from "@whispering233/ai-editor-tools";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, standardOutline } from "../test-support/index.js";
 import { proposalRoutes } from "./proposal.js";
 
 const cycle = projectCycle();
@@ -36,31 +36,6 @@ const app = createTestApp({ path: "/api/v1/proposal", routes: proposalRoutes });
 
 function postRequest(): RequestInit {
   return { method: "POST", headers: HOST_HEADERS };
-}
-
-function standardOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: "2026-08-01T10:00:00Z",
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: "2026-08-01T10:00:00Z" }],
-          },
-        ],
-      },
-    ],
-  };
 }
 
 function softDeletedChapterOutline(): OutlineFileTree {

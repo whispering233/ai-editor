@@ -1,41 +1,19 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import { zipSync } from "fflate";
 import type { OutlineFileTree, ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import { parseBackupFileName } from "@whispering233/ai-editor-shared";
-import {
-  AGENTS_FILE_NAME,
-  closeDatabase,
-  createEntity,
-  createPracticePiece,
-  createPracticeSample,
-  DATA_DB_FILE_NAME,
-  listPracticePieces,
-  listPracticeSamples,
-  openDatabase,
-  OUTLINE_FILE_NAME,
-  PROJECT_FILE_NAME,
-  readAgentsFile,
-  readProjectFile,
-  SCHEMA_VERSION,
-  setUserVersion,
-  writeAgentsFile,
-  writeOutlineFile,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
+import { AGENTS_FILE_NAME, closeDatabase, createEntity, createPracticePiece, createPracticeSample, DATA_DB_FILE_NAME, listPracticePieces, listPracticeSamples, openDatabase, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, readAgentsFile, readProjectFile, SCHEMA_VERSION, setUserVersion, writeAgentsFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { errorHandler } from "./middleware/error.js";
 import { defaultDeviceName } from "./device-name.js";
 import { initCloudState, writeCloudConfig } from "./cloud/state.js";
 import { HttpError } from "./middleware/error.js";
-import {
-  closeProject,
-  getCurrentProject,
-} from "./project-context.js";
+import { closeProject, getCurrentProject } from "./project-context.js";
 import type { ProjectContext } from "./project-context.js";
-import { openBareProject, projectCycle, tempDirs, writeTestProject } from "./test-support/index.js";
+import { openBareProject, projectCycle, tempDirs, writeTestProject, makeConfig, threeFileSha256 } from "./test-support/index.js";
 import { originCheckMiddleware } from "./origin-check.js";
 import { projectRoutes } from "./routes/project.js";
 import { setProjectRoot } from "./workspace.js";
@@ -96,18 +74,6 @@ function buildApp(): Hono {
   return app;
 }
 
-function makeConfig(id: string, name: string): ProjectFileConfig {
-  return {
-    id,
-    name,
-    language: "zh",
-    schema_version: SCHEMA_VERSION,
-    current_position: null,
-    created_at: T0,
-    updated_at: T0,
-  };
-}
-
 function makeOutlineTree(): OutlineFileTree {
   return {
     id: "root",
@@ -147,15 +113,6 @@ function bookZipBytes(dir: string): Uint8Array {
     [OUTLINE_FILE_NAME]: readFileSync(join(dir, OUTLINE_FILE_NAME)),
     [DATA_DB_FILE_NAME]: readFileSync(join(dir, DATA_DB_FILE_NAME)),
   });
-}
-
-function threeFileSha256(dir: string): Record<string, string> {
-  const digest = (file: string): string => createHash("sha256").update(readFileSync(join(dir, file))).digest("hex");
-  return {
-    [PROJECT_FILE_NAME]: digest(PROJECT_FILE_NAME),
-    [OUTLINE_FILE_NAME]: digest(OUTLINE_FILE_NAME),
-    [DATA_DB_FILE_NAME]: digest(DATA_DB_FILE_NAME),
-  };
 }
 
 const openedProjects: NonNullable<ReturnType<typeof getCurrentProject>>[] = [];

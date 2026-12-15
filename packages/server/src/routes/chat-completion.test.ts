@@ -2,31 +2,15 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import {
-  fauxAssistantMessage,
-  fauxProvider,
-  InMemoryCredentialStore,
-  type Api,
-  type Model,
-  type TranscriptContext,
-} from "@earendil-works/pi-ai";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import {
-  createProjectRuntime,
-  openProjectSessionManager,
-  type ProjectRuntime,
-} from "@whispering233/ai-editor-agent";
-import {
-  createEntity,
-  SCHEMA_VERSION,
-  upsertDocument,
-  type OutlineFileTree,
-} from "@whispering233/ai-editor-db";
+import { fauxAssistantMessage, type TranscriptContext } from "@earendil-works/pi-ai";
+
+import { createProjectRuntime, openProjectSessionManager, type ProjectRuntime } from "@whispering233/ai-editor-agent";
+import { createEntity, SCHEMA_VERSION, upsertDocument, type OutlineFileTree } from "@whispering233/ai-editor-db";
 import { MAX_INLINE_SUGGESTION_CHARS, trimCompletionText } from "@whispering233/ai-editor-shared";
 import { CompletionStopGuard } from "../inline-completion.js";
 import type { RuntimeFactory } from "../chat-runtime.js";
 import type { ProjectContext } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, sandboxHome } from "../test-support/index.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, sandboxHome, createFauxEnv, waitFor, type FauxEnv } from "../test-support/index.js";
 import { createChatRoutes } from "./chat.js";
 
 const PLAN_TOKEN = "计划摘要标记";
@@ -40,24 +24,6 @@ const cycle = projectCycle();
 let root: string;
 let project: ProjectContext;
 let requests: TranscriptContext[];
-
-interface FauxEnv {
-  faux: ReturnType<typeof fauxProvider>;
-  modelRuntime: ModelRuntime;
-  model: Model<Api>;
-}
-
-async function createFauxEnv(): Promise<FauxEnv> {
-  const faux = fauxProvider({ models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }] });
-  const credentials = new InMemoryCredentialStore();
-  await credentials.modify(faux.provider.id, async () => ({ type: "api_key", key: "faux-key" }));
-  const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, refreshOnCreate: false });
-  modelRuntime.registerNativeProvider(faux.provider);
-  await modelRuntime.refresh({ allowNetwork: false });
-  const model = modelRuntime.getModel(faux.provider.id, "faux-1");
-  if (model === undefined) throw new Error("faux 模型未注册进 ModelRuntime");
-  return { faux, modelRuntime, model };
-}
 
 function factoryOf(env: FauxEnv): RuntimeFactory {
   return async ({ target, sessionFile, purpose }) => {
@@ -296,14 +262,6 @@ describe("POST /chat（context.completion）", () => {
     expect(byParagraph.onDelta("")).toBe(true);
   });
 });
-
-async function waitFor(check: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt += 1) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  throw new Error("等待条件超时");
-}
 
 function collectFiles(dir: string): string[] {
   try {

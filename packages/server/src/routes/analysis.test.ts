@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { SCHEMA_VERSION, createEntity, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { SCHEMA_VERSION, createEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle, writeChapterText, T1 } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { analysisRoutes } from "./analysis.js";
-
-const T1 = "2026-11-01T10:00:00Z";
 
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/analysis", routes: analysisRoutes });
@@ -29,16 +27,6 @@ function writeChapters(chapters: Array<{ id: string; deleted?: boolean }>): void
     })),
   };
   writeOutlineFile(getCurrentProject()!.root, tree);
-}
-
-function writeChapterText(chapterId: string, text: string): void {
-  upsertDocument(getCurrentProject()!.db, {
-    ownerKind: "chapter",
-    ownerId: chapterId,
-    content: JSON.stringify([{ id: "b1", type: "paragraph", content: text }]),
-    contentText: text,
-    now: T1,
-  });
 }
 
 describe("POST /api/v1/analysis/text", () => {

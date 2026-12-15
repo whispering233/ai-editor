@@ -1,19 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
-import {
-  SCHEMA_VERSION,
-  createEntity,
-  softDeleteEntity,
-  upsertDocument,
-  writeOutlineFile,
-} from "@whispering233/ai-editor-db";
+import { SCHEMA_VERSION, createEntity, softDeleteEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, writeChapterText, T1 } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { searchRoutes } from "./search.js";
-
-const T1 = "2026-11-01T10:00:00Z";
 
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/search", routes: searchRoutes });
@@ -33,16 +25,6 @@ function writeOutline(): void {
     ],
   };
   writeOutlineFile(getCurrentProject()!.root, tree);
-}
-
-function writeChapterText(chapterId: string, text: string): void {
-  upsertDocument(getCurrentProject()!.db, {
-    ownerKind: "chapter",
-    ownerId: chapterId,
-    content: JSON.stringify([{ id: "b1", type: "paragraph", content: text }]),
-    contentText: text,
-    now: T1,
-  });
 }
 
 async function get(app: Hono, query: string): Promise<Response> {

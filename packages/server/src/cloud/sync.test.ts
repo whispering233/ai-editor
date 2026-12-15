@@ -1,25 +1,16 @@
-import { mkdirSync, readdirSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { mkdirSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unzipSync, zipSync } from "fflate";
-import {
-  AGENTS_FILE_NAME,
-  DATA_DB_FILE_NAME,
-  OUTLINE_FILE_NAME,
-  PROJECT_FILE_NAME,
-  closeDatabase,
-  readProjectFile,
-  writeProjectFile,
-  SCHEMA_VERSION,
-} from "@whispering233/ai-editor-db";
+import { AGENTS_FILE_NAME, DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, closeDatabase, readProjectFile, writeProjectFile, SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
 import { BACKUPS_DIR_NAME, writeBackup } from "../backup.js";
 import type { ProjectContext } from "../project-context.js";
 import { HttpError } from "../middleware/error.js";
 import { initCloudState, writeBookState, writeCloudConfig, readBookState } from "./state.js";
 import { cloudFileSet, computeCloudSync, pullBackup, pushBackup, renameCloudDir } from "./sync.js";
-import { openBareProject, stubFakeDav, tempDirs, writeTestProject } from "../test-support/index.js";
+import { openBareProject, stubFakeDav, tempDirs, writeTestProject, threeFileSha256 } from "../test-support/index.js";
 import type { FakeDav, FakeDavCall } from "../test-support/index.js";
 
 const BASE = "https://dav.example.com/dav";
@@ -76,15 +67,6 @@ afterEach(() => {
   initCloudState(null);
   vi.unstubAllGlobals();
 });
-
-function threeFileSha256(dir: string): Record<string, string> {
-  const digest = (file: string): string => createHash("sha256").update(readFileSync(join(dir, file))).digest("hex");
-  return {
-    [PROJECT_FILE_NAME]: digest(PROJECT_FILE_NAME),
-    [OUTLINE_FILE_NAME]: digest(OUTLINE_FILE_NAME),
-    [DATA_DB_FILE_NAME]: digest(DATA_DB_FILE_NAME),
-  };
-}
 
 function makeBackup(name?: string, kind: "auto" | "manual" = "manual"): string {
   return writeBackup(project, { kind, ...(name !== undefined ? { name } : {}) }).fileName;

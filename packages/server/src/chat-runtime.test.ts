@@ -2,33 +2,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import {
-  fauxAssistantMessage,
-  fauxProvider,
-  fauxText,
-  InMemoryCredentialStore,
-  type Model,
-  type TranscriptContext,
-} from "@earendil-works/pi-ai";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import {
-  createProjectRuntime,
-  defaultProposalStore,
-  openProjectSessionManager,
-  type Proposal,
-  type ProjectRuntime,
-} from "@whispering233/ai-editor-agent";
+import { fauxAssistantMessage, fauxText, type TranscriptContext } from "@earendil-works/pi-ai";
+
+import { createProjectRuntime, defaultProposalStore, openProjectSessionManager, type Proposal, type ProjectRuntime } from "@whispering233/ai-editor-agent";
 import type { Db } from "@whispering233/ai-editor-db";
-import {
-  acquireProjectRuntime,
-  beginActiveChat,
-  beginActiveStream,
-  disposeProjectRuntime,
-  hasActiveChat,
-  hasActiveStream,
-  type ChatProjectTarget,
-  type RuntimeFactory,
-} from "./chat-runtime.js";
+import { acquireProjectRuntime, beginActiveChat, beginActiveStream, disposeProjectRuntime, hasActiveChat, hasActiveStream, type ChatProjectTarget, type RuntimeFactory } from "./chat-runtime.js";
+import { createFauxEnv, waitFor, type FauxEnv } from "./test-support/index.js";
 
 beforeAll(() => {
   const home = mkdtempSync(join(tmpdir(), "ai-editor-chat-runtime-home-"));
@@ -157,25 +136,6 @@ describe("两层在途流判定", () => {
   });
 });
 
-interface FauxEnv {
-  faux: ReturnType<typeof fauxProvider>;
-  modelRuntime: ModelRuntime;
-  model: Model<string>;
-  requests: TranscriptContext[];
-}
-
-async function createFauxEnv(): Promise<FauxEnv> {
-  const faux = fauxProvider({ models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }] });
-  const credentials = new InMemoryCredentialStore();
-  await credentials.modify(faux.provider.id, async () => ({ type: "api_key", key: "faux-key" }));
-  const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, refreshOnCreate: false });
-  modelRuntime.registerNativeProvider(faux.provider);
-  await modelRuntime.refresh({ allowNetwork: false });
-  const model = modelRuntime.getModel(faux.provider.id, "faux-1");
-  if (model === undefined) throw new Error("faux 模型未注册进 ModelRuntime");
-  return { faux, modelRuntime, model, requests: [] };
-}
-
 function runtimeFactoryOf(env: FauxEnv): RuntimeFactory {
   return ({ target, sessionFile }) =>
     createProjectRuntime({
@@ -193,14 +153,6 @@ function assistantText(runtime: ProjectRuntime): string {
     .getEntries()
     .flatMap((entry) => (entry.type === "message" && entry.message.role === "assistant" ? [JSON.stringify(entry.message)] : []))
     .join("\n");
-}
-
-async function waitFor(check: () => boolean): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt += 1) {
-    if (check()) return;
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  throw new Error("等待条件超时");
 }
 
 describe("两个 AgentSession 并发 prompt", () => {

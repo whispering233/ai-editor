@@ -2,61 +2,12 @@ import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
-import {
-  fauxAssistantMessage,
-  fauxProvider,
-  fauxText,
-  fauxThinking,
-  fauxToolCall,
-  getCurrentSystemPrompt,
-  InMemoryCredentialStore,
-  type AssistantMessage,
-  type Model,
-  type SimpleStreamOptions,
-  type SystemMessage,
-  type TranscriptContext,
-  type UserMessage,
-} from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxText, fauxThinking, fauxToolCall, getCurrentSystemPrompt, InMemoryCredentialStore, type AssistantMessage, type SimpleStreamOptions, type SystemMessage, type TranscriptContext, type UserMessage } from "@earendil-works/pi-ai";
 import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
-import {
-  createProjectRuntime,
-  defaultProposalStore,
-  openProjectSessionManager,
-  readProjectSession,
-  projectDeductionSessionsDir,
-  SPEED_MIN_DURATION_MS,
-  type Proposal,
-  type SessionPurpose,
-} from "@whispering233/ai-editor-agent";
+import { createProjectRuntime, defaultProposalStore, openProjectSessionManager, readProjectSession, projectDeductionSessionsDir, SPEED_MIN_DURATION_MS, type Proposal, type SessionPurpose } from "@whispering233/ai-editor-agent";
 import type { DeductionToolContext } from "@whispering233/ai-editor-tools";
-import {
-  createDeductionSession,
-  createEntity,
-  createPracticePiece,
-  createPracticeSample,
-  findOutlineNode,
-  getPracticePiece,
-  getPracticeSample,
-  insertDeductionRound,
-  readOutlineFile,
-  readProjectFile,
-  SCHEMA_VERSION,
-  updatePracticePieceDraft,
-  updatePracticeSampleDraft,
-  upsertDocument,
-  writeOutlineFile,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
-import {
-  AUTHOR_IDS,
-  PRACTICE_OTHER_WORK_LABEL,
-  resolveAuthor,
-  resolveWork,
-  type ChatSpeed,
-  type ChatUsage,
-  type DeductionParams,
-  type OutlineFileTree,
-} from "@whispering233/ai-editor-shared";
+import { createDeductionSession, createEntity, createPracticePiece, createPracticeSample, findOutlineNode, getPracticePiece, getPracticeSample, insertDeductionRound, readOutlineFile, readProjectFile, SCHEMA_VERSION, updatePracticePieceDraft, updatePracticeSampleDraft, upsertDocument, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
+import { AUTHOR_IDS, PRACTICE_OTHER_WORK_LABEL, resolveAuthor, resolveWork, type ChatSpeed, type ChatUsage, type DeductionParams, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { RuntimeFactory } from "../chat-runtime.js";
 import { closeProject, getCurrentProject, setCurrentProject, type ProjectContext } from "../project-context.js";
 import { createChatRoutes } from "./chat.js";
@@ -64,15 +15,8 @@ import { projectRoutes } from "./project.js";
 import { buildFocusText, FOCUS_CHAPTER_EXCERPT_CHARS } from "../chat-context.js";
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";
-import { readBookPromptOverrides } from "../prompts-config.js";
-import {
-  createTestApp,
-  createTestBook,
-  HOST_HEADERS,
-  projectCycle,
-  sandboxHome,
-  tempDirs,
-} from "../test-support/index.js";
+
+import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, sandboxHome, tempDirs, createFauxEnv, readSseFrames, type FauxEnv, createFauxModel } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 
 const cycle = projectCycle();
@@ -120,55 +64,10 @@ function focusOutline(): OutlineFileTree {
   };
 }
 
-interface FauxEnv {
-  factory: RuntimeFactory;
-  faux: ReturnType<typeof fauxProvider>;
-  model: Model<string>;
-  requests: TranscriptContext[];
-}
-
 type FauxStep = (
   context: TranscriptContext,
   options: SimpleStreamOptions | undefined,
 ) => ReturnType<typeof fauxAssistantMessage> | Promise<ReturnType<typeof fauxAssistantMessage>>;
-
-interface FauxModel {
-  faux: ReturnType<typeof fauxProvider>;
-  modelRuntime: ModelRuntime;
-  model: Model<string>;
-}
-
-async function createFauxModel(options: { tokensPerSecond?: number } = {}): Promise<FauxModel> {
-  const faux = fauxProvider({
-    models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }],
-    ...(options.tokensPerSecond === undefined ? {} : { tokensPerSecond: options.tokensPerSecond }),
-  });
-  const credentials = new InMemoryCredentialStore();
-  await credentials.modify(faux.provider.id, async () => ({ type: "api_key", key: "faux-key" }));
-  const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, refreshOnCreate: false });
-  modelRuntime.registerNativeProvider(faux.provider);
-  await modelRuntime.refresh({ allowNetwork: false });
-  const model = modelRuntime.getModel(faux.provider.id, "faux-1");
-  if (model === undefined) throw new Error("faux 模型未注册进 ModelRuntime");
-  return { faux, modelRuntime, model };
-}
-
-async function createFauxEnv(options: { tokensPerSecond?: number } = {}): Promise<FauxEnv> {
-  const { faux, modelRuntime, model } = await createFauxModel(options);
-
-  const requests: TranscriptContext[] = [];
-  const factory: RuntimeFactory = ({ target, sessionFile }) =>
-    createProjectRuntime({
-      projectRoot: target.root,
-      kind: target.kind,
-      toolContext: { db: target.db, outlineDir: target.root, projectId: target.projectId },
-      promptOverrides: readBookPromptOverrides(target.root, target.kind),
-      modelRuntime,
-      model,
-      sessionManager: openProjectSessionManager(target.root, sessionFile),
-    });
-  return { factory, faux, model, requests };
-}
 
 function withUnknownContextUsage(factory: RuntimeFactory, contextWindow: number): RuntimeFactory {
   return async (request) => {
@@ -213,60 +112,6 @@ async function createUncredentialedFactory(): Promise<RuntimeFactory> {
       modelRuntime,
       sessionManager: openProjectSessionManager(target.root, sessionFile),
     });
-}
-
-interface SseFrame {
-  event: string;
-  data: unknown;
-}
-
-function parseSseFrame(raw: string): SseFrame | null {
-  let event = "message";
-  const dataLines: string[] = [];
-  for (const line of raw.split("\n")) {
-    if (line.startsWith("event:")) event = line.slice("event:".length).trim();
-    else if (line.startsWith("data:")) {
-      let value = line.slice("data:".length);
-      if (value.startsWith(" ")) value = value.slice(1);
-      dataLines.push(value);
-    }
-  }
-  if (dataLines.length === 0) return null;
-  const text = dataLines.join("\n");
-  let data: unknown = text;
-  try {
-    data = JSON.parse(text);
-  } catch {
-  }
-  return { event, data };
-}
-
-async function readSseFrames(res: Response, timeoutMs = 5000): Promise<SseFrame[]> {
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  const frames: SseFrame[] = [];
-  let pending: Promise<{ done: boolean; value?: Uint8Array }> | null = null;
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    pending = reader.read();
-    const remaining = deadline - Date.now();
-    const timer = new Promise<"timeout">((r) => setTimeout(() => r("timeout"), Math.max(remaining, 1)));
-    const out = await Promise.race([pending, timer]);
-    if (out === "timeout") break;
-    if (out.done) break;
-    buffer += decoder.decode(out.value as Uint8Array, { stream: true });
-    let idx: number;
-    while ((idx = buffer.indexOf("\n\n")) !== -1) {
-      const raw = buffer.slice(0, idx);
-      buffer = buffer.slice(idx + 2);
-      const frame = parseSseFrame(raw);
-      if (frame) frames.push(frame);
-    }
-  }
-  await reader.cancel().catch(() => {});
-  await pending?.catch(() => {});
-  return frames;
 }
 
 function collectKeys(value: unknown, into = new Set<string>()): Set<string> {
