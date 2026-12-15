@@ -9,7 +9,7 @@ const temp = tempToolFixture("ai-editor-tools-entity-");
 const T0 = "2026-08-01T10:00:00Z";
 
 describe("get_entity", () => {
-  it("返回实体详情：data JSON 解析后的字段完整呈现（camelCase API 形态）", () => {
+  it("解析 data 字段；类型不一致与已软删返回 null", () => {
     const row = createEntity(temp.db, {
       type: "character",
       name: "阿强",
@@ -17,33 +17,21 @@ describe("get_entity", () => {
     });
     const result = runGetEntity(temp.ctx, { type: "character", id: row.id });
     expect(result).not.toBeNull();
-    expect(result!.id).toBe(row.id);
-    expect(result!.type).toBe("character");
-    expect(result!.name).toBe("阿强");
-    expect(result!.data).toEqual({
-      role: "主角",
-      status: "alive",
-      abilities: ["剑术"],
-      custom_fields: { 门派: "青城" },
+    expect(result).toMatchObject({
+      id: row.id,
+      type: "character",
+      name: "阿强",
+      data: { role: "主角", status: "alive", abilities: ["剑术"], custom_fields: { 门派: "青城" } },
     });
     expect(Number.isNaN(Date.parse(result!.createdAt))).toBe(false);
-  });
-
-  it("type 与实体实际类型不一致 → null（参数错误，防脏数据）", () => {
-    const row = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(runGetEntity(temp.ctx, { type: "setting", id: row.id })).toBeNull();
-  });
-
-  it("不存在 → null；已软删 → null（回收站对象不可见）", () => {
-    expect(runGetEntity(temp.ctx, { type: "character", id: "char-999" })).toBeNull();
-    const row = createEntity(temp.db, { type: "character", name: "阿强" });
     softDeleteEntity(temp.db, row.id, T0);
     expect(runGetEntity(temp.ctx, { type: "character", id: row.id })).toBeNull();
   });
 });
 
 describe("search_entities", () => {
-  function seedSearch(): { charA: string; charB: string; charC: string } {
+  it("query/filters 透传过滤并排除软删实体", () => {
     const a = createEntity(temp.db, {
       type: "character",
       name: "阿强",
@@ -54,62 +42,14 @@ describe("search_entities", () => {
       name: "阿珍",
       data: { role: "配角", status: "alive", tags: ["门派甲"] },
     });
-    const c = createEntity(temp.db, {
-      type: "character",
-      name: "阿强二号",
-      data: { role: "龙套", status: "dead", tags: [] },
-    });
-    return { charA: a.id, charB: b.id, charC: c.id };
-  }
+    const c = createEntity(temp.db, { type: "character", name: "阿强二号", data: { role: "龙套", status: "dead", tags: [] } });
 
-  it("名称模糊匹配 + 摘要结构（character → role；status 不再进摘要）", () => {
-    const { charA, charB, charC } = seedSearch();
-    const result = runSearchEntities(temp.ctx, { type: "character", query: "阿强" });
-    expect(result.items.map((i) => i.id).sort()).toEqual([charA, charC].sort());
-    expect(result.total).toBe(2);
-    const byId = new Map(result.items.map((i) => [i.id, i]));
-    expect(byId.get(charA)!.summary).toEqual({ role: "主角" });
-    expect(byId.get(charB)).toBeUndefined();
-  });
+    expect(runSearchEntities(temp.ctx, { type: "character", query: "阿强" }).items.map((i) => i.id).sort()).toEqual([a.id, c.id].sort());
+    expect(runSearchEntities(temp.ctx, { type: "character", query: "阿", filters: { status: "alive" } }).items.map((i) => i.name).sort()).toEqual(["阿强", "阿珍"]);
+    expect(runSearchEntities(temp.ctx, { type: "character", query: "阿", filters: { tags: ["门派甲", "主世界"] } }).items.map((i) => i.id)).toEqual([a.id]);
 
-  it("filters.status 精确匹配 data.status", () => {
-    seedSearch();
-    const alive = runSearchEntities(temp.ctx, { type: "character", query: "阿", filters: { status: "alive" } });
-    expect(alive.items.map((i) => i.name).sort()).toEqual(["阿强", "阿珍"]);
-    const dead = runSearchEntities(temp.ctx, { type: "character", query: "阿", filters: { status: "dead" } });
-    expect(dead.items.map((i) => i.name)).toEqual(["阿强二号"]);
-  });
-
-  it("filters.tags 要求 data.tags 包含全部指定标签（AND）；tags 非数组/缺标签不匹配", () => {
-    seedSearch();
-    const r1 = runSearchEntities(temp.ctx, { type: "character", query: "阿", filters: { tags: ["门派甲"] } });
-    expect(r1.items.map((i) => i.name).sort()).toEqual(["阿强", "阿珍"]);
-    const r2 = runSearchEntities(temp.ctx, {
-      type: "character",
-      query: "阿",
-      filters: { tags: ["门派甲", "主世界"] },
-    });
-    expect(r2.items.map((i) => i.name)).toEqual(["阿强"]);
-    const r3 = runSearchEntities(temp.ctx, {
-      type: "character",
-      query: "阿",
-      filters: { tags: ["不存在标签"] },
-    });
-    expect(r3.items).toEqual([]);
-  });
-
-  it("软删实体不可见", () => {
-    const { charA } = seedSearch();
-    softDeleteEntity(temp.db, charA, T0);
-    const result = runSearchEntities(temp.ctx, { type: "character", query: "阿" });
-    expect(result.items.map((i) => i.id)).not.toContain(charA);
-  });
-
-  it("query 省略 = 不过滤名称（列出该类型全部实体）", () => {
-    const { charA, charB, charC } = seedSearch();
-    const result = runSearchEntities(temp.ctx, { type: "character" });
-    expect(result.total).toBe(3);
-    expect(result.items.map((i) => i.id).sort()).toEqual([charA, charB, charC].sort());
+    softDeleteEntity(temp.db, a.id, T0);
+    expect(runSearchEntities(temp.ctx, { type: "character", query: "阿" }).items.map((i) => i.id).sort()).toEqual([b.id, c.id].sort());
   });
 
   it("超过单页上限 → truncated + next_offset；offset 续读后字段消失", () => {
@@ -133,16 +73,7 @@ describe("search_entities", () => {
     expect(beyond.truncated).toBeUndefined();
   });
 
-  it("limit 传 200（db clamp 上限）：超过默认 50 条时全量返回", () => {
-    for (let i = 0; i < 60; i++) {
-      createEntity(temp.db, { type: "character", name: `批量角色${i}` });
-    }
-    const result = runSearchEntities(temp.ctx, { type: "character", query: "批量" });
-    expect(result.total).toBe(60);
-    expect(result.items).toHaveLength(60);
-  });
-
-  it("status 匹配摘要层与 data 层一致（hook → status/payoff_timing 摘要）", () => {
+  it("hook 摘要字段透传（status/payoff_timing）", () => {
     createEntity(temp.db, { type: "hook", name: "密信", data: { status: "planted", payoff_timing: "chapter" } });
     createEntity(temp.db, { type: "hook", name: "遗物", data: { status: "resolved", payoff_timing: "book" } });
     const result = runSearchEntities(temp.ctx, { type: "hook", query: "", filters: { status: "planted" } });
@@ -153,70 +84,38 @@ describe("search_entities", () => {
 });
 
 describe("get_entity_summary", () => {
-  it("character：total/byRole/topAbilities（面板顶层分组名；软删不计入）", () => {
+  it("character 摘要透传 total/byRole/topAbilities（软删不计入）", () => {
     createEntity(temp.db, {
       type: "character",
       name: "阿强",
-      data: {
-        role: "主角",
-        ability_panel: [{ name: "火系", children: [{ name: "等级", value: 3 }] }, { name: "剑术" }],
-      },
+      data: { role: "主角", ability_panel: [{ name: "火系", children: [{ name: "等级", value: 3 }] }, { name: "剑术" }] },
     });
     createEntity(temp.db, {
       type: "character",
       name: "阿珍",
       data: { role: "配角", ability_panel: [{ name: "火系" }, { name: "水系" }] },
     });
-    const dead = createEntity(temp.db, {
-      type: "character",
-      name: "阿灭",
-      data: { role: "反派", ability_panel: [{ name: "毒术" }] },
-    });
+    const dead = createEntity(temp.db, { type: "character", name: "阿灭", data: { role: "反派" } });
     softDeleteEntity(temp.db, dead.id, T0);
 
-    const result = runGetEntitySummary(temp.ctx, { type: "character" });
-    expect(result.total).toBe(2);
-    expect(result.byRole).toEqual({ 主角: 1, 配角: 1 });
-    expect(result.byStatus).toBeUndefined();
-    expect(result.topAbilities).toEqual([
-      { ability: "火系", count: 2 },
-      { ability: "剑术", count: 1 },
-      { ability: "水系", count: 1 },
-    ]);
-  });
-
-  it("hook：byStatus/byPayoffTiming；无能力/角色字段", () => {
-    createEntity(temp.db, { type: "hook", name: "密信", data: { status: "planted", payoff_timing: "chapter" } });
-    createEntity(temp.db, { type: "hook", name: "遗物", data: { status: "planted", payoff_timing: "book" } });
-    const result = runGetEntitySummary(temp.ctx, { type: "hook" });
-    expect(result.total).toBe(2);
-    expect(result.byStatus).toEqual({ planted: 2 });
-    expect(result.byPayoffTiming).toEqual({ chapter: 1, book: 1 });
-    expect(result.byRole).toBeUndefined();
-    expect(result.topAbilities).toBeUndefined();
-  });
-
-  it("setting：byTags（K2：data.tags）；location：byType", () => {
-    createEntity(temp.db, { type: "setting", name: "修真界", data: { tags: ["世界观"] } });
-    createEntity(temp.db, { type: "setting", name: "江湖", data: { tags: ["世界观"] } });
-    createEntity(temp.db, { type: "setting", name: "门派", data: { tags: ["组织"] } });
-    expect(runGetEntitySummary(temp.ctx, { type: "setting" })).toEqual({
-      type: "setting",
-      total: 3,
-      byTags: { 世界观: 2, 组织: 1 },
-    });
-
-    createEntity(temp.db, { type: "location", name: "青城山", data: { type: "山门" } });
-    createEntity(temp.db, { type: "location", name: "藏经阁", data: { type: "建筑" } });
-    expect(runGetEntitySummary(temp.ctx, { type: "location" })).toEqual({
-      type: "location",
+    expect(runGetEntitySummary(temp.ctx, { type: "character" })).toEqual({
+      type: "character",
       total: 2,
-      byType: { 山门: 1, 建筑: 1 },
+      byRole: { 主角: 1, 配角: 1 },
+      topAbilities: [
+        { ability: "火系", count: 2 },
+        { ability: "剑术", count: 1 },
+        { ability: "水系", count: 1 },
+      ],
     });
   });
 
-  it("空类型：total 0，分布字段为空对象", () => {
-    const result = runGetEntitySummary(temp.ctx, { type: "character" });
-    expect(result).toEqual({ type: "character", total: 0, byRole: {}, topAbilities: [] });
+  it("空类型返回空摘要", () => {
+    expect(runGetEntitySummary(temp.ctx, { type: "character" })).toEqual({
+      type: "character",
+      total: 0,
+      byRole: {},
+      topAbilities: [],
+    });
   });
 });

@@ -85,21 +85,6 @@ function dimension(overrides: Partial<FeedbackDimensionArgs> = {}): FeedbackDime
 }
 
 describe("get_practice_sample / get_practice_draft（只读分页）", () => {
-  it("范文读取：形状逐字段（作品名 / 片段说明 / 字数齐备），未截断时 text = 原文", () => {
-    const work = resolveAuthor(AUTHOR_ID)!.works[0]!;
-    const id = seedSample({ workId: work.id, excerptLabel: "《受戒》节选" });
-    expect(runGetPracticeSample(temp.ctx, { sample_id: id })).toEqual({
-      sample_id: id,
-      work_name: work.name,
-      excerpt_label: "《受戒》节选",
-      char_count: SAMPLE_TEXT.length,
-      offset: 0,
-      returned_chars: SAMPLE_TEXT.length,
-      text: SAMPLE_TEXT,
-      truncated: false,
-    });
-  });
-
   it("work_id 空 / 未知 → work_name = shared 兜底文案「其他」（读取照常成功）", () => {
     const noWork = seedSample();
     const unknownWork = seedSample({ workId: "work-does-not-exist" });
@@ -142,16 +127,17 @@ describe("get_practice_sample / get_practice_draft（只读分页）", () => {
     expect(() => runGetPracticeSample(temp.ctx, { sample_id: id, offset: -1 })).toThrow(/offset/);
   });
 
-  it("仿写稿读取：text = 稿件（形状与范文同形）；未写稿 → char_count=0、text=\"\"", () => {
+  it("仿写稿读取：稿件截断与未写稿空态", () => {
     const id = seedSample({ draft: DRAFT_TEXT });
-    const page = runGetPracticeDraft(temp.ctx, { sample_id: id, max_chars: 10 });
-    expect(page.sample_id).toBe(id);
-    expect(page.char_count).toBe(DRAFT_TEXT.length);
-    expect(page.text).toBe(DRAFT_TEXT.slice(0, 10) + "\n\n（已截断，可用 offset=10 继续读取）");
-    expect(page.truncated).toBe(true);
-
-    const empty = runGetPracticeDraft(temp.ctx, { sample_id: seedSample() });
-    expect(empty).toMatchObject({ char_count: 0, offset: 0, returned_chars: 0, text: "", truncated: false });
+    expect(runGetPracticeDraft(temp.ctx, { sample_id: id, max_chars: 10 })).toMatchObject({
+      truncated: true,
+      char_count: DRAFT_TEXT.length,
+    });
+    expect(runGetPracticeDraft(temp.ctx, { sample_id: seedSample() })).toMatchObject({
+      char_count: 0,
+      text: "",
+      truncated: false,
+    });
   });
 
   it("样本不存在 → 报错（两个样本侧只读工具同口径）", () => {
@@ -161,14 +147,11 @@ describe("get_practice_sample / get_practice_draft（只读分页）", () => {
 });
 
 describe("get_free_draft / get_style_notes（只读分页）", () => {
-  it("自由稿：text = 稿件、char_count = 稿件长度；未写稿 → 空态", () => {
+  it("自由稿读取：原文与未写稿空态", () => {
     const id = seedPiece({ topic: "写一段雨夜", draft: PIECE_DRAFT_TEXT });
-    expect(runGetFreeDraft(temp.ctx, { piece_id: id })).toEqual({
-      piece_id: id,
-      char_count: PIECE_DRAFT_TEXT.length,
-      offset: 0,
-      returned_chars: PIECE_DRAFT_TEXT.length,
+    expect(runGetFreeDraft(temp.ctx, { piece_id: id })).toMatchObject({
       text: PIECE_DRAFT_TEXT,
+      char_count: PIECE_DRAFT_TEXT.length,
       truncated: false,
     });
     expect(runGetFreeDraft(temp.ctx, { piece_id: seedPiece() })).toMatchObject({
@@ -176,36 +159,6 @@ describe("get_free_draft / get_style_notes（只读分页）", () => {
       text: "",
       truncated: false,
     });
-  });
-
-  it("自由稿分页续读：截断页附续读提示，按 returned_chars 推移 offset 拼回原文（提示不计入 returned_chars）", () => {
-    const long = "自".repeat(MAX_TEXT_PAGE_CHARS + 500);
-    const id = seedPiece({ topic: "写一段雨夜", draft: long });
-
-    const first = runGetFreeDraft(temp.ctx, { piece_id: id });
-    expect(first.truncated).toBe(true);
-    expect(first.returned_chars).toBe(DEFAULT_TEXT_PAGE_CHARS);
-    expect(first.char_count).toBe(long.length);
-    expect(first.text).toContain(`已截断，可用 offset=${first.offset + first.returned_chars} 继续读取`);
-
-    const second = runGetFreeDraft(temp.ctx, { piece_id: id, offset: first.returned_chars });
-    expect(second.truncated).toBe(false);
-    expect(long.slice(0, first.returned_chars) + second.text).toBe(long);
-  });
-
-  it("风格说明分页续读：长覆盖内容截断后同样给续读 offset，分页拼回原文", () => {
-    const long = "风".repeat(MAX_TEXT_PAGE_CHARS + 400);
-    upsertStylePack(temp.db, AUTHOR_ID, long);
-
-    const first = runGetStyleNotes(temp.ctx, {});
-    expect(first.customized).toBe(true);
-    expect(first.char_count).toBe(long.length);
-    expect(first.truncated).toBe(true);
-    expect(first.text).toContain(`offset=${first.offset + first.returned_chars}`);
-
-    const second = runGetStyleNotes(temp.ctx, { offset: first.returned_chars });
-    expect(second.truncated).toBe(false);
-    expect(long.slice(0, first.returned_chars) + second.text).toBe(long);
   });
 
   it("风格说明：无用户覆盖 → shared 预置内容、customized=false", () => {

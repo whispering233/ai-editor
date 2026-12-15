@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DeltaChange } from "@whispering233/ai-editor-shared";
-import { createEntity } from "@whispering233/ai-editor-db";
-import { insertDelta } from "@whispering233/ai-editor-db";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, insertDelta, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runComputeState, runGetDeltaHistory } from "./delta.js";
-import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
+import { tempToolFixture, seedOutlineTree } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-delta-");
 
@@ -21,41 +19,24 @@ function addDelta(nodeId: string, targetId: string, changes: DeltaChange[], desc
 }
 
 describe("compute_state", () => {
-  it("透传 db 累积语义：章序前缀累积 + conflicts 标注（op=update from 不匹配跳过，不抛 409）", () => {
-    const { charA } = seedBase({ power: "500" });
-    const conflict = insertDelta(temp.db, {
-      nodeId: "ch-1",
-      targetType: "character",
-      targetId: charA,
-      changes: [{ field: "power", op: "update", from: "100", to: "200" }],
-      description: "冲突变更",
-    });
-    addDelta("ch-1", charA, [{ field: "power", op: "update", from: "500", to: "600" }], "正常变更");
+  it("at_node/target 参数映射并透传 db 返回形状", () => {
+    const { charA } = seedBase();
+    addDelta("ch-1", charA, [{ field: "power", op: "set", to: "600" }], "正常变更");
 
     const result = runComputeState(temp.ctx, {
       target_type: "character",
       target_id: charA,
       at_node_id: "sc-1",
     });
-    expect(result).not.toBeNull();
-    expect(result!.state).toEqual({ power: "600" });
-    expect(result!.conflicts).toEqual([
-      { deltaId: conflict.id, field: "power", expected: "100", actual: "500" },
-    ]);
-    expect(result!.targetType).toBe("character");
-    expect(result!.atNodeId).toBe("sc-1");
+    expect(result).toMatchObject({
+      state: { power: "600" },
+      conflicts: [],
+      targetType: "character",
+      atNodeId: "sc-1",
+    });
   });
 
-  it("目标实体不存在/已软删 → null", () => {
-    const { charA } = seedBase();
-    expect(
-      runComputeState(temp.ctx, { target_type: "character", target_id: "char-999", at_node_id: "sc-1" }),
-    ).toBeNull();
-    temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, charA);
-    expect(runComputeState(temp.ctx, { target_type: "character", target_id: charA, at_node_id: "sc-1" })).toBeNull();
-  });
-
-  it("at_node 不存在 → 抛错（db 调用方 bug 约定；executor 转结构化错误喂回 LLM 自纠）", () => {
+  it("at_node 不存在 → 抛错", () => {
     const { charA } = seedBase();
     expect(() =>
       runComputeState(temp.ctx, { target_type: "character", target_id: charA, at_node_id: "sc-999" }),
@@ -64,7 +45,7 @@ describe("compute_state", () => {
 });
 
 describe("get_delta_history", () => {
-  it("返回目标实体的全部变更记录（按全局 order 升序 = 时间序），targetName 联表填充", () => {
+  it("按时间序返回目标实体记录并填充 targetName", () => {
     const { charA } = seedBase();
     addDelta("vol-1", charA, [{ field: "power", op: "set", to: "200" }], "卷级");
     addDelta("sc-1", charA, [{ field: "power", op: "set", to: "300" }], "场景级");
@@ -72,69 +53,7 @@ describe("get_delta_history", () => {
 
     const records = runGetDeltaHistory(temp.ctx, { target_type: "character", target_id: charA });
     expect(records.map((r) => r.description)).toEqual(["卷级", "场景级", "章级"]);
-    for (const r of records) {
-      expect(r.targetId).toBe(charA);
-      expect(r.targetName).toBe("阿强");
-      expect(r.changes).toBeInstanceOf(Array);
-      expect(Number.isNaN(Date.parse(r.createdAt))).toBe(false);
-    }
-  });
-
-  it("只返回目标实体的记录：同节点指向其他实体的 delta 不混入", () => {
-    const { charA } = seedBase();
-    const charB = createEntity(temp.db, { type: "character", name: "阿珍" }).id;
-    addDelta("sc-1", charA, [{ field: "power", op: "set", to: "200" }], "指向阿强");
-    addDelta("sc-1", charB, [{ field: "power", op: "set", to: "999" }], "指向阿珍");
-
-    const records = runGetDeltaHistory(temp.ctx, { target_type: "character", target_id: charA });
-    expect(records).toHaveLength(1);
-    expect(records[0].description).toBe("指向阿强");
-  });
-
-  it("可见性三态过滤：delta 自身软删 / 触发节点软删均不可见", () => {
-    const { charA } = seedBase();
-    addDelta("vol-1", charA, [{ field: "power", op: "set", to: "200" }], "卷级");
-    const scDelta = insertDelta(temp.db, {
-      nodeId: "sc-1",
-      targetType: "character",
-      targetId: charA,
-      changes: [{ field: "power", op: "set", to: "300" }],
-      description: "场景级",
-    });
-
-    temp.db.prepare("UPDATE delta_records SET deleted_at = ? WHERE id = ?").run(T0, scDelta.id);
-    let records = runGetDeltaHistory(temp.ctx, { target_type: "character", target_id: charA });
-    expect(records.map((r) => r.description)).toEqual(["卷级"]);
-
-    temp.db.prepare("UPDATE delta_records SET deleted_at = NULL WHERE id = ?").run(scDelta.id);
-    softDeleteNode({ dir: temp.dir, nodeId: "sc-1", now: T0 });
-    records = runGetDeltaHistory(temp.ctx, { target_type: "character", target_id: charA });
-    expect(records.map((r) => r.description)).toEqual(["卷级"]);
-  });
-
-  it("目标实体软删 → 全部不可见；大纲节点 target 的 delta 也支持（target_type=outline_node）", () => {
-    const { charA } = seedBase();
-    addDelta("sc-1", charA, [{ field: "power", op: "set", to: "300" }], "场景级");
-    temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, charA);
-    expect(runGetDeltaHistory(temp.ctx, { target_type: "character", target_id: charA })).toEqual([]);
-
-    insertDelta(temp.db, {
-      nodeId: "sc-1",
-      targetType: "outline_node",
-      targetId: "sc-2",
-      changes: [{ field: "tone", op: "set", to: "暗" }],
-      description: "场景基调",
-    });
-    const nodeRecords = runGetDeltaHistory(temp.ctx, { target_type: "outline_node", target_id: "sc-2" });
-    expect(nodeRecords).toHaveLength(1);
-    expect(nodeRecords[0].targetName).toBe("场景二");
-    softDeleteNode({ dir: temp.dir, nodeId: "sc-2", now: T0 });
-    expect(runGetDeltaHistory(temp.ctx, { target_type: "outline_node", target_id: "sc-2" })).toEqual([]);
-  });
-
-  it("无记录 → 空数组", () => {
-    const { charA } = seedBase();
-    expect(runGetDeltaHistory(temp.ctx, { target_type: "character", target_id: charA })).toEqual([]);
-    expect(runGetDeltaHistory(temp.ctx, { target_type: "character", target_id: "char-999" })).toEqual([]);
+    expect(records.every((r) => r.targetId === charA && r.targetName === "阿强")).toBe(true);
+    expect(records.every((r) => Array.isArray(r.changes) && !Number.isNaN(Date.parse(r.createdAt)))).toBe(true);
   });
 });

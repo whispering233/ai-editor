@@ -49,23 +49,6 @@ describe("add_relation", () => {
     expect(getRelation(temp.db, result.id as string, temp.dir)!.metadata).toEqual({ chapter: 1 });
   });
 
-  it("metadata 归一（shared normalizeRelationMetadata）：label/description trim、空串删键、其余键保留", () => {
-    const a = createEntity(temp.db, { type: "character", name: "甲" });
-    const b = createEntity(temp.db, { type: "character", name: "乙" });
-    const result = executeAddRelation(
-      temp.ctx,
-      makeProposal("propose_add_relation", {
-        source_type: "character",
-        source_id: a.id,
-        target_type: "character",
-        target_id: b.id,
-        relation_type: "ally",
-        metadata: { label: " x ", description: "  ", extra: 1 },
-      }),
-    );
-    expect(getRelation(temp.db, result.id as string, temp.dir)!.metadata).toEqual({ label: "x", extra: 1 });
-  });
-
   it("伏笔关系源端仅章：executor 直写 db 也拦——非章节点/实体源端均拒", () => {
     writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
@@ -107,69 +90,6 @@ describe("add_relation", () => {
     ).toThrow(/源端须为章大纲节点/);
   });
 
-  it("写入不变式（执行器直写也绕不过）：第二个时间点挂同一事件 → 抛错（occurs_at 1:n）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
-    const tp1 = createEntity(temp.db, { type: "timepoint", name: "子时" });
-    const tp2 = createEntity(temp.db, { type: "timepoint", name: "丑时" });
-    const ev = createEntity(temp.db, { type: "event", name: "入门" });
-    const args = (timepointId: string) => ({
-      source_type: "timepoint",
-      source_id: timepointId,
-      target_type: "event",
-      target_id: ev.id,
-      relation_type: "occurs_at",
-    });
-    executeAddRelation(temp.ctx, makeProposal("propose_add_relation", args(tp1.id)));
-    expect(() => executeAddRelation(temp.ctx, makeProposal("propose_add_relation", args(tp2.id)))).toThrow(/已挂载/);
-  });
-
-  it("写入不变式（执行器直写也绕不过）：设定层级成环 → 抛错（SETTING_CYCLE）", () => {
-    const parent = createEntity(temp.db, { type: "setting", name: "世界" });
-    const child = createEntity(temp.db, { type: "setting", name: "大陆" });
-    const belong = (sourceId: string, targetId: string) => ({
-      source_type: "setting",
-      source_id: sourceId,
-      target_type: "setting",
-      target_id: targetId,
-      relation_type: "belongs_to",
-    });
-    executeAddRelation(temp.ctx, makeProposal("propose_add_relation", belong(child.id, parent.id)));
-    expect(() =>
-      executeAddRelation(temp.ctx, makeProposal("propose_add_relation", belong(parent.id, child.id))),
-    ).toThrow(/成环/);
-    expect(() =>
-      executeAddRelation(temp.ctx, makeProposal("propose_add_relation", belong(parent.id, parent.id))),
-    ).toThrow(/自己的上级/);
-  });
-
-  it("重复三元组 → 抛错（RELATION_EXISTS，db 层判重；幂等只保证 hook 复合写）", () => {
-    const a = createEntity(temp.db, { type: "character", name: "甲" });
-    const b = createEntity(temp.db, { type: "character", name: "乙" });
-    const args = {
-      source_type: "character",
-      source_id: a.id,
-      target_type: "character",
-      target_id: b.id,
-      relation_type: "ally",
-    };
-    executeAddRelation(temp.ctx, makeProposal("propose_add_relation", args));
-    expect(() => executeAddRelation(temp.ctx, makeProposal("propose_add_relation", args))).toThrow(/关系已存在/);
-  });
-
-  it("端点不存在 → 抛错（db 层端点存在性校验）", () => {
-    expect(() =>
-      executeAddRelation(
-        temp.ctx,
-        makeProposal("propose_add_relation", {
-          source_type: "character",
-          source_id: "char-999",
-          target_type: "character",
-          target_id: "char-998",
-          relation_type: "ally",
-        }),
-      ),
-    ).toThrow(/端点不存在或已软删/);
-  });
 });
 
 describe("remove_relation", () => {

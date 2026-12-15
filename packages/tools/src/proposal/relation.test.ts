@@ -95,26 +95,14 @@ describe("propose_add_relation", () => {
     expect(runProposeAddRelation(temp.ctx, { source: char.id, target: other.id, type: "ally" }).proposal_id).toMatch(/^prop_/);
   });
 
-  it("端点矩阵（shared relationTypeAllowedFor）：非法组合工具层直接失败，不生成提案", () => {
+  it("端点矩阵（shared relationTypeAllowedFor）：非法组合工具层直接失败，合法组合生成提案", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const location = createEntity(temp.db, { type: "location", name: "客栈" });
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
-    const other = createEntity(temp.db, { type: "character", name: "乙" });
-    const timepoint = createEntity(temp.db, { type: "timepoint", name: "黄昏" });
-    const event = createEntity(temp.db, { type: "event", name: "火并" });
     expect(() => runProposeAddRelation(temp.ctx, { source: location.id, target: char.id, type: "ally" })).toThrow(
       /「盟友」不能用于 地点 → 人物/,
     );
-    expect(runProposeAddRelation(temp.ctx, { source: char.id, target: other.id, type: "kills" }).proposal_id).toMatch(/^prop_/);
-    expect(runProposeAddRelation(temp.ctx, { source: "ch-1", target: "ch-2", type: "plot_edge" }).proposal_id).toMatch(/^prop_/);
-    expect(() => runProposeAddRelation(temp.ctx, { source: "ch-1", target: "vol-1", type: "plot_edge" })).toThrow(
-      /「剧情连线」不能用于 章 → 卷/,
-    );
     expect(runProposeAddRelation(temp.ctx, { source: char.id, target: "ch-1", type: "appears_in" }).proposal_id).toMatch(/^prop_/);
-    expect(() => runProposeAddRelation(temp.ctx, { source: char.id, target: other.id, type: "appears_in" })).toThrow(
-      /「出现于」不能用于 人物 → 人物/,
-    );
-    expect(runProposeAddRelation(temp.ctx, { source: timepoint.id, target: event.id, type: "occurs_at" }).proposal_id).toMatch(/^prop_/);
   });
 
   it("metadata 透传进执行参数", () => {

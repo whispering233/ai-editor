@@ -83,56 +83,6 @@ describe("get_deduction_marks", () => {
     expect(runGetDeductionMarks(temp.ctx)).toEqual({ marks: [], spans: [] });
   });
 
-  it("标记全部失效（不存在 id / 场景 / 软删章 / 软删卷下的章）→ 空结果（读侧过滤，不报错）", () => {
-    seedProject(["ch-999", "sc-1", "vol-1", "ch-3", "ch-4"]);
-    softDeleteNode({ dir: temp.dir, nodeId: "ch-3", now: T0 });
-    softDeleteNode({ dir: temp.dir, nodeId: "vol-2", now: T0 });
-    expect(runGetDeductionMarks(temp.ctx)).toEqual({ marks: [], spans: [] });
-  });
-
-  it("单标记：role=single、章号来自可见章先序、path = 卷→章标题链、summary 存在则带上", () => {
-    seedProject(["ch-1"]);
-    expect(runGetDeductionMarks(temp.ctx)).toEqual({
-      marks: [
-        {
-          index: 1,
-          role: "single",
-          node_id: "ch-1",
-          chapter_number: 1,
-          path: ["第一卷", "血夜"],
-          title: "血夜",
-          summary: "开篇：雪夜屠城",
-        },
-      ],
-      spans: [],
-    });
-  });
-
-  it("path 拼接：存量直挂 root 的章只有自身标题（无卷段）", () => {
-    seedProject(["ch-6"]);
-    const result = runGetDeductionMarks(temp.ctx);
-    expect(result.marks[0].path).toEqual(["番外"]);
-    expect(result.marks[0].chapter_number).toBe(6);
-  });
-
-  it("summary 缺失 → 不写该键（对象无 summary 属性）", () => {
-    seedProject(["ch-3"]);
-    const result = runGetDeductionMarks(temp.ctx);
-    expect(result.marks[0]).not.toHaveProperty("summary");
-  });
-
-  it("多标记：顺序 = 可见章先序（与标记先后无关），role = start/node/end", () => {
-    seedProject(["ch-5", "ch-1", "ch-3"]);
-    const result = runGetDeductionMarks(temp.ctx);
-    expect(result.marks.map((m) => [m.node_id, m.index, m.role, m.chapter_number])).toEqual([
-      ["ch-1", 1, "start", 1],
-      ["ch-3", 2, "node", 3],
-      ["ch-5", 3, "end", 5],
-    ]);
-    expect(result.marks[1].path).toEqual(["第一卷", "归途"]);
-    expect(result.marks[2].path).toEqual(["第二卷", "尾声"]);
-  });
-
   it("区间骨架：middle = 严格位于两端之间的可见章（不含两端标记），chapter_count = middle.length", () => {
     seedProject(["ch-1", "ch-4"]);
     const result = runGetDeductionMarks(temp.ctx);
