@@ -6,21 +6,10 @@
 
 ## 当前
 
-### T02 tools 测试低风险整理（helper/compact）
-- **目标**：tools 测试的局部 `makeCtx` 与重复 compact fixture 收编，测试语义不变，净减 > 0。
-- **改动范围**：`packages/tools/src/test-support/index.ts`、`packages/tools/src/test-support/outline-compact.ts`（删除）、`packages/tools/src/**/*.test.ts`（移除局部 `makeCtx` 与 compact 引用）、`docs/design/build.md`（仅同步 test-support 登记表）。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-tools test && pnpm lint` 通过。
-  3. test-support 导出仍满足 `docs/design/build.md` 硬规则（每导出 ≤2 参数、无布尔/枚举分流、不新增注释/测试标题批次代号）。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11、`docs/design/build.md`「测试装配（test-support）」。
-
 ### T03 tools 跨层重复行为测试删除（审批卡）
 - **目标**：删除已由 db/shared 完整覆盖的 tools 纯透传/矩阵复述用例，每模块保留参数映射与错误文案代表性断言，净减 > 0。
 - **改动范围**：`packages/tools/src/query/delta.test.ts`、`packages/tools/src/query/relation.test.ts`、`packages/tools/src/query/entity.test.ts`、`packages/tools/src/query/practice.test.ts`、`packages/tools/src/query/deduction.test.ts`、`packages/tools/src/executor/relation.test.ts`、`packages/tools/src/proposal/relation.test.ts`；不改生产代码。
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
   2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-tools test && pnpm lint` 通过。
@@ -218,7 +207,7 @@
 ### T21 跨包重复 import 合并（收口前）
 - **目标**：合并 `packages/*/src` 中同一模块的多条重复 `import` 语句，不改变任何逻辑/类型/行为，净减 > 0。
 - **改动范围**：`packages/*/src/**/*.{ts,tsx}`（仅同一模块重复 import 语句合并）；不改 `docs/`、测试断言与 `dist`。
-- **依赖**：T02–T20
+- **依赖**：T03–T20
 - **验收**：
   1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
   2. `pnpm -r build && pnpm typecheck && pnpm lint && pnpm -r --workspace-concurrency=1 test` 通过（Windows 既有平台红按 `docs/design/build.md` 逐条记录、不新增红）。
