@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { Button, Input, Segmented, Select } from "antd";
+import { Input, Segmented, Select } from "antd";
 import {
   ENTITY_TYPE_LABELS,
   ENTITY_TYPES,
@@ -28,10 +28,10 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { PageDivider } from "@/components/ui/page-header";
 import { SaveError } from "@/components/ui/save-error";
@@ -268,14 +268,7 @@ export function DeductionParamsFormBody({
 
       {submitError !== null && <SaveError>{submitError}</SaveError>}
 
-      <DialogFooter>
-        <Button onClick={onCancel} disabled={submitting}>
-          取消
-        </Button>
-        <Button type="primary" htmlType="submit" loading={submitting}>
-          保存
-        </Button>
-      </DialogFooter>
+      <DialogActionFooter submitting={submitting} onCancel={onCancel} confirmLabel="保存" submit />
     </form>
   );
 }

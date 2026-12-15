@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Button, Input } from "antd";
+import { Input } from "antd";
 import {
   MAX_PRACTICE_BRIEF_CHARS,
   MAX_PRACTICE_TOPIC_CHARS,
@@ -10,10 +10,10 @@ import { FieldError } from "../ui/field-error";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 
 const FIELD_CLASS = "flex flex-col gap-1";
 const FIELD_LABEL_CLASS = "text-sm font-medium text-foreground";
@@ -72,14 +72,7 @@ export function CreatePieceFormBody({
 
       {submitError !== null && <p className="text-xs text-error-text">{submitError}</p>}
 
-      <DialogFooter>
-        <Button onClick={onCancel} disabled={submitting}>
-          取消
-        </Button>
-        <Button type="primary" htmlType="submit" loading={submitting}>
-          创建
-        </Button>
-      </DialogFooter>
+      <DialogActionFooter submitting={submitting} onCancel={onCancel} confirmLabel="创建" submit />
     </form>
   );
 }

@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from "react";
-import { Button } from "antd";
 import { ApiError, updateRelationMeta, type RelationSummaryItem } from "../../lib/api";
 import { relationTypeLabel } from "../../lib/entity-detail";
 import {
@@ -12,10 +11,10 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import { RelationMetadataForm } from "./relation-metadata-form";
 import { FieldError } from "@/components/ui/field-error";
 
@@ -72,14 +71,7 @@ export function EditRelationDialog({
         <form id="edit-relation-meta-form" onSubmit={handleSubmit} className="flex flex-col gap-3">
           <RelationMetadataForm value={draft} onChange={setDraft} />
           {error !== null && <FieldError>{error}</FieldError>}
-          <DialogFooter>
-            <Button onClick={onClose} disabled={submitting}>
-              取消
-            </Button>
-            <Button type="primary" htmlType="submit" loading={submitting}>
-              保存
-            </Button>
-          </DialogFooter>
+          <DialogActionFooter submitting={submitting} onCancel={onClose} confirmLabel="保存" submit />
         </form>
       </DialogContent>
     </Dialog>

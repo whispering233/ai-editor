@@ -14,10 +14,10 @@ import { FieldError } from "../ui/field-error";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 
 export const OTHER_WORK_SELECT_VALUE = "";
 
@@ -131,14 +131,7 @@ export function CreateSampleFormBody({
 
       {submitError !== null && <p className="text-xs text-error-text">{submitError}</p>}
 
-      <DialogFooter>
-        <Button onClick={onCancel} disabled={submitting}>
-          取消
-        </Button>
-        <Button type="primary" htmlType="submit" loading={submitting}>
-          创建
-        </Button>
-      </DialogFooter>
+      <DialogActionFooter submitting={submitting} onCancel={onCancel} confirmLabel="创建" submit />
     </form>
   );
 }

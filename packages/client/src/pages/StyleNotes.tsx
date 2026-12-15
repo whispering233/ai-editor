@@ -25,10 +25,10 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
@@ -315,14 +315,7 @@ export default function StyleNotes() {
             </DialogDescription>
           </DialogHeader>
           {actionError !== null && <SaveError className="mt-2">{actionError}</SaveError>}
-          <DialogFooter>
-            <Button onClick={closePending} disabled={saving}>
-              取消
-            </Button>
-            <Button type="primary" danger loading={saving} onClick={() => void confirmPending()}>
-              确认
-            </Button>
-          </DialogFooter>
+          <DialogActionFooter submitting={saving} onCancel={closePending} confirmLabel="确认" onConfirm={() => void confirmPending()} danger />
         </DialogContent>
       </Dialog>
     </>

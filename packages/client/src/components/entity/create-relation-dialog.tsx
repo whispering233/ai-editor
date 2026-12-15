@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { AutoComplete, Button, Select } from "antd";
+import { AutoComplete, Select } from "antd";
 import { ENTITY_TYPE_LABELS, ENTITY_TYPES } from "@whispering233/ai-editor-shared";
 import type { EntitySummary, EntityType, RelationEndpointRef } from "@whispering233/ai-editor-shared";
 import {
@@ -26,10 +26,10 @@ import { useUiStore } from "../../stores/ui";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import { SaveError } from "@/components/ui/save-error";
 
 function filterByLabel(input: string, option?: { label?: unknown }): boolean {
@@ -292,19 +292,7 @@ export function CreateRelationDialog({
           </div>
           {error && <SaveError>{error}</SaveError>}
         </form>
-        <DialogFooter>
-          <Button onClick={onClose} disabled={submitting}>
-            取消
-          </Button>
-          <Button
-            type="primary"
-            htmlType="submit"
-            form="create-relation-form"
-            disabled={submitting}
-          >
-            建立
-          </Button>
-        </DialogFooter>
+        <DialogActionFooter submitting={submitting} onCancel={onClose} confirmLabel="建立" submit form="create-relation-form" confirmState="disabled" />
       </DialogContent>
     </Dialog>
   );

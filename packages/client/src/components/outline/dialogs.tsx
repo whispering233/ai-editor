@@ -1,15 +1,14 @@
 import { useState } from "react";
-import { Button } from "antd";
 import type { OutlineNodeType } from "../../lib/api";
 import { ApiError } from "../../lib/api";
 import { canCloseConfirm } from "../../lib/confirm-dialog";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import { SaveError } from "@/components/ui/save-error";
 
 export const TYPE_LABEL: Record<OutlineNodeType, string> = {
@@ -67,19 +66,7 @@ export function ConfirmDialog({
         </DialogHeader>
         <p className="text-sm text-muted-foreground">{description}</p>
         {error && <SaveError className="mt-2">{error}</SaveError>}
-        <DialogFooter>
-          <Button onClick={onClose} disabled={submitting}>
-            取消
-          </Button>
-          <Button
-            type="primary"
-            danger={danger}
-            onClick={() => void handleConfirm()}
-            disabled={submitting}
-          >
-            {confirmLabel}
-          </Button>
-        </DialogFooter>
+        <DialogActionFooter submitting={submitting} onCancel={onClose} confirmLabel={confirmLabel} onConfirm={() => void handleConfirm()} confirmState="disabled" danger={danger} />
       </DialogContent>
     </Dialog>
   );

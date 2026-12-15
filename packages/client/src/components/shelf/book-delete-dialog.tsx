@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Button, Checkbox } from "antd";
+import { Checkbox } from "antd";
 import type { ProjectDeleteRes } from "@whispering233/ai-editor-shared";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import { ApiError, deleteProject } from "@/lib/api";
 import { describeDeleteBookError } from "@/lib/error-messages";
 import { useUiStore } from "@/stores/ui";
@@ -131,14 +131,7 @@ export function BookDeleteDialog({
         </Checkbox>
         {error !== null && <SaveError>{error}</SaveError>}
         {view.note !== null && <SaveError>{view.note}</SaveError>}
-        <DialogFooter>
-          <Button onClick={close} disabled={deleting}>
-            取消
-          </Button>
-          <Button type="primary" danger loading={deleting} onClick={() => void runDelete(view.force)}>
-            {view.confirmLabel}
-          </Button>
-        </DialogFooter>
+        <DialogActionFooter submitting={deleting} onCancel={close} confirmLabel={view.confirmLabel} onConfirm={() => void runDelete(view.force)} danger />
       </DialogContent>
     </Dialog>
   );

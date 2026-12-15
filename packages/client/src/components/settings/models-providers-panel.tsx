@@ -20,7 +20,8 @@ import {
 } from "../../lib/models-config";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import { useUiStore } from "../../stores/ui";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
+import { DialogActionFooter } from "../ui/dialog-action-footer";
 import { EmptyState } from "../ui/empty-state";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
@@ -337,14 +338,7 @@ function ProviderDialog({
 
         {saveError !== null && <FieldError>{saveError}</FieldError>}
 
-        <DialogFooter>
-          <Button onClick={onCancel} disabled={saving}>
-            取消
-          </Button>
-          <Button type="primary" loading={saving} disabled={saving} onClick={onSave}>
-            保存
-          </Button>
-        </DialogFooter>
+        <DialogActionFooter submitting={saving} onCancel={onCancel} confirmLabel="保存" onConfirm={onSave} confirmState="both" />
       </DialogContent>
     </Dialog>
   );

@@ -2,6 +2,10 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const styleNotes = readFileSync(new URL("./StyleNotes.tsx", import.meta.url), "utf8");
+const actionFooter = readFileSync(
+  new URL("../components/ui/dialog-action-footer.tsx", import.meta.url),
+  "utf8",
+);
 const practiceDetail = readFileSync(new URL("./PracticeDetail.tsx", import.meta.url), "utf8");
 const createSampleDialog = readFileSync(
   new URL("../components/practice/create-sample-dialog.tsx", import.meta.url),
@@ -17,7 +21,8 @@ describe("作家风格说明页（#/style）的破坏性动作", () => {
   });
 
   it("确认按钮走 `type=\"primary\" danger`（与删书确认框同口径；`color`+`variant` 会静默忽略 danger 糖）", () => {
-    expect(styleNotes).toMatch(/<Button type="primary" danger loading=\{saving\}/);
+    expect(styleNotes).toMatch(/<DialogActionFooter[\s\S]*?danger \/>/);
+    expect(actionFooter).toMatch(/<Button\s+type="primary"\s+danger=\{danger\}/);
     expect(styleNotes).not.toMatch(/<Button[^>]*color="danger"[^>]*variant=/);
   });
 

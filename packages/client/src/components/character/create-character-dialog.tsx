@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Button, Input, Select } from "antd";
+import { Input, Select } from "antd";
 import type { AbilityPanelNode, EntitySummary } from "@whispering233/ai-editor-shared";
 import { createEntity, getEntityDetail, listEntities } from "../../lib/api";
 import {
@@ -24,10 +24,10 @@ import { useUiStore } from "../../stores/ui";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import { CharacterFieldsForm } from "./character-detail";
 import { FieldError } from "@/components/ui/field-error";
 import { Field } from "@/components/ui/field";
@@ -176,12 +176,7 @@ export function CreateCharacterFormBody({
       )}
       {submitError !== null && <SaveError>{submitError}</SaveError>}
 
-      <DialogFooter>
-        <Button onClick={onCancel}>取消</Button>
-        <Button type="primary" htmlType="submit" loading={submitting}>
-          创建
-        </Button>
-      </DialogFooter>
+      <DialogActionFooter submitting={submitting} onCancel={onCancel} confirmLabel="创建" cancelDisabled={false} submit />
     </form>
   );
 }

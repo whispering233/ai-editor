@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../ui/dialog";
+import { DialogActionFooter } from "../ui/dialog-action-footer";
 import { ProviderIcon } from "./provider-icon";
 import { useUiStore, type ErrorBanner } from "../../stores/ui";
 import { FieldError } from "@/components/ui/field-error";
@@ -310,17 +311,7 @@ export function LlmSection() {
                   <FieldError as="span">{keyErrors[addTarget.id]}</FieldError>
                 )}
               </div>
-              <DialogFooter>
-                <Button onClick={resetAddDialog}>取消</Button>
-                <Button
-                  type="primary"
-                  loading={saving}
-                  disabled={saving}
-                  onClick={() => void handleAddSave(addTarget.id)}
-                >
-                  保存
-                </Button>
-              </DialogFooter>
+              <DialogActionFooter submitting={saving} onCancel={resetAddDialog} confirmLabel="保存" onConfirm={() => void handleAddSave(addTarget.id)} cancelDisabled={false} confirmState="both" />
             </>
           )}
         </DialogContent>

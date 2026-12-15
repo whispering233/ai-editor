@@ -1,16 +1,16 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Button, Input } from "antd";
+import { Input } from "antd";
 import { MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import { ApiError } from "@/lib/api";
 import { canCloseConfirm } from "@/lib/confirm-dialog";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import { FieldError } from "@/components/ui/field-error";
 import { SaveError } from "@/components/ui/save-error";
 
@@ -78,14 +78,7 @@ export function DeductionRenameDialog({
             {fieldError !== null && <FieldError>{fieldError}</FieldError>}
           </div>
           {submitError !== null && <SaveError>{submitError}</SaveError>}
-          <DialogFooter>
-            <Button onClick={() => onOpenChange(false)} disabled={submitting}>
-              取消
-            </Button>
-            <Button type="primary" htmlType="submit" loading={submitting}>
-              {submitLabel}
-            </Button>
-          </DialogFooter>
+          <DialogActionFooter submitting={submitting} onCancel={() => onOpenChange(false)} confirmLabel={submitLabel} submit />
         </form>
       </DialogContent>
     </Dialog>

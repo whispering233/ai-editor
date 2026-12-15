@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T12 弹窗页脚/提交态收敛
-- **目标**：为满足合格判据的弹窗页脚抽取小组件（恰为取消 + 单个主/危险按钮、页脚无文案/第三元素、按钮状态只由 submitting 驱动），保留例外弹窗与既有 `canCloseConfirm`、按钮文案与测试语义
-- **改动范围**：`packages/client/src/components/ui/**`（新建页脚组件）、`packages/client/src/components/character/create-character-dialog.tsx`、`components/deduction/deduction-params-dialog.tsx`、`deduction-rename-dialog.tsx`、`components/entity/create-relation-dialog.tsx`、`edit-relation-dialog.tsx`、`components/outline/dialogs.tsx`、`components/practice/create-piece-dialog.tsx`、`create-sample-dialog.tsx`、`components/settings/llm-section.tsx`（仅合格 footer）、`models-providers-panel.tsx`、`components/shelf/book-delete-dialog.tsx`、`pages/StyleNotes.tsx`；例外文件（Dashboard、export-book、cloud-*、HookPanel、chapter-editor、Deduction、Timeline 等）不动
-- **依赖**：T11（客户端卡串行，避免同目录守卫/文件冲突）
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过
-  2. 既有弹窗测试（create-piece、export-book、deduction-params、outline/dialogs 等）语义不变；浏览器整页重载抽检改动弹窗的取消/提交/在途禁用行为与样式；`git diff --numstat` 净减 > 0
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10
-
 ### T13 Markdown 导入前置流程收敛
 - **目标**：`chapter-editor.tsx`、`ReferenceDetail.tsx`、`ReferenceList.tsx` 的 Markdown 导入前置流程（readTextFile → plan → error / confirm-lossy / apply）收敛到共享 helper，保留各自 plan 函数、确认文案尾句（覆盖本章/覆盖正文/新建参考资料）、编辑器未就绪提示与 apply 动作
 - **改动范围**：`packages/client/src/lib/document-io.ts` 或新建 `packages/client/src/lib/import-flow.ts`、`packages/client/src/components/manuscript/chapter-editor.tsx`、`packages/client/src/pages/ReferenceDetail.tsx`、`packages/client/src/pages/ReferenceList.tsx`
@@ -37,7 +27,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T12、T13、T14
+- **依赖**：T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报
