@@ -87,6 +87,14 @@ function stripLegacyReferenceContent(
   return { ...(data ?? {}), content: undefined };
 }
 
+function upsertReferenceContent(db: Db, ownerId: string, content: { raw: string; text: string }): void {
+  upsertDocument(db, { ownerKind: "reference", ownerId, content: content.raw, contentText: content.text, now: nowIso() });
+}
+
+function moveEntity(db: Db, id: string, order: number, move: (db: Db, id: string, order: number, now: string) => unknown, notFoundMessage: string): void {
+  if (move(db, id, order, nowIso()) === null) throw new HttpError(404, "ENTITY_NOT_FOUND", `${notFoundMessage}: ${id}`);
+}
+
 entityRoutes.get("/directory", (c) => {
   const project = requireCurrentProject();
   return okParsed(
@@ -241,15 +249,7 @@ entityRoutes.post("/:type", async (c) => {
   const { data, content } = splitReferenceContent(type, body.data);
   const row = withTransaction(project.db, () => {
     const created = createEntity(project.db, { type, name: body.name, data: data ?? {} });
-    if (content !== null) {
-      upsertDocument(project.db, {
-        ownerKind: "reference",
-        ownerId: created.id,
-        content: content.raw,
-        contentText: content.text,
-        now: nowIso(),
-      });
-    }
+    if (content !== null) upsertReferenceContent(project.db, created.id, content);
     return created;
   });
   return okParsed(c, entityCreateResSchema, {
@@ -278,15 +278,7 @@ entityRoutes.put("/:type/:id", async (c) => {
     if (updated === null) {
       throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在: ${id}`);
     }
-    if (content !== null) {
-      upsertDocument(project.db, {
-        ownerKind: "reference",
-        ownerId: id,
-        content: content.raw,
-        contentText: content.text,
-        now: nowIso(),
-      });
-    }
+    if (content !== null) upsertReferenceContent(project.db, id, content);
     return updated;
   });
   return okParsed(c, entityUpdateResSchema, { id: row.id, updated: true }, "entity update");
@@ -296,10 +288,7 @@ entityRoutes.put("/event/:id/move", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
   const data = await parseJsonBody(c, entityMoveReqSchema);
-  const result = moveEvent(project.db, id, data.order, nowIso());
-  if (result === null) {
-    throw new HttpError(404, "ENTITY_NOT_FOUND", `事件不存在: ${id}`);
-  }
+  moveEntity(project.db, id, data.order, moveEvent, "事件不存在");
   return okParsed(c, entityMoveResSchema, { moved: true }, "event move");
 });
 
@@ -307,10 +296,7 @@ entityRoutes.put("/timepoint/:id/move", async (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
   const data = await parseJsonBody(c, entityMoveReqSchema);
-  const result = moveTimepoint(project.db, id, data.order, nowIso());
-  if (result === null) {
-    throw new HttpError(404, "ENTITY_NOT_FOUND", `时间点不存在: ${id}`);
-  }
+  moveEntity(project.db, id, data.order, moveTimepoint, "时间点不存在");
   return okParsed(c, entityMoveResSchema, { moved: true }, "timepoint move");
 });
 
