@@ -121,64 +121,44 @@ describe("行高/缩进列几何（大纲页缩进列对齐依赖的 antd 值）
   });
 });
 
-describe("错误文案色（field-error / save-error）的对比度", () => {
-  const CSS = readFileSync(new URL("../index.css", import.meta.url), "utf8").replace(
-    /\/\*[\s\S]*?\*\//g,
-    "",
-  );
-  const hexes = [...CSS.matchAll(/--error-text:\s*(#[0-9a-f]{6})/gi)].map((m) => m[1]!);
+const COLOR_TOKEN_CASES = [
+  {
+    name: "错误文案色（field-error / save-error）的对比度",
+    token: "--error-text",
+    hexPattern: /--error-text:\s*(#[0-9a-f]{6})/gi,
+    lightTitle: "浅色态：白底（卡片）与灰底（页面）都 ≥ 4.5:1",
+  },
+  {
+    name: "警告文案色（作品体检 warning 行）的对比度",
+    token: "--warning-text",
+    hexPattern: /--warning-text:\s*(#[0-9a-f]{6})/gi,
+    lightTitle: "浅色态：白底（卡片）与页面灰底都 ≥ 4.5:1",
+  },
+] as const;
 
-  function solidContrast(fg: string, bg: string): number {
-    const [fr, fgG, fb] = parseColor(fg);
-    const [br, bgG, bb] = parseColor(bg);
-    const a = luminance([fr!, fgG!, fb!]);
-    const b = luminance([br!, bgG!, bb!]);
-    const [hi, lo] = a > b ? [a, b] : [b, a];
-    return (hi + 0.05) / (lo + 0.05);
-  }
+const CSS = readFileSync(new URL("../index.css", import.meta.url), "utf8").replace(
+  /\/\*[\s\S]*?\*\//g,
+  "",
+);
+
+function solidContrast(fg: string, bg: string): number {
+  const [fr, fgG, fb] = parseColor(fg);
+  const [br, bgG, bb] = parseColor(bg);
+  const a = luminance([fr!, fgG!, fb!]);
+  const b = luminance([br!, bgG!, bb!]);
+  const [hi, lo] = a > b ? [a, b] : [b, a];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe.each(COLOR_TOKEN_CASES)("$name", ({ token, hexPattern, lightTitle }) => {
+  const hexes = [...CSS.matchAll(hexPattern)].map((m) => m[1]!);
 
   it("index.css 里正好一对（浅色在前、深色在后），且两态不同值", () => {
-    expect(hexes, `index.css 的 --error-text：${hexes.join(" / ")}`).toHaveLength(2);
+    expect(hexes, `index.css 的 ${token}：${hexes.join(" / ")}`).toHaveLength(2);
     expect(hexes[0]).not.toBe(hexes[1]);
   });
 
-  it("浅色态：白底（卡片）与灰底（页面）都 ≥ 4.5:1", () => {
-    const light = hexes[0]!;
-    for (const bg of ["#ffffff", "#f6f5f4"]) {
-      expect(solidContrast(light, bg), `${light} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-
-  it("深色态：容器 / 布局 / 首帧兜底底都 ≥ 4.5:1", () => {
-    const dark = hexes[1]!;
-    for (const bg of ["#202020", "#191919", "#141414"]) {
-      expect(solidContrast(dark, bg), `${dark} on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    }
-  });
-});
-
-describe("警告文案色（作品体检 warning 行）的对比度", () => {
-  const CSS = readFileSync(new URL("../index.css", import.meta.url), "utf8").replace(
-    /\/\*[\s\S]*?\*\//g,
-    "",
-  );
-  const hexes = [...CSS.matchAll(/--warning-text:\s*(#[0-9a-f]{6})/gi)].map((m) => m[1]!);
-
-  function solidContrast(fg: string, bg: string): number {
-    const [fr, fgG, fb] = parseColor(fg);
-    const [br, bgG, bb] = parseColor(bg);
-    const a = luminance([fr!, fgG!, fb!]);
-    const b = luminance([br!, bgG!, bb!]);
-    const [hi, lo] = a > b ? [a, b] : [b, a];
-    return (hi + 0.05) / (lo + 0.05);
-  }
-
-  it("index.css 里正好一对（浅色在前、深色在后），且两态不同值", () => {
-    expect(hexes, `index.css 的 --warning-text：${hexes.join(" / ")}`).toHaveLength(2);
-    expect(hexes[0]).not.toBe(hexes[1]);
-  });
-
-  it("浅色态：白底（卡片）与页面灰底都 ≥ 4.5:1", () => {
+  it(lightTitle, () => {
     const light = hexes[0]!;
     for (const bg of ["#ffffff", "#f6f5f4"]) {
       expect(solidContrast(light, bg), `${light} on ${bg}`).toBeGreaterThanOrEqual(4.5);

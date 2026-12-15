@@ -25,120 +25,77 @@ function section(source: string, startMarker: string, endMarker: string): string
   return source.slice(start, end);
 }
 
-describe("自定义模型表单的旧快照守卫（源码扫描）", () => {
-  const models = code(MODELS);
+type Scope = "all" | "save" | "reload";
+type Fragments = Partial<Record<Scope, readonly string[]>>;
+type Phase = readonly [title: string, checks: Fragments, missing?: Fragments];
 
-  it("① 保存前再读当前原文并比对（比对单源 = lib/config-file）", () => {
-    const commit = section(models, "async function commit(", "function openNew(");
-    expect(commit).toContain('getConfigFile("models.json")');
-    expect(commit).toContain("configFileChanged(loadedText, current)");
-    expect(models).toContain('from "../../lib/config-file"');
+function expectChecks(sources: Record<Scope, string>, checks: Fragments, missing: Fragments = {}): void {
+  for (const [scope, fragments] of Object.entries(checks)) {
+    for (const fragment of fragments) expect(sources[scope as Scope], fragment).toContain(fragment);
+  }
+  for (const [scope, fragments] of Object.entries(missing)) {
+    for (const fragment of fragments) expect(sources[scope as Scope], fragment).not.toContain(fragment);
+  }
+}
+
+const WIRING_CASES = [
+  {
+    name: "自定义模型表单的旧快照守卫（源码扫描）",
+    rel: MODELS,
+    saveMarkers: ["async function commit(", "function openNew("],
+    reloadMarkers: ["async function requestReload(", "async function handleSave("],
+    phases: [
+      ["① 保存前再读当前原文并比对（比对单源 = lib/config-file）", { save: ['getConfigFile("models.json")', "configFileChanged(loadedText, current)"], all: ['from "../../lib/config-file"'] }],
+      ["② 不一致中止并给指路文案（不静默回写）", { save: ['return { status: "failed", error: CONFIG_STALE_MESSAGE };'] }],
+      ["③ 保存成功后把写出的文本回写成快照", { save: ["const text = composeModelsText(original, next);", 'await saveConfigFile("models.json", text);', "setLoadedText(text);"] }],
+      ["④ 重新读取在弹窗有改动时先确认", { reload: ["if (draft !== null)", "await useUiStore.getState().confirm("], all: ["onReload={() => void requestReload()}"] }, { all: ["onReload={() => setAttempt("] }],
+    ] as Phase[],
+  },
+  {
+    name: "运行参数表单的旧快照守卫（源码扫描）",
+    rel: RUNTIME,
+    saveMarkers: ["async function handleSave(", "return ("],
+    reloadMarkers: ["async function requestReload(", "return ("],
+    phases: [
+      ["① 保存前再读当前原文并比对（快照存在 ready 态的 text 里）", { save: ['getConfigFile("settings.json")', "configFileChanged(state.text, current)"], all: ["original: Record<string, unknown>; text: string }", "text: res.content"] }],
+      ["② 不一致中止并给指路文案（不静默回写）", { save: ["setSaveError(CONFIG_STALE_MESSAGE);"] }],
+      ["③ 保存成功后把写出的文本回写成快照", { save: ["const text = composeSettingsText(state.original, next);", 'await saveConfigFile("settings.json", text);', "params: next, original: state.original, text"] }],
+      ["④ 重新读取在表单 dirty 时先确认", { reload: ["if (runtimeParamsDirty(state, draft))", "await useUiStore.getState().confirm("], all: ["onReload={() => void requestReload()}"] }, { all: ["onReload={() => setAttempt("] }],
+    ] as Phase[],
+  },
+  {
+    name: "联网搜索表单的旧快照守卫（源码扫描）",
+    rel: SEARCH_KEY,
+    saveMarkers: ["async function handleSave(", "async function requestReload("],
+    reloadMarkers: ["async function requestReload(", "  return ("],
+    phases: [
+      ["① 快照是原始文件文本，保存前重读并逐字比对", { save: ['getConfigFile("search.json")', "configFileChanged(state.loadedText, current.content)"], all: ['from "../../lib/config-file"'] }],
+      ["② 不一致中止并给指路文案（不静默回写）", { save: ["setSaveError(CONFIG_STALE_MESSAGE);"] }],
+      ["③ 保存成功后把写出的文本回写成快照（loadedKey 与 loadedText 同时前移）", { save: ["const text = composeSearchConfigText(draft);", 'await saveConfigFile("search.json", text);', "loadedKey: saved, loadedText: text"] }],
+      ["④ 重新读取在表单 dirty 时先确认，且不走裸 setAttempt", { reload: ["if (searchKeyDirty(state, draft))", "await useUiStore.getState().confirm("], all: ["onReload={() => void requestReload()}"] }, { all: ["onReload={() => setAttempt(", "canReload"] }],
+    ] as Phase[],
+  },
+  {
+    name: "本机配置文件编辑器的旧快照守卫（源码扫描）",
+    rel: CONFIG_EDITOR,
+    saveMarkers: ["async function handleSave(", "async function requestReload("],
+    reloadMarkers: ["async function requestReload(", "  return ("],
+    phases: [
+      ["① 保存前重读当前槽位并与 saved 逐字比对", { save: ["getConfigFile(active)", "configFileChanged(state.saved, current.content)"], all: ['from "../../lib/config-file"'] }],
+      ["② 不一致中止并给指路文案（不静默回写）", { save: ["fileSaveFailed(prev, CONFIG_STALE_MESSAGE)"] }],
+      ["③ 重新读取：dirty 时先确认，确认后用磁盘原文覆盖草稿", { reload: ["await useUiStore.getState().confirm(", "fileReloaded({ exists: res.exists, content: res.content })"], all: ["onClick={() => void requestReload()}"] }],
+    ] as Phase[],
+  },
+];
+
+for (const wiring of WIRING_CASES) {
+  describe(wiring.name, () => {
+    const all = code(wiring.rel);
+    const save = section(all, wiring.saveMarkers[0], wiring.saveMarkers[1]);
+    const reload = section(all, wiring.reloadMarkers[0], wiring.reloadMarkers[1]);
+    const sources = { all, save, reload };
+    for (const [title, checks, missing] of wiring.phases) {
+      it(title, () => expectChecks(sources, checks, missing));
+    }
   });
-
-  it("② 不一致中止并给指路文案（不静默回写）", () => {
-    const commit = section(models, "async function commit(", "function openNew(");
-    expect(commit).toContain("return { status: \"failed\", error: CONFIG_STALE_MESSAGE };");
-  });
-
-  it("③ 保存成功后把写出的文本回写成快照", () => {
-    const commit = section(models, "async function commit(", "function openNew(");
-    expect(commit).toContain("const text = composeModelsText(original, next);");
-    expect(commit).toContain('await saveConfigFile("models.json", text);');
-    expect(commit).toContain("setLoadedText(text);");
-  });
-
-  it("④ 重新读取在弹窗有改动时先确认", () => {
-    const reload = section(models, "async function requestReload(", "async function handleSave(");
-    expect(reload).toContain("if (draft !== null)");
-    expect(reload).toContain("await useUiStore.getState().confirm(");
-    expect(models).toContain("onReload={() => void requestReload()}");
-    expect(models).not.toContain("onReload={() => setAttempt(");
-  });
-});
-
-describe("运行参数表单的旧快照守卫（源码扫描）", () => {
-  const runtime = code(RUNTIME);
-
-  it("① 保存前再读当前原文并比对（快照存在 ready 态的 text 里）", () => {
-    const save = section(runtime, "async function handleSave(", "return (");
-    expect(save).toContain('getConfigFile("settings.json")');
-    expect(save).toContain("configFileChanged(state.text, current)");
-    expect(runtime).toContain("original: Record<string, unknown>; text: string }");
-    expect(runtime).toContain("text: res.content");
-  });
-
-  it("② 不一致中止并给指路文案（不静默回写）", () => {
-    const save = section(runtime, "async function handleSave(", "return (");
-    expect(save).toContain("setSaveError(CONFIG_STALE_MESSAGE);");
-  });
-
-  it("③ 保存成功后把写出的文本回写成快照", () => {
-    const save = section(runtime, "async function handleSave(", "return (");
-    expect(save).toContain("const text = composeSettingsText(state.original, next);");
-    expect(save).toContain('await saveConfigFile("settings.json", text);');
-    expect(save).toContain("params: next, original: state.original, text");
-  });
-
-  it("④ 重新读取在表单 dirty 时先确认", () => {
-    const reload = section(runtime, "async function requestReload(", "return (");
-    expect(reload).toContain("if (runtimeParamsDirty(state, draft))");
-    expect(reload).toContain("await useUiStore.getState().confirm(");
-    expect(runtime).toContain("onReload={() => void requestReload()}");
-    expect(runtime).not.toContain("onReload={() => setAttempt(");
-  });
-});
-
-describe("联网搜索表单的旧快照守卫（源码扫描）", () => {
-  const search = code(SEARCH_KEY);
-
-  it("① 快照是原始文件文本，保存前重读并逐字比对", () => {
-    const save = section(search, "async function handleSave(", "async function requestReload(");
-    expect(save).toContain('getConfigFile("search.json")');
-    expect(save).toContain("configFileChanged(state.loadedText, current.content)");
-    expect(search).toContain('from "../../lib/config-file"');
-  });
-
-  it("② 不一致中止并给指路文案（不静默回写）", () => {
-    const save = section(search, "async function handleSave(", "async function requestReload(");
-    expect(save).toContain("setSaveError(CONFIG_STALE_MESSAGE);");
-  });
-
-  it("③ 保存成功后把写出的文本回写成快照（loadedKey 与 loadedText 同时前移）", () => {
-    const save = section(search, "async function handleSave(", "async function requestReload(");
-    expect(save).toContain("const text = composeSearchConfigText(draft);");
-    expect(save).toContain('await saveConfigFile("search.json", text);');
-    expect(save).toContain("loadedKey: saved, loadedText: text");
-  });
-
-  it("④ 重新读取在表单 dirty 时先确认，且不走裸 setAttempt", () => {
-    const reload = section(search, "async function requestReload(", "  return (");
-    expect(reload).toContain("if (searchKeyDirty(state, draft))");
-    expect(reload).toContain("await useUiStore.getState().confirm(");
-    expect(search).toContain("onReload={() => void requestReload()}");
-    expect(search).not.toContain("onReload={() => setAttempt(");
-    expect(search).not.toContain("canReload");
-  });
-});
-
-describe("本机配置文件编辑器的旧快照守卫（源码扫描）", () => {
-  const editor = code(CONFIG_EDITOR);
-
-  it("① 保存前重读当前槽位并与 saved 逐字比对", () => {
-    const save = section(editor, "async function handleSave(", "async function requestReload(");
-    expect(save).toContain("getConfigFile(active)");
-    expect(save).toContain("configFileChanged(state.saved, current.content)");
-    expect(editor).toContain('from "../../lib/config-file"');
-  });
-
-  it("② 不一致中止并给指路文案（不静默回写）", () => {
-    const save = section(editor, "async function handleSave(", "async function requestReload(");
-    expect(save).toContain("fileSaveFailed(prev, CONFIG_STALE_MESSAGE)");
-  });
-
-  it("③ 重新读取：dirty 时先确认，确认后用磁盘原文覆盖草稿", () => {
-    const reload = section(editor, "async function requestReload(", "  return (");
-    expect(reload).toContain("await useUiStore.getState().confirm(");
-    expect(reload).toContain("fileReloaded({ exists: res.exists, content: res.content })");
-    expect(editor).toContain("onClick={() => void requestReload()}");
-  });
-});
+}

@@ -33,27 +33,30 @@ const FORM = { ...DETAIL.data };
 const NO_ERRORS: CharacterBasicsErrors = { name: null, description: null };
 const NODES: FlatNodeOption[] = [{ id: "ch-1", label: "第一章", depth: 1 }];
 
-function render(
-  tab: "initial" | "current",
-  opts: {
-    currentPosition?: string | null;
-    positionState?: CharacterPositionState;
-    chapterNodes?: FlatNodeOption[];
-    outlineLoaded?: boolean;
-    outlineLoading?: boolean;
-    name?: string;
-    basicsErrors?: CharacterBasicsErrors;
-    dirty?: boolean;
-  } = {},
-): string {
+type RenderOpts = {
+  tab?: "initial" | "current" | "relations" | "other" | "mentions";
+  detail?: EntityDetailRes;
+  name?: string;
+  form?: Record<string, unknown>;
+  basicsErrors?: CharacterBasicsErrors;
+  dirty?: boolean;
+  currentPosition?: string | null;
+  positionState?: CharacterPositionState;
+  chapterNodes?: FlatNodeOption[];
+  outlineLoaded?: boolean;
+  outlineLoading?: boolean;
+  mentions?: CharacterMentionsState;
+};
+
+function renderView(opts: RenderOpts = {}): string {
   return renderToString(
     <CharacterDetailView
-      detail={DETAIL}
+      detail={opts.detail ?? DETAIL}
       name={opts.name ?? DETAIL.name}
       onNameChange={() => {}}
-      form={FORM}
+      form={opts.form ?? FORM}
       onFieldChange={() => {}}
-      tab={tab}
+      tab={opts.tab ?? "initial"}
       onTabChange={() => {}}
       basicsErrors={opts.basicsErrors ?? NO_ERRORS}
       saving={false}
@@ -68,8 +71,17 @@ function render(
       outlineLoaded={opts.outlineLoaded ?? true}
       outlineLoading={opts.outlineLoading ?? false}
       onLoadOutline={() => {}}
+      mentions={opts.mentions}
     />,
   );
+}
+
+function render(tab: "initial" | "current", opts: Omit<RenderOpts, "tab"> = {}): string {
+  return renderView({ ...opts, tab });
+}
+
+function renderWith(opts: RenderOpts = {}): string {
+  return renderView({ currentPosition: "ch-1", positionState: "ok", ...opts });
 }
 
 function countDisabled(html: string): number {
@@ -291,62 +303,22 @@ describe("CharacterDetailView（档案字段网格：单一 card、无分区标�
   });
 
   it("名字含「.」/同层重名 → 行内警告（不静默改写数据）", () => {
-    const html = renderToString(
-      <CharacterDetailView
-        detail={{ ...DETAIL, data: { ...DETAIL.data, ability_panel: undefined } }}
-        name={DETAIL.name}
-        onNameChange={() => {}}
-        form={{
-          ...FORM,
-          ability_panel: [{ name: "火.系" }, { name: "同名" }, { name: "同名" }],
-        }}
-        onFieldChange={() => {}}
-        tab="initial"
-        onTabChange={() => {}}
-        basicsErrors={NO_ERRORS}
-        saving={false}
-        dirty={true}
-        saveError={null}
-        onSave={() => {}}
-        onDelete={() => {}}
-        onReload={() => {}}
-        currentPosition={null}
-        positionState="unset"
-        chapterNodes={NODES}
-        outlineLoaded
-        outlineLoading={false}
-        onLoadOutline={() => {}}
-      />,
-    );
+    const html = render("initial", {
+      detail: { ...DETAIL, data: { ...DETAIL.data, ability_panel: undefined } },
+      form: {
+        ...FORM,
+        ability_panel: [{ name: "火.系" }, { name: "同名" }, { name: "同名" }],
+      },
+    });
     expect(html).toContain("名字含「.」：变更记录无法定位该节点");
     expect(html).toContain("同层重名：变更记录只命中先序第一个");
   });
 
   it("无面板数据 → 一行空态说明", () => {
-    const html = renderToString(
-      <CharacterDetailView
-        detail={{ ...DETAIL, data: { ...DETAIL.data, ability_panel: undefined } }}
-        name={DETAIL.name}
-        onNameChange={() => {}}
-        form={{ ...FORM, ability_panel: undefined }}
-        onFieldChange={() => {}}
-        tab="initial"
-        onTabChange={() => {}}
-        basicsErrors={NO_ERRORS}
-        saving={false}
-        dirty={true}
-        saveError={null}
-        onSave={() => {}}
-        onDelete={() => {}}
-        onReload={() => {}}
-        currentPosition={null}
-        positionState="unset"
-        chapterNodes={NODES}
-        outlineLoaded
-        outlineLoading={false}
-        onLoadOutline={() => {}}
-      />,
-    );
+    const html = render("initial", {
+      detail: { ...DETAIL, data: { ...DETAIL.data, ability_panel: undefined } },
+      form: { ...FORM, ability_panel: undefined },
+    });
     expect(html).toContain("暂无面板字段");
   });
 });
@@ -491,41 +463,6 @@ describe("CharacterDetailView（阅读进度已失效）", () => {
   });
 });
 
-function renderWith(opts: {
-  tab?: "initial" | "current" | "relations" | "other" | "mentions";
-  form?: Record<string, unknown>;
-  detail?: EntityDetailRes;
-  outlineLoaded?: boolean;
-  outlineLoading?: boolean;
-  mentions?: CharacterMentionsState;
-}): string {
-  return renderToString(
-    <CharacterDetailView
-      detail={opts.detail ?? DETAIL}
-      name={DETAIL.name}
-      onNameChange={() => {}}
-      form={opts.form ?? FORM}
-      onFieldChange={() => {}}
-      tab={opts.tab ?? "initial"}
-      onTabChange={() => {}}
-      basicsErrors={NO_ERRORS}
-      saving={false}
-      dirty={true}
-      saveError={null}
-      onSave={() => {}}
-      onDelete={() => {}}
-      onReload={() => {}}
-      currentPosition="ch-1"
-      positionState="ok"
-      chapterNodes={NODES}
-      outlineLoaded={opts.outlineLoaded ?? true}
-      outlineLoading={opts.outlineLoading ?? false}
-      onLoadOutline={() => {}}
-      mentions={opts.mentions}
-    />,
-  );
-}
-
 describe("CharacterDetailView（修复轮①：描述为空提示）", () => {
   it("描述为空 + 可编辑态 → 档案网格里给「保存前需填写」提示（解释为何保存被拒）", () => {
     const html = renderWith({ form: { ...FORM, description: "" } });
@@ -563,30 +500,12 @@ describe("CharacterDetailView（修复轮②：大纲在途加载时 阅读进�
   });
 
   it("位置未设置（unset）→ 仍是「未设置」文案，不混入加载文案", () => {
-    const html = renderToString(
-      <CharacterDetailView
-        detail={DETAIL}
-        name={DETAIL.name}
-        onNameChange={() => {}}
-        form={FORM}
-        onFieldChange={() => {}}
-        tab="current"
-        onTabChange={() => {}}
-        basicsErrors={NO_ERRORS}
-        saving={false}
-        dirty={true}
-        saveError={null}
-        onSave={() => {}}
-        onDelete={() => {}}
-        onReload={() => {}}
-        currentPosition={null}
-        positionState="unset"
-        chapterNodes={NODES}
-        outlineLoaded={false}
-        outlineLoading
-        onLoadOutline={() => {}}
-      />,
-    );
+    const html = render("current", {
+      currentPosition: null,
+      positionState: "unset",
+      outlineLoaded: false,
+      outlineLoading: true,
+    });
     expect(html).toContain("未设置阅读进度，显示人物档案初始值");
   });
 });
