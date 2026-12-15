@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T11 客户端 rail 解析测试合表
-- **目标**：四个 rail 的解析防御套件收成共享表驱动，覆盖不降，净减 > 0。
-- **改动范围**：`packages/client/src/hooks/use-persisted-rail.test.ts`、`use-outline-rail.test.ts`、`use-deduction-rail.test.ts`、`use-setting-rail.test.ts`、`use-writing-rail.test.ts`。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过。
-  3. 原四套防御断言逐项保留（含 writing 严格回退与各 rail key/默认值差异）；不新建 client test-support、无新增注释/批次代号标题。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11。
-
 ### T12 客户端 outline-tree / api 测试 helper 整理
 - **目标**：`outline-tree.test.ts` 剩余节点 fixture 与 `api.test.ts` 残余错误 mock/重复 fixture 收编，覆盖不降，净减 > 0。
 - **改动范围**：`packages/client/src/lib/outline-tree.test.ts`、`packages/client/src/lib/api.test.ts`。
