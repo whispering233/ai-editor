@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { messageOf } from "../../lib/error-messages";
 import { Button, Input } from "antd";
-import { ReloadOutlined } from "@ant-design/icons";
 import { getConfigFile, saveConfigFile } from "../../lib/api";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import { composeSearchConfigText, parseSearchKey } from "../../lib/search-key";
@@ -9,6 +8,7 @@ import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { useUiStore } from "../../stores/ui";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
+import { SettingsCardActions } from "./settings-card-actions";
 
 export type SearchKeyState =
   | { status: "loading" }
@@ -38,21 +38,11 @@ export function SearchKeyForm({ state, draft, saving, saveError, onDraftChange, 
     <SectionCard
       title="联网搜索"
       action={
-        <div className="flex items-center gap-1">
-          <Button
-            color="default"
-            variant="text"
-            size="small"
-            icon={<ReloadOutlined />}
-            aria-label="重新读取"
-            title="重新读取"
-            disabled={state.status === "loading"}
-            onClick={onReload}
-          />
+        <SettingsCardActions reloadDisabled={state.status === "loading"} onClick={onReload}>
           <Button type="primary" size="small" loading={saving} disabled={!dirty || saving} onClick={onSave}>
             保存
           </Button>
-        </div>
+        </SettingsCardActions>
       }
     >
       <div className="flex-1">

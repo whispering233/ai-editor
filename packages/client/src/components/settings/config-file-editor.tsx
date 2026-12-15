@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { messageOf } from "../../lib/error-messages";
 import { Button, Input, Segmented } from "antd";
-import { ReloadOutlined } from "@ant-design/icons";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { getConfigFile, saveConfigFile } from "../../lib/api";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
@@ -23,6 +22,7 @@ import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { useUiStore } from "../../stores/ui";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
+import { SettingsCardActions } from "./settings-card-actions";
 
 export function ConfigFileEditor() {
   const showToast = useUiStore((s) => s.showToast);
@@ -102,27 +102,11 @@ export function ConfigFileEditor() {
     <SectionCard
       title="本机配置文件"
       action={
-        <div className="flex items-center gap-1">
-          <Button
-            color="default"
-            variant="text"
-            size="small"
-            icon={<ReloadOutlined />}
-            aria-label="重新读取"
-            title="重新读取"
-            disabled={state.status === "loading"}
-            onClick={() => void requestReload()}
-          />
-          <Button
-            type="primary"
-            size="small"
-            loading={saving}
-            disabled={!dirty || state.status !== "ready"}
-            onClick={() => void handleSave()}
-          >
+        <SettingsCardActions reloadDisabled={state.status === "loading"} onClick={() => void requestReload()}>
+          <Button type="primary" size="small" loading={saving} disabled={!dirty || state.status !== "ready"} onClick={() => void handleSave()}>
             保存
           </Button>
-        </div>
+        </SettingsCardActions>
       }
     >
       <Segmented

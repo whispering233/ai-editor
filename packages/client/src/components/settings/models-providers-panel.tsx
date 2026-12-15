@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { messageOf } from "../../lib/error-messages";
 import { Button, Input, Switch } from "antd";
-import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from "@ant-design/icons";
+import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import {
   getConfigFile,
   getSettingsLlm,
@@ -25,6 +25,7 @@ import { DialogActionFooter } from "../ui/dialog-action-footer";
 import { EmptyState } from "../ui/empty-state";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
+import { SettingsCardActions } from "./settings-card-actions";
 
 export type ModelsProvidersState =
   | { status: "loading" }
@@ -57,20 +58,11 @@ export function ModelsProvidersCard({
     <SectionCard
       title="自定义模型"
       action={
-        <div className="flex items-center gap-1">
-          <Button
-            color="default"
-            variant="text"
-            size="small"
-            icon={<ReloadOutlined />}
-            aria-label="重新读取"
-            title="重新读取"
-            onClick={onReload}
-          />
+        <SettingsCardActions onClick={onReload}>
           <Button type="primary" size="small" disabled={!editable} onClick={onAdd}>
             添加
           </Button>
-        </div>
+        </SettingsCardActions>
       }
     >
       {state.status === "loading" && <p className="text-xs text-muted-foreground">读取中…</p>}

@@ -59,25 +59,20 @@ export function LlmSection() {
     void refresh();
   }, []);
 
-  async function handleSaveKey(providerId: string): Promise<boolean> {
-    const draft = (keyDrafts[providerId] ?? "").trim();
-    if (!draft) {
-      setKeyErrors((m) => ({ ...m, [providerId]: "请输入新 key" }));
-      return false;
-    }
+  async function requestKeyChange(providerId: string, key: string, outcome: { toast: string; networkToast: string; failure: string }): Promise<boolean> {
     setKeyErrors((m) => ({ ...m, [providerId]: null }));
     setSaving(true);
     try {
-      await updateSettingsLlm({ api_key: { provider: providerId, key: draft } });
+      await updateSettingsLlm({ api_key: { provider: providerId, key } });
       setKeyDrafts((d) => ({ ...d, [providerId]: "" }));
-      showToast("Key 已保存，仅影响新请求");
+      showToast(outcome.toast);
       await refresh();
       return true;
     } catch (err) {
       if (errorCodeOf(err) === CLIENT_NETWORK_ERROR) {
-        showError("CLIENT_NETWORK_ERROR", "无法连接服务，Key 未保存");
+        showError("CLIENT_NETWORK_ERROR", outcome.networkToast);
       } else {
-        setKeyErrors((m) => ({ ...m, [providerId]: "保存失败，请重试" }));
+        setKeyErrors((m) => ({ ...m, [providerId]: outcome.failure }));
       }
       return false;
     } finally {
@@ -85,23 +80,17 @@ export function LlmSection() {
     }
   }
 
-  async function handleClearKey(providerId: string) {
-    setKeyErrors((m) => ({ ...m, [providerId]: null }));
-    setSaving(true);
-    try {
-      await updateSettingsLlm({ api_key: { provider: providerId, key: "" } });
-      setKeyDrafts((d) => ({ ...d, [providerId]: "" }));
-      showToast("Key 已清除");
-      await refresh();
-    } catch (err) {
-      if (errorCodeOf(err) === CLIENT_NETWORK_ERROR) {
-        showError("CLIENT_NETWORK_ERROR", "无法连接服务，Key 未清除");
-      } else {
-        setKeyErrors((m) => ({ ...m, [providerId]: "清除失败，请重试" }));
-      }
-    } finally {
-      setSaving(false);
+  async function handleSaveKey(providerId: string): Promise<boolean> {
+    const draft = (keyDrafts[providerId] ?? "").trim();
+    if (!draft) {
+      setKeyErrors((m) => ({ ...m, [providerId]: "请输入新 key" }));
+      return false;
     }
+    return requestKeyChange(providerId, draft, { toast: "Key 已保存，仅影响新请求", networkToast: "无法连接服务，Key 未保存", failure: "保存失败，请重试" });
+  }
+
+  async function handleClearKey(providerId: string) {
+    await requestKeyChange(providerId, "", { toast: "Key 已清除", networkToast: "无法连接服务，Key 未清除", failure: "清除失败，请重试" });
   }
 
   function resetAddDialog() {

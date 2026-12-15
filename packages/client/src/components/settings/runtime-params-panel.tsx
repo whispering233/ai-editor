@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { messageOf } from "../../lib/error-messages";
 import { Button, InputNumber, Select } from "antd";
-import { ReloadOutlined } from "@ant-design/icons";
 import { getConfigFile, saveConfigFile } from "../../lib/api";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import {
@@ -15,6 +14,7 @@ import { useUiStore } from "../../stores/ui";
 import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
+import { SettingsCardActions } from "./settings-card-actions";
 
 export type RuntimeParamsState =
   | { status: "loading" }
@@ -100,20 +100,11 @@ export function RuntimeParamsForm({
     <SectionCard
       title="运行参数"
       action={
-        <div className="flex items-center gap-1">
-          <Button
-            color="default"
-            variant="text"
-            size="small"
-            icon={<ReloadOutlined />}
-            aria-label="重新读取"
-            title="重新读取"
-            onClick={onReload}
-          />
+        <SettingsCardActions onClick={onReload}>
           <Button type="primary" size="small" loading={saving} disabled={!dirty || saving} onClick={onSave}>
             保存
           </Button>
-        </div>
+        </SettingsCardActions>
       }
     >
       {state.status === "loading" && <p className="text-xs text-muted-foreground">读取中…</p>}
