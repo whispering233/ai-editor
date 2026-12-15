@@ -121,7 +121,11 @@ function readTextPage<T extends object>(
   return { ...fields, char_count: sourceText.length, offset, returned_chars: slice.length, text, truncated };
 }
 
-export function runGetPracticeSample(ctx: ToolContext, args: PracticeTextPageArgs): PracticeSampleTextPage {
+function readPracticeSamplePage(
+  ctx: ToolContext,
+  args: PracticeTextPageArgs,
+  pick: (sample: PracticeSampleRow) => string,
+): PracticeSampleTextPage {
   const sample = requireSample(ctx, args.sample_id);
   return readTextPage(
     {
@@ -129,22 +133,17 @@ export function runGetPracticeSample(ctx: ToolContext, args: PracticeTextPageArg
       work_name: workNameOf(currentAuthor(ctx), sample.work_id),
       excerpt_label: sample.excerpt_label,
     },
-    sample.text,
+    pick(sample),
     args,
   );
 }
 
+export function runGetPracticeSample(ctx: ToolContext, args: PracticeTextPageArgs): PracticeSampleTextPage {
+  return readPracticeSamplePage(ctx, args, (sample) => sample.text);
+}
+
 export function runGetPracticeDraft(ctx: ToolContext, args: PracticeTextPageArgs): PracticeSampleTextPage {
-  const sample = requireSample(ctx, args.sample_id);
-  return readTextPage(
-    {
-      sample_id: sample.id,
-      work_name: workNameOf(currentAuthor(ctx), sample.work_id),
-      excerpt_label: sample.excerpt_label,
-    },
-    sample.draft,
-    args,
-  );
+  return readPracticeSamplePage(ctx, args, (sample) => sample.draft);
 }
 
 export function runGetFreeDraft(ctx: ToolContext, args: FreeDraftPageArgs): FreeDraftTextPage {
@@ -195,41 +194,33 @@ function toDimensions(
   }));
 }
 
-export function runSubmitStyleFeedback(
-  ctx: ToolContext,
-  args: SubmitStyleFeedbackArgs,
+function saveFeedback(
+  args: { dimensions: readonly FeedbackDimensionArgs[]; summary?: string },
+  source: string,
+  draft: string,
+  save: (card: PracticeFeedbackCard) => boolean,
+  missingMessage: string,
 ): SubmitFeedbackResult {
   assertDimensionLimit(args.dimensions.length);
-  const sample = requireSample(ctx, args.sample_id);
-
   const dropped = { count: 0 };
-  const dimensions = toDimensions(args.dimensions, sample.text, sample.draft, dropped);
+  const dimensions = toDimensions(args.dimensions, source, draft, dropped);
   const card: PracticeFeedbackCard =
     args.summary === undefined ? { dimensions } : { dimensions, summary: args.summary };
-
-  if (updatePracticeFeedback(ctx.db, sample.id, card) === null) {
-    throw new Error(`练习样本不存在（sample_id=${args.sample_id}）`);
-  }
+  if (!save(card)) throw new Error(missingMessage);
   return { saved: true, dimension_count: dimensions.length, dropped_quotes: dropped.count };
 }
 
-export function runSubmitFreeFeedback(
-  ctx: ToolContext,
-  args: SubmitFreeFeedbackArgs,
-): SubmitFeedbackResult {
-  assertDimensionLimit(args.dimensions.length);
+export function runSubmitStyleFeedback(ctx: ToolContext, args: SubmitStyleFeedbackArgs): SubmitFeedbackResult {
+  const sample = requireSample(ctx, args.sample_id);
+  const save = (card: PracticeFeedbackCard) => updatePracticeFeedback(ctx.db, sample.id, card) !== null;
+  return saveFeedback(args, sample.text, sample.draft, save, `练习样本不存在（sample_id=${args.sample_id}）`);
+}
+
+export function runSubmitFreeFeedback(ctx: ToolContext, args: SubmitFreeFeedbackArgs): SubmitFeedbackResult {
   const piece = requirePiece(ctx, args.piece_id);
   const notes = effectiveStyleNotes(ctx, requireAuthor(ctx)).content;
-
-  const dropped = { count: 0 };
-  const dimensions = toDimensions(args.dimensions, notes, piece.draft, dropped);
-  const card: PracticeFeedbackCard =
-    args.summary === undefined ? { dimensions } : { dimensions, summary: args.summary };
-
-  if (updatePracticePieceFeedback(ctx.db, piece.id, card) === null) {
-    throw new Error(`自由练习不存在（piece_id=${args.piece_id}）`);
-  }
-  return { saved: true, dimension_count: dimensions.length, dropped_quotes: dropped.count };
+  const save = (card: PracticeFeedbackCard) => updatePracticePieceFeedback(ctx.db, piece.id, card) !== null;
+  return saveFeedback(args, notes, piece.draft, save, `自由练习不存在（piece_id=${args.piece_id}）`);
 }
 
 export function runSubmitPracticeTopic(

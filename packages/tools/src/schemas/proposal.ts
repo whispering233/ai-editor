@@ -152,14 +152,7 @@ export const proposeAdvanceHookArgsSchema = Type.Object(
 
 export type ProposeAdvanceHookArgs = Static<typeof proposeAdvanceHookArgsSchema>;
 
-export const proposeResolveHookArgsSchema = Type.Object(
-  {
-    hook_id: Type.String(),
-    node_id: Type.String(),
-    description: Type.String({ minLength: 1 }),
-  },
-  { additionalProperties: false },
-);
+export const proposeResolveHookArgsSchema = proposeAdvanceHookArgsSchema;
 
 export type ProposeResolveHookArgs = Static<typeof proposeResolveHookArgsSchema>;
 

@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T08 tools 生产小内核收敛
-- **目标**：`tools/schemas/proposal.ts` 的 advance/resolve 同形 schema 复用；`tools/query/practice.ts` 的 sample/draft 同体与 feedback 公共段收敛；`tools/index.ts` 仅合并同模块相邻 import
-- **改动范围**：`packages/tools/src/schemas/proposal.ts`、`packages/tools/src/query/practice.ts`、`packages/tools/src/index.ts`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-tools test && pnpm lint` 通过
-  2. 导出名、工具参数/返回结构与错误文案逐字不变；不新增注释；`git diff --numstat` 净减 > 0
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10
-
 ### T09 server entity 路由同形段收敛
 - **目标**：`server/routes/entity.ts` 的 reference upsert 段与 event/timepoint move 同形段收敛为 helper，保留 `okParsed` label 与 404 文案；实测净减 ≤0 或维护负担增加则取消
 - **改动范围**：`packages/server/src/routes/entity.ts`
@@ -77,7 +67,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T08、T09、T10、T11、T12、T13、T14
+- **依赖**：T09、T10、T11、T12、T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报

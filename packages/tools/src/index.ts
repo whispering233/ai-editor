@@ -815,14 +815,7 @@ const annotationToolDefs = asNovelAuto([
 
 registerTools(annotationToolDefs);
 
-import {
-  DEFAULT_SEARCH_RESULT_COUNT,
-  MAX_SEARCH_QUERY_CHARS,
-  MAX_SEARCH_RESULT_COUNT,
-  MAX_SEARCH_SUMMARY_CHARS,
-  webSearchArgsSchema,
-} from "./schemas/index.js";
-import { MAX_FETCH_URL_CHARS, fetchContentArgsSchema } from "./schemas/index.js";
+import { DEFAULT_SEARCH_RESULT_COUNT, MAX_FETCH_URL_CHARS, MAX_SEARCH_QUERY_CHARS, MAX_SEARCH_RESULT_COUNT, MAX_SEARCH_SUMMARY_CHARS, fetchContentArgsSchema, webSearchArgsSchema } from "./schemas/index.js";
 import { runWebSearch } from "./query/web-search.js";
 import { runFetchContent } from "./query/fetch-content.js";
 
