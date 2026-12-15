@@ -307,6 +307,17 @@ async function resolveBranchFrom(runtime: ProjectRuntime, branchFrom: string): P
   await runtime.session.navigateTree(branchFrom);
 }
 
+async function openSessionBranch(root: string, sessionId: string, leaf: string | undefined) {
+  const opened = await readProjectSessionBranch(root, sessionId, leaf).catch((err: unknown) => {
+    if (err instanceof BranchTargetMissingError) throw new HttpError(400, "BRANCH_TARGET_MISSING", err.message);
+    throw err;
+  });
+  if (opened === null) {
+    throw new HttpError(404, "SESSION_NOT_FOUND", `会话不存在: ${sessionId}`);
+  }
+  return opened;
+}
+
 export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promise<Response> {
   return async (c) => {
     const project = requireCurrentProject();
@@ -524,6 +535,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
               }),
             });
           } catch {
+            return;
           }
         },
       );
@@ -577,14 +589,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
   routes.get("/sessions/:id/messages", async (c) => {
     const project = requireCurrentProject();
     const sessionId = c.req.param("id");
-    const leaf = c.req.query("leaf");
-    const opened = await readProjectSessionBranch(project.root, sessionId, leaf).catch((err: unknown) => {
-      if (err instanceof BranchTargetMissingError) throw new HttpError(400, "BRANCH_TARGET_MISSING", err.message);
-      throw err;
-    });
-    if (opened === null) {
-      throw new HttpError(404, "SESSION_NOT_FOUND", `会话不存在: ${sessionId}`);
-    }
+    const opened = await openSessionBranch(project.root, sessionId, c.req.query("leaf"));
     const modelRuntime = await getModelRuntime();
     const usage: ChatUsage = sessionUsage(opened.entries, {
       isUsingSubscription: subscriptionPredicate(modelRuntime),
@@ -608,14 +613,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
   routes.get("/sessions/:id/branches", async (c) => {
     const project = requireCurrentProject();
     const sessionId = c.req.param("id");
-    const leaf = c.req.query("leaf");
-    const opened = await readProjectSessionBranch(project.root, sessionId, leaf).catch((err: unknown) => {
-      if (err instanceof BranchTargetMissingError) throw new HttpError(400, "BRANCH_TARGET_MISSING", err.message);
-      throw err;
-    });
-    if (opened === null) {
-      throw new HttpError(404, "SESSION_NOT_FOUND", `会话不存在: ${sessionId}`);
-    }
+    const opened = await openSessionBranch(project.root, sessionId, c.req.query("leaf"));
     return branchesResponse(c, opened.leafId, opened.activeLeafId, opened.branchPoints);
   });
 

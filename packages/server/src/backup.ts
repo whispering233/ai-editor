@@ -43,6 +43,21 @@ function assertNotCredential(label: string): void {
   );
 }
 
+function resolveBackupName(name: string | undefined, allowBlank: boolean): string | undefined {
+  if (name === undefined) return undefined;
+  const sanitized = sanitizeBackupName(name);
+  if (sanitized === null) {
+    if (allowBlank && name.trim() === "") return undefined;
+    throw new HttpError(
+      400,
+      "VALIDATION_ERROR",
+      `备份名称非法（trim 后 1-${MAX_BACKUP_NAME_LENGTH} 字符，禁路径分隔符/保留字符/控制字符/纯点）`,
+    );
+  }
+  assertNotCredential(sanitized);
+  return sanitized;
+}
+
 export const MAX_UNZIP_BUDGET = 200 * 1024 * 1024;
 
 const BACKUP_CHANGE_TOLERANCE_MS = 1000;
@@ -93,19 +108,7 @@ function uniqueBackupFileName(
 
 export function writeBackup(project: ProjectContext, opts?: { name?: string; kind?: BackupKind }): BackupEntry {
   const kind = opts?.kind ?? "auto";
-  let name: string | undefined;
-  if (opts?.name !== undefined) {
-    const sanitized = sanitizeBackupName(opts.name);
-    if (sanitized === null) {
-      throw new HttpError(
-        400,
-        "VALIDATION_ERROR",
-        `备份名称非法（trim 后 1-${MAX_BACKUP_NAME_LENGTH} 字符，禁路径分隔符/保留字符/控制字符/纯点）`,
-      );
-    }
-    assertNotCredential(sanitized);
-    name = sanitized;
-  }
+  const name = resolveBackupName(opts?.name, false);
   const stats = resolveWorkspaceKind(project.config.kind) === "novel" ? getBackupStats(project.db, project.root) : undefined;
   const device = currentDeviceName();
   const zip = createBackupZip(project);
@@ -152,21 +155,7 @@ export function renameBackup(project: ProjectContext, fileName: string, name?: s
     throw new HttpError(404, "VALIDATION_ERROR", `备份不存在: ${fileName}`);
   }
 
-  let nextName: string | undefined;
-  if (name !== undefined) {
-    const sanitized = sanitizeBackupName(name);
-    if (sanitized === null && name.trim() !== "") {
-      throw new HttpError(
-        400,
-        "VALIDATION_ERROR",
-        `备份名称非法（trim 后 1-${MAX_BACKUP_NAME_LENGTH} 字符，禁路径分隔符/保留字符/控制字符/纯点）`,
-      );
-    }
-    if (sanitized !== null) {
-      assertNotCredential(sanitized);
-      nextName = sanitized;
-    }
-  }
+  const nextName = resolveBackupName(name, true);
 
   const nextStats = resolveWorkspaceKind(project.config.kind) === "novel" ? parsed.stats : undefined;
   const newFileName = formatBackupFileName(parsed.time, {

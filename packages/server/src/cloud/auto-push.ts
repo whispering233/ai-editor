@@ -14,6 +14,15 @@ function autoPushOff(): boolean {
   return readWebdavConfig() === null || !readAutoPush();
 }
 
+function hasSyncChanges(project: ProjectContext): boolean {
+  const lastSyncAt = readBookState(project.config.id)?.lastSyncAt;
+  return (
+    typeof lastSyncAt !== "string" ||
+    Number.isNaN(Date.parse(lastSyncAt)) ||
+    hasFileChangesSince(project, new Date(lastSyncAt))
+  );
+}
+
 function safeWriteBookState(projectId: string, patch: CloudBookState): void {
   try {
     writeBookState(projectId, patch);
@@ -62,25 +71,13 @@ export async function maybeAutoPush(project: ProjectContext, options: AutoPushOp
 
   if (hasUnbackedChanges(project)) return false;
 
-  const lastSyncAt = state?.lastSyncAt;
-  const changed =
-    typeof lastSyncAt !== "string" ||
-    Number.isNaN(Date.parse(lastSyncAt)) ||
-    hasFileChangesSince(project, new Date(lastSyncAt));
-  if (!changed) return false;
+  if (!hasSyncChanges(project)) return false;
 
   return pushOnce(project, { writeThrottle: true, atMillis: now() });
 }
 
 export async function autoPushOnClose(project: ProjectContext): Promise<void> {
-  if (autoPushOff()) return;
-  if (hasUnbackedChanges(project)) return;
-  const lastSyncAt = readBookState(project.config.id)?.lastSyncAt;
-  const changed =
-    typeof lastSyncAt !== "string" ||
-    Number.isNaN(Date.parse(lastSyncAt)) ||
-    hasFileChangesSince(project, new Date(lastSyncAt));
-  if (!changed) return;
+  if (autoPushOff() || hasUnbackedChanges(project) || !hasSyncChanges(project)) return;
   await pushOnce(project, { writeThrottle: false, atMillis: Date.now() });
 }
 

@@ -141,12 +141,9 @@ export function writeCloudConfig(patch: CloudConfigPatch): void {
     ? current.webdav
     : {}) as Partial<CloudWebdavConfig>;
 
-  const pick = (next: string | null | undefined, prev: string | undefined): string =>
-    next === undefined ? (prev ?? "") : (next ?? "");
-
-  const url = pick(patch.url, currentWebdav.url);
-  const username = pick(patch.username, currentWebdav.username);
-  const password = pick(patch.password, currentWebdav.password);
+  const url = patch.url === undefined ? (currentWebdav.url ?? "") : (patch.url ?? "");
+  const username = patch.username === undefined ? (currentWebdav.username ?? "") : (patch.username ?? "");
+  const password = patch.password === undefined ? (currentWebdav.password ?? "") : (patch.password ?? "");
   const effectivePassword = url === "" && username === "" ? "" : password;
   const device = patch.device === undefined ? currentWebdav.device : (patch.device ?? undefined);
   const hasDevice = typeof device === "string" && device !== "";

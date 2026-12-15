@@ -9,6 +9,7 @@ import {
 import {
   deleteAnnotationById,
   findAnnotationById,
+  findOutlineNode,
   listAnnotationsByChapter,
   nowIso,
   readOutlineFile,
@@ -18,17 +19,24 @@ import {
 import { isVisibleNode, type OutlineFileNode } from "@whispering233/ai-editor-shared";
 import { HttpError, okParsed } from "../middleware/error.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { requireCurrentProject } from "../project-context.js";
+import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const annotationRoutes = new Hono();
 
-function findNode(nodes: OutlineFileNode[], id: string): OutlineFileNode | null {
-  for (const node of nodes) {
-    if (node.id === id) return node;
-    const hit = findNode((node as { children?: OutlineFileNode[] }).children ?? [], id);
-    if (hit !== null) return hit;
+function chapterNodeOf(root: string, chapterId: string): OutlineFileNode | null {
+  const outline = readOutlineFile(root);
+  return outline === null ? null : (findOutlineNode(outline, chapterId) ?? null);
+}
+
+function requireVisibleAnnotation(project: ProjectContext, id: string): void {
+  const existing = findAnnotationById(project.db, id);
+  if (existing === null) {
+    throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
   }
-  return null;
+  const node = chapterNodeOf(project.root, existing.chapter_id);
+  if (node === null || !isVisibleNode(node)) {
+    throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
+  }
 }
 
 function toItem(row: AnnotationRow) {
@@ -57,8 +65,7 @@ annotationRoutes.get("/", (c) => {
   const project = requireCurrentProject();
   const query = parseQuery(c, annotationListQuerySchema);
 
-  const outline = readOutlineFile(project.root);
-  const node = outline === null ? null : findNode(outline.children, query.chapter_id);
+  const node = chapterNodeOf(project.root, query.chapter_id);
   if (node === null) {
     throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `章不存在: ${query.chapter_id}`);
   }
@@ -88,15 +95,7 @@ annotationRoutes.patch("/:id", async (c) => {
   const body = await parseJsonBody(c, annotationPatchReqSchema, { emptyAs: "object" });
   const id = c.req.param("id");
 
-  const existing = findAnnotationById(project.db, id);
-  if (existing === null) {
-    throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
-  }
-  const outline = readOutlineFile(project.root);
-  const node = outline === null ? null : findNode(outline.children, existing.chapter_id);
-  if (node === null || !isVisibleNode(node)) {
-    throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
-  }
+  requireVisibleAnnotation(project, id);
 
   const updated = updateAnnotationStatus(project.db, id, body.status, nowIso());
   if (updated === null) {
@@ -115,15 +114,7 @@ annotationRoutes.delete("/:id", (c) => {
   const project = requireCurrentProject();
   const id = c.req.param("id");
 
-  const existing = findAnnotationById(project.db, id);
-  if (existing === null) {
-    throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
-  }
-  const outline = readOutlineFile(project.root);
-  const node = outline === null ? null : findNode(outline.children, existing.chapter_id);
-  if (node === null || !isVisibleNode(node)) {
-    throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
-  }
+  requireVisibleAnnotation(project, id);
   if (!deleteAnnotationById(project.db, id)) {
     throw new HttpError(404, "ANNOTATION_NOT_FOUND", `批注不存在: ${id}`);
   }

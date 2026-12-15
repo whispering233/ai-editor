@@ -23,12 +23,16 @@ export function readLastProject(projectRoot: string): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
+function writeRootConfig(projectRoot: string, config: Record<string, unknown>): void {
+  mkdirSync(dirname(configFilePath(projectRoot)), { recursive: true });
+  writeJsonAtomic(configFilePath(projectRoot), config);
+}
+
 export function writeLastProject(projectRoot: string, projectDir: string): void {
   try {
-    const next = { ...readRootConfig(projectRoot), [LAST_PROJECT_KEY]: projectDir };
-    mkdirSync(dirname(configFilePath(projectRoot)), { recursive: true });
-    writeJsonAtomic(configFilePath(projectRoot), next);
+    writeRootConfig(projectRoot, { ...readRootConfig(projectRoot), [LAST_PROJECT_KEY]: projectDir });
   } catch {
+    return;
   }
 }
 
@@ -38,8 +42,8 @@ export function clearLastProject(projectRoot: string): void {
     if (!(LAST_PROJECT_KEY in current)) return;
     const next = { ...current };
     delete next[LAST_PROJECT_KEY];
-    mkdirSync(dirname(configFilePath(projectRoot)), { recursive: true });
-    writeJsonAtomic(configFilePath(projectRoot), next);
+    writeRootConfig(projectRoot, next);
   } catch {
+    return;
   }
 }

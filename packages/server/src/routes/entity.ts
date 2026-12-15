@@ -32,8 +32,7 @@ import {
   numberVisibleOutline,
   type EntityType,
 } from "@whispering233/ai-editor-shared";
-import { characterMentionsQuerySchema, characterMentionsResSchema, entityCreateReqSchema, entityDirectoryResSchema, ENTITY_DATA_SCHEMAS, entityListQuerySchema, entityMoveReqSchema, entityTypeSchema, entityUpdateReqSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
-import { entityCreateResSchema, entityDeleteResSchema, entityDetailResSchema, entityListResSchema, entityMoveResSchema, entityUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { characterMentionsQuerySchema, characterMentionsResSchema, entityCreateReqSchema, entityCreateResSchema, entityDeleteResSchema, entityDetailResSchema, entityDirectoryResSchema, entityListQuerySchema, entityListResSchema, entityMoveReqSchema, entityMoveResSchema, ENTITY_DATA_SCHEMAS, entityTypeSchema, entityUpdateReqSchema, entityUpdateResSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { okParsed, HttpError } from "../middleware/error.js";

@@ -16,15 +16,9 @@ let configCategories: ReadonlySet<DebugCategory> | null = null;
 function loadDebugConfigFile(
   projectRoot: string,
 ): { enabled: boolean; categories: ReadonlySet<DebugCategory> | null } | null {
-  let raw: string;
-  try {
-    raw = readFileSync(join(projectRoot, ROOT_CONFIG_RELATIVE_PATH), "utf8");
-  } catch {
-    return null;
-  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(readFileSync(join(projectRoot, ROOT_CONFIG_RELATIVE_PATH), "utf8"));
   } catch {
     return null;
   }
