@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T15 客户端 character/settings/antd 测试整理
-- **目标**：character-detail render helper、settings wiring 表化与 antd-tokens 颜色段合表，覆盖不降，净减 > 0。
-- **改动范围**：`packages/client/src/components/character/character-detail.test.tsx`、`components/settings/settings-snapshot-wiring.test.ts`、`components/antd-tokens.test.ts`。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过。
-  3. character 两套 render 默认分支保留；settings 四入口各自独有断言保留；antd-tokens 正则锚定变量名且对比度检查逐项保留；无新增注释。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11。
-
 ### T16 客户端边界/守卫测试整理
 - **目标**：删除组件/页面测试中已由下层纯函数覆盖的边界复算与重复守卫断言，保留渲染/DOM/守卫契约，净减 > 0。
 - **改动范围**：`packages/client/src/components/stats/goal-grid.test.tsx`、`components/stats/year-heatmap.test.tsx`、`pages/outline.test.tsx`、`pages/writing.test.tsx`、`hooks/use-sse.test.ts`、`components/deduction/deduction-draft-detail.guard.test.ts`、`components/ui/text-block-wiring.test.ts`、`pages/hook-panel-wiring.test.ts`、`components/manuscript/chapter-header-wiring.test.ts`。
@@ -75,7 +64,7 @@
 ### T21 跨包重复 import 合并（收口前）
 - **目标**：合并 `packages/*/src` 中同一模块的多条重复 `import` 语句，不改变任何逻辑/类型/行为，净减 > 0。
 - **改动范围**：`packages/*/src/**/*.{ts,tsx}`（仅同一模块重复 import 语句合并）；不改 `docs/`、测试断言与 `dist`。
-- **依赖**：T15–T20
+- **依赖**：T16–T20
 - **验收**：
   1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
   2. `pnpm -r build && pnpm typecheck && pnpm lint && pnpm -r --workspace-concurrency=1 test` 通过（Windows 既有平台红按 `docs/design/build.md` 逐条记录、不新增红）。
