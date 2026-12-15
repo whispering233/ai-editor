@@ -25,6 +25,7 @@ import {
 import { ConfigProvider } from "antd";
 import type { OutlineTree } from "@whispering233/ai-editor-shared";
 import { EmptyState } from "../components/ui/empty-state";
+import { NoProjectEmpty } from "../components/ui/no-project-empty";
 import { ChapterCard, type ChapterCardNode } from "../components/outline-canvas/ChapterCard";
 import { CanvasFilterControl } from "../components/outline-canvas/CanvasFilterControl";
 import { CanvasSearchControl } from "../components/outline-canvas/CanvasSearchControl";
@@ -435,16 +436,7 @@ export default function OutlineCanvas() {
   if (noProject) {
     body = (
       <div className="flex-1 overflow-y-auto p-6">
-        <EmptyState
-          padding="sm"
-          action={
-            <a href="#/" className="text-sm text-muted-foreground underline hover:text-foreground">
-              回到首页打开或创建书籍
-            </a>
-          }
-        >
-          未打开项目，无法查看大纲画布
-        </EmptyState>
+        <NoProjectEmpty message="未打开项目，无法查看大纲画布" />
       </div>
     );
   } else if (outline === null) {

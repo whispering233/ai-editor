@@ -32,6 +32,7 @@ import OutlineDetail from "./OutlineDetail";
 import { RowContextMenu } from "@/components/entity/row-context-menu";
 import { ContextMenuItem } from "@/components/ui/context-menu";
 import { EmptyState } from "@/components/ui/empty-state";
+import { NoProjectEmpty } from "@/components/ui/no-project-empty";
 import { skeletonClass } from "@/lib/styles";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import {
@@ -217,16 +218,7 @@ export default function Outline({ nodeId }: { nodeId?: string }) {
           insetClassName="px-6"
         />
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <EmptyState
-            padding="sm"
-            action={
-              <a href="#/" className="text-sm text-muted-foreground underline hover:text-foreground">
-                回到首页打开或创建书籍
-              </a>
-            }
-          >
-            未打开项目，无法查看大纲详情
-          </EmptyState>
+          <NoProjectEmpty message="未打开项目，无法查看大纲详情" />
         </div>
       </section>
     );
@@ -1245,16 +1237,7 @@ function OutlineRail({
         {error && <ErrorBanner className="mb-2" message={error} />}
 
         {noProject ? (
-        <EmptyState
-          padding="sm"
-          action={
-            <a href="#/" className="text-sm text-muted-foreground underline hover:text-foreground">
-              回到首页打开或创建书籍
-            </a>
-          }
-        >
-          未打开项目，无法编辑大纲
-        </EmptyState>
+        <NoProjectEmpty message="未打开项目，无法编辑大纲" />
       ) : outlineLoading && outline === null ? (
         <div className="space-y-2 rounded-md border border-border p-3">
           {Array.from({ length: 6 }, (_, i) => (

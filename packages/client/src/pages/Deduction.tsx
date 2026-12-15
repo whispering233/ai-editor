@@ -36,6 +36,7 @@ import { PanelHeader } from "@/components/ui/panel-header";
 import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
 import { ResizeHandle } from "@/components/ui/resize-handle";
 import { EmptyState } from "@/components/ui/empty-state";
+import { NoProjectEmpty } from "@/components/ui/no-project-empty";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FieldError } from "@/components/ui/field-error";
 import { SaveError } from "@/components/ui/save-error";
@@ -1080,16 +1081,7 @@ export default function Deduction({
   if (noProject) {
     workbench = (
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-        <EmptyState
-          padding="sm"
-          action={
-            <a href="#/" className="text-sm text-muted-foreground underline hover:text-foreground">
-              回到首页打开或创建书籍
-            </a>
-          }
-        >
-          未打开项目，无法查看剧情推演
-        </EmptyState>
+        <NoProjectEmpty message="未打开项目，无法查看剧情推演" />
       </div>
     );
   } else if (!hasSelection) {
