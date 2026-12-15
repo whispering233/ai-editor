@@ -106,6 +106,22 @@ function endpointLabel(r: RelationSummaryItem, side: "source" | "target"): strin
   return name ?? id;
 }
 
+function FilterSelect({ ariaLabel, label, placeholder, value, options, onChange }: { ariaLabel: string; label?: string; placeholder: string; value: string; options: readonly { value: string; label: string }[]; onChange: (value: string) => void }) {
+  return (
+    <Select
+      size="medium"
+      value={value === "" ? undefined : value}
+      onChange={(next) => onChange(next === undefined ? "" : String(next))}
+      aria-label={ariaLabel}
+      prefix={label === undefined ? undefined : <span className="text-xs text-muted-foreground">{label}</span>}
+      placeholder={placeholder}
+      allowClear
+      className="min-w-[140px]"
+      options={[...options]}
+    />
+  );
+}
+
 export function RelationsView({
   reloadKey,
   onOpenCreate,
@@ -151,14 +167,10 @@ export function RelationsView({
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    try {
-      await deleteRelation(deleteTarget.id);
-      useUiStore.getState().showToast("已删除关系");
-      setDeleteTarget(null);
-      setTick((t) => t + 1);
-    } catch (err) {
-      throw err;
-    }
+    await deleteRelation(deleteTarget.id);
+    useUiStore.getState().showToast("已删除关系");
+    setDeleteTarget(null);
+    setTick((t) => t + 1);
   }
 
   const filtered = relations === null ? [] : filterRelations(relations, filter);
@@ -180,44 +192,9 @@ export function RelationsView({
               placeholder="搜索源/目标名称…"
             />
           </div>
-          <Select
-            size="medium"
-            value={filter.sourceType === "" ? undefined : filter.sourceType}
-            onChange={(value) =>
-              setFilter((f) => ({ ...f, sourceType: value === undefined ? "" : String(value) }))
-            }
-            aria-label="源端点类型过滤"
-            prefix={<span className="text-xs text-muted-foreground">源</span>}
-            placeholder="全部类型"
-            allowClear
-            className="min-w-[140px]"
-            options={ENDPOINT_TYPE_FILTER_OPTIONS}
-          />
-          <Select
-            size="medium"
-            value={filter.targetType === "" ? undefined : filter.targetType}
-            onChange={(value) =>
-              setFilter((f) => ({ ...f, targetType: value === undefined ? "" : String(value) }))
-            }
-            aria-label="目标端点类型过滤"
-            prefix={<span className="text-xs text-muted-foreground">目标</span>}
-            placeholder="全部类型"
-            allowClear
-            className="min-w-[140px]"
-            options={ENDPOINT_TYPE_FILTER_OPTIONS}
-          />
-          <Select
-            size="medium"
-            value={filter.relationType === "" ? undefined : filter.relationType}
-            onChange={(value) =>
-              setFilter((f) => ({ ...f, relationType: value === undefined ? "" : String(value) }))
-            }
-            aria-label="关系类型过滤"
-            placeholder="全部关系类型"
-            allowClear
-            className="min-w-[140px]"
-            options={relationTypeFilterOptions}
-          />
+          <FilterSelect ariaLabel="源端点类型过滤" label="源" placeholder="全部类型" value={filter.sourceType} onChange={(value) => setFilter((f) => ({ ...f, sourceType: value }))} options={ENDPOINT_TYPE_FILTER_OPTIONS} />
+          <FilterSelect ariaLabel="目标端点类型过滤" label="目标" placeholder="全部类型" value={filter.targetType} onChange={(value) => setFilter((f) => ({ ...f, targetType: value }))} options={ENDPOINT_TYPE_FILTER_OPTIONS} />
+          <FilterSelect ariaLabel="关系类型过滤" placeholder="全部关系类型" value={filter.relationType} onChange={(value) => setFilter((f) => ({ ...f, relationType: value }))} options={relationTypeFilterOptions} />
           <Button type="primary" className="ml-auto" onClick={onOpenCreate}>
             + 建立关联
           </Button>

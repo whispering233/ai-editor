@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { DragEvent, MouseEvent } from "react";
 import { Button, Input } from "antd";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
@@ -6,8 +5,7 @@ import { DeleteOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
 import { RowContextMenu } from "../entity/row-context-menu";
 import { DropIndicator } from "../ui/drop-indicator";
 import { cn } from "../../lib/utils";
-import { useSaveShortcut } from "../../lib/save-shortcut";
-import { TimelineEvent, type EventDragHandlers } from "./TimelineEvent";
+import { TimelineEvent, useInlineNameEditor, type EventDragHandlers } from "./TimelineEvent";
 import { MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 
 export type TimelineDragSource = { kind: "timepoint"; id: string } | { kind: "event"; id: string };
@@ -69,39 +67,13 @@ export function TimelineGroupBlock({
   onRelationCreated,
   highlighted = false,
 }: TimelineGroupBlockProps) {
-  const [editing, setEditing] = useState(false);
-  const [nameValue, setNameValue] = useState("");
-  const [saving, setSaving] = useState(false);
+  const { editing, nameValue, setNameValue, start: startRename, commit: commitRename, handleKeyDown } = useInlineNameEditor(timepoint?.name ?? null, async (name) => {
+    if (timepoint !== null) await onRename(timepoint.id, name);
+  });
   const isUngrouped = timepoint === null;
   const title = isUngrouped ? "未挂载" : timepoint.name;
   const groupDragging =
     dragSource !== null && dragSource.kind === "timepoint" && dragSource.id === groupId;
-
-  function startRename() {
-    if (timepoint === null) return;
-    setNameValue(timepoint.name);
-    setEditing(true);
-  }
-
-  async function commitRename() {
-    if (timepoint === null || saving) return;
-    const name = nameValue.trim();
-    if (name === "" || name === timepoint.name) {
-      setEditing(false);
-      return;
-    }
-    setSaving(true);
-    try {
-      await onRename(timepoint.id, name);
-      setEditing(false);
-    } catch {
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  useSaveShortcut(() => commitRename(), editing);
 
   function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if (timepoint === null) return;
@@ -168,14 +140,7 @@ export function TimelineGroupBlock({
                     autoFocus
                     value={nameValue}
                     onChange={(e) => setNameValue(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        void commitRename();
-                      } else if (e.key === "Escape") {
-                        setEditing(false);
-                      }
-                    }}
+                    onKeyDown={handleKeyDown}
                     onBlur={() => void commitRename()}
                     maxLength={MAX_ENTITY_NAME_CHARS}
                     aria-label="时间点名称"

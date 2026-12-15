@@ -15,16 +15,16 @@ import {
   SearchOutlined,
 } from "@ant-design/icons";
 import { createEntity, deleteEntity, listEntities, updateEntity } from "../lib/api";
-import { ApiError } from "../lib/api";
+import { messageOf } from "../lib/error-messages";
 import { runImportFlow } from "../lib/import-flow";
 import { planReferenceImport, referenceSource, referenceTypeLabel } from "../lib/reference";
 import { navigate } from "../hooks/use-route";
-import { useSaveShortcut } from "../lib/save-shortcut";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { RowContextMenu } from "../components/entity/row-context-menu";
 import { DocumentEditor, type DocumentEditorApi } from "../components/blocknote/document-editor";
+import { useInlineNameEditor } from "../components/timeline/TimelineEvent";
 
 export default function ReferenceList() {
   const config = useProjectStore((s) => s.config);
@@ -61,9 +61,7 @@ export default function ReferenceList() {
       useUiStore.getState().notifyDataChanged();
       navigate(`#/references/${created.id}`);
     } catch (e) {
-      useUiStore
-        .getState()
-        .showToast(e instanceof ApiError ? e.message : "创建失败，请重试", "error");
+      useUiStore.getState().showToast(messageOf(e, "创建失败，请重试"), "error");
     }
   }
 
@@ -76,30 +74,25 @@ export default function ReferenceList() {
         if (!cancelled) setItems(res.items);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof ApiError ? e.message : "加载失败，请重试");
+        if (!cancelled) setError(messageOf(e, "加载失败，请重试"));
       });
     return () => {
       cancelled = true;
     };
   }, [reloadTick]);
 
-  const tagPool = useMemo(() => {
-    const set = new Set<string>();
+  const { tagPool, typePool } = useMemo(() => {
+    const tags = new Set<string>();
+    const types = new Set<string>();
     for (const it of items ?? []) {
-      const tags = it.summary?.tags;
-      if (Array.isArray(tags))
-        for (const t of tags) if (typeof t === "string" && t !== "") set.add(t);
+      const list = it.summary?.tags;
+      if (Array.isArray(list))
+        for (const t of list) if (typeof t === "string" && t !== "") tags.add(t);
+      const type = it.summary?.type;
+      if (typeof type === "string" && type !== "") types.add(type);
     }
-    return [...set].sort((a, b) => a.localeCompare(b));
-  }, [items]);
-
-  const typePool = useMemo(() => {
-    const set = new Set<string>();
-    for (const it of items ?? []) {
-      const t = it.summary?.type;
-      if (typeof t === "string" && t !== "") set.add(t);
-    }
-    return [...set].sort((a, b) => a.localeCompare(b));
+    const sort = (set: Set<string>) => [...set].sort((a, b) => a.localeCompare(b));
+    return { tagPool: sort(tags), typePool: sort(types) };
   }, [items]);
 
   const visible = useMemo(() => {
@@ -129,9 +122,7 @@ export default function ReferenceList() {
       useUiStore.getState().notifyDataChanged();
       setReloadTick((t) => t + 1);
     } catch (e) {
-      useUiStore
-        .getState()
-        .showToast(e instanceof ApiError ? e.message : "保存失败，请重试", "error");
+      useUiStore.getState().showToast(messageOf(e, "保存失败，请重试"), "error");
       throw e;
     }
   }
@@ -139,14 +130,10 @@ export default function ReferenceList() {
   async function handleDelete(item: EntitySummary) {
     try {
       await deleteEntity("reference", item.id);
-      useUiStore
-        .getState()
-        .showToast(`已移入回收站：《${item.name}》，可随时还原；推送到云端后，另一台也会同步删除`);
+      useUiStore.getState().showToast(`已移入回收站：《${item.name}》，可随时还原；推送到云端后，另一台也会同步删除`);
       setReloadTick((t) => t + 1);
     } catch (e) {
-      useUiStore
-        .getState()
-        .showToast(e instanceof ApiError ? e.message : "删除失败，请重试", "error");
+      useUiStore.getState().showToast(messageOf(e, "删除失败，请重试"), "error");
     }
   }
 
@@ -313,34 +300,8 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
     : [];
   const source = referenceSource(item.summary);
 
-  const [editing, setEditing] = useState(false);
-  const [nameValue, setNameValue] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  useSaveShortcut(() => commitEdit(), editing);
-
-  function startEdit() {
-    setNameValue(item.name);
-    setEditing(true);
-  }
-
-  async function commitEdit() {
-    if (saving) return;
-    const name = nameValue.trim();
-    if (name === "" || name === item.name) {
-      setEditing(false);
-      return;
-    }
-    setSaving(true);
-    try {
-      await onRename(item.id, name);
-      setEditing(false);
-    } catch {
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }
+  const { editing, nameValue, setNameValue, saving, start: startEdit, commit: commitEdit, handleKeyDown } =
+    useInlineNameEditor(item.name, (name) => onRename(item.id, name));
 
   function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
@@ -369,14 +330,7 @@ function RefRow({ item, onRename, onDelete, onGoto, onRelationCreated }: RefRowP
             size="small"
             value={nameValue}
             onChange={(e) => setNameValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void commitEdit();
-              } else if (e.key === "Escape") {
-                setEditing(false);
-              }
-            }}
+            onKeyDown={handleKeyDown}
             onBlur={() => void commitEdit()}
             disabled={saving}
           />

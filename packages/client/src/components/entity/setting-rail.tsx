@@ -32,6 +32,7 @@ import {
   moveSetting,
   updateEntity,
 } from "../../lib/api";
+import { messageOf } from "../../lib/error-messages";
 import {
   buildSettingTree,
   canMoveSettingTo,
@@ -57,6 +58,10 @@ import { useUiStore } from "../../stores/ui";
 import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../../lib/ui-timing";
 
 const TREE_SETTING_LIMIT = MAX_ENTITY_LIST_LIMIT;
+
+function failureText(label: string, err: unknown): string {
+  return err instanceof ApiError ? `${label}：${err.message}` : `${label}，请重试`;
+}
 
 type SettingDragTarget =
   { kind: "row"; id: string; placement: "before" | "on" | "after" } | { kind: "root" } | null;
@@ -275,12 +280,7 @@ export function SettingRail({
         reload();
         return false;
       }
-      useUiStore
-        .getState()
-        .showToast(
-          err instanceof ApiError ? `保存失败：${err.message}` : "保存失败，请重试",
-          "error",
-        );
+      useUiStore.getState().showToast(failureText("保存失败", err), "error");
       return false;
     } finally {
       setBusy(false);
@@ -348,9 +348,7 @@ export function SettingRail({
       setHighlightedId(res.id);
       reload();
     } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(err instanceof ApiError ? err.message : "创建失败，请重试", "error");
+      useUiStore.getState().showToast(messageOf(err, "创建失败，请重试"), "error");
     }
   }
 
@@ -503,12 +501,7 @@ export function SettingRail({
       }
       reload();
     } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(
-          err instanceof ApiError ? `调整失败：${err.message}` : "调整失败，请重试",
-          "error",
-        );
+      useUiStore.getState().showToast(failureText("调整失败", err), "error");
     } finally {
       setBusy(false);
       clearDrag();
@@ -527,12 +520,7 @@ export function SettingRail({
       useUiStore.getState().showToast("已调整顺序");
       reload();
     } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(
-          err instanceof ApiError ? `调整失败：${err.message}` : "调整失败，请重试",
-          "error",
-        );
+      useUiStore.getState().showToast(failureText("调整失败", err), "error");
     } finally {
       setBusy(false);
     }
@@ -544,17 +532,11 @@ export function SettingRail({
       const parts: string[] = [];
       if (res.cascaded.relations > 0) parts.push(`${res.cascaded.relations} 条关联`);
       if (res.cascaded.deltas > 0) parts.push(`${res.cascaded.deltas} 条变更记录`);
-      useUiStore
-        .getState()
-        .showToast(
-          `已移入回收站，可随时还原${parts.length > 0 ? `（含 ${parts.join("、")}）` : ""}`,
-        );
+      useUiStore.getState().showToast(`已移入回收站，可随时还原${parts.length > 0 ? `（含 ${parts.join("、")}）` : ""}`);
       if (nodeId === node.id) onSelect(null);
       reload();
     } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(err instanceof ApiError ? err.message : "删除失败，请重试", "error");
+      useUiStore.getState().showToast(messageOf(err, "删除失败，请重试"), "error");
     }
   }
 
@@ -593,14 +575,11 @@ export function SettingRail({
       const selected = nodeId === node.id;
       const creatingHere = creatingAt?.parentId === node.id;
       const isDragging = dragNodeId === node.id;
-      const isDragTarget =
-        dragTarget?.kind === "row" && dragTarget.id === node.id && dragTarget.placement === "on";
-      const isDragBefore =
-        dragTarget?.kind === "row" &&
-        dragTarget.id === node.id &&
-        dragTarget.placement === "before";
-      const isDragAfter =
-        dragTarget?.kind === "row" && dragTarget.id === node.id && dragTarget.placement === "after";
+      const placement =
+        dragTarget?.kind === "row" && dragTarget.id === node.id ? dragTarget.placement : null;
+      const isDragTarget = placement === "on";
+      const isDragBefore = placement === "before";
+      const isDragAfter = placement === "after";
       const highlighted = highlightedId === node.id;
       const tags = nodeTags(node);
       const siblingIdx = ordered.findIndex((s) => s.id === node.id);

@@ -32,6 +32,7 @@ import {
   type EntityDetailRes,
   type RelationSummaryItem,
 } from "../lib/api";
+import { messageOf } from "../lib/error-messages";
 import {
   detailFieldsForType,
   diffData,
@@ -226,16 +227,10 @@ export default function EntityDetail({
       const parts: string[] = [];
       if (res.cascaded.relations > 0) parts.push(`${res.cascaded.relations} 条关联`);
       if (res.cascaded.deltas > 0) parts.push(`${res.cascaded.deltas} 条变更记录`);
-      useUiStore
-        .getState()
-        .showToast(
-          `已移入回收站，可随时还原${parts.length > 0 ? `（含 ${parts.join("、")}）` : ""}`,
-        );
+      useUiStore.getState().showToast(`已移入回收站，可随时还原${parts.length > 0 ? `（含 ${parts.join("、")}）` : ""}`);
       navigate(entityListHost(entityType));
     } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(err instanceof ApiError ? err.message : "删除失败，请重试", "error");
+      useUiStore.getState().showToast(messageOf(err, "删除失败，请重试"), "error");
     }
   }
 

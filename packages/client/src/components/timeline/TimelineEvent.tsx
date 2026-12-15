@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import type { DragEvent, MouseEvent } from "react";
+import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
 import { Button, Input } from "antd";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import { DeleteOutlined } from "@ant-design/icons";
@@ -17,6 +17,49 @@ export interface EventDragHandlers {
   onDragEnd: () => void;
   onDragOver: (e: DragEvent<HTMLDivElement>, ev: EntitySummary) => void;
   onDrop: (e: DragEvent<HTMLDivElement>, ev: EntitySummary) => void;
+}
+
+export function useInlineNameEditor(original: string | null, onCommit: (name: string) => Promise<void>) {
+  const [editing, setEditing] = useState(false);
+  const [nameValue, setNameValue] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function commit() {
+    if (original === null || saving) return;
+    const name = nameValue.trim();
+    if (name === "" || name === original) {
+      setEditing(false);
+      return;
+    }
+    setSaving(true);
+    try {
+      await onCommit(name);
+      setEditing(false);
+    } catch {
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  useSaveShortcut(() => commit(), editing);
+
+  function start() {
+    if (original === null) return;
+    setNameValue(original);
+    setEditing(true);
+  }
+
+  function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      void commit();
+    } else if (e.key === "Escape") {
+      setEditing(false);
+    }
+  }
+
+  return { editing, nameValue, setNameValue, saving, start, commit, handleKeyDown };
 }
 
 interface TimelineEventProps {
@@ -51,9 +94,7 @@ export function TimelineEvent({
   const tags = eventTagsOf(ev);
   const description = eventDescription(ev);
   const count = occursCount(ev.id);
-  const [editing, setEditing] = useState(false);
-  const [nameValue, setNameValue] = useState("");
-  const [saving, setSaving] = useState(false);
+  const { editing, nameValue, setNameValue, start: startEdit, commit: commitEdit, handleKeyDown } = useInlineNameEditor(ev.name, (name) => onEditName(ev.id, name));
   const [expanded, setExpanded] = useState(false);
   const descRef = useRef<HTMLParagraphElement>(null);
   const [overflowing, setOverflowing] = useState(false);
@@ -68,31 +109,6 @@ export function TimelineEvent({
     window.addEventListener("resize", check);
     return () => window.removeEventListener("resize", check);
   }, [description, expanded]);
-
-  useSaveShortcut(() => commitEdit(), editing);
-
-  function startEdit() {
-    setNameValue(ev.name);
-    setEditing(true);
-  }
-
-  async function commitEdit() {
-    if (saving) return;
-    const name = nameValue.trim();
-    if (name === "" || name === ev.name) {
-      setEditing(false);
-      return;
-    }
-    setSaving(true);
-    try {
-      await onEditName(ev.id, name);
-      setEditing(false);
-    } catch {
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  }
 
   function handleRowClick(e: MouseEvent<HTMLDivElement>) {
     if ((e.target as HTMLElement).closest("button, input, a")) return;
@@ -130,14 +146,7 @@ export function TimelineEvent({
               autoFocus
               value={nameValue}
               onChange={(e) => setNameValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  void commitEdit();
-                } else if (e.key === "Escape") {
-                  setEditing(false);
-                }
-              }}
+              onKeyDown={handleKeyDown}
               onBlur={() => void commitEdit()}
               maxLength={MAX_ENTITY_NAME_CHARS}
               aria-label="事件名称"

@@ -10,13 +10,13 @@ import {
 import { DEFAULT_REFERENCE_TYPE, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
 import type { EntityDetailRes } from "../lib/api";
 import {
-  ApiError,
   createEntity,
   deleteEntity,
   getEntityDetail,
   listEntities,
   updateEntity,
 } from "../lib/api";
+import { messageOf } from "../lib/error-messages";
 import { applyTagSuggestion, suggestTags, tagsToInput } from "../lib/timeline";
 import { navigate } from "../hooks/use-route";
 import { useSaveShortcut } from "../lib/save-shortcut";
@@ -139,7 +139,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
         setSaveError(null);
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof ApiError ? e.message : "加载失败，请重试");
+        if (!cancelled) setError(messageOf(e, "加载失败，请重试"));
       });
     return () => {
       cancelled = true;
@@ -155,7 +155,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
       setSaveState(contentRef.current === text ? "saved" : "pending");
       setSavedAt(new Date());
     } catch (err) {
-      const message = err instanceof ApiError ? err.message : "保存失败，请重试";
+      const message = messageOf(err, "保存失败，请重试");
       setSaveState("idle");
       setSaveError(message);
       retryRef.current = () => void saveContent(text);
@@ -223,7 +223,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
       setTitleEditing(false);
       void refreshDetail();
     } catch (e) {
-      setFormError(e instanceof ApiError ? e.message : "保存失败，请重试");
+      setFormError(messageOf(e, "保存失败，请重试"));
     } finally {
       setSaving(false);
     }
@@ -261,7 +261,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
         void refreshDetail();
       }
     } catch (e) {
-      setFormError(e instanceof ApiError ? e.message : "保存失败，请重试");
+      setFormError(messageOf(e, "保存失败，请重试"));
       return false;
     } finally {
       setSaving(false);
@@ -277,9 +277,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
       useUiStore.getState().showToast("已移入回收站，可随时还原；推送到云端后，另一台也会同步删除");
       navigate("#/references");
     } catch (e) {
-      useUiStore
-        .getState()
-        .showToast(e instanceof ApiError ? e.message : "删除失败，请重试", "error");
+      useUiStore.getState().showToast(messageOf(e, "删除失败，请重试"), "error");
     }
   }
 
