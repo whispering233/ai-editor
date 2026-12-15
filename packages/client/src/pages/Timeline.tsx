@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { Button, Input } from "antd";
 import { OrderedListOutlined, SearchOutlined } from "@ant-design/icons";
 import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
@@ -12,10 +12,10 @@ import { Field } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import {
   ApiError,
   CLIENT_NETWORK_ERROR,
@@ -63,6 +63,31 @@ const EMPTY_FORM: EventForm = { name: "", description: "", tagsInput: "" };
 
 type DeleteTarget =
   { kind: "event"; entity: EntitySummary } | { kind: "timepoint"; entity: EntitySummary };
+
+function TagFilterButton({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
+        active
+          ? "border-primary bg-primary text-primary-foreground"
+          : "border-border bg-muted text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
 
 export default function Timeline() {
   const [timepoints, setTimepoints] = useState<EntitySummary[] | null>(null);
@@ -431,32 +456,9 @@ export default function Timeline() {
             </div>
             {items !== null && items.length > 0 && (
               <>
-                <button
-                  type="button"
-                  onClick={() => setActiveTag(null)}
-                  className={cn(
-                    "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
-                    activeTag === null
-                      ? "border-primary bg-primary text-primary-foreground"
-                      : "border-border bg-muted text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  全部
-                </button>
+                <TagFilterButton active={activeTag === null} onClick={() => setActiveTag(null)}>全部</TagFilterButton>
                 {tagOptions.map((tag) => (
-                  <button
-                    key={tag}
-                    type="button"
-                    onClick={() => setActiveTag((cur) => (cur === tag ? null : tag))}
-                    className={cn(
-                      "rounded-full border px-2.5 py-0.5 text-xs transition-colors",
-                      activeTag === tag
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-muted text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    {tag}
-                  </button>
+                  <TagFilterButton key={tag} active={activeTag === tag} onClick={() => setActiveTag((cur) => (cur === tag ? null : tag))}>{tag}</TagFilterButton>
                 ))}
               </>
             )}
@@ -581,19 +583,14 @@ export default function Timeline() {
             </Field>
             {tpError && <SaveError>{tpError}</SaveError>}
           </form>
-          <DialogFooter>
-            <Button onClick={() => setTpCreateOpen(false)} disabled={tpSubmitting}>
-              取消
-            </Button>
-            <Button
-              type="primary"
-              htmlType="submit"
-              form="create-timepoint-form"
-              disabled={tpSubmitting}
-            >
-              创建
-            </Button>
-          </DialogFooter>
+          <DialogActionFooter
+            submitting={tpSubmitting}
+            onCancel={() => setTpCreateOpen(false)}
+            confirmLabel="创建"
+            submit
+            form="create-timepoint-form"
+            confirmState="disabled"
+          />
         </DialogContent>
       </Dialog>
 
@@ -648,19 +645,14 @@ export default function Timeline() {
             </Field>
             {createError && <SaveError>{createError}</SaveError>}
           </form>
-          <DialogFooter>
-            <Button onClick={() => setCreateOpen(false)} disabled={createSubmitting}>
-              取消
-            </Button>
-            <Button
-              type="primary"
-              htmlType="submit"
-              form="create-event-form"
-              disabled={createSubmitting}
-            >
-              创建
-            </Button>
-          </DialogFooter>
+          <DialogActionFooter
+            submitting={createSubmitting}
+            onCancel={() => setCreateOpen(false)}
+            confirmLabel="创建"
+            submit
+            form="create-event-form"
+            confirmState="disabled"
+          />
         </DialogContent>
       </Dialog>
     </section>

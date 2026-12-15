@@ -43,10 +43,10 @@ import { SaveError } from "@/components/ui/save-error";
 import {
   Dialog,
   DialogContent,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import {
   DEDUCTION_RAIL_DEFAULT_WIDTH_CSS,
@@ -95,6 +95,33 @@ import { useUiStore } from "@/stores/ui";
 
 const CAPTION_CLASS = "text-xs text-muted-foreground";
 const COUNT_CLASS = "shrink-0 text-xs text-muted-foreground tabular-nums";
+
+function SessionActionButton({
+  label,
+  icon,
+  disabled,
+  title,
+  onClick,
+}: {
+  label: string;
+  icon: ReactNode;
+  disabled: boolean;
+  title?: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      color="default"
+      variant="text"
+      size="small"
+      disabled={disabled}
+      icon={icon}
+      title={title ?? label}
+      aria-label={label}
+      onClick={onClick}
+    />
+  );
+}
 
 export type DeductionView = "session" | "draft";
 
@@ -467,14 +494,12 @@ function CreateDeductionDialog({
 
           {submitError !== null && <p className="text-xs text-error-text">{submitError}</p>}
 
-          <DialogFooter>
-            <Button onClick={() => onOpenChange(false)} disabled={submitting}>
-              取消
-            </Button>
-            <Button type="primary" htmlType="submit" loading={submitting}>
-              创建
-            </Button>
-          </DialogFooter>
+          <DialogActionFooter
+            submitting={submitting}
+            onCancel={() => onOpenChange(false)}
+            confirmLabel="创建"
+            submit
+          />
         </form>
       </DialogContent>
     </Dialog>
@@ -546,14 +571,12 @@ function SaveAsDraftDialog({
             {fieldError !== null && <FieldError>{fieldError}</FieldError>}
           </div>
           {submitError !== null && <SaveError>{submitError}</SaveError>}
-          <DialogFooter>
-            <Button onClick={() => onOpenChange(false)} disabled={submitting}>
-              取消
-            </Button>
-            <Button type="primary" htmlType="submit" loading={submitting}>
-              创建
-            </Button>
-          </DialogFooter>
+          <DialogActionFooter
+            submitting={submitting}
+            onCancel={() => onOpenChange(false)}
+            confirmLabel="创建"
+            submit
+          />
         </form>
       </DialogContent>
     </Dialog>
@@ -764,59 +787,20 @@ function SessionWorkbench({
 
   const actions = (
     <>
-      <Button
-        color="default"
-        variant="text"
-        size="small"
-        disabled={editBusy}
-        icon={<SlidersOutlined />}
-        title="本轮参数"
-        aria-label="参数"
-        onClick={() => setParamsOpen(true)}
-      />
-      <Button
-        color="default"
-        variant="text"
-        size="small"
-        disabled={editBusy}
-        icon={<EditOutlined />}
-        title="重命名"
-        aria-label="重命名"
-        onClick={() => setRenaming(true)}
-      />
-      <Button
-        color="default"
-        variant="text"
-        size="small"
-        disabled={editBusy}
-        icon={<DeleteOutlined />}
-        title="删除推演"
-        aria-label="删除推演"
-        onClick={() => setDeleting(true)}
-      />
-      <Button
-        color="default"
-        variant="text"
-        size="small"
-        disabled={saveDraftBlockedReason !== null}
-        icon={<SaveOutlined />}
-        title={saveDraftBlockedReason ?? "存为副大纲"}
-        aria-label="存为副大纲"
-        onClick={() => setSavingAsDraft(true)}
-      />
+      <SessionActionButton label="参数" icon={<SlidersOutlined />} disabled={editBusy} title="本轮参数" onClick={() => setParamsOpen(true)} />
+      <SessionActionButton label="重命名" icon={<EditOutlined />} disabled={editBusy} onClick={() => setRenaming(true)} />
+      <SessionActionButton label="删除推演" icon={<DeleteOutlined />} disabled={editBusy} onClick={() => setDeleting(true)} />
+      <SessionActionButton label="存为副大纲" icon={<SaveOutlined />} disabled={saveDraftBlockedReason !== null} title={saveDraftBlockedReason ?? "存为副大纲"} onClick={() => setSavingAsDraft(true)} />
       {atLeaf && (
-        <Button
-          color="default"
-          variant="text"
-          size="small"
-          disabled={rerunBlocked}
+        <SessionActionButton
+          label="重跑本轮"
           icon={<ReloadOutlined />}
+          disabled={rerunBlocked}
           title={
             premiseMissing && leafLevel !== undefined && leafLevel.round.parentCandidateId === null
               ? "先填写故事前提"
               : "按当前参数重新生成本轮三条"
           }
-          aria-label="重跑本轮"
           onClick={handleRerun}
         />
       )}

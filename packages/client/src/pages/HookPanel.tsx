@@ -31,6 +31,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import {
   ApiError,
   CLIENT_NETWORK_ERROR,
@@ -90,6 +91,33 @@ function isTerminal(status: unknown): boolean {
 interface ChainState {
   status: "loading" | "ready" | "error";
   nodes: DepChainNode[];
+}
+
+function HookRowActionButton({
+  name,
+  label,
+  icon,
+  disabled,
+  onClick,
+}: {
+  name: string;
+  label: string;
+  icon: ReactNode;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      color="default"
+      variant="text"
+      size="small"
+      disabled={disabled}
+      title={label}
+      aria-label={`${name} ${label}`}
+      onClick={onClick}
+      icon={icon}
+    />
+  );
 }
 
 export default function HookPanel() {
@@ -506,51 +534,28 @@ export default function HookPanel() {
 
       {groups !== null && items && items.length > 0 && (
         <div className="space-y-4">
-          <HookGroupSection
-            title="活跃"
-            icon={<span className="size-2 shrink-0 rounded-full bg-primary" />}
-            hooks={groups.active}
-            writtenUnresolvedById={writtenUnresolvedById}
-            depEdges={depEdges}
-            depEdgesFailed={depEdgesFailed}
-            chains={chains}
-            onToggleChain={toggleChain}
-            onDetail={openDetail}
-            onLifecycle={openLifecycle}
-            onEdit={openEdit}
-            onDelete={(hook) => void handleDelete(hook)}
-            onRelationCreated={() => setReloadTick((t) => t + 1)}
-          />
-          <HookGroupSection
-            title="已回收"
-            icon={<CheckCircleFilled className="shrink-0 text-sm text-primary" />}
-            hooks={groups.resolved}
-            writtenUnresolvedById={writtenUnresolvedById}
-            depEdges={depEdges}
-            depEdgesFailed={depEdgesFailed}
-            chains={chains}
-            onToggleChain={toggleChain}
-            onDetail={openDetail}
-            onLifecycle={openLifecycle}
-            onEdit={openEdit}
-            onDelete={(hook) => void handleDelete(hook)}
-            onRelationCreated={() => setReloadTick((t) => t + 1)}
-          />
-          <HookGroupSection
-            title="已废弃"
-            icon={<MinusCircleFilled className="shrink-0 text-sm text-muted-foreground" />}
-            hooks={groups.abandoned}
-            writtenUnresolvedById={writtenUnresolvedById}
-            depEdges={depEdges}
-            depEdgesFailed={depEdgesFailed}
-            chains={chains}
-            onToggleChain={toggleChain}
-            onDetail={openDetail}
-            onLifecycle={openLifecycle}
-            onEdit={openEdit}
-            onDelete={(hook) => void handleDelete(hook)}
-            onRelationCreated={() => setReloadTick((t) => t + 1)}
-          />
+          {[
+            { title: "活跃", icon: <span className="size-2 shrink-0 rounded-full bg-primary" />, hooks: groups.active },
+            { title: "已回收", icon: <CheckCircleFilled className="shrink-0 text-sm text-primary" />, hooks: groups.resolved },
+            { title: "已废弃", icon: <MinusCircleFilled className="shrink-0 text-sm text-muted-foreground" />, hooks: groups.abandoned },
+          ].map((group) => (
+            <HookGroupSection
+              key={group.title}
+              title={group.title}
+              icon={group.icon}
+              hooks={group.hooks}
+              writtenUnresolvedById={writtenUnresolvedById}
+              depEdges={depEdges}
+              depEdgesFailed={depEdgesFailed}
+              chains={chains}
+              onToggleChain={toggleChain}
+              onDetail={openDetail}
+              onLifecycle={openLifecycle}
+              onEdit={openEdit}
+              onDelete={(hook) => void handleDelete(hook)}
+              onRelationCreated={() => setReloadTick((t) => t + 1)}
+            />
+          ))}
         </div>
       )}
 
@@ -585,19 +590,14 @@ export default function HookPanel() {
             </Field>
             {createError && <SaveError>{createError}</SaveError>}
           </form>
-          <DialogFooter>
-            <Button onClick={() => setCreateOpen(false)} disabled={createSubmitting}>
-              取消
-            </Button>
-            <Button
-              type="primary"
-              htmlType="submit"
-              form="create-hook-form"
-              disabled={createSubmitting}
-            >
-              创建
-            </Button>
-          </DialogFooter>
+          <DialogActionFooter
+            submitting={createSubmitting}
+            onCancel={() => setCreateOpen(false)}
+            confirmLabel="创建"
+            submit
+            form="create-hook-form"
+            confirmState="disabled"
+          />
         </DialogContent>
       </Dialog>
 
@@ -799,57 +799,12 @@ export function HookGroupSection({
                     </TypeChip>
                   )}
                   <span className="ml-auto flex shrink-0 items-center gap-0.5">
-                    <Button
-                      color="default" variant="text"
-                      size="small"
-                      title="详情"
-                      aria-label={`${hook.name} 详情`}
-                      onClick={() => onDetail(hook)}
-                      icon={<EyeOutlined className="text-sm" />}
-                    />
-                    <Button
-                      color="default" variant="text"
-                      size="small"
-                      disabled={terminal}
-                      title="推进"
-                      aria-label={`${hook.name} 推进`}
-                      onClick={() => onLifecycle("advance", hook)}
-                      icon={<ArrowUpOutlined className="text-sm" />}
-                    />
-                    <Button
-                      color="default" variant="text"
-                      size="small"
-                      disabled={terminal}
-                      title="回收"
-                      aria-label={`${hook.name} 回收`}
-                      onClick={() => onLifecycle("resolve", hook)}
-                      icon={<CheckOutlined className="text-sm" />}
-                    />
-                    <Button
-                      color="default" variant="text"
-                      size="small"
-                      disabled={terminal}
-                      title="废弃"
-                      aria-label={`${hook.name} 废弃`}
-                      onClick={() => onLifecycle("abandon", hook)}
-                      icon={<CloseOutlined className="text-sm" />}
-                    />
-                    <Button
-                      color="default" variant="text"
-                      size="small"
-                      title="编辑"
-                      aria-label={`${hook.name} 编辑`}
-                      onClick={() => onEdit(hook)}
-                      icon={<EditOutlined className="text-sm" />}
-                    />
-                    <Button
-                      color="default" variant="text"
-                      size="small"
-                      title="移入回收站"
-                      aria-label={`${hook.name} 移入回收站`}
-                      onClick={() => onDelete(hook)}
-                      icon={<DeleteOutlined className="text-sm" />}
-                    />
+                    <HookRowActionButton name={hook.name} label="详情" icon={<EyeOutlined className="text-sm" />} onClick={() => onDetail(hook)} />
+                    <HookRowActionButton name={hook.name} label="推进" icon={<ArrowUpOutlined className="text-sm" />} disabled={terminal} onClick={() => onLifecycle("advance", hook)} />
+                    <HookRowActionButton name={hook.name} label="回收" icon={<CheckOutlined className="text-sm" />} disabled={terminal} onClick={() => onLifecycle("resolve", hook)} />
+                    <HookRowActionButton name={hook.name} label="废弃" icon={<CloseOutlined className="text-sm" />} disabled={terminal} onClick={() => onLifecycle("abandon", hook)} />
+                    <HookRowActionButton name={hook.name} label="编辑" icon={<EditOutlined className="text-sm" />} onClick={() => onEdit(hook)} />
+                    <HookRowActionButton name={hook.name} label="移入回收站" icon={<DeleteOutlined className="text-sm" />} onClick={() => onDelete(hook)} />
                   </span>
                 </div>
                 {deps.length > 0 && (
