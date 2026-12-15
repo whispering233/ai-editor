@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T13 客户端 practice↔free 镜像测试表化（审批卡）
-- **目标**：practice 与 free 镜像测试族的同构用例表化/同文件 helper 化，两页各自断言不丢，净减 > 0。
-- **改动范围**：`packages/client/src/lib/free-practice.test.ts`、`packages/client/src/lib/practice.test.ts`、`packages/client/src/pages/free-detail.test.tsx`、`packages/client/src/pages/practice-detail.test.tsx`、`packages/client/src/pages/free-pages.test.ts`、`packages/client/src/pages/practice-pages.test.ts`。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过。
-  3. 提交说明列出每页独有断言（标签差异/流式态/空态等）仍被覆盖；不删页面专属用例、不新建 client test-support。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11 决策 5。
-
 ### T14 客户端 store/chat 测试 setup 收口
 - **目标**：client store 测试 reset 改用 `getInitialState()`，chat-panel 测试 tool/html fixture 与少量同构用例表化，覆盖不降，净减 > 0。
 - **改动范围**：`packages/client/src/stores/chat.test.ts`、`stores/project.test.ts`、`stores/cloud.test.ts`、`components/chat/chat-panel.test.tsx`。
