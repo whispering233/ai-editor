@@ -1,41 +1,15 @@
 import { describe, expect, it } from "vitest";
-
-import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import type { DeltaChange } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { createEntity, listDeltasByTarget } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { executeAddDelta } from "./delta.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-delta-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: T0 }],
-          },
-        ],
-      },
-    ],
-  };
-}
 
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
@@ -43,7 +17,7 @@ function makeCtx(): ToolContext {
 
 describe("add_delta", () => {
   it("写路径：changes 原样落库，description 取 proposal.summary，返回新 id（delta- 前缀）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const proposal = buildProposal(
       makeCtx(),
@@ -66,7 +40,7 @@ describe("add_delta", () => {
   });
 
   it("章级兜底：非章锚点（卷/场景）→ 抛错，不落库", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const changes = [{ field: "hp", op: "set", to: 1 }];
     expect(() =>
@@ -82,7 +56,7 @@ describe("add_delta", () => {
   });
 
   it("事实字段兜底：hook + status 非 set → 抛错且不落库", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
     const rejected: DeltaChange[] = [
       { field: "status", op: "update", from: "planted", to: "progressing" },
@@ -116,7 +90,7 @@ describe("add_delta", () => {
   });
 
   it("character 已移除字段兜底：status/abilities → 抛错且不落库；自定义字段与面板叶子不受影响", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强", data: { alias: "影" } });
     for (const field of ["status", "abilities"] as const) {
       expect(() =>
@@ -149,7 +123,7 @@ describe("add_delta", () => {
   });
 
   it("order 服务端全局单调生成（两次插入 order 递增）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "a", op: "set", to: 1 }] }, [], "第一条"));
     executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "b", op: "set", to: 2 }] }, [], "第二条"));
@@ -158,7 +132,7 @@ describe("add_delta", () => {
   });
 
   it("缺 changes → 抛错（参数防御）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(() =>
       executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id }, [], "s")),

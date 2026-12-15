@@ -1,48 +1,21 @@
 import { describe, expect, it } from "vitest";
-
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runDetectConflicts } from "./conflict.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-conflict-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: T0 }],
-          },
-        ],
-      },
-    ],
-  };
-}
 
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 function seedBase(): { a: string; b: string; c: string; d: string } {
-  writeOutlineFile(temp.dir, seedOutlineTree());
+  writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
   const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
   const b = createEntity(temp.db, { type: "character", name: "阿珍" }).id;
   const c = createEntity(temp.db, { type: "character", name: "阿刚" }).id;

@@ -1,66 +1,17 @@
 import { describe, expect, it } from "vitest";
-
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { createEntity, getEntity, listEntities, listRelations, softDeleteEntity } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
-import { tempToolFixture } from "../test-support/index.js";
-import {
-  buildProposeAbandonHook,
-  buildProposeAdvanceHook,
-  buildProposeCreateHook,
-  buildProposeResolveHook,
-  buildProposeUpdateHook,
-  runProposeAbandonHook,
-  runProposeAdvanceHook,
-  runProposeCreateHook,
-  runProposeResolveHook,
-  runProposeUpdateHook,
-} from "./hook.js";
+import { tempToolFixture, seedOutlineTreeSingleSceneCompact, softDeleteNode } from "../test-support/index.js";
+import { buildProposeAbandonHook, buildProposeAdvanceHook, buildProposeCreateHook, buildProposeResolveHook, buildProposeUpdateHook, runProposeAbandonHook, runProposeAdvanceHook, runProposeCreateHook, runProposeResolveHook, runProposeUpdateHook } from "./hook.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-hook-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-}
-
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(temp.dir);
-  const node = findOutlineNode(tree, nodeId);
-  expect(node).toBeDefined();
-  node!.deleted = true;
-  node!.deleted_at = T0;
-  writeOutlineFile(temp.dir, tree);
 }
 
 function seedHook(name = "身世之谜"): ReturnType<typeof createEntity> {
@@ -79,22 +30,22 @@ describe("propose_create_hook", () => {
   });
 
   it("指定埋设节点：引用为节点级 updated_at 快照", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
     const proposal = buildProposeCreateHook(makeCtx(), { name: "玉佩来历", plant_at_node_id: "ch-1" });
     expect(proposal.references).toEqual([{ kind: "outline_node", id: "ch-1", updated_at: T0 }]);
   });
 
   it("不落盘：实体表零新增（对比核心差异）；埋设节点不存在/软删 → 抛错", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
     runProposeCreateHook(makeCtx(), { name: "玉佩来历", plant_at_node_id: "ch-1" });
     expect(listEntities(temp.db, { type: "hook", limit: 200 }).items).toHaveLength(0);
     expect(() => runProposeCreateHook(makeCtx(), { name: "x", plant_at_node_id: "ch-999" })).toThrow(/大纲节点不存在或已软删/);
-    softDeleteNode("ch-1");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
     expect(() => runProposeCreateHook(makeCtx(), { name: "x", plant_at_node_id: "ch-1" })).toThrow(/大纲节点不存在或已软删/);
   });
 
   it("伏笔锚点仅章：场景/卷埋设节点 → 抛错", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
     expect(() => runProposeCreateHook(makeCtx(), { name: "x", plant_at_node_id: "sc-1" })).toThrow(/伏笔锚点须为章/);
     expect(() => runProposeCreateHook(makeCtx(), { name: "x", plant_at_node_id: "vol-1" })).toThrow(/伏笔锚点须为章/);
   });
@@ -125,7 +76,7 @@ describe("propose_update_hook", () => {
 
 describe("propose_advance_hook / propose_resolve_hook", () => {
   it("完整提案结构：伏笔实体 + 推进/回收章节点双引用快照", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
     const hook = seedHook();
     const advance = buildProposeAdvanceHook(makeCtx(), { hook_id: hook.id, node_id: "ch-1", description: "玉佩现身" });
     expect(advance.type).toBe("propose_advance_hook");
@@ -140,7 +91,7 @@ describe("propose_advance_hook / propose_resolve_hook", () => {
   });
 
   it("不落盘：实体与关系表零变化（确认后的复合写 delta+relations）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
     const hook = seedHook();
     runProposeAdvanceHook(makeCtx(), { hook_id: hook.id, node_id: "ch-1", description: "玉佩现身" });
     expect(listRelations(temp.db, { relationType: "advances" }, 3, temp.dir).relations).toHaveLength(0);
@@ -150,13 +101,13 @@ describe("propose_advance_hook / propose_resolve_hook", () => {
   });
 
   it("伏笔不存在/已软删、节点不存在/已软删、节点非章 → 抛错", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
     const hook = seedHook();
     expect(() => runProposeAdvanceHook(makeCtx(), { hook_id: "hook-999", node_id: "ch-1", description: "x" })).toThrow(/伏笔不存在或已软删/);
     expect(() => runProposeAdvanceHook(makeCtx(), { hook_id: hook.id, node_id: "ch-999", description: "x" })).toThrow(/大纲节点不存在或已软删/);
     expect(() => runProposeAdvanceHook(makeCtx(), { hook_id: hook.id, node_id: "sc-1", description: "x" })).toThrow(/伏笔锚点须为章/);
     expect(() => runProposeResolveHook(makeCtx(), { hook_id: hook.id, node_id: "vol-1", description: "x" })).toThrow(/伏笔锚点须为章/);
-    softDeleteNode("ch-1");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
     expect(() => runProposeResolveHook(makeCtx(), { hook_id: hook.id, node_id: "ch-1", description: "x" })).toThrow(/大纲节点不存在或已软删/);
   });
 });

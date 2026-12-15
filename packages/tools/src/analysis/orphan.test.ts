@@ -6,7 +6,7 @@ import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { createRelation, insertDelta } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { runFindOrphanElements } from "./orphan.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-orphan-");
 
@@ -71,14 +71,6 @@ function insertRelationRaw(
      VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
   ).run(id, input.sourceType, input.sourceId, input.targetType, input.targetId, input.relationType, T0, T0);
   return { id };
-}
-
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(temp.dir);
-  const node = findOutlineNode(tree, nodeId)!;
-  node.deleted = true;
-  node.deleted_at = T0;
-  writeOutlineFile(temp.dir, tree);
 }
 
 function purgeNode(nodeId: string): void {
@@ -234,7 +226,7 @@ describe("find_orphan_elements 悬空与不一致", () => {
     const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
     insertRelationRaw({ sourceType: "character", sourceId: a, targetType: "outline_node", targetId: "sc-2", relationType: "appears_in" });
     insertDelta(temp.db, { nodeId: "sc-2", targetType: "character", targetId: a, changes: [{ field: "a", op: "set", to: "1" }], description: "软删节点的变更" });
-    softDeleteNode("sc-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "sc-2", now: T0 });
 
     const { inconsistent_soft_deletes } = runFindOrphanElements(makeCtx(), {});
     expect(inconsistent_soft_deletes).toHaveLength(2);

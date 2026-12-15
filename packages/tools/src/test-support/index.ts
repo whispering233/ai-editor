@@ -36,3 +36,5 @@ export function tempToolFixture(prefix: string): ToolFixture {
     },
   };
 }
+export { seedOutlineTree, seedOutlineTreeSingleScene, softDeleteNode } from "./outline.js";
+export { seedOutlineTreeSingleSceneCompact } from "./outline-compact.js";

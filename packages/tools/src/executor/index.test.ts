@@ -1,55 +1,18 @@
 import { describe, expect, it } from "vitest";
-
-import { EXECUTOR_TOOLS, type OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { EXECUTOR_TOOLS } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import {
-  createEntity,
-  createRelation,
-  getEntity,
-  getRelation,
-  listDeltasByTarget,
-  listRelations,
-  listTimepoints,
-} from "@whispering233/ai-editor-db";
+import { createEntity, createRelation, getEntity, getRelation, listDeltasByTarget, listRelations, listTimepoints } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { runGetOutline } from "../query/outline.js";
 import { executeProposal } from "./index.js";
 import { listTools } from "../registry.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, seedOutlineTree } from "../test-support/index.js";
 import * as toolsEntry from "../index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-index-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "场景二", updated_at: T0 },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-}
 
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
@@ -101,7 +64,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_add_delta → add_delta：description 取 proposal.summary", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const proposal = makeProposal("propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "hp", op: "set", to: 50 }] }, "张三获得断剑认可");
     const result = executeProposal(makeCtx(), proposal);
@@ -110,14 +73,14 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_outline_node → create_outline_node：缺省挂根", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const result = executeProposal(makeCtx(), makeProposal("propose_outline_node", { type: "volume", title: "第二卷" }));
     expect(result.id).toMatch(/^vol-/);
     expect(readOutlineFile(temp.dir).children.map((c) => c.id)).toContain(result.id);
   });
 
   it("propose_move_node → move_node：跨父移动（章在卷间）", () => {
-    const tree = seedOutlineTree();
+    const tree = seedOutlineTree(T0);
     tree.children.push({ id: "vol-2", type: "volume", title: "第二卷", updated_at: T0, children: [] });
     writeOutlineFile(temp.dir, tree);
     const result = executeProposal(makeCtx(), makeProposal("propose_move_node", { node_id: "ch-1", parent_id: "vol-2", order: 0 }));
@@ -125,14 +88,14 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_delete_node → delete_node：软删子树", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const result = executeProposal(makeCtx(), makeProposal("propose_delete_node", { node_id: "ch-1" }));
     expect(result).toMatchObject({ id: "ch-1", deleted: true, cascadedChildren: 2 });
     expect(findOutlineNode(readOutlineFile(temp.dir), "ch-1")!.deleted).toBe(true);
   });
 
   it("propose_update_outline_node → updateOutlineNodeInfo：result_summary 落进 data，tags / status 与其他 data 字段不变", () => {
-    const tree = seedOutlineTree();
+    const tree = seedOutlineTree(T0);
     const ch1 = findOutlineNode(tree, "ch-1")!;
     ch1.summary = "计划摘要";
     ch1.data = { status: "revision", tags: ["主线"], function: "turn", result_summary: "旧摘要" };
@@ -151,7 +114,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_update_outline_node：patches 非字符串 → 抛错且不推进节点版本（不白写 updated_at）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() =>
       executeProposal(makeCtx(), makeProposal("propose_update_outline_node", { node_id: "ch-1", patches: { title: 42 } })),
     ).toThrow(/执行参数缺失或非法: title/);
@@ -159,7 +122,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_update_outline_node：title / summary 直接写节点字段；空串 result_summary = 清空", () => {
-    const tree = seedOutlineTree();
+    const tree = seedOutlineTree(T0);
     findOutlineNode(tree, "ch-1")!.data = { result_summary: "旧摘要" };
     writeOutlineFile(temp.dir, tree);
     executeProposal(
@@ -173,14 +136,14 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_update_outline_node：卷 / 场景带 result_summary → 抛错；软删节点 → 抛错", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() =>
       executeProposal(makeCtx(), makeProposal("propose_update_outline_node", { node_id: "vol-1", patches: { result_summary: "x" } })),
     ).toThrow(/实际摘要须为章/);
     expect(() =>
       executeProposal(makeCtx(), makeProposal("propose_update_outline_node", { node_id: "sc-1", patches: { result_summary: "x" } })),
     ).toThrow(/实际摘要须为章/);
-    const tree = seedOutlineTree();
+    const tree = seedOutlineTree(T0);
     findOutlineNode(tree, "ch-1")!.deleted = true;
     writeOutlineFile(temp.dir, tree);
     expect(() =>
@@ -189,7 +152,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_create_hook → 适配器：create_entity(type=hook) + plant_at_node_id 同事务补插 plants 关系", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const result = executeProposal(makeCtx(), makeProposal("propose_create_hook", { name: "身世之谜", plant_at_node_id: "ch-1", data: { payoff_timing: "near_term" } }));
     expect(result.id).toMatch(/^hook-/);
     const hook = getEntity(temp.db, result.id as string)!;
@@ -202,7 +165,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_create_hook 非章埋设节点 → 抛错（executor 直写 db 绕过 REST，须在执行层拒绝）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() =>
       executeProposal(makeCtx(), makeProposal("propose_create_hook", { name: "身世之谜", plant_at_node_id: "sc-1" })),
     ).toThrow(/伏笔锚点须为章/);
@@ -210,7 +173,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_create_hook 无 plant_at_node_id → 仅建实体", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const result = executeProposal(makeCtx(), makeProposal("propose_create_hook", { name: "无埋设" }));
     expect(getEntity(temp.db, result.id as string)!.type).toBe("hook");
     expect(listRelations(temp.db, {}, 3, temp.dir).relations).toHaveLength(0);
@@ -231,7 +194,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_advance_hook → advance_hook：复合写（delta + advances）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const proposal = makeProposal("propose_advance_hook", { hook_id: hook.id, node_id: "ch-1", description: "第 12 章发现玉佩" });
     const result = executeProposal(makeCtx(), proposal);
@@ -241,7 +204,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_resolve_hook → resolve_hook：复合写（delta + resolves）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const result = executeProposal(makeCtx(), makeProposal("propose_resolve_hook", { hook_id: hook.id, node_id: "ch-1", description: "揭示真相" }));
     expect(result.id).toMatch(/^rel-/);
@@ -249,7 +212,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   });
 
   it("propose_abandon_hook → abandon_hook：delta 记 status=abandoned", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const result = executeProposal(makeCtx(), makeProposal("propose_abandon_hook", { hook_id: hook.id, description: "放弃这条线" }));
     expect(result.id).toMatch(/^delta-/);

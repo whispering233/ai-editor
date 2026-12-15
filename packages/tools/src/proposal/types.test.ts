@@ -1,67 +1,17 @@
 import { describe, expect, it } from "vitest";
-
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { createEntity, createRelation, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
-import { tempToolFixture } from "../test-support/index.js";
-import {
-  buildProposal,
-  checkProposalAborted,
-  refEntity,
-  refOutlineNode,
-  refOutlineNodeExists,
-  refRelation,
-  requireHook,
-  requireOutlineNode,
-  resolveEndpoint,
-  type ProposalReference,
-} from "./types.js";
+import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
+import { buildProposal, checkProposalAborted, refEntity, refOutlineNode, refOutlineNodeExists, refRelation, requireHook, requireOutlineNode, resolveEndpoint, type ProposalReference } from "./types.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-types-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "场景二", updated_at: T0 },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-}
-
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(temp.dir);
-  const node = findOutlineNode(tree, nodeId);
-  expect(node).toBeDefined();
-  node!.deleted = true;
-  node!.deleted_at = T0;
-  writeOutlineFile(temp.dir, tree);
 }
 
 const sampleRefs: ProposalReference[] = [
@@ -96,13 +46,13 @@ describe("引用快照辅助", () => {
   });
 
   it("refOutlineNode 用节点级 updated_at（版本引用）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const node = findOutlineNode(readOutlineFile(temp.dir), "ch-1")!;
     expect(refOutlineNode(node)).toEqual({ kind: "outline_node", id: "ch-1", updated_at: T0 });
   });
 
   it("refOutlineNodeExists 带 check \"exists\"（updated_at 仍保留供诊断）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const node = findOutlineNode(readOutlineFile(temp.dir), "vol-1")!;
     expect(refOutlineNodeExists(node)).toEqual({
       kind: "outline_node",
@@ -129,7 +79,7 @@ describe("resolveEndpoint（端点识别）", () => {
   });
 
   it("大纲节点 id → outline_node 类型 + 节点级快照", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const resolved = resolveEndpoint(makeCtx(), "ch-1");
     expect(resolved.type).toBe("outline_node");
     expect(resolved.ref).toEqual({ kind: "outline_node", id: "ch-1", updated_at: T0 });
@@ -141,23 +91,23 @@ describe("resolveEndpoint（端点识别）", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
     softDeleteEntity(temp.db, row.id, T0);
     expect(() => resolveEndpoint(makeCtx(), row.id)).toThrow(/不存在或已软删/);
-    writeOutlineFile(temp.dir, seedOutlineTree());
-    softDeleteNode("ch-1");
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
     expect(() => resolveEndpoint(makeCtx(), "ch-1")).toThrow(/不存在或已软删/);
   });
 });
 
 describe("requireOutlineNode（触发节点/父节点校验）", () => {
   it("存在且未软删 → 返回节点", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const node = requireOutlineNode(makeCtx(), "sc-1");
     expect(node.title).toBe("场景一");
   });
 
   it("不存在 / 已软删 → 抛错", () => {
     expect(() => requireOutlineNode(makeCtx(), "sc-999")).toThrow(/大纲节点不存在或已软删/);
-    writeOutlineFile(temp.dir, seedOutlineTree());
-    softDeleteNode("vol-1");
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
+    softDeleteNode({ dir: temp.dir, nodeId: "vol-1", now: T0 });
     expect(() => requireOutlineNode(makeCtx(), "vol-1")).toThrow(/大纲节点不存在或已软删/);
   });
 });

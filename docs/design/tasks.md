@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T01 tools 测试逐字 helper 收敛
-- **目标**：tools 测试中逐字相同的 `seedOutlineTree`（27/24/26 三族）与 `softDeleteNode`（7/8 两族）收敛到 `test-support` 模块，重复定义消失，测试行为与断言不变
-- **改动范围**：`packages/tools/src/test-support/**`、`packages/tools/src/**/*.test.ts`；不碰生产代码、不碰 db 副本、不改 `docs/design/build.md`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-tools test && pnpm lint` 通过；`comment-ledger` 守卫通过（新文件零注释、测试标题不带批次代号）
-  2. 只合并逐字相同族；`seedOutlineTree(t0)` 与 `softDeleteNode({ dir, nodeId, now })` 均 ≤2 参数；test-support 新文件每份 ≤80 行、导出 ≤2 参数、无布尔/枚举分支；`git diff --numstat` 本卡文件清单净减 > 0
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10、`docs/design/build.md`「测试装配（test-support）」
-
 ### T02 server 测试 helper 收敛
 - **目标**：server 测试逐字 helper（`readSseFrames`、`standardOutline`、`makeConfig`、`trySymlink`、`writeChapterText`、`threeFileSha256`、`waitFor`、`startNovelWorkspace`、`dbOf`）与 `createFauxEnv` / `createFauxModel` 公共定义收敛到 `test-support` 模块；断言、T0/T1 取值与 setup 时序不变
 - **改动范围**：`packages/server/src/test-support/**`、`packages/server/src/**/*.test.ts`（仅涉及上述 helper 的测试文件）；不改 server 生产代码、不改 `docs/design/build.md`
@@ -148,7 +138,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T01、T02、T03、T04、T05、T06、T07、T08、T09、T10、T11、T12、T13、T14
+- **依赖**：T02、T03、T04、T05、T06、T07、T08、T09、T10、T11、T12、T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报

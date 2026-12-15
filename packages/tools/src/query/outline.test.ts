@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
-
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { upsertDocument } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { MAX_OUTLINE_SEARCH_LIMIT, OUTLINE_SEARCH_SNIPPET_CHARS, runGetOutline, runGetOutlinePath, runSearchOutline } from "./outline.js";
 import type { OutlineViewNode, OutlineViewTree } from "./outline.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-outline-");
 
@@ -53,15 +52,6 @@ function seedTwoVolumes(): OutlineFileTree {
 
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(temp.dir);
-  const node = findOutlineNode(tree, nodeId);
-  expect(node).toBeDefined();
-  node!.deleted = true;
-  node!.deleted_at = T0;
-  writeOutlineFile(temp.dir, tree);
 }
 
 function allNodes(nodes: readonly OutlineViewNode[]): OutlineViewNode[] {
@@ -113,7 +103,7 @@ describe("get_outline", () => {
     writeOutlineFile(temp.dir, seedTwoVolumes());
     expect(() => runGetOutline(makeCtx(), { volume_id: "vol-404" })).toThrow(/卷不存在/);
     expect(() => runGetOutline(makeCtx(), { volume_id: "ch-1" })).toThrow(/卷不存在/);
-    softDeleteNode("vol-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "vol-2", now: T0 });
     expect(() => runGetOutline(makeCtx(), { volume_id: "vol-2" })).toThrow(/卷不存在/);
   });
 
@@ -121,7 +111,7 @@ describe("get_outline", () => {
     writeOutlineFile(temp.dir, seedTwoVolumes());
     writeChapterText("ch-1", "一二三");
     writeChapterText("ch-2", "一二");
-    softDeleteNode("ch-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-2", now: T0 });
     expect(runGetOutline(makeCtx()).children[0]!.stats).toEqual({
       chapterCount: 1,
       charCount: 3,
@@ -150,7 +140,7 @@ describe("get_outline", () => {
 
   it("软删节点整棵剔除（不返回回收站对象）", () => {
     writeOutlineFile(temp.dir, seedTwoVolumes());
-    softDeleteNode("ch-1");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
     const view = runGetOutline(makeCtx(), { depth: 3 });
     expect(view.children[0]!.children?.map((node) => node.id)).toEqual(["ch-2"]);
   });
@@ -177,10 +167,10 @@ describe("get_outline_path", () => {
 
   it("目标节点软删 → null（软删对象不可见）", () => {
     writeOutlineFile(temp.dir, seedTwoVolumes());
-    softDeleteNode("sc-1");
+    softDeleteNode({ dir: temp.dir, nodeId: "sc-1", now: T0 });
     expect(runGetOutlinePath(makeCtx(), { node_id: "sc-1" })).toBeNull();
     writeOutlineFile(temp.dir, seedTwoVolumes());
-    softDeleteNode("ch-1");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
     expect(runGetOutlinePath(makeCtx(), { node_id: "sc-2" })).toBeNull();
   });
 });
@@ -321,11 +311,11 @@ describe("search_outline", () => {
 
   it("软删章不出现（章号仍按 deriveChapterOrder 的号位，不因软删重排）", () => {
     writeOutlineFile(temp.dir, seedSearchTree());
-    softDeleteNode("ch-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-2", now: T0 });
     expect(runSearchOutline(makeCtx(), { status: "draft" }).items.map((item) => item.id)).toEqual(["ch-3", "ch-4"]);
     expect(runSearchOutline(makeCtx(), { query: "重铸" }).items[0].chapterNumber).toBe(3);
     writeOutlineFile(temp.dir, seedSearchTree());
-    softDeleteNode("vol-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "vol-2", now: T0 });
     expect(runSearchOutline(makeCtx(), { tags: ["主线"] }).items.map((item) => item.id)).toEqual(["ch-1"]);
   });
 

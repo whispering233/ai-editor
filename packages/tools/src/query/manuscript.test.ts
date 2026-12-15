@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import { findOutlineNode, readOutlineFile, upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { MAX_TEXT_PAGE_CHARS, MANUSCRIPT_SNIPPET_WINDOW_CHARS, MAX_MANUSCRIPT_SEARCH_HITS, runGetChapterText, runSearchManuscript } from "./manuscript.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-manuscript-");
 
@@ -48,15 +47,6 @@ function seedChapterText(chapterId: string, text: string): void {
     contentText: text,
     now: T0,
   });
-}
-
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(temp.dir);
-  const node = findOutlineNode(tree, nodeId);
-  expect(node).toBeDefined();
-  node!.deleted = true;
-  node!.deleted_at = T0;
-  writeOutlineFile(temp.dir, tree);
 }
 
 describe("get_chapter_text", () => {
@@ -124,7 +114,7 @@ describe("get_chapter_text", () => {
   it("节点不存在 / 已软删 → 抛错（章软删后正文不可读）", () => {
     expect(() => runGetChapterText(makeCtx(), { node_id: "ch-999" })).toThrow(/不存在或已软删/);
     seedChapterText("ch-2", "有正文但章已软删");
-    softDeleteNode("ch-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-2", now: T0 });
     expect(() => runGetChapterText(makeCtx(), { node_id: "ch-2" })).toThrow(/不存在或已软删/);
   });
 
@@ -248,11 +238,11 @@ describe("search_manuscript", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "断刃峡其一");
     seedChapterText("ch-2", "断刃峡其二");
-    softDeleteNode("ch-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-2", now: T0 });
     const result = runSearchManuscript(makeCtx(), { query: "断刃峡" });
     expect(result.items.map((item) => item.chapterId)).toEqual(["ch-1"]);
     expect(result.total).toBe(1);
-    softDeleteNode("vol-1");
+    softDeleteNode({ dir: temp.dir, nodeId: "vol-1", now: T0 });
     expect(runSearchManuscript(makeCtx(), { query: "断刃峡" })).toEqual({ items: [], total: 0 });
   });
 

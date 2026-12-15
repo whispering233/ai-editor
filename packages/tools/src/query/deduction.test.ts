@@ -1,16 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import {
-  findOutlineNode,
-  readOutlineFile,
-  upsertDocument,
-  writeOutlineFile,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
+import { upsertDocument, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { runGetDeductionMarks } from "./deduction.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-deduction-");
 
@@ -85,15 +78,6 @@ function seedChapterText(chapterId: string, text: string): void {
   });
 }
 
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(temp.dir);
-  const node = findOutlineNode(tree, nodeId);
-  expect(node).toBeDefined();
-  node!.deleted = true;
-  node!.deleted_at = T0;
-  writeOutlineFile(temp.dir, tree);
-}
-
 describe("get_deduction_marks", () => {
   beforeEach(() => {
     writeOutlineFile(temp.dir, seedOutlineTree());
@@ -106,8 +90,8 @@ describe("get_deduction_marks", () => {
 
   it("标记全部失效（不存在 id / 场景 / 软删章 / 软删卷下的章）→ 空结果（读侧过滤，不报错）", () => {
     seedProject(["ch-999", "sc-1", "vol-1", "ch-3", "ch-4"]);
-    softDeleteNode("ch-3");
-    softDeleteNode("vol-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-3", now: T0 });
+    softDeleteNode({ dir: temp.dir, nodeId: "vol-2", now: T0 });
     expect(runGetDeductionMarks(makeCtx())).toEqual({ marks: [], spans: [] });
   });
 
@@ -194,7 +178,7 @@ describe("get_deduction_marks", () => {
   });
 
   it("软删章不出现在 marks，也不出现在其它区间的 middle（编号仍按可见章先序）", () => {
-    softDeleteNode("ch-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-2", now: T0 });
     seedProject(["ch-1", "ch-3"]);
     const result = runGetDeductionMarks(makeCtx());
     expect(result.marks.map((m) => [m.node_id, m.chapter_number])).toEqual([

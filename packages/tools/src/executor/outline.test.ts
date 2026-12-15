@@ -1,43 +1,14 @@
 import { describe, expect, it } from "vitest";
-
-import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { executeCreateOutlineNode, executeDeleteNode, executeMoveNode } from "./outline.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, seedOutlineTree } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-outline-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "场景二", updated_at: T0 },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-}
 
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
@@ -60,7 +31,7 @@ function childrenOf(node: OutlineFileNode | undefined): OutlineFileNode[] {
 
 describe("create_outline_node", () => {
   it("写路径：parent_id 缺省挂根（volume 挂根），返回新 id（vol- 前缀）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const result = executeCreateOutlineNode(makeCtx(), makeProposal("propose_outline_node", { type: "volume", title: "第二卷" }));
     expect(result.id).toMatch(/^vol-/);
     expect(nodeOf(result.id as string)).toMatchObject({ type: "volume", title: "第二卷" });
@@ -69,7 +40,7 @@ describe("create_outline_node", () => {
   });
 
   it("scene 挂 chapter（显式 parent_id）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const result = executeCreateOutlineNode(makeCtx(), makeProposal("propose_outline_node", { type: "scene", title: "场景三", parent_id: "ch-1" }));
     expect(result.id).toMatch(/^sc-/);
     expect(childrenOf(nodeOf("ch-1")).map((c) => c.id)).toContain(result.id);
@@ -77,27 +48,27 @@ describe("create_outline_node", () => {
   });
 
   it("层级非法 → 抛错（scene 不能挂根/挂卷，严格三层）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() => executeCreateOutlineNode(makeCtx(), makeProposal("propose_outline_node", { type: "scene", title: "游离场景" }))).toThrow(/层级非法/);
     expect(() => executeCreateOutlineNode(makeCtx(), makeProposal("propose_outline_node", { type: "chapter", title: "章", parent_id: "ch-1" }))).toThrow(/层级非法/);
   });
 
   it("父节点不存在 → 抛错（PARENT_NOT_FOUND）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() => executeCreateOutlineNode(makeCtx(), makeProposal("propose_outline_node", { type: "chapter", title: "章", parent_id: "vol-999" }))).toThrow(/父节点不存在/);
   });
 });
 
 describe("move_node", () => {
   it("写路径：跨父移动 + order 重排，返回 previousParentId/newParentId", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const result = executeMoveNode(makeCtx(), makeProposal("propose_move_node", { node_id: "sc-2", parent_id: "ch-1", order: 0 }));
     expect(result).toMatchObject({ id: "sc-2", previousParentId: "ch-1", newParentId: "ch-1" });
     expect(childrenOf(nodeOf("ch-1")).map((c) => c.id)).toEqual(["sc-2", "sc-1"]);
   });
 
   it("移到 root（卷可挂根；章移回根 2026-09 起拒绝）", () => {
-    const tree = seedOutlineTree();
+    const tree = seedOutlineTree(T0);
     tree.children.push({ id: "vol-2", type: "volume", title: "第二卷", updated_at: T0, children: [] });
     writeOutlineFile(temp.dir, tree);
     const result = executeMoveNode(makeCtx(), makeProposal("propose_move_node", { node_id: "vol-2", parent_id: "root", order: 0 }));
@@ -107,20 +78,20 @@ describe("move_node", () => {
   });
 
   it("order 越界 clamp（拖拽边界宽松处理，db 语义）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     executeMoveNode(makeCtx(), makeProposal("propose_move_node", { node_id: "sc-1", parent_id: "ch-1", order: 99 }));
     expect(childrenOf(nodeOf("ch-1")).map((c) => c.id)).toEqual(["sc-2", "sc-1"]);
   });
 
   it("节点不存在 → 抛错", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() => executeMoveNode(makeCtx(), makeProposal("propose_move_node", { node_id: "sc-999", parent_id: "ch-1", order: 0 }))).toThrow(/大纲节点不存在/);
   });
 });
 
 describe("delete_node", () => {
   it("写路径：软删 + 递归子树，本体保留（deleted 标记）可回收站还原", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const result = executeDeleteNode(makeCtx(), makeProposal("propose_delete_node", { node_id: "ch-1" }));
     expect(result).toMatchObject({ id: "ch-1", deleted: true, cascadedChildren: 2 });
     const tree = readOutlineFile(temp.dir);
@@ -130,7 +101,7 @@ describe("delete_node", () => {
   });
 
   it("节点不存在 → 抛错", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() => executeDeleteNode(makeCtx(), makeProposal("propose_delete_node", { node_id: "sc-999" }))).toThrow(/大纲节点不存在/);
   });
 });

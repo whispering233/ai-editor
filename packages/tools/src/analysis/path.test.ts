@@ -5,7 +5,7 @@ import type { ToolContext } from "../context.js";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runTracePlotPaths } from "./path.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-path-");
 
@@ -64,14 +64,6 @@ function addEdge(source: string, target: string): void {
     { sourceType: "outline_node", sourceId: source, targetType: "outline_node", targetId: target, relationType: "plot_edge" },
     temp.dir,
   );
-}
-
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(temp.dir);
-  const node = findOutlineNode(tree, nodeId)!;
-  node.deleted = true;
-  node.deleted_at = T0;
-  writeOutlineFile(temp.dir, tree);
 }
 
 describe("trace_plot_paths 树路径", () => {
@@ -148,7 +140,7 @@ describe("trace_plot_paths risk_factors", () => {
     expect(result.paths[0].nodes).toHaveLength(4);
     expect(result.paths[0].risk_factors).toEqual(expect.arrayContaining([expect.stringContaining("路径过长")]));
 
-    softDeleteNode("ch-1");
+    softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
     const withSoft = runTracePlotPaths(makeCtx(), { from_node_id: "vol-1", to_node_id: "sc-1" })!;
     expect(withSoft.paths[0].nodes.map((n) => n.id)).toEqual(["vol-1", "ch-1", "sc-1"]);
     expect(withSoft.paths[0].risk_factors).toEqual(expect.arrayContaining([expect.stringContaining("已软删节点")]));
@@ -159,7 +151,7 @@ describe("trace_plot_paths 边界", () => {
   it("from/to 不存在或已软删 → null；signal 已中止 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     expect(runTracePlotPaths(makeCtx(), { from_node_id: "sc-999", to_node_id: "sc-1" })).toBeNull();
-    softDeleteNode("sc-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "sc-2", now: T0 });
     expect(runTracePlotPaths(makeCtx(), { from_node_id: "sc-1", to_node_id: "sc-2" })).toBeNull();
 
     const controller = new AbortController();

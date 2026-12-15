@@ -1,51 +1,21 @@
 import { describe, expect, it } from "vitest";
-
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { createRelation } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runQueryRelationships } from "./relation.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "场景二", updated_at: T0 },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-}
 
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 function seedBase(): { charA: string; charB: string } {
-  writeOutlineFile(temp.dir, seedOutlineTree());
+  writeOutlineFile(temp.dir, seedOutlineTree(T0));
   const charA = createEntity(temp.db, { type: "character", name: "阿强" }).id;
   const charB = createEntity(temp.db, { type: "character", name: "阿珍" }).id;
   createRelation(
@@ -54,15 +24,6 @@ function seedBase(): { charA: string; charB: string } {
     temp.dir,
   );
   return { charA, charB };
-}
-
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(temp.dir);
-  const node = findOutlineNode(tree, nodeId);
-  expect(node).toBeDefined();
-  node!.deleted = true;
-  node!.deleted_at = T0;
-  writeOutlineFile(temp.dir, tree);
 }
 
 describe("query_relationships depth=1", () => {
@@ -106,7 +67,7 @@ describe("query_relationships depth=1", () => {
       { sourceType: "character", sourceId: charA, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" },
       temp.dir,
     );
-    softDeleteNode("sc-1");
+    softDeleteNode({ dir: temp.dir, nodeId: "sc-1", now: T0 });
     const result = runQueryRelationships(makeCtx(), { depth: 1 });
     expect(result.relations.map((r) => r.relationType)).toEqual(["ally"]);
   });
@@ -114,7 +75,7 @@ describe("query_relationships depth=1", () => {
 
 describe("query_relationships depth=2/3", () => {
   it("depth=3 全量路径：多跳链结构（nodes/edges）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
     const b = createEntity(temp.db, { type: "character", name: "阿珍" }).id;
     const c = createEntity(temp.db, { type: "character", name: "阿刚" }).id;
@@ -136,7 +97,7 @@ describe("query_relationships depth=2/3", () => {
   });
 
   it("k 跳路径同样过滤软删端点（BFS 图可见性）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
     const b = createEntity(temp.db, { type: "character", name: "阿珍" }).id;
     const c = createEntity(temp.db, { type: "character", name: "阿刚" }).id;

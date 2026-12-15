@@ -1,41 +1,14 @@
 import { describe, expect, it } from "vitest";
-
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { createEntity, getRelation } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { executeAddRelation, executeRemoveRelation } from "./relation.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: T0 }],
-          },
-        ],
-      },
-    ],
-  };
-}
 
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
@@ -65,7 +38,7 @@ describe("add_relation", () => {
   });
 
   it("大纲节点端点 + metadata 透传", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const result = executeAddRelation(
       makeCtx(),
@@ -99,7 +72,7 @@ describe("add_relation", () => {
   });
 
   it("伏笔关系源端仅章：executor 直写 db 也拦——非章节点/实体源端均拒", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const ok = executeAddRelation(
@@ -140,7 +113,7 @@ describe("add_relation", () => {
   });
 
   it("写入不变式（执行器直写也绕不过）：第二个时间点挂同一事件 → 抛错（occurs_at 1:n）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const tp1 = createEntity(temp.db, { type: "timepoint", name: "子时" });
     const tp2 = createEntity(temp.db, { type: "timepoint", name: "丑时" });
     const ev = createEntity(temp.db, { type: "event", name: "入门" });

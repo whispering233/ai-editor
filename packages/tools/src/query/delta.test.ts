@@ -1,66 +1,28 @@
 import { describe, expect, it } from "vitest";
-
-import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import type { DeltaChange } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { createEntity } from "@whispering233/ai-editor-db";
 import { insertDelta } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runComputeState, runGetDeltaHistory } from "./delta.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-delta-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "场景二", updated_at: T0 },
-            ],
-          },
-        ],
-      },
-    ],
-  };
-}
 
 function makeCtx(): ToolContext {
   return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
 }
 
 function seedBase(initialData: Record<string, unknown> = {}): { charA: string } {
-  writeOutlineFile(temp.dir, seedOutlineTree());
+  writeOutlineFile(temp.dir, seedOutlineTree(T0));
   const charA = createEntity(temp.db, { type: "character", name: "阿强", data: initialData }).id;
   return { charA };
 }
 
 function addDelta(nodeId: string, targetId: string, changes: DeltaChange[], description: string): void {
   insertDelta(temp.db, { nodeId, targetType: "character", targetId, changes, description });
-}
-
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(temp.dir);
-  const node = findOutlineNode(tree, nodeId);
-  expect(node).toBeDefined();
-  node!.deleted = true;
-  node!.deleted_at = T0;
-  writeOutlineFile(temp.dir, tree);
 }
 
 describe("compute_state", () => {
@@ -150,7 +112,7 @@ describe("get_delta_history", () => {
     expect(records.map((r) => r.description)).toEqual(["卷级"]);
 
     temp.db.prepare("UPDATE delta_records SET deleted_at = NULL WHERE id = ?").run(scDelta.id);
-    softDeleteNode("sc-1");
+    softDeleteNode({ dir: temp.dir, nodeId: "sc-1", now: T0 });
     records = runGetDeltaHistory(makeCtx(), { target_type: "character", target_id: charA });
     expect(records.map((r) => r.description)).toEqual(["卷级"]);
   });
@@ -171,7 +133,7 @@ describe("get_delta_history", () => {
     const nodeRecords = runGetDeltaHistory(makeCtx(), { target_type: "outline_node", target_id: "sc-2" });
     expect(nodeRecords).toHaveLength(1);
     expect(nodeRecords[0].targetName).toBe("场景二");
-    softDeleteNode("sc-2");
+    softDeleteNode({ dir: temp.dir, nodeId: "sc-2", now: T0 });
     expect(runGetDeltaHistory(makeCtx(), { target_type: "outline_node", target_id: "sc-2" })).toEqual([]);
   });
 
