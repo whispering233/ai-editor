@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T14 客户端 store/chat 测试 setup 收口
-- **目标**：client store 测试 reset 改用 `getInitialState()`，chat-panel 测试 tool/html fixture 与少量同构用例表化，覆盖不降，净减 > 0。
-- **改动范围**：`packages/client/src/stores/chat.test.ts`、`stores/project.test.ts`、`stores/cloud.test.ts`、`components/chat/chat-panel.test.tsx`。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过。
-  3. reset 字段与各 store 初始态逐项一致；`PROPOSAL_TYPE_LABELS`、SSE 协议映射与 tool fixture 参数逐项保留；无新增注释。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11。
-
 ### T15 客户端 character/settings/antd 测试整理
 - **目标**：character-detail render helper、settings wiring 表化与 antd-tokens 颜色段合表，覆盖不降，净减 > 0。
 - **改动范围**：`packages/client/src/components/character/character-detail.test.tsx`、`components/settings/settings-snapshot-wiring.test.ts`、`components/antd-tokens.test.ts`。
@@ -86,7 +75,7 @@
 ### T21 跨包重复 import 合并（收口前）
 - **目标**：合并 `packages/*/src` 中同一模块的多条重复 `import` 语句，不改变任何逻辑/类型/行为，净减 > 0。
 - **改动范围**：`packages/*/src/**/*.{ts,tsx}`（仅同一模块重复 import 语句合并）；不改 `docs/`、测试断言与 `dist`。
-- **依赖**：T05–T20
+- **依赖**：T15–T20
 - **验收**：
   1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
   2. `pnpm -r build && pnpm typecheck && pnpm lint && pnpm -r --workspace-concurrency=1 test` 通过（Windows 既有平台红按 `docs/design/build.md` 逐条记录、不新增红）。
