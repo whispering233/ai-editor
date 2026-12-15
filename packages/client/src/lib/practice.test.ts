@@ -34,54 +34,48 @@ describe("savePracticeDraft（稿件保存动作）", () => {
     expect(onFailed).not.toHaveBeenCalled();
   });
 
-  it("服务端失败 → **返回 false**（本次未保存）+ 错误码/文案原样交给 onFailed，不抛错", async () => {
-    mockedSave.mockRejectedValue(new ApiError("VALIDATION_ERROR", "参数校验失败"));
+  it.each([
+    [
+      "服务端失败 → **返回 false**（本次未保存）+ 错误码/文案原样交给 onFailed，不抛错",
+      new ApiError("VALIDATION_ERROR", "参数校验失败"),
+      "ps-1",
+      "超长稿",
+      { code: "VALIDATION_ERROR", message: "参数校验失败" },
+    ],
+    [
+      "样本已不存在（404）→ 仍返回 false 且码透传（页面据此切 404 态）",
+      new ApiError("PRACTICE_NOT_FOUND", "练习样本不存在"),
+      "ps-gone",
+      "",
+      { code: "PRACTICE_NOT_FOUND", message: "练习样本不存在" },
+    ],
+    [
+      "网络层失败（非 ApiError）→ 返回 false + CLIENT_NETWORK_ERROR 兜底文案",
+      new TypeError("fetch failed"),
+      "ps-1",
+      "稿",
+      { code: "CLIENT_NETWORK_ERROR", message: "保存失败，请重试" },
+    ],
+  ])("%s", async (_title, failure, sampleId, draft, expected) => {
+    mockedSave.mockRejectedValue(failure);
     const onSaved = vi.fn();
     const onFailed = vi.fn();
     await expect(
-      savePracticeDraft({ sampleId: "ps-1", draft: "超长稿", onSaved, onFailed }),
+      savePracticeDraft({ sampleId, draft, onSaved, onFailed }),
     ).resolves.toBe(false);
     expect(onSaved).not.toHaveBeenCalled();
-    expect(onFailed).toHaveBeenCalledWith({ code: "VALIDATION_ERROR", message: "参数校验失败" });
-  });
-
-  it("样本已不存在（404）→ 仍返回 false 且码透传（页面据此切 404 态）", async () => {
-    mockedSave.mockRejectedValue(new ApiError("PRACTICE_NOT_FOUND", "练习样本不存在"));
-    const onFailed = vi.fn();
-    await expect(
-      savePracticeDraft({ sampleId: "ps-gone", draft: "", onSaved: vi.fn(), onFailed }),
-    ).resolves.toBe(false);
-    expect(onFailed).toHaveBeenCalledWith({ code: "PRACTICE_NOT_FOUND", message: "练习样本不存在" });
-  });
-
-  it("网络层失败（非 ApiError）→ 返回 false + CLIENT_NETWORK_ERROR 兜底文案", async () => {
-    mockedSave.mockRejectedValue(new TypeError("fetch failed"));
-    const onFailed = vi.fn();
-    await expect(
-      savePracticeDraft({ sampleId: "ps-1", draft: "稿", onSaved: vi.fn(), onFailed }),
-    ).resolves.toBe(false);
-    expect(onFailed).toHaveBeenCalledWith({
-      code: "CLIENT_NETWORK_ERROR",
-      message: "保存失败，请重试",
-    });
+    expect(onFailed).toHaveBeenCalledWith(expected);
   });
 });
 
 describe("practiceSampleStatus（样本状态徽标三态）", () => {
-  it("都没写 → 未写稿（新建样本的初始态）", () => {
-    expect(practiceSampleStatus({ hasDraft: false, hasFeedback: false })).toBe("未写稿");
-  });
-
-  it("有稿无卡 → 待点评", () => {
-    expect(practiceSampleStatus({ hasDraft: true, hasFeedback: false })).toBe("待点评");
-  });
-
-  it("有卡 → 已点评（优先级高于有稿：有点评必然有稿）", () => {
-    expect(practiceSampleStatus({ hasDraft: true, hasFeedback: true })).toBe("已点评");
-  });
-
-  it("只认 hasFeedback：稿为空但卡在（异常组合）也显示已点评，不因缺稿退成未写稿", () => {
-    expect(practiceSampleStatus({ hasDraft: false, hasFeedback: true })).toBe("已点评");
+  it.each([
+    ["都没写 → 未写稿（新建样本的初始态）", false, false, "未写稿"],
+    ["有稿无卡 → 待点评", true, false, "待点评"],
+    ["有卡 → 已点评（优先级高于有稿：有点评必然有稿）", true, true, "已点评"],
+    ["只认 hasFeedback：稿为空但卡在（异常组合）也显示已点评，不因缺稿退成未写稿", false, true, "已点评"],
+  ])("%s", (_title, hasDraft, hasFeedback, expected) => {
+    expect(practiceSampleStatus({ hasDraft, hasFeedback })).toBe(expected);
   });
 });
 

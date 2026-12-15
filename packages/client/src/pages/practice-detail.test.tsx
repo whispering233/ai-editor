@@ -71,23 +71,24 @@ function buttonHtml(html: string, label: string): string {
   return html.slice(html.lastIndexOf("<button", index), html.indexOf("</button>", index));
 }
 
-describe("页头（片段说明 → 标题；作品名 + 作家名 → 说明行）", () => {
-  it("片段说明非空 → 标题 = 片段说明（去首尾空白）+ `truncateTitle`", () => {
-    const html = renderHtml(
-      <PracticeHeader detail={{ ...DETAIL, excerptLabel: "  结尾一段  " }} author={JIANGNAN} />,
-    );
-    expect(html).toContain("结尾一段");
-    expect(html).not.toContain("结尾一段  ");
-    expect(html).toContain("truncate");
-  });
+function expectContains(actual: string, fragments: string[]): void {
+  for (const fragment of fragments) expect(actual, fragment).toContain(fragment);
+}
 
-  it("片段说明留空 → 标题回作品名（不再有旧「文风目标 / 我的观察」行）", () => {
+function expectMissing(actual: string, fragments: string[]): void {
+  for (const fragment of fragments) expect(actual, fragment).not.toContain(fragment);
+}
+
+describe("页头（片段说明 → 标题；作品名 + 作家名 → 说明行）", () => {
+  it.each([
+    ["片段说明非空 → 标题 = 片段说明（去首尾空白）+ `truncateTitle`", "  结尾一段  ", ["结尾一段", "truncate"], ["结尾一段  "]],
+    ["片段说明留空 → 标题回作品名（不再有旧「文风目标 / 我的观察」行）", "   ", [WORK.name], ["文风目标", "我的观察"]],
+  ])("%s", (_title, excerptLabel, expected, forbidden) => {
     const html = renderHtml(
-      <PracticeHeader detail={{ ...DETAIL, excerptLabel: "   " }} author={JIANGNAN} />,
+      <PracticeHeader detail={{ ...DETAIL, excerptLabel }} author={JIANGNAN} />,
     );
-    expect(html).toContain(WORK.name);
-    expect(html).not.toContain("文风目标");
-    expect(html).not.toContain("我的观察");
+    expectContains(html, expected);
+    expectMissing(html, forbidden);
   });
 
   it("说明行 = 作品名 + 作家名（作品名兜底走 shared「其他」文案）", () => {
@@ -117,8 +118,7 @@ describe("页头（片段说明 → 标题；作品名 + 作家名 → 说明行
         action={<button type="button">探针</button>}
       />,
     );
-    expect(html).toContain("探针");
-    expect(html).toContain("ml-auto");
+    expectContains(html, ["探针", "ml-auto"]);
     expect(renderHtml(<PracticeHeader detail={DETAIL} author={JIANGNAN} />)).not.toContain("探针");
   });
 });
@@ -136,8 +136,7 @@ describe("练习页三段（范文 → 我的稿 → 点评卡）", () => {
 
   it("范文只读：文本在 `whitespace-pre-wrap` 的文本节点里，唯一 `textarea` 是我的稿（不给编辑入口）", () => {
     const html = render();
-    expect(html).toContain("明海出家已经四年了。");
-    expect(html).toContain("whitespace-pre-wrap");
+    expectContains(html, ["明海出家已经四年了。", "whitespace-pre-wrap"]);
     const areas = textareas(html);
     expect(areas).toHaveLength(1);
     expect(areas[0]).not.toContain("明海出家已经四年了。");
@@ -147,27 +146,19 @@ describe("练习页三段（范文 → 我的稿 → 点评卡）", () => {
     const html = render();
     const area = textareas(html)[0];
     expect(area).toContain(`maxLength="${MAX_PRACTICE_DRAFT_CHARS}"`);
-    expect(html).toContain("他进城已经四年了。");
-    expect(html).toContain(`最多 ${MAX_PRACTICE_DRAFT_CHARS} 字`);
+    expectContains(html, ["他进城已经四年了。", `最多 ${MAX_PRACTICE_DRAFT_CHARS} 字`]);
   });
 
   it("我的稿的字体 / 字号 / 行高来自 `--writing-*`：按非默认偏好断言，且不引 `--paper-bg`", () => {
     const html = render();
-    expect(html).toContain("--writing-font-size:20px");
-    expect(html).toContain("--writing-line-height:1.8");
-    expect(html).toContain("--writing-font:");
-    expect(html).toContain("font-size:var(--writing-font-size)");
-    expect(html).toContain("font-family:var(--writing-font)");
-    expect(html).toContain("line-height:var(--writing-line-height)");
-    expect(html).not.toContain("--paper-bg");
-    expect(html).not.toContain("paper-cream");
+    expectContains(html, ["--writing-font-size:20px", "--writing-line-height:1.8", "--writing-font:", "font-size:var(--writing-font-size)", "font-family:var(--writing-font)", "line-height:var(--writing-line-height)"]);
+    expectMissing(html, ["--paper-bg", "paper-cream"]);
   });
 
   it("保存态：页内「保存」按钮恒在；四态文案各按 `saveState` 画（idle 不画）", () => {
     const idle = render();
     expect(idle).toMatch(/保\s*存/);
-    expect(idle).not.toContain("保存中…");
-    expect(idle).not.toContain("编辑中…");
+    expectMissing(idle, ["保存中…", "编辑中…"]);
     expect(render({ saveState: "pending" })).toContain("编辑中…");
     expect(render({ saveState: "saving" })).toContain("保存中…");
     const saved = render({ saveState: "saved", savedAt: new Date(2026, 9, 1, 9, 5) });
@@ -213,22 +204,18 @@ describe("点评卡渲染", () => {
         feedback: { dimensions: [DIMENSION], summary: "整体克制，稳" } as PracticeFeedbackCard,
       },
     });
-    expect(html).toContain("整体克制，稳");
-    expect(html).toContain("句长节奏");
+    expectContains(html, ["整体克制，稳", "句长节奏"]);
     for (const label of ["范文特征", "你的写法", "引用", "建议"]) {
       expect(html, label).toContain(label);
     }
-    expect(html).toContain("短句为主");
-    expect(html).toContain("句子偏长");
-    expect(html).toContain("把长句拆开");
+    expectContains(html, ["短句为主", "句子偏长", "把长句拆开"]);
   });
 
   it("内层 snake_case 字段被消费：引用以 `「」` 列出，范文侧在前、我的稿侧在后（不做原文高亮）", () => {
     const html = render({
       detail: { ...DETAIL, feedback: { dimensions: [DIMENSION] } as PracticeFeedbackCard },
     });
-    expect(html).toContain("范文「明海出家已经四年了。」");
-    expect(html).toContain("我的稿「他进城已经四年了。」");
+    expectContains(html, ["范文「明海出家已经四年了。」", "我的稿「他进城已经四年了。」"]);
     expect(html.indexOf("范文「")).toBeLessThan(html.indexOf("我的稿「"));
     expect(html).not.toContain("<mark");
   });
@@ -253,8 +240,7 @@ describe("点评卡渲染", () => {
         feedback: { dimensions: [{ advice: "多读" }] } as PracticeFeedbackCard,
       },
     });
-    expect(html).toContain("维度 1");
-    expect(html).toContain("多读");
+    expectContains(html, ["维度 1", "多读"]);
   });
 });
 
@@ -275,9 +261,7 @@ describe("「让 AI 点评」的可点性（按下后由容器发消息，见 st
 describe("整页状态（页头常驻 + 404 / 加载失败）", () => {
   it("容器首帧 = 页头常驻模板 + 骨架（详情未到，不白屏）", () => {
     const html = renderHtml(<PracticeDetail sampleId="ps-1" />);
-    expect(html).toContain("flex h-full min-h-0 flex-col");
-    expect(html).toContain("flex min-h-0 flex-1 flex-col overflow-y-auto");
-    expect(html).toContain("练习");
+    expectContains(html, ["flex h-full min-h-0 flex-col", "flex min-h-0 flex-1 flex-col overflow-y-auto", "练习"]);
   });
 
   it("样本不存在 / 已删除 → 可读错误态 + 返回列表（不白屏）", () => {
@@ -288,8 +272,7 @@ describe("整页状态（页头常驻 + 404 / 加载失败）", () => {
 
   it("加载失败 → 服务端文案 + 重试", () => {
     const html = renderHtml(<PracticeLoadFailure message="练习样本不存在" onRetry={() => {}} />);
-    expect(html).toContain("练习样本加载失败");
-    expect(html).toContain("练习样本不存在");
+    expectContains(html, ["练习样本加载失败", "练习样本不存在"]);
     expect(html).toMatch(/重\s*试/);
   });
 });

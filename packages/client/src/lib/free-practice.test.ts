@@ -82,39 +82,35 @@ describe("saveFreeDraft（稿件保存动作）", () => {
     expect(onFailed).not.toHaveBeenCalled();
   });
 
-  it("服务端失败 → **返回 false**（本次未保存）+ 错误码/文案原样交给 onFailed，不抛错", async () => {
-    mockedSave.mockRejectedValue(new ApiError("VALIDATION_ERROR", "参数校验失败"));
+  it.each([
+    [
+      "服务端失败 → **返回 false**（本次未保存）+ 错误码/文案原样交给 onFailed，不抛错",
+      new ApiError("VALIDATION_ERROR", "参数校验失败"),
+      "pf-1",
+      "超长稿",
+      { code: "VALIDATION_ERROR", message: "参数校验失败" },
+    ],
+    [
+      "篇已不存在（404）→ 仍返回 false 且码透传（页面据此切 404 态）",
+      new ApiError("PRACTICE_NOT_FOUND", "自由练习不存在"),
+      "pf-gone",
+      "",
+      { code: "PRACTICE_NOT_FOUND", message: "自由练习不存在" },
+    ],
+    [
+      "网络层失败（非 ApiError）→ 返回 false + CLIENT_NETWORK_ERROR 兜底文案",
+      new TypeError("fetch failed"),
+      "pf-1",
+      "稿",
+      { code: "CLIENT_NETWORK_ERROR", message: "保存失败，请重试" },
+    ],
+  ])("%s", async (_title, failure, pieceId, draft, expected) => {
+    mockedSave.mockRejectedValue(failure);
     const onSaved = vi.fn();
     const onFailed = vi.fn();
-    await expect(
-      saveFreeDraft({ pieceId: "pf-1", draft: "超长稿", onSaved, onFailed }),
-    ).resolves.toBe(false);
+    await expect(saveFreeDraft({ pieceId, draft, onSaved, onFailed })).resolves.toBe(false);
     expect(onSaved).not.toHaveBeenCalled();
-    expect(onFailed).toHaveBeenCalledWith({ code: "VALIDATION_ERROR", message: "参数校验失败" });
-  });
-
-  it("篇已不存在（404）→ 仍返回 false 且码透传（页面据此切 404 态）", async () => {
-    mockedSave.mockRejectedValue(new ApiError("PRACTICE_NOT_FOUND", "自由练习不存在"));
-    const onFailed = vi.fn();
-    await expect(
-      saveFreeDraft({ pieceId: "pf-gone", draft: "", onSaved: vi.fn(), onFailed }),
-    ).resolves.toBe(false);
-    expect(onFailed).toHaveBeenCalledWith({
-      code: "PRACTICE_NOT_FOUND",
-      message: "自由练习不存在",
-    });
-  });
-
-  it("网络层失败（非 ApiError）→ 返回 false + CLIENT_NETWORK_ERROR 兜底文案", async () => {
-    mockedSave.mockRejectedValue(new TypeError("fetch failed"));
-    const onFailed = vi.fn();
-    await expect(
-      saveFreeDraft({ pieceId: "pf-1", draft: "稿", onSaved: vi.fn(), onFailed }),
-    ).resolves.toBe(false);
-    expect(onFailed).toHaveBeenCalledWith({
-      code: "CLIENT_NETWORK_ERROR",
-      message: "保存失败，请重试",
-    });
+    expect(onFailed).toHaveBeenCalledWith(expected);
   });
 });
 

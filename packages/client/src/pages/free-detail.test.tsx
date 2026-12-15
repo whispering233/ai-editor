@@ -68,18 +68,22 @@ function buttonHtml(html: string, label: string): string {
   return html.slice(html.lastIndexOf("<button", index), html.indexOf("</button>", index));
 }
 
-describe("页头（题目 → 标题；空题 → 「待出题」）", () => {
-  it("题目非空 → 标题 = 题目（去首尾空白）+ `truncateTitle`", () => {
-    const html = renderHtml(<FreeHeader detail={{ ...DETAIL, topic: "  写一段雨夜的告别  " }} />);
-    expect(html).toContain("写一段雨夜的告别");
-    expect(html).not.toContain("写一段雨夜的告别  ");
-    expect(html).toContain("truncate");
-  });
+function expectContains(actual: string, fragments: string[]): void {
+  for (const fragment of fragments) expect(actual, fragment).toContain(fragment);
+}
 
-  it("空题 → 标题 = 「待出题」（不带括号，同 DESIGN.md §自由练习详情）", () => {
-    const html = renderHtml(<FreeHeader detail={{ ...DETAIL, topic: "   " }} />);
-    expect(html).toContain("待出题");
-    expect(html).not.toContain("（待出题）");
+function expectMissing(actual: string, fragments: string[]): void {
+  for (const fragment of fragments) expect(actual, fragment).not.toContain(fragment);
+}
+
+describe("页头（题目 → 标题；空题 → 「待出题」）", () => {
+  it.each([
+    ["题目非空 → 标题 = 题目（去首尾空白）+ `truncateTitle`", "  写一段雨夜的告别  ", ["写一段雨夜的告别", "truncate"], ["写一段雨夜的告别  "]],
+    ["空题 → 标题 = 「待出题」（不带括号，同 DESIGN.md §自由练习详情）", "   ", ["待出题"], ["（待出题）"]],
+  ])("%s", (_title, topic, expected, forbidden) => {
+    const html = renderHtml(<FreeHeader detail={{ ...DETAIL, topic }} />);
+    expectContains(html, expected);
+    expectMissing(html, forbidden);
   });
 
   it("详情未到（首帧）→ 只挂「自由练习」标题", () => {
@@ -92,8 +96,7 @@ describe("页头（题目 → 标题；空题 → 「待出题」）", () => {
     const html = renderHtml(
       <FreeHeader detail={DETAIL} action={<button type="button">探针</button>} />,
     );
-    expect(html).toContain("探针");
-    expect(html).toContain("ml-auto");
+    expectContains(html, ["探针", "ml-auto"]);
     expect(renderHtml(<FreeHeader detail={DETAIL} />)).not.toContain("探针");
   });
 });
@@ -111,10 +114,7 @@ describe("详情三段（题目卡 → 我的稿 → 点评卡）", () => {
 
   it("题目卡只读：题目与写作要求在文本节点里，唯一 `textarea` 是我的稿", () => {
     const html = render();
-    expect(html).toContain("写一段雨夜的告别");
-    expect(html).toContain("写作要求");
-    expect(html).toContain("三百字以内，第一人称。");
-    expect(html).toContain("whitespace-pre-wrap");
+    expectContains(html, ["写一段雨夜的告别", "写作要求", "三百字以内，第一人称。", "whitespace-pre-wrap"]);
     const areas = textareas(html);
     expect(areas).toHaveLength(1);
     expect(areas[0]).not.toContain("写一段雨夜的告别");
@@ -128,28 +128,20 @@ describe("详情三段（题目卡 → 我的稿 → 点评卡）", () => {
   it("我的稿 = 纯文本 TextArea（列的是稿件）+ 上限取自 shared 常量（字数提示同源，不复述数字）", () => {
     const html = render();
     const area = textareas(html)[0];
-    expect(area).toContain(`maxLength="${MAX_PRACTICE_DRAFT_CHARS}"`);
-    expect(area).toContain("雨下了一夜，我们没有说再见。");
+    expectContains(area, [`maxLength="${MAX_PRACTICE_DRAFT_CHARS}"`, "雨下了一夜，我们没有说再见。"]);
     expect(html).toContain(`最多 ${MAX_PRACTICE_DRAFT_CHARS} 字`);
   });
 
   it("我的稿的字体 / 字号 / 行高来自 `--writing-*`：按非默认偏好断言，且不引 `--paper-bg`", () => {
     const html = render();
-    expect(html).toContain("--writing-font-size:20px");
-    expect(html).toContain("--writing-line-height:1.8");
-    expect(html).toContain("--writing-font:");
-    expect(html).toContain("font-size:var(--writing-font-size)");
-    expect(html).toContain("font-family:var(--writing-font)");
-    expect(html).toContain("line-height:var(--writing-line-height)");
-    expect(html).not.toContain("--paper-bg");
-    expect(html).not.toContain("paper-cream");
+    expectContains(html, ["--writing-font-size:20px", "--writing-line-height:1.8", "--writing-font:", "font-size:var(--writing-font-size)", "font-family:var(--writing-font)", "line-height:var(--writing-line-height)"]);
+    expectMissing(html, ["--paper-bg", "paper-cream"]);
   });
 
   it("保存态：页内「保存」按钮恒在；四态文案各按 `saveState` 画（idle 不画）", () => {
     const idle = render();
     expect(idle).toMatch(/保\s*存/);
-    expect(idle).not.toContain("保存中…");
-    expect(idle).not.toContain("编辑中…");
+    expectMissing(idle, ["保存中…", "编辑中…"]);
     expect(render({ saveState: "pending" })).toContain("编辑中…");
     expect(render({ saveState: "saving" })).toContain("保存中…");
     expect(render({ saveState: "saved", savedAt: new Date(2026, 9, 1, 9, 5) })).toContain(
@@ -167,9 +159,7 @@ describe("详情三段（题目卡 → 我的稿 → 点评卡）", () => {
 describe("空题态（引导一行 + [让 AI 出题]）", () => {
   it("空题 → 一行 `caption-text` 引导 + `[让 AI 出题]` 按钮", () => {
     const html = render({ detail: { ...DETAIL, topic: "", brief: "" } });
-    expect(html).toContain("这一篇还没有题目——让 AI 出一题，题目写好会显示在这里");
-    expect(html).toContain("text-muted-foreground");
-    expect(html).toContain("让 AI 出题");
+    expectContains(html, ["这一篇还没有题目——让 AI 出一题，题目写好会显示在这里", "text-muted-foreground", "让 AI 出题"]);
   });
 
   it("生成在途（streaming）→ 出题按钮禁点（发不出去，点了没反应）", () => {
@@ -221,24 +211,20 @@ describe("点评卡渲染（复用仿写页卡面，仅依据侧标签变「风�
         feedback: { dimensions: [DIMENSION], summary: "节奏偏松" } as PracticeFeedbackCard,
       },
     });
-    expect(html).toContain("节奏偏松");
-    expect(html).toContain("句长节奏");
+    expectContains(html, ["节奏偏松", "句长节奏"]);
     for (const label of ["风格特征", "你的写法", "引用", "建议"]) {
       expect(html, label).toContain(label);
     }
     expect(html).not.toContain("范文特征");
-    expect(html).toContain("短句为主");
-    expect(html).toContain("把长句拆开");
+    expectContains(html, ["短句为主", "把长句拆开"]);
   });
 
   it("引用以 `「」` 列出：依据侧引用带「风格说明」来源词、稿件侧带「我的稿」（不做原文高亮）", () => {
     const html = render({
       detail: { ...DETAIL, feedback: { dimensions: [DIMENSION] } as PracticeFeedbackCard },
     });
-    expect(html).toContain("我的稿「雨下了一夜，我们没有说再见。」");
-    expect(html).toContain("风格说明「少用修饰」");
-    expect(html).not.toContain("范文「");
-    expect(html).not.toContain("<mark");
+    expectContains(html, ["我的稿「雨下了一夜，我们没有说再见。」", "风格说明「少用修饰」"]);
+    expectMissing(html, ["范文「", "<mark"]);
   });
 });
 
@@ -251,15 +237,12 @@ describe("整页态（篇不存在 / 加载失败）", () => {
 
   it("加载失败 → 服务端文案 + 重试", () => {
     const html = renderHtml(<FreeLoadFailure message="网络异常" onRetry={() => {}} />);
-    expect(html).toContain("练习篇加载失败");
-    expect(html).toContain("网络异常");
+    expectContains(html, ["练习篇加载失败", "网络异常"]);
     expect(html).toMatch(/重\s*试/);
   });
 
   it("容器首帧 = 页头常驻模板 + 骨架（未加载不给三段）", () => {
     const html = renderHtml(<FreeDetail pieceId="pf-1" />);
-    expect(html).toContain("flex h-full min-h-0 flex-col");
-    expect(html).toContain("flex min-h-0 flex-1 flex-col overflow-y-auto");
-    expect(html).toContain("自由练习");
+    expectContains(html, ["flex h-full min-h-0 flex-col", "flex min-h-0 flex-1 flex-col overflow-y-auto", "自由练习"]);
   });
 });
