@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T08 shared/db 生产小内核收敛
-- **目标**：shared/node 映射与 db 级联/practice/迁移 JSON 小内核收编，行为不变，净减 > 0。
-- **改动范围**：`packages/shared/src/utils/mapping.ts`、`packages/db/src/queries/trash.ts`、`packages/db/src/queries/practice.ts`、`packages/db/src/migrations/004_setting_tags.ts`、`packages/db/src/migrations/007_character_ability_panel.ts`；不改公开包导出面与数据库结构。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-shared test && pnpm --filter @whispering233/ai-editor-db test && pnpm lint` 通过。
-  3. 保留映射字段顺序、事务内存在性检查、`updated_at` 与迁移幂等整文件重写语义；无新增注释。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11。
-
 ### T09 tools 生产小内核收敛
 - **目标**：tools 执行器参数守卫、分页切片、snippet/chapterStatus/hook 循环等小内核收编，行为与工具声明不变，净减 > 0。
 - **改动范围**：`packages/tools/src/executor/types.ts`、`packages/tools/src/query/practice.ts`、`query/manuscript.ts`、`query/reference.ts`、`query/outline.ts`、`packages/tools/src/analysis/hook.ts`、`packages/tools/src/index.ts`、`packages/tools/src/proposal/types.ts`；不改 schema 定义与公开导出。
