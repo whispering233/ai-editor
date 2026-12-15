@@ -1,5 +1,5 @@
 import { Button } from "antd";
-import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
+import { resolveWorkspaceKind, type BackupEntry } from "@whispering233/ai-editor-shared";
 import { useCloudStore } from "../../stores/cloud";
 import { useProjectStore } from "../../stores/project";
 import { BACKUP_KIND_LABELS, formatBackupStats, formatBackupTime, formatBytes } from "../../lib/backup";
@@ -11,6 +11,24 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { FieldError } from "@/components/ui/field-error";
+
+function backupLines(
+  entry: BackupEntry | null,
+  empty: string,
+  showStats: boolean,
+): { label: string; value: string }[] {
+  if (entry === null) return [{ label: "状态", value: empty }];
+  return [
+    { label: "时间", value: formatBackupTime(entry.createdAt) },
+    { label: "类型", value: BACKUP_KIND_LABELS[entry.kind] },
+    ...(entry.name !== undefined ? [{ label: "标签", value: entry.name }] : []),
+    { label: "设备", value: entry.device },
+    ...(showStats && entry.stats !== undefined
+      ? [{ label: "统计", value: formatBackupStats(entry.stats) }]
+      : []),
+    { label: "大小", value: formatBytes(entry.size) },
+  ];
+}
 
 function CompareColumn({
   title,
@@ -66,37 +84,11 @@ export function CloudConflictDialog() {
         <div className="mt-1 grid grid-cols-2 gap-3">
           <CompareColumn
             title="云端那份"
-            lines={
-              remote === null
-                ? [{ label: "状态", value: "（无法读取云端列表）" }]
-                : [
-                    { label: "时间", value: formatBackupTime(remote.createdAt) },
-                    { label: "类型", value: BACKUP_KIND_LABELS[remote.kind] },
-                    ...(remote.name !== undefined ? [{ label: "标签", value: remote.name }] : []),
-                    { label: "设备", value: remote.device },
-                ...(showStats && remote.stats !== undefined
-                  ? [{ label: "统计", value: formatBackupStats(remote.stats) }]
-                  : []),
-                { label: "大小", value: formatBytes(remote.size) },
-                  ]
-            }
+            lines={backupLines(remote, "（无法读取云端列表）", showStats)}
           />
           <CompareColumn
             title="本机最新份"
-            lines={
-              localLatest === null
-                ? [{ label: "状态", value: "（本机还没有备份）" }]
-                : [
-                    { label: "时间", value: formatBackupTime(localLatest.createdAt) },
-                    { label: "类型", value: BACKUP_KIND_LABELS[localLatest.kind] },
-                    ...(localLatest.name !== undefined ? [{ label: "标签", value: localLatest.name }] : []),
-                    { label: "设备", value: localLatest.device },
-                ...(showStats && localLatest.stats !== undefined
-                  ? [{ label: "统计", value: formatBackupStats(localLatest.stats) }]
-                  : []),
-                { label: "大小", value: formatBytes(localLatest.size) },
-                  ]
-            }
+            lines={backupLines(localLatest, "（本机还没有备份）", showStats)}
           />
         </div>
 
