@@ -6,17 +6,6 @@
 
 ## 当前
 
-### T17 客户端 HookPanel/Deduction/Timeline 同形 JSX 与页脚收敛
-- **目标**：三页内同形按钮/区块与 5 处合格弹窗页脚收敛到复用结构，视觉与交互不变，净减 > 0。
-- **改动范围**：`packages/client/src/pages/HookPanel.tsx`、`packages/client/src/pages/Deduction.tsx`、`packages/client/src/pages/Timeline.tsx`；不改页面外壳/几何与其他弹窗页脚。
-- **依赖**：无
-- **验收**：
-  1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
-  2. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过（含 `design-discipline`/`antd-tokens` 守卫）。
-  3. 只替换 5 处合格页脚（Deduction 2、HookPanel 创建 1、Timeline 2），保留 HookPanel 详情/生命周期/编辑例外；整页重载后浏览器核像素并核对提交含验证记录。
-- **回滚**：`git revert <sha>`；无数据迁移。
-- **参考**：`docs/research/21-code-metrics.md` §11、`docs/ui/DESIGN.md`（弹窗与页头几何）。
-
 ### T18 客户端 cloud-conflict-dialog / analysis-config-panel 同形字段收敛
 - **目标**：两个组件的重复字段行收成局部 helper，DOM/样式与设计契约不变，净减 > 0。
 - **改动范围**：`packages/client/src/components/settings/cloud-conflict-dialog.tsx`、`packages/client/src/components/analysis/analysis-config-panel.tsx`。
@@ -53,7 +42,7 @@
 ### T21 跨包重复 import 合并（收口前）
 - **目标**：合并 `packages/*/src` 中同一模块的多条重复 `import` 语句，不改变任何逻辑/类型/行为，净减 > 0。
 - **改动范围**：`packages/*/src/**/*.{ts,tsx}`（仅同一模块重复 import 语句合并）；不改 `docs/`、测试断言与 `dist`。
-- **依赖**：T17–T20
+- **依赖**：T18–T20
 - **验收**：
   1. 提交含新 commit 且 `git status` 干净；`git diff --numstat` 本卡文件净减 > 0。
   2. `pnpm -r build && pnpm typecheck && pnpm lint && pnpm -r --workspace-concurrency=1 test` 通过（Windows 既有平台红按 `docs/design/build.md` 逐条记录、不新增红）。
