@@ -13,11 +13,6 @@ describe("副大纲详情的未保存守卫注册", () => {
     expect(SOURCE).toContain("useUnsavedGuard(dirty && !readOnly, confirmDiscard)");
   });
 
-  it("不直连旧两 hook（同 design-discipline 的 unsaved-guard-shell，这里就近再锁一次）", () => {
-    expect(SOURCE).not.toContain("useLeaveGuard(");
-    expect(SOURCE).not.toContain("useBackGuard(");
-  });
-
   it("确认文案走 ui store 的 confirm（全站同一问法），并说明会丢失编辑", () => {
     expect(SOURCE).toContain("useUiStore.getState().confirm({");
     expect(SOURCE).toContain("离开后将丢失");

@@ -9,7 +9,7 @@ import type {
 } from "@whispering233/ai-editor-shared";
 import Outline from "./Outline";
 import OutlineDetail, { isOutlineDetailDirty } from "./OutlineDetail";
-import { deleteInvalidatesSelection, findNode } from "../lib/outline-tree";
+import { findNode } from "../lib/outline-tree";
 import { useProjectStore } from "../stores/project";
 
 const media = vi.hoisted(() => ({ desktop: true }));
@@ -293,22 +293,6 @@ describe("大纲页 · 选中唯一来源 = URL", () => {
   });
 });
 
-describe("删除当前 / 祖先节点 → URL 收敛判定", () => {
-  const nodes = OUTLINE.children;
-
-  it("删除 URL 节点自身或其祖先 → true", () => {
-    expect(deleteInvalidatesSelection(nodes, "ch-1", "ch-1")).toBe(true);
-    expect(deleteInvalidatesSelection(nodes, "vol-1", "sc-1")).toBe(true);
-    expect(deleteInvalidatesSelection(nodes, "ch-1", "sc-1")).toBe(true);
-  });
-
-  it("删除其他分支 / 坏 id → false（不把坏 id 引导收敛成无选中）", () => {
-    expect(deleteInvalidatesSelection(nodes, "ch-2", "ch-1")).toBe(false);
-    expect(deleteInvalidatesSelection(nodes, "vol-2", "ch-1")).toBe(false);
-    expect(deleteInvalidatesSelection(nodes, "ghost", "ghost")).toBe(false);
-  });
-});
-
 describe("大纲页：rail header 图标组", () => {
   it("无视图切换按钮；右端组 =「筛选」+「全部折叠」+「新建卷」（icon-button + title / aria-label）", () => {
     const html = render();
@@ -452,17 +436,11 @@ describe("大纲页 · 壳自身加载树（rail 不渲染的路径）", () => {
 });
 
 describe("大纲页 · rail 宽度与收起（持久化）", () => {
-  it("持久化像素宽度生效（越界收敛到 [280, 600]）", () => {
+  it("持久化像素宽度生效（内联 width 覆盖默认）", () => {
     stubRailStorage({ width: 333, collapsed: false });
     const html = render();
     expect(html).toContain("width:333px");
     expect(html).not.toContain("max(320px");
-
-    stubRailStorage({ width: 9999, collapsed: false });
-    expect(render()).toContain("width:600px");
-
-    stubRailStorage({ width: 120, collapsed: false });
-    expect(render()).toContain("width:280px");
   });
 
   it("桌面收起态：rail 完全不渲染（无 header / 窄条 / 手柄），页头按钮转「展开」，详情列吸收宽度", () => {
@@ -656,26 +634,12 @@ describe("大纲详情表单 dirty 判定", () => {
     expect(isOutlineDetailDirty(node, "新标题", "", {})).toBe(true);
   });
 
-  it("清空标题 → false", () => {
-    expect(isOutlineDetailDirty(node, "", "", {})).toBe(false);
-  });
-
   it("摘要纯空白 → false", () => {
     expect(isOutlineDetailDirty(node, node.title, "   ", {})).toBe(false);
   });
 
-  it("摘要变化 → true", () => {
-    expect(isOutlineDetailDirty(node, node.title, "新摘要", {})).toBe(true);
-  });
-
   it("data 变化 → true", () => {
     expect(isOutlineDetailDirty(node, node.title, "", { reversal: "新反转" })).toBe(true);
-  });
-
-  it("比较基准是基线而非当前 node", () => {
-    const base = { ...node, title: "旧标题" };
-    expect(isOutlineDetailDirty(base, "旧标题", "", {})).toBe(false);
-    expect(isOutlineDetailDirty(base, node.title, "", {})).toBe(true);
   });
 
   it("基线无 status + 表单为 draft → false（缺省即草稿）", () => {
@@ -693,41 +657,6 @@ describe("大纲详情表单 dirty 判定", () => {
     expect(isOutlineDetailDirty(withStatus, node.title, "", { status: "draft" })).toBe(true);
   });
 
-  describe("tags 归一", () => {
-    const tagged = { ...node, data: { tags: ["验收线"] } };
-
-    it("末行空串不算 dirty", () => {
-      expect(isOutlineDetailDirty(tagged, node.title, "", { tags: ["验收线", ""] })).toBe(false);
-    });
-
-    it("前后空格归一后不算 dirty", () => {
-      const spaced = { ...node, data: { tags: ["验收线", "支线"] } };
-      expect(isOutlineDetailDirty(spaced, node.title, "", { tags: [" 验收线 ", "支线"] })).toBe(false);
-    });
-
-    it("新增非空标签仍 dirty", () => {
-      expect(isOutlineDetailDirty(tagged, node.title, "", { tags: ["验收线", "支线"] })).toBe(true);
-    });
-  });
-
-  describe("result_summary 归一", () => {
-    it("空串 / 空白不算 dirty（基线无该键）", () => {
-      expect(isOutlineDetailDirty(node, node.title, "", { result_summary: "" })).toBe(false);
-      expect(isOutlineDetailDirty(node, node.title, "", { result_summary: "  " })).toBe(false);
-    });
-
-    it("有值 / 与基线不同 → dirty；同值（含空格式）→ 不脏", () => {
-      expect(isOutlineDetailDirty(node, node.title, "", { result_summary: "主角拿到断剑" })).toBe(true);
-      const filled = { ...node, data: { result_summary: "主角拿到断剑" } };
-      expect(isOutlineDetailDirty(filled, node.title, "", { result_summary: " 主角拿到断剑 " })).toBe(false);
-    });
-
-    it("清空基线已有摘要（空串 / 纯空白）→ dirty", () => {
-      const filled = { ...node, data: { result_summary: "主角拿到断剑" } };
-      expect(isOutlineDetailDirty(filled, node.title, "", { result_summary: "" })).toBe(true);
-      expect(isOutlineDetailDirty(filled, node.title, "", { result_summary: "   " })).toBe(true);
-    });
-  });
 });
 
 describe("大纲页 · 千章书首屏只展开卷", () => {

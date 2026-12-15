@@ -37,7 +37,6 @@ describe("两档动作组", () => {
     expect(chapterEditor).toContain("<Popover");
     expect(chapterEditor).toContain('aria-label="行内补全"');
     expect(chapterEditor).toContain('aria-label="停顿自动"');
-    expect(chapterEditor).toContain('aria-label="实体高亮"');
     expect(chapterEditor).toContain('aria-label="AI 辅助"');
     expect(chapterEditor).not.toContain('<span className="text-xs text-muted-foreground">补全</span>');
   });

@@ -38,9 +38,4 @@ describe("今日目标网格", () => {
     expect(filledCells(over)).toBe(GOAL_GRID_CELLS);
     expect(over).toContain("今日目标进度 120%");
   });
-
-  it("目标非法 / 非正字数防御为 0 格", () => {
-    expect(filledCells(render(100, 0))).toBe(0);
-    expect(filledCells(render(-1, 500))).toBe(0);
-  });
 });

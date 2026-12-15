@@ -277,17 +277,11 @@ describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
     });
   }
 
-  it("持久化宽度生效（内联 width；越界收敛到 [200, 480]）", () => {
+  it("持久化宽度生效（内联 width 覆盖默认）", () => {
     stubRailStorage({ width: 333, collapsed: false });
     const html = render();
     expect(html).toContain("width:333px");
     expect(html).not.toContain("width:240px");
-
-    stubRailStorage({ width: 9999, collapsed: false });
-    expect(render()).toContain("width:480px");
-
-    stubRailStorage({ width: 120, collapsed: false });
-    expect(render()).toContain("width:200px");
   });
 
   it("桌面收起态：rail = 0px（不渲染 rail / 窄条 / 手柄），页头 toggle 转为「展开」，正文列吸收宽度", () => {

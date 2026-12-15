@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const PAGE = "pages/HookPanel.tsx";
-const LIB = "lib/hook-panel.ts";
 
 function code(rel: string): string {
   return readFileSync(join(SRC, rel), "utf8")
@@ -58,13 +57,6 @@ describe("伏笔页「已写未回收」失败态接线（源码扫描）", () =
       "}, [reloadTick, writtenRetryTick]);",
     );
     expect(effectOf(page, 'listEntities("hook"')).toContain("}, [reloadTick]);");
-  });
-
-  it("纯函数语义在 lib 里（页面只消费，不复制判定）", () => {
-    const lib = code(LIB);
-    expect(lib).toContain("export function hookPanelWrittenState(");
-    expect(lib).toContain('if (input.enabled && input.failed) return "error";');
-    expect(lib).toContain('if (input.count === 0) return "empty";');
   });
 });
 

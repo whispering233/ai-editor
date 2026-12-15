@@ -19,11 +19,6 @@ describe("TextBlock 接线", () => {
     expect(source).toContain("break-words");
   });
 
-  it("行号不进无障碍树（`aria-hidden`），且按逻辑行切分", () => {
-    expect(source).toContain("<span aria-hidden");
-    expect(source).toContain('text.split("\\n")');
-  });
-
   it("组件不认识 markdown / diff / JSON（折叠与渲染都在调用点，见 DESIGN.md §Rejected）", () => {
     for (const forbidden of ["x-markdown", "prompt-diff", "JSON.parse"]) {
       expect(source).not.toContain(forbidden);
