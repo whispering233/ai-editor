@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
 import { createEntity, SCHEMA_VERSION, updateEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
+import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle, standardOutline } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
@@ -10,97 +10,40 @@ import { deltaRoutes } from "./delta.js";
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/delta", routes: deltaRoutes });
 
+const AT = "2026-08-01T10:00:00Z";
+const DEL = { deleted: true, deleted_at: "2026-08-01T12:00:00Z" };
+
+function sc(id: string, title: string, extra: Record<string, unknown> = {}): OutlineFileNode {
+  return { id, type: "scene", title, updated_at: AT, ...extra };
+}
+
+function ch(id: string, title: string, children: OutlineFileNode[] = [], extra: Record<string, unknown> = {}): OutlineFileNode {
+  return { id, type: "chapter", title, updated_at: AT, children, ...extra };
+}
+
+function vol(id: string, title: string, children: OutlineFileNode[]): OutlineFileNode {
+  return { id, type: "volume", title, updated_at: AT, children };
+}
+
+function tree(children: OutlineFileNode[]): OutlineFileTree {
+  return { id: "root", type: "root", schema_version: SCHEMA_VERSION, children };
+}
+
 function softDeletedSceneOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: "2026-08-01T10:00:00Z",
-            children: [
-              {
-                id: "sc-1",
-                type: "scene",
-                title: "场景一",
-                updated_at: "2026-08-01T10:00:00Z",
-                deleted: true,
-                deleted_at: "2026-08-01T12:00:00Z",
-              },
-            ],
-          },
-        ],
-      },
-    ],
-  };
+  return tree([vol("vol-1", "第一卷", [ch("ch-1", "第一章", [sc("sc-1", "场景一", DEL)])])]);
 }
 
 function softDeletedChapterOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: "2026-08-01T10:00:00Z",
-            deleted: true,
-            deleted_at: "2026-08-01T12:00:00Z",
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: "2026-08-01T10:00:00Z" }],
-          },
-        ],
-      },
-    ],
-  };
+  return tree([vol("vol-1", "第一卷", [ch("ch-1", "第一章", [sc("sc-1", "场景一")], DEL)])]);
 }
 
 function twoChapterOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: "2026-08-01T10:00:00Z",
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: "2026-08-01T10:00:00Z" }],
-          },
-          {
-            id: "ch-2",
-            type: "chapter",
-            title: "第二章",
-            updated_at: "2026-08-01T10:00:00Z",
-            children: [{ id: "sc-2", type: "scene", title: "场景二", updated_at: "2026-08-01T10:00:00Z" }],
-          },
-        ],
-      },
-    ],
-  };
+  return tree([
+    vol("vol-1", "第一卷", [
+      ch("ch-1", "第一章", [sc("sc-1", "场景一")]),
+      ch("ch-2", "第二章", [sc("sc-2", "场景二")]),
+    ]),
+  ]);
 }
 
 function seed(): { app: Hono; charId: string } {

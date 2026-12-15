@@ -8,12 +8,8 @@ import { tempDirs } from "./test-support/index.js";
 
 const dirs = tempDirs();
 
-function makeTmpDir(): string {
-  return dirs.make("ai-editor-consistency-");
-}
-
 function makeProjectWithDeletedNode(): { project: ProjectContext; nodeId: string } {
-  const project = initProject(makeTmpDir());
+  const project = initProject(dirs.make("ai-editor-consistency-"));
   const node = createOutlineNode(project.root, { type: "volume", title: "卷", parentId: "root", updatedAt: nowIso() });
   deleteOutlineNode(project.root, node.id, nowIso());
   return { project, nodeId: node.id };
@@ -105,7 +101,7 @@ describe("reconcileSoftDelete", () => {
   });
 
   it("无软删节点 → 零补标（常规启动；存活节点与纯实体关系不受影响）", () => {
-    const project = initProject(makeTmpDir());
+    const project = initProject(dirs.make("ai-editor-consistency-"));
     try {
       const node = createOutlineNode(project.root, {
         type: "volume",
@@ -124,7 +120,7 @@ describe("reconcileSoftDelete", () => {
   });
 
   it("子树软删：source/target 两侧关系与子节点 Delta 一并补标；无关关系不受影响", () => {
-    const project = initProject(makeTmpDir());
+    const project = initProject(dirs.make("ai-editor-consistency-"));
     try {
       const t0 = nowIso();
       const vol = createOutlineNode(project.root, { type: "volume", title: "卷", parentId: "root", updatedAt: t0 });
@@ -147,7 +143,7 @@ describe("reconcileSoftDelete", () => {
   });
 
   it("outline.json 损坏 → 跳过校验零返回，不阻塞打开（兜底语义）", () => {
-    const project = initProject(makeTmpDir());
+    const project = initProject(dirs.make("ai-editor-consistency-"));
     try {
       writeFileSync(join(project.root, "outline.json"), "{ 非法 JSON", "utf8");
       const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

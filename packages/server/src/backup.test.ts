@@ -13,7 +13,7 @@ import { initCloudState, writeCloudConfig } from "./cloud/state.js";
 import { HttpError } from "./middleware/error.js";
 import { closeProject, getCurrentProject } from "./project-context.js";
 import type { ProjectContext } from "./project-context.js";
-import { openBareProject, projectCycle, tempDirs, writeTestProject, makeConfig, threeFileSha256 } from "./test-support/index.js";
+import { openBareProject, projectCycle, standardOutline, tempDirs, writeTestProject, makeConfig, threeFileSha256 } from "./test-support/index.js";
 import { originCheckMiddleware } from "./origin-check.js";
 import { projectRoutes } from "./routes/project.js";
 import { setProjectRoot } from "./workspace.js";
@@ -74,36 +74,11 @@ function buildApp(): Hono {
   return app;
 }
 
-function makeOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: T0 }],
-          },
-        ],
-      },
-    ],
-  };
-}
-
-function initProjectDir(dir: string, config: ProjectFileConfig, outline: OutlineFileTree = makeOutlineTree()): void {
+function initProjectDir(dir: string, config: ProjectFileConfig, outline: OutlineFileTree = standardOutline()): void {
   writeTestProject(dir, { config, outline });
 }
 
-function makeProjectDir(config: ProjectFileConfig, outline: OutlineFileTree = makeOutlineTree()): string {
+function makeProjectDir(config: ProjectFileConfig, outline: OutlineFileTree = standardOutline()): string {
   return writeTestProject(makeTmpDir(), { config, outline });
 }
 

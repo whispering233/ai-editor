@@ -17,10 +17,6 @@ const app = createTestApp([
   { path: "/api/v1/trash", routes: trashRoutes },
 ]);
 
-function openProject(): void {
-  cycle.open(createTestBook());
-}
-
 async function createCharacter(app: Hono, name: string, data?: Record<string, unknown>): Promise<{ id: string }> {
   const res = await app.request(`/api/v1/entity/character`, apiRequest("POST", { name, ...(data ? { data } : {}) }));
   expect(res.status).toBe(201);
@@ -29,14 +25,14 @@ async function createCharacter(app: Hono, name: string, data?: Record<string, un
 
 describe("GET /api/v1/entity/:type 列表", () => {
   it("空列表 → items 空 + total 0 + 分页缺省", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const res = await app.request("/api/v1/entity/character", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: { items: [], total: 0, offset: 0, limit: 50 } });
   });
 
   it("列表返回 EntitySummary（camelCase + 摘要字段）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     await createCharacter(app, "张三", { role: "主角", status: "alive", custom_fields: { x: 1 } });
     const res = await app.request("/api/v1/entity/character", { headers: HOST_HEADERS });
     const body = (await res.json()) as { data: { items: Array<Record<string, unknown>>; total: number } };
@@ -48,7 +44,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   });
 
   it("type 过滤：不同 type 互不串扰", async () => {
-    openProject();
+    cycle.open(createTestBook());
     await createCharacter(app, "张三");
     await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "修仙世界" }));
     const res = await app.request("/api/v1/entity/setting", { headers: HOST_HEADERS });
@@ -60,12 +56,12 @@ describe("GET /api/v1/entity/:type 列表", () => {
   it.each([
     { name: "非法 type → 400 VALIDATION_ERROR", method: "GET", path: "/api/v1/entity/dragon", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
-    openProject();
+    cycle.open(createTestBook());
     await expectHttpError(app, row);
   });
 
   it("q 模糊搜索 + limit 分页", async () => {
-    openProject();
+    cycle.open(createTestBook());
     await createCharacter(app, "张三");
     await createCharacter(app, "李四");
     const q = await app.request("/api/v1/entity/character?q=张三", { headers: HOST_HEADERS });
@@ -80,7 +76,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   });
 
   it("sort=priority：档位升序（主角 → 龙套）+ 未分级沉底（服务端透传 data.priority）；未知档位仍 400", async () => {
-    openProject();
+    cycle.open(createTestBook());
     await createCharacter(app, "甲无档");
     await createCharacter(app, "乙主角", { priority: "protagonist" });
     await createCharacter(app, "丙龙套", { priority: "extra" });
@@ -94,7 +90,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   });
 
   it("sort=priority：data 非法 JSON 的坏行不打挂整表（json_valid 守卫 → 200，非 500）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     await createCharacter(app, "乙主角", { priority: "protagonist" });
     getCurrentProject()!
       .db.prepare("INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -107,7 +103,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   });
 
   it("priority 清空语义：PUT data.priority = null 回到「未分级」；空串 400（枚举字段例外）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "清档角色", { priority: "protagonist" });
     const cleared = await app.request(`/api/v1/entity/character/${id}`, apiRequest("PUT", { data: { priority: null } }));
     expect(cleared.status).toBe(200);
@@ -119,7 +115,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   });
 
   it("软删对象默认过滤", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "将删");
     await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
     const res = await app.request("/api/v1/entity/character", { headers: HOST_HEADERS });
@@ -128,7 +124,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   });
 
   it("标签筛选 tag（K2）：统一 data.tags 包含匹配（setting 与 event 同语义）；无匹配 → 空", async () => {
-    openProject();
+    cycle.open(createTestBook());
     await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "青云门", data: { tags: ["势力", "宗门"] } }));
     await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "藏剑阁", data: { tags: ["势力"] } }));
     await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "天地法则", data: { tags: ["法则"] } }));
@@ -151,7 +147,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   });
 
   it("M2：setting 列表附加上级设定（parentId/parentName，belongs_to 映射）与描述摘要（截断 100 字符）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const parentRes = await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "修真界", data: { description: "修仙世界总纲，包含灵气、境界、宗门三大体系。" } }));
     const parentId = ((await parentRes.json()) as { data: { id: string } }).data.id;
     const childRes = await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "青云门", data: { description: "青云门是修真界第一宗门。" } }));
@@ -195,7 +191,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   });
 
   it("N1：parent_id 上级设定筛选——递归子树（含所有后代、不含自身）、不存在空结果、与 tag 组合、软删联动、分页正确、非 setting 忽略", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const createSetting = async (name: string, tags?: string[]) => {
       const res = await app.request("/api/v1/entity/setting", apiRequest("POST", { name, data: tags !== undefined ? { tags } : {} }));
       return ((await res.json()) as { data: { id: string } }).data.id;
@@ -250,7 +246,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
   });
 
   it("url 来源筛选（来源判重）：仅 reference 生效——归一后命中 / 未命中 / 空串不过滤；非 reference 传 url 被忽略且不报错", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const createReference = async (name: string, data?: Record<string, unknown>) => {
       const res = await app.request("/api/v1/entity/reference", apiRequest("POST", { name, data: { type: "material", ...data } }));
       expect(res.status).toBe(201);
@@ -293,7 +289,7 @@ describe("GET /api/v1/entity/:type 列表", () => {
 
 describe("GET /api/v1/entity/:type/:id 详情", () => {
   it("返回 data 完整 + deltaCount + relations 空（无关系时）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三", { role: "主角" });
     const res = await app.request(`/api/v1/entity/character/${id}`, { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
@@ -304,7 +300,7 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
   });
 
   it("relations 紧邻：建立关系后详情返回（camelCase + name 填充）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id: a } = await createCharacter(app, "张三");
     const { id: b } = await createCharacter(app, "李四");
     const project = getCurrentProject()!;
@@ -326,7 +322,7 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
   });
 
   it("relations 双向邻接：A→B 关系在 B 的详情同样可见（target 方向，sourceName 填充）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id: a } = await createCharacter(app, "张三");
     const { id: b } = await createCharacter(app, "李四");
     const project = getCurrentProject()!;
@@ -347,7 +343,7 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
   });
 
   it("relations 双向去重：自环 A→A 只出现一次", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id: a } = await createCharacter(app, "张三");
     const project = getCurrentProject()!;
     createRelation(
@@ -363,12 +359,12 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
   it.each([
     { name: "不存在 → 404 ENTITY_NOT_FOUND", method: "GET", path: "/api/v1/entity/character/char-nope", body: undefined, status: 404, code: "ENTITY_NOT_FOUND", message: null, fields: null },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
-    openProject();
+    cycle.open(createTestBook());
     await expectHttpError(app, row);
   });
 
   it("已软删实体 → 404（常规查询过滤）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
     await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
     const res = await app.request(`/api/v1/entity/character/${id}`, { headers: HOST_HEADERS });
@@ -378,7 +374,7 @@ describe("GET /api/v1/entity/:type/:id 详情", () => {
 
 describe("POST /api/v1/entity/:type 创建", () => {
   it("201 + id 前缀 + createdAt；data 原样透传", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const res = await app.request("/api/v1/entity/character", apiRequest("POST", { name: "张三", data: { role: "主角" } }));
     expect(res.status).toBe(201);
     const body = (await res.json()) as { success: boolean; data: Record<string, unknown> };
@@ -392,12 +388,12 @@ describe("POST /api/v1/entity/:type 创建", () => {
     { name: "name 缺失 → 400 VALIDATION_ERROR（含 fields）", method: "POST", path: "/api/v1/entity/character", body: { data: {} }, status: 400, code: "VALIDATION_ERROR", message: null, fields: ["name"] },
     { name: "name 超 100 字符 → 400", method: "POST", path: "/api/v1/entity/character", body: { name: "a".repeat(101) }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
-    openProject();
+    cycle.open(createTestBook());
     await expectHttpError(app, row);
   });
 
   it("data 按类型精确校验：hook 非法 status → 400；合法通过", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const bad = await app.request("/api/v1/entity/hook", apiRequest("POST", { name: "伏笔", data: { status: "sprouted" } }));
     expect(bad.status).toBe(400);
     const ok = await app.request("/api/v1/entity/hook", apiRequest("POST", { name: "伏笔", data: { status: "planted", payoff_timing: "slow_burn" } }));
@@ -407,7 +403,7 @@ describe("POST /api/v1/entity/:type 创建", () => {
 
 describe("PUT /api/v1/entity/:type/:id 部分更新", () => {
   it("更新 name；data 浅合并（未传字段保留）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三", { role: "主角", status: "alive" });
     const res = await app.request(`/api/v1/entity/character/${id}`, apiRequest("PUT", { name: "张三丰", data: { role: "宗师" } }));
     expect(res.status).toBe(200);
@@ -419,7 +415,7 @@ describe("PUT /api/v1/entity/:type/:id 部分更新", () => {
   });
 
   it("空 body 的 PUT（部分更新无字段）→ 200 无变化", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
     const res = await app.request(`/api/v1/entity/character/${id}`, apiRequest("PUT", {}));
     expect(res.status).toBe(200);
@@ -428,14 +424,14 @@ describe("PUT /api/v1/entity/:type/:id 部分更新", () => {
   it.each([
     { name: "不存在 → 404 ENTITY_NOT_FOUND", method: "PUT", path: "/api/v1/entity/character/char-nope", body: { name: "x" }, status: 404, code: "ENTITY_NOT_FOUND", message: null, fields: null },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
-    openProject();
+    cycle.open(createTestBook());
     await expectHttpError(app, row);
   });
 });
 
 describe("DELETE /api/v1/entity/:type/:id 软删", () => {
   it("删除成功 → cascaded 计数（0 关系 0 delta）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
     const res = await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
     expect(res.status).toBe(200);
@@ -446,7 +442,7 @@ describe("DELETE /api/v1/entity/:type/:id 软删", () => {
   });
 
   it("不存在 → 404；重复删除（已软删）→ 404（幂等语义：无副作用）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
     await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
     const again = await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
@@ -492,7 +488,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
   }
 
   it("创建带 content：entities.data 无 content、文档行有且投影正确（直查 SQLite）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { status, json } = await createRef(app, {
       name: "五行摘抄",
       data: { type: "摘抄", tags: ["五行"], url: "https://example.com/a", content: REF_BLOCKS_JSON },
@@ -510,7 +506,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
   });
 
   it("创建不带 content：不落文档行（先建条目后写正文）；url 不再必填", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { status, json } = await createRef(app, { name: "纯本地笔记", data: { type: "material" } });
     expect(status).toBe(201);
     const id = json.data.id;
@@ -520,7 +516,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
   });
 
   it("详情：data.content 从文档行装回（拆分的逆操作）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { json } = await createRef(app, {
       name: "五行摘抄",
       data: { type: "摘抄", tags: ["五行"], content: REF_BLOCKS_JSON },
@@ -533,7 +529,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
   });
 
   it("更新不带 content：正文与文档行版本戳不动（行内改标题/分类/标签）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { json } = await createRef(app, { name: "原标题", data: { type: "material", content: REF_BLOCKS_JSON } });
     const id = json.data.id;
     const before = refDocRow(id)!;
@@ -549,7 +545,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
   });
 
   it("存量行遗留 data.content：PUT 不带 content 时剔除旧键（正文行与其余字段不变）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { json } = await createRef(app, { name: "存量文档", data: { type: "素材", content: REF_BLOCKS_JSON } });
     const id = json.data.id;
     const docBefore = refDocRow(id)!;
@@ -576,7 +572,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
   });
 
   it("更新带 content：整篇覆盖 + 投影替换 + 版本戳推进（created_at 保留）；首写经 PUT 建行", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { json } = await createRef(app, { name: "摘抄", data: { content: REF_BLOCKS_JSON } });
     const id = json.data.id;
     const before = refDocRow(id)!;
@@ -602,7 +598,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
   });
 
   it("坏 content → 400 VALIDATION_ERROR（非 JSON / 非数组 / 元素非对象 / 非字符串），不落库", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const badContents: unknown[] = ["not json", "{}", "[1]", 42];
     for (const content of badContents) {
       const res = await app.request("/api/v1/entity/reference", apiRequest("POST", { name: "坏正文", data: { content } }));
@@ -620,7 +616,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
   });
 
   it("软删 → 还原 → purge 的文档行生命周期（软删保留、purge 物理删）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { json } = await createRef(app, { name: "回收站验证", data: { content: REF_BLOCKS_JSON } });
     const id = json.data.id;
 
@@ -641,7 +637,7 @@ describe("reference 参考资料（正文进 document_records）", () => {
   });
 
   it("列表摘要：content = 投影纯文本截断 120 字（非块 JSON 片段）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const long = "长".repeat(200);
     await createRef(app, { name: "短篇", data: { type: "摘抄", content: REF_BLOCKS_JSON } });
     await createRef(app, { name: "长篇", data: { type: "素材", content: JSON.stringify([{ id: "r1", type: "paragraph", content: [{ type: "text", text: long }] }]) } });
@@ -671,7 +667,7 @@ describe("event 时间轴", () => {
   }
 
   it("泛型 CRUD：创建（data 精校验）→ 列表（summary 三字段）→ 详情 → 更新 → 软删 → 回收站还原", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createEvent(app, "藏经阁发现玉佩", {
       description: "张三在藏经阁发现玉佩",
       tags: ["主线", "伏笔"],
@@ -708,7 +704,7 @@ describe("event 时间轴", () => {
   });
 
   it("move：正常重排（全局线性序）——移动后列表按新序，sort/order 参数不参与事件排序", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const e0 = (await createEvent(app, "事件0")).id;
     const e2 = (await createEvent(app, "事件2")).id;
     const initial = await eventIds(app);
@@ -726,7 +722,7 @@ describe("event 时间轴", () => {
   });
 
   it("move：clamp 超大→末尾；负数被 schema 拒绝（z.min(0)，db 层 clamp 负数由测试覆盖）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const e0 = (await createEvent(app, "事件0")).id;
     const e2 = (await createEvent(app, "事件2")).id;
     await app.request(`/api/v1/entity/event/${e2}/move`, apiRequest("PUT", { order: 999 }));
@@ -740,7 +736,7 @@ describe("event 时间轴", () => {
   });
 
   it("move：404（不存在 id / 已软删 id）；端点仅 event——非 event 类型路径 404", async () => {
-    openProject();
+    cycle.open(createTestBook());
     expect(
       (await app.request("/api/v1/entity/event/ev-nope/move", apiRequest("PUT", { order: 0 }))).status,
     ).toBe(404);
@@ -756,7 +752,7 @@ describe("event 时间轴", () => {
   });
 
   it("occurs_in 关系链路：event → outline_node 建立 → 软删 event 后不可见 → 还原恢复", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id: evId } = await createEvent(app, "玉佩事件");
     const volRes = await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "第一卷", parent_id: "root" }));
     expect(volRes.status).toBe(201);
@@ -816,7 +812,7 @@ describe("timepoint 时间轴", () => {
   }
 
   it("timepoint move：正常重排（全局线性序）——移动后列表按新序，拖拽时间点不改其下事件序（双独立线性序）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const tp0 = (await createTimepoint(app, "拂晓")).id;
     const tp2 = (await createTimepoint(app, "黄昏")).id;
     const initial = await timepointIds(app);
@@ -831,7 +827,7 @@ describe("timepoint 时间轴", () => {
   });
 
   it("timepoint move：clamp 超大→末尾；负数/缺 order/未知键 → 400；404（不存在/已软删）；专端点仅 timepoint", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const tp0 = (await createTimepoint(app, "拂晓")).id;
     const tp2 = (await createTimepoint(app, "黄昏")).id;
     await app.request(`/api/v1/entity/timepoint/${tp2}/move`, apiRequest("PUT", { order: 999 }));
@@ -855,7 +851,7 @@ describe("timepoint 时间轴", () => {
   });
 
   it("move_to：跨组挂载 + 重排一次提交——旧挂载移除、新挂载建立、事件全局序重排", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const tp0 = (await createTimepoint(app, "拂晓")).id;
     const tp1 = (await createTimepoint(app, "黄昏")).id;
     const e0 = (await createEvent(app, "事件0")).id;
@@ -882,7 +878,7 @@ describe("timepoint 时间轴", () => {
   });
 
   it("move_to：同 timepoint 幂等——挂载关系保留（id 不变），仅重排", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const tp0 = (await createTimepoint(app, "拂晓")).id;
     const e0 = (await createEvent(app, "事件0")).id;
     const mount = await app.request("/api/v1/relation", apiRequest("POST", {
@@ -902,7 +898,7 @@ describe("timepoint 时间轴", () => {
   });
 
   it("move_to：timepoint_id=null 移到未挂载区——旧挂载移除、仅重排", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const tp0 = (await createTimepoint(app, "拂晓")).id;
     const e0 = (await createEvent(app, "事件0")).id;
     await app.request("/api/v1/relation", apiRequest("POST", {
@@ -922,7 +918,7 @@ describe("timepoint 时间轴", () => {
   });
 
   it("move_to：404（事件不存在/已软删）；400（timepoint 不存在/已软删，事务回滚旧挂载不丢）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const tp0 = (await createTimepoint(app, "拂晓")).id;
     const e0 = (await createEvent(app, "事件0")).id;
     await app.request("/api/v1/relation", apiRequest("POST", {
@@ -986,7 +982,7 @@ describe("设定 move（同级重排 / 改父 + 重排复合写）", () => {
   }
 
   it("同级重排：order 组内序；摘要 sortOrder 仅 setting 填充（character 稀疏）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const a = await createSetting(app, "A");
     const b = await createSetting(app, "B");
     const c = await createSetting(app, "C");
@@ -1005,7 +1001,7 @@ describe("设定 move（同级重排 / 改父 + 重排复合写）", () => {
   });
 
   it("改父 + 组首（复合写）：边变更 + 目标组重排；防环/自指/目标父缺失 → 400；不存在 → 404；schema 校验", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const a = await createSetting(app, "A");
     const b = await createSetting(app, "B");
     const c = await createSetting(app, "C");
@@ -1066,7 +1062,7 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
   }
 
   it("最长优先 + 章序 + first + 分页（limit / offset）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const vol = await createOutlineNode(app, "volume", "第一卷", "root");
     const ch1 = await createOutlineNode(app, "chapter", "第一章", vol.id);
     const ch2 = await createOutlineNode(app, "chapter", "第二章", vol.id);
@@ -1114,7 +1110,7 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
   });
 
   it("软删章不参与；只剩可见章的命中", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const vol = await createOutlineNode(app, "volume", "第一卷", "root");
     const ch1 = await createOutlineNode(app, "chapter", "第一章", vol.id);
     const ch2 = await createOutlineNode(app, "chapter", "第二章", vol.id);
@@ -1133,7 +1129,7 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
   });
 
   it("ASCII 边界：Ann 不命中 Anna", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const vol = await createOutlineNode(app, "volume", "第一卷", "root");
     const ch = await createOutlineNode(app, "chapter", "第一章", vol.id);
     const ann = await createCharacter(app, "Ann");
@@ -1147,7 +1143,7 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
   });
 
   it("名称和别名都短于最小词长 → indexable:false", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const vol = await createOutlineNode(app, "volume", "第一卷", "root");
     await createOutlineNode(app, "chapter", "第一章", vol.id);
     const short = await createCharacter(app, "甲", { alias: "乙" });
@@ -1165,7 +1161,7 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
   });
 
   it("非人物 / 已软删人物 → 404 ENTITY_NOT_FOUND；limit 越界 → 400", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const setting = (await (
       await app.request("/api/v1/entity/setting", apiRequest("POST", { name: "某设定" }))
     ).json()) as { data: { id: string } };
@@ -1189,7 +1185,7 @@ describe("GET /api/v1/entity/character/:id/mentions（人物正文提及）", ()
 
 describe("GET /api/v1/entity/directory（全量名录）", () => {
   it("三类全量 + alias + 地点 description；软删与其他类型不出现", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     const char = createEntity(db, { type: "character", name: "温河清", data: { alias: " 阿河 ", description: "主角" } });
     const setting = createEntity(db, { type: "setting", name: "符纹", data: { description: "纹路" } });
@@ -1211,7 +1207,7 @@ describe("GET /api/v1/entity/directory（全量名录）", () => {
   });
 
   it("超过 MAX_ENTITY_LIST_LIMIT 仍全量；/entity/location 仍走列表", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     for (let i = 0; i < 201; i += 1) createEntity(db, { type: "character", name: `角色${i}` });
 

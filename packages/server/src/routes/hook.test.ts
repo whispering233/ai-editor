@@ -7,10 +7,6 @@ import { hookRoutes } from "./hook.js";
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/hook", routes: hookRoutes });
 
-function openProject(): void {
-  cycle.open(createTestBook());
-}
-
 function seedBadJsonHook(): void {
   getCurrentProject()!
     .db.prepare("INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)")
@@ -19,7 +15,7 @@ function seedBadJsonHook(): void {
 
 describe("GET /api/v1/hook/expected", () => {
   it("只列 expected_resolve_node_id 字面相等的未回收伏笔（id / name / status）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     const planted = createEntity(db, {
       type: "hook",
@@ -63,7 +59,7 @@ describe("GET /api/v1/hook/expected", () => {
   });
 
   it("空命中 → items []（写作页据此不渲染整块）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     createEntity(getCurrentProject()!.db, { type: "hook", name: "别章的坑", data: { expected_resolve_node_id: "ch-9" } });
     const res = await app.request("/api/v1/hook/expected?node_id=ch-1", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
@@ -71,7 +67,7 @@ describe("GET /api/v1/hook/expected", () => {
   });
 
   it("data 非法 JSON 的坏行不打挂列表（json_valid 守卫 → 200，其余行照常返回）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     const hit = createEntity(db, {
       type: "hook",
@@ -86,7 +82,7 @@ describe("GET /api/v1/hook/expected", () => {
   });
 
   it("缺 node_id → 400 VALIDATION_ERROR", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const missing = await app.request("/api/v1/hook/expected", { headers: HOST_HEADERS });
     expect(missing.status).toBe(400);
     expect((await missing.json()).error.code).toBe("VALIDATION_ERROR");
@@ -95,7 +91,7 @@ describe("GET /api/v1/hook/expected", () => {
   });
 
   it("回收后从列表消失（状态改为 resolved）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     const hook = createEntity(db, {
       type: "hook",
@@ -129,7 +125,7 @@ describe("GET /api/v1/hook/written-unresolved", () => {
   }
 
   it("只列「预计回收章已写正文」的活跃伏笔（含章号与章标题）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     seedOutline();
     const db = getCurrentProject()!.db;
     upsertDocument(db, {
@@ -165,7 +161,7 @@ describe("GET /api/v1/hook/written-unresolved", () => {
   });
 
   it("空命中 → items: []", async () => {
-    openProject();
+    cycle.open(createTestBook());
     seedOutline();
     const res = await app.request("/api/v1/hook/written-unresolved", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);

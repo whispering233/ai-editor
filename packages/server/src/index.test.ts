@@ -12,10 +12,6 @@ import { projectCycle, T0, tempDirs } from "./test-support/index.js";
 const dirs = tempDirs();
 projectCycle();
 
-function makeTmpDir(): string {
-  return dirs.make("ai-editor-srv-");
-}
-
 const occupiedServers: Server[] = [];
 
 function makeClientDist(root: string): string {
@@ -44,7 +40,7 @@ afterEach(async () => {
 
 describe("startServer 基础路由", () => {
   it("health 探活返回 ok 包裹", async () => {
-    const handle = await startServer(makeTmpDir(), { port: 0 });
+    const handle = await startServer(dirs.make("ai-editor-srv-"), { port: 0 });
     try {
       const res = await handle.app.request("http://127.0.0.1/api/v1/health", { headers: { host: "127.0.0.1" } });
       expect(res.status).toBe(200);
@@ -55,7 +51,7 @@ describe("startServer 基础路由", () => {
   });
 
   it("未知 /api 端点 → 404 JSON 包裹", async () => {
-    const handle = await startServer(makeTmpDir(), { port: 0 });
+    const handle = await startServer(dirs.make("ai-editor-srv-"), { port: 0 });
     try {
       const res = await handle.app.request("http://127.0.0.1/api/v1/unknown", { headers: { host: "127.0.0.1" } });
       expect(res.status).toBe(404);
@@ -69,7 +65,7 @@ describe("startServer 基础路由", () => {
   });
 
   it("相对路径创作根 → list 返回绝对 rootPath（2026-08 修复：前端拼路径可过 isAbsolute 校验）", async () => {
-    const dir = makeTmpDir();
+    const dir = dirs.make("ai-editor-srv-");
     const handle = await startServer(relative(process.cwd(), dir), { port: 0 });
     try {
       const res = await handle.app.request("http://127.0.0.1/api/v1/project/list", { headers: { host: "127.0.0.1" } });
@@ -85,9 +81,9 @@ describe("startServer 基础路由", () => {
 
 describe("SPA 静态服务（单进程架构）", () => {
   it("非 /api GET → fallback 到 index.html", async () => {
-    const handle = await startServer(makeTmpDir(), {
+    const handle = await startServer(dirs.make("ai-editor-srv-"), {
       port: 0,
-      clientDist: makeClientDist(makeTmpDir()),
+      clientDist: makeClientDist(dirs.make("ai-editor-srv-")),
     });
     try {
       const res = await handle.app.request("http://127.0.0.1/outline", { headers: { host: "127.0.0.1" } });
@@ -100,9 +96,9 @@ describe("SPA 静态服务（单进程架构）", () => {
   });
 
   it("/assets/* 静态文件按 MIME 返回", async () => {
-    const handle = await startServer(makeTmpDir(), {
+    const handle = await startServer(dirs.make("ai-editor-srv-"), {
       port: 0,
-      clientDist: makeClientDist(makeTmpDir()),
+      clientDist: makeClientDist(dirs.make("ai-editor-srv-")),
     });
     try {
       const res = await handle.app.request("http://127.0.0.1/assets/app.js", { headers: { host: "127.0.0.1" } });
@@ -115,9 +111,9 @@ describe("SPA 静态服务（单进程架构）", () => {
   });
 
   it("clientDist 缺失时优雅降级 404 提示先构建", async () => {
-    const handle = await startServer(makeTmpDir(), {
+    const handle = await startServer(dirs.make("ai-editor-srv-"), {
       port: 0,
-      clientDist: join(makeTmpDir(), "不存在"),
+      clientDist: join(dirs.make("ai-editor-srv-"), "不存在"),
     });
     try {
       const res = await handle.app.request("http://127.0.0.1/", { headers: { host: "127.0.0.1" } });
@@ -132,8 +128,8 @@ describe("SPA 静态服务（单进程架构）", () => {
   });
 
   it("目录穿越被拦截（解析路径必须在 clientDist 内）", async () => {
-    const dist = makeClientDist(makeTmpDir());
-    const handle = await startServer(makeTmpDir(), { port: 0, clientDist: dist });
+    const dist = makeClientDist(dirs.make("ai-editor-srv-"));
+    const handle = await startServer(dirs.make("ai-editor-srv-"), { port: 0, clientDist: dist });
     try {
       const res = await handle.app.request("http://127.0.0.1/../../etc/passwd", { headers: { host: "127.0.0.1" } });
       const text = await res.text();
@@ -146,21 +142,21 @@ describe("SPA 静态服务（单进程架构）", () => {
 
 describe("defaultClientDist 双路径探测（resolveClientDist 纯函数）", () => {
   it("monorepo 路径存在时优先", () => {
-    const dir = makeTmpDir();
+    const dir = dirs.make("ai-editor-srv-");
     const baseDir = join(dir, "packages", "server", "dist");
     mkdirSync(join(dir, "packages", "client", "dist"), { recursive: true });
     expect(resolveClientDist(baseDir)).toBe(resolve(baseDir, "../../client/dist"));
   });
 
   it("monorepo 缺失时回退安装态路径", () => {
-    const dir = makeTmpDir();
+    const dir = dirs.make("ai-editor-srv-");
     const baseDir = join(dir, "packages", "server", "dist");
     mkdirSync(join(baseDir, "..", "client-dist"), { recursive: true });
     expect(resolveClientDist(baseDir)).toBe(resolve(baseDir, "../client-dist"));
   });
 
   it("两路径都存在时取 monorepo", () => {
-    const dir = makeTmpDir();
+    const dir = dirs.make("ai-editor-srv-");
     const baseDir = join(dir, "packages", "server", "dist");
     mkdirSync(join(dir, "packages", "client", "dist"), { recursive: true });
     mkdirSync(join(baseDir, "..", "client-dist"), { recursive: true });
@@ -188,7 +184,7 @@ describe("AI_EDITOR_PORT 解析（parsePortEnv）", () => {
 describe("端口策略", () => {
   it("生产态端口被占自动 +1", async () => {
     const occupiedPort = await occupyPort();
-    const handle = await startServer(makeTmpDir(), { port: occupiedPort });
+    const handle = await startServer(dirs.make("ai-editor-srv-"), { port: occupiedPort });
     try {
       expect(handle.port).toBe(occupiedPort + 1);
       const res = await fetch(`http://127.0.0.1:${handle.port}/api/v1/health`);
@@ -201,14 +197,14 @@ describe("端口策略", () => {
   it("dev 态端口被占直接报错（不自动 +1）", async () => {
     const occupiedPort = await occupyPort();
     await expect(
-      startServer(makeTmpDir(), { port: occupiedPort, dev: true }),
+      startServer(dirs.make("ai-editor-srv-"), { port: occupiedPort, dev: true }),
     ).rejects.toThrow(/已被占用/);
   });
 
   it("maxAttempts = 1（非 dev）也严格单端口：被占直接报错", async () => {
     const occupiedPort = await occupyPort();
     await expect(
-      startServer(makeTmpDir(), { port: occupiedPort, maxAttempts: 1 }),
+      startServer(dirs.make("ai-editor-srv-"), { port: occupiedPort, maxAttempts: 1 }),
     ).rejects.toThrow(/已被占用/);
   });
 
@@ -216,7 +212,7 @@ describe("端口策略", () => {
     const base = PORT_RANGES.web.base;
     await occupyPort(base);
     await occupyPort(base + 1);
-    const handle = await startServer(makeTmpDir());
+    const handle = await startServer(dirs.make("ai-editor-srv-"));
     try {
       expect(handle.port).toBe(base + 2);
     } finally {
@@ -255,7 +251,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
   });
 
   it("lastProject 指向的书存在 → 启动即打开（config 端点直接可用）", async () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-srv-");
     const book = seedBook(root, "上次那本");
     writeLastProject(root, book);
 
@@ -272,7 +268,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
   });
 
   it("lastProject 指向已删除的目录 → 待命（书架），不阻断启动", async () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-srv-");
     writeLastProject(root, join(root, "books", "已删除"));
 
     const handle = await startServer(root, { port: 0 });
@@ -288,7 +284,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
   });
 
   it("lastProject 指向的目录 project.json 损坏 → 待命（不抛错、不重建）", async () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-srv-");
     const dir = join(root, "books", "坏书");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "project.json"), "{ 坏 json", "utf8");
@@ -303,7 +299,7 @@ describe("启动恢复上次书籍（lastProject）", () => {
   });
 
   it("创作根自身有 project.json → 优先于 lastProject（旧部署模式兼容）", async () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-srv-");
     const book = seedBook(root, "书架上的书");
     writeLastProject(root, book);
     writeFileSync(

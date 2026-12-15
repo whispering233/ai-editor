@@ -6,10 +6,6 @@ import { tempDirs } from "./test-support/index.js";
 
 const dirs = tempDirs();
 
-function makeTmpDir(): string {
-  return dirs.make("ai-editor-lastproject-");
-}
-
 function configFile(root: string): string {
   return join(root, ".ai-editor", "config.json");
 }
@@ -25,7 +21,7 @@ function readRootConfig(root: string): Record<string, unknown> {
 
 describe("lastProject 读写", () => {
   it("无配置文件 / 无该键 / 键非字符串 → null（待命语义）", () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-lastproject-");
     expect(readLastProject(root)).toBeNull();
     writeRootConfig(root, JSON.stringify({ debug: { enabled: true } }));
     expect(readLastProject(root)).toBeNull();
@@ -36,7 +32,7 @@ describe("lastProject 读写", () => {
   });
 
   it("写入后读回同一路径，且不碰同文件其他键（debug 段）", () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-lastproject-");
     writeRootConfig(root, JSON.stringify({ debug: { enabled: true, categories: ["chat"] } }));
     writeLastProject(root, "/books/第一本");
     expect(readLastProject(root)).toBe("/books/第一本");
@@ -44,27 +40,27 @@ describe("lastProject 读写", () => {
   });
 
   it("覆盖既有 lastProject；目录不存在时自建 .ai-editor/", () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-lastproject-");
     writeLastProject(root, "/books/旧");
     writeLastProject(root, "/books/新");
     expect(readLastProject(root)).toBe("/books/新");
   });
 
   it("非法 JSON 的既有文件被本次写入替换（该文件本就被 debug 层忽略）", () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-lastproject-");
     writeRootConfig(root, "{ 坏文件");
     writeLastProject(root, "/books/新");
     expect(readLastProject(root)).toBe("/books/新");
   });
 
   it("写入失败静默（创作根不可写：只读父目录）", () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-lastproject-");
     writeFileSync(join(root, ".ai-editor"), "占位", "utf8");
     expect(() => writeLastProject(root, "/books/新")).not.toThrow();
   });
 
   it("clearLastProject：只删该键、同文件其他键保留（删书后回书架）", () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-lastproject-");
     writeRootConfig(root, JSON.stringify({ debug: { enabled: true }, [LAST_PROJECT_KEY]: "/books/已删" }));
     clearLastProject(root);
     expect(readLastProject(root)).toBeNull();
@@ -72,15 +68,15 @@ describe("lastProject 读写", () => {
   });
 
   it("clearLastProject：无该键 / 无文件 / 非法 JSON / 不可写 → 静默", () => {
-    const root = makeTmpDir();
+    const root = dirs.make("ai-editor-lastproject-");
     expect(() => clearLastProject(root)).not.toThrow();
     writeRootConfig(root, JSON.stringify({ debug: { enabled: true } }));
     clearLastProject(root);
     expect(readRootConfig(root)).toEqual({ debug: { enabled: true } });
-    const broken = makeTmpDir();
+    const broken = dirs.make("ai-editor-lastproject-");
     writeRootConfig(broken, "{ 坏文件");
     expect(() => clearLastProject(broken)).not.toThrow();
-    const unwritable = makeTmpDir();
+    const unwritable = dirs.make("ai-editor-lastproject-");
     writeFileSync(join(unwritable, ".ai-editor"), "占位", "utf8");
     expect(() => clearLastProject(unwritable)).not.toThrow();
   });

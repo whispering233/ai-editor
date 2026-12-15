@@ -9,10 +9,6 @@ import { analysisRoutes } from "./analysis.js";
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/analysis", routes: analysisRoutes });
 
-function openProject(): void {
-  cycle.open(createTestBook());
-}
-
 function writeChapters(chapters: Array<{ id: string; deleted?: boolean }>): void {
   const tree: OutlineFileTree = {
     id: "root",
@@ -31,7 +27,7 @@ function writeChapters(chapters: Array<{ id: string; deleted?: boolean }>): void
 
 describe("POST /api/v1/analysis/text", () => {
   it("空 body ≡ 缺省：与显式缺省参数、与 `{}` 逐字段相等", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     writeChapters([{ id: "ch-1" }, { id: "ch-2" }]);
     writeChapterText("ch-1", "残卷残卷残卷");
@@ -52,7 +48,7 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("空书：chapters 0 / chars 0 / words [] / 两组关键词 []（仍是 200）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const res = await app.request("/api/v1/analysis/text", { method: "POST", headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({
@@ -63,7 +59,7 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("可见章 ∩ 正文：软删章的正文不计入 chapters / chars / words", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     createEntity(db, { type: "character", name: "沈停云" });
     createEntity(db, { type: "character", name: "顾明", data: { alias: "小明" } });
@@ -86,7 +82,7 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("自定义停用词杀掉实体词（显式名单压过实体豁免）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     createEntity(db, { type: "character", name: "沈停云" });
     writeChapters([{ id: "ch-1" }]);
@@ -99,7 +95,7 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("自定义两表同词冲突时保留词赢（内置白名单词可被停用、也可被救回）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     writeChapters([{ id: "ch-1" }]);
     writeChapterText("ch-1", "了解了情况");
 
@@ -111,7 +107,7 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("entity_exempt 关：实体仍标 kind=entity，但门槛不再豁免（从主题榜消失）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     createEntity(db, { type: "character", name: "顾明" });
     writeChapters([{ id: "ch-1" }, { id: "ch-2" }, { id: "ch-3" }]);
@@ -131,7 +127,7 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("关键词门槛可调：min_doc_freq 抬高后普通词榜变短", async () => {
-    openProject();
+    cycle.open(createTestBook());
     writeChapters([{ id: "ch-1" }, { id: "ch-2" }, { id: "ch-3" }]);
     writeChapterText("ch-1", "残卷残卷残卷残卷残卷残卷残卷残卷");
     writeChapterText("ch-2", "残卷残卷残卷残卷残卷残卷残卷残卷");
@@ -152,7 +148,7 @@ describe("POST /api/v1/analysis/text", () => {
   });
 
   it("非法参数 → 400 VALIDATION_ERROR（越界 / 多余键 / 旧 camelCase 键名）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const rows: HttpErrorCase[] = [
       { name: "keywords.min_doc_freq 越界", method: "POST", path: "/api/v1/analysis/text", body: { keywords: { min_doc_freq: 0 } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
       { name: "keywords.min_doc_ratio 越界", method: "POST", path: "/api/v1/analysis/text", body: { keywords: { min_doc_ratio: 0.9 } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },

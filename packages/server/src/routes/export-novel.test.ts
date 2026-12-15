@@ -5,6 +5,7 @@ import { unzipSync } from "fflate";
 import {
   DOCX_MIME_TYPE,
   novelDocxFileName,
+  type OutlineFileNode,
   type OutlineFileTree,
   type WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
@@ -27,134 +28,60 @@ const cycle = projectCycle();
 sandboxHome();
 const app = createTestApp({ path: "/api/v1/project", routes: projectRoutes });
 
+const del = { deleted: true, deleted_at: T0 };
+
+function ch(id: string, title: string, extra: Record<string, unknown> = {}): OutlineFileNode {
+  return { id, type: "chapter", title, updated_at: T0, ...(extra.deleted === true ? {} : { children: [] }), ...extra };
+}
+
+function vol(id: string, title: string, children: OutlineFileNode[], extra: Record<string, unknown> = {}): OutlineFileNode {
+  return { id, type: "volume", title, updated_at: T0, children, ...extra };
+}
+
+function tree(children: OutlineFileNode[]): OutlineFileTree {
+  return { id: "root", type: "root", schema_version: SCHEMA_VERSION, children };
+}
+
 function makeExportOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "风起",
-        updated_at: T0,
-        children: [
-          { id: "ch-1", type: "chapter", title: "初见", updated_at: T0, children: [] },
-          { id: "ch-2", type: "chapter", title: "已删章", updated_at: T0, deleted: true, deleted_at: T0 },
-          { id: "ch-3", type: "chapter", title: "空白", updated_at: T0, children: [] },
-        ],
-      },
-      { id: "vol-2", type: "volume", title: "云涌", updated_at: T0, children: [] },
-      { id: "ch-4", type: "chapter", title: "直挂", updated_at: T0, children: [] },
-    ],
-  };
+  return tree([
+    vol("vol-1", "风起", [ch("ch-1", "初见"), ch("ch-2", "已删章", del), ch("ch-3", "空白")]),
+    vol("vol-2", "云涌", []),
+    ch("ch-4", "直挂"),
+  ]);
 }
 
 function makeRootFirstOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      { id: "ch-0", type: "chapter", title: "开篇", updated_at: T0, children: [] },
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "风起",
-        updated_at: T0,
-        children: [{ id: "ch-1", type: "chapter", title: "初见", updated_at: T0, children: [] }],
-      },
-      { id: "vol-2", type: "volume", title: "云涌", updated_at: T0, children: [] },
-      { id: "ch-9", type: "chapter", title: "收尾", updated_at: T0, children: [] },
-    ],
-  };
+  return tree([
+    ch("ch-0", "开篇"),
+    vol("vol-1", "风起", [ch("ch-1", "初见")]),
+    vol("vol-2", "云涌", []),
+    ch("ch-9", "收尾"),
+  ]);
 }
 
 function makeAllDeletedOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "风起",
-        updated_at: T0,
-        children: [
-          { id: "ch-1", type: "chapter", title: "已删章", updated_at: T0, deleted: true, deleted_at: T0 },
-        ],
-      },
-    ],
-  };
+  return tree([vol("vol-1", "风起", [ch("ch-1", "已删章", del)])]);
 }
 
 function makeOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "风起",
-        updated_at: T0,
-        children: [
-          { id: "ch-1", type: "chapter", title: "初见", updated_at: T0, children: [] },
-          { id: "ch-2", type: "chapter", title: "已删章", updated_at: T0, deleted: true, deleted_at: T0 },
-        ],
-      },
-      { id: "vol-2", type: "volume", title: "云涌", updated_at: T0, children: [] },
-      { id: "ch-3", type: "chapter", title: "直挂", updated_at: T0, children: [] },
-    ],
-  };
+  return tree([
+    vol("vol-1", "风起", [ch("ch-1", "初见"), ch("ch-2", "已删章", del)]),
+    vol("vol-2", "云涌", []),
+    ch("ch-3", "直挂"),
+  ]);
 }
 
 function makeEmptyOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [{ id: "vol-1", type: "volume", title: "空卷", updated_at: T0, children: [] }],
-  };
+  return tree([vol("vol-1", "空卷", [])]);
 }
 
 function makeTxtOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      { id: "ch-r", type: "chapter", title: "直挂章", updated_at: T0, children: [] },
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "风起",
-        updated_at: T0,
-        children: [
-          { id: "ch-1", type: "chapter", title: "初见", updated_at: T0, children: [] },
-          { id: "ch-del", type: "chapter", title: "已删章", updated_at: T0, deleted: true, deleted_at: T0 },
-        ],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "云涌",
-        updated_at: T0,
-        children: [
-          { id: "ch-d2", type: "chapter", title: "软删章二", updated_at: T0, deleted: true, deleted_at: T0 },
-        ],
-      },
-      {
-        id: "vol-3",
-        type: "volume",
-        title: "落日",
-        updated_at: T0,
-        children: [{ id: "ch-3", type: "chapter", title: "末章", updated_at: T0, children: [] }],
-      },
-    ],
-  };
+  return tree([
+    ch("ch-r", "直挂章"),
+    vol("vol-1", "风起", [ch("ch-1", "初见"), ch("ch-del", "已删章", del)]),
+    vol("vol-2", "云涌", [ch("ch-d2", "软删章二", del)]),
+    vol("vol-3", "落日", [ch("ch-3", "末章")]),
+  ]);
 }
 
 function openProject(

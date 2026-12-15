@@ -10,10 +10,6 @@ import { searchRoutes } from "./search.js";
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/search", routes: searchRoutes });
 
-function openProject(): void {
-  cycle.open(createTestBook());
-}
-
 function writeOutline(): void {
   const tree: OutlineFileTree = {
     id: "root",
@@ -43,12 +39,12 @@ describe("GET /api/v1/search —— 校验与项目上下文", () => {
     { name: "纯空白 q → 400 VALIDATION_ERROR（不列出全部）", method: "GET", path: "/api/v1/search?q=%20%20", body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
     { name: "q 超过 100 字符 → 400", method: "GET", path: `/api/v1/search?q=${"a".repeat(101)}`, body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
-    openProject();
+    cycle.open(createTestBook());
     await expectHttpError(app, row);
   });
 
   it("limit 越界（0 / 21）→ 400；缺省 limit 不影响 200", async () => {
-    openProject();
+    cycle.open(createTestBook());
     expect((await get(app, "q=x&limit=0")).status).toBe(400);
     expect((await get(app, "q=x&limit=21")).status).toBe(400);
     expect((await get(app, "q=x")).status).toBe(200);
@@ -57,7 +53,7 @@ describe("GET /api/v1/search —— 校验与项目上下文", () => {
 
 describe("GET /api/v1/search —— 正文组", () => {
   it("命中已写正文的章：chapterId / title / chapterNumber / snippet 齐备；软删章不出现", async () => {
-    openProject();
+    cycle.open(createTestBook());
     writeOutline();
     writeChapterText("ch-1", "林轩推开门，看见院中落雪。");
     writeChapterText("ch-2", "林轩在旧稿里。");
@@ -73,7 +69,7 @@ describe("GET /api/v1/search —— 正文组", () => {
   });
 
   it("未命中 → 两组都是空数组、total 0", async () => {
-    openProject();
+    cycle.open(createTestBook());
     writeOutline();
     writeChapterText("ch-1", "别的句子");
     const res = await get(app, `q=${encodeURIComponent("不存在的词")}`);
@@ -85,7 +81,7 @@ describe("GET /api/v1/search —— 正文组", () => {
 
 describe("GET /api/v1/search —— 实体组", () => {
   it("跨类型命中；分档 = 精确 > 前缀 > 包含（大小写不敏感）；软删不出现", async () => {
-    openProject();
+    cycle.open(createTestBook());
     writeOutline();
     const db = getCurrentProject()!.db;
     createEntity(db, { type: "character", name: "ALICE" });
@@ -105,7 +101,7 @@ describe("GET /api/v1/search —— 实体组", () => {
   });
 
   it("limit 是每组上限：items 截断、total 仍报全量、truncated=true", async () => {
-    openProject();
+    cycle.open(createTestBook());
     writeOutline();
     const db = getCurrentProject()!.db;
     createEntity(db, { type: "character", name: "林轩" });

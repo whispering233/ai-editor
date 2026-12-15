@@ -12,10 +12,6 @@ const app = createTestApp([
   { path: "/api/v1/outline", routes: outlineRoutes },
 ]);
 
-function openProject(): void {
-  cycle.open(createTestBook());
-}
-
 function jsonRequest(method: string, _path: string, body?: unknown): RequestInit {
   return {
     method,
@@ -45,7 +41,7 @@ async function createOutline(app: Hono, type: "volume" | "chapter" | "scene", ti
 
 describe("POST /api/v1/names/resolve", () => {
   it("实体 id 前缀分流：character → label「人物」+ name；timepoint → 「时间点」；reference link → 「参考资料」", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const charId = await createEntity(app, "character", "张三");
     const tpId = await createEntity(app, "timepoint", "三年后");
     const refId = await createEntity(app, "reference", "写作理论", { url: "https://example.com/theory" });
@@ -56,7 +52,7 @@ describe("POST /api/v1/names/resolve", () => {
   });
 
   it("大纲节点 id 前缀分流：场景 → label「场景」+ 标题（卷→章→场景创建后解析）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const volId = await createOutline(app, "volume", "第一卷", "root");
     const chId = await createOutline(app, "chapter", "第一章", volId);
     const scId = await createOutline(app, "scene", "场景一", chId);
@@ -67,7 +63,7 @@ describe("POST /api/v1/names/resolve", () => {
   });
 
   it("软删实体 → null（getEntity 过滤 deleted_at IS NOT NULL）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const id = await createEntity(app, "character", "将被删除");
     const del = await app.request(`/api/v1/entity/character/${id}`, jsonRequest("DELETE", ""));
     expect(del.status).toBe(200);
@@ -76,7 +72,7 @@ describe("POST /api/v1/names/resolve", () => {
   });
 
   it("软删大纲节点 → null（findOutlineNode 读侧不过滤，deleted: true 视为不存在）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const volId = await createOutline(app, "volume", "待删卷", "root");
     const del = await app.request(`/api/v1/outline/${volId}`, jsonRequest("DELETE", ""));
     expect(del.status).toBe(200);
@@ -85,7 +81,7 @@ describe("POST /api/v1/names/resolve", () => {
   });
 
   it("未知 id / rel- 前缀 / 运行时对象前缀 → null（关系无名称语义）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { names } = await resolveIds(app, ["rel-abc123", "prop_abc", "sess_abc", "call_abc", "proj-abc", "xxx-nope", "char-不存在的id"]);
     expect(names["rel-abc123"]).toBeNull();
     expect(names["prop_abc"]).toBeNull();
@@ -97,13 +93,13 @@ describe("POST /api/v1/names/resolve", () => {
   });
 
   it("空数组 → 空对象", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { names } = await resolveIds(app, []);
     expect(names).toEqual({});
   });
 
   it("重复 id → 去重（响应键唯一，解析一次）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const charId = await createEntity(app, "character", "李四");
     const { names } = await resolveIds(app, [charId, charId, charId]);
     expect(Object.keys(names)).toHaveLength(1);
@@ -111,7 +107,7 @@ describe("POST /api/v1/names/resolve", () => {
   });
 
   it("超过 50 个 id → 400 VALIDATION_ERROR；非法 body（非数组/多余字段）→ 400", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const tooMany = Array.from({ length: 51 }, (_, i) => `char-x${i}`);
     const res = await app.request("/api/v1/names/resolve", jsonRequest("POST", "", { ids: tooMany }));
     expect(res.status).toBe(400);

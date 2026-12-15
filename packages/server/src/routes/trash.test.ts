@@ -15,10 +15,6 @@ const app = createTestApp([
   { path: "/api/v1/trash", routes: trashRoutes },
 ]);
 
-function openProject(): void {
-  cycle.open(createTestBook());
-}
-
 async function createCharacter(app: Hono, name: string): Promise<{ id: string }> {
   const res = await app.request("/api/v1/entity/character", apiRequest("POST", { name }));
   expect(res.status).toBe(201);
@@ -44,7 +40,7 @@ function seedRelation(sourceId: string, targetId: string): void {
 
 describe("GET /api/v1/trash 列表（entities 填充）", () => {
   it("entities 含软删实体（deletedAt camelCase 透传），nodes 为空", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
     await createCharacter(app, "李四");
     await app.request(`/api/v1/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
@@ -58,7 +54,7 @@ describe("GET /api/v1/trash 列表（entities 填充）", () => {
   });
 
   it("空回收站 → entities 与 nodes 均空数组", async () => {
-    openProject();
+    cycle.open(createTestBook());
     await createCharacter(app, "张三");
     const res = await app.request("/api/v1/trash", { headers: HOST_HEADERS });
     expect(await res.json()).toEqual({ success: true, data: { entities: [], nodes: [] } });
@@ -67,7 +63,7 @@ describe("GET /api/v1/trash 列表（entities 填充）", () => {
 
 describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
   it("级联还原关系+Delta 计数正确；实体与级联行恢复可见（常规查询/详情）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id: a } = await createCharacter(app, "张三");
     const { id: b } = await createCharacter(app, "李四");
     seedRelation(a, b);
@@ -93,7 +89,7 @@ describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
   });
 
   it("未软删实体/不存在 → 404 ENTITY_NOT_FOUND；非法 type → 400 VALIDATION_ERROR", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
     const live = await app.request(`/api/v1/trash/entity/character/${id}/restore`, apiRequest("POST"));
     expect(live.status).toBe(404);
@@ -108,7 +104,7 @@ describe("POST /api/v1/trash/entity/:type/:id/restore", () => {
 
 describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
   it("未软删实体 → 400 VALIDATION_ERROR（purge 仅用于回收站清理），实体不受影响", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id } = await createCharacter(app, "张三");
     const res = await app.request(`/api/v1/trash/entity/character/${id}`, { method: "DELETE", headers: HOST_HEADERS });
     expect(res.status).toBe(400);
@@ -117,7 +113,7 @@ describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
   });
 
   it("purge：本体+关系+Delta 物理清除；残留 restore/purge 请求 → 404", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const { id: a } = await createCharacter(app, "张三");
     const { id: b } = await createCharacter(app, "李四");
     seedRelation(a, b);
@@ -142,7 +138,7 @@ describe("DELETE /api/v1/trash/entity/:type/:id（purge）", () => {
 
 describe("POST /api/v1/trash/clear（全部清空）", () => {
   it("空回收站 → 200 { purgedEntities: 0, purgedNodes: 0 }（幂等，不 400/404）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     await createCharacter(app, "张三");
 
     const res = await app.request("/api/v1/trash/clear", { method: "POST", headers: HOST_HEADERS });
@@ -151,7 +147,7 @@ describe("POST /api/v1/trash/clear（全部清空）", () => {
   });
 
   it("软删卷挂 2 软删章 + 1 软删实体 → 计数含子树，outline.json 整棵消失，未软删对象不动", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const project = getCurrentProject()!;
 
     const volume = createOutlineNode(project.root, { type: "volume", title: "软删卷", parentId: "root", updatedAt: T0 });

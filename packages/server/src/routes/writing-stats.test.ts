@@ -10,13 +10,9 @@ const T1 = "2026-11-01T10:00:00Z";
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/writing-stats", routes: writingStatsRoutes });
 
-function openProject(): void {
-  cycle.open(createTestBook());
-}
-
 describe("GET /api/v1/writing-stats", () => {
   it("空库：today 报本地日、totalChars 0、totalDays 0、days []", async () => {
-    openProject();
+    cycle.open(createTestBook());
 
     const res = await app.request("/api/v1/writing-stats", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
@@ -26,7 +22,7 @@ describe("GET /api/v1/writing-stats", () => {
   });
 
   it("两日累计：合计 / 天数 / 行集（升序、只有正增量日）", async () => {
-    openProject();
+    cycle.open(createTestBook());
     const db = getCurrentProject()!.db;
     addWritingChars(db, "2026-11-02", 80, T1);
     addWritingChars(db, "2026-10-31", 120, T1);

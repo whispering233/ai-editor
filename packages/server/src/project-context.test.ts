@@ -17,13 +17,9 @@ import { projectCycle, tempDirs } from "./test-support/index.js";
 const temp = tempDirs();
 projectCycle();
 
-function makeTmpDir(): string {
-  return temp.make("ai-editor-test-");
-}
-
 describe("项目检测与初始化（启动待命，不无条件初始化）", () => {
   it("空目录：detectProject 返回 null，且不创建任何文件（含目录）", () => {
-    const dir = makeTmpDir();
+    const dir = temp.make("ai-editor-test-");
     expect(detectProject(dir)).toBeNull();
     expect(existsSync(join(dir, "project.json"))).toBe(false);
     expect(existsSync(join(dir, "outline.json"))).toBe(false);
@@ -31,13 +27,13 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
   });
 
   it("不存在的嵌套目录：detectProject 返回 null 且不建目录（待命语义，修复前会建目录初始化）", () => {
-    const dir = join(makeTmpDir(), "nested", "deep", "proj");
+    const dir = join(temp.make("ai-editor-test-"), "nested", "deep", "proj");
     expect(detectProject(dir)).toBeNull();
     expect(existsSync(dir)).toBe(false);
   });
 
   it("存在 project.json：detectProject 打开返回上下文（两次检测 id 一致、db 已打开）", () => {
-    const dir = makeTmpDir();
+    const dir = temp.make("ai-editor-test-");
     const p1 = initProject(dir);
     const id1 = p1.config.id;
     closeProject(p1);
@@ -52,7 +48,7 @@ describe("项目检测与初始化（启动待命，不无条件初始化）", (
   });
 
   it("initProject 显式初始化：建嵌套目录 + 三文件 + proj- 前缀 id + schema_version 同步写库（create 路由语义）", () => {
-    const dir = join(makeTmpDir(), "nested", "deep", "proj");
+    const dir = join(temp.make("ai-editor-test-"), "nested", "deep", "proj");
     const project = initProject(dir, { name: "指定名" });
     try {
       expect(existsSync(dir)).toBe(true);
@@ -104,7 +100,7 @@ function seedLegacyProject(dir: string, version: number): void {
 
 describe("启动路径的版本对齐", () => {
   it("旧版本库（可迁移）：开机直达即前向迁移——版本对齐 + abilities→ability_panel + 迁移前快照", () => {
-    const dir = makeTmpDir();
+    const dir = temp.make("ai-editor-test-");
     seedLegacyProject(dir, PREV_VERSION);
 
     const project = detectProject(dir);
@@ -125,7 +121,7 @@ describe("启动路径的版本对齐", () => {
   });
 
   it("未来版本库：开机直达拒绝打开（回待命）——版本与数据零触碰、无备份生成", () => {
-    const dir = makeTmpDir();
+    const dir = temp.make("ai-editor-test-");
     const future = SCHEMA_VERSION + 1;
     seedLegacyProject(dir, future);
 
@@ -143,7 +139,7 @@ describe("启动路径的版本对齐", () => {
   });
 
   it("无迁移路径的旧库（user_version=0）：开机直达走删库重建兜底——备份 + 版本对齐 + 数据清空", () => {
-    const dir = makeTmpDir();
+    const dir = temp.make("ai-editor-test-");
     seedLegacyProject(dir, 0);
 
     const project = detectProject(dir);
@@ -183,7 +179,7 @@ function seedBookWithoutDb(dir: string): void {
 
 describe("全新空库（缺 data.db 的书）", () => {
   it("开机直达缺 data.db 的书：就地建库写版本号——大纲不被重置、无 .bak 产物", () => {
-    const dir = makeTmpDir();
+    const dir = temp.make("ai-editor-test-");
     seedBookWithoutDb(dir);
     const outlineRawBefore = readFileSync(join(dir, "outline.json"), "utf8");
 
