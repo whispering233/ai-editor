@@ -16,7 +16,7 @@ import {
 } from "@ant-design/icons";
 import { createEntity, deleteEntity, listEntities, updateEntity } from "../lib/api";
 import { ApiError } from "../lib/api";
-import { markdownImportConfirmMessage, readTextFile } from "../lib/document-io";
+import { runImportFlow } from "../lib/import-flow";
 import { planReferenceImport, referenceSource, referenceTypeLabel } from "../lib/reference";
 import { navigate } from "../hooks/use-route";
 import { useSaveShortcut } from "../lib/save-shortcut";
@@ -46,33 +46,12 @@ export default function ReferenceList() {
       useUiStore.getState().showToast("编辑器未就绪，请重试", "error");
       return;
     }
-    let text: string;
-    try {
-      text = await readTextFile(file);
-    } catch {
-      useUiStore.getState().showToast("导入失败：文件读取异常", "error");
-      return;
-    }
-    const plan = planReferenceImport(file.name, text, (markdown) =>
-      editorApi.parseMarkdown(markdown),
-    );
-    switch (plan.action) {
-      case "error":
-        useUiStore.getState().showToast(plan.message, "error");
-        return;
-      case "confirm-lossy": {
-        const ok = await useUiStore.getState().confirm({
-          title: "导入 markdown（有损）",
-          description: `${markdownImportConfirmMessage(
-            plan.unsupportedCount,
-          )}；继续将用文件内容新建参考资料。需要无损请改用块 JSON 导入。`,
-        });
-        if (!ok) return;
-        break;
-      }
-      case "apply":
-        break;
-    }
+    const plan = await runImportFlow(file, {
+      parseMarkdown: (markdown) => editorApi.parseMarkdown(markdown),
+      plan: planReferenceImport,
+      confirmTail: "继续将用文件内容新建参考资料。需要无损请改用块 JSON 导入。",
+    });
+    if (plan === null) return;
     try {
       const created = await createEntity("reference", {
         name: plan.name,

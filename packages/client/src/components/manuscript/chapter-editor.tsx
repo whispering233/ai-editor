@@ -69,10 +69,9 @@ import {
   exportDocumentMarkdown,
   exportDocumentTxt,
   MARKDOWN_LOSSY_NOTICE,
-  markdownImportConfirmMessage,
   planDocumentImport,
-  readTextFile,
 } from "../../lib/document-io";
+import { runImportFlow } from "../../lib/import-flow";
 import { findNode, numberOutline } from "../../lib/outline-tree";
 import { useSaveShortcut } from "../../lib/save-shortcut";
 import { skeletonClass } from "../../lib/styles";
@@ -652,33 +651,12 @@ export function ChapterEditor({
 
   async function importFile(file: File): Promise<void> {
     if (editorApi === null) return;
-    let text: string;
-    try {
-      text = await readTextFile(file);
-    } catch {
-      useUiStore.getState().showToast("导入失败：文件读取异常", "error");
-      return;
-    }
-    const plan = planDocumentImport(file.name, text, (markdown) =>
-      editorApi.parseMarkdown(markdown),
-    );
-    switch (plan.action) {
-      case "error":
-        useUiStore.getState().showToast(plan.message, "error");
-        return;
-      case "confirm-lossy": {
-        const ok = await useUiStore.getState().confirm({
-          title: "导入 markdown（有损）",
-          description: `${markdownImportConfirmMessage(
-            plan.unsupportedCount,
-          )}；继续将用文件内容覆盖本章。需要无损请改用块 JSON。`,
-        });
-        if (!ok) return;
-        break;
-      }
-      case "apply":
-        break;
-    }
+    const plan = await runImportFlow(file, {
+      parseMarkdown: (markdown) => editorApi.parseMarkdown(markdown),
+      plan: planDocumentImport,
+      confirmTail: "继续将用文件内容覆盖本章。需要无损请改用块 JSON。",
+    });
+    if (plan === null) return;
     applyImportedContent(plan.content);
     useUiStore.getState().showToast(`已用 ${file.name} 覆盖本章正文`);
   }

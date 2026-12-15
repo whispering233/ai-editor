@@ -42,10 +42,9 @@ import {
   exportDocumentJson,
   exportDocumentMarkdown,
   MARKDOWN_LOSSY_NOTICE,
-  markdownImportConfirmMessage,
   planDocumentImport,
-  readTextFile,
 } from "../lib/document-io";
+import { runImportFlow } from "../lib/import-flow";
 import { referenceMetadataDirty, referenceSaveData, referenceSource, referenceTypeLabel } from "../lib/reference";
 import { FieldError } from "@/components/ui/field-error";
 import { SaveError } from "@/components/ui/save-error";
@@ -204,6 +203,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
     try {
       setDetail(await getEntityDetail("reference", id));
     } catch {
+      return;
     }
   }
 
@@ -309,33 +309,12 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
 
   async function importFile(file: File): Promise<void> {
     if (editorApi === null) return;
-    let text: string;
-    try {
-      text = await readTextFile(file);
-    } catch {
-      useUiStore.getState().showToast("导入失败：文件读取异常", "error");
-      return;
-    }
-    const plan = planDocumentImport(file.name, text, (markdown) =>
-      editorApi.parseMarkdown(markdown),
-    );
-    switch (plan.action) {
-      case "error":
-        useUiStore.getState().showToast(plan.message, "error");
-        return;
-      case "confirm-lossy": {
-        const ok = await useUiStore.getState().confirm({
-          title: "导入 markdown（有损）",
-          description: `${markdownImportConfirmMessage(
-            plan.unsupportedCount,
-          )}；继续将用文件内容覆盖正文。需要无损请改用块 JSON。`,
-        });
-        if (!ok) return;
-        break;
-      }
-      case "apply":
-        break;
-    }
+    const plan = await runImportFlow(file, {
+      parseMarkdown: (markdown) => editorApi.parseMarkdown(markdown),
+      plan: planDocumentImport,
+      confirmTail: "继续将用文件内容覆盖正文。需要无损请改用块 JSON。",
+    });
+    if (plan === null) return;
     contentRef.current = plan.content;
     setContent(plan.content);
     setEditorEpoch((epoch) => epoch + 1);
