@@ -71,7 +71,7 @@
 - **一个宽 `useDetailRecord` 覆盖全部详情页**：五个详情页的差异（角色必填校验 / 大纲 patch 构造 / 参考资料元信息 dirty 口径）要全部参数化，参数化成本吃掉收益，机制与 §4 的反例同源。可搬的是**逐字节同构**的窄 hook（练习两页相似度 0.96–0.99、四处 `loadDetail` 骨架 0.81–0.88），不是通用壳。
 - **契约常量镜像测试（`constants.test.ts` 把源码数组逐字重抄再 `toEqual`，约 130 行）**：它钉住的是**模型可见的工具名清单**（改一个字母工具即失效），属刻意双写而非冗余。
 - **client 侧 fixture 收敛（`makeConfig` 等 5 份）**：与「client 侧不做 test-support」的既有决策冲突，收益 54 行不值得推翻它。
-- **集成口径复述单元口径（`export-novel` / `outline-tree` 路由测试复述 shared 纯函数断言，约 80 行）**：跨层保护正是本节之外那条「源码测试全绿 ≠ 运行中的进程对」的依据，删掉省 80 行但失去一层守卫。
+- **集成口径复述单元口径（`export-novel` / `outline-tree` 路由测试复述 shared 纯函数断言，约 80 行）**：跨层保护正是本节之外那条「源码测试全绿 ≠ 运行中的进程对」的依据，删掉省 80 行但失去一层守卫。**（2026-12-16 局部修订：仅在满足 §11 的「已有下层完整等价覆盖 + 每模块保留代表性断言 + 覆盖矩阵与独立 oracle 签核」条件时，允许按跨层去重卡删除；其余场景仍保留本裁定。）**
 
 ## 6. 不可用「剩余候选上限」凑目标
 
@@ -216,4 +216,42 @@
 
 **外部与依赖审计结论**：`jscpd` 仅作按需重复审计（量 token 级 clone / 覆盖行而非净可删行，与 §3 自建脚本口径不可比；生产逐字重复实测 ≈24 行，宽松口径剔除 import 后 ≈331 行），不新增长期门禁/CI；`knip` 已接入，`ignoreExportsUsedInFile` 掩盖的导出面收窄属于 churn，不按减行做；已引入的 antd / @ant-design/x / @xyflow/react / BlockNote / Zod / Hono / Drizzle / TypeBox / Vitest 未发现净减为正的替换（`Dialog` 已是 antd `Modal` 薄壳；自建 `Popover` / `ContextMenu` / `SearchableSelect` / `TagsEditor` 受 portal 层级、交互语义与守卫约束，替换净行数 ≈0 或为负）；剩余 `it.each` 表化与 Zod 字段组合均只有约 0–30 行的净空间。不新增依赖、不做框架迁移。
 
-**执行口径与落地结果（2026-12-16）**：不把 3% 当硬指标，只做无损/低风险候选池；不重开 §5/§9 否决项、不删测试覆盖、不删功能、不改公开包 API、不压缩注释。范围 = 测试逐字 helper / setup / temp 样板 + 后端/共享生产小内核 + 客户端核心 5 项（字段控件、弹窗页脚、Markdown 导入、无项目空态、HookPanel 字段派生）；骨架屏收敛因与 `docs/ui/DESIGN.md` 契约冲突且无视觉变更时净收益 ≈0 而排除。按卡验收，无总行数硬下限：行为不变 + `pnpm -r build`（改 shared/db/tools 后先跑，下游读 dist）/ `pnpm typecheck` / 对应包测试 / `pnpm lint`；`pnpm typecheck` 不覆盖 `src/test-support/**` 与 `*.test.ts`，这些改动靠包测试 + lint 验证；UI 卡整页重载后浏览器核像素；源码守卫同步；Windows 本地既有红按基线记录；新增 test-support 模块同步登记到 `docs/design/build.md`。以 `git diff --numstat` 汇总实际净减，单卡净减 ≤0 或明显增加维护负担则回滚，不追加百分比守卫。预计合计约 705–935 行（区间估算，以实际 diff 为准）。**落地结果**：按上述范围全部完成，`packages/*/src` 代码与测试合计 **+1,263 / -2,726 = 净减 1,463 行**（87 个文件，约 0.9%），无逐卡回滚；新增 test-support 模块已登记到 `docs/design/build.md`。实际净减超过预估区间，源于 server / tools 测试 helper 与 setup 样板收编量高于折损预估；§9「3% 不可达」的结论不变。
+**执行口径与落地结果（2026-12-16）**：不把 3% 当硬指标，只做无损/低风险候选池；不重开 §5/§9 否决项、不删测试覆盖、不删功能、不改公开包 API、不压缩注释。范围 = 测试逐字 helper / setup / temp 样板 + 后端/共享生产小内核 + 客户端核心 5 项（字段控件、弹窗页脚、Markdown 导入、无项目空态、HookPanel 字段派生）；骨架屏收敛因与 `docs/ui/DESIGN.md` 契约冲突且无视觉变更时净收益 ≈0 而排除。按卡验收，无总行数硬下限：行为不变 + `pnpm -r build`（改 shared/db/tools 后先跑，下游读 dist）/ `pnpm typecheck` / 对应包测试 / `pnpm lint`；`pnpm typecheck` 不覆盖 `src/test-support/**` 与 `*.test.ts`，这些改动靠包测试 + lint 验证；UI 卡整页重载后浏览器核像素；源码守卫同步；Windows 本地既有红按基线记录；新增 test-support 模块同步登记到 `docs/design/build.md`。以 `git diff --numstat` 汇总实际净减，单卡净减 ≤0 或明显增加维护负担则回滚，不追加百分比守卫。预计合计约 705–935 行（区间估算，以实际 diff 为准）。**落地结果**：按上述范围全部完成，`packages/*/src` 代码与测试合计 **+1,263 / -2,726 = 净减 1,463 行**（87 个文件，约 0.9%），无逐卡回滚；新增 test-support 模块已登记到 `docs/design/build.md`。实际净减超过预估区间，源于 server / tools 测试 helper 与 setup 样板收编量高于折损预估；§9「3% 不可达」的结论不变。**注**：跨层重复行为测试的删除口径由 §11 局部修订（其余表述仍以 §10 为准）。
+
+## 11. 再复核与无损/低风险收口口径（2026-12-16）
+
+**基线复核（按行计数，末行无换行计 1 行；严格 `wc -l` 因约 160 个文件末行无换行得 160,560，本表沿用含末行计数口径）**：`packages/*/src` 的 `*.ts` / `*.tsx` / `*.css` = **160,730 行 / 1,014 文件**（生产 77,913【含 `test-support` 1,045】 / 测试 82,398 / CSS 419），3% = **4,822 行**；`scripts/` 与 `docs/` 不计入。`.cts`（`preload.cts` 57 行）沿用 §8/§10 口径不计入分母；若计入则总数 160,787、3% = 4,824，不改变任何结论。§7 的注释零容忍已落地，注释侧仅余白名单约 13 行，可减 ≈ 0。
+
+**外部工具复测（2026-12-16，一次性只读，不写入依赖/脚本/CI）**：
+
+- 命令：`pnpm dlx fallow dead-code . --format json --lean --quiet`；`pnpm dlx fallow dupes packages --format json --no-fragments --quiet`；`pnpm dlx jscpd packages --pattern "**/*.{ts,tsx,css}" --ignore "**/node_modules/**,**/dist/**,**/client-dist/**" --min-tokens 50 --min-lines 8 --reporters json`；`pnpm dlx vitest-dedup packages --reporters jsonl --no-metrics`。
+- `knip --include-entry-exports`：1 个未用运行时导出 + 38 个未用导出类型（≈42 行），属公开包 API 收紧，不选（与 §10 一致）。
+- `fallow` 3.58.0 dead-code：101 条；79 个未用导出多为「只在本文件/测试里用、仅 `export` 面过宽」（去掉 `export` 不减行）、14 个未用导出类型、2 个未用类成员、1 组重复导出、3 条循环依赖。真正零引用只有 `packages/client/src/stores/project.ts` 的 `findOutlineNodeTitle`（连同私有 `findNodeInTree` 约 19 行）与 `CompletionStopGuard` 的 2 个未用 getter（约 5–8 行）；私有/内部符号，删除不违反「不改公开包 API」。
+- `fallow dupes`：103 个 clone 组 / 重复覆盖 2,000 行（2.54%，544 文件口径），`line_count × (n−1)` 毛上限约 1,161 行；多数是刻意同形或抽象成本吃掉收益的项，不单列承诺。
+- `jscpd` 5.4.3（50 token / 8 行）：186 克隆 / 2,544 覆盖行（测试 2,213 / 生产 268 / 跨类 63）；加 `--ignore-identifiers --ignore-literals` 后为 1,512 克隆 / 20,880 行，含大量归一噪声（如长词表/文件间误配），不可作为减行承诺；不新增长期门禁或 CI。
+- `vitest-dedup` 0.12.0：385 条 JSONL 记录，其中 237 条 finding = 1 个 `duplicate-test`（`server/src/cloud/auto-push.test.ts`）、2 个 `cross-file-duplicate`（`client/src/lib/current-position.test.ts` ↔ `deduction.test.ts`）、4 个 `near-duplicate-test`、230 个 `parameterization-candidate`；367 个测试因上下文未解析被排除。前 7 条候选量很小；参数化候选按 §8 短块实测多为净 ≈0，不计入承诺。
+- 已引入组件：`antd` 6.2+ 的 `Modal.focusable` 可能替代 `client/src/components/ui/dialog.tsx` 的手写焦点追踪（≈25–30 行，需实测焦点归还）；`SearchableSelect`（126 行）仅剩 `components/entity/setting-rail.tsx` 一个调用点，换 antd `Select` 理论净减 ≈50–115 行但改交互/测试/DESIGN；`ContextMenu` / `Popover` / `TagsEditor` / antd `Form` 的替换净收益 ≈0 或为负（portal 层级、z-index、可访问性与功能差异），均列 B 类暂缓。
+- 旧工具：`ts-prune` / `unimported` 已归档，`depcheck` 自述不维护；StrykerJS 只支持 scoped mutation 作为删测试证据，不能自动化批量删冗余测试；coverage 驱动的测试集缩减会降低故障检出，不采用。
+
+**本轮决策边界（讨论确认）**：
+
+1. 不把 3% 当硬指标，只做无损/低风险收口，接受达不到 3%。
+2. 跨层重复行为测试：**局部修订 §5「集成口径复述单元口径」与 §10「不删测试覆盖」**——经确认允许删除已有下层完整等价覆盖的纯透传/复述用例；每个模块必须保留至少一层代表性断言（HTTP 映射 / 参数透传 / kind 守卫 / 错误信封 / 序列化），逐模块提供覆盖矩阵（路由/工具 × 下层测试 × 保留断言），单列跨层去重卡并逐块独立 oracle 签核，不混入低风险 helper 整理卡；`docs/design/build.md` 的度量条款同步区分验收口径。
+3. 客户端生产只做低风险、高 ROI 子集；**明确暂缓的具体范围**：`stores/chat.ts`、`ChatPanel.tsx`、`panel-tree.tsx`；页面级 master-detail/详情壳与页面几何（`pages/Outline.tsx`、`Writing.tsx`、`Reading.tsx`、`SettingWorkbench.tsx`、`Deduction.tsx`、`character-workbench.tsx` 的外壳 / `DetailPane` / `ResizeHandle` / 返回条）；`confirmDiscard` hook 化（8 处 + 守卫测试）；Free/Practice 窄状态机；设置页配置文件状态机 hook。`Deduction.tsx` / `HookPanel.tsx` / `Timeline.tsx` 仅做同形按钮/已确认合格的弹窗页脚，不碰页面外壳；`cloud-conflict-dialog` 只抽内部备份字段行 helper，**不替换页脚**（`DESIGN.md` 等权/无主色契约）；`analysis-config-panel` 抽行时保留 `InputNumber` 的内联 `style={{ width: "100%" }}`。
+4. 排除：注释/文档/CSS 不计入减行分母与目标（行为/UI 变更仍须同步对应合同文档）；公开包 API 清理；`api.ts` 表达式折叠；antd 原语替换；Tier 2 高风险测试删减；删功能或改行为；`tools`/`shared` 中影响模型可见工具声明或公开响应契约的 schema 小内核、以及 desktop 主进程小项（Windows 打包态冒烟不可用），均暂缓。
+5. 客户端测试只在现有测试文件内整理，**不新建 client `test-support`**、不合并 `makeConfig` 等跨文件 fixture；practice↔free 镜像族只做表化/同文件 helper 并保留两页各自断言（单列卡 + oracle）；测试标题不得带批次代号，不新增注释；源码守卫同步改而不是弱化。
+6. 验证口径：改 shared/db/tools 先 `pnpm -r build`，再 `pnpm typecheck`、对应包测试、`pnpm lint`；收口卡跑全量 `pnpm -r --workspace-concurrency=1 test`。Windows 既有平台红逐项记录（`webdav.integration` 12 条 403、`index.test` 端口占用 1 条、`0600` 权限按平台跳过；并行全仓会升到 18 条不可当基线；临时目录 EPERM 是真实缺陷不是基线）。新增 test-support 模块同步登记到 `docs/design/build.md`（每文件 ≤80 行、每导出 ≤2 参数、禁布尔/枚举分流、导出名不以 `use` 开头、不得跨包 import 源码）。UI 卡改后先 `pnpm -r build` 并整页重载浏览器核像素（改交互/结构契约先更新对应 `DESIGN.md`，合同文档不写任务卡编号）。不新增依赖/CI/百分比守卫。
+
+**A 类候选池（静态毛量 → 折损后净减；最终以逐卡 `git diff --numstat` 为准）：**
+
+| 池 | 当前树残余证据（已扣除 T01–T15 已落地项，建卡前按 HEAD 复验） | 静态毛量 | 折损口径 | 预计净减 |
+| :--- | :--- | ---: | :--- | ---: |
+| 真死代码 | `client/src/stores/project.ts` 两函数约 19 行；`server/src/inline-completion.ts` 2 个未用 getter；不含公开包未用类型 | 24–27 | ×1.0 纯删除 | 24–27 |
+| 客户端测试整理 | rail 解析合表（308→表+壳）、`outline-tree.test.ts` 剩余节点 fixture（T05 已落地 `rootTree`，仅计残余）、`api.test.ts` 错误 mock helper（T05 已落地 `mockOk`，仅计残余手写错误块）、practice↔free 镜像族、store reset、character/chat-panel helper、settings wiring 表化、边界重复用例；均限同文件/同族，不建 client test-support | ≈790（已扣 helper/表壳） | ×0.45–0.70 | 356–553 |
+| 其他包测试低风险整理 | tools `makeCtx` 29 份/约 87 行、outline-compact 28 行；server `openProject` 7 份 / `makeTmpDir` 6 份 / api helper；db 迁移整文件重写与幂等块收编；delta/export-novel/backup fixture 构造器（约 129 行） | ≈400–430 | ×0.75–1.0 | 300–430 |
+| 跨层重复行为测试删除（独立审批卡） | tools query delta/relation/entity/executor；server routes project/relation/entity/delta/manuscript/practice+annotation+trash/export-novel/cloud；每模块保留 HTTP 映射/参数透传/错误码代表断言 | ≈1,100–1,140 | ×0.80–1.0（逐块覆盖矩阵 + oracle） | 880–1,140 |
+| 后端/共享生产小内核 | 已扣除 T01–T15：重复 import 合并（41 文件/88 条）、`shared/utils/mapping.ts`、`web-search`/`fetch`、JSON reader、`executor/types` 守卫、分页切片、db 级联/practice 包装、server annotation/entity/chat/trash 小段、`cloud`/`auto-push`、`analysis/hook` 等；剔除工具/响应 schema 与 desktop | ≈250–275 | ×0.50–1.0 | 125–275 |
+| 客户端生产低风险高 ROI | `HookPanel` 同形 JSX、`Deduction` 按钮数组/同形按钮、`cloud-conflict-dialog` 字段 helper、`analysis-config-panel` 配置行、`DialogActionFooter` 5 处合格页脚、设置页卡片动作层、同形小池；不含 Q3 暂缓项 | ≈200–265 | ×0.50–1.0 | 100–265 |
+| **合计** | | **≈2,760–2,930** | | **≈1,780–2,690（≈1.1%–1.7%）** |
+
+**任务卡拆分与排序口径**：死代码 / 客户端测试整理（单文件族拆卡，practice↔free 单列）/ 其他包测试低风险整理（按 tools、db、server 拆卡，互不触文件可并行）/ 跨层去重（独立审批卡，按 tools、server 拆卡，依赖对应低风险整理卡或独立范围）/ 后端/共享生产（按 db→tools→server→shared 上游顺序或分卡，重复 import 合并置后）/ 客户端生产（按 `HookPanel`、`Deduction`、`Timeline`、`cloud-conflict-dialog`、`analysis-config-panel` 拆小卡，触碰同一文件与守卫的串行）/ 收口卡（全量串行测试 + 文档登记）。一卡一 commit，验收按 §10 口径（跨层去重按 §11 覆盖矩阵补充）；并行派工必须临时 worktree + fresh context + 每 cwd 一写者。

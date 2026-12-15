@@ -62,12 +62,10 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | `makeConfig(id, name)` / `writeChapterText(chapterId, text)` / `threeFileSha256(dir)` / `trySymlink(target, path)` / `T1` | 测试项目配置、章正文写入、三文件哈希、软链接探测、章正文固定时间戳 | `T1` 与 `T0` 分开（`T0` 为错误信封/通用时间）；`trySymlink` 返回是否成功（Windows 权限差异） |
 | `createFauxEnv()` / `createFauxModel()` | faux 模型环境与模型工厂（`FauxEnv` 类型） | 用例保留各自 `beforeEach` / `beforeAll` 时序，不把调用点提升到共享初始化 |
 | `http-error-table`（server） | 「只断言错误信封」的 `it` 块收成端点表 + `expectHttpError`；`status` / `code` / `msg` / `fields` 四字段必填 | `fields` 三态：数组 = 精确键集、`null` = 断言**没有**该键、`"any"` = 原块未断言；`CASE_DIR` 占位为每行新建一个空临时目录 |
-| client `renderSsr(ui)` | `renderToString` + 去掉 React 的 `<!-- -->` 文本分隔注释 | 仓内无 jsdom |
-| client `stubGlobals({ window?, navigator? })` | `vi.stubGlobal` + `afterEach` `unstubAllGlobals` | `vi.mock` 仍留用例内（hoisted 约束） |
 
 **边界（DAMP，不是 DRY）**：只搬「装配不变量」。文档逐字键集表、端点点位清单、用例内断言顺序**留在文件里**——它们是断言本体，搬走会让「改字段名」这类回归变成改常量后全绿（口径出处：SWE at Google ch12「测试要 DAMP」）。**teardown 唯一注册点 = `test-support/lifecycle.ts`**（本目录唯一注册 `afterEach` 的地方，LIFO 栈：**句柄先关、目录后删除**）——各模块各注册会把顺序交给 import 顺序（vitest 按注册逆序跑），一旦有人调 import 就变成「偶发 EPERM / 偶发连接泄漏」（Windows 上 `-wal` / `-shm` 还占着目录，`rmSync` 报 EPERM）。**硬规则**：harness 每个导出最多 2 个参数；出现由布尔 / 枚举决定走哪条路的共享函数，即视为抽错（Sandi Metz 的退化判据）。**导出名不得以 `use` 开头**——它们注册的是 vitest 钩子、不是 React Hook，而 ESLint 只开了 `react-hooks/rules-of-hooks`，会把顶层调用判成「Hook 必须在组件/自定义 Hook 内调用」（server 与 db 两个基座已各踩一次，现名 = `sandboxHome` / `projectCycle` / `tempDirs` / `tempDb`）。
 
-**度量**：改动以 `git diff --numstat` 按**文件清单**汇总（删 / 增两栏分开，净减 = 删 − 增；`--stat` 的 `+/−` 混排会把新建 harness 的新增与库外在途改动一起算进去），并核对「同一 `it` 的 `expect` 序列不变」。验收命令固定为 `pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（跨包测试读上游 `dist`，见上「跨包测试的 dist 陷阱」），收口卡再跑全量 `pnpm -r test`。重复率基线用 `jscpd --min-tokens 70 --min-lines 10` 与 `knip` **分别**记录，不合成单一百分比。
+**度量**：改动以 `git diff --numstat` 按**文件清单**汇总（删 / 增两栏分开，净减 = 删 − 增；`--stat` 的 `+/−` 混排会把新建 harness 的新增与库外在途改动一起算进去），并核对「同一 `it` 的 `expect` 序列等价」：无损整理卡（helper / fixture / 表化）须保持原断言集合与语义等价；跨层重复行为测试删除卡按 `docs/research/21-code-metrics.md` §11 的覆盖矩阵验收（每模块保留至少一层代表性断言、独立 oracle 逐块签核），不得借整理/表化弱化断言。验收命令固定为 `pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（跨包测试读上游 `dist`，见上「跨包测试的 dist 陷阱」），收口卡再跑全量 `pnpm -r --workspace-concurrency=1 test`（Windows 并行全仓会把既有基线红从 12 条抬到 18 条，不得当基线）。重复率基线用 `jscpd --min-tokens 70 --min-lines 10` 与 `knip` **分别**记录，不合成单一百分比。
 
 ## 启动流程（生产态 / 单命令部署）
 
