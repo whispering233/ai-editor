@@ -11,6 +11,19 @@
 
 ## [Unreleased]
 
+## [v0.0.95] - 2026-12-16
+
+### Highlights
+- 本版为内部维护版本：界面与功能与 v0.0.94 一致。
+- 测试装配与重复组件收编，源码净减约 1,500 行，为后续开发降低维护与回归成本。
+- 无数据库迁移或配置变更，升级后原有数据与凭据直接沿用。
+
+### Changed
+- 测试装配扩展：server 与 tools 新增共享 `test-support` 模块（SSE 帧读取、标准大纲 / 启动工作区、配置 / 哈希 / 软链 / 章正文写入、faux 模型环境、大纲种子与软删助手）；各包单测中逐字重复的 helper 与 setup / 临时目录样板收编，`docs/design/build.md`「测试装配（test-support）」同步登记。
+- 生产侧无损收编：db 原子写与 server 备份扫描共用内部 helper；shared API schema 重复字段序列抽为字段基座；tools 提案 schema 与练习查询 / 提交复用内部实现；server 实体路由合并同形段。
+- 客户端组件收编：字段编辑控件收敛到 `DetailFieldInput`（人物 / 实体详情 / 伏笔共用），弹窗页脚与提交态收敛到 `DialogActionFooter`，Markdown 导入前置流程收敛到 `runImportFlow`，无项目空态收敛到 `NoProjectEmpty`，伏笔面板字段表由实体字段定义派生。
+- 清理存储原子写、备份写入与云端删除路径里的空 `catch` 写法，不改变成功路径。
+
 ## [v0.0.94] - 2026-12-14
 
 ### Highlights

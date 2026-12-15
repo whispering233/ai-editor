@@ -30,7 +30,7 @@ pnpm dev            # pnpm -r --parallel run dev
 - ⚠ **临时目录清理必须带重试（Windows 本机）**：`rmSync(tmp, { recursive: true, force: true })` 在本机可能抛 `EPERM`——Windows 不允许删除仍被句柄占着的目录（SQLite 的 `-wal` / `-shm`、pi 的 session `.jsonl` 追加流），而 `force` **只吞 ENOENT**。POSIX 上 unlink 打开的文件是合法的，所以这类失败「本机红、CI 绿」。判据 = 「中止在途流 / 关闭项目」这类用例的 `afterEach` 确定性失败。约定 = server 测试的临时目录清理统一带 `maxRetries` + `retryDelay`（Node 内置，正是为这竞态准备的）；**不要**为了绕过去改生产代码的关闭时机。
 - ⚠ **测试套件的环境前提（端口占用）**：`packages/server/src/index.test.ts` 的「端口策略」用例要自己占 `PORT_RANGES.web.base`（3500）。若该端口被一个**外部先占进程**（如手动起的 `node packages/server/dist/index.js test-project`）占用，该用例会 `EADDRINUSE` 超时——**与业务无关**。判据 = 除该例全绿 + 附占用证据（`ss -ltnp | grep 3500` 与 `ps -o pid,args -p <pid>`）；进程停了则完整全绿。**另一形态**：随机端口被占后「自动 +1」那次的 +1 也恰好被邻居占住 ⇒ 断言「恰好 +1」会偶发红；断言应改成「最终端口 > 被占端口 且可用」（或先探测 +1/+2 再挑）。
 - ⚠ **托管 worktree 必须自己装依赖（2026-12 实测）**：worktree 默认**没有** `node_modules`；若它是指向主仓的符号链接（junction），pnpm 12 会对**所有 `run` / `exec`**（不只 `-r`）报 `ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH`（「Refusing to use task run state directory … because it is a symbolic link or not a directory」，递归与单包 `--filter` 同样中招）。**开局顺序**：① `node_modules` 是链接就先删（Windows junction 用 `cmd //c rmdir`，`rm -rf` 可能穿透到主仓）；② `pnpm install --offline --frozen-lockfile`（实测 30.4s，938 包全 store 命中、0 下载）；③ `pnpm -r build`（≈26s）；④ 先跑一次基线测试确认起点绿，再动手。**不要**在链接状态下直接 `pnpm install`——那会写进链接目标（主仓的 `node_modules`）。
-- **Windows 本机的测试现状（2026-12）**：全量 **967 通过 / 14 失败**，剩余红**全部**是平台/环境所致，不能当基线：① 本地 WebDAV 测试服务 403（`webdav.integration` 12 条）；② 端口被占用（`index.test` 1 条，见上条）；③ `0600` 权限断言已按平台跳过（NTFS 不映射 POSIX 位，`statSync().mode` 恒 0666；POSIX / CI 仍验）。CI 是 Linux，不受这三项影响。**并行跑全仓会把 12 条抬成 18 条**：`pnpm -r test` 让 7 个包同时起 vitest，WebDAV 集成测试要起真 HTTP 服务、端口打架 ⇒ 多出 6 条假红（实测同一棵树单包跑或 `pnpm -r --workspace-concurrency=1 test` 只有 12 条）。验收用串行或单包，别把 18 当新基线。**已排除的假设（别再重跑）**：`EPERM` 删临时目录曾被归因为竞态，把重试抬到 6 秒仍红，据此否掉该假设——真因是**句柄没关**（`setCurrentProject(null)` 只摘单例不关库，而 `afterEach` 只按 `getCurrentProject()` 清理）；修法在关闭时机，不在重试。
+- **Windows 本机的测试现状（2026-12）**：剩余红**全部**是平台 / 环境所致，不能当基线：① 本地 WebDAV 测试服务 403（`webdav.integration` 12 条）；② 端口被占用（`index.test` 1 条，见上条）；③ `0600` 权限断言已按平台跳过（NTFS 不映射 POSIX 位，`statSync().mode` 恒 0666；POSIX / CI 仍验）。CI 是 Linux，不受这三项影响。**并行跑全仓会把 12 条抬成 18 条**：`pnpm -r test` 让 7 个包同时起 vitest，WebDAV 集成测试要起真 HTTP 服务、端口打架 ⇒ 多出 6 条假红（实测同一棵树单包跑或 `pnpm -r --workspace-concurrency=1 test` 只有 12 条）。验收用串行或单包，别把 18 当新基线。**已排除的假设（别再重跑）**：`EPERM` 删临时目录曾被归因为竞态，把重试抬到 6 秒仍红，据此否掉该假设——真因是**句柄没关**（`setCurrentProject(null)` 只摘单例不关库，而 `afterEach` 只按 `getCurrentProject()` 清理）；修法在关闭时机，不在重试。
 
 **桌面版开发**（一体形态：主进程内 in-process 起 server，**无 HMR**）：
 
@@ -57,17 +57,17 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | `bootTestServer(book)` | `startServer({ port: 0 })` + teardown（`handle.close` → `projectCycle` 的同一份重置） | teardown 顺序错会让「中止在途流」类用例隔一个文件才红 |
 | `createTestApp`（server） | 手搭 Hono app，**故意不装配 `index.ts`**（只挂被测路由组）+ `errorHandler` + 来源校验 | 适用边界：只测单个路由组用它；**守卫挂载点 / SPA 兜底 / 启动与待命流程必须用 `bootTestServer`**（手搭 Hono 会漏掉「少挂一组 / 顺序挂错」，而那正是那些用例要咬的缺陷） |
 | `readEnvelope(res)` 等 | 公共 `Host` / JSON 头、`T0`、信封解析 | 只做解析，不做断言 |
-| `readSseFrames(res)` / `waitFor(check)` | SSE 帧读取与超时轮询（`SseFrame` 类型） | 帧解析在模块内收口；`waitFor` 默认 5000ms 上限可传参 |
+| `readSseFrames(res)` / `waitFor(check)` | SSE 帧读取与超时轮询 | 帧解析在模块内收口；`waitFor` 默认 5000ms 上限可传参 |
 | `standardOutline()` / `startNovelWorkspace(outline)` / `dbOf(handle)` | 标准大纲树 fixture、启动 novel 工作区、取服务端 db 句柄 | 服务生命周期走既有 `ServerHandle` 关闭语义 |
 | `makeConfig(id, name)` / `writeChapterText(chapterId, text)` / `threeFileSha256(dir)` / `trySymlink(target, path)` / `T1` | 测试项目配置、章正文写入、三文件哈希、软链接探测、章正文固定时间戳 | `T1` 与 `T0` 分开（`T0` 为错误信封/通用时间）；`trySymlink` 返回是否成功（Windows 权限差异） |
-| `createFauxEnv()` / `createFauxModel()` | faux 模型环境与模型工厂（`FauxEnv` / `FauxModel` 类型） | 用例保留各自 `beforeEach` / `beforeAll` 时序，不把调用点提升到共享初始化 |
+| `createFauxEnv()` / `createFauxModel()` | faux 模型环境与模型工厂（`FauxEnv` 类型） | 用例保留各自 `beforeEach` / `beforeAll` 时序，不把调用点提升到共享初始化 |
 | `http-error-table`（server） | 「只断言错误信封」的 `it` 块收成端点表 + `expectHttpError`；`status` / `code` / `msg` / `fields` 四字段必填 | `fields` 三态：数组 = 精确键集、`null` = 断言**没有**该键、`"any"` = 原块未断言；`CASE_DIR` 占位为每行新建一个空临时目录 |
 | client `renderSsr(ui)` | `renderToString` + 去掉 React 的 `<!-- -->` 文本分隔注释 | 仓内无 jsdom |
 | client `stubGlobals({ window?, navigator? })` | `vi.stubGlobal` + `afterEach` `unstubAllGlobals` | `vi.mock` 仍留用例内（hoisted 约束） |
 
 **边界（DAMP，不是 DRY）**：只搬「装配不变量」。文档逐字键集表、端点点位清单、用例内断言顺序**留在文件里**——它们是断言本体，搬走会让「改字段名」这类回归变成改常量后全绿（口径出处：SWE at Google ch12「测试要 DAMP」）。**teardown 唯一注册点 = `test-support/lifecycle.ts`**（本目录唯一注册 `afterEach` 的地方，LIFO 栈：**句柄先关、目录后删除**）——各模块各注册会把顺序交给 import 顺序（vitest 按注册逆序跑），一旦有人调 import 就变成「偶发 EPERM / 偶发连接泄漏」（Windows 上 `-wal` / `-shm` 还占着目录，`rmSync` 报 EPERM）。**硬规则**：harness 每个导出最多 2 个参数；出现由布尔 / 枚举决定走哪条路的共享函数，即视为抽错（Sandi Metz 的退化判据）。**导出名不得以 `use` 开头**——它们注册的是 vitest 钩子、不是 React Hook，而 ESLint 只开了 `react-hooks/rules-of-hooks`，会把顶层调用判成「Hook 必须在组件/自定义 Hook 内调用」（server 与 db 两个基座已各踩一次，现名 = `sandboxHome` / `projectCycle` / `tempDirs` / `tempDb`）。
 
-**度量**：迁移卡以 `git diff --numstat` 按**本卡文件清单**汇总（删 / 增两栏分开，净减 = 删 − 增；`--stat` 的 `+/−` 混排会把新建 harness 的新增与库外在途改动一起算进去），并核对「同一 `it` 的 `expect` 序列不变」。验收命令固定为 `pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（跨包测试读上游 `dist`，见上「跨包测试的 dist 陷阱」），收口卡再跑全量 `pnpm -r test`。重复率基线用 `jscpd --min-tokens 70 --min-lines 10` 与 `knip` **分别**记录，不合成单一百分比。
+**度量**：改动以 `git diff --numstat` 按**文件清单**汇总（删 / 增两栏分开，净减 = 删 − 增；`--stat` 的 `+/−` 混排会把新建 harness 的新增与库外在途改动一起算进去），并核对「同一 `it` 的 `expect` 序列不变」。验收命令固定为 `pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（跨包测试读上游 `dist`，见上「跨包测试的 dist 陷阱」），收口卡再跑全量 `pnpm -r test`。重复率基线用 `jscpd --min-tokens 70 --min-lines 10` 与 `knip` **分别**记录，不合成单一百分比。
 
 ## 启动流程（生产态 / 单命令部署）
 
