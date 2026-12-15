@@ -33,6 +33,10 @@ import {
   type DropInsert,
 } from "./outline-tree";
 
+function rootTree(children: OutlineTree["children"]): OutlineTree {
+  return { id: "root", type: "root", schemaVersion: 1, children };
+}
+
 const tree: OutlineNode[] = [
   {
     id: "vol-1",
@@ -472,11 +476,7 @@ describe("同父重排端到端模拟（oracle S1：dropInsertOrder → isNoopDr
   });
 });
 
-const chapterTree = (): OutlineTree => ({
-  id: "root",
-  type: "root",
-  schemaVersion: 1,
-  children: [
+const chapterTree = (): OutlineTree => (rootTree([
     {
       id: "vol-1",
       type: "volume",
@@ -504,8 +504,7 @@ const chapterTree = (): OutlineTree => ({
       children: [{ id: "ch-3", type: "chapter", title: "第三章", updatedAt: "t", deleted: true }],
     },
     { id: "sc-9", type: "scene", title: "游离场景", updatedAt: "t" },
-  ],
-});
+  ]));
 
 describe("chapterNodeOptions / chapterNodeExists（卷/场景不承载锚点）", () => {
   it("只列章（卷/场景一律不入选项），depth 保留层级缩进", () => {
@@ -518,7 +517,7 @@ describe("chapterNodeOptions / chapterNodeExists（卷/场景不承载锚点）"
   it("软删章跳过；空树 / 未加载 → 空数组", () => {
     expect(chapterNodeOptions(null)).toEqual([]);
     expect(
-      chapterNodeOptions({ id: "root", type: "root", schemaVersion: 1, children: [] }),
+      chapterNodeOptions(rootTree([])),
     ).toEqual([]);
   });
 
@@ -534,11 +533,7 @@ describe("chapterNodeOptions / chapterNodeExists（卷/场景不承载锚点）"
   });
 });
 
-const numberTree = (): OutlineTree => ({
-  id: "root",
-  type: "root",
-  schemaVersion: 1,
-  children: [
+const numberTree = (): OutlineTree => (rootTree([
     {
       id: "vol-1",
       type: "volume",
@@ -563,8 +558,7 @@ const numberTree = (): OutlineTree => ({
       children: [{ id: "ch-3", type: "chapter", title: "第三章", updatedAt: "t" }],
     },
     { id: "ch-9", type: "chapter", title: "旧根级章", updatedAt: "t" },
-  ],
-});
+  ]));
 
 describe("volumeChapterOptions（新建推演的章之后分支）", () => {
   it("只列属于卷的可见章；存量直挂 root 的章不列", () => {
@@ -577,11 +571,7 @@ describe("volumeChapterOptions（新建推演的章之后分支）", () => {
   });
 
   it("软删卷 / 软删章不列（与 numberOutline 可见性同口径）", () => {
-    const tree: OutlineTree = {
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [
+    const tree: OutlineTree = rootTree([
         {
           id: "vol-1",
           type: "volume",
@@ -601,8 +591,7 @@ describe("volumeChapterOptions（新建推演的章之后分支）", () => {
           children: [{ id: "ch-3", type: "chapter", title: "卷内章", updatedAt: "t" }],
         },
         { id: "ch-9", type: "chapter", title: "旧根级章", updatedAt: "t" },
-      ],
-    };
+      ]);
     expect(volumeChapterOptions(tree)).toEqual([{ id: "ch-2", label: "第1章 可见章" }]);
   });
 });
@@ -617,11 +606,7 @@ describe("visibleVolumeOptions（新建推演的卷末分支）", () => {
   });
 
   it("软删卷整卷跳过；软删章不计入可见章数；空卷 chapterCount = 0", () => {
-    const tree: OutlineTree = {
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [
+    const tree: OutlineTree = rootTree([
         {
           id: "vol-deleted",
           type: "volume",
@@ -637,8 +622,7 @@ describe("visibleVolumeOptions（新建推演的卷末分支）", () => {
           updatedAt: "t",
           children: [{ id: "ch-1", type: "chapter", title: "软删章", updatedAt: "t", deleted: true }],
         },
-      ],
-    };
+      ]);
     expect(visibleVolumeOptions(tree)).toEqual([
       { id: "vol-1", label: "第1卷", title: "第一卷", chapterCount: 0 },
     ]);
@@ -668,11 +652,7 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
   });
 
   it("只计可见节点：软删卷整卷跳过、软删章不占号（删后重排）", () => {
-    const softDeleted: OutlineTree = {
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [
+    const softDeleted: OutlineTree = rootTree([
         {
           id: "vol-1",
           type: "volume",
@@ -692,8 +672,7 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
           children: [{ id: "ch-3", type: "chapter", title: "第三章", updatedAt: "t" }],
         },
         { id: "ch-9", type: "chapter", title: "旧根级章", updatedAt: "t" },
-      ],
-    };
+      ]);
     const { labels, chapterRows } = numberOutline(softDeleted);
     expect(labels.get("vol-1")).toBe("第1卷");
     expect(labels.has("ch-1")).toBe(false);
@@ -705,11 +684,7 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
   });
 
   it("软删卷在前不影响后续卷号重排（oracle P2-3）", () => {
-    const tree: OutlineTree = {
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [
+    const tree: OutlineTree = rootTree([
         {
           id: "vol-deleted",
           type: "volume",
@@ -732,8 +707,7 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
           updatedAt: "t",
           children: [{ id: "ch-2", type: "chapter", title: "第二章", updatedAt: "t" }],
         },
-      ],
-    };
+      ]);
     const { labels } = numberOutline(tree);
     expect(labels.has("vol-deleted")).toBe(false);
     expect(labels.get("vol-1")).toBe("第1卷");
@@ -743,11 +717,7 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
   });
 
   it("畸形树（场景直挂卷 / 卷下套卷）：非章不编号、嵌套章不建行（严格三层前提回归锁）", () => {
-    const tree = {
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [
+    const tree = rootTree([
         {
           id: "vol-1",
           type: "volume",
@@ -764,8 +734,7 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
             },
           ],
         },
-      ],
-    } as unknown as OutlineTree;
+      ]) as unknown as OutlineTree;
     const { labels, chapterRows } = numberOutline(tree);
     expect(labels.has("sc-x")).toBe(false);
     expect(labels.has("vol-nested")).toBe(false);
@@ -775,7 +744,7 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
 
   it("null 树 / 空树 → 空编号", () => {
     expect(numberOutline(null)).toEqual({ labels: new Map(), chapterRows: [] });
-    expect(numberOutline({ id: "root", type: "root", schemaVersion: 1, children: [] })).toEqual({
+    expect(numberOutline(rootTree([]))).toEqual({
       labels: new Map(),
       chapterRows: [],
     });
@@ -783,11 +752,7 @@ describe("numberOutline（展示口径编号：卷序 + 全局章序）", () => 
 });
 
 describe("initialCollapsedNodes（千章书首屏只展开卷）", () => {
-  const flatTree = (count: number): OutlineTree => ({
-    id: "root",
-    type: "root",
-    schemaVersion: 1,
-    children: [
+  const flatTree = (count: number): OutlineTree => (rootTree([
       {
         id: "vol-only",
         type: "volume",
@@ -800,8 +765,7 @@ describe("initialCollapsedNodes（千章书首屏只展开卷）", () => {
           updatedAt: "t",
         })),
       },
-    ],
-  });
+    ]));
 
   it("小树（≤ 阈值）→ 空集 = 全部展开（既有行为不变）", () => {
     expect(initialCollapsedNodes(null)).toEqual(new Set());
@@ -815,11 +779,7 @@ describe("initialCollapsedNodes（千章书首屏只展开卷）", () => {
   });
 
   it("只收卷、不收章/场景：多卷树里场景 id 不会进集合", () => {
-    const collapsed = initialCollapsedNodes({
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [
+    const collapsed = initialCollapsedNodes(rootTree([
         {
           id: "vol-a",
           type: "volume",
@@ -847,19 +807,14 @@ describe("initialCollapsedNodes（千章书首屏只展开卷）", () => {
             updatedAt: "t",
           })),
         },
-      ],
-    });
+      ]));
     expect(collapsed).toEqual(new Set(["vol-a", "vol-b"]));
     expect(collapsed.has("ch-a")).toBe(false);
     expect(collapsed.has("sc-a")).toBe(false);
   });
 });
 
-const FILTER_TREE: OutlineTree = {
-  id: "root",
-  type: "root",
-  schemaVersion: 1,
-  children: [
+const FILTER_TREE: OutlineTree = rootTree([
     {
       id: "vol-1",
       type: "volume",
@@ -909,8 +864,7 @@ const FILTER_TREE: OutlineTree = {
         },
       ],
     },
-  ],
-};
+  ]);
 
 function ids(nodes: readonly OutlineNode[]): string[] {
   return nodes.flatMap((node) => [node.id, ...(node.type === "scene" ? [] : ids(node.children ?? []))]);

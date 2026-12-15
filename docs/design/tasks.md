@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T05 client 单文件测试 setup 模板收敛
-- **目标**：client 单文件内重复 setup 模板按逐文件实测收敛：`api.test.ts` success 响应包装、`outline-tree.test.ts` root 包装、`character-detail.test.tsx` 的 `render` / `renderWith` 合并（仅在净减为正且默认值全保时做）
-- **改动范围**：`packages/client/src/lib/api.test.ts`、`packages/client/src/lib/outline-tree.test.ts`、`packages/client/src/components/character/character-detail.test.tsx`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过（client `.test.tsx` 会被 typecheck）
-  2. 不新建 client `test-support`，不提升 `beforeEach`，默认 props/行为不变；每个 helper 实测净减 > 0，否则跳过/回滚
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10
-
 ### T06 后端文件原子写与备份扫描收敛
 - **目标**：合并 `db/storage/atomic.ts` 的 `writeJsonAtomic` / `writeTextAtomic` 内部实现（导出面不变）；在 server 内部收敛 `backup.ts` / `cloud/sync.ts` 的备份扫描 helper（不新增 db 导出）
 - **改动范围**：`packages/db/src/storage/atomic.ts`、`packages/server/src/backup.ts`、`packages/server/src/cloud/sync.ts` 及 server 内部新增 helper 文件（如有）；不改公开导出、不改测试
@@ -107,7 +97,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T05、T06、T07、T08、T09、T10、T11、T12、T13、T14
+- **依赖**：T06、T07、T08、T09、T10、T11、T12、T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报
