@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { ToolContext } from "../context.js";
 import { createEntity, createRelation, getEntity, insertDelta, listRelations } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
@@ -10,37 +9,33 @@ const temp = tempToolFixture("ai-editor-tools-exec-entity-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 function makeProposal(type: string, args: Record<string, unknown>): ReturnType<typeof buildProposal> {
-  return buildProposal(makeCtx(), type, args, [], `测试摘要 ${type}`);
+  return buildProposal(temp.ctx, type, args, [], `测试摘要 ${type}`);
 }
 
 describe("create_entity", () => {
   it("写路径：type/name/data 落库，返回新 id（前缀 + 类型一致）", () => {
-    const result = executeCreateEntity(makeCtx(), makeProposal("propose_create_entity", { type: "character", name: "阿强", data: { role: "主角" } }));
+    const result = executeCreateEntity(temp.ctx, makeProposal("propose_create_entity", { type: "character", name: "阿强", data: { role: "主角" } }));
     expect(result.id).toMatch(/^char-/);
     const row = getEntity(temp.db, result.id as string)!;
     expect(row).toMatchObject({ type: "character", name: "阿强", data: { role: "主角" } });
   });
 
   it("data 缺省 {}：不传 data 也可创建", () => {
-    const result = executeCreateEntity(makeCtx(), makeProposal("propose_create_entity", { type: "location", name: "客栈" }));
+    const result = executeCreateEntity(temp.ctx, makeProposal("propose_create_entity", { type: "location", name: "客栈" }));
     expect(getEntity(temp.db, result.id as string)!.data).toEqual({});
   });
 
   it("缺 type/name → 抛错（参数防御，防脏调用）", () => {
-    expect(() => executeCreateEntity(makeCtx(), makeProposal("propose_create_entity", { type: "character" }))).toThrow(/执行参数缺失或非法: name/);
-    expect(() => executeCreateEntity(makeCtx(), makeProposal("propose_create_entity", { name: "x" }))).toThrow(/执行参数缺失或非法: type/);
+    expect(() => executeCreateEntity(temp.ctx, makeProposal("propose_create_entity", { type: "character" }))).toThrow(/执行参数缺失或非法: name/);
+    expect(() => executeCreateEntity(temp.ctx, makeProposal("propose_create_entity", { name: "x" }))).toThrow(/执行参数缺失或非法: type/);
   });
 });
 
 describe("update_entity", () => {
   it("写路径：patches 浅合并进 data（未传字段保留），updated_at 刷新，返回 id + updated", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强", data: { role: "主角", status: "alive" } });
-    const result = executeUpdateEntity(makeCtx(), makeProposal("propose_update_entity", { entity_id: row.id, patches: { status: "dead" } }));
+    const result = executeUpdateEntity(temp.ctx, makeProposal("propose_update_entity", { entity_id: row.id, patches: { status: "dead" } }));
     expect(result).toMatchObject({ id: row.id, updated: true });
     const updated = getEntity(temp.db, row.id)!;
     expect(updated.data).toEqual({ role: "主角", status: "dead" });
@@ -48,13 +43,13 @@ describe("update_entity", () => {
   });
 
   it("实体不存在 → 抛错（fail-fast）", () => {
-    expect(() => executeUpdateEntity(makeCtx(), makeProposal("propose_update_entity", { entity_id: "char-999", patches: { a: 1 } }))).toThrow(/实体不存在或已软删/);
+    expect(() => executeUpdateEntity(temp.ctx, makeProposal("propose_update_entity", { entity_id: "char-999", patches: { a: 1 } }))).toThrow(/实体不存在或已软删/);
   });
 
   it("软删实体不可更新 → 抛错（getEntity 过滤）", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
     temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, row.id);
-    expect(() => executeUpdateEntity(makeCtx(), makeProposal("propose_update_entity", { entity_id: row.id, patches: { a: 1 } }))).toThrow(/实体不存在或已软删/);
+    expect(() => executeUpdateEntity(temp.ctx, makeProposal("propose_update_entity", { entity_id: row.id, patches: { a: 1 } }))).toThrow(/实体不存在或已软删/);
   });
 });
 
@@ -65,7 +60,7 @@ describe("delete_entity", () => {
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     createRelation(temp.db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, temp.dir);
     insertDelta(temp.db, { nodeId: "sc-1", targetType: "character", targetId: a.id, changes: [{ field: "hp", op: "set", to: 1 }], description: "d" });
-    const result = executeDeleteEntity(makeCtx(), makeProposal("propose_delete_entity", { entity_id: a.id }));
+    const result = executeDeleteEntity(temp.ctx, makeProposal("propose_delete_entity", { entity_id: a.id }));
     expect(result).toMatchObject({ id: a.id, deleted: true, cascaded: { relations: 1, deltas: 1 } });
     expect(getEntity(temp.db, a.id)).toBeNull();
     expect(temp.db.prepare("SELECT id FROM entities WHERE id = ? AND deleted_at IS NOT NULL").get(a.id)).toBeDefined();
@@ -73,16 +68,16 @@ describe("delete_entity", () => {
   });
 
   it("实体不存在/已软删 → 抛错（fail-fast）", () => {
-    expect(() => executeDeleteEntity(makeCtx(), makeProposal("propose_delete_entity", { entity_id: "char-999" }))).toThrow(/实体不存在或已软删/);
+    expect(() => executeDeleteEntity(temp.ctx, makeProposal("propose_delete_entity", { entity_id: "char-999" }))).toThrow(/实体不存在或已软删/);
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
     temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, row.id);
-    expect(() => executeDeleteEntity(makeCtx(), makeProposal("propose_delete_entity", { entity_id: row.id }))).toThrow(/实体不存在或已软删/);
+    expect(() => executeDeleteEntity(temp.ctx, makeProposal("propose_delete_entity", { entity_id: row.id }))).toThrow(/实体不存在或已软删/);
   });
 });
 
 describe("signal", () => {
   it("执行类是短同步事务，无 signal 参数（中止检查由确认路由承担）", () => {
-    const result = executeCreateEntity(makeCtx(), makeProposal("propose_create_entity", { type: "setting", name: "宗门" }));
+    const result = executeCreateEntity(temp.ctx, makeProposal("propose_create_entity", { type: "setting", name: "宗门" }));
     expect(getEntity(temp.db, result.id as string)!.name).toBe("宗门");
   });
 });

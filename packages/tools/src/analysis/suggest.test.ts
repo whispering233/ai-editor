@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { ToolContext } from "../context.js";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
@@ -9,10 +8,6 @@ import { tempToolFixture, seedOutlineTree } from "../test-support/index.js";
 const temp = tempToolFixture("ai-editor-tools-suggest-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
 
 function appearsIn(characterId: string, nodeId: string): void {
   createRelation(
@@ -39,7 +34,7 @@ describe("suggest_connections 信号", () => {
     appearsIn(b, "sc-2");
     appearsIn(c, "sc-2");
 
-    const { suggestions } = runSuggestConnections(makeCtx(), { entity_id: a })!;
+    const { suggestions } = runSuggestConnections(temp.ctx, { entity_id: a })!;
     expect(suggestions).toHaveLength(2);
     const byTarget = new Map(suggestions.map((s) => [s.target_id, s]));
     expect(byTarget.get(b)).toMatchObject({ relation_type: "ally" });
@@ -60,7 +55,7 @@ describe("suggest_connections 信号", () => {
     appearsIn(a, "sc-1");
     appearsIn(sceneBuddy, "sc-1");
 
-    const { suggestions } = runSuggestConnections(makeCtx(), { entity_id: a })!;
+    const { suggestions } = runSuggestConnections(temp.ctx, { entity_id: a })!;
     const byTarget = new Map(suggestions.map((s) => [s.target_id, s]));
     expect(byTarget.has(neighbor)).toBe(true);
     expect(byTarget.get(neighbor)!.reason).toContain("中间人");
@@ -81,7 +76,7 @@ describe("suggest_connections 信号", () => {
     appearsIn(deleted, "sc-1");
     softDeleteEntity(temp.db, deleted, T0);
 
-    const { suggestions } = runSuggestConnections(makeCtx(), { entity_id: a })!;
+    const { suggestions } = runSuggestConnections(temp.ctx, { entity_id: a })!;
     expect(suggestions).toHaveLength(1);
     expect(suggestions[0].target_id).toBe(shared);
   });
@@ -92,10 +87,10 @@ describe("suggest_connections 边界", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const a = createEntity(temp.db, { type: "character", name: "独行侠" }).id;
     const b = createEntity(temp.db, { type: "character", name: "另一个人" }).id;
-    expect(runSuggestConnections(makeCtx(), { entity_id: a })).toEqual({ suggestions: [] });
-    expect(runSuggestConnections(makeCtx(), { entity_id: "char-999" })).toBeNull();
+    expect(runSuggestConnections(temp.ctx, { entity_id: a })).toEqual({ suggestions: [] });
+    expect(runSuggestConnections(temp.ctx, { entity_id: "char-999" })).toBeNull();
     softDeleteEntity(temp.db, b, T0);
-    expect(runSuggestConnections(makeCtx(), { entity_id: b })).toBeNull();
+    expect(runSuggestConnections(temp.ctx, { entity_id: b })).toBeNull();
   });
 
   it("signal 已中止 → 抛错", () => {
@@ -103,6 +98,6 @@ describe("suggest_connections 边界", () => {
     const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
     const controller = new AbortController();
     controller.abort();
-    expect(() => runSuggestConnections(makeCtx(), { entity_id: a }, controller.signal)).toThrow(/中止/);
+    expect(() => runSuggestConnections(temp.ctx, { entity_id: a }, controller.signal)).toThrow(/中止/);
   });
 });

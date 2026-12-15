@@ -18,7 +18,6 @@ import {
   resolveAuthor,
   resolveWork,
 } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import type { FeedbackDimensionArgs } from "../schemas/index.js";
 import { DEFAULT_TEXT_PAGE_CHARS, MAX_TEXT_PAGE_CHARS } from "./manuscript.js";
 import { tempToolFixture } from "../test-support/index.js";
@@ -32,7 +31,7 @@ import {
   runSubmitStyleFeedback,
 } from "./practice.js";
 
-const temp = tempToolFixture("ai-editor-tools-practice-");
+const temp = tempToolFixture("ai-editor-tools-practice-", "proj-practice-test");
 
 const AUTHOR_ID = AUTHOR_IDS[0];
 const SAMPLE_TEXT = "范文第一段。\n\n范文第二段——仿写练习的分页测试文本。";
@@ -53,10 +52,6 @@ function projectFile(authorId: string) {
     kind: "practice" as const,
     author_id: authorId,
   };
-}
-
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-practice-test" };
 }
 
 function seedSample(options: { text?: string; draft?: string; workId?: string | null; excerptLabel?: string } = {}): string {
@@ -93,7 +88,7 @@ describe("get_practice_sample / get_practice_draft（只读分页）", () => {
   it("范文读取：形状逐字段（作品名 / 片段说明 / 字数齐备），未截断时 text = 原文", () => {
     const work = resolveAuthor(AUTHOR_ID)!.works[0]!;
     const id = seedSample({ workId: work.id, excerptLabel: "《受戒》节选" });
-    expect(runGetPracticeSample(makeCtx(), { sample_id: id })).toEqual({
+    expect(runGetPracticeSample(temp.ctx, { sample_id: id })).toEqual({
       sample_id: id,
       work_name: work.name,
       excerpt_label: "《受戒》节选",
@@ -108,8 +103,8 @@ describe("get_practice_sample / get_practice_draft（只读分页）", () => {
   it("work_id 空 / 未知 → work_name = shared 兜底文案「其他」（读取照常成功）", () => {
     const noWork = seedSample();
     const unknownWork = seedSample({ workId: "work-does-not-exist" });
-    expect(runGetPracticeSample(makeCtx(), { sample_id: noWork }).work_name).toBe(PRACTICE_OTHER_WORK_LABEL);
-    expect(runGetPracticeSample(makeCtx(), { sample_id: unknownWork }).work_name).toBe(PRACTICE_OTHER_WORK_LABEL);
+    expect(runGetPracticeSample(temp.ctx, { sample_id: noWork }).work_name).toBe(PRACTICE_OTHER_WORK_LABEL);
+    expect(runGetPracticeSample(temp.ctx, { sample_id: unknownWork }).work_name).toBe(PRACTICE_OTHER_WORK_LABEL);
     expect(resolveWork(AUTHOR_ID, "work-does-not-exist")).toBeNull();
   });
 
@@ -117,14 +112,14 @@ describe("get_practice_sample / get_practice_draft（只读分页）", () => {
     const long = "范".repeat(MAX_TEXT_PAGE_CHARS + 1000);
     const id = seedSample({ text: long });
 
-    const first = runGetPracticeSample(makeCtx(), { sample_id: id });
+    const first = runGetPracticeSample(temp.ctx, { sample_id: id });
     expect(first.truncated).toBe(true);
     expect(first.returned_chars).toBe(DEFAULT_TEXT_PAGE_CHARS);
     expect(first.char_count).toBe(long.length);
     expect(first.text).toContain(`offset=${first.offset + first.returned_chars}`);
     expect(first.text).not.toBe(long.slice(0, MAX_TEXT_PAGE_CHARS));
 
-    const second = runGetPracticeSample(makeCtx(), { sample_id: id, offset: first.returned_chars });
+    const second = runGetPracticeSample(temp.ctx, { sample_id: id, offset: first.returned_chars });
     expect(second.text).toBe(long.slice(DEFAULT_TEXT_PAGE_CHARS));
     expect(second.truncated).toBe(false);
     expect(long.slice(0, first.returned_chars) + second.text).toBe(long);
@@ -133,10 +128,10 @@ describe("get_practice_sample / get_practice_draft（只读分页）", () => {
   it("分页 clamp：max_chars 超上限按 MAX_TEXT_PAGE_CHARS 截；offset 越界返回空 text（不报错）", () => {
     const long = "范".repeat(MAX_TEXT_PAGE_CHARS + 10);
     const id = seedSample({ text: long });
-    const clamped = runGetPracticeSample(makeCtx(), { sample_id: id, max_chars: MAX_TEXT_PAGE_CHARS * 2 });
+    const clamped = runGetPracticeSample(temp.ctx, { sample_id: id, max_chars: MAX_TEXT_PAGE_CHARS * 2 });
     expect(clamped.returned_chars).toBe(MAX_TEXT_PAGE_CHARS);
 
-    const beyond = runGetPracticeSample(makeCtx(), { sample_id: id, offset: long.length + 5 });
+    const beyond = runGetPracticeSample(temp.ctx, { sample_id: id, offset: long.length + 5 });
     expect(beyond.returned_chars).toBe(0);
     expect(beyond.text).toBe("");
     expect(beyond.truncated).toBe(false);
@@ -144,31 +139,31 @@ describe("get_practice_sample / get_practice_draft（只读分页）", () => {
 
   it("offset 非非负整数 → 报错（schema 之外防御）", () => {
     const id = seedSample();
-    expect(() => runGetPracticeSample(makeCtx(), { sample_id: id, offset: -1 })).toThrow(/offset/);
+    expect(() => runGetPracticeSample(temp.ctx, { sample_id: id, offset: -1 })).toThrow(/offset/);
   });
 
   it("仿写稿读取：text = 稿件（形状与范文同形）；未写稿 → char_count=0、text=\"\"", () => {
     const id = seedSample({ draft: DRAFT_TEXT });
-    const page = runGetPracticeDraft(makeCtx(), { sample_id: id, max_chars: 10 });
+    const page = runGetPracticeDraft(temp.ctx, { sample_id: id, max_chars: 10 });
     expect(page.sample_id).toBe(id);
     expect(page.char_count).toBe(DRAFT_TEXT.length);
     expect(page.text).toBe(DRAFT_TEXT.slice(0, 10) + "\n\n（已截断，可用 offset=10 继续读取）");
     expect(page.truncated).toBe(true);
 
-    const empty = runGetPracticeDraft(makeCtx(), { sample_id: seedSample() });
+    const empty = runGetPracticeDraft(temp.ctx, { sample_id: seedSample() });
     expect(empty).toMatchObject({ char_count: 0, offset: 0, returned_chars: 0, text: "", truncated: false });
   });
 
   it("样本不存在 → 报错（两个样本侧只读工具同口径）", () => {
-    expect(() => runGetPracticeSample(makeCtx(), { sample_id: "ps-missing" })).toThrow(/ps-missing/);
-    expect(() => runGetPracticeDraft(makeCtx(), { sample_id: "ps-missing" })).toThrow(/ps-missing/);
+    expect(() => runGetPracticeSample(temp.ctx, { sample_id: "ps-missing" })).toThrow(/ps-missing/);
+    expect(() => runGetPracticeDraft(temp.ctx, { sample_id: "ps-missing" })).toThrow(/ps-missing/);
   });
 });
 
 describe("get_free_draft / get_style_notes（只读分页）", () => {
   it("自由稿：text = 稿件、char_count = 稿件长度；未写稿 → 空态", () => {
     const id = seedPiece({ topic: "写一段雨夜", draft: PIECE_DRAFT_TEXT });
-    expect(runGetFreeDraft(makeCtx(), { piece_id: id })).toEqual({
+    expect(runGetFreeDraft(temp.ctx, { piece_id: id })).toEqual({
       piece_id: id,
       char_count: PIECE_DRAFT_TEXT.length,
       offset: 0,
@@ -176,7 +171,7 @@ describe("get_free_draft / get_style_notes（只读分页）", () => {
       text: PIECE_DRAFT_TEXT,
       truncated: false,
     });
-    expect(runGetFreeDraft(makeCtx(), { piece_id: seedPiece() })).toMatchObject({
+    expect(runGetFreeDraft(temp.ctx, { piece_id: seedPiece() })).toMatchObject({
       char_count: 0,
       text: "",
       truncated: false,
@@ -187,13 +182,13 @@ describe("get_free_draft / get_style_notes（只读分页）", () => {
     const long = "自".repeat(MAX_TEXT_PAGE_CHARS + 500);
     const id = seedPiece({ topic: "写一段雨夜", draft: long });
 
-    const first = runGetFreeDraft(makeCtx(), { piece_id: id });
+    const first = runGetFreeDraft(temp.ctx, { piece_id: id });
     expect(first.truncated).toBe(true);
     expect(first.returned_chars).toBe(DEFAULT_TEXT_PAGE_CHARS);
     expect(first.char_count).toBe(long.length);
     expect(first.text).toContain(`已截断，可用 offset=${first.offset + first.returned_chars} 继续读取`);
 
-    const second = runGetFreeDraft(makeCtx(), { piece_id: id, offset: first.returned_chars });
+    const second = runGetFreeDraft(temp.ctx, { piece_id: id, offset: first.returned_chars });
     expect(second.truncated).toBe(false);
     expect(long.slice(0, first.returned_chars) + second.text).toBe(long);
   });
@@ -202,20 +197,20 @@ describe("get_free_draft / get_style_notes（只读分页）", () => {
     const long = "风".repeat(MAX_TEXT_PAGE_CHARS + 400);
     upsertStylePack(temp.db, AUTHOR_ID, long);
 
-    const first = runGetStyleNotes(makeCtx(), {});
+    const first = runGetStyleNotes(temp.ctx, {});
     expect(first.customized).toBe(true);
     expect(first.char_count).toBe(long.length);
     expect(first.truncated).toBe(true);
     expect(first.text).toContain(`offset=${first.offset + first.returned_chars}`);
 
-    const second = runGetStyleNotes(makeCtx(), { offset: first.returned_chars });
+    const second = runGetStyleNotes(temp.ctx, { offset: first.returned_chars });
     expect(second.truncated).toBe(false);
     expect(long.slice(0, first.returned_chars) + second.text).toBe(long);
   });
 
   it("风格说明：无用户覆盖 → shared 预置内容、customized=false", () => {
     const author = resolveAuthor(AUTHOR_ID)!;
-    const page = runGetStyleNotes(makeCtx(), {});
+    const page = runGetStyleNotes(temp.ctx, {});
     expect(page.author_id).toBe(author.id);
     expect(page.author_name).toBe(author.name);
     expect(page.customized).toBe(false);
@@ -227,7 +222,7 @@ describe("get_free_draft / get_style_notes（只读分页）", () => {
   it("风格说明：有用户覆盖 → 覆盖内容生效、customized=true（覆盖 ?? 预置）", () => {
     const override = "自定义风格说明：短句、留白、少形容。";
     upsertStylePack(temp.db, AUTHOR_ID, override);
-    const page = runGetStyleNotes(makeCtx(), {});
+    const page = runGetStyleNotes(temp.ctx, {});
     expect(page).toMatchObject({ customized: true, char_count: override.length, text: override, truncated: false });
     expect(page.text).not.toBe(resolveAuthor(AUTHOR_ID)!.styleNotes);
   });
@@ -235,19 +230,19 @@ describe("get_free_draft / get_style_notes（只读分页）", () => {
   it("风格说明：工作区未关联预置作家（author_id 未知）→ 报错；范文读取不受影响（作品名退兜底）", () => {
     const id = seedSample();
     writeProjectFile(temp.dir, projectFile("author-does-not-exist"));
-    expect(() => runGetStyleNotes(makeCtx(), {})).toThrow(/未关联预置作家/);
-    expect(runGetPracticeSample(makeCtx(), { sample_id: id }).work_name).toBe(PRACTICE_OTHER_WORK_LABEL);
+    expect(() => runGetStyleNotes(temp.ctx, {})).toThrow(/未关联预置作家/);
+    expect(runGetPracticeSample(temp.ctx, { sample_id: id }).work_name).toBe(PRACTICE_OTHER_WORK_LABEL);
   });
 
   it("篇不存在 → 报错", () => {
-    expect(() => runGetFreeDraft(makeCtx(), { piece_id: "pf-missing" })).toThrow(/pf-missing/);
+    expect(() => runGetFreeDraft(temp.ctx, { piece_id: "pf-missing" })).toThrow(/pf-missing/);
   });
 });
 
 describe("submit_style_feedback（仿写点评卡）", () => {
   it("引用逐条校验：范文侧对范文、稿件侧对稿件；合法保留、非法丢弃计数", () => {
     const id = seedSample({ draft: DRAFT_TEXT });
-    const result = runSubmitStyleFeedback(makeCtx(), {
+    const result = runSubmitStyleFeedback(temp.ctx, {
       sample_id: id,
       dimensions: [
         dimension({
@@ -270,7 +265,7 @@ describe("submit_style_feedback（仿写点评卡）", () => {
 
   it("引用数组可省 → 落库卡补空数组（读取侧形状完整），无引用不计 dropped_quotes", () => {
     const id = seedSample({ draft: DRAFT_TEXT });
-    expect(runSubmitStyleFeedback(makeCtx(), { sample_id: id, dimensions: [dimension()] })).toEqual({
+    expect(runSubmitStyleFeedback(temp.ctx, { sample_id: id, dimensions: [dimension()] })).toEqual({
       saved: true,
       dimension_count: 1,
       dropped_quotes: 0,
@@ -282,7 +277,7 @@ describe("submit_style_feedback（仿写点评卡）", () => {
 
   it("全部引用非法仍成功写卡（诊断不依赖引用数）；范文与稿件仍一字不动", () => {
     const id = seedSample({ draft: DRAFT_TEXT });
-    const result = runSubmitStyleFeedback(makeCtx(), {
+    const result = runSubmitStyleFeedback(temp.ctx, {
       sample_id: id,
       dimensions: [dimension({ sample_quotes: ["凭印象复述的句子"], draft_quotes: ["凭印象复述的稿件"] })],
     });
@@ -296,14 +291,14 @@ describe("submit_style_feedback（仿写点评卡）", () => {
   it("维度超上限 → 报错且不落库", () => {
     const id = seedSample();
     const dimensions = Array.from({ length: MAX_FEEDBACK_DIMENSIONS + 1 }, () => dimension());
-    expect(() => runSubmitStyleFeedback(makeCtx(), { sample_id: id, dimensions })).toThrow(
+    expect(() => runSubmitStyleFeedback(temp.ctx, { sample_id: id, dimensions })).toThrow(
       new RegExp(String(MAX_FEEDBACK_DIMENSIONS)),
     );
     expect(getPracticeSample(temp.db, id)!.feedback).toBeNull();
   });
 
   it("样本不存在 → 报错", () => {
-    expect(() => runSubmitStyleFeedback(makeCtx(), { sample_id: "ps-missing", dimensions: [dimension()] })).toThrow(
+    expect(() => runSubmitStyleFeedback(temp.ctx, { sample_id: "ps-missing", dimensions: [dimension()] })).toThrow(
       /ps-missing/,
     );
   });
@@ -315,7 +310,7 @@ describe("submit_free_feedback（自由练习点评卡）", () => {
     upsertStylePack(temp.db, AUTHOR_ID, override);
     const id = seedPiece({ topic: "写一段雨夜", draft: PIECE_DRAFT_TEXT });
 
-    const result = runSubmitFreeFeedback(makeCtx(), {
+    const result = runSubmitFreeFeedback(temp.ctx, {
       piece_id: id,
       dimensions: [
         dimension({
@@ -335,7 +330,7 @@ describe("submit_free_feedback（自由练习点评卡）", () => {
     const preset = resolveAuthor(AUTHOR_ID)!.styleNotes;
     const id = seedPiece({ draft: PIECE_DRAFT_TEXT });
     expect(
-      runSubmitFreeFeedback(makeCtx(), {
+      runSubmitFreeFeedback(temp.ctx, {
         piece_id: id,
         dimensions: [dimension({ sample_quotes: [preset.slice(0, 8)] })],
       }),
@@ -345,7 +340,7 @@ describe("submit_free_feedback（自由练习点评卡）", () => {
   it("只写 feedback：题目 / 写作要求 / 用户稿一字不动", () => {
     const id = seedPiece({ topic: "写一段雨夜", brief: "第一人称，300 字", draft: PIECE_DRAFT_TEXT });
     const before = getPracticePiece(temp.db, id)!;
-    runSubmitFreeFeedback(makeCtx(), { piece_id: id, dimensions: [dimension({ draft_quotes: [PIECE_DRAFT_TEXT] })] });
+    runSubmitFreeFeedback(temp.ctx, { piece_id: id, dimensions: [dimension({ draft_quotes: [PIECE_DRAFT_TEXT] })] });
     const after = getPracticePiece(temp.db, id)!;
     expect(after.feedback).not.toBeNull();
     expect(after.topic).toBe(before.topic);
@@ -357,14 +352,14 @@ describe("submit_free_feedback（自由练习点评卡）", () => {
   it("维度超上限 / 篇不存在 / 工作区未关联作家 → 报错", () => {
     const id = seedPiece();
     const dimensions = Array.from({ length: MAX_FEEDBACK_DIMENSIONS + 1 }, () => dimension());
-    expect(() => runSubmitFreeFeedback(makeCtx(), { piece_id: id, dimensions })).toThrow(
+    expect(() => runSubmitFreeFeedback(temp.ctx, { piece_id: id, dimensions })).toThrow(
       new RegExp(String(MAX_FEEDBACK_DIMENSIONS)),
     );
-    expect(() => runSubmitFreeFeedback(makeCtx(), { piece_id: "pf-missing", dimensions: [dimension()] })).toThrow(
+    expect(() => runSubmitFreeFeedback(temp.ctx, { piece_id: "pf-missing", dimensions: [dimension()] })).toThrow(
       /pf-missing/,
     );
     writeProjectFile(temp.dir, projectFile("author-does-not-exist"));
-    expect(() => runSubmitFreeFeedback(makeCtx(), { piece_id: id, dimensions: [dimension()] })).toThrow(
+    expect(() => runSubmitFreeFeedback(temp.ctx, { piece_id: id, dimensions: [dimension()] })).toThrow(
       /未关联预置作家/,
     );
   });
@@ -373,7 +368,7 @@ describe("submit_free_feedback（自由练习点评卡）", () => {
 describe("submit_practice_topic（AI 出题）", () => {
   it("新篇出题：写 topic / brief，返回 { saved, piece_id }", () => {
     const id = seedPiece();
-    expect(runSubmitPracticeTopic(makeCtx(), { piece_id: id, topic: "写一段雨夜独行", brief: "第一人称，400 字" })).toEqual(
+    expect(runSubmitPracticeTopic(temp.ctx, { piece_id: id, topic: "写一段雨夜独行", brief: "第一人称，400 字" })).toEqual(
       { saved: true, piece_id: id },
     );
     const row = getPracticePiece(temp.db, id)!;
@@ -385,7 +380,7 @@ describe("submit_practice_topic（AI 出题）", () => {
 
   it("brief 省略 → 保留原写作要求；题目两端空白被去掉", () => {
     const id = seedPiece({ brief: "原写作要求" });
-    runSubmitPracticeTopic(makeCtx(), { piece_id: id, topic: "  写一段雨夜  " });
+    runSubmitPracticeTopic(temp.ctx, { piece_id: id, topic: "  写一段雨夜  " });
     const row = getPracticePiece(temp.db, id)!;
     expect(row.topic).toBe("写一段雨夜");
     expect(row.brief).toBe("原写作要求");
@@ -393,7 +388,7 @@ describe("submit_practice_topic（AI 出题）", () => {
 
   it("题目已非空 → 报错拒写（题目 / 写作要求一行未改）", () => {
     const id = seedPiece({ topic: "用户自拟的题", brief: "用户写作要求" });
-    expect(() => runSubmitPracticeTopic(makeCtx(), { piece_id: id, topic: "换一个题", brief: "换一个要求" })).toThrow(
+    expect(() => runSubmitPracticeTopic(temp.ctx, { piece_id: id, topic: "换一个题", brief: "换一个要求" })).toThrow(
       /已有题目/,
     );
     const row = getPracticePiece(temp.db, id)!;
@@ -403,11 +398,11 @@ describe("submit_practice_topic（AI 出题）", () => {
 
   it("空白题目 → 报错拒写（不落一条看不见的题目）", () => {
     const id = seedPiece();
-    expect(() => runSubmitPracticeTopic(makeCtx(), { piece_id: id, topic: "   " })).toThrow(/题目不能为空/);
+    expect(() => runSubmitPracticeTopic(temp.ctx, { piece_id: id, topic: "   " })).toThrow(/题目不能为空/);
     expect(getPracticePiece(temp.db, id)!.topic).toBe("");
   });
 
   it("篇不存在 → 报错", () => {
-    expect(() => runSubmitPracticeTopic(makeCtx(), { piece_id: "pf-missing", topic: "题" })).toThrow(/pf-missing/);
+    expect(() => runSubmitPracticeTopic(temp.ctx, { piece_id: "pf-missing", topic: "题" })).toThrow(/pf-missing/);
   });
 });

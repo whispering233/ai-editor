@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import type { EntityRow, OutlineFileTree } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import { createEntity, createRelation, getEntity, softDeleteEntity, upsertDocument } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { computeHookHealth, runAnalyzeHookHealth, runDetectHookConflicts, runFindHookOpportunities, runSuggestHookPayoff, runTraceHookLifecycle } from "./hook.js";
@@ -61,10 +60,6 @@ function seedOutlineTree(): OutlineFileTree {
   };
 }
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 function seedBase(currentPosition: string | null = "sc-5"): void {
   writeOutlineFile(temp.dir, seedOutlineTree());
   writeProjectFile(temp.dir, {
@@ -117,7 +112,7 @@ describe("computeHookHealth", () => {
   it("age/dormancy/stale/overdue：显式 half_life + advances 跨章推进（dormancy 重置）", () => {
     seedBase("sc-5");
     const hook = getEntity(temp.db, makeHook("身世之谜", { status: "progressing", half_life: 2 }))!;
-    const chapterIndex = buildChapterIndex(makeCtx());
+    const chapterIndex = buildChapterIndex(temp.ctx);
     const rec = makeRecord(hook, { plants: ["sc-1"], advances: ["sc-2"] });
     let health = computeHookHealth(chapterIndex, rec, new Map([["", "progressing"]]));
     expect(health).toMatchObject({ age: 2, dormancy: 2, stale: false, overdue: false, half_life: 2 });
@@ -155,7 +150,7 @@ describe("computeHookHealth", () => {
       id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
       current_position: "sc-7", created_at: T0, updated_at: T0,
     });
-    const chapterIndex = buildChapterIndex(makeCtx());
+    const chapterIndex = buildChapterIndex(temp.ctx);
     const hook = getEntity(temp.db, makeHook("积压伏笔", { status: "progressing", half_life: 1 }))!;
     const health = computeHookHealth(chapterIndex, makeRecord(hook, { plants: ["sc-1"], advances: ["sc-2"] }), new Map());
     expect(health).toMatchObject({ age: 3, overdue: true, stale: true });
@@ -163,7 +158,7 @@ describe("computeHookHealth", () => {
 
   it("half_life 缺省映射：payoff_timing 各档；缺失/非法 → slow_burn（25，长线保守）", () => {
     seedBase();
-    const chapterIndex = buildChapterIndex(makeCtx());
+    const chapterIndex = buildChapterIndex(temp.ctx);
     const statuses = new Map<string, string>();
     const byTiming: Record<string, number> = { immediate: 3, near_term: 8, mid_arc: 15, slow_burn: 25, endgame: 40 };
     for (const [timing, expected] of Object.entries(byTiming)) {
@@ -183,7 +178,7 @@ describe("computeHookHealth", () => {
 
   it("ready_to_resolve：已设置且 current >= 节点章 → true；current < 节点章 → false；未设置 → null（不猜测）", () => {
     seedBase("sc-3");
-    const chapterIndex = buildChapterIndex(makeCtx());
+    const chapterIndex = buildChapterIndex(temp.ctx);
     const statuses = new Map<string, string>();
     const early = getEntity(temp.db, makeHook("早回收", { status: "progressing", expected_resolve_node_id: "sc-2" }))!;
     expect(computeHookHealth(chapterIndex, makeRecord(early), statuses).ready_to_resolve).toBe(true);
@@ -199,12 +194,12 @@ describe("computeHookHealth", () => {
     sc4.deleted_at = T0;
     writeOutlineFile(temp.dir, tree);
     const softResolve = getEntity(temp.db, makeHook("软删兑现点", { status: "progressing", expected_resolve_node_id: "sc-4" }))!;
-    expect(computeHookHealth(buildChapterIndex(makeCtx()), makeRecord(softResolve), statuses).ready_to_resolve).toBeNull();
+    expect(computeHookHealth(buildChapterIndex(temp.ctx), makeRecord(softResolve), statuses).ready_to_resolve).toBeNull();
   });
 
   it("blocked：依赖（depends_on）尚未 resolved → blocked + blocked_by；依赖已回收 → 不阻塞", () => {
     seedBase();
-    const chapterIndex = buildChapterIndex(makeCtx());
+    const chapterIndex = buildChapterIndex(temp.ctx);
     const a = makeHook("玉佩来历", { status: "progressing" });
     const b = makeHook("身世之谜", { status: "progressing" });
     const c = makeHook("已回收", { status: "resolved" });
@@ -243,7 +238,7 @@ describe("analyze_hook_health 聚合", () => {
     plant(deleted, "sc-1");
     softDeleteEntity(temp.db, deleted, T0);
 
-    const overview = runAnalyzeHookHealth(makeCtx(), {});
+    const overview = runAnalyzeHookHealth(temp.ctx, {});
     expect(overview.current_chapter).toBe(3);
     expect(overview.active_count).toBe(1);
     expect(overview.stale).toEqual([stale]);
@@ -262,7 +257,7 @@ describe("analyze_hook_health 聚合", () => {
     plant(b, "sc-1");
     depend(b, a);
 
-    const overview = runAnalyzeHookHealth(makeCtx(), {});
+    const overview = runAnalyzeHookHealth(temp.ctx, {});
     expect(overview.active_count).toBe(2);
     expect(overview.blocked_chains).toEqual([{ hookId: b, blockedBy: [a] }]);
     expect(overview.warnings.some((w) => w.includes("被阻塞") && w.includes("依赖源"))).toBe(true);
@@ -297,7 +292,7 @@ describe("analyze_hook_health 聚合", () => {
     plant(normal, "sc-1");
     advance(normal, "sc-7");
 
-    const overview = runAnalyzeHookHealth(makeCtx(), {});
+    const overview = runAnalyzeHookHealth(temp.ctx, {});
     expect(overview.current_chapter).toBe(4);
     expect(overview.active_count).toBe(2);
     expect(overview.stale).toEqual([staleHook]);
@@ -320,7 +315,7 @@ describe("analyze_hook_health written_unresolved（已写未回收）", () => {
     const hookId = makeHook("断剑来历", { status: "planted", expected_resolve_node_id: "ch-2" });
     plant(hookId, "sc-1");
 
-    const overview = runAnalyzeHookHealth(makeCtx(), {});
+    const overview = runAnalyzeHookHealth(temp.ctx, {});
     expect(overview.written_unresolved).toEqual([
       {
         id: hookId,
@@ -341,7 +336,7 @@ describe("analyze_hook_health written_unresolved（已写未回收）", () => {
     const notWritten = makeHook("未写伏笔", { status: "planted", expected_resolve_node_id: "ch-2" });
     plant(notWritten, "sc-1");
 
-    const overview = runAnalyzeHookHealth(makeCtx(), {});
+    const overview = runAnalyzeHookHealth(temp.ctx, {});
     expect(overview.written_unresolved).toEqual([]);
   });
 
@@ -351,7 +346,7 @@ describe("analyze_hook_health written_unresolved（已写未回收）", () => {
     const hookId = makeHook("该回收了", { status: "progressing", half_life: 1, expected_resolve_node_id: "ch-2" });
     plant(hookId, "sc-1");
 
-    const overview = runAnalyzeHookHealth(makeCtx(), {});
+    const overview = runAnalyzeHookHealth(temp.ctx, {});
     expect(overview.overdue).toEqual([]);
     expect(overview.written_unresolved.map((hook) => hook.id)).toEqual([hookId]);
   });
@@ -367,7 +362,7 @@ describe("trace_hook_lifecycle", () => {
     advance(hookId, "sc-1");
     resolve(hookId, "sc-5");
 
-    const result = runTraceHookLifecycle(makeCtx(), { hook_id: hookId })!;
+    const result = runTraceHookLifecycle(temp.ctx, { hook_id: hookId })!;
     expect(result.hook.id).toBe(hookId);
     expect(result.plant!.nodeId).toBe("sc-1");
     expect(result.plant!.chapter).toBe(1);
@@ -385,12 +380,12 @@ describe("trace_hook_lifecycle", () => {
 
   it("hook 不存在/已软删/非 hook 类型 → null", () => {
     seedBase();
-    expect(runTraceHookLifecycle(makeCtx(), { hook_id: "hook-999" })).toBeNull();
+    expect(runTraceHookLifecycle(temp.ctx, { hook_id: "hook-999" })).toBeNull();
     const charId = createEntity(temp.db, { type: "character", name: "阿强" }).id;
-    expect(runTraceHookLifecycle(makeCtx(), { hook_id: charId })).toBeNull();
+    expect(runTraceHookLifecycle(temp.ctx, { hook_id: charId })).toBeNull();
     const hookId = makeHook("幽灵", { status: "planted" });
     softDeleteEntity(temp.db, hookId, T0);
-    expect(runTraceHookLifecycle(makeCtx(), { hook_id: hookId })).toBeNull();
+    expect(runTraceHookLifecycle(temp.ctx, { hook_id: hookId })).toBeNull();
   });
 });
 
@@ -399,27 +394,27 @@ describe("suggest_hook_payoff", () => {
     seedBase("ch-1");
     const hookId = makeHook("身世之谜", { status: "progressing", payoff_timing: "near_term" });
     plant(hookId, "ch-1");
-    const result = runSuggestHookPayoff(makeCtx(), { hook_id: hookId })!;
+    const result = runSuggestHookPayoff(temp.ctx, { hook_id: hookId })!;
     expect(result.suggestions).toHaveLength(3);
     expect(result.suggestions.map((s) => s.at_node)).toEqual(["ch-3", "ch-2", "ch-1"]);
     expect(result.suggestions[0].reason).toContain("半衰期 8");
     expect(result.suggestions[0].reason).toContain("理想回收点约第 9 章");
 
     resolve(hookId, "ch-3");
-    const after = runSuggestHookPayoff(makeCtx(), { hook_id: hookId })!;
+    const after = runSuggestHookPayoff(temp.ctx, { hook_id: hookId })!;
     expect(after.suggestions.map((s) => s.at_node)).toEqual(["ch-2", "ch-1"]);
     seedBase("ch-2");
     const fresh = makeHook("新伏笔", { status: "planted", payoff_timing: "near_term" });
     plant(fresh, "ch-1");
-    const fromCh2 = runSuggestHookPayoff(makeCtx(), { hook_id: fresh })!;
+    const fromCh2 = runSuggestHookPayoff(temp.ctx, { hook_id: fresh })!;
     expect(fromCh2.suggestions.map((s) => s.at_node)).toEqual(["ch-3", "ch-2"]);
   });
 
   it("无埋设记录 → 空建议；hook 不存在 → null", () => {
     seedBase();
     const hookId = makeHook("未埋设", { status: "planted" });
-    expect(runSuggestHookPayoff(makeCtx(), { hook_id: hookId })).toEqual({ suggestions: [] });
-    expect(runSuggestHookPayoff(makeCtx(), { hook_id: "hook-999" })).toBeNull();
+    expect(runSuggestHookPayoff(temp.ctx, { hook_id: hookId })).toEqual({ suggestions: [] });
+    expect(runSuggestHookPayoff(temp.ctx, { hook_id: "hook-999" })).toBeNull();
   });
 });
 
@@ -431,7 +426,7 @@ describe("find_hook_opportunities", () => {
     createRelation(temp.db, { sourceType: "character", sourceId: c1, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" }, temp.dir);
     createRelation(temp.db, { sourceType: "character", sourceId: c2, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" }, temp.dir);
 
-    const result = runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })!;
+    const result = runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })!;
     const categories = result.opportunities.map((o) => o.category);
     expect(categories).toContain("mystery");
     expect(categories).toContain("relationship");
@@ -446,7 +441,7 @@ describe("find_hook_opportunities", () => {
     sc2.data = { conflict_levels: ["inner", "extra_personal"], value_from: "平静", value_to: "绝望" };
     writeOutlineFile(temp.dir, tree);
 
-    const result = runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })!;
+    const result = runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })!;
     const byCategory = new Map(result.opportunities.map((o) => [o.category, o.reason]));
     expect(byCategory.has("world_building")).toBe(true);
     expect(byCategory.get("world_building")).toContain("extra_personal");
@@ -459,7 +454,7 @@ describe("find_hook_opportunities", () => {
 
     const hookId = makeHook("已有伏笔", { status: "planted" });
     plant(hookId, "sc-2");
-    const withPlant = runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })!;
+    const withPlant = runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })!;
     expect(withPlant.opportunities.map((o) => o.category)).not.toContain("mystery");
   });
 
@@ -472,7 +467,7 @@ describe("find_hook_opportunities", () => {
     sc2.data = { conflict_levels: ["extra_personal"], value_from: "平静", value_to: "失落" };
     writeOutlineFile(temp.dir, tree);
 
-    const result = runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })!;
+    const result = runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })!;
     const byCategory = new Map(result.opportunities.map((o) => [o.category, o.reason]));
     expect(byCategory.get("world_building")).toContain("2/2");
     expect(byCategory.get("world_building")).toContain("场景一");
@@ -497,7 +492,7 @@ describe("find_hook_opportunities", () => {
     ];
     writeOutlineFile(temp.dir, tree);
 
-    const result = runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })!;
+    const result = runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })!;
     const byCategory = new Map(result.opportunities.map((o) => [o.category, o.reason]));
     expect(byCategory.get("world_building")).toContain("1/1");
     expect(byCategory.get("character_growth")).toContain("1/1");
@@ -514,7 +509,7 @@ describe("find_hook_opportunities", () => {
     sc2.data = { conflict_levels: ["extra_personal"], value_from: "平静", value_to: "失落" };
     writeOutlineFile(temp.dir, tree);
 
-    const result = runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })!;
+    const result = runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })!;
     const byCategory = new Map(result.opportunities.map((o) => [o.category, o.reason]));
     expect(byCategory.get("world_building")).toBe(
       "本章 1/1 个场景冲突含外部层面（extra_personal），最典型：场景二——适合世界观类伏笔（world_building）",
@@ -533,7 +528,7 @@ describe("find_hook_opportunities", () => {
     findOutlineNode(tree, "sc-2")!.deleted = true;
     writeOutlineFile(temp.dir, tree);
 
-    const categories = runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })!.opportunities.map(
+    const categories = runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })!.opportunities.map(
       (o) => o.category,
     );
     expect(categories).not.toContain("world_building");
@@ -553,7 +548,7 @@ describe("find_hook_opportunities", () => {
     findOutlineNode(tree, "sc-2")!.deleted = true;
     writeOutlineFile(temp.dir, tree);
 
-    const categories = runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })!.opportunities.map(
+    const categories = runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })!.opportunities.map(
       (o) => o.category,
     );
     expect(categories).toContain("mystery");
@@ -562,13 +557,13 @@ describe("find_hook_opportunities", () => {
 
   it("输入非章（卷/场景）→ 抛错；章不存在/已软删 → null", () => {
     seedBase();
-    expect(runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-999" })).toBeNull();
+    expect(runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-999" })).toBeNull();
     const tree = readOutlineFile(temp.dir);
     findOutlineNode(tree, "ch-1")!.deleted = true;
     writeOutlineFile(temp.dir, tree);
-    expect(runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" })).toBeNull();
-    expect(() => runFindHookOpportunities(makeCtx(), { outline_node_id: "vol-1" })).toThrow(/仅支持章节点/);
-    expect(() => runFindHookOpportunities(makeCtx(), { outline_node_id: "sc-1" })).toThrow(/仅支持章节点/);
+    expect(runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })).toBeNull();
+    expect(() => runFindHookOpportunities(temp.ctx, { outline_node_id: "vol-1" })).toThrow(/仅支持章节点/);
+    expect(() => runFindHookOpportunities(temp.ctx, { outline_node_id: "sc-1" })).toThrow(/仅支持章节点/);
   });
 });
 
@@ -583,7 +578,7 @@ describe("detect_hook_conflicts", () => {
     depend(b, a);
     depend(d, c);
 
-    const { conflicts } = runDetectHookConflicts(makeCtx(), {});
+    const { conflicts } = runDetectHookConflicts(temp.ctx, {});
     const byField = conflicts.filter((c) => c.field === "depends_on");
     expect(byField).toHaveLength(2);
     const loop = byField.find((c) => c.description.includes("循环依赖"))!;
@@ -601,7 +596,7 @@ describe("detect_hook_conflicts", () => {
     plant(earlyAdvance, "sc-3");
     advance(earlyAdvance, "sc-1");
 
-    const { conflicts } = runDetectHookConflicts(makeCtx(), {});
+    const { conflicts } = runDetectHookConflicts(temp.ctx, {});
     const timeline = conflicts.filter((c) => c.field === "timeline");
     expect(timeline).toHaveLength(2);
     expect(timeline.some((c) => c.hook_a === earlyResolve && c.description.includes("回收节点"))).toBe(true);
@@ -616,7 +611,7 @@ describe("detect_hook_conflicts", () => {
     const deleted = makeHook("幽灵", { status: "progressing" });
     depend(deleted, a);
     softDeleteEntity(temp.db, deleted, T0);
-    expect(runDetectHookConflicts(makeCtx(), {})).toEqual({ conflicts: [] });
+    expect(runDetectHookConflicts(temp.ctx, {})).toEqual({ conflicts: [] });
   });
 });
 
@@ -628,15 +623,15 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     advance(hookId, "sc-3");
     const before = getEntity(temp.db, hookId)!.data;
 
-    runAnalyzeHookHealth(makeCtx(), {});
-    runTraceHookLifecycle(makeCtx(), { hook_id: hookId });
-    runSuggestHookPayoff(makeCtx(), { hook_id: hookId });
-    runDetectHookConflicts(makeCtx(), {});
+    runAnalyzeHookHealth(temp.ctx, {});
+    runTraceHookLifecycle(temp.ctx, { hook_id: hookId });
+    runSuggestHookPayoff(temp.ctx, { hook_id: hookId });
+    runDetectHookConflicts(temp.ctx, {});
     expectDataUnchanged(hookId, before);
 
     const charId = createEntity(temp.db, { type: "character", name: "阿强", data: { role: "主角" } }).id;
     const charBefore = getEntity(temp.db, charId)!.data;
-    runFindHookOpportunities(makeCtx(), { outline_node_id: "ch-1" });
+    runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" });
     expectDataUnchanged(charId, charBefore);
   });
 
@@ -646,7 +641,7 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     plant(hookId, "sc-1");
     advance(hookId, "sc-3");
 
-    const before = runTraceHookLifecycle(makeCtx(), { hook_id: hookId })!;
+    const before = runTraceHookLifecycle(temp.ctx, { hook_id: hookId })!;
     expect(before.dormancy).toBe(1);
 
     const tree = readOutlineFile(temp.dir);
@@ -658,7 +653,7 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     ch3.children = [...(ch3.children ?? []), { id: "sc-3", type: "scene", title: "场景三", updated_at: T0 }];
     writeOutlineFile(temp.dir, tree);
 
-    const after = runTraceHookLifecycle(makeCtx(), { hook_id: hookId })!;
+    const after = runTraceHookLifecycle(temp.ctx, { hook_id: hookId })!;
     expect(after.dormancy).toBe(0);
   });
 
@@ -668,7 +663,7 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     plant(hookId, "sc-1");
     advance(hookId, "sc-1");
 
-    const overview = runAnalyzeHookHealth(makeCtx(), {});
+    const overview = runAnalyzeHookHealth(temp.ctx, {});
     expect(overview.current_chapter).toBe(1);
     expect(overview.stale).toEqual([]);
 
@@ -676,14 +671,14 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
       id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
       current_position: "sc-5", created_at: T0, updated_at: T0,
     });
-    const after = runAnalyzeHookHealth(makeCtx(), {});
+    const after = runAnalyzeHookHealth(temp.ctx, {});
     expect(after.current_chapter).toBe(3);
     expect(after.stale).toEqual([]);
     writeProjectFile(temp.dir, {
       id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
       current_position: null, created_at: T0, updated_at: T0,
     });
-    const fallback = runAnalyzeHookHealth(makeCtx(), {});
+    const fallback = runAnalyzeHookHealth(temp.ctx, {});
     expect(fallback.current_chapter).toBe(3);
   });
 
@@ -699,10 +694,10 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     findOutlineNode(tree, "sc-6")!.deleted = true;
     writeOutlineFile(temp.dir, tree);
 
-    const overview = runAnalyzeHookHealth(makeCtx(), {});
+    const overview = runAnalyzeHookHealth(temp.ctx, {});
     expect(overview.current_chapter).toBe(2);
     expect(overview.stale).toEqual([]);
-    const lifecycle = runTraceHookLifecycle(makeCtx(), { hook_id: hookId })!;
+    const lifecycle = runTraceHookLifecycle(temp.ctx, { hook_id: hookId })!;
     expect(lifecycle.dormancy).toBe(1);
   });
 
@@ -712,10 +707,10 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     plant(hookId, "sc-1");
     const controller = new AbortController();
     controller.abort();
-    expect(() => runAnalyzeHookHealth(makeCtx(), {}, controller.signal)).toThrowError(AbortedError);
-    expect(() => runTraceHookLifecycle(makeCtx(), { hook_id: hookId }, controller.signal)).toThrowError(AbortedError);
-    expect(() => runSuggestHookPayoff(makeCtx(), { hook_id: hookId }, controller.signal)).toThrowError(AbortedError);
-    expect(() => runFindHookOpportunities(makeCtx(), { outline_node_id: "sc-1" }, controller.signal)).toThrowError(AbortedError);
-    expect(() => runDetectHookConflicts(makeCtx(), {}, controller.signal)).toThrowError(AbortedError);
+    expect(() => runAnalyzeHookHealth(temp.ctx, {}, controller.signal)).toThrowError(AbortedError);
+    expect(() => runTraceHookLifecycle(temp.ctx, { hook_id: hookId }, controller.signal)).toThrowError(AbortedError);
+    expect(() => runSuggestHookPayoff(temp.ctx, { hook_id: hookId }, controller.signal)).toThrowError(AbortedError);
+    expect(() => runFindHookOpportunities(temp.ctx, { outline_node_id: "sc-1" }, controller.signal)).toThrowError(AbortedError);
+    expect(() => runDetectHookConflicts(temp.ctx, {}, controller.signal)).toThrowError(AbortedError);
   });
 });

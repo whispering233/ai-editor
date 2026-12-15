@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { ToolContext } from "../context.js";
 import { listTimepoints, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { executeReorderTimepoints } from "./reorder-timepoints.js";
@@ -10,12 +9,8 @@ const temp = tempToolFixture("ai-editor-tools-exec-reorder-");
 
 const T0 = "2026-08-01T00:00:00Z";
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 function makeProposal(type: string, args: Record<string, unknown>): ReturnType<typeof buildProposal> {
-  return buildProposal(makeCtx(), type, args, [], `测试摘要 ${type}`);
+  return buildProposal(temp.ctx, type, args, [], `测试摘要 ${type}`);
 }
 
 function seedTimepoints(names: string[]): string[] {
@@ -35,7 +30,7 @@ describe("reorder_timepoints", () => {
   it("正常重排：按新序重写 sort_order 0..n-1，全部时间点 updated_at 刷新（全量变化语义），返回 { reordered: n }", () => {
     const ids = seedTimepoints(["第二天黄昏", "少年时", "大婚之夜", "结局"]);
     const newOrder = [ids[3], ids[1], ids[0], ids[2]];
-    const result = executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: newOrder }));
+    const result = executeReorderTimepoints(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: newOrder }));
     expect(result).toEqual({ reordered: 4 });
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(newOrder);
     const rows = temp.db
@@ -53,13 +48,13 @@ describe("reorder_timepoints", () => {
   it("集合与当前时间轴不一致 → 抛错且零副作用（缺/多/重复均拒绝）", () => {
     const ids = seedTimepoints(["拂晓", "正午", "黄昏"]);
     expect(() =>
-      executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[2], ids[0]] })),
+      executeReorderTimepoints(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[2], ids[0]] })),
     ).toThrow(/时间点集合与当前时间轴不一致.*缺失 1 个/);
     expect(() =>
-      executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[2], ids[1], ids[0], "tp-999"] })),
+      executeReorderTimepoints(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[2], ids[1], ids[0], "tp-999"] })),
     ).toThrow(/时间点集合与当前时间轴不一致.*多余 1 个/);
     expect(() =>
-      executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[0], ids[1], ids[0]] })),
+      executeReorderTimepoints(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[0], ids[1], ids[0]] })),
     ).toThrow(/时间点集合与当前时间轴不一致.*含重复/);
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(ids);
     const raw = temp.db.prepare("SELECT updated_at FROM entities WHERE type = 'timepoint' ORDER BY id").all() as Array<{
@@ -71,10 +66,10 @@ describe("reorder_timepoints", () => {
   it("软删时间点不参与集合：新序含软删时间点 → 抛错；剔除后正常", () => {
     const ids = seedTimepoints(["拂晓", "正午", "黄昏"]);
     softDeleteEntity(temp.db, ids[1], T0);
-    expect(() => executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: ids }))).toThrow(
+    expect(() => executeReorderTimepoints(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: ids }))).toThrow(
       /时间点集合与当前时间轴不一致/,
     );
-    const result = executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[2], ids[0]] }));
+    const result = executeReorderTimepoints(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[2], ids[0]] }));
     expect(result).toEqual({ reordered: 2 });
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual([ids[2], ids[0]]);
     const raw = temp.db.prepare("SELECT sort_order, deleted_at FROM entities WHERE id = ?").get(ids[1]) as {
@@ -87,14 +82,14 @@ describe("reorder_timepoints", () => {
 
   it("参数防御：非数组 / 空数组 / 非字符串元素 → 抛错（防脏调用写脏数据）", () => {
     const ids = seedTimepoints(["拂晓", "正午"]);
-    expect(() => executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: "tp-x" }))).toThrow(
+    expect(() => executeReorderTimepoints(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: "tp-x" }))).toThrow(
       /执行参数缺失或非法: timepoint_ids/,
     );
-    expect(() => executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [] }))).toThrow(
+    expect(() => executeReorderTimepoints(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: [] }))).toThrow(
       /执行参数缺失或非法: timepoint_ids/,
     );
     expect(() =>
-      executeReorderTimepoints(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[0], 42] })),
+      executeReorderTimepoints(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: [ids[0], 42] })),
     ).toThrow(/执行参数缺失或非法: timepoint_ids/);
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(ids);
   });

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { ToolContext } from "../context.js";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
@@ -9,10 +8,6 @@ import { tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/ind
 const temp = tempToolFixture("ai-editor-tools-conflict-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
 
 function seedBase(): { a: string; b: string; c: string; d: string } {
   writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
@@ -34,7 +29,7 @@ describe("detect_conflicts 规则检出", () => {
     rel(c, d, "family");
     rel(d, c, "family");
 
-    const { conflicts } = runDetectConflicts(makeCtx(), {});
+    const { conflicts } = runDetectConflicts(temp.ctx, {});
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0]).toMatchObject({
       entity_a: a,
@@ -52,7 +47,7 @@ describe("detect_conflicts 规则检出", () => {
     rel(c, d, "rival");
     rel(d, c, "rival");
 
-    const { conflicts } = runDetectConflicts(makeCtx(), {});
+    const { conflicts } = runDetectConflicts(temp.ctx, {});
     expect(conflicts).toHaveLength(1);
     expect(new Set([conflicts[0].entity_a, conflicts[0].entity_b])).toEqual(new Set([a, b]));
     expect(conflicts[0].description).toContain("单向 rival");
@@ -65,7 +60,7 @@ describe("detect_conflicts 规则检出", () => {
     rel(b, a, "rival");
     rel(a, b, "rival");
 
-    const { conflicts } = runDetectConflicts(makeCtx(), {});
+    const { conflicts } = runDetectConflicts(temp.ctx, {});
     expect(conflicts).toHaveLength(1);
     expect(conflicts[0]).toMatchObject({
       field: "relations",
@@ -83,7 +78,7 @@ describe("detect_conflicts 规则检出", () => {
     rel(b, a, "kills");
     rel(c, d, "kills");
 
-    const { conflicts } = runDetectConflicts(makeCtx(), {});
+    const { conflicts } = runDetectConflicts(temp.ctx, {});
     expect(conflicts).toHaveLength(1);
     expect(new Set([conflicts[0].entity_a, conflicts[0].entity_b])).toEqual(new Set([a, b]));
     expect(conflicts[0]).toMatchObject({ rule: "mutual_kill", severity: "error" });
@@ -99,10 +94,10 @@ describe("detect_conflicts 过滤与边界", () => {
     const h2 = createEntity(temp.db, { type: "hook", name: "伏笔二" }).id;
     createRelation(temp.db, { sourceType: "hook", sourceId: h1, targetType: "hook", targetId: h2, relationType: "ally" }, temp.dir);
 
-    const hooks = runDetectConflicts(makeCtx(), { types: ["hook"] });
+    const hooks = runDetectConflicts(temp.ctx, { types: ["hook"] });
     expect(hooks.conflicts).toHaveLength(1);
     expect(new Set([hooks.conflicts[0].entity_a, hooks.conflicts[0].entity_b])).toEqual(new Set([h1, h2]));
-    const chars = runDetectConflicts(makeCtx(), { types: ["character"] });
+    const chars = runDetectConflicts(temp.ctx, { types: ["character"] });
     expect(chars.conflicts).toHaveLength(1);
     expect(chars.conflicts[0].entity_a).toBe(a);
   });
@@ -113,10 +108,10 @@ describe("detect_conflicts 过滤与边界", () => {
     rel(b, a, "kills");
     rel(a, b, "kills");
 
-    const killsOnly = runDetectConflicts(makeCtx(), { relation_filter: ["kills"] });
+    const killsOnly = runDetectConflicts(temp.ctx, { relation_filter: ["kills"] });
     expect(killsOnly.conflicts).toHaveLength(1);
     expect(killsOnly.conflicts[0].description).toContain("互相击杀");
-    const allyOnly = runDetectConflicts(makeCtx(), { relation_filter: ["ally"] });
+    const allyOnly = runDetectConflicts(temp.ctx, { relation_filter: ["ally"] });
     expect(allyOnly.conflicts).toHaveLength(1);
     expect(allyOnly.conflicts[0].description).toContain("单向 ally");
   });
@@ -125,7 +120,7 @@ describe("detect_conflicts 过滤与边界", () => {
     const { a, b } = seedBase();
     rel(a, b, "ally");
     softDeleteEntity(temp.db, b, T0);
-    const { conflicts } = runDetectConflicts(makeCtx(), {});
+    const { conflicts } = runDetectConflicts(temp.ctx, {});
     expect(conflicts).toEqual([]);
   });
 
@@ -133,10 +128,10 @@ describe("detect_conflicts 过滤与边界", () => {
     const { a, b } = seedBase();
     rel(a, b, "ally");
     rel(b, a, "ally");
-    expect(runDetectConflicts(makeCtx(), {})).toEqual({ conflicts: [] });
+    expect(runDetectConflicts(temp.ctx, {})).toEqual({ conflicts: [] });
 
     const controller = new AbortController();
     controller.abort();
-    expect(() => runDetectConflicts(makeCtx(), {}, controller.signal)).toThrow(/中止/);
+    expect(() => runDetectConflicts(temp.ctx, {}, controller.signal)).toThrow(/中止/);
   });
 });

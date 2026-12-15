@@ -52,7 +52,7 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | `sandboxHome()` | `HOME` + `USERPROFILE` 双写、`expect(homedir()).toBe(dir)` 守卫、还原 | Windows 的 `os.homedir()` 只读后者；HOME 变了必须 `resetModelRuntime()` |
 | `tempDirs()` | `mkdtempSync` + `afterEach` 清理 | `rmSync(..., { maxRetries, retryDelay })`：`force` 只吞 ENOENT（见上「临时目录清理必须带重试」） |
 | `createTestBook({ kind, outline? })` | 建目录 + **`openProjectDatabase`**（唯一打开管道，含迁移与未来版本判定）+ 写 `project.json` / `outline.json` + 默认「一卷 · 一章」fixture | **不要**在 server 侧手掰 `openDatabase` + `setUserVersion`：那会与生产打开口径分叉，迁移 / 坏库用例也就测不到真实入口；只有 `packages/db` 自身的迁移测试直用 `openDatabase` |
-| tools `seedOutlineTree(t0)` 等 | 工具测试大纲 fixture：`seedOutlineTree`（卷-章-场）、`seedOutlineTreeSingleScene`、`seedOutlineTreeSingleSceneCompact`、`softDeleteNode({ dir, nodeId, now })` | 时间戳由调用点传入；`softDeleteNode` 写回 `outline.json` 前重读，保留现有节点顺序 |
+| tools `seedOutlineTree(t0)` 等 | 工具测试大纲 fixture：`seedOutlineTree`（卷-章-场）、`seedOutlineTreeSingleScene`、`softDeleteNode({ dir, nodeId, now })` | 时间戳由调用点传入；`softDeleteNode` 写回 `outline.json` 前重读，保留现有节点顺序 |
 | `projectCycle()` | 非 HTTP 用例的 `initProject` / `setCurrentProject` + `afterEach` 置 `null`；**server 模块级单例重置（含 `defaultProposalStore.clear()`、`resetModelRuntime()`）的唯一实现**，`bootTestServer` 复用它 | 直连 store 的用例不 boot，单例不重置会串到下一个文件 |
 | `bootTestServer(book)` | `startServer({ port: 0 })` + teardown（`handle.close` → `projectCycle` 的同一份重置） | teardown 顺序错会让「中止在途流」类用例隔一个文件才红 |
 | `createTestApp`（server） | 手搭 Hono app，**故意不装配 `index.ts`**（只挂被测路由组）+ `errorHandler` + 来源校验 | 适用边界：只测单个路由组用它；**守卫挂载点 / SPA 兜底 / 启动与待命流程必须用 `bootTestServer`**（手搭 Hono 会漏掉「少挂一组 / 顺序挂错」，而那正是那些用例要咬的缺陷） |

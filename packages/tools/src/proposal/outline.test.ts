@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { ToolContext } from "../context.js";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
@@ -9,14 +8,10 @@ const temp = tempToolFixture("ai-editor-tools-prop-outline-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 describe("propose_outline_node", () => {
   it("tool_result 仅 { proposal_id, summary }，无预览细节（2026-08 修订）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const result = runProposeOutlineNode(makeCtx(), { type: "chapter", title: "第二章", parent_id: "vol-1" });
+    const result = runProposeOutlineNode(temp.ctx, { type: "chapter", title: "第二章", parent_id: "vol-1" });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.proposal_id.startsWith("prop_")).toBe(true);
     expect(result.summary).toBe("新增大纲节点「第二章」（chapter，挂 vol-1）");
@@ -24,10 +19,10 @@ describe("propose_outline_node", () => {
 
   it("完整提案结构：parent_id 缺省挂根（无引用）；指定父 → 父节点存在性引用（check: \"exists\"）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const noParent = buildProposeOutlineNode(makeCtx(), { type: "volume", title: "第二卷" });
+    const noParent = buildProposeOutlineNode(temp.ctx, { type: "volume", title: "第二卷" });
     expect(noParent.args).toEqual({ type: "volume", title: "第二卷" });
     expect(noParent.references).toEqual([]);
-    const withParent = buildProposeOutlineNode(makeCtx(), { type: "chapter", title: "第二章", parent_id: "vol-1" });
+    const withParent = buildProposeOutlineNode(temp.ctx, { type: "chapter", title: "第二章", parent_id: "vol-1" });
     expect(withParent.args).toEqual({ type: "chapter", title: "第二章", parent_id: "vol-1" });
     expect(withParent.references).toEqual([
       { kind: "outline_node", id: "vol-1", updated_at: T0, check: "exists" },
@@ -37,7 +32,7 @@ describe("propose_outline_node", () => {
 
   it("不落盘：调用后 outline.json 零变化（无新节点写入）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    runProposeOutlineNode(makeCtx(), { type: "chapter", title: "第二章", parent_id: "vol-1" });
+    runProposeOutlineNode(temp.ctx, { type: "chapter", title: "第二章", parent_id: "vol-1" });
     const tree = readOutlineFile(temp.dir);
     const vol1 = findOutlineNode(tree, "vol-1") as { children?: { id: string }[] };
     expect(vol1.children).toHaveLength(1);
@@ -46,54 +41,54 @@ describe("propose_outline_node", () => {
 
   it("严格三层：scene 无 parent 拒绝；scene 挂卷拒绝；章挂章拒绝；**章缺省挂根拒绝**（2026-09）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "scene", title: "孤儿场景" })).toThrow(/层级非法/);
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "scene", title: "场景", parent_id: "vol-1" })).toThrow(/层级非法/);
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "chapter", title: "章", parent_id: "ch-1" })).toThrow(/层级非法/);
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "chapter", title: "直挂根章" })).toThrow(/层级非法/);
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "scene", title: "场景三", parent_id: "ch-1" })).not.toThrow();
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "chapter", title: "第二章", parent_id: "vol-1" })).not.toThrow();
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "volume", title: "第二卷" })).not.toThrow();
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "scene", title: "孤儿场景" })).toThrow(/层级非法/);
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "scene", title: "场景", parent_id: "vol-1" })).toThrow(/层级非法/);
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "chapter", title: "章", parent_id: "ch-1" })).toThrow(/层级非法/);
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "chapter", title: "直挂根章" })).toThrow(/层级非法/);
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "scene", title: "场景三", parent_id: "ch-1" })).not.toThrow();
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "chapter", title: "第二章", parent_id: "vol-1" })).not.toThrow();
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "volume", title: "第二卷" })).not.toThrow();
   });
 
   it("父节点不存在 / 已软删 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "chapter", title: "章", parent_id: "vol-999" })).toThrow(/大纲节点不存在或已软删/);
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "chapter", title: "章", parent_id: "vol-999" })).toThrow(/大纲节点不存在或已软删/);
     softDeleteNode({ dir: temp.dir, nodeId: "vol-1", now: T0 });
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "chapter", title: "章", parent_id: "vol-1" })).toThrow(/大纲节点不存在或已软删/);
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "chapter", title: "章", parent_id: "vol-1" })).toThrow(/大纲节点不存在或已软删/);
   });
 });
 
 describe("propose_move_node", () => {
   it("完整提案结构：被移动节点用版本引用，目标父用存在性引用", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const proposal = buildProposeMoveNode(makeCtx(), { node_id: "sc-1", parent_id: "ch-1", order: 2 });
+    const proposal = buildProposeMoveNode(temp.ctx, { node_id: "sc-1", parent_id: "ch-1", order: 2 });
     expect(proposal.args).toEqual({ node_id: "sc-1", parent_id: "ch-1", order: 2 });
     expect(proposal.references).toEqual([
       { kind: "outline_node", id: "sc-1", updated_at: T0 },
       { kind: "outline_node", id: "ch-1", updated_at: T0, check: "exists" },
     ]);
-    const result = runProposeMoveNode(makeCtx(), { node_id: "sc-1", parent_id: "ch-1", order: 2 });
+    const result = runProposeMoveNode(temp.ctx, { node_id: "sc-1", parent_id: "ch-1", order: 2 });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toContain("第 2 位");
   });
 
   it("不落盘：调用后大纲树节点位置零变化", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    runProposeMoveNode(makeCtx(), { node_id: "sc-2", parent_id: "ch-1", order: 0 });
+    runProposeMoveNode(temp.ctx, { node_id: "sc-2", parent_id: "ch-1", order: 0 });
     const ch1 = findOutlineNode(readOutlineFile(temp.dir), "ch-1") as { children?: { id: string }[] };
     expect(ch1.children!.map((c) => c.id)).toEqual(["sc-1", "sc-2"]);
   });
 
   it("目标父为 root（仅 volume 可挂根）：提案成功，快照不含 root 引用；章移回根拒绝", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const proposal = buildProposeMoveNode(makeCtx(), { node_id: "vol-1", parent_id: "root", order: 0 });
+    const proposal = buildProposeMoveNode(temp.ctx, { node_id: "vol-1", parent_id: "root", order: 0 });
     expect(proposal.args).toEqual({ node_id: "vol-1", parent_id: "root", order: 0 });
     expect(proposal.references).toEqual([{ kind: "outline_node", id: "vol-1", updated_at: T0 }]);
-    const result = runProposeMoveNode(makeCtx(), { node_id: "vol-1", parent_id: "root", order: 0 });
+    const result = runProposeMoveNode(temp.ctx, { node_id: "vol-1", parent_id: "root", order: 0 });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toContain("树根");
-    expect(() => runProposeMoveNode(makeCtx(), { node_id: "sc-1", parent_id: "root", order: 0 })).toThrow(/层级非法/);
-    expect(() => runProposeMoveNode(makeCtx(), { node_id: "ch-1", parent_id: "root", order: 0 })).toThrow(/层级非法/);
+    expect(() => runProposeMoveNode(temp.ctx, { node_id: "sc-1", parent_id: "root", order: 0 })).toThrow(/层级非法/);
+    expect(() => runProposeMoveNode(temp.ctx, { node_id: "ch-1", parent_id: "root", order: 0 })).toThrow(/层级非法/);
   });
 
   it("存量根级章：提案可移进卷（读容忍），但不能新建、不能移回 root", () => {
@@ -101,67 +96,67 @@ describe("propose_move_node", () => {
     tree.children.push({ id: "ch-legacy", type: "chapter", title: "直挂章", updated_at: T0, children: [] });
     writeOutlineFile(temp.dir, tree);
     expect(() =>
-      runProposeMoveNode(makeCtx(), { node_id: "ch-legacy", parent_id: "vol-1", order: 0 }),
+      runProposeMoveNode(temp.ctx, { node_id: "ch-legacy", parent_id: "vol-1", order: 0 }),
     ).not.toThrow();
     expect(() =>
-      runProposeMoveNode(makeCtx(), { node_id: "ch-legacy", parent_id: "root", order: 0 }),
+      runProposeMoveNode(temp.ctx, { node_id: "ch-legacy", parent_id: "root", order: 0 }),
     ).toThrow(/层级非法/);
-    expect(() => runProposeOutlineNode(makeCtx(), { type: "chapter", title: "新直挂章" })).toThrow(/层级非法/);
+    expect(() => runProposeOutlineNode(temp.ctx, { type: "chapter", title: "新直挂章" })).toThrow(/层级非法/);
   });
 
   it("目标父层级非法→ 抛错；节点/父不存在 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    expect(() => runProposeMoveNode(makeCtx(), { node_id: "sc-1", parent_id: "vol-1", order: 0 })).toThrow(/层级非法/);
-    expect(() => runProposeMoveNode(makeCtx(), { node_id: "sc-999", parent_id: "ch-1", order: 0 })).toThrow(/大纲节点不存在或已软删/);
-    expect(() => runProposeMoveNode(makeCtx(), { node_id: "sc-1", parent_id: "ch-999", order: 0 })).toThrow(/大纲节点不存在或已软删/);
+    expect(() => runProposeMoveNode(temp.ctx, { node_id: "sc-1", parent_id: "vol-1", order: 0 })).toThrow(/层级非法/);
+    expect(() => runProposeMoveNode(temp.ctx, { node_id: "sc-999", parent_id: "ch-1", order: 0 })).toThrow(/大纲节点不存在或已软删/);
+    expect(() => runProposeMoveNode(temp.ctx, { node_id: "sc-1", parent_id: "ch-999", order: 0 })).toThrow(/大纲节点不存在或已软删/);
     softDeleteNode({ dir: temp.dir, nodeId: "sc-1", now: T0 });
-    expect(() => runProposeMoveNode(makeCtx(), { node_id: "sc-1", parent_id: "ch-1", order: 0 })).toThrow(/大纲节点不存在或已软删/);
+    expect(() => runProposeMoveNode(temp.ctx, { node_id: "sc-1", parent_id: "ch-1", order: 0 })).toThrow(/大纲节点不存在或已软删/);
   });
 });
 
 describe("propose_delete_node", () => {
   it("完整提案结构：引用为节点级 updated_at；tool_result 无预览", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const proposal = buildProposeDeleteNode(makeCtx(), { node_id: "ch-1" });
+    const proposal = buildProposeDeleteNode(temp.ctx, { node_id: "ch-1" });
     expect(proposal.references).toEqual([{ kind: "outline_node", id: "ch-1", updated_at: T0 }]);
     expect(proposal.args).toEqual({ node_id: "ch-1" });
-    const result = runProposeDeleteNode(makeCtx(), { node_id: "ch-1" });
+    const result = runProposeDeleteNode(temp.ctx, { node_id: "ch-1" });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toContain("删除大纲节点「第一章」");
   });
 
   it("不落盘：调用后节点仍存在且未标软删（软删是执行时才发生）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    runProposeDeleteNode(makeCtx(), { node_id: "ch-1" });
+    runProposeDeleteNode(temp.ctx, { node_id: "ch-1" });
     const node = findOutlineNode(readOutlineFile(temp.dir), "ch-1")!;
     expect(node.deleted).toBeUndefined();
   });
 
   it("节点不存在 / 已软删 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    expect(() => runProposeDeleteNode(makeCtx(), { node_id: "vol-999" })).toThrow(/大纲节点不存在或已软删/);
+    expect(() => runProposeDeleteNode(temp.ctx, { node_id: "vol-999" })).toThrow(/大纲节点不存在或已软删/);
     softDeleteNode({ dir: temp.dir, nodeId: "vol-1", now: T0 });
-    expect(() => runProposeDeleteNode(makeCtx(), { node_id: "vol-1" })).toThrow(/大纲节点不存在或已软删/);
+    expect(() => runProposeDeleteNode(temp.ctx, { node_id: "vol-1" })).toThrow(/大纲节点不存在或已软删/);
   });
 });
 
 describe("propose_update_outline_node", () => {
   it("完整提案结构：快照 = 节点级 updated_at（复用 refOutlineNode）；tool_result 无预览", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const proposal = buildProposeUpdateOutlineNode(makeCtx(), {
+    const proposal = buildProposeUpdateOutlineNode(temp.ctx, {
       node_id: "ch-1",
       patches: { summary: "计划摘要", result_summary: "实际摘要" },
     });
     expect(proposal.args).toEqual({ node_id: "ch-1", patches: { summary: "计划摘要", result_summary: "实际摘要" } });
     expect(proposal.references).toEqual([{ kind: "outline_node", id: "ch-1", updated_at: T0 }]);
     expect(proposal.summary).toBe("更新大纲节点「第一章」的 2 个字段");
-    const result = runProposeUpdateOutlineNode(makeCtx(), { node_id: "ch-1", patches: { title: "新标题" } });
+    const result = runProposeUpdateOutlineNode(temp.ctx, { node_id: "ch-1", patches: { title: "新标题" } });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
   });
 
   it("不落盘：调用后节点文本与 data 零变化（写入发生在确认执行时）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    runProposeUpdateOutlineNode(makeCtx(), { node_id: "ch-1", patches: { result_summary: "实际摘要" } });
+    runProposeUpdateOutlineNode(temp.ctx, { node_id: "ch-1", patches: { result_summary: "实际摘要" } });
     const node = findOutlineNode(readOutlineFile(temp.dir), "ch-1")!;
     expect(node.title).toBe("第一章");
     expect(node.data).toBeUndefined();
@@ -169,22 +164,22 @@ describe("propose_update_outline_node", () => {
 
   it("result_summary 仅章：卷 / 场景带该键 → 抛错（不静默忽略）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    expect(() => buildProposeUpdateOutlineNode(makeCtx(), { node_id: "vol-1", patches: { result_summary: "x" } })).toThrow(
+    expect(() => buildProposeUpdateOutlineNode(temp.ctx, { node_id: "vol-1", patches: { result_summary: "x" } })).toThrow(
       /实际摘要须为章/,
     );
-    expect(() => buildProposeUpdateOutlineNode(makeCtx(), { node_id: "sc-1", patches: { result_summary: "x" } })).toThrow(
+    expect(() => buildProposeUpdateOutlineNode(temp.ctx, { node_id: "sc-1", patches: { result_summary: "x" } })).toThrow(
       /实际摘要须为章/,
     );
-    expect(() => runProposeUpdateOutlineNode(makeCtx(), { node_id: "vol-1", patches: { summary: "卷计划" } })).not.toThrow();
+    expect(() => runProposeUpdateOutlineNode(temp.ctx, { node_id: "vol-1", patches: { summary: "卷计划" } })).not.toThrow();
   });
 
   it("节点不存在 / 已软删 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    expect(() => runProposeUpdateOutlineNode(makeCtx(), { node_id: "ch-999", patches: { title: "x" } })).toThrow(
+    expect(() => runProposeUpdateOutlineNode(temp.ctx, { node_id: "ch-999", patches: { title: "x" } })).toThrow(
       /大纲节点不存在或已软删/,
     );
     softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
-    expect(() => runProposeUpdateOutlineNode(makeCtx(), { node_id: "ch-1", patches: { result_summary: "x" } })).toThrow(
+    expect(() => runProposeUpdateOutlineNode(temp.ctx, { node_id: "ch-1", patches: { result_summary: "x" } })).toThrow(
       /大纲节点不存在或已软删/,
     );
   });
@@ -194,7 +189,7 @@ describe("signal aborted", () => {
   it("四个大纲提案工具在 signal 已中止时抛 AbortedError", () => {
     const controller = new AbortController();
     controller.abort();
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     expect(() => runProposeOutlineNode(ctx, { type: "volume", title: "卷" }, controller.signal)).toThrow(AbortedError);
     expect(() => runProposeMoveNode(ctx, { node_id: "sc-1", parent_id: "ch-1", order: 0 }, controller.signal)).toThrow(AbortedError);
     expect(() => runProposeDeleteNode(ctx, { node_id: "sc-1" }, controller.signal)).toThrow(AbortedError);

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { DeltaChange } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import { createEntity, listDeltasByTarget } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
@@ -11,22 +10,18 @@ const temp = tempToolFixture("ai-editor-tools-exec-delta-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 describe("add_delta", () => {
   it("写路径：changes 原样落库，description 取 proposal.summary，返回新 id（delta- 前缀）", () => {
     writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const proposal = buildProposal(
-      makeCtx(),
+      temp.ctx,
       "propose_add_delta",
       { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "hp", op: "update", from: 100, to: 80 }] },
       [],
       "为节点「第一章」追加 1 项属性变更",
     );
-    const result = executeAddDelta(makeCtx(), proposal);
+    const result = executeAddDelta(temp.ctx, proposal);
     expect(result.id).toMatch(/^delta-/);
     const deltas = listDeltasByTarget(temp.db, char.id, temp.dir);
     expect(deltas).toHaveLength(1);
@@ -44,13 +39,13 @@ describe("add_delta", () => {
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const changes = [{ field: "hp", op: "set", to: 1 }];
     expect(() =>
-      executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "sc-1", target_type: "character", target_id: char.id, changes }, [], "s")),
+      executeAddDelta(temp.ctx, buildProposal(temp.ctx, "propose_add_delta", { node_id: "sc-1", target_type: "character", target_id: char.id, changes }, [], "s")),
     ).toThrow(/变更记录锚点须为章/);
     expect(() =>
-      executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "vol-1", target_type: "character", target_id: char.id, changes }, [], "s")),
+      executeAddDelta(temp.ctx, buildProposal(temp.ctx, "propose_add_delta", { node_id: "vol-1", target_type: "character", target_id: char.id, changes }, [], "s")),
     ).toThrow(/变更记录锚点须为章/);
     expect(() =>
-      executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-404", target_type: "character", target_id: char.id, changes }, [], "s")),
+      executeAddDelta(temp.ctx, buildProposal(temp.ctx, "propose_add_delta", { node_id: "ch-404", target_type: "character", target_id: char.id, changes }, [], "s")),
     ).toThrow(/大纲节点不存在或已软删/);
     expect(listDeltasByTarget(temp.db, char.id, temp.dir)).toHaveLength(0);
   });
@@ -66,9 +61,9 @@ describe("add_delta", () => {
     for (const change of rejected) {
       expect(() =>
         executeAddDelta(
-          makeCtx(),
+          temp.ctx,
           buildProposal(
-            makeCtx(),
+            temp.ctx,
             "propose_add_delta",
             { node_id: "ch-1", target_type: "hook", target_id: hook.id, changes: [change] },
             [],
@@ -79,12 +74,12 @@ describe("add_delta", () => {
     }
     expect(listDeltasByTarget(temp.db, hook.id, temp.dir)).toHaveLength(0);
     executeAddDelta(
-      makeCtx(),
-      buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "hook", target_id: hook.id, changes: [{ field: "status", op: "set", to: "progressing" }] }, [], "s1"),
+      temp.ctx,
+      buildProposal(temp.ctx, "propose_add_delta", { node_id: "ch-1", target_type: "hook", target_id: hook.id, changes: [{ field: "status", op: "set", to: "progressing" }] }, [], "s1"),
     );
     executeAddDelta(
-      makeCtx(),
-      buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "hook", target_id: hook.id, changes: [{ field: "category", op: "update", from: "旧", to: "新" }] }, [], "s2"),
+      temp.ctx,
+      buildProposal(temp.ctx, "propose_add_delta", { node_id: "ch-1", target_type: "hook", target_id: hook.id, changes: [{ field: "category", op: "update", from: "旧", to: "新" }] }, [], "s2"),
     );
     expect(listDeltasByTarget(temp.db, hook.id, temp.dir)).toHaveLength(2);
   });
@@ -95,9 +90,9 @@ describe("add_delta", () => {
     for (const field of ["status", "abilities"] as const) {
       expect(() =>
         executeAddDelta(
-          makeCtx(),
+          temp.ctx,
           buildProposal(
-            makeCtx(),
+            temp.ctx,
             "propose_add_delta",
             { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field, op: "set", to: "x" }] },
             [],
@@ -108,16 +103,16 @@ describe("add_delta", () => {
     }
     expect(listDeltasByTarget(temp.db, char.id, temp.dir)).toHaveLength(0);
     executeAddDelta(
-      makeCtx(),
-      buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "combat_power", op: "update", from: 100, to: 150 }] }, [], "s1"),
+      temp.ctx,
+      buildProposal(temp.ctx, "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "combat_power", op: "update", from: 100, to: 150 }] }, [], "s1"),
     );
     executeAddDelta(
-      makeCtx(),
-      buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "alias", op: "set", to: "影武者" }] }, [], "s2"),
+      temp.ctx,
+      buildProposal(temp.ctx, "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "alias", op: "set", to: "影武者" }] }, [], "s2"),
     );
     executeAddDelta(
-      makeCtx(),
-      buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "ability_panel.能力.等级", op: "set", to: 3 }] }, [], "s3"),
+      temp.ctx,
+      buildProposal(temp.ctx, "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "ability_panel.能力.等级", op: "set", to: 3 }] }, [], "s3"),
     );
     expect(listDeltasByTarget(temp.db, char.id, temp.dir)).toHaveLength(3);
   });
@@ -125,8 +120,8 @@ describe("add_delta", () => {
   it("order 服务端全局单调生成（两次插入 order 递增）", () => {
     writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
-    executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "a", op: "set", to: 1 }] }, [], "第一条"));
-    executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "b", op: "set", to: 2 }] }, [], "第二条"));
+    executeAddDelta(temp.ctx, buildProposal(temp.ctx, "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "a", op: "set", to: 1 }] }, [], "第一条"));
+    executeAddDelta(temp.ctx, buildProposal(temp.ctx, "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "b", op: "set", to: 2 }] }, [], "第二条"));
     const orders = listDeltasByTarget(temp.db, char.id, temp.dir).map((d) => d.order);
     expect(orders).toEqual([1, 2]);
   });
@@ -135,7 +130,7 @@ describe("add_delta", () => {
     writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(() =>
-      executeAddDelta(makeCtx(), buildProposal(makeCtx(), "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id }, [], "s")),
+      executeAddDelta(temp.ctx, buildProposal(temp.ctx, "propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id }, [], "s")),
     ).toThrow(/执行参数缺失或非法: changes/);
   });
 });

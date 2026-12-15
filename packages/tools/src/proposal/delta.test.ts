@@ -1,25 +1,20 @@
 import { describe, expect, it } from "vitest";
 import type { DeltaChange } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import { createEntity, listDeltasByNode } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { buildProposeAddDelta, runProposeAddDelta } from "./delta.js";
-import { tempToolFixture, seedOutlineTreeSingleSceneCompact, softDeleteNode } from "../test-support/index.js";
+import { tempToolFixture, seedOutlineTreeSingleScene, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-delta-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 describe("propose_add_delta", () => {
   it("tool_result 仅 { proposal_id, summary }，无预览细节（2026-08 修订）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强", data: { combat_power: 100 } });
-    const result = runProposeAddDelta(makeCtx(), {
+    const result = runProposeAddDelta(temp.ctx, {
       node_id: "ch-1",
       target: char.id,
       changes: [{ field: "combat_power", op: "update", from: 100, to: 80 }],
@@ -30,13 +25,13 @@ describe("propose_add_delta", () => {
   });
 
   it("完整提案结构：args 规范化执行形态 + 触发节点/目标两端点引用快照", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const changes: DeltaChange[] = [
       { field: "combat_power", op: "update", from: 100, to: 80 },
       { field: "titles", op: "add", value: "剑圣" },
     ];
-    const proposal = buildProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes });
+    const proposal = buildProposeAddDelta(temp.ctx, { node_id: "ch-1", target: char.id, changes });
     expect(proposal.type).toBe("propose_add_delta");
     expect(proposal.args).toEqual({ node_id: "ch-1", target_type: "character", target_id: char.id, changes });
     expect(proposal.references).toEqual([
@@ -47,8 +42,8 @@ describe("propose_add_delta", () => {
   });
 
   it("目标可为大纲节点（target 自动识别为 outline_node）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
-    const proposal = buildProposeAddDelta(makeCtx(), {
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
+    const proposal = buildProposeAddDelta(temp.ctx, {
       node_id: "ch-1",
       target: "sc-1",
       changes: [{ field: "note", op: "set", to: "x" }],
@@ -58,9 +53,9 @@ describe("propose_add_delta", () => {
   });
 
   it("不落盘：调用后 Delta 表零新增（对比核心差异）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
-    runProposeAddDelta(makeCtx(), {
+    runProposeAddDelta(temp.ctx, {
       node_id: "ch-1",
       target: char.id,
       changes: [{ field: "combat_power", op: "update", from: 100, to: 80 }],
@@ -69,18 +64,18 @@ describe("propose_add_delta", () => {
   });
 
   it("触发节点非章（场景/卷）→ 抛错（锚点仅章）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(() =>
-      runProposeAddDelta(makeCtx(), { node_id: "sc-1", target: char.id, changes: [{ field: "combat_power", op: "set", to: 1 }] }),
+      runProposeAddDelta(temp.ctx, { node_id: "sc-1", target: char.id, changes: [{ field: "combat_power", op: "set", to: 1 }] }),
     ).toThrow(/须为章/);
     expect(() =>
-      runProposeAddDelta(makeCtx(), { node_id: "vol-1", target: char.id, changes: [{ field: "combat_power", op: "set", to: 1 }] }),
+      runProposeAddDelta(temp.ctx, { node_id: "vol-1", target: char.id, changes: [{ field: "combat_power", op: "set", to: 1 }] }),
     ).toThrow(/须为章/);
   });
 
   it("character 不可变字段白名单：role/description 拒绝；可变字段与面板叶子、hook.status 不受影响", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, {
       type: "character",
       name: "阿强",
@@ -88,15 +83,15 @@ describe("propose_add_delta", () => {
     });
     for (const field of ["role", "description"] as const) {
       expect(() =>
-        runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field, op: "set", to: "x" }] }),
+        runProposeAddDelta(temp.ctx, { node_id: "ch-1", target: char.id, changes: [{ field, op: "set", to: "x" }] }),
       ).toThrow(/不可变字段不参与变更记录/);
     }
     expect(
-      runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field: "alias", op: "set", to: "影武者" }] })
+      runProposeAddDelta(temp.ctx, { node_id: "ch-1", target: char.id, changes: [{ field: "alias", op: "set", to: "影武者" }] })
         .proposal_id,
     ).toMatch(/^prop_/);
     expect(
-      runProposeAddDelta(makeCtx(), {
+      runProposeAddDelta(temp.ctx, {
         node_id: "ch-1",
         target: char.id,
         changes: [{ field: "ability_panel.火系.等级", op: "set", to: 5 }],
@@ -104,7 +99,7 @@ describe("propose_add_delta", () => {
     ).toMatch(/^prop_/);
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
     expect(
-      runProposeAddDelta(makeCtx(), {
+      runProposeAddDelta(temp.ctx, {
         node_id: "ch-1",
         target: hook.id,
         changes: [{ field: "status", op: "set", to: "progressing" }],
@@ -113,31 +108,31 @@ describe("propose_add_delta", () => {
   });
 
   it("hook 的事实字段 status：非 set 的 op 拒绝；set 与其他字段的 update 不受影响", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
     expect(() =>
-      runProposeAddDelta(makeCtx(), {
+      runProposeAddDelta(temp.ctx, {
         node_id: "ch-1",
         target: hook.id,
         changes: [{ field: "status", op: "update", from: "planted", to: "progressing" }],
       }),
     ).toThrow(/事实字段.*只能用 op=set/);
     expect(() =>
-      runProposeAddDelta(makeCtx(), {
+      runProposeAddDelta(temp.ctx, {
         node_id: "ch-1",
         target: hook.id,
         changes: [{ field: "status", op: "add", value: "x" }],
       }),
     ).toThrow(/只能用 op=set/);
     expect(
-      runProposeAddDelta(makeCtx(), {
+      runProposeAddDelta(temp.ctx, {
         node_id: "ch-1",
         target: hook.id,
         changes: [{ field: "status", op: "set", to: "progressing" }],
       }).proposal_id,
     ).toMatch(/^prop_/);
     expect(
-      runProposeAddDelta(makeCtx(), {
+      runProposeAddDelta(temp.ctx, {
         node_id: "ch-1",
         target: hook.id,
         changes: [{ field: "category", op: "update", from: "旧", to: "新" }],
@@ -149,7 +144,7 @@ describe("propose_add_delta", () => {
       createEntity(temp.db, { type: "location", name: "青城", data: { description: "旧" } }),
     ]) {
       expect(
-        runProposeAddDelta(makeCtx(), {
+        runProposeAddDelta(temp.ctx, {
           node_id: "ch-1",
           target: seeded.id,
           changes: [{ field: seeded.type === "character" ? "alias" : "description", op: "update", from: "旧", to: "新" }],
@@ -159,27 +154,27 @@ describe("propose_add_delta", () => {
   });
 
   it("character 已移除字段：status/abilities 拒绝；自定义字段/别名/面板叶子不受影响", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强", data: { alias: "影" } });
     for (const field of ["status", "abilities"] as const) {
       expect(() =>
-        runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field, op: "set", to: "x" }] }),
+        runProposeAddDelta(temp.ctx, { node_id: "ch-1", target: char.id, changes: [{ field, op: "set", to: "x" }] }),
       ).toThrow(/已移除/);
     }
     expect(
-      runProposeAddDelta(makeCtx(), {
+      runProposeAddDelta(temp.ctx, {
         node_id: "ch-1",
         target: char.id,
         changes: [{ field: "combat_power", op: "update", from: 100, to: 150 }],
       }).proposal_id,
     ).toMatch(/^prop_/);
     expect(
-      runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field: "alias", op: "set", to: "影武者" }] })
+      runProposeAddDelta(temp.ctx, { node_id: "ch-1", target: char.id, changes: [{ field: "alias", op: "set", to: "影武者" }] })
         .proposal_id,
     ).toMatch(/^prop_/);
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
     expect(
-      runProposeAddDelta(makeCtx(), {
+      runProposeAddDelta(temp.ctx, {
         node_id: "ch-1",
         target: hook.id,
         changes: [{ field: "status", op: "set", to: "progressing" }],
@@ -188,17 +183,17 @@ describe("propose_add_delta", () => {
   });
 
   it("触发节点不存在 / 已软删 / 目标不存在 → 抛错", () => {
-    writeOutlineFile(temp.dir, seedOutlineTreeSingleSceneCompact(T0));
+    writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(() =>
-      runProposeAddDelta(makeCtx(), { node_id: "sc-999", target: char.id, changes: [{ field: "combat_power", op: "set", to: 1 }] }),
+      runProposeAddDelta(temp.ctx, { node_id: "sc-999", target: char.id, changes: [{ field: "combat_power", op: "set", to: 1 }] }),
     ).toThrow(/大纲节点不存在或已软删: sc-999/);
     expect(() =>
-      runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: "char-999", changes: [{ field: "combat_power", op: "set", to: 1 }] }),
+      runProposeAddDelta(temp.ctx, { node_id: "ch-1", target: "char-999", changes: [{ field: "combat_power", op: "set", to: 1 }] }),
     ).toThrow(/端点不存在或已软删/);
     softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
     expect(() =>
-      runProposeAddDelta(makeCtx(), { node_id: "ch-1", target: char.id, changes: [{ field: "combat_power", op: "set", to: 1 }] }),
+      runProposeAddDelta(temp.ctx, { node_id: "ch-1", target: char.id, changes: [{ field: "combat_power", op: "set", to: 1 }] }),
     ).toThrow(/大纲节点不存在或已软删/);
   });
 });
@@ -208,7 +203,7 @@ describe("signal aborted", () => {
     const controller = new AbortController();
     controller.abort();
     expect(() =>
-      runProposeAddDelta(makeCtx(), { node_id: "sc-1", target: "char-1", changes: [{ field: "combat_power", op: "set", to: 1 }] }, controller.signal),
+      runProposeAddDelta(temp.ctx, { node_id: "sc-1", target: "char-1", changes: [{ field: "combat_power", op: "set", to: 1 }] }, controller.signal),
     ).toThrow(AbortedError);
   });
 });

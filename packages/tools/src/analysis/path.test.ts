@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runTracePlotPaths } from "./path.js";
@@ -54,10 +53,6 @@ function seedOutlineTree(): OutlineFileTree {
   };
 }
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 function addEdge(source: string, target: string): void {
   createRelation(
     temp.db,
@@ -69,12 +64,12 @@ function addEdge(source: string, target: string): void {
 describe("trace_plot_paths 树路径", () => {
   it("祖先 → 后代：顺向链（含中间节点）；后代 → 祖先：回溯链", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
-    const forward = runTracePlotPaths(makeCtx(), { from_node_id: "ch-1", to_node_id: "sc-2" })!;
+    const forward = runTracePlotPaths(temp.ctx, { from_node_id: "ch-1", to_node_id: "sc-2" })!;
     expect(forward.paths).toHaveLength(1);
     expect(forward.paths[0].nodes.map((n) => n.id)).toEqual(["ch-1", "sc-2"]);
     expect(forward.paths[0].description).toContain("直接推进");
 
-    const backward = runTracePlotPaths(makeCtx(), { from_node_id: "sc-2", to_node_id: "vol-1" })!;
+    const backward = runTracePlotPaths(temp.ctx, { from_node_id: "sc-2", to_node_id: "vol-1" })!;
     expect(backward.paths).toHaveLength(1);
     expect(backward.paths[0].nodes.map((n) => n.id)).toEqual(["sc-2", "ch-1", "vol-1"]);
     expect(backward.paths[0].description).toContain("回溯");
@@ -83,11 +78,11 @@ describe("trace_plot_paths 树路径", () => {
 
   it("不同分支（跨卷）无树路径：仅连线路径；无连线 → paths 空", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
-    const noEdge = runTracePlotPaths(makeCtx(), { from_node_id: "sc-1", to_node_id: "sc-3" })!;
+    const noEdge = runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-3" })!;
     expect(noEdge.paths).toEqual([]);
 
     addEdge("sc-1", "sc-3");
-    const withEdge = runTracePlotPaths(makeCtx(), { from_node_id: "sc-1", to_node_id: "sc-3" })!;
+    const withEdge = runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-3" })!;
     expect(withEdge.paths).toHaveLength(1);
     expect(withEdge.paths[0].nodes.map((n) => n.id)).toEqual(["sc-1", "sc-3"]);
     expect(withEdge.paths[0].description).toContain("plot_edge");
@@ -97,7 +92,7 @@ describe("trace_plot_paths 树路径", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     addEdge("sc-1", "sc-2");
     addEdge("sc-1", "sc-3");
-    const result = runTracePlotPaths(makeCtx(), { from_node_id: "sc-1", to_node_id: "sc-2" })!;
+    const result = runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-2" })!;
     expect(result.paths).toHaveLength(1);
     expect(result.paths[0].nodes.map((n) => n.id)).toEqual(["sc-1", "sc-2"]);
   });
@@ -114,7 +109,7 @@ describe("trace_plot_paths risk_factors", () => {
     sc1.data = { goal: "目标" };
     writeOutlineFile(temp.dir, tree);
 
-    const result = runTracePlotPaths(makeCtx(), { from_node_id: "vol-2", to_node_id: "sc-3" })!;
+    const result = runTracePlotPaths(temp.ctx, { from_node_id: "vol-2", to_node_id: "sc-3" })!;
     const risks = result.paths[0].risk_factors;
     expect(risks).toEqual(expect.arrayContaining([expect.stringContaining("「场景三」未定义目标")]));
     expect(risks).toEqual(expect.arrayContaining([expect.stringContaining("「第二章」未定义反转")]));
@@ -135,13 +130,13 @@ describe("trace_plot_paths risk_factors", () => {
     addEdge("sc-3", "sc-4");
     addEdge("sc-4", "sc-5");
 
-    const result = runTracePlotPaths(makeCtx(), { from_node_id: "sc-1", to_node_id: "sc-5" })!;
+    const result = runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-5" })!;
     expect(result.paths).toHaveLength(1);
     expect(result.paths[0].nodes).toHaveLength(4);
     expect(result.paths[0].risk_factors).toEqual(expect.arrayContaining([expect.stringContaining("路径过长")]));
 
     softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
-    const withSoft = runTracePlotPaths(makeCtx(), { from_node_id: "vol-1", to_node_id: "sc-1" })!;
+    const withSoft = runTracePlotPaths(temp.ctx, { from_node_id: "vol-1", to_node_id: "sc-1" })!;
     expect(withSoft.paths[0].nodes.map((n) => n.id)).toEqual(["vol-1", "ch-1", "sc-1"]);
     expect(withSoft.paths[0].risk_factors).toEqual(expect.arrayContaining([expect.stringContaining("已软删节点")]));
   });
@@ -150,12 +145,12 @@ describe("trace_plot_paths risk_factors", () => {
 describe("trace_plot_paths 边界", () => {
   it("from/to 不存在或已软删 → null；signal 已中止 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
-    expect(runTracePlotPaths(makeCtx(), { from_node_id: "sc-999", to_node_id: "sc-1" })).toBeNull();
+    expect(runTracePlotPaths(temp.ctx, { from_node_id: "sc-999", to_node_id: "sc-1" })).toBeNull();
     softDeleteNode({ dir: temp.dir, nodeId: "sc-2", now: T0 });
-    expect(runTracePlotPaths(makeCtx(), { from_node_id: "sc-1", to_node_id: "sc-2" })).toBeNull();
+    expect(runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-2" })).toBeNull();
 
     const controller = new AbortController();
     controller.abort();
-    expect(() => runTracePlotPaths(makeCtx(), { from_node_id: "sc-1", to_node_id: "sc-3" }, controller.signal)).toThrow(/中止/);
+    expect(() => runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-3" }, controller.signal)).toThrow(/中止/);
   });
 });

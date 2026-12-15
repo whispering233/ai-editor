@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { EXECUTOR_TOOLS } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import { createEntity, createRelation, getEntity, getRelation, listDeltasByTarget, listRelations, listTimepoints } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
@@ -14,31 +13,27 @@ const temp = tempToolFixture("ai-editor-tools-exec-index-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 function makeProposal(type: string, args: Record<string, unknown>, summary = `摘要 ${type}`) {
-  return buildProposal(makeCtx(), type, args, [], summary);
+  return buildProposal(temp.ctx, type, args, [], summary);
 }
 
 describe("executeProposal（proposal.type → 执行函数映射）", () => {
   it("propose_create_entity → create_entity：实体落库，返回新 id", () => {
-    const result = executeProposal(makeCtx(), makeProposal("propose_create_entity", { type: "character", name: "阿强" }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_create_entity", { type: "character", name: "阿强" }));
     expect(result.id).toMatch(/^char-/);
     expect(getEntity(temp.db, result.id as string)!.name).toBe("阿强");
   });
 
   it("propose_update_entity → update_entity：patches 浅合并落库", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强", data: { status: "alive" } });
-    const result = executeProposal(makeCtx(), makeProposal("propose_update_entity", { entity_id: row.id, patches: { status: "dead" } }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_update_entity", { entity_id: row.id, patches: { status: "dead" } }));
     expect(result).toMatchObject({ id: row.id, updated: true });
     expect(getEntity(temp.db, row.id)!.data).toEqual({ status: "dead" });
   });
 
   it("propose_delete_entity → delete_entity：软删 + 级联", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
-    const result = executeProposal(makeCtx(), makeProposal("propose_delete_entity", { entity_id: row.id }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_delete_entity", { entity_id: row.id }));
     expect(result).toMatchObject({ id: row.id, deleted: true });
     expect(getEntity(temp.db, row.id)).toBeNull();
   });
@@ -47,7 +42,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const result = executeProposal(
-      makeCtx(),
+      temp.ctx,
       makeProposal("propose_add_relation", { source_type: "character", source_id: a.id, target_type: "character", target_id: b.id, relation_type: "ally" }),
     );
     expect(result.id).toMatch(/^rel-/);
@@ -58,7 +53,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const rel = createRelation(temp.db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, temp.dir);
-    const result = executeProposal(makeCtx(), makeProposal("propose_remove_relation", { relation_id: rel.id }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_remove_relation", { relation_id: rel.id }));
     expect(result).toEqual({ id: rel.id, deleted: true });
     expect(getRelation(temp.db, rel.id, temp.dir)).toBeNull();
   });
@@ -67,14 +62,14 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const proposal = makeProposal("propose_add_delta", { node_id: "ch-1", target_type: "character", target_id: char.id, changes: [{ field: "hp", op: "set", to: 50 }] }, "张三获得断剑认可");
-    const result = executeProposal(makeCtx(), proposal);
+    const result = executeProposal(temp.ctx, proposal);
     expect(result.id).toMatch(/^delta-/);
     expect(listDeltasByTarget(temp.db, char.id, temp.dir)[0].description).toBe("张三获得断剑认可");
   });
 
   it("propose_outline_node → create_outline_node：缺省挂根", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const result = executeProposal(makeCtx(), makeProposal("propose_outline_node", { type: "volume", title: "第二卷" }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_outline_node", { type: "volume", title: "第二卷" }));
     expect(result.id).toMatch(/^vol-/);
     expect(readOutlineFile(temp.dir).children.map((c) => c.id)).toContain(result.id);
   });
@@ -83,13 +78,13 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     const tree = seedOutlineTree(T0);
     tree.children.push({ id: "vol-2", type: "volume", title: "第二卷", updated_at: T0, children: [] });
     writeOutlineFile(temp.dir, tree);
-    const result = executeProposal(makeCtx(), makeProposal("propose_move_node", { node_id: "ch-1", parent_id: "vol-2", order: 0 }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_move_node", { node_id: "ch-1", parent_id: "vol-2", order: 0 }));
     expect(result).toMatchObject({ id: "ch-1", previousParentId: "vol-1", newParentId: "vol-2" });
   });
 
   it("propose_delete_node → delete_node：软删子树", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const result = executeProposal(makeCtx(), makeProposal("propose_delete_node", { node_id: "ch-1" }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_delete_node", { node_id: "ch-1" }));
     expect(result).toMatchObject({ id: "ch-1", deleted: true, cascadedChildren: 2 });
     expect(findOutlineNode(readOutlineFile(temp.dir), "ch-1")!.deleted).toBe(true);
   });
@@ -102,7 +97,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     writeOutlineFile(temp.dir, tree);
 
     const result = executeProposal(
-      makeCtx(),
+      temp.ctx,
       makeProposal("propose_update_outline_node", { node_id: "ch-1", patches: { result_summary: "主角拿到断剑" } }),
     );
     expect(result).toMatchObject({ id: "ch-1", updated: true });
@@ -110,13 +105,13 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     const node = findOutlineNode(readOutlineFile(temp.dir), "ch-1")!;
     expect(node.data).toEqual({ status: "revision", tags: ["主线"], function: "turn", result_summary: "主角拿到断剑" });
     expect(node.summary).toBe("计划摘要");
-    expect(runGetOutline(makeCtx(), { depth: 2 }).children[0].children?.[0].data?.result_summary).toBe("主角拿到断剑");
+    expect(runGetOutline(temp.ctx, { depth: 2 }).children[0].children?.[0].data?.result_summary).toBe("主角拿到断剑");
   });
 
   it("propose_update_outline_node：patches 非字符串 → 抛错且不推进节点版本（不白写 updated_at）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() =>
-      executeProposal(makeCtx(), makeProposal("propose_update_outline_node", { node_id: "ch-1", patches: { title: 42 } })),
+      executeProposal(temp.ctx, makeProposal("propose_update_outline_node", { node_id: "ch-1", patches: { title: 42 } })),
     ).toThrow(/执行参数缺失或非法: title/);
     expect(findOutlineNode(readOutlineFile(temp.dir), "ch-1")!.updated_at).toBe(T0);
   });
@@ -126,7 +121,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     findOutlineNode(tree, "ch-1")!.data = { result_summary: "旧摘要" };
     writeOutlineFile(temp.dir, tree);
     executeProposal(
-      makeCtx(),
+      temp.ctx,
       makeProposal("propose_update_outline_node", { node_id: "ch-1", patches: { title: "第一章（改）", summary: "计划", result_summary: "" } }),
     );
     const node = findOutlineNode(readOutlineFile(temp.dir), "ch-1")!;
@@ -138,22 +133,22 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   it("propose_update_outline_node：卷 / 场景带 result_summary → 抛错；软删节点 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() =>
-      executeProposal(makeCtx(), makeProposal("propose_update_outline_node", { node_id: "vol-1", patches: { result_summary: "x" } })),
+      executeProposal(temp.ctx, makeProposal("propose_update_outline_node", { node_id: "vol-1", patches: { result_summary: "x" } })),
     ).toThrow(/实际摘要须为章/);
     expect(() =>
-      executeProposal(makeCtx(), makeProposal("propose_update_outline_node", { node_id: "sc-1", patches: { result_summary: "x" } })),
+      executeProposal(temp.ctx, makeProposal("propose_update_outline_node", { node_id: "sc-1", patches: { result_summary: "x" } })),
     ).toThrow(/实际摘要须为章/);
     const tree = seedOutlineTree(T0);
     findOutlineNode(tree, "ch-1")!.deleted = true;
     writeOutlineFile(temp.dir, tree);
     expect(() =>
-      executeProposal(makeCtx(), makeProposal("propose_update_outline_node", { node_id: "ch-1", patches: { summary: "x" } })),
+      executeProposal(temp.ctx, makeProposal("propose_update_outline_node", { node_id: "ch-1", patches: { summary: "x" } })),
     ).toThrow(/大纲节点不存在或已软删/);
   });
 
   it("propose_create_hook → 适配器：create_entity(type=hook) + plant_at_node_id 同事务补插 plants 关系", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const result = executeProposal(makeCtx(), makeProposal("propose_create_hook", { name: "身世之谜", plant_at_node_id: "ch-1", data: { payoff_timing: "near_term" } }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_create_hook", { name: "身世之谜", plant_at_node_id: "ch-1", data: { payoff_timing: "near_term" } }));
     expect(result.id).toMatch(/^hook-/);
     const hook = getEntity(temp.db, result.id as string)!;
     expect(hook.type).toBe("hook");
@@ -167,21 +162,21 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   it("propose_create_hook 非章埋设节点 → 抛错（executor 直写 db 绕过 REST，须在执行层拒绝）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     expect(() =>
-      executeProposal(makeCtx(), makeProposal("propose_create_hook", { name: "身世之谜", plant_at_node_id: "sc-1" })),
+      executeProposal(temp.ctx, makeProposal("propose_create_hook", { name: "身世之谜", plant_at_node_id: "sc-1" })),
     ).toThrow(/伏笔锚点须为章/);
     expect(listRelations(temp.db, { relationType: "plants" }, 1, temp.dir).relations).toHaveLength(0);
   });
 
   it("propose_create_hook 无 plant_at_node_id → 仅建实体", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const result = executeProposal(makeCtx(), makeProposal("propose_create_hook", { name: "无埋设" }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_create_hook", { name: "无埋设" }));
     expect(getEntity(temp.db, result.id as string)!.type).toBe("hook");
     expect(listRelations(temp.db, {}, 3, temp.dir).relations).toHaveLength(0);
   });
 
   it("propose_update_hook → update_entity 适配：hook_id 即 entity_id，patches 落库", () => {
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜", data: { status: "planted" } });
-    const result = executeProposal(makeCtx(), makeProposal("propose_update_hook", { hook_id: hook.id, patches: { payoff_timing: "endgame" } }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_update_hook", { hook_id: hook.id, patches: { payoff_timing: "endgame" } }));
     expect(result).toMatchObject({ id: hook.id, updated: true });
     expect(getEntity(temp.db, hook.id)!.data).toEqual({ status: "planted", payoff_timing: "endgame" });
   });
@@ -189,7 +184,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   it("propose_update_hook 适配器复核实体类型：目标非 hook → 抛错", () => {
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     expect(() =>
-      executeProposal(makeCtx(), makeProposal("propose_update_hook", { hook_id: char.id, patches: { status: "resolved" } })),
+      executeProposal(temp.ctx, makeProposal("propose_update_hook", { hook_id: char.id, patches: { status: "resolved" } })),
     ).toThrow(/伏笔不存在或已软删/);
   });
 
@@ -197,7 +192,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const proposal = makeProposal("propose_advance_hook", { hook_id: hook.id, node_id: "ch-1", description: "第 12 章发现玉佩" });
-    const result = executeProposal(makeCtx(), proposal);
+    const result = executeProposal(temp.ctx, proposal);
     expect(result.id).toMatch(/^rel-/);
     expect(listDeltasByTarget(temp.db, hook.id, temp.dir)[0].description).toBe("第 12 章发现玉佩");
     expect(listRelations(temp.db, { targetId: hook.id, relationType: "advances" }, 1, temp.dir).relations).toHaveLength(1);
@@ -206,7 +201,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   it("propose_resolve_hook → resolve_hook：复合写（delta + resolves）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
-    const result = executeProposal(makeCtx(), makeProposal("propose_resolve_hook", { hook_id: hook.id, node_id: "ch-1", description: "揭示真相" }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_resolve_hook", { hook_id: hook.id, node_id: "ch-1", description: "揭示真相" }));
     expect(result.id).toMatch(/^rel-/);
     expect(listRelations(temp.db, { targetId: hook.id, relationType: "resolves" }, 1, temp.dir).relations).toHaveLength(1);
   });
@@ -214,7 +209,7 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
   it("propose_abandon_hook → abandon_hook：delta 记 status=abandoned", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
-    const result = executeProposal(makeCtx(), makeProposal("propose_abandon_hook", { hook_id: hook.id, description: "放弃这条线" }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_abandon_hook", { hook_id: hook.id, description: "放弃这条线" }));
     expect(result.id).toMatch(/^delta-/);
     expect(listDeltasByTarget(temp.db, hook.id, temp.dir)[0].changes).toEqual([{ field: "status", op: "set", to: "abandoned" }]);
   });
@@ -230,13 +225,13 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
       ).run(id, `时间点${i}`, i, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
     }
     const newOrder = [ids[2], ids[0], ids[1]];
-    const result = executeProposal(makeCtx(), makeProposal("propose_reorder_timepoints", { timepoint_ids: newOrder }));
+    const result = executeProposal(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: newOrder }));
     expect(result).toEqual({ reordered: 3 });
     expect(listTimepoints(temp.db).map((r) => r.id)).toEqual(newOrder);
   });
 
   it("未知提案类型 → 抛错（防静默）", () => {
-    expect(() => executeProposal(makeCtx(), makeProposal("propose_frobnicate", { a: 1 }))).toThrow(/未知提案类型 propose_frobnicate/);
+    expect(() => executeProposal(temp.ctx, makeProposal("propose_frobnicate", { a: 1 }))).toThrow(/未知提案类型 propose_frobnicate/);
   });
 });
 

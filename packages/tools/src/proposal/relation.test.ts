@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import { createEntity, createRelation, getRelation, listRelations, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
@@ -41,18 +40,14 @@ function seedOutlineTree(): OutlineFileTree {
   };
 }
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 describe("propose_add_relation", () => {
   it("实体↔实体：args 规范化为执行形态（source_type/source_id/...），引用快照为两端实体 updated_at", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
-    const result = runProposeAddRelation(makeCtx(), { source: a.id, target: b.id, type: "ally" });
+    const result = runProposeAddRelation(temp.ctx, { source: a.id, target: b.id, type: "ally" });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toBe(`新增关系: ${a.id} —ally→ ${b.id}`);
-    const proposal = buildProposeAddRelation(makeCtx(), { source: a.id, target: b.id, type: "ally" });
+    const proposal = buildProposeAddRelation(temp.ctx, { source: a.id, target: b.id, type: "ally" });
     expect(proposal.type).toBe("propose_add_relation");
     expect(proposal.project_id).toBe("proj-test");
     expect(proposal.args).toEqual({
@@ -71,7 +66,7 @@ describe("propose_add_relation", () => {
   it("大纲节点端点：自动识别为 outline_node，引用为节点级 updated_at", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
-    const result = runProposeAddRelation(makeCtx(), { source: char.id, target: "sc-1", type: "appears_in" });
+    const result = runProposeAddRelation(temp.ctx, { source: char.id, target: "sc-1", type: "appears_in" });
     expect(result.summary).toBe(`新增关系: ${char.id} —appears_in→ sc-1`);
     const node = findOutlineNode(readOutlineFile(temp.dir), "sc-1")!;
     expect(refOutlineNode(node)).toEqual({ kind: "outline_node", id: "sc-1", updated_at: T0 });
@@ -80,12 +75,12 @@ describe("propose_add_relation", () => {
   it("伏笔锚点仅章：plants 源端章 → 通过；场景/卷 → 抛错；非伏笔关系不受限", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
-    const ok = runProposeAddRelation(makeCtx(), { source: "ch-1", target: hook.id, type: "plants" });
+    const ok = runProposeAddRelation(temp.ctx, { source: "ch-1", target: hook.id, type: "plants" });
     expect(ok.summary).toBe(`新增关系: ch-1 —plants→ ${hook.id}`);
-    expect(() => runProposeAddRelation(makeCtx(), { source: "sc-1", target: hook.id, type: "plants" })).toThrow(/伏笔锚点须为章/);
-    expect(() => runProposeAddRelation(makeCtx(), { source: "vol-1", target: hook.id, type: "advances" })).toThrow(/伏笔锚点须为章/);
+    expect(() => runProposeAddRelation(temp.ctx, { source: "sc-1", target: hook.id, type: "plants" })).toThrow(/伏笔锚点须为章/);
+    expect(() => runProposeAddRelation(temp.ctx, { source: "vol-1", target: hook.id, type: "advances" })).toThrow(/伏笔锚点须为章/);
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
-    expect(runProposeAddRelation(makeCtx(), { source: char.id, target: "sc-1", type: "appears_in" }).proposal_id).toMatch(/^prop_/);
+    expect(runProposeAddRelation(temp.ctx, { source: char.id, target: "sc-1", type: "appears_in" }).proposal_id).toMatch(/^prop_/);
   });
 
   it("反向伏笔关系收口：源端为实体（→ 节点 / → hook）一律拒绝", () => {
@@ -93,11 +88,11 @@ describe("propose_add_relation", () => {
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     for (const type of ["plants", "advances", "resolves"] as const) {
-      expect(() => runProposeAddRelation(makeCtx(), { source: char.id, target: "sc-1", type })).toThrow(/源端须为章大纲节点/);
+      expect(() => runProposeAddRelation(temp.ctx, { source: char.id, target: "sc-1", type })).toThrow(/源端须为章大纲节点/);
     }
-    expect(() => runProposeAddRelation(makeCtx(), { source: char.id, target: hook.id, type: "plants" })).toThrow(/源端须为章大纲节点/);
+    expect(() => runProposeAddRelation(temp.ctx, { source: char.id, target: hook.id, type: "plants" })).toThrow(/源端须为章大纲节点/);
     const other = createEntity(temp.db, { type: "character", name: "乙" });
-    expect(runProposeAddRelation(makeCtx(), { source: char.id, target: other.id, type: "ally" }).proposal_id).toMatch(/^prop_/);
+    expect(runProposeAddRelation(temp.ctx, { source: char.id, target: other.id, type: "ally" }).proposal_id).toMatch(/^prop_/);
   });
 
   it("端点矩阵（shared relationTypeAllowedFor）：非法组合工具层直接失败，不生成提案", () => {
@@ -107,25 +102,25 @@ describe("propose_add_relation", () => {
     const other = createEntity(temp.db, { type: "character", name: "乙" });
     const timepoint = createEntity(temp.db, { type: "timepoint", name: "黄昏" });
     const event = createEntity(temp.db, { type: "event", name: "火并" });
-    expect(() => runProposeAddRelation(makeCtx(), { source: location.id, target: char.id, type: "ally" })).toThrow(
+    expect(() => runProposeAddRelation(temp.ctx, { source: location.id, target: char.id, type: "ally" })).toThrow(
       /「盟友」不能用于 地点 → 人物/,
     );
-    expect(runProposeAddRelation(makeCtx(), { source: char.id, target: other.id, type: "kills" }).proposal_id).toMatch(/^prop_/);
-    expect(runProposeAddRelation(makeCtx(), { source: "ch-1", target: "ch-2", type: "plot_edge" }).proposal_id).toMatch(/^prop_/);
-    expect(() => runProposeAddRelation(makeCtx(), { source: "ch-1", target: "vol-1", type: "plot_edge" })).toThrow(
+    expect(runProposeAddRelation(temp.ctx, { source: char.id, target: other.id, type: "kills" }).proposal_id).toMatch(/^prop_/);
+    expect(runProposeAddRelation(temp.ctx, { source: "ch-1", target: "ch-2", type: "plot_edge" }).proposal_id).toMatch(/^prop_/);
+    expect(() => runProposeAddRelation(temp.ctx, { source: "ch-1", target: "vol-1", type: "plot_edge" })).toThrow(
       /「剧情连线」不能用于 章 → 卷/,
     );
-    expect(runProposeAddRelation(makeCtx(), { source: char.id, target: "ch-1", type: "appears_in" }).proposal_id).toMatch(/^prop_/);
-    expect(() => runProposeAddRelation(makeCtx(), { source: char.id, target: other.id, type: "appears_in" })).toThrow(
+    expect(runProposeAddRelation(temp.ctx, { source: char.id, target: "ch-1", type: "appears_in" }).proposal_id).toMatch(/^prop_/);
+    expect(() => runProposeAddRelation(temp.ctx, { source: char.id, target: other.id, type: "appears_in" })).toThrow(
       /「出现于」不能用于 人物 → 人物/,
     );
-    expect(runProposeAddRelation(makeCtx(), { source: timepoint.id, target: event.id, type: "occurs_at" }).proposal_id).toMatch(/^prop_/);
+    expect(runProposeAddRelation(temp.ctx, { source: timepoint.id, target: event.id, type: "occurs_at" }).proposal_id).toMatch(/^prop_/);
   });
 
   it("metadata 透传进执行参数", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
-    const result = runProposeAddRelation(makeCtx(), { source: a.id, target: b.id, type: "ally", metadata: { since: 3 } });
+    const result = runProposeAddRelation(temp.ctx, { source: a.id, target: b.id, type: "ally", metadata: { since: 3 } });
     expect(result.proposal_id.startsWith("prop_")).toBe(true);
   });
 
@@ -133,17 +128,17 @@ describe("propose_add_relation", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
-    runProposeAddRelation(makeCtx(), { source: a.id, target: b.id, type: "ally" });
+    runProposeAddRelation(temp.ctx, { source: a.id, target: b.id, type: "ally" });
     expect(listRelations(temp.db, {}, 3, temp.dir).relations).toHaveLength(0);
   });
 
   it("端点不存在 / root / 已软删 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const a = createEntity(temp.db, { type: "character", name: "甲" });
-    expect(() => runProposeAddRelation(makeCtx(), { source: a.id, target: "char-999", type: "ally" })).toThrow(/端点不存在或已软删/);
-    expect(() => runProposeAddRelation(makeCtx(), { source: "root", target: a.id, type: "ally" })).toThrow(/端点不存在或已软删/);
+    expect(() => runProposeAddRelation(temp.ctx, { source: a.id, target: "char-999", type: "ally" })).toThrow(/端点不存在或已软删/);
+    expect(() => runProposeAddRelation(temp.ctx, { source: "root", target: a.id, type: "ally" })).toThrow(/端点不存在或已软删/);
     softDeleteEntity(temp.db, a.id, T0);
-    expect(() => runProposeAddRelation(makeCtx(), { source: a.id, target: a.id, type: "ally" })).toThrow(/端点不存在或已软删/);
+    expect(() => runProposeAddRelation(temp.ctx, { source: a.id, target: a.id, type: "ally" })).toThrow(/端点不存在或已软删/);
   });
 });
 
@@ -152,10 +147,10 @@ describe("propose_remove_relation", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const rel = createRelation(temp.db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, temp.dir);
-    const result = runProposeRemoveRelation(makeCtx(), { relation_id: rel.id });
+    const result = runProposeRemoveRelation(temp.ctx, { relation_id: rel.id });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toContain(`移除关系 character/${a.id} —ally→ character/${b.id}`);
-    const proposal = buildProposeRemoveRelation(makeCtx(), { relation_id: rel.id });
+    const proposal = buildProposeRemoveRelation(temp.ctx, { relation_id: rel.id });
     expect(proposal.references).toEqual([{ kind: "relation", id: rel.id, updated_at: rel.updated_at }]);
     expect(proposal.args).toEqual({ relation_id: rel.id });
   });
@@ -164,17 +159,17 @@ describe("propose_remove_relation", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const rel = createRelation(temp.db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, temp.dir);
-    runProposeRemoveRelation(makeCtx(), { relation_id: rel.id });
+    runProposeRemoveRelation(temp.ctx, { relation_id: rel.id });
     expect(getRelation(temp.db, rel.id, temp.dir)).not.toBeNull();
   });
 
   it("关系不存在 / 端点软删不可见 → 抛错", () => {
-    expect(() => runProposeRemoveRelation(makeCtx(), { relation_id: "rel-999" })).toThrow(/关系不存在或不可见/);
+    expect(() => runProposeRemoveRelation(temp.ctx, { relation_id: "rel-999" })).toThrow(/关系不存在或不可见/);
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const rel = createRelation(temp.db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, temp.dir);
     softDeleteEntity(temp.db, a.id, T0);
-    expect(() => runProposeRemoveRelation(makeCtx(), { relation_id: rel.id })).toThrow(/关系不存在或不可见/);
+    expect(() => runProposeRemoveRelation(temp.ctx, { relation_id: rel.id })).toThrow(/关系不存在或不可见/);
   });
 });
 
@@ -182,7 +177,7 @@ describe("signal aborted", () => {
   it("关系提案工具在 signal 已中止时抛 AbortedError", () => {
     const controller = new AbortController();
     controller.abort();
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     expect(() => runProposeAddRelation(ctx, { source: "char-1", target: "char-2", type: "ally" }, controller.signal)).toThrow(AbortedError);
     expect(() => runProposeRemoveRelation(ctx, { relation_id: "rel-1" }, controller.signal)).toThrow(AbortedError);
   });

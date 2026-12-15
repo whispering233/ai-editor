@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { ToolContext } from "../context.js";
 import { createEntity } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "./utils.js";
@@ -9,10 +8,6 @@ import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-suppor
 const temp = tempToolFixture("ai-editor-tools-consistency-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
 
 describe("analyze_consistency character 规则", () => {
   it("R2 性格反义词对并存 → warning（逐对检出）；正常性格无 issues", () => {
@@ -24,14 +19,14 @@ describe("analyze_consistency character 规则", () => {
     });
     const normal = createEntity(temp.db, { type: "character", name: "正常人", data: { personality: ["勇敢", "善良"] } });
 
-    const bad = runAnalyzeConsistency(makeCtx(), { entity_id: contradictory.id })!;
+    const bad = runAnalyzeConsistency(temp.ctx, { entity_id: contradictory.id })!;
     expect(bad.issues).toHaveLength(2);
     expect(bad.issues[0]).toMatchObject({ severity: "warning", field: "personality" });
     expect(bad.issues[0].description).toContain("勇敢");
     expect(bad.issues[0].description).toContain("怯懦");
     expect(bad.issues[1].field).toBe("personality");
 
-    const good = runAnalyzeConsistency(makeCtx(), { entity_id: normal.id })!;
+    const good = runAnalyzeConsistency(temp.ctx, { entity_id: normal.id })!;
     expect(good.issues).toEqual([]);
   });
 
@@ -40,11 +35,11 @@ describe("analyze_consistency character 规则", () => {
     const negative = createEntity(temp.db, { type: "character", name: "负龄者", data: { age: -5 } });
     const weird = createEntity(temp.db, { type: "character", name: "怪人", data: { personality: "勇敢" } });
 
-    const issues = runAnalyzeConsistency(makeCtx(), { entity_id: negative.id })!.issues;
+    const issues = runAnalyzeConsistency(temp.ctx, { entity_id: negative.id })!.issues;
     expect(issues).toEqual([
       { severity: "error", field: "age", description: expect.stringContaining("负数") as unknown as string },
     ]);
-    expect(runAnalyzeConsistency(makeCtx(), { entity_id: weird.id })!.issues).toEqual([]);
+    expect(runAnalyzeConsistency(temp.ctx, { entity_id: weird.id })!.issues).toEqual([]);
   });
 });
 
@@ -63,17 +58,17 @@ describe("analyze_consistency hook 规则", () => {
       data: { status: "planted", expected_resolve_node_id: "sc-1" },
     });
 
-    const r3 = runAnalyzeConsistency(makeCtx(), { entity_id: resolved.id })!.issues;
+    const r3 = runAnalyzeConsistency(temp.ctx, { entity_id: resolved.id })!.issues;
     expect(r3).toHaveLength(1);
     expect(r3[0]).toMatchObject({ severity: "warning", field: "expected_resolve_node_id" });
 
-    const r4 = runAnalyzeConsistency(makeCtx(), { entity_id: dangling.id })!.issues;
+    const r4 = runAnalyzeConsistency(temp.ctx, { entity_id: dangling.id })!.issues;
     expect(r4).toHaveLength(1);
     expect(r4[0]).toMatchObject({ severity: "error", field: "expected_resolve_node_id" });
     expect(r4[0].description).toContain("sc-999");
 
     softDeleteNode({ dir: temp.dir, nodeId: "sc-1", now: T0 });
-    const r4soft = runAnalyzeConsistency(makeCtx(), { entity_id: soft.id })!.issues;
+    const r4soft = runAnalyzeConsistency(temp.ctx, { entity_id: soft.id })!.issues;
     expect(r4soft).toHaveLength(1);
     expect(r4soft[0].severity).toBe("error");
     expect(r4soft[0].description).toContain("软删");
@@ -86,7 +81,7 @@ describe("analyze_consistency hook 规则", () => {
       name: "正常伏笔",
       data: { status: "planted", expected_resolve_node_id: "sc-1" },
     });
-    expect(runAnalyzeConsistency(makeCtx(), { entity_id: hook.id })!.issues).toEqual([]);
+    expect(runAnalyzeConsistency(temp.ctx, { entity_id: hook.id })!.issues).toEqual([]);
   });
 });
 
@@ -98,25 +93,25 @@ describe("analyze_consistency 边界", () => {
     const dangling = createEntity(temp.db, { type: "location", name: "藏经阁", data: { parent_id: "set-999" } });
     const settingWithParent = createEntity(temp.db, { type: "setting", name: "门派", data: { parent_id: parent.id } });
 
-    expect(runAnalyzeConsistency(makeCtx(), { entity_id: okLocation.id })!.issues).toEqual([]);
-    const issues = runAnalyzeConsistency(makeCtx(), { entity_id: dangling.id })!.issues;
+    expect(runAnalyzeConsistency(temp.ctx, { entity_id: okLocation.id })!.issues).toEqual([]);
+    const issues = runAnalyzeConsistency(temp.ctx, { entity_id: dangling.id })!.issues;
     expect(issues).toHaveLength(1);
     expect(issues[0]).toMatchObject({ severity: "warning", field: "parent_id" });
-    expect(runAnalyzeConsistency(makeCtx(), { entity_id: settingWithParent.id })!.issues).toEqual([]);
+    expect(runAnalyzeConsistency(temp.ctx, { entity_id: settingWithParent.id })!.issues).toEqual([]);
   });
 
   it("实体不存在/已软删 → null；signal 已中止 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const row = createEntity(temp.db, { type: "character", name: "幽灵" });
-    expect(runAnalyzeConsistency(makeCtx(), { entity_id: "char-999" })).toBeNull();
+    expect(runAnalyzeConsistency(temp.ctx, { entity_id: "char-999" })).toBeNull();
     temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, row.id);
-    expect(runAnalyzeConsistency(makeCtx(), { entity_id: row.id })).toBeNull();
+    expect(runAnalyzeConsistency(temp.ctx, { entity_id: row.id })).toBeNull();
 
     const controller = new AbortController();
     controller.abort();
-    expect(() => runAnalyzeConsistency(makeCtx(), { entity_id: "char-x" }, controller.signal)).toThrowError(AbortedError);
+    expect(() => runAnalyzeConsistency(temp.ctx, { entity_id: "char-x" }, controller.signal)).toThrowError(AbortedError);
     try {
-      runAnalyzeConsistency(makeCtx(), { entity_id: "char-x" }, controller.signal);
+      runAnalyzeConsistency(temp.ctx, { entity_id: "char-x" }, controller.signal);
       expect.unreachable("应抛 AbortedError");
     } catch (err) {
       expect(err).toBeInstanceOf(AbortedError);

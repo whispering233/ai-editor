@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import type { ToolContext } from "../context.js";
 import { createEntity, getEntity, listEntities, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { tempToolFixture } from "../test-support/index.js";
@@ -16,20 +15,16 @@ const temp = tempToolFixture("ai-editor-tools-prop-entity-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 describe("propose_create_entity", () => {
   it("tool_result 仅 { proposal_id, summary }：prop_ 前缀 + 一句话摘要，无预览细节", () => {
-    const result = runProposeCreateEntity(makeCtx(), { type: "character", name: "阿强", data: { role: "主角" } });
+    const result = runProposeCreateEntity(temp.ctx, { type: "character", name: "阿强", data: { role: "主角" } });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.proposal_id.startsWith("prop_")).toBe(true);
     expect(result.summary).toBe("创建实体「阿强」（character）");
   });
 
   it("不落盘：调用后实体表零新增（对比核心差异）", () => {
-    runProposeCreateEntity(makeCtx(), { type: "character", name: "阿强", data: { role: "主角" } });
+    runProposeCreateEntity(temp.ctx, { type: "character", name: "阿强", data: { role: "主角" } });
     expect(listEntities(temp.db, { type: "character", limit: 200 }).items).toHaveLength(0);
     expect(listEntities(temp.db, { limit: 200 }).total).toBe(0);
   });
@@ -38,7 +33,7 @@ describe("propose_create_entity", () => {
 describe("propose_update_entity", () => {
   it("完整提案结构：type/args/project_id/引用快照（实体自身 updated_at）/summary", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强", data: { status: "alive" } });
-    const proposal = buildProposeUpdateEntity(makeCtx(), { entity_id: row.id, patches: { status: "dead" } });
+    const proposal = buildProposeUpdateEntity(temp.ctx, { entity_id: row.id, patches: { status: "dead" } });
     expect(proposal.type).toBe("propose_update_entity");
     expect(proposal.args).toEqual({ entity_id: row.id, patches: { status: "dead" } });
     expect(proposal.project_id).toBe("proj-test");
@@ -48,7 +43,7 @@ describe("propose_update_entity", () => {
 
   it("返回 { proposal_id, summary }，引用快照取实体自身 updated_at", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强", data: { status: "alive" } });
-    const result = runProposeUpdateEntity(makeCtx(), { entity_id: row.id, patches: { status: "dead" } });
+    const result = runProposeUpdateEntity(temp.ctx, { entity_id: row.id, patches: { status: "dead" } });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toContain("更新实体「阿强」的 1 个字段");
     const fresh = getEntity(temp.db, row.id)!;
@@ -57,19 +52,19 @@ describe("propose_update_entity", () => {
 
   it("不落盘：调用后实体 data 不变", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强", data: { status: "alive" } });
-    runProposeUpdateEntity(makeCtx(), { entity_id: row.id, patches: { status: "dead", role: "主角" } });
+    runProposeUpdateEntity(temp.ctx, { entity_id: row.id, patches: { status: "dead", role: "主角" } });
     const fresh = getEntity(temp.db, row.id)!;
     expect(fresh.data).toEqual({ status: "alive" });
     expect(fresh.updated_at).toBe(row.updated_at);
   });
 
   it("引用不存在 / 已软删 → 抛错", () => {
-    expect(() => runProposeUpdateEntity(makeCtx(), { entity_id: "char-999", patches: { status: "dead" } })).toThrow(
+    expect(() => runProposeUpdateEntity(temp.ctx, { entity_id: "char-999", patches: { status: "dead" } })).toThrow(
       /实体不存在或已软删: char-999/,
     );
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
     softDeleteEntity(temp.db, row.id, T0);
-    expect(() => runProposeUpdateEntity(makeCtx(), { entity_id: row.id, patches: { status: "dead" } })).toThrow(
+    expect(() => runProposeUpdateEntity(temp.ctx, { entity_id: row.id, patches: { status: "dead" } })).toThrow(
       /实体不存在或已软删/,
     );
   });
@@ -78,17 +73,17 @@ describe("propose_update_entity", () => {
 describe("propose_delete_entity", () => {
   it("完整提案结构：引用为实体自身 updated_at；tool_result 无预览", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
-    const proposal = buildProposeDeleteEntity(makeCtx(), { entity_id: row.id });
+    const proposal = buildProposeDeleteEntity(temp.ctx, { entity_id: row.id });
     expect(proposal.references).toEqual([{ kind: "entity", id: row.id, updated_at: row.updated_at }]);
     expect(proposal.args).toEqual({ entity_id: row.id });
-    const result = runProposeDeleteEntity(makeCtx(), { entity_id: row.id });
+    const result = runProposeDeleteEntity(temp.ctx, { entity_id: row.id });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toContain("删除实体「阿强」");
   });
 
   it("返回 { proposal_id, summary }，不落盘：实体仍存在且未软删", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
-    const result = runProposeDeleteEntity(makeCtx(), { entity_id: row.id });
+    const result = runProposeDeleteEntity(temp.ctx, { entity_id: row.id });
     expect(result.summary).toContain("删除实体「阿强」");
     const fresh = getEntity(temp.db, row.id)!;
     expect(fresh).not.toBeNull();
@@ -96,10 +91,10 @@ describe("propose_delete_entity", () => {
   });
 
   it("引用不存在 / 已软删 → 抛错", () => {
-    expect(() => runProposeDeleteEntity(makeCtx(), { entity_id: "char-999" })).toThrow(/实体不存在或已软删/);
+    expect(() => runProposeDeleteEntity(temp.ctx, { entity_id: "char-999" })).toThrow(/实体不存在或已软删/);
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
     softDeleteEntity(temp.db, row.id, T0);
-    expect(() => runProposeDeleteEntity(makeCtx(), { entity_id: row.id })).toThrow(/实体不存在或已软删/);
+    expect(() => runProposeDeleteEntity(temp.ctx, { entity_id: row.id })).toThrow(/实体不存在或已软删/);
   });
 });
 
@@ -107,7 +102,7 @@ describe("signal aborted", () => {
   it("三个实体提案工具在 signal 已中止时抛 AbortedError", () => {
     const controller = new AbortController();
     controller.abort();
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     expect(() => runProposeCreateEntity(ctx, { type: "character", name: "阿强" }, controller.signal)).toThrow(AbortedError);
     expect(() => runProposeUpdateEntity(ctx, { entity_id: "char-1", patches: { status: "dead" } }, controller.signal)).toThrow(AbortedError);
     expect(() => runProposeDeleteEntity(ctx, { entity_id: "char-1" }, controller.signal)).toThrow(AbortedError);

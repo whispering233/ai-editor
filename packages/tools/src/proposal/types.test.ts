@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { ToolContext } from "../context.js";
 import { createEntity, createRelation, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
@@ -10,10 +9,6 @@ const temp = tempToolFixture("ai-editor-tools-prop-types-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 const sampleRefs: ProposalReference[] = [
   { kind: "entity", id: "char-1", updated_at: T0 },
   { kind: "outline_node", id: "ch-1", updated_at: T0 },
@@ -21,7 +16,7 @@ const sampleRefs: ProposalReference[] = [
 
 describe("buildProposal（提案对象结构）", () => {
   it("结构完整：proposal_id prop_ 前缀 + type/args/project_id/references/summary/createdAt", () => {
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     const proposal = buildProposal(ctx, "propose_update_entity", { entity_id: "char-1", patches: { status: "dead" } }, sampleRefs, "更新实体「阿强」的 1 个字段");
     expect(proposal.proposal_id.startsWith("prop_")).toBe(true);
     expect(proposal.type).toBe("propose_update_entity");
@@ -33,8 +28,8 @@ describe("buildProposal（提案对象结构）", () => {
   });
 
   it("proposal_id 每次生成唯一（prop_ 前缀 + nanoid）", () => {
-    const a = buildProposal(makeCtx(), "propose_delete_entity", { entity_id: "char-1" }, [], "s");
-    const b = buildProposal(makeCtx(), "propose_delete_entity", { entity_id: "char-1" }, [], "s");
+    const a = buildProposal(temp.ctx, "propose_delete_entity", { entity_id: "char-1" }, [], "s");
+    const b = buildProposal(temp.ctx, "propose_delete_entity", { entity_id: "char-1" }, [], "s");
     expect(a.proposal_id).not.toBe(b.proposal_id);
   });
 });
@@ -73,60 +68,60 @@ describe("引用快照辅助", () => {
 describe("resolveEndpoint（端点识别）", () => {
   it("实体 id → 实体类型 + 实体快照", () => {
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
-    const resolved = resolveEndpoint(makeCtx(), row.id);
+    const resolved = resolveEndpoint(temp.ctx, row.id);
     expect(resolved.type).toBe("character");
     expect(resolved.ref).toEqual({ kind: "entity", id: row.id, updated_at: row.updated_at });
   });
 
   it("大纲节点 id → outline_node 类型 + 节点级快照", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const resolved = resolveEndpoint(makeCtx(), "ch-1");
+    const resolved = resolveEndpoint(temp.ctx, "ch-1");
     expect(resolved.type).toBe("outline_node");
     expect(resolved.ref).toEqual({ kind: "outline_node", id: "ch-1", updated_at: T0 });
   });
 
   it("不存在 / root / 已软删实体 / 已软删节点 → 抛错", () => {
-    expect(() => resolveEndpoint(makeCtx(), "char-999")).toThrow(/不存在或已软删/);
-    expect(() => resolveEndpoint(makeCtx(), "root")).toThrow(/不存在或已软删/);
+    expect(() => resolveEndpoint(temp.ctx, "char-999")).toThrow(/不存在或已软删/);
+    expect(() => resolveEndpoint(temp.ctx, "root")).toThrow(/不存在或已软删/);
     const row = createEntity(temp.db, { type: "character", name: "阿强" });
     softDeleteEntity(temp.db, row.id, T0);
-    expect(() => resolveEndpoint(makeCtx(), row.id)).toThrow(/不存在或已软删/);
+    expect(() => resolveEndpoint(temp.ctx, row.id)).toThrow(/不存在或已软删/);
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     softDeleteNode({ dir: temp.dir, nodeId: "ch-1", now: T0 });
-    expect(() => resolveEndpoint(makeCtx(), "ch-1")).toThrow(/不存在或已软删/);
+    expect(() => resolveEndpoint(temp.ctx, "ch-1")).toThrow(/不存在或已软删/);
   });
 });
 
 describe("requireOutlineNode（触发节点/父节点校验）", () => {
   it("存在且未软删 → 返回节点", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const node = requireOutlineNode(makeCtx(), "sc-1");
+    const node = requireOutlineNode(temp.ctx, "sc-1");
     expect(node.title).toBe("场景一");
   });
 
   it("不存在 / 已软删 → 抛错", () => {
-    expect(() => requireOutlineNode(makeCtx(), "sc-999")).toThrow(/大纲节点不存在或已软删/);
+    expect(() => requireOutlineNode(temp.ctx, "sc-999")).toThrow(/大纲节点不存在或已软删/);
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     softDeleteNode({ dir: temp.dir, nodeId: "vol-1", now: T0 });
-    expect(() => requireOutlineNode(makeCtx(), "vol-1")).toThrow(/大纲节点不存在或已软删/);
+    expect(() => requireOutlineNode(temp.ctx, "vol-1")).toThrow(/大纲节点不存在或已软删/);
   });
 });
 
 describe("requireHook（伏笔类型一致性校验）", () => {
   it("type=hook 实体 → 返回实体行", () => {
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
-    const row = requireHook(makeCtx(), hook.id);
+    const row = requireHook(temp.ctx, hook.id);
     expect(row.type).toBe("hook");
     expect(row.name).toBe("身世之谜");
   });
 
   it("非 hook 实体（类型不一致）/ 不存在 / 已软删 → 抛错", () => {
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
-    expect(() => requireHook(makeCtx(), char.id)).toThrow(/伏笔不存在或已软删/);
-    expect(() => requireHook(makeCtx(), "hook-999")).toThrow(/伏笔不存在或已软删/);
+    expect(() => requireHook(temp.ctx, char.id)).toThrow(/伏笔不存在或已软删/);
+    expect(() => requireHook(temp.ctx, "hook-999")).toThrow(/伏笔不存在或已软删/);
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     softDeleteEntity(temp.db, hook.id, T0);
-    expect(() => requireHook(makeCtx(), hook.id)).toThrow(/伏笔不存在或已软删/);
+    expect(() => requireHook(temp.ctx, hook.id)).toThrow(/伏笔不存在或已软删/);
   });
 });
 

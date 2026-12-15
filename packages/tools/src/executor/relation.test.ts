@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { ToolContext } from "../context.js";
 import { createEntity, getRelation } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
@@ -10,12 +9,8 @@ const temp = tempToolFixture("ai-editor-tools-exec-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 function makeProposal(type: string, args: Record<string, unknown>): ReturnType<typeof buildProposal> {
-  return buildProposal(makeCtx(), type, args, [], `测试摘要 ${type}`);
+  return buildProposal(temp.ctx, type, args, [], `测试摘要 ${type}`);
 }
 
 describe("add_relation", () => {
@@ -23,7 +18,7 @@ describe("add_relation", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const result = executeAddRelation(
-      makeCtx(),
+      temp.ctx,
       makeProposal("propose_add_relation", {
         source_type: "character",
         source_id: a.id,
@@ -41,7 +36,7 @@ describe("add_relation", () => {
     writeOutlineFile(temp.dir, seedOutlineTreeSingleScene(T0));
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const result = executeAddRelation(
-      makeCtx(),
+      temp.ctx,
       makeProposal("propose_add_relation", {
         source_type: "character",
         source_id: a.id,
@@ -58,7 +53,7 @@ describe("add_relation", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const result = executeAddRelation(
-      makeCtx(),
+      temp.ctx,
       makeProposal("propose_add_relation", {
         source_type: "character",
         source_id: a.id,
@@ -76,7 +71,7 @@ describe("add_relation", () => {
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
     const char = createEntity(temp.db, { type: "character", name: "阿强" });
     const ok = executeAddRelation(
-      makeCtx(),
+      temp.ctx,
       makeProposal("propose_add_relation", {
         source_type: "outline_node",
         source_id: "ch-1",
@@ -88,7 +83,7 @@ describe("add_relation", () => {
     expect(ok.id).toMatch(/^rel-/);
     expect(() =>
       executeAddRelation(
-        makeCtx(),
+        temp.ctx,
         makeProposal("propose_add_relation", {
           source_type: "outline_node",
           source_id: "sc-1",
@@ -100,7 +95,7 @@ describe("add_relation", () => {
     ).toThrow(/伏笔锚点须为章/);
     expect(() =>
       executeAddRelation(
-        makeCtx(),
+        temp.ctx,
         makeProposal("propose_add_relation", {
           source_type: "character",
           source_id: char.id,
@@ -124,8 +119,8 @@ describe("add_relation", () => {
       target_id: ev.id,
       relation_type: "occurs_at",
     });
-    executeAddRelation(makeCtx(), makeProposal("propose_add_relation", args(tp1.id)));
-    expect(() => executeAddRelation(makeCtx(), makeProposal("propose_add_relation", args(tp2.id)))).toThrow(/已挂载/);
+    executeAddRelation(temp.ctx, makeProposal("propose_add_relation", args(tp1.id)));
+    expect(() => executeAddRelation(temp.ctx, makeProposal("propose_add_relation", args(tp2.id)))).toThrow(/已挂载/);
   });
 
   it("写入不变式（执行器直写也绕不过）：设定层级成环 → 抛错（SETTING_CYCLE）", () => {
@@ -138,12 +133,12 @@ describe("add_relation", () => {
       target_id: targetId,
       relation_type: "belongs_to",
     });
-    executeAddRelation(makeCtx(), makeProposal("propose_add_relation", belong(child.id, parent.id)));
+    executeAddRelation(temp.ctx, makeProposal("propose_add_relation", belong(child.id, parent.id)));
     expect(() =>
-      executeAddRelation(makeCtx(), makeProposal("propose_add_relation", belong(parent.id, child.id))),
+      executeAddRelation(temp.ctx, makeProposal("propose_add_relation", belong(parent.id, child.id))),
     ).toThrow(/成环/);
     expect(() =>
-      executeAddRelation(makeCtx(), makeProposal("propose_add_relation", belong(parent.id, parent.id))),
+      executeAddRelation(temp.ctx, makeProposal("propose_add_relation", belong(parent.id, parent.id))),
     ).toThrow(/自己的上级/);
   });
 
@@ -157,14 +152,14 @@ describe("add_relation", () => {
       target_id: b.id,
       relation_type: "ally",
     };
-    executeAddRelation(makeCtx(), makeProposal("propose_add_relation", args));
-    expect(() => executeAddRelation(makeCtx(), makeProposal("propose_add_relation", args))).toThrow(/关系已存在/);
+    executeAddRelation(temp.ctx, makeProposal("propose_add_relation", args));
+    expect(() => executeAddRelation(temp.ctx, makeProposal("propose_add_relation", args))).toThrow(/关系已存在/);
   });
 
   it("端点不存在 → 抛错（db 层端点存在性校验）", () => {
     expect(() =>
       executeAddRelation(
-        makeCtx(),
+        temp.ctx,
         makeProposal("propose_add_relation", {
           source_type: "character",
           source_id: "char-999",
@@ -182,7 +177,7 @@ describe("remove_relation", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
     const rel = executeAddRelation(
-      makeCtx(),
+      temp.ctx,
       makeProposal("propose_add_relation", {
         source_type: "character",
         source_id: a.id,
@@ -191,13 +186,13 @@ describe("remove_relation", () => {
         relation_type: "ally",
       }),
     );
-    const result = executeRemoveRelation(makeCtx(), makeProposal("propose_remove_relation", { relation_id: rel.id }));
+    const result = executeRemoveRelation(temp.ctx, makeProposal("propose_remove_relation", { relation_id: rel.id }));
     expect(result).toEqual({ id: rel.id, deleted: true });
     expect(getRelation(temp.db, rel.id as string, temp.dir)).toBeNull();
     expect(temp.db.prepare("SELECT id FROM relation_records WHERE id = ?").get(rel.id)).toBeUndefined();
   });
 
   it("关系不存在 → 抛错（fail-fast）", () => {
-    expect(() => executeRemoveRelation(makeCtx(), makeProposal("propose_remove_relation", { relation_id: "rel-999" }))).toThrow(/关系不存在/);
+    expect(() => executeRemoveRelation(temp.ctx, makeProposal("propose_remove_relation", { relation_id: "rel-999" }))).toThrow(/关系不存在/);
   });
 });

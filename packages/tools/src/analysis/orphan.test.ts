@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { createRelation, insertDelta } from "@whispering233/ai-editor-db";
 import { findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
@@ -50,10 +49,6 @@ function seedOutlineTree(): OutlineFileTree {
   };
 }
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 function appearsIn(characterId: string, nodeId: string): void {
   createRelation(
     temp.db,
@@ -95,7 +90,7 @@ describe("find_orphan_elements unused_characters", () => {
     insertDelta(temp.db, { nodeId: "sc-4", targetType: "character", targetId: viaDelta, changes: [{ field: "power", op: "set", to: "1" }], description: "第2章变更" });
     softDeleteEntity(temp.db, deleted, T0);
 
-    const { unused_characters } = runFindOrphanElements(makeCtx(), {});
+    const { unused_characters } = runFindOrphanElements(temp.ctx, {});
     const byName = new Map(unused_characters.map((u) => [u.name, u]));
     expect(byName.get("隐形人")).toMatchObject({ lastActiveChapter: null });
     expect(byName.get("隐形人")!.description).toContain("从未出场");
@@ -113,7 +108,7 @@ describe("find_orphan_elements unused_characters", () => {
       createEntity(temp.db, { type: "character", name: `角色${String(i).padStart(3, "0")}` });
     }
 
-    const { unused_characters } = runFindOrphanElements(makeCtx(), {});
+    const { unused_characters } = runFindOrphanElements(temp.ctx, {});
     expect(unused_characters).toHaveLength(201);
   });
 
@@ -168,7 +163,7 @@ describe("find_orphan_elements unused_characters", () => {
     appearsIn(future, "sc-2");
     appearsIn(current, "sc-1");
 
-    const result = runFindOrphanElements(makeCtx(), {});
+    const result = runFindOrphanElements(temp.ctx, {});
     const byName = new Map(result.unused_characters.map((u) => [u.name, u]));
     expect(byName.has("预写角色")).toBe(false);
     expect(byName.has("当前角色")).toBe(false);
@@ -182,7 +177,7 @@ describe("find_orphan_elements unused_characters", () => {
       created_at: T0,
       updated_at: T0,
     });
-    const advanced = runFindOrphanElements(makeCtx(), {});
+    const advanced = runFindOrphanElements(temp.ctx, {});
     const byName2 = new Map(advanced.unused_characters.map((u) => [u.name, u]));
     expect(byName2.get("预写角色")).toMatchObject({ lastActiveChapter: 2 });
     expect(byName2.get("预写角色")!.description).toContain("当前最新第 3 章");
@@ -201,7 +196,7 @@ describe("find_orphan_elements 悬空与不一致", () => {
     temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, target);
     purgeNode("sc-1");
 
-    const { unresolved_deltas } = runFindOrphanElements(makeCtx(), {});
+    const { unresolved_deltas } = runFindOrphanElements(temp.ctx, {});
     const byDesc = new Map(unresolved_deltas.map((d) => [d.description, d]));
     expect(byDesc.get("目标将软删")).toMatchObject({ reason: "target_deleted" });
     expect(byDesc.get("目标已缺失")).toMatchObject({ reason: "target_missing" });
@@ -215,7 +210,7 @@ describe("find_orphan_elements 悬空与不一致", () => {
     const rel = insertRelationRaw({ sourceType: "character", sourceId: a, targetType: "outline_node", targetId: "sc-gone", relationType: "appears_in" });
     insertRelationRaw({ sourceType: "character", sourceId: a, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" });
 
-    const { dangling_relations, inconsistent_soft_deletes } = runFindOrphanElements(makeCtx(), {});
+    const { dangling_relations, inconsistent_soft_deletes } = runFindOrphanElements(temp.ctx, {});
     expect(dangling_relations).toHaveLength(1);
     expect(dangling_relations[0]).toMatchObject({ id: rel.id, relationType: "appears_in", reason: "target_missing" });
     expect(inconsistent_soft_deletes).toEqual([]);
@@ -228,7 +223,7 @@ describe("find_orphan_elements 悬空与不一致", () => {
     insertDelta(temp.db, { nodeId: "sc-2", targetType: "character", targetId: a, changes: [{ field: "a", op: "set", to: "1" }], description: "软删节点的变更" });
     softDeleteNode({ dir: temp.dir, nodeId: "sc-2", now: T0 });
 
-    const { inconsistent_soft_deletes } = runFindOrphanElements(makeCtx(), {});
+    const { inconsistent_soft_deletes } = runFindOrphanElements(temp.ctx, {});
     expect(inconsistent_soft_deletes).toHaveLength(2);
     const kinds = inconsistent_soft_deletes.map((i) => i.kind).sort();
     expect(kinds).toEqual(["delta", "relation"]);
@@ -244,7 +239,7 @@ describe("find_orphan_elements 悬空与不一致", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
     appearsIn(a, "sc-3");
-    const result = runFindOrphanElements(makeCtx(), {});
+    const result = runFindOrphanElements(temp.ctx, {});
     expect(result.unused_characters).toEqual([]);
     expect(result.unresolved_deltas).toEqual([]);
     expect(result.dangling_relations).toEqual([]);
@@ -252,6 +247,6 @@ describe("find_orphan_elements 悬空与不一致", () => {
 
     const controller = new AbortController();
     controller.abort();
-    expect(() => runFindOrphanElements(makeCtx(), {}, controller.signal)).toThrow(/中止/);
+    expect(() => runFindOrphanElements(temp.ctx, {}, controller.signal)).toThrow(/中止/);
   });
 });

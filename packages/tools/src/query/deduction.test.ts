@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import { upsertDocument, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { runGetDeductionMarks } from "./deduction.js";
 import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
@@ -52,10 +51,6 @@ function seedOutlineTree(): OutlineFileTree {
   };
 }
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 function seedProject(deductionNodes?: string[]): void {
   writeProjectFile(temp.dir, {
     id: "proj-test",
@@ -85,19 +80,19 @@ describe("get_deduction_marks", () => {
 
   it("无标记（project.json 缺字段）→ { marks: [], spans: [] }（不报错）", () => {
     seedProject();
-    expect(runGetDeductionMarks(makeCtx())).toEqual({ marks: [], spans: [] });
+    expect(runGetDeductionMarks(temp.ctx)).toEqual({ marks: [], spans: [] });
   });
 
   it("标记全部失效（不存在 id / 场景 / 软删章 / 软删卷下的章）→ 空结果（读侧过滤，不报错）", () => {
     seedProject(["ch-999", "sc-1", "vol-1", "ch-3", "ch-4"]);
     softDeleteNode({ dir: temp.dir, nodeId: "ch-3", now: T0 });
     softDeleteNode({ dir: temp.dir, nodeId: "vol-2", now: T0 });
-    expect(runGetDeductionMarks(makeCtx())).toEqual({ marks: [], spans: [] });
+    expect(runGetDeductionMarks(temp.ctx)).toEqual({ marks: [], spans: [] });
   });
 
   it("单标记：role=single、章号来自可见章先序、path = 卷→章标题链、summary 存在则带上", () => {
     seedProject(["ch-1"]);
-    expect(runGetDeductionMarks(makeCtx())).toEqual({
+    expect(runGetDeductionMarks(temp.ctx)).toEqual({
       marks: [
         {
           index: 1,
@@ -115,20 +110,20 @@ describe("get_deduction_marks", () => {
 
   it("path 拼接：存量直挂 root 的章只有自身标题（无卷段）", () => {
     seedProject(["ch-6"]);
-    const result = runGetDeductionMarks(makeCtx());
+    const result = runGetDeductionMarks(temp.ctx);
     expect(result.marks[0].path).toEqual(["番外"]);
     expect(result.marks[0].chapter_number).toBe(6);
   });
 
   it("summary 缺失 → 不写该键（对象无 summary 属性）", () => {
     seedProject(["ch-3"]);
-    const result = runGetDeductionMarks(makeCtx());
+    const result = runGetDeductionMarks(temp.ctx);
     expect(result.marks[0]).not.toHaveProperty("summary");
   });
 
   it("多标记：顺序 = 可见章先序（与标记先后无关），role = start/node/end", () => {
     seedProject(["ch-5", "ch-1", "ch-3"]);
-    const result = runGetDeductionMarks(makeCtx());
+    const result = runGetDeductionMarks(temp.ctx);
     expect(result.marks.map((m) => [m.node_id, m.index, m.role, m.chapter_number])).toEqual([
       ["ch-1", 1, "start", 1],
       ["ch-3", 2, "node", 3],
@@ -140,7 +135,7 @@ describe("get_deduction_marks", () => {
 
   it("区间骨架：middle = 严格位于两端之间的可见章（不含两端标记），chapter_count = middle.length", () => {
     seedProject(["ch-1", "ch-4"]);
-    const result = runGetDeductionMarks(makeCtx());
+    const result = runGetDeductionMarks(temp.ctx);
     expect(result.spans).toEqual([
       {
         from_index: 1,
@@ -160,14 +155,14 @@ describe("get_deduction_marks", () => {
     seedChapterText("ch-2", "中间章正文");
     seedChapterText("ch-4", "终点章正文");
     seedProject(["ch-1", "ch-4"]);
-    const result = runGetDeductionMarks(makeCtx());
+    const result = runGetDeductionMarks(temp.ctx);
     expect(result.spans[0].chapter_count).toBe(2);
     expect(result.spans[0].written_chapters).toBe(1);
   });
 
   it("多区间（跨卷）：相邻标记两两成区间，中间章按可见章先序连续切片", () => {
     seedProject(["ch-1", "ch-3", "ch-6"]);
-    const result = runGetDeductionMarks(makeCtx());
+    const result = runGetDeductionMarks(temp.ctx);
     expect(result.spans.map((s) => [s.from_index, s.to_index, s.chapter_count])).toEqual([
       [1, 2, 1],
       [2, 3, 2],
@@ -180,7 +175,7 @@ describe("get_deduction_marks", () => {
   it("软删章不出现在 marks，也不出现在其它区间的 middle（编号仍按可见章先序）", () => {
     softDeleteNode({ dir: temp.dir, nodeId: "ch-2", now: T0 });
     seedProject(["ch-1", "ch-3"]);
-    const result = runGetDeductionMarks(makeCtx());
+    const result = runGetDeductionMarks(temp.ctx);
     expect(result.marks.map((m) => [m.node_id, m.chapter_number])).toEqual([
       ["ch-1", 1],
       ["ch-3", 2],

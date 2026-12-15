@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import type { ToolContext } from "../context.js";
 import { upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { MAX_TEXT_PAGE_CHARS, MANUSCRIPT_SNIPPET_WINDOW_CHARS, MAX_MANUSCRIPT_SEARCH_HITS, runGetChapterText, runSearchManuscript } from "./manuscript.js";
 import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
@@ -35,10 +34,6 @@ function seedOutlineTree(): OutlineFileTree {
   };
 }
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 function seedChapterText(chapterId: string, text: string): void {
   upsertDocument(temp.db, {
     ownerKind: "chapter",
@@ -57,7 +52,7 @@ describe("get_chapter_text", () => {
   it("正常读取：text = content_text 投影、char_count = 全长、章号与标题齐备（默认 max_chars 不截断）", () => {
     const text = "第一段。\n\n第二段。";
     seedChapterText("ch-1", text);
-    const result = runGetChapterText(makeCtx(), { node_id: "ch-1" });
+    const result = runGetChapterText(temp.ctx, { node_id: "ch-1" });
     expect(result).toEqual({
       chapter_id: "ch-1",
       title: "第一章",
@@ -72,13 +67,13 @@ describe("get_chapter_text", () => {
 
   it("章号 = 全局章序（跨卷连续口径，第二章 → 2）", () => {
     seedChapterText("ch-2", "开场白");
-    expect(runGetChapterText(makeCtx(), { node_id: "ch-2" }).chapter_number).toBe(2);
+    expect(runGetChapterText(temp.ctx, { node_id: "ch-2" }).chapter_number).toBe(2);
   });
 
   it("分页续读：截断页附续读提示，按 returned_chars 推移 offset 拼回原文", () => {
     const text = "第一段正文；第二段正文；第三段正文——分页续读拼回原文的测试文本。";
     seedChapterText("ch-1", text);
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     const pages: string[] = [];
     let offset = 0;
     let result = runGetChapterText(ctx, { node_id: "ch-1", offset, max_chars: 8 });
@@ -98,7 +93,7 @@ describe("get_chapter_text", () => {
     expect(MAX_TEXT_PAGE_CHARS).toBe(7000);
     const long = "甲".repeat(MAX_TEXT_PAGE_CHARS + 1000);
     seedChapterText("ch-1", long);
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     const clamped = runGetChapterText(ctx, { node_id: "ch-1", max_chars: 999999 });
     expect(clamped.returned_chars).toBe(MAX_TEXT_PAGE_CHARS);
     expect(clamped.truncated).toBe(true);
@@ -107,19 +102,19 @@ describe("get_chapter_text", () => {
   });
 
   it("非章节点报错（卷/场景——与 propose_add_delta 章级口径同源）", () => {
-    expect(() => runGetChapterText(makeCtx(), { node_id: "vol-1" })).toThrow(/须为章/);
-    expect(() => runGetChapterText(makeCtx(), { node_id: "sc-1" })).toThrow(/须为章/);
+    expect(() => runGetChapterText(temp.ctx, { node_id: "vol-1" })).toThrow(/须为章/);
+    expect(() => runGetChapterText(temp.ctx, { node_id: "sc-1" })).toThrow(/须为章/);
   });
 
   it("节点不存在 / 已软删 → 抛错（章软删后正文不可读）", () => {
-    expect(() => runGetChapterText(makeCtx(), { node_id: "ch-999" })).toThrow(/不存在或已软删/);
+    expect(() => runGetChapterText(temp.ctx, { node_id: "ch-999" })).toThrow(/不存在或已软删/);
     seedChapterText("ch-2", "有正文但章已软删");
     softDeleteNode({ dir: temp.dir, nodeId: "ch-2", now: T0 });
-    expect(() => runGetChapterText(makeCtx(), { node_id: "ch-2" })).toThrow(/不存在或已软删/);
+    expect(() => runGetChapterText(temp.ctx, { node_id: "ch-2" })).toThrow(/不存在或已软删/);
   });
 
   it("未写过正文：char_count=0、text=\"\"、不报错（章号仍返回）", () => {
-    expect(runGetChapterText(makeCtx(), { node_id: "ch-1" })).toEqual({
+    expect(runGetChapterText(temp.ctx, { node_id: "ch-1" })).toEqual({
       chapter_id: "ch-1",
       title: "第一章",
       chapter_number: 1,
@@ -133,9 +128,9 @@ describe("get_chapter_text", () => {
 
   it("offset 越界 → 空片段（无截断标记）；负 offset 抛错（schema 之外防御）", () => {
     seedChapterText("ch-1", "短文本");
-    const beyond = runGetChapterText(makeCtx(), { node_id: "ch-1", offset: 100 });
+    const beyond = runGetChapterText(temp.ctx, { node_id: "ch-1", offset: 100 });
     expect(beyond).toMatchObject({ offset: 100, returned_chars: 0, text: "", truncated: false });
-    expect(() => runGetChapterText(makeCtx(), { node_id: "ch-1", offset: -1 })).toThrow(/offset 必须为非负整数/);
+    expect(() => runGetChapterText(temp.ctx, { node_id: "ch-1", offset: -1 })).toThrow(/offset 必须为非负整数/);
   });
 });
 
@@ -167,7 +162,7 @@ describe("search_manuscript", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-2", "断刃峡的风停了。");
     seedChapterText("ch-1", "无关键词的正文。");
-    expect(runSearchManuscript(makeCtx(), { query: "断刃峡" })).toEqual({
+    expect(runSearchManuscript(temp.ctx, { query: "断刃峡" })).toEqual({
       items: [{ chapterId: "ch-2", chapterNumber: 2, title: "第二章", snippet: "断刃峡的风停了。" }],
       total: 1,
     });
@@ -176,15 +171,15 @@ describe("search_manuscript", () => {
   it("空 query / 纯空白 → 抛错（不退化为「列出全部已写章」）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "内容");
-    expect(() => runSearchManuscript(makeCtx(), { query: "" })).toThrow(/query 不能为空/);
-    expect(() => runSearchManuscript(makeCtx(), { query: "  \n\t" })).toThrow(/query 不能为空/);
+    expect(() => runSearchManuscript(temp.ctx, { query: "" })).toThrow(/query 不能为空/);
+    expect(() => runSearchManuscript(temp.ctx, { query: "  \n\t" })).toThrow(/query 不能为空/);
   });
 
   it("snippet：命中前后各取窗宽、首尾被截的一侧补「…」，包含命中词且长度在上限内", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     const text = "无关".repeat(50) + "断刃峡" + "也无关".repeat(50);
     seedChapterText("ch-1", text);
-    const [hit] = runSearchManuscript(makeCtx(), { query: "断刃峡" }).items;
+    const [hit] = runSearchManuscript(temp.ctx, { query: "断刃峡" }).items;
     expect(hit!.snippet).toContain("断刃峡");
     expect(hit!.snippet.startsWith("…")).toBe(true);
     expect(hit!.snippet.endsWith("…")).toBe(true);
@@ -194,7 +189,7 @@ describe("search_manuscript", () => {
   it("多处命中只给第一处（不汇总全章命中）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "第一处断刃峡……第二处断刃峡");
-    const [hit] = runSearchManuscript(makeCtx(), { query: "断刃峡" }).items;
+    const [hit] = runSearchManuscript(temp.ctx, { query: "断刃峡" }).items;
     expect(hit!.snippet.startsWith("第一处断刃峡")).toBe(true);
   });
 
@@ -202,7 +197,7 @@ describe("search_manuscript", () => {
     const chapterCount = MAX_MANUSCRIPT_SEARCH_HITS + 3;
     seedLongBook(chapterCount);
     for (let i = 1; i <= chapterCount; i++) seedChapterText(`ch-${i}`, `第${i}章正文提到断刃峡`);
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     const first = runSearchManuscript(ctx, { query: "断刃峡" });
     expect(first.items).toHaveLength(MAX_MANUSCRIPT_SEARCH_HITS);
     expect(first.total).toBe(chapterCount);
@@ -228,7 +223,7 @@ describe("search_manuscript", () => {
     });
     seedChapterText("ch-2", "断刃峡在后卷");
     seedChapterText("ch-1", "断刃峡在前卷");
-    expect(runSearchManuscript(makeCtx(), { query: "断刃峡" }).items.map((item) => [item.chapterId, item.chapterNumber])).toEqual([
+    expect(runSearchManuscript(temp.ctx, { query: "断刃峡" }).items.map((item) => [item.chapterId, item.chapterNumber])).toEqual([
       ["ch-1", 1],
       ["ch-2", 2],
     ]);
@@ -239,23 +234,23 @@ describe("search_manuscript", () => {
     seedChapterText("ch-1", "断刃峡其一");
     seedChapterText("ch-2", "断刃峡其二");
     softDeleteNode({ dir: temp.dir, nodeId: "ch-2", now: T0 });
-    const result = runSearchManuscript(makeCtx(), { query: "断刃峡" });
+    const result = runSearchManuscript(temp.ctx, { query: "断刃峡" });
     expect(result.items.map((item) => item.chapterId)).toEqual(["ch-1"]);
     expect(result.total).toBe(1);
     softDeleteNode({ dir: temp.dir, nodeId: "vol-1", now: T0 });
-    expect(runSearchManuscript(makeCtx(), { query: "断刃峡" })).toEqual({ items: [], total: 0 });
+    expect(runSearchManuscript(temp.ctx, { query: "断刃峡" })).toEqual({ items: [], total: 0 });
   });
 
   it("只搜正文：标题/摘要命中不算（检索面 = document_records.content_text）", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "正文里没有那个词");
-    expect(runSearchManuscript(makeCtx(), { query: "第一章" })).toEqual({ items: [], total: 0 });
+    expect(runSearchManuscript(temp.ctx, { query: "第一章" })).toEqual({ items: [], total: 0 });
   });
 
   it("offset 越过末页 → 空 items 且不附续页（不报错）；负 offset 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
     seedChapterText("ch-1", "断刃峡");
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     expect(runSearchManuscript(ctx, { query: "断刃峡", offset: 99 })).toEqual({ items: [], total: 1 });
     expect(() => runSearchManuscript(ctx, { query: "断刃峡", offset: -1 })).toThrow(/offset 必须为非负整数/);
   });

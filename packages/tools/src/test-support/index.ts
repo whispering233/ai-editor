@@ -3,13 +3,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach } from "vitest";
 import { closeDatabase, openDatabase, type Db } from "@whispering233/ai-editor-db";
+import type { ToolContext } from "../context.js";
 
 export interface ToolFixture {
   readonly dir: string;
   readonly db: Db;
+  readonly ctx: ToolContext;
 }
 
-export function tempToolFixture(prefix: string): ToolFixture {
+export function tempToolFixture(prefix: string, projectId = "proj-test"): ToolFixture {
   let dir: string | undefined;
   let db: Db | undefined;
   beforeEach(() => {
@@ -34,7 +36,9 @@ export function tempToolFixture(prefix: string): ToolFixture {
     get db(): Db {
       return read(db, "db");
     },
+    get ctx(): ToolContext {
+      return { db: read(db, "db"), outlineDir: read(dir, "dir"), projectId };
+    },
   };
 }
 export { seedOutlineTree, seedOutlineTreeSingleScene, softDeleteNode } from "./outline.js";
-export { seedOutlineTreeSingleSceneCompact } from "./outline-compact.js";

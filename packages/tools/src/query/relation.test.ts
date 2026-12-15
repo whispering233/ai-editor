@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import type { ToolContext } from "../context.js";
 import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { createRelation } from "@whispering233/ai-editor-db";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
@@ -9,10 +8,6 @@ import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-suppor
 const temp = tempToolFixture("ai-editor-tools-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
-
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
 
 function seedBase(): { charA: string; charB: string } {
   writeOutlineFile(temp.dir, seedOutlineTree(T0));
@@ -29,7 +24,7 @@ function seedBase(): { charA: string; charB: string } {
 describe("query_relationships depth=1", () => {
   it("直接关系返回 relations（含 sourceName/targetName 联表 + metadata）", () => {
     const { charA, charB } = seedBase();
-    const result = runQueryRelationships(makeCtx(), { depth: 1 });
+    const result = runQueryRelationships(temp.ctx, { depth: 1 });
     expect(result.relations).toHaveLength(1);
     const rel = result.relations[0];
     expect(rel.sourceId).toBe(charA);
@@ -47,16 +42,16 @@ describe("query_relationships depth=1", () => {
       { sourceType: "character", sourceId: charA, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" },
       temp.dir,
     );
-    expect(runQueryRelationships(makeCtx(), { depth: 1, source_id: charA }).relations).toHaveLength(2);
-    expect(runQueryRelationships(makeCtx(), { depth: 1, source_id: charB }).relations).toHaveLength(0);
-    expect(runQueryRelationships(makeCtx(), { depth: 1, relation_type: "ally" }).relations).toHaveLength(1);
-    expect(runQueryRelationships(makeCtx(), { depth: 1, relation_type: "appears_in" }).relations).toHaveLength(1);
+    expect(runQueryRelationships(temp.ctx, { depth: 1, source_id: charA }).relations).toHaveLength(2);
+    expect(runQueryRelationships(temp.ctx, { depth: 1, source_id: charB }).relations).toHaveLength(0);
+    expect(runQueryRelationships(temp.ctx, { depth: 1, relation_type: "ally" }).relations).toHaveLength(1);
+    expect(runQueryRelationships(temp.ctx, { depth: 1, relation_type: "appears_in" }).relations).toHaveLength(1);
   });
 
   it("实体端点软删 → 关系不可见", () => {
     const { charB } = seedBase();
     softDeleteEntity(temp.db, charB, T0);
-    const result = runQueryRelationships(makeCtx(), { depth: 1 });
+    const result = runQueryRelationships(temp.ctx, { depth: 1 });
     expect(result.relations).toEqual([]);
   });
 
@@ -68,7 +63,7 @@ describe("query_relationships depth=1", () => {
       temp.dir,
     );
     softDeleteNode({ dir: temp.dir, nodeId: "sc-1", now: T0 });
-    const result = runQueryRelationships(makeCtx(), { depth: 1 });
+    const result = runQueryRelationships(temp.ctx, { depth: 1 });
     expect(result.relations.map((r) => r.relationType)).toEqual(["ally"]);
   });
 });
@@ -82,7 +77,7 @@ describe("query_relationships depth=2/3", () => {
     createRelation(temp.db, { sourceType: "character", sourceId: a, targetType: "character", targetId: b, relationType: "ally" }, temp.dir);
     createRelation(temp.db, { sourceType: "character", sourceId: b, targetType: "character", targetId: c, relationType: "rival" }, temp.dir);
 
-    const result = runQueryRelationships(makeCtx(), { depth: 3, source_id: a });
+    const result = runQueryRelationships(temp.ctx, { depth: 3, source_id: a });
     expect(result.relations).toHaveLength(1);
     expect(result.paths).toBeDefined();
     const paths = result.paths!;
@@ -105,7 +100,7 @@ describe("query_relationships depth=2/3", () => {
     createRelation(temp.db, { sourceType: "character", sourceId: b, targetType: "character", targetId: c, relationType: "rival" }, temp.dir);
     softDeleteEntity(temp.db, b, T0);
 
-    const result = runQueryRelationships(makeCtx(), { depth: 3 });
+    const result = runQueryRelationships(temp.ctx, { depth: 3 });
     expect(result.paths).toEqual([]);
     expect(result.relations).toEqual([]);
   });

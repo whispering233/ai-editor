@@ -11,10 +11,6 @@ import { tempToolFixture } from "./test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-ref-");
 
-function makeCtx(): ToolContext {
-  return { db: temp.db, outlineDir: temp.dir, projectId: "proj-test" };
-}
-
 describe("search_references", () => {
   it("返回匹配参考资料摘要列表（content 截断 120 字 + type 分类）", () => {
     const row = createEntity(temp.db, {
@@ -31,7 +27,7 @@ describe("search_references", () => {
     });
     createEntity(temp.db, { type: "reference", name: "灵感：主角觉醒", data: { type: "inspiration", tags: ["灵感"] } });
 
-    const r = runSearchReferences(makeCtx(), { query: "五行" });
+    const r = runSearchReferences(temp.ctx, { query: "五行" });
     expect(r.total).toBe(1);
     expect(r.items[0].name).toBe("五行相生摘抄");
     expect(r.items[0].summary?.type).toBe("theory");
@@ -43,7 +39,7 @@ describe("search_references", () => {
     createEntity(temp.db, { type: "reference", name: "A", data: { type: "theory" } });
     createEntity(temp.db, { type: "reference", name: "B", data: { type: "inspiration" } });
 
-    const r = runSearchReferences(makeCtx(), { query: "", type: "inspiration" });
+    const r = runSearchReferences(temp.ctx, { query: "", type: "inspiration" });
     expect(r.total).toBe(1);
     expect(r.items[0].name).toBe("B");
   });
@@ -51,7 +47,7 @@ describe("search_references", () => {
   it("软删参考资料不可见（查询工具默认过滤）", () => {
     const row = createEntity(temp.db, { type: "reference", name: "C", data: { type: "material" } });
     softDeleteEntity(temp.db, row.id, "2026-08-02T00:00:00Z");
-    const r = runSearchReferences(makeCtx(), { query: "" });
+    const r = runSearchReferences(temp.ctx, { query: "" });
     expect(r.total).toBe(0);
   });
 });
@@ -75,7 +71,7 @@ describe("search_references body（正文命中面，2026-11）", () => {
     const bodyOnly = makeReference("摘抄三", "第一节：木曰曲直，火曰炎上。");
     makeReference("摘抄四", "无关内容");
 
-    const r = runSearchReferences(makeCtx(), { query: "木曰曲直", body: true });
+    const r = runSearchReferences(temp.ctx, { query: "木曰曲直", body: true });
     expect(r.total).toBe(1);
     expect(r.items[0].id).toBe(bodyOnly);
     expect(r.items[0].snippet).toContain("木曰曲直");
@@ -85,7 +81,7 @@ describe("search_references body（正文命中面，2026-11）", () => {
     const bodyOnly = makeReference("摘抄三", "第一节：木曰曲直，火曰炎上。");
     const byName = makeReference("木曰曲直考", "无关内容");
 
-    const r = runSearchReferences(makeCtx(), { query: "木曰曲直" });
+    const r = runSearchReferences(temp.ctx, { query: "木曰曲直" });
     expect(r.total).toBe(1);
     expect(r.items[0].id).toBe(byName);
     expect(r.items[0]).not.toHaveProperty("snippet");
@@ -94,11 +90,11 @@ describe("search_references body（正文命中面，2026-11）", () => {
 
   it("名称与正文同时命中 → 条目只出现一次（带 snippet）；无正文命中时行为与旧版一致", () => {
     const both = makeReference("五行摘抄", "金生水、水生木，五行相生。");
-    const r = runSearchReferences(makeCtx(), { query: "五行", body: true });
+    const r = runSearchReferences(temp.ctx, { query: "五行", body: true });
     expect(r.items.map((item) => item.id)).toEqual([both]);
     expect(r.items[0].snippet).toContain("五行相生");
 
-    const noBodyHit = runSearchReferences(makeCtx(), { query: "五行", body: false });
+    const noBodyHit = runSearchReferences(temp.ctx, { query: "五行", body: false });
     expect(noBodyHit.items.map((item) => item.id)).toEqual([both]);
     expect(noBodyHit.items[0]).not.toHaveProperty("snippet");
   });
@@ -108,14 +104,14 @@ describe("search_references body（正文命中面，2026-11）", () => {
     const text = `${"前".repeat(REFERENCE_SNIPPET_WINDOW_CHARS + 10)}${target}${"后".repeat(REFERENCE_SNIPPET_WINDOW_CHARS + 10)}`;
     makeReference("长摘抄", text);
 
-    const [item] = runSearchReferences(makeCtx(), { query: target, body: true }).items;
+    const [item] = runSearchReferences(temp.ctx, { query: target, body: true }).items;
     expect(item.snippet).toBe(`…${"前".repeat(REFERENCE_SNIPPET_WINDOW_CHARS)}${target}${"后".repeat(REFERENCE_SNIPPET_WINDOW_CHARS)}…`);
   });
 
   it("软删参考资料即使正文命中也不出现（可见性以实体为准）", () => {
     const dropped = makeReference("已删摘抄", "木曰曲直");
     softDeleteEntity(temp.db, dropped, "2026-11-02T00:00:00Z");
-    expect(runSearchReferences(makeCtx(), { query: "木曰曲直", body: true }).total).toBe(0);
+    expect(runSearchReferences(temp.ctx, { query: "木曰曲直", body: true }).total).toBe(0);
   });
 });
 
@@ -132,31 +128,31 @@ describe("get_entity（reference 分支）", () => {
       contentText: "## 五行摘抄\n\n木曰曲直",
       now: "2026-08-01T00:00:00Z",
     });
-    const found = runGetEntity(makeCtx(), { type: "reference", id: withDoc.id });
+    const found = runGetEntity(temp.ctx, { type: "reference", id: withDoc.id });
     expect(found!.content).toBe("## 五行摘抄\n\n木曰曲直");
     const serialized = JSON.stringify(found);
     expect(serialized).not.toContain("paragraph");
     expect(serialized).not.toContain("text\":");
 
     const withoutDoc = createEntity(temp.db, { type: "reference", name: "空条目" });
-    expect(runGetEntity(makeCtx(), { type: "reference", id: withoutDoc.id })!.content).toBe("");
+    expect(runGetEntity(temp.ctx, { type: "reference", id: withoutDoc.id })!.content).toBe("");
   });
 
   it("非 reference 类型不携带 content 字段（稀疏语义）", () => {
     const character = createEntity(temp.db, { type: "character", name: "阿强" });
-    expect("content" in runGetEntity(makeCtx(), { type: "character", id: character.id })!).toBe(false);
+    expect("content" in runGetEntity(temp.ctx, { type: "character", id: character.id })!).toBe(false);
   });
 
   it("软删 / 不存在 → null（正文也不返回）", () => {
     const row = createEntity(temp.db, { type: "reference", name: "待删" });
     softDeleteEntity(temp.db, row.id, "2026-08-02T00:00:00Z");
-    expect(runGetEntity(makeCtx(), { type: "reference", id: row.id })).toBeNull();
+    expect(runGetEntity(temp.ctx, { type: "reference", id: row.id })).toBeNull();
   });
 });
 
 describe("propose_create_reference", () => {
   it("产出提案（不落库）+ 摘要含标题分类；run 只返回 proposal_id/summary", () => {
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     const proposal = buildProposeCreateReference(ctx, { name: "江湖三要素", type: "theory", content: "恩怨、情仇、得失", tags: ["方法论"] });
     expect(proposal.type).toBe("propose_create_reference");
     expect(proposal.args).toMatchObject({ name: "江湖三要素", data: { type: "theory", content: "恩怨、情仇、得失", tags: ["方法论"] } });
@@ -168,7 +164,7 @@ describe("propose_create_reference", () => {
 
   it("url 命中已有参考资料 → 摘要追加「（该来源已存在《X》）」，提案照常产出（只告知不拦截）", () => {
     createEntity(temp.db, { type: "reference", name: "已有条目", data: { type: "material", url: "https://example.com/a" } });
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
 
     const result = runProposeCreateReference(ctx, { name: "新摘录", type: "material", url: "https://example.com/a/#s1" });
     expect(result.proposal_id).toMatch(/^prop_/);
@@ -182,11 +178,11 @@ describe("propose_create_reference", () => {
     const dropped = createEntity(temp.db, { type: "reference", name: "已删条目", data: { url: "https://example.com/gone" } });
     softDeleteEntity(temp.db, dropped.id, "2026-11-02T00:00:00Z");
 
-    const miss = runProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/new" });
+    const miss = runProposeCreateReference(temp.ctx, { name: "素材", url: "https://example.com/new" });
     expect(miss.summary).toBe("创建参考资料「素材」");
     expect(miss.summary).not.toContain("该来源已存在");
 
-    const softDeleted = runProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/gone" });
+    const softDeleted = runProposeCreateReference(temp.ctx, { name: "素材", url: "https://example.com/gone" });
     expect(softDeleted.summary).not.toContain("该来源已存在");
   });
 
@@ -203,7 +199,7 @@ describe("propose_create_reference", () => {
         return Reflect.get(target, prop, receiver);
       },
     });
-    const ctx: ToolContext = { ...makeCtx(), db: countingDb };
+    const ctx: ToolContext = { ...temp.ctx, db: countingDb };
 
     createEntity(temp.db, { type: "reference", name: "已有条目", data: { url: "https://example.com/a" } });
     prepareCalls = 0;
@@ -220,13 +216,13 @@ describe("propose_create_reference", () => {
   });
 
   it("url 参数 → data.url（来源列唯一字段）", () => {
-    const proposal = buildProposeCreateReference(makeCtx(), { name: "素材", url: "https://example.com/a" });
+    const proposal = buildProposeCreateReference(temp.ctx, { name: "素材", url: "https://example.com/a" });
     expect((proposal.args.data as Record<string, unknown>).url).toBe("https://example.com/a");
   });
 
   it("url 为 null / 空串 / 纯空白 → data.url 缺席（不写脏值），预览也不带", () => {
     for (const url of [null, "", "   "]) {
-      const proposal = buildProposeCreateReference(makeCtx(), { name: "素材", url });
+      const proposal = buildProposeCreateReference(temp.ctx, { name: "素材", url });
       const data = proposal.args.data as Record<string, unknown>;
       expect("url" in data, String(url)).toBe(false);
       const preview = proposal.preview as { args: { data: Record<string, unknown> } };
@@ -237,7 +233,7 @@ describe("propose_create_reference", () => {
   it("预览投影：正文只给首行截断（REFERENCE_EXCERPT_PREVIEW_CHARS），提案 args 仍是完整正文", () => {
     const longLine = "摘".repeat(REFERENCE_EXCERPT_PREVIEW_CHARS + 40);
     const content = `${longLine}\n第二行不该进预览`;
-    const proposal = buildProposeCreateReference(makeCtx(), {
+    const proposal = buildProposeCreateReference(temp.ctx, {
       name: "长摘录",
       type: "theory",
       url: "https://example.com/long",
@@ -269,7 +265,7 @@ describe("executeCreateReference（确认后写入）", () => {
   }
 
   it("纯文本摘录 → 段落块数组 + content_text = 块投影；entities.data 无 content（直查 SQLite）", () => {
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     const proposal = buildProposeCreateReference(ctx, {
       name: "素材库第一条",
       type: "摘抄",
@@ -290,7 +286,7 @@ describe("executeCreateReference（确认后写入）", () => {
   });
 
   it("content_text 从块重算（不是提交原文）：单换行 → 空行分隔两段；单行原样", () => {
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     const twoLines = executeCreateReference(
       ctx,
       buildProposeCreateReference(ctx, { name: "两段摘录", content: "第一行\n第二行" }),
@@ -305,7 +301,7 @@ describe("executeCreateReference（确认后写入）", () => {
   });
 
   it("未携带 content：实体照建、不落文档行（先建条目后写正文）；type 缺省 material", () => {
-    const ctx = makeCtx();
+    const ctx = temp.ctx;
     const proposal = buildProposeCreateReference(ctx, { name: "素材库第二条", type: undefined });
     const result = executeCreateReference(ctx, proposal);
     expect(result.id).toMatch(/^ref-/);
