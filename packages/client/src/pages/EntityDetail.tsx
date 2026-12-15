@@ -5,9 +5,8 @@ import { formatMonthDay, formatTimestamp, ENTITY_TYPE_LABELS, MAX_ENTITY_LIST_LI
 import type { EntityType } from "@whispering233/ai-editor-shared";
 import { ConfirmDialog } from "../components/outline/dialogs";
 import { CreateRelationDialog } from "../components/entity/create-relation-dialog";
-import { OutlineNodeSelect } from "../components/entity/outline-node-select";
+import { DetailFieldInput } from "../components/entity/detail-field-input";
 import { CustomFieldsEditor } from "../components/ui/custom-fields-editor";
-import { TagsEditor } from "../components/ui/tags-editor";
 import { Field } from "../components/ui/field";
 import { ParentSettingSelect } from "../components/entity/parent-setting-select";
 import { TypeChip } from "../components/ui/tag-chip";
@@ -15,7 +14,7 @@ import { RefChip } from "../components/ui/ref-chip";
 import { ComputePreview } from "../components/delta/compute-preview";
 import { entityListHost } from "../lib/entity-paths";
 import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
-import { Button, Input, Select } from "antd";
+import { Button } from "antd";
 import { PageHeader } from "@/components/ui/page-header";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { SaveStatus } from "@/components/ui/save-status";
@@ -52,11 +51,6 @@ import { isPlainLeftClick } from "../lib/click";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
-
-function fieldValue(form: Record<string, unknown>, key: string): string {
-  const v = form[key];
-  return v === undefined || v === null ? "" : String(v);
-}
 
 export default function EntityDetail({
   type,
@@ -647,72 +641,15 @@ function FormField({
   const outline = useProjectStore((s) => s.outline);
   const outlineNodeOptions = useMemo(() => chapterNodeOptions(outline), [outline]);
 
-  switch (field.control) {
-    case "textarea":
-      return (
-        <Input.TextArea
-          id={id}
-          value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={(e) => onChange(e.target.value)}
-          rows={3}
-        />
-      );
-    case "number":
-      return (
-        <Input
-          id={id}
-          type="number"
-          value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
-        />
-      );
-    case "tags":
-      return (
-        <TagsEditor
-          values={Array.isArray(value) ? (value as string[]) : []}
-          onChange={onChange}
-          placeholder="输入后回车添加下一项"
-          suggestions={field.key === "tags" ? tagPool : undefined}
-          quickTags={field.key === "tags" ? tagPool : undefined}
-        />
-      );
-    case "select":
-      return (
-        <Select
-          id={id}
-          className="w-full"
-          value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={(v) => onChange(v)}
-          options={(field.options ?? []).map((opt) => ({
-            value: opt,
-            label: field.optionsLabels?.[opt] ?? opt,
-          }))}
-        />
-      );
-    case "toggle":
-      return (
-        <input
-          type="checkbox"
-          checked={value === true}
-          onChange={(e) => onChange(e.target.checked)}
-          className="h-4 w-4 accent-accent-foreground"
-        />
-      );
-    case "outline-node":
-      return (
-        <OutlineNodeSelect
-          value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={(v) => onChange(v === "" ? null : v)}
-          nodeOptions={outlineNodeOptions}
-        />
-      );
-    default:
-      return (
-        <Input
-          id={id}
-          value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      );
-  }
+  return (
+    <DetailFieldInput
+      field={field}
+      value={value}
+      onChange={onChange}
+      id={id}
+      tagPool={tagPool}
+      nodeOptions={outlineNodeOptions}
+      outlineEmptyAsNull
+    />
+  );
 }

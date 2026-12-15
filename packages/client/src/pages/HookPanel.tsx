@@ -13,8 +13,9 @@ import {
   MinusCircleFilled,
 } from "@ant-design/icons";
 import { RowContextMenu } from "../components/entity/row-context-menu";
+import { DetailFieldInput } from "../components/entity/detail-field-input";
 import { OutlineNodeSelect } from "../components/entity/outline-node-select";
-import { Button, Input, Select } from "antd";
+import { Button, Input } from "antd";
 import { TypeChip } from "@/components/ui/tag-chip";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -84,11 +85,6 @@ const LIFECYCLE_LABEL: Record<HookLifecycleKind, string> = {
 
 function isTerminal(status: unknown): boolean {
   return status === "resolved" || status === "abandoned";
-}
-
-function fieldValue(form: Record<string, unknown>, key: string): string {
-  const v = form[key];
-  return v === undefined || v === null ? "" : String(v);
 }
 
 interface ChainState {
@@ -982,12 +978,29 @@ function HookDataFields({
         const controlId = fieldControlId("hook-field", f);
         return (
           <Field key={f.key} label={f.label} id={controlId}>
-            <HookDataField
+            <DetailFieldInput
               field={f}
               value={data[f.key]}
-              nodeOptions={nodeOptions}
-              onValue={(v) => onChange({ ...data, [f.key]: v })}
+              onChange={(v) => onChange({ ...data, [f.key]: v })}
               id={controlId ?? undefined}
+              rows={2}
+              nodeOptions={nodeOptions}
+              select={{ emptyOption: true }}
+              toggleClassName="h-4 w-4 accent-primary"
+              text={
+                f.key === "category"
+                  ? {
+                      placeholder: `如：${HOOK_CATEGORIES.join(" / ")}`,
+                      list: "hook-category-suggestions",
+                      extra: (
+                        <SuggestionDatalist
+                          id="hook-category-suggestions"
+                          options={HOOK_CATEGORIES}
+                        />
+                      ),
+                    }
+                  : undefined
+              }
             />
           </Field>
         );
@@ -996,87 +1009,3 @@ function HookDataFields({
   );
 }
 
-function HookDataField({
-  field,
-  value,
-  nodeOptions,
-  onValue,
-  id,
-}: {
-  field: DetailFieldConfig;
-  value: unknown;
-  nodeOptions: Array<{ id: string; label: string; depth: number }>;
-  onValue: (v: unknown) => void;
-  id?: string;
-}) {
-  switch (field.control) {
-    case "textarea":
-      return (
-        <Input.TextArea
-          id={id}
-          value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={(e) => onValue(e.target.value)}
-          rows={2}
-        />
-      );
-    case "number":
-      return (
-        <Input
-          id={id}
-          type="number"
-          value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={(e) => onValue(e.target.value === "" ? undefined : Number(e.target.value))}
-        />
-      );
-    case "select":
-      return (
-        <Select
-          id={id}
-          className="w-full"
-          value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={(v) => onValue(v)}
-          options={[
-            { value: "", label: "未设置" },
-            ...(field.options ?? []).map((opt) => ({
-              value: opt,
-              label: field.optionsLabels?.[opt] ?? opt,
-            })),
-          ]}
-        />
-      );
-    case "toggle":
-      return (
-        <input
-          type="checkbox"
-          checked={value === true}
-          onChange={(e) => onValue(e.target.checked)}
-          className="h-4 w-4 accent-primary"
-        />
-      );
-    case "outline-node":
-      return (
-        <OutlineNodeSelect
-          value={fieldValue({ [field.key]: value }, field.key)}
-          onChange={onValue}
-          nodeOptions={nodeOptions}
-        />
-      );
-    default:
-      return (
-        <>
-          <Input
-            id={id}
-            value={fieldValue({ [field.key]: value }, field.key)}
-            onChange={(e) => onValue(e.target.value)}
-            placeholder={
-              field.key === "category" ? `如：${HOOK_CATEGORIES.join(" / ")}` : undefined
-            }
-            list={field.key === "category" ? "hook-category-suggestions" : undefined}
-          />
-          {field.key === "category" && (
-            <SuggestionDatalist id="hook-category-suggestions" options={HOOK_CATEGORIES} />
-          )}
-        </>
-      );
-  }
-}

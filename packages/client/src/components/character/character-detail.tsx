@@ -3,6 +3,7 @@ import { formatTimestamp, MENTION_DEFAULT_CHAPTER_LIMIT } from "@whispering233/a
 import type { CharacterMentionsRes, ComputeStateResult } from "@whispering233/ai-editor-shared";
 import { Button, Input, Select, Tabs } from "antd";
 import { ComputeResult } from "../delta/compute-preview";
+import { DetailFieldInput } from "../entity/detail-field-input";
 import { PanelTree } from "./panel-tree";
 import { CharacterMentions } from "./character-mentions";
 import { CharacterRelations } from "./character-relations";
@@ -13,7 +14,6 @@ import { PageHeader } from "../ui/page-header";
 import { SaveStatus, type SaveState } from "../ui/save-status";
 import { SectionCard } from "../ui/section-card";
 import { CustomFieldsEditor } from "../ui/custom-fields-editor";
-import { TagsEditor } from "../ui/tags-editor";
 import { navigate } from "../../hooks/use-route";
 import { useDataRefresh } from "../../hooks/use-data-refresh";
 import { useUnsavedGuard } from "../../hooks/use-unsaved-guard";
@@ -57,68 +57,7 @@ import { SaveError } from "@/components/ui/save-error";
 
 const ENTITY_TYPE = "character";
 const LIST_ROUTE = entityListPath("character");
-
-function fieldValue(raw: unknown): string {
-  return raw === undefined || raw === null ? "" : String(raw);
-}
-
-function FieldControl({
-  field,
-  value,
-  onChange,
-  id,
-}: {
-  field: DetailFieldConfig;
-  value: unknown;
-  onChange: (v: unknown) => void;
-  id?: string;
-}) {
-  switch (field.control) {
-    case "textarea":
-      return (
-        <Input.TextArea
-          id={id}
-          value={fieldValue(value)}
-          onChange={(e) => onChange(e.target.value)}
-          rows={3}
-        />
-      );
-    case "number":
-      return (
-        <Input
-          id={id}
-          type="number"
-          value={fieldValue(value)}
-          onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
-        />
-      );
-    case "tags":
-      return (
-        <TagsEditor
-          values={Array.isArray(value) ? (value as string[]) : []}
-          onChange={onChange}
-          placeholder="输入后回车添加下一项"
-        />
-      );
-    case "select":
-      return (
-        <Select
-          id={id}
-          className="w-full"
-          allowClear
-          placeholder="未分级"
-          value={fieldValue(value) || undefined}
-          onChange={(v: string | undefined) => onChange(v ?? null)}
-          options={(field.options ?? []).map((opt) => ({
-            value: opt,
-            label: field.optionsLabels?.[opt] ?? opt,
-          }))}
-        />
-      );
-    default:
-      return <Input id={id} value={fieldValue(value)} onChange={(e) => onChange(e.target.value)} />;
-  }
-}
+const CHARACTER_SELECT = { allowClear: true, placeholder: "未分级", nullOnClear: true };
 
 function ProfileRow({
   label,
@@ -185,7 +124,7 @@ function ProfileField({
           multiline={fullWidth}
         />
       ) : (
-        <FieldControl field={field} value={value} onChange={onChange} />
+        <DetailFieldInput field={field} value={value} onChange={onChange} select={CHARACTER_SELECT} />
       )}
       {error !== null && <FieldError className="mt-1">{error}</FieldError>}
       {error === null && hint !== null && (
@@ -216,10 +155,11 @@ export function CharacterFieldsForm({
         const controlId = fieldControlId("character-field", f);
         return (
           <Field key={f.key} label={f.label} id={controlId}>
-            <FieldControl
+            <DetailFieldInput
               field={f}
               value={values[f.key]}
               onChange={(v) => onChange(f.key, v)}
+              select={CHARACTER_SELECT}
               id={controlId ?? undefined}
             />
             {error !== null && <FieldError className="mt-1">{error}</FieldError>}

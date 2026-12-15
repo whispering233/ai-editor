@@ -4,16 +4,6 @@
 
 ## 当前
 
-### T11 字段控件三份收敛
-- **目标**：收敛 `character-detail.tsx` 的 `FieldControl`、`EntityDetail.tsx` 的字段控件分支与 `HookPanel.tsx` 的 `HookDataField` 三份 switch，逐项保留差异（rows、tags suggestions/quickTags、select allowClear/placeholder/空选项、toggle 类、default 分支的 placeholder/datalist 片段、outline-node 变更语义、fieldValue 形态）；不并 `OutlineDetail.tsx` 的 `NodeFieldConfig`
-- **改动范围**：`packages/client/src/components/character/character-detail.tsx`、`packages/client/src/pages/EntityDetail.tsx`、`packages/client/src/pages/HookPanel.tsx`、`packages/client/src/components/entity/**`（新建字段控件组件）；如需同步设计守卫，仅允许 `packages/client/src/components/antd-tokens.test.ts` / `design-discipline.test.ts` 的对应断言
-- **依赖**：T10（同文件重叠）
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 通过
-  2. 浏览器整页重载后对照人物详情、实体详情（设定/事件/地点/时间点）、伏笔详情/新建三处控件的渲染与交互无差异；`git diff --numstat` 净减 > 0
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/research/21-code-metrics.md` §10
-
 ### T12 弹窗页脚/提交态收敛
 - **目标**：为满足合格判据的弹窗页脚抽取小组件（恰为取消 + 单个主/危险按钮、页脚无文案/第三元素、按钮状态只由 submitting 驱动），保留例外弹窗与既有 `canCloseConfirm`、按钮文案与测试语义
 - **改动范围**：`packages/client/src/components/ui/**`（新建页脚组件）、`packages/client/src/components/character/create-character-dialog.tsx`、`components/deduction/deduction-params-dialog.tsx`、`deduction-rename-dialog.tsx`、`components/entity/create-relation-dialog.tsx`、`edit-relation-dialog.tsx`、`components/outline/dialogs.tsx`、`components/practice/create-piece-dialog.tsx`、`create-sample-dialog.tsx`、`components/settings/llm-section.tsx`（仅合格 footer）、`models-providers-panel.tsx`、`components/shelf/book-delete-dialog.tsx`、`pages/StyleNotes.tsx`；例外文件（Dashboard、export-book、cloud-*、HookPanel、chapter-editor、Deduction、Timeline 等）不动
@@ -47,7 +37,7 @@
 ### T15 收口：test-support 文档登记与全量回归
 - **目标**：同步 `docs/design/build.md` 的 test-support 表（登记 T01/T02/T04 新增模块与导出），在全部执行卡完成后跑全量验证并汇总 `git diff --numstat` 净减
 - **改动范围**：`docs/design/build.md`（仅测试装配表及必要说明）；不改代码
-- **依赖**：T11、T12、T13、T14
+- **依赖**：T12、T13、T14
 - **验收**：
   1. `docs/design/build.md` 的 test-support 表与实际 `packages/*/src/test-support/**` 一致
   2. `pnpm -r build && pnpm typecheck && pnpm -r test && pnpm lint` 无新增失败（Windows 本机既有 WebDAV 403 / 端口基线除外），汇总各卡实际净减并汇报
