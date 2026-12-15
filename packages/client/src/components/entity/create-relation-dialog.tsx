@@ -1,8 +1,6 @@
-import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AutoComplete, Select } from "antd";
-import { ENTITY_TYPE_LABELS, ENTITY_TYPES } from "@whispering233/ai-editor-shared";
-import type { EntitySummary, EntityType, RelationEndpointRef } from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPE_LABELS, ENTITY_TYPES, type EntitySummary, type EntityType, type RelationEndpointRef } from "@whispering233/ai-editor-shared";
 import {
   ApiError,
   createRelation,
@@ -12,15 +10,7 @@ import {
   type OutlineNodeType,
 } from "../../lib/api";
 import { findNode, flattenTree } from "../../lib/outline-tree";
-import {
-  customRelationTypeUsages,
-  dialogRelationTypeOptions,
-  relationEndpointError,
-  relationSubmitError,
-  relationTypeInputOptions,
-  resolveRelationTypeInput,
-} from "../../lib/relation-types";
-import type { RelationTypeUsage } from "../../lib/relation-types";
+import { customRelationTypeUsages, dialogRelationTypeOptions, relationEndpointError, relationSubmitError, relationTypeInputOptions, resolveRelationTypeInput, type RelationTypeUsage } from "../../lib/relation-types";
 import { useProjectStore } from "../../stores/project";
 import { useUiStore } from "../../stores/ui";
 import {

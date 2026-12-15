@@ -1,9 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ComponentRef, ComponentType, ReactNode } from "react";
-import { Bubble, Conversations, Sender, ThoughtChain } from "@ant-design/x";
-import type { ConversationItemType, ThoughtChainItemType } from "@ant-design/x";
-import { Alert, Button, Dropdown as AntDropdown, Popover, Select, Switch, Tag, theme } from "antd";
-import type { ButtonProps, MenuProps } from "antd";
+import { useEffect, useMemo, useRef, useState, type ComponentRef, type ComponentType, type ReactNode } from "react";
+import { Bubble, Conversations, Sender, ThoughtChain, type ConversationItemType, type ThoughtChainItemType } from "@ant-design/x";
+import { Alert, Button, Dropdown as AntDropdown, Popover, Select, Switch, Tag, theme, type ButtonProps, type MenuProps } from "antd";
 import {
   BulbOutlined,
   CloseOutlined,
@@ -50,13 +47,8 @@ import {
 } from "../../stores/chat";
 import { SessionStatusBar } from "./session-status-bar";
 import { parseSourceCards, SourceCardList } from "./source-cards";
-import type { ChatBranchPoint, ChatSessionSummary } from "@whispering233/ai-editor-shared";
+import { type ChatBranchPoint, type ChatSessionSummary, buildDeductionMarks, formatRelativeTime, PROPOSAL_TOOLS } from "@whispering233/ai-editor-shared";
 
-import {
-  buildDeductionMarks,
-  formatRelativeTime,
-  PROPOSAL_TOOLS,
-} from "@whispering233/ai-editor-shared";
 import { cn } from "../../lib/utils";
 import { skeletonClass } from "../../lib/styles";
 import { ConfirmDialog } from "../outline/dialogs";

@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Input, Segmented, Skeleton, Tabs } from "antd";
 import type { TextAnalysisReq, TextAnalysisRes } from "@whispering233/ai-editor-shared";
 import { ApiError, getTextAnalysis } from "../lib/api";

@@ -30,30 +30,8 @@ export * from "./proposal/reorder-timepoints.js";
 export * from "./proposal/reference.js";
 export * from "./executor/index.js";
 
-import {
-  CHARACTER_PRIORITIES,
-  CHARACTER_PRIORITY_LABELS,
-  DEFAULT_HALF_LIFE,
-  MAX_CHAPTER_RESULT_SUMMARY_CHARS,
-  MAX_ENTITY_LIST_LIMIT,
-  RELATION_TYPES,
-  TOOL_PERMISSION,
-} from "@whispering233/ai-editor-shared";
-import {
-  computeStateArgsSchema,
-  getChapterTextArgsSchema,
-  getDeductionMarksArgsSchema,
-  getDeltaHistoryArgsSchema,
-  getEntityArgsSchema,
-  getEntitySummaryArgsSchema,
-  getOutlineArgsSchema,
-  getOutlinePathArgsSchema,
-  queryRelationshipsArgsSchema,
-  searchEntitiesArgsSchema,
-  searchManuscriptArgsSchema,
-  searchOutlineArgsSchema,
-  searchReferencesArgsSchema,
-} from "./schemas/index.js";
+import { CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, DEFAULT_HALF_LIFE, MAX_CHAPTER_RESULT_SUMMARY_CHARS, MAX_ENTITY_LIST_LIMIT, RELATION_TYPES, TOOL_PERMISSION, MAX_FEEDBACK_DIMENSIONS, MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, DEDUCTION_CANDIDATES_PER_ROUND, DEDUCTION_CHAPTER_COUNT_MAX, DEDUCTION_CHAPTER_COUNT_MIN, MAX_DEDUCTION_LABEL_CHARS, MAX_NODE_SUMMARY_CHARS, MAX_NODE_TITLE_CHARS, ANNOTATION_BODY_MAX_CHARS, ANNOTATION_MAX_PER_SUBMISSION, ANNOTATION_QUOTE_MAX_CHARS } from "@whispering233/ai-editor-shared";
+import { computeStateArgsSchema, getChapterTextArgsSchema, getDeductionMarksArgsSchema, getDeltaHistoryArgsSchema, getEntityArgsSchema, getEntitySummaryArgsSchema, getOutlineArgsSchema, getOutlinePathArgsSchema, queryRelationshipsArgsSchema, searchEntitiesArgsSchema, searchManuscriptArgsSchema, searchOutlineArgsSchema, searchReferencesArgsSchema, analyzeConsistencyArgsSchema, detectConflictsArgsSchema, findOrphanElementsArgsSchema, suggestConnectionsArgsSchema, tracePlotPathsArgsSchema, analyzeHookHealthArgsSchema, detectHookConflictsArgsSchema, findHookOpportunitiesArgsSchema, suggestHookPayoffArgsSchema, traceHookLifecycleArgsSchema, proposeAbandonHookArgsSchema, proposeAddDeltaArgsSchema, proposeAddRelationArgsSchema, proposeAdvanceHookArgsSchema, proposeCreateEntityArgsSchema, proposeCreateHookArgsSchema, proposeDeleteEntityArgsSchema, proposeDeleteNodeArgsSchema, proposeMoveNodeArgsSchema, proposeOutlineNodeArgsSchema, proposeCreateReferenceArgsSchema, proposeReorderTimepointsArgsSchema, proposeRemoveRelationArgsSchema, proposeResolveHookArgsSchema, proposeUpdateEntityArgsSchema, proposeUpdateHookArgsSchema, proposeUpdateOutlineNodeArgsSchema, freeDraftPageArgsSchema, practiceTextPageArgsSchema, styleNotesPageArgsSchema, submitFreeFeedbackArgsSchema, submitPracticeTopicArgsSchema, submitStyleFeedbackArgsSchema, submitDeductionRoundArgsSchema, submitAnnotationsArgsSchema, DEFAULT_SEARCH_RESULT_COUNT, MAX_FETCH_URL_CHARS, MAX_SEARCH_QUERY_CHARS, MAX_SEARCH_RESULT_COUNT, MAX_SEARCH_SUMMARY_CHARS, fetchContentArgsSchema, webSearchArgsSchema } from "./schemas/index.js";
 import { registerTools, type ToolDefinition } from "./registry.js";
 import { runGetEntity, runGetEntitySummary, runSearchEntities } from "./query/entity.js";
 import { runSearchReferences } from "./query/reference.js";
@@ -239,13 +217,6 @@ const queryToolDefs = asNovelAuto([
 
 registerTools(queryToolDefs);
 
-import {
-  analyzeConsistencyArgsSchema,
-  detectConflictsArgsSchema,
-  findOrphanElementsArgsSchema,
-  suggestConnectionsArgsSchema,
-  tracePlotPathsArgsSchema,
-} from "./schemas/index.js";
 import { runAnalyzeConsistency } from "./analysis/consistency.js";
 import { runDetectConflicts } from "./analysis/conflict.js";
 import { runTracePlotPaths } from "./analysis/path.js";
@@ -304,13 +275,6 @@ const analysisToolDefs = asNovelAuto([
 
 registerTools(analysisToolDefs);
 
-import {
-  analyzeHookHealthArgsSchema,
-  detectHookConflictsArgsSchema,
-  findHookOpportunitiesArgsSchema,
-  suggestHookPayoffArgsSchema,
-  traceHookLifecycleArgsSchema,
-} from "./schemas/index.js";
 import { runAnalyzeHookHealth, runDetectHookConflicts, runFindHookOpportunities, runSuggestHookPayoff, runTraceHookLifecycle } from "./analysis/hook.js";
 
 const halfLifeDefaultsText = Object.entries(DEFAULT_HALF_LIFE)
@@ -375,25 +339,6 @@ const hookToolDefs = asNovelAuto([
 
 registerTools(hookToolDefs);
 
-import {
-  proposeAbandonHookArgsSchema,
-  proposeAddDeltaArgsSchema,
-  proposeAddRelationArgsSchema,
-  proposeAdvanceHookArgsSchema,
-  proposeCreateEntityArgsSchema,
-  proposeCreateHookArgsSchema,
-  proposeDeleteEntityArgsSchema,
-  proposeDeleteNodeArgsSchema,
-  proposeMoveNodeArgsSchema,
-  proposeOutlineNodeArgsSchema,
-  proposeCreateReferenceArgsSchema,
-  proposeReorderTimepointsArgsSchema,
-  proposeRemoveRelationArgsSchema,
-  proposeResolveHookArgsSchema,
-  proposeUpdateEntityArgsSchema,
-  proposeUpdateHookArgsSchema,
-  proposeUpdateOutlineNodeArgsSchema,
-} from "./schemas/index.js";
 import {
   runProposeAbandonHook,
   runProposeAdvanceHook,
@@ -598,15 +543,6 @@ const proposalToolDefs = asNovelProposal([
 
 registerTools(proposalToolDefs);
 
-import { MAX_FEEDBACK_DIMENSIONS, MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS } from "@whispering233/ai-editor-shared";
-import {
-  freeDraftPageArgsSchema,
-  practiceTextPageArgsSchema,
-  styleNotesPageArgsSchema,
-  submitFreeFeedbackArgsSchema,
-  submitPracticeTopicArgsSchema,
-  submitStyleFeedbackArgsSchema,
-} from "./schemas/index.js";
 import {
   runGetFreeDraft,
   runGetPracticeDraft,
@@ -732,17 +668,6 @@ const practiceToolDefs = asPracticeAuto([
 
 registerTools(practiceToolDefs);
 
-import {
-  CHAPTER_FUNCTIONS,
-  CHAPTER_TENSIONS,
-  DEDUCTION_CANDIDATES_PER_ROUND,
-  DEDUCTION_CHAPTER_COUNT_MAX,
-  DEDUCTION_CHAPTER_COUNT_MIN,
-  MAX_DEDUCTION_LABEL_CHARS,
-  MAX_NODE_SUMMARY_CHARS,
-  MAX_NODE_TITLE_CHARS,
-} from "@whispering233/ai-editor-shared";
-import { submitDeductionRoundArgsSchema } from "./schemas/index.js";
 import { runSubmitDeductionRound } from "./deduction/submit-round.js";
 
 const deductionToolDefs = asNovelAuto([
@@ -781,12 +706,6 @@ const deductionToolDefs = asNovelAuto([
 
 registerTools(deductionToolDefs);
 
-import {
-  ANNOTATION_BODY_MAX_CHARS,
-  ANNOTATION_MAX_PER_SUBMISSION,
-  ANNOTATION_QUOTE_MAX_CHARS,
-} from "@whispering233/ai-editor-shared";
-import { submitAnnotationsArgsSchema } from "./schemas/index.js";
 import { runSubmitAnnotations } from "./annotation/submit.js";
 
 const annotationToolDefs = asNovelAuto([
@@ -815,7 +734,6 @@ const annotationToolDefs = asNovelAuto([
 
 registerTools(annotationToolDefs);
 
-import { DEFAULT_SEARCH_RESULT_COUNT, MAX_FETCH_URL_CHARS, MAX_SEARCH_QUERY_CHARS, MAX_SEARCH_RESULT_COUNT, MAX_SEARCH_SUMMARY_CHARS, fetchContentArgsSchema, webSearchArgsSchema } from "./schemas/index.js";
 import { runWebSearch } from "./query/web-search.js";
 import { runFetchContent } from "./query/fetch-content.js";
 

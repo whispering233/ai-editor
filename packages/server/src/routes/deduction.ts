@@ -14,8 +14,7 @@ import {
   type DeductionRoundRow,
   type DeductionSessionRow,
 } from "@whispering233/ai-editor-db";
-import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import type { DeductionAnchor, DeductionRound, DeductionSession } from "@whispering233/ai-editor-shared";
+import { isVisibleNode, type DeductionAnchor, type DeductionRound, type DeductionSession } from "@whispering233/ai-editor-shared";
 import {
   deductionSelectReqSchema,
   deductionSelectResSchema,

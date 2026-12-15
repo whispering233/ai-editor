@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEntity, createRelation, getEntity, insertDelta, listRelations } from "@whispering233/ai-editor-db";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, createRelation, getEntity, insertDelta, listRelations, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { executeCreateEntity, executeDeleteEntity, executeUpdateEntity } from "./entity.js";
 import { tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";

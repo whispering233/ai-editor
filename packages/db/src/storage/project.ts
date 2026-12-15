@@ -1,7 +1,6 @@
 import { join } from "node:path";
 import { statSync } from "node:fs";
-import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
-import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
+import { type ProjectFileConfig, resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { AGENTS_FILE_NAME } from "@whispering233/ai-editor-shared/schemas";
 import { readTextFileOrNull, writeJsonAtomic, writeTextAtomic } from "./atomic.js";
 

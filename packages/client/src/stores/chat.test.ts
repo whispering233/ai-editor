@@ -4,8 +4,8 @@ import type {
   ErrorCode,
   ProjectConfig,
 } from "@whispering233/ai-editor-shared";
-import { ApiError } from "../lib/api";
-import type { ChatMessageView } from "./chat";
+import { ApiError, confirmProposal as apiConfirmProposal, deleteChatSession as apiDeleteChatSession, getSessionBranches as apiGetSessionBranches, getSessionMessages as apiGetSessionMessages, listSessions as apiListSessions, rejectProposal as apiRejectProposal } from "../lib/api";
+import { type ChatMessageView, describeProposalActionError, describeStreamError, parseChatUsage, parseContextUsage, parseSpeed, useChatStore, type ProposalCard } from "./chat";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
@@ -29,25 +29,8 @@ vi.mock("../hooks/use-yolo", async (importOriginal) => {
   return { ...actual, readYoloPreference: vi.fn(() => false) };
 });
 
-import {
-  confirmProposal as apiConfirmProposal,
-  deleteChatSession as apiDeleteChatSession,
-  getSessionBranches as apiGetSessionBranches,
-  getSessionMessages as apiGetSessionMessages,
-  listSessions as apiListSessions,
-  rejectProposal as apiRejectProposal,
-} from "../lib/api";
 import { fetchSSE } from "../hooks/use-sse";
 import { readYoloPreference } from "../hooks/use-yolo";
-import {
-  describeProposalActionError,
-  describeStreamError,
-  parseChatUsage,
-  parseContextUsage,
-  parseSpeed,
-  useChatStore,
-  type ProposalCard,
-} from "./chat";
 import { useProjectStore } from "./project";
 import { useUiStore } from "./ui";
 

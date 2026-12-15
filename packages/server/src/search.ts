@@ -1,6 +1,5 @@
 import type { Db } from "@whispering233/ai-editor-db";
-import { ENTITY_TYPES } from "@whispering233/ai-editor-shared";
-import type { EntitySummary, SearchRes } from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPES, type EntitySummary, type SearchRes } from "@whispering233/ai-editor-shared";
 import { runSearchEntities, runSearchManuscript, type ToolContext } from "@whispering233/ai-editor-tools";
 
 export interface SearchSource {

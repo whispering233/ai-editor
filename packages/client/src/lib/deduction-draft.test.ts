@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
-import type { DeductionDraft, DeductionDraftChapter } from "@whispering233/ai-editor-shared";
+import { MAX_DEDUCTION_NAME_CHARS, type DeductionDraft, type DeductionDraftChapter } from "@whispering233/ai-editor-shared";
 import {
   deductionDraftChaptersForm,
   deductionDraftDirty,

@@ -1,5 +1,4 @@
-import type { OutlineFileNode, OutlineFileTree, OutlineNodeType } from "@whispering233/ai-editor-shared";
-import { generateOutlineNodeId } from "@whispering233/ai-editor-shared";
+import { type OutlineFileNode, type OutlineFileTree, type OutlineNodeType, generateOutlineNodeId } from "@whispering233/ai-editor-shared";
 import {
   findOutlineNode,
   getOutlinePathIds,

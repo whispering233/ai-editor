@@ -1,13 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AuthorEntry, PracticeSampleSummary } from "@whispering233/ai-editor-shared";
-import { ApiError } from "./api";
+import { ApiError, updatePracticeSampleDraft } from "./api";
 
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
   return { ...actual, updatePracticeSampleDraft: vi.fn() };
 });
 
-import { updatePracticeSampleDraft } from "./api";
 import {
   canRequestPracticeReview,
   practiceFeedbackSignalSampleId,

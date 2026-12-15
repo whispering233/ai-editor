@@ -1,12 +1,5 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
-import type {
-  DeductionAnchor,
-  DeductionCandidate,
-  DeductionChapter,
-  DeductionDraftChapter,
-  DeductionParams,
-} from "@whispering233/ai-editor-shared";
-import { generateId } from "@whispering233/ai-editor-shared";
+import { type DeductionAnchor, type DeductionCandidate, type DeductionChapter, type DeductionDraftChapter, type DeductionParams, generateId } from "@whispering233/ai-editor-shared";
 import { withTransaction, type Db } from "../connection.js";
 import { nowIso } from "../storage/atomic.js";
 import { queryDb } from "../query-db.js";

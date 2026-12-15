@@ -1,10 +1,8 @@
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
 import { afterEach, beforeEach } from "vitest";
 import { resetModelRuntime } from "../model-runtime.js";
-import { closeProject, getCurrentProject, setCurrentProject } from "../project-context.js";
-import type { ProjectContext } from "../project-context.js";
-import { openTestBook } from "./book.js";
-import type { TestBook } from "./book.js";
+import { closeProject, getCurrentProject, setCurrentProject, type ProjectContext } from "../project-context.js";
+import { openTestBook, type TestBook } from "./book.js";
 
 export interface ProjectCycle {
   open(book: TestBook): ProjectContext;

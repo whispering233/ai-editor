@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
-import { createRelation, insertDelta } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
+import { createEntity, softDeleteEntity, createRelation, insertDelta, findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { runFindOrphanElements } from "./orphan.js";
 import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
 

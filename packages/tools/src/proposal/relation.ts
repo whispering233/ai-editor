@@ -1,12 +1,5 @@
 import { getRelation } from "@whispering233/ai-editor-db";
-import {
-  ENTITY_TYPE_LABELS,
-  HOOK_RELATION_TYPES,
-  OUTLINE_NODE_TYPE_LABELS,
-  RELATION_TYPE_META,
-  relationTypeAllowedFor,
-} from "@whispering233/ai-editor-shared";
-import type { RelationEndpointRef, RelationType } from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPE_LABELS, HOOK_RELATION_TYPES, OUTLINE_NODE_TYPE_LABELS, RELATION_TYPE_META, relationTypeAllowedFor, type RelationEndpointRef, type RelationType } from "@whispering233/ai-editor-shared";
 import type { ProposeAddRelationArgs, ProposeRemoveRelationArgs } from "../schemas/index.js";
 import type { ToolContext } from "../context.js";
 import { buildProposal, proposalRun, refRelation, requireChapterNode, resolveEndpoint, type Proposal } from "./types.js";

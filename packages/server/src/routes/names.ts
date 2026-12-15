@@ -1,9 +1,7 @@
 import { Hono } from "hono";
 import { getEntity, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
-import { isVisibleNode, ENTITY_ID_PREFIX, ENTITY_TYPE_LABELS, OUTLINE_NODE_ID_PREFIX, OUTLINE_NODE_TYPE_LABELS } from "@whispering233/ai-editor-shared";
-import { namesResolveReqSchema } from "@whispering233/ai-editor-shared/schemas";
-import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
-import { namesResolveResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { isVisibleNode, ENTITY_ID_PREFIX, ENTITY_TYPE_LABELS, OUTLINE_NODE_ID_PREFIX, OUTLINE_NODE_TYPE_LABELS, type OutlineFileNode } from "@whispering233/ai-editor-shared";
+import { namesResolveReqSchema, namesResolveResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
 import { okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";

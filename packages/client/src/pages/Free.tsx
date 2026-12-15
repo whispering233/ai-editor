@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { PracticePieceSummary } from "@whispering233/ai-editor-shared";
-import { formatRelativeTime, resolveAuthor } from "@whispering233/ai-editor-shared";
+import { type PracticePieceSummary, formatRelativeTime, resolveAuthor } from "@whispering233/ai-editor-shared";
 import { Button, Skeleton } from "antd";
 import { PlusOutlined, RobotOutlined } from "@ant-design/icons";
 import { ErrorBanner } from "@/components/ui/error-banner";

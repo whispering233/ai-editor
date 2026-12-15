@@ -1,5 +1,4 @@
-import type { AbilityPanelNode } from "@whispering233/ai-editor-shared";
-import { coerceAbilityValue, isAbilityBranch, parseAbilityPanel } from "@whispering233/ai-editor-shared";
+import { type AbilityPanelNode, coerceAbilityValue, isAbilityBranch, parseAbilityPanel } from "@whispering233/ai-editor-shared";
 
 export type PanelIndexPath = readonly number[];
 

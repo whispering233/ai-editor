@@ -1,6 +1,5 @@
 import { listEntityRows, listRelations } from "@whispering233/ai-editor-db";
-import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
-import type { EntityRow, EntityType, RelationRecord } from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META, type EntityRow, type EntityType, type RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { isEntityType, throwIfAborted } from "./utils.js";
 import type { DetectConflictsArgs } from "../schemas/index.js";

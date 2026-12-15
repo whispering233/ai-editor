@@ -1,11 +1,4 @@
-import type { NovelTxtLayout } from "@whispering233/ai-editor-shared";
-import {
-  blocksToPlainMd,
-  buildNovelTxt,
-  isBlockArray,
-  novelTxtFileName,
-  sanitizeDocumentFileName,
-} from "@whispering233/ai-editor-shared";
+import { type NovelTxtLayout, blocksToPlainMd, buildNovelTxt, isBlockArray, novelTxtFileName, sanitizeDocumentFileName } from "@whispering233/ai-editor-shared";
 
 export interface DocumentFile {
   fileName: string;

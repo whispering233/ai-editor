@@ -1,14 +1,7 @@
 import { basename, join } from "node:path";
 import { mkdirSync } from "node:fs";
-import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
-import { generateProjectId, DEFAULT_BACKUP_FREQUENCY_MINUTES, resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
-import { closeDatabase, openDatabase, setUserVersion, type Db } from "@whispering233/ai-editor-db";
-import { ensureSchemaCompatible, SchemaVersionError, type MigrationResult } from "@whispering233/ai-editor-db";
-import { readProjectFile, writeProjectFile } from "@whispering233/ai-editor-db";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
-import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
-import { nowIso } from "@whispering233/ai-editor-db";
-import { DATA_DB_FILE_NAME } from "@whispering233/ai-editor-db";
+import { type ProjectFileConfig, generateProjectId, DEFAULT_BACKUP_FREQUENCY_MINUTES, resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
+import { closeDatabase, openDatabase, setUserVersion, type Db, ensureSchemaCompatible, SchemaVersionError, type MigrationResult, readProjectFile, writeProjectFile, writeOutlineFile, SCHEMA_VERSION, nowIso, DATA_DB_FILE_NAME } from "@whispering233/ai-editor-db";
 import { HttpError, type ApiErrorCode } from "./middleware/error.js";
 import { ensureParseableBackup, setProjectTick, startAutoBackup, stopAutoBackup } from "./backup.js";
 import { maybeAutoPush } from "./cloud/auto-push.js";

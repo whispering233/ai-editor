@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createEntity, createRelation, getRelation, listRelations, softDeleteEntity } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, createRelation, getRelation, listRelations, softDeleteEntity, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { buildProposeAddRelation, buildProposeRemoveRelation, runProposeAddRelation, runProposeRemoveRelation } from "./relation.js";
 import { refOutlineNode } from "./types.js";

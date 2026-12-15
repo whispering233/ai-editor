@@ -9,31 +9,7 @@ import {
   getPracticeSample,
   readOutlineFile,
 } from "@whispering233/ai-editor-db";
-import {
-  ANNOTATION_KIND_LABELS,
-  ANNOTATION_MAX_PER_SUBMISSION,
-  ANNOTATION_TOOL_KINDS,
-  buildDeductionMarks,
-  CHAPTER_FUNCTION_LABEL,
-  CHAPTER_TENSION_LABEL,
-  DEDUCTION_CANDIDATES_PER_ROUND,
-  DEDUCTION_NEARBY_CHAPTERS_MAX,
-  deductionPremiseApplies,
-  numberVisibleOutline,
-  orderVisibleChapters,
-  PRACTICE_OTHER_WORK_LABEL,
-  resolveAuthor,
-  resolveWork,
-} from "@whispering233/ai-editor-shared";
-import type {
-  AnnotationReviewContext,
-  DeductionContext,
-  DeductionEntityRef,
-  DeductionParams,
-  DeductionTreeLike,
-  OutlineFileTree,
-  VisibleOutlineNumbering,
-} from "@whispering233/ai-editor-shared";
+import { ANNOTATION_KIND_LABELS, ANNOTATION_MAX_PER_SUBMISSION, ANNOTATION_TOOL_KINDS, buildDeductionMarks, CHAPTER_FUNCTION_LABEL, CHAPTER_TENSION_LABEL, DEDUCTION_CANDIDATES_PER_ROUND, DEDUCTION_NEARBY_CHAPTERS_MAX, deductionPremiseApplies, numberVisibleOutline, orderVisibleChapters, PRACTICE_OTHER_WORK_LABEL, resolveAuthor, resolveWork, type AnnotationReviewContext, type DeductionContext, type DeductionEntityRef, type DeductionParams, type DeductionTreeLike, type OutlineFileTree, type VisibleOutlineNumbering } from "@whispering233/ai-editor-shared";
 import { HttpError } from "./middleware/error.js";
 import type { ProjectContext } from "./project-context.js";
 

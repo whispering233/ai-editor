@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { CreateCharacterFormBody } from "./create-character-dialog";
-import type { CharacterCreateErrors, PanelChoice } from "../../lib/character-create";
+import { type CharacterCreateErrors, type PanelChoice, panelFromTemplate } from "../../lib/character-create";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
-import { panelFromTemplate } from "../../lib/character-create";
 
 const NO_ERRORS: CharacterCreateErrors = { name: null, role: null, description: null };
 const BASE_CHOICE: PanelChoice = { mode: "blank", templateId: "", sourceId: "" };

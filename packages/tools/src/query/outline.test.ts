@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { upsertDocument } from "@whispering233/ai-editor-db";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
-import { MAX_OUTLINE_SEARCH_LIMIT, OUTLINE_SEARCH_SNIPPET_CHARS, runGetOutline, runGetOutlinePath, runSearchOutline } from "./outline.js";
-import type { OutlineViewNode, OutlineViewTree } from "./outline.js";
+import { upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { MAX_OUTLINE_SEARCH_LIMIT, OUTLINE_SEARCH_SNIPPET_CHARS, runGetOutline, runGetOutlinePath, runSearchOutline, type OutlineViewNode, type OutlineViewTree } from "./outline.js";
 import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-outline-");

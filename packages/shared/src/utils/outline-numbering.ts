@@ -1,5 +1,4 @@
-import { orderVisibleChapters } from "./deduction.js";
-import type { DeductionTreeLike } from "./deduction.js";
+import { orderVisibleChapters, type DeductionTreeLike } from "./deduction.js";
 
 export interface OutlineVolumeNumber {
   volumeId: string;

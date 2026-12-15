@@ -1,7 +1,5 @@
 import { findOutlineNode, getEntity, listEntityRows, listHooksWrittenUnresolved, listRelations, readOutlineFile } from "@whispering233/ai-editor-db";
-import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import { DEFAULT_HALF_LIFE, PAYOFF_TIMING } from "@whispering233/ai-editor-shared";
-import type { EntityRow, HookStatus, OutlineFileNode, RelationRecord } from "@whispering233/ai-editor-shared";
+import { isVisibleNode, DEFAULT_HALF_LIFE, PAYOFF_TIMING, type EntityRow, type HookStatus, type OutlineFileNode, type RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import {
   buildChapterIndex,

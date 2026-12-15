@@ -1,18 +1,4 @@
-import type {
-  ChapterFunction,
-  ChapterTension,
-  DeductionEntityRef,
-  DeductionParams,
-} from "@whispering233/ai-editor-shared";
-import {
-  CHAPTER_FUNCTIONS,
-  CHAPTER_FUNCTION_LABEL,
-  CHAPTER_TENSIONS,
-  CHAPTER_TENSION_LABEL,
-  DEDUCTION_CANDIDATES_PER_ROUND,
-  DEDUCTION_CHAPTER_COUNT_MAX,
-  DEDUCTION_CHAPTER_COUNT_MIN,
-} from "@whispering233/ai-editor-shared";
+import { type ChapterFunction, type ChapterTension, type DeductionEntityRef, type DeductionParams, CHAPTER_FUNCTIONS, CHAPTER_FUNCTION_LABEL, CHAPTER_TENSIONS, CHAPTER_TENSION_LABEL, DEDUCTION_CANDIDATES_PER_ROUND, DEDUCTION_CHAPTER_COUNT_MAX, DEDUCTION_CHAPTER_COUNT_MIN } from "@whispering233/ai-editor-shared";
 
 export const DEDUCTION_LABEL_SLOT_COUNT = DEDUCTION_CANDIDATES_PER_ROUND;
 

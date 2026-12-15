@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createRelation } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createRelation, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runTracePlotPaths } from "./path.js";
 import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
 

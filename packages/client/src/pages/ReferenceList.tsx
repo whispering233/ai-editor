@@ -1,8 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ErrorBanner } from "@/components/ui/error-banner";
-import type { MouseEvent } from "react";
-import { DEFAULT_REFERENCE_TYPE, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
-import type { EntitySummary } from "@whispering233/ai-editor-shared";
+import { DEFAULT_REFERENCE_TYPE, MAX_ENTITY_LIST_LIMIT, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { Button, Input, Select, Skeleton } from "antd";
 import { PageHeader } from "@/components/ui/page-header";
 import { TagChip, TypeChip } from "@/components/ui/tag-chip";

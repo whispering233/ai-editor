@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { formatTimestamp, MENTION_DEFAULT_CHAPTER_LIMIT } from "@whispering233/ai-editor-shared";
-import type { CharacterMentionsRes, ComputeStateResult } from "@whispering233/ai-editor-shared";
+import { formatTimestamp, MENTION_DEFAULT_CHAPTER_LIMIT, type CharacterMentionsRes, type ComputeStateResult } from "@whispering233/ai-editor-shared";
 import { Button, Input, Select, Tabs } from "antd";
 import { ComputeResult } from "../delta/compute-preview";
 import { DetailFieldInput } from "../entity/detail-field-input";

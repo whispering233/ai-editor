@@ -6,17 +6,7 @@ vi.mock("@whispering233/ai-editor-db", async (importOriginal) => {
 });
 
 import type { OutlineFileTree, RelationRecord } from "@whispering233/ai-editor-shared";
-import {
-  computeState,
-  createEntity,
-  createRelation,
-  getEntity,
-  insertDelta,
-  listDeltasByTarget,
-  listRelations,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
+import { computeState, createEntity, createRelation, getEntity, insertDelta, listDeltasByTarget, listRelations, writeProjectFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { executeAbandonHook, executeAdvanceHook, executeResolveHook } from "./hook.js";
 import { tempToolFixture } from "../test-support/index.js";

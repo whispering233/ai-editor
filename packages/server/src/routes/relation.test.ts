@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
-import { nowIso } from "@whispering233/ai-editor-db";
-import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
+import { nowIso, createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";

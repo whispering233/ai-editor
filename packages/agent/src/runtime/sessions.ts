@@ -1,6 +1,5 @@
 import { SessionManager, type SessionEntry, type SessionInfo } from "@earendil-works/pi-coding-agent";
-import type { ChatBranchPoint, ContextSessionType } from "@whispering233/ai-editor-shared";
-import { truncate } from "@whispering233/ai-editor-shared";
+import { type ChatBranchPoint, type ContextSessionType, truncate } from "@whispering233/ai-editor-shared";
 import { projectMessageForWire, type WireMessage } from "./message-projection.js";
 import { projectSessionsDir, sessionsDirOf } from "./paths.js";
 

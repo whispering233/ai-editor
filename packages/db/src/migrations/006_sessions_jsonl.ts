@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import type { Db } from "../connection.js";
-import type { LegacySessionRow } from "./legacy-sessions.js";
-import { isValidLegacySessionId, writeLegacySessionFile } from "./legacy-sessions.js";
+import { type LegacySessionRow, isValidLegacySessionId, writeLegacySessionFile } from "./legacy-sessions.js";
 import type { Migration } from "./index.js";
 
 interface LegacyChatRow {

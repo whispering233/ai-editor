@@ -1,6 +1,5 @@
-import { StrictMode, type ReactNode } from "react";
+import { StrictMode, type ReactNode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { useEffect } from "react";
 import { navigate, useHashRoute, type Route } from "./hooks/use-route";
 import { useEnterLastBook } from "./hooks/use-enter-last-book";
 import { workspaceRedirectPath } from "./lib/workspace-route-guard";

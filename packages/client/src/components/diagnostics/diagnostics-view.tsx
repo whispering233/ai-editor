@@ -1,6 +1,5 @@
 import { CloseCircleFilled, ExclamationCircleFilled } from "@ant-design/icons";
-import { formatRelativeTime } from "@whispering233/ai-editor-shared";
-import type { DiagnosticsHealthRes, DiagnosticsSeverity } from "@whispering233/ai-editor-shared";
+import { formatRelativeTime, type DiagnosticsHealthRes, type DiagnosticsSeverity } from "@whispering233/ai-editor-shared";
 import {
   buildDiagnosticsSections,
   DIAGNOSTICS_SEVERITY_LABEL,

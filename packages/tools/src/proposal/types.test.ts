@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEntity, createRelation, softDeleteEntity } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, createRelation, softDeleteEntity, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
 import { buildProposal, checkProposalAborted, refEntity, refOutlineNode, refOutlineNodeExists, refRelation, requireHook, requireOutlineNode, resolveEndpoint, type ProposalReference } from "./types.js";

@@ -4,10 +4,9 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
 import { unzipSync, zipSync } from "fflate";
-import type { OutlineFileTree, ProjectFileConfig } from "@whispering233/ai-editor-shared";
-import { closeDatabase, DATA_DB_FILE_NAME, getUserVersion, openDatabase, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, SCHEMA_VERSION, setUserVersion } from "@whispering233/ai-editor-db";
+import { type OutlineFileTree, type ProjectFileConfig, AUTHOR_IDS, MAX_PROJECT_LOGLINE_CHARS, MAX_PROJECT_PREMISE_CHARS, MAX_PROJECT_STORY_CONCEPT_CHARS, MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
+import { closeDatabase, DATA_DB_FILE_NAME, getUserVersion, openDatabase, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, SCHEMA_VERSION, setUserVersion, AGENTS_FILE_NAME, readAgentsFile, readOutlineFile, readProjectFile, writeAgentsFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { PROJECT_EXPORT_FILE_NAMES } from "@whispering233/ai-editor-shared/schemas";
-import { AGENTS_FILE_NAME, readAgentsFile, readOutlineFile, readProjectFile, writeAgentsFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { closeProject, getCurrentProject } from "../project-context.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
@@ -16,7 +15,6 @@ import { CASE_DIR, expectHttpError, type HttpErrorCase } from "../test-support/h
 import { setProjectRoot } from "../workspace.js";
 import { beginActiveStream, beginActiveChat } from "../chat-runtime.js";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
-import { AUTHOR_IDS, MAX_PROJECT_LOGLINE_CHARS, MAX_PROJECT_PREMISE_CHARS, MAX_PROJECT_STORY_CONCEPT_CHARS, MAX_PROMPT_OVERRIDE_CHARS } from "@whispering233/ai-editor-shared";
 
 vi.mock("../cloud/auto-push.js", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../cloud/auto-push.js")>();

@@ -1,8 +1,5 @@
-import { deriveChapterOrder, findOutlineNode, getDocumentTextLengths, getOutlinePathIds, readOutlineFile } from "@whispering233/ai-editor-db";
-import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import { mapOutlineFileToTree, OUTLINE_STATUS, stripDeletedNodes } from "@whispering233/ai-editor-shared";
-import type { OutlineFileChapter, OutlineFileTree, OutlineNode, OutlineStatus, OutlineTree } from "@whispering233/ai-editor-shared";
-import type { Db } from "@whispering233/ai-editor-db";
+import { deriveChapterOrder, findOutlineNode, getDocumentTextLengths, getOutlinePathIds, readOutlineFile, type Db } from "@whispering233/ai-editor-db";
+import { isVisibleNode, mapOutlineFileToTree, OUTLINE_STATUS, stripDeletedNodes, type OutlineFileChapter, type OutlineFileTree, type OutlineNode, type OutlineStatus, type OutlineTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import type { GetOutlineArgs, GetOutlinePathArgs, SearchOutlineArgs } from "../schemas/index.js";
 

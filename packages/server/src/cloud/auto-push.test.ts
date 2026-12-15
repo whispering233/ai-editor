@@ -21,8 +21,7 @@ import type { ProjectContext } from "../project-context.js";
 import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "./state.js";
 import { pushBackup } from "./sync.js";
 import { autoPushAfterManualBackup, autoPushOnClose, maybeAutoPush } from "./auto-push.js";
-import { openBareProject, stubFakeDav, tempDirs, writeTestProject } from "../test-support/index.js";
-import type { FakeDav } from "../test-support/index.js";
+import { openBareProject, stubFakeDav, tempDirs, writeTestProject, type FakeDav } from "../test-support/index.js";
 
 const BASE = "https://dav.example.com/dav";
 const USER = "u@example.com";

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEntity, softDeleteEntity } from "@whispering233/ai-editor-db";
-import { createRelation } from "@whispering233/ai-editor-db";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, softDeleteEntity, createRelation, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runSuggestConnections } from "./suggest.js";
 import { tempToolFixture, seedOutlineTree } from "../test-support/index.js";
 

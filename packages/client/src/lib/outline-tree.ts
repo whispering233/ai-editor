@@ -1,5 +1,4 @@
-import type { OutlineChapter, OutlineNode, OutlineTree } from "@whispering233/ai-editor-shared";
-import { numberVisibleOutline } from "@whispering233/ai-editor-shared";
+import { type OutlineChapter, type OutlineNode, type OutlineTree, numberVisibleOutline } from "@whispering233/ai-editor-shared";
 import type { OutlineNodeType } from "./api";
 import { outlineTagsFromData } from "./outline-tags";
 

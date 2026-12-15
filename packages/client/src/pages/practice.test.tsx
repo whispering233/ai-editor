@@ -1,8 +1,7 @@
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { AUTHOR_CATALOG, PRACTICE_OTHER_WORK_LABEL } from "@whispering233/ai-editor-shared";
-import type { PracticeSampleSummary } from "@whispering233/ai-editor-shared";
+import { AUTHOR_CATALOG, PRACTICE_OTHER_WORK_LABEL, type PracticeSampleSummary } from "@whispering233/ai-editor-shared";
 import Practice, { PracticeList, PracticeSampleRow, PracticeWorkGroup } from "./Practice";
 import { practiceSampleGroups, type PracticeSampleGroup } from "../lib/practice";
 

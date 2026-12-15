@@ -1,12 +1,4 @@
-import type { DeltaChange, DeltaOp, EntityType } from "@whispering233/ai-editor-shared";
-import {
-  ENTITY_TYPES,
-  IMMUTABLE_FIELDS,
-  SET_ONLY_FIELDS,
-  abilityPanelFieldPath,
-  coerceAbilityValue,
-  panelLeafPaths,
-} from "@whispering233/ai-editor-shared";
+import { type DeltaChange, type DeltaOp, type EntityType, ENTITY_TYPES, IMMUTABLE_FIELDS, SET_ONLY_FIELDS, abilityPanelFieldPath, coerceAbilityValue, panelLeafPaths } from "@whispering233/ai-editor-shared";
 import type { ENTITY_DATA_SCHEMAS } from "@whispering233/ai-editor-shared/schemas";
 import { detailFieldsForType } from "./entity-detail";
 import { targetTypeLabel } from "./delta";

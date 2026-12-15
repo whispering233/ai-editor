@@ -1,5 +1,4 @@
-import type { DocumentImportPlan } from "./document-io";
-import { planDocumentImport } from "./document-io";
+import { type DocumentImportPlan, planDocumentImport } from "./document-io";
 import { parseReferenceFrontmatter } from "./reference-frontmatter";
 import { parseTagsInput, tagsToInput } from "./timeline";
 import { DEFAULT_REFERENCE_TYPE } from "@whispering233/ai-editor-shared";

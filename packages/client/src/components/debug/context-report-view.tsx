@@ -1,12 +1,6 @@
 import { Button, Select, Typography } from "antd";
 import { ReloadOutlined } from "@ant-design/icons";
-import type {
-  ContextReport,
-  ContextSessionsRes,
-  ContextSessionType,
-  ContextTextKind,
-} from "@whispering233/ai-editor-shared";
-import { CONTEXT_SESSION_TYPE_LABELS, CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
+import { type ContextReport, type ContextSessionsRes, type ContextSessionType, type ContextTextKind, CONTEXT_SESSION_TYPE_LABELS, CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
 import {
   formatChars,
   layerPercentOf,

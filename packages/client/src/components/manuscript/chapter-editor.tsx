@@ -41,7 +41,7 @@ import {
   ANNOTATION_REVIEW_MESSAGE,
   annotationRows as toAnnotationRows,
 } from "../../lib/annotation-review";
-import { documentJsonToPlainText } from "../../lib/document-io";
+import { documentJsonToPlainText, chapterTxtLabel, downloadTextFile, exportDocumentJson, exportDocumentMarkdown, exportDocumentTxt, MARKDOWN_LOSSY_NOTICE, planDocumentImport } from "../../lib/document-io";
 import { ManuscriptLoadFailure, ManuscriptMissing } from "../blocknote/manuscript-states";
 import {
   Dialog,
@@ -62,15 +62,6 @@ import {
   manuscriptErrorAction,
   type ManuscriptErrorAction,
 } from "../../lib/manuscript";
-import {
-  chapterTxtLabel,
-  downloadTextFile,
-  exportDocumentJson,
-  exportDocumentMarkdown,
-  exportDocumentTxt,
-  MARKDOWN_LOSSY_NOTICE,
-  planDocumentImport,
-} from "../../lib/document-io";
 import { runImportFlow } from "../../lib/import-flow";
 import { findNode, numberOutline } from "../../lib/outline-tree";
 import { useSaveShortcut } from "../../lib/save-shortcut";

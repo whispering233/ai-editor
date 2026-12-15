@@ -3,15 +3,7 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ANNOTATION_KIND_LABELS } from "@whispering233/ai-editor-shared";
-import type { AnnotationRow } from "../../lib/annotation-review";
-import {
-  ANNOTATION_EMPTY_TEXT,
-  ANNOTATION_KIND_EMPTY_TEXT,
-  ANNOTATION_ORPHAN_LABEL,
-  ANNOTATION_STATUS_LABELS,
-  countAnnotationRows,
-  type AnnotationKindFilter,
-} from "../../lib/annotation-review";
+import { type AnnotationRow, ANNOTATION_EMPTY_TEXT, ANNOTATION_KIND_EMPTY_TEXT, ANNOTATION_ORPHAN_LABEL, ANNOTATION_STATUS_LABELS, countAnnotationRows, type AnnotationKindFilter } from "../../lib/annotation-review";
 import { AnnotationList } from "./annotation-drawer";
 
 const drawerSource = readFileSync(new URL("./annotation-drawer.tsx", import.meta.url), "utf8");

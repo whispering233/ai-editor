@@ -1,5 +1,4 @@
-import { startServer } from "../index.js";
-import type { ServerHandle } from "../index.js";
+import { startServer, type ServerHandle } from "../index.js";
 import type { TestBook } from "./book.js";
 import { onCleanup } from "./lifecycle.js";
 

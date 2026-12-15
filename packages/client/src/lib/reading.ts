@@ -1,5 +1,4 @@
-import type { OutlineTree } from "@whispering233/ai-editor-shared";
-import { numberVisibleOutline } from "@whispering233/ai-editor-shared";
+import { type OutlineTree, numberVisibleOutline } from "@whispering233/ai-editor-shared";
 
 export type ReadingBlock =
   | { kind: "heading"; level: number; text: string }

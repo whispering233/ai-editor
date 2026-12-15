@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent, ReactNode, RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from "react";
 import { Button, Input, Segmented, Select } from "antd";
 import {
   ArrowLeftOutlined,
@@ -12,19 +11,7 @@ import {
   SlidersOutlined,
   ThunderboltOutlined,
 } from "@ant-design/icons";
-import type {
-  DeductionAnchor,
-  DeductionDraftSummary,
-  DeductionParams,
-  DeductionRound,
-  DeductionSession,
-} from "@whispering233/ai-editor-shared";
-import {
-  DEDUCTION_OPENING_CHAPTER_COUNT,
-  MAX_DEDUCTION_NAME_CHARS,
-  MAX_NODE_TITLE_CHARS,
-  deductionPremiseApplies,
-} from "@whispering233/ai-editor-shared";
+import { type DeductionAnchor, type DeductionDraftSummary, type DeductionParams, type DeductionRound, type DeductionSession, DEDUCTION_OPENING_CHAPTER_COUNT, MAX_DEDUCTION_NAME_CHARS, MAX_NODE_TITLE_CHARS, deductionPremiseApplies } from "@whispering233/ai-editor-shared";
 import { DeductionBreadcrumb } from "@/components/deduction/deduction-breadcrumb";
 import { DeductionColumns } from "@/components/deduction/deduction-columns";
 import { DeductionDraftDetail } from "@/components/deduction/deduction-draft-detail";

@@ -3,18 +3,8 @@ import { dirname, isAbsolute } from "node:path";
 import { Hono } from "hono";
 import type { AuthInteraction } from "@earendil-works/pi-ai";
 import { CredentialSynchronizationError, type ModelRuntime } from "@earendil-works/pi-coding-agent";
-import {
-  configFileGetResSchema,
-  configFilePutReqSchema,
-  configFilePutResSchema,
-  settingsLlmGetResSchema,
-  settingsLlmPutReqSchema,
-  settingsLlmPutResSchema,
-  settingsPiDirPutReqSchema,
-  settingsPiDirResSchema,
-} from "@whispering233/ai-editor-shared/schemas";
+import { configFileGetResSchema, configFilePutReqSchema, configFilePutResSchema, settingsLlmGetResSchema, settingsLlmPutReqSchema, settingsLlmPutResSchema, settingsPiDirPutReqSchema, settingsPiDirResSchema, type ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { writeTextAtomic } from "@whispering233/ai-editor-db";
-import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { hasActiveStream } from "../chat-runtime.js";
 import { parseJsonBody } from "../json-body.js";
 import { getCurrentProject } from "../project-context.js";

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEntity } from "@whispering233/ai-editor-db";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "./utils.js";
 import { runAnalyzeConsistency } from "./consistency.js";
 import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";

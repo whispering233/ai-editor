@@ -16,20 +16,7 @@ import {
   type DeductionDraftRow,
   type DeductionRoundRow,
 } from "@whispering233/ai-editor-db";
-import type {
-  DeductionAnchor,
-  DeductionCandidate,
-  DeductionDraft,
-  DeductionDraftChapter,
-  DeductionDraftSummary,
-  DeductionInherited,
-  DeductionPromotedEntry,
-  OutlineFileChapter,
-  OutlineFileTree,
-  OutlineFileVolume,
-  OutlineNode,
-} from "@whispering233/ai-editor-shared";
-import { generateId, isVisibleNode, numberVisibleOutline } from "@whispering233/ai-editor-shared";
+import { type DeductionAnchor, type DeductionCandidate, type DeductionDraft, type DeductionDraftChapter, type DeductionDraftSummary, type DeductionInherited, type DeductionPromotedEntry, type OutlineFileChapter, type OutlineFileTree, type OutlineFileVolume, type OutlineNode, generateId, isVisibleNode, numberVisibleOutline } from "@whispering233/ai-editor-shared";
 import {
   deductionDraftCreateReqSchema,
   deductionDraftCreateResSchema,

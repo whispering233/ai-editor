@@ -1,9 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button, Input } from "antd";
 import { OrderedListOutlined, SearchOutlined } from "@ant-design/icons";
-import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
-import type { EntitySummary } from "@whispering233/ai-editor-shared";
+import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { skeletonClass } from "@/lib/styles";

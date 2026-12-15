@@ -1,6 +1,5 @@
 import type { MiddlewareHandler } from "hono";
-import type { WorkspaceKind } from "@whispering233/ai-editor-shared";
-import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
+import { type WorkspaceKind, resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { HttpError } from "./error.js";
 import { getCurrentProject, type ProjectContext } from "../project-context.js";
 

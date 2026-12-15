@@ -1,13 +1,4 @@
-import type {
-  ChapterFunction,
-  ChapterTension,
-  DeductionDraft,
-  DeductionDraftChapter,
-  DeductionDraftPatchChapter,
-  DeductionInherited,
-  DeductionAnchor,
-} from "@whispering233/ai-editor-shared";
-import { MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
+import { type ChapterFunction, type ChapterTension, type DeductionDraft, type DeductionDraftChapter, type DeductionDraftPatchChapter, type DeductionInherited, type DeductionAnchor, MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import { diffData } from "./entity-detail";
 
 export interface DeductionDraftChapterForm {

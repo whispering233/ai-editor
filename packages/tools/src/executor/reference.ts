@@ -1,7 +1,6 @@
 import { DEFAULT_REFERENCE_TYPE, blocksToPlainMd, plainTextToParagraphBlocks } from "@whispering233/ai-editor-shared";
 import { nowIso, upsertDocument, withTransaction } from "@whispering233/ai-editor-db";
-import type { ExecutorResult, ExecutorFn } from "./types.js";
-import { requireRecord, requireString } from "./types.js";
+import { type ExecutorResult, type ExecutorFn, requireRecord, requireString } from "./types.js";
 import { executeCreateEntity } from "./entity.js";
 
 function splitContent(data: Record<string, unknown>): { content: string | null; rest: Record<string, unknown> } {

@@ -1,5 +1,4 @@
-import { useState } from "react";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { CommentOutlined, LinkOutlined } from "@ant-design/icons";
 import type { FocusContext } from "../../lib/focus";
 import { useChatStore } from "../../stores/chat";

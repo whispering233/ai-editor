@@ -1,18 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button, Input, Select } from "antd";
 import { DeleteOutlined, EditOutlined, ExportOutlined } from "@ant-design/icons";
-import {
-  CHAPTER_FUNCTION_LABEL,
-  CHAPTER_FUNCTIONS,
-  CHAPTER_TENSION_LABEL,
-  CHAPTER_TENSIONS,
-  MAX_NODE_SUMMARY_CHARS,
-} from "@whispering233/ai-editor-shared";
-import type {
-  DeductionDraft,
-  DeductionInherited,
-  DeductionPromoteRes,
-} from "@whispering233/ai-editor-shared";
+import { CHAPTER_FUNCTION_LABEL, CHAPTER_FUNCTIONS, CHAPTER_TENSION_LABEL, CHAPTER_TENSIONS, MAX_NODE_SUMMARY_CHARS, type DeductionDraft, type DeductionInherited, type DeductionPromoteRes } from "@whispering233/ai-editor-shared";
 import {
   ApiError,
   deleteDeductionDraft,

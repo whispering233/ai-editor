@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { HolderOutlined } from "@ant-design/icons";
-import { Button, Input } from "antd";
-import type { InputRef } from "antd";
+import { Button, Input, type InputRef } from "antd";
 import { enterBehavior, moveArrayItem } from "@/lib/tags-editor";
 import { cn } from "@/lib/utils";
 import { SuggestionDatalist } from "./suggestion-datalist";

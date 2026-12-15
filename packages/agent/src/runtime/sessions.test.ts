@@ -5,19 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import type { AssistantMessage, SystemMessage, ToolResultMessage, UserMessage } from "@earendil-works/pi-ai";
 import { EMPTY_USAGE as USAGE } from "../test-support/index.js";
-import type { SessionEntry } from "./sessions.js";
-import {
-  assertBranchContinuable,
-  assertBranchTarget,
-  BranchTargetMissingError,
-  buildBranchPoints,
-  lastVisibleSessionText,
-  listProjectSessions,
-  projectSessionMessages,
-  readProjectSession,
-  readProjectSessionBranch,
-  sessionSummaryFields,
-} from "./sessions.js";
+import { type SessionEntry, assertBranchContinuable, assertBranchTarget, BranchTargetMissingError, buildBranchPoints, lastVisibleSessionText, listProjectSessions, projectSessionMessages, readProjectSession, readProjectSessionBranch, sessionSummaryFields } from "./sessions.js";
 
 function userMessage(content: string): UserMessage {
   return { role: "user", content, timestamp: 1_700_000_000_000 };

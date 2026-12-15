@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EXECUTOR_TOOLS } from "@whispering233/ai-editor-shared";
-import { createEntity, createRelation, getEntity, getRelation, listDeltasByTarget, listRelations, listTimepoints } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, createRelation, getEntity, getRelation, listDeltasByTarget, listRelations, listTimepoints, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { runGetOutline } from "../query/outline.js";
 import { executeProposal } from "./index.js";

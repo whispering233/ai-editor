@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
-import { resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
+import { type ProjectFileConfig, resolveWorkspaceKind } from "@whispering233/ai-editor-shared";
 import { tempDb } from "../test-support/index.js";
 import {
   AGENTS_FILE_NAME,

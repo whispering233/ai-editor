@@ -1,5 +1,4 @@
-import type { DeltaChange, DeltaOp } from "@whispering233/ai-editor-shared";
-import { ENTITY_TYPE_LABELS } from "@whispering233/ai-editor-shared";
+import { type DeltaChange, type DeltaOp, ENTITY_TYPE_LABELS } from "@whispering233/ai-editor-shared";
 
 export const DELTA_OP_LABEL: Record<DeltaOp, string> = {
   set: "设为",

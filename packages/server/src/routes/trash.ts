@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { cascadePurge, cascadeRestore, deleteAnnotationsByChapter, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getEntityPurgeState, getOutlinePathIds, listDeletedEntities, listDeletedNodes, nowIso, purgeEntity, purgeOutlineNode, purgeOutlineNodes, readOutlineFile, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
-import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { isVisibleNode, type OutlineFileNode, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { trashClearResSchema, trashListResSchema, trashPurgeResSchema, trashRestoreEntityResSchema, trashRestoreNodeResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";

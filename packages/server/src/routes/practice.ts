@@ -17,20 +17,8 @@ import {
   type PracticeSampleRow,
   type PracticeStylePackRow,
 } from "@whispering233/ai-editor-db";
-import type {
-  PracticeFeedbackCard,
-  PracticePieceDetail,
-  PracticeSampleDetail,
-  PracticeStylePack,
-} from "@whispering233/ai-editor-shared";
-import { resolveAuthor, resolveWork, type AuthorEntry } from "@whispering233/ai-editor-shared";
-import {
-  practiceDraftPutReqSchema,
-  practicePieceCreateReqSchema,
-  practiceSampleCreateReqSchema,
-  practiceStylePackPutReqSchema,
-} from "@whispering233/ai-editor-shared/schemas";
-import { practiceDeleteResSchema, practiceDraftPutResSchema, practicePieceDetailResSchema, practicePiecesResSchema, practiceSampleDetailResSchema, practiceSamplesResSchema, practiceStylePackResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { type PracticeFeedbackCard, type PracticePieceDetail, type PracticeSampleDetail, type PracticeStylePack, resolveAuthor, resolveWork, type AuthorEntry } from "@whispering233/ai-editor-shared";
+import { practiceDraftPutReqSchema, practicePieceCreateReqSchema, practiceSampleCreateReqSchema, practiceStylePackPutReqSchema, practiceDeleteResSchema, practiceDraftPutResSchema, practicePieceDetailResSchema, practicePiecesResSchema, practiceSampleDetailResSchema, practiceSamplesResSchema, practiceStylePackResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
 import { HttpError, okParsed } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";

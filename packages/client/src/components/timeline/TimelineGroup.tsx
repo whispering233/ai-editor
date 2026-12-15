@@ -1,12 +1,11 @@
 import type { DragEvent, MouseEvent } from "react";
 import { Button, Input } from "antd";
-import type { EntitySummary } from "@whispering233/ai-editor-shared";
+import { type EntitySummary, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import { DeleteOutlined, PlusOutlined, RightOutlined } from "@ant-design/icons";
 import { RowContextMenu } from "../entity/row-context-menu";
 import { DropIndicator } from "../ui/drop-indicator";
 import { cn } from "../../lib/utils";
 import { TimelineEvent, useInlineNameEditor, type EventDragHandlers } from "./TimelineEvent";
-import { MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 
 export type TimelineDragSource = { kind: "timepoint"; id: string } | { kind: "event"; id: string };
 

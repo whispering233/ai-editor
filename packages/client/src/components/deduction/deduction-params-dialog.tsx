@@ -1,15 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Input, Segmented, Select } from "antd";
-import {
-  ENTITY_TYPE_LABELS,
-  ENTITY_TYPES,
-  MAX_DEDUCTION_FORBIDDEN_CHARS,
-  MAX_DEDUCTION_LABEL_CHARS,
-  MAX_DEDUCTION_PREMISE_CHARS,
-  MAX_ENTITY_LIST_LIMIT,
-} from "@whispering233/ai-editor-shared";
-import type { DeductionEntityRef, DeductionParams } from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_DEDUCTION_FORBIDDEN_CHARS, MAX_DEDUCTION_LABEL_CHARS, MAX_DEDUCTION_PREMISE_CHARS, MAX_ENTITY_LIST_LIMIT, type DeductionEntityRef, type DeductionParams } from "@whispering233/ai-editor-shared";
 import { canCloseConfirm } from "@/lib/confirm-dialog";
 import { listEntities } from "@/lib/api";
 import {

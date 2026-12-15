@@ -2,8 +2,7 @@ import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { join } from "node:path";
 
-import type { Db } from "../connection.js";
-import { closeDatabase } from "../connection.js";
+import { type Db, closeDatabase } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { ensureSchemaCompatible, runMigrations } from "../queries/migration.js";
 import { writeOutlineFile } from "../storage/outline.js";

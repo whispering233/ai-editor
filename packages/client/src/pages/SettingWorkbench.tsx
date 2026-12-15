@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
 import { SettingRail } from "../components/entity/setting-rail";

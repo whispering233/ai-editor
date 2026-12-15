@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { DeductionAnchor, DeductionDraft, DeductionDraftDetailRes, DeductionDraftSummary, DeductionDraftsRes, DeductionParams, DeductionPromoteRes, DeductionSession, OutlineFileChapter, OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { CHAPTER_FUNCTIONS, CHAPTER_TENSIONS } from "@whispering233/ai-editor-shared";
+import { type DeductionAnchor, type DeductionDraft, type DeductionDraftDetailRes, type DeductionDraftSummary, type DeductionDraftsRes, type DeductionParams, type DeductionPromoteRes, type DeductionSession, type OutlineFileChapter, type OutlineFileNode, type OutlineFileTree, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS } from "@whispering233/ai-editor-shared";
 import { createDeductionDraft, deleteDeductionDraft, findOutlineNode, getDeductionDraft, insertDeductionRound, readOutlineFile, SCHEMA_VERSION, setSelectedCandidate, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
 import { projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";

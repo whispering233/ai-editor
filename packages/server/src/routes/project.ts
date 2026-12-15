@@ -3,71 +3,9 @@ import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import { ZodError } from "zod";
 import { strToU8, zipSync, type Zippable } from "fflate";
-import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import type {
-  ProjectFileConfig,
-  ProjectListBook,
-  ProjectListUnreadable,
-  VisibleOutlineNumbering,
-  WorkspaceKind,
-} from "@whispering233/ai-editor-shared";
-import {
-  resolveNovelRange,
-  attachmentDisposition,
-  buildEpubEntries,
-  buildNovelDocxBlocks,
-  buildNovelDocxEntries,
-  DOCX_MIME_TYPE,
-  buildNovelChapterMarkdown,
-  buildNovelExportEntries,
-  buildNovelTxt,
-  buildNovelTxtBlocks,
-  mapProjectFileToConfig,
-  novelDocxFileName,
-  novelEpubFileName,
-  novelExportZipFileName,
-  novelTxtFileName,
-  numberVisibleOutline,
-  orderVisibleChapters,
-  resolveAuthor,
-  resolveWorkspaceKind,
-  MAX_PROMPT_OVERRIDE_CHARS,
-  WORKSPACE_KINDS,
-} from "@whispering233/ai-editor-shared";
-import { SchemaVersionError, type MigrationResult, type Db } from "@whispering233/ai-editor-db";
-import { closeDatabase, openDatabase } from "@whispering233/ai-editor-db";
-import { OUTLINE_FILE_NAME } from "@whispering233/ai-editor-db";
-import { PROJECT_FILE_NAME } from "@whispering233/ai-editor-db";
-import { DATA_DB_FILE_NAME } from "@whispering233/ai-editor-db";
-import {
-  agentsFileMtimeIso,
-  findOutlineNode,
-  getDocumentTexts,
-  readAgentsFile,
-  readOutlineFile,
-  readProjectFile,
-  writeAgentsFile,
-  writeProjectFile,
-} from "@whispering233/ai-editor-db";
-import { nowIso } from "@whispering233/ai-editor-db";
-import {
-  projectAgentsGetResSchema,
-  projectAgentsPutReqSchema,
-  projectAgentsPutResSchema,
-  projectBackupRenameReqSchema,
-  projectBackupReqSchema,
-  projectConfigUpdateReqSchema,
-  projectCreateReqSchema,
-  projectDeleteReqSchema,
-  projectExportNovelRangeQuerySchema,
-  projectExportNovelTxtQuerySchema,
-  projectListResSchema,
-  projectOpenReqSchema,
-  projectPromptsPutReqSchema,
-  projectPromptsResSchema,
-} from "@whispering233/ai-editor-shared/schemas";
-import { projectBackupRestoreResSchema, projectCloseResSchema, projectConfigUpdateResSchema, projectCreateResSchema, projectDeleteResSchema, projectImportResSchema, projectOpenResSchema, projectRenameResSchema } from "@whispering233/ai-editor-shared/schemas";
-import type { BackupEntry, ProjectConfig } from "@whispering233/ai-editor-shared";
+import { isVisibleNode, type ProjectFileConfig, type ProjectListBook, type ProjectListUnreadable, type VisibleOutlineNumbering, type WorkspaceKind, resolveNovelRange, attachmentDisposition, buildEpubEntries, buildNovelDocxBlocks, buildNovelDocxEntries, DOCX_MIME_TYPE, buildNovelChapterMarkdown, buildNovelExportEntries, buildNovelTxt, buildNovelTxtBlocks, mapProjectFileToConfig, novelDocxFileName, novelEpubFileName, novelExportZipFileName, novelTxtFileName, numberVisibleOutline, orderVisibleChapters, resolveAuthor, resolveWorkspaceKind, MAX_PROMPT_OVERRIDE_CHARS, WORKSPACE_KINDS, type BackupEntry, type ProjectConfig } from "@whispering233/ai-editor-shared";
+import { SchemaVersionError, type MigrationResult, type Db, closeDatabase, openDatabase, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, DATA_DB_FILE_NAME, agentsFileMtimeIso, findOutlineNode, getDocumentTexts, readAgentsFile, readOutlineFile, readProjectFile, writeAgentsFile, writeProjectFile, nowIso } from "@whispering233/ai-editor-db";
+import { projectAgentsGetResSchema, projectAgentsPutReqSchema, projectAgentsPutResSchema, projectBackupRenameReqSchema, projectBackupReqSchema, projectConfigUpdateReqSchema, projectCreateReqSchema, projectDeleteReqSchema, projectExportNovelRangeQuerySchema, projectExportNovelTxtQuerySchema, projectListResSchema, projectOpenReqSchema, projectPromptsPutReqSchema, projectPromptsResSchema, projectBackupRestoreResSchema, projectCloseResSchema, projectConfigUpdateResSchema, projectCreateResSchema, projectDeleteResSchema, projectImportResSchema, projectOpenResSchema, projectRenameResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
 import { readBookPrompts, readLegacyPrompts, writeBookPrompts, promptKeysFor } from "../prompts-config.js";
 import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";

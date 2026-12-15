@@ -1,14 +1,5 @@
 import { create } from "zustand";
-import { WORKSPACE_DIRS } from "@whispering233/ai-editor-shared";
-import type {
-  OutlineChapter,
-  OutlineNode,
-  OutlineTree,
-  OutlineVolume,
-  ProjectAgents,
-  ProjectConfig,
-  WorkspaceKind,
-} from "@whispering233/ai-editor-shared";
+import { WORKSPACE_DIRS, type OutlineChapter, type OutlineNode, type OutlineTree, type OutlineVolume, type ProjectAgents, type ProjectConfig, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 import {
   ApiError,
   closeProject as apiCloseProject,

@@ -1,5 +1,4 @@
-import { useMemo, useState } from "react";
-import type { DragEvent } from "react";
+import { useMemo, useState, type DragEvent } from "react";
 import type { EntitySummary } from "@whispering233/ai-editor-shared";
 import { buildTimelineModel, eventDropOrder, eventOrderIntoGroup } from "../../lib/timeline";
 import type { RelationSummaryItem } from "../../lib/api";

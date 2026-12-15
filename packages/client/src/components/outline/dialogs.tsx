@@ -1,6 +1,5 @@
 import { useState } from "react";
-import type { OutlineNodeType } from "../../lib/api";
-import { ApiError } from "../../lib/api";
+import { type OutlineNodeType, ApiError } from "../../lib/api";
 import { canCloseConfirm } from "../../lib/confirm-dialog";
 import {
   Dialog,

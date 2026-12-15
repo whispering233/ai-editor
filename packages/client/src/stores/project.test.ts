@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OutlineTree, OutlineVolume, ProjectConfig } from "@whispering233/ai-editor-shared";
-import { ApiError } from "../lib/api";
+import { ApiError, closeProject as apiCloseProject, createProject as apiCreateProject, getOutline as apiGetOutline, getProjectAgents as apiGetProjectAgents, getProjectConfig as apiGetProjectConfig, listProjects as apiListProjects, openProject as apiOpenProject, saveProjectAgents as apiSaveProjectAgents } from "../lib/api";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
@@ -18,16 +18,6 @@ vi.mock("../lib/api", async (importOriginal) => {
   };
 });
 
-import {
-  closeProject as apiCloseProject,
-  createProject as apiCreateProject,
-  getOutline as apiGetOutline,
-  getProjectAgents as apiGetProjectAgents,
-  getProjectConfig as apiGetProjectConfig,
-  listProjects as apiListProjects,
-  openProject as apiOpenProject,
-  saveProjectAgents as apiSaveProjectAgents,
-} from "../lib/api";
 import { buildWorkspacePath, useProjectStore } from "./project";
 import { useUiStore } from "./ui";
 

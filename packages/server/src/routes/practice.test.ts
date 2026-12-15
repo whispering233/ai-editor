@@ -1,26 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type {
-  OutlineFileTree,
-  PracticeDeleted,
-  PracticeDraftPutRes,
-  PracticePieceDetail,
-  PracticePiecesRes,
-  PracticeSampleDetail,
-  PracticeSamplesRes,
-  PracticeStylePack,
-  WorkspaceKind,
-} from "@whispering233/ai-editor-shared";
-import {
-  AUTHOR_IDS,
-  MAX_PRACTICE_BRIEF_CHARS,
-  MAX_PRACTICE_DRAFT_CHARS,
-  MAX_PRACTICE_EXCERPT_LABEL_CHARS,
-  MAX_PRACTICE_SAMPLE_CHARS,
-  MAX_PRACTICE_STYLE_PACK_CHARS,
-  MAX_PRACTICE_TOPIC_CHARS,
-  PRACTICE_OTHER_WORK_LABEL,
-  resolveAuthor,
-} from "@whispering233/ai-editor-shared";
+import { type OutlineFileTree, type PracticeDeleted, type PracticeDraftPutRes, type PracticePieceDetail, type PracticePiecesRes, type PracticeSampleDetail, type PracticeSamplesRes, type PracticeStylePack, type WorkspaceKind, AUTHOR_IDS, MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_DRAFT_CHARS, MAX_PRACTICE_EXCERPT_LABEL_CHARS, MAX_PRACTICE_SAMPLE_CHARS, MAX_PRACTICE_STYLE_PACK_CHARS, MAX_PRACTICE_TOPIC_CHARS, PRACTICE_OTHER_WORK_LABEL, resolveAuthor } from "@whispering233/ai-editor-shared";
 import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
 import { setCurrentProject } from "../project-context.js";

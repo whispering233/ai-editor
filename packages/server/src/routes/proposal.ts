@@ -1,9 +1,7 @@
 import { Hono } from "hono";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
-import { executeProposal } from "@whispering233/ai-editor-tools";
-import type { Proposal, ProposalReference } from "@whispering233/ai-editor-tools";
-import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { executeProposal, type Proposal, type ProposalReference } from "@whispering233/ai-editor-tools";
+import { isVisibleNode, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { proposalConfirmResSchema, proposalRejectResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { findOutlineNode, getDeltaRow, getEntity, getRelation, readOutlineFile } from "@whispering233/ai-editor-db";
 import { HttpError, okParsed } from "../middleware/error.js";

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { API_BASE_PATH, DEDUCTION_CHAPTER_COUNT_MIN } from "@whispering233/ai-editor-shared";
-import { fetchSSE } from "../hooks/use-sse";
-import type { SSEOptions } from "../hooks/use-sse";
+import { fetchSSE, type SSEOptions } from "../hooks/use-sse";
 import {
   DEDUCTION_GENERATE_MESSAGE,
   defaultDeductionParams,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CloudStatus, CloudSyncState } from "@whispering233/ai-editor-shared";
-import { ApiError } from "../lib/api";
+import { ApiError, createProjectBackup as apiCreateProjectBackup, getCloudStatus as apiGetCloudStatus, getProjectBackups as apiGetProjectBackups, pullCloudBackup as apiPullCloudBackup, pushCloudBackup as apiPushCloudBackup } from "../lib/api";
 
 vi.mock("../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../lib/api")>();
@@ -15,13 +15,6 @@ vi.mock("../lib/api", async (importOriginal) => {
 });
 vi.mock("../hooks/use-route", () => ({ navigate: vi.fn() }));
 
-import {
-  createProjectBackup as apiCreateProjectBackup,
-  getCloudStatus as apiGetCloudStatus,
-  getProjectBackups as apiGetProjectBackups,
-  pullCloudBackup as apiPullCloudBackup,
-  pushCloudBackup as apiPushCloudBackup,
-} from "../lib/api";
 import { navigate } from "../hooks/use-route";
 import { cloudBadgeTone, useCloudStore } from "./cloud";
 import { useUiStore } from "./ui";

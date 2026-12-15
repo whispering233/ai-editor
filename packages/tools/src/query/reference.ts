@@ -1,6 +1,5 @@
 import { getDocumentTexts, listEntities, searchReferenceIds } from "@whispering233/ai-editor-db";
-import { MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
-import type { EntitySummary } from "@whispering233/ai-editor-shared";
+import { MAX_ENTITY_LIST_LIMIT, type EntitySummary } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { snippetText } from "../executor/types.js";
 import type { SearchReferencesArgs } from "../schemas/index.js";

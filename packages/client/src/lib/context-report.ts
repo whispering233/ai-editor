@@ -1,10 +1,4 @@
-import type {
-  ChatSessionSummary,
-  ContextReport,
-  ContextSessionType,
-  ContextTextKind,
-} from "@whispering233/ai-editor-shared";
-import { asRecord, CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
+import { type ChatSessionSummary, type ContextReport, type ContextSessionType, type ContextTextKind, asRecord, CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
 
 export function emptyContextSessions(): Record<ContextSessionType, ChatSessionSummary[]> {
   return Object.fromEntries(CONTEXT_SESSION_TYPES.map((type) => [type, [] as ChatSessionSummary[]])) as Record<

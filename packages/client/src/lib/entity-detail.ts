@@ -1,5 +1,4 @@
-import { CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
-import type { EntityType, RelationType } from "@whispering233/ai-editor-shared";
+import { CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, RELATION_TYPE_META, type EntityType, type RelationType } from "@whispering233/ai-editor-shared";
 import { HOOK_STATUS_LABEL, HOOK_TIMING_LABEL } from "./entity-list";
 
 export type DetailFieldControl =

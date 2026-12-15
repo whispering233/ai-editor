@@ -17,16 +17,7 @@ import {
 } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
-import {
-  buildProposal,
-  buildProposeMoveNode,
-  buildProposeOutlineNode,
-  buildProposeUpdateOutlineNode,
-  refEntity,
-  refOutlineNode,
-  refRelation,
-} from "@whispering233/ai-editor-tools";
-import type { Proposal } from "@whispering233/ai-editor-tools";
+import { buildProposal, buildProposeMoveNode, buildProposeOutlineNode, buildProposeUpdateOutlineNode, refEntity, refOutlineNode, refRelation, type Proposal } from "@whispering233/ai-editor-tools";
 import { getCurrentProject } from "../project-context.js";
 import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, standardOutline } from "../test-support/index.js";
 import { proposalRoutes } from "./proposal.js";

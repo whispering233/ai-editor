@@ -8,14 +8,7 @@ import {
   LoadingOutlined,
 } from "@ant-design/icons";
 import { DEFAULT_REFERENCE_TYPE, MAX_ENTITY_LIST_LIMIT } from "@whispering233/ai-editor-shared";
-import type { EntityDetailRes } from "../lib/api";
-import {
-  createEntity,
-  deleteEntity,
-  getEntityDetail,
-  listEntities,
-  updateEntity,
-} from "../lib/api";
+import { type EntityDetailRes, createEntity, deleteEntity, getEntityDetail, listEntities, updateEntity } from "../lib/api";
 import { messageOf } from "../lib/error-messages";
 import { applyTagSuggestion, suggestTags, tagsToInput } from "../lib/timeline";
 import { navigate } from "../hooks/use-route";

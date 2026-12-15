@@ -1,5 +1,4 @@
-import type { OutlineStatus, OutlineTree } from "@whispering233/ai-editor-shared";
-import { OUTLINE_STATUS, numberVisibleOutline } from "@whispering233/ai-editor-shared";
+import { type OutlineStatus, type OutlineTree, OUTLINE_STATUS, numberVisibleOutline } from "@whispering233/ai-editor-shared";
 import { findNode } from "./outline-tree";
 import { outlineTagsFromData } from "./outline-tags";
 

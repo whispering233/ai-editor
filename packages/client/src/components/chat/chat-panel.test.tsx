@@ -39,7 +39,7 @@ import {
   getSessionMessages as apiGetSessionMessages,
   listSessions as apiListSessions,
 } from "../../lib/api";
-import { useChatStore } from "../../stores/chat";
+import { useChatStore, type StreamToolRecord, type ChatMessageView, type ProposalCard } from "../../stores/chat";
 import { useProjectStore } from "../../stores/project";
 import {
   asToolCall,
@@ -67,10 +67,8 @@ import {
   sessionItems,
   toolStatusLabel,
 } from "./ChatPanel";
-import type { StreamToolRecord } from "../../stores/chat";
 import { SessionStatusBar, SessionStatusBarView } from "./session-status-bar";
 import { sessionStatusView } from "../../lib/session-status";
-import type { ChatMessageView, ProposalCard } from "../../stores/chat";
 
 const mocked = {
   listSessions: vi.mocked(apiListSessions),

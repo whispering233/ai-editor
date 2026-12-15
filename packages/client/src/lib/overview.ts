@@ -1,17 +1,4 @@
-import {
-  ENTITY_TYPE_LABELS,
-  formatRelativeTime,
-  numberVisibleOutline,
-  truncate,
-} from "@whispering233/ai-editor-shared";
-import type {
-  ChatSessionSummary,
-  EntityType,
-  OutlineChapter,
-  OutlineNode,
-  OutlineTree,
-  ProjectLanguage,
-} from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPE_LABELS, formatRelativeTime, numberVisibleOutline, truncate, type ChatSessionSummary, type EntityType, type OutlineChapter, type OutlineNode, type OutlineTree, type ProjectLanguage } from "@whispering233/ai-editor-shared";
 import type { UpdateProjectConfigBody } from "./api";
 import { resolveWritingTarget } from "./writing";
 

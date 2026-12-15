@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "antd";
-import { formatTimestamp } from "@whispering233/ai-editor-shared";
-import type { DeltaRecord } from "@whispering233/ai-editor-shared";
+import { formatTimestamp, type DeltaRecord } from "@whispering233/ai-editor-shared";
 import { ApiError, CLIENT_NETWORK_ERROR, getDeltasByNode } from "../../lib/api";
 import { targetTypeLabel } from "../../lib/delta";
 import { ChangeSummary } from "./change-summary";

@@ -3,23 +3,19 @@ import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readd
 import { basename, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import { zipSync } from "fflate";
-import type { OutlineFileTree, ProjectFileConfig } from "@whispering233/ai-editor-shared";
-import { parseBackupFileName } from "@whispering233/ai-editor-shared";
+import { zipSync, unzipSync } from "fflate";
+import { type OutlineFileTree, type ProjectFileConfig, parseBackupFileName } from "@whispering233/ai-editor-shared";
 import { AGENTS_FILE_NAME, closeDatabase, createEntity, createPracticePiece, createPracticeSample, DATA_DB_FILE_NAME, listPracticePieces, listPracticeSamples, openDatabase, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, readAgentsFile, readProjectFile, SCHEMA_VERSION, setUserVersion, writeAgentsFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
-import { errorHandler } from "./middleware/error.js";
+import { errorHandler, HttpError } from "./middleware/error.js";
 import { defaultDeviceName } from "./device-name.js";
 import { initCloudState, writeCloudConfig } from "./cloud/state.js";
-import { HttpError } from "./middleware/error.js";
-import { closeProject, getCurrentProject } from "./project-context.js";
-import type { ProjectContext } from "./project-context.js";
+import { closeProject, getCurrentProject, type ProjectContext } from "./project-context.js";
 import { openBareProject, projectCycle, standardOutline, tempDirs, writeTestProject, makeConfig, threeFileSha256 } from "./test-support/index.js";
 import { originCheckMiddleware } from "./origin-check.js";
 import { projectRoutes } from "./routes/project.js";
 import { setProjectRoot } from "./workspace.js";
 import { beginActiveChat } from "./chat-runtime.js";
 import { BACKUPS_DIR_NAME, createBackupZip, ensureParseableBackup, isAllowedBackupEntry, listBackups, maybeAutoBackup, pruneBackups, renameBackup, validateBackupPackage, writeBackup, writeProjectFilesFromBackup, writeRawBackupFile } from "./backup.js";
-import { unzipSync } from "fflate";
 import { HOST_HEADERS } from "./test-support/http.js";
 
 function legacySessionsDir(root: string): string {

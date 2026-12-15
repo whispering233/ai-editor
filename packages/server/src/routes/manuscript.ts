@@ -1,14 +1,7 @@
 import { Hono } from "hono";
-import { addWritingChars, findOutlineNode, getDocument, getSnapshot, insertSnapshotIfDue, listSnapshots, readOutlineFile, trimSnapshots, upsertDocument } from "@whispering233/ai-editor-db";
-import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
-import { isVisibleNode, blocksToPlainMd } from "@whispering233/ai-editor-shared";
-import {
-  manuscriptPutReqSchema,
-  manuscriptRestoreReqSchema,
-  manuscriptTextResSchema,
-} from "@whispering233/ai-editor-shared/schemas";
-import { manuscriptGetResSchema, manuscriptPutResSchema, manuscriptSnapshotDetailResSchema, manuscriptSnapshotsResSchema } from "@whispering233/ai-editor-shared/schemas";
-import { nowIso } from "@whispering233/ai-editor-db";
+import { addWritingChars, findOutlineNode, getDocument, getSnapshot, insertSnapshotIfDue, listSnapshots, readOutlineFile, trimSnapshots, upsertDocument, nowIso } from "@whispering233/ai-editor-db";
+import { type OutlineFileNode, isVisibleNode, blocksToPlainMd } from "@whispering233/ai-editor-shared";
+import { manuscriptPutReqSchema, manuscriptRestoreReqSchema, manuscriptTextResSchema, manuscriptGetResSchema, manuscriptPutResSchema, manuscriptSnapshotDetailResSchema, manuscriptSnapshotsResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody } from "../json-body.js";
 import { HttpError, okParsed } from "../middleware/error.js";

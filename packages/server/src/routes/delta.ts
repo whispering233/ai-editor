@@ -1,9 +1,7 @@
 import { Hono } from "hono";
 import { computeState, findOutlineNode, getEntity, insertDelta, listDeltasByNode, readOutlineFile } from "@whispering233/ai-editor-db";
-import type { DeltaChange, OutlineFileNode } from "@whispering233/ai-editor-shared";
-import { isVisibleNode, ENTITY_TYPES, mapRowToDelta } from "@whispering233/ai-editor-shared";
-import { deltaComputeReqSchema, deltaCreateReqSchema } from "@whispering233/ai-editor-shared/schemas";
-import { deltaByNodeResSchema, deltaComputeResSchema, deltaCreateResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { type DeltaChange, type OutlineFileNode, isVisibleNode, ENTITY_TYPES, mapRowToDelta } from "@whispering233/ai-editor-shared";
+import { deltaComputeReqSchema, deltaCreateReqSchema, deltaByNodeResSchema, deltaComputeResSchema, deltaCreateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
 import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";

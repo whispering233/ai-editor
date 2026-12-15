@@ -1,9 +1,8 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ContextReport, ContextSessionsRes } from "@whispering233/ai-editor-shared";
-import { layerShares } from "../../lib/context-report";
+import { layerShares, emptyContextSessions } from "../../lib/context-report";
 import { ContextInspectorView, type ContextInspectorViewProps, type RowTextState } from "./context-report-view";
-import { emptyContextSessions } from "../../lib/context-report";
 
 const clean = (html: string): string => html.replace(/<!-- -->/g, "");
 

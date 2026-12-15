@@ -5,23 +5,7 @@ import type {
   OutlineTree,
   OutlineVolume,
 } from "@whispering233/ai-editor-shared";
-import {
-  OVERVIEW_ENTITY_ORDER,
-  OVERVIEW_SESSION_LIMIT,
-  OVERVIEW_SESSION_LINE_CHARS,
-  PREMISE_CLAMP_LINES,
-  STORY_CONCEPT_CLAMP_LINES,
-  continueWritingInfo,
-  overviewStatusItems,
-  readingProgressInfo,
-  recentSessionItems,
-  sessionLineText,
-  storyDraftDirty,
-  storyNeedsExpand,
-  storyPatch,
-  summarizeOutline,
-} from "./overview";
-import type { StoryFields } from "./overview";
+import { OVERVIEW_ENTITY_ORDER, OVERVIEW_SESSION_LIMIT, OVERVIEW_SESSION_LINE_CHARS, PREMISE_CLAMP_LINES, STORY_CONCEPT_CLAMP_LINES, continueWritingInfo, overviewStatusItems, readingProgressInfo, recentSessionItems, sessionLineText, storyDraftDirty, storyNeedsExpand, storyPatch, summarizeOutline, type StoryFields } from "./overview";
 
 const chapter = (
   id: string,

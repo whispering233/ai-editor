@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DeltaChange } from "@whispering233/ai-editor-shared";
-import { createEntity, listDeltasByNode } from "@whispering233/ai-editor-db";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, listDeltasByNode, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { buildProposeAddDelta, runProposeAddDelta } from "./delta.js";
 import { tempToolFixture, seedOutlineTreeSingleScene, softDeleteNode } from "../test-support/index.js";

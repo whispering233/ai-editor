@@ -13,14 +13,7 @@ import { SaveError } from "@/components/ui/save-error";
 import { SaveStatus } from "@/components/ui/save-status";
 import { useSaveShortcut } from "@/lib/save-shortcut";
 import { useUnsavedGuard } from "@/hooks/use-unsaved-guard";
-import {
-  PREMISE_CLAMP_LINES,
-  STORY_CONCEPT_CLAMP_LINES,
-  storyDraftDirty,
-  storyNeedsExpand,
-  storyPatch,
-} from "@/lib/overview";
-import type { StoryFields } from "@/lib/overview";
+import { PREMISE_CLAMP_LINES, STORY_CONCEPT_CLAMP_LINES, storyDraftDirty, storyNeedsExpand, storyPatch, type StoryFields } from "@/lib/overview";
 import { useProjectStore } from "@/stores/project";
 import { useUiStore } from "@/stores/ui";
 

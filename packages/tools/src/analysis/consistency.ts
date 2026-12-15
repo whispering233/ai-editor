@@ -1,7 +1,5 @@
-import { getEntity, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
-import type { EntityRow } from "@whispering233/ai-editor-shared";
-import type { Db } from "@whispering233/ai-editor-db";
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { getEntity, findOutlineNode, readOutlineFile, type Db } from "@whispering233/ai-editor-db";
+import type { EntityRow, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { throwIfAborted } from "./utils.js";
 import type { AnalyzeConsistencyArgs } from "../schemas/index.js";

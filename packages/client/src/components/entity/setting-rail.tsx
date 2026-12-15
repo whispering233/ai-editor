@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode, Ref } from "react";
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
 import { Button, Input, Select, Switch } from "antd";
 import {
   DeleteOutlined,

@@ -1,8 +1,7 @@
 import { findOutlineNode, readOutlineFile } from "../storage/outline.js";
 import { assertEventSingleOccursAt, getEntity } from "./entity.js";
 import type { Db } from "../connection.js";
-import type { OutlineFileNode, OutlineFileTree, RelationQueryResult, RelationRecord, RelationRow } from "@whispering233/ai-editor-shared";
-import { generateId, relationTypeSyntaxError } from "@whispering233/ai-editor-shared";
+import { type OutlineFileNode, type OutlineFileTree, type RelationQueryResult, type RelationRecord, type RelationRow, generateId, relationTypeSyntaxError } from "@whispering233/ai-editor-shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import { entities, relationRecords } from "../tables.js";

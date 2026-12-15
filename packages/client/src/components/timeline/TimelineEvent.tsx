@@ -1,7 +1,6 @@
-import { useLayoutEffect, useRef, useState } from "react";
-import type { DragEvent, KeyboardEvent, MouseEvent } from "react";
+import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 import { Button, Input } from "antd";
-import type { EntitySummary } from "@whispering233/ai-editor-shared";
+import { type EntitySummary, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import { DeleteOutlined } from "@ant-design/icons";
 import { RowContextMenu } from "../entity/row-context-menu";
 import { TagChip } from "../ui/tag-chip";
@@ -10,7 +9,6 @@ import { DropIndicator } from "../ui/drop-indicator";
 import { eventDescription, eventTagsOf } from "../../lib/timeline";
 import { useSaveShortcut } from "../../lib/save-shortcut";
 import { cn } from "../../lib/utils";
-import { MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 
 export interface EventDragHandlers {
   onDragStart: (e: DragEvent<HTMLDivElement>, ev: EntitySummary) => void;

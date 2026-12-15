@@ -9,17 +9,7 @@ import { requireKind } from "../middleware/kind.js";
 import { KIND_GUARDED_MOUNTS } from "../mounts.js";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
-import {
-  bootTestServer,
-  createTestBook,
-  HOST_HEADERS,
-  JSON_HEADERS,
-  readEnvelope,
-  T0,
-  projectCycle,
-  sandboxHome,
-} from "../test-support/index.js";
-import type { TestEnvelope } from "../test-support/index.js";
+import { bootTestServer, createTestBook, HOST_HEADERS, JSON_HEADERS, readEnvelope, T0, projectCycle, sandboxHome, type TestEnvelope } from "../test-support/index.js";
 
 const NOVEL_ONLY_MESSAGE = "该端点仅适用于小说工作区";
 

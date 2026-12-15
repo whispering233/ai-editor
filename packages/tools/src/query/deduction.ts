@@ -5,8 +5,7 @@ import {
   readOutlineFile,
   readProjectFile,
 } from "@whispering233/ai-editor-db";
-import { buildDeductionMarks, orderVisibleChapters } from "@whispering233/ai-editor-shared";
-import type { DeductionMarkRole, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import { buildDeductionMarks, orderVisibleChapters, type DeductionMarkRole, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 
 export interface DeductionMarkEntry {

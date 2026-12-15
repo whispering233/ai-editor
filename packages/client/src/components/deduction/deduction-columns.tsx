@@ -1,10 +1,5 @@
 import { Button } from "antd";
-import type { DeductionChapter, DeductionRound } from "@whispering233/ai-editor-shared";
-import {
-  CHAPTER_FUNCTION_LABEL,
-  CHAPTER_TENSION_LABEL,
-  DEDUCTION_COLUMN_MIN_WIDTH,
-} from "@whispering233/ai-editor-shared";
+import { type DeductionChapter, type DeductionRound, CHAPTER_FUNCTION_LABEL, CHAPTER_TENSION_LABEL, DEDUCTION_COLUMN_MIN_WIDTH } from "@whispering233/ai-editor-shared";
 import { TypeChip } from "../ui/tag-chip";
 import { cn } from "@/lib/utils";
 

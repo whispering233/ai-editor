@@ -1,8 +1,7 @@
 import { useMemo, useState } from "react";
 import { DeleteOutlined } from "@ant-design/icons";
 import { Button } from "antd";
-import type { EntityDetailRes, RelationSummaryItem } from "../../lib/api";
-import { deleteRelation } from "../../lib/api";
+import { type EntityDetailRes, type RelationSummaryItem, deleteRelation } from "../../lib/api";
 import {
   buildCharacterRelationGroups,
   buildOtherRelationRows,

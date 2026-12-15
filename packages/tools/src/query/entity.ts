@@ -1,7 +1,5 @@
-import { getDocument, getEntity as dbGetEntity, getEntitySummaryStats, listEntities } from "@whispering233/ai-editor-db";
-import { MAX_ENTITY_LIST_LIMIT, mapRowToEntity } from "@whispering233/ai-editor-shared";
-import type { Entity } from "@whispering233/ai-editor-shared";
-import type { EntityListResult, EntitySummaryStats } from "@whispering233/ai-editor-db";
+import { getDocument, getEntity as dbGetEntity, getEntitySummaryStats, listEntities, type EntityListResult, type EntitySummaryStats } from "@whispering233/ai-editor-db";
+import { MAX_ENTITY_LIST_LIMIT, mapRowToEntity, type Entity } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import type { GetEntityArgs, GetEntitySummaryArgs, SearchEntitiesArgs } from "../schemas/index.js";
 

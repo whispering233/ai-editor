@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { EntitySummary, OutlineTree, ProjectConfig } from "@whispering233/ai-editor-shared";
-import { ApiError, type RelationSummaryItem, type WrittenUnresolvedHookItem } from "./api";
+import { ApiError, type RelationSummaryItem, type WrittenUnresolvedHookItem, createDelta, createRelation, updateEntity } from "./api";
 
 vi.mock("./api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./api")>();
@@ -32,7 +32,6 @@ import {
   WRITTEN_UNRESOLVED_LABEL,
   writtenUnresolvedByHookId,
 } from "./hook-panel";
-import { createDelta, createRelation, updateEntity } from "./api";
 
 const mocked = {
   createDelta: vi.mocked(createDelta),

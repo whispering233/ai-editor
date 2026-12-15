@@ -1,5 +1,4 @@
-import type { DocumentImportPlan } from "./document-io";
-import { markdownImportConfirmMessage, readTextFile } from "./document-io";
+import { type DocumentImportPlan, markdownImportConfirmMessage, readTextFile } from "./document-io";
 import { useUiStore } from "../stores/ui";
 
 type MarkdownParser = (markdown: string) => { content: string; roundTripped: string };

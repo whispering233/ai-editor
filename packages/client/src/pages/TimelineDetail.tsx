@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Input, Select } from "antd";
-import { formatTimestamp, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
-import type { EntitySummary } from "@whispering233/ai-editor-shared";
+import { formatTimestamp, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { SaveStatus } from "@/components/ui/save-status";
 import { EmptyState } from "@/components/ui/empty-state";

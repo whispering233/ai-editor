@@ -1,5 +1,4 @@
-import { useState } from "react";
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Input } from "antd";
 import { MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import { ApiError } from "@/lib/api";

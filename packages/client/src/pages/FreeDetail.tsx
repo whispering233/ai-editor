@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { PracticePieceDetail } from "@whispering233/ai-editor-shared";
-import { MAX_PRACTICE_DRAFT_CHARS } from "@whispering233/ai-editor-shared";
+import { type PracticePieceDetail, MAX_PRACTICE_DRAFT_CHARS } from "@whispering233/ai-editor-shared";
 import { Button, Input, Skeleton } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
 import { ApiError, deletePracticePiece, getPracticePiece } from "../lib/api";

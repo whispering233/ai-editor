@@ -1,5 +1,4 @@
-import type { DeltaChange, DeltaRecord, DeltaRow, OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { generateId, mapRowToDelta } from "@whispering233/ai-editor-shared";
+import { type DeltaChange, type DeltaRecord, type DeltaRow, type OutlineFileTree, generateId, mapRowToDelta } from "@whispering233/ai-editor-shared";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { deltaRecords } from "../tables.js";
 import { nowIso } from "../storage/atomic.js";

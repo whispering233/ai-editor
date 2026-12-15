@@ -1,5 +1,4 @@
-import type { AbilityPanelNode } from "@whispering233/ai-editor-shared";
-import { ABILITY_PANEL_DATA_KEY } from "@whispering233/ai-editor-shared";
+import { type AbilityPanelNode, ABILITY_PANEL_DATA_KEY } from "@whispering233/ai-editor-shared";
 import type { Db } from "../connection.js";
 import type { Migration } from "./index.js";
 import { transformEntityJson } from "./004_setting_tags.js";

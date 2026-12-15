@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import type { DragEvent, KeyboardEvent } from "react";
+import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent } from "react";
 import { Button, Input, Select } from "antd";
 import {
   DeleteOutlined,
@@ -9,13 +8,7 @@ import {
   PlusOutlined,
   RightOutlined,
 } from "@ant-design/icons";
-import type { AbilityPanelNode, EntitySummary } from "@whispering233/ai-editor-shared";
-import {
-  MAX_ENTITY_LIST_LIMIT,
-  cloneAbilityPanel,
-  isAbilityBranch,
-  parseAbilityPanel,
-} from "@whispering233/ai-editor-shared";
+import { type AbilityPanelNode, type EntitySummary, MAX_ENTITY_LIST_LIMIT, cloneAbilityPanel, isAbilityBranch, parseAbilityPanel } from "@whispering233/ai-editor-shared";
 import { getEntityDetail, listEntities } from "../../lib/api";
 import {
   PANEL_TEMPLATES,

@@ -1,7 +1,5 @@
-import { useEffect, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
-import { formatTimestamp, HOOK_CATEGORIES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
-import type { EntitySummary } from "@whispering233/ai-editor-shared";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { formatTimestamp, HOOK_CATEGORIES, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
 import {
   ArrowUpOutlined,
   CheckCircleFilled,
@@ -49,26 +47,7 @@ import {
 } from "../lib/api";
 import { detailFieldsForType, diffData, fieldControlId, type DetailFieldConfig } from "../lib/entity-detail";
 import { HOOK_STATUS_LABEL } from "../lib/entity-list";
-import {
-  anchorNodeForAbandon,
-  buildPlantRelationBody,
-  dependentsCount,
-  dependencyNames,
-  expandDependencyChain,
-  filterWrittenUnresolved,
-  groupHooksByStatus,
-  hookPanelWrittenState,
-  involvesNames,
-  relationsOfType,
-  runAbandonWrite,
-  runLifecycleWrite,
-  WRITTEN_UNRESOLVED_LABEL,
-  writtenUnresolvedByHookId,
-  type DepChainNode,
-  type HookGroups,
-  type HookLifecycleKind,
-} from "../lib/hook-panel";
-import { LIFECYCLE_STATUS } from "../lib/hook-panel";
+import { anchorNodeForAbandon, buildPlantRelationBody, dependentsCount, dependencyNames, expandDependencyChain, filterWrittenUnresolved, groupHooksByStatus, hookPanelWrittenState, involvesNames, relationsOfType, runAbandonWrite, runLifecycleWrite, WRITTEN_UNRESOLVED_LABEL, writtenUnresolvedByHookId, type DepChainNode, type HookGroups, type HookLifecycleKind, LIFECYCLE_STATUS } from "../lib/hook-panel";
 import { chapterNodeExists, chapterNodeOptions } from "../lib/outline-tree";
 import { cn } from "../lib/utils";
 

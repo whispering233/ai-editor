@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
-import { createRelation } from "@whispering233/ai-editor-db";
-import { createOutlineNode, deleteOutlineNode, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
+import { createRelation, createOutlineNode, deleteOutlineNode, findOutlineNode, readOutlineFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
 import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
 import { entityRoutes } from "./entity.js";

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MAX_ENTITY_NAME_CHARS, plainTextToParagraphBlocks } from "@whispering233/ai-editor-shared";
-import type { ReferenceSourceDraft, SaveReferenceDeps } from "./reference-source";
-import { referenceDraftFromCard, saveReferenceFromCard } from "./reference-source";
+import { type ReferenceSourceDraft, type SaveReferenceDeps, referenceDraftFromCard, saveReferenceFromCard } from "./reference-source";
 
 const card = {
   url: "https://www.example.com/a",

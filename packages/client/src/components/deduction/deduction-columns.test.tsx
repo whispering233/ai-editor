@@ -1,12 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ReactElement, ReactNode } from "react";
 import { describe, expect, it } from "vitest";
-import type {
-  DeductionCandidate,
-  DeductionChapter,
-  DeductionRound,
-} from "@whispering233/ai-editor-shared";
-import { DEDUCTION_COLUMN_MIN_WIDTH } from "@whispering233/ai-editor-shared";
+import { type DeductionCandidate, type DeductionChapter, type DeductionRound, DEDUCTION_COLUMN_MIN_WIDTH } from "@whispering233/ai-editor-shared";
 import { DeductionBreadcrumb } from "./deduction-breadcrumb";
 import { DeductionColumns } from "./deduction-columns";
 import { RefChip } from "../ui/ref-chip";

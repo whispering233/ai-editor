@@ -1,13 +1,4 @@
-import type { OutlineNode } from "@whispering233/ai-editor-shared";
-import {
-  CHAPTER_FUNCTIONS,
-  CHAPTER_FUNCTION_LABEL,
-  CHAPTER_TENSIONS,
-  CHAPTER_TENSION_LABEL,
-  CONFLICT_LEVELS,
-  OUTLINE_STATUS,
-  OUTLINE_STATUS_LABEL,
-} from "@whispering233/ai-editor-shared";
+import { type OutlineNode, CHAPTER_FUNCTIONS, CHAPTER_FUNCTION_LABEL, CHAPTER_TENSIONS, CHAPTER_TENSION_LABEL, CONFLICT_LEVELS, OUTLINE_STATUS, OUTLINE_STATUS_LABEL } from "@whispering233/ai-editor-shared";
 import type { OutlineNodeType } from "./api";
 import { diffData } from "./entity-detail";
 import { outlineTagsFromData } from "./outline-tags";

@@ -1,5 +1,4 @@
-import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META } from "@whispering233/ai-editor-shared";
-import type { EntityType } from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META, type EntityType } from "@whispering233/ai-editor-shared";
 import type { RelationSummaryItem } from "./api";
 import { entityDetailPath } from "./entity-paths";
 import { relationTypeLabel } from "./entity-detail";

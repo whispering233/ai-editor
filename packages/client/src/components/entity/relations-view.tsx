@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
-import { ENTITY_TYPES, RELATION_TYPES, ENTITY_TYPE_LABELS } from "@whispering233/ai-editor-shared";
-import { ApiError, CLIENT_NETWORK_ERROR, deleteRelation, listRelations } from "../../lib/api";
-import type { RelationSummaryItem } from "../../lib/api";
+import { ENTITY_TYPES, RELATION_TYPES, ENTITY_TYPE_LABELS, type EntityType } from "@whispering233/ai-editor-shared";
+import { ApiError, CLIENT_NETWORK_ERROR, deleteRelation, listRelations, type RelationSummaryItem } from "../../lib/api";
 import { relationTypeLabel } from "../../lib/entity-detail";
 import { customRelationTypeUsages, relationTypeSelectOptions } from "../../lib/relation-types";
 import { ConfirmDialog } from "../outline/dialogs";
 import { EditRelationDialog } from "./edit-relation-dialog";
 import { EmptyState } from "../ui/empty-state";
 import { entityDetailPath } from "../../lib/entity-paths";
-import type { EntityType } from "@whispering233/ai-editor-shared";
 import { Button, Input, Select, Skeleton } from "antd";
 import { TypeChip } from "@/components/ui/tag-chip";
 import { PageDivider } from "@/components/ui/page-header";

@@ -1,8 +1,7 @@
 import { createEntity, createRelation, withTransaction } from "@whispering233/ai-editor-db";
 import { PROPOSAL_TOOLS } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
-import { requireChapterNode, requireHook } from "../proposal/types.js";
-import type { Proposal } from "../proposal/types.js";
+import { requireChapterNode, requireHook, type Proposal } from "../proposal/types.js";
 import { executeAddDelta } from "./delta.js";
 import { executeCreateEntity, executeDeleteEntity, executeUpdateEntity } from "./entity.js";
 import { executeAddRelation, executeRemoveRelation } from "./relation.js";

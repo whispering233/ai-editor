@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { EntityRow, OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createEntity, createRelation, getEntity, softDeleteEntity, upsertDocument } from "@whispering233/ai-editor-db";
-import { findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
-import { computeHookHealth, runAnalyzeHookHealth, runDetectHookConflicts, runFindHookOpportunities, runSuggestHookPayoff, runTraceHookLifecycle } from "./hook.js";
+import { createEntity, createRelation, getEntity, softDeleteEntity, upsertDocument, findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
+import { computeHookHealth, runAnalyzeHookHealth, runDetectHookConflicts, runFindHookOpportunities, runSuggestHookPayoff, runTraceHookLifecycle, type HookRecord } from "./hook.js";
 import { AbortedError, buildChapterIndex } from "./utils.js";
-import type { HookRecord } from "./hook.js";
 import { tempToolFixture } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-hook-");

@@ -9,14 +9,8 @@ import {
   RelationError,
   updateRelationMetadata,
 } from "@whispering233/ai-editor-db";
-import { isVisibleNode } from "@whispering233/ai-editor-shared";
-import { HOOK_RELATION_TYPES, normalizeRelationMetadata } from "@whispering233/ai-editor-shared";
-import {
-  relationCreateReqSchema,
-  relationQuerySchema,
-  relationUpdateMetaReqSchema,
-} from "@whispering233/ai-editor-shared/schemas";
-import { relationCreateResSchema, relationDeleteResSchema, relationQueryResSchema, relationUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
+import { isVisibleNode, HOOK_RELATION_TYPES, normalizeRelationMetadata } from "@whispering233/ai-editor-shared";
+import { relationCreateReqSchema, relationQuerySchema, relationUpdateMetaReqSchema, relationCreateResSchema, relationDeleteResSchema, relationQueryResSchema, relationUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, okParsed } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";

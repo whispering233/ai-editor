@@ -1,6 +1,5 @@
 import { sanitizeDocumentFileName } from "./file-name.js";
-import { listExportOutlineItems, novelChapterBlock, novelHeading, textLines } from "./novel-export.js";
-import type { NovelTxtBlock } from "./novel-export.js";
+import { listExportOutlineItems, novelChapterBlock, novelHeading, textLines, type NovelTxtBlock } from "./novel-export.js";
 import type { VisibleOutlineNumbering } from "./outline-numbering.js";
 import type { DeductionTreeLike } from "./deduction.js";
 import { escapeXml, toW3cDateStamp } from "./xml.js";

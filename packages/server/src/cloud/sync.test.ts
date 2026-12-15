@@ -1,17 +1,16 @@
-import { mkdirSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync, existsSync, readFileSync as readFile, writeFileSync as writeFile, mkdirSync as mkdirP, utimesSync } from "node:fs";
 
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unzipSync, zipSync } from "fflate";
 import { AGENTS_FILE_NAME, DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, closeDatabase, readProjectFile, writeProjectFile, SCHEMA_VERSION } from "@whispering233/ai-editor-db";
-import type { ProjectFileConfig } from "@whispering233/ai-editor-shared";
+import { type ProjectFileConfig, MAX_CLOUD_BACKUPS } from "@whispering233/ai-editor-shared";
 import { BACKUPS_DIR_NAME, writeBackup } from "../backup.js";
 import type { ProjectContext } from "../project-context.js";
 import { HttpError } from "../middleware/error.js";
 import { initCloudState, writeBookState, writeCloudConfig, readBookState } from "./state.js";
 import { cloudFileSet, computeCloudSync, pullBackup, pushBackup, renameCloudDir } from "./sync.js";
-import { openBareProject, stubFakeDav, tempDirs, writeTestProject, threeFileSha256 } from "../test-support/index.js";
-import type { FakeDav, FakeDavCall } from "../test-support/index.js";
+import { openBareProject, stubFakeDav, tempDirs, writeTestProject, threeFileSha256, type FakeDav, type FakeDavCall } from "../test-support/index.js";
 
 const BASE = "https://dav.example.com/dav";
 const USER = "u@example.com";
@@ -349,8 +348,6 @@ describe("HttpError 基本形态（防回归：码与状态成对）", () => {
   });
 });
 
-import { readFileSync as readFile, writeFileSync as writeFile, mkdirSync as mkdirP, utimesSync } from "node:fs";
-import { MAX_CLOUD_BACKUPS } from "@whispering233/ai-editor-shared";
 
 function makeCloudZip(opts: { legacySessions?: string[] } = {}): { bytes: Uint8Array; fileName: string } {
   const dir = writeTestProject(dirs.make("ai-editor-sync-cloud-"), {

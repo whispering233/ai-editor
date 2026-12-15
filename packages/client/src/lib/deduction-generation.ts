@@ -1,5 +1,4 @@
-import type { DeductionParams } from "@whispering233/ai-editor-shared";
-import { API_BASE_PATH, DEDUCTION_CHAPTER_COUNT_MIN } from "@whispering233/ai-editor-shared";
+import { type DeductionParams, API_BASE_PATH, DEDUCTION_CHAPTER_COUNT_MIN } from "@whispering233/ai-editor-shared";
 import { fetchSSE } from "../hooks/use-sse";
 
 const SUBMIT_DEDUCTION_ROUND_TOOL = "submit_deduction_round";

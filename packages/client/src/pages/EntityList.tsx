@@ -1,7 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
-import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
-import type { EntitySummary, EntityType } from "@whispering233/ai-editor-shared";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_ENTITY_NAME_CHARS, type EntitySummary, type EntityType } from "@whispering233/ai-editor-shared";
 import { Button, Input, Pagination, Select, Skeleton, Typography } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import { ErrorBanner } from "@/components/ui/error-banner";

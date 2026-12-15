@@ -1,6 +1,5 @@
 import { findOutlineNode, getEntity, nowIso, readOutlineFile } from "@whispering233/ai-editor-db";
-import { generateRuntimeId, isVisibleNode } from "@whispering233/ai-editor-shared";
-import type { EntityRow, OutlineFileNode, OutlineNodeType, RelationRow } from "@whispering233/ai-editor-shared";
+import { generateRuntimeId, isVisibleNode, type EntityRow, type OutlineFileNode, type OutlineNodeType, type RelationRow } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { throwIfAborted } from "../analysis/utils.js";
 

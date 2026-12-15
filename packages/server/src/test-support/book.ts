@@ -11,8 +11,7 @@ import {
   writeProjectFile,
 } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree, ProjectFileConfig, WorkspaceKind } from "@whispering233/ai-editor-shared";
-import { closeProject, initProject, openProjectDatabase } from "../project-context.js";
-import type { ProjectContext } from "../project-context.js";
+import { closeProject, initProject, openProjectDatabase, type ProjectContext } from "../project-context.js";
 import { makeTempDir } from "./temp.js";
 
 export interface TestBook {
