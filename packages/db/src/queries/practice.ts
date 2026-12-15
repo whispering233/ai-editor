@@ -123,16 +123,7 @@ export function createPracticeSample(
   };
   queryDb(db)
     .insert(practiceSamples)
-    .values({
-      id: row.id,
-      work_id: row.work_id,
-      excerpt_label: row.excerpt_label,
-      text: row.text,
-      draft: row.draft,
-      feedback: null,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-    })
+    .values({ ...row, feedback: null })
     .run();
   return row;
 }
@@ -230,16 +221,7 @@ export function createPracticePiece(
   };
   queryDb(db)
     .insert(practiceFreePieces)
-    .values({
-      id: row.id,
-      topic: row.topic,
-      brief: row.brief,
-      topic_source: row.topic_source,
-      draft: row.draft,
-      feedback: null,
-      created_at: row.created_at,
-      updated_at: row.updated_at,
-    })
+    .values({ ...row, feedback: null })
     .run();
   return row;
 }

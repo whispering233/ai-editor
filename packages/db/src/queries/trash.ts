@@ -5,6 +5,9 @@ import { nowIso } from "../storage/atomic.js";
 import { withTransaction, type Db } from "../connection.js";
 import { queryDb } from "../query-db.js";
 
+const relationEndpoints = (ids: string[]) =>
+  or(inArray(relationRecords.source_id, ids), inArray(relationRecords.target_id, ids));
+
 export interface DeletedEntityInfo {
   id: string;
   type: EntityType;
@@ -39,7 +42,7 @@ export function restoreEntity(
     const rel = q
       .update(relationRecords)
       .set({ deleted_at: null })
-      .where(and(isNotNull(relationRecords.deleted_at), or(eq(relationRecords.source_id, id), eq(relationRecords.target_id, id))))
+      .where(and(isNotNull(relationRecords.deleted_at), relationEndpoints([id])))
       .run();
     const delta = q
       .update(deltaRecords)
@@ -59,7 +62,7 @@ export function purgeEntity(db: Db, type: EntityType, id: string): true | null {
     const q = queryDb(db);
     const exists = q.select({ id: entities.id }).from(entities).where(and(eq(entities.id, id), eq(entities.type, type))).get();
     if (exists === undefined) return null;
-    q.delete(relationRecords).where(or(eq(relationRecords.source_id, id), eq(relationRecords.target_id, id))).run();
+    q.delete(relationRecords).where(relationEndpoints([id])).run();
     q.delete(deltaRecords).where(eq(deltaRecords.target_id, id)).run();
     q.delete(entities).where(eq(entities.id, id)).run();
     return true;
@@ -84,7 +87,7 @@ export function cascadeRestore(db: Db, subtreeIds: string[]): { relations: numbe
     const rel = q
       .update(relationRecords)
       .set({ deleted_at: null })
-      .where(and(isNotNull(relationRecords.deleted_at), or(inArray(relationRecords.source_id, subtreeIds), inArray(relationRecords.target_id, subtreeIds))))
+      .where(and(isNotNull(relationRecords.deleted_at), relationEndpoints(subtreeIds)))
       .run();
     const delta = q
       .update(deltaRecords)
@@ -105,15 +108,7 @@ export function cascadeSoftDeleteRelations(
     const rel = q
       .update(relationRecords)
       .set({ deleted_at: deletedAt })
-      .where(
-        and(
-          isNull(relationRecords.deleted_at),
-          or(
-            inArray(relationRecords.source_id, subtreeIds),
-            inArray(relationRecords.target_id, subtreeIds),
-          ),
-        ),
-      )
+      .where(and(isNull(relationRecords.deleted_at), relationEndpoints(subtreeIds)))
       .run();
     const delta = q
       .update(deltaRecords)
@@ -127,9 +122,7 @@ export function cascadeSoftDeleteRelations(
 export function cascadePurge(db: Db, subtreeIds: string[]): void {
   withTransaction(db, () => {
     const q = queryDb(db);
-    q.delete(relationRecords)
-      .where(or(inArray(relationRecords.source_id, subtreeIds), inArray(relationRecords.target_id, subtreeIds)))
-      .run();
+    q.delete(relationRecords).where(relationEndpoints(subtreeIds)).run();
     q.delete(deltaRecords).where(inArray(deltaRecords.node_id, subtreeIds)).run();
   });
 }

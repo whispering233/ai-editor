@@ -75,45 +75,32 @@ export function mapRowToDelta(row: DeltaRow): DeltaRecord {
   };
 }
 
-function mapFileVolumeToVolume(file: OutlineFileVolume): OutlineVolume {
+function mapFileNodeBase<T extends OutlineFileNode["type"]>(
+  file: OutlineFileNode,
+  type: T,
+): { id: string; type: T; title: string; summary?: string; data?: Record<string, unknown>; updatedAt: string; deleted?: boolean; deletedAt?: string } {
   return {
     id: file.id,
-    type: "volume",
+    type,
     title: file.title,
     summary: file.summary,
     data: file.data,
     updatedAt: file.updated_at,
     deleted: file.deleted,
     deletedAt: file.deleted_at,
-    children: file.children?.map(mapFileChapterToChapter),
   };
+}
+
+function mapFileVolumeToVolume(file: OutlineFileVolume): OutlineVolume {
+  return { ...mapFileNodeBase(file, "volume"), children: file.children?.map(mapFileChapterToChapter) };
 }
 
 function mapFileChapterToChapter(file: OutlineFileChapter): OutlineChapter {
-  return {
-    id: file.id,
-    type: "chapter",
-    title: file.title,
-    summary: file.summary,
-    data: file.data,
-    updatedAt: file.updated_at,
-    deleted: file.deleted,
-    deletedAt: file.deleted_at,
-    children: file.children?.map(mapFileSceneToScene),
-  };
+  return { ...mapFileNodeBase(file, "chapter"), children: file.children?.map(mapFileSceneToScene) };
 }
 
 function mapFileSceneToScene(file: OutlineFileScene): OutlineScene {
-  return {
-    id: file.id,
-    type: "scene",
-    title: file.title,
-    summary: file.summary,
-    data: file.data,
-    updatedAt: file.updated_at,
-    deleted: file.deleted,
-    deletedAt: file.deleted_at,
-  };
+  return mapFileNodeBase(file, "scene");
 }
 
 function mapFileNodeToNode(file: OutlineFileNode): OutlineNode {
@@ -136,45 +123,32 @@ export function mapOutlineFileToTree(file: OutlineFileTree): OutlineTree {
   };
 }
 
-function mapVolumeToFileVolume(node: OutlineVolume): OutlineFileVolume {
+function mapNodeToFileBase<T extends OutlineNode["type"]>(
+  node: OutlineNode,
+  type: T,
+): { id: string; type: T; title: string; summary?: string; data?: Record<string, unknown>; updated_at: string; deleted?: boolean; deleted_at?: string } {
   return {
     id: node.id,
-    type: "volume",
+    type,
     title: node.title,
     summary: node.summary,
     data: node.data,
     updated_at: node.updatedAt,
     deleted: node.deleted,
     deleted_at: node.deletedAt,
-    children: node.children?.map(mapChapterToFileChapter),
   };
+}
+
+function mapVolumeToFileVolume(node: OutlineVolume): OutlineFileVolume {
+  return { ...mapNodeToFileBase(node, "volume"), children: node.children?.map(mapChapterToFileChapter) };
 }
 
 function mapChapterToFileChapter(node: OutlineChapter): OutlineFileChapter {
-  return {
-    id: node.id,
-    type: "chapter",
-    title: node.title,
-    summary: node.summary,
-    data: node.data,
-    updated_at: node.updatedAt,
-    deleted: node.deleted,
-    deleted_at: node.deletedAt,
-    children: node.children?.map(mapSceneToFileScene),
-  };
+  return { ...mapNodeToFileBase(node, "chapter"), children: node.children?.map(mapSceneToFileScene) };
 }
 
 function mapSceneToFileScene(node: OutlineScene): OutlineFileScene {
-  return {
-    id: node.id,
-    type: "scene",
-    title: node.title,
-    summary: node.summary,
-    data: node.data,
-    updated_at: node.updatedAt,
-    deleted: node.deleted,
-    deleted_at: node.deletedAt,
-  };
+  return mapNodeToFileBase(node, "scene");
 }
 
 function mapNodeToFileNode(node: OutlineNode): OutlineFileNode {
