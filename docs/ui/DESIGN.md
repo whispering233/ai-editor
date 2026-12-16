@@ -320,7 +320,7 @@ components:
 - **Link (#0075de)**：**正文 / 富文本内**链接专用（由块编辑器渲染；`colorLink` token 仍登记给 antd 组件）——与 primary 分工明确：**正文链接是蓝的，界面操作的按钮是墨的**。**UI 文案里的行内可点文本不走本条**（见 §Components `inline-link`）。**2026-12 收口（本批交付）**：`index.css` 的 `@theme inline` 增 `--color-link: var(--ant-color-link)`（类名 `text-link`）——此前 10 处「正文链接」与契约相反：**7 处**写成 `text-primary hover:underline`（`Dashboard` / `character-detail` ×3 / `about-dialog` / `ReferenceDetail` / `ReferenceList`），**3 处**是「常态墨字 + `hover:text-primary`」（`relations-view` / `node-hook-badge` / `character-relations`）；统一为 `text-link`（常态即蓝）。**「点标题就地编辑」不是链接**：它的形态是 `cursor-text` + `hover:underline`（不改字色，先例 = 大纲树 / 设定树），因此 `ReferenceList` 的行标题按钮也按这条改——`hover:text-primary` 在该语义下是错的。`dead-token` 守卫验证新变量有消费者；`link-shell` 守卫只禁**旧的墨色链接写法**（`text-primary hover:underline` 组合串），**不得**按「禁 `text-primary`」写——全仓 30 处主色非链接用法。
 - **Character Role (#b4551f 浅色 / #ef8354 深色)**：人物页左栏「角色定位」字色（`{typography.caption}` 小字）。**两态不同值**：原橙 `#ef8354` 当作文字压在白底上只有 2.61:1（12px 小字远低于 4.5:1），所以浅色态用同色相加深的 `#b4551f`（on 白 4.93:1 / on 选中灰面 4.60:1），深色态用原橙（on 深面板 6.24:1）。色相一致（H22 / H18），肉眼是同一个橙的深浅。
 - **Success (#1aae39) / Warning (#dd5b00) / Error (#e03131)**：语义三色，只用于状态（成功提示、校验失败、危险操作确认）。
-- **Error text（#c02828 浅色 / #f06a63 深色，2026-11）**：错误**文案**专用色（`--error-text`，由 `field-error` / `save-error` 两个 primitive **与裸底文案直接**经 `text-error-text` 消费；红淡底 / 危险操作 / 图标 / 状态标记不用它，见本节末句与 `design-discipline.test.ts` 的 `error-text-shell` 守卫）。**与 Error 分工**：`colorError` 管危险按钮 / 警告图标等**面与图标**；把 12px 小字直接写成 `text-destructive` 时实测不达标（浅色灰底 4.14:1、深色容器底 3.61:1，均低于 WCAG AA 小字号 4.5:1）⇒ 文案单开一对值：浅 `#c02828`（白底 5.87 / 灰底 5.39）、深 `#f06a63`（容器 5.39 / 布局 5.82 / 首帧兜底底 6.09）。**不新增语义**（仍是错误，只是给它一个可读的深/浅档）；值只定义在 `index.css`，`components/antd-tokens.test.ts` 直读该文件断言两态 × 各底色的对比度。**适用面 = 裸底（白 / 灰面 / 容器）上的错误文字**；四类保持 `text-destructive`：① 危险操作字（右键菜单的删除项）、② 图标（`ErrorBoundary` 的感叹号）、③ **红淡底块里的字**（`error-banner` 的 `bg-destructive/10` 壳、`FeedbackHost` 全局横幅、`compute-preview` 状态冲突块）；④ **状态标记**（提案 `stale`、变更「跳过」——它们标的是数据状态，换成错误色等于把状态说成故障）。守卫 `error-text-shell` 对 ①②③ 用文件级白名单、对 ④ 用**行级**豁免（`proposal.status === "stale"` / `isSkipped ?`）。另：**红淡底是合成面**，`--error-text` 的实测值不覆盖它，换色前必须先按 alpha 合成重算对比度）。
+- **Error text（#c02828 浅色 / #f06a63 深色，2026-11）**：错误**文案**专用色（`--error-text`，由 `field-error` / `save-error` 两个 primitive **与裸底文案直接**经 `text-error-text` 消费；红淡底 / 危险操作 / 图标 / 状态标记不用它，见本节末句与 `design-discipline.test.ts` 的 `error-text-shell` 守卫）。**与 Error 分工**：`colorError` 管危险按钮 / 警告图标等**面与图标**；把 12px 小字直接写成 `text-destructive` 时实测不达标（浅色灰底 4.14:1、深色容器底 3.61:1，均低于 WCAG AA 小字号 4.5:1）⇒ 文案单开一对值：浅 `#c02828`（白底 5.87 / 灰底 5.39）、深 `#f06a63`（容器 5.39 / 布局 5.82 / 首帧兜底底 6.09）。**不新增语义**（仍是错误，只是给它一个可读的深/浅档）；值只定义在 `index.css`，`components/antd-tokens.test.ts` 直读该文件断言两态 × 各底色的对比度。**适用面 = 裸底（白 / 灰面 / 容器）上的错误文字**；三类保持 `text-destructive`：① 图标（`ErrorBoundary` 的感叹号）、② **红淡底块里的字**（`error-banner` 的 `bg-destructive/10` 壳、`FeedbackHost` 全局横幅、`compute-preview` 状态冲突块）、③ **状态标记**（提案 `stale`、变更「跳过」——它们标的是数据状态，换成错误色等于把状态说成故障）。守卫 `error-text-shell` 对 ①② 用文件级白名单、对 ③ 用**行级**豁免（`proposal.status === "stale"` / `isSkipped ?`）。另：**红淡底是合成面**，`--error-text` 的实测值不覆盖它，换色前必须先按 alpha 合成重算对比度）。
 
 - **Warning text（#a34700 浅色 / #f0a252 深色，2026-12）**：`warning` 级**说明文字**专用色（`--warning-text`，只在体检页的 `warning` 行使用；**不是** `{colors.warning}` `#dd5b00`——后者白底仅 3.77:1，12px 字不达标）。两态对比度由 `components/antd-tokens.test.ts` 直读 `index.css` 按体检页各底色断言：浅色白底 6.07 / `{colors.surface}` 5.58 / `{colors.surface-muted}` 5.25，深色容器 7.75 / 布局 8.37 / 选中面 7.20。**与 `colorWarning` 分工**：后者管警告图标 / 状态徽标等**面与图标**；状态徽标仍按 `status-badge` 用 `{colors.warning}`，不换成这个文字色。**frontmatter 的 `warning-text` 是通用语义槽（取 `{colors.warning}`），与 `--error-text` 同理：本页用实测的 `--warning-text`，不消费前者。**
 
@@ -520,7 +520,7 @@ components:
 
 ## Components
 
-分层原则：**能用 antd 组件的地方不造第二套**（按钮/输入框/卡片/空态/提示全部用 antd），自绘只保留 antd 语义不匹配的浮层（右键菜单 / 轻量 Popover）与业务组件。**受控弹窗已换芯 antd `Modal`（2026-11）**——`components/ui/dialog.tsx` 只保留 API 壳与几何钉子，焦点与叠层语义交给 antd，见 `dialog`。
+分层原则：**能用 antd 组件的地方不造第二套**（按钮/输入框/卡片/空态/提示全部用 antd），自绘只保留 antd 语义不匹配的浮层（轻量 Popover）与业务组件。**受控弹窗已换芯 antd `Modal`（2026-11）**——`components/ui/dialog.tsx` 只保留 API 壳与几何钉子，焦点与叠层语义交给 antd，见 `dialog`。**行右键菜单已换芯 antd `Dropdown`（2026-12）**——不再保留自绘右键菜单浮层，见 `row-context-menu`。
 
 **描边与阴影的契约（prose 承载）**：DESIGN.md 规范的组件子 token 白名单只有 `backgroundColor/textColor/typography/rounded/padding/size/height/width`，`border`/`shadow` 写进 frontmatter 会被 lint 判为非法键——因此描边与阴影在这一节用文字定稿，也是实现时的唯一依据：
 
@@ -554,13 +554,16 @@ components:
 
 ### 浮层与反馈
 
+**`row-context-menu`（行右键菜单，2026-12）** — **唯一实现 = `components/entity/row-context-menu.tsx`**，底层走 antd `Dropdown`（`trigger={["contextMenu"]}`）+ `Menu` items，视觉沿用 antd `Dropdown` / `Menu` 默认样式与现有 `menu-item` 几何（32px 行高；不再自绘圆角、内距、阴影与打开/关闭监听）。7 个行界面共用（`RowContextMenu` 的 7 处调用：大纲树 / 设定树 / 地点 / 关联 / 伏笔 / 时间轴 / 参考资料）；菜单项 = 注入会话上下文、建立关联 + 调用点附加项（大纲树：推演边界标记、设为阅读进度），`source.name` 作为不可点分组标题；操作后自动关闭，`Esc` / 外部点击关闭菜单。
+
 **`dialog`（受控弹窗，换芯 antd `Modal`）** — **唯一实现 = `components/ui/dialog.tsx`**，内部壳是 antd `Modal`（`footer={null}` / `closable={false}`——右上关闭钮仍由我们自绘，四条关闭路径见 §设置页「AI 模型」的 `showCloseButton` 写法），**导出 API 与换芯前一致**（`Dialog` + `DialogContent` / `DialogHeader` / `DialogTitle` / `DialogDescription` / `DialogFooter`），**23 个调用点的 JSX 结构不变**。**适用的「取消 + 主提交」双按钮页脚单源 = `components/ui/dialog-action-footer.tsx` 的 `DialogActionFooter`**（12 个弹窗共用；`confirmState` 三态保留提交按钮既有语义：`loading` 仅 loading 绑定 `submitting`、`disabled` 仅 disabled 绑定、`both` 同时绑定；`cancelDisabled` 默认 true，仅新建人物与添加模型显式 false；`danger` 走危险主按钮；`submit` + `form` 支持跨表单提交；其他多按钮 / 自定义布局弹窗仍直接用 `DialogFooter`）。
 
 换芯买到的三件事与它们的**适用范围**：
 
 - **焦点陷阱**（`focusable.trap`）：浏览器实测 30 次 `Tab` 不出 `.ant-modal-wrap`（折返边界会有一帧落在 `body`，是 antd lock-focus 哨兵的正常行为）。
 - **关闭后焦点归还**在 antd 侧**不生效**：模态内容的聚焦早于它保存 `activeElement` 的 effect ⇒ 它存进 ref 的是模态内元素，关闭后焦点落回 `body`。因此本组件自己记——document 级 `focusin` 记住「最后一个在弹窗外获得焦点的元素」，在 `afterClose` **与卸载时各归还一次**（调用点有 `<Dialog open>` 常挂 与 `{open && <Dialog open>}` 两种形态，后者关闭 = 整棵子树卸载，不会触发 `afterClose`）。卸载路径带一道「本次实例真的打开过」的闸（`wasOpenRef`）：`<StrictMode>` 下常挂实例会挂载→卸载→再挂载跑一遍，没这道闸会在 dev 里每次挂载抢一次焦点；生产下切路由也会把焦点挪回壳里的导航。
-- **`Esc` 只关最顶层 —— 仅限 antd portal 栈内的浮层**（rc-dialog 的 `onEsc({ top })`：`@rc-component/dialog/es/DialogWrap.js` 把 `top` 交给 `@rc-component/portal` 的栈）。**自绘 `popover` / 右键菜单仍是各自的 `window` `keydown`**，而 `stopPropagation` 拦不住同一 target 上的其他监听 ⇒ **弹窗 + Popover（或右键菜单）同时打开时，按一次 `Esc` 仍会关掉两个**。这是已知残留，收口前不得把本条目当成全局承诺。
+- **`Esc` 只关最顶层 —— 仅限 antd portal 栈内的浮层**（rc-dialog 的 `onEsc({ top })`：`@rc-component/dialog/es/DialogWrap.js` 把 `top` 交给 `@rc-component/portal` 的栈）。**自绘 `popover` 仍是自己的 `window` `keydown`**，而 `stopPropagation` 拦不住同一 target 上的其他监听 ⇒ **弹窗 + Popover 同时打开时，按一次 `Esc` 仍会关掉两个**。这是已知残留，收口前不得把本条目当成全局承诺。
+- **右键菜单已改走 antd `Dropdown`**：`RowContextMenu` 统一用 `Dropdown` + `Menu` items，`components/ui/context-menu.tsx` 不再存在；行右键菜单不再属于自绘浮层例外。
 - **关闭前的脏确认归调用点（2026-12）**：`canCloseConfirm` 只表达「在途不可关」，**不表达「有未保存草稿」**——持有脏表单的调用点必须在 `onOpenChange` 里先 `confirm`，且 `Esc` / 遮罩 / 「取消」三条路走**同一个**关闭函数（先例 = 伏笔编辑弹窗）；在途与脏分别判，不合并成一个布尔。
 
 **几何与内容层的钉子**（不钉就是静默错位）：
@@ -587,7 +590,7 @@ components:
 
 **`long-task`（长任务反馈，2026-11）** — 导出 / 导入 / 备份 / 云推拉四处都是**单次请求、无服务端进度**，统一三件：① 在途文案带对象与动词（「正在导出《书名》…」）；② 超过 `LONG_TASK_ELAPSED_HINT_MS` 追加已用时（`hooks/use-elapsed-seconds.ts`）；③ 在途禁连点、禁关闭，失败 toast 带对象名。**不做百分比、不做阶段动画**——客户端没有中间态可观测，造假进度第二次就会被识破；要真进度就得把端点改成任务化 + 轮询（单独立项）。
 
-**`command-palette`（跨域检索面板，2026-12）** — **唯一实现 = `components/search/command-palette.tsx`**；`AppShell` 在**小说工作区**注册 `Cmd/Ctrl+K`（判定单源 = `lib/command-palette.ts` 的 `isCommandPaletteShortcut`，可编辑区判定复用 `lib/panel-shortcuts.ts` 已导出的 `isEditableShortcutTarget`；练习工作区不注册——端点挂 `requireKind("novel")`，否则两组会一起 400）。形态 = `Dialog`（`DialogContent width="xl"`）+ 顶部 `Input`（自动聚焦、可清空）+ 三组结果（`结构` / `正文` / `创作要素`）+ 底部一行 `caption-text`（↑↓ 选择 · Enter 打开 · Esc 关闭）；↑↓ 恒 `preventDefault` 并移动**结果选中项**，不移动输入框光标。**结构组**（卷 / 章 / 场）由已加载的大纲树本地匹配（`matchOutlineNodes`，**不请求**），打开即出；**正文 / 创作要素**两组走 `GET /api/v1/search`（`SEARCH_DEBOUNCE_MS` 防抖；空查询不发请求），按返回序。每组最多 8 条（结构组 = `OUTLINE_SEARCH_LIMIT`，服务端组 = 请求 `limit`），超出只显示「共 N 条」、不做翻页。**结构组与正文组不互相去重**：同一章可以同时出现（结构行给位置、正文行给片段），两组的「共 N 条」各自是本组命中总数。**跳转先过离开守卫**：选中 → `confirmLeave()`（同一动作只问一次；取消则面板保持打开、选中不变）→ `navigate()` → 关闭。落点：章 → `#/writing/:id`、卷 / 场 → `#/outline/:id`、实体 → `entityDetailPath(type,id)`；不写持久化状态。**可编辑区一律不抢键**（与 `Mod+B` 同口径，**不依赖**编辑器内部绑定是否与它的链接工具条文案一致）。**空查询**只显示一句引导、不渲染空分组；**请求失败**只在该组内给一行错误与重试，不砸掉结构组。本次不补 `role="listbox"` / `aria-activedescendant`，与树行 / 右键菜单同属「仅鼠标路径」。面板**不替代**页内搜索（定位型 / 过滤型归各自页面），也不承载「搜到正文后批量操作」。键位登记于设置页「快捷键」清单（`lib/shortcuts.ts`，唯一数据源）。
+**`command-palette`（跨域检索面板，2026-12）** — **唯一实现 = `components/search/command-palette.tsx`**；`AppShell` 在**小说工作区**注册 `Cmd/Ctrl+K`（判定单源 = `lib/command-palette.ts` 的 `isCommandPaletteShortcut`，可编辑区判定复用 `lib/panel-shortcuts.ts` 已导出的 `isEditableShortcutTarget`；练习工作区不注册——端点挂 `requireKind("novel")`，否则两组会一起 400）。形态 = `Dialog`（`DialogContent width="xl"`）+ 顶部 `Input`（自动聚焦、可清空）+ 三组结果（`结构` / `正文` / `创作要素`）+ 底部一行 `caption-text`（↑↓ 选择 · Enter 打开 · Esc 关闭）；↑↓ 恒 `preventDefault` 并移动**结果选中项**，不移动输入框光标。**结构组**（卷 / 章 / 场）由已加载的大纲树本地匹配（`matchOutlineNodes`，**不请求**），打开即出；**正文 / 创作要素**两组走 `GET /api/v1/search`（`SEARCH_DEBOUNCE_MS` 防抖；空查询不发请求），按返回序。每组最多 8 条（结构组 = `OUTLINE_SEARCH_LIMIT`，服务端组 = 请求 `limit`），超出只显示「共 N 条」、不做翻页。**结构组与正文组不互相去重**：同一章可以同时出现（结构行给位置、正文行给片段），两组的「共 N 条」各自是本组命中总数。**跳转先过离开守卫**：选中 → `confirmLeave()`（同一动作只问一次；取消则面板保持打开、选中不变）→ `navigate()` → 关闭。落点：章 → `#/writing/:id`、卷 / 场 → `#/outline/:id`、实体 → `entityDetailPath(type,id)`；不写持久化状态。**可编辑区一律不抢键**（与 `Mod+B` 同口径，**不依赖**编辑器内部绑定是否与它的链接工具条文案一致）。**空查询**只显示一句引导、不渲染空分组；**请求失败**只在该组内给一行错误与重试，不砸掉结构组。本次不补 `role="listbox"` / `aria-activedescendant`，与树行同属「仅鼠标路径」。面板**不替代**页内搜索（定位型 / 过滤型归各自页面），也不承载「搜到正文后批量操作」。键位登记于设置页「快捷键」清单（`lib/shortcuts.ts`，唯一数据源）。
 
 ### 写作面（工具条 / 专注模式）
 
@@ -1179,7 +1182,7 @@ components:
 - **不要让 `:root` 的语义变量失去 `--ant-*` 来源**：`cssVar.key` 与 `index.html` 的 `<html class>` 必须同值（见 §Colors 踩坑段），否则全站语义色集体失效
 - 长任务的「进行中」只用真信号（在途禁用 + 已用时），不编阶段进度、不做假进度条
 - 不用阴影、渐变、彩色 focus 环、卡片 hover 抬升
-- 不引入第二套组件系统（图标只有 `@ant-design/icons`、提示只有 antd `message`、按钮/输入只有 antd）；自绘只限 antd 无对应语义的浮层（右键菜单 / 轻量 Popover）、业务组件与 `app-mark` / `panel-toggle-icon`（品牌标记与面板开关图标；后者只服务面板开关，不扩散到树行 / accordion / 章节导航）。**弹窗不再是自绘例外**：受控弹窗已换芯 antd `Modal`（见 §Components `dialog`）
+- 不引入第二套组件系统（图标只有 `@ant-design/icons`、提示只有 antd `message`、按钮/输入只有 antd）；自绘只限 antd 无对应语义的浮层（轻量 Popover）、业务组件与 `app-mark` / `panel-toggle-icon`（品牌标记与面板开关图标；后者只服务面板开关，不扩散到树行 / accordion / 章节导航）。**弹窗不再是自绘例外**：受控弹窗已换芯 antd `Modal`（见 §Components `dialog`）；**行右键菜单不再是自绘例外**：已换芯 antd `Dropdown`（见 §Components `row-context-menu`）
 - 不用胶囊形按钮；不把彩色用于大面背景或正文（**唯一例外 = 用户自选的写作面纸张**：2 档低饱和纸色，默认仍为 `{colors.canvas}`）
 - 不在页面里另起一套「刷新中」布尔（单源 = §Components `active-loads`）；也不把写操作的 `saving` / `busy` 混进它
 

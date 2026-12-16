@@ -259,3 +259,36 @@
 **任务卡拆分与排序口径**：死代码 / 客户端测试整理（单文件族拆卡，practice↔free 单列）/ 其他包测试低风险整理（按 tools、db、server 拆卡，互不触文件可并行）/ 跨层去重（独立审批卡，按 tools、server 拆卡，依赖对应低风险整理卡或独立范围）/ 后端/共享生产（按 db→tools→server→shared 上游顺序或分卡，重复 import 合并置后）/ 客户端生产（按 `HookPanel`、`Deduction`、`Timeline`、`cloud-conflict-dialog`、`analysis-config-panel` 拆小卡，触碰同一文件与守卫的串行）/ 收口卡（全量串行测试 + 文档登记）。一卡一 commit，验收按 §10 口径（跨层去重按 §11 覆盖矩阵补充）；并行派工必须临时 worktree + fresh context + 每 cwd 一写者。
 
 **落地结果（2026-12-16）**：本轮无损/低风险收口全部完成，无逐卡回滚。`git diff --numstat f5e26255..HEAD -- 'packages/*/src/**'` = **236 文件，+2,474 / -6,459 = 净减 3,985 行**；按 §11 基线 160,730 行计实际落地行 156,745 行（**≈2.48%**），距 3%（4,822 行）仍差 **837 行**。实际超出本节预估区间（1,780–2,690）主要来自跨包重复 import 合并（151 文件 / 197 组，990→197 行，净减 793 行）与跨层测试去重（tools + server 净减 909 行），均未重开 §5/§9 已否决项、未删功能/公开 API/测试覆盖、未新增依赖或 CI。**§9「3% 不可达」的裁定维持**：剩余 837 行缺口在已测量并否决的路径之外不存在无损来源。
+
+## 12. 2026-12 再调研与 3% 收口口径（2026-12-16）
+
+**基线复核**：`packages/*/src` 的 `*.ts` / `*.tsx` / `*.css` 按 §11 的含末行计数口径 = **156,745 行 / 1,013 文件**（生产 75,715 + test-support 1,017 / 测试 79,594 / CSS 419；严格 `wc -l` 因 169 个文件末行无换行得 156,576），与 §11 落点一致；旧基线 160,730 → 已减 3,985 行（≈2.48%），**3% 缺口 = 837 行**。若按当前总量重新计算 3% 则需再减约 4,702 行（目标 152,043 行），在不动功能/不大规模删测的前提下不可达。分母仍为 `packages/*/src` 的上述三类文件（含空行；`scripts/`、`docs/` 不计入）；注释已归零、仅余白名单，可减 ≈ 0。
+
+**复核结论**：
+
+- `knip --include-entry-exports` 仍只有 1 个未用运行时导出 + 38 个未用导出类型（≈42 行，属公开包 API 收紧），未发现新的零引用生产模块；缺陷/守卫测试里的 `// 我的网关` 等位于模板字符串内，不是注释。
+- 外部工具（`fallow` / `jscpd` / `vitest-dedup`）仅作只读审计、不新增长期门禁或 CI；其输出量的是覆盖行/候选，不是净可删行。
+- `SearchableSelect`（本轮实测 125 行；§11 曾记 126 行）仍只有 `setting-rail.tsx` 一个调用点，替换 antd `Select` 的收益（约 50–115 行）伴随交互与测试契约变化；`Modal.focusable` 已在 `dialog.tsx` 使用，手写焦点归还仍为实现契约，不计为可替换收益。
+- 外部案例（Hermes / OpenAI 维护实验）的大幅减量依赖删死码、删实验、缩注释或减少测试，且 Hermes 记录了测试未捕获的约 65 处语义回归；不构成本仓“无行为变更”路径的依据。
+
+**本轮候选池（静态估算，非承诺；每卡按 HEAD 复验并以 `git diff --numstat` 实测为准）**：
+
+| 池 | 已核实证据 | 预计净减 | 边界 |
+| :--- | :--- | ---: | :--- |
+| ContextMenu → antd `Dropdown` | `components/ui/context-menu.tsx` 176 行、其测试 48 行；两个生产消费方 = `entity/row-context-menu.tsx`（75 行，服务 7 个行界面）+ `pages/Outline.tsx` 的 `extraItems`；antd 6.6.2 支持 `trigger: ["contextMenu"]` | 80–130 | 采用 antd 默认菜单样式；需同步 `docs/ui/DESIGN.md`、守卫与浏览器像素 |
+| Dashboard 打开/创建 handler 收敛 | `pages/Dashboard.tsx` 四段同形 `setSubmitting / try / catch describeOpenError / finally` | 15–30 | 单文件、行为不变 |
+| practice sample↔piece 镜像 | `db/queries/practice.ts` 与 `server/routes/practice.ts` 成对函数同形 | 15–25 | 泛型化若吃掉收益或净减 ≤ 0 则回滚 |
+| 大测试文件同文件 helper | server `routes/chat.test.ts`、`routes/project.test.ts`；client `stores/chat.test.ts`、`components/chat/chat-panel.test.tsx` 的重复环境/响应构造；断言字面量不隐藏进 helper | 120–200 | 仅同文件；须保持每个 `expect` 序列等价 |
+| `client/lib/api.test.ts` 表化 | 约 1,387 行 / 101 个 `it`；只表化同形的“调用→断言请求 url/method/body+标量解析”行，响应字段映射测试保持显式 | 100–180 | 表格行保留完整请求/响应对象，不省字段 |
+| 残留协议 it 块表化 | 本轮按 HEAD 粗筛 82 块 / 1,331 行（project-delete / manuscript / cloud-remote-books / backup / practice / deduction-drafts / deduction；口径较 §9 的 64 块 / 1,235 行宽，最终以 §8 合格块门槛复核为准）；`status/code/msg/fields` 一字段一行 | 80–150 | 只处理块均 ≥12 行的合格块；表壳与导入成本计入 |
+| 非 client `test-support` 同形 helper | 已确认 tools `seedChapterText` 两份逐字同形（每份约 9 行）；agent `makeUsage` / `assistantEntry`、server `stubDav` / `makeProject` 等同名族参数或语义不同，不合并；客户端 `character-detail` / `delta-create` / `proposal` 候选逐块核对后语义不同，不列为删除项 | 0–40 | 只合并逐字同形且净减为正的项；新增模块同步登记 `docs/design/build.md` |
+
+**风险与合计估算**：上述 P1 池合计约 **410–755 行**（删除/改写后扣除表壳、import、helper 本体），低于 837 行缺口；缺口约 **82–427 行**。按决策 1，P1 实测不足时停止并单独报批一个 P3 项，不在本轮自行重开。
+
+**本轮决策（讨论确认）**：
+
+1. 目标口径 = A：沿用旧基线 160,730 行，补齐 **837 行**；只做 P1 无损/低风险候选池；实测不足时不自行重开 P3，停下并单独报批一个 P3 项。
+2. 本轮唯一契约变更项 = **ContextMenu → antd `Dropdown`**，且采用 antd 默认菜单视觉（对齐现有 `menu-item` 几何，不覆写旧自绘外观）；同步改 `docs/ui/DESIGN.md` 的“右键菜单属自绘例外”与 Esc 残留说明；实现后整页重载浏览器核像素并验证 Esc 行为。
+3. 本轮排除：`SearchableSelect` → antd `Select`、vitest globals（本轮按 HEAD 复核：421 个测试文件各 1 行 import，毛量约 421 行，取代 §5 的约 500–800 估算；代价是改显式 import 风格/类型保障）、跨层重复测试删除、公开包导出收紧、`scripts/`、注释/空行压缩。上述均已否决或需单独审批。
+4. 验证口径：每卡先 `pnpm -r build`（改 shared/db/tools 后必须），再 `pnpm typecheck`、对应包测试、`pnpm lint`；UI 卡整页重载浏览器核像素；按文件清单 `git diff --numstat` 计净减，单卡净减 ≤0 或行为/视觉回归则回滚；收口卡跑全量串行 `pnpm -r --workspace-concurrency=1 test`。
+5. 外部调研参考：Hermes 重构（https://nousresearch.com/refactoring-hermes-with-1393-agents ）、OpenAI 维护实验（https://developers.openai.com/blog/maintaining-software-with-the-gpt-6-family ，直接抓取受限）、antd Dropdown 文档（https://ant.design/components/dropdown ）。
