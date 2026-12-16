@@ -1,5 +1,4 @@
-import type { Db } from "../connection.js";
-import type { Migration } from "./index.js";
+import { simpleMigration } from "./migration-factory.js";
 
 const DECOMPOSE_TABLES_DDL = `
 CREATE TABLE IF NOT EXISTS decompose_jobs (
@@ -28,11 +27,6 @@ CREATE TABLE IF NOT EXISTS decompose_batches (
 )
 `;
 
-const migration009: Migration = {
-  version: 9,
-  up(db: Db) {
-    db.exec(DECOMPOSE_TABLES_DDL);
-  },
-};
+const migration009 = simpleMigration(9, DECOMPOSE_TABLES_DDL);
 
 export default migration009;

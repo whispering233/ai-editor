@@ -1,5 +1,4 @@
-import type { Db } from "../connection.js";
-import type { Migration } from "./index.js";
+import { simpleMigration } from "./migration-factory.js";
 
 const PRACTICE_TABLES_DDL = `
 CREATE TABLE IF NOT EXISTS practice_targets (
@@ -23,11 +22,6 @@ CREATE TABLE IF NOT EXISTS practice_samples (
 );
 `;
 
-const migration012: Migration = {
-  version: 12,
-  up(db: Db) {
-    db.exec(PRACTICE_TABLES_DDL);
-  },
-};
+const migration012 = simpleMigration(12, PRACTICE_TABLES_DDL);
 
 export default migration012;

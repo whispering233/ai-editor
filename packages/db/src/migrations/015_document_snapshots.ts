@@ -1,5 +1,4 @@
-import type { Db } from "../connection.js";
-import type { Migration } from "./index.js";
+import { simpleMigration } from "./migration-factory.js";
 
 const DOCUMENT_SNAPSHOTS_DDL = `
 CREATE TABLE IF NOT EXISTS document_snapshots (
@@ -14,11 +13,6 @@ CREATE TABLE IF NOT EXISTS document_snapshots (
 CREATE INDEX IF NOT EXISTS idx_document_snapshots_owner ON document_snapshots (owner_kind, owner_id, seq);
 `;
 
-const migration015: Migration = {
-  version: 15,
-  up(db: Db) {
-    db.exec(DOCUMENT_SNAPSHOTS_DDL);
-  },
-};
+const migration015 = simpleMigration(15, DOCUMENT_SNAPSHOTS_DDL);
 
 export default migration015;

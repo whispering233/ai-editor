@@ -1,4 +1,5 @@
 import { Type, type Static } from "typebox";
+import { strictObject } from "./helpers.js";
 
 export const MAX_SEARCH_QUERY_CHARS = 128;
 
@@ -8,13 +9,10 @@ export const MAX_SEARCH_RESULT_COUNT = 10;
 
 export const MAX_SEARCH_SUMMARY_CHARS = 2000;
 
-export const webSearchArgsSchema = Type.Object(
-  {
-    query: Type.String({ minLength: 1, maxLength: MAX_SEARCH_QUERY_CHARS }),
-    count: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_SEARCH_RESULT_COUNT })),
-  },
-  { additionalProperties: false },
-);
+export const webSearchArgsSchema = strictObject({
+  query: Type.String({ minLength: 1, maxLength: MAX_SEARCH_QUERY_CHARS }),
+  count: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_SEARCH_RESULT_COUNT })),
+});
 
 export type WebSearchArgs = Static<typeof webSearchArgsSchema>;
 

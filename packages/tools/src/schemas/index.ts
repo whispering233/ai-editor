@@ -1,6 +1,6 @@
-import { Type } from "typebox";
+import { strictObject } from "./helpers.js";
 
-export const getDeductionMarksArgsSchema = Type.Object({}, { additionalProperties: false });
+export const getDeductionMarksArgsSchema = strictObject({});
 
 export * from "./entity.js";
 export * from "./deduction.js";

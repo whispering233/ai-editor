@@ -1,5 +1,4 @@
-import type { Db } from "../connection.js";
-import type { Migration } from "./index.js";
+import { simpleMigration } from "./migration-factory.js";
 
 const DOCUMENT_RECORDS_DDL = `
 CREATE TABLE IF NOT EXISTS document_records (
@@ -13,11 +12,6 @@ CREATE TABLE IF NOT EXISTS document_records (
 )
 `;
 
-const migration008: Migration = {
-  version: 8,
-  up(db: Db) {
-    db.exec(DOCUMENT_RECORDS_DDL);
-  },
-};
+const migration008 = simpleMigration(8, DOCUMENT_RECORDS_DDL);
 
 export default migration008;

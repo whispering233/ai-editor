@@ -1,5 +1,4 @@
-import type { Db } from "../connection.js";
-import type { Migration } from "./index.js";
+import { simpleMigration } from "./migration-factory.js";
 
 const ANNOTATION_TABLES_DDL = `
 CREATE TABLE IF NOT EXISTS annotation_records (
@@ -13,11 +12,6 @@ CREATE TABLE IF NOT EXISTS annotation_records (
   updated_at TEXT NOT NULL
 );`;
 
-const migration017: Migration = {
-  version: 17,
-  up(db: Db) {
-    db.exec(ANNOTATION_TABLES_DDL);
-  },
-};
+const migration017 = simpleMigration(17, ANNOTATION_TABLES_DDL);
 
 export default migration017;

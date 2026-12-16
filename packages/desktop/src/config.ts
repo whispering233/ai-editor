@@ -66,6 +66,13 @@ export function readDesktopConfig(file: string): DesktopConfig | null {
   }
 }
 
+function writeJsonAtomic(file: string, payload: unknown): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, "utf-8");
+  renameSync(tmp, file);
+}
+
 export function writeDesktopConfig(file: string, patch: DesktopConfigPatch): void {
   const current = readDesktopConfig(file);
   const next: DesktopConfig = {
@@ -73,10 +80,7 @@ export function writeDesktopConfig(file: string, patch: DesktopConfigPatch): voi
     zoom: patch.zoom ?? current?.zoom ?? 1,
     window: patch.window !== undefined ? patch.window : (current?.window ?? null),
   };
-  mkdirSync(dirname(file), { recursive: true });
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, "utf-8");
-  renameSync(tmp, file);
+  writeJsonAtomic(file, next);
 }
 
 export interface LibraryMarker {
@@ -87,9 +91,6 @@ export interface LibraryMarker {
 export function writeLibraryMarker(root: string, at: Date = new Date()): void {
   const file = libraryMarkerPath(root);
   if (existsSync(file)) return;
-  mkdirSync(dirname(file), { recursive: true });
   const marker: LibraryMarker = { app: "ai-editor", createdAt: at.toISOString() };
-  const tmp = `${file}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(marker, null, 2)}\n`, "utf-8");
-  renameSync(tmp, file);
+  writeJsonAtomic(file, marker);
 }

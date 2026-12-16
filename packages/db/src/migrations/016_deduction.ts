@@ -1,5 +1,4 @@
-import type { Db } from "../connection.js";
-import type { Migration } from "./index.js";
+import { simpleMigration } from "./migration-factory.js";
 
 const DEDUCTION_TABLES_DDL = `
 CREATE TABLE IF NOT EXISTS deduction_sessions (
@@ -31,11 +30,6 @@ CREATE TABLE IF NOT EXISTS deduction_drafts (
 );
 `;
 
-const migration016: Migration = {
-  version: 16,
-  up(db: Db) {
-    db.exec(DEDUCTION_TABLES_DDL);
-  },
-};
+const migration016 = simpleMigration(16, DEDUCTION_TABLES_DDL);
 
 export default migration016;

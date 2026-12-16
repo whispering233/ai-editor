@@ -1,5 +1,4 @@
-import type { Db } from "../connection.js";
-import type { Migration } from "./index.js";
+import { simpleMigration } from "./migration-factory.js";
 
 const WRITING_STATS_DDL = `
 CREATE TABLE IF NOT EXISTS writing_stats_daily (
@@ -9,11 +8,6 @@ CREATE TABLE IF NOT EXISTS writing_stats_daily (
 );
 `;
 
-const migration014: Migration = {
-  version: 14,
-  up(db: Db) {
-    db.exec(WRITING_STATS_DDL);
-  },
-};
+const migration014 = simpleMigration(14, WRITING_STATS_DDL);
 
 export default migration014;
