@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { upsertDocument, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
+import { writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { runGetDeductionMarks } from "./deduction.js";
-import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
+import { tempToolFixture, softDeleteNode, seedChapterText } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-deduction-");
 
@@ -63,16 +63,6 @@ function seedProject(deductionNodes?: string[]): void {
   });
 }
 
-function seedChapterText(chapterId: string, text: string): void {
-  upsertDocument(temp.db, {
-    ownerKind: "chapter",
-    ownerId: chapterId,
-    content: JSON.stringify([{ type: "paragraph", content: [{ type: "text", text }] }]),
-    contentText: text,
-    now: T0,
-  });
-}
-
 describe("get_deduction_marks", () => {
   beforeEach(() => {
     writeOutlineFile(temp.dir, seedOutlineTree());
@@ -101,9 +91,9 @@ describe("get_deduction_marks", () => {
   });
 
   it("written_chapters：只数中间章中正文投影非空的章（两端标记写了正文也不算）", () => {
-    seedChapterText("ch-1", "起点章正文");
-    seedChapterText("ch-2", "中间章正文");
-    seedChapterText("ch-4", "终点章正文");
+    seedChapterText(temp.db, { chapterId: "ch-1", text: "起点章正文", now: T0 });
+    seedChapterText(temp.db, { chapterId: "ch-2", text: "中间章正文", now: T0 });
+    seedChapterText(temp.db, { chapterId: "ch-4", text: "终点章正文", now: T0 });
     seedProject(["ch-1", "ch-4"]);
     const result = runGetDeductionMarks(temp.ctx);
     expect(result.spans[0].chapter_count).toBe(2);
