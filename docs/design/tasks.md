@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T01 server 路由测试 kit 收编
-- **目标**：server 路由测试的重复装配归到 `packages/server/src/test-support/**`：三份同型 `api<T>` 归一为 2 参 helper（`api(handle, { method, path, body })`）、`buildApp` / `openProject` / `tree` / `emptyOutline` 等通用装配收编、`project.test.ts` / `backup.test.ts` / `chat.test.ts` 的重复 setup 与 one-off 错误断言表格化（复用既有 `http-error-table`）；`expectKeys` 属断言本体留在原文件。测试集合与断言语义不变，预计净减 ≈700 行
-- **改动范围**：`packages/server/src/**/*.test.ts`、`packages/server/src/test-support/**`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-server test` 绿（Windows 既有红按 `build.md`「本地开发」排除）
-  2. 计量面 `git diff --numstat`（仅 `packages/*/src/**` 的 ts/tsx/css/mjs）删减行数 ≥ 新增行数，贴原始汇总行
-  3. `vitest --reporter=json` 的 `numTotalTests` 不降、`numPendingTests` 不增；全仓无新增 `.only` / `.skip` / `it.todo`；新 harness 导出 ≤2 个参数
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/build.md`「测试装配（test-support）」「本地开发」
-
 ### T02 tools/db 测试夹具收编
 - **目标**：tools/db 的本地夹具收进各包 `src/test-support/**`：`seedProjectConfig` / `seedOutlineTree` / `seedBase` / `seedEntityRow` / `legacyDb` 等；迁移 factory 仅收编建表 / 已幂等形状（带 `hasColumn` 早退的迁移保留守卫）；断言与夹具数据形状不变，预计净减 ≈575 行
 - **改动范围**：`packages/tools/src/**/*.test.ts`、`packages/tools/src/test-support/**`、`packages/db/src/**/*.test.ts`、`packages/db/src/test-support/**`
@@ -95,7 +84,7 @@
 ### T09 终局实测对账
 - **目标**：全仓计量面（`packages/*/src/**` 的 ts/tsx/css/mjs）相对 `7d4e8394` 净减 ≤ −4,634 行（= 154,459 的 3%）；未达则附差额与候选处置（拼接整形 316 / 迁移 DDL 复用 102 / `z.infer` 100）请示
 - **改动范围**：无生产改动（只读核对）
-- **依赖**：T01, T02, T03, T04, T05, T06, T07, T08
+- **依赖**：T02, T03, T04, T05, T06, T07, T08
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；七个包 `pnpm --filter <包名> test` 绿（Windows 既有红按 `build.md`「本地开发」排除）
   2. 计量面净减 ≤ −4,634，贴 `git diff --numstat` 汇总与基线 154,459
