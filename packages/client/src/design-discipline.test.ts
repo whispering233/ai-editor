@@ -175,7 +175,6 @@ const ERROR_TEXT_ALLOW = [
   "components/ui/error-banner.tsx",
   "components/feedback/FeedbackHost.tsx",
   "components/delta/compute-preview.tsx",
-  "components/ui/context-menu.tsx",
   "components/feedback/ErrorBoundary.tsx",
 ];
 

@@ -29,7 +29,6 @@ import {
 } from "../hooks/use-outline-rail";
 import OutlineDetail from "./OutlineDetail";
 import { RowContextMenu } from "@/components/entity/row-context-menu";
-import { ContextMenuItem } from "@/components/ui/context-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoProjectEmpty } from "@/components/ui/no-project-empty";
 import { skeletonClass } from "@/lib/styles";
@@ -1085,21 +1084,23 @@ function OutlineRail({
               source={{ type: "outline_node", id: node.id, name: node.title, nodeType: node.type }}
               onCreated={() => useUiStore.getState().notifyDataChanged()}
               extraItems={
-                isDeductionMarkHost(node.type) ? (
-                  <>
-                    <ContextMenuItem onClick={() => void handleToggleDeduction(node)}>
-                      <BranchesOutlined className="text-sm" />
-                      {deductionMenuLabel(deductionMark !== undefined)}
-                    </ContextMenuItem>
-                    <ContextMenuItem
-                      disabled={isCurrent}
-                      onClick={() => void handleSetCurrentPosition(node)}
-                    >
-                      <AimOutlined className="text-sm" />
-                      设为阅读进度
-                    </ContextMenuItem>
-                  </>
-                ) : undefined
+                isDeductionMarkHost(node.type)
+                  ? [
+                      {
+                        key: "deduction-mark",
+                        icon: <BranchesOutlined />,
+                        label: deductionMenuLabel(deductionMark !== undefined),
+                        onClick: () => void handleToggleDeduction(node),
+                      },
+                      {
+                        key: "set-current-position",
+                        icon: <AimOutlined />,
+                        label: "设为阅读进度",
+                        disabled: isCurrent,
+                        onClick: () => void handleSetCurrentPosition(node),
+                      },
+                    ]
+                  : undefined
               }
               trigger={<div {...rowProps} />}
             >
