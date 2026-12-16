@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 tools/db 测试夹具收编
-- **目标**：tools/db 的本地夹具收进各包 `src/test-support/**`：`seedProjectConfig` / `seedOutlineTree` / `seedBase` / `seedEntityRow` / `legacyDb` 等；迁移 factory 仅收编建表 / 已幂等形状（带 `hasColumn` 早退的迁移保留守卫）；断言与夹具数据形状不变，预计净减 ≈575 行
-- **改动范围**：`packages/tools/src/**/*.test.ts`、`packages/tools/src/test-support/**`、`packages/db/src/**/*.test.ts`、`packages/db/src/test-support/**`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-tools test` 与 `pnpm --filter @whispering233/ai-editor-db test` 绿
-  2. 计量面 `git diff --numstat`（同上口径）删减行数 ≥ 新增行数，贴原始汇总行
-  3. `vitest --reporter=json` 的 `numTotalTests` 不降、`numPendingTests` 不增；无新增 `.only` / `.skip` / `it.todo`
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/build.md`「测试装配（test-support）」
-
 ### T03 shared/client 表驱动与 client 共享夹具
 - **目标**：`shared/src/types/api.test.ts` 拒绝断言表格化、`client/src/lib/api.test.ts` 错误用例表化、`stores/chat.test.ts` 与 `chat-panel.test.tsx` 夹具工厂化、三页面壳与练习/自由练习平行用例 `describe.each`；新建 `packages/client/src/test-fixtures.tsx`（≤80 行、零注释）只收：9 份 `function renderHtml`（统一剥 `<!--[^>]*-->`，逐站点断言不变）、2 份 `stubRailStorage`（key 由调用点传、width `number | null`）、`ProjectConfig` 基础对象（19 文件 32 处）。预计净减 ≈1,320 行
 - **改动范围**：`packages/shared/src/types/api.test.ts`、`packages/client/src/**/*.test.*`、新建 `packages/client/src/test-fixtures.tsx`
@@ -84,7 +73,7 @@
 ### T09 终局实测对账
 - **目标**：全仓计量面（`packages/*/src/**` 的 ts/tsx/css/mjs）相对 `7d4e8394` 净减 ≤ −4,634 行（= 154,459 的 3%）；未达则附差额与候选处置（拼接整形 316 / 迁移 DDL 复用 102 / `z.infer` 100）请示
 - **改动范围**：无生产改动（只读核对）
-- **依赖**：T02, T03, T04, T05, T06, T07, T08
+- **依赖**：T03, T04, T05, T06, T07, T08
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；七个包 `pnpm --filter <包名> test` 绿（Windows 既有红按 `build.md`「本地开发」排除）
   2. 计量面净减 ≤ −4,634，贴 `git diff --numstat` 汇总与基线 154,459
