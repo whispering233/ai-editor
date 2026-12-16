@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
-import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
+import { getUserVersion, SCHEMA_VERSION } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { entityCount, tableStructure, tempDb, seedEntityRow } from "../test-support/index.js";
+import { entityCount, legacyDbAt, tableStructure, tempDb, seedEntityRow } from "../test-support/index.js";
 
 const T1 = "2026-12-01T10:00:00Z";
 
@@ -12,22 +12,18 @@ let db: Db;
 const temp = tempDb("ai-editor-db-migration-017-");
 
 function createV16Db(path: string): Db {
-  const d = temp.track(openDatabase(path));
-  d.exec("DROP TABLE IF EXISTS annotation_records;");
-  seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 });
-  setUserVersion(d, 16);
-  return d;
+  return legacyDbAt(temp, {
+    path,
+    version: 16,
+    exec: ["DROP TABLE IF EXISTS annotation_records"],
+    seed: (d) => seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 }),
+  });
 }
-
-beforeEach(() => {
-  db = temp.open();
-});
 
 describe("迁移 017（v16 → v17：段落批注表）", () => {
   it("空库路径与迁移路径建出的 annotation_records 结构逐项一致", () => {
     const fresh = temp.track(openDatabase(join(temp.dir, "fresh.db")));
     const migratedPath = join(temp.dir, "migrated.db");
-    closeDatabase(db);
     db = createV16Db(migratedPath);
     try {
       expect(tableStructure(db, "annotation_records").columns).toEqual([]);
@@ -42,5 +38,4 @@ describe("迁移 017（v16 → v17：段落批注表）", () => {
       closeDatabase(fresh);
     }
   });
-
 });

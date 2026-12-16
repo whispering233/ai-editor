@@ -7,7 +7,7 @@ import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { ensureSchemaCompatible, hasMigrationPath, runMigrations, snapshotDbFile } from "../queries/migration.js";
 import { OUTLINE_FILE_NAME, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
-import { entityCount, tableNames, tableStructure, tempDb, type TableStructure, seedEntityRow } from "../test-support/index.js";
+import { entityCount, outlineSeed, tableNames, tableStructure, tempDb, type TableStructure, seedEntityRow } from "../test-support/index.js";
 import { MIGRATIONS, type Migration } from "./index.js";
 
 let db: Db;
@@ -32,10 +32,6 @@ function seedEntity(d: Db, id = "char-1"): void {
   seedEntityRow(d, { id, type: "character", name: "旧角色", time: "2026-08-01T00:00:00Z" });
 }
 
-function countEntities(d: Db): number {
-  return (d.prepare("SELECT COUNT(*) AS c FROM entities").get() as { c: number }).c;
-}
-
 beforeEach(() => {
   db = temp.open();
 });
@@ -57,13 +53,13 @@ describe("runMigrations（前向迁移）", () => {
     expect(cols.some((c) => c.name === "note")).toBe(true);
     const row = db.prepare("SELECT note FROM entities WHERE id = ?").get("char-1") as { note: string };
     expect(row.note).toBe("migrated");
-    expect(countEntities(db)).toBe(2);
+    expect(entityCount(db)).toBe(2);
     expect(snapshot).toMatch(/data\.db\.v0\.\d{8}T\d{6}\.\d{3}Z\.bak$/);
     expect(existsSync(snapshot!)).toBe(true);
     const snapDb = openDatabase(snapshot!);
     try {
       expect(getUserVersion(snapDb)).toBe(0);
-      expect(countEntities(snapDb)).toBe(1);
+      expect(entityCount(snapDb)).toBe(1);
     } finally {
       closeDatabase(snapDb);
     }
@@ -82,7 +78,7 @@ describe("runMigrations（前向迁移）", () => {
     const { applied } = runMigrations(db, { migrations: fakeMigrations, targetVersion: 2, dbPath: temp.dbPath });
     expect(applied.map((m) => m.version)).toEqual([1, 2]);
     expect(getUserVersion(db)).toBe(2);
-    expect(countEntities(db)).toBe(1);
+    expect(entityCount(db)).toBe(1);
   });
 });
 
@@ -105,7 +101,7 @@ describe("runMigrations 失败回滚（原子性）", () => {
     expect(getUserVersion(db)).toBe(1);
     const row = db.prepare("SELECT note FROM entities WHERE id = ?").get("char-1") as { note: string | null };
     expect(row.note).toBeNull();
-    expect(countEntities(db)).toBe(1);
+    expect(entityCount(db)).toBe(1);
     const snapFiles = readdirSync(temp.dir).filter((f) => /^data\.db\.v0\.\d{8}T\d{6}\.\d{3}Z\.bak$/.test(f));
     expect(snapFiles.length).toBeGreaterThan(0);
   });
@@ -173,15 +169,7 @@ const MIGRATED_TABLE_COLUMNS: Record<string, readonly string[]> = {
   writing_stats_daily: ["stat_date", "chars", "updated_at"],
   document_snapshots: ["seq", "owner_kind", "owner_id", "content", "char_count", "created_at"],
   deduction_sessions: ["id", "name", "anchor", "created_at", "updated_at"],
-  deduction_rounds: [
-    "id",
-    "session_id",
-    "parent_candidate_id",
-    "params",
-    "candidates",
-    "selected_candidate_id",
-    "created_at",
-  ],
+  deduction_rounds: ["id", "session_id", "parent_candidate_id", "params", "candidates", "selected_candidate_id", "created_at"],
   deduction_drafts: ["id", "name", "anchor", "chapters", "promoted_at", "created_at", "updated_at"],
   annotation_records: ["id", "chapter_id", "quote", "body", "author", "status", "created_at", "updated_at", "kind"],
 };
@@ -209,17 +197,9 @@ const TABLE_INDEXES: Record<string, TableStructure["indexes"]> = {
 };
 
 function dirtyOutlineTree(): OutlineFileTree {
-  const at = "2026-08-01T00:00:00Z";
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      { id: "vol-1", type: "volume", title: "第一卷", updated_at: at, children: [
-        { id: "ch-1", type: "chapter", title: "第一章", updated_at: at, children: [] },
-      ] },
-    ],
-  };
+  return outlineSeed("2026-08-01T00:00:00Z", [
+    { id: "vol-1", type: "volume", title: "第一卷", children: [{ id: "ch-1", type: "chapter", title: "第一章" }] },
+  ]);
 }
 
 describe("MIGRATIONS 版本链", () => {

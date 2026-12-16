@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { tempDb } from "../test-support/index.js";
+import { outlineSeed, tempDb } from "../test-support/index.js";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
 import {
@@ -51,15 +51,20 @@ it.each(outlineErrorCases)("%s", (_name, run, code) => {
 });
 
 function seedTree(): void {
-  createOutlineNode(dir, { type: "volume", title: "第一卷", parentId: "root", updatedAt: T0 });
-  const tree = readOutlineFile(dir);
-  const v1 = tree.children[0];
-  createOutlineNode(dir, { type: "chapter", title: "第一章", parentId: v1.id, updatedAt: T0 });
-  const t2 = readOutlineFile(dir);
-  createOutlineNode(dir, { type: "scene", title: "场景一", parentId: t2.children[0].children![0].id, updatedAt: T0 });
-  createOutlineNode(dir, { type: "volume", title: "第二卷", parentId: "root", updatedAt: T0 });
-  const t3 = readOutlineFile(dir);
-  createOutlineNode(dir, { type: "chapter", title: "第二章", parentId: t3.children[1].id, updatedAt: T0 });
+  writeOutlineFile(
+    dir,
+    outlineSeed(T0, [
+      {
+        id: "vol-1",
+        type: "volume",
+        title: "第一卷",
+        children: [
+          { id: "ch-1", type: "chapter", title: "第一章", children: [{ id: "sc-1", type: "scene", title: "场景一" }] },
+        ],
+      },
+      { id: "vol-2", type: "volume", title: "第二卷", children: [{ id: "ch-2", type: "chapter", title: "第二章" }] },
+    ]),
+  );
 }
 
 describe("createOutlineNode（严格三层）", () => {

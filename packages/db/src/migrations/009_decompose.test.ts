@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "../connection.js";
 import { getUserVersion, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { columnNames, tableNames, tempDb, seedEntityRow } from "../test-support/index.js";
+import { legacyDbAt, columnNames, tableNames, tempDb, seedEntityRow } from "../test-support/index.js";
 import migration009 from "./009_decompose.js";
 import migration010 from "./010_decompose_concurrency.js";
 
@@ -15,10 +15,10 @@ let db: Db;
 const temp = tempDb("ai-editor-db-m009-");
 
 function createV8Db(): Db {
-  const d = temp.open();
-  seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 });
-  setUserVersion(d, 8);
-  return d;
+  return legacyDbAt(temp, {
+    version: 8,
+    seed: (d) => seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 }),
+  });
 }
 
 function insertJob(d: Db, id: string): void {

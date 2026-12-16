@@ -53,6 +53,12 @@ function seedBase(): { charA: string; charB: string } {
   return { charA: charA.id, charB: charB.id };
 }
 
+type RelationInput = Parameters<typeof createRelation>[1];
+
+function relate(input: RelationInput) {
+  return createRelation(db, input, dir);
+}
+
 function expectRelationError(fn: () => unknown, code: string, label?: string): void {
   try {
     fn();
@@ -66,45 +72,25 @@ function expectRelationError(fn: () => unknown, code: string, label?: string): v
 describe("createRelation", () => {
   it("合法创建：rel- 前缀 id、时间戳、metadata 存储", () => {
     const { charA, charB } = seedBase();
-    const rel = createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" },
-      dir,
-    );
+    const rel = relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
     expect(rel.id).toMatch(/^rel-/);
     expect(rel.source_id).toBe(charA);
     expect(rel.target_id).toBe(charB);
     expect(Number.isNaN(Date.parse(rel.created_at))).toBe(false);
-    const edge = createRelation(
-      db,
-      { sourceType: "outline_node", sourceId: "sc-1", targetType: "outline_node", targetId: "vol-1", relationType: "plot_edge" },
-      dir,
-    );
+    const edge = relate({ sourceType: "outline_node", sourceId: "sc-1", targetType: "outline_node", targetId: "vol-1", relationType: "plot_edge" });
     expect(edge.relation_type).toBe("plot_edge");
   });
 
   it("同三元组判重 → RELATION_EXISTS（409 语义）", () => {
     const { charA, charB } = seedBase();
-    createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" },
-      dir,
-    );
+    relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
     expectRelationError(
       () =>
-        createRelation(
-          db,
-          { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" },
-          dir,
-        ),
+        relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" }),
       "RELATION_EXISTS",
     );
     expect(() =>
-      createRelation(
-        db,
-        { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "rival" },
-        dir,
-      ),
+      relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "rival" }),
     ).not.toThrow();
   });
 
@@ -112,19 +98,11 @@ describe("createRelation", () => {
     const { charA, charB } = seedBase();
     expectRelationError(
       () =>
-        createRelation(
-          db,
-          { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "   " },
-          dir,
-        ),
+        relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "   " }),
       "INVALID_RELATION_TYPE",
     );
     expect(() =>
-      createRelation(
-        db,
-        { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "宿敌" },
-        dir,
-      ),
+      relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "宿敌" }),
     ).not.toThrow();
   });
 
@@ -138,7 +116,7 @@ describe("createRelation", () => {
       ["大纲节点不存在", { sourceType: "outline_node", sourceId: "sc-999", targetType: "character", targetId: charA, relationType: "appears_in" }],
     ];
     for (const [label, input] of cases) {
-      expectRelationError(() => createRelation(db, input, dir), "ENDPOINT_NOT_FOUND", label);
+      expectRelationError(() => relate(input), "ENDPOINT_NOT_FOUND", label);
     }
   });
 
@@ -147,13 +125,13 @@ describe("createRelation", () => {
     const tp1 = createEntity(db, { type: "timepoint", name: "子时" }).id;
     const tp2 = createEntity(db, { type: "timepoint", name: "丑时" }).id;
     const ev = createEntity(db, { type: "event", name: "入门" }).id;
-    createRelation(db, { sourceType: "timepoint", sourceId: tp1, targetType: "event", targetId: ev, relationType: "occurs_at" }, dir);
+    relate({ sourceType: "timepoint", sourceId: tp1, targetType: "event", targetId: ev, relationType: "occurs_at" });
     const cases: Array<[string, string, string]> = [
       ["同三元组重复", tp1, "RELATION_EXISTS"],
       ["换时间点挂同一事件", tp2, "EVENT_ALREADY_MOUNTED"],
     ];
     for (const [label, sourceId, code] of cases) {
-      expectRelationError(() => createRelation(db, { sourceType: "timepoint", sourceId, targetType: "event", targetId: ev, relationType: "occurs_at" }, dir), code, label);
+      expectRelationError(() => relate({ sourceType: "timepoint", sourceId, targetType: "event", targetId: ev, relationType: "occurs_at" }), code, label);
     }
   });
 
@@ -161,35 +139,19 @@ describe("createRelation", () => {
     const a = createEntity(db, { type: "setting", name: "世界" }).id;
     const b = createEntity(db, { type: "setting", name: "大陆" }).id;
     const person = createEntity(db, { type: "character", name: "张三" }).id;
-    createRelation(
-      db,
-      { sourceType: "setting", sourceId: b, targetType: "setting", targetId: a, relationType: "belongs_to" },
-      dir,
-    );
+    relate({ sourceType: "setting", sourceId: b, targetType: "setting", targetId: a, relationType: "belongs_to" });
     expectRelationError(
       () =>
-        createRelation(
-          db,
-          { sourceType: "setting", sourceId: a, targetType: "setting", targetId: a, relationType: "belongs_to" },
-          dir,
-        ),
+        relate({ sourceType: "setting", sourceId: a, targetType: "setting", targetId: a, relationType: "belongs_to" }),
       "SETTING_CYCLE",
     );
     expectRelationError(
       () =>
-        createRelation(
-          db,
-          { sourceType: "setting", sourceId: a, targetType: "setting", targetId: b, relationType: "belongs_to" },
-          dir,
-        ),
+        relate({ sourceType: "setting", sourceId: a, targetType: "setting", targetId: b, relationType: "belongs_to" }),
       "SETTING_CYCLE",
     );
     expect(() =>
-      createRelation(
-        db,
-        { sourceType: "character", sourceId: person, targetType: "setting", targetId: a, relationType: "belongs_to" },
-        dir,
-      ),
+      relate({ sourceType: "character", sourceId: person, targetType: "setting", targetId: a, relationType: "belongs_to" }),
     ).not.toThrow();
   });
 });
@@ -197,16 +159,8 @@ describe("createRelation", () => {
 describe("listRelations depth=1（紧邻 + 可见性）", () => {
   it("过滤条件组合 + sourceName/targetName 联表填充（实体与大节点两路径）", () => {
     const { charA, charB } = seedBase();
-    createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" },
-      dir,
-    );
-    createRelation(
-      db,
-      { sourceType: "outline_node", sourceId: "sc-1", targetType: "character", targetId: charA, relationType: "appears_in" },
-      dir,
-    );
+    relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
+    relate({ sourceType: "outline_node", sourceId: "sc-1", targetType: "character", targetId: charA, relationType: "appears_in" });
     const res = listRelations(db, { sourceId: charA }, 1, dir);
     expect(res.relations).toHaveLength(1);
     expect(res.relations[0]).toMatchObject({
@@ -225,30 +179,18 @@ describe("listRelations depth=1（紧邻 + 可见性）", () => {
 
   it("可见性过滤：source 实体软删后关系不可见", () => {
     const { charA, charB } = seedBase();
-    createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" },
-      dir,
-    );
+    relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
     softDeleteEntity(db, charA, T0);
     expect(listRelations(db, { sourceId: charA }, 1, dir).relations).toHaveLength(0);
     const { charA: a2, charB: b2 } = seedBase();
-    createRelation(
-      db,
-      { sourceType: "character", sourceId: a2, targetType: "character", targetId: b2, relationType: "ally" },
-      dir,
-    );
+    relate({ sourceType: "character", sourceId: a2, targetType: "character", targetId: b2, relationType: "ally" });
     softDeleteEntity(db, b2, T0);
     expect(listRelations(db, {}, 1, dir).relations).toHaveLength(0);
   });
 
   it("大纲节点软删后指向它的关系不可见（读 outline.json 校验）", () => {
     const { charA } = seedBase();
-    createRelation(
-      db,
-      { sourceType: "outline_node", sourceId: "sc-1", targetType: "character", targetId: charA, relationType: "appears_in" },
-      dir,
-    );
+    relate({ sourceType: "outline_node", sourceId: "sc-1", targetType: "character", targetId: charA, relationType: "appears_in" });
     const tree = readOutlineFile(dir);
     const sc = tree.children[0].children![0].children![0];
     sc.deleted = true;
@@ -261,11 +203,7 @@ describe("listRelations depth=1（紧邻 + 可见性）", () => {
 
   it("getRelation：正常返回；不存在 → null", () => {
     const { charA, charB } = seedBase();
-    const rel = createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" },
-      dir,
-    );
+    const rel = relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
     expect(getRelation(db, rel.id, dir)?.relation_type).toBe("ally");
     expect(getRelation(db, "rel-999", dir)).toBeNull();
   });
@@ -277,9 +215,9 @@ describe("listRelations depth=2/3（k 跳路径）", () => {
     const a = createEntity(db, { type: "character", name: "甲" });
     const b = createEntity(db, { type: "character", name: "乙" });
     const c = createEntity(db, { type: "character", name: "丙" });
-    createRelation(db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, dir);
-    createRelation(db, { sourceType: "character", sourceId: b.id, targetType: "character", targetId: c.id, relationType: "rival" }, dir);
-    createRelation(db, { sourceType: "character", sourceId: b.id, targetType: "outline_node", targetId: "sc-1", relationType: "mentor" }, dir);
+    relate({ sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" });
+    relate({ sourceType: "character", sourceId: b.id, targetType: "character", targetId: c.id, relationType: "rival" });
+    relate({ sourceType: "character", sourceId: b.id, targetType: "outline_node", targetId: "sc-1", relationType: "mentor" });
     return { charA: a.id, charB: b.id, charC: c.id };
   }
 
@@ -317,8 +255,8 @@ describe("listRelations depth=2/3（k 跳路径）", () => {
     writeOutlineFile(dir, seedOutlineTree());
     const a = createEntity(db, { type: "character", name: "甲" });
     const b = createEntity(db, { type: "character", name: "乙" });
-    createRelation(db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, dir);
-    createRelation(db, { sourceType: "character", sourceId: b.id, targetType: "character", targetId: a.id, relationType: "rival" }, dir);
+    relate({ sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" });
+    relate({ sourceType: "character", sourceId: b.id, targetType: "character", targetId: a.id, relationType: "rival" });
     const res = listRelations(db, { sourceId: a.id }, 3, dir);
     expect(res.paths).toHaveLength(1);
     expect(res.paths![0].nodes.map((n) => n.id)).toEqual([a.id, b.id]);
@@ -336,11 +274,7 @@ describe("listRelations depth=2/3（k 跳路径）", () => {
 describe("deleteRelation（物理删）", () => {
   it("物理删除：行消失；再次删除 → 0（404 语义）", () => {
     const { charA, charB } = seedBase();
-    const rel = createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" },
-      dir,
-    );
+    const rel = relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
     expect(deleteRelation(db, rel.id)).toBe(1);
     expect(db.prepare("SELECT id FROM relation_records WHERE id = ?").get(rel.id)).toBeUndefined();
     expect(deleteRelation(db, rel.id)).toBe(0);
@@ -348,11 +282,7 @@ describe("deleteRelation（物理删）", () => {
 
   it("物理删后不进入回收站（无 deleted_at 残留行）", () => {
     const { charA, charB } = seedBase();
-    const rel = createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" },
-      dir,
-    );
+    const rel = relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
     deleteRelation(db, rel.id);
     expect(
       (db.prepare("SELECT COUNT(*) AS c FROM relation_records").get() as { c: number }).c,
@@ -363,11 +293,7 @@ describe("deleteRelation（物理删）", () => {
 describe("updateRelationMetadata", () => {
   it("更新：metadata 整体替换（旧键不残留）+ updated_at 刷新", () => {
     const { charA, charB } = seedBase();
-    const rel = createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally", metadata: { label: "旧标签", note: "保留" } },
-      dir,
-    );
+    const rel = relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally", metadata: { label: "旧标签", note: "保留" } });
     const before = db.prepare("SELECT updated_at FROM relation_records WHERE id = ?").get(rel.id) as { updated_at: string };
     const res = updateRelationMetadata(db, rel.id, { label: "新标签", extra: 1 }, "2026-08-12T10:00:00Z");
     expect(res).toEqual({ id: rel.id });
@@ -379,11 +305,7 @@ describe("updateRelationMetadata", () => {
 
   it("清空：{} → metadata 置空对象（label 消失；读侧仍返回 metadata:{}，客户端 label 取不到）", () => {
     const { charA, charB } = seedBase();
-    const rel = createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally", metadata: { label: "x" } },
-      dir,
-    );
+    const rel = relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally", metadata: { label: "x" } });
     expect(updateRelationMetadata(db, rel.id, {}, "2026-08-12T10:00:00Z")).toEqual({ id: rel.id });
     const row = getRelation(db, rel.id, dir)!;
     expect(row.metadata).toEqual({});
@@ -397,11 +319,7 @@ describe("updateRelationMetadata", () => {
 
   it("已软删 → null，且行未被触碰（软删关系不可编辑）", () => {
     const { charA, charB } = seedBase();
-    const rel = createRelation(
-      db,
-      { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally", metadata: { label: "旧" } },
-      dir,
-    );
+    const rel = relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally", metadata: { label: "旧" } });
     db.prepare("UPDATE relation_records SET deleted_at = ? WHERE id = ?").run(T0, rel.id);
     expect(updateRelationMetadata(db, rel.id, { label: "新" }, "2026-08-12T10:00:00Z")).toBeNull();
     const raw = db.prepare("SELECT metadata, updated_at, deleted_at FROM relation_records WHERE id = ?").get(rel.id) as {
@@ -434,7 +352,7 @@ describe("listDanglingRelations（工具 find_orphan_elements 下沉）", () => 
 
   it("正常关系（端点健在）不列入；端点物理删除 → source/target_missing", () => {
     const { charA, charB } = seedBase();
-    createRelation(db, { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" }, dir);
+    relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
     const missing = insertRelationRaw(db, { sourceType: "character", sourceId: charA, targetType: "character", targetId: "char-gone", relationType: "ally" });
     const outlineMissing = insertRelationRaw(db, { sourceType: "character", sourceId: charA, targetType: "outline_node", targetId: "sc-gone", relationType: "appears_in" });
 
@@ -449,8 +367,8 @@ describe("listDanglingRelations（工具 find_orphan_elements 下沉）", () => 
 
   it("端点软删但关系未级联 → *_deleted（inconsistent_soft_deletes 侧）；关系自身软删不列入", () => {
     const { charA, charB } = seedBase();
-    const toDeleted = createRelation(db, { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" }, dir);
-    const nodeDeleted = createRelation(db, { sourceType: "character", sourceId: charA, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" }, dir);
+    const toDeleted = relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
+    const nodeDeleted = relate({ sourceType: "character", sourceId: charA, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" });
     const selfSoft = insertRelationRaw(db, { sourceType: "character", sourceId: charA, targetType: "outline_node", targetId: "sc-2", relationType: "appears_in" });
 
     db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, charB);
@@ -478,7 +396,7 @@ describe("listDanglingRelations（工具 find_orphan_elements 下沉）", () => 
 
   it("无悬空 → 空数组", () => {
     const { charA, charB } = seedBase();
-    createRelation(db, { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" }, dir);
+    relate({ sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" });
     expect(listDanglingRelations(db, dir)).toEqual([]);
   });
 });
@@ -490,7 +408,7 @@ describe("设定层级（belongs_to setting→setting 边集 + 防环）", () =>
   }
 
   function link(childId: string, parentId: string) {
-    createRelation(db, { sourceType: "setting", sourceId: childId, targetType: "setting", targetId: parentId, relationType: "belongs_to" }, dir);
+    relate({ sourceType: "setting", sourceId: childId, targetType: "setting", targetId: parentId, relationType: "belongs_to" });
   }
 
   it("listSettingHierarchyEdges：只收 belongs_to 且两端均为 setting 的未软删边（方向 child→parent）", () => {
@@ -501,8 +419,8 @@ describe("设定层级（belongs_to setting→setting 边集 + 防环）", () =>
     const person = createEntity(db, { type: "character", name: "张三" }).id;
     link(c, b);
     link(b, a);
-    createRelation(db, { sourceType: "character", sourceId: person, targetType: "setting", targetId: a, relationType: "belongs_to" }, dir);
-    createRelation(db, { sourceType: "outline_node", sourceId: "sc-1", targetType: "setting", targetId: a, relationType: "appears_in" }, dir);
+    relate({ sourceType: "character", sourceId: person, targetType: "setting", targetId: a, relationType: "belongs_to" });
+    relate({ sourceType: "outline_node", sourceId: "sc-1", targetType: "setting", targetId: a, relationType: "appears_in" });
     const edges = listSettingHierarchyEdges(db);
     expect(edges).toEqual([
       { childId: c, parentId: b },

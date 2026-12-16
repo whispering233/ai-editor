@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { type Db } from "../connection.js";
 import { writeOutlineFile } from "../storage/outline.js";
 import { createEntity, softDeleteEntity } from "./entity.js";
 import { getBackupStats } from "./backup-stats.js";
-import { tempDb } from "../test-support/index.js";
+import { outlineSeed, tempDb } from "../test-support/index.js";
 
 let db: Db;
 const temp = tempDb("ai-editor-db-stats-");
@@ -15,25 +14,21 @@ beforeEach(() => {
 });
 
 function seedOutline(): void {
-  const tree = {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
+  writeOutlineFile(
+    temp.dir,
+    outlineSeed("2026-08-01T00:00:00Z", [
       {
         id: "vol-1",
         type: "volume",
         title: "第一卷",
-        updated_at: "2026-08-01T00:00:00Z",
         children: [
-          { id: "ch-1", type: "chapter", title: "第一章", updated_at: "2026-08-01T00:00:00Z" },
-          { id: "ch-2", type: "chapter", title: "第二章", updated_at: "2026-08-01T00:00:00Z", deleted: true },
+          { id: "ch-1", type: "chapter", title: "第一章" },
+          { id: "ch-2", type: "chapter", title: "第二章", deleted: true },
         ],
       },
-      { id: "ch-3", type: "chapter", title: "直挂章", updated_at: "2026-08-01T00:00:00Z" },
-    ],
-  } as unknown as OutlineFileTree;
-  writeOutlineFile(temp.dir, tree);
+      { id: "ch-3", type: "chapter", title: "直挂章" },
+    ]),
+  );
 }
 
 describe("getBackupStats（备份命名统计段：人物 / 设定 / 章，未软删口径）", () => {

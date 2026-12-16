@@ -40,6 +40,29 @@ beforeEach(() => {
 const seedDelta = (targetId: string) => seedDeltaRow(db, { targetId });
 const seedRelation = (targetId: string) => seedRelationRow(db, { targetId });
 
+function stamp(name: string, time: string): void {
+  db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(time, time, name);
+}
+
+function nameRange(prefix: string, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => `${prefix}${i}`);
+}
+
+function seedOrderedEntities(
+  type: "event" | "timepoint",
+  prefix: string,
+  names: string[],
+  sortOrders: Array<number | null>,
+): string[] {
+  return names.map((name, i) => {
+    const id = `${prefix}${i}`;
+    db.prepare(
+      `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run(id, type, name, sortOrders[i] ?? null, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
+    return id;
+  });
+}
+
 describe("createEntity", () => {
   it("id 前缀按类型（char-/set-/loc-/hook-/ev-），时间戳为应用层 ISO", () => {
     const char = createEntity(db, { type: "character", name: "张三" });
@@ -76,9 +99,6 @@ describe("listEntities", () => {
     createEntity(db, { type: "character", name: "阿珍", data: { role: "配角" } });
     createEntity(db, { type: "character", name: "李四", data: { status: "失踪" } });
     createEntity(db, { type: "setting", name: "修仙界", data: { tags: ["世界"] } });
-    const stamp = (name: string, t: string): void => {
-      db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(t, t, name);
-    };
     stamp("阿强", "2026-08-01T00:00:00Z");
     stamp("阿珍", "2026-08-02T00:00:00Z");
     stamp("李四", "2026-08-03T00:00:00Z");
@@ -173,9 +193,6 @@ describe("listEntities", () => {
     seed("优先无档");
     seed("优先空值", { priority: null });
     seed("优先脏值", { priority: "幽灵档位" });
-    const stamp = (name: string, t: string): void => {
-      db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(t, t, name);
-    };
     stamp("优先主角", "2026-09-01T00:00:00Z");
     stamp("优先主角2", "2026-09-08T00:00:00Z");
     stamp("优先主要", "2026-09-03T00:00:00Z");
@@ -215,9 +232,6 @@ describe("listEntities", () => {
     createEntity(db, { type: "character", name: "优先有档", data: { priority: "protagonist" } });
     createEntity(db, { type: "character", name: "优先龙套", data: { priority: "extra" } });
     createEntity(db, { type: "character", name: "优先无档" });
-    const stamp = (name: string, t: string): void => {
-      db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(t, t, name);
-    };
     stamp("优先龙套", "2026-09-01T00:00:00Z");
     stamp("优先无档", "2026-09-01T00:00:00Z");
     const stamped = listEntities(db, { type: "character", q: "优先", sort: "priority" });
@@ -229,9 +243,6 @@ describe("listEntities", () => {
   it("sort=priority：非 character 类型无档位——退化为最近更新降序（不抛错）", () => {
     createEntity(db, { type: "setting", name: "优先级设定旧", data: { priority: "protagonist" } });
     createEntity(db, { type: "setting", name: "优先级设定新", data: { priority: "extra" } });
-    const stamp = (name: string, t: string): void => {
-      db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(t, t, name);
-    };
     stamp("优先级设定旧", "2026-09-01T00:00:00Z");
     stamp("优先级设定新", "2026-09-02T00:00:00Z");
     const items = listEntities(db, { type: "setting", sort: "priority" }).items;
@@ -553,22 +564,8 @@ describe("getEntitySummaryStats（工具 get_entity_summary 下沉）", () => {
 });
 
 describe("listEntities event（时间轴事件固定排序）", () => {
-  function seedEvents(names: string[], sortOrders: Array<number | null>): string[] {
-    const ids: string[] = [];
-    for (let i = 0; i < names.length; i++) {
-      const id = `ev-seed-${i}`;
-      ids.push(id);
-      const sort = sortOrders[i];
-      db.prepare(
-        `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at)
-         VALUES (?, 'event', ?, ?, ?, ?)`,
-      ).run(id, names[i], sort, `2026-08-0${i + 1}T00:00:00Z`, `2026-08-0${i + 1}T00:00:00Z`);
-    }
-    return ids;
-  }
-
   it("恒按 sort_order 升序（NULL 沉底、id 稳定次序）；忽略 sort/order 参数", () => {
-    seedEvents(["事件C", "事件A", "事件D", "事件B"], [2, 0, null, 1]);
+    seedOrderedEntities("event", "ev-seed-", ["事件C", "事件A", "事件D", "事件B"], [2, 0, null, 1]);
     const res = listEntities(db, { type: "event" });
     expect(res.items.map((i) => i.name)).toEqual(["事件A", "事件B", "事件C", "事件D"]);
     const desc = listEntities(db, { type: "event", sort: "created_at", order: "desc" });
@@ -581,18 +578,14 @@ describe("listEntities event（时间轴事件固定排序）", () => {
   it("事件与其他类型互不干扰：非 event 类型仍按 sort/order 参数排序", () => {
     createEntity(db, { type: "character", name: "甲" });
     createEntity(db, { type: "character", name: "乙" });
-    db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(
-      "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z", "甲",
-    );
-    db.prepare("UPDATE entities SET created_at = ?, updated_at = ? WHERE name = ?").run(
-      "2026-08-02T00:00:00Z", "2026-08-02T00:00:00Z", "乙",
-    );
+    stamp("甲", "2026-08-01T00:00:00Z");
+    stamp("乙", "2026-08-02T00:00:00Z");
     const res = listEntities(db, { type: "character", sort: "created_at", order: "desc" });
     expect(res.items.map((i) => i.name)).toEqual(["乙", "甲"]);
   });
 
   it("filters 分支同样固定 sort_order 排序（data.tags 过滤后仍为时间轴序）", () => {
-    seedEvents(["事件A", "事件B", "事件C"], [2, 0, 1]);
+    seedOrderedEntities("event", "ev-seed-", ["事件A", "事件B", "事件C"], [2, 0, 1]);
     db.prepare("UPDATE entities SET data = ? WHERE name = ?").run(
       JSON.stringify({ tags: ["主线"] }),
       "事件B",
@@ -606,7 +599,7 @@ describe("listEntities event（时间轴事件固定排序）", () => {
   });
 
   it("event 摘要字段提取：description/tags", () => {
-    seedEvents(["事件A", "事件B"], [0, 1]);
+    seedOrderedEntities("event", "ev-seed-", ["事件A", "事件B"], [0, 1]);
     db.prepare("UPDATE entities SET data = ? WHERE name = '事件A'").run(
       JSON.stringify({ description: "藏经阁发现玉佩", tags: ["主线", "伏笔"] }),
     );
@@ -621,7 +614,7 @@ describe("listEntities event（时间轴事件固定排序）", () => {
   });
 
   it("软删事件不参与列表", () => {
-    const [a, b, c] = seedEvents(["事件A", "事件B", "事件C"], [0, 1, 2]);
+    const [a, b, c] = seedOrderedEntities("event", "ev-seed-", ["事件A", "事件B", "事件C"], [0, 1, 2]);
     softDeleteEntity(db, b, "2026-08-02T00:00:00Z");
     const res = listEntities(db, { type: "event" });
     expect(res.items.map((i) => i.id)).toEqual([a, c]);
@@ -630,16 +623,7 @@ describe("listEntities event（时间轴事件固定排序）", () => {
 
 describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
   function seedEvents(n: number): string[] {
-    const ids: string[] = [];
-    for (let i = 0; i < n; i++) {
-      const id = `ev-move-${i}`;
-      ids.push(id);
-      db.prepare(
-        `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at)
-         VALUES (?, 'event', ?, ?, ?, ?)`,
-      ).run(id, `事件${i}`, i, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
-    }
-    return ids;
+    return seedOrderedEntities("event", "ev-move-", nameRange("事件", n), Array.from({ length: n }, (_, i) => i));
   }
 
   function eventIdsInOrder(): string[] {
@@ -730,21 +714,8 @@ describe("moveEvent（PUT /api/v1/entity/event/:id/move）", () => {
 });
 
 describe("listTimepoints（时间标签点列表）", () => {
-  function seedTimepoints(names: string[], sortOrders: Array<number | null>): string[] {
-    const ids: string[] = [];
-    for (let i = 0; i < names.length; i++) {
-      const id = `tp-seed-${i}`;
-      ids.push(id);
-      db.prepare(
-        `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at)
-         VALUES (?, 'timepoint', ?, ?, ?, ?)`,
-      ).run(id, names[i], sortOrders[i], `2026-08-0${i + 1}T00:00:00Z`, `2026-08-0${i + 1}T00:00:00Z`);
-    }
-    return ids;
-  }
-
   it("恒按 sort_order 升序（NULL 沉底、id 稳定次序）；软删过滤", () => {
-    seedTimepoints(["黄昏", "拂晓", "深夜", "正午"], [2, 0, null, 1]);
+    seedOrderedEntities("timepoint", "tp-seed-", ["黄昏", "拂晓", "深夜", "正午"], [2, 0, null, 1]);
     expect(listTimepoints(db).map((r) => r.name)).toEqual(["拂晓", "正午", "黄昏", "深夜"]);
     const rows = listTimepoints(db);
     softDeleteEntity(db, rows[0].id, "2026-08-02T00:00:00Z");
@@ -760,16 +731,7 @@ describe("listTimepoints（时间标签点列表）", () => {
 
 describe("moveTimepoint（同 moveEntityOfType：只换 type 字面量）", () => {
   function seedTimepoints(n: number): string[] {
-    const ids: string[] = [];
-    for (let i = 0; i < n; i++) {
-      const id = `tp-move-${i}`;
-      ids.push(id);
-      db.prepare(
-        `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at)
-         VALUES (?, 'timepoint', ?, ?, ?, ?)`,
-      ).run(id, `时间点${i}`, i, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
-    }
-    return ids;
+    return seedOrderedEntities("timepoint", "tp-move-", nameRange("时间点", n), Array.from({ length: n }, (_, i) => i));
   }
 
   function timepointIdsInOrder(): string[] {
@@ -789,16 +751,7 @@ describe("moveTimepoint（同 moveEntityOfType：只换 type 字面量）", () =
 
 describe("reorderTimepoints（批量重排：LLM 按时间点 name 语义排序提案确认后执行）", () => {
   function seedTimepoints(n: number): string[] {
-    const ids: string[] = [];
-    for (let i = 0; i < n; i++) {
-      const id = `tp-reorder-${i}`;
-      ids.push(id);
-      db.prepare(
-        `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at)
-         VALUES (?, 'timepoint', ?, ?, ?, ?)`,
-      ).run(id, `时间点${i}`, i, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
-    }
-    return ids;
+    return seedOrderedEntities("timepoint", "tp-reorder-", nameRange("时间点", n), Array.from({ length: n }, (_, i) => i));
   }
 
   it("正常重排：按新序重写 sort_order 0..n-1，全部时间点 updated_at 刷新为传入时间戳（全量变化语义）", () => {

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { getTableConfig, type SQLiteTable } from "drizzle-orm/sqlite-core";
 
 import { type Db } from "./connection.js";
-import { tempDb } from "./test-support/index.js";
+import { tableNames, tableStructure, tempDb } from "./test-support/index.js";
 import { createTables, getUserVersion, SCHEMA_VERSION, setUserVersion } from "./schema.js";
 import {
   CREATE_TABLES_SQL,
@@ -27,18 +27,6 @@ let db: Db;
 beforeEach(() => {
   db = temp.open();
 });
-
-function listTables(d: Db): string[] {
-  const rows = d
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all() as Array<{ name: string }>;
-  return rows.map((r) => r.name);
-}
-
-function listIndexes(d: Db, table: string): Array<{ name: string; partial: number; origin: string }> {
-  const rows = d.pragma(`index_list(${table})`) as Array<{ name: string; partial: number; origin: string }>;
-  return rows.filter((i) => i.origin === "c");
-}
 
 function expectConstraintError(fn: () => unknown, code: string): void {
   try {
@@ -121,43 +109,34 @@ function parseDdlColumns(
 
 describe("schema.ts 建表", () => {
   it("打开后自动创建 13 张业务表（对话历史已出库为 sessions/*.jsonl；练习三表 2026-10；码字日统计 / 章正文历史快照 / 剧情推演三表 2026-11；段落批注 2026-12）", () => {
-    expect(listTables(db).sort()).toEqual(
+    expect(tableNames(db).sort()).toEqual(
       [
-        "deduction_drafts",
-        "deduction_rounds",
-        "deduction_sessions",
-        "delta_records",
-        "document_records",
-        "document_snapshots",
-        "entities",
-        "practice_free_pieces",
-        "practice_samples",
-        "practice_style_packs",
-        "relation_records",
-        "writing_stats_daily",
+        "deduction_drafts", "deduction_rounds", "deduction_sessions", "delta_records",
+        "document_records", "document_snapshots", "entities", "practice_free_pieces",
+        "practice_samples", "practice_style_packs", "relation_records", "writing_stats_daily",
         "annotation_records",
       ].sort(),
     );
   });
 
   it("relation_records 有 3 个部分索引（WHERE deleted_at IS NULL）", () => {
-    const indexes = listIndexes(db, "relation_records");
+    const indexes = tableStructure(db, "relation_records").indexes;
     const names = indexes.map((i) => i.name).sort();
     expect(names).toEqual(["idx_relation_source", "idx_relation_target", "idx_relation_type"].sort());
     for (const idx of indexes) {
-      expect(idx.partial).toBe(1);
+      expect(idx.partial).toBe(true);
     }
   });
 
   it("剧情推演三表无索引（无外键、无索引口径同 practice：单推演几十轮、列表全扫）", () => {
     for (const table of ["deduction_sessions", "deduction_rounds", "deduction_drafts"]) {
-      expect(listIndexes(db, table), table).toEqual([]);
+      expect(tableStructure(db, table).indexes, table).toEqual([]);
     }
   });
 
   it("createTables 幂等：重复执行不报错、不重复建表", () => {
     expect(() => createTables(db)).not.toThrow();
-    expect(listTables(db)).toHaveLength(13);
+    expect(tableNames(db)).toHaveLength(13);
   });
 
   it("entities.type CHECK 约束生效：非法 type 插入报错，合法 type 可插入（含 event、timepoint）", () => {

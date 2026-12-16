@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 
-import { closeDatabase, openDatabase, type Db } from "../connection.js";
-import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
+import type { Db } from "../connection.js";
+import { getUserVersion, SCHEMA_VERSION } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { tableNames, tableStructure, tempDb, seedEntityRow } from "../test-support/index.js";
+import { legacyDbAt, tableNames, tableStructure, tempDb, seedEntityRow } from "../test-support/index.js";
 import migration012 from "./012_practice.js";
 
 const PRACTICE_TABLES = ["practice_samples", "practice_free_pieces", "practice_style_packs"] as const;
@@ -23,12 +23,16 @@ let db: Db;
 const temp = tempDb("ai-editor-db-migration-013-");
 
 function createV12Db(path: string): Db {
-  const d = temp.track(openDatabase(path));
-  d.exec("DROP TABLE IF EXISTS practice_samples");
-  d.exec("DROP TABLE IF EXISTS practice_free_pieces");
-  d.exec("DROP TABLE IF EXISTS practice_style_packs");
-  seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 });
-  setUserVersion(d, 11);
+  const d = legacyDbAt(temp, {
+    path,
+    version: 11,
+    exec: [
+      "DROP TABLE IF EXISTS practice_samples",
+      "DROP TABLE IF EXISTS practice_free_pieces",
+      "DROP TABLE IF EXISTS practice_style_packs",
+    ],
+    seed: (db) => seedEntityRow(db, { id: "char-1", type: "character", name: "旧角色", time: T1 }),
+  });
   runMigrations(d, { migrations: [migration012], dbPath: path });
   d.exec("CREATE INDEX IF NOT EXISTS idx_practice_samples_target ON practice_samples (target_id)");
   d.prepare(
@@ -40,10 +44,6 @@ function createV12Db(path: string): Db {
   ).run("ps-legacy", "pt-legacy", "paste", "旧样本", "旧范文", "", null, T1, T1);
   return d;
 }
-
-beforeEach(() => {
-  db = temp.open();
-});
 
 describe("迁移 013（v12 → v13：练习模型重建）", () => {
   it("旧两表与旧索引被 DROP、样本表换为新形状（三表结构对等见 index.test.ts）", () => {
@@ -67,7 +67,6 @@ describe("迁移 013（v12 → v13：练习模型重建）", () => {
   });
 
   it("v12 库跑迁移：旧行随旧表消失、既有表数据完好、三表可写可读", () => {
-    closeDatabase(db);
     const migratedPath = join(temp.dir, "v12.db");
     db = createV12Db(migratedPath);
     expect(getUserVersion(db)).toBe(12);

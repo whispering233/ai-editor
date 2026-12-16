@@ -8,6 +8,7 @@ import { entityCount, outlineSeed, seedEntityRow, tableNames, tempDb } from "../
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema";
 import migration009 from "../migrations/009_decompose.js";
 import migration010 from "../migrations/010_decompose_concurrency.js";
+import type { Migration } from "../migrations/index.js";
 import { OUTLINE_FILE_NAME, readOutlineFile, writeOutlineFile } from "../storage/outline";
 import { ensureSchemaCompatible, runMigrations, SchemaVersionError } from "./migration";
 
@@ -40,6 +41,35 @@ function insertDocument(d: Db, ownerId: string): void {
     "INSERT INTO document_records (owner_kind, owner_id, content, content_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
   ).run("chapter", ownerId, "[]", "", "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z");
 }
+
+const CHAIN_ALTER_SQL = [
+  "ALTER TABLE entities ADD COLUMN note TEXT",
+  "ALTER TABLE entities ADD COLUMN extra TEXT",
+  "ALTER TABLE entities ADD COLUMN third TEXT",
+  "ALTER TABLE entities ADD COLUMN fourth TEXT",
+  "ALTER TABLE entities ADD COLUMN fifth TEXT",
+  "ALTER TABLE entities ADD COLUMN sixth TEXT",
+  "ALTER TABLE entities ADD COLUMN seventh TEXT",
+  "ALTER TABLE entities ADD COLUMN eighth TEXT",
+  "ALTER TABLE entities ADD COLUMN ninth TEXT",
+  "ALTER TABLE entities ADD COLUMN tenth TEXT",
+  "ALTER TABLE entities ADD COLUMN eleventh TEXT",
+  "ALTER TABLE entities ADD COLUMN twelfth TEXT",
+  "ALTER TABLE entities ADD COLUMN thirteenth TEXT",
+  "ALTER TABLE entities ADD COLUMN fourteenth TEXT",
+  "ALTER TABLE entities ADD COLUMN fifteenth TEXT",
+  "ALTER TABLE entities ADD COLUMN sixteenth TEXT",
+  "ALTER TABLE entities ADD COLUMN seventeenth TEXT",
+  "ALTER TABLE entities ADD COLUMN eighteenth TEXT",
+];
+
+const chainMigrations: Migration[] = CHAIN_ALTER_SQL.map((sql, index) => ({
+  version: index + 1,
+  up: (d: Db) => d.exec(sql),
+}));
+
+const getColumns = (d: Db): Array<{ name: string }> =>
+  d.prepare("PRAGMA table_info(entities)").all() as Array<{ name: string }>;
 
 beforeEach(() => {
   dir = temp.dir;
@@ -284,23 +314,12 @@ describe("迁移 011（v10 → v11：移除拆解两表）", () => {
   });
 
   it("全新空库（createTables 路径）：两表不存在，删表迁移无对象可删", () => {
-    expect(tableNames(db)).toEqual(
-      [
-        "annotation_records",
-        "deduction_drafts",
-        "deduction_rounds",
-        "deduction_sessions",
-        "delta_records",
-        "document_records",
-        "document_snapshots",
-        "entities",
-        "practice_free_pieces",
-        "practice_samples",
-        "practice_style_packs",
-        "relation_records",
-        "writing_stats_daily",
-      ],
-    );
+    expect(tableNames(db)).toEqual([
+      "annotation_records", "deduction_drafts", "deduction_rounds", "deduction_sessions",
+      "delta_records", "document_records", "document_snapshots", "entities",
+      "practice_free_pieces", "practice_samples", "practice_style_packs", "relation_records",
+      "writing_stats_daily",
+    ]);
     const { db: active, result } = ensureSchemaCompatible(db, dir, dbPath);
     expect(result.rebuilt).toBe(false);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
@@ -311,31 +330,11 @@ describe("迁移 011（v10 → v11：移除拆解两表）", () => {
 
 describe("ensureSchemaCompatible 旧版本有迁移路径", () => {
   it("user_version=0 + 注入迁移链（覆盖到 SCHEMA_VERSION）→ 前向迁移：数据保留、无重建备份、时间戳快照生成", () => {
-    const migrations = [
-      { version: 1, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN note TEXT") },
-      { version: 2, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN extra TEXT") },
-      { version: 3, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN third TEXT") },
-      { version: 4, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fourth TEXT") },
-      { version: 5, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fifth TEXT") },
-      { version: 6, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN sixth TEXT") },
-      { version: 7, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN seventh TEXT") },
-      { version: 8, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN eighth TEXT") },
-      { version: 9, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN ninth TEXT") },
-      { version: 10, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN tenth TEXT") },
-      { version: 11, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN eleventh TEXT") },
-      { version: 12, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN twelfth TEXT") },
-      { version: 13, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN thirteenth TEXT") },
-      { version: 14, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fourteenth TEXT") },
-      { version: 15, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fifteenth TEXT") },
-      { version: 16, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN sixteenth TEXT") },
-      { version: 17, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN seventeenth TEXT") },
-      { version: 18, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN eighteenth TEXT") },
-    ];
     insertOldEntity(db, "char-1");
     writeOutlineFile(dir, oldTree());
     const outlineRawBefore = readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8");
 
-    const { db: active, result } = ensureSchemaCompatible(db, dir, dbPath, { migrations });
+    const { db: active, result } = ensureSchemaCompatible(db, dir, dbPath, { migrations: chainMigrations });
 
     expect(result.rebuilt).toBe(false);
     expect(result.migrated).toBe(true);
@@ -343,7 +342,7 @@ describe("ensureSchemaCompatible 旧版本有迁移路径", () => {
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
     expect(entityCount(active)).toBe(1);
     expect(readFileSync(join(dir, OUTLINE_FILE_NAME), "utf8")).toBe(outlineRawBefore);
-    const cols = active.prepare("PRAGMA table_info(entities)").all() as Array<{ name: string }>;
+    const cols = getColumns(active);
     expect(cols.some((c) => c.name === "note")).toBe(true);
     expect(cols.some((c) => c.name === "extra")).toBe(true);
     expect(cols.some((c) => c.name === "third")).toBe(true);
@@ -366,31 +365,16 @@ describe("ensureSchemaCompatible 旧版本有迁移路径", () => {
   });
 
   it("迁移中途失败（ora-3 S2）→ 连接已关闭（open 未生效，不留句柄）+ 版本停步 + 快照保留", () => {
-    const migrations = [
-      { version: 1, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN note TEXT") },
-      {
-        version: 2,
-        up: () => {
-          throw new Error("migration boom");
-        },
-      },
-      { version: 3, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN third TEXT") },
-      { version: 4, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fourth TEXT") },
-      { version: 5, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fifth TEXT") },
-      { version: 6, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN sixth TEXT") },
-      { version: 7, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN seventh TEXT") },
-      { version: 8, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN eighth TEXT") },
-      { version: 9, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN ninth TEXT") },
-      { version: 10, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN tenth TEXT") },
-      { version: 11, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN eleventh TEXT") },
-      { version: 12, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN twelfth TEXT") },
-      { version: 13, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN thirteenth TEXT") },
-      { version: 14, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fourteenth TEXT") },
-      { version: 15, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN fifteenth TEXT") },
-      { version: 16, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN sixteenth TEXT") },
-      { version: 17, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN seventeenth TEXT") },
-      { version: 18, up: (d: Db) => d.exec("ALTER TABLE entities ADD COLUMN eighteenth TEXT") },
-    ];
+    const migrations = chainMigrations.map((m) =>
+      m.version === 2
+        ? {
+            ...m,
+            up: () => {
+              throw new Error("migration boom");
+            },
+          }
+        : m,
+    );
     insertOldEntity(db, "char-1");
 
     expect(() => ensureSchemaCompatible(db, dir, dbPath, { migrations })).toThrow("migration boom");

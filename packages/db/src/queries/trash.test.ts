@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db } from "../connection.js";
-import { seedDeltaRow, seedRelationRow, tempDb } from "../test-support/index.js";
+import { entityUpdatedAtOf, seedDeltaRow, seedRelationRow, tempDb } from "../test-support/index.js";
 import { createEntity, softDeleteEntity } from "./entity.js";
 import { cascadePurge, cascadeRestore, listDeletedEntities, purgeEntity, restoreEntity } from "./trash.js";
 
@@ -15,6 +15,16 @@ beforeEach(() => {
 const T1 = "2026-08-01T00:00:00Z";
 const T2 = "2026-08-02T00:00:00Z";
 const T3 = "2026-08-03T00:00:00Z";
+
+const DELETED_AT_SQL = {
+  entities: "SELECT deleted_at FROM entities WHERE id = ?",
+  relation_records: "SELECT deleted_at FROM relation_records WHERE id = ?",
+  delta_records: "SELECT deleted_at FROM delta_records WHERE id = ?",
+};
+
+function deletedAt(table: keyof typeof DELETED_AT_SQL, id: string): string | null {
+  return (db.prepare(DELETED_AT_SQL[table]).get(id) as { deleted_at: string | null }).deleted_at;
+}
 
 const seedDelta = (targetId: string) => seedDeltaRow(db, { targetId, time: T1 });
 const seedRelation = (targetId: string) => seedRelationRow(db, { targetId, time: T1 });
@@ -62,12 +72,8 @@ describe("restoreEntity", () => {
     expect(raw.deleted_at).toBeNull();
     expect(Date.parse(raw.updated_at)).toBeGreaterThanOrEqual(Date.parse(T2));
     expect(raw.updated_at).not.toBe(T2);
-    expect(
-      (db.prepare("SELECT deleted_at FROM relation_records WHERE id = ?").get(`rel-${row.id}`) as { deleted_at: string | null }).deleted_at,
-    ).toBeNull();
-    expect(
-      (db.prepare("SELECT deleted_at FROM delta_records WHERE id = ?").get(`delta-${row.id}`) as { deleted_at: string | null }).deleted_at,
-    ).toBeNull();
+    expect(deletedAt("relation_records", `rel-${row.id}`)).toBeNull();
+    expect(deletedAt("delta_records", `delta-${row.id}`)).toBeNull();
   });
 
   it("另一端仍软删的关系也被还原（全部还原，不跳过）", () => {
@@ -80,36 +86,24 @@ describe("restoreEntity", () => {
 
     const r = restoreEntity(db, "character", a.id)!;
     expect(r).toEqual({ restoredRelations: 1, restoredDeltas: 1 });
-    expect(
-      (db.prepare("SELECT deleted_at FROM relation_records WHERE id = ?").get(`rel-${a.id}`) as { deleted_at: string | null }).deleted_at,
-    ).toBeNull();
-    expect(
-      (db.prepare("SELECT deleted_at FROM entities WHERE id = ?").get(b.id) as { deleted_at: string | null }).deleted_at,
-    ).not.toBeNull();
-    expect(
-      (db.prepare("SELECT deleted_at FROM delta_records WHERE id = ?").get(`delta-${a.id}`) as { deleted_at: string | null }).deleted_at,
-    ).toBeNull();
+    expect(deletedAt("relation_records", `rel-${a.id}`)).toBeNull();
+    expect(deletedAt("entities", b.id)).not.toBeNull();
+    expect(deletedAt("delta_records", `delta-${a.id}`)).toBeNull();
   });
 
   it("幂等：未软删/不存在/类型不匹配 → null 且无副作用", () => {
     const alive = createEntity(db, { type: "character", name: "存活" });
     seedRelation(alive.id);
-    const before = db.prepare("SELECT updated_at FROM entities WHERE id = ?").get(alive.id) as { updated_at: string };
+    const before = entityUpdatedAtOf(db, alive.id);
     expect(restoreEntity(db, "character", alive.id)).toBeNull();
-    expect(
-      (db.prepare("SELECT updated_at FROM entities WHERE id = ?").get(alive.id) as { updated_at: string }).updated_at,
-    ).toBe(before.updated_at);
-    expect(
-      (db.prepare("SELECT deleted_at FROM relation_records WHERE id = ?").get(`rel-${alive.id}`) as { deleted_at: string | null }).deleted_at,
-    ).toBeNull();
+    expect(entityUpdatedAtOf(db, alive.id)).toBe(before);
+    expect(deletedAt("relation_records", `rel-${alive.id}`)).toBeNull();
 
     expect(restoreEntity(db, "character", "char-999")).toBeNull();
     const b = createEntity(db, { type: "hook", name: "乙" });
     softDeleteEntity(db, b.id, T2);
     expect(restoreEntity(db, "setting", b.id)).toBeNull();
-    expect(
-      (db.prepare("SELECT deleted_at FROM entities WHERE id = ?").get(b.id) as { deleted_at: string | null }).deleted_at,
-    ).not.toBeNull();
+    expect(deletedAt("entities", b.id)).not.toBeNull();
   });
 });
 
@@ -155,25 +149,17 @@ describe("cascadeRestore / cascadePurge（自 outline.ts 下沉，语义不变�
 
     const r = cascadeRestore(db, ["sc-1", "sc-2"]);
     expect(r).toEqual({ relations: 2, deltas: 1 });
-    const relDeleted = (id: string): string | null =>
-      (db.prepare("SELECT deleted_at FROM relation_records WHERE id = ?").get(id) as { deleted_at: string | null }).deleted_at;
-    expect(relDeleted("rel-1")).toBeNull();
-    expect(relDeleted("rel-2")).toBeNull();
-    expect(relDeleted("rel-3")).not.toBeNull();
-    expect(
-      (db.prepare("SELECT deleted_at FROM delta_records WHERE id = ?").get("delta-sc-1") as { deleted_at: string | null }).deleted_at,
-    ).toBeNull();
-    expect(
-      (db.prepare("SELECT deleted_at FROM delta_records WHERE id = ?").get("delta-sc-3") as { deleted_at: string | null }).deleted_at,
-    ).not.toBeNull();
+    expect(deletedAt("relation_records", "rel-1")).toBeNull();
+    expect(deletedAt("relation_records", "rel-2")).toBeNull();
+    expect(deletedAt("relation_records", "rel-3")).not.toBeNull();
+    expect(deletedAt("delta_records", "delta-sc-1")).toBeNull();
+    expect(deletedAt("delta_records", "delta-sc-3")).not.toBeNull();
   });
 
   it("cascadeRestore：未软删行不动；空集无副作用", () => {
     seedRelationBetween("rel-1", "sc-1", "char-x");
     expect(cascadeRestore(db, [])).toEqual({ relations: 0, deltas: 0 });
-    expect(
-      (db.prepare("SELECT deleted_at FROM relation_records WHERE id = ?").get("rel-1") as { deleted_at: string | null }).deleted_at,
-    ).toBeNull();
+    expect(deletedAt("relation_records", "rel-1")).toBeNull();
   });
 
   it("cascadePurge：source/target/node_id 命中的行物理删除，未命中保留", () => {

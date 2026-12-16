@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 
-import { tableNames, tempDb, seedEntityRow } from "./test-support/index.js";
+import { entityCount, tableNames, tempDb, seedEntityRow } from "./test-support/index.js";
 import { closeDatabase, openDatabase, withTransaction, type Db } from "./connection.js";
 import { getUserVersion, setUserVersion } from "./schema.js";
 
@@ -10,10 +10,6 @@ let db: Db;
 
 function insertEntity(id: string): void {
   seedEntityRow(db, { id, type: "character", name: "测试", time: "2026-08-01T10:00:00Z" });
-}
-
-function countEntities(): number {
-  return (db.prepare("SELECT COUNT(*) AS n FROM entities").get() as { n: number }).n;
 }
 
 beforeEach(() => {
@@ -40,10 +36,10 @@ describe("connection.ts withTransaction", () => {
   it("事务内语句正常提交，返回值透传", () => {
     const result = withTransaction(db, () => {
       insertEntity("char-1");
-      return countEntities();
+      return entityCount(db);
     });
     expect(result).toBe(1);
-    expect(countEntities()).toBe(1);
+    expect(entityCount(db)).toBe(1);
   });
 
   it("事务内抛错则整体回滚，数据不落盘", () => {
@@ -54,7 +50,7 @@ describe("connection.ts withTransaction", () => {
         throw new Error("模拟事务中途失败");
       }),
     ).toThrow("模拟事务中途失败");
-    expect(countEntities()).toBe(0);
+    expect(entityCount(db)).toBe(0);
     expect(db.prepare("SELECT 1 AS ok").get()).toEqual({ ok: 1 });
   });
 
@@ -65,7 +61,7 @@ describe("connection.ts withTransaction", () => {
         insertEntity("char-2");
       });
     });
-    expect(countEntities()).toBe(2);
+    expect(entityCount(db)).toBe(2);
   });
 
   it("嵌套事务：内层抛错回滚到 SAVEPOINT，外层捕获后仍可继续并提交", () => {
@@ -79,7 +75,7 @@ describe("connection.ts withTransaction", () => {
       ).toThrow("内层失败");
       insertEntity("char-3");
     });
-    expect(countEntities()).toBe(2);
+    expect(entityCount(db)).toBe(2);
   });
 });
 

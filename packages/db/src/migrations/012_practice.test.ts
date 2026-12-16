@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { Db } from "../connection.js";
-import { getUserVersion, setUserVersion } from "../schema.js";
+import { getUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { columnNames, tableStructure, tempDb } from "../test-support/index.js";
+import { columnNames, legacyDbAt, tableStructure, tempDb } from "../test-support/index.js";
 import migration012 from "./012_practice.js";
 
 const LEGACY_TABLES = ["practice_targets", "practice_samples"] as const;
@@ -15,17 +15,15 @@ function countSampleRows(d: Db): number {
   return (d.prepare("SELECT COUNT(*) AS c FROM practice_samples").get() as { c: number }).c;
 }
 
-function dropPracticeTables(d: Db): void {
-  d.exec("DROP TABLE IF EXISTS practice_samples");
-  d.exec("DROP TABLE IF EXISTS practice_free_pieces");
-  d.exec("DROP TABLE IF EXISTS practice_style_packs");
-}
-
 function createV11Db(): Db {
-  const d = temp.open();
-  dropPracticeTables(d);
-  setUserVersion(d, 11);
-  return d;
+  return legacyDbAt(temp, {
+    version: 11,
+    exec: [
+      "DROP TABLE IF EXISTS practice_samples",
+      "DROP TABLE IF EXISTS practice_free_pieces",
+      "DROP TABLE IF EXISTS practice_style_packs",
+    ],
+  });
 }
 
 describe("迁移 012（v11 → v12：练习两表）", () => {

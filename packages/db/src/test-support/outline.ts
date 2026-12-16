@@ -6,6 +6,8 @@ export interface OutlineSeedNode {
   type: "volume" | "chapter" | "scene";
   title: string;
   updatedAt?: string;
+  deleted?: boolean;
+  deletedAt?: string;
   children?: OutlineSeedNode[];
 }
 
@@ -15,6 +17,8 @@ function buildOutlineNode(t0: string, node: OutlineSeedNode): OutlineFileNode {
     type: node.type,
     title: node.title,
     updated_at: node.updatedAt ?? t0,
+    ...(node.deleted === true ? { deleted: true } : {}),
+    ...(node.deletedAt === undefined ? {} : { deleted_at: node.deletedAt }),
     ...(node.children !== undefined ? { children: node.children.map((child) => buildOutlineNode(t0, child)) } : {}),
   } as OutlineFileNode;
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "../connection.js";
 import { getUserVersion, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { columnNames, tempDb } from "../test-support/index.js";
+import { columnNames, legacyDbAt, tempDb } from "../test-support/index.js";
 import migration009 from "./009_decompose.js";
 import migration010 from "./010_decompose_concurrency.js";
 
@@ -15,17 +15,19 @@ let db: Db;
 const temp = tempDb("ai-editor-db-m010-");
 
 function createV9Db(): Db {
-  const d = temp.open();
-  migration009.up(d, { projectRoot: temp.dir });
-  d.prepare(
-    `INSERT INTO decompose_jobs (id, status, scope_start, scope_end, batch_target_chars, model, merge_written, error, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run("job-legacy", "done", 1, 2, 12000, "faux/model", null, null, T1, T1);
-  d.prepare(
-    "INSERT INTO decompose_batches (job_id, seq, chapter_ids, status, updated_at) VALUES (?, ?, ?, ?, ?)",
-  ).run("job-legacy", 1, '["ch-1","ch-2"]', "done", T1);
-  setUserVersion(d, 9);
-  return d;
+  return legacyDbAt(temp, {
+    version: 9,
+    seed: (d) => {
+      migration009.up(d);
+      d.prepare(
+        `INSERT INTO decompose_jobs (id, status, scope_start, scope_end, batch_target_chars, model, merge_written, error, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run("job-legacy", "done", 1, 2, 12000, "faux/model", null, null, T1, T1);
+      d.prepare(
+        "INSERT INTO decompose_batches (job_id, seq, chapter_ids, status, updated_at) VALUES (?, ?, ?, ?, ?)",
+      ).run("job-legacy", 1, '["ch-1","ch-2"]', "done", T1);
+    },
+  });
 }
 
 describe("010_decompose_concurrency 迁移（v9 → v10，decompose_jobs.concurrency）", () => {

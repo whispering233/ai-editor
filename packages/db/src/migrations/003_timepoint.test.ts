@@ -1,40 +1,19 @@
 import { describe, expect, it } from "vitest";
-import Database from "better-sqlite3";
-import { join } from "node:path";
 
 import type { Db } from "../connection.js";
-import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
+import { getUserVersion, SCHEMA_VERSION } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { tempDb } from "../test-support/index.js";
+import {
+  ENTITIES_V2_DDL,
+  RELATION_RECORDS_V1_DDL,
+  legacyDbAt,
+  rawEntityRow,
+  tempDb,
+} from "../test-support/index.js";
 import { MIGRATIONS } from "./index.js";
 
 let db: Db;
 const temp = tempDb("ai-editor-db-m003-");
-
-const ENTITIES_V2_DDL = `
-CREATE TABLE entities (
-  id          TEXT PRIMARY KEY,
-  type        TEXT NOT NULL CHECK(type IN ('character', 'setting', 'location', 'hook', 'event')),
-  name        TEXT NOT NULL,
-  data        TEXT NOT NULL DEFAULT '{}',
-  sort_order  INTEGER,
-  created_at  TEXT NOT NULL,
-  updated_at  TEXT NOT NULL,
-  deleted_at  TEXT
-);
-CREATE TABLE relation_records (
-  id            TEXT PRIMARY KEY,
-  source_type   TEXT NOT NULL,
-  source_id     TEXT NOT NULL,
-  target_type   TEXT NOT NULL,
-  target_id     TEXT NOT NULL,
-  relation_type TEXT NOT NULL,
-  metadata      TEXT,
-  created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL,
-  deleted_at    TEXT
-);
-`;
 
 const T0 = "2026-08-01T00:00:00Z";
 
@@ -47,24 +26,22 @@ interface EventSeed {
 }
 
 function createV2Db(events: EventSeed[]): Db {
-  const d = temp.track(new Database(join(temp.dir, "data.db")));
-  d.exec(ENTITIES_V2_DDL);
-  for (const e of events) {
-    const data = e.extraData ?? (e.label === null ? "{}" : JSON.stringify({ time_label: e.label }));
-    d.prepare(
-      `INSERT INTO entities (id, type, name, data, sort_order, created_at, updated_at, deleted_at)
-       VALUES (?, 'event', ?, ?, ?, ?, ?, ?)`,
-    ).run(e.id, e.id, data, e.sortOrder, T0, T0, e.deleted === true ? "2026-08-02T00:00:00Z" : null);
-  }
-  d.prepare(
-    `INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, 'character', ?, ?, ?, ?)`,
-  ).run("char-1", "张三", '{"time_label":"不应迁移"}', T0, T0);
-  setUserVersion(d, 2);
-  return d;
-}
-
-function rawRow(d: Db, id: string): Record<string, unknown> {
-  return d.prepare("SELECT * FROM entities WHERE id = ?").get(id) as Record<string, unknown>;
+  return legacyDbAt(temp, {
+    version: 2,
+    bare: ENTITIES_V2_DDL + RELATION_RECORDS_V1_DDL,
+    seed: (d) => {
+      for (const e of events) {
+        const data = e.extraData ?? (e.label === null ? "{}" : JSON.stringify({ time_label: e.label }));
+        d.prepare(
+          `INSERT INTO entities (id, type, name, data, sort_order, created_at, updated_at, deleted_at)
+           VALUES (?, 'event', ?, ?, ?, ?, ?, ?)`,
+        ).run(e.id, e.id, data, e.sortOrder, T0, T0, e.deleted === true ? "2026-08-02T00:00:00Z" : null);
+      }
+      d.prepare(
+        `INSERT INTO entities (id, type, name, data, created_at, updated_at) VALUES (?, 'character', ?, ?, ?, ?)`,
+      ).run("char-1", "张三", '{"time_label":"不应迁移"}', T0, T0);
+    },
+  });
 }
 
 function occursAtRows(d: Db): Array<Record<string, unknown>> {
@@ -125,21 +102,21 @@ describe("003_timepoint 迁移（v2 → v3，G2 时间标签点实体化）", ()
     expect(relByTarget.has("ev-6")).toBe(false);
     expect(relByTarget.has("ev-4")).toBe(false);
 
-    const ev1 = rawRow(db, "ev-1");
+    const ev1 = rawEntityRow(db, "ev-1");
     expect(JSON.parse(String(ev1.data))).toEqual({ description: "藏经阁发现玉佩", tags: ["主线"] });
     expect(ev1.updated_at).toBe(tps[0].updated_at);
     expect(Date.parse(String(ev1.updated_at))).toBeGreaterThan(Date.parse(T0));
-    expect(JSON.parse(String(rawRow(db, "ev-2").data))).toEqual({});
-    expect(JSON.parse(String(rawRow(db, "ev-5").data))).toEqual({});
+    expect(JSON.parse(String(rawEntityRow(db, "ev-2").data))).toEqual({});
+    expect(JSON.parse(String(rawEntityRow(db, "ev-5").data))).toEqual({});
 
-    expect(rawRow(db, "ev-3")).toMatchObject({ data: '{"description":"无标签事件"}', updated_at: T0 });
-    expect(rawRow(db, "ev-6")).toMatchObject({ data: '{"time_label":"   "}', updated_at: T0 });
+    expect(rawEntityRow(db, "ev-3")).toMatchObject({ data: '{"description":"无标签事件"}', updated_at: T0 });
+    expect(rawEntityRow(db, "ev-6")).toMatchObject({ data: '{"time_label":"   "}', updated_at: T0 });
 
-    const ev4 = rawRow(db, "ev-4");
+    const ev4 = rawEntityRow(db, "ev-4");
     expect(ev4).toMatchObject({ deleted_at: "2026-08-02T00:00:00Z", data: '{"time_label":"第三纪元"}', updated_at: T0 });
     expect(db.prepare("SELECT id FROM entities WHERE name = '第三纪元'").get()).toBeUndefined();
 
-    expect(rawRow(db, "char-1")).toMatchObject({ data: '{"time_label":"不应迁移"}', updated_at: T0 });
+    expect(rawEntityRow(db, "char-1")).toMatchObject({ data: '{"time_label":"不应迁移"}', updated_at: T0 });
   });
 
   it("无任何带标签事件时：零 timepoint、零 occurs_at、数据原样", () => {
@@ -152,7 +129,7 @@ describe("003_timepoint 迁移（v2 → v3，G2 时间标签点实体化）", ()
     expect(getUserVersion(db)).toBe(SCHEMA_VERSION);
     expect(timepointRows(db)).toHaveLength(0);
     expect(occursAtRows(db)).toHaveLength(0);
-    expect(rawRow(db, "ev-1")).toMatchObject({ data: '{"description":"仅此一件"}', updated_at: T0 });
+    expect(rawEntityRow(db, "ev-1")).toMatchObject({ data: '{"description":"仅此一件"}', updated_at: T0 });
   });
 
   it("坏行防御：data 为非法 JSON 的事件跳过（不建关系、不改 data）", () => {
@@ -164,7 +141,7 @@ describe("003_timepoint 迁移（v2 → v3，G2 时间标签点实体化）", ()
     runMigrations(db, { migrations: MIGRATIONS });
     expect(timepointRows(db)).toHaveLength(0);
     expect(occursAtRows(db)).toHaveLength(0);
-    expect(rawRow(db, "ev-bad")).toMatchObject({ data: "{ 这不是 JSON", updated_at: T0 });
+    expect(rawEntityRow(db, "ev-bad")).toMatchObject({ data: "{ 这不是 JSON", updated_at: T0 });
   });
 
   it("幂等：迁移后 user_version = 5，重跑无 pending", () => {

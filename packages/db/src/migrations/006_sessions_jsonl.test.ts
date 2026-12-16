@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import type { Db } from "../connection.js";
-import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
+import { getUserVersion, SCHEMA_VERSION } from "../schema.js";
 import { ensureSchemaCompatible } from "../queries/migration.js";
-import { tempDb } from "../test-support/index.js";
+import { legacyDbAt, tempDb } from "../test-support/index.js";
 
 let db: Db;
 const temp = tempDb("ai-editor-db-migration-006-");
@@ -37,43 +37,43 @@ CREATE TABLE chat_messages (
 CREATE INDEX idx_chat_session ON chat_messages(session_id, created_at);
 `;
 
-beforeEach(() => {
-  db = temp.open();
-});
-
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function seedLegacyV5(
-  rows: Array<{
-    id: string;
-    session_id: string;
-    role: string;
-    content?: string | null;
-    tool_calls?: string | null;
-    tool_call_id?: string | null;
-    created_at: string;
-  }>,
-): void {
-  db.exec(LEGACY_CHAT_DDL);
-  const insert = db.prepare(
-    `INSERT INTO chat_messages (id, session_id, project_id, role, content, tool_calls, tool_call_id, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-  for (const r of rows) {
-    insert.run(
-      r.id,
-      r.session_id,
-      "proj-legacy",
-      r.role,
-      r.content ?? null,
-      r.tool_calls ?? null,
-      r.tool_call_id ?? null,
-      r.created_at,
-    );
-  }
-  setUserVersion(db, 5);
+type ChatRow = {
+  id: string;
+  session_id: string;
+  role: string;
+  content?: string | null;
+  tool_calls?: string | null;
+  tool_call_id?: string | null;
+  created_at: string;
+};
+
+function seedLegacyV5(rows: ChatRow[]): Db {
+  return legacyDbAt(temp, {
+    version: 5,
+    exec: [LEGACY_CHAT_DDL],
+    seed: (d) => {
+      const insert = d.prepare(
+        `INSERT INTO chat_messages (id, session_id, project_id, role, content, tool_calls, tool_call_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      for (const r of rows) {
+        insert.run(
+          r.id,
+          r.session_id,
+          "proj-legacy",
+          r.role,
+          r.content ?? null,
+          r.tool_calls ?? null,
+          r.tool_call_id ?? null,
+          r.created_at,
+        );
+      }
+    },
+  });
 }
 
 function tableExists(d: Db, name: string): boolean {
@@ -82,7 +82,7 @@ function tableExists(d: Db, name: string): boolean {
 
 describe("迁移 006：对话历史出库", () => {
   it("导出内容/顺序保真（含 tool_calls / tool_call_id）、表消失、版本推进到 SCHEMA_VERSION", () => {
-    seedLegacyV5([
+    db = seedLegacyV5([
       {
         id: "m1",
         session_id: "sess_a",
@@ -130,7 +130,7 @@ describe("迁移 006：对话历史出库", () => {
 
   it("非法 session_id 的旧会话不丢：以 sess_legacy_<hash> 文件名导出（确定性、无穿越产物）", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    seedLegacyV5([
+    db = seedLegacyV5([
       { id: "m1", session_id: "sess_ok", role: "user", content: "正常", created_at: "2026-08-01T10:00:00Z" },
       { id: "m2", session_id: "../../evil", role: "user", content: "穿越企图", created_at: "2026-08-01T10:01:00Z" },
       { id: "m3", session_id: "sess-无前缀", role: "user", content: "旧命名", created_at: "2026-08-01T10:02:00Z" },
@@ -151,14 +151,14 @@ describe("迁移 006：对话历史出库", () => {
   });
 
   it("库内无 chat_messages（新库/已迁移）→ no-op 不报错，版本照常推进", () => {
-    setUserVersion(db, 5);
+    db = legacyDbAt(temp, { version: 5 });
     const { db: active } = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
     expect(existsSync(legacySessionsDir(temp.dir))).toBe(false);
   });
 
   it("幂等：迁移后重跑无 pending，已导出文件不被改写", () => {
-    seedLegacyV5([{ id: "m1", session_id: "sess_a", role: "user", content: "内容", created_at: "T1" }]);
+    db = seedLegacyV5([{ id: "m1", session_id: "sess_a", role: "user", content: "内容", created_at: "T1" }]);
     const first = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
     const before = readLegacyMessageLines(temp.dir, "sess_a");
 
@@ -169,7 +169,7 @@ describe("迁移 006：对话历史出库", () => {
   });
 
   it("空表（0 行）也推进版本并 DROP 表", () => {
-    seedLegacyV5([]);
+    db = seedLegacyV5([]);
     const { db: active } = ensureSchemaCompatible(db, temp.dir, temp.dbPath);
     expect(tableExists(active, "chat_messages")).toBe(false);
     expect(getUserVersion(active)).toBe(SCHEMA_VERSION);
