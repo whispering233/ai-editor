@@ -1,5 +1,4 @@
-import type { ReactElement } from "react";
-import { renderToString } from "react-dom/server";
+import { renderHtml } from "../test-fixtures";
 import { describe, expect, it, vi } from "vitest";
 import { AUTHOR_CATALOG, AUTHOR_IDS, resolveAuthor } from "@whispering233/ai-editor-shared";
 import { AUTHOR_MISSING_HINT } from "../lib/workspace";
@@ -11,10 +10,6 @@ vi.mock("@ant-design/x-markdown", () => ({
 
 const AUTHOR = resolveAuthor(AUTHOR_IDS[0]);
 if (AUTHOR === null) throw new Error("预置作家清单为空：介绍页无可渲染素材");
-
-function renderHtml(node: ReactElement): string {
-  return renderToString(node).replace(/<!--[^>]*-->/g, "");
-}
 
 describe("作家介绍卡片（介绍 markdown 只读）", () => {
   it("渲染作家名与完整介绍文本（数据 = shared 常量，无端点）", () => {

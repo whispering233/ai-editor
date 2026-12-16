@@ -1,15 +1,10 @@
-import type React from "react";
-import { renderToString } from "react-dom/server";
+import { renderHtml } from "../../test-fixtures";
 import { describe, expect, it } from "vitest";
 import {
   MAX_PRACTICE_BRIEF_CHARS,
   MAX_PRACTICE_TOPIC_CHARS,
 } from "@whispering233/ai-editor-shared";
 import { CreatePieceFormBody } from "./create-piece-dialog";
-
-function renderHtml(node: React.ReactElement): string {
-  return renderToString(node).replace(/<!--[^>]*-->/g, "");
-}
 
 function buttonTag(html: string, label: string): string {
   const match = new RegExp(`<button[^>]*>(?:(?!</button>)[\\s\\S])*?${label}`).exec(html);

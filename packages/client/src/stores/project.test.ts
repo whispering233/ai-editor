@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { projectConfigFixture } from "../test-fixtures";
 import type { OutlineTree, OutlineVolume, ProjectConfig } from "@whispering233/ai-editor-shared";
 import { ApiError, closeProject as apiCloseProject, createProject as apiCreateProject, getOutline as apiGetOutline, getProjectAgents as apiGetProjectAgents, getProjectConfig as apiGetProjectConfig, listProjects as apiListProjects, openProject as apiOpenProject, saveProjectAgents as apiSaveProjectAgents } from "../lib/api";
 
@@ -32,18 +33,7 @@ const mocked = {
   saveProjectAgents: vi.mocked(apiSaveProjectAgents),
 };
 
-const sampleConfig: ProjectConfig = {
-  id: "proj-1",
-  name: "我的小说",
-  language: "zh",
-  kind: "novel",
-  schemaVersion: 1,
-  currentPosition: null,
-  deductionNodes: [],
-  backupFrequencyMinutes: 10,
-  createdAt: "2026-08-01T10:00:00Z",
-  updatedAt: "2026-08-01T10:00:00Z",
-};
+const sampleConfig: ProjectConfig = projectConfigFixture();
 
 const emptyTree = { id: "root" as const, type: "root" as const, schemaVersion: 1, children: [] };
 

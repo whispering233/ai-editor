@@ -1,23 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { projectConfigFixture } from "../test-fixtures";
 import type { ProjectConfig, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { shouldEnterLastBook } from "./use-enter-last-book";
 import { WORKSPACE_ENTRY_PATH } from "../lib/workspace";
 
-const config: ProjectConfig = {
-  id: "proj-1",
-  name: "我的小说",
-  language: "zh",
-  kind: "novel",
-  schemaVersion: 1,
-  currentPosition: null,
-  deductionNodes: [],
-  backupFrequencyMinutes: 10,
-  premise: "",
-  storyConcept: "",
-  logline: "",
-  createdAt: "2026-08-01T10:00:00Z",
-  updatedAt: "2026-08-01T10:00:00Z",
-};
+const config: ProjectConfig = projectConfigFixture();
 
 describe("shouldEnterLastBook", () => {
   it("已打开项目 + 书架路由（空 hash / #/）→ 进概览", () => {

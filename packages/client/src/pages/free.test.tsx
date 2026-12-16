@@ -1,15 +1,10 @@
-import type { ReactElement } from "react";
-import { renderToString } from "react-dom/server";
+import { renderHtml } from "../test-fixtures";
 import { describe, expect, it } from "vitest";
 import type { PracticePieceSummary } from "@whispering233/ai-editor-shared";
 import Free, { FreeList, FreePieceRow } from "./Free";
 
 function minutesAgo(minutes: number): string {
   return new Date(Date.now() - minutes * 60_000).toISOString();
-}
-
-function renderHtml(node: ReactElement): string {
-  return renderToString(node).replace(/<!--[^>]*-->/g, "");
 }
 
 function makePiece(overrides: Partial<PracticePieceSummary> = {}): PracticePieceSummary {

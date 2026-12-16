@@ -1,5 +1,4 @@
-import type { ReactElement } from "react";
-import { renderToString } from "react-dom/server";
+import { renderHtml } from "../test-fixtures";
 import { describe, expect, it, vi } from "vitest";
 import { AUTHOR_IDS, resolveAuthor } from "@whispering233/ai-editor-shared";
 import { AUTHOR_MISSING_HINT } from "../lib/workspace";
@@ -11,10 +10,6 @@ vi.mock("@ant-design/x-markdown", () => ({
 
 const AUTHOR = resolveAuthor(AUTHOR_IDS[0]);
 if (AUTHOR === null) throw new Error("预置作家清单为空：作品介绍页无可渲染素材");
-
-function renderHtml(node: ReactElement): string {
-  return renderToString(node).replace(/<!--[^>]*-->/g, "");
-}
 
 describe("作品卡列表（每部作品一张卡）", () => {
   it("每部预置作品的名字与介绍都在渲染结果里", () => {

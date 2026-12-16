@@ -1,4 +1,5 @@
 import { renderToString } from "react-dom/server";
+import { projectConfigFixture, stubRailStorage } from "../test-fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   OutlineChapter,
@@ -51,22 +52,7 @@ const OUTLINE = tree([
 
 const EMPTY_OUTLINE = tree([]);
 
-const CONFIG: ProjectConfig = {
-  id: "p-1",
-  name: "测试书",
-  language: "zh",
-  kind: "novel",
-  authorId: null,
-  schemaVersion: 1,
-  currentPosition: null,
-  deductionNodes: [],
-  backupFrequencyMinutes: null,
-  premise: "",
-  storyConcept: "",
-  logline: "",
-  createdAt: "t",
-  updatedAt: "t",
-};
+const CONFIG: ProjectConfig = projectConfigFixture({ id: "p-1", name: "测试书", backupFrequencyMinutes: null, createdAt: "t", updatedAt: "t" });
 
 interface RenderOptions {
   chapterId?: string;
@@ -96,16 +82,6 @@ function render({
   });
   Object.assign(useUiStore.getInitialState(), { focusMode });
   return renderToString(<Writing chapterId={chapterId} />).replace(/<!--[^>]*-->/g, "");
-}
-
-function stubRailStorage(layout: { width: number; collapsed: boolean; detailCollapsed?: boolean }) {
-  vi.stubGlobal("window", {
-    localStorage: {
-      getItem: (key: string) =>
-        key === "ai-editor:writing-rail" ? JSON.stringify(layout) : null,
-      setItem: () => {},
-    },
-  });
 }
 
 beforeEach(() => {
@@ -259,14 +235,14 @@ describe("写作页 · 窄屏两级互斥（<1024px）", () => {
 
 describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
   it("持久化宽度生效（内联 width 覆盖默认）", () => {
-    stubRailStorage({ width: 333, collapsed: false });
+    stubRailStorage("ai-editor:writing-rail", { width: 333, collapsed: false });
     const html = render();
     expect(html).toContain("width:333px");
     expect(html).not.toContain("width:240px");
   });
 
   it("桌面收起态：rail = 0px（不渲染 rail / 窄条 / 手柄），页头 toggle 转为「展开」，正文列吸收宽度", () => {
-    stubRailStorage({ width: 333, collapsed: true });
+    stubRailStorage("ai-editor:writing-rail", { width: 333, collapsed: true });
     const html = render({ chapterId: "ch-1" });
     expect(html).toContain('aria-label="展开卷章导航栏"');
     expect(html).toContain('aria-expanded="false"');
@@ -282,7 +258,7 @@ describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
   });
 
   it("收起且无章：提示从页头展开导航栏，不再指向已消失的左栏", () => {
-    stubRailStorage({ width: 240, collapsed: true });
+    stubRailStorage("ai-editor:writing-rail", { width: 240, collapsed: true });
     const html = render();
     expect(html).toContain('aria-label="展开卷章导航栏"');
     expect(html).toContain("从页头左侧展开卷章导航栏，选择一章开始写作");
@@ -290,7 +266,7 @@ describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
   });
 
   it("窄屏无收起：存储的 collapsed 不生效，rail 全宽无窄条 / 手柄 / 页头 toggle", () => {
-    stubRailStorage({ width: 240, collapsed: true });
+    stubRailStorage("ai-editor:writing-rail", { width: 240, collapsed: true });
     const html = render({ desktop: false });
     expect(html).toContain("w-full");
     expect(html).not.toContain('aria-label="展开卷章导航栏"');
@@ -301,7 +277,7 @@ describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
 
 describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与收起」）", () => {
   it("两栏都开：右钮在正文页头动作组末尾（左钮在 rail 页头、右钮在正文页头，各在最外端）", () => {
-    stubRailStorage({ width: 333, collapsed: false, detailCollapsed: false });
+    stubRailStorage("ai-editor:writing-rail", { width: 333, collapsed: false, detailCollapsed: false });
     const html = render({ chapterId: "ch-1" });
     expect(html).toContain('aria-label="收起右侧详情"');
     expect(html).toContain('aria-expanded="true"');
@@ -321,7 +297,7 @@ describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与�
   });
 
   it("收起态：正文列整列不渲染、rail 全宽（无内联宽 / 无右边线 / 无手柄）、按钮转为展开", () => {
-    stubRailStorage({ width: 333, collapsed: false, detailCollapsed: true });
+    stubRailStorage("ai-editor:writing-rail", { width: 333, collapsed: false, detailCollapsed: true });
     const html = render({ chapterId: "ch-1" });
     expect(html).toContain('aria-label="展开右侧详情"');
     expect(html).toContain('aria-expanded="false"');
@@ -343,7 +319,7 @@ describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与�
   });
 
   it("无 id 时收起：不渲染正文列空态提示（只留 rail 全宽）", () => {
-    stubRailStorage({ width: 333, collapsed: false, detailCollapsed: true });
+    stubRailStorage("ai-editor:writing-rail", { width: 333, collapsed: false, detailCollapsed: true });
     const html = render();
     expect(html).not.toContain(">写作<");
     expect(html).not.toContain("从左侧选择一章开始写作");
@@ -353,7 +329,7 @@ describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与�
   });
 
   it("rail 自身收起时详情列保留（两栏不会同时收起）：左钮移到正文页头 leading、右钮隐藏", () => {
-    stubRailStorage({ width: 333, collapsed: true, detailCollapsed: true });
+    stubRailStorage("ai-editor:writing-rail", { width: 333, collapsed: true, detailCollapsed: true });
     const html = render({ chapterId: "ch-1" });
     expect(html).toContain('aria-label="展开卷章导航栏"');
     expect(html).not.toContain('aria-label="展开右侧详情"');
@@ -365,14 +341,14 @@ describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与�
   });
 
   it("专注模式：存储的 detailCollapsed 不生效，正文独占", () => {
-    stubRailStorage({ width: 333, collapsed: false, detailCollapsed: true });
+    stubRailStorage("ai-editor:writing-rail", { width: 333, collapsed: false, detailCollapsed: true });
     const html = render({ chapterId: "ch-1", focusMode: true });
     expect(html).toContain("h-5");
     expect(html).not.toContain(">卷章<");
   });
 
   it("窄屏：不渲染右侧详情钮，存储的 detailCollapsed 不生效（正文列照常）", () => {
-    stubRailStorage({ width: 333, collapsed: false, detailCollapsed: true });
+    stubRailStorage("ai-editor:writing-rail", { width: 333, collapsed: false, detailCollapsed: true });
     const html = render({ desktop: false, chapterId: "ch-1" });
     expect(html).not.toContain('aria-label="展开右侧详情"');
     expect(html).not.toContain('aria-label="收起右侧详情"');

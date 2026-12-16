@@ -1,5 +1,4 @@
-import type { ReactElement } from "react";
-import { renderToString } from "react-dom/server";
+import { renderHtml } from "../test-fixtures";
 import { describe, expect, it } from "vitest";
 import {
   AUTHOR_CATALOG,
@@ -18,10 +17,6 @@ import { DEFAULT_WRITING_PREFS, type WritingPrefs } from "../hooks/use-writing-p
 
 const JIANGNAN = AUTHOR_CATALOG.jiangnan;
 const WORK = JIANGNAN.works[0];
-
-function renderHtml(node: ReactElement): string {
-  return renderToString(node).replace(/<!--[^>]*-->/g, "");
-}
 
 const DETAIL: PracticeSampleDetail = {
   id: "ps-1",

@@ -1,4 +1,5 @@
 import { renderToString } from "react-dom/server";
+import { projectConfigFixture } from "../../test-fixtures";
 import { afterEach, describe, expect, it } from "vitest";
 import { CloudBackupPanel } from "./cloud-backup-panel";
 import { useCloudStore } from "../../stores/cloud";
@@ -22,19 +23,7 @@ function render(autoPush: boolean, backupFrequencyMinutes: number | null): strin
     },
   });
   Object.assign(useProjectStore.getInitialState(), {
-    config: {
-      id: "proj-1",
-      name: "青云记",
-      language: "zh" as const,
-      kind: "novel" as const,
-      authorId: null,
-      schemaVersion: 1,
-      currentPosition: null,
-      deductionNodes: [],
-      backupFrequencyMinutes,
-      createdAt: "2026-08-01T10:00:00Z",
-      updatedAt: "2026-08-01T10:00:00Z",
-    },
+    config: projectConfigFixture({ name: "青云记", backupFrequencyMinutes }),
   });
   return renderToString(<CloudBackupPanel />);
 }

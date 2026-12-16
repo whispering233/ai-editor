@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { projectConfigFixture } from "../test-fixtures";
 import type {
   ChatSessionSummary,
   ErrorCode,
@@ -64,16 +65,7 @@ const sampleSession: ChatSessionSummary = {
   updatedAt: "2026-08-01T11:00:00Z",
 };
 
-const makeConfig = (id: string): ProjectConfig => ({
-  id,
-  name: "我的小说",
-  language: "zh",
-  schemaVersion: 1,
-  currentPosition: null,
-  deductionNodes: [],
-  createdAt: "2026-08-01T10:00:00Z",
-  updatedAt: "2026-08-01T10:00:00Z",
-});
+const makeConfig = (id: string): ProjectConfig => projectConfigFixture({ id });
 
 const makeMsg = (over: Partial<ChatMessageView> & { id: string }): ChatMessageView => ({
   sessionId: "sess-1",

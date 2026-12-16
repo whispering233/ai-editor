@@ -1,5 +1,4 @@
-import type { ReactElement } from "react";
-import { renderToString } from "react-dom/server";
+import { renderHtml } from "../test-fixtures";
 import { describe, expect, it } from "vitest";
 import {
   MAX_PRACTICE_DRAFT_CHARS,
@@ -14,10 +13,6 @@ import FreeDetail, {
 } from "./FreeDetail";
 import { canRequestPracticeReview } from "../lib/practice";
 import { DEFAULT_WRITING_PREFS, type WritingPrefs } from "../hooks/use-writing-prefs";
-
-function renderHtml(node: ReactElement): string {
-  return renderToString(node).replace(/<!--[^>]*-->/g, "");
-}
 
 const DETAIL: PracticePieceDetail = {
   id: "pf-1",

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { projectConfigFixture } from "../test-fixtures";
 import {
   ApiError,
   CLIENT_NETWORK_ERROR,
@@ -1244,16 +1245,7 @@ describe("剧情推演：提升端点", () => {
   });
 });
 
-const openConfig = {
-  id: "proj-1",
-  name: "我的小说",
-  language: "zh",
-  schemaVersion: 1,
-  currentPosition: null,
-  deductionNodes: [],
-  createdAt: "2026-08-01T10:00:00Z",
-  updatedAt: "2026-08-01T10:00:00Z",
-};
+const openConfig = projectConfigFixture();
 
 type RequestShapeCase = { name: string; response: unknown; request: { url: string; method?: string; body?: unknown }; run: () => Promise<unknown>; verify?: (res: unknown, calls: Array<{ url: string; init?: RequestInit }>) => void; noBody?: boolean; verifyAfterRequest?: boolean };
 

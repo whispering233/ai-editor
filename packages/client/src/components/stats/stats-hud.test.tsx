@@ -1,4 +1,5 @@
 import { renderToString } from "react-dom/server";
+import { projectConfigFixture } from "../../test-fixtures";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ProjectConfig, WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { StatsHud } from "./stats-hud";
@@ -7,22 +8,12 @@ import { useProjectStore } from "../../stores/project";
 import { useWritingSessionStore } from "../../stores/writing-session";
 
 function makeConfig(kind: WorkspaceKind): ProjectConfig {
-  return {
+  return projectConfigFixture({
     id: `${kind}-1`,
     name: kind === "practice" ? "仿写练习区" : "青云记",
-    language: "zh",
     kind,
     authorId: kind === "practice" ? "jiangnan" : null,
-    schemaVersion: 1,
-    currentPosition: null,
-    deductionNodes: [],
-    backupFrequencyMinutes: 10,
-    premise: "",
-    storyConcept: "",
-    logline: "",
-    createdAt: "2026-08-01T10:00:00Z",
-    updatedAt: "2026-08-01T10:00:00Z",
-  };
+  });
 }
 
 function render(

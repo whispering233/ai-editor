@@ -1,5 +1,4 @@
-import type React from "react";
-import { renderToString } from "react-dom/server";
+import { renderHtml } from "../../test-fixtures";
 import { describe, expect, it } from "vitest";
 import {
   MAX_PRACTICE_EXCERPT_LABEL_CHARS,
@@ -11,10 +10,6 @@ import {
   planSampleImport,
   sampleExcerptLabelFromFileName,
 } from "./create-sample-dialog";
-
-function renderHtml(node: React.ReactElement): string {
-  return renderToString(node).replace(/<!--[^>]*-->/g, "");
-}
 
 function render(overrides: Partial<Parameters<typeof CreateSampleFormBody>[0]> = {}): string {
   return renderHtml(

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { projectConfigFixture } from "../test-fixtures";
 import type { EntitySummary, OutlineTree, ProjectConfig } from "@whispering233/ai-editor-shared";
 import { ApiError, type RelationSummaryItem, type WrittenUnresolvedHookItem, createDelta, createRelation, updateEntity } from "./api";
 
@@ -106,16 +107,7 @@ const makeTree = (): OutlineTree => ({
   ],
 });
 
-const makeConfig = (currentPosition: string | null): ProjectConfig => ({
-  id: "proj-1",
-  name: "我的小说",
-  language: "zh",
-  schemaVersion: 1,
-  currentPosition,
-  deductionNodes: [],
-  createdAt: "2026-08-01T10:00:00Z",
-  updatedAt: "2026-08-01T10:00:00Z",
-});
+const makeConfig = (currentPosition: string | null): ProjectConfig => projectConfigFixture({ currentPosition });
 
 describe("hookGroupOf（状态 → 分组）", () => {
   it("planted/progressing → 活跃；resolved → 已回收；abandoned → 已废弃", () => {
