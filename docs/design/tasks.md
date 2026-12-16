@@ -4,18 +4,7 @@
 
 ## 当前
 
-### T05 FreeDetail 与 PracticeDetail 共享实现
-- **目标**：`FreeDetail` / `PracticeDetail` 共用同一实现骨架，保持 `#/practice/:sampleId` 与 `#/free/:pieceId` 两条路由、导航入口、文案与各自状态语义不变
-- **改动范围**：`packages/client/src/pages/FreeDetail.tsx`、`packages/client/src/pages/PracticeDetail.tsx`（必要时新增同目录共享实现文件）、`pages/free*.test.tsx` / `pages/practice*.test.tsx`、`pages/practice-pages.test.tsx`；不改 `main.tsx` 与路由守卫常量
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 全绿；断言集合与语义等价（含 practice-pages 守卫）
-  2. 构建后整页重载浏览器核对两页标题、字段、保存 / 点评与删除确认交互无回归
-  3. 该卡文件 `git diff --numstat` 净减 > 0；≤0 回滚
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/60-practice.md`、`docs/ui/DESIGN.md` §文风练习区（练习工作区）
-
-### T06 练习创建对话框收敛
+### T05 练习创建对话框收敛
 - **目标**：`create-piece-dialog` / `create-sample-dialog` 共用字段与提交壳，保留各自字段 schema、校验、文案与在途不可关
 - **改动范围**：`packages/client/src/components/practice/create-piece-dialog.tsx`、`packages/client/src/components/practice/create-sample-dialog.tsx`、对应 `*.test.tsx`；不改数据库结构
 - **依赖**：无
@@ -26,7 +15,7 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/60-practice.md`、`docs/ui/DESIGN.md` §文风练习区
 
-### T07 详情页加载与保存骨架收编
+### T06 详情页加载与保存骨架收编
 - **目标**：`EntityDetail` / `TimelineDetail` / `character-detail` 的加载、404、保存、报错骨架共用实现，字段语义与 dirty 判定不变
 - **改动范围**：`packages/client/src/pages/EntityDetail.tsx`、`packages/client/src/pages/TimelineDetail.tsx`、`packages/client/src/components/character/character-detail.tsx`、相关测试；不改数据库结构
 - **依赖**：无
@@ -37,10 +26,10 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/ui/DESIGN.md` §Components `save-status` / `error-banner` / `skeleton-block`
 
-### T08 HookPanel 与时间轴表单状态收编
+### T07 HookPanel 与时间轴表单状态收编
 - **目标**：`HookPanel` / `Timeline` / `TimelineDetail` 创建·编辑对话框状态与提交同形段合并，重复失败 toast / reset 收一处，文案与守卫不变
 - **改动范围**：`packages/client/src/pages/HookPanel.tsx`、`packages/client/src/pages/Timeline.tsx`、`packages/client/src/pages/TimelineDetail.tsx`、`packages/client/src/pages/hook-panel.test.tsx`、时间轴相关测试；不改数据库结构
-- **依赖**：T07（同改 `TimelineDetail.tsx`，串行）
+- **依赖**：T06（同改 `TimelineDetail.tsx`，串行）
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 全绿
   2. 构建后整页重载浏览器核对伏笔 / 时间点 / 时间轴详情编辑保存与失败恢复无回归
@@ -48,7 +37,7 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/ui/DESIGN.md` §Components `save-status` / `error-banner` / `dialog`
 
-### T09 设置页配置文件卡片状态收编
+### T08 设置页配置文件卡片状态收编
 - **目标**：设置页三张配置文件卡片的 loading / load-failed / parse-failed 状态与读取 / 保存骨架合并，错误文案与 config 快照比对、未保存登记不变
 - **改动范围**：`packages/client/src/components/settings/models-providers-panel.tsx`、`packages/client/src/components/settings/runtime-params-panel.tsx`、`packages/client/src/components/settings/search-key-panel.tsx`、对应 `*.test.tsx`；不改数据库结构
 - **依赖**：无
@@ -59,10 +48,10 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/ui/DESIGN.md` §设置页、`docs/design/config.md`
 
-### T10 收口验证与测试装配登记
+### T09 收口验证与测试装配登记
 - **目标**：全量串行验证通过、test-support 登记与源码一致，并汇总本轮净减（临时任务卡收口；不改生产逻辑）
 - **改动范围**：`docs/design/build.md`（仅在 test-support 模块 / 导出登记需校订时）；不改 `packages/*/src` 逻辑、不改数据库结构
-- **依赖**：T05–T09
+- **依赖**：T05–T08
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 全绿；`pnpm -r --workspace-concurrency=1 test` 通过（Windows 既有平台基线红逐项记录，不新增失败）
   2. 已完成的 UI 卡均按 `build.md` 要求 `pnpm -r build` 后整页重载浏览器核对；`docs/design/build.md` 与实际 `test-support` 导出一致
