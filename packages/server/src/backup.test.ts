@@ -17,6 +17,7 @@ import { setProjectRoot } from "./workspace.js";
 import { beginActiveChat } from "./chat-runtime.js";
 import { BACKUPS_DIR_NAME, createBackupZip, ensureParseableBackup, isAllowedBackupEntry, listBackups, maybeAutoBackup, pruneBackups, renameBackup, validateBackupPackage, writeBackup, writeProjectFilesFromBackup, writeRawBackupFile } from "./backup.js";
 import { HOST_HEADERS } from "./test-support/http.js";
+import { expectHttpError, type HttpErrorCase } from "./test-support/http-error-table.js";
 
 function legacySessionsDir(root: string): string {
   return join(root, "sessions");
@@ -495,15 +496,8 @@ describe("GET /project/backups 与 POST /project/backup", () => {
   it("POST /backup 名称非法 → 400 VALIDATION_ERROR（路由层 zod 校验 + writeBackup sanitize）", async () => {
     const dir = makeProjectDir(makeConfig("proj-badname-ep", "端点非法名"));
     const { app } = await openProject(dir);
-    for (const bad of ["a/b", "a: b", "..", "a".repeat(31)]) {
-      const res = await app.request("/api/v1/project/backup", {
-        method: "POST",
-        headers: HOST_HEADERS,
-        body: JSON.stringify({ name: bad }),
-      });
-      expect(res.status).toBe(400);
-      expect((await res.json()).error.code).toBe("VALIDATION_ERROR");
-    }
+    const rows: HttpErrorCase[] = ["a/b", "a: b", "..", "a".repeat(31)].map((name) => ({ name, method: "POST" as const, path: "/api/v1/project/backup", body: { name }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" }));
+    for (const row of rows) await expectHttpError(app, row);
     const listRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
     expect((await listRes.json()).data.backups).toEqual([]);
   });
@@ -524,18 +518,13 @@ describe("GET /project/backups 与 POST /project/backup", () => {
 
   it("无当前项目时备份端点 → 409 NO_PROJECT_OPEN（与 /config 一致）", async () => {
     const app = buildApp();
-    const getRes = await app.request("/api/v1/project/backups", { headers: HOST_HEADERS });
-    expect(getRes.status).toBe(409);
-    const postBackupRes = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
-    expect(postBackupRes.status).toBe(409);
-    const renameRes = await app.request("/api/v1/project/backup/rename", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: JSON.stringify({ fileName: "20260813-101500000-手动-设备-人物0-设定0-章0.zip", name: "新名" }),
-    });
-    expect(renameRes.status).toBe(409);
-    const restoreRes = await restoreBackup(app, "x.zip");
-    expect(restoreRes.status).toBe(409);
+    const rows: HttpErrorCase[] = [
+      { name: "GET /backups", method: "GET", path: "/api/v1/project/backups", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: "any" },
+      { name: "POST /backup", method: "POST", path: "/api/v1/project/backup", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: "any" },
+      { name: "POST /backup/rename", method: "POST", path: "/api/v1/project/backup/rename", body: { fileName: "20260813-101500000-手动-设备-人物0-设定0-章0.zip", name: "新名" }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: "any" },
+      { name: "POST /backup/restore", method: "POST", path: "/api/v1/project/backup/restore", body: { fileName: "x.zip" }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(app, row);
   });
 });
 
