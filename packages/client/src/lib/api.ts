@@ -1,7 +1,9 @@
-import { type AnnotationKind, type AnnotationStatus, type BackupEntry, type ChatSessionMessage, type CloudConfigPutResult, type CloudImportBookResult, type CloudPullResult, type CloudPushResult, type CloudRemoteBooksResult, type CloudStatus, type CloudTestResult, type CharacterMentionsRes, type ChatBranchPoint, type ChatContextUsage, type ChatSessionSummary, type ChatUsage, type ComputeStateResult, type DeductionAnchor, type DeductionDraftCreateRes, type DeductionDraftDetailRes, type DeductionDraftPatchReq, type DeductionDraftPatchRes, type DeductionDraftsRes, type DeductionPromoteRes, type DeductionSelectRes, type DeductionSessionCreateRes, type DeductionSessionDetailRes, type DeductionSessionPatchRes, type DeductionSessionsRes, type DeltaChange, type DeltaRecord, type DiagnosticsHealthRes, type EntityDirectoryItem, type EntitySummary, type ErrorCode, type NovelTxtLayout, type OutlineTree, type PracticeDraftPutRes, type PracticePieceDetail, type PracticePiecesRes, type PracticeSampleDetail, type PracticeSamplesRes, type PracticeStylePack, type PracticeTopicSource, type ProjectAgents, type ProjectConfig, type ProjectDeleteRes, type ProjectImportRes, type ProjectLanguage, type ProjectListRes, type SearchRes, type TextAnalysisReq, type TextAnalysisRes, type TrashClearRes, type WorkspaceKind, type WritingStatsRes, type ContextReport, type ContextSessionsRes, type ContextSessionType, type ContextTextKind, type ContextTextRes, type EntityType, type HookStatus, type PromptKey, API_BASE_PATH } from "@whispering233/ai-editor-shared";
+import { type AnnotationStatus, type BackupEntry, type ChatSessionMessage, type CloudConfigPutResult, type CloudImportBookResult, type CloudPullResult, type CloudPushResult, type CloudRemoteBooksResult, type CloudStatus, type CloudTestResult, type CharacterMentionsRes, type ChatSessionSummary, type ComputeStateResult, type DeductionAnchor, type DeductionDraftCreateRes, type DeductionDraftDetailRes, type DeductionDraftPatchReq, type DeductionDraftPatchRes, type DeductionDraftsRes, type DeductionPromoteRes, type DeductionSelectRes, type DeductionSessionCreateRes, type DeductionSessionDetailRes, type DeductionSessionPatchRes, type DeductionSessionsRes, type DiagnosticsHealthRes, type ErrorCode, type NovelTxtLayout, type OutlineTree, type PracticeDraftPutRes, type PracticePieceDetail, type PracticePiecesRes, type PracticeSampleDetail, type PracticeSamplesRes, type PracticeStylePack, type PracticeTopicSource, type ProjectConfig, type ProjectDeleteRes, type SearchRes, type TextAnalysisReq, type TextAnalysisRes, type TrashClearRes, type WritingStatsRes, type ContextReport, type ContextSessionsRes, type ContextSessionType, type ContextTextKind, type ContextTextRes, type EntityType, type PromptKey, API_BASE_PATH } from "@whispering233/ai-editor-shared";
+import type { ManuscriptTextRes, AnnotationItem, AnnotationListRes, EntityListRes, EntityDirectoryRes, EntityDetailRes, ChatBranchesRes, DeltaByNodeRes, ThinkingLevel, LlmModelInfo, PromptsFileStatus } from "@whispering233/ai-editor-shared";
+import type { ProjectConfigUpdateReq as UpdateProjectConfigBody, ProjectConfigUpdateRes as UpdateProjectConfigRes, ProjectAgents as ProjectAgentsRes, ProjectAgentsPutRes as SaveProjectAgentsRes, OutlineCreateReq as CreateOutlineBody, OutlineCreateRes as CreateOutlineRes, OutlineUpdateReq as UpdateOutlineBody, OutlineMoveReq as MoveOutlineBody, OutlineMoveRes as MoveOutlineRes, OutlineDeleteRes as DeleteOutlineRes, ManuscriptGetRes as ManuscriptRes, HookExpectedRes as ExpectedHooksRes, HookWrittenUnresolvedRes as WrittenUnresolvedHooksRes, ManuscriptPutRes as SaveManuscriptRes, ManuscriptSnapshotsRes as ChapterSnapshotsRes, ManuscriptSnapshotDetailRes as ChapterSnapshotDetail, TrashRestoreEntityRes as RestoreTrashEntityRes, TrashRestoreNodeRes as RestoreOutlineRes, TrashPurgeRes as PurgeOutlineRes, EntityCreateReq as CreateEntityBody, EntityCreateRes as CreateEntityRes, EntityUpdateReq as UpdateEntityBody, EntityDeleteRes as DeleteEntityRes, EntityMoveReq as MoveEventBody, EntityMoveRes as MoveEventRes, EventMoveToReq as MoveEventToBody, RelationRecord as RelationSummaryItem, RelationQueryRes as ListRelationsRes, RelationCreateReq as CreateRelationBody, RelationCreateRes as CreateRelationRes, RelationUpdateRes as UpdateRelationMetaRes, DeltaComputeReq as ComputeDeltaBody, DeltaCreateReq as CreateDeltaBody, DeltaCreateRes as CreateDeltaRes, ProjectListRes as ProjectList, ProjectCreateReq as CreateProjectBody, ProjectCreateRes as CreateProjectRes, ProjectOpenRes as OpenProjectRes, ProjectCloseRes as CloseProjectRes, ProjectImportRes as ImportProjectRes, ProjectBackupRestoreRes as RestoreBackupRes, ProjectRenameRes as RenameProjectRes, SettingsProvider as SettingsProviderInfo, SettingsLlmGetRes as SettingsLlmConfig, SettingsLlmPutReq as UpdateSettingsLlmBody, SettingsLlmPutRes as UpdateSettingsLlmRes, NamesResolveResult as ResolveNamesRes, ChatSessionsRes as ChatSessionListRes, ChatMessagesRes as ChatSessionMessagesRes, ChatThinkingRes as GetSessionThinkingRes, ChatSessionDeleteRes as DeleteChatSessionRes, ChatSendReq as SendChatMessageBody, ProposalConfirmRes as ConfirmProposalRes, ProposalRejectRes as RejectProposalRes, SettingsPiDirRes as PiConfigDir, ConfigFileGetRes as ConfigFileText, ProjectPromptsRes as ProjectPromptsPayload } from "@whispering233/ai-editor-shared";
+export type { AnnotationItem, BackupEntry, AnnotationListRes, ChapterSnapshotDetail, ChapterSnapshotsRes, ChatBranchesRes, ChatSessionListRes, ChatSessionMessage, ChatSessionMessagesRes, CloseProjectRes, ComputeDeltaBody, ConfigFileText, ConfirmProposalRes, CreateDeltaBody, CreateDeltaRes, CreateEntityBody, CreateEntityRes, CreateOutlineBody, CreateOutlineRes, CreateProjectBody, CreateProjectRes, CreateRelationBody, CreateRelationRes, DeleteChatSessionRes, DeleteEntityRes, DeleteOutlineRes, DeltaByNodeRes, EntityDetailRes, EntityDirectoryRes, EntityListRes, ExpectedHooksRes, GetSessionThinkingRes, ImportProjectRes, ListRelationsRes, LlmModelInfo, ManuscriptRes, ManuscriptTextRes, MoveEventBody, MoveEventRes, MoveEventToBody, MoveOutlineBody, MoveOutlineRes, OpenProjectRes, PiConfigDir, ProjectAgentsRes, ProjectList, ProjectPromptsPayload, PromptsFileStatus, PurgeOutlineRes, RejectProposalRes, RelationSummaryItem, RenameProjectRes, ResolveNamesRes, RestoreBackupRes, RestoreOutlineRes, RestoreTrashEntityRes, SaveManuscriptRes, SaveProjectAgentsRes, SendChatMessageBody, SettingsLlmConfig, SettingsProviderInfo, ThinkingLevel, UpdateEntityBody, UpdateOutlineBody, UpdateProjectConfigBody, UpdateProjectConfigRes, UpdateRelationMetaRes, UpdateSettingsLlmBody, UpdateSettingsLlmRes, WrittenUnresolvedHooksRes };
 import { beginRead, endRead } from "./inflight";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
-import type { FocusContext } from "./focus";
 
 const API_BASE = API_BASE_PATH;
 
@@ -100,31 +102,9 @@ async function apiFetchInner<T>(path: string, options: ApiFetchOptions = {}): Pr
 
 export const getProjectConfig = (): Promise<ProjectConfig> => apiFetch<ProjectConfig>("/project/config");
 
-export interface UpdateProjectConfigBody {
-  name?: string;
-  language?: ProjectLanguage;
-  current_position?: string | null;
-  backup_frequency_minutes?: number | null;
-  deduction_nodes?: string[];
-  premise?: string;
-  story_concept?: string;
-  logline?: string;
-}
-
-export interface UpdateProjectConfigRes {
-  updated: true;
-}
-
 export const updateProjectConfig = (patch: UpdateProjectConfigBody): Promise<UpdateProjectConfigRes> => apiFetch<UpdateProjectConfigRes>("/project/config", { method: "PUT", body: patch });
 
-export type ProjectAgentsRes = ProjectAgents;
-
 export const getProjectAgents = (): Promise<ProjectAgentsRes> => apiFetch<ProjectAgentsRes>("/project/agents");
-
-export interface SaveProjectAgentsRes {
-  saved: true;
-  updatedAt: string;
-}
 
 export const saveProjectAgents = (content: string): Promise<SaveProjectAgentsRes> => apiFetch<SaveProjectAgentsRes>("/project/agents", { method: "PUT", body: { content } });
 
@@ -132,98 +112,25 @@ export const getOutline = (options: { withMetadata?: boolean } = {}): Promise<Ou
     query: options.withMetadata === true ? { with_metadata: "true" } : {},
   });
 
-export type OutlineNodeType = "volume" | "chapter" | "scene";
-
-export interface CreateOutlineBody {
-  type: OutlineNodeType;
-  title: string;
-  parent_id: string;
-  summary?: string;
-}
-
-export interface CreateOutlineRes {
-  id: string;
-  type: string;
-  title: string;
-  parentId: string | null;
-  updatedAt: string;
-}
+export type OutlineNodeType = CreateOutlineBody["type"];
 
 export const createOutlineNode = (body: CreateOutlineBody): Promise<CreateOutlineRes> => apiFetch<CreateOutlineRes>("/outline", { method: "POST", body });
 
-export interface UpdateOutlineBody {
-  title?: string;
-  summary?: string;
-  data?: Record<string, unknown>;
-}
-
 export const updateOutlineNode = (nodeId: string, patch: UpdateOutlineBody): Promise<{ updated: true }> => apiFetch<{ updated: true }>(`/outline/${nodeId}`, { method: "PUT", body: patch });
-
-export interface MoveOutlineBody {
-  parent_id: string;
-  order: number;
-}
-
-export interface MoveOutlineRes {
-  moved: true;
-  previousParentId: string;
-  newParentId: string;
-}
 
 export const moveOutlineNode = (nodeId: string, body: MoveOutlineBody): Promise<MoveOutlineRes> => apiFetch<MoveOutlineRes>(`/outline/${nodeId}/move`, { method: "PUT", body });
 
-export interface DeleteOutlineRes {
-  deleted: true;
-  cascaded: {
-    children: number;
-    relations: number;
-    deltas: number;
-  };
-}
-
 export const deleteOutlineNode = (nodeId: string): Promise<DeleteOutlineRes> => apiFetch<DeleteOutlineRes>(`/outline/${nodeId}`, { method: "DELETE" });
-
-export interface ManuscriptRes {
-  chapterNodeId: string;
-  content: string;
-  updatedAt: string | null;
-  charCount: number;
-}
 
 export const getManuscript = (chapterNodeId: string): Promise<ManuscriptRes> => apiFetch<ManuscriptRes>(`/manuscript/${chapterNodeId}`);
 
-export interface ManuscriptTextRes {
-  chapterNodeId: string;
-  text: string;
-  charCount: number;
-}
-
 export const getManuscriptText = (chapterNodeId: string, signal?: AbortSignal): Promise<ManuscriptTextRes> => apiFetch<ManuscriptTextRes>(`/manuscript/${chapterNodeId}/text`, { signal });
 
-export interface ExpectedHookItem {
-  id: string;
-  name: string;
-  status: HookStatus;
-}
-
-export interface ExpectedHooksRes {
-  items: ExpectedHookItem[];
-}
+export type ExpectedHookItem = ExpectedHooksRes["items"][number];
 
 export const getExpectedHooks = (nodeId: string): Promise<ExpectedHooksRes> => apiFetch<ExpectedHooksRes>("/hook/expected", { query: { node_id: nodeId } });
 
-export interface WrittenUnresolvedHookItem {
-  id: string;
-  name: string;
-  status: HookStatus;
-  expectedResolveNodeId: string;
-  expectedResolveChapterNumber: number;
-  expectedResolveChapterTitle: string;
-}
-
-export interface WrittenUnresolvedHooksRes {
-  items: WrittenUnresolvedHookItem[];
-}
+export type WrittenUnresolvedHookItem = WrittenUnresolvedHooksRes["items"][number];
 
 export const getWrittenUnresolvedHooks = (): Promise<WrittenUnresolvedHooksRes> => apiFetch<WrittenUnresolvedHooksRes>("/hook/written-unresolved");
 
@@ -232,12 +139,6 @@ export const getWritingStats = (): Promise<WritingStatsRes> => apiFetch<WritingS
 export const getDiagnosticsHealth = (): Promise<DiagnosticsHealthRes> => apiFetch<DiagnosticsHealthRes>("/diagnostics/health");
 
 export const getTextAnalysis = (body?: TextAnalysisReq): Promise<TextAnalysisRes> => apiFetch<TextAnalysisRes>("/analysis/text", { method: "POST", body });
-
-export interface SaveManuscriptRes {
-  updated: true;
-  updatedAt: string;
-  charCount: number;
-}
 
 export const saveManuscript = (chapterNodeId: string, body: { content: string; baseUpdatedAt?: string; forceSnapshot?: boolean }): Promise<SaveManuscriptRes> => apiFetch<SaveManuscriptRes>(`/manuscript/${chapterNodeId}`, {
     method: "PUT",
@@ -248,21 +149,9 @@ export const saveManuscript = (chapterNodeId: string, body: { content: string; b
     },
   });
 
-export interface ChapterSnapshotSummary {
-  seq: number;
-  createdAt: string;
-  charCount: number;
-}
-
-export interface ChapterSnapshotsRes {
-  snapshots: ChapterSnapshotSummary[];
-}
+export type ChapterSnapshotSummary = ChapterSnapshotsRes["snapshots"][number];
 
 export const listChapterSnapshots = (chapterNodeId: string): Promise<ChapterSnapshotsRes> => apiFetch<ChapterSnapshotsRes>(`/manuscript/${chapterNodeId}/snapshots`);
-
-export interface ChapterSnapshotDetail extends ChapterSnapshotSummary {
-  content: string;
-}
 
 export const getChapterSnapshot = (chapterNodeId: string, seq: number): Promise<ChapterSnapshotDetail> => apiFetch<ChapterSnapshotDetail>(`/manuscript/${chapterNodeId}/snapshots/${seq}`);
 
@@ -270,23 +159,6 @@ export const restoreChapterSnapshot = (chapterNodeId: string, snapshotId: number
     method: "POST",
     body: { snapshot_id: snapshotId },
   });
-
-export interface AnnotationItem {
-  id: string;
-  chapterId: string;
-  quote: string;
-  body: string;
-  author: "ai";
-  status: AnnotationStatus;
-  kind: AnnotationKind;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AnnotationListRes {
-  items: AnnotationItem[];
-  counts: Record<AnnotationStatus, number>;
-}
 
 export const listAnnotations = (chapterId: string): Promise<AnnotationListRes> => apiFetch<AnnotationListRes>(`/annotation?chapter_id=${encodeURIComponent(chapterId)}`);
 
@@ -317,28 +189,11 @@ export interface TrashListRes {
 
 export const getTrashList = (): Promise<TrashListRes> => apiFetch<TrashListRes>("/trash");
 
-export interface RestoreTrashEntityRes {
-  restored: true;
-  restoredRelations: number;
-  restoredDeltas: number;
-}
-
 export const restoreTrashEntity = (type: EntityType, id: string): Promise<RestoreTrashEntityRes> => apiFetch<RestoreTrashEntityRes>(`/trash/entity/${type}/${id}/restore`, { method: "POST" });
 
 export const purgeTrashEntity = (type: EntityType, id: string): Promise<PurgeOutlineRes> => apiFetch<PurgeOutlineRes>(`/trash/entity/${type}/${id}`, { method: "DELETE" });
 
-export interface RestoreOutlineRes {
-  restored: true;
-  restoredChildren: number;
-  restoredRelations: number;
-  restoredDeltas: number;
-}
-
 export const restoreOutlineNode = (nodeId: string): Promise<RestoreOutlineRes> => apiFetch<RestoreOutlineRes>(`/trash/outline/${nodeId}/restore`, { method: "POST" });
-
-export interface PurgeOutlineRes {
-  purged: true;
-}
 
 export const purgeOutlineNode = (nodeId: string): Promise<PurgeOutlineRes> => apiFetch<PurgeOutlineRes>(`/trash/outline/${nodeId}`, { method: "DELETE" });
 
@@ -355,31 +210,9 @@ export interface ListEntitiesQuery {
   url?: string;
 }
 
-export interface EntityListRes {
-  items: EntitySummary[];
-  total: number;
-  offset: number;
-  limit: number;
-}
-
 export const listEntities = (type: EntityType, query: ListEntitiesQuery = {}): Promise<EntityListRes> => apiFetch<EntityListRes>(`/entity/${type}`, { query: query as ApiQuery });
 
-export interface EntityDirectoryRes {
-  items: EntityDirectoryItem[];
-}
-
 export const getEntityDirectory = (): Promise<EntityDirectoryRes> => apiFetch<EntityDirectoryRes>("/entity/directory");
-
-export interface EntityDetailRes {
-  id: string;
-  type: EntityType;
-  name: string;
-  data: Record<string, unknown>;
-  relations: RelationSummaryItem[];
-  deltaCount: number;
-  createdAt: string;
-  updatedAt: string;
-}
 
 export const getEntityDetail = (type: EntityType, id: string): Promise<EntityDetailRes> => apiFetch<EntityDetailRes>(`/entity/${type}/${id}`);
 
@@ -392,25 +225,7 @@ export const listCharacterMentions = (id: string, query: CharacterMentionsQuery 
     query: query as ApiQuery,
   });
 
-export interface CreateEntityBody {
-  name: string;
-  data?: Record<string, unknown>;
-}
-
-export interface CreateEntityRes {
-  id: string;
-  type: EntityType;
-  name: string;
-  data: Record<string, unknown>;
-  createdAt: string;
-}
-
 export const createEntity = (type: EntityType, body: CreateEntityBody): Promise<CreateEntityRes> => apiFetch<CreateEntityRes>(`/entity/${type}`, { method: "POST", body });
-
-export interface UpdateEntityBody {
-  name?: string;
-  data?: Record<string, unknown>;
-}
 
 export const updateEntity = (type: EntityType, id: string, patch: UpdateEntityBody): Promise<{ id: string; updated: true }> => apiFetch<{ id: string; updated: true }>(`/entity/${type}/${id}`, {
     method: "PUT",
@@ -427,47 +242,13 @@ export const moveSetting = (id: string, body: MoveSettingBody): Promise<{ moved:
     body: { parent_id: body.parentId, ...(body.order !== undefined ? { order: body.order } : {}) },
   });
 
-export interface DeleteEntityRes {
-  deleted: true;
-  cascaded: {
-    relations: number;
-    deltas: number;
-  };
-}
-
 export const deleteEntity = (type: EntityType, id: string): Promise<DeleteEntityRes> => apiFetch<DeleteEntityRes>(`/entity/${type}/${id}`, { method: "DELETE" });
-
-export interface MoveEventBody {
-  order: number;
-}
-
-export interface MoveEventRes {
-  moved: true;
-}
 
 export const moveEntityEvent = (id: string, body: MoveEventBody): Promise<MoveEventRes> => apiFetch<MoveEventRes>(`/entity/event/${id}/move`, { method: "PUT", body });
 
 export const moveEntityTimepoint = (id: string, body: MoveEventBody): Promise<MoveEventRes> => apiFetch<MoveEventRes>(`/entity/timepoint/${id}/move`, { method: "PUT", body });
 
-export interface MoveEventToBody {
-  timepoint_id: string | null;
-  order: number;
-}
-
 export const moveEntityEventTo = (id: string, body: MoveEventToBody): Promise<MoveEventRes> => apiFetch<MoveEventRes>(`/entity/event/${id}/move_to`, { method: "POST", body });
-
-export interface RelationSummaryItem {
-  id: string;
-  sourceType: string;
-  sourceId: string;
-  sourceName?: string;
-  targetType: string;
-  targetId: string;
-  targetName?: string;
-  relationType: string;
-  metadata?: Record<string, unknown>;
-  createdAt: string;
-}
 
 export interface ListRelationsQuery {
   source_type?: string;
@@ -476,14 +257,6 @@ export interface ListRelationsQuery {
   target_id?: string;
   relation_type?: string;
   depth: 1 | 2 | 3;
-}
-
-export interface ListRelationsRes {
-  relations: RelationSummaryItem[];
-  paths?: Array<{
-    nodes: Array<{ type: string; id: string; name: string }>;
-    edges: Array<{ from: string; to: string; relationType: string }>;
-  }>;
 }
 
 export const listRelations = (query: ListRelationsQuery): Promise<ListRelationsRes> => apiFetch<ListRelationsRes>("/relation", {
@@ -497,106 +270,26 @@ export const listRelations = (query: ListRelationsQuery): Promise<ListRelationsR
     },
   });
 
-export interface CreateRelationBody {
-  source_type: string;
-  source_id: string;
-  target_type: string;
-  target_id: string;
-  relation_type: string;
-  metadata?: Record<string, unknown>;
-}
-
-export interface CreateRelationRes {
-  id: string;
-  relation: {
-    sourceType: string;
-    sourceId: string;
-    targetType: string;
-    targetId: string;
-    relationType: string;
-  };
-}
-
 export const createRelation = (body: CreateRelationBody): Promise<CreateRelationRes> => apiFetch<CreateRelationRes>("/relation", { method: "POST", body });
 
 export const deleteRelation = (id: string): Promise<{ deleted: true }> => apiFetch<{ deleted: true }>(`/relation/${id}`, { method: "DELETE" });
 
-export interface UpdateRelationMetaRes {
-  updated: true;
-}
-
 export const updateRelationMeta = (id: string, metadata: Record<string, unknown>): Promise<UpdateRelationMetaRes> => apiFetch<UpdateRelationMetaRes>(`/relation/${id}`, { method: "PUT", body: { metadata } });
-
-export interface DeltaByNodeRes {
-  nodeId: string;
-  deltas: DeltaRecord[];
-}
 
 export const getDeltasByNode = (nodeId: string): Promise<DeltaByNodeRes> => apiFetch<DeltaByNodeRes>(`/delta/node/${nodeId}`);
 
-export interface ComputeDeltaBody {
-  target_type: string;
-  target_id: string;
-  at_node_id: string;
-}
-
 export const computeDeltaState = (body: ComputeDeltaBody): Promise<ComputeStateResult> => apiFetch<ComputeStateResult>("/delta/compute", { method: "POST", body });
-
-export interface CreateDeltaBody {
-  node_id: string;
-  target_type: string;
-  target_id: string;
-  changes: DeltaChange[];
-  description: string;
-}
-
-export interface CreateDeltaRes {
-  id: string;
-  applied: DeltaRecord;
-}
 
 export const createDelta = (body: CreateDeltaBody): Promise<CreateDeltaRes> => apiFetch<CreateDeltaRes>("/delta", { method: "POST", body });
 
-export type ProjectList = ProjectListRes;
-
 export const listProjects = (): Promise<ProjectList> => apiFetch<ProjectList>("/project/list");
-
-export interface CreateProjectBody {
-  path: string;
-  config?: {
-    name?: string;
-    language?: ProjectLanguage;
-    kind?: WorkspaceKind;
-    author_id?: string;
-  };
-}
-
-export interface CreateProjectRes {
-  id: string;
-  path: string;
-  created: true;
-}
 
 export const createProject = (path: string, config?: CreateProjectBody["config"]): Promise<CreateProjectRes> => apiFetch<CreateProjectRes>("/project/create", {
     method: "POST",
     body: { path, ...(config !== undefined ? { config } : {}) },
   });
 
-export interface OpenProjectRes {
-  id: string;
-  name: string;
-  language: ProjectLanguage;
-  config: ProjectConfig;
-  rebuilt?: boolean;
-  migrated?: boolean;
-  fromVersion?: number;
-}
-
 export const openProject = (path: string): Promise<OpenProjectRes> => apiFetch<OpenProjectRes>("/project/open", { method: "POST", body: { path } });
-
-export interface CloseProjectRes {
-  saved: true;
-}
 
 export const closeProject = (): Promise<CloseProjectRes> => apiFetch<CloseProjectRes>("/project/close", { method: "POST" });
 
@@ -713,16 +406,12 @@ export const exportNovelDocx = (range?: NovelExportRange): Promise<ExportDownloa
     filenameFallback: "book.docx",
   });
 
-export type ImportProjectRes = ProjectImportRes;
-
 export async function importProjectZip(file: File, name: string): Promise<ImportProjectRes> {
   const form = new FormData();
   form.append("file", file, "backup.zip");
   form.append("name", name);
   return apiFetch<ImportProjectRes>("/project/import", { method: "POST", body: form });
 }
-
-export type { BackupEntry };
 
 export interface BackupsListRes {
   backups: BackupEntry[];
@@ -738,14 +427,6 @@ export const createProjectBackup = (name?: string): Promise<CreateBackupRes> => 
     method: "POST",
     ...(name !== undefined ? { body: { name } } : {}),
   });
-
-export interface RestoreBackupRes {
-  restored: true;
-  snapshot: {
-    fileName: string;
-    createdAt: string;
-  };
-}
 
 export const restoreProjectBackup = (fileName: string): Promise<RestoreBackupRes> => apiFetch<RestoreBackupRes>("/project/backup/restore", {
     method: "POST",
@@ -764,88 +445,19 @@ export function renameProjectBackup(fileName: string, name?: string): Promise<Re
   });
 }
 
-export interface RenameProjectRes {
-  renamed: true;
-  path: string;
-  name: string;
-}
-
 export const renameProject = (name: string): Promise<RenameProjectRes> => apiFetch<RenameProjectRes>("/project/rename", { method: "POST", body: { name } });
-
-export interface LlmModelInfo {
-  id: string;
-  provider: string;
-  displayName: string;
-  contextWindow: number;
-  maxTokens: number;
-  reasoning: boolean;
-}
-
-export interface SettingsProviderInfo {
-  id: string;
-  displayName: string;
-  authConfigured: boolean;
-  authSource?: string;
-  models: LlmModelInfo[];
-}
-
-export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-
-export interface SettingsLlmConfig {
-  provider: string;
-  model: string;
-  thinkingLevel: ThinkingLevel;
-  providers: SettingsProviderInfo[];
-}
 
 export const getSettingsLlm = (): Promise<SettingsLlmConfig> => apiFetch<SettingsLlmConfig>("/settings/llm");
 
-export interface UpdateSettingsLlmBody {
-  provider?: string;
-  model?: string;
-  thinking_level?: ThinkingLevel;
-  api_key?: { provider: string; key: string };
-}
-
-export interface UpdateSettingsLlmRes {
-  saved: true;
-}
-
 export const updateSettingsLlm = (patch: UpdateSettingsLlmBody): Promise<UpdateSettingsLlmRes> => apiFetch<UpdateSettingsLlmRes>("/settings/llm", { method: "PUT", body: patch });
 
-export interface ResolvedName {
-  label: string;
-  name: string;
-}
+export type ResolvedName = NonNullable<ResolveNamesRes["names"][string]>;
 
-export type ResolvedNames = Record<string, ResolvedName | null>;
-
-export interface ResolveNamesRes {
-  names: ResolvedNames;
-}
+export type ResolvedNames = ResolveNamesRes["names"];
 
 export const resolveNames = (ids: string[]): Promise<ResolveNamesRes> => apiFetch<ResolveNamesRes>("/names/resolve", { method: "POST", body: { ids } });
 
-export interface ChatSessionListRes {
-  sessions: ChatSessionSummary[];
-}
-
 export const listSessions = (): Promise<ChatSessionSummary[]> => apiFetch<ChatSessionListRes>("/chat/sessions").then((res) => res.sessions);
-
-export type { ChatSessionMessage };
-
-export interface ChatBranchesRes {
-  leafId: string | null;
-  activeLeafId: string | null;
-  branchPoints: ChatBranchPoint[];
-}
-
-export interface ChatSessionMessagesRes extends ChatBranchesRes {
-  sessionId: string;
-  messages: ChatSessionMessage[];
-  usage: ChatUsage;
-  contextUsage?: ChatContextUsage;
-}
 
 export function getSessionMessages(sessionId: string, leaf?: string): Promise<ChatSessionMessagesRes> {
   const query = leaf === undefined ? "" : `?leaf=${encodeURIComponent(leaf)}`;
@@ -857,40 +469,15 @@ export function getSessionBranches(sessionId: string, leaf?: string): Promise<Ch
   return apiFetch<ChatBranchesRes>(`/chat/sessions/${encodeURIComponent(sessionId)}/branches${query}`);
 }
 
-export interface GetSessionThinkingRes {
-  thinking: string;
-}
-
 export const getSessionThinking = (sessionId: string, messageId: string, blockIndex: number): Promise<GetSessionThinkingRes> => apiFetch<GetSessionThinkingRes>(
     `/chat/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/thinking?blockIndex=${blockIndex}`,
   );
-
-export interface DeleteChatSessionRes {
-  deleted: true;
-}
 
 export const deleteChatSession = (sessionId: string): Promise<DeleteChatSessionRes> => apiFetch<DeleteChatSessionRes>(`/chat/sessions/${encodeURIComponent(sessionId)}`, {
     method: "DELETE",
   });
 
-export interface SendChatMessageBody {
-  message: string;
-  session_id?: string;
-  context?: FocusContext;
-  branch?: "edit" | "regenerate";
-  branch_from?: string;
-}
-
-export interface ConfirmProposalRes {
-  confirmed: true;
-  result: unknown;
-}
-
 export const confirmProposal = (proposalId: string): Promise<ConfirmProposalRes> => apiFetch<ConfirmProposalRes>(`/proposal/${proposalId}/confirm`, { method: "POST" });
-
-export interface RejectProposalRes {
-  rejected: true;
-}
 
 export const rejectProposal = (proposalId: string): Promise<RejectProposalRes> => apiFetch<RejectProposalRes>(`/proposal/${proposalId}/reject`, { method: "POST" });
 
@@ -966,35 +553,11 @@ export const deletePracticeSample = (id: string): Promise<{ deleted: true }> => 
 
 export const deletePracticePiece = (id: string): Promise<{ deleted: true }> => apiFetch<{ deleted: true }>(`/practice/free/${id}`, { method: "DELETE" });
 
-export interface PiConfigDir {
-  dir: string;
-  defaultDir: string;
-}
-
 export const getPiConfigDir = (): Promise<PiConfigDir> => apiFetch<PiConfigDir>("/settings/pi/dir");
 
 export const setPiConfigDir = (dir: string): Promise<PiConfigDir> => apiFetch<PiConfigDir>("/settings/pi/dir", { method: "PUT", body: { dir } });
 
-export interface ConfigFileText {
-  name: ConfigFileName;
-  exists: boolean;
-  content: string;
-}
-
 export const getConfigFile = (name: ConfigFileName): Promise<ConfigFileText> => apiFetch<ConfigFileText>(`/settings/config-file/${name}`);
-
-export type PromptsFileStatus = "ok" | "missing" | "invalid";
-
-export interface ProjectPromptsPayload {
-  enabled: boolean;
-  fileStatus: PromptsFileStatus;
-  error?: string;
-  maxChars: number;
-  keys: PromptKey[];
-  builtin: Record<PromptKey, string>;
-  prompts: Partial<Record<PromptKey, string>>;
-  legacy?: { prompts: Partial<Record<PromptKey, string>> };
-}
 
 export const getProjectPrompts = (): Promise<ProjectPromptsPayload> => apiFetch<ProjectPromptsPayload>("/project/prompts");
 

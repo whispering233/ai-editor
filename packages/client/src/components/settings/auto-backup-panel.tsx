@@ -9,6 +9,7 @@ import {
   renameProjectBackup,
   restoreProjectBackup,
   type BackupEntry,
+  type UpdateProjectConfigBody,
 } from "../../lib/api";
 import {
   BACKUP_FREQUENCY_OPTIONS,
@@ -107,7 +108,9 @@ export function AutoBackupPanel() {
     if (value === config.backupFrequencyMinutes) return;
     setFrequencySaving(true);
     try {
-      await updateConfig({ backup_frequency_minutes: value });
+      await updateConfig({
+        backup_frequency_minutes: value as UpdateProjectConfigBody["backup_frequency_minutes"],
+      });
       showToast(value === null ? "已关闭自动备份" : `自动备份频率已设为每 ${value} 分钟`);
     } catch (err) {
       if (err instanceof ApiError && err.code === CLIENT_NETWORK_ERROR) {

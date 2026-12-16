@@ -956,7 +956,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       const context = sentContext ?? focusContext ?? null;
       const body: SendChatMessageBody = { message: trimmed };
       if (currentSessionId) body.session_id = currentSessionId;
-      if (context) body.context = context;
+      if (context) body.context = context as SendChatMessageBody["context"];
       if (branchFrom !== null) {
         body.branch_from = branchFrom;
         pendingBranchAlign = { kind: "branch_from", localId: userId, leafId: branchFrom };

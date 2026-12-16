@@ -195,11 +195,13 @@ export const projectCreateReqSchema = z.strictObject({
     })
     .optional(),
 });
+export type ProjectCreateReq = z.infer<typeof projectCreateReqSchema>;
 
 export const projectCreateResSchema = z.object({
   ...idPathFields,
   created: z.literal(true),
 });
+export type ProjectCreateRes = z.infer<typeof projectCreateResSchema>;
 
 export const projectOpenReqSchema = z.strictObject({
   path: z.string(),
@@ -213,10 +215,12 @@ export const projectOpenResSchema = z.object({
   migrated: z.literal(true).optional(),
   fromVersion: z.number().optional(),
 });
+export type ProjectOpenRes = z.infer<typeof projectOpenResSchema>;
 
 export const projectCloseResSchema = z.object({
   saved: z.literal(true),
 });
+export type ProjectCloseRes = z.infer<typeof projectCloseResSchema>;
 
 export const projectDeleteReqSchema = z.strictObject({
   path: z.string(),
@@ -267,10 +271,12 @@ export const projectConfigUpdateReqSchema = z.strictObject({
   story_concept: z.string().max(MAX_PROJECT_STORY_CONCEPT_CHARS).optional(),
   logline: z.string().max(MAX_PROJECT_LOGLINE_CHARS).optional(),
 });
+export type ProjectConfigUpdateReq = z.infer<typeof projectConfigUpdateReqSchema>;
 
 export const projectConfigUpdateResSchema = z.object({
   updated: z.literal(true),
 });
+export type ProjectConfigUpdateRes = z.infer<typeof projectConfigUpdateResSchema>;
 
 export const projectAgentsGetResSchema: z.ZodType<ProjectAgents> = z.object({
   content: z.string(),
@@ -286,6 +292,7 @@ export const projectAgentsPutResSchema = z.object({
   saved: z.literal(true),
   updatedAt: z.string(),
 });
+export type ProjectAgentsPutRes = z.infer<typeof projectAgentsPutResSchema>;
 
 export const projectBackupReqSchema = z.strictObject({
   name: z.string().optional(),
@@ -361,6 +368,7 @@ export const entityDirectoryItemSchema: z.ZodType<EntityDirectoryItem> = entityS
 export const entityDirectoryResSchema = z.object({
   items: z.array(entityDirectoryItemSchema),
 });
+export type EntityDirectoryRes = z.infer<typeof entityDirectoryResSchema>;
 
 export const entityListQuerySchema = z.object({
   q: z.string().optional(),
@@ -379,6 +387,7 @@ export const entityListResSchema = z.object({
   offset: z.number().int(),
   limit: z.number().int(),
 });
+export type EntityListRes = z.infer<typeof entityListResSchema>;
 
 export const entityDetailResSchema = z.object({
   ...entityIdentityFields,
@@ -387,6 +396,7 @@ export const entityDetailResSchema = z.object({
   deltaCount: z.number().int(),
   ...timestampFields,
 });
+export type EntityDetailRes = z.infer<typeof entityDetailResSchema>;
 
 export const characterMentionsQuerySchema = z.object({
   offset: z.coerce.number().int().min(0).default(0),
@@ -420,17 +430,20 @@ export const entityCreateReqSchema = z.strictObject({
   name: z.string().min(1).max(MAX_ENTITY_NAME_CHARS),
   data: unknownRecordSchema.optional(),
 });
+export type EntityCreateReq = z.infer<typeof entityCreateReqSchema>;
 
 export const entityCreateResSchema = z.object({
   ...entityIdentityFields,
   data: unknownRecordSchema,
   createdAt: z.string(),
 });
+export type EntityCreateRes = z.infer<typeof entityCreateResSchema>;
 
 export const entityUpdateReqSchema = z.strictObject({
   name: z.string().min(1).max(MAX_ENTITY_NAME_CHARS).optional(),
   data: unknownRecordSchema.optional(),
 });
+export type EntityUpdateReq = z.infer<typeof entityUpdateReqSchema>;
 
 export const entityUpdateResSchema = z.object({
   id: z.string(),
@@ -444,6 +457,7 @@ export const entityDeleteResSchema = z.object({
     deltas: z.number().int(),
   }),
 });
+export type EntityDeleteRes = z.infer<typeof entityDeleteResSchema>;
 
 export const relationPathSchema = z.object({
   nodes: z.array(z.object({ type: z.string(), id: z.string(), name: z.string() })),
@@ -463,6 +477,7 @@ export const relationQueryResSchema = z.object({
   relations: z.array(relationRecordSchema),
   paths: z.array(relationPathSchema).optional(),
 });
+export type RelationQueryRes = z.infer<typeof relationQueryResSchema>;
 
 export const relationCreateReqSchema = z.strictObject({
   source_type: z.string(),
@@ -477,6 +492,7 @@ export const relationCreateReqSchema = z.strictObject({
     }),
   metadata: unknownRecordSchema.optional(),
 });
+export type RelationCreateReq = z.infer<typeof relationCreateReqSchema>;
 
 export const relationCreateResSchema = z.object({
   id: z.string(),
@@ -487,6 +503,7 @@ export const relationCreateResSchema = z.object({
     relationType: z.string(),
   }),
 });
+export type RelationCreateRes = z.infer<typeof relationCreateResSchema>;
 
 export const relationUpdateMetaReqSchema = z.strictObject({
   metadata: unknownRecordSchema,
@@ -523,21 +540,25 @@ export const deltaCreateReqSchema = z.strictObject({
   changes: z.array(deltaChangeSchema).min(1),
   description: z.string(),
 });
+export type DeltaCreateReq = z.infer<typeof deltaCreateReqSchema>;
 
 export const deltaCreateResSchema = z.object({
   id: z.string(),
   applied: deltaRecordSchema,
 });
+export type DeltaCreateRes = z.infer<typeof deltaCreateResSchema>;
 
 export const deltaByNodeResSchema = z.object({
   nodeId: z.string(),
   deltas: z.array(deltaRecordSchema),
 });
+export type DeltaByNodeRes = z.infer<typeof deltaByNodeResSchema>;
 
 export const deltaComputeReqSchema = z.strictObject({
   ...targetSnakeFields,
   at_node_id: z.string(),
 });
+export type DeltaComputeReq = z.infer<typeof deltaComputeReqSchema>;
 
 export const deltaComputeResSchema: z.ZodType<ComputeStateResult> = z.object({
   ...targetPairFields,
@@ -643,6 +664,7 @@ export const outlineCreateReqSchema = z.strictObject({
   summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
   data: unknownRecordSchema.optional(),
 });
+export type OutlineCreateReq = z.infer<typeof outlineCreateReqSchema>;
 
 export const outlineCreateResSchema = z.object({
   id: z.string(),
@@ -651,12 +673,14 @@ export const outlineCreateResSchema = z.object({
   parentId: z.string().nullable(),
   updatedAt: z.string(),
 });
+export type OutlineCreateRes = z.infer<typeof outlineCreateResSchema>;
 
 export const outlineUpdateReqSchema = z.strictObject({
   title: z.string().min(1).max(MAX_NODE_TITLE_CHARS).optional(),
   summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
   data: unknownRecordSchema.optional(),
 });
+export type OutlineUpdateReq = z.infer<typeof outlineUpdateReqSchema>;
 
 export const outlineUpdateResSchema = z.object({
   updated: z.literal(true),
@@ -666,20 +690,24 @@ export const outlineMoveReqSchema = z.strictObject({
   parent_id: z.string(),
   order: z.number().int().min(0),
 });
+export type OutlineMoveReq = z.infer<typeof outlineMoveReqSchema>;
 
 export const outlineMoveResSchema = z.object({
   moved: z.literal(true),
   previousParentId: z.string(),
   newParentId: z.string(),
 });
+export type OutlineMoveRes = z.infer<typeof outlineMoveResSchema>;
 
 export const entityMoveReqSchema = z.strictObject({
   order: z.number().int().min(0),
 });
+export type EntityMoveReq = z.infer<typeof entityMoveReqSchema>;
 
 export const entityMoveResSchema = z.object({
   moved: z.literal(true),
 });
+export type EntityMoveRes = z.infer<typeof entityMoveResSchema>;
 
 export const settingMoveReqSchema = z.strictObject({
   parent_id: z.string().nullable(),
@@ -690,6 +718,7 @@ export const eventMoveToReqSchema = z.strictObject({
   timepoint_id: z.string().nullable(),
   order: z.number().int().min(0),
 });
+export type EventMoveToReq = z.infer<typeof eventMoveToReqSchema>;
 
 export const outlineDeleteResSchema = z.object({
   deleted: z.literal(true),
@@ -699,6 +728,7 @@ export const outlineDeleteResSchema = z.object({
     deltas: z.number().int(),
   }),
 });
+export type OutlineDeleteRes = z.infer<typeof outlineDeleteResSchema>;
 
 export const trashListResSchema = z.object({
   entities: z.array(
@@ -714,6 +744,7 @@ export const trashRestoreEntityResSchema = z.object({
   restoredRelations: z.number().int(),
   restoredDeltas: z.number().int(),
 });
+export type TrashRestoreEntityRes = z.infer<typeof trashRestoreEntityResSchema>;
 
 export const trashRestoreNodeResSchema = z.object({
   restored: z.literal(true),
@@ -721,10 +752,12 @@ export const trashRestoreNodeResSchema = z.object({
   restoredRelations: z.number().int(),
   restoredDeltas: z.number().int(),
 });
+export type TrashRestoreNodeRes = z.infer<typeof trashRestoreNodeResSchema>;
 
 export const trashPurgeResSchema = z.object({
   purged: z.literal(true),
 });
+export type TrashPurgeRes = z.infer<typeof trashPurgeResSchema>;
 
 export const trashClearResSchema = z.object({
   purgedEntities: z.number().int(),
@@ -901,6 +934,7 @@ export const chatSendReqSchema = z.strictObject({
       }
     }
   });
+export type ChatSendReq = z.infer<typeof chatSendReqSchema>;
 
 export const chatSessionSummarySchema = z.object({
   id: z.string(),
@@ -913,6 +947,7 @@ export const chatSessionSummarySchema = z.object({
 export const chatSessionsResSchema = z.object({
   sessions: z.array(chatSessionSummarySchema),
 });
+export type ChatSessionsRes = z.infer<typeof chatSessionsResSchema>;
 
 export const chatContextUsageSchema = z.object({
   tokens: z.number().nonnegative().nullable(),
@@ -990,25 +1025,31 @@ export const chatMessagesResSchema = z.object({
   usage: chatUsageSchema,
   contextUsage: chatContextUsageSchema.optional(),
 }).extend(chatBranchMetaSchema.shape);
+export type ChatMessagesRes = z.infer<typeof chatMessagesResSchema>;
 
 export const chatBranchesResSchema = chatBranchMetaSchema;
+export type ChatBranchesRes = z.infer<typeof chatBranchesResSchema>;
 
 export const chatThinkingResSchema = z.object({
   thinking: z.string(),
 });
+export type ChatThinkingRes = z.infer<typeof chatThinkingResSchema>;
 
 export const chatSessionDeleteResSchema = z.object({
   deleted: z.literal(true),
 });
+export type ChatSessionDeleteRes = z.infer<typeof chatSessionDeleteResSchema>;
 
 export const proposalConfirmResSchema = z.object({
   confirmed: z.literal(true),
   result: z.unknown(),
 });
+export type ProposalConfirmRes = z.infer<typeof proposalConfirmResSchema>;
 
 export const proposalRejectResSchema = z.object({
   rejected: z.literal(true),
 });
+export type ProposalRejectRes = z.infer<typeof proposalRejectResSchema>;
 
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 export type ThinkingLevel = (typeof THINKING_LEVELS)[number];
@@ -1038,6 +1079,7 @@ export const settingsLlmGetResSchema = z.object({
   thinkingLevel: z.enum(THINKING_LEVELS),
   providers: z.array(settingsProviderSchema),
 });
+export type SettingsLlmGetRes = z.infer<typeof settingsLlmGetResSchema>;
 
 export const settingsLlmPutReqSchema = z.strictObject({
   provider: z.string().optional(),
@@ -1045,10 +1087,12 @@ export const settingsLlmPutReqSchema = z.strictObject({
   thinking_level: z.enum(THINKING_LEVELS).optional(),
   api_key: z.object({ provider: z.string(), key: z.string() }).optional(),
 });
+export type SettingsLlmPutReq = z.infer<typeof settingsLlmPutReqSchema>;
 
 export const settingsLlmPutResSchema = z.object({
   saved: z.literal(true),
 });
+export type SettingsLlmPutRes = z.infer<typeof settingsLlmPutResSchema>;
 
 export const searchConfigFileSchema = z.strictObject({
   apiKey: z.string().optional(),
@@ -1062,6 +1106,7 @@ export const settingsPiDirResSchema = z.object({
   dir: z.string(),
   defaultDir: z.string(),
 });
+export type SettingsPiDirRes = z.infer<typeof settingsPiDirResSchema>;
 
 export const settingsPiDirPutReqSchema = z.strictObject({
   dir: z.string(),
@@ -1095,6 +1140,8 @@ export const projectPromptsResSchema = z.object({
     })
     .optional(),
 });
+export type PromptsFileStatus = z.infer<typeof projectPromptsResSchema>["fileStatus"];
+export type ProjectPromptsRes = z.infer<typeof projectPromptsResSchema>;
 
 export const projectPromptsPutReqSchema = z.strictObject({
   enabled: z.boolean(),
@@ -1111,6 +1158,7 @@ export const configFileGetResSchema = z.object({
   exists: z.boolean(),
   content: z.string(),
 });
+export type ConfigFileGetRes = z.infer<typeof configFileGetResSchema>;
 
 export const configFilePutReqSchema = z.strictObject({
   content: z.string(),
@@ -1626,6 +1674,7 @@ export const manuscriptSnapshotsResSchema = z.object({
     z.object({ seq: z.number().int(), createdAt: z.string(), charCount: z.number().int() }),
   ),
 });
+export type ManuscriptSnapshotsRes = z.infer<typeof manuscriptSnapshotsResSchema>;
 
 export const manuscriptSnapshotDetailResSchema = z.object({
   seq: z.number().int(),
@@ -1633,10 +1682,12 @@ export const manuscriptSnapshotDetailResSchema = z.object({
   charCount: z.number().int(),
   content: z.string(),
 });
+export type ManuscriptSnapshotDetailRes = z.infer<typeof manuscriptSnapshotDetailResSchema>;
 
 export const hookExpectedResSchema = z.object({
   items: z.array(z.object({ id: z.string(), name: z.string(), status: z.enum(HOOK_STATUSES) })),
 });
+export type HookExpectedRes = z.infer<typeof hookExpectedResSchema>;
 
 export const hookWrittenUnresolvedResSchema = z.object({
   items: z.array(
@@ -1649,15 +1700,19 @@ export const hookWrittenUnresolvedResSchema = z.object({
     }),
   ),
 });
+export type HookWrittenUnresolvedRes = z.infer<typeof hookWrittenUnresolvedResSchema>;
 
 export const projectBackupRestoreResSchema = z.object({
   restored: z.literal(true),
   snapshot: z.object({ fileName: z.string(), createdAt: z.string() }),
 });
+export type ProjectBackupRestoreRes = z.infer<typeof projectBackupRestoreResSchema>;
 
 export const projectRenameResSchema = z.object({
   renamed: z.literal(true),
   ...pathNameFields,
 });
+export type ProjectRenameRes = z.infer<typeof projectRenameResSchema>;
 
 export const relationUpdateResSchema = z.object({ updated: z.literal(true) });
+export type RelationUpdateRes = z.infer<typeof relationUpdateResSchema>;
