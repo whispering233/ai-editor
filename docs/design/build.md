@@ -45,7 +45,7 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 
 ## 测试装配（test-support）
 
-**落点**：每包 `src/test-support/**`（≤80 行/文件），该包 `tsconfig.json` 的 `exclude` 追加 `src/test-support/**`（**目录通配**：写成 `src/**/test-support.ts` 只匹配同名文件，匹配不到目录下的模块 ⇒ 会被 `include: ["src"]` 收进 program 并 emit 进 `dist`）。server/db/tools/agent/shared 的 `*.test.ts` 本就被 exclude ⇒ 没有任何 included 文件 import harness ⇒ 不进 `dist`；client 走 `tsc --noEmit` ⇒ 也不落盘。**client 不建 `test-support/` 目录**：共享夹具是单文件 `packages/client/src/test-fixtures.tsx`（≤80 行、零注释），只放纯数据夹具与渲染 / 存储 stub——它被 client 的 `tsc --noEmit` 收进 program（夹具漂移会被类型检查抓到），`vite build` 只打包入口可达模块 ⇒ 不进 `dist`，无需改 `tsconfig.json`。**不得跨包 import 源码**：fixture 需要的 db 能力走 `@whispering233/ai-editor-db` 的运行时 API。
+**落点**：每包 `src/test-support/**`（≤80 行/文件），该包 `tsconfig.json` 的 `exclude` 追加 `src/test-support/**`（**目录通配**：写成 `src/**/test-support.ts` 只匹配同名文件，匹配不到目录下的模块 ⇒ 会被 `include: ["src"]` 收进 program 并 emit 进 `dist`）。server/db/tools/agent/shared 的 `*.test.ts` 本就被 exclude ⇒ 没有任何 included 文件 import harness ⇒ 不进 `dist`；client 走 `tsc --noEmit` ⇒ 也不落盘。**client 不建 `test-support/` 目录**：共享夹具是单文件 `packages/client/src/test-fixtures.tsx`（≤160 行、零注释），可放纯数据夹具、渲染 / 存储 stub 与无副作用的断言 helper——它被 client 的 `tsc --noEmit` 收进 program（夹具漂移会被类型检查抓到），`vite build` 只打包入口可达模块 ⇒ 不进 `dist`，无需改 `tsconfig.json`。**不得跨包 import 源码**：fixture 需要的 db 能力走 `@whispering233/ai-editor-db` 的运行时 API。
 
 | 单元 | 吸收的东西（= 与所测行为无关的不变量） | 平台 / 时序要点 |
 | :--- | :--- | :--- |
@@ -70,11 +70,15 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | `stubFakeDav(base)`（server） | WebDAV 内存假实现：`store` / `calls` 记录 + `deleteFailure` / `moveFailure` 注入；用 `vi.stubGlobal("fetch", ...)` 挂载；`WORK_PATH` / `parentOf(rel)` / `configureCloud()` 提供默认 WebDAV 路径与凭据配置 | 只覆盖归档所需 PROPFIND / MKCOL / PUT / GET / MOVE / DELETE |
 | `onCleanup(fn)`（server `lifecycle.ts`） | 注册 teardown 回调到 LIFO 栈；本目录唯一注册 `afterEach` 的地方 | 句柄先关、目录后删除；多回调按 LIFO 执行 |
 | `http-error-table`（server） | 「只断言错误信封」的 `it` 块收成端点表 + `expectHttpError`；`status` / `code` / `message` / `fields` 四字段必填（`message` 支持字符串 / 正则 / `null`） | `fields` 三态：数组 = 精确键集、`null` = 断言**没有**该键、`"any"` = 原块未断言；`CASE_DIR` 占位为每行新建一个空临时目录 |
-| `test-fixtures.tsx`（client，单文件） | 纯数据夹具与渲染 / 存储 stub：`renderHtml`（`renderToString` 后剥 `<!--…-->` 注释）、`stubRailStorage`（按 key 写入 rail 布局偏好，key 由调用点传）、`ProjectConfig` 基础对象 | 不建目录、不放装配逻辑、不碰 fs、不注册 vitest 钩子；名字不得以 `use` 开头；到位后被 typecheck 收进 program |
+| `test-fixtures.tsx`（client，单文件） | 纯数据夹具、渲染 / 存储 stub 与无副作用断言 helper：`renderHtml`（`renderToString` 后剥 `<!--…-->` 注释）、`stubRailStorage`（按 key 写入 rail 布局偏好，key 由调用点传）、`ProjectConfig` 基础对象、读字符串 / HTML / 数据的断言工具 | ≤160 行、零注释；不建目录、不放装配逻辑、不碰 fs、不注册 vitest 钩子；名字不得以 `use` 开头；断言 helper 只读值，不得吞断言失败；到位后被 typecheck 收进 program |
+
+**测试文件归并**：只合并**同目录**、**被合并源文件** ≤100 行的测试文件（合并结果为该目录的桶文件，不限行数），且不得含 `vi.mock` / 顶层 `vi.stubGlobal` / 依赖执行顺序的用例；合并后保留原 `describe` 名称与全部用例断言，源码扫描用例的相对定位路径须逐文件核对。
 
 **边界（DAMP，不是 DRY）**：只搬「装配不变量」。文档逐字键集表、端点点位清单、用例内断言顺序**留在文件里**——它们是断言本体，搬走会让「改字段名」这类回归变成改常量后全绿（口径出处：SWE at Google ch12「测试要 DAMP」）。**teardown 唯一注册点 = `test-support/lifecycle.ts`**（本目录唯一注册 `afterEach` 的地方，LIFO 栈：**句柄先关、目录后删除**）——各模块各注册会把顺序交给 import 顺序（vitest 按注册逆序跑），一旦有人调 import 就变成「偶发 EPERM / 偶发连接泄漏」（Windows 上 `-wal` / `-shm` 还占着目录，`rmSync` 报 EPERM）。**硬规则**：harness 每个导出最多 2 个参数；出现由布尔 / 枚举决定走哪条路的共享函数，即视为抽错（Sandi Metz 的退化判据）。**导出名不得以 `use` 开头**——它们注册的是 vitest 钩子、不是 React Hook，而 ESLint 只开了 `react-hooks/rules-of-hooks`，会把顶层调用判成「Hook 必须在组件/自定义 Hook 内调用」（server 与 db 两个基座已各踩一次，现名 = `sandboxHome` / `projectCycle` / `tempDirs` / `tempDb`）。
 
-**度量**：改动以 `git diff --numstat` 按**文件清单**汇总（删 / 增两栏分开，净减 = 删 − 增；`--stat` 的 `+/−` 混排会把新建 harness 的新增与库外在途改动一起算进去），并核对「同一 `it` 的 `expect` 序列等价」：无损整理卡（helper / fixture / 表化）须保持原断言集合与语义等价；跨层重复行为测试删除卡须提供覆盖矩阵验收（每模块保留至少一层代表性断言、独立 oracle 逐块签核），不得借整理/表化弱化断言。验收命令固定为 `pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（跨包测试读上游 `dist`，见上「跨包测试的 dist 陷阱」），收口卡再跑全量 `pnpm -r --workspace-concurrency=1 test`（Windows 并行全仓会把既有基线红从 12 条抬到 18 条，不得当基线）。重复率基线用 `jscpd --min-tokens 70 --min-lines 10` 与 `knip` **分别**记录，不合成单一百分比。
+### 度量
+
+改动以 `git diff --numstat` 按**文件清单**汇总（删 / 增两栏分开，净减 = 删 − 增；`--stat` 的 `+/−` 混排会把新建 harness 的新增与库外在途改动一起算进去）。**计量面** = `packages/*/src` 与 `scripts` 下的 `*.ts` / `*.tsx` / `*.cts` / `*.mjs` / `*.js` / `*.css`（含测试与 `test-support`，不含 `docs/` / `AGENTS.md` / `README.md` / `CHANGELOG.md` 等非代码文件）；单卡核对命令 = `git diff --numstat <card-base>..<card-commit> -- 'packages/*/src' 'scripts'` 后按扩展名过滤。并核对「同一 `it` 的 `expect` 序列等价」：无损整理卡（helper / fixture / 表化）须保持原断言集合与语义等价；跨层重复行为测试删除卡须提供覆盖矩阵验收（每模块保留至少一层代表性断言、独立 oracle 逐块签核），不得借整理/表化弱化断言。验收命令固定为 `pnpm -r build && pnpm typecheck && pnpm --filter <包名> test && pnpm lint`（跨包测试读上游 `dist`，见上「跨包测试的 dist 陷阱」），收口卡再跑全量 `pnpm -r --workspace-concurrency=1 test`（Windows 并行全仓会把既有基线红从 12 条抬到 18 条，不得当基线）。重复率基线用 `npx --yes jscpd@5.4.3 --min-tokens 70 --min-lines 10`（不写入 `package.json`）与 `pnpm knip` **分别**记录，不合成单一百分比。
 
 ## 启动流程（生产态 / 单命令部署）
 
