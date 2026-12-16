@@ -1,3 +1,4 @@
+import { writeCloudConfig } from "../cloud/state.js";
 import { vi } from "vitest";
 
 export interface FakeDavNode {
@@ -142,4 +143,16 @@ export function stubFakeDav(base: string): FakeDav {
   });
   vi.stubGlobal("fetch", spy);
   return dav;
+}
+
+export const DAV_BASE = "https://dav.example.com/dav";
+
+export const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
+
+export function parentOf(rel: string): string {
+  return rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
+}
+
+export function configureCloud(): void {
+  writeCloudConfig({ url: DAV_BASE, username: "u@example.com", password: "app-pw" });
 }

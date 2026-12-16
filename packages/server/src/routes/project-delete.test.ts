@@ -3,15 +3,13 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readProjectFile } from "@whispering233/ai-editor-db";
 import { getCurrentProject } from "../project-context.js";
-import { initCloudState, readBookState, writeBookState, writeCloudConfig } from "../cloud/state.js";
+import { initCloudState, readBookState, writeBookState } from "../cloud/state.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
-import { createTestApp, HOST_HEADERS, projectCycle, tempDirs, trySymlink } from "../test-support/index.js";
+import { configureCloud, createTestApp, HOST_HEADERS, parentOf, projectCycle, tempDirs, trySymlink, WORK_PATH } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { setProjectRoot } from "../workspace.js";
 
-const DAV_BASE = "https://dav.example.com/dav";
-const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
 
 projectCycle();
 
@@ -68,10 +66,6 @@ function bookId(dir: string): string {
   return config.id;
 }
 
-function configureCloud(): void {
-  writeCloudConfig({ url: DAV_BASE, username: "u@example.com", password: "app-pw" });
-}
-
 const EXISTING_BACKUP = "20260801-100000000-手动-测试机-人物0-设定0-章0.zip";
 
 interface DavCall {
@@ -89,10 +83,6 @@ interface FakeDav {
   failPut: boolean;
   failDelete: boolean;
   spy: ReturnType<typeof vi.fn>;
-}
-
-function parentOf(rel: string): string {
-  return rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
 }
 
 function stubDav(localBookDir: string): FakeDav {

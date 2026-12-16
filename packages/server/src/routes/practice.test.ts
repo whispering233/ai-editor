@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { type OutlineFileTree, type PracticeDeleted, type PracticeDraftPutRes, type PracticePieceDetail, type PracticePiecesRes, type PracticeSampleDetail, type PracticeSamplesRes, type PracticeStylePack, type WorkspaceKind, AUTHOR_IDS, MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_DRAFT_CHARS, MAX_PRACTICE_EXCERPT_LABEL_CHARS, MAX_PRACTICE_SAMPLE_CHARS, MAX_PRACTICE_STYLE_PACK_CHARS, MAX_PRACTICE_TOPIC_CHARS, PRACTICE_OTHER_WORK_LABEL, resolveAuthor } from "@whispering233/ai-editor-shared";
-import { SCHEMA_VERSION } from "@whispering233/ai-editor-db";
+import { type PracticeDeleted, type PracticeDraftPutRes, type PracticePieceDetail, type PracticePiecesRes, type PracticeSampleDetail, type PracticeSamplesRes, type PracticeStylePack, type WorkspaceKind, AUTHOR_IDS, MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_DRAFT_CHARS, MAX_PRACTICE_EXCERPT_LABEL_CHARS, MAX_PRACTICE_SAMPLE_CHARS, MAX_PRACTICE_STYLE_PACK_CHARS, MAX_PRACTICE_TOPIC_CHARS, PRACTICE_OTHER_WORK_LABEL, resolveAuthor } from "@whispering233/ai-editor-shared";
 import type { ServerHandle } from "../index.js";
 import { setCurrentProject } from "../project-context.js";
-import { bootTestServer, createTestBook, projectCycle, sandboxHome } from "../test-support/index.js";
+import { api, bootTestServer, createTestBook, emptyOutline, projectCycle, sandboxHome } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
-import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
 const T0 = "2026-10-01T10:00:00Z";
 
@@ -59,6 +57,15 @@ const PIECE_DETAIL_KEYS = [
 ];
 const STYLE_PACK_KEYS = ["authorId", "content", "customized", "updatedAt"];
 
+function callEndpoint(handle: ServerHandle, ep: { method: string; path: string; body?: unknown }) {
+  const client = api(handle);
+  if (ep.method === "GET") return client.get(ep.path);
+  if (ep.method === "POST") return client.post(ep.path, ep.body);
+  if (ep.method === "PUT") return client.put(ep.path, ep.body);
+  if (ep.method === "DELETE") return client.delete(ep.path);
+  throw new Error(`fixture: 未知方法 ${ep.method}`);
+}
+
 const PRACTICE_ENDPOINTS: { method: string; path: string; body?: unknown }[] = [
   { method: "GET", path: "/api/v1/practice/samples" },
   { method: "POST", path: "/api/v1/practice/samples", body: { text: "越权范文" } },
@@ -74,10 +81,6 @@ const PRACTICE_ENDPOINTS: { method: string; path: string; body?: unknown }[] = [
   { method: "PUT", path: "/api/v1/practice/free/pf-1", body: { draft: "越权稿件" } },
   { method: "DELETE", path: "/api/v1/practice/free/pf-1" },
 ];
-
-function emptyOutline(): OutlineFileTree {
-  return { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] };
-}
 
 async function startWorkspace(
   kind: WorkspaceKind,
@@ -95,27 +98,6 @@ async function startWorkspace(
   return handle;
 }
 
-interface ApiResult<T> {
-  status: number;
-  data: T;
-  error?: { code: string; message: string; fields?: string[] };
-}
-
-async function api<T = unknown>(
-  handle: ServerHandle,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<ApiResult<T>> {
-  const res = await handle.app.request(path, {
-    method,
-    headers: body === undefined ? HOST_HEADERS : JSON_HEADERS,
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const json = (await res.json()) as { success: boolean; data: T; error?: ApiResult<T>["error"] };
-  return { status: res.status, data: json.data, error: json.error };
-}
-
 function expectKeys(actual: object, expected: string[], note?: string): void {
   expect(Object.keys(actual).sort(), note).toEqual(expected);
 }
@@ -124,7 +106,7 @@ async function createSample(
   handle: ServerHandle,
   input: { work_id?: string | null; excerpt_label?: string; text: string },
 ): Promise<PracticeSampleDetail> {
-  const res = await api<PracticeSampleDetail>(handle, "POST", "/api/v1/practice/samples", input);
+  const res = await api(handle).post<PracticeSampleDetail>("/api/v1/practice/samples", input);
   expect(res.status, "前置：建样本 200").toBe(200);
   return res.data;
 }
@@ -133,7 +115,7 @@ async function createPiece(
   handle: ServerHandle,
   input: { topic_source: "user" | "ai"; topic?: string; brief?: string },
 ): Promise<PracticePieceDetail> {
-  const res = await api<PracticePieceDetail>(handle, "POST", "/api/v1/practice/free", input);
+  const res = await api(handle).post<PracticePieceDetail>("/api/v1/practice/free", input);
   expect(res.status, "前置：建自由练习篇 200").toBe(200);
   return res.data;
 }
@@ -143,11 +125,11 @@ describe("practice 端点（练习工作区，端到端）", () => {
     const h = await startWorkspace("practice");
     const TEXT = "明海出家已经四年了。";
 
-    const list0 = await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples");
+    const list0 = await api(h).get<PracticeSamplesRes>("/api/v1/practice/samples");
     expect(list0.status).toBe(200);
     expect(list0.data).toEqual({ samples: [] });
 
-    const created = await api<PracticeSampleDetail>(h, "POST", "/api/v1/practice/samples", {
+    const created = await api(h).post<PracticeSampleDetail>("/api/v1/practice/samples", {
       work_id: WORK.id,
       excerpt_label: " 节选 ",
       text: ` ${TEXT} `,
@@ -163,12 +145,12 @@ describe("practice 端点（练习工作区，端到端）", () => {
     expect(created.data.createdAt).toBe(created.data.updatedAt);
     const sampleId = created.data.id;
 
-    const sampleDetail = await api<PracticeSampleDetail>(h, "GET", `/api/v1/practice/samples/${sampleId}`);
+    const sampleDetail = await api(h).get<PracticeSampleDetail>(`/api/v1/practice/samples/${sampleId}`);
     expect(sampleDetail.status).toBe(200);
     expectKeys(sampleDetail.data, SAMPLE_DETAIL_KEYS);
     expect(sampleDetail.data.text).toBe(TEXT);
 
-    const samples = await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples");
+    const samples = await api(h).get<PracticeSamplesRes>("/api/v1/practice/samples");
     expect(samples.data.samples).toHaveLength(1);
     expectKeys(samples.data.samples[0], SAMPLE_SUMMARY_KEYS, "样本列表项");
     expect(samples.data.samples[0]).toMatchObject({
@@ -180,22 +162,22 @@ describe("practice 端点（练习工作区，端到端）", () => {
       hasFeedback: false,
     });
 
-    const saved = await api<PracticeDraftPutRes>(h, "PUT", `/api/v1/practice/samples/${sampleId}`, {
+    const saved = await api(h).put<PracticeDraftPutRes>(`/api/v1/practice/samples/${sampleId}`, {
       draft: "明海出家四年了。",
     });
     expect(saved.status).toBe(200);
     expectKeys(saved.data, ["updatedAt"]);
-    const afterSave = await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples");
+    const afterSave = await api(h).get<PracticeSamplesRes>("/api/v1/practice/samples");
     expect(afterSave.data.samples[0].hasDraft).toBe(true);
     expect(afterSave.data.samples[0].charCount).toBe(TEXT.length);
     expect(afterSave.data.samples[0].updatedAt).toBe(saved.data.updatedAt);
 
-    const deletedSample = await api<PracticeDeleted>(h, "DELETE", `/api/v1/practice/samples/${sampleId}`);
+    const deletedSample = await api(h).delete<PracticeDeleted>(`/api/v1/practice/samples/${sampleId}`);
     expect(deletedSample.status).toBe(200);
     expect(deletedSample.data).toEqual({ deleted: true });
-    expect((await api(h, "GET", `/api/v1/practice/samples/${sampleId}`)).status).toBe(404);
+    expect((await api(h).get(`/api/v1/practice/samples/${sampleId}`)).status).toBe(404);
 
-    const pack0 = await api<PracticeStylePack>(h, "GET", "/api/v1/practice/style-pack");
+    const pack0 = await api(h).get<PracticeStylePack>("/api/v1/practice/style-pack");
     expect(pack0.status).toBe(200);
     expectKeys(pack0.data, STYLE_PACK_KEYS);
     expect(pack0.data).toEqual({
@@ -205,7 +187,7 @@ describe("practice 端点（练习工作区，端到端）", () => {
       updatedAt: null,
     });
 
-    const pack1 = await api<PracticeStylePack>(h, "PUT", "/api/v1/practice/style-pack", {
+    const pack1 = await api(h).put<PracticeStylePack>("/api/v1/practice/style-pack", {
       content: "  自定义风格说明  ",
     });
     expect(pack1.status).toBe(200);
@@ -213,21 +195,21 @@ describe("practice 端点（练习工作区，端到端）", () => {
     expect(pack1.data).toMatchObject({ authorId: AUTHOR.id, content: "自定义风格说明", customized: true });
     expect(pack1.data.updatedAt).not.toBeNull();
 
-    const pack2 = await api<PracticeStylePack>(h, "GET", "/api/v1/practice/style-pack");
+    const pack2 = await api(h).get<PracticeStylePack>("/api/v1/practice/style-pack");
     expect(pack2.data).toMatchObject({ content: "自定义风格说明", customized: true });
 
-    const pack3 = await api<PracticeStylePack>(h, "DELETE", "/api/v1/practice/style-pack");
+    const pack3 = await api(h).delete<PracticeStylePack>("/api/v1/practice/style-pack");
     expect(pack3.status).toBe(200);
     expect(pack3.data).toEqual({ authorId: AUTHOR.id, content: AUTHOR.styleNotes, customized: false, updatedAt: null });
-    const pack4 = await api<PracticeStylePack>(h, "DELETE", "/api/v1/practice/style-pack");
+    const pack4 = await api(h).delete<PracticeStylePack>("/api/v1/practice/style-pack");
     expect(pack4.status).toBe(200);
     expect(pack4.data.customized).toBe(false);
 
-    const free0 = await api<PracticePiecesRes>(h, "GET", "/api/v1/practice/free");
+    const free0 = await api(h).get<PracticePiecesRes>("/api/v1/practice/free");
     expect(free0.status).toBe(200);
     expect(free0.data).toEqual({ pieces: [] });
 
-    const piece = await api<PracticePieceDetail>(h, "POST", "/api/v1/practice/free", {
+    const piece = await api(h).post<PracticePieceDetail>("/api/v1/practice/free", {
       topic_source: "user",
       topic: "  雨夜  ",
       brief: "写 500 字，只写动作。",
@@ -243,27 +225,27 @@ describe("practice 端点（练习工作区，端到端）", () => {
       feedback: null,
     });
 
-    const pieceDetail = await api<PracticePieceDetail>(h, "GET", `/api/v1/practice/free/${piece.data.id}`);
+    const pieceDetail = await api(h).get<PracticePieceDetail>(`/api/v1/practice/free/${piece.data.id}`);
     expect(pieceDetail.status).toBe(200);
     expectKeys(pieceDetail.data, PIECE_DETAIL_KEYS);
 
-    const free1 = await api<PracticePiecesRes>(h, "GET", "/api/v1/practice/free");
+    const free1 = await api(h).get<PracticePiecesRes>("/api/v1/practice/free");
     expect(free1.data.pieces).toHaveLength(1);
     expectKeys(free1.data.pieces[0], PIECE_SUMMARY_KEYS, "自由练习列表项");
     expect(free1.data.pieces[0]).toMatchObject({ topic: "雨夜", charCount: 0, hasDraft: false, hasFeedback: false });
 
-    const pieceSaved = await api<PracticeDraftPutRes>(h, "PUT", `/api/v1/practice/free/${piece.data.id}`, {
+    const pieceSaved = await api(h).put<PracticeDraftPutRes>(`/api/v1/practice/free/${piece.data.id}`, {
       draft: "雨滴落在青石板上。",
     });
     expect(pieceSaved.status).toBe(200);
     expectKeys(pieceSaved.data, ["updatedAt"]);
-    const free2 = await api<PracticePiecesRes>(h, "GET", "/api/v1/practice/free");
+    const free2 = await api(h).get<PracticePiecesRes>("/api/v1/practice/free");
     expect(free2.data.pieces[0].charCount).toBe("雨滴落在青石板上。".length);
 
-    const pieceDeleted = await api<PracticeDeleted>(h, "DELETE", `/api/v1/practice/free/${piece.data.id}`);
+    const pieceDeleted = await api(h).delete<PracticeDeleted>(`/api/v1/practice/free/${piece.data.id}`);
     expect(pieceDeleted.status).toBe(200);
     expect(pieceDeleted.data).toEqual({ deleted: true });
-    expect((await api(h, "GET", "/api/v1/practice/free")).data.pieces).toEqual([]);
+    expect((await api(h).get("/api/v1/practice/free")).data.pieces).toEqual([]);
   });
 });
 
@@ -271,7 +253,7 @@ describe("前置守卫（kind / author_id）", () => {
   it("13 个端点在小说工作区上均 400 KIND_MISMATCH（固定文案）", async () => {
     const novel = await startWorkspace("novel");
     for (const ep of PRACTICE_ENDPOINTS) {
-      const res = await api(novel, ep.method, ep.path, ep.body);
+      const res = await callEndpoint(novel, ep);
       expect(res.status, `${ep.method} ${ep.path}`).toBe(400);
       expect(res.error?.code, `${ep.method} ${ep.path}`).toBe("KIND_MISMATCH");
       expect(res.error?.message, `${ep.method} ${ep.path}`).toBe(PRACTICE_ONLY_MESSAGE);
@@ -281,7 +263,7 @@ describe("前置守卫（kind / author_id）", () => {
   it("练习工作区不写 author_id（存量 / 坏值）→ 13 个端点均 400 VALIDATION_ERROR（固定文案）", async () => {
     const h = await startWorkspace("practice", { authorId: null });
     for (const ep of PRACTICE_ENDPOINTS) {
-      const res = await api(h, ep.method, ep.path, ep.body);
+      const res = await callEndpoint(h, ep);
       expect(res.status, `${ep.method} ${ep.path}`).toBe(400);
       expect(res.error?.code, `${ep.method} ${ep.path}`).toBe("VALIDATION_ERROR");
       expect(res.error?.message, `${ep.method} ${ep.path}`).toBe(NO_AUTHOR_MESSAGE);
@@ -290,7 +272,7 @@ describe("前置守卫（kind / author_id）", () => {
 
   it("author_id 不在预置清单（作家被移除）→ 同样 400 VALIDATION_ERROR（不做名字认领）", async () => {
     const h = await startWorkspace("practice", { authorId: "汪曾祺" });
-    const res = await api(h, "GET", "/api/v1/practice/samples");
+    const res = await api(h).get("/api/v1/practice/samples");
     expect(res.status).toBe(400);
     expect(res.error?.code).toBe("VALIDATION_ERROR");
     expect(res.error?.message).toBe(NO_AUTHOR_MESSAGE);
@@ -299,7 +281,7 @@ describe("前置守卫（kind / author_id）", () => {
   it("13 个端点在练习工作区上不被守卫拦（集合端 200 / 带 id 端 404，绝不 400 / 409 / 5xx）", async () => {
     const h = await startWorkspace("practice");
     for (const ep of PRACTICE_ENDPOINTS) {
-      const res = await api(h, ep.method, ep.path, ep.body);
+      const res = await callEndpoint(h, ep);
       const expected = ep.path.includes(":id") || /\/(ps|pf)-1$/.test(ep.path) ? 404 : 200;
       expect(res.status, `${ep.method} ${ep.path}`).toBe(expected);
     }
@@ -308,7 +290,7 @@ describe("前置守卫（kind / author_id）", () => {
   it("无当前工作区 → 守卫放行，练习端点给既有 409 NO_PROJECT_OPEN（不改错误语义）", async () => {
     const h = await startWorkspace("practice");
     setCurrentProject(null);
-    const res = await api(h, "GET", "/api/v1/practice/samples");
+    const res = await api(h).get("/api/v1/practice/samples");
     expect(res.status).toBe(409);
     expect(res.error?.code).toBe("NO_PROJECT_OPEN");
   });
@@ -335,11 +317,11 @@ describe("请求校验（长度上限 / 成员 / 分支 / 字段名）", () => {
 
   it("truncation 反向：恰好上限通过（POST /samples / PUT /style-pack）", async () => {
     const h = await startWorkspace("practice");
-    const maxText = await api<PracticeSampleDetail>(h, "POST", "/api/v1/practice/samples", {
+    const maxText = await api(h).post<PracticeSampleDetail>("/api/v1/practice/samples", {
       text: "d".repeat(MAX_PRACTICE_SAMPLE_CHARS),
     });
     expect(maxText.status).toBe(200);
-    const maxPack = await api<PracticeStylePack>(h, "PUT", "/api/v1/practice/style-pack", {
+    const maxPack = await api(h).put<PracticeStylePack>("/api/v1/practice/style-pack", {
       content: "d".repeat(MAX_PRACTICE_STYLE_PACK_CHARS),
     });
     expect(maxPack.status).toBe(200);
@@ -351,54 +333,54 @@ describe("请求校验（长度上限 / 成员 / 分支 / 字段名）", () => {
     expect((await createSample(h, { text: "范文二", work_id: null })).workId).toBeNull();
     expect((await createSample(h, { text: "范文三", work_id: WORK.id })).workId).toBe(WORK.id);
 
-    const unknown = await api(h, "POST", "/api/v1/practice/samples", { text: "范文四", work_id: "not-a-work" });
+    const unknown = await api(h).post("/api/v1/practice/samples", { text: "范文四", work_id: "not-a-work" });
     expect(unknown.status).toBe(400);
     expect(unknown.error?.code).toBe("VALIDATION_ERROR");
     expect(unknown.error?.message).toContain("not-a-work");
-    expect((await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples")).data.samples).toHaveLength(3);
+    expect((await api(h).get<PracticeSamplesRes>("/api/v1/practice/samples")).data.samples).toHaveLength(3);
   });
 
   it('topic_source 两分支："user" 题目 trim 非空；"ai" 建空题行（题目给了 → 400）', async () => {
     const h = await startWorkspace("practice");
-    const missing = await api(h, "POST", "/api/v1/practice/free", { topic_source: "user" });
+    const missing = await api(h).post("/api/v1/practice/free", { topic_source: "user" });
     expect(missing.status).toBe(400);
     expect(missing.error?.fields).toContain("topic");
-    const blank = await api(h, "POST", "/api/v1/practice/free", { topic_source: "user", topic: "   " });
+    const blank = await api(h).post("/api/v1/practice/free", { topic_source: "user", topic: "   " });
     expect(blank.status).toBe(400);
 
     const aiPiece = await createPiece(h, { topic_source: "ai" });
     expect(aiPiece).toMatchObject({ topic: "", brief: "", topicSource: "ai", draft: "", feedback: null });
     expect((await createPiece(h, { topic_source: "ai", topic: "" })).topic).toBe("");
 
-    const contradiction = await api(h, "POST", "/api/v1/practice/free", { topic_source: "ai", topic: "AI 出的题" });
+    const contradiction = await api(h).post("/api/v1/practice/free", { topic_source: "ai", topic: "AI 出的题" });
     expect(contradiction.status).toBe(400);
     expect(contradiction.error?.fields).toContain("topic");
-    const badSource = await api(h, "POST", "/api/v1/practice/free", { topic_source: "bogus" });
+    const badSource = await api(h).post("/api/v1/practice/free", { topic_source: "bogus" });
     expect(badSource.status).toBe(400);
   });
 
   it("文本字段 trim 非空：纯空白范文 / 风格说明 → 400；strict 拒绝未知字段与 camelCase", async () => {
     const h = await startWorkspace("practice");
-    expect((await api(h, "POST", "/api/v1/practice/samples", { text: "   " })).status).toBe(400);
-    expect((await api(h, "PUT", "/api/v1/practice/style-pack", { content: "  " })).status).toBe(400);
-    expect((await api(h, "POST", "/api/v1/practice/samples", { text: "范文", source_kind: "paste" })).status).toBe(400);
-    expect((await api(h, "POST", "/api/v1/practice/samples", { text: "范文", workId: WORK.id })).status).toBe(400);
-    expect((await api(h, "DELETE", "/api/v1/practice/samples/ps-x", { extra: 1 })).status).toBe(404);
+    expect((await api(h).post("/api/v1/practice/samples", { text: "   " })).status).toBe(400);
+    expect((await api(h).put("/api/v1/practice/style-pack", { content: "  " })).status).toBe(400);
+    expect((await api(h).post("/api/v1/practice/samples", { text: "范文", source_kind: "paste" })).status).toBe(400);
+    expect((await api(h).post("/api/v1/practice/samples", { text: "范文", workId: WORK.id })).status).toBe(400);
+    expect((await api(h).delete("/api/v1/practice/samples/ps-x", { extra: 1 })).status).toBe(404);
   });
 
   it("保存稿件（两类共用）：strict 单字段；空串合法（清空稿件，hasDraft 回落）；不碰范文与卡体", async () => {
     const h = await startWorkspace("practice");
     const sample = await createSample(h, { text: "范文原样" });
-    const extra = await api(h, "PUT", `/api/v1/practice/samples/${sample.id}`, { draft: "稿", base_updated_at: T0 });
+    const extra = await api(h).put(`/api/v1/practice/samples/${sample.id}`, { draft: "稿", base_updated_at: T0 });
     expect(extra.status).toBe(400);
 
-    const cleared = await api<PracticeDraftPutRes>(h, "PUT", `/api/v1/practice/samples/${sample.id}`, { draft: "" });
+    const cleared = await api(h).put<PracticeDraftPutRes>(`/api/v1/practice/samples/${sample.id}`, { draft: "" });
     expect(cleared.status).toBe(200);
-    const detail = await api<PracticeSampleDetail>(h, "GET", `/api/v1/practice/samples/${sample.id}`);
+    const detail = await api(h).get<PracticeSampleDetail>(`/api/v1/practice/samples/${sample.id}`);
     expect(detail.data.draft).toBe("");
     expect(detail.data.text).toBe("范文原样");
     expect(detail.data.feedback).toBeNull();
-    expect((await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples")).data.samples[0].hasDraft).toBe(false);
+    expect((await api(h).get<PracticeSamplesRes>("/api/v1/practice/samples")).data.samples[0].hasDraft).toBe(false);
   });
 });
 
@@ -440,7 +422,7 @@ describe("点评卡读取（feedback 透传 / 防御解析）", () => {
     };
     writeSampleFeedback(h, sample.id, JSON.stringify(card));
 
-    const detail = await api<PracticeSampleDetail>(h, "GET", `/api/v1/practice/samples/${sample.id}`);
+    const detail = await api(h).get<PracticeSampleDetail>(`/api/v1/practice/samples/${sample.id}`);
     expect(detail.data.feedback).toEqual(card);
     expect(Object.keys(detail.data.feedback!.dimensions[0]!).sort()).toEqual([
       "advice",
@@ -450,13 +432,13 @@ describe("点评卡读取（feedback 透传 / 防御解析）", () => {
       "sample_quotes",
       "sample_trait",
     ]);
-    const listed = await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples");
+    const listed = await api(h).get<PracticeSamplesRes>("/api/v1/practice/samples");
     expect(listed.data.samples[0].hasFeedback).toBe(true);
 
     writeSampleFeedback(h, sample.id, "{}");
-    expect((await api<PracticeSampleDetail>(h, "GET", `/api/v1/practice/samples/${sample.id}`)).data.feedback).toEqual({});
+    expect((await api(h).get<PracticeSampleDetail>(`/api/v1/practice/samples/${sample.id}`)).data.feedback).toEqual({});
     expect(
-      (await api<PracticeSamplesRes>(h, "GET", "/api/v1/practice/samples")).data.samples[0].hasFeedback,
+      (await api(h).get<PracticeSamplesRes>("/api/v1/practice/samples")).data.samples[0].hasFeedback,
     ).toBe(true);
   });
 });
@@ -464,14 +446,14 @@ describe("点评卡读取（feedback 透传 / 防御解析）", () => {
 describe("素材包三态（预置 → 覆盖 → 恢复预置）", () => {
   it("写入覆盖后 GET 生效内容 = 覆盖；DELETE 后回落预置；覆盖行随工作区存续（data.db 单行）", async () => {
     const h = await startWorkspace("practice");
-    await api(h, "PUT", "/api/v1/practice/style-pack", { content: "覆盖一" });
-    expect((await api<PracticeStylePack>(h, "GET", "/api/v1/practice/style-pack")).data).toMatchObject({
+    await api(h).put("/api/v1/practice/style-pack", { content: "覆盖一" });
+    expect((await api(h).get<PracticeStylePack>("/api/v1/practice/style-pack")).data).toMatchObject({
       content: "覆盖一",
       customized: true,
     });
-    await api(h, "PUT", "/api/v1/practice/style-pack", { content: "覆盖二" });
-    expect((await api<PracticeStylePack>(h, "GET", "/api/v1/practice/style-pack")).data.content).toBe("覆盖二");
-    expect((await api<PracticeStylePack>(h, "DELETE", "/api/v1/practice/style-pack")).data).toEqual({
+    await api(h).put("/api/v1/practice/style-pack", { content: "覆盖二" });
+    expect((await api(h).get<PracticeStylePack>("/api/v1/practice/style-pack")).data.content).toBe("覆盖二");
+    expect((await api(h).delete<PracticeStylePack>("/api/v1/practice/style-pack")).data).toEqual({
       authorId: AUTHOR.id,
       content: AUTHOR.styleNotes,
       customized: false,

@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import { type DeductionAnchor, type DeductionDraft, type DeductionDraftDetailRes, type DeductionDraftSummary, type DeductionDraftsRes, type DeductionParams, type DeductionPromoteRes, type DeductionSession, type OutlineFileChapter, type OutlineFileNode, type OutlineFileTree, CHAPTER_FUNCTIONS, CHAPTER_TENSIONS } from "@whispering233/ai-editor-shared";
 import { createDeductionDraft, deleteDeductionDraft, findOutlineNode, getDeductionDraft, insertDeductionRound, readOutlineFile, setSelectedCandidate, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
-import { outlineSeed, projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
+import { api, outlineSeed, projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
-import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
 const T0 = "2026-11-01T10:00:00Z";
 const DRAFTS_PATH = "/api/v1/deduction/drafts";
@@ -52,33 +51,12 @@ function rootOf(handle: ServerHandle): string {
   return project.root;
 }
 
-interface ApiResult<T> {
-  status: number;
-  data: T;
-  error?: { code: string; message: string; fields?: string[] };
-}
-
-async function api<T = unknown>(
-  handle: ServerHandle,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<ApiResult<T>> {
-  const res = await handle.app.request(path, {
-    method,
-    headers: body === undefined ? HOST_HEADERS : JSON_HEADERS,
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const json = (await res.json()) as { success: boolean; data: T; error?: ApiResult<T>["error"] };
-  return { status: res.status, data: json.data, error: json.error };
-}
-
 function expectKeys(actual: object, expected: string[], note?: string): void {
   expect(Object.keys(actual).sort(), note).toEqual([...expected].sort());
 }
 
 async function createSession(handle: ServerHandle, input: { name: string; anchor: DeductionAnchor }): Promise<DeductionSession> {
-  const res = await api<{ session: DeductionSession }>(handle, "POST", SESSIONS_PATH, input);
+  const res = await api(handle).post<{ session: DeductionSession }>(SESSIONS_PATH, input);
   expect(res.status, "前置：建推演 200").toBe(200);
   return res.data.session;
 }
@@ -140,7 +118,7 @@ describe("POST/GET /deduction/drafts", () => {
     const second = seedRound(h, session.id, "R2", { parentCandidateId: root.candidateIds[0]! });
     setSelectedCandidate(dbOf(h), second.id, second.candidateIds[1]!);
 
-    const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const created = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: second.candidateIds[1]!,
       name: "  第一份副大纲 ",
@@ -162,7 +140,7 @@ describe("POST/GET /deduction/drafts", () => {
     const tree = readOutlineFile(rootOf(h));
     ids.forEach((chapterId) => expect(findOutlineNode(tree, chapterId), "生成章不落树").toBeUndefined());
 
-    const list = await api<DeductionDraftsRes>(h, "GET", DRAFTS_PATH);
+    const list = await api(h).get<DeductionDraftsRes>(DRAFTS_PATH);
     expect(list.status).toBe(200);
     expectKeys(list.data, ["drafts"]);
     expect(list.data.drafts).toHaveLength(1);
@@ -178,13 +156,13 @@ describe("POST/GET /deduction/drafts", () => {
       updatedAt: draft.updatedAt,
     });
 
-    const later = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const later = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: root.candidateIds[2]!,
       name: "第二份副大纲",
     });
     expect(later.status).toBe(200);
-    const list2 = await api<DeductionDraftsRes>(h, "GET", DRAFTS_PATH);
+    const list2 = await api(h).get<DeductionDraftsRes>(DRAFTS_PATH);
     expect(list2.data.drafts.map((one) => one.name).sort()).toEqual(["第一份副大纲", "第二份副大纲"]);
     expect(list2.data.drafts.find((one) => one.name === "第二份副大纲")?.chapterCount).toBe(2);
   });
@@ -199,7 +177,7 @@ describe("POST/GET /deduction/drafts", () => {
       { name: "空名", method: "POST", path: DRAFTS_PATH, body: { session_id: session.id, candidate_id: root.candidateIds[0]!, name: "   " }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
     ];
     for (const row of rows) await expectHttpError(h.app, row);
-    expect((await api<DeductionDraftsRes>(h, "GET", DRAFTS_PATH)).data.drafts).toEqual([]);
+    expect((await api(h).get<DeductionDraftsRes>(DRAFTS_PATH)).data.drafts).toEqual([]);
   });
 });
 
@@ -208,7 +186,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
     const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "推演", anchor: { kind: "outline", chapter_id: "ch-2" } });
     const round = seedRound(h, session.id, "R1", { chapterCount: 2 });
-    const first = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const first = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: round.candidateIds[0]!,
       name: "上游副大纲",
@@ -216,7 +194,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
     expect(first.status).toBe(200);
     const upstream = first.data.draft;
 
-    const detail = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${upstream.id}`);
+    const detail = await api(h).get<DeductionDraftDetailRes>(`${DRAFTS_PATH}/${upstream.id}`);
     expect(detail.status).toBe(200);
     expectKeys(detail.data, DETAIL_KEYS);
     expectKeys(detail.data.draft, DRAFT_KEYS);
@@ -234,7 +212,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
       anchor: { kind: "draft", draft_id: upstream.id, chapter_id: startChapter.id },
     });
     const downstreamRound = seedRound(h, downstreamSession.id, "R9");
-    const downstream = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const downstream = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: downstreamSession.id,
       candidate_id: downstreamRound.candidateIds[0]!,
       name: "下游副大纲",
@@ -246,7 +224,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
       chapter_id: startChapter.id,
     });
 
-    const downstreamDetail = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${downstream.data.draft.id}`);
+    const downstreamDetail = await api(h).get<DeductionDraftDetailRes>(`${DRAFTS_PATH}/${downstream.data.draft.id}`);
     expect(downstreamDetail.status).toBe(200);
     expect(downstreamDetail.data.inherited).toEqual({
       kind: "draft",
@@ -258,7 +236,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
     });
     expect("broken" in downstreamDetail.data.inherited).toBe(false);
 
-    const missing = await api(h, "GET", `${DRAFTS_PATH}/df-404`);
+    const missing = await api(h).get(`${DRAFTS_PATH}/df-404`);
     expect(missing.status).toBe(404);
     expect(missing.error?.code).toBe("DEDUCTION_DRAFT_NOT_FOUND");
   });
@@ -267,14 +245,14 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
     const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "卷末推演", anchor: { kind: "volume", volume_id: "vol-1" } });
     const round = seedRound(h, session.id, "RV");
-    const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const created = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: round.candidateIds[0]!,
       name: "卷末副大纲",
     });
     expect(created.status).toBe(200);
     expect(created.data.draft.anchor).toEqual({ kind: "volume", volume_id: "vol-1" });
-    const detail = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${created.data.draft.id}`);
+    const detail = await api(h).get<DeductionDraftDetailRes>(`${DRAFTS_PATH}/${created.data.draft.id}`);
     expect(detail.data.inherited).toEqual({
       kind: "outline",
       nodes: [
@@ -285,12 +263,12 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
 
     const emptySession = await createSession(h, { name: "空卷推演", anchor: { kind: "volume", volume_id: "vol-3" } });
     const emptyRound = seedRound(h, emptySession.id, "RE");
-    const emptyDraft = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const emptyDraft = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: emptySession.id,
       candidate_id: emptyRound.candidateIds[0]!,
       name: "空卷副大纲",
     });
-    const emptyDetail = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${emptyDraft.data.draft.id}`);
+    const emptyDetail = await api(h).get<DeductionDraftDetailRes>(`${DRAFTS_PATH}/${emptyDraft.data.draft.id}`);
     expect(emptyDetail.data.inherited).toEqual({
       kind: "outline",
       nodes: [{ id: "vol-3", title: "第三卷", type: "volume" }],
@@ -306,7 +284,7 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
         anchor: { kind: "volume", volume_id: volumeId },
         chapters: [{ id: `ch-broken-${volumeId}`, title: "孤儿生成章", summary: "" }],
       });
-      const brokenDetail = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${broken.id}`);
+      const brokenDetail = await api(h).get<DeductionDraftDetailRes>(`${DRAFTS_PATH}/${broken.id}`);
       expect(brokenDetail.status, note).toBe(200);
       expect(brokenDetail.data.inherited, note).toEqual({ kind: "outline", nodes: [], broken: true });
     }
@@ -332,12 +310,12 @@ describe("GET /deduction/drafts/:id（inherited）", () => {
 
     deleteDeductionDraft(dbOf(h), upstream.id);
 
-    const broken = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${orphan.id}`);
+    const broken = await api(h).get<DeductionDraftDetailRes>(`${DRAFTS_PATH}/${orphan.id}`);
     expect(broken.status).toBe(200);
     expect(broken.data.inherited).toEqual({ kind: "draft", nodes: [], broken: true });
     expect(broken.data.draft.chapters.map((chapter) => chapter.id)).toEqual(["ch-down1"]);
 
-    const ghost = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${purged.id}`);
+    const ghost = await api(h).get<DeductionDraftDetailRes>(`${DRAFTS_PATH}/${purged.id}`);
     expect(ghost.status).toBe(200);
     expect(ghost.data.inherited).toEqual({ kind: "outline", nodes: [], broken: true });
   });
@@ -348,7 +326,7 @@ describe("PATCH /deduction/drafts/:id", () => {
     const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "推演", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const round = seedRound(h, session.id, "R1", { chapterCount: 2 });
-    const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const created = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: round.candidateIds[0]!,
       name: "旧名",
@@ -356,14 +334,14 @@ describe("PATCH /deduction/drafts/:id", () => {
     const draft = created.data.draft;
     const [first, second] = draft.chapters as [DeductionDraft["chapters"][number], DeductionDraft["chapters"][number]];
 
-    const renamed = await api<{ draft: DeductionDraft }>(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, { name: "新名" });
+    const renamed = await api(h).patch<{ draft: DeductionDraft }>(`${DRAFTS_PATH}/${draft.id}`, { name: "新名" });
     expect(renamed.status).toBe(200);
     expectKeys(renamed.data.draft, DRAFT_KEYS);
     expect(renamed.data.draft.name).toBe("新名");
     expect(renamed.data.draft.chapters).toEqual(draft.chapters);
     expect(renamed.data.draft.createdAt).toBe(draft.createdAt);
 
-    const edited = await api<{ draft: DeductionDraft }>(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, {
+    const edited = await api(h).patch<{ draft: DeductionDraft }>(`${DRAFTS_PATH}/${draft.id}`, {
       chapters: [{ id: second.id, title: "改过的第二章", function: CHAPTER_FUNCTIONS[2] }, { id: first.id }],
     });
     expect(edited.status).toBe(200);
@@ -374,24 +352,24 @@ describe("PATCH /deduction/drafts/:id", () => {
     expect(chapters[0]!.function).toBe(CHAPTER_FUNCTIONS[2]);
     expect(chapters[1]).toEqual(first);
 
-    const trimmed = await api<{ draft: DeductionDraft }>(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, {
+    const trimmed = await api(h).patch<{ draft: DeductionDraft }>(`${DRAFTS_PATH}/${draft.id}`, {
       chapters: [{ id: first.id }],
     });
     expect(trimmed.status).toBe(200);
     expect(trimmed.data.draft.chapters.map((chapter) => chapter.id)).toEqual([first.id]);
 
-    const noop = await api<{ draft: DeductionDraft }>(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, {});
+    const noop = await api(h).patch<{ draft: DeductionDraft }>(`${DRAFTS_PATH}/${draft.id}`, {});
     expect(noop.status).toBe(200);
     expect(noop.data.draft).toEqual(trimmed.data.draft);
 
-    const unknown = await api(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, {
+    const unknown = await api(h).patch(`${DRAFTS_PATH}/${draft.id}`, {
       chapters: [{ id: first.id }, { id: "ch-404", title: "凭空一章" }],
     });
     expect(unknown.status).toBe(400);
     expect(unknown.error?.code).toBe("VALIDATION_ERROR");
     expect(getDeductionDraft(dbOf(h), draft.id)?.chapters.map((chapter) => chapter.id)).toEqual([first.id]);
 
-    const missing = await api(h, "PATCH", `${DRAFTS_PATH}/df-404`, { name: "x" });
+    const missing = await api(h).patch(`${DRAFTS_PATH}/df-404`, { name: "x" });
     expect(missing.status).toBe(404);
     expect(missing.error?.code).toBe("DEDUCTION_DRAFT_NOT_FOUND");
   });
@@ -400,13 +378,13 @@ describe("PATCH /deduction/drafts/:id", () => {
     const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "推演", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const round = seedRound(h, session.id, "R1");
-    const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const created = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: round.candidateIds[0]!,
       name: "将被提升",
     });
     const draft = created.data.draft;
-    expect((await api(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`)).status).toBe(200);
+    expect((await api(h).post(`${DRAFTS_PATH}/${draft.id}/promote`)).status).toBe(200);
 
     const rows: HttpErrorCase[] = [
       { name: "提升后改名", method: "PATCH", path: `${DRAFTS_PATH}/${draft.id}`, body: { name: "提升后改名" }, status: 400, code: "DEDUCTION_DRAFT_PROMOTED", message: null, fields: "any" },
@@ -434,16 +412,16 @@ describe("DELETE /deduction/drafts/:id", () => {
       chapters: [{ id: "ch-down1", title: "下游生成章", summary: "" }],
     });
 
-    const deleted = await api<{ deleted: true }>(h, "DELETE", `${DRAFTS_PATH}/${upstream.id}`);
+    const deleted = await api(h).delete<{ deleted: true }>(`${DRAFTS_PATH}/${upstream.id}`);
     expect(deleted.status).toBe(200);
     expect(deleted.data).toEqual({ deleted: true });
     expect(getDeductionDraft(dbOf(h), upstream.id)).toBeNull();
     expect(getDeductionDraft(dbOf(h), downstream.id)?.name).toBe("下游");
 
-    const broken = await api<DeductionDraftDetailRes>(h, "GET", `${DRAFTS_PATH}/${downstream.id}`);
+    const broken = await api(h).get<DeductionDraftDetailRes>(`${DRAFTS_PATH}/${downstream.id}`);
     expect(broken.data.inherited.broken).toBe(true);
 
-    const again = await api(h, "DELETE", `${DRAFTS_PATH}/${upstream.id}`);
+    const again = await api(h).delete(`${DRAFTS_PATH}/${upstream.id}`);
     expect(again.status).toBe(404);
     expect(again.error?.code).toBe("DEDUCTION_DRAFT_NOT_FOUND");
   });
@@ -453,7 +431,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
   async function seedDraftFromCh1(h: ServerHandle, name: string, chapterCount = 2): Promise<DeductionDraft> {
     const session = await createSession(h, { name: `${name} 推演`, anchor: { kind: "outline", chapter_id: "ch-1" } });
     const round = seedRound(h, session.id, name, { chapterCount });
-    const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const created = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: round.candidateIds[0]!,
       name,
@@ -480,7 +458,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
         { label: "走向三", chapters: [{ title: "丁", summary: "" }] },
       ],
     });
-    const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const created = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: round.candidates[0]!.id,
       name: "待提升",
@@ -488,7 +466,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
     const draft = created.data.draft;
     const [one, two] = draft.chapters as [DeductionDraft["chapters"][number], DeductionDraft["chapters"][number]];
 
-    const promoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`);
+    const promoted = await api(h).post<DeductionPromoteRes>(`${DRAFTS_PATH}/${draft.id}/promote`);
     expect(promoted.status).toBe(200);
     expectKeys(promoted.data, PROMOTE_KEYS);
     expect(promoted.data.alreadyPromoted).toBe(false);
@@ -527,14 +505,14 @@ describe("POST /deduction/drafts/:id/promote", () => {
       anchor: { kind: "draft", draft_id: upstream.id, chapter_id: startChapter.id },
     });
     const downstreamRound = seedRound(h, downstreamSession.id, "下游", { chapterCount: 1 });
-    const downstream = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const downstream = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: downstreamSession.id,
       candidate_id: downstreamRound.candidateIds[0]!,
       name: "下游",
     });
     const tail = downstream.data.draft;
 
-    const promoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${tail.id}/promote`);
+    const promoted = await api(h).post<DeductionPromoteRes>(`${DRAFTS_PATH}/${tail.id}/promote`);
     expect(promoted.status).toBe(200);
     expect(promoted.data.promoted.map((one) => one.draftId)).toEqual([upstream.id, tail.id]);
     expect(promoted.data.promoted.map((one) => one.name)).toEqual(["上游", "下游"]);
@@ -567,7 +545,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
       { id: "ch-half1", type: "chapter", title: "已写进树的第一章", updated_at: T0, children: [] },
     ]);
 
-    const promoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`);
+    const promoted = await api(h).post<DeductionPromoteRes>(`${DRAFTS_PATH}/${draft.id}/promote`);
     expect(promoted.status).toBe(200);
     expect(promoted.data.alreadyPromoted).toBe(false);
     expect(promoted.data.promoted[0]!.createdNodeIds).toEqual(["ch-half1", "ch-half2"]);
@@ -581,11 +559,11 @@ describe("POST /deduction/drafts/:id/promote", () => {
   it("已提升再调：alreadyPromoted = true，树与库都不再写", async () => {
     const h = await startNovelWorkspace(novelOutline());
     const draft = await seedDraftFromCh1(h, "提升一次", 2);
-    expect((await api(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`)).status).toBe(200);
+    expect((await api(h).post(`${DRAFTS_PATH}/${draft.id}/promote`)).status).toBe(200);
     const treeBefore = readOutlineFile(rootOf(h));
     const rowBefore = getDeductionDraft(dbOf(h), draft.id)!;
 
-    const again = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`);
+    const again = await api(h).post<DeductionPromoteRes>(`${DRAFTS_PATH}/${draft.id}/promote`);
     expect(again.status).toBe(200);
     expect(again.data.alreadyPromoted).toBe(true);
     expect(again.data.promoted).toHaveLength(1);
@@ -605,7 +583,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
     const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "卷末推演", anchor: { kind: "volume", volume_id: "vol-1" } });
     const round = seedRound(h, session.id, "V1", { chapterCount: 2 });
-    const created = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const created = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: session.id,
       candidate_id: round.candidateIds[0]!,
       name: "卷末待提升",
@@ -617,7 +595,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
       { id: "ch-new", type: "chapter", title: "提升前新写", updated_at: T0, children: [] },
     ]);
 
-    const promoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`);
+    const promoted = await api(h).post<DeductionPromoteRes>(`${DRAFTS_PATH}/${draft.id}/promote`);
     expect(promoted.status).toBe(200);
     expect(promoted.data.promoted[0]!.volumeId).toBe("vol-1");
     expect(promoted.data.nodes.map((node) => node.id)).toEqual([one!.id, two!.id]);
@@ -625,12 +603,12 @@ describe("POST /deduction/drafts/:id/promote", () => {
 
     const emptySession = await createSession(h, { name: "空卷推演", anchor: { kind: "volume", volume_id: "vol-3" } });
     const emptyRound = seedRound(h, emptySession.id, "V2");
-    const emptyDraft = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const emptyDraft = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: emptySession.id,
       candidate_id: emptyRound.candidateIds[0]!,
       name: "空卷待提升",
     });
-    const emptyPromoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${emptyDraft.data.draft.id}/promote`);
+    const emptyPromoted = await api(h).post<DeductionPromoteRes>(`${DRAFTS_PATH}/${emptyDraft.data.draft.id}/promote`);
     expect(emptyPromoted.status).toBe(200);
     expect(emptyPromoted.data.promoted[0]!.volumeId).toBe("vol-3");
     expect(chapterIdsOf(readOutlineFile(rootOf(h)), "vol-3")).toEqual(
@@ -645,7 +623,7 @@ describe("POST /deduction/drafts/:id/promote", () => {
       anchor: { kind: "volume", volume_id: "vol-1" },
     });
     const upstreamRound = seedRound(h, upstreamSession.id, "VU", { chapterCount: 2 });
-    const upstreamCreated = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const upstreamCreated = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: upstreamSession.id,
       candidate_id: upstreamRound.candidateIds[0]!,
       name: "上游卷末",
@@ -657,14 +635,14 @@ describe("POST /deduction/drafts/:id/promote", () => {
       anchor: { kind: "draft", draft_id: upstream.id, chapter_id: upstream.chapters[0]!.id },
     });
     const downstreamRound = seedRound(h, downstreamSession.id, "VD");
-    const downstreamCreated = await api<{ draft: DeductionDraft }>(h, "POST", DRAFTS_PATH, {
+    const downstreamCreated = await api(h).post<{ draft: DeductionDraft }>(DRAFTS_PATH, {
       session_id: downstreamSession.id,
       candidate_id: downstreamRound.candidateIds[0]!,
       name: "下游",
     });
     const downstream = downstreamCreated.data.draft;
 
-    const promoted = await api<DeductionPromoteRes>(h, "POST", `${DRAFTS_PATH}/${downstream.id}/promote`);
+    const promoted = await api(h).post<DeductionPromoteRes>(`${DRAFTS_PATH}/${downstream.id}/promote`);
     expect(promoted.status).toBe(200);
     expect(promoted.data.promoted.map((one) => one.draftId)).toEqual([upstream.id, downstream.id]);
     expect(promoted.data.promoted.every((one) => one.volumeId === "vol-1")).toBe(true);

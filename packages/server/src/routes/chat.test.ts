@@ -144,10 +144,14 @@ async function chatFrames(app: Hono, body: unknown): Promise<SseFrame[]> {
   return readSseFrames(await chatRequest(app, body));
 }
 
-async function chatFixture(reply = "收到"): Promise<{ app: Hono; env: FauxEnv }> {
+async function chatApp(steps: FauxStep[] = []): Promise<{ app: Hono; env: FauxEnv }> {
   const env = await createFauxEnv();
-  scripted(env, [() => fauxAssistantMessage(reply)]);
+  scripted(env, steps);
   return { app: buildApp(createChatRoutes({ runtimeFactory: env.factory })), env };
+}
+
+async function chatFixture(reply = "收到"): Promise<{ app: Hono; env: FauxEnv }> {
+  return chatApp([() => fauxAssistantMessage(reply)]);
 }
 
 function deferred(): { promise: Promise<void>; release: () => void } {
@@ -229,8 +233,7 @@ describe("GET /chat/sessions 会话列表", () => {
 
   it("会话落盘后可列：camelCase 全字段 + lastMessage 截断 + 按最后活动倒序", async () => {
     openProject();
-    const env = await createFauxEnv();
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const { app, env } = await chatApp();
 
     scripted(env, [() => fauxAssistantMessage("第一答")]);
     const first = await chatFrames(app, { message: "第一个问题" });
@@ -262,9 +265,7 @@ describe("GET /chat/sessions 会话列表", () => {
 
   it("项目隔离：proj-a 的会话不出现在 proj-b", async () => {
     openProject();
-    const env = await createFauxEnv();
-    scripted(env, [() => fauxAssistantMessage("A 的回复")]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const { app, env } = await chatApp([() => fauxAssistantMessage("A 的回复")]);
     await chatFrames(app, { message: "只属于 A" });
 
     openProject();
@@ -308,12 +309,10 @@ describe("GET /chat/sessions/:id/messages 消息历史", () => {
 
   it("真实会话：角色顺序 / toolCalls / toolCallId / 思维链只给预览", async () => {
     openProject();
-    const env = await createFauxEnv();
-    scripted(env, [
+    const { app } = await chatApp([
       () => fauxAssistantMessage([fauxToolCall("get_outline", {})]),
       () => fauxAssistantMessage([fauxThinking("先看大纲"), fauxText("大纲读取完成")]),
     ]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
     const frames = await chatFrames(app, { message: "看下大纲" });
     const sessionId = (frames.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
@@ -485,9 +484,7 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
   it("branch_from：从旧分支继续 → 新消息挂在旧末端下，旧分支留档，branchPoints 更新", async () => {
     const project = openProject();
     const fixture = seedSiblingSession(project);
-    const env = await createFauxEnv();
-    scripted(env, [() => fauxAssistantMessage("续写回答")]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const { app, env } = await chatApp([() => fauxAssistantMessage("续写回答")]);
 
     const frames = await chatFrames(app, { message: "从旧分支继续", session_id: fixture.sessionId, branch_from: fixture.oldAssistantId });
     expect(frames.some((frame) => frame.event === "agent_end")).toBe(true);
@@ -542,8 +539,7 @@ describe("GET branches / messages?leaf / POST branch_from", () => {
   it("branch_from 校验：未知目标 / 与 branch 或一次性 context 互斥 → 400", async () => {
     const project = openProject();
     const fixture = seedSiblingSession(project);
-    const env = await createFauxEnv();
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const { app } = await chatApp();
 
     const missing = await chatRequest(app, { message: "继续", session_id: fixture.sessionId, branch_from: "missing" });
     expect(missing.status).toBe(400);
@@ -633,9 +629,7 @@ describe("GET 思维链全文", () => {
 describe("DELETE /chat/sessions/:id", () => {
   it("未知会话 → 404 SESSION_NOT_FOUND；已删除 → 列表不再收录 + 重复删除 404", async () => {
     openProject();
-    const env = await createFauxEnv();
-    scripted(env, [() => fauxAssistantMessage("回复")]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const { app } = await chatApp([() => fauxAssistantMessage("回复")]);
     const frames = await chatFrames(app, { message: "你好" });
     const sessionId = (frames.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
@@ -773,12 +767,10 @@ describe("POST /chat SSE 事件集与过滤", () => {
 
   it("首帧 session + 事件序列 + 无 partial 泄漏 + AUTO 工具 details 不下发", async () => {
     openProject();
-    const env = await createFauxEnv();
-    scripted(env, [
+    const { app } = await chatApp([
       () => fauxAssistantMessage([fauxText("让我看看大纲。"), fauxToolCall("get_outline", {})]),
       () => fauxAssistantMessage("大纲已读取。"),
     ]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
 
     const frames = await chatFrames(app, { message: "看下大纲" });
     const names = frames.map((f) => f.event);
@@ -828,12 +820,10 @@ describe("POST /chat SSE 事件集与过滤", () => {
 
   it("PROPOSAL 工具：tool_execution_end 的 details 携带提案载荷 + 入仓", async () => {
     const project = openProject();
-    const env = await createFauxEnv();
-    scripted(env, [
+    const { app } = await chatApp([
       () => fauxAssistantMessage([fauxToolCall("propose_create_entity", { type: "character", name: "AI 提案角色" })]),
       () => fauxAssistantMessage("已提交提案，请确认。"),
     ]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
 
     const frames = await chatFrames(app, { message: "新建一个角色" });
     const toolEnd = frames.find((f) => f.event === "tool_execution_end")!;
@@ -1034,9 +1024,7 @@ describe("POST /chat SSE 事件集与过滤", () => {
 
   it("续聊：携带 session_id → 历史喂回模型（第二轮请求含首轮消息）", async () => {
     openProject();
-    const env = await createFauxEnv();
-    scripted(env, [() => fauxAssistantMessage("第一答")]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const { app, env } = await chatApp([() => fauxAssistantMessage("第一答")]);
     const first = await chatFrames(app, { message: "第一问" });
     const sessionId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
@@ -1052,9 +1040,7 @@ describe("POST /chat SSE 事件集与过滤", () => {
 
   it("branch=edit：回退到最后一轮 user 之前重跑；旧回答留档但不再进上下文 / 历史", async () => {
     const project = openProject();
-    const env = await createFauxEnv();
-    scripted(env, [() => fauxAssistantMessage("旧回答")]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const { app, env } = await chatApp([() => fauxAssistantMessage("旧回答")]);
     const first = await chatFrames(app, { message: "旧问题" });
     const sessionId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
@@ -1080,9 +1066,7 @@ describe("POST /chat SSE 事件集与过滤", () => {
 
   it("branch=regenerate：用最后一条 user 原文重跑，同一问题只出现一次", async () => {
     openProject();
-    const env = await createFauxEnv();
-    scripted(env, [() => fauxAssistantMessage("第一版")]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const { app, env } = await chatApp([() => fauxAssistantMessage("第一版")]);
     const first = await chatFrames(app, { message: "同一问题" });
     const sessionId = (first.find((f) => f.event === "session")!.data as { session_id: string }).session_id;
 
@@ -1128,8 +1112,7 @@ describe("POST /chat SSE 事件集与过滤", () => {
 
   it("branch 校验：缺 session_id / 空会话 / 与 context 互斥 → 400", async () => {
     const project = openProject();
-    const env = await createFauxEnv();
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
+    const { app, env } = await chatApp();
 
     const noSession = await chatRequest(app, { message: "x", branch: "edit" });
     expect(noSession.status).toBe(400);
@@ -1382,8 +1365,7 @@ describe("练习点评链路：注入与卡片下发", () => {
   it("点评一轮：提交工具 details 随帧下发 + 落库一致；只读工具 details 仍不下发；帧集零新增", async () => {
     const project = openPracticeProject();
     const { sampleId } = seedPractice(project);
-    const env = await createFauxEnv();
-    scripted(env, [
+    const { app } = await chatApp([
       () =>
         fauxAssistantMessage([
           fauxToolCall("get_practice_sample", { sample_id: sampleId }),
@@ -1408,7 +1390,6 @@ describe("练习点评链路：注入与卡片下发", () => {
         ]),
       () => fauxAssistantMessage("点评卡已提交。"),
     ]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
 
     const frames = await chatFrames(app, { message: "请点评我的仿写稿", context: { practice_sample_id: sampleId } });
 
@@ -1443,8 +1424,7 @@ describe("练习点评链路：注入与卡片下发", () => {
   it("自由练习一轮：出题与点评的 details 随帧下发 + 落库一致（只读工具仍不下发）", async () => {
     const project = openPracticeProject();
     const pieceId = seedPiece(project);
-    const env = await createFauxEnv();
-    scripted(env, [
+    const { app } = await chatApp([
       () =>
         fauxAssistantMessage([
           fauxToolCall("get_style_notes", {}),
@@ -1476,7 +1456,6 @@ describe("练习点评链路：注入与卡片下发", () => {
         ]),
       () => fauxAssistantMessage("已出题并点评。"),
     ]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
 
     const frames = await chatFrames(app, { message: "请点评我的自由练习稿", context: { practice_free_piece_id: pieceId } });
     expect(frames.filter((f) => !DOCUMENTED_SSE_EVENTS.has(f.event))).toEqual([]);
@@ -1506,8 +1485,7 @@ describe("练习点评链路：注入与卡片下发", () => {
   it("自由练习点评：空串 / 纯空白引用一律丢弃（帧里的 dropped_quotes 与库里落盘一致）", async () => {
     const project = openPracticeProject();
     const pieceId = seedPiece(project);
-    const env = await createFauxEnv();
-    scripted(env, [
+    const { app } = await chatApp([
       () =>
         fauxAssistantMessage([
           fauxToolCall("submit_free_feedback", {
@@ -1526,7 +1504,6 @@ describe("练习点评链路：注入与卡片下发", () => {
         ]),
       () => fauxAssistantMessage("点评完成。"),
     ]);
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
 
     const frames = await chatFrames(app, { message: "请点评我的自由练习稿", context: { practice_free_piece_id: pieceId } });
     const end = frames.find(

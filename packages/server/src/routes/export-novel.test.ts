@@ -9,12 +9,13 @@ import {
   type OutlineFileTree,
   type WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
-import { readProjectFile, SCHEMA_VERSION, upsertDocument, writeProjectFile } from "@whispering233/ai-editor-db";
+import { readProjectFile, upsertDocument, writeProjectFile } from "@whispering233/ai-editor-db";
 import { closeProject, getCurrentProject } from "../project-context.js";
 import {
   createTestApp,
   createTestBook,
   HOST_HEADERS,
+  outlineTree,
   projectCycle,
   sandboxHome,
 } from "../test-support/index.js";
@@ -38,12 +39,8 @@ function vol(id: string, title: string, children: OutlineFileNode[], extra: Reco
   return { id, type: "volume", title, updated_at: T0, children, ...extra };
 }
 
-function tree(children: OutlineFileNode[]): OutlineFileTree {
-  return { id: "root", type: "root", schema_version: SCHEMA_VERSION, children };
-}
-
 function makeExportOutline(): OutlineFileTree {
-  return tree([
+  return outlineTree([
     vol("vol-1", "风起", [ch("ch-1", "初见"), ch("ch-2", "已删章", del), ch("ch-3", "空白")]),
     vol("vol-2", "云涌", []),
     ch("ch-4", "直挂"),
@@ -51,7 +48,7 @@ function makeExportOutline(): OutlineFileTree {
 }
 
 function makeOutline(): OutlineFileTree {
-  return tree([
+  return outlineTree([
     vol("vol-1", "风起", [ch("ch-1", "初见"), ch("ch-2", "已删章", del)]),
     vol("vol-2", "云涌", []),
     ch("ch-3", "直挂"),
@@ -59,11 +56,11 @@ function makeOutline(): OutlineFileTree {
 }
 
 function makeEmptyOutline(): OutlineFileTree {
-  return tree([vol("vol-1", "空卷", [])]);
+  return outlineTree([vol("vol-1", "空卷", [])]);
 }
 
 function makeTxtOutline(): OutlineFileTree {
-  return tree([
+  return outlineTree([
     ch("ch-r", "直挂章"),
     vol("vol-1", "风起", [ch("ch-1", "初见"), ch("ch-del", "已删章", del)]),
     vol("vol-2", "云涌", [ch("ch-d2", "软删章二", del)]),

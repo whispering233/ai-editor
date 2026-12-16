@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
-import { createEntity, SCHEMA_VERSION, updateEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, updateEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle, standardOutline } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, outlineTree, projectCycle, standardOutline } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { deltaRoutes } from "./delta.js";
 
@@ -25,12 +25,8 @@ function vol(id: string, title: string, children: OutlineFileNode[]): OutlineFil
   return { id, type: "volume", title, updated_at: AT, children };
 }
 
-function tree(children: OutlineFileNode[]): OutlineFileTree {
-  return { id: "root", type: "root", schema_version: SCHEMA_VERSION, children };
-}
-
 function softDeletedSceneOutline(): OutlineFileTree {
-  return tree([vol("vol-1", "第一卷", [ch("ch-1", "第一章", [sc("sc-1", "场景一", DEL)])])]);
+  return outlineTree([vol("vol-1", "第一卷", [ch("ch-1", "第一章", [sc("sc-1", "场景一", DEL)])])]);
 }
 
 function seed(): { app: Hono; charId: string } {

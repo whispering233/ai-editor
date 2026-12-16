@@ -17,14 +17,12 @@ import {
 } from "@whispering233/ai-editor-db";
 import { getCurrentProject, openProjectDatabase } from "../project-context.js";
 import { BACKUPS_DIR_NAME, writeBackup } from "../backup.js";
-import { initCloudState, readBookState, writeCloudConfig } from "../cloud/state.js";
+import { initCloudState, readBookState } from "../cloud/state.js";
 import { cloudRoutes } from "./cloud.js";
 import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
-import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, tempDirs } from "../test-support/index.js";
+import { configureCloud, createTestApp, HOST_HEADERS, JSON_HEADERS, parentOf, projectCycle, tempDirs, WORK_PATH } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
-const DAV_BASE = "https://dav.example.com/dav";
-const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
 const T0 = "2026-08-01T10:00:00Z";
 const DEVICE = "测试机";
 const STATS = { characters: 0, settings: 0, chapters: 0 };
@@ -64,10 +62,6 @@ interface FakeDav {
   files: Map<string, Uint8Array>;
   calls: DavCall[];
   spy: ReturnType<typeof vi.fn>;
-}
-
-function parentOf(rel: string): string {
-  return rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";
 }
 
 function stubDav(workingRoot = true): FakeDav {
@@ -195,10 +189,6 @@ function makeBackupZip(bookDir: string): { fileName: string; bytes: Uint8Array }
 
 function backupNameAt(iso: string, kind: "auto" | "manual" = "auto"): string {
   return formatBackupFileName(new Date(iso), { kind, device: DEVICE, stats: STATS });
-}
-
-function configureCloud(): void {
-  writeCloudConfig({ url: DAV_BASE, username: "u@example.com", password: "app-pw" });
 }
 
 function importedBookDir(name: string): string {

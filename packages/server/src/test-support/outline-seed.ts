@@ -37,3 +37,11 @@ export function outlineSeed(t0: string, roots: OutlineSeedNode[]): OutlineFileTr
     children: roots.map((node) => buildOutlineNode(t0, node)) as OutlineFileTree["children"],
   };
 }
+
+export function outlineTree(children: OutlineFileNode[]): OutlineFileTree {
+  return { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: children as OutlineFileTree["children"] };
+}
+
+export function emptyOutline(): OutlineFileTree {
+  return outlineSeed("", []);
+}

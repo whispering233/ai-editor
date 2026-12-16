@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AuthResult } from "@earendil-works/pi-ai";
 import { createDeepSeekWebSearch, SEARCH_TIMEOUT_MS } from "./web-search.js";
-import { tempDirs } from "./test-support/index.js";
+import { jsonResponse, tempDirs } from "./test-support/index.js";
 
 const AUTH: AuthResult = { auth: { apiKey: "sk-test" }, source: "DEEPSEEK_API_KEY" };
 
@@ -10,10 +10,6 @@ const hangingFetch = (async (_url: string, init?: RequestInit) =>
     if (init?.signal?.aborted === true) reject(new Error("aborted"));
     else init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
   })) as unknown as typeof fetch;
-
-function jsonResponse(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-}
 
 function client(options: { auth?: AuthResult; response?: Response; fetchImpl?: typeof fetch } = {}) {
   const fetchImpl =

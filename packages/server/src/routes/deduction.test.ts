@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { DeductionAnchor, DeductionParams, DeductionRound, DeductionSession, DeductionSessionDetailRes, DeductionSessionsRes, DeductionSelectRes, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { createDeductionDraft, getDeductionSession, insertDeductionRound, listDeductionDrafts, listDeductionRounds } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
-import { outlineSeed, projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
+import { api, outlineSeed, projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
-import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
 const T0 = "2026-11-01T10:00:00Z";
 
@@ -56,27 +55,6 @@ function novelOutline(): OutlineFileTree {
   ]);
 }
 
-interface ApiResult<T> {
-  status: number;
-  data: T;
-  error?: { code: string; message: string; fields?: string[] };
-}
-
-async function api<T = unknown>(
-  handle: ServerHandle,
-  method: string,
-  path: string,
-  body?: unknown,
-): Promise<ApiResult<T>> {
-  const res = await handle.app.request(path, {
-    method,
-    headers: body === undefined ? HOST_HEADERS : JSON_HEADERS,
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const json = (await res.json()) as { success: boolean; data: T; error?: ApiResult<T>["error"] };
-  return { status: res.status, data: json.data, error: json.error };
-}
-
 function expectKeys(actual: object, expected: string[], note?: string): void {
   expect(Object.keys(actual).sort(), note).toEqual([...expected].sort());
 }
@@ -87,7 +65,7 @@ async function createSession(
   handle: ServerHandle,
   input: { name: string; anchor: DeductionAnchor },
 ): Promise<DeductionSession> {
-  const res = await api<{ session: DeductionSession }>(handle, "POST", SESSIONS_PATH, input);
+  const res = await api(handle).post<{ session: DeductionSession }>(SESSIONS_PATH, input);
   expect(res.status, "前置：建推演 200").toBe(200);
   return res.data.session;
 }
@@ -114,11 +92,11 @@ describe("GET/POST /deduction/sessions", () => {
   it("空态列表 + 新建（outline 起点）：字段名逐字对齐、roundCount = 0", async () => {
     const h = await startNovelWorkspace(novelOutline());
 
-    const empty = await api<DeductionSessionsRes>(h, "GET", SESSIONS_PATH);
+    const empty = await api(h).get<DeductionSessionsRes>(SESSIONS_PATH);
     expect(empty.status).toBe(200);
     expect(empty.data).toEqual({ sessions: [] });
 
-    const created = await api<{ session: DeductionSession }>(h, "POST", SESSIONS_PATH, {
+    const created = await api(h).post<{ session: DeductionSession }>(SESSIONS_PATH, {
       name: "  起点推演 ",
       anchor: { kind: "outline", chapter_id: "ch-1" },
     });
@@ -132,7 +110,7 @@ describe("GET/POST /deduction/sessions", () => {
     expect(session.roundCount).toBe(0);
     expect(session.createdAt).toBe(session.updatedAt);
 
-    const list = await api<DeductionSessionsRes>(h, "GET", SESSIONS_PATH);
+    const list = await api(h).get<DeductionSessionsRes>(SESSIONS_PATH);
     expectKeys(list.data, ["sessions"]);
     expect(list.data.sessions).toHaveLength(1);
     expectKeys(list.data.sessions[0], SESSION_KEYS, "列表项 = 会话同一形状");
@@ -149,7 +127,7 @@ describe("GET/POST /deduction/sessions", () => {
       { name: "起点不是章（卷）", method: "POST", path: SESSIONS_PATH, body: { name: "起点校验", anchor: { kind: "outline", chapter_id: "vol-1" } }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
     ];
     for (const row of rows) await expectHttpError(h.app, row);
-    expect((await api<DeductionSessionsRes>(h, "GET", SESSIONS_PATH)).data.sessions).toEqual([]);
+    expect((await api(h).get<DeductionSessionsRes>(SESSIONS_PATH)).data.sessions).toEqual([]);
   });
 
   it("draft 起点：生成章成功 / 副大纲不存在 404 / 章不属于该副大纲 400", async () => {
@@ -160,7 +138,7 @@ describe("GET/POST /deduction/sessions", () => {
       chapters: [{ id: "ch-d1", title: "生成章一", summary: "" }],
     });
 
-    const ok = await api<{ session: DeductionSession }>(h, "POST", SESSIONS_PATH, {
+    const ok = await api(h).post<{ session: DeductionSession }>(SESSIONS_PATH, {
       name: "从副大纲继续",
       anchor: { kind: "draft", draft_id: draft.id, chapter_id: "ch-d1" },
     });
@@ -183,7 +161,7 @@ describe("GET/POST /deduction/sessions", () => {
       ["vol-1", "非空卷 卷末"],
       ["vol-4", "空卷 卷首"],
     ] as const) {
-      const created = await api<{ session: DeductionSession }>(h, "POST", SESSIONS_PATH, {
+      const created = await api(h).post<{ session: DeductionSession }>(SESSIONS_PATH, {
         name: `从${note}开始`,
         anchor: { kind: "volume", volume_id: volumeId },
       });
@@ -198,7 +176,7 @@ describe("GET/POST /deduction/sessions", () => {
     ];
     for (const row of rows) await expectHttpError(h.app, row);
 
-    expect((await api<DeductionSessionsRes>(h, "GET", SESSIONS_PATH)).data.sessions).toHaveLength(2);
+    expect((await api(h).get<DeductionSessionsRes>(SESSIONS_PATH)).data.sessions).toHaveLength(2);
   });
 });
 
@@ -209,7 +187,7 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
     const root = seedRound(h, session.id);
     const child = seedRound(h, session.id, root.candidateIds[0]!);
 
-    const detail = await api<DeductionSessionDetailRes>(h, "GET", `${SESSIONS_PATH}/${session.id}`);
+    const detail = await api(h).get<DeductionSessionDetailRes>(`${SESSIONS_PATH}/${session.id}`);
     expect(detail.status).toBe(200);
     expectKeys(detail.data, DETAIL_KEYS);
     expectKeys(detail.data.session, SESSION_KEYS, "详情 session = 会话同一形状（含 roundCount）");
@@ -227,10 +205,10 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
     expect(first.candidates.map((candidate) => candidate.ord)).toEqual([0, 1, 2]);
     expect(first.candidates[0]!.chapters[0]!.ord).toBe(0);
 
-    const list = await api<DeductionSessionsRes>(h, "GET", SESSIONS_PATH);
+    const list = await api(h).get<DeductionSessionsRes>(SESSIONS_PATH);
     expect(list.data.sessions[0]!.roundCount).toBe(2);
 
-    const missing = await api(h, "GET", `${SESSIONS_PATH}/dd-404`);
+    const missing = await api(h).get(`${SESSIONS_PATH}/dd-404`);
     expect(missing.status).toBe(404);
     expect(missing.error?.code).toBe("DEDUCTION_SESSION_NOT_FOUND");
   });
@@ -240,7 +218,7 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
     const session = await createSession(h, { name: "旧名", anchor: { kind: "outline", chapter_id: "ch-1" } });
     seedRound(h, session.id);
 
-    const patched = await api<{ session: DeductionSession }>(h, "PATCH", `${SESSIONS_PATH}/${session.id}`, {
+    const patched = await api(h).patch<{ session: DeductionSession }>(`${SESSIONS_PATH}/${session.id}`, {
       name: "新名",
     });
     expect(patched.status).toBe(200);
@@ -250,7 +228,7 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
     expect(patched.data.session.createdAt).toBe(session.createdAt);
     expect(patched.data.session.updatedAt >= session.updatedAt).toBe(true);
 
-    const noop = await api<{ session: DeductionSession }>(h, "PATCH", `${SESSIONS_PATH}/${session.id}`, {});
+    const noop = await api(h).patch<{ session: DeductionSession }>(`${SESSIONS_PATH}/${session.id}`, {});
     expect(noop.status).toBe(200);
     expect(noop.data.session.updatedAt).toBe(patched.data.session.updatedAt);
     expect(noop.data.session.name).toBe("新名");
@@ -273,14 +251,14 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
       chapters: [{ id: "ch-d1", title: "生成章", summary: "" }],
     });
 
-    const deleted = await api<{ deleted: true }>(h, "DELETE", `${SESSIONS_PATH}/${session.id}`);
+    const deleted = await api(h).delete<{ deleted: true }>(`${SESSIONS_PATH}/${session.id}`);
     expect(deleted.status).toBe(200);
     expect(deleted.data).toEqual({ deleted: true });
     expect(getDeductionSession(dbOf(h), session.id)).toBeNull();
     expect(listDeductionRounds(dbOf(h), session.id)).toEqual([]);
     expect(listDeductionDrafts(dbOf(h))).toHaveLength(1);
 
-    const again = await api(h, "DELETE", `${SESSIONS_PATH}/${session.id}`);
+    const again = await api(h).delete(`${SESSIONS_PATH}/${session.id}`);
     expect(again.status).toBe(404);
     expect(again.error?.code).toBe("DEDUCTION_SESSION_NOT_FOUND");
   });
@@ -294,7 +272,7 @@ describe("POST /deduction/sessions/:id/select", () => {
     const child = seedRound(h, session.id, root.candidateIds[0]!);
     const selectPath = (sessionId: string): string => `${SESSIONS_PATH}/${sessionId}/select`;
 
-    const selected = await api<DeductionSelectRes>(h, "POST", selectPath(session.id), {
+    const selected = await api(h).post<DeductionSelectRes>(selectPath(session.id), {
       round_id: child.id,
       candidate_id: child.candidateIds[1]!,
     });
@@ -303,12 +281,12 @@ describe("POST /deduction/sessions/:id/select", () => {
     expectKeys(selected.data.round, ["id", "selectedCandidateId"]);
     expect(selected.data.round).toEqual({ id: child.id, selectedCandidateId: child.candidateIds[1] });
 
-    const reselected = await api<DeductionSelectRes>(h, "POST", selectPath(session.id), {
+    const reselected = await api(h).post<DeductionSelectRes>(selectPath(session.id), {
       round_id: child.id,
       candidate_id: child.candidateIds[2]!,
     });
     expect(reselected.status).toBe(200);
-    const detail = await api<DeductionSessionDetailRes>(h, "GET", `${SESSIONS_PATH}/${session.id}`);
+    const detail = await api(h).get<DeductionSessionDetailRes>(`${SESSIONS_PATH}/${session.id}`);
     expect(detail.data.rounds[1]!.selectedCandidateId).toBe(child.candidateIds[2]);
 
     const other = await createSession(h, { name: "另一个推演", anchor: { kind: "outline", chapter_id: "ch-2" } });

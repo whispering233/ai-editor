@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import type { OutlineFileTree, WorkspaceKind } from "@whispering233/ai-editor-shared";
-import { SCHEMA_VERSION, readProjectFile } from "@whispering233/ai-editor-db";
+import { readProjectFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "@whispering233/ai-editor-tools";
 import type { ServerHandle } from "../index.js";
 import { errorHandler, okShared } from "../middleware/error.js";
@@ -9,7 +9,7 @@ import { requireKind } from "../middleware/kind.js";
 import { KIND_GUARDED_MOUNTS } from "../mounts.js";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
-import { bootTestServer, createTestBook, HOST_HEADERS, JSON_HEADERS, outlineSeed, readEnvelope, T0, projectCycle, sandboxHome, type TestEnvelope } from "../test-support/index.js";
+import { bootTestServer, createTestBook, emptyOutline, HOST_HEADERS, JSON_HEADERS, outlineSeed, readEnvelope, T0, projectCycle, sandboxHome, type TestEnvelope } from "../test-support/index.js";
 
 const NOVEL_ONLY_MESSAGE = "该端点仅适用于小说工作区";
 
@@ -25,10 +25,6 @@ function novelOutline(): OutlineFileTree {
       children: [{ id: "ch-1", type: "chapter", title: "初见", children: [] }],
     },
   ]);
-}
-
-function emptyOutline(): OutlineFileTree {
-  return { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] };
 }
 
 async function startWorkspace(kind: WorkspaceKind, outline: OutlineFileTree = emptyOutline()): Promise<ServerHandle> {
