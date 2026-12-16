@@ -9,6 +9,7 @@ import type {
   ProjectConfig,
 } from "@whispering233/ai-editor-shared";
 import { ErrorBoundary } from "../feedback/ErrorBoundary";
+import type { FocusContext } from "../../lib/focus";
 
 vi.mock("../../lib/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../lib/api")>();
@@ -1139,35 +1140,6 @@ describe("历史提案卡（DESIGN.md `proposal-card` 历史形态：会话消�
   });
 });
 
-describe("store 层「新会话」状态迁移走查（问题 3 场景：激活会话 → 清空 → 空态）", () => {
-  it("激活现场 → newSession 清空全部瞬态（messages/proposals/streamTools/focus/断连/streaming）", async () => {
-    await vi.waitFor(() => expect(useChatStore.getState().sessions).toEqual([sampleSession]));
-    useChatStore.setState({
-      currentSessionId: "sess-1",
-      messages: [
-        { id: "m1", sessionId: "sess-1", role: "user", content: "你好", createdAt: "t0" },
-        { id: "m2", sessionId: "sess-1", role: "assistant", content: "你好！", createdAt: "t1" },
-      ],
-      streaming: true,
-      disconnected: true,
-      streamError: "上次会话已取消",
-      focusContext: { focus_entity_type: "character", focus_entity_id: "char-1" },
-      proposals: [{ proposalId: "prop-1", type: "propose_create_entity", status: "pending" }],
-      streamTools: [{ id: "call-1", tool: "get_entity", status: "running" }],
-    });
-    useChatStore.getState().newSession();
-    const s = useChatStore.getState();
-    expect(s.currentSessionId).toBeNull();
-    expect(s.messages).toEqual([]);
-    expect(s.proposals).toEqual([]);
-    expect(s.streamTools).toEqual([]);
-    expect(s.focusContext).toBeNull();
-    expect(s.disconnected).toBe(false);
-    expect(s.streaming).toBe(false);
-    expect(s.streamError).toBeNull();
-  });
-});
-
 describe("ErrorBoundary 兜底（问题 3 防护：渲染异常 → 可恢复错误卡而非白屏）", () => {
   it("无异常时正常渲染 children（错误卡不出现）", () => {
     const html = renderToString(
@@ -1181,31 +1153,14 @@ describe("ErrorBoundary 兜底（问题 3 防护：渲染异常 → 可恢复错
 });
 
 describe("focus 小条文案（不再直显裸 entity id）", () => {
-  it("解析命中 → 类型 + 名称；解析中只显类型；失败退 id", () => {
-    const ctx = { focus_entity_type: "character", focus_entity_id: "char-1" };
-    expect(focusLabel(ctx, "张三")).toBe("角色 张三");
-    expect(focusLabel(ctx, undefined)).toBe("角色");
-    expect(focusLabel(ctx, null)).toBe("角色 char-1");
-  });
-
-  it("未知类型显原文；无类型时仅名称；全空退「当前内容」", () => {
-    expect(focusLabel({ focus_entity_type: "timeline_span", focus_entity_id: "x" }, "序章")).toBe(
-      "timeline_span 序章",
-    );
-    expect(focusLabel({ focus_node_id: "ch-1" }, "第一章")).toBe("大纲节点 第一章");
-    expect(focusLabel({}, "孤立名称")).toBe("孤立名称");
-    expect(focusLabel({})).toBe("当前内容");
-  });
-
-  it("推演筹备形态：文案 = 「开篇筹备」，不依赖边界集合 / 名称解析", () => {
-    expect(focusLabel({ deduction_prep: true })).toBe("开篇筹备");
-    expect(focusLabel({ deduction_prep: true }, "不该出现", 2)).toBe("开篇筹备");
-  });
-
-  it("推演形态：文案 = 「推演边界 · N 个」；集合无名称位；N 缺失 → 省略数字", () => {
-    expect(focusLabel({ focus_deduction: true }, undefined, 2)).toBe("推演边界 · 2 个");
-    expect(focusLabel({ focus_deduction: true }, "不该出现", 2)).toBe("推演边界 · 2 个");
-    expect(focusLabel({ focus_deduction: true })).toBe("推演边界");
+  const focusCases: Array<[string, Array<[FocusContext, string | null | undefined, number | undefined, string]>]> = [
+    ["解析命中 → 类型 + 名称；解析中只显类型；失败退 id", [[{ focus_entity_type: "character", focus_entity_id: "char-1" }, "张三", undefined, "角色 张三"], [{ focus_entity_type: "character", focus_entity_id: "char-1" }, undefined, undefined, "角色"], [{ focus_entity_type: "character", focus_entity_id: "char-1" }, null, undefined, "角色 char-1"]]],
+    ["未知类型显原文；无类型时仅名称；全空退「当前内容」", [[{ focus_entity_type: "timeline_span", focus_entity_id: "x" }, "序章", undefined, "timeline_span 序章"], [{ focus_node_id: "ch-1" }, "第一章", undefined, "大纲节点 第一章"], [{}, "孤立名称", undefined, "孤立名称"], [{}, undefined, undefined, "当前内容"]]],
+    ["推演筹备形态：文案 = 「开篇筹备」，不依赖边界集合 / 名称解析", [[{ deduction_prep: true }, undefined, undefined, "开篇筹备"], [{ deduction_prep: true }, "不该出现", 2, "开篇筹备"]]],
+    ["推演形态：文案 = 「推演边界 · N 个」；集合无名称位；N 缺失 → 省略数字", [[{ focus_deduction: true }, undefined, 2, "推演边界 · 2 个"], [{ focus_deduction: true }, "不该出现", 2, "推演边界 · 2 个"], [{ focus_deduction: true }, undefined, undefined, "推演边界"]]],
+  ];
+  it.each(focusCases)("%s", (_title, cases) => {
+    for (const [ctx, name, count, expected] of cases) expect(focusLabel(ctx, name, count)).toBe(expected);
   });
 });
 
@@ -1241,14 +1196,13 @@ describe("MessageItem user 气泡「编辑」入口（chat-message-actions）", 
     createdAt: "2026-08-01T10:00:00Z",
   });
 
-  it("最后一条 user（canEdit）→ 气泡下缘渲染「编辑」", () => {
-    const out = html(<MessageItem message={user("问题")} toolResults={EMPTY_TOOL_RESULTS} canEdit onEditSubmit={() => {}} />);
-    expect(out).toContain('aria-label="编辑"');
-  });
-
-  it("非最后一条 user（canEdit=false）→ 不渲染「编辑」", () => {
-    const out = html(<MessageItem message={user("问题")} toolResults={EMPTY_TOOL_RESULTS} canEdit={false} />);
-    expect(out).not.toContain('aria-label="编辑"');
+  it.each([
+    ["最后一条 user（canEdit）→ 气泡下缘渲染「编辑」", true],
+    ["非最后一条 user（canEdit=false）→ 不渲染「编辑」", false],
+  ])("%s", (_title, canEdit) => {
+    const out = html(<MessageItem message={user("问题")} toolResults={EMPTY_TOOL_RESULTS} canEdit={canEdit} onEditSubmit={() => {}} />);
+    if (canEdit) expect(out).toContain('aria-label="编辑"');
+    else expect(out).not.toContain('aria-label="编辑"');
   });
 
   it("assistant 消息 → 不渲染「编辑」", () => {

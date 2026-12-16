@@ -49,28 +49,16 @@ afterEach(() => {
 });
 
 describe("loadConfig 的错误区分（无项目 vs 网络失败）", () => {
-  it("NO_PROJECT_OPEN → config=null + loadError=NO_PROJECT_OPEN", async () => {
-    mocked.getProjectConfig.mockRejectedValue(
-      new ApiError("NO_PROJECT_OPEN" as ApiError["code"], "未打开项目"),
-    );
+  it.each([
+    ["NO_PROJECT_OPEN → config=null + loadError=NO_PROJECT_OPEN", () => mocked.getProjectConfig.mockRejectedValue(new ApiError("NO_PROJECT_OPEN" as ApiError["code"], "未打开项目")), null, "NO_PROJECT_OPEN"],
+    ["网络失败 → loadError=CLIENT_NETWORK_ERROR", () => mocked.getProjectConfig.mockRejectedValue(new ApiError("CLIENT_NETWORK_ERROR", "网络请求失败")), null, "CLIENT_NETWORK_ERROR"],
+    ["成功 → config 设置 + loadError 清空", () => mocked.getProjectConfig.mockResolvedValue(sampleConfig), sampleConfig, null],
+  ])("%s", async (_title, setup, expectedConfig, expectedError) => {
+    setup();
     await useProjectStore.getState().loadConfig();
     const s = useProjectStore.getState();
-    expect(s.config).toBeNull();
-    expect(s.loadError).toBe("NO_PROJECT_OPEN");
-  });
-
-  it("网络失败 → loadError=CLIENT_NETWORK_ERROR", async () => {
-    mocked.getProjectConfig.mockRejectedValue(new ApiError("CLIENT_NETWORK_ERROR", "网络请求失败"));
-    await useProjectStore.getState().loadConfig();
-    expect(useProjectStore.getState().loadError).toBe("CLIENT_NETWORK_ERROR");
-  });
-
-  it("成功 → config 设置 + loadError 清空", async () => {
-    mocked.getProjectConfig.mockResolvedValue(sampleConfig);
-    await useProjectStore.getState().loadConfig();
-    const s = useProjectStore.getState();
-    expect(s.config).toEqual(sampleConfig);
-    expect(s.loadError).toBeNull();
+    expect(s.config).toEqual(expectedConfig);
+    expect(s.loadError).toBe(expectedError);
   });
 });
 
@@ -227,33 +215,16 @@ describe("patchChapterMetadata（保存后不可变补丁，不重拉大纲）",
 });
 
 describe("openProjectAt（打开项目 + rebuilt 提示）", () => {
-  it("成功 → config 更新 + loadOutline 拉取", async () => {
-    mocked.openProject.mockResolvedValue(openResult());
+  it.each([
+    ["成功 → config 更新 + loadOutline 拉取", {}, () => { expect(useProjectStore.getState().config).toEqual(sampleConfig); expect(mocked.getOutline).toHaveBeenCalledTimes(1); }],
+    ["rebuilt=true → toast 提示（含 fromVersion）", { rebuilt: true, fromVersion: 0 }, (toast: string | null) => { expect(toast).toContain("已按新版本重建"); expect(toast).toContain("v0"); }],
+    ["migrated=true → toast 提示（前向迁移自动升级，含 fromVersion；与 rebuilt 互斥）", { migrated: true, fromVersion: 0 }, (toast: string | null) => { expect(toast).toContain("已自动升级"); expect(toast).toContain("v0"); expect(toast).not.toContain("重建"); }],
+    ["rebuilt 未返回 → 无 toast", {}, (toast: string | null) => { expect(toast).toBeNull(); }],
+  ])("%s", async (_title, extra, verify) => {
+    mocked.openProject.mockResolvedValue(openResult(extra));
     mocked.getOutline.mockResolvedValue(emptyTree);
     await useProjectStore.getState().openProjectAt("/tmp/p");
-    expect(useProjectStore.getState().config).toEqual(sampleConfig);
-    expect(mocked.getOutline).toHaveBeenCalledTimes(1);
-  });
-
-  it("rebuilt=true → toast 提示（含 fromVersion）", async () => {
-    mocked.openProject.mockResolvedValue(openResult({ rebuilt: true, fromVersion: 0 }));
-    await useProjectStore.getState().openProjectAt("/tmp/p");
-    expect(useUiStore.getState().toast?.text).toContain("已按新版本重建");
-    expect(useUiStore.getState().toast?.text).toContain("v0");
-  });
-
-  it("migrated=true → toast 提示（前向迁移自动升级，含 fromVersion；与 rebuilt 互斥）", async () => {
-    mocked.openProject.mockResolvedValue(openResult({ migrated: true, fromVersion: 0 }));
-    await useProjectStore.getState().openProjectAt("/tmp/p");
-    expect(useUiStore.getState().toast?.text).toContain("已自动升级");
-    expect(useUiStore.getState().toast?.text).toContain("v0");
-    expect(useUiStore.getState().toast?.text).not.toContain("重建");
-  });
-
-  it("rebuilt 未返回 → 无 toast", async () => {
-    mocked.openProject.mockResolvedValue(openResult());
-    await useProjectStore.getState().openProjectAt("/tmp/p");
-    expect(useUiStore.getState().toast).toBeNull();
+    verify(useUiStore.getState().toast?.text ?? null);
   });
 });
 
@@ -425,30 +396,12 @@ describe("AGENTS.md loadAgents/saveAgents", () => {
 });
 
 describe("buildWorkspacePath（工作区目录拼接；目录映射单源 = shared WORKSPACE_DIRS）", () => {
-  it("{rootPath}/books/{书名}（小说；中文书名原样）", () => {
-    expect(buildWorkspacePath("/home/me/novels", "novel", "我的小说")).toBe(
-      "/home/me/novels/books/我的小说",
-    );
-  });
-
-  it("{rootPath}/practice/{名字}（练习区）", () => {
-    expect(buildWorkspacePath("/home/me/novels", "practice", "汪曾祺仿写")).toBe(
-      "/home/me/novels/practice/汪曾祺仿写",
-    );
-  });
-
-  it("rootPath 尾斜杠归一化", () => {
-    expect(buildWorkspacePath("/home/me/novels/", "novel", "修仙")).toBe(
-      "/home/me/novels/books/修仙",
-    );
-    expect(buildWorkspacePath("/home/me/novels///", "novel", "修仙")).toBe(
-      "/home/me/novels/books/修仙",
-    );
-  });
-
-  it("书名去首尾空白", () => {
-    expect(buildWorkspacePath("/home/me/novels", "novel", "  我的小说  ")).toBe(
-      "/home/me/novels/books/我的小说",
-    );
+  it.each([
+    ["{rootPath}/books/{书名}（小说；中文书名原样）", [["/home/me/novels", "novel", "我的小说", "/home/me/novels/books/我的小说"]]],
+    ["{rootPath}/practice/{名字}（练习区）", [["/home/me/novels", "practice", "汪曾祺仿写", "/home/me/novels/practice/汪曾祺仿写"]]],
+    ["rootPath 尾斜杠归一化", [["/home/me/novels/", "novel", "修仙", "/home/me/novels/books/修仙"], ["/home/me/novels///", "novel", "修仙", "/home/me/novels/books/修仙"]]],
+    ["书名去首尾空白", [["/home/me/novels", "novel", "  我的小说  ", "/home/me/novels/books/我的小说"]]],
+  ])("%s", (_title, cases) => {
+    for (const [root, kind, name, expected] of cases) expect(buildWorkspacePath(root, kind, name)).toBe(expected);
   });
 });

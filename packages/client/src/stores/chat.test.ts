@@ -516,8 +516,10 @@ describe("setCurrentSession / newSession / clearSessions（选择即恢复历史
     useChatStore.setState({
       streaming: true,
       disconnected: true,
+      streamError: "上次会话已取消",
       focusContext: { focus_entity_type: "character", focus_entity_id: "char-1" },
       proposals: [{ proposalId: "prop-1", type: "propose_create_entity", status: "pending" }],
+      streamTools: [{ id: "call-1", tool: "get_entity", status: "running" }],
       contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 },
       usage: sampleUsage,
       speed: sampleSpeed,
@@ -533,6 +535,8 @@ describe("setCurrentSession / newSession / clearSessions（选择即恢复历史
     expect(s.contextUsage).toBeNull();
     expect(s.usage).toBeNull();
     expect(s.speed).toBeNull();
+    expect(s.streamTools).toEqual([]);
+    expect(s.streamError).toBeNull();
   });
 
   it("切换会话清零瞬时读数（占用 / 账目 / 速度；旧会话数值不得残留到新视图）", () => {
@@ -707,22 +711,12 @@ describe("focus context 与断连标记", () => {
 });
 
 describe("describeStreamError（错误文案映射）", () => {
-  it("HTTP 404 → 通用防御文案「聊天服务暂不可用」（旧构建/服务未起）", () => {
-    expect(describeStreamError("CLIENT_NETWORK_ERROR", "SSE 请求失败（HTTP 404）")).toBe(
-      "聊天服务暂不可用",
-    );
-  });
-
-  it("网络失败 → 连接失败提示", () => {
-    expect(describeStreamError("CLIENT_NETWORK_ERROR", "fetch failed")).toBe(
-      "连接失败，请确认服务已启动",
-    );
-  });
-
-  it("非 2xx 无 REST 包裹（proxy 500）→ 透传 HTTP 状态文案，不误判「连接失败」", () => {
-    expect(describeStreamError("CLIENT_NETWORK_ERROR", "SSE 请求失败（HTTP 500）")).toBe(
-      "SSE 请求失败（HTTP 500）",
-    );
+  it.each([
+    ["HTTP 404 → 通用防御文案「聊天服务暂不可用」（旧构建/服务未起）", "CLIENT_NETWORK_ERROR", "SSE 请求失败（HTTP 404）", "聊天服务暂不可用"],
+    ["网络失败 → 连接失败提示", "CLIENT_NETWORK_ERROR", "fetch failed", "连接失败，请确认服务已启动"],
+    ["非 2xx 无 REST 包裹（proxy 500）→ 透传 HTTP 状态文案，不误判「连接失败」", "CLIENT_NETWORK_ERROR", "SSE 请求失败（HTTP 500）", "SSE 请求失败（HTTP 500）"],
+  ])("%s", (_title, code, message, expected) => {
+    expect(describeStreamError(code, message)).toBe(expected);
   });
 
   it("服务端错误码 → 可执行文案（CHAT_BUSY / SESSION_BUSY / LLM_API_KEY_MISSING / SESSION_NOT_FOUND / NO_PROJECT_OPEN）", () => {
@@ -738,20 +732,12 @@ describe("describeStreamError（错误文案映射）", () => {
   });
 });
 describe("describeProposalActionError（提案动作非错误文案）", () => {
-  it("INTERNAL_ERROR（500 执行失败）→ 引导重新生成提案", () => {
-    expect(describeProposalActionError("INTERNAL_ERROR", "提案执行失败")).toBe(
-      "提案执行失败，请让 AI 重新生成提案",
-    );
-  });
-
-  it("CLIENT_NETWORK_ERROR → 网络重试文案（不透传原始 fetch 错误）", () => {
-    expect(describeProposalActionError("CLIENT_NETWORK_ERROR", "fetch failed")).toBe(
-      "网络请求失败，请重试",
-    );
-  });
-
-  it("未知码 → 透传服务端 message（防御兜底）", () => {
-    expect(describeProposalActionError("SOMETHING_ELSE", "服务端消息")).toBe("服务端消息");
+  it.each([
+    ["INTERNAL_ERROR（500 执行失败）→ 引导重新生成提案", "INTERNAL_ERROR", "提案执行失败", "提案执行失败，请让 AI 重新生成提案"],
+    ["CLIENT_NETWORK_ERROR → 网络重试文案（不透传原始 fetch 错误）", "CLIENT_NETWORK_ERROR", "fetch failed", "网络请求失败，请重试"],
+    ["未知码 → 透传服务端 message（防御兜底）", "SOMETHING_ELSE", "服务端消息", "服务端消息"],
+  ])("%s", (_title, code, message, expected) => {
+    expect(describeProposalActionError(code, message)).toBe(expected);
   });
 });
 
@@ -1225,24 +1211,14 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     expect(useUiStore.getState().toast?.text).toBe("已确认 2 条提案");
   });
 
-  it("YOLO 开但 stopReason=error → 不自动确认", () => {
-    mocked.readYoloPreference.mockReturnValue(true);
+  it.each([
+    ["YOLO 开但 stopReason=error → 不自动确认", true, { stopReason: "error", errorMessage: "429" }],
+    ["YOLO 开但 stopReason=aborted → 不自动确认", true, { stopReason: "aborted" }],
+    ["YOLO 关 + 正常结束 → 不自动确认", false, {}],
+  ])("%s", (_title, yolo, event) => {
+    mocked.readYoloPreference.mockReturnValue(yolo);
     sendWithProposals("p1");
-    sseOptions().onEvent("agent_end", { stopReason: "error", errorMessage: "429" });
-    expect(mocked.confirmProposal).not.toHaveBeenCalled();
-  });
-
-  it("YOLO 开但 stopReason=aborted → 不自动确认", () => {
-    mocked.readYoloPreference.mockReturnValue(true);
-    sendWithProposals("p1");
-    sseOptions().onEvent("agent_end", { stopReason: "aborted" });
-    expect(mocked.confirmProposal).not.toHaveBeenCalled();
-  });
-
-  it("YOLO 关 + 正常结束 → 不自动确认", () => {
-    mocked.readYoloPreference.mockReturnValue(false);
-    sendWithProposals("p1");
-    sseOptions().onEvent("agent_end", {});
+    sseOptions().onEvent("agent_end", event);
     expect(mocked.confirmProposal).not.toHaveBeenCalled();
   });
 
@@ -1540,61 +1516,22 @@ describe("confirmProposal / rejectProposal（提案卡接入 confirm/reject 真�
     });
   });
 
-  it("409 PROPOSAL_STALE → status=stale（卡标「⚠ 数据已变化，此提案已失效」+ 按钮禁用）", async () => {
-    mocked.confirmProposal.mockRejectedValue(
-      new ApiError("PROPOSAL_STALE", "提案引用对象已变化: entity char-9"),
-    );
+  it.each([
+    ["409 PROPOSAL_STALE → status=stale（卡标「⚠ 数据已变化，此提案已失效」+ 按钮禁用）", "confirmProposal", () => new ApiError("PROPOSAL_STALE", "提案引用对象已变化: entity char-9"), { status: "stale" }],
+    ["404 PROPOSAL_NOT_FOUND → 移除卡片（提案已过期清除/SSE 断开作废）", "confirmProposal", () => new ApiError("PROPOSAL_NOT_FOUND", "提案不存在或已过期"), { removed: true }],
+    ["409 PROPOSAL_PROJECT_MISMATCH → 移除卡片（防御：切项目已清空提案，理论不可达）", "rejectProposal", () => new ApiError("PROPOSAL_PROJECT_MISMATCH", "提案所属项目与当前项目不一致"), { removed: true }],
+    ["其他错误（500 INTERNAL_ERROR 执行失败）→ 保持 pending 可重试 + toast 错误提示（全局反馈）", "confirmProposal", () => new ApiError("INTERNAL_ERROR" as ErrorCode, "提案执行失败"), { status: "pending", toast: { kind: "error", text: "提案执行失败，请让 AI 重新生成提案" } }],
+    ["网络失败（CLIENT_NETWORK_ERROR）→ 保持 pending + toast 网络重试文案", "confirmProposal", () => new ApiError("CLIENT_NETWORK_ERROR", "fetch failed"), { status: "pending", toastText: "网络请求失败，请重试" }],
+  ])("%s", async (_title, action, makeError, expected) => {
+    if (action === "confirmProposal") mocked.confirmProposal.mockRejectedValueOnce(makeError());
+    else mocked.rejectProposal.mockRejectedValueOnce(makeError());
     useChatStore.setState({ proposals: [makeProposal({ proposalId: "prop-1" })] });
-    await useChatStore.getState().confirmProposal("prop-1");
-    expect(useChatStore.getState().proposals[0]).toMatchObject({
-      status: "stale",
-      processing: false,
-    });
-  });
-
-  it("404 PROPOSAL_NOT_FOUND → 移除卡片（提案已过期清除/SSE 断开作废）", async () => {
-    mocked.confirmProposal.mockRejectedValue(
-      new ApiError("PROPOSAL_NOT_FOUND", "提案不存在或已过期"),
-    );
-    useChatStore.setState({ proposals: [makeProposal({ proposalId: "prop-1" })] });
-    await useChatStore.getState().confirmProposal("prop-1");
-    expect(useChatStore.getState().proposals).toEqual([]);
-  });
-
-  it("409 PROPOSAL_PROJECT_MISMATCH → 移除卡片（防御：切项目已清空提案，理论不可达）", async () => {
-    mocked.rejectProposal.mockRejectedValue(
-      new ApiError("PROPOSAL_PROJECT_MISMATCH", "提案所属项目与当前项目不一致"),
-    );
-    useChatStore.setState({ proposals: [makeProposal({ proposalId: "prop-1" })] });
-    await useChatStore.getState().rejectProposal("prop-1");
-    expect(useChatStore.getState().proposals).toEqual([]);
-  });
-
-  it("其他错误（500 INTERNAL_ERROR 执行失败）→ 保持 pending 可重试 + toast 错误提示（全局反馈）", async () => {
-    mocked.confirmProposal.mockRejectedValue(
-      new ApiError("INTERNAL_ERROR" as ErrorCode, "提案执行失败"),
-    );
-    useChatStore.setState({ proposals: [makeProposal({ proposalId: "prop-1" })] });
-    await useChatStore.getState().confirmProposal("prop-1");
-    expect(useChatStore.getState().proposals[0]).toMatchObject({
-      status: "pending",
-      processing: false,
-    });
-    expect(useUiStore.getState().toast).toMatchObject({
-      kind: "error",
-      text: "提案执行失败，请让 AI 重新生成提案",
-    });
-  });
-
-  it("网络失败（CLIENT_NETWORK_ERROR）→ 保持 pending + toast 网络重试文案", async () => {
-    mocked.confirmProposal.mockRejectedValue(new ApiError("CLIENT_NETWORK_ERROR", "fetch failed"));
-    useChatStore.setState({ proposals: [makeProposal({ proposalId: "prop-1" })] });
-    await useChatStore.getState().confirmProposal("prop-1");
-    expect(useChatStore.getState().proposals[0]).toMatchObject({
-      status: "pending",
-      processing: false,
-    });
-    expect(useUiStore.getState().toast?.text).toBe("网络请求失败，请重试");
+    await useChatStore.getState()[action]("prop-1");
+    const proposals = useChatStore.getState().proposals;
+    if (expected.removed) expect(proposals).toEqual([]);
+    else expect(proposals[0]).toMatchObject({ status: expected.status, processing: false });
+    if (expected.toast) expect(useUiStore.getState().toast).toMatchObject(expected.toast);
+    if (expected.toastText) expect(useUiStore.getState().toast?.text).toBe(expected.toastText);
   });
 
   it("防重复：处理中（processing）再次调用忽略，API 只调一次", async () => {
@@ -1661,62 +1598,23 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
     expect(useChatStore.getState().proposalBatchRunning).toBe(false);
   });
 
-  it("部分失败继续：中间一条 500 保持 pending、其余照常成功，汇总「1 条失败」（error 态）", async () => {
+  it.each([
+    ["部分失败继续：中间一条 500 保持 pending、其余照常成功，汇总「1 条失败」（error 态）", new ApiError("INTERNAL_ERROR" as ErrorCode, "提案执行失败"), ["p1", "p2", "p3"], ["confirmed", "pending", "confirmed"], 1, { kind: "error", text: "已确认 2 条提案，1 条失败" }],
+    ["404 PROPOSAL_NOT_FOUND：移除该条并继续，其余成功不计失败", new ApiError("PROPOSAL_NOT_FOUND", "提案不存在或已过期"), ["p1", "p3"], ["confirmed", "confirmed"], -1, { kind: "success", text: "已确认 2 条提案" }],
+    ["409 PROPOSAL_STALE：标 stale 并继续，汇总「1 条已失效」", new ApiError("PROPOSAL_STALE", "提案引用对象已变化"), ["p1", "p2", "p3"], ["confirmed", "stale", "confirmed"], -1, { kind: "success", text: "已确认 2 条提案，1 条已失效" }],
+  ])("%s", async (_title, error, ids, statuses, processingIndex, toast) => {
     mocked.confirmProposal
       .mockResolvedValueOnce({ confirmed: true, result: undefined })
-      .mockRejectedValueOnce(new ApiError("INTERNAL_ERROR" as ErrorCode, "提案执行失败"))
+      .mockRejectedValueOnce(error)
       .mockResolvedValueOnce({ confirmed: true, result: undefined });
     seedProposals("p1", "p2", "p3");
     await useChatStore.getState().confirmAllProposals();
     expect(mocked.confirmProposal).toHaveBeenCalledTimes(3);
-    expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
-      "confirmed",
-      "pending",
-      "confirmed",
-    ]);
-    expect(useChatStore.getState().proposals[1]).toMatchObject({ processing: false });
+    expect(proposalIds()).toEqual(ids);
+    expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual(statuses);
+    if (processingIndex >= 0) expect(useChatStore.getState().proposals[processingIndex]).toMatchObject({ processing: false });
     expect(useUiStore.getState().dataVersion).toBe(1);
-    expect(useUiStore.getState().toast).toMatchObject({
-      kind: "error",
-      text: "已确认 2 条提案，1 条失败",
-    });
-  });
-
-  it("404 PROPOSAL_NOT_FOUND：移除该条并继续，其余成功不计失败", async () => {
-    mocked.confirmProposal
-      .mockResolvedValueOnce({ confirmed: true, result: undefined })
-      .mockRejectedValueOnce(new ApiError("PROPOSAL_NOT_FOUND", "提案不存在或已过期"))
-      .mockResolvedValueOnce({ confirmed: true, result: undefined });
-    seedProposals("p1", "p2", "p3");
-    await useChatStore.getState().confirmAllProposals();
-    expect(proposalIds()).toEqual(["p1", "p3"]);
-    expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
-      "confirmed",
-      "confirmed",
-    ]);
-    expect(useUiStore.getState().dataVersion).toBe(1);
-    expect(useUiStore.getState().toast).toMatchObject({
-      kind: "success",
-      text: "已确认 2 条提案",
-    });
-  });
-
-  it("409 PROPOSAL_STALE：标 stale 并继续，汇总「1 条已失效」", async () => {
-    mocked.confirmProposal
-      .mockResolvedValueOnce({ confirmed: true, result: undefined })
-      .mockRejectedValueOnce(new ApiError("PROPOSAL_STALE", "提案引用对象已变化"))
-      .mockResolvedValueOnce({ confirmed: true, result: undefined });
-    seedProposals("p1", "p2", "p3");
-    await useChatStore.getState().confirmAllProposals();
-    expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
-      "confirmed",
-      "stale",
-      "confirmed",
-    ]);
-    expect(useUiStore.getState().toast).toMatchObject({
-      kind: "success",
-      text: "已确认 2 条提案，1 条已失效",
-    });
+    expect(useUiStore.getState().toast).toMatchObject(toast);
   });
 
   it("全部拒绝：status=rejected、不发数据变更信号、汇总「已拒绝 N 条提案」", async () => {

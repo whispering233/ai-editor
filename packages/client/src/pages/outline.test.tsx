@@ -1,13 +1,7 @@
 import { renderToString } from "react-dom/server";
-import { projectConfigFixture, stubRailStorage } from "../test-fixtures";
+import { outlineChapter, outlineTree, outlineVolume, projectConfigFixture, stubRailStorage } from "../test-fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  OutlineChapter,
-  OutlineScene,
-  OutlineTree,
-  OutlineVolume,
-  ProjectConfig,
-} from "@whispering233/ai-editor-shared";
+import type { OutlineNode, OutlineTree, ProjectConfig } from "@whispering233/ai-editor-shared";
 import Outline from "./Outline";
 import OutlineDetail, { isOutlineDetailDirty } from "./OutlineDetail";
 import { findNode } from "../lib/outline-tree";
@@ -27,45 +21,21 @@ vi.mock("../hooks/use-outline-loader", () => ({
 }));
 
 const UPDATED_AT = "2026-01-05T08:05:00";
-const chapter = (
-  id: string,
-  title: string,
-  children?: OutlineScene[],
-  data?: Record<string, unknown>,
-): OutlineChapter => ({
-  id,
-  type: "chapter",
-  title,
-  updatedAt: UPDATED_AT,
-  children,
-  ...(data === undefined ? {} : { data }),
-});
-const volume = (
-  id: string,
-  title: string,
-  children: OutlineChapter[],
-  data?: Record<string, unknown>,
-): OutlineVolume => ({
-  id,
-  type: "volume",
-  title,
-  updatedAt: UPDATED_AT,
-  children,
-  ...(data === undefined ? {} : { data }),
-});
-
-const OUTLINE: OutlineTree = {
-  id: "root",
-  type: "root",
-  schemaVersion: 1,
-  children: [
-    volume("vol-1", "第一卷", [
-      chapter("ch-1", "雪夜出走", [{ id: "sc-1", type: "scene", title: "城外", updatedAt: UPDATED_AT }]),
-      chapter("ch-2", "旧盟友"),
-    ]),
-    volume("vol-2", "第二卷", [chapter("ch-3", "入城")]),
-  ],
-};
+const OUTLINE: OutlineTree = outlineTree([
+  outlineVolume(
+    "vol-1",
+    "第一卷",
+    [
+      outlineChapter("ch-1", "雪夜出走", {
+        updatedAt: UPDATED_AT,
+        children: [{ id: "sc-1", type: "scene", title: "城外", updatedAt: UPDATED_AT }],
+      }),
+      outlineChapter("ch-2", "旧盟友", { updatedAt: UPDATED_AT }),
+    ],
+    { updatedAt: UPDATED_AT },
+  ),
+  outlineVolume("vol-2", "第二卷", [outlineChapter("ch-3", "入城", { updatedAt: UPDATED_AT })], { updatedAt: UPDATED_AT }),
+]);
 
 const EMPTY_OUTLINE: OutlineTree = { id: "root", type: "root", schemaVersion: 1, children: [] };
 
@@ -191,36 +161,30 @@ describe("大纲页树视图：推演边界徽标", () => {
 });
 
 describe("大纲树 · 章行标签预览", () => {
-  const TAGGED: OutlineTree = {
-    id: "root",
-    type: "root",
-    schemaVersion: 1,
-    children: [
-      volume(
-        "vol-1",
-        "第一卷",
-        [
-          chapter(
-            "ch-1",
-            "雪夜出走",
-            [
-              {
-                id: "sc-1",
-                type: "scene",
-                title: "城外",
-                updatedAt: UPDATED_AT,
-                data: { tags: ["场景标签"] },
-              },
-            ],
-            { tags: ["复仇"] },
-          ),
-          chapter("ch-2", "旧盟友", undefined, { tags: ["复仇", "成长线", "伏笔"] }),
-          chapter("ch-3", "入城"),
-        ],
-        { tags: ["卷标签"] },
-      ),
-    ],
-  };
+  const TAGGED: OutlineTree = outlineTree([
+    outlineVolume(
+      "vol-1",
+      "第一卷",
+      [
+        outlineChapter("ch-1", "雪夜出走", {
+          updatedAt: UPDATED_AT,
+          children: [
+            {
+              id: "sc-1",
+              type: "scene",
+              title: "城外",
+              updatedAt: UPDATED_AT,
+              data: { tags: ["场景标签"] },
+            },
+          ],
+          data: { tags: ["复仇"] },
+        }),
+        outlineChapter("ch-2", "旧盟友", { updatedAt: UPDATED_AT, data: { tags: ["复仇", "成长线", "伏笔"] } }),
+        outlineChapter("ch-3", "入城", { updatedAt: UPDATED_AT }),
+      ],
+      { updatedAt: UPDATED_AT, data: { tags: ["卷标签"] } },
+    ),
+  ]);
 
   it("1 个标签：出 `#标签`（title = 完整标签名），不出现 `+N`", () => {
     const row = rowHtml(render({ outline: TAGGED }), "ch-1");
@@ -597,38 +561,22 @@ describe("大纲节点详情页：写正文入口指向写作页", () => {
 
 describe("大纲详情表单 dirty 判定", () => {
   const node = OUTLINE.children[0].children![0];
+  const withStatus = { ...node, data: { status: "final" } };
 
-  it("无变化 → false", () => {
-    expect(isOutlineDetailDirty(node, node.title, "", {})).toBe(false);
+  const dirtyCases: Array<[string, Array<[OutlineNode, string, string, Record<string, unknown>, boolean]>]> = [
+    ["无变化 → false", [[node, node.title, "", {}, false]]],
+    ["标题变化 → true", [[node, "新标题", "", {}, true]]],
+    ["摘要纯空白 → false", [[node, node.title, "   ", {}, false]]],
+    ["data 变化 → true", [[node, node.title, "", { reversal: "新反转" }, true]]],
+    ["基线无 status + 表单为 draft → false（缺省即草稿）", [[node, node.title, "", { status: "draft" }, false]]],
+    ["基线无 status + 表单为 revision/final → true", [[node, node.title, "", { status: "revision" }, true], [node, node.title, "", { status: "final" }, true]]],
+    ["基线已有 status：同值不脏，改回 draft（显式值）算变更", [[withStatus, node.title, "", { status: "final" }, false], [withStatus, node.title, "", { status: "draft" }, true]]],
+  ];
+  it.each(dirtyCases)("%s", (_title, cases) => {
+    for (const [target, title, summary, data, expected] of cases) {
+      expect(isOutlineDetailDirty(target, title, summary, data)).toBe(expected);
+    }
   });
-
-  it("标题变化 → true", () => {
-    expect(isOutlineDetailDirty(node, "新标题", "", {})).toBe(true);
-  });
-
-  it("摘要纯空白 → false", () => {
-    expect(isOutlineDetailDirty(node, node.title, "   ", {})).toBe(false);
-  });
-
-  it("data 变化 → true", () => {
-    expect(isOutlineDetailDirty(node, node.title, "", { reversal: "新反转" })).toBe(true);
-  });
-
-  it("基线无 status + 表单为 draft → false（缺省即草稿）", () => {
-    expect(isOutlineDetailDirty(node, node.title, "", { status: "draft" })).toBe(false);
-  });
-
-  it("基线无 status + 表单为 revision/final → true", () => {
-    expect(isOutlineDetailDirty(node, node.title, "", { status: "revision" })).toBe(true);
-    expect(isOutlineDetailDirty(node, node.title, "", { status: "final" })).toBe(true);
-  });
-
-  it("基线已有 status：同值不脏，改回 draft（显式值）算变更", () => {
-    const withStatus = { ...node, data: { status: "final" } };
-    expect(isOutlineDetailDirty(withStatus, node.title, "", { status: "final" })).toBe(false);
-    expect(isOutlineDetailDirty(withStatus, node.title, "", { status: "draft" })).toBe(true);
-  });
-
 });
 
 describe("大纲页 · 千章书首屏只展开卷", () => {

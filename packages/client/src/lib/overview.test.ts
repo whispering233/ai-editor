@@ -1,45 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type {
-  ChatSessionSummary,
-  OutlineChapter,
-  OutlineTree,
-  OutlineVolume,
-} from "@whispering233/ai-editor-shared";
+import type { ChatSessionSummary } from "@whispering233/ai-editor-shared";
+import { outlineChapter, outlineTree, outlineVolume } from "../test-fixtures";
 import { OVERVIEW_ENTITY_ORDER, OVERVIEW_SESSION_LIMIT, OVERVIEW_SESSION_LINE_CHARS, PREMISE_CLAMP_LINES, STORY_CONCEPT_CLAMP_LINES, continueWritingInfo, overviewStatusItems, readingProgressInfo, recentSessionItems, sessionLineText, storyDraftDirty, storyNeedsExpand, storyPatch, summarizeOutline, type StoryFields } from "./overview";
-
-const chapter = (
-  id: string,
-  title: string,
-  options: { textLength?: number; documentUpdatedAt?: string; deleted?: boolean; updatedAt?: string } = {},
-): OutlineChapter => ({
-  id,
-  type: "chapter",
-  title,
-  updatedAt: options.updatedAt ?? "2026-12-01T00:00:00.000Z",
-  ...(options.textLength === undefined && options.documentUpdatedAt === undefined
-    ? {}
-    : {
-        metadata: {
-          ...(options.textLength === undefined ? {} : { textLength: options.textLength }),
-          ...(options.documentUpdatedAt === undefined
-            ? {}
-            : { documentUpdatedAt: options.documentUpdatedAt }),
-        },
-      }),
-  ...(options.deleted === true ? { deleted: true } : {}),
-});
-
-const volume = (id: string, title: string, children: OutlineChapter[]): OutlineVolume => ({
-  id,
-  type: "volume",
-  title,
-  updatedAt: "2026-11-01T00:00:00.000Z",
-  children,
-});
-
-function tree(children: OutlineTree["children"]): OutlineTree {
-  return { id: "root", type: "root", schemaVersion: 1, children };
-}
 
 const fields = (patch: Partial<StoryFields> = {}): StoryFields => ({
   logline: "",
@@ -81,11 +43,16 @@ describe("storyPatch（只发变更键）", () => {
 describe("summarizeOutline（卷 / 章 / 场 + 最近更新）", () => {
   it("递归计数并取树最大 updatedAt", () => {
     const summary = summarizeOutline(
-      tree([
-        volume("vol-1", "卷一", [
-          chapter("ch-1", "一", { updatedAt: "2026-12-02T00:00:00.000Z" }),
-          chapter("ch-2", "二", { updatedAt: "2026-12-05T00:00:00.000Z" }),
-        ]),
+      outlineTree([
+        outlineVolume(
+          "vol-1",
+          "卷一",
+          [
+            outlineChapter("ch-1", "一", { updatedAt: "2026-12-02T00:00:00.000Z" }),
+            outlineChapter("ch-2", "二", { updatedAt: "2026-12-05T00:00:00.000Z" }),
+          ],
+          { updatedAt: "2026-11-01T00:00:00.000Z" },
+        ),
       ]).children,
     );
     expect(summary.volumes).toBe(1);
@@ -181,11 +148,16 @@ describe("storyNeedsExpand（只读摘要的「展开」判据）", () => {
 });
 
 describe("continueWritingInfo（目标解析单源 = resolveWritingTarget）", () => {
-  const outline = tree([
-    volume("vol-1", "卷一", [
-      chapter("ch-1", "第一章", { textLength: 1200, documentUpdatedAt: "2026-12-02T00:00:00.000Z" }),
-      chapter("ch-2", "第二章", { textLength: 0, documentUpdatedAt: "2026-12-04T00:00:00.000Z" }),
-    ]),
+  const outline = outlineTree([
+    outlineVolume(
+      "vol-1",
+      "卷一",
+      [
+        outlineChapter("ch-1", "第一章", { textLength: 1200, documentUpdatedAt: "2026-12-02T00:00:00.000Z" }),
+        outlineChapter("ch-2", "第二章", { textLength: 0, documentUpdatedAt: "2026-12-04T00:00:00.000Z" }),
+      ],
+      { updatedAt: "2026-11-01T00:00:00.000Z" },
+    ),
   ]);
 
   it("最近打开的章仍在可见树 → 用它，并带章号与字数", () => {
@@ -203,22 +175,36 @@ describe("continueWritingInfo（目标解析单源 = resolveWritingTarget）", (
 
   it("空树 / 树未加载 → null（页头按钮据此 disabled）", () => {
     expect(continueWritingInfo(null, "ch-1")).toBeNull();
-    expect(continueWritingInfo(tree([volume("vol-1", "卷一", [])]), null)).toBeNull();
+    expect(
+      continueWritingInfo(outlineTree([outlineVolume("vol-1", "卷一", [], { updatedAt: "2026-11-01T00:00:00.000Z" })]), null),
+    ).toBeNull();
   });
 
   it("软删章不参与（编号与查找都跳过）", () => {
-    const withDeleted = tree([
-      volume("vol-1", "卷一", [
-        chapter("ch-1", "第一章", { deleted: true }),
-        chapter("ch-2", "第二章", { documentUpdatedAt: "2026-12-04T00:00:00.000Z" }),
-      ]),
+    const withDeleted = outlineTree([
+      outlineVolume(
+        "vol-1",
+        "卷一",
+        [
+          outlineChapter("ch-1", "第一章", { deleted: true }),
+          outlineChapter("ch-2", "第二章", { documentUpdatedAt: "2026-12-04T00:00:00.000Z" }),
+        ],
+        { updatedAt: "2026-11-01T00:00:00.000Z" },
+      ),
     ]);
     expect(continueWritingInfo(withDeleted, "ch-1")).toMatchObject({ id: "ch-2", label: "第1章" });
   });
 });
 
 describe("readingProgressInfo（阅读进度链接）", () => {
-  const outline = tree([volume("vol-1", "卷一", [chapter("ch-1", "第一章"), chapter("ch-2", "第二章")])]);
+  const outline = outlineTree([
+    outlineVolume(
+      "vol-1",
+      "卷一",
+      [outlineChapter("ch-1", "第一章"), outlineChapter("ch-2", "第二章")],
+      { updatedAt: "2026-11-01T00:00:00.000Z" },
+    ),
+  ]);
 
   it("未设置 → null", () => {
     expect(readingProgressInfo(outline, null)).toBeNull();

@@ -1,4 +1,4 @@
-import { renderHtml } from "../test-fixtures";
+import { buttonHtml, expectContains, expectMissing, renderHtml, textareas } from "../test-fixtures";
 import { describe, expect, it } from "vitest";
 import {
   AUTHOR_CATALOG,
@@ -54,24 +54,6 @@ function render(overrides: Partial<Parameters<typeof PracticeSampleSections>[0]>
       {...overrides}
     />,
   );
-}
-
-function textareas(html: string): string[] {
-  return [...html.matchAll(/<textarea[\s\S]*?<\/textarea>/g)].map((match) => match[0]);
-}
-
-function buttonHtml(html: string, label: string): string {
-  const index = html.indexOf(label);
-  expect(index, label).toBeGreaterThan(0);
-  return html.slice(html.lastIndexOf("<button", index), html.indexOf("</button>", index));
-}
-
-function expectContains(actual: string, fragments: string[]): void {
-  for (const fragment of fragments) expect(actual, fragment).toContain(fragment);
-}
-
-function expectMissing(actual: string, fragments: string[]): void {
-  for (const fragment of fragments) expect(actual, fragment).not.toContain(fragment);
 }
 
 describe("页头（片段说明 → 标题；作品名 + 作家名 → 说明行）", () => {

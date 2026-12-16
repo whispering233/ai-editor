@@ -43,76 +43,25 @@ function filter(over: Partial<CanvasFilter> = {}): CanvasFilter {
 }
 
 describe("matchCanvasChapterFilter", () => {
-  it("空筛不限制任何卡（缺省状态也不受约束）", () => {
-    for (const candidate of [draft, revision, final, noStatus]) {
-      expect(matchCanvasChapterFilter(candidate, EMPTY_CANVAS_FILTER)).toBe(true);
-    }
-  });
-
-  it("单状态只命中该状态；缺省状态按草稿算", () => {
-    expect(matchCanvasChapterFilter(final, filter({ statuses: ["final"] }))).toBe(true);
-    expect(matchCanvasChapterFilter(revision, filter({ statuses: ["final"] }))).toBe(false);
-    expect(matchCanvasChapterFilter(noStatus, filter({ statuses: ["draft"] }))).toBe(true);
-    expect(matchCanvasChapterFilter(noStatus, filter({ statuses: ["final"] }))).toBe(false);
-  });
-
-  it("双状态为 OR（草稿 + 定稿都命中，修正中不命中）", () => {
-    const both = filter({ statuses: ["draft", "final"] });
-    expect(matchCanvasChapterFilter(draft, both)).toBe(true);
-    expect(matchCanvasChapterFilter(final, both)).toBe(true);
-    expect(matchCanvasChapterFilter(revision, both)).toBe(false);
-  });
-
-  it("单标签命中含该标签的卡", () => {
-    const tagFilter = filter({ tags: ["伏笔"] });
-    expect(matchCanvasChapterFilter(draft, tagFilter)).toBe(true);
-    expect(matchCanvasChapterFilter(final, tagFilter)).toBe(true);
-    expect(matchCanvasChapterFilter(revision, tagFilter)).toBe(false);
-    expect(matchCanvasChapterFilter(noStatus, tagFilter)).toBe(false);
-  });
-
-  it("双标签为 OR（任一命中即可）", () => {
-    const tags = filter({ tags: ["伏笔", "复仇"] });
-    expect(matchCanvasChapterFilter(draft, tags)).toBe(true);
-    expect(matchCanvasChapterFilter(revision, tags)).toBe(true);
-    expect(matchCanvasChapterFilter(final, tags)).toBe(true);
-    expect(matchCanvasChapterFilter(noStatus, tags)).toBe(false);
-  });
-
-  it("状态 + 标签为 AND（两个维度都要命中）", () => {
-    const both = filter({ statuses: ["final"], tags: ["复仇"] });
-    expect(matchCanvasChapterFilter(final, both)).toBe(true);
-    expect(matchCanvasChapterFilter(revision, both)).toBe(false);
-    expect(matchCanvasChapterFilter(card({ status: "final", tags: ["过渡"] }), both)).toBe(false);
+  it.each([
+    ["空筛不限制任何卡（缺省状态也不受约束）", [[draft, EMPTY_CANVAS_FILTER, true], [revision, EMPTY_CANVAS_FILTER, true], [final, EMPTY_CANVAS_FILTER, true], [noStatus, EMPTY_CANVAS_FILTER, true]]],
+    ["单状态只命中该状态；缺省状态按草稿算", [[final, filter({ statuses: ["final"] }), true], [revision, filter({ statuses: ["final"] }), false], [noStatus, filter({ statuses: ["draft"] }), true], [noStatus, filter({ statuses: ["final"] }), false]]],
+    ["双状态为 OR（草稿 + 定稿都命中，修正中不命中）", [[draft, filter({ statuses: ["draft", "final"] }), true], [final, filter({ statuses: ["draft", "final"] }), true], [revision, filter({ statuses: ["draft", "final"] }), false]]],
+    ["单标签命中含该标签的卡", [[draft, filter({ tags: ["伏笔"] }), true], [final, filter({ tags: ["伏笔"] }), true], [revision, filter({ tags: ["伏笔"] }), false], [noStatus, filter({ tags: ["伏笔"] }), false]]],
+    ["双标签为 OR（任一命中即可）", [[draft, filter({ tags: ["伏笔", "复仇"] }), true], [revision, filter({ tags: ["伏笔", "复仇"] }), true], [final, filter({ tags: ["伏笔", "复仇"] }), true], [noStatus, filter({ tags: ["伏笔", "复仇"] }), false]]],
+    ["状态 + 标签为 AND（两个维度都要命中）", [[final, filter({ statuses: ["final"], tags: ["复仇"] }), true], [revision, filter({ statuses: ["final"], tags: ["复仇"] }), false], [card({ status: "final", tags: ["过渡"] }), filter({ statuses: ["final"], tags: ["复仇"] }), false]]],
+  ])("%s", (_title, cases) => {
+    for (const [candidate, active, expected] of cases) expect(matchCanvasChapterFilter(candidate, active)).toBe(expected);
   });
 });
 
 describe("matchCanvasChapterFilter · 卷维度", () => {
-  it("按卷命中：本卷的卡命中，他卷 / 直挂 root 的卡不命中", () => {
-    const byVolume = filter({ volumeIds: ["vol-1"] });
-    expect(matchCanvasChapterFilter(draft, byVolume)).toBe(true);
-    expect(matchCanvasChapterFilter(secondVolume, byVolume)).toBe(false);
-    expect(matchCanvasChapterFilter(card({ volumeId: "", volumeLabel: "" }), byVolume)).toBe(
-      false,
-    );
-  });
-
-  it("多卷为 OR（选两卷就命中两卷的卡）", () => {
-    const both = filter({ volumeIds: ["vol-1", "vol-2"] });
-    expect(matchCanvasChapterFilter(draft, both)).toBe(true);
-    expect(matchCanvasChapterFilter(secondVolume, both)).toBe(true);
-    expect(matchCanvasChapterFilter(card({ volumeId: "vol-3", volumeLabel: "第3卷" }), both)).toBe(
-      false,
-    );
-  });
-
-  it("卷 + 状态 + 标签 = AND（三维都要命中）", () => {
-    const stacked = filter({ volumeIds: ["vol-1"], statuses: ["final"], tags: ["复仇"] });
-    expect(matchCanvasChapterFilter(final, stacked)).toBe(true);
-    expect(matchCanvasChapterFilter(card({ status: "final", tags: ["过渡"] }), stacked)).toBe(false);
-    expect(
-      matchCanvasChapterFilter(card({ volumeId: "vol-2", status: "final", tags: ["复仇"] }), stacked),
-    ).toBe(false);
+  it.each([
+    ["按卷命中：本卷的卡命中，他卷 / 直挂 root 的卡不命中", [[draft, filter({ volumeIds: ["vol-1"] }), true], [secondVolume, filter({ volumeIds: ["vol-1"] }), false], [card({ volumeId: "", volumeLabel: "" }), filter({ volumeIds: ["vol-1"] }), false]]],
+    ["多卷为 OR（选两卷就命中两卷的卡）", [[draft, filter({ volumeIds: ["vol-1", "vol-2"] }), true], [secondVolume, filter({ volumeIds: ["vol-1", "vol-2"] }), true], [card({ volumeId: "vol-3", volumeLabel: "第3卷" }), filter({ volumeIds: ["vol-1", "vol-2"] }), false]]],
+    ["卷 + 状态 + 标签 = AND（三维都要命中）", [[final, filter({ volumeIds: ["vol-1"], statuses: ["final"], tags: ["复仇"] }), true], [card({ status: "final", tags: ["过渡"] }), filter({ volumeIds: ["vol-1"], statuses: ["final"], tags: ["复仇"] }), false], [card({ volumeId: "vol-2", status: "final", tags: ["复仇"] }), filter({ volumeIds: ["vol-1"], statuses: ["final"], tags: ["复仇"] }), false]]],
+  ])("%s", (_title, cases) => {
+    for (const [candidate, active, expected] of cases) expect(matchCanvasChapterFilter(candidate, active)).toBe(expected);
   });
 });
 

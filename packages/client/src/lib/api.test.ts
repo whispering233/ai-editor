@@ -135,11 +135,6 @@ describe("章正文端点（docs/api/110-api-manuscript.md）", () => {
     });
   });
 
-  it("getManuscript：404 OUTLINE_NODE_NOT_FOUND → ApiError code 透传（页面 404 态）", async () => {
-    mockApiError("OUTLINE_NODE_NOT_FOUND", "大纲节点不存在", 404);
-    await expect(getManuscript("ch-x")).rejects.toMatchObject({ code: "OUTLINE_NODE_NOT_FOUND" });
-  });
-
   it("saveManuscript：省略 baseUpdatedAt = 覆盖保存（body 不带 base_updated_at）", async () => {
     const calls = mockOk({ updated: true, updatedAt: "t3", charCount: 1 });
     await saveManuscript("ch-1", { content: "[{}]" });
@@ -159,12 +154,6 @@ describe("章正文端点（docs/api/110-api-manuscript.md）", () => {
     expect(JSON.parse(String(plain[0].init?.body))).toEqual({ content: "[{}]" });
   });
 
-  it("saveManuscript：409 DOCUMENT_STALE → ApiError code 透传（冲突对话框分支）", async () => {
-    mockApiError("DOCUMENT_STALE", "正文已被其他窗口修改", 409);
-    await expect(saveManuscript("ch-1", { content: "[{}]" })).rejects.toMatchObject({
-      code: "DOCUMENT_STALE",
-    });
-  });
 });
 
 describe("createProject（POST /api/v1/project/create）", () => {
@@ -174,13 +163,6 @@ describe("createProject（POST /api/v1/project/create）", () => {
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ path: "/tmp/p" });
   });
 
-  it("409 PROJECT_ALREADY_EXISTS → 抛 ApiError（code 透传）", async () => {
-    mockApiError("PROJECT_ALREADY_EXISTS", "目录已是项目", 409);
-    await expect(createProject("/tmp/p")).rejects.toMatchObject({
-      code: "PROJECT_ALREADY_EXISTS",
-      message: "目录已是项目",
-    });
-  });
 });
 
 describe("openProject（POST /api/v1/project/open）", () => {
@@ -199,10 +181,6 @@ describe("openProject（POST /api/v1/project/open）", () => {
     expect(res.fromVersion).toBe(0);
   });
 
-  it("400 INVALID_PROJECT_PATH → 抛 ApiError", async () => {
-    mockApiError("INVALID_PROJECT_PATH", "路径不存在");
-    await expect(openProject("/nope")).rejects.toMatchObject({ code: "INVALID_PROJECT_PATH" });
-  });
 });
 
 describe("listProjects（GET /api/v1/project/list）", () => {
@@ -272,12 +250,6 @@ describe("deleteProject（POST /api/v1/project/delete）", () => {
     expect(JSON.parse(String(calls[0].init?.body))).toEqual({ path: "/home/me/novels/books/书1" });
   });
 
-  it("409 CLOUD_CONFLICT → 抛 ApiError（框内走 force 分支的依据）", async () => {
-    mockApiError("CLOUD_CONFLICT", "云端已有更新的备份（x.zip）", 409);
-    await expect(deleteProject({ path: "/p/books/书1" })).rejects.toMatchObject({
-      code: "CLOUD_CONFLICT",
-    });
-  });
 });
 
 describe("settings/llm 端点", () => {
@@ -381,12 +353,6 @@ describe("回收站端点", () => {
     expectRequest(calls, { url: "/api/v1/trash" });
   });
 
-  it("restoreOutlineNode：409 OUTLINE_ANCESTOR_DELETED → ApiError（祖先软删提示）", async () => {
-    mockApiError("OUTLINE_ANCESTOR_DELETED", "存在软删祖先", 409);
-    await expect(restoreOutlineNode("ch-3")).rejects.toMatchObject({
-      code: "OUTLINE_ANCESTOR_DELETED",
-    });
-  });
 });
 
 describe("实体端点", () => {
@@ -597,13 +563,6 @@ describe("delta 端点", () => {
     });
   });
 
-  it("computeDeltaState：404 OUTLINE_NODE_NOT_FOUND（at_node 已 purge）→ ApiError", async () => {
-    mockApiError("OUTLINE_NODE_NOT_FOUND", "节点不存在", 404);
-    await expect(
-      computeDeltaState({ target_type: "character", target_id: "char-3", at_node_id: "sc-999" }),
-    ).rejects.toMatchObject({ code: "OUTLINE_NODE_NOT_FOUND" });
-  });
-
   it("createDelta：POST /delta body snake_case（node_id/target_type/target_id/changes/description）；201 响应透传；404 → ApiError", async () => {
     const body = {
       id: "delta-9",
@@ -650,11 +609,6 @@ describe("delta 端点", () => {
 });
 
 describe("提案确认/拒绝", () => {
-  it("confirmProposal：409 PROPOSAL_STALE → ApiError 透传（前端标 stale 引导重新生成）", async () => {
-    mockApiError("PROPOSAL_STALE", "提案引用对象已变化: entity char-9", 409);
-    await expect(confirmProposal("prop-1")).rejects.toMatchObject({ code: "PROPOSAL_STALE" });
-  });
-
   it("confirmProposal：404 PROPOSAL_NOT_FOUND / 409 PROPOSAL_PROJECT_MISMATCH → ApiError 透传", async () => {
     mockApiError("PROPOSAL_NOT_FOUND", "不存在", 404);
     await expect(confirmProposal("prop-1")).rejects.toMatchObject({ code: "PROPOSAL_NOT_FOUND" });
@@ -713,19 +667,6 @@ describe("exportProjectZip（GET /project/export：二进制 zip 与 JSON 错误
     expect(new Uint8Array(await res.blob.arrayBuffer())).toEqual(zipBytes);
   });
 
-  it("409 NO_PROJECT_OPEN（JSON 错误包裹）→ 抛 ApiError code 透传", async () => {
-    mockApiError("NO_PROJECT_OPEN", "未打开项目", 409);
-    await expect(exportProjectZip()).rejects.toMatchObject({
-      code: "NO_PROJECT_OPEN",
-      message: "未打开项目",
-    });
-  });
-
-  it("500 INTERNAL_ERROR（JSON 错误包裹）→ 抛 ApiError code 透传", async () => {
-    mockApiError("INTERNAL_ERROR", "项目数据文件缺失", 500);
-    await expect(exportProjectZip()).rejects.toMatchObject({ code: "INTERNAL_ERROR" });
-  });
-
   it("网络失败 → CLIENT_NETWORK_ERROR", async () => {
     mockFetchThrow();
     await expect(exportProjectZip()).rejects.toMatchObject({ code: CLIENT_NETWORK_ERROR });
@@ -743,19 +684,6 @@ describe("exportNovelZip（GET /project/export-novel：与 exportProjectZip 同�
     expect(res.filename).toBe("血与火-小说文档.zip");
     expect(new Uint8Array(await res.blob.arrayBuffer())).toEqual(zipBytes);
     expect(globalThis.fetch).toHaveBeenCalledWith("/api/v1/project/export-novel");
-  });
-
-  it("400 VALIDATION_ERROR（本书还没有章节）→ ApiError code 与 message 透传", async () => {
-    mockApiError("VALIDATION_ERROR", "本书还没有章节");
-    await expect(exportNovelZip()).rejects.toMatchObject({
-      code: "VALIDATION_ERROR",
-      message: "本书还没有章节",
-    });
-  });
-
-  it("409 NO_PROJECT_OPEN（JSON 错误包裹）→ ApiError code 透传", async () => {
-    mockApiError("NO_PROJECT_OPEN", "未打开项目", 409);
-    await expect(exportNovelZip()).rejects.toMatchObject({ code: "NO_PROJECT_OPEN" });
   });
 
   it("2xx 非 zip（200 text/html，中间层兜底页）→ 抛 CLIENT_NETWORK_ERROR，不把 HTML 当 zip 下载", async () => {
@@ -1072,13 +1000,6 @@ describe("备份管理", () => {
     });
   });
 
-  it("restoreProjectBackup：409 SCHEMA_VERSION_MISMATCH → ApiError code 透传（前端阻断提示）", async () => {
-    mockApiError("SCHEMA_VERSION_MISMATCH", "备份来自更高版本程序，请升级后打开", 409);
-    await expect(restoreProjectBackup("20260813-101500.zip")).rejects.toMatchObject({
-      code: "SCHEMA_VERSION_MISMATCH",
-    });
-  });
-
   it("renameProject：POST /project/rename，body 含 name，响应透传", async () => {
     const calls = mockOk({ renamed: true, path: "/books/新名", name: "新名" });
     const res = await renameProject("新名");
@@ -1087,10 +1008,6 @@ describe("备份管理", () => {
     expect(res).toEqual({ renamed: true, path: "/books/新名", name: "新名" });
   });
 
-  it("renameProject：409 PROJECT_ALREADY_EXISTS → ApiError code 透传（行内错误不关闭输入态）", async () => {
-    mockApiError("PROJECT_ALREADY_EXISTS", "书架已存在同名书: 新名", 409);
-    await expect(renameProject("新名")).rejects.toMatchObject({ code: "PROJECT_ALREADY_EXISTS" });
-  });
 });
 
 describe("云端远程书架端点（docs/api/100-api-cloud.md）", () => {
@@ -1236,14 +1153,33 @@ describe("剧情推演：提升端点", () => {
     await expect(promoteDeductionDraft("df-1")).resolves.toMatchObject({ alreadyPromoted: true });
   });
 
-  it("promoteDeductionDraft：400 DEDUCTION_ANCHOR_BROKEN → ApiError code 透传（错误面据此分支）", async () => {
-    mockApiError("DEDUCTION_ANCHOR_BROKEN", "链上任一环锚点解析失败");
+});
 
-    await expect(promoteDeductionDraft("df-1")).rejects.toMatchObject({
-      code: "DEDUCTION_ANCHOR_BROKEN",
-    });
+describe("错误透传（ApiError code / message 透传）", () => {
+  it.each([
+    ["getManuscript：404 OUTLINE_NODE_NOT_FOUND → ApiError code 透传（页面 404 态）", () => getManuscript("ch-x"), "OUTLINE_NODE_NOT_FOUND", "大纲节点不存在", 404, false],
+    ["saveManuscript：409 DOCUMENT_STALE → ApiError code 透传（冲突对话框分支）", () => saveManuscript("ch-1", { content: "[{}]" }), "DOCUMENT_STALE", "正文已被其他窗口修改", 409, false],
+    ["409 PROJECT_ALREADY_EXISTS → 抛 ApiError（code 透传）", () => createProject("/tmp/p"), "PROJECT_ALREADY_EXISTS", "目录已是项目", 409, true],
+    ["400 INVALID_PROJECT_PATH → 抛 ApiError", () => openProject("/nope"), "INVALID_PROJECT_PATH", "路径不存在", 400, false],
+    ["409 CLOUD_CONFLICT → 抛 ApiError（框内走 force 分支的依据）", () => deleteProject({ path: "/p/books/书1" }), "CLOUD_CONFLICT", "云端已有更新的备份（x.zip）", 409, false],
+    ["restoreOutlineNode：409 OUTLINE_ANCESTOR_DELETED → ApiError（祖先软删提示）", () => restoreOutlineNode("ch-3"), "OUTLINE_ANCESTOR_DELETED", "存在软删祖先", 409, false],
+    ["computeDeltaState：404 OUTLINE_NODE_NOT_FOUND（at_node 已 purge）→ ApiError", () => computeDeltaState({ target_type: "character", target_id: "char-3", at_node_id: "sc-999" }), "OUTLINE_NODE_NOT_FOUND", "节点不存在", 404, false],
+    ["confirmProposal：409 PROPOSAL_STALE → ApiError 透传（前端标 stale 引导重新生成）", () => confirmProposal("prop-1"), "PROPOSAL_STALE", "提案引用对象已变化: entity char-9", 409, false],
+    ["409 NO_PROJECT_OPEN（JSON 错误包裹）→ 抛 ApiError code 透传", () => exportProjectZip(), "NO_PROJECT_OPEN", "未打开项目", 409, true],
+    ["500 INTERNAL_ERROR（JSON 错误包裹）→ 抛 ApiError code 透传", () => exportProjectZip(), "INTERNAL_ERROR", "项目数据文件缺失", 500, false],
+    ["400 VALIDATION_ERROR（本书还没有章节）→ ApiError code 与 message 透传", () => exportNovelZip(), "VALIDATION_ERROR", "本书还没有章节", 400, true],
+    ["409 NO_PROJECT_OPEN（JSON 错误包裹）→ ApiError code 透传", () => exportNovelZip(), "NO_PROJECT_OPEN", "未打开项目", 409, false],
+    ["restoreProjectBackup：409 SCHEMA_VERSION_MISMATCH → ApiError code 透传（前端阻断提示）", () => restoreProjectBackup("20260813-101500.zip"), "SCHEMA_VERSION_MISMATCH", "备份来自更高版本程序，请升级后打开", 409, false],
+    ["renameProject：409 PROJECT_ALREADY_EXISTS → ApiError code 透传（行内错误不关闭输入态）", () => renameProject("新名"), "PROJECT_ALREADY_EXISTS", "书架已存在同名书: 新名", 409, false],
+    ["promoteDeductionDraft：400 DEDUCTION_ANCHOR_BROKEN → ApiError code 透传（错误面据此分支）", () => promoteDeductionDraft("df-1"), "DEDUCTION_ANCHOR_BROKEN", "链上任一环锚点解析失败", 400, false],
+  ])("%s", async (_title, run, code, message, status, expectMessage) => {
+    mockApiError(code, message, status);
+    await expect(run()).rejects.toMatchObject(
+      expectMessage ? { code, message } : { code },
+    );
   });
 });
+
 
 const openConfig = projectConfigFixture();
 

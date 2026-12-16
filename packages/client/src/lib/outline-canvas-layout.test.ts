@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  OutlineChapter,
-  OutlineNodeMetadata,
-  OutlineTree,
-  OutlineVolume,
-} from "@whispering233/ai-editor-shared";
+import type { OutlineTree } from "@whispering233/ai-editor-shared";
+import { outlineChapter, outlineTree, outlineVolume } from "../test-fixtures";
 import {
   CANVAS_CARD_GAP,
   CANVAS_CARD_HEIGHT,
@@ -28,36 +24,7 @@ import {
   writeCanvasState,
 } from "./outline-canvas-layout";
 
-function chapter(
-  id: string,
-  title: string,
-  scenes: string[] = [],
-  deleted = false,
-  metadata?: OutlineNodeMetadata,
-): OutlineChapter {
-  return {
-    id,
-    type: "chapter",
-    title,
-    deleted,
-    updatedAt: "2026-01-01T00:00:00Z",
-    ...(metadata === undefined ? {} : { metadata }),
-    children: scenes.map((sceneId) => ({
-      id: sceneId,
-      type: "scene" as const,
-      title: sceneId,
-      updatedAt: "2026-01-01T00:00:00Z",
-    })),
-  };
-}
-
-function volume(id: string, title: string, chapters: OutlineChapter[] = []): OutlineVolume {
-  return { id, type: "volume", title, updatedAt: "2026-01-01T00:00:00Z", children: chapters };
-}
-
-function tree(children: OutlineTree["children"]): OutlineTree {
-  return { id: "root", type: "root", schemaVersion: 2, children };
-}
+const canvasTree = (children: OutlineTree["children"]) => outlineTree(children, { schemaVersion: 2 });
 
 const gridPosition = (index: number) => ({
   x: (index % CANVAS_CHAPTERS_PER_ROW) * (CANVAS_CARD_WIDTH + CANVAS_CARD_GAP),
@@ -67,15 +34,15 @@ const gridPosition = (index: number) => ({
 describe("canvasChapterCards（大纲树 → 画布卡片）", () => {
   it("空树 / 只有卷：没有章就没有卡片", () => {
     expect(canvasChapterCards(null)).toEqual([]);
-    expect(canvasChapterCards(tree([]))).toEqual([]);
-    expect(canvasChapterCards(tree([volume("vol-1", "第一卷")]))).toEqual([]);
+    expect(canvasChapterCards(canvasTree([]))).toEqual([]);
+    expect(canvasChapterCards(canvasTree([outlineVolume("vol-1", "第一卷")]))).toEqual([]);
   });
 
   it("卷章混合：按可见章先序出卡，卷号 / 章号来自 numberVisibleOutline，场景数写卡上", () => {
     const cards = canvasChapterCards(
-      tree([
-        volume("vol-1", "第一卷", [chapter("ch-1", "开端", ["sc-1", "sc-2"]), chapter("ch-2", "转折")]),
-        volume("vol-2", "第二卷", [chapter("ch-3", "收束", ["sc-3"])]),
+      canvasTree([
+        outlineVolume("vol-1", "第一卷", [outlineChapter("ch-1", "开端", { scenes: ["sc-1", "sc-2"] }), outlineChapter("ch-2", "转折")]),
+        outlineVolume("vol-2", "第二卷", [outlineChapter("ch-3", "收束", { scenes: ["sc-3"] })]),
       ]),
     );
     expect(cards).toEqual([
@@ -87,13 +54,16 @@ describe("canvasChapterCards（大纲树 → 画布卡片）", () => {
 
   it("已写 = metadata.textLength > 0（字数本身不上卡面）；无 metadata ⇒ 未写，不新增请求", () => {
     const cards = canvasChapterCards(
-      tree([
-        volume("vol-1", "第一卷", [
-          chapter("ch-1", "有正文", ["sc-1"], false, {
-            textLength: 1200,
-            documentUpdatedAt: "2026-03-05T10:00:00",
+      canvasTree([
+        outlineVolume("vol-1", "第一卷", [
+          outlineChapter("ch-1", "有正文", {
+            scenes: ["sc-1"],
+            metadata: {
+              textLength: 1200,
+              documentUpdatedAt: "2026-03-05T10:00:00",
+            },
           }),
-          chapter("ch-2", "空章"),
+          outlineChapter("ch-2", "空章"),
         ]),
       ]),
     );
@@ -124,7 +94,7 @@ describe("canvasChapterCards（大纲树 → 画布卡片）", () => {
   });
 
   it("存量直挂 root 的章没有卷号（volumeId / volumeLabel 空串 ⇒ title 省略卷号段，卷筛选永不命中）", () => {
-    const cards = canvasChapterCards(tree([chapter("ch-1", "无卷章"), volume("vol-1", "第一卷")]));
+    const cards = canvasChapterCards(canvasTree([outlineChapter("ch-1", "无卷章"), outlineVolume("vol-1", "第一卷")]));
     expect(cards).toEqual([
       { id: "ch-1", title: "无卷章", volumeId: "", volumeLabel: "", chapterNumber: 1, chapterLabel: "第1章", sceneCount: 0, written: false, tags: [] },
     ]);
@@ -132,10 +102,10 @@ describe("canvasChapterCards（大纲树 → 画布卡片）", () => {
 
   it("data 窄化：合法枚举 / 标签数组进卡（缺 status ⇔ 草稿）", () => {
     const [card] = canvasChapterCards(
-      tree([
-        volume("vol-1", "第一卷", [
+      canvasTree([
+        outlineVolume("vol-1", "第一卷", [
           {
-            ...chapter("ch-1", "开端"),
+            ...outlineChapter("ch-1", "开端"),
             data: { status: "final", tags: ["伏笔", "转折"] },
           },
         ]),
@@ -157,14 +127,14 @@ describe("canvasChapterCards（大纲树 → 画布卡片）", () => {
 
   it("data 窄化：非法枚举 / 非字符串标签按未设置处理（坏字段不污染卡面）", () => {
     const cards = canvasChapterCards(
-      tree([
-        volume("vol-1", "第一卷", [
+      canvasTree([
+        outlineVolume("vol-1", "第一卷", [
           {
-            ...chapter("ch-1", "开端"),
+            ...outlineChapter("ch-1", "开端"),
             data: { status: "unknown", tags: "伏笔" },
           },
           {
-            ...chapter("ch-2", "转折"),
+            ...outlineChapter("ch-2", "转折"),
             data: { tags: ["伏笔", 42, ""] },
           },
         ]),

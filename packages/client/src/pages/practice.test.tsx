@@ -1,15 +1,11 @@
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
-import { renderHtml } from "../test-fixtures";
+import { minutesAgo, renderHtml } from "../test-fixtures";
 import { describe, expect, it } from "vitest";
 import { AUTHOR_CATALOG, PRACTICE_OTHER_WORK_LABEL, type PracticeSampleSummary } from "@whispering233/ai-editor-shared";
 import Practice, { PracticeList, PracticeSampleRow, PracticeWorkGroup } from "./Practice";
 import { practiceSampleGroups, type PracticeSampleGroup } from "../lib/practice";
 
 const JIANGNAN = AUTHOR_CATALOG.jiangnan;
-
-function minutesAgo(minutes: number): string {
-  return new Date(Date.now() - minutes * 60_000).toISOString();
-}
 
 function makeSample(overrides: Partial<PracticeSampleSummary> = {}): PracticeSampleSummary {
   return {

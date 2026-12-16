@@ -1,36 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { OutlineTree } from "@whispering233/ai-editor-shared";
+import { outlineChapter, outlineTree, outlineVolume } from "../test-fixtures";
 import { buildReadingToc, readingBlocks, readingViewState } from "./reading";
 
 function tree(): OutlineTree {
-  const chapter = (id: string, title: string) => ({
-    id,
-    type: "chapter" as const,
-    title,
-    updatedAt: "t",
-  });
-  return {
-    id: "root",
-    type: "root",
-    schemaVersion: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updatedAt: "t",
-        children: [chapter("ch-1", "雪夜"), chapter("ch-2", "旧盟")],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "第二卷",
-        updatedAt: "t",
-        children: [chapter("ch-3", "归途")],
-      },
-      chapter("ch-9", "根级章"),
-    ],
-  };
+  return outlineTree([
+    outlineVolume("vol-1", "第一卷", [outlineChapter("ch-1", "雪夜"), outlineChapter("ch-2", "旧盟")]),
+    outlineVolume("vol-2", "第二卷", [outlineChapter("ch-3", "归途")]),
+    outlineChapter("ch-9", "根级章"),
+  ]);
 }
 
 describe("readingBlocks（content_text → 标题 / 段落两种块）", () => {

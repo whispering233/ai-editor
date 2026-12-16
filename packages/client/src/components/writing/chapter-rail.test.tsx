@@ -1,48 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { renderToString } from "react-dom/server";
-import type {
-  OutlineChapter,
-  OutlineTree,
-  OutlineVolume,
-} from "@whispering233/ai-editor-shared";
+import { outlineChapter, outlineTree, outlineVolume, renderHtml } from "../../test-fixtures";
 import type { ExpectedHookItem, WrittenUnresolvedHookItem } from "../../lib/api";
 import { buildWritingRailRows } from "../../lib/writing";
 import { ChapterRail, type ChapterRailProps } from "./chapter-rail";
 import { PanelToggleButton } from "../ui/panel-toggle-button";
 
-const chapter = (id: string, title: string, textLength?: number): OutlineChapter => ({
-  id,
-  type: "chapter",
-  title,
-  updatedAt: "t",
-  ...(textLength === undefined ? {} : { metadata: { textLength } }),
-});
-
-const volume = (id: string, title: string, children: OutlineChapter[]): OutlineVolume => ({
-  id,
-  type: "volume",
-  title,
-  updatedAt: "t",
-  children,
-});
-
-function tree(children: OutlineTree["children"]): OutlineTree {
-  return { id: "root", type: "root", schemaVersion: 1, children };
-}
-
 const ROWS = buildWritingRailRows(
-  tree([
-    volume("vol-1", "第一卷", [
-      chapter("ch-1", "雪夜出走", 1200),
-      chapter("ch-2", "旧盟友", 0),
+  outlineTree([
+    outlineVolume("vol-1", "第一卷", [
+      outlineChapter("ch-1", "雪夜出走", { textLength: 1200 }),
+      outlineChapter("ch-2", "旧盟友", { textLength: 0 }),
     ]),
-    chapter("ch-3", "根级旧章"),
-    volume("vol-2", "第二卷", [chapter("ch-4", "入城", 500)]),
+    outlineChapter("ch-3", "根级旧章"),
+    outlineVolume("vol-2", "第二卷", [outlineChapter("ch-4", "入城", { textLength: 500 })]),
   ]),
 );
 
 function render(overrides: Partial<ChapterRailProps> = {}): string {
-  return renderToString(
+  return renderHtml(
     <ChapterRail
       rows={ROWS}
       selectedId={null}
@@ -50,7 +25,7 @@ function render(overrides: Partial<ChapterRailProps> = {}): string {
       onToggleVolume={() => {}}
       {...overrides}
     />,
-  ).replace(/<!--[^>]*-->/g, "");
+  );
 }
 
 function chapterTag(html: string, id: string): string {
@@ -116,7 +91,7 @@ describe("ChapterRail · 几何与行内容", () => {
   });
 
   it("0 章卷保留卷行（0章）、同几何空占位、不画可点折叠箭头", () => {
-    const rows = buildWritingRailRows(tree([volume("vol-empty", "空卷", [])]));
+    const rows = buildWritingRailRows(outlineTree([outlineVolume("vol-empty", "空卷", [])]));
     const html = render({ rows });
     expect(html).toContain("空卷");
     expect(html).toContain("0章");
@@ -142,7 +117,7 @@ describe("ChapterRail · 选中与折叠", () => {
 
   it("展开 = RightOutlined + rotate-90；折叠 = 去掉旋转并隐藏该卷章行", () => {
     const rows = buildWritingRailRows(
-      tree([volume("vol-1", "第一卷", [chapter("ch-1", "雪夜出走"), chapter("ch-2", "旧盟友")])]),
+      outlineTree([outlineVolume("vol-1", "第一卷", [outlineChapter("ch-1", "雪夜出走"), outlineChapter("ch-2", "旧盟友")])]),
     );
     const expanded = render({ rows });
     expect(expanded).toContain('aria-label="折叠「第一卷」"');

@@ -1,9 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type {
-  OutlineChapter,
-  OutlineTree,
-  OutlineVolume,
-} from "@whispering233/ai-editor-shared";
+import { outlineChapter, outlineTree, outlineVolume } from "../test-fixtures";
 import {
   buildWritingRailRows,
   LAST_OPENED_CHAPTERS_KEY,
@@ -16,57 +12,19 @@ import {
   writeLastOpenedChapter,
 } from "./writing";
 
-const chapter = (
-  id: string,
-  title: string,
-  options: { textLength?: number; documentUpdatedAt?: string; deleted?: boolean } = {},
-): OutlineChapter => ({
-  id,
-  type: "chapter",
-  title,
-  updatedAt: "t",
-  ...((options.textLength === undefined && options.documentUpdatedAt === undefined)
-    ? {}
-    : {
-        metadata: {
-          ...(options.textLength === undefined ? {} : { textLength: options.textLength }),
-          ...(options.documentUpdatedAt === undefined ? {} : { documentUpdatedAt: options.documentUpdatedAt }),
-        },
-      }),
-  ...(options.deleted === true ? { deleted: true } : {}),
-});
-
-const volume = (
-  id: string,
-  title: string,
-  children: OutlineChapter[],
-  deleted?: boolean,
-): OutlineVolume => ({
-  id,
-  type: "volume",
-  title,
-  updatedAt: "t",
-  children,
-  ...(deleted === true ? { deleted: true } : {}),
-});
-
-function tree(children: OutlineTree["children"]): OutlineTree {
-  return { id: "root", type: "root", schemaVersion: 1, children };
-}
-
 const volumeRow = (id: string, label: string, title: string, chapterCount: number) => ({ kind: "volume" as const, id, label, title, chapterCount });
 const chapterRow = (id: string, title: string, label: string, volumeId: string, textLength = 0) => ({ kind: "chapter" as const, id, label, title, textLength, volumeId });
 
 describe("buildWritingRailRows", () => {
   it("null 树 / 空树 → 空行", () => {
     expect(buildWritingRailRows(null)).toEqual([]);
-    expect(buildWritingRailRows(tree([]))).toEqual([]);
+    expect(buildWritingRailRows(outlineTree([]))).toEqual([]);
   });
 
   it("按文件序：卷行 → 该卷章行；徽标查 numberOutline、字数取 metadata、volumeId 归卷", () => {
-    const outline = tree([
-      volume("vol-1", "第一卷", [chapter("ch-1", "雪夜出走", { textLength: 1200 }), chapter("ch-2", "旧盟友")]),
-      volume("vol-2", "第二卷", [chapter("ch-3", "入城", { textLength: 500 })]),
+    const outline = outlineTree([
+      outlineVolume("vol-1", "第一卷", [outlineChapter("ch-1", "雪夜出走", { textLength: 1200 }), outlineChapter("ch-2", "旧盟友")]),
+      outlineVolume("vol-2", "第二卷", [outlineChapter("ch-3", "入城", { textLength: 500 })]),
     ]);
     expect(buildWritingRailRows(outline)).toEqual([
       volumeRow("vol-1", "第1卷", "第一卷", 2),
@@ -78,10 +36,10 @@ describe("buildWritingRailRows", () => {
   });
 
   it("存量根级章在顶层原位置就地显示（volumeId=null），章号跨卷连续不另起编号", () => {
-    const outline = tree([
-      volume("vol-1", "第一卷", [chapter("ch-1", "雪夜出走")]),
-      chapter("ch-2", "根级旧章"),
-      volume("vol-2", "第二卷", [chapter("ch-3", "入城")]),
+    const outline = outlineTree([
+      outlineVolume("vol-1", "第一卷", [outlineChapter("ch-1", "雪夜出走")]),
+      outlineChapter("ch-2", "根级旧章"),
+      outlineVolume("vol-2", "第二卷", [outlineChapter("ch-3", "入城")]),
     ]);
     expect(buildWritingRailRows(outline).map((row) => row.id)).toEqual([
       "vol-1",
@@ -105,9 +63,9 @@ describe("buildWritingRailRows", () => {
   });
 
   it("0 个可见章的卷保留卷行（chapterCount=0；软删章不计数、不出章行）", () => {
-    const outline = tree([
-      volume("vol-1", "空卷", []),
-      volume("vol-2", "删空卷", [chapter("ch-1", "已删章", { deleted: true })]),
+    const outline = outlineTree([
+      outlineVolume("vol-1", "空卷", []),
+      outlineVolume("vol-2", "删空卷", [outlineChapter("ch-1", "已删章", { deleted: true })]),
     ]);
     expect(buildWritingRailRows(outline)).toEqual([
       volumeRow("vol-1", "第1卷", "空卷", 0),
@@ -116,13 +74,13 @@ describe("buildWritingRailRows", () => {
   });
 
   it("软删卷整棵跳过；软删章跳过但后续章号按可见序重排（展示口径）", () => {
-    const outline = tree([
-      volume("vol-1", "第一卷", [
-        chapter("ch-1", "雪夜出走"),
-        chapter("ch-2", "旧盟友", { deleted: true }),
-        chapter("ch-3", "入城"),
+    const outline = outlineTree([
+      outlineVolume("vol-1", "第一卷", [
+        outlineChapter("ch-1", "雪夜出走"),
+        outlineChapter("ch-2", "旧盟友", { deleted: true }),
+        outlineChapter("ch-3", "入城"),
       ]),
-      volume("vol-2", "删掉的卷", [chapter("ch-4", "不该出现")], true),
+      outlineVolume("vol-2", "删掉的卷", [outlineChapter("ch-4", "不该出现")], { deleted: true }),
     ]);
     expect(buildWritingRailRows(outline)).toEqual([
       volumeRow("vol-1", "第1卷", "第一卷", 2),
@@ -199,54 +157,54 @@ describe("readLastOpenedChapter / writeLastOpenedChapter（per-book 隔离）", 
 describe("pickRecentChapter（服务端回退：documentUpdatedAt 最大）", () => {
   it("null 树 / 无时间戳 → null（不跳第一章）", () => {
     expect(pickRecentChapter(null)).toBeNull();
-    expect(pickRecentChapter(tree([volume("vol-1", "卷一", [chapter("ch-1", "无正文")])]))).toBeNull();
+    expect(pickRecentChapter(outlineTree([outlineVolume("vol-1", "卷一", [outlineChapter("ch-1", "无正文")])]))).toBeNull();
   });
 
   it("取 documentUpdatedAt 最大者；跨卷与根级章同场比较（文件序）", () => {
-    const outline = tree([
-      volume("vol-1", "卷一", [
-        chapter("ch-1", "甲", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
-        chapter("ch-2", "乙", { documentUpdatedAt: "2026-11-03T10:00:00Z" }),
+    const outline = outlineTree([
+      outlineVolume("vol-1", "卷一", [
+        outlineChapter("ch-1", "甲", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
+        outlineChapter("ch-2", "乙", { documentUpdatedAt: "2026-11-03T10:00:00Z" }),
       ]),
-      chapter("ch-root", "根级章", { documentUpdatedAt: "2026-11-02T10:00:00Z" }),
-      volume("vol-2", "卷二", [chapter("ch-3", "丙", { documentUpdatedAt: "2026-11-01T09:00:00Z" })]),
+      outlineChapter("ch-root", "根级章", { documentUpdatedAt: "2026-11-02T10:00:00Z" }),
+      outlineVolume("vol-2", "卷二", [outlineChapter("ch-3", "丙", { documentUpdatedAt: "2026-11-01T09:00:00Z" })]),
     ]);
     expect(pickRecentChapter(outline)).toBe("ch-2");
   });
 
   it("平局取文件序先序第一个", () => {
-    const outline = tree([
-      volume("vol-1", "卷一", [
-        chapter("ch-1", "甲", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
-        chapter("ch-2", "乙", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
+    const outline = outlineTree([
+      outlineVolume("vol-1", "卷一", [
+        outlineChapter("ch-1", "甲", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
+        outlineChapter("ch-2", "乙", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
       ]),
     ]);
     expect(pickRecentChapter(outline)).toBe("ch-1");
   });
 
   it("软删章 / 软删卷不参与回退", () => {
-    const outline = tree([
-      volume("vol-1", "卷一", [
-        chapter("ch-1", "甲", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
-        chapter("ch-2", "乙", { documentUpdatedAt: "2026-11-05T10:00:00Z", deleted: true }),
+    const outline = outlineTree([
+      outlineVolume("vol-1", "卷一", [
+        outlineChapter("ch-1", "甲", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
+        outlineChapter("ch-2", "乙", { documentUpdatedAt: "2026-11-05T10:00:00Z", deleted: true }),
       ]),
-      volume("vol-dead", "删卷", [chapter("ch-3", "丙", { documentUpdatedAt: "2026-11-06T10:00:00Z" })], true),
+      outlineVolume("vol-dead", "删卷", [outlineChapter("ch-3", "丙", { documentUpdatedAt: "2026-11-06T10:00:00Z" })], { deleted: true }),
     ]);
     expect(pickRecentChapter(outline)).toBe("ch-1");
   });
 
   it("只看 documentUpdatedAt：正文为空的章不参与回退", () => {
-    const outline = tree([volume("vol-1", "卷一", [chapter("ch-1", "空章"), chapter("ch-2", "有正文", { documentUpdatedAt: "2026-11-01T10:00:00Z" })])]);
+    const outline = outlineTree([outlineVolume("vol-1", "卷一", [outlineChapter("ch-1", "空章"), outlineChapter("ch-2", "有正文", { documentUpdatedAt: "2026-11-01T10:00:00Z" })])]);
     expect(pickRecentChapter(outline)).toBe("ch-2");
   });
 });
 
 describe("resolveWritingTarget（最近打开优先 → 服务端回退）", () => {
-  const outline = tree([
-    volume("vol-1", "卷一", [
-      chapter("ch-1", "甲", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
-      chapter("ch-2", "乙", { documentUpdatedAt: "2026-11-02T10:00:00Z" }),
-      chapter("ch-dead", "删章", { documentUpdatedAt: "2026-11-05T10:00:00Z", deleted: true }),
+  const outline = outlineTree([
+    outlineVolume("vol-1", "卷一", [
+      outlineChapter("ch-1", "甲", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
+      outlineChapter("ch-2", "乙", { documentUpdatedAt: "2026-11-02T10:00:00Z" }),
+      outlineChapter("ch-dead", "删章", { documentUpdatedAt: "2026-11-05T10:00:00Z", deleted: true }),
     ]),
   ]);
 
@@ -264,7 +222,7 @@ describe("resolveWritingTarget（最近打开优先 → 服务端回退）", () 
   });
 
   it("无最近打开且无已保存正文 → null（空态，不跳第一章）", () => {
-    expect(resolveWritingTarget(tree([volume("vol-1", "卷一", [chapter("ch-1", "空章")])]), null)).toBeNull();
+    expect(resolveWritingTarget(outlineTree([outlineVolume("vol-1", "卷一", [outlineChapter("ch-1", "空章")])]), null)).toBeNull();
   });
 });
 

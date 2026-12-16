@@ -1,12 +1,7 @@
 import { renderToString } from "react-dom/server";
-import { projectConfigFixture, stubRailStorage } from "../test-fixtures";
+import { outlineChapter, outlineTree, outlineVolume, projectConfigFixture, stubRailStorage } from "../test-fixtures";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type {
-  OutlineChapter,
-  OutlineTree,
-  OutlineVolume,
-  ProjectConfig,
-} from "@whispering233/ai-editor-shared";
+import type { OutlineTree, ProjectConfig } from "@whispering233/ai-editor-shared";
 import Writing from "./Writing";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
@@ -16,41 +11,15 @@ vi.mock("../hooks/use-media-query", () => ({
   useMediaQuery: () => media.desktop,
 }));
 
-const chapter = (
-  id: string,
-  title: string,
-  metadata?: { textLength?: number; documentUpdatedAt?: string },
-): OutlineChapter => ({
-  id,
-  type: "chapter",
-  title,
-  updatedAt: "t",
-  ...(metadata === undefined ? {} : { metadata }),
-});
-const volume = (id: string, title: string, children: OutlineChapter[]): OutlineVolume => ({
-  id,
-  type: "volume",
-  title,
-  updatedAt: "t",
-  children,
-});
-
-const tree = (children: OutlineTree["children"]): OutlineTree => ({
-  id: "root",
-  type: "root",
-  schemaVersion: 1,
-  children,
-});
-
-const OUTLINE = tree([
-  volume("vol-1", "第一卷", [
-    chapter("ch-1", "雪夜出走", { textLength: 1200 }),
-    chapter("ch-2", "旧盟友"),
+const OUTLINE = outlineTree([
+  outlineVolume("vol-1", "第一卷", [
+    outlineChapter("ch-1", "雪夜出走", { textLength: 1200 }),
+    outlineChapter("ch-2", "旧盟友"),
   ]),
-  volume("vol-2", "第二卷", [chapter("ch-3", "入城")]),
+  outlineVolume("vol-2", "第二卷", [outlineChapter("ch-3", "入城")]),
 ]);
 
-const EMPTY_OUTLINE = tree([]);
+const EMPTY_OUTLINE = outlineTree([]);
 
 const CONFIG: ProjectConfig = projectConfigFixture({ id: "p-1", name: "测试书", backupFrequencyMinutes: null, createdAt: "t", updatedAt: "t" });
 
@@ -148,7 +117,7 @@ describe("写作页 · 桌面（rail + 正文列）", () => {
   });
 
   it("只有 0 章卷：卷行存在但没有章行，仍走无章空态（不误判为「有章待选」）", () => {
-    const html = render({ outline: tree([volume("vol-empty", "空卷", [])]) });
+    const html = render({ outline: outlineTree([outlineVolume("vol-empty", "空卷", [])]) });
     expect(html).toContain("还没有章节");
     expect(html).toContain("去大纲新建第一卷");
     expect(html).not.toContain("从左侧选择一章开始写作");
@@ -174,10 +143,10 @@ describe("写作页 · 桌面（rail + 正文列）", () => {
 describe("写作页 · 最近导航（`#/writing` 无 id）", () => {
   it("有保存过的正文（documentUpdatedAt）：解析出目标 → 正文列骨架，不闪空态", () => {
     const html = render({
-      outline: tree([
-        volume("vol-1", "第一卷", [
-          chapter("ch-1", "雪夜出走", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
-          chapter("ch-2", "旧盟友", { documentUpdatedAt: "2026-11-02T10:00:00Z" }),
+      outline: outlineTree([
+        outlineVolume("vol-1", "第一卷", [
+          outlineChapter("ch-1", "雪夜出走", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
+          outlineChapter("ch-2", "旧盟友", { documentUpdatedAt: "2026-11-02T10:00:00Z" }),
         ]),
       ]),
     });

@@ -324,78 +324,21 @@ describe("eventFormFromDetail（详情响应 → 表单初始值；编辑预填/
 });
 
 describe("buildEventDetailPatch（保存 patch，稀疏提交 + 清空语义；仅 description/tags）", () => {
-  const original = {
-    name: "主角踏入宗门",
-    data: { description: "拜入山门", tags: ["主线"] },
-  };
+  const original = { name: "主角踏入宗门", data: { description: "拜入山门", tags: ["主线"] } };
   const baseForm = { name: "主角踏入宗门", description: "拜入山门", tagsInput: "主线" };
-
-  it("无变更 → null（「没有变更」）", () => {
-    expect(buildEventDetailPatch(original, baseForm)).toBeNull();
-  });
-
-  it("name 变化（trim 后比对）→ 仅提交 name", () => {
-    const patch = buildEventDetailPatch(original, { ...baseForm, name: "  主角踏入山门  " });
-    expect(patch).toEqual({ name: "主角踏入山门" });
-  });
-
-  it("description 变化 → 仅提交 data.description（其余未改字段不提交）", () => {
-    const patch = buildEventDetailPatch(original, {
-      ...baseForm,
-      description: "拜入山门，遇见师兄",
-    });
-    expect(patch).toEqual({ data: { description: "拜入山门，遇见师兄" } });
-  });
-
-  it("tags 输入解析收敛后比对（多分隔符；与 parseTagsInput 同源）", () => {
-    const patch = buildEventDetailPatch(original, { ...baseForm, tagsInput: "主线， 战争 \n主线" });
-    expect(patch).toEqual({ data: { tags: ["主线", "战争"] } });
-  });
-
-  it("清空 description（原值「拜入山门」非空）→ 提交空串显式清除", () => {
-    const patch = buildEventDetailPatch(original, { ...baseForm, description: "" });
-    expect(patch).toEqual({ data: { description: "" } });
-  });
-
-  it("清空 tags（原值「主线」，tagsInput 空串）→ 提交空数组显式清除", () => {
-    const patch = buildEventDetailPatch(original, { ...baseForm, tagsInput: "" });
-    expect(patch).toEqual({ data: { tags: [] } });
-  });
-
-  it("空表单 + 空 data → null（无字段可提交）", () => {
-    expect(
-      buildEventDetailPatch(
-        { name: "空事件", data: {} },
-        { name: "空事件", description: "", tagsInput: "" },
-      ),
-    ).toBeNull();
-  });
-
-  it("原值缺失（data 无 description 键）+ 表单有值 → 提交新值", () => {
-    const patch = buildEventDetailPatch(
-      { name: "X", data: {} },
-      { name: "X", description: "新描述", tagsInput: "" },
-    );
-    expect(patch).toEqual({ data: { description: "新描述" } });
-  });
-
-  it("全空格输入（trim 后为空）→ 等价清空：提交空串显式清除", () => {
-    const patch = buildEventDetailPatch(original, { ...baseForm, description: "   " });
-    expect(patch).toEqual({ data: { description: "" } });
-  });
-
-  it("幂等：原值已为空串/空数组 + 空表单 → null（清空后重复保存不产生多余 patch）", () => {
-    expect(
-      buildEventDetailPatch(
-        { name: "X", data: { description: "", tags: ["主线"] } },
-        { name: "X", description: "", tagsInput: "主线" },
-      ),
-    ).toBeNull();
-    expect(
-      buildEventDetailPatch(
-        { name: "X", data: { description: "", tags: [] } },
-        { name: "X", description: "", tagsInput: "" },
-      ),
-    ).toBeNull();
+  const cases = [
+    ["无变更 → null（「没有变更」）", [[original, baseForm, null]]],
+    ["name 变化（trim 后比对）→ 仅提交 name", [[original, { ...baseForm, name: "  主角踏入山门  " }, { name: "主角踏入山门" }]]],
+    ["description 变化 → 仅提交 data.description（其余未改字段不提交）", [[original, { ...baseForm, description: "拜入山门，遇见师兄" }, { data: { description: "拜入山门，遇见师兄" } }]]],
+    ["tags 输入解析收敛后比对（多分隔符；与 parseTagsInput 同源）", [[original, { ...baseForm, tagsInput: "主线， 战争 \n主线" }, { data: { tags: ["主线", "战争"] } }]]],
+    ["清空 description（原值「拜入山门」非空）→ 提交空串显式清除", [[original, { ...baseForm, description: "" }, { data: { description: "" } }]]],
+    ["清空 tags（原值「主线」，tagsInput 空串）→ 提交空数组显式清除", [[original, { ...baseForm, tagsInput: "" }, { data: { tags: [] } }]]],
+    ["空表单 + 空 data → null（无字段可提交）", [[{ name: "空事件", data: {} }, { name: "空事件", description: "", tagsInput: "" }, null]]],
+    ["原值缺失（data 无 description 键）+ 表单有值 → 提交新值", [[{ name: "X", data: {} }, { name: "X", description: "新描述", tagsInput: "" }, { data: { description: "新描述" } }]]],
+    ["全空格输入（trim 后为空）→ 等价清空：提交空串显式清除", [[original, { ...baseForm, description: "   " }, { data: { description: "" } }]]],
+    ["幂等：原值已为空串/空数组 + 空表单 → null（清空后重复保存不产生多余 patch）", [[{ name: "X", data: { description: "", tags: ["主线"] } }, { name: "X", description: "", tagsInput: "主线" }, null], [{ name: "X", data: { description: "", tags: [] } }, { name: "X", description: "", tagsInput: "" }, null]]],
+  ];
+  it.each(cases)("%s", (_title, list) => {
+    for (const [base, form, expected] of list) expect(buildEventDetailPatch(base, form)).toEqual(expected);
   });
 });
