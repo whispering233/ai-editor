@@ -45,6 +45,13 @@ const sampleConfig: ProjectConfig = {
   updatedAt: "2026-08-01T10:00:00Z",
 };
 
+const emptyTree = { id: "root" as const, type: "root" as const, schemaVersion: 1, children: [] };
+
+type OpenResult = Awaited<ReturnType<typeof apiOpenProject>>;
+function openResult(extra: Partial<OpenResult> = {}): OpenResult {
+  return { id: "proj-1", name: "我的小说", language: "zh", config: sampleConfig, ...extra };
+}
+
 afterEach(() => {
   vi.clearAllMocks();
   useProjectStore.setState(useProjectStore.getInitialState(), true);
@@ -102,8 +109,6 @@ describe("loadConfig 在途复用（多调用点并发 → 只发一次请求，
 });
 
 describe("loadOutline 的 withMetadata 口径（统计按页开启）", () => {
-  const emptyTree = { id: "root" as const, type: "root" as const, schemaVersion: 1, children: [] };
-
   it("默认不带统计：getOutline({withMetadata:false}) + 标记落 false", async () => {
     mocked.getOutline.mockResolvedValue(emptyTree);
     await useProjectStore.getState().loadOutline();
@@ -233,46 +238,22 @@ describe("patchChapterMetadata（保存后不可变补丁，不重拉大纲）",
 
 describe("openProjectAt（打开项目 + rebuilt 提示）", () => {
   it("成功 → config 更新 + loadOutline 拉取", async () => {
-    mocked.openProject.mockResolvedValue({
-      id: "proj-1",
-      name: "我的小说",
-      language: "zh",
-      config: sampleConfig,
-    });
-    mocked.getOutline.mockResolvedValue({
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [],
-    });
+    mocked.openProject.mockResolvedValue(openResult());
+    mocked.getOutline.mockResolvedValue(emptyTree);
     await useProjectStore.getState().openProjectAt("/tmp/p");
     expect(useProjectStore.getState().config).toEqual(sampleConfig);
     expect(mocked.getOutline).toHaveBeenCalledTimes(1);
   });
 
   it("rebuilt=true → toast 提示（含 fromVersion）", async () => {
-    mocked.openProject.mockResolvedValue({
-      id: "proj-1",
-      name: "我的小说",
-      language: "zh",
-      config: sampleConfig,
-      rebuilt: true,
-      fromVersion: 0,
-    });
+    mocked.openProject.mockResolvedValue(openResult({ rebuilt: true, fromVersion: 0 }));
     await useProjectStore.getState().openProjectAt("/tmp/p");
     expect(useUiStore.getState().toast?.text).toContain("已按新版本重建");
     expect(useUiStore.getState().toast?.text).toContain("v0");
   });
 
   it("migrated=true → toast 提示（前向迁移自动升级，含 fromVersion；与 rebuilt 互斥）", async () => {
-    mocked.openProject.mockResolvedValue({
-      id: "proj-1",
-      name: "我的小说",
-      language: "zh",
-      config: sampleConfig,
-      migrated: true,
-      fromVersion: 0,
-    });
+    mocked.openProject.mockResolvedValue(openResult({ migrated: true, fromVersion: 0 }));
     await useProjectStore.getState().openProjectAt("/tmp/p");
     expect(useUiStore.getState().toast?.text).toContain("已自动升级");
     expect(useUiStore.getState().toast?.text).toContain("v0");
@@ -280,12 +261,7 @@ describe("openProjectAt（打开项目 + rebuilt 提示）", () => {
   });
 
   it("rebuilt 未返回 → 无 toast", async () => {
-    mocked.openProject.mockResolvedValue({
-      id: "proj-1",
-      name: "我的小说",
-      language: "zh",
-      config: sampleConfig,
-    });
+    mocked.openProject.mockResolvedValue(openResult());
     await useProjectStore.getState().openProjectAt("/tmp/p");
     expect(useUiStore.getState().toast).toBeNull();
   });
@@ -294,18 +270,8 @@ describe("openProjectAt（打开项目 + rebuilt 提示）", () => {
 describe("createProjectAt / closeProject", () => {
   it("create → open 顺序调用（create 不打开项目）", async () => {
     mocked.createProject.mockResolvedValue({ id: "proj-1", path: "/tmp/p", created: true });
-    mocked.openProject.mockResolvedValue({
-      id: "proj-1",
-      name: "我的小说",
-      language: "zh",
-      config: sampleConfig,
-    });
-    mocked.getOutline.mockResolvedValue({
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [],
-    });
+    mocked.openProject.mockResolvedValue(openResult());
+    mocked.getOutline.mockResolvedValue(emptyTree);
     await useProjectStore
       .getState()
       .createProjectAt("/tmp/p", { name: "我的小说", language: "zh" });
@@ -330,18 +296,10 @@ describe("createProjectAt / closeProject", () => {
       path: "/root/practice/江南",
       created: true,
     });
-    mocked.openProject.mockResolvedValue({
-      id: "proj-p",
-      name: "江南",
-      language: "zh",
-      config: practiceConfig,
-    });
-    mocked.getOutline.mockResolvedValue({
-      id: "root",
-      type: "root",
-      schemaVersion: 1,
-      children: [],
-    });
+    mocked.openProject.mockResolvedValue(
+      openResult({ id: "proj-p", name: "江南", config: practiceConfig }),
+    );
+    mocked.getOutline.mockResolvedValue(emptyTree);
     await useProjectStore.getState().createProjectAt("/root/practice/江南", {
       name: "江南",
       language: "zh",
@@ -359,10 +317,7 @@ describe("createProjectAt / closeProject", () => {
   });
 
   it("close → 清空 config/outline", async () => {
-    useProjectStore.setState({
-      config: sampleConfig,
-      outline: { id: "root", type: "root", schemaVersion: 1, children: [] },
-    });
+    useProjectStore.setState({ config: sampleConfig, outline: emptyTree });
     mocked.closeProject.mockResolvedValue({ saved: true });
     await useProjectStore.getState().closeProject();
     const s = useProjectStore.getState();

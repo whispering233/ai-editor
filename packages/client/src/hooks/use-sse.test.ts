@@ -23,6 +23,17 @@ function mockSseResponse(stream: ReadableStream<Uint8Array>, status = 200) {
   );
 }
 
+async function collectSse(
+  chunks: string[],
+  extra: Partial<Parameters<typeof fetchSSE>[1]> = {},
+): Promise<Array<[string, unknown]>> {
+  mockSseResponse(streamOf(chunks));
+  const events: Array<[string, unknown]> = [];
+  fetchSSE("/api/v1/chat", { onEvent: (e, d) => events.push([e, d]), ...extra });
+  await flush();
+  return events;
+}
+
 const flush = () => new Promise<void>((r) => setTimeout(r, 0));
 
 afterEach(() => {
@@ -77,67 +88,51 @@ describe("parseSSEFrame（单帧解析）", () => {
 
 describe("fetchSSE（流式分发）", () => {
   it("跨 chunk 分片的 data: 行正确拼接", async () => {
-    mockSseResponse(streamOf(['event: text\ndata: {"delta":"你好', '世界"}\n\n']));
-    const events: Array<[string, unknown]> = [];
-    fetchSSE("/api/v1/chat", { onEvent: (e, d) => events.push([e, d]) });
-    await flush();
-    expect(events).toEqual([["text", { delta: "你好世界" }]]);
+    expect(await collectSse(['event: text\ndata: {"delta":"你好', '世界"}\n\n'])).toEqual([
+      ["text", { delta: "你好世界" }],
+    ]);
   });
 
   it("多行 data: 合并为 \\n 拼接（非 JSON 按原文字符串透传）", async () => {
-    mockSseResponse(streamOf(["data: line1\ndata: line2\n\n"]));
-    const events: Array<[string, unknown]> = [];
-    fetchSSE("/api/v1/chat", { onEvent: (e, d) => events.push([e, d]) });
-    await flush();
-    expect(events).toEqual([["message", "line1\nline2"]]);
+    expect(await collectSse(["data: line1\ndata: line2\n\n"])).toEqual([
+      ["message", "line1\nline2"],
+    ]);
   });
 
   it("注释行跳过、只分发真实事件", async () => {
-    mockSseResponse(streamOf([": keep-alive comment\nevent: ping\ndata: {}\n\n"]));
-    const events: Array<[string, unknown]> = [];
-    fetchSSE("/api/v1/chat", { onEvent: (e, d) => events.push([e, d]) });
-    await flush();
-    expect(events).toEqual([["ping", {}]]);
+    expect(await collectSse([": keep-alive comment\nevent: ping\ndata: {}\n\n"])).toEqual([
+      ["ping", {}],
+    ]);
   });
 
   it("[DONE] 哨兵终止解析，后续帧不再分发", async () => {
-    mockSseResponse(
-      streamOf([
+    let ended = false;
+    const events = await collectSse(
+      [
         'event: text\ndata: {"delta":"a"}\n\n',
         "data: [DONE]\n\n",
         'event: text\ndata: {"delta":"b"}\n\n',
-      ]),
+      ],
+      { onEnd: () => (ended = true) },
     );
-    const events: Array<[string, unknown]> = [];
-    let ended = false;
-    fetchSSE("/api/v1/chat", {
-      onEvent: (e, d) => events.push([e, d]),
-      onEnd: () => (ended = true),
-    });
-    await flush();
     expect(events).toEqual([["text", { delta: "a" }]]);
     expect(ended).toBe(true);
   });
 
   it("error 事件透传并终止解析", async () => {
-    mockSseResponse(
-      streamOf([
-        'event: error\ndata: {"code":"CHAT_BUSY","message":"当前项目已有在途对话流"}\n\n',
-        'event: message_update\ndata: {"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"x"}}\n\n',
-      ]),
-    );
-    const events: Array<[string, unknown]> = [];
-    fetchSSE("/api/v1/chat", { onEvent: (e, d) => events.push([e, d]) });
-    await flush();
-    expect(events).toEqual([["error", { code: "CHAT_BUSY", message: "当前项目已有在途对话流" }]]);
+    const events = await collectSse([
+      'event: error\ndata: {"code":"CHAT_BUSY","message":"当前项目已有在途对话流"}\n\n',
+      'event: message_update\ndata: {"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"x"}}\n\n',
+    ]);
+    expect(events).toEqual([
+      ["error", { code: "CHAT_BUSY", message: "当前项目已有在途对话流" }],
+    ]);
   });
 
   it("EOF 无结尾空行时 flush 残余帧", async () => {
-    mockSseResponse(streamOf(['event: session\ndata: {"session_id":"s1"}']));
-    const events: Array<[string, unknown]> = [];
-    fetchSSE("/api/v1/chat", { onEvent: (e, d) => events.push([e, d]) });
-    await flush();
-    expect(events).toEqual([["session", { session_id: "s1" }]]);
+    expect(await collectSse(['event: session\ndata: {"session_id":"s1"}'])).toEqual([
+      ["session", { session_id: "s1" }],
+    ]);
   });
 
   it("非 2xx 响应透传 REST 错误包裹为 error 事件", async () => {

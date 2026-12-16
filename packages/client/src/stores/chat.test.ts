@@ -95,6 +95,14 @@ const seedProposals = (...proposalIds: string[]) => {
   });
 };
 
+const sendWithProposals = (...proposalIds: string[]) => {
+  useChatStore.setState({ currentSessionId: "sess-1" });
+  useChatStore.getState().sendMessage("你好");
+  seedProposals(...proposalIds);
+};
+
+const historyMessages = () => [{ id: "m1", role: "user" as const, content: "历史", createdAt: "t" }];
+
 const sampleUsage = {
   input: 1200,
   output: 300,
@@ -257,7 +265,7 @@ describe("loadMessages（会话历史恢复）", () => {
     useChatStore.setState({ usage: sampleUsage, speed: sampleSpeed });
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",
-      messages: [{ id: "m1", role: "user", content: "历史", createdAt: "t" }],
+      messages: historyMessages(),
       usage: { ...sampleUsage, cost: 0.5, cacheHitRate: 0.4 },
     });
     await useChatStore.getState().loadMessages("sess-1");
@@ -286,7 +294,7 @@ describe("loadMessages（会话历史恢复）", () => {
     useChatStore.setState({ contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 } });
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",
-      messages: [{ id: "m1", role: "user", content: "历史", createdAt: "t" }],
+      messages: historyMessages(),
       contextUsage: { tokens: null, percent: null, contextWindow: 1_000_000 },
     });
     await useChatStore.getState().loadMessages("sess-1");
@@ -367,6 +375,13 @@ describe("分支浏览 / 从旧分支继续（2026-12）", () => {
     ],
   });
 
+  const seedEditMessages = () => {
+    useChatStore.setState({
+      currentSessionId: "sess-1",
+      messages: [makeUser("u1", "旧问题"), makeAssistant("a1", "旧回答")],
+    });
+  };
+
   beforeEach(() => {
     mocked.listSessions.mockResolvedValue([]);
   });
@@ -423,21 +438,15 @@ describe("分支浏览 / 从旧分支继续（2026-12）", () => {
   });
 
   it("普通问答 agent_end 不拉分支元数据；stopStreaming 只在分支动作后拉一次", async () => {
-    useChatStore.setState({
-      currentSessionId: "sess-1",
-      messages: [makeUser("u1", "旧问题"), makeAssistant("a1", "旧回答")],
-    });
+    seedEditMessages();
     useChatStore.getState().sendMessage("普通提问");
     sseOptions().onEvent("agent_end", {});
     await Promise.resolve();
     expect(mocked.getSessionBranches).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
-    useChatStore.setState({
-      streaming: false,
-      currentSessionId: "sess-1",
-      messages: [makeUser("u1", "旧问题"), makeAssistant("a1", "旧回答")],
-    });
+    seedEditMessages();
+    useChatStore.setState({ streaming: false });
     mocked.listSessions.mockResolvedValue([]);
     useChatStore.getState().regenerateLast();
     useChatStore.getState().stopStreaming();
@@ -445,10 +454,7 @@ describe("分支浏览 / 从旧分支继续（2026-12）", () => {
   });
 
   it("编辑重发 → 最后一条 branchPoint 的展示 id 对齐到乐观 user 气泡", async () => {
-    useChatStore.setState({
-      currentSessionId: "sess-1",
-      messages: [makeUser("u1", "旧问题"), makeAssistant("a1", "旧回答")],
-    });
+    seedEditMessages();
     mocked.getSessionBranches.mockResolvedValue({
       leafId: "a2",
       activeLeafId: "a2",
@@ -464,10 +470,7 @@ describe("分支浏览 / 从旧分支继续（2026-12）", () => {
   });
 
   it("重新生成 → 保留的 user 气泡 id 对齐到服务端新 user 分支点", async () => {
-    useChatStore.setState({
-      currentSessionId: "sess-1",
-      messages: [makeUser("u1", "旧问题"), makeAssistant("a1", "旧回答")],
-    });
+    seedEditMessages();
     mocked.getSessionBranches.mockResolvedValue({
       leafId: "a2",
       activeLeafId: "a2",
@@ -511,7 +514,7 @@ describe("setCurrentSession / newSession / clearSessions（选择即恢复历史
   it("setCurrentSession 设置当前会话并自动加载历史；newSession 重置为 null 并清空消息", async () => {
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",
-      messages: [{ id: "m1", role: "user", content: "历史", createdAt: "t" }],
+      messages: historyMessages(),
     });
     useChatStore.getState().setCurrentSession("sess-1");
     expect(useChatStore.getState().currentSessionId).toBe("sess-1");
@@ -577,7 +580,7 @@ describe("setCurrentSession / newSession / clearSessions（选择即恢复历史
   it("同 id 重复点击 → 直接返回：不重载历史、不清 focusContext（避免闪屏）", async () => {
     mocked.getSessionMessages.mockResolvedValue({
       sessionId: "sess-1",
-      messages: [{ id: "m1", role: "user", content: "历史", createdAt: "t" }],
+      messages: historyMessages(),
     });
     useChatStore.getState().setCurrentSession("sess-1");
     await vi.waitFor(() => expect(useChatStore.getState().messages).toHaveLength(1));
@@ -1217,9 +1220,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   it("YOLO 开 + 正常结束（无 stopReason）→ 自动确认本轮全部 pending，只刷新一次", async () => {
     mocked.readYoloPreference.mockReturnValue(true);
     mocked.confirmProposal.mockResolvedValue({ confirmed: true, result: undefined });
-    useChatStore.setState({ currentSessionId: "sess-1" });
-    useChatStore.getState().sendMessage("你好");
-    seedProposals("p1", "p2");
+    sendWithProposals("p1", "p2");
     sseOptions().onEvent("agent_end", {});
     await vi.waitFor(() =>
       expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
@@ -1234,27 +1235,21 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
 
   it("YOLO 开但 stopReason=error → 不自动确认", () => {
     mocked.readYoloPreference.mockReturnValue(true);
-    useChatStore.setState({ currentSessionId: "sess-1" });
-    useChatStore.getState().sendMessage("你好");
-    useChatStore.setState({ proposals: [makeProposal({ proposalId: "p1" })] });
+    sendWithProposals("p1");
     sseOptions().onEvent("agent_end", { stopReason: "error", errorMessage: "429" });
     expect(mocked.confirmProposal).not.toHaveBeenCalled();
   });
 
   it("YOLO 开但 stopReason=aborted → 不自动确认", () => {
     mocked.readYoloPreference.mockReturnValue(true);
-    useChatStore.setState({ currentSessionId: "sess-1" });
-    useChatStore.getState().sendMessage("你好");
-    useChatStore.setState({ proposals: [makeProposal({ proposalId: "p1" })] });
+    sendWithProposals("p1");
     sseOptions().onEvent("agent_end", { stopReason: "aborted" });
     expect(mocked.confirmProposal).not.toHaveBeenCalled();
   });
 
   it("YOLO 关 + 正常结束 → 不自动确认", () => {
     mocked.readYoloPreference.mockReturnValue(false);
-    useChatStore.setState({ currentSessionId: "sess-1" });
-    useChatStore.getState().sendMessage("你好");
-    useChatStore.setState({ proposals: [makeProposal({ proposalId: "p1" })] });
+    sendWithProposals("p1");
     sseOptions().onEvent("agent_end", {});
     expect(mocked.confirmProposal).not.toHaveBeenCalled();
   });

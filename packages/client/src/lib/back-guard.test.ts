@@ -40,6 +40,15 @@ function pendingConfirm() {
 
 const settle = () => new Promise((r) => setTimeout(r, 0));
 
+function sentinelGuard() {
+  const fake = fakeHistory();
+  const { confirm, answer } = pendingConfirm();
+  const guard = createBackGuard(fake.history, confirm);
+  guard.setDirty(true);
+  fake.calls.length = 0;
+  return { ...fake, confirm, answer, guard };
+}
+
 describe("哨兵挂载", () => {
   it("不脏不挂；变脏挂一条；重复变脏不重复挂", () => {
     const { calls, history } = fakeHistory();
@@ -67,11 +76,7 @@ describe("popstate", () => {
   });
 
   it("有哨兵 + 取消：重新 push 一条复位，不真正后退", async () => {
-    const { calls, history } = fakeHistory();
-    const { confirm, answer } = pendingConfirm();
-    const guard = createBackGuard(history, confirm);
-    guard.setDirty(true);
-    calls.length = 0;
+    const { calls, confirm, answer, guard } = sentinelGuard();
 
     guard.handlePopState();
     expect(confirm).toHaveBeenCalledTimes(1);
@@ -82,11 +87,7 @@ describe("popstate", () => {
   });
 
   it("有哨兵 + 确认：真正 back 一次；紧接着的回声 popstate 不再弹框", async () => {
-    const { calls, history } = fakeHistory();
-    const { confirm, answer } = pendingConfirm();
-    const guard = createBackGuard(history, confirm);
-    guard.setDirty(true);
-    calls.length = 0;
+    const { calls, confirm, answer, guard } = sentinelGuard();
 
     guard.handlePopState();
     answer(true);
@@ -100,11 +101,7 @@ describe("popstate", () => {
   });
 
   it("在途期间再按后退：不叠第二个确认框，确认落地后也不再 back（浏览器已退一格）", async () => {
-    const { calls, history } = fakeHistory();
-    const { confirm, answer } = pendingConfirm();
-    const guard = createBackGuard(history, confirm);
-    guard.setDirty(true);
-    calls.length = 0;
+    const { calls, confirm, answer, guard } = sentinelGuard();
 
     guard.handlePopState();
     guard.handlePopState();
@@ -116,11 +113,7 @@ describe("popstate", () => {
   });
 
   it("fragment 导航的 popstate（URL 已变）：不确认、不消费哨兵、不动历史", async () => {
-    const { calls, history, navigateTo, backToSentinel } = fakeHistory();
-    const { confirm } = pendingConfirm();
-    const guard = createBackGuard(history, confirm);
-    guard.setDirty(true);
-    calls.length = 0;
+    const { calls, navigateTo, backToSentinel, confirm, guard } = sentinelGuard();
 
     navigateTo("http://x/#/writing");
     guard.handlePopState();
@@ -135,11 +128,7 @@ describe("popstate", () => {
   });
 
   it("在途期间又退一格（URL 已变）：仍记 stale，确认落地后不再 back", async () => {
-    const { calls, history, navigateTo } = fakeHistory();
-    const { confirm, answer } = pendingConfirm();
-    const guard = createBackGuard(history, confirm);
-    guard.setDirty(true);
-    calls.length = 0;
+    const { calls, navigateTo, confirm, answer, guard } = sentinelGuard();
 
     guard.handlePopState();
     navigateTo("http://x/#/previous");
@@ -152,11 +141,7 @@ describe("popstate", () => {
   });
 
   it("在途期间再按后退 + 取消：仍复位哨兵（取消路径不受 stale 影响）", async () => {
-    const { calls, history } = fakeHistory();
-    const { confirm, answer } = pendingConfirm();
-    const guard = createBackGuard(history, confirm);
-    guard.setDirty(true);
-    calls.length = 0;
+    const { calls, answer, guard } = sentinelGuard();
 
     guard.handlePopState();
     guard.handlePopState();

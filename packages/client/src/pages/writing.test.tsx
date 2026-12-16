@@ -34,25 +34,22 @@ const volume = (id: string, title: string, children: OutlineChapter[]): OutlineV
   children,
 });
 
-const OUTLINE: OutlineTree = {
+const tree = (children: OutlineTree["children"]): OutlineTree => ({
   id: "root",
   type: "root",
   schemaVersion: 1,
-  children: [
-    volume("vol-1", "第一卷", [
-      chapter("ch-1", "雪夜出走", { textLength: 1200 }),
-      chapter("ch-2", "旧盟友"),
-    ]),
-    volume("vol-2", "第二卷", [chapter("ch-3", "入城")]),
-  ],
-};
+  children,
+});
 
-const EMPTY_OUTLINE: OutlineTree = {
-  id: "root",
-  type: "root",
-  schemaVersion: 1,
-  children: [],
-};
+const OUTLINE = tree([
+  volume("vol-1", "第一卷", [
+    chapter("ch-1", "雪夜出走", { textLength: 1200 }),
+    chapter("ch-2", "旧盟友"),
+  ]),
+  volume("vol-2", "第二卷", [chapter("ch-3", "入城")]),
+]);
+
+const EMPTY_OUTLINE = tree([]);
 
 const CONFIG: ProjectConfig = {
   id: "p-1",
@@ -99,6 +96,16 @@ function render({
   });
   Object.assign(useUiStore.getInitialState(), { focusMode });
   return renderToString(<Writing chapterId={chapterId} />).replace(/<!--[^>]*-->/g, "");
+}
+
+function stubRailStorage(layout: { width: number; collapsed: boolean; detailCollapsed?: boolean }) {
+  vi.stubGlobal("window", {
+    localStorage: {
+      getItem: (key: string) =>
+        key === "ai-editor:writing-rail" ? JSON.stringify(layout) : null,
+      setItem: () => {},
+    },
+  });
 }
 
 beforeEach(() => {
@@ -165,14 +172,7 @@ describe("写作页 · 桌面（rail + 正文列）", () => {
   });
 
   it("只有 0 章卷：卷行存在但没有章行，仍走无章空态（不误判为「有章待选」）", () => {
-    const html = render({
-      outline: {
-        id: "root",
-        type: "root",
-        schemaVersion: 1,
-        children: [volume("vol-empty", "空卷", [])],
-      },
-    });
+    const html = render({ outline: tree([volume("vol-empty", "空卷", [])]) });
     expect(html).toContain("还没有章节");
     expect(html).toContain("去大纲新建第一卷");
     expect(html).not.toContain("从左侧选择一章开始写作");
@@ -198,17 +198,12 @@ describe("写作页 · 桌面（rail + 正文列）", () => {
 describe("写作页 · 最近导航（`#/writing` 无 id）", () => {
   it("有保存过的正文（documentUpdatedAt）：解析出目标 → 正文列骨架，不闪空态", () => {
     const html = render({
-      outline: {
-        id: "root",
-        type: "root",
-        schemaVersion: 1,
-        children: [
-          volume("vol-1", "第一卷", [
-            chapter("ch-1", "雪夜出走", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
-            chapter("ch-2", "旧盟友", { documentUpdatedAt: "2026-11-02T10:00:00Z" }),
-          ]),
-        ],
-      },
+      outline: tree([
+        volume("vol-1", "第一卷", [
+          chapter("ch-1", "雪夜出走", { documentUpdatedAt: "2026-11-01T10:00:00Z" }),
+          chapter("ch-2", "旧盟友", { documentUpdatedAt: "2026-11-02T10:00:00Z" }),
+        ]),
+      ]),
     });
     expect(html).toContain("animate-pulse");
     expect(html).not.toContain("从左侧选择一章开始写作");
@@ -263,20 +258,6 @@ describe("写作页 · 窄屏两级互斥（<1024px）", () => {
 });
 
 describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
-  function stubRailStorage(layout: {
-    width: number;
-    collapsed: boolean;
-    detailCollapsed?: boolean;
-  }) {
-    vi.stubGlobal("window", {
-      localStorage: {
-        getItem: (key: string) =>
-          key === "ai-editor:writing-rail" ? JSON.stringify(layout) : null,
-        setItem: () => {},
-      },
-    });
-  }
-
   it("持久化宽度生效（内联 width 覆盖默认）", () => {
     stubRailStorage({ width: 333, collapsed: false });
     const html = render();
@@ -319,20 +300,6 @@ describe("写作页 · 卷章导航栏宽度与收起（2b）", () => {
 });
 
 describe("写作页 · 右侧详情收起（设计：`writing-page`「宽度与收起」）", () => {
-  function stubRailStorage(layout: {
-    width: number;
-    collapsed: boolean;
-    detailCollapsed?: boolean;
-  }) {
-    vi.stubGlobal("window", {
-      localStorage: {
-        getItem: (key: string) =>
-          key === "ai-editor:writing-rail" ? JSON.stringify(layout) : null,
-        setItem: () => {},
-      },
-    });
-  }
-
   it("两栏都开：右钮在正文页头动作组末尾（左钮在 rail 页头、右钮在正文页头，各在最外端）", () => {
     stubRailStorage({ width: 333, collapsed: false, detailCollapsed: false });
     const html = render({ chapterId: "ch-1" });

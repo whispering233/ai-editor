@@ -54,6 +54,9 @@ function tree(children: OutlineTree["children"]): OutlineTree {
   return { id: "root", type: "root", schemaVersion: 1, children };
 }
 
+const volumeRow = (id: string, label: string, title: string, chapterCount: number) => ({ kind: "volume" as const, id, label, title, chapterCount });
+const chapterRow = (id: string, title: string, label: string, volumeId: string, textLength = 0) => ({ kind: "chapter" as const, id, label, title, textLength, volumeId });
+
 describe("buildWritingRailRows", () => {
   it("null 树 / 空树 → 空行", () => {
     expect(buildWritingRailRows(null)).toEqual([]);
@@ -66,32 +69,11 @@ describe("buildWritingRailRows", () => {
       volume("vol-2", "第二卷", [chapter("ch-3", "入城", { textLength: 500 })]),
     ]);
     expect(buildWritingRailRows(outline)).toEqual([
-      { kind: "volume", id: "vol-1", label: "第1卷", title: "第一卷", chapterCount: 2 },
-      {
-        kind: "chapter",
-        id: "ch-1",
-        label: "第1章",
-        title: "雪夜出走",
-        textLength: 1200,
-        volumeId: "vol-1",
-      },
-      {
-        kind: "chapter",
-        id: "ch-2",
-        label: "第2章",
-        title: "旧盟友",
-        textLength: 0,
-        volumeId: "vol-1",
-      },
-      { kind: "volume", id: "vol-2", label: "第2卷", title: "第二卷", chapterCount: 1 },
-      {
-        kind: "chapter",
-        id: "ch-3",
-        label: "第3章",
-        title: "入城",
-        textLength: 500,
-        volumeId: "vol-2",
-      },
+      volumeRow("vol-1", "第1卷", "第一卷", 2),
+      chapterRow("ch-1", "雪夜出走", "第1章", "vol-1", 1200),
+      chapterRow("ch-2", "旧盟友", "第2章", "vol-1"),
+      volumeRow("vol-2", "第2卷", "第二卷", 1),
+      chapterRow("ch-3", "入城", "第3章", "vol-2", 500),
     ]);
   });
 
@@ -128,8 +110,8 @@ describe("buildWritingRailRows", () => {
       volume("vol-2", "删空卷", [chapter("ch-1", "已删章", { deleted: true })]),
     ]);
     expect(buildWritingRailRows(outline)).toEqual([
-      { kind: "volume", id: "vol-1", label: "第1卷", title: "空卷", chapterCount: 0 },
-      { kind: "volume", id: "vol-2", label: "第2卷", title: "删空卷", chapterCount: 0 },
+      volumeRow("vol-1", "第1卷", "空卷", 0),
+      volumeRow("vol-2", "第2卷", "删空卷", 0),
     ]);
   });
 
@@ -143,23 +125,9 @@ describe("buildWritingRailRows", () => {
       volume("vol-2", "删掉的卷", [chapter("ch-4", "不该出现")], true),
     ]);
     expect(buildWritingRailRows(outline)).toEqual([
-      { kind: "volume", id: "vol-1", label: "第1卷", title: "第一卷", chapterCount: 2 },
-      {
-        kind: "chapter",
-        id: "ch-1",
-        label: "第1章",
-        title: "雪夜出走",
-        textLength: 0,
-        volumeId: "vol-1",
-      },
-      {
-        kind: "chapter",
-        id: "ch-3",
-        label: "第2章",
-        title: "入城",
-        textLength: 0,
-        volumeId: "vol-1",
-      },
+      volumeRow("vol-1", "第1卷", "第一卷", 2),
+      chapterRow("ch-1", "雪夜出走", "第1章", "vol-1"),
+      chapterRow("ch-3", "入城", "第2章", "vol-1"),
     ]);
   });
 });

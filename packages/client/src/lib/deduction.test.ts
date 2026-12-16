@@ -31,23 +31,12 @@ const TREE: DeductionTreeLike = {
 describe("toggledDeductionNodes（提交基底 = 可见标记，防失效 id 锁死）", () => {
   const RAW_WITH_STALE = ["ch-1", "ch-2"];
   const TREE_WITH_DELETED: DeductionTreeLike = {
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        children: [
-          { id: "ch-1", type: "chapter", title: "软删章", deleted: true },
-          { id: "ch-2", type: "chapter", title: "旧盟友" },
-        ],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "第二卷",
-        children: [{ id: "ch-3", type: "chapter", title: "入城" }],
-      },
-    ],
+    children: TREE.children.map((node) => ({
+      ...node,
+      children: node.children?.map((child) =>
+        child.id === "ch-1" ? { ...child, title: "软删章", deleted: true } : child,
+      ),
+    })),
   };
 
   it("新增标记：输出不含失效 id（盘上收敛为可见标记 + 新标记）", () => {

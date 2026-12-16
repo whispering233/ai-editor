@@ -30,6 +30,12 @@ function recorder() {
   return log;
 }
 
+const logFind = (log: ReturnType<typeof recorder>, found: boolean): SaveReferenceDeps["findExisting"] => async (url) => { log.findExisting.push(url); return found; };
+const logConfirm = (log: ReturnType<typeof recorder>, answer: boolean): SaveReferenceDeps["confirm"] => async (options) => { log.confirm.push(options); return answer; };
+const logCreate = (log: ReturnType<typeof recorder>, id = "ref-1"): SaveReferenceDeps["create"] => async (draft) => { log.create.push(draft); return { id }; };
+const logToast = (log: ReturnType<typeof recorder>): SaveReferenceDeps["toast"] => (text, kind) => { log.toast.push({ text, ...(kind === undefined ? {} : { kind }) }); };
+const logNotify = (log: ReturnType<typeof recorder>): SaveReferenceDeps["notifyDataChanged"] => () => { log.notify += 1; };
+
 describe("referenceDraftFromCard · 载荷投影", () => {
   it("有摘要：分类 material + 来源 = 卡片 url + 正文 = 摘要的段落块数组 JSON 字符串", () => {
     const draft = referenceDraftFromCard(card);
@@ -66,20 +72,10 @@ describe("saveReferenceFromCard · 判重与写入", () => {
     await saveReferenceFromCard(
       { ...card, url: "https://www.example.com/a/#片段" },
       makeDeps({
-        findExisting: async (url) => {
-          log.findExisting.push(url);
-          return false;
-        },
-        create: async (draft) => {
-          log.create.push(draft);
-          return { id: "ref-1" };
-        },
-        toast: (text, kind) => {
-          log.toast.push({ text, ...(kind === undefined ? {} : { kind }) });
-        },
-        notifyDataChanged: () => {
-          log.notify += 1;
-        },
+        findExisting: logFind(log, false),
+        create: logCreate(log),
+        toast: logToast(log),
+        notifyDataChanged: logNotify(log),
       }),
     );
 
@@ -95,18 +91,9 @@ describe("saveReferenceFromCard · 判重与写入", () => {
     await saveReferenceFromCard(
       { url: "#只有片段", title: "无来源的资料" },
       makeDeps({
-        findExisting: async (url) => {
-          log.findExisting.push(url);
-          return true;
-        },
-        confirm: async (options) => {
-          log.confirm.push(options);
-          return false;
-        },
-        create: async (draft) => {
-          log.create.push(draft);
-          return { id: "ref-1" };
-        },
+        findExisting: logFind(log, true),
+        confirm: logConfirm(log, false),
+        create: logCreate(log),
       }),
     );
 
@@ -120,21 +107,10 @@ describe("saveReferenceFromCard · 判重与写入", () => {
     await saveReferenceFromCard(
       card,
       makeDeps({
-        findExisting: async (url) => {
-          log.findExisting.push(url);
-          return true;
-        },
-        confirm: async (options) => {
-          log.confirm.push(options);
-          return false;
-        },
-        create: async (draft) => {
-          log.create.push(draft);
-          return { id: "ref-1" };
-        },
-        notifyDataChanged: () => {
-          log.notify += 1;
-        },
+        findExisting: logFind(log, true),
+        confirm: logConfirm(log, false),
+        create: logCreate(log),
+        notifyDataChanged: logNotify(log),
       }),
     );
 
@@ -149,18 +125,10 @@ describe("saveReferenceFromCard · 判重与写入", () => {
     await saveReferenceFromCard(
       card,
       makeDeps({
-        findExisting: async (url) => {
-          log.findExisting.push(url);
-          return true;
-        },
+        findExisting: logFind(log, true),
         confirm: async () => true,
-        create: async (draft) => {
-          log.create.push(draft);
-          return { id: "ref-2" };
-        },
-        notifyDataChanged: () => {
-          log.notify += 1;
-        },
+        create: logCreate(log, "ref-2"),
+        notifyDataChanged: logNotify(log),
       }),
     );
 
@@ -176,12 +144,8 @@ describe("saveReferenceFromCard · 判重与写入", () => {
         create: async () => {
           throw new Error("项目未打开");
         },
-        toast: (text, kind) => {
-          log.toast.push({ text, ...(kind === undefined ? {} : { kind }) });
-        },
-        notifyDataChanged: () => {
-          log.notify += 1;
-        },
+        toast: logToast(log),
+        notifyDataChanged: logNotify(log),
       }),
     );
 
@@ -197,13 +161,8 @@ describe("saveReferenceFromCard · 判重与写入", () => {
         findExisting: async () => {
           throw "boom";
         },
-        create: async (draft) => {
-          log.create.push(draft);
-          return { id: "ref-3" };
-        },
-        toast: (text, kind) => {
-          log.toast.push({ text, ...(kind === undefined ? {} : { kind }) });
-        },
+        create: logCreate(log, "ref-3"),
+        toast: logToast(log),
       }),
     );
 
