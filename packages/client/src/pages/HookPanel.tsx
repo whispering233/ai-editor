@@ -67,6 +67,24 @@ function isTerminal(status: unknown): boolean {
   return status === "resolved" || status === "abandoned";
 }
 
+function useDialogSubmit(fallback: string) {
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  async function run<T>(task: () => Promise<T>): Promise<T | false> {
+    setSubmitting(true);
+    setError(null);
+    try {
+      return await task();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : fallback);
+      return false;
+    } finally {
+      setSubmitting(false);
+    }
+  }
+  return { error, setError, submitting, run };
+}
+
 interface ChainState {
   status: "loading" | "ready" | "error";
   nodes: DepChainNode[];
@@ -120,22 +138,19 @@ export default function HookPanel() {
   const [lifecycleKind, setLifecycleKind] = useState<HookLifecycleKind>("advance");
   const [lifecycleNodeId, setLifecycleNodeId] = useState("");
   const [lifecycleDesc, setLifecycleDesc] = useState("");
-  const [lifecycleError, setLifecycleError] = useState<string | null>(null);
-  const [lifecycleSubmitting, setLifecycleSubmitting] = useState(false);
+  const { error: lifecycleError, setError: setLifecycleError, submitting: lifecycleSubmitting, run: runLifecycle } = useDialogSubmit("操作失败，请重试");
 
   const [editTarget, setEditTarget] = useState<EntityDetailRes | null>(null);
   const [editForm, setEditForm] = useState<Record<string, unknown> | null>(null);
   const editDirty =
     editTarget !== null && editForm !== null && diffData(editTarget.data, editForm) !== null;
-  const [editError, setEditError] = useState<string | null>(null);
-  const [editSaving, setEditSaving] = useState(false);
+  const { error: editError, setError: setEditError, submitting: editSaving, run: runEdit } = useDialogSubmit("保存失败，请重试");
 
   const [createOpen, setCreateOpen] = useState(false);
   const [createName, setCreateName] = useState("");
   const [createData, setCreateData] = useState<Record<string, unknown>>({});
   const [createPlantNodeId, setCreatePlantNodeId] = useState("");
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [createSubmitting, setCreateSubmitting] = useState(false);
+  const { error: createError, setError: setCreateError, submitting: createSubmitting, run: runCreate } = useDialogSubmit("创建失败，请重试");
 
   const [chains, setChains] = useState<Record<string, ChainState>>({});
 
@@ -241,9 +256,7 @@ export default function HookPanel() {
     const detail = lifecycleTarget;
     if (!detail || lifecycleSubmitting) return;
     const kind = lifecycleKind;
-    setLifecycleSubmitting(true);
-    setLifecycleError(null);
-    try {
+    await runLifecycle(async () => {
       if (kind === "abandon") {
         const anchor = anchorNodeForAbandon(config, outline);
         if (anchor === null) {
@@ -270,11 +283,7 @@ export default function HookPanel() {
       useUiStore.getState().showToast(`已${LIFECYCLE_LABEL[kind]}`);
       setLifecycleTarget(null);
       setReloadTick((t) => t + 1);
-    } catch (err) {
-      setLifecycleError(err instanceof ApiError ? err.message : "操作失败，请重试");
-    } finally {
-      setLifecycleSubmitting(false);
-    }
+    });
   }
 
   async function openEdit(hook: EntitySummary) {
@@ -297,19 +306,12 @@ export default function HookPanel() {
       setEditTarget(null);
       return;
     }
-    setEditSaving(true);
-    setEditError(null);
-    try {
+    return runEdit(async () => {
       await updateEntity("hook", editTarget.id, { data: changed });
       useUiStore.getState().showToast("已保存");
       setEditTarget(null);
       setReloadTick((t) => t + 1);
-    } catch (err) {
-      setEditError(err instanceof ApiError ? err.message : "保存失败，请重试");
-      return false;
-    } finally {
-      setEditSaving(false);
-    }
+    });
   }
 
   async function requestCloseEdit(): Promise<void> {
@@ -327,6 +329,14 @@ export default function HookPanel() {
 
   useSaveShortcut(() => handleEditSave(), editTarget !== null);
 
+  function finishCreate() {
+    setCreateOpen(false);
+    setCreateName("");
+    setCreateData({});
+    setCreatePlantNodeId("");
+    setReloadTick((t) => t + 1);
+  }
+
   async function handleCreate(e: FormEvent) {
     e.preventDefault();
     const name = createName.trim();
@@ -334,9 +344,7 @@ export default function HookPanel() {
       setCreateError("请输入名称");
       return;
     }
-    setCreateSubmitting(true);
-    setCreateError(null);
-    try {
+    await runCreate(async () => {
       const res = await createEntity("hook", { name, data: createData });
       if (createPlantNodeId !== "") {
         try {
@@ -348,22 +356,13 @@ export default function HookPanel() {
               `已创建伏笔《${name}》，但埋点关联失败：${plantErr instanceof ApiError ? plantErr.message : "未知错误"}`,
               "error",
             );
-          setCreateOpen(false);
-          setReloadTick((t) => t + 1);
+          finishCreate();
           return;
         }
       }
       useUiStore.getState().showToast(`已创建伏笔《${name}》`);
-      setCreateOpen(false);
-      setCreateName("");
-      setCreateData({});
-      setCreatePlantNodeId("");
-      setReloadTick((t) => t + 1);
-    } catch (err) {
-      setCreateError(err instanceof ApiError ? err.message : "创建失败，请重试");
-    } finally {
-      setCreateSubmitting(false);
-    }
+      finishCreate();
+    });
   }
 
   async function handleDelete(hook: EntitySummary) {

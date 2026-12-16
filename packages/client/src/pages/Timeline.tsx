@@ -242,54 +242,48 @@ export default function Timeline() {
       const tags = parseTagsInput(createForm.tagsInput);
       if (tags.length > 0) data.tags = tags;
       const res = await createEntity("event", { name, data });
-      if (createTimepointId !== null) {
+      const attach = async (relation: () => Promise<unknown>, label: string) => {
         try {
-          await createRelation(buildOccursAtRelationBody(createTimepointId, res.id));
+          await relation();
+          return true;
         } catch (relErr) {
           useUiStore
             .getState()
             .showToast(
-              `已创建事件《${name}》，但挂载到时间点失败：${relErr instanceof ApiError ? relErr.message : "未知错误"}`,
+              `已创建事件《${name}》，但${label}失败：${relErr instanceof ApiError ? relErr.message : "未知错误"}`,
               "error",
             );
-          setCreateOpen(false);
-          setCreateForm(EMPTY_FORM);
-          setCreateTimepointId(null);
-          setCreateNodeId("");
-          setReloadTick((t) => t + 1);
-          return;
+          finishCreateEvent();
+          return false;
         }
+      };
+      if (
+        createTimepointId !== null &&
+        !(await attach(
+          () => createRelation(buildOccursAtRelationBody(createTimepointId, res.id)),
+          "挂载到时间点",
+        ))
+      ) {
+        return;
       }
-      if (createNodeId !== "") {
-        try {
-          await createRelation({
-            source_type: "event",
-            source_id: res.id,
-            target_type: "outline_node",
-            target_id: createNodeId,
-            relation_type: "occurs_in",
-          });
-        } catch (relErr) {
-          useUiStore
-            .getState()
-            .showToast(
-              `已创建事件《${name}》，但节点关联失败：${relErr instanceof ApiError ? relErr.message : "未知错误"}`,
-              "error",
-            );
-          setCreateOpen(false);
-          setCreateForm(EMPTY_FORM);
-          setCreateTimepointId(null);
-          setCreateNodeId("");
-          setReloadTick((t) => t + 1);
-          return;
-        }
+      if (
+        createNodeId !== "" &&
+        !(await attach(
+          () =>
+            createRelation({
+              source_type: "event",
+              source_id: res.id,
+              target_type: "outline_node",
+              target_id: createNodeId,
+              relation_type: "occurs_in",
+            }),
+          "节点关联",
+        ))
+      ) {
+        return;
       }
       useUiStore.getState().showToast(`已创建事件《${name}》`);
-      setCreateOpen(false);
-      setCreateForm(EMPTY_FORM);
-      setCreateTimepointId(null);
-      setCreateNodeId("");
-      setReloadTick((t) => t + 1);
+      finishCreateEvent();
     } catch (err) {
       setCreateError(err instanceof ApiError ? err.message : "创建失败，请重试");
     } finally {
@@ -297,20 +291,28 @@ export default function Timeline() {
     }
   }
 
-  async function handleEditEventName(id: string, name: string) {
+  async function runRename(
+    action: () => Promise<unknown>,
+    successText: string,
+    failPrefix: string,
+  ) {
     try {
-      await updateEntity("event", id, { name });
-      useUiStore.getState().showToast("已保存");
+      await action();
+      useUiStore.getState().showToast(successText);
       setReloadTick((t) => t + 1);
     } catch (err) {
       useUiStore
         .getState()
         .showToast(
-          err instanceof ApiError ? `保存失败：${err.message}` : "保存失败，请重试",
+          err instanceof ApiError ? `${failPrefix}：${err.message}` : `${failPrefix}，请重试`,
           "error",
         );
       throw err;
     }
+  }
+
+  function handleEditEventName(id: string, name: string) {
+    return runRename(() => updateEntity("event", id, { name }), "已保存", "保存失败");
   }
 
   async function handleDelete(target: DeleteTarget) {
@@ -332,15 +334,19 @@ export default function Timeline() {
     }
   }
 
-  async function handleMoveTimepoint(id: string, order: number) {
+  async function runReorder(
+    action: () => Promise<unknown>,
+    successText: string,
+    failPrefix: string,
+  ) {
     try {
-      await moveEntityTimepoint(id, { order });
-      useUiStore.getState().showToast("已调整时间点顺序");
+      await action();
+      useUiStore.getState().showToast(successText);
     } catch (err) {
       useUiStore
         .getState()
         .showToast(
-          err instanceof ApiError ? `排序失败：${err.message}` : "排序失败，请重试",
+          err instanceof ApiError ? `${failPrefix}：${err.message}` : `${failPrefix}，请重试`,
           "error",
         );
     } finally {
@@ -348,57 +354,27 @@ export default function Timeline() {
     }
   }
 
-  async function handleMoveEvent(id: string, order: number) {
-    try {
-      await moveEntityEvent(id, { order });
-      useUiStore.getState().showToast("已调整事件顺序");
-    } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(
-          err instanceof ApiError ? `排序失败：${err.message}` : "排序失败，请重试",
-          "error",
-        );
-    } finally {
-      setReloadTick((t) => t + 1);
-    }
+  function handleMoveTimepoint(id: string, order: number) {
+    return runReorder(() => moveEntityTimepoint(id, { order }), "已调整时间点顺序", "排序失败");
   }
 
-  async function handleMoveEventTo(id: string, timepointId: string | null, order: number) {
-    try {
-      await moveEntityEventTo(id, { timepoint_id: timepointId, order });
-      useUiStore
-        .getState()
-        .showToast(timepointId === null ? "已移至未挂载区" : "已调整事件挂载与顺序");
-    } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(
-          err instanceof ApiError ? `操作失败：${err.message}` : "操作失败，请重试",
-          "error",
-        );
-    } finally {
-      setReloadTick((t) => t + 1);
-    }
+  function handleMoveEvent(id: string, order: number) {
+    return runReorder(() => moveEntityEvent(id, { order }), "已调整事件顺序", "排序失败");
   }
 
-  async function handleRenameTimepoint(id: string, name: string) {
-    try {
-      await updateEntity("timepoint", id, { name });
-      useUiStore.getState().showToast("已重命名");
-      setReloadTick((t) => t + 1);
-    } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(
-          err instanceof ApiError ? `重命名失败：${err.message}` : "重命名失败，请重试",
-          "error",
-        );
-      throw err;
-    }
+  function handleMoveEventTo(id: string, timepointId: string | null, order: number) {
+    return runReorder(
+      () => moveEntityEventTo(id, { timepoint_id: timepointId, order }),
+      timepointId === null ? "已移至未挂载区" : "已调整事件挂载与顺序",
+      "操作失败",
+    );
   }
 
-  function openCreateInTimepoint(timepointId: string) {
+  function handleRenameTimepoint(id: string, name: string) {
+    return runRename(() => updateEntity("timepoint", id, { name }), "已重命名", "重命名失败");
+  }
+
+  function openCreateEvent(timepointId: string | null) {
     setCreateForm(EMPTY_FORM);
     setCreateNodeId("");
     setCreateError(null);
@@ -406,12 +382,12 @@ export default function Timeline() {
     setCreateOpen(true);
   }
 
-  function openCreateEvent() {
+  function finishCreateEvent() {
+    setCreateOpen(false);
     setCreateForm(EMPTY_FORM);
-    setCreateNodeId("");
-    setCreateError(null);
     setCreateTimepointId(null);
-    setCreateOpen(true);
+    setCreateNodeId("");
+    setReloadTick((t) => t + 1);
   }
 
   function handleAiSort() {
@@ -470,7 +446,7 @@ export default function Timeline() {
                   AI 排序
                 </Button>
               </span>
-              <Button onClick={openCreateEvent}>+ 新建事件</Button>
+              <Button onClick={() => openCreateEvent(null)}>+ 新建事件</Button>
               <Button type="primary" onClick={() => setTpCreateOpen(true)}>
                 + 新建时间点
               </Button>
@@ -539,7 +515,7 @@ export default function Timeline() {
               onMoveEvent={handleMoveEvent}
               onMoveEventTo={handleMoveEventTo}
               onRenameTimepoint={handleRenameTimepoint}
-              onAddEventAt={openCreateInTimepoint}
+              onAddEventAt={openCreateEvent}
               onDetailTimepoint={(tp) => navigate(`/timepoints/${tp.id}`)}
               onDetail={(ev) => navigate(`/timeline/${ev.id}`)}
               onEditName={handleEditEventName}

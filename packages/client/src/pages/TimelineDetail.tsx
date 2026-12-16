@@ -184,14 +184,10 @@ export default function TimelineDetail({ id }: { id: string }) {
 
   async function handleDeleteRelation() {
     if (!deleteRelationTarget) return;
-    try {
-      await deleteRelation(deleteRelationTarget.id);
-      useUiStore.getState().showToast("已取消关联");
-      setDeleteRelationTarget(null);
-      await loadDetail();
-    } catch (err) {
-      throw err;
-    }
+    await deleteRelation(deleteRelationTarget.id);
+    useUiStore.getState().showToast("已取消关联");
+    setDeleteRelationTarget(null);
+    await loadDetail();
   }
 
   async function handleDelete() {
