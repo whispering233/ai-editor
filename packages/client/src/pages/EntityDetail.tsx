@@ -425,6 +425,20 @@ export default function EntityDetail({
     );
   }
 
+  const deltaStatus = detail ? (
+    <>
+      <RefChip
+        onClick={() => setDeltaOpen((v) => !v)}
+        title="展开状态预览：计算该实体在任意大纲节点处的累积状态"
+        tone="muted"
+        className="shrink-0"
+      >
+        变更记录 {detail.deltaCount} 条
+      </RefChip>
+      <SaveStatus state={saveState} savedAt={savedAt} />
+    </>
+  ) : undefined;
+
   if (notFound) {
     return <EntityDetailMissing message="该实体不存在或已被删除" backPath={entityListHost(entityType)} />;
   }
@@ -471,15 +485,7 @@ export default function EntityDetail({
                 >
                   {`创建于 ${formatMonthDay(detail.createdAt)} · 更新于 ${formatMonthDay(detail.updatedAt)}`}
                 </span>
-                <RefChip
-                  onClick={() => setDeltaOpen((v) => !v)}
-                  title="展开状态预览：计算该实体在任意大纲节点处的累积状态"
-                  tone="muted"
-                  className="shrink-0"
-                >
-                  变更记录 {detail.deltaCount} 条
-                </RefChip>
-                <SaveStatus state={saveState} savedAt={savedAt} />
+                {deltaStatus}
               </div>
             ) : undefined
           }
@@ -507,15 +513,7 @@ export default function EntityDetail({
                   创建于 {formatTimestamp(detail.createdAt)} · 更新于{" "}
                   {formatTimestamp(detail.updatedAt)}
                 </span>
-                <RefChip
-                  onClick={() => setDeltaOpen((v) => !v)}
-                  title="展开状态预览：计算该实体在任意大纲节点处的累积状态"
-                  tone="muted"
-                  className="shrink-0"
-                >
-                  变更记录 {detail.deltaCount} 条
-                </RefChip>
-                <SaveStatus state={saveState} savedAt={savedAt} />
+                {deltaStatus}
               </div>
             ) : undefined
           }
