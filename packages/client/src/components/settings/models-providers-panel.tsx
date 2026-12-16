@@ -26,12 +26,13 @@ import { EmptyState } from "../ui/empty-state";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
 import { SettingsCardActions } from "./settings-card-actions";
+import {
+  ConfigFilePanelStatus,
+  useConfigFilePanelState,
+  type ConfigFilePanelState,
+} from "./search-key-panel";
 
-export type ModelsProvidersState =
-  | { status: "loading" }
-  | { status: "ready" }
-  | { status: "load-failed"; reason: string }
-  | { status: "parse-failed"; reason: string };
+export type ModelsProvidersState = ConfigFilePanelState;
 
 type CommitOutcome = { status: "saved" } | { status: "cancelled" } | { status: "failed"; error: string };
 
@@ -65,15 +66,7 @@ export function ModelsProvidersCard({
         </SettingsCardActions>
       }
     >
-      {state.status === "loading" && <p className="text-xs text-muted-foreground">读取中…</p>}
-      {state.status === "load-failed" && (
-        <FieldError>读取 models.json 失败：{state.reason}</FieldError>
-      )}
-      {state.status === "parse-failed" && (
-        <FieldError>
-          models.json 无法读取：{state.reason} —— 请在下方「本机配置文件 → 自定义模型」里修复后再试。
-        </FieldError>
-      )}
+      <ConfigFilePanelStatus state={state} file="models.json" target="自定义模型" showLoading />
 
       {editable &&
         (providers.length === 0 ? (
@@ -342,44 +335,26 @@ function emptyModelRow(): CustomModelRowForm {
 
 export function ModelsProvidersPanel() {
   const showToast = useUiStore((s) => s.showToast);
-  const [state, setState] = useState<ModelsProvidersState>({ status: "loading" });
   const [providers, setProviders] = useState<CustomProviderForm[]>([]);
   const [original, setOriginal] = useState<Record<string, unknown>>({});
   const [loadedText, setLoadedText] = useState("");
   const [loadedIds, setLoadedIds] = useState<ReadonlySet<string>>(new Set());
   const [catalogIds, setCatalogIds] = useState<ReadonlySet<string> | null>(null);
-  const [attempt, setAttempt] = useState(0);
 
   const [draft, setDraft] = useState<CustomProviderForm | null>(null);
   const [isNew, setIsNew] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading" });
-    void getConfigFile("models.json")
-      .then((res) => {
-        if (cancelled) return;
-        const parsed = readCustomProviders(res.content);
-        if (!parsed.ok) {
-          setState({ status: "parse-failed", reason: parsed.reason });
-          return;
-        }
-        setOriginal(parsed.original);
-        setProviders(parsed.providers);
-        setLoadedIds(new Set(parsed.providers.map((provider) => provider.id)));
-        setLoadedText(res.content);
-        setState({ status: "ready" });
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setState({ status: "load-failed", reason: messageOf(err, "读取失败，请重试") });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt]);
+  const { state, reload } = useConfigFilePanelState<Record<never, never>>("models.json", (res) => {
+    const parsed = readCustomProviders(res.content);
+    if (!parsed.ok) return { ok: false, reason: parsed.reason };
+    setOriginal(parsed.original);
+    setProviders(parsed.providers);
+    setLoadedIds(new Set(parsed.providers.map((provider) => provider.id)));
+    setLoadedText(res.content);
+    return { ok: true, data: {} };
+  });
 
   useEffect(() => {
     let cancelled = false;
@@ -426,7 +401,7 @@ export function ModelsProvidersPanel() {
     }
     setLoadedText(text);
     showToast("已保存，立即生效");
-    setAttempt((n) => n + 1);
+    reload();
     return { status: "saved" };
   }
 
@@ -461,7 +436,7 @@ export function ModelsProvidersPanel() {
       if (!ok) return;
       closeDialog();
     }
-    setAttempt((n) => n + 1);
+    reload();
   }
 
   async function handleSave(): Promise<void> {

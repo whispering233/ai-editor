@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { messageOf } from "../../lib/error-messages";
 import { Button, InputNumber, Select } from "antd";
 import { getConfigFile, saveConfigFile } from "../../lib/api";
@@ -15,12 +15,13 @@ import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
 import { SettingsCardActions } from "./settings-card-actions";
+import {
+  ConfigFilePanelStatus,
+  useConfigFilePanelState,
+  type ConfigFilePanelState,
+} from "./search-key-panel";
 
-export type RuntimeParamsState =
-  | { status: "loading" }
-  | { status: "ready"; params: RuntimeParams; original: Record<string, unknown>; text: string }
-  | { status: "load-failed"; reason: string }
-  | { status: "parse-failed"; reason: string };
+export type RuntimeParamsState = ConfigFilePanelState<{ params: RuntimeParams; original: Record<string, unknown>; text: string }>;
 
 export interface RuntimeParamsDraft {
   retryEnabled: boolean | undefined;
@@ -107,15 +108,7 @@ export function RuntimeParamsForm({
         </SettingsCardActions>
       }
     >
-      {state.status === "loading" && <p className="text-xs text-muted-foreground">读取中…</p>}
-      {state.status === "load-failed" && (
-        <FieldError>读取 settings.json 失败：{state.reason}</FieldError>
-      )}
-      {state.status === "parse-failed" && (
-        <FieldError>
-          settings.json 无法读取：{state.reason} —— 请在下方「本机配置文件 → 运行参数」里修复后再试。
-        </FieldError>
-      )}
+      <ConfigFilePanelStatus state={state} file="settings.json" target="运行参数" showLoading />
 
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex flex-col gap-1">
@@ -171,38 +164,25 @@ export function RuntimeParamsForm({
 
 export function RuntimeParamsPanel() {
   const showToast = useUiStore((s) => s.showToast);
-  const [state, setState] = useState<RuntimeParamsState>({ status: "loading" });
   const [draft, setDraft] = useState<RuntimeParamsDraft>(draftFrom({} as RuntimeParams));
   const [saveError, setSaveError] = useState<string | null>(null);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { state, setState, reload } = useConfigFilePanelState<{ params: RuntimeParams; original: Record<string, unknown>; text: string }>(
+    "settings.json",
+    (res) => {
+      const parsed = readRuntimeParams(res.content);
+      if (!parsed.ok) return { ok: false, reason: parsed.reason };
+      setDraft(draftFrom(parsed.params));
+      return { ok: true, data: { params: parsed.params, original: parsed.original, text: res.content } };
+    },
+    () => {
+      setSaveError(null);
+      setValidationError(null);
+    },
+  );
 
   useRegisterDirty(runtimeParamsDirty(state, draft));
-
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading" });
-    setSaveError(null);
-    setValidationError(null);
-    void getConfigFile("settings.json")
-      .then((res) => {
-        if (cancelled) return;
-        const parsed = readRuntimeParams(res.content);
-        if (!parsed.ok) {
-          setState({ status: "parse-failed", reason: parsed.reason });
-          return;
-        }
-        setDraft(draftFrom(parsed.params));
-        setState({ status: "ready", params: parsed.params, original: parsed.original, text: res.content });
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setState({ status: "load-failed", reason: messageOf(err, "读取失败，请重试") });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt]);
 
   async function handleSave(): Promise<void> {
     if (saving || state.status !== "ready") return;
@@ -249,7 +229,7 @@ export function RuntimeParamsPanel() {
       });
       if (!ok) return;
     }
-    setAttempt((n) => n + 1);
+    reload();
   }
 
   return (

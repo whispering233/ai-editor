@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
+import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { messageOf } from "../../lib/error-messages";
 import { Button, Input } from "antd";
-import { getConfigFile, saveConfigFile } from "../../lib/api";
+import { getConfigFile, saveConfigFile, type ConfigFileText } from "../../lib/api";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import { composeSearchConfigText, parseSearchKey } from "../../lib/search-key";
 import { useRegisterDirty } from "../../hooks/use-leave-guard";
@@ -10,11 +11,53 @@ import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
 import { SettingsCardActions } from "./settings-card-actions";
 
-export type SearchKeyState =
+export type ConfigFilePanelState<TReady extends object = Record<never, never>> =
   | { status: "loading" }
-  | { status: "ready"; loadedKey: string; loadedText: string }
+  | ({ status: "ready" } & TReady)
   | { status: "load-failed"; reason: string }
   | { status: "parse-failed"; reason: string };
+
+export function useConfigFilePanelState<TReady extends object>(
+  file: ConfigFileName,
+  parse: (res: ConfigFileText) => { ok: true; data: TReady } | { ok: false; reason: string },
+  onStart?: () => void,
+) {
+  const [state, setState] = useState<ConfigFilePanelState<TReady>>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    setState({ status: "loading" });
+    onStart?.();
+    void (async () => {
+      try {
+        const res = await getConfigFile(file);
+        if (cancelled) return;
+        const parsed = parse(res);
+        setState(parsed.ok ? { status: "ready", ...parsed.data } : { status: "parse-failed", reason: parsed.reason });
+      } catch (err) {
+        if (!cancelled) setState({ status: "load-failed", reason: messageOf(err, "读取失败，请重试") });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [attempt]);
+  return { state, setState, reload: () => setAttempt((n) => n + 1) };
+}
+
+export type SearchKeyState = ConfigFilePanelState<{ loadedKey: string; loadedText: string }>;
+
+export function ConfigFilePanelStatus({
+  state, file, target, showLoading, parseVerb = "无法读取：", className,
+}: {
+  state: ConfigFilePanelState; file: string; target: string;
+  showLoading?: boolean; parseVerb?: string; className?: string;
+}) {
+  if (showLoading === true && state.status === "loading") return <p className="text-xs text-muted-foreground">读取中…</p>;
+  if (state.status === "load-failed") return <FieldError className={className}>读取 {file} 失败：{state.reason}</FieldError>;
+  if (state.status === "parse-failed") return <FieldError className={className}>{file} {parseVerb}{state.reason} —— 请在下方「本机配置文件 → {target}」里修复后再试。</FieldError>;
+  return null;
+}
 
 export function searchKeyDirty(state: SearchKeyState, draft: string): boolean {
   return state.status === "ready" && draft.trim() !== state.loadedKey.trim();
@@ -60,14 +103,7 @@ export function SearchKeyForm({ state, draft, saving, saveError, onDraftChange, 
         />
       </div>
 
-      {state.status === "load-failed" && (
-        <FieldError className="mt-1">读取 search.json 失败：{state.reason}</FieldError>
-      )}
-      {state.status === "parse-failed" && (
-        <FieldError className="mt-1">
-          search.json 现在是 {state.reason} —— 请在下方「本机配置文件 → 搜索凭据」里修复后再试。
-        </FieldError>
-      )}
+      <ConfigFilePanelStatus className="mt-1" state={state} file="search.json" target="搜索凭据" parseVerb="现在是 " />
       {saveError !== null && <FieldError className="mt-1">{saveError}</FieldError>}
 
       <p className="mt-2 text-xs text-muted-foreground">
@@ -79,36 +115,21 @@ export function SearchKeyForm({ state, draft, saving, saveError, onDraftChange, 
 
 export function SearchKeyPanel() {
   const showToast = useUiStore((s) => s.showToast);
-  const [state, setState] = useState<SearchKeyState>({ status: "loading" });
   const [draft, setDraft] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { state, setState, reload } = useConfigFilePanelState<{ loadedKey: string; loadedText: string }>(
+    "search.json",
+    (res) => {
+      const parsed = parseSearchKey(res.content);
+      if (!parsed.ok) return { ok: false, reason: parsed.reason };
+      setDraft(parsed.apiKey);
+      return { ok: true, data: { loadedKey: parsed.apiKey, loadedText: res.content } };
+    },
+    () => setSaveError(null),
+  );
 
   useRegisterDirty(searchKeyDirty(state, draft));
-
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading" });
-    setSaveError(null);
-    void getConfigFile("search.json")
-      .then((res) => {
-        if (cancelled) return;
-        const parsed = parseSearchKey(res.content);
-        if (!parsed.ok) {
-          setState({ status: "parse-failed", reason: parsed.reason });
-          return;
-        }
-        setDraft(parsed.apiKey);
-        setState({ status: "ready", loadedKey: parsed.apiKey, loadedText: res.content });
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setState({ status: "load-failed", reason: messageOf(err, "读取失败，请重试") });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [attempt]);
 
   async function handleSave(): Promise<void> {
     if (saving || state.status !== "ready") return;
@@ -142,7 +163,7 @@ export function SearchKeyPanel() {
       });
       if (!ok) return;
     }
-    setAttempt((n) => n + 1);
+    reload();
   }
 
   return (
