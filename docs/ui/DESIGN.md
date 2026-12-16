@@ -520,7 +520,7 @@ components:
 
 ## Components
 
-分层原则：**能用 antd 组件的地方不造第二套**（按钮/输入框/卡片/空态/提示/下拉与 Popover 全部用 antd），自绘只保留 antd 语义不匹配的浮层（如锚点为文本坐标的悬停卡）与业务组件。**受控弹窗已换芯 antd `Modal`（2026-11）**——`components/ui/dialog.tsx` 只保留 API 壳与几何钉子，焦点与叠层语义交给 antd，见 `dialog`。**行右键菜单已换芯 antd `Dropdown`（2026-12）**——不再保留自绘右键菜单浮层，见 `row-context-menu`。**Popover / 可搜索下拉已换芯 antd `Popover` / `Select`（2026-12）**——删除自绘 `searchable-select.tsx` / `parent-setting-select.tsx`，`popover.tsx` 只保留 antd `Popover` 的薄包装（`trigger="click"` + 未叠 Modal 时的 Esc 兜底监听）；本次迁移范围 = 上述三组件及其调用点（`setting-rail` / `EntityDetail` / `TimelineDetail`）。实测安装版 antd 6.6.2 的 `Popover` / `Select` 已自带 Esc 关闭（经 `@rc-component/portal` 顶层栈，与 `Modal` 同栈），其余既有直接用 antd `Popover` 的调用点不在本次迁移范围，沿用 antd 默认。空值/「全部」语义走 `allowClear` 或等价选项，异步搜索保留防抖与失败重试（Esc 口径见 `dialog`）。
+分层原则：**能用 antd 组件的地方不造第二套**（按钮/输入框/卡片/空态/提示/下拉与 Popover 全部用 antd），自绘只保留 antd 语义不匹配的浮层（如锚点为文本坐标的悬停卡）与业务组件。**受控弹窗走 antd `Modal`**——`components/ui/dialog.tsx` 只保留 API 壳与几何钉子，焦点与叠层语义交给 antd，见 `dialog`。**行右键菜单走 antd `Dropdown`**，见 `row-context-menu`。**Popover / 可搜索下拉走 antd `Popover` / `Select`**——`components/ui/popover.tsx` 只保留 antd `Popover` 的薄包装（`trigger="click"` + 未叠 Modal 时的 Esc 兜底监听），可搜索下拉直接用 antd `Select`；安装版 antd 6.6.2 的 `Popover` / `Select` 自带 Esc 关闭（经 `@rc-component/portal` 顶层栈，与 `Modal` 同栈）。空值 /「全部」语义走 `allowClear` 或等价选项，异步搜索保留防抖与失败重试（Esc 口径见 `dialog`）。
 
 **描边与阴影的契约（prose 承载）**：DESIGN.md 规范的组件子 token 白名单只有 `backgroundColor/textColor/typography/rounded/padding/size/height/width`，`border`/`shadow` 写进 frontmatter 会被 lint 判为非法键——因此描边与阴影在这一节用文字定稿，也是实现时的唯一依据：
 
@@ -554,7 +554,7 @@ components:
 
 ### 浮层与反馈
 
-**`row-context-menu`（行右键菜单，2026-12）** — **唯一实现 = `components/entity/row-context-menu.tsx`**，底层走 antd `Dropdown`（`trigger={["contextMenu"]}`）+ `Menu` items，视觉沿用 antd `Dropdown` / `Menu` 默认样式与现有 `menu-item` 几何（32px 行高；不再自绘圆角、内距、阴影与打开/关闭监听）。7 个行界面共用（`RowContextMenu` 的 7 处调用：大纲树 / 设定树 / 地点 / 关联 / 伏笔 / 时间轴 / 参考资料）；菜单项 = 注入会话上下文、建立关联 + 调用点附加项（大纲树：推演边界标记、设为阅读进度），`source.name` 作为不可点分组标题；操作后自动关闭，`Esc` / 外部点击关闭菜单。
+**`row-context-menu`（行右键菜单，2026-12）** — **唯一实现 = `components/entity/row-context-menu.tsx`**，底层走 antd `Dropdown`（`trigger={["contextMenu"]}`）+ `Menu` items，视觉沿用 antd `Dropdown` / `Menu` 默认样式与 `menu-item` 几何（32px 行高）。7 个行界面共用（`RowContextMenu` 的 7 处调用：大纲树 / 设定树 / 地点 / 关联 / 伏笔 / 时间轴 / 参考资料）；菜单项 = 注入会话上下文、建立关联 + 调用点附加项（大纲树：推演边界标记、设为阅读进度），`source.name` 作为不可点分组标题；操作后自动关闭，`Esc` / 外部点击关闭菜单。
 
 **`dialog`（受控弹窗，换芯 antd `Modal`）** — **唯一实现 = `components/ui/dialog.tsx`**，内部壳是 antd `Modal`（`footer={null}` / `closable={false}`——右上关闭钮仍由我们自绘，四条关闭路径见 §设置页「AI 模型」的 `showCloseButton` 写法），**导出 API 与换芯前一致**（`Dialog` + `DialogContent` / `DialogHeader` / `DialogTitle` / `DialogDescription` / `DialogFooter`），**23 个调用点的 JSX 结构不变**。**适用的「取消 + 主提交」双按钮页脚单源 = `components/ui/dialog-action-footer.tsx` 的 `DialogActionFooter`**（12 个弹窗共用；`confirmState` 三态保留提交按钮既有语义：`loading` 仅 loading 绑定 `submitting`、`disabled` 仅 disabled 绑定、`both` 同时绑定；`cancelDisabled` 默认 true，仅新建人物与添加模型显式 false；`danger` 走危险主按钮；`submit` + `form` 支持跨表单提交；其他多按钮 / 自定义布局弹窗仍直接用 `DialogFooter`）。
 
@@ -563,7 +563,7 @@ components:
 - **焦点陷阱**（`focusable.trap`）：浏览器实测 30 次 `Tab` 不出 `.ant-modal-wrap`（折返边界会有一帧落在 `body`，是 antd lock-focus 哨兵的正常行为）。
 - **关闭后焦点归还**在 antd 侧**不生效**：模态内容的聚焦早于它保存 `activeElement` 的 effect ⇒ 它存进 ref 的是模态内元素，关闭后焦点落回 `body`。因此本组件自己记——document 级 `focusin` 记住「最后一个在弹窗外获得焦点的元素」，在 `afterClose` **与卸载时各归还一次**（调用点有 `<Dialog open>` 常挂 与 `{open && <Dialog open>}` 两种形态，后者关闭 = 整棵子树卸载，不会触发 `afterClose`）。卸载路径带一道「本次实例真的打开过」的闸（`wasOpenRef`）：`<StrictMode>` 下常挂实例会挂载→卸载→再挂载跑一遍，没这道闸会在 dev 里每次挂载抢一次焦点；生产下切路由也会把焦点挪回壳里的导航。
 - **`Esc` 只关最顶层**：antd `Modal` 走 rc-dialog 的 `onEsc({ top })`（`@rc-component/dialog/es/DialogWrap.js` 把 `top` 交给 `@rc-component/portal` 的栈）；antd `Popover` / `Select` 实测同样经该栈的 `onEsc({ top })` 关闭，`popover.tsx` 薄包装另留未叠 Modal 时的 Esc 兜底监听——**弹窗 + 迁移 Popover 同时打开时按一次 `Esc` 只关最顶层**（整页重载浏览器实测守）。
-- **右键菜单已改走 antd `Dropdown`**：`RowContextMenu` 统一用 `Dropdown` + `Menu` items，`components/ui/context-menu.tsx` 不再存在；行右键菜单不再属于自绘浮层例外。
+- **右键菜单走 antd `Dropdown`**：`RowContextMenu` 统一用 `Dropdown` + `Menu` items，行右键菜单不属自绘浮层例外。
 - **关闭前的脏确认归调用点（2026-12）**：`canCloseConfirm` 只表达「在途不可关」，**不表达「有未保存草稿」**——持有脏表单的调用点必须在 `onOpenChange` 里先 `confirm`，且 `Esc` / 遮罩 / 「取消」三条路走**同一个**关闭函数（先例 = 伏笔编辑弹窗）；在途与脏分别判，不合并成一个布尔。
 
 **几何与内容层的钉子**（不钉就是静默错位）：

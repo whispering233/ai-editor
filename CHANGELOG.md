@@ -11,6 +11,24 @@
 
 ## [Unreleased]
 
+## [v0.0.98] - 2026-12-16
+
+### Highlights
+- 本版为内部维护版本：除弹层与可搜索下拉改用 antd 默认样式外，界面与功能与 v0.0.97 一致。
+- 设置页与实体详情里的可搜索下拉、弹层跟随 antd 默认视觉，Esc、清空与「全部」语义、输入防抖与失败重试保持不变。
+- 源码与测试再净减 1,306 行，行为与测试覆盖不变。
+- 无数据库迁移或配置变更，升级后原有数据与凭据直接沿用。
+
+### Changed
+- 弹层与可搜索下拉迁 antd：Popover 改为 antd Popover 薄包装（未叠 Modal 时保留 Esc 兜底），设定树标签筛选 / 上级设定 / 时间轴关联改用 antd Select（保留防抖、失败重试与空值/「全部」语义）；DESIGN.md 同步当前设计与 Esc 栈口径。
+- 练习与详情实现收编：FreeDetail / PracticeDetail 共用 practice-detail-shared.tsx（两路由入口保留）；新建作品与自由练习弹窗共用 practice-create-shared.tsx，在途不可关沿用 canCloseConfirm；三类详情页（EntityDetail / TimelineDetail / CharacterDetail）复用 pages/EntityDetail.tsx 的加载、保存、离开守卫与占位组件；HookPanel / Timeline 的表单提交、失败重试、创建、改名与重排 helper 收编。
+- 设置页三张配置卡片（自定义模型 / 运行参数 / 搜索凭据）的状态流与状态展示复用 ConfigFilePanelState / useConfigFilePanelState / ConfigFilePanelStatus；保存路径继续逐卡内联快照比对，保持 settings-snapshot-wiring.test.ts 源码守卫。
+- 测试整理：db 行映射与 test-support 大纲种子 helper 收编（server / tools / db）、client 同文件测试 helper 与参数化表化、server 纯协议错误块表化；docs/design/build.md 补齐 test-support 登记，清理测试装配中未使用的 OutlineSeedNode 类型再导出。
+- 文档：AGENTS.md / README.md / docs/ui/DESIGN.md / docs/design/build.md 同步当前实现与代码级约束；docs/design/tasks.md 已清空。
+
+### Removed
+- 自绘组件 components/ui/searchable-select.tsx（含独立测试）与 components/entity/parent-setting-select.tsx。
+
 ## [v0.0.97] - 2026-12-16
 
 ### Highlights
