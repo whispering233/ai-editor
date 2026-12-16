@@ -50,6 +50,10 @@ function putJson(path: string, body: unknown): Promise<Response> {
   return app.request(path, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
 }
 
+function postImport(form: FormData): Promise<Response> {
+  return app.request("/api/v1/project/import", { method: "POST", headers: HOST_HEADERS, body: form });
+}
+
 function fileSha256(path: string): string {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
@@ -1470,11 +1474,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     const srcEntities = srcDb.prepare("SELECT id, type, name FROM entities ORDER BY id").all();
     closeDatabase(srcDb);
 
-    const impRes = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(await exportZip(app), "导入的新书"),
-    });
+    const impRes = await postImport(importForm(await exportZip(app), "导入的新书"));
     expect(impRes.status).toBe(200);
     const data = (await impRes.json()).data;
     expect(data).toEqual({
@@ -1501,11 +1501,7 @@ describe("POST /project/import（zip 导入新书）", () => {
   it("缺文件 zip（只含 project.json）→ 400 VALIDATION_ERROR（非完整备份）", async () => {
     makeRoot();
     const badZip = zipSync({ "project.json": new TextEncoder().encode("{}") });
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(badZip, "缺文件书"),
-    });
+    const res = await postImport(importForm(badZip, "缺文件书"));
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
       success: false,
@@ -1515,11 +1511,7 @@ describe("POST /project/import（zip 导入新书）", () => {
 
   it("非 zip 内容 → 400 VALIDATION_ERROR（不是有效的项目备份包）", async () => {
     makeRoot();
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(new TextEncoder().encode("这不是一个 zip 文件"), "坏包书"),
-    });
+    const res = await postImport(importForm(new TextEncoder().encode("这不是一个 zip 文件"), "坏包书"));
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
       success: false,
@@ -1537,11 +1529,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       "data.db": readFileSync(join(dir, "data.db")),
       "../../evil.txt": new TextEncoder().encode("pwned"),
     });
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(evilZip, "白名单书"),
-    });
+    const res = await postImport(importForm(evilZip, "白名单书"));
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toContain("未知条目");
   });
@@ -1553,11 +1541,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       "outline.json": new TextEncoder().encode(JSON.stringify({ id: "root", type: "root", schema_version: 1, children: [] })),
       "data.db": new Uint8Array(),
     });
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(badZip, "坏JSON书"),
-    });
+    const res = await postImport(importForm(badZip, "坏JSON书"));
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toContain("project.json");
   });
@@ -1575,11 +1559,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       "data.db": readFileSync(join(dir, "data.db")),
     });
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(futureZip, "未来版书"),
-    });
+    const res = await postImport(importForm(futureZip, "未来版书"));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
       success: false,
@@ -1601,11 +1581,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       "data.db": readFileSync(join(dir, "data.db")),
     });
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(oldZip, "旧版书"),
-    });
+    const res = await postImport(importForm(oldZip, "旧版书"));
     expect(res.status).toBe(409);
     const msg = (await res.json()).error.message as string;
     expect(msg).toContain("旧版本程序");
@@ -1622,11 +1598,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       "outline.json": readFileSync(join(dir, "outline.json")),
       "data.db": new Uint8Array(),
     });
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(badZip, "空库书"),
-    });
+    const res = await postImport(importForm(badZip, "空库书"));
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toContain("空文件");
   });
@@ -1640,19 +1612,11 @@ describe("POST /project/import（zip 导入新书）", () => {
     const srcDirC = dirs.make("proj-");
     initProjectDir(srcDirC, makeConfig("proj-dup-c", "源书C"));
 
-    const okRes = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDirA), "同名书"),
-    });
+    const okRes = await postImport(importForm(bookZip(srcDirA), "同名书"));
     expect(okRes.status).toBe(200);
     expect((await okRes.json()).data).toMatchObject({ mode: "new", path: join(root, "books", "同名书") });
 
-    const dupRes = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDirB), "同名书"),
-    });
+    const dupRes = await postImport(importForm(bookZip(srcDirB), "同名书"));
     expect(dupRes.status).toBe(200);
     const dupData = (await dupRes.json()).data;
     expect(dupData).toEqual({
@@ -1665,11 +1629,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     expect(readProjectFile(join(root, "books", "同名书"))?.name).toBe("同名书");
     expect(readProjectFile(join(root, "books", "同名书 (2)"))?.name).toBe("同名书 (2)");
 
-    const thirdRes = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDirC), "同名书"),
-    });
+    const thirdRes = await postImport(importForm(bookZip(srcDirC), "同名书"));
     expect(thirdRes.status).toBe(200);
     expect((await thirdRes.json()).data.path).toBe(join(root, "books", "同名书 (3)"));
     expect(readProjectFile(join(root, "books", "同名书 (3)"))?.name).toBe("同名书 (3)");
@@ -1684,11 +1644,7 @@ describe("POST /project/import（zip 导入新书）", () => {
       "outline.json": readFileSync(join(dir, "outline.json")),
       "data.db": readFileSync(join(dir, "data.db")),
     });
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(zip, "../escape"),
-    });
+    const res = await postImport(importForm(zip, "../escape"));
     expect(res.status).toBe(400);
     expect((await res.json()).error.message).toContain("书名");
     expect(existsSync(join(root, "books", "..", "escape"))).toBe(false);
@@ -1698,22 +1654,14 @@ describe("POST /project/import（zip 导入新书）", () => {
     const root = makeRoot();
     const noFile = new FormData();
     noFile.append("name", "无文件书");
-    const res1 = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: noFile,
-    });
+    const res1 = await postImport(noFile);
     expect(res1.status).toBe(400);
     expect((await res1.json()).error.message).toContain("file");
     const dir = dirs.make("proj-");
     initProjectDir(dir, makeConfig("proj-n", "备份里的书名"));
     const noName = new FormData();
     noName.append("file", new File([bookZip(dir)], "backup.zip"));
-    const res2 = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: noName,
-    });
+    const res2 = await postImport(noName);
     expect(res2.status).toBe(200);
     const body2 = await res2.json();
     expect(body2.data.name).toBe("备份里的书名");
@@ -1729,11 +1677,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     initProjectDir(dir, makeConfig("proj-bad", "bad/name"));
     const form = new FormData();
     form.append("file", new File([bookZip(dir)], "backup.zip"));
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: form,
-    });
+    const res = await postImport(form);
     expect(res.status).toBe(200);
     expect((await res.json()).data.name).toBe("导入的书籍");
     expect(existsSync(join(root, "books", "导入的书籍", PROJECT_FILE_NAME))).toBe(true);
@@ -1743,20 +1687,12 @@ describe("POST /project/import（zip 导入新书）", () => {
     makeRoot();
     const dir = dirs.make("proj-");
     initProjectDir(dir, makeConfig("proj-x", "合法名"));
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(dir), "../escape2"),
-    });
+    const res = await postImport(importForm(bookZip(dir), "../escape2"));
     expect(res.status).toBe(400);
   });
 
   it("创作根未注入（setProjectRoot 未调用）→ 500 INTERNAL_ERROR（防御，同 list）", async () => {
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(new Uint8Array(), "任意书"),
-    });
+    const res = await postImport(importForm(new Uint8Array(), "任意书"));
     expect(res.status).toBe(500);
     expect((await res.json()).error.code).toBe("INTERNAL_ERROR");
   });
@@ -1771,11 +1707,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     writeProjectFile(bookDir, { ...makeConfig("proj-imp-cur", "书A"), language: "en" });
     writeOutlineFile(bookDir, { id: "root", type: "root", schema_version: SCHEMA_VERSION, children: [] });
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(zip, "随便什么名"),
-    });
+    const res = await postImport(importForm(zip, "随便什么名"));
     expect(res.status).toBe(200);
     const data = (await res.json()).data;
     expect(data).toEqual({
@@ -1804,11 +1736,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     expect(openRes.status).toBe(200);
     const zipB = bookZip(dirB);
     writeProjectFile(dirB, { ...makeConfig("proj-imp-ob", "书B"), language: "en" });
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(zipB, "随便"),
-    });
+    const res = await postImport(importForm(zipB, "随便"));
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({
       imported: true,
@@ -1829,11 +1757,7 @@ describe("POST /project/import（zip 导入新书）", () => {
 
     const practiceSrc = dirs.make("proj-");
     initProjectDir(practiceSrc, { ...makeConfig("proj-practice-src", "仿写练习源"), kind: "practice" });
-    const practiceRes = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(practiceSrc), "仿写练习"),
-    });
+    const practiceRes = await postImport(importForm(bookZip(practiceSrc), "仿写练习"));
     expect(practiceRes.status).toBe(200);
     expect((await practiceRes.json()).data).toEqual({
       imported: true,
@@ -1848,11 +1772,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     const legacySrc = dirs.make("proj-");
     initProjectDir(legacySrc, makeConfig("proj-legacy-src", "旧包书"));
     expect(readProjectFile(legacySrc)?.kind).toBeUndefined();
-    const legacyRes = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(legacySrc), "旧包书"),
-    });
+    const legacyRes = await postImport(importForm(bookZip(legacySrc), "旧包书"));
     expect(legacyRes.status).toBe(200);
     expect((await legacyRes.json()).data.path).toBe(join(root, "books", "旧包书"));
     expect(existsSync(join(root, "practice", "旧包书"))).toBe(false);
@@ -1864,21 +1784,13 @@ describe("POST /project/import（zip 导入新书）", () => {
 
     const srcA = dirs.make("proj-");
     initProjectDir(srcA, { ...makeConfig("proj-practice-dup-a", "源A"), kind: "practice" });
-    const first = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcA), "同名区"),
-    });
+    const first = await postImport(importForm(bookZip(srcA), "同名区"));
     expect(first.status).toBe(200);
     expect((await first.json()).data.path).toBe(join(root, "practice", "同名区"));
 
     const srcB = dirs.make("proj-");
     initProjectDir(srcB, { ...makeConfig("proj-practice-dup-b", "源B"), kind: "practice" });
-    const second = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcB), "同名区"),
-    });
+    const second = await postImport(importForm(bookZip(srcB), "同名区"));
     expect(second.status).toBe(200);
     expect((await second.json()).data).toEqual({
       imported: true,
@@ -1898,11 +1810,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     initProjectDir(srcDir, { ...makeConfig("proj-imp-practice", "练习区"), kind: "novel", language: "en" });
     const before = diskState(practiceDir);
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDir), "随便什么名"),
-    });
+    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toEqual({
       code: "KIND_MISMATCH",
@@ -1920,11 +1828,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     const srcDir = dirs.make("proj-");
     initProjectDir(srcDir, { ...makeConfig("proj-imp-practice-eq", "练习区"), kind: "practice", language: "en" });
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDir), "随便什么名"),
-    });
+    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({
       imported: true,
@@ -1958,11 +1862,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     const srcDir = dirs.make("proj-");
     initProjectDir(srcDir, { ...makeConfig("proj-imp-name-norm", "包内旧名"), language: "en" });
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDir), "随便什么名"),
-    });
+    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({
       imported: true,
@@ -1984,11 +1884,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     expect(readProjectFile(srcDir)?.kind).toBeUndefined();
     const before = diskState(practiceDir);
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDir), "随便什么名"),
-    });
+    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toEqual({
       code: "KIND_MISMATCH",
@@ -2008,11 +1904,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     initProjectDir(srcDir, { ...makeConfig("proj-imp-kind-books", "别的名字"), kind: "practice", language: "en" });
     const before = diskState(bookDir);
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDir), "随便什么名"),
-    });
+    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
     expect(res.status).toBe(400);
     expect((await res.json()).error).toEqual({
       code: "KIND_MISMATCH",
@@ -2037,11 +1929,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     initProjectDir(srcDir, { ...makeConfig("proj-imp-legacy-novel", "旧包书"), language: "en" });
     expect(readProjectFile(srcDir)?.kind).toBeUndefined();
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDir), "随便什么名"),
-    });
+    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({
       imported: true,
@@ -2062,11 +1950,7 @@ describe("POST /project/import（zip 导入新书）", () => {
     const srcDir = dirs.make("proj-");
     initProjectDir(srcDir, { ...makeConfig("proj-imp-contrast-practice", "对照练习"), kind: "practice" });
 
-    const res = await app.request("/api/v1/project/import", {
-      method: "POST",
-      headers: HOST_HEADERS,
-      body: importForm(bookZip(srcDir), "对照练习"),
-    });
+    const res = await postImport(importForm(bookZip(srcDir), "对照练习"));
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({
       imported: true,
