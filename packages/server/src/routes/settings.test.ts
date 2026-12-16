@@ -215,14 +215,17 @@ describe("PUT /api/v1/settings/llm（写 pi settings）", () => {
     expect(missing.body.error?.message).toContain("不在任何 provider 目录");
   });
 
-  it("model 不在目标 provider 目录 → 400；未知 provider → 400", async () => {
-    const mismatch = await put({ provider: "opencode-go", model: "gpt-9" });
-    expect(mismatch.status).toBe(400);
-    expect(mismatch.body.error?.message).toContain("不在 provider");
-
-    const unknown = await put({ provider: "not-a-provider", model: "x" });
-    expect(unknown.status).toBe(400);
-    expect(unknown.body.error?.message).toContain("未知 provider");
+  it.each<[string, Array<{ body: unknown; code: string | null; message: string }>]>([
+    ["model 不在目标 provider 目录 → 400；未知 provider → 400", [{ body: { provider: "opencode-go", model: "gpt-9" }, code: null, message: "不在 provider" }, { body: { provider: "not-a-provider", model: "x" }, code: null, message: "未知 provider" }]],
+    ["未知 provider 的 key 写入 → 400", [{ body: { api_key: { provider: "not-a-provider", key: "sk-x" } }, code: null, message: "未知 provider" }]],
+    ["无交互式 api_key login 的 provider → 400（不静默成功）", [{ body: { api_key: { provider: "openai-codex", key: "sk-x" } }, code: "VALIDATION_ERROR", message: "openai-codex" }]],
+  ])("%s", async (_title, cases) => {
+    for (const { body, code, message } of cases) {
+      const res = await put(body);
+      expect(res.status).toBe(400);
+      if (code !== null) expect(res.body.error?.code).toBe(code);
+      expect(res.body.error?.message).toContain(message);
+    }
   });
 
   it("只给 provider：当前模型不在其目录 → 400（须显式 model）；当前无激活模型同样 400", async () => {
@@ -305,18 +308,6 @@ describe("PUT /api/v1/settings/llm（api_key → pi credential store）", () => 
     expect((stored.deepseek as { type?: string }).type).toBe("oauth");
   });
 
-  it("未知 provider 的 key 写入 → 400", async () => {
-    const res = await put({ api_key: { provider: "not-a-provider", key: "sk-x" } });
-    expect(res.status).toBe(400);
-    expect(res.body.error?.message).toContain("未知 provider");
-  });
-
-  it("无交互式 api_key login 的 provider → 400（不静默成功）", async () => {
-    const res = await put({ api_key: { provider: "openai-codex", key: "sk-x" } });
-    expect(res.status).toBe(400);
-    expect(res.body.error?.code).toBe("VALIDATION_ERROR");
-    expect(res.body.error?.message).toContain("openai-codex");
-  });
 });
 
 describe("PUT /api/v1/settings/llm（入参校验）", () => {
