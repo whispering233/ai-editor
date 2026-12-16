@@ -11,6 +11,20 @@
 
 ## [Unreleased]
 
+## [v0.0.97] - 2026-12-16
+
+### Highlights
+- 本版为内部维护版本：除右键菜单改用 antd 默认菜单样式外，界面与功能与 v0.0.96 一致。
+- 行右键菜单的选项与操作不变，Esc 与点击外部均可关闭。
+- 源码与测试再净减 869 行，行为与测试覆盖不变。
+- 无数据库迁移或配置变更，升级后原有数据与凭据直接沿用。
+
+### Changed
+- 行右键菜单换芯 antd Dropdown：大纲树 / 设定树 / 地点 / 关联 / 伏笔 / 时间轴 / 参考资料 7 处共用 RowContextMenu，菜单项、回调与来源分组标题不变；删除自绘 components/ui/context-menu.tsx 及独立测试，改由 RowContextMenu 等价测试覆盖；DESIGN.md 与错误文案白名单同步更新。
+- 测试整理：server / client 大测试文件重复 helper 收编；client/src/lib/api.test.ts 请求形态用例改为数据表；server 残留协议用例表化（status / code / msg / fields 断言完整保留）；tools 的 seedChapterText 收编到 test-support。
+- 生产小内核：Dashboard 打开 / 创建 handler 抽出公共提交流程；practice sample / piece 镜像实现收编。
+- 文档：移除过时的代码度量调研文档及其引用，AGENTS.md / README.md / docs/docs-map.md / docs/design/build.md 同步清理。
+
 ## [v0.0.96] - 2026-12-16
 
 ### Highlights
