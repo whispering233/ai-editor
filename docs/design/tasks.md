@@ -28,10 +28,21 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/design/build.md`「测试装配（test-support）」「度量」、`docs/api/api-public.md`、`docs/api/error-code.md`、`docs/db/00-db-index.md`
 
+### T16 client 实现剩余收敛（页头 / 文档 IO / 设置卡 / 小 helper）
+- **目标**：client 实现剩余收敛：`EntityDetail` 两套页头 + `TimelineDetail` 页头抽 `DetailHeader`（调用点保留字面量 `disabled={!detail || !dirty || saving}` 以守 `page-wiring-guards.test.ts`，DOM/文案/类名不变）；`chapter-editor` 与 `ReferenceDetail` 重复的导出块 JSON / 导出 md / 导入 md 流程提升到 `lib/document-io.ts`（确认文案/toast 原样传参）；settings 三卡 + config-file-editor 的 reload 确认共性抽 `confirmDiscardReload`（**不抽保存流程**，不碰 `settings-snapshot-wiring` 守卫）；`setting-rail` 本地 `inlineInput` 改复用 `components/outline/inline-input.tsx`；`panel-tree.tsx` `PanelRows` 签名解构；可选：`useReloadable(tick)` 模板（Deduction 等处）、Outline↔setting-rail 编辑态（不碰拖拽）小范围共用。只做低中风险、行为不变项；预计净减 ≈125–200 行，验收目标 ≥100 行。
+- **改动范围**：`packages/client/src/{components,pages,lib,hooks}/**`（排除 `*.test.*` 与 `lib/api.ts`）；不改 `hooks/use-writing-rail.ts` 等单源；不改样式 primitive
+- **依赖**：无
+- **验收**：
+  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-client test` 绿
+  2. 计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 100 行；无新增依赖；无源码注释
+  3. `page-wiring-guards` / `settings-snapshot-wiring` / `settings-leave-guard` / `design-discipline` / `antd-tokens` / `comment-ledger` 全绿且测试未被修改；交互语义 / 文案 / 键盘行为 / 单源（离开守卫、保存失败返回、URL 选中）不变；无 DOM 可见变化（若变须记录待像素核对）
+- **回滚**：`git revert <sha>`；无数据迁移
+- **参考**：`docs/ui/DESIGN.md`「Components」「Layout」、`docs/design/build.md`「度量」
+
 ### T13 终局对账与文档收口
 - **目标**：全仓实测与文档收口：相对本轮起点 `281c2182`（代码计量面 154,124 行）净减 ≥ 4,624 行；**追加**（不改写既有条目、不加版本头、不加 Highlights）`CHANGELOG.md` `[Unreleased]` 的 Changed 条目（内部代码整理、用户界面与功能不变）；集中同步 `docs/design/build.md` 装配表（含各卡汇报的新 test-support / 小文件条目）与 `AGENTS.md` 必要摘要；核对 `docs/db/` 与事实源一致（本轮无 schema 变更）；若净减不足，附差额与候选处置请示，不得以空行 / 无意义单行化等纯格式压缩凑数
 - **改动范围**：`CHANGELOG.md`、`docs/design/build.md`、`AGENTS.md`（仅必要）
-- **依赖**：T14, T15
+- **依赖**：T14, T15, T16
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；七个包 `pnpm --filter @whispering233/ai-editor-shared test`、`@whispering233/ai-editor-db`、`@whispering233/ai-editor-tools`、`@whispering233/ai-editor-agent`、`@whispering233/ai-editor-server`、`@whispering233/ai-editor-client`、`ai-editor-desktop` 全绿（Windows 既有红按 `build.md`「本地开发」排除）；最终 `pnpm -r --workspace-concurrency=1 test` 无新增红
   2. 计量面 `git diff --numstat 281c2182 HEAD -- 'packages/*/src' 'scripts'` 按扩展名过滤后净减 ≥ 4,624 行（贴原始汇总）；`pnpm knip` 无新增未用导出 / 依赖；`npx --yes jscpd@5.4.3 --min-tokens 70 --min-lines 10` 记录改前（`281c2182` 的 worktree 读）改后克隆行数，不写入 `package.json`
