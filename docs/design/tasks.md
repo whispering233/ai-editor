@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T02 rail 层配置与设定树局部去重
-- **目标**：三份 `use-*-rail` 的重复配置收成工厂，`setting-rail.tsx` 局部空态 / `inlineInput` 重复段合并；全部导出名、常量、localStorage key 与默认宽度不变
-- **改动范围**：`packages/client/src/hooks/use-persisted-rail.ts`、`packages/client/src/hooks/use-outline-rail.ts`、`packages/client/src/hooks/use-setting-rail.ts`、`packages/client/src/hooks/use-deduction-rail.ts`、对应 `*.test.ts`、`packages/client/src/components/entity/setting-rail.tsx`；不改数据库结构
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 全绿，四份 rail 测试通过
-  2. 构建后整页重载浏览器核对大纲 / 设定页 rail 宽度、收起态与空态无视觉回归
-  3. 该卡文件 `git diff --numstat` 净减 > 0；≤0 回滚
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/ui/DESIGN.md` `outline-page` / `setting-page` / `deduction-page`、`docs/design/config.md`
-
 ### T03 大纲与设定四态详情壳收编
 - **目标**：`Outline.tsx` / `SettingWorkbench.tsx` 中四段同形 `PanelHeader + section/div` 详情壳共用一处实现，页头几何与 `insetClassName` 不变
 - **改动范围**：`packages/client/src/pages/Outline.tsx`、`packages/client/src/pages/SettingWorkbench.tsx`（必要时新增同目录局部组件）、相关 `*.test.tsx`；不改数据库结构
@@ -172,7 +161,7 @@
 ### T17 收口验证与测试装配登记
 - **目标**：全量串行验证通过、test-support 登记与源码一致，并汇总本轮净减（临时任务卡收口；不改生产逻辑）
 - **改动范围**：`docs/design/build.md`（仅在 test-support 模块 / 导出登记需校订时）；不改 `packages/*/src` 逻辑、不改数据库结构
-- **依赖**：T02–T16
+- **依赖**：T03–T16
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 全绿；`pnpm -r --workspace-concurrency=1 test` 通过（Windows 既有平台基线红逐项记录，不新增失败）
   2. 已完成的 UI 卡均按 `build.md` 要求 `pnpm -r build` 后整页重载浏览器核对；`docs/design/build.md` 与实际 `test-support` 导出一致
