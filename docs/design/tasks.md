@@ -6,39 +6,6 @@
 
 **每卡完成判据（通用）**：本卡有独立 commit（`git log` 可查）+ `git status` 干净 + 汇报附 commit hash 与原始命令输出；无 commit 不许报 PASS。
 
-### T02 client api 类型与 shared 对齐
-- **目标**：`client/src/lib/api.ts` 的本地 `interface/type`（约 444 行 / 92 个）中能由 `@whispering233/ai-editor-shared` 既有 schema 的 `z.infer` 类型表达的，改为 type-only import / 别名（shared 只补最少 `export type X = z.infer<...>`）；仅保留客户端传输层私有类型；109 个包装导出名与请求 URL / 方法 / body 形态逐字不变，预计净减 ≈300–360 行
-- **改动范围**：`packages/shared/src/types/**`（仅类型导出）、`packages/client/src/lib/api.ts` 及为通过 typecheck 所需的 client 调用点最小类型修补（不改运行时行为）
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-shared test`、`pnpm --filter @whispering233/ai-editor-client test` 绿
-  2. `lib/api.ts` 的 `export` 名称集合无删除、请求形态表（`api.test.ts`）绿；计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 200 行
-  3. 无新增依赖；不触碰 `packages/client/src/**/*.test.*`
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/api/api-public.md`、`docs/design/architecture.md`
-
-### T04 shared 测试整理与表化
-- **目标**：shared 测试独立整理：`types/api.test.ts` 拒绝 / schema 用例表化并合并共用 fixture 基座、错误码自证用例合并；`constants.test.ts`、`utils/backup.test.ts`、`utils/novel-export.test.ts`、`utils/release-notes.test.ts` 的名单 / 值数组按可读多列打包（每行 ≤4 个值、≤120 列）、重复不变量样本矩阵并集；逐名 oracle、上限 +1 拒绝、strict / 未知键拒绝与平台无关排序断言全部保留，预计净减 ≈300–450 行
-- **改动范围**：`packages/shared/src/**/*.test.ts`、`packages/shared/src/test-support/**`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-shared test` 绿（`numPendingTests` 不增、无新增 `.only` / `.skip` / `it.todo`；`numTotalTests` 差值必须等于覆盖矩阵里标注删除的用例数）
-  2. 计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 200 行
-  3. 若删除 / 合并用例，逐条列覆盖矩阵（用例名、理由、剩余覆盖点、丢失边角断言）；字段级校验边界、逐名工具清单、排序平台无关断言红线不得删
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/build.md`「测试装配（test-support）」「度量」、`docs/api/api-public.md`
-
-### T05 db 测试与 test-support 整理
-- **目标**：db 测试与夹具收敛：迁移测试共用 `legacyDbAt` 脚手架与测试侧独立旧结构 DDL 片段（不 import 生产 DDL / 常量）；`outlineSeed` 形状驱动构造器支持软删并收编各文件本地树；`seedTimepoints` / `stamp` / `dataOf` 类本地 helper 文件级收编；需登记的 `build.md` 装配条目在汇报中列出（由 T13 统一落笔），预计净减 ≈180–280 行
-- **改动范围**：`packages/db/src/**/*.test.ts`、`packages/db/src/test-support/**`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-db test` 绿（`numPendingTests` 不增、无新增 `.only` / `.skip` / `it.todo`；`numTotalTests` 差值必须等于覆盖矩阵里标注删除的用例数）
-  2. 计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 120 行；新 harness 导出 ≤2 参、名字不以 `use` 开头
-  3. 若删 / 并用例逐条列覆盖矩阵；旧结构 DDL 仍为测试侧自有字面量；迁移幂等 / 版本 / 列序断言、坏 JSON 行降级、排序平台无关、`compute-state` SQL 语句数护栏、`test-support/lifecycle.ts` LIFO 清理与 `sandboxHome` 守卫顺序保留
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/build.md`「测试装配（test-support）」「度量」、`docs/db/00-db-index.md`
-
 ### T06 tools 测试与 test-support 整理
 - **目标**：tools 测试与夹具收敛：8 处本地大纲树改形状驱动构造器（树形差异留调用点）；`makeProposal` / `abortedSignal` 收编；`legacyToolNames` 与 `registry.test` 名单按可读多列打包（每行 ≤4 个值、≤120 列；值 / 顺序不变、禁止自证派生）；关系与分析 hook 小 helper、executor 纯 dispatch 映射表化；需登记的 `build.md` 装配条目在汇报中列出（由 T13 统一落笔）；每条工具错误 / 超限 / 拒绝断言与逐工具 aborted 定位保留，预计净减 ≈200–300 行
 - **改动范围**：`packages/tools/src/**/*.test.ts`、`packages/tools/src/test-support/**`
@@ -64,7 +31,7 @@
 ### T08 client 测试夹具扩展、文件归并与裁减
 - **目标**：client 测试收敛：按 `build.md` 新口径扩展 `test-fixtures.tsx`（≤160 行：大纲 builder、渲染 / 存储 stub、无副作用断言 helper）；迁移 8 处大纲 fixture、api.test 错误透传表化与 `mockOk`、practice / free detail 重复 helper；合并同目录、被合并源文件 ≤100 行的桶文件（桶文件不限行数；无 `vi.mock` / 顶层 `stubGlobal` / 顺序依赖，保留原 `describe` 与全部断言）；chat store / chat-panel 状态机与 parse / delete / YOLO / regenerate 表化，大纲 / 时间线 / 画布 / 云 / 项目 / 角色详情 / 页面矩阵表化；wiring 扫描文件按规则合并去重；按覆盖矩阵删除已证重复的新会话状态断言等；需登记的 `build.md` 装配条目在汇报中列出（由 T13 统一落笔），预计净减 ≈1,000–1,400 行
 - **改动范围**：`packages/client/src/test-fixtures.tsx`、`packages/client/src/**/*.test.ts(x)`
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-client test` 绿（`numPendingTests` 不增、无新增 `.only` / `.skip` / `it.todo`；`numTotalTests` 差值必须等于覆盖矩阵里标注删除的用例数）
   2. 计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 800 行；`test-fixtures.tsx` ≤160 行、零注释、不碰 fs / 不注册 vitest 钩子；合并文件满足同目录、被合并源文件 ≤100 行且无 `vi.mock` / 顶层 `stubGlobal` / 顺序依赖
@@ -75,7 +42,7 @@
 ### T09 client lib / hooks / stores 实现侧收敛
 - **目标**：`client/src/lib`、`hooks`、`stores`（不含 `lib/api.ts`）结构收敛：localStorage 偏好 helper / 偏好 store 工厂（key 与缺省值不变）、shared 日期格式化复用（逐字输出不变）、`CLIENT_NETWORK_ERROR` 映射与 error guard 收口、`useDialogSubmit` 漏覆盖 helper、`deleteEntity` 级联 helper、rail hooks 表驱动、hook marks loader、volume collapse / `useCancellableEffect` / 高亮 timer hook、practice / free lib 合并、outline-tree 遍历收口、chat store 三处起流模板合并、`lib/entity-detail.ts` / `lib/entity-list.ts` 手抄 `HOOK_STATUSES` / `PAYOFF_TIMING` 改 import shared；保留全部单源与 `stopStreaming` 顺序约束，预计净减 ≈250–350 行
 - **改动范围**：`packages/client/src/lib/**`（排除 `lib/api.ts`）、`packages/client/src/hooks/**`、`packages/client/src/stores/**`（排除 `*.test.*`）
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-client test` 绿
   2. 计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 150 行；无新增依赖
@@ -106,9 +73,9 @@
 - **参考**：`docs/ui/DESIGN.md`「Layout」「outline-page」「deduction-page」、`docs/design/build.md`「度量」
 
 ### T12 中程结算点（只读）
-- **目标**：在 T01–T08 完成后汇总累计计量面净减并与 4,624 目标对照：`git diff --numstat 281c2182..HEAD -- 'packages/*/src' 'scripts'` 按扩展名过滤后算净减；列出 T09–T11 剩余计划与预计区间；若累计净减 < 3,400 行，附缺口与 T13 备选池条目（逐条估行）请示，不改任何文件
+- **目标**：累计已完成卡的计量面净减并与 4,624 目标对照（本轮起点 `281c2182`）：`git diff --numstat 281c2182..HEAD -- 'packages/*/src' 'scripts'` 按扩展名过滤后算净减；列出 T09–T11 剩余计划与预计区间；若累计净减 < 3,400 行，附缺口与 T13 备选池条目（逐条估行）请示，不改任何文件
 - **改动范围**：无（只读核对，不改代码 / 文档）
-- **依赖**：T02, T04, T05, T06, T07, T08
+- **依赖**：T06, T07, T08
 - **验收**：
   1. 逐卡对应 `git log` commit；贴 `git diff --numstat 281c2182..HEAD -- 'packages/*/src' 'scripts'` 的计量面汇总与净减值
   2. 给出 T09–T11 剩余计划与预计区间；若累计净减 < 3,400 行，给出差额、备选池条目（逐条估行）与请示
