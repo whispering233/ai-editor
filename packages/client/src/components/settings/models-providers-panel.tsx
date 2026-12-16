@@ -21,6 +21,7 @@ import {
 } from "../../lib/models-config";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
 import { useUiStore } from "../../stores/ui";
+import { reloadDiscardConfirm } from "../../lib/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 import { DialogActionFooter } from "../ui/dialog-action-footer";
 import { EmptyState } from "../ui/empty-state";
@@ -425,11 +426,7 @@ export function ModelsProvidersPanel() {
 
   async function requestReload(): Promise<void> {
     if (draft !== null) {
-      const ok = await useUiStore.getState().confirm({
-        title: "重新读取会丢弃弹窗里的修改",
-        description: "当前弹窗有未保存的 provider 修改，重新读取后这些修改会丢失。",
-        danger: true,
-      });
+      const ok = await useUiStore.getState().confirm(reloadDiscardConfirm("当前弹窗有未保存的 provider 修改", "重新读取会丢弃弹窗里的修改"));
       if (!ok) return;
       closeDialog();
     }

@@ -1,4 +1,5 @@
 import { type NovelTxtLayout, blocksToPlainMd, buildNovelTxt, isBlockArray, novelTxtFileName, sanitizeDocumentFileName } from "@whispering233/ai-editor-shared";
+import { useUiStore } from "../stores/ui";
 
 export interface DocumentFile {
   fileName: string;
@@ -128,6 +129,29 @@ export function downloadTextFile({ fileName, body }: DocumentFile): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+
+export function runExportBlocksJson(content: string, title: string): void {
+  const file = exportDocumentJson(content, title);
+  downloadTextFile(file);
+  useUiStore.getState().showToast(`已导出 ${file.fileName}`);
+}
+
+export async function runExportMarkdownFlow(
+  editorApi: { toMarkdown: (text: string) => string } | null,
+  content: string,
+  title: string,
+): Promise<void> {
+  if (editorApi === null) return;
+  const ok = await useUiStore.getState().confirm({
+    title: "导出 markdown（有损）",
+    description: `${MARKDOWN_LOSSY_NOTICE}。需要无损（可再导入）请改用「导出块 JSON」。`,
+  });
+  if (!ok) return;
+  const file = exportDocumentMarkdown(content, title, (text) => editorApi.toMarkdown(text));
+  downloadTextFile(file);
+  useUiStore.getState().showToast(`已导出 ${file.fileName}（有损）`);
 }
 
 export function decodeTextFileBytes(bytes: ArrayBuffer): string {

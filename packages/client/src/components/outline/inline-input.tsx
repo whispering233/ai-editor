@@ -8,6 +8,7 @@ export interface InlineInputProps {
   onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
   onBlur: () => void;
   placeholder: string;
+  maxLength?: number;
 }
 
 export function InlineInput({
@@ -16,6 +17,7 @@ export function InlineInput({
   onKeyDown,
   onBlur,
   placeholder,
+  maxLength = MAX_NODE_TITLE_CHARS,
 }: InlineInputProps) {
   return (
     <Input
@@ -27,7 +29,7 @@ export function InlineInput({
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={onKeyDown}
       onBlur={onBlur}
-      maxLength={MAX_NODE_TITLE_CHARS}
+      maxLength={maxLength}
       placeholder={placeholder}
     />
   );

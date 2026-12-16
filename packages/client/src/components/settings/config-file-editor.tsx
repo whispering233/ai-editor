@@ -21,6 +21,7 @@ import {
 import { CONFIG_FILE_ENTRIES, configFileEntry } from "../../lib/config-files";
 import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { useUiStore } from "../../stores/ui";
+import { reloadDiscardConfirm } from "../../lib/confirm-dialog";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
 import { SettingsCardActions } from "./settings-card-actions";
@@ -79,11 +80,7 @@ export function ConfigFileEditor() {
 
   async function requestReload(): Promise<void> {
     if (dirty) {
-      const ok = await useUiStore.getState().confirm({
-        title: "重新读取会丢弃未保存的修改",
-        description: `「${active}」有未保存的修改，重新读取后这些修改会丢失。`,
-        danger: true,
-      });
+      const ok = await useUiStore.getState().confirm(reloadDiscardConfirm(`「${active}」有未保存的修改`));
       if (!ok) return;
     }
     update(active, fileLoading);

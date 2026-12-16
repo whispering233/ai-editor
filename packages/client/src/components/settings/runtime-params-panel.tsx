@@ -11,6 +11,7 @@ import {
   type RuntimeParams,
 } from "../../lib/runtime-params";
 import { useUiStore } from "../../stores/ui";
+import { reloadDiscardConfirm } from "../../lib/confirm-dialog";
 import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { SectionCard } from "../ui/section-card";
 import { FieldError } from "@/components/ui/field-error";
@@ -222,11 +223,7 @@ export function RuntimeParamsPanel() {
 
   async function requestReload(): Promise<void> {
     if (runtimeParamsDirty(state, draft)) {
-      const ok = await useUiStore.getState().confirm({
-        title: "重新读取会丢弃未保存的修改",
-        description: "运行参数表单有未保存的修改，重新读取后这些修改会丢失。",
-        danger: true,
-      });
+      const ok = await useUiStore.getState().confirm(reloadDiscardConfirm("运行参数表单有未保存的修改"));
       if (!ok) return;
     }
     reload();

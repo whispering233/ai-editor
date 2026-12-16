@@ -30,14 +30,8 @@ import {
 } from "../components/entity/create-relation-dialog";
 import { DocumentEditor, type DocumentEditorApi } from "../components/blocknote/document-editor";
 import { AUTOSAVE_DELAY_MS, createAutosave } from "../lib/manuscript";
-import {
-  downloadTextFile,
-  exportDocumentJson,
-  exportDocumentMarkdown,
-  MARKDOWN_LOSSY_NOTICE,
-  planDocumentImport,
-} from "../lib/document-io";
-import { runImportFlow } from "../lib/import-flow";
+import { runExportBlocksJson, runExportMarkdownFlow } from "../lib/document-io";
+import { runDocumentImportFlow } from "../lib/import-flow";
 import { referenceMetadataDirty, referenceSaveData, referenceSource, referenceTypeLabel } from "../lib/reference";
 import { FieldError } from "@/components/ui/field-error";
 import { SaveError } from "@/components/ui/save-error";
@@ -268,39 +262,17 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
     return form.name.trim() === "" ? "参考资料" : form.name.trim();
   }
 
-  function exportBlocksJson(): void {
-    const file = exportDocumentJson(contentRef.current, documentTitle());
-    downloadTextFile(file);
-    useUiStore.getState().showToast(`已导出 ${file.fileName}`);
-  }
-
-  async function exportMarkdown(): Promise<void> {
-    if (editorApi === null) return;
-    const ok = await useUiStore.getState().confirm({
-      title: "导出 markdown（有损）",
-      description: `${MARKDOWN_LOSSY_NOTICE}。需要无损（可再导入）请改用「导出块 JSON」。`,
-    });
-    if (!ok) return;
-    const file = exportDocumentMarkdown(contentRef.current, documentTitle(), (text) =>
-      editorApi.toMarkdown(text),
-    );
-    downloadTextFile(file);
-    useUiStore.getState().showToast(`已导出 ${file.fileName}（有损）`);
-  }
-
   async function importFile(file: File): Promise<void> {
-    if (editorApi === null) return;
-    const plan = await runImportFlow(file, {
-      parseMarkdown: (markdown) => editorApi.parseMarkdown(markdown),
-      plan: planDocumentImport,
-      confirmTail: "继续将用文件内容覆盖正文。需要无损请改用块 JSON。",
-    });
-    if (plan === null) return;
-    contentRef.current = plan.content;
-    setContent(plan.content);
-    setEditorEpoch((epoch) => epoch + 1);
-    autosave.schedule(plan.content);
-    useUiStore.getState().showToast(`已用 ${file.name} 覆盖正文`);
+    await runDocumentImportFlow(
+      file, editorApi, "继续将用文件内容覆盖正文。需要无损请改用块 JSON。",
+      `已用 ${file.name} 覆盖正文`,
+      (content) => {
+        contentRef.current = content;
+        setContent(content);
+        setEditorEpoch((epoch) => epoch + 1);
+        autosave.schedule(content);
+      },
+    );
   }
 
   if (!draft && error !== null) {
@@ -391,8 +363,8 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
                       { key: "markdown", label: "导出 markdown（有损）" },
                     ],
                     onClick: ({ key }) => {
-                      if (key === "json") exportBlocksJson();
-                      else void exportMarkdown();
+                      if (key === "json") runExportBlocksJson(contentRef.current, documentTitle());
+                      else void runExportMarkdownFlow(editorApi, contentRef.current, documentTitle());
                     },
                   }}
                 >

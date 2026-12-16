@@ -182,6 +182,42 @@ export function EntityDetailLoading() {
   );
 }
 
+export function DetailHeader({
+  leading, detail, disabled, saving, status, actions, onSave, onDelete,
+}: {
+  leading?: ReactNode; detail: EntityDetailRes | null; disabled: boolean; saving: boolean;
+  status?: ReactNode; actions?: ReactNode; onSave: () => void; onDelete: () => void;
+}) {
+  return (
+    <PageHeader
+      leading={leading}
+      title={detail?.name ?? "…"}
+      truncateTitle
+      action={
+        <>
+          <Button onClick={onSave} disabled={disabled}>
+            {saving ? "保存中…" : "保存"}
+          </Button>
+          <Button danger disabled={detail === null} onClick={onDelete}>
+            移入回收站
+          </Button>
+          {actions}
+        </>
+      }
+      description={
+        detail ? (
+          <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+            <span className="min-w-0 truncate">
+              创建于 {formatTimestamp(detail.createdAt)} · 更新于 {formatTimestamp(detail.updatedAt)}
+            </span>
+            {status}
+          </div>
+        ) : undefined
+      }
+    />
+  );
+}
+
 export default function EntityDetail({
   type,
   id,
@@ -485,32 +521,15 @@ export default function EntityDetail({
           }
         />
       ) : (
-        <PageHeader
+        <DetailHeader
           leading={leading}
-          title={detail?.name ?? "…"}
-          truncateTitle
-          action={
-            <>
-              <Button onClick={() => void handleSave()} disabled={!detail || !dirty || saving}>
-                {saving ? "保存中…" : "保存"}
-              </Button>
-              <Button danger disabled={!detail} onClick={() => void handleDelete()}>
-                移入回收站
-              </Button>
-              {headerActions}
-            </>
-          }
-          description={
-            detail ? (
-              <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                <span className="min-w-0 truncate">
-                  创建于 {formatTimestamp(detail.createdAt)} · 更新于{" "}
-                  {formatTimestamp(detail.updatedAt)}
-                </span>
-                {deltaStatus}
-              </div>
-            ) : undefined
-          }
+          detail={detail}
+          disabled={!detail || !dirty || saving}
+          saving={saving}
+          status={deltaStatus}
+          actions={headerActions}
+          onSave={() => void handleSave()}
+          onDelete={() => void handleDelete()}
         />
       )}
 

@@ -1,14 +1,13 @@
 import { useEffect, useState } from "react";
 import { runDeleteEntity } from "../lib/trash-toast";
 import { Button, Input, Select } from "antd";
-import { formatTimestamp, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
-import { PageHeader } from "@/components/ui/page-header";
+import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { SaveStatus } from "@/components/ui/save-status";
 import { Popover } from "@/components/ui/popover";
 import { RefChip } from "@/components/ui/ref-chip";
 import { OutlineNodeSelect } from "../components/entity/outline-node-select";
 import {
-  EntityDetailLoadError, EntityDetailLoading, EntityDetailMissing,
+  DetailHeader, EntityDetailLoadError, EntityDetailLoading, EntityDetailMissing,
   useDetailDiscardGuard, useEnsureOutline, useEntityDetailLoader, useEntityDetailSave,
 } from "./EntityDetail";
 import { SectionCard } from "@/components/ui/section-card";
@@ -206,29 +205,13 @@ export default function TimelineDetail({ id }: { id: string }) {
 
   return (
     <section>
-      <PageHeader
-        title={detail?.name ?? "…"}
-        truncateTitle
-        action={
-          <>
-            <Button onClick={() => void handleSave()} disabled={!detail || !dirty || saving}>
-              {saving ? "保存中…" : "保存"}
-            </Button>
-            <Button danger disabled={!detail} onClick={() => void handleDelete()}>
-              移入回收站
-            </Button>
-          </>
-        }
-        description={
-          detail ? (
-            <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-              <span className="min-w-0 truncate">
-                创建于 {formatTimestamp(detail.createdAt)} · 更新于 {formatTimestamp(detail.updatedAt)}
-              </span>
-              <SaveStatus state={saveState} savedAt={savedAt} />
-            </div>
-          ) : undefined
-        }
+      <DetailHeader
+        detail={detail}
+        disabled={!detail || !dirty || saving}
+        saving={saving}
+        status={<SaveStatus state={saveState} savedAt={savedAt} />}
+        onSave={() => void handleSave()}
+        onDelete={() => void handleDelete()}
       />
 
       {loading && !detail && <EntityDetailLoading />}

@@ -41,7 +41,7 @@ import {
   ANNOTATION_REVIEW_MESSAGE,
   annotationRows as toAnnotationRows,
 } from "../../lib/annotation-review";
-import { documentJsonToPlainText, chapterTxtLabel, downloadTextFile, exportDocumentJson, exportDocumentMarkdown, exportDocumentTxt, MARKDOWN_LOSSY_NOTICE, planDocumentImport } from "../../lib/document-io";
+import { documentJsonToPlainText, chapterTxtLabel, downloadTextFile, exportDocumentTxt, runExportBlocksJson, runExportMarkdownFlow } from "../../lib/document-io";
 import { ManuscriptLoadFailure, ManuscriptMissing } from "../blocknote/manuscript-states";
 import {
   Dialog,
@@ -62,7 +62,7 @@ import {
   manuscriptErrorAction,
   type ManuscriptErrorAction,
 } from "../../lib/manuscript";
-import { runImportFlow } from "../../lib/import-flow";
+import { runDocumentImportFlow } from "../../lib/import-flow";
 import { findNode, numberOutline } from "../../lib/outline-tree";
 import { useSaveShortcut } from "../../lib/save-shortcut";
 import { skeletonClass } from "../../lib/styles";
@@ -590,27 +590,6 @@ export function ChapterEditor({
     return chapterTitle ?? "正文";
   }
 
-  function exportBlocksJson(): void {
-    const file = exportDocumentJson(latestRef.current ?? "", documentTitle());
-    downloadTextFile(file);
-    useUiStore.getState().showToast(`已导出 ${file.fileName}`);
-  }
-
-  async function exportMarkdown(): Promise<void> {
-    if (editorApi === null) return;
-    const content = latestRef.current ?? "";
-    const ok = await useUiStore.getState().confirm({
-      title: "导出 markdown（有损）",
-      description: `${MARKDOWN_LOSSY_NOTICE}。需要无损（可再导入）请改用「导出块 JSON」。`,
-    });
-    if (!ok) return;
-    const file = exportDocumentMarkdown(content, documentTitle(), (text) =>
-      editorApi.toMarkdown(text),
-    );
-    downloadTextFile(file);
-    useUiStore.getState().showToast(`已导出 ${file.fileName}（有损）`);
-  }
-
   function exportPlainText(layout: NovelTxtLayout): void {
     try {
       const file = exportDocumentTxt(
@@ -634,22 +613,17 @@ export function ChapterEditor({
   }
 
   function handleExportKey(key: string): void {
-    if (key === "json") exportBlocksJson();
+    if (key === "json") runExportBlocksJson(latestRef.current ?? "", documentTitle());
     else if (key === "txt-preserve") exportPlainText("preserve");
     else if (key === "txt-webnovel") exportPlainText("webnovel");
-    else void exportMarkdown();
+    else void runExportMarkdownFlow(editorApi, latestRef.current ?? "", documentTitle());
   }
 
   async function importFile(file: File): Promise<void> {
-    if (editorApi === null) return;
-    const plan = await runImportFlow(file, {
-      parseMarkdown: (markdown) => editorApi.parseMarkdown(markdown),
-      plan: planDocumentImport,
-      confirmTail: "继续将用文件内容覆盖本章。需要无损请改用块 JSON。",
-    });
-    if (plan === null) return;
-    applyImportedContent(plan.content);
-    useUiStore.getState().showToast(`已用 ${file.name} 覆盖本章正文`);
+    await runDocumentImportFlow(
+      file, editorApi, "继续将用文件内容覆盖本章。需要无损请改用块 JSON。",
+      `已用 ${file.name} 覆盖本章正文`, applyImportedContent,
+    );
   }
 
   const notFound = loadError?.code === "OUTLINE_NODE_NOT_FOUND";

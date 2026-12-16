@@ -1,4 +1,4 @@
-import { type DocumentImportPlan, markdownImportConfirmMessage, readTextFile } from "./document-io";
+import { type DocumentImportPlan, markdownImportConfirmMessage, planDocumentImport, readTextFile } from "./document-io";
 import { useUiStore } from "../stores/ui";
 
 type MarkdownParser = (markdown: string) => { content: string; roundTripped: string };
@@ -32,4 +32,22 @@ export async function runImportFlow<P extends DocumentImportPlan>(
     if (!ok) return null;
   }
   return parsed as Exclude<P, { action: "error" }>;
+}
+
+export async function runDocumentImportFlow(
+  file: File,
+  editorApi: { parseMarkdown: (markdown: string) => { content: string; roundTripped: string } } | null,
+  confirmTail: string,
+  successText: string,
+  onApply: (content: string) => void,
+): Promise<void> {
+  if (editorApi === null) return;
+  const plan = await runImportFlow(file, {
+    parseMarkdown: (markdown) => editorApi.parseMarkdown(markdown),
+    plan: planDocumentImport,
+    confirmTail,
+  });
+  if (plan === null) return;
+  onApply(plan.content);
+  useUiStore.getState().showToast(successText);
 }

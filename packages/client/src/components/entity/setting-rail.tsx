@@ -13,6 +13,7 @@ import {
 } from "@ant-design/icons";
 import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS } from "@whispering233/ai-editor-shared";
 import { RowContextMenu } from "./row-context-menu";
+import { InlineInput } from "../outline/inline-input";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
 import { TagChip } from "@/components/ui/tag-chip";
@@ -530,35 +531,15 @@ export function SettingRail({
   const filterActive = q !== "" || tagFilter !== "";
   const effectiveCollapsed = effectiveCollapsedIds(collapsedIds, filterActive);
 
-  function inlineInput(
-    value: string,
-    onChange: (v: string) => void,
-    onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void,
-    onBlur: () => void,
-    placeholder: string,
-  ) {
-    return (
-      <Input
-        size="small"
-        className="min-w-0 flex-1"
-        autoComplete="off"
-        autoFocus
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={onKeyDown}
-        onBlur={onBlur}
-        maxLength={MAX_ENTITY_NAME_CHARS}
-        placeholder={placeholder}
-      />
-    );
-  }
-
-  const createNameInput = inlineInput(
-    createValue,
-    setCreateValue,
-    handleCreateKeyDown,
-    cancelCreate,
-    "新设定名称，Enter 创建",
+  const createNameInput = (
+    <InlineInput
+      value={createValue}
+      onChange={setCreateValue}
+      onKeyDown={handleCreateKeyDown}
+      onBlur={cancelCreate}
+      placeholder="新设定名称，Enter 创建"
+      maxLength={MAX_ENTITY_NAME_CHARS}
+    />
   );
 
   function renderNodes(nodes: SettingTreeNode[], depth: number): ReactNode {
@@ -632,13 +613,14 @@ export function SettingRail({
               <span className="-ml-1 w-6 shrink-0" aria-hidden="true" />
             )}
             {editing ? (
-              inlineInput(
-                editingValue,
-                setEditingValue,
-                handleEditKeyDown(node),
-                () => void commitEdit(node),
-                "设定名称",
-              )
+              <InlineInput
+                value={editingValue}
+                onChange={setEditingValue}
+                onKeyDown={handleEditKeyDown(node)}
+                onBlur={() => void commitEdit(node)}
+                placeholder="设定名称"
+                maxLength={MAX_ENTITY_NAME_CHARS}
+              />
             ) : (
               <span
                 className="min-w-0 cursor-text truncate text-sm text-foreground hover:underline"

@@ -232,6 +232,155 @@ export function PanelTree({
     }
   }
 
+  function renderRows(rowNodes: readonly AbilityPanelNode[], parentPath: PanelIndexPath, depth: number) {
+  return (
+    <>
+      {rowNodes.map((node, index) => {
+        const path = [...parentPath, index];
+        const key = panelPathKey(path);
+        const branch = isAbilityBranch(node);
+        const isCollapsed = collapsed.includes(key);
+        const warning = warnings.get(key);
+        const target =
+          dropTarget?.path === key && dropTarget.reject !== true ? dropTarget.placement : null;
+        const isDragging = dragPath === key;
+        const startRename = () => setEditing({ path: panelPathKey(path), draft: node.name });
+        return (
+          <div key={key}>
+            <div
+              draggable
+              onDragStart={(e) => handleDragStart(e, key)}
+              onDragOver={(e) => handleRowDragOver(e, key)}
+              onDragEnd={() => { setDragPath(null); setDropTarget(null); }}
+              onDrop={handleDrop}
+              style={{ paddingLeft: depth * 16 + 4 }}
+              className={cn(
+                "group relative flex items-center gap-1 rounded-md py-0.5 pr-1 hover:bg-muted/60",
+                target === "on" && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
+                isDragging && "opacity-50",
+              )}
+            >
+              {target === "before" && <DropIndicator position="top" />}
+              {target === "after" && <DropIndicator position="bottom" />}
+
+              {branch ? (
+                <Button
+                  color="default"
+                  variant="text"
+                  size="small"
+                  aria-label={isCollapsed ? `展开「${node.name}」` : `收起「${node.name}」`}
+                  onClick={() => toggleCollapsed(key)}
+                  icon={
+                    <RightOutlined
+                      className={cn("text-xs transition-transform", !isCollapsed && "rotate-90")}
+                    />
+                  }
+                />
+              ) : (
+                <span className="w-6 shrink-0" aria-hidden="true" />
+              )}
+
+              {editing?.path === key ? (
+                <>
+                  <Input
+                    size="small"
+                    autoFocus
+                    className="max-w-48"
+                    value={editing.draft}
+                    aria-label="字段名"
+                    onChange={(e) => setEditing((prev) => (prev === null ? null : { ...prev, draft: e.target.value }))}
+                    onBlur={commitRename}
+                    onPressEnter={commitRename}
+                    onKeyDown={(e: KeyboardEvent) => {
+                      if (e.key === "Escape") setEditing(null);
+                    }}
+                  />
+                  {editing.draft.trim() === "" && (
+                    <FieldError as="span" className="shrink-0">
+                      名字不能为空
+                    </FieldError>
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  title="点击改名"
+                  onClick={startRename}
+                  className={cn(
+                    "min-w-0 truncate text-left text-sm text-foreground",
+                    "hover:underline",
+                    branch && "font-medium",
+                  )}
+                >
+                  {node.name}
+                </button>
+              )}
+
+              {!branch && (
+                <LeafValueInput
+                  value={node.value}
+                  onCommit={(raw) => commit(setPanelLeafValue(nodes, path, raw))}
+                />
+              )}
+
+              <span className="ml-auto flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                <Button
+                  color="default"
+                  variant="text"
+                  size="small"
+                  title="新增同级"
+                  aria-label={`在「${node.name}」后新增同级字段`}
+                  onClick={() => addNode(path.slice(0, -1), (path[path.length - 1] ?? 0) + 1, "新字段")}
+                  icon={<InsertRowBelowOutlined className="text-sm" />}
+                />
+                <Button
+                  color="default"
+                  variant="text"
+                  size="small"
+                  title="新增子级"
+                  aria-label={`在「${node.name}」下新增子字段`}
+                  onClick={() => addChild(path, node)}
+                  icon={<PlusOutlined className="text-sm" />}
+                />
+                <Button
+                  color="default"
+                  variant="text"
+                  size="small"
+                  title="改名"
+                  aria-label={`改名「${node.name}」`}
+                  onClick={startRename}
+                  icon={<EditOutlined className="text-sm" />}
+                />
+                <Button
+                  color="default"
+                  variant="text"
+                  size="small"
+                  title="删除"
+                  aria-label={`删除「${node.name}」`}
+                  onClick={() => handleDelete(path, node)}
+                  icon={<DeleteOutlined className="text-sm" />}
+                />
+              </span>
+            </div>
+
+            {warning !== undefined && (
+              <p
+                className="flex items-center gap-1 text-xs text-muted-foreground"
+                style={{ paddingLeft: depth * 16 + 34 }}
+              >
+                <ExclamationCircleOutlined className="text-xs" />
+                {warning}
+              </p>
+            )}
+
+            {branch && !isCollapsed && renderRows(node.children ?? [], path, depth + 1)}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
   const isEmpty = nodes.length === 0;
 
   return (
@@ -290,34 +439,7 @@ export function PanelTree({
           }}
           onDrop={handleRootDrop}
         >
-          <PanelRows
-            nodes={nodes}
-            parentPath={[]}
-            depth={0}
-            collapsed={collapsed}
-            warnings={warnings}
-            editing={editing}
-            dropTarget={dropTarget}
-            dragPath={dragPath}
-            onToggleCollapsed={toggleCollapsed}
-            onStartRename={(path, name) => setEditing({ path: panelPathKey(path), draft: name })}
-            onEditingChange={(draft) => setEditing((prev) => (prev === null ? null : { ...prev, draft }))}
-            onRenameCommit={commitRename}
-            onRenameCancel={() => setEditing(null)}
-            onAddSibling={(path) =>
-              addNode(path.slice(0, -1), (path[path.length - 1] ?? 0) + 1, "新字段")
-            }
-            onAddChild={addChild}
-            onDelete={handleDelete}
-            onLeafValueCommit={(path, raw) => commit(setPanelLeafValue(nodes, path, raw))}
-            onDragStart={handleDragStart}
-            onRowDragOver={handleRowDragOver}
-            onDragEnd={() => {
-              setDragPath(null);
-              setDropTarget(null);
-            }}
-            onDrop={handleDrop}
-          />
+          {renderRows(nodes, [], 0)}
         </div>
       )}
 
@@ -347,203 +469,6 @@ export function PanelTree({
         />
       )}
     </div>
-  );
-}
-
-interface PanelRowsProps {
-  nodes: readonly AbilityPanelNode[];
-  parentPath: PanelIndexPath;
-  depth: number;
-  collapsed: readonly string[];
-  warnings: Map<string, string>;
-  editing: { path: string; draft: string } | null;
-  dropTarget: PanelDragTarget;
-  dragPath: string | null;
-  onToggleCollapsed: (key: string) => void;
-  onStartRename: (path: PanelIndexPath, name: string) => void;
-  onEditingChange: (draft: string) => void;
-  onRenameCommit: () => void;
-  onRenameCancel: () => void;
-  onAddSibling: (path: PanelIndexPath) => void;
-  onAddChild: (path: PanelIndexPath, node: AbilityPanelNode) => void;
-  onDelete: (path: PanelIndexPath, node: AbilityPanelNode) => void;
-  onLeafValueCommit: (path: PanelIndexPath, raw: string) => void;
-  onDragStart: (e: DragEvent, key: string) => void;
-  onRowDragOver: (e: DragEvent, key: string) => void;
-  onDragEnd: () => void;
-  onDrop: (e: DragEvent) => void;
-}
-
-function PanelRows(props: PanelRowsProps) {
-  const {
-    nodes,
-    parentPath,
-    depth,
-    collapsed,
-    warnings,
-    editing,
-    dropTarget,
-    dragPath,
-    onToggleCollapsed,
-    onStartRename,
-    onEditingChange,
-    onRenameCommit,
-    onRenameCancel,
-    onAddSibling,
-    onAddChild,
-    onDelete,
-    onLeafValueCommit,
-    onDragStart,
-    onRowDragOver,
-    onDragEnd,
-    onDrop,
-  } = props;
-  return (
-    <>
-      {nodes.map((node, index) => {
-        const path = [...parentPath, index];
-        const key = panelPathKey(path);
-        const branch = isAbilityBranch(node);
-        const isCollapsed = collapsed.includes(key);
-        const warning = warnings.get(key);
-        const target =
-          dropTarget?.path === key && dropTarget.reject !== true ? dropTarget.placement : null;
-        const isDragging = dragPath === key;
-        return (
-          <div key={key}>
-            <div
-              draggable
-              onDragStart={(e) => onDragStart(e, key)}
-              onDragOver={(e) => onRowDragOver(e, key)}
-              onDragEnd={onDragEnd}
-              onDrop={onDrop}
-              style={{ paddingLeft: depth * 16 + 4 }}
-              className={cn(
-                "group relative flex items-center gap-1 rounded-md py-0.5 pr-1 hover:bg-muted/60",
-                target === "on" && "bg-primary/10 ring-1 ring-primary/30 ring-inset",
-                isDragging && "opacity-50",
-              )}
-            >
-              {target === "before" && <DropIndicator position="top" />}
-              {target === "after" && <DropIndicator position="bottom" />}
-
-              {branch ? (
-                <Button
-                  color="default"
-                  variant="text"
-                  size="small"
-                  aria-label={isCollapsed ? `展开「${node.name}」` : `收起「${node.name}」`}
-                  onClick={() => onToggleCollapsed(key)}
-                  icon={
-                    <RightOutlined
-                      className={cn("text-xs transition-transform", !isCollapsed && "rotate-90")}
-                    />
-                  }
-                />
-              ) : (
-                <span className="w-6 shrink-0" aria-hidden="true" />
-              )}
-
-              {editing?.path === key ? (
-                <>
-                  <Input
-                    size="small"
-                    autoFocus
-                    className="max-w-48"
-                    value={editing.draft}
-                    aria-label="字段名"
-                    onChange={(e) => onEditingChange(e.target.value)}
-                    onBlur={onRenameCommit}
-                    onPressEnter={onRenameCommit}
-                    onKeyDown={(e: KeyboardEvent) => {
-                      if (e.key === "Escape") onRenameCancel();
-                    }}
-                  />
-                  {editing.draft.trim() === "" && (
-                    <FieldError as="span" className="shrink-0">
-                      名字不能为空
-                    </FieldError>
-                  )}
-                </>
-              ) : (
-                <button
-                  type="button"
-                  title="点击改名"
-                  onClick={() => onStartRename(path, node.name)}
-                  className={cn(
-                    "min-w-0 truncate text-left text-sm text-foreground",
-                    "hover:underline",
-                    branch && "font-medium",
-                  )}
-                >
-                  {node.name}
-                </button>
-              )}
-
-              {!branch && (
-                <LeafValueInput
-                  value={node.value}
-                  onCommit={(raw) => onLeafValueCommit(path, raw)}
-                />
-              )}
-
-              <span className="ml-auto flex shrink-0 items-center opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                <Button
-                  color="default"
-                  variant="text"
-                  size="small"
-                  title="新增同级"
-                  aria-label={`在「${node.name}」后新增同级字段`}
-                  onClick={() => onAddSibling(path)}
-                  icon={<InsertRowBelowOutlined className="text-sm" />}
-                />
-                <Button
-                  color="default"
-                  variant="text"
-                  size="small"
-                  title="新增子级"
-                  aria-label={`在「${node.name}」下新增子字段`}
-                  onClick={() => onAddChild(path, node)}
-                  icon={<PlusOutlined className="text-sm" />}
-                />
-                <Button
-                  color="default"
-                  variant="text"
-                  size="small"
-                  title="改名"
-                  aria-label={`改名「${node.name}」`}
-                  onClick={() => onStartRename(path, node.name)}
-                  icon={<EditOutlined className="text-sm" />}
-                />
-                <Button
-                  color="default"
-                  variant="text"
-                  size="small"
-                  title="删除"
-                  aria-label={`删除「${node.name}」`}
-                  onClick={() => onDelete(path, node)}
-                  icon={<DeleteOutlined className="text-sm" />}
-                />
-              </span>
-            </div>
-
-            {warning !== undefined && (
-              <p
-                className="flex items-center gap-1 text-xs text-muted-foreground"
-                style={{ paddingLeft: depth * 16 + 34 }}
-              >
-                <ExclamationCircleOutlined className="text-xs" />
-                {warning}
-              </p>
-            )}
-
-            {branch && !isCollapsed && (
-              <PanelRows {...props} nodes={node.children ?? []} parentPath={path} depth={depth + 1} />
-            )}
-          </div>
-        );
-      })}
-    </>
   );
 }
 
