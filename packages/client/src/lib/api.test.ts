@@ -77,13 +77,6 @@ describe("chat 会话端点（docs/api/80-api-chat.md）", () => {
       length: 2,
     });
   });
-
-  it("getSessionThinking：GET .../messages/:messageId/thinking?blockIndex=N", async () => {
-    const calls = mockOk({ thinking: "思维链全文" });
-    const res = await getSessionThinking("sess-1", "entry-2", 1);
-    expect(res.thinking).toBe("思维链全文");
-    expectRequest(calls, { url: "/api/v1/chat/sessions/sess-1/messages/entry-2/thinking?blockIndex=1", method: "GET" });
-  });
 });
 
 function mockFetchOnce(response: { status?: number; body: unknown }) {
@@ -146,17 +139,6 @@ describe("章正文端点（docs/api/110-api-manuscript.md）", () => {
     await expect(getManuscript("ch-x")).rejects.toMatchObject({ code: "OUTLINE_NODE_NOT_FOUND" });
   });
 
-  it("saveManuscript：PUT /manuscript/:id；baseUpdatedAt → base_updated_at（snake_case）", async () => {
-    const calls = mockOk({ updated: true, updatedAt: "t2", charCount: 3 });
-    const res = await saveManuscript("ch-1", { content: "[{}]", baseUpdatedAt: "t1" });
-    expectRequest(calls, { url: "/api/v1/manuscript/ch-1", method: "PUT" });
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
-      content: "[{}]",
-      base_updated_at: "t1",
-    });
-    expect(res.updatedAt).toBe("t2");
-  });
-
   it("saveManuscript：省略 baseUpdatedAt = 覆盖保存（body 不带 base_updated_at）", async () => {
     const calls = mockOk({ updated: true, updatedAt: "t3", charCount: 1 });
     await saveManuscript("ch-1", { content: "[{}]" });
@@ -185,18 +167,6 @@ describe("章正文端点（docs/api/110-api-manuscript.md）", () => {
 });
 
 describe("createProject（POST /api/v1/project/create）", () => {
-  it("请求方法/路径/body 形状（path + config，snake_case）", async () => {
-    const calls = mockOk({ id: "proj-1", path: "/tmp/p", created: true });
-    const res = await createProject("/tmp/p", { name: "我的小说", language: "zh" });
-    expect(res).toEqual({ id: "proj-1", path: "/tmp/p", created: true });
-    expect(calls).toHaveLength(1);
-    expectRequest(calls, { url: "/api/v1/project/create", method: "POST" });
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
-      path: "/tmp/p",
-      config: { name: "我的小说", language: "zh" },
-    });
-  });
-
   it("不传 config 时请求体不含 config 键", async () => {
     const calls = mockOk({ id: "proj-1", path: "/tmp/p", created: true });
     await createProject("/tmp/p");
@@ -213,33 +183,6 @@ describe("createProject（POST /api/v1/project/create）", () => {
 });
 
 describe("openProject（POST /api/v1/project/open）", () => {
-  const openConfig = {
-    id: "proj-1",
-    name: "我的小说",
-    language: "zh",
-    schemaVersion: 1,
-    currentPosition: null,
-    deductionNodes: [],
-    createdAt: "2026-08-01T10:00:00Z",
-    updatedAt: "2026-08-01T10:00:00Z",
-  };
-
-  it("请求 body { path }；响应透传 config 与 rebuilt/fromVersion", async () => {
-        const calls = mockOk({
-          id: "proj-1",
-          name: "我的小说",
-          language: "zh",
-          config: openConfig,
-          rebuilt: true,
-          fromVersion: 0,
-        });
-    const res = await openProject("/tmp/p");
-    expect(res.rebuilt).toBe(true);
-    expect(res.fromVersion).toBe(0);
-    expect(res.config.name).toBe("我的小说");
-    expectRequest(calls, { url: "/api/v1/project/open", method: "POST", body: { path: "/tmp/p" } });
-  });
-
   it("响应透传 migrated 附加字段（前向迁移自动升级提示，与 rebuilt 互斥）", async () => {
         mockOk({
           id: "proj-1",
@@ -258,15 +201,6 @@ describe("openProject（POST /api/v1/project/open）", () => {
   it("400 INVALID_PROJECT_PATH → 抛 ApiError", async () => {
     mockApiError("INVALID_PROJECT_PATH", "路径不存在");
     await expect(openProject("/nope")).rejects.toMatchObject({ code: "INVALID_PROJECT_PATH" });
-  });
-});
-
-describe("closeProject（POST /api/v1/project/close）", () => {
-  it("无 body；返回 { saved: true }", async () => {
-    const calls = mockOk({ saved: true });
-    await expect(closeProject()).resolves.toEqual({ saved: true });
-    expectRequest(calls, { url: "/api/v1/project/close", method: "POST" });
-    expect(calls[0].init?.body).toBeUndefined();
   });
 });
 
@@ -421,29 +355,6 @@ describe("大纲端点（严格三层）", () => {
     });
   });
 
-  it("updateOutlineNode：PUT /outline/:nodeId，body 部分更新（title/summary）", async () => {
-    const calls = mockOk({ updated: true });
-    await expect(updateOutlineNode("ch-3", { title: "新标题" })).resolves.toEqual({
-      updated: true,
-    });
-    expectRequest(calls, { url: "/api/v1/outline/ch-3", method: "PUT", body: { title: "新标题" } });
-  });
-
-  it("moveOutlineNode：PUT /outline/:nodeId/move，body { parent_id, order }；响应透传 newParentId", async () => {
-    const calls = mockOk({ moved: true, previousParentId: "vol-1", newParentId: "vol-2" });
-    const res = await moveOutlineNode("ch-3", { parent_id: "vol-2", order: 0 });
-    expect(res.newParentId).toBe("vol-2");
-    expectRequest(calls, { url: "/api/v1/outline/ch-3/move", method: "PUT", body: { parent_id: "vol-2", order: 0 } });
-  });
-
-  it("deleteOutlineNode：DELETE；响应 cascaded 计数透传（软删级联提示用）", async () => {
-    const calls = mockOk({ deleted: true, cascaded: { children: 3, relations: 2, deltas: 1 } });
-    const res = await deleteOutlineNode("vol-1");
-    expect(res.cascaded).toEqual({ children: 3, relations: 2, deltas: 1 });
-    expectRequest(calls, { url: "/api/v1/outline/vol-1", method: "DELETE" });
-    expect(calls[0].init?.body).toBeUndefined();
-  });
-
   it("getOutline：默认不带统计；withMetadata:true → ?with_metadata=true（字数按页开启）", async () => {
     const empty = { id: "root", type: "root", schemaVersion: 1, children: [] };
     const plain = mockOk(empty);
@@ -469,24 +380,11 @@ describe("回收站端点", () => {
     expectRequest(calls, { url: "/api/v1/trash" });
   });
 
-  it("restoreOutlineNode：POST /trash/outline/:nodeId/restore；restoredChildren 透传", async () => {
-    const calls = mockOk({ restored: true, restoredChildren: 2, restoredRelations: 1, restoredDeltas: 0 });
-    const res = await restoreOutlineNode("vol-1");
-    expect(res.restoredChildren).toBe(2);
-    expectRequest(calls, { url: "/api/v1/trash/outline/vol-1/restore", method: "POST" });
-  });
-
   it("restoreOutlineNode：409 OUTLINE_ANCESTOR_DELETED → ApiError（祖先软删提示）", async () => {
     mockApiError("OUTLINE_ANCESTOR_DELETED", "存在软删祖先", 409);
     await expect(restoreOutlineNode("ch-3")).rejects.toMatchObject({
       code: "OUTLINE_ANCESTOR_DELETED",
     });
-  });
-
-  it("purgeOutlineNode：DELETE /trash/outline/:nodeId；{ purged: true }", async () => {
-    const calls = mockOk({ purged: true });
-    await expect(purgeOutlineNode("sc-1")).resolves.toEqual({ purged: true });
-    expectRequest(calls, { url: "/api/v1/trash/outline/sc-1", method: "DELETE" });
   });
 });
 
@@ -540,31 +438,6 @@ describe("实体端点", () => {
     expect(res.data).toEqual({ role: "主角" });
     expect(res.deltaCount).toBe(2);
     expectRequest(calls, { url: "/api/v1/entity/character/char-1" });
-  });
-
-  it("createEntity：POST body { name, data }；201 响应透传 id", async () => {
-    const calls = mockOk({
-          id: "char-9",
-          type: "character",
-          name: "李四",
-          data: { role: "配角" },
-          createdAt: "t",
-        });
-    const res = await createEntity("character", { name: "李四", data: { role: "配角" } });
-    expect(res.id).toBe("char-9");
-    expectRequest(calls, { url: "/api/v1/entity/character", method: "POST" });
-    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
-      name: "李四",
-      data: { role: "配角" },
-    });
-  });
-
-  it("updateEntity：PUT body partial（仅传修改字段）", async () => {
-    const calls = mockOk({ id: "char-1", updated: true });
-    await expect(
-      updateEntity("character", "char-1", { data: { status: "退场" } }),
-    ).resolves.toEqual({ id: "char-1", updated: true });
-    expectRequest(calls, { url: "/api/v1/entity/character/char-1", method: "PUT", body: { data: { status: "退场" } } });
   });
 
   it("deleteEntity：DELETE 软删；cascaded 计数透传；404 ENTITY_NOT_FOUND → ApiError", async () => {
@@ -776,14 +649,6 @@ describe("delta 端点", () => {
 });
 
 describe("提案确认/拒绝", () => {
-  it("confirmProposal：POST /proposal/:id/confirm，无 body；响应透传 confirmed + result", async () => {
-    const calls = mockOk({ confirmed: true, result: "char-9" });
-    const res = await confirmProposal("prop-1");
-    expect(res).toEqual({ confirmed: true, result: "char-9" });
-    expectRequest(calls, { url: "/api/v1/proposal/prop-1/confirm", method: "POST" });
-    expect(calls[0].init?.body).toBeUndefined();
-  });
-
   it("confirmProposal：409 PROPOSAL_STALE → ApiError 透传（前端标 stale 引导重新生成）", async () => {
     mockApiError("PROPOSAL_STALE", "提案引用对象已变化: entity char-9", 409);
     await expect(confirmProposal("prop-1")).rejects.toMatchObject({ code: "PROPOSAL_STALE" });
@@ -796,13 +661,6 @@ describe("提案确认/拒绝", () => {
     await expect(confirmProposal("prop-1")).rejects.toMatchObject({
       code: "PROPOSAL_PROJECT_MISMATCH",
     });
-  });
-
-  it("rejectProposal：POST /proposal/:id/reject，无 body；响应 { rejected: true }", async () => {
-    const calls = mockOk({ rejected: true });
-    await expect(rejectProposal("prop-1")).resolves.toEqual({ rejected: true });
-    expectRequest(calls, { url: "/api/v1/proposal/prop-1/reject", method: "POST" });
-    expect(calls[0].init?.body).toBeUndefined();
   });
 });
 
@@ -1383,5 +1241,44 @@ describe("剧情推演：提升端点", () => {
     await expect(promoteDeductionDraft("df-1")).rejects.toMatchObject({
       code: "DEDUCTION_ANCHOR_BROKEN",
     });
+  });
+});
+
+const openConfig = {
+  id: "proj-1",
+  name: "我的小说",
+  language: "zh",
+  schemaVersion: 1,
+  currentPosition: null,
+  deductionNodes: [],
+  createdAt: "2026-08-01T10:00:00Z",
+  updatedAt: "2026-08-01T10:00:00Z",
+};
+
+type RequestShapeCase = { name: string; response: unknown; request: { url: string; method?: string; body?: unknown }; run: () => Promise<unknown>; verify?: (res: unknown, calls: Array<{ url: string; init?: RequestInit }>) => void; noBody?: boolean; verifyAfterRequest?: boolean };
+
+describe("请求形态表（url/method/body + 标量解析）", () => {
+  it.each([
+    { name: "chat 会话端点（docs/api/80-api-chat.md） > getSessionThinking：GET .../messages/:messageId/thinking?blockIndex=N", response: { thinking: "思维链全文" }, request: { url: "/api/v1/chat/sessions/sess-1/messages/entry-2/thinking?blockIndex=1", method: "GET" }, run: () => getSessionThinking("sess-1", "entry-2", 1), verify: (res) => expect((res as { thinking: string }).thinking).toBe("思维链全文") },
+    { name: "章正文端点（docs/api/110-api-manuscript.md） > saveManuscript：PUT /manuscript/:id；baseUpdatedAt → base_updated_at（snake_case）", response: { updated: true, updatedAt: "t2", charCount: 3 }, request: { url: "/api/v1/manuscript/ch-1", method: "PUT", body: { content: "[{}]", base_updated_at: "t1" } }, run: () => saveManuscript("ch-1", { content: "[{}]", baseUpdatedAt: "t1" }), verify: (res) => expect((res as { updatedAt: string }).updatedAt).toBe("t2"), verifyAfterRequest: true },
+    { name: "createProject（POST /api/v1/project/create） > 请求方法/路径/body 形状（path + config，snake_case）", response: { id: "proj-1", path: "/tmp/p", created: true }, request: { url: "/api/v1/project/create", method: "POST", body: { path: "/tmp/p", config: { name: "我的小说", language: "zh" } } }, run: () => createProject("/tmp/p", { name: "我的小说", language: "zh" }), verify: (res, calls) => { expect(res).toEqual({ id: "proj-1", path: "/tmp/p", created: true }); expect(calls).toHaveLength(1); } },
+    { name: "openProject（POST /api/v1/project/open） > 请求 body { path }；响应透传 config 与 rebuilt/fromVersion", response: { id: "proj-1", name: "我的小说", language: "zh", config: openConfig, rebuilt: true, fromVersion: 0 }, request: { url: "/api/v1/project/open", method: "POST", body: { path: "/tmp/p" } }, run: () => openProject("/tmp/p"), verify: (res) => { const r = res as { rebuilt: boolean; fromVersion: number; config: { name: string } }; expect(r.rebuilt).toBe(true); expect(r.fromVersion).toBe(0); expect(r.config.name).toBe("我的小说"); } },
+    { name: "closeProject（POST /api/v1/project/close） > 无 body；返回 { saved: true }", response: { saved: true }, request: { url: "/api/v1/project/close", method: "POST" }, run: () => closeProject(), verify: (res) => expect(res).toEqual({ saved: true }), noBody: true },
+    { name: "大纲端点（严格三层） > updateOutlineNode：PUT /outline/:nodeId，body 部分更新（title/summary）", response: { updated: true }, request: { url: "/api/v1/outline/ch-3", method: "PUT", body: { title: "新标题" } }, run: () => updateOutlineNode("ch-3", { title: "新标题" }), verify: (res) => expect(res).toEqual({ updated: true }) },
+    { name: "大纲端点（严格三层） > moveOutlineNode：PUT /outline/:nodeId/move，body { parent_id, order }；响应透传 newParentId", response: { moved: true, previousParentId: "vol-1", newParentId: "vol-2" }, request: { url: "/api/v1/outline/ch-3/move", method: "PUT", body: { parent_id: "vol-2", order: 0 } }, run: () => moveOutlineNode("ch-3", { parent_id: "vol-2", order: 0 }), verify: (res) => expect((res as { newParentId: string }).newParentId).toBe("vol-2") },
+    { name: "大纲端点（严格三层） > deleteOutlineNode：DELETE；响应 cascaded 计数透传（软删级联提示用）", response: { deleted: true, cascaded: { children: 3, relations: 2, deltas: 1 } }, request: { url: "/api/v1/outline/vol-1", method: "DELETE" }, run: () => deleteOutlineNode("vol-1"), verify: (res) => expect((res as { cascaded: { children: number; relations: number; deltas: number } }).cascaded).toEqual({ children: 3, relations: 2, deltas: 1 }), noBody: true },
+    { name: "回收站端点 > restoreOutlineNode：POST /trash/outline/:nodeId/restore；restoredChildren 透传", response: { restored: true, restoredChildren: 2, restoredRelations: 1, restoredDeltas: 0 }, request: { url: "/api/v1/trash/outline/vol-1/restore", method: "POST" }, run: () => restoreOutlineNode("vol-1"), verify: (res) => expect((res as { restoredChildren: number }).restoredChildren).toBe(2) },
+    { name: "回收站端点 > purgeOutlineNode：DELETE /trash/outline/:nodeId；{ purged: true }", response: { purged: true }, request: { url: "/api/v1/trash/outline/sc-1", method: "DELETE" }, run: () => purgeOutlineNode("sc-1"), verify: (res) => expect(res).toEqual({ purged: true }) },
+    { name: "实体端点 > createEntity：POST body { name, data }；201 响应透传 id", response: { id: "char-9", type: "character", name: "李四", data: { role: "配角" }, createdAt: "t" }, request: { url: "/api/v1/entity/character", method: "POST", body: { name: "李四", data: { role: "配角" } } }, run: () => createEntity("character", { name: "李四", data: { role: "配角" } }), verify: (res) => expect((res as { id: string }).id).toBe("char-9") },
+    { name: "实体端点 > updateEntity：PUT body partial（仅传修改字段）", response: { id: "char-1", updated: true }, request: { url: "/api/v1/entity/character/char-1", method: "PUT", body: { data: { status: "退场" } } }, run: () => updateEntity("character", "char-1", { data: { status: "退场" } }), verify: (res) => expect(res).toEqual({ id: "char-1", updated: true }) },
+    { name: "提案确认/拒绝 > confirmProposal：POST /proposal/:id/confirm，无 body；响应透传 confirmed + result", response: { confirmed: true, result: "char-9" }, request: { url: "/api/v1/proposal/prop-1/confirm", method: "POST" }, run: () => confirmProposal("prop-1"), verify: (res) => expect(res).toEqual({ confirmed: true, result: "char-9" }), noBody: true },
+    { name: "提案确认/拒绝 > rejectProposal：POST /proposal/:id/reject，无 body；响应 { rejected: true }", response: { rejected: true }, request: { url: "/api/v1/proposal/prop-1/reject", method: "POST" }, run: () => rejectProposal("prop-1"), verify: (res) => expect(res).toEqual({ rejected: true }), noBody: true },
+  ] satisfies RequestShapeCase[])("$name", async (row) => {
+    const calls = mockOk(row.response);
+    const res = await row.run();
+    if (!row.verifyAfterRequest) row.verify?.(res, calls);
+    expectRequest(calls, row.request);
+    if (row.noBody) expect(calls[0].init?.body).toBeUndefined();
+    if (row.verifyAfterRequest) row.verify?.(res, calls);
   });
 });
