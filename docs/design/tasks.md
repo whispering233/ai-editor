@@ -6,28 +6,6 @@
 
 **每卡完成判据（通用）**：本卡有独立 commit（`git log` 可查）+ `git status` 干净 + 汇报附 commit hash 与原始命令输出；无 commit 不许报 PASS。
 
-### T06 tools 测试与 test-support 整理
-- **目标**：tools 测试与夹具收敛：8 处本地大纲树改形状驱动构造器（树形差异留调用点）；`makeProposal` / `abortedSignal` 收编；`legacyToolNames` 与 `registry.test` 名单按可读多列打包（每行 ≤4 个值、≤120 列；值 / 顺序不变、禁止自证派生）；关系与分析 hook 小 helper、executor 纯 dispatch 映射表化；需登记的 `build.md` 装配条目在汇报中列出（由 T13 统一落笔）；每条工具错误 / 超限 / 拒绝断言与逐工具 aborted 定位保留，预计净减 ≈200–300 行
-- **改动范围**：`packages/tools/src/**/*.test.ts`、`packages/tools/src/test-support/**`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-tools test` 绿（`numPendingTests` 不增、无新增 `.only` / `.skip` / `it.todo`；`numTotalTests` 差值必须等于覆盖矩阵里标注删除的用例数）
-  2. 计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 120 行；新 harness 导出 ≤2 参、名字不以 `use` 开头
-  3. 若删 / 并用例逐条列覆盖矩阵；逐名工具 oracle 保持独立（不从 shared 常量派生）；`insertRelationRaw` 等绕过不变式的脏数据注入保留；`test-support/lifecycle.ts` LIFO 清理与 `sandboxHome` 守卫顺序保留
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/build.md`「测试装配（test-support）」「度量」、`docs/api/tool-calling.md`
-
-### T07 server + agent 测试整理与覆盖矩阵裁减
-- **目标**：server / agent 测试收敛：两份 fake WebDAV 并入 test-support（观测与失败注入字段保留）；chat / project / backup / smoke / chat-completion / chat-context 的重复 helper 收编（`api` / `readSseFrames` / `waitFor` 等）；backup 的 AGENTS / prompts 随包搬运平行 describe 表化；project kind 矩阵建种子 / 断言 helper；chat-context 建会话 `textFor` 与起点失效表化；events 投影与 usage 表化；按覆盖矩阵删除已由 agent 事件层 / 其他层覆盖的跨层重复用例，每删一项附剩余覆盖点与丢失边角断言；需登记的 `build.md` 装配条目在汇报中列出（由 T13 统一落笔），预计净减 ≈400–600 行
-- **改动范围**：`packages/server/src/**/*.test.ts`、`packages/server/src/test-support/**`、`packages/agent/src/**/*.test.ts`、`packages/agent/src/test-support/**`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-server test` 与 `@whispering233/ai-editor-agent` 绿（Windows 既有红按 `build.md` 排除；`numPendingTests` 不增、无新增 `.only` / `.skip` / `it.todo`；`numTotalTests` 差值必须等于覆盖矩阵里标注删除的用例数）
-  2. 计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 250 行；新 harness 导出 ≤2 参、名字不以 `use` 开头
-  3. 删除用例逐条列覆盖矩阵并经独立 oracle 签核；红线保留（源码 / 契约守卫、路径防越界、凭据不回传、排序平台无关、跨存储写序、状态安全、前缀稳定与 `PROPOSAL_BUILDERS` 覆盖、`test-support/lifecycle.ts` LIFO 清理与 `sandboxHome` 守卫顺序）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/design/build.md`「测试装配（test-support）」「度量」「本地开发」、`docs/design/30-agent-loop.md`
-
 ### T08 client 测试夹具扩展、文件归并与裁减
 - **目标**：client 测试收敛：按 `build.md` 新口径扩展 `test-fixtures.tsx`（≤160 行：大纲 builder、渲染 / 存储 stub、无副作用断言 helper）；迁移 8 处大纲 fixture、api.test 错误透传表化与 `mockOk`、practice / free detail 重复 helper；合并同目录、被合并源文件 ≤100 行的桶文件（桶文件不限行数；无 `vi.mock` / 顶层 `stubGlobal` / 顺序依赖，保留原 `describe` 与全部断言）；chat store / chat-panel 状态机与 parse / delete / YOLO / regenerate 表化，大纲 / 时间线 / 画布 / 云 / 项目 / 角色详情 / 页面矩阵表化；wiring 扫描文件按规则合并去重；按覆盖矩阵删除已证重复的新会话状态断言等；需登记的 `build.md` 装配条目在汇报中列出（由 T13 统一落笔），预计净减 ≈1,000–1,400 行
 - **改动范围**：`packages/client/src/test-fixtures.tsx`、`packages/client/src/**/*.test.ts(x)`
@@ -75,7 +53,7 @@
 ### T12 中程结算点（只读）
 - **目标**：累计已完成卡的计量面净减并与 4,624 目标对照（本轮起点 `281c2182`）：`git diff --numstat 281c2182..HEAD -- 'packages/*/src' 'scripts'` 按扩展名过滤后算净减；列出 T09–T11 剩余计划与预计区间；若累计净减 < 3,400 行，附缺口与 T13 备选池条目（逐条估行）请示，不改任何文件
 - **改动范围**：无（只读核对，不改代码 / 文档）
-- **依赖**：T06, T07, T08
+- **依赖**：T08
 - **验收**：
   1. 逐卡对应 `git log` commit；贴 `git diff --numstat 281c2182..HEAD -- 'packages/*/src' 'scripts'` 的计量面汇总与净减值
   2. 给出 T09–T11 剩余计划与预计区间；若累计净减 < 3,400 行，给出差额、备选池条目（逐条估行）与请示
