@@ -41,7 +41,7 @@ export function seedRelationRow(
   );
 }
 
-export interface EntityRowSeed {
+interface EntityRowSeed {
   id: string;
   type: string;
   name?: string;

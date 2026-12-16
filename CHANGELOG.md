@@ -11,6 +11,12 @@
 
 ## [Unreleased]
 
+### Changed
+- 内部代码整理（界面与功能不变）：源码与测试净减 1,136 行。tools 参数 schema 复用 strictObject、51 条工具描述压单行（工具 JSON 名称 / 描述 / 参数逐字节不变），8 个纯建表迁移改走 simpleMigration 工厂，桌面端配置原子写收编 helper。
+- 客户端内部收编：lib/api.ts 的 109 个单返回 API 包装改单行箭头实现；弹窗提交态与错误状态复用 hooks/use-dialog-submit.ts（8 个弹窗 + HookPanel）；回收站级联提示复用 lib/trash-toast.ts；错误码提取复用 lib/error-messages.ts 的 errorCodeOf；SaveAsDraftDialog 并入 DeductionRenameDialog。
+- 测试整理：server 路由测试收编 api(handle) 请求套件与 chatApp setup 助手，tools / db 新增项目配置与实体行种子 helper，client 新增单文件 src/test-fixtures.tsx（renderHtml / stubRailStorage / projectConfigFixture）并收编测试样板；多处参数化表化。
+- 文档：AGENTS.md / README.md / docs/design/build.md 登记新测试装配与共享单源，docs/design/tasks.md 已清空。
+
 ## [v0.0.98] - 2026-12-16
 
 ### Highlights

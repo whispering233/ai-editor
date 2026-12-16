@@ -620,10 +620,13 @@ export function parseContentDispositionFilename(
   if (header !== null) {
     const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(header);
     if (star) {
+      let decoded: string | undefined;
       try {
-        return decodeURIComponent(star[1]);
+        decoded = decodeURIComponent(star[1]);
       } catch {
+        decoded = undefined;
       }
+      if (decoded !== undefined) return decoded;
     }
     const plain = /filename\s*=\s*"?([^";]+)"?/i.exec(header);
     if (plain) return plain[1];

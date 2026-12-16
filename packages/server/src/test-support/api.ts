@@ -1,7 +1,7 @@
 import type { ServerHandle } from "../index.js";
 import { HOST_HEADERS, JSON_HEADERS } from "./http.js";
 
-export interface ApiResult<T> {
+interface ApiResult<T> {
   status: number;
   data: T;
   error?: { code: string; message: string; fields?: string[] };

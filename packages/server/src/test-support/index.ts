@@ -1,12 +1,11 @@
 export { createTestApp } from "./app.js";
-export { stubFakeDav, DAV_BASE, WORK_PATH, parentOf, configureCloud } from "./cloud.js";
+export { stubFakeDav, WORK_PATH, parentOf, configureCloud } from "./cloud.js";
 export type { FakeDav, FakeDavCall } from "./cloud.js";
 export { createTestBook } from "./book.js";
 export { HOST_HEADERS, JSON_HEADERS, readEnvelope, T0, jsonResponse } from "./http.js";
 export type { TestEnvelope } from "./http.js";
 export { apiRequest } from "./requests.js";
 export { api } from "./api.js";
-export type { ApiResult } from "./api.js";
 export { projectCycle } from "./project-cycle.js";
 export { sandboxHome } from "./sandbox.js";
 export { bootTestServer } from "./server.js";

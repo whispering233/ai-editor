@@ -145,7 +145,7 @@ export function stubFakeDav(base: string): FakeDav {
   return dav;
 }
 
-export const DAV_BASE = "https://dav.example.com/dav";
+const DAV_BASE = "https://dav.example.com/dav";
 
 export const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
 
