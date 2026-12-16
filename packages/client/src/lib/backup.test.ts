@@ -12,50 +12,25 @@ import {
 describe("formatBackupTime", () => {
   const now = new Date(2026, 7, 13, 12, 0, 0);
 
-  it("当年：MM-DD HH:mm:ss（08-13 10:15:00）", () => {
-    expect(formatBackupTime("2026-08-13T10:15:00", now)).toBe("08-13 10:15:00");
-  });
-
-  it("跨年：YY-MM-DD HH:mm:ss（25-12-31 22:30:00）", () => {
-    expect(formatBackupTime("2025-12-31T22:30:00", now)).toBe("25-12-31 22:30:00");
-  });
-
-  it("当年 1 月 1 日凌晨补零（01-01 00:05:00）", () => {
-    expect(formatBackupTime("2026-01-01T00:05:00", now)).toBe("01-01 00:05:00");
-  });
-
-  it("同分钟内不同秒可区分（与毫秒级文件名配套，快速连备可见差异）", () => {
-    expect(formatBackupTime("2026-08-13T10:15:09", now)).toBe("08-13 10:15:09");
-    expect(formatBackupTime("2026-08-13T10:15:31", now)).toBe("08-13 10:15:31");
-  });
-
-  it("非法输入原样返回（防御：服务端 createdAt 恒有效，仅兜底）", () => {
-    expect(formatBackupTime("not-a-date", now)).toBe("not-a-date");
-    expect(formatBackupTime("", now)).toBe("");
+  it.each<[string, Array<[string, string]>]>([
+    ["当年：MM-DD HH:mm:ss（08-13 10:15:00）", [["2026-08-13T10:15:00", "08-13 10:15:00"]]],
+    ["跨年：YY-MM-DD HH:mm:ss（25-12-31 22:30:00）", [["2025-12-31T22:30:00", "25-12-31 22:30:00"]]],
+    ["当年 1 月 1 日凌晨补零（01-01 00:05:00）", [["2026-01-01T00:05:00", "01-01 00:05:00"]]],
+    ["同分钟内不同秒可区分（与毫秒级文件名配套，快速连备可见差异）", [["2026-08-13T10:15:09", "08-13 10:15:09"], ["2026-08-13T10:15:31", "08-13 10:15:31"]]],
+    ["非法输入原样返回（防御：服务端 createdAt 恒有效，仅兜底）", [["not-a-date", "not-a-date"], ["", ""]]],
+  ])("%s", (_title, cases) => {
+    for (const [input, expected] of cases) expect(formatBackupTime(input, now)).toBe(expected);
   });
 });
 
 describe("formatBytes", () => {
-  it("B：小于 1 KB", () => {
-    expect(formatBytes(0)).toBe("0 B");
-    expect(formatBytes(512)).toBe("512 B");
-  });
-
-  it("KB：整数（四舍五入）", () => {
-    expect(formatBytes(986 * 1024)).toBe("986 KB");
-    expect(formatBytes(1024)).toBe("1 KB");
-    expect(formatBytes(1023)).toBe("1023 B");
-  });
-
-  it("MB：一位小数", () => {
-    expect(formatBytes(1.2 * 1024 * 1024)).toBe("1.2 MB");
-    expect(formatBytes(10 * 1024 * 1024)).toBe("10.0 MB");
-  });
-
-  it("防御：非法/负数输入 → 0 B", () => {
-    expect(formatBytes(Number.NaN)).toBe("0 B");
-    expect(formatBytes(-5)).toBe("0 B");
-    expect(formatBytes(Number.POSITIVE_INFINITY)).toBe("0 B");
+  it.each<[string, Array<[number, string]>]>([
+    ["B：小于 1 KB", [[0, "0 B"], [512, "512 B"]]],
+    ["KB：整数（四舍五入）", [[986 * 1024, "986 KB"], [1024, "1 KB"], [1023, "1023 B"]]],
+    ["MB：一位小数", [[1.2 * 1024 * 1024, "1.2 MB"], [10 * 1024 * 1024, "10.0 MB"]]],
+    ["防御：非法/负数输入 → 0 B", [[Number.NaN, "0 B"], [-5, "0 B"], [Number.POSITIVE_INFINITY, "0 B"]]],
+  ])("%s", (_title, cases) => {
+    for (const [input, expected] of cases) expect(formatBytes(input)).toBe(expected);
   });
 });
 

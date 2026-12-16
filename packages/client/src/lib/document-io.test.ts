@@ -52,23 +52,13 @@ describe("exportDocumentMarkdown（有损：文件名 + 有损提示）", () => 
 });
 
 describe("chapterTxtLabel（单章 TXT 的标题行：编号 / 章名回退）", () => {
-  it("编号 + 章名 → `第M章 章名`", () => {
-    expect(chapterTxtLabel("第3章", "起风了")).toBe("第3章 起风了");
-  });
-
-  it("章名空白 → 只留编号", () => {
-    expect(chapterTxtLabel("第3章", "   ")).toBe("第3章");
-    expect(chapterTxtLabel("第3章", null)).toBe("第3章");
-  });
-
-  it("编号取不到（大纲未加载 / 非可见章）→ 只用章名", () => {
-    expect(chapterTxtLabel(null, "起风了")).toBe("起风了");
-    expect(chapterTxtLabel("  ", "起风了")).toBe("起风了");
-  });
-
-  it("都空 → `正文`", () => {
-    expect(chapterTxtLabel(null, null)).toBe("正文");
-    expect(chapterTxtLabel("", "  ")).toBe("正文");
+  it.each<[string, Array<[string | null, string | null]>, string]>([
+    ["编号 + 章名 → `第M章 章名`", [["第3章", "起风了"]], "第3章 起风了"],
+    ["章名空白 → 只留编号", [["第3章", "   "], ["第3章", null]], "第3章"],
+    ["编号取不到（大纲未加载 / 非可见章）→ 只用章名", [[null, "起风了"], ["  ", "起风了"]], "起风了"],
+    ["都空 → `正文`", [[null, null], ["", "  "]], "正文"],
+  ])("%s", (_title, inputs, expected) => {
+    for (const [number, title] of inputs) expect(chapterTxtLabel(number, title)).toBe(expected);
   });
 });
 

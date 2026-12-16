@@ -71,26 +71,14 @@ describe("帧解析", () => {
 });
 
 describe("采纳抑制的记账", () => {
-  it("没有额度时原样入账", () => {
-    expect(consumeAcceptance(0, 37)).toEqual({ countable: 37, remaining: 0 });
-  });
-
-  it("额度覆盖整笔增量：不计入，额度递减", () => {
-    expect(consumeAcceptance(158, 41)).toEqual({ countable: 0, remaining: 117 });
-    expect(consumeAcceptance(117, 113)).toEqual({ countable: 0, remaining: 4 });
-  });
-
-  it("额度刚好用尽", () => {
-    expect(consumeAcceptance(158, 158)).toEqual({ countable: 0, remaining: 0 });
-  });
-
-  it("增量大于额度：只豁免额度那部分，余额照常计入", () => {
-    expect(consumeAcceptance(10, 25)).toEqual({ countable: 15, remaining: 0 });
-  });
-
-  it("删除原样放行且不消耗额度（否则额度自己变大、删除被吞）", () => {
-    expect(consumeAcceptance(40, -6)).toEqual({ countable: -6, remaining: 40 });
-    expect(consumeAcceptance(40, 0)).toEqual({ countable: 0, remaining: 40 });
+  it.each<[string, Array<[number, number, { countable: number; remaining: number }]>]>([
+    ["没有额度时原样入账", [[0, 37, { countable: 37, remaining: 0 }]]],
+    ["额度覆盖整笔增量：不计入，额度递减", [[158, 41, { countable: 0, remaining: 117 }], [117, 113, { countable: 0, remaining: 4 }]]],
+    ["额度刚好用尽", [[158, 158, { countable: 0, remaining: 0 }]]],
+    ["增量大于额度：只豁免额度那部分，余额照常计入", [[10, 25, { countable: 15, remaining: 0 }]]],
+    ["删除原样放行且不消耗额度（否则额度自己变大、删除被吞）", [[40, -6, { countable: -6, remaining: 40 }], [40, 0, { countable: 0, remaining: 40 }]]],
+  ])("%s", (_title, cases) => {
+    for (const [quota, delta, expected] of cases) expect(consumeAcceptance(quota, delta)).toEqual(expected);
   });
 
   it("一次采纳被拆成多笔增量也扣得干净（实测 158 = 41 + 113）", () => {

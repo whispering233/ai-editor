@@ -8,23 +8,13 @@ const NOTES = [
 ];
 
 describe("initiallyExpandedVersion", () => {
-  it("命中所装版本就展开它（不是恒展开第一条）", () => {
-    expect(initiallyExpandedVersion(NOTES, "0.0.73")).toBe("0.0.73");
-  });
-
-  it("版本两侧写法不同也能命中（v 前缀归一）", () => {
-    expect(initiallyExpandedVersion(NOTES, "v0.0.72")).toBe("0.0.72");
-  });
-
-  it("版本比 CHANGELOG 新（匹配不到）→ 展开第一条，而不是全折叠", () => {
-    expect(initiallyExpandedVersion(NOTES, "0.0.99")).toBe("0.0.74");
-  });
-
-  it("拿不到 appVersion（非桌面形态 / 读失败）→ 展开第一条", () => {
-    expect(initiallyExpandedVersion(NOTES, null)).toBe("0.0.74");
-  });
-
-  it("没有任何版本段 → null（界面显示占位，不炸）", () => {
-    expect(initiallyExpandedVersion([], "0.0.74")).toBeNull();
+  it.each<[string, typeof NOTES, string | null, string | null]>([
+    ["命中所装版本就展开它（不是恒展开第一条）", NOTES, "0.0.73", "0.0.73"],
+    ["版本两侧写法不同也能命中（v 前缀归一）", NOTES, "v0.0.72", "0.0.72"],
+    ["版本比 CHANGELOG 新（匹配不到）→ 展开第一条，而不是全折叠", NOTES, "0.0.99", "0.0.74"],
+    ["拿不到 appVersion（非桌面形态 / 读失败）→ 展开第一条", NOTES, null, "0.0.74"],
+    ["没有任何版本段 → null（界面显示占位，不炸）", [], "0.0.74", null],
+  ])("%s", (_title, notes, appVersion, expected) => {
+    expect(initiallyExpandedVersion(notes, appVersion)).toBe(expected);
   });
 });

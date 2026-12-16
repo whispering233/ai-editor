@@ -9,24 +9,14 @@ const makeToast = (id: number, kind: Toast["kind"] = "success"): Toast => ({
 });
 
 describe("shouldNotifyToast（toast→antd message 桥接触发判定）", () => {
-  it("无 toast（null）时不触发", () => {
-    expect(shouldNotifyToast(null, null)).toBe(false);
-  });
-
-  it("首次出现的新 toast 触发", () => {
-    expect(shouldNotifyToast(makeToast(1), null)).toBe(true);
-  });
-
-  it("同一 toast id 不重复触发（重渲染 / StrictMode 双执行兜底）", () => {
-    expect(shouldNotifyToast(makeToast(1), 1)).toBe(false);
-  });
-
-  it("新 id 覆盖旧 id 后触发（toast 依次出现，id 严格递增）", () => {
-    expect(shouldNotifyToast(makeToast(2), 1)).toBe(true);
-  });
-
-  it("toast 清空后无残留状态——新 id 仍触发（无需在 null 时重置上次 id）", () => {
-    expect(shouldNotifyToast(makeToast(3), 2)).toBe(true);
+  it.each<[string, Toast | null, number | null, boolean]>([
+    ["无 toast（null）时不触发", null, null, false],
+    ["首次出现的新 toast 触发", makeToast(1), null, true],
+    ["同一 toast id 不重复触发（重渲染 / StrictMode 双执行兜底）", makeToast(1), 1, false],
+    ["新 id 覆盖旧 id 后触发（toast 依次出现，id 严格递增）", makeToast(2), 1, true],
+    ["toast 清空后无残留状态——新 id 仍触发（无需在 null 时重置上次 id）", makeToast(3), 2, true],
+  ])("%s", (_title, toast, lastId, expected) => {
+    expect(shouldNotifyToast(toast, lastId)).toBe(expected);
   });
 });
 
