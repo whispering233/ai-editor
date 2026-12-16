@@ -45,6 +45,7 @@ const targetSnakeFields = { target_type: z.string(), target_id: z.string() };
 const idPathFields = { id: z.string(), path: z.string() };
 const pathNameFields = { path: z.string(), name: z.string() };
 const idPathNameFields = { id: z.string(), path: z.string(), name: z.string() };
+const unknownRecordSchema = z.record(z.string(), z.unknown());
 
 export const projectLanguageSchema = z.enum(["zh", "en"]);
 
@@ -105,70 +106,58 @@ export const apiErrorSchema = z.object({
 
 export type ApiError = z.infer<typeof apiErrorSchema>;
 
-export const characterDataSchema = z
-  .object({
-    role: z.string().optional(),
-    description: z.string().optional(),
-    alias: z.string().optional(),
-    gender: z.string().optional(),
-    age: z.union([z.string(), z.number()]).optional(),
-    race: z.string().optional(),
-    personality: z.array(z.string()).optional(),
-    motivation: z.string().optional(),
-    ability_panel: z.unknown().optional(),
-    custom_fields: z.record(z.string(), z.unknown()).optional(),
-    priority: z.enum(CHARACTER_PRIORITIES).nullable().optional(),
-  })
-  .passthrough();
+export const characterDataSchema = z.looseObject({
+  role: z.string().optional(),
+  description: z.string().optional(),
+  alias: z.string().optional(),
+  gender: z.string().optional(),
+  age: z.union([z.string(), z.number()]).optional(),
+  race: z.string().optional(),
+  personality: z.array(z.string()).optional(),
+  motivation: z.string().optional(),
+  ability_panel: z.unknown().optional(),
+  custom_fields: unknownRecordSchema.optional(),
+  priority: z.enum(CHARACTER_PRIORITIES).nullable().optional(),
+});
 
-export const settingDataSchema = z
-  .object({
-    description: z.string().optional(),
-    tags: z.array(z.string()).optional(),
-    rules: z.array(z.string()).optional(),
-    custom_fields: z.record(z.string(), z.unknown()).optional(),
-  })
-  .passthrough();
+export const settingDataSchema = z.looseObject({
+  description: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  rules: z.array(z.string()).optional(),
+  custom_fields: unknownRecordSchema.optional(),
+});
 
-export const locationDataSchema = z
-  .object({
-    type: z.string().optional(),
-    parent_id: z.string().optional(),
-    description: z.string().optional(),
-    custom_fields: z.record(z.string(), z.unknown()).optional(),
-  })
-  .passthrough();
+export const locationDataSchema = z.looseObject({
+  type: z.string().optional(),
+  parent_id: z.string().optional(),
+  description: z.string().optional(),
+  custom_fields: unknownRecordSchema.optional(),
+});
 
-export const hookDataSchema = z
-  .object({
-    status: z.enum(HOOK_STATUSES).optional(),
-    category: z.string().optional(),
-    expected_payoff: z.string().optional(),
-    payoff_timing: z.enum(PAYOFF_TIMING).optional(),
-    half_life: z.number().int().positive().optional(),
-    is_core: z.boolean().optional(),
-    notes: z.string().optional(),
-    expected_resolve_node_id: z.string().nullable().optional(),
-  })
-  .passthrough();
+export const hookDataSchema = z.looseObject({
+  status: z.enum(HOOK_STATUSES).optional(),
+  category: z.string().optional(),
+  expected_payoff: z.string().optional(),
+  payoff_timing: z.enum(PAYOFF_TIMING).optional(),
+  half_life: z.number().int().positive().optional(),
+  is_core: z.boolean().optional(),
+  notes: z.string().optional(),
+  expected_resolve_node_id: z.string().nullable().optional(),
+});
 
-export const eventDataSchema = z
-  .object({
-    description: z.string().optional(),
-    tags: z.array(z.string()).optional(),
-  })
-  .passthrough();
+export const eventDataSchema = z.looseObject({
+  description: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
 
-export const timepointDataSchema = z.object({}).passthrough();
+export const timepointDataSchema = z.looseObject({});
 
-export const referenceDataSchema = z
-  .object({
-    type: z.string().optional(),
-    url: z.string().optional(),
-    content: z.string().optional(),
-    tags: z.array(z.string()).optional(),
-  })
-  .passthrough();
+export const referenceDataSchema = z.looseObject({
+  type: z.string().optional(),
+  url: z.string().optional(),
+  content: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
 
 export const ENTITY_DATA_SCHEMAS = {
   character: characterDataSchema,
@@ -195,31 +184,26 @@ export const projectConfigSchema: z.ZodType<ProjectConfig> = z.object({
   ...timestampFields,
 });
 
-export const projectCreateReqSchema = z
-  .object({
-    path: z.string(),
-    config: z
-      .object({
-        name: z.string().optional(),
-        language: projectLanguageSchema.optional(),
-        kind: workspaceKindSchema.optional(),
-        author_id: z.string().optional(),
-      })
-      .strict()
-      .optional(),
-  })
-  .strict();
+export const projectCreateReqSchema = z.strictObject({
+  path: z.string(),
+  config: z
+    .strictObject({
+      name: z.string().optional(),
+      language: projectLanguageSchema.optional(),
+      kind: workspaceKindSchema.optional(),
+      author_id: z.string().optional(),
+    })
+    .optional(),
+});
 
 export const projectCreateResSchema = z.object({
   ...idPathFields,
   created: z.literal(true),
 });
 
-export const projectOpenReqSchema = z
-  .object({
-    path: z.string(),
-  })
-  .strict();
+export const projectOpenReqSchema = z.strictObject({
+  path: z.string(),
+});
 
 export const projectOpenResSchema = z.object({
   ...idNameFields,
@@ -234,13 +218,11 @@ export const projectCloseResSchema = z.object({
   saved: z.literal(true),
 });
 
-export const projectDeleteReqSchema = z
-  .object({
-    path: z.string(),
-    force: z.boolean().optional(),
-    delete_remote: z.boolean().optional(),
-  })
-  .strict();
+export const projectDeleteReqSchema = z.strictObject({
+  path: z.string(),
+  force: z.boolean().optional(),
+  delete_remote: z.boolean().optional(),
+});
 
 export const projectDeleteResSchema = z.object({
   deleted: z.literal(true),
@@ -275,18 +257,16 @@ export type ProjectListRes = z.infer<typeof projectListResSchema>;
 export type ProjectListBook = ProjectListRes["books"][number];
 export type ProjectListUnreadable = ProjectListRes["unreadable"][number];
 
-export const projectConfigUpdateReqSchema = z
-  .object({
-    name: z.string().optional(),
-    language: projectLanguageSchema.optional(),
-    current_position: z.string().nullable().optional(),
-    deduction_nodes: z.array(z.string()).optional(),
-    backup_frequency_minutes: z.union(BACKUP_FREQUENCIES.map((v) => z.literal(v))).nullable().optional(),
-    premise: z.string().max(MAX_PROJECT_PREMISE_CHARS).optional(),
-    story_concept: z.string().max(MAX_PROJECT_STORY_CONCEPT_CHARS).optional(),
-    logline: z.string().max(MAX_PROJECT_LOGLINE_CHARS).optional(),
-  })
-  .strict();
+export const projectConfigUpdateReqSchema = z.strictObject({
+  name: z.string().optional(),
+  language: projectLanguageSchema.optional(),
+  current_position: z.string().nullable().optional(),
+  deduction_nodes: z.array(z.string()).optional(),
+  backup_frequency_minutes: z.union(BACKUP_FREQUENCIES.map((v) => z.literal(v))).nullable().optional(),
+  premise: z.string().max(MAX_PROJECT_PREMISE_CHARS).optional(),
+  story_concept: z.string().max(MAX_PROJECT_STORY_CONCEPT_CHARS).optional(),
+  logline: z.string().max(MAX_PROJECT_LOGLINE_CHARS).optional(),
+});
 
 export const projectConfigUpdateResSchema = z.object({
   updated: z.literal(true),
@@ -298,30 +278,24 @@ export const projectAgentsGetResSchema: z.ZodType<ProjectAgents> = z.object({
   updatedAt: z.string().nullable(),
 });
 
-export const projectAgentsPutReqSchema = z
-  .object({
-    content: z.string(),
-  })
-  .strict();
+export const projectAgentsPutReqSchema = z.strictObject({
+  content: z.string(),
+});
 
 export const projectAgentsPutResSchema = z.object({
   saved: z.literal(true),
   updatedAt: z.string(),
 });
 
-export const projectBackupReqSchema = z
-  .object({
-    name: z.string().optional(),
-  })
-  .strict();
+export const projectBackupReqSchema = z.strictObject({
+  name: z.string().optional(),
+});
 export type ProjectBackupReq = z.infer<typeof projectBackupReqSchema>;
 
-export const projectBackupRenameReqSchema = z
-  .object({
-    fileName: z.string(),
-    name: z.string().optional(),
-  })
-  .strict();
+export const projectBackupRenameReqSchema = z.strictObject({
+  fileName: z.string(),
+  name: z.string().optional(),
+});
 export type ProjectBackupRenameReq = z.infer<typeof projectBackupRenameReqSchema>;
 
 export const PROJECT_EXPORT_FILE_NAMES = ["project.json", "outline.json", "data.db"] as const;
@@ -364,13 +338,13 @@ export const relationRecordSchema: z.ZodType<RelationRecord> = z.object({
   ...targetPairFields,
   targetName: z.string().optional(),
   relationType: z.string(),
-  metadata: z.record(z.string(), z.unknown()).optional(),
+  metadata: unknownRecordSchema.optional(),
   createdAt: z.string(),
 });
 
 const entitySummaryObject = z.object({
   ...entityIdentityFields,
-  summary: z.record(z.string(), z.unknown()),
+  summary: unknownRecordSchema,
   parentId: z.string().optional(),
   parentName: z.string().optional(),
   sortOrder: z.number().int().optional(),
@@ -408,7 +382,7 @@ export const entityListResSchema = z.object({
 
 export const entityDetailResSchema = z.object({
   ...entityIdentityFields,
-  data: z.record(z.string(), z.unknown()),
+  data: unknownRecordSchema,
   relations: z.array(relationRecordSchema),
   deltaCount: z.number().int(),
   ...timestampFields,
@@ -442,25 +416,21 @@ export const characterMentionsResSchema = z.object({
 });
 export type CharacterMentionsRes = z.infer<typeof characterMentionsResSchema>;
 
-export const entityCreateReqSchema = z
-  .object({
-    name: z.string().min(1).max(MAX_ENTITY_NAME_CHARS),
-    data: z.record(z.string(), z.unknown()).optional(),
-  })
-  .strict();
+export const entityCreateReqSchema = z.strictObject({
+  name: z.string().min(1).max(MAX_ENTITY_NAME_CHARS),
+  data: unknownRecordSchema.optional(),
+});
 
 export const entityCreateResSchema = z.object({
   ...entityIdentityFields,
-  data: z.record(z.string(), z.unknown()),
+  data: unknownRecordSchema,
   createdAt: z.string(),
 });
 
-export const entityUpdateReqSchema = z
-  .object({
-    name: z.string().min(1).max(MAX_ENTITY_NAME_CHARS).optional(),
-    data: z.record(z.string(), z.unknown()).optional(),
-  })
-  .strict();
+export const entityUpdateReqSchema = z.strictObject({
+  name: z.string().min(1).max(MAX_ENTITY_NAME_CHARS).optional(),
+  data: unknownRecordSchema.optional(),
+});
 
 export const entityUpdateResSchema = z.object({
   id: z.string(),
@@ -494,21 +464,19 @@ export const relationQueryResSchema = z.object({
   paths: z.array(relationPathSchema).optional(),
 });
 
-export const relationCreateReqSchema = z
-  .object({
-    source_type: z.string(),
-    source_id: z.string(),
-    ...targetSnakeFields,
-    relation_type: z
-      .string()
-      .transform(normalizeRelationType)
-      .superRefine((value, ctx) => {
-        const message = relationTypeSyntaxError(value);
-        if (message !== null) ctx.addIssue({ code: "custom", message });
-      }),
-    metadata: z.record(z.string(), z.unknown()).optional(),
-  })
-  .strict();
+export const relationCreateReqSchema = z.strictObject({
+  source_type: z.string(),
+  source_id: z.string(),
+  ...targetSnakeFields,
+  relation_type: z
+    .string()
+    .transform(normalizeRelationType)
+    .superRefine((value, ctx) => {
+      const message = relationTypeSyntaxError(value);
+      if (message !== null) ctx.addIssue({ code: "custom", message });
+    }),
+  metadata: unknownRecordSchema.optional(),
+});
 
 export const relationCreateResSchema = z.object({
   id: z.string(),
@@ -520,11 +488,9 @@ export const relationCreateResSchema = z.object({
   }),
 });
 
-export const relationUpdateMetaReqSchema = z
-  .object({
-    metadata: z.record(z.string(), z.unknown()),
-  })
-  .strict();
+export const relationUpdateMetaReqSchema = z.strictObject({
+  metadata: unknownRecordSchema,
+});
 
 export const relationDeleteResSchema = z.object({
   deleted: z.literal(true),
@@ -551,14 +517,12 @@ export const deltaRecordSchema: z.ZodType<DeltaRecord> = z.object({
   createdAt: z.string(),
 });
 
-export const deltaCreateReqSchema = z
-  .object({
-    node_id: z.string(),
-    ...targetSnakeFields,
-    changes: z.array(deltaChangeSchema).min(1),
-    description: z.string(),
-  })
-  .strict();
+export const deltaCreateReqSchema = z.strictObject({
+  node_id: z.string(),
+  ...targetSnakeFields,
+  changes: z.array(deltaChangeSchema).min(1),
+  description: z.string(),
+});
 
 export const deltaCreateResSchema = z.object({
   id: z.string(),
@@ -570,17 +534,15 @@ export const deltaByNodeResSchema = z.object({
   deltas: z.array(deltaRecordSchema),
 });
 
-export const deltaComputeReqSchema = z
-  .object({
-    ...targetSnakeFields,
-    at_node_id: z.string(),
-  })
-  .strict();
+export const deltaComputeReqSchema = z.strictObject({
+  ...targetSnakeFields,
+  at_node_id: z.string(),
+});
 
 export const deltaComputeResSchema: z.ZodType<ComputeStateResult> = z.object({
   ...targetPairFields,
   atNodeId: z.string(),
-  state: z.record(z.string(), z.unknown()),
+  state: unknownRecordSchema,
   appliedDeltas: z.array(
     z.object({
       nodeId: z.string(),
@@ -608,34 +570,28 @@ export const deltaComputeResSchema: z.ZodType<ComputeStateResult> = z.object({
   ),
 });
 
-export const sceneDataSchema = z
-  .object({
-    goal: z.string().max(1000).optional(),
-    conflict_levels: z.array(z.enum(CONFLICT_LEVELS)).optional(),
-    value_from: z.string().max(200).optional(),
-    value_to: z.string().max(200).optional(),
-    tags: nodeTagsSchema.optional(),
-  })
-  .passthrough();
+export const sceneDataSchema = z.looseObject({
+  goal: z.string().max(1000).optional(),
+  conflict_levels: z.array(z.enum(CONFLICT_LEVELS)).optional(),
+  value_from: z.string().max(200).optional(),
+  value_to: z.string().max(200).optional(),
+  tags: nodeTagsSchema.optional(),
+});
 
-export const chapterDataSchema = z
-  .object({
-    reversal: z.string().max(1000).optional(),
-    climax_scene: z.string().optional(),
-    status: z.enum(OUTLINE_STATUS).optional(),
-    tags: nodeTagsSchema.optional(),
-    function: z.enum(CHAPTER_FUNCTIONS).optional(),
-    tension: z.enum(CHAPTER_TENSIONS).optional(),
-    result_summary: z.string().max(MAX_CHAPTER_RESULT_SUMMARY_CHARS).optional(),
-  })
-  .passthrough();
+export const chapterDataSchema = z.looseObject({
+  reversal: z.string().max(1000).optional(),
+  climax_scene: z.string().optional(),
+  status: z.enum(OUTLINE_STATUS).optional(),
+  tags: nodeTagsSchema.optional(),
+  function: z.enum(CHAPTER_FUNCTIONS).optional(),
+  tension: z.enum(CHAPTER_TENSIONS).optional(),
+  result_summary: z.string().max(MAX_CHAPTER_RESULT_SUMMARY_CHARS).optional(),
+});
 
-export const volumeDataSchema = z
-  .object({
-    climax_scene: z.string().optional(),
-    inciting_scene: z.string().optional(),
-  })
-  .passthrough();
+export const volumeDataSchema = z.looseObject({
+  climax_scene: z.string().optional(),
+  inciting_scene: z.string().optional(),
+});
 
 export const OUTLINE_NODE_DATA_SCHEMAS = {
   scene: sceneDataSchema,
@@ -649,7 +605,7 @@ export const outlineNodeSchema: z.ZodTypeAny = z.lazy(() =>
     type: z.enum(["volume", "chapter", "scene"]),
     title: z.string(),
     summary: z.string().optional(),
-    data: z.record(z.string(), z.unknown()).optional(),
+    data: unknownRecordSchema.optional(),
     updatedAt: z.string(),
     deleted: z.boolean().optional(),
     deletedAt: z.string().optional(),
@@ -680,15 +636,13 @@ export const outlineGetQuerySchema = z.object({
     .optional(),
 });
 
-export const outlineCreateReqSchema = z
-  .object({
-    type: z.enum(["volume", "chapter", "scene"]),
-    title: z.string().min(1).max(MAX_NODE_TITLE_CHARS),
-    parent_id: z.string(),
-    summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
-    data: z.record(z.string(), z.unknown()).optional(),
-  })
-  .strict();
+export const outlineCreateReqSchema = z.strictObject({
+  type: z.enum(["volume", "chapter", "scene"]),
+  title: z.string().min(1).max(MAX_NODE_TITLE_CHARS),
+  parent_id: z.string(),
+  summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
+  data: unknownRecordSchema.optional(),
+});
 
 export const outlineCreateResSchema = z.object({
   id: z.string(),
@@ -698,24 +652,20 @@ export const outlineCreateResSchema = z.object({
   updatedAt: z.string(),
 });
 
-export const outlineUpdateReqSchema = z
-  .object({
-    title: z.string().min(1).max(MAX_NODE_TITLE_CHARS).optional(),
-    summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
-    data: z.record(z.string(), z.unknown()).optional(),
-  })
-  .strict();
+export const outlineUpdateReqSchema = z.strictObject({
+  title: z.string().min(1).max(MAX_NODE_TITLE_CHARS).optional(),
+  summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
+  data: unknownRecordSchema.optional(),
+});
 
 export const outlineUpdateResSchema = z.object({
   updated: z.literal(true),
 });
 
-export const outlineMoveReqSchema = z
-  .object({
-    parent_id: z.string(),
-    order: z.number().int().min(0),
-  })
-  .strict();
+export const outlineMoveReqSchema = z.strictObject({
+  parent_id: z.string(),
+  order: z.number().int().min(0),
+});
 
 export const outlineMoveResSchema = z.object({
   moved: z.literal(true),
@@ -723,29 +673,23 @@ export const outlineMoveResSchema = z.object({
   newParentId: z.string(),
 });
 
-export const entityMoveReqSchema = z
-  .object({
-    order: z.number().int().min(0),
-  })
-  .strict();
+export const entityMoveReqSchema = z.strictObject({
+  order: z.number().int().min(0),
+});
 
 export const entityMoveResSchema = z.object({
   moved: z.literal(true),
 });
 
-export const settingMoveReqSchema = z
-  .object({
-    parent_id: z.string().nullable(),
-    order: z.number().int().min(0).optional(),
-  })
-  .strict();
+export const settingMoveReqSchema = z.strictObject({
+  parent_id: z.string().nullable(),
+  order: z.number().int().min(0).optional(),
+});
 
-export const eventMoveToReqSchema = z
-  .object({
-    timepoint_id: z.string().nullable(),
-    order: z.number().int().min(0),
-  })
-  .strict();
+export const eventMoveToReqSchema = z.strictObject({
+  timepoint_id: z.string().nullable(),
+  order: z.number().int().min(0),
+});
 
 export const outlineDeleteResSchema = z.object({
   deleted: z.literal(true),
@@ -796,13 +740,11 @@ export const manuscriptGetResSchema = z.object({
   charCount: z.number().int(),
 });
 
-export const manuscriptPutReqSchema = z
-  .object({
-    content: z.string(),
-    base_updated_at: z.string().optional(),
-    force_snapshot: z.boolean().optional(),
-  })
-  .strict();
+export const manuscriptPutReqSchema = z.strictObject({
+  content: z.string(),
+  base_updated_at: z.string().optional(),
+  force_snapshot: z.boolean().optional(),
+});
 
 export const manuscriptPutResSchema = z.object({
   updated: z.literal(true),
@@ -820,11 +762,9 @@ export type ManuscriptGetRes = z.infer<typeof manuscriptGetResSchema>;
 export type ManuscriptPutReq = z.infer<typeof manuscriptPutReqSchema>;
 export type ManuscriptPutRes = z.infer<typeof manuscriptPutResSchema>;
 
-export const manuscriptRestoreReqSchema = z
-  .object({
-    snapshot_id: z.number().int().positive(),
-  })
-  .strict();
+export const manuscriptRestoreReqSchema = z.strictObject({
+  snapshot_id: z.number().int().positive(),
+});
 export type ManuscriptRestoreReq = z.infer<typeof manuscriptRestoreReqSchema>;
 
 export const writingStatsResSchema = z.object({
@@ -847,26 +787,22 @@ export const textAnalysisKeywordSchema = z.object({
 });
 export type TextAnalysisKeyword = z.infer<typeof textAnalysisKeywordSchema>;
 
-const textAnalysisKeywordsReqSchema = z
-  .object({
-    min_doc_freq: z.number().int().min(ANALYSIS_LIMITS.minDocFreq.min).max(ANALYSIS_LIMITS.minDocFreq.max).optional(),
-    min_doc_ratio: z.number().min(ANALYSIS_LIMITS.minDocRatio.min).max(ANALYSIS_LIMITS.minDocRatio.max).optional(),
-    min_count: z.number().int().min(ANALYSIS_LIMITS.minCount.min).max(ANALYSIS_LIMITS.minCount.max).optional(),
-  })
-  .strict();
+const textAnalysisKeywordsReqSchema = z.strictObject({
+  min_doc_freq: z.number().int().min(ANALYSIS_LIMITS.minDocFreq.min).max(ANALYSIS_LIMITS.minDocFreq.max).optional(),
+  min_doc_ratio: z.number().min(ANALYSIS_LIMITS.minDocRatio.min).max(ANALYSIS_LIMITS.minDocRatio.max).optional(),
+  min_count: z.number().int().min(ANALYSIS_LIMITS.minCount.min).max(ANALYSIS_LIMITS.minCount.max).optional(),
+});
 
 const textAnalysisWordListSchema = z
   .array(z.string().trim().min(1).max(ANALYSIS_LIMITS.wordList.maxChars))
   .max(ANALYSIS_LIMITS.wordList.maxItems);
 
-export const textAnalysisReqSchema = z
-  .object({
-    keywords: textAnalysisKeywordsReqSchema.optional(),
-    entity_exempt: z.boolean().optional(),
-    stopwords: textAnalysisWordListSchema.optional(),
-    keep_words: textAnalysisWordListSchema.optional(),
-  })
-  .strict();
+export const textAnalysisReqSchema = z.strictObject({
+  keywords: textAnalysisKeywordsReqSchema.optional(),
+  entity_exempt: z.boolean().optional(),
+  stopwords: textAnalysisWordListSchema.optional(),
+  keep_words: textAnalysisWordListSchema.optional(),
+});
 export type TextAnalysisReq = z.infer<typeof textAnalysisReqSchema>;
 
 export const textAnalysisResSchema = z.object({
@@ -889,44 +825,37 @@ export const textAnalysisResSchema = z.object({
 });
 export type TextAnalysisRes = z.infer<typeof textAnalysisResSchema>;
 
-export const annotationReviewContextSchema = z
-  .object({
-    chapter_id: z.string().min(1),
-  })
-  .strict();
+export const annotationReviewContextSchema = z.strictObject({
+  chapter_id: z.string().min(1),
+});
 
 export type AnnotationReviewContext = z.infer<typeof annotationReviewContextSchema>;
 
-export const completionContextSchema = z
-  .object({
-    chapter_id: z.string().min(1),
-    before_cursor: z.string().max(INLINE_SUGGESTION_BEFORE_CHARS),
-  })
-  .strict();
+export const completionContextSchema = z.strictObject({
+  chapter_id: z.string().min(1),
+  before_cursor: z.string().max(INLINE_SUGGESTION_BEFORE_CHARS),
+});
 
-export const chatSendReqSchema = z
-  .object({
-    message: z.string(),
-    session_id: z.string().optional(),
-    branch: z.enum(["edit", "regenerate"]).optional(),
-    branch_from: z.string().min(1).optional(),
-    context: z
-      .object({
-        focus_entity_type: entityTypeSchema.optional(),
-        focus_entity_id: z.string().optional(),
-        focus_node_id: z.string().optional(),
-        focus_deduction: z.boolean().optional(),
-        deduction_prep: z.boolean().optional(),
-        practice_sample_id: z.string().optional(),
-        practice_free_piece_id: z.string().optional(),
-        deduction: deductionContextSchema.optional(),
-        completion: completionContextSchema.optional(),
-        annotation_review: annotationReviewContextSchema.optional(),
-      })
-      .optional(),
-  })
-  .strict()
-  .superRefine((value, ctx) => {
+export const chatSendReqSchema = z.strictObject({
+  message: z.string(),
+  session_id: z.string().optional(),
+  branch: z.enum(["edit", "regenerate"]).optional(),
+  branch_from: z.string().min(1).optional(),
+  context: z
+    .object({
+      focus_entity_type: entityTypeSchema.optional(),
+      focus_entity_id: z.string().optional(),
+      focus_node_id: z.string().optional(),
+      focus_deduction: z.boolean().optional(),
+      deduction_prep: z.boolean().optional(),
+      practice_sample_id: z.string().optional(),
+      practice_free_piece_id: z.string().optional(),
+      deduction: deductionContextSchema.optional(),
+      completion: completionContextSchema.optional(),
+      annotation_review: annotationReviewContextSchema.optional(),
+    })
+    .optional(),
+}).superRefine((value, ctx) => {
     const review = value.context?.annotation_review;
     if (review !== undefined) {
       if (value.context?.deduction !== undefined) {
@@ -1110,24 +1039,20 @@ export const settingsLlmGetResSchema = z.object({
   providers: z.array(settingsProviderSchema),
 });
 
-export const settingsLlmPutReqSchema = z
-  .object({
-    provider: z.string().optional(),
-    model: z.string().optional(),
-    thinking_level: z.enum(THINKING_LEVELS).optional(),
-    api_key: z.object({ provider: z.string(), key: z.string() }).optional(),
-  })
-  .strict();
+export const settingsLlmPutReqSchema = z.strictObject({
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  thinking_level: z.enum(THINKING_LEVELS).optional(),
+  api_key: z.object({ provider: z.string(), key: z.string() }).optional(),
+});
 
 export const settingsLlmPutResSchema = z.object({
   saved: z.literal(true),
 });
 
-export const searchConfigFileSchema = z
-  .object({
-    apiKey: z.string().optional(),
-  })
-  .strict();
+export const searchConfigFileSchema = z.strictObject({
+  apiKey: z.string().optional(),
+});
 export type SearchConfigFile = z.infer<typeof searchConfigFileSchema>;
 
 export const CONFIG_FILE_NAMES = ["auth.json", "models.json", "settings.json", "search.json"] as const;
@@ -1138,11 +1063,9 @@ export const settingsPiDirResSchema = z.object({
   defaultDir: z.string(),
 });
 
-export const settingsPiDirPutReqSchema = z
-  .object({
-    dir: z.string(),
-  })
-  .strict();
+export const settingsPiDirPutReqSchema = z.strictObject({
+  dir: z.string(),
+});
 
 export const promptsBuiltinSchema = z.object({
   novel: z.string(),
@@ -1151,6 +1074,13 @@ export const promptsBuiltinSchema = z.object({
   completion: z.string(),
 });
 
+const promptOverrideFields = {
+  novel: z.string().optional(),
+  practice: z.string().optional(),
+  deduction: z.string().optional(),
+  completion: z.string().optional(),
+};
+
 export const projectPromptsResSchema = z.object({
   enabled: z.boolean(),
   fileStatus: z.enum(["ok", "missing", "invalid"]),
@@ -1158,39 +1088,23 @@ export const projectPromptsResSchema = z.object({
   maxChars: z.number().int().positive(),
   keys: z.array(z.enum(PROMPT_KEYS)),
   builtin: promptsBuiltinSchema,
-  prompts: z.object({
-    novel: z.string().optional(),
-    practice: z.string().optional(),
-    deduction: z.string().optional(),
-    completion: z.string().optional(),
-  }),
+  prompts: z.object(promptOverrideFields),
   legacy: z
     .object({
-      prompts: z
-        .object({
-          novel: z.string().optional(),
-          practice: z.string().optional(),
-          deduction: z.string().optional(),
-          completion: z.string().optional(),
-        })
-        .strict(),
+      prompts: z.strictObject(promptOverrideFields),
     })
     .optional(),
 });
 
-export const projectPromptsPutReqSchema = z
-  .object({
-    enabled: z.boolean(),
-    prompts: z
-      .object({
-        novel: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
-        practice: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
-        deduction: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
-        completion: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
-      })
-      .strict(),
-  })
-  .strict();
+export const projectPromptsPutReqSchema = z.strictObject({
+  enabled: z.boolean(),
+  prompts: z.strictObject({
+    novel: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
+    practice: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
+    deduction: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
+    completion: z.string().max(MAX_PROMPT_OVERRIDE_CHARS).optional(),
+  }),
+});
 
 export const configFileGetResSchema = z.object({
   name: z.enum(CONFIG_FILE_NAMES),
@@ -1198,21 +1112,17 @@ export const configFileGetResSchema = z.object({
   content: z.string(),
 });
 
-export const configFilePutReqSchema = z
-  .object({
-    content: z.string(),
-  })
-  .strict();
+export const configFilePutReqSchema = z.strictObject({
+  content: z.string(),
+});
 
 export const configFilePutResSchema = z.object({
   saved: z.literal(true),
 });
 
-export const namesResolveReqSchema = z
-  .object({
-    ids: z.array(z.string()).max(50),
-  })
-  .strict();
+export const namesResolveReqSchema = z.strictObject({
+  ids: z.array(z.string()).max(50),
+});
 
 export const namesResolveResSchema = z.object({
   names: z.record(z.string(), z.object({ label: z.string(), name: z.string() }).nullable()),
@@ -1258,13 +1168,11 @@ export type PracticeSampleSummary = z.infer<typeof practiceSampleSummarySchema>;
 export const practiceSamplesResSchema = z.object({ samples: z.array(practiceSampleSummarySchema) });
 export type PracticeSamplesRes = z.infer<typeof practiceSamplesResSchema>;
 
-export const practiceSampleCreateReqSchema = z
-  .object({
-    work_id: z.string().nullable().optional(),
-    excerpt_label: z.string().trim().max(MAX_PRACTICE_EXCERPT_LABEL_CHARS).optional(),
-    text: z.string().trim().min(1).max(MAX_PRACTICE_SAMPLE_CHARS),
-  })
-  .strict();
+export const practiceSampleCreateReqSchema = z.strictObject({
+  work_id: z.string().nullable().optional(),
+  excerpt_label: z.string().trim().max(MAX_PRACTICE_EXCERPT_LABEL_CHARS).optional(),
+  text: z.string().trim().min(1).max(MAX_PRACTICE_SAMPLE_CHARS),
+});
 
 export const practiceSampleDetailResSchema = z.object({
   id: z.string(),
@@ -1292,14 +1200,11 @@ export type PracticePieceSummary = z.infer<typeof practicePieceSummarySchema>;
 export const practicePiecesResSchema = z.object({ pieces: z.array(practicePieceSummarySchema) });
 export type PracticePiecesRes = z.infer<typeof practicePiecesResSchema>;
 
-export const practicePieceCreateReqSchema = z
-  .object({
-    topic_source: practiceTopicSourceSchema,
-    topic: z.string().trim().max(MAX_PRACTICE_TOPIC_CHARS).optional(),
-    brief: z.string().trim().max(MAX_PRACTICE_BRIEF_CHARS).optional(),
-  })
-  .strict()
-  .superRefine((value, ctx) => {
+export const practicePieceCreateReqSchema = z.strictObject({
+  topic_source: practiceTopicSourceSchema,
+  topic: z.string().trim().max(MAX_PRACTICE_TOPIC_CHARS).optional(),
+  brief: z.string().trim().max(MAX_PRACTICE_BRIEF_CHARS).optional(),
+}).superRefine((value, ctx) => {
     const topic = value.topic ?? "";
     if (value.topic_source === "user" && topic === "") {
       ctx.addIssue({ code: "custom", path: ["topic"], message: "用户自拟题目不能为空" });
@@ -1321,11 +1226,9 @@ export const practicePieceDetailResSchema = z.object({
 });
 export type PracticePieceDetail = z.infer<typeof practicePieceDetailResSchema>;
 
-export const practiceDraftPutReqSchema = z
-  .object({
-    draft: z.string().max(MAX_PRACTICE_DRAFT_CHARS),
-  })
-  .strict();
+export const practiceDraftPutReqSchema = z.strictObject({
+  draft: z.string().max(MAX_PRACTICE_DRAFT_CHARS),
+});
 
 export const practiceDraftPutResSchema = z.object({ updatedAt: z.string() });
 export type PracticeDraftPutRes = z.infer<typeof practiceDraftPutResSchema>;
@@ -1341,36 +1244,28 @@ export const practiceStylePackResSchema = z.object({
 });
 export type PracticeStylePack = z.infer<typeof practiceStylePackResSchema>;
 
-export const practiceStylePackPutReqSchema = z
-  .object({
-    content: z.string().trim().min(1).max(MAX_PRACTICE_STYLE_PACK_CHARS),
-  })
-  .strict();
+export const practiceStylePackPutReqSchema = z.strictObject({
+  content: z.string().trim().min(1).max(MAX_PRACTICE_STYLE_PACK_CHARS),
+});
 
-export const cloudConfigPutReqSchema = z
-  .object({
-    url: z.string().optional(),
-    username: z.string().optional(),
-    password: z.string().optional(),
-    device: z.string().optional(),
-    autoPush: z.boolean().optional(),
-  })
-  .strict();
+export const cloudConfigPutReqSchema = z.strictObject({
+  url: z.string().optional(),
+  username: z.string().optional(),
+  password: z.string().optional(),
+  device: z.string().optional(),
+  autoPush: z.boolean().optional(),
+});
 export type CloudConfigPutReq = z.infer<typeof cloudConfigPutReqSchema>;
 
-export const cloudPushReqSchema = z
-  .object({
-    file_name: z.string().optional(),
-    force: z.boolean().optional(),
-  })
-  .strict();
+export const cloudPushReqSchema = z.strictObject({
+  file_name: z.string().optional(),
+  force: z.boolean().optional(),
+});
 export type CloudPushReq = z.infer<typeof cloudPushReqSchema>;
 
-export const cloudPullReqSchema = z
-  .object({
-    file_name: z.string().optional(),
-  })
-  .strict();
+export const cloudPullReqSchema = z.strictObject({
+  file_name: z.string().optional(),
+});
 export type CloudPullReq = z.infer<typeof cloudPullReqSchema>;
 
 export const cloudBackupEntrySchema: z.ZodType<CloudBackupEntry> = z.object({
@@ -1395,12 +1290,10 @@ export const cloudRemoteBooksResSchema: z.ZodType<CloudRemoteBooksResult> = z.ob
   ),
 });
 
-export const cloudImportBookReqSchema = z
-  .object({
-    dir_name: z.string(),
-    file_name: z.string().optional(),
-  })
-  .strict();
+export const cloudImportBookReqSchema = z.strictObject({
+  dir_name: z.string(),
+  file_name: z.string().optional(),
+});
 export type CloudImportBookReq = z.infer<typeof cloudImportBookReqSchema>;
 
 export const cloudImportBookResSchema: z.ZodType<CloudImportBookResult> = z.object({
@@ -1564,6 +1457,7 @@ export const searchResSchema = z.object({
 export type SearchRes = z.infer<typeof searchResSchema>;
 
 export const diagnosticsSeveritySchema = z.enum(["error", "warning"]);
+const diagnosticsSeverityField = { severity: diagnosticsSeveritySchema };
 export type DiagnosticsSeverity = z.infer<typeof diagnosticsSeveritySchema>;
 
 export const diagnosticsRelationRuleSchema = z.enum([
@@ -1573,9 +1467,7 @@ export const diagnosticsRelationRuleSchema = z.enum([
 ]);
 export type DiagnosticsRelationRule = z.infer<typeof diagnosticsRelationRuleSchema>;
 
-const diagnosticsEntityRefSchema = z.object({
-  ...entityIdentityFields,
-});
+const diagnosticsEntityRefSchema = z.object(entityIdentityFields);
 
 export const annotationStatusSchema = z.enum(ANNOTATION_STATUSES);
 
@@ -1601,11 +1493,9 @@ export const annotationListResSchema = z.object({
   }),
 });
 
-export const annotationPatchReqSchema = z
-  .object({
-    status: annotationStatusSchema,
-  })
-  .strict();
+export const annotationPatchReqSchema = z.strictObject({
+  status: annotationStatusSchema,
+});
 
 export const annotationPatchResSchema = z.object({
   id: z.string(),
@@ -1646,7 +1536,7 @@ export const diagnosticsHealthResSchema = z.object({
         entityId: z.string(),
         entityType: entityTypeSchema,
         entityName: z.string(),
-        severity: diagnosticsSeveritySchema,
+        ...diagnosticsSeverityField,
         field: z.string(),
         description: z.string(),
       }),
@@ -1654,7 +1544,7 @@ export const diagnosticsHealthResSchema = z.object({
     relationConflicts: z.array(
       z.object({
         rule: diagnosticsRelationRuleSchema,
-        severity: diagnosticsSeveritySchema,
+        ...diagnosticsSeverityField,
         entityA: diagnosticsEntityRefSchema,
         entityB: diagnosticsEntityRefSchema,
         field: z.literal("relations"),
@@ -1666,7 +1556,7 @@ export const diagnosticsHealthResSchema = z.object({
         z.object({
           ...idNameFields,
           lastActiveChapter: z.number().int().nullable(),
-          severity: diagnosticsSeveritySchema,
+          ...diagnosticsSeverityField,
           description: z.string(),
         }),
       ),
@@ -1676,7 +1566,7 @@ export const diagnosticsHealthResSchema = z.object({
           nodeId: z.string(),
           ...targetPairFields,
           reason: z.string(),
-          severity: diagnosticsSeveritySchema,
+          ...diagnosticsSeverityField,
           description: z.string(),
         }),
       ),
@@ -1687,7 +1577,7 @@ export const diagnosticsHealthResSchema = z.object({
           targetId: z.string(),
           relationType: z.string(),
           reason: z.string(),
-          severity: diagnosticsSeveritySchema,
+          ...diagnosticsSeverityField,
         }),
       ),
       inconsistentSoftDeletes: z.array(
@@ -1696,7 +1586,7 @@ export const diagnosticsHealthResSchema = z.object({
           recordId: z.string(),
           nodeId: z.string().nullable(),
           endpointId: z.string().nullable(),
-          severity: diagnosticsSeveritySchema,
+          ...diagnosticsSeverityField,
           description: z.string(),
         }),
       ),

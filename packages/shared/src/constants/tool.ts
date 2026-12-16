@@ -159,15 +159,18 @@ export const TOOL_FAMILY_LABELS: Record<ToolFamily, string> = {
   other: "其它",
 };
 
+const TOOL_FAMILY_ENTRIES: readonly (readonly [ToolFamily, readonly string[]])[] = [
+  ["query", QUERY_TOOLS],
+  ["analysis", ANALYSIS_TOOLS],
+  ["analysis", HOOK_ANALYSIS_TOOLS],
+  ["proposal", PROPOSAL_TOOLS],
+  ["executor", EXECUTOR_TOOLS],
+  ["common", COMMON_TOOLS],
+  ["practice", PRACTICE_TOOLS],
+  ["deduction", DEDUCTION_TOOLS],
+  ["annotation", ANNOTATION_TOOLS],
+];
+
 export function toolFamilyOf(name: string): ToolFamily {
-  const is = (list: readonly string[]): boolean => list.includes(name);
-  if (is(QUERY_TOOLS)) return "query";
-  if (is(ANALYSIS_TOOLS) || is(HOOK_ANALYSIS_TOOLS)) return "analysis";
-  if (is(PROPOSAL_TOOLS)) return "proposal";
-  if (is(EXECUTOR_TOOLS)) return "executor";
-  if (is(COMMON_TOOLS)) return "common";
-  if (is(PRACTICE_TOOLS)) return "practice";
-  if (is(DEDUCTION_TOOLS)) return "deduction";
-  if (is(ANNOTATION_TOOLS)) return "annotation";
-  return "other";
+  return TOOL_FAMILY_ENTRIES.find(([, list]) => list.includes(name))?.[0] ?? "other";
 }

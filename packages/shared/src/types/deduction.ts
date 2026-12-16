@@ -11,51 +11,53 @@ import { CHAPTER_FUNCTIONS, CHAPTER_TENSIONS, MAX_NODE_SUMMARY_CHARS, MAX_NODE_T
 import type { OutlineNode } from "./outline.js";
 import { entityTypeSchema, nodeTagsSchema } from "./schema-base.js";
 
-export const deductionAnchorSchema = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("outline"), chapter_id: z.string() }).strict(),
-  z.object({ kind: z.literal("draft"), draft_id: z.string(), chapter_id: z.string() }).strict(),
-  z.object({ kind: z.literal("volume"), volume_id: z.string() }).strict(),
-]);
-export type DeductionAnchor = z.infer<typeof deductionAnchorSchema>;
-
-export const deductionEntityRefSchema = z.object({ type: entityTypeSchema, id: z.string() }).strict();
-export type DeductionEntityRef = z.infer<typeof deductionEntityRefSchema>;
-
-export const deductionParamsSchema = z
-  .object({
-    chapter_count: z.number().int().min(DEDUCTION_CHAPTER_COUNT_MIN).max(DEDUCTION_CHAPTER_COUNT_MAX),
-    premise: z.string().max(MAX_DEDUCTION_PREMISE_CHARS).optional(),
-    goal: z.string().optional(),
-    must_include: z.array(deductionEntityRefSchema).optional(),
-    forbidden: z.string().max(MAX_DEDUCTION_FORBIDDEN_CHARS).optional(),
-    tension: z.enum(CHAPTER_TENSIONS).optional(),
-    function: z.enum(CHAPTER_FUNCTIONS).optional(),
-    labels: z.tuple([
-      z.string().trim().max(MAX_DEDUCTION_LABEL_CHARS).nullable(),
-      z.string().trim().max(MAX_DEDUCTION_LABEL_CHARS).nullable(),
-      z.string().trim().max(MAX_DEDUCTION_LABEL_CHARS).nullable(),
-    ]),
-  })
-  .strict();
-export type DeductionParams = z.infer<typeof deductionParamsSchema>;
-
-export const deductionContextSchema = z
-  .object({
-    session_id: z.string(),
-    parent_candidate_id: z.string().optional(),
-    replace_round_id: z.string().optional(),
-    params: deductionParamsSchema,
-  })
-  .strict();
-export type DeductionContext = z.infer<typeof deductionContextSchema>;
-
-export const deductionChapterSchema = z.object({
-  ord: z.number().int().min(0),
+const timestampFields = { createdAt: z.string(), updatedAt: z.string() };
+const deductionNameSchema = z.string().trim().min(1).max(MAX_DEDUCTION_NAME_CHARS);
+const deductionChapterFields = {
   title: z.string().min(1).max(MAX_NODE_TITLE_CHARS),
   summary: z.string().max(MAX_NODE_SUMMARY_CHARS),
   function: z.enum(CHAPTER_FUNCTIONS).optional(),
   tension: z.enum(CHAPTER_TENSIONS).optional(),
   tags: nodeTagsSchema.optional(),
+};
+
+export const deductionAnchorSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("outline"), chapter_id: z.string() }),
+  z.strictObject({ kind: z.literal("draft"), draft_id: z.string(), chapter_id: z.string() }),
+  z.strictObject({ kind: z.literal("volume"), volume_id: z.string() }),
+]);
+export type DeductionAnchor = z.infer<typeof deductionAnchorSchema>;
+
+export const deductionEntityRefSchema = z.strictObject({ type: entityTypeSchema, id: z.string() });
+export type DeductionEntityRef = z.infer<typeof deductionEntityRefSchema>;
+
+export const deductionParamsSchema = z.strictObject({
+  chapter_count: z.number().int().min(DEDUCTION_CHAPTER_COUNT_MIN).max(DEDUCTION_CHAPTER_COUNT_MAX),
+  premise: z.string().max(MAX_DEDUCTION_PREMISE_CHARS).optional(),
+  goal: z.string().optional(),
+  must_include: z.array(deductionEntityRefSchema).optional(),
+  forbidden: z.string().max(MAX_DEDUCTION_FORBIDDEN_CHARS).optional(),
+  tension: z.enum(CHAPTER_TENSIONS).optional(),
+  function: z.enum(CHAPTER_FUNCTIONS).optional(),
+  labels: z.tuple([
+    z.string().trim().max(MAX_DEDUCTION_LABEL_CHARS).nullable(),
+    z.string().trim().max(MAX_DEDUCTION_LABEL_CHARS).nullable(),
+    z.string().trim().max(MAX_DEDUCTION_LABEL_CHARS).nullable(),
+  ]),
+});
+export type DeductionParams = z.infer<typeof deductionParamsSchema>;
+
+export const deductionContextSchema = z.strictObject({
+  session_id: z.string(),
+  parent_candidate_id: z.string().optional(),
+  replace_round_id: z.string().optional(),
+  params: deductionParamsSchema,
+});
+export type DeductionContext = z.infer<typeof deductionContextSchema>;
+
+export const deductionChapterSchema = z.object({
+  ord: z.number().int().min(0),
+  ...deductionChapterFields,
 });
 export type DeductionChapter = z.infer<typeof deductionChapterSchema>;
 
@@ -82,18 +84,13 @@ export const deductionSessionSchema = z.object({
   name: z.string(),
   anchor: deductionAnchorSchema,
   roundCount: z.number().int().min(0),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 export type DeductionSession = z.infer<typeof deductionSessionSchema>;
 
-export const deductionDraftChapterSchema = z.object({
+export const deductionDraftChapterSchema = z.strictObject({
   id: z.string(),
-  title: z.string().min(1).max(MAX_NODE_TITLE_CHARS),
-  summary: z.string().max(MAX_NODE_SUMMARY_CHARS),
-  function: z.enum(CHAPTER_FUNCTIONS).optional(),
-  tension: z.enum(CHAPTER_TENSIONS).optional(),
-  tags: nodeTagsSchema.optional(),
+  ...deductionChapterFields,
 });
 export type DeductionDraftChapter = z.infer<typeof deductionDraftChapterSchema>;
 
@@ -103,8 +100,7 @@ export const deductionDraftSchema = z.object({
   anchor: deductionAnchorSchema,
   chapters: z.array(deductionDraftChapterSchema),
   promotedAt: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 export type DeductionDraft = z.infer<typeof deductionDraftSchema>;
 
@@ -114,8 +110,7 @@ export const deductionDraftSummarySchema = z.object({
   chapterCount: z.number().int().min(0),
   anchor: deductionAnchorSchema,
   promotedAt: z.string().nullable(),
-  createdAt: z.string(),
-  updatedAt: z.string(),
+  ...timestampFields,
 });
 export type DeductionDraftSummary = z.infer<typeof deductionDraftSummarySchema>;
 
@@ -129,12 +124,10 @@ export type DeductionInherited = z.infer<typeof deductionInheritedSchema>;
 export const deductionSessionsResSchema = z.object({ sessions: z.array(deductionSessionSchema) });
 export type DeductionSessionsRes = z.infer<typeof deductionSessionsResSchema>;
 
-export const deductionSessionCreateReqSchema = z
-  .object({
-    name: z.string().trim().min(1).max(MAX_DEDUCTION_NAME_CHARS),
-    anchor: deductionAnchorSchema,
-  })
-  .strict();
+export const deductionSessionCreateReqSchema = z.strictObject({
+  name: deductionNameSchema,
+  anchor: deductionAnchorSchema,
+});
 export type DeductionSessionCreateReq = z.infer<typeof deductionSessionCreateReqSchema>;
 
 export const deductionSessionCreateResSchema = z.object({ session: deductionSessionSchema });
@@ -146,11 +139,9 @@ export const deductionSessionDetailResSchema = z.object({
 });
 export type DeductionSessionDetailRes = z.infer<typeof deductionSessionDetailResSchema>;
 
-export const deductionSessionPatchReqSchema = z
-  .object({
-    name: z.string().trim().min(1).max(MAX_DEDUCTION_NAME_CHARS).optional(),
-  })
-  .strict();
+export const deductionSessionPatchReqSchema = z.strictObject({
+  name: deductionNameSchema.optional(),
+});
 export type DeductionSessionPatchReq = z.infer<typeof deductionSessionPatchReqSchema>;
 
 export const deductionSessionPatchResSchema = z.object({ session: deductionSessionSchema });
@@ -158,12 +149,10 @@ export type DeductionSessionPatchRes = z.infer<typeof deductionSessionPatchResSc
 
 export const deductionSessionDeleteResSchema = z.object({ deleted: z.literal(true) });
 
-export const deductionSelectReqSchema = z
-  .object({
-    round_id: z.string(),
-    candidate_id: z.string(),
-  })
-  .strict();
+export const deductionSelectReqSchema = z.strictObject({
+  round_id: z.string(),
+  candidate_id: z.string(),
+});
 export type DeductionSelectReq = z.infer<typeof deductionSelectReqSchema>;
 
 export const deductionSelectResSchema = z.object({
@@ -171,13 +160,11 @@ export const deductionSelectResSchema = z.object({
 });
 export type DeductionSelectRes = z.infer<typeof deductionSelectResSchema>;
 
-export const deductionDraftCreateReqSchema = z
-  .object({
-    session_id: z.string(),
-    candidate_id: z.string(),
-    name: z.string().trim().min(1).max(MAX_DEDUCTION_NAME_CHARS),
-  })
-  .strict();
+export const deductionDraftCreateReqSchema = z.strictObject({
+  session_id: z.string(),
+  candidate_id: z.string(),
+  name: deductionNameSchema,
+});
 export type DeductionDraftCreateReq = z.infer<typeof deductionDraftCreateReqSchema>;
 
 export const deductionDraftCreateResSchema = z.object({ draft: deductionDraftSchema });
@@ -192,24 +179,20 @@ export const deductionDraftDetailResSchema = z.object({
 });
 export type DeductionDraftDetailRes = z.infer<typeof deductionDraftDetailResSchema>;
 
-export const deductionDraftPatchChapterSchema = z
-  .object({
-    id: z.string(),
-    title: z.string().min(1).max(MAX_NODE_TITLE_CHARS).optional(),
-    summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
-    function: z.enum(CHAPTER_FUNCTIONS).optional(),
-    tension: z.enum(CHAPTER_TENSIONS).optional(),
-    tags: nodeTagsSchema.optional(),
-  })
-  .strict();
+export const deductionDraftPatchChapterSchema = z.strictObject({
+  id: z.string(),
+  title: z.string().min(1).max(MAX_NODE_TITLE_CHARS).optional(),
+  summary: z.string().max(MAX_NODE_SUMMARY_CHARS).optional(),
+  function: z.enum(CHAPTER_FUNCTIONS).optional(),
+  tension: z.enum(CHAPTER_TENSIONS).optional(),
+  tags: nodeTagsSchema.optional(),
+});
 export type DeductionDraftPatchChapter = z.infer<typeof deductionDraftPatchChapterSchema>;
 
-export const deductionDraftPatchReqSchema = z
-  .object({
-    name: z.string().trim().min(1).max(MAX_DEDUCTION_NAME_CHARS).optional(),
-    chapters: z.array(deductionDraftPatchChapterSchema).optional(),
-  })
-  .strict();
+export const deductionDraftPatchReqSchema = z.strictObject({
+  name: deductionNameSchema.optional(),
+  chapters: z.array(deductionDraftPatchChapterSchema).optional(),
+});
 export type DeductionDraftPatchReq = z.infer<typeof deductionDraftPatchReqSchema>;
 
 export const deductionDraftPatchResSchema = z.object({ draft: deductionDraftSchema });
@@ -217,7 +200,7 @@ export type DeductionDraftPatchRes = z.infer<typeof deductionDraftPatchResSchema
 
 export const deductionDraftDeleteResSchema = z.object({ deleted: z.literal(true) });
 
-export const deductionPromoteReqSchema = z.object({}).strict();
+export const deductionPromoteReqSchema = z.strictObject({});
 export type DeductionPromoteReq = z.infer<typeof deductionPromoteReqSchema>;
 
 export const deductionPromotedEntrySchema = z.object({
