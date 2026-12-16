@@ -419,6 +419,44 @@ export const useChatStore = create<ChatState>((set, get) => {
     }));
   };
 
+  const clearThinkingStreaming = (streamMsgId: string): void => {
+    patchStreamMessage(streamMsgId, (m) =>
+      m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
+    );
+  };
+
+  const resetConversationRuntime = (): void => {
+    msgSeq++;
+    abortCurrentStream?.();
+    abortCurrentStream = null;
+    currentStreamMsgId = null;
+    lastSentText = null;
+    resetBranchAlignment();
+    branchRefreshPending = false;
+  };
+
+  const emptyConversationState = () => ({
+    messages: [] as ChatMessageView[],
+    messagesLoading: false,
+    leafId: null,
+    activeLeafId: null,
+    branchPoints: [],
+    previewLeafId: null,
+    previewContinuable: false,
+    continuingFromLeafId: null,
+    streaming: false,
+    streamError: null,
+    statusNote: null,
+    disconnected: false,
+    focusContext: null,
+    proposals: [],
+    streamTools: [],
+    lastToolDetails: null,
+    contextUsage: null,
+    usage: null,
+    speed: null,
+  });
+
   const startChatStream = (options: {
     streamMsgId: string;
     body: SendChatMessageBody;
@@ -608,9 +646,7 @@ export const useChatStore = create<ChatState>((set, get) => {
             const usage = parseChatUsage(frame?.usage);
             const stopReason = frame?.stopReason;
             const errorMessage = typeof frame?.errorMessage === "string" ? frame.errorMessage : "";
-            patchStreamMessage(streamMsgId, (m) =>
-              m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
-            );
+            clearThinkingStreaming(streamMsgId);
             currentStreamMsgId = null;
             set({
               streaming: false,
@@ -640,9 +676,7 @@ export const useChatStore = create<ChatState>((set, get) => {
             const frame = asRecord(data);
             const code = typeof frame?.code === "string" ? frame.code : "";
             const message = typeof frame?.message === "string" ? frame.message : "";
-            patchStreamMessage(streamMsgId, (m) =>
-              m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
-            );
+            clearThinkingStreaming(streamMsgId);
             currentStreamMsgId = null;
             set({
               streaming: false,
@@ -657,18 +691,14 @@ export const useChatStore = create<ChatState>((set, get) => {
       },
       onTimeout: () => {
         if (currentStreamMsgId !== streamMsgId) return;
-        patchStreamMessage(streamMsgId, (m) =>
-          m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
-        );
+        clearThinkingStreaming(streamMsgId);
         currentStreamMsgId = null;
         cancelProposalBatch();
         set({ streaming: false, disconnected: true, proposals: [], streamTools: [], statusNote: null });
       },
       onEnd: () => {
         if (currentStreamMsgId !== streamMsgId) return;
-        patchStreamMessage(streamMsgId, (m) =>
-          m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
-        );
+        clearThinkingStreaming(streamMsgId);
         currentStreamMsgId = null;
         set((s) => (s.streaming ? { streaming: false, statusNote: null } : {}));
       },
@@ -712,35 +742,8 @@ export const useChatStore = create<ChatState>((set, get) => {
     setCurrentSession: (id) => {
       if (id === get().currentSessionId) return;
       cancelProposalBatch();
-      msgSeq++;
-      abortCurrentStream?.();
-      abortCurrentStream = null;
-      currentStreamMsgId = null;
-      lastSentText = null;
-      resetBranchAlignment();
-      branchRefreshPending = false;
-      set({
-        currentSessionId: id,
-        messages: [],
-        messagesLoading: false,
-        leafId: null,
-        activeLeafId: null,
-        branchPoints: [],
-        previewLeafId: null,
-        previewContinuable: false,
-        continuingFromLeafId: null,
-        streaming: false,
-        streamError: null,
-        statusNote: null,
-        disconnected: false,
-        focusContext: null,
-        proposals: [],
-        streamTools: [],
-        lastToolDetails: null,
-        contextUsage: null,
-        usage: null,
-        speed: null,
-      });
+      resetConversationRuntime();
+      set({ currentSessionId: id, ...emptyConversationState() });
       if (id !== null) void get().loadMessages(id);
     },
 
@@ -752,37 +755,13 @@ export const useChatStore = create<ChatState>((set, get) => {
     clearSessions: () => {
       cancelProposalBatch();
       loadSeq++;
-      msgSeq++;
-      abortCurrentStream?.();
-      abortCurrentStream = null;
-      currentStreamMsgId = null;
-      lastSentText = null;
-      resetBranchAlignment();
-      branchRefreshPending = false;
+      resetConversationRuntime();
       set({
         sessions: null,
         sessionsLoading: false,
         sessionsError: null,
         currentSessionId: null,
-        messages: [],
-        messagesLoading: false,
-        leafId: null,
-        activeLeafId: null,
-        branchPoints: [],
-        previewLeafId: null,
-        previewContinuable: false,
-        continuingFromLeafId: null,
-        streaming: false,
-        streamError: null,
-        statusNote: null,
-        disconnected: false,
-        focusContext: null,
-        proposals: [],
-        streamTools: [],
-        lastToolDetails: null,
-        contextUsage: null,
-        usage: null,
-        speed: null,
+        ...emptyConversationState(),
       });
     },
 
@@ -911,6 +890,7 @@ export const useChatStore = create<ChatState>((set, get) => {
           branchPoints: applyBranchAlignment(res.branchPoints ?? []),
         });
       } catch {
+        return;
       }
     },
 
@@ -1112,11 +1092,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     },
 
     stopStreaming: () => {
-      if (currentStreamMsgId !== null) {
-        patchStreamMessage(currentStreamMsgId, (m) =>
-          m.thinkingStreaming === true ? { ...m, thinkingStreaming: false } : m,
-        );
-      }
+      if (currentStreamMsgId !== null) clearThinkingStreaming(currentStreamMsgId);
       abortCurrentStream?.();
       abortCurrentStream = null;
       currentStreamMsgId = null;

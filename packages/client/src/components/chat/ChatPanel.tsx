@@ -123,6 +123,7 @@ export const asToolCall = (c: unknown): ToolCallShape => {
       try {
         args = JSON.parse(raw);
       } catch {
+        args = raw;
       }
     }
     const name = wire.function === undefined ? wire.name : wire.function.name;
@@ -484,6 +485,24 @@ function toolItemStatus(status?: "running" | "ok" | "error"): "error" | "loading
   return status === "ok" ? undefined : "loading";
 }
 
+function resolveNameLookup(
+  candidates: string[],
+  onResolved: (names: ResolvedNames) => void,
+  onFailed: () => void,
+): () => void {
+  let cancelled = false;
+  void resolveNames(candidates)
+    .then((res) => {
+      if (!cancelled) onResolved(res.names);
+    })
+    .catch(() => {
+      if (!cancelled) onFailed();
+    });
+  return () => {
+    cancelled = true;
+  };
+}
+
 function ToolArgs({ toolName, args }: { toolName: string; args?: unknown }) {
   const [names, setNames] = useState<ResolvedNames | null>(null);
   const [resolveFailed, setResolveFailed] = useState(false);
@@ -494,17 +513,7 @@ function ToolArgs({ toolName, args }: { toolName: string; args?: unknown }) {
       setNames({});
       return;
     }
-    let cancelled = false;
-    void resolveNames(candidates)
-      .then((res) => {
-        if (!cancelled) setNames(res.names);
-      })
-      .catch(() => {
-        if (!cancelled) setResolveFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
+    return resolveNameLookup(candidates, setNames, () => setResolveFailed(true));
   }, [args]);
 
   const summary = useMemo(
@@ -1042,19 +1051,9 @@ export function ProposalRow({
       }
     }
     if (candidates.length === 0) return;
-    let cancelled = false;
     setNames(null);
     setResolveFailed(false);
-    void resolveNames(candidates)
-      .then((res) => {
-        if (!cancelled) setNames(res.names);
-      })
-      .catch(() => {
-        if (!cancelled) setResolveFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
+    return resolveNameLookup(candidates, setNames, () => setResolveFailed(true));
   }, [proposal.preview]);
 
   const previewLines = useMemo(
