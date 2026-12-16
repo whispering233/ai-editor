@@ -26,12 +26,8 @@ import { requireCurrentProject, type ProjectContext } from "../project-context.j
 
 export const practiceRoutes = new Hono();
 
-function sampleNotFound(): HttpError {
-  return new HttpError(404, "PRACTICE_NOT_FOUND", "练习样本不存在");
-}
-
-function pieceNotFound(): HttpError {
-  return new HttpError(404, "PRACTICE_NOT_FOUND", "自由练习不存在");
+function practiceNotFound(message: string): HttpError {
+  return new HttpError(404, "PRACTICE_NOT_FOUND", message);
 }
 
 function requirePracticeWorkspace(): { project: ProjectContext; author: AuthorEntry } {
@@ -44,12 +40,8 @@ function requirePracticeWorkspace(): { project: ProjectContext; author: AuthorEn
   return { project, author };
 }
 
-function toSampleDetail(row: PracticeSampleRow): PracticeSampleDetail {
+function detailBase(row: PracticeSampleRow | PracticePieceRow) {
   return {
-    id: row.id,
-    workId: row.work_id,
-    excerptLabel: row.excerpt_label,
-    text: row.text,
     draft: row.draft,
     feedback: row.feedback as PracticeFeedbackCard | null,
     createdAt: row.created_at,
@@ -57,17 +49,12 @@ function toSampleDetail(row: PracticeSampleRow): PracticeSampleDetail {
   };
 }
 
+function toSampleDetail(row: PracticeSampleRow): PracticeSampleDetail {
+  return { id: row.id, workId: row.work_id, excerptLabel: row.excerpt_label, text: row.text, ...detailBase(row) };
+}
+
 function toPieceDetail(row: PracticePieceRow): PracticePieceDetail {
-  return {
-    id: row.id,
-    topic: row.topic,
-    brief: row.brief,
-    topicSource: row.topic_source,
-    draft: row.draft,
-    feedback: row.feedback as PracticeFeedbackCard | null,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
+  return { id: row.id, topic: row.topic, brief: row.brief, topicSource: row.topic_source, ...detailBase(row) };
 }
 
 practiceRoutes.get("/samples", (c) => {
@@ -93,7 +80,7 @@ practiceRoutes.post("/samples", async (c) => {
 practiceRoutes.get("/samples/:id", (c) => {
   const { project } = requirePracticeWorkspace();
   const row = getPracticeSample(project.db, c.req.param("id"));
-  if (row === null) throw sampleNotFound();
+  if (row === null) throw practiceNotFound("练习样本不存在");
   return okParsed(c, practiceSampleDetailResSchema, toSampleDetail(row), "sample detail");
 });
 
@@ -101,13 +88,13 @@ practiceRoutes.put("/samples/:id", async (c) => {
   const { project } = requirePracticeWorkspace();
   const data = await parseJsonBody(c, practiceDraftPutReqSchema);
   const result = updatePracticeSampleDraft(project.db, c.req.param("id"), data.draft);
-  if (result === null) throw sampleNotFound();
+  if (result === null) throw practiceNotFound("练习样本不存在");
   return okParsed(c, practiceDraftPutResSchema, result, "sample draft");
 });
 
 practiceRoutes.delete("/samples/:id", (c) => {
   const { project } = requirePracticeWorkspace();
-  if (!deletePracticeSample(project.db, c.req.param("id"))) throw sampleNotFound();
+  if (!deletePracticeSample(project.db, c.req.param("id"))) throw practiceNotFound("练习样本不存在");
   return okParsed(c, practiceDeleteResSchema, { deleted: true as const }, "sample delete");
 });
 
@@ -156,7 +143,7 @@ practiceRoutes.post("/free", async (c) => {
 practiceRoutes.get("/free/:id", (c) => {
   const { project } = requirePracticeWorkspace();
   const row = getPracticePiece(project.db, c.req.param("id"));
-  if (row === null) throw pieceNotFound();
+  if (row === null) throw practiceNotFound("自由练习不存在");
   return okParsed(c, practicePieceDetailResSchema, toPieceDetail(row), "piece detail");
 });
 
@@ -164,12 +151,12 @@ practiceRoutes.put("/free/:id", async (c) => {
   const { project } = requirePracticeWorkspace();
   const data = await parseJsonBody(c, practiceDraftPutReqSchema);
   const result = updatePracticePieceDraft(project.db, c.req.param("id"), data.draft);
-  if (result === null) throw pieceNotFound();
+  if (result === null) throw practiceNotFound("自由练习不存在");
   return okParsed(c, practiceDraftPutResSchema, result, "piece draft");
 });
 
 practiceRoutes.delete("/free/:id", (c) => {
   const { project } = requirePracticeWorkspace();
-  if (!deletePracticePiece(project.db, c.req.param("id"))) throw pieceNotFound();
+  if (!deletePracticePiece(project.db, c.req.param("id"))) throw practiceNotFound("自由练习不存在");
   return okParsed(c, practiceDeleteResSchema, { deleted: true as const }, "piece delete");
 });
