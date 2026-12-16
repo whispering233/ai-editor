@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T01 聊天状态与流收尾去重
-- **目标**：`stores/chat.ts` 中重复的流消息收尾与 session reset 字段只保留一处实现，`ChatPanel` 两份同形 `resolveNames` effect 合为一处，现有状态复位与 SSE 行为不变
-- **改动范围**：`packages/client/src/stores/chat.ts`、`packages/client/src/components/chat/ChatPanel.tsx`；不改测试文件与数据库结构
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm --filter @whispering233/ai-editor-client test && pnpm lint` 全绿，`stores/chat.test.ts` 与 `chat-panel.test.tsx` 全部通过
-  2. 既有 SSE 流结束 / 超时 / 错误 / 停止路径对 `thinkingStreaming` 与 session 重置字段的复位行为不变
-  3. 该卡文件 `git diff --numstat` 净减 > 0；≤0 回滚
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/ui/DESIGN.md` §Components `save-status`、`docs/design/30-agent-loop.md`、`docs/api/80-api-chat.md`
-
 ### T02 rail 层配置与设定树局部去重
 - **目标**：三份 `use-*-rail` 的重复配置收成工厂，`setting-rail.tsx` 局部空态 / `inlineInput` 重复段合并；全部导出名、常量、localStorage key 与默认宽度不变
 - **改动范围**：`packages/client/src/hooks/use-persisted-rail.ts`、`packages/client/src/hooks/use-outline-rail.ts`、`packages/client/src/hooks/use-setting-rail.ts`、`packages/client/src/hooks/use-deduction-rail.ts`、对应 `*.test.ts`、`packages/client/src/components/entity/setting-rail.tsx`；不改数据库结构
@@ -183,7 +172,7 @@
 ### T17 收口验证与测试装配登记
 - **目标**：全量串行验证通过、test-support 登记与源码一致，并汇总本轮净减（临时任务卡收口；不改生产逻辑）
 - **改动范围**：`docs/design/build.md`（仅在 test-support 模块 / 导出登记需校订时）；不改 `packages/*/src` 逻辑、不改数据库结构
-- **依赖**：T01–T16
+- **依赖**：T02–T16
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 全绿；`pnpm -r --workspace-concurrency=1 test` 通过（Windows 既有平台基线红逐项记录，不新增失败）
   2. 已完成的 UI 卡均按 `build.md` 要求 `pnpm -r build` 后整页重载浏览器核对；`docs/design/build.md` 与实际 `test-support` 导出一致
