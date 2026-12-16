@@ -38,27 +38,14 @@ function accepts(schema: TSchema, args: unknown): boolean {
 }
 
 describe("proposeReorderTimepointsArgsSchema（时间点量上限 200 与列表 limit 对齐）", () => {
-  it("正常：非空时间点 id 数组通过", () => {
-    expect(accepts(proposeReorderTimepointsArgsSchema, { timepoint_ids: ["tp-3", "tp-1", "tp-2"] })).toBe(true);
-  });
-
-  it("200 个时间点为上限边界：200 通过、201 拒绝", () => {
-    expect(accepts(proposeReorderTimepointsArgsSchema, { timepoint_ids: Array.from({ length: 200 }, (_, i) => `tp-${i}`) })).toBe(true);
-    expect(accepts(proposeReorderTimepointsArgsSchema, { timepoint_ids: Array.from({ length: 201 }, (_, i) => `tp-${i}`) })).toBe(false);
-  });
-
-  it("非数组 / 空数组拒绝", () => {
-    expect(accepts(proposeReorderTimepointsArgsSchema, { timepoint_ids: [] })).toBe(false);
-    expect(accepts(proposeReorderTimepointsArgsSchema, { timepoint_ids: { 0: "tp-1" } })).toBe(false);
-  });
-
-  it("标量与元素按 pi 校验的 coerce 语义处理（文档已登记：比 zod strict 宽松）", () => {
-    expect(accepts(proposeReorderTimepointsArgsSchema, { timepoint_ids: "tp-1" })).toBe(true);
-    expect(accepts(proposeReorderTimepointsArgsSchema, { timepoint_ids: ["tp-1", 42] })).toBe(true);
-  });
-
-  it("未知键拒绝（严格对象，与既有提案工具 schema 同款）", () => {
-    expect(accepts(proposeReorderTimepointsArgsSchema, { timepoint_ids: ["tp-1"], extra: 1 })).toBe(false);
+  it.each<[string, Array<[unknown, boolean]>]>([
+    ["正常：非空时间点 id 数组通过", [[{ timepoint_ids: ["tp-3", "tp-1", "tp-2"] }, true]]],
+    ["200 个时间点为上限边界：200 通过、201 拒绝", [[{ timepoint_ids: Array.from({ length: 200 }, (_, i) => `tp-${i}`) }, true], [{ timepoint_ids: Array.from({ length: 201 }, (_, i) => `tp-${i}`) }, false]]],
+    ["非数组 / 空数组拒绝", [[{ timepoint_ids: [] }, false], [{ timepoint_ids: { 0: "tp-1" } }, false]]],
+    ["标量与元素按 pi 校验的 coerce 语义处理（文档已登记：比 zod strict 宽松）", [[{ timepoint_ids: "tp-1" }, true], [{ timepoint_ids: ["tp-1", 42] }, true]]],
+    ["未知键拒绝（严格对象，与既有提案工具 schema 同款）", [[{ timepoint_ids: ["tp-1"], extra: 1 }, false]]],
+  ])("%s", (_title, cases) => {
+    for (const [args, expected] of cases) expect(accepts(proposeReorderTimepointsArgsSchema, args)).toBe(expected);
   });
 });
 

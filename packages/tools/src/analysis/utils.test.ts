@@ -94,23 +94,13 @@ describe("ChapterIndex 软删可见性", () => {
     expect(index.currentChapter).toBeNull();
   });
 
-  it("current_position 指向可见章 → 优先取该章（不被末章覆盖）", () => {
-    seedBase("ch-1");
-    expect(buildChapterIndex(temp.ctx).currentChapter).toBe(1);
-  });
-
-  it("current_position 指向场景 → 取所属章（既有语义不变）", () => {
-    seedBase("sc-3");
-    expect(buildChapterIndex(temp.ctx).currentChapter).toBe(2);
-  });
-
-  it("current_position 指向软删章 → 退化到最后一个可见章", () => {
-    seedBase("ch-3", ["ch-3"]);
-    expect(buildChapterIndex(temp.ctx).currentChapter).toBe(2);
-  });
-
-  it("current_position 指向不存在节点 → 退化到最后一个可见章", () => {
-    seedBase("ch-99");
-    expect(buildChapterIndex(temp.ctx).currentChapter).toBe(3);
+  it.each<[string, string, string[], number]>([
+    ["current_position 指向可见章 → 优先取该章（不被末章覆盖）", "ch-1", [], 1],
+    ["current_position 指向场景 → 取所属章（既有语义不变）", "sc-3", [], 2],
+    ["current_position 指向软删章 → 退化到最后一个可见章", "ch-3", ["ch-3"], 2],
+    ["current_position 指向不存在节点 → 退化到最后一个可见章", "ch-99", [], 3],
+  ])("%s", (_title, position, deleted, expected) => {
+    seedBase(position, deleted);
+    expect(buildChapterIndex(temp.ctx).currentChapter).toBe(expected);
   });
 });

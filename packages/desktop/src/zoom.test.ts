@@ -49,29 +49,13 @@ describe("isZoomFactor", () => {
 });
 
 describe("nextZoomFactor", () => {
-  it("沿阶梯逐档上/下走", () => {
-    expect(nextZoomFactor(0.8, 1)).toBe(0.9);
-    expect(nextZoomFactor(1, 1)).toBe(1.1);
-    expect(nextZoomFactor(1.1, 1)).toBe(1.25);
-    expect(nextZoomFactor(1.75, 1)).toBe(2);
-    expect(nextZoomFactor(2, -1)).toBe(1.75);
-    expect(nextZoomFactor(1.25, -1)).toBe(1.1);
-    expect(nextZoomFactor(1, -1)).toBe(0.9);
-  });
-
-  it("两端夹住（端点值不变 ⇒ 调用方据此不写盘、菜单项置灰）", () => {
-    expect(nextZoomFactor(2, 1)).toBe(2);
-    expect(nextZoomFactor(0.8, -1)).toBe(0.8);
-  });
-
-  it("当前值不在阶梯上时按位置就近跨：1.37 放大 → 1.5、缩小 → 1.25", () => {
-    expect(nextZoomFactor(1.37, 1)).toBe(1.5);
-    expect(nextZoomFactor(1.37, -1)).toBe(1.25);
-  });
-
-  it("阶梯外的端点外侧同样夹住", () => {
-    expect(nextZoomFactor(3, 1)).toBe(2);
-    expect(nextZoomFactor(0.5, -1)).toBe(0.8);
+  it.each<[string, Array<[number, 1 | -1, number]>]>([
+    ["沿阶梯逐档上/下走", [[0.8, 1, 0.9], [1, 1, 1.1], [1.1, 1, 1.25], [1.75, 1, 2], [2, -1, 1.75], [1.25, -1, 1.1], [1, -1, 0.9]]],
+    ["两端夹住（端点值不变 ⇒ 调用方据此不写盘、菜单项置灰）", [[2, 1, 2], [0.8, -1, 0.8]]],
+    ["当前值不在阶梯上时按位置就近跨：1.37 放大 → 1.5、缩小 → 1.25", [[1.37, 1, 1.5], [1.37, -1, 1.25]]],
+    ["阶梯外的端点外侧同样夹住", [[3, 1, 2], [0.5, -1, 0.8]]],
+  ])("%s", (_title, cases) => {
+    for (const [factor, direction, expected] of cases) expect(nextZoomFactor(factor, direction)).toBe(expected);
   });
 });
 
@@ -91,50 +75,19 @@ function keyInput(overrides: Partial<Parameters<typeof zoomKeyIntent>[0]>): Para
   return { type: "keyDown", key: "", code: "", control: false, meta: false, alt: false, ...overrides };
 }
 
+type ZoomKeyCase = [Partial<Parameters<typeof zoomKeyIntent>[0]>, ReturnType<typeof zoomKeyIntent>];
+
 describe("zoomKeyIntent", () => {
-  it("主键盘 = / + / - / 0", () => {
-    expect(zoomKeyIntent(keyInput({ key: "=", code: "Equal", control: true }))).toBe("in");
-    expect(zoomKeyIntent(keyInput({ key: "+", code: "Equal", control: true }))).toBe("in");
-    expect(zoomKeyIntent(keyInput({ key: "-", code: "Minus", control: true }))).toBe("out");
-    expect(zoomKeyIntent(keyInput({ key: "0", code: "Digit0", control: true }))).toBe("reset");
-  });
-
-  it("小键盘按 code 兜住（NumLock 关闭时 key 会变成 Insert / End / ArrowDown）", () => {
-    expect(zoomKeyIntent(keyInput({ key: "+", code: "NumpadAdd", control: true }))).toBe("in");
-    expect(zoomKeyIntent(keyInput({ key: "-", code: "NumpadSubtract", control: true }))).toBe("out");
-    expect(zoomKeyIntent(keyInput({ key: "0", code: "Numpad0", control: true }))).toBe("reset");
-    expect(zoomKeyIntent(keyInput({ key: "Insert", code: "Numpad0", control: true }))).toBe("reset");
-    expect(zoomKeyIntent(keyInput({ key: "End", code: "NumpadSubtract", control: true }))).toBe("out");
-  });
-
-  it("没有 Ctrl / Meta 时一律不吃（不是缩放键）", () => {
-    expect(zoomKeyIntent(keyInput({ key: "=", code: "Equal" }))).toBeNull();
-    expect(zoomKeyIntent(keyInput({ key: "-", code: "Minus" }))).toBeNull();
-    expect(zoomKeyIntent(keyInput({ key: "0", code: "Digit0" }))).toBeNull();
-  });
-
-  it("只有 Meta（macOS 的 Cmd）同样有效", () => {
-    expect(zoomKeyIntent(keyInput({ key: "=", code: "Equal", meta: true }))).toBe("in");
-    expect(zoomKeyIntent(keyInput({ key: "-", code: "Minus", meta: true }))).toBe("out");
-    expect(zoomKeyIntent(keyInput({ key: "0", code: "Digit0", meta: true }))).toBe("reset");
-  });
-
-  it("Alt / AltGr（Windows 上报 Ctrl+Alt）组合一律不动（否则部分布局打不出 + ）", () => {
-    expect(zoomKeyIntent(keyInput({ key: "+", code: "Equal", control: true, alt: true }))).toBeNull();
-    expect(zoomKeyIntent(keyInput({ key: "-", code: "Minus", control: true, alt: true }))).toBeNull();
-    expect(zoomKeyIntent(keyInput({ key: "0", code: "Digit0", control: true, alt: true }))).toBeNull();
-    expect(zoomKeyIntent(keyInput({ key: "=", code: "Equal", meta: true, alt: true }))).toBeNull();
-  });
-
-  it("只有 keyDown 才算（keyUp / char 不重复计数）", () => {
-    for (const type of ["keyUp", "char", "rawKeyDown"]) {
-      expect(zoomKeyIntent(keyInput({ type, key: "=", code: "Equal", control: true }))).toBeNull();
-    }
-  });
-
-  it("其它按键不吃（Ctrl+C 等必须照常传到渲染层）", () => {
-    expect(zoomKeyIntent(keyInput({ key: "c", code: "KeyC", control: true }))).toBeNull();
-    expect(zoomKeyIntent(keyInput({ key: "?", code: "Slash", control: true }))).toBeNull();
+  it.each<[string, ZoomKeyCase[]]>([
+    ["主键盘 = / + / - / 0", [[{ key: "=", code: "Equal", control: true }, "in"], [{ key: "+", code: "Equal", control: true }, "in"], [{ key: "-", code: "Minus", control: true }, "out"], [{ key: "0", code: "Digit0", control: true }, "reset"]]],
+    ["小键盘按 code 兜住（NumLock 关闭时 key 会变成 Insert / End / ArrowDown）", [[{ key: "+", code: "NumpadAdd", control: true }, "in"], [{ key: "-", code: "NumpadSubtract", control: true }, "out"], [{ key: "0", code: "Numpad0", control: true }, "reset"], [{ key: "Insert", code: "Numpad0", control: true }, "reset"], [{ key: "End", code: "NumpadSubtract", control: true }, "out"]]],
+    ["没有 Ctrl / Meta 时一律不吃（不是缩放键）", [[{ key: "=", code: "Equal" }, null], [{ key: "-", code: "Minus" }, null], [{ key: "0", code: "Digit0" }, null]]],
+    ["只有 Meta（macOS 的 Cmd）同样有效", [[{ key: "=", code: "Equal", meta: true }, "in"], [{ key: "-", code: "Minus", meta: true }, "out"], [{ key: "0", code: "Digit0", meta: true }, "reset"]]],
+    ["Alt / AltGr（Windows 上报 Ctrl+Alt）组合一律不动（否则部分布局打不出 + ）", [[{ key: "+", code: "Equal", control: true, alt: true }, null], [{ key: "-", code: "Minus", control: true, alt: true }, null], [{ key: "0", code: "Digit0", control: true, alt: true }, null], [{ key: "=", code: "Equal", meta: true, alt: true }, null]]],
+    ["只有 keyDown 才算（keyUp / char 不重复计数）", [[{ type: "keyUp", key: "=", code: "Equal", control: true }, null], [{ type: "char", key: "=", code: "Equal", control: true }, null], [{ type: "rawKeyDown", key: "=", code: "Equal", control: true }, null]]],
+    ["其它按键不吃（Ctrl+C 等必须照常传到渲染层）", [[{ key: "c", code: "KeyC", control: true }, null], [{ key: "?", code: "Slash", control: true }, null]]],
+  ])("%s", (_title, cases) => {
+    for (const [overrides, expected] of cases) expect(zoomKeyIntent(keyInput(overrides))).toBe(expected);
   });
 });
 

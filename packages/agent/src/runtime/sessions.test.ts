@@ -52,39 +52,13 @@ function entry(id: string, message: unknown): SessionEntry {
 }
 
 describe("lastVisibleSessionText（末条可见文本，列表摘要 / 会话标题用）", () => {
-  it("以工具结果收尾的轮次 → 取工具之前的那条文本（**不**返回工具 JSON）", () => {
-    const json = '{"author_id":"jiangnan","author_name":"江南","customized":false}';
-    const entries = [
-      entry("e1", userMessage("请点评我的自由练习稿")),
-      entry("e2", assistantToolCall("get_style_notes")),
-      entry("e3", toolResult(json)),
-    ];
-    expect(lastVisibleSessionText(entries)).toBe("请点评我的自由练习稿");
-  });
-
-  it("assistant 正文在工具调用之后落盘 → 取该正文（同一轮先工具后结论的形态）", () => {
-    const entries = [
-      entry("e1", userMessage("请点评我的仿写稿")),
-      entry("e2", assistantToolCall("submit_style_feedback")),
-      entry("e3", toolResult('{"saved":true,"dimension_count":3}')),
-      entry("e4", assistantText("已按三个维度给出点评。")),
-    ];
-    expect(lastVisibleSessionText(entries)).toBe("已按三个维度给出点评。");
-  });
-
-  it("整个会话只有工具消息 → 空串（上层渲染成「（空会话）」，不显示工具 JSON）", () => {
-    const entries = [entry("e1", toolResult('{"saved":true}'))];
-    expect(lastVisibleSessionText(entries)).toBe("");
-  });
-
-  it("跳过空文本与未知角色条目，继续向前找（非 message 条目也不参与）", () => {
-    const entries = [
-      entry("e1", userMessage("第一句")),
-      entry("e2", assistantText("   ")),
-      { type: "custom", id: "e3", customType: "x", data: {} } as unknown as SessionEntry,
-      entry("e4", assistantText("最后一句")),
-    ];
-    expect(lastVisibleSessionText(entries)).toBe("最后一句");
+  it.each<[string, SessionEntry[], string]>([
+    ["以工具结果收尾的轮次 → 取工具之前的那条文本（**不**返回工具 JSON）", [entry("e1", userMessage("请点评我的自由练习稿")), entry("e2", assistantToolCall("get_style_notes")), entry("e3", toolResult('{"author_id":"jiangnan","author_name":"江南","customized":false}'))], "请点评我的自由练习稿"],
+    ["assistant 正文在工具调用之后落盘 → 取该正文（同一轮先工具后结论的形态）", [entry("e1", userMessage("请点评我的仿写稿")), entry("e2", assistantToolCall("submit_style_feedback")), entry("e3", toolResult('{"saved":true,"dimension_count":3}')), entry("e4", assistantText("已按三个维度给出点评。"))], "已按三个维度给出点评。"],
+    ["整个会话只有工具消息 → 空串（上层渲染成「（空会话）」，不显示工具 JSON）", [entry("e1", toolResult('{"saved":true}'))], ""],
+    ["跳过空文本与未知角色条目，继续向前找（非 message 条目也不参与）", [entry("e1", userMessage("第一句")), entry("e2", assistantText("   ")), { type: "custom", id: "e3", customType: "x", data: {} } as unknown as SessionEntry, entry("e4", assistantText("最后一句"))], "最后一句"],
+  ])("%s", (_title, entries, expected) => {
+    expect(lastVisibleSessionText(entries)).toBe(expected);
   });
 });
 
