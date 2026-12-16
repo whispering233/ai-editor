@@ -7,7 +7,10 @@ import { PanelTree } from "./panel-tree";
 import { CharacterMentions } from "./character-mentions";
 import { CharacterRelations } from "./character-relations";
 import { partitionCharacterRelations } from "../../lib/character-relations";
-import { EmptyState } from "../ui/empty-state";
+import {
+  EntityDetailLoadError, EntityDetailMissing,
+  useDetailDiscardGuard, useEntityDetailLoader, useEntityDetailSave,
+} from "../../pages/EntityDetail";
 import { ErrorBanner } from "../ui/error-banner";
 import { PageHeader } from "../ui/page-header";
 import { SaveStatus, type SaveState } from "../ui/save-status";
@@ -15,16 +18,12 @@ import { SectionCard } from "../ui/section-card";
 import { CustomFieldsEditor } from "../ui/custom-fields-editor";
 import { navigate } from "../../hooks/use-route";
 import { useDataRefresh } from "../../hooks/use-data-refresh";
-import { useUnsavedGuard } from "../../hooks/use-unsaved-guard";
 import { confirmLeave } from "../../lib/leave-guard";
 import {
   ApiError,
-  CLIENT_NETWORK_ERROR,
   computeDeltaState,
   deleteEntity,
-  getEntityDetail,
   listCharacterMentions,
-  updateEntity,
   type EntityDetailRes,
 } from "../../lib/api";
 import {
@@ -603,19 +602,22 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
   const loadOutline = useProjectStore((s) => s.loadOutline);
   const setCurrentFocus = useUiStore((s) => s.setCurrentFocus);
 
-  const [detail, setDetail] = useState<EntityDetailRes | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [notFound, setNotFound] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState<Record<string, unknown> | null>(null);
   const [formName, setFormName] = useState<string>("");
   const [basicsErrors, setBasicsErrors] = useState<CharacterBasicsErrors>({
     name: null,
     description: null,
   });
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<Date | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const { detail, form, setForm, loading, notFound, setNotFound, loadError, loadDetail } =
+    useEntityDetailLoader({
+      type: ENTITY_TYPE,
+      id,
+      toForm: (res) => JSON.parse(JSON.stringify(res.data)) as Record<string, unknown>,
+      onLoaded: (res) => {
+        setFormName(res.name);
+        setBasicsErrors({ name: null, description: null });
+      },
+      onCleared: () => setFormName(""),
+    });
   const [userTab, setUserTab] = useState<CharacterViewTab | null>(null);
   const [mentions, setMentions] = useState<CharacterMentionsRes | null>(null);
   const [mentionsLoading, setMentionsLoading] = useState(false);
@@ -626,30 +628,6 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
   useEffect(() => {
     setCurrentFocus({ focus_entity_type: ENTITY_TYPE, focus_entity_id: id });
   }, [id, setCurrentFocus]);
-
-  async function loadDetail() {
-    setLoading(true);
-    setLoadError(null);
-    setNotFound(false);
-    try {
-      const res = await getEntityDetail(ENTITY_TYPE, id);
-      setDetail(res);
-      setForm(JSON.parse(JSON.stringify(res.data)) as Record<string, unknown>);
-      setFormName(res.name);
-      setBasicsErrors({ name: null, description: null });
-    } catch (err) {
-      setDetail(null);
-      setForm(null);
-      setFormName("");
-      if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
-        setNotFound(true);
-      } else {
-        setLoadError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
 
   async function loadMentions(offset = 0, append = false): Promise<void> {
     const seq = ++mentionsSeqRef.current;
@@ -702,16 +680,18 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
     detail !== null &&
     form !== null &&
     (diffData(detail.data, form) !== null || formName.trim() !== detail.name);
+  useDetailDiscardGuard(dirty, "当前角色的修改尚未保存，切换后将丢失");
+  const { saving, savedAt, saveError, save } = useEntityDetailSave({
+    type: ENTITY_TYPE,
+    id,
+    setNotFound,
+    afterSave: async () => {
+      await loadDetail();
+      void loadMentions(0, false);
+      onSaved?.();
+    },
+  });
   const saveState = saving ? "saving" : dirty ? "pending" : savedAt !== null ? "saved" : "idle";
-
-  async function confirmDiscard(): Promise<boolean> {
-    if (!dirty) return true;
-    return useUiStore.getState().confirm({
-      title: "放弃未保存的修改？",
-      description: "当前角色的修改尚未保存，切换后将丢失",
-    });
-  }
-  useUnsavedGuard(dirty, confirmDiscard);
 
   async function handleSave() {
     if (!detail || !form || saving) return false;
@@ -725,28 +705,10 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
       useUiStore.getState().showToast("没有变更");
       return;
     }
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await updateEntity(ENTITY_TYPE, id, {
-        ...(nameChanged ? { name: nextName } : {}),
-        ...(changed ? { data: changed } : {}),
-      });
-      useUiStore.getState().showToast("已保存");
-      setSavedAt(new Date());
-      await loadDetail();
-      void loadMentions(0, false);
-      onSaved?.();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
-        setNotFound(true);
-        return false;
-      }
-      setSaveError(err instanceof ApiError ? err.message : "保存失败，请重试");
-      return false;
-    } finally {
-      setSaving(false);
-    }
+    return save({
+      ...(nameChanged ? { name: nextName } : {}),
+      ...(changed ? { data: changed } : {}),
+    });
   }
 
   useSaveShortcut(() => handleSave(), detail !== null && form !== null);
@@ -778,17 +740,11 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
 
   if (notFound) {
     return (
-      <EmptyState
-        padding="lg"
-        action={
-          <div className="flex justify-center gap-2">
-            <Button href="#/trash">去回收站</Button>
-            <Button onClick={() => navigate(LIST_ROUTE)}>返回列表</Button>
-          </div>
-        }
-      >
-        该人物不存在或已被删除
-      </EmptyState>
+      <EntityDetailMissing
+        message="该人物不存在或已被删除"
+        backPath={LIST_ROUTE}
+        wrapSection={false}
+      />
     );
   }
 
@@ -810,16 +766,7 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
   }
 
   if (detail === null || form === null) {
-    return (
-      <ErrorBanner
-        message={
-          loadError === CLIENT_NETWORK_ERROR
-            ? "无法连接服务，请确认 ai-editor 服务已启动。"
-            : "详情加载失败，请重试。"
-        }
-        onRetry={() => void loadDetail()}
-      />
-    );
+    return <EntityDetailLoadError code={loadError} onRetry={() => void loadDetail()} />;
   }
 
   const tabState = resolveTabState({

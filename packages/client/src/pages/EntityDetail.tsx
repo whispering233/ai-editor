@@ -5,17 +5,18 @@ import { ConfirmDialog } from "../components/outline/dialogs";
 import { CreateRelationDialog } from "../components/entity/create-relation-dialog";
 import { DetailFieldInput } from "../components/entity/detail-field-input";
 import { CustomFieldsEditor } from "../components/ui/custom-fields-editor";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorBanner } from "@/components/ui/error-banner";
+import { SkeletonBlock } from "@/components/ui/skeleton-block";
 import { Field } from "../components/ui/field";
 import { FieldError } from "../components/ui/field-error";
 import { TypeChip } from "../components/ui/tag-chip";
 import { RefChip } from "../components/ui/ref-chip";
 import { ComputePreview } from "../components/delta/compute-preview";
 import { entityListHost } from "../lib/entity-paths";
-import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
 import { Button, Select } from "antd";
 import { SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
 import { PageHeader } from "@/components/ui/page-header";
-import { ErrorBanner } from "@/components/ui/error-banner";
 import { SaveStatus } from "@/components/ui/save-status";
 import { SaveError } from "@/components/ui/save-error";
 import { PanelHeader } from "@/components/ui/panel-header";
@@ -30,6 +31,7 @@ import {
   updateEntity,
   type EntityDetailRes,
   type RelationSummaryItem,
+  type UpdateEntityBody,
 } from "../lib/api";
 import { messageOf } from "../lib/error-messages";
 import {
@@ -42,15 +44,139 @@ import {
 } from "../lib/entity-detail";
 import { chapterNodeOptions } from "../lib/outline-tree";
 import { useSaveShortcut } from "../lib/save-shortcut";
-import { EmptyState } from "@/components/ui/empty-state";
 import { SectionCard } from "@/components/ui/section-card";
-import { SkeletonBlock } from "../components/ui/skeleton-block";
 import { navigate } from "../hooks/use-route";
+import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
 import { confirmLeave } from "../lib/leave-guard";
 import { isPlainLeftClick } from "../lib/click";
 import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
+
+export function useEntityDetailLoader<TForm>({
+  type, id, toForm, onLoaded, onCleared,
+}: {
+  type: EntityType; id: string; toForm: (res: EntityDetailRes) => TForm;
+  onLoaded?: (res: EntityDetailRes) => void; onCleared?: () => void;
+}) {
+  const [detail, setDetail] = useState<EntityDetailRes | null>(null);
+  const [form, setForm] = useState<TForm | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  async function loadDetail(): Promise<void> {
+    setLoading(true);
+    setLoadError(null);
+    setNotFound(false);
+    try {
+      const res = await getEntityDetail(type, id);
+      setDetail(res);
+      setForm(toForm(res));
+      onLoaded?.(res);
+    } catch (err) {
+      setDetail(null);
+      setForm(null);
+      onCleared?.();
+      if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
+        setNotFound(true);
+      } else {
+        setLoadError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return { detail, form, setForm, loading, notFound, setNotFound, loadError, loadDetail };
+}
+
+export function useEntityDetailSave({
+  type, id, setNotFound, afterSave,
+}: {
+  type: EntityType; id: string; setNotFound: (value: boolean) => void;
+  afterSave?: () => Promise<void> | void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  async function save(body: UpdateEntityBody): Promise<boolean | void> {
+    setSaving(true);
+    setSaveError(null);
+    try {
+      await updateEntity(type, id, body);
+      useUiStore.getState().showToast("已保存");
+      setSavedAt(new Date());
+      await afterSave?.();
+    } catch (err) {
+      if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
+        setNotFound(true);
+        return false;
+      }
+      setSaveError(err instanceof ApiError ? err.message : "保存失败，请重试");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return { saving, savedAt, saveError, save };
+}
+
+export function useDetailDiscardGuard(dirty: boolean, description: string): void {
+  async function confirmDiscard(): Promise<boolean> {
+    if (!dirty) return true;
+    return useUiStore.getState().confirm({
+      title: "放弃未保存的修改？",
+      description,
+    });
+  }
+  useUnsavedGuard(dirty, confirmDiscard);
+}
+
+export function EntityDetailMissing({
+  message, backPath, wrapSection = true,
+}: {
+  message: string; backPath: string; wrapSection?: boolean;
+}) {
+  const content = (
+    <EmptyState
+      padding="lg"
+      action={
+        <div className="flex justify-center gap-2">
+          <Button href="#/trash">去回收站</Button>
+          <Button onClick={() => navigate(backPath)}>返回列表</Button>
+        </div>
+      }
+    >
+      {message}
+    </EmptyState>
+  );
+  return wrapSection ? <section>{content}</section> : content;
+}
+
+export function EntityDetailLoadError({ code, onRetry }: { code: string | null; onRetry: () => void }) {
+  return (
+    <ErrorBanner
+      message={
+        code === CLIENT_NETWORK_ERROR
+          ? "无法连接服务，请确认 ai-editor 服务已启动。"
+          : "详情加载失败，请重试。"
+      }
+      onRetry={onRetry}
+    />
+  );
+}
+
+export function EntityDetailLoading() {
+  return (
+    <div className="flex flex-col gap-4">
+      <SkeletonBlock rows={5} />
+      <SkeletonBlock />
+    </div>
+  );
+}
 
 export default function EntityDetail({
   type,
@@ -76,14 +202,12 @@ export default function EntityDetail({
     setCurrentFocus({ focus_entity_type: entityType, focus_entity_id: id });
   }, [entityType, id, setCurrentFocus]);
 
-  const [detail, setDetail] = useState<EntityDetailRes | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [notFound, setNotFound] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState<Record<string, unknown> | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<Date | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const { detail, form, setForm, loading, notFound, setNotFound, loadError, loadDetail } =
+    useEntityDetailLoader({
+      type: entityType,
+      id,
+      toForm: (res) => JSON.parse(JSON.stringify(res.data)) as Record<string, unknown>,
+    });
   const [relationDialogOpen, setRelationDialogOpen] = useState(false);
   const [deleteRelationTarget, setDeleteRelationTarget] = useState<RelationSummaryItem | null>(
     null,
@@ -127,27 +251,6 @@ export default function EntityDetail({
 
   const fields = detailFieldsForType(entityType);
 
-  async function loadDetail() {
-    setLoading(true);
-    setLoadError(null);
-    setNotFound(false);
-    try {
-      const res = await getEntityDetail(entityType, id);
-      setDetail(res);
-      setForm(JSON.parse(JSON.stringify(res.data)) as Record<string, unknown>);
-    } catch (err) {
-      setDetail(null);
-      setForm(null);
-      if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
-        setNotFound(true);
-      } else {
-        setLoadError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
     void loadDetail();
   }, [entityType, id]);
@@ -173,14 +276,7 @@ export default function EntityDetail({
     [],
   );
 
-  async function confirmDiscard(): Promise<boolean> {
-    if (!dirty) return true;
-    return useUiStore.getState().confirm({
-      title: "放弃未保存的修改？",
-      description: `当前${ENTITY_TYPE_LABELS[entityType]}的修改尚未保存，离开后将丢失`,
-    });
-  }
-  useUnsavedGuard(dirty, confirmDiscard);
+  useDetailDiscardGuard(dirty, `当前${ENTITY_TYPE_LABELS[entityType]}的修改尚未保存，离开后将丢失`);
 
   function openSettingWithGuard(to: string, event: ReactMouseEvent<HTMLElement>): void {
     if (!isPlainLeftClick(event)) return;
@@ -190,6 +286,15 @@ export default function EntityDetail({
     });
   }
 
+  const { saving, savedAt, saveError, save } = useEntityDetailSave({
+    type: entityType,
+    id,
+    setNotFound,
+    afterSave: async () => {
+      await loadDetail();
+      onSaved?.();
+    },
+  });
   const saveState = saving ? "saving" : dirty ? "pending" : savedAt !== null ? "saved" : "idle";
 
   async function handleSave() {
@@ -199,24 +304,7 @@ export default function EntityDetail({
       useUiStore.getState().showToast("没有变更");
       return;
     }
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await updateEntity(entityType, id, { data: changed });
-      useUiStore.getState().showToast("已保存");
-      setSavedAt(new Date());
-      await loadDetail();
-      onSaved?.();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
-        setNotFound(true);
-        return false;
-      }
-      setSaveError(err instanceof ApiError ? err.message : "保存失败，请重试");
-      return false;
-    } finally {
-      setSaving(false);
-    }
+    return save({ data: changed });
   }
 
   useSaveShortcut(() => handleSave(), detail !== null && form !== null);
@@ -340,21 +428,7 @@ export default function EntityDetail({
   }
 
   if (notFound) {
-    return (
-      <section>
-        <EmptyState
-          padding="lg"
-          action={
-            <div className="flex justify-center gap-2">
-              <Button href="#/trash">去回收站</Button>
-              <Button onClick={() => navigate(entityListHost(entityType))}>返回列表</Button>
-            </div>
-          }
-        >
-          该实体不存在或已被删除
-        </EmptyState>
-      </section>
-    );
+    return <EntityDetailMissing message="该实体不存在或已被删除" backPath={entityListHost(entityType)} />;
   }
 
   return (
@@ -459,22 +533,10 @@ export default function EntityDetail({
         />
       )}
 
-      {loading && !detail && (
-        <div className="flex flex-col gap-4">
-          <SkeletonBlock rows={5} />
-          <SkeletonBlock />
-        </div>
-      )}
+      {loading && !detail && <EntityDetailLoading />}
 
       {!loading && !detail && loadError !== null && (
-        <ErrorBanner
-          message={
-            loadError === CLIENT_NETWORK_ERROR
-              ? "无法连接服务，请确认 ai-editor 服务已启动。"
-              : "详情加载失败，请重试。"
-          }
-          onRetry={() => void loadDetail()}
-        />
+        <EntityDetailLoadError code={loadError} onRetry={() => void loadDetail()} />
       )}
 
       {detail && form && (

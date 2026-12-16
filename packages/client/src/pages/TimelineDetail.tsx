@@ -3,25 +3,23 @@ import { Button, Input, Select } from "antd";
 import { formatTimestamp, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { PageHeader } from "@/components/ui/page-header";
 import { SaveStatus } from "@/components/ui/save-status";
-import { EmptyState } from "@/components/ui/empty-state";
 import { Popover } from "@/components/ui/popover";
 import { RefChip } from "@/components/ui/ref-chip";
 import { OutlineNodeSelect } from "../components/entity/outline-node-select";
+import {
+  EntityDetailLoadError, EntityDetailLoading, EntityDetailMissing,
+  useDetailDiscardGuard, useEntityDetailLoader, useEntityDetailSave,
+} from "./EntityDetail";
 import { SectionCard } from "@/components/ui/section-card";
-import { SkeletonBlock } from "@/components/ui/skeleton-block";
 import { skeletonClass } from "@/lib/styles";
 import { cn } from "@/lib/utils";
 import {
   ApiError,
-  CLIENT_NETWORK_ERROR,
   createRelation,
   deleteEntity,
   deleteRelation,
-  getEntityDetail,
   listEntities,
   moveEntityEventTo,
-  updateEntity,
-  type EntityDetailRes,
   type RelationSummaryItem,
 } from "../lib/api";
 import {
@@ -30,7 +28,6 @@ import {
   collectEventTags,
   eventFormFromDetail,
   suggestTags,
-  type EventDetailForm,
 } from "../lib/timeline";
 import {
   buildOccursRelationBody,
@@ -39,7 +36,6 @@ import {
 } from "../lib/timeline-detail";
 import { flattenTree } from "../lib/outline-tree";
 import { relationTypeLabel } from "../lib/entity-detail";
-import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
 import { ConfirmDialog } from "../components/outline/dialogs";
 import { TagSuggest } from "../components/timeline/TagSuggest";
 import { navigate } from "../hooks/use-route";
@@ -48,18 +44,11 @@ import { useDataRefresh } from "../hooks/use-data-refresh";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
-import { ErrorBanner } from "@/components/ui/error-banner";
 import { Field } from "@/components/ui/field";
 
 export default function TimelineDetail({ id }: { id: string }) {
-  const [detail, setDetail] = useState<EntityDetailRes | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [notFound, setNotFound] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [form, setForm] = useState<EventDetailForm | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [savedAt, setSavedAt] = useState<Date | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const { detail, form, setForm, loading, notFound, setNotFound, loadError, loadDetail } =
+    useEntityDetailLoader({ type: "event", id, toForm: eventFormFromDetail });
   const [relationOpen, setRelationOpen] = useState(false);
   const [relNodeId, setRelNodeId] = useState("");
   const [relError, setRelError] = useState<string | null>(null);
@@ -107,27 +96,6 @@ export default function TimelineDetail({ id }: { id: string }) {
   const outline = useProjectStore((s) => s.outline);
   const nodeOptions = flattenTree(outline?.children ?? []);
 
-  async function loadDetail() {
-    setLoading(true);
-    setLoadError(null);
-    setNotFound(false);
-    try {
-      const res = await getEntityDetail("event", id);
-      setDetail(res);
-      setForm(eventFormFromDetail(res));
-    } catch (err) {
-      setDetail(null);
-      setForm(null);
-      if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
-        setNotFound(true);
-      } else {
-        setLoadError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }
-
   useEffect(() => {
     void loadDetail();
   }, [id]);
@@ -149,15 +117,13 @@ export default function TimelineDetail({ id }: { id: string }) {
     form !== null &&
     buildEventDetailPatch({ name: detail.name, data: detail.data }, form) !== null;
 
-  async function confirmDiscard(): Promise<boolean> {
-    if (!dirty) return true;
-    return useUiStore.getState().confirm({
-      title: "放弃未保存的修改？",
-      description: "当前事件的修改尚未保存，离开后将丢失",
-    });
-  }
-  useUnsavedGuard(dirty, confirmDiscard);
-
+  useDetailDiscardGuard(dirty, "当前事件的修改尚未保存，离开后将丢失");
+  const { saving, savedAt, saveError, save } = useEntityDetailSave({
+    type: "event",
+    id,
+    setNotFound,
+    afterSave: () => loadDetail(),
+  });
   const saveState = saving ? "saving" : dirty ? "pending" : savedAt !== null ? "saved" : "idle";
 
   async function handleSave() {
@@ -167,23 +133,7 @@ export default function TimelineDetail({ id }: { id: string }) {
       useUiStore.getState().showToast("没有变更");
       return;
     }
-    setSaving(true);
-    setSaveError(null);
-    try {
-      await updateEntity("event", id, patch);
-      useUiStore.getState().showToast("已保存");
-      setSavedAt(new Date());
-      await loadDetail();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
-        setNotFound(true);
-        return false;
-      }
-      setSaveError(err instanceof ApiError ? err.message : "保存失败，请重试");
-      return false;
-    } finally {
-      setSaving(false);
-    }
+    return save(patch);
   }
 
   async function handleMountChange(nextTimepointId: string) {
@@ -267,21 +217,7 @@ export default function TimelineDetail({ id }: { id: string }) {
   useSaveShortcut(() => handleSave(), detail !== null && form !== null);
 
   if (notFound) {
-    return (
-      <section>
-        <EmptyState
-          padding="lg"
-          action={
-            <div className="flex justify-center gap-2">
-              <Button href="#/trash">去回收站</Button>
-              <Button onClick={() => navigate("/timeline")}>返回列表</Button>
-            </div>
-          }
-        >
-          该事件不存在或已被删除
-        </EmptyState>
-      </section>
-    );
+    return <EntityDetailMissing message="该事件不存在或已被删除" backPath="/timeline" />;
   }
 
   const occurring = detail === null ? [] : occursInRelations(detail.relations, id);
@@ -318,22 +254,10 @@ export default function TimelineDetail({ id }: { id: string }) {
         }
       />
 
-      {loading && !detail && (
-        <div className="flex flex-col gap-4">
-          <SkeletonBlock rows={5} />
-          <SkeletonBlock />
-        </div>
-      )}
+      {loading && !detail && <EntityDetailLoading />}
 
       {!loading && !detail && loadError !== null && (
-        <ErrorBanner
-          message={
-            loadError === CLIENT_NETWORK_ERROR
-              ? "无法连接服务，请确认 ai-editor 服务已启动。"
-              : "详情加载失败，请重试。"
-          }
-          onRetry={() => void loadDetail()}
-        />
+        <EntityDetailLoadError code={loadError} onRetry={() => void loadDetail()} />
       )}
 
       {detail && form && (

@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 const DIR = fileURLToPath(new URL(".", import.meta.url));
 
 const DETAIL = "character-detail.tsx";
+const SHARED = "../../pages/EntityDetail.tsx";
 const WORKBENCH = "../../pages/CharacterWorkbench.tsx";
 
 const EXEMPT_SITES = [
@@ -95,10 +96,10 @@ function count(source: string, needle: string): number {
 
 describe("人物离开守卫", () => {
   it("人物详情（叶子，dirty 的持有者）自注册 useUnsavedGuard", () => {
-    const source = read(DETAIL);
-    expect(source).toContain("useUnsavedGuard(dirty, confirmDiscard)");
-    expect(source).toContain("放弃未保存的修改？");
-    expect(source).toContain("当前角色的修改尚未保存，切换后将丢失");
+    const shared = read(SHARED);
+    expect(shared).toContain("useUnsavedGuard(dirty, confirmDiscard)");
+    expect(shared).toContain("放弃未保存的修改？");
+    expect(read(DETAIL)).toContain('useDetailDiscardGuard(dirty, "当前角色的修改尚未保存，切换后将丢失")');
   });
 
   it("工作台壳不注册守卫（模块槽单槽，两级会互相覆盖 / 双弹）", () => {
