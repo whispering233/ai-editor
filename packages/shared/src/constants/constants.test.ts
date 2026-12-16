@@ -63,7 +63,10 @@ import {
 
 describe("实体 / 关系常量", () => {
   it("ENTITY_TYPES 为 7 种实体类型（含 event 时间轴事件；timepoint 时间标签点；reference 参考资料），且与 types 的 EntityType 一致", () => {
-    expect(ENTITY_TYPES).toEqual(["character", "setting", "location", "hook", "event", "timepoint", "reference"]);
+    expect(ENTITY_TYPES).toEqual([
+      "character", "setting", "location", "hook",
+      "event", "timepoint", "reference",
+    ]);
     expectTypeOf<(typeof ENTITY_TYPES)[number]>().toEqualTypeOf<EntityType>();
   });
 
@@ -80,22 +83,10 @@ describe("实体 / 关系常量", () => {
 
   it("RELATION_TYPES 含全部 17 个预定义关系类型", () => {
     expect(RELATION_TYPES).toEqual([
-      "belongs_to",
-      "owns",
-      "masters",
-      "ally",
-      "rival",
-      "mentor",
-      "family",
-      "kills",
-      "appears_in",
-      "occurs_at",
-      "plot_edge",
-      "plants",
-      "advances",
-      "resolves",
-      "depends_on",
-      "involves",
+      "belongs_to", "owns", "masters", "ally",
+      "rival", "mentor", "family", "kills",
+      "appears_in", "occurs_at", "plot_edge", "plants",
+      "advances", "resolves", "depends_on", "involves",
       "occurs_in",
     ]);
   });
@@ -147,7 +138,10 @@ describe("伏笔常量", () => {
   });
 
   it("PAYOFF_TIMING 5 种节奏", () => {
-    expect(PAYOFF_TIMING).toEqual(["immediate", "near_term", "mid_arc", "slow_burn", "endgame"]);
+    expect(PAYOFF_TIMING).toEqual([
+      "immediate", "near_term", "mid_arc", "slow_burn",
+      "endgame",
+    ]);
   });
 
   it("Delta 字段约束常量：单一定义——client 下拉与 tools 写入守卫共消费", () => {
@@ -172,10 +166,7 @@ describe("伏笔常量", () => {
 
   it("HOOK_CATEGORIES 为前端建议值", () => {
     expect(HOOK_CATEGORIES).toEqual([
-      "mystery",
-      "relationship",
-      "item",
-      "character_growth",
+      "mystery", "relationship", "item", "character_growth",
       "world_building",
     ]);
   });
@@ -188,101 +179,57 @@ describe("工具常量", () => {
 
   it("查询类 13 个", () => {
     expect(QUERY_TOOLS).toEqual([
-      "get_entity",
-      "search_entities",
-      "search_references",
-      "query_relationships",
-      "get_outline",
-      "get_outline_path",
-      "search_outline",
-      "get_deduction_marks",
-      "get_chapter_text",
-      "search_manuscript",
-      "compute_state",
-      "get_delta_history",
+      "get_entity", "search_entities", "search_references", "query_relationships",
+      "get_outline", "get_outline_path", "search_outline", "get_deduction_marks",
+      "get_chapter_text", "search_manuscript", "compute_state", "get_delta_history",
       "get_entity_summary",
     ]);
   });
 
   it("分析类 5 个", () => {
     expect(ANALYSIS_TOOLS).toEqual([
-      "analyze_consistency",
-      "detect_conflicts",
-      "trace_plot_paths",
-      "find_orphan_elements",
+      "analyze_consistency", "detect_conflicts", "trace_plot_paths", "find_orphan_elements",
       "suggest_connections",
     ]);
   });
 
   it("伏笔分析 5 个", () => {
     expect(HOOK_ANALYSIS_TOOLS).toEqual([
-      "analyze_hook_health",
-      "trace_hook_lifecycle",
-      "suggest_hook_payoff",
-      "find_hook_opportunities",
+      "analyze_hook_health", "trace_hook_lifecycle", "suggest_hook_payoff", "find_hook_opportunities",
       "detect_hook_conflicts",
     ]);
   });
 
   it("提案类 17 个", () => {
     expect(PROPOSAL_TOOLS).toEqual([
-      "propose_create_entity",
-      "propose_update_entity",
-      "propose_delete_entity",
-      "propose_add_relation",
-      "propose_remove_relation",
-      "propose_add_delta",
-      "propose_outline_node",
-      "propose_move_node",
-      "propose_delete_node",
-      "propose_update_outline_node",
-      "propose_create_hook",
-      "propose_update_hook",
-      "propose_advance_hook",
-      "propose_resolve_hook",
-      "propose_abandon_hook",
-      "propose_reorder_timepoints",
+      "propose_create_entity", "propose_update_entity", "propose_delete_entity", "propose_add_relation",
+      "propose_remove_relation", "propose_add_delta", "propose_outline_node", "propose_move_node",
+      "propose_delete_node", "propose_update_outline_node", "propose_create_hook", "propose_update_hook",
+      "propose_advance_hook", "propose_resolve_hook", "propose_abandon_hook", "propose_reorder_timepoints",
       "propose_create_reference",
     ]);
   });
 
   it("执行类 13 个", () => {
     expect(EXECUTOR_TOOLS).toEqual([
-      "create_entity",
-      "update_entity",
-      "delete_entity",
-      "add_relation",
-      "remove_relation",
-      "add_delta",
-      "create_outline_node",
-      "move_node",
-      "delete_node",
-      "advance_hook",
-      "resolve_hook",
-      "abandon_hook",
+      "create_entity", "update_entity", "delete_entity", "add_relation",
+      "remove_relation", "add_delta", "create_outline_node", "move_node",
+      "delete_node", "advance_hook", "resolve_hook", "abandon_hook",
       "reorder_timepoints",
     ]);
   });
 
   it("练习工具 7 个（仅 practice 工作区注册；四个只读 + 三个写 AI 产出）", () => {
     expect(PRACTICE_TOOLS).toEqual([
-      "get_practice_sample",
-      "get_practice_draft",
-      "get_free_draft",
-      "get_style_notes",
-      "submit_style_feedback",
-      "submit_free_feedback",
-      "submit_practice_topic",
+      "get_practice_sample", "get_practice_draft", "get_free_draft", "get_style_notes",
+      "submit_style_feedback", "submit_free_feedback", "submit_practice_topic",
     ]);
   });
 
   it("TOOL_DETAILS_TO_CLIENT 只列「details 随帧下发」的提交类工具（非提案例外；名字都在 TOOL_NAMES 里）", () => {
     expect(TOOL_DETAILS_TO_CLIENT).toEqual([
-      "submit_style_feedback",
-      "submit_free_feedback",
-      "submit_practice_topic",
-      "submit_deduction_round",
-      "submit_annotations",
+      "submit_style_feedback", "submit_free_feedback", "submit_practice_topic",
+      "submit_deduction_round", "submit_annotations",
     ]);
     expect(TOOL_DETAILS_TO_CLIENT.filter((name) => (PROPOSAL_TOOLS as readonly string[]).includes(name))).toEqual(
       [],
@@ -385,7 +332,10 @@ describe("章级历史快照常量（2026-11，2026-12 分桶）", () => {
 
 describe("自动备份常量", () => {
   it("BACKUP_FREQUENCIES 为 [1, 5, 10, 15, 30, 60]", () => {
-    expect(BACKUP_FREQUENCIES).toEqual([1, 5, 10, 15, 30, 60]);
+    expect(BACKUP_FREQUENCIES).toEqual([
+      1, 5, 10, 15,
+      30, 60,
+    ]);
     expect(BACKUP_FREQUENCIES).toContain(DEFAULT_BACKUP_FREQUENCY_MINUTES);
   });
 

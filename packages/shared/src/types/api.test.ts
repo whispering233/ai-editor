@@ -66,8 +66,27 @@ import {
 } from "../constants/practice.js";
 import { MAX_PROMPT_OVERRIDE_CHARS, PROMPT_KEYS } from "../constants/prompt.js";
 
+function validConfig() {
+  return {
+    id: "proj-1",
+    name: "我的小说",
+    language: "zh" as const,
+    kind: "novel" as const,
+    authorId: null as string | null,
+    schemaVersion: 1,
+    currentPosition: "sc-42",
+    deductionNodes: [],
+    backupFrequencyMinutes: 10,
+    premise: "",
+    storyConcept: "",
+    logline: "",
+    createdAt: "2026-08-01T10:00:00Z",
+    updatedAt: "2026-08-01T10:00:00Z",
+  };
+}
+
 describe("ErrorCode 完整性", () => {
-  it("包含全部现行错误码", () => {
+  it("错误码自证：现行码 / 废弃码 / 补充码 / 版本码 / 未知码拒绝 / apiError 形状", () => {
     for (const code of [
       "VALIDATION_ERROR",
       "ENTITY_NOT_FOUND",
@@ -85,33 +104,25 @@ describe("ErrorCode 完整性", () => {
     ]) {
       expect(ERROR_CODES).toContain(code);
     }
-  });
-
-  it("保留废弃码 DELTA_CONFLICT（2026-08 修订标注）", () => {
-    expect(ERROR_CODES).toContain("DELTA_CONFLICT");
-  });
-
-  it("补充码：工具结果截断 + 会话/对话流冲突", () => {
-    expect(ERROR_CODES).toContain("TOOL_RESULT_TOO_LARGE");
-    expect(ERROR_CODES).toContain("SESSION_NOT_FOUND");
-    expect(ERROR_CODES).toContain("SESSION_BUSY");
-    expect(ERROR_CODES).toContain("CHAT_BUSY");
-    expect(ERROR_CODES).toContain("BRANCH_TARGET_MISSING");
-    expect(ERROR_CODES).toContain("THINKING_NOT_FOUND");
-    expect(ERROR_CODES).toContain("DOCUMENT_STALE");
-    expect(ERROR_CODES).toContain("SNAPSHOT_NOT_FOUND");
-  });
-
-  it("workspace kind 两码：KIND_MISMATCH 400 / PRACTICE_NOT_FOUND 404 经 errorCodeSchema 可解析", () => {
-    expect(ERROR_CODES).toContain("KIND_MISMATCH");
-    expect(ERROR_CODES).toContain("PRACTICE_NOT_FOUND");
-    expect(errorCodeSchema.parse("KIND_MISMATCH")).toBe("KIND_MISMATCH");
-    expect(errorCodeSchema.parse("PRACTICE_NOT_FOUND")).toBe("PRACTICE_NOT_FOUND");
-  });
-
-  it("errorCodeSchema 拒绝未知错误码；apiErrorSchema 形状正确", () => {
+    for (const code of [
+      "DELTA_CONFLICT",
+      "TOOL_RESULT_TOO_LARGE",
+      "SESSION_NOT_FOUND",
+      "SESSION_BUSY",
+      "CHAT_BUSY",
+      "BRANCH_TARGET_MISSING",
+      "THINKING_NOT_FOUND",
+      "DOCUMENT_STALE",
+      "SNAPSHOT_NOT_FOUND",
+      "SCHEMA_VERSION_MISMATCH",
+      "PROJECT_VERSION_NEWER",
+    ]) {
+      expect(ERROR_CODES).toContain(code);
+    }
+    for (const code of ["KIND_MISMATCH", "PRACTICE_NOT_FOUND", "ENTITY_NOT_FOUND", "SCHEMA_VERSION_MISMATCH", "PROJECT_VERSION_NEWER"]) {
+      expect(errorCodeSchema.parse(code)).toBe(code);
+    }
     expect(errorCodeSchema.safeParse("UNKNOWN_CODE").success).toBe(false);
-    expect(errorCodeSchema.parse("ENTITY_NOT_FOUND")).toBe("ENTITY_NOT_FOUND");
     expect(
       apiErrorSchema.parse({ success: false, error: { code: "VALIDATION_ERROR", message: "name is required", fields: ["name"] } }),
     ).toEqual({ success: false, error: { code: "VALIDATION_ERROR", message: "name is required", fields: ["name"] } });
@@ -119,41 +130,32 @@ describe("ErrorCode 完整性", () => {
 });
 
 describe("project 端点", () => {
-  it("projectConfigSchema：示例响应 parse 通过（prompt 已移除，不再返回）", () => {
-    const config = projectConfigSchema.parse({
-      id: "proj-1",
-      name: "我的小说",
-      language: "zh",
-      kind: "novel",
-      authorId: null,
-      schemaVersion: 1,
-      currentPosition: "sc-42",
-      deductionNodes: [],
-      backupFrequencyMinutes: 10,
-      premise: "",
-      storyConcept: "",
-      logline: "",
-      createdAt: "2026-08-01T10:00:00Z",
-      updatedAt: "2026-08-01T10:00:00Z",
-    });
-    expect(config.currentPosition).toBe("sc-42");
-  });
-
-  it("projectConfigSchema：kind 必填且限枚举（恒下发；两值均合法，缺值 / 未知值拒绝）", () => {
+  it("projectConfigSchema：合法响应与字段边界（kind / authorId / language / currentPosition / backupFrequencyMinutes / deductionNodes）", () => {
+    expect(projectConfigSchema.parse(validConfig()).currentPosition).toBe("sc-42");
     expect(projectConfigSchema.parse(validConfig()).kind).toBe("novel");
     expect(projectConfigSchema.parse({ ...validConfig(), kind: "practice" }).kind).toBe("practice");
     expect(projectConfigSchema.safeParse({ ...validConfig(), kind: "x" }).success).toBe(false);
     const withoutKind = { ...validConfig() } as Record<string, unknown>;
     delete withoutKind.kind;
     expect(projectConfigSchema.safeParse(withoutKind).success).toBe(false);
+    expect(projectConfigSchema.parse(validConfig()).authorId).toBeNull();
+    expect(projectConfigSchema.parse({ ...validConfig(), kind: "practice", authorId: "jiangnan" }).authorId).toBe("jiangnan");
+    const withoutAuthor = { ...validConfig() } as Record<string, unknown>;
+    delete withoutAuthor.authorId;
+    expect(projectConfigSchema.safeParse(withoutAuthor).success).toBe(false);
+    expect(projectConfigSchema.safeParse({ ...validConfig(), authorId: 42 }).success).toBe(false);
+    expect(projectConfigSchema.safeParse({ ...validConfig(), language: "fr" }).success).toBe(false);
+    expect(projectConfigSchema.parse({ ...validConfig(), currentPosition: null }).currentPosition).toBeNull();
+    expect(projectConfigSchema.parse({ ...validConfig(), backupFrequencyMinutes: null }).backupFrequencyMinutes).toBeNull();
+    expect(projectConfigSchema.parse(validConfig()).deductionNodes).toEqual([]);
+    const withoutDeduction = { ...validConfig() } as Record<string, unknown>;
+    delete withoutDeduction.deductionNodes;
+    expect(projectConfigSchema.safeParse(withoutDeduction).success).toBe(false);
+    expect(projectConfigSchema.safeParse({ ...validConfig(), deductionNodes: "ch-1" }).success).toBe(false);
+    expect(projectConfigSchema.parse({ ...validConfig(), deductionNodes: ["ch-1", "ch-3"] }).deductionNodes).toEqual(["ch-1", "ch-3"]);
   });
 
-  it("projectConfigUpdateReqSchema：不接受 kind（strict 拒绝——改 kind 会破坏目录语义）", () => {
-    expect(projectConfigUpdateReqSchema.safeParse({ kind: "practice" }).success).toBe(false);
-    expect(projectConfigUpdateReqSchema.safeParse({ name: "x", kind: "novel" }).success).toBe(false);
-  });
-
-  it("projectCreateReqSchema：config 可选，config.kind 可选且限枚举（缺省 novel）；未知字段 strict 拒绝", () => {
+  it("projectCreateReqSchema：config 可选、kind/author_id 可选限枚举、strict 拒绝未知键", () => {
     expect(projectCreateReqSchema.parse({ path: "/x" }).config).toBeUndefined();
     expect(projectCreateReqSchema.parse({ path: "/x", config: { name: "练习区", kind: "practice" } })).toEqual({
       path: "/x",
@@ -161,17 +163,56 @@ describe("project 端点", () => {
     });
     expect(projectCreateReqSchema.safeParse({ path: "/x", config: { kind: "x" } }).success).toBe(false);
     expect(projectCreateReqSchema.safeParse({ path: "/x", config: { kind: "novel", extra: 1 } }).success).toBe(false);
+    expect(projectCreateReqSchema.parse({ path: "/x", config: { kind: "practice", author_id: "jiangnan" } }).config).toEqual({
+      kind: "practice",
+      author_id: "jiangnan",
+    });
+    expect(projectCreateReqSchema.parse({ path: "/x", config: { name: "x" } }).config?.author_id).toBeUndefined();
+    expect(projectCreateReqSchema.safeParse({ path: "/x", config: { authorId: "jiangnan" } }).success).toBe(false);
+    expect(projectCreateReqSchema.safeParse({ path: "/x", config: { author_id: 42 } }).success).toBe(false);
   });
 
-  it("projectConfigUpdateReqSchema：prompt 已移除，strict 拒绝", () => {
-    expect(projectConfigUpdateReqSchema.safeParse({ prompt: "力量体系" }).success).toBe(false);
-    expect(projectConfigUpdateReqSchema.safeParse({ name: "x", prompt: "力量体系" }).success).toBe(false);
+  it("projectConfigUpdateReqSchema：strict 拒绝 kind/prompt/author_id，deduction_nodes/backup_frequency_minutes/story 字段边界", () => {
+    for (const input of [
+      { kind: "practice" },
+      { name: "x", kind: "novel" },
+      { prompt: "力量体系" },
+      { name: "x", prompt: "力量体系" },
+      { author_id: "jiangnan" },
+      { deduction_nodes: "ch-1" },
+      { deduction_nodes: ["ch-1", 2] },
+      { backup_frequency_minutes: 0 },
+      { backup_frequency_minutes: 7 },
+      { backup_frequency_minutes: 5.5 },
+      { backup_frequency_minutes: "10" },
+      { backup_frequency_minutes: true },
+    ]) {
+      expect(projectConfigUpdateReqSchema.safeParse(input).success).toBe(false);
+    }
+    expect(projectConfigUpdateReqSchema.parse({ deduction_nodes: ["ch-3", "ch-1"] }).deduction_nodes).toEqual(["ch-3", "ch-1"]);
+    expect(projectConfigUpdateReqSchema.parse({ deduction_nodes: [] }).deduction_nodes).toEqual([]);
+    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).deduction_nodes).toBeUndefined();
+    for (const v of [1, 5, 10, 15, 30, 60]) {
+      expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: v }).success).toBe(true);
+    }
+    expect(projectConfigUpdateReqSchema.parse({ backup_frequency_minutes: null }).backup_frequency_minutes).toBeNull();
+    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).backup_frequency_minutes).toBeUndefined();
+    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).story_concept).toBeUndefined();
+    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).logline).toBeUndefined();
+    expect(projectConfigUpdateReqSchema.safeParse({ story_concept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS) }).success).toBe(true);
+    expect(projectConfigUpdateReqSchema.safeParse({ story_concept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS + 1) }).success).toBe(false);
+    expect(projectConfigUpdateReqSchema.safeParse({ logline: "甲".repeat(MAX_PROJECT_LOGLINE_CHARS) }).success).toBe(true);
+    expect(projectConfigUpdateReqSchema.safeParse({ logline: "甲".repeat(MAX_PROJECT_LOGLINE_CHARS + 1) }).success).toBe(false);
+    expect(MAX_PROJECT_LOGLINE_CHARS).toBeLessThan(MAX_PROJECT_PREMISE_CHARS);
+    expect(projectConfigUpdateReqSchema.parse({ story_concept: "", logline: "" })).toEqual({ story_concept: "", logline: "" });
   });
 
-  it("projectAgentsGetResSchema：合法响应 parse 通过（文件存在/不存在两态）", () => {
-    expect(
-      projectAgentsGetResSchema.parse({ content: "力量体系：练气→筑基", exists: true, updatedAt: "2026-08-01T10:00:00Z" }),
-    ).toEqual({ content: "力量体系：练气→筑基", exists: true, updatedAt: "2026-08-01T10:00:00Z" });
+  it("projectAgents schemas：GET/PUT 请求与响应合法、缺字段与非字符串拒绝、strict", () => {
+    expect(projectAgentsGetResSchema.parse({ content: "力量体系：练气→筑基", exists: true, updatedAt: "2026-08-01T10:00:00Z" })).toEqual({
+      content: "力量体系：练气→筑基",
+      exists: true,
+      updatedAt: "2026-08-01T10:00:00Z",
+    });
     expect(projectAgentsGetResSchema.parse({ content: "", exists: false, updatedAt: null })).toEqual({
       content: "",
       exists: false,
@@ -179,17 +220,11 @@ describe("project 端点", () => {
     });
     expect(projectAgentsGetResSchema.safeParse({ content: "", exists: "yes", updatedAt: null }).success).toBe(false);
     expect(projectAgentsGetResSchema.safeParse({ content: "", exists: false }).success).toBe(false);
-  });
-
-  it("projectAgentsPutReqSchema：content 必填 string；strict 拒绝未知字段", () => {
     expect(projectAgentsPutReqSchema.parse({ content: "新规则" }).content).toBe("新规则");
     expect(projectAgentsPutReqSchema.parse({ content: "" }).content).toBe("");
-    expect(projectAgentsPutReqSchema.safeParse({}).success).toBe(false);
-    expect(projectAgentsPutReqSchema.safeParse({ content: 123 }).success).toBe(false);
-    expect(projectAgentsPutReqSchema.safeParse({ content: "x", extra: 1 }).success).toBe(false);
-  });
-
-  it("projectAgentsPutResSchema：{ saved: true, updatedAt } parse 通过", () => {
+    for (const input of [{}, { content: 123 }, { content: "x", extra: 1 }]) {
+      expect(projectAgentsPutReqSchema.safeParse(input).success).toBe(false);
+    }
     expect(projectAgentsPutResSchema.parse({ saved: true, updatedAt: "2026-08-01T10:00:00Z" })).toEqual({
       saved: true,
       updatedAt: "2026-08-01T10:00:00Z",
@@ -198,117 +233,18 @@ describe("project 端点", () => {
     expect(projectAgentsPutResSchema.safeParse({ saved: true }).success).toBe(false);
   });
 
-  it("projectConfigSchema：authorId 恒下发（nullable；练习工作区带作家 id，小说工作区 null）", () => {
-    expect(projectConfigSchema.parse(validConfig()).authorId).toBeNull();
-    expect(projectConfigSchema.parse({ ...validConfig(), kind: "practice", authorId: "jiangnan" }).authorId).toBe(
-      "jiangnan",
-    );
-    const withoutAuthor = { ...validConfig() } as Record<string, unknown>;
-    delete withoutAuthor.authorId;
-    expect(projectConfigSchema.safeParse(withoutAuthor).success).toBe(false);
-    expect(projectConfigSchema.safeParse({ ...validConfig(), authorId: 42 }).success).toBe(false);
-  });
-
-  it("projectCreateReqSchema：config.author_id 可选（落 project.json）；strict 拒绝非法字段", () => {
-    expect(
-      projectCreateReqSchema.parse({ path: "/x", config: { kind: "practice", author_id: "jiangnan" } }).config,
-    ).toEqual({ kind: "practice", author_id: "jiangnan" });
-    expect(projectCreateReqSchema.parse({ path: "/x", config: { name: "x" } }).config?.author_id).toBeUndefined();
-    expect(projectCreateReqSchema.safeParse({ path: "/x", config: { authorId: "jiangnan" } }).success).toBe(false);
-    expect(projectCreateReqSchema.safeParse({ path: "/x", config: { author_id: 42 } }).success).toBe(false);
-  });
-
-  it("projectConfigUpdateReqSchema：不接受 author_id（strict 拒绝——作家只在懒创建时写入）", () => {
-    expect(projectConfigUpdateReqSchema.safeParse({ author_id: "jiangnan" }).success).toBe(false);
-  });
-
-  it("language 非法拒绝；currentPosition null 允许；backupFrequencyMinutes null（关闭）允许", () => {
-    expect(projectConfigSchema.safeParse({ ...validConfig(), language: "fr" }).success).toBe(false);
-    expect(projectConfigSchema.parse({ ...validConfig(), currentPosition: null }).currentPosition).toBeNull();
-    expect(projectConfigSchema.parse({ ...validConfig(), backupFrequencyMinutes: null }).backupFrequencyMinutes).toBeNull();
-  });
-
-  it("projectConfigSchema：deductionNodes 必填字符串数组（缺失/非数组拒绝）", () => {
-    expect(projectConfigSchema.parse(validConfig()).deductionNodes).toEqual([]);
-    expect(
-      projectConfigSchema.safeParse({
-        id: "proj-1",
-        name: "我的小说",
-        language: "zh",
-        authorId: null,
-        schemaVersion: 1,
-        currentPosition: null,
-        backupFrequencyMinutes: 10,
-        premise: "",
-        createdAt: "2026-08-01T10:00:00Z",
-        updatedAt: "2026-08-01T10:00:00Z",
-      }).success,
-    ).toBe(false);
-    expect(projectConfigSchema.safeParse({ ...validConfig(), deductionNodes: "ch-1" }).success).toBe(false);
-    expect(projectConfigSchema.parse({ ...validConfig(), deductionNodes: ["ch-1", "ch-3"] }).deductionNodes).toEqual([
-      "ch-1",
-      "ch-3",
-    ]);
-  });
-
-  it("projectConfigUpdateReqSchema：deduction_nodes 可选字符串数组（省略 = 不动；非数组/元素非字符串拒绝）", () => {
-    expect(projectConfigUpdateReqSchema.parse({ deduction_nodes: ["ch-3", "ch-1"] }).deduction_nodes).toEqual(["ch-3", "ch-1"]);
-    expect(projectConfigUpdateReqSchema.parse({ deduction_nodes: [] }).deduction_nodes).toEqual([]);
-    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).deduction_nodes).toBeUndefined();
-    expect(projectConfigUpdateReqSchema.safeParse({ deduction_nodes: "ch-1" }).success).toBe(false);
-    expect(projectConfigUpdateReqSchema.safeParse({ deduction_nodes: ["ch-1", 2] }).success).toBe(false);
-  });
-
-  it("projectConfigUpdateReqSchema：backup_frequency_minutes 接受枚举值/null/省略，拒绝其他（修订加 1 分钟档）", () => {
-    for (const v of [1, 5, 10, 15, 30, 60]) {
-      expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: v }).success).toBe(true);
-    }
-    expect(projectConfigUpdateReqSchema.parse({ backup_frequency_minutes: null }).backup_frequency_minutes).toBeNull();
-    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).backup_frequency_minutes).toBeUndefined();
-    expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: 0 }).success).toBe(false);
-    expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: 7 }).success).toBe(false);
-    expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: 5.5 }).success).toBe(false);
-    expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: "10" }).success).toBe(false);
-    expect(projectConfigUpdateReqSchema.safeParse({ backup_frequency_minutes: true }).success).toBe(false);
-  });
-
-  it("projectConfigUpdateReqSchema：故事三字段各自 optional + 各自上限（越界拒绝；省略 = 不动）", () => {
-    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).story_concept).toBeUndefined();
-    expect(projectConfigUpdateReqSchema.parse({ name: "x" }).logline).toBeUndefined();
-    expect(
-      projectConfigUpdateReqSchema.safeParse({ story_concept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS) }).success,
-    ).toBe(true);
-    expect(
-      projectConfigUpdateReqSchema.safeParse({ story_concept: "甲".repeat(MAX_PROJECT_STORY_CONCEPT_CHARS + 1) })
-        .success,
-    ).toBe(false);
-    expect(projectConfigUpdateReqSchema.safeParse({ logline: "甲".repeat(MAX_PROJECT_LOGLINE_CHARS) }).success).toBe(
-      true,
-    );
-    expect(
-      projectConfigUpdateReqSchema.safeParse({ logline: "甲".repeat(MAX_PROJECT_LOGLINE_CHARS + 1) }).success,
-    ).toBe(false);
-    expect(MAX_PROJECT_LOGLINE_CHARS).toBeLessThan(MAX_PROJECT_PREMISE_CHARS);
-    expect(projectConfigUpdateReqSchema.parse({ story_concept: "", logline: "" })).toEqual({
-      story_concept: "",
-      logline: "",
-    });
-  });
-
-  it("projectBackupReqSchema：仅形状校验（oracle P2-1——名称规则权威判定在 sanitizeBackupName，schema 不重复判长）", () => {
+  it("projectBackupReqSchema：仅形状校验（名称规则权威判定在 sanitizeBackupName，schema 不重复判长）", () => {
     expect(projectBackupReqSchema.safeParse({}).success).toBe(true);
     expect(projectBackupReqSchema.parse({}).name).toBeUndefined();
-    expect(projectBackupReqSchema.safeParse({ name: "定稿" }).success).toBe(true);
-    expect(projectBackupReqSchema.safeParse({ name: "a".repeat(100) }).success).toBe(true);
-    expect(projectBackupReqSchema.safeParse({ name: "a".repeat(30) + ".zip" }).success).toBe(true);
-    expect(projectBackupReqSchema.safeParse({ name: "  " }).success).toBe(true);
-    expect(projectBackupReqSchema.safeParse({ name: 123 }).success).toBe(false);
-    expect(projectBackupReqSchema.safeParse({ name: null }).success).toBe(false);
-    expect(projectBackupReqSchema.safeParse({ name: true }).success).toBe(false);
-    expect(projectBackupReqSchema.safeParse({ name: "x", extra: 1 }).success).toBe(false);
+    for (const name of ["定稿", "a".repeat(100), "a".repeat(30) + ".zip", "  "]) {
+      expect(projectBackupReqSchema.safeParse({ name }).success).toBe(true);
+    }
+    for (const input of [{ name: 123 }, { name: null }, { name: true }, { name: "x", extra: 1 }]) {
+      expect(projectBackupReqSchema.safeParse(input).success).toBe(false);
+    }
   });
 
-  it("projectListResSchema：合法响应 parse 通过（books 数组、id 必填、倒序语义由服务端保证）", () => {
+  it("projectListResSchema：合法响应与缺字段 / 类型不符拒绝（BASE 基座逐字段展开）", () => {
     const res = projectListResSchema.parse({
       rootPath: "/home/me/bookshelf",
       books: [
@@ -338,72 +274,16 @@ describe("project 端点", () => {
     expect(res.books[0].kind).toBe("novel");
     expect(res.books[0].authorId).toBeNull();
     expect(res.unreadable).toEqual([]);
-  });
-
-  it("projectListResSchema：books 为空数组合法；缺字段（id / name / path / kind / updatedAt）/ 类型不符拒绝", () => {
     expect(projectListResSchema.parse({ rootPath: "/x", books: [], unreadable: [] }).books).toEqual([]);
     expect(
       projectListResSchema.parse({
         rootPath: "/x",
         books: [
-          {
-            id: "proj-p",
-            name: "练习区",
-            path: "/x/practice/练习区",
-            kind: "practice",
-            authorId: "jiangnan",
-            updatedAt: "2026-08-01T10:00:00Z",
-          },
+          { id: "proj-p", name: "练习区", path: "/x/practice/练习区", kind: "practice", authorId: "jiangnan", updatedAt: "2026-08-01T10:00:00Z" },
         ],
         unreadable: [],
       }).books[0],
     ).toMatchObject({ kind: "practice", authorId: "jiangnan" });
-    expect(
-      projectListResSchema.safeParse({
-        rootPath: "/x",
-        books: [
-          { id: "proj-p", name: "练习区", path: "/x/practice/练习区", kind: "practice", updatedAt: "2026-08-01T10:00:00Z" },
-        ],
-        unreadable: [],
-      }).success,
-    ).toBe(false);
-    expect(
-      projectListResSchema.safeParse({
-        rootPath: "/x",
-        books: [{ id: "proj-1", name: "书", path: "/x/books/书", authorId: null, updatedAt: "2026-08-01T10:00:00Z" }],
-        unreadable: [],
-      }).success,
-    ).toBe(false);
-    expect(
-      projectListResSchema.safeParse({
-        rootPath: "/x",
-        books: [
-          { id: "proj-1", name: "书", path: "/x/books/书", kind: "x", authorId: null, updatedAt: "2026-08-01T10:00:00Z" },
-        ],
-        unreadable: [],
-      }).success,
-    ).toBe(false);
-    expect(
-      projectListResSchema.safeParse({
-        rootPath: "/x",
-        books: [{ id: "proj-1", name: "书", path: "/x/books/书", kind: "novel", authorId: null }],
-        unreadable: [],
-      }).success,
-    ).toBe(false);
-    expect(
-      projectListResSchema.safeParse({
-        rootPath: "/x",
-        books: [{ name: "书", path: "/x/books/书", kind: "novel", authorId: null, updatedAt: "2026-08-01T10:00:00Z" }],
-        unreadable: [],
-      }).success,
-    ).toBe(false);
-    expect(
-      projectListResSchema.safeParse({
-        rootPath: "/x",
-        books: [{ id: 1, name: "书", path: "/x/books/书", kind: "novel", authorId: null, updatedAt: "2026-08-01T10:00:00Z" }],
-        unreadable: [],
-      }).success,
-    ).toBe(false);
     expect(
       projectListResSchema.parse({
         rootPath: "/x",
@@ -411,44 +291,53 @@ describe("project 端点", () => {
         unreadable: [{ name: "坏书", path: "/x/books/坏书", reason: "bad json" }],
       }).unreadable[0],
     ).toEqual({ name: "坏书", path: "/x/books/坏书", reason: "bad json" });
-    expect(
-      projectListResSchema.safeParse({
-        rootPath: "/x",
-        books: [],
-        unreadable: [{ name: "坏书", path: "/x/books/坏书" }],
-      }).success,
-    ).toBe(false);
-    expect(projectListResSchema.safeParse({ rootPath: "/x", books: [] }).success).toBe(false);
-    expect(projectListResSchema.safeParse({ rootPath: 1, books: [], unreadable: [] }).success).toBe(false);
+    const BASE_BOOK = {
+      id: "proj-1",
+      name: "书",
+      path: "/x/books/书",
+      kind: "novel",
+      authorId: null,
+      updatedAt: "2026-08-01T10:00:00Z",
+    };
+    const BASE_LIST = { rootPath: "/x", books: [BASE_BOOK], unreadable: [] };
+    const bookWithout = (key: string, patch: Record<string, unknown> = {}) => {
+      const book: Record<string, unknown> = { ...BASE_BOOK, ...patch };
+      delete book[key];
+      return book;
+    };
+    const cases: [string, unknown][] = [
+      ["练习区缺 authorId", { ...BASE_LIST, books: [bookWithout("authorId", { kind: "practice" })] }],
+      ["缺 kind", { ...BASE_LIST, books: [bookWithout("kind")] }],
+      ["kind 未知", { ...BASE_LIST, books: [{ ...BASE_BOOK, kind: "x" }] }],
+      ["缺 updatedAt", { ...BASE_LIST, books: [bookWithout("updatedAt")] }],
+      ["缺 id", { ...BASE_LIST, books: [bookWithout("id")] }],
+      ["id 非字符串", { ...BASE_LIST, books: [{ ...BASE_BOOK, id: 1 }] }],
+      ["unreadable 缺 reason", { ...BASE_LIST, unreadable: [{ name: "坏书", path: "/x/books/坏书" }] }],
+      ["缺 unreadable", { rootPath: "/x", books: [] }],
+      ["rootPath 非字符串", { ...BASE_LIST, rootPath: 1 }],
+    ];
+    for (const [label, input] of cases) {
+      expect(projectListResSchema.safeParse(input).success, label).toBe(false);
+    }
   });
 });
 
 describe("entity 端点", () => {
-  it("创建：合法请求通过（data 宽松 record）", () => {
+  it("entityCreateReqSchema：合法请求（data 宽松 record）、name 必填与上限、strict 拒绝 camelCase 顶层键", () => {
     const req = entityCreateReqSchema.parse({
       name: "张三",
       data: { role: "主角", custom_fields: { expected_payoff: "揭示身世" } },
     });
     expect(req.data).toEqual({ role: "主角", custom_fields: { expected_payoff: "揭示身世" } });
+    for (const input of [{ data: {} }, { name: "a".repeat(101) }, { name: "" }, { name: "张三", createdAt: "x" }]) {
+      expect(entityCreateReqSchema.safeParse(input).success).toBe(false);
+    }
   });
 
-  it("创建：name 缺失 / 超 100 字符拒绝", () => {
-    expect(entityCreateReqSchema.safeParse({ data: {} }).success).toBe(false);
-    expect(entityCreateReqSchema.safeParse({ name: "a".repeat(101) }).success).toBe(false);
-    expect(entityCreateReqSchema.safeParse({ name: "" }).success).toBe(false);
-  });
-
-  it("创建：strict 请求体——camelCase 顶层键被拒绝（请求体必须 snake_case）", () => {
-    expect(entityCreateReqSchema.safeParse({ name: "张三", createdAt: "x" }).success).toBe(false);
-  });
-
-  it("列表查询：limit 上限 200 / 超限拒绝；offset 默认 0", () => {
+  it("entityListQuerySchema：offset 默认 0、limit 上限 200 / 超限拒绝、sort 档位（含 priority）与未知档位拒绝", () => {
     expect(entityListQuerySchema.parse({}).offset).toBe(0);
     expect(entityListQuerySchema.parse({ limit: 200 }).limit).toBe(200);
     expect(entityListQuerySchema.safeParse({ limit: 201 }).success).toBe(false);
-  });
-
-  it("列表查询：sort 含 priority 档（2026-09，排序语义在 db 层）；其余档位不变、未知档位拒绝", () => {
     expect(entityListQuerySchema.parse({ sort: "priority" }).sort).toBe("priority");
     for (const s of ["name", "created_at", "updated_at"] as const) {
       expect(entityListQuerySchema.parse({ sort: s }).sort).toBe(s);
@@ -456,7 +345,7 @@ describe("entity 端点", () => {
     expect(entityListQuerySchema.safeParse({ sort: "relevance" }).success).toBe(false);
   });
 
-  it("EntitySummary 响应 parse（camelCase）", () => {
+  it("entity 响应 schema 形状：EntitySummary / 详情 / 列表 / 删除 / 更新", () => {
     expect(
       entitySummarySchema.parse({
         id: "char-1",
@@ -467,9 +356,6 @@ describe("entity 端点", () => {
         updatedAt: "2026-08-01T10:00:00Z",
       }).summary.role,
     ).toBe("主角");
-  });
-
-  it("详情响应 parse：entityDetailResSchema（relations/deltaCount 形状锁定）", () => {
     const detail = entityDetailResSchema.parse({
       id: "char-1",
       type: "character",
@@ -495,9 +381,6 @@ describe("entity 端点", () => {
     expect(detail.relations).toHaveLength(1);
     expect(detail.deltaCount).toBe(3);
     expect(detail.relations[0]).toMatchObject({ sourceId: "char-1", targetId: "char-2", relationType: "ally" });
-  });
-
-  it("列表响应 parse：entityListResSchema（items/total/offset/limit）", () => {
     const list = entityListResSchema.parse({
       items: [
         { id: "char-1", type: "character", name: "张三", summary: {}, createdAt: "2026-08-01T10:00:00Z", updatedAt: "2026-08-01T10:00:00Z" },
@@ -508,46 +391,26 @@ describe("entity 端点", () => {
     });
     expect(list.total).toBe(1);
     expect(list.items[0].name).toBe("张三");
-  });
-
-  it("删除响应 parse：entityDeleteResSchema（cascaded 级联计数形状）", () => {
-    const del = entityDeleteResSchema.parse({
-      deleted: true,
-      cascaded: { relations: 2, deltas: 1 },
+    expect(entityDeleteResSchema.parse({ deleted: true, cascaded: { relations: 2, deltas: 1 } }).cascaded).toEqual({
+      relations: 2,
+      deltas: 1,
     });
-    expect(del.cascaded).toEqual({ relations: 2, deltas: 1 });
-  });
-
-  it("更新响应 parse：entityUpdateResSchema", () => {
     expect(entityUpdateResSchema.parse({ id: "char-1", updated: true }).updated).toBe(true);
   });
 });
 
 describe("event 时间轴", () => {
-  it("eventDataSchema：description/tags 全字段通过（字段名 snake_case）", () => {
-    const parsed = eventDataSchema.parse({
-      description: "张三在藏经阁发现玉佩",
-      tags: ["主线", "伏笔"],
-    });
-    expect(parsed).toEqual({
-      description: "张三在藏经阁发现玉佩",
-      tags: ["主线", "伏笔"],
-    });
-  });
-
-  it("eventDataSchema：空对象合法；tags 非字符串数组拒绝；未知字段保留透传（.passthrough）", () => {
+  it("eventDataSchema：全字段 / 空对象 / 未知字段透传 / tags 非法拒绝；ENTITY_DATA_SCHEMAS 注册 event", () => {
+    const parsed = eventDataSchema.parse({ description: "张三在藏经阁发现玉佩", tags: ["主线", "伏笔"] });
+    expect(parsed).toEqual({ description: "张三在藏经阁发现玉佩", tags: ["主线", "伏笔"] });
     expect(eventDataSchema.parse({})).toEqual({});
     expect(eventDataSchema.safeParse({ tags: "主线" }).success).toBe(false);
     expect(eventDataSchema.safeParse({ tags: [1] }).success).toBe(false);
-    const parsed = eventDataSchema.parse({ description: "x", custom_field: { a: 1 } });
-    expect(parsed).toEqual({ description: "x", custom_field: { a: 1 } });
-  });
-
-  it("ENTITY_DATA_SCHEMAS 注册 event → eventDataSchema（服务端按 type 选用精校验）", () => {
+    expect(eventDataSchema.parse({ description: "x", custom_field: { a: 1 } })).toEqual({ description: "x", custom_field: { a: 1 } });
     expect(ENTITY_DATA_SCHEMAS.event).toBe(eventDataSchema);
   });
 
-  it("characterDataSchema：新字段（description/alias/race/ability_panel）通过，personality 仍为字符串数组", () => {
+  it("characterDataSchema：新字段 / ability_panel 宽校验 / status 未声明 / priority 枚举与清除语义", () => {
     const parsed = characterDataSchema.parse({
       role: "主角",
       description: "青云门最小弟子，灵根被夺",
@@ -561,72 +424,46 @@ describe("event 时间轴", () => {
     });
     expect(parsed.alias).toBe("阿九");
     expect(parsed.race).toBe("人族");
-    expect(parsed.ability_panel).toEqual([
-      { name: "火系", children: [{ name: "等级", value: 3 }, { name: "熟练度" }] },
-    ]);
+    expect(parsed.ability_panel).toEqual([{ name: "火系", children: [{ name: "等级", value: 3 }, { name: "熟练度" }] }]);
     expect(characterDataSchema.safeParse({ personality: "坚韧" }).success).toBe(false);
-  });
-
-  it("characterDataSchema：ability_panel 宽校验——任意结构（对象/字符串/坏元素）都不拒绝写入", () => {
-    expect(characterDataSchema.safeParse({ ability_panel: { nope: 1 } }).success).toBe(true);
-    expect(characterDataSchema.safeParse({ ability_panel: "脏" }).success).toBe(true);
-    expect(characterDataSchema.safeParse({ ability_panel: [{ name: 1 }, null, 3] }).success).toBe(true);
+    for (const ability_panel of [{ nope: 1 }, "脏", [{ name: 1 }, null, 3]]) {
+      expect(characterDataSchema.safeParse({ ability_panel }).success).toBe(true);
+    }
     expect(characterDataSchema.parse({ ability_panel: {} }).ability_panel).toEqual({});
-  });
-
-  it("characterDataSchema：status 不再声明（旧残留由 .passthrough 容错，不参与新字段集）", () => {
     expect(Object.keys(characterDataSchema.shape)).not.toContain("status");
     expect(Object.keys(characterDataSchema.shape)).not.toContain("abilities");
     expect(Object.keys(characterDataSchema.shape)).toContain("ability_panel");
-    expect(characterDataSchema.parse({ role: "主角", status: "活跃" })).toEqual({
-      role: "主角",
-      status: "活跃",
-    });
-  });
-
-  it("characterDataSchema：priority 档位枚举——合法档位 / null（= 未分级，PUT 清除语义）通过，缺失可选，非法字符串拒绝", () => {
+    expect(characterDataSchema.parse({ role: "主角", status: "活跃" })).toEqual({ role: "主角", status: "活跃" });
     for (const priority of CHARACTER_PRIORITIES) {
       expect(characterDataSchema.parse({ priority }).priority).toBe(priority);
     }
     expect(characterDataSchema.parse({ priority: null }).priority).toBeNull();
     expect(characterDataSchema.parse({}).priority).toBeUndefined();
-    expect(characterDataSchema.safeParse({ priority: "" }).success).toBe(false);
-    expect(characterDataSchema.safeParse({ priority: "主角色" }).success).toBe(false);
-    expect(characterDataSchema.safeParse({ priority: "主角" }).success).toBe(false);
+    for (const priority of ["", "主角色", "主角"]) {
+      expect(characterDataSchema.safeParse({ priority }).success).toBe(false);
+    }
   });
 
-  it("entityMoveReqSchema：order 必填非负整数；负数/小数/缺字段拒绝；strict 拒绝未知键", () => {
+  it("entityMoveReqSchema / settingMoveReqSchema / entityMoveResSchema：必填与非负整数边界、strict 拒绝未知键", () => {
     expect(entityMoveReqSchema.parse({ order: 3 }).order).toBe(3);
-    expect(entityMoveReqSchema.safeParse({ order: -1 }).success).toBe(false);
-    expect(entityMoveReqSchema.safeParse({ order: 1.5 }).success).toBe(false);
-    expect(entityMoveReqSchema.safeParse({}).success).toBe(false);
-    expect(entityMoveReqSchema.safeParse({ order: 3, parent_id: "root" }).success).toBe(false);
-
-  });
-
-  it("settingMoveReqSchema：parent_id 必填 nullable；order 可选非负整数；strict 拒绝未知键", () => {
+    for (const input of [{ order: -1 }, { order: 1.5 }, {}, { order: 3, parent_id: "root" }]) {
+      expect(entityMoveReqSchema.safeParse(input).success).toBe(false);
+    }
     expect(settingMoveReqSchema.parse({ parent_id: null }).parent_id).toBeNull();
     expect(settingMoveReqSchema.parse({ parent_id: "set-1", order: 3 }).order).toBe(3);
-    expect(settingMoveReqSchema.safeParse({ parent_id: 1 }).success).toBe(false);
-    expect(settingMoveReqSchema.safeParse({ order: -1 }).success).toBe(false);
-    expect(settingMoveReqSchema.safeParse({ parent_id: null, order: 1.5 }).success).toBe(false);
-    expect(settingMoveReqSchema.safeParse({ parent_id: null, extra: 1 }).success).toBe(false);
-  });
-
-  it("entityMoveResSchema：{ moved: true } 字面量（响应 200）", () => {
+    for (const input of [{ parent_id: 1 }, { order: -1 }, { parent_id: null, order: 1.5 }, { parent_id: null, extra: 1 }]) {
+      expect(settingMoveReqSchema.safeParse(input).success).toBe(false);
+    }
     expect(entityMoveResSchema.parse({ moved: true })).toEqual({ moved: true });
     expect(entityMoveResSchema.safeParse({ moved: false }).success).toBe(false);
   });
 });
 
 describe("relation 端点", () => {
-  it("查询：depth 枚举 1|2|3——4 拒绝、2 通过（coerce 字符串入参）", () => {
+  it("relation 查询 / 创建 / 更新元数据：depth 枚举与 coerce、relation_type 自由字符串与语法错误文案、metadata strict", () => {
     expect(relationQuerySchema.safeParse({ depth: 4 }).success).toBe(false);
     expect(relationQuerySchema.parse({ depth: "2" }).depth).toBe(2);
     expect(relationQuerySchema.safeParse({}).success).toBe(false);
-  });
-
-  it("创建：relation_type 自由字符串（自定义类型通过；语法非法拒绝——共享纯函数同源校验）", () => {
     const valid = {
       source_type: "character",
       source_id: "char-1",
@@ -635,9 +472,7 @@ describe("relation 端点", () => {
       relation_type: "appears_in",
     };
     expect(relationCreateReqSchema.parse(valid).relation_type).toBe("appears_in");
-    expect(
-      relationCreateReqSchema.parse({ ...valid, relation_type: " 宿敌 " }).relation_type,
-    ).toBe("宿敌");
+    expect(relationCreateReqSchema.parse({ ...valid, relation_type: " 宿敌 " }).relation_type).toBe("宿敌");
     const empty = relationCreateReqSchema.safeParse({ ...valid, relation_type: "  " });
     expect(empty.success).toBe(false);
     expect(empty.error?.issues[0]?.message).toBe("关系类型不能为空");
@@ -647,9 +482,6 @@ describe("relation 端点", () => {
     const control = relationCreateReqSchema.safeParse({ ...valid, relation_type: "宿\u0000敌" });
     expect(control.success).toBe(false);
     expect(control.error?.issues[0]?.message).toBe("关系类型不能包含控制字符");
-  });
-
-  it("更新元数据：metadata 必填整体替换；{} 清空通过；未知键拒绝（strict）", () => {
     expect(relationUpdateMetaReqSchema.parse({ metadata: { label: "新标签" } }).metadata).toEqual({ label: "新标签" });
     expect(relationUpdateMetaReqSchema.parse({ metadata: {} }).metadata).toEqual({});
     expect(relationUpdateMetaReqSchema.safeParse({}).success).toBe(false);
@@ -658,47 +490,33 @@ describe("relation 端点", () => {
 });
 
 describe("delta 端点", () => {
-  it("changes[].op 枚举：非法 op 拒绝；四种合法 op 通过", () => {
+  it("deltaChange op 枚举、deltaCreateReqSchema 非空 changes 与 node_id 必填、deltaComputeReqSchema at_node_id 必填", () => {
     expect(deltaChangeSchema.safeParse({ field: "a", op: "replace", to: 1 }).success).toBe(false);
     for (const op of ["set", "update", "add", "remove"] as const) {
       expect(deltaChangeSchema.parse({ field: "a", op }).op).toBe(op);
     }
-  });
-
-  it("追加：changes 空数组拒绝；node_id 必填（snake_case）", () => {
-    expect(deltaCreateReqSchema.safeParse({ node_id: "sc-1", target_type: "character", target_id: "char-1", changes: [], description: "x" }).success).toBe(false);
-    expect(deltaCreateReqSchema.safeParse({ target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" }).success).toBe(false);
-    expect(deltaCreateReqSchema.safeParse({ nodeId: "sc-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" }).success).toBe(false);
-  });
-
-  it("compute：at_node_id 必填；响应含 appliedDeltas/conflicts", () => {
+    for (const input of [
+      { node_id: "sc-1", target_type: "character", target_id: "char-1", changes: [], description: "x" },
+      { target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" },
+      { nodeId: "sc-1", target_type: "character", target_id: "char-1", changes: [{ field: "a", op: "set", to: 1 }], description: "x" },
+    ]) {
+      expect(deltaCreateReqSchema.safeParse(input).success).toBe(false);
+    }
     expect(deltaComputeReqSchema.safeParse({ target_type: "character", target_id: "char-1" }).success).toBe(false);
-    expect(
-      deltaComputeReqSchema.parse({ target_type: "character", target_id: "char-1", at_node_id: "sc-30" }).at_node_id,
-    ).toBe("sc-30");
+    expect(deltaComputeReqSchema.parse({ target_type: "character", target_id: "char-1", at_node_id: "sc-30" }).at_node_id).toBe("sc-30");
   });
 });
 
 describe("outline 端点", () => {
-  it("创建：parent_id 必填（无默认值）", () => {
+  it("outline 创建 / 更新 / 查询 schema：parent_id 与 title 边界、with_metadata 回归、data 宽松透传", () => {
     expect(outlineCreateReqSchema.safeParse({ type: "scene", title: "灵根测试" }).success).toBe(false);
-  });
-
-  it("创建：title 空 / 超 200 字符拒绝；合法通过", () => {
     expect(outlineCreateReqSchema.safeParse({ type: "scene", title: "", parent_id: "ch-1" }).success).toBe(false);
     expect(outlineCreateReqSchema.safeParse({ type: "scene", title: "a".repeat(201), parent_id: "ch-1" }).success).toBe(false);
-    const req = outlineCreateReqSchema.parse({ type: "scene", title: "灵根测试", parent_id: "ch-1", summary: "测试" });
-    expect(req.parent_id).toBe("ch-1");
-  });
-
-  it("查询 with_metadata：显式 false → false（回归：z.coerce.boolean 会把 \"false\" 解析为 true）", () => {
+    expect(outlineCreateReqSchema.parse({ type: "scene", title: "灵根测试", parent_id: "ch-1", summary: "测试" }).parent_id).toBe("ch-1");
     expect(outlineGetQuerySchema.parse({ with_metadata: "false" }).with_metadata).toBe(false);
     expect(outlineGetQuerySchema.parse({ with_metadata: "true" }).with_metadata).toBe(true);
     expect(outlineGetQuerySchema.parse({}).with_metadata).toBeUndefined();
     expect(outlineGetQuerySchema.safeParse({ with_metadata: "yes" }).success).toBe(false);
-  });
-
-  it("创建/更新：data 为宽松 record 可选字段（精校验在服务端路由层）", () => {
     const req = outlineCreateReqSchema.parse({
       type: "scene",
       title: "灵根测试",
@@ -706,13 +524,11 @@ describe("outline 端点", () => {
       data: { goal: "确认灵根品质", conflict_levels: ["inner", "personal"] },
     });
     expect(req.data).toEqual({ goal: "确认灵根品质", conflict_levels: ["inner", "personal"] });
-    expect(
-      outlineUpdateReqSchema.parse({ data: { goal: "新目标" } }).data,
-    ).toEqual({ goal: "新目标" });
+    expect(outlineUpdateReqSchema.parse({ data: { goal: "新目标" } }).data).toEqual({ goal: "新目标" });
     expect(outlineUpdateReqSchema.safeParse({ title: "x" }).success).toBe(true);
   });
 
-  it("响应节点 schema：data 可选且原样透传", () => {
+  it("outline 节点与整树响应 schema：data 可选透传、三层递归 children", () => {
     const parsed = outlineNodeSchema.safeParse({
       id: "sc-1",
       type: "scene",
@@ -726,9 +542,6 @@ describe("outline 端点", () => {
       value_from: "希望",
       value_to: "绝望",
     });
-  });
-
-  it("整树响应：三层示例 parse 通过（递归 children）", () => {
     const tree = outlineTreeSchema.parse({
       id: "root",
       type: "root",
@@ -745,9 +558,7 @@ describe("outline 端点", () => {
               type: "chapter",
               title: "第一章",
               updatedAt: "2026-08-01T10:00:00Z",
-              children: [
-                { id: "sc-1", type: "scene", title: "灵根测试失败", updatedAt: "2026-08-01T10:00:00Z" },
-              ],
+              children: [{ id: "sc-1", type: "scene", title: "灵根测试失败", updatedAt: "2026-08-01T10:00:00Z" }],
             },
           ],
         },
@@ -756,95 +567,82 @@ describe("outline 端点", () => {
     expect(tree).toMatchObject({
       id: "root",
       schemaVersion: 1,
-      children: [{ id: "vol-1", type: "volume", children: [{ id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene", title: "灵根测试失败" }] }] }],
+      children: [
+        { id: "vol-1", type: "volume", children: [{ id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene", title: "灵根测试失败" }] }] },
+      ],
     });
   });
 });
 
 describe("OUTLINE_NODE_DATA_SCHEMAS", () => {
-  it("scene：麦基字段集全字段通过（goal/conflict_levels/value_from/value_to）", () => {
-    const parsed = OUTLINE_NODE_DATA_SCHEMAS.scene.parse({
+  it("scene：麦基字段集全字段通过，conflict_levels 非法枚举 / goal 与 value_from/value_to 超 200 拒绝", () => {
+    expect(
+      OUTLINE_NODE_DATA_SCHEMAS.scene.parse({
+        goal: "确认灵根品质",
+        conflict_levels: ["inner", "personal", "extra_personal"],
+        value_from: "希望",
+        value_to: "绝望",
+      }),
+    ).toEqual({
       goal: "确认灵根品质",
       conflict_levels: ["inner", "personal", "extra_personal"],
       value_from: "希望",
       value_to: "绝望",
     });
-    expect(parsed).toEqual({
-      goal: "确认灵根品质",
-      conflict_levels: ["inner", "personal", "extra_personal"],
-      value_from: "希望",
-      value_to: "绝望",
-    });
-  });
-
-  it("scene：conflict_levels 非法枚举 / goal 超 1000 字符拒绝", () => {
     expect(OUTLINE_NODE_DATA_SCHEMAS.scene.safeParse({ conflict_levels: ["social"] }).success).toBe(false);
     expect(OUTLINE_NODE_DATA_SCHEMAS.scene.safeParse({ goal: "a".repeat(1001) }).success).toBe(false);
     expect(OUTLINE_NODE_DATA_SCHEMAS.scene.safeParse({ value_from: "a".repeat(201) }).success).toBe(false);
-  });
-
-  it("scene：value_to 超 200 字符拒绝（与 value_from 同限，麦基「收场价值」）", () => {
     expect(OUTLINE_NODE_DATA_SCHEMAS.scene.safeParse({ value_to: "a".repeat(201) }).success).toBe(false);
     expect(OUTLINE_NODE_DATA_SCHEMAS.scene.parse({ value_to: "a".repeat(200) }).value_to).toHaveLength(200);
   });
 
-  it("chapter：reversal/climax_scene 通过；reversal 超 1000 拒绝；引用字段仅类型校验（宽松）", () => {
-    expect(
-      OUTLINE_NODE_DATA_SCHEMAS.chapter.parse({ reversal: "张三决定叛出师门", climax_scene: "sc-5" }),
-    ).toEqual({ reversal: "张三决定叛出师门", climax_scene: "sc-5" });
+  it("chapter / volume：reversal 与引用字段边界、climax/inciting 类型、status/function/tension 枚举", () => {
+    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.parse({ reversal: "张三决定叛出师门", climax_scene: "sc-5" })).toEqual({
+      reversal: "张三决定叛出师门",
+      climax_scene: "sc-5",
+    });
     expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ reversal: "a".repeat(1001) }).success).toBe(false);
     expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ climax_scene: "sc-999" }).success).toBe(true);
     expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ climax_scene: 42 }).success).toBe(false);
-  });
-
-  it("volume：climax_scene/inciting_scene 通过；非字符串引用拒绝", () => {
-    expect(
-      OUTLINE_NODE_DATA_SCHEMAS.volume.parse({ climax_scene: "sc-12", inciting_scene: "sc-3" }),
-    ).toEqual({ climax_scene: "sc-12", inciting_scene: "sc-3" });
+    expect(OUTLINE_NODE_DATA_SCHEMAS.volume.parse({ climax_scene: "sc-12", inciting_scene: "sc-3" })).toEqual({
+      climax_scene: "sc-12",
+      inciting_scene: "sc-3",
+    });
     expect(OUTLINE_NODE_DATA_SCHEMAS.volume.safeParse({ inciting_scene: 7 }).success).toBe(false);
+    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.parse({ status: "final", function: "turn", tension: "high" })).toEqual({
+      status: "final",
+      function: "turn",
+      tension: "high",
+    });
+    for (const input of [{ status: "published" }, { function: "climax" }, { tension: "extreme" }]) {
+      expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse(input).success).toBe(false);
+    }
   });
 
-  it("宽松语义与 ENTITY_DATA_SCHEMAS 一致：未知字段保留透传（.passthrough()）", () => {
-    const parsed = OUTLINE_NODE_DATA_SCHEMAS.scene.parse({ goal: "x", custom_field: { a: 1 } });
-    expect(parsed).toEqual({ goal: "x", custom_field: { a: 1 } });
-  });
-
-  it("chapter 工作面字段：status/function/tension 合法枚举通过，非法枚举拒绝", () => {
-    expect(
-      OUTLINE_NODE_DATA_SCHEMAS.chapter.parse({
-        status: "final",
-        function: "turn",
-        tension: "high",
-      }),
-    ).toEqual({ status: "final", function: "turn", tension: "high" });
-    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ status: "published" }).success).toBe(false);
-    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ function: "climax" }).success).toBe(false);
-    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ tension: "extreme" }).success).toBe(false);
+  it("宽松语义与 ENTITY_DATA_SCHEMAS 一致：scene / chapter 未知字段保留透传", () => {
+    expect(OUTLINE_NODE_DATA_SCHEMAS.scene.parse({ goal: "x", custom_field: { a: 1 } })).toEqual({ goal: "x", custom_field: { a: 1 } });
+    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.parse({ status: "revision", custom_field: "x" })).toEqual({
+      status: "revision",
+      custom_field: "x",
+    });
   });
 
   it("tags：章 / 场景同 schema——≤5 个、单值 trim 后 1–24 字", () => {
-    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.parse({ tags: [" 复仇线 ", "感情线"] })).toEqual({
-      tags: ["复仇线", "感情线"],
-    });
+    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.parse({ tags: [" 复仇线 ", "感情线"] })).toEqual({ tags: ["复仇线", "感情线"] });
     expect(OUTLINE_NODE_DATA_SCHEMAS.scene.parse({ tags: ["复仇线"] })).toEqual({ tags: ["复仇线"] });
     const five = ["a", "b", "c", "d", "e"];
     expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ tags: five }).success).toBe(true);
     expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ tags: [...five, "f"] }).success).toBe(false);
     expect(OUTLINE_NODE_DATA_SCHEMAS.scene.safeParse({ tags: [...five, "f"] }).success).toBe(false);
     expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ tags: ["a".repeat(24)] }).success).toBe(true);
-    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ tags: ["a".repeat(25)] }).success).toBe(false);
-    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ tags: ["   "] }).success).toBe(false);
-    expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ tags: [1] }).success).toBe(false);
-  });
-
-  it("chapter 未知字段同样透传（新字段不改宽松语义）", () => {
-    const parsed = OUTLINE_NODE_DATA_SCHEMAS.chapter.parse({ status: "revision", custom_field: "x" });
-    expect(parsed).toEqual({ status: "revision", custom_field: "x" });
+    for (const tags of [["a".repeat(25)], ["   "], [1]]) {
+      expect(OUTLINE_NODE_DATA_SCHEMAS.chapter.safeParse({ tags }).success).toBe(false);
+    }
   });
 });
 
 describe("chat 端点", () => {
-  it("会话列表项：name（会话名）可选——有名字时回传，缺省省略", () => {
+  it("chatSessionSummarySchema：name 可选——有名字时回传，缺省省略，非字符串拒绝", () => {
     const base = {
       id: "sess-1",
       lastMessage: "帮我梳理第三章的冲突",
@@ -857,7 +655,7 @@ describe("chat 端点", () => {
     expect(chatSessionSummarySchema.safeParse({ ...base, name: 42 }).success).toBe(false);
   });
 
-  it("POST /chat：message 必填；session_id 与 context 可选", () => {
+  it("POST /chat：message 必填、session_id/context 可选、branch_from 互斥与合法性", () => {
     expect(chatSendReqSchema.safeParse({}).success).toBe(false);
     expect(
       chatSendReqSchema.parse({
@@ -866,37 +664,26 @@ describe("chat 端点", () => {
         context: { focus_entity_type: "character", focus_entity_id: "char-1", focus_node_id: "sc-30" },
       }).message,
     ).toBe("张三在第30章战力如何");
-  });
-
-  it("POST /chat：branch_from 需 session_id / 非空 message，与 branch 和一次性 context 互斥", () => {
     const base = { message: "继续", session_id: "sess_1", branch_from: "entry-1" };
     expect(chatSendReqSchema.parse(base).branch_from).toBe("entry-1");
     expect(chatSendReqSchema.safeParse({ message: "继续", branch_from: "entry-1" }).success).toBe(false);
     expect(chatSendReqSchema.safeParse({ ...base, message: "   " }).success).toBe(false);
     expect(chatSendReqSchema.safeParse({ ...base, branch_from: "" }).success).toBe(false);
     expect(chatSendReqSchema.safeParse({ ...base, branch: "edit" }).success).toBe(false);
-    expect(
-      chatSendReqSchema.safeParse({
-        ...base,
-        context: { completion: { chapter_id: "ch-1", before_cursor: "" } },
-      }).success,
-    ).toBe(false);
+    expect(chatSendReqSchema.safeParse({ ...base, context: { completion: { chapter_id: "ch-1", before_cursor: "" } } }).success).toBe(false);
     expect(chatSendReqSchema.safeParse({ ...base, context: { focus_node_id: "ch-1" } }).success).toBe(true);
   });
 
-  it("POST /chat：context.focus_deduction 可选布尔（非布尔拒绝）——客户端只发布尔标记，不传 id 数组", () => {
+  it("POST /chat：context 的 focus_deduction / completion / deduction_prep / practice_sample_id 边界与观察文本剥离", () => {
     expect(chatSendReqSchema.parse({ message: "推演一下", context: { focus_deduction: true } }).context?.focus_deduction).toBe(true);
     expect(chatSendReqSchema.parse({ message: "推演一下" }).context?.focus_deduction).toBeUndefined();
     expect(chatSendReqSchema.safeParse({ message: "x", context: { focus_deduction: "yes" } }).success).toBe(false);
     expect(chatSendReqSchema.safeParse({ message: "x", context: { focus_deduction: ["ch-1"] } }).success).toBe(false);
-  });
-
-  it("POST /chat：context.completion 只在带 chapter_id 时成立（空 before_cursor 合法、超上界拒）", () => {
     const base = { message: "接着写", context: { completion: { chapter_id: "ch-1", before_cursor: "他推开门" } } };
     expect(chatSendReqSchema.parse(base).context?.completion?.before_cursor).toBe("他推开门");
     expect(
-      chatSendReqSchema.parse({ message: "接着写", context: { completion: { chapter_id: "ch-1", before_cursor: "" } } })
-        .context?.completion?.before_cursor,
+      chatSendReqSchema.parse({ message: "接着写", context: { completion: { chapter_id: "ch-1", before_cursor: "" } } }).context?.completion
+        ?.before_cursor,
     ).toBe("");
     expect(
       chatSendReqSchema.safeParse({
@@ -905,25 +692,15 @@ describe("chat 端点", () => {
       }).success,
     ).toBe(false);
     expect(chatSendReqSchema.safeParse({ message: "x", context: { completion: { chapter_id: "", before_cursor: "a" } } }).success).toBe(false);
-    expect(
-      chatSendReqSchema.safeParse({ message: "x", context: { completion: { chapter_id: "ch-1", before_cursor: "a", extra: 1 } } })
-        .success,
-    ).toBe(false);
-  });
-
-  it("POST /chat：context.deduction_prep 可选布尔（推演空态讨论入口只发布尔标记）", () => {
-    expect(chatSendReqSchema.parse({ message: "先聊聊开篇", context: { deduction_prep: true } }).context?.deduction_prep).toBe(
-      true,
+    expect(chatSendReqSchema.safeParse({ message: "x", context: { completion: { chapter_id: "ch-1", before_cursor: "a", extra: 1 } } }).success).toBe(
+      false,
     );
+    expect(chatSendReqSchema.parse({ message: "先聊聊开篇", context: { deduction_prep: true } }).context?.deduction_prep).toBe(true);
     expect(chatSendReqSchema.parse({ message: "先聊聊开篇" }).context?.deduction_prep).toBeUndefined();
     expect(chatSendReqSchema.safeParse({ message: "x", context: { deduction_prep: "yes" } }).success).toBe(false);
-  });
-
-  it("POST /chat：context.practice_sample_id 可选字符串（客户端只发样本 id，观察文本由服务端现读）", () => {
-    expect(
-      chatSendReqSchema.parse({ message: "请点评我的仿写稿", context: { practice_sample_id: "ps-1" } }).context
-        ?.practice_sample_id,
-    ).toBe("ps-1");
+    expect(chatSendReqSchema.parse({ message: "请点评我的仿写稿", context: { practice_sample_id: "ps-1" } }).context?.practice_sample_id).toBe(
+      "ps-1",
+    );
     expect(chatSendReqSchema.parse({ message: "请点评我的仿写稿" }).context?.practice_sample_id).toBeUndefined();
     expect(chatSendReqSchema.safeParse({ message: "x", context: { practice_sample_id: 1 } }).success).toBe(false);
     const stripped = chatSendReqSchema.parse({
@@ -941,30 +718,26 @@ describe("导出/导入", () => {
     expect(PROJECT_EXPORT_FILE_NAMES).toEqual(["project.json", "outline.json", "data.db"]);
   });
 
-  it("ErrorCode 含 SCHEMA_VERSION_MISMATCH（409：import 版本不匹配拒绝导入，不静默重建）", () => {
-    expect(ERROR_CODES).toContain("SCHEMA_VERSION_MISMATCH");
-    expect(errorCodeSchema.safeParse("SCHEMA_VERSION_MISMATCH").success).toBe(true);
-  });
-
-  it("ErrorCode 含 PROJECT_VERSION_NEWER（409：open 时项目版本高于程序版本，拒绝打开堵降级数据丢失）", () => {
-    expect(ERROR_CODES).toContain("PROJECT_VERSION_NEWER");
-    expect(errorCodeSchema.safeParse("PROJECT_VERSION_NEWER").success).toBe(true);
-  });
-
   it("import 响应 { imported: true, id, path, name, mode } parse（mode 分流字段必填）", () => {
     expect(
       projectImportResSchema.parse({ imported: true, id: "proj-1", path: "/books/我的小说", name: "我的小说", mode: "new" }),
     ).toEqual({ imported: true, id: "proj-1", path: "/books/我的小说", name: "我的小说", mode: "new" });
-    expect(projectImportResSchema.parse({ imported: true, id: "proj-1", path: "/books/我的小说", name: "我的小说", mode: "restored" }).mode).toBe("restored");
-    expect(projectImportResSchema.safeParse({ imported: true, id: "proj-1", path: "/x", name: "x", mode: "overwrite" }).success).toBe(false);
-    expect(projectImportResSchema.safeParse({ imported: false, id: "proj-1", path: "/x", name: "x", mode: "new" }).success).toBe(false);
-    expect(projectImportResSchema.safeParse({ imported: true, id: "proj-1", path: "/x", name: "x" }).success).toBe(false);
-    expect(projectImportResSchema.safeParse({ imported: true, id: "proj-1" }).success).toBe(false);
+    expect(projectImportResSchema.parse({ imported: true, id: "proj-1", path: "/books/我的小说", name: "我的小说", mode: "restored" }).mode).toBe(
+      "restored",
+    );
+    for (const input of [
+      { imported: true, id: "proj-1", path: "/x", name: "x", mode: "overwrite" },
+      { imported: false, id: "proj-1", path: "/x", name: "x", mode: "new" },
+      { imported: true, id: "proj-1", path: "/x", name: "x" },
+      { imported: true, id: "proj-1" },
+    ]) {
+      expect(projectImportResSchema.safeParse(input).success).toBe(false);
+    }
   });
 });
 
 describe("settings/llm 端点 schema（pi provider 目录契约）", () => {
-  it("GET：provider/model 可为空串（未配置任何可用模型）+ provider 认证状态字段", () => {
+  it("GET / PUT：provider/model 可空串、authSource 可选、api_key 单家凭据形状、strict 拒绝旧形状", () => {
     const parsed = settingsLlmGetResSchema.parse({
       provider: "",
       model: "",
@@ -981,19 +754,13 @@ describe("settings/llm 端点 schema（pi provider 目录契约）", () => {
     expect(parsed.provider).toBe("");
     expect(parsed.providers[0].authConfigured).toBe(false);
     expect(parsed.providers[0].authSource).toBeUndefined();
-  });
-
-  it("GET：authSource 可选（有凭据时透传 pi 的来源标识）", () => {
-    const parsed = settingsLlmGetResSchema.parse({
+    const withAuth = settingsLlmGetResSchema.parse({
       provider: "opencode-go",
       model: "qwen3.7-max",
       thinkingLevel: "high",
       providers: [{ id: "opencode-go", displayName: "OpenCode Go", authConfigured: true, authSource: "stored", models: [] }],
     });
-    expect(parsed.providers[0].authSource).toBe("stored");
-  });
-
-  it("PUT：provider+model+thinking_level 可选；api_key 单家凭据形状", () => {
+    expect(withAuth.providers[0].authSource).toBe("stored");
     expect(settingsLlmPutReqSchema.parse({ provider: "deepseek", model: "deepseek-v4-flash" })).toEqual({
       provider: "deepseek",
       model: "deepseek-v4-flash",
@@ -1002,28 +769,26 @@ describe("settings/llm 端点 schema（pi provider 目录契约）", () => {
       api_key: { provider: "deepseek", key: "" },
     });
     expect(settingsLlmPutReqSchema.parse({})).toEqual({});
-  });
-
-  it("PUT：strict——旧的 api_keys 映射 / 裸 api_key 字符串都被拒绝", () => {
-    expect(settingsLlmPutReqSchema.safeParse({ api_keys: { deepseek: "sk-x" } }).success).toBe(false);
-    expect(settingsLlmPutReqSchema.safeParse({ api_key: "sk-x" }).success).toBe(false);
-    expect(settingsLlmPutReqSchema.safeParse({ api_key: { provider: "deepseek" } }).success).toBe(false);
-    expect(settingsLlmPutReqSchema.safeParse({ thinking_level: "bogus" }).success).toBe(false);
-    expect(settingsLlmPutReqSchema.safeParse({ model: 42 }).success).toBe(false);
+    for (const input of [
+      { api_keys: { deepseek: "sk-x" } },
+      { api_key: "sk-x" },
+      { api_key: { provider: "deepseek" } },
+      { thinking_level: "bogus" },
+      { model: 42 },
+    ]) {
+      expect(settingsLlmPutReqSchema.safeParse(input).success).toBe(false);
+    }
   });
 });
 
 describe("practice 端点 schema（docs/api/120-api-practice.md；2026-10 改版）", () => {
-  it("请求 schema 消费 shared 上限常量：恰好上限通过、超 1 字符拒绝（不复述数字）", () => {
+  it("practice 请求 schema：共有上限常量（上限 / 上限+1）、样本新建 strict、写稿草稿边界", () => {
     const text = "d".repeat(MAX_PRACTICE_SAMPLE_CHARS);
     expect(practiceSampleCreateReqSchema.safeParse({ text }).success).toBe(true);
     expect(practiceSampleCreateReqSchema.safeParse({ text: text + "d" }).success).toBe(false);
     const pack = "d".repeat(MAX_PRACTICE_STYLE_PACK_CHARS);
     expect(practiceStylePackPutReqSchema.safeParse({ content: pack }).success).toBe(true);
     expect(practiceStylePackPutReqSchema.safeParse({ content: pack + "d" }).success).toBe(false);
-  });
-
-  it("样本新建：work_id 可省略 / 可 null（「其他」）；strict 拒绝未知字段与 camelCase", () => {
     expect(practiceSampleCreateReqSchema.safeParse({ text: "范文" }).success).toBe(true);
     expect(practiceSampleCreateReqSchema.parse({ work_id: null, text: "范文" }).work_id).toBeNull();
     expect(practiceSampleCreateReqSchema.parse({ work_id: "shoujie", excerpt_label: "节选", text: "范文" })).toEqual({
@@ -1033,43 +798,24 @@ describe("practice 端点 schema（docs/api/120-api-practice.md；2026-10 改版
     });
     expect(practiceSampleCreateReqSchema.safeParse({ workId: "shoujie", text: "范文" }).success).toBe(false);
     expect(practiceSampleCreateReqSchema.safeParse({ source_kind: "paste", text: "范文" }).success).toBe(false);
-  });
-
-  it("写稿请求（两类练习共用）：draft 允许空串（清空）；strict 单字段", () => {
     expect(practiceDraftPutReqSchema.safeParse({ draft: "" }).success).toBe(true);
     expect(practiceDraftPutReqSchema.safeParse({ draft: "稿", extra: 1 }).success).toBe(false);
     expect(practiceDraftPutReqSchema.safeParse({ draft: "d".repeat(MAX_PRACTICE_DRAFT_CHARS + 1) }).success).toBe(false);
   });
 
-  it("文本类字段 trim 非空：纯空白范文 / 风格说明一律拒绝，带空白值落库前 trim", () => {
+  it("practice 文本 trim 非空与 topic_source user/ai 约束、错误路径", () => {
     expect(practiceSampleCreateReqSchema.safeParse({ text: "   " }).success).toBe(false);
     expect(practiceSampleCreateReqSchema.safeParse({ text: "\n\t " }).success).toBe(false);
-    expect(practiceSampleCreateReqSchema.parse({ text: "  明海出家已经四年了。  " })).toEqual({
-      text: "明海出家已经四年了。",
-    });
-    expect(
-      practiceSampleCreateReqSchema.parse({ excerpt_label: " 节选 ", text: "范文" }).excerpt_label,
-    ).toBe("节选");
-    expect(
-      practicePieceCreateReqSchema.parse({ topic_source: "user", topic: "雨夜", brief: " 三百字 " })
-        .brief,
-    ).toBe("三百字");
+    expect(practiceSampleCreateReqSchema.parse({ text: "  明海出家已经四年了。  " })).toEqual({ text: "明海出家已经四年了。" });
+    expect(practiceSampleCreateReqSchema.parse({ excerpt_label: " 节选 ", text: "范文" }).excerpt_label).toBe("节选");
+    expect(practicePieceCreateReqSchema.parse({ topic_source: "user", topic: "雨夜", brief: " 三百字 " }).brief).toBe("三百字");
     expect(practiceStylePackPutReqSchema.safeParse({ content: "  " }).success).toBe(false);
-  });
-
-  it('自由练习新建：topic_source = "user" 要求题目 trim 非空', () => {
     expect(practicePieceCreateReqSchema.safeParse({ topic_source: "user", topic: "雨夜" }).success).toBe(true);
     expect(practicePieceCreateReqSchema.safeParse({ topic_source: "user" }).success).toBe(false);
     expect(practicePieceCreateReqSchema.safeParse({ topic_source: "user", topic: "   " }).success).toBe(false);
-    const tooLong = practicePieceCreateReqSchema.safeParse({
-      topic_source: "user",
-      topic: "d".repeat(MAX_PRACTICE_TOPIC_CHARS + 1),
-    });
+    const tooLong = practicePieceCreateReqSchema.safeParse({ topic_source: "user", topic: "d".repeat(MAX_PRACTICE_TOPIC_CHARS + 1) });
     expect(tooLong.success).toBe(false);
     if (!tooLong.success) expect(tooLong.error.issues[0]?.path).toEqual(["topic"]);
-  });
-
-  it('自由练习新建：topic_source = "ai" 时题目必须省略或空串（待出题空题行）', () => {
     expect(practicePieceCreateReqSchema.safeParse({ topic_source: "ai" }).success).toBe(true);
     expect(practicePieceCreateReqSchema.safeParse({ topic_source: "ai", topic: "" }).success).toBe(true);
     expect(practicePieceCreateReqSchema.safeParse({ topic_source: "ai", topic: "AI 出的题" }).success).toBe(false);
@@ -1107,46 +853,24 @@ describe("practice 端点 schema（docs/api/120-api-practice.md；2026-10 改版
   });
 });
 
-function validConfig() {
-  return {
-    id: "proj-1",
-    name: "我的小说",
-    language: "zh" as const,
-    kind: "novel" as const,
-    authorId: null as string | null,
-    schemaVersion: 1,
-    currentPosition: "sc-42",
-    deductionNodes: [],
-    backupFrequencyMinutes: 10,
-    premise: "",
-    storyConcept: "",
-    logline: "",
-    createdAt: "2026-08-01T10:00:00Z",
-    updatedAt: "2026-08-01T10:00:00Z",
-  };
-}
-
 describe("提示词覆盖 schema（GET/PUT /project/prompts，契约见 20-context.md §1.1）", () => {
   const builtin = { novel: "小说提示词", practice: "练习提示词", deduction: "推演提示词", completion: "补全提示词" };
   const keys = ["novel", "deduction", "completion"];
 
-  it("键集必须跟 PROMPT_KEYS 逐一对应（防止两处漂移）", () => {
+  it("键集与 PROMPT_KEYS 同源、响应三态与 keys、请求整份写入边界", () => {
     expect(Object.keys(promptsBuiltinSchema.shape).sort()).toEqual([...PROMPT_KEYS].sort());
     expect(Object.keys(projectPromptsPutReqSchema.shape.prompts.shape).sort()).toEqual([...PROMPT_KEYS].sort());
     expect(projectPromptsResSchema.shape.maxChars).toBeDefined();
-  });
-
-  it("响应：fileStatus 三态可选 error，prompts 允许缺键（= 用内置），keys 只收已知提示词键", () => {
-    const ok = projectPromptsResSchema.safeParse({
-      enabled: true,
-      fileStatus: "missing",
-      maxChars: MAX_PROMPT_OVERRIDE_CHARS,
-      keys,
-      builtin,
-      prompts: {},
-    });
-    expect(ok.success).toBe(true);
-
+    expect(
+      projectPromptsResSchema.safeParse({
+        enabled: true,
+        fileStatus: "missing",
+        maxChars: MAX_PROMPT_OVERRIDE_CHARS,
+        keys,
+        builtin,
+        prompts: {},
+      }).success,
+    ).toBe(true);
     const invalid = projectPromptsResSchema.safeParse({
       enabled: true,
       fileStatus: "invalid",
@@ -1157,53 +881,22 @@ describe("提示词覆盖 schema（GET/PUT /project/prompts，契约见 20-conte
       prompts: { practical: "拼错" },
     });
     expect(invalid.success).toBe(true);
-    expect(
-      projectPromptsResSchema.safeParse({
-        enabled: true,
-        fileStatus: "broken",
-        maxChars: MAX_PROMPT_OVERRIDE_CHARS,
-        keys,
-        builtin,
-        prompts: {},
-      }).success,
-    ).toBe(false);
-    expect(
-      projectPromptsResSchema.safeParse({
-        enabled: true,
-        fileStatus: "ok",
-        maxChars: MAX_PROMPT_OVERRIDE_CHARS,
-        keys,
-        builtin: { novel: "只有一份" },
-        prompts: {},
-      }).success,
-    ).toBe(false);
-    expect(
-      projectPromptsResSchema.safeParse({
-        enabled: true,
-        fileStatus: "ok",
-        maxChars: MAX_PROMPT_OVERRIDE_CHARS,
-        keys: ["novel", "nope"],
-        builtin,
-        prompts: {},
-      }).success,
-    ).toBe(false);
-  });
-
-  it("请求：整份写入——四键皆可缺；超长 / 未知键 / enabled 非布尔一律拒", () => {
+    const base = { enabled: true, fileStatus: "ok", maxChars: MAX_PROMPT_OVERRIDE_CHARS, keys, builtin, prompts: {} };
+    for (const input of [
+      { ...base, fileStatus: "broken" },
+      { ...base, builtin: { novel: "只有一份" } },
+      { ...base, keys: ["novel", "nope"] },
+    ]) {
+      expect(projectPromptsResSchema.safeParse(input).success).toBe(false);
+    }
     expect(projectPromptsPutReqSchema.safeParse({ enabled: false, prompts: {} }).success).toBe(true);
-    expect(
-      projectPromptsPutReqSchema.safeParse({ enabled: true, prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS) } })
-        .success,
-    ).toBe(true);
-    expect(
-      projectPromptsPutReqSchema.safeParse({
-        enabled: true,
-        prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS + 1) },
-      }).success,
-    ).toBe(false);
-    expect(projectPromptsPutReqSchema.safeParse({ enabled: true, prompts: { novel: "x", extra: "y" } }).success).toBe(
-      false,
-    );
-    expect(projectPromptsPutReqSchema.safeParse({ enabled: "yes", prompts: {} }).success).toBe(false);
+    expect(projectPromptsPutReqSchema.safeParse({ enabled: true, prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS) } }).success).toBe(true);
+    for (const input of [
+      { enabled: true, prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS + 1) } },
+      { enabled: true, prompts: { novel: "x", extra: "y" } },
+      { enabled: "yes", prompts: {} },
+    ]) {
+      expect(projectPromptsPutReqSchema.safeParse(input).success).toBe(false);
+    }
   });
 });

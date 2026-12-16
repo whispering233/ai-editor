@@ -265,49 +265,17 @@ describe("deviceNameFromHostname（主机名 → 缺省设备名）", () => {
     expect(deviceNameFromHostname("   ")).toBe("unknown");
   });
 
-  it("结果必然通过 sanitizeDeviceName（样本矩阵 + 长度边界）", () => {
+  it("结果恒合法且已规范（sanitizeDeviceName(d) === d、长度上限、无连字符、无首尾空白）——样本矩阵并集含乱码样本", () => {
     const samples = [
-      "MacBook-Pro.local",
-      "DESKTOP-8K3J9F2",
-      "whispering2333",
-      "host.example.com",
-      "a b:c",
-      "---",
-      "",
-      "主机:甲",
-      "a".repeat(40),
-      `${"a".repeat(15)}-bcd`,
-    ];
-    for (const s of samples) {
-      const device = deviceNameFromHostname(s);
-      expect(sanitizeDeviceName(device)).toBe(device);
-    }
-  });
-
-  it("不变式（恒合法且已规范）：sanitizeDeviceName(d) === d 且非 null——含空白/分隔符边界样本矩阵", () => {
-    const samples = [
-      "_ _:>",
-      " ? 99|",
-      " \t甲甲\\ZZ9\t<\\ /*",
-      "?>//-<\t   ~",
-      "<<| a~:",
-      "/\t🙂-9|<-\\_9<?|-🙂|\\Z ?",
-      "aaaaaaaaaaaaaaa bcdef",
-      "aaaaaaaaaaaaaaa-",
-      `${"a".repeat(15)} `,
-      " ",
-      "\t",
-      "\u00a0",
-      "   ",
-      "...",
-      "---",
-      "__abc__",
-      "__ _ __",
-      "",
+      "MacBook-Pro.local", "DESKTOP-8K3J9F2", "whispering2333", "host.example.com",
+      "a b:c", "---", "", "主机:甲",
+      "a".repeat(40), `${"a".repeat(15)}-bcd`,
+      "_ _:>", " ? 99|", " \t甲甲\\ZZ9\t<\\ /*", "?>//-<\t   ~",
+      "<<| a~:", "/\t🙂-9|<-\\_9<?|-🙂|\\Z ?",
+      "aaaaaaaaaaaaaaa bcdef", "aaaaaaaaaaaaaaa-", `${"a".repeat(15)} `,
+      " ", "\t", "\u00a0", "   ",
+      "...", "__abc__", "__ _ __",
       "a".repeat(64),
-      `${"a".repeat(15)}-bcd`,
-      "主机:甲",
-      "MacBook-Pro.local",
     ];
     for (const h of samples) {
       const device = deviceNameFromHostname(h);
