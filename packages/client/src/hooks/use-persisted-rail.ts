@@ -20,6 +20,7 @@ export function writeRailStorage(key: string, value: unknown): void {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
+    return;
   }
 }
 
@@ -94,6 +95,25 @@ export interface PersistedRail<T> {
   moveResize: (clientX: number) => void;
   endResize: () => void;
   commit: (recipe: (prev: T) => T) => void;
+}
+
+export function useStandardRail<T extends RailLayoutShape>(options: {
+  storageKey: string;
+  parse: (raw: string | null) => T;
+  desktop: boolean;
+  min: number;
+  max: number;
+  desktopOnlyEdits?: boolean;
+}) {
+  const rail = usePersistedRail<T>({
+    ...options,
+    startWidth: (_layout, el) => el?.getBoundingClientRect().width ?? options.min,
+    withWidth: (layout, width) => ({ ...layout, width }),
+  });
+  return {
+    ...rail,
+    toggleCollapse: () => rail.commit((prev) => ({ ...prev, collapsed: !prev.collapsed })),
+  };
 }
 
 export function usePersistedRail<T>(options: PersistedRailOptions<T>): PersistedRail<T> {

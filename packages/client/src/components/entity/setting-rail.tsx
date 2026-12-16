@@ -565,6 +565,14 @@ export function SettingRail({
     );
   }
 
+  const createNameInput = inlineInput(
+    createValue,
+    setCreateValue,
+    handleCreateKeyDown,
+    cancelCreate,
+    "新设定名称，Enter 创建",
+  );
+
   function renderNodes(nodes: SettingTreeNode[], depth: number): ReactNode {
     const ordered = sortSettingChildren(nodes, sortMode);
     return ordered.map((node) => {
@@ -751,13 +759,7 @@ export function SettingRail({
               style={{ paddingLeft: `${(depth + 1) * 16 + 8}px` }}
             >
               <span className="-ml-1 w-6 shrink-0" />
-              {inlineInput(
-                createValue,
-                setCreateValue,
-                handleCreateKeyDown,
-                cancelCreate,
-                "新设定名称，Enter 创建",
-              )}
+              {createNameInput}
             </div>
           )}
         </li>
@@ -811,13 +813,7 @@ export function SettingRail({
         {creatingAt?.parentId === null && (
           <div className="mb-1 flex items-center gap-1.5 rounded-md py-1">
             <span className="-ml-1 w-6 shrink-0" />
-            {inlineInput(
-              createValue,
-              setCreateValue,
-              handleCreateKeyDown,
-              cancelCreate,
-              "新设定名称，Enter 创建",
-            )}
+            {createNameInput}
           </div>
         )}
 
