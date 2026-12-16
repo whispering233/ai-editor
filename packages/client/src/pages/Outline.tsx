@@ -28,6 +28,7 @@ import {
   useOutlineRail,
 } from "../hooks/use-outline-rail";
 import OutlineDetail from "./OutlineDetail";
+import { DetailPane } from "./detail-pane";
 import { RowContextMenu } from "@/components/entity/row-context-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NoProjectEmpty } from "@/components/ui/no-project-empty";
@@ -207,93 +208,69 @@ export default function Outline({ nodeId }: { nodeId?: string }) {
   let detail: ReactNode;
   if (noProject) {
     detail = (
-      <section className="flex min-h-0 flex-1 flex-col">
-        <PanelHeader
-          title="详情"
-          leading={railCollapsed ? railToggle : undefined}
-          actions={!railCollapsed ? detailToggle : undefined}
-          className="-mx-6"
-          insetClassName="px-6"
-        />
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <NoProjectEmpty message="未打开项目，无法查看大纲详情" />
-        </div>
-      </section>
+      <DetailPane
+        leading={railCollapsed ? railToggle : undefined}
+        actions={!railCollapsed ? detailToggle : undefined}
+      >
+        <NoProjectEmpty message="未打开项目，无法查看大纲详情" />
+      </DetailPane>
     );
   } else if (outline === null) {
     detail = (
-      <section className="flex min-h-0 flex-1 flex-col">
-        <PanelHeader
-          title="详情"
-          leading={railCollapsed ? railToggle : undefined}
-          actions={!railCollapsed ? detailToggle : undefined}
-          className="-mx-6"
-          insetClassName="px-6"
-        />
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {outlineError === null ? (
-            detailSkeleton
-          ) : (
-            <ErrorBanner
-              className="shrink-0"
-              message="大纲加载失败，详情暂不可用"
-              onRetry={retryOutline}
-            />
-          )}
-        </div>
-      </section>
+      <DetailPane
+        leading={railCollapsed ? railToggle : undefined}
+        actions={!railCollapsed ? detailToggle : undefined}
+      >
+        {outlineError === null ? (
+          detailSkeleton
+        ) : (
+          <ErrorBanner
+            className="shrink-0"
+            message="大纲加载失败，详情暂不可用"
+            onRetry={retryOutline}
+          />
+        )}
+      </DetailPane>
     );
   } else if (nodeId === undefined) {
     detail = (
-      <section className="flex min-h-0 flex-1 flex-col">
-        <PanelHeader
-          title="详情"
-          leading={railCollapsed ? railToggle : undefined}
-          actions={!railCollapsed ? detailToggle : undefined}
-          className="-mx-6"
-          insetClassName="px-6"
-        />
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          {outline.children.length === 0 ? (
-            <EmptyState padding="sm">还没有大纲，先在左侧新建第一卷</EmptyState>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {railCollapsed
-                ? "从页头左侧展开大纲树，选择卷、章或场查看详情"
-                : "从左侧选择一个卷、章或场查看详情"}
-            </p>
-          )}
-        </div>
-      </section>
+      <DetailPane
+        leading={railCollapsed ? railToggle : undefined}
+        actions={!railCollapsed ? detailToggle : undefined}
+      >
+        {outline.children.length === 0 ? (
+          <EmptyState padding="sm">还没有大纲，先在左侧新建第一卷</EmptyState>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {railCollapsed
+              ? "从页头左侧展开大纲树，选择卷、章或场查看详情"
+              : "从左侧选择一个卷、章或场查看详情"}
+          </p>
+        )}
+      </DetailPane>
     );
   } else if (selectedNode === null) {
     detail = (
-      <section className="flex min-h-0 flex-1 flex-col">
-        <PanelHeader
-          title="详情"
-          leading={railCollapsed ? railToggle : undefined}
-          actions={!railCollapsed ? detailToggle : undefined}
-          className="-mx-6"
-          insetClassName="px-6"
-        />
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <EmptyState
-            padding="sm"
-            action={
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button href="#/trash" className="whitespace-nowrap">
-                  去回收站
-                </Button>
-                <Button href="#/outline" className="whitespace-nowrap">
-                  返回大纲
-                </Button>
-              </div>
-            }
-          >
-            该节点不存在或已被删除
-          </EmptyState>
-        </div>
-      </section>
+      <DetailPane
+        leading={railCollapsed ? railToggle : undefined}
+        actions={!railCollapsed ? detailToggle : undefined}
+      >
+        <EmptyState
+          padding="sm"
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button href="#/trash" className="whitespace-nowrap">
+                去回收站
+              </Button>
+              <Button href="#/outline" className="whitespace-nowrap">
+                返回大纲
+              </Button>
+            </div>
+          }
+        >
+          该节点不存在或已被删除
+        </EmptyState>
+      </DetailPane>
     );
   } else {
     detail = (

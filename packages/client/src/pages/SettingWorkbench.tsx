@@ -2,7 +2,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeftOutlined } from "@ant-design/icons";
 import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
 import { SettingRail } from "../components/entity/setting-rail";
-import { PanelHeader } from "@/components/ui/panel-header";
 import { ResizeHandle } from "@/components/ui/resize-handle";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useMediaQuery } from "../hooks/use-media-query";
@@ -16,6 +15,7 @@ import { confirmLeave } from "../lib/leave-guard";
 import { isPlainLeftClick } from "../lib/click";
 import { cn } from "../lib/utils";
 import EntityDetail from "./EntityDetail";
+import { DetailPane } from "./detail-pane";
 import { useUiStore } from "../stores/ui";
 
 export default function SettingWorkbench({ id }: { id?: string }) {
@@ -76,22 +76,16 @@ export default function SettingWorkbench({ id }: { id?: string }) {
 
   const detail: ReactNode =
     id === undefined ? (
-      <section className="flex min-h-0 flex-1 flex-col">
-        <PanelHeader
-          title="详情"
-          leading={railCollapsed ? railToggle : undefined}
-          actions={!railCollapsed ? detailToggle : undefined}
-          className="-mx-6"
-          insetClassName="px-6"
-        />
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-          <EmptyState padding="sm">
-            {railCollapsed
-              ? "从页头左侧展开设定树，选择一个设定查看详情"
-              : "从左侧选择一个设定查看详情"}
-          </EmptyState>
-        </div>
-      </section>
+      <DetailPane
+        leading={railCollapsed ? railToggle : undefined}
+        actions={!railCollapsed ? detailToggle : undefined}
+      >
+        <EmptyState padding="sm">
+          {railCollapsed
+            ? "从页头左侧展开设定树，选择一个设定查看详情"
+            : "从左侧选择一个设定查看详情"}
+        </EmptyState>
+      </DetailPane>
     ) : (
       <EntityDetail
         key={`setting:${id}`}
