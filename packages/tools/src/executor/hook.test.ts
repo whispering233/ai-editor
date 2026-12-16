@@ -9,7 +9,7 @@ import type { OutlineFileTree, RelationRecord } from "@whispering233/ai-editor-s
 import { computeState, createEntity, createRelation, getEntity, insertDelta, listDeltasByTarget, listRelations, writeProjectFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { executeAbandonHook, executeAdvanceHook, executeResolveHook } from "./hook.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { outlineTree, tempToolFixture } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-hook-");
 
@@ -20,33 +20,17 @@ beforeEach(() => {
 const T0 = "2026-08-01T10:00:00Z";
 
 function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "场景二", updated_at: T0 },
-            ],
-          },
-          { id: "ch-2", type: "chapter", title: "第二章", updated_at: T0 },
-          { id: "ch-3", type: "chapter", title: "第三章", updated_at: T0 },
-        ],
-      },
-    ],
-  };
+  return outlineTree(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      children: [
+        { id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene" }, { id: "sc-2", type: "scene" }] },
+        { id: "ch-2", type: "chapter" },
+        { id: "ch-3", type: "chapter" },
+      ],
+    },
+  ]);
 }
 
 function makeHook(name: string, data: Record<string, unknown> = {}): string {

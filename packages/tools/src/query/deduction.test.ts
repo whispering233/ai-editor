@@ -2,53 +2,33 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { runGetDeductionMarks } from "./deduction.js";
-import { tempToolFixture, softDeleteNode, seedChapterText } from "../test-support/index.js";
+import { outlineTree, tempToolFixture, softDeleteNode, seedChapterText } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-deduction-");
 
 const T0 = "2026-09-01T10:00:00Z";
 
 function seedOutlineTree(): OutlineFileTree {
-  const chapter = (id: string, title: string, summary?: string) => ({
-    id,
-    type: "chapter" as const,
-    title,
-    updated_at: T0,
-    ...(summary === undefined ? {} : { summary }),
-    children: [],
-  });
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          chapter("ch-1", "血夜", "开篇：雪夜屠城"),
-          {
-            id: "ch-2",
-            type: "chapter",
-            title: "晨曦",
-            updated_at: T0,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: T0 }],
-          },
-          chapter("ch-3", "归途"),
-        ],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "第二卷",
-        updated_at: T0,
-        children: [chapter("ch-4", "远行"), chapter("ch-5", "尾声")],
-      },
-      chapter("ch-6", "番外"),
-    ],
-  };
+  return outlineTree(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      children: [
+        { id: "ch-1", type: "chapter", title: "血夜", summary: "开篇：雪夜屠城", children: [] },
+        { id: "ch-2", type: "chapter", title: "晨曦", children: [{ id: "sc-1", type: "scene" }] },
+        { id: "ch-3", type: "chapter", title: "归途", children: [] },
+      ],
+    },
+    {
+      id: "vol-2",
+      type: "volume",
+      children: [
+        { id: "ch-4", type: "chapter", title: "远行", children: [] },
+        { id: "ch-5", type: "chapter", title: "尾声", children: [] },
+      ],
+    },
+    { id: "ch-6", type: "chapter", title: "番外", children: [] },
+  ]);
 }
 
 function seedProject(deductionNodes?: string[]): void {

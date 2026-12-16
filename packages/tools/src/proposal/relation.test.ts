@@ -5,38 +5,23 @@ import { createEntity, createRelation, getRelation, listRelations, softDeleteEnt
 import { AbortedError } from "../analysis/utils.js";
 import { buildProposeAddRelation, buildProposeRemoveRelation, runProposeAddRelation, runProposeRemoveRelation } from "./relation.js";
 import { refOutlineNode } from "./types.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { outlineTree, tempToolFixture } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
 function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-            ],
-          },
-          { id: "ch-2", type: "chapter", title: "第二章", updated_at: T0 },
-        ],
-      },
-    ],
-  };
+  return outlineTree(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      children: [
+        { id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene" }] },
+        { id: "ch-2", type: "chapter" },
+      ],
+    },
+  ]);
 }
 
 describe("propose_add_relation", () => {

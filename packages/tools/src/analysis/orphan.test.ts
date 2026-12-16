@@ -3,48 +3,23 @@ import { describe, expect, it } from "vitest";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { createEntity, softDeleteEntity, createRelation, insertDelta, findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { runFindOrphanElements } from "./orphan.js";
-import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
+import { outlineTree, tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-orphan-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
 function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "场景二", updated_at: T0 },
-            ],
-          },
-          {
-            id: "ch-2",
-            type: "chapter",
-            title: "第二章",
-            updated_at: T0,
-            children: [
-              { id: "sc-3", type: "scene", title: "场景三", updated_at: T0 },
-              { id: "sc-4", type: "scene", title: "场景四", updated_at: T0 },
-            ],
-          },
-        ],
-      },
-    ],
-  };
+  return outlineTree(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      children: [
+        { id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene" }, { id: "sc-2", type: "scene" }] },
+        { id: "ch-2", type: "chapter", children: [{ id: "sc-3", type: "scene" }, { id: "sc-4", type: "scene" }] },
+      ],
+    },
+  ]);
 }
 
 function appearsIn(characterId: string, nodeId: string): void {

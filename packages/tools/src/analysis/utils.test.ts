@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { buildChapterIndex } from "./utils.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { outlineTree, tempToolFixture, type OutlineSeedNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-chapter-index-");
 
@@ -11,34 +11,24 @@ const T0 = "2026-08-01T10:00:00Z";
 
 function seedOutlineTree(options: { deletedChapterIds?: readonly string[] } = {}): OutlineFileTree {
   const deleted = new Set(options.deletedChapterIds ?? []);
-  const chapter = (id: string, title: string, scenes: readonly string[]) => ({
+  const chapter = (id: string, scenes: readonly string[]): OutlineSeedNode => ({
     id,
-    type: "chapter" as const,
-    title,
-    updated_at: T0,
+    type: "chapter",
     ...(deleted.has(id) ? { deleted: true } : {}),
     children: scenes.map((sceneId) => ({
       id: sceneId,
-      type: "scene" as const,
+      type: "scene",
       title: `场景${sceneId}`,
-      updated_at: T0,
       ...(deleted.has(id) ? { deleted: true } : {}),
     })),
   });
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [chapter("ch-1", "第一章", ["sc-1", "sc-2"]), chapter("ch-2", "第二章", ["sc-3", "sc-4"]), chapter("ch-3", "第三章", ["sc-5", "sc-6"])],
-      },
-    ],
-  };
+  return outlineTree(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      children: [chapter("ch-1", ["sc-1", "sc-2"]), chapter("ch-2", ["sc-3", "sc-4"]), chapter("ch-3", ["sc-5", "sc-6"])],
+    },
+  ]);
 }
 
 function seedBase(currentPosition: string | null = null, deletedChapterIds: readonly string[] = []): void {
