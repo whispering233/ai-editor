@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
+import { errorCodeOf } from "../../lib/error-messages";
 import { Alert, Button, Input, Menu, Tag, Typography } from "antd";
 import { PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import {
-  ApiError,
   CLIENT_NETWORK_ERROR,
   getSettingsLlm,
   updateSettingsLlm,
@@ -21,12 +21,8 @@ import {
 } from "../ui/dialog";
 import { DialogActionFooter } from "../ui/dialog-action-footer";
 import { ProviderIcon } from "./provider-icon";
-import { useUiStore, type ErrorBanner } from "../../stores/ui";
+import { useUiStore } from "../../stores/ui";
 import { FieldError } from "@/components/ui/field-error";
-
-function errorCodeOf(err: unknown): ErrorBanner["code"] {
-  return err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR;
-}
 
 export function LlmSection() {
   const showToast = useUiStore((s) => s.showToast);

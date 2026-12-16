@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { trashToast } from "../lib/trash-toast";
 import { DeleteOutlined, SaveOutlined } from "@ant-design/icons";
 import { formatMonthDay, formatTimestamp, ENTITY_TYPE_LABELS, MAX_ENTITY_LIST_LIMIT, type EntityType, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { ConfirmDialog } from "../components/outline/dialogs";
@@ -317,10 +318,7 @@ export default function EntityDetail({
     if (!detail) return;
     try {
       const res = await deleteEntity(entityType, id);
-      const parts: string[] = [];
-      if (res.cascaded.relations > 0) parts.push(`${res.cascaded.relations} 条关联`);
-      if (res.cascaded.deltas > 0) parts.push(`${res.cascaded.deltas} 条变更记录`);
-      useUiStore.getState().showToast(`已移入回收站，可随时还原${parts.length > 0 ? `（含 ${parts.join("、")}）` : ""}`);
+      useUiStore.getState().showToast(trashToast(res.cascaded));
       navigate(entityListHost(entityType));
     } catch (err) {
       useUiStore.getState().showToast(messageOf(err, "删除失败，请重试"), "error");

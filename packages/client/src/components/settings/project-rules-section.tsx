@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
+import { errorCodeOf } from "../../lib/error-messages";
 import { Button, Input, Typography } from "antd";
-import { ApiError, CLIENT_NETWORK_ERROR } from "../../lib/api";
+import { CLIENT_NETWORK_ERROR } from "../../lib/api";
 import { useRegisterDirty } from "../../hooks/use-leave-guard";
 import { useProjectStore } from "../../stores/project";
 import { useUiStore } from "../../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
-
-function errorCodeOf(err: unknown): string {
-  return err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR;
-}
 
 export function ProjectRulesSection() {
   const showToast = useUiStore((s) => s.showToast);

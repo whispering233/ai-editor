@@ -320,6 +320,14 @@ function applyBranchAlignment(points: ChatBranchPoint[]): ChatBranchPoint[] {
   });
 }
 
+function patchProposal(
+  proposals: ProposalCard[],
+  proposalId: string,
+  patch: Partial<ProposalCard>,
+): ProposalCard[] {
+  return proposals.map((p) => (p.proposalId === proposalId ? { ...p, ...patch } : p));
+}
+
 export interface ProposalActionOutcome {
   status: "confirmed" | "rejected" | "stale" | "removed" | "error" | "skipped";
   message?: string;
@@ -340,40 +348,24 @@ export const useChatStore = create<ChatState>((set, get) => {
     if (!proposal || !isProposalActionable(proposal)) {
       return { status: "skipped" };
     }
-    set((s) => ({
-      proposals: s.proposals.map((p) =>
-        p.proposalId === proposalId ? { ...p, processing: true } : p,
-      ),
-    }));
+    set((s) => ({ proposals: patchProposal(s.proposals, proposalId, { processing: true }) }));
     try {
       await apiCall(proposalId);
-      set((s) => ({
-        proposals: s.proposals.map((p) =>
-          p.proposalId === proposalId ? { ...p, status: successStatus, processing: false } : p,
-        ),
-      }));
+      set((s) => ({ proposals: patchProposal(s.proposals, proposalId, { status: successStatus, processing: false }) }));
       return { status: successStatus };
     } catch (err) {
       const code = err instanceof ApiError ? err.code : "CLIENT_NETWORK_ERROR";
       const message = err instanceof Error ? err.message : "网络请求失败";
       switch (code) {
         case "PROPOSAL_STALE":
-          set((s) => ({
-            proposals: s.proposals.map((p) =>
-              p.proposalId === proposalId ? { ...p, status: "stale", processing: false } : p,
-            ),
-          }));
+          set((s) => ({ proposals: patchProposal(s.proposals, proposalId, { status: "stale", processing: false }) }));
           return { status: "stale" };
         case "PROPOSAL_NOT_FOUND":
         case "PROPOSAL_PROJECT_MISMATCH":
           set((s) => ({ proposals: s.proposals.filter((p) => p.proposalId !== proposalId) }));
           return { status: "removed" };
         default:
-          set((s) => ({
-            proposals: s.proposals.map((p) =>
-              p.proposalId === proposalId ? { ...p, processing: false } : p,
-            ),
-          }));
+          set((s) => ({ proposals: patchProposal(s.proposals, proposalId, { processing: false }) }));
           return { status: "error", message: describeProposalActionError(code, message) };
       }
     }

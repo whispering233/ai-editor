@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { trashToast } from "../lib/trash-toast";
 import { Button, Input, Select } from "antd";
 import { formatTimestamp, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { PageHeader } from "@/components/ui/page-header";
@@ -194,14 +195,7 @@ export default function TimelineDetail({ id }: { id: string }) {
     if (!detail) return;
     try {
       const res = await deleteEntity("event", id);
-      const parts: string[] = [];
-      if (res.cascaded.relations > 0) parts.push(`${res.cascaded.relations} 条关联`);
-      if (res.cascaded.deltas > 0) parts.push(`${res.cascaded.deltas} 条变更记录`);
-      useUiStore
-        .getState()
-        .showToast(
-          `已移入回收站，可随时还原${parts.length > 0 ? `（含 ${parts.join("、")}）` : ""}`,
-        );
+      useUiStore.getState().showToast(trashToast(res.cascaded));
       navigate("/timeline");
     } catch (err) {
       useUiStore

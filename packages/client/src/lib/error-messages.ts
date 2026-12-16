@@ -1,4 +1,4 @@
-import { ApiError } from "./api";
+import { ApiError, CLIENT_NETWORK_ERROR } from "./api";
 
 export function describeOpenError(code: string | null): string {
   switch (code) {
@@ -62,4 +62,8 @@ export function describeDeleteBookError(code: string | null, message: string): s
 
 export function messageOf(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
+}
+
+export function errorCodeOf(err: unknown): ApiError["code"] {
+  return err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR;
 }
