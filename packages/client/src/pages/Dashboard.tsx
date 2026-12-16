@@ -236,6 +236,11 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }, [mode, config, sessions, sessionsLoading, sessionsError, loadSessions]);
 
+  async function runSubmitting(task: () => Promise<void>, onError: (err: unknown) => unknown) {
+    setSubmitting(true);
+    return task().catch(onError).finally(() => setSubmitting(false));
+  }
+
   async function handleCreateWorkspace(e: FormEvent) {
     e.preventDefault();
     const name = bookName.trim();
@@ -248,9 +253,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       setBookError("书架未加载，请稍后重试");
       return;
     }
-    setSubmitting(true);
     setBookError(null);
-    try {
+    await runSubmitting(async () => {
       await createProjectAt(buildWorkspacePath(bookshelf.rootPath, "novel", name), {
         name,
         language: "zh",
@@ -261,19 +265,14 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       setCreateOpen(false);
       useUiStore.getState().showToast(`已创建并打开《${name}》`);
       navigate(WORKSPACE_ENTRY_PATH.novel);
-    } catch (err) {
-      setBookError(describeOpenError(openErrorCode(err)));
-    } finally {
-      setSubmitting(false);
-    }
+    }, (err) => setBookError(describeOpenError(openErrorCode(err))));
   }
 
   async function handleStartPractice(author: AuthorEntry) {
     if (bookshelf === null || submitting) return;
     const workspacePath = buildWorkspacePath(bookshelf.rootPath, "practice", author.name);
-    setSubmitting(true);
     setBookOpenError(null);
-    try {
+    await runSubmitting(async () => {
       await createProjectAt(workspacePath, {
         name: author.name,
         language: "zh",
@@ -283,16 +282,13 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       await loadBookshelf();
       useUiStore.getState().showToast(`已开始《${author.name}》文风练习`);
       navigate(WORKSPACE_ENTRY_PATH.practice);
-    } catch (err) {
-      const code: string | null = err instanceof ApiError ? err.code : null;
-      if (code === "PROJECT_ALREADY_EXISTS") {
+    }, async (err) => {
+      if (openErrorCode(err) === "PROJECT_ALREADY_EXISTS") {
         await handleOpenBook(workspacePath, "practice");
         return;
       }
       setBookOpenError(describeOpenError(openErrorCode(err)));
-    } finally {
-      setSubmitting(false);
-    }
+    });
   }
 
   function toggleCreateForm() {
@@ -307,16 +303,11 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       setPathError("请输入项目目录路径（绝对路径）");
       return;
     }
-    setSubmitting(true);
     setPathError(null);
-    try {
+    await runSubmitting(async () => {
       await openProjectAt(path.trim());
       navigate("/overview");
-    } catch (err) {
-      setPathError(describeOpenError(openErrorCode(err)));
-    } finally {
-      setSubmitting(false);
-    }
+    }, (err) => setPathError(describeOpenError(openErrorCode(err))));
   }
 
   async function handleOpenBook(path: string, kind: WorkspaceKind) {
@@ -335,15 +326,10 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     const picked = await bridge.pickDirectory();
     if (picked === null) return;
     setPath(picked);
-    setSubmitting(true);
-    try {
+    await runSubmitting(async () => {
       await openProjectAt(picked);
       navigate("/overview");
-    } catch (err) {
-      setPathError(describeOpenError(openErrorCode(err)));
-    } finally {
-      setSubmitting(false);
-    }
+    }, (err) => setPathError(describeOpenError(openErrorCode(err))));
   }
 
   async function handleExportBook(
