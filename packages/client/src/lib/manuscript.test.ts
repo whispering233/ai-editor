@@ -199,4 +199,13 @@ describe("hasVisibleOverlay（专注模式 Esc 的开层守卫）", () => {
     stubOverlays();
     expect(hasVisibleOverlay()).toBe(false);
   });
+
+  it("选择器覆盖 antd Select 下拉", () => {
+    const selectors: string[] = [];
+    vi.stubGlobal("document", {
+      querySelectorAll: (selector: string) => (selectors.push(selector), []),
+    });
+    expect(hasVisibleOverlay()).toBe(false);
+    expect(selectors.join()).toContain(".ant-select-dropdown");
+  });
 });

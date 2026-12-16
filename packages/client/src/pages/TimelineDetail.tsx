@@ -4,7 +4,7 @@ import { formatTimestamp, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS, type Ent
 import { PageHeader } from "@/components/ui/page-header";
 import { SaveStatus } from "@/components/ui/save-status";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover } from "@/components/ui/popover";
 import { RefChip } from "@/components/ui/ref-chip";
 import { OutlineNodeSelect } from "../components/entity/outline-node-select";
 import { SectionCard } from "@/components/ui/section-card";
@@ -79,6 +79,7 @@ export default function TimelineDetail({ id }: { id: string }) {
       const res = await listEntities("event", { limit: MAX_ENTITY_LIST_LIMIT });
       setTagPool(collectEventTags(res.items));
     } catch {
+      setTagPool([]);
     }
   }
 
@@ -406,6 +407,7 @@ export default function TimelineDetail({ id }: { id: string }) {
             action={
 
               <Popover
+                placement="bottomLeft"
                 open={relationOpen}
                 onOpenChange={(v) => {
                   if (v) {
@@ -416,32 +418,34 @@ export default function TimelineDetail({ id }: { id: string }) {
                     setRelationOpen(false);
                   }
                 }}
-              >
-                <PopoverTrigger render={<Button>+ 关联场景/章节</Button>} />
-                <PopoverContent className="flex flex-col gap-3">
-                  <Field label="大纲节点" id="event-edit-node">
-                    <OutlineNodeSelect
-                      id="event-edit-node"
-                      value={relNodeId}
-                      onChange={setRelNodeId}
-                      nodeOptions={nodeOptions}
-                      placeholder="请选择节点"
-                    />
-                  </Field>
-                  {relError && <SaveError>{relError}</SaveError>}
-                  <div className="flex justify-end gap-2">
-                    <Button onClick={() => setRelationOpen(false)} disabled={relSubmitting}>
-                      取消
-                    </Button>
-                    <Button
-                      type="primary"
-                      onClick={() => void handleAddRelation()}
-                      disabled={relSubmitting || relNodeId === ""}
-                    >
-                      {relSubmitting ? "关联中…" : "关联"}
-                    </Button>
+                content={
+                  <div className="flex w-72 flex-col gap-3">
+                    <Field label="大纲节点" id="event-edit-node">
+                      <OutlineNodeSelect
+                        id="event-edit-node"
+                        value={relNodeId}
+                        onChange={setRelNodeId}
+                        nodeOptions={nodeOptions}
+                        placeholder="请选择节点"
+                      />
+                    </Field>
+                    {relError && <SaveError>{relError}</SaveError>}
+                    <div className="flex justify-end gap-2">
+                      <Button onClick={() => setRelationOpen(false)} disabled={relSubmitting}>
+                        取消
+                      </Button>
+                      <Button
+                        type="primary"
+                        onClick={() => void handleAddRelation()}
+                        disabled={relSubmitting || relNodeId === ""}
+                      >
+                        {relSubmitting ? "关联中…" : "关联"}
+                      </Button>
+                    </div>
                   </div>
-                </PopoverContent>
+                }
+              >
+                <Button>+ 关联场景/章节</Button>
               </Popover>
             }
           >

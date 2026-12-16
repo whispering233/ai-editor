@@ -72,7 +72,7 @@ export function formatSavedAt(date: Date): string {
 }
 
 const OVERLAY_SELECTOR =
-  ".ant-popover, .ant-dropdown, [role='dialog'], .bn-ak-popover, .bn-ak-menu";
+  ".ant-popover, .ant-select-dropdown, .ant-dropdown, [role='dialog'], .bn-ak-popover, .bn-ak-menu";
 
 export function hasVisibleOverlay(): boolean {
   for (const el of document.querySelectorAll<HTMLElement>(OVERLAY_SELECTOR)) {

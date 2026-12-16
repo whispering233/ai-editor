@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { DeleteOutlined, SaveOutlined } from "@ant-design/icons";
-import { formatMonthDay, formatTimestamp, ENTITY_TYPE_LABELS, MAX_ENTITY_LIST_LIMIT, type EntityType } from "@whispering233/ai-editor-shared";
+import { formatMonthDay, formatTimestamp, ENTITY_TYPE_LABELS, MAX_ENTITY_LIST_LIMIT, type EntityType, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { ConfirmDialog } from "../components/outline/dialogs";
 import { CreateRelationDialog } from "../components/entity/create-relation-dialog";
 import { DetailFieldInput } from "../components/entity/detail-field-input";
 import { CustomFieldsEditor } from "../components/ui/custom-fields-editor";
 import { Field } from "../components/ui/field";
-import { ParentSettingSelect } from "../components/entity/parent-setting-select";
+import { FieldError } from "../components/ui/field-error";
 import { TypeChip } from "../components/ui/tag-chip";
 import { RefChip } from "../components/ui/ref-chip";
 import { ComputePreview } from "../components/delta/compute-preview";
 import { entityListHost } from "../lib/entity-paths";
 import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
-import { Button } from "antd";
+import { Button, Select } from "antd";
+import { SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
 import { PageHeader } from "@/components/ui/page-header";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { SaveStatus } from "@/components/ui/save-status";
@@ -90,6 +91,12 @@ export default function EntityDetail({
   const [deltaOpen, setDeltaOpen] = useState(false);
   const [hierarchySaving, setHierarchySaving] = useState(false);
   const [hierarchyError, setHierarchyError] = useState<string | null>(null);
+  const [parentOpen, setParentOpen] = useState(false);
+  const [parentCandidates, setParentCandidates] = useState<EntitySummary[] | null>(null);
+  const [parentQ, setParentQ] = useState("");
+  const [parentLoading, setParentLoading] = useState(false);
+  const [parentFailed, setParentFailed] = useState(false);
+  const parentLoadSeq = useRef(0);
   const [tagPool, setTagPool] = useState<string[]>([]);
 
   useEffect(() => {
@@ -244,6 +251,36 @@ export default function EntityDetail({
       throw err;
     }
   }
+
+  async function loadParentCandidates() {
+    const seq = ++parentLoadSeq.current;
+    setParentLoading(true);
+    setParentFailed(false);
+    try {
+      const res = await listEntities("setting", {
+        q: parentQ.trim() || undefined,
+        limit: 100,
+        sort: "name",
+      });
+      if (seq !== parentLoadSeq.current) return;
+      setParentCandidates(res.items.filter((c) => c.id !== id));
+    } catch {
+      if (seq !== parentLoadSeq.current) return;
+      setParentCandidates(null);
+      setParentFailed(true);
+    } finally {
+      if (seq === parentLoadSeq.current) setParentLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!parentOpen) return;
+    const timer = setTimeout(
+      () => void loadParentCandidates(),
+      parentQ.trim() ? SEARCH_DEBOUNCE_MS : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [parentQ, parentOpen]);
 
   async function handleSetParent(newParentId: string) {
     if (!detail || hierarchySaving) return;
@@ -478,19 +515,79 @@ export default function EntityDetail({
             {entityType === "setting" &&
               (() => {
                 const h = settingHierarchyFromRelations(detail.relations, id);
+                const parentDisplayName = h.parent
+                  ? (h.parent.parentName ??
+                    parentCandidates?.find((c) => c.id === h.parent!.parentId)?.name ??
+                    h.parent.parentId)
+                  : "";
                 return (
                   <div className="mb-4 border-b border-border/50 pb-4">
                     <div className="mb-2 flex items-center justify-between">
                       <h3 className="text-sm font-semibold text-foreground">层级（设定父子）</h3>
                       <div className="flex items-center gap-2">
-                        <ParentSettingSelect
-                          value={h.parent?.parentId ?? null}
-                          valueName={h.parent?.parentName}
-                          excludeIds={[id]}
-                          onChange={(v) => {
-                            if (v) void handleSetParent(v);
-                          }}
+                        <Select
+                          className="min-w-32"
+                          aria-label="上级设定"
+                          title={h.parent ? `上级设定：${parentDisplayName}` : "设置上级"}
+                          value={h.parent?.parentId}
                           placeholder="设置上级"
+                          labelRender={() => `上级：${parentDisplayName}`}
+                          disabled={hierarchySaving}
+                          open={parentOpen}
+                          onOpenChange={(next) => {
+                            setParentOpen(next);
+                            if (next) setParentQ("");
+                          }}
+                          showSearch={{
+                            filterOption: false,
+                            searchValue: parentQ,
+                            onSearch: setParentQ,
+                          }}
+                          loading={parentLoading}
+                          popupMatchSelectWidth={false}
+                          options={(parentCandidates ?? []).map((c) => {
+                            const category =
+                              typeof c.summary?.category === "string" ? c.summary.category : "";
+                            return {
+                              value: c.id,
+                              label: (
+                                <span className="flex min-w-0 items-baseline gap-2">
+                                  <span className="min-w-0 truncate">{c.name}</span>
+                                  {category && (
+                                    <span className="shrink-0 text-xs text-muted-foreground">
+                                      {category}
+                                    </span>
+                                  )}
+                                </span>
+                              ),
+                            };
+                          })}
+                          notFoundContent={
+                            parentFailed ? (
+                              <div className="flex items-center justify-between gap-2 px-2 py-3">
+                                <FieldError as="span">列表加载失败</FieldError>
+                                <Button
+                                  size="small"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => void loadParentCandidates()}
+                                >
+                                  重试
+                                </Button>
+                              </div>
+                            ) : parentCandidates === null ? (
+                              <p className="px-2 py-3 text-center text-xs text-muted-foreground">
+                                加载中…
+                              </p>
+                            ) : (
+                              <p className="px-2 py-3 text-center text-xs text-muted-foreground">
+                                {parentQ ? "没有匹配的设定" : "还没有其他设定"}
+                              </p>
+                            )
+                          }
+                          onChange={(value) => {
+                            setParentOpen(false);
+                            if (value) void handleSetParent(value);
+                          }}
                         />
                         {h.parent && (
                           <Button

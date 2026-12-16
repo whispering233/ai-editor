@@ -17,7 +17,6 @@ import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
 import { TagChip } from "@/components/ui/tag-chip";
 import { DropIndicator } from "@/components/ui/drop-indicator";
 import { EmptyState } from "@/components/ui/empty-state";
-import { SearchableSelect } from "@/components/ui/searchable-select";
 import { useSettingDescVisible } from "@/hooks/use-setting-desc";
 import { skeletonClass } from "@/lib/styles";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -925,12 +924,17 @@ export function SettingRail({
         </div>
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
           标签
-          <SearchableSelect
-            value={tagFilter}
-            options={tagOptions.map((t) => ({ value: t, label: t }))}
-            onChange={setTagFilter}
+          <Select
+            size="small"
+            className="min-w-24"
+            aria-label="标签筛选"
+            value={tagFilter === "" ? undefined : tagFilter}
+            onChange={(value) => setTagFilter(value ?? "")}
             placeholder="全部"
-            ariaLabel="标签筛选"
+            allowClear
+            showSearch={{ optionFilterProp: "label" }}
+            popupMatchSelectWidth={false}
+            options={tagOptions.map((t) => ({ value: t, label: t }))}
           />
         </span>
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
