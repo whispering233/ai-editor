@@ -4,13 +4,13 @@ import { join } from "node:path";
 
 import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
-import { tempDb } from "../test-support/index.js";
+import { outlineSeed, softDeleteOutlineNode, tempDb } from "../test-support/index.js";
 import { createEntity } from "./entity.js";
 import { insertDelta, listDeltasByNode } from "./delta.js";
 import { computeState } from "./compute-state.js";
 import { readFieldPath, writeFieldPath } from "./field-path.js";
 import { deriveChapterOrder } from "./outline-ops.js";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
+import { writeOutlineFile } from "../storage/outline.js";
 
 const temp = tempDb("ai-editor-db-compute-");
 let dir: string;
@@ -23,43 +23,34 @@ beforeEach(() => {
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
+function seedBase(initialData: Record<string, unknown> = {}): { charA: string } {
+  writeOutlineFile(
+    dir,
+    outlineSeed(T0, [
       {
         id: "vol-1",
         type: "volume",
         title: "第一卷",
-        updated_at: T0,
         children: [
           {
             id: "ch-1",
             type: "chapter",
             title: "第一章",
-            updated_at: T0,
             children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "场景二", updated_at: T0 },
+              { id: "sc-1", type: "scene", title: "场景一" },
+              { id: "sc-2", type: "scene", title: "场景二" },
             ],
           },
           {
             id: "ch-2",
             type: "chapter",
             title: "第二章",
-            updated_at: T0,
-            children: [{ id: "sc-3", type: "scene", title: "场景三", updated_at: T0 }],
+            children: [{ id: "sc-3", type: "scene", title: "场景三" }],
           },
         ],
       },
-    ],
-  };
-}
-
-function seedBase(initialData: Record<string, unknown> = {}): { charA: string } {
-  writeOutlineFile(dir, seedOutlineTree());
+    ]),
+  );
   const charA = createEntity(db, { type: "character", name: "阿强", data: initialData });
   return { charA: charA.id };
 }
@@ -68,13 +59,7 @@ function addDelta(nodeId: string, targetId: string, changes: DeltaChange[], desc
   insertDelta(db, { nodeId, targetType: "character", targetId, changes, description });
 }
 
-function softDeleteNode(nodeId: string): void {
-  const tree = readOutlineFile(dir);
-  const node = findOutlineNode(tree, nodeId)!;
-  node.deleted = true;
-  node.deleted_at = T0;
-  writeOutlineFile(dir, tree);
-}
+const softDeleteNode = (nodeId: string) => softDeleteOutlineNode({ dir, nodeId, now: T0 });
 
 describe("computeState 章序前缀累积", () => {
   it("跨章累积：ch-1 与 ch-2 各一 delta，在 at_node=ch-2 下场景全部生效（跨章 update 依赖证明按章序应用）", () => {
@@ -121,26 +106,19 @@ function countPreparedStatements(db: Db, fn: () => void): number {
 }
 
 function treeWithChapters(count: number): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: Array.from({ length: count }, (_, i) => ({
-          id: `ch-${i + 1}`,
-          type: "chapter" as const,
-          title: `第${i + 1}章`,
-          updated_at: T0,
-          children: [{ id: `sc-x${i + 1}`, type: "scene" as const, title: `场景${i + 1}`, updated_at: T0 }],
-        })),
-      },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: Array.from({ length: count }, (_, i) => ({
+        id: `ch-${i + 1}`,
+        type: "chapter",
+        title: `第${i + 1}章`,
+        children: [{ id: `sc-x${i + 1}`, type: "scene", title: `场景${i + 1}` }],
+      })),
+    },
+  ]);
 }
 
 function openScratchProject(subdir: string, chapters: number, deltasPerChapter: number): {

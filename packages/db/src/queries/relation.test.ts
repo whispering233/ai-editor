@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { type Db } from "../connection.js";
-import { tempDb } from "../test-support/index.js";
+import { outlineSeed, softDeleteOutlineNode, tempDb } from "../test-support/index.js";
 import { createEntity, softDeleteEntity } from "./entity.js";
 import {
   createRelation,
@@ -15,7 +15,7 @@ import {
   updateRelationMetadata,
   wouldCreateSettingCycle,
 } from "./relation.js";
-import { findOutlineNode, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
+import { readOutlineFile, writeOutlineFile } from "../storage/outline.js";
 
 const temp = tempDb("ai-editor-db-relation-");
 let dir: string;
@@ -29,28 +29,21 @@ beforeEach(() => {
 const T0 = "2026-08-01T10:00:00Z";
 
 function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: T0 }],
-          },
-        ],
-      },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        {
+          id: "ch-1",
+          type: "chapter",
+          title: "第一章",
+          children: [{ id: "sc-1", type: "scene", title: "场景一" }],
+        },
+      ],
+    },
+  ]);
 }
 
 function seedBase(): { charA: string; charB: string } {
@@ -439,14 +432,6 @@ describe("listDanglingRelations（工具 find_orphan_elements 下沉）", () => 
     return { id };
   }
 
-  function softDeleteNode(nodeId: string): void {
-    const tree = readOutlineFile(dir);
-    const node = findOutlineNode(tree, nodeId)!;
-    node.deleted = true;
-    node.deleted_at = T0;
-    writeOutlineFile(dir, tree);
-  }
-
   it("正常关系（端点健在）不列入；端点物理删除 → source/target_missing", () => {
     const { charA, charB } = seedBase();
     createRelation(db, { sourceType: "character", sourceId: charA, targetType: "character", targetId: charB, relationType: "ally" }, dir);
@@ -469,7 +454,7 @@ describe("listDanglingRelations（工具 find_orphan_elements 下沉）", () => 
     const selfSoft = insertRelationRaw(db, { sourceType: "character", sourceId: charA, targetType: "outline_node", targetId: "sc-2", relationType: "appears_in" });
 
     db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, charB);
-    softDeleteNode("sc-1");
+    softDeleteOutlineNode({ dir, nodeId: "sc-1", now: T0 });
     db.prepare("UPDATE relation_records SET deleted_at = ? WHERE id = ?").run(T0, selfSoft.id);
 
     const dangling = listDanglingRelations(db, dir);

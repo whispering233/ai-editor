@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { OutlineFileNode, OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { SCHEMA_VERSION } from "../schema.js";
-import { tempDb } from "../test-support/index.js";
+import { outlineSeed, tempDb } from "../test-support/index.js";
 import {
   findOutlineNode,
   getOutlinePathIds,
@@ -25,33 +25,26 @@ beforeEach(() => {
 const T0 = "2026-08-01T10:00:00Z";
 
 function makeTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [
-              { id: "sc-1", type: "scene", title: "灵根测试", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "拜入山门", updated_at: T0 },
-            ],
-          },
-          { id: "ch-2", type: "chapter", title: "第二章", updated_at: T0, children: [] },
-        ],
-      },
-      { id: "vol-2", type: "volume", title: "第二卷", updated_at: T0 },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        {
+          id: "ch-1",
+          type: "chapter",
+          title: "第一章",
+          children: [
+            { id: "sc-1", type: "scene", title: "灵根测试" },
+            { id: "sc-2", type: "scene", title: "拜入山门" },
+          ],
+        },
+        { id: "ch-2", type: "chapter", title: "第二章", children: [] },
+      ],
+    },
+    { id: "vol-2", type: "volume", title: "第二卷" },
+  ]);
 }
 
 function allUpdatedAt(tree: OutlineFileTree): Record<string, string> {

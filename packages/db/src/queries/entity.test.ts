@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { DICTIONARY_ENTITY_TYPES, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { type Db } from "../connection.js";
 import { writeOutlineFile } from "../storage/outline.js";
-import { tempDb } from "../test-support/index.js";
+import { outlineSeed, seedDeltaRow, seedRelationRow, tempDb } from "../test-support/index.js";
 import { upsertDocument } from "./document.js";
 import { createRelation, listSettingHierarchyEdges, RelationError } from "./relation.js";
 import { deriveChapterOrder } from "./outline-ops.js";
@@ -37,17 +37,8 @@ beforeEach(() => {
   db = temp.open();
 });
 
-function seedDelta(targetId: string): void {
-  db.prepare(
-    'INSERT INTO delta_records (id, node_id, target_type, target_id, changes, description, "order", created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run(`delta-${targetId}`, "sc-1", "character", targetId, "[]", "测试", 1, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
-}
-
-function seedRelation(targetId: string): void {
-  db.prepare(
-    "INSERT INTO relation_records (id, source_type, source_id, target_type, target_id, relation_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  ).run(`rel-${targetId}`, "character", "char-seed", "hook", targetId, "involves", "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
-}
+const seedDelta = (targetId: string) => seedDeltaRow(db, { targetId });
+const seedRelation = (targetId: string) => seedRelationRow(db, { targetId });
 
 describe("createEntity", () => {
   it("id 前缀按类型（char-/set-/loc-/hook-/ev-），时间戳为应用层 ISO", () => {
@@ -1124,30 +1115,23 @@ describe("listEntities reference 摘要（content_text 投影）", () => {
 const T0 = "2026-11-01T00:00:00Z";
 
 function seedOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          { id: "ch-1", type: "chapter", title: "第一章", updated_at: T0, children: [] },
-          { id: "ch-2", type: "chapter", title: "第二章", updated_at: T0, children: [] },
-        ],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "第二卷",
-        updated_at: T0,
-        children: [{ id: "ch-3", type: "chapter", title: "第三章", updated_at: T0, children: [] }],
-      },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        { id: "ch-1", type: "chapter", title: "第一章", children: [] },
+        { id: "ch-2", type: "chapter", title: "第二章", children: [] },
+      ],
+    },
+    {
+      id: "vol-2",
+      type: "volume",
+      title: "第二卷",
+      children: [{ id: "ch-3", type: "chapter", title: "第三章", children: [] }],
+    },
+  ]);
 }
 
 function writeChapter(chapterId: string, text: string): void {

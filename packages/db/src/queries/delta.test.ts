@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { join } from "node:path";
 
-import type { DeltaChange, OutlineFileTree } from "@whispering233/ai-editor-shared";
+import type { DeltaChange } from "@whispering233/ai-editor-shared";
 import { type Db } from "../connection.js";
-import { tempDb } from "../test-support/index.js";
+import { outlineSeed, softDeleteOutlineNode, tempDb } from "../test-support/index.js";
 import { createEntity } from "./entity.js";
 import { insertDelta, getDeltaRow, listDanglingDeltas, listDeltasByNode, listDeltasByNodes, listDeltasByTarget } from "./delta.js";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
@@ -19,36 +19,28 @@ beforeEach(() => {
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
+function seedBase(): { charA: string } {
+  writeOutlineFile(
+    dir,
+    outlineSeed(T0, [
       {
         id: "vol-1",
         type: "volume",
         title: "第一卷",
-        updated_at: T0,
         children: [
           {
             id: "ch-1",
             type: "chapter",
             title: "第一章",
-            updated_at: T0,
             children: [
-              { id: "sc-1", type: "scene", title: "场景一", updated_at: T0 },
-              { id: "sc-2", type: "scene", title: "场景二", updated_at: T0 },
+              { id: "sc-1", type: "scene", title: "场景一" },
+              { id: "sc-2", type: "scene", title: "场景二" },
             ],
           },
         ],
       },
-    ],
-  };
-}
-
-function seedBase(): { charA: string } {
-  writeOutlineFile(dir, seedOutlineTree());
+    ]),
+  );
   const charA = createEntity(db, { type: "character", name: "阿强" });
   return { charA: charA.id };
 }
@@ -57,13 +49,7 @@ function change(field: string, from: string, to: string): DeltaChange[] {
   return [{ field, op: "update", from, to }];
 }
 
-function softDeleteScene(sceneId: string): void {
-  const tree = readOutlineFile(dir);
-  const sc = findOutlineNode(tree, sceneId)!;
-  sc.deleted = true;
-  sc.deleted_at = T0;
-  writeOutlineFile(dir, tree);
-}
+const softDeleteScene = (sceneId: string) => softDeleteOutlineNode({ dir, nodeId: sceneId, now: T0 });
 
 describe("insertDelta", () => {
   it("order 全局单调递增：连续插入（不同 node/target）为 1、2；同节点内也递增", () => {

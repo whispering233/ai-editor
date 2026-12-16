@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, type Db } from "../connection";
-import { entityCount, tableNames, tempDb } from "../test-support/index";
+import { entityCount, outlineSeed, tableNames, tempDb } from "../test-support/index";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema";
 import migration009 from "../migrations/009_decompose.js";
 import migration010 from "../migrations/010_decompose_concurrency.js";
@@ -17,22 +17,14 @@ let dbPath: string;
 let db: Db;
 
 function oldTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: 1,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [
-          { id: "ch-1", type: "chapter", title: "第一章", updated_at: "2026-08-01T10:00:00Z", children: [] },
-        ],
-      },
-    ],
-  };
+  return outlineSeed("2026-08-01T10:00:00Z", [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [{ id: "ch-1", type: "chapter", title: "第一章", children: [] }],
+    },
+  ]);
 }
 
 function insertOldEntity(d: Db, id: string): void {

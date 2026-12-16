@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { type Db } from "../connection.js";
-import { tempDb } from "../test-support/index.js";
+import { seedDeltaRow, seedRelationRow, tempDb } from "../test-support/index.js";
 import { createEntity, softDeleteEntity } from "./entity.js";
 import { cascadePurge, cascadeRestore, listDeletedEntities, purgeEntity, restoreEntity } from "./trash.js";
 
@@ -16,29 +16,12 @@ const T1 = "2026-08-01T00:00:00Z";
 const T2 = "2026-08-02T00:00:00Z";
 const T3 = "2026-08-03T00:00:00Z";
 
-function seedDelta(targetId: string): void {
-  db.prepare(
-    'INSERT INTO delta_records (id, node_id, target_type, target_id, changes, description, "order", created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run(`delta-${targetId}`, "sc-1", "character", targetId, "[]", "测试", 1, T1, T1);
-}
-
-function seedRelation(targetId: string): void {
-  db.prepare(
-    "INSERT INTO relation_records (id, source_type, source_id, target_type, target_id, relation_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  ).run(`rel-${targetId}`, "character", "char-seed", "hook", targetId, "involves", T1, T1);
-}
-
-function seedRelationBetween(relId: string, sourceId: string, targetId: string): void {
-  db.prepare(
-    "INSERT INTO relation_records (id, source_type, source_id, target_type, target_id, relation_type, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-  ).run(relId, "character", sourceId, "hook", targetId, "involves", T1, T1);
-}
-
-function seedDeltaForNode(nodeId: string): void {
-  db.prepare(
-    'INSERT INTO delta_records (id, node_id, target_type, target_id, changes, description, "order", created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run(`delta-${nodeId}`, nodeId, "character", "char-seed", "[]", "测试", 1, T1, T1);
-}
+const seedDelta = (targetId: string) => seedDeltaRow(db, { targetId, time: T1 });
+const seedRelation = (targetId: string) => seedRelationRow(db, { targetId, time: T1 });
+const seedRelationBetween = (relId: string, sourceId: string, targetId: string) =>
+  seedRelationRow(db, { targetId, id: relId, sourceId, time: T1 });
+const seedDeltaForNode = (nodeId: string) =>
+  seedDeltaRow(db, { targetId: "char-seed", id: `delta-${nodeId}`, nodeId, time: T1 });
 
 describe("listDeletedEntities（GET /api/v1/trash entities 侧）", () => {
   it("只含软删实体，按 deleted_at 倒序，字段 { id, type, name, deletedAt }", () => {

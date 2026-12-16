@@ -10,6 +10,20 @@ import { loadEntityEndpoints } from "./entity-endpoints.js";
 
 const ENTITY_TARGET_TYPES = ["character", "setting", "location", "hook", "event"] as const;
 
+const isEntityTarget = (type: unknown): boolean =>
+  typeof type === "string" && (ENTITY_TARGET_TYPES as readonly string[]).includes(type);
+
+function loadTargetEndpoints(db: Db, rows: Array<Record<string, unknown>>) {
+  const entityIds = [
+    ...new Set(
+      rows
+        .filter((r) => isEntityTarget(r.target_type))
+        .map((r) => r.target_id as string),
+    ),
+  ];
+  return loadEntityEndpoints(db, entityIds);
+}
+
 function rowToDeltaRow(row: Record<string, unknown>): DeltaRow {
   return {
     id: row.id as string,
@@ -76,14 +90,7 @@ export function insertDelta(db: Db, input: InsertDeltaInput): DeltaRow {
 }
 
 function filterVisibleDeltas(db: Db, rows: Array<Record<string, unknown>>, tree: OutlineFileTree): DeltaRecord[] {
-  const entityIds = [
-    ...new Set(
-      rows
-        .filter((r) => (ENTITY_TARGET_TYPES as readonly string[]).includes(r.target_type as string))
-        .map((r) => r.target_id as string),
-    ),
-  ];
-  const entityEndpoints = loadEntityEndpoints(db, entityIds);
+  const entityEndpoints = loadTargetEndpoints(db, rows);
 
   const records: DeltaRecord[] = [];
   for (const raw of rows) {
@@ -92,7 +99,7 @@ function filterVisibleDeltas(db: Db, rows: Array<Record<string, unknown>>, tree:
     if (trigger === undefined || trigger.deleted === true) continue;
     let targetSoftDeleted: boolean;
     let targetName: string | undefined;
-    if ((ENTITY_TARGET_TYPES as readonly string[]).includes(row.target_type)) {
+    if (isEntityTarget(row.target_type)) {
       const endpoint = entityEndpoints.get(row.target_id);
       targetSoftDeleted = endpoint !== undefined && endpoint.deletedAt !== null;
       targetName = endpoint?.name;
@@ -194,14 +201,7 @@ export function listDanglingDeltas(db: Db, outlineDir: string): DanglingDeltaInf
   if (rows.length === 0) return [];
 
   const tree = readOutlineFile(outlineDir);
-  const entityIds = [
-    ...new Set(
-      rows
-        .filter((r) => (ENTITY_TARGET_TYPES as readonly string[]).includes(r.target_type as string))
-        .map((r) => r.target_id as string),
-    ),
-  ];
-  const entityEndpoints = loadEntityEndpoints(db, entityIds);
+  const entityEndpoints = loadTargetEndpoints(db, rows);
 
   const out: DanglingDeltaInfo[] = [];
   for (const raw of rows) {
@@ -216,7 +216,7 @@ export function listDanglingDeltas(db: Db, outlineDir: string): DanglingDeltaInf
       continue;
     }
     let targetState: "ok" | "missing" | "deleted";
-    if ((ENTITY_TARGET_TYPES as readonly string[]).includes(row.target_type)) {
+    if (isEntityTarget(row.target_type)) {
       const endpoint = entityEndpoints.get(row.target_id);
       targetState = endpoint === undefined ? "missing" : endpoint.deletedAt !== null ? "deleted" : "ok";
     } else {
