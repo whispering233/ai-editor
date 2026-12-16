@@ -98,9 +98,7 @@ async function apiFetchInner<T>(path: string, options: ApiFetchOptions = {}): Pr
   throw new ApiError(CLIENT_NETWORK_ERROR, `非预期响应（HTTP ${res.status}）`);
 }
 
-export function getProjectConfig(): Promise<ProjectConfig> {
-  return apiFetch<ProjectConfig>("/project/config");
-}
+export const getProjectConfig = (): Promise<ProjectConfig> => apiFetch<ProjectConfig>("/project/config");
 
 export interface UpdateProjectConfigBody {
   name?: string;
@@ -117,32 +115,22 @@ export interface UpdateProjectConfigRes {
   updated: true;
 }
 
-export function updateProjectConfig(
-  patch: UpdateProjectConfigBody,
-): Promise<UpdateProjectConfigRes> {
-  return apiFetch<UpdateProjectConfigRes>("/project/config", { method: "PUT", body: patch });
-}
+export const updateProjectConfig = (patch: UpdateProjectConfigBody): Promise<UpdateProjectConfigRes> => apiFetch<UpdateProjectConfigRes>("/project/config", { method: "PUT", body: patch });
 
 export type ProjectAgentsRes = ProjectAgents;
 
-export function getProjectAgents(): Promise<ProjectAgentsRes> {
-  return apiFetch<ProjectAgentsRes>("/project/agents");
-}
+export const getProjectAgents = (): Promise<ProjectAgentsRes> => apiFetch<ProjectAgentsRes>("/project/agents");
 
 export interface SaveProjectAgentsRes {
   saved: true;
   updatedAt: string;
 }
 
-export function saveProjectAgents(content: string): Promise<SaveProjectAgentsRes> {
-  return apiFetch<SaveProjectAgentsRes>("/project/agents", { method: "PUT", body: { content } });
-}
+export const saveProjectAgents = (content: string): Promise<SaveProjectAgentsRes> => apiFetch<SaveProjectAgentsRes>("/project/agents", { method: "PUT", body: { content } });
 
-export function getOutline(options: { withMetadata?: boolean } = {}): Promise<OutlineTree> {
-  return apiFetch<OutlineTree>("/outline", {
+export const getOutline = (options: { withMetadata?: boolean } = {}): Promise<OutlineTree> => apiFetch<OutlineTree>("/outline", {
     query: options.withMetadata === true ? { with_metadata: "true" } : {},
   });
-}
 
 export type OutlineNodeType = "volume" | "chapter" | "scene";
 
@@ -161,9 +149,7 @@ export interface CreateOutlineRes {
   updatedAt: string;
 }
 
-export function createOutlineNode(body: CreateOutlineBody): Promise<CreateOutlineRes> {
-  return apiFetch<CreateOutlineRes>("/outline", { method: "POST", body });
-}
+export const createOutlineNode = (body: CreateOutlineBody): Promise<CreateOutlineRes> => apiFetch<CreateOutlineRes>("/outline", { method: "POST", body });
 
 export interface UpdateOutlineBody {
   title?: string;
@@ -171,12 +157,7 @@ export interface UpdateOutlineBody {
   data?: Record<string, unknown>;
 }
 
-export function updateOutlineNode(
-  nodeId: string,
-  patch: UpdateOutlineBody,
-): Promise<{ updated: true }> {
-  return apiFetch<{ updated: true }>(`/outline/${nodeId}`, { method: "PUT", body: patch });
-}
+export const updateOutlineNode = (nodeId: string, patch: UpdateOutlineBody): Promise<{ updated: true }> => apiFetch<{ updated: true }>(`/outline/${nodeId}`, { method: "PUT", body: patch });
 
 export interface MoveOutlineBody {
   parent_id: string;
@@ -189,9 +170,7 @@ export interface MoveOutlineRes {
   newParentId: string;
 }
 
-export function moveOutlineNode(nodeId: string, body: MoveOutlineBody): Promise<MoveOutlineRes> {
-  return apiFetch<MoveOutlineRes>(`/outline/${nodeId}/move`, { method: "PUT", body });
-}
+export const moveOutlineNode = (nodeId: string, body: MoveOutlineBody): Promise<MoveOutlineRes> => apiFetch<MoveOutlineRes>(`/outline/${nodeId}/move`, { method: "PUT", body });
 
 export interface DeleteOutlineRes {
   deleted: true;
@@ -202,9 +181,7 @@ export interface DeleteOutlineRes {
   };
 }
 
-export function deleteOutlineNode(nodeId: string): Promise<DeleteOutlineRes> {
-  return apiFetch<DeleteOutlineRes>(`/outline/${nodeId}`, { method: "DELETE" });
-}
+export const deleteOutlineNode = (nodeId: string): Promise<DeleteOutlineRes> => apiFetch<DeleteOutlineRes>(`/outline/${nodeId}`, { method: "DELETE" });
 
 export interface ManuscriptRes {
   chapterNodeId: string;
@@ -213,9 +190,7 @@ export interface ManuscriptRes {
   charCount: number;
 }
 
-export function getManuscript(chapterNodeId: string): Promise<ManuscriptRes> {
-  return apiFetch<ManuscriptRes>(`/manuscript/${chapterNodeId}`);
-}
+export const getManuscript = (chapterNodeId: string): Promise<ManuscriptRes> => apiFetch<ManuscriptRes>(`/manuscript/${chapterNodeId}`);
 
 export interface ManuscriptTextRes {
   chapterNodeId: string;
@@ -223,12 +198,7 @@ export interface ManuscriptTextRes {
   charCount: number;
 }
 
-export function getManuscriptText(
-  chapterNodeId: string,
-  signal?: AbortSignal,
-): Promise<ManuscriptTextRes> {
-  return apiFetch<ManuscriptTextRes>(`/manuscript/${chapterNodeId}/text`, { signal });
-}
+export const getManuscriptText = (chapterNodeId: string, signal?: AbortSignal): Promise<ManuscriptTextRes> => apiFetch<ManuscriptTextRes>(`/manuscript/${chapterNodeId}/text`, { signal });
 
 export interface ExpectedHookItem {
   id: string;
@@ -240,9 +210,7 @@ export interface ExpectedHooksRes {
   items: ExpectedHookItem[];
 }
 
-export function getExpectedHooks(nodeId: string): Promise<ExpectedHooksRes> {
-  return apiFetch<ExpectedHooksRes>("/hook/expected", { query: { node_id: nodeId } });
-}
+export const getExpectedHooks = (nodeId: string): Promise<ExpectedHooksRes> => apiFetch<ExpectedHooksRes>("/hook/expected", { query: { node_id: nodeId } });
 
 export interface WrittenUnresolvedHookItem {
   id: string;
@@ -257,21 +225,13 @@ export interface WrittenUnresolvedHooksRes {
   items: WrittenUnresolvedHookItem[];
 }
 
-export function getWrittenUnresolvedHooks(): Promise<WrittenUnresolvedHooksRes> {
-  return apiFetch<WrittenUnresolvedHooksRes>("/hook/written-unresolved");
-}
+export const getWrittenUnresolvedHooks = (): Promise<WrittenUnresolvedHooksRes> => apiFetch<WrittenUnresolvedHooksRes>("/hook/written-unresolved");
 
-export function getWritingStats(): Promise<WritingStatsRes> {
-  return apiFetch<WritingStatsRes>("/writing-stats");
-}
+export const getWritingStats = (): Promise<WritingStatsRes> => apiFetch<WritingStatsRes>("/writing-stats");
 
-export function getDiagnosticsHealth(): Promise<DiagnosticsHealthRes> {
-  return apiFetch<DiagnosticsHealthRes>("/diagnostics/health");
-}
+export const getDiagnosticsHealth = (): Promise<DiagnosticsHealthRes> => apiFetch<DiagnosticsHealthRes>("/diagnostics/health");
 
-export function getTextAnalysis(body?: TextAnalysisReq): Promise<TextAnalysisRes> {
-  return apiFetch<TextAnalysisRes>("/analysis/text", { method: "POST", body });
-}
+export const getTextAnalysis = (body?: TextAnalysisReq): Promise<TextAnalysisRes> => apiFetch<TextAnalysisRes>("/analysis/text", { method: "POST", body });
 
 export interface SaveManuscriptRes {
   updated: true;
@@ -279,11 +239,7 @@ export interface SaveManuscriptRes {
   charCount: number;
 }
 
-export function saveManuscript(
-  chapterNodeId: string,
-  body: { content: string; baseUpdatedAt?: string; forceSnapshot?: boolean },
-): Promise<SaveManuscriptRes> {
-  return apiFetch<SaveManuscriptRes>(`/manuscript/${chapterNodeId}`, {
+export const saveManuscript = (chapterNodeId: string, body: { content: string; baseUpdatedAt?: string; forceSnapshot?: boolean }): Promise<SaveManuscriptRes> => apiFetch<SaveManuscriptRes>(`/manuscript/${chapterNodeId}`, {
     method: "PUT",
     body: {
       content: body.content,
@@ -291,7 +247,6 @@ export function saveManuscript(
       ...(body.forceSnapshot === true ? { force_snapshot: true } : {}),
     },
   });
-}
 
 export interface ChapterSnapshotSummary {
   seq: number;
@@ -303,30 +258,18 @@ export interface ChapterSnapshotsRes {
   snapshots: ChapterSnapshotSummary[];
 }
 
-export function listChapterSnapshots(chapterNodeId: string): Promise<ChapterSnapshotsRes> {
-  return apiFetch<ChapterSnapshotsRes>(`/manuscript/${chapterNodeId}/snapshots`);
-}
+export const listChapterSnapshots = (chapterNodeId: string): Promise<ChapterSnapshotsRes> => apiFetch<ChapterSnapshotsRes>(`/manuscript/${chapterNodeId}/snapshots`);
 
 export interface ChapterSnapshotDetail extends ChapterSnapshotSummary {
   content: string;
 }
 
-export function getChapterSnapshot(
-  chapterNodeId: string,
-  seq: number,
-): Promise<ChapterSnapshotDetail> {
-  return apiFetch<ChapterSnapshotDetail>(`/manuscript/${chapterNodeId}/snapshots/${seq}`);
-}
+export const getChapterSnapshot = (chapterNodeId: string, seq: number): Promise<ChapterSnapshotDetail> => apiFetch<ChapterSnapshotDetail>(`/manuscript/${chapterNodeId}/snapshots/${seq}`);
 
-export function restoreChapterSnapshot(
-  chapterNodeId: string,
-  snapshotId: number,
-): Promise<SaveManuscriptRes> {
-  return apiFetch<SaveManuscriptRes>(`/manuscript/${chapterNodeId}/restore`, {
+export const restoreChapterSnapshot = (chapterNodeId: string, snapshotId: number): Promise<SaveManuscriptRes> => apiFetch<SaveManuscriptRes>(`/manuscript/${chapterNodeId}/restore`, {
     method: "POST",
     body: { snapshot_id: snapshotId },
   });
-}
 
 export interface AnnotationItem {
   id: string;
@@ -345,17 +288,13 @@ export interface AnnotationListRes {
   counts: Record<AnnotationStatus, number>;
 }
 
-export function listAnnotations(chapterId: string): Promise<AnnotationListRes> {
-  return apiFetch<AnnotationListRes>(`/annotation?chapter_id=${encodeURIComponent(chapterId)}`);
-}
+export const listAnnotations = (chapterId: string): Promise<AnnotationListRes> => apiFetch<AnnotationListRes>(`/annotation?chapter_id=${encodeURIComponent(chapterId)}`);
 
-export function patchAnnotation(id: string, status: AnnotationStatus): Promise<{
+export const patchAnnotation = (id: string, status: AnnotationStatus): Promise<{
   id: string;
   status: AnnotationStatus;
   updatedAt: string;
-}> {
-  return apiFetch(`/annotation/${id}`, { method: "PATCH", body: { status } });
-}
+}> => apiFetch(`/annotation/${id}`, { method: "PATCH", body: { status } });
 
 export interface TrashEntity {
   id: string;
@@ -376,9 +315,7 @@ export interface TrashListRes {
   nodes: TrashOutlineNode[];
 }
 
-export function getTrashList(): Promise<TrashListRes> {
-  return apiFetch<TrashListRes>("/trash");
-}
+export const getTrashList = (): Promise<TrashListRes> => apiFetch<TrashListRes>("/trash");
 
 export interface RestoreTrashEntityRes {
   restored: true;
@@ -386,13 +323,9 @@ export interface RestoreTrashEntityRes {
   restoredDeltas: number;
 }
 
-export function restoreTrashEntity(type: EntityType, id: string): Promise<RestoreTrashEntityRes> {
-  return apiFetch<RestoreTrashEntityRes>(`/trash/entity/${type}/${id}/restore`, { method: "POST" });
-}
+export const restoreTrashEntity = (type: EntityType, id: string): Promise<RestoreTrashEntityRes> => apiFetch<RestoreTrashEntityRes>(`/trash/entity/${type}/${id}/restore`, { method: "POST" });
 
-export function purgeTrashEntity(type: EntityType, id: string): Promise<PurgeOutlineRes> {
-  return apiFetch<PurgeOutlineRes>(`/trash/entity/${type}/${id}`, { method: "DELETE" });
-}
+export const purgeTrashEntity = (type: EntityType, id: string): Promise<PurgeOutlineRes> => apiFetch<PurgeOutlineRes>(`/trash/entity/${type}/${id}`, { method: "DELETE" });
 
 export interface RestoreOutlineRes {
   restored: true;
@@ -401,21 +334,15 @@ export interface RestoreOutlineRes {
   restoredDeltas: number;
 }
 
-export function restoreOutlineNode(nodeId: string): Promise<RestoreOutlineRes> {
-  return apiFetch<RestoreOutlineRes>(`/trash/outline/${nodeId}/restore`, { method: "POST" });
-}
+export const restoreOutlineNode = (nodeId: string): Promise<RestoreOutlineRes> => apiFetch<RestoreOutlineRes>(`/trash/outline/${nodeId}/restore`, { method: "POST" });
 
 export interface PurgeOutlineRes {
   purged: true;
 }
 
-export function purgeOutlineNode(nodeId: string): Promise<PurgeOutlineRes> {
-  return apiFetch<PurgeOutlineRes>(`/trash/outline/${nodeId}`, { method: "DELETE" });
-}
+export const purgeOutlineNode = (nodeId: string): Promise<PurgeOutlineRes> => apiFetch<PurgeOutlineRes>(`/trash/outline/${nodeId}`, { method: "DELETE" });
 
-export function clearTrash(): Promise<TrashClearRes> {
-  return apiFetch<TrashClearRes>("/trash/clear", { method: "POST" });
-}
+export const clearTrash = (): Promise<TrashClearRes> => apiFetch<TrashClearRes>("/trash/clear", { method: "POST" });
 
 export interface ListEntitiesQuery {
   q?: string;
@@ -435,20 +362,13 @@ export interface EntityListRes {
   limit: number;
 }
 
-export function listEntities(
-  type: EntityType,
-  query: ListEntitiesQuery = {},
-): Promise<EntityListRes> {
-  return apiFetch<EntityListRes>(`/entity/${type}`, { query: query as ApiQuery });
-}
+export const listEntities = (type: EntityType, query: ListEntitiesQuery = {}): Promise<EntityListRes> => apiFetch<EntityListRes>(`/entity/${type}`, { query: query as ApiQuery });
 
 export interface EntityDirectoryRes {
   items: EntityDirectoryItem[];
 }
 
-export function getEntityDirectory(): Promise<EntityDirectoryRes> {
-  return apiFetch<EntityDirectoryRes>("/entity/directory");
-}
+export const getEntityDirectory = (): Promise<EntityDirectoryRes> => apiFetch<EntityDirectoryRes>("/entity/directory");
 
 export interface EntityDetailRes {
   id: string;
@@ -461,23 +381,16 @@ export interface EntityDetailRes {
   updatedAt: string;
 }
 
-export function getEntityDetail(type: EntityType, id: string): Promise<EntityDetailRes> {
-  return apiFetch<EntityDetailRes>(`/entity/${type}/${id}`);
-}
+export const getEntityDetail = (type: EntityType, id: string): Promise<EntityDetailRes> => apiFetch<EntityDetailRes>(`/entity/${type}/${id}`);
 
 export interface CharacterMentionsQuery {
   offset?: number;
   limit?: number;
 }
 
-export function listCharacterMentions(
-  id: string,
-  query: CharacterMentionsQuery = {},
-): Promise<CharacterMentionsRes> {
-  return apiFetch<CharacterMentionsRes>(`/entity/character/${id}/mentions`, {
+export const listCharacterMentions = (id: string, query: CharacterMentionsQuery = {}): Promise<CharacterMentionsRes> => apiFetch<CharacterMentionsRes>(`/entity/character/${id}/mentions`, {
     query: query as ApiQuery,
   });
-}
 
 export interface CreateEntityBody {
   name: string;
@@ -492,37 +405,27 @@ export interface CreateEntityRes {
   createdAt: string;
 }
 
-export function createEntity(type: EntityType, body: CreateEntityBody): Promise<CreateEntityRes> {
-  return apiFetch<CreateEntityRes>(`/entity/${type}`, { method: "POST", body });
-}
+export const createEntity = (type: EntityType, body: CreateEntityBody): Promise<CreateEntityRes> => apiFetch<CreateEntityRes>(`/entity/${type}`, { method: "POST", body });
 
 export interface UpdateEntityBody {
   name?: string;
   data?: Record<string, unknown>;
 }
 
-export function updateEntity(
-  type: EntityType,
-  id: string,
-  patch: UpdateEntityBody,
-): Promise<{ id: string; updated: true }> {
-  return apiFetch<{ id: string; updated: true }>(`/entity/${type}/${id}`, {
+export const updateEntity = (type: EntityType, id: string, patch: UpdateEntityBody): Promise<{ id: string; updated: true }> => apiFetch<{ id: string; updated: true }>(`/entity/${type}/${id}`, {
     method: "PUT",
     body: patch,
   });
-}
 
 export interface MoveSettingBody {
   parentId: string | null;
   order?: number;
 }
 
-export function moveSetting(id: string, body: MoveSettingBody): Promise<{ moved: true }> {
-  return apiFetch<{ moved: true }>(`/entity/setting/${id}/move`, {
+export const moveSetting = (id: string, body: MoveSettingBody): Promise<{ moved: true }> => apiFetch<{ moved: true }>(`/entity/setting/${id}/move`, {
     method: "PUT",
     body: { parent_id: body.parentId, ...(body.order !== undefined ? { order: body.order } : {}) },
   });
-}
 
 export interface DeleteEntityRes {
   deleted: true;
@@ -532,9 +435,7 @@ export interface DeleteEntityRes {
   };
 }
 
-export function deleteEntity(type: EntityType, id: string): Promise<DeleteEntityRes> {
-  return apiFetch<DeleteEntityRes>(`/entity/${type}/${id}`, { method: "DELETE" });
-}
+export const deleteEntity = (type: EntityType, id: string): Promise<DeleteEntityRes> => apiFetch<DeleteEntityRes>(`/entity/${type}/${id}`, { method: "DELETE" });
 
 export interface MoveEventBody {
   order: number;
@@ -544,22 +445,16 @@ export interface MoveEventRes {
   moved: true;
 }
 
-export function moveEntityEvent(id: string, body: MoveEventBody): Promise<MoveEventRes> {
-  return apiFetch<MoveEventRes>(`/entity/event/${id}/move`, { method: "PUT", body });
-}
+export const moveEntityEvent = (id: string, body: MoveEventBody): Promise<MoveEventRes> => apiFetch<MoveEventRes>(`/entity/event/${id}/move`, { method: "PUT", body });
 
-export function moveEntityTimepoint(id: string, body: MoveEventBody): Promise<MoveEventRes> {
-  return apiFetch<MoveEventRes>(`/entity/timepoint/${id}/move`, { method: "PUT", body });
-}
+export const moveEntityTimepoint = (id: string, body: MoveEventBody): Promise<MoveEventRes> => apiFetch<MoveEventRes>(`/entity/timepoint/${id}/move`, { method: "PUT", body });
 
 export interface MoveEventToBody {
   timepoint_id: string | null;
   order: number;
 }
 
-export function moveEntityEventTo(id: string, body: MoveEventToBody): Promise<MoveEventRes> {
-  return apiFetch<MoveEventRes>(`/entity/event/${id}/move_to`, { method: "POST", body });
-}
+export const moveEntityEventTo = (id: string, body: MoveEventToBody): Promise<MoveEventRes> => apiFetch<MoveEventRes>(`/entity/event/${id}/move_to`, { method: "POST", body });
 
 export interface RelationSummaryItem {
   id: string;
@@ -591,8 +486,7 @@ export interface ListRelationsRes {
   }>;
 }
 
-export function listRelations(query: ListRelationsQuery): Promise<ListRelationsRes> {
-  return apiFetch<ListRelationsRes>("/relation", {
+export const listRelations = (query: ListRelationsQuery): Promise<ListRelationsRes> => apiFetch<ListRelationsRes>("/relation", {
     query: {
       source_type: query.source_type,
       source_id: query.source_id,
@@ -602,7 +496,6 @@ export function listRelations(query: ListRelationsQuery): Promise<ListRelationsR
       depth: query.depth,
     },
   });
-}
 
 export interface CreateRelationBody {
   source_type: string;
@@ -624,33 +517,22 @@ export interface CreateRelationRes {
   };
 }
 
-export function createRelation(body: CreateRelationBody): Promise<CreateRelationRes> {
-  return apiFetch<CreateRelationRes>("/relation", { method: "POST", body });
-}
+export const createRelation = (body: CreateRelationBody): Promise<CreateRelationRes> => apiFetch<CreateRelationRes>("/relation", { method: "POST", body });
 
-export function deleteRelation(id: string): Promise<{ deleted: true }> {
-  return apiFetch<{ deleted: true }>(`/relation/${id}`, { method: "DELETE" });
-}
+export const deleteRelation = (id: string): Promise<{ deleted: true }> => apiFetch<{ deleted: true }>(`/relation/${id}`, { method: "DELETE" });
 
 export interface UpdateRelationMetaRes {
   updated: true;
 }
 
-export function updateRelationMeta(
-  id: string,
-  metadata: Record<string, unknown>,
-): Promise<UpdateRelationMetaRes> {
-  return apiFetch<UpdateRelationMetaRes>(`/relation/${id}`, { method: "PUT", body: { metadata } });
-}
+export const updateRelationMeta = (id: string, metadata: Record<string, unknown>): Promise<UpdateRelationMetaRes> => apiFetch<UpdateRelationMetaRes>(`/relation/${id}`, { method: "PUT", body: { metadata } });
 
 export interface DeltaByNodeRes {
   nodeId: string;
   deltas: DeltaRecord[];
 }
 
-export function getDeltasByNode(nodeId: string): Promise<DeltaByNodeRes> {
-  return apiFetch<DeltaByNodeRes>(`/delta/node/${nodeId}`);
-}
+export const getDeltasByNode = (nodeId: string): Promise<DeltaByNodeRes> => apiFetch<DeltaByNodeRes>(`/delta/node/${nodeId}`);
 
 export interface ComputeDeltaBody {
   target_type: string;
@@ -658,9 +540,7 @@ export interface ComputeDeltaBody {
   at_node_id: string;
 }
 
-export function computeDeltaState(body: ComputeDeltaBody): Promise<ComputeStateResult> {
-  return apiFetch<ComputeStateResult>("/delta/compute", { method: "POST", body });
-}
+export const computeDeltaState = (body: ComputeDeltaBody): Promise<ComputeStateResult> => apiFetch<ComputeStateResult>("/delta/compute", { method: "POST", body });
 
 export interface CreateDeltaBody {
   node_id: string;
@@ -675,15 +555,11 @@ export interface CreateDeltaRes {
   applied: DeltaRecord;
 }
 
-export function createDelta(body: CreateDeltaBody): Promise<CreateDeltaRes> {
-  return apiFetch<CreateDeltaRes>("/delta", { method: "POST", body });
-}
+export const createDelta = (body: CreateDeltaBody): Promise<CreateDeltaRes> => apiFetch<CreateDeltaRes>("/delta", { method: "POST", body });
 
 export type ProjectList = ProjectListRes;
 
-export function listProjects(): Promise<ProjectList> {
-  return apiFetch<ProjectList>("/project/list");
-}
+export const listProjects = (): Promise<ProjectList> => apiFetch<ProjectList>("/project/list");
 
 export interface CreateProjectBody {
   path: string;
@@ -701,15 +577,10 @@ export interface CreateProjectRes {
   created: true;
 }
 
-export function createProject(
-  path: string,
-  config?: CreateProjectBody["config"],
-): Promise<CreateProjectRes> {
-  return apiFetch<CreateProjectRes>("/project/create", {
+export const createProject = (path: string, config?: CreateProjectBody["config"]): Promise<CreateProjectRes> => apiFetch<CreateProjectRes>("/project/create", {
     method: "POST",
     body: { path, ...(config !== undefined ? { config } : {}) },
   });
-}
 
 export interface OpenProjectRes {
   id: string;
@@ -721,24 +592,19 @@ export interface OpenProjectRes {
   fromVersion?: number;
 }
 
-export function openProject(path: string): Promise<OpenProjectRes> {
-  return apiFetch<OpenProjectRes>("/project/open", { method: "POST", body: { path } });
-}
+export const openProject = (path: string): Promise<OpenProjectRes> => apiFetch<OpenProjectRes>("/project/open", { method: "POST", body: { path } });
 
 export interface CloseProjectRes {
   saved: true;
 }
 
-export function closeProject(): Promise<CloseProjectRes> {
-  return apiFetch<CloseProjectRes>("/project/close", { method: "POST" });
-}
+export const closeProject = (): Promise<CloseProjectRes> => apiFetch<CloseProjectRes>("/project/close", { method: "POST" });
 
-export function deleteProject(body: {
+export const deleteProject = (body: {
   path: string;
   force?: boolean;
   delete_remote?: boolean;
-}): Promise<ProjectDeleteRes> {
-  return apiFetch<ProjectDeleteRes>("/project/delete", {
+}): Promise<ProjectDeleteRes> => apiFetch<ProjectDeleteRes>("/project/delete", {
     method: "POST",
     body: {
       path: body.path,
@@ -746,7 +612,6 @@ export function deleteProject(body: {
       ...(body.delete_remote !== undefined ? { delete_remote: body.delete_remote } : {}),
     },
   });
-}
 
 export function parseContentDispositionFilename(
   header: string | null,
@@ -803,12 +668,10 @@ async function fetchDownload(
   throw new ApiError(CLIENT_NETWORK_ERROR, `非预期响应（HTTP ${res.status}）`);
 }
 
-export function exportProjectZip(): Promise<ExportDownloadRes> {
-  return fetchDownload("/project/export", {
+export const exportProjectZip = (): Promise<ExportDownloadRes> => fetchDownload("/project/export", {
     accept: ARCHIVE_CONTENT_TYPE,
     filenameFallback: "project.zip",
   });
-}
 
 export interface NovelExportRange {
   fromChapterId?: string;
@@ -823,12 +686,10 @@ export function novelRangeQuery(range: NovelExportRange | undefined): string {
   return parts.length === 0 ? "" : `?${parts.join("&")}`;
 }
 
-export function exportNovelZip(range?: NovelExportRange): Promise<ExportDownloadRes> {
-  return fetchDownload(`/project/export-novel${novelRangeQuery(range)}`, {
+export const exportNovelZip = (range?: NovelExportRange): Promise<ExportDownloadRes> => fetchDownload(`/project/export-novel${novelRangeQuery(range)}`, {
     accept: ARCHIVE_CONTENT_TYPE,
     filenameFallback: "project.zip",
   });
-}
 
 export function exportNovelTxt(layout: NovelTxtLayout, range?: NovelExportRange): Promise<ExportDownloadRes> {
   const extra = novelRangeQuery(range);
@@ -839,19 +700,15 @@ export function exportNovelTxt(layout: NovelTxtLayout, range?: NovelExportRange)
   });
 }
 
-export function exportNovelEpubZip(range?: NovelExportRange): Promise<ExportDownloadRes> {
-  return fetchDownload(`/project/export-novel-epub${novelRangeQuery(range)}`, {
+export const exportNovelEpubZip = (range?: NovelExportRange): Promise<ExportDownloadRes> => fetchDownload(`/project/export-novel-epub${novelRangeQuery(range)}`, {
     accept: ARCHIVE_CONTENT_TYPE,
     filenameFallback: "book.epub",
   });
-}
 
-export function exportNovelDocx(range?: NovelExportRange): Promise<ExportDownloadRes> {
-  return fetchDownload(`/project/export-novel-docx${novelRangeQuery(range)}`, {
+export const exportNovelDocx = (range?: NovelExportRange): Promise<ExportDownloadRes> => fetchDownload(`/project/export-novel-docx${novelRangeQuery(range)}`, {
     accept: DOCX_CONTENT_TYPE,
     filenameFallback: "book.docx",
   });
-}
 
 export type ImportProjectRes = ProjectImportRes;
 
@@ -868,20 +725,16 @@ export interface BackupsListRes {
   backups: BackupEntry[];
 }
 
-export function getProjectBackups(): Promise<BackupsListRes> {
-  return apiFetch<BackupsListRes>("/project/backups");
-}
+export const getProjectBackups = (): Promise<BackupsListRes> => apiFetch<BackupsListRes>("/project/backups");
 
 export interface CreateBackupRes {
   backup: BackupEntry;
 }
 
-export function createProjectBackup(name?: string): Promise<CreateBackupRes> {
-  return apiFetch<CreateBackupRes>("/project/backup", {
+export const createProjectBackup = (name?: string): Promise<CreateBackupRes> => apiFetch<CreateBackupRes>("/project/backup", {
     method: "POST",
     ...(name !== undefined ? { body: { name } } : {}),
   });
-}
 
 export interface RestoreBackupRes {
   restored: true;
@@ -891,12 +744,10 @@ export interface RestoreBackupRes {
   };
 }
 
-export function restoreProjectBackup(fileName: string): Promise<RestoreBackupRes> {
-  return apiFetch<RestoreBackupRes>("/project/backup/restore", {
+export const restoreProjectBackup = (fileName: string): Promise<RestoreBackupRes> => apiFetch<RestoreBackupRes>("/project/backup/restore", {
     method: "POST",
     body: { fileName },
   });
-}
 
 export interface RenameBackupRes {
   backup: BackupEntry;
@@ -916,9 +767,7 @@ export interface RenameProjectRes {
   name: string;
 }
 
-export function renameProject(name: string): Promise<RenameProjectRes> {
-  return apiFetch<RenameProjectRes>("/project/rename", { method: "POST", body: { name } });
-}
+export const renameProject = (name: string): Promise<RenameProjectRes> => apiFetch<RenameProjectRes>("/project/rename", { method: "POST", body: { name } });
 
 export interface LlmModelInfo {
   id: string;
@@ -946,9 +795,7 @@ export interface SettingsLlmConfig {
   providers: SettingsProviderInfo[];
 }
 
-export function getSettingsLlm(): Promise<SettingsLlmConfig> {
-  return apiFetch<SettingsLlmConfig>("/settings/llm");
-}
+export const getSettingsLlm = (): Promise<SettingsLlmConfig> => apiFetch<SettingsLlmConfig>("/settings/llm");
 
 export interface UpdateSettingsLlmBody {
   provider?: string;
@@ -961,9 +808,7 @@ export interface UpdateSettingsLlmRes {
   saved: true;
 }
 
-export function updateSettingsLlm(patch: UpdateSettingsLlmBody): Promise<UpdateSettingsLlmRes> {
-  return apiFetch<UpdateSettingsLlmRes>("/settings/llm", { method: "PUT", body: patch });
-}
+export const updateSettingsLlm = (patch: UpdateSettingsLlmBody): Promise<UpdateSettingsLlmRes> => apiFetch<UpdateSettingsLlmRes>("/settings/llm", { method: "PUT", body: patch });
 
 export interface ResolvedName {
   label: string;
@@ -976,17 +821,13 @@ export interface ResolveNamesRes {
   names: ResolvedNames;
 }
 
-export function resolveNames(ids: string[]): Promise<ResolveNamesRes> {
-  return apiFetch<ResolveNamesRes>("/names/resolve", { method: "POST", body: { ids } });
-}
+export const resolveNames = (ids: string[]): Promise<ResolveNamesRes> => apiFetch<ResolveNamesRes>("/names/resolve", { method: "POST", body: { ids } });
 
 export interface ChatSessionListRes {
   sessions: ChatSessionSummary[];
 }
 
-export function listSessions(): Promise<ChatSessionSummary[]> {
-  return apiFetch<ChatSessionListRes>("/chat/sessions").then((res) => res.sessions);
-}
+export const listSessions = (): Promise<ChatSessionSummary[]> => apiFetch<ChatSessionListRes>("/chat/sessions").then((res) => res.sessions);
 
 export type { ChatSessionMessage };
 
@@ -1017,25 +858,17 @@ export interface GetSessionThinkingRes {
   thinking: string;
 }
 
-export function getSessionThinking(
-  sessionId: string,
-  messageId: string,
-  blockIndex: number,
-): Promise<GetSessionThinkingRes> {
-  return apiFetch<GetSessionThinkingRes>(
+export const getSessionThinking = (sessionId: string, messageId: string, blockIndex: number): Promise<GetSessionThinkingRes> => apiFetch<GetSessionThinkingRes>(
     `/chat/sessions/${encodeURIComponent(sessionId)}/messages/${encodeURIComponent(messageId)}/thinking?blockIndex=${blockIndex}`,
   );
-}
 
 export interface DeleteChatSessionRes {
   deleted: true;
 }
 
-export function deleteChatSession(sessionId: string): Promise<DeleteChatSessionRes> {
-  return apiFetch<DeleteChatSessionRes>(`/chat/sessions/${encodeURIComponent(sessionId)}`, {
+export const deleteChatSession = (sessionId: string): Promise<DeleteChatSessionRes> => apiFetch<DeleteChatSessionRes>(`/chat/sessions/${encodeURIComponent(sessionId)}`, {
     method: "DELETE",
   });
-}
 
 export interface SendChatMessageBody {
   message: string;
@@ -1050,142 +883,94 @@ export interface ConfirmProposalRes {
   result: unknown;
 }
 
-export function confirmProposal(proposalId: string): Promise<ConfirmProposalRes> {
-  return apiFetch<ConfirmProposalRes>(`/proposal/${proposalId}/confirm`, { method: "POST" });
-}
+export const confirmProposal = (proposalId: string): Promise<ConfirmProposalRes> => apiFetch<ConfirmProposalRes>(`/proposal/${proposalId}/confirm`, { method: "POST" });
 
 export interface RejectProposalRes {
   rejected: true;
 }
 
-export function rejectProposal(proposalId: string): Promise<RejectProposalRes> {
-  return apiFetch<RejectProposalRes>(`/proposal/${proposalId}/reject`, { method: "POST" });
-}
+export const rejectProposal = (proposalId: string): Promise<RejectProposalRes> => apiFetch<RejectProposalRes>(`/proposal/${proposalId}/reject`, { method: "POST" });
 
-export function getCloudStatus(): Promise<CloudStatus> {
-  return apiFetch<CloudStatus>("/cloud/status");
-}
+export const getCloudStatus = (): Promise<CloudStatus> => apiFetch<CloudStatus>("/cloud/status");
 
-export function putCloudConfig(patch: {
+export const putCloudConfig = (patch: {
   url?: string;
   username?: string;
   password?: string;
   device?: string;
   autoPush?: boolean;
-}): Promise<CloudConfigPutResult> {
-  return apiFetch<CloudConfigPutResult>("/cloud/config", { method: "PUT", body: patch });
-}
+}): Promise<CloudConfigPutResult> => apiFetch<CloudConfigPutResult>("/cloud/config", { method: "PUT", body: patch });
 
-export function testCloudConnection(): Promise<CloudTestResult> {
-  return apiFetch<CloudTestResult>("/cloud/test", { method: "POST" });
-}
+export const testCloudConnection = (): Promise<CloudTestResult> => apiFetch<CloudTestResult>("/cloud/test", { method: "POST" });
 
-export function pullCloudBackup(options: { fileName?: string } = {}): Promise<CloudPullResult> {
-  return apiFetch<CloudPullResult>("/cloud/pull", {
+export const pullCloudBackup = (options: { fileName?: string } = {}): Promise<CloudPullResult> => apiFetch<CloudPullResult>("/cloud/pull", {
     method: "POST",
     body: { ...(options.fileName !== undefined ? { file_name: options.fileName } : {}) },
   });
-}
 
-export function pushCloudBackup(options: { fileName?: string; force?: boolean } = {}): Promise<CloudPushResult> {
-  return apiFetch<CloudPushResult>("/cloud/push", {
+export const pushCloudBackup = (options: { fileName?: string; force?: boolean } = {}): Promise<CloudPushResult> => apiFetch<CloudPushResult>("/cloud/push", {
     method: "POST",
     body: {
       ...(options.fileName !== undefined ? { file_name: options.fileName } : {}),
       ...(options.force !== undefined ? { force: options.force } : {}),
     },
   });
-}
 
-export function getCloudRemoteBooks(): Promise<CloudRemoteBooksResult> {
-  return apiFetch<CloudRemoteBooksResult>("/cloud/remote-books");
-}
+export const getCloudRemoteBooks = (): Promise<CloudRemoteBooksResult> => apiFetch<CloudRemoteBooksResult>("/cloud/remote-books");
 
-export function importCloudBook(options: {
+export const importCloudBook = (options: {
   dirName: string;
   fileName?: string;
-}): Promise<CloudImportBookResult> {
-  return apiFetch<CloudImportBookResult>("/cloud/import-book", {
+}): Promise<CloudImportBookResult> => apiFetch<CloudImportBookResult>("/cloud/import-book", {
     method: "POST",
     body: {
       dir_name: options.dirName,
       ...(options.fileName !== undefined ? { file_name: options.fileName } : {}),
     },
   });
-}
 
-export function getPracticeSamples(): Promise<PracticeSamplesRes> {
-  return apiFetch<PracticeSamplesRes>("/practice/samples");
-}
+export const getPracticeSamples = (): Promise<PracticeSamplesRes> => apiFetch<PracticeSamplesRes>("/practice/samples");
 
-export function createPracticeSample(body: {
+export const createPracticeSample = (body: {
   work_id?: string | null;
   excerpt_label?: string;
   text: string;
-}): Promise<PracticeSampleDetail> {
-  return apiFetch<PracticeSampleDetail>("/practice/samples", { method: "POST", body });
-}
+}): Promise<PracticeSampleDetail> => apiFetch<PracticeSampleDetail>("/practice/samples", { method: "POST", body });
 
-export function getPracticeSample(id: string): Promise<PracticeSampleDetail> {
-  return apiFetch<PracticeSampleDetail>(`/practice/samples/${id}`);
-}
+export const getPracticeSample = (id: string): Promise<PracticeSampleDetail> => apiFetch<PracticeSampleDetail>(`/practice/samples/${id}`);
 
-export function updatePracticeSampleDraft(id: string, draft: string): Promise<PracticeDraftPutRes> {
-  return apiFetch<PracticeDraftPutRes>(`/practice/samples/${id}`, { method: "PUT", body: { draft } });
-}
+export const updatePracticeSampleDraft = (id: string, draft: string): Promise<PracticeDraftPutRes> => apiFetch<PracticeDraftPutRes>(`/practice/samples/${id}`, { method: "PUT", body: { draft } });
 
-export function getPracticeStylePack(): Promise<PracticeStylePack> {
-  return apiFetch<PracticeStylePack>("/practice/style-pack");
-}
+export const getPracticeStylePack = (): Promise<PracticeStylePack> => apiFetch<PracticeStylePack>("/practice/style-pack");
 
-export function updatePracticeStylePack(content: string): Promise<PracticeStylePack> {
-  return apiFetch<PracticeStylePack>("/practice/style-pack", { method: "PUT", body: { content } });
-}
+export const updatePracticeStylePack = (content: string): Promise<PracticeStylePack> => apiFetch<PracticeStylePack>("/practice/style-pack", { method: "PUT", body: { content } });
 
-export function resetPracticeStylePack(): Promise<PracticeStylePack> {
-  return apiFetch<PracticeStylePack>("/practice/style-pack", { method: "DELETE" });
-}
+export const resetPracticeStylePack = (): Promise<PracticeStylePack> => apiFetch<PracticeStylePack>("/practice/style-pack", { method: "DELETE" });
 
-export function getPracticePieces(): Promise<PracticePiecesRes> {
-  return apiFetch<PracticePiecesRes>("/practice/free");
-}
+export const getPracticePieces = (): Promise<PracticePiecesRes> => apiFetch<PracticePiecesRes>("/practice/free");
 
-export function createPracticePiece(body: {
+export const createPracticePiece = (body: {
   topic_source: PracticeTopicSource;
   topic?: string;
   brief?: string;
-}): Promise<PracticePieceDetail> {
-  return apiFetch<PracticePieceDetail>("/practice/free", { method: "POST", body });
-}
+}): Promise<PracticePieceDetail> => apiFetch<PracticePieceDetail>("/practice/free", { method: "POST", body });
 
-export function getPracticePiece(id: string): Promise<PracticePieceDetail> {
-  return apiFetch<PracticePieceDetail>(`/practice/free/${id}`);
-}
+export const getPracticePiece = (id: string): Promise<PracticePieceDetail> => apiFetch<PracticePieceDetail>(`/practice/free/${id}`);
 
-export function updatePracticePieceDraft(id: string, draft: string): Promise<PracticeDraftPutRes> {
-  return apiFetch<PracticeDraftPutRes>(`/practice/free/${id}`, { method: "PUT", body: { draft } });
-}
+export const updatePracticePieceDraft = (id: string, draft: string): Promise<PracticeDraftPutRes> => apiFetch<PracticeDraftPutRes>(`/practice/free/${id}`, { method: "PUT", body: { draft } });
 
-export function deletePracticeSample(id: string): Promise<{ deleted: true }> {
-  return apiFetch<{ deleted: true }>(`/practice/samples/${id}`, { method: "DELETE" });
-}
+export const deletePracticeSample = (id: string): Promise<{ deleted: true }> => apiFetch<{ deleted: true }>(`/practice/samples/${id}`, { method: "DELETE" });
 
-export function deletePracticePiece(id: string): Promise<{ deleted: true }> {
-  return apiFetch<{ deleted: true }>(`/practice/free/${id}`, { method: "DELETE" });
-}
+export const deletePracticePiece = (id: string): Promise<{ deleted: true }> => apiFetch<{ deleted: true }>(`/practice/free/${id}`, { method: "DELETE" });
 
 export interface PiConfigDir {
   dir: string;
   defaultDir: string;
 }
 
-export function getPiConfigDir(): Promise<PiConfigDir> {
-  return apiFetch<PiConfigDir>("/settings/pi/dir");
-}
+export const getPiConfigDir = (): Promise<PiConfigDir> => apiFetch<PiConfigDir>("/settings/pi/dir");
 
-export function setPiConfigDir(dir: string): Promise<PiConfigDir> {
-  return apiFetch<PiConfigDir>("/settings/pi/dir", { method: "PUT", body: { dir } });
-}
+export const setPiConfigDir = (dir: string): Promise<PiConfigDir> => apiFetch<PiConfigDir>("/settings/pi/dir", { method: "PUT", body: { dir } });
 
 export interface ConfigFileText {
   name: ConfigFileName;
@@ -1193,9 +978,7 @@ export interface ConfigFileText {
   content: string;
 }
 
-export function getConfigFile(name: ConfigFileName): Promise<ConfigFileText> {
-  return apiFetch<ConfigFileText>(`/settings/config-file/${name}`);
-}
+export const getConfigFile = (name: ConfigFileName): Promise<ConfigFileText> => apiFetch<ConfigFileText>(`/settings/config-file/${name}`);
 
 export type PromptsFileStatus = "ok" | "missing" | "invalid";
 
@@ -1210,113 +993,62 @@ export interface ProjectPromptsPayload {
   legacy?: { prompts: Partial<Record<PromptKey, string>> };
 }
 
-export function getProjectPrompts(): Promise<ProjectPromptsPayload> {
-  return apiFetch<ProjectPromptsPayload>("/project/prompts");
-}
+export const getProjectPrompts = (): Promise<ProjectPromptsPayload> => apiFetch<ProjectPromptsPayload>("/project/prompts");
 
-export function saveProjectPrompts(body: {
+export const saveProjectPrompts = (body: {
   enabled: boolean;
   prompts: Partial<Record<PromptKey, string>>;
-}): Promise<ProjectPromptsPayload> {
-  return apiFetch<ProjectPromptsPayload>("/project/prompts", { method: "PUT", body });
-}
+}): Promise<ProjectPromptsPayload> => apiFetch<ProjectPromptsPayload>("/project/prompts", { method: "PUT", body });
 
-export function saveConfigFile(name: ConfigFileName, content: string): Promise<{ saved: true }> {
-  return apiFetch<{ saved: true }>(`/settings/config-file/${name}`, { method: "PUT", body: { content } });
-}
+export const saveConfigFile = (name: ConfigFileName, content: string): Promise<{ saved: true }> => apiFetch<{ saved: true }>(`/settings/config-file/${name}`, { method: "PUT", body: { content } });
 
-export function getContextSessions(): Promise<ContextSessionsRes> {
-  return apiFetch<ContextSessionsRes>("/context/sessions");
-}
+export const getContextSessions = (): Promise<ContextSessionsRes> => apiFetch<ContextSessionsRes>("/context/sessions");
 
-export function getContextReport(type: ContextSessionType, id: string): Promise<ContextReport> {
-  return apiFetch<ContextReport>(`/context/sessions/${type}/${encodeURIComponent(id)}`);
-}
+export const getContextReport = (type: ContextSessionType, id: string): Promise<ContextReport> => apiFetch<ContextReport>(`/context/sessions/${type}/${encodeURIComponent(id)}`);
 
-export function getContextText(
-  type: ContextSessionType,
-  id: string,
-  query: { kind: ContextTextKind; name?: string; key?: string },
-): Promise<ContextTextRes> {
-  return apiFetch<ContextTextRes>(`/context/sessions/${type}/${encodeURIComponent(id)}/text`, { query });
-}
+export const getContextText = (type: ContextSessionType, id: string, query: { kind: ContextTextKind; name?: string; key?: string }): Promise<ContextTextRes> => apiFetch<ContextTextRes>(`/context/sessions/${type}/${encodeURIComponent(id)}/text`, { query });
 
-export function getDeductionSessions(): Promise<DeductionSessionsRes> {
-  return apiFetch<DeductionSessionsRes>("/deduction/sessions");
-}
+export const getDeductionSessions = (): Promise<DeductionSessionsRes> => apiFetch<DeductionSessionsRes>("/deduction/sessions");
 
-export function createDeductionSession(body: {
+export const createDeductionSession = (body: {
   name: string;
   anchor: DeductionAnchor;
-}): Promise<DeductionSessionCreateRes> {
-  return apiFetch<DeductionSessionCreateRes>("/deduction/sessions", { method: "POST", body });
-}
+}): Promise<DeductionSessionCreateRes> => apiFetch<DeductionSessionCreateRes>("/deduction/sessions", { method: "POST", body });
 
-export function getDeductionSession(id: string): Promise<DeductionSessionDetailRes> {
-  return apiFetch<DeductionSessionDetailRes>(`/deduction/sessions/${id}`);
-}
+export const getDeductionSession = (id: string): Promise<DeductionSessionDetailRes> => apiFetch<DeductionSessionDetailRes>(`/deduction/sessions/${id}`);
 
-export function renameDeductionSession(
-  id: string,
-  name: string,
-): Promise<DeductionSessionPatchRes> {
-  return apiFetch<DeductionSessionPatchRes>(`/deduction/sessions/${id}`, {
+export const renameDeductionSession = (id: string, name: string): Promise<DeductionSessionPatchRes> => apiFetch<DeductionSessionPatchRes>(`/deduction/sessions/${id}`, {
     method: "PATCH",
     body: { name },
   });
-}
 
-export function deleteDeductionSession(id: string): Promise<{ deleted: true }> {
-  return apiFetch<{ deleted: true }>(`/deduction/sessions/${id}`, { method: "DELETE" });
-}
+export const deleteDeductionSession = (id: string): Promise<{ deleted: true }> => apiFetch<{ deleted: true }>(`/deduction/sessions/${id}`, { method: "DELETE" });
 
-export function selectDeductionCandidate(
-  id: string,
-  body: { round_id: string; candidate_id: string },
-): Promise<DeductionSelectRes> {
-  return apiFetch<DeductionSelectRes>(`/deduction/sessions/${id}/select`, {
+export const selectDeductionCandidate = (id: string, body: { round_id: string; candidate_id: string }): Promise<DeductionSelectRes> => apiFetch<DeductionSelectRes>(`/deduction/sessions/${id}/select`, {
     method: "POST",
     body,
   });
-}
 
-export function getDeductionDrafts(): Promise<DeductionDraftsRes> {
-  return apiFetch<DeductionDraftsRes>("/deduction/drafts");
-}
+export const getDeductionDrafts = (): Promise<DeductionDraftsRes> => apiFetch<DeductionDraftsRes>("/deduction/drafts");
 
-export function createDeductionDraft(body: {
+export const createDeductionDraft = (body: {
   session_id: string;
   candidate_id: string;
   name: string;
-}): Promise<DeductionDraftCreateRes> {
-  return apiFetch<DeductionDraftCreateRes>("/deduction/drafts", { method: "POST", body });
-}
+}): Promise<DeductionDraftCreateRes> => apiFetch<DeductionDraftCreateRes>("/deduction/drafts", { method: "POST", body });
 
-export function getDeductionDraft(id: string): Promise<DeductionDraftDetailRes> {
-  return apiFetch<DeductionDraftDetailRes>(`/deduction/drafts/${id}`);
-}
+export const getDeductionDraft = (id: string): Promise<DeductionDraftDetailRes> => apiFetch<DeductionDraftDetailRes>(`/deduction/drafts/${id}`);
 
-export function updateDeductionDraft(
-  id: string,
-  body: DeductionDraftPatchReq,
-): Promise<DeductionDraftPatchRes> {
-  return apiFetch<DeductionDraftPatchRes>(`/deduction/drafts/${id}`, {
+export const updateDeductionDraft = (id: string, body: DeductionDraftPatchReq): Promise<DeductionDraftPatchRes> => apiFetch<DeductionDraftPatchRes>(`/deduction/drafts/${id}`, {
     method: "PATCH",
     body,
   });
-}
 
-export function deleteDeductionDraft(id: string): Promise<{ deleted: true }> {
-  return apiFetch<{ deleted: true }>(`/deduction/drafts/${id}`, { method: "DELETE" });
-}
+export const deleteDeductionDraft = (id: string): Promise<{ deleted: true }> => apiFetch<{ deleted: true }>(`/deduction/drafts/${id}`, { method: "DELETE" });
 
-export function promoteDeductionDraft(id: string): Promise<DeductionPromoteRes> {
-  return apiFetch<DeductionPromoteRes>(`/deduction/drafts/${id}/promote`, {
+export const promoteDeductionDraft = (id: string): Promise<DeductionPromoteRes> => apiFetch<DeductionPromoteRes>(`/deduction/drafts/${id}/promote`, {
     method: "POST",
     body: {},
   });
-}
 
-export function searchAll(query: string, limit: number, signal?: AbortSignal): Promise<SearchRes> {
-  return apiFetch<SearchRes>("/search", { query: { q: query, limit }, signal });
-}
+export const searchAll = (query: string, limit: number, signal?: AbortSignal): Promise<SearchRes> => apiFetch<SearchRes>("/search", { query: { q: query, limit }, signal });
