@@ -1,18 +1,9 @@
-import { useState, type ReactElement, type ReactNode } from "react";
+import { cloneElement, useState, type ReactElement, type ReactNode } from "react";
 import { CommentOutlined, LinkOutlined } from "@ant-design/icons";
+import { Dropdown, type MenuProps } from "antd";
 import type { FocusContext } from "../../lib/focus";
 import { useChatStore } from "../../stores/chat";
 import { CreateRelationDialog, type RelationSource } from "./create-relation-dialog";
-import {
-  ContextMenuContent,
-  ContextMenuGroup,
-  ContextMenuItem,
-  ContextMenuLabel,
-  ContextMenuPortal,
-  ContextMenuRoot,
-  ContextMenuSeparator,
-  ContextMenuTrigger,
-} from "../ui/context-menu";
 
 export function RowContextMenu({
   focus,
@@ -25,7 +16,7 @@ export function RowContextMenu({
   focus: FocusContext;
   source: RelationSource;
   onCreated?: () => void;
-  extraItems?: ReactNode;
+  extraItems?: MenuProps["items"];
   trigger: ReactElement;
   children: ReactNode;
 }) {
@@ -38,31 +29,36 @@ export function RowContextMenu({
     requestFocusInput();
   }
 
+  const items: MenuProps["items"] = [
+    {
+      type: "group",
+      key: "source",
+      label: <span className="block max-w-40 truncate">{source.name}</span>,
+      children: [
+        {
+          key: "inject-focus",
+          icon: <CommentOutlined />,
+          label: "注入会话上下文",
+          onClick: handleInjectFocus,
+        },
+        {
+          key: "create-relation",
+          icon: <LinkOutlined />,
+          label: "建立关联",
+          onClick: () => setRelationOpen(true),
+        },
+      ],
+    },
+    ...(extraItems !== undefined ? [{ type: "divider" as const }, ...extraItems] : []),
+  ];
+
+  const triggerNode = children === undefined ? trigger : cloneElement(trigger, undefined, children);
+
   return (
-    <ContextMenuRoot>
-      <ContextMenuTrigger render={trigger}>{children}</ContextMenuTrigger>
-      <ContextMenuPortal>
-        <ContextMenuContent className="w-44">
-          <ContextMenuGroup>
-            <ContextMenuLabel className="max-w-40 truncate">{source.name}</ContextMenuLabel>
-          </ContextMenuGroup>
-          <ContextMenuSeparator />
-          <ContextMenuItem onClick={handleInjectFocus}>
-            <CommentOutlined className="text-sm" />
-            注入会话上下文
-          </ContextMenuItem>
-          <ContextMenuItem onClick={() => setRelationOpen(true)}>
-            <LinkOutlined className="text-sm" />
-            建立关联
-          </ContextMenuItem>
-          {extraItems !== undefined && (
-            <>
-              <ContextMenuSeparator />
-              {extraItems}
-            </>
-          )}
-        </ContextMenuContent>
-      </ContextMenuPortal>
+    <>
+      <Dropdown trigger={["contextMenu"]} menu={{ items }}>
+        {triggerNode}
+      </Dropdown>
       {relationOpen && (
         <CreateRelationDialog
           source={source}
@@ -70,6 +66,6 @@ export function RowContextMenu({
           onClose={() => setRelationOpen(false)}
         />
       )}
-    </ContextMenuRoot>
+    </>
   );
 }
