@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { Hono } from "hono";
-import { SCHEMA_VERSION, createEntity, softDeleteEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, softDeleteEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, writeChapterText, T1 } from "../test-support/index.js";
+import { createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, writeChapterText, T1 } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { searchRoutes } from "./search.js";
 
@@ -11,15 +11,10 @@ const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/search", routes: searchRoutes });
 
 function writeOutline(): void {
-  const tree: OutlineFileTree = {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      { id: "ch-1", type: "chapter", title: "初入宗门", updated_at: T1 },
-      { id: "ch-2", type: "chapter", title: "旧稿", updated_at: T1, deleted: true },
-    ],
-  };
+  const tree: OutlineFileTree = outlineSeed(T1, [
+    { id: "ch-1", type: "chapter", title: "初入宗门" },
+    { id: "ch-2", type: "chapter", title: "旧稿", deleted: true },
+  ]);
   writeOutlineFile(getCurrentProject()!.root, tree);
 }
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DeductionAnchor, DeductionParams, DeductionRound, DeductionSession, DeductionSessionDetailRes, DeductionSessionsRes, DeductionSelectRes, OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { SCHEMA_VERSION, createDeductionDraft, getDeductionSession, insertDeductionRound, listDeductionDrafts, listDeductionRounds } from "@whispering233/ai-editor-db";
+import { createDeductionDraft, getDeductionSession, insertDeductionRound, listDeductionDrafts, listDeductionRounds } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
-import { projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
+import { outlineSeed, projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
@@ -20,49 +20,40 @@ function params(chapterCount = 1): DeductionParams {
 }
 
 function novelOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          { id: "ch-1", type: "chapter", title: "第一章", updated_at: T0 },
-          { id: "ch-2", type: "chapter", title: "第二章", updated_at: T0 },
-          { id: "ch-3", type: "chapter", title: "第三章", updated_at: T0, deleted: true, deleted_at: T0 },
-        ],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "第二卷",
-        updated_at: T0,
-        deleted: true,
-        deleted_at: T0,
-        children: [{ id: "ch-9", type: "chapter", title: "第九章", updated_at: T0 }],
-      },
-      {
-        id: "vol-3",
-        type: "volume",
-        title: "第三卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-4",
-            type: "chapter",
-            title: "第四章",
-            updated_at: T0,
-            children: [{ id: "sc-1", type: "scene", title: "场景", updated_at: T0 }],
-          },
-        ],
-      },
-      { id: "vol-4", type: "volume", title: "第四卷", updated_at: T0, children: [] },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        { id: "ch-1", type: "chapter", title: "第一章" },
+        { id: "ch-2", type: "chapter", title: "第二章" },
+        { id: "ch-3", type: "chapter", title: "第三章", deleted: true, deletedAt: T0 },
+      ],
+    },
+    {
+      id: "vol-2",
+      type: "volume",
+      title: "第二卷",
+      deleted: true,
+      deletedAt: T0,
+      children: [{ id: "ch-9", type: "chapter", title: "第九章" }],
+    },
+    {
+      id: "vol-3",
+      type: "volume",
+      title: "第三卷",
+      children: [
+        {
+          id: "ch-4",
+          type: "chapter",
+          title: "第四章",
+          children: [{ id: "sc-1", type: "scene", title: "场景" }],
+        },
+      ],
+    },
+    { id: "vol-4", type: "volume", title: "第四卷", children: [] },
+  ]);
 }
 
 interface ApiResult<T> {

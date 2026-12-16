@@ -7,6 +7,7 @@ import {
   bootTestServer,
   createTestBook,
   HOST_HEADERS,
+  outlineSeed,
   projectCycle,
   sandboxHome,
   tempDirs,
@@ -18,20 +19,14 @@ sandboxHome();
 projectCycle();
 
 function outlineWithChapter(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [{ id: "ch-1", type: "chapter", title: "第一章", updated_at: T0, children: [] }],
-      },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [{ id: "ch-1", type: "chapter", title: "第一章", children: [] }],
+    },
+  ]);
 }
 
 async function seedWorkspace(kind: WorkspaceKind, seed: boolean): Promise<ServerHandle> {

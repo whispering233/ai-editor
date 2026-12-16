@@ -12,5 +12,6 @@ export { openBareProject, writeTestProject } from "./book.js";
 export { tempDirs } from "./temp.js";
 export { readSseFrames, waitFor } from "./sse.js";
 export { standardOutline, startNovelWorkspace, dbOf } from "./outline.js";
+export { outlineSeed, type OutlineSeedNode } from "./outline-seed.js";
 export { makeConfig, trySymlink, threeFileSha256, writeChapterText, T1 } from "./files.js";
 export { createFauxEnv, createFauxModel, type FauxEnv } from "./faux.js";

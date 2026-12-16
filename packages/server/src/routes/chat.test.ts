@@ -6,7 +6,7 @@ import { fauxAssistantMessage, fauxText, fauxThinking, fauxToolCall, getCurrentS
 import { ModelRuntime, SessionManager } from "@earendil-works/pi-coding-agent";
 import { createProjectRuntime, defaultProposalStore, openProjectSessionManager, readProjectSession, projectDeductionSessionsDir, SPEED_MIN_DURATION_MS, type Proposal, type SessionPurpose } from "@whispering233/ai-editor-agent";
 import type { DeductionToolContext } from "@whispering233/ai-editor-tools";
-import { createDeductionSession, createEntity, createPracticePiece, createPracticeSample, findOutlineNode, getPracticePiece, getPracticeSample, insertDeductionRound, readOutlineFile, readProjectFile, SCHEMA_VERSION, updatePracticePieceDraft, updatePracticeSampleDraft, upsertDocument, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
+import { createDeductionSession, createEntity, createPracticePiece, createPracticeSample, findOutlineNode, getPracticePiece, getPracticeSample, insertDeductionRound, readOutlineFile, readProjectFile, updatePracticePieceDraft, updatePracticeSampleDraft, upsertDocument, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
 import { AUTHOR_IDS, PRACTICE_OTHER_WORK_LABEL, resolveAuthor, resolveWork, type ChatSpeed, type ChatUsage, type DeductionParams, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import type { RuntimeFactory } from "../chat-runtime.js";
 import { closeProject, getCurrentProject, setCurrentProject, type ProjectContext } from "../project-context.js";
@@ -16,7 +16,7 @@ import { buildFocusText, FOCUS_CHAPTER_EXCERPT_CHARS } from "../chat-context.js"
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";
 
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, sandboxHome, tempDirs, createFauxEnv, readSseFrames, type FauxEnv, createFauxModel } from "../test-support/index.js";
+import { createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, sandboxHome, tempDirs, createFauxEnv, readSseFrames, type FauxEnv, createFauxModel } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import type { SseFrame } from "../test-support/sse.js";
 
@@ -38,31 +38,22 @@ function openProject(): ProjectContext {
 }
 
 function focusOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-08-01T10:00:00Z",
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: "2026-08-01T10:00:00Z",
-            children: [
-              { id: "sc-focus", type: "scene", title: "灵根测试失败", updated_at: "2026-08-01T10:00:00Z" },
-            ],
-          },
-          { id: "ch-2", type: "chapter", title: "第二章", updated_at: "2026-08-01T10:00:00Z" },
-        ],
-      },
-    ],
-  };
+  return outlineSeed("2026-08-01T10:00:00Z", [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        {
+          id: "ch-1",
+          type: "chapter",
+          title: "第一章",
+          children: [{ id: "sc-focus", type: "scene", title: "灵根测试失败" }],
+        },
+        { id: "ch-2", type: "chapter", title: "第二章" },
+      ],
+    },
+  ]);
 }
 
 type FauxStep = (
@@ -950,35 +941,27 @@ describe("POST /chat SSE 事件集与过滤", () => {
   });
 
   function deductionOutline(): OutlineFileTree {
-    const chapter = (id: string, title: string, summary?: string) => ({
-      id,
-      type: "chapter" as const,
-      title,
-      updated_at: "2026-08-01T10:00:00Z",
-      ...(summary === undefined ? {} : { summary }),
-      children: [],
-    });
-    return {
-      id: "root",
-      type: "root",
-      schema_version: SCHEMA_VERSION,
-      children: [
-        {
-          id: "vol-1",
-          type: "volume",
-          title: "第一卷",
-          updated_at: "2026-08-01T10:00:00Z",
-          children: [chapter("ch-1", "血夜"), chapter("ch-2", "晨曦", "摘要不该被注入"), chapter("ch-3", "归途")],
-        },
-        {
-          id: "vol-2",
-          type: "volume",
-          title: "第二卷",
-          updated_at: "2026-08-01T10:00:00Z",
-          children: [chapter("ch-4", "远行"), chapter("ch-5", "尾声")],
-        },
-      ],
-    };
+    return outlineSeed("2026-08-01T10:00:00Z", [
+      {
+        id: "vol-1",
+        type: "volume",
+        title: "第一卷",
+        children: [
+          { id: "ch-1", type: "chapter", title: "血夜", children: [] },
+          { id: "ch-2", type: "chapter", title: "晨曦", summary: "摘要不该被注入", children: [] },
+          { id: "ch-3", type: "chapter", title: "归途", children: [] },
+        ],
+      },
+      {
+        id: "vol-2",
+        type: "volume",
+        title: "第二卷",
+        children: [
+          { id: "ch-4", type: "chapter", title: "远行", children: [] },
+          { id: "ch-5", type: "chapter", title: "尾声", children: [] },
+        ],
+      },
+    ]);
   }
 
   function deductionProject(nodeIds: string[]): ProjectContext {

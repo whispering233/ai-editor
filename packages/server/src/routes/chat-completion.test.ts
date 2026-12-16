@@ -5,12 +5,12 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { fauxAssistantMessage, type TranscriptContext } from "@earendil-works/pi-ai";
 
 import { createProjectRuntime, openProjectSessionManager, type ProjectRuntime } from "@whispering233/ai-editor-agent";
-import { createEntity, SCHEMA_VERSION, upsertDocument, type OutlineFileTree } from "@whispering233/ai-editor-db";
+import { createEntity, upsertDocument, type OutlineFileTree } from "@whispering233/ai-editor-db";
 import { MAX_INLINE_SUGGESTION_CHARS, trimCompletionText } from "@whispering233/ai-editor-shared";
 import { CompletionStopGuard } from "../inline-completion.js";
 import type { RuntimeFactory } from "../chat-runtime.js";
 import type { ProjectContext } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, projectCycle, sandboxHome, createFauxEnv, waitFor, type FauxEnv } from "../test-support/index.js";
+import { createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, sandboxHome, createFauxEnv, waitFor, type FauxEnv } from "../test-support/index.js";
 import { createChatRoutes } from "./chat.js";
 
 const PLAN_TOKEN = "计划摘要标记";
@@ -50,30 +50,23 @@ function scriptedOnce(env: FauxEnv, reply: string): void {
 }
 
 function outlineFixture(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: "2026-12-01T10:00:00Z",
-        children: [
-          { id: "ch-1", type: "chapter", title: "第一章", updated_at: "2026-12-01T10:00:00Z" },
-          {
-            id: "ch-2",
-            type: "chapter",
-            title: "第二章",
-            updated_at: "2026-12-01T10:00:00Z",
-            summary: PLAN_TOKEN,
-            data: { result_summary: RESULT_TOKEN, function: "推进", tension: "中", tags: ["主线"] },
-          },
-        ],
-      },
-    ],
-  };
+  return outlineSeed("2026-12-01T10:00:00Z", [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        { id: "ch-1", type: "chapter", title: "第一章" },
+        {
+          id: "ch-2",
+          type: "chapter",
+          title: "第二章",
+          summary: PLAN_TOKEN,
+          data: { result_summary: RESULT_TOKEN, function: "推进", tension: "中", tags: ["主线"] },
+        },
+      ],
+    },
+  ]);
 }
 
 interface SseFrame {

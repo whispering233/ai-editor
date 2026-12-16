@@ -9,7 +9,7 @@ import { requireKind } from "../middleware/kind.js";
 import { KIND_GUARDED_MOUNTS } from "../mounts.js";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
 import { defaultProposalStore } from "@whispering233/ai-editor-agent";
-import { bootTestServer, createTestBook, HOST_HEADERS, JSON_HEADERS, readEnvelope, T0, projectCycle, sandboxHome, type TestEnvelope } from "../test-support/index.js";
+import { bootTestServer, createTestBook, HOST_HEADERS, JSON_HEADERS, outlineSeed, readEnvelope, T0, projectCycle, sandboxHome, type TestEnvelope } from "../test-support/index.js";
 
 const NOVEL_ONLY_MESSAGE = "该端点仅适用于小说工作区";
 
@@ -17,20 +17,14 @@ sandboxHome();
 projectCycle();
 
 function novelOutline(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "风起",
-        updated_at: T0,
-        children: [{ id: "ch-1", type: "chapter", title: "初见", updated_at: T0, children: [] }],
-      },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "风起",
+      children: [{ id: "ch-1", type: "chapter", title: "初见", children: [] }],
+    },
+  ]);
 }
 
 function emptyOutline(): OutlineFileTree {

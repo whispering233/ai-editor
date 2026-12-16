@@ -21,7 +21,7 @@ import {
 import { buildFocusText, deductionRoundText, resolveAnnotationReviewTarget } from "./chat-context.js";
 import { HttpError } from "./middleware/error.js";
 import { closeProject, initProject, type ProjectContext } from "./project-context.js";
-import { tempDirs } from "./test-support/index.js";
+import { outlineSeed, tempDirs } from "./test-support/index.js";
 
 const T0 = "2026-11-01T10:00:00Z";
 
@@ -31,35 +31,27 @@ const dirs = tempDirs();
 const openProjects: ProjectContext[] = [];
 
 function outline(): OutlineFileTree {
-  const chapter = (id: string, title: string, summary?: string) => ({
-    id,
-    type: "chapter" as const,
-    title,
-    updated_at: T0,
-    ...(summary === undefined ? {} : { summary }),
-    children: [],
-  });
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [chapter("ch-1", "血夜", "家破人亡"), chapter("ch-2", "晨曦", "入宗"), chapter("ch-3", "归途")],
-      },
-      {
-        id: "vol-2",
-        type: "volume",
-        title: "第二卷",
-        updated_at: T0,
-        children: [chapter("ch-4", "远行"), chapter("ch-5", "尾声")],
-      },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        { id: "ch-1", type: "chapter", title: "血夜", summary: "家破人亡", children: [] },
+        { id: "ch-2", type: "chapter", title: "晨曦", summary: "入宗", children: [] },
+        { id: "ch-3", type: "chapter", title: "归途", children: [] },
+      ],
+    },
+    {
+      id: "vol-2",
+      type: "volume",
+      title: "第二卷",
+      children: [
+        { id: "ch-4", type: "chapter", title: "远行", children: [] },
+        { id: "ch-5", type: "chapter", title: "尾声", children: [] },
+      ],
+    },
+  ]);
 }
 
 function openProjectWithOutline(tree: OutlineFileTree = outline()): ProjectContext {

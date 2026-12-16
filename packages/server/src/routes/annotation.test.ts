@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  SCHEMA_VERSION,
   insertAnnotation,
   listAnnotationsByChapter,
   writeOutlineFile,
 } from "@whispering233/ai-editor-db";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { getCurrentProject, setCurrentProject } from "../project-context.js";
-import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, projectCycle } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle } from "../test-support/index.js";
 import { annotationRoutes } from "./annotation.js";
 
 const T0 = "2026-12-01T10:00:00Z";
@@ -16,31 +15,24 @@ const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/annotation", routes: annotationRoutes });
 
 function outline(chapterDeleted = false): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            ...(chapterDeleted ? { deleted: true } : {}),
-            children: [
-              { id: "sc-1", type: "scene", title: "第一场", updated_at: T0, content_text: "正文" },
-            ],
-          },
-        ],
-      },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        {
+          id: "ch-1",
+          type: "chapter",
+          title: "第一章",
+          ...(chapterDeleted ? { deleted: true } : {}),
+          children: [
+            { id: "sc-1", type: "scene", title: "第一场", extra: { content_text: "正文" } },
+          ],
+        },
+      ],
+    },
+  ]);
 }
 
 function openProject(chapterDeleted = false): void {

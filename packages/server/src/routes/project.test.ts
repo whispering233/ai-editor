@@ -10,7 +10,7 @@ import { PROJECT_EXPORT_FILE_NAMES } from "@whispering233/ai-editor-shared/schem
 import { closeProject, getCurrentProject } from "../project-context.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
-import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs, makeConfig, trySymlink } from "../test-support/index.js";
+import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs, makeConfig, outlineSeed, trySymlink } from "../test-support/index.js";
 import { CASE_DIR, expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { setProjectRoot } from "../workspace.js";
 import { beginActiveStream, beginActiveChat } from "../chat-runtime.js";
@@ -75,29 +75,17 @@ function seedOldProject(dir: string): void {
 }
 
 function makeOutlineTree(): OutlineFileTree {
-  return {
-    id: "root",
-    type: "root",
-    schema_version: SCHEMA_VERSION,
-    children: [
-      {
-        id: "vol-1",
-        type: "volume",
-        title: "第一卷",
-        updated_at: T0,
-        children: [
-          {
-            id: "ch-1",
-            type: "chapter",
-            title: "第一章",
-            updated_at: T0,
-            children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: T0 }],
-          },
-          { id: "ch-2", type: "chapter", title: "已删章", updated_at: T0, deleted: true, deleted_at: T0 },
-        ],
-      },
-    ],
-  };
+  return outlineSeed(T0, [
+    {
+      id: "vol-1",
+      type: "volume",
+      title: "第一卷",
+      children: [
+        { id: "ch-1", type: "chapter", title: "第一章", children: [{ id: "sc-1", type: "scene", title: "场景一" }] },
+        { id: "ch-2", type: "chapter", title: "已删章", deleted: true, deletedAt: T0 },
+      ],
+    },
+  ]);
 }
 
 function initProjectDir(dir: string, config: ProjectFileConfig, outline: OutlineFileTree = makeOutlineTree()): void {
@@ -798,46 +786,27 @@ describe("GET/PUT /project/config", () => {
   });
 
   function deductionTree(): OutlineFileTree {
-    return {
-      id: "root",
-      type: "root",
-      schema_version: SCHEMA_VERSION,
-      children: [
-        {
-          id: "vol-1",
-          type: "volume",
-          title: "第一卷",
-          updated_at: T0,
-          children: [
-            {
-              id: "ch-1",
-              type: "chapter",
-              title: "第一章",
-              updated_at: T0,
-              children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: T0 }],
-            },
-            { id: "ch-2", type: "chapter", title: "第二章", updated_at: T0 },
-          ],
-        },
-        {
-          id: "vol-2",
-          type: "volume",
-          title: "第二卷",
-          updated_at: T0,
-          children: [{ id: "ch-3", type: "chapter", title: "第三章", updated_at: T0 }],
-        },
-        { id: "ch-9", type: "chapter", title: "已删章", updated_at: T0, deleted: true, deleted_at: T0 },
-        {
-          id: "vol-3",
-          type: "volume",
-          title: "软删卷",
-          updated_at: T0,
-          deleted: true,
-          deleted_at: T0,
-          children: [{ id: "ch-4", type: "chapter", title: "第四章", updated_at: T0 }],
-        },
-      ],
-    };
+    return outlineSeed(T0, [
+      {
+        id: "vol-1",
+        type: "volume",
+        title: "第一卷",
+        children: [
+          { id: "ch-1", type: "chapter", title: "第一章", children: [{ id: "sc-1", type: "scene", title: "场景一" }] },
+          { id: "ch-2", type: "chapter", title: "第二章" },
+        ],
+      },
+      { id: "vol-2", type: "volume", title: "第二卷", children: [{ id: "ch-3", type: "chapter", title: "第三章" }] },
+      { id: "ch-9", type: "chapter", title: "已删章", deleted: true, deletedAt: T0 },
+      {
+        id: "vol-3",
+        type: "volume",
+        title: "软删卷",
+        deleted: true,
+        deletedAt: T0,
+        children: [{ id: "ch-4", type: "chapter", title: "第四章" }],
+      },
+    ]);
   }
 
   async function openDeductionProject(dir: string): Promise<Hono> {
