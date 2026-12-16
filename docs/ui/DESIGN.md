@@ -520,7 +520,7 @@ components:
 
 ## Components
 
-分层原则：**能用 antd 组件的地方不造第二套**（按钮/输入框/卡片/空态/提示全部用 antd），自绘只保留 antd 语义不匹配的浮层（轻量 Popover）与业务组件。**受控弹窗已换芯 antd `Modal`（2026-11）**——`components/ui/dialog.tsx` 只保留 API 壳与几何钉子，焦点与叠层语义交给 antd，见 `dialog`。**行右键菜单已换芯 antd `Dropdown`（2026-12）**——不再保留自绘右键菜单浮层，见 `row-context-menu`。
+分层原则：**能用 antd 组件的地方不造第二套**（按钮/输入框/卡片/空态/提示/下拉与 Popover 全部用 antd），自绘只保留 antd 语义不匹配的浮层（如锚点为文本坐标的悬停卡）与业务组件。**受控弹窗已换芯 antd `Modal`（2026-11）**——`components/ui/dialog.tsx` 只保留 API 壳与几何钉子，焦点与叠层语义交给 antd，见 `dialog`。**行右键菜单已换芯 antd `Dropdown`（2026-12）**——不再保留自绘右键菜单浮层，见 `row-context-menu`。**Popover / 可搜索下拉已换芯 antd `Popover` / `Select`（2026-12）**——删除自绘 `searchable-select.tsx` / `parent-setting-select.tsx`，`popover.tsx` 只保留 antd `Popover` 的 Esc 关闭薄包装；本次迁移范围 = 上述三组件及其调用点（`setting-rail` / `EntityDetail` / `TimelineDetail`）。实测安装版 antd 6.6.2 不自带 Esc 关闭，由该薄包装补监听；其余既有直接用 antd `Popover` 的调用点不在本次迁移范围，沿用 antd 默认。空值/「全部」语义走 `allowClear` 或等价选项，异步搜索保留防抖与失败重试（Esc 口径见 `dialog`）。
 
 **描边与阴影的契约（prose 承载）**：DESIGN.md 规范的组件子 token 白名单只有 `backgroundColor/textColor/typography/rounded/padding/size/height/width`，`border`/`shadow` 写进 frontmatter 会被 lint 判为非法键——因此描边与阴影在这一节用文字定稿，也是实现时的唯一依据：
 
@@ -562,7 +562,7 @@ components:
 
 - **焦点陷阱**（`focusable.trap`）：浏览器实测 30 次 `Tab` 不出 `.ant-modal-wrap`（折返边界会有一帧落在 `body`，是 antd lock-focus 哨兵的正常行为）。
 - **关闭后焦点归还**在 antd 侧**不生效**：模态内容的聚焦早于它保存 `activeElement` 的 effect ⇒ 它存进 ref 的是模态内元素，关闭后焦点落回 `body`。因此本组件自己记——document 级 `focusin` 记住「最后一个在弹窗外获得焦点的元素」，在 `afterClose` **与卸载时各归还一次**（调用点有 `<Dialog open>` 常挂 与 `{open && <Dialog open>}` 两种形态，后者关闭 = 整棵子树卸载，不会触发 `afterClose`）。卸载路径带一道「本次实例真的打开过」的闸（`wasOpenRef`）：`<StrictMode>` 下常挂实例会挂载→卸载→再挂载跑一遍，没这道闸会在 dev 里每次挂载抢一次焦点；生产下切路由也会把焦点挪回壳里的导航。
-- **`Esc` 只关最顶层 —— 仅限 antd portal 栈内的浮层**（rc-dialog 的 `onEsc({ top })`：`@rc-component/dialog/es/DialogWrap.js` 把 `top` 交给 `@rc-component/portal` 的栈）。**自绘 `popover` 仍是自己的 `window` `keydown`**，而 `stopPropagation` 拦不住同一 target 上的其他监听 ⇒ **弹窗 + Popover 同时打开时，按一次 `Esc` 仍会关掉两个**。这是已知残留，收口前不得把本条目当成全局承诺。
+- **`Esc` 只关最顶层**：antd `Modal` 走 rc-dialog 的 `onEsc({ top })`（`@rc-component/dialog/es/DialogWrap.js` 把 `top` 交给 `@rc-component/portal` 的栈）；迁移后的 Popover / 可搜索下拉由 `popover.tsx` 薄包装补 Esc 监听，必须与 Modal 叠层一致——**弹窗 + 迁移 Popover 同时打开时按一次 `Esc` 只关最顶层**（整页重载浏览器实测守）。
 - **右键菜单已改走 antd `Dropdown`**：`RowContextMenu` 统一用 `Dropdown` + `Menu` items，`components/ui/context-menu.tsx` 不再存在；行右键菜单不再属于自绘浮层例外。
 - **关闭前的脏确认归调用点（2026-12）**：`canCloseConfirm` 只表达「在途不可关」，**不表达「有未保存草稿」**——持有脏表单的调用点必须在 `onOpenChange` 里先 `confirm`，且 `Esc` / 遮罩 / 「取消」三条路走**同一个**关闭函数（先例 = 伏笔编辑弹窗）；在途与脏分别判，不合并成一个布尔。
 
@@ -734,7 +734,7 @@ components:
 - **提升的反馈**：成功后工作台给一条结果条（`SectionCard`「已落地」+ 落地的章清单与卷名，行可点 `#/outline/:id` 跳大纲），**不自动跳转**（用户可能要回去再推一条）；若连带提升了上游副大纲，结果条里列出**整条链**（从链首到本 draft）。失败（`DEDUCTION_ANCHOR_BROKEN` / `OUTLINE_ANCESTOR_DELETED`）只在页头下方给 `error-banner`（`row`）+ 指向大纲页的链接。
 - **空态 / 加载 / 错误**：`#/deduction` → 有推演/副大纲时给工作台空态「从左栏选择一次推演，或新建一次」；**没有推演/副大纲且没有可见卷（没有落点卷；即使有存量直挂 root 的章）** → 工作台空态换成 onboarding：标题「还没有可推演的起点」，说明「推演需要从某一卷的卷末（或某一章之后）开始；这本书还没有卷。先建第 1 卷，或先和 AI 讨论开篇」，动作 = `[先和 AI 讨论开篇]`（打开右侧聊天 + `deduction_prep` 焦点；可选预填一句开场白，不预填也能直接输入）与 `[从第 1 卷开始推演]`（打开新建推演弹窗，默认卷末分支并可直接新建第 1 卷）；**没有推演/副大纲但有可见卷** → 普通空态 + 「新建推演」CTA（章分支按可见章禁用/启用，卷末分支可直接选卷或新建第 1 卷）。rail 的 `[+ 新建推演]` 始终保留。推演详情加载 = 骨架；**起点章/卷已软删** → 元信息行标 `起点已失效`（`text-error-text`）+ 生成 / 重跑禁用并给 `title` 说明（**不另加三列区提示条**：同一句话页头已说过，重复只是冗余）；大纲失败 → `error-banner` + 重试；未打开项目 → 回首页引导。
 - **新建推演（`Dialog`）**：名称 + **起点类型**（`Segmented`：「章之后」/「卷末」）：
-  - **章之后**：可选可搜的章下拉（弹窗内用 antd `Select` `showSearch`——公共 `SearchableSelect` 的浮层是 `fixed z-50` 且 portal 到 body，在 antd Modal（`zIndexPopupBase` 1000）里会被压在遮罩下；只列**属于卷的可见章**，按章号 + 标题；存量直挂 root 的章不列——它们没有落点卷，提升会被 `DEDUCTION_ANCHOR_BROKEN` 拒绝）。没有可见章时该分支禁用并说明「先建第一章」。
+  - **章之后**：可选可搜的章下拉（弹窗内用 antd `Select` `showSearch`；只列**属于卷的可见章**，按章号 + 标题；存量直挂 root 的章不列——它们没有落点卷，提升会被 `DEDUCTION_ANCHOR_BROKEN` 拒绝）。没有可见章时该分支禁用并说明「先建第一章」。
   - **卷末**：卷下拉（只列可见卷；空卷显示「第N卷 · 卷首（暂无章）」，非空卷显示「第N卷 · 卷末」）。没有可见卷时给「新建第 1 卷」按钮（输入卷名，默认「第 1 卷」；复用大纲建卷入口，创建后选中）。
   - **名称与起点都是必填**（名称上限 = shared `MAX_DEDUCTION_NAME_CHARS`，与 server schema 的 `min(1)` 一致）；章数走默认值；故事前提不在这里收集，创建后在参数面板填写（空卷第 1 卷首轮在参数面板提示先填前提）。
 - **宽度与收起**：rail 默认 `max(280px, 中栏 1/3)`、拖拽 240–480px（`ResizeHandle`，`aria-label="调整推演列表宽度"`，不画线）；收起 = 0px；宽度 / 收起态 `localStorage` `ai-editor:deduction-rail`（全局一份，不随书）。
@@ -1182,7 +1182,7 @@ components:
 - **不要让 `:root` 的语义变量失去 `--ant-*` 来源**：`cssVar.key` 与 `index.html` 的 `<html class>` 必须同值（见 §Colors 踩坑段），否则全站语义色集体失效
 - 长任务的「进行中」只用真信号（在途禁用 + 已用时），不编阶段进度、不做假进度条
 - 不用阴影、渐变、彩色 focus 环、卡片 hover 抬升
-- 不引入第二套组件系统（图标只有 `@ant-design/icons`、提示只有 antd `message`、按钮/输入只有 antd）；自绘只限 antd 无对应语义的浮层（轻量 Popover）、业务组件与 `app-mark` / `panel-toggle-icon`（品牌标记与面板开关图标；后者只服务面板开关，不扩散到树行 / accordion / 章节导航）。**弹窗不再是自绘例外**：受控弹窗已换芯 antd `Modal`（见 §Components `dialog`）；**行右键菜单不再是自绘例外**：已换芯 antd `Dropdown`（见 §Components `row-context-menu`）
+- 不引入第二套组件系统（图标只有 `@ant-design/icons`、提示只有 antd `message`、按钮/输入只有 antd）；自绘只限 antd 无对应语义的浮层（文本锚点悬停卡）、业务组件与 `app-mark` / `panel-toggle-icon`（品牌标记与面板开关图标；后者只服务面板开关，不扩散到树行 / accordion / 章节导航）。**弹窗不再是自绘例外**：受控弹窗已换芯 antd `Modal`（见 §Components `dialog`）；**行右键菜单不再是自绘例外**：已换芯 antd `Dropdown`（见 §Components `row-context-menu`）；**Popover / 可搜索下拉不再是自绘例外**：已换芯 antd `Popover` / `Select`（见 §Components 分层原则与 `dialog` 的 Esc 口径）
 - 不用胶囊形按钮；不把彩色用于大面背景或正文（**唯一例外 = 用户自选的写作面纸张**：2 档低饱和纸色，默认仍为 `{colors.canvas}`）
 - 不在页面里另起一套「刷新中」布尔（单源 = §Components `active-loads`）；也不把写操作的 `saving` / `busy` 混进它
 
