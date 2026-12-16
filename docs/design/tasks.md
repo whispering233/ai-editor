@@ -6,43 +6,10 @@
 
 **每卡完成判据（通用）**：本卡有独立 commit（`git log` 可查）+ `git status` 干净 + 汇报附 commit hash 与原始命令输出；无 commit 不许报 PASS。
 
-### T10 client components 实现侧收敛
-- **目标**：`client/src/components` 结构收敛：blocknote 四个 ProseMirror 扩展共用 view-bound plugin 骨架（plugin key 字符串不变）、`ChatPanel` 两种折叠头共用、`Timeline` 两个 dragOver 共用 timepoint 分支、关系元信息提交 helper、`panel-tree` props 单写、`Trash` 两列行壳、骨架占位复用 `SkeletonBlock`，并消费 T09 helpers（可取消 effect / 偏好 / 错误映射 / `deleteEntity`）删除重复 JSX 与 handler；不改交互语义 / 文案 / 键盘行为，仅骨架占位圆角 / 内距对齐等预期可见样式变化须像素核对并记录，预计净减 ≈300–450 行
-- **改动范围**：`packages/client/src/components/**`（排除 `*.test.*`）
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-client test` 绿
-  2. 计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 200 行；涉及可见 DOM / 样式结构的改动须先 `pnpm -r build`、整页重载后核一次浏览器像素并记录
-  3. blocknote plugin key / 折叠头 `aria-expanded` / `role=button` 语义不变；`design-discipline` / `antd-tokens` / `comment-ledger` 守卫绿；不新建第二份 primitive
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/ui/DESIGN.md`「Components」「浮层与反馈」、`docs/design/build.md`「度量」
-
-### T11 client pages 实现侧收敛
-- **目标**：`client/src/pages` 结构收敛：`ReferenceDetail` 样板（`formatTime` → shared、datalist 组件、`Field`）、`PanelHeader` 重复块、hook marks 复用 T09 loader、详情页头共享、Practice / Free 行壳、错误映射 / `deleteEntity` / 偏好 / 可取消 effect 消费 T09 helpers；`Outline` / `Deduction` / `Dashboard` / `HookPanel` / `OutlineCanvas` / `Timeline` 等按审计可落地项收敛（内联编辑 / 拖拽骨架若风险过高可跳过并在卡内说明）；不改离开守卫、保存语义与 URL 选中单源，预计净减 ≈300–450 行
-- **改动范围**：`packages/client/src/pages/**`（排除 `*.test.*`）
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-client test` 绿
-  2. 计量面删减 ≥ 新增（贴原始汇总行），目标净减 ≥ 200 行；涉及可见 DOM / 样式结构的改动须先 `pnpm -r build`、整页重载后核一次浏览器像素并记录
-  3. 离开守卫 / `confirmLeave()` 调用点、选中唯一来源 URL、保存失败返回语义、`PanelHeader` 边距契约不变；`design-discipline` / `antd-tokens` 守卫绿
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/ui/DESIGN.md`「Layout」「outline-page」「deduction-page」、`docs/design/build.md`「度量」
-
-### T12 中程结算点（只读）
-- **目标**：累计已完成卡的计量面净减并与 4,624 目标对照（本轮起点 `281c2182`）：`git diff --numstat 281c2182..HEAD -- 'packages/*/src' 'scripts'` 按扩展名过滤后算净减；列出 T10–T11 剩余计划与预计区间；若累计净减 < 3,400 行，附缺口与 T13 备选池条目（逐条估行）请示，不改任何文件
-- **改动范围**：无（只读核对，不改代码 / 文档）
-- **依赖**：无
-- **验收**：
-  1. 逐卡对应 `git log` commit；贴 `git diff --numstat 281c2182..HEAD -- 'packages/*/src' 'scripts'` 的计量面汇总与净减值
-  2. 给出 T10–T11 剩余计划与预计区间；若累计净减 < 3,400 行，给出差额、备选池条目（逐条估行）与请示
-  3. 未修改任何文件（`git status` 干净；原始命令输出随汇报）
-- **回滚**：只读无改动
-- **参考**：`docs/design/build.md`「度量」
-
 ### T13 终局对账与文档收口
 - **目标**：全仓实测与文档收口：相对本轮起点 `281c2182`（代码计量面 154,124 行）净减 ≥ 4,624 行；**追加**（不改写既有条目、不加版本头、不加 Highlights）`CHANGELOG.md` `[Unreleased]` 的 Changed 条目（内部代码整理、用户界面与功能不变）；集中同步 `docs/design/build.md` 装配表与 `AGENTS.md` 必要摘要；核对 `docs/db/` 与事实源一致（本轮无 schema 变更）；若净减不足，附差额与备选池处置请示（备选池：后端 ≤30 行小文件合并 + 纯 `export *` 壳 −40~60；三包 test-support 大纲种子 / `OutlineSeedNode` 单份化 −25~35；`routes/trash.ts` 祖先软删判定与 `outline-ops` 单源 −8；`mentions.ts` 本地 5 个 interface 改 shared `z.infer` −18；`routes/entity.test.ts` 66 处 json 断言改走 `api()` −30~50；T08 可选低价值纯展示镜像测试 −40~60 须 oracle 签核），不得以空行 / 无意义单行化等纯格式压缩凑数
 - **改动范围**：`CHANGELOG.md`、`docs/design/build.md`、`AGENTS.md`（仅必要）
-- **依赖**：T10, T11, T12
+- **依赖**：无
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；七个包 `pnpm --filter @whispering233/ai-editor-shared test`、`@whispering233/ai-editor-db`、`@whispering233/ai-editor-tools`、`@whispering233/ai-editor-agent`、`@whispering233/ai-editor-server`、`@whispering233/ai-editor-client`、`ai-editor-desktop` 全绿（Windows 既有红按 `build.md`「本地开发」排除）；最终 `pnpm -r --workspace-concurrency=1 test` 无新增红
   2. 计量面 `git diff --numstat 281c2182 HEAD -- 'packages/*/src' 'scripts'` 按扩展名过滤后净减 ≥ 4,624 行（贴原始汇总）；`pnpm knip` 无新增未用导出 / 依赖；`npx --yes jscpd@5.4.3 --min-tokens 70 --min-lines 10` 记录改前（`281c2182` 的 worktree 读）改后克隆行数，不写入 `package.json`
