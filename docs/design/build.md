@@ -63,13 +63,13 @@ pnpm --filter ai-editor-desktop start     # = tsc 构建主进程 + electron .�
 | `bootTestServer(book)` | `startServer({ port: 0 })` + teardown（`handle.close` → `projectCycle` 的同一份重置） | teardown 顺序错会让「中止在途流」类用例隔一个文件才红 |
 | `createTestApp`（server） | 手搭 Hono app，**故意不装配 `index.ts`**（只挂被测路由组）+ `errorHandler` + 来源校验 | 适用边界：只测单个路由组用它；**守卫挂载点 / SPA 兜底 / 启动与待命流程必须用 `bootTestServer`**（手搭 Hono 会漏掉「少挂一组 / 顺序挂错」，而那正是那些用例要咬的缺陷） |
 | `readEnvelope(res)` / `apiRequest` / `HOST_HEADERS` / `JSON_HEADERS` / `T0` | 公共 `Host` / JSON 头、`T0`、请求拼装（`apiRequest(method, body?)`）与信封解析 | 只做拼装 / 解析，不做断言 |
-| `readSseFrames(res)` / `waitFor(check)` | SSE 帧读取与超时轮询 | 帧解析在模块内收口；`waitFor` 默认 5000ms 上限可传参 |
+| `readSseFrames(res, timeoutMs = 5000)` / `waitFor(check)` | SSE 帧读取与条件轮询（`readSseFrames` 默认超时 5000ms 可传参；`waitFor` 固定 400×5ms 轮询 `check`，超时抛错） | 帧解析在模块内收口 |
 | `standardOutline()` / `startNovelWorkspace(outline)` / `dbOf(handle)` | 标准大纲树 fixture、启动 novel 工作区、取服务端 db 句柄 | 服务生命周期走既有 `ServerHandle` 关闭语义 |
 | `makeConfig(id, name)` / `writeChapterText(chapterId, text)` / `threeFileSha256(dir)` / `trySymlink(target, path)` / `T1` | 测试项目配置、章正文写入、三文件哈希、软链接探测、章正文固定时间戳 | `T1` 与 `T0` 分开（`T0` 为错误信封/通用时间）；`trySymlink` 返回是否成功（Windows 权限差异） |
 | `createFauxEnv()` / `createFauxModel()` | faux 模型环境与模型工厂（`FauxEnv` / `FauxModel` 类型） | 用例保留各自 `beforeEach` / `beforeAll` 时序，不把调用点提升到共享初始化 |
 | `stubFakeDav(base)`（server） | WebDAV 内存假实现：`store` / `calls` 记录 + `deleteFailure` / `moveFailure` 注入；用 `vi.stubGlobal("fetch", ...)` 挂载 | 只覆盖归档所需 PROPFIND / MKCOL / PUT / GET / MOVE / DELETE |
 | `onCleanup(fn)`（server `lifecycle.ts`） | 注册 teardown 回调到 LIFO 栈；本目录唯一注册 `afterEach` 的地方 | 句柄先关、目录后删除；多回调按 LIFO 执行 |
-| `http-error-table`（server） | 「只断言错误信封」的 `it` 块收成端点表 + `expectHttpError`；`status` / `code` / `msg` / `fields` 四字段必填 | `fields` 三态：数组 = 精确键集、`null` = 断言**没有**该键、`"any"` = 原块未断言；`CASE_DIR` 占位为每行新建一个空临时目录 |
+| `http-error-table`（server） | 「只断言错误信封」的 `it` 块收成端点表 + `expectHttpError`；`status` / `code` / `message` / `fields` 四字段必填（`message` 支持字符串 / 正则 / `null`） | `fields` 三态：数组 = 精确键集、`null` = 断言**没有**该键、`"any"` = 原块未断言；`CASE_DIR` 占位为每行新建一个空临时目录 |
 
 **边界（DAMP，不是 DRY）**：只搬「装配不变量」。文档逐字键集表、端点点位清单、用例内断言顺序**留在文件里**——它们是断言本体，搬走会让「改字段名」这类回归变成改常量后全绿（口径出处：SWE at Google ch12「测试要 DAMP」）。**teardown 唯一注册点 = `test-support/lifecycle.ts`**（本目录唯一注册 `afterEach` 的地方，LIFO 栈：**句柄先关、目录后删除**）——各模块各注册会把顺序交给 import 顺序（vitest 按注册逆序跑），一旦有人调 import 就变成「偶发 EPERM / 偶发连接泄漏」（Windows 上 `-wal` / `-shm` 还占着目录，`rmSync` 报 EPERM）。**硬规则**：harness 每个导出最多 2 个参数；出现由布尔 / 枚举决定走哪条路的共享函数，即视为抽错（Sandi Metz 的退化判据）。**导出名不得以 `use` 开头**——它们注册的是 vitest 钩子、不是 React Hook，而 ESLint 只开了 `react-hooks/rules-of-hooks`，会把顶层调用判成「Hook 必须在组件/自定义 Hook 内调用」（server 与 db 两个基座已各踩一次，现名 = `sandboxHome` / `projectCycle` / `tempDirs` / `tempDb`）。
 
