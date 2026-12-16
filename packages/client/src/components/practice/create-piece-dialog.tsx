@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { Input } from "antd";
 import { MAX_PRACTICE_BRIEF_CHARS, MAX_PRACTICE_TOPIC_CHARS } from "@whispering233/ai-editor-shared";
-import { ApiError, createPracticePiece } from "../../lib/api";
+import { createPracticePiece } from "../../lib/api";
+import { useDialogSubmit } from "../../hooks/use-dialog-submit";
 import { useUiStore } from "../../stores/ui";
 import { PracticeCreateDialog, PracticeFormField, PracticeFormShell } from "./practice-create-shared";
 
@@ -44,8 +45,7 @@ export function CreatePieceDialog({ onOpenChange, onCreated }: CreatePieceDialog
   const [topic, setTopic] = useState("");
   const [brief, setBrief] = useState("");
   const [topicError, setTopicError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const { error: submitError, submitting, run } = useDialogSubmit("创建失败，请重试");
 
   async function handleSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
@@ -54,9 +54,7 @@ export function CreatePieceDialog({ onOpenChange, onCreated }: CreatePieceDialog
       setTopicError("请填写题目");
       return;
     }
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
+    await run(async () => {
       const trimmedBrief = brief.trim();
       await createPracticePiece({
         topic_source: "user",
@@ -66,11 +64,7 @@ export function CreatePieceDialog({ onOpenChange, onCreated }: CreatePieceDialog
       useUiStore.getState().showToast("已新建题目");
       onOpenChange(false);
       onCreated();
-    } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : "创建失败，请重试");
-    } finally {
-      setSubmitting(false);
-    }
+    });
   }
 
   return (

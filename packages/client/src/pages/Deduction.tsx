@@ -18,7 +18,6 @@ import { DeductionDraftDetail } from "@/components/deduction/deduction-draft-det
 import { DeductionParamsDialog } from "@/components/deduction/deduction-params-dialog";
 import { DeductionRenameDialog } from "@/components/deduction/deduction-rename-dialog";
 import { ConfirmDialog } from "@/components/outline/dialogs";
-import { canCloseConfirm } from "@/lib/confirm-dialog";
 import { PanelHeader } from "@/components/ui/panel-header";
 import { PanelToggleButton } from "@/components/ui/panel-toggle-button";
 import { ResizeHandle } from "@/components/ui/resize-handle";
@@ -26,7 +25,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { NoProjectEmpty } from "@/components/ui/no-project-empty";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { FieldError } from "@/components/ui/field-error";
-import { SaveError } from "@/components/ui/save-error";
 import {
   Dialog,
   DialogContent,
@@ -504,69 +502,18 @@ function SaveAsDraftDialog({
   onOpenChange: (open: boolean) => void;
   onSubmit: (name: string) => Promise<void>;
 }) {
-  const [name, setName] = useState(() => defaultDraftName(sessionName, roundCount));
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit(e: FormEvent): Promise<void> {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (trimmed === "") {
-      setFieldError("请填写名称");
-      return;
-    }
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
-      await onSubmit(trimmed);
-      onOpenChange(false);
-    } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : "创建失败，请重试");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   return (
-    <Dialog
-      open
-      onOpenChange={(next) => {
-        if (canCloseConfirm(submitting, next)) onOpenChange(false);
-      }}
-    >
-      <DialogContent width="md">
-        <DialogHeader>
-          <DialogTitle>存为副大纲</DialogTitle>
-        </DialogHeader>
-        <form id="save-deduction-draft-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <p className={CAPTION_CLASS}>
-            会把从起点到当前选中候选的整条路径存为一份副大纲（之后与推演树脱钩，可单独编辑）。
-          </p>
-          <div className={FIELD_CLASS}>
-            <p className={FIELD_LABEL_CLASS}>名称</p>
-            <Input
-              autoFocus
-              value={name}
-              maxLength={MAX_DEDUCTION_NAME_CHARS}
-              disabled={submitting}
-              onChange={(e) => {
-                setName(e.target.value);
-                setFieldError(null);
-              }}
-            />
-            {fieldError !== null && <FieldError>{fieldError}</FieldError>}
-          </div>
-          {submitError !== null && <SaveError>{submitError}</SaveError>}
-          <DialogActionFooter
-            submitting={submitting}
-            onCancel={() => onOpenChange(false)}
-            confirmLabel="创建"
-            submit
-          />
-        </form>
-      </DialogContent>
-    </Dialog>
+    <DeductionRenameDialog
+      title="存为副大纲"
+      initialName={defaultDraftName(sessionName, roundCount)}
+      submitLabel="创建"
+      description="会把从起点到当前选中候选的整条路径存为一份副大纲（之后与推演树脱钩，可单独编辑）。"
+      emptyMessage="请填写名称"
+      fallbackError="创建失败，请重试"
+      formId="save-deduction-draft-form"
+      onOpenChange={onOpenChange}
+      onSubmit={onSubmit}
+    />
   );
 }
 

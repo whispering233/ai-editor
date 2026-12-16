@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Input, Segmented, Select } from "antd";
 import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_DEDUCTION_FORBIDDEN_CHARS, MAX_DEDUCTION_LABEL_CHARS, MAX_DEDUCTION_PREMISE_CHARS, MAX_ENTITY_LIST_LIMIT, type DeductionEntityRef, type DeductionParams } from "@whispering233/ai-editor-shared";
 import { canCloseConfirm } from "@/lib/confirm-dialog";
+import { useDialogSubmit } from "@/hooks/use-dialog-submit";
 import { listEntities } from "@/lib/api";
 import {
   DEDUCTION_FUNCTION_OPTIONS,
@@ -278,24 +279,17 @@ export function DeductionParamsDialog({
   onSave,
 }: DeductionParamsDialogProps) {
   const [form, setForm] = useState<DeductionParamsForm>(() => deductionParamsForm(initial));
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const { error: submitError, submitting, run } = useDialogSubmit("保存失败，请重试", (err) => (err instanceof Error ? err.message : "保存失败，请重试"));
   const [reloadToken, setReloadToken] = useState(0);
   const candidates = useEntityCandidates(true, reloadToken);
 
   const handleSave = useCallback(async () => {
     if (submitting) return;
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
+    await run(async () => {
       await onSave(deductionParamsFromForm(form));
       onOpenChange(false);
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "保存失败，请重试");
-    } finally {
-      setSubmitting(false);
-    }
-  }, [form, onOpenChange, onSave, submitting]);
+    });
+  }, [form, onOpenChange, onSave, submitting, run]);
 
   return (
     <Dialog

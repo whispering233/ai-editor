@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Input } from "antd";
 import { MAX_DEDUCTION_NAME_CHARS } from "@whispering233/ai-editor-shared";
-import { ApiError } from "@/lib/api";
+import { useDialogSubmit } from "@/hooks/use-dialog-submit";
 import { canCloseConfirm } from "@/lib/confirm-dialog";
 import {
   Dialog,
@@ -17,37 +17,38 @@ export function DeductionRenameDialog({
   title,
   initialName,
   submitLabel = "保存",
+  description,
+  emptyMessage = "名称不能为空",
+  fallbackError = "重命名失败，请重试",
+  formId = "deduction-rename-form",
   onOpenChange,
   onSubmit,
 }: {
   title: string;
   initialName: string;
   submitLabel?: string;
+  description?: string;
+  emptyMessage?: string;
+  fallbackError?: string;
+  formId?: string;
   onOpenChange: (open: boolean) => void;
   onSubmit: (name: string) => Promise<void>;
 }) {
   const [name, setName] = useState(initialName);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const { error: submitError, submitting, run } = useDialogSubmit(fallbackError);
 
   async function handleSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
     const trimmed = name.trim();
     if (trimmed === "") {
-      setFieldError("名称不能为空");
+      setFieldError(emptyMessage);
       return;
     }
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
+    await run(async () => {
       await onSubmit(trimmed);
       onOpenChange(false);
-    } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : "重命名失败，请重试");
-    } finally {
-      setSubmitting(false);
-    }
+    });
   }
 
   return (
@@ -61,7 +62,8 @@ export function DeductionRenameDialog({
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
-        <form id="deduction-rename-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form id={formId} onSubmit={handleSubmit} className="flex flex-col gap-4">
+          {description !== undefined && <p className="text-xs text-muted-foreground">{description}</p>}
           <div className="flex flex-col gap-1">
             <p className="text-sm font-medium text-foreground">名称</p>
             <Input

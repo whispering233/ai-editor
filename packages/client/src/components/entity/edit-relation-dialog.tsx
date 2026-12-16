@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { ApiError, updateRelationMeta, type RelationSummaryItem } from "../../lib/api";
+import { updateRelationMeta, type RelationSummaryItem } from "../../lib/api";
+import { useDialogSubmit } from "../../hooks/use-dialog-submit";
 import { relationTypeLabel } from "../../lib/entity-detail";
 import {
   buildRelationMetadataPayload,
@@ -36,14 +37,11 @@ export function EditRelationDialog({
   const [draft, setDraft] = useState<RelationMetadataDraft>(() =>
     relationMetadataDraft(relation.metadata),
   );
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { error, submitting, run } = useDialogSubmit("保存失败，请重试");
 
   async function handleSubmit(e: FormEvent): Promise<void> {
     e.preventDefault();
-    setSubmitting(true);
-    setError(null);
-    try {
+    await run(async () => {
       await updateRelationMeta(
         relation.id,
         buildRelationMetadataPayload(relation.metadata, draft),
@@ -51,11 +49,7 @@ export function EditRelationDialog({
       useUiStore.getState().showToast("已保存关系说明");
       onSaved();
       onClose();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "保存失败，请重试");
-    } finally {
-      setSubmitting(false);
-    }
+    });
   }
 
   return (

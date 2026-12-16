@@ -52,6 +52,7 @@ import { chapterNodeExists, chapterNodeOptions } from "../lib/outline-tree";
 import { cn } from "../lib/utils";
 
 import { useDataRefresh } from "../hooks/use-data-refresh";
+import { useDialogSubmit } from "../hooks/use-dialog-submit";
 import { useSaveShortcut } from "../lib/save-shortcut";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
@@ -65,24 +66,6 @@ const LIFECYCLE_LABEL: Record<HookLifecycleKind, string> = {
 
 function isTerminal(status: unknown): boolean {
   return status === "resolved" || status === "abandoned";
-}
-
-function useDialogSubmit(fallback: string) {
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  async function run<T>(task: () => Promise<T>): Promise<T | false> {
-    setSubmitting(true);
-    setError(null);
-    try {
-      return await task();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : fallback);
-      return false;
-    } finally {
-      setSubmitting(false);
-    }
-  }
-  return { error, setError, submitting, run };
 }
 
 interface ChainState {

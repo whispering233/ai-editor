@@ -4,7 +4,8 @@ import { ImportOutlined } from "@ant-design/icons";
 import {
   MAX_PRACTICE_EXCERPT_LABEL_CHARS, MAX_PRACTICE_SAMPLE_CHARS, PRACTICE_OTHER_WORK_LABEL, type AuthorEntry,
 } from "@whispering233/ai-editor-shared";
-import { ApiError, createPracticeSample } from "../../lib/api";
+import { createPracticeSample } from "../../lib/api";
+import { useDialogSubmit } from "../../hooks/use-dialog-submit";
 import { readTextFile } from "../../lib/document-io";
 import { useUiStore } from "../../stores/ui";
 import { PracticeCreateDialog, PracticeFormField, PracticeFormShell } from "./practice-create-shared";
@@ -90,8 +91,7 @@ export function CreateSampleDialog({ author, defaultWorkId, onOpenChange, onCrea
   const [text, setText] = useState("");
   const [textError, setTextError] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const { error: submitError, submitting, run } = useDialogSubmit("创建失败，请重试");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const workOptions = [
@@ -122,9 +122,7 @@ export function CreateSampleDialog({ author, defaultWorkId, onOpenChange, onCrea
       setTextError("请粘贴或导入范文");
       return;
     }
-    setSubmitting(true);
-    setSubmitError(null);
-    try {
+    await run(async () => {
       const trimmedLabel = excerptLabel.trim();
       await createPracticeSample({
         work_id: workId === OTHER_WORK_SELECT_VALUE ? null : workId,
@@ -134,11 +132,7 @@ export function CreateSampleDialog({ author, defaultWorkId, onOpenChange, onCrea
       useUiStore.getState().showToast("已新建范文");
       onOpenChange(false);
       onCreated();
-    } catch (err) {
-      setSubmitError(err instanceof ApiError ? err.message : "创建失败，请重试");
-    } finally {
-      setSubmitting(false);
-    }
+    });
   }
 
   return (

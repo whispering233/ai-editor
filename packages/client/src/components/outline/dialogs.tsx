@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { type OutlineNodeType, ApiError } from "../../lib/api";
+import type { OutlineNodeType } from "../../lib/api";
+import { useDialogSubmit } from "../../hooks/use-dialog-submit";
 import { canCloseConfirm } from "../../lib/confirm-dialog";
 import {
   Dialog,
@@ -36,20 +36,13 @@ export function ConfirmDialog({
   onConfirm: () => Promise<void>;
   onClose: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const { error, submitting, run } = useDialogSubmit("操作失败，请稍后重试");
 
   async function handleConfirm() {
-    setSubmitting(true);
-    setError(null);
-    try {
+    await run(async () => {
       await onConfirm();
       onClose();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "操作失败，请稍后重试");
-    } finally {
-      setSubmitting(false);
-    }
+    });
   }
 
   return (
