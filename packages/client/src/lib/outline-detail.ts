@@ -2,6 +2,7 @@ import { type OutlineNode, CHAPTER_FUNCTIONS, CHAPTER_FUNCTION_LABEL, CHAPTER_TE
 import type { OutlineNodeType } from "./api";
 import { diffData } from "./entity-detail";
 import { outlineTagsFromData } from "./outline-tags";
+import { walkOutline } from "./outline-tree";
 
 export const CONFLICT_LEVEL_LABEL: Record<string, string> = {
   inner: "内心冲突",
@@ -74,17 +75,12 @@ export function detailFieldsForNodeType(type: OutlineNodeType): NodeFieldConfig[
 
 export function chapterTagPool(tree: OutlineNode[]): Array<{ value: string; count: number }> {
   const counts = new Map<string, number>();
-  const walk = (nodes: OutlineNode[]): void => {
-    for (const node of nodes) {
-      if (node.type === "chapter" || node.type === "scene") {
-        for (const tag of outlineTagsFromData(node.data)) {
-          counts.set(tag, (counts.get(tag) ?? 0) + 1);
-        }
-      }
-      if (node.type !== "scene" && node.children) walk(node.children);
+  walkOutline(tree, (node) => {
+    if (node.type !== "chapter" && node.type !== "scene") return;
+    for (const tag of outlineTagsFromData(node.data)) {
+      counts.set(tag, (counts.get(tag) ?? 0) + 1);
     }
-  };
-  walk(tree);
+  });
   return [...counts]
     .map(([value, count]) => ({ value, count }))
     .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value, "zh"));
@@ -99,16 +95,9 @@ export function sceneNodeOptions(
   nodes: OutlineNode[],
 ): Array<{ id: string; label: string; depth: number }> {
   const options: Array<{ id: string; label: string; depth: number }> = [];
-  const walk = (children: OutlineNode[], depth: number): void => {
-    for (const n of children) {
-      if (n.type === "scene") {
-        options.push({ id: n.id, label: n.title, depth });
-      } else if (n.children) {
-        walk(n.children, depth + 1);
-      }
-    }
-  };
-  walk(nodes, 0);
+  walkOutline(nodes, (node, depth) => {
+    if (node.type === "scene") options.push({ id: node.id, label: node.title, depth });
+  });
   return options;
 }
 

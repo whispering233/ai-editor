@@ -6,6 +6,7 @@ import {
   WRITING_STATS_WEEKDAYS,
   type WritingStatsDay,
 } from "./writing-stats";
+import { parseLocalObject } from "./local-pref";
 
 export const DEFAULT_WRITING_GOAL = WRITING_HEAT_THRESHOLDS[1];
 export const WRITING_GOAL_MIN = 1;
@@ -60,16 +61,8 @@ function normalizeWritingDays(value: unknown): number[] | null {
 }
 
 export function parseWritingGoalPreference(raw: string | null): WritingGoalPreference {
-  if (!raw) return defaultWritingGoalPreference();
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return defaultWritingGoalPreference();
-  }
-  if (typeof data !== "object" || data === null || Array.isArray(data))
-    return defaultWritingGoalPreference();
-  const rec = data as Record<string, unknown>;
+  const rec = parseLocalObject(raw);
+  if (rec === null) return defaultWritingGoalPreference();
   const goal = rec.goal;
   const writingDays = normalizeWritingDays(rec.writingDays);
   if (typeof goal !== "number" || !Number.isFinite(goal) || goal <= 0)
@@ -83,14 +76,16 @@ export interface GoalProgress {
   reached: boolean;
 }
 
+function positiveRatio(chars: number, goal: number): boolean {
+  return Number.isFinite(chars) && Number.isFinite(goal) && goal > 0 && chars > 0;
+}
+
 export function goalPercent(chars: number, goal: number): number {
-  if (!Number.isFinite(chars) || !Number.isFinite(goal) || goal <= 0 || chars <= 0) return 0;
-  return Math.floor((chars / goal) * 100);
+  return positiveRatio(chars, goal) ? Math.floor((chars / goal) * 100) : 0;
 }
 
 export function goalGridFilled(chars: number, goal: number): number {
-  if (!Number.isFinite(chars) || !Number.isFinite(goal) || goal <= 0 || chars <= 0) return 0;
-  return Math.min(GOAL_GRID_CELLS, Math.floor((chars / goal) * GOAL_GRID_CELLS));
+  return positiveRatio(chars, goal) ? Math.min(GOAL_GRID_CELLS, Math.floor((chars / goal) * GOAL_GRID_CELLS)) : 0;
 }
 
 export function goalProgress(

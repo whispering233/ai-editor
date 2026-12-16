@@ -20,9 +20,7 @@ export function cloudConfigFormFrom(status: CloudStatus | null): CloudConfigForm
 }
 
 export function isCredentialHalfFilled(form: CloudConfigForm): boolean {
-  const hasUrl = form.url.trim() !== "";
-  const hasUsername = form.username.trim() !== "";
-  return hasUrl !== hasUsername;
+  return (form.url.trim() !== "") !== (form.username.trim() !== "");
 }
 
 export function buildCloudConfigPatch(form: CloudConfigForm): {
@@ -45,18 +43,13 @@ export function buildCloudConfigPatch(form: CloudConfigForm): {
 }
 
 export function isCloudConfigDirty(form: CloudConfigForm, status: CloudStatus | null): boolean {
+  if (form.password.trim() !== "") return true;
   if (status === null) {
-    return (
-      form.url.trim() !== "" ||
-      form.username.trim() !== "" ||
-      form.password.trim() !== "" ||
-      form.device.trim() !== ""
-    );
+    return form.url.trim() !== "" || form.username.trim() !== "" || form.device.trim() !== "";
   }
   return (
     form.url.trim() !== (status.url ?? "") ||
     form.username.trim() !== (status.username ?? "") ||
-    form.device.trim() !== (status.deviceConfigured ? status.device : "") ||
-    form.password.trim() !== ""
+    form.device.trim() !== (status.deviceConfigured ? status.device : "")
   );
 }

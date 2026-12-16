@@ -1,4 +1,4 @@
-import type { ErrorCode } from "@whispering233/ai-editor-shared";
+import { asRecord, type ErrorCode } from "@whispering233/ai-editor-shared";
 import { CLIENT_NETWORK_ERROR } from "../lib/api";
 
 export interface SSEMessage {
@@ -48,14 +48,8 @@ export function parseSSEFrame(frame: string): SSEMessage | null {
 }
 
 function isErrorPayload(v: unknown): v is { error: { code: ErrorCode; message: string } } {
-  if (typeof v !== "object" || v === null) return false;
-  const e = (v as { error?: unknown }).error;
-  return (
-    typeof e === "object" &&
-    e !== null &&
-    typeof (e as { code?: unknown }).code === "string" &&
-    typeof (e as { message?: unknown }).message === "string"
-  );
+  const e = asRecord(asRecord(v)?.error);
+  return e !== null && typeof e.code === "string" && typeof e.message === "string";
 }
 
 export function fetchSSE(url: string, options: SSEOptions): () => void {
@@ -99,6 +93,7 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
     try {
       payload = JSON.parse(msg.data) as unknown;
     } catch {
+      payload = msg.data;
     }
     onEvent(msg.event, payload);
     return msg.event !== "error";
@@ -117,13 +112,13 @@ export function fetchSSE(url: string, options: SSEOptions): () => void {
 
       if (!res.ok || !res.body) {
         const json: unknown = await res.json().catch(() => null);
-        const code = isErrorPayload(json) ? json.error.code : CLIENT_NETWORK_ERROR;
-        const message = isErrorPayload(json)
-          ? json.error.message
-          : `SSE 请求失败（HTTP ${res.status}）`;
+        const err = isErrorPayload(json) ? json.error : null;
         done = true;
         failed = true;
-        onEvent("error", { code, message });
+        onEvent("error", {
+          code: err === null ? CLIENT_NETWORK_ERROR : err.code,
+          message: err === null ? `SSE 请求失败（HTTP ${res.status}）` : err.message,
+        });
         return;
       }
 

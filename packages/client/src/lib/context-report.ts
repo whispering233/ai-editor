@@ -1,4 +1,4 @@
-import { type ChatSessionSummary, type ContextReport, type ContextSessionType, type ContextTextKind, asRecord, CONTEXT_SESSION_TYPES } from "@whispering233/ai-editor-shared";
+import { type ChatSessionSummary, type ContextReport, type ContextSessionType, type ContextTextKind, asRecord, CONTEXT_SESSION_TYPES, formatTimestamp } from "@whispering233/ai-editor-shared";
 
 export function emptyContextSessions(): Record<ContextSessionType, ChatSessionSummary[]> {
   return Object.fromEntries(CONTEXT_SESSION_TYPES.map((type) => [type, [] as ChatSessionSummary[]])) as Record<
@@ -52,10 +52,7 @@ export function sessionLabel(
 }
 
 export function formatMonthDayHourMinute(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const pad = (value: number): string => String(value).padStart(2, "0");
-  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return Number.isNaN(Date.parse(iso)) ? iso : formatTimestamp(iso).slice(5);
 }
 
 export function contextSessionKey(type: ContextSessionType, id: string): string {

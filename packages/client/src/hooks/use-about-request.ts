@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useCancellableEffect } from "./use-cancellable-effect";
 import { desktopBridge, type AboutInfo } from "../lib/desktop";
 
 export interface AboutRequest {
@@ -19,25 +20,21 @@ export function useAboutRequest(): AboutRequest {
     return bridge.onOpenAbout(() => setOpen(true));
   }, []);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (!open) return;
     const bridge = desktopBridge();
     if (bridge === null) return;
-    let alive = true;
     void bridge
       .getAboutInfo()
       .then((next) => {
-        if (!alive) return;
+        if (isCancelled()) return;
         setInfo(next);
         setInfoError(null);
       })
       .catch((err: unknown) => {
-        if (!alive) return;
+        if (isCancelled()) return;
         setInfoError(err instanceof Error ? err.message : String(err));
       });
-    return () => {
-      alive = false;
-    };
   }, [open]);
 
   return { open, setOpen, info, infoError };

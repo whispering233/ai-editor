@@ -1,6 +1,7 @@
 import { ENTITY_TYPE_LABELS, formatRelativeTime, numberVisibleOutline, truncate, type ChatSessionSummary, type EntityType, type OutlineChapter, type OutlineNode, type OutlineTree, type ProjectLanguage } from "@whispering233/ai-editor-shared";
 import type { UpdateProjectConfigBody } from "./api";
 import { resolveWritingTarget } from "./writing";
+import { findNode, walkOutline } from "./outline-tree";
 
 export const OVERVIEW_THREE_COLUMN_MIN_WIDTH = 460;
 
@@ -20,16 +21,12 @@ export interface OutlineSummary {
 
 export function summarizeOutline(nodes: readonly OutlineNode[]): OutlineSummary {
   const acc: OutlineSummary = { volumes: 0, chapters: 0, scenes: 0, updatedAt: null };
-  const walk = (list: readonly OutlineNode[]): void => {
-    for (const node of list) {
-      if (node.type === "volume") acc.volumes += 1;
-      else if (node.type === "chapter") acc.chapters += 1;
-      else acc.scenes += 1;
-      if (acc.updatedAt === null || node.updatedAt > acc.updatedAt) acc.updatedAt = node.updatedAt;
-      if (node.type !== "scene") walk(node.children ?? []);
-    }
-  };
-  walk(nodes);
+  walkOutline(nodes, (node) => {
+    if (node.type === "volume") acc.volumes += 1;
+    else if (node.type === "chapter") acc.chapters += 1;
+    else acc.scenes += 1;
+    if (acc.updatedAt === null || node.updatedAt > acc.updatedAt) acc.updatedAt = node.updatedAt;
+  });
   return acc;
 }
 
@@ -119,19 +116,9 @@ export interface OverviewChapterInfo {
   textLength: number;
 }
 
-function findChapterNode(nodes: readonly OutlineNode[], id: string): OutlineChapter | null {
-  for (const node of nodes) {
-    if (node.deleted === true) continue;
-    if (node.type === "chapter") {
-      if (node.id === id) return node;
-      continue;
-    }
-    if (node.type === "volume") {
-      const found = findChapterNode(node.children ?? [], id);
-      if (found !== null) return found;
-    }
-  }
-  return null;
+function findChapterNode(tree: OutlineTree, id: string): OutlineChapter | null {
+  const node = findNode(tree.children, id);
+  return node !== null && node.type === "chapter" && node.deleted !== true ? node : null;
 }
 
 function chapterLabelOf(outline: OutlineTree, chapterId: string): string {
@@ -147,7 +134,7 @@ export function continueWritingInfo(
 ): OverviewChapterInfo | null {
   const targetId = resolveWritingTarget(outline, lastOpenedId);
   if (outline === null || targetId === null) return null;
-  const chapter = findChapterNode(outline.children, targetId);
+  const chapter = findChapterNode(outline, targetId);
   if (chapter === null) return null;
   return {
     id: chapter.id,

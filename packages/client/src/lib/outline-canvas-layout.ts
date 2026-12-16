@@ -1,6 +1,7 @@
 import { type OutlineStatus, type OutlineTree, OUTLINE_STATUS, numberVisibleOutline } from "@whispering233/ai-editor-shared";
 import { findNode } from "./outline-tree";
 import { outlineTagsFromData } from "./outline-tags";
+import { parseLocalObject, readLocalRaw, writeLocalJson } from "./local-pref";
 
 export const CANVAS_CHAPTERS_PER_ROW = 5;
 export const CANVAS_CARD_WIDTH = 220;
@@ -145,19 +146,11 @@ export function resolveInitialViewport(
     (canvas.width - CANVAS_VIEW_PADDING * 2) / bounds.width,
     (canvas.height - CANVAS_VIEW_PADDING * 2) / bounds.height,
   );
-  if (fitZoom >= CANVAS_INITIAL_MIN_ZOOM) {
-    return {
-      x: (canvas.width - bounds.width * fitZoom) / 2 - bounds.x * fitZoom,
-      y: (canvas.height - bounds.height * fitZoom) / 2 - bounds.y * fitZoom,
-      zoom: fitZoom,
-    };
-  }
-  const zoom = CANVAS_INITIAL_MIN_ZOOM;
-  return {
-    x: CANVAS_VIEW_PADDING - bounds.x * zoom,
-    y: CANVAS_VIEW_PADDING - bounds.y * zoom,
-    zoom,
-  };
+  const zoom = fitZoom >= CANVAS_INITIAL_MIN_ZOOM ? fitZoom : CANVAS_INITIAL_MIN_ZOOM;
+  const centered = zoom === fitZoom;
+  const originX = centered ? (canvas.width - bounds.width * zoom) / 2 : CANVAS_VIEW_PADDING;
+  const originY = centered ? (canvas.height - bounds.height * zoom) / 2 : CANVAS_VIEW_PADDING;
+  return { x: originX - bounds.x * zoom, y: originY - bounds.y * zoom, zoom };
 }
 
 export function pruneCanvasPositions(
@@ -177,8 +170,7 @@ export function canvasStorageKey(projectId: string): string {
 function toPoint(value: unknown): CanvasPoint | null {
   if (typeof value !== "object" || value === null) return null;
   const { x, y } = value as Record<string, unknown>;
-  if (typeof x !== "number" || typeof y !== "number") return null;
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  if (typeof x !== "number" || typeof y !== "number" || !Number.isFinite(x) || !Number.isFinite(y)) return null;
   return { x, y };
 }
 
@@ -191,15 +183,8 @@ function toViewport(value: unknown): CanvasViewport | null {
 }
 
 export function parseCanvasState(raw: string | null): CanvasSavedState {
-  if (raw === null) return { nodes: {} };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { nodes: {} };
-  }
-  if (typeof parsed !== "object" || parsed === null) return { nodes: {} };
-  const record = parsed as Record<string, unknown>;
+  const record = parseLocalObject(raw);
+  if (record === null) return { nodes: {} };
   if (record.version !== CANVAS_STATE_VERSION) return { nodes: {} };
   const nodes: Record<string, CanvasPoint> = {};
   if (typeof record.nodes === "object" && record.nodes !== null) {
@@ -214,22 +199,14 @@ export function parseCanvasState(raw: string | null): CanvasSavedState {
 
 export function readCanvasState(projectId: string | null): CanvasSavedState {
   if (projectId === null) return { nodes: {} };
-  try {
-    return parseCanvasState(localStorage.getItem(canvasStorageKey(projectId)));
-  } catch {
-    return { nodes: {} };
-  }
+  return parseCanvasState(readLocalRaw(canvasStorageKey(projectId)));
 }
 
 export function writeCanvasState(projectId: string | null, state: CanvasSavedState): void {
   if (projectId === null) return;
-  try {
-    const payload = {
-      version: CANVAS_STATE_VERSION,
-      nodes: state.nodes,
-      ...(state.viewport === undefined ? {} : { viewport: state.viewport }),
-    };
-    localStorage.setItem(canvasStorageKey(projectId), JSON.stringify(payload));
-  } catch {
-  }
+  writeLocalJson(canvasStorageKey(projectId), {
+    version: CANVAS_STATE_VERSION,
+    nodes: state.nodes,
+    ...(state.viewport === undefined ? {} : { viewport: state.viewport }),
+  });
 }

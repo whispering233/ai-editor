@@ -1,4 +1,4 @@
-import { CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, RELATION_TYPE_META, type EntityType, type RelationType } from "@whispering233/ai-editor-shared";
+import { CHARACTER_PRIORITIES, CHARACTER_PRIORITY_LABELS, HOOK_STATUSES, PAYOFF_TIMING, RELATION_TYPE_META, type EntityType, type RelationType } from "@whispering233/ai-editor-shared";
 import { HOOK_STATUS_LABEL, HOOK_TIMING_LABEL } from "./entity-list";
 
 export type DetailFieldControl =
@@ -64,7 +64,7 @@ export function detailFieldsForType(type: EntityType): DetailFieldConfig[] {
           key: "status",
           label: "状态",
           control: "select",
-          options: ["planted", "progressing", "resolved", "abandoned"],
+          options: [...HOOK_STATUSES],
           optionsLabels: HOOK_STATUS_LABEL,
         },
         { key: "category", label: "类别", control: "text" },
@@ -73,7 +73,7 @@ export function detailFieldsForType(type: EntityType): DetailFieldConfig[] {
           key: "payoff_timing",
           label: "回收时机",
           control: "select",
-          options: ["immediate", "near_term", "mid_arc", "slow_burn", "endgame"],
+          options: [...PAYOFF_TIMING],
           optionsLabels: HOOK_TIMING_LABEL,
         },
         { key: "half_life", label: "半衰期（章数）", control: "number" },

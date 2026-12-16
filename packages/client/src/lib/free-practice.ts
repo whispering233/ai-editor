@@ -1,8 +1,12 @@
+import type { PracticePieceSummary } from "@whispering233/ai-editor-shared";
+import { updatePracticePieceDraft } from "./api";
 import {
-  TOOL_DETAILS_TO_CLIENT,
-  type PracticePieceSummary,
-} from "@whispering233/ai-editor-shared";
-import { ApiError, CLIENT_NETWORK_ERROR, updatePracticePieceDraft } from "./api";
+  saveDraftCore,
+  shouldRefreshForSignal,
+  signalIdOfFrame,
+  type DraftSaveFailure,
+  type DraftSaveParams,
+} from "./practice";
 
 export type FreePracticeStatus = "待出题" | "待写稿" | "待点评" | "已点评";
 
@@ -35,41 +39,20 @@ export const FREE_TOPIC_MESSAGE = "请出一道练习题目";
 
 export const FREE_REVIEW_MESSAGE = "请点评我的自由练习稿";
 
-export interface FreeSaveFailure {
-  code: string;
-  message: string;
-}
+export type FreeSaveFailure = DraftSaveFailure;
 
-export interface FreeSaveDeps {
+export interface FreeSaveDeps extends DraftSaveParams {
   pieceId: string;
-  draft: string;
-  onSaved: (updatedAt: string) => void;
-  onFailed: (failure: FreeSaveFailure) => void;
 }
 
 export async function saveFreeDraft(deps: FreeSaveDeps): Promise<boolean> {
-  try {
-    const res = await updatePracticePieceDraft(deps.pieceId, deps.draft);
-    deps.onSaved(res.updatedAt);
-    return true;
-  } catch (err) {
-    deps.onFailed({
-      code: err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR,
-      message: err instanceof ApiError ? err.message : "保存失败，请重试",
-    });
-    return false;
-  }
+  return saveDraftCore(updatePracticePieceDraft, deps.pieceId, deps);
 }
 
 export function freePracticeSignalPieceId(
   frame: { tool: string; args?: unknown } | null,
 ): string | null {
-  if (frame === null) return null;
-  if (!(TOOL_DETAILS_TO_CLIENT as readonly string[]).includes(frame.tool)) return null;
-  const args = frame.args;
-  if (typeof args !== "object" || args === null) return null;
-  const pieceId = (args as { piece_id?: unknown }).piece_id;
-  return typeof pieceId === "string" ? pieceId : null;
+  return signalIdOfFrame(frame, "piece_id");
 }
 
 export function shouldRefreshFreePiece(args: {
@@ -78,6 +61,10 @@ export function shouldRefreshFreePiece(args: {
   signalPieceId: string | null;
   pieceId: string;
 }): boolean {
-  if (args.seq === null || args.seq === args.seqConsumed) return false;
-  return args.signalPieceId !== null && args.signalPieceId === args.pieceId;
+  return shouldRefreshForSignal({
+    seq: args.seq,
+    consumedSeq: args.seqConsumed,
+    signalId: args.signalPieceId,
+    id: args.pieceId,
+  });
 }

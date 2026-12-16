@@ -116,6 +116,10 @@ function relationTypeRank(relationType: string): number {
   return index === -1 ? RELATION_TYPES.length : index;
 }
 
+function compareRelationTypes(a: string, b: string): number {
+  return relationTypeRank(a) - relationTypeRank(b) || a.localeCompare(b);
+}
+
 const DIRECTION_RANK: Record<CharacterRelationDirection, number> = {
   out: 0,
   both: 1,
@@ -209,11 +213,7 @@ export function buildCharacterRelationGroups(
     rows.sort(compareRows);
     groups.push({ relationType, rows });
   }
-  groups.sort(
-    (a, b) =>
-      relationTypeRank(a.relationType) - relationTypeRank(b.relationType) ||
-      a.relationType.localeCompare(b.relationType),
-  );
+  groups.sort((a, b) => compareRelationTypes(a.relationType, b.relationType));
   return groups;
 }
 
@@ -227,12 +227,7 @@ export function buildOtherRelationRows(
     const row = toRow(relation, self, direction ?? "out");
     if (row !== null) rows.push(row);
   }
-  rows.sort(
-    (a, b) =>
-      relationTypeRank(a.relationType) - relationTypeRank(b.relationType) ||
-      a.relationType.localeCompare(b.relationType) ||
-      compareRows(a, b),
-  );
+  rows.sort((a, b) => compareRelationTypes(a.relationType, b.relationType) || compareRows(a, b));
   return rows;
 }
 

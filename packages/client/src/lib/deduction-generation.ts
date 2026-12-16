@@ -1,4 +1,4 @@
-import { type DeductionParams, API_BASE_PATH, DEDUCTION_CHAPTER_COUNT_MIN } from "@whispering233/ai-editor-shared";
+import { type DeductionParams, API_BASE_PATH, DEDUCTION_CHAPTER_COUNT_MIN, asRecord } from "@whispering233/ai-editor-shared";
 import { fetchSSE } from "../hooks/use-sse";
 
 const SUBMIT_DEDUCTION_ROUND_TOOL = "submit_deduction_round";
@@ -26,10 +26,6 @@ export interface DeductionGenerationHandlers {
   onSubmitted: () => void;
   onFailed: (message: string) => void;
   onEnd?: () => void;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
 }
 
 export function startDeductionGeneration(

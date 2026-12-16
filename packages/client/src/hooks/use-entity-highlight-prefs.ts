@@ -1,4 +1,5 @@
-import { useSyncExternalStore } from "react";
+import { createPrefStore, parseLocalObject } from "../lib/local-pref";
+import { usePrefStore, type PrefHook } from "./use-pref-store";
 
 export const ENTITY_HIGHLIGHT_PREFS_KEY = "ai-editor:entity-highlight";
 
@@ -9,55 +10,25 @@ export interface EntityHighlightPrefs {
 export const DEFAULT_ENTITY_HIGHLIGHT_PREFS: EntityHighlightPrefs = { enabled: true };
 
 export function parseEntityHighlightPrefs(raw: string | null | undefined): EntityHighlightPrefs {
-  if (raw === null || raw === undefined) return DEFAULT_ENTITY_HIGHLIGHT_PREFS;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return DEFAULT_ENTITY_HIGHLIGHT_PREFS;
-    const enabled = (parsed as { enabled?: unknown }).enabled;
-    return { enabled: typeof enabled === "boolean" ? enabled : true };
-  } catch {
-    return DEFAULT_ENTITY_HIGHLIGHT_PREFS;
-  }
+  const parsed = parseLocalObject(raw ?? null);
+  if (parsed === null) return DEFAULT_ENTITY_HIGHLIGHT_PREFS;
+  const enabled = parsed.enabled;
+  return { enabled: typeof enabled === "boolean" ? enabled : true };
 }
+
+const prefStore = createPrefStore<EntityHighlightPrefs>(
+  ENTITY_HIGHLIGHT_PREFS_KEY,
+  parseEntityHighlightPrefs,
+);
 
 export function readEntityHighlightPrefs(): EntityHighlightPrefs {
-  try {
-    return parseEntityHighlightPrefs(globalThis.localStorage?.getItem(ENTITY_HIGHLIGHT_PREFS_KEY));
-  } catch {
-    return DEFAULT_ENTITY_HIGHLIGHT_PREFS;
-  }
-}
-
-let current: EntityHighlightPrefs | null = null;
-const listeners = new Set<() => void>();
-
-function snapshot(): EntityHighlightPrefs {
-  current ??= readEntityHighlightPrefs();
-  return current;
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  return prefStore.read();
 }
 
 export function writeEntityHighlightPrefs(patch: Partial<EntityHighlightPrefs>): void {
-  current = { ...snapshot(), ...patch };
-  try {
-    globalThis.localStorage?.setItem(ENTITY_HIGHLIGHT_PREFS_KEY, JSON.stringify(current));
-  } catch {
-  }
-  for (const listener of listeners) listener();
+  prefStore.write({ ...prefStore.read(), ...patch });
 }
 
-export function useEntityHighlightPrefs(): {
-  prefs: EntityHighlightPrefs;
-  setPref: <K extends keyof EntityHighlightPrefs>(key: K, value: EntityHighlightPrefs[K]) => void;
-} {
-  const prefs = useSyncExternalStore(subscribe, snapshot, snapshot);
-  return {
-    prefs,
-    setPref: (key, value) =>
-      writeEntityHighlightPrefs({ [key]: value } as Partial<EntityHighlightPrefs>),
-  };
+export function useEntityHighlightPrefs(): PrefHook<EntityHighlightPrefs> {
+  return usePrefStore(prefStore, writeEntityHighlightPrefs);
 }

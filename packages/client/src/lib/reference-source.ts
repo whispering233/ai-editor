@@ -5,6 +5,7 @@ import {
   plainTextToParagraphBlocks,
   truncate,
 } from "@whispering233/ai-editor-shared";
+import { errorText } from "./error-messages";
 
 export interface SourceCardSource {
   url: string;
@@ -41,10 +42,6 @@ export interface SaveReferenceDeps {
 
 const SAVE_FAILED = "保存失败，请重试";
 
-function messageOf(error: unknown): string {
-  return error instanceof Error && error.message !== "" ? error.message : SAVE_FAILED;
-}
-
 export async function saveReferenceFromCard(
   card: SourceCardSource,
   deps: SaveReferenceDeps,
@@ -63,6 +60,6 @@ export async function saveReferenceFromCard(
     deps.toast(`已存为参考资料《${draft.name}》`);
     deps.notifyDataChanged();
   } catch (error) {
-    deps.toast(messageOf(error), "error");
+    deps.toast(errorText(error, SAVE_FAILED), "error");
   }
 }

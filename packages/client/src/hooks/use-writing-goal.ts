@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readLocalRaw, writeLocalJson } from "../lib/local-pref";
 import {
   defaultWritingGoalPreference,
   isValidWritingGoal,
@@ -15,11 +16,7 @@ interface GoalState {
 function readStored(projectId: string | null): WritingGoalPreference {
   const key = writingGoalStorageKey(projectId);
   if (key === null) return defaultWritingGoalPreference();
-  try {
-    return parseWritingGoalPreference(window.localStorage.getItem(key));
-  } catch {
-    return defaultWritingGoalPreference();
-  }
+  return parseWritingGoalPreference(readLocalRaw(key));
 }
 
 const listeners = new Set<() => void>();
@@ -38,11 +35,7 @@ function notify(): void {
 function writeStored(projectId: string | null, preference: WritingGoalPreference): void {
   const key = writingGoalStorageKey(projectId);
   if (key === null) return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(preference));
-  } catch (error) {
-    void error;
-  }
+  writeLocalJson(key, preference);
 }
 
 export interface WritingGoalSession {
@@ -63,17 +56,12 @@ export function useWritingGoal(projectId: string | null): WritingGoalSession {
   }
 
   useEffect(
-    () =>
-      subscribe(() => {
-        setState({ projectId, preference: readStored(projectId) });
-      }),
+    () => subscribe(() => setState({ projectId, preference: readStored(projectId) })),
     [projectId],
   );
 
   const update = (patch: Partial<WritingGoalPreference>): void => {
-    const next = parseWritingGoalPreference(
-      JSON.stringify({ ...readStored(projectId), ...patch }),
-    );
+    const next = parseWritingGoalPreference(JSON.stringify({ ...readStored(projectId), ...patch }));
     setState({ projectId, preference: next });
     writeStored(projectId, next);
     notify();

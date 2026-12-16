@@ -1,5 +1,4 @@
 import { type DeltaChange, type DeltaOp, type EntityType, ENTITY_TYPES, IMMUTABLE_FIELDS, SET_ONLY_FIELDS, abilityPanelFieldPath, coerceAbilityValue, panelLeafPaths } from "@whispering233/ai-editor-shared";
-import type { ENTITY_DATA_SCHEMAS } from "@whispering233/ai-editor-shared/schemas";
 import { detailFieldsForType } from "./entity-detail";
 import { targetTypeLabel } from "./delta";
 
@@ -11,45 +10,12 @@ export const DELTA_TARGET_TYPE_OPTIONS: ReadonlyArray<{ value: string; label: st
     label: targetTypeLabel(t),
   }));
 
-type EntityDataKey<T extends keyof typeof ENTITY_DATA_SCHEMAS> =
-  keyof (typeof ENTITY_DATA_SCHEMAS)[T]["shape"];
-
-const ENTITY_DATA_KEYS = {
-  character: [
-    "role",
-    "description",
-    "alias",
-    "gender",
-    "age",
-    "race",
-    "personality",
-    "motivation",
-    "ability_panel",
-    "custom_fields",
-  ] as const satisfies readonly EntityDataKey<"character">[],
-  setting: [
-    "description",
-    "tags",
-    "rules",
-    "custom_fields",
-  ] as const satisfies readonly EntityDataKey<"setting">[],
-  location: [
-    "type",
-    "parent_id",
-    "description",
-    "custom_fields",
-  ] as const satisfies readonly EntityDataKey<"location">[],
-  hook: [
-    "status",
-    "category",
-    "expected_payoff",
-    "payoff_timing",
-    "half_life",
-    "is_core",
-    "notes",
-    "expected_resolve_node_id",
-  ] as const satisfies readonly EntityDataKey<"hook">[],
-} as const;
+const ENTITY_DATA_KEYS: Record<string, readonly string[]> = {
+  character: [...detailFieldsForType("character").map((f) => f.key), "ability_panel", "custom_fields"],
+  setting: [...detailFieldsForType("setting").map((f) => f.key), "custom_fields"],
+  location: [...detailFieldsForType("location").map((f) => f.key), "custom_fields"],
+  hook: detailFieldsForType("hook").map((f) => f.key),
+};
 
 const ENTITY_FIELD_LABELS: Record<string, Record<string, string>> = {
   character: labelsOf("character"),
@@ -95,7 +61,7 @@ export interface DeltaFieldOption {
 const NON_DELTA_FIELDS: readonly string[] = ["custom_fields", "ability_panel"];
 
 export function entityDeltaFieldOptions(type: string, panel?: unknown): DeltaFieldOption[] {
-  const keys = (ENTITY_DATA_KEYS as Record<string, readonly string[]>)[type] ?? [];
+  const keys = ENTITY_DATA_KEYS[type] ?? [];
   const immutable = IMMUTABLE_FIELDS[type] ?? [];
   const base = keys
     .filter((k) => !NON_DELTA_FIELDS.includes(k) && !immutable.includes(k))

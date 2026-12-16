@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { readLocalRaw, writeLocalRaw } from "../lib/local-pref";
+import { useLocalPref } from "./use-local-pref";
 
 const SETTING_DESC_STORAGE_KEY = "ai-editor:setting-desc";
 
@@ -7,28 +8,13 @@ export function parseSettingDescVisible(value: string | null): boolean {
 }
 
 function readStored(): boolean {
-  try {
-    return parseSettingDescVisible(window.localStorage.getItem(SETTING_DESC_STORAGE_KEY));
-  } catch {
-    return true;
-  }
+  return parseSettingDescVisible(readLocalRaw(SETTING_DESC_STORAGE_KEY));
 }
 
 function writeStored(visible: boolean): void {
-  try {
-    window.localStorage.setItem(SETTING_DESC_STORAGE_KEY, String(visible));
-  } catch (error) {
-    void error;
-  }
+  writeLocalRaw(SETTING_DESC_STORAGE_KEY, String(visible));
 }
 
 export function useSettingDescVisible(): [boolean, (visible: boolean) => void] {
-  const [visible, setVisible] = useState<boolean>(readStored);
-  return [
-    visible,
-    (next) => {
-      setVisible(next);
-      writeStored(next);
-    },
-  ];
+  return useLocalPref(readStored, writeStored);
 }

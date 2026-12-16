@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from "react";
+import { parseLocalObject, readLocalRaw, writeLocalRaw } from "../lib/local-pref";
 
 export const WRITING_PREFS_STORAGE_KEY = "ai-editor:writing";
 
@@ -76,33 +77,20 @@ export const DEFAULT_WRITING_PREFS: WritingPrefs = {
   indent: false,
 };
 
-function isOptionValue<T>(options: readonly { value: T }[], candidate: unknown): candidate is T {
-  return options.some((option) => option.value === candidate);
+function pickOption<T>(options: readonly { value: T }[], candidate: unknown, fallback: T): T {
+  return options.some((option) => option.value === candidate) ? (candidate as T) : fallback;
 }
 
 export function parseWritingPrefs(raw: string | null): WritingPrefs {
-  if (!raw) return DEFAULT_WRITING_PREFS;
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return DEFAULT_WRITING_PREFS;
-  }
-  if (typeof data !== "object" || data === null || Array.isArray(data)) return DEFAULT_WRITING_PREFS;
-  const rec = data as Record<string, unknown>;
+  const rec = parseLocalObject(raw);
+  if (rec === null) return DEFAULT_WRITING_PREFS;
   return {
-    font: isOptionValue(WRITING_FONT_OPTIONS, rec.font) ? rec.font : DEFAULT_WRITING_PREFS.font,
-    fontSize: isOptionValue(WRITING_FONT_SIZE_OPTIONS, rec.fontSize)
-      ? rec.fontSize
-      : DEFAULT_WRITING_PREFS.fontSize,
-    lineHeight: isOptionValue(WRITING_LINE_HEIGHT_OPTIONS, rec.lineHeight)
-      ? rec.lineHeight
-      : DEFAULT_WRITING_PREFS.lineHeight,
-    paper: isOptionValue(WRITING_PAPER_OPTIONS, rec.paper) ? rec.paper : DEFAULT_WRITING_PREFS.paper,
-    paperTexture: isOptionValue(WRITING_PAPER_TEXTURE_OPTIONS, rec.paperTexture)
-      ? rec.paperTexture
-      : DEFAULT_WRITING_PREFS.paperTexture,
-    indent: isOptionValue(WRITING_INDENT_OPTIONS, rec.indent) ? rec.indent : DEFAULT_WRITING_PREFS.indent,
+    font: pickOption(WRITING_FONT_OPTIONS, rec.font, DEFAULT_WRITING_PREFS.font),
+    fontSize: pickOption(WRITING_FONT_SIZE_OPTIONS, rec.fontSize, DEFAULT_WRITING_PREFS.fontSize),
+    lineHeight: pickOption(WRITING_LINE_HEIGHT_OPTIONS, rec.lineHeight, DEFAULT_WRITING_PREFS.lineHeight),
+    paper: pickOption(WRITING_PAPER_OPTIONS, rec.paper, DEFAULT_WRITING_PREFS.paper),
+    paperTexture: pickOption(WRITING_PAPER_TEXTURE_OPTIONS, rec.paperTexture, DEFAULT_WRITING_PREFS.paperTexture),
+    indent: pickOption(WRITING_INDENT_OPTIONS, rec.indent, DEFAULT_WRITING_PREFS.indent),
   };
 }
 
@@ -153,29 +141,15 @@ export function toWritingCssVars(prefs: WritingPrefs): WritingCssVars {
   };
 }
 
-function readStorage(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(WRITING_PREFS_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeStorage(json: string): void {
-  try {
-    window.localStorage.setItem(WRITING_PREFS_STORAGE_KEY, json);
-  } catch {
-  }
-}
-
 export function useWritingPrefs() {
-  const [prefs, setPrefs] = useState<WritingPrefs>(() => parseWritingPrefs(readStorage()));
+  const [prefs, setPrefs] = useState<WritingPrefs>(() =>
+    parseWritingPrefs(readLocalRaw(WRITING_PREFS_STORAGE_KEY)),
+  );
 
   function setPref<K extends keyof WritingPrefs>(key: K, value: WritingPrefs[K]) {
     setPrefs((prev) => {
       const next = { ...prev, [key]: value } as WritingPrefs;
-      writeStorage(serializeWritingPrefs(next));
+      writeLocalRaw(WRITING_PREFS_STORAGE_KEY, serializeWritingPrefs(next));
       return next;
     });
   }

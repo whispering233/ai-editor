@@ -1,4 +1,4 @@
-import type { EntityType } from "@whispering233/ai-editor-shared";
+import { HOOK_STATUSES, type EntityType } from "@whispering233/ai-editor-shared";
 
 export type ListableEntityType = Exclude<EntityType, "reference">;
 
@@ -80,7 +80,7 @@ export const CREATE_FIRST_FIELD: Record<ListableEntityType, CreateFirstFieldConf
     key: "status",
     label: "状态",
     input: "select",
-    options: ["planted", "progressing", "resolved", "abandoned"],
+    options: [...HOOK_STATUSES],
   },
   event: { key: "description", label: "描述", input: "text" },
   timepoint: { key: "", label: "", input: "text" },

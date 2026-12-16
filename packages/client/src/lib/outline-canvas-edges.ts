@@ -35,8 +35,7 @@ export function plotEdgeCreatePayload(
   source: string | null | undefined,
   target: string | null | undefined,
 ): CreateRelationBody | null {
-  if (source === null || source === undefined || source === "") return null;
-  if (target === null || target === undefined || target === "") return null;
+  if (typeof source !== "string" || source === "" || typeof target !== "string" || target === "") return null;
   if (source === target) return null;
   return {
     source_type: "outline_node",

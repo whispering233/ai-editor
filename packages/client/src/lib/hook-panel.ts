@@ -159,28 +159,26 @@ export function buildStatusDeltaChange(to: string): DeltaChange {
   return { field: "status", op: "set", to };
 }
 
-export function buildLifecycleRelationBody(
-  kind: Exclude<HookLifecycleKind, "abandon">,
-  hookId: string,
-  nodeId: string,
-): CreateRelationBody {
+function hookRelationBody(nodeId: string, hookId: string, relationType: string): CreateRelationBody {
   return {
     source_type: "outline_node",
     source_id: nodeId,
     target_type: "hook",
     target_id: hookId,
-    relation_type: LIFECYCLE_RELATION_TYPE[kind],
+    relation_type: relationType,
   };
 }
 
+export function buildLifecycleRelationBody(
+  kind: Exclude<HookLifecycleKind, "abandon">,
+  hookId: string,
+  nodeId: string,
+): CreateRelationBody {
+  return hookRelationBody(nodeId, hookId, LIFECYCLE_RELATION_TYPE[kind]);
+}
+
 export function buildPlantRelationBody(hookId: string, plantNodeId: string): CreateRelationBody {
-  return {
-    source_type: "outline_node",
-    source_id: plantNodeId,
-    target_type: "hook",
-    target_id: hookId,
-    relation_type: "plants",
-  };
+  return hookRelationBody(plantNodeId, hookId, "plants");
 }
 
 export function buildStatusSyncData(to: string): Record<string, unknown> {
@@ -194,15 +192,24 @@ export interface LifecycleWriteInput {
   description: string;
 }
 
+function createHookDeltaChange(
+  nodeId: string,
+  hookId: string,
+  to: string,
+  description: string,
+): Promise<unknown> {
+  return createDelta({
+    node_id: nodeId,
+    target_type: "hook",
+    target_id: hookId,
+    changes: [buildStatusDeltaChange(to)],
+    description,
+  });
+}
+
 export async function runLifecycleWrite(input: LifecycleWriteInput): Promise<void> {
   const to = LIFECYCLE_STATUS[input.kind];
-  await createDelta({
-    node_id: input.nodeId,
-    target_type: "hook",
-    target_id: input.hookId,
-    changes: [buildStatusDeltaChange(to)],
-    description: input.description,
-  });
+  await createHookDeltaChange(input.nodeId, input.hookId, to, input.description);
   try {
     await createRelation(buildLifecycleRelationBody(input.kind, input.hookId, input.nodeId));
   } catch (err) {
@@ -218,12 +225,6 @@ export interface AbandonWriteInput {
 }
 
 export async function runAbandonWrite(input: AbandonWriteInput): Promise<void> {
-  await createDelta({
-    node_id: input.nodeId,
-    target_type: "hook",
-    target_id: input.hookId,
-    changes: [buildStatusDeltaChange("abandoned")],
-    description: input.description,
-  });
+  await createHookDeltaChange(input.nodeId, input.hookId, "abandoned", input.description);
   await updateEntity("hook", input.hookId, { data: buildStatusSyncData("abandoned") });
 }

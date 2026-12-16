@@ -1,3 +1,5 @@
+import { readLocalRaw, writeLocalJson } from "./local-pref";
+
 const SETTING_TREE_COLLAPSE_PREFIX = "ai-editor:setting-tree:";
 
 const NO_COLLAPSED_IDS: ReadonlySet<string> = new Set<string>();
@@ -50,17 +52,10 @@ export function effectiveCollapsedIds(
 
 export function readSettingTreeCollapsed(projectId: string | null): string[] {
   if (projectId === null) return [];
-  try {
-    return parseSettingTreeCollapsed(localStorage.getItem(settingTreeCollapseStorageKey(projectId)));
-  } catch {
-    return [];
-  }
+  return parseSettingTreeCollapsed(readLocalRaw(settingTreeCollapseStorageKey(projectId)));
 }
 
 export function writeSettingTreeCollapsed(projectId: string | null, ids: readonly string[]): void {
   if (projectId === null) return;
-  try {
-    localStorage.setItem(settingTreeCollapseStorageKey(projectId), JSON.stringify(ids));
-  } catch {
-  }
+  writeLocalJson(settingTreeCollapseStorageKey(projectId), ids);
 }

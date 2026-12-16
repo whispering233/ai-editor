@@ -1,6 +1,7 @@
 import {
   INLINE_SUGGESTION_AUTO_COOLDOWN_MS,
   INLINE_SUGGESTION_BEFORE_CHARS,
+  asRecord,
   isCompletionOverflow,
   trimCompletionText,
 } from "@whispering233/ai-editor-shared";
@@ -55,12 +56,9 @@ export function createSuggestionAccumulator(): SuggestionAccumulator {
 }
 
 export function textDeltaOfFrame(data: unknown): string | null {
-  if (typeof data !== "object" || data === null) return null;
-  const update = (data as { assistantMessageEvent?: unknown }).assistantMessageEvent;
-  if (typeof update !== "object" || update === null) return null;
-  const { type, delta } = update as { type?: unknown; delta?: unknown };
-  if (type !== "text_delta") return null;
-  return typeof delta === "string" ? delta : null;
+  const update = asRecord(asRecord(data)?.assistantMessageEvent);
+  if (update?.type !== "text_delta") return null;
+  return typeof update.delta === "string" ? update.delta : null;
 }
 
 export function acceptableSuggestion(raw: string): string | null {

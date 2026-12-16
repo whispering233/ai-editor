@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useMediaQuery } from "./use-media-query";
 import { readRailStorage, writeRailStorage } from "./use-persisted-rail";
+import { parseLocalObject } from "../lib/local-pref";
 
 export const SIDEBAR_MIN_WIDTH = 160;
 export const SIDEBAR_MAX_WIDTH = 480;
@@ -41,16 +42,8 @@ export function defaultPanelLayout(viewport: number): PanelLayout {
 }
 
 export function parsePanelLayout(raw: string | null, viewport: number): PanelLayout {
-  if (!raw) return defaultPanelLayout(viewport);
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return defaultPanelLayout(viewport);
-  }
-  if (typeof data !== "object" || data === null || Array.isArray(data))
-    return defaultPanelLayout(viewport);
-  const rec = data as Record<string, unknown>;
+  const rec = parseLocalObject(raw);
+  if (rec === null) return defaultPanelLayout(viewport);
   const sidebarWidth = rec.sidebarWidth;
   const chatWidth = rec.chatWidth;
   if (
@@ -111,15 +104,15 @@ export function usePanels() {
     setDragSide(side);
   }
 
+  function withWidth(side: SideKey, width: number, prev: PanelLayout): PanelLayout {
+    return { ...prev, ...(side === "sidebar" ? { sidebarWidth: width } : { chatWidth: width }) };
+  }
+
   function moveResize(side: SideKey, clientX: number) {
     const drag = dragRef.current;
     if (!drag || drag.side !== side) return;
     drag.lastX = clientX;
-    const next = dragWidth(drag);
-    setLayout((prev) => ({
-      ...prev,
-      ...(side === "sidebar" ? { sidebarWidth: next } : { chatWidth: next }),
-    }));
+    setLayout((prev) => withWidth(side, dragWidth(drag), prev));
   }
 
   function endResize() {
@@ -129,10 +122,7 @@ export function usePanels() {
     dragRef.current = null;
     setDragSide(null);
     setLayout((prev) => {
-      const nextLayout = {
-        ...prev,
-        ...(drag.side === "sidebar" ? { sidebarWidth: next } : { chatWidth: next }),
-      };
+      const nextLayout = withWidth(drag.side, next, prev);
       writeRailStorage(PANELS_STORAGE_KEY, nextLayout);
       return nextLayout;
     });

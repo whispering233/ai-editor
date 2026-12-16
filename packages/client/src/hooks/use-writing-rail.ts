@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { usePersistedRail } from "./use-persisted-rail";
+import { createRailLayout, usePersistedRail } from "./use-persisted-rail";
 import { MIDDLE_MIN_WIDTH } from "./use-panels";
 
 export const WRITING_RAIL_STORAGE_KEY = "ai-editor:writing-rail";
@@ -37,33 +37,18 @@ export interface WritingRailLayout {
   detailCollapsed: boolean;
 }
 
-export function defaultWritingRailLayout(): WritingRailLayout {
-  return { width: WRITING_RAIL_DEFAULT_WIDTH, collapsed: false, detailCollapsed: false };
-}
+const writingRailLayout = createRailLayout({
+  min: WRITING_RAIL_MIN_WIDTH,
+  max: WRITING_RAIL_MAX_WIDTH,
+  defaultWidth: WRITING_RAIL_DEFAULT_WIDTH,
+  extraCollapseFields: ["detailCollapsed"] as const,
+});
 
-export function parseWritingRailLayout(raw: string | null): WritingRailLayout {
-  if (!raw) return defaultWritingRailLayout();
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return defaultWritingRailLayout();
-  }
-  if (typeof data !== "object" || data === null || Array.isArray(data))
-    return defaultWritingRailLayout();
-  const rec = data as Record<string, unknown>;
-  const width = rec.width;
-  if (typeof width !== "number" || !Number.isFinite(width)) return defaultWritingRailLayout();
-  return {
-    width: clampWritingWidth(width),
-    collapsed: rec.collapsed === true,
-    detailCollapsed: rec.detailCollapsed === true,
-  };
-}
+export const defaultWritingRailLayout: () => WritingRailLayout = () =>
+  writingRailLayout.defaultLayout() as WritingRailLayout;
 
-function clampWritingWidth(width: number): number {
-  return Math.min(WRITING_RAIL_MAX_WIDTH, Math.max(WRITING_RAIL_MIN_WIDTH, Math.round(width)));
-}
+export const parseWritingRailLayout: (raw: string | null) => WritingRailLayout = (raw) =>
+  writingRailLayout.parse(raw) as WritingRailLayout;
 
 export function useWritingRail(desktop: boolean, middleWidth: number | null = null) {
   const [yielded, setYielded] = useState(false);

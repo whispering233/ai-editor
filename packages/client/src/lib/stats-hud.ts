@@ -1,3 +1,5 @@
+import { parseLocalObject, readLocalRaw, writeLocalJson } from "./local-pref";
+
 export const STATS_PANEL_STORAGE_KEY = "ai-editor:stats-panel";
 export const STATS_PANEL_WIDTH = 240;
 export const STATS_PANEL_MARGIN = 8;
@@ -15,18 +17,13 @@ export interface StatsPanelBox {
 }
 
 export function parseStatsPanelPosition(raw: string | null): StatsPanelPosition | null {
-  if (raw === null) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return null;
-    const { left, top } = parsed as { left?: unknown; top?: unknown };
-    if (typeof left !== "number" || typeof top !== "number") return null;
-    if (!Number.isFinite(left) || !Number.isFinite(top)) return null;
-    if (left < 0 || top < 0) return null;
-    return { left, top };
-  } catch {
-    return null;
-  }
+  const parsed = parseLocalObject(raw);
+  if (parsed === null) return null;
+  const { left, top } = parsed;
+  if (typeof left !== "number" || typeof top !== "number") return null;
+  if (!Number.isFinite(left) || !Number.isFinite(top)) return null;
+  if (left < 0 || top < 0) return null;
+  return { left, top };
 }
 
 export function clampStatsPanelPosition(
@@ -74,18 +71,11 @@ export function resolveStatsPanelPosition(
 }
 
 export function readStatsPanelPosition(): StatsPanelPosition | null {
-  try {
-    return parseStatsPanelPosition(globalThis.localStorage?.getItem(STATS_PANEL_STORAGE_KEY) ?? null);
-  } catch {
-    return null;
-  }
+  return parseStatsPanelPosition(readLocalRaw(STATS_PANEL_STORAGE_KEY));
 }
 
 export function writeStatsPanelPosition(position: StatsPanelPosition): void {
-  try {
-    globalThis.localStorage?.setItem(STATS_PANEL_STORAGE_KEY, JSON.stringify(position));
-  } catch {
-  }
+  writeLocalJson(STATS_PANEL_STORAGE_KEY, position);
 }
 export const STATS_HUD_STORAGE_KEY = "ai-editor:stats-hud";
 
@@ -98,33 +88,16 @@ function defaultStatsHudPreference(): StatsHudPreference {
 }
 
 export function parseStatsHudPreference(raw: string | null): StatsHudPreference {
-  if (raw === null) return defaultStatsHudPreference();
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return defaultStatsHudPreference();
-    const { enabled } = parsed as { enabled?: unknown };
-    return typeof enabled === "boolean" ? { enabled } : defaultStatsHudPreference();
-  } catch {
-    return defaultStatsHudPreference();
-  }
+  const parsed = parseLocalObject(raw);
+  if (parsed === null) return defaultStatsHudPreference();
+  const enabled = parsed.enabled;
+  return typeof enabled === "boolean" ? { enabled } : defaultStatsHudPreference();
 }
 
 export function readStatsHudPreference(): StatsHudPreference {
-  try {
-    return parseStatsHudPreference(
-      globalThis.localStorage?.getItem(STATS_HUD_STORAGE_KEY) ?? null,
-    );
-  } catch {
-    return defaultStatsHudPreference();
-  }
+  return parseStatsHudPreference(readLocalRaw(STATS_HUD_STORAGE_KEY));
 }
 
 export function writeStatsHudPreference(preference: StatsHudPreference): void {
-  try {
-    globalThis.localStorage?.setItem(
-      STATS_HUD_STORAGE_KEY,
-      JSON.stringify({ enabled: preference.enabled }),
-    );
-  } catch {
-  }
+  writeLocalJson(STATS_HUD_STORAGE_KEY, { enabled: preference.enabled });
 }

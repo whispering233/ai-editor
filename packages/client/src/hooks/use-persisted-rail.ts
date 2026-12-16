@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clampPanelWidth } from "./use-panels";
+import { parseLocalObject, readLocalRaw, writeLocalJson } from "../lib/local-pref";
 
 interface DragSnapshot {
   startX: number;
@@ -8,20 +9,11 @@ interface DragSnapshot {
 }
 
 export function readRailStorage(key: string): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(key);
-  } catch {
-    return null;
-  }
+  return readLocalRaw(key);
 }
 
 export function writeRailStorage(key: string, value: unknown): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    return;
-  }
+  writeLocalJson(key, value);
 }
 
 export interface RailLayoutShape {
@@ -35,10 +27,12 @@ export function createRailLayout<KExtra extends string = never>({
   min,
   max,
   extraCollapseFields = [],
+  defaultWidth,
 }: {
   min: number;
   max: number;
   extraCollapseFields?: readonly KExtra[];
+  defaultWidth?: number;
 }): {
   defaultLayout: () => RailLayoutOf<KExtra>;
   parse: (raw: string | null) => RailLayoutOf<KExtra>;
@@ -50,24 +44,16 @@ export function createRailLayout<KExtra extends string = never>({
     >;
 
   function defaultLayout(): RailLayoutOf<KExtra> {
-    return { width: null, collapsed: false, ...collapseFields() };
+    return { width: defaultWidth ?? null, collapsed: false, ...collapseFields() };
   }
 
   function parse(raw: string | null): RailLayoutOf<KExtra> {
-    let data: unknown = null;
-    try {
-      data = raw ? JSON.parse(raw) : null;
-    } catch {
-      data = null;
-    }
-    if (typeof data !== "object" || data === null || Array.isArray(data)) return defaultLayout();
-    const rec = data as Record<string, unknown>;
-    const width = rec.width;
+    const rec = parseLocalObject(raw);
+    if (rec === null) return defaultLayout();
+    const valid = typeof rec.width === "number" && Number.isFinite(rec.width);
+    if (defaultWidth !== undefined && !valid) return defaultLayout();
     return {
-      width:
-        typeof width === "number" && Number.isFinite(width)
-          ? clampPanelWidth(width, min, max)
-          : null,
+      width: valid ? clampPanelWidth(rec.width as number, min, max) : null,
       collapsed: rec.collapsed === true,
       ...collapseFields(rec),
     };
@@ -163,32 +149,30 @@ export function usePersistedRail<T>(options: PersistedRailOptions<T>): Persisted
     [dragWidth],
   );
 
+  const persist = useCallback(
+    (next: T): T => {
+      if (cfg.current.desktopOnlyEdits !== true || desktop) {
+        writeRailStorage(cfg.current.storageKey, next);
+      }
+      return next;
+    },
+    [desktop],
+  );
+
   const endResize = useCallback(() => {
     const drag = dragRef.current;
     if (!drag) return;
     const width = dragWidth(drag);
     dragRef.current = null;
     setResizing(false);
-    setLayout((prev) => {
-      const next = cfg.current.withWidth(prev, width);
-      if (cfg.current.desktopOnlyEdits !== true || desktop) {
-        writeRailStorage(cfg.current.storageKey, next);
-      }
-      return next;
-    });
-  }, [desktop, dragWidth]);
+    setLayout((prev) => persist(cfg.current.withWidth(prev, width)));
+  }, [dragWidth, persist]);
 
   const commit = useCallback(
     (recipe: (prev: T) => T) => {
-      setLayout((prev) => {
-        const next = recipe(prev);
-        if (cfg.current.desktopOnlyEdits !== true || desktop) {
-          writeRailStorage(cfg.current.storageKey, next);
-        }
-        return next;
-      });
+      setLayout((prev) => persist(recipe(prev)));
     },
-    [desktop],
+    [persist],
   );
 
   return { layout, resizing, railRef, startResize, moveResize, endResize, commit };

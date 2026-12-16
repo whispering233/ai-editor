@@ -2,6 +2,7 @@ import {
   SNAPSHOT_DAILY_BUCKETS,
   SNAPSHOT_RECENT_KEEP,
   SNAPSHOT_WEEKLY_BUCKETS,
+  formatTimestamp,
 } from "@whispering233/ai-editor-shared";
 import { ApiError, type ChapterSnapshotSummary } from "./api";
 import { formatTextLength } from "./manuscript";
@@ -37,13 +38,7 @@ export function formatSnapshotRelative(createdAt: string, now: number): string {
 }
 
 export function formatSnapshotAbsolute(createdAt: string): string {
-  const at = parsedAt(createdAt);
-  if (at === null) return "时间未知";
-  const date = new Date(at);
-  const pad = (n: number): string => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
-    date.getHours(),
-  )}:${pad(date.getMinutes())}`;
+  return parsedAt(createdAt) === null ? "时间未知" : formatTimestamp(createdAt);
 }
 
 export function describeCharDelta(snapshotCharCount: number, currentCharCount: number): string {

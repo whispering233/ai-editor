@@ -60,21 +60,17 @@ export interface EntitySummaryLine {
   value: string;
 }
 
-function stringLine(label: string, value: unknown): EntitySummaryLine | null {
-  return typeof value === "string" && value.trim() !== "" ? { label, value } : null;
-}
-
 export function entitySummaryLines(entity: EntityDirectoryItem): EntitySummaryLine[] {
   const summary = entity.summary;
   const lines: EntitySummaryLine[] = [];
+  const push = (label: string, value: unknown): void => {
+    if (typeof value === "string" && value.trim() !== "") lines.push({ label, value });
+  };
   switch (entity.type) {
     case "character": {
-      const role = stringLine("定位", summary.role);
-      if (role !== null) lines.push(role);
-      const description = stringLine("简介", summary.description);
-      if (description !== null) lines.push(description);
-      const motivation = stringLine("动机", summary.motivation);
-      if (motivation !== null) lines.push(motivation);
+      push("定位", summary.role);
+      push("简介", summary.description);
+      push("动机", summary.motivation);
       break;
     }
     case "setting": {
@@ -84,15 +80,12 @@ export function entitySummaryLines(entity: EntityDirectoryItem): EntitySummaryLi
         );
         if (tags.length > 0) lines.push({ label: "分类", value: tags.join("、") });
       }
-      const description = stringLine("简介", summary.description);
-      if (description !== null) lines.push(description);
+      push("简介", summary.description);
       break;
     }
     case "location": {
-      const type = stringLine("类型", summary.type);
-      if (type !== null) lines.push(type);
-      const description = stringLine("简介", summary.description);
-      if (description !== null) lines.push(description);
+      push("类型", summary.type);
+      push("简介", summary.description);
       break;
     }
   }

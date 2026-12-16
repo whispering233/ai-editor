@@ -240,11 +240,8 @@ export function collectIdCandidates(args: unknown): string[] {
   if (typeof args !== "object" || args === null) return [];
   const out: string[] = [];
   for (const value of Object.values(args as Record<string, unknown>)) {
-    if (typeof value === "string") out.push(value);
-    else if (Array.isArray(value)) {
-      for (const item of value) {
-        if (typeof item === "string") out.push(item);
-      }
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (typeof item === "string") out.push(item);
     }
   }
   return out;

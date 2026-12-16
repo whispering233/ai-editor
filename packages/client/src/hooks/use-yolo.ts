@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { readLocalRaw, writeLocalRaw } from "../lib/local-pref";
+import { useLocalPref } from "./use-local-pref";
 
 const YOLO_STORAGE_KEY = "ai-editor:yolo";
 
@@ -7,28 +8,13 @@ export function parseYoloPreference(value: string | null): boolean {
 }
 
 export function readYoloPreference(): boolean {
-  try {
-    return parseYoloPreference(window.localStorage.getItem(YOLO_STORAGE_KEY));
-  } catch {
-    return false;
-  }
+  return parseYoloPreference(readLocalRaw(YOLO_STORAGE_KEY));
 }
 
 function writeYoloPreference(enabled: boolean): void {
-  try {
-    window.localStorage.setItem(YOLO_STORAGE_KEY, String(enabled));
-  } catch (error) {
-    void error;
-  }
+  writeLocalRaw(YOLO_STORAGE_KEY, String(enabled));
 }
 
 export function useYoloPreference(): [boolean, (enabled: boolean) => void] {
-  const [enabled, setEnabled] = useState(readYoloPreference);
-  return [
-    enabled,
-    (next) => {
-      setEnabled(next);
-      writeYoloPreference(next);
-    },
-  ];
+  return useLocalPref(readYoloPreference, writeYoloPreference);
 }

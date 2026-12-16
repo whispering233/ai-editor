@@ -1,4 +1,12 @@
 import { ANALYSIS_DEFAULTS, ANALYSIS_LIMITS, isRecord, type AnalysisKeywordLimits } from "@whispering233/ai-editor-shared";
+import {
+  browserStorage,
+  parseLocalObject,
+  storageRead,
+  storageRemove,
+  storageWrite,
+  type RawStorage,
+} from "./local-pref";
 
 export interface AnalysisDisplayConfig {
   words: number;
@@ -13,11 +21,7 @@ export interface AnalysisBookConfig extends AnalysisKeywordLimits {
   keepWords: string[];
 }
 
-export interface AnalysisStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-}
+export type AnalysisStorage = RawStorage;
 
 export const ANALYSIS_DISPLAY_STORAGE_KEY = "ai-editor:analysis-display";
 
@@ -25,15 +29,6 @@ const ANALYSIS_BOOK_STORAGE_PREFIX = "ai-editor:analysis:";
 
 export function analysisBookStorageKey(projectId: string | null): string | null {
   return projectId === null ? null : `${ANALYSIS_BOOK_STORAGE_PREFIX}${projectId}`;
-}
-
-function browserStorage(): AnalysisStorage | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -141,25 +136,9 @@ export function toAnalysisRequestBody(book: AnalysisBookConfig): {
   };
 }
 
-function parseStoredObject(raw: string | null): Record<string, unknown> | null {
-  if (raw === null) return null;
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return isRecord(parsed) ? parsed : null;
-  } catch (error) {
-    void error;
-    return null;
-  }
-}
-
 export function loadAnalysisDisplay(storage: AnalysisStorage | null = browserStorage()): AnalysisDisplayConfig {
   if (storage === null) return defaultAnalysisDisplay();
-  try {
-    return sanitizeDisplay(parseStoredObject(storage.getItem(ANALYSIS_DISPLAY_STORAGE_KEY)));
-  } catch (error) {
-    void error;
-    return defaultAnalysisDisplay();
-  }
+  return sanitizeDisplay(parseLocalObject(storageRead(storage, ANALYSIS_DISPLAY_STORAGE_KEY)));
 }
 
 export function saveAnalysisDisplay(
@@ -167,20 +146,11 @@ export function saveAnalysisDisplay(
   storage: AnalysisStorage | null = browserStorage(),
 ): void {
   if (storage === null) return;
-  try {
-    storage.setItem(ANALYSIS_DISPLAY_STORAGE_KEY, JSON.stringify(sanitizeDisplay(config)));
-  } catch (error) {
-    void error;
-  }
+  storageWrite(storage, ANALYSIS_DISPLAY_STORAGE_KEY, JSON.stringify(sanitizeDisplay(config)));
 }
 
 export function resetAnalysisDisplay(storage: AnalysisStorage | null = browserStorage()): void {
-  if (storage === null) return;
-  try {
-    storage.removeItem(ANALYSIS_DISPLAY_STORAGE_KEY);
-  } catch (error) {
-    void error;
-  }
+  storageRemove(storage, ANALYSIS_DISPLAY_STORAGE_KEY);
 }
 
 export function loadAnalysisBook(
@@ -189,12 +159,7 @@ export function loadAnalysisBook(
 ): AnalysisBookConfig {
   const key = analysisBookStorageKey(projectId);
   if (key === null || storage === null) return defaultAnalysisBook();
-  try {
-    return sanitizeBook(parseStoredObject(storage.getItem(key)));
-  } catch (error) {
-    void error;
-    return defaultAnalysisBook();
-  }
+  return sanitizeBook(parseLocalObject(storageRead(storage, key)));
 }
 
 export function saveAnalysisBook(
@@ -204,11 +169,7 @@ export function saveAnalysisBook(
 ): void {
   const key = analysisBookStorageKey(projectId);
   if (key === null || storage === null) return;
-  try {
-    storage.setItem(key, JSON.stringify(sanitizeBook(config)));
-  } catch (error) {
-    void error;
-  }
+  storageWrite(storage, key, JSON.stringify(sanitizeBook(config)));
 }
 
 export function resetAnalysisBook(
@@ -216,10 +177,6 @@ export function resetAnalysisBook(
   storage: AnalysisStorage | null = browserStorage(),
 ): void {
   const key = analysisBookStorageKey(projectId);
-  if (key === null || storage === null) return;
-  try {
-    storage.removeItem(key);
-  } catch (error) {
-    void error;
-  }
+  if (key === null) return;
+  storageRemove(storage, key);
 }

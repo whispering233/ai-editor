@@ -1,5 +1,6 @@
 import {
   ANNOTATION_TOOL_KINDS,
+  asRecord,
   type AnnotationKind,
   type AnnotationStatus,
   type AnnotationToolKind,
@@ -51,13 +52,10 @@ export function shouldRefreshAnnotations(input: {
 }
 
 export function annotationDetailsChapterId(details: unknown): string | null {
-  if (typeof details !== "object" || details === null) return null;
-  const created = (details as { created?: unknown }).created;
+  const created = asRecord(details)?.created;
   if (!Array.isArray(created) || created.length === 0) return null;
-  const first = created[0] as { chapterId?: unknown } | null;
-  return first !== null && typeof first === "object" && typeof first.chapterId === "string"
-    ? first.chapterId
-    : null;
+  const first = asRecord(created[0]);
+  return typeof first?.chapterId === "string" ? first.chapterId : null;
 }
 
 export interface AnnotationRow {
@@ -98,9 +96,10 @@ export function filterAnnotationRows(
 }
 
 export function countAnnotationRows(rows: readonly AnnotationRow[]): Record<AnnotationKindFilter, number> {
-  const counts = Object.fromEntries(
-    ANNOTATION_KIND_FILTERS.map((filter) => [filter, 0]),
-  ) as Record<AnnotationKindFilter, number>;
+  const counts = Object.fromEntries(ANNOTATION_KIND_FILTERS.map((filter) => [filter, 0])) as Record<
+    AnnotationKindFilter,
+    number
+  >;
   counts[ANNOTATION_KIND_ALL] = rows.length;
   for (const row of rows) {
     if (row.kind !== "general") counts[row.kind] += 1;

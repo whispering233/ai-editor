@@ -1,5 +1,6 @@
 import type { CloudRemoteBook } from "@whispering233/ai-editor-shared";
 import { formatBackupTime, formatBytes } from "./backup";
+import { NETWORK_ERROR_TEXT } from "./error-messages";
 
 export type CloudRemoteBookRowState = "importable" | "already-local" | "no-backup";
 
@@ -36,7 +37,7 @@ export function describeCloudImportError(code: string | null, message: string): 
     case "PROJECT_ALREADY_EXISTS":
       return "本机已有这本书，打开后同步即可";
     case "CLIENT_NETWORK_ERROR":
-      return "无法连接服务，请确认 ai-editor 服务已启动";
+      return NETWORK_ERROR_TEXT;
     default:
       return message !== "" ? message : "从云端恢复失败，请稍后重试";
   }

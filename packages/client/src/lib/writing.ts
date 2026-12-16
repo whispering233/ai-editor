@@ -2,7 +2,8 @@ import type {
   OutlineChapter,
   OutlineTree,
 } from "@whispering233/ai-editor-shared";
-import { numberOutline } from "./outline-tree";
+import { numberOutline, walkOutline } from "./outline-tree";
+import { parseLocalObject, readLocalRaw, writeLocalJson } from "./local-pref";
 
 export interface WritingRailVolumeRow {
   kind: "volume";
@@ -42,38 +43,31 @@ export function buildWritingRailRows(outline: OutlineTree | null): WritingRailRo
   if (outline === null) return [];
   const { labels } = numberOutline(outline);
   const rows: WritingRailRow[] = [];
-  for (const node of outline.children) {
-    if (node.deleted === true) continue;
+  walkOutline(outline.children, (node, depth, parentId) => {
+    if (node.deleted === true) return false;
+    if (node.type === "scene" || depth > 1) return false;
     if (node.type === "chapter") {
-      rows.push(chapterRow(node, null, labels));
-      continue;
+      rows.push(chapterRow(node, parentId, labels));
+      return false;
     }
-    const chapters = (node.children ?? []).filter(
-      (child) => child.deleted !== true && child.type === "chapter",
-    );
     rows.push({
       kind: "volume",
       id: node.id,
       label: labels.get(node.id) ?? "",
       title: node.title,
-      chapterCount: chapters.length,
+      chapterCount: (node.children ?? []).filter(
+        (child) => child.deleted !== true && child.type === "chapter",
+      ).length,
     });
-    for (const chapter of chapters) rows.push(chapterRow(chapter, node.id, labels));
-  }
+  });
   return rows;
 }
 
 export const LAST_OPENED_CHAPTERS_KEY = "ai-editor:writing-last-opened";
 
 export function parseLastOpenedChapters(raw: string | null): Record<string, string> {
-  if (raw === null) return {};
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return {};
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
+  const parsed = parseLocalObject(raw);
+  if (parsed === null) return {};
   const result: Record<string, string> = {};
   for (const [key, value] of Object.entries(parsed)) {
     if (typeof value === "string" && value !== "") result[key] = value;
@@ -82,41 +76,28 @@ export function parseLastOpenedChapters(raw: string | null): Record<string, stri
 }
 
 export function readLastOpenedChapter(projectId: string | null): string | null {
-  if (projectId === null || typeof localStorage === "undefined") return null;
-  try {
-    const map = parseLastOpenedChapters(localStorage.getItem(LAST_OPENED_CHAPTERS_KEY));
-    return map[projectId] ?? null;
-  } catch {
-    return null;
-  }
+  if (projectId === null) return null;
+  return parseLastOpenedChapters(readLocalRaw(LAST_OPENED_CHAPTERS_KEY))[projectId] ?? null;
 }
 
 export function writeLastOpenedChapter(projectId: string | null, chapterId: string): void {
-  if (projectId === null || typeof localStorage === "undefined") return;
-  try {
-    const map = parseLastOpenedChapters(localStorage.getItem(LAST_OPENED_CHAPTERS_KEY));
-    map[projectId] = chapterId;
-    localStorage.setItem(LAST_OPENED_CHAPTERS_KEY, JSON.stringify(map));
-  } catch {
-  }
+  if (projectId === null) return;
+  const map = parseLastOpenedChapters(readLocalRaw(LAST_OPENED_CHAPTERS_KEY));
+  map[projectId] = chapterId;
+  writeLocalJson(LAST_OPENED_CHAPTERS_KEY, map);
 }
 
 export function pickRecentChapter(outline: OutlineTree | null): string | null {
   if (outline === null) return null;
   const chapters: OutlineChapter[] = [];
-  const collect = (nodes: OutlineTree["children"]): void => {
-    for (const node of nodes) {
-      if (node.deleted === true) continue;
-      if (node.type === "chapter") {
-        chapters.push(node);
-        continue;
-      }
-      for (const child of node.children ?? []) {
-        if (child.deleted !== true && child.type === "chapter") chapters.push(child);
-      }
+  walkOutline(outline.children, (node, depth) => {
+    if (node.deleted === true) return false;
+    if (node.type === "chapter") {
+      chapters.push(node);
+      return false;
     }
-  };
-  collect(outline.children);
+    if (depth > 0) return false;
+  });
   let bestId: string | null = null;
   let bestUpdatedAt: string | null = null;
   for (const chapter of chapters) {

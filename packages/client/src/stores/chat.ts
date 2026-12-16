@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { asRecord } from "@whispering233/ai-editor-shared";
 import type {
   ChatBranchPoint,
   ChatContextUsage,
@@ -244,10 +245,6 @@ export function describeProposalActionError(code: string, message: string): stri
   }
 }
 
-function asRecord(value: unknown): Record<string, unknown> | null {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
-}
-
 interface AssistantDelta {
   type?: unknown;
   contentIndex?: unknown;
@@ -459,12 +456,13 @@ export const useChatStore = create<ChatState>((set, get) => {
       body,
       onEvent: (event, data) => {
         if (currentStreamMsgId !== streamMsgId) return;
+        const frame = asRecord(data);
         switch (event) {
           case "ping":
             break;
 
           case "session": {
-            const sid = asRecord(data)?.session_id;
+            const sid = frame?.session_id;
             if (typeof sid === "string" && sid !== "") {
               set({
                 currentSessionId: sid,
@@ -481,7 +479,7 @@ export const useChatStore = create<ChatState>((set, get) => {
             break;
 
           case "message_update": {
-            const deltaEvent = asRecord(asRecord(data)?.assistantMessageEvent) as AssistantDelta | null;
+            const deltaEvent = asRecord(frame?.assistantMessageEvent) as AssistantDelta | null;
             if (deltaEvent === null) break;
             if (deltaEvent.type === "thinking_start") {
               patchStreamMessage(streamMsgId, (m) => ({ ...m, thinkingStreaming: true }));
@@ -513,7 +511,6 @@ export const useChatStore = create<ChatState>((set, get) => {
             break;
 
           case "message_end": {
-            const frame = asRecord(data);
             const message = asRecord(frame?.message);
             if (message === null || message.role !== "assistant") break;
             const content = typeof message.content === "string" ? message.content : "";
@@ -536,7 +533,6 @@ export const useChatStore = create<ChatState>((set, get) => {
           }
 
           case "tool_execution_start": {
-            const frame = asRecord(data);
             const id = frame?.toolCallId;
             const tool = frame?.toolName;
             if (typeof id !== "string" || typeof tool !== "string") break;
@@ -554,7 +550,6 @@ export const useChatStore = create<ChatState>((set, get) => {
             break;
 
           case "tool_execution_end": {
-            const frame = asRecord(data);
             const id = frame?.toolCallId;
             if (typeof id !== "string") break;
             const tool = typeof frame?.toolName === "string" ? frame.toolName : "";
@@ -595,7 +590,6 @@ export const useChatStore = create<ChatState>((set, get) => {
           }
 
           case "turn_end": {
-            const frame = asRecord(data);
             const contextUsage = parseContextUsage(frame?.contextUsage);
             const usage = parseChatUsage(frame?.usage);
             set({
@@ -610,13 +604,12 @@ export const useChatStore = create<ChatState>((set, get) => {
             break;
 
           case "compaction_end": {
-            const aborted = asRecord(data)?.aborted === true;
+            const aborted = frame?.aborted === true;
             set({ statusNote: aborted ? "上下文压缩已取消" : "上下文已压缩" });
             break;
           }
 
           case "auto_retry_start": {
-            const frame = asRecord(data);
             const attempt = typeof frame?.attempt === "number" ? frame.attempt : 0;
             const maxAttempts = typeof frame?.maxAttempts === "number" ? frame.maxAttempts : 0;
             set({ statusNote: `请求失败，正在重试（${attempt}/${maxAttempts}）…` });
@@ -624,7 +617,6 @@ export const useChatStore = create<ChatState>((set, get) => {
           }
 
           case "auto_retry_end": {
-            const frame = asRecord(data);
             set({
               statusNote: frame?.success === true ? null : (typeof frame?.finalError === "string" ? frame.finalError : "重试失败"),
             });
@@ -633,7 +625,6 @@ export const useChatStore = create<ChatState>((set, get) => {
 
           case "agent_end": {
             if (currentStreamMsgId !== streamMsgId) break;
-            const frame = asRecord(data);
             const contextUsage = parseContextUsage(frame?.contextUsage);
             const usage = parseChatUsage(frame?.usage);
             const stopReason = frame?.stopReason;
@@ -665,7 +656,6 @@ export const useChatStore = create<ChatState>((set, get) => {
           }
 
           case "error": {
-            const frame = asRecord(data);
             const code = typeof frame?.code === "string" ? frame.code : "";
             const message = typeof frame?.message === "string" ? frame.message : "";
             clearThinkingStreaming(streamMsgId);
@@ -694,6 +684,45 @@ export const useChatStore = create<ChatState>((set, get) => {
         currentStreamMsgId = null;
         set((s) => (s.streaming ? { streaming: false, statusNote: null } : {}));
       },
+    });
+  };
+
+  const beginTurnStream = (input: {
+    streamMsgId: string;
+    messages: ChatMessageView[];
+    snapshot: ChatMessageView[];
+    body: SendChatMessageBody;
+    sentText?: string;
+    align?: NonNullable<typeof pendingBranchAlign>;
+    rollbackOnHttpError: boolean;
+  }): void => {
+    currentStreamMsgId = input.streamMsgId;
+    if (input.sentText !== undefined) lastSentText = input.sentText;
+    if (input.align !== undefined) {
+      pendingBranchAlign = input.align;
+      branchRefreshPending = true;
+    }
+    set({
+      messages: input.messages,
+      streaming: true,
+      streamError: null,
+      statusNote: null,
+      disconnected: false,
+      proposals: [],
+      streamTools: [],
+    });
+    startChatStream({
+      streamMsgId: input.streamMsgId,
+      body: input.body,
+      ...(input.rollbackOnHttpError
+        ? {
+            onHttpError: () => {
+              set({ messages: input.snapshot });
+              pendingBranchAlign = null;
+              branchRefreshPending = false;
+            },
+          }
+        : {}),
     });
   };
 
@@ -931,11 +960,18 @@ export const useChatStore = create<ChatState>((set, get) => {
       const sessionId = currentSessionId ?? "";
       const userId = `local-${++clientMsgSeq}`;
       const streamMsgId = `local-${++clientMsgSeq}`;
-      currentStreamMsgId = streamMsgId;
-      lastSentText = trimmed;
-      set((s) => ({
+      const context = sentContext ?? focusContext ?? null;
+      const body: SendChatMessageBody = { message: trimmed };
+      if (currentSessionId) body.session_id = currentSessionId;
+      if (context) body.context = context as SendChatMessageBody["context"];
+      if (branchFrom !== null) body.branch_from = branchFrom;
+      beginTurnStream({
+        streamMsgId,
+        snapshot,
+        body,
+        sentText: trimmed,
         messages: [
-          ...s.messages,
+          ...messages,
           {
             id: userId,
             sessionId,
@@ -945,35 +981,11 @@ export const useChatStore = create<ChatState>((set, get) => {
           },
           { id: streamMsgId, sessionId, role: "assistant", content: "", createdAt: now },
         ],
-        streaming: true,
-        streamError: null,
-        statusNote: null,
-        disconnected: false,
-        proposals: [],
-        streamTools: [],
-      }));
-
-      const context = sentContext ?? focusContext ?? null;
-      const body: SendChatMessageBody = { message: trimmed };
-      if (currentSessionId) body.session_id = currentSessionId;
-      if (context) body.context = context as SendChatMessageBody["context"];
-      if (branchFrom !== null) {
-        body.branch_from = branchFrom;
-        pendingBranchAlign = { kind: "branch_from", localId: userId, leafId: branchFrom };
-        branchRefreshPending = true;
-      }
-
-      startChatStream({
-        streamMsgId,
-        body,
-        onHttpError:
+        align:
           branchFrom === null
             ? undefined
-            : () => {
-                set({ messages: snapshot });
-                pendingBranchAlign = null;
-                branchRefreshPending = false;
-              },
+            : { kind: "branch_from", localId: userId, leafId: branchFrom },
+        rollbackOnHttpError: branchFrom !== null,
       });
     },
 
@@ -991,32 +1003,17 @@ export const useChatStore = create<ChatState>((set, get) => {
       cancelProposalBatch();
       const snapshot = messages;
       const streamMsgId = `local-${++clientMsgSeq}`;
-      currentStreamMsgId = streamMsgId;
       const now = new Date().toISOString();
-      set({
+      beginTurnStream({
+        streamMsgId,
+        snapshot,
+        body: { message: "", session_id: currentSessionId, branch: "regenerate" },
         messages: [
           ...messages.slice(0, index),
           { id: streamMsgId, sessionId: currentSessionId, role: "assistant", content: "", createdAt: now },
         ],
-        streaming: true,
-        streamError: null,
-        statusNote: null,
-        disconnected: false,
-        proposals: [],
-        streamTools: [],
-      });
-      if (alignUserId !== null) {
-        pendingBranchAlign = { kind: "last", localId: alignUserId };
-        branchRefreshPending = true;
-      }
-      startChatStream({
-        streamMsgId,
-        body: { message: "", session_id: currentSessionId, branch: "regenerate" },
-        onHttpError: () => {
-          set({ messages: snapshot });
-          pendingBranchAlign = null;
-          branchRefreshPending = false;
-        },
+        align: alignUserId === null ? undefined : { kind: "last", localId: alignUserId },
+        rollbackOnHttpError: true,
       });
     },
 
@@ -1042,32 +1039,19 @@ export const useChatStore = create<ChatState>((set, get) => {
       const snapshot = messages;
       const streamMsgId = `local-${++clientMsgSeq}`;
       const userId = `local-${++clientMsgSeq}`;
-      currentStreamMsgId = streamMsgId;
-      lastSentText = trimmed;
-      pendingBranchAlign = { kind: "last", localId: userId };
-      branchRefreshPending = true;
       const now = new Date().toISOString();
-      set({
+      beginTurnStream({
+        streamMsgId,
+        snapshot,
+        body: { message: trimmed, session_id: currentSessionId, branch: "edit" },
+        sentText: trimmed,
         messages: [
           ...messages.slice(0, index),
           { id: userId, sessionId: currentSessionId, role: "user", content: trimmed, createdAt: now },
           { id: streamMsgId, sessionId: currentSessionId, role: "assistant", content: "", createdAt: now },
         ],
-        streaming: true,
-        streamError: null,
-        statusNote: null,
-        disconnected: false,
-        proposals: [],
-        streamTools: [],
-      });
-      startChatStream({
-        streamMsgId,
-        body: { message: trimmed, session_id: currentSessionId, branch: "edit" },
-        onHttpError: () => {
-          set({ messages: snapshot });
-          pendingBranchAlign = null;
-          branchRefreshPending = false;
-        },
+        align: { kind: "last", localId: userId },
+        rollbackOnHttpError: true,
       });
     },
 

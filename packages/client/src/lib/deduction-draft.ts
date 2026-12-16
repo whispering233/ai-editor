@@ -32,15 +32,7 @@ export function normalizeDraftChapterTags(tags: readonly string[]): string[] {
 }
 
 function draftChapterComparable(form: DeductionDraftChapterForm): Record<string, unknown> {
-  const tags = normalizeDraftChapterTags(form.tags);
-  return {
-    id: form.id,
-    title: form.title.trim(),
-    summary: form.summary.trim(),
-    function: form.function,
-    tension: form.tension,
-    tags: tags.length === 0 ? undefined : tags,
-  };
+  return { ...draftChapterPatch(form), function: form.function, tension: form.tension };
 }
 
 export function draftChapterPatch(form: DeductionDraftChapterForm): DeductionDraftPatchChapter {

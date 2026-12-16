@@ -12,34 +12,40 @@ export interface ParentOption {
 
 export const ROOT_PARENT_OPTION: ParentOption = { id: ROOT_NODE_ID, label: "（根）", depth: 0 };
 
-type TreeNode = OutlineNode & { children?: TreeNode[] };
+export type WalkDecision = boolean | "stop" | void;
+
+export function walkOutline(
+  nodes: readonly OutlineNode[],
+  visit: (node: OutlineNode, depth: number, parentId: string | null) => WalkDecision,
+  depth = 0,
+  parentId: string | null = null,
+): void {
+  for (const node of nodes) {
+    const decision = visit(node, depth, parentId);
+    if (decision === "stop") return;
+    if (decision === false || node.type === "scene" || !node.children) continue;
+    walkOutline(node.children, visit, depth + 1, node.id);
+  }
+}
 
 export function parentOptionsForType(nodes: OutlineNode[], type: OutlineNodeType): ParentOption[] {
   if (type === "volume") return [ROOT_PARENT_OPTION];
+  const wanted = type === "chapter" ? "volume" : "chapter";
   const options: ParentOption[] = [];
-  const collect = (children: TreeNode[], depth: number): void => {
-    for (const node of children) {
-      if (type === "chapter" && node.type === "volume") {
-        options.push({ id: node.id, label: node.title, depth });
-      } else if (type === "scene" && node.type === "chapter") {
-        options.push({ id: node.id, label: node.title, depth });
-      }
-      if (node.children) collect(node.children, depth + 1);
-    }
-  };
-  collect(nodes as TreeNode[], 1);
+  walkOutline(nodes, (node, depth) => {
+    if (node.type === wanted) options.push({ id: node.id, label: node.title, depth: depth + 1 });
+  });
   return options;
 }
 
 export function findNode(nodes: OutlineNode[], nodeId: string): OutlineNode | null {
-  for (const n of nodes) {
-    if (n.id === nodeId) return n;
-    if (n.type !== "scene" && n.children) {
-      const found = findNode(n.children, nodeId);
-      if (found) return found;
-    }
-  }
-  return null;
+  let found: OutlineNode | null = null;
+  walkOutline(nodes, (node) => {
+    if (node.id !== nodeId) return;
+    found = node;
+    return "stop";
+  });
+  return found;
 }
 
 export function findNodePath(
@@ -69,10 +75,9 @@ export function flattenTree(
   depth = 0,
   acc: FlatNodeOption[] = [],
 ): FlatNodeOption[] {
-  for (const n of nodes) {
-    acc.push({ id: n.id, label: n.title, depth });
-    if (n.type !== "scene" && n.children) flattenTree(n.children, depth + 1, acc);
-  }
+  walkOutline(nodes, (node, offset) => {
+    acc.push({ id: node.id, label: node.title, depth: depth + offset });
+  });
   return acc;
 }
 
@@ -86,15 +91,7 @@ export function initialCollapsedNodes(tree: OutlineTree | null): Set<string> {
 
 export function isDescendant(nodes: OutlineNode[], nodeId: string, targetId: string): boolean {
   const node = findNode(nodes, nodeId);
-  if (!node) return false;
-  const search = (n: OutlineNode): boolean => {
-    if (n.id === targetId) return true;
-    if (n.type !== "scene" && n.children) {
-      return n.children.some((c) => search(c));
-    }
-    return false;
-  };
-  return search(node);
+  return node !== null && findNode([node], targetId) !== null;
 }
 
 export function deleteInvalidatesSelection(
@@ -131,17 +128,9 @@ export function editFailureRecovery(code: string | null): "abandon" | "restore" 
 
 export function findNodeChildren(nodes: OutlineNode[], nodeId: string): OutlineNode[] | null {
   if (nodeId === ROOT_NODE_ID) return nodes;
-  const search = (children: TreeNode[]): OutlineNode[] | null => {
-    for (const node of children) {
-      if (node.id === nodeId) return node.children ?? [];
-      if (node.children) {
-        const found = search(node.children);
-        if (found) return found;
-      }
-    }
-    return null;
-  };
-  return search(nodes as TreeNode[]);
+  const node = findNode(nodes, nodeId);
+  if (node === null) return null;
+  return node.type === "scene" ? [] : (node.children ?? []);
 }
 
 export type DragTarget =
@@ -173,17 +162,9 @@ export function sameDragTarget(a: DragTarget, b: DragTarget): boolean {
 }
 
 export function findParentIdOf(nodes: OutlineNode[], nodeId: string): string | null {
-  const search = (children: TreeNode[], parentId: string): string | null => {
-    for (const node of children) {
-      if (node.id === nodeId) return parentId;
-      if (node.children) {
-        const found = search(node.children, node.id);
-        if (found !== null) return found;
-      }
-    }
-    return null;
-  };
-  return search(nodes as TreeNode[], ROOT_NODE_ID);
+  const path = findNodePath(nodes, nodeId);
+  if (path === null) return null;
+  return path.length >= 2 ? path[path.length - 2] : ROOT_NODE_ID;
 }
 
 export function findNodePosition(
@@ -243,14 +224,10 @@ export function isNoopDrop(
 
 export function chapterNodeOptions(tree: OutlineTree | null): FlatNodeOption[] {
   const out: FlatNodeOption[] = [];
-  const visit = (nodes: readonly OutlineNode[], depth: number): void => {
-    for (const node of nodes) {
-      if (node.deleted === true) continue;
-      if (node.type === "chapter") out.push({ id: node.id, label: node.title, depth });
-      if (node.type !== "scene" && node.children) visit(node.children, depth + 1);
-    }
-  };
-  visit(tree?.children ?? [], 0);
+  walkOutline(tree?.children ?? [], (node, depth) => {
+    if (node.deleted === true) return false;
+    if (node.type === "chapter") out.push({ id: node.id, label: node.title, depth });
+  });
   return out;
 }
 

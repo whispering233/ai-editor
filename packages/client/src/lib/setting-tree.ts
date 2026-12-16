@@ -114,11 +114,7 @@ export function isSettingDescendant(
 ): boolean {
   const ancestor = findSettingNode(roots, ancestorId);
   if (ancestor === null) return false;
-  const search = (node: SettingTreeNode): boolean => {
-    if (node.id === targetId) return true;
-    return node.children.some((c) => search(c));
-  };
-  return search(ancestor);
+  return ancestor.id === targetId || findSettingNode(ancestor.children, targetId) !== null;
 }
 
 export function canMoveSettingTo(

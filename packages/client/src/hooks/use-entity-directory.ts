@@ -17,8 +17,7 @@ export function useEntityDirectory(enabled: boolean): UseEntityDirectoryResult {
   const seqRef = useRef(0);
 
   const reload = useCallback(async (): Promise<void> => {
-    const seq = seqRef.current + 1;
-    seqRef.current = seq;
+    const seq = ++seqRef.current;
     if (!enabled) {
       setItems([]);
       setError(null);

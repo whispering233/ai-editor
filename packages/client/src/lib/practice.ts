@@ -87,11 +87,9 @@ function feedbackDimension(raw: unknown): PracticeFeedbackDimension | null {
     draft_quotes: cardQuotes(record.draft_quotes),
     advice: cardText(record.advice),
   };
+  const fields = [dimension.name, dimension.sample_trait, dimension.draft_trait, dimension.advice];
   const hasContent =
-    dimension.name !== "" ||
-    dimension.sample_trait !== "" ||
-    dimension.draft_trait !== "" ||
-    dimension.advice !== "" ||
+    fields.some((text) => text !== "") ||
     dimension.sample_quotes.length > 0 ||
     dimension.draft_quotes.length > 0;
   return hasContent ? dimension : null;
@@ -112,21 +110,24 @@ export function practiceFeedbackView(
   return { summary: summary === "" ? null : summary, dimensions };
 }
 
-export interface PracticeSaveFailure {
+export interface DraftSaveFailure {
   code: string;
   message: string;
 }
 
-export interface PracticeSaveDeps {
-  sampleId: string;
+export interface DraftSaveParams {
   draft: string;
   onSaved: (updatedAt: string) => void;
-  onFailed: (failure: PracticeSaveFailure) => void;
+  onFailed: (failure: DraftSaveFailure) => void;
 }
 
-export async function savePracticeDraft(deps: PracticeSaveDeps): Promise<boolean> {
+export async function saveDraftCore(
+  update: (id: string, draft: string) => Promise<{ updatedAt: string }>,
+  id: string,
+  deps: DraftSaveParams,
+): Promise<boolean> {
   try {
-    const res = await updatePracticeSampleDraft(deps.sampleId, deps.draft);
+    const res = await update(id, deps.draft);
     deps.onSaved(res.updatedAt);
     return true;
   } catch (err) {
@@ -138,6 +139,16 @@ export async function savePracticeDraft(deps: PracticeSaveDeps): Promise<boolean
   }
 }
 
+export type PracticeSaveFailure = DraftSaveFailure;
+
+export interface PracticeSaveDeps extends DraftSaveParams {
+  sampleId: string;
+}
+
+export async function savePracticeDraft(deps: PracticeSaveDeps): Promise<boolean> {
+  return saveDraftCore(updatePracticeSampleDraft, deps.sampleId, deps);
+}
+
 export const PRACTICE_REVIEW_MESSAGE = "请点评我的仿写稿";
 
 export function canRequestPracticeReview(
@@ -147,15 +158,32 @@ export function canRequestPracticeReview(
   return detail.draft.trim() !== "" && draft === detail.draft;
 }
 
-export function practiceFeedbackSignalSampleId(
+export function signalIdOfFrame(
   frame: { tool: string; args?: unknown } | null,
+  key: "sample_id" | "piece_id",
 ): string | null {
   if (frame === null) return null;
   if (!(TOOL_DETAILS_TO_CLIENT as readonly string[]).includes(frame.tool)) return null;
   const args = frame.args;
   if (typeof args !== "object" || args === null) return null;
-  const sampleId = (args as { sample_id?: unknown }).sample_id;
-  return typeof sampleId === "string" ? sampleId : null;
+  const id = (args as Record<string, unknown>)[key];
+  return typeof id === "string" ? id : null;
+}
+
+export function shouldRefreshForSignal(args: {
+  seq: number | null;
+  consumedSeq: number | null;
+  signalId: string | null;
+  id: string;
+}): boolean {
+  if (args.seq === null || args.seq === args.consumedSeq) return false;
+  return args.signalId !== null && args.signalId === args.id;
+}
+
+export function practiceFeedbackSignalSampleId(
+  frame: { tool: string; args?: unknown } | null,
+): string | null {
+  return signalIdOfFrame(frame, "sample_id");
 }
 
 export function shouldRefreshPracticeCard(args: {
@@ -164,6 +192,10 @@ export function shouldRefreshPracticeCard(args: {
   signalSampleId: string | null;
   sampleId: string;
 }): boolean {
-  if (args.seq === null || args.seq === args.consumedSeq) return false;
-  return args.signalSampleId !== null && args.signalSampleId === args.sampleId;
+  return shouldRefreshForSignal({
+    seq: args.seq,
+    consumedSeq: args.consumedSeq,
+    signalId: args.signalSampleId,
+    id: args.sampleId,
+  });
 }

@@ -47,6 +47,8 @@ interface ProjectState {
 
 let configPromise: Promise<void> | null = null;
 
+const EMPTY_AGENTS = { agents: null, agentsProjectId: null, agentsError: null, agentsExternalModified: false } as const;
+
 export const useProjectStore = create<ProjectState>((set, get) => ({
   config: null,
   configLoading: false,
@@ -139,7 +141,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   openProjectAt: async (path) => {
     const res = await apiOpenProject(path);
     set({ config: res.config, loadError: null });
-    set({ agents: null, agentsProjectId: null, agentsError: null, agentsExternalModified: false });
+    set(EMPTY_AGENTS);
     useUiStore.getState().clearFocusOutlineNode();
     if (res.rebuilt) {
       useUiStore
@@ -170,10 +172,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
       outline: null,
       outlineError: null,
       outlineWithMetadata: false,
-      agents: null,
-      agentsProjectId: null,
-      agentsError: null,
-      agentsExternalModified: false,
+      ...EMPTY_AGENTS,
     });
     useUiStore.getState().clearFocusOutlineNode();
   },
