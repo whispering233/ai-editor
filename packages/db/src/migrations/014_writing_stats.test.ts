@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { tempDb } from "../test-support/index.js";
+import { tempDb, seedEntityRow } from "../test-support/index.js";
 
 const T1 = "2026-11-01T10:00:00Z";
 
@@ -14,13 +14,7 @@ function createV13Db(path: string): Db {
   const d = temp.track(openDatabase(path));
   d.exec("DROP TABLE IF EXISTS writing_stats_daily");
   d.exec("DROP TABLE IF EXISTS document_snapshots");
-  d.prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
-    "char-1",
-    "character",
-    "旧角色",
-    T1,
-    T1,
-  );
+  seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 });
   d.prepare(
     "INSERT INTO document_records (owner_kind, owner_id, content, content_text, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
   ).run("chapter", "ch-1", "[]", "", T1, T1);

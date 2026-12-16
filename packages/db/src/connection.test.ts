@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 
-import { tableNames, tempDb } from "./test-support/index.js";
+import { tableNames, tempDb, seedEntityRow } from "./test-support/index.js";
 import { closeDatabase, openDatabase, withTransaction, type Db } from "./connection.js";
 import { getUserVersion, setUserVersion } from "./schema.js";
 
@@ -9,9 +9,7 @@ const temp = tempDb("ai-editor-db-conn-");
 let db: Db;
 
 function insertEntity(id: string): void {
-  db.prepare(
-    "INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, 'character', '测试', '2026-08-01T10:00:00Z', '2026-08-01T10:00:00Z')",
-  ).run(id);
+  seedEntityRow(db, { id, type: "character", name: "测试", time: "2026-08-01T10:00:00Z" });
 }
 
 function countEntities(): number {

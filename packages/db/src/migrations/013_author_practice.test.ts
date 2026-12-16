@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { tableNames, tableStructure, tempDb } from "../test-support/index.js";
+import { tableNames, tableStructure, tempDb, seedEntityRow } from "../test-support/index.js";
 import migration012 from "./012_practice.js";
 
 const PRACTICE_TABLES = ["practice_samples", "practice_free_pieces", "practice_style_packs"] as const;
@@ -27,13 +27,7 @@ function createV12Db(path: string): Db {
   d.exec("DROP TABLE IF EXISTS practice_samples");
   d.exec("DROP TABLE IF EXISTS practice_free_pieces");
   d.exec("DROP TABLE IF EXISTS practice_style_packs");
-  d.prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
-    "char-1",
-    "character",
-    "旧角色",
-    T1,
-    T1,
-  );
+  seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 });
   setUserVersion(d, 11);
   runMigrations(d, { migrations: [migration012], dbPath: path });
   d.exec("CREATE INDEX IF NOT EXISTS idx_practice_samples_target ON practice_samples (target_id)");

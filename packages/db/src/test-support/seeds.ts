@@ -40,3 +40,21 @@ export function seedRelationRow(
     time,
   );
 }
+
+export interface EntityRowSeed {
+  id: string;
+  type: string;
+  name?: string;
+  time?: string;
+}
+
+export function seedEntityRow(db: Db, seed: EntityRowSeed): void {
+  const time = seed.time ?? SEED_TIME;
+  db.prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
+    seed.id,
+    seed.type,
+    seed.name ?? seed.id,
+    time,
+    time,
+  );
+}

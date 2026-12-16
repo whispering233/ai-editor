@@ -7,7 +7,7 @@ import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { ensureSchemaCompatible, hasMigrationPath, runMigrations, snapshotDbFile } from "../queries/migration.js";
 import { OUTLINE_FILE_NAME, readOutlineFile, writeOutlineFile } from "../storage/outline.js";
-import { entityCount, tableNames, tableStructure, tempDb, type TableStructure } from "../test-support/index.js";
+import { entityCount, tableNames, tableStructure, tempDb, type TableStructure, seedEntityRow } from "../test-support/index.js";
 import { MIGRATIONS, type Migration } from "./index.js";
 
 let db: Db;
@@ -29,9 +29,7 @@ const fakeMigrations: Migration[] = [
 ];
 
 function seedEntity(d: Db, id = "char-1"): void {
-  d.prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
-    id, "character", "旧角色", "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z",
-  );
+  seedEntityRow(d, { id, type: "character", name: "旧角色", time: "2026-08-01T00:00:00Z" });
 }
 
 function countEntities(d: Db): number {
@@ -264,9 +262,7 @@ describe("建库路径（CREATE_TABLES_SQL）与迁移路径的 schema 对等", 
       DROP TABLE IF EXISTS deduction_drafts;
       DROP TABLE IF EXISTS annotation_records;
     `);
-    migrated
-      .prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
-      .run("char-1", "character", "旧角色", "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
+    seedEntityRow(migrated, { id: "char-1", type: "character", name: "旧角色", time: "2026-08-01T00:00:00Z" });
     setUserVersion(migrated, 12);
 
     runMigrations(migrated, { dbPath: migratedPath });

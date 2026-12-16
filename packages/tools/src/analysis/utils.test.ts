@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
+import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildChapterIndex } from "./utils.js";
-import { outlineTree, tempToolFixture, type OutlineSeedNode } from "../test-support/index.js";
+import { outlineTree, seedProjectConfig, tempToolFixture, type OutlineSeedNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-chapter-index-");
 
@@ -33,15 +33,7 @@ function seedOutlineTree(options: { deletedChapterIds?: readonly string[] } = {}
 
 function seedBase(currentPosition: string | null = null, deletedChapterIds: readonly string[] = []): void {
   writeOutlineFile(temp.dir, seedOutlineTree({ deletedChapterIds }));
-  writeProjectFile(temp.dir, {
-    id: "proj-test",
-    name: "测试书",
-    language: "zh",
-    schema_version: 1,
-    current_position: currentPosition,
-    created_at: T0,
-    updated_at: T0,
-  });
+  seedProjectConfig(temp.dir, { currentPosition });
 }
 
 describe("ChapterIndex 软删可见性", () => {
@@ -81,15 +73,7 @@ describe("ChapterIndex 软删可见性", () => {
       schema_version: 1,
       children: [{ id: "vol-1", type: "volume", title: "空卷", updated_at: T0, children: [] }],
     });
-    writeProjectFile(temp.dir, {
-      id: "proj-test",
-      name: "测试书",
-      language: "zh",
-        schema_version: 1,
-      current_position: null,
-      created_at: T0,
-      updated_at: T0,
-    });
+    seedProjectConfig(temp.dir, { currentPosition: null });
     const index = buildChapterIndex(temp.ctx);
     expect(index.currentChapter).toBeNull();
   });

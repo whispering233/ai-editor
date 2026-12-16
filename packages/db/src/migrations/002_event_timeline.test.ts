@@ -6,7 +6,7 @@ import { type Db, closeDatabase } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { ensureSchemaCompatible, runMigrations } from "../queries/migration.js";
 import { writeOutlineFile } from "../storage/outline.js";
-import { tableStructure, tempDb } from "../test-support/index.js";
+import { tableStructure, tempDb, seedEntityRow } from "../test-support/index.js";
 import { MIGRATIONS } from "./index.js";
 
 let db: Db;
@@ -77,14 +77,10 @@ describe("002_event_timeline 迁移（v1 → v2 → v3 全链路，G2）", () =>
     expect(nullOrders.c).toBe(3);
 
     expect(() =>
-      db
-        .prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, 'event', ?, ?, ?)")
-        .run("ev-1", "藏经阁发现玉佩", "2026-08-03T00:00:00Z", "2026-08-03T00:00:00Z"),
+      seedEntityRow(db, { id: "ev-1", type: "event", name: "藏经阁发现玉佩", time: "2026-08-03T00:00:00Z" }),
     ).not.toThrow();
     expect(() =>
-      db
-        .prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, 'timepoint', ?, ?, ?)")
-        .run("tp-1", "第二天黄昏", "2026-08-03T00:00:00Z", "2026-08-03T00:00:00Z"),
+      seedEntityRow(db, { id: "tp-1", type: "timepoint", name: "第二天黄昏", time: "2026-08-03T00:00:00Z" }),
     ).not.toThrow();
   });
 

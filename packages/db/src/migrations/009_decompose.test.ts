@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Db } from "../connection.js";
 import { getUserVersion, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { columnNames, tableNames, tempDb } from "../test-support/index.js";
+import { columnNames, tableNames, tempDb, seedEntityRow } from "../test-support/index.js";
 import migration009 from "./009_decompose.js";
 import migration010 from "./010_decompose_concurrency.js";
 
@@ -16,9 +16,7 @@ const temp = tempDb("ai-editor-db-m009-");
 
 function createV8Db(): Db {
   const d = temp.open();
-  d.prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
-    "char-1", "character", "旧角色", T1, T1,
-  );
+  seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 });
   setUserVersion(d, 8);
   return d;
 }

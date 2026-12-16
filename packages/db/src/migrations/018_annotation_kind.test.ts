@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { runMigrations } from "../queries/migration.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
-import { entityCount, tableStructure, tempDb, type TableStructure } from "../test-support/index.js";
+import { entityCount, tableStructure, tempDb, type TableStructure, seedEntityRow } from "../test-support/index.js";
 
 const T1 = "2026-12-08T10:00:00Z";
 
@@ -41,13 +41,7 @@ function createV17Db(path: string): Db {
     `INSERT INTO annotation_records (id, chapter_id, quote, body, author, status, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run("ann-old", "ch-1", "他推开门", "旧意见", "ai", "open", T1, T1);
-  d.prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
-    "char-1",
-    "character",
-    "旧角色",
-    T1,
-    T1,
-  );
+  seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 });
   setUserVersion(d, 17);
   return d;
 }

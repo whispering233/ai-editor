@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
+import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runGetDeductionMarks } from "./deduction.js";
-import { outlineTree, tempToolFixture, softDeleteNode, seedChapterText } from "../test-support/index.js";
+import { outlineTree, tempToolFixture, softDeleteNode, seedChapterText, seedProjectConfig } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-deduction-");
 
@@ -32,15 +32,7 @@ function seedOutlineTree(): OutlineFileTree {
 }
 
 function seedProject(deductionNodes?: string[]): void {
-  writeProjectFile(temp.dir, {
-    id: "proj-test",
-    name: "测试书",
-    language: "zh",
-    schema_version: 1,
-    created_at: T0,
-    updated_at: T0,
-    ...(deductionNodes === undefined ? {} : { deduction_nodes: deductionNodes }),
-  });
+  seedProjectConfig(temp.dir, { time: T0, deductionNodes });
 }
 
 describe("get_deduction_marks", () => {

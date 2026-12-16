@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { closeDatabase, openDatabase, type Db } from "../connection.js";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema.js";
 import { runMigrations } from "../queries/migration.js";
-import { entityCount, tableStructure, tempDb } from "../test-support/index.js";
+import { entityCount, tableStructure, tempDb, seedEntityRow } from "../test-support/index.js";
 
 const T1 = "2026-12-01T10:00:00Z";
 
@@ -14,13 +14,7 @@ const temp = tempDb("ai-editor-db-migration-017-");
 function createV16Db(path: string): Db {
   const d = temp.track(openDatabase(path));
   d.exec("DROP TABLE IF EXISTS annotation_records;");
-  d.prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
-    "char-1",
-    "character",
-    "旧角色",
-    T1,
-    T1,
-  );
+  seedEntityRow(d, { id: "char-1", type: "character", name: "旧角色", time: T1 });
   setUserVersion(d, 16);
   return d;
 }

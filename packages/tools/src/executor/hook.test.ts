@@ -6,10 +6,10 @@ vi.mock("@whispering233/ai-editor-db", async (importOriginal) => {
 });
 
 import type { OutlineFileTree, RelationRecord } from "@whispering233/ai-editor-shared";
-import { computeState, createEntity, createRelation, getEntity, insertDelta, listDeltasByTarget, listRelations, writeProjectFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { computeState, createEntity, createRelation, getEntity, insertDelta, listDeltasByTarget, listRelations, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { executeAbandonHook, executeAdvanceHook, executeResolveHook } from "./hook.js";
-import { outlineTree, tempToolFixture } from "../test-support/index.js";
+import { outlineTree, seedProjectConfig, tempToolFixture } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-hook-");
 
@@ -214,7 +214,7 @@ describe("resolve_hook（复合写：delta + resolves 一次提交）", () => {
 describe("abandon_hook（复合写：仅 delta 记 status=abandoned；无 node_id → 锚定 current_position/树末章）", () => {
   it("写路径：delta 锚定 current_position 章节点，无 relation 插入", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
-    writeProjectFile(temp.dir, { id: "proj-test", name: "测试", language: "zh", prompt: "", schema_version: 1, current_position: "ch-1", created_at: T0, updated_at: T0 });
+    seedProjectConfig(temp.dir, { name: "测试", currentPosition: "ch-1" });
     const hookId = makeHook("身世之谜", { status: "progressing" });
     const result = executeAbandonHook(temp.ctx, abandonProposal(hookId, "设定变更，放弃"));
     expect(result.id).toMatch(/^delta-/);
@@ -236,7 +236,7 @@ describe("abandon_hook（复合写：仅 delta 记 status=abandoned；无 node_i
 
   it("current_position 为存量场景值（锚点仅章前数据）→ 不采用，退化锚定树末章", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
-    writeProjectFile(temp.dir, { id: "proj-test", name: "测试", language: "zh", prompt: "", schema_version: 1, current_position: "sc-2", created_at: T0, updated_at: T0 });
+    seedProjectConfig(temp.dir, { name: "测试", currentPosition: "sc-2" });
     const hookId = makeHook("身世之谜");
     executeAbandonHook(temp.ctx, abandonProposal(hookId));
     expect(hookDeltas(hookId)[0].nodeId).toBe("ch-3");

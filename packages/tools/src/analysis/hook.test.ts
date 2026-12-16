@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { EntityRow, OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createEntity, createRelation, getEntity, softDeleteEntity, upsertDocument, findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
+import { createEntity, createRelation, getEntity, softDeleteEntity, upsertDocument, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { computeHookHealth, runAnalyzeHookHealth, runDetectHookConflicts, runFindHookOpportunities, runSuggestHookPayoff, runTraceHookLifecycle, type HookRecord } from "./hook.js";
 import { AbortedError, buildChapterIndex } from "./utils.js";
-import { outlineTree, tempToolFixture } from "../test-support/index.js";
+import { outlineTree, seedProjectConfig, tempToolFixture } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-hook-");
 
@@ -26,15 +26,7 @@ function seedOutlineTree(): OutlineFileTree {
 
 function seedBase(currentPosition: string | null = "sc-5"): void {
   writeOutlineFile(temp.dir, seedOutlineTree());
-  writeProjectFile(temp.dir, {
-    id: "proj-test",
-    name: "测试书",
-    language: "zh",
-    schema_version: 1,
-    current_position: currentPosition,
-    created_at: T0,
-    updated_at: T0,
-  });
+  seedProjectConfig(temp.dir, { currentPosition });
 }
 
 function makeHook(name: string, data: Record<string, unknown>): string {
@@ -110,10 +102,7 @@ describe("computeHookHealth", () => {
       },
     ];
     writeOutlineFile(temp.dir, base);
-    writeProjectFile(temp.dir, {
-      id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
-      current_position: "sc-7", created_at: T0, updated_at: T0,
-    });
+    seedProjectConfig(temp.dir, { currentPosition: "sc-7" });
     const chapterIndex = buildChapterIndex(temp.ctx);
     const hook = getEntity(temp.db, makeHook("积压伏笔", { status: "progressing", half_life: 1 }))!;
     const health = computeHookHealth(chapterIndex, makeRecord(hook, { plants: ["sc-1"], advances: ["sc-2"] }), new Map());
@@ -246,10 +235,7 @@ describe("analyze_hook_health 聚合", () => {
       },
     ];
     writeOutlineFile(temp.dir, base);
-    writeProjectFile(temp.dir, {
-      id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
-      current_position: "sc-7", created_at: T0, updated_at: T0,
-    });
+    seedProjectConfig(temp.dir, { currentPosition: "sc-7" });
     const staleHook = makeHook("积压伏笔", { status: "progressing", half_life: 1 });
     plant(staleHook, "sc-1");
     const normal = makeHook("正常伏笔", { status: "progressing", half_life: 10 });
@@ -631,17 +617,11 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     expect(overview.current_chapter).toBe(1);
     expect(overview.stale).toEqual([]);
 
-    writeProjectFile(temp.dir, {
-      id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
-      current_position: "sc-5", created_at: T0, updated_at: T0,
-    });
+    seedProjectConfig(temp.dir, { currentPosition: "sc-5" });
     const after = runAnalyzeHookHealth(temp.ctx, {});
     expect(after.current_chapter).toBe(3);
     expect(after.stale).toEqual([]);
-    writeProjectFile(temp.dir, {
-      id: "proj-test", name: "测试书", language: "zh", schema_version: 1,
-      current_position: null, created_at: T0, updated_at: T0,
-    });
+    seedProjectConfig(temp.dir, { currentPosition: null });
     const fallback = runAnalyzeHookHealth(temp.ctx, {});
     expect(fallback.current_chapter).toBe(3);
   });

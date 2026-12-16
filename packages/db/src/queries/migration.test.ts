@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { closeDatabase, openDatabase, type Db } from "../connection";
-import { entityCount, outlineSeed, tableNames, tempDb } from "../test-support/index";
+import { entityCount, outlineSeed, seedEntityRow, tableNames, tempDb } from "../test-support/index";
 import { getUserVersion, SCHEMA_VERSION, setUserVersion } from "../schema";
 import migration009 from "../migrations/009_decompose.js";
 import migration010 from "../migrations/010_decompose_concurrency.js";
@@ -28,9 +28,7 @@ function oldTree(): OutlineFileTree {
 }
 
 function insertOldEntity(d: Db, id: string): void {
-  d.prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)").run(
-    id, "character", "旧角色", "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z",
-  );
+  seedEntityRow(d, { id, type: "character", name: "旧角色", time: "2026-08-01T00:00:00Z" });
 }
 
 function countDocuments(d: Db): number {
@@ -224,9 +222,7 @@ describe("ensureSchemaCompatible 全新空库（缺 data.db）", () => {
 
     expect(result.rebuilt).toBe(true);
     expect(() =>
-      active
-        .prepare("INSERT INTO entities (id, type, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
-        .run("ref-1", "reference", "资料", "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z"),
+      seedEntityRow(active, { id: "ref-1", type: "reference", name: "资料", time: "2026-08-01T00:00:00Z" }),
     ).not.toThrow();
     closeDatabase(active);
   });

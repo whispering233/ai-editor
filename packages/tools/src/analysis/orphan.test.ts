@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createEntity, softDeleteEntity, createRelation, insertDelta, findOutlineNode, readOutlineFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
+import { createEntity, softDeleteEntity, createRelation, insertDelta, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runFindOrphanElements } from "./orphan.js";
-import { outlineTree, tempToolFixture, softDeleteNode } from "../test-support/index.js";
+import { outlineTree, seedProjectConfig, tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-orphan-");
 
@@ -122,15 +122,7 @@ describe("find_orphan_elements unused_characters", () => {
         },
       ],
     });
-    writeProjectFile(temp.dir, {
-      id: "proj-test",
-      name: "测试书",
-      language: "zh",
-        schema_version: 1,
-      current_position: "sc-1",
-      created_at: T0,
-      updated_at: T0,
-    });
+    seedProjectConfig(temp.dir, { currentPosition: "sc-1" });
     const future = createEntity(temp.db, { type: "character", name: "预写角色" }).id;
     const current = createEntity(temp.db, { type: "character", name: "当前角色" }).id;
     appearsIn(future, "sc-2");
@@ -141,15 +133,7 @@ describe("find_orphan_elements unused_characters", () => {
     expect(byName.has("预写角色")).toBe(false);
     expect(byName.has("当前角色")).toBe(false);
 
-    writeProjectFile(temp.dir, {
-      id: "proj-test",
-      name: "测试书",
-      language: "zh",
-        schema_version: 1,
-      current_position: "sc-3",
-      created_at: T0,
-      updated_at: T0,
-    });
+    seedProjectConfig(temp.dir, { currentPosition: "sc-3" });
     const advanced = runFindOrphanElements(temp.ctx, {});
     const byName2 = new Map(advanced.unused_characters.map((u) => [u.name, u]));
     expect(byName2.get("预写角色")).toMatchObject({ lastActiveChapter: 2 });
