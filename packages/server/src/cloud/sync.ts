@@ -10,7 +10,7 @@ import {
   type CloudPushResult,
   type CloudSyncState,
 } from "@whispering233/ai-editor-shared";
-import { HttpError } from "../middleware/error.js";
+import { HttpError, validationError } from "../middleware/error.js";
 import type { ProjectContext } from "../project-context.js";
 import { BACKUPS_DIR_NAME, collectParsedBackups, hasFileChangesSince, hasUnbackedChanges, restoreBackup, writeRawBackupFile } from "../backup.js";
 import { readBookState, readWebdavConfig, requireWebdav, writeBookState } from "./state.js";
@@ -46,7 +46,7 @@ function resolveLocalBackup(
     throw new HttpError(404, "VALIDATION_ERROR", "本机没有可推送的备份（先「立即备份」生成一份）");
   }
   if (parseBackupFileName(name) === null) {
-    throw new HttpError(400, "VALIDATION_ERROR", `备份文件名不在白名单内: ${name}`);
+    throw validationError(`备份文件名不在白名单内: ${name}`);
   }
   const path = join(backupsDir, name);
   if (!existsSync(path)) {
@@ -223,7 +223,7 @@ export interface PullOptions {
 export async function pullBackup(project: ProjectContext, options: PullOptions = {}): Promise<CloudPullResult> {
   const webdav = requireWebdav();
   if (options.fileName !== undefined && parseBackupFileName(options.fileName) === null) {
-    throw new HttpError(400, "VALIDATION_ERROR", `备份文件名不在白名单内: ${options.fileName}`);
+    throw validationError(`备份文件名不在白名单内: ${options.fileName}`);
   }
   const projectId = project.config.id;
   const client = createWebdavClient(webdav);
@@ -235,13 +235,7 @@ export async function pullBackup(project: ProjectContext, options: PullOptions =
   const target =
     options.fileName === undefined ? head : (backups.find((entry) => entry.fileName === options.fileName) ?? null);
   if (target === null || dirName === null) {
-    throw new HttpError(
-      404,
-      "CLOUD_FILE_NOT_FOUND",
-      options.fileName === undefined
-        ? "云端还没有可拉取的备份（先在本机推送一份）"
-        : `云端那份备份已不存在: ${options.fileName}（可能已被保留策略清理或手动删除）`,
-    );
+    throw new HttpError(404, "CLOUD_FILE_NOT_FOUND", options.fileName === undefined ? "云端还没有可拉取的备份（先在本机推送一份）" : `云端那份备份已不存在: ${options.fileName}（可能已被保留策略清理或手动删除）`);
   }
 
   const bytes = await client.get(`${dirName}/${target.fileName}`);
@@ -309,19 +303,11 @@ export async function pushBackup(project: ProjectContext, options: PushOptions =
     const bytes = await client.get(`${dirName}/${head.fileName}`);
     if (bytes !== null) snapshot = archiveCloudHead(project, head.fileName, bytes);
   } else if (conflicted) {
-    throw new HttpError(
-      409,
-      "CLOUD_CONFLICT",
-      `云端已有更新的备份（${head.fileName}），本机上次推送的是 ${lastPushed ?? "（无记录）"}——请先拉取查看，或选择用本机覆盖云端`,
-    );
+    throw new HttpError(409, "CLOUD_CONFLICT", `云端已有更新的备份（${head.fileName}），本机上次推送的是 ${lastPushed ?? "（无记录）"}——请先拉取查看，或选择用本机覆盖云端`);
   }
 
   if (local.size > MAX_CLOUD_FILE_BYTES) {
-    throw new HttpError(
-      400,
-      "CLOUD_BACKUP_TOO_LARGE",
-      `备份包 ${(local.size / 1024 / 1024).toFixed(1)}MB 超过云盘单文件上限 ${MAX_CLOUD_FILE_BYTES / 1024 / 1024}MB，未推送`,
-    );
+    throw new HttpError(400, "CLOUD_BACKUP_TOO_LARGE", `备份包 ${(local.size / 1024 / 1024).toFixed(1)}MB 超过云盘单文件上限 ${MAX_CLOUD_FILE_BYTES / 1024 / 1024}MB，未推送`);
   }
 
   const alreadyThere = entries.some((entry) => !entry.isCollection && entry.name === local.fileName && entry.size === local.size);

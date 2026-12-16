@@ -2,9 +2,9 @@ import { Hono } from "hono";
 import { cascadePurge, cascadeRestore, deleteAnnotationsByChapter, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getEntityPurgeState, getOutlinePathIds, listDeletedEntities, listDeletedNodes, nowIso, purgeEntity, purgeOutlineNode, purgeOutlineNodes, readOutlineFile, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
 import { isVisibleNode, type OutlineFileNode, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { trashClearResSchema, trashListResSchema, trashPurgeResSchema, trashRestoreEntityResSchema, trashRestoreNodeResSchema } from "@whispering233/ai-editor-shared/schemas";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
-import { collectSubtreeIds, mapOutlineError } from "./outline.js";
+import { collectSubtreeIds, withOutlineErrors } from "./outline.js";
 import { parseTypeParam } from "./entity.js";
 
 export const trashRoutes = new Hono();
@@ -33,12 +33,7 @@ trashRoutes.post("/outline/:nodeId/restore", (c) => {
     }
   }
   const { relations, deltas } = cascadeRestore(project.db, subtreeIds);
-  let restoredChildren: number;
-  try {
-    restoredChildren = restoreOutlineNode(project.root, nodeId, nowIso()).children;
-  } catch (err) {
-    throw mapOutlineError(err);
-  }
+  const restoredChildren = withOutlineErrors(() => restoreOutlineNode(project.root, nodeId, nowIso()).children);
   return okParsed(c, trashRestoreNodeResSchema, { restored: true as const, restoredChildren, restoredRelations: relations, restoredDeltas: deltas }, "restore node");
 });
 
@@ -48,7 +43,7 @@ trashRoutes.delete("/outline/:nodeId", (c) => {
   const tree = readOutlineFile(project.root);
   const subtreeIds = collectSubtreeIds(tree, nodeId);
   if (!isSoftDeleted(tree, nodeId)) {
-    throw new HttpError(400, "VALIDATION_ERROR", `节点未软删，purge 仅用于回收站清理: ${nodeId}`);
+    throw validationError(`节点未软删，purge 仅用于回收站清理: ${nodeId}`);
   }
   cascadePurge(project.db, subtreeIds);
   for (const id of subtreeIds) {
@@ -80,7 +75,7 @@ trashRoutes.delete("/entity/:type/:id", (c) => {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在: ${id}`);
   }
   if (purgeState === "active") {
-    throw new HttpError(400, "VALIDATION_ERROR", `实体未软删，purge 仅用于回收站清理: ${id}`);
+    throw validationError(`实体未软删，purge 仅用于回收站清理: ${id}`);
   }
   if (purgeEntity(project.db, type, id) === null) {
     throw new HttpError(404, "ENTITY_NOT_FOUND", `实体不存在: ${id}`);

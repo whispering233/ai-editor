@@ -6,7 +6,7 @@ import {
   listRelations,
 } from "@whispering233/ai-editor-db";
 import type { ToolContext } from "../context.js";
-import type { EntityRow, RelationRecord } from "@whispering233/ai-editor-shared";
+import { compareCodeUnit, type EntityRow, type RelationRecord } from "@whispering233/ai-editor-shared";
 import { buildChapterIndex, throwIfAborted } from "./utils.js";
 import type { FindOrphanElementsArgs } from "../schemas/index.js";
 
@@ -103,7 +103,7 @@ function collectUnusedCharacters(
       });
     }
   }
-  out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  out.sort((a, b) => compareCodeUnit(a.id, b.id));
   return out;
 }
 

@@ -46,7 +46,7 @@ import {
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
 import { buildFocusText, resolveAnnotationReviewTarget } from "../chat-context.js";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { getModelRuntime, getSettingsManager, resolveActiveSelection } from "../model-runtime.js";
 import { debugLog, isCategoryEnabled } from "../debug.js";
@@ -213,6 +213,17 @@ export function createChatDebugLogger(runtime: ProjectRuntime): (event: MinimalA
   };
 }
 
+function chatProjectTarget(project: ProjectContext): ChatProjectTarget {
+  return {
+    root: project.root,
+    projectId: project.config.id,
+    db: project.db,
+    kind: resolveWorkspaceKind(project.config.kind),
+    logline: project.config.logline ?? "",
+    premise: project.config.premise ?? "",
+  };
+}
+
 function assertDeductionRequestValid(project: ProjectContext, deduction: DeductionContext): void {
   const sessionId = deduction.session_id;
   if (getDeductionSession(project.db, sessionId) === null) {
@@ -224,17 +235,17 @@ function assertDeductionRequestValid(project: ProjectContext, deduction: Deducti
     parentCandidateId !== undefined &&
     !rounds.some((round) => round.candidates.some((candidate) => candidate.id === parentCandidateId))
   ) {
-    throw new HttpError(400, "VALIDATION_ERROR", `候选不属于该推演: ${parentCandidateId}`);
+    throw validationError(`候选不属于该推演: ${parentCandidateId}`);
   }
   const replaceRoundId = deduction.replace_round_id;
   if (replaceRoundId === undefined) return;
   const target = rounds.find((round) => round.id === replaceRoundId);
   if (target === undefined) {
-    throw new HttpError(400, "VALIDATION_ERROR", `推演轮次不属于该推演: ${replaceRoundId}`);
+    throw validationError(`推演轮次不属于该推演: ${replaceRoundId}`);
   }
   const candidateIds = new Set(target.candidates.map((candidate) => candidate.id));
   if (rounds.some((round) => round.parent_candidate_id !== null && candidateIds.has(round.parent_candidate_id))) {
-    throw new HttpError(400, "VALIDATION_ERROR", `只能重跑叶子轮（该轮已有下游轮次）: ${replaceRoundId}`);
+    throw validationError(`只能重跑叶子轮（该轮已有下游轮次）: ${replaceRoundId}`);
   }
 }
 
@@ -348,14 +359,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
     };
 
     try {
-      const target: ChatProjectTarget = {
-        root: project.root,
-        projectId: project.config.id,
-        db: project.db,
-        kind: resolveWorkspaceKind(project.config.kind),
-        logline: project.config.logline ?? "",
-        premise: project.config.premise ?? "",
-      };
+      const target = chatProjectTarget(project);
 
       let sessionFile: string | undefined;
       if (deduction === undefined && completion === undefined && session_id !== undefined) {
@@ -399,11 +403,7 @@ export function chatSendHandler(deps: ChatRouteDeps = {}): (c: Context) => Promi
         throw new HttpError(400, "LLM_API_KEY_MISSING", "未配置可用模型：请先在设置页选择模型");
       }
       if (!runtime.modelRuntime.hasConfiguredAuth(model.provider)) {
-        throw new HttpError(
-          400,
-          "LLM_API_KEY_MISSING",
-          `未配置 ${model.provider} 的凭据：请在设置页填写 API key，或设置对应环境变量`,
-        );
+        throw new HttpError(400, "LLM_API_KEY_MISSING", `未配置 ${model.provider} 的凭据：请在设置页填写 API key，或设置对应环境变量`);
       }
 
       if (data.branch_from !== undefined) {
@@ -565,14 +565,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
 
   routes.get("/sessions", async (c) => {
     const project = requireCurrentProject();
-    const target: ChatProjectTarget = {
-      root: project.root,
-      projectId: project.config.id,
-      db: project.db,
-      kind: resolveWorkspaceKind(project.config.kind),
-      logline: project.config.logline ?? "",
-      premise: project.config.premise ?? "",
-    };
+    const target = chatProjectTarget(project);
     const sessions = await listProjectSessions(target.root);
     const items = await Promise.all(
       sessions.map(async (info) => ({
@@ -625,7 +618,7 @@ export function createChatRoutes(deps: ChatRouteDeps = {}): Hono {
     const blockIndexParam = c.req.query("blockIndex");
     const blockIndex = blockIndexParam === undefined ? Number.NaN : Number(blockIndexParam);
     if (!Number.isSafeInteger(blockIndex) || blockIndex < 0) {
-      throw new HttpError(400, "VALIDATION_ERROR", "blockIndex 必填且为非负整数");
+      throw validationError("blockIndex 必填且为非负整数");
     }
 
     const opened = await readProjectSession(project.root, sessionId);

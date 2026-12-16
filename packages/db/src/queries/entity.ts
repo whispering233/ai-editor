@@ -33,39 +33,34 @@ export interface EntityListResult {
   total: number;
 }
 
+function nonEmptyStrings(value: unknown[]): string[] {
+  return value.filter((item): item is string => typeof item === "string" && item !== "");
+}
+
+function assignClippedText(target: Record<string, unknown>, key: string, value: unknown, max: number): void {
+  if (typeof value === "string" && value !== "") target[key] = value.slice(0, max);
+}
+
 function toSummary(row: EntityRow, contentText?: string): EntitySummary {
   const data = row.data as Record<string, unknown>;
   const summary: Record<string, unknown> = {};
   switch (row.type) {
-    case "character":
+    case "character": {
       if (data.role !== undefined) summary.role = data.role;
-      if (typeof data.description === "string" && data.description !== "") {
-        summary.description = data.description.slice(0, 100);
-      }
-      if (typeof data.motivation === "string" && data.motivation !== "") {
-        summary.motivation = data.motivation.slice(0, 40);
-      }
-      if (Array.isArray(data.personality)) {
-        summary.personality = (data.personality as unknown[])
-          .filter((t): t is string => typeof t === "string" && t !== "")
-          .slice(0, 2);
-      }
+      assignClippedText(summary, "description", data.description, 100);
+      assignClippedText(summary, "motivation", data.motivation, 40);
+      if (Array.isArray(data.personality)) summary.personality = nonEmptyStrings(data.personality).slice(0, 2);
       const panelGroups = panelTopLevelNames(data.ability_panel);
       if (panelGroups.length > 0) summary.ability_panel = panelGroups.slice(0, 2);
       break;
+    }
     case "setting":
-      if (Array.isArray(data.tags)) {
-        summary.tags = (data.tags as unknown[]).filter((t): t is string => typeof t === "string" && t !== "").slice(0, 3);
-      }
-      if (typeof data.description === "string" && data.description !== "") {
-        summary.description = data.description.slice(0, 100);
-      }
+      if (Array.isArray(data.tags)) summary.tags = nonEmptyStrings(data.tags).slice(0, 3);
+      assignClippedText(summary, "description", data.description, 100);
       break;
     case "location":
       if (data.type !== undefined) summary.type = data.type;
-      if (typeof data.description === "string" && data.description !== "") {
-        summary.description = data.description.slice(0, 100);
-      }
+      assignClippedText(summary, "description", data.description, 100);
       break;
     case "hook":
       if (data.status !== undefined) summary.status = data.status;
@@ -78,10 +73,8 @@ function toSummary(row: EntityRow, contentText?: string): EntitySummary {
     case "reference":
       if (data.type !== undefined) summary.type = data.type;
       if (typeof data.url === "string" && data.url !== "") summary.url = data.url;
-      if (contentText !== undefined && contentText !== "") summary.content = contentText.slice(0, 120);
-      if (Array.isArray(data.tags)) {
-        summary.tags = (data.tags as unknown[]).filter((t): t is string => typeof t === "string" && t !== "").slice(0, 3);
-      }
+      assignClippedText(summary, "content", contentText, 120);
+      if (Array.isArray(data.tags)) summary.tags = nonEmptyStrings(data.tags).slice(0, 3);
       break;
   }
   return {

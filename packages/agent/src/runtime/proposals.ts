@@ -46,6 +46,13 @@ export function createProposalStore(options: ProposalStoreOptions = {}): Proposa
   const maxCount = options.maxCount ?? PROPOSAL_MAX_COUNT;
   const entries = new Map<string, { proposal: Proposal; expiresAt: number }>();
   const isExpired = (entry: { proposal: Proposal; expiresAt: number }): boolean => Date.now() >= entry.expiresAt;
+  const liveEntry = (proposalId: string): { proposal: Proposal; expiresAt: number } | null => {
+    const entry = entries.get(proposalId);
+    if (entry === undefined) return null;
+    if (!isExpired(entry)) return entry;
+    entries.delete(proposalId);
+    return null;
+  };
   const sweepExpired = (): void => {
     for (const [id, entry] of entries) {
       if (isExpired(entry)) entries.delete(id);
@@ -74,23 +81,14 @@ export function createProposalStore(options: ProposalStoreOptions = {}): Proposa
       }
     },
     get(proposalId, projectId) {
-      const entry = entries.get(proposalId);
-      if (entry === undefined) return null;
-      if (isExpired(entry)) {
-        entries.delete(proposalId);
-        return null;
-      }
+      const entry = liveEntry(proposalId);
+      if (entry === null) return null;
       if (entry.proposal.project_id !== projectId) return null;
       return entry.proposal;
     },
     peek(proposalId) {
-      const entry = entries.get(proposalId);
-      if (entry === undefined) return null;
-      if (isExpired(entry)) {
-        entries.delete(proposalId);
-        return null;
-      }
-      return entry.proposal;
+      const entry = liveEntry(proposalId);
+      return entry === null ? null : entry.proposal;
     },
     remove(proposalId) {
       entries.delete(proposalId);

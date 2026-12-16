@@ -31,19 +31,11 @@ import {
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
 import { requireJsonColumn } from "../json-column.js";
-import { HttpError, okParsed } from "../middleware/error.js";
-import { assertWorkspaceKind } from "../middleware/kind.js";
-import { requireCurrentProject, type ProjectContext } from "../project-context.js";
+import { HttpError, okParsed, validationError } from "../middleware/error.js";
+import type { ProjectContext } from "../project-context.js";
+import { draftNotFound, requireDeductionWorkspace, sessionNotFound } from "./deduction.js";
 
 export const deductionDraftRoutes = new Hono();
-
-function draftNotFound(id: string): HttpError {
-  return new HttpError(404, "DEDUCTION_DRAFT_NOT_FOUND", `副大纲不存在: ${id}`);
-}
-
-function sessionNotFound(id: string): HttpError {
-  return new HttpError(404, "DEDUCTION_SESSION_NOT_FOUND", `剧情推演不存在: ${id}`);
-}
 
 function draftPromoted(id: string): HttpError {
   return new HttpError(400, "DEDUCTION_DRAFT_PROMOTED", `副大纲已提升为主大纲，不可再编辑: ${id}`);
@@ -81,22 +73,16 @@ function toDraftSummary(row: DeductionDraftRow): DeductionDraftSummary {
   };
 }
 
-function requireDeductionWorkspace(): ProjectContext {
-  const project = requireCurrentProject();
-  assertWorkspaceKind(project, "novel");
-  return project;
-}
-
 function candidatePath(rounds: readonly DeductionRoundRow[], candidateId: string): DeductionCandidate[] {
   const path: DeductionCandidate[] = [];
   let wanted = candidateId;
   for (;;) {
     if (path.length > rounds.length) {
-      throw new HttpError(400, "VALIDATION_ERROR", `推演轮次的父子关系成环: ${candidateId}`);
+      throw validationError(`推演轮次的父子关系成环: ${candidateId}`);
     }
     const round = rounds.find((one) => one.candidates.some((candidate) => candidate.id === wanted));
     if (round === undefined) {
-      throw new HttpError(400, "VALIDATION_ERROR", `候选不属于该推演: ${candidateId}`);
+      throw validationError(`候选不属于该推演: ${candidateId}`);
     }
     path.unshift(round.candidates.find((candidate) => candidate.id === wanted)!);
     if (round.parent_candidate_id === null) return path;
@@ -128,10 +114,10 @@ function mergeDraftChapters(
   return patch.map((one) => {
     const base = byId.get(one.id);
     if (base === undefined) {
-      throw new HttpError(400, "VALIDATION_ERROR", `生成章不属于该副大纲: ${one.id}`);
+      throw validationError(`生成章不属于该副大纲: ${one.id}`);
     }
     if (seen.has(one.id)) {
-      throw new HttpError(400, "VALIDATION_ERROR", `生成章重复: ${one.id}`);
+      throw validationError(`生成章重复: ${one.id}`);
     }
     seen.add(one.id);
     const merged: DeductionDraftChapter = { ...base };
@@ -145,14 +131,10 @@ function mergeDraftChapters(
 }
 
 function resolveInherited(project: ProjectContext, anchor: DeductionAnchor): DeductionInherited {
-  if (anchor.kind === "outline") {
+  if (anchor.kind === "outline" || anchor.kind === "volume") {
     const tree = readOutlineFile(project.root);
-    const nodes = outlineChainTo(tree, anchor.chapter_id);
-    return nodes === null ? { kind: "outline", nodes: [], broken: true } : { kind: "outline", nodes };
-  }
-  if (anchor.kind === "volume") {
-    const tree = readOutlineFile(project.root);
-    const nodes = volumeChainTo(tree, anchor.volume_id);
+    const nodes =
+      anchor.kind === "outline" ? outlineChainTo(tree, anchor.chapter_id) : volumeChainTo(tree, anchor.volume_id);
     return nodes === null ? { kind: "outline", nodes: [], broken: true } : { kind: "outline", nodes };
   }
   const upstream = getDeductionDraft(project.db, anchor.draft_id);

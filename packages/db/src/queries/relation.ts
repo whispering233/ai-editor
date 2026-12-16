@@ -410,6 +410,18 @@ function checkEndpointState(
   return "missing";
 }
 
+function danglingRelation(r: RelationRow, reason: DanglingRelationReason): DanglingRelationInfo {
+  return {
+    id: r.id,
+    sourceType: r.source_type,
+    sourceId: r.source_id,
+    targetType: r.target_type,
+    targetId: r.target_id,
+    relationType: r.relation_type,
+    reason,
+  };
+}
+
 export function listDanglingRelations(db: Db, outlineDir: string): DanglingRelationInfo[] {
   // SAFETY: 无投影 select() 返回 relation_records 全部列，widen 成列名映射的记录类型与行映射器 rowToRelationRow 的假设一致
   const rows = queryDb(db)
@@ -433,29 +445,9 @@ export function listDanglingRelations(db: Db, outlineDir: string): DanglingRelat
   for (const raw of rows) {
     const r = rowToRelationRow(raw);
     const source = checkEndpointState(entityEndpoints, tree, r.source_type, r.source_id);
-    if (source !== "ok") {
-      out.push({
-        id: r.id,
-        sourceType: r.source_type,
-        sourceId: r.source_id,
-        targetType: r.target_type,
-        targetId: r.target_id,
-        relationType: r.relation_type,
-        reason: source === "missing" ? "source_missing" : "source_deleted",
-      });
-    }
+    if (source !== "ok") out.push(danglingRelation(r, source === "missing" ? "source_missing" : "source_deleted"));
     const target = checkEndpointState(entityEndpoints, tree, r.target_type, r.target_id);
-    if (target !== "ok") {
-      out.push({
-        id: r.id,
-        sourceType: r.source_type,
-        sourceId: r.source_id,
-        targetType: r.target_type,
-        targetId: r.target_id,
-        relationType: r.relation_type,
-        reason: target === "missing" ? "target_missing" : "target_deleted",
-      });
-    }
+    if (target !== "ok") out.push(danglingRelation(r, target === "missing" ? "target_missing" : "target_deleted"));
   }
   return out;
 }

@@ -11,7 +11,7 @@ import { readBookPrompts, readLegacyPrompts, writeBookPrompts, promptKeysFor } f
 import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";
 import { assertBackupKindMatches, createBackupZip, listBackups, overwriteProjectFiles, renameBackup, restoreBackup, snapshotBookDir, validateBackupPackage, writeBackup, writeProjectFilesFromBackup } from "../backup.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, okParsed, okShared } from "../middleware/error.js";
+import { HttpError, okParsed, okShared, validationError, internalError } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
 import {
   closeProject,
@@ -42,16 +42,31 @@ import {
 
 export const projectRoutes = new Hono();
 
+function requireChapterTarget(
+  tree: ReturnType<typeof readOutlineFile>,
+  nodeId: string,
+  field: string,
+  purpose: string,
+): void {
+  const node = findOutlineNode(tree, nodeId);
+  if (!isVisibleNode(node)) {
+    throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `${field} 指向的大纲节点不存在或已软删: ${nodeId}`);
+  }
+  if (node.type !== "chapter") {
+    throw validationError(`${field} 须指向章节点（卷/场景不承载${purpose}）: ${nodeId}`);
+  }
+}
+
 projectRoutes.post("/create", async (c) => {
   const data = await parseJsonBody(c, projectCreateReqSchema);
   const { path: rawPath, config } = data;
 
   if (config?.author_id !== undefined) {
     if (resolveWorkspaceKind(config.kind) !== "practice") {
-      throw new HttpError(400, "VALIDATION_ERROR", "author_id 仅练习工作区（kind = practice）可传");
+      throw validationError("author_id 仅练习工作区（kind = practice）可传");
     }
     if (resolveAuthor(config.author_id) === null) {
-      throw new HttpError(400, "VALIDATION_ERROR", `未知的预置作家 id: ${config.author_id}`);
+      throw validationError(`未知的预置作家 id: ${config.author_id}`);
     }
   }
 
@@ -160,7 +175,7 @@ projectRoutes.get("/export", (c) => {
 
   for (const f of [PROJECT_FILE_NAME, OUTLINE_FILE_NAME, DATA_DB_FILE_NAME]) {
     if (!existsSync(join(dir, f))) {
-      throw new HttpError(500, "INTERNAL_ERROR", `项目数据文件缺失，无法导出: ${f}`);
+      throw internalError(`项目数据文件缺失，无法导出: ${f}`);
     }
   }
 
@@ -179,7 +194,7 @@ function loadNovelExportSource(query: NovelRangeQuery) {
   assertWorkspaceKind(project, "novel");
   const outline = readOutlineFile(project.root);
   const numbering = numberVisibleOutline(outline);
-  if (numbering.chapters.length === 0) throw new HttpError(400, "VALIDATION_ERROR", "本书还没有章节");
+  if (numbering.chapters.length === 0) throw validationError("本书还没有章节");
   const texts = getDocumentTexts(
     project.db,
     "chapter",
@@ -202,7 +217,7 @@ function resolveExportRange(
     chapter_not_found: "章区间指向的章不存在或不可见（只能选可见章）",
     reversed: "章区间的终点早于起点",
   } as const;
-  throw new HttpError(400, "VALIDATION_ERROR", messages[result.reason]);
+  throw validationError(messages[result.reason]);
 }
 
 function zipDownload(
@@ -278,10 +293,10 @@ const FALLBACK_IMPORT_NAME = "导入的书籍";
 
 function validateBookName(name: string): void {
   if (!name) {
-    throw new HttpError(400, "VALIDATION_ERROR", "缺少书名字段 name");
+    throw validationError("缺少书名字段 name");
   }
   if (!isBookNameValid(name)) {
-    throw new HttpError(400, "VALIDATION_ERROR", "书名不能包含 /、\\ 或为 . / ..");
+    throw validationError("书名不能包含 /、\\ 或为 . / ..");
   }
 }
 
@@ -290,17 +305,17 @@ projectRoutes.post("/import", async (c) => {
 
   const contentLength = Number(c.req.header("content-length") ?? "0");
   if (contentLength > MAX_IMPORT_SIZE) {
-    throw new HttpError(400, "VALIDATION_ERROR", `备份包超过大小上限（${MAX_IMPORT_SIZE / 1024 / 1024}MB）`);
+    throw validationError(`备份包超过大小上限（${MAX_IMPORT_SIZE / 1024 / 1024}MB）`);
   }
 
   const body = await c.req.parseBody().catch(() => null);
   const requestedName = typeof body?.name === "string" ? body.name.trim() : "";
   const file = body?.file;
   if (!(file instanceof File)) {
-    throw new HttpError(400, "VALIDATION_ERROR", "缺少文件字段 file（zip 备份包）");
+    throw validationError("缺少文件字段 file（zip 备份包）");
   }
   if (file.size > MAX_IMPORT_SIZE) {
-    throw new HttpError(400, "VALIDATION_ERROR", `备份包超过大小上限（${MAX_IMPORT_SIZE / 1024 / 1024}MB）`);
+    throw validationError(`备份包超过大小上限（${MAX_IMPORT_SIZE / 1024 / 1024}MB）`);
   }
 
   let entries: Record<string, Uint8Array>;
@@ -315,7 +330,7 @@ projectRoutes.post("/import", async (c) => {
     packageKind = validated.kind;
   } catch (err) {
     if (err instanceof HttpError) throw err;
-    throw new HttpError(400, "VALIDATION_ERROR", "不是有效的项目备份包（zip 解析失败）");
+    throw validationError("不是有效的项目备份包（zip 解析失败）");
   }
 
   let name: string;
@@ -409,22 +424,7 @@ projectRoutes.put("/config", async (c) => {
   }
 
   if (current_position !== undefined && current_position !== null) {
-    const tree = readOutlineFile(project.root);
-    const node = findOutlineNode(tree, current_position);
-    if (!isVisibleNode(node)) {
-      throw new HttpError(
-        400,
-        "OUTLINE_NODE_NOT_FOUND",
-        `current_position 指向的大纲节点不存在或已软删: ${current_position}`,
-      );
-    }
-    if (node.type !== "chapter") {
-      throw new HttpError(
-        400,
-        "VALIDATION_ERROR",
-        `current_position 须指向章节点（卷/场景不承载写作进度）: ${current_position}`,
-      );
-    }
+    requireChapterTarget(readOutlineFile(project.root), current_position, "current_position", "写作进度");
   }
 
   let normalizedDeductionNodes: string[] | undefined;
@@ -433,27 +433,9 @@ projectRoutes.put("/config", async (c) => {
     const visibleChapters = orderVisibleChapters(tree);
     const visible = new Set(visibleChapters);
     for (const nodeId of deduction_nodes) {
-      const node = findOutlineNode(tree, nodeId);
-      if (!isVisibleNode(node)) {
-        throw new HttpError(
-          400,
-          "OUTLINE_NODE_NOT_FOUND",
-          `deduction_nodes 指向的大纲节点不存在或已软删: ${nodeId}`,
-        );
-      }
-      if (node.type !== "chapter") {
-        throw new HttpError(
-          400,
-          "VALIDATION_ERROR",
-          `deduction_nodes 须指向章节点（卷/场景不承载推演边界）: ${nodeId}`,
-        );
-      }
+      requireChapterTarget(tree, nodeId, "deduction_nodes", "推演边界");
       if (!visible.has(nodeId)) {
-        throw new HttpError(
-          400,
-          "OUTLINE_NODE_NOT_FOUND",
-          `deduction_nodes 指向的大纲节点不可见（所属卷已软删）: ${nodeId}`,
-        );
+        throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `deduction_nodes 指向的大纲节点不可见（所属卷已软删）: ${nodeId}`);
       }
     }
     const marked = new Set(deduction_nodes);
@@ -536,12 +518,12 @@ projectRoutes.put("/prompts", async (c) => {
   const allowed = promptKeysFor(kind) as readonly string[];
   const stray = Object.keys(data.prompts).filter((key) => !allowed.includes(key));
   if (stray.length > 0) {
-    throw new HttpError(400, "VALIDATION_ERROR", `提示词「${stray.join(" / ")}」不属于该工作区，不能覆盖`);
+    throw validationError(`提示词「${stray.join(" / ")}」不属于该工作区，不能覆盖`);
   }
   try {
     writeBookPrompts(project.root, { enabled: data.enabled, prompts: data.prompts }, kind);
   } catch (err) {
-    if (err instanceof RangeError) throw new HttpError(400, "VALIDATION_ERROR", err.message);
+    if (err instanceof RangeError) throw validationError(err.message);
     throw err;
   }
   disposeProjectRuntime();
@@ -558,7 +540,7 @@ async function parseBackupBody(c: Context) {
     return await parseJsonBody(c, projectBackupReqSchema, { emptyAs: "object" });
   } catch (err) {
     if (err instanceof ZodError) {
-      throw new HttpError(400, "VALIDATION_ERROR", `备份请求体非法: ${err.issues[0]?.message ?? "参数校验失败"}`);
+      throw validationError(`备份请求体非法: ${err.issues[0]?.message ?? "参数校验失败"}`);
     }
     throw err;
   }
@@ -589,7 +571,7 @@ projectRoutes.post("/backup/restore", async (c) => {
       ? ((raw as Record<string, unknown>).fileName as string)
       : null;
   if (fileName === null) {
-    throw new HttpError(400, "VALIDATION_ERROR", "缺少文件名字段 fileName（备份文件名）");
+    throw validationError("缺少文件名字段 fileName（备份文件名）");
   }
   try {
     const result = restoreBackup(project, fileName);
@@ -620,11 +602,7 @@ projectRoutes.post("/rename", async (c) => {
 
   const kindDir = workspaceDirOf(root, project.config.kind);
   if (dirname(project.root) !== kindDir) {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `仅支持重命名创作根工作区目录下的工作区: ${project.root}`,
-    );
+    throw validationError(`仅支持重命名创作根工作区目录下的工作区: ${project.root}`);
   }
   const oldDir = project.root;
   const targetDir = join(kindDir, name);

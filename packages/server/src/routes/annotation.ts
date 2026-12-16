@@ -17,7 +17,7 @@ import {
   type AnnotationRow,
 } from "@whispering233/ai-editor-db";
 import { isVisibleNode, type OutlineFileNode } from "@whispering233/ai-editor-shared";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError } from "../middleware/error.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
@@ -70,7 +70,7 @@ annotationRoutes.get("/", (c) => {
     throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `章不存在: ${query.chapter_id}`);
   }
   if (node.type !== "chapter") {
-    throw new HttpError(400, "VALIDATION_ERROR", "批注只能挂在章上（卷 / 场不支持）");
+    throw validationError("批注只能挂在章上（卷 / 场不支持）");
   }
   if (!isVisibleNode(node)) {
     return okParsed(

@@ -14,7 +14,7 @@ import {
   contextTextResSchema,
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseQuery } from "../json-body.js";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 
 export const contextRoutes = new Hono();
@@ -22,7 +22,7 @@ export const contextRoutes = new Hono();
 function parseSessionType(raw: string | undefined): ContextSessionType {
   const found = CONTEXT_SESSION_TYPES.find((type) => type === raw);
   if (found === undefined) {
-    throw new HttpError(400, "VALIDATION_ERROR", `未知的会话类型: ${raw ?? ""}（只认 ${CONTEXT_SESSION_TYPES.join(" / ")}）`);
+    throw validationError(`未知的会话类型: ${raw ?? ""}（只认 ${CONTEXT_SESSION_TYPES.join(" / ")}）`);
   }
   return found;
 }
@@ -61,11 +61,7 @@ contextRoutes.get("/sessions/:type/:id/text", async (c) => {
 
   const text = renderContextText(opened.entries, query);
   if (text === null) {
-    throw new HttpError(
-      404,
-      "NOT_FOUND",
-      `该会话里没有这段内容: kind=${query.kind} name=${query.name ?? "-"} key=${query.key ?? "-"}`,
-    );
+    throw new HttpError(404, "NOT_FOUND", `该会话里没有这段内容: kind=${query.kind} name=${query.name ?? "-"} key=${query.key ?? "-"}`);
   }
   return okParsed(c, contextTextResSchema, text, "context text");
 });

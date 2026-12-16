@@ -35,7 +35,7 @@ import {
 import { characterMentionsQuerySchema, characterMentionsResSchema, entityCreateReqSchema, entityCreateResSchema, entityDeleteResSchema, entityDetailResSchema, entityDirectoryResSchema, entityListQuerySchema, entityListResSchema, entityMoveReqSchema, entityMoveResSchema, ENTITY_DATA_SCHEMAS, entityTypeSchema, entityUpdateReqSchema, entityUpdateResSchema, eventMoveToReqSchema, settingMoveReqSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { okParsed, HttpError } from "../middleware/error.js";
+import { okParsed, HttpError, validationError } from "../middleware/error.js";
 import { collectCharacterMentions } from "../mentions.js";
 import { requireCurrentProject } from "../project-context.js";
 import { mapRelationError } from "./relation.js";
@@ -45,7 +45,7 @@ export const entityRoutes = new Hono();
 export function parseTypeParam(type: string): EntityType {
   const parsed = entityTypeSchema.safeParse(type);
   if (!parsed.success) {
-    throw new HttpError(400, "VALIDATION_ERROR", `非法实体类型: ${type}`);
+    throw validationError(`非法实体类型: ${type}`);
   }
   return parsed.data;
 }
@@ -66,7 +66,7 @@ function splitReferenceContent(
   }
   const raw = data.content;
   if (typeof raw !== "string") {
-    throw new HttpError(400, "VALIDATION_ERROR", "content 必须是块数组 JSON 字符串");
+    throw validationError("content 必须是块数组 JSON 字符串");
   }
   const text = blocksToPlainMd(parseBlockContent(raw));
   const rest = { ...data };
@@ -211,16 +211,6 @@ entityRoutes.get("/character/:id/mentions", (c) => {
   });
 
   const items = scan.items.slice(query.offset, query.offset + query.limit);
-  const firstChapter = scan.items[0];
-  const first =
-    firstChapter === undefined
-      ? null
-      : {
-          chapterId: firstChapter.chapterId,
-          chapterLabel: firstChapter.chapterLabel,
-          chapterTitle: firstChapter.chapterTitle,
-          chapterNumber: firstChapter.chapterNumber,
-        };
   return okParsed(
     c,
     characterMentionsResSchema,
@@ -231,7 +221,7 @@ entityRoutes.get("/character/:id/mentions", (c) => {
       offset: query.offset,
       limit: query.limit,
       hasMore: query.offset + items.length < scan.items.length,
-      first,
+      first: scan.first,
       indexable: scan.indexable,
     },
     "character mentions",
@@ -319,7 +309,7 @@ entityRoutes.put("/setting/:id/move", async (c) => {
   } catch (err) {
     if (err instanceof RelationError) {
       if (err.code === "SETTING_CYCLE" || err.code === "ENDPOINT_NOT_FOUND") {
-        throw new HttpError(400, "VALIDATION_ERROR", err.message);
+        throw validationError(err.message);
       }
     }
     throw mapRelationError(err);

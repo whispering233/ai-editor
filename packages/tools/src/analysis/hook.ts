@@ -1,5 +1,5 @@
 import { findOutlineNode, getEntity, listEntityRows, listHooksWrittenUnresolved, listRelations, readOutlineFile } from "@whispering233/ai-editor-db";
-import { isVisibleNode, DEFAULT_HALF_LIFE, PAYOFF_TIMING, type EntityRow, type HookStatus, type OutlineFileNode, type RelationRecord } from "@whispering233/ai-editor-shared";
+import { isVisibleNode, DEFAULT_HALF_LIFE, PAYOFF_TIMING, compareCodeUnit, type EntityRow, type HookStatus, type OutlineFileNode, type RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import {
   buildChapterIndex,
@@ -200,7 +200,7 @@ export function analyzeHookHealthFrom(
   }
   overview.stale.sort();
   overview.overdue.sort();
-  overview.blocked_chains.sort((a, b) => (a.hookId < b.hookId ? -1 : a.hookId > b.hookId ? 1 : 0));
+  overview.blocked_chains.sort((a, b) => compareCodeUnit(a.hookId, b.hookId));
   return overview;
 }
 
@@ -450,7 +450,6 @@ export function runDetectHookConflicts(ctx: ToolContext, _args: DetectHookConfli
     }
   }
 
-  const byCodeUnit = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);
-  conflicts.sort((a, b) => byCodeUnit(a.hook_a, b.hook_a) || byCodeUnit(a.hook_b, b.hook_b));
+  conflicts.sort((a, b) => compareCodeUnit(a.hook_a, b.hook_a) || compareCodeUnit(a.hook_b, b.hook_b));
   return { conflicts };
 }

@@ -4,7 +4,7 @@ import { type OutlineFileNode, isVisibleNode, blocksToPlainMd } from "@whisperin
 import { manuscriptPutReqSchema, manuscriptRestoreReqSchema, manuscriptTextResSchema, manuscriptGetResSchema, manuscriptPutResSchema, manuscriptSnapshotDetailResSchema, manuscriptSnapshotsResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseBlockContent } from "../block-content.js";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 import { localDateKey } from "../local-date.js";
 
@@ -16,9 +16,15 @@ function requireChapterNode(project: ProjectContext, nodeId: string): OutlineFil
     throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
   }
   if (node.type !== "chapter") {
-    throw new HttpError(400, "VALIDATION_ERROR", `正文只能挂在章节点上: ${nodeId}`);
+    throw validationError(`正文只能挂在章节点上: ${nodeId}`);
   }
   return node;
+}
+
+function chapterContext(nodeId: string): { project: ProjectContext; nodeId: string } {
+  const project = requireCurrentProject();
+  requireChapterNode(project, nodeId);
+  return { project, nodeId };
 }
 
 interface SaveChapterInput {
@@ -74,9 +80,7 @@ function saveChapterContent(
 }
 
 manuscriptRoutes.get("/:chapterNodeId", (c) => {
-  const project = requireCurrentProject();
-  const nodeId = c.req.param("chapterNodeId");
-  requireChapterNode(project, nodeId);
+  const { project, nodeId } = chapterContext(c.req.param("chapterNodeId"));
   const row = getDocument(project.db, "chapter", nodeId);
   return okParsed(c, manuscriptGetResSchema, {
       chapterNodeId: nodeId,
@@ -87,28 +91,22 @@ manuscriptRoutes.get("/:chapterNodeId", (c) => {
 });
 
 manuscriptRoutes.get("/:chapterNodeId/text", (c) => {
-  const project = requireCurrentProject();
-  const nodeId = c.req.param("chapterNodeId");
-  requireChapterNode(project, nodeId);
+  const { project, nodeId } = chapterContext(c.req.param("chapterNodeId"));
   const row = getDocument(project.db, "chapter", nodeId);
   const text = row?.content_text ?? "";
   return okParsed(c, manuscriptTextResSchema, { chapterNodeId: nodeId, text, charCount: text.length }, "GET /manuscript/:chapterNodeId/text");
 });
 
 manuscriptRoutes.get("/:chapterNodeId/snapshots", (c) => {
-  const project = requireCurrentProject();
-  const nodeId = c.req.param("chapterNodeId");
-  requireChapterNode(project, nodeId);
+  const { project, nodeId } = chapterContext(c.req.param("chapterNodeId"));
   return okParsed(c, manuscriptSnapshotsResSchema, { snapshots: listSnapshots(project.db, "chapter", nodeId) }, "chapter snapshots");
 });
 
 manuscriptRoutes.get("/:chapterNodeId/snapshots/:seq", (c) => {
-  const project = requireCurrentProject();
-  const nodeId = c.req.param("chapterNodeId");
-  requireChapterNode(project, nodeId);
+  const { project, nodeId } = chapterContext(c.req.param("chapterNodeId"));
   const seq = Number(c.req.param("seq"));
   if (!Number.isInteger(seq) || seq <= 0) {
-    throw new HttpError(400, "VALIDATION_ERROR", `快照 seq 必须是正整数: ${c.req.param("seq")}`);
+    throw validationError(`快照 seq 必须是正整数: ${c.req.param("seq")}`);
   }
   const row = getSnapshot(project.db, "chapter", nodeId, seq);
   if (row === null) {
@@ -123,9 +121,7 @@ manuscriptRoutes.get("/:chapterNodeId/snapshots/:seq", (c) => {
 });
 
 manuscriptRoutes.put("/:chapterNodeId", async (c) => {
-  const project = requireCurrentProject();
-  const nodeId = c.req.param("chapterNodeId");
-  requireChapterNode(project, nodeId);
+  const { project, nodeId } = chapterContext(c.req.param("chapterNodeId"));
   const data = await parseJsonBody(c, manuscriptPutReqSchema);
   const { updatedAt, charCount } = saveChapterContent(project, nodeId, {
     content: data.content,
@@ -136,9 +132,7 @@ manuscriptRoutes.put("/:chapterNodeId", async (c) => {
 });
 
 manuscriptRoutes.post("/:chapterNodeId/restore", async (c) => {
-  const project = requireCurrentProject();
-  const nodeId = c.req.param("chapterNodeId");
-  requireChapterNode(project, nodeId);
+  const { project, nodeId } = chapterContext(c.req.param("chapterNodeId"));
   const data = await parseJsonBody(c, manuscriptRestoreReqSchema);
   const target = getSnapshot(project.db, "chapter", nodeId, data.snapshot_id);
   if (target === null) {

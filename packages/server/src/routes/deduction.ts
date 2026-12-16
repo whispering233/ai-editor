@@ -28,17 +28,17 @@ import {
 } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
 import { requireJsonColumn } from "../json-column.js";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const deductionRoutes = new Hono();
 
-function sessionNotFound(id: string): HttpError {
+export function sessionNotFound(id: string): HttpError {
   return new HttpError(404, "DEDUCTION_SESSION_NOT_FOUND", `剧情推演不存在: ${id}`);
 }
 
-function draftNotFound(id: string): HttpError {
+export function draftNotFound(id: string): HttpError {
   return new HttpError(404, "DEDUCTION_DRAFT_NOT_FOUND", `副大纲不存在: ${id}`);
 }
 
@@ -68,7 +68,7 @@ function countRounds(project: ProjectContext, sessionId: string): number {
   return listDeductionRounds(project.db, sessionId).length;
 }
 
-function requireDeductionWorkspace(): ProjectContext {
+export function requireDeductionWorkspace(): ProjectContext {
   const project = requireCurrentProject();
   assertWorkspaceKind(project, "novel");
   return project;
@@ -79,7 +79,7 @@ function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): vo
     const draft = getDeductionDraft(project.db, anchor.draft_id);
     if (draft === null) throw draftNotFound(anchor.draft_id);
     if (!draft.chapters.some((chapter) => chapter.id === anchor.chapter_id)) {
-      throw new HttpError(400, "VALIDATION_ERROR", `章不属于该副大纲: ${anchor.chapter_id}`);
+      throw validationError(`章不属于该副大纲: ${anchor.chapter_id}`);
     }
     return;
   }
@@ -90,7 +90,7 @@ function assertAnchorValid(project: ProjectContext, anchor: DeductionAnchor): vo
       throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", `边界起点卷不存在或已软删: ${anchor.volume_id}`);
     }
     if (volume.type !== "volume") {
-      throw new HttpError(400, "VALIDATION_ERROR", `边界起点不是卷: ${anchor.volume_id}`);
+      throw validationError(`边界起点不是卷: ${anchor.volume_id}`);
     }
     return;
   }
@@ -166,7 +166,7 @@ deductionRoutes.post("/sessions/:id/select", async (c) => {
   const rounds = listDeductionRounds(project.db, id);
   const round = rounds.find((candidate) => candidate.id === data.round_id);
   if (round === undefined) {
-    throw new HttpError(400, "VALIDATION_ERROR", `推演轮次不属于该推演: ${data.round_id}`);
+    throw validationError(`推演轮次不属于该推演: ${data.round_id}`);
   }
   const downstream = rounds.some(
     (other) =>
@@ -175,10 +175,10 @@ deductionRoutes.post("/sessions/:id/select", async (c) => {
       round.candidates.some((candidate) => candidate.id === other.parent_candidate_id),
   );
   if (downstream) {
-    throw new HttpError(400, "VALIDATION_ERROR", `只能改末轮的选中（该轮已有下游轮次）: ${round.id}`);
+    throw validationError(`只能改末轮的选中（该轮已有下游轮次）: ${round.id}`);
   }
   if (!round.candidates.some((candidate) => candidate.id === data.candidate_id)) {
-    throw new HttpError(400, "VALIDATION_ERROR", `候选不属于该轮: ${data.candidate_id}`);
+    throw validationError(`候选不属于该轮: ${data.candidate_id}`);
   }
   setSelectedCandidate(project.db, round.id, data.candidate_id);
   return okParsed(

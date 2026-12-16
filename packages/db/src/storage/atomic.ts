@@ -58,6 +58,10 @@ export function writeTextAtomic(filePath: string, content: string): void {
   writeAtomic(filePath, 0o644, () => content);
 }
 
+export function writeBytesAtomic(filePath: string, bytes: Uint8Array): void {
+  writeAtomic(filePath, 0o644, () => bytes);
+}
+
 export function readTextFileOrNull(filePath: string): string | null {
   try {
     return readFileSync(filePath, "utf8");

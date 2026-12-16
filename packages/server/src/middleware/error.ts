@@ -43,11 +43,7 @@ export function okParsed(
 ): Response {
   const result = schema.safeParse(payload);
   if (!result.success) {
-    throw new HttpError(
-      500,
-      "INTERNAL_ERROR",
-      `${label} 响应不符合契约: ${result.error.message}`,
-    );
+    throw internalError(`${label} 响应不符合契约: ${result.error.message}`);
   }
   return status === undefined ? c.json(ok(payload)) : c.json(ok(payload), status);
 }
@@ -75,6 +71,14 @@ export class HttpError extends Error {
     this.code = code;
     if (upstreamStatus !== undefined) this.upstreamStatus = upstreamStatus;
   }
+}
+
+export function validationError(message: string): HttpError {
+  return new HttpError(400, "VALIDATION_ERROR", message);
+}
+
+export function internalError(message: string): HttpError {
+  return new HttpError(500, "INTERNAL_ERROR", message);
 }
 
 export function errorHandler(): ErrorHandler {

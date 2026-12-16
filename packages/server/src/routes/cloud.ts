@@ -13,7 +13,7 @@ import {
 } from "@whispering233/ai-editor-shared/schemas";
 import { type CloudConfigPutResult, type CloudImportBookResult, type CloudPullResult, type CloudPushResult, type CloudRemoteBook, type CloudRemoteBooksResult, type CloudStatus, type CloudTestResult, MAX_DEVICE_NAME_LENGTH, parseBackupFileName, sanitizeDeviceName } from "@whispering233/ai-editor-shared";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, okParsed, okShared } from "../middleware/error.js";
+import { HttpError, okParsed, okShared, validationError } from "../middleware/error.js";
 import { getCurrentProject, requireCurrentProject } from "../project-context.js";
 import { currentDeviceName } from "../cloud/device.js";
 import {
@@ -41,21 +41,13 @@ function normalizeWebdavUrl(raw: string): string {
   try {
     parsed = new URL(raw);
   } catch {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      "WebDAV 地址不是合法 URL（示例：https://dav.jianguoyun.com/dav/ai-editor）",
-    );
+    throw validationError("WebDAV 地址不是合法 URL（示例：https://dav.jianguoyun.com/dav/ai-editor）");
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new HttpError(400, "VALIDATION_ERROR", `WebDAV 地址只接受 http/https（当前：${parsed.protocol}）`);
+    throw validationError(`WebDAV 地址只接受 http/https（当前：${parsed.protocol}）`);
   }
   if (parsed.username !== "" || parsed.password !== "") {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      "WebDAV 地址不得内嵌用户名/密码（如 https://user:pw@host/dav）——请分别填到用户名与应用密码字段",
-    );
+    throw validationError("WebDAV 地址不得内嵌用户名/密码（如 https://user:pw@host/dav）——请分别填到用户名与应用密码字段");
   }
   return parsed.toString().replace(/\/+$/, "");
 }
@@ -124,11 +116,7 @@ cloudRoutes.put("/config", async (c) => {
     } else {
       const sanitized = sanitizeDeviceName(parsed.device);
       if (sanitized === null) {
-        throw new HttpError(
-          400,
-          "VALIDATION_ERROR",
-          `设备名非法（trim 后 1-${MAX_DEVICE_NAME_LENGTH} 字符，禁连字符 \`-\` 与路径分隔符/保留字符）`,
-        );
+        throw validationError(`设备名非法（trim 后 1-${MAX_DEVICE_NAME_LENGTH} 字符，禁连字符 \`-\` 与路径分隔符/保留字符）`);
       }
       device = sanitized;
     }
@@ -168,11 +156,7 @@ cloudRoutes.post("/test", async (c) => {
   if (entries === null) {
     created = await client.ensureWorkingRoot();
     if ((await client.list("")) === null) {
-      throw new HttpError(
-        502,
-        "CLOUD_UNREACHABLE",
-        `云盘目录不存在且创建失败：${webdav.url}（请确认地址指向你自己的 WebDAV 根目录，坚果云为 https://dav.jianguoyun.com/dav；若地址多带了一层不存在的子目录，先删掉它再测）`,
-      );
+      throw new HttpError(502, "CLOUD_UNREACHABLE", `云盘目录不存在且创建失败：${webdav.url}（请确认地址指向你自己的 WebDAV 根目录，坚果云为 https://dav.jianguoyun.com/dav；若地址多带了一层不存在的子目录，先删掉它再测）`);
     }
   }
   let probeDir: string | null = null;
@@ -253,14 +237,10 @@ cloudRoutes.post("/import-book", async (c) => {
   const data = await parseJsonBody(c, cloudImportBookReqSchema, { emptyAs: "object" });
   const root = requireProjectRoot();
   if (data.dir_name.trim() === "" || /[/\\]|\.\./.test(data.dir_name) || !isBookNameValid(data.dir_name)) {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `云端目录名非法（须为不含路径分隔符与 .. 的单段名）: ${data.dir_name}`,
-    );
+    throw validationError(`云端目录名非法（须为不含路径分隔符与 .. 的单段名）: ${data.dir_name}`);
   }
   if (data.file_name !== undefined && parseBackupFileName(data.file_name) === null) {
-    throw new HttpError(400, "VALIDATION_ERROR", `备份文件名不在白名单内: ${data.file_name}`);
+    throw validationError(`备份文件名不在白名单内: ${data.file_name}`);
   }
 
   const client = createWebdavClient(webdav);
@@ -273,13 +253,7 @@ cloudRoutes.post("/import-book", async (c) => {
   const target =
     data.file_name === undefined ? head : (backups.find((entry) => entry.fileName === data.file_name) ?? null);
   if (target === null) {
-    throw new HttpError(
-      404,
-      "CLOUD_FILE_NOT_FOUND",
-      data.file_name === undefined
-        ? `云端书目录里没有可导入的备份: ${data.dir_name}`
-        : `云端那份备份已不存在: ${data.file_name}`,
-    );
+    throw new HttpError(404, "CLOUD_FILE_NOT_FOUND", data.file_name === undefined ? `云端书目录里没有可导入的备份: ${data.dir_name}` : `云端那份备份已不存在: ${data.file_name}`);
   }
   const bytes = await client.get(`${data.dir_name}/${target.fileName}`);
   if (bytes === null) {
@@ -289,18 +263,10 @@ cloudRoutes.post("/import-book", async (c) => {
   const validated = validateBackupPackage(new Uint8Array(bytes));
   const declaredId = parseCloudBookDirName(data.dir_name)?.projectId ?? null;
   if (declaredId !== null && declaredId !== validated.projectId) {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `云端目录与备份内容不是同一本书（目录名声明 id: ${declaredId}，备份包内 id: ${validated.projectId}）——请确认选对了书目录`,
-    );
+    throw validationError(`云端目录与备份内容不是同一本书（目录名声明 id: ${declaredId}，备份包内 id: ${validated.projectId}）——请确认选对了书目录`);
   }
   if (findBookDirById(root, validated.projectId) !== null) {
-    throw new HttpError(
-      409,
-      "PROJECT_ALREADY_EXISTS",
-      `本机书架已有这本书（id: ${validated.projectId}）——打开它自己同步即可，不重复导入`,
-    );
+    throw new HttpError(409, "PROJECT_ALREADY_EXISTS", `本机书架已有这本书（id: ${validated.projectId}）——打开它自己同步即可，不重复导入`);
   }
 
   const candidate = parseCloudBookDirName(data.dir_name)?.name ?? validated.projectName.trim();

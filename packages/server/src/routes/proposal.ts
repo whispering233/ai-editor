@@ -4,17 +4,13 @@ import { executeProposal, type Proposal, type ProposalReference } from "@whisper
 import { isVisibleNode, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { proposalConfirmResSchema, proposalRejectResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { findOutlineNode, getDeltaRow, getEntity, getRelation, readOutlineFile } from "@whispering233/ai-editor-db";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, internalError } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const proposalRoutes = new Hono();
 
 function throwProposalStale(ref: ProposalReference): never {
-  throw new HttpError(
-    409,
-    "PROPOSAL_STALE",
-    `提案引用对象已变化或不存在: kind=${ref.kind} id=${ref.id}（请重新生成提案）`,
-  );
+  throw new HttpError(409, "PROPOSAL_STALE", `提案引用对象已变化或不存在: kind=${ref.kind} id=${ref.id}（请重新生成提案）`);
 }
 
 function assertReferenceFresh(project: ProjectContext, tree: OutlineFileTree, ref: ProposalReference): void {
@@ -46,7 +42,7 @@ function assertReferenceFresh(project: ProjectContext, tree: OutlineFileTree, re
     }
     default: {
       const exhaustive: never = ref.kind;
-      throw new HttpError(500, "INTERNAL_ERROR", `未知提案引用类型: ${String(exhaustive)}`);
+      throw internalError(`未知提案引用类型: ${String(exhaustive)}`);
     }
   }
 }
@@ -75,7 +71,7 @@ proposalRoutes.post("/:proposalId/confirm", (c) => {
         proposal,
       );
     } catch (err) {
-      throw new HttpError(500, "INTERNAL_ERROR", err instanceof Error ? err.message : "提案执行失败");
+      throw internalError(err instanceof Error ? err.message : "提案执行失败");
     }
     return okParsed(c, proposalConfirmResSchema, { confirmed: true, result }, "proposal confirm");
   } finally {

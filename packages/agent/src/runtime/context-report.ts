@@ -49,43 +49,48 @@ interface Measurement {
   buckets: Record<Bucket, number>;
 }
 
+type ContentPart =
+  | { kind: "text"; text: string }
+  | { kind: "thinking"; text: string }
+  | { kind: "toolCall"; name: string | undefined; args: unknown }
+  | { kind: "image"; mimeType: string | undefined };
+
+function partsOf(content: unknown): ContentPart[] {
+  if (typeof content === "string") return [{ kind: "text", text: content }];
+  if (!Array.isArray(content)) return [];
+  const parts: ContentPart[] = [];
+  for (const raw of content as unknown[]) {
+    const part = raw as { type?: string; text?: string; thinking?: string; name?: string; arguments?: unknown; mimeType?: string };
+    if (part.type === "text") parts.push({ kind: "text", text: part.text ?? "" });
+    else if (part.type === "thinking") parts.push({ kind: "thinking", text: part.thinking ?? "" });
+    else if (part.type === "toolCall") parts.push({ kind: "toolCall", name: part.name, args: part.arguments ?? {} });
+    else if (part.type === "image") parts.push({ kind: "image", mimeType: part.mimeType });
+  }
+  return parts;
+}
+
 function measureMessage(message: ContextMessage): Measurement {
   const buckets: Record<Bucket, number> = { user: 0, assistant: 0, toolResult: 0, thinking: 0, other: 0 };
   const role = message.role;
-  const bucketOf = (): Bucket =>
+  const bucket: Bucket =
     role === "user" ? "user" : role === "assistant" ? "assistant" : role === "toolResult" ? "toolResult" : "other";
-  const add = (bucket: Bucket, chars: number): void => {
-    buckets[bucket] += chars;
-  };
-
   let images = 0;
-  const content = message.content;
-  if (typeof content === "string") {
-    add(bucketOf(), content.length);
-  } else if (Array.isArray(content)) {
-    for (const raw of content as unknown[]) {
-      const part = raw as { type?: string; text?: string; thinking?: string; arguments?: unknown; data?: string };
-      if (part.type === "text") add(bucketOf(), (part.text ?? "").length);
-      else if (part.type === "thinking") add("thinking", (part.thinking ?? "").length);
-      else if (part.type === "toolCall") add("assistant", JSON.stringify(part.arguments ?? {}).length);
-      else if (part.type === "image") images += 1;
-    }
+  for (const part of partsOf(message.content)) {
+    if (part.kind === "text") buckets[bucket] += part.text.length;
+    else if (part.kind === "thinking") buckets.thinking += part.text.length;
+    else if (part.kind === "toolCall") buckets.assistant += JSON.stringify(part.args).length;
+    else images += 1;
   }
-
-  const chars = BUCKETS.reduce((sum, bucket) => sum + buckets[bucket], 0);
+  const chars = BUCKETS.reduce((sum, item) => sum + buckets[item], 0);
   return { chars, images, buckets };
 }
 
 function messageText(message: ContextMessage): string {
-  const content = message.content;
-  if (typeof content === "string") return content;
-  if (!Array.isArray(content)) return "";
-  return (content as unknown[])
-    .map((raw) => {
-      const part = raw as { type?: string; text?: string; thinking?: string; data?: string; mimeType?: string };
-      if (part.type === "text") return part.text ?? "";
-      if (part.type === "thinking") return `[思考]\n${part.thinking ?? ""}`;
-      if (part.type === "image") return `[图片 ${part.mimeType ?? ""}]`;
+  return partsOf(message.content)
+    .map((part) => {
+      if (part.kind === "text") return part.text;
+      if (part.kind === "thinking") return `[思考]\n${part.text}`;
+      if (part.kind === "image") return `[图片 ${part.mimeType ?? ""}]`;
       return "";
     })
     .filter((text) => text !== "")
@@ -93,30 +98,13 @@ function messageText(message: ContextMessage): string {
 }
 
 function messageDump(message: ContextMessage): string {
-  const role = message.role;
-  const content = message.content;
-  const lines: string[] = [];
-  if (typeof content === "string") {
-    lines.push(content);
-  } else if (Array.isArray(content)) {
-    for (const raw of content as unknown[]) {
-      const part = raw as {
-        type?: string;
-        text?: string;
-        thinking?: string;
-        name?: string;
-        arguments?: unknown;
-        data?: string;
-        mimeType?: string;
-      };
-      if (part.type === "text") lines.push(part.text ?? "");
-      else if (part.type === "thinking") lines.push(`[思考]\n${part.thinking ?? ""}`);
-      else if (part.type === "toolCall") lines.push(`[调用 ${part.name ?? ""}] ${JSON.stringify(part.arguments ?? {})}`);
-      else if (part.type === "image") lines.push(`[图片 ${part.mimeType ?? ""}]`);
-    }
-  }
-  const label =
-    role === "toolResult" ? `工具结果：${(message as { toolName?: string }).toolName ?? ""}` : role;
+  const lines = partsOf(message.content).flatMap((part) => {
+    if (part.kind === "text") return [part.text];
+    if (part.kind === "thinking") return [`[思考]\n${part.text}`];
+    if (part.kind === "toolCall") return [`[调用 ${part.name ?? ""}] ${JSON.stringify(part.args)}`];
+    return [`[图片 ${part.mimeType ?? ""}]`];
+  });
+  const label = message.role === "toolResult" ? `工具结果：${message.toolName ?? ""}` : message.role;
   return `[${label}]\n${lines.join("\n")}`;
 }
 
@@ -291,12 +279,9 @@ function familySummary(
 }
 
 function toolCallNames(message: ContextMessage): string[] {
-  const content = message.content;
-  if (!Array.isArray(content)) return [];
-  return (content as unknown[])
-    .map((raw) => raw as { type?: string; name?: string })
-    .filter((part) => part.type === "toolCall" && typeof part.name === "string")
-    .map((part) => part.name as string);
+  return partsOf(message.content).flatMap((part) =>
+    part.kind === "toolCall" && typeof part.name === "string" ? [part.name] : [],
+  );
 }
 
 function lastRequestOf(projection: ReturnType<typeof buildSessionProjection>): ContextReport["lastRequest"] {

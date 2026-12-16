@@ -1,5 +1,5 @@
 import { listEntityRows, listRelations } from "@whispering233/ai-editor-db";
-import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META, type EntityRow, type EntityType, type RelationRecord } from "@whispering233/ai-editor-shared";
+import { ENTITY_TYPES, RELATION_TYPES, RELATION_TYPE_META, compareCodeUnit, type EntityRow, type EntityType, type RelationRecord } from "@whispering233/ai-editor-shared";
 import type { ToolContext } from "../context.js";
 import { isEntityType, throwIfAborted } from "./utils.js";
 import type { DetectConflictsArgs } from "../schemas/index.js";
@@ -130,8 +130,7 @@ export function detectConflictsFrom(
     }
   }
 
-  const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-  conflicts.sort((x, y) => byCodeUnit(x.entity_a, y.entity_a) || byCodeUnit(x.entity_b, y.entity_b));
+  conflicts.sort((x, y) => compareCodeUnit(x.entity_a, y.entity_a) || compareCodeUnit(x.entity_b, y.entity_b));
   return { conflicts };
 }
 

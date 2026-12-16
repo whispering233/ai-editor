@@ -1,9 +1,10 @@
 import { Hono } from "hono";
-import { type Db, cascadeSoftDeleteRelations, findOutlineNode, readOutlineFile, countsOf, getDocumentTextLengths, getDocumentUpdatedAts, getOutlineNodeCounts, createOutlineNode, deleteOutlineNode, moveOutlineNode, OutlineError, updateOutlineNodeInfo, nowIso } from "@whispering233/ai-editor-db";
+import type { ContentfulStatusCode } from "hono/utils/http-status";
+import { type Db, cascadeSoftDeleteRelations, findOutlineNode, readOutlineFile, countsOf, getDocumentTextLengths, getDocumentUpdatedAts, getOutlineNodeCounts, createOutlineNode, deleteOutlineNode, moveOutlineNode, OutlineError, updateOutlineNodeInfo, nowIso, type OutlineErrorCode } from "@whispering233/ai-editor-db";
 import { type OutlineFileNode, type OutlineFileTree, type OutlineNode, type OutlineNodeType, type OutlineTree, filterDeletedTree, mapOutlineFileToTree } from "@whispering233/ai-editor-shared";
 import { outlineCreateReqSchema, outlineGetQuerySchema, outlineMoveReqSchema, outlineUpdateReqSchema, OUTLINE_NODE_DATA_SCHEMAS, outlineCreateResSchema, outlineDeleteResSchema, outlineMoveResSchema, outlineUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, okParsed, okShared } from "../middleware/error.js";
+import { HttpError, okParsed, okShared, internalError, type ApiErrorCode } from "../middleware/error.js";
 import { requireCurrentProject } from "../project-context.js";
 
 export const outlineRoutes = new Hono();
@@ -15,24 +16,22 @@ function validateNodeData(type: Exclude<OutlineNodeType, "root">, data: Record<s
   }
 }
 
+function requireOutlineNode(tree: OutlineFileTree, nodeId: string): OutlineFileNode {
+  const node = findOutlineNode(tree, nodeId);
+  if (node === undefined) {
+    throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
+  }
+  return node;
+}
+
 export function collectSubtreeIds(tree: OutlineFileTree, nodeId: string): string[] {
   const ids: string[] = [];
   const collectDescendants = (node: OutlineFileNode): void => {
     ids.push(node.id);
     for (const child of (node as { children?: OutlineFileNode[] }).children ?? []) collectDescendants(child);
   };
-  const visit = (nodes: readonly OutlineFileNode[]): boolean => {
-    for (const n of nodes) {
-      if (n.id === nodeId) {
-        collectDescendants(n);
-        return true;
-      }
-      if (visit((n as { children?: OutlineFileNode[] }).children ?? [])) return true;
-    }
-    return false;
-  };
-  if (visit(tree.children)) return ids;
-  throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
+  collectDescendants(requireOutlineNode(tree, nodeId));
+  return ids;
 }
 
 outlineRoutes.get("/", (c) => {
@@ -83,12 +82,9 @@ outlineRoutes.post("/", async (c) => {
   if (data !== undefined) {
     validateNodeData(type, data);
   }
-  let node: OutlineFileNode;
-  try {
-    node = createOutlineNode(project.root, { type, title, parentId: parent_id, summary, data, updatedAt: nowIso() });
-  } catch (err) {
-    throw mapOutlineError(err);
-  }
+  const node = withOutlineErrors(() =>
+    createOutlineNode(project.root, { type, title, parentId: parent_id, summary, data, updatedAt: nowIso() }),
+  );
   return okParsed(c, outlineCreateResSchema, {
       id: node.id,
       type: node.type,
@@ -103,34 +99,23 @@ outlineRoutes.put("/:nodeId", async (c) => {
   const data = await parseJsonBody(c, outlineUpdateReqSchema);
   const nodeId = c.req.param("nodeId");
   if (data.data !== undefined) {
-    const node = findOutlineNode(readOutlineFile(project.root), nodeId);
-    if (node === undefined) {
-      throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
-    }
-    validateNodeData(node.type, data.data);
+    validateNodeData(requireOutlineNode(readOutlineFile(project.root), nodeId).type, data.data);
   }
-  try {
-    updateOutlineNodeInfo(project.root, nodeId, data, nowIso());
-  } catch (err) {
-    throw mapOutlineError(err);
-  }
+  withOutlineErrors(() => updateOutlineNodeInfo(project.root, nodeId, data, nowIso()));
   return okParsed(c, outlineUpdateResSchema, { updated: true as const }, "update node");
 });
 
 outlineRoutes.put("/:nodeId/move", async (c) => {
   const project = requireCurrentProject();
   const data = await parseJsonBody(c, outlineMoveReqSchema);
-  let result: { previousParentId: string; newParentId: string };
-  try {
-    result = moveOutlineNode(
+  const result = withOutlineErrors(() =>
+    moveOutlineNode(
       project.root,
       c.req.param("nodeId"),
       { parentId: data.parent_id, order: data.order },
       nowIso(),
-    );
-  } catch (err) {
-    throw mapOutlineError(err);
-  }
+    ),
+  );
   return okParsed(c, outlineMoveResSchema, { moved: true as const, ...result }, "move node");
 });
 
@@ -141,27 +126,29 @@ outlineRoutes.delete("/:nodeId", (c) => {
   const subtreeIds = collectSubtreeIds(tree, nodeId);
   const deletedAt = nowIso();
   const { relations, deltas } = cascadeSoftDeleteRelations(project.db, subtreeIds, deletedAt);
-  let children: number;
-  try {
-    children = deleteOutlineNode(project.root, nodeId, deletedAt).children;
-  } catch (err) {
-    throw mapOutlineError(err);
-  }
+  const children = withOutlineErrors(() => deleteOutlineNode(project.root, nodeId, deletedAt).children);
   return okParsed(c, outlineDeleteResSchema, { deleted: true as const, cascaded: { children, relations, deltas } }, "delete node");
 });
 
+const OUTLINE_ERROR_MAP: Record<OutlineErrorCode, [ContentfulStatusCode, ApiErrorCode]> = {
+  NODE_NOT_FOUND: [404, "OUTLINE_NODE_NOT_FOUND"],
+  PARENT_NOT_FOUND: [400, "OUTLINE_NODE_NOT_FOUND"],
+  INVALID_HIERARCHY: [400, "VALIDATION_ERROR"],
+  OUTLINE_ANCESTOR_DELETED: [409, "OUTLINE_ANCESTOR_DELETED"],
+};
+
 export function mapOutlineError(err: unknown): never {
   if (err instanceof OutlineError) {
-    switch (err.code) {
-      case "NODE_NOT_FOUND":
-        throw new HttpError(404, "OUTLINE_NODE_NOT_FOUND", err.message);
-      case "PARENT_NOT_FOUND":
-        throw new HttpError(400, "OUTLINE_NODE_NOT_FOUND", err.message);
-      case "INVALID_HIERARCHY":
-        throw new HttpError(400, "VALIDATION_ERROR", err.message);
-      case "OUTLINE_ANCESTOR_DELETED":
-        throw new HttpError(409, "OUTLINE_ANCESTOR_DELETED", err.message);
-    }
+    const [status, code] = OUTLINE_ERROR_MAP[err.code];
+    throw new HttpError(status, code, err.message);
   }
-  throw err instanceof Error ? err : new HttpError(500, "INTERNAL_ERROR", "大纲操作失败");
+  throw err instanceof Error ? err : internalError("大纲操作失败");
+}
+
+export function withOutlineErrors<T>(fn: () => T): T {
+  try {
+    return fn();
+  } catch (err) {
+    throw mapOutlineError(err);
+  }
 }

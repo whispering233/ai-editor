@@ -1,5 +1,5 @@
 import { type DeltaChange, type DeltaRecord, type DeltaRow, type OutlineFileTree, generateId, mapRowToDelta } from "@whispering233/ai-editor-shared";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { deltaRecords } from "../tables.js";
 import { nowIso } from "../storage/atomic.js";
 import { withTransaction, type Db } from "../connection.js";
@@ -127,56 +127,28 @@ export function getDeltaRow(db: Db, id: string): DeltaRow | null {
   return rowToDeltaRow(row);
 }
 
-export function listDeltasByNode(db: Db, nodeId: string, outlineDir: string): DeltaRecord[] {
-  const q = queryDb(db);
-  const rows = q
+function listDeltasWhere(db: Db, where: SQL | undefined, outlineDir: string): DeltaRecord[] {
+  const rows = queryDb(db)
     .select()
     .from(deltaRecords)
-    .where(and(eq(deltaRecords.node_id, nodeId), isNull(deltaRecords.deleted_at)))
+    .where(where)
     .orderBy(asc(deltaRecords.order))
     .all();
   if (rows.length === 0) return [];
+  return filterVisibleDeltas(db, rows, readOutlineFile(outlineDir));
+}
 
-  const tree = readOutlineFile(outlineDir);
-  const trigger = findOutlineNode(tree, nodeId);
-  if (trigger === undefined || trigger.deleted === true) return [];
-
-  return filterVisibleDeltas(db, rows, tree);
+export function listDeltasByNode(db: Db, nodeId: string, outlineDir: string): DeltaRecord[] {
+  return listDeltasWhere(db, and(eq(deltaRecords.node_id, nodeId), isNull(deltaRecords.deleted_at)), outlineDir);
 }
 
 export function listDeltasByNodes(db: Db, nodeIds: readonly string[], outlineDir: string): DeltaRecord[] {
   if (nodeIds.length === 0) return [];
-  const q = queryDb(db);
-  const rows = q
-    .select()
-    .from(deltaRecords)
-    .where(and(inArray(deltaRecords.node_id, [...nodeIds]), isNull(deltaRecords.deleted_at)))
-    .orderBy(asc(deltaRecords.order))
-    .all();
-  if (rows.length === 0) return [];
-
-  const tree = readOutlineFile(outlineDir);
-  const visibleRows = rows.filter((r) => {
-    const trigger = findOutlineNode(tree, r.node_id as string);
-    return trigger !== undefined && trigger.deleted !== true;
-  });
-  if (visibleRows.length === 0) return [];
-
-  return filterVisibleDeltas(db, visibleRows, tree);
+  return listDeltasWhere(db, and(inArray(deltaRecords.node_id, [...nodeIds]), isNull(deltaRecords.deleted_at)), outlineDir);
 }
 
 export function listDeltasByTarget(db: Db, targetId: string, outlineDir: string): DeltaRecord[] {
-  const q = queryDb(db);
-  const rows = q
-    .select()
-    .from(deltaRecords)
-    .where(and(eq(deltaRecords.target_id, targetId), isNull(deltaRecords.deleted_at)))
-    .orderBy(asc(deltaRecords.order))
-    .all();
-  if (rows.length === 0) return [];
-
-  const tree = readOutlineFile(outlineDir);
-  return filterVisibleDeltas(db, rows, tree);
+  return listDeltasWhere(db, and(eq(deltaRecords.target_id, targetId), isNull(deltaRecords.deleted_at)), outlineDir);
 }
 
 export type DanglingDeltaReason = "trigger_missing" | "trigger_deleted" | "target_missing" | "target_deleted";

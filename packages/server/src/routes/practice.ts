@@ -20,7 +20,7 @@ import {
 import { type PracticeFeedbackCard, type PracticePieceDetail, type PracticeSampleDetail, type PracticeStylePack, resolveAuthor, resolveWork, type AuthorEntry } from "@whispering233/ai-editor-shared";
 import { practiceDraftPutReqSchema, practicePieceCreateReqSchema, practiceSampleCreateReqSchema, practiceStylePackPutReqSchema, practiceDeleteResSchema, practiceDraftPutResSchema, practicePieceDetailResSchema, practicePiecesResSchema, practiceSampleDetailResSchema, practiceSamplesResSchema, practiceStylePackResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
@@ -35,7 +35,7 @@ function requirePracticeWorkspace(): { project: ProjectContext; author: AuthorEn
   assertWorkspaceKind(project, "practice");
   const author = resolveAuthor(project.config.author_id);
   if (author === null) {
-    throw new HttpError(400, "VALIDATION_ERROR", "练习工作区未关联预置作家");
+    throw validationError("练习工作区未关联预置作家");
   }
   return { project, author };
 }
@@ -67,7 +67,7 @@ practiceRoutes.post("/samples", async (c) => {
   const data = await parseJsonBody(c, practiceSampleCreateReqSchema);
   const workId = data.work_id ?? null;
   if (workId !== null && resolveWork(author.id, workId) === null) {
-    throw new HttpError(400, "VALIDATION_ERROR", `未知的作品 id: ${workId}（须为预置作品清单内的 id）`);
+    throw validationError(`未知的作品 id: ${workId}（须为预置作品清单内的 id）`);
   }
   const row = createPracticeSample(project.db, {
     workId,

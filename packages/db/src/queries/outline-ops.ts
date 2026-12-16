@@ -25,6 +25,14 @@ function childrenOf(node: OutlineFileTree | OutlineFileNode): OutlineFileNode[] 
   return (node as { children?: OutlineFileNode[] }).children;
 }
 
+function mustNode(tree: OutlineFileTree, nodeId: string): OutlineFileNode {
+  const node = findOutlineNode(tree, nodeId);
+  if (node === undefined) {
+    throw new OutlineError("NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
+  }
+  return node;
+}
+
 export function assertCanHold(parentType: "root" | OutlineNodeType, childType: OutlineNodeType): void {
   const ok =
     (parentType === "root" && childType === "volume") ||
@@ -84,10 +92,7 @@ export function updateOutlineNodeInfo(
   updatedAt: string,
 ): void {
   const tree = readOutlineFile(dir);
-  const node = findOutlineNode(tree, nodeId);
-  if (node === undefined) {
-    throw new OutlineError("NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
-  }
+  const node = mustNode(tree, nodeId);
   if (patch.title !== undefined) node.title = patch.title;
   if (patch.summary !== undefined) node.summary = patch.summary;
   if (patch.data !== undefined) {
@@ -125,10 +130,7 @@ export function moveOutlineNode(
   updatedAt: string,
 ): { previousParentId: string; newParentId: string } {
   const tree = readOutlineFile(dir);
-  const node = findOutlineNode(tree, nodeId);
-  if (node === undefined) {
-    throw new OutlineError("NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
-  }
+  const node = mustNode(tree, nodeId);
   const prevParent = findParentOf(tree, nodeId);
   if (prevParent === undefined) {
     throw new OutlineError("NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
@@ -179,10 +181,7 @@ function softDeleteSubtree(node: OutlineFileNode, deletedAt: string): number {
 
 export function deleteOutlineNode(dir: string, nodeId: string, updatedAt: string): { children: number } {
   const tree = readOutlineFile(dir);
-  const node = findOutlineNode(tree, nodeId);
-  if (node === undefined) {
-    throw new OutlineError("NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
-  }
+  const node = mustNode(tree, nodeId);
   const children = softDeleteSubtree(node, updatedAt);
   node.deleted = true;
   node.deleted_at = updatedAt;
@@ -204,10 +203,7 @@ function restoreSubtree(node: OutlineFileNode, updatedAt: string): number {
 
 export function restoreOutlineNode(dir: string, nodeId: string, updatedAt: string): { children: number } {
   const tree = readOutlineFile(dir);
-  const node = findOutlineNode(tree, nodeId);
-  if (node === undefined) {
-    throw new OutlineError("NODE_NOT_FOUND", `大纲节点不存在: ${nodeId}`);
-  }
+  const node = mustNode(tree, nodeId);
   const path = getOutlinePathIds(tree, nodeId);
   for (const ancestorId of path.slice(1, -1)) {
     const ancestor = findOutlineNode(tree, ancestorId);

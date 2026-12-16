@@ -182,12 +182,7 @@ function describeErrorCause(cause: unknown): string | null {
       throw new HttpError(502, "CLOUD_QUOTA_EXCEEDED", `云盘空间或上传流量不足（${what}）${suffix}`, res.status);
     }
     if (res.status === 401 || res.status === 403) {
-      throw new HttpError(
-        502,
-        "CLOUD_AUTH_FAILED",
-        `云盘认证失败（${what}，HTTP ${res.status}）——请检查 WebDAV 地址与用户名/应用密码`,
-        res.status,
-      );
+      throw new HttpError(502, "CLOUD_AUTH_FAILED", `云盘认证失败（${what}，HTTP ${res.status}）——请检查 WebDAV 地址与用户名/应用密码`, res.status);
     }
     throw new HttpError(502, "CLOUD_UNREACHABLE", `云盘返回 HTTP ${res.status}（${what}）${suffix}`, res.status);
   }

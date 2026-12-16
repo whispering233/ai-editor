@@ -3,7 +3,7 @@ import { computeState, findOutlineNode, getEntity, insertDelta, listDeltasByNode
 import { type DeltaChange, type OutlineFileNode, isVisibleNode, ENTITY_TYPES, mapRowToDelta } from "@whispering233/ai-editor-shared";
 import { deltaComputeReqSchema, deltaCreateReqSchema, deltaByNodeResSchema, deltaComputeResSchema, deltaCreateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody } from "../json-body.js";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const deltaRoutes = new Hono();
@@ -19,11 +19,7 @@ function assertOutlineNode(project: ProjectContext, nodeId: string): OutlineFile
 
 function assertDeltaAnchorChapter(node: OutlineFileNode, nodeId: string): void {
   if (node.type !== "chapter") {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `变更记录的触发节点须为章（卷/场景不承载变更记录）: ${nodeId}`,
-    );
+    throw validationError(`变更记录的触发节点须为章（卷/场景不承载变更记录）: ${nodeId}`);
   }
 }
 
@@ -47,7 +43,7 @@ function validateChangesByOp(changes: DeltaChange[]): void {
         break;
     }
     if (missing.length > 0) {
-      throw new HttpError(400, "VALIDATION_ERROR", `changes[${i}] op=${op} 缺少必填字段: ${missing.join("/")}`);
+      throw validationError(`changes[${i}] op=${op} 缺少必填字段: ${missing.join("/")}`);
     }
   }
 }
@@ -55,11 +51,7 @@ function validateChangesByOp(changes: DeltaChange[]): void {
 function assertDeltaTargetType(targetType: string): void {
   const allowed = ENTITY_TYPES.filter((t) => t !== "event");
   if (!(allowed as readonly string[]).includes(targetType)) {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `非法变更目标类型: ${targetType}（变更目标仅限实体类型: ${allowed.join("/")}；event 不产生 Delta）`,
-    );
+    throw validationError(`非法变更目标类型: ${targetType}（变更目标仅限实体类型: ${allowed.join("/")}；event 不产生 Delta）`);
   }
 }
 

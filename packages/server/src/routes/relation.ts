@@ -12,23 +12,19 @@ import {
 import { isVisibleNode, HOOK_RELATION_TYPES, normalizeRelationMetadata } from "@whispering233/ai-editor-shared";
 import { relationCreateReqSchema, relationQuerySchema, relationUpdateMetaReqSchema, relationCreateResSchema, relationDeleteResSchema, relationQueryResSchema, relationUpdateResSchema } from "@whispering233/ai-editor-shared/schemas";
 import { parseJsonBody, parseQuery } from "../json-body.js";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError, internalError } from "../middleware/error.js";
 import { requireCurrentProject, type ProjectContext } from "../project-context.js";
 
 export const relationRoutes = new Hono();
 
 function assertHookRelationSourceChapter(project: ProjectContext, sourceType: string, sourceId: string): void {
   if (sourceType !== "outline_node") {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `伏笔关系（plants/advances/resolves）的源端须为章大纲节点，当前为 ${sourceType}: ${sourceId}`,
-    );
+    throw validationError(`伏笔关系（plants/advances/resolves）的源端须为章大纲节点，当前为 ${sourceType}: ${sourceId}`);
   }
   const node = findOutlineNode(readOutlineFile(project.root), sourceId);
   if (!isVisibleNode(node)) return;
   if (node.type !== "chapter") {
-    throw new HttpError(400, "VALIDATION_ERROR", `伏笔锚点须为章（卷/场景不承载伏笔标记）: ${sourceId}`);
+    throw validationError(`伏笔锚点须为章（卷/场景不承载伏笔标记）: ${sourceId}`);
   }
 }
 
@@ -113,8 +109,8 @@ export function mapRelationError(err: unknown): never {
       case "ENDPOINT_NOT_FOUND":
       case "INVALID_RELATION_TYPE":
       case "SETTING_CYCLE":
-        throw new HttpError(400, "VALIDATION_ERROR", err.message);
+        throw validationError(err.message);
     }
   }
-  throw err instanceof Error ? err : new HttpError(500, "INTERNAL_ERROR", "关系操作失败");
+  throw err instanceof Error ? err : internalError("关系操作失败");
 }

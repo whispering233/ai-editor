@@ -8,7 +8,7 @@ import { writeTextAtomic } from "@whispering233/ai-editor-db";
 import { hasActiveStream } from "../chat-runtime.js";
 import { parseJsonBody } from "../json-body.js";
 import { getCurrentProject } from "../project-context.js";
-import { HttpError, okParsed } from "../middleware/error.js";
+import { HttpError, okParsed, validationError, internalError } from "../middleware/error.js";
 import {
   DEFAULT_PI_AGENT_DIR,
   applyPiConfigChange,
@@ -71,7 +71,7 @@ function resolveTargetModel(
 ): { provider: string; modelId: string } | null {
   const { provider, model, currentModelId } = input;
   if (provider !== undefined && modelRuntime.getProvider(provider) === undefined) {
-    throw new HttpError(400, "VALIDATION_ERROR", `未知 provider: ${provider}`);
+    throw validationError(`未知 provider: ${provider}`);
   }
   const modelIdsOf = (providerId: string): Set<string> =>
     new Set(modelRuntime.getModels(providerId).map((m) => m.id));
@@ -81,20 +81,16 @@ function resolveTargetModel(
     if (targetProvider === undefined) {
       const owners = modelRuntime.getProviders().filter((p) => modelIdsOf(p.id).has(model));
       if (owners.length === 0) {
-        throw new HttpError(400, "VALIDATION_ERROR", `模型不在任何 provider 目录: ${model}`);
+        throw validationError(`模型不在任何 provider 目录: ${model}`);
       }
       if (owners.length > 1) {
-        throw new HttpError(
-          400,
-          "VALIDATION_ERROR",
-          `模型在多 provider 目录中存在（撞名），请显式指定 provider: ${owners.map((p) => p.id).join("/")}`,
-        );
+        throw validationError(`模型在多 provider 目录中存在（撞名），请显式指定 provider: ${owners.map((p) => p.id).join("/")}`);
       }
       targetProvider = owners[0]!.id;
     }
     if (!modelIdsOf(targetProvider).has(model)) {
       const displayName = modelRuntime.getProvider(targetProvider)?.name ?? targetProvider;
-      throw new HttpError(400, "VALIDATION_ERROR", `模型 ${model} 不在 provider ${displayName} 目录`);
+      throw validationError(`模型 ${model} 不在 provider ${displayName} 目录`);
     }
     return { provider: targetProvider, modelId: model };
   }
@@ -102,15 +98,11 @@ function resolveTargetModel(
   if (provider !== undefined) {
     const current = currentModelId;
     if (current === undefined || current === "") {
-      throw new HttpError(400, "VALIDATION_ERROR", `切换 provider 需显式指定 model（当前无激活模型）`);
+      throw validationError(`切换 provider 需显式指定 model（当前无激活模型）`);
     }
     if (!modelIdsOf(provider).has(current)) {
       const displayName = modelRuntime.getProvider(provider)?.name ?? provider;
-      throw new HttpError(
-        400,
-        "VALIDATION_ERROR",
-        `当前模型 ${current} 不在 provider ${displayName} 目录，请显式选择模型`,
-      );
+      throw validationError(`当前模型 ${current} 不在 provider ${displayName} 目录，请显式选择模型`);
     }
     return { provider, modelId: current };
   }
@@ -120,18 +112,14 @@ function resolveTargetModel(
 
 async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: string): Promise<void> {
   if (modelRuntime.getProvider(providerId) === undefined) {
-    throw new HttpError(400, "VALIDATION_ERROR", `未知 provider: ${providerId}`);
+    throw validationError(`未知 provider: ${providerId}`);
   }
   const trimmed = key.trim();
 
   if (trimmed === "") {
     const stored = (await modelRuntime.listCredentials()).find((entry) => entry.providerId === providerId);
     if (stored?.type === "oauth") {
-      throw new HttpError(
-        400,
-        "VALIDATION_ERROR",
-        `${providerId} 当前使用 OAuth 凭据登录，本入口只能清除 API key（请用 pi CLI 管理订阅登录）`,
-      );
+      throw validationError(`${providerId} 当前使用 OAuth 凭据登录，本入口只能清除 API key（请用 pi CLI 管理订阅登录）`);
     }
     await modelRuntime.logout(providerId);
     return;
@@ -139,11 +127,7 @@ async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: 
 
   const existing = (await modelRuntime.listCredentials()).find((entry) => entry.providerId === providerId);
   if (existing?.type === "oauth") {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `${providerId} 当前使用 OAuth 凭据登录，本入口不覆盖订阅登录（请用 pi CLI 管理订阅登录）`,
-    );
+    throw validationError(`${providerId} 当前使用 OAuth 凭据登录，本入口不覆盖订阅登录（请用 pi CLI 管理订阅登录）`);
   }
 
   const interaction: AuthInteraction = {
@@ -163,13 +147,9 @@ async function applyApiKey(modelRuntime: ModelRuntime, providerId: string, key: 
     await modelRuntime.login(providerId, "api_key", interaction);
   } catch (err) {
     if (err instanceof CredentialSynchronizationError) {
-      throw new HttpError(
-        500,
-        "INTERNAL_ERROR",
-        `${providerId} 的凭据已写入，但模型状态同步失败：${messageOf(err)}`,
-      );
+      throw internalError(`${providerId} 的凭据已写入，但模型状态同步失败：${messageOf(err)}`);
     }
-    throw new HttpError(400, "VALIDATION_ERROR", `保存 ${providerId} 的 API key 失败：${messageOf(err)}`);
+    throw validationError(`保存 ${providerId} 的 API key 失败：${messageOf(err)}`);
   }
 }
 
@@ -212,7 +192,7 @@ settingsRoutes.put("/pi/dir", async (c) => {
   const data = await parseJsonBody(c, settingsPiDirPutReqSchema);
   const dir = data.dir.trim();
   if (dir === "" || !isAbsolute(dir)) {
-    throw new HttpError(400, "VALIDATION_ERROR", "pi 配置目录必须是绝对路径");
+    throw validationError("pi 配置目录必须是绝对路径");
   }
   const project = getCurrentProject();
   if (project !== null && hasActiveStream(project.root)) {
@@ -224,7 +204,7 @@ settingsRoutes.put("/pi/dir", async (c) => {
 });
 
 function requireConfigFileName(raw: string): ConfigFileName {
-  if (!isConfigFileName(raw)) throw new HttpError(400, "VALIDATION_ERROR", `不支持的文件名：${raw}`);
+  if (!isConfigFileName(raw)) throw validationError(`不支持的文件名：${raw}`);
   return raw;
 }
 
@@ -245,14 +225,14 @@ settingsRoutes.put("/config-file/:name", async (c) => {
   const data = await parseJsonBody(c, configFilePutReqSchema);
   const content = data.content;
   const invalid = checkConfigFileText(name, content);
-  if (invalid !== null) throw new HttpError(400, "VALIDATION_ERROR", invalid);
+  if (invalid !== null) throw validationError(invalid);
 
   const path = configFilePath(name);
   if (name === "models.json") {
     try {
       backupModelsConfig(path, content);
     } catch (err) {
-      throw new HttpError(500, "INTERNAL_ERROR", `models.json.bak 备份失败，已取消保存：${messageOf(err)}`);
+      throw internalError(`models.json.bak 备份失败，已取消保存：${messageOf(err)}`);
     }
   }
   mkdirSync(dirname(path), { recursive: true });

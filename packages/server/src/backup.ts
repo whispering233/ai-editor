@@ -1,6 +1,6 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, join } from "node:path";
 import { Unzip, UnzipInflate, zipSync } from "fflate";
 import { BACKUP_FREQUENCIES, DEFAULT_BACKUP_FREQUENCY_MINUTES, formatBackupFileName, MAX_BACKUPS_PER_PROJECT, MAX_BACKUP_NAME_LENGTH, parseBackupFileName, resolveWorkspaceKind, sanitizeBackupName, toBackupEntry, WORKSPACE_KIND_LABELS, type BackupEntry, type BackupKind, type BackupStats, type WorkspaceKind } from "@whispering233/ai-editor-shared";
 import { PROJECT_EXPORT_FILE_NAMES, PROJECT_EXPORT_OPTIONAL_FILE_NAMES } from "@whispering233/ai-editor-shared/schemas";
@@ -17,11 +17,12 @@ import {
   PROJECT_FILE_NAME,
   readProjectFile,
   SCHEMA_VERSION,
+  writeBytesAtomic,
 } from "@whispering233/ai-editor-db";
 import { SESSIONS_DIR_NAME } from "@whispering233/ai-editor-agent";
 import { currentDeviceName } from "./cloud/device.js";
 import { equalsCredential, readWebdavConfig } from "./cloud/state.js";
-import { HttpError } from "./middleware/error.js";
+import { HttpError, validationError, internalError } from "./middleware/error.js";
 import type { ProjectContext } from "./project-context.js";
 
 export const BACKUPS_DIR_NAME = ".backups";
@@ -36,11 +37,7 @@ export function isAllowedBackupEntry(name: string): boolean {
 
 function assertNotCredential(label: string): void {
   if (!equalsCredential(label, readWebdavConfig()?.password)) return;
-  throw new HttpError(
-    400,
-    "VALIDATION_ERROR",
-    "备份名称不能与 WebDAV 应用密码相同（它会写进备份文件名并上传到云盘）",
-  );
+  throw validationError("备份名称不能与 WebDAV 应用密码相同（它会写进备份文件名并上传到云盘）");
 }
 
 function resolveBackupName(name: string | undefined, allowBlank: boolean): string | undefined {
@@ -48,11 +45,7 @@ function resolveBackupName(name: string | undefined, allowBlank: boolean): strin
   const sanitized = sanitizeBackupName(name);
   if (sanitized === null) {
     if (allowBlank && name.trim() === "") return undefined;
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `备份名称非法（trim 后 1-${MAX_BACKUP_NAME_LENGTH} 字符，禁路径分隔符/保留字符/控制字符/纯点）`,
-    );
+    throw validationError(`备份名称非法（trim 后 1-${MAX_BACKUP_NAME_LENGTH} 字符，禁路径分隔符/保留字符/控制字符/纯点）`);
   }
   assertNotCredential(sanitized);
   return sanitized;
@@ -65,11 +58,7 @@ const BACKUP_CHANGE_TOLERANCE_MS = 1000;
 function assertBackupFileNameFormat(fileName: string): NonNullable<ReturnType<typeof parseBackupFileName>> {
   const parsed = parseBackupFileName(fileName);
   if (parsed === null) {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `备份文件名格式非法（仅接受 <YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>][-人物N-设定N-章N].zip：小说含尾部统计段、练习区到标签为止）: ${fileName}`,
-    );
+    throw validationError(`备份文件名格式非法（仅接受 <YYYYMMDD-HHmmssSSS>-<自动|手动>-<设备>[-<标签>][-人物N-设定N-章N].zip：小说含尾部统计段、练习区到标签为止）: ${fileName}`);
   }
   return parsed;
 }
@@ -125,7 +114,7 @@ export function writeRawBackupFile(projectDir: string, fileName: string, bytes: 
   const backupsDir = join(projectDir, BACKUPS_DIR_NAME);
   mkdirSync(backupsDir, { recursive: true });
   const path = join(backupsDir, fileName);
-  if (!existsSync(path)) writeFileAtomic(path, bytes);
+  if (!existsSync(path)) writeBytesAtomic(path, bytes);
 }
 
 export function ensureParseableBackup(project: ProjectContext): boolean {
@@ -262,7 +251,7 @@ function unzipWithBudget(zipData: Uint8Array, budget: number): { entries: Record
       size += chunk.length;
       total += chunk.length;
       if (total > budget) {
-        throw new HttpError(400, "VALIDATION_ERROR", `备份包解压超出预算（${budget} 字节上限，zip 炸弹防御）`);
+        throw validationError(`备份包解压超出预算（${budget} 字节上限，zip 炸弹防御）`);
       }
       chunks.push(chunk);
       if (final) entries[file.name] = concatChunks(chunks, size);
@@ -272,7 +261,7 @@ function unzipWithBudget(zipData: Uint8Array, budget: number): { entries: Record
   unzipper.register(UnzipInflate);
   unzipper.push(zipData, true);
   if (names.length === 0) {
-    throw new HttpError(400, "VALIDATION_ERROR", "不是有效的项目备份包（zip 解析失败）");
+    throw validationError("不是有效的项目备份包（zip 解析失败）");
   }
   return { entries, names };
 }
@@ -305,19 +294,15 @@ export function validateBackupPackage(zipData: Uint8Array): {
     entryNames = result.names;
   } catch (err) {
     if (err instanceof HttpError) throw err;
-    throw new HttpError(400, "VALIDATION_ERROR", "不是有效的项目备份包（zip 解析失败）");
+    throw validationError("不是有效的项目备份包（zip 解析失败）");
   }
   const unknown = entryNames.filter((k) => !isAllowedBackupEntry(k));
   if (unknown.length > 0) {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      `备份包含未知条目: ${unknown.join(", ")}（只接受 ${[...PROJECT_EXPORT_FILE_NAMES, ...PROJECT_EXPORT_OPTIONAL_FILE_NAMES].join("/")}；存量旧包另可含 ${LEGACY_PACKED_DIR_NAMES.map((d) => `${d}/`).join("/")}，其内容被忽略）`,
-    );
+    throw validationError(`备份包含未知条目: ${unknown.join(", ")}（只接受 ${[...PROJECT_EXPORT_FILE_NAMES, ...PROJECT_EXPORT_OPTIONAL_FILE_NAMES].join("/")}；存量旧包另可含 ${LEGACY_PACKED_DIR_NAMES.map((d) => `${d}/`).join("/")}，其内容被忽略）`);
   }
   const missing = PROJECT_EXPORT_FILE_NAMES.filter((f) => !(f in entries));
   if (missing.length > 0) {
-    throw new HttpError(400, "VALIDATION_ERROR", `备份包缺少文件: ${missing.join(", ")}（非完整项目备份）`);
+    throw validationError(`备份包缺少文件: ${missing.join(", ")}（非完整项目备份）`);
   }
 
   const tmpDir = mkdtempSync(join(tmpdir(), "ai-editor-restore-"));
@@ -330,25 +315,25 @@ export function validateBackupPackage(zipData: Uint8Array): {
     try {
       projectConfig = JSON.parse(readFileSync(join(tmpDir, PROJECT_FILE_NAME), "utf8"));
     } catch {
-      throw new HttpError(400, "VALIDATION_ERROR", "备份包内 project.json 不是合法 JSON");
+      throw validationError("备份包内 project.json 不是合法 JSON");
     }
     if (!isValidProjectFile(projectConfig)) {
-      throw new HttpError(400, "VALIDATION_ERROR", "备份包内 project.json 顶层不符（需 id/name/schema_version）");
+      throw validationError("备份包内 project.json 顶层不符（需 id/name/schema_version）");
     }
 
     try {
       const outline = JSON.parse(readFileSync(join(tmpDir, OUTLINE_FILE_NAME), "utf8"));
       if (!isValidOutlineFile(outline)) {
-        throw new HttpError(400, "VALIDATION_ERROR", "备份包内 outline.json 顶层不符（需 {id:root,type:root,schema_version,children[]}）");
+        throw validationError("备份包内 outline.json 顶层不符（需 {id:root,type:root,schema_version,children[]}）");
       }
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      throw new HttpError(400, "VALIDATION_ERROR", "备份包内 outline.json 不是合法 JSON");
+      throw validationError("备份包内 outline.json 不是合法 JSON");
     }
 
     const dbPath = join(tmpDir, DATA_DB_FILE_NAME);
     if (statSync(dbPath).size === 0) {
-      throw new HttpError(400, "VALIDATION_ERROR", "备份包内 data.db 为空文件（损坏包）");
+      throw validationError("备份包内 data.db 为空文件（损坏包）");
     }
     let db: ReturnType<typeof openDatabase> | null = null;
     try {
@@ -357,15 +342,11 @@ export function validateBackupPackage(zipData: Uint8Array): {
       const acceptable = v === SCHEMA_VERSION || (v < SCHEMA_VERSION && hasMigrationPath(v, SCHEMA_VERSION));
       if (!acceptable) {
         const hint = v > SCHEMA_VERSION ? "备份来自更高版本程序" : "备份来自旧版本程序且无可用迁移路径";
-        throw new HttpError(
-          409,
-          "SCHEMA_VERSION_MISMATCH",
-          `备份包 data.db 版本 (${v}) ${hint}（当前程序 ${SCHEMA_VERSION}），暂不支持导入或恢复`,
-        );
+        throw new HttpError(409, "SCHEMA_VERSION_MISMATCH", `备份包 data.db 版本 (${v}) ${hint}（当前程序 ${SCHEMA_VERSION}），暂不支持导入或恢复`);
       }
     } catch (err) {
       if (err instanceof HttpError) throw err;
-      throw new HttpError(400, "VALIDATION_ERROR", "备份包内 data.db 不是有效的 SQLite 数据库");
+      throw validationError("备份包内 data.db 不是有效的 SQLite 数据库");
     } finally {
       if (db !== null) closeDatabase(db);
     }
@@ -383,11 +364,7 @@ export function validateBackupPackage(zipData: Uint8Array): {
 
 export function assertBackupKindMatches(packageKind: WorkspaceKind, targetKind: WorkspaceKind): void {
   if (packageKind === targetKind) return;
-  throw new HttpError(
-    400,
-    "KIND_MISMATCH",
-    `备份包的工作区类型（${WORKSPACE_KIND_LABELS[packageKind]}）与当前工作区（${WORKSPACE_KIND_LABELS[targetKind]}）不符`,
-  );
+  throw new HttpError(400, "KIND_MISMATCH", `备份包的工作区类型（${WORKSPACE_KIND_LABELS[packageKind]}）与当前工作区（${WORKSPACE_KIND_LABELS[targetKind]}）不符`);
 }
 
 function resolveBackupFrequency(value: number | null | undefined): number | null {
@@ -527,16 +504,16 @@ export function writeProjectFilesFromBackup(
       ...(opts.name !== undefined ? { name: opts.name } : {}),
       ...(opts.kind !== undefined ? { kind: opts.kind } : {}),
     };
-    writeFileAtomic(join(dir, PROJECT_FILE_NAME), new TextEncoder().encode(`${JSON.stringify(nextProject, null, 2)}\n`));
+    writeBytesAtomic(join(dir, PROJECT_FILE_NAME), new TextEncoder().encode(`${JSON.stringify(nextProject, null, 2)}\n`));
     replaced.push(PROJECT_FILE_NAME);
-    writeFileAtomic(join(dir, OUTLINE_FILE_NAME), entries[OUTLINE_FILE_NAME]);
+    writeBytesAtomic(join(dir, OUTLINE_FILE_NAME), entries[OUTLINE_FILE_NAME]);
     replaced.push(OUTLINE_FILE_NAME);
-    writeFileAtomic(join(dir, DATA_DB_FILE_NAME), entries[DATA_DB_FILE_NAME]);
+    writeBytesAtomic(join(dir, DATA_DB_FILE_NAME), entries[DATA_DB_FILE_NAME]);
     replaced.push(DATA_DB_FILE_NAME);
     for (const name of PROJECT_EXPORT_OPTIONAL_FILE_NAMES) {
       const bytes = entries[name];
       if (bytes !== undefined) {
-        writeFileAtomic(join(dir, name), bytes);
+        writeBytesAtomic(join(dir, name), bytes);
       } else {
         try {
           unlinkSync(join(dir, name));
@@ -589,7 +566,7 @@ export function overwriteProjectFiles(
     project.db = active;
     const restoredConfig = readProjectFile(project.root);
     if (restoredConfig === null) {
-      throw new HttpError(500, "INTERNAL_ERROR", "覆盖后 project.json 读取失败");
+      throw internalError("覆盖后 project.json 读取失败");
     }
     project.config = restoredConfig;
   } catch (err) {
@@ -613,43 +590,13 @@ export function overwriteProjectFiles(
 export function snapshotBookDir(dir: string): BackupEntry {
   const config = readProjectFile(dir);
   if (config === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", `目录不是项目（缺 project.json）: ${dir}`);
+    throw internalError(`目录不是项目（缺 project.json）: ${dir}`);
   }
   const db = openDatabase(join(dir, DATA_DB_FILE_NAME));
   try {
     return writeBackup({ root: dir, config, db });
   } finally {
     closeDatabase(db);
-  }
-}
-
-function closeQuietly(fd: number | undefined): void {
-  if (fd === undefined) return;
-  try {
-    closeSync(fd);
-  } catch {
-    return;
-  }
-}
-
-function writeFileAtomic(filePath: string, data: Uint8Array): void {
-  const tmpPath = join(dirname(filePath), `.${basename(filePath)}.restore-tmp`);
-  let fd: number | undefined;
-  try {
-    try {
-      unlinkSync(tmpPath);
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    }
-    fd = openSync(tmpPath, "wx", 0o644);
-    writeFileSync(fd, data);
-    fsyncSync(fd);
-    closeSync(fd);
-    fd = undefined;
-    renameSync(tmpPath, filePath);
-  } catch (err) {
-    closeQuietly(fd);
-    throw err;
   }
 }
 

@@ -10,7 +10,7 @@ import {
   type WorkspaceKind,
 } from "@whispering233/ai-editor-shared";
 import { PROJECT_FILE_NAME, readProjectFile } from "@whispering233/ai-editor-db";
-import { HttpError } from "./middleware/error.js";
+import { HttpError, internalError } from "./middleware/error.js";
 import { workspaceDirOf } from "./workspace-dirs.js";
 
 let projectRoot: string | null = null;
@@ -25,7 +25,7 @@ export function getProjectRoot(): string | null {
 
 export function requireProjectRoot(): string {
   if (projectRoot === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 setProjectRoot）");
+    throw internalError("创作根未初始化（startServer 未调用 setProjectRoot）");
   }
   return projectRoot;
 }

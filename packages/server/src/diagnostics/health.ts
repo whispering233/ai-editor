@@ -1,5 +1,6 @@
 import {
   ENTITY_TYPES,
+  compareCodeUnit,
   type DiagnosticsHealthRes,
   type DiagnosticsSeverity,
   type EntityRow,
@@ -24,8 +25,6 @@ import {
 import type { ProjectContext } from "../project-context.js";
 
 export const DIAGNOSTICS_MAX_ENTITIES = 5000;
-
-const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const severityRank = (severity: DiagnosticsSeverity): number => (severity === "error" ? 0 : 1);
 
@@ -70,8 +69,8 @@ export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHeal
   entityIssues.sort(
     (a, b) =>
       severityRank(a.severity) - severityRank(b.severity) ||
-      byCodeUnit(a.entityId, b.entityId) ||
-      byCodeUnit(a.field, b.field),
+      compareCodeUnit(a.entityId, b.entityId) ||
+      compareCodeUnit(a.field, b.field),
   );
 
   const relationConflicts = detectConflictsFrom(entities, relations).conflicts.flatMap((conflict) => {
@@ -92,9 +91,9 @@ export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHeal
   relationConflicts.sort(
     (a, b) =>
       severityRank(a.severity) - severityRank(b.severity) ||
-      byCodeUnit(a.entityA.id, b.entityA.id) ||
-      byCodeUnit(a.entityB.id, b.entityB.id) ||
-      byCodeUnit(a.rule, b.rule),
+      compareCodeUnit(a.entityA.id, b.entityA.id) ||
+      compareCodeUnit(a.entityB.id, b.entityB.id) ||
+      compareCodeUnit(a.rule, b.rule),
   );
 
   const orphans = findOrphanElementsFrom(
@@ -105,16 +104,16 @@ export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHeal
   );
   const unusedCharacters = orphans.unused_characters
     .map((item) => ({ ...item, severity: "warning" as const }))
-    .sort((a, b) => byCodeUnit(a.id, b.id));
+    .sort((a, b) => compareCodeUnit(a.id, b.id));
   const unresolvedDeltas = orphans.unresolved_deltas
     .map((item) => ({ ...item, severity: "warning" as const }))
-    .sort((a, b) => byCodeUnit(a.id, b.id));
+    .sort((a, b) => compareCodeUnit(a.id, b.id));
   const danglingRelations = orphans.dangling_relations
     .map((item) => ({ ...item, severity: "error" as const }))
-    .sort((a, b) => byCodeUnit(a.id, b.id));
+    .sort((a, b) => compareCodeUnit(a.id, b.id));
   const inconsistentSoftDeletes = orphans.inconsistent_soft_deletes
     .map((item) => ({ ...item, severity: "error" as const }))
-    .sort((a, b) => byCodeUnit(a.recordId, b.recordId));
+    .sort((a, b) => compareCodeUnit(a.recordId, b.recordId));
 
   const { hooks, hookStatuses } = collectHooksFrom(
     hookRows,
@@ -133,20 +132,20 @@ export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHeal
   const nameOfHook = (id: string): string => hookNames.get(id) ?? id;
   const stale = health.stale
     .map((id) => ({ id, name: nameOfHook(id), severity: "warning" as const }))
-    .sort((a, b) => byCodeUnit(a.id, b.id));
+    .sort((a, b) => compareCodeUnit(a.id, b.id));
   const overdue = health.overdue
     .map((id) => ({ id, name: nameOfHook(id), severity: "warning" as const }))
-    .sort((a, b) => byCodeUnit(a.id, b.id));
+    .sort((a, b) => compareCodeUnit(a.id, b.id));
   const blockedChains = health.blocked_chains
     .map((item) => ({
       hookId: item.hookId,
       hookName: nameOfHook(item.hookId),
       blockedBy: item.blockedBy
         .map((id) => ({ id, name: nameOfHook(id) }))
-        .sort((a, b) => byCodeUnit(a.id, b.id)),
+        .sort((a, b) => compareCodeUnit(a.id, b.id)),
       severity: "warning" as const,
     }))
-    .sort((a, b) => byCodeUnit(a.hookId, b.hookId));
+    .sort((a, b) => compareCodeUnit(a.hookId, b.hookId));
   const writtenUnresolved = health.written_unresolved
     .map((item) => ({
       id: item.id,
@@ -159,7 +158,7 @@ export function buildDiagnosticsHealth(project: ProjectContext): DiagnosticsHeal
     }))
     .sort(
       (a, b) =>
-        a.expectedResolveChapterNumber - b.expectedResolveChapterNumber || byCodeUnit(a.id, b.id),
+        a.expectedResolveChapterNumber - b.expectedResolveChapterNumber || compareCodeUnit(a.id, b.id),
     );
 
   const rows: Array<{ severity: DiagnosticsSeverity }> = [

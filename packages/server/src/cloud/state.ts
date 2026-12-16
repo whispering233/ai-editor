@@ -7,7 +7,7 @@ import {
   type CloudConfigFile,
   type CloudWebdavConfig,
 } from "@whispering233/ai-editor-shared";
-import { HttpError } from "../middleware/error.js";
+import { HttpError, internalError, validationError } from "../middleware/error.js";
 
 const CLOUD_CONFIG_RELATIVE_PATH = join(".ai-editor", "cloud.json");
 
@@ -96,7 +96,7 @@ export function readBookState(projectId: string): CloudBookState | null {
 export function writeBookState(projectId: string, patch: CloudBookState): void {
   const path = cloudConfigPath();
   if (path === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 initCloudState）");
+    throw internalError("创作根未初始化（startServer 未调用 initCloudState）");
   }
   const current = (readCloudFile() ?? {}) as CloudConfigFile & Record<string, unknown>;
   const books = readBooksState();
@@ -134,7 +134,7 @@ export interface CloudConfigPatch {
 export function writeCloudConfig(patch: CloudConfigPatch): void {
   const path = cloudConfigPath();
   if (path === null) {
-    throw new HttpError(500, "INTERNAL_ERROR", "创作根未初始化（startServer 未调用 initCloudState）");
+    throw internalError("创作根未初始化（startServer 未调用 initCloudState）");
   }
   const current = (readCloudFile() ?? {}) as CloudConfigFile & Record<string, unknown>;
   const currentWebdav = (typeof current.webdav === "object" && current.webdav !== null
@@ -148,11 +148,7 @@ export function writeCloudConfig(patch: CloudConfigPatch): void {
   const device = patch.device === undefined ? currentWebdav.device : (patch.device ?? undefined);
   const hasDevice = typeof device === "string" && device !== "";
   if (hasDevice && equalsCredential(device, effectivePassword)) {
-    throw new HttpError(
-      400,
-      "VALIDATION_ERROR",
-      "设备名不能与 WebDAV 应用密码相同（它会写进备份文件名并上传到云盘）",
-    );
+    throw validationError("设备名不能与 WebDAV 应用密码相同（它会写进备份文件名并上传到云盘）");
   }
 
   const next: Record<string, unknown> = { ...current };
