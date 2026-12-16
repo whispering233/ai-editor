@@ -4,21 +4,10 @@
 
 ## 当前
 
-### T05 client 弹窗 / 表单 / 字段收敛
-- **目标**：`useDialogSubmit` 从 HookPanel 提到 `client/src/hooks/` 统一提交态（submitting / submitError / 可关闭判定）；`FormDialog` 统一 Dialog + DialogContent(width) + Header/Title；字段容器改走 `components/ui/field.tsx` 的 `Field` 并删重复 `FIELD_*_CLASS`；`DialogActionFooter` 收编手写 footer；`SaveAsDraftDialog` 并入 rename 弹窗。预计净减 ≈445 行
-- **改动范围**：`packages/client/src/{components,pages,hooks,lib,stores}/**`，排除 `packages/client/src/lib/api.ts`
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-client test` 绿；可见结构改动须整页重载核一次浏览器像素
-  2. 计量面 `git diff --numstat`（同上口径）删减行数 ≥ 新增行数，贴原始汇总行
-  3. 提交态只走 `useDialogSubmit`、读态只走 `useAsyncResource`（两套状态不互相吞并）；不新建第二份字段 / 页脚 primitive（`design-discipline` / `antd-tokens` 守卫绿）
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/ui/DESIGN.md`「Components」、`docs/ui/DESIGN.md`「浮层与反馈」
-
 ### T06 client 提示 / 错误 / 骨架 / 异步收敛
 - **目标**：`cascadeToast` 与级联删除执行器统一（character-detail / HookPanel / Timeline / TimelineDetail / setting-rail / EntityDetail / Outline）；`useAsyncResource` 统一读态（cancelled / loading / error / reloadTick）；`useEntityTagPool`；`errorCodeOf` 收进 `lib/error-messages.ts`；骨架统一复用 `SkeletonBlock`；`stores/chat.ts` 的 `patchProposal`。预计净减 ≈465 行
 - **改动范围**：`packages/client/src/{components,pages,hooks,lib,stores}/**`，排除 `packages/client/src/lib/api.ts`
-- **依赖**：T05
+- **依赖**：无
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-client test` 绿；可见结构改动须整页重载核一次浏览器像素
   2. 计量面 `git diff --numstat`（同上口径）删减行数 ≥ 新增行数，贴原始汇总行
@@ -40,7 +29,7 @@
 ### T09 终局实测对账
 - **目标**：全仓计量面（`packages/*/src/**` 的 ts/tsx/css/mjs）相对 `7d4e8394` 的实测净减汇总与各包测试计数对账（口径：不设 3% 硬门槛，报实测净减与剩余候选）
 - **改动范围**：无生产改动（只读核对）
-- **依赖**：T05, T06, T07
+- **依赖**：T06, T07
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；七个包 `pnpm --filter <包名> test` 绿（Windows 既有红按 `build.md`「本地开发」排除）
   2. 贴 `git diff --numstat` 汇总（计量面 + 新增文件）与基线 154,459，并给出实测净减
