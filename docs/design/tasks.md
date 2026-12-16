@@ -37,21 +37,10 @@
 - **回滚**：`git revert <sha>`；无数据迁移
 - **参考**：`docs/ui/DESIGN.md`「Layout」、`docs/ui/DESIGN.md`「outline-page」相关小节
 
-### T08 client `lib/api.ts` 局部压缩
-- **目标**：`lib/api.ts` 内 1–3 行包装压缩为私有 `jsonGet` / `jsonSend` 等 helper（全部具名导出与签名不变；条件 body 展开、query 编码、FormData 逐字节不变）。预计净减 ≈170 行
-- **改动范围**：`packages/client/src/lib/api.ts`（仅此文件）
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-client test` 绿
-  2. 计量面 `git diff --numstat`（同上口径）删减行数 ≥ 新增行数，贴原始汇总行
-  3. `export` 符号集与改前一致（`grep -c "^export "` 与名称 diff 为空）；`api.test.ts` 请求形态表绿
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/api/api-public.md`
-
 ### T09 终局实测对账
 - **目标**：全仓计量面（`packages/*/src/**` 的 ts/tsx/css/mjs）相对 `7d4e8394` 的实测净减汇总与各包测试计数对账（口径：不设 3% 硬门槛，报实测净减与剩余候选）
 - **改动范围**：无生产改动（只读核对）
-- **依赖**：T05, T06, T07, T08
+- **依赖**：T05, T06, T07
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；七个包 `pnpm --filter <包名> test` 绿（Windows 既有红按 `build.md`「本地开发」排除）
   2. 贴 `git diff --numstat` 汇总（计量面 + 新增文件）与基线 154,459，并给出实测净减
