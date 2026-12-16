@@ -127,30 +127,15 @@ describe("message_update 投影", () => {
     expect(JSON.stringify(frame)).not.toContain("已生成的全部文本");
   });
 
-  it("toolcall_delta：从 partial 里取 id/toolName 附到帧上（前端提前渲染工具卡）", () => {
-    const partial = assistant([
-      { type: "toolCall", id: "call-7", name: "get_outline", arguments: {} },
-    ]);
-    const event = asEvent({
-      type: "message_update",
-      message: partial,
-      assistantMessageEvent: { type: "toolcall_delta", contentIndex: 0, delta: "{\"a", partial },
-    });
-    const delta = (toSseFrame(event)?.data as { assistantMessageEvent: Record<string, unknown> })
-      .assistantMessageEvent;
-    expect(delta).toEqual({ type: "toolcall_delta", contentIndex: 0, delta: "{\"a", id: "call-7", toolName: "get_outline" });
-  });
+  const deltaCases: Array<{ name: string; partial: ReturnType<typeof assistant>; event: Record<string, unknown>; expected: Record<string, unknown> }> = [
+    { name: "toolcall_delta：从 partial 里取 id/toolName 附到帧上（前端提前渲染工具卡）", partial: assistant([{ type: "toolCall", id: "call-7", name: "get_outline", arguments: {} }]), event: { type: "toolcall_delta", contentIndex: 0, delta: "{\"a" }, expected: { type: "toolcall_delta", contentIndex: 0, delta: "{\"a", id: "call-7", toolName: "get_outline" } },
+    { name: "toolcall_start：同样附带 id/toolName", partial: assistant([{ type: "toolCall", id: "call-8", name: "search_entities", arguments: {} }]), event: { type: "toolcall_start", contentIndex: 0 }, expected: { type: "toolcall_start", contentIndex: 0, id: "call-8", toolName: "search_entities" } },
+    { name: "thinking_delta：只带增量（全文在 partial 里，被剥离）", partial: assistant([{ type: "thinking", thinking: "全部推理" }]), event: { type: "thinking_delta", contentIndex: 0, delta: "推" }, expected: { type: "thinking_delta", contentIndex: 0, delta: "推" } },
+  ];
 
-  it("toolcall_start：同样附带 id/toolName", () => {
-    const partial = assistant([{ type: "toolCall", id: "call-8", name: "search_entities", arguments: {} }]);
-    const event = asEvent({
-      type: "message_update",
-      message: partial,
-      assistantMessageEvent: { type: "toolcall_start", contentIndex: 0, partial },
-    });
-    const delta = (toSseFrame(event)?.data as { assistantMessageEvent: Record<string, unknown> })
-      .assistantMessageEvent;
-    expect(delta).toEqual({ type: "toolcall_start", contentIndex: 0, id: "call-8", toolName: "search_entities" });
+  it.each(deltaCases)("$name", ({ partial, event, expected }) => {
+    const frame = toSseFrame(asEvent({ type: "message_update", message: partial, assistantMessageEvent: { ...event, partial } }));
+    expect((frame?.data as { assistantMessageEvent: Record<string, unknown> }).assistantMessageEvent).toEqual(expected);
   });
 
   it("done / error 收尾事件只留 reason（挂的完整消息被剥离，终态由 message_end 负责）", () => {
@@ -180,18 +165,6 @@ describe("message_update 投影", () => {
       reason: "error",
     });
     expect(collectKeys(failed).has("partial")).toBe(false);
-  });
-
-  it("thinking_delta：只带增量（全文在 partial 里，被剥离）", () => {
-    const partial = assistant([{ type: "thinking", thinking: "全部推理" }]);
-    const event = asEvent({
-      type: "message_update",
-      message: partial,
-      assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "推", partial },
-    });
-    const delta = (toSseFrame(event)?.data as { assistantMessageEvent: Record<string, unknown> })
-      .assistantMessageEvent;
-    expect(delta).toEqual({ type: "thinking_delta", contentIndex: 0, delta: "推" });
   });
 
   it("块级收尾事件（text_end / thinking_end / toolcall_end）：partial 剥离；thinking_end 降为预览", () => {

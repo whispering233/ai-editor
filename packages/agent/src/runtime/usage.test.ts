@@ -189,46 +189,15 @@ describe("sessionUsage 命中率", () => {
 });
 
 describe("sessionUsage 订阅判定", () => {
-  it("末条 assistant 的 provider 按订阅计费 → true", () => {
-    const result = sessionUsage(
-      [assistantEntry("e1", "anthropic", makeUsage({ output: 1 }))],
-      { isUsingSubscription: (provider) => provider === "anthropic" },
-    );
+  const cases: Array<{ name: string; entries: SessionEntry[]; options: SessionUsageOptions; expected: boolean }> = [
+    { name: "末条 assistant 的 provider 按订阅计费 → true", entries: [assistantEntry("e1", "anthropic", makeUsage({ output: 1 }))], options: { isUsingSubscription: (provider) => provider === "anthropic" }, expected: true },
+    { name: "订阅型 provider 字面量（API-key 凭据，isUsingSubscription 判 false）→ true", entries: [assistantEntry("e1", "kimi-coding", makeUsage({ output: 1 }))], options: NO_SUBSCRIPTION, expected: true },
+    { name: "OAuth 但按量计费的家（openrouter / radius）→ false（有意不用 isUsingOAuth）", entries: [assistantEntry("e1", "openrouter", makeUsage({ output: 1 }))], options: { isUsingSubscription: (provider) => provider === "anthropic" }, expected: false },
+    { name: "既非订阅计费也非订阅型 provider → false", entries: [assistantEntry("e1", "openai", makeUsage({ output: 1 }))], options: { isUsingSubscription: (provider) => provider === "anthropic" }, expected: false },
+    { name: "只看末条 assistant（中途换过模型按当时那家算）", entries: [assistantEntry("e1", "kimi-coding", makeUsage({ output: 1 })), assistantEntry("e2", "openai", makeUsage({ output: 1 }))], options: NO_SUBSCRIPTION, expected: false },
+  ];
 
-    expect(result.subscription).toBe(true);
-  });
-
-  it("订阅型 provider 字面量（API-key 凭据，isUsingSubscription 判 false）→ true", () => {
-    const result = sessionUsage([assistantEntry("e1", "kimi-coding", makeUsage({ output: 1 }))], NO_SUBSCRIPTION);
-
-    expect(result.subscription).toBe(true);
-  });
-
-  it("OAuth 但按量计费的家（openrouter / radius）→ false（有意不用 isUsingOAuth）", () => {
-    const result = sessionUsage([assistantEntry("e1", "openrouter", makeUsage({ output: 1 }))], {
-      isUsingSubscription: (provider) => provider === "anthropic",
-    });
-
-    expect(result.subscription).toBe(false);
-  });
-
-  it("既非订阅计费也非订阅型 provider → false", () => {
-    const result = sessionUsage([assistantEntry("e1", "openai", makeUsage({ output: 1 }))], {
-      isUsingSubscription: (provider) => provider === "anthropic",
-    });
-
-    expect(result.subscription).toBe(false);
-  });
-
-  it("只看末条 assistant（中途换过模型按当时那家算）", () => {
-    const result = sessionUsage(
-      [
-        assistantEntry("e1", "kimi-coding", makeUsage({ output: 1 })),
-        assistantEntry("e2", "openai", makeUsage({ output: 1 })),
-      ],
-      NO_SUBSCRIPTION,
-    );
-
-    expect(result.subscription).toBe(false);
+  it.each(cases)("$name", ({ entries, options, expected }) => {
+    expect(sessionUsage(entries, options).subscription).toBe(expected);
   });
 });

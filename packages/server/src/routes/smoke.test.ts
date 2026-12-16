@@ -4,17 +4,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Hono } from "hono";
 import {
   fauxAssistantMessage,
-  fauxProvider,
   fauxText,
   fauxToolCall,
-  InMemoryCredentialStore,
 } from "@earendil-works/pi-ai";
-import { ModelRuntime } from "@earendil-works/pi-coding-agent";
-import { createProjectRuntime, openProjectSessionManager } from "@whispering233/ai-editor-agent";
-import type { RuntimeFactory } from "../chat-runtime.js";
 import { okShared } from "../middleware/error.js";
 import { initDebugConfig } from "../debug.js";
-import { createTestApp, HOST_HEADERS, projectCycle, sandboxHome, tempDirs, readSseFrames } from "../test-support/index.js";
+import { createFauxEnv, createTestApp, HOST_HEADERS, projectCycle, sandboxHome, tempDirs, readSseFrames } from "../test-support/index.js";
 import { projectRoutes } from "./project.js";
 import { createChatRoutes } from "./chat.js";
 import { deltaRoutes } from "./delta.js";
@@ -44,28 +39,6 @@ function buildApp(chat: Hono): Hono {
   return app;
 }
 
-async function createFauxChat(): Promise<{ factory: RuntimeFactory; faux: ReturnType<typeof fauxProvider> }> {
-  const faux = fauxProvider({
-    models: [{ id: "faux-1", name: "Faux 1", contextWindow: 128_000, maxTokens: 8192 }],
-  });
-  const credentials = new InMemoryCredentialStore();
-  await credentials.modify(faux.provider.id, async () => ({ type: "api_key", key: "faux-key" }));
-  const modelRuntime = await ModelRuntime.create({ credentials, modelsPath: null, refreshOnCreate: false });
-  modelRuntime.registerNativeProvider(faux.provider);
-  await modelRuntime.refresh({ allowNetwork: false });
-  const model = modelRuntime.getModel(faux.provider.id, "faux-1")!;
-  const factory: RuntimeFactory = ({ target, sessionFile }) =>
-    createProjectRuntime({
-      projectRoot: target.root,
-      kind: target.kind,
-      toolContext: { db: target.db, outlineDir: target.root, projectId: target.projectId },
-      modelRuntime,
-      model,
-      sessionManager: openProjectSessionManager(target.root, sessionFile),
-    });
-  return { factory, faux };
-}
-
 async function api(app: Hono, method: string, path: string, body?: unknown) {
   const res = await app.request(path, {
     method,
@@ -93,7 +66,7 @@ describe("端到端冒烟：建项目→大纲→实体→关系→Delta→回�
   it("完整链路 8 步走查全绿", async () => {
     const projectDir = tempDirs().make("smoke-");
 
-    const { factory, faux } = await createFauxChat();
+    const { factory, faux } = await createFauxEnv();
     faux.setResponses([
       fauxAssistantMessage([fauxText("让我看看大纲。"), fauxToolCall("get_outline", {})]),
       fauxAssistantMessage("大纲共一卷、一章、两场，结构完整。"),

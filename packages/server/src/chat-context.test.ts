@@ -14,6 +14,7 @@ import {
   ANNOTATION_MAX_PER_SUBMISSION,
   DEDUCTION_CANDIDATES_PER_ROUND,
   DEDUCTION_NEARBY_CHAPTERS_MAX,
+  type DeductionAnchor,
   type DeductionContext,
   type DeductionParams,
   type OutlineFileTree,
@@ -70,6 +71,11 @@ function deductionContext(sessionId: string, overrides: Partial<DeductionContext
   return { session_id: sessionId, params: params(), ...overrides };
 }
 
+function textFor(project: ProjectContext, anchor: DeductionAnchor, overrides: Partial<DeductionContext> = {}): string {
+  const session = createDeductionSession(project.db, { name: "推演", anchor });
+  return deductionRoundText(project, deductionContext(session.id, overrides));
+}
+
 afterEach(() => {
   for (const project of openProjects.splice(0)) closeProject(project);
 });
@@ -84,12 +90,7 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
       contentText: CHAPTER_TEXT_MARK,
       now: T0,
     });
-    const session = createDeductionSession(project.db, {
-      name: "从晨曦往下推",
-      anchor: { kind: "outline", chapter_id: "ch-2" },
-    });
-
-    const text = deductionRoundText(project, deductionContext(session.id));
+    const text = textFor(project, { kind: "outline", chapter_id: "ch-2" });
 
     expect(text).toContain("起点：第2章 · 晨曦");
     expect(text).toContain("计划摘要：入宗");
@@ -105,12 +106,7 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
 
   it("volume 起点（非空卷）：卷号 · 卷名 · 卷末（最后一章）+ 该卷邻近骨架；没有上游链", () => {
     const project = openProjectWithOutline();
-    const session = createDeductionSession(project.db, {
-      name: "从第一卷卷末往下推",
-      anchor: { kind: "volume", volume_id: "vol-1" },
-    });
-
-    const text = deductionRoundText(project, deductionContext(session.id));
+    const text = textFor(project, { kind: "volume", volume_id: "vol-1" });
 
     expect(text).toContain("起点：第1卷 · 第一卷 · 卷末（最后一章：第3章 归途）");
     expect(text).toContain("邻近骨架（起点所在卷的章：章号 · 标题 · 摘要）：");
@@ -127,12 +123,7 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
     const tree = outline();
     tree.children.push({ id: "vol-empty", type: "volume", title: "空卷", updated_at: T0, children: [] });
     const project = openProjectWithOutline(tree);
-    const session = createDeductionSession(project.db, {
-      name: "从空卷开篇",
-      anchor: { kind: "volume", volume_id: "vol-empty" },
-    });
-
-    const text = deductionRoundText(project, deductionContext(session.id));
+    const text = textFor(project, { kind: "volume", volume_id: "vol-empty" });
 
     expect(text).toContain("起点：第3卷 · 空卷 · 卷首（本卷暂无章）");
     expect(text).not.toContain("邻近骨架");
@@ -162,12 +153,7 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
       ],
     };
     const project = openProjectWithOutline(tree);
-    const session = createDeductionSession(project.db, {
-      name: "长卷推演",
-      anchor: { kind: "outline", chapter_id: "ch-1" },
-    });
-
-    const text = deductionRoundText(project, deductionContext(session.id));
+    const text = textFor(project, { kind: "outline", chapter_id: "ch-1" });
 
     expect(text).toContain(`第${DEDUCTION_NEARBY_CHAPTERS_MAX}篇`);
     expect(text).not.toContain(`第${DEDUCTION_NEARBY_CHAPTERS_MAX + 1}篇`);
@@ -185,12 +171,7 @@ describe("剧情推演本轮段：起点与邻近骨架", () => {
         { id: "ch-d3", title: "回头", summary: "折返" },
       ],
     });
-    const session = createDeductionSession(project.db, {
-      name: "从夜遁继续",
-      anchor: { kind: "draft", draft_id: draft.id, chapter_id: "ch-d2" },
-    });
-
-    const text = deductionRoundText(project, deductionContext(session.id));
+    const text = textFor(project, { kind: "draft", draft_id: draft.id, chapter_id: "ch-d2" });
 
     expect(text).toContain("起点：副大纲《废太子线》第2章 · 夜遁");
     expect(text).toContain("计划摘要：连夜出城");
@@ -211,45 +192,23 @@ describe("剧情推演本轮段：故事前提（根轮 + 卷锚点 + 空卷）"
 
   it("空卷 + 根轮：前提进注入；未填则不注入（服务端不硬校验）", () => {
     const project = openProjectWithOutline(treeWithEmptyVolume());
-    const session = createDeductionSession(project.db, {
-      name: "空卷开篇",
-      anchor: { kind: "volume", volume_id: "vol-empty" },
-    });
+    const anchor: DeductionAnchor = { kind: "volume", volume_id: "vol-empty" };
 
-    const withPremise = deductionRoundText(
-      project,
-      deductionContext(session.id, { params: params({ premise: "少年在末世醒来，只剩一枚铜钱" }) }),
-    );
+    const withPremise = textFor(project, anchor, { params: params({ premise: "少年在末世醒来，只剩一枚铜钱" }) });
     expect(withPremise).toContain("故事前提：少年在末世醒来，只剩一枚铜钱");
-
-    const withoutPremise = deductionRoundText(project, deductionContext(session.id));
-    expect(withoutPremise).not.toContain("故事前提：");
+    expect(textFor(project, anchor)).not.toContain("故事前提：");
   });
 
   it("章锚点 / 非空卷 / 有父候选：前提都不注入（只按起点事实）", () => {
     const project = openProjectWithOutline(treeWithEmptyVolume());
-    const chapterSession = createDeductionSession(project.db, {
-      name: "从章继续",
-      anchor: { kind: "outline", chapter_id: "ch-1" },
-    });
-    const nonEmptyVolumeSession = createDeductionSession(project.db, {
-      name: "从非空卷末",
-      anchor: { kind: "volume", volume_id: "vol-1" },
-    });
-    const emptyVolumeSession = createDeductionSession(project.db, {
-      name: "从空卷子轮",
-      anchor: { kind: "volume", volume_id: "vol-empty" },
-    });
     const premise = "这段前提不该进这些场景";
     for (const text of [
-      deductionRoundText(project, deductionContext(chapterSession.id, { params: params({ premise }) })),
-      deductionRoundText(project, deductionContext(nonEmptyVolumeSession.id, { params: params({ premise }) })),
-      deductionRoundText(
+      textFor(project, { kind: "outline", chapter_id: "ch-1" }, { params: params({ premise }) }),
+      textFor(project, { kind: "volume", volume_id: "vol-1" }, { params: params({ premise }) }),
+      textFor(
         project,
-        deductionContext(emptyVolumeSession.id, {
-          parent_candidate_id: "dc-parent",
-          params: params({ premise }),
-        }),
+        { kind: "volume", volume_id: "vol-empty" },
+        { parent_candidate_id: "dc-parent", params: params({ premise }) },
       ),
     ]) {
       expect(text).not.toContain("故事前提：");
@@ -261,12 +220,7 @@ describe("剧情推演本轮段：参数（不含推演边界）", () => {
   it("不注入推演边界（边界是讨论阶段的事实）", () => {
     const project = openProjectWithOutline();
     project.config = { ...project.config, deduction_nodes: ["ch-1", "ch-3"] };
-    const session = createDeductionSession(project.db, {
-      name: "两标记推演",
-      anchor: { kind: "outline", chapter_id: "ch-1" },
-    });
-
-    const text = deductionRoundText(project, deductionContext(session.id));
+    const text = textFor(project, { kind: "outline", chapter_id: "ch-1" });
 
     expect(text).not.toContain("推演边界");
     expect(text).not.toContain("边界起点 ·");
@@ -276,11 +230,7 @@ describe("剧情推演本轮段：参数（不含推演边界）", () => {
   it("本轮参数：章数 / 目标 / 必含 / 禁忌 / 强度 / 功能进注入；三格标签「必须遵守」与「由你自定」分明", () => {
     const project = openProjectWithOutline();
     const entity = createEntity(project.db, { type: "character", name: "沈砚" });
-    const session = createDeductionSession(project.db, {
-      name: "参数推演",
-      anchor: { kind: "outline", chapter_id: "ch-1" },
-    });
-    const context = deductionContext(session.id, {
+    const text = textFor(project, { kind: "outline", chapter_id: "ch-1" }, {
       params: params({
         goal: "让他付出代价",
         must_include: [{ type: "character", id: entity.id }],
@@ -290,8 +240,6 @@ describe("剧情推演本轮段：参数（不含推演边界）", () => {
         labels: ["错失良机", null, "孤注一掷"],
       }),
     });
-
-    const text = deductionRoundText(project, context);
 
     expect(text).toContain(`- 候选条数：${DEDUCTION_CANDIDATES_PER_ROUND} 条（必须遵守）`);
     expect(text).toContain("- 章数：每条候选最多 3 章（必须遵守）");
@@ -307,15 +255,7 @@ describe("剧情推演本轮段：参数（不含推演边界）", () => {
 
   it("本轮参数：全部留空 → 每一项都明说「由你自定」/「不约束」，不留空行", () => {
     const project = openProjectWithOutline();
-    const session = createDeductionSession(project.db, {
-      name: "无参数推演",
-      anchor: { kind: "outline", chapter_id: "ch-1" },
-    });
-
-    const text = deductionRoundText(
-      project,
-      deductionContext(session.id, { params: params({ labels: [null, null, null] }) }),
-    );
+    const text = textFor(project, { kind: "outline", chapter_id: "ch-1" }, { params: params({ labels: [null, null, null] }) });
 
     expect(text).toContain("- 目标：未指定（由你自定）");
     expect(text).toContain("- 必含要素：未指定（不约束）");
@@ -327,50 +267,33 @@ describe("剧情推演本轮段：参数（不含推演边界）", () => {
 });
 
 describe("剧情推演本轮段：起点失效不抛错", () => {
-  it("起点章已软删（purge / 删章）→ 注入「起点已失效」说明，不抛错", () => {
-    const project = openProjectWithOutline();
-    const session = createDeductionSession(project.db, {
-      name: "起点被删的推演",
+  const cases: Array<{ name: string; anchor: DeductionAnchor | null; setup?: (project: ProjectContext) => void }> = [
+    {
+      name: "起点章已软删（purge / 删章）→ 注入「起点已失效」说明，不抛错",
       anchor: { kind: "outline", chapter_id: "ch-2" },
-    });
-    const tree = readOutlineFile(project.root);
-    const node = findOutlineNode(tree, "ch-2");
-    expect(node).toBeDefined();
-    node!.deleted = true;
-    writeOutlineFile(project.root, tree);
+      setup: (project) => {
+        const tree = readOutlineFile(project.root);
+        const node = findOutlineNode(tree, "ch-2");
+        expect(node).toBeDefined();
+        node!.deleted = true;
+        writeOutlineFile(project.root, tree);
+      },
+    },
+    { name: "卷起点已失效（卷不存在）→ 同样只给说明，不抛错", anchor: { kind: "volume", volume_id: "vol-404" } },
+    { name: "副大纲已删（anchor 解析不到）→ 同样只给说明，不抛错", anchor: { kind: "draft", draft_id: "df-gone", chapter_id: "ch-d1" } },
+    { name: "推演本身不存在（并发删）→ 同样只给说明，不抛错", anchor: null },
+  ];
 
-    const text = deductionRoundText(project, deductionContext(session.id));
-
+  it.each(cases)("$name", ({ anchor, setup }) => {
+    const project = openProjectWithOutline();
+    setup?.(project);
+    const run = () =>
+      anchor === null ? deductionRoundText(project, deductionContext("dd-gone")) : textFor(project, anchor);
+    expect(run).not.toThrow();
+    const text = run();
     expect(text).toContain("起点已失效");
     expect(text).toContain("不要编造");
-    expect(text).not.toContain("起点：第2章");
-  });
-
-  it("卷起点已失效（卷不存在）→ 同样只给说明，不抛错", () => {
-    const project = openProjectWithOutline();
-    const session = createDeductionSession(project.db, {
-      name: "卷没了的推演",
-      anchor: { kind: "volume", volume_id: "vol-404" },
-    });
-    expect(() => deductionRoundText(project, deductionContext(session.id))).not.toThrow();
-    expect(deductionRoundText(project, deductionContext(session.id))).toContain("起点已失效");
-  });
-
-  it("副大纲已删（anchor 解析不到）→ 同样只给说明，不抛错", () => {
-    const project = openProjectWithOutline();
-    const session = createDeductionSession(project.db, {
-      name: "上游 draft 被删的推演",
-      anchor: { kind: "draft", draft_id: "df-gone", chapter_id: "ch-d1" },
-    });
-
-    expect(() => deductionRoundText(project, deductionContext(session.id))).not.toThrow();
-    expect(deductionRoundText(project, deductionContext(session.id))).toContain("起点已失效");
-  });
-
-  it("推演本身不存在（并发删）→ 同样只给说明，不抛错", () => {
-    const project = openProjectWithOutline();
-    const text = deductionRoundText(project, deductionContext("dd-gone"));
-    expect(text).toContain("起点已失效");
+    expect(text).not.toContain("起点：");
   });
 });
 

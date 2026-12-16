@@ -1,5 +1,6 @@
 export { createTestApp } from "./app.js";
 export { stubFakeDav, WORK_PATH, parentOf, configureCloud } from "./cloud.js";
+export { stubStoreDav, type StoreDav, type StoreDavCall } from "./dav.js";
 export type { FakeDav, FakeDavCall } from "./cloud.js";
 export { createTestBook } from "./book.js";
 export { HOST_HEADERS, JSON_HEADERS, readEnvelope, T0, jsonResponse } from "./http.js";

@@ -10,7 +10,7 @@ import { PROJECT_EXPORT_FILE_NAMES } from "@whispering233/ai-editor-shared/schem
 import { closeProject, getCurrentProject } from "../project-context.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
-import { createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs, makeConfig, outlineSeed, trySymlink } from "../test-support/index.js";
+import { apiRequest, createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, sandboxHome, tempDirs, makeConfig, outlineSeed, trySymlink, writeTestProject } from "../test-support/index.js";
 import { CASE_DIR, expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { setProjectRoot } from "../workspace.js";
 import { beginActiveStream, beginActiveChat } from "../chat-runtime.js";
@@ -39,15 +39,28 @@ function makeRoot(): string {
 }
 
 function postJson(path: string, body?: unknown): Promise<Response> {
-  return app.request(path, {
-    method: "POST",
-    headers: JSON_HEADERS,
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  return app.request(path, apiRequest("POST", body));
 }
 
 function putJson(path: string, body: unknown): Promise<Response> {
-  return app.request(path, { method: "PUT", headers: JSON_HEADERS, body: JSON.stringify(body) });
+  return app.request(path, apiRequest("PUT", body));
+}
+
+async function openExistingProject(dir: string): Promise<Hono> {
+  const res = await postJson("/api/v1/project/open", { path: dir });
+  expect(res.status).toBe(200);
+  return app;
+}
+
+async function openProjectWith(dir: string, config: ProjectFileConfig, outline?: OutlineFileTree): Promise<Hono> {
+  initProjectDir(dir, config, outline);
+  return openExistingProject(dir);
+}
+
+function promptsProjectConfig(kind: "novel" | "practice" = "novel"): ProjectFileConfig {
+  return kind === "practice"
+    ? { ...makeConfig("proj-prompts-practice", "练习提示词"), kind, author_id: AUTHOR_IDS[0]! }
+    : makeConfig("proj-prompts", "提示词项目");
 }
 
 function postImport(form: FormData): Promise<Response> {
@@ -89,12 +102,7 @@ function makeOutlineTree(): OutlineFileTree {
 }
 
 function initProjectDir(dir: string, config: ProjectFileConfig, outline: OutlineFileTree = makeOutlineTree()): void {
-  mkdirSync(dir, { recursive: true });
-  writeProjectFile(dir, config);
-  writeOutlineFile(dir, outline);
-  const db = openDatabase(join(dir, "data.db"));
-  setUserVersion(db, SCHEMA_VERSION);
-  closeDatabase(db);
+  writeTestProject(dir, { config, outline });
 }
 
 beforeEach(() => {
@@ -485,13 +493,6 @@ describe("POST /project/close", () => {
 });
 
 describe("GET/PUT /project/config", () => {
-  async function openProject(dir: string): Promise<Hono> {
-    initProjectDir(dir, makeConfig("proj-cfg", "配置项目"));
-    const res = await postJson("/api/v1/project/open", { path: dir });
-    expect(res.status).toBe(200);
-    return app;
-  }
-
   it.each([
     { name: "无当前项目时 GET /config → 409 NO_PROJECT_OPEN", method: "GET", path: "/api/v1/project/config", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: /open/, fields: null },
     { name: "无当前项目时 PUT /config → 409 NO_PROJECT_OPEN", method: "PUT", path: "/api/v1/project/config", body: { name: "x" }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
@@ -501,7 +502,7 @@ describe("GET/PUT /project/config", () => {
 
   it("GET 读回全量配置（camelCase 映射：schemaVersion/currentPosition/deductionNodes/backupFrequencyMinutes/createdAt/updatedAt）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -554,7 +555,7 @@ describe("GET/PUT /project/config", () => {
 
   it("书级故事三字段：PUT 写入 → GET 读回；空串清空；越界 400；练习工作区 400 KIND_MISMATCH", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
 
     const initial = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
     expect((await initial.json()) as { data: Record<string, unknown> }).toMatchObject({
@@ -623,7 +624,7 @@ describe("GET/PUT /project/config", () => {
 
   it("在途对话：logline / premise 值变化 → 409 且不落盘；仅改 storyConcept 或传回等值 → 200", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const put = (body: Record<string, string>) =>
       app.request("/api/v1/project/config", { method: "PUT", headers: HOST_HEADERS, body: JSON.stringify(body) });
 
@@ -652,7 +653,7 @@ describe("GET/PUT /project/config", () => {
 
   it("值变化后释放运行时：无在途流时 PUT 新主线 → 200 且落盘（下一次装配用新前缀）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { logline: "铸剑师找回了师门" });
     expect(res.status).toBe(200);
     expect(readProjectFile(dir)?.logline).toBe("铸剑师找回了师门");
@@ -662,7 +663,7 @@ describe("GET/PUT /project/config", () => {
 
   it("PUT /config 传 kind → 400 VALIDATION_ERROR（strict 拒绝：改 kind 会破坏目录语义）", async () => {
     const dir = dirs.make("proj-");
-    await openProject(dir);
+    await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { kind: "practice" });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
@@ -674,7 +675,7 @@ describe("GET/PUT /project/config", () => {
 
   it("PUT /config 传 author_id → 400 VALIDATION_ERROR（strict 拒绝：作家只在懒创建时写入）", async () => {
     const dir = dirs.make("proj-");
-    await openProject(dir);
+    await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { author_id: "jiangnan" });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
@@ -686,7 +687,7 @@ describe("GET/PUT /project/config", () => {
 
   it("PUT 更新 name/language → updated:true，GET 读回新值，project.json updated_at 刷新", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
 
     const res = await putJson("/api/v1/project/config", { name: "新名字", language: "en" });
     expect(res.status).toBe(200);
@@ -709,13 +710,13 @@ describe("GET/PUT /project/config", () => {
     { name: "PUT backup_frequency_minutes 非枚举 0 → 400 VALIDATION_ERROR（0 仅读侧兼容旧数据，写侧用 null 关闭）", method: "PUT", path: "/api/v1/project/config", body: { backup_frequency_minutes: 0 }, status: 400, code: "VALIDATION_ERROR", message: /^/, fields: ["backup_frequency_minutes"] },
     { name: "PUT backup_frequency_minutes 非枚举 7 → 400 VALIDATION_ERROR（0 仅读侧兼容旧数据，写侧用 null 关闭）", method: "PUT", path: "/api/v1/project/config", body: { backup_frequency_minutes: 7 }, status: 400, code: "VALIDATION_ERROR", message: /^/, fields: ["backup_frequency_minutes"] },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
-    await openProject(dirs.make("proj-"));
+    await openProjectWith(dirs.make("proj-"), makeConfig("proj-cfg", "配置项目"));
     await expectHttpError(app, row);
   });
 
   it("PUT current_position 指向存在的非软删**章**节点 → 更新成功", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { current_position: "ch-1" });
     expect(res.status).toBe(200);
     const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
@@ -724,7 +725,7 @@ describe("GET/PUT /project/config", () => {
 
   it("PUT current_position: null 允许（清除当前位置）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     await putJson("/api/v1/project/config", { current_position: "ch-1" });
     const res = await putJson("/api/v1/project/config", { current_position: null });
     expect(res.status).toBe(200);
@@ -734,7 +735,7 @@ describe("GET/PUT /project/config", () => {
 
   it("PUT backup_frequency_minutes 枚举值 30 → updated:true，GET 读回 30，project.json 写入 30", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { backup_frequency_minutes: 30 });
     expect(res.status).toBe(200);
     const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
@@ -744,7 +745,7 @@ describe("GET/PUT /project/config", () => {
 
   it("PUT backup_frequency_minutes 1（新增档位）→ updated:true，GET 读回 1", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { backup_frequency_minutes: 1 });
     expect(res.status).toBe(200);
     const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
@@ -754,7 +755,7 @@ describe("GET/PUT /project/config", () => {
 
   it("PUT backup_frequency_minutes: null → 关闭（写盘 null，GET 返回 null）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const res = await putJson("/api/v1/project/config", { backup_frequency_minutes: null });
     expect(res.status).toBe(200);
     const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
@@ -775,7 +776,7 @@ describe("GET/PUT /project/config", () => {
 
   it("旧项目文件缺字段：GET 兜底 10；PUT 无关字段不把 10 写盘（写只写显式）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
     expect((await getRes.json()).data.backupFrequencyMinutes).toBe(10);
     const res = await putJson("/api/v1/project/config", { name: "改名不改备份" });
@@ -809,16 +810,9 @@ describe("GET/PUT /project/config", () => {
     ]);
   }
 
-  async function openDeductionProject(dir: string): Promise<Hono> {
-    initProjectDir(dir, makeConfig("proj-ded", "推演项目"), deductionTree());
-    const res = await postJson("/api/v1/project/open", { path: dir });
-    expect(res.status).toBe(200);
-    return app;
-  }
-
   it("PUT deduction_nodes 乱序 + 重复 → 去重并按可见章先序归一（GET 与盘上一致）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openDeductionProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-ded", "推演项目"), deductionTree());
     const res = await putJson("/api/v1/project/config", { deduction_nodes: ["ch-3", "ch-1", "ch-1"] });
     expect(res.status).toBe(200);
     const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
@@ -828,7 +822,7 @@ describe("GET/PUT /project/config", () => {
 
   it("PUT deduction_nodes: [] → 清空全部标记（盘上写空数组）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openDeductionProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-ded", "推演项目"), deductionTree());
     await putJson("/api/v1/project/config", { deduction_nodes: ["ch-1", "ch-2"] });
     const res = await putJson("/api/v1/project/config", { deduction_nodes: [] });
     expect(res.status).toBe(200);
@@ -839,7 +833,7 @@ describe("GET/PUT /project/config", () => {
 
   it("省略 deduction_nodes → 不动现有标记（PUT 其他字段后仍在）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openDeductionProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-ded", "推演项目"), deductionTree());
     await putJson("/api/v1/project/config", { deduction_nodes: ["ch-2"] });
     const res = await putJson("/api/v1/project/config", { name: "改名不动标记" });
     expect(res.status).toBe(200);
@@ -849,7 +843,7 @@ describe("GET/PUT /project/config", () => {
 
   it("PUT deduction_nodes 含不存在 id → 400 OUTLINE_NODE_NOT_FOUND", async () => {
     const dir = dirs.make("proj-");
-    await openDeductionProject(dir);
+    await openProjectWith(dir, makeConfig("proj-ded", "推演项目"), deductionTree());
     const res = await putJson("/api/v1/project/config", { deduction_nodes: ["ch-1", "ch-999"] });
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({
@@ -865,13 +859,13 @@ describe("GET/PUT /project/config", () => {
     { name: "PUT deduction_nodes 含非章（卷）→ 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/config", body: { deduction_nodes: ["vol-1"] }, status: 400, code: "VALIDATION_ERROR", message: /须指向章节点/, fields: null },
     { name: "PUT deduction_nodes 含非章（场景）→ 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/config", body: { deduction_nodes: ["sc-1"] }, status: 400, code: "VALIDATION_ERROR", message: /须指向章节点/, fields: null },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
-    await openDeductionProject(dirs.make("proj-"));
+    await openProjectWith(dirs.make("proj-"), makeConfig("proj-ded", "推演项目"), deductionTree());
     await expectHttpError(app, row);
   });
 
   it("旧 project.json 缺 deduction_nodes → GET 兜底 []，且 PUT 无关字段不把空数组写盘（写只写显式）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-cfg", "配置项目"));
     const getRes = await app.request("/api/v1/project/config", { headers: HOST_HEADERS });
     expect((await getRes.json()).data.deductionNodes).toEqual([]);
     await putJson("/api/v1/project/config", { name: "改名不写标记" });
@@ -889,13 +883,6 @@ describe("GET/PUT /project/config", () => {
 });
 
 describe("GET/PUT /project/agents", () => {
-  async function openProject(dir: string): Promise<Hono> {
-    initProjectDir(dir, makeConfig("proj-agents", "规则项目"));
-    const res = await postJson("/api/v1/project/open", { path: dir });
-    expect(res.status).toBe(200);
-    return app;
-  }
-
   it.each([
     { name: "无当前项目时 GET /agents → 409 NO_PROJECT_OPEN（与 /config 一致）", method: "GET", path: "/api/v1/project/agents", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
     { name: "无当前项目时 PUT /agents → 409 NO_PROJECT_OPEN", method: "PUT", path: "/api/v1/project/agents", body: { content: "x" }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
@@ -905,7 +892,7 @@ describe("GET/PUT /project/agents", () => {
 
   it("文件不存在 → 200 { content: '', exists: false, updatedAt: null }（不报错，前端展示空编辑区）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-agents", "规则项目"));
     const res = await app.request("/api/v1/project/agents", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -916,7 +903,7 @@ describe("GET/PUT /project/agents", () => {
 
   it("文件存在 → 200 返回内容 + exists:true + mtime（ISO 8601）", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-agents", "规则项目"));
     writeAgentsFile(dir, "力量体系：练气→筑基→金丹");
     const res = await app.request("/api/v1/project/agents", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
@@ -928,7 +915,7 @@ describe("GET/PUT /project/agents", () => {
 
   it("PUT 整体替换 → 200 { saved:true, updatedAt }；GET 读回新内容；mtime 更新", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, makeConfig("proj-agents", "规则项目"));
     const res = await putJson("/api/v1/project/agents", { content: "新规则：主角必须成长" });
     expect(res.status).toBe(200);
     const body = await res.json();
@@ -945,24 +932,13 @@ describe("GET/PUT /project/agents", () => {
     { name: "PUT 请求体 content 非字符串 → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: { content: 123 }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
     { name: "PUT 请求体 null → 400 VALIDATION_ERROR", method: "PUT", path: "/api/v1/project/agents", body: null, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
-    await openProject(dirs.make("proj-"));
+    await openProjectWith(dirs.make("proj-"), makeConfig("proj-agents", "规则项目"));
     await expectHttpError(app, row);
   });
 
 });
 
 describe("GET/PUT /project/prompts", () => {
-  async function openProject(dir: string, kind: "novel" | "practice" = "novel"): Promise<Hono> {
-    const config =
-      kind === "practice"
-        ? { ...makeConfig("proj-prompts-practice", "练习提示词"), kind, author_id: AUTHOR_IDS[0]! }
-        : makeConfig("proj-prompts", "提示词项目");
-    initProjectDir(dir, config);
-    const res = await postJson("/api/v1/project/open", { path: dir });
-    expect(res.status).toBe(200);
-    return app;
-  }
-
   it.each([
     { name: "无当前项目 → GET 409 NO_PROJECT_OPEN（提示词属于书）", method: "GET", path: "/api/v1/project/prompts", body: undefined, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
     { name: "无当前项目 → PUT 409 NO_PROJECT_OPEN（提示词属于书）", method: "PUT", path: "/api/v1/project/prompts", body: { enabled: true, prompts: { novel: "x" } }, status: 409, code: "NO_PROJECT_OPEN", message: null, fields: null },
@@ -972,7 +948,7 @@ describe("GET/PUT /project/prompts", () => {
 
   it("小说书：文件缺失 → missing + 三份适用键 + 四份内置原文 + 上限下发", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, promptsProjectConfig());
     const res = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     const data = (await res.json()).data;
@@ -987,7 +963,7 @@ describe("GET/PUT /project/prompts", () => {
 
   it("写入即落盘（version + enabled + prompts），响应回读归一后的覆盖项", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, promptsProjectConfig());
     const put = await putJson("/api/v1/project/prompts", { enabled: true, prompts: { novel: "  自定义小说  " } });
     expect(put.status).toBe(200);
     expect((await put.json()).data.prompts).toEqual({ novel: "自定义小说" });
@@ -1002,14 +978,14 @@ describe("GET/PUT /project/prompts", () => {
 
   it("越界键（小说书写 practice）→ 400 且不落盘；练习书反向同理，且 keys 只有一份", async () => {
     const dir = dirs.make("proj-");
-    await openProject(dir);
+    await openProjectWith(dir, promptsProjectConfig());
     const stray = await putJson("/api/v1/project/prompts", { enabled: true, prompts: { practice: "越界" } });
     expect(stray.status).toBe(400);
     expect((await stray.json()).error.code).toBe("VALIDATION_ERROR");
     expect(existsSync(join(dir, "prompts.json"))).toBe(false);
 
     const practiceDir = dirs.make("proj-");
-    const practiceApp = await openProject(practiceDir, "practice");
+    const practiceApp = await openProjectWith(practiceDir, promptsProjectConfig("practice"));
     const getPractice = await practiceApp.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
     expect((await getPractice.json()).data.keys).toEqual(["practice"]);
     const practiceStray = await putJson("/api/v1/project/prompts", { enabled: true, prompts: { novel: "越界" } });
@@ -1018,7 +994,7 @@ describe("GET/PUT /project/prompts", () => {
 
   it("超限 / 未知键 → 400 VALIDATION_ERROR，且不落盘", async () => {
     const dir = dirs.make("proj-");
-    await openProject(dir);
+    await openProjectWith(dir, promptsProjectConfig());
     const over = await putJson("/api/v1/project/prompts", { enabled: true, prompts: { novel: "a".repeat(MAX_PROMPT_OVERRIDE_CHARS + 1) } });
     expect(over.status).toBe(400);
     const unknown = await putJson("/api/v1/project/prompts", { enabled: true, prompts: { novel: "x", nope: "y" } });
@@ -1028,7 +1004,7 @@ describe("GET/PUT /project/prompts", () => {
 
   it("坏文件 → GET 报 invalid（整份忽略，不影响开书），保存即整份覆写修复", async () => {
     const dir = dirs.make("proj-");
-    const app = await openProject(dir);
+    const app = await openProjectWith(dir, promptsProjectConfig());
     writeFileSync(join(dir, "prompts.json"), "{ 不是 JSON", "utf8");
     const broken = await app.request("/api/v1/project/prompts", { headers: HOST_HEADERS });
     const brokenData = (await broken.json()).data;
@@ -1041,7 +1017,7 @@ describe("GET/PUT /project/prompts", () => {
 
   it("有在途对话 → 409 CHAT_BUSY（释放运行时会中止在途流）", async () => {
     const dir = dirs.make("proj-");
-    await openProject(dir);
+    await openProjectWith(dir, promptsProjectConfig());
     const chat = beginActiveChat(dir);
     try {
       const res = await putJson("/api/v1/project/prompts", { enabled: true, prompts: { novel: "不该写进去" } });
@@ -1298,9 +1274,7 @@ async function openSeededProject(
   } finally {
     closeDatabase(db);
   }
-  const res = await postJson("/api/v1/project/open", { path: dir });
-  expect(res.status).toBe(200);
-  return app;
+  return openExistingProject(dir);
 }
 
 describe("GET /project/export（zip 导出三文件）", () => {
@@ -1430,6 +1404,39 @@ describe("POST /project/import（zip 导入新书）", () => {
       dataDb: fileSha256(join(dir, "data.db")),
       backups: (existsSync(backupsDir) ? readdirSync(backupsDir).sort() : []).join(","),
     };
+  }
+
+  function seedImportPair(
+    targetDir: string,
+    spec: {
+      targetKind?: "novel" | "practice";
+      id: string;
+      targetName: string;
+      sourceKind?: "novel" | "practice";
+      sourceLanguage?: string;
+      sourceName?: string;
+    },
+  ): string {
+    initProjectDir(targetDir, {
+      ...makeConfig(spec.id, spec.targetName),
+      ...(spec.targetKind === undefined ? {} : { kind: spec.targetKind }),
+    });
+    const srcDir = dirs.make("proj-");
+    initProjectDir(srcDir, {
+      ...makeConfig(spec.id, spec.sourceName ?? spec.targetName),
+      ...(spec.sourceKind === undefined ? {} : { kind: spec.sourceKind }),
+      ...(spec.sourceLanguage === undefined ? {} : { language: spec.sourceLanguage }),
+    });
+    return srcDir;
+  }
+
+  async function expectKindMismatch(targetDir: string, srcDir: string, message: string): Promise<void> {
+    const before = diskState(targetDir);
+    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toEqual({ code: "KIND_MISMATCH", message });
+    expect(diskState(targetDir)).toEqual(before);
+    expect(readProjectFile(targetDir)?.language).toBe("zh");
   }
 
   it("roundtrip：导出 → import 新书名 → 200 + 三文件生成 + 打开新书数据完整（与源一致）", async () => {
@@ -1774,28 +1781,16 @@ describe("POST /project/import（zip 导入新书）", () => {
   it("id 命中未打开的书：包内 kind = novel ≠ 目标 practice/ → 400 KIND_MISMATCH（不写任何文件、不留快照）", async () => {
     const root = makeRoot();
     const practiceDir = join(root, "practice", "练习区");
-    initProjectDir(practiceDir, { ...makeConfig("proj-imp-practice", "练习区"), kind: "practice" });
-    const srcDir = dirs.make("proj-");
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-practice", "练习区"), kind: "novel", language: "en" });
-    const before = diskState(practiceDir);
+    const srcDir = seedImportPair(practiceDir, { targetKind: "practice", id: "proj-imp-practice", targetName: "练习区", sourceKind: "novel", sourceLanguage: "en" });
 
-    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toEqual({
-      code: "KIND_MISMATCH",
-      message: "备份包的工作区类型（小说）与当前工作区（文风练习）不符",
-    });
-    expect(diskState(practiceDir)).toEqual(before);
-    expect(readProjectFile(practiceDir)?.language).toBe("zh");
+    await expectKindMismatch(practiceDir, srcDir, "备份包的工作区类型（小说）与当前工作区（文风练习）不符");
     expect(existsSync(join(root, "books", "练习区"))).toBe(false);
   });
 
   it("id 命中未打开的书 + kind 相等（practice）→ 照旧覆盖恢复；kind 保持目标目录侧，改名/删除均可用", async () => {
     const root = makeRoot();
     const practiceDir = join(root, "practice", "练习区");
-    initProjectDir(practiceDir, { ...makeConfig("proj-imp-practice-eq", "练习区"), kind: "practice" });
-    const srcDir = dirs.make("proj-");
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-practice-eq", "练习区"), kind: "practice", language: "en" });
+    const srcDir = seedImportPair(practiceDir, { targetKind: "practice", id: "proj-imp-practice-eq", targetName: "练习区", sourceKind: "practice", sourceLanguage: "en" });
 
     const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
     expect(res.status).toBe(200);
@@ -1847,40 +1842,20 @@ describe("POST /project/import（zip 导入新书）", () => {
   it("旧包（缺 kind）id 命中未打开的练习工作区 → 400 KIND_MISMATCH（缺字段即小说包）", async () => {
     const root = makeRoot();
     const practiceDir = join(root, "practice", "旧包练习区");
-    initProjectDir(practiceDir, { ...makeConfig("proj-imp-legacy-practice", "旧包练习区"), kind: "practice" });
-    const srcDir = dirs.make("proj-");
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-legacy-practice", "旧包练习区"), language: "en" });
+    const srcDir = seedImportPair(practiceDir, { targetKind: "practice", id: "proj-imp-legacy-practice", targetName: "旧包练习区", sourceLanguage: "en" });
     expect(readProjectFile(srcDir)?.kind).toBeUndefined();
-    const before = diskState(practiceDir);
 
-    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toEqual({
-      code: "KIND_MISMATCH",
-      message: "备份包的工作区类型（小说）与当前工作区（文风练习）不符",
-    });
-    expect(diskState(practiceDir)).toEqual(before);
-    expect(readProjectFile(practiceDir)?.language).toBe("zh");
+    await expectKindMismatch(practiceDir, srcDir, "备份包的工作区类型（小说）与当前工作区（文风练习）不符");
   });
 
   it("id 命中当前打开的书：包内 kind = practice ≠ 目录侧 novel → 400 KIND_MISMATCH（不写任何文件，连接与内存 config 不变）", async () => {
     const root = makeRoot();
     const bookDir = join(root, "books", "小说书");
-    initProjectDir(bookDir, { ...makeConfig("proj-imp-kind-books", "小说书"), kind: "novel" });
+    const srcDir = seedImportPair(bookDir, { targetKind: "novel", id: "proj-imp-kind-books", targetName: "小说书", sourceKind: "practice", sourceName: "别的名字", sourceLanguage: "en" });
     const openRes = await postJson("/api/v1/project/open", { path: bookDir });
     expect(openRes.status).toBe(200);
-    const srcDir = dirs.make("proj-");
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-kind-books", "别的名字"), kind: "practice", language: "en" });
-    const before = diskState(bookDir);
 
-    const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toEqual({
-      code: "KIND_MISMATCH",
-      message: "备份包的工作区类型（文风练习）与当前工作区（小说）不符",
-    });
-    expect(diskState(bookDir)).toEqual(before);
-    expect(readProjectFile(bookDir)?.language).toBe("zh");
+    await expectKindMismatch(bookDir, srcDir, "备份包的工作区类型（文风练习）与当前工作区（小说）不符");
     expect(getCurrentProject()?.root).toBe(bookDir);
     expect(getCurrentProject()?.db.open).toBe(true);
     expect(getCurrentProject()?.config.language).toBe("zh");
@@ -1890,12 +1865,10 @@ describe("POST /project/import（zip 导入新书）", () => {
   it("旧包（缺 kind）id 命中当前打开的小说书 → 覆盖恢复成功，盘上**补写** kind: \"novel\"", async () => {
     const root = makeRoot();
     const bookDir = join(root, "books", "旧包书");
-    initProjectDir(bookDir, makeConfig("proj-imp-legacy-novel", "旧包书"));
+    const srcDir = seedImportPair(bookDir, { id: "proj-imp-legacy-novel", targetName: "旧包书", sourceLanguage: "en" });
     expect(readProjectFile(bookDir)?.kind).toBeUndefined();
     const openRes = await postJson("/api/v1/project/open", { path: bookDir });
     expect(openRes.status).toBe(200);
-    const srcDir = dirs.make("proj-");
-    initProjectDir(srcDir, { ...makeConfig("proj-imp-legacy-novel", "旧包书"), language: "en" });
     expect(readProjectFile(srcDir)?.kind).toBeUndefined();
 
     const res = await postImport(importForm(bookZip(srcDir), "随便什么名"));
@@ -1934,17 +1907,9 @@ describe("POST /project/import（zip 导入新书）", () => {
 });
 
 describe("POST /project/rename（重命名当前书籍）", () => {
-  async function openBookInRoot(root: string, name: string, id = "proj-rn"): Promise<Hono> {
-    const dir = join(root, "books", name);
-    initProjectDir(dir, makeConfig(id, name));
-    const res = await postJson("/api/v1/project/open", { path: dir });
-    expect(res.status).toBe(200);
-    return app;
-  }
-
   it("成功：目录原子移动 + project.json name 更新 + 当前项目引用同步 + .backups/ 随目录携带", async () => {
     const root = makeRoot();
-    const app = await openBookInRoot(root, "旧名字");
+    const app = await openProjectWith(join(root, "books", "旧名字"), makeConfig("proj-rn", "旧名字"));
     const oldDir = join(root, "books", "旧名字");
     const bk = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
     expect(bk.status).toBe(200);
@@ -1977,7 +1942,7 @@ describe("POST /project/rename（重命名当前书籍）", () => {
 
   it("lastProject 跟随新目录：重命名后重启恢复指向新路径（不是已消失的旧目录）", async () => {
     const root = makeRoot();
-    await openBookInRoot(root, "旧名字");
+    await openProjectWith(join(root, "books", "旧名字"), makeConfig("proj-rn", "旧名字"));
     expect(readLastProject(root)).toBe(join(root, "books", "旧名字"));
 
     const res = await postJson("/api/v1/project/rename", { name: "新名字" });
@@ -1988,7 +1953,7 @@ describe("POST /project/rename（重命名当前书籍）", () => {
 
   it("目标目录已被其他书占用 → 409 PROJECT_ALREADY_EXISTS，当前书不动", async () => {
     const root = makeRoot();
-    await openBookInRoot(root, "旧名字");
+    await openProjectWith(join(root, "books", "旧名字"), makeConfig("proj-rn", "旧名字"));
     initProjectDir(join(root, "books", "新名字"), makeConfig("proj-other", "新名字"));
     const res = await postJson("/api/v1/project/rename", { name: "新名字" });
     expect(res.status).toBe(409);
@@ -2010,7 +1975,7 @@ describe("POST /project/rename（重命名当前书籍）", () => {
     { name: "校验：非法书名（纯空白）→ 400 VALIDATION_ERROR", method: "POST", path: "/api/v1/project/rename", body: { name: "  " }, status: 400, code: "VALIDATION_ERROR", message: null, fields: null },
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     const root = makeRoot();
-    await openBookInRoot(root, "旧名字");
+    await openProjectWith(join(root, "books", "旧名字"), makeConfig("proj-rn", "旧名字"));
     await expectHttpError(app, row);
   });
 
@@ -2022,7 +1987,7 @@ describe("POST /project/rename（重命名当前书籍）", () => {
 
   it("目录名未变（自身）→ 幂等成功，无副作用", async () => {
     const root = makeRoot();
-    await openBookInRoot(root, "旧名字");
+    await openProjectWith(join(root, "books", "旧名字"), makeConfig("proj-rn", "旧名字"));
     const res = await postJson("/api/v1/project/rename", { name: "旧名字" });
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual({ renamed: true, path: join(root, "books", "旧名字"), name: "旧名字" });
@@ -2066,16 +2031,10 @@ describe("POST /project/rename（重命名当前书籍）", () => {
 });
 
 describe("POST /project/backup/rename", () => {
-  async function openProject(dir: string): Promise<Hono> {
-    const res = await postJson("/api/v1/project/open", { path: dir });
-    expect(res.status).toBe(200);
-    return app;
-  }
-
   it("成功改名：manual 备份只改名称段（时间戳与 kind 保持）、文件确实改名、GET /backups 反映新名与 kind", async () => {
     const dir = dirs.make("proj-");
     initProjectDir(dir, makeConfig("proj-ren-ep", "端点改名"));
-    const app = await openProject(dir);
+    const app = await openExistingProject(dir);
     const bk = await postJson("/api/v1/project/backup", { name: "旧名" });
     expect(bk.status).toBe(200);
     const oldName = (await bk.json()).data.backup.fileName;
@@ -2108,7 +2067,7 @@ describe("POST /project/backup/rename", () => {
   ] satisfies HttpErrorCase[])("$name", async (row) => {
     const dir = dirs.make("proj-");
     initProjectDir(dir, makeConfig("proj-ren-badfn", "非法文件"));
-    await openProject(dir);
+    await openExistingProject(dir);
     await expectHttpError(app, row);
   });
 
@@ -2133,16 +2092,8 @@ describe("自动推送接线", () => {
     vi.mocked(mockAutoPushAfterManualBackup).mockReset().mockResolvedValue(undefined);
   });
 
-  async function openBook(id: string): Promise<Hono> {
-    const dir = dirs.make("proj-");
-    initProjectDir(dir, makeConfig(id, "推送接线"));
-    const res = await postJson("/api/v1/project/open", { path: dir });
-    expect(res.status).toBe(200);
-    return app;
-  }
-
   it("手动备份成功后触发一次自动推送（不改变 backup 响应）", async () => {
-    const app = await openBook("proj-ap1");
+    const app = await openProjectWith(dirs.make("proj-"), makeConfig("proj-ap1", "推送接线"));
     const res = await app.request("/api/v1/project/backup", { method: "POST", headers: HOST_HEADERS });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { success: boolean; data: { backup: { fileName: string } } };
@@ -2152,7 +2103,7 @@ describe("自动推送接线", () => {
   });
 
   it("关闭项目时触发一次自动推送；即使推送 reject，close 响应仍为 saved:true（不阻塞）", async () => {
-    const app = await openBook("proj-ap2");
+    const app = await openProjectWith(dirs.make("proj-"), makeConfig("proj-ap2", "推送接线"));
     vi.mocked(mockAutoPushOnClose).mockRejectedValue(new Error("云盘不可达（模拟）"));
     const res = await app.request("/api/v1/project/close", { method: "POST", headers: HOST_HEADERS });
     expect(res.status).toBe(200);

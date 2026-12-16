@@ -6,12 +6,11 @@ import { Hono } from "hono";
 import { zipSync, unzipSync } from "fflate";
 import { type OutlineFileTree, type ProjectFileConfig, parseBackupFileName } from "@whispering233/ai-editor-shared";
 import { AGENTS_FILE_NAME, closeDatabase, createEntity, createPracticePiece, createPracticeSample, DATA_DB_FILE_NAME, listPracticePieces, listPracticeSamples, openDatabase, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, readAgentsFile, readProjectFile, SCHEMA_VERSION, setUserVersion, writeAgentsFile, writeOutlineFile, writeProjectFile } from "@whispering233/ai-editor-db";
-import { errorHandler, HttpError } from "./middleware/error.js";
+import { HttpError } from "./middleware/error.js";
 import { defaultDeviceName } from "./device-name.js";
 import { initCloudState, writeCloudConfig } from "./cloud/state.js";
 import { closeProject, getCurrentProject, type ProjectContext } from "./project-context.js";
-import { openBareProject, projectCycle, standardOutline, tempDirs, writeTestProject, makeConfig, threeFileSha256 } from "./test-support/index.js";
-import { originCheckMiddleware } from "./origin-check.js";
+import { createTestApp, openBareProject, projectCycle, standardOutline, tempDirs, writeTestProject, makeConfig, threeFileSha256 } from "./test-support/index.js";
 import { projectRoutes } from "./routes/project.js";
 import { setProjectRoot } from "./workspace.js";
 import { beginActiveChat } from "./chat-runtime.js";
@@ -64,11 +63,7 @@ function makeTmpDir(): string {
 }
 
 function buildApp(): Hono {
-  const app = new Hono();
-  app.onError(errorHandler());
-  app.use("*", originCheckMiddleware());
-  app.route("/api/v1/project", projectRoutes);
-  return app;
+  return createTestApp({ path: "/api/v1/project", routes: projectRoutes });
 }
 
 function initProjectDir(dir: string, config: ProjectFileConfig, outline: OutlineFileTree = standardOutline()): void {
@@ -1201,12 +1196,6 @@ describe("sessions/ 纯本地目录", () => {
     expect(isAllowedBackupEntry("sessions/a/../../evil.jsonl")).toBe(false);
   });
 
-  it("白名单：AGENTS.md（可选条目）放行；其他项目根文件仍拒绝", () => {
-    expect(isAllowedBackupEntry(AGENTS_FILE_NAME)).toBe(true);
-    expect(isAllowedBackupEntry("agents.md")).toBe(false);
-    expect(isAllowedBackupEntry("AGENTS.md.bak")).toBe(false);
-  });
-
   it("validateBackupPackage：sessions/../ 穿越条目 → 400 未知条目拒绝", () => {
     const dir = makeProjectDir(makeConfig("proj-sess5", "坏包"));
     const zip = zipSync({
@@ -1219,114 +1208,110 @@ describe("sessions/ 纯本地目录", () => {
   });
 });
 
-describe("项目规则随包搬运（AGENTS.md）", () => {
-  it("createBackupZip：规则存在 → 4 条目（含规则内容）；不存在 → 3 条目", async () => {
-    const dir = makeProjectDir(makeConfig("proj-rule-pack", "规则打包"));
+const PROMPTS_FILE = "prompts.json";
+
+interface CarryFile {
+  name: string;
+  fileName: string;
+  projectId: string;
+  content: string;
+  variants: string[];
+  write: (dir: string, content: string) => void;
+  read: (dir: string) => string | null;
+}
+
+const CARRY_FILES: CarryFile[] = [
+  {
+    name: "AGENTS.md",
+    fileName: AGENTS_FILE_NAME,
+    projectId: "proj-rule-carry",
+    content: "规则正文",
+    variants: ["agents.md", "AGENTS.md.bak"],
+    write: (dir, content) => writeAgentsFile(dir, content),
+    read: (dir) => readAgentsFile(dir),
+  },
+  {
+    name: "prompts.json",
+    fileName: PROMPTS_FILE,
+    projectId: "proj-prompts-carry",
+    content: JSON.stringify({ version: 1, enabled: true, prompts: { novel: "书级覆盖" } }),
+    variants: ["prompts.json.bak", "Prompts.json"],
+    write: (dir, content) => writeFileSync(join(dir, PROMPTS_FILE), content),
+    read: (dir) => (existsSync(join(dir, PROMPTS_FILE)) ? readFileSync(join(dir, PROMPTS_FILE), "utf8") : null),
+  },
+];
+
+describe("项目根可选文件随包搬运（AGENTS.md / prompts.json）", () => {
+  it.each(CARRY_FILES)("createBackupZip：$name 存在 → 条目含内容；不存在 → 不含该条目", async ({ fileName, projectId, content, write }) => {
+    const dir = makeProjectDir(makeConfig(projectId, "随包打包"));
     const { project } = await openProject(dir);
 
-    expect(Object.keys(unzipSync(createBackupZip(project))).sort()).toEqual([DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, PROJECT_FILE_NAME].sort());
+    expect(Object.keys(unzipSync(createBackupZip(project))).sort()).toEqual(
+      [DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, PROJECT_FILE_NAME].sort(),
+    );
 
-    writeAgentsFile(dir, "规则正文");
+    write(dir, content);
     const entries = unzipSync(createBackupZip(project));
-    expect(Object.keys(entries).sort()).toEqual([AGENTS_FILE_NAME, DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, PROJECT_FILE_NAME].sort());
-    expect(new TextDecoder().decode(entries[AGENTS_FILE_NAME])).toBe("规则正文");
+    expect(Object.keys(entries).sort()).toEqual([DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, fileName].sort());
+    expect(new TextDecoder().decode(entries[fileName])).toBe(content);
   });
 
-  it("restore 旧包（包内无 AGENTS.md）→ 删除本机规则文件（严格镜像）", async () => {
-    const dir = makeProjectDir(makeConfig("proj-rule-old", "旧包无规则"));
-    writeAgentsFile(dir, "本机独有规则");
+  it.each(CARRY_FILES)("白名单：$name 放行；变体与大小写差异拒绝", ({ fileName, variants }) => {
+    expect(isAllowedBackupEntry(fileName)).toBe(true);
+    for (const variant of variants) {
+      expect(isAllowedBackupEntry(variant)).toBe(false);
+    }
+  });
+
+  it("validateBackupPackage：带可选文件（AGENTS.md / prompts.json）的包有效（不报未知条目）", () => {
+    for (const { fileName, projectId, content, write } of CARRY_FILES) {
+      const dir = makeProjectDir(makeConfig(projectId, "随包有效"));
+      write(dir, content);
+      const zip = zipSync({
+        [PROJECT_FILE_NAME]: readFileSync(join(dir, PROJECT_FILE_NAME)),
+        [OUTLINE_FILE_NAME]: readFileSync(join(dir, OUTLINE_FILE_NAME)),
+        [DATA_DB_FILE_NAME]: readFileSync(join(dir, DATA_DB_FILE_NAME)),
+        [fileName]: readFileSync(join(dir, fileName)),
+      });
+      expect(validateBackupPackage(zip).kind).toBe("novel");
+    }
+  });
+
+  const mirrorCases: Array<{ name: string; local: string | null; pkg: string | null; expected: string | null }> = [
+    { name: "restore 旧包（包内无 AGENTS.md）→ 删除本机规则文件（严格镜像）", local: "本机独有规则", pkg: null, expected: null },
+    { name: "restore 含规则的包 → 项目规则被覆盖为包内版本", local: "本机旧规则", pkg: "包内规则\n", expected: "包内规则\n" },
+    { name: "包内无规则且本机也无规则（ENOENT 容忍）→ 恢复不报错", local: null, pkg: null, expected: null },
+  ];
+
+  it.each(mirrorCases)("$name", async ({ local, pkg, expected }) => {
+    const dir = makeProjectDir(makeConfig("proj-rule-mirror", "规则镜像"));
+    if (local !== null) writeAgentsFile(dir, local);
     const { app } = await openProject(dir);
     const fileName = fakeBackupName(11);
     mkdirSync(join(dir, BACKUPS_DIR_NAME), { recursive: true });
-    writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir));
-
-    const res = await restoreBackup(app, fileName);
-
-    expect(res.status).toBe(200);
-    expect(readAgentsFile(dir)).toBeNull();
-  });
-
-  it("restore 含规则的包 → 项目规则被覆盖为包内版本（无规则包不涉本机时也不报错）", async () => {
-    const src = makeTmpDir();
-    initProjectDir(src, makeConfig("proj-rule-new", "源书"));
-    writeAgentsFile(src, "包内规则\n");
-    const dst = makeTmpDir();
-    initProjectDir(dst, makeConfig("proj-rule-new", "目标书"));
-    writeAgentsFile(dst, "本机旧规则");
-    const { app } = await openProject(dst);
-    const fileName = fakeBackupName(12);
-    mkdirSync(join(dst, BACKUPS_DIR_NAME), { recursive: true });
     writeFileSync(
-      join(dst, BACKUPS_DIR_NAME, fileName),
+      join(dir, BACKUPS_DIR_NAME, fileName),
       zipSync({
-        [PROJECT_FILE_NAME]: readFileSync(join(src, PROJECT_FILE_NAME)),
-        [OUTLINE_FILE_NAME]: readFileSync(join(src, OUTLINE_FILE_NAME)),
-        [DATA_DB_FILE_NAME]: readFileSync(join(src, DATA_DB_FILE_NAME)),
-        [AGENTS_FILE_NAME]: readFileSync(join(src, AGENTS_FILE_NAME)),
+        [PROJECT_FILE_NAME]: readFileSync(join(dir, PROJECT_FILE_NAME)),
+        [OUTLINE_FILE_NAME]: readFileSync(join(dir, OUTLINE_FILE_NAME)),
+        [DATA_DB_FILE_NAME]: readFileSync(join(dir, DATA_DB_FILE_NAME)),
+        ...(pkg === null ? {} : { [AGENTS_FILE_NAME]: new TextEncoder().encode(pkg) }),
       }),
     );
 
     const res = await restoreBackup(app, fileName);
 
     expect(res.status).toBe(200);
-    expect(readAgentsFile(dst)).toBe("包内规则\n");
-  });
-
-  it("包内无规则且本机也无规则（ENOENT 容忍）→ 恢复不报错", async () => {
-    const dir = makeProjectDir(makeConfig("proj-rule-none", "双方无规则"));
-    const { app } = await openProject(dir);
-    const fileName = fakeBackupName(13);
-    mkdirSync(join(dir, BACKUPS_DIR_NAME), { recursive: true });
-    writeFileSync(join(dir, BACKUPS_DIR_NAME, fileName), bookZipBytes(dir));
-
-    const res = await restoreBackup(app, fileName);
-
-    expect(res.status).toBe(200);
-    expect(readAgentsFile(dir)).toBeNull();
-  });
-});
-
-describe("书级提示词随包搬运（prompts.json）", () => {
-  const PROMPTS = "prompts.json";
-
-  it("createBackupZip：存在 → 条目含提示词内容；不存在 → 不含该条目", async () => {
-    const dir = makeProjectDir(makeConfig("proj-prompts-pack", "提示词打包"));
-    const { project } = await openProject(dir);
-
-    expect(Object.keys(unzipSync(createBackupZip(project)))).not.toContain(PROMPTS);
-
-    writeFileSync(join(dir, PROMPTS), JSON.stringify({ version: 1, enabled: true, prompts: { novel: "书级覆盖" } }));
-    const entries = unzipSync(createBackupZip(project));
-    expect(Object.keys(entries).sort()).toEqual(
-      [DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, PROJECT_FILE_NAME, PROMPTS].sort(),
-    );
-    expect(new TextDecoder().decode(entries[PROMPTS])).toContain("书级覆盖");
-  });
-
-  it("白名单：prompts.json 放行，变体与大小写差异拒绝", () => {
-    expect(isAllowedBackupEntry(PROMPTS)).toBe(true);
-    expect(isAllowedBackupEntry("prompts.json.bak")).toBe(false);
-    expect(isAllowedBackupEntry("Prompts.json")).toBe(false);
-  });
-
-  it("validateBackupPackage：带 prompts.json 的包有效（不报未知条目）", () => {
-    const dir = makeProjectDir(makeConfig("proj-prompts-valid", "带提示词包"));
-    const zip = zipSync({
-      [PROJECT_FILE_NAME]: readFileSync(join(dir, PROJECT_FILE_NAME)),
-      [OUTLINE_FILE_NAME]: readFileSync(join(dir, OUTLINE_FILE_NAME)),
-      [DATA_DB_FILE_NAME]: readFileSync(join(dir, DATA_DB_FILE_NAME)),
-      [PROMPTS]: new TextEncoder().encode(JSON.stringify({ prompts: { novel: "x" } })),
-    });
-    expect(validateBackupPackage(zip).kind).toBe("novel");
+    expect(readAgentsFile(dir)).toBe(expected);
   });
 
   it("restore：包内有 → 覆盖本机；包内无 → 删除本机（严格镜像）", async () => {
     const src = makeTmpDir();
     initProjectDir(src, makeConfig("proj-prompts-mirror", "源"));
-    writeFileSync(join(src, PROMPTS), JSON.stringify({ version: 1, enabled: true, prompts: { novel: "包内提示词" } }));
+    writeFileSync(join(src, PROMPTS_FILE), JSON.stringify({ version: 1, enabled: true, prompts: { novel: "包内提示词" } }));
     const dst = makeTmpDir();
     initProjectDir(dst, makeConfig("proj-prompts-mirror", "目标"));
-    writeFileSync(join(dst, PROMPTS), JSON.stringify({ version: 1, enabled: true, prompts: { novel: "本机旧" } }));
+    writeFileSync(join(dst, PROMPTS_FILE), JSON.stringify({ version: 1, enabled: true, prompts: { novel: "本机旧" } }));
     const { app } = await openProject(dst);
 
     const withPrompts = fakeBackupName(21);
@@ -1337,18 +1322,18 @@ describe("书级提示词随包搬运（prompts.json）", () => {
         [PROJECT_FILE_NAME]: readFileSync(join(src, PROJECT_FILE_NAME)),
         [OUTLINE_FILE_NAME]: readFileSync(join(src, OUTLINE_FILE_NAME)),
         [DATA_DB_FILE_NAME]: readFileSync(join(src, DATA_DB_FILE_NAME)),
-        [PROMPTS]: readFileSync(join(src, PROMPTS)),
+        [PROMPTS_FILE]: readFileSync(join(src, PROMPTS_FILE)),
       }),
     );
     const restored = await restoreBackup(app, withPrompts);
     expect(restored.status).toBe(200);
-    expect(JSON.parse(readFileSync(join(dst, PROMPTS), "utf8")).prompts).toEqual({ novel: "包内提示词" });
+    expect(JSON.parse(readFileSync(join(dst, PROMPTS_FILE), "utf8")).prompts).toEqual({ novel: "包内提示词" });
 
     const noPrompts = fakeBackupName(22);
     writeFileSync(join(dst, BACKUPS_DIR_NAME, noPrompts), bookZipBytes(dst));
     const restoredOld = await restoreBackup(app, noPrompts);
     expect(restoredOld.status).toBe(200);
-    expect(existsSync(join(dst, PROMPTS))).toBe(false);
+    expect(existsSync(join(dst, PROMPTS_FILE))).toBe(false);
   });
 
   it("有在途对话 → 409 CHAT_BUSY（覆盖会消费运行时，不许静默掐断一轮回复）", async () => {

@@ -1,20 +1,13 @@
-import { mkdtempSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { fauxAssistantMessage, fauxText, type TranscriptContext } from "@earendil-works/pi-ai";
 
 import { createProjectRuntime, defaultProposalStore, openProjectSessionManager, type Proposal, type ProjectRuntime } from "@whispering233/ai-editor-agent";
 import type { Db } from "@whispering233/ai-editor-db";
 import { acquireProjectRuntime, beginActiveChat, beginActiveStream, disposeProjectRuntime, hasActiveChat, hasActiveStream, type ChatProjectTarget, type RuntimeFactory } from "./chat-runtime.js";
-import { createFauxEnv, tempDirs, waitFor, type FauxEnv } from "./test-support/index.js";
+import { createFauxEnv, sandboxHome, tempDirs, waitFor, type FauxEnv } from "./test-support/index.js";
 
-beforeAll(() => {
-  const home = mkdtempSync(join(tmpdir(), "ai-editor-chat-runtime-home-"));
-  process.env.HOME = home;
-  process.env.USERPROFILE = home;
-  expect(homedir()).toBe(home);
-});
+sandboxHome();
 
 type StubRuntime = ProjectRuntime & { disposed: boolean };
 

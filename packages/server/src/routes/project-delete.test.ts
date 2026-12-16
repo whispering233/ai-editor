@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readProjectFile } from "@whispering233/ai-editor-db";
@@ -6,7 +6,7 @@ import { getCurrentProject } from "../project-context.js";
 import { initCloudState, readBookState, writeBookState } from "../cloud/state.js";
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
-import { configureCloud, createTestApp, HOST_HEADERS, parentOf, projectCycle, tempDirs, trySymlink, WORK_PATH } from "../test-support/index.js";
+import { configureCloud, createTestApp, HOST_HEADERS, projectCycle, stubStoreDav, tempDirs, trySymlink } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { setProjectRoot } from "../workspace.js";
 
@@ -68,112 +68,6 @@ function bookId(dir: string): string {
 
 const EXISTING_BACKUP = "20260801-100000000-手动-测试机-人物0-设定0-章0.zip";
 
-interface DavCall {
-  method: string;
-  path: string;
-  localDirExists: boolean;
-  backupCount: number;
-  depth?: string;
-}
-
-interface FakeDav {
-  dirs: Set<string>;
-  files: Map<string, Uint8Array>;
-  calls: DavCall[];
-  failPut: boolean;
-  failDelete: boolean;
-  spy: ReturnType<typeof vi.fn>;
-}
-
-function stubDav(localBookDir: string): FakeDav {
-  const dav: FakeDav = { dirs: new Set([""]), files: new Map(), calls: [], failPut: false, failDelete: false, spy: vi.fn() };
-  const relOf = (input: string): string => {
-    const pathname = new URL(input).pathname;
-    const rest = pathname.startsWith(WORK_PATH) ? pathname.slice(WORK_PATH.length) : pathname;
-    return rest
-      .split("/")
-      .filter((s) => s !== "")
-      .map((s) => decodeURIComponent(s))
-      .join("/");
-  };
-  const hrefOf = (rel: string, isDir: boolean): string => {
-    const encoded = rel
-      .split("/")
-      .filter((s) => s !== "")
-      .map(encodeURIComponent)
-      .join("/");
-    return encoded === "" ? `${WORK_PATH}/` : `${WORK_PATH}/${encoded}${isDir ? "/" : ""}`;
-  };
-  const entryXml = (rel: string, isDir: boolean, size: number): string =>
-    `<d:response><d:href>${hrefOf(rel, isDir)}</d:href><d:propstat><d:prop><d:resourcetype>${
-      isDir ? "<d:collection/>" : ""
-    }</d:resourcetype>${
-      isDir ? "" : `<d:getcontentlength>${size}</d:getcontentlength>`
-    }</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`;
-
-  dav.spy.mockImplementation((input: unknown, init?: RequestInit) => {
-    const method = String(init?.method ?? "GET");
-    const rel = relOf(String(input));
-    const headers = (init?.headers ?? {}) as Record<string, string>;
-    let backupCount = 0;
-    try {
-      backupCount = readdirSync(join(localBookDir, ".backups")).length;
-    } catch {
-      backupCount = 0;
-    }
-    dav.calls.push({
-      method,
-      path: rel,
-      localDirExists: existsSync(localBookDir),
-      backupCount,
-      ...(headers.Depth !== undefined ? { depth: headers.Depth } : {}),
-    });
-
-    switch (method) {
-      case "PROPFIND": {
-        if (rel !== "" && !dav.dirs.has(rel)) return Promise.resolve(new Response(null, { status: 404 }));
-        const dirs = [...dav.dirs].filter((d) => d !== rel && parentOf(d) === rel);
-        const files = [...dav.files.entries()].filter(([f]) => parentOf(f) === rel);
-        const xml = `<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">${entryXml(rel, true, 0)}${dirs
-          .map((d) => entryXml(d, true, 0))
-          .join("")}${files.map(([f, bytes]) => entryXml(f, false, bytes.length)).join("")}</d:multistatus>`;
-        return Promise.resolve(new Response(xml, { status: 207 }));
-      }
-      case "MKCOL": {
-        if (dav.dirs.has(rel)) return Promise.resolve(new Response(null, { status: 405 }));
-        dav.dirs.add(rel);
-        return Promise.resolve(new Response(null, { status: 201 }));
-      }
-      case "PUT": {
-        if (dav.failPut) return Promise.resolve(new Response(null, { status: 403 }));
-        dav.files.set(rel, new Uint8Array(init?.body as Uint8Array));
-        return Promise.resolve(new Response(null, { status: 201 }));
-      }
-      case "MOVE": {
-        const bytes = dav.files.get(rel);
-        if (bytes === undefined) return Promise.resolve(new Response(null, { status: 404 }));
-        dav.files.delete(rel);
-        dav.files.set(relOf(headers.Destination ?? ""), bytes);
-        return Promise.resolve(new Response(null, { status: 201 }));
-      }
-      case "DELETE": {
-        if (dav.failDelete) return Promise.resolve(new Response(null, { status: 403 }));
-        if (dav.files.delete(rel)) return Promise.resolve(new Response(null, { status: 204 }));
-        if (dav.dirs.delete(rel)) {
-          for (const key of [...dav.files.keys()]) if (key.startsWith(`${rel}/`)) dav.files.delete(key);
-          for (const key of [...dav.dirs]) if (key.startsWith(`${rel}/`)) dav.dirs.delete(key);
-          return Promise.resolve(new Response(null, { status: 204 }));
-        }
-        return Promise.resolve(new Response(null, { status: 404 }));
-      }
-      default:
-        return Promise.resolve(new Response(null, { status: 405 }));
-    }
-  });
-  vi.stubGlobal("fetch", dav.spy);
-  return dav;
-}
-
 beforeEach(() => {
   root = tempDirs().make("ai-editor-project-delete-");
   setProjectRoot(root);
@@ -222,7 +116,7 @@ describe("POST /project/delete —— 云端前置推送", () => {
     const id = bookId(dir);
     const dirName = `待删-${id}`;
     writeBookState(id, { dirName });
-    const dav = stubDav(dir);
+    const dav = stubStoreDav({ localBookDir: dir });
 
     const res = await request("/api/v1/project/delete", { path: dir });
     const data = await responseData<{ deleted: true; path: string; pushed: { fileName: string } }>(res);
@@ -245,7 +139,7 @@ describe("POST /project/delete —— 云端前置推送", () => {
     configureCloud();
     const id = bookId(dir);
     writeBookState(id, { dirName: `推送失败-${id}` });
-    const dav = stubDav(dir);
+    const dav = stubStoreDav({ localBookDir: dir });
     dav.failPut = true;
 
     const blocked = await request("/api/v1/project/delete", { path: dir });
@@ -273,7 +167,7 @@ describe("POST /project/delete —— 当前书收尾", () => {
     const id = bookId(dir);
     configureCloud();
     writeBookState(id, { dirName: `当前书-${id}` });
-    const dav = stubDav(dir);
+    const dav = stubStoreDav({ localBookDir: dir });
 
     const res = await request("/api/v1/project/delete", { path: dir });
     const data = await responseData<{ pushed?: { fileName: string } }>(res);
@@ -295,7 +189,7 @@ describe("POST /project/delete —— 当前书收尾", () => {
     expect((await openBook(dirA)).status).toBe(200);
     const projectA = getCurrentProject();
     if (projectA === null) throw new Error("open 后应有当前项目");
-    const dirBSpy = stubDav(dirB).spy;
+    const dirBSpy = stubStoreDav({ localBookDir: dirB }).spy;
 
     const res = await request("/api/v1/project/delete", { path: dirB });
 
@@ -346,7 +240,7 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     const id = bookId(dir);
     const dirName = `删云端-${id}`;
     writeBookState(id, { dirName, lastPushedFileName: EXISTING_BACKUP });
-    const dav = stubDav(dir);
+    const dav = stubStoreDav({ localBookDir: dir });
     dav.dirs.add(dirName);
     dav.files.set(`${dirName}/${EXISTING_BACKUP}`, new Uint8Array([1]));
 
@@ -371,7 +265,7 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     const id = bookId(dir);
     const dirName = `云端删不掉-${id}`;
     writeBookState(id, { dirName, lastPushedFileName: EXISTING_BACKUP });
-    const dav = stubDav(dir);
+    const dav = stubStoreDav({ localBookDir: dir });
     dav.dirs.add(dirName);
     dav.files.set(`${dirName}/${EXISTING_BACKUP}`, new Uint8Array([1]));
     dav.failDelete = true;
@@ -392,7 +286,7 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     configureCloud();
     const id = bookId(dir);
     writeBookState(id, {});
-    const dav = stubDav(dir);
+    const dav = stubStoreDav({ localBookDir: dir });
 
     const res = await request("/api/v1/project/delete", { path: dir, delete_remote: true });
     const data = await responseData<{ remoteDeleted?: true; remoteError?: { code: string } }>(res);
@@ -418,7 +312,7 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
     writeBookState(idA, stateA);
     const dirNameB = `删掉的书-${idB}`;
     writeBookState(idB, { dirName: dirNameB, lastPushedFileName: EXISTING_BACKUP });
-    const dav = stubDav(dirB);
+    const dav = stubStoreDav({ localBookDir: dirB });
     dav.dirs.add(dirNameB);
     dav.files.set(`${dirNameB}/${EXISTING_BACKUP}`, new Uint8Array([1]));
 

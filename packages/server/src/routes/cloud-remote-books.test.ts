@@ -21,7 +21,7 @@ import { initCloudState, readBookState } from "../cloud/state.js";
 import { cloudRoutes } from "./cloud.js";
 import { projectRoutes } from "./project.js";
 import { setProjectRoot } from "../workspace.js";
-import { configureCloud, createTestApp, HOST_HEADERS, JSON_HEADERS, parentOf, projectCycle, tempDirs, WORK_PATH } from "../test-support/index.js";
+import { configureCloud, createTestApp, HOST_HEADERS, JSON_HEADERS, projectCycle, stubStoreDav, tempDirs, type StoreDav } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 const T0 = "2026-08-01T10:00:00Z";
 const DEVICE = "测试机";
@@ -52,95 +52,15 @@ async function responseData<T>(res: Response): Promise<T> {
   return ((await res.json()) as { data: T }).data;
 }
 
-interface DavCall {
-  method: string;
-  path: string;
-}
 
-interface FakeDav {
-  dirs: Set<string>;
-  files: Map<string, Uint8Array>;
-  calls: DavCall[];
-  spy: ReturnType<typeof vi.fn>;
-}
-
-function stubDav(workingRoot = true): FakeDav {
-  const dav: FakeDav = { dirs: new Set(workingRoot ? [""] : []), files: new Map(), calls: [], spy: vi.fn() };
-  const relOf = (input: string): string => {
-    const pathname = new URL(input).pathname;
-    const rest = pathname.startsWith(WORK_PATH) ? pathname.slice(WORK_PATH.length) : pathname;
-    return rest
-      .split("/")
-      .filter((s) => s !== "")
-      .map((s) => decodeURIComponent(s))
-      .join("/");
-  };
-  const hrefOf = (rel: string, isDir: boolean): string => {
-    const encoded = rel
-      .split("/")
-      .filter((s) => s !== "")
-      .map(encodeURIComponent)
-      .join("/");
-    return encoded === "" ? `${WORK_PATH}/` : `${WORK_PATH}/${encoded}${isDir ? "/" : ""}`;
-  };
-  const entryXml = (rel: string, isDir: boolean, size: number): string =>
-    `<d:response><d:href>${hrefOf(rel, isDir)}</d:href><d:propstat><d:prop><d:resourcetype>${
-      isDir ? "<d:collection/>" : ""
-    }</d:resourcetype>${
-      isDir ? "" : `<d:getcontentlength>${size}</d:getcontentlength>`
-    }</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`;
-
-  dav.spy.mockImplementation((input: unknown, init?: RequestInit) => {
-    const method = String(init?.method ?? "GET");
-    const rel = relOf(String(input));
-    dav.calls.push({ method, path: rel });
-
-    switch (method) {
-      case "PROPFIND": {
-        if (!dav.dirs.has(rel)) return Promise.resolve(new Response(null, { status: 404 }));
-        const dirs = [...dav.dirs].filter((d) => d !== rel && parentOf(d) === rel);
-        const files = [...dav.files.entries()].filter(([f]) => parentOf(f) === rel);
-        const xml = `<?xml version="1.0" encoding="utf-8"?><d:multistatus xmlns:d="DAV:">${entryXml(rel, true, 0)}${dirs
-          .map((d) => entryXml(d, true, 0))
-          .join("")}${files.map(([f, bytes]) => entryXml(f, false, bytes.length)).join("")}</d:multistatus>`;
-        return Promise.resolve(new Response(xml, { status: 207 }));
-      }
-      case "MKCOL": {
-        if (dav.dirs.has(rel)) return Promise.resolve(new Response(null, { status: 405 }));
-        dav.dirs.add(rel);
-        return Promise.resolve(new Response(null, { status: 201 }));
-      }
-      case "PUT": {
-        dav.files.set(rel, new Uint8Array(init?.body as Uint8Array));
-        return Promise.resolve(new Response(null, { status: 201 }));
-      }
-      case "GET": {
-        const bytes = dav.files.get(rel);
-        return Promise.resolve(
-          bytes === undefined ? new Response(null, { status: 404 }) : new Response(bytes, { status: 200 }),
-        );
-      }
-      case "DELETE": {
-        if (dav.files.delete(rel)) return Promise.resolve(new Response(null, { status: 204 }));
-        dav.dirs.delete(rel);
-        return Promise.resolve(new Response(null, { status: 204 }));
-      }
-      default:
-        return Promise.resolve(new Response(null, { status: 405 }));
-    }
-  });
-  vi.stubGlobal("fetch", dav.spy);
-  return dav;
-}
-
-function seedCloudBook(dav: FakeDav, dirName: string, files: Array<{ fileName: string; bytes: Uint8Array }>): void {
+function seedCloudBook(dav: StoreDav, dirName: string, files: Array<{ fileName: string; bytes: Uint8Array }>): void {
   dav.dirs.add(dirName);
   for (const file of files) {
     dav.files.set(`${dirName}/${file.fileName}`, file.bytes);
   }
 }
 
-function seedForeignFile(dav: FakeDav, dirName: string, name: string): void {
+function seedForeignFile(dav: StoreDav, dirName: string, name: string): void {
   dav.files.set(`${dirName}/${name}`, new TextEncoder().encode("foreign"));
 }
 
@@ -214,7 +134,7 @@ afterEach(() => {
 
 describe("GET /api/v1/cloud/remote-books", () => {
   it("未配置云盘 → 409 CLOUD_NOT_CONFIGURED，零请求", async () => {
-    const dav = stubDav();
+    const dav = stubStoreDav();
 
     const res = await request("/api/v1/cloud/remote-books", "GET");
 
@@ -225,7 +145,8 @@ describe("GET /api/v1/cloud/remote-books", () => {
 
   it("工作根不存在 → {books: []}，且**零写请求**（GET 不 MKCOL、不落任何文件）", async () => {
     configureCloud();
-    const dav = stubDav(false);
+    const dav = stubStoreDav();
+    dav.dirs.delete("");
 
     const res = await request("/api/v1/cloud/remote-books", "GET");
 
@@ -238,7 +159,7 @@ describe("GET /api/v1/cloud/remote-books", () => {
 
   it("多目录：解析书名/projectId、localExists 命中与不命中、无法解析 id 的目录与无备份目录也列出", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalBook("本机书");
     const foreign = generateProjectId();
     const zip = makeBackupZip(local.dir);
@@ -277,7 +198,7 @@ describe("GET /api/v1/cloud/remote-books", () => {
 
   it("备份按时间倒序、head = [0]；请求量 = 1（工作根）+ 书目录数", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const id = generateProjectId();
     const dirName = `多份-${id}`;
     const zip = makeBackupZip(makeLocalBook("多份").dir);
@@ -311,7 +232,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("正常导入：新书出现 + id 沿用 + name 归一为目录名 + 该 zip 原样落 .backups/ + 不自动打开", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalBook("云端来的书");
     const zip = makeBackupZip(local.dir);
     const dirName = `云端来的书-${local.id}`;
@@ -346,7 +267,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("导入后打开该书立刻查状态 → synced（写同步状态才有的结果）", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalBook("刚拉下的书");
     const zip = makeBackupZip(local.dir);
     const dirName = `刚拉下的书-${local.id}`;
@@ -367,7 +288,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("回退命名目录（ai-editor-<id>）→ 书名回退包内 project.json 的名字", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalBook("原名很长的书");
     const zip = makeBackupZip(local.dir);
     seedCloudBook(dav, `ai-editor-${local.id}`, [zip]);
@@ -382,7 +303,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("指定份（非 head）→ 导入那份；state 记「导入的份 + 云端 head + 当时云端集合」", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalBook("指定份的书");
     const zip = makeBackupZip(local.dir);
     const dirName = `指定份的书-${local.id}`;
@@ -411,7 +332,7 @@ describe("POST /api/v1/cloud/import-book", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2020-01-01T00:00:00Z"));
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalBook("基准书");
     writeAgentsFile(local.dir, "导入带来的规则");
     const zip = makeBackupZip(local.dir);
@@ -434,7 +355,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("目录名解析出的 id 与包内 id 不符 → 400 VALIDATION_ERROR，零残留（防把书写进别人的云端目录）", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalBook("包内书");
     const zip = makeBackupZip(local.dir);
     const otherId = generateProjectId();
@@ -456,7 +377,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("目录名解析不出 id（用户手工命名）→ 仍可导入（无 id 声明，不算冲突）", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalBook("手工目录里的书");
     const zip = makeBackupZip(local.dir);
     const dirName = "我手工建的目录";
@@ -472,7 +393,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("本机已有同名但不同 id 的书 → 目录去重；同 id 再导一次 → 409 PROJECT_ALREADY_EXISTS", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     makeLocalBook("重名书");
     const local = makeLocalBook("云里的重名书");
     const zip = makeBackupZip(local.dir);
@@ -495,7 +416,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("包内 kind = practice → 落 practice/<名>/（kind 取自包内 project.json）；同 id 在 practice/ 下也算「本机已有」", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalPractice("云里的练习区");
     const zip = makeBackupZip(local.dir);
     const dirName = `云里的练习区-${local.id}`;
@@ -522,7 +443,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("目录不存在 / 指定的份不存在 → 404 CLOUD_FILE_NOT_FOUND", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const local = makeLocalBook("不存在");
     const zip = makeBackupZip(local.dir);
     const dirName = `不存在-${local.id}`;
@@ -543,7 +464,7 @@ describe("POST /api/v1/cloud/import-book", () => {
 
   it("dirName 含路径分隔符或 `..`、fileName 不在白名单 → 400 VALIDATION_ERROR", async () => {
     configureCloud();
-    const dav = stubDav();
+    const dav = stubStoreDav();
     const id = generateProjectId();
 
     const rows: HttpErrorCase[] = [`../${id}`, `a/${id}`, "a\\b", "..", ".", ""]

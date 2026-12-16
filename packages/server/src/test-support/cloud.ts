@@ -20,7 +20,7 @@ export interface FakeDav {
   moveFailure: ((rel: string, destination: string) => boolean) | null;
 }
 
-function relOfUrl(base: string, input: string): string {
+export function relOfUrl(base: string, input: string): string {
   const pathname = new URL(input).pathname;
   const basePath = `${new URL(base).pathname.replace(/\/+$/, "")}/ai-editor`;
   const rest = pathname.startsWith(basePath) ? pathname.slice(basePath.length) : pathname;
@@ -31,7 +31,7 @@ function relOfUrl(base: string, input: string): string {
     .join("/");
 }
 
-function hrefOf(base: string, rel: string, isDir: boolean): string {
+export function hrefOf(base: string, rel: string, isDir: boolean): string {
   const basePath = new URL(base).pathname.replace(/\/+$/, "");
   const encoded = rel
     .split("/")
@@ -145,7 +145,7 @@ export function stubFakeDav(base: string): FakeDav {
   return dav;
 }
 
-const DAV_BASE = "https://dav.example.com/dav";
+export const DAV_BASE = "https://dav.example.com/dav";
 
 export const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
 

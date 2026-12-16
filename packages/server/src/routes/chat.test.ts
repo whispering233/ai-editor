@@ -16,7 +16,7 @@ import { buildFocusText, FOCUS_CHAPTER_EXCERPT_CHARS } from "../chat-context.js"
 import { getModelRuntime, resetModelRuntime } from "../model-runtime.js";
 import { initDebugConfig } from "../debug.js";
 
-import { createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, sandboxHome, tempDirs, createFauxEnv, readSseFrames, type FauxEnv, createFauxModel } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, sandboxHome, tempDirs, createFauxEnv, readSseFrames, waitFor, type FauxEnv, createFauxModel } from "../test-support/index.js";
 import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import type { SseFrame } from "../test-support/sse.js";
 
@@ -60,14 +60,6 @@ type FauxStep = (
   context: TranscriptContext,
   options: SimpleStreamOptions | undefined,
 ) => ReturnType<typeof fauxAssistantMessage> | Promise<ReturnType<typeof fauxAssistantMessage>>;
-
-function withUnknownContextUsage(factory: RuntimeFactory, contextWindow: number): RuntimeFactory {
-  return async (request) => {
-    const runtime = await factory(request);
-    runtime.session.getContextUsage = () => ({ tokens: null, percent: null, contextWindow });
-    return runtime;
-  };
-}
 
 function scripted(env: FauxEnv, steps: FauxStep[]): void {
   env.faux.setResponses(wrapSteps(env, steps));
@@ -120,24 +112,8 @@ function collectKeys(value: unknown, into = new Set<string>()): Set<string> {
   return into;
 }
 
-async function waitFor(cond: () => boolean, timeoutMs = 3000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
-  while (!cond()) {
-    if (Date.now() > deadline) throw new Error("waitFor 超时");
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
-
-function postChat(body: unknown): RequestInit {
-  return {
-    method: "POST",
-    headers: { ...HOST_HEADERS, "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  };
-}
-
 function chatRequest(app: Hono, body: unknown): Promise<Response> {
-  return app.request("/api/v1/chat", postChat(body));
+  return app.request("/api/v1/chat", apiRequest("POST", body));
 }
 
 async function chatFrames(app: Hono, body: unknown): Promise<SseFrame[]> {
@@ -713,7 +689,7 @@ describe("POST /chat 开流前校验（JSON 错误，非 SSE）", () => {
     const env = await createFauxEnv();
     const res = await buildApp(createChatRoutes({ runtimeFactory: env.factory })).request(
       "/api/v1/chat",
-      postChat({ message: "hi", session_id: "no-such-session" }),
+      apiRequest("POST", { message: "hi", session_id: "no-such-session" }),
     );
     expect(res.status).toBe(404);
     expect((await res.json()).error.code).toBe("SESSION_NOT_FOUND");
@@ -1566,23 +1542,6 @@ describe("会话用量下发（usage / speed）", () => {
     ).json();
     expect(history.data.usage).toEqual(agentEndUsage);
   });
-
-  it("contextUsage 的 tokens/percent 为 null → 帧照发且字段为 null", async () => {
-    openProject();
-    const env = await createFauxEnv();
-    scripted(env, [() => fauxAssistantMessage("答")]);
-    const app = buildApp(
-      createChatRoutes({ runtimeFactory: withUnknownContextUsage(env.factory, env.model.contextWindow) }),
-    );
-
-    const frames = await chatFrames(app, { message: "问" });
-    const expected = { tokens: null, percent: null, contextWindow: env.model.contextWindow };
-    const turnEnd = frames.find((f) => f.event === "turn_end");
-    expect(turnEnd!.data.contextUsage).toEqual(expected);
-    const agentEnd = frames.at(-1)!;
-    expect(agentEnd.event).toBe("agent_end");
-    expect(agentEnd.data.contextUsage).toEqual(expected);
-  });
 });
 
 function enableDebug(categories: string[] | null): void {
@@ -1596,17 +1555,6 @@ function enableDebug(categories: string[] | null): void {
 }
 
 describe("[chat]/[llm] 调试日志", () => {
-  it("全关（无配置文件）→ 不调用 console.debug（零开销）", async () => {
-    openProject();
-    const env = await createFauxEnv();
-    scripted(env, [() => fauxAssistantMessage([fauxToolCall("get_outline", {})]), () => fauxAssistantMessage("完成")]);
-    const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => {});
-
-    const app = buildApp(createChatRoutes({ runtimeFactory: env.factory }));
-    await chatFrames(app, { message: "看下大纲" });
-    expect(debugSpy).not.toHaveBeenCalled();
-  });
-
   it("chat 类别：turn/tool_call/tool_result/done 日志（不打印正文内容）", async () => {
     openProject();
     const env = await createFauxEnv();

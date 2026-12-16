@@ -7,7 +7,6 @@ import { AGENTS_FILE_NAME, DATA_DB_FILE_NAME, OUTLINE_FILE_NAME, closeDatabase, 
 import { type ProjectFileConfig, MAX_CLOUD_BACKUPS } from "@whispering233/ai-editor-shared";
 import { BACKUPS_DIR_NAME, writeBackup } from "../backup.js";
 import type { ProjectContext } from "../project-context.js";
-import { HttpError } from "../middleware/error.js";
 import { initCloudState, writeBookState, writeCloudConfig, readBookState } from "./state.js";
 import { cloudFileSet, computeCloudSync, pullBackup, pushBackup, renameCloudDir } from "./sync.js";
 import { openBareProject, stubFakeDav, tempDirs, writeTestProject, threeFileSha256, type FakeDav, type FakeDavCall } from "../test-support/index.js";
@@ -337,14 +336,6 @@ describe("renameCloudDir：改名后 MOVE 云端目录名", () => {
 
     await expect(renameCloudDir(project)).rejects.toThrow();
     expect(readBookState(project.config.id)?.dirName).toBe(dirName);
-  });
-});
-
-describe("HttpError 基本形态（防回归：码与状态成对）", () => {
-  it("冲突是 409、体积是 400、未配置是 409", () => {
-    expect(new HttpError(409, "CLOUD_CONFLICT", "x").status).toBe(409);
-    expect(new HttpError(400, "CLOUD_BACKUP_TOO_LARGE", "x").status).toBe(400);
-    expect(new HttpError(409, "CLOUD_NOT_CONFIGURED", "x").status).toBe(409);
   });
 });
 

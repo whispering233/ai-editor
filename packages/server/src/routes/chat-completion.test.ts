@@ -10,7 +10,8 @@ import { MAX_INLINE_SUGGESTION_CHARS, trimCompletionText } from "@whispering233/
 import { CompletionStopGuard } from "../inline-completion.js";
 import type { RuntimeFactory } from "../chat-runtime.js";
 import type { ProjectContext } from "../project-context.js";
-import { createTestApp, createTestBook, HOST_HEADERS, outlineSeed, projectCycle, sandboxHome, createFauxEnv, waitFor, type FauxEnv } from "../test-support/index.js";
+import { apiRequest, createTestApp, createTestBook, outlineSeed, projectCycle, sandboxHome, createFauxEnv, readSseFrames, waitFor, type FauxEnv } from "../test-support/index.js";
+import type { SseFrame } from "../test-support/sse.js";
 import { createChatRoutes } from "./chat.js";
 
 const PLAN_TOKEN = "计划摘要标记";
@@ -69,27 +70,11 @@ function outlineFixture(): OutlineFileTree {
   ]);
 }
 
-interface SseFrame {
-  event: string;
-  data: Record<string, unknown>;
-}
-
-function parseFrames(text: string): SseFrame[] {
-  const frames: SseFrame[] = [];
-  for (const block of text.split("\n\n")) {
-    const event = block.match(/^event: (.+)$/m)?.[1];
-    const dataLine = block.match(/^data: (.+)$/m)?.[1];
-    if (event === undefined || dataLine === undefined) continue;
-    frames.push({ event, data: JSON.parse(dataLine) as Record<string, unknown> });
-  }
-  return frames;
-}
-
 function collectedText(frames: readonly SseFrame[]): string {
   let text = "";
   for (const frame of frames) {
     if (frame.event !== "message_update") continue;
-    const update = frame.data.assistantMessageEvent as { type?: string; delta?: unknown } | undefined;
+    const update = (frame.data as { assistantMessageEvent?: { type?: string; delta?: unknown } }).assistantMessageEvent;
     if (update?.type === "text_delta" && typeof update.delta === "string") text += update.delta;
   }
   return text;
@@ -97,17 +82,9 @@ function collectedText(frames: readonly SseFrame[]): string {
 
 async function postCompletion(env: FauxEnv, body: unknown): Promise<{ status: number; frames: SseFrame[]; json: unknown }> {
   const app = createTestApp({ path: "/api/v1/chat", routes: createChatRoutes({ runtimeFactory: factoryOf(env) }) });
-  const res = await app.request(
-    "/api/v1/chat",
-    {
-      method: "POST",
-      headers: { ...HOST_HEADERS, "content-type": "application/json" },
-      body: JSON.stringify(body),
-    },
-    {},
-  );
+  const res = await app.request("/api/v1/chat", apiRequest("POST", body));
   if (res.status !== 200) return { status: res.status, frames: [], json: await res.json() };
-  return { status: res.status, frames: parseFrames(await res.text()), json: null };
+  return { status: res.status, frames: await readSseFrames(res), json: null };
 }
 
 beforeEach(() => {
@@ -180,7 +157,7 @@ describe("POST /chat（context.completion）", () => {
     expect(res.status).toBe(200);
     expect(collectedText(res.frames)).toContain("门后传来一声轻响。");
     const end = res.frames.find((frame) => frame.event === "agent_end");
-    expect(end?.data.stopReason === "aborted").toBe(false);
+    expect((end?.data as { stopReason?: string }).stopReason === "aborted").toBe(false);
     expect(collectFiles(join(root, "sessions", "completion"))).toHaveLength(1);
     expect(collectFiles(join(root, "sessions"))).toEqual([]);
   });
@@ -220,15 +197,7 @@ describe("POST /chat（context.completion）", () => {
     ]);
 
     const app = createTestApp({ path: "/api/v1/chat", routes: createChatRoutes({ runtimeFactory: factoryOf(env) }) });
-    const chatPromise = app.request(
-      "/api/v1/chat",
-      {
-        method: "POST",
-        headers: { ...HOST_HEADERS, "content-type": "application/json" },
-        body: JSON.stringify({ message: "聊天提问" }),
-      },
-      {},
-    );
+    const chatPromise = app.request("/api/v1/chat", apiRequest("POST", { message: "聊天提问" }));
     await waitFor(() => requests.length >= 1);
 
     const completionRes = await postCompletion(env, {
