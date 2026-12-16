@@ -46,9 +46,7 @@ const BLOCKS = [
 const BLOCKS_JSON = JSON.stringify(BLOCKS);
 const PLAIN_MD = "# 第一章\n\n正文内容";
 
-function openProject(): string {
-  return cycle.open(createTestBook()).root;
-}
+const openProject = (): string => cycle.open(createTestBook()).root;
 
 async function seedChapter(app: Hono, title = "第一章"): Promise<{ vol: string; ch: string }> {
   const vol = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "volume", title: "第一卷", parent_id: "root" }))).json()).data;

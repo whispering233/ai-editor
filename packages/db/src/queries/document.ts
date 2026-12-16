@@ -69,22 +69,36 @@ export function deleteDocumentsByOwner(db: Db, ownerKind: DocumentOwnerKind, own
     .run().changes;
 }
 
-export function searchChapterIds(db: Db, query: string): string[] {
+function ownerIdsByContent(db: Db, ownerKind: DocumentOwnerKind, query: string): string[] {
   const rows = queryDb(db)
     .select({ ownerId: documentRecords.owner_id })
     .from(documentRecords)
-    .where(and(eq(documentRecords.owner_kind, "chapter"), like(documentRecords.content_text, `%${query}%`)))
+    .where(and(eq(documentRecords.owner_kind, ownerKind), like(documentRecords.content_text, `%${query}%`)))
     .all();
   return rows.map((row) => row.ownerId);
 }
 
+export function searchChapterIds(db: Db, query: string): string[] {
+  return ownerIdsByContent(db, "chapter", query);
+}
+
 export function searchReferenceIds(db: Db, query: string): string[] {
+  return ownerIdsByContent(db, "reference", query);
+}
+
+function ownerColumnMap<T>(
+  db: Db,
+  ownerKind: DocumentOwnerKind,
+  ownerIds: readonly string[],
+  column: typeof documentRecords.content_text | typeof documentRecords.updated_at,
+): Map<string, T> {
+  if (ownerIds.length === 0) return new Map();
   const rows = queryDb(db)
-    .select({ ownerId: documentRecords.owner_id })
+    .select({ ownerId: documentRecords.owner_id, value: column })
     .from(documentRecords)
-    .where(and(eq(documentRecords.owner_kind, "reference"), like(documentRecords.content_text, `%${query}%`)))
+    .where(and(eq(documentRecords.owner_kind, ownerKind), inArray(documentRecords.owner_id, [...ownerIds])))
     .all();
-  return rows.map((row) => row.ownerId);
+  return new Map(rows.map((row) => [row.ownerId, row.value as T]));
 }
 
 export function getDocumentTexts(
@@ -92,13 +106,7 @@ export function getDocumentTexts(
   ownerKind: DocumentOwnerKind,
   ownerIds: readonly string[],
 ): Map<string, string> {
-  if (ownerIds.length === 0) return new Map();
-  const rows = queryDb(db)
-    .select({ ownerId: documentRecords.owner_id, contentText: documentRecords.content_text })
-    .from(documentRecords)
-    .where(and(eq(documentRecords.owner_kind, ownerKind), inArray(documentRecords.owner_id, [...ownerIds])))
-    .all();
-  return new Map(rows.map((row) => [row.ownerId, row.contentText]));
+  return ownerColumnMap<string>(db, ownerKind, ownerIds, documentRecords.content_text);
 }
 
 export function listDocumentTexts(
@@ -125,11 +133,5 @@ export function getDocumentUpdatedAts(
   ownerKind: DocumentOwnerKind,
   ownerIds: readonly string[],
 ): Map<string, string> {
-  if (ownerIds.length === 0) return new Map();
-  const rows = queryDb(db)
-    .select({ ownerId: documentRecords.owner_id, updatedAt: documentRecords.updated_at })
-    .from(documentRecords)
-    .where(and(eq(documentRecords.owner_kind, ownerKind), inArray(documentRecords.owner_id, [...ownerIds])))
-    .all();
-  return new Map(rows.map((row) => [row.ownerId, row.updatedAt]));
+  return ownerColumnMap<string>(db, ownerKind, ownerIds, documentRecords.updated_at);
 }

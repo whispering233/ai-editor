@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import type { Db } from "@whispering233/ai-editor-db";
 import { cascadePurge, cascadeRestore, deleteAnnotationsByChapter, deleteDocumentsByOwner, deleteSnapshotsByOwner, findOutlineNode, getEntityPurgeState, getOutlinePathIds, listDeletedEntities, listDeletedNodes, nowIso, purgeEntity, purgeOutlineNode, purgeOutlineNodes, readOutlineFile, restoreEntity, restoreOutlineNode } from "@whispering233/ai-editor-db";
 import { isVisibleNode, type OutlineFileNode, type OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { trashClearResSchema, trashListResSchema, trashPurgeResSchema, trashRestoreEntityResSchema, trashRestoreNodeResSchema } from "@whispering233/ai-editor-shared/schemas";
@@ -45,12 +46,7 @@ trashRoutes.delete("/outline/:nodeId", (c) => {
   if (!isSoftDeleted(tree, nodeId)) {
     throw validationError(`节点未软删，purge 仅用于回收站清理: ${nodeId}`);
   }
-  cascadePurge(project.db, subtreeIds);
-  for (const id of subtreeIds) {
-    deleteDocumentsByOwner(project.db, "chapter", id);
-    deleteSnapshotsByOwner(project.db, "chapter", id);
-    deleteAnnotationsByChapter(project.db, id);
-  }
+  purgeOutlineRows(project.db, subtreeIds);
   purgeOutlineNode(project.root, nodeId);
   return okParsed(c, trashPurgeResSchema, { purged: true as const }, "purge node");
 });
@@ -113,14 +109,7 @@ trashRoutes.post("/clear", (c) => {
   const project = requireCurrentProject();
   const tree = readOutlineFile(project.root);
   const { topLevelIds, subtreeIds } = collectPurgeTargets(tree);
-  if (subtreeIds.length > 0) {
-    cascadePurge(project.db, subtreeIds);
-    for (const id of subtreeIds) {
-      deleteDocumentsByOwner(project.db, "chapter", id);
-      deleteSnapshotsByOwner(project.db, "chapter", id);
-      deleteAnnotationsByChapter(project.db, id);
-    }
-  }
+  if (subtreeIds.length > 0) purgeOutlineRows(project.db, subtreeIds);
   const purgedNodes = purgeOutlineNodes(project.root, topLevelIds);
   let purgedEntities = 0;
   for (const entity of listDeletedEntities(project.db)) {
@@ -132,6 +121,15 @@ trashRoutes.post("/clear", (c) => {
   }
   return okParsed(c, trashClearResSchema, { purgedEntities, purgedNodes }, "clear trash");
 });
+
+function purgeOutlineRows(db: Db, ids: string[]): void {
+  cascadePurge(db, ids);
+  for (const id of ids) {
+    deleteDocumentsByOwner(db, "chapter", id);
+    deleteSnapshotsByOwner(db, "chapter", id);
+    deleteAnnotationsByChapter(db, id);
+  }
+}
 
 function isSoftDeleted(tree: OutlineFileTree, nodeId: string): boolean {
   return !isVisibleNode(findOutlineNode(tree, nodeId));

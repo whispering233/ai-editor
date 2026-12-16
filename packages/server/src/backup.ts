@@ -382,14 +382,6 @@ function latestBackupTime(backupsDir: string): Date | null {
 }
 
 export function hasFileChangesSince(project: ProjectContext, since: Date): boolean {
-  return hasChangesSince(project, since, { extraFiles: PROJECT_EXPORT_OPTIONAL_FILE_NAMES });
-}
-
-function hasChangesSince(
-  project: ProjectContext,
-  since: Date,
-  scope: { extraFiles?: readonly string[] },
-): boolean {
   const strictLimit = since.getTime();
   const tolerantLimit = strictLimit + BACKUP_CHANGE_TOLERANCE_MS;
   for (const name of [PROJECT_FILE_NAME, OUTLINE_FILE_NAME]) {
@@ -410,7 +402,7 @@ function hasChangesSince(
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") return true;
   }
-  for (const name of scope.extraFiles ?? []) {
+  for (const name of PROJECT_EXPORT_OPTIONAL_FILE_NAMES) {
     try {
       if (statSync(join(project.root, name)).mtimeMs > strictLimit) return true;
     } catch (err) {
@@ -482,6 +474,16 @@ function scheduleNext(project: ProjectContext): void {
     scheduleNext(project);
   }, intervalMs);
   (backupTimer as { unref?: () => void }).unref?.();
+}
+
+export function replaceNewBookDir(dir: string, write: () => void): void {
+  try {
+    mkdirSync(dir, { recursive: true });
+    write();
+  } catch (err) {
+    rmSync(dir, { recursive: true, force: true });
+    throw err;
+  }
 }
 
 export function writeProjectFilesFromBackup(

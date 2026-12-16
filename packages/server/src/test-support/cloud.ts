@@ -147,7 +147,6 @@ export function stubFakeDav(base: string): FakeDav {
 
 export const DAV_BASE = "https://dav.example.com/dav";
 
-export const WORK_PATH = `${new URL(DAV_BASE).pathname.replace(/\/+$/, "")}/ai-editor`;
 
 export function parentOf(rel: string): string {
   return rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "";

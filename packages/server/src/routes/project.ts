@@ -9,7 +9,7 @@ import { projectAgentsGetResSchema, projectAgentsPutReqSchema, projectAgentsPutR
 import { BUILTIN_PROMPTS } from "@whispering233/ai-editor-agent";
 import { readBookPrompts, readLegacyPrompts, writeBookPrompts, promptKeysFor } from "../prompts-config.js";
 import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";
-import { assertBackupKindMatches, createBackupZip, listBackups, overwriteProjectFiles, renameBackup, restoreBackup, snapshotBookDir, validateBackupPackage, writeBackup, writeProjectFilesFromBackup } from "../backup.js";
+import { assertBackupKindMatches, createBackupZip, listBackups, overwriteProjectFiles, renameBackup, replaceNewBookDir, restoreBackup, snapshotBookDir, validateBackupPackage, writeBackup, writeProjectFilesFromBackup } from "../backup.js";
 import { parseJsonBody, parseQuery } from "../json-body.js";
 import { HttpError, okParsed, okShared, validationError, internalError } from "../middleware/error.js";
 import { assertWorkspaceKind } from "../middleware/kind.js";
@@ -377,13 +377,7 @@ projectRoutes.post("/import", async (c) => {
   }
 
   const bookDir = uniqueBookDir(root, name, packageKind);
-  try {
-    mkdirSync(bookDir, { recursive: true });
-    writeProjectFilesFromBackup(bookDir, entries, { name: basename(bookDir) });
-  } catch (err) {
-    rmSync(bookDir, { recursive: true, force: true });
-    throw err;
-  }
+  replaceNewBookDir(bookDir, () => writeProjectFilesFromBackup(bookDir, entries, { name: basename(bookDir) }));
 
   return okParsed(c, projectImportResSchema, { imported: true as const, id: projectId, path: bookDir, name: basename(bookDir), mode: "new" as const }, "project import");
 });

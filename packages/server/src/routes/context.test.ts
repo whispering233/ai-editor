@@ -8,9 +8,7 @@ import { contextRoutes } from "./context.js";
 const cycle = projectCycle();
 const app = createTestApp({ path: "/api/v1/context", routes: contextRoutes });
 
-function openProject(): string {
-  return cycle.open(createTestBook()).root;
-}
+const openProject = (): string => cycle.open(createTestBook()).root;
 
 function writeSession(root: string, type: "chat" | "deduction", messages: Array<Record<string, unknown>>): string {
   const dir = type === "chat" ? join(root, "sessions") : join(root, "sessions", "deduction");

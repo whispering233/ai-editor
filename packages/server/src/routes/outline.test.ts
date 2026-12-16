@@ -20,9 +20,7 @@ const app = createTestApp([
   { path: "/api/v1/annotation", routes: annotationRoutes },
 ]);
 
-async function openProject(): Promise<string> {
-  return cycle.open(createTestBook()).root;
-}
+const openProject = (): Promise<string> => Promise.resolve(cycle.open(createTestBook()).root);
 
 describe("POST /outline 创建（严格三层）", () => {
   it("三层合法创建：volume 挂 root → chapter 挂 volume → scene 挂 chapter，201 + 字段正确", async () => {

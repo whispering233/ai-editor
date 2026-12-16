@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import { mkdirSync, rmSync, statSync } from "node:fs";
+import { statSync } from "node:fs";
 import { join, basename } from "node:path";
 import {
   cloudConfigPutReqSchema,
@@ -25,7 +25,7 @@ import {
   writeBookState,
   writeCloudConfig,
 } from "../cloud/state.js";
-import { startAutoBackup, validateBackupPackage, writeProjectFilesFromBackup, writeRawBackupFile } from "../backup.js";
+import { replaceNewBookDir, startAutoBackup, validateBackupPackage, writeProjectFilesFromBackup, writeRawBackupFile } from "../backup.js";
 import { disposeProjectRuntime, hasActiveStream } from "../chat-runtime.js";
 import { cloudFileSet, computeCloudSync, findExistingCloudDir, pullBackup, pushBackup, toCloudBackups } from "../cloud/sync.js";
 import { CLOUD_WORK_DIR, createWebdavClient, type DavEntry } from "../cloud/webdav.js";
@@ -271,8 +271,7 @@ cloudRoutes.post("/import-book", async (c) => {
 
   const candidate = parseCloudBookDirName(data.dir_name)?.name ?? validated.projectName.trim();
   const bookDir = uniqueBookDir(root, isBookNameValid(candidate) ? candidate : data.dir_name, validated.kind);
-  try {
-    mkdirSync(bookDir, { recursive: true });
+  replaceNewBookDir(bookDir, () => {
     writeProjectFilesFromBackup(bookDir, validated.entries, { name: basename(bookDir) });
     writeRawBackupFile(bookDir, target.fileName, bytes);
     writeBookState(validated.projectId, {
@@ -282,10 +281,7 @@ cloudRoutes.post("/import-book", async (c) => {
       lastSyncAt: importSyncBaseline(bookDir),
       lastSeenCloudFiles: cloudFileSet(entries),
     });
-  } catch (err) {
-    rmSync(bookDir, { recursive: true, force: true });
-    throw err;
-  }
+  });
 
   const payload: CloudImportBookResult = {
     imported: true,

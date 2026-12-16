@@ -93,17 +93,25 @@ export function readBookState(projectId: string): CloudBookState | null {
   return readBooksState()[projectId] ?? null;
 }
 
-export function writeBookState(projectId: string, patch: CloudBookState): void {
+function requireCloudConfigPath(): string {
   const path = cloudConfigPath();
   if (path === null) {
     throw internalError("创作根未初始化（startServer 未调用 initCloudState）");
   }
+  return path;
+}
+
+function writeCloudFile(path: string, next: Record<string, unknown>): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeJsonAtomic(path, next, { mode: CLOUD_CONFIG_FILE_MODE });
+}
+
+export function writeBookState(projectId: string, patch: CloudBookState): void {
+  const path = requireCloudConfigPath();
   const current = (readCloudFile() ?? {}) as CloudConfigFile & Record<string, unknown>;
   const books = readBooksState();
   const nextBook = { ...(books[projectId] ?? {}), ...patch };
-  const next: Record<string, unknown> = { ...current, books: { ...books, [projectId]: nextBook } };
-  mkdirSync(dirname(path), { recursive: true });
-  writeJsonAtomic(path, next, { mode: CLOUD_CONFIG_FILE_MODE });
+  writeCloudFile(path, { ...current, books: { ...books, [projectId]: nextBook } });
 }
 
 export function deleteBookState(projectId: string): void {
@@ -116,8 +124,7 @@ export function deleteBookState(projectId: string): void {
     if (books[projectId] === undefined) return;
     const nextBooks = { ...books };
     delete nextBooks[projectId];
-    mkdirSync(dirname(path), { recursive: true });
-    writeJsonAtomic(path, { ...current, books: nextBooks }, { mode: CLOUD_CONFIG_FILE_MODE });
+    writeCloudFile(path, { ...current, books: nextBooks });
   } catch (err) {
     console.error(`[cloud] 清理书籍同步状态失败（该书已删除，不影响删除结果）: ${projectId}`, err);
   }
@@ -132,10 +139,7 @@ export interface CloudConfigPatch {
 }
 
 export function writeCloudConfig(patch: CloudConfigPatch): void {
-  const path = cloudConfigPath();
-  if (path === null) {
-    throw internalError("创作根未初始化（startServer 未调用 initCloudState）");
-  }
+  const path = requireCloudConfigPath();
   const current = (readCloudFile() ?? {}) as CloudConfigFile & Record<string, unknown>;
   const currentWebdav = (typeof current.webdav === "object" && current.webdav !== null
     ? current.webdav
@@ -160,6 +164,5 @@ export function writeCloudConfig(patch: CloudConfigPatch): void {
   }
   next.autoPush = patch.autoPush ?? current.autoPush === true;
 
-  mkdirSync(dirname(path), { recursive: true });
-  writeJsonAtomic(path, next, { mode: CLOUD_CONFIG_FILE_MODE });
+  writeCloudFile(path, next);
 }

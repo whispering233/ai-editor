@@ -35,9 +35,9 @@ function outline(chapterDeleted = false): OutlineFileTree {
   ]);
 }
 
-function openProject(chapterDeleted = false): void {
+const openProject = (chapterDeleted = false): void => {
   cycle.open(createTestBook({ outline: outline(chapterDeleted) }));
-}
+};
 
 describe("GET /api/v1/annotation", () => {
   it("同一章的同 quote 允许并存（判重是写入侧的事，读取侧不去重）", async () => {

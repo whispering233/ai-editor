@@ -2,6 +2,7 @@ import {
   buildEntityDictionary,
   findEntityMatches,
   MIN_ENTITY_WORD_LENGTH,
+  type CharacterMentionsRes,
   type EntityNameEntry,
 } from "@whispering233/ai-editor-shared";
 
@@ -18,29 +19,12 @@ export interface MentionTarget {
   alias?: string | null;
 }
 
-export interface CharacterMentionChapter {
-  chapterId: string;
-  chapterLabel: string;
-  chapterTitle: string;
-  chapterNumber: number;
-  count: number;
-  snippets: string[];
-}
+export type CharacterMentionChapter = CharacterMentionsRes["items"][number];
 
-export interface CharacterMentionFirst {
-  chapterId: string;
-  chapterLabel: string;
-  chapterTitle: string;
-  chapterNumber: number;
-}
-
-export interface CharacterMentionScan {
-  items: CharacterMentionChapter[];
-  totalChapters: number;
-  totalMentions: number;
-  first: CharacterMentionFirst | null;
-  indexable: boolean;
-}
+export type CharacterMentionScan = Pick<
+  CharacterMentionsRes,
+  "items" | "totalChapters" | "totalMentions" | "first" | "indexable"
+>;
 
 export interface CollectCharacterMentionsInput {
   target: MentionTarget;

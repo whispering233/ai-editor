@@ -81,21 +81,29 @@ export function getEntityPurgeState(db: Db, type: EntityType, id: string): Entit
   return row.deletedAt === null ? "active" : "deleted";
 }
 
-export function cascadeRestore(db: Db, subtreeIds: string[]): { relations: number; deltas: number } {
+function cascadeSetDeletedAt(
+  db: Db,
+  subtreeIds: string[],
+  deletedAt: string | null,
+): { relations: number; deltas: number } {
   return withTransaction(db, () => {
     const q = queryDb(db);
     const rel = q
       .update(relationRecords)
-      .set({ deleted_at: null })
-      .where(and(isNotNull(relationRecords.deleted_at), relationEndpoints(subtreeIds)))
+      .set({ deleted_at: deletedAt })
+      .where(and(deletedAt === null ? isNotNull(relationRecords.deleted_at) : isNull(relationRecords.deleted_at), relationEndpoints(subtreeIds)))
       .run();
     const delta = q
       .update(deltaRecords)
-      .set({ deleted_at: null })
-      .where(and(isNotNull(deltaRecords.deleted_at), inArray(deltaRecords.node_id, subtreeIds)))
+      .set({ deleted_at: deletedAt })
+      .where(and(deletedAt === null ? isNotNull(deltaRecords.deleted_at) : isNull(deltaRecords.deleted_at), inArray(deltaRecords.node_id, subtreeIds)))
       .run();
     return { relations: rel.changes, deltas: delta.changes };
   });
+}
+
+export function cascadeRestore(db: Db, subtreeIds: string[]): { relations: number; deltas: number } {
+  return cascadeSetDeletedAt(db, subtreeIds, null);
 }
 
 export function cascadeSoftDeleteRelations(
@@ -103,20 +111,7 @@ export function cascadeSoftDeleteRelations(
   subtreeIds: string[],
   deletedAt: string,
 ): { relations: number; deltas: number } {
-  return withTransaction(db, () => {
-    const q = queryDb(db);
-    const rel = q
-      .update(relationRecords)
-      .set({ deleted_at: deletedAt })
-      .where(and(isNull(relationRecords.deleted_at), relationEndpoints(subtreeIds)))
-      .run();
-    const delta = q
-      .update(deltaRecords)
-      .set({ deleted_at: deletedAt })
-      .where(and(isNull(deltaRecords.deleted_at), inArray(deltaRecords.node_id, subtreeIds)))
-      .run();
-    return { relations: rel.changes, deltas: delta.changes };
-  });
+  return cascadeSetDeletedAt(db, subtreeIds, deletedAt);
 }
 
 export function cascadePurge(db: Db, subtreeIds: string[]): void {
