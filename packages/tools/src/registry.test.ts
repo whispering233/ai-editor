@@ -108,18 +108,9 @@ describe("工具注册（入口副作用，import ./index.js 触发）", () => {
   it("查询/分析类工具全部注册且权限为 AUTO、description 非空", () => {
     const names = listTools().map((t) => t.name);
     for (const expected of [
-      "get_entity",
-      "search_entities",
-      "query_relationships",
-      "get_outline",
-      "get_outline_path",
-      "compute_state",
-      "get_delta_history",
-      "get_entity_summary",
-      "analyze_consistency",
-      "detect_conflicts",
-      "trace_plot_paths",
-      "find_orphan_elements",
+      "get_entity", "search_entities", "query_relationships", "get_outline",
+      "get_outline_path", "compute_state", "get_delta_history", "get_entity_summary",
+      "analyze_consistency", "detect_conflicts", "trace_plot_paths", "find_orphan_elements",
       "suggest_connections",
     ]) {
       expect(names).toContain(expected);

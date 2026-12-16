@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEntity, createRelation, softDeleteEntity, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
-import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
+import { abortedSignal, tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
 import { buildProposal, checkProposalAborted, refEntity, refOutlineNode, refOutlineNodeExists, refRelation, requireHook, requireOutlineNode, resolveEndpoint, type ProposalReference } from "./types.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-types-");
@@ -126,9 +126,7 @@ describe("requireHook（伏笔类型一致性校验）", () => {
 
 describe("checkProposalAborted（signal 中止）", () => {
   it("signal 已中止 → 抛 AbortedError", () => {
-    const controller = new AbortController();
-    controller.abort();
-    expect(() => checkProposalAborted(controller.signal)).toThrow(AbortedError);
+    expect(() => checkProposalAborted(abortedSignal())).toThrow(AbortedError);
   });
 
   it("未中止 / 无 signal → 不抛", () => {

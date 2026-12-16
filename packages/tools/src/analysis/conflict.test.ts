@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEntity, softDeleteEntity, createRelation, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runDetectConflicts } from "./conflict.js";
-import { tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";
+import { abortedSignal, tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-conflict-");
 
@@ -128,8 +128,6 @@ describe("detect_conflicts 过滤与边界", () => {
     rel(b, a, "ally");
     expect(runDetectConflicts(temp.ctx, {})).toEqual({ conflicts: [] });
 
-    const controller = new AbortController();
-    controller.abort();
-    expect(() => runDetectConflicts(temp.ctx, {}, controller.signal)).toThrow(/中止/);
+    expect(() => runDetectConflicts(temp.ctx, {}, abortedSignal())).toThrow(/中止/);
   });
 });

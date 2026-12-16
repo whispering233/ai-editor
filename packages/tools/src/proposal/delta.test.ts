@@ -3,7 +3,7 @@ import type { DeltaChange } from "@whispering233/ai-editor-shared";
 import { createEntity, listDeltasByNode, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { buildProposeAddDelta, runProposeAddDelta } from "./delta.js";
-import { tempToolFixture, seedOutlineTreeSingleScene, softDeleteNode } from "../test-support/index.js";
+import { abortedSignal, tempToolFixture, seedOutlineTreeSingleScene, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-delta-");
 
@@ -199,10 +199,8 @@ describe("propose_add_delta", () => {
 
 describe("signal aborted", () => {
   it("signal 已中止 → 抛 AbortedError", () => {
-    const controller = new AbortController();
-    controller.abort();
     expect(() =>
-      runProposeAddDelta(temp.ctx, { node_id: "sc-1", target: "char-1", changes: [{ field: "combat_power", op: "set", to: 1 }] }, controller.signal),
+      runProposeAddDelta(temp.ctx, { node_id: "sc-1", target: "char-1", changes: [{ field: "combat_power", op: "set", to: 1 }] }, abortedSignal()),
     ).toThrow(AbortedError);
   });
 });

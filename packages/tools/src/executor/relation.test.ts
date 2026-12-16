@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createEntity, getRelation, writeOutlineFile } from "@whispering233/ai-editor-db";
-import { buildProposal } from "../proposal/types.js";
 import { executeAddRelation, executeRemoveRelation } from "./relation.js";
-import { tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";
+import { proposalFactory, tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeProposal(type: string, args: Record<string, unknown>): ReturnType<typeof buildProposal> {
-  return buildProposal(temp.ctx, type, args, [], `测试摘要 ${type}`);
-}
+const makeProposal = proposalFactory(temp);
 
 describe("add_relation", () => {
   it("写路径：端点类型透传（已派生 source_type/target_type），返回新 id（rel- 前缀）", () => {

@@ -1,17 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { OutlineFileNode } from "@whispering233/ai-editor-shared";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
-import { buildProposal } from "../proposal/types.js";
 import { executeCreateOutlineNode, executeDeleteNode, executeMoveNode } from "./outline.js";
-import { tempToolFixture, seedOutlineTree } from "../test-support/index.js";
+import { proposalFactory, tempToolFixture, seedOutlineTree } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-outline-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeProposal(type: string, args: Record<string, unknown>): ReturnType<typeof buildProposal> {
-  return buildProposal(temp.ctx, type, args, [], `测试摘要 ${type}`);
-}
+const makeProposal = proposalFactory(temp);
 
 function nodeOf(nodeId: string) {
   return findOutlineNode(readOutlineFile(temp.dir), nodeId);

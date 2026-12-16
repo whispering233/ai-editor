@@ -1,34 +1,20 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
+import { findOutlineNode, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runGetDeductionMarks } from "./deduction.js";
-import { outlineTree, tempToolFixture, softDeleteNode, seedChapterText, seedProjectConfig } from "../test-support/index.js";
+import { outlineShape, tempToolFixture, softDeleteNode, seedChapterText, seedProjectConfig } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-deduction-");
 
 const T0 = "2026-09-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return outlineTree(T0, [
-    {
-      id: "vol-1",
-      type: "volume",
-      children: [
-        { id: "ch-1", type: "chapter", title: "血夜", summary: "开篇：雪夜屠城", children: [] },
-        { id: "ch-2", type: "chapter", title: "晨曦", children: [{ id: "sc-1", type: "scene" }] },
-        { id: "ch-3", type: "chapter", title: "归途", children: [] },
-      ],
-    },
-    {
-      id: "vol-2",
-      type: "volume",
-      children: [
-        { id: "ch-4", type: "chapter", title: "远行", children: [] },
-        { id: "ch-5", type: "chapter", title: "尾声", children: [] },
-      ],
-    },
-    { id: "ch-6", type: "chapter", title: "番外", children: [] },
-  ]);
+function seedOutlineTree() {
+  const tree = outlineShape(T0, [[0, 1, 0], [0, 0]]);
+  for (const [id, title] of Object.entries({ "ch-1": "血夜", "ch-2": "晨曦", "ch-3": "归途", "ch-4": "远行", "ch-5": "尾声" })) {
+    findOutlineNode(tree, id)!.title = title;
+  }
+  findOutlineNode(tree, "ch-1")!.summary = "开篇：雪夜屠城";
+  tree.children.push({ id: "ch-6", type: "chapter", title: "番外", updated_at: T0, children: [] });
+  return tree;
 }
 
 function seedProject(deductionNodes?: string[]): void {

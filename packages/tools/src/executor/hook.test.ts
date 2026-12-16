@@ -5,11 +5,11 @@ vi.mock("@whispering233/ai-editor-db", async (importOriginal) => {
   return { ...actual, createRelation: vi.fn(actual.createRelation) };
 });
 
-import type { OutlineFileTree, RelationRecord } from "@whispering233/ai-editor-shared";
+import type { RelationRecord } from "@whispering233/ai-editor-shared";
 import { computeState, createEntity, createRelation, getEntity, insertDelta, listDeltasByTarget, listRelations, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildProposal } from "../proposal/types.js";
 import { executeAbandonHook, executeAdvanceHook, executeResolveHook } from "./hook.js";
-import { outlineTree, seedProjectConfig, tempToolFixture } from "../test-support/index.js";
+import { outlineShape, outlineTree, seedProjectConfig, tempToolFixture } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-hook-");
 
@@ -19,19 +19,7 @@ beforeEach(() => {
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return outlineTree(T0, [
-    {
-      id: "vol-1",
-      type: "volume",
-      children: [
-        { id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene" }, { id: "sc-2", type: "scene" }] },
-        { id: "ch-2", type: "chapter" },
-        { id: "ch-3", type: "chapter" },
-      ],
-    },
-  ]);
-}
+const seedOutlineTree = () => outlineShape(T0, [[2, null, null]]);
 
 function makeHook(name: string, data: Record<string, unknown> = {}): string {
   return createEntity(temp.db, { type: "hook", name, data }).id;
@@ -243,12 +231,7 @@ describe("abandon_hook（复合写：仅 delta 记 status=abandoned；无 node_i
   });
 
   it("大纲无章 → 抛错（无锚点不可记录）", () => {
-    writeOutlineFile(temp.dir, {
-      id: "root",
-      type: "root",
-      schema_version: 1,
-      children: [{ id: "vol-1", type: "volume", title: "空卷", updated_at: T0 }],
-    });
+    writeOutlineFile(temp.dir, outlineTree(T0, [{ id: "vol-1", type: "volume", title: "空卷" }]));
     const hookId = makeHook("身世之谜");
     expect(() => executeAbandonHook(temp.ctx, abandonProposal(hookId))).toThrow(/大纲无可用章节/);
   });

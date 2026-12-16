@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "./utils.js";
 import { runAnalyzeConsistency } from "./consistency.js";
-import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
+import { abortedSignal, tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-consistency-");
 
@@ -106,11 +106,9 @@ describe("analyze_consistency 边界", () => {
     temp.db.prepare("UPDATE entities SET deleted_at = ? WHERE id = ?").run(T0, row.id);
     expect(runAnalyzeConsistency(temp.ctx, { entity_id: row.id })).toBeNull();
 
-    const controller = new AbortController();
-    controller.abort();
-    expect(() => runAnalyzeConsistency(temp.ctx, { entity_id: "char-x" }, controller.signal)).toThrowError(AbortedError);
+    expect(() => runAnalyzeConsistency(temp.ctx, { entity_id: "char-x" }, abortedSignal())).toThrowError(AbortedError);
     try {
-      runAnalyzeConsistency(temp.ctx, { entity_id: "char-x" }, controller.signal);
+      runAnalyzeConsistency(temp.ctx, { entity_id: "char-x" }, abortedSignal());
       expect.unreachable("应抛 AbortedError");
     } catch (err) {
       expect(err).toBeInstanceOf(AbortedError);

@@ -42,5 +42,10 @@ export function tempToolFixture(prefix: string, projectId = "proj-test"): ToolFi
   };
 }
 export { outlineTree, seedOutlineTree, seedOutlineTreeSingleScene, softDeleteNode, type OutlineSeedNode } from "./outline.js";
+export { outlineShape, type OutlineChapterShape, type OutlineShape } from "./outline-shape.js";
 export { seedChapterText } from "./chapter-text.js";
 export { seedProjectConfig } from "./project.js";
+export { proposalFactory } from "./proposals.js";
+export { abortedSignal } from "./signal.js";
+export { relationLinks } from "./relation-links.js";
+export { timepointSeeder } from "./timepoint-seeder.js";

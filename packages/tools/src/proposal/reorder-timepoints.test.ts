@@ -3,24 +3,13 @@ import { describe, expect, it } from "vitest";
 import { listTimepoints, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { buildProposeReorderTimepoints, runProposeReorderTimepoints } from "./reorder-timepoints.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { abortedSignal, tempToolFixture, timepointSeeder } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-reorder-tp-");
 
 const T0 = "2026-08-01T00:00:00Z";
 
-function seedTimepoints(names: string[]): string[] {
-  const ids: string[] = [];
-  names.forEach((name, i) => {
-    const id = `tp-prop-reorder-${i}`;
-    ids.push(id);
-    temp.db.prepare(
-      `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at)
-       VALUES (?, 'timepoint', ?, ?, ?, ?)`,
-    ).run(id, name, i, T0, T0);
-  });
-  return ids;
-}
+const seedTimepoints = timepointSeeder(temp, "tp-prop-reorder-");
 
 describe("propose_reorder_timepoints build", () => {
   it("完整提案结构：type/args/references 全量快照（每时间点自身 updated_at）/summary/preview.changes", () => {
@@ -109,9 +98,7 @@ describe("propose_reorder_timepoints run", () => {
 
 describe("signal aborted", () => {
   it("signal 已中止时抛 AbortedError", () => {
-    const controller = new AbortController();
-    controller.abort();
     const ctx = temp.ctx;
-    expect(() => runProposeReorderTimepoints(ctx, { timepoint_ids: ["tp-x"] }, controller.signal)).toThrow(AbortedError);
+    expect(() => runProposeReorderTimepoints(ctx, { timepoint_ids: ["tp-x"] }, abortedSignal())).toThrow(AbortedError);
   });
 });

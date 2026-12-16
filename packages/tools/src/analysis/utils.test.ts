@@ -1,34 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { writeOutlineFile } from "@whispering233/ai-editor-db";
+import { findOutlineNode, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { buildChapterIndex } from "./utils.js";
-import { outlineTree, seedProjectConfig, tempToolFixture, type OutlineSeedNode } from "../test-support/index.js";
+import { outlineShape, seedProjectConfig, tempToolFixture } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-chapter-index-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
 function seedOutlineTree(options: { deletedChapterIds?: readonly string[] } = {}): OutlineFileTree {
-  const deleted = new Set(options.deletedChapterIds ?? []);
-  const chapter = (id: string, scenes: readonly string[]): OutlineSeedNode => ({
-    id,
-    type: "chapter",
-    ...(deleted.has(id) ? { deleted: true } : {}),
-    children: scenes.map((sceneId) => ({
-      id: sceneId,
-      type: "scene",
-      title: `场景${sceneId}`,
-      ...(deleted.has(id) ? { deleted: true } : {}),
-    })),
-  });
-  return outlineTree(T0, [
-    {
-      id: "vol-1",
-      type: "volume",
-      children: [chapter("ch-1", ["sc-1", "sc-2"]), chapter("ch-2", ["sc-3", "sc-4"]), chapter("ch-3", ["sc-5", "sc-6"])],
-    },
-  ]);
+  const tree = outlineShape(T0, [[2, 2, 2]]);
+  for (const chapterId of options.deletedChapterIds ?? []) {
+    const chapter = findOutlineNode(tree, chapterId)!;
+    chapter.deleted = true;
+    for (const child of (chapter as { children?: { deleted?: boolean }[] }).children ?? []) child.deleted = true;
+  }
+  return tree;
 }
 
 function seedBase(currentPosition: string | null = null, deletedChapterIds: readonly string[] = []): void {

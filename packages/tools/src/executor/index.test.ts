@@ -1,20 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { EXECUTOR_TOOLS } from "@whispering233/ai-editor-shared";
 import { createEntity, createRelation, getEntity, getRelation, listDeltasByTarget, listRelations, listTimepoints, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
-import { buildProposal } from "../proposal/types.js";
 import { runGetOutline } from "../query/outline.js";
 import { executeProposal } from "./index.js";
 import { listTools } from "../registry.js";
-import { tempToolFixture, seedOutlineTree } from "../test-support/index.js";
+import { proposalFactory, tempToolFixture, seedOutlineTree, timepointSeeder } from "../test-support/index.js";
 import * as toolsEntry from "../index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-index-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeProposal(type: string, args: Record<string, unknown>, summary = `摘要 ${type}`) {
-  return buildProposal(temp.ctx, type, args, [], summary);
-}
+const makeProposal = proposalFactory(temp, "摘要");
 
 describe("executeProposal（proposal.type → 执行函数映射）", () => {
   it("propose_create_entity → create_entity：实体落库，返回新 id", () => {
@@ -187,42 +184,26 @@ describe("executeProposal（proposal.type → 执行函数映射）", () => {
     ).toThrow(/伏笔不存在或已软删/);
   });
 
-  it("propose_advance_hook → advance_hook：复合写（delta + advances）", () => {
+  it.each([
+    ["propose_advance_hook", "advance_hook", { node_id: "ch-1", description: "第 12 章发现玉佩" }, /^rel-/, "advances"],
+    ["propose_resolve_hook", "resolve_hook", { node_id: "ch-1", description: "揭示真相" }, /^rel-/, "resolves"],
+    ["propose_abandon_hook", "abandon_hook", { description: "放弃这条线" }, /^delta-/, ""],
+  ])("%s → %s：复合写适配", (type, _executor, args, idPattern, relationType) => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
-    const proposal = makeProposal("propose_advance_hook", { hook_id: hook.id, node_id: "ch-1", description: "第 12 章发现玉佩" });
-    const result = executeProposal(temp.ctx, proposal);
-    expect(result.id).toMatch(/^rel-/);
-    expect(listDeltasByTarget(temp.db, hook.id, temp.dir)[0].description).toBe("第 12 章发现玉佩");
-    expect(listRelations(temp.db, { targetId: hook.id, relationType: "advances" }, 1, temp.dir).relations).toHaveLength(1);
-  });
-
-  it("propose_resolve_hook → resolve_hook：复合写（delta + resolves）", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
-    const result = executeProposal(temp.ctx, makeProposal("propose_resolve_hook", { hook_id: hook.id, node_id: "ch-1", description: "揭示真相" }));
-    expect(result.id).toMatch(/^rel-/);
-    expect(listRelations(temp.db, { targetId: hook.id, relationType: "resolves" }, 1, temp.dir).relations).toHaveLength(1);
-  });
-
-  it("propose_abandon_hook → abandon_hook：delta 记 status=abandoned", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree(T0));
-    const hook = createEntity(temp.db, { type: "hook", name: "身世之谜" });
-    const result = executeProposal(temp.ctx, makeProposal("propose_abandon_hook", { hook_id: hook.id, description: "放弃这条线" }));
-    expect(result.id).toMatch(/^delta-/);
-    expect(listDeltasByTarget(temp.db, hook.id, temp.dir)[0].changes).toEqual([{ field: "status", op: "set", to: "abandoned" }]);
+    const result = executeProposal(temp.ctx, makeProposal(type, { hook_id: hook.id, ...args }));
+    expect(result.id).toMatch(idPattern);
+    const deltas = listDeltasByTarget(temp.db, hook.id, temp.dir);
+    if (type === "propose_advance_hook") expect(deltas[0].description).toBe(args.description);
+    if (relationType) {
+      expect(listRelations(temp.db, { targetId: hook.id, relationType }, 1, temp.dir).relations).toHaveLength(1);
+    } else {
+      expect(deltas[0].changes).toEqual([{ field: "status", op: "set", to: "abandoned" }]);
+    }
   });
 
   it("propose_reorder_timepoints → reorder_timepoints：批量重排 sort_order（取代 reorder_events）", () => {
-    const ids: string[] = [];
-    for (let i = 0; i < 3; i++) {
-      const id = `tp-exec-reorder-${i}`;
-      ids.push(id);
-      temp.db.prepare(
-        `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at)
-         VALUES (?, 'timepoint', ?, ?, ?, ?)`,
-      ).run(id, `时间点${i}`, i, "2026-08-01T00:00:00Z", "2026-08-01T00:00:00Z");
-    }
+    const ids = timepointSeeder(temp, "tp-exec-reorder-")(["时间点0", "时间点1", "时间点2"]);
     const newOrder = [ids[2], ids[0], ids[1]];
     const result = executeProposal(temp.ctx, makeProposal("propose_reorder_timepoints", { timepoint_ids: newOrder }));
     expect(result).toEqual({ reordered: 3 });

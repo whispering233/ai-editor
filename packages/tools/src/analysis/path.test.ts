@@ -1,36 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createRelation, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runTracePlotPaths } from "./path.js";
-import { outlineTree, tempToolFixture, softDeleteNode } from "../test-support/index.js";
+import { abortedSignal, outlineShape, relationLinks, tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-path-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return outlineTree(T0, [
-    {
-      id: "vol-1",
-      type: "volume",
-      children: [{ id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene" }, { id: "sc-2", type: "scene" }] }],
-    },
-    {
-      id: "vol-2",
-      type: "volume",
-      children: [{ id: "ch-2", type: "chapter", children: [{ id: "sc-3", type: "scene" }] }],
-    },
-  ]);
-}
+const seedOutlineTree = () => outlineShape(T0, [[2], [1]]);
 
-function addEdge(source: string, target: string): void {
-  createRelation(
-    temp.db,
-    { sourceType: "outline_node", sourceId: source, targetType: "outline_node", targetId: target, relationType: "plot_edge" },
-    temp.dir,
-  );
-}
+const { plotEdge } = relationLinks(temp);
 
 describe("trace_plot_paths 树路径", () => {
   it("祖先 → 后代：顺向链（含中间节点）；后代 → 祖先：回溯链", () => {
@@ -52,7 +32,7 @@ describe("trace_plot_paths 树路径", () => {
     const noEdge = runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-3" })!;
     expect(noEdge.paths).toEqual([]);
 
-    addEdge("sc-1", "sc-3");
+    plotEdge("sc-1", "sc-3");
     const withEdge = runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-3" })!;
     expect(withEdge.paths).toHaveLength(1);
     expect(withEdge.paths[0].nodes.map((n) => n.id)).toEqual(["sc-1", "sc-3"]);
@@ -61,8 +41,8 @@ describe("trace_plot_paths 树路径", () => {
 
   it("连线路径终点过滤：from 出发到其他节点的路径不返回", () => {
     writeOutlineFile(temp.dir, seedOutlineTree());
-    addEdge("sc-1", "sc-2");
-    addEdge("sc-1", "sc-3");
+    plotEdge("sc-1", "sc-2");
+    plotEdge("sc-1", "sc-3");
     const result = runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-2" })!;
     expect(result.paths).toHaveLength(1);
     expect(result.paths[0].nodes.map((n) => n.id)).toEqual(["sc-1", "sc-2"]);
@@ -87,19 +67,10 @@ describe("trace_plot_paths risk_factors", () => {
   });
 
   it("连线路径 4 节点（3 跳推演上限）→ 路径过长风险；树路径途经软删节点 → 数据不一致风险", () => {
-    writeOutlineFile(temp.dir, seedOutlineTree());
-    const tree = readOutlineFile(temp.dir);
-    const ch2 = findOutlineNode(tree, "ch-2");
-    if (ch2?.type !== "chapter") throw new Error("fixture 缺失 ch-2");
-    ch2.children = [
-      ...(ch2.children ?? []),
-      { id: "sc-4", type: "scene", title: "场景四", updated_at: T0 },
-      { id: "sc-5", type: "scene", title: "场景五", updated_at: T0 },
-    ];
-    writeOutlineFile(temp.dir, tree);
-    addEdge("sc-1", "sc-3");
-    addEdge("sc-3", "sc-4");
-    addEdge("sc-4", "sc-5");
+    writeOutlineFile(temp.dir, outlineShape(T0, [[2], [3]]));
+    plotEdge("sc-1", "sc-3");
+    plotEdge("sc-3", "sc-4");
+    plotEdge("sc-4", "sc-5");
 
     const result = runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-5" })!;
     expect(result.paths).toHaveLength(1);
@@ -120,8 +91,6 @@ describe("trace_plot_paths 边界", () => {
     softDeleteNode({ dir: temp.dir, nodeId: "sc-2", now: T0 });
     expect(runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-2" })).toBeNull();
 
-    const controller = new AbortController();
-    controller.abort();
-    expect(() => runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-3" }, controller.signal)).toThrow(/中止/);
+    expect(() => runTracePlotPaths(temp.ctx, { from_node_id: "sc-1", to_node_id: "sc-3" }, abortedSignal())).toThrow(/中止/);
   });
 });

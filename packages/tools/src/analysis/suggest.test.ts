@@ -1,23 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { createEntity, softDeleteEntity, createRelation, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, softDeleteEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runSuggestConnections } from "./suggest.js";
-import { tempToolFixture, seedOutlineTree } from "../test-support/index.js";
+import { abortedSignal, relationLinks, tempToolFixture, seedOutlineTree } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-suggest-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function appearsIn(characterId: string, nodeId: string): void {
-  createRelation(
-    temp.db,
-    { sourceType: "character", sourceId: characterId, targetType: "outline_node", targetId: nodeId, relationType: "appears_in" },
-    temp.dir,
-  );
-}
-
-function link(a: string, b: string, relationType: string): void {
-  createRelation(temp.db, { sourceType: "character", sourceId: a, targetType: "character", targetId: b, relationType }, temp.dir);
-}
+const { appearsIn, ally } = relationLinks(temp);
 
 describe("suggest_connections 信号", () => {
   it("S1 共享场景（同场戏）→ 建议 ally（含场景名与次数）；无共享场景的候选不列", () => {
@@ -48,8 +38,8 @@ describe("suggest_connections 信号", () => {
     const neighbor = createEntity(temp.db, { type: "character", name: "邻居者" }).id;
     const sceneBuddy = createEntity(temp.db, { type: "character", name: "同场者" }).id;
 
-    link(a, x, "ally");
-    link(neighbor, x, "ally");
+    ally(a, x);
+    ally(neighbor, x);
     appearsIn(a, "sc-1");
     appearsIn(sceneBuddy, "sc-1");
 
@@ -68,7 +58,7 @@ describe("suggest_connections 信号", () => {
     const shared = createEntity(temp.db, { type: "character", name: "同场者" }).id;
     const deleted = createEntity(temp.db, { type: "character", name: "幽灵" }).id;
 
-    link(a, linked, "ally");
+    ally(a, linked);
     appearsIn(a, "sc-1");
     appearsIn(shared, "sc-1");
     appearsIn(deleted, "sc-1");
@@ -94,8 +84,6 @@ describe("suggest_connections 边界", () => {
   it("signal 已中止 → 抛错", () => {
     writeOutlineFile(temp.dir, seedOutlineTree(T0));
     const a = createEntity(temp.db, { type: "character", name: "阿强" }).id;
-    const controller = new AbortController();
-    controller.abort();
-    expect(() => runSuggestConnections(temp.ctx, { entity_id: a }, controller.signal)).toThrow(/中止/);
+    expect(() => runSuggestConnections(temp.ctx, { entity_id: a }, abortedSignal())).toThrow(/中止/);
   });
 });

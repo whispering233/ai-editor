@@ -1,28 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import type { EntityRow, OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createEntity, createRelation, getEntity, softDeleteEntity, upsertDocument, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import type { EntityRow } from "@whispering233/ai-editor-shared";
+import { createEntity, getEntity, softDeleteEntity, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { computeHookHealth, runAnalyzeHookHealth, runDetectHookConflicts, runFindHookOpportunities, runSuggestHookPayoff, runTraceHookLifecycle, type HookRecord } from "./hook.js";
 import { AbortedError, buildChapterIndex } from "./utils.js";
-import { outlineTree, seedProjectConfig, tempToolFixture } from "../test-support/index.js";
+import { abortedSignal, outlineShape, relationLinks, seedChapterText, seedProjectConfig, tempToolFixture } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-hook-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return outlineTree(T0, [
-    {
-      id: "vol-1",
-      type: "volume",
-      children: [
-        { id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene" }, { id: "sc-2", type: "scene" }] },
-        { id: "ch-2", type: "chapter", children: [{ id: "sc-3", type: "scene" }, { id: "sc-4", type: "scene" }] },
-        { id: "ch-3", type: "chapter", children: [{ id: "sc-5", type: "scene" }, { id: "sc-6", type: "scene" }] },
-      ],
-    },
-  ]);
-}
+const seedOutlineTree = () => outlineShape(T0, [[2, 2, 2]]);
 
 function seedBase(currentPosition: string | null = "sc-5"): void {
   writeOutlineFile(temp.dir, seedOutlineTree());
@@ -33,18 +21,7 @@ function makeHook(name: string, data: Record<string, unknown>): string {
   return createEntity(temp.db, { type: "hook", name, data }).id;
 }
 
-function plant(hookId: string, nodeId: string): void {
-  createRelation(temp.db, { sourceType: "outline_node", sourceId: nodeId, targetType: "hook", targetId: hookId, relationType: "plants" }, temp.dir);
-}
-function advance(hookId: string, nodeId: string): void {
-  createRelation(temp.db, { sourceType: "outline_node", sourceId: nodeId, targetType: "hook", targetId: hookId, relationType: "advances" }, temp.dir);
-}
-function resolve(hookId: string, nodeId: string): void {
-  createRelation(temp.db, { sourceType: "outline_node", sourceId: nodeId, targetType: "hook", targetId: hookId, relationType: "resolves" }, temp.dir);
-}
-function depend(hookA: string, hookB: string): void {
-  createRelation(temp.db, { sourceType: "hook", sourceId: hookA, targetType: "hook", targetId: hookB, relationType: "depends_on" }, temp.dir);
-}
+const { plant, advance, resolve, depend, appearsIn } = relationLinks(temp);
 
 function expectDataUnchanged(hookId: string, before: Record<string, unknown>): void {
   const after = getEntity(temp.db, hookId)!.data;
@@ -85,23 +62,7 @@ describe("computeHookHealth", () => {
   });
 
   it("overdue 真值：埋设较早 + 当前较晚 → age > half_life*2（四章树，age=3）", () => {
-    const base = seedOutlineTree();
-    const vol = base.children[0];
-    if (vol.type !== "volume") throw new Error("fixture 缺失 volume");
-    vol.children = [
-      ...(vol.children ?? []),
-      {
-        id: "ch-4",
-        type: "chapter",
-        title: "第四章",
-        updated_at: T0,
-        children: [
-          { id: "sc-7", type: "scene", title: "场景七", updated_at: T0 },
-          { id: "sc-8", type: "scene", title: "场景八", updated_at: T0 },
-        ],
-      },
-    ];
-    writeOutlineFile(temp.dir, base);
+    writeOutlineFile(temp.dir, outlineShape(T0, [[2, 2, 2, 2]]));
     seedProjectConfig(temp.dir, { currentPosition: "sc-7" });
     const chapterIndex = buildChapterIndex(temp.ctx);
     const hook = getEntity(temp.db, makeHook("积压伏笔", { status: "progressing", half_life: 1 }))!;
@@ -218,23 +179,7 @@ describe("analyze_hook_health 聚合", () => {
   });
 
   it("聚合层 overdue 检出（四章树）：current 第 4 章 + 埋设第 1 章 + half_life=1 → age=3 > 2", () => {
-    const base = seedOutlineTree();
-    const vol = base.children[0];
-    if (vol.type !== "volume") throw new Error("fixture 缺失 volume");
-    vol.children = [
-      ...(vol.children ?? []),
-      {
-        id: "ch-4",
-        type: "chapter",
-        title: "第四章",
-        updated_at: T0,
-        children: [
-          { id: "sc-7", type: "scene", title: "场景七", updated_at: T0 },
-          { id: "sc-8", type: "scene", title: "场景八", updated_at: T0 },
-        ],
-      },
-    ];
-    writeOutlineFile(temp.dir, base);
+    writeOutlineFile(temp.dir, outlineShape(T0, [[2, 2, 2, 2]]));
     seedProjectConfig(temp.dir, { currentPosition: "sc-7" });
     const staleHook = makeHook("积压伏笔", { status: "progressing", half_life: 1 });
     plant(staleHook, "sc-1");
@@ -255,13 +200,9 @@ describe("analyze_hook_health 聚合", () => {
 });
 
 describe("analyze_hook_health written_unresolved（已写未回收）", () => {
-  function writeChapter(chapterId: string, text: string): void {
-    upsertDocument(temp.db, { ownerKind: "chapter", ownerId: chapterId, content: "[]", contentText: text, now: T0 });
-  }
-
   it("预计回收章已写正文 → 列出（snake_case 字段 + 章号 + 章标题）", () => {
     seedBase("sc-1");
-    writeChapter("ch-2", "第二章正文");
+    seedChapterText(temp.db, { chapterId: "ch-2", text: "第二章正文", now: T0 });
     const hookId = makeHook("断剑来历", { status: "planted", expected_resolve_node_id: "ch-2" });
     plant(hookId, "sc-1");
 
@@ -280,7 +221,7 @@ describe("analyze_hook_health written_unresolved（已写未回收）", () => {
 
   it("预计回收章未写正文 / 已回收 → 不进清单（与 overdue 的龄期口径无关）", () => {
     seedBase("sc-5");
-    writeChapter("ch-1", "第一章正文");
+    seedChapterText(temp.db, { chapterId: "ch-1", text: "第一章正文", now: T0 });
     const resolved = makeHook("已回收伏笔", { status: "resolved", expected_resolve_node_id: "ch-1" });
     plant(resolved, "sc-1");
     const notWritten = makeHook("未写伏笔", { status: "planted", expected_resolve_node_id: "ch-2" });
@@ -292,7 +233,7 @@ describe("analyze_hook_health written_unresolved（已写未回收）", () => {
 
   it("overdue（时间衰减）与 written_unresolved（写作进度）各算各的", () => {
     seedBase("sc-5");
-    writeChapter("ch-2", "第二章正文");
+    seedChapterText(temp.db, { chapterId: "ch-2", text: "第二章正文", now: T0 });
     const hookId = makeHook("该回收了", { status: "progressing", half_life: 1, expected_resolve_node_id: "ch-2" });
     plant(hookId, "sc-1");
 
@@ -373,8 +314,8 @@ describe("find_hook_opportunities", () => {
     seedBase();
     const c1 = createEntity(temp.db, { type: "character", name: "甲" }).id;
     const c2 = createEntity(temp.db, { type: "character", name: "乙" }).id;
-    createRelation(temp.db, { sourceType: "character", sourceId: c1, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" }, temp.dir);
-    createRelation(temp.db, { sourceType: "character", sourceId: c2, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" }, temp.dir);
+    appearsIn(c1, "sc-1");
+    appearsIn(c2, "sc-1");
 
     const result = runFindHookOpportunities(temp.ctx, { outline_node_id: "ch-1" })!;
     const categories = result.opportunities.map((o) => o.category);
@@ -489,8 +430,8 @@ describe("find_hook_opportunities", () => {
     seedBase();
     const c1 = createEntity(temp.db, { type: "character", name: "甲" }).id;
     const c2 = createEntity(temp.db, { type: "character", name: "乙" }).id;
-    createRelation(temp.db, { sourceType: "character", sourceId: c1, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" }, temp.dir);
-    createRelation(temp.db, { sourceType: "character", sourceId: c2, targetType: "outline_node", targetId: "sc-1", relationType: "appears_in" }, temp.dir);
+    appearsIn(c1, "sc-1");
+    appearsIn(c2, "sc-1");
     plant(makeHook("软删场景上的伏笔", { status: "planted" }), "sc-2");
 
     const tree = readOutlineFile(temp.dir);
@@ -649,12 +590,10 @@ describe("hook 工具边界（data 未写回 / signal / current_position 口径�
     seedBase();
     const hookId = makeHook("身世之谜", { status: "planted" });
     plant(hookId, "sc-1");
-    const controller = new AbortController();
-    controller.abort();
-    expect(() => runAnalyzeHookHealth(temp.ctx, {}, controller.signal)).toThrowError(AbortedError);
-    expect(() => runTraceHookLifecycle(temp.ctx, { hook_id: hookId }, controller.signal)).toThrowError(AbortedError);
-    expect(() => runSuggestHookPayoff(temp.ctx, { hook_id: hookId }, controller.signal)).toThrowError(AbortedError);
-    expect(() => runFindHookOpportunities(temp.ctx, { outline_node_id: "sc-1" }, controller.signal)).toThrowError(AbortedError);
-    expect(() => runDetectHookConflicts(temp.ctx, {}, controller.signal)).toThrowError(AbortedError);
+    expect(() => runAnalyzeHookHealth(temp.ctx, {}, abortedSignal())).toThrowError(AbortedError);
+    expect(() => runTraceHookLifecycle(temp.ctx, { hook_id: hookId }, abortedSignal())).toThrowError(AbortedError);
+    expect(() => runSuggestHookPayoff(temp.ctx, { hook_id: hookId }, abortedSignal())).toThrowError(AbortedError);
+    expect(() => runFindHookOpportunities(temp.ctx, { outline_node_id: "sc-1" }, abortedSignal())).toThrowError(AbortedError);
+    expect(() => runDetectHookConflicts(temp.ctx, {}, abortedSignal())).toThrowError(AbortedError);
   });
 });

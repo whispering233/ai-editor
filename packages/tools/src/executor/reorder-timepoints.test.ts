@@ -1,30 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { listTimepoints, softDeleteEntity } from "@whispering233/ai-editor-db";
-import { buildProposal } from "../proposal/types.js";
 import { executeReorderTimepoints } from "./reorder-timepoints.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { proposalFactory, tempToolFixture, timepointSeeder } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-reorder-");
 
 const T0 = "2026-08-01T00:00:00Z";
 
-function makeProposal(type: string, args: Record<string, unknown>): ReturnType<typeof buildProposal> {
-  return buildProposal(temp.ctx, type, args, [], `测试摘要 ${type}`);
-}
+const makeProposal = proposalFactory(temp);
 
-function seedTimepoints(names: string[]): string[] {
-  const ids: string[] = [];
-  names.forEach((name, i) => {
-    const id = `tp-exec-reorder-${i}`;
-    ids.push(id);
-    temp.db.prepare(
-      `INSERT INTO entities (id, type, name, sort_order, created_at, updated_at)
-       VALUES (?, 'timepoint', ?, ?, ?, ?)`,
-    ).run(id, name, i, T0, T0);
-  });
-  return ids;
-}
+const seedTimepoints = timepointSeeder(temp, "tp-exec-reorder-");
 
 describe("reorder_timepoints", () => {
   it("正常重排：按新序重写 sort_order 0..n-1，全部时间点 updated_at 刷新（全量变化语义），返回 { reordered: n }", () => {

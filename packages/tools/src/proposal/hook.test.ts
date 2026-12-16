@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createEntity, getEntity, listEntities, listRelations, softDeleteEntity, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
-import { tempToolFixture, seedOutlineTreeSingleScene, softDeleteNode } from "../test-support/index.js";
+import { abortedSignal, tempToolFixture, seedOutlineTreeSingleScene, softDeleteNode } from "../test-support/index.js";
 import { buildProposeAbandonHook, buildProposeAdvanceHook, buildProposeCreateHook, buildProposeResolveHook, buildProposeUpdateHook, runProposeAbandonHook, runProposeAdvanceHook, runProposeCreateHook, runProposeResolveHook, runProposeUpdateHook } from "./hook.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-hook-");
@@ -126,13 +126,11 @@ describe("propose_abandon_hook", () => {
 
 describe("signal aborted", () => {
   it("五个伏笔提案工具在 signal 已中止时抛 AbortedError", () => {
-    const controller = new AbortController();
-    controller.abort();
     const ctx = temp.ctx;
-    expect(() => runProposeCreateHook(ctx, { name: "x" }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeUpdateHook(ctx, { hook_id: "hook-1", patches: { status: "x" } }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeAdvanceHook(ctx, { hook_id: "hook-1", node_id: "ch-1", description: "x" }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeResolveHook(ctx, { hook_id: "hook-1", node_id: "ch-1", description: "x" }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeAbandonHook(ctx, { hook_id: "hook-1", description: "x" }, controller.signal)).toThrow(AbortedError);
+    expect(() => runProposeCreateHook(ctx, { name: "x" }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeUpdateHook(ctx, { hook_id: "hook-1", patches: { status: "x" } }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeAdvanceHook(ctx, { hook_id: "hook-1", node_id: "ch-1", description: "x" }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeResolveHook(ctx, { hook_id: "hook-1", node_id: "ch-1", description: "x" }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeAbandonHook(ctx, { hook_id: "hook-1", description: "x" }, abortedSignal())).toThrow(AbortedError);
   });
 });

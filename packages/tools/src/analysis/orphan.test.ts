@@ -1,34 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createEntity, softDeleteEntity, createRelation, insertDelta, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, softDeleteEntity, insertDelta, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { runFindOrphanElements } from "./orphan.js";
-import { outlineTree, seedProjectConfig, tempToolFixture, softDeleteNode } from "../test-support/index.js";
+import { abortedSignal, outlineShape, relationLinks, seedProjectConfig, tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-orphan-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return outlineTree(T0, [
-    {
-      id: "vol-1",
-      type: "volume",
-      children: [
-        { id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene" }, { id: "sc-2", type: "scene" }] },
-        { id: "ch-2", type: "chapter", children: [{ id: "sc-3", type: "scene" }, { id: "sc-4", type: "scene" }] },
-      ],
-    },
-  ]);
-}
+const seedOutlineTree = () => outlineShape(T0, [[2, 2]]);
 
-function appearsIn(characterId: string, nodeId: string): void {
-  createRelation(
-    temp.db,
-    { sourceType: "character", sourceId: characterId, targetType: "outline_node", targetId: nodeId, relationType: "appears_in" },
-    temp.dir,
-  );
-}
+const { appearsIn } = relationLinks(temp);
 
 function insertRelationRaw(
   input: { sourceType: string; sourceId: string; targetType: string; targetId: string; relationType: string },
@@ -86,42 +68,7 @@ describe("find_orphan_elements unused_characters", () => {
   });
 
   it("「当前最新章」口径 = current_position：规划未写章节的活跃角色不误报", () => {
-    writeOutlineFile(temp.dir, {
-      id: "root",
-      type: "root",
-      schema_version: 1,
-      children: [
-        {
-          id: "vol-1",
-          type: "volume",
-          title: "第一卷",
-          updated_at: T0,
-          children: [
-            {
-              id: "ch-1",
-              type: "chapter",
-              title: "第一章",
-              updated_at: T0,
-              children: [{ id: "sc-1", type: "scene", title: "场景一", updated_at: T0 }],
-            },
-            {
-              id: "ch-2",
-              type: "chapter",
-              title: "第二章",
-              updated_at: T0,
-              children: [{ id: "sc-2", type: "scene", title: "场景二", updated_at: T0 }],
-            },
-            {
-              id: "ch-3",
-              type: "chapter",
-              title: "第三章",
-              updated_at: T0,
-              children: [{ id: "sc-3", type: "scene", title: "场景三", updated_at: T0 }],
-            },
-          ],
-        },
-      ],
-    });
+    writeOutlineFile(temp.dir, outlineShape(T0, [[1, 1, 1]]));
     seedProjectConfig(temp.dir, { currentPosition: "sc-1" });
     const future = createEntity(temp.db, { type: "character", name: "预写角色" }).id;
     const current = createEntity(temp.db, { type: "character", name: "当前角色" }).id;
@@ -202,8 +149,6 @@ describe("find_orphan_elements 悬空与不一致", () => {
     expect(result.dangling_relations).toEqual([]);
     expect(result.inconsistent_soft_deletes).toEqual([]);
 
-    const controller = new AbortController();
-    controller.abort();
-    expect(() => runFindOrphanElements(temp.ctx, {}, controller.signal)).toThrow(/中止/);
+    expect(() => runFindOrphanElements(temp.ctx, {}, abortedSignal())).toThrow(/中止/);
   });
 });

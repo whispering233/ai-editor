@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
-import { tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
+import { abortedSignal, tempToolFixture, seedOutlineTree, softDeleteNode } from "../test-support/index.js";
 import { buildProposeDeleteNode, buildProposeMoveNode, buildProposeOutlineNode, buildProposeUpdateOutlineNode, runProposeDeleteNode, runProposeMoveNode, runProposeOutlineNode, runProposeUpdateOutlineNode } from "./outline.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-outline-");
@@ -187,14 +187,10 @@ describe("propose_update_outline_node", () => {
 
 describe("signal aborted", () => {
   it("四个大纲提案工具在 signal 已中止时抛 AbortedError", () => {
-    const controller = new AbortController();
-    controller.abort();
     const ctx = temp.ctx;
-    expect(() => runProposeOutlineNode(ctx, { type: "volume", title: "卷" }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeMoveNode(ctx, { node_id: "sc-1", parent_id: "ch-1", order: 0 }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeDeleteNode(ctx, { node_id: "sc-1" }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeUpdateOutlineNode(ctx, { node_id: "ch-1", patches: { title: "x" } }, controller.signal)).toThrow(
-      AbortedError,
-    );
+    expect(() => runProposeOutlineNode(ctx, { type: "volume", title: "卷" }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeMoveNode(ctx, { node_id: "sc-1", parent_id: "ch-1", order: 0 }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeDeleteNode(ctx, { node_id: "sc-1" }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeUpdateOutlineNode(ctx, { node_id: "ch-1", patches: { title: "x" } }, abortedSignal())).toThrow(AbortedError);
   });
 });

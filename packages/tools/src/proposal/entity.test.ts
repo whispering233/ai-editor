@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createEntity, getEntity, listEntities, softDeleteEntity } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
-import { tempToolFixture } from "../test-support/index.js";
+import { abortedSignal, tempToolFixture } from "../test-support/index.js";
 import {
   buildProposeDeleteEntity,
   buildProposeUpdateEntity,
@@ -100,11 +100,9 @@ describe("propose_delete_entity", () => {
 
 describe("signal aborted", () => {
   it("三个实体提案工具在 signal 已中止时抛 AbortedError", () => {
-    const controller = new AbortController();
-    controller.abort();
     const ctx = temp.ctx;
-    expect(() => runProposeCreateEntity(ctx, { type: "character", name: "阿强" }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeUpdateEntity(ctx, { entity_id: "char-1", patches: { status: "dead" } }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeDeleteEntity(ctx, { entity_id: "char-1" }, controller.signal)).toThrow(AbortedError);
+    expect(() => runProposeCreateEntity(ctx, { type: "character", name: "阿强" }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeUpdateEntity(ctx, { entity_id: "char-1", patches: { status: "dead" } }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeDeleteEntity(ctx, { entity_id: "char-1" }, abortedSignal())).toThrow(AbortedError);
   });
 });

@@ -1,16 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createEntity, createRelation, getEntity, insertDelta, listRelations, writeOutlineFile } from "@whispering233/ai-editor-db";
-import { buildProposal } from "../proposal/types.js";
 import { executeCreateEntity, executeDeleteEntity, executeUpdateEntity } from "./entity.js";
-import { tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";
+import { proposalFactory, tempToolFixture, seedOutlineTreeSingleScene } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-exec-entity-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function makeProposal(type: string, args: Record<string, unknown>): ReturnType<typeof buildProposal> {
-  return buildProposal(temp.ctx, type, args, [], `测试摘要 ${type}`);
-}
+const makeProposal = proposalFactory(temp);
 
 describe("create_entity", () => {
   it("写路径：type/name/data 落库，返回新 id（前缀 + 类型一致）", () => {

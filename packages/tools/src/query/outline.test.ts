@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { upsertDocument, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { MAX_OUTLINE_SEARCH_LIMIT, OUTLINE_SEARCH_SNIPPET_CHARS, runGetOutline, runGetOutlinePath, runSearchOutline, type OutlineViewNode, type OutlineViewTree } from "./outline.js";
-import { tempToolFixture, softDeleteNode } from "../test-support/index.js";
+import { seedChapterText, tempToolFixture, softDeleteNode } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-outline-");
 
@@ -51,15 +51,11 @@ function allNodes(nodes: readonly OutlineViewNode[]): OutlineViewNode[] {
   return nodes.flatMap((node) => [node, ...allNodes(node.children ?? [])]);
 }
 
-function writeChapterText(chapterId: string, text: string): void {
-  upsertDocument(temp.db, { ownerKind: "chapter", ownerId: chapterId, content: "[]", contentText: text, now: T0 });
-}
-
 describe("get_outline", () => {
   it("缺省 = depth 1：只回卷（不带章），卷节点带聚合四数（缺省 status 计为草稿）", () => {
     writeOutlineFile(temp.dir, seedTwoVolumes());
-    writeChapterText("ch-1", "一二三");
-    writeChapterText("ch-2", "一二");
+    seedChapterText(temp.db, { chapterId: "ch-1", text: "一二三", now: T0 });
+    seedChapterText(temp.db, { chapterId: "ch-2", text: "一二", now: T0 });
     const view: OutlineViewTree = runGetOutline(temp.ctx);
     expect(view.id).toBe("root");
     expect(view.schemaVersion).toBe(1);
@@ -102,8 +98,8 @@ describe("get_outline", () => {
 
   it("聚合只计未软删节点（软删章不计章数 / 字数 / 状态）", () => {
     writeOutlineFile(temp.dir, seedTwoVolumes());
-    writeChapterText("ch-1", "一二三");
-    writeChapterText("ch-2", "一二");
+    seedChapterText(temp.db, { chapterId: "ch-1", text: "一二三", now: T0 });
+    seedChapterText(temp.db, { chapterId: "ch-2", text: "一二", now: T0 });
     softDeleteNode({ dir: temp.dir, nodeId: "ch-2", now: T0 });
     expect(runGetOutline(temp.ctx).children[0]!.stats).toEqual({
       chapterCount: 1,

@@ -1,28 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
-import { createEntity, createRelation, getRelation, listRelations, softDeleteEntity, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
+import { createEntity, getRelation, listRelations, softDeleteEntity, findOutlineNode, readOutlineFile, writeOutlineFile } from "@whispering233/ai-editor-db";
 import { AbortedError } from "../analysis/utils.js";
 import { buildProposeAddRelation, buildProposeRemoveRelation, runProposeAddRelation, runProposeRemoveRelation } from "./relation.js";
 import { refOutlineNode } from "./types.js";
-import { outlineTree, tempToolFixture } from "../test-support/index.js";
+import { abortedSignal, outlineShape, relationLinks, tempToolFixture } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-prop-relation-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return outlineTree(T0, [
-    {
-      id: "vol-1",
-      type: "volume",
-      children: [
-        { id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene" }] },
-        { id: "ch-2", type: "chapter" },
-      ],
-    },
-  ]);
-}
+const seedOutlineTree = () => outlineShape(T0, [[1, null]]);
+
+const { ally } = relationLinks(temp);
 
 describe("propose_add_relation", () => {
   it("实体↔实体：args 规范化为执行形态（source_type/source_id/...），引用快照为两端实体 updated_at", () => {
@@ -118,7 +108,7 @@ describe("propose_remove_relation", () => {
   it("返回 { proposal_id, summary }；完整提案引用快照为关系自身 updated_at", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
-    const rel = createRelation(temp.db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, temp.dir);
+    const rel = ally(a.id, b.id);
     const result = runProposeRemoveRelation(temp.ctx, { relation_id: rel.id });
     expect(Object.keys(result).sort()).toEqual(["proposal_id", "summary"]);
     expect(result.summary).toContain(`移除关系 character/${a.id} —ally→ character/${b.id}`);
@@ -130,7 +120,7 @@ describe("propose_remove_relation", () => {
   it("不落盘：调用后关系仍存在且未删（手动删才物理删，提案不删）", () => {
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
-    const rel = createRelation(temp.db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, temp.dir);
+    const rel = ally(a.id, b.id);
     runProposeRemoveRelation(temp.ctx, { relation_id: rel.id });
     expect(getRelation(temp.db, rel.id, temp.dir)).not.toBeNull();
   });
@@ -139,7 +129,7 @@ describe("propose_remove_relation", () => {
     expect(() => runProposeRemoveRelation(temp.ctx, { relation_id: "rel-999" })).toThrow(/关系不存在或不可见/);
     const a = createEntity(temp.db, { type: "character", name: "甲" });
     const b = createEntity(temp.db, { type: "character", name: "乙" });
-    const rel = createRelation(temp.db, { sourceType: "character", sourceId: a.id, targetType: "character", targetId: b.id, relationType: "ally" }, temp.dir);
+    const rel = ally(a.id, b.id);
     softDeleteEntity(temp.db, a.id, T0);
     expect(() => runProposeRemoveRelation(temp.ctx, { relation_id: rel.id })).toThrow(/关系不存在或不可见/);
   });
@@ -147,10 +137,8 @@ describe("propose_remove_relation", () => {
 
 describe("signal aborted", () => {
   it("关系提案工具在 signal 已中止时抛 AbortedError", () => {
-    const controller = new AbortController();
-    controller.abort();
     const ctx = temp.ctx;
-    expect(() => runProposeAddRelation(ctx, { source: "char-1", target: "char-2", type: "ally" }, controller.signal)).toThrow(AbortedError);
-    expect(() => runProposeRemoveRelation(ctx, { relation_id: "rel-1" }, controller.signal)).toThrow(AbortedError);
+    expect(() => runProposeAddRelation(ctx, { source: "char-1", target: "char-2", type: "ally" }, abortedSignal())).toThrow(AbortedError);
+    expect(() => runProposeRemoveRelation(ctx, { relation_id: "rel-1" }, abortedSignal())).toThrow(AbortedError);
   });
 });

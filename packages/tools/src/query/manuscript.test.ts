@@ -1,25 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { OutlineFileTree } from "@whispering233/ai-editor-shared";
 import { writeOutlineFile } from "@whispering233/ai-editor-db";
 import { MAX_TEXT_PAGE_CHARS, MANUSCRIPT_SNIPPET_WINDOW_CHARS, MAX_MANUSCRIPT_SEARCH_HITS, runGetChapterText, runSearchManuscript } from "./manuscript.js";
-import { outlineTree, tempToolFixture, softDeleteNode, seedChapterText } from "../test-support/index.js";
+import { outlineShape, tempToolFixture, softDeleteNode, seedChapterText } from "../test-support/index.js";
 
 const temp = tempToolFixture("ai-editor-tools-manuscript-");
 
 const T0 = "2026-08-01T10:00:00Z";
 
-function seedOutlineTree(): OutlineFileTree {
-  return outlineTree(T0, [
-    {
-      id: "vol-1",
-      type: "volume",
-      children: [
-        { id: "ch-1", type: "chapter", children: [{ id: "sc-1", type: "scene" }] },
-        { id: "ch-2", type: "chapter", children: [] },
-      ],
-    },
-  ]);
-}
+const seedOutlineTree = () => outlineShape(T0, [[1, 0]]);
 
 describe("get_chapter_text", () => {
   beforeEach(() => {
@@ -113,26 +101,11 @@ describe("get_chapter_text", () => {
 
 describe("search_manuscript", () => {
   function seedLongBook(chapterCount: number): void {
-    writeOutlineFile(temp.dir, {
-      id: "root",
-      type: "root",
-      schema_version: 1,
-      children: [
-        {
-          id: "vol-1",
-          type: "volume",
-          title: "第一卷",
-          updated_at: T0,
-          children: Array.from({ length: chapterCount }, (_, i) => ({
-            id: `ch-${i + 1}`,
-            type: "chapter" as const,
-            title: `第${i + 1}章`,
-            updated_at: T0,
-            children: [],
-          })),
-        },
-      ],
+    const tree = outlineShape(T0, [Array.from({ length: chapterCount }, () => 0)]);
+    tree.children[0].children!.forEach((chapter, i) => {
+      chapter.title = `第${i + 1}章`;
     });
+    writeOutlineFile(temp.dir, tree);
   }
 
   it("命中章正文：章名 + 阅读序章号 + 片段齐备，total = 命中章数", () => {
@@ -189,15 +162,7 @@ describe("search_manuscript", () => {
   });
 
   it("阅读序：卷序 → 卷内章序，章号跨卷连续（不按命中先后 / 不按更新时）", () => {
-    writeOutlineFile(temp.dir, {
-      id: "root",
-      type: "root",
-      schema_version: 1,
-      children: [
-        { id: "vol-1", type: "volume", title: "第一卷", updated_at: T0, children: [{ id: "ch-1", type: "chapter", title: "第一章", updated_at: T0, children: [] }] },
-        { id: "vol-2", type: "volume", title: "第二卷", updated_at: T0, children: [{ id: "ch-2", type: "chapter", title: "第二章", updated_at: T0, children: [] }] },
-      ],
-    });
+    writeOutlineFile(temp.dir, outlineShape(T0, [[0], [0]]));
     seedChapterText(temp.db, { chapterId: "ch-2", text: "断刃峡在后卷", now: T0 });
     seedChapterText(temp.db, { chapterId: "ch-1", text: "断刃峡在前卷", now: T0 });
     expect(runSearchManuscript(temp.ctx, { query: "断刃峡" }).items.map((item) => [item.chapterId, item.chapterNumber])).toEqual([
