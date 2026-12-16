@@ -142,14 +142,24 @@ function writeWithVersionStamp<T>(
   });
 }
 
-export function updatePracticeSampleDraft(db: Db, id: string, draft: string): { updatedAt: string } | null {
-  return writeWithVersionStamp(db, () => getPracticeSample(db, id), (_, updatedAt) => {
+function updatePracticeRow(
+  db: Db,
+  table: typeof practiceSamples | typeof practiceFreePieces,
+  read: () => PracticeSampleRow | PracticePieceRow | null,
+  id: string,
+  values: { draft: string } | { feedback: string },
+): { updatedAt: string } | null {
+  return writeWithVersionStamp(db, read, (_, updatedAt) => {
     queryDb(db)
-      .update(practiceSamples)
-      .set({ draft, updated_at: updatedAt })
-      .where(eq(practiceSamples.id, id))
+      .update(table)
+      .set({ ...values, updated_at: updatedAt })
+      .where(eq(table.id, id))
       .run();
   });
+}
+
+export function updatePracticeSampleDraft(db: Db, id: string, draft: string): { updatedAt: string } | null {
+  return updatePracticeRow(db, practiceSamples, () => getPracticeSample(db, id), id, { draft });
 }
 
 export function updatePracticeFeedback(
@@ -157,13 +167,7 @@ export function updatePracticeFeedback(
   id: string,
   feedback: PracticeFeedback,
 ): { updatedAt: string } | null {
-  return writeWithVersionStamp(db, () => getPracticeSample(db, id), (_, updatedAt) => {
-    queryDb(db)
-      .update(practiceSamples)
-      .set({ feedback: JSON.stringify(feedback), updated_at: updatedAt })
-      .where(eq(practiceSamples.id, id))
-      .run();
-  });
+  return updatePracticeRow(db, practiceSamples, () => getPracticeSample(db, id), id, { feedback: JSON.stringify(feedback) });
 }
 
 export function deletePracticeSample(db: Db, id: string): boolean {
@@ -227,13 +231,7 @@ export function createPracticePiece(
 }
 
 export function updatePracticePieceDraft(db: Db, id: string, draft: string): { updatedAt: string } | null {
-  return writeWithVersionStamp(db, () => getPracticePiece(db, id), (_, updatedAt) => {
-    queryDb(db)
-      .update(practiceFreePieces)
-      .set({ draft, updated_at: updatedAt })
-      .where(eq(practiceFreePieces.id, id))
-      .run();
-  });
+  return updatePracticeRow(db, practiceFreePieces, () => getPracticePiece(db, id), id, { draft });
 }
 
 export function updatePracticePieceTopic(
@@ -255,13 +253,7 @@ export function updatePracticePieceFeedback(
   id: string,
   feedback: PracticeFeedback,
 ): { updatedAt: string } | null {
-  return writeWithVersionStamp(db, () => getPracticePiece(db, id), (_, updatedAt) => {
-    queryDb(db)
-      .update(practiceFreePieces)
-      .set({ feedback: JSON.stringify(feedback), updated_at: updatedAt })
-      .where(eq(practiceFreePieces.id, id))
-      .run();
-  });
+  return updatePracticeRow(db, practiceFreePieces, () => getPracticePiece(db, id), id, { feedback: JSON.stringify(feedback) });
 }
 
 export function deletePracticePiece(db: Db, id: string): boolean {
