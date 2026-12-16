@@ -7,6 +7,7 @@ import { initCloudState, readBookState, writeBookState, writeCloudConfig } from 
 import { readLastProject } from "../last-project.js";
 import { projectRoutes } from "./project.js";
 import { createTestApp, HOST_HEADERS, projectCycle, tempDirs, trySymlink } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { setProjectRoot } from "../workspace.js";
 
 const DAV_BASE = "https://dav.example.com/dav";
@@ -446,40 +447,31 @@ describe("POST /project/delete —— delete_remote（best-effort）", () => {
 describe("POST /project/delete —— 路径与入参校验", () => {
   it("相对路径 / books 之外 / 缺 project.json / 符号链接 / 重复删除 → 400 INVALID_PROJECT_PATH", async () => {
     const dir = await createBook("合法书");
-
-    expect(await errorCode(await request("/api/v1/project/delete", { path: "books/合法书" }))).toBe("INVALID_PROJECT_PATH");
     const outside = join(root, "outside");
     expect((await request("/api/v1/project/create", { path: outside })).status).toBe(200);
-    const outRes = await request("/api/v1/project/delete", { path: outside });
-    expect(outRes.status).toBe(400);
-    expect(await errorCode(outRes)).toBe("INVALID_PROJECT_PATH");
-    expect(existsSync(outside)).toBe(true);
-    const escape = await request("/api/v1/project/delete", { path: join(root, "books", "合法书", "..", "..", "outside") });
-    expect(escape.status).toBe(400);
-    expect(await errorCode(escape)).toBe("INVALID_PROJECT_PATH");
     const draft = join(root, "books", "草稿");
     mkdirSync(draft, { recursive: true });
-    const draftRes = await request("/api/v1/project/delete", { path: draft });
-    expect(draftRes.status).toBe(400);
-    expect(await errorCode(draftRes)).toBe("INVALID_PROJECT_PATH");
     const link = join(root, "books", "链接书");
-    if (trySymlink(outside, link)) {
-      expect(await errorCode(await request("/api/v1/project/delete", { path: link }))).toBe("INVALID_PROJECT_PATH");
-    }
-
+    const hasLink = trySymlink(outside, link);
     const misplaced = join(root, "books", "错位练习区");
     expect(
       (await request("/api/v1/project/create", { path: misplaced, config: { name: "错位练习区", kind: "practice" } })).status,
     ).toBe(200);
-    const misplacedRes = await request("/api/v1/project/delete", { path: misplaced });
-    expect(misplacedRes.status).toBe(400);
-    expect(await errorCode(misplacedRes)).toBe("INVALID_PROJECT_PATH");
+
+    const rows: HttpErrorCase[] = [
+      { name: "相对路径", method: "POST", path: "/api/v1/project/delete", body: { path: "books/合法书" }, status: 400, code: "INVALID_PROJECT_PATH", message: null, fields: "any" },
+      { name: "books 之外", method: "POST", path: "/api/v1/project/delete", body: { path: outside }, status: 400, code: "INVALID_PROJECT_PATH", message: null, fields: "any" },
+      { name: "路径逃逸", method: "POST", path: "/api/v1/project/delete", body: { path: join(root, "books", "合法书", "..", "..", "outside") }, status: 400, code: "INVALID_PROJECT_PATH", message: null, fields: "any" },
+      { name: "缺 project.json", method: "POST", path: "/api/v1/project/delete", body: { path: draft }, status: 400, code: "INVALID_PROJECT_PATH", message: null, fields: "any" },
+      ...(hasLink ? [{ name: "符号链接", method: "POST" as const, path: "/api/v1/project/delete", body: { path: link }, status: 400, code: "INVALID_PROJECT_PATH", message: null, fields: "any" }] : []),
+      { name: "错位练习区", method: "POST", path: "/api/v1/project/delete", body: { path: misplaced }, status: 400, code: "INVALID_PROJECT_PATH", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(app, row);
+    expect(existsSync(outside)).toBe(true);
     expect(existsSync(misplaced)).toBe(true);
 
     expect((await request("/api/v1/project/delete", { path: dir })).status).toBe(200);
-    const again = await request("/api/v1/project/delete", { path: dir });
-    expect(again.status).toBe(400);
-    expect(await errorCode(again)).toBe("INVALID_PROJECT_PATH");
+    await expectHttpError(app, { name: "重复删除", method: "POST", path: "/api/v1/project/delete", body: { path: dir }, status: 400, code: "INVALID_PROJECT_PATH", message: null, fields: "any" });
   });
 
   it("缺 path / force 非布尔 / 未知字段 → 400 VALIDATION_ERROR（strict schema）", async () => {

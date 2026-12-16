@@ -3,6 +3,7 @@ import { type DeductionAnchor, type DeductionDraft, type DeductionDraftDetailRes
 import { createDeductionDraft, deleteDeductionDraft, findOutlineNode, getDeductionDraft, insertDeductionRound, readOutlineFile, SCHEMA_VERSION, setSelectedCandidate, writeOutlineFile } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
 import { projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
 const T0 = "2026-11-01T10:00:00Z";
@@ -199,31 +200,12 @@ describe("POST/GET /deduction/drafts", () => {
     const h = await startNovelWorkspace(novelOutline());
     const session = await createSession(h, { name: "推演", anchor: { kind: "outline", chapter_id: "ch-1" } });
     const root = seedRound(h, session.id, "R1");
-
-    const foreign = await api(h, "POST", DRAFTS_PATH, {
-      session_id: session.id,
-      candidate_id: "dc-404",
-      name: "偷来的候选",
-    });
-    expect(foreign.status).toBe(400);
-    expect(foreign.error?.code).toBe("VALIDATION_ERROR");
-
-    const missingSession = await api(h, "POST", DRAFTS_PATH, {
-      session_id: "dd-404",
-      candidate_id: root.candidateIds[0]!,
-      name: "无主",
-    });
-    expect(missingSession.status).toBe(404);
-    expect(missingSession.error?.code).toBe("DEDUCTION_SESSION_NOT_FOUND");
-
-    const emptyName = await api(h, "POST", DRAFTS_PATH, {
-      session_id: session.id,
-      candidate_id: root.candidateIds[0]!,
-      name: "   ",
-    });
-    expect(emptyName.status).toBe(400);
-    expect(emptyName.error?.code).toBe("VALIDATION_ERROR");
-
+    const rows: HttpErrorCase[] = [
+      { name: "候选不属于该推演", method: "POST", path: DRAFTS_PATH, body: { session_id: session.id, candidate_id: "dc-404", name: "偷来的候选" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "推演不存在", method: "POST", path: DRAFTS_PATH, body: { session_id: "dd-404", candidate_id: root.candidateIds[0]!, name: "无主" }, status: 404, code: "DEDUCTION_SESSION_NOT_FOUND", message: null, fields: "any" },
+      { name: "空名", method: "POST", path: DRAFTS_PATH, body: { session_id: session.id, candidate_id: root.candidateIds[0]!, name: "   " }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(h.app, row);
     expect((await api<DeductionDraftsRes>(h, "GET", DRAFTS_PATH)).data.drafts).toEqual([]);
   });
 });
@@ -433,15 +415,11 @@ describe("PATCH /deduction/drafts/:id", () => {
     const draft = created.data.draft;
     expect((await api(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`)).status).toBe(200);
 
-    const renamed = await api(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, { name: "提升后改名" });
-    expect(renamed.status).toBe(400);
-    expect(renamed.error?.code).toBe("DEDUCTION_DRAFT_PROMOTED");
-
-    const rechaptered = await api(h, "PATCH", `${DRAFTS_PATH}/${draft.id}`, {
-      chapters: [{ id: draft.chapters[0]!.id, title: "提升后改章" }],
-    });
-    expect(rechaptered.status).toBe(400);
-    expect(rechaptered.error?.code).toBe("DEDUCTION_DRAFT_PROMOTED");
+    const rows: HttpErrorCase[] = [
+      { name: "提升后改名", method: "PATCH", path: `${DRAFTS_PATH}/${draft.id}`, body: { name: "提升后改名" }, status: 400, code: "DEDUCTION_DRAFT_PROMOTED", message: null, fields: "any" },
+      { name: "提升后改章", method: "PATCH", path: `${DRAFTS_PATH}/${draft.id}`, body: { chapters: [{ id: draft.chapters[0]!.id, title: "提升后改章" }] }, status: 400, code: "DEDUCTION_DRAFT_PROMOTED", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(h.app, row);
 
     const row = getDeductionDraft(dbOf(h), draft.id);
     expect(row?.name).toBe("将被提升");
@@ -713,17 +691,17 @@ describe("POST /deduction/drafts/:id/promote", () => {
       { volumeId: "vol-404", code: "DEDUCTION_ANCHOR_BROKEN", status: 400, note: "卷不存在" },
       { volumeId: "ch-1", code: "DEDUCTION_ANCHOR_BROKEN", status: 400, note: "不是卷" },
     ] as const;
-    for (const one of cases) {
-      const draft = createDeductionDraft(dbOf(h), {
+    const drafts = cases.map((one) => ({
+      one,
+      draft: createDeductionDraft(dbOf(h), {
         name: `坏卷锚点：${one.note}`,
         anchor: { kind: "volume", volume_id: one.volumeId },
         chapters: [{ id: `ch-bad-${one.volumeId}`, title: "孤儿生成章", summary: "" }],
-      });
-      const res = await api(h, "POST", `${DRAFTS_PATH}/${draft.id}/promote`);
-      expect(res.status, one.note).toBe(one.status);
-      expect(res.error?.code, one.note).toBe(one.code);
-      expect(getDeductionDraft(dbOf(h), draft.id)?.promoted_at, one.note).toBeNull();
-    }
+      }),
+    }));
+    const rows: HttpErrorCase[] = drafts.map(({ one, draft }) => ({ name: one.note, method: "POST", path: `${DRAFTS_PATH}/${draft.id}/promote`, body: undefined, status: one.status, code: one.code, message: null, fields: "any" }));
+    for (const row of rows) await expectHttpError(h.app, row);
+    for (const { one, draft } of drafts) expect(getDeductionDraft(dbOf(h), draft.id)?.promoted_at, one.note).toBeNull();
     expect(readOutlineFile(rootOf(h))).toEqual(treeBefore);
   });
 
@@ -742,35 +720,27 @@ describe("POST /deduction/drafts/:id/promote", () => {
       chapters: [{ id: "ch-down1", title: "下游生成章", summary: "" }],
     });
     deleteDeductionDraft(dbOf(h), upstream.id);
-    const broken = await api(h, "POST", `${DRAFTS_PATH}/${orphan.id}/promote`);
-    expect(broken.status).toBe(400);
-    expect(broken.error?.code).toBe("DEDUCTION_ANCHOR_BROKEN");
-
     const ghost = createDeductionDraft(dbOf(h), {
       name: "锚在已 purge 的章",
       anchor: { kind: "outline", chapter_id: "ch-404" },
       chapters: [{ id: "ch-ghost", title: "孤儿生成章", summary: "" }],
     });
-    const ghostPromote = await api(h, "POST", `${DRAFTS_PATH}/${ghost.id}/promote`);
-    expect(ghostPromote.status).toBe(400);
-    expect(ghostPromote.error?.code).toBe("DEDUCTION_ANCHOR_BROKEN");
-
     const deletedVolume = createDeductionDraft(dbOf(h), {
       name: "锚在软删卷里",
       anchor: { kind: "outline", chapter_id: "ch-9" },
       chapters: [{ id: "ch-vol2", title: "第二卷的生成章", summary: "" }],
     });
-    const ancestorDeleted = await api(h, "POST", `${DRAFTS_PATH}/${deletedVolume.id}/promote`);
-    expect(ancestorDeleted.status).toBe(409);
-    expect(ancestorDeleted.error?.code).toBe("OUTLINE_ANCESTOR_DELETED");
+    const rows: HttpErrorCase[] = [
+      { name: "锚在上游", method: "POST", path: `${DRAFTS_PATH}/${orphan.id}/promote`, body: undefined, status: 400, code: "DEDUCTION_ANCHOR_BROKEN", message: null, fields: "any" },
+      { name: "锚在已 purge 的章", method: "POST", path: `${DRAFTS_PATH}/${ghost.id}/promote`, body: undefined, status: 400, code: "DEDUCTION_ANCHOR_BROKEN", message: null, fields: "any" },
+      { name: "锚在软删卷里", method: "POST", path: `${DRAFTS_PATH}/${deletedVolume.id}/promote`, body: undefined, status: 409, code: "OUTLINE_ANCESTOR_DELETED", message: null, fields: "any" },
+      { name: "draft 不存在", method: "POST", path: `${DRAFTS_PATH}/df-404/promote`, body: undefined, status: 404, code: "DEDUCTION_DRAFT_NOT_FOUND", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(h.app, row);
 
     expect(readOutlineFile(rootOf(h))).toEqual(treeBefore);
     for (const id of [orphan.id, ghost.id, deletedVolume.id]) {
       expect(getDeductionDraft(dbOf(h), id)?.promoted_at).toBeNull();
     }
-
-    const missing = await api(h, "POST", `${DRAFTS_PATH}/df-404/promote`);
-    expect(missing.status).toBe(404);
-    expect(missing.error?.code).toBe("DEDUCTION_DRAFT_NOT_FOUND");
   });
 });

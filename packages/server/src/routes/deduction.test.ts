@@ -3,6 +3,7 @@ import type { DeductionAnchor, DeductionParams, DeductionRound, DeductionSession
 import { SCHEMA_VERSION, createDeductionDraft, getDeductionSession, insertDeductionRound, listDeductionDrafts, listDeductionRounds } from "@whispering233/ai-editor-db";
 import type { ServerHandle } from "../index.js";
 import { projectCycle, sandboxHome, startNovelWorkspace, dbOf } from "../test-support/index.js";
+import { expectHttpError, type HttpErrorCase } from "../test-support/http-error-table.js";
 import { HOST_HEADERS, JSON_HEADERS } from "../test-support/http.js";
 
 const T0 = "2026-11-01T10:00:00Z";
@@ -149,21 +150,14 @@ describe("GET/POST /deduction/sessions", () => {
 
   it("outline 起点四种失败：不存在 / 已软删 / 祖先链软删 / 不是章 → 400 OUTLINE_NODE_NOT_FOUND", async () => {
     const h = await startNovelWorkspace(novelOutline());
-    const cases = [
-      { chapter_id: "ch-404", note: "不存在" },
-      { chapter_id: "ch-3", note: "章已软删" },
-      { chapter_id: "ch-9", note: "祖先卷已软删" },
-      { chapter_id: "sc-1", note: "起点不是章（场景）" },
-      { chapter_id: "vol-1", note: "起点不是章（卷）" },
+    const rows: HttpErrorCase[] = [
+      { name: "不存在", method: "POST", path: SESSIONS_PATH, body: { name: "起点校验", anchor: { kind: "outline", chapter_id: "ch-404" } }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+      { name: "章已软删", method: "POST", path: SESSIONS_PATH, body: { name: "起点校验", anchor: { kind: "outline", chapter_id: "ch-3" } }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+      { name: "祖先卷已软删", method: "POST", path: SESSIONS_PATH, body: { name: "起点校验", anchor: { kind: "outline", chapter_id: "ch-9" } }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+      { name: "起点不是章（场景）", method: "POST", path: SESSIONS_PATH, body: { name: "起点校验", anchor: { kind: "outline", chapter_id: "sc-1" } }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+      { name: "起点不是章（卷）", method: "POST", path: SESSIONS_PATH, body: { name: "起点校验", anchor: { kind: "outline", chapter_id: "vol-1" } }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
     ];
-    for (const one of cases) {
-      const res = await api(h, "POST", SESSIONS_PATH, {
-        name: "起点校验",
-        anchor: { kind: "outline", chapter_id: one.chapter_id },
-      });
-      expect(res.status, one.note).toBe(400);
-      expect(res.error?.code, one.note).toBe("OUTLINE_NODE_NOT_FOUND");
-    }
+    for (const row of rows) await expectHttpError(h.app, row);
     expect((await api<DeductionSessionsRes>(h, "GET", SESSIONS_PATH)).data.sessions).toEqual([]);
   });
 
@@ -182,29 +176,13 @@ describe("GET/POST /deduction/sessions", () => {
     expect(ok.status).toBe(200);
     expect(ok.data.session.anchor).toEqual({ kind: "draft", draft_id: draft.id, chapter_id: "ch-d1" });
 
-    const missingDraft = await api(h, "POST", SESSIONS_PATH, {
-      name: "坏起点",
-      anchor: { kind: "draft", draft_id: "df-404", chapter_id: "ch-d1" },
-    });
-    expect(missingDraft.status).toBe(404);
-    expect(missingDraft.error?.code).toBe("DEDUCTION_DRAFT_NOT_FOUND");
-
-    const wrongChapter = await api(h, "POST", SESSIONS_PATH, {
-      name: "坏起点",
-      anchor: { kind: "draft", draft_id: draft.id, chapter_id: "ch-1" },
-    });
-    expect(wrongChapter.status).toBe(400);
-    expect(wrongChapter.error?.code).toBe("VALIDATION_ERROR");
-
-    const emptyName = await api(h, "POST", SESSIONS_PATH, {
-      name: "   ",
-      anchor: { kind: "outline", chapter_id: "ch-1" },
-    });
-    expect(emptyName.status).toBe(400);
-    expect(emptyName.error?.code).toBe("VALIDATION_ERROR");
-    const noAnchor = await api(h, "POST", SESSIONS_PATH, { name: "缺起点" });
-    expect(noAnchor.status).toBe(400);
-    expect(noAnchor.error?.code).toBe("VALIDATION_ERROR");
+    const rows: HttpErrorCase[] = [
+      { name: "副大纲不存在", method: "POST", path: SESSIONS_PATH, body: { name: "坏起点", anchor: { kind: "draft", draft_id: "df-404", chapter_id: "ch-d1" } }, status: 404, code: "DEDUCTION_DRAFT_NOT_FOUND", message: null, fields: "any" },
+      { name: "章不属于该副大纲", method: "POST", path: SESSIONS_PATH, body: { name: "坏起点", anchor: { kind: "draft", draft_id: draft.id, chapter_id: "ch-1" } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "空名", method: "POST", path: SESSIONS_PATH, body: { name: "   ", anchor: { kind: "outline", chapter_id: "ch-1" } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "缺起点", method: "POST", path: SESSIONS_PATH, body: { name: "缺起点" }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(h.app, row);
   });
 
   it("volume 起点：非空卷 / 空卷成功；卷不存在或软删 400 OUTLINE_NODE_NOT_FOUND；非卷 400 VALIDATION_ERROR", async () => {
@@ -222,26 +200,12 @@ describe("GET/POST /deduction/sessions", () => {
       expect(created.data.session.anchor, note).toEqual({ kind: "volume", volume_id: volumeId });
     }
 
-    const missing = await api(h, "POST", SESSIONS_PATH, {
-      name: "坏起点",
-      anchor: { kind: "volume", volume_id: "vol-404" },
-    });
-    expect(missing.status).toBe(400);
-    expect(missing.error?.code).toBe("OUTLINE_NODE_NOT_FOUND");
-
-    const deleted = await api(h, "POST", SESSIONS_PATH, {
-      name: "坏起点",
-      anchor: { kind: "volume", volume_id: "vol-2" },
-    });
-    expect(deleted.status).toBe(400);
-    expect(deleted.error?.code).toBe("OUTLINE_NODE_NOT_FOUND");
-
-    const notVolume = await api(h, "POST", SESSIONS_PATH, {
-      name: "坏起点",
-      anchor: { kind: "volume", volume_id: "ch-1" },
-    });
-    expect(notVolume.status).toBe(400);
-    expect(notVolume.error?.code).toBe("VALIDATION_ERROR");
+    const rows: HttpErrorCase[] = [
+      { name: "卷不存在", method: "POST", path: SESSIONS_PATH, body: { name: "坏起点", anchor: { kind: "volume", volume_id: "vol-404" } }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+      { name: "卷已软删", method: "POST", path: SESSIONS_PATH, body: { name: "坏起点", anchor: { kind: "volume", volume_id: "vol-2" } }, status: 400, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+      { name: "非卷", method: "POST", path: SESSIONS_PATH, body: { name: "坏起点", anchor: { kind: "volume", volume_id: "ch-1" } }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(h.app, row);
 
     expect((await api<DeductionSessionsRes>(h, "GET", SESSIONS_PATH)).data.sessions).toHaveLength(2);
   });
@@ -300,13 +264,11 @@ describe("GET/PATCH/DELETE /deduction/sessions/:id", () => {
     expect(noop.data.session.updatedAt).toBe(patched.data.session.updatedAt);
     expect(noop.data.session.name).toBe("新名");
 
-    const emptyName = await api(h, "PATCH", `${SESSIONS_PATH}/${session.id}`, { name: "  " });
-    expect(emptyName.status).toBe(400);
-    expect(emptyName.error?.code).toBe("VALIDATION_ERROR");
-
-    const missing = await api(h, "PATCH", `${SESSIONS_PATH}/dd-404`, { name: "x" });
-    expect(missing.status).toBe(404);
-    expect(missing.error?.code).toBe("DEDUCTION_SESSION_NOT_FOUND");
+    const rows: HttpErrorCase[] = [
+      { name: "空名", method: "PATCH", path: `${SESSIONS_PATH}/${session.id}`, body: { name: "  " }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "不存在", method: "PATCH", path: `${SESSIONS_PATH}/dd-404`, body: { name: "x" }, status: 404, code: "DEDUCTION_SESSION_NOT_FOUND", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(h.app, row);
   });
 
   it("删除：连同轮次物理删；不级联删副大纲；重复删 404", async () => {
@@ -358,34 +320,14 @@ describe("POST /deduction/sessions/:id/select", () => {
     const detail = await api<DeductionSessionDetailRes>(h, "GET", `${SESSIONS_PATH}/${session.id}`);
     expect(detail.data.rounds[1]!.selectedCandidateId).toBe(child.candidateIds[2]);
 
-    const nonLeaf = await api(h, "POST", selectPath(session.id), {
-      round_id: root.id,
-      candidate_id: root.candidateIds[1]!,
-    });
-    expect(nonLeaf.status).toBe(400);
-    expect(nonLeaf.error?.code).toBe("VALIDATION_ERROR");
-
-    const foreignCandidate = await api(h, "POST", selectPath(session.id), {
-      round_id: child.id,
-      candidate_id: root.candidateIds[0]!,
-    });
-    expect(foreignCandidate.status).toBe(400);
-    expect(foreignCandidate.error?.code).toBe("VALIDATION_ERROR");
-
     const other = await createSession(h, { name: "另一个推演", anchor: { kind: "outline", chapter_id: "ch-2" } });
     const otherRound = seedRound(h, other.id);
-    const crossSession = await api(h, "POST", selectPath(session.id), {
-      round_id: otherRound.id,
-      candidate_id: otherRound.candidateIds[0]!,
-    });
-    expect(crossSession.status).toBe(400);
-    expect(crossSession.error?.code).toBe("VALIDATION_ERROR");
-
-    const missingSession = await api(h, "POST", selectPath("dd-404"), {
-      round_id: child.id,
-      candidate_id: child.candidateIds[0]!,
-    });
-    expect(missingSession.status).toBe(404);
-    expect(missingSession.error?.code).toBe("DEDUCTION_SESSION_NOT_FOUND");
+    const rows: HttpErrorCase[] = [
+      { name: "非末轮", method: "POST", path: selectPath(session.id), body: { round_id: root.id, candidate_id: root.candidateIds[1]! }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "候选不属于该轮", method: "POST", path: selectPath(session.id), body: { round_id: child.id, candidate_id: root.candidateIds[0]! }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "跨推演的轮次 id", method: "POST", path: selectPath(session.id), body: { round_id: otherRound.id, candidate_id: otherRound.candidateIds[0]! }, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" },
+      { name: "推演不存在", method: "POST", path: selectPath("dd-404"), body: { round_id: child.id, candidate_id: child.candidateIds[0]! }, status: 404, code: "DEDUCTION_SESSION_NOT_FOUND", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(h.app, row);
   });
 });

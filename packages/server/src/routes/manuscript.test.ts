@@ -631,18 +631,15 @@ describe("GET /manuscript/:id/text（阅读页纯文本；content_text 单源）
     openProject();
     const { ch } = await seedChapter(app);
     const sc = (await (await app.request("/api/v1/outline", apiRequest("POST", { type: "scene", title: "场景一", parent_id: ch }))).json()).data;
-    const scene = await app.request(`/api/v1/manuscript/${sc.id}/text`, { headers: HOST_HEADERS });
-    expect(scene.status).toBe(400);
-    expect((await scene.json()).error.code).toBe("VALIDATION_ERROR");
+    await expectHttpError(app, { name: "场景 → 400", method: "GET", path: `/api/v1/manuscript/${sc.id}/text`, body: undefined, status: 400, code: "VALIDATION_ERROR", message: null, fields: "any" });
 
     await app.request(`/api/v1/outline/${ch}`, { method: "DELETE", headers: HOST_HEADERS });
 
-    const deleted = await app.request(`/api/v1/manuscript/${ch}/text`, { headers: HOST_HEADERS });
-    expect(deleted.status).toBe(404);
-    expect((await deleted.json()).error.code).toBe("OUTLINE_NODE_NOT_FOUND");
-
-    const missing = await app.request("/api/v1/manuscript/ch-404/text", { headers: HOST_HEADERS });
-    expect(missing.status).toBe(404);
+    const rows: HttpErrorCase[] = [
+      { name: "软删章 → 404", method: "GET", path: `/api/v1/manuscript/${ch}/text`, body: undefined, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+      { name: "不存在 → 404", method: "GET", path: "/api/v1/manuscript/ch-404/text", body: undefined, status: 404, code: "OUTLINE_NODE_NOT_FOUND", message: null, fields: "any" },
+    ];
+    for (const row of rows) await expectHttpError(app, row);
   });
 
   it.each([
