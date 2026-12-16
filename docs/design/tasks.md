@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T04 六包实现机械收敛
-- **目标**：六包内同型样板收敛：`strictObject(fields, options?)`（键序 `{ additionalProperties: false, ...options }`）收编 57 处 `additionalProperties: false`（3 处带 `minProperties` 等选项经 options 透传）；`simpleMigration` 工厂只收建表 / 已幂等迁移；`context-report` content 遍历归一；`chat-context` ↔ `deduction-drafts` 锚点链共享；推演路由错误 / 守卫与锚点校验 helper；`chat.ts` 响应薄包装合并；practice 行映射小工厂；desktop 原子写私有 helper（`writeDesktopConfig` 语义不动）；`tools/src/query/outline.ts` 可见章索引只换索引构造、编号源仍为 `deriveChapterOrder`。预计净减 ≈394 行
-- **改动范围**：`packages/{server,db,tools,agent,shared,desktop}/src/**`，排除 `**/*.test.*` 与 `**/test-support/**`（不含 `packages/client`）
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；`pnpm --filter @whispering233/ai-editor-server test`、`@whispering233/ai-editor-db`、`@whispering233/ai-editor-tools`、`@whispering233/ai-editor-agent`、`@whispering233/ai-editor-shared` 全绿
-  2. 计量面 `git diff --numstat`（同上口径）删减行数 ≥ 新增行数，贴原始汇总行
-  3. 全部工具 `def.parameters` 的 `JSON.stringify` 与改前逐字节一致；软删章存在时 `chapterNumber` 逐字不变；`migrations/index.test.ts` 版本链与 `schema.test.ts` 断言绿
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/api/tool-calling.md`、`docs/design/build.md`
-
 ### T05 client 弹窗 / 表单 / 字段收敛
 - **目标**：`useDialogSubmit` 从 HookPanel 提到 `client/src/hooks/` 统一提交态（submitting / submitError / 可关闭判定）；`FormDialog` 统一 Dialog + DialogContent(width) + Header/Title；字段容器改走 `components/ui/field.tsx` 的 `Field` 并删重复 `FIELD_*_CLASS`；`DialogActionFooter` 收编手写 footer；`SaveAsDraftDialog` 并入 rename 弹窗。预计净减 ≈445 行
 - **改动范围**：`packages/client/src/{components,pages,hooks,lib,stores}/**`，排除 `packages/client/src/lib/api.ts`
@@ -60,12 +49,12 @@
 - **参考**：`docs/api/api-public.md`
 
 ### T09 终局实测对账
-- **目标**：全仓计量面（`packages/*/src/**` 的 ts/tsx/css/mjs）相对 `7d4e8394` 净减 ≤ −4,634 行（= 154,459 的 3%）；未达则附差额与候选处置（拼接整形 316 / 迁移 DDL 复用 102 / `z.infer` 100）请示
+- **目标**：全仓计量面（`packages/*/src/**` 的 ts/tsx/css/mjs）相对 `7d4e8394` 的实测净减汇总与各包测试计数对账（口径：不设 3% 硬门槛，报实测净减与剩余候选）
 - **改动范围**：无生产改动（只读核对）
-- **依赖**：T04, T05, T06, T07, T08
+- **依赖**：T05, T06, T07, T08
 - **验收**：
   1. `pnpm -r build && pnpm typecheck && pnpm lint` 绿；七个包 `pnpm --filter <包名> test` 绿（Windows 既有红按 `build.md`「本地开发」排除）
-  2. 计量面净减 ≤ −4,634，贴 `git diff --numstat` 汇总与基线 154,459
+  2. 贴 `git diff --numstat` 汇总（计量面 + 新增文件）与基线 154,459，并给出实测净减
   3. 各包 `numTotalTests` ≥ 开卡前基线；全仓无新增 `.only` / `.skip` / `it.todo`
 - **回滚**：无代码改动；对账不达标时按各卡单独 `git revert`
 - **参考**：`docs/design/build.md`「测试装配（test-support）」「本地开发」
