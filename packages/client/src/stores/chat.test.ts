@@ -51,6 +51,11 @@ const sseOptions = () => {
   return calls[calls.length - 1][1] as Required<Parameters<typeof fetchSSE>[1]>;
 };
 
+const startStream = (text = "你好") => {
+  useChatStore.getState().sendMessage(text);
+  return sseOptions();
+};
+
 const sampleSession: ChatSessionSummary = {
   id: "sess-1",
   lastMessage: "帮我梳理第三章的冲突",
@@ -83,6 +88,12 @@ const makeProposal = (over: Partial<ProposalCard> & { proposalId: string }): Pro
   status: "pending",
   ...over,
 });
+
+const seedProposals = (...proposalIds: string[]) => {
+  useChatStore.setState({
+    proposals: proposalIds.map((proposalId) => makeProposal({ proposalId })),
+  });
+};
 
 const sampleUsage = {
   input: 1200,
@@ -812,8 +823,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("session 首帧 → 记录 currentSessionId（新会话续聊身份）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("session", { session_id: "sess-new-1" });
     expect(useChatStore.getState().currentSessionId).toBe("sess-new-1");
     onEvent("session", { session_id: "" });
@@ -821,8 +831,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("message_update 的 text_delta → 正文累积；ping/未知事件不改变状态", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("message_update", { assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "我" } });
     onEvent("ping", {});
     onEvent("turn_start", {});
@@ -831,8 +840,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("message_update 的 thinking 事件 → 全量累积；thinking_end 不折叠（轮级口径，收尾在 agent_end）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("message_update", { assistantMessageEvent: { type: "thinking_start", contentIndex: 0 } });
     expect(useChatStore.getState().messages[1].thinkingStreaming).toBe(true);
     onEvent("message_update", { assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "先看" } });
@@ -854,8 +862,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("message_end（assistant）→ 终态投影为权威（正文/工具调用/思维链预览）+ 保留全量思维链", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("message_update", { assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "草稿" } });
     onEvent("message_update", { assistantMessageEvent: { type: "thinking_delta", contentIndex: 0, delta: "推理全文" } });
     onEvent("message_end", {
@@ -876,8 +883,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("工具行并入流式消息：tool_execution_start 追加（按 id 防重）、message_end 按 id 合并（不覆盖）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     const idsIn = (): unknown[] =>
       ((useChatStore.getState().messages[1].toolCalls ?? []) as { id?: string }[]).map((c) => c.id);
     onEvent("message_end", {
@@ -927,8 +933,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("tool_execution_start/end（AUTO 工具）→ 工具卡 running→ok；无 details 不入提案", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("tool_execution_start", { toolCallId: "call-1", toolName: "get_entity", args: { id: "char-1" } });
     expect(useChatStore.getState().streamTools).toEqual([
       { id: "call-1", tool: "get_entity", args: { id: "char-1" }, status: "running" },
@@ -948,8 +953,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("tool_execution_end 失败 → 工具卡 error（isError 透传）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("tool_execution_start", { toolCallId: "call-2", toolName: "detect_conflicts", args: {} });
     onEvent("tool_execution_end", {
       toolCallId: "call-2",
@@ -965,8 +969,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("tool_execution_start + tool_execution_end（PROPOSAL 工具）→ details 载荷生成提案卡，写入同帧 toolCallId", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("tool_execution_start", {
       toolCallId: "call-3",
       toolName: "propose_create_entity",
@@ -1037,8 +1040,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("无 details 的 AUTO 工具帧不写 lastToolDetails（只走工具行终态）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("tool_execution_start", { toolCallId: "call-1", toolName: "get_entity", args: { id: "char-1" } });
     onEvent("tool_execution_end", {
       toolCallId: "call-1",
@@ -1062,8 +1064,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
 
   it("turn_end / agent_end 的 contextUsage → 占用条数据（agent_end 同时收尾 + 刷新列表）", async () => {
     mocked.listSessions.mockResolvedValue([sampleSession]);
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("turn_end", { toolResults: [], contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 } });
     expect(useChatStore.getState().contextUsage).toEqual({ percent: 12, tokens: 1200, contextWindow: 10000 });
     onEvent("agent_end", { contextUsage: { percent: 15, tokens: 1500, contextWindow: 10000 } });
@@ -1074,8 +1075,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("agent_end 无/非法 contextUsage → 不覆盖上一轮数值（parseContextUsage 拦截）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("turn_end", { contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 } });
     onEvent("agent_end", { contextUsage: { percent: "12", tokens: 1200, contextWindow: 10000 } });
     expect(useChatStore.getState().contextUsage).toEqual({ percent: 12, tokens: 1200, contextWindow: 10000 });
@@ -1133,8 +1133,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("agent_end 的 contextUsage 为未知态（tokens=null）→ 照收不丢帧（不得整段消失）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("turn_end", { contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 } });
     onEvent("agent_end", { contextUsage: { percent: null, tokens: null, contextWindow: 10000 } });
     expect(useChatStore.getState().contextUsage).toEqual({
@@ -1145,8 +1144,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("turn_end / agent_end 的 usage → 会话累计账目（非法/缺失帧不动旧值）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("turn_end", { toolResults: [], contextUsage: { percent: 12, tokens: 1200, contextWindow: 10000 }, usage: sampleUsage });
     expect(useChatStore.getState().usage).toEqual(sampleUsage);
     const second = { ...sampleUsage, cost: 0.5, subscription: true };
@@ -1158,8 +1156,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("assistant message_end 的 speed → 解码速度；缺 speed 键 / 非 assistant 帧不动旧值", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("message_end", { message: { role: "assistant", content: "答", createdAt: "t" }, speed: sampleSpeed });
     expect(useChatStore.getState().speed).toEqual(sampleSpeed);
     onEvent("message_end", { message: { role: "assistant", content: "答二", createdAt: "t" } });
@@ -1204,8 +1201,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("agent_end stopReason=error → 错误条（透传 errorMessage）+ streaming 收尾", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("agent_end", { stopReason: "error", errorMessage: "模型调用失败：429" });
     const s = useChatStore.getState();
     expect(s.streaming).toBe(false);
@@ -1213,8 +1209,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("agent_end stopReason=aborted → 不报错（断连横幅/主动停止表达取消）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("agent_end", { stopReason: "aborted" });
     expect(useChatStore.getState().streamError).toBeNull();
   });
@@ -1224,9 +1219,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     mocked.confirmProposal.mockResolvedValue({ confirmed: true, result: undefined });
     useChatStore.setState({ currentSessionId: "sess-1" });
     useChatStore.getState().sendMessage("你好");
-    useChatStore.setState({
-      proposals: ["p1", "p2"].map((proposalId) => makeProposal({ proposalId })),
-    });
+    seedProposals("p1", "p2");
     sseOptions().onEvent("agent_end", {});
     await vi.waitFor(() =>
       expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
@@ -1267,8 +1260,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("compaction / auto_retry 事件 → statusNote 轻量提示（agent_end 清空）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("compaction_start", { reason: "threshold" });
     expect(useChatStore.getState().statusNote).toContain("压缩");
     onEvent("compaction_end", { reason: "threshold", aborted: false, willRetry: false });
@@ -1283,8 +1275,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("error 事件（HTTP 级）→ 文案映射 + streaming=false + 输入恢复", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("error", { code: "CHAT_BUSY", message: "busy" });
     const s = useChatStore.getState();
     expect(s.streaming).toBe(false);
@@ -1293,8 +1284,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
 
   it("error SESSION_NOT_FOUND → 丢弃会话身份（下一条消息新建会话）", () => {
     useChatStore.setState({ currentSessionId: "sess-gone" });
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("error", { code: "SESSION_NOT_FOUND", message: "会话不存在" });
     const s = useChatStore.getState();
     expect(s.currentSessionId).toBeNull();
@@ -1302,16 +1292,14 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("旧构建/服务未起（HTTP 404）→ 错误条通用防御文案「聊天服务暂不可用」", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("error", { code: "CLIENT_NETWORK_ERROR", message: "SSE 请求失败（HTTP 404）" });
     expect(useChatStore.getState().streamError).toBe("聊天服务暂不可用");
   });
 
   it("全序列（session→text/thinking→tool→agent_end）：正文/思维链/工具卡/占用条一致", async () => {
     mocked.listSessions.mockResolvedValue([sampleSession]);
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("session", { session_id: "sess_pi_1" });
     onEvent("ping", {});
     onEvent("agent_start", {});
@@ -1347,8 +1335,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("onTimeout（60s 无事件）→ disconnected=true + streaming=false + 清空提案/工具卡", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent, onTimeout } = sseOptions();
+    const { onEvent, onTimeout } = startStream();
     onEvent("tool_execution_start", { toolCallId: "call-1", toolName: "get_entity", args: {} });
     onEvent("tool_execution_end", {
       toolCallId: "call-1",
@@ -1366,16 +1353,14 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("onEnd（流正常关闭）→ streaming 兜底复位", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEnd } = sseOptions();
+    const { onEnd } = startStream();
     expect(useChatStore.getState().streaming).toBe(true);
     onEnd();
     expect(useChatStore.getState().streaming).toBe(false);
   });
 
   it("resendLast（断连横幅 [重新发送]）→ 移除残留重复消息后重发", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onTimeout } = sseOptions();
+    const { onTimeout } = startStream();
     onTimeout();
     mocked.fetchSSE.mockClear();
     useChatStore.getState().resendLast();
@@ -1387,8 +1372,7 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
   });
 
   it("resendLast：部分产出后断连 → 半截 AI 回答一并移除（断连语义 = 整轮取消）", () => {
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent, onTimeout } = sseOptions();
+    const { onEvent, onTimeout } = startStream();
     onEvent("message_update", { assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "我" } });
     onEvent("message_update", { assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "好" } });
     onTimeout();
@@ -1460,8 +1444,7 @@ describe("stopStreaming（chat-stop：主动停止 = 客户端本地收尾，DES
   it("停止 → abort 在途请求 + streaming=false + statusNote「已停止生成」+ 清空提案/运行态工具表（正文保留）", () => {
     const abort = vi.fn();
     mocked.fetchSSE.mockReturnValueOnce(abort);
-    useChatStore.getState().sendMessage("你好");
-    const { onEvent } = sseOptions();
+    const { onEvent } = startStream();
     onEvent("message_update", { assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "半截" } });
     onEvent("tool_execution_start", { toolCallId: "call-1", toolName: "get_outline", args: {} });
     useChatStore.setState({ proposals: [makeProposal({ proposalId: "prop-1" })] });
@@ -1658,9 +1641,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
 
   it("全部确认：按顺序串行调用全部 pending，逐条终态，只发一次数据变更 + 一条汇总 toast", async () => {
     mocked.confirmProposal.mockResolvedValue({ confirmed: true, result: undefined });
-    useChatStore.setState({
-      proposals: ["p1", "p2", "p3"].map((proposalId) => makeProposal({ proposalId })),
-    });
+    seedProposals("p1", "p2", "p3");
     await useChatStore.getState().confirmAllProposals();
     expect(mocked.confirmProposal.mock.calls.map((c) => c[0])).toEqual(["p1", "p2", "p3"]);
     expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
@@ -1680,9 +1661,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
     let resolveFirst: (v: { confirmed: true; result: unknown }) => void = () => {};
     mocked.confirmProposal.mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)));
     mocked.confirmProposal.mockResolvedValue({ confirmed: true, result: undefined });
-    useChatStore.setState({
-      proposals: ["p1", "p2"].map((proposalId) => makeProposal({ proposalId })),
-    });
+    seedProposals("p1", "p2");
     const batch = useChatStore.getState().confirmAllProposals();
     await Promise.resolve();
     await Promise.resolve();
@@ -1700,9 +1679,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
       .mockResolvedValueOnce({ confirmed: true, result: undefined })
       .mockRejectedValueOnce(new ApiError("INTERNAL_ERROR" as ErrorCode, "提案执行失败"))
       .mockResolvedValueOnce({ confirmed: true, result: undefined });
-    useChatStore.setState({
-      proposals: ["p1", "p2", "p3"].map((proposalId) => makeProposal({ proposalId })),
-    });
+    seedProposals("p1", "p2", "p3");
     await useChatStore.getState().confirmAllProposals();
     expect(mocked.confirmProposal).toHaveBeenCalledTimes(3);
     expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
@@ -1723,9 +1700,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
       .mockResolvedValueOnce({ confirmed: true, result: undefined })
       .mockRejectedValueOnce(new ApiError("PROPOSAL_NOT_FOUND", "提案不存在或已过期"))
       .mockResolvedValueOnce({ confirmed: true, result: undefined });
-    useChatStore.setState({
-      proposals: ["p1", "p2", "p3"].map((proposalId) => makeProposal({ proposalId })),
-    });
+    seedProposals("p1", "p2", "p3");
     await useChatStore.getState().confirmAllProposals();
     expect(proposalIds()).toEqual(["p1", "p3"]);
     expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
@@ -1744,9 +1719,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
       .mockResolvedValueOnce({ confirmed: true, result: undefined })
       .mockRejectedValueOnce(new ApiError("PROPOSAL_STALE", "提案引用对象已变化"))
       .mockResolvedValueOnce({ confirmed: true, result: undefined });
-    useChatStore.setState({
-      proposals: ["p1", "p2", "p3"].map((proposalId) => makeProposal({ proposalId })),
-    });
+    seedProposals("p1", "p2", "p3");
     await useChatStore.getState().confirmAllProposals();
     expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
       "confirmed",
@@ -1761,9 +1734,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
 
   it("全部拒绝：status=rejected、不发数据变更信号、汇总「已拒绝 N 条提案」", async () => {
     mocked.rejectProposal.mockResolvedValue({ rejected: true });
-    useChatStore.setState({
-      proposals: ["p1", "p2"].map((proposalId) => makeProposal({ proposalId })),
-    });
+    seedProposals("p1", "p2");
     await useChatStore.getState().rejectAllProposals();
     expect(mocked.rejectProposal.mock.calls.map((c) => c[0])).toEqual(["p1", "p2"]);
     expect(useChatStore.getState().proposals.map((p) => p.status)).toEqual([
@@ -1823,9 +1794,7 @@ describe("confirmAllProposals / rejectAllProposals（组卡批量：串行 / 失
     let resolveFirst: (v: { confirmed: true; result: unknown }) => void = () => {};
     mocked.confirmProposal.mockImplementationOnce(() => new Promise((r) => (resolveFirst = r)));
     mocked.confirmProposal.mockResolvedValue({ confirmed: true, result: undefined });
-    useChatStore.setState({
-      proposals: ["p1", "p2"].map((proposalId) => makeProposal({ proposalId })),
-    });
+    seedProposals("p1", "p2");
     const batch = useChatStore.getState().confirmAllProposals();
     await Promise.resolve();
     await Promise.resolve();
