@@ -1,6 +1,6 @@
-import { createExtension, type Extension, type ExtensionFactoryInstance } from "@blocknote/core";
 import { Plugin, PluginKey, type EditorState } from "prosemirror-state";
-import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
+import { Decoration, DecorationSet } from "prosemirror-view";
+import { createViewBoundExtension } from "./view-plugin";
 
 export const GHOST_TEXT_CLASS = "ai-inline-suggestion";
 export const PENDING_TEXT_CLASS = "ai-inline-suggestion-pending";
@@ -30,11 +30,7 @@ function stateOf(state: EditorState): GhostState | null {
   return ghostKey.getState(state) ?? null;
 }
 
-export function createGhostTextExtension(): {
-  extension: ExtensionFactoryInstance;
-  handle: GhostTextHandle;
-} {
-  let view: EditorView | null = null;
+export function createGhostTextExtension() {
   const acceptListeners = new Set<(text: string) => void>();
   const dismissListeners = new Set<() => void>();
   const activityListeners = new Set<() => void>();
@@ -42,22 +38,24 @@ export function createGhostTextExtension(): {
   const PENDING_TEXT = "…";
 
   const dispatch = (update: GhostStateUpdate | null): void => {
-    if (view === null) return;
-    view.dispatch(view.state.tr.setMeta(ghostKey, update));
+    bound.dispatchMeta(ghostKey, update);
   };
 
   const handle: GhostTextHandle = {
     setText: (text) => {
+      const view = bound.view;
       if (view === null) return;
       const tr = view.state.tr.setMeta(ghostKey, text === "" ? null : { text });
       if (text !== "") tr.setMeta(pendingKey, false);
       view.dispatch(tr);
     },
     clear: () => dispatch(null),
-    current: () => (view === null ? "" : (stateOf(view.state)?.text ?? "")),
+    current: () => {
+      const view = bound.view;
+      return view === null ? "" : (stateOf(view.state)?.text ?? "");
+    },
     setPending: (value) => {
-      if (view === null) return;
-      view.dispatch(view.state.tr.setMeta(pendingKey, value));
+      bound.dispatchMeta(pendingKey, value);
     },
     onActivity: (listener) => {
       activityListeners.add(listener);
@@ -72,6 +70,7 @@ export function createGhostTextExtension(): {
       return () => acceptListeners.delete(listener);
     },
     beforeCursor: () => {
+      const view = bound.view;
       if (view === null) return "";
       const { doc, selection } = view.state;
       return doc.textBetween(0, selection.from, "\n", "\n");
@@ -79,6 +78,7 @@ export function createGhostTextExtension(): {
   };
 
   const accept = (): boolean => {
+    const view = bound.view;
     if (view === null || view.composing) return false;
     const ghost = stateOf(view.state);
     if (ghost === null || ghost.text.trim() === "") return false;
@@ -91,6 +91,7 @@ export function createGhostTextExtension(): {
   };
 
   const dismiss = (): boolean => {
+    const view = bound.view;
     if (view === null) return false;
     const hasGhost = stateOf(view.state) !== null;
     if (!hasGhost && pendingKey.getState(view.state) !== true) return false;
@@ -99,52 +100,42 @@ export function createGhostTextExtension(): {
     return true;
   };
 
-  const definition: Extension<unknown, "aiInlineSuggestion"> = {
-    key: "aiInlineSuggestion",
-    prosemirrorPlugins: [
-      new Plugin<GhostState | null>({
-        key: ghostKey,
-        state: {
-          init: () => null,
-          apply: (tr, value) => {
-            const meta = tr.getMeta(ghostKey) as GhostStateUpdate | null | undefined;
-            if (meta !== undefined) return meta === null ? null : { text: meta.text };
-            if (tr.docChanged || tr.selectionSet) return null;
-            return value;
-          },
+  const bound = createViewBoundExtension({
+    extensionKey: "aiInlineSuggestion",
+    pluginKey: ghostKey,
+    state: {
+      init: () => null,
+      apply: (tr, value) => {
+        const meta = tr.getMeta(ghostKey) as GhostStateUpdate | null | undefined;
+        if (meta !== undefined) return meta === null ? null : { text: meta.text };
+        if (tr.docChanged || tr.selectionSet) return null;
+        return value;
+      },
+    },
+    props: {
+      decorations: (state) => {
+        const ghost = stateOf(state);
+        if (ghost === null || ghost.text === "") return DecorationSet.empty;
+        const node = document.createElement("span");
+        node.className = GHOST_TEXT_CLASS;
+        node.setAttribute("contenteditable", "false");
+        node.textContent = ghost.text;
+        return DecorationSet.create(state.doc, [
+          Decoration.widget(state.selection.from, node, { side: 1, ignoreSelection: true }),
+        ]);
+      },
+      handleDOMEvents: {
+        compositionstart: () => {
+          dispatch(null);
+          return false;
         },
-        props: {
-          decorations: (state) => {
-            const ghost = stateOf(state);
-            if (ghost === null || ghost.text === "") return DecorationSet.empty;
-            const node = document.createElement("span");
-            node.className = GHOST_TEXT_CLASS;
-            node.setAttribute("contenteditable", "false");
-            node.textContent = ghost.text;
-            return DecorationSet.create(state.doc, [
-              Decoration.widget(state.selection.from, node, { side: 1, ignoreSelection: true }),
-            ]);
-          },
-          handleDOMEvents: {
-            compositionstart: () => {
-              dispatch(null);
-              return false;
-            },
-          },
-        },
-        view: (editorView) => {
-          view = editorView;
-          return {
-            update: (current, previous) => {
-              if (current.state.doc.eq(previous.doc) && current.state.selection.eq(previous.selection)) return;
-              for (const listener of activityListeners) listener();
-            },
-            destroy: () => {
-              view = null;
-            },
-          };
-        },
-      }),
+      },
+    },
+    update: (current, previous) => {
+      if (current.state.doc.eq(previous.doc) && current.state.selection.eq(previous.selection)) return;
+      for (const listener of activityListeners) listener();
+    },
+    extraPlugins: [
       new Plugin<boolean>({
         key: pendingKey,
         state: {
@@ -175,7 +166,7 @@ export function createGhostTextExtension(): {
       Tab: () => accept(),
       Escape: () => dismiss(),
     },
-  };
+  });
 
-  return { extension: createExtension(definition), handle };
+  return { extension: bound.extension, handle };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { trashToast } from "../../lib/trash-toast";
+import { runDeleteEntity } from "../../lib/trash-toast";
 import { formatTimestamp, MENTION_DEFAULT_CHAPTER_LIMIT, type CharacterMentionsRes, type ComputeStateResult } from "@whispering233/ai-editor-shared";
 import { Button, Input, Select, Tabs } from "antd";
 import { ComputeResult } from "../delta/compute-preview";
@@ -18,12 +18,12 @@ import { SaveStatus, type SaveState } from "../ui/save-status";
 import { SectionCard } from "../ui/section-card";
 import { CustomFieldsEditor } from "../ui/custom-fields-editor";
 import { navigate } from "../../hooks/use-route";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import { useDataRefresh } from "../../hooks/use-data-refresh";
 import { confirmLeave } from "../../lib/leave-guard";
 import {
   ApiError,
   computeDeltaState,
-  deleteEntity,
   listCharacterMentions,
   type EntityDetailRes,
 } from "../../lib/api";
@@ -294,20 +294,19 @@ function CharacterCurrentTab({
     });
   }, [currentPosition, chapterNodes]);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (detail.deltaCount === 0 || atNodeId === "") {
       setResult(null);
       return;
     }
-    let cancelled = false;
     setComputing(true);
     setError(null);
     computeDeltaState({ target_type: ENTITY_TYPE, target_id: detail.id, at_node_id: atNodeId })
       .then((res) => {
-        if (!cancelled) setResult(res);
+        if (!isCancelled()) setResult(res);
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         setResult(null);
         if (err instanceof ApiError && err.code === "OUTLINE_NODE_NOT_FOUND") {
           setError("该节点已不存在，请重新选择进度节点");
@@ -318,11 +317,8 @@ function CharacterCurrentTab({
         }
       })
       .finally(() => {
-        if (!cancelled) setComputing(false);
+        if (!isCancelled()) setComputing(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [detail.id, detail.deltaCount, atNodeId]);
 
   const stateValues = result?.state ?? detail.data;
@@ -721,15 +717,7 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
 
   async function handleDelete() {
     if (!detail) return;
-    try {
-      const res = await deleteEntity(ENTITY_TYPE, id);
-      useUiStore.getState().showToast(trashToast(res.cascaded));
-      navigate(LIST_ROUTE);
-    } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(err instanceof ApiError ? err.message : "删除失败，请重试", "error");
-    }
+    await runDeleteEntity(ENTITY_TYPE, id, { onDeleted: () => navigate(LIST_ROUTE) });
   }
 
   if (notFound) {

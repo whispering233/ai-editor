@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Input, Select } from "antd";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import type { DeltaOp, EntitySummary, EntityType } from "@whispering233/ai-editor-shared";
 import {
   ApiError,
@@ -8,6 +9,7 @@ import {
   getEntityDetail,
   listEntities,
 } from "../../lib/api";
+import { loadErrorText } from "../../lib/error-messages";
 import {
   DELTA_TARGET_TYPE_OPTIONS,
   buildDeltaChange,
@@ -53,7 +55,7 @@ export function DeltaCreateForm({
   const [targetData, setTargetData] = useState<Record<string, unknown> | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     setTargetId("");
     setTargetData(null);
     setDataError(null);
@@ -62,42 +64,34 @@ export function DeltaCreateForm({
       setEntityListError(null);
       return;
     }
-    let cancelled = false;
     setEntityList(null);
     setEntityListError(null);
     listEntities(targetType as EntityType)
       .then((res) => {
-        if (!cancelled) setEntityList(res.items);
+        if (!isCancelled()) setEntityList(res.items);
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setEntityList(null);
           setEntityListError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
         }
       });
-    return () => {
-      cancelled = true;
-    };
   }, [targetType, entityListTick]);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (targetType === "" || targetId === "") return;
-    let cancelled = false;
     setTargetData(null);
     setDataError(null);
     getEntityDetail(targetType as EntityType, targetId)
       .then((res) => {
-        if (!cancelled) setTargetData(res.data);
+        if (!isCancelled()) setTargetData(res.data);
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setTargetData(null);
           setDataError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
         }
       });
-    return () => {
-      cancelled = true;
-    };
   }, [targetType, targetId]);
 
   useEffect(() => {
@@ -200,9 +194,7 @@ export function DeltaCreateForm({
           ) : entityListError !== null ? (
             <div className="flex items-center gap-2 text-xs text-error-text">
               <span>
-                {entityListError === CLIENT_NETWORK_ERROR
-                  ? "无法连接服务，请确认 ai-editor 服务已启动"
-                  : "实体列表加载失败"}
+                {loadErrorText(entityListError, "实体列表加载失败")}
               </span>
               <Button size="small" onClick={() => setEntityListTick((t) => t + 1)}>
                 重试

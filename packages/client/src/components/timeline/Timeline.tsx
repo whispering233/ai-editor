@@ -148,24 +148,28 @@ export function Timeline({
     setDropTarget(null);
   }
 
-  function handleGroupDragOver(e: DragEvent<HTMLDivElement>, g: GroupView) {
+  function prepareDragOver(e: DragEvent<HTMLDivElement>, g: GroupView): boolean {
     const cur = drag;
-    if (cur === null) return;
-    if (cur.kind === "timepoint" && g.timepoint === null) return;
+    if (cur === null) return false;
+    if (cur.kind === "timepoint" && g.timepoint === null) return false;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";
+    if (cur.kind === "event") return true;
     const side = insertSideFromEvent(e);
-    if (cur.kind === "timepoint") {
-      setDropTarget((prev) =>
-        prev !== null &&
-        prev.kind === "timepoint" &&
-        prev.side === side &&
-        prev.groupId === g.groupId
-          ? prev
-          : { kind: "timepoint", side, groupId: g.groupId },
-      );
-      return;
-    }
+    setDropTarget((prev) =>
+      prev !== null &&
+      prev.kind === "timepoint" &&
+      prev.side === side &&
+      prev.groupId === g.groupId
+        ? prev
+        : { kind: "timepoint", side, groupId: g.groupId },
+    );
+    return false;
+  }
+
+  function handleGroupDragOver(e: DragEvent<HTMLDivElement>, g: GroupView) {
+    if (!prepareDragOver(e, g)) return;
+    const side = insertSideFromEvent(e);
     const anchorId =
       g.events.length === 0
         ? null
@@ -176,23 +180,7 @@ export function Timeline({
   }
 
   function handleEventDragOver(e: DragEvent<HTMLDivElement>, ev: EntitySummary, g: GroupView) {
-    const cur = drag;
-    if (cur === null) return;
-    if (cur.kind === "timepoint" && g.timepoint === null) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
-    if (cur.kind === "timepoint") {
-      const side = insertSideFromEvent(e);
-      setDropTarget((prev) =>
-        prev !== null &&
-        prev.kind === "timepoint" &&
-        prev.side === side &&
-        prev.groupId === g.groupId
-          ? prev
-          : { kind: "timepoint", side, groupId: g.groupId },
-      );
-      return;
-    }
+    if (!prepareDragOver(e, g)) return;
     setEventDrop(e, g.groupId, { at: "row", anchorId: ev.id });
   }
 

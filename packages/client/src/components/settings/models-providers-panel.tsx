@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { messageOf } from "../../lib/error-messages";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import { Button, Input, Switch } from "antd";
 import { DeleteOutlined, EditOutlined, PlusOutlined } from "@ant-design/icons";
 import {
@@ -356,18 +357,14 @@ export function ModelsProvidersPanel() {
     return { ok: true, data: {} };
   });
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     void getSettingsLlm()
       .then((config) => {
-        if (!cancelled) setCatalogIds(new Set(config.providers.map((provider) => provider.id)));
+        if (!isCancelled()) setCatalogIds(new Set(config.providers.map((provider) => provider.id)));
       })
       .catch(() => {
-        if (!cancelled) setCatalogIds(null);
+        if (!isCancelled()) setCatalogIds(null);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   function isBuiltinId(id: string): boolean {

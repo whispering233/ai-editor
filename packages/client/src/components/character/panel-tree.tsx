@@ -350,29 +350,7 @@ export function PanelTree({
   );
 }
 
-function PanelRows({
-  nodes,
-  parentPath,
-  depth,
-  collapsed,
-  warnings,
-  editing,
-  dropTarget,
-  dragPath,
-  onToggleCollapsed,
-  onStartRename,
-  onEditingChange,
-  onRenameCommit,
-  onRenameCancel,
-  onAddSibling,
-  onAddChild,
-  onDelete,
-  onLeafValueCommit,
-  onDragStart,
-  onRowDragOver,
-  onDragEnd,
-  onDrop,
-}: {
+interface PanelRowsProps {
   nodes: readonly AbilityPanelNode[];
   parentPath: PanelIndexPath;
   depth: number;
@@ -394,7 +372,32 @@ function PanelRows({
   onRowDragOver: (e: DragEvent, key: string) => void;
   onDragEnd: () => void;
   onDrop: (e: DragEvent) => void;
-}) {
+}
+
+function PanelRows(props: PanelRowsProps) {
+  const {
+    nodes,
+    parentPath,
+    depth,
+    collapsed,
+    warnings,
+    editing,
+    dropTarget,
+    dragPath,
+    onToggleCollapsed,
+    onStartRename,
+    onEditingChange,
+    onRenameCommit,
+    onRenameCancel,
+    onAddSibling,
+    onAddChild,
+    onDelete,
+    onLeafValueCommit,
+    onDragStart,
+    onRowDragOver,
+    onDragEnd,
+    onDrop,
+  } = props;
   return (
     <>
       {nodes.map((node, index) => {
@@ -535,29 +538,7 @@ function PanelRows({
             )}
 
             {branch && !isCollapsed && (
-              <PanelRows
-                nodes={node.children ?? []}
-                parentPath={path}
-                depth={depth + 1}
-                collapsed={collapsed}
-                warnings={warnings}
-                editing={editing}
-                dropTarget={dropTarget}
-                dragPath={dragPath}
-                onToggleCollapsed={onToggleCollapsed}
-                onStartRename={onStartRename}
-                onEditingChange={onEditingChange}
-                onRenameCommit={onRenameCommit}
-                onRenameCancel={onRenameCancel}
-                onAddSibling={onAddSibling}
-                onAddChild={onAddChild}
-                onDelete={onDelete}
-                onLeafValueCommit={onLeafValueCommit}
-                onDragStart={onDragStart}
-                onRowDragOver={onRowDragOver}
-                onDragEnd={onDragEnd}
-                onDrop={onDrop}
-              />
+              <PanelRows {...props} nodes={node.children ?? []} parentPath={path} depth={depth + 1} />
             )}
           </div>
         );

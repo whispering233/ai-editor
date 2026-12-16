@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { messageOf } from "../../lib/error-messages";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import { Button, Input } from "antd";
 import { getConfigFile, saveConfigFile, type ConfigFileText } from "../../lib/api";
 import { CONFIG_STALE_MESSAGE, configFileChanged } from "../../lib/config-file";
@@ -24,23 +25,19 @@ export function useConfigFilePanelState<TReady extends object>(
 ) {
   const [state, setState] = useState<ConfigFilePanelState<TReady>>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setState({ status: "loading" });
     onStart?.();
     void (async () => {
       try {
         const res = await getConfigFile(file);
-        if (cancelled) return;
+        if (isCancelled()) return;
         const parsed = parse(res);
         setState(parsed.ok ? { status: "ready", ...parsed.data } : { status: "parse-failed", reason: parsed.reason });
       } catch (err) {
-        if (!cancelled) setState({ status: "load-failed", reason: messageOf(err, "读取失败，请重试") });
+        if (!isCancelled()) setState({ status: "load-failed", reason: messageOf(err, "读取失败，请重试") });
       }
     })();
-    return () => {
-      cancelled = true;
-    };
   }, [attempt]);
   return { state, setState, reload: () => setAttempt((n) => n + 1) };
 }

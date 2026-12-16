@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "antd";
 import { formatTimestamp, type DeltaRecord } from "@whispering233/ai-editor-shared";
-import { ApiError, CLIENT_NETWORK_ERROR, getDeltasByNode } from "../../lib/api";
+import { getDeltasByNode } from "../../lib/api";
+import { errorCodeOf, loadErrorText } from "../../lib/error-messages";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import { targetTypeLabel } from "../../lib/delta";
 import { ChangeSummary } from "./change-summary";
 import { cn } from "../../lib/utils";
@@ -19,25 +21,21 @@ export function NodeDeltaList({
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setLoading(true);
     setError(null);
     getDeltasByNode(nodeId)
       .then((res) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         setDeltas([...res.deltas].sort((a, b) => a.order - b.order));
       })
       .catch((err) => {
-        if (cancelled) return;
-        setError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
+        if (isCancelled()) return;
+        setError(errorCodeOf(err));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [nodeId, tick, reloadKey]);
 
   return (
@@ -54,9 +52,7 @@ export function NodeDeltaList({
           <span>
             {error === "OUTLINE_NODE_NOT_FOUND"
               ? "节点不存在（可能已被删除），变更记录不可用"
-              : error === CLIENT_NETWORK_ERROR
-                ? "无法连接服务，请确认 ai-editor 服务已启动"
-                : "变更记录加载失败"}
+              : loadErrorText(error, "变更记录加载失败")}
           </span>
           {error !== "OUTLINE_NODE_NOT_FOUND" && (
             <Button size="small" onClick={() => setTick((t) => t + 1)}>

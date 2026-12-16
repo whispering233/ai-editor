@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { messageOf } from "../../lib/error-messages";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import { Button, Input, Segmented } from "antd";
 import type { ConfigFileName } from "@whispering233/ai-editor-shared/schemas";
 import { getConfigFile, saveConfigFile } from "../../lib/api";
@@ -42,23 +43,19 @@ export function ConfigFileEditor() {
     setFiles((prev) => ({ ...prev, [name]: fn(stateOf(prev, name)) }));
   }
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     const slot = stateOf(filesRef.current, active);
     if (slot.status === "ready" || slot.status === "loading") return;
     update(active, fileLoading);
-    let cancelled = false;
     void getConfigFile(active)
       .then((res) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         update(active, (prev) => fileLoaded(prev, { exists: res.exists, content: res.content }));
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         update(active, (prev) => fileFailed(prev, messageOf(err, "读取失败，请重试")));
       });
-    return () => {
-      cancelled = true;
-    };
   }, [active]);
 
   async function handleSave(): Promise<void> {

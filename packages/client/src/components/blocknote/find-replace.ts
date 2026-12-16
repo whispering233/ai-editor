@@ -1,7 +1,7 @@
-import { createExtension, type Extension } from "@blocknote/core";
-import { Plugin, PluginKey, TextSelection, type EditorState } from "prosemirror-state";
-import { Decoration, DecorationSet, type EditorView } from "prosemirror-view";
+import { PluginKey, TextSelection, type EditorState } from "prosemirror-state";
+import { Decoration, DecorationSet } from "prosemirror-view";
 import { FIND_MAX_MATCHES, findMatches, nextMatchIndex } from "../../lib/find-replace";
+import { createViewBoundExtension } from "./view-plugin";
 
 export const FIND_MATCH_CLASS = "find-match";
 export const FIND_MATCH_CURRENT_CLASS = "find-match-current";
@@ -31,7 +31,6 @@ export function createFindReplaceExtension() {
   let query = "";
   let caseSensitive = false;
   let current = -1;
-  let view: EditorView | null = null;
   let lastNotified = "";
   const listeners = new Set<(snapshot: FindSnapshot) => void>();
   const pluginKey = new PluginKey("aiFindReplace");
@@ -61,6 +60,7 @@ export function createFindReplaceExtension() {
   }
 
   function computeSnapshot(): FindSnapshot {
+    const view = bound.view;
     const total = view === null ? 0 : collect(view.state).length;
     clampCurrent(total);
     return { total, current };
@@ -74,12 +74,8 @@ export function createFindReplaceExtension() {
     for (const listener of listeners) listener(snapshot);
   }
 
-  function refresh(): void {
-    if (view === null) return;
-    view.dispatch(view.state.tr.setMeta(pluginKey, { refresh: true }));
-  }
-
   function move(direction: 1 | -1): void {
+    const view = bound.view;
     if (view === null) return;
     const hits = collect(view.state);
     if (hits.length === 0) {
@@ -98,45 +94,29 @@ export function createFindReplaceExtension() {
     notify();
   }
 
-  const definition: Extension<unknown, "aiFindReplace"> = {
-    key: "aiFindReplace",
-    prosemirrorPlugins: [
-      new Plugin<null>({
-        key: pluginKey,
-        state: {
-          init: () => null,
-          apply: () => null,
-        },
-        props: {
-          decorations: (state: EditorState) => {
-            const hits = collect(state);
-            if (hits.length === 0) return DecorationSet.empty;
-            clampCurrent(hits.length);
-            const decorations = hits.map((hit, index) =>
-              Decoration.inline(hit.from, hit.to, {
-                class:
-                  index === current
-                    ? `${FIND_MATCH_CLASS} ${FIND_MATCH_CURRENT_CLASS}`
-                    : FIND_MATCH_CLASS,
-              }),
-            );
-            return DecorationSet.create(state.doc, decorations);
-          },
-        },
-        view: (editorView: EditorView) => {
-          view = editorView;
-          return {
-            update: (nextView: EditorView, prevState: EditorState) => {
-              if (nextView.state.doc !== prevState.doc) notify();
-            },
-            destroy: () => {
-              view = null;
-            },
-          };
-        },
-      }),
-    ],
-  };
+  const bound = createViewBoundExtension({
+    extensionKey: "aiFindReplace",
+    pluginKey,
+    props: {
+      decorations: (state: EditorState) => {
+        const hits = collect(state);
+        if (hits.length === 0) return DecorationSet.empty;
+        clampCurrent(hits.length);
+        const decorations = hits.map((hit, index) =>
+          Decoration.inline(hit.from, hit.to, {
+            class:
+              index === current
+                ? `${FIND_MATCH_CLASS} ${FIND_MATCH_CURRENT_CLASS}`
+                : FIND_MATCH_CLASS,
+          }),
+        );
+        return DecorationSet.create(state.doc, decorations);
+      },
+    },
+    update: (nextView, prevState) => {
+      if (nextView.state.doc !== prevState.doc) notify();
+    },
+  });
 
   const handle: FindReplaceHandle = {
     setQuery(nextQuery, options) {
@@ -144,7 +124,7 @@ export function createFindReplaceExtension() {
       caseSensitive = options.caseSensitive;
       current = -1;
       lastNotified = "";
-      refresh();
+      bound.refresh({ refresh: true });
       notify();
     },
     clear() {
@@ -152,7 +132,7 @@ export function createFindReplaceExtension() {
       caseSensitive = false;
       current = -1;
       lastNotified = "";
-      refresh();
+      bound.refresh({ refresh: true });
       notify();
     },
     snapshot: computeSnapshot,
@@ -163,6 +143,7 @@ export function createFindReplaceExtension() {
       move(-1);
     },
     replaceCurrent(replacement) {
+      const view = bound.view;
       if (view === null) return 0;
       const hits = collect(view.state);
       if (hits.length === 0) {
@@ -178,6 +159,7 @@ export function createFindReplaceExtension() {
       return 1;
     },
     replaceAll(replacement) {
+      const view = bound.view;
       if (view === null) return 0;
       const hits = collect(view.state);
       if (hits.length === 0) {
@@ -206,8 +188,5 @@ export function createFindReplaceExtension() {
     },
   };
 
-  return {
-    extension: createExtension(definition),
-    handle,
-  };
+  return { extension: bound.extension, handle };
 }

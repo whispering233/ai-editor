@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useMemo, useState, type FormEvent } from "react";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import { Input, Select } from "antd";
 import type { AbilityPanelNode, EntitySummary } from "@whispering233/ai-editor-shared";
 import { createEntity, getEntityDetail, listEntities } from "../../lib/api";
@@ -204,7 +205,7 @@ export function CreateCharacterDialog({
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (!open) return;
     setName("");
     setValues({});
@@ -214,41 +215,33 @@ export function CreateCharacterDialog({
     setCopyError(null);
     setSubmitError(null);
     setCharacters(null);
-    let cancelled = false;
     listEntities("character", { limit: CHARACTER_CANDIDATE_LIMIT })
       .then((res) => {
-        if (!cancelled) setCharacters(res.items);
+        if (!isCancelled()) setCharacters(res.items);
       })
       .catch(() => {
-        if (!cancelled) setCharacters([]);
+        if (!isCancelled()) setCharacters([]);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [open]);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (panelChoice.mode !== "copy" || panelChoice.sourceId === "") return;
     const sourceId = panelChoice.sourceId;
     setCopyLoading(true);
     setCopyError(null);
-    let cancelled = false;
     getEntityDetail("character", sourceId)
       .then((detail) => {
-        if (!cancelled) setCopyPanel({ sourceId, panel: panelFromCharacterData(detail.data) });
+        if (!isCancelled()) setCopyPanel({ sourceId, panel: panelFromCharacterData(detail.data) });
       })
       .catch(() => {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setCopyPanel(null);
           setCopyError("无法读取该角色的能力面板，请重试");
         }
       })
       .finally(() => {
-        if (!cancelled) setCopyLoading(false);
+        if (!isCancelled()) setCopyLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [panelChoice.mode, panelChoice.sourceId]);
 
   const panel = useMemo((): AbilityPanelNode[] => {

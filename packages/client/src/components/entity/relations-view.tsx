@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ENTITY_TYPES, RELATION_TYPES, ENTITY_TYPE_LABELS, type EntityType } from "@whispering233/ai-editor-shared";
-import { ApiError, CLIENT_NETWORK_ERROR, deleteRelation, listRelations, type RelationSummaryItem } from "../../lib/api";
+import { deleteRelation, listRelations, type RelationSummaryItem } from "../../lib/api";
+import { errorCodeOf, loadErrorText } from "../../lib/error-messages";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import { relationTypeLabel } from "../../lib/entity-detail";
 import { customRelationTypeUsages, relationTypeSelectOptions } from "../../lib/relation-types";
 import { ConfirmDialog } from "../outline/dialogs";
@@ -137,8 +139,7 @@ export function RelationsView({
   const [deleteTarget, setDeleteTarget] = useState<RelationSummaryItem | null>(null);
   const [editTarget, setEditTarget] = useState<RelationSummaryItem | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setLoading(true);
     setError(null);
     const query =
@@ -147,20 +148,17 @@ export function RelationsView({
         : { depth: 1 as const };
     listRelations(query)
       .then((res) => {
-        if (!cancelled) setRelations(res.relations);
+        if (!isCancelled()) setRelations(res.relations);
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setRelations(null);
-          setError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
+          setError(errorCodeOf(err));
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [reloadKey, tick, scope?.type, scope?.id]);
 
   async function handleDelete() {
@@ -204,11 +202,7 @@ export function RelationsView({
       {error !== null && (
         <ErrorBanner
           className="mb-3"
-          message={
-            error === CLIENT_NETWORK_ERROR
-              ? "无法连接服务，请确认 ai-editor 服务已启动。"
-              : "关系加载失败，请重试。"
-          }
+          message={loadErrorText(error, "关系加载失败，请重试。", true)}
           onRetry={() => setTick((t) => t + 1)}
         />
       )}

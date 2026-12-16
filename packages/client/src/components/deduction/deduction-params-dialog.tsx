@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { Input, Segmented, Select } from "antd";
 import { ENTITY_TYPE_LABELS, ENTITY_TYPES, MAX_DEDUCTION_FORBIDDEN_CHARS, MAX_DEDUCTION_LABEL_CHARS, MAX_DEDUCTION_PREMISE_CHARS, MAX_ENTITY_LIST_LIMIT, type DeductionEntityRef, type DeductionParams } from "@whispering233/ai-editor-shared";
 import { canCloseConfirm } from "@/lib/confirm-dialog";
 import { useDialogSubmit } from "@/hooks/use-dialog-submit";
+import { useCancellableEffect } from "@/hooks/use-cancellable-effect";
 import { listEntities } from "@/lib/api";
 import {
   DEDUCTION_FUNCTION_OPTIONS,
@@ -57,9 +58,8 @@ const NO_CANDIDATES: EntityCandidates = { status: "loading", groups: [], refs: [
 
 function useEntityCandidates(enabled: boolean, reloadToken: number): EntityCandidates {
   const [candidates, setCandidates] = useState<EntityCandidates>(NO_CANDIDATES);
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (!enabled) return;
-    let cancelled = false;
     setCandidates((prev) => ({ ...prev, status: "loading" }));
     Promise.all(
       ENTITY_TYPES.map((type) =>
@@ -67,7 +67,7 @@ function useEntityCandidates(enabled: boolean, reloadToken: number): EntityCandi
       ),
     )
       .then((perType) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         const groups: EntityOptionGroup[] = [];
         const refs: DeductionEntityRef[] = [];
         for (const { type, items } of perType) {
@@ -81,11 +81,8 @@ function useEntityCandidates(enabled: boolean, reloadToken: number): EntityCandi
         setCandidates({ status: "ready", groups, refs });
       })
       .catch(() => {
-        if (!cancelled) setCandidates({ status: "failed", groups: [], refs: [] });
+        if (!isCancelled()) setCandidates({ status: "failed", groups: [], refs: [] });
       });
-    return () => {
-      cancelled = true;
-    };
   }, [enabled, reloadToken]);
   return candidates;
 }

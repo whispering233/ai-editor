@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import { AutoComplete, Select } from "antd";
 import { ENTITY_TYPE_LABELS, ENTITY_TYPES, type EntitySummary, type EntityType, type RelationEndpointRef } from "@whispering233/ai-editor-shared";
 import {
@@ -83,18 +84,14 @@ export function CreateRelationDialog({
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     listRelations({ depth: 1 })
       .then((res) => {
-        if (!cancelled) setCustomUsages(customRelationTypeUsages(res.relations));
+        if (!isCancelled()) setCustomUsages(customRelationTypeUsages(res.relations));
       })
       .catch(() => {
-        if (!cancelled) setCustomUsages([]);
+        if (!isCancelled()) setCustomUsages([]);
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   useEffect(() => {

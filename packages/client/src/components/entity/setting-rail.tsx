@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from "react";
-import { trashToast } from "../../lib/trash-toast";
+import { runDeleteEntity } from "../../lib/trash-toast";
 import { Button, Input, Select, Switch } from "antd";
 import {
   DeleteOutlined,
@@ -19,13 +19,14 @@ import { TagChip } from "@/components/ui/tag-chip";
 import { DropIndicator } from "@/components/ui/drop-indicator";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useSettingDescVisible } from "@/hooks/use-setting-desc";
+import { useCancellableEffect } from "@/hooks/use-cancellable-effect";
+import { useHighlightTimer } from "@/hooks/use-highlight-timer";
 import { skeletonClass } from "@/lib/styles";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import {
   ApiError,
   createEntity,
   createRelation,
-  deleteEntity,
   listEntities,
   listRelations,
   moveSetting,
@@ -54,7 +55,7 @@ import {
 } from "../../lib/setting-tree-collapse";
 import { useProjectStore } from "../../stores/project";
 import { useUiStore } from "../../stores/ui";
-import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../../lib/ui-timing";
+import { SEARCH_DEBOUNCE_MS } from "../../lib/ui-timing";
 
 const TREE_SETTING_LIMIT = MAX_ENTITY_LIST_LIMIT;
 
@@ -126,8 +127,7 @@ export function SettingRail({
     onMutated?.();
   }
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setLoading(true);
     setFailed(false);
     (async () => {
@@ -141,7 +141,7 @@ export function SettingRail({
             depth: 1,
           }),
         ]);
-        if (cancelled) return;
+        if (isCancelled()) return;
         const edges = edgesRes.relations.map((r) => ({
           childId: r.sourceId,
           parentId: r.targetId,
@@ -184,14 +184,11 @@ export function SettingRail({
             : { projectId: prev.projectId, ids: new Set(pruned) };
         });
       } catch {
-        if (!cancelled) setFailed(true);
+        if (!isCancelled()) setFailed(true);
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
   }, [reloadKey, tick]);
 
   useEffect(() => {
@@ -199,11 +196,7 @@ export function SettingRail({
     return () => clearTimeout(t);
   }, [qInput]);
 
-  useEffect(() => {
-    if (highlightedId === null) return;
-    const t = setTimeout(() => setHighlightedId(null), HIGHLIGHT_CLEAR_MS);
-    return () => clearTimeout(t);
-  }, [highlightedId]);
+  useHighlightTimer(highlightedId, () => setHighlightedId(null));
 
   useEffect(() => {
     if (highlightedId === null || focusedNewSettingRef.current === highlightedId) return;
@@ -526,14 +519,12 @@ export function SettingRail({
   }
 
   async function handleDelete(node: SettingTreeNode) {
-    try {
-      const res = await deleteEntity("setting", node.id);
-      useUiStore.getState().showToast(trashToast(res.cascaded));
-      if (nodeId === node.id) onSelect(null);
-      reload();
-    } catch (err) {
-      useUiStore.getState().showToast(messageOf(err, "删除失败，请重试"), "error");
-    }
+    await runDeleteEntity("setting", node.id, {
+      onDeleted: () => {
+        if (nodeId === node.id) onSelect(null);
+        reload();
+      },
+    });
   }
 
   const filterActive = q !== "" || tagFilter !== "";

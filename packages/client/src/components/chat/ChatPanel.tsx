@@ -16,6 +16,7 @@ import {
 } from "@ant-design/icons";
 import Markdown from "@ant-design/x-markdown";
 import { useMediaQuery } from "../../hooks/use-media-query";
+import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
 import { useYoloPreference } from "../../hooks/use-yolo";
 import { copyText } from "../../lib/clipboard";
 import { CHAT_MIN_WIDTH } from "../../hooks/use-panels";
@@ -146,16 +147,12 @@ function ComposerConfigRow() {
   const [settings, setSettings] = useState<SettingsLlmConfig | null>(null);
   const [yolo, setYolo] = useYoloPreference();
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     void getSettingsLlm()
       .then((res) => {
-        if (!cancelled) setSettings(res);
+        if (!isCancelled()) setSettings(res);
       })
       .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
   const activeProvider = settings?.providers.find((p) => p.id === settings.provider) ?? null;
@@ -665,6 +662,46 @@ export interface HistoricalProposalCall {
   args?: unknown;
 }
 
+interface FoldHeaderProps {
+  expanded: boolean;
+  onToggle: () => void;
+  label: string;
+  summary: string;
+  headerClass: string;
+  children?: ReactNode;
+}
+
+function toggleKey(prev: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  const next = new Set(prev);
+  if (next.has(key)) next.delete(key);
+  else next.add(key);
+  return next;
+}
+
+function FoldHeader({ expanded, onToggle, label, summary, headerClass, children }: FoldHeaderProps) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-expanded={expanded}
+      onClick={onToggle}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onToggle();
+        }
+      }}
+      className={headerClass}
+    >
+      <RightOutlined className={cn("shrink-0 text-xs text-muted-foreground transition-transform", expanded && "rotate-90")} />
+      <span className="shrink-0 text-xs font-medium text-foreground">{label}</span>
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{summary}</span>
+      {children}
+    </div>
+  );
+}
+
 export function HistoricalProposalRow({
   call,
   expanded,
@@ -690,31 +727,13 @@ export function HistoricalProposalRow({
 
   return (
     <div className="py-1">
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        onClick={onToggle}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onToggle();
-          }
-        }}
-        className="flex cursor-pointer items-center gap-1.5 rounded px-1 py-1 hover:bg-primary/10"
-      >
-        <RightOutlined
-          className={cn(
-            "shrink-0 text-xs text-muted-foreground transition-transform",
-            expanded && "rotate-90",
-          )}
-        />
-        <span className="shrink-0 text-xs font-medium text-foreground">{label}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {summaryLine ?? "（无摘要）"}
-        </span>
-      </div>
+      <FoldHeader
+        expanded={expanded}
+        onToggle={onToggle}
+        label={label}
+        summary={summaryLine ?? "（无摘要）"}
+        headerClass="flex cursor-pointer items-center gap-1.5 rounded px-1 py-1 hover:bg-primary/10"
+      />
       {expanded && (
         <div className="mt-1 space-y-1 pl-5">
           {summaryLines !== null && summaryLines.length > 0 ? (
@@ -740,12 +759,7 @@ export function HistoricalProposalCard({ calls }: { calls: HistoricalProposalCal
   const headerText = `历史提案 · ${calls.length} 条（只读）`;
 
   const toggleRow = (key: string) => {
-    setExpandedRows((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    setExpandedRows((prev) => toggleKey(prev, key));
   };
 
   return (
@@ -851,12 +865,7 @@ export function MessageItem({
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [editing, setEditing] = useState(false);
   const toggleTool = (key: string): void =>
-    setOpenKeys((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+    setOpenKeys((prev) => toggleKey(prev, key));
   if (message.role === "user") {
     const content = message.content ?? "";
     return (
@@ -1068,30 +1077,13 @@ export function ProposalRow({
 
   return (
     <div className="py-1">
-      <div
-        role="button"
-        tabIndex={0}
-        aria-expanded={expanded}
-        onClick={onToggle}
-        onKeyDown={(e) => {
-          if (e.target !== e.currentTarget) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            onToggle();
-          }
-        }}
-        className="flex cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-1 rounded px-1 py-1 hover:bg-primary/10"
+      <FoldHeader
+        expanded={expanded}
+        onToggle={onToggle}
+        label={label}
+        summary={summaryLine ?? "（无预览）"}
+        headerClass="flex cursor-pointer flex-wrap items-center gap-x-1.5 gap-y-1 rounded px-1 py-1 hover:bg-primary/10"
       >
-        <RightOutlined
-          className={cn(
-            "shrink-0 text-xs text-muted-foreground transition-transform",
-            expanded && "rotate-90",
-          )}
-        />
-        <span className="shrink-0 text-xs font-medium text-foreground">{label}</span>
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          {summaryLine ?? "（无预览）"}
-        </span>
         {statusText !== null && (
           <span
             className={cn(
@@ -1129,7 +1121,7 @@ export function ProposalRow({
             拒绝
           </Button>
         </span>
-      </div>
+      </FoldHeader>
       {expanded && (
         <div className="mt-1 space-y-1 pl-5">
           {previewLines !== null && (
@@ -1165,12 +1157,7 @@ export function ProposalCardView({ proposals }: { proposals: ProposalCard[] }) {
   const batchDisabled = pendingCount === 0 || proposalBatchRunning;
 
   const toggleRow = (proposalId: string) => {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(proposalId)) next.delete(proposalId);
-      else next.add(proposalId);
-      return next;
-    });
+    setExpandedIds((prev) => toggleKey(prev, proposalId));
   };
 
   if (proposals.length === 0) return null;
@@ -1230,20 +1217,16 @@ function FocusBar() {
   );
   const targetId = focusContext?.focus_entity_id ?? focusContext?.focus_node_id ?? null;
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     setResolvedName(undefined);
     if (targetId === null) return;
-    let cancelled = false;
     void resolveNames([targetId])
       .then((res) => {
-        if (!cancelled) setResolvedName(res.names[targetId]?.name ?? null);
+        if (!isCancelled()) setResolvedName(res.names[targetId]?.name ?? null);
       })
       .catch(() => {
-        if (!cancelled) setResolvedName(null);
+        if (!isCancelled()) setResolvedName(null);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [targetId]);
 
   if (!focusContext) return null;

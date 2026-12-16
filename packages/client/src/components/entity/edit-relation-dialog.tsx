@@ -1,13 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { updateRelationMeta, type RelationSummaryItem } from "../../lib/api";
-import { useDialogSubmit } from "../../hooks/use-dialog-submit";
+import { type RelationSummaryItem } from "../../lib/api";
 import { relationTypeLabel } from "../../lib/entity-detail";
-import {
-  buildRelationMetadataPayload,
-  relationMetadataDraft,
-  type RelationMetadataDraft,
-} from "../../lib/relation-metadata";
-import { useUiStore } from "../../stores/ui";
 import {
   Dialog,
   DialogContent,
@@ -16,7 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
-import { RelationMetadataForm } from "./relation-metadata-form";
+import { RelationMetadataForm, useRelationMetadataSubmit } from "./relation-metadata-form";
 import { FieldError } from "@/components/ui/field-error";
 
 function endpointName(r: RelationSummaryItem, side: "source" | "target"): string {
@@ -34,23 +26,12 @@ export function EditRelationDialog({
   onSaved: () => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<RelationMetadataDraft>(() =>
-    relationMetadataDraft(relation.metadata),
+  const { draft, setDraft, error, submitting, handleSubmit } = useRelationMetadataSubmit(
+    relation,
+    "已保存关系说明",
+    onSaved,
+    onClose,
   );
-  const { error, submitting, run } = useDialogSubmit("保存失败，请重试");
-
-  async function handleSubmit(e: FormEvent): Promise<void> {
-    e.preventDefault();
-    await run(async () => {
-      await updateRelationMeta(
-        relation.id,
-        buildRelationMetadataPayload(relation.metadata, draft),
-      );
-      useUiStore.getState().showToast("已保存关系说明");
-      onSaved();
-      onClose();
-    });
-  }
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>

@@ -1,14 +1,6 @@
-import { useState, type FormEvent } from "react";
 import { Button, Drawer } from "antd";
-import { updateRelationMeta, type RelationSummaryItem } from "../../lib/api";
-import { useDialogSubmit } from "../../hooks/use-dialog-submit";
-import {
-  buildRelationMetadataPayload,
-  relationMetadataDraft,
-  type RelationMetadataDraft,
-} from "../../lib/relation-metadata";
-import { useUiStore } from "../../stores/ui";
-import { RelationMetadataForm } from "../entity/relation-metadata-form";
+import { type RelationSummaryItem } from "../../lib/api";
+import { RelationMetadataForm, useRelationMetadataSubmit } from "../entity/relation-metadata-form";
 import { FieldError } from "@/components/ui/field-error";
 
 const DRAWER_WIDTH = 360;
@@ -26,23 +18,12 @@ export function PlotEdgeDrawer({
   onRequestDelete: () => void;
   onClose: () => void;
 }) {
-  const [draft, setDraft] = useState<RelationMetadataDraft>(() =>
-    relationMetadataDraft(relation.metadata),
+  const { draft, setDraft, error, submitting, handleSubmit } = useRelationMetadataSubmit(
+    relation,
+    "已保存连线",
+    onSaved,
+    onClose,
   );
-  const { error, submitting, run } = useDialogSubmit("保存失败，请重试");
-
-  async function handleSubmit(e: FormEvent): Promise<void> {
-    e.preventDefault();
-    await run(async () => {
-      await updateRelationMeta(
-        relation.id,
-        buildRelationMetadataPayload(relation.metadata, draft),
-      );
-      useUiStore.getState().showToast("已保存连线");
-      await onSaved();
-      onClose();
-    });
-  }
 
   return (
     <Drawer
