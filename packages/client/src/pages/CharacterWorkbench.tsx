@@ -6,9 +6,11 @@ import { CharacterDetail } from "../components/character/character-detail";
 import { CreateCharacterDialog } from "../components/character/create-character-dialog";
 import { EmptyState } from "../components/ui/empty-state";
 import { useDataRefresh } from "../hooks/use-data-refresh";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 import { useMediaQuery } from "../hooks/use-media-query";
 import { navigate } from "../hooks/use-route";
-import { ApiError, CLIENT_NETWORK_ERROR, listEntities } from "../lib/api";
+import { CLIENT_NETWORK_ERROR, listEntities } from "../lib/api";
+import { errorCodeOf } from "../lib/error-messages";
 import {
   RAIL_DEFAULT_SORT,
   RAIL_LIMIT,
@@ -66,14 +68,13 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
 
   const { sort, order } = resolveRailSort(sortValue);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     const preItems = previousItemsRef.current;
     setLoading(true);
     setError(null);
     listEntities("character", { q: q || undefined, limit: RAIL_LIMIT, sort, order })
       .then((res) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         const railItems = toRailItems(res.items);
         previousItemsRef.current = railItems;
         setItems(railItems);
@@ -87,16 +88,13 @@ export default function CharacterWorkbench({ id }: { id?: string }) {
         if (next !== null) navigate(entityDetailPath("character", next));
       })
       .catch((err: unknown) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         setItems(null);
-        setError(railErrorText(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR));
+        setError(railErrorText(errorCodeOf(err)));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [q, sort, order, reloadTick]);
 
   useDataRefresh(() => setReloadTick((t) => t + 1));

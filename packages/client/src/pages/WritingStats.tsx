@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { Skeleton, Switch } from "antd";
 import type { WritingStatsRes } from "@whispering233/ai-editor-shared";
@@ -21,6 +21,7 @@ import { DailyBars } from "@/components/stats/daily-bars";
 import { YearHeatmap } from "@/components/stats/year-heatmap";
 import { GoalCard } from "@/components/stats/goal-card";
 import { useProjectStore } from "../stores/project";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 import { useWritingSessionStore } from "../stores/writing-session";
 
 const METRIC_LABELS = ["今日", "本月", "累计", "码字天数"] as const;
@@ -87,22 +88,18 @@ export default function WritingStats() {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [trendRange, setTrendRange] = useState<WritingTrendKey>(WRITING_TREND_RANGES[0].key);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setStats(null);
     setError(null);
     getWritingStats()
       .then((res) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         setStats(res);
         setSelectedDate((previous) => previous ?? res.today);
       })
       .catch((cause) => {
-        if (!cancelled) setError(cause instanceof ApiError ? cause.message : "加载失败，请重试");
+        if (!isCancelled()) setError(cause instanceof ApiError ? cause.message : "加载失败，请重试");
       });
-    return () => {
-      cancelled = true;
-    };
   }, [reloadTick]);
 
   const chars = useMemo(() => charsByDate(stats?.days ?? []), [stats]);

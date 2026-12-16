@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { trashToast } from "../lib/trash-toast";
+import { runDeleteEntity } from "../lib/trash-toast";
 import { Button, Input } from "antd";
 import { OrderedListOutlined, SearchOutlined } from "@ant-design/icons";
 import { MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
@@ -17,10 +17,8 @@ import {
 import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import {
   ApiError,
-  CLIENT_NETWORK_ERROR,
   createEntity,
   createRelation,
-  deleteEntity,
   listEntities,
   listRelations,
   moveEntityEvent,
@@ -50,7 +48,10 @@ import { useProjectStore } from "../stores/project";
 import { useChatStore } from "../stores/chat";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
-import { HIGHLIGHT_CLEAR_MS } from "../lib/ui-timing";
+import { useEnsureOutline } from "./EntityDetail";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
+import { useHighlightTimer } from "../hooks/use-highlight-timer";
+import { errorCodeOf, loadErrorText } from "../lib/error-messages";
 
 interface EventForm {
   name: string;
@@ -128,19 +129,14 @@ export default function Timeline() {
     return () => clearTimeout(t);
   }, [newTimepointId, timepoints]);
 
-  useEffect(() => {
-    if (newTimepointId === null) return;
-    const t = setTimeout(() => setNewTimepointId(null), HIGHLIGHT_CLEAR_MS);
-    return () => clearTimeout(t);
-  }, [newTimepointId]);
+  useHighlightTimer(newTimepointId, () => setNewTimepointId(null));
 
   const config = useProjectStore((s) => s.config);
   const outline = useProjectStore((s) => s.outline);
   const nodeOptions = flattenTree(outline?.children ?? []);
   const sendMessage = useChatStore((s) => s.sendMessage);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setLoading(true);
     setError(null);
     setOccursAtFailed(false);
@@ -148,23 +144,23 @@ export default function Timeline() {
     void Promise.allSettled([
       listEntities("timepoint", {})
         .then((res) => {
-          if (!cancelled) setTimepoints(res.items);
+          if (!isCancelled()) setTimepoints(res.items);
         })
         .catch((err) => {
-          if (!cancelled) {
+          if (!isCancelled()) {
             setTimepoints(null);
-            setError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
+            setError(errorCodeOf(err));
           }
         }),
       listEntities("event", {})
         .then((res) => {
-          if (!cancelled) {
+          if (!isCancelled()) {
             setItems(res.items);
             setTagPool(collectEventTags(res.items));
             if (res.items.length >= res.limit) {
               void listEntities("event", { limit: MAX_ENTITY_LIST_LIMIT })
                 .then((full) => {
-                  if (!cancelled) setTagPool(collectEventTags(full.items));
+                  if (!isCancelled()) setTagPool(collectEventTags(full.items));
                 })
                 .catch(() => {
                 });
@@ -172,38 +168,31 @@ export default function Timeline() {
           }
         })
         .catch((err) => {
-          if (!cancelled) {
+          if (!isCancelled()) {
             setItems(null);
-            setError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
+            setError(errorCodeOf(err));
           }
         }),
       listRelations({ source_type: "timepoint", relation_type: "occurs_at", depth: 1 })
         .then((res) => {
-          if (!cancelled) setOccursAtEdges(res.relations);
+          if (!isCancelled()) setOccursAtEdges(res.relations);
         })
         .catch(() => {
-          if (!cancelled) setOccursAtFailed(true);
+          if (!isCancelled()) setOccursAtFailed(true);
         }),
       listRelations({ source_type: "event", relation_type: "occurs_in", depth: 1 })
         .then((res) => {
-          if (!cancelled) setOccursEdges(res.relations);
+          if (!isCancelled()) setOccursEdges(res.relations);
         })
         .catch(() => {
-          if (!cancelled) setOccursEdgesFailed(true);
+          if (!isCancelled()) setOccursEdgesFailed(true);
         }),
     ]).finally(() => {
-      if (!cancelled) setLoading(false);
+      if (!isCancelled()) setLoading(false);
     });
-    return () => {
-      cancelled = true;
-    };
   }, [reloadTick]);
 
-  useEffect(() => {
-    if (useProjectStore.getState().outline === null && useProjectStore.getState().config !== null) {
-      void useProjectStore.getState().loadOutline();
-    }
-  }, []);
+  useEnsureOutline();
 
   async function handleCreateTimepoint(e: FormEvent) {
     e.preventDefault();
@@ -317,15 +306,9 @@ export default function Timeline() {
   }
 
   async function handleDelete(target: DeleteTarget) {
-    try {
-      const res = await deleteEntity(target.kind, target.entity.id);
-      useUiStore.getState().showToast(trashToast(res.cascaded));
-      setReloadTick((t) => t + 1);
-    } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(err instanceof ApiError ? err.message : "删除失败，请重试", "error");
-    }
+    await runDeleteEntity(target.kind, target.entity.id, {
+      onDeleted: () => setReloadTick((t) => t + 1),
+    });
   }
 
   async function runReorder(
@@ -453,11 +436,7 @@ export default function Timeline() {
         {error !== null && (
           <ErrorBanner
             className="mb-3"
-            message={
-              error === CLIENT_NETWORK_ERROR
-                ? "无法连接服务，请确认 ai-editor 服务已启动。"
-                : "时间轴加载失败，请重试。"
-            }
+            message={loadErrorText(error, "时间轴加载失败，请重试。", true)}
             onRetry={() => setReloadTick((t) => t + 1)}
           />
         )}

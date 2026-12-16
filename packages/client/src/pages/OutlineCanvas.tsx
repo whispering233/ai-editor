@@ -32,6 +32,7 @@ import { CanvasSearchControl } from "../components/outline-canvas/CanvasSearchCo
 import { PlotEdgeDrawer } from "../components/outline-canvas/PlotEdgeDrawer";
 import { ConfirmDialog } from "../components/outline/dialogs";
 import { useOutlineLoader } from "../hooks/use-outline-loader";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 import { navigate } from "../hooks/use-route";
 import {
   ApiError,
@@ -66,7 +67,8 @@ import {
   isCanvasFilterActive,
   type CanvasFilter,
 } from "../lib/outline-canvas-filter";
-import { buildNodeHookMarks, HOOK_MARK_TYPES, type NodeHookMark } from "../lib/outline-hooks";
+import { type NodeHookMark } from "../lib/outline-hooks";
+import { loadHookMarks } from "../lib/hook-marks";
 import {
   adjacentPlotEdgeIds,
   canvasPlotEdges,
@@ -407,25 +409,14 @@ export default function OutlineCanvas() {
   const { retry: retryOutline } = useOutlineLoader({ withMetadata: true });
 
   const [hookMarks, setHookMarks] = useState<Map<string, NodeHookMark[]> | null>(null);
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (outline === null) {
       setHookMarks(null);
       return;
     }
-    let cancelled = false;
-    void Promise.all(
-      HOOK_MARK_TYPES.map((relationType) =>
-        listRelations({ source_type: "outline_node", relation_type: relationType, depth: 1 })
-          .then((res) => res.relations)
-          .catch(() => []),
-      ),
-    ).then((groups) => {
-      if (cancelled) return;
-      setHookMarks(buildNodeHookMarks(groups.flat()));
+    void loadHookMarks().then((marks) => {
+      if (!isCancelled()) setHookMarks(marks);
     });
-    return () => {
-      cancelled = true;
-    };
   }, [outline]);
 
   const cards = useMemo(() => canvasChapterCards(outline), [outline]);

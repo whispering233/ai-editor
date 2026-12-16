@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { ENTITY_TYPE_LABELS, formatRelativeTime } from "@whispering233/ai-editor-shared";
 import { Button, Skeleton, Typography } from "antd";
 import { PageHeader } from "@/components/ui/page-header";
@@ -9,7 +9,6 @@ import { DeleteOutlined, RedoOutlined, ReloadOutlined } from "@ant-design/icons"
 import { ConfirmDialog } from "../components/outline/dialogs";
 import {
   ApiError,
-  CLIENT_NETWORK_ERROR,
   clearTrash,
   getTrashList,
   purgeOutlineNode,
@@ -23,6 +22,8 @@ import {
 } from "../lib/api";
 import { parseAncestorId, restoreEntityToast, restoreNodeToast } from "../lib/trash";
 import { useDataRefresh } from "../hooks/use-data-refresh";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
+import { errorCodeOf, loadErrorText } from "../lib/error-messages";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 
@@ -37,6 +38,33 @@ function TypeBadge({ label, tone }: { label: string; tone?: TypeChipProps["tone"
     <TypeChip tone={tone} className="shrink-0">
       {label}
     </TypeChip>
+  );
+}
+
+function TrashItemActions({
+  name, onRestore, onPurge,
+}: {
+  name: string; onRestore: () => void; onPurge: () => void;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-1.5">
+      <Button
+        color="default" variant="text"
+        size="small"
+        aria-label={`还原《${name}》`}
+        title="还原"
+        icon={<RedoOutlined />}
+        onClick={onRestore}
+      />
+      <Button
+        color="danger" variant="text"
+        size="small"
+        aria-label={`彻底删除《${name}》（不可恢复）`}
+        title="彻底删除（不可恢复）"
+        icon={<DeleteOutlined />}
+        onClick={onPurge}
+      />
+    </div>
   );
 }
 
@@ -56,23 +84,19 @@ export default function Trash() {
     ancestorName: string;
   } | null>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setLoading(true);
     setError(null);
     getTrashList()
       .then((res) => {
-        if (!cancelled) setData(res);
+        if (!isCancelled()) setData(res);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
+        if (!isCancelled()) setError(errorCodeOf(err));
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [reloadTick]);
 
   async function reload() {
@@ -86,13 +110,17 @@ export default function Trash() {
     );
   }
 
+  async function handleGone(err: unknown): Promise<boolean> {
+    if (!isGone(err)) return false;
+    useUiStore.getState().showToast("该对象已不存在", "error");
+    await reload();
+    return true;
+  }
+
   function reportRestoreError(err: unknown) {
     useUiStore
       .getState()
-      .showError(
-        err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR,
-        err instanceof ApiError ? err.message : "操作失败，请重试",
-      );
+      .showError(errorCodeOf(err), err instanceof ApiError ? err.message : "操作失败，请重试");
   }
 
   async function handleRestoreEntity(item: TrashEntity) {
@@ -103,11 +131,7 @@ export default function Trash() {
         .showToast(restoreEntityToast(res.restoredRelations, res.restoredDeltas));
       await reload();
     } catch (err) {
-      if (isGone(err)) {
-        useUiStore.getState().showToast("该对象已不存在", "error");
-        await reload();
-        return;
-      }
+      if (await handleGone(err)) return;
       reportRestoreError(err);
     }
   }
@@ -135,11 +159,7 @@ export default function Trash() {
         });
         return;
       }
-      if (isGone(err)) {
-        useUiStore.getState().showToast("该对象已不存在", "error");
-        await reload();
-        return;
-      }
+      if (await handleGone(err)) return;
       reportRestoreError(err);
     }
   }
@@ -152,10 +172,8 @@ export default function Trash() {
       useProjectStore.getState().loadOutline();
       await handleRestoreNode(conflict.node);
     } catch (err) {
-      if (isGone(err)) {
-        useUiStore.getState().showToast("该对象已不存在", "error");
+      if (await handleGone(err)) {
         setAncestorConflict(null);
-        await reload();
         return;
       }
       reportRestoreError(err);
@@ -174,11 +192,7 @@ export default function Trash() {
       useUiStore.getState().showToast("已彻底删除");
       await reload();
     } catch (err) {
-      if (isGone(err)) {
-        useUiStore.getState().showToast("该对象已不存在", "error");
-        await reload();
-        return;
-      }
+      if (await handleGone(err)) return;
       throw err;
     }
   }
@@ -221,11 +235,7 @@ export default function Trash() {
       {error !== null && (
         <ErrorBanner
           className="mb-3"
-          message={
-            error === CLIENT_NETWORK_ERROR
-              ? "无法连接服务，请确认 ai-editor 服务已启动。"
-              : "回收站加载失败，请重试。"
-          }
+          message={loadErrorText(error, "回收站加载失败，请重试。", true)}
           onRetry={() => void reload()}
         />
       )}
@@ -261,24 +271,11 @@ export default function Trash() {
                     <span className="shrink-0 text-xs text-muted-foreground">
                       {formatRelativeTime(item.deletedAt)}
                     </span>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Button
-                        color="default" variant="text"
-                        size="small"
-                        aria-label={`还原《${item.name}》`}
-                        title="还原"
-                        icon={<RedoOutlined />}
-                        onClick={() => void handleRestoreEntity(item)}
-                      />
-                      <Button
-                        color="danger" variant="text"
-                        size="small"
-                        aria-label={`彻底删除《${item.name}》（不可恢复）`}
-                        title="彻底删除（不可恢复）"
-                        icon={<DeleteOutlined />}
-                        onClick={() => setPurgeTarget({ kind: "entity", item })}
-                      />
-                    </div>
+                    <TrashItemActions
+                      name={item.name}
+                      onRestore={() => void handleRestoreEntity(item)}
+                      onPurge={() => setPurgeTarget({ kind: "entity", item })}
+                    />
                   </li>
                 ))}
               </ul>
@@ -306,24 +303,11 @@ export default function Trash() {
                       <span className="shrink-0 text-xs text-muted-foreground">
                         {formatRelativeTime(node.deletedAt)}
                       </span>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <Button
-                          color="default" variant="text"
-                          size="small"
-                          aria-label={`还原《${node.title}》`}
-                          title="还原"
-                          icon={<RedoOutlined />}
-                          onClick={() => void handleRestoreNode(node)}
-                        />
-                        <Button
-                          color="danger" variant="text"
-                          size="small"
-                          aria-label={`彻底删除《${node.title}》（不可恢复）`}
-                          title="彻底删除（不可恢复）"
-                          icon={<DeleteOutlined />}
-                          onClick={() => setPurgeTarget({ kind: "node", item: node })}
-                        />
-                      </div>
+                      <TrashItemActions
+                        name={node.title}
+                        onRestore={() => void handleRestoreNode(node)}
+                        onPurge={() => setPurgeTarget({ kind: "node", item: node })}
+                      />
                     </div>
                     {ancestorConflict?.node.id === node.id && (
                       <ErrorBanner

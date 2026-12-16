@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "antd";
 import type { DiagnosticsHealthRes } from "@whispering233/ai-editor-shared";
 import { ApiError, getDiagnosticsHealth } from "../lib/api";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 import { useProjectStore } from "../stores/project";
 import { PageHeader } from "@/components/ui/page-header";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -22,23 +23,19 @@ export default function Diagnostics() {
     setError(null);
   }, [projectId]);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setLoading(true);
     setError(null);
     getDiagnosticsHealth()
       .then((res) => {
-        if (!cancelled) setData(res);
+        if (!isCancelled()) setData(res);
       })
       .catch((cause) => {
-        if (!cancelled) setError(cause instanceof ApiError ? cause.message : "加载失败，请重试");
+        if (!isCancelled()) setError(cause instanceof ApiError ? cause.message : "加载失败，请重试");
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [reloadTick, projectId]);
 
   return (

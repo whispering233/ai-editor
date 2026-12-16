@@ -51,7 +51,7 @@ import {
   listEntities,
   renameProject,
 } from "../lib/api";
-import { describeExportError, describeImportError, describeOpenError } from "../lib/error-messages";
+import { NETWORK_ERROR_TEXT, describeExportError, describeImportError, describeOpenError } from "../lib/error-messages";
 import { validateBookName } from "../lib/book-name";
 import { isCurrentBook } from "../lib/shelf";
 import {
@@ -68,6 +68,7 @@ import { buildWorkspacePath, useProjectStore } from "../stores/project";
 import { useChatStore } from "../stores/chat";
 import { useCloudStore } from "../stores/cloud";
 import { useDataRefresh } from "../hooks/use-data-refresh";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 import { useElapsedSeconds, longTaskElapsedLabel } from "../hooks/use-elapsed-seconds";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
@@ -149,22 +150,18 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     }
   }, [mode, bookshelfLoading, bookshelf, bookshelfError, loadBookshelf]);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (mode !== "home" || config?.kind !== "practice") {
       setPracticeSampleCount(null);
       return;
     }
-    let cancelled = false;
     getPracticeSamples()
       .then((res) => {
-        if (!cancelled) setPracticeSampleCount(res.samples.length);
+        if (!isCancelled()) setPracticeSampleCount(res.samples.length);
       })
       .catch(() => {
-        if (!cancelled) setPracticeSampleCount(null);
+        if (!isCancelled()) setPracticeSampleCount(null);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [mode, config?.id, config?.kind]);
 
   useEffect(() => {
@@ -207,9 +204,8 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     loadOutline,
   ]);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (mode !== "overview" || config === null) return;
-    let cancelled = false;
     setEntityCounts(null);
     Promise.allSettled(
       OVERVIEW_ENTITY_ORDER.map(async (type) => ({
@@ -217,16 +213,13 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
         total: (await listEntities(type, { limit: 1 })).total,
       })),
     ).then((results) => {
-      if (cancelled) return;
+      if (isCancelled()) return;
       const counts: Partial<Record<EntityType, number>> = {};
       for (const result of results) {
         if (result.status === "fulfilled") counts[result.value.type] = result.value.total;
       }
       setEntityCounts(counts);
     });
-    return () => {
-      cancelled = true;
-    };
   }, [mode, config, entitiesTick]);
 
   useEffect(() => {
@@ -492,7 +485,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
       } else if (err instanceof ApiError && err.code !== CLIENT_NETWORK_ERROR) {
         setRenameError(err.message);
       } else {
-        setRenameError("无法连接服务，请确认 ai-editor 服务已启动");
+        setRenameError(NETWORK_ERROR_TEXT);
       }
     } finally {
       setRenamingSubmitting(false);
@@ -532,6 +525,12 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
     const unreadable = bookshelf?.unreadable ?? [];
     const practiceCards = practiceAuthorCards(bookshelf?.books ?? null);
     const currentShelfBook = bookshelf?.books.find((b) => isCurrentBook(b, config)) ?? null;
+
+    const openedBadge = (
+      <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
+        已打开
+      </span>
+    );
 
     function renderCreateBookForm(className: string) {
       return (
@@ -584,7 +583,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
             layout="stack"
             message={
               bookshelfError === CLIENT_NETWORK_ERROR
-                ? "无法连接服务，请确认 ai-editor 服务已启动后重试。"
+                ? `${NETWORK_ERROR_TEXT}后重试。`
                 : "书架加载失败，请重试。"
             }
             onRetry={() => void loadBookshelf()}
@@ -701,11 +700,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
                             <span className="min-w-0 flex-1 truncate text-sm text-foreground">
                               {book.name}
                             </span>
-                            {isCurrent && (
-                              <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
-                                已打开
-                              </span>
-                            )}
+                            {isCurrent && openedBadge}
                             <span className="shrink-0 text-xs text-muted-foreground">
                               {formatRelativeTime(book.updatedAt)}
                             </span>
@@ -830,11 +825,7 @@ export default function Dashboard({ mode }: { mode: DashboardMode }) {
                         <span className="min-w-0 flex-1 truncate text-base font-semibold text-foreground">
                           {card.author.name}
                         </span>
-                        {isCurrent && (
-                          <span className="shrink-0 rounded border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
-                            已打开
-                          </span>
-                        )}
+                        {isCurrent && openedBadge}
                       </span>
                       <span className="w-full truncate text-xs text-muted-foreground">
                         {card.author.intro}

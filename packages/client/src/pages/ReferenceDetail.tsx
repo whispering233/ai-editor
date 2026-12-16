@@ -41,6 +41,8 @@ import { runImportFlow } from "../lib/import-flow";
 import { referenceMetadataDirty, referenceSaveData, referenceSource, referenceTypeLabel } from "../lib/reference";
 import { FieldError } from "@/components/ui/field-error";
 import { SaveError } from "@/components/ui/save-error";
+import { SuggestionDatalist } from "@/components/ui/suggestion-datalist";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 
 interface EditForm {
   name: string;
@@ -83,11 +85,10 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
 
   const [tagPool, setTagPool] = useState<string[]>([]);
   const [typePool, setTypePool] = useState<string[]>([]);
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     listEntities("reference", { limit: MAX_ENTITY_LIST_LIMIT })
       .then((res) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         const tagSet = new Set<string>();
         const typeSet = new Set<string>();
         for (const it of res.items) {
@@ -102,19 +103,15 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
       })
       .catch(() => {
       });
-    return () => {
-      cancelled = true;
-    };
   }, []);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (draft || id === undefined) return;
-    let cancelled = false;
     setDetail(null);
     setError(null);
     getEntityDetail("reference", id)
       .then((d) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         setDetail(d);
         const data = d.data as Record<string, unknown>;
         setForm({
@@ -132,11 +129,8 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
         setSaveError(null);
       })
       .catch((e) => {
-        if (!cancelled) setError(messageOf(e, "加载失败，请重试"));
+        if (!isCancelled()) setError(messageOf(e, "加载失败，请重试"));
       });
-    return () => {
-      cancelled = true;
-    };
   }, [draft, id, reloadTick]);
 
   async function saveContent(text: string): Promise<void> {
@@ -193,11 +187,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
 
   async function refreshDetail(): Promise<void> {
     if (id === undefined) return;
-    try {
-      setDetail(await getEntityDetail("reference", id));
-    } catch {
-      return;
-    }
+    await getEntityDetail("reference", id).then(setDetail, () => undefined);
   }
 
   async function commitTitle() {
@@ -506,11 +496,7 @@ export default function ReferenceDetail({ id, draft = false }: { id?: string; dr
               placeholder="逗号分隔，如：五行, 设定"
               disabled={saving}
             />
-            <datalist id="ref-detail-tags">
-              {tagPool.map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
+            <SuggestionDatalist id="ref-detail-tags" options={tagPool} />
             <TagSuggest
               suggestions={tagSuggestions}
               visible={form.tagsInput.trim() !== ""}

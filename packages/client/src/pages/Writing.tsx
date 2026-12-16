@@ -14,6 +14,7 @@ import { useOutlineLoader } from "../hooks/use-outline-loader";
 import { useWritingGoal } from "../hooks/use-writing-goal";
 import { useWritingProgress } from "../hooks/use-writing-progress";
 import { useWritingRail } from "../hooks/use-writing-rail";
+import { useVolumeCollapse } from "../hooks/use-volume-collapse";
 import { useEntityDirectory } from "../hooks/use-entity-directory";
 import { useEntityHighlightPrefs } from "../hooks/use-entity-highlight-prefs";
 import { useWritingSessionStore } from "../stores/writing-session";
@@ -63,15 +64,7 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
   const { prefs: entityHighlightPrefs } = useEntityHighlightPrefs();
   const entityDirectory = useEntityDirectory(entityHighlightPrefs.enabled);
 
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const toggleVolume = useCallback((volumeId: string) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(volumeId)) next.delete(volumeId);
-      else next.add(volumeId);
-      return next;
-    });
-  }, []);
+  const { collapsed, toggleVolume } = useVolumeCollapse();
 
   const rows = useMemo(() => buildWritingRailRows(outline), [outline]);
   const hasChapterRows = rows.some((row) => row.kind === "chapter");
@@ -167,6 +160,16 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
       />
     ) : undefined;
 
+  const writingHeader = (
+    <PanelHeader
+      title="写作"
+      leading={railCollapsed ? railToggle : undefined}
+      actions={!railCollapsed ? detailToggle : undefined}
+      className="mb-4 -mx-6"
+      insetClassName="px-6"
+    />
+  );
+
   const rail =
     !focusMode && (isDesktop || chapterId === undefined) && !railCollapsed ? (
       <ChapterRail
@@ -223,13 +226,7 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
     if (outline === null) {
       bodyContent = (
         <section className="flex min-h-0 flex-1 flex-col">
-          <PanelHeader
-            title="写作"
-            leading={railCollapsed ? railToggle : undefined}
-            actions={!railCollapsed ? detailToggle : undefined}
-            className="mb-4 -mx-6"
-            insetClassName="px-6"
-          />
+          {writingHeader}
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             {outlineFailed ? (
               outlineFailureBanner
@@ -242,13 +239,7 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
     } else if (!chapterExists) {
       bodyContent = (
         <section className="flex min-h-0 flex-1 flex-col">
-          <PanelHeader
-            title="写作"
-            leading={railCollapsed ? railToggle : undefined}
-            actions={!railCollapsed ? detailToggle : undefined}
-            className="mb-4 -mx-6"
-            insetClassName="px-6"
-          />
+          {writingHeader}
           <ErrorBanner
             message="章节不存在或已删除"
             actions={<Button href="#/writing">返回章节目录</Button>}
@@ -285,13 +276,7 @@ export default function Writing({ chapterId }: { chapterId?: string }) {
   } else if (isDesktop) {
     bodyContent = (
       <section className="flex min-h-0 flex-1 flex-col">
-        <PanelHeader
-          title="写作"
-          leading={railCollapsed ? railToggle : undefined}
-          actions={!railCollapsed ? detailToggle : undefined}
-          className="mb-4 -mx-6"
-          insetClassName="px-6"
-        />
+        {writingHeader}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
           {outline === null ? (
             outlineFailed ? outlineFailureBanner : bodySkeleton

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "antd";
 import { ArrowLeftOutlined, EditOutlined } from "@ant-design/icons";
 import { EmptyState } from "../components/ui/empty-state";
@@ -11,6 +11,7 @@ import { toWritingCssVars, useWritingPrefs } from "../hooks/use-writing-prefs";
 import { useMediaQuery } from "../hooks/use-media-query";
 import { useOutlineLoader } from "../hooks/use-outline-loader";
 import { useWritingRail } from "../hooks/use-writing-rail";
+import { useVolumeCollapse } from "../hooks/use-volume-collapse";
 import { ApiError, getManuscriptText } from "../lib/api";
 import { chapterNeighbors, formatTextLength } from "../lib/manuscript";
 import { buildReadingToc, readingViewState } from "../lib/reading";
@@ -41,15 +42,7 @@ export default function Reading({ chapterId }: { chapterId?: string }) {
     toggleDetail,
   } = useWritingRail(isDesktop);
 
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const toggleVolume = useCallback((volumeId: string) => {
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(volumeId)) next.delete(volumeId);
-      else next.add(volumeId);
-      return next;
-    });
-  }, []);
+  const { collapsed, toggleVolume } = useVolumeCollapse();
 
   const toc = useMemo(() => buildReadingToc(outline), [outline]);
   const chapterIndex = useMemo(

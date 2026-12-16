@@ -11,6 +11,7 @@ import { toAnalysisRequestBody } from "../lib/analysis-config";
 import { ANALYSIS_RECOMPUTE_DEBOUNCE_MS } from "../lib/ui-timing";
 import { formatChars } from "../lib/writing-stats";
 import { useAnalysisConfig } from "../hooks/use-analysis-config";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 import { useProjectStore } from "../stores/project";
 import { PageHeader } from "@/components/ui/page-header";
 import { ErrorBanner } from "@/components/ui/error-banner";
@@ -69,24 +70,20 @@ export default function TextAnalysis() {
     setAppliedBody(toAnalysisRequestBody(book));
   }, [projectId, book]);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setError(null);
     if (hasDataRef.current) setRecomputing(true);
     getTextAnalysis(appliedBody)
       .then((res) => {
         hasDataRef.current = true;
-        if (!cancelled) setData(res);
+        if (!isCancelled()) setData(res);
       })
       .catch((cause) => {
-        if (!cancelled) setError(cause instanceof ApiError ? cause.message : "加载失败，请重试");
+        if (!isCancelled()) setError(cause instanceof ApiError ? cause.message : "加载失败，请重试");
       })
       .finally(() => {
-        if (!cancelled) setRecomputing(false);
+        if (!isCancelled()) setRecomputing(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [appliedBody, reloadTick, projectId]);
 
   const filteredWords = useMemo(

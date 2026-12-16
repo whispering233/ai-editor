@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { trashToast } from "../lib/trash-toast";
+import { runDeleteEntity } from "../lib/trash-toast";
 import { Button, Input, Select } from "antd";
 import { formatTimestamp, MAX_ENTITY_LIST_LIMIT, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { PageHeader } from "@/components/ui/page-header";
@@ -9,7 +9,7 @@ import { RefChip } from "@/components/ui/ref-chip";
 import { OutlineNodeSelect } from "../components/entity/outline-node-select";
 import {
   EntityDetailLoadError, EntityDetailLoading, EntityDetailMissing,
-  useDetailDiscardGuard, useEntityDetailLoader, useEntityDetailSave,
+  useDetailDiscardGuard, useEnsureOutline, useEntityDetailLoader, useEntityDetailSave,
 } from "./EntityDetail";
 import { SectionCard } from "@/components/ui/section-card";
 import { skeletonClass } from "@/lib/styles";
@@ -17,7 +17,6 @@ import { cn } from "@/lib/utils";
 import {
   ApiError,
   createRelation,
-  deleteEntity,
   deleteRelation,
   listEntities,
   moveEntityEventTo,
@@ -107,11 +106,7 @@ export default function TimelineDetail({ id }: { id: string }) {
     void loadMountData();
   });
 
-  useEffect(() => {
-    if (useProjectStore.getState().outline === null && useProjectStore.getState().config !== null) {
-      void useProjectStore.getState().loadOutline();
-    }
-  }, []);
+  useEnsureOutline();
 
   const dirty =
     detail !== null &&
@@ -193,15 +188,7 @@ export default function TimelineDetail({ id }: { id: string }) {
 
   async function handleDelete() {
     if (!detail) return;
-    try {
-      const res = await deleteEntity("event", id);
-      useUiStore.getState().showToast(trashToast(res.cascaded));
-      navigate("/timeline");
-    } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(err instanceof ApiError ? err.message : "删除失败，请重试", "error");
-    }
+    await runDeleteEntity("event", id, { onDeleted: () => navigate("/timeline") });
   }
 
   useSaveShortcut(() => handleSave(), detail !== null && form !== null);

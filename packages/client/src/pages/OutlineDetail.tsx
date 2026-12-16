@@ -43,7 +43,7 @@ import { shouldCommitSummary, shouldCommitTitle } from "../lib/outline-tree";
 import { formatTextLength } from "../lib/manuscript";
 import { useSaveShortcut } from "../lib/save-shortcut";
 import { useDataRefresh } from "../hooks/use-data-refresh";
-import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
+import { useDetailDiscardGuard } from "./EntityDetail";
 import { isCurrentPositionHost, setCurrentPosition } from "../lib/current-position";
 import {
   deductionMarkTitle,
@@ -141,31 +141,22 @@ export default function OutlineDetail({
     node.type === "chapter" ? (node.metadata?.textLength ?? 0) : 0,
   );
 
+  function resetForm(target: typeof node) {
+    setTitleValue(target.title);
+    setSummaryValue(target.summary ?? "");
+    setDataForm(JSON.parse(JSON.stringify(target.data ?? {})) as Record<string, unknown>);
+    setBaseline(target);
+  }
+
   useEffect(() => {
-    if (node.id !== baseline.id) {
-      setTitleValue(node.title);
-      setSummaryValue(node.summary ?? "");
-      setDataForm(JSON.parse(JSON.stringify(node.data ?? {})) as Record<string, unknown>);
-      setBaseline(node);
-      return;
+    if (node.id !== baseline.id || !isOutlineDetailDirty(baseline, titleValue, summaryValue, dataForm)) {
+      resetForm(node);
     }
-    if (isOutlineDetailDirty(baseline, titleValue, summaryValue, dataForm)) return;
-    setTitleValue(node.title);
-    setSummaryValue(node.summary ?? "");
-    setDataForm(JSON.parse(JSON.stringify(node.data ?? {})) as Record<string, unknown>);
-    setBaseline(node);
   }, [node]);
 
   const dirty = isOutlineDetailDirty(baseline, titleValue, summaryValue, dataForm);
 
-  async function confirmDiscard(): Promise<boolean> {
-    if (!dirty) return true;
-    return useUiStore.getState().confirm({
-      title: "放弃未保存的修改？",
-      description: "当前节点的修改尚未保存，切换后将丢失",
-    });
-  }
-  useUnsavedGuard(dirty, confirmDiscard);
+  useDetailDiscardGuard(dirty, "当前节点的修改尚未保存，切换后将丢失");
 
   async function handleSave() {
     if (saving) return false;
@@ -180,10 +171,7 @@ export default function OutlineDetail({
     const { normalizedData, dataPatch } = buildOutlineDetailPatch(baseline.data ?? {}, dataForm);
     if (dataPatch !== null) patch.data = dataPatch;
     if (Object.keys(patch).length === 0) {
-      setTitleValue(node.title);
-      setSummaryValue(node.summary ?? "");
-      setDataForm(JSON.parse(JSON.stringify(node.data ?? {})) as Record<string, unknown>);
-      setBaseline(node);
+      resetForm(node);
       useUiStore.getState().showToast("没有变更");
       return;
     }

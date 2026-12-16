@@ -38,12 +38,12 @@ import {
   ApiError,
   createOutlineNode,
   deleteOutlineNode,
-  listRelations,
   moveOutlineNode,
   updateOutlineNode,
   type OutlineNodeType,
 } from "../lib/api";
-import { buildNodeHookMarks, HOOK_MARK_TYPES, type NodeHookMark } from "../lib/outline-hooks";
+import { type NodeHookMark } from "../lib/outline-hooks";
+import { loadHookMarks } from "../lib/hook-marks";
 import { setCurrentPosition } from "../lib/current-position";
 import {
   clearDeductionMarks,
@@ -85,10 +85,11 @@ import { confirmLeave } from "../lib/leave-guard";
 import { navigate } from "../hooks/use-route";
 import { useOutlineLoader } from "../hooks/use-outline-loader";
 import { useDataRefresh } from "../hooks/use-data-refresh";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
+import { useHighlightTimer } from "../hooks/use-highlight-timer";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { matchOutlineNodes } from "../lib/outline-search";
-import { HIGHLIGHT_CLEAR_MS } from "../lib/ui-timing";
 
 type EditingState = { nodeId: string; field: "title" | "summary" } | null;
 
@@ -205,22 +206,21 @@ export default function Outline({ nodeId }: { nodeId?: string }) {
     </div>
   );
 
+  const detailPaneBase = {
+    leading: railCollapsed ? railToggle : undefined,
+    actions: !railCollapsed ? detailToggle : undefined,
+  };
+
   let detail: ReactNode;
   if (noProject) {
     detail = (
-      <DetailPane
-        leading={railCollapsed ? railToggle : undefined}
-        actions={!railCollapsed ? detailToggle : undefined}
-      >
+      <DetailPane {...detailPaneBase}>
         <NoProjectEmpty message="未打开项目，无法查看大纲详情" />
       </DetailPane>
     );
   } else if (outline === null) {
     detail = (
-      <DetailPane
-        leading={railCollapsed ? railToggle : undefined}
-        actions={!railCollapsed ? detailToggle : undefined}
-      >
+      <DetailPane {...detailPaneBase}>
         {outlineError === null ? (
           detailSkeleton
         ) : (
@@ -234,10 +234,7 @@ export default function Outline({ nodeId }: { nodeId?: string }) {
     );
   } else if (nodeId === undefined) {
     detail = (
-      <DetailPane
-        leading={railCollapsed ? railToggle : undefined}
-        actions={!railCollapsed ? detailToggle : undefined}
-      >
+      <DetailPane {...detailPaneBase}>
         {outline.children.length === 0 ? (
           <EmptyState padding="sm">还没有大纲，先在左侧新建第一卷</EmptyState>
         ) : (
@@ -251,10 +248,7 @@ export default function Outline({ nodeId }: { nodeId?: string }) {
     );
   } else if (selectedNode === null) {
     detail = (
-      <DetailPane
-        leading={railCollapsed ? railToggle : undefined}
-        actions={!railCollapsed ? detailToggle : undefined}
-      >
+      <DetailPane {...detailPaneBase}>
         <EmptyState
           padding="sm"
           action={
@@ -430,32 +424,17 @@ function OutlineRail({
     setCurrentFocus(deductionVisible ? { focus_deduction: true } : null);
   }, [deductionVisible, setCurrentFocus]);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (outline === null) {
       setHookMarks(null);
       return;
     }
-    let cancelled = false;
-    void Promise.all(
-      HOOK_MARK_TYPES.map((relationType) =>
-        listRelations({ source_type: "outline_node", relation_type: relationType, depth: 1 })
-          .then((res) => res.relations)
-          .catch(() => []),
-      ),
-    ).then((groups) => {
-      if (cancelled) return;
-      setHookMarks(buildNodeHookMarks(groups.flat()));
+    void loadHookMarks().then((marks) => {
+      if (!isCancelled()) setHookMarks(marks);
     });
-    return () => {
-      cancelled = true;
-    };
   }, [outline]);
 
-  useEffect(() => {
-    if (focusedNodeId === null) return;
-    const t = setTimeout(() => setFocusedNodeId(null), HIGHLIGHT_CLEAR_MS);
-    return () => clearTimeout(t);
-  }, [focusedNodeId]);
+  useHighlightTimer(focusedNodeId, () => setFocusedNodeId(null));
 
   useEffect(() => {
     if (focusOutlineNodeId === null || outline === null) return;
@@ -713,6 +692,22 @@ function OutlineRail({
     }
   }
 
+  async function runMove(node: OutlineNode, parentId: string, order: number, expandParentId?: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      await moveOutlineNode(node.id, { parent_id: parentId, order });
+      useUiStore.getState().showToast(`已移动《${node.title}》`);
+      await afterTreeChanged(expandParentId);
+    } catch (err) {
+      setError(describeOutlineError(errorCode(err)));
+    } finally {
+      setBusy(false);
+      setDragNodeId(null);
+      setDragTarget(null);
+    }
+  }
+
   async function handleDrop(e: DragEvent, targetNodeId: string) {
     e.stopPropagation();
     e.preventDefault();
@@ -734,19 +729,7 @@ function OutlineRail({
       setDragTarget(null);
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      await moveOutlineNode(dragNode.id, { parent_id: plan.parentId, order });
-      useUiStore.getState().showToast(`已移动《${dragNode.title}》`);
-      await afterTreeChanged(plan.parentId);
-    } catch (err) {
-      setError(describeOutlineError(errorCode(err)));
-    } finally {
-      setBusy(false);
-      setDragNodeId(null);
-      setDragTarget(null);
-    }
+    await runMove(dragNode, plan.parentId, order, plan.parentId);
   }
 
   function handleRootDragOver(e: DragEvent) {
@@ -776,19 +759,7 @@ function OutlineRail({
       setDragTarget(null);
       return;
     }
-    setBusy(true);
-    setError(null);
-    try {
-      await moveOutlineNode(dragNode.id, { parent_id: ROOT_NODE_ID, order });
-      useUiStore.getState().showToast(`已移动《${dragNode.title}》`);
-      await afterTreeChanged();
-    } catch (err) {
-      setError(describeOutlineError(errorCode(err)));
-    } finally {
-      setBusy(false);
-      setDragNodeId(null);
-      setDragTarget(null);
-    }
+    await runMove(dragNode, ROOT_NODE_ID, order);
   }
 
   async function handleSetCurrentPosition(node: OutlineNode) {

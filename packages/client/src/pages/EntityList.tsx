@@ -4,13 +4,7 @@ import { Button, Input, Pagination, Select, Skeleton, Typography } from "antd";
 import { SearchOutlined } from "@ant-design/icons";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { PageHeader } from "@/components/ui/page-header";
-import {
-  ApiError,
-  CLIENT_NETWORK_ERROR,
-  createEntity,
-  listEntities,
-  type EntityListRes,
-} from "../lib/api";
+import { createEntity, listEntities, type EntityListRes } from "../lib/api";
 import {
   CREATE_FIRST_FIELD,
   ListableEntityType,
@@ -30,7 +24,10 @@ import { RelationsView } from "../components/entity/relations-view";
 import { SuggestionDatalist, uniqueStrings } from "../components/ui/suggestion-datalist";
 import { EmptyState } from "../components/ui/empty-state";
 import { SaveError } from "../components/ui/save-error";
-import { HIGHLIGHT_CLEAR_MS, SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
+import { SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
+import { useHighlightTimer } from "../hooks/use-highlight-timer";
+import { errorCodeOf, loadErrorText, messageOf } from "../lib/error-messages";
 
 const SORT_OPTIONS: Array<{
   value: string;
@@ -78,11 +75,7 @@ export default function EntityList({ type }: { type: string }) {
     return () => clearTimeout(t);
   }, [newItemId, items]);
 
-  useEffect(() => {
-    if (newItemId === null) return;
-    const t = setTimeout(() => setNewItemId(null), HIGHLIGHT_CLEAR_MS);
-    return () => clearTimeout(t);
-  }, [newItemId]);
+  useHighlightTimer(newItemId, () => setNewItemId(null));
 
   const col = SUMMARY_COLUMNS[entityType];
   const firstField = CREATE_FIRST_FIELD[entityType];
@@ -120,9 +113,8 @@ export default function EntityList({ type }: { type: string }) {
     return () => clearTimeout(t);
   }, [qInput]);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (isRelations) return;
-    let cancelled = false;
     setLoading(true);
     setError(null);
     listEntities(entityType, {
@@ -133,23 +125,20 @@ export default function EntityList({ type }: { type: string }) {
       order,
     })
       .then((res: EntityListRes) => {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setItems(res.items);
           setTotal(res.total);
         }
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setItems(null);
-          setError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
+          setError(errorCodeOf(err));
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [entityType, q, offset, sort, order, reloadTick, isRelations]);
 
   function handleSortChange(value: string) {
@@ -200,7 +189,7 @@ export default function EntityList({ type }: { type: string }) {
       setNewItemId(res.id);
       setReloadTick((t) => t + 1);
     } catch (err) {
-      setCreateError(err instanceof ApiError ? err.message : "创建失败，请重试");
+      setCreateError(messageOf(err, "创建失败，请重试"));
     } finally {
       setCreateSubmitting(false);
     }
@@ -327,11 +316,7 @@ export default function EntityList({ type }: { type: string }) {
           {error !== null && (
             <ErrorBanner
               className="mb-3"
-              message={
-                error === CLIENT_NETWORK_ERROR
-                  ? "无法连接服务，请确认 ai-editor 服务已启动。"
-                  : "列表加载失败，请重试。"
-              }
+              message={loadErrorText(error, "列表加载失败，请重试。", true)}
               onRetry={() => setReloadTick((t) => t + 1)}
             />
           )}

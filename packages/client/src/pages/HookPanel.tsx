@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { trashToast } from "../lib/trash-toast";
+import { useState, type FormEvent, type ReactNode } from "react";
+import { runDeleteEntity } from "../lib/trash-toast";
 import { formatTimestamp, HOOK_CATEGORIES, MAX_ENTITY_NAME_CHARS, type EntitySummary } from "@whispering233/ai-editor-shared";
 import {
   ArrowUpOutlined,
@@ -33,10 +33,8 @@ import {
 import { DialogActionFooter } from "@/components/ui/dialog-action-footer";
 import {
   ApiError,
-  CLIENT_NETWORK_ERROR,
   createEntity,
   createRelation,
-  deleteEntity,
   getEntityDetail,
   getWrittenUnresolvedHooks,
   listEntities,
@@ -53,11 +51,14 @@ import { chapterNodeExists, chapterNodeOptions } from "../lib/outline-tree";
 import { cn } from "../lib/utils";
 
 import { useDataRefresh } from "../hooks/use-data-refresh";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
+import { errorCodeOf, loadErrorText } from "../lib/error-messages";
 import { useDialogSubmit } from "../hooks/use-dialog-submit";
 import { useSaveShortcut } from "../lib/save-shortcut";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { SaveError } from "@/components/ui/save-error";
+import { useEnsureOutline } from "./EntityDetail";
 
 const LIFECYCLE_LABEL: Record<HookLifecycleKind, string> = {
   advance: "推进",
@@ -153,58 +154,46 @@ export default function HookPanel() {
     count: visibleItems?.length ?? 0,
   });
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setLoading(true);
     setError(null);
     setDepEdgesFailed(false);
     setChains({});
     void listEntities("hook", {})
       .then((res) => {
-        if (!cancelled) setItems(res.items);
+        if (!isCancelled()) setItems(res.items);
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!isCancelled()) {
           setItems(null);
-          setError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
+          setError(errorCodeOf(err));
         }
       });
     void listRelations({ source_type: "hook", relation_type: "depends_on", depth: 1 })
       .then((res) => {
-        if (!cancelled) setDepEdges(res.relations);
+        if (!isCancelled()) setDepEdges(res.relations);
       })
       .catch(() => {
-        if (!cancelled) setDepEdgesFailed(true);
+        if (!isCancelled()) setDepEdgesFailed(true);
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!isCancelled()) setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [reloadTick]);
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     void getWrittenUnresolvedHooks()
       .then((res) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         setWrittenUnresolved(res.items);
         setWrittenUnresolvedFailed(false);
       })
       .catch(() => {
-        if (!cancelled) setWrittenUnresolvedFailed(true);
+        if (!isCancelled()) setWrittenUnresolvedFailed(true);
       });
-    return () => {
-      cancelled = true;
-    };
   }, [reloadTick, writtenRetryTick]);
 
-  useEffect(() => {
-    if (useProjectStore.getState().outline === null && useProjectStore.getState().config !== null) {
-      void useProjectStore.getState().loadOutline();
-    }
-  }, []);
+  useEnsureOutline();
 
   async function openDetail(hook: EntitySummary) {
     setDetailTarget(null);
@@ -350,15 +339,7 @@ export default function HookPanel() {
   }
 
   async function handleDelete(hook: EntitySummary) {
-    try {
-      const res = await deleteEntity("hook", hook.id);
-      useUiStore.getState().showToast(trashToast(res.cascaded));
-      setReloadTick((t) => t + 1);
-    } catch (err) {
-      useUiStore
-        .getState()
-        .showToast(err instanceof ApiError ? err.message : "删除失败，请重试", "error");
-    }
+    await runDeleteEntity("hook", hook.id, { onDeleted: () => setReloadTick((t) => t + 1) });
   }
 
   async function toggleChain(hook: EntitySummary) {
@@ -428,11 +409,7 @@ export default function HookPanel() {
       {error !== null && (
         <ErrorBanner
           className="mb-3"
-          message={
-            error === CLIENT_NETWORK_ERROR
-              ? "无法连接服务，请确认 ai-editor 服务已启动。"
-              : "伏笔池加载失败，请重试。"
-          }
+          message={loadErrorText(error, "伏笔池加载失败，请重试。", true)}
           onRetry={() => setReloadTick((t) => t + 1)}
         />
       )}

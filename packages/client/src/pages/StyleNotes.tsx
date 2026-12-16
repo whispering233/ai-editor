@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   MAX_PRACTICE_STYLE_PACK_CHARS,
   resolveAuthor,
@@ -17,6 +17,7 @@ import {
 } from "../lib/api";
 import { readTextFile } from "../lib/document-io";
 import { useSaveShortcut } from "../lib/save-shortcut";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 import { AUTHOR_MISSING_HINT } from "../lib/workspace";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionCard } from "@/components/ui/section-card";
@@ -157,25 +158,21 @@ export default function StyleNotes() {
   const [importText, setImportText] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (author === null) {
       setPack(null);
       setLoadError(null);
       return;
     }
-    let cancelled = false;
     setPack(null);
     setLoadError(null);
     getPracticeStylePack()
       .then((res) => {
-        if (!cancelled) setPack(res);
+        if (!isCancelled()) setPack(res);
       })
       .catch((err) => {
-        if (!cancelled) setLoadError(err instanceof ApiError ? err.message : "加载失败，请重试");
+        if (!isCancelled()) setLoadError(err instanceof ApiError ? err.message : "加载失败，请重试");
       });
-    return () => {
-      cancelled = true;
-    };
   }, [authorId, reloadTick]);
 
   async function save(): Promise<boolean> {

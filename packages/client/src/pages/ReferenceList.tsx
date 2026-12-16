@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useMemo, useRef, useState, type MouseEvent } from "react";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { DEFAULT_REFERENCE_TYPE, MAX_ENTITY_LIST_LIMIT, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { Button, Input, Select, Skeleton } from "antd";
@@ -18,6 +18,7 @@ import { runImportFlow } from "../lib/import-flow";
 import { planReferenceImport, referenceSource, referenceTypeLabel } from "../lib/reference";
 import { navigate } from "../hooks/use-route";
 import { useDataRefresh } from "../hooks/use-data-refresh";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 import { RowContextMenu } from "../components/entity/row-context-menu";
@@ -63,20 +64,16 @@ export default function ReferenceList() {
     }
   }
 
-  useEffect(() => {
-    let cancelled = false;
+  useCancellableEffect((isCancelled) => {
     setItems(null);
     setError(null);
     listEntities("reference", { limit: MAX_ENTITY_LIST_LIMIT })
       .then((res) => {
-        if (!cancelled) setItems(res.items);
+        if (!isCancelled()) setItems(res.items);
       })
       .catch((e) => {
-        if (!cancelled) setError(messageOf(e, "加载失败，请重试"));
+        if (!isCancelled()) setError(messageOf(e, "加载失败，请重试"));
       });
-    return () => {
-      cancelled = true;
-    };
   }, [reloadTick]);
 
   const { tagPool, typePool } = useMemo(() => {

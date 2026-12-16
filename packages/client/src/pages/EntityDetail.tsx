@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
-import { trashToast } from "../lib/trash-toast";
+import { runDeleteEntity } from "../lib/trash-toast";
 import { DeleteOutlined, SaveOutlined } from "@ant-design/icons";
 import { formatMonthDay, formatTimestamp, ENTITY_TYPE_LABELS, MAX_ENTITY_LIST_LIMIT, type EntityType, type EntitySummary } from "@whispering233/ai-editor-shared";
 import { ConfirmDialog } from "../components/outline/dialogs";
@@ -23,9 +23,7 @@ import { SaveError } from "@/components/ui/save-error";
 import { PanelHeader } from "@/components/ui/panel-header";
 import {
   ApiError,
-  CLIENT_NETWORK_ERROR,
   createRelation,
-  deleteEntity,
   deleteRelation,
   getEntityDetail,
   listEntities,
@@ -34,7 +32,7 @@ import {
   type RelationSummaryItem,
   type UpdateEntityBody,
 } from "../lib/api";
-import { messageOf } from "../lib/error-messages";
+import { errorCodeOf, loadErrorText } from "../lib/error-messages";
 import {
   detailFieldsForType,
   diffData,
@@ -51,6 +49,7 @@ import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
 import { confirmLeave } from "../lib/leave-guard";
 import { isPlainLeftClick } from "../lib/click";
 import { useDataRefresh } from "../hooks/use-data-refresh";
+import { useCancellableEffect } from "../hooks/use-cancellable-effect";
 import { useProjectStore } from "../stores/project";
 import { useUiStore } from "../stores/ui";
 
@@ -82,7 +81,7 @@ export function useEntityDetailLoader<TForm>({
       if (err instanceof ApiError && err.code === "ENTITY_NOT_FOUND") {
         setNotFound(true);
       } else {
-        setLoadError(err instanceof ApiError ? err.code : CLIENT_NETWORK_ERROR);
+        setLoadError(errorCodeOf(err));
       }
     } finally {
       setLoading(false);
@@ -125,6 +124,14 @@ export function useEntityDetailSave({
   return { saving, savedAt, saveError, save };
 }
 
+export function useEnsureOutline(): void {
+  useEffect(() => {
+    if (useProjectStore.getState().outline === null && useProjectStore.getState().config !== null) {
+      void useProjectStore.getState().loadOutline();
+    }
+  }, []);
+}
+
 export function useDetailDiscardGuard(dirty: boolean, description: string): void {
   async function confirmDiscard(): Promise<boolean> {
     if (!dirty) return true;
@@ -160,11 +167,7 @@ export function EntityDetailMissing({
 export function EntityDetailLoadError({ code, onRetry }: { code: string | null; onRetry: () => void }) {
   return (
     <ErrorBanner
-      message={
-        code === CLIENT_NETWORK_ERROR
-          ? "无法连接服务，请确认 ai-editor 服务已启动。"
-          : "详情加载失败，请重试。"
-      }
+      message={loadErrorText(code, "详情加载失败，请重试。", true)}
       onRetry={onRetry}
     />
   );
@@ -224,15 +227,14 @@ export default function EntityDetail({
   const parentLoadSeq = useRef(0);
   const [tagPool, setTagPool] = useState<string[]>([]);
 
-  useEffect(() => {
+  useCancellableEffect((isCancelled) => {
     if (entityType !== "setting") {
       setTagPool([]);
       return;
     }
-    let cancelled = false;
     listEntities("setting", { limit: MAX_ENTITY_LIST_LIMIT })
       .then((res) => {
-        if (cancelled) return;
+        if (isCancelled()) return;
         const tags = new Set<string>();
         for (const item of res.items) {
           if (Array.isArray(item.summary.tags)) {
@@ -245,9 +247,6 @@ export default function EntityDetail({
       })
       .catch(() => {
       });
-    return () => {
-      cancelled = true;
-    };
   }, [entityType]);
 
   const fields = detailFieldsForType(entityType);
@@ -316,26 +315,18 @@ export default function EntityDetail({
 
   async function handleDelete() {
     if (!detail) return;
-    try {
-      const res = await deleteEntity(entityType, id);
-      useUiStore.getState().showToast(trashToast(res.cascaded));
-      navigate(entityListHost(entityType));
-    } catch (err) {
-      useUiStore.getState().showToast(messageOf(err, "删除失败，请重试"), "error");
-    }
+    await runDeleteEntity(entityType, id, {
+      onDeleted: () => navigate(entityListHost(entityType)),
+    });
   }
 
   async function handleDeleteRelation() {
     if (!deleteRelationTarget) return;
-    try {
-      await deleteRelation(deleteRelationTarget.id);
-      useUiStore.getState().showToast("已删除关系");
-      setDeleteRelationTarget(null);
-      await loadDetail();
-      onSaved?.();
-    } catch (err) {
-      throw err;
-    }
+    await deleteRelation(deleteRelationTarget.id);
+    useUiStore.getState().showToast("已删除关系");
+    setDeleteRelationTarget(null);
+    await loadDetail();
+    onSaved?.();
   }
 
   async function loadParentCandidates() {
@@ -368,47 +359,50 @@ export default function EntityDetail({
     return () => clearTimeout(timer);
   }, [parentQ, parentOpen]);
 
+  async function runHierarchy(action: () => Promise<unknown>, successText: string, failureText: string) {
+    setHierarchySaving(true);
+    setHierarchyError(null);
+    try {
+      await action();
+      useUiStore.getState().showToast(successText);
+      await loadDetail();
+      onSaved?.();
+    } catch (err) {
+      setHierarchyError(err instanceof ApiError ? err.message : failureText);
+    } finally {
+      setHierarchySaving(false);
+    }
+  }
+
   async function handleSetParent(newParentId: string) {
     if (!detail || hierarchySaving) return;
     const current = settingHierarchyFromRelations(detail.relations, id).parent;
     if (newParentId === current?.parentId) return;
-    setHierarchySaving(true);
-    setHierarchyError(null);
-    try {
-      await createRelation({
-        source_type: "setting",
-        source_id: id,
-        target_type: "setting",
-        target_id: newParentId,
-        relation_type: "belongs_to",
-      });
-      if (current) await deleteRelation(current.relationId);
-      useUiStore.getState().showToast(current ? "已修改上级设定" : "已设置上级设定");
-      await loadDetail();
-      onSaved?.();
-    } catch (err) {
-      setHierarchyError(err instanceof ApiError ? err.message : "修改上级失败，请重试");
-    } finally {
-      setHierarchySaving(false);
-    }
+    await runHierarchy(
+      async () => {
+        await createRelation({
+          source_type: "setting",
+          source_id: id,
+          target_type: "setting",
+          target_id: newParentId,
+          relation_type: "belongs_to",
+        });
+        if (current) await deleteRelation(current.relationId);
+      },
+      current ? "已修改上级设定" : "已设置上级设定",
+      "修改上级失败，请重试",
+    );
   }
 
   async function handleClearParent() {
     if (!detail || hierarchySaving) return;
     const current = settingHierarchyFromRelations(detail.relations, id).parent;
     if (!current) return;
-    setHierarchySaving(true);
-    setHierarchyError(null);
-    try {
-      await deleteRelation(current.relationId);
-      useUiStore.getState().showToast("已清除上级设定");
-      await loadDetail();
-      onSaved?.();
-    } catch (err) {
-      setHierarchyError(err instanceof ApiError ? err.message : "清除上级失败，请重试");
-    } finally {
-      setHierarchySaving(false);
-    }
+    await runHierarchy(
+      () => deleteRelation(current.relationId),
+      "已清除上级设定",
+      "清除上级失败，请重试",
+    );
   }
 
   async function handleRelationCreated() {
