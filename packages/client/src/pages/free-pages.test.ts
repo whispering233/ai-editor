@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 const free = readFileSync(new URL("./Free.tsx", import.meta.url), "utf8");
 const freeDetail = readFileSync(new URL("./FreeDetail.tsx", import.meta.url), "utf8");
+const shared = readFileSync(new URL("./practice-detail-shared.tsx", import.meta.url), "utf8");
 const createPieceDialog = readFileSync(
   new URL("../components/practice/create-piece-dialog.tsx", import.meta.url),
   "utf8",
@@ -54,16 +55,18 @@ describe("新建题目提交（自拟题弹窗 → 重拉列表）", () => {
 
 describe("`PRACTICE_NOT_FOUND` → 整页 404 态（读失败与写失败两条路径）", () => {
   it("详情加载失败：`PRACTICE_NOT_FOUND` 走 `FreePieceMissing`，其余走错误条 + 重试", () => {
-    const order = positions(freeDetail, [
+    const order = positions(shared, [
       'const missing = loadError?.code === "PRACTICE_NOT_FOUND";',
-      "if (missing) return <FreePieceMissing />;",
-      "<FreeLoadFailure message={loadError.message}",
+      "if (missing) return <>{renderMissing()}</>;",
+      "renderLoadFailure({ message: loadError.message",
     ]);
     expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(freeDetail).toContain("renderMissing={() => <FreePieceMissing />}");
+    expect(freeDetail).toContain("<FreeLoadFailure message={message} onRetry={onRetry} />");
   });
 
   it("保存失败（篇被别处删掉）：同样落到 404 态——清详情 + 置 loadError，不留错误条", () => {
-    const order = positions(freeDetail, [
+    const order = positions(shared, [
       'if (failure.code === "PRACTICE_NOT_FOUND") {',
       "setDetail(null);",
       "setLoadError(failure);",
@@ -87,34 +90,43 @@ describe("「让 AI 点评」的 canReview 接线（FreeDetail 容器 → 展示
 
 describe("自由练习详情容器的两条接线（帧刷新 / 保存失败信号）", () => {
   it("点评 / 出题帧刷新：本篇的新帧才重拉，且首帧守卫 ref 已同步当前序号", () => {
-    expect(freeDetail).toContain("useRef<number | null>(detailsSeq)");
-    expect(freeDetail).toContain("!shouldRefreshFreePiece({");
-    expect(freeDetail).toContain("void refreshPiece();");
+    expect(shared).toContain("useRef<number | null>(detailsSeq)");
+    expect(shared).toContain("!config.shouldRefresh({");
+    expect(shared).toContain("void refreshDetail();");
+    expect(freeDetail).toContain("shouldRefreshFreePiece({");
+    expect(freeDetail).toContain("freePracticeSignalPieceId");
   });
 
   it("保存失败必须把 `false` 原样传回快捷键（写成 `() => void saveDraft()` 会让存档不再被阻断）", () => {
-    expect(freeDetail).toMatch(/async function saveDraft\(\): Promise<boolean>/);
-    expect(freeDetail).toContain("useSaveShortcut(() => saveDraft(), detail !== null)");
+    expect(shared).toMatch(/async function saveDraft\(\): Promise<boolean>/);
+    expect(shared).toContain("useSaveShortcut(() => saveDraft(), detail !== null)");
   });
 });
 
 describe("自由练习详情页的删除入口（不可恢复 → 确认框必须写后果）", () => {
   it("页头按钮 = `color=\"danger\" variant=\"text\"`（`danger` 糖与 `color` 同给会被忽略）+ 可读文案", () => {
-    expect(freeDetail).toMatch(/color="danger"\s+variant="text"/);
-    expect(freeDetail).toContain('title="删除这篇自由练习"');
-    expect(freeDetail).toContain('aria-label="删除这篇自由练习"');
-    expect(freeDetail).toContain("<DeleteOutlined />");
+    expect(shared).toMatch(/color="danger"\s+variant="text"/);
+    expect(shared).toContain("title={config.deleteActionTitle}");
+    expect(shared).toContain("aria-label={config.deleteActionTitle}");
+    expect(shared).toContain("icon={<DeleteOutlined />}");
+    expect(freeDetail).toContain('deleteActionTitle: "删除这篇自由练习"');
   });
 
   it("删除经 lib/api 封装 + 复用 ConfirmDialog（不新造浮层），成功回列表", () => {
-    expect(freeDetail).toContain("await deletePracticePiece(pieceId)");
-    expect(freeDetail).toContain('from "../components/outline/dialogs"');
-    expect(freeDetail).toMatch(/showToast\("已删除"\);\s*navigate\("\/free"\);/);
+    expect(freeDetail).toContain("deleteRequest: deletePracticePiece");
+    expect(freeDetail).toContain('from "../lib/api"');
+    expect(freeDetail).toContain('listPath: "/free"');
+    expect(shared).toContain("await config.deleteRequest(config.entityId);");
+    expect(shared).toContain('from "../components/outline/dialogs"');
+    expect(shared).toContain('showToast("已删除")');
+    expect(shared).toContain("navigate(config.listPath)");
     expect(freeDetail).not.toContain("fetch(");
+    expect(shared).not.toContain("fetch(");
   });
 
   it("确认框写明不可恢复（物理删，不进回收站）", () => {
     expect(freeDetail).toContain("题目、我的稿与点评卡会一并删除，不可恢复。");
-    expect(freeDetail).toContain('confirmLabel="删除"');
+    expect(freeDetail).toContain('deleteConfirmTitle: "删除这篇自由练习？"');
+    expect(shared).toContain('confirmLabel="删除"');
   });
 });

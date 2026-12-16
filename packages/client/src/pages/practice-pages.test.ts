@@ -7,6 +7,7 @@ const actionFooter = readFileSync(
   "utf8",
 );
 const practiceDetail = readFileSync(new URL("./PracticeDetail.tsx", import.meta.url), "utf8");
+const shared = readFileSync(new URL("./practice-detail-shared.tsx", import.meta.url), "utf8");
 const createSampleDialog = readFileSync(
   new URL("../components/practice/create-sample-dialog.tsx", import.meta.url),
   "utf8",
@@ -70,34 +71,43 @@ describe("新建样本弹窗的导入预填（#/practice）", () => {
 
 describe("练习详情容器的两条接线（帧刷新 / 保存失败信号）", () => {
   it("点评卡刷新：本样本的新帧才重拉，且首帧守卫 ref 已同步当前序号", () => {
-    expect(practiceDetail).toContain("useRef<number | null>(detailsSeq)");
-    expect(practiceDetail).toContain("!shouldRefreshPracticeCard({");
-    expect(practiceDetail).toContain("void refreshCard();");
+    expect(shared).toContain("useRef<number | null>(detailsSeq)");
+    expect(shared).toContain("!config.shouldRefresh({");
+    expect(shared).toContain("void refreshDetail();");
+    expect(practiceDetail).toContain("shouldRefreshPracticeCard({");
+    expect(practiceDetail).toContain("practiceFeedbackSignalSampleId");
   });
 
   it("保存失败必须把 `false` 原样传回快捷键（写成 `() => void saveDraft()` 会让存档不再被阻断）", () => {
-    expect(practiceDetail).toMatch(/async function saveDraft\(\): Promise<boolean>/);
-    expect(practiceDetail).toContain("useSaveShortcut(() => saveDraft(), detail !== null)");
+    expect(shared).toMatch(/async function saveDraft\(\): Promise<boolean>/);
+    expect(shared).toContain("useSaveShortcut(() => saveDraft(), detail !== null)");
   });
 });
 
 describe("练习详情页的删除入口（不可恢复 → 确认框必须写后果）", () => {
   it("页头按钮 = `color=\"danger\" variant=\"text\"`（`danger` 糖与 `color` 同给会被忽略）+ 可读文案", () => {
-    expect(practiceDetail).toMatch(/color="danger"\s+variant="text"/);
-    expect(practiceDetail).toContain('title="删除这篇范文样本"');
-    expect(practiceDetail).toContain('aria-label="删除这篇范文样本"');
-    expect(practiceDetail).toContain("<DeleteOutlined />");
+    expect(shared).toMatch(/color="danger"\s+variant="text"/);
+    expect(shared).toContain("title={config.deleteActionTitle}");
+    expect(shared).toContain("aria-label={config.deleteActionTitle}");
+    expect(shared).toContain("icon={<DeleteOutlined />}");
+    expect(practiceDetail).toContain('deleteActionTitle: "删除这篇范文样本"');
   });
 
   it("删除经 lib/api 封装 + 复用 ConfirmDialog（不新造浮层），成功回列表", () => {
-    expect(practiceDetail).toContain("await deletePracticeSample(sampleId)");
-    expect(practiceDetail).toContain('from "../components/outline/dialogs"');
-    expect(practiceDetail).toMatch(/showToast\("已删除"\);\s*navigate\("\/practice"\);/);
+    expect(practiceDetail).toContain("deleteRequest: deletePracticeSample");
+    expect(practiceDetail).toContain('from "../lib/api"');
+    expect(practiceDetail).toContain('listPath: "/practice"');
+    expect(shared).toContain("await config.deleteRequest(config.entityId);");
+    expect(shared).toContain('from "../components/outline/dialogs"');
+    expect(shared).toContain('showToast("已删除")');
+    expect(shared).toContain("navigate(config.listPath)");
     expect(practiceDetail).not.toContain("fetch(");
+    expect(shared).not.toContain("fetch(");
   });
 
   it("确认框写明不可恢复（物理删，不进回收站）", () => {
     expect(practiceDetail).toContain("范文、我的稿与点评卡会一并删除，不可恢复。");
-    expect(practiceDetail).toContain('confirmLabel="删除"');
+    expect(practiceDetail).toContain('deleteConfirmTitle: "删除这篇范文样本？"');
+    expect(shared).toContain('confirmLabel="删除"');
   });
 });
