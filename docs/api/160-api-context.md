@@ -108,7 +108,7 @@
 
 - **`totals` 按当前上下文（压缩后）算**：它是"现在还在上下文里的部分"，不是磁盘文件的全部条目（文件条目数见 `session.entries`）。`turns` 超出上限时只截断**行**，合计仍覆盖当前上下文里的全部轮。
 - **`lastRequest` 只在投影里成立**：usage 的判定以 pi `getLastAssistantUsage(entries)` 为准，再按**对象同一性**在投影里定位那条 assistant 消息；定位不到（usage 来自已被分支切换剔除的消息）⇒ 整个 `lastRequest` 省略，不显示可能属于旧分支的数字。
-- **不给 token 估算、不给占用百分比**：分段只有字符数（口径见设计文档 §2.2）；token 只来自 `lastRequest`（provider 上报）。
+- **不给 token 估算、不给占用百分比**：分段只有字符数（口径见 [`../design/20-context.md`](../design/20-context.md) §2.2）；token 只来自 `lastRequest`（provider 上报）。
 - 报告**不区分聚焦段 / 推演参数段**：它们在发送时就是那条 user 消息正文的一部分，按原文计。
 
 ## GET /api/v1/context/sessions/:type/:id/text

@@ -7,7 +7,7 @@
 
 **端点只有一个、只读、无副作用、无分页、无写入口**：一次请求返回全书快照的全部统计结果（三个视图共用）。用 `POST` 而非 `GET` 的唯一原因是入参里有**两张词表（数组）**——放进 URL 会让长度与转义都不可控；它的语义仍是只读查询（无副作用、可重放、结果只取决于当前书 + 入参）。请求 / 响应类型名 = shared `textAnalysisReqSchema` / `textAnalysisResSchema`。清洗与排序口径见设计文档；本节只写契约。
 
-可选入参的缺省值与范围 = shared `constants/analysis.ts`（`ANALYSIS_DEFAULTS` / `ANALYSIS_LIMITS`），本节的数字是登记值，与设计文档 §5.2 同表。
+可选入参的缺省值与范围 = shared `constants/analysis.ts`（`ANALYSIS_DEFAULTS` / `ANALYSIS_LIMITS`），本节的数字是登记值，与 [`../design/80-text-analysis.md`](../design/80-text-analysis.md) §5.2 同表。
 
 ## POST /api/v1/analysis/text
 
@@ -62,7 +62,7 @@
 | 入参校验 | 只校验不夹逼：越界 / 类型不符 / 多余键 → 400 `VALIDATION_ERROR`（`fields` 指到具体键，如 `keywords.min_count`）。schema 与仓内其它 Req 同口径：**`.strict()`**（拒绝多余键，旧 camelCase 键名同样 400），两张词表的**条数上限与单条长度在 schema 内**（`z.array(z.string().trim().min(1).max(20)).max(200)`）。客户端表单自己保证合法，服务端不替它猜 |
 | 文本源 | `outline.json` 未软删章节点 × `document_records.content_text`（不读块 JSON、不含标题 / 实体描述 / 参考资料） |
 | 分词 | `Intl.Segmenter("zh-CN")` + **本书实体词典最长匹配覆盖**（character / setting / location 的 name + `character.alias`） |
-| 清洗 | 顺序固定：自定义保留词保留 → 自定义停用词丢弃 → 实体命中（`entity_exempt` 开则保留，关则按普通词继续）→ 内置白名单保留 → 单字丢 → 纯数字 / ASCII 丢 → 内置停用词丢 → 功能字碎片整词判定（设计文档 §3.3） |
+| 清洗 | 顺序固定：自定义保留词保留 → 自定义停用词丢弃 → 实体命中（`entity_exempt` 开则保留，关则按普通词继续）→ 内置白名单保留 → 单字丢 → 纯数字 / ASCII 丢 → 内置停用词丢 → 功能字碎片整词判定（[`../design/80-text-analysis.md`](../design/80-text-analysis.md) §3.3） |
 | 词条标记 | `kind = "entity"` 表示命中实体词典（与是否被自定义停用词杀掉无关：杀了就不出现在结果里）；同一串字在本书既是实体又是普通词时按实体计 |
 | 词频排序 | 次数降序；同分按词码元序（**平台无关**，不用 `localeCompare`） |
 | 关键词排序 | **覆盖率**（`chapters / summary.chapters`）降序，次数次序；门槛 `chapters ≥ min(N, max(min_doc_freq, ceil(min_doc_ratio × N)))` 且 `count ≥ min_count`（`N = summary.chapters`；`min(N, …)` 是短书保护）；`entityExempt` 开时专有词豁免门槛 |
@@ -70,11 +70,11 @@
 | 空数据 | 新书 / 全空章 → `chapters = 0`、`chars = 0`、两个数组均为 `[]`（仍是 200） |
 | 词云数据 | **不单独下发**：客户端取 `words` 前「词云候选数」条即可（少一个字段、少一份口径） |
 | 体量 | `words` 上限 `ANALYSIS_TABLE_WORDS` 条；响应体积随词表与词长变化，不另设分页 |
-| 落库 / 缓存 | **不落库、不缓存、无派生列**；每次请求现算（实测 264ms–0.6s，见设计文档 §6） |
+| 落库 / 缓存 | **不落库、不缓存、无派生列**；每次请求现算（实测 264ms–0.6s，见 [`../design/80-text-analysis.md`](../design/80-text-analysis.md) §6） |
 | 备份 / 云 | 无新增服务端存储 ⇒ 备份 / 导出 / 云端零改动；结果随正文变化（恢复旧包后统计一并回退） |
 
 **失败语义**：本端点读的都是已有数据（`outline.json` + `document_records.content_text`，后者非空），**没有“单章投影损坏”这个失败面**。真实失败面 = 入参非法（400）、`outline.json` 解析失败（`readOutlineFile` 直接抛，落 `errorHandler` 的 500）与数据库不可读——后两者不做额外兜底，与其它只读端点一致。
 
-**为什么不把配置存服务端**（这样端点就能回到无参）：口径配置一旦进书的目录，就要同步改备份打包清单、云端变更判定、恢复 / 导入导出三处；换来的收益只是"换机能带过去"。取舍与边界见设计文档 §5.3 / §7。
+**为什么不把配置存服务端**（这样端点就能回到无参）：口径配置一旦进书的目录，就要同步改备份打包清单、云端变更判定、恢复 / 导入导出三处；换来的收益只是"换机能带过去"。取舍与边界见 [`../design/80-text-analysis.md`](../design/80-text-analysis.md) §5.3 / §7。
 
 **不提供**（明确边界）：写 / 删 / 重算端点、范围参数（卷 / 章 / 时间窗）、分页、排序参数、章级明细、导出、配置的持久化（配置只在本机）、跨书聚合。

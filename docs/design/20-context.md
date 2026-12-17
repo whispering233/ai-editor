@@ -80,7 +80,7 @@
 - **批注审稿的注入段**：`context.annotation_review` 存在时注入**只给事实**的一段（章号 / 章名 / **类型目录（4 类 + 中文文案，`general` 不可选）** / 「只锚定你确实读到的原句」/ 单轮条数上限），**不注入正文**（模型用 `get_chapter_text` 分页读）；写入只经 `submit_annotations`（直接写批注表，不是提案），工具只在这一轮注册。口径见 `95-annotations.md` §3。
 - **练习的注入段**：练习工作区触发点评 / 出题时，客户端只发 `context.practice_sample_id`（仿写）或 `context.practice_free_piece_id`（自由练习点评 / 出题），服务端现读展开注入——**只给事实**：仿写 = 样本 id + 作家名 + 作品名 + 片段说明；自由练习 = 篇 id + 作家名 + 题目 + 写作要求；**范文 / 稿件 / 风格说明不进 prompt**，由四个只读工具（`get_practice_sample` / `get_practice_draft` / `get_free_draft` / `get_style_notes`）按 `offset`/`max_chars`（缺省 `DEFAULT_TEXT_PAGE_CHARS`、上限 `MAX_TEXT_PAGE_CHARS`）分页拉取。**「点评必须走提交工具 / 出题必须走提交工具」这类指令语义唯一出处 = 练习内核提示词**（内置常量 `PRACTICE_KERNEL_PROMPT`，可整份覆盖，见 §1.1）——注入段不复述，否则 = 第二事实源。**不接受客户端传入的任何文本**（否则是任意上下文注入）。口径见 `60-practice.md` §8。
 
-## 2.1 会话用量观测口径（状态栏）
+### 2.1 会话用量观测口径（状态栏）
 
 > 实现：历史会话的占用按 pi 的压缩感知重放后交给 pi-ai 的 `estimateContextTokens`（`exports["./utils/*"]`）——**不自建估算器**（chars→token 是 pi 的口径），结果**必须带 `estimated` 标记**下发，估算值不得冒充实测；实时帧的占用则来自 pi `getContextUsage()`。
 

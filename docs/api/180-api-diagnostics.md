@@ -51,7 +51,7 @@
         id: string,
         name: string,
         lastActiveChapter: number | null,  // 从未出场 = null
-        severity: "error" | "warning",     // 本组固定 warning（见设计 §2.3）
+        severity: "error" | "warning",     // 本组固定 warning（见 `docs/design/85-diagnostics.md` §2.3）
         description: string,
       }>,
       unresolvedDeltas: Array<{
@@ -121,7 +121,7 @@
 | 项 | 口径 |
 | :--- | :--- |
 | 作用域 | 当前打开的小说工作区；切书 = 换 `data.db` = 另一份结果 |
-| 扫描 | 未软删实体**全量**（不走列表 200 条分页上限）+ 可见关系 + 未软删章 + 伏笔；实体上限见设计文档 §3 |
+| 扫描 | 未软删实体**全量**（不走列表 200 条分页上限）+ 可见关系 + 未软删章 + 伏笔；实体上限见 `docs/design/85-diagnostics.md` §3 |
 | 严重级 | `error` = 确定矛盾 / 数据完整性；`warning` = 可疑或建议；只有这两档；**每个条目都带 `severity`**，客户端不再按数组身份映射 |
 | 分组 | 四个组各管一类规则；**不跨组去重**（同一数据可能在不同规则下各命中一次） |
 | 计数 | `counts` 按**渲染行数**统计：entityIssues + relationConflicts + orphans 四数组 + hookHealth 四数组（blockedChains 按链计） |

@@ -366,7 +366,7 @@ components:
 | `colorSuccess` / `colorWarning` / `colorError` | `#1aae39` / `#dd5b00` / `#e03131` | 同 | 语义三色 |
 | `colorInfo` | `#37352f` | `rgba(255,255,255,.81)` | `{colors.primary}`（**与主色同值**：antd `Progress` 的默认描边取 `colorInfo` 而不是 `colorPrimary`（`antd/es/progress/style/index.js` 的 `defaultColor`）——不设该 seed 时进度条会渲染成 antd 蓝 `#1677ff`，与深墨设计语言冲突（像素实测）） |
 | `borderRadius` / `borderRadiusSM` / `borderRadiusLG` | `6px` / `4px` / `8px` | — | `{rounded.sm}` / `{rounded.xs}` / `{rounded.md}` |
-| `controlOutlineWidth` | `0` | `0` | 聚焦环宽度 = 0（焦点只靠 1px 描边色变化，见 DESIGN-layout-components.md §Elevation；selector 型组件的环唯一开关） |
+| `controlOutlineWidth` | `0` | `0` | 聚焦环宽度 = 0（焦点只靠 1px 描边色变化，见 DESIGN-layout-components.md §Elevation & Depth；selector 型组件的环唯一开关） |
 
 **显式覆盖的派生 alias（不是 seed，但同属「人为设定的值」，故登记）**：
 

@@ -154,7 +154,7 @@ from_chapter_id?: string;  // 章区间（含）；省略 = 从首章起；范�
 //                                             // 小说工作区无作者字段 ⇒ 不写 dc:creator
 //   OEBPS/nav.xhtml                           // TOC 两级：卷 → 章；直挂 root 的章在顶层；空卷只留卷名
 //   OEBPS/styles/book.css
-//   OEBPS/text/chapter-001.xhtml …            // 每可见章一个；文件名用全书连续章序（补零口径见设计文档 §3）
+//   OEBPS/text/chapter-001.xhtml …            // 每可见章一个；文件名用全书连续章序（补零口径见 `docs/design/100-epub-export.md` §3）
 //
 // 章 XHTML：<h1>第M章 章名</h1> + 每个非空行一个 <p>（content_text 投影，XML 转义）；空章只有标题行。
 
@@ -177,7 +177,7 @@ from_chapter_id?: string;  // 章区间（含）；省略 = 从首章起；范�
  to_chapter_id?: string;    // 章区间（含）；省略 = 到末章止
 
 // Res: 200 —— application/vnd.openxmlformats-officedocument.wordprocessingml.document
-// Body: OPC 包（条目顺序固定；见设计文档 §2）
+// Body: OPC 包（条目顺序固定；见 `docs/design/110-docx-export.md` §2）
 //   [Content_Types].xml
 //   _rels/.rels
 //   docProps/core.xml
