@@ -224,7 +224,7 @@
 }
 ```
 
-**工作区类型约束**：`current_position` 与 `deduction_nodes` 是**小说工作区**语义——练习工作区（`kind = "practice"`）上写入这两项 → 400 `KIND_MISMATCH`（**`null` / `[]` 也算写入**：两者都是全量替换语义的显式写；读侧不特殊处理：字段仍在响应中，未写入即自然为 `null` / `[]`）；`name` / `language` / `backup_frequency_minutes` 对所有工作区通用。
+**工作区类型约束**：`current_position`、`deduction_nodes`、`premise`、`story_concept`、`logline` 是**小说工作区**语义——练习工作区（`kind = "practice"`）上写入任一项 → 400 `KIND_MISMATCH`（`current_position` / `deduction_nodes` 的 **`null` / `[]` 也算写入**：两者都是全量替换语义的显式写；读侧不特殊处理：字段仍在响应中，未写入即自然为 `null` / `[]`；三个故事字段任意值含空串同样算写入）；`name` / `language` / `backup_frequency_minutes` 对所有工作区通用。
 
 ### GET /api/v1/project/agents
 

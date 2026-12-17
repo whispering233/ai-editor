@@ -75,7 +75,7 @@ nodeId: string;
   targetType: string;
   targetId: string;
   targetName?: string;        // 联表填充
-  changes: { field: string; op: string; from?: unknown; to?: unknown }[];
+  changes: { field: string; op: string; from?: unknown; to?: unknown; value?: string | number }[];
   description: string;
   order: number;
   createdAt: string;
@@ -130,7 +130,7 @@ nodeId: string;
 //   set:     直接替换值
 //   update:  旧值→新值（校验当前值等于 from；不匹配**跳过该 change 并继续累积**，
 //            在 skipped / conflicts 中标注——手动编辑 data 不产生 Delta 属正常用户
-//            行为，不再返回 409，修订）
+//            行为，不再返回 409）
 //   add:     向数组追加
 //   remove:  按值匹配从数组移除
 //   Delta 可见性：触发节点或目标实体任一软删即不参与计算

@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T03 API/DB 文档全量语义复核与修正
-- **目标**：按 `docs-map.md` 分域全量对照代码/测试/常量复核 `docs/api/**` 与 `docs/db/**` 并修正差异；以代码为真相，不可机检项显式标「未核实」，疑似代码缺陷只登记不改功能。
-- **改动范围**：`docs/api/**`、`docs/db/**`；必要时 `docs/docs-map.md` 中与 api/db 相关描述；不改功能代码。
-- **依赖**：无
-- **验收**：
-  1. 首轮已确认 API/DB 11 条差异全部修正（`100-api-cloud.md` push/pull 请求字段 `file_name`、`150-api-analysis.md` 错误 `fields` 数组、`30-api-entity.md` 空态 `items`、`tool-calling.md` 分族计数补批注 1、`160-api-context.md` families 补 executor/annotation、`50-api-delta.md` 响应补 `value?`、`30-api-entity.md` 删旧 SCHEMA_VERSION 表述、`10-api-project.md` 工作区约束补三个故事字段、覆盖类端点补 `CHAT_BUSY`、`140-api-deduction.md` 补 `roundCount`、`60-api-outline.md` 补 `result_summary`）；并修复 `00-api-index.md` 中 `100-api-cloud.md` 链接闭合括号为全角的历史失效链接。
-  2. 分域全量复核差异清单逐条关闭（端点/字段/表/错误码/工具清单/常量），清单与复核范围随汇报提交；不可机检项列「未核实」；无功能代码改动。
-  3. 独立验证 oracle 复核清单与抽查节点通过（覆盖拆分后的新文件，且文档仍 ≤500 行）。
-- **回滚**：`git revert <sha>`；纯文档改动
-- **参考**：`docs/api/00-api-index.md`、`docs/db/00-db-index.md`、`docs/docs-map.md`
-
 ### T04 design/UI/research 文档全量语义复核与修正
 - **目标**：全量对照代码/测试/常量复核 `docs/design/**`、`docs/ui/**`、`docs/research/**` 并修正差异；保持拆分后页面契约一致，未核实项显式标记。
 - **改动范围**：`docs/design/**`、`docs/ui/**`、`docs/research/**`、`docs/docs-map.md`（对应描述）；不改功能代码。

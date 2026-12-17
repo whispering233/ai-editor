@@ -4,7 +4,7 @@
 
 | code | HTTP | 说明 |
 | :--- | :--- | :--- |
-| `VALIDATION_ERROR` | 400 | 400 参数校验失败（entity/delta/outline 创建等） |
+| `VALIDATION_ERROR` | 400 | 400 参数校验失败（entity/delta/outline 创建等）；**另有 404 用法**：备份不存在 / 本机没有可推送的本地备份（`20-api-backup.md`、`100-api-cloud.md`） |
 | `ENTITY_NOT_FOUND` | 404 | 404 实体不存在（详情/更新/删除/restore） |
 | `RELATION_EXISTS` | 409 | 409 关系已存在 |
 | `EVENT_ALREADY_MOUNTED` | 409 | 409 事件已挂载时间点，occurs_at 1:n 重复挂载拒绝 |

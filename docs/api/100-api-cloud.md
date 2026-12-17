@@ -141,7 +141,7 @@
 ```typescript
 // Req
 {
-  fileName?: string;  // 要推送的本地备份文件名（缺省 = 最新一份）；须通过 parseBackupFileName 白名单
+  file_name?: string;  // 要推送的本地备份文件名（缺省 = 最新一份）；须通过 parseBackupFileName 白名单
                       // （兼容全部历史格式）→ 否则 400 VALIDATION_ERROR
   force?: boolean;    // true = 云端 head ≠ lastPushed 时「用本机强推」：
                       //   先把云端那份 GET 下来存进本地 .backups/（文件名原样），再 PUT 本机那份
@@ -178,7 +178,7 @@
 ```typescript
 // Req
 {
-  fileName?: string;  // 云端备份文件名（缺省 = 云端 head）；须通过 parseBackupFileName 白名单
+  file_name?: string;  // 云端备份文件名（缺省 = 云端 head）；须通过 parseBackupFileName 白名单
 }
 
 // Res: 200
@@ -196,7 +196,7 @@
 
 **删除如何真正生效**：本机删书（`POST /project/delete`）可勾选同时删云端目录；会话不进云端，删书不涉云端传播。正文/参考资料属 `data.db` 覆盖组，随三文件覆盖自然传播；项目规则与书级提示词同为覆盖组（但另一台未推送的结构化改动会被覆盖，见 [`../design/40-cloud-sync.md`](../design/40-cloud-sync.md) §4）。
 
-**错误码**：409 `NO_PROJECT_OPEN` / `CLOUD_NOT_CONFIGURED` / `SCHEMA_VERSION_MISMATCH`、404 `CLOUD_FILE_NOT_FOUND`、400 `VALIDATION_ERROR`（坏包/文件名非法）、**400 `KIND_MISMATCH`（包内工作区类型与当前工作区不符）**、502 `CLOUD_AUTH_FAILED` / `CLOUD_UNREACHABLE` / `CLOUD_QUOTA_EXCEEDED`。
+**错误码**：409 `NO_PROJECT_OPEN` / `CLOUD_NOT_CONFIGURED` / `SCHEMA_VERSION_MISMATCH` / `CHAT_BUSY`、404 `CLOUD_FILE_NOT_FOUND`、400 `VALIDATION_ERROR`（坏包/文件名非法）、**400 `KIND_MISMATCH`（包内工作区类型与当前工作区不符）**、502 `CLOUD_AUTH_FAILED` / `CLOUD_UNREACHABLE` / `CLOUD_QUOTA_EXCEEDED`。
 
 ### GET /api/v1/cloud/remote-books
 

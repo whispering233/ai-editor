@@ -145,7 +145,7 @@
 6. **会话目录不触碰**：`sessions/` 是纯本地目录（不进任何 zip）——恢复不写、不删、不覆盖它（存量旧包内的 `sessions/**` 条目接受并忽略）
 7. 服务端当前项目引用不变（id 保留）；前端刷新 config/outline/会话数据；覆盖的是当前项目 → **释放该项目运行时**（否则复用中的旧提示词 / 旧项目规则会继续生效，见 `../design/20-context.md` §1.1）
 
-**错误码**：400 `VALIDATION_ERROR`（坏包/文件名非法）、**400 `KIND_MISMATCH`（包内工作区类型与当前工作区不符）**、404（备份不存在）、409 `SCHEMA_VERSION_MISMATCH`（同上）。
+**错误码**：400 `VALIDATION_ERROR`（坏包/文件名非法）、**400 `KIND_MISMATCH`（包内工作区类型与当前工作区不符）**、404 `VALIDATION_ERROR`（备份不存在）、409 `SCHEMA_VERSION_MISMATCH`（同上）、409 `CHAT_BUSY`（当前项目有在途对话，流程第 0 步）。
 
 > 实现：恢复后**重启备份定时器**（频率可能随备份里的 `project.json` 变化）；客户端侧因 `config.id` 不变（会话列表订阅不触发）需手动重载会话。包校验在 `mkdtemp` 临时目录完成（finally 清理），解压有总字节预算（zip 炸弹防御）。
 

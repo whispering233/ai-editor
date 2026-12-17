@@ -60,7 +60,7 @@ id: string;
 
 ### PUT /api/v1/entity/setting/:id/move
 
-设定同级重排 / 改父 + 重排。**仅 `setting` 类型支持**——设定手动排序 = 同级组内线性序（同父/同根组内 0..n-1），持久化到 data.db `entities.sort_order` 列（新语义；列本身已引入，**无 DDL 迁移，SCHEMA_VERSION 保持 5**）。
+设定同级重排 / 改父 + 重排。**仅 `setting` 类型支持**——设定手动排序 = 同级组内线性序（同父/同根组内 0..n-1），持久化到 data.db `entities.sort_order` 列（新语义；列本身已引入，**无 DDL 迁移**）。
 
 ```typescript
 // Path
@@ -186,5 +186,5 @@ id: string;                    // 事件 id（ev- 前缀）
 - **与 `analyze_hook_health` 的 `overdue` 不是一回事**：`overdue` 是时间衰减（埋设龄期 > 半衰期 × 2），本端点只问「该回收的章已经写了、伏笔却还没回收」（看正文是否已写，不看龄期）。
 - 章号 = `deriveChapterOrder`（阅读序单源，含软删章的既有口径）；脏引用（预计回收章已不在大纲树里）不列表。
 - **坏 JSON 不打挂列表**：`data` 提取带 `json_valid` 守卫（同 `/expected`）。
-- 排序 = 章号升序 + `name` + `id`（最早该回收的在前，行序稳定）；空命中 → `hooks: []`。
+- 排序 = 章号升序 + `name` + `id`（最早该回收的在前，行序稳定）；空命中 → `items: []`。
 - 数据源与 `analyze_hook_health` 的 `written_unresolved` 同源（db `listHooksWrittenUnresolved`）——两处不可各拉一条判定链。

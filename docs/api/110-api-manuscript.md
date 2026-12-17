@@ -154,7 +154,7 @@ chapterNodeId: string;
 - **裁剪**：每章先按上述分桶选保留集（上限 `MAX_SNAPSHOTS_PER_DOCUMENT`）；再按全书预算从最旧删（唯一排序键 = 自增 `seq`，与 `created_at` 无关——同秒多次保存也不会打乱顺序）。**全局预算优先**：极端大书 / 高频编辑时，周份可能被预算裁掉。
 - **桶内留最新**：快照存的是被覆盖的旧内容，桶内最新一份 ≈ 该时间窗末尾的状态（与当前正文差异最小）；留最旧会让用户先看到「一周前刚开写」的版本，反而更难找回。
 - **坏时间戳防御**：`created_at` 无法解析 / 晚于本次保存时刻 → 该份不参与年龄分桶，按「保留」处理（宁可多留，不因坏值删历史）；但**每章上限优先**——超过 `MAX_SNAPSHOTS_PER_DOCUMENT` 时仍按 `seq` 从旧到新裁，坏值行不豁免。
-- **开销口径**：每次真正压入后仍要重算全书预算（`SUM(LENGTH(content_text))`）并跑一次全局裁剪；深度从 4 抬到 15 会让快照行数约 3.75×，库 / 备份 zip / 云端体积随之增长。实现卡必须记录「保存 p50 前后对照 + 千章书快照表行数 / 体积」，不达标先优化（复用保存路径的 `statsDelta` 维护正文累计量），不要静默接受。
+- **开销口径**：每次真正压入后仍要重算全书预算（`SUM(LENGTH(content_text))`）并跑一次全局裁剪；深度从 4 抬到 15 会让快照行数约 3.75×，库 / 备份 zip / 云端体积随之增长。验收须记录「保存 p50 前后对照 + 千章书快照表行数 / 体积」，不达标先优化（复用保存路径的 `statsDelta` 维护正文累计量），不要静默接受。
 - **不做自动 `VACUUM`**：上限管的是活跃数据量，不是库文件大小。
 - **客户端对比**：历史抽屉的「对比」是纯客户端 unified diff（快照 → 当前），不新增端点；超过上限时只显示字数差并提示切换「原文」。
 
@@ -172,7 +172,7 @@ chapterNodeId: string;
   }>;
 }
 
-// Res: 400（节点类型不是章）；Res: 404（节点不存在 / 已软删）
+// Res: 400 `VALIDATION_ERROR`（节点类型不是章）；Res: 404 `OUTLINE_NODE_NOT_FOUND`（节点不存在 / 已软删）
 ```
 
 #### GET /api/v1/manuscript/:chapterNodeId/snapshots/:seq
@@ -188,8 +188,9 @@ chapterNodeId: string;
   content: string;   // 块数组 JSON 字符串（与 GET 正文同形，可直喂块编辑器只读渲染）
 }
 
-// Res: 400（节点不是章 / seq 非正整数）
-// Res: 404（该章没有这个 seq）
+// Res: 400 `VALIDATION_ERROR`（节点不是章 / seq 非正整数）
+// Res: 404 `OUTLINE_NODE_NOT_FOUND`（节点不存在 / 已软删）
+// Res: 404 `SNAPSHOT_NOT_FOUND`（该章没有这个 seq）
 { error: { code: "SNAPSHOT_NOT_FOUND" } }
 ```
 
@@ -204,8 +205,9 @@ chapterNodeId: string;
 // Res: 200（与 PUT 同形）
 { updated: true; updatedAt: string; charCount: number }
 
-// Res: 400（snapshot_id 缺失/非正整数/含未知字段；节点不是章）
-// Res: 404（节点不存在 / 已软删；快照不属于该章）
+// Res: 400 `VALIDATION_ERROR`（snapshot_id 缺失/非正整数/含未知字段；节点不是章）
+// Res: 404 `OUTLINE_NODE_NOT_FOUND`（节点不存在 / 已软删）
+// Res: 404 `SNAPSHOT_NOT_FOUND`（快照不属于该章）
 { error: { code: "SNAPSHOT_NOT_FOUND" } }
 ```
 

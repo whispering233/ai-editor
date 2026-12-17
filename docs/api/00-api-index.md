@@ -215,7 +215,7 @@
 | POST | `/api/v1/proposal/:proposalId/confirm` | AI 对话与提案确认 |
 | POST | `/api/v1/proposal/:proposalId/reject` | AI 对话与提案确认 |
 
-### 云端存档（[100-api-cloud.md](./100-api-cloud.md））
+### 云端存档（[100-api-cloud.md](./100-api-cloud.md)）
 
 | 方法 | 路径 | 文档 |
 | :--- | :--- | :--- |

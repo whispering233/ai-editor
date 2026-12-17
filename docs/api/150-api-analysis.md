@@ -44,7 +44,7 @@
 }
 
 // Res: 400（入参越界 / 类型不符）
-{ error: { code: "VALIDATION_ERROR", message: "...", fields: { "keywords.minCount": "..." } } }
+{ error: { code: "VALIDATION_ERROR", message: "...", fields: ["keywords.min_count"] } }
 
 // Res: 400（练习工作区）
 { error: { code: "KIND_MISMATCH", message: "该端点仅适用于小说工作区" } }

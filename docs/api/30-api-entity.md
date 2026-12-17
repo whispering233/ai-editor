@@ -211,7 +211,7 @@ id: string; // 人物实体 id（char-*）
 - `snippets` 是命中位置前后各 `MENTION_SNIPPET_CONTEXT_CHARS` 个字符的纯文本；同章最多 `MENTION_SNIPPETS_PER_CHAPTER` 条，重复片段去重。
 - 返回顺序 = 章序升序；`offset` / `limit` 作用于章列表，不作用于片段。**分页只切返回列表，不降低全扫成本**（`totalChapters` / `totalMentions` / `first` 都要求扫完）；客户端页头与第五 tab 共用同一次响应，加载更多才追加请求。
 - 查询参数走 `json-body.ts` 的 `parseQuery`，响应经 `okParsed` + shared schema 自检；schema 定义在 `shared/types/api.ts`。
-- 不新增持久化索引 / 不建表；每次请求按需扫描（第一版**不做跨请求缓存**）。千章级实测阈值由实现卡记录；若 p50 超过阈值，先评估进程内 LRU 或派生索引，再改本契约。
+- 不新增持久化索引 / 不建表；每次请求按需扫描（第一版**不做跨请求缓存**）。千章级实测阈值须在验收中记录；若 p50 超过阈值，先评估进程内 LRU 或派生索引，再改本契约。
 
 ### POST /api/v1/entity/:type
 

@@ -74,7 +74,7 @@
   tools: {
     chars: number;
     families: Array<{         // 按 shared 工具家族分组（只列实际出现的家族），chars 降序
-      family: string;         // `query` / `analysis` / `proposal` / `common` / `practice` / `deduction` / `other`
+      family: string;         // `query` / `analysis` / `proposal` / `executor` / `common` / `practice` / `deduction` / `annotation` / `other`
       label: string;
       count: number;
       chars: number;

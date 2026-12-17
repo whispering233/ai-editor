@@ -90,7 +90,7 @@ id: string;
 | :--- | :--- |
 | 练习工作区 | 400 `KIND_MISMATCH`（路由组挂 `requireKind("novel")`） |
 | 无项目 | 409 `NO_PROJECT_OPEN`（与其余项目内端点一致） |
-| 非章 id（卷 / 场 / 实体 id） | 400 `VALIDATION_ERROR` |
-| 章不存在 | 404 `OUTLINE_NODE_NOT_FOUND` |
+| 非章的大纲节点 id（卷 / 场） | 400 `VALIDATION_ERROR` |
+| 章不存在 / 实体 id 等非大纲节点 id | 404 `OUTLINE_NODE_NOT_FOUND` |
 | 章软删 | GET 空列表；PATCH / DELETE 404 `ANNOTATION_NOT_FOUND` |
 | 批注随备份 / 云端 | 随 `data.db` 走，端点无感知；**不进任何导出物** |

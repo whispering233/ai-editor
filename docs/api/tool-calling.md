@@ -27,7 +27,7 @@ InkOS 按 sessionKind 切换工具集（chat/play/write 各有不同工具），
 
 **按会话用途收窄**：`scope` 只分工作区**类型**（`kind`）。同一本小说里还有第二种会话——**剧情推演**，它的工具面另由 `toolContext.deduction` 是否存在决定（判据只有这一个）：推演会话**只注册自动权限工具**，标了 `deductionExclusive` 的提交工具**只在推演会话里存在**；普通聊天会话里它根本不存在。
 
-**批注审稿的门控**：`submit_annotations` 只在**本轮带 `context.annotation_review`** 时注册（判据 = `toolContext.annotationReview !== undefined`，同推演的单字段范式）。同一会话的追问轮不带该 context ⇒ 工具不存在，追问是纯讨论。**不新增 `ToolScope` 值**（scope 仍三值），也不靠提示词要求「不要随便写批注」。**归组**：`TOOL_NAMES` 新增独立组 `ANNOTATION_TOOLS = ["submit_annotations"]`（插在 `DEDUCTION_TOOLS` 与 `PROPOSAL_TOOLS` 之间；**不并入** `DEDUCTION_TOOLS`——那组的语义是推演会话专属，两组门控字段不同）；总数 63 → 64，`TOOL_NAMES` 的分族计数（自动 23 + 通用 2 + 练习 7 + 推演 1 + 提案 17 + 执行 13）需同改，且 `shared/constants/tool.ts` 的分组断言测试必须同步。
+**批注审稿的门控**：`submit_annotations` 只在**本轮带 `context.annotation_review`** 时注册（判据 = `toolContext.annotationReview !== undefined`，同推演的单字段范式）。同一会话的追问轮不带该 context ⇒ 工具不存在，追问是纯讨论。**不新增 `ToolScope` 值**（scope 仍三值），也不靠提示词要求「不要随便写批注」。**归组**：`TOOL_NAMES` 新增独立组 `ANNOTATION_TOOLS = ["submit_annotations"]`（插在 `DEDUCTION_TOOLS` 与 `PROPOSAL_TOOLS` 之间；**不并入** `DEDUCTION_TOOLS`——那组的语义是推演会话专属，两组门控字段不同）；总数 64，`TOOL_NAMES` 的分族计数 = 自动 23 + 通用 2 + 练习 7 + 推演 1 + 批注 1 + 提案 17 + 执行 13（`shared/constants/tool.ts` 的分组断言测试守此口径）。
 
 ## 工具目录
 

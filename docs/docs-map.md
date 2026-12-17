@@ -67,8 +67,8 @@
 
 | 文件 | 内容 |
 | :--- | :--- |
-| `docs/db/00-db-index.md` | 数据模型索引：事实源、12 表清单、全局字段约定、表级关系 |
-| `docs/db/10-db-novel.md` | 小说六表（`entities` / `relation_records` / `delta_records` / `document_records` / `document_snapshots` / `writing_stats_daily`） |
+| `docs/db/00-db-index.md` | 数据模型索引：事实源、13 表清单、全局字段约定、表级关系 |
+| `docs/db/10-db-novel.md` | 小说七表（`entities` / `relation_records` / `delta_records` / `document_records` / `document_snapshots` / `writing_stats_daily` / `annotation_records`） |
 | `docs/db/20-db-practice.md` | 练习三表 |
 | `docs/db/30-db-deduction.md` | 剧情推演三表 |
 | `docs/db/40-db-files.md` | 文件型契约：存储布局、`outline.json`、`project.json`、`AGENTS.md`、`sessions/`、`.backups/` |
