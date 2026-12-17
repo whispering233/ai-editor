@@ -16,9 +16,9 @@
 - 客户端内部收编：lib/api.ts 的 109 个单返回 API 包装改单行箭头实现；弹窗提交态与错误状态复用 hooks/use-dialog-submit.ts（8 个弹窗 + HookPanel）；回收站级联提示复用 lib/trash-toast.ts；错误码提取复用 lib/error-messages.ts 的 errorCodeOf；SaveAsDraftDialog 并入 DeductionRenameDialog。
 - 测试整理：server 路由测试收编 api(handle) 请求套件与 chatApp setup 助手，tools / db 新增项目配置与实体行种子 helper，client 新增单文件 src/test-fixtures.tsx（renderHtml / stubRailStorage / projectConfigFixture）并收编测试样板；多处参数化表化。
 - 文档：AGENTS.md / README.md / docs/design/build.md 登记新测试装配与共享单源，docs/design/tasks.md 已清空。
-- 内部代码整理（界面与功能不变）：源码与测试相对本轮起点净减 4,661 行。shared 与 client 的类型与 schema 形态收敛，后端与客户端重复实现去重并收束到单源 helper，client 测试夹具扩展为单文件 test-fixtures.tsx（渲染 / 存储 stub、大纲与断言 helper，仍不超过 160 行），同目录小测试文件按口径归并、多处用例表化。
-- 类型与导出收口：client 清理零消费的未用导出与类型再导出（api.ts 的类型再导出面与两处偏好读取函数等），不改变运行时行为；pnpm knip 仅余既有的两条 Duplicate exports 保留项。
-- 后端与客户端单源化：db / tools / server / agent 的重复 helper（旧库升级测试装配、实体行读取、提案与关系 / 时间点种子、WebDAV 测试桩等）收编到各包 test-support；docs/design/build.md 装配表与 AGENTS.md 同步登记当前导出面。
+- 内部代码整理（续，界面与功能不变）：本轮源码与测试再净减 4,661 行。shared 与 client 的类型与 schema 形态收敛，后端与客户端重复实现去重并收束到单源 helper，client 测试夹具扩展为单文件 test-fixtures.tsx（渲染 / 存储 stub、大纲与断言 helper，仍不超过 160 行），同目录小测试文件按口径归并、多处用例表化。
+- 类型与导出收口：client 清理零消费的未用导出与类型再导出（api.ts 的类型再导出面与两处偏好读取函数等），不改变运行时行为。
+- 后端与客户端单源化：db / tools / server / agent 的重复 helper（旧库升级测试装配、实体行读取、提案与关系 / 时间点种子、WebDAV 测试桩等）收编到各包 test-support；docs/design/build.md 装配表同步登记当前导出面。
 
 ## [v0.0.98] - 2026-12-16
 
