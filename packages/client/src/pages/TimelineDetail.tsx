@@ -12,6 +12,7 @@ import {
 } from "./EntityDetail";
 import { SectionCard } from "@/components/ui/section-card";
 import { skeletonClass } from "@/lib/styles";
+import { resolveSaveState } from "../lib/save-status";
 import { cn } from "@/lib/utils";
 import {
   ApiError,
@@ -119,7 +120,7 @@ export default function TimelineDetail({ id }: { id: string }) {
     setNotFound,
     afterSave: () => loadDetail(),
   });
-  const saveState = saving ? "saving" : dirty ? "pending" : savedAt !== null ? "saved" : "idle";
+  const saveState = resolveSaveState({ saving, dirty, savedAt });
 
   async function handleSave() {
     if (!detail || !form || saving) return false;

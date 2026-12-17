@@ -138,6 +138,58 @@ export interface CloudConfigPatch {
   autoPush?: boolean;
 }
 
+interface WebdavPatchValues {
+  url: string;
+  username: string;
+  password: string;
+  device: string | undefined;
+}
+
+interface NormalizedWebdav {
+  effectivePassword: string;
+  device: string | undefined;
+  stored: CloudWebdavConfig | null;
+}
+
+function mergeWebdavPatch(
+  currentWebdav: Partial<CloudWebdavConfig>,
+  patch: CloudConfigPatch,
+): WebdavPatchValues {
+  return {
+    url: patch.url === undefined ? (currentWebdav.url ?? "") : (patch.url ?? ""),
+    username:
+      patch.username === undefined ? (currentWebdav.username ?? "") : (patch.username ?? ""),
+    password:
+      patch.password === undefined ? (currentWebdav.password ?? "") : (patch.password ?? ""),
+    device: patch.device === undefined ? currentWebdav.device : (patch.device ?? undefined),
+  };
+}
+
+function normalizeWebdavForStorage(values: WebdavPatchValues): NormalizedWebdav {
+  const effectivePassword =
+    values.url === "" && values.username === "" ? "" : values.password;
+  const device =
+    typeof values.device === "string" && values.device !== "" ? values.device : undefined;
+  if (values.url === "" && values.username === "" && effectivePassword === "") {
+    return {
+      effectivePassword,
+      device,
+      stored:
+        device === undefined ? null : { url: "", username: "", password: "", device },
+    };
+  }
+  return {
+    effectivePassword,
+    device,
+    stored: {
+      url: values.url,
+      username: values.username,
+      password: effectivePassword,
+      ...(device === undefined ? {} : { device }),
+    },
+  };
+}
+
 export function writeCloudConfig(patch: CloudConfigPatch): void {
   const path = requireCloudConfigPath();
   const current = (readCloudFile() ?? {}) as CloudConfigFile & Record<string, unknown>;
@@ -145,22 +197,19 @@ export function writeCloudConfig(patch: CloudConfigPatch): void {
     ? current.webdav
     : {}) as Partial<CloudWebdavConfig>;
 
-  const url = patch.url === undefined ? (currentWebdav.url ?? "") : (patch.url ?? "");
-  const username = patch.username === undefined ? (currentWebdav.username ?? "") : (patch.username ?? "");
-  const password = patch.password === undefined ? (currentWebdav.password ?? "") : (patch.password ?? "");
-  const effectivePassword = url === "" && username === "" ? "" : password;
-  const device = patch.device === undefined ? currentWebdav.device : (patch.device ?? undefined);
-  const hasDevice = typeof device === "string" && device !== "";
-  if (hasDevice && equalsCredential(device, effectivePassword)) {
+  const normalized = normalizeWebdavForStorage(mergeWebdavPatch(currentWebdav, patch));
+  if (
+    normalized.device !== undefined &&
+    equalsCredential(normalized.device, normalized.effectivePassword)
+  ) {
     throw validationError("设备名不能与 WebDAV 应用密码相同（它会写进备份文件名并上传到云盘）");
   }
 
   const next: Record<string, unknown> = { ...current };
-  if (url === "" && username === "" && effectivePassword === "") {
-    if (hasDevice) next.webdav = { url: "", username: "", password: "", device };
-    else delete next.webdav;
+  if (normalized.stored === null) {
+    delete next.webdav;
   } else {
-    next.webdav = { url, username, password: effectivePassword, ...(hasDevice ? { device } : {}) };
+    next.webdav = normalized.stored;
   }
   next.autoPush = patch.autoPush ?? current.autoPush === true;
 

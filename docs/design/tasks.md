@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T05 纯函数与保存态辅助收敛
-- **目标**：3 处行为等价重构：`tool-call-summary.ts` 拆 `resolveChangeName` / `summarizeChangeLine`；`cloud/state.ts` 抽 `mergeWebdavPatch` / `normalizeWebdavForStorage`；三处详情的 `saveState` 三元收敛为具名纯函数并补单测。
-- **改动范围**：`packages/client/src/lib/tool-call-summary.ts`、`packages/client/src/lib/tool-call-summary.test.ts`（如需）、`packages/server/src/cloud/state.ts`、`packages/server/src/cloud/state.test.ts`（如需）、`packages/client/src/lib/save-status.ts`（可新增）、`packages/client/src/components/ui/save-status.tsx`（如需类型调整）、`packages/client/src/components/character/character-detail.tsx`、`packages/client/src/pages/EntityDetail.tsx`、`packages/client/src/pages/TimelineDetail.tsx`、`packages/client/src/lib/save-status.test.ts`（如需）；不得改 `Dashboard.tsx` 的 `saveState` 三元与 `practice-detail-shared.ts` 的 `unsaved` 表达式。
-- **依赖**：无
-- **验收**：
-  1. `pnpm -r build && pnpm --filter @whispering233/ai-editor-server exec vitest run src/cloud/state.test.ts && pnpm --filter @whispering233/ai-editor-client exec vitest run src/lib/tool-call-summary.test.ts src/lib/save-status.test.ts` 全绿（测试文件名如有调整按实际执行并说明）。
-  2. `pnpm typecheck`、`pnpm lint` 全绿；`git diff` 仅限上述文件，无新增注释，无行为变更。
-  3. 独立验证 oracle 复核 3 处重构行为等价（保存态映射与 WebDAV 凭据合并规则逐项相同）通过。
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/ui/DESIGN-layout-components.md` `save-status`、`docs/design/40-cloud-sync.md` §7
-
 ### T06 UI/Store 条件与事件分派收敛
 - **目标**：2 处行为等价重构：`stores/chat.ts` 的 `onEvent` 拆事件分派表并收敛 `isCurrentStream` 守卫；`Outline.tsx` 的 5 层 JSX 条件链拆具名子组件/早退。
 - **改动范围**：`packages/client/src/stores/chat.ts`、`packages/client/src/pages/Outline.tsx` 及必要对应测试；不改其他页面。

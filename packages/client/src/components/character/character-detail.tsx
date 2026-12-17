@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { runDeleteEntity } from "../../lib/trash-toast";
+import { resolveSaveState } from "../../lib/save-status";
 import { formatTimestamp, MENTION_DEFAULT_CHAPTER_LIMIT, type CharacterMentionsRes, type ComputeStateResult } from "@whispering233/ai-editor-shared";
 import { Button, Input, Select, Tabs } from "antd";
 import { ComputeResult } from "../delta/compute-preview";
@@ -688,7 +689,7 @@ export function CharacterDetail({ id, onSaved }: { id: string; onSaved?: () => v
       onSaved?.();
     },
   });
-  const saveState = saving ? "saving" : dirty ? "pending" : savedAt !== null ? "saved" : "idle";
+  const saveState = resolveSaveState({ saving, dirty, savedAt });
 
   async function handleSave() {
     if (!detail || !form || saving) return false;

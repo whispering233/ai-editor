@@ -247,6 +247,23 @@ export function collectIdCandidates(args: unknown): string[] {
   return out;
 }
 
+function resolveChangeName(
+  change: { id?: unknown; name?: unknown },
+  names: ResolvedNames | null | undefined,
+): string | undefined {
+  if (typeof change.name === "string" && change.name !== "") return change.name;
+  const resolved = typeof change.id === "string" ? names?.[change.id] : undefined;
+  return resolved === null || resolved === undefined ? undefined : resolved.name;
+}
+
+function summarizeChangeLine(
+  change: { id?: unknown; order?: unknown; name?: unknown },
+  names: ResolvedNames | null | undefined,
+): string {
+  const name = resolveChangeName(change, names);
+  return name === undefined ? "调整位置" : `「${name}」→ 位置 ${String(change.order ?? "")}`;
+}
+
 export function summarizePreview(
   type: string,
   preview: unknown,
@@ -263,15 +280,7 @@ export function summarizePreview(
       if (typeof c === "string") {
         lines.push(c);
       } else if (typeof c === "object" && c !== null) {
-        const ch = c as { id?: unknown; order?: unknown; name?: unknown };
-        const resolved = typeof ch.id === "string" ? names?.[ch.id] : undefined;
-        const name =
-          typeof ch.name === "string" && ch.name !== ""
-            ? ch.name
-            : resolved === null || resolved === undefined
-              ? undefined
-              : resolved.name;
-        lines.push(name === undefined ? "调整位置" : `「${name}」→ 位置 ${String(ch.order ?? "")}`);
+        lines.push(summarizeChangeLine(c as { id?: unknown; order?: unknown; name?: unknown }, names));
       }
     }
   }

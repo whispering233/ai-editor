@@ -15,6 +15,7 @@ import { TypeChip } from "../components/ui/tag-chip";
 import { RefChip } from "../components/ui/ref-chip";
 import { ComputePreview } from "../components/delta/compute-preview";
 import { entityListHost } from "../lib/entity-paths";
+import { resolveSaveState } from "../lib/save-status";
 import { Button, Select } from "antd";
 import { SEARCH_DEBOUNCE_MS } from "../lib/ui-timing";
 import { PageHeader } from "@/components/ui/page-header";
@@ -331,7 +332,7 @@ export default function EntityDetail({
       onSaved?.();
     },
   });
-  const saveState = saving ? "saving" : dirty ? "pending" : savedAt !== null ? "saved" : "idle";
+  const saveState = resolveSaveState({ saving, dirty, savedAt });
 
   async function handleSave() {
     if (!detail || !form || saving) return false;

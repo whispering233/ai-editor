@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectIdCandidates, formatValue, summarizeToolCall } from "./tool-call-summary";
+import { collectIdCandidates, formatValue, summarizePreview, summarizeToolCall } from "./tool-call-summary";
 import type { ResolvedNames } from "./api";
 
 const names: ResolvedNames = {
@@ -146,5 +146,54 @@ describe("formatValue", () => {
     expect(formatValue({ a: 1, b: 2 })).toBe("a、b");
     expect(formatValue(3)).toBe("3");
     expect(formatValue(true)).toBe("true");
+  });
+});
+
+describe("summarizePreview", () => {
+  it("changes：显式 name 优先，其次 id 解析，缺失 → 调整位置", () => {
+    expect(
+      summarizePreview(
+        "propose_reorder_events",
+        {
+          summary: "重排事件",
+          changes: [
+            { name: "甲", order: 1 },
+            { id: "char-1", order: 2 },
+            { id: "rel-9" },
+            { id: "missing" },
+            "原样字符串",
+          ],
+        },
+        names,
+      ),
+    ).toEqual([
+      "重排事件",
+      "「甲」→ 位置 1",
+      "「张三」→ 位置 2",
+      "调整位置",
+      "调整位置",
+      "原样字符串",
+    ]);
+  });
+
+  it("summary + args 递归 + 其余键格式化为 `k：v`", () => {
+    expect(
+      summarizePreview(
+        "propose_update_entity",
+        { summary: "改属性", args: { entity_id: "char-1", patches: { combat_power: 150 } }, extra: 3 },
+        names,
+      ),
+    ).toEqual([
+      "改属性",
+      "更新实体：实体「张三」",
+      "变更字段：combat_power",
+      "extra：3",
+    ]);
+  });
+
+  it("字符串 / null / 空对象边界", () => {
+    expect(summarizePreview("x", "预览", null)).toEqual(["预览"]);
+    expect(summarizePreview("x", null, null)).toBeNull();
+    expect(summarizePreview("x", {}, null)).toBeNull();
   });
 });

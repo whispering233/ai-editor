@@ -1,6 +1,7 @@
 import { formatSavedAt } from "../../lib/manuscript";
+import type { SaveState } from "../../lib/save-status";
 
-export type SaveState = "idle" | "pending" | "saving" | "saved";
+export type { SaveState };
 
 export interface SaveStatusProps {
   state: SaveState;
