@@ -257,33 +257,12 @@ describe("resolveWritingRailSearchPick（搜索命中 → 动作）", () => {
     path,
   });
 
-  it("卷命中（收起）→ 展开并滚动到卷行，不切章", () => {
-    expect(resolveWritingRailSearchPick(hit("volume", ["vol-1"]), new Set(["vol-1"]))).toEqual({
-      expandVolumeId: "vol-1",
-      navigateChapterId: null,
-      scrollVolumeId: "vol-1",
-    });
-  });
-
-  it("卷命中（已展开）→ 只滚动，不重复展开", () => {
-    expect(resolveWritingRailSearchPick(hit("volume", ["vol-1"]), new Set())).toEqual({
-      expandVolumeId: null,
-      navigateChapterId: null,
-      scrollVolumeId: "vol-1",
-    });
-  });
-
-  it("章命中在收起卷里 → 先展开该卷再跳章", () => {
-    expect(
-      resolveWritingRailSearchPick(hit("chapter", ["vol-1", "ch-2"]), new Set(["vol-1"])),
-    ).toEqual({ expandVolumeId: "vol-1", navigateChapterId: "ch-2", scrollVolumeId: null });
-  });
-
-  it("根级章（无卷段）→ 直接跳章，不展开任何卷", () => {
-    expect(resolveWritingRailSearchPick(hit("chapter", ["ch-9"]), new Set(["vol-1"]))).toEqual({
-      expandVolumeId: null,
-      navigateChapterId: "ch-9",
-      scrollVolumeId: null,
-    });
+  it.each<[string, Parameters<typeof hit>[0], string[], Set<string>, { expandVolumeId: string | null; navigateChapterId: string | null; scrollVolumeId: string | null }]>([
+    ["卷命中（收起）→ 展开并滚动到卷行，不切章", "volume", ["vol-1"], new Set(["vol-1"]), { expandVolumeId: "vol-1", navigateChapterId: null, scrollVolumeId: "vol-1" }],
+    ["卷命中（已展开）→ 只滚动，不重复展开", "volume", ["vol-1"], new Set(), { expandVolumeId: null, navigateChapterId: null, scrollVolumeId: "vol-1" }],
+    ["章命中在收起卷里 → 先展开该卷再跳章", "chapter", ["vol-1", "ch-2"], new Set(["vol-1"]), { expandVolumeId: "vol-1", navigateChapterId: "ch-2", scrollVolumeId: null }],
+    ["根级章（无卷段）→ 直接跳章，不展开任何卷", "chapter", ["ch-9"], new Set(["vol-1"]), { expandVolumeId: null, navigateChapterId: "ch-9", scrollVolumeId: null }],
+  ])("%s", (_title, type, path, collapsed, expected) => {
+    expect(resolveWritingRailSearchPick(hit(type, path), collapsed)).toEqual(expected);
   });
 });

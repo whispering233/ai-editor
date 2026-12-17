@@ -55,29 +55,13 @@ describe("parseSSEFrames（按空行切帧）", () => {
 });
 
 describe("parseSSEFrame（单帧解析）", () => {
-  it("解析 event + data", () => {
-    expect(parseSSEFrame('event: text\ndata: {"delta":"你好"}')).toEqual({
-      event: "text",
-      data: '{"delta":"你好"}',
-    });
-  });
-
-  it("多行 data: 以 \\n 拼接", () => {
-    expect(parseSSEFrame("data: line1\ndata: line2")).toEqual({
-      event: "message",
-      data: "line1\nline2",
-    });
-  });
-
-  it("无 event 行时事件名默认为 message", () => {
-    expect(parseSSEFrame("data: {}")).toEqual({ event: "message", data: "{}" });
-  });
-
-  it("注释行（开头）跳过", () => {
-    expect(parseSSEFrame(": keep-alive\nevent: ping\ndata: {}")).toEqual({
-      event: "ping",
-      data: "{}",
-    });
+  it.each<[string, string, { event: string; data: string }]>([
+    ["解析 event + data", 'event: text\ndata: {"delta":"你好"}', { event: "text", data: '{"delta":"你好"}' }],
+    ["多行 data: 以 \\n 拼接", "data: line1\ndata: line2", { event: "message", data: "line1\nline2" }],
+    ["无 event 行时事件名默认为 message", "data: {}", { event: "message", data: "{}" }],
+    ["注释行（开头）跳过", ": keep-alive\nevent: ping\ndata: {}", { event: "ping", data: "{}" }],
+  ])("%s", (_title, raw, expected) => {
+    expect(parseSSEFrame(raw)).toEqual(expected);
   });
 
   it("无 data 的帧返回 null", () => {

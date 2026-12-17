@@ -21,32 +21,13 @@ function relOf(over: Partial<RelationSummaryItem>): RelationSummaryItem {
 }
 
 describe("occursInRelations", () => {
-  it("仅提取 occurs_in 且 sourceId === 本事件（事件为 source 端，方向约定）", () => {
-    const relations = [
-      relOf({ id: "r1", sourceId: "ev-a", targetId: "sc-1", targetName: "第3章·灵根测试" }),
-      relOf({ id: "r2", sourceId: "ev-a", targetId: "sc-9", targetName: "第5章·宗门大比" }),
-    ];
-    expect(occursInRelations(relations, "ev-a").map((r) => r.id)).toEqual(["r1", "r2"]);
-  });
-
-  it("忽略其他事件为 source 的 occurs_in（多事件同节点场景各自锚定）", () => {
-    const relations = [
-      relOf({ id: "r1", sourceId: "ev-a", targetId: "sc-1" }),
-      relOf({ id: "r2", sourceId: "ev-b", targetId: "sc-1" }),
-    ];
-    expect(occursInRelations(relations, "ev-a").map((r) => r.id)).toEqual(["r1"]);
-  });
-
-  it("忽略非 occurs_in 关系类型（详情 relations 含全部 1 跳类型）", () => {
-    const relations = [
-      relOf({ id: "r1", relationType: "plot_edge" }),
-      relOf({ id: "r2", relationType: "involves" }),
-    ];
-    expect(occursInRelations(relations, "ev-a")).toEqual([]);
-  });
-
-  it("空/无匹配 → 空数组", () => {
-    expect(occursInRelations([], "ev-a")).toEqual([]);
+  it.each<[string, RelationSummaryItem[], string[]]>([
+    ["仅提取 occurs_in 且 sourceId === 本事件（事件为 source 端，方向约定）", [relOf({ id: "r1", sourceId: "ev-a", targetId: "sc-1", targetName: "第3章·灵根测试" }), relOf({ id: "r2", sourceId: "ev-a", targetId: "sc-9", targetName: "第5章·宗门大比" })], ["r1", "r2"]],
+    ["忽略其他事件为 source 的 occurs_in（多事件同节点场景各自锚定）", [relOf({ id: "r1", sourceId: "ev-a", targetId: "sc-1" }), relOf({ id: "r2", sourceId: "ev-b", targetId: "sc-1" })], ["r1"]],
+    ["忽略非 occurs_in 关系类型（详情 relations 含全部 1 跳类型）", [relOf({ id: "r1", relationType: "plot_edge" }), relOf({ id: "r2", relationType: "involves" })], []],
+    ["空/无匹配 → 空数组", [], []],
+  ])("%s", (_title, relations, expected) => {
+    expect(occursInRelations(relations, "ev-a").map((r) => r.id)).toEqual(expected);
   });
 });
 

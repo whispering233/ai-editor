@@ -1,6 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { MainToolbar } from "./MainToolbar";
+import { ShellPanelToggles } from "./shell-panel-toggles";
 
 function render({
   isDesktop = true,
@@ -132,5 +133,72 @@ describe("MainToolbar · 窄屏（isDesktop = false）", () => {
   it("聊天开关的开关注入照旧（开 = 关聊天面板）", () => {
     expect(html()).toContain('aria-label="打开聊天面板"');
     expect(render({ isDesktop: false, chatOpen: true })).toContain('aria-label="关闭聊天面板"');
+  });
+});
+
+function renderToggles({
+  sidebarCollapsed = false,
+  chatCollapsed = false,
+}: {
+  sidebarCollapsed?: boolean;
+  chatCollapsed?: boolean;
+} = {}): string {
+  return renderToString(
+    <ShellPanelToggles
+      sidebarCollapsed={sidebarCollapsed}
+      chatCollapsed={chatCollapsed}
+      onToggleSidebar={() => {}}
+      onToggleChat={() => {}}
+    />,
+  );
+}
+
+describe("ShellPanelToggles · 顶带两角", () => {
+  it("两个绝对定位包装：左角 `left-4`、右角 `right-4`，同为 `top-3`", () => {
+    const out = renderToggles();
+    expect(out).toContain("absolute left-4 top-3");
+    expect(out).toContain("absolute right-4 top-3");
+    expect(out.match(/class="absolute /g)).toHaveLength(2);
+  });
+
+  it("两枚按钮，文案「左栏」/「右栏」，右角在左角之后", () => {
+    const out = renderToggles();
+    expect(out.match(/<button/g)).toHaveLength(2);
+    expect(out.indexOf('aria-label="收起左栏"')).toBeGreaterThanOrEqual(0);
+    expect(out.indexOf('aria-label="收起右栏"')).toBeGreaterThan(
+      out.indexOf('aria-label="收起左栏"'),
+    );
+  });
+
+  it("左钮竖线靠左、右钮竖线靠右（同一枚 24 viewBox 面板图形）", () => {
+    const out = renderToggles();
+    expect(out.match(/viewBox="0 0 24 24"/g)).toHaveLength(2);
+    expect(out.match(/<rect /g)).toHaveLength(2);
+    expect(out).toContain('d="M9 4 V20"');
+    expect(out).toContain('d="M15 4 V20"');
+  });
+
+  it("展开态：`收起左栏` + `aria-expanded=\"true\"`（图标不换向）", () => {
+    const out = renderToggles();
+    expect(out).toContain('title="收起左栏"');
+    expect(out).toContain('title="收起右栏"');
+    expect(out.match(/aria-expanded="true"/g)).toHaveLength(2);
+    expect(out).not.toContain('aria-expanded="false"');
+  });
+
+  it("收起态：文案与 `aria-expanded` 翻转", () => {
+    const out = renderToggles({ sidebarCollapsed: true, chatCollapsed: true });
+    expect(out).toContain('aria-label="展开左栏"');
+    expect(out).toContain('aria-label="展开右栏"');
+    expect(out).not.toContain("收起左栏");
+    expect(out).not.toContain("收起右栏");
+    expect(out.match(/aria-expanded="false"/g)).toHaveLength(2);
+  });
+
+  it("普通 icon-button 表皮：不是圆钮、不加选中面", () => {
+    const out = renderToggles();
+    expect(out).toContain("ant-btn");
+    expect(out).not.toContain("ant-btn-circle");
+    expect(out).not.toContain("ant-btn-primary");
   });
 });

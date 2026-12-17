@@ -76,28 +76,21 @@ describe("isPlainLeftClick", () => {
 });
 
 describe("canCloseConfirm（确认框在途不可关）", () => {
-  it("空闲时请求关闭 → 可以关", () => {
-    expect(canCloseConfirm(false, false)).toBe(true);
-  });
-
-  it("在途时请求关闭 → 拦住（Esc / 遮罩 / 关闭钮一律不生效）", () => {
-    expect(canCloseConfirm(true, false)).toBe(false);
-  });
-
-  it("请求打开（next = true）→ 不关，也不触发关闭动作", () => {
-    expect(canCloseConfirm(false, true)).toBe(false);
-    expect(canCloseConfirm(true, true)).toBe(false);
+  it.each<[string, Array<[boolean, boolean, boolean]>]>([
+    ["空闲时请求关闭 → 可以关", [[false, false, true]]],
+    ["在途时请求关闭 → 拦住（Esc / 遮罩 / 关闭钮一律不生效）", [[true, false, false]]],
+    ["请求打开（next = true）→ 不关，也不触发关闭动作", [[false, true, false], [true, true, false]]],
+  ])("%s", (_title, cases) => {
+    for (const [busy, next, expected] of cases) expect(canCloseConfirm(busy, next)).toBe(expected);
   });
 });
 
 describe("isCurrentPositionHost（当前位置仅章）", () => {
-  it("chapter → true", () => {
-    expect(isCurrentPositionHost("chapter")).toBe(true);
-  });
-
-  it("volume / scene → false（卷太粗、场景太碎）", () => {
-    expect(isCurrentPositionHost("volume")).toBe(false);
-    expect(isCurrentPositionHost("scene")).toBe(false);
+  it.each<[string, Array<[Parameters<typeof isCurrentPositionHost>[0], boolean]>]>([
+    ["chapter → true", [["chapter", true]]],
+    ["volume / scene → false（卷太粗、场景太碎）", [["volume", false], ["scene", false]]],
+  ])("%s", (_title, cases) => {
+    for (const [type, expected] of cases) expect(isCurrentPositionHost(type)).toBe(expected);
   });
 });
 
@@ -235,51 +228,18 @@ describe("CHAPTER_SUMMARY_MESSAGE（用户可见文案）", () => {
 });
 
 describe("parseReferenceFrontmatter（frontmatter title → 条目名，其余为正文）", () => {
-  it("有 frontmatter：取 title 作条目名，正文 = 闭合行之后的部分", () => {
-    const text = "---\ntitle: 五行考据\ntags: 设定\n---\n\n# 正文标题\n\n段落。";
-    expect(parseReferenceFrontmatter("note.md", text)).toEqual({
-      name: "五行考据",
-      body: "\n# 正文标题\n\n段落。",
-    });
-  });
-
-  it("无 frontmatter：条目名 = 文件名去扩展名，正文原样（含 CRLF 不改写）", () => {
-    const text = "# 五行考据\r\n\r\n段落。";
-    expect(parseReferenceFrontmatter("五行 考据.markdown", text)).toEqual({
-      name: "五行 考据",
-      body: text,
-    });
-  });
-
-  it("frontmatter 未闭合（只有开头 `---`）：整篇当正文，不猜 frontmatter", () => {
-    const text = "---\ntitle: 五行考据\n\n这就是正文";
-    expect(parseReferenceFrontmatter("note.md", text)).toEqual({ name: "note", body: text });
-  });
-
-  it("title 带成对引号：剥引号（单双引号都认）", () => {
-    expect(parseReferenceFrontmatter("a.md", '---\ntitle: "五行考据"\n---\n正文').name).toBe(
-      "五行考据",
-    );
-    expect(parseReferenceFrontmatter("a.md", "---\ntitle: '灵感：雨夜'\n---\n正文").name).toBe(
-      "灵感：雨夜",
-    );
-  });
-
-  it("title 为空 / 只有键没值：回退文件名（不产生空名条目）", () => {
+  it("完整路径：title 提取 / 无 frontmatter / 未闭合 / 引号剥离 / 空 title / 无正文 / 不解析其它键", () => {
+    expect(parseReferenceFrontmatter("note.md", "---\ntitle: 五行考据\ntags: 设定\n---\n\n# 正文标题\n\n段落。")).toEqual({ name: "五行考据", body: "\n# 正文标题\n\n段落。" });
+    const plain = "# 五行考据\r\n\r\n段落。";
+    expect(parseReferenceFrontmatter("五行 考据.markdown", plain)).toEqual({ name: "五行 考据", body: plain });
+    const unclosed = "---\ntitle: 五行考据\n\n这就是正文";
+    expect(parseReferenceFrontmatter("note.md", unclosed)).toEqual({ name: "note", body: unclosed });
+    expect(parseReferenceFrontmatter("a.md", '---\ntitle: "五行考据"\n---\n正文').name).toBe("五行考据");
+    expect(parseReferenceFrontmatter("a.md", "---\ntitle: '灵感：雨夜'\n---\n正文").name).toBe("灵感：雨夜");
     expect(parseReferenceFrontmatter("note.md", "---\ntitle:\n---\n正文").name).toBe("note");
     expect(parseReferenceFrontmatter("note.md", '---\ntitle: ""\n---\n正文').name).toBe("note");
-  });
-
-  it("只有 frontmatter 没有正文：正文 = 空串（POST 不携带 content = 未写过）", () => {
-    expect(parseReferenceFrontmatter("note.md", "---\ntitle: 空笔记\n---")).toEqual({
-      name: "空笔记",
-      body: "",
-    });
-  });
-
-  it("frontmatter 里的 tags/category 不解析（有意口径：只认 title）", () => {
-    const text = "---\ntags: 五行, 设定\ncategory: 素材摘抄\n---\n正文";
-    expect(parseReferenceFrontmatter("note.md", text)).toEqual({ name: "note", body: "正文" });
+    expect(parseReferenceFrontmatter("note.md", "---\ntitle: 空笔记\n---")).toEqual({ name: "空笔记", body: "" });
+    expect(parseReferenceFrontmatter("note.md", "---\ntags: 五行, 设定\ncategory: 素材摘抄\n---\n正文")).toEqual({ name: "note", body: "正文" });
   });
 });
 
@@ -296,41 +256,28 @@ describe("fileNameWithoutExtension（文件名兜底名）", () => {
 });
 
 describe("parseSearchKey", () => {
-  it("空文本 / 全空白 → 未配置（空串）", () => {
-    expect(parseSearchKey("")).toEqual({ ok: true, apiKey: "" });
-    expect(parseSearchKey(" \n\t ")).toEqual({ ok: true, apiKey: "" });
+  it.each<[string, string[]]>([
+    ["空文本 / 全空白 → 未配置（空串）", ["", " \n\t "]],
+    ["缺 apiKey（空对象）→ 未配置（schema 里 apiKey 可选）", ["{}"]],
+  ])("%s", (_title, texts) => {
+    for (const text of texts) expect(parseSearchKey(text)).toEqual({ ok: true, apiKey: "" });
   });
 
-  it("正常文件 → 取出 apiKey", () => {
+  it("正常文件 / 带未知键 → 取出 apiKey（未知键的拒绝权归服务端 strict 校验）", () => {
     expect(parseSearchKey('{ "apiKey": "sk-deepseek" }')).toEqual({ ok: true, apiKey: "sk-deepseek" });
+    expect(parseSearchKey('{ "apiKey": "sk-x", "extra": 1 }')).toEqual({ ok: true, apiKey: "sk-x" });
   });
 
-  it("缺 apiKey（空对象）→ 未配置（schema 里 apiKey 可选）", () => {
-    expect(parseSearchKey("{}")).toEqual({ ok: true, apiKey: "" });
-  });
-
-  it("坏 JSON → 失败并给出原因", () => {
-    const result = parseSearchKey('{ "apiKey": ');
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toContain("JSON");
-  });
-
-  it("顶层非对象（数组 / 字符串 / null）→ 失败", () => {
-    for (const text of ["[]", '"sk-x"', "null", "42"]) {
+  it.each<[string, Array<[string, string]>]>([
+    ["坏 JSON → 失败并给出原因", [['{ "apiKey": ', "JSON"]]],
+    ["顶层非对象（数组 / 字符串 / null）→ 失败", [["[]", "对象"], ['"sk-x"', "对象"], ["null", "对象"], ["42", "对象"]]],
+    ["apiKey 非字符串 → 失败", [['{ "apiKey": 123 }', "apiKey"]]],
+  ])("%s", (_title, cases) => {
+    for (const [text, hint] of cases) {
       const result = parseSearchKey(text);
       expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.reason).toContain("对象");
+      if (!result.ok) expect(result.reason).toContain(hint);
     }
-  });
-
-  it("apiKey 非字符串 → 失败", () => {
-    const result = parseSearchKey('{ "apiKey": 123 }');
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.reason).toContain("apiKey");
-  });
-
-  it("带未知键仍能读出 apiKey（未知键的拒绝权归服务端 strict 校验）", () => {
-    expect(parseSearchKey('{ "apiKey": "sk-x", "extra": 1 }')).toEqual({ ok: true, apiKey: "sk-x" });
   });
 });
 

@@ -339,36 +339,14 @@ describe("中栏内部保底（正文最小宽 / 动态上限 / 让位回差）"
 });
 
 describe("parseHashRoute", () => {
-  it("空 hash 解析为根路由", () => {
-    expect(parseHashRoute("")).toEqual({ path: "/", segments: [], isFallback: false });
-  });
-
-  it("根 hash 解析为根路由", () => {
-    expect(parseHashRoute("#/")).toEqual({ path: "/", segments: [], isFallback: false });
-  });
-
-  it("解析二级路由（大纲）", () => {
-    expect(parseHashRoute("#/outline")).toEqual({
-      path: "/outline",
-      segments: ["outline"],
-      isFallback: false,
-    });
-  });
-
-  it("解析实体详情三级路由", () => {
-    expect(parseHashRoute("#/entities/character/char-abc")).toEqual({
-      path: "/entities/character/char-abc",
-      segments: ["entities", "character", "char-abc"],
-      isFallback: false,
-    });
-  });
-
-  it("尾斜杠不产生空段", () => {
-    expect(parseHashRoute("#/entities/character/")).toEqual({
-      path: "/entities/character",
-      segments: ["entities", "character"],
-      isFallback: false,
-    });
+  it.each<[string, string, { path: string; segments: string[]; isFallback: boolean }]>([
+    ["空 hash 解析为根路由", "", { path: "/", segments: [], isFallback: false }],
+    ["根 hash 解析为根路由", "#/", { path: "/", segments: [], isFallback: false }],
+    ["解析二级路由（大纲）", "#/outline", { path: "/outline", segments: ["outline"], isFallback: false }],
+    ["解析实体详情三级路由", "#/entities/character/char-abc", { path: "/entities/character/char-abc", segments: ["entities", "character", "char-abc"], isFallback: false }],
+    ["尾斜杠不产生空段", "#/entities/character/", { path: "/entities/character", segments: ["entities", "character"], isFallback: false }],
+  ])("%s", (_title, hash, expected) => {
+    expect(parseHashRoute(hash)).toEqual(expected);
   });
 
   it("未知 hash 回退根路由", () => {

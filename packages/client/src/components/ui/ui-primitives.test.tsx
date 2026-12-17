@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { uniqueStrings } from "./suggestion-datalist";
 import { renderToString } from "react-dom/server";
 import { DIALOG_WIDTHS, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "./dialog";
 import { SkeletonBlock } from "./skeleton-block";
@@ -493,5 +494,16 @@ describe("EmptyState（内部 antd Empty）", () => {
     );
     expect(html).toContain("py-10");
     expect(html).toContain("新建");
+  });
+});
+
+describe("uniqueStrings（datalist 候选聚合）", () => {
+  it("去重 + 保序 + 过滤空串/非字符串", () => {
+    expect(uniqueStrings(["势力", "势力", "宗门", "", undefined])).toEqual(["势力", "宗门"]);
+  });
+
+  it("空输入 → 空数组", () => {
+    expect(uniqueStrings([])).toEqual([]);
+    expect(uniqueStrings(["", undefined])).toEqual([]);
   });
 });

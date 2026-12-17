@@ -323,59 +323,15 @@ describe("resolveInitialViewport（首次进入落点）", () => {
 });
 
 describe("parseCanvasState（读侧兜底与版本门）", () => {
-  it("没存过 → 空状态（首次进入按 resolveInitialViewport 落点）", () => {
-    expect(parseCanvasState(null)).toEqual({ nodes: {} });
-  });
-
-  it("坏 JSON / 非对象 → 空状态，不抛错", () => {
-    expect(parseCanvasState("{not json")).toEqual({ nodes: {} });
-    expect(parseCanvasState("null")).toEqual({ nodes: {} });
-    expect(parseCanvasState('"canvas"')).toEqual({ nodes: {} });
-  });
-
-  it("坐标坏条目丢弃（NaN / 字符串 / 缺字段），好条目保留", () => {
-    const raw = JSON.stringify({
-      version: 3,
-      nodes: {
-        "ch-0": { x: 1, y: 2 },
-        "ch-1": { x: "3", y: 4 },
-        "ch-2": { x: 5 },
-        "ch-3": "nope",
-      },
-    });
-    expect(parseCanvasState(raw)).toEqual({ nodes: { "ch-0": { x: 1, y: 2 } } });
-  });
-
-  it("v3 才接受（坐标 + 视口都读回）", () => {
-    const raw = JSON.stringify({
-      version: 3,
-      nodes: { "ch-0": { x: 1, y: 2 } },
-      viewport: { x: 20, y: 30, zoom: 0.9 },
-    });
-    expect(parseCanvasState(raw)).toEqual({
-      nodes: { "ch-0": { x: 1, y: 2 } },
-      viewport: { x: 20, y: 30, zoom: 0.9 },
-    });
-  });
-
-  it("v2 整体丢弃（nodes 空、无 viewport）：一次重排", () => {
-    const raw = JSON.stringify({
-      version: 2,
-      nodes: { "ch-0": { x: 1, y: 2 } },
-      viewport: { x: 20, y: 30, zoom: 0.5 },
-    });
-    expect(parseCanvasState(raw)).toEqual({ nodes: {} });
-  });
-
-  it("v1（无 version）/ 旧格式 { nodes, zoom }：整体丢弃", () => {
-    expect(
-      parseCanvasState(
-        JSON.stringify({ nodes: { "ch-0": { x: 1, y: 2 } }, viewport: { x: 20, y: 30, zoom: 0.5 } }),
-      ),
-    ).toEqual({ nodes: {} });
-    expect(parseCanvasState(JSON.stringify({ nodes: { "ch-0": { x: 1, y: 2 } }, zoom: 1.4 }))).toEqual(
-      { nodes: {} },
-    );
+  it.each<[string, Array<[string | null, unknown]>]>([
+    ["没存过 → 空状态（首次进入按 resolveInitialViewport 落点）", [[null, { nodes: {} }]]],
+    ["坏 JSON / 非对象 → 空状态，不抛错", [["{not json", { nodes: {} }], ["null", { nodes: {} }], ['"canvas"', { nodes: {} }]]],
+    ["坐标坏条目丢弃（NaN / 字符串 / 缺字段），好条目保留", [[JSON.stringify({ version: 3, nodes: { "ch-0": { x: 1, y: 2 }, "ch-1": { x: "3", y: 4 }, "ch-2": { x: 5 }, "ch-3": "nope" } }), { nodes: { "ch-0": { x: 1, y: 2 } } }]]],
+    ["v3 才接受（坐标 + 视口都读回）", [[JSON.stringify({ version: 3, nodes: { "ch-0": { x: 1, y: 2 } }, viewport: { x: 20, y: 30, zoom: 0.9 } }), { nodes: { "ch-0": { x: 1, y: 2 } }, viewport: { x: 20, y: 30, zoom: 0.9 } }]]],
+    ["v2 整体丢弃（nodes 空、无 viewport）：一次重排", [[JSON.stringify({ version: 2, nodes: { "ch-0": { x: 1, y: 2 } }, viewport: { x: 20, y: 30, zoom: 0.5 } }), { nodes: {} }]]],
+    ["v1（无 version）/ 旧格式 { nodes, zoom }：整体丢弃", [[JSON.stringify({ nodes: { "ch-0": { x: 1, y: 2 } }, viewport: { x: 20, y: 30, zoom: 0.5 } }), { nodes: {} }], [JSON.stringify({ nodes: { "ch-0": { x: 1, y: 2 } }, zoom: 1.4 }), { nodes: {} }]]],
+  ])("%s", (_title, cases) => {
+    for (const [raw, expected] of cases) expect(parseCanvasState(raw)).toEqual(expected);
   });
 
   it("视口缩放夹到画布区间（越界旧值读得回来）", () => {

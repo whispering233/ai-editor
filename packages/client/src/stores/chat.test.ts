@@ -1062,55 +1062,19 @@ describe("sendMessage（POST /chat + SSE 事件映射，契约 = docs/api/80-api
     expect(useChatStore.getState().contextUsage).toEqual({ percent: 12, tokens: 1200, contextWindow: 10000 });
   });
 
-  it("parseContextUsage：非对象 / 字段非有限数 / 窗口非正 → null", () => {
-    expect(parseContextUsage(undefined)).toBeNull();
-    expect(parseContextUsage(null)).toBeNull();
-    expect(parseContextUsage("12")).toBeNull();
-    expect(parseContextUsage({ percent: 12 })).toBeNull();
-    expect(parseContextUsage({ percent: "12", tokens: 1, contextWindow: 10 })).toBeNull();
-    expect(parseContextUsage({ percent: 12, tokens: 1, contextWindow: 0 })).toBeNull();
-    expect(parseContextUsage({ percent: 12, tokens: -1, contextWindow: 10 })).toBeNull();
-    expect(parseContextUsage({ percent: Number.NaN, tokens: 1, contextWindow: 10 })).toBeNull();
-    expect(parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10 })).toEqual({
-      percent: 12,
-      tokens: 1,
-      contextWindow: 10,
-    });
+  it.each<[string, Array<[unknown, unknown]>]>([
+    ["parseContextUsage：非对象 / 字段非有限数 / 窗口非正 → null", [[undefined, null], [null, null], ["12", null], [{ percent: 12 }, null], [{ percent: "12", tokens: 1, contextWindow: 10 }, null], [{ percent: 12, tokens: 1, contextWindow: 0 }, null], [{ percent: 12, tokens: -1, contextWindow: 10 }, null], [{ percent: Number.NaN, tokens: 1, contextWindow: 10 }, null], [{ percent: 12, tokens: 1, contextWindow: 10 }, { percent: 12, tokens: 1, contextWindow: 10 }]]],
+    ["parseContextUsage：estimated 只在明确为 true 时透传（历史会话 = 估算，实时帧 = 实测）", [[{ percent: 12, tokens: 1200, contextWindow: 10000, estimated: true }, { percent: 12, tokens: 1200, contextWindow: 10000, estimated: true }], [{ percent: 12, tokens: 1, contextWindow: 10, estimated: false }, { percent: 12, tokens: 1, contextWindow: 10 }], [{ percent: 12, tokens: 1, contextWindow: 10, estimated: "true" }, { percent: 12, tokens: 1, contextWindow: 10 }], [{ percent: null, tokens: null, contextWindow: 10000, estimated: true }, { percent: null, tokens: null, contextWindow: 10000, estimated: true }]]],
+    ["parseContextUsage：tokens / percent 同为 null → 未知态（保留窗口，不丢帧）", [[{ percent: null, tokens: null, contextWindow: 10000 }, { percent: null, tokens: null, contextWindow: 10000 }]]],
+    ["parseContextUsage：tokens / percent 不一致组合 → 归为未知态并保留窗口；窗口非法仍整帧丢弃", [[{ percent: 12, tokens: null, contextWindow: 10000 }, { percent: null, tokens: null, contextWindow: 10000 }], [{ percent: null, tokens: 1200, contextWindow: 10000 }, { percent: null, tokens: null, contextWindow: 10000 }], [{ percent: null, tokens: null, contextWindow: 0 }, null], [{ percent: null, tokens: null, contextWindow: Number.NaN }, null], [{ percent: null, tokens: null }, null]]],
+  ])("%s", (_title, cases) => {
+    for (const [input, expected] of cases) expect(parseContextUsage(input)).toEqual(expected);
   });
 
-  it("parseContextUsage：estimated 只在明确为 true 时透传（历史会话 = 估算，实时帧 = 实测）", () => {
-    expect(parseContextUsage({ percent: 12, tokens: 1200, contextWindow: 10000, estimated: true })).toEqual({
-      percent: 12,
-      tokens: 1200,
-      contextWindow: 10000,
-      estimated: true,
-    });
+  it("parseContextUsage：estimated 缺省 / false / 非布尔都不进结果", () => {
     expect("estimated" in (parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10 }) ?? {})).toBe(false);
     expect("estimated" in (parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10, estimated: false }) ?? {})).toBe(false);
     expect("estimated" in (parseContextUsage({ percent: 12, tokens: 1, contextWindow: 10, estimated: "true" }) ?? {})).toBe(false);
-    expect(parseContextUsage({ percent: null, tokens: null, contextWindow: 10000, estimated: true })).toEqual({
-      percent: null,
-      tokens: null,
-      contextWindow: 10000,
-      estimated: true,
-    });
-  });
-
-  it("parseContextUsage：tokens / percent 同为 null → 未知态（保留窗口，不丢帧）", () => {
-    expect(parseContextUsage({ percent: null, tokens: null, contextWindow: 10000 })).toEqual({
-      percent: null,
-      tokens: null,
-      contextWindow: 10000,
-    });
-  });
-
-  it("parseContextUsage：tokens / percent 不一致组合 → 归为未知态并保留窗口；窗口非法仍整帧丢弃", () => {
-    const unknown = { percent: null, tokens: null, contextWindow: 10000 };
-    expect(parseContextUsage({ percent: 12, tokens: null, contextWindow: 10000 })).toEqual(unknown);
-    expect(parseContextUsage({ percent: null, tokens: 1200, contextWindow: 10000 })).toEqual(unknown);
-    expect(parseContextUsage({ percent: null, tokens: null, contextWindow: 0 })).toBeNull();
-    expect(parseContextUsage({ percent: null, tokens: null, contextWindow: Number.NaN })).toBeNull();
-    expect(parseContextUsage({ percent: null, tokens: null })).toBeNull();
   });
 
   it("agent_end 的 contextUsage 为未知态（tokens=null）→ 照收不丢帧（不得整段消失）", () => {

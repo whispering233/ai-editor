@@ -52,42 +52,19 @@ describe("compact 格式化", () => {
 });
 
 describe("占用段三态（口径 = pi getContextUsage）", () => {
-  it("percent + tokens 有值 → 条 + `42% · 1M`", () => {
-    expect(usageBarView({ percent: 42, tokens: 420_000, contextWindow: 1_000_000 })).toEqual({
-      percent: 42,
-      text: "42% · 1M",
-    });
+  it.each<[string, Parameters<typeof usageBarView>[0], unknown]>([
+    ["percent + tokens 有值 → 条 + `42% · 1M`", { percent: 42, tokens: 420_000, contextWindow: 1_000_000 }, { percent: 42, text: "42% · 1M" }],
+    ["只有窗口（压缩后占用未知）→ `? · 1M` 且不画条（percent = null）", { percent: null, tokens: null, contextWindow: 1_000_000 }, { percent: null, text: "? · 1M" }],
+    ["估算值（历史会话）→ 数字前加 `~` 且带 estimated 标记（组件据此不画条）", { percent: 12, tokens: 120_000, contextWindow: 1_000_000, estimated: true }, { percent: 12, text: "~12% · 1M", estimated: true }],
+    ["估算且占用未知 → `~? · 1M`（与实测的 `? · 1M` 可区分）", { percent: null, tokens: null, contextWindow: 1_000_000, estimated: true }, { percent: null, text: "~? · 1M" }],
+    ["连窗口都没有（无模型 / 设置未加载）→ null（整段隐藏）", null, null],
+  ])("%s", (_title, input, expected) => {
+    expect(usageBarView(input)).toEqual(expected);
   });
 
   it("占比 clamp 到 0..100（服务端四舍五入可能略微越界）", () => {
     expect(usageBarView({ percent: 100.4, tokens: 1, contextWindow: 1 })?.percent).toBe(100);
     expect(usageBarView({ percent: -0.2, tokens: 0, contextWindow: 10 })?.percent).toBe(0);
-  });
-
-  it("只有窗口（压缩后占用未知）→ `? · 1M` 且不画条（percent = null）", () => {
-    expect(usageBarView({ percent: null, tokens: null, contextWindow: 1_000_000 })).toEqual({
-      percent: null,
-      text: "? · 1M",
-    });
-  });
-
-  it("估算值（历史会话）→ 数字前加 `~` 且带 estimated 标记（组件据此不画条）", () => {
-    expect(usageBarView({ percent: 12, tokens: 120_000, contextWindow: 1_000_000, estimated: true })).toEqual({
-      percent: 12,
-      text: "~12% · 1M",
-      estimated: true,
-    });
-  });
-
-  it("估算且占用未知 → `~? · 1M`（与实测的 `? · 1M` 可区分）", () => {
-    expect(usageBarView({ percent: null, tokens: null, contextWindow: 1_000_000, estimated: true })).toEqual({
-      percent: null,
-      text: "~? · 1M",
-    });
-  });
-
-  it("连窗口都没有（无模型 / 设置未加载）→ null（整段隐藏）", () => {
-    expect(usageBarView(null)).toBeNull();
   });
 });
 

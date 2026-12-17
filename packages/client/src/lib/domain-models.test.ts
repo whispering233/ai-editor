@@ -146,32 +146,21 @@ describe("describeChange（op/field/from→to 紧凑摘要）", () => {
 });
 
 describe("formatDeltaValue", () => {
-  it("null/undefined → 「空」", () => {
-    expect(formatDeltaValue(null)).toBe("空");
-    expect(formatDeltaValue(undefined)).toBe("空");
-  });
-
-  it("对象/数组 JSON 化", () => {
-    expect(formatDeltaValue(["a", "b"])).toBe('["a","b"]');
-  });
-
-  it("字符串/数字原样", () => {
-    expect(formatDeltaValue("150")).toBe("150");
-    expect(formatDeltaValue(150)).toBe("150");
+  it.each<[string, unknown[], string]>([
+    ["null/undefined → 「空」", [null, undefined], "空"],
+    ["对象/数组 JSON 化", [["a", "b"]], '["a","b"]'],
+    ["字符串/数字原样", ["150", 150], "150"],
+  ])("%s", (_title, inputs, expected) => {
+    for (const input of inputs) expect(formatDeltaValue(input)).toBe(expected);
   });
 });
 
 describe("targetTypeLabel", () => {
-  it("四类实体与大纲节点 → 中文", () => {
-    expect(targetTypeLabel("character")).toBe("人物");
-    expect(targetTypeLabel("setting")).toBe("设定");
-    expect(targetTypeLabel("location")).toBe("地点");
-    expect(targetTypeLabel("hook")).toBe("伏笔");
-    expect(targetTypeLabel("outline_node")).toBe("大纲节点");
-  });
-
-  it("未知类型原样显示", () => {
-    expect(targetTypeLabel("weird_type")).toBe("weird_type");
+  it.each<[string, string[][], string]>([
+    ["四类实体与大纲节点 → 中文", [["character", "人物"], ["setting", "设定"], ["location", "地点"], ["hook", "伏笔"], ["outline_node", "大纲节点"]], ""],
+    ["未知类型原样显示", [["weird_type", "weird_type"]], ""],
+  ])("%s", (_title, cases) => {
+    for (const [input, expected] of cases) expect(targetTypeLabel(input)).toBe(expected);
   });
 });
 
@@ -266,45 +255,18 @@ describe("页名覆盖与导航同值（守卫）", () => {
 const viewport = { width: 1000, height: 800 };
 const cardSize = { width: 280, height: 120 };
 
+const anchorRect = (left: number, top: number) => ({ left, top, width: 50, height: 20 });
+
 describe("entityCardPosition", () => {
-  it("下方放得下 → below，left 对齐锚点", () => {
-    expect(
-      entityCardPosition({
-        anchorRect: { left: 100, top: 100, width: 50, height: 20 },
-        cardSize,
-        viewport,
-      }),
-    ).toEqual({ top: 126, left: 100, placement: "below" });
-  });
-
-  it("下方放不下 → above", () => {
-    expect(
-      entityCardPosition({
-        anchorRect: { left: 100, top: 700, width: 50, height: 20 },
-        cardSize,
-        viewport,
-      }),
-    ).toEqual({ top: 574, left: 100, placement: "above" });
-  });
-
-  it("左贴边 clamp 到 margin", () => {
-    expect(
-      entityCardPosition({
-        anchorRect: { left: 2, top: 100, width: 50, height: 20 },
-        cardSize,
-        viewport,
-      }).left,
-    ).toBe(8);
-  });
-
-  it("右贴边 clamp 到视口内", () => {
-    expect(
-      entityCardPosition({
-        anchorRect: { left: 900, top: 100, width: 50, height: 20 },
-        cardSize,
-        viewport,
-      }).left,
-    ).toBe(712);
+  it.each<[string, { left: number; top: number }, Record<string, unknown> | number]>([
+    ["下方放得下 → below，left 对齐锚点", anchorRect(100, 100), { top: 126, left: 100, placement: "below" }],
+    ["下方放不下 → above", anchorRect(100, 700), { top: 574, left: 100, placement: "above" }],
+    ["左贴边 clamp 到 margin", anchorRect(2, 100), 8],
+    ["右贴边 clamp 到视口内", anchorRect(900, 100), 712],
+  ])("%s", (_title, rect, expected) => {
+    const result = entityCardPosition({ anchorRect: rect, cardSize, viewport });
+    if (typeof expected === "number") expect(result.left).toBe(expected);
+    else expect(result).toEqual(expected);
   });
 });
 
@@ -382,120 +344,62 @@ describe("entityWordToId", () => {
 });
 
 describe("pageCount（分页页数计算）", () => {
-  it("total 0 → 1 页（空态仍显示「第 1 / 1 页」）", () => {
-    expect(pageCount(0, 20)).toBe(1);
-  });
-
-  it("整除：total 恰为 limit 倍数", () => {
-    expect(pageCount(20, 20)).toBe(1);
-    expect(pageCount(40, 20)).toBe(2);
-  });
-
-  it("有余数：向上取整", () => {
-    expect(pageCount(21, 20)).toBe(2);
-    expect(pageCount(1, 20)).toBe(1);
+  it.each<[string, Array<[number, number, number]>]>([
+    ["total 0 → 1 页（空态仍显示「第 1 / 1 页」）", [[0, 20, 1]]],
+    ["整除：total 恰为 limit 倍数", [[20, 20, 1], [40, 20, 2]]],
+    ["有余数：向上取整", [[21, 20, 2], [1, 20, 1]]],
+  ])("%s", (_title, cases) => {
+    for (const [total, limit, expected] of cases) expect(pageCount(total, limit)).toBe(expected);
   });
 });
 
 describe("SUMMARY_COLUMNS（摘要列配置——原型信息层级表）", () => {
-  it("四类型都有列 1（character→role、setting→tags、location→type、hook→status）", () => {
-    expect(SUMMARY_COLUMNS.character.key1).toBe("role");
-    expect(SUMMARY_COLUMNS.setting.key1).toBe("tags");
-    expect(SUMMARY_COLUMNS.location.key1).toBe("type");
-    expect(SUMMARY_COLUMNS.hook.key1).toBe("status");
-  });
-
-  it("character 角色/性格/能力独立成列（用户修订）；hook 有列 2（payoff_timing）；setting 有列 3 描述；location 无列 2", () => {
-    expect(SUMMARY_COLUMNS.character.key2).toBe("personality");
-    expect(SUMMARY_COLUMNS.character.label2).toBe("性格");
-    expect(SUMMARY_COLUMNS.character.key3).toBe("ability_panel");
-    expect(SUMMARY_COLUMNS.character.label3).toBe("能力");
-    expect(SUMMARY_COLUMNS.hook.key2).toBe("payoff_timing");
-    expect(SUMMARY_COLUMNS.setting.key2).toBeUndefined();
-    expect(SUMMARY_COLUMNS.setting.key3).toBe("description");
-    expect(SUMMARY_COLUMNS.setting.label3).toBe("描述");
-    expect(SUMMARY_COLUMNS.location.key2).toBeUndefined();
-  });
-
-  it("timepoint（时间标签点）：无专属摘要字段——空 key（摘要列渲染「—」占位）", () => {
-    expect(SUMMARY_COLUMNS.timepoint.key1).toBe("");
-    expect(SUMMARY_COLUMNS.timepoint.key2).toBeUndefined();
+  it.each<[string, Array<[unknown, unknown]>]>([
+    ["四类型都有列 1（character→role、setting→tags、location→type、hook→status）", [[SUMMARY_COLUMNS.character.key1, "role"], [SUMMARY_COLUMNS.setting.key1, "tags"], [SUMMARY_COLUMNS.location.key1, "type"], [SUMMARY_COLUMNS.hook.key1, "status"]]],
+    ["character 角色/性格/能力独立成列（用户修订）；hook 有列 2（payoff_timing）；setting 有列 3 描述；location 无列 2", [[SUMMARY_COLUMNS.character.key2, "personality"], [SUMMARY_COLUMNS.character.label2, "性格"], [SUMMARY_COLUMNS.character.key3, "ability_panel"], [SUMMARY_COLUMNS.character.label3, "能力"], [SUMMARY_COLUMNS.hook.key2, "payoff_timing"], [SUMMARY_COLUMNS.setting.key2, undefined], [SUMMARY_COLUMNS.setting.key3, "description"], [SUMMARY_COLUMNS.setting.label3, "描述"], [SUMMARY_COLUMNS.location.key2, undefined]]],
+    ["timepoint（时间标签点）：无专属摘要字段——空 key（摘要列渲染「—」占位）", [[SUMMARY_COLUMNS.timepoint.key1, ""], [SUMMARY_COLUMNS.timepoint.key2, undefined]]],
+  ])("%s", (_title, cases) => {
+    for (const [actual, expected] of cases) expect(actual).toBe(expected);
   });
 });
 
 describe("summaryCellText（摘要单元格文案）", () => {
-  it("hook status 枚举 → 中文（planted → 已埋设）", () => {
-    expect(summaryCellText("hook", "status", "planted")).toBe("已埋设");
-    expect(summaryCellText("hook", "status", "progressing")).toBe("推进中");
-    expect(summaryCellText("hook", "status", "resolved")).toBe("已回收");
-    expect(summaryCellText("hook", "status", "abandoned")).toBe("已弃用");
-  });
-
-  it("hook payoff_timing 枚举 → 中文（slow_burn → 慢热）；未收录枚举原样显示", () => {
-    expect(summaryCellText("hook", "payoff_timing", "slow_burn")).toBe("慢热");
-    expect(summaryCellText("hook", "payoff_timing", "endgame")).toBe("终局");
-    expect(summaryCellText("hook", "status", "custom_state")).toBe("custom_state");
-  });
-
-  it("非 hook 类型字符串原样；缺失/空值 → 「—」", () => {
-    expect(summaryCellText("character", "role", "主角")).toBe("主角");
-    expect(summaryCellText("setting", "tags", ["世界", "法则"])).toBe("世界、法则");
-    expect(summaryCellText("setting", "tags", [])).toBe("—");
-    expect(summaryCellText("character", "role", undefined)).toBe("—");
-    expect(summaryCellText("character", "role", null)).toBe("—");
-    expect(summaryCellText("character", "role", "")).toBe("—");
+  it.each<[string, Array<[string, string, unknown, string]>]>([
+    ["hook status 枚举 → 中文（planted → 已埋设）", [["hook", "status", "planted", "已埋设"], ["hook", "status", "progressing", "推进中"], ["hook", "status", "resolved", "已回收"], ["hook", "status", "abandoned", "已弃用"]]],
+    ["hook payoff_timing 枚举 → 中文（slow_burn → 慢热）；未收录枚举原样显示", [["hook", "payoff_timing", "slow_burn", "慢热"], ["hook", "payoff_timing", "endgame", "终局"], ["hook", "status", "custom_state", "custom_state"]]],
+    ["非 hook 类型字符串原样；缺失/空值 → 「—」", [["character", "role", "主角", "主角"], ["setting", "tags", ["世界", "法则"], "世界、法则"], ["setting", "tags", [], "—"], ["character", "role", undefined, "—"], ["character", "role", null, "—"], ["character", "role", "", "—"]]],
+  ])("%s", (_title, cases) => {
+    for (const [type, field, value, expected] of cases) expect(summaryCellText(type, field, value)).toBe(expected);
   });
 });
 
 describe("CREATE_FIRST_FIELD（创建对话框首字段配置——原型「name + 该类型首字段」）", () => {
-  it("四类型都有首字段配置", () => {
-    expect(CREATE_FIRST_FIELD.character.key).toBe("role");
-    expect(CREATE_FIRST_FIELD.setting.key).toBe("tags");
-    expect(CREATE_FIRST_FIELD.setting.input).toBe("tags");
-    expect(CREATE_FIRST_FIELD.location.key).toBe("type");
-    expect(CREATE_FIRST_FIELD.hook.key).toBe("status");
-  });
-
-  it("hook 用枚举下拉（status 受控枚举）；其余自由文本", () => {
-    expect(CREATE_FIRST_FIELD.hook.input).toBe("select");
-    expect(CREATE_FIRST_FIELD.hook.options).toEqual([
-      "planted",
-      "progressing",
-      "resolved",
-      "abandoned",
-    ]);
-    expect(CREATE_FIRST_FIELD.character.input).toBe("text");
-  });
-
-  it("timepoint（时间标签点）：空 key = 无 data 首字段（名称即时间标签文本）", () => {
-    expect(CREATE_FIRST_FIELD.timepoint.key).toBe("");
+  it.each<[string, Array<[unknown, unknown]>]>([
+    ["四类型都有首字段配置", [[CREATE_FIRST_FIELD.character.key, "role"], [CREATE_FIRST_FIELD.setting.key, "tags"], [CREATE_FIRST_FIELD.setting.input, "tags"], [CREATE_FIRST_FIELD.location.key, "type"], [CREATE_FIRST_FIELD.hook.key, "status"]]],
+    ["hook 用枚举下拉（status 受控枚举）；其余自由文本", [[CREATE_FIRST_FIELD.hook.input, "select"], [CREATE_FIRST_FIELD.hook.options, ["planted", "progressing", "resolved", "abandoned"]], [CREATE_FIRST_FIELD.character.input, "text"]]],
+    ["timepoint（时间标签点）：空 key = 无 data 首字段（名称即时间标签文本）", [[CREATE_FIRST_FIELD.timepoint.key, ""]]],
+  ])("%s", (_title, cases) => {
+    for (const [actual, expected] of cases) expect(actual).toEqual(expected);
   });
 });
 
 describe("entity-paths 一级化映射", () => {
-  it("列表路径：人物/设定/地点 → 各自一级段", () => {
-    expect(entityListPath("character")).toBe("/characters");
-    expect(entityListPath("setting")).toBe("/setting");
-    expect(entityListPath("location")).toBe("/locations");
+  it.each<[string, Array<[string, string]>]>([
+    ["列表路径：人物/设定/地点 → 各自一级段", [["character", "/characters"], ["setting", "/setting"], ["location", "/locations"]]],
+  ])("%s", (_title, cases) => {
+    for (const [type, expected] of cases) expect(entityListPath(type as Parameters<typeof entityListPath>[0])).toBe(expected);
   });
 
   it("详情路径：各类型落宿主段（event→timeline、reference→references 为宿主详情页）", () => {
-    expect(entityDetailPath("character", "char-1")).toBe("/characters/char-1");
-    expect(entityDetailPath("setting", "set-1")).toBe("/setting/set-1");
-    expect(entityDetailPath("location", "loc-1")).toBe("/locations/loc-1");
-    expect(entityDetailPath("hook", "hook-1")).toBe("/hooks/hook-1");
-    expect(entityDetailPath("event", "ev-1")).toBe("/timeline/ev-1");
-    expect(entityDetailPath("timepoint", "tp-1")).toBe("/timepoints/tp-1");
-    expect(entityDetailPath("reference", "ref-1")).toBe("/references/ref-1");
+    for (const [type, id, expected] of [["character", "char-1", "/characters/char-1"], ["setting", "set-1", "/setting/set-1"], ["location", "loc-1", "/locations/loc-1"], ["hook", "hook-1", "/hooks/hook-1"], ["event", "ev-1", "/timeline/ev-1"], ["timepoint", "tp-1", "/timepoints/tp-1"], ["reference", "ref-1", "/references/ref-1"]] as Array<[Parameters<typeof entityDetailPath>[0], string, string]>) {
+      expect(entityDetailPath(type, id)).toBe(expected);
+    }
   });
 
   it("宿主返回路径：有列表 → 列表；无列表（hook/event/timepoint）→ 富页宿主", () => {
-    expect(entityListHost("character")).toBe("/characters");
-    expect(entityListHost("setting")).toBe("/setting");
-    expect(entityListHost("location")).toBe("/locations");
-    expect(entityListHost("hook")).toBe("/hooks");
-    expect(entityListHost("event")).toBe("/timeline");
-    expect(entityListHost("timepoint")).toBe("/timeline");
+    for (const [type, expected] of [["character", "/characters"], ["setting", "/setting"], ["location", "/locations"], ["hook", "/hooks"], ["event", "/timeline"], ["timepoint", "/timeline"]] as Array<[Parameters<typeof entityListHost>[0], string]>) {
+      expect(entityListHost(type)).toBe(expected);
+    }
   });
 });
 
@@ -930,52 +834,29 @@ describe("快捷键清单", () => {
 });
 
 describe("enterBehavior（标签行内回车行为决策——M1「输入后回车添加下一项」）", () => {
-  it("非末行：不追加，聚焦下一行", () => {
-    expect(enterBehavior(["a", "b", "c"], 0)).toEqual({ append: false, focusIndex: 1 });
-    expect(enterBehavior(["a", "b", "c"], 1)).toEqual({ append: false, focusIndex: 2 });
-  });
-
-  it("末行且当前值非空：追加空行并聚焦新行", () => {
-    expect(enterBehavior(["a", "b"], 1)).toEqual({ append: true, focusIndex: 2 });
-    expect(enterBehavior(["规则一"], 0)).toEqual({ append: true, focusIndex: 1 });
-    expect(enterBehavior(["a", "   "], 1)).toBeNull();
-  });
-
-  it("末行且当前值为空：无操作（防空行跑马灯）", () => {
-    expect(enterBehavior(["a", ""], 1)).toBeNull();
-    expect(enterBehavior([""], 0)).toBeNull();
-  });
-
-  it("边界防御：下标越界 / 空数组 → null", () => {
-    expect(enterBehavior([], 0)).toBeNull();
-    expect(enterBehavior(["a"], -1)).toBeNull();
-    expect(enterBehavior(["a"], 2)).toBeNull();
+  it.each<[string, Array<[string[], number, { append: boolean; focusIndex: number } | null]>]>([
+    ["非末行：不追加，聚焦下一行", [[["a", "b", "c"], 0, { append: false, focusIndex: 1 }], [["a", "b", "c"], 1, { append: false, focusIndex: 2 }]]],
+    ["末行且当前值非空：追加空行并聚焦新行", [[["a", "b"], 1, { append: true, focusIndex: 2 }], [["规则一"], 0, { append: true, focusIndex: 1 }], [["a", "   "], 1, null]]],
+    ["末行且当前值为空：无操作（防空行跑马灯）", [[["a", ""], 1, null], [[""], 0, null]]],
+    ["边界防御：下标越界 / 空数组 → null", [[[], 0, null], [["a"], -1, null], [["a"], 2, null]]],
+  ])("%s", (_title, cases) => {
+    for (const [values, index, expected] of cases) expect(enterBehavior(values, index)).toEqual(expected);
   });
 });
 
 describe("moveArrayItem（拖拽排序数组移动——M3）", () => {
-  it("向后移：0 → 2", () => {
-    expect(moveArrayItem(["a", "b", "c", "d"], 0, 2)).toEqual(["b", "c", "a", "d"]);
-  });
-
-  it("向前移：3 → 1", () => {
-    expect(moveArrayItem(["a", "b", "c", "d"], 3, 1)).toEqual(["a", "d", "b", "c"]);
-  });
-
-  it("原地放下（from === to）：顺序不变，返回副本", () => {
-    const src = ["规则一", "规则二"];
-    expect(moveArrayItem(src, 1, 1)).toEqual(src);
-    expect(moveArrayItem(src, 1, 1)).not.toBe(src);
-  });
-
-  it("下标越界：防御返回副本不抛错", () => {
-    expect(moveArrayItem(["a"], -1, 0)).toEqual(["a"]);
-    expect(moveArrayItem(["a"], 0, 5)).toEqual(["a"]);
-    expect(moveArrayItem([], 0, 0)).toEqual([]);
-  });
-
-  it("单元素：原地放下不变", () => {
-    expect(moveArrayItem(["x"], 0, 0)).toEqual(["x"]);
+  it.each<[string, Array<[string[], number, number, string[]]>]>([
+    ["向后移：0 → 2", [[["a", "b", "c", "d"], 0, 2, ["b", "c", "a", "d"]]]],
+    ["向前移：3 → 1", [[["a", "b", "c", "d"], 3, 1, ["a", "d", "b", "c"]]]],
+    ["原地放下（from === to）：顺序不变，返回副本", [[["规则一", "规则二"], 1, 1, ["规则一", "规则二"]]]],
+    ["下标越界：防御返回副本不抛错", [[["a"], -1, 0, ["a"]], [["a"], 0, 5, ["a"]], [[], 0, 0, []]]],
+    ["单元素：原地放下不变", [[["x"], 0, 0, ["x"]]]],
+  ])("%s", (_title, cases) => {
+    for (const [src, from, to, expected] of cases) {
+      const moved = moveArrayItem(src, from, to);
+      expect(moved).toEqual(expected);
+      if (from === to && src.length === 2) expect(moved).not.toBe(src);
+    }
   });
 });
 
@@ -1061,17 +942,12 @@ describe("collapseDiff · 未变段折叠", () => {
 });
 
 describe("restoreEntityToast（还原实体 toast 文案，计数 0 省略）", () => {
-  it("关系与变更记录均为 0 → 仅「已还原」", () => {
-    expect(restoreEntityToast(0, 0)).toBe("已还原");
-  });
-
-  it("单侧计数 → 只含对应部分", () => {
-    expect(restoreEntityToast(3, 0)).toBe("已还原，连带恢复 3 条关系");
-    expect(restoreEntityToast(0, 2)).toBe("已还原，连带恢复 2 条变更记录");
-  });
-
-  it("双侧计数 → 顿号连接", () => {
-    expect(restoreEntityToast(3, 2)).toBe("已还原，连带恢复 3 条关系、2 条变更记录");
+  it.each<[string, Array<[number, number, string]>]>([
+    ["关系与变更记录均为 0 → 仅「已还原」", [[0, 0, "已还原"]]],
+    ["单侧计数 → 只含对应部分", [[3, 0, "已还原，连带恢复 3 条关系"], [0, 2, "已还原，连带恢复 2 条变更记录"]]],
+    ["双侧计数 → 顿号连接", [[3, 2, "已还原，连带恢复 3 条关系、2 条变更记录"]]],
+  ])("%s", (_title, cases) => {
+    for (const [relations, deltas, expected] of cases) expect(restoreEntityToast(relations, deltas)).toBe(expected);
   });
 });
 
@@ -1086,15 +962,11 @@ describe("restoreNodeToast（还原节点 toast 文案，子节点 0 省略）",
 });
 
 describe("parseAncestorId（409 OUTLINE_ANCESTOR_DELETED message → 祖先 id）", () => {
-  it("服务端标准格式 → 提取 id（卷/章/场前缀均可）", () => {
-    expect(parseAncestorId("存在软删祖先 ch-3，请先还原祖先再还原本节点")).toBe("ch-3");
-    expect(parseAncestorId("存在软删祖先 vol-1，请先还原祖先再还原本节点")).toBe("vol-1");
-    expect(parseAncestorId("存在软删祖先 sc-42，请先还原祖先再还原本节点")).toBe("sc-42");
-  });
-
-  it("格式变化（解析失败）→ null（页面降级为纯提示无快捷按钮）", () => {
-    expect(parseAncestorId("上级节点已在回收站")).toBeNull();
-    expect(parseAncestorId("")).toBeNull();
+  it.each<[string, Array<[string, string | null]>]>([
+    ["服务端标准格式 → 提取 id（卷/章/场前缀均可）", [["存在软删祖先 ch-3，请先还原祖先再还原本节点", "ch-3"], ["存在软删祖先 vol-1，请先还原祖先再还原本节点", "vol-1"], ["存在软删祖先 sc-42，请先还原祖先再还原本节点", "sc-42"]]],
+    ["格式变化（解析失败）→ null（页面降级为纯提示无快捷按钮）", [["上级节点已在回收站", null], ["", null]]],
+  ])("%s", (_title, cases) => {
+    for (const [input, expected] of cases) expect(parseAncestorId(input)).toBe(expected);
   });
 });
 
@@ -1123,10 +995,14 @@ describe("刷新节流", () => {
 
   it("窗口内 → 不刷新（含窗口前一毫秒）；恰到窗口 → 刷新", () => {
     const last = 10_000;
-    expect(shouldRefreshProgress(last, last)).toBe(false);
-    expect(shouldRefreshProgress(last, last + WRITING_PROGRESS_REFRESH_MS - 1)).toBe(false);
-    expect(shouldRefreshProgress(last, last + WRITING_PROGRESS_REFRESH_MS)).toBe(true);
-    expect(shouldRefreshProgress(last, last + WRITING_PROGRESS_REFRESH_MS * 3)).toBe(true);
+    for (const [now, expected] of [
+      [last, false],
+      [last + WRITING_PROGRESS_REFRESH_MS - 1, false],
+      [last + WRITING_PROGRESS_REFRESH_MS, true],
+      [last + WRITING_PROGRESS_REFRESH_MS * 3, true],
+    ] as Array<[number, boolean]>) {
+      expect(shouldRefreshProgress(last, now)).toBe(expected);
+    }
   });
 
   it("时钟回拨（now 早于上次）按窗口内处理", () => {
@@ -1220,21 +1096,17 @@ describe("formatRate", () => {
   });
 
   it("窗口 = 阈值即可算，四舍五入 + 千分位", () => {
-    expect(formatRate(10, MIN_RATE_WINDOW_MS)).toBe("7,200");
-    expect(formatRate(1_234, 3_600_000)).toBe("1,234");
-    expect(formatRate(0, 60_000)).toBe("0");
+    for (const [chars, ms, expected] of [[10, MIN_RATE_WINDOW_MS, "7,200"], [1_234, 3_600_000, "1,234"], [0, 60_000, "0"]] as Array<[number, number, string]>) {
+      expect(formatRate(chars, ms)).toBe(expected);
+    }
   });
 });
 
 describe("formatDuration", () => {
-  it("HH:MM:SS", () => {
-    expect(formatDuration(0)).toBe("00:00:00");
-    expect(formatDuration(61_000)).toBe("00:01:01");
-    expect(formatDuration(3_661_000)).toBe("01:01:01");
-    expect(formatDuration(100 * 3_600_000)).toBe("100:00:00");
-  });
-
-  it("负数按 0（时钟回拨不出现负时长）", () => {
-    expect(formatDuration(-5_000)).toBe("00:00:00");
+  it.each<[string, Array<[number, string]>]>([
+    ["HH:MM:SS", [[0, "00:00:00"], [61_000, "00:01:01"], [3_661_000, "01:01:01"], [100 * 3_600_000, "100:00:00"]]],
+    ["负数按 0（时钟回拨不出现负时长）", [[-5_000, "00:00:00"]]],
+  ])("%s", (_title, cases) => {
+    for (const [ms, expected] of cases) expect(formatDuration(ms)).toBe(expected);
   });
 });

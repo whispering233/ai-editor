@@ -97,30 +97,15 @@ describe("dialogRelationTypeOptions（双端端点收窄）", () => {
 });
 
 describe("relationEndpointError（提交 guard）", () => {
-  it("非法组合 → 中文文案（中文类型名 + 双端标签）", () => {
-    expect(relationEndpointError("ally", { type: "location" }, { type: "character" })).toBe(
-      "「盟友」不能用于 地点 → 人物",
-    );
-  });
-
-  it("合法组合 / 自定义类型 → null", () => {
-    expect(relationEndpointError("ally", { type: "character" }, { type: "character" })).toBeNull();
-    expect(relationEndpointError("宿敌", { type: "location" }, { type: "character" })).toBeNull();
-    expect(
-      relationEndpointError("plants", { type: "outline_node", nodeType: "chapter" }, { type: "hook" }),
-    ).toBeNull();
-  });
-
-  it("层级未知的节点源 + 伏笔三类 → 拦下（fail-closed，与下拉同口径）", () => {
-    expect(relationEndpointError("plants", { type: "outline_node" }, { type: "hook" })).toBe(
-      "「埋设」不能用于 大纲节点 → 伏笔",
-    );
-  });
-
-  it("occurs_at 自由输入（大纲节点 → 地点）→ 拦下（mount 组不进对话框）", () => {
-    expect(relationEndpointError("occurs_at", { type: "outline_node" }, { type: "location" })).toBe(
-      "「发生于」不能用于 大纲节点 → 地点",
-    );
+  it.each<[string, string, { type: "location" | "character" | "outline_node"; nodeType?: "chapter" | "volume" | "scene" }, { type: "character" | "hook" | "location" }, string | null]>([
+    ["非法组合 → 中文文案（中文类型名 + 双端标签）", "ally", { type: "location" }, { type: "character" }, "「盟友」不能用于 地点 → 人物"],
+    ["合法组合 / 自定义类型 → null", "ally", { type: "character" }, { type: "character" }, null],
+    ["合法组合 / 自定义类型 → null", "宿敌", { type: "location" }, { type: "character" }, null],
+    ["合法组合 / 自定义类型 → null", "plants", { type: "outline_node", nodeType: "chapter" }, { type: "hook" }, null],
+    ["层级未知的节点源 + 伏笔三类 → 拦下（fail-closed，与下拉同口径）", "plants", { type: "outline_node" }, { type: "hook" }, "「埋设」不能用于 大纲节点 → 伏笔"],
+    ["occurs_at 自由输入（大纲节点 → 地点）→ 拦下（mount 组不进对话框）", "occurs_at", { type: "outline_node" }, { type: "location" }, "「发生于」不能用于 大纲节点 → 地点"],
+  ])("%s", (_title, type, from, to, expected) => {
+    expect(relationEndpointError(type, from as Parameters<typeof relationEndpointError>[1], to as Parameters<typeof relationEndpointError>[2])).toBe(expected);
   });
 });
 
