@@ -21,13 +21,13 @@ InkOS 按 sessionKind 切换工具集（chat/play/write 各有不同工具），
 | **自动** | 直接执行，结果返回 LLM | 无感 |
 | **提案确认** | 展示提案卡片，用户审阅后确认/拒绝修改后再执行 | 弹窗卡片 |
 
-（2026-08 修订：原「二次确认」级无任何工具挂靠，删除。删除操作由提案确认 + 回收站软删兜底覆盖——软删可还原、提案确认，用户始终是最终决策者。）
+（原「二次确认」级无任何工具挂靠，删除。删除操作由提案确认 + 回收站软删兜底覆盖——软删可还原、提案确认，用户始终是最终决策者。）
 
-**按工作区类型收窄（2026-10）**：工具定义带 `scope`（`"novel"` / `"practice"` / `"common"`），装配 AgentSession 时**按当前工作区 `kind` 过滤**——小说工作区注册小说工具与提案工具，练习工作区只注册它的**四个只读工具 + 三个写 AI 自己产出的工具**（点评卡 / 题目；工具面无写稿工具）。这是**结构性边界**（靠注册过滤，不靠提示词）：非小说工作区里 `get_outline` / `propose_*` 一类**根本不存在**。
+**按工作区类型收窄**：工具定义带 `scope`（`"novel"` / `"practice"` / `"common"`），装配 AgentSession 时**按当前工作区 `kind` 过滤**——小说工作区注册小说工具与提案工具，练习工作区只注册它的**四个只读工具 + 三个写 AI 自己产出的工具**（点评卡 / 题目；工具面无写稿工具）。这是**结构性边界**（靠注册过滤，不靠提示词）：非小说工作区里 `get_outline` / `propose_*` 一类**根本不存在**。
 
-**按会话用途收窄（2026-11）**：`scope` 只分工作区**类型**（`kind`）。同一本小说里还有第二种会话——**剧情推演**，它的工具面另由 `toolContext.deduction` 是否存在决定（判据只有这一个）：推演会话**只注册自动权限工具**，标了 `deductionExclusive` 的提交工具**只在推演会话里存在**；普通聊天会话里它根本不存在。
+**按会话用途收窄**：`scope` 只分工作区**类型**（`kind`）。同一本小说里还有第二种会话——**剧情推演**，它的工具面另由 `toolContext.deduction` 是否存在决定（判据只有这一个）：推演会话**只注册自动权限工具**，标了 `deductionExclusive` 的提交工具**只在推演会话里存在**；普通聊天会话里它根本不存在。
 
-**批注审稿的门控（2026-12）**：`submit_annotations` 只在**本轮带 `context.annotation_review`** 时注册（判据 = `toolContext.annotationReview !== undefined`，同推演的单字段范式）。同一会话的追问轮不带该 context ⇒ 工具不存在，追问是纯讨论。**不新增 `ToolScope` 值**（scope 仍三值），也不靠提示词要求「不要随便写批注」。**归组**：`TOOL_NAMES` 新增独立组 `ANNOTATION_TOOLS = ["submit_annotations"]`（插在 `DEDUCTION_TOOLS` 与 `PROPOSAL_TOOLS` 之间；**不并入** `DEDUCTION_TOOLS`——那组的语义是推演会话专属，两组门控字段不同）；总数 63 → 64，`TOOL_NAMES` 的分族计数（自动 23 + 通用 2 + 练习 7 + 推演 1 + 提案 17 + 执行 13）需同改，且 `shared/constants/tool.ts` 的分组断言测试必须同步。
+**批注审稿的门控**：`submit_annotations` 只在**本轮带 `context.annotation_review`** 时注册（判据 = `toolContext.annotationReview !== undefined`，同推演的单字段范式）。同一会话的追问轮不带该 context ⇒ 工具不存在，追问是纯讨论。**不新增 `ToolScope` 值**（scope 仍三值），也不靠提示词要求「不要随便写批注」。**归组**：`TOOL_NAMES` 新增独立组 `ANNOTATION_TOOLS = ["submit_annotations"]`（插在 `DEDUCTION_TOOLS` 与 `PROPOSAL_TOOLS` 之间；**不并入** `DEDUCTION_TOOLS`——那组的语义是推演会话专属，两组门控字段不同）；总数 63 → 64，`TOOL_NAMES` 的分族计数（自动 23 + 通用 2 + 练习 7 + 推演 1 + 提案 17 + 执行 13）需同改，且 `shared/constants/tool.ts` 的分组断言测试必须同步。
 
 ## 工具目录
 
@@ -59,7 +59,7 @@ AI 不可以：
   ❌ 直接写入或修改数据
   ❌ 直接删除任何内容
   ❌ 调用执行类工具
-  ❌ **直接**写入或改写任何文档（2026-09：工具面上**不存在任何直接写文档的工具**）
+  ❌ **直接**写入或改写任何文档（工具面上**不存在任何直接写文档的工具**）
       —— 边界是**非对称**的：章正文只能读（get_chapter_text），不存在任何写正文的工具；
       参考资料可由 propose_create_reference **提案新建**（正文 = 纯文本摘录，用户确认后由服务端
       按行拆块写入 document_records），但**已有参考资料的正文不可改**（无任何编辑类提案工具）——

@@ -22,18 +22,18 @@
 //                  // **含正文与参考资料**（document_records）与全部结构化数据
 //   AGENTS.md      // 项目规则（**可选**：文件存在才在包内；不存在则无此条目）
 //   prompts.json   // 书级内核提示词覆盖（**可选**：同上）
-// （2026-09：不再有 references/** 条目——参考资料正文已进 data.db；**也不再含 `sessions/**`**
+// （不再有 references/** 条目——参考资料正文已进 data.db；**也不再含 `sessions/**`**
 //   ——会话是纯本地目录，不进任何 zip。包内条目数 = 3–5：两个可选项目文件都在时为 5）
 ```
 
-> **`Content-Disposition` 统一出口（2026-12 起）**：新增 / 触碰的下载端点一律经 shared `attachmentDisposition(fileName, asciiFallback)` 生成（2026-12 新增该函数，存量五处手拼随之收敛；RFC 5987 的 `filename*` 必须额外转义 `'` `(` `)` `*`——`encodeURIComponent` 不转义它们，而书名里合法会出现）。**不得**在各路由手拼头；客户端解析器只是宽容，不代表头合法。
+> **`Content-Disposition` 统一出口**：新增 / 触碰的下载端点一律经 shared `attachmentDisposition(fileName, asciiFallback)` 生成（该函数，存量五处手拼随之收敛；RFC 5987 的 `filename*` 必须额外转义 `'` `(` `)` `*`——`encodeURIComponent` 不转义它们，而书名里合法会出现）。**不得**在各路由手拼头；客户端解析器只是宽容，不代表头合法。
 
 **语义**：
 - 导出**当前打开项目**（无项目 → 409 `NO_PROJECT_OPEN`，与 `/config` 一致）。
 - zip 天然不含 DeepSeek key（key 存 pi 配置目录的 `auth.json`，不入项目文件；目录口径见 `../design/config.md`）。
 - 三文件缺失任一 → 500 `INTERNAL_ERROR`（打开的项目三文件必然齐全，缺失即损坏，不导出半成品包）。
 - 包内条目 = 三文件 + **可选**项目文件（`AGENTS.md` 项目规则 / `prompts.json` 书级提示词，均存在才含；旧包无这些条目照常可导入）。
-- **`sessions/` 目录不在包内**（2026-09）：会话是纯本地目录，不进导出 zip（也不进备份/云端）——导出包只剩三文件（+ 可选项目文件）；正文与参考资料随 `data.db` 走，无额外目录。
+- **`sessions/` 目录不在包内**：会话是纯本地目录，不进导出 zip（也不进备份/云端）——导出包只剩三文件（+ 可选项目文件）；正文与参考资料随 `data.db` 走，无额外目录。
 
 ### GET /api/v1/project/export-novel
 
@@ -82,7 +82,7 @@ from_chapter_id?: string;  // 章区间起点（含）：须是**可见章**；�
 - **产物不可再导入**：`POST /project/import` 只认 `/project/export` 的三文件 + 可选项目文件包。
 - 客户端落盘 = 与 `/project/export` 同一条 `<a download>` 管道（默认下载目录；**zip 内才是目录树**，不解压不是磁盘目录树）。
 
-**章区间范围（2026-12，四条正文出口共用 md / TXT / EPUB / DOCX）**：
+**章区间范围（四条正文出口共用 md / TXT / EPUB / DOCX）**：
 
 - 过滤只发生在**导出取数层**（对 `numberVisibleOutline` 的可见章序列按章序切片，唯一实现 = shared 纯函数），四个端点共用同一判据；**项目包（`/project/export`）不接受范围**（它是全量备份，不是出版面）。
 - **编号不重编**：范围内章的章号仍是**全书章号**（`第7章` 就是第 7 章），卷号同样是全书卷号——导出的是「这本书的一部分」，不是一本新书。

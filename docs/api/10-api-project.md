@@ -1,6 +1,6 @@
 # 项目管理
 
-> **项目 = 工作区**（2026-10）：创作根下的顶层单位，类型由 `project.json` 的 `kind` 决定（缺省 `novel`；`practice` = 文风仿写练习工作区，目录 `practice/`）。工作区抽象见 [`../design/00-master-design.md`](../design/00-master-design.md)；练习端点见 [120-api-practice.md](./120-api-practice.md)。
+> **项目 = 工作区**：创作根下的顶层单位，类型由 `project.json` 的 `kind` 决定（缺省 `novel`；`practice` = 文风仿写练习工作区，目录 `practice/`）。工作区抽象见 [`../design/00-master-design.md`](../design/00-master-design.md)；练习端点见 [120-api-practice.md](./120-api-practice.md)。
 >
 > 项目（书）创建/打开/关闭/书架列表/配置/项目规则文件（AGENTS.md）/导出/导入。公共约定/命名/响应结构见 [api-public.md](./api-public.md)，错误码见 [error-code.md](./error-code.md)；
 > 请求/响应 schema 单一来源：`@whispering233/ai-editor-shared` `types/api.ts`；接口索引见 [00-api-index.md](./00-api-index.md)。
@@ -33,7 +33,7 @@
 }
 ```
 
-**工作区类型语义（2026-10）**：`kind` 只影响后续能力面（工具集 / 内核提示词 / 路由守卫 / 导航）与**删除时的目录约束**（见 `/project/delete`）；create 仍只校验路径合法性（与既有行为一致），不强制 `path` 落在对应目录下。`kind` 不影响响应体。
+**工作区类型语义**：`kind` 只影响后续能力面（工具集 / 内核提示词 / 路由守卫 / 导航）与**删除时的目录约束**（见 `/project/delete`）；create 仍只校验路径合法性（与既有行为一致），不强制 `path` 落在对应目录下。`kind` 不影响响应体。
 
 ### POST /api/v1/project/open
 
@@ -59,7 +59,7 @@
 }
 ```
 
-**副作用（2026-09）**：open 成功后服务端把目标目录的绝对路径合并写入**创作根** `.ai-editor/config.json` 的 `lastProject`（原子写，保留同文件其他键）——下次启动自动打开这本书（见 `../design/build.md` §启动流程）。写入失败（只读目录等）静默，不影响 open 结果。
+**副作用**：open 成功后服务端把目标目录的绝对路径合并写入**创作根** `.ai-editor/config.json` 的 `lastProject`（原子写，保留同文件其他键）——下次启动自动打开这本书（见 `../design/build.md` §启动流程）。写入失败（只读目录等）静默，不影响 open 结果。
 
 **路径校验（create/open 通用）**：
 - 路径需规范化（`path.resolve`），拒绝相对路径逃逸与符号链接指向项目目录之外（防越权读写任意目录）。
@@ -181,10 +181,10 @@
                              //   不决定推演起点、不自动进沙盘注入；字段缺失 = []；**读侧原样返回**（磁盘事实保真）——软删/已失效 id 的过滤
                              //   发生在渲染、讨论注入、AI 工具三处（见 ../design/10-data-model.md §15）
   backupFrequencyMinutes: number | null;  // 自动备份频率（分钟；null = 关闭；缺省 10）
-  premise: string;           // **故事前提**（2026-12；project.json 的可选键 premise，缺键 / 非字符串 → ""）；
+  premise: string;           // **故事前提**（project.json 的可选键 premise，缺键 / 非字符串 → ""）；
                              //   注入 system prompt 的 preamble 段、排在 logline 之后（见 ../design/20-context.md §4），练习工作区恒 ""
-  storyConcept: string;      // **故事构思**（2026-12；project.json 的 story_concept，缺键 / 坏值 → ""）；**不进系统提示**；练习工作区恒 ""
-  logline: string;           // **一句话主线**（2026-12；project.json 的 logline，缺键 / 坏值 → ""）；注入 preamble 段、排在最前；练习工作区恒 ""
+  storyConcept: string;      // **故事构思**（project.json 的 story_concept，缺键 / 坏值 → ""）；**不进系统提示**；练习工作区恒 ""
+  logline: string;           // **一句话主线**（project.json 的 logline，缺键 / 坏值 → ""）；注入 preamble 段、排在最前；练习工作区恒 ""
   createdAt: string;         // ISO datetime
   updatedAt: string;
 }
@@ -209,12 +209,12 @@
   deduction_nodes?: string[];  // **推演边界标记**（讨论阶段；**全量替换**）：服务端去重 + 按可见章先序归一后写入；
                                //   每个 id 须**可见**（自身与祖先链均未软删）+ 是 chapter——不存在/已软删/不可见 → 400 OUTLINE_NODE_NOT_FOUND（同 current_position 口径），
                                //   非章 → 400 VALIDATION_ERROR；[] = 清空全部标记；省略 = 不动
-  premise?: string;            // **故事前提**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_PREMISE_CHARS，越界 400
+  premise?: string;            // **故事前提**：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_PREMISE_CHARS，越界 400
                                 //   （只校验不夹逼）；**仅小说工作区**——练习工作区写入（含空串）→ 400 KIND_MISMATCH
                                 //   （练习区没有「项目概览页」，也没有要注入的前提）；**值与已存不同**且命中在途对话 → 409（改前缀），值变化后释放运行时
-  story_concept?: string;       // **故事构思**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_STORY_CONCEPT_CHARS，越界 400；
+  story_concept?: string;       // **故事构思**：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_STORY_CONCEPT_CHARS，越界 400；
                                 //   **不进系统提示**，因此永不触发「在途对话 409」与运行时释放；仅小说工作区可写（同 premise）
-  logline?: string;            // **一句话主线**（2026-12）：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_LOGLINE_CHARS，越界 400；
+  logline?: string;            // **一句话主线**：整段替换，空串 = 清空；长度 ≤ shared MAX_PROJECT_LOGLINE_CHARS，越界 400；
                                 //   注入 preamble 段、排在最前——与 premise 同权：**值与已存不同**且在途 → 409，值变化后释放运行时；仅小说工作区可写
 }
 
@@ -224,7 +224,7 @@
 }
 ```
 
-**工作区类型约束（2026-10）**：`current_position` 与 `deduction_nodes` 是**小说工作区**语义——练习工作区（`kind = "practice"`）上写入这两项 → 400 `KIND_MISMATCH`（**`null` / `[]` 也算写入**：两者都是全量替换语义的显式写；读侧不特殊处理：字段仍在响应中，未写入即自然为 `null` / `[]`）；`name` / `language` / `backup_frequency_minutes` 对所有工作区通用。
+**工作区类型约束**：`current_position` 与 `deduction_nodes` 是**小说工作区**语义——练习工作区（`kind = "practice"`）上写入这两项 → 400 `KIND_MISMATCH`（**`null` / `[]` 也算写入**：两者都是全量替换语义的显式写；读侧不特殊处理：字段仍在响应中，未写入即自然为 `null` / `[]`）；`name` / `language` / `backup_frequency_minutes` 对所有工作区通用。
 
 ### GET /api/v1/project/agents
 

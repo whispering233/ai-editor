@@ -20,13 +20,13 @@ propose_delete_entity(entity_id)
   → { proposal_id, cascade_warning }
 
 propose_add_relation(source, target, type, metadata?)
-  注：type **仅预定义 17 类**（工具 schema = enum，2026-09）——自定义关系类型由作者在 UI 建立，AI 只能看到、不能创建（有意分层；语法与存储口径见 [40-api-relation.md](./40-api-relation.md)）。**端点对不在该类型的适用矩阵内 → 工具层直接失败**（不生成提案；矩阵单源 = shared `RELATION_TYPE_META[*].endpoints`，与服务端不校验的取舍见 40-api-relation.md）。`metadata` 只写 `{ label?, description? }`（归一函数与服务端同一实现，见 `../db/10-db-novel.md` 关系说明）
+  注：type **仅预定义 17 类**（工具 schema = enum）——自定义关系类型由作者在 UI 建立，AI 只能看到、不能创建（有意分层；语法与存储口径见 [40-api-relation.md](./40-api-relation.md)）。**端点对不在该类型的适用矩阵内 → 工具层直接失败**（不生成提案；矩阵单源 = shared `RELATION_TYPE_META[*].endpoints`，与服务端不校验的取舍见 40-api-relation.md）。`metadata` 只写 `{ label?, description? }`（归一函数与服务端同一实现，见 `../db/10-db-novel.md` 关系说明）
 propose_remove_relation(relation_id)
   → 同上，展示 diff
 
 propose_add_delta(node_id, target, changes)
   → { proposal_id, preview }
-  node_id **仅章**（2026-09）：卷/场景 → 工具层拒绝（与 POST /delta 同口径）；
+  node_id **仅章**：卷/场景 → 工具层拒绝（与 POST /delta 同口径）；
   changes 的 field 支持点分嵌套路径（`ability_panel.火系.等级`），嵌套路径仅标量 set/update
 
 propose_outline_node(type, title, parent_id?)
@@ -57,7 +57,7 @@ propose_resolve_hook(hook_id, node_id, description)
 propose_abandon_hook(hook_id, description)
   注：推进 / 回收 / 废弃为**复合写**——确认后一次提交「Delta 记 status + 关系插入」
      （推进插 advances、回收插 resolves、废弃只记 Delta）；plant_at_node_id 与
-     advance / resolve 的 node_id **仅章**（2026-09 章级锚点口径）
+     advance / resolve 的 node_id **仅章**（章级锚点口径）
   注：`propose_create_hook` / `propose_update_hook` 的**执行侧**复用 `create_entity` /
      `update_entity`（hook 即 type=hook 的实体，适配器在 `executor/index.ts`）
 
@@ -109,19 +109,19 @@ add_delta(node_id, target, changes)   → id
 create_outline_node(type, title, parent) → id
 move_node(node_id, parent, order)     → void
 delete_node(node_id)                  → void
-advance_hook(hook_id, node_id, description)  → id   // 复合写（2026-08 修订，🟠-7）：
-                                                     // delta_records 记 status 变化（**op=set**，2026-09 裁决 a：
+advance_hook(hook_id, node_id, description)  → id   // 复合写（🟠-7）：
+                                                     // delta_records 记 status 变化（**op=set**：
                                                      //   状态机字段为物化事实，不声明 from；from→to 叙事写在 description）
                                                      //   + relation_records 插 advances
                                                      // 一次提交，幂等（按 (node_id, hook_id, relation_type)
                                                      // 判重：重复确认或重复提案均不重复推进）
-                                                     // node_id **仅章**（2026-09）：伏笔锚点限 chapter
+                                                     // node_id **仅章**：伏笔锚点限 chapter
 resolve_hook(hook_id, node_id, description)  → id   // 复合写：delta 记 status=resolved + relation 插 resolves
-abandon_hook(hook_id, description)          → id   // 复合写：delta 记 status=abandoned（2026-08 修订）
+abandon_hook(hook_id, description)          → id   // 复合写：delta 记 status=abandoned
 reorder_timepoints(timepoint_ids)           → { reordered }  // 时间点批量重排（整组线性序，不是单条移动）
                                                      //   校验 timepoint_ids 与库内集合相等（缺/多 → 抛错），
                                                      //   事务内按新序重写 entities.sort_order 0..n-1；无 delta/无 relation
 ```
 
-> **复合写说明（2026-08 修订）**：`advance_hook` / `resolve_hook` 对应伏笔生命周期的推进/回收动作，确认后由 Tool Executor 调用，封装「delta + relation」两步写为一次提交，失败不产生半状态。
+> **复合写说明**：`advance_hook` / `resolve_hook` 对应伏笔生命周期的推进/回收动作，确认后由 Tool Executor 调用，封装「delta + relation」两步写为一次提交，失败不产生半状态。
 > 实现：幂等只查关系记录 ⇒ 关系被**手动物理删**（手动删关系不进回收站）后重复确认会再写一条 delta + relation——幂等失效但语义自洽（关系已不存在，重写即恢复；delta 记 `op=set` 的单点状态，重复写不引入陈旧 `from`）。事务内插入 delta 后**同步** `entities.data.status`（终态守卫 / 列表分组 / AI 统计都直接读它；幂等命中路径不重复同步）。

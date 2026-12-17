@@ -15,7 +15,7 @@
 
 **不变式**：桌面版启动路径**不得**依赖 `process.cwd()` 或命令行参数——macOS 下 cwd 是 `/`，双击启动没有可控参数。
 
-### 1.1 退出前的未保存内容（flush 通道，2026-11）
+### 1.1 退出前的未保存内容（flush 通道）
 
 正文只在页面自己的保存动作里落盘，而空闲自动保存（`AUTOSAVE_DELAY_MS`）窗口内的改动还没落盘 ⇒ 关窗是「最后一次落盘机会」，必须经一条通道，**不得在 `before-quit` 里抢跑 `closeServer()`**（落盘要打 HTTP，服务端得活到那时）：
 
@@ -86,7 +86,7 @@
 | 导出下载（项目 zip / 小说文档 zip / 纯文本 TXT） | **零改动**：Electron 默认弹保存对话框（只有显式调 `setSavePath` 才会静默落盘）；三条导出共用同一 `<a download>` 管道，「目录选择」未做 |
 | 不做 | 「在浏览器中打开」入口（web 能力由 CLI 形态承担）、API key 首配向导、托盘、多窗口、拖拽导入、`showDirectoryPicker`（Chromium 的 File System Access API 拿不到绝对路径，对「打开项目」无用） |
 
-### 4.1 界面缩放（整站，2026-11）
+### 4.1 界面缩放（整站）
 
 桌面版提供**整站**缩放：Electron 的 layout zoom（`webContents.setZoomFactor`）——让 layout viewport 的 CSS px 变少、DPR 变大，语义与浏览器 `Ctrl/Cmd + =/-/0` 完全一致。**不是** `transform: scale`（不参与布局、会破 ProseMirror 命中测试与画布拖拽坐标），也**不改**任何 `--writing-*` 偏好（正文视觉字号仍由写作设置四档决定，缩放只是等比放大）。**浏览器形态不做任何事**：原生页面缩放已覆盖，我们拦键反而夺走无障碍能力。
 
@@ -97,16 +97,16 @@
 | 持久化 | `<userData>/desktop.json` 的可省键 `zoom`（factor 数值；缺失 / 不在阶梯上 → `1`），每次档位变化后原子写一次；写失败只落日志、不影响本次生效 | 缩放是长期偏好不是会话瞬态；`desktop.json` 已是桌面版唯一应用级载体。**写入只有一条管道**（`writeDesktopConfig`，入参只写调用方拥有的键，省略的键由 writer 从盘上读回携带，口径见 §4.3）⇒ 换书库与启动自愈都不必手动带 `zoom`，也就不会漏带 |
 | 应用时机 | 建窗时 `show: false`；在 `did-finish-load` 里先 `setZoomFactor(zoom)`、再按需恢复窗口最大化（§4.3）、最后 `win.show()`（`did-fail-load` 也 show，避免加载失败时窗口永不出现）。缩放与 `show()` **每次加载都执行**（Chromium 每次导航都会把缩放重置）；最大化恢复只执行**一次** | 已实测（Electron 44.3.0，隐藏窗口探针）：① `loadURL` **之前**的 `setZoomFactor` 是**空操作**（读回仍 1）；② **每次导航都会把缩放重置回 100%**；③ `did-finish-load` 早于 `ready-to-show` ⇒ 「先重放再显示」用户看不到那一帧 100%。⚠ 不要写成「`loadURL` 前预热」。最大化是一次性恢复态，`did-finish-load` 在 reload / 后续导航时重复触发，用一次性标志隔开（不能只比 `isMaximized()`：用户还原后 reload 会以为自己还在最大化） | 已实测（Electron 44.3.0，隐藏窗口探针）：① `loadURL` **之前**的 `setZoomFactor` 是**空操作**（读回仍 1）；② **每次导航都会把缩放重置回 100%**（Chromium 按 host 记的缩放与渲染进程重建）；③ `did-finish-load` 早于 `ready-to-show` ⇒ 「先重放再显示」用户看不到那一帧 100%。**不要**把 `setZoomFactor` 写在 `loadURL` 前当作预热——它是死代码 |
 | 入口 | 应用菜单「视图」：`放大` / `缩小` / `实际大小 · 125%`（第三项标签带当前百分比；到端点时对应项 `enabled: false`；每次档位变化重建一次菜单） | `Menu.setApplicationMenu` 是主进程内同步调用，**零 IPC**——菜单是主进程自己的事，不走通道 |
-| 可见性（2026-11） | 三处同源：① 设置页「通用 → 界面缩放」卡常驻显示当前百分比（`aria-live="polite"` 的文本）；② 每次档位变化弹一条 toast（`界面缩放 125%`，`kind: info`，`key: "zoom"` ⇒ 连按只升级同一条、3s 自动消失）；③ 应用菜单第三项标签。**「快捷键」tab 不显示当前值**（纯说明页，见 `../ui/DESIGN-pages.md` 设置页「快捷键」区） | 原实现只有菜单标签，用快捷键改档后用户没有任何可见反馈（2026-11 用户反馈「没有一处显示缩放比例」）。toast 复用既有 `showToast(msg, kind, key)` 的同槽位升级语义，**零新组件**；不新建常驻底栏（会让全站布局让位，收益不匹配） |
-| 设置页控制（2026-11） | 「通用 → 界面缩放」卡内 `− \| N% \| +` 步进（端点置灰）+「恢复 100%」（已在 100% 时置灰）。**client 不持档位表**：`percent / atMin / atMax / atDefault` 全部由主进程给（与菜单同一份端点判定），客户端代码里不出现 `80` / `200` 字面量 | 不引第二条档位真相源（数值单源）；步进与菜单同形，零新交互词汇，误触最多跨一档。8 档 `Segmented` 被否：仓内现役最大 5 项、antd 不换行，200% 窄屏（中栏 ≈320 CSS px）会截断——恰好在最需要它的场景失效 |
-| 通道（2026-11） | 三个能力 / 三个通道：`desktop:get-zoom-state`（invoke，挂载读一次）/ `desktop:set-zoom`（invoke，只接受 `"in"` / `"out"` / `"reset"`）/ `desktop:zoom-changed`（主进程 → 渲染层推送，`applyZoom` 末尾统一发一次）。state = `{ percent, atMin, atMax, atDefault }` | 照抄 flush 那条既有样板（invoke + 主动推 + preload 返回注销函数）。**不收数字**：客户端传档位值等于把 clamp / 阶梯 / 写盘口径分叉到渲染层。⚠ 三个 handler 的注册点必须在 `await win.loadURL()` **之前**——`AppShell` 开机即订阅，晚注册会拿到 `No handler registered`（既有三条 handler 在 loadURL 之后注册，只因它们都等用户操作才会被调，不适用本条） |
+| 可见性 | 三处同源：① 设置页「通用 → 界面缩放」卡常驻显示当前百分比（`aria-live="polite"` 的文本）；② 每次档位变化弹一条 toast（`界面缩放 125%`，`kind: info`，`key: "zoom"` ⇒ 连按只升级同一条、3s 自动消失）；③ 应用菜单第三项标签。**「快捷键」tab 不显示当前值**（纯说明页，见 `../ui/DESIGN-pages.md` 设置页「快捷键」区） | 原实现只有菜单标签，用快捷键改档后用户没有任何可见反馈（用户反馈「没有一处显示缩放比例」）。toast 复用既有 `showToast(msg, kind, key)` 的同槽位升级语义，**零新组件**；不新建常驻底栏（会让全站布局让位，收益不匹配） |
+| 设置页控制 | 「通用 → 界面缩放」卡内 `− \| N% \| +` 步进（端点置灰）+「恢复 100%」（已在 100% 时置灰）。**client 不持档位表**：`percent / atMin / atMax / atDefault` 全部由主进程给（与菜单同一份端点判定），客户端代码里不出现 `80` / `200` 字面量 | 不引第二条档位真相源（数值单源）；步进与菜单同形，零新交互词汇，误触最多跨一档。8 档 `Segmented` 被否：仓内现役最大 5 项、antd 不换行，200% 窄屏（中栏 ≈320 CSS px）会截断——恰好在最需要它的场景失效 |
+| 通道 | 三个能力 / 三个通道：`desktop:get-zoom-state`（invoke，挂载读一次）/ `desktop:set-zoom`（invoke，只接受 `"in"` / `"out"` / `"reset"`）/ `desktop:zoom-changed`（主进程 → 渲染层推送，`applyZoom` 末尾统一发一次）。state = `{ percent, atMin, atMax, atDefault }` | 照抄 flush 那条既有样板（invoke + 主动推 + preload 返回注销函数）。**不收数字**：客户端传档位值等于把 clamp / 阶梯 / 写盘口径分叉到渲染层。⚠ 三个 handler 的注册点必须在 `await win.loadURL()` **之前**——`AppShell` 开机即订阅，晚注册会拿到 `No handler registered`（既有三条 handler 在 loadURL 之后注册，只因它们都等用户操作才会被调，不适用本条） |
 | 与其它缩放面的关系 | 正文走写作设置四档（`--writing-font-size`）、画布走 xyflow 0.25–2 视口缩放（`CANVAS_MIN_ZOOM` / `CANVAS_MAX_ZOOM`）；**画布 LOD 阈值不随界面缩放改变**（`canvasLodLevel` 只读视口 zoom） | 三个缩放对象各有自己的键位、载体与语义，不互相解释；界面缩放不参与任何布局计算 |
 
 **已知后果（有意，非缺陷）**：桌面断点 = `matchMedia("min-width: 1024px")`。默认窗口 1280px 下 125% 恰好 1024（仍桌形态），**150% 起 CSS 宽度 853 < 1024 ⇒ 三栏翻成窄屏抽屉形态**——与浏览器里按 `Ctrl+=` 的结果完全一致；窄屏形态本身全功能（抽屉 + 返回条已真机验证），不接受用「布局不许变」换掉 200% 可访问性。
 
 **不做**（有意）：浏览器形态拦键（原生页面缩放已覆盖）、随界面缩放调整画布 LOD、「快捷键」tab 显示当前比例（它是纯说明页）、常驻底栏百分比（见上表「可见性」的理由）。
 
-### 4.2 「关于」与版本更新说明（2026-11）
+### 4.2 「关于」与版本更新说明
 
 > 实现：`CHANGELOG.md` 的 `version` 一律**裸 semver**（头写 `## [vX.Y.Z]`，而 `app.getVersion()` 与 updater 的 `info.version` 是 `X.Y.Z`）——只有展示与 Release URL 才补 `v`；缺 `### Highlights` 的版本保留并给空数组（界面显示占位，不做硬门禁）；切段只用 `## [`，段头缺失的坏样本按上一段处理、不报错。
 
@@ -126,7 +126,7 @@
 
 **首日内容（交付时的必做事）**：上线那个版本必须把 `CHANGELOG.md` 里**最近 `ABOUT_RELEASE_NOTE_LIMIT` 个已发布版本**的 `### Highlights` 补齐（补写历史段只改仓库内文本，不会回头改已发布的 GitHub Release 正文）——否则关于页首屏是「1 段要点 + N−1 段占位」，把「最近更新」这段的收益归零。之后的纪律由 `CHANGELOG.md` 头部承担（每版必写）。
 
-### 4.3 窗口几何记忆（2026-12）
+### 4.3 窗口几何记忆
 
 > 实现：`before-quit` 在系统关机 / 重启时**不发**，故 `blur` 与关窗前各补写一次几何；关窗补写挂在**独立**的 `close` 监听上（flush 通道那个在「服务端已关闭」与用户「留在这里」两处会提前返回）。越界兜底按「完全落屏内 → 夹宽高再夹位置 / 跨屏或溢出 → 只要求可见交集 ≥ 抓取下限 / 交集不足 → 主屏居中 + 默认尺寸」三支——双屏拉通是正常用法，一律夹进单屏会把窗口越改越小。
 
@@ -163,7 +163,7 @@
   - **`--legacy` 已不需要（pnpm 12 起）**：pnpm 11 默认拒结非 injected workspace 的 deploy（`ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE`），12.2+ 的默认实现把链接的 workspace 依赖改写成 `file:` 写入专用 deploy lockfile——升级后 `pack.mjs` 已去担此 flag，且打包产物经实测可用（窗口 + preload + 建库全通）。若将来被要求降回 pnpm 11，需重新加回。
   - **`electron-builder` 需显式 `linux.executableName`（实测）**：应用目录 package.json 的 name 带 scope（`@whispering233/...`）→ 推导出的可执行名含 `@`，AppImage 工具链拒收（仅允许字母/数字/`-`/`_`/`.`/空格）。另需 `npmRebuild: false`（N-API 模块无需针对 Electron 重编译）。
 - **原生模块**：`asarUnpack` 放 `**/*.node`。better-sqlite3 v13 是 N-API（`NAPI_VERSION=10`）+ 预编译 8 平台 `.node`，在 Electron 44.3.0（内置 Node 24.18.1）**免 rebuild 直接可用**——已实测（dev 态与打包态各建库一次）。
-- **平台矩阵（2026-09 定）**：**本地只打 Linux 包测试**（`pnpm desktop:dist` → AppImage）；**Windows 包由 CI 出**（nsis，唯一的自动出包平台）；macOS（dmg）暂不做——无 mac 环境可验。将来有真实用户需求再恢复三平台 matrix（`desktop.yml` 里两个平台项已注释保留）。Windows 本地交叉构建需 Wine（electron-builder 官方口径），本仓不往开发机装该依赖。
+- **平台矩阵**：**本地只打 Linux 包测试**（`pnpm desktop:dist` → AppImage）；**Windows 包由 CI 出**（nsis，唯一的自动出包平台）；macOS（dmg）暂不做——无 mac 环境可验。将来有真实用户需求再恢复三平台 matrix（`desktop.yml` 里两个平台项已注释保留）。Windows 本地交叉构建需 Wine（electron-builder 官方口径），本仓不往开发机装该依赖。
 - **签名**：首版不做（macOS 首次需右键打开、Windows 有 SmartScreen 提示，README 写明）。触发条件 = 用户量起来或 SmartScreen 提示成为反馈主题（**不再是「上自动更新」**——Windows 更新已在未签名下跑通，信任锚与安全边界见 §5.2）。
 - **自动更新**：**Windows 安装态已启用**（electron-updater 6.8.9 + GitHub Releases；macOS 仍受签名阻塞）——时机/反馈/安装口径与安全边界见 §5.2。
 - **CI**：`.github/workflows/desktop.yml`，与 `publish.yml` 同触发（push `v*` tag），**只跑 windows-latest**，产物挂到该 tag 的 GitHub Release（并额外上传 CI artifact 供本地下载验）。发布纪律见 `build.md`。
@@ -181,7 +181,7 @@
 
 **不变式**：`customUnInstall` 开头必须以 `${isUpdated}`（升级内部调用）或 `${Silent}`（脚本化静默卸载）直接 `Return`——不弹框、不删用户数据、**也不清安装器缓存**（升级时 `%LOCALAPPDATA%\<name>-updater\pending\` 里正躺着正在执行的待装包，且新安装会自己刷新缓存；缓存清理只属用户主动卸载）。`${isUpdated}` 由 `NsisScriptGenerator.flags(["updated", …])` 生成（查命令行里的 `--updated`），上游自己的数据清理也是用 `${ifNot} ${isUpdated}` 护住的（`uninstaller.nsh`）。
 
-**过渡注意（历史，已过去）**：v0.0.44 及更早的卸载器没有这层守卫，所以从那些版本升级时会弹一次清除数据框（旧卸载器已在用户机器上、**无法远程修补**）；自 v0.0.45 起不再弹。真机已验证（2026-09-16：v0.0.46 → v0.0.47 升级全程无该框）。
+**过渡注意（历史，已过去）**：v0.0.44 及更早的卸载器没有这层守卫，所以从那些版本升级时会弹一次清除数据框（旧卸载器已在用户机器上、**无法远程修补**）；自 v0.0.45 起不再弹。真机已验证（v0.0.46 → v0.0.47 升级全程无该框）。
 
 macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；将来若需跨平台的「清除数据」，应做成应用内入口（设置页）。
 
@@ -210,7 +210,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 **发布侧前置**：每个 Release 必须同时挂 `AI-Editor-<v>-win-x64.exe` + `latest.yml` + `<同名>.exe.blockmap`。**资产名不得含空格**——自动更新要求「磁盘文件名 = 上传后的资产名 = `latest.yml` 里的 `url`」**逐字一致**：GitHub 上传会把空格换成**点**（v0.0.43 实测资产名 = `AI.Editor-0.0.43-win-x64.exe`），而 electron-builder 写进 `latest.yml` 的是把空格换成**短横**的名字，更新器又按 yml 的 `url` 直拼 `/releases/download/<tag>/<名>`（`GitHubProvider.resolveFiles`，**不做资产清单回退**）⇒ 差一个字符就 404、更新全断。因此 `win.artifactName` / `linux.artifactName` / `mac.artifactName` 固定为无空格的 `AI-Editor-…`（macOS 暂不出包，但配置不得留空格——恢复出包时不用再修）。**缺 `latest.yml` ⇒ 所有旧版的检查更新直接失败**（`ERR_UPDATER_CHANNEL_FILE_NOT_FOUND`）；缺 blockmap 只影响带宽。electron-builder 只负责产出这三样与包内 `resources/app-update.yml`（`electron-builder.yml` 的 `publish` 段是这两份元数据的前提），**上传唯一路径仍是 `softprops/action-gh-release`**，`pack.mjs` 显式传 `--publish never` 防两条上传路径打架（CI 也没有 GH_TOKEN 可交给 electron-builder）。完整发布纪律见 `build.md`。
 
-**验证状态（真机，2026-09-16/17）**：连续五跳升级全部成功——v0.0.44→0.0.45（差分 2%）、v0.0.44→0.0.46（1%）、v0.0.46→影子 0.0.47（同载荷，验「无清除数据框」与单框逻辑）、v0.0.46→0.0.47（1%）、v0.0.47→0.0.48（2%，98 个变更块 / 2,115 KB of 132,598 KB）。共同结论：差分下载真的生效（不是全量）、`--updated,/S,--force-run` 静默安装成功、应用自动拉起、版本号确实变化（日志 `Update for version 0.0.48 is not available`）、v0.0.45 起全程无清除数据框；下载时旧缓存 sha512 不匹配会自愈（`Directory for cached update will be cleaned`）。**代码新旧的可靠指纹**：旧代码会打 `disableWebInstaller is set to false …`，v0.0.45+ 不应出现。未专门观测：安装时是否弹 UAC、对话框 Esc/Enter 语义（真机顺手验，见 `build.md`「只能人工验的清单」）。
+**验证状态（真机）**：连续五跳升级全部成功——v0.0.44→0.0.45（差分 2%）、v0.0.44→0.0.46（1%）、v0.0.46→影子 0.0.47（同载荷，验「无清除数据框」与单框逻辑）、v0.0.46→0.0.47（1%）、v0.0.47→0.0.48（2%，98 个变更块 / 2,115 KB of 132,598 KB）。共同结论：差分下载真的生效（不是全量）、`--updated,/S,--force-run` 静默安装成功、应用自动拉起、版本号确实变化（日志 `Update for version 0.0.48 is not available`）、v0.0.45 起全程无清除数据框；下载时旧缓存 sha512 不匹配会自愈（`Directory for cached update will be cleaned`）。**代码新旧的可靠指纹**：旧代码会打 `disableWebInstaller is set to false …`，v0.0.45+ 不应出现。未专门观测：安装时是否弹 UAC、对话框 Esc/Enter 语义（真机顺手验，见 `build.md`「只能人工验的清单」）。
 
 **差分 base 的位置**：`%LOCALAPPDATA%\ai-editor-desktop-updater\installer.exe`（安装器安装时写出的自身副本）。卸载会清掉它（§5.1）⇒ 卸载后重装的第一次更新回退全量下载，无功能影响。⚠ **差分失败会自动回退全量**（日志形如 `Cannot download differentially, fallback to full download: sha512 checksum mismatch`）——这是上游的设计回退，不是故障；根因是 base 与当前已装版本不一致（中间做过同版本重装 / 卸载清了缓存 / 影子实验）。诊断差分是否真的生效：看 `To download: … KB (N%)` 的比例与 `File has … changed blocks`。
 
@@ -218,15 +218,15 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 **不做**（有意）：设置页内嵌更新面板（要扩 `DesktopBridge` + client UI）、**更新后首次启动自动弹 What's new**（要新增本地「已见版本」状态，与 §4.2 的「最近 N 版」列表重叠）、灰度 staging、macOS/Linux 自动更新、静默自动安装。**触发重评**：内嵌面板 = 用户反馈找不到检查入口或要看下载进度；灰度 = 需要先给部分人验版本（⚠ 届时 beta 版 Release **必须勾 prerelease**，否则 `/releases/latest` 会把 beta 推给所有正式用户）；macOS/Linux 自动更新 = 相应平台恢复出包（macOS 另需签名与公证，是 electron-updater 的硬前置）；静默自动安装 = 不做。
 
-### 5.3 应用图标（2026-09 起有品牌图标）
+### 5.3 应用图标
 
 **单源 = `packages/client/public/brand-icon.svg`**（与 favicon 同一个文件——有意不复制第二份：图标迭代时两处必须一致，双份必然漂移）。它由 client 侧服务，桌面侧在 `electron-builder.yml` 的 `linux` / `win` / `mac` **三段里各写一行** `icon: "../client/public/brand-icon.svg"`；`resolveIcon` 的查找根包含 `projectDir`（= `packages/desktop`，`pack.mjs` 就是在该目录调 electron-builder），因此该相对路径可解析。
 
 （顶层 `icon` 也可用——`PlatformSpecificBuildOptions` 里有 `readonly icon?: string | null`，`Configuration` 继承它，`config.icon` 确实是 Linux 取值链的末位；本仓选按平台写只是为了三平台意图一目了然，不代表顶层写法无效。）
 
-**转换是自动的**：Windows → `icon.ico`、macOS → `icon.icns`、Linux → **SVG 直接进 scalable 目录**（`app-builder-lib/out/util/iconConverter.js` 的 `doConvertIcon` 对 `set` 格式的 `.svg` 有直通分支，不栅格化）。实测（2026-09，AppImage）：包内只有 `usr/share/icons/hicolor/scalable/apps/ai-editor.svg`（逐字节 = 源文件）、`.DirIcon` 是指向它的符号链接，**不再有任何 PNG 尺寸集**；`.desktop` 的 `Icon=ai-editor` 经 XDG 解析到该 SVG。
+**转换是自动的**：Windows → `icon.ico`、macOS → `icon.icns`、Linux → **SVG 直接进 scalable 目录**（`app-builder-lib/out/util/iconConverter.js` 的 `doConvertIcon` 对 `set` 格式的 `.svg` 有直通分支，不栅格化）。实测（AppImage）：包内只有 `usr/share/icons/hicolor/scalable/apps/ai-editor.svg`（逐字节 = 源文件）、`.DirIcon` 是指向它的符号链接，**不再有任何 PNG 尺寸集**；`.desktop` 的 `Icon=ai-editor` 经 XDG 解析到该 SVG。
 
-**Linux 桌面身份（`desktopName` + `linux.syncDesktopName`，2026-09）**：图标之外，`.desktop` 还带着「这个包是哪只应用」的身份值——`app_id`（Wayland）/ `WM_CLASS`（X11）取自**应用 package.json 的 `desktopName`**（Electron 44 起支持 `app.setDesktopName()` 同名 package.json 字段），而 `electron-builder` 的 `.desktop` **文件名**默认取 `executableName`、`StartupWMClass` 在 `desktopName` 缺失时回退 `productName`——三处各自取值会分叉（旧状态：文件名/真实 WM_CLASS = `ai-editor`、`StartupWMClass` = `AI Editor`）。现取值：`desktopName: "com.whispering233.ai-editor"`（与 `appId` 同值）+ `linux.syncDesktopName: true`（`.desktop` 文件名改为 `desktopName`，builder 27 起默认开启）⇒ **文件名 / `StartupWMClass` / 真实 WM_CLASS 三处同值**。实测（2026-09，AppImage 解包 + WSLg 上 `xprop WM_CLASS`）：包内 `com.whispering233.ai-editor.desktop`（`StartupWMClass=com.whispering233.ai-editor`、`Icon=ai-editor`）与窗口 `("com.whispering233.ai-editor" "com.whispering233.ai-editor")` 一致。**为什么必须设**：`xdg-desktop-portal` 1.21+ 与 GNOME 50 用该身份把 app 解析到 `.desktop` 文件，解析不到就**静默**拒 portal 请求（`globalShortcut` 一类）——`appId` 只覆盖 Windows / macOS 的应用标识，Linux 侧没有替代品。⚠ `desktopName` 必须随应用 package.json 进包（`pnpm deploy` 落 `.deploy/app`，再进 `app.asar`）——改完要在解包里核一遍该字段（`typecheck` 看不到）。
+**Linux 桌面身份（`desktopName` + `linux.syncDesktopName`）**：图标之外，`.desktop` 还带着「这个包是哪只应用」的身份值——`app_id`（Wayland）/ `WM_CLASS`（X11）取自**应用 package.json 的 `desktopName`**（Electron 44 起支持 `app.setDesktopName()` 同名 package.json 字段），而 `electron-builder` 的 `.desktop` **文件名**默认取 `executableName`、`StartupWMClass` 在 `desktopName` 缺失时回退 `productName`——三处各自取值会分叉（旧状态：文件名/真实 WM_CLASS = `ai-editor`、`StartupWMClass` = `AI Editor`）。现取值：`desktopName: "com.whispering233.ai-editor"`（与 `appId` 同值）+ `linux.syncDesktopName: true`（`.desktop` 文件名改为 `desktopName`，builder 27 起默认开启）⇒ **文件名 / `StartupWMClass` / 真实 WM_CLASS 三处同值**。实测（AppImage 解包 + WSLg 上 `xprop WM_CLASS`）：包内 `com.whispering233.ai-editor.desktop`（`StartupWMClass=com.whispering233.ai-editor`、`Icon=ai-editor`）与窗口 `("com.whispering233.ai-editor" "com.whispering233.ai-editor")` 一致。**为什么必须设**：`xdg-desktop-portal` 1.21+ 与 GNOME 50 用该身份把 app 解析到 `.desktop` 文件，解析不到就**静默**拒 portal 请求（`globalShortcut` 一类）——`appId` 只覆盖 Windows / macOS 的应用标识，Linux 侧没有替代品。⚠ `desktopName` 必须随应用 package.json 进包（`pnpm deploy` 落 `.deploy/app`，再进 `app.asar`）——改完要在解包里核一遍该字段（`typecheck` 看不到）。
 
 约束与坑（读 `app-builder-lib` 26.15.3 源码 + 实际打包确认，不是推测）：
 
@@ -247,7 +247,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 以上都不新增视觉语言：复用 `card` / `caption-text` / `button-default` / `input`，见 `docs/ui/DESIGN-layout-components.md`。
 
-## 7. 已验证结论（K0 打包 spike，2026-09 实测）
+## 7. 已验证结论（K0 打包 spike）
 
 三条假设均已在 Linux x64 + Electron 44.3.0 上跑通（`pnpm --filter ai-editor-desktop dist` 一键出 AppImage）：
 

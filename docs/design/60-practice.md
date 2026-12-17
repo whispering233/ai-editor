@@ -1,4 +1,4 @@
-# 作家文风练习详细设计（2026-10 改版）
+# 作家文风练习详细设计
 
 > **本文档职责**：回答「练什么、一个工作区等于什么、预置素材从哪来、数据长什么样、AI 能做什么不能做什么、点评怎么产出与回溯、上下文注入了什么」。工作区抽象见 `00-master-design.md` 与 `architecture.md`；表字段见 `../db/20-db-practice.md`；端点见 `../api/120-api-practice.md`；工具见 `../api/tool-calling-auto.md`；页面视觉见 `../ui/DESIGN.md`。
 

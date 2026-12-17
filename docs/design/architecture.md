@@ -36,7 +36,7 @@
 | 系统提示词 / AGENTS.md 注入 | pi resource loader | 内核提示词 + `agentsFilesOverride`（只读项目根 AGENTS.md，见 `20-context.md`） |
 | 领域工具（实体/关系/大纲/伏笔/提案；练习工作区为 7 件练习工具） | 本仓 `tools` 包（TypeBox `AgentTool` + `scope` 按 kind 过滤） | 装配进 AgentSession（清单见 `../api/tool-calling.md`） |
 
-**模型激活与回落规则单源（2026-12）**：`agent/src/runtime/model-selection.ts` 的纯函数负责「pi settings 的 `defaultProvider` + `defaultModel` 命中则用它，否则取首个可用模型」；server 的 `resolveActiveSelection`（取不到 → `null`，供设置页展示与展示态校验）与 agent 的 `resolveDefaultModel`（取不到 → `NoModelConfiguredError`，供装配会话）都只包错误语义，不再各写一份判定——两份实现分叉的可见症状是「设置页显示 A、聊天实际用 B」。
+**模型激活与回落规则单源**：`agent/src/runtime/model-selection.ts` 的纯函数负责「pi settings 的 `defaultProvider` + `defaultModel` 命中则用它，否则取首个可用模型」；server 的 `resolveActiveSelection`（取不到 → `null`，供设置页展示与展示态校验）与 agent 的 `resolveDefaultModel`（取不到 → `NoModelConfiguredError`，供装配会话）都只包错误语义，不再各写一份判定——两份实现分叉的可见症状是「设置页显示 A、聊天实际用 B」。
 
 **显式不启用**：pi 的编码工具（read/bash/edit/write/…）、扩展加载（`noExtensions`）、技能与提示词模板（`noSkills`/`noPromptTemplates`）、项目信任门、TUI 交互模式。理由：本项目是创作顾问，不是编码 agent；项目目录内的可执行扩展是安全面而非能力面。
 
@@ -192,7 +192,7 @@ shared（纯类型/常量/工具，零 Node 依赖，可被 client 安全 tree-s
 }
 ```
 
-## 工作区类型（kind）与能力收窄（2026-10）
+## 工作区类型（kind）与能力收窄
 
 创作根下的顶层单位是**工作区**，其类型（`kind`）是**一个字段**，不是一套新后端：
 
@@ -214,7 +214,7 @@ shared（纯类型/常量/工具，零 Node 依赖，可被 client 安全 tree-s
 - **练习工作区的单位是「一位预置作家」**（`project.json` 的 `author_id`）：作家由产品预置、不可新建；用户可改的只有**风格说明素材包**，它落 `data.db` 专属表（进三文件 ⇒ 备份 / 云端 / 导出 / 恢复自动继承）——**凡需随工作区搬运的用户内容都不落项目目录的散文件**。
 - **依赖方向不变**：`kind` 不新增包、不新增依赖边；`shared → db → tools → agent → server → desktop` 与 `client → shared` 保持原样。
 
-### 第二根轴：会话用途（`purpose`，2026-11 剧情推演引入）
+### 第二根轴：会话用途（`purpose`，剧情推演引入）
 
 `kind` 回答「这个工作区是什么」，但**同一工作区里可以有不同的会话类型**——剧情推演就是小说工作区里的第二种会话：它要换内核提示词、要收窄工具面，但它与小说工作区共享同一套数据与端点。因此装配参数上多一个 `purpose`（`chat` / `deduction`），它与 `kind` **互不替代**：
 

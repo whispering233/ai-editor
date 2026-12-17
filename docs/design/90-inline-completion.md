@@ -1,7 +1,7 @@
 # 章正文行内补全（inline completion）
 
 > **本文档职责**：回答「AI 提议的那一句 / 那一段从哪来、怎么显示、怎么采纳、什么时候会花钱」——红线例外条文、上下文口径、装配与工具面、触发与节流、编辑器装饰层、评测闭环。
-> 定位裁决 = `00-master-design.md`「正文边界」的**行内补全例外（2026-12）**；端点 = `../api/80-api-chat.md`（`context.completion`）+ `../api/160-api-context.md`（会话类型）；提示词层 = `20-context.md` §1；UI 契约 = `../ui/DESIGN-layout-components.md` `inline-suggestion`。
+> 定位裁决 = `00-master-design.md`「正文边界」的**行内补全例外**；端点 = `../api/80-api-chat.md`（`context.completion`）+ `../api/160-api-context.md`（会话类型）；提示词层 = `20-context.md` §1；UI 契约 = `../ui/DESIGN-layout-components.md` `inline-suggestion`。
 
 ## 1. 边界：它是什么、不是什么
 
@@ -131,7 +131,7 @@
 
 任一（尤其是 0）不成立 ⇒ 回退到「补全占同一把锁 + 调用前先中止在途补全」（改动只有几行）；那样自动模式依然可用，只是聊天流在途时不出建议。
 
-**验证结果（2026-12）**：判据 0–4 均成立，实测记录见 `../research/11-inline-completion.md` §1。实现形态 = 每个会话用途一个槽（上限 = 用途数）+ `STREAM_KIND_BY_PURPOSE` 映射（新增用途漏写会变编译错误）；槽淘汰只释放自己那一槽且**不动提案仓**，提案仓只在整池释放（项目切换 / 关闭 / 显式改配置）时作废。
+**验证结果**：判据 0–4 均成立，实测记录见 `../research/11-inline-completion.md` §1。实现形态 = 每个会话用途一个槽（上限 = 用途数）+ `STREAM_KIND_BY_PURPOSE` 映射（新增用途漏写会变编译错误）；槽淘汰只释放自己那一槽且**不动提案仓**，提案仓只在整池释放（项目切换 / 关闭 / 显式改配置）时作废。
 
 ## 8. 常量（数值单源 = shared `constants/inline-suggestion.ts`）
 

@@ -17,7 +17,7 @@
 {
   chat: ChatSessionSummary[];       // 形状与 GET /chat/sessions 的条目**同一个 schema**（不另立一份）
   deduction: ChatSessionSummary[];  // 推演一次性会话；`name` 恒缺省（pi 只在 session_info 条目里给名字）
-  completion: ChatSessionSummary[]; // 行内补全一次性会话（2026-12）；形状同上（客户端下拉从 shared
+  completion: ChatSessionSummary[]; // 行内补全一次性会话；形状同上（客户端下拉从 shared
                                     // `CONTEXT_SESSION_TYPES` 派生，不得手写类型数组）
 }
 // 三组各自按 updatedAt 倒序；某组无会话 → 空数组（不是 null）

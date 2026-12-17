@@ -103,7 +103,7 @@
 
 整份写入。**先按 pi 的读口径校验**（否则会拒绝 pi 自己读得懂的文件），通过后原子写（`writeTextAtomic`，保留用户缩进与注释），再走与目录同一套「立即生效」。
 
-**`models.json` 的写入保护（2026-11）**：写入前若盘上文件存在且内容与本次不同，先把原文**滚动备份**为同目录 `models.json.bak`（单份，覆盖上一代）；备份失败则**中止保存**（500 `INTERNAL_ERROR`，主文件不动）。`.bak` 不在 `CONFIG_FILE_NAMES` 白名单里 —— 这对端点读写不到它，只能手动删；也不参与「立即生效」（`applyPiConfigChange()` 只读 `models.json`）。`.bak` 与 `models.json` 同目录、同为**明文凭据副本**（provider 的 `apiKey` 可能是字面量）——同样不进项目文件 / 备份 / 云端 / 导出；将来收紧 `models.json` 文件权限时必须同步收紧 `.bak`。
+**`models.json` 的写入保护**：写入前若盘上文件存在且内容与本次不同，先把原文**滚动备份**为同目录 `models.json.bak`（单份，覆盖上一代）；备份失败则**中止保存**（500 `INTERNAL_ERROR`，主文件不动）。`.bak` 不在 `CONFIG_FILE_NAMES` 白名单里 —— 这对端点读写不到它，只能手动删；也不参与「立即生效」（`applyPiConfigChange()` 只读 `models.json`）。`.bak` 与 `models.json` 同目录、同为**明文凭据副本**（provider 的 `apiKey` 可能是字面量）——同样不进项目文件 / 备份 / 云端 / 导出；将来收紧 `models.json` 文件权限时必须同步收紧 `.bak`。
 
 | 文件 | 位置 | 校验口径 |
 | :--- | :--- | :--- |
@@ -127,5 +127,5 @@
 ### 不做的事
 
 - **不提供 OAuth 登录流程**（pi 支持的订阅登录不在本仓 UI 范围）：需要订阅凭据的用户用 pi CLI 登录，本仓只读该凭据状态。
-- **pi 配置文件只对 `models.json` 与 `settings.json` 提供表单**（2026-11）：自定义 provider / 模型行走「高级 → 自定义模型」，重试启用 / 压缩启用 / 出站空闲超时走「高级 → 运行参数」（契约见 `../ui/DESIGN-pages.md` `tab-advanced`）；`auth.json` 与其余字段仍只提供**整份 JSON 文本编辑**（结构属 pi，表单一改就漂）。两条纪律：`parse → stringify` 会丢注释（`models.json` 保存前弹确认并留 `.bak`；`settings.json` 是严格 JSON，不做确认、只重排格式）与未知字段必须原样透传（`settings.json` 的 `retry` / `compaction` 用浅合并保住其它键）。
-- **`search.json` 有单字段表单**（2026-11 起）：`apiKey` 走设置页「高级 → 联网搜索」的密码框，写入仍复用 `PUT /settings/config-file/search.json`（服务端 `searchConfigFileSchema` strict 校验不放松）；JSON 编辑器保留为兜底。理由：它是本仓自己的 schema（零上游漂移），而未配置时只有工具报错一条发现路径。
+- **pi 配置文件只对 `models.json` 与 `settings.json` 提供表单**：自定义 provider / 模型行走「高级 → 自定义模型」，重试启用 / 压缩启用 / 出站空闲超时走「高级 → 运行参数」（契约见 `../ui/DESIGN-pages.md` `tab-advanced`）；`auth.json` 与其余字段仍只提供**整份 JSON 文本编辑**（结构属 pi，表单一改就漂）。两条纪律：`parse → stringify` 会丢注释（`models.json` 保存前弹确认并留 `.bak`；`settings.json` 是严格 JSON，不做确认、只重排格式）与未知字段必须原样透传（`settings.json` 的 `retry` / `compaction` 用浅合并保住其它键）。
+- **`search.json` 有单字段表单**：`apiKey` 走设置页「高级 → 联网搜索」的密码框，写入仍复用 `PUT /settings/config-file/search.json`（服务端 `searchConfigFileSchema` strict 校验不放松）；JSON 编辑器保留为兜底。理由：它是本仓自己的 schema（零上游漂移），而未配置时只有工具报错一条发现路径。

@@ -36,7 +36,7 @@
 
 ## 全局字段约定
 
-- **时间列**：一律 TEXT 存 ISO 8601（如 `2026-08-01T10:00:00Z`），由应用层写入；不用 SQLite `datetime('now')`——回收站排序要跨 SQLite 与 `outline.json` 统一格式。
+- **时间列**：一律 TEXT 存 ISO 8601（如 `YYYY-MM-DDTHH:mm:ssZ`），由应用层写入；不用 SQLite `datetime('now')`——回收站排序要跨 SQLite 与 `outline.json` 统一格式。
 - **JSON 列**（`data` / `metadata` / `changes` / `feedback` / `anchor` / `params` / `candidates` / `chapters`）：TEXT 原样存储，**不用 drizzle `mode:'json'`**；解析防御在行映射层（坏 JSON 不得打挂整表查询）。
 - **主键**：业务表一律用 TEXT 业务 id；两个例外——`document_snapshots.seq` 是 INTEGER 自增（排序键），`writing_stats_daily.stat_date` 以本地日日期串作主键（该表无独立 id 列）。
 - **id 前缀空间**：实体 `char-*` / `set-*` / `loc-*` / `hook-*` / `ev-*` / `tp-*` / `ref-*`（单源 = shared `ENTITY_ID_PREFIX`）；大纲节点 `vol-*` / `ch-*` / `sc-*`；练习 `ps-*` / `pf-*`；推演 `dd-*` / `dr-*` / `dc-*`（候选，活在 JSON 列内）/ `df-*`；批注 `ann-*`；`document_records.owner_id` 直接复用章节点 id 或参考资料实体 id。

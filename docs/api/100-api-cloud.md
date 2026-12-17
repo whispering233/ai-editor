@@ -166,7 +166,7 @@
 4. `PUT` 到 `.tmp-<正式文件名>` → `MOVE` 成正式名（**正式名下永远是完整包**）；`MOVE` 带 **`Overwrite: T`**——
    **同一份重推幂等覆盖**（用户连点、上次清理失败再推，否则目标已存在会 412 卡死）；跨机器同名冲突由 head 判定拦在前面，
    不靠 `MOVE` 412 兜底
-5. 更新 `lastPushedFileName` / `lastSeenHeadFileName` / `lastSyncAt` / `lastSeenCloudFiles`（会话条目基线 `baseEntries` 自 2026-09 起停写——会话不再进包）
+5. 更新 `lastPushedFileName` / `lastSeenHeadFileName` / `lastSyncAt` / `lastSeenCloudFiles`（会话条目基线 `baseEntries` 停写——会话不再进包）
 6. **保留策略**：只保留最近 `MAX_CLOUD_BACKUPS` 份 + **带用户标签的永不清理** + 只删「能解析出时间戳」的份（`.tmp-` 垃圾由第 2 步清理，不属保留策略）；**只在推送成功后执行**，清理失败不阻塞推送
 
 **错误码**：409 `NO_PROJECT_OPEN` / `CLOUD_NOT_CONFIGURED` / `CLOUD_CONFLICT`、404 `VALIDATION_ERROR`（本地备份不存在 / 本机没有任何可推送的备份——**先于任何网络动作**）、400 `VALIDATION_ERROR` / `CLOUD_BACKUP_TOO_LARGE`、502 `CLOUD_AUTH_FAILED` / `CLOUD_UNREACHABLE` / `CLOUD_QUOTA_EXCEEDED`。
@@ -188,11 +188,11 @@
 }
 ```
 
-**流程**：`GET` 云端那份 → **在途对话 → 409 `CHAT_BUSY`**（覆盖会释放当前项目运行时、中止在途流，先拦一次）→ **覆盖前自动快照本机当前状态**（restore 管道既有）→ `validateBackupPackage`（zip 结构/白名单/三文件齐全/data.db `user_version` 三态分流）→ **工作区类型校验（2026-10）**：包内 `kind`（缺失/未知 → `novel`）必须等于当前工作区的 `kind`，不等 → **400 `KIND_MISMATCH`**（不动三文件 + 可选项目文件；口径与本地 restore 同源，见 [20-api-backup.md](./20-api-backup.md)）→ **三文件 + 可选项目文件覆盖**（`project.json` 的 `name` 与 `kind` 都归一为当前工作区、`id` 保留——与 restore 同口径；**包内无 `AGENTS.md` / `prompts.json` → 删本机对应文件**，严格镜像；**正文与参考资料在 `data.db` 内，随覆盖走**；**不触碰 `sessions/`**——不写不删，存量旧包内的 `sessions/**` 条目接受并忽略）→ 重连 data.db + 版本对齐 + 重启备份定时器 + **释放当前项目运行时**（否则旧提示词/旧规则会继续生效）→ 更新 `lastSeenHeadFileName` / `lastSyncAt` / `lastSeenCloudFiles`。
+**流程**：`GET` 云端那份 → **在途对话 → 409 `CHAT_BUSY`**（覆盖会释放当前项目运行时、中止在途流，先拦一次）→ **覆盖前自动快照本机当前状态**（restore 管道既有）→ `validateBackupPackage`（zip 结构/白名单/三文件齐全/data.db `user_version` 三态分流）→ **工作区类型校验**：包内 `kind`（缺失/未知 → `novel`）必须等于当前工作区的 `kind`，不等 → **400 `KIND_MISMATCH`**（不动三文件 + 可选项目文件；口径与本地 restore 同源，见 [20-api-backup.md](./20-api-backup.md)）→ **三文件 + 可选项目文件覆盖**（`project.json` 的 `name` 与 `kind` 都归一为当前工作区、`id` 保留——与 restore 同口径；**包内无 `AGENTS.md` / `prompts.json` → 删本机对应文件**，严格镜像；**正文与参考资料在 `data.db` 内，随覆盖走**；**不触碰 `sessions/`**——不写不删，存量旧包内的 `sessions/**` 条目接受并忽略）→ 重连 data.db + 版本对齐 + 重启备份定时器 + **释放当前项目运行时**（否则旧提示词/旧规则会继续生效）→ 更新 `lastSeenHeadFileName` / `lastSyncAt` / `lastSeenCloudFiles`。
 
 **同步状态更新**：`lastPushedFileName` = **拉到的这份**（既是新的冲突判定基准，也是「本机已基于该版本」的标记——拉取后立刻推送不会被判冲突）；`lastSeenHeadFileName` = 云端 head；`lastSeenCloudFiles` = 拉取时的云端文件集合。
 
-**与本地 restore 的区别（不可混用语义）**：本地 restore 是「回到那个时间点」；云端 pull 是「把另一台机器的东西拿过来」。**两者当下都只覆盖三文件与可选项目文件**（2026-09 修订：原先 `sessions/` 的并集已取消——会话不再进任何 zip，不跨机器搬运；本机对话历史在两种操作里都不被写、不被删）。
+**与本地 restore 的区别（不可混用语义）**：本地 restore 是「回到那个时间点」；云端 pull 是「把另一台机器的东西拿过来」。**两者当下都只覆盖三文件与可选项目文件**（原先 `sessions/` 的并集已取消——会话不再进任何 zip，不跨机器搬运；本机对话历史在两种操作里都不被写、不被删）。
 
 **删除如何真正生效**：本机删书（`POST /project/delete`）可勾选同时删云端目录；会话不进云端，删书不涉云端传播。正文/参考资料属 `data.db` 覆盖组，随三文件覆盖自然传播；项目规则与书级提示词同为覆盖组（但另一台未推送的结构化改动会被覆盖，见 [`../design/40-cloud-sync.md`](../design/40-cloud-sync.md) §4）。
 

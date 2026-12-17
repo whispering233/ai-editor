@@ -11,15 +11,15 @@
 // Req
 {
   node_id: string;                // 触发变更的大纲节点 ID——**仅章**（node.type='chapter'；卷/场景 → 400
-                                  //   VALIDATION_ERROR，2026-09 收紧：一章一个状态变化点才是叙事粒度）
+                                  //   VALIDATION_ERROR，收紧：一章一个状态变化点才是叙事粒度）
   target_type: string;            // 变更目标类型——**仅实体类型且不含 event**（白名单 = ENTITY_TYPES
                                   //   去掉 event：character/setting/location/hook/timepoint/reference；
-                                  //   event（时间轴事件）不产生 Delta，2026-08 收紧：大纲节点不可作为变更目标——节点代表的故事导致实体
+                                  //   event（时间轴事件）不产生 Delta，收紧：大纲节点不可作为变更目标——节点代表的故事导致实体
                                   //   发生变更，节点结构化信息不出现在变更记录中；历史 outline_node 目标
                                   //   数据保留展示，仅创建路径拒绝；校验在路由层，shared schema 不动）
   target_id: string;              // 变更目标 ID
   changes: {
-    field: string;                // 字段名；**支持点分嵌套路径**（如 `ability_panel.火系.等级`，2026-09）——
+    field: string;                // 字段名；**支持点分嵌套路径**（如 `ability_panel.火系.等级`）——
                                   //   嵌套路径仅支持标量 set/update，add/remove（数组）仅顶层字段
     op: "set" | "update" | "add" | "remove";
     from?: string | number | null;  // 旧值（op=update 时必填）
@@ -28,7 +28,7 @@
   }[];
   description: string;            // 人类可读描述
   // 注意：无 order 入参——order 由服务端生成，全局单调递增（与 db schema 一致）
-  // op 语义（2026-08 修订）：set=直接替换；update=旧值→新值（写入端不校验 from，
+  // op 语义：set=直接替换；update=旧值→新值（写入端不校验 from，
   //   冲突在 computeState 时以跳过+conflicts 呈现）；add=按 value 向数组追加；
   //   remove=按值匹配从数组移除（不存在的值静默忽略）
 }
@@ -42,9 +42,9 @@
 // Res: 400
 // { error: { code: "VALIDATION_ERROR" } }
 // 触发条件：schema 校验失败（含 fields）；per-op 必填缺失（set→to、update→from+to、add/remove→value）；
-//   target_type 非实体类型（2026-08 收紧：仅实体类型——白名单 = ENTITY_TYPES.filter(t => t !== "event")，
+//   target_type 非实体类型（收紧：仅实体类型——白名单 = ENTITY_TYPES.filter(t => t !== "event")，
 //   含 timepoint/reference、不含 event；client 下拉另排除无字段可编辑的 timepoint/reference；路由层白名单校验）；
-//   node_id 指向的节点非章（2026-09 收紧：仅 chapter 可挂变更记录；/delta/compute 的 at_node_id 不受限）
+//   node_id 指向的节点非章（仅 chapter 可挂变更记录；/delta/compute 的 at_node_id 不受限）
 
 // 示例
 // Req: { node_id: "ch-12", target_type: "character", target_id: "char-3",
@@ -109,7 +109,7 @@ nodeId: string;
     skipped?: { index: number; field: string; expected: unknown; actual: unknown }[];
     // skipped：该 delta 中被跳过的 change（op=update 且当前值 ≠ from）
   }[];
-  conflicts: {                       // 汇总的冲突字段（2026-08 修订，替代原 409 DELTA_CONFLICT）
+  conflicts: {                       // 汇总的冲突字段（替代原 409 DELTA_CONFLICT）
     deltaId: string;
     field: string;
     expected: unknown;               // delta 中 from
@@ -120,7 +120,7 @@ nodeId: string;
 // Res: 404
 { error: { code: "OUTLINE_NODE_NOT_FOUND" } }  // at_node_id 不存在（已 purge）
 
-// Delta 累积规则（2026-09 修订：章序前缀累积，取代原「只沿树父链」）：
+// Delta 累积规则（章序前缀累积，取代原「只沿树父链」）：
 //   到达目标节点的状态 = 实体初始 data + 「章序 ≤ 目标进度章」的**全部**已确认 Delta
 //     （跨卷/跨章累积；目标节点 → 进度章的映射见 at_node_id）
 //   双层排序：先按章序（全局先序遍历序，树序即阅读序）→ 同一章内按 order 递增
@@ -130,7 +130,7 @@ nodeId: string;
 //   set:     直接替换值
 //   update:  旧值→新值（校验当前值等于 from；不匹配**跳过该 change 并继续累积**，
 //            在 skipped / conflicts 中标注——手动编辑 data 不产生 Delta 属正常用户
-//            行为，不再返回 409，2026-08 修订）
+//            行为，不再返回 409，修订）
 //   add:     向数组追加
 //   remove:  按值匹配从数组移除
 //   Delta 可见性：触发节点或目标实体任一软删即不参与计算

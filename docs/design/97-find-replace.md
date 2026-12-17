@@ -1,6 +1,6 @@
 # 章内查找 / 替换（写作面）
 
-> 状态：设计定稿（2026-12-09）。
+> 状态：设计定稿。
 > 视觉与交互契约 = [`docs/ui/DESIGN-layout-components.md`](../ui/DESIGN-layout-components.md) §Components `writing-toolbar`「查找条」与 `writing-page`；接口唯一新增字段 = [`docs/api/110-api-manuscript.md`](../api/110-api-manuscript.md) §`PUT` 的 `force_snapshot`。
 
 ## 1. 定位与边界

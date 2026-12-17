@@ -4,32 +4,21 @@
 
 ## 当前
 
-### T02 清除日期与历史决策残留
-- **目标**：按既定口径清除 `docs/**` 的日期与历史决策选项残留，合同文档零日期（仅豁免围栏代码块示例时间戳），research 证据日期保留。
-- **改动范围**：`docs/**/*.md`（含拆分出的新文件与 docs-map）；不改 `AGENTS.md`、`README.md`、`CHANGELOG.md` 与代码。
-- **依赖**：无
-- **验收**：
-  1. 合同文档（`docs/design`、`docs/api`、`docs/db`、`docs/ui`）扫描无 `20\d{2}[-/.]\d{1,2}` 与 `20\d{2}年\d{1,2}月`（仅允许围栏代码块中格式示例时间戳，豁免清单随汇报附上；代码块内历史注释日期必须清除）；`docs/research/**` 仅保留调研证据日期。
-  2. 全 docs 无 `\bQ\d+\b`、`裁决\s*[A-Za-z]` 与「设计决策记录」章节（保留「冲突裁决 / 裁决框」等业务词及 research 决策依据）；`docs/research/11-inline-completion.md` 的 Q4、`docs/ui/DESIGN-pages.md` 的 Q2 已改写，`docs/design/96-entity-highlight.md` §11 决策记录表已删除。
-  3. `pnpm -r build && pnpm --filter @whispering233/ai-editor-client exec vitest run src/comment-ledger.test.ts` 全绿。
-- **回滚**：`git revert <sha>`；无数据迁移
-- **参考**：`docs/docs-map.md`、`docs/design/96-entity-highlight.md`、`docs/research/11-inline-completion.md`
-
 ### T03 API/DB 文档全量语义复核与修正
 - **目标**：按 `docs-map.md` 分域全量对照代码/测试/常量复核 `docs/api/**` 与 `docs/db/**` 并修正差异；以代码为真相，不可机检项显式标「未核实」，疑似代码缺陷只登记不改功能。
 - **改动范围**：`docs/api/**`、`docs/db/**`；必要时 `docs/docs-map.md` 中与 api/db 相关描述；不改功能代码。
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
-  1. 首轮已确认 API/DB 11 条差异全部修正（`100-api-cloud.md` push/pull 请求字段 `file_name`、`150-api-analysis.md` 错误 `fields` 数组、`30-api-entity.md` 空态 `items`、`tool-calling.md` 分族计数补批注 1、`160-api-context.md` families 补 executor/annotation、`50-api-delta.md` 响应补 `value?`、`30-api-entity.md` 删旧 SCHEMA_VERSION 表述、`10-api-project.md` 工作区约束补三个故事字段、覆盖类端点补 `CHAT_BUSY`、`140-api-deduction.md` 补 `roundCount`、`60-api-outline.md` 补 `result_summary`）。
+  1. 首轮已确认 API/DB 11 条差异全部修正（`100-api-cloud.md` push/pull 请求字段 `file_name`、`150-api-analysis.md` 错误 `fields` 数组、`30-api-entity.md` 空态 `items`、`tool-calling.md` 分族计数补批注 1、`160-api-context.md` families 补 executor/annotation、`50-api-delta.md` 响应补 `value?`、`30-api-entity.md` 删旧 SCHEMA_VERSION 表述、`10-api-project.md` 工作区约束补三个故事字段、覆盖类端点补 `CHAT_BUSY`、`140-api-deduction.md` 补 `roundCount`、`60-api-outline.md` 补 `result_summary`）；并修复 `00-api-index.md` 中 `100-api-cloud.md` 链接闭合括号为全角的历史失效链接。
   2. 分域全量复核差异清单逐条关闭（端点/字段/表/错误码/工具清单/常量），清单与复核范围随汇报提交；不可机检项列「未核实」；无功能代码改动。
-  3. 独立验证 oracle 复核清单与抽查节点通过（覆盖 T01 新文件，且文档仍 ≤500 行）。
+  3. 独立验证 oracle 复核清单与抽查节点通过（覆盖拆分后的新文件，且文档仍 ≤500 行）。
 - **回滚**：`git revert <sha>`；纯文档改动
 - **参考**：`docs/api/00-api-index.md`、`docs/db/00-db-index.md`、`docs/docs-map.md`
 
 ### T04 design/UI/research 文档全量语义复核与修正
 - **目标**：全量对照代码/测试/常量复核 `docs/design/**`、`docs/ui/**`、`docs/research/**` 并修正差异；保持拆分后页面契约一致，未核实项显式标记。
 - **改动范围**：`docs/design/**`、`docs/ui/**`、`docs/research/**`、`docs/docs-map.md`（对应描述）；不改功能代码。
-- **依赖**：T02
+- **依赖**：无
 - **验收**：
   1. 首轮已确认 design/UI 9 条差异全部修正（`90-inline-completion.md` 灰字色 secondary、`95-annotations.md` 去全部空白、`config.md` 19 个 localStorage key、`inline-suggestion-trigger.ts` 悬空引用、`dashboard-shelf.test.ts` 悬空测试、`settingsPromptsBuiltinSchema` 名称、`build.md` smoke 路径、`97-find-replace.md` 当前命中 32% 底、`50-desktop.md` §8 首次启动表述）。
   2. 分域全量复核差异清单逐条关闭（含文档间矛盾与已删除实现残留）；UI 像素/桌面打包/research 实测与竞品数据等不可机检项列「未核实」；无功能代码改动。

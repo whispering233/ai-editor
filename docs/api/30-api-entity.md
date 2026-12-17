@@ -5,11 +5,11 @@
 
 > **软删过滤**：常规查询端点（GET 列表/详情、关系查询、Delta 查询等）**默认过滤软删对象**；回收站 API（`/api/v1/trash/*`）是访问软删对象的唯一入口。
 
-> **实体类型（2026-08；扩展）**：`type` 现支持 **7 种**——`character` / `setting` / `location` / `hook` / **`event`（事件，时间轴）** / **`timepoint`（时间标签点，时间轴）** / **`reference`（参考资料）**。全部 7 种完全复用本章节泛型端点（列表/详情/创建/更新/软删），id 前缀 `ev-` / `tp-`；软删/回收站走 `/api/v1/trash/entity/:type/:id/*` 泛型路径（无需独立端点）。
+> **实体类型**：`type` 现支持 **7 种**——`character` / `setting` / `location` / `hook` / **`event`（事件，时间轴）** / **`timepoint`（时间标签点，时间轴）** / **`reference`（参考资料）**。全部 7 种完全复用本章节泛型端点（列表/详情/创建/更新/软删），id 前缀 `ev-` / `tp-`；软删/回收站走 `/api/v1/trash/entity/:type/:id/*` 泛型路径（无需独立端点）。
 >
-> **来源判重（2026-11）**：参考资料**没有** `url` 唯一约束——重复来源由**写入前判重**告知，不拦截（同一来源允许不同摘录）。归一单源 = `trim` → 去 `#fragment` → 去尾部 `/`（**顺序固定**：先剥片段再去尾斜杠，否则 `https://a.com/x/#c` 会归成 `/x/`、与 `/x` 不等价；不归一协议、不剥 `utm_*`）；**比对两侧都归一**（存量 `data.url` 与查询值）；列表 `url` 筛选、客户端一键落库、AI 提案三处共用同一函数。
+> **来源判重**：参考资料**没有** `url` 唯一约束——重复来源由**写入前判重**告知，不拦截（同一来源允许不同摘录）。归一单源 = `trim` → 去 `#fragment` → 去尾部 `/`（**顺序固定**：先剥片段再去尾斜杠，否则 `https://a.com/x/#c` 会归成 `/x/`、与 `/x` 不等价；不归一协议、不剥 `utm_*`）；**比对两侧都归一**（存量 `data.url` 与查询值）；列表 `url` 筛选、客户端一键落库、AI 提案三处共用同一函数。
 >
-> **reference 特例（2026-09 起）**：参考资料正文是**块文档**——真相存 `document_records`（`owner_kind='reference'`），`entities.data` 只留短字段（`type` / `url` / `tags`）。读写对本组端点的**外部形态不变**（请求/响应仍走 `data.content`），服务端内部把 `data.content` 拆写到文档表（单事务）。**不再有项目目录文件联动**：`references/` 目录、文件扫描、frontmatter、`kind`（file/link）与 `file_name`/`file_mtime` 均已废弃（外部编辑能力改为单文件导入导出，见下）。
+> **reference 特例**：参考资料正文是**块文档**——真相存 `document_records`（`owner_kind='reference'`），`entities.data` 只留短字段（`type` / `url` / `tags`）。读写对本组端点的**外部形态不变**（请求/响应仍走 `data.content`），服务端内部把 `data.content` 拆写到文档表（单事务）。**不再有项目目录文件联动**：`references/` 目录、文件扫描、frontmatter、`kind`（file/link）与 `file_name`/`file_mtime` 均已废弃（外部编辑能力改为单文件导入导出，见下）。
 
 **event 的 data 字段（shared `eventDataSchema`）**：
 
@@ -26,7 +26,7 @@
 
 ### GET /api/v1/entity/directory
 
-全量实体名录用（写作页内联实体高亮，2026-12）：一次返回当前书**未软删**的 `character` / `setting` / `location` 全量条目，**不分页、不受 `MAX_ENTITY_LIST_LIMIT` 上限约束**（分页列表端点不能拿来拼名录——第 201 个之后的实体会静默漏掉）。只读、无副作用。
+全量实体名录用（写作页内联实体高亮）：一次返回当前书**未软删**的 `character` / `setting` / `location` 全量条目，**不分页、不受 `MAX_ENTITY_LIST_LIMIT` 上限约束**（分页列表端点不能拿来拼名录——第 201 个之后的实体会静默漏掉）。只读、无副作用。
 
 ```typescript
 // Path / Query：无
@@ -67,20 +67,20 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
   offset?: number;      // 分页偏移，默认 0
   limit?: number;       // 每页条数，缺省/上限 = shared `DEFAULT_ENTITY_LIST_LIMIT` / `MAX_ENTITY_LIST_LIMIT`
   sort?: "name" | "created_at" | "updated_at" | "priority";
-  // priority（2026-09）：**角色优先级档**（档位升序：主角 → 龙套；未分级沉底；同级 updated_at 降序 → id 升序）。
+  // priority：**角色优先级档**（档位升序：主角 → 龙套；未分级沉底；同级 updated_at 降序 → id 升序）。
   //   档位取值/顺序/中文标签单一定义 = shared 常量（见 ../db/10-db-novel.md「人物 data 分层」）；
   //   **固定升序——order 参数不参与**（同 event/timepoint 先例）；
   //   该档仅 character 有语义：其余类型全部无 priority ⇒ 退化为「最近更新降序」
   order?: "asc" | "desc";
-  tag?: string;         // 标签包含筛选（2026-08）：data.tags 数组字段包含该标签即命中
+  tag?: string;         // 标签包含筛选：data.tags 数组字段包含该标签即命中
                         // （setting 与 event 同字段语义；单标签精确匹配；不传 = 不过滤）
-  parent_id?: string;   // 上级设定筛选（2026-08，仅 setting 类型生效，其他类型传入忽略）：
+  parent_id?: string;   // 上级设定筛选（仅 setting 类型生效，其他类型传入忽略）：
                         //   匹配 = 实体在设定层级树（belongs_to）中直接或间接属于该上级
                         //   （**递归子树，不含上级自身**）；复用 listSettingHierarchyEdges 建邻接表 DFS
                         //   收集后代集合，走 db JS 过滤路径（total = 过滤后总数，分页正确）；
                         //   与 q/tag/排序/分页组合过滤（AND）；指向不存在的设定（含已软删）→ 空结果
                         //   （宽松，同 tag 无匹配不 404）；不传 = 不过滤
-  url?: string;         // 来源筛选（2026-11，仅 reference 类型生效，其他类型传入忽略）：
+  url?: string;         // 来源筛选（仅 reference 类型生效，其他类型传入忽略）：
                         //   匹配 = **两侧都归一后相等**（口径见上文「来源判重」）；
                         //   走 db JS 过滤路径（参考资料量小、不建索引），与 q/tag/排序/分页组合（AND），
                         //   total = **过滤后总数**；不传或空串 = 不过滤（空串归一为 undefined，同 parent_id 先例）。
@@ -101,15 +101,15 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
   type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "reference";
   name: string;
   // 各类型的关键摘要字段：
-  //   character → role, description (2026-09：data.description 定长截断，同 setting 口径),
+  //   character → role, description (data.description 定长截断，同 setting 口径),
   //               motivation（定长截断）、personality（定条数）、ability_panel（面板**顶层分组名**定条数）
-  //               —— 2026-09 人物页改为工作台后，这些摘要只供 **AI 工具（search_entities）** 消费
+  //               —— 人物页改为工作台后，这些摘要只供 **AI 工具（search_entities）** 消费
   //               （工作台左栏只显示 姓名 + 角色定位；完整数据走 GET 详情）
   //               注：旧 abilities[]/status 不再提取（status 已移除，abilities 经 007 迁为 ability_panel）
   //   setting   → tags (data.tags 定条数：分类统一字段，与 event 同语义),
-  //               description (M2，2026-08：data.description 定长截断——列表行展示；
+  //               description (M2：data.description 定长截断——列表行展示；
   //               截断防 search_entities 工具上下文膨胀，完整文本在详情页)
-  //   location  → type, description (2026-12：data.description 定长截断 100 字；
+  //   location  → type, description (data.description 定长截断 100 字；
   //               列表与全量名录共用，供内联实体高亮的悬停卡展示)
   //   hook      → status, payoff_timing (从 data JSON 提取)
   //   event     → description, tags (从 data JSON 提取)
@@ -117,10 +117,10 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
   //   reference → type, tags, url（可空）；content 字段 = **正文摘要定长截断**（长度单一定义 = db `toSummary`；来源 = 文档表的
   //               `content_text` 投影，非 block JSON 原文——列表/搜索不得拉入块体）
   summary: Record<string, unknown>;
-  // 手动排序位置（2026-08）：**仅 setting 类型填充**——同级组内线性序
+  // 手动排序位置：**仅 setting 类型填充**——同级组内线性序
   // （同父/同根组内 0..n-1，NULL = 未参与手动排序）；其余类型不出现（稀疏语义）
   sortOrder?: number;
-  // M2（2026-08）：**仅 setting 类型填充**——层级 = belongs_to 关系，
+  // M2：**仅 setting 类型填充**——层级 = belongs_to 关系，
   // 服务端列表响应时补查设定间层级边，按 childId 映射附加；无父的设定不出现该字段（稀疏）
   parentId?: string;
   parentName?: string;
@@ -229,7 +229,7 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
 
 // 各 type 的 data 字段说明：
 // character: { role?, description?, alias?, gender?, age?, race?, personality?: string[], motivation?, ability_panel?, custom_fields?, priority? }
-//            （2026-09：description 必填（**仅前端校验** + AI 工具约定；**校验落地 = 前端人物表单**，
+//            （description 必填（**仅前端校验** + AI 工具约定；**校验落地 = 前端人物表单**，
 //             服务端不硬校验，保护提案/旧数据/备份导入三条路径）；status 已移除；abilities 经 007 迁为 ability_panel；
 //             priority = 角色优先级档（shared 常量枚举，缺省 = 未分级；清除 = `null`）；
 //             分层与面板结构见 ../db/10-db-novel.md「人物 data 分层」）
@@ -239,7 +239,7 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
 //             (hook data 字段 schema：shared `hookDataSchema`，服务端校验)
 // event:     { description?, tags?: string[] }（精校验 + passthrough，详见本章节开头字段表）
 // timepoint: {}（时间标签文本 = name，data 无专属字段）
-// reference: { type?, url?, tags?, content? }——**内容 = 块文档**（2026-09）；
+// reference: { type?, url?, tags?, content? }——**内容 = 块文档**；
 //   与其余类型的关键差异：`content` 不在 entities.data 里直接落库，而是拆写进 `document_records`
 //   的 `owner_kind='reference'` 行（服务端派生 content_text 投影）；
 //   未传 content = 正文保持不动（行内改标题/分类/标签场景）；url 可选（纯本地笔记不需要，外源链接才填）；
@@ -276,7 +276,7 @@ id: string;
   data?: Partial<Record<string, unknown>>;  // 只合并传入的 data 字段，不覆盖全部
 }
 
-// reference 特例（2026-09 起）：`data.content` 传入时**拆写进 `document_records`**（单事务），
+// reference 特例：`data.content` 传入时**拆写进 `document_records`**（单事务），
 //   **未携带 `data.content` 时正文保持不动**（行内改标题/分类/标签场景）——取代旧的
 //   「先原子写文件再更新 DB」链路；两者不再有先后性与自愈问题（同一事务）。
 //   服务端另派生的 `content_text` 投影只进文档表，不出现在响应里。
@@ -293,7 +293,7 @@ id: string;
 
 ### DELETE /api/v1/entity/:type/:id
 
-软删实体：标记 `deleted_at`，**本体保留**可还原；级联移除其关联的关系与 Delta 记录。**reference 特例（2026-09 起）**：其文档行**保留**（不可见，还原后原样回来），purge 时与实体一并物理删。
+软删实体：标记 `deleted_at`，**本体保留**可还原；级联移除其关联的关系与 Delta 记录。**reference 特例**：其文档行**保留**（不可见，还原后原样回来），purge 时与实体一并物理删。
 
 ```typescript
 // Path
@@ -313,7 +313,7 @@ id: string;
 { error: { code: "ENTITY_NOT_FOUND" } }
 ```
 
-> **「未写过」与「空文档」的响应形态（2026-09 定口径）**：两者**详情可区分、列表不可区分**，且与章正文端点有意不相同——
+> **「未写过」与「空文档」的响应形态**：两者**详情可区分、列表不可区分**，且与章正文端点有意不相同——
 >
 > | 载体 | 未写过 | 写过空文档（`content: "[]"`） |
 > | :--- | :--- | :--- |

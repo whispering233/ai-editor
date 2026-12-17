@@ -4,43 +4,43 @@
 
 ### 设置页「通用」区（桌面版专属）
 
-**`tab-general`（设置页二级 tab「通用」，2026-09）** — 设置页二级 tab 顺序 = **通用 → AI 模型 → 高级 → 项目规则 → 备份 → 快捷键**；**「通用」仅在桌面版渲染**（client 能力检测：无 preload 桥则整个 tab 不出现，浏览器形态的 tab 集合与行为完全不变）。「高级」与「快捷键」两形态恒在（前者是本机级配置，后者是纯说明页），「快捷键」恒在末位——详见下节。
+**`tab-general`（设置页二级 tab「通用」）** — 设置页二级 tab 顺序 = **通用 → AI 模型 → 高级 → 项目规则 → 备份 → 快捷键**；**「通用」仅在桌面版渲染**（client 能力检测：无 preload 桥则整个 tab 不出现，浏览器形态的 tab 集合与行为完全不变）。「高级」与「快捷键」两形态恒在（前者是本机级配置，后者是纯说明页），「快捷键」恒在末位——详见下节。
 
-**`zoom-panel`（通用 tab 首项，2026-11）** — 一张 `card`：`section-title`「界面缩放」+ 一行 `caption-text` 说明（作用于整个界面；正文视觉字号另由写作设置决定）+ 行内控件 = `button-default` 图标按钮「−」（`aria-label` 缩小界面）+ 当前百分比文本（`text-sm`、`tabular-nums`、`aria-live="polite"`）+ 图标按钮「+」（`aria-label` 放大界面），到端点时对应按钮置灰；其后「恢复 100%」（`button-default`，已在 100% 时置灰）。**控件形态与主进程「视图」菜单同形**（逐档步进，不铺 8 档 Segmented），避免两套交互词汇；比例与端点来自 preload `getZoomState()` 下发的 `percent / atMin / atMax / atDefault`，本页**不持档位表**（不出现 80 / 200 字面量）。每次档位变化另弹一条全局 `toast`（`key: "zoom"`，见 `toast`）。**不新增视觉语言**（复用 `card` / `section-title` / `caption-text` / `button-default`）。
+**`zoom-panel`（通用 tab 首项）** — 一张 `card`：`section-title`「界面缩放」+ 一行 `caption-text` 说明（作用于整个界面；正文视觉字号另由写作设置决定）+ 行内控件 = `button-default` 图标按钮「−」（`aria-label` 缩小界面）+ 当前百分比文本（`text-sm`、`tabular-nums`、`aria-live="polite"`）+ 图标按钮「+」（`aria-label` 放大界面），到端点时对应按钮置灰；其后「恢复 100%」（`button-default`，已在 100% 时置灰）。**控件形态与主进程「视图」菜单同形**（逐档步进，不铺 8 档 Segmented），避免两套交互词汇；比例与端点来自 preload `getZoomState()` 下发的 `percent / atMin / atMax / atDefault`，本页**不持档位表**（不出现 80 / 200 字面量）。每次档位变化另弹一条全局 `toast`（`key: "zoom"`，见 `toast`）。**不新增视觉语言**（复用 `card` / `section-title` / `caption-text` / `button-default`）。
 
-**`library-location`（通用 tab 第二项，2026-09）** — 一张 `card`：`section-title`「书库位置」+ 当前路径只读文本（`caption-text` + 超宽 `truncate` + `title` 给全文）+ 行尾 `button-default`「更改…」；卡片底部一行 `caption-text` 说明（更改后应用会重启）。点击「更改…」→ 原生目录框（preload `pickDirectory`）→ 确认后写应用级配置并重启应用。**不新增视觉语言**（全部复用 `card` / `section-title` / `caption-text` / `button-default`）。
+**`library-location`（通用 tab 第二项）** — 一张 `card`：`section-title`「书库位置」+ 当前路径只读文本（`caption-text` + 超宽 `truncate` + `title` 给全文）+ 行尾 `button-default`「更改…」；卡片底部一行 `caption-text` 说明（更改后应用会重启）。点击「更改…」→ 原生目录框（preload `pickDirectory`）→ 确认后写应用级配置并重启应用。**不新增视觉语言**（全部复用 `card` / `section-title` / `caption-text` / `button-default`）。
 
-**`dashboard-open-path`（书架页「打开其他路径」行，2026-09）** — 原有手输路径 `input` 保留；在其右侧追加 `button-default`「浏览…」（**仅桌面版渲染**，同能力检测）→ 原生目录框 → 选中后直接以该路径打开项目。手输框与按钮同行：**输入框外包一个 `flex-1` 容器**（不给 antd `Input` 挂布局类——`antd-root-override` 守卫禁止在 antd 组件根元素上挂会被无层 CSS 压掉的类；按钮不挂类，自然尺寸）；浏览器形态只有输入框（现有布局不变）。
+**`dashboard-open-path`（书架页「打开其他路径」行）** — 原有手输路径 `input` 保留；在其右侧追加 `button-default`「浏览…」（**仅桌面版渲染**，同能力检测）→ 原生目录框 → 选中后直接以该路径打开项目。手输框与按钮同行：**输入框外包一个 `flex-1` 容器**（不给 antd `Input` 挂布局类——`antd-root-override` 守卫禁止在 antd 组件根元素上挂会被无层 CSS 压掉的类；按钮不挂类，自然尺寸）；浏览器形态只有输入框（现有布局不变）。
 
 ### 设置页「高级」区（本机级配置，两形态恒在）
 
 **`tab-advanced`** — 内容 = 五张 `card`，顺序固定：
 
 1. `pi-dir`：`section-title`「pi 配置目录」+ 单行 `input`（当前生效目录，可编辑）+ 行内 `button-default`「浏览…」（**仅桌面形态**：`desktopBridge()` 非空，走 preload `pickDirectory()`，与书架「打开其他路径」同款；浏览器形态整钮不渲染）+ 标题行右侧 `button-primary`「保存」（唯一 primary）+ 次行 `button-default`「恢复默认」+ `caption-text`（默认目录值 + 与 pi CLI 隔离）+ 卡片底部一句说明（换目录立即生效、目录不存在会自动创建）。失败（409 在途对话 / 400 非绝对路径）走 `toast` 呈现服务端文案。
-2. `search-key`（联网搜索，2026-11）：`section-title`「联网搜索」+ 标题行右侧 `button-primary`「保存」（唯一 primary，有改动才可点）+ `Input.Password`（**回显当前 key**、眼睛切换明文；空串 = 未配置；弹性宽度挂外层 `div`——antd `Input` 会注入 `min-width: 0`，见 DESIGN-rules.md §Known Gaps）+ `caption-text`（key 只存本机 `~/.ai-editor/search.json`；搜索按次计费、与对话 key 是两份独立配置；未配置时 `web_search` / `fetch_content` 报错并指回这里）。写入 = `PUT /settings/config-file/search.json`（服务端 strict `{ apiKey }` 校验；空串 = 清空），成功 toast「已保存，立即生效」。标题行常备 `icon-button`「重新读取」，**所有状态都可点**（含读取失败 / 解析失败——坏 JSON 就靠它重来；`config-file-editor` / 其它表单保存后没有跨面板刷新信号，缺这个入口只能刷新整页）；dirty 时先 `ui.confirm` 再用磁盘原文覆盖草稿。**dirty 判定仍用解析后的 key**（`loadedKey`，trim 后比较），`loadedText` 只作保存前比对用的原文快照——拿原文判脏会让一次保存后的缩进重排立刻误报。**保存前先重读一次原文**与 `loadedText` 逐字比对（单源 = `lib/config-file.ts` 的 `configFileChanged` / `CONFIG_STALE_MESSAGE`；快照是**原始文件文本**，不是解析后的 key）——不一致就中止并提示，保存成功后把**实际写出的文本**回写为快照。读取失败 / 解析失败（坏 JSON、顶层非对象、`apiKey` 非字符串）时输入与保存禁用，并指路下方 JSON 编辑器修复。**表单保存只写回 `apiKey`**：文件里若另有未知键会被丢弃（strict 契约本就不接受未知键），要保留手写内容就用下方 JSON 编辑器。**不做「测试连接」**（真检测要发真请求且按次计费）。`search.json` 仍保留在下方 `config-file-editor` 的四项里作兜底。
-3. `models-providers`（自定义模型，2026-11）：`section-title`「自定义模型」+ 标题行右侧 `button-primary`「添加」→ 受控 `Dialog`（复用 `components/ui/dialog.tsx`）；卡片主体 = `models.json` 里**自定义 provider** 的行列表（`名称` + provider id（`font-mono`）+ `N 个模型`，行尾 `icon-button` 编辑 / 删除；删除走 `ConfirmDialog` 二次确认并说明会连带模型列表；空列表 = `empty-state` + 「还没有自定义模型服务」）。弹窗字段 = provider 级 `id`（新建必填、之后不可改，改名 = 删旧建新）/ `name` / `baseUrl` / `api` / `authHeader` / `apiKey`（字面量 / `$ENV` / `!命令` 三种写法都按字符串原样存）+ 模型行表格（每行 `id` / `name` / `contextWindow` / `maxTokens` / `reasoning`，可加行 / 删行；必填与约束以 pi `schemas/models.schema.json` 为准，不靠记忆）。**只改这几项**：顶层与 provider 级未知键原样透传（`{...parsed, providers: {...}}`）；`compat` / `cost` / `samplingParams*` / `inputLimits` 等一律留给 JSON。保存 = 组装整份文本走 `PUT /settings/config-file/models.json`；**文件里有 `//` 注释或尾逗号时，保存前弹确认「将丢失 N 处注释 / 尾逗号，原文会备份为 models.json.bak」**（计数单源 = shared `utils/jsonc.ts`，与 pi 的读口径同一套语义）；失败行内展示服务端文案、**不清空弹窗**。`models.json` 的 JSON 兜底仍在最后一张卡「本机配置文件 → 自定义模型」分页——两个入口写同一份文件，卡片文案写明「先保存 JSON 再回来用表单」；标题行除「添加」外再给一枚 `icon-button`「重新读取」（JSON 分页保存后没有跨面板刷新信号，同一口径见 `search-key`）。
-4. `runtime-params`（运行参数，2026-11）：`section-title`「运行参数」+ 标题行右侧 `button-primary`「保存」（唯一 primary，`dirty && !saving` 才可点）+ 标题行 `icon-button`「重新读取」；三个控件 = **重试启用** / **压缩启用** 两个 `Select`（选项「默认（跟随 pi）」/「启用」/「关闭」；**「默认」= 删除该键**，不是写 `true`/`false`——客户端不知道 pi 的缺省值，两态 `Switch` 会把「未设置」伪装成「关闭」）+ **出站空闲超时** `InputNumber`（单位 ms，空 = 删键；**下界 = 0 且 0 的含义是「关闭超时」**（pi schema `minimum: 0`），提示里的数字由 schema 常量插值；**表单只表达整数毫秒**——pi getter 对小数 `Math.floor`，小数虽属 schema 合法但本表单不表达（读到小数 / 字符串 `"disabled"` 即判解析失败并指路下方 JSON，不静默取整或改写成 `0`））+ `caption-text`（只覆盖这三个键；压缩阈值 / 思考预算 / 代理 / 可见模型留在下方 JSON；保存后立即生效）。写入 = `parse → 只改这三项 → stringify` 走 `PUT /settings/config-file/settings.json`；**嵌套对象必须浅合并**（`retry` / `compaction` 的其它字段如 `maxRetries` 与顶层未知键原样保留）；`settings.json` 是严格 JSON ⇒ 不做注释确认、不留 `.bak`，解析失败（被手写进注释 / 尾逗号）→ 控件禁用 + 指路下方 JSON 页。
+2. `search-key`（联网搜索）：`section-title`「联网搜索」+ 标题行右侧 `button-primary`「保存」（唯一 primary，有改动才可点）+ `Input.Password`（**回显当前 key**、眼睛切换明文；空串 = 未配置；弹性宽度挂外层 `div`——antd `Input` 会注入 `min-width: 0`，见 DESIGN-rules.md §Known Gaps）+ `caption-text`（key 只存本机 `~/.ai-editor/search.json`；搜索按次计费、与对话 key 是两份独立配置；未配置时 `web_search` / `fetch_content` 报错并指回这里）。写入 = `PUT /settings/config-file/search.json`（服务端 strict `{ apiKey }` 校验；空串 = 清空），成功 toast「已保存，立即生效」。标题行常备 `icon-button`「重新读取」，**所有状态都可点**（含读取失败 / 解析失败——坏 JSON 就靠它重来；`config-file-editor` / 其它表单保存后没有跨面板刷新信号，缺这个入口只能刷新整页）；dirty 时先 `ui.confirm` 再用磁盘原文覆盖草稿。**dirty 判定仍用解析后的 key**（`loadedKey`，trim 后比较），`loadedText` 只作保存前比对用的原文快照——拿原文判脏会让一次保存后的缩进重排立刻误报。**保存前先重读一次原文**与 `loadedText` 逐字比对（单源 = `lib/config-file.ts` 的 `configFileChanged` / `CONFIG_STALE_MESSAGE`；快照是**原始文件文本**，不是解析后的 key）——不一致就中止并提示，保存成功后把**实际写出的文本**回写为快照。读取失败 / 解析失败（坏 JSON、顶层非对象、`apiKey` 非字符串）时输入与保存禁用，并指路下方 JSON 编辑器修复。**表单保存只写回 `apiKey`**：文件里若另有未知键会被丢弃（strict 契约本就不接受未知键），要保留手写内容就用下方 JSON 编辑器。**不做「测试连接」**（真检测要发真请求且按次计费）。`search.json` 仍保留在下方 `config-file-editor` 的四项里作兜底。
+3. `models-providers`（自定义模型）：`section-title`「自定义模型」+ 标题行右侧 `button-primary`「添加」→ 受控 `Dialog`（复用 `components/ui/dialog.tsx`）；卡片主体 = `models.json` 里**自定义 provider** 的行列表（`名称` + provider id（`font-mono`）+ `N 个模型`，行尾 `icon-button` 编辑 / 删除；删除走 `ConfirmDialog` 二次确认并说明会连带模型列表；空列表 = `empty-state` + 「还没有自定义模型服务」）。弹窗字段 = provider 级 `id`（新建必填、之后不可改，改名 = 删旧建新）/ `name` / `baseUrl` / `api` / `authHeader` / `apiKey`（字面量 / `$ENV` / `!命令` 三种写法都按字符串原样存）+ 模型行表格（每行 `id` / `name` / `contextWindow` / `maxTokens` / `reasoning`，可加行 / 删行；必填与约束以 pi `schemas/models.schema.json` 为准，不靠记忆）。**只改这几项**：顶层与 provider 级未知键原样透传（`{...parsed, providers: {...}}`）；`compat` / `cost` / `samplingParams*` / `inputLimits` 等一律留给 JSON。保存 = 组装整份文本走 `PUT /settings/config-file/models.json`；**文件里有 `//` 注释或尾逗号时，保存前弹确认「将丢失 N 处注释 / 尾逗号，原文会备份为 models.json.bak」**（计数单源 = shared `utils/jsonc.ts`，与 pi 的读口径同一套语义）；失败行内展示服务端文案、**不清空弹窗**。`models.json` 的 JSON 兜底仍在最后一张卡「本机配置文件 → 自定义模型」分页——两个入口写同一份文件，卡片文案写明「先保存 JSON 再回来用表单」；标题行除「添加」外再给一枚 `icon-button`「重新读取」（JSON 分页保存后没有跨面板刷新信号，同一口径见 `search-key`）。
+4. `runtime-params`（运行参数）：`section-title`「运行参数」+ 标题行右侧 `button-primary`「保存」（唯一 primary，`dirty && !saving` 才可点）+ 标题行 `icon-button`「重新读取」；三个控件 = **重试启用** / **压缩启用** 两个 `Select`（选项「默认（跟随 pi）」/「启用」/「关闭」；**「默认」= 删除该键**，不是写 `true`/`false`——客户端不知道 pi 的缺省值，两态 `Switch` 会把「未设置」伪装成「关闭」）+ **出站空闲超时** `InputNumber`（单位 ms，空 = 删键；**下界 = 0 且 0 的含义是「关闭超时」**（pi schema `minimum: 0`），提示里的数字由 schema 常量插值；**表单只表达整数毫秒**——pi getter 对小数 `Math.floor`，小数虽属 schema 合法但本表单不表达（读到小数 / 字符串 `"disabled"` 即判解析失败并指路下方 JSON，不静默取整或改写成 `0`））+ `caption-text`（只覆盖这三个键；压缩阈值 / 思考预算 / 代理 / 可见模型留在下方 JSON；保存后立即生效）。写入 = `parse → 只改这三项 → stringify` 走 `PUT /settings/config-file/settings.json`；**嵌套对象必须浅合并**（`retry` / `compaction` 的其它字段如 `maxRetries` 与顶层未知键原样保留）；`settings.json` 是严格 JSON ⇒ 不做注释确认、不留 `.bak`，解析失败（被手写进注释 / 尾逗号）→ 控件禁用 + 指路下方 JSON 页。
 5. `config-file-editor`：`section-title`「本机配置文件」+ `Segmented`（**四项且恒定四项**：凭据 / 自定义模型 / 运行参数 / 搜索凭据；顺序 = shared `CONFIG_FILE_NAMES`，展示登记单源 = `lib/config-files.ts`，有测试同序守卫）+ 一行 `caption-text`（当前项用途）+ 文件名行（含「文件不存在，保存即创建」与「未保存」两个状态词，`font-mono`）+ 等宽 `TextArea`（`rows=14`、`font-mono text-xs`、关拼写检查）+ 底部 `caption-text`（明文只在本机回传）。保存是唯一 `primary`；校验失败的服务端文案内联展示且**不清空输入**（草稿状态机 = `lib/config-file-draft.ts`）。**标题行另有 `icon-button`「重新读取」**（当前槽位）：dirty 时先 `ui.confirm`，确认后**用磁盘原文覆盖该槽位草稿**（草稿不跨槽位串）；**保存前先重读当前槽位原文**与 `saved` 逐字比对（同一单源 `configFileChanged` / `CONFIG_STALE_MESSAGE`），不一致就中止并提示先重读——否则本页会把另一表单刚写进去的内容整份覆盖；保存成功即把实际写出的文本回写为快照。
 
 ### 设置页「快捷键」区
 
-**`tab-shortcuts`（设置页二级 tab「快捷键」，2026-09）** — tab 内容 = **纯说明页**：无可交互控件、不拉数据；选中态与其余二级 tab 同款（页内 state、不进 URL、刷新回落默认项）。自上而下 = 一张 `card`（`SectionCard`）：`section-title`「快捷键」+ 一行 `caption-text`（「以下快捷键在应用内任意页面生效」）+ 行列表（`data-row` 语言：左 = 组合键徽标 `TypeChip`，右 = 说明文字）。
+**`tab-shortcuts`（设置页二级 tab「快捷键」）** — tab 内容 = **纯说明页**：无可交互控件、不拉数据；选中态与其余二级 tab 同款（页内 state、不进 URL、刷新回落默认项）。自上而下 = 一张 `card`（`SectionCard`）：`section-title`「快捷键」+ 一行 `caption-text`（「以下快捷键在应用内任意页面生效」）+ 行列表（`data-row` 语言：左 = 组合键徽标 `TypeChip`，右 = 说明文字）。
 
 **组合键文案按当前系统平台化**（Apple = `⌘ + S`，Windows / Linux = `Ctrl + S`），判定与展示的单一来源 = `lib/shortcuts.ts`（纯函数 + 清单常量），**不复用 `@blocknote/core` 的 `formatKeyboardShortcut`**（那会把整块编辑器库拖进设置页 chunk；两者口径一致：Apple → ⌘，其余 → Ctrl）。**清单里的键位引用真实绑定用的常量**（`save-shortcut.ts` 的 `SAVE_SHORTCUT_KEY`、`panel-shortcuts.ts` 的 `PANEL_SHORTCUT_KEY`），不允许清单与绑定各写一份字面量；带 Shift 的条目（右栏 `Ctrl + Shift + B`）由 `ShortcutEntry.shift` 表达。
 
-**界面缩放（仅桌面形态，2026-11）** — 清单追加三条：`Ctrl + =` 放大界面 / `Ctrl + -` 缩小界面 / `Ctrl + 0` 恢复 100%。条目带 `desktopOnly` 标记，渲染时按 `desktopBridge()` 非空过滤——浏览器形态不出现（免得用户以为键坏了），与「通用」tab 只在桌面形态出现的口径一致。**键位判定不在渲染层**（主进程 `before-input-event`，不挂菜单 accelerator）；档位阶梯、持久化与窄屏翻档口径见 `../design/50-desktop.md` §4.1，本文件只管清单文案与可见性。**本页不显示当前比例**（纯说明页仍是纯说明页）：比例的显示面只有「通用 → `zoom-panel`」卡片与缩放变化时的 toast。
+**界面缩放（仅桌面形态）** — 清单追加三条：`Ctrl + =` 放大界面 / `Ctrl + -` 缩小界面 / `Ctrl + 0` 恢复 100%。条目带 `desktopOnly` 标记，渲染时按 `desktopBridge()` 非空过滤——浏览器形态不出现（免得用户以为键坏了），与「通用」tab 只在桌面形态出现的口径一致。**键位判定不在渲染层**（主进程 `before-input-event`，不挂菜单 accelerator）；档位阶梯、持久化与窄屏翻档口径见 `../design/50-desktop.md` §4.1，本文件只管清单文案与可见性。**本页不显示当前比例**（纯说明页仍是纯说明页）：比例的显示面只有「通用 → `zoom-panel`」卡片与缩放变化时的 toast。
 
-**Ctrl/Cmd + S（全站「保存」，2026-12 收口）** — 任意页面按 Ctrl/Cmd + S = 执行当前页面的保存动作（正文页 = 用最新内容立即 PUT，不等自动保存计时器；行内编辑态 = 先提交该行；概览页故事卡编辑态 = 提交三字段）。**不生成存档**（不写 `.backups/`、不触发云端推送；备份由自动备份与「立即备份」负责）。边界：
+**Ctrl/Cmd + S（全站「保存」）** — 任意页面按 Ctrl/Cmd + S = 执行当前页面的保存动作（正文页 = 用最新内容立即 PUT，不等自动保存计时器；行内编辑态 = 先提交该行；概览页故事卡编辑态 = 提交三字段）。**不生成存档**（不写 `.backups/`、不触发云端推送；备份由自动备份与「立即备份」负责）。边界：
 
 - **无保存动作的页面**：只 `preventDefault`（全站拦下浏览器原生「保存网页」对话框），不做事、不提示。
 - **反馈由页面自己给**：`save-status` + 成功 toast（`key: "save"`）；快捷键本身不另发提示。
 - **备份入口有三条**：设置页 / 左栏底部「立即备份」（`POST /project/backup`，成功后无条件推送云端）、按 `backup_frequency_minutes` 的自动备份 tick、关闭项目时的收尾推送。快捷键不参与备份。
 
-### 调试页（`#/debug`，一级导航页，2026-12）
+### 调试页（`#/debug`，一级导航页）
 
 **`debug-page`** — 一级页（入口 = 左栏底部区「调试模式」，不是设置页的 tab：调试是特殊场景，不与通用设置混在一起）。**两种工作区类型都可达**（路由登记三处必须同改：`use-route` 的 `KNOWN_ROUTE_SEGMENTS`（漏 ↦ `#/debug` 被当未知 hash 回退 `#/`）、`workspace-route-guard` 的练习允许清单（fail-closed，漏 ↦ 练习工作区进不去）、`main.tsx` 的 `renderPage`）；**无项目打开也不禁用**（上下文卡本来就是空态；提示词卡也只剩空态——提示词属于书，见下）。页头 = `PageHeader`（标题「调试模式」+ 分割线）；内容 = 纵向 `flex flex-col gap-3` 的 `SectionCard` 列表。**本页不在左栏 Menu 里，没有选中面**（与「设置」同款：靠页头标题识别）。
 
-**`prompt-override`（提示词卡，2026-12；同月书级化）** — `section-title`「提示词」+ 标题行右侧**唯一** `primary`「保存」（`dirty && !saving` 才可点）+ 次行 `Switch size="small"`「启用本书自定义提示词」（= 书级文件的 `enabled`；关闭后**全部**使用内置，但**文本保留**；**零覆盖时禁用**——没有可停用的内容，`title` 说明）+ `Segmented`（**键集 = 当前这本书适用的键**（shared `PROMPT_KEYS_BY_KIND`）：小说书 = 小说 / 剧情推演 / 行内补全，练习书 = 练习；**不显示不适用的份数**——存了也永远不会生效）。
+**`prompt-override`（提示词卡，同月书级化）** — `section-title`「提示词」+ 标题行右侧**唯一** `primary`「保存」（`dirty && !saving` 才可点）+ 次行 `Switch size="small"`「启用本书自定义提示词」（= 书级文件的 `enabled`；关闭后**全部**使用内置，但**文本保留**；**零覆盖时禁用**——没有可停用的内容，`title` 说明）+ `Segmented`（**键集 = 当前这本书适用的键**（shared `PROMPT_KEYS_BY_KIND`）：小说书 = 小说 / 剧情推演 / 行内补全，练习书 = 练习；**不显示不适用的份数**——存了也永远不会生效）。
 
 - **开关说明不写份数**：固定文案「关闭后全部使用内置文本（自定义内容保留，可随时再打开）」。**份数的唯一出处 = shared `PROMPT_KEYS_BY_KIND`**（本卡只渲染这本书适用的那几份）——份数不进文案，写死一个数字必漂。
 - **无项目 = 空态**：卡片保留（`SectionCard` 骨架 + 标题），内容换成 `EmptyState`「先打开一本书，再编辑本书提示词。」——不渲染编辑器、不发写请求（端点 409 `NO_PROJECT_OPEN` 不当错误，同 `context-inspector` 口径）。
@@ -49,12 +49,12 @@
 - **状态行**：`自定义 / 已停用 / 内置` 来源徽标（无覆盖 → 「内置」；有覆盖且 `enabled:false` → 「已停用」）+ `内置 N 字 · 当前 N 字`（`tabular-nums`；`当前` = `prompts[key] ?? builtin[key]`，与正文显示的字符串同源）+ **旧配置导入**（本机旧 `~/.ai-editor/prompts.json` 有本书适用的键时，行首渲染文字按钮「导入本机旧配置」：只把文本填进草稿、不搬旧 `enabled`、不落盘；旧文件没有可导入内容时不渲染）+ 右端视图切换（`排版` / `原文`）+ `dirty` 时的「未保存」（**整卡脏**，不按当前项——任一份有草稿就标）。
 - **「恢复默认」恒显示**（= 删除该键，`ConfirmDialog` 二次确认）：未覆盖时 `disabled` + `title`「当前就在用内置」——它原先只在已覆盖时渲染，结果是「想恢复的人找不到按钮」（徽标是「内置」时整行只剩「自定义」）。**状态行徽标与 `title` 两处都可读**，不只靠 disabled 按钮的 `title`（同 AGENTS.md 对「空卷前提」那条的口径）。**只读态可点 + 未保存改动时禁用**（含 `enabled` 开关的脏态）：恢复是立即落盘的写，而 `handleReset` 提交的是**已落盘的 `enabled`**——若用户拨了开关未保存就点恢复，开关会默默弹回，toast 却说「已恢复」。放进编辑态还多一层自我撤销（服务端已删、草稿还在，下一次保存又写回）。`fileStatus = "invalid"` 时卡片顶部 `ErrorBanner`（`onRetry` = 重新读取）说明「书级覆盖文件已整份忽略」并指路文件路径（书目录 `prompts.json`）；**保存就是修复路径**（整份覆写）。
 - **「全部恢复内置」（卡片级）**：**≥1 份覆盖才渲染**（0 份时是死按钮），点击 `ConfirmDialog` 逐项列出将清空的键名（Chrome 式「说清影响面」，不写「全部设置」这种含糊话）。请求体 = `{ enabled, prompts: {} }`（`prompts` 为空对象合法，不删任何 `enabled` 设置）；**归一后一份覆盖也不剩 → 服务端删掉该书 `prompts.json`**（`fileStatus` 回 `missing`，不留空文件进包）；**禁用条件与单键完全相同**（`dirty` 即禁）。
-- **「与内置对比」（仅覆盖项）**：只读态里的一个**行内**展开块（与 `context-inspector` 的「查看全文 / 收起」同构、默认收起；不建并排视图——中栏 ≈ 692px，两栏各约 17 汉字/行；**不新建弹窗**——`Dialog` 最大档 672px 读不下中文长行，本页已有「全文行内展开」的约定）。**自绘组件 `components/debug/prompt-diff.tsx`**（**不是 `text-block`**：它需要逐行 `+`/`-` 底色、未变段折叠、行内字符级高亮——折叠与着色都在 diff 层，不往 `text-block` 里塞行结构；渲染复用 `components/ui/text-diff.tsx`，本文件只保留提示词文案与「复制内置原文」），视觉几何（限高 / 等宽 / 描边 / 圆角 / 内滚）与 `text-block` 同一套，但**不做行号**：`+` / `-` 前缀列就是 gutter（diff 有新旧两套行号，一列装不下、也没人靠它定位）。内容 = unified diff：**行级差异 + 变更行内的字符级高亮**（一条准则正好一行，只做行级时改三个字会把整行 200 字标成「变了」；**字符级高亮 = 加粗 + 下划线**，不另起第三档底色——success / error 两档已被行底色用掉，再叠同色系就看不出层次）；未变段折叠为「… 未变 N 行 …」可展开（自绘 `<button>`：它嵌在 20px 文本流里，antd `Button` 的 24px 会把折叠行顶高）；`+` / `-` 行前缀 + **极淡底色**（两个 `@theme inline` 色槽 `--color-diff-add-bg` / `--color-diff-remove-bg`，值只映射到 antd 的 `colorSuccessBg` / `colorErrorBg`——**深色态自动跟随算法切换，不为 diff 另存一套深浅值、不新增字面色值**；`dead-token` 守卫会盯消费者）。**实测对比度（2026-12-05，正文色 / 行底色）**：浅色 `+` 行 10.12:1、浅色 `-` 行 11.22:1、深色 `+` 行 11.38:1、深色 `-` 行 11.73:1（四条均 ≥ 4.5:1；深色取 `rgba(255,255,255,0.81)` 与底色合成后计算）。块头 = 「复制内置原文」（复制**紧凑原文**，不是渲染后的 diff）+ 展开/折叠未变段。**内置原文不需要单独的查看入口**：`-` 行就是它，块头另有「复制内置原文」。切换提示词 / 单键恢复成功 / 进入编辑态时对比块自动收起（覆盖已删或上下文已换）。
+- **「与内置对比」（仅覆盖项）**：只读态里的一个**行内**展开块（与 `context-inspector` 的「查看全文 / 收起」同构、默认收起；不建并排视图——中栏 ≈ 692px，两栏各约 17 汉字/行；**不新建弹窗**——`Dialog` 最大档 672px 读不下中文长行，本页已有「全文行内展开」的约定）。**自绘组件 `components/debug/prompt-diff.tsx`**（**不是 `text-block`**：它需要逐行 `+`/`-` 底色、未变段折叠、行内字符级高亮——折叠与着色都在 diff 层，不往 `text-block` 里塞行结构；渲染复用 `components/ui/text-diff.tsx`，本文件只保留提示词文案与「复制内置原文」），视觉几何（限高 / 等宽 / 描边 / 圆角 / 内滚）与 `text-block` 同一套，但**不做行号**：`+` / `-` 前缀列就是 gutter（diff 有新旧两套行号，一列装不下、也没人靠它定位）。内容 = unified diff：**行级差异 + 变更行内的字符级高亮**（一条准则正好一行，只做行级时改三个字会把整行 200 字标成「变了」；**字符级高亮 = 加粗 + 下划线**，不另起第三档底色——success / error 两档已被行底色用掉，再叠同色系就看不出层次）；未变段折叠为「… 未变 N 行 …」可展开（自绘 `<button>`：它嵌在 20px 文本流里，antd `Button` 的 24px 会把折叠行顶高）；`+` / `-` 行前缀 + **极淡底色**（两个 `@theme inline` 色槽 `--color-diff-add-bg` / `--color-diff-remove-bg`，值只映射到 antd 的 `colorSuccessBg` / `colorErrorBg`——**深色态自动跟随算法切换，不为 diff 另存一套深浅值、不新增字面色值**；`dead-token` 守卫会盯消费者）。**实测对比度（正文色 / 行底色）**：浅色 `+` 行 10.12:1、浅色 `-` 行 11.22:1、深色 `+` 行 11.38:1、深色 `-` 行 11.73:1（四条均 ≥ 4.5:1；深色取 `rgba(255,255,255,0.81)` 与底色合成后计算）。块头 = 「复制内置原文」（复制**紧凑原文**，不是渲染后的 diff）+ 展开/折叠未变段。**内置原文不需要单独的查看入口**：`-` 行就是它，块头另有「复制内置原文」。切换提示词 / 单键恢复成功 / 进入编辑态时对比块自动收起（覆盖已删或上下文已换）。
 - **校验失败**（只可能超限）用 `FieldError` 就地展示服务端文案，**不清空输入**；失败态不退出编辑态。
 - **草稿纪律**：本页是叶子草稿源，注册 `useUnsavedGuard(dirty, confirm)`（与设置页同一套机制）——**不要**自己调 `confirmLeave()`（那是给页内切换动作用的，本页没有）；切 `Segmented` **不**丢弃当前项草稿。**换书（当前项目切换）不弹假选择**：真正的丢稿确认在页面离开守卫（导航时），这里只做防御性重拉——`config.id` 变了就丢掉旧草稿并给一句可见提示（旧草稿属于上一本书，不能带过去；不实现「取消后仍把草稿留在新书上」）。
 - **样式**：复用 `card` / `section-title` / `caption-text` / `button-default` / `button-primary` / `FieldError` / `ErrorBanner` / `Segmented`；新增两件：`components/ui/text-block.tsx` 与 `components/ui/text-diff.tsx`（见 DESIGN-layout-components.md §Components「排版与容器」；`components/debug/prompt-diff.tsx` 只是传提示词文案的薄壳）；diff 两档底色 = `index.css` `@theme inline` 的两个色槽（值映射 antd token），**不新增字面色值**。
 
-**`context-inspector`（上下文组成卡，2026-12）** — `section-title`「会话上下文」。**只读页内无草稿**（不注册离开守卫）。卡内自上而下：
+**`context-inspector`（上下文组成卡）** — `section-title`「会话上下文」。**只读页内无草稿**（不注册离开守卫）。卡内自上而下：
 
 1. **选择器行**：`Select`（antd）+ 行尾 `icon-button`「刷新」。选项按**三组**分组（`聊天` / `剧情推演` / `行内补全`；组集从 shared `CONTEXT_SESSION_TYPES` 派生，**不手写类型数组**）；推演与补全两侧没有 `name`，显示名由客户端派生 `推演 · MM-DD HH:mm` / `补全 · MM-DD HH:mm`（会话名不改写）。默认选中按 `CONTEXT_SESSION_TYPES` 的顺序取第一个非空组的**最新一条**（聊天 → 剧情推演 → 行内补全；都没有 → 空态「还没有会话」；派生单源 = `lib/context-report.ts` 的 `firstContextSessionKey`，**不要**在组件里另写判断链）。选中会话 = 组件态，不写 `localStorage`、不进 URL（刷新回落默认项，与大纲页筛选同口径）。
 2. **摘要行**（`caption-text`，`tabular-nums`）：类型徽标（`复用 type-badge`：聊天 / 剧情推演 / 行内补全，取自 shared `CONTEXT_SESSION_TYPE_LABELS`）+ 名称 + 模型 + 更新时间；右侧 `真实输入 N tokens`（来自 `lastRequest`，**没有就整项不渲染**，不写 0 也不写"估算"）。其后若 `lastRequest.trailingMessages > 0`，补一句「其后又有 N 条消息」。
@@ -68,7 +68,7 @@
 > 「占本层 N%」的分母是各自那一层（系统 / 工具 / 历史），所以三组之间不可相加；组内各行**也不求和到 100%**（各自四舍五入 + 轮次行不含前缀）。需要「占整体多少」时看组头的「占三层字符 N%」。
 
 - **全文 = 行内展开 + `text-block`，不用 `Dialog`**：`Dialog` 最大档 `DIALOG_WIDTHS["2xl"]`（672px）读不下单行 JSON 参数 schema，会变成横向无限滚；行内展开就在原位置给一个 `text-block`（行号 + 换行开关 + 右上角「复制」→ `showToast("已复制", "success")`；**复制的内容 = 屏幕上看到的那份**，即美化后的文本）——本节没有视图切换，所以复制按钮就住在块里。全文按需向服务端拉一次（报告里只有预览），`truncated` 时块底给一行 `caption-text`「已截断（原文 N 字）」。
-- **JSON 美化是展示投影**（2026-12）：`kind = tool` 的全文按「说明 + 空行 + JSON」拆开，JSON 走 `JSON.parse` → `JSON.stringify(…, 2)` 缩进后**整段**给 `text-block`（块内滚动）——**不做二次折叠**：工具 schema 最多几十行，再叠一层「展开全部」只是多点一次，而 `text-block` 本来就不认识行结构；`turn` 里的 `[调用 <name>] {…}` 行同样**行首标记命中 + parse 成功**才美化。**任何一步不成立（`truncated = true` / parse 失败 / 结构不符）就原样展示，不猜、不修补**。美化**不改变字数口径**：行旁的「N 字」恒取**报告里的测量值**（服务端口径，`measureTool`：工具名 + description + 紧凑参数，**不含那个 `\n\n` 分隔符**），与全文 `text` 的 `.length` **本就不等**——不要写 `chars === text.length` 这类断言，也不要把美化后的行数当字数。
+- **JSON 美化是展示投影**：`kind = tool` 的全文按「说明 + 空行 + JSON」拆开，JSON 走 `JSON.parse` → `JSON.stringify(…, 2)` 缩进后**整段**给 `text-block`（块内滚动）——**不做二次折叠**：工具 schema 最多几十行，再叠一层「展开全部」只是多点一次，而 `text-block` 本来就不认识行结构；`turn` 里的 `[调用 <name>] {…}` 行同样**行首标记命中 + parse 成功**才美化。**任何一步不成立（`truncated = true` / parse 失败 / 结构不符）就原样展示，不猜、不修补**。美化**不改变字数口径**：行旁的「N 字」恒取**报告里的测量值**（服务端口径，`measureTool`：工具名 + description + 紧凑参数，**不含那个 `\n\n` 分隔符**），与全文 `text` 的 `.length` **本就不等**——不要写 `chars === text.length` 这类断言，也不要把美化后的行数当字数。
 - **空态与失败**：无项目（端点 409 `NO_PROJECT_OPEN`，调试页本身无项目也可达）→ `EmptyState`「先打开一本书」，**不是错误样式**；报告拉取失败 → `ErrorBanner`（`onRetry`）；清单为空 → `EmptyState`「还没有会话」。**无会话不是错误**，同样不用错误样式。系统提示读不到（`system.available === false`）→ 组内一行 `caption-text`「本会话没有系统提示快照（旧格式压缩）」，**不显示 0 字**——「读不到」与「空」必须可分辨。
 - **状态**：正在用的会话不进 `useChatStore`（本卡**不接管** `sessionId`）；读请求走 `apiFetch` 的 GET（自动计入在途读计数，刷新按钮转圈即由此来）。
 
@@ -85,7 +85,7 @@
 
 1. **账号配置**：`url` / 用户名 / 应用密码 / 设备名四个 `input`（密码**从不回传** → 输入框恒为空，**占位符随状态变化**：未保存过「应用密码」、已保存「应用密码已保存（留空则不修改）」，并在其下给一行 `caption-text`「应用密码已保存（接口从不回传密码，所以这里不回显；要改就直接输入新密码，留空 = 保持不变）」——否则用户输完密码保存后看到空框会以为没存上；**设备名只在「配置里有值」时预填**（没设过 → 输入框留空，说明行给出当前派生值「留空 = 用本机名 <生效值>」）——原先预填生效值（含派生值）的代价是「只点保存就把派生值显式写进 `cloud.json`，改机名后需手改」，现在这个坑没了；填了并保存 = 固定为它，清空保存 = 删掉配置值、重新跟随 hostname）+ `button-default`「测试连接」+ 主操作「保存」（`button-primary`，`loading` 防连点；未改动时禁用）。下方 `caption-text` 两句：凭据以明文保存在本机 `.ai-editor/cloud.json`（权限 600）；免费账户上传流量有限（如 1GB/月），自动推送会消耗配额。
 2. **自动推送**：antd `Switch` + 一行说明（**随自动备份频率触发**、创作数据（正文、参考资料、大纲、项目设置 + 项目规则）有变更且最新备份已涵盖时才推、两次自动推送至少间隔 `AUTO_PUSH_THROTTLE_MS`（节流窗口，不是排程）；关闭项目与手动备份会额外触发一次；聊天记录不进包、不会上云；**频率关闭时不会自动推送**）；`autoPush === true` 且 `config.backupFrequencyMinutes === null` 时，开关下另给一行 `caption-text` 条件提示（文案见上一段，不弹窗、不禁用开关）。
-3. **同步状态**（2026-09 按反馈统一）：**三行同字段同顺序**——`云端最新份` / `本机最新份` 均为`时间 · 类型[ · 标签] · 设备[ · 人物N · 设定N · 章N] · 大小`（统计段仅小说工作区；同一工作区内缺项**不省略**，标签可选；用户要能逐项对齐着看）；`上次同步` = 时间 + 该次同步的备份文件名（不再单列「本机已推份」那套另一格式，也不声明方向——服务端只记那份名）；**云端最新份行尾给相对判定徽标** `云端更新` / `本机更新` / `相同`（`compareBackupTime`，任一侧缺失则不显示）——解决「看不出哪份更新」；`本机份列表读取失败` 时本机那份显示「（读取失败——见下方提示）」而不是「无可用备份」；**状态行**（三态文案）；云端检查失败的 `errorCode`）+ **云端份列表（时间倒序 ≤ 5 行，行语言同 `data-row`，行尾标「云端最新」、行内 `button-default`「拉取」任一份）** + 动作 `button-default`「推送到云端」/「拉取云端最新」 + `cloud-pull-confirm` 确认框（**与左栏「同步云端」共用同一个实例**，宿主挂 `AppShell`——两处入口文案必须一致；复用 `ConfirmDialog`：云端那份元信息 + 两句后果声明；**确认按钮走 danger**——拉取会覆盖三文件与项目规则，红色警示比主色更诚实，与本地 restore 的 `[加载]` 同口径）。失败态：**一行错误文案**（`statusFailed` 时「云端配置读取失败，请刷新页面重试」；`local.lastAutoPushError` 时自动推送失败行；**测试连接失败的完整文案也落在这一行**——`break-all` 可换行，因为服务端错误里会带上游响应片段，长度可达数百字符）。**toast 只给摘要**（超过约 80 字符截断加「…」，后接「（详见下方状态行）」）：antd `message` 单行会截断长文案，完整信息必须在面板里可见；未配置：一行引导文案（「填写地址与用户名/应用密码并保存后即可测试连接」）。**刻意不做**独立「重试」按钮与 `empty-state`（面板本身随每次操作刷新，重试入口冗余）。
+3. **同步状态**（按反馈统一）：**三行同字段同顺序**——`云端最新份` / `本机最新份` 均为`时间 · 类型[ · 标签] · 设备[ · 人物N · 设定N · 章N] · 大小`（统计段仅小说工作区；同一工作区内缺项**不省略**，标签可选；用户要能逐项对齐着看）；`上次同步` = 时间 + 该次同步的备份文件名（不再单列「本机已推份」那套另一格式，也不声明方向——服务端只记那份名）；**云端最新份行尾给相对判定徽标** `云端更新` / `本机更新` / `相同`（`compareBackupTime`，任一侧缺失则不显示）——解决「看不出哪份更新」；`本机份列表读取失败` 时本机那份显示「（读取失败——见下方提示）」而不是「无可用备份」；**状态行**（三态文案）；云端检查失败的 `errorCode`）+ **云端份列表（时间倒序 ≤ 5 行，行语言同 `data-row`，行尾标「云端最新」、行内 `button-default`「拉取」任一份）** + 动作 `button-default`「推送到云端」/「拉取云端最新」 + `cloud-pull-confirm` 确认框（**与左栏「同步云端」共用同一个实例**，宿主挂 `AppShell`——两处入口文案必须一致；复用 `ConfirmDialog`：云端那份元信息 + 两句后果声明；**确认按钮走 danger**——拉取会覆盖三文件与项目规则，红色警示比主色更诚实，与本地 restore 的 `[加载]` 同口径）。失败态：**一行错误文案**（`statusFailed` 时「云端配置读取失败，请刷新页面重试」；`local.lastAutoPushError` 时自动推送失败行；**测试连接失败的完整文案也落在这一行**——`break-all` 可换行，因为服务端错误里会带上游响应片段，长度可达数百字符）。**toast 只给摘要**（超过约 80 字符截断加「…」，后接「（详见下方状态行）」）：antd `message` 单行会截断长文案，完整信息必须在面板里可见；未配置：一行引导文案（「填写地址与用户名/应用密码并保存后即可测试连接」）。**刻意不做**独立「重试」按钮与 `empty-state`（面板本身随每次操作刷新，重试入口冗余）。
 
 **`cloud-pull-confirm`（拉取确认框）** — 复用 `components/ui/dialog.tsx`（受控）：展示云端那份的元信息（时间 / 类型 / 标签 / 设备 / [统计（仅小说）] / 大小）+ 两句后果声明（「本机当前状态将先自动快照到本地备份」「正文/参考资料/项目规则会随覆盖被云端那份替换（包内没有规则时本机规则会被清除）；本机对话历史不受影响——会话不进云端」）；Footer = `[取消]` + `[拉取]`（**danger**：拉取会覆盖三文件与项目规则，与本地 restore 的 `[加载]` 同口径）。
 
@@ -96,7 +96,7 @@
 
 > 本小节全部形态**不新增色值/字号/圆角**：沿用 `input` / `select` / `button-default` / `button-primary` / `data-row` / `type-badge` / `caption-text` / `empty-state` 与既有 token 档。新增 antd 组件仅 `Switch` 与 `Badge`（均走全局 seed token 派生，无组件级覆盖）。
 
-### 根首页（`#/`）：工作区分区（2026-10）
+### 根首页（`#/`）：工作区分区
 
 **根首页 = 工作区聚合入口**，按 `kind` 分区渲染（同一页，不是两个页）：
 
@@ -109,7 +109,7 @@
 
 **读不出的工作区（`project.json` 损坏）：不列但记账** — `GET /project/list` 用 `unreadable` 回传这些目录（**两个 `kind` 目录共用一张表**，所以提示渲染在**两分区之上**）；根首页给一条 `error-banner`（布局按条数选：单条 `row`、多条 `stack`，恒带「重试」），逐条列目录名与路径（原始错误消息进 `title`），文案说明「project.json 读不出来，在文件管理器里修好或删掉该目录后重试」。**不静默跳过**：跳过与丢书无法区分；单个坏目录也不再让整张书架 500。
 
-### 书架主页（`#/` 小说分区，2026-09）
+### 书架主页（`#/` 小说分区）
 
 **当前态按项目 id 判定**（不是书名）：当前打开那行仍走 `bg-primary/10 ring-1 ring-primary/30 ring-inset` 淡染面 + 「已打开」徽标（`GET /project/list` 已回传 `id`）；行尾徽标区依次是相对时间。
 
@@ -119,7 +119,7 @@
 
 **`cloud-remote-books-dialog`（从云端恢复，新机器路径）** — 书架「导入备份」旁并列 `button-default`「从云端恢复…」（打开即拉 `GET /cloud/remote-books`；未配置云盘由服务端 409 引导去设置页云端面板，复用跨页意图）：可滚动行列表（`data-row`）= 书名（解析不出回退目录名）+ `caption-text` 元信息（最近备份时间 · 份数 · 大小）+ 行尾状态——「本机已有」置灰（`type-badge`）/ 该目录无备份置灰 / 可导入行给 `button-default`「导入」；导入成功关框 + toast + 刷新书架（**不自动打开**，与导入备份一致）。
 
-**`export-book-dialog`（导出类型，2026-09；2026-11 加纯文本；2026-12 加 EPUB / Word）** — 当前工作区条「导出」不再直接下载，先弹受控 Dialog：标题 `导出《书名》` + **竖排单选项**（antd `Radio.Group`，默认选中第一项）+ Footer `[取消]` + `[导出]`（primary；在途 disabled + loading，沿用导出防连点）。
+**`export-book-dialog`（导出类型）** — 当前工作区条「导出」不再直接下载，先弹受控 Dialog：标题 `导出《书名》` + **竖排单选项**（antd `Radio.Group`，默认选中第一项）+ Footer `[取消]` + `[导出]`（primary；在途 disabled + loading，沿用导出防连点）。
 
 | 选项 | caption（`caption-text`） | 产物 |
 | :--- | :--- | :--- |
@@ -129,15 +129,15 @@
 | `电子书（EPUB）` | `{书名}.epub · EPUB 3 · 卷/章目录 · 有损` | `GET /project/export-novel-epub` |
 | `Word 文档（.docx）` | `{书名}.docx · Word · 投稿稿式（A4 / 宋体小四 / 首行缩进）· 有损` | `GET /project/export-novel-docx` |
 
-**「纯文本」的排版勾选（2026-11）**：选中第三项后，在单选组下方（`Radio.Group` 之外）显示 antd `Checkbox`「网文排版（段首缩进、段间不空行；文件名加 -网文）」，默认不勾选、不记忆、在途随导出禁用；勾选只影响该次导出。`exportBookOptions(workspaceKind)` 的可选集口径不变：练习工作区仍只有 `项目压缩文件`，小说工作区五项。
+**「纯文本」的排版勾选**：选中第三项后，在单选组下方（`Radio.Group` 之外）显示 antd `Checkbox`「网文排版（段首缩进、段间不空行；文件名加 -网文）」，默认不勾选、不记忆、在途随导出禁用；勾选只影响该次导出。`exportBookOptions(workspaceKind)` 的可选集口径不变：练习工作区仍只有 `项目压缩文件`，小说工作区五项。
 
 **落盘 = 默认下载目录**（五条都走同一 `<a download>` 管道，**框内无目录选择控件**）。有损提示写在第二、三、四、五项的 caption 里，**不另弹二次确认**（选项本身就是用户的选择；单章页头「导出 markdown」那次确认是另一条路径）。无可见章时服务端 400，框内 toast 报错（「本书还没有章节」）。
 
-**可选导出项按工作区类型收窄（2026-10）**：`小说文档` / `纯文本` / `电子书（EPUB）` / `Word 文档（.docx）` 是小说语义（服务端 `export-novel` / `export-novel-txt` / `export-novel-epub` / `export-novel-docx` 对练习工作区 400 `KIND_MISMATCH`）⇒ **练习工作区只给 `项目压缩文件` 一项**（唯一实现 = `exportBookOptions(workspaceKind)`，调用点不另写过滤）；小说工作区五项。
+**可选导出项按工作区类型收窄**：`小说文档` / `纯文本` / `电子书（EPUB）` / `Word 文档（.docx）` 是小说语义（服务端 `export-novel` / `export-novel-txt` / `export-novel-epub` / `export-novel-docx` 对练习工作区 400 `KIND_MISMATCH`）⇒ **练习工作区只给 `项目压缩文件` 一项**（唯一实现 = `exportBookOptions(workspaceKind)`，调用点不另写过滤）；小说工作区五项。
 
 > 本小节**不新增色值 / 字号 / 圆角**：沿用 `button-default` / `button-primary` / `card` / `data-row` / `icon-button` / `type-badge` / `caption-text` / `section-title` / 受控 Dialog（复选项与单选组都沿用 antd `Checkbox` / `Radio` 走全局 seed 派生；导出类型框不引 Tooltip、不写死样式）。
 
-### 项目概览页（`#/overview`，2026-12）
+### 项目概览页（`#/overview`）
 
 **单栅格 bento**（容器查询：内容区 `@container` + `@min-[OVERVIEW_THREE_COLUMN_MIN_WIDTH px]:grid-cols-3`，gap 单值；**不嵌套第二套栅格**）：故事卡 `col-span-2`（一屏**唯一 hero**）、右列 `col-span-1`（继续写作 + 最近会话）；底部状态与计数是**栅格之外的独立一行**（不占 `col-span`）。**断点按内容区宽度而不是视口**（`lg:`）：右栏聊天展开时中栏只剩 ~309px，视口断点仍判「宽屏」会把三列压成 201/92 并出现横向滚动；低于阈值整页退化为单列。阈值单源 = `lib/overview.ts` 的 `OVERVIEW_THREE_COLUMN_MIN_WIDTH`（由测试与 `@min-[...]` 字面量对齐）。**不设「项目信息」卡**（书名在左栏书名按钮、语言降级进底部一行）。**页头常驻**（`section` = `flex h-full min-h-0 flex-col`，内容进内层 `flex min-h-0 flex-1 flex-col overflow-y-auto`；见 DESIGN-layout-components.md §Layout「中栏页头结构」），页头 action = `button-default`「继续写作」（目标 = `resolveWritingTarget(outline, readLastOpenedChapter(config.id))`——单源 = `lib/writing.ts`，含「已软删 / 换书残留 → 回退最近更新」；**解析为 null 时按钮 disabled**，`title` 给「还没有可继续的章」）。**栅格内 span 只允许 {1×1, 2×1, 2×2}，跨列卡成对出现，不得制造空位**。
 
@@ -148,11 +148,11 @@
 
 **为什么这样切**：写作工具的项目首页不是数据仪表盘（参考与反模式见 `../research/13-overview-page.md`）——一屏只留一张 hero 卡，其余按「我接下来做什么」排序，计数与状态压成一行；计数不占卡、跨列卡成对出现（右侧不留空格）。
 
-### 回收站（`#/trash`，2026-12）
+### 回收站（`#/trash`）
 
 页头 action = 刷新 + **「全部清空」**（`icon-button` + `color="danger" variant="text"`，`title` / `aria-label` = 全部清空回收站；两侧列表都为空时 disabled）。点击开 `ConfirmDialog`（danger）：描述带两侧**确切数量**（「将永久删除 N 个实体与 M 个大纲节点（含正文、历史、批注与关联），不可恢复」）；确认后在途不可关（`canCloseConfirm`），成功关闭并**就地刷新为空态**（不跳转），失败在框内用 `save-error`。逐条 purge 的图标按钮仍用 `color="danger" variant="text"`（不可恢复操作），软删 / 还原保持常规色。
 
-### 作家文风练习区（练习工作区，2026-10）
+### 作家文风练习区（练习工作区）
 
 **设计契约见 `../design/60-practice.md`；本节只定视觉与几何，不新增色值 / 字号 / 圆角。**
 
@@ -176,13 +176,13 @@
 
 **文案口径**：用户侧只用「范文 / 我的稿 / 点评 / 作品 / 风格说明 / 题目 / 写作要求」——**不出现「画像」「维度校验」「scope」这类设计侧词**。
 
-### 码字统计页（小说工作区，`#/stats`，2026-11）
+### 码字统计页（小说工作区，`#/stats`）
 
 **视觉契约**：页头沿用常驻模板（`section: h-full min-h-0 flex flex-col` + 内层 `flex min-h-0 flex-1 flex-col overflow-y-auto`）；**不新增色值 / 字号 / 圆角 / 阴影**，两态都只读 token；图表不引第三方库。
 
 | 区 | 形态 |
 | :--- | :--- |
-| **导航** | 一级导航第十三项「码字统计」（`BAR_CHART` 图标，`#/stats`），放在「参考资料」之后；练习工作区不渲染（路由守卫同样挡回练习首页）。**2026-11 起「剧情推演」插在「大纲画布」之后、「小说分析」插在「码字统计」之后；2026-12 起「作品体检」在小说分析之后**：一级导航现为十五项：阅读第二项（写作之后），码字统计第十三项、小说分析第十四项、作品体检第十五项（末位） |
+| **导航** | 一级导航第十三项「码字统计」（`BAR_CHART` 图标，`#/stats`），放在「参考资料」之后；练习工作区不渲染（路由守卫同样挡回练习首页）。**「剧情推演」插在「大纲画布」之后、「小说分析」插在「码字统计」之后；「作品体检」在小说分析之后**：一级导航现为十五项：阅读第二项（写作之后），码字统计第十三项、小说分析第十四项、作品体检第十五项（末位） |
 | **页头** | `PageHeader` title `码字统计`，description 一行 `caption-text`：`按天累计新增正文字数 · 删除不扣减`；右端不放置换/导入按钮 |
 | **摘要** | 四张 `card` 面指标（无阴影）：`今日` / `本月` / `累计` / `码字天数`；值 `text-xl`（20px）+ `tabular-nums`，标签 `caption-text`；窄中栏 2×2，宽中栏 4 列。**「今日」读服务端 `today` 日键的当日值**；**「本月」固定指当前月**，与月历详情「当月」不是同一量（后者跟随翻月）。 |
 | **今日目标** | 独立 `card` 面，**全宽放在摘要之后、码字日历之前**：标题行 = `section-title`「今日目标」+ 右端开关（`Switch`）；**关闭态整卡只留标题 + 一行 `caption-text`「每日目标已关闭」，开关必须仍在**（它是唯一重开入口）。主体 = **10×10 = 100 格自绘 CSS Grid**（**不引 antd `Progress` / 图表库**）：每格 = 今日目标的 1%，已填格数 = `goalGridFilled`（向下取整、封顶 100）；已填格恒 `bg-heat-3`，空格 `bg-accent` + `rounded-sm` + `ring-1 ring-inset ring-border`（hairline）；**达标不换格色**，靠文字行主色 + `✓`。网格容器带 `role="img"` + 可读摘要（今日字数 / 目标 / 百分比），100 个格子 `aria-hidden`、不进 Tab 序。宽中栏两栏（网格左约 280px，右侧文案 / 控件），**卡主体自身挂 `@container`，两栏网格类挂在其子元素上（容器不能查询自己；同元素会回落到页面级 `@container`），容器 < `GOAL_CARD_TWO_COLUMN_MIN_WIDTH` 堆叠**（量卡宽，不量页面）；窄端随卡片宽度压缩，不做横向滚动。右侧 = 一行 `tabular-nums`：`{今日字数} / {目标} 字 · {百分比}%`（百分比 = `goalPercent`，floor，可 > 100）+ `连续 {N} 天`；**达标态 = 该行数字改主色 + 尾部 `✓`**；超额时追加 `+N 字`（网格仍满格）。控件 = 目标 `InputNumber`（正整数；非整数按 `precision` 取整后再判范围；范围 / 步进 / 缺省见 `WRITING_GOAL_*` / `DEFAULT_WRITING_GOAL`；合法即写，空值 / 越界不写，失焦回填）+ 写作日 `Checkbox.Group`（周一…周日，`caption-text` 说明「未勾的日子不计入连续天数；全部不勾按每天都要写处理」）。今日 0 字照常渲染空网格，不打 `EmptyState`；**达成不弹任何浮层**（不 toast、不系统通知） |
@@ -196,7 +196,7 @@
 
 **数据口径**：页面只消费 `GET /api/v1/writing-stats` 的 `days` / `today` / `totalChars` / `totalDays`；月/年聚合与热力档位全部客户端派生（纯函数可测）；目标进度与连续天数同属客户端派生（口径见 `../api/130-api-writing-stats.md`）；**不另建月表、本页不重复请求**。文案用「字数 / 天 / 本月 / 累计」——不出现「正增量」「UTF-16」这类设计侧词；「删除不扣减」只放在页头 description 作为口径说明。
 
-### 当日码字悬浮面板（`stats-hud`，2026-11）
+### 当日码字悬浮面板（`stats-hud`）
 
 **形态**：应用级 HUD，宿主 = `components/main-panel/MainPanel.tsx` 的 `<main>`（**必须是绝对定位直接子元素，不能放进 `overflow-y-auto` 内容区**）。只在「小说工作区 + 已打开项目 + 非专注模式 + 面板开关开启」渲染；练习工作区、无项目（未打开 / 已关闭）、专注模式、开关关闭全部不渲染（专注期间追踪器继续，退出专注回来数字仍连续）；书架 / 概览等**仍在已打开项目内**的页面照常显示（应用级，不随页面切换隐藏）。
 
@@ -206,13 +206,13 @@
 | **面板** | 宽 240；初始占同一槽位（`right:16` / `bottom:64`）；`card` 面 + **浮层阴影（全套设计文档唯一登记值）**；标题行 = `码字统计`（`section-title`）+ 一行 `caption-text`「拖动面板移动」+ X（`icon-button`）。主体两节：**「今日目标」在上**（`caption-text` 小节标题 + 10×10 进度网格 + 一行 `今日 {已写} / {目标} 字 · {百分比}%`；口径同统计页，已填格 `heat-3`、空格 `bg-accent`；**目标关闭 / 统计未加载 / 拉取失败时整节不渲染**）；分隔线；**「本次」在下**（`caption-text` 小节标题 + 2×2 指标：本次码字 / 码字速率（字/时） / 码字时间 / 空闲时间；值 20px `tabular-nums`，标签 `caption-text`）。无按钮、无历史 |
 | **拖动 / 持久化** | 整个面板可拖（pointer capture，`isDragging` 时全局 `select-none`）；位置 clamp 在中栏矩形内（左/上/右 8px 边距；**底部预留「问 AI」槽位**，拖到右下极限也不被 AI 覆盖），窗口/中栏尺寸变化后重新 clamp；位置写 `localStorage` `ai-editor:stats-panel`（**只存位置，不存数字**），坏值/越界回落默认槽位。**「今日目标」节延迟出现会改变面板高度 ⇒ 位置收敛必须把它是否渲染纳入依赖**（只观察宿主 resize 不够） |
 | **出现 / 关闭** | **面板开关（`ai-editor:stats-hud`，缺省开）关闭时：面板立即关闭、入口隐藏、不再自动弹**；重新打开时入口恢复，并重置自动弹许可（下一次保存可再自动弹一次），不强制立刻弹出。开关开启时：首次章正文**正向变化**自动打开一次；用户点 X 后**本次运行不再自动弹**，但追踪继续，可按入口重开；换书 = 新会话，重新允许自动弹。X 仍不写持久化（刷新后按开关的缺省自动行为恢复） |
-| **会话范围** | 同一本书内**跨页 / 跨章保留到应用退出**；**切换小说项目归零**（Q2）；**不做 30 分钟无输入切会话**（与 WonderPen 的差异是有意的）；刷新 / 退出即清零。「本次码字」只加正向文本增量（删除不扣）；文件导入走覆盖保存、不经编辑器变更 ⇒ 面板不计（当日统计照常计）；粘贴经编辑器变更 ⇒ 计入 |
+| **会话范围** | 同一本书内**跨页 / 跨章保留到应用退出**；**切换小说项目归零**；**不做 30 分钟无输入切会话**（与 WonderPen 的差异是有意的）；刷新 / 退出即清零。「本次码字」只加正向文本增量（删除不扣）；文件导入走覆盖保存、不经编辑器变更 ⇒ 面板不计（当日统计照常计）；粘贴经编辑器变更 ⇒ 计入 |
 | **指标计算** | 「本次」：码字时间 = 相邻变更间隔 ≤ `TYPING_ACTIVE_GAP_MS` 的累计（阈值常量单源，客户端纯函数）；空闲时间 = 当前时刻 − 最后变更时刻（秒级刷新，显示 `HH:MM:SS`）；码字速率 = 本次码字 ÷（码字时间/1 小时），窗口过短（< `MIN_RATE_WINDOW_MS`）显示 `—`；三者都只依赖客户端内存态。「今日目标」：读 `GET /writing-stats` 的 `days` / `today`，按 `goalGridFilled` 派生；**不与「本次」增量相加**（不做双口径混算） |
 | **不落库** | 会话数字**不进 `data.db`**、不进备份 / 云端 / 导出；**不新增服务端端点**（「今日目标」只读既有 `GET /writing-stats`，是该端点的第三个消费点：仅面板开关开启、可见且目标开启时拉取，触发 = 打开面板 + 章节保存后按 `WRITING_PROGRESS_REFRESH_MS` 节流，**无定时器**）；页面 / 面板「今日」与「本次」是两个口径，必须分节标注 |
 
 **文案**：两个口径必须分节标注——「今日目标」读服务端按天统计（含本次启动前当天字数），「本次」只读进程内会话数字；指标名与用户给出的「本次码字 / 码字速率 / 码字时间 / 空闲时间」一致；不出现「会话」「typing window」等设计侧词。
 
-### 小说分析页（小说工作区，`#/analysis`，2026-11）
+### 小说分析页（小说工作区，`#/analysis`）
 
 **`text-analysis-page`（小说分析页）** — 一级导航「小说分析」页面（`#/analysis`）。视觉与交互契约见下。
 
@@ -230,12 +230,12 @@
 | **关键词** | 两组独立 `card`：「专有词」/「普通词」，组内行 = 词 + 覆盖率 + 次数（`data-row` 行语言），排序按覆盖率降序（口径见设计文档 §4.3）；每张卡标题下一行 `caption-text` 说明口径（「按覆盖章节比例排序」）；某组为空时该组给一行空态文案 |
 | **配置** | 两区各一张 `SectionCard`：**「词云」**（本机 · 全局）：候选词数、字号下限 / 上限、画布高度上限（`Segmented` 三档）；**「统计口径」**（按书）：最小覆盖章数、最小覆盖率（表单按 `%` 输入，存小数）、最小出现次数、`Switch`「专有词豁免」、两张标签输入（停用词 / 保留词，antd `Select mode="tags"`，`tokenSeparators` 收逗号 / 空格 / 换行）。**取值范围与档位一律引 `ANALYSIS_LIMITS`，本行不复述数字**（见 [`../design/80-text-analysis.md`](../design/80-text-analysis.md) §5.2）。**标签 + 说明在上、控件整行在下**（窄屏不压字：320 视口下 label 左 / 控件右会把标签挤成单字竖排）；每区标题行右端「恢复默认」用 **`button-default` + `size="small"`**（同设置页 pi 目录卡的「恢复默认」——H4：文字型操作按钮带边框），页尾一个「全部恢复默认」。**无保存按钮**：显示类改动立刻重排词云、不发请求；口径类改动防抖后重算一次（**页尾一行 `caption-text`**：重算中「正在重算…」/ 平时「改完立即生效，不需要保存」；其它 tab 保持上一份数据、不闪骨架）。字段级说明用一行 `caption-text`，**不写技术词**（配置项语义见设计文档 §5.2） |
 | **状态** | **`Tabs` 恒渲染**：加载 = 骨架在「词云 / 词频 / 关键词」三个数据 tab 内；无正文 = 同样只在这三个 tab 内给 `EmptyState`（「还没有可分析的正文」）——**配置 tab 在任何状态下都可进**（空书也要能先调参数，否则用户无处可去）；错误 = `ErrorBanner` + 重试（不整页白屏）；重算失败 = 保留上一份数据 + `ErrorBanner`（配置保持用户刚改的值，不回滚）。**本页加载态自带，不进 `lib/inflight.ts` 的在途读计数**（那套只数 `GET`；分析端点是只读 POST） |
-| **图表例外登记** | 词云布局使用 `d3-cloud@2.0.1`（**精确 pin**，仅 `packages/client` 依赖）——这是本设计系统「图表不引第三方库」的**唯一例外**。理由：它只产出坐标，不渲染像素、不带主题 / 坐标轴 / 图例，属**布局算法**而不是图表库；渲染 / 配色 / 交互 100% 自写。版本风险：v2 发布于 2026-10，升级 = 显式 commit + 全量测试 + **浏览器像素核对**（320px 窄栏下的放词数与压字） |
+| **图表例外登记** | 词云布局使用 `d3-cloud@2.0.1`（**精确 pin**，仅 `packages/client` 依赖）——这是本设计系统「图表不引第三方库」的**唯一例外**。理由：它只产出坐标，不渲染像素、不带主题 / 坐标轴 / 图例，属**布局算法**而不是图表库；渲染 / 配色 / 交互 100% 自写。版本风险：v2 发布于，升级 = 显式 commit + 全量测试 + **浏览器像素核对**（320px 窄栏下的放词数与压字） |
 | **不做** | 章级特征词（BM25 TF-IDF）、范围筛选（卷 / 章 / 时间窗）、导出、情感曲线、句法 / 可读性、词性标注、词云横向滚动、antd `Table` / `Progress` / `Statistic`、**配置随书同步 / 多设备一致**、**内置词表可视化编辑**（只提供增补层）、配置导入导出 |
 
 **文案口径**：用户侧只说「词云 / 词频 / 关键词 / 专有词 / 覆盖率」，配置页只说「词云候选数 / 字号 / 画布高度 / 覆盖章数 / 覆盖率 / 出现次数 / 停用词 / 保留词」；不出现「分词」「token」「IDF」「阈值」「归一化」「归一映射」这类设计侧词。配置项的「按书 / 本机」差异必须写在区标题下的一句话里（换书后口径各自独立、显示参数所有书共用），不能让用户自己猜。
 
-### 作品体检页（小说工作区，`#/health`，2026-12）
+### 作品体检页（小说工作区，`#/health`）
 
 **`diagnostics-page`（作品体检页）** — 一级导航「作品体检」页面（`#/health`）。视觉与交互契约见下。
 
