@@ -7,7 +7,7 @@
 **每卡完成判据（通用）**：本卡有独立 commit（`git log` 可查）+ `git status` 干净 + 汇报附 commit hash 与原始命令输出；无 commit 不许报 PASS。
 
 ### T14 client 测试剩余收敛（小文件合并 / 表化 / 镜像去重）
-- **目标**：T08 之后 client 测试仍存在：未并的 ≤100 行小文件（G1–G13：lib 小单元、pages author-intro + works 镜像、wiring 小文件并入大文件等）、重复的 `button*Tag` / `renderToString` 内联封装、单断言 `it` 簇（重点 `lib/domain-models.test.ts`、`lib/pure-helpers.test.ts`、`lib/hook-panel.test.ts`、`lib/outline-canvas-layout.test.ts`、`lib/timeline.test.ts`、`hooks/hooks-behavior.test.ts`、`pages/page-wiring-guards.test.ts`、`ui-primitives.test.tsx`、`stores/chat.test.ts` 等）、`free-pages` / `practice-pages` 对 shared 的逐字重复与 `author-intro` / `works` 镜像重复、`lib/api.test.ts` 导出族重复错误用例。做法：同规则合并小文件（同目录、被合并源文件 ≤100 行、无 `vi.mock` / 顶层 `stubGlobal` / 顺序依赖；源扫描 wiring 规则逐条保留）；内联 helper 改消费 `test-fixtures.tsx` 现有导出（**不改 160 行上限、不新建共享夹具文件**）；单断言簇改带标题 `it.each` 表（每例保留输入与期望）；镜像页重复断言并留一份 + 差异；目标净减 ≥450 行（预计 500–700）。
+- **目标**：T08 之后 client 测试仍存在：未并的 ≤100 行小文件（lib 小单元、pages author-intro + works 镜像、wiring 小文件并入大文件等）、重复的 `button*Tag` / `renderToString` 内联封装、单断言 `it` 簇（重点 `lib/domain-models.test.ts`、`lib/pure-helpers.test.ts`、`lib/hook-panel.test.ts`、`lib/outline-canvas-layout.test.ts`、`lib/timeline.test.ts`、`hooks/hooks-behavior.test.ts`、`pages/page-wiring-guards.test.ts`、`ui-primitives.test.tsx`、`stores/chat.test.ts` 等）、`free-pages` / `practice-pages` 对 shared 的逐字重复与 `author-intro` / `works` 镜像重复、`lib/api.test.ts` 导出族重复错误用例。做法：同规则合并小文件（同目录、被合并源文件 ≤100 行、无 `vi.mock` / 顶层 `stubGlobal` / 顺序依赖；源扫描 wiring 规则逐条保留）；内联 helper 改消费 `test-fixtures.tsx` 现有导出（**不改 160 行上限、不新建共享夹具文件**）；单断言簇改带标题 `it.each` 表（每例保留输入与期望）；镜像页重复断言并留一份 + 差异；目标净减 ≥450 行（预计 500–700）。
 - **改动范围**：`packages/client/src/**/*.test.ts(x)`（含合并后的桶文件；`test-fixtures.tsx` 仅限不超 160 行的等价小改；不新建目录）
 - **依赖**：无
 - **验收**：
