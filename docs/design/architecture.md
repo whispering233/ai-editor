@@ -183,6 +183,7 @@ shared（纯类型/常量/工具，零 Node 依赖，可被 client 安全 tree-s
   "name": "ai-editor-desktop",
   "dependencies": {
     "@whispering233/ai-editor-server": "workspace:*",  // 主进程 in-process 启动
+    "@whispering233/ai-editor-shared": "workspace:*",
     "electron-updater": "6.8.9"                        // Windows 安装态自动更新（exact pin；CJS ⇒ 默认导入）
   },
   "devDependencies": {

@@ -98,12 +98,12 @@
 - 条目组装**唯一实现** = `packages/shared/src/utils/epub-export.ts`（纯函数，返回 `{path, content, store?}`，**不 import fflate**——shared 进客户端包，zip 只在 server；同 barrel 登记）。
 - 路由 = `GET /api/v1/project/export-novel-epub`（`routes/project.ts`），流程与 `export-novel` 同构：`requireCurrentProject` → `assertWorkspaceKind(novel)` → 读 outline → 无可见章 400 → `getDocumentTexts` → `buildEpubEntries` → `zipSync`（`mimetype` 条目 `[bytes, {level: 0}]`）。
 - 客户端改动点：`lib/api.ts` 新 `exportNovelEpubZip()`（`fetchDownload`，`ARCHIVE_CONTENT_TYPE` 已能匹配 `application/epub+zip`）；`export-book-dialog.tsx` 的 `ExportBookKind` 加 `"epub"` + `EXPORT_BOOK_OPTIONS` 第 4 项 + `exportBookToast` 分支；`Dashboard` 的导出三分支加第 4 支；`exportBookOptions` 只需按 kind 放行（现有 `workspaceKind === "novel" || kind === "project"` 单表达式自动覆盖）。
-- 会被打破的既有守卫（必须同步改）：`pages/dashboard-shelf.test.ts` 逐字钉住的三元表达式、`export-book-dialog.test.tsx` 的选项与 toast 断言。
+- 关联守卫测试：`components/shelf/export-book-dialog.test.tsx` 的选项与 toast 断言、`pages/page-wiring-guards.test.ts` 的当前书条导出入口与五分支分派断言。
 - **失败面**：无项目 409 `NO_PROJECT_OPEN` / 练习工作区 400 `KIND_MISMATCH` / 无可见章 400 `VALIDATION_ERROR`；其余异常 500。
 
 ## 8. 测试
 
 - shared：`epubModifiedStamp` 秒级 + 正则 `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$`；XML 转义 + 非法控制字符剔除；`\r\n` / `\r` 归一；全空白行不产 `<p>`；空章、空卷、直挂章；manifest/spine 对齐；TOC 嵌套；`mimetype` 条目 `store: true` 且排第一；不写 `dc:creator`。
 - server：解压后条目集与顺序、`mimetype` 内容与 **stored**（local header 压缩方法 = 0）、章序连续、409 / 400、只读（导出前后项目文件不变）。
-- 客户端：选项按 kind 收窄（novel 四项 / practice 一项）+ caption + toast；`exportBookOptions`、`exportBookToast`、Dashboard 分派三处断言同步。
+- 客户端：选项按 kind 收窄（novel 四项 / practice 一项）+ caption + toast；`exportBookOptions`、`exportBookToast`、Dashboard 分派由 `export-book-dialog.test.tsx` / `page-wiring-guards.test.ts` 覆盖。
 - 浏览器：小说书导出框出现 4 项；选 EPUB 点导出触发 `GET /project/export-novel-epub` 且响应 `application/epub+zip`（页面内 `fetch` + 魔数 `PK` 校验，不落盘）。

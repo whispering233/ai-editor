@@ -30,7 +30,7 @@
 ## 3. 匹配口径
 
 - 纯文本、块内、按文档顺序枚举；计数显示 `当前 / 总数`，无命中显示「无结果」。
-- **大小写**：开关默认关（关 = 不区分）。归一用两侧 `toLowerCase()`，与服务端 `search.ts` 的 `entityMatchRank` 同口径；中文不受影响。**不用 `localeCompare` / `toLocaleLowerCase`**（平台 ICU 不同，见 AGENTS「排序键必须平台无关」）。
+- **大小写**：开关默认关（关 = 不区分）。不区分时用 `escapeRegExp(query)` 后的 `gi` 正则匹配（不调用 `toLowerCase`，也不使用 `u` flag）；中文不受影响。**不用 `localeCompare` / `toLocaleLowerCase`**（平台 ICU 不同，见 AGENTS「排序键必须平台无关」）。
 - 空查询 = 不匹配、不显示计数。
 - 命中上限 `FIND_MAX_MATCHES`：超过只保留前 N 处并显示「仅前 N 处」——防止超长章 + 单字查询把事务与装饰撑爆。
 - **位置不缓存**：命中永远由「当前 doc + 查询」现算（`decorations` 求值即重扫）⇒ 撤销、外部改动、后续编辑之后自动正确。
@@ -55,7 +55,7 @@
 ## 5. 视觉
 
 - 搜索高亮 = **第四层临时装饰**（前三层 = 补全灰字 / 批注 / 实体）。层级：搜索 > 批注淡底 > 实体点线；三层互不清空。**搜索层永不吃点击 / 悬停**：点命中仍归批注（有批注时）、悬停仍归实体（有实体时），搜索只做视觉标记。
-- 其余命中 = 警示色淡底（`color-mix(in srgb, var(--ant-color-warning) 16%, transparent)`）；当前命中 = 同底 + 1px 描边（同一色相的 60% 合成），**不新增色值**（§Colors 硬约束 ①）。
+- 其余命中 = 警示色淡底（`color-mix(in srgb, var(--ant-color-warning) 16%, transparent)`）；当前命中 = 同色相 32% 淡底 + `inset` 1px 60% 描边（`box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ant-color-warning) 60%, transparent)`），**不新增色值**（§Colors 硬约束 ①）。
 - 条内控件沿用 `search-input` 几何与 `icon-button`；计数 `tabular-nums` + muted。
 - 关条即清除装饰（不残留、不影响保存的块 JSON）。
 

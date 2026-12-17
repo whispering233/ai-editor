@@ -425,7 +425,7 @@ components:
 
 ### 首访主题
 
-无 `ai-editor:theme` 持久化值时，缺省跟随系统 `prefers-color-scheme`（首次使用、深色系统的用户不再先闪一帧白）；一旦手动切换，就只认 localStorage。`index.html` 的内联 FOUC 脚本与 `hooks/use-theme.ts` 必须同口径（读同一 key、同一判定）；守卫 = `lib/theme.test.ts` 的真值表 + 一条「FOUC 脚本含 `prefers-color-scheme`」的源码断言。首次跟随只在**无持久化值**时发生——不做「跟随系统」开关，也不在用户切换后继续跟随。
+无 `ai-editor:theme` 持久化值时，缺省跟随系统 `prefers-color-scheme`（首次使用、深色系统的用户不再先闪一帧白）；一旦手动切换，就只认 localStorage。`index.html` 的内联 FOUC 脚本与 `hooks/use-theme.ts` 必须同口径（读同一 key、同一判定）；守卫 = `lib/small-units.test.ts` 的真值表 + 一条「FOUC 脚本含 `prefers-color-scheme`」的源码断言。首次跟随只在**无持久化值**时发生——不做「跟随系统」开关，也不在用户切换后继续跟随。
 
 ## Typography
 

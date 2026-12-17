@@ -54,7 +54,7 @@
 - **项目设定保留**：pi 的 `<project_instructions>` 段（创作根 AGENTS.md）照常注入——它是世界观与禁忌的项目级唯一来源，去掉属于额外改动。
 - **会话文件**：`<项目根>/sessions/completion/`，每轮一个新会话，**不进聊天列表**（pi 的会话发现不递归一层子目录）。与推演同口径：留盘作审计，不自动清理。
 - **前缀稳定是成本约束**：同一模型的 `system prompt`（内核提示词 + AGENTS.md）必须逐字节可复现——提示词每次装配只读一次、不插日期 / 随机量（同 `20-context.md` §1.1）。**缓存行为归 pi**（`cache_control` 的落点不由本仓决定，本仓也不自建 cache 标记）；本仓能管的是“前缀不漂”，这一点由装配快照测试守。
-- **同改清单（加第 4 份提示词时一处也不能漏）**：shared `PROMPT_KEYS` + `PROMPT_KEY_LABELS` + **`PROMPT_KEYS_BY_KIND`**（决定它属于哪类书，客户端分段控件与服务端越界校验都取它）+ 两个锁死测试（`prompt.test.ts` / `types/api.test.ts`）+ 服务端手写的 `settingsPromptsBuiltinSchema`（`types/api.ts`，它不是从 `PROMPT_KEYS` 推的）；agent 侧 `SessionPurpose` 联合 + `promptKeyFor` + `BUILTIN_PROMPTS`；客户端调试页已从 `PROMPT_KEYS_BY_KIND` 派生（无需改）；文档 `20-context.md` / `config.md` / `api/10-api-project.md` / `ui/DESIGN-pages.md` `prompt-override`。
+- **同改清单（加第 4 份提示词时一处也不能漏）**：shared `PROMPT_KEYS` + `PROMPT_KEY_LABELS` + **`PROMPT_KEYS_BY_KIND`**（决定它属于哪类书，客户端分段控件与服务端越界校验都取它）+ 两个锁死测试（`prompt.test.ts` / `types/api.test.ts`）+ shared 手写的 `promptsBuiltinSchema`（`shared/src/types/api.ts`，它不是从 `PROMPT_KEYS` 推的）；agent 侧 `SessionPurpose` 联合 + `promptKeyFor` + `BUILTIN_PROMPTS`；客户端调试页已从 `PROMPT_KEYS_BY_KIND` 派生（无需改）；文档 `20-context.md` / `config.md` / `api/10-api-project.md` / `ui/DESIGN-pages.md` `prompt-override`。
 
 ## 4. 输出与止损
 
@@ -82,7 +82,7 @@
 | 采纳 | `Tab` | 有提议才抢占（无提议时保持库默认的块缩进） |
 | 忽略 | `Esc` | 丢弃当前提议 |
 
-**自动触发的解锁条件**（缺一不触发，全部为纯判定，单源在客户端 `lib/inline-suggestion-trigger.ts`）：
+**自动触发的解锁条件**（缺一不触发，全部为纯判定，纯判定单源 = 客户端 `lib/inline-suggestion.ts` 的 `shouldAutoTrigger` / `isInlineSuggestionTrigger`，计时与装配 = `components/manuscript/chapter-editor.tsx` 的 `armAutoTrigger`）：
 
 - 总开关开 + 自动子开关开 + 非专注模式（专注模式的语义是屏蔽干扰，让会自己冒出来的东西继续冒出来是自相矛盾）；
 - 不在一轮请求在途时；`chat` 流在途**不阻塞**（补全独享通道，见 §7）；
@@ -104,7 +104,7 @@
 ## 6. 编辑器装饰层
 
 - **落点**：BlockNote `Extension` 的 `prosemirrorPlugins`（一个 `Plugin` 提供 `Decoration.widget`）+ `keyboardShortcuts`（`Tab` / `Escape` / `Mod-Enter`）。**不用** `BlockNoteView` 的 `onKeyDown`——它挂在外层 div 上，ProseMirror 先吃键。
-- **灰字**：`Decoration.widget` + `contenteditable=false` 的 `<span>`，字号跟正文基准、不斜体、**不用 opacity 降档**（用色阶）、不可选中；颜色 = `--ant-color-text-tertiary`（不用 quaternary：它在米黄纸上偏低，而灰字必须读得清才敢按 Tab），样式只在 `blocknote.css`（§Colors「块编辑器」的硬约束①不变）。
+- **灰字**：`Decoration.widget` + `contenteditable=false` 的 `<span>`，字号跟正文基准、不斜体、**不用 opacity 降档**（用色阶）、不可选中；颜色 = `--ant-color-text-secondary`（不用 tertiary：它压在纸张预设上只有约 4.2:1（米黄）/ 4.0:1（暖灰），不达本仓文案 ≥ 4.5:1 的口径，而灰字必须读得清才敢按 Tab），样式只在 `blocknote.css`（§Colors「块编辑器」的硬约束①不变）。
 - **流式增长**：每个 `text_delta` 都要 dispatch 一个事务改 decoration——这是段落级输出**必须**流式的原因（等生成完再显示＝按键后空白 3~8 秒），代价是每 token 一次重渲染。
 - **接受**：一次事务插入整段（⇒ 一次 `Ctrl+Z` 撤销整段），随后清空 decoration 并让光标落到插入文本末尾。
 - **不进文档**：decoration 不是文档内容 ⇒ `onChange` 不触发 ⇒ 不落盘、不进历史快照、不计入章字数。采纳后落入文档才计。

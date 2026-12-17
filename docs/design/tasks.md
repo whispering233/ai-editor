@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T04 design/UI/research 文档全量语义复核与修正
-- **目标**：全量对照代码/测试/常量复核 `docs/design/**`、`docs/ui/**`、`docs/research/**` 并修正差异；保持拆分后页面契约一致，未核实项显式标记。
-- **改动范围**：`docs/design/**`、`docs/ui/**`、`docs/research/**`、`docs/docs-map.md`（对应描述）；不改功能代码。
-- **依赖**：无
-- **验收**：
-  1. 首轮已确认 design/UI 9 条差异全部修正（`90-inline-completion.md` 灰字色 secondary、`95-annotations.md` 去全部空白、`config.md` 19 个 localStorage key、`inline-suggestion-trigger.ts` 悬空引用、`dashboard-shelf.test.ts` 悬空测试、`settingsPromptsBuiltinSchema` 名称、`build.md` smoke 路径、`97-find-replace.md` 当前命中 32% 底、`50-desktop.md` §8 首次启动表述）。
-  2. 分域全量复核差异清单逐条关闭（含文档间矛盾与已删除实现残留）；UI 像素/桌面打包/research 实测与竞品数据等不可机检项列「未核实」；无功能代码改动。
-  3. 独立验证 oracle 复核通过；全部文档仍 ≤500 行且引用/锚点无悬空。
-- **回滚**：`git revert <sha>`；纯文档改动
-- **参考**：`docs/design/00-master-design.md`、`docs/ui/DESIGN.md`、`docs/docs-map.md`
-
 ### T05 纯函数与保存态辅助收敛
 - **目标**：3 处行为等价重构：`tool-call-summary.ts` 拆 `resolveChangeName` / `summarizeChangeLine`；`cloud/state.ts` 抽 `mergeWebdavPatch` / `normalizeWebdavForStorage`；三处详情的 `saveState` 三元收敛为具名纯函数并补单测。
 - **改动范围**：`packages/client/src/lib/tool-call-summary.ts`、`packages/client/src/lib/tool-call-summary.test.ts`（如需）、`packages/server/src/cloud/state.ts`、`packages/server/src/cloud/state.test.ts`（如需）、`packages/client/src/lib/save-status.ts`（可新增）、`packages/client/src/components/ui/save-status.tsx`（如需类型调整）、`packages/client/src/components/character/character-detail.tsx`、`packages/client/src/pages/EntityDetail.tsx`、`packages/client/src/pages/TimelineDetail.tsx`、`packages/client/src/lib/save-status.test.ts`（如需）；不得改 `Dashboard.tsx` 的 `saveState` 三元与 `practice-detail-shared.ts` 的 `unsaved` 表达式。

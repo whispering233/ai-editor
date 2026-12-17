@@ -40,7 +40,7 @@
 
 **`debug-page`** — 一级页（入口 = 左栏底部区「调试模式」，不是设置页的 tab：调试是特殊场景，不与通用设置混在一起）。**两种工作区类型都可达**（路由登记三处必须同改：`use-route` 的 `KNOWN_ROUTE_SEGMENTS`（漏 ↦ `#/debug` 被当未知 hash 回退 `#/`）、`workspace-route-guard` 的练习允许清单（fail-closed，漏 ↦ 练习工作区进不去）、`main.tsx` 的 `renderPage`）；**无项目打开也不禁用**（上下文卡本来就是空态；提示词卡也只剩空态——提示词属于书，见下）。页头 = `PageHeader`（标题「调试模式」+ 分割线）；内容 = 纵向 `flex flex-col gap-3` 的 `SectionCard` 列表。**本页不在左栏 Menu 里，没有选中面**（与「设置」同款：靠页头标题识别）。
 
-**`prompt-override`（提示词卡，同月书级化）** — `section-title`「提示词」+ 标题行右侧**唯一** `primary`「保存」（`dirty && !saving` 才可点）+ 次行 `Switch size="small"`「启用本书自定义提示词」（= 书级文件的 `enabled`；关闭后**全部**使用内置，但**文本保留**；**零覆盖时禁用**——没有可停用的内容，`title` 说明）+ `Segmented`（**键集 = 当前这本书适用的键**（shared `PROMPT_KEYS_BY_KIND`）：小说书 = 小说 / 剧情推演 / 行内补全，练习书 = 练习；**不显示不适用的份数**——存了也永远不会生效）。
+**`prompt-override`（提示词卡）** — `section-title`「提示词」+ 标题行右侧**唯一** `primary`「保存」（`dirty && !saving` 才可点）+ 次行 `Switch size="small"`「启用本书自定义提示词」（= 书级文件的 `enabled`；关闭后**全部**使用内置，但**文本保留**；**零覆盖时禁用**——没有可停用的内容，`title` 说明）+ `Segmented`（**键集 = 当前这本书适用的键**（shared `PROMPT_KEYS_BY_KIND`）：小说书 = 小说 / 剧情推演 / 行内补全，练习书 = 练习；**不显示不适用的份数**——存了也永远不会生效）。
 
 - **开关说明不写份数**：固定文案「关闭后全部使用内置文本（自定义内容保留，可随时再打开）」。**份数的唯一出处 = shared `PROMPT_KEYS_BY_KIND`**（本卡只渲染这本书适用的那几份）——份数不进文案，写死一个数字必漂。
 - **无项目 = 空态**：卡片保留（`SectionCard` 骨架 + 标题），内容换成 `EmptyState`「先打开一本书，再编辑本书提示词。」——不渲染编辑器、不发写请求（端点 409 `NO_PROJECT_OPEN` 不当错误，同 `context-inspector` 口径）。

@@ -71,7 +71,7 @@
 | `docs/db/10-db-novel.md` | 小说七表（`entities` / `relation_records` / `delta_records` / `document_records` / `document_snapshots` / `writing_stats_daily` / `annotation_records`） |
 | `docs/db/20-db-practice.md` | 练习三表 |
 | `docs/db/30-db-deduction.md` | 剧情推演三表 |
-| `docs/db/40-db-files.md` | 文件型契约：存储布局、`outline.json`、`project.json`、`AGENTS.md`、`sessions/`、`.backups/` |
+| `docs/db/40-db-files.md` | 文件型契约：存储布局、`outline.json`、`project.json`、`AGENTS.md`、`prompts.json`、`sessions/`、`.backups/` |
 | `docs/ui/DESIGN.md` | 视觉与布局唯一契约入口：色 / 字号 / 圆角 / 间距 token、front matter、antd 映射表与文档地图 |
 | `docs/ui/DESIGN-layout-components.md` | Layout / Elevation & Depth / Shapes / Components / antd 组件 token 覆盖 |
 | `docs/ui/DESIGN-pages.md` | 页面与区域契约：设置 / 调试 / 备份与云端 / 根首页 / 书架 / 概览 / 回收站 / 练习 / 统计 / HUD / 分析 / 体检 |
