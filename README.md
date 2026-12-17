@@ -124,4 +124,4 @@ pnpm typecheck && pnpm lint && pnpm -r test   # 验证
 
 ## License
 
-[MIT](LICENSE) © 2026 whispering233
+[MPL-2.0](LICENSE) © 2026 whispering233

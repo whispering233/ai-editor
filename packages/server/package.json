@@ -1,7 +1,7 @@
 {
   "name": "@whispering233/ai-editor-server",
   "version": "0.0.99",
-  "license": "MIT",
+  "license": "MPL-2.0",
   "description": "Hono API 服务端（单进程：API + SPA 静态托管）",
   "type": "module",
   "main": "./dist/index.js",

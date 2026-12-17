@@ -1,7 +1,7 @@
 {
   "name": "ai-editor",
   "version": "0.0.99",
-  "license": "MIT",
+  "license": "MPL-2.0",
   "private": true,
   "description": "AI 小说创作编辑器（monorepo 根）",
   "type": "module",
