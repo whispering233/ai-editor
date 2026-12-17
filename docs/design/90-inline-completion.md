@@ -1,7 +1,7 @@
 # 章正文行内补全（inline completion）
 
 > **本文档职责**：回答「AI 提议的那一句 / 那一段从哪来、怎么显示、怎么采纳、什么时候会花钱」——红线例外条文、上下文口径、装配与工具面、触发与节流、编辑器装饰层、评测闭环。
-> 定位裁决 = `00-master-design.md`「正文边界」的**行内补全例外（2026-12）**；端点 = `../api/80-api-chat.md`（`context.completion`）+ `../api/160-api-context.md`（会话类型）；提示词层 = `20-context.md` §1；UI 契约 = `../ui/DESIGN.md` `inline-suggestion`。
+> 定位裁决 = `00-master-design.md`「正文边界」的**行内补全例外（2026-12）**；端点 = `../api/80-api-chat.md`（`context.completion`）+ `../api/160-api-context.md`（会话类型）；提示词层 = `20-context.md` §1；UI 契约 = `../ui/DESIGN-layout-components.md` `inline-suggestion`。
 
 ## 1. 边界：它是什么、不是什么
 
@@ -54,7 +54,7 @@
 - **项目设定保留**：pi 的 `<project_instructions>` 段（创作根 AGENTS.md）照常注入——它是世界观与禁忌的项目级唯一来源，去掉属于额外改动。
 - **会话文件**：`<项目根>/sessions/completion/`，每轮一个新会话，**不进聊天列表**（pi 的会话发现不递归一层子目录）。与推演同口径：留盘作审计，不自动清理。
 - **前缀稳定是成本约束**：同一模型的 `system prompt`（内核提示词 + AGENTS.md）必须逐字节可复现——提示词每次装配只读一次、不插日期 / 随机量（同 `20-context.md` §1.1）。**缓存行为归 pi**（`cache_control` 的落点不由本仓决定，本仓也不自建 cache 标记）；本仓能管的是“前缀不漂”，这一点由装配快照测试守。
-- **同改清单（加第 4 份提示词时一处也不能漏）**：shared `PROMPT_KEYS` + `PROMPT_KEY_LABELS` + **`PROMPT_KEYS_BY_KIND`**（决定它属于哪类书，客户端分段控件与服务端越界校验都取它）+ 两个锁死测试（`prompt.test.ts` / `types/api.test.ts`）+ 服务端手写的 `settingsPromptsBuiltinSchema`（`types/api.ts`，它不是从 `PROMPT_KEYS` 推的）；agent 侧 `SessionPurpose` 联合 + `promptKeyFor` + `BUILTIN_PROMPTS`；客户端调试页已从 `PROMPT_KEYS_BY_KIND` 派生（无需改）；文档 `20-context.md` / `config.md` / `api/10-api-project.md` / `ui/DESIGN.md` `prompt-override`。
+- **同改清单（加第 4 份提示词时一处也不能漏）**：shared `PROMPT_KEYS` + `PROMPT_KEY_LABELS` + **`PROMPT_KEYS_BY_KIND`**（决定它属于哪类书，客户端分段控件与服务端越界校验都取它）+ 两个锁死测试（`prompt.test.ts` / `types/api.test.ts`）+ 服务端手写的 `settingsPromptsBuiltinSchema`（`types/api.ts`，它不是从 `PROMPT_KEYS` 推的）；agent 侧 `SessionPurpose` 联合 + `promptKeyFor` + `BUILTIN_PROMPTS`；客户端调试页已从 `PROMPT_KEYS_BY_KIND` 派生（无需改）；文档 `20-context.md` / `config.md` / `api/10-api-project.md` / `ui/DESIGN-pages.md` `prompt-override`。
 
 ## 4. 输出与止损
 

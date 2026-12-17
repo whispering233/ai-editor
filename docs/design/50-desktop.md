@@ -30,7 +30,7 @@
 
 6. **服务端已被主动关掉时不再拦**：更新安装（`closeServer()` → `quitAndInstall`）与切换书库（`closeServer()` → `app.relaunch()` + `app.quit()`）都是「先关服务端再 quit」——此时 flush 的 HTTP 必然失败，拦下去只会弹假警报，还可能让「留在这里」取消掉正在进行的安装。判定单源 = `quit-sequence.ts` 的 `shouldSkipFlushOnClose`（复用 `closing` 标志）。
 
-**不做**（有意）：浏览器形态的 `pagehide` 兜底（flush 通道只属桌面版；浏览器形态改由 `beforeunload` 在**有未落盘改动**时给原生确认，见 `DESIGN.md` `settings-leave-guard`）、崩溃 / 断电恢复（另一个问题域）——触发条件 = 出现「断电 / 崩溃丢一段字」的真实反馈；方向 = localStorage 草稿 + 启动恢复提示，但先要定「草稿与服务端哪份更新」（等于引入第二份真相）。
+**不做**（有意）：浏览器形态的 `pagehide` 兜底（flush 通道只属桌面版；浏览器形态改由 `beforeunload` 在**有未落盘改动**时给原生确认，见 `DESIGN-layout-components.md` `settings-leave-guard`）、崩溃 / 断电恢复（另一个问题域）——触发条件 = 出现「断电 / 崩溃丢一段字」的真实反馈；方向 = localStorage 草稿 + 启动恢复提示，但先要定「草稿与服务端哪份更新」（等于引入第二份真相）。
 
 ## 2. 配置与数据位置
 
@@ -97,7 +97,7 @@
 | 持久化 | `<userData>/desktop.json` 的可省键 `zoom`（factor 数值；缺失 / 不在阶梯上 → `1`），每次档位变化后原子写一次；写失败只落日志、不影响本次生效 | 缩放是长期偏好不是会话瞬态；`desktop.json` 已是桌面版唯一应用级载体。**写入只有一条管道**（`writeDesktopConfig`，入参只写调用方拥有的键，省略的键由 writer 从盘上读回携带，口径见 §4.3）⇒ 换书库与启动自愈都不必手动带 `zoom`，也就不会漏带 |
 | 应用时机 | 建窗时 `show: false`；在 `did-finish-load` 里先 `setZoomFactor(zoom)`、再按需恢复窗口最大化（§4.3）、最后 `win.show()`（`did-fail-load` 也 show，避免加载失败时窗口永不出现）。缩放与 `show()` **每次加载都执行**（Chromium 每次导航都会把缩放重置）；最大化恢复只执行**一次** | 已实测（Electron 44.3.0，隐藏窗口探针）：① `loadURL` **之前**的 `setZoomFactor` 是**空操作**（读回仍 1）；② **每次导航都会把缩放重置回 100%**；③ `did-finish-load` 早于 `ready-to-show` ⇒ 「先重放再显示」用户看不到那一帧 100%。⚠ 不要写成「`loadURL` 前预热」。最大化是一次性恢复态，`did-finish-load` 在 reload / 后续导航时重复触发，用一次性标志隔开（不能只比 `isMaximized()`：用户还原后 reload 会以为自己还在最大化） | 已实测（Electron 44.3.0，隐藏窗口探针）：① `loadURL` **之前**的 `setZoomFactor` 是**空操作**（读回仍 1）；② **每次导航都会把缩放重置回 100%**（Chromium 按 host 记的缩放与渲染进程重建）；③ `did-finish-load` 早于 `ready-to-show` ⇒ 「先重放再显示」用户看不到那一帧 100%。**不要**把 `setZoomFactor` 写在 `loadURL` 前当作预热——它是死代码 |
 | 入口 | 应用菜单「视图」：`放大` / `缩小` / `实际大小 · 125%`（第三项标签带当前百分比；到端点时对应项 `enabled: false`；每次档位变化重建一次菜单） | `Menu.setApplicationMenu` 是主进程内同步调用，**零 IPC**——菜单是主进程自己的事，不走通道 |
-| 可见性（2026-11） | 三处同源：① 设置页「通用 → 界面缩放」卡常驻显示当前百分比（`aria-live="polite"` 的文本）；② 每次档位变化弹一条 toast（`界面缩放 125%`，`kind: info`，`key: "zoom"` ⇒ 连按只升级同一条、3s 自动消失）；③ 应用菜单第三项标签。**「快捷键」tab 不显示当前值**（纯说明页，见 `../ui/DESIGN.md` 设置页「快捷键」区） | 原实现只有菜单标签，用快捷键改档后用户没有任何可见反馈（2026-11 用户反馈「没有一处显示缩放比例」）。toast 复用既有 `showToast(msg, kind, key)` 的同槽位升级语义，**零新组件**；不新建常驻底栏（会让全站布局让位，收益不匹配） |
+| 可见性（2026-11） | 三处同源：① 设置页「通用 → 界面缩放」卡常驻显示当前百分比（`aria-live="polite"` 的文本）；② 每次档位变化弹一条 toast（`界面缩放 125%`，`kind: info`，`key: "zoom"` ⇒ 连按只升级同一条、3s 自动消失）；③ 应用菜单第三项标签。**「快捷键」tab 不显示当前值**（纯说明页，见 `../ui/DESIGN-pages.md` 设置页「快捷键」区） | 原实现只有菜单标签，用快捷键改档后用户没有任何可见反馈（2026-11 用户反馈「没有一处显示缩放比例」）。toast 复用既有 `showToast(msg, kind, key)` 的同槽位升级语义，**零新组件**；不新建常驻底栏（会让全站布局让位，收益不匹配） |
 | 设置页控制（2026-11） | 「通用 → 界面缩放」卡内 `− \| N% \| +` 步进（端点置灰）+「恢复 100%」（已在 100% 时置灰）。**client 不持档位表**：`percent / atMin / atMax / atDefault` 全部由主进程给（与菜单同一份端点判定），客户端代码里不出现 `80` / `200` 字面量 | 不引第二条档位真相源（数值单源）；步进与菜单同形，零新交互词汇，误触最多跨一档。8 档 `Segmented` 被否：仓内现役最大 5 项、antd 不换行，200% 窄屏（中栏 ≈320 CSS px）会截断——恰好在最需要它的场景失效 |
 | 通道（2026-11） | 三个能力 / 三个通道：`desktop:get-zoom-state`（invoke，挂载读一次）/ `desktop:set-zoom`（invoke，只接受 `"in"` / `"out"` / `"reset"`）/ `desktop:zoom-changed`（主进程 → 渲染层推送，`applyZoom` 末尾统一发一次）。state = `{ percent, atMin, atMax, atDefault }` | 照抄 flush 那条既有样板（invoke + 主动推 + preload 返回注销函数）。**不收数字**：客户端传档位值等于把 clamp / 阶梯 / 写盘口径分叉到渲染层。⚠ 三个 handler 的注册点必须在 `await win.loadURL()` **之前**——`AppShell` 开机即订阅，晚注册会拿到 `No handler registered`（既有三条 handler 在 loadURL 之后注册，只因它们都等用户操作才会被调，不适用本条） |
 | 与其它缩放面的关系 | 正文走写作设置四档（`--writing-font-size`）、画布走 xyflow 0.25–2 视口缩放（`CANVAS_MIN_ZOOM` / `CANVAS_MAX_ZOOM`）；**画布 LOD 阈值不随界面缩放改变**（`canvasLodLevel` 只读视口 zoom） | 三个缩放对象各有自己的键位、载体与语义，不互相解释；界面缩放不参与任何布局计算 |
@@ -234,7 +234,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 - **联网只发生在 win/mac 转换**：工具集 `icons@1.1.0` 按需从 `electron-builder-binaries` 下载（`out/toolsets/icons.js` 的 `downloadBuilderToolset`）；**Linux 打包不触发它**（SVG 对 `set` 格式直通），所以本地 Linux 冒烟与 CI 出 Windows 包的风险面不同——**ico/icns 转换的真实产物只能在 CI 出包时复核**。
 - **负控制不能只删一段**：Linux 的图标源取值链是 `linux.icon ?? mac.icon ?? config.icon`（`out/targets/LinuxTargetHelper.js` 的 `computeDesktopIcons`）⇒ 只删 `linux.icon` 而留另外两处，包内依然是品牌图，会得出「接不接都一样」的错误结论。有效负控制 = 三处全删（或让 `linux.icon` 指向哨兵文件）。
 - **改图标 / 打包身份后必须重新打包并核对产物**（AppImage 解包看 `hicolor/` 与 `.DirIcon`、`.desktop` 的文件名与 `StartupWMClass`、`app.asar` 里的 `desktopName`、真实窗口 WM_CLASS / Windows 安装包）：`typecheck` 与「构建成功」都不代表图标被采纳（图标缺失时 builder 只打一条 warn `reason=application icon is not set`、照用 Electron 默认图标——这正是 v0.0.56 及之前的状态；`desktopName` 缺失同样只打一条 warn、`.desktop` 照生成）。
-- **图形口径**（负形、无滤镜/渐变、圆角与安全区、favicon 同一形态）见 `docs/ui/DESIGN.md` 的 `app-mark` 条目；本文件只管资产位置与打包链路。
+- **图形口径**（负形、无滤镜/渐变、圆角与安全区、favicon 同一形态）见 `docs/ui/DESIGN-layout-components.md` 的 `app-mark` 条目；本文件只管资产位置与打包链路。
 - **已知兼容性口径（有意接受）**：Linux 包只带 SVG 图标；不支持 `hicolor/scalable` 的老 launcher / 第三方 AppImage 集成可能不显示品牌图标（回落默认）。**触发再处理的条件** = 真有 Linux 用户报图标不显示，那时才补一份栅格 PNG（而不是现在预先维护两套资产）。
 
 ## 6. 客户端契约增量（唯一改动）
@@ -243,9 +243,9 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 - 「通用」→「界面缩放」卡：`− \| N% \| +` 步进（端点置灰）+「恢复 100%」（已在 100% 时置灰）+ 一句说明；每次档位变化另弹一条 `key: "zoom"` 的 toast。读 / 设 / 收变更各一个 preload 能力，口径见 §4.1。
 - 书架页「打开其他路径」保留手输框，桌面版在其右侧多一个「浏览…」按钮（`button-default`）。
 - 设置页「快捷键」清单新增三条**桌面专属**的界面缩放条目（`Ctrl/Cmd + =` / `-` / `0`）：条目带 `desktopOnly`，渲染时按 `desktopBridge()` 非空过滤，浏览器形态不出现。键位判定在主进程，**渲染层不拦这三组键**（见 `§4.1`）。
-- 「关于」弹窗（见 §4.2）：外壳层订阅一条菜单推送即打开，内容 = 应用名 / 版本（来自 `getAboutInfo()`）/ 最近 N 段 `### Highlights`（构建期内联）/ 桌面环境块（Electron · Chromium · Node、书库位置、日志路径）/「完整更新日志」外链。**不在设置页给第二入口**，也不做「首次启动/更新后自动弹」——浏览器形态因此没有关于入口。契约见 `../ui/DESIGN.md` 的 `about-dialog`。
+- 「关于」弹窗（见 §4.2）：外壳层订阅一条菜单推送即打开，内容 = 应用名 / 版本（来自 `getAboutInfo()`）/ 最近 N 段 `### Highlights`（构建期内联）/ 桌面环境块（Electron · Chromium · Node、书库位置、日志路径）/「完整更新日志」外链。**不在设置页给第二入口**，也不做「首次启动/更新后自动弹」——浏览器形态因此没有关于入口。契约见 `../ui/DESIGN-layout-components.md` 的 `about-dialog`。
 
-以上都不新增视觉语言：复用 `card` / `caption-text` / `button-default` / `input`，见 `docs/ui/DESIGN.md`。
+以上都不新增视觉语言：复用 `card` / `caption-text` / `button-default` / `input`，见 `docs/ui/DESIGN-layout-components.md`。
 
 ## 7. 已验证结论（K0 打包 spike，2026-09 实测）
 

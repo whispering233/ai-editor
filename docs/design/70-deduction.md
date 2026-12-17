@@ -1,7 +1,7 @@
 # 剧情推演（`deduction`）
 
 > **本文档职责**：回答「剧情推演是什么、为什么这么切、哪些不变式不可违背」——概念边界、三层数据的语义、生成链路与成本口径、提升语义的约束与理由。
-> 端点契约见 [`../api/140-api-deduction.md`](../api/140-api-deduction.md)；表结构见 [`../db/30-db-deduction.md`](../db/30-db-deduction.md)「剧情推演三表」；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `deduction-page`；推演边界标记本身见 [`10-data-model.md`](./10-data-model.md) §15。
+> 端点契约见 [`../api/140-api-deduction.md`](../api/140-api-deduction.md)；表结构见 [`../db/30-db-deduction.md`](../db/30-db-deduction.md)「剧情推演三表」；页面契约见 [`../ui/DESIGN-layout-components.md`](../ui/DESIGN-layout-components.md) `deduction-page`；推演边界标记本身见 [`10-data-model.md`](./10-data-model.md) §15。
 
 ## 1. 定位与边界
 
@@ -190,4 +190,4 @@ draft 的生成章在**创建时**就分配 `ch-*` 形态的 id（与大纲节�
 - **会话级推演焦点**（`focus_deduction_session`）：触发 = 作者在推演页频繁打开聊天；方向 = chat `context` 加 `session_id` 焦点，不新增聊天 UI。
 - **讨论结论卡**：v1 结论由作者手动填进「故事前提」。触发 = 复制粘贴摩擦成为真实痛点；方向 = 聊天里给结构化卡 + 一键填入参数面板。
 - **三路候选改「串行独立会话」生成**（现行 = 一次请求、一个工具调用吐三份）：触发 = 实测三路雷同到「重新生成本轮」也救不回来（判据 = 三条主线走向是否可区分）；代价 = 成本与延迟约 3×（三次不同会话无法命中 prompt cache），且独立会话带来人物 / 设定轻微漂移的风险。切换只换生成器，推演 / 候选 / 候选的章三层结构不动。
-- **默认布局下三列折成 2+1**：走查实测定为接受（下调列宽仍不够三列且摘要更窄，改本页 rail 默认收起会动导航壳）——**不为此改代码**，见 `../ui/DESIGN.md` `deduction-page`。
+- **默认布局下三列折成 2+1**：走查实测定为接受（下调列宽仍不够三列且摘要更窄，改本页 rail 默认收起会动导航壳）——**不为此改代码**，见 `../ui/DESIGN-layout-components.md` `deduction-page`。

@@ -1,6 +1,6 @@
 # EPUB 3 导出（小说工作区）
 
-**职责**：把当前打开的**小说**工作区导出为可分发的 EPUB 3 电子书。只读、无迁移、无新增表；不引入新依赖（`fflate` 已在 server 使用）。端点契约见 `docs/api/10-api-project.md`「GET /api/v1/project/export-novel-epub」。
+**职责**：把当前打开的**小说**工作区导出为可分发的 EPUB 3 电子书。只读、无迁移、无新增表；不引入新依赖（`fflate` 已在 server 使用）。端点契约见 `docs/api/15-api-project-export-import.md`「GET /api/v1/project/export-novel-epub」。
 
 ## 1. 决策与边界
 

@@ -1,7 +1,7 @@
 # 小说分析（纯本地文本统计）
 
 > **本文档职责**：回答「小说分析是什么、统计口径怎么定、哪些边界不可越」——文本源、分词与词表、三个视图的排序口径、常量单源、实测与已知边界。
-> 端点契约见 [`../api/150-api-analysis.md`](../api/150-api-analysis.md)；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `text-analysis-page`；调研依据与来源见 [`../research/10-novel-analysis.md`](../research/10-novel-analysis.md)；正文存储见 [`../db/10-db-novel.md`](../db/10-db-novel.md)「document_records」。
+> 端点契约见 [`../api/150-api-analysis.md`](../api/150-api-analysis.md)；页面契约见 [`../ui/DESIGN-pages.md`](../ui/DESIGN-pages.md) `text-analysis-page`；调研依据与来源见 [`../research/10-novel-analysis.md`](../research/10-novel-analysis.md)；正文存储见 [`../db/10-db-novel.md`](../db/10-db-novel.md)「document_records」。
 
 ## 1. 定位与边界
 
@@ -106,7 +106,7 @@
 | 数据 | 词频清单**前「词云候选数」条**（配置项 `words`，缺省见 §5.2），同一次响应，不额外请求 |
 | 布局 | `d3-cloud` 只出坐标（**不是图表库**，渲染 / 配色 / 交互 100% 自写）：框宽 = 容器宽，框高 = `clamp(WORD_CLOUD_MIN_BOX_PX, 容器宽, 画布高度上限)`（配置项 `maxBox`，CSS `clamp(min, preferred, max)` 序，不得写反），`overflow(false)`，`archimedean` 策略，**固定随机种子**（布局可复现），`padding = WORD_CLOUD_PADDING_PX` |
 | 字号 | 按 `sqrt(次数)` 归一映射到 `[字号下限, 字号上限]`（配置项 `minFont` / `maxFont`，缺省 11 / 34；压长尾，避免一个超大词吃掉整块） |
-| 放不下 | **按字号从大到小放，放不下的丢弃**（`overflow(false)` + `place()` 返回 `null`）；块底一行 `caption-text`（文案单源 = `DESIGN.md`，本文不复述）：`已展示 K / 共 N 个候选词 · 完整清单见「词频」`——`N` 是候选条数（配置值），**不是全书词数** |
+| 放不下 | **按字号从大到小放，放不下的丢弃**（`overflow(false)` + `place()` 返回 `null`）；块底一行 `caption-text`（文案单源 = `DESIGN-pages.md`，本文不复述）：`已展示 K / 共 N 个候选词 · 完整清单见「词频」`——`N` 是候选条数（配置值），**不是全书词数** |
 | 配色 | 专有词 = `{colors.primary}` + **字重 600**；普通词 = `{colors.secondary}`。不新增色值（本仓 `{colors.primary}` 就是墨色 `#37352f`，与“墨字”是同一个值，**专有词仅靠颜色无法区分**，必须带上字重） |
 | 交互 | hover = `词 · 出现 N 次`；点击 = 切到「词频」tab 并把搜索框填成该词 |
 | a11y | 每个词带 `<title>`；同一张卡内给一份 `sr-only` 的有序列表（词 + 次数），让读屏拿到等价文本 |

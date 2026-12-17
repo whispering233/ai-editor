@@ -55,7 +55,7 @@
 - **保存会释放运行时**：`disposeProjectRuntime()` 内含中止在途流与清空未确认提案（`defaultProposalStore.clear()`）⇒ 在途对话时保存直接 409；无在途时也**作废当前项目未确认的提案卡**（换提示词 = 换行为基线，旧提案重新确认更安全）。
 - **覆盖类入口也要释放运行时**：恢复备份 / 导入覆盖当前书 / 云端拉取会改写 `prompts.json`（以及 `AGENTS.md`）——目标是当前项目时，覆盖成功后释放运行时；否则复用中的运行时会继续用**覆盖前**的提示词，直到它因别的原因被释放（“恢复了却没生效”）。**同一判据下在途流直接 409 `CHAT_BUSY`**（与保存提示词同口径）：`disposeProjectRuntime()` 会中止在途流，不能让它静默掐断一轮回复；覆盖非当前书本就没有在途流，不受此限。
 - **读取路径可注入**（测试隔离范式同 `pi-agent-dir` 的 `readConfiguredAgentDir(path = …)`）：默认取工作区根下的 `prompts.json`，单测传临时目录——所有读写都收在 `prompts-config.ts`（**唯一解析点**）。
-- **编辑入口 = 调试页**（`#/debug`）的「提示词」卡（契约见 `../ui/DESIGN.md` `debug-page`）：**键集 = 该书适用的键**（`PROMPT_KEYS_BY_KIND`）；**无项目 = 空态**（没书就没有可调对象）；每条显示 `自定义 / 已停用 / 内置` 来源徽标与 `内置 N 字 · 当前 N 字`；只读态默认「排版」（markdown 渲染，**只影响展示**），可切「原文」；覆盖项可「与内置对比」（行内 unified diff）与「恢复默认」（= 删除该键，**恒显示**，未覆盖时禁用）；卡片级「全部恢复内置」在有覆盖时出现；启停 = 同一个 `enabled` 开关。**旧配置导入**：本机旧文件有本书适用的键时，状态行常显「导入本机旧配置」，点击只把文本填进编辑草稿（落盘仍需一次显式保存），不搬旧文件的 `enabled`。端点见 `../api/10-api-project.md`。
+- **编辑入口 = 调试页**（`#/debug`）的「提示词」卡（契约见 `../ui/DESIGN-pages.md` `debug-page`）：**键集 = 该书适用的键**（`PROMPT_KEYS_BY_KIND`）；**无项目 = 空态**（没书就没有可调对象）；每条显示 `自定义 / 已停用 / 内置` 来源徽标与 `内置 N 字 · 当前 N 字`；只读态默认「排版」（markdown 渲染，**只影响展示**），可切「原文」；覆盖项可「与内置对比」（行内 unified diff）与「恢复默认」（= 删除该键，**恒显示**，未覆盖时禁用）；卡片级「全部恢复内置」在有覆盖时出现；启停 = 同一个 `enabled` 开关。**旧配置导入**：本机旧文件有本书适用的键时，状态行常显「导入本机旧配置」，点击只把文本填进编辑草稿（落盘仍需一次显式保存），不搬旧文件的 `enabled`。端点见 `../api/10-api-project.md`。
 - **份数不进文案**：UI 文案写「全部」，**不写具体份数**——书级份数的唯一出处是 shared `PROMPT_KEYS_BY_KIND`，全局键集是 `PROMPT_KEYS`。份数在界面上由分段控件直接可数，文案里再写一个数字就是第二事实源，新增一份必然漂移。
 
 ## 2. 上下文分层与预算
@@ -84,7 +84,7 @@
 
 > 实现：历史会话的占用按 pi 的压缩感知重放后交给 pi-ai 的 `estimateContextTokens`（`exports["./utils/*"]`）——**不自建估算器**（chars→token 是 pi 的口径），结果**必须带 `estimated` 标记**下发，估算值不得冒充实测；实时帧的占用则来自 pi `getContextUsage()`。
 
-状态栏（`docs/ui/DESIGN.md` `session-status-bar`）的数字**全部由服务端算好下发**：
+状态栏（`docs/ui/DESIGN-layout-components.md` `session-status-bar`）的数字**全部由服务端算好下发**：
 
 - **服务端唯一实现点**：累计用量 = agent 包 `sessionUsage(entries)`（口径 = pi `AgentSession.getSessionStats()`：assistant 消息 + `toolResult.usage` + `compaction` / `branch_summary` 的 usage + 独立 `usage` 条目（cache warming）四类累加），命中率与订阅布尔同在此处算；速度 = agent 包 `createSpeedMeter()`。**客户端不累加、不计时、不复算分母**（UI 只做格式化与优先级隐藏）。
 - **下发面**：`turn_end` / `agent_end` 帧带 `usage`；assistant 的 `message_end` 帧带 `speed`；`GET /chat/sessions/:id/messages` 带 `usage`（形状见 `docs/api/80-api-chat.md` §会话用量字段）。
@@ -92,7 +92,7 @@
 - **成本是账目不是账单**：pi 按模型目录价格累加；模型无价格配置 → 恒 0（UI 隐藏该项）；订阅制凭据 → 数值仅为估算，UI 标「订阅 · 估算」。订阅判定用**末条 assistant 消息的 provider**（历史会话中途换过模型也按当时那家算，不用「当前设置里的模型」），谓词 = pi `ModelRuntime.isUsingSubscription()`（OAuth 且该家 `auth.oauth.isSubscription`）**或** API-key 认证的订阅家 `kimi-coding`；**不用 `isUsingOAuth`**（它把 openrouter / radius 这类「OAuth 但按量计费」的家也算进来，会把真实账单标成估算）。
 - **速度 = 解码速度**：首个流式增量 → `message_end`；区间起点**刻意避开首字延迟与排队**（否则同一模型的速度会随网络抖动）；分子 = 该条消息的 `usage.output`（含思考 token）。守卫（任一命中即不下发）：无增量到达（非流式回退）/ `output <= 0` / 时长小于最小时长常量 / `stopReason` 为 `error` · `aborted`。**只报最近一轮**：不做实时估算（需自建 chars→token 估算 = 第二套口径）、不做会话平均。
 - **历史会话给估算占用（2026-12 重开，取代「不回占用百分比」）**：原口径的拒绝理由是「`getContextUsage()` 建在 `estimateContextTokens` 上，而该函数未导出」——**该前提在 pi-ai 1.4.0 已不成立**：`estimateContextTokens(context)` 经 `exports["./utils/*"]` 公开（`@earendil-works/pi-ai/utils/estimate`，签名 `(TranscriptContext | readonly Message[]) => ContextUsageEstimate`）。因此历史会话的占用段不再显示 `? · 窗口`，而是回一个**估算值**（`contextUsage.estimated = true`）：服务端用 pi 的实现算，**不自建第二套估算器**；压缩后仍未知时 `tokens`/`percent` 仍可为 `null`。
-- **估算不得冒充实测**：示波上必须分开（实时帧无 `estimated` 键 = provider 上报；历史会话 `estimated: true`）——`~12%` vs `12%` 与 tooltip 文案见 `../ui/DESIGN.md` `session-status-bar`。估算器的口径是 chars/3.5 启发式，**中文场景会系统性偏离**，一旦与实测混在一起就会被当成事实。
+- **估算不得冒充实测**：示波上必须分开（实时帧无 `estimated` 键 = provider 上报；历史会话 `estimated: true`）——`~12%` vs `12%` 与 tooltip 文案见 `../ui/DESIGN-layout-components.md` `session-status-bar`。估算器的口径是 chars/3.5 启发式，**中文场景会系统性偏离**，一旦与实测混在一起就会被当成事实。
 
 ### 2.2 上下文组成报告（调试页，2026-12）
 
@@ -133,7 +133,7 @@
 - 不做：逐轮时间线、跨会话对比、导出、工具声明配置（`description` 与参数 schema 不进提示词覆盖文件——它与执行契约同源，改它等于改工具语义，且英文描述维护成本高于收益；调试页只读展示，见 `../api/160-api-context.md`）。
 - 页面**无草稿、无离开守卫**（纯只读，没有可丢的输入）。
 
-契约：`docs/api/160-api-context.md`、`docs/ui/DESIGN.md` `context-inspector`。
+契约：`docs/api/160-api-context.md`、`docs/ui/DESIGN-pages.md` `context-inspector`。
 
 ## 3. 提示词落点
 

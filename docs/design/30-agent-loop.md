@@ -60,7 +60,7 @@
 
 ## 5. 编辑重发与重新生成（2026-12）
 
-- **语义**：只作用于活动分支**最后一条 user 消息**——`edit` 用新文本替换它，`regenerate` 用它的原文重跑；两者都从该条**之前**重新开始，旧 user 消息与旧回答成为旁支。UI 入口见 `docs/ui/DESIGN.md` `chat-message-actions`。
+- **语义**：只作用于活动分支**最后一条 user 消息**——`edit` 用新文本替换它，`regenerate` 用它的原文重跑；两者都从该条**之前**重新开始，旧 user 消息与旧回答成为旁支。UI 入口见 `docs/ui/DESIGN-layout-components.md` `chat-message-actions`。
 - **机制唯一实现**：pi `AgentSession.navigateTree(最后一条 user entry id)`（叶子 → 其父节点，user 消息「放回编辑器」）+ `prompt(edit ? 新文本 : 原文本)`。**禁止**物理截断 / 重写会话 JSONL（树是 append-only，旧分支要留档）；**禁止**用客户端消息 id 定位——流式期的消息是 `local-*` 临时 id，唯一可靠的目标由服务端从活动分支自己取。
 - **「叶子已是目标」的 no-op 不能忽略**：上一轮在 assistant 落盘前中止时，叶子就是最后一条 user entry，`navigateTree` 早退既不移动叶子也不给 `editorText`，直接 `prompt` 会把新 user 消息挂成旧 user 消息的**子节点**（同一问题在活动分支出现两次）。实现必须先判 `getLeafId() === 目标 id`：改以其**父节点**为分支点（父为 null → `resetLeaf()`），原文从 `getEntry(目标)` 读。
 - **compaction 代价（有意接受）**：若最新 compaction 是目标 user 消息**之后**追加的（该轮结束后压缩），回退会把这条 compaction 移出活动分支，重跑的上下文回到压缩前规模、必要时下一轮再压缩一次。不为此重建 compaction（摘要的 `firstKeptEntryId` 指向旧分支条目，重建会制造第二份可漂移的摘要）。

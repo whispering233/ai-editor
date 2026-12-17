@@ -1,6 +1,6 @@
 # Word（.docx）导出（小说工作区）
 
-**职责**：把当前打开的**小说**工作区导出为可交给编辑 / 外包校对 / 排版工具的 `.docx`。只读、无迁移、无新增表；不引入新依赖（`fflate` 已在 server 使用）。端点契约见 [`../api/10-api-project.md`](../api/10-api-project.md)「GET /api/v1/project/export-novel-docx」。
+**职责**：把当前打开的**小说**工作区导出为可交给编辑 / 外包校对 / 排版工具的 `.docx`。只读、无迁移、无新增表；不引入新依赖（`fflate` 已在 server 使用）。端点契约见 [`../api/15-api-project-export-import.md`](../api/15-api-project-export-import.md)「GET /api/v1/project/export-novel-docx」。
 
 ## 1. 决策与边界
 
@@ -76,7 +76,7 @@
 
 ## 7. 端点与命名
 
-- 端点 = `GET /api/v1/project/export-novel-docx`（契约见 [`../api/10-api-project.md`](../api/10-api-project.md)）。
+- 端点 = `GET /api/v1/project/export-novel-docx`（契约见 [`../api/15-api-project-export-import.md`](../api/15-api-project-export-import.md)）。
 - 只读：不做 `wal_checkpoint`、不写项目目录任何文件；仅小说工作区；无可见章 400。
 - 下载文件名 = `{sanitizeDocumentFileName(书名)}.docx`（与 EPUB 同款；空书名 → `未命名.docx`）。
 - Content-Type = `application/vnd.openxmlformats-officedocument.wordprocessingml.document`。

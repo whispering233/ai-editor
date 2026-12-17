@@ -1,6 +1,6 @@
 # 上下文报告（160）
 
-> 设计语义与口径见 [`../design/20-context.md`](../design/20-context.md) §2.2；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `context-inspector`。
+> 设计语义与口径见 [`../design/20-context.md`](../design/20-context.md) §2.2；页面契约见 [`../ui/DESIGN-pages.md`](../ui/DESIGN-pages.md) `context-inspector`。
 > 公共约定 / 错误包裹见 [api-public.md](./api-public.md)，错误码见 [error-code.md](./error-code.md)。请求 / 响应 schema 单一来源 = `@whispering233/ai-editor-shared` `types/api.ts`。
 
 调试页读**会话上下文组成**。三个端点**全只读**：不调 LLM、不落库、不缓存、无副作用，每次请求按当前磁盘上的会话文件现算。

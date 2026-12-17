@@ -1,6 +1,6 @@
 # 作品体检（180）
 
-> 设计语义与边界见 [`../design/85-diagnostics.md`](../design/85-diagnostics.md)；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `diagnostics-page`；同名分析器（AI 工具面）见 [`tool-calling.md`](./tool-calling.md)。
+> 设计语义与边界见 [`../design/85-diagnostics.md`](../design/85-diagnostics.md)；页面契约见 [`../ui/DESIGN-pages.md`](../ui/DESIGN-pages.md) `diagnostics-page`；同名分析器（AI 工具面）见 [`tool-calling-auto.md`](./tool-calling-auto.md)。
 > 公共约定 / 错误包裹见 [api-public.md](./api-public.md)，错误码见 [error-code.md](./error-code.md)。请求 / 响应 schema 单一来源 = `@whispering233/ai-editor-shared` `types/api.ts`。
 
 作品体检只在**小说工作区**（`kind = "novel"`）可用：路由组挂 `requireKind("novel")`。

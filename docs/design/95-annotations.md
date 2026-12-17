@@ -1,6 +1,6 @@
 # 段落批注（AI 审稿意见的落点）
 
-> **本文档职责**：回答「AI 对正文的意见落在哪、怎么锚定、作者怎么处理、什么不做」。表结构见 `../db/10-db-novel.md`，端点见 `../api/190-api-annotations.md`，界面契约见 `../ui/DESIGN.md` `writing-page`「页头「批注」图标按钮 + 批注抽屉」一栏，工具目录见 `../api/tool-calling.md`。
+> **本文档职责**：回答「AI 对正文的意见落在哪、怎么锚定、作者怎么处理、什么不做」。表结构见 `../db/10-db-novel.md`，端点见 `../api/190-api-annotations.md`，界面契约见 `../ui/DESIGN-layout-components.md` `writing-page`「页头「批注」图标按钮 + 批注抽屉」一栏，工具目录见 `../api/tool-calling-auto.md`。
 
 ## 1. 定位与边界
 

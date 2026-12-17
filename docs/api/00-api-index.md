@@ -1,7 +1,7 @@
 # API 接口索引（00）
 
 > 接口速查表。端点契约（请求/响应字段、语义、错误）见各模块文档；公共约定见 [api-public.md](./api-public.md)；错误码见 [error-code.md](./error-code.md)；
-> AI 工具（无 HTTP 接口）目录见 [tool-calling.md](./tool-calling.md)；请求/响应 schema 单一来源：`@whispering233/ai-editor-shared` `types/api.ts`。
+> AI 工具（无 HTTP 接口）见 [tool-calling.md](./tool-calling.md)（目录：自动 [tool-calling-auto.md](./tool-calling-auto.md) / 提案与执行 [tool-calling-proposals-execution.md](./tool-calling-proposals-execution.md)）；请求/响应 schema 单一来源：`@whispering233/ai-editor-shared` `types/api.ts`。
 
 
 ### 探活（[api-public.md](./api-public.md)）
@@ -25,12 +25,17 @@
 | PUT | `/api/v1/project/agents` | 项目管理 |
 | GET | `/api/v1/project/prompts` | 项目管理（书级内核提示词覆盖） |
 | PUT | `/api/v1/project/prompts` | 项目管理（书级内核提示词覆盖） |
-| GET | `/api/v1/project/export` | 项目管理 |
-| GET | `/api/v1/project/export-novel` | 项目管理 |
-| GET | `/api/v1/project/export-novel-txt` | 项目管理 |
-| GET | `/api/v1/project/export-novel-epub` | 项目管理 |
-| GET | `/api/v1/project/export-novel-docx` | 项目管理 |
-| POST | `/api/v1/project/import` | 项目管理 |
+
+### 项目导出与导入（[15-api-project-export-import.md](./15-api-project-export-import.md)）
+
+| 方法 | 路径 | 文档 |
+| :--- | :--- | :--- |
+| GET | `/api/v1/project/export` | 项目导出与导入 |
+| GET | `/api/v1/project/export-novel` | 项目导出与导入 |
+| GET | `/api/v1/project/export-novel-txt` | 项目导出与导入 |
+| GET | `/api/v1/project/export-novel-epub` | 项目导出与导入 |
+| GET | `/api/v1/project/export-novel-docx` | 项目导出与导入 |
+| POST | `/api/v1/project/import` | 项目导出与导入 |
 
 ### 备份管理（[20-api-backup.md](./20-api-backup.md)）
 
@@ -53,12 +58,17 @@
 | POST | `/api/v1/entity/:type` | 实体 CRUD |
 | PUT | `/api/v1/entity/:type/:id` | 实体 CRUD |
 | DELETE | `/api/v1/entity/:type/:id` | 实体 CRUD |
-| PUT | `/api/v1/entity/event/:id/move` | 实体 CRUD |
-| PUT | `/api/v1/entity/timepoint/:id/move` | 实体 CRUD |
-| PUT | `/api/v1/entity/setting/:id/move` | 实体 CRUD |
-| POST | `/api/v1/entity/event/:id/move_to` | 实体 CRUD |
-| GET | `/api/v1/hook/expected` | 实体 CRUD（伏笔专属只读：本章待回收） |
-| GET | `/api/v1/hook/written-unresolved` | 实体 CRUD（伏笔专属只读：已写未回收） |
+
+### 实体排序移动与伏笔（[35-api-entity-order-hook.md](./35-api-entity-order-hook.md)）
+
+| 方法 | 路径 | 文档 |
+| :--- | :--- | :--- |
+| PUT | `/api/v1/entity/event/:id/move` | 实体排序移动 |
+| PUT | `/api/v1/entity/timepoint/:id/move` | 实体排序移动 |
+| PUT | `/api/v1/entity/setting/:id/move` | 实体排序移动 |
+| POST | `/api/v1/entity/event/:id/move_to` | 实体排序移动 |
+| GET | `/api/v1/hook/expected` | 伏笔专用只读（本章待回收） |
+| GET | `/api/v1/hook/written-unresolved` | 伏笔专用只读（已写未回收） |
 
 ### 章正文（[110-api-manuscript.md](./110-api-manuscript.md))
 

@@ -1,7 +1,7 @@
 # 作品体检（确定性规则诊断）
 
 > **本文档职责**：回答「作品体检是什么、查哪些规则、边界在哪」——检查项与严重级、数据源与扫描口径、页面行为、常量与验证锚点。
-> 端点契约见 [`../api/180-api-diagnostics.md`](../api/180-api-diagnostics.md)；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `diagnostics-page`；同名分析器的 AI 工具面见 [`../api/tool-calling.md`](../api/tool-calling.md)。
+> 端点契约见 [`../api/180-api-diagnostics.md`](../api/180-api-diagnostics.md)；页面契约见 [`../ui/DESIGN-pages.md`](../ui/DESIGN-pages.md) `diagnostics-page`；同名分析器的 AI 工具面见 [`../api/tool-calling-auto.md`](../api/tool-calling-auto.md)。
 
 ## 1. 定位与边界
 

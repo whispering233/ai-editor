@@ -4,7 +4,7 @@
 
 ## 阅读顺序
 
-`docs/design/00-master-design.md`（产品定位与设计原则）→ `docs/design/architecture.md`（技术栈 / 分包与依赖方向 / pi 嵌入形态）→ 详细设计（`10-data-model.md` → `20-context.md` → `30-agent-loop.md`；按改动面再读 `40-cloud-sync.md` / `50-desktop.md` / `60-practice.md` / `70-deduction.md`）→ `docs/api/`（先 `00-api-index.md` + `api-public.md`）与 `docs/db/`（先 `00-db-index.md`；字段与文件格式「是什么」）→ 前端改动必读 `docs/ui/DESIGN.md`（视觉与布局唯一契约：改样式先改它）。
+`docs/design/00-master-design.md`（产品定位与设计原则）→ `docs/design/architecture.md`（技术栈 / 分包与依赖方向 / pi 嵌入形态）→ 详细设计（`10-data-model.md` → `20-context.md` → `30-agent-loop.md`；按改动面再读 `40-cloud-sync.md` / `50-desktop.md` / `60-practice.md` / `70-deduction.md`）→ `docs/api/`（先 `00-api-index.md` + `api-public.md`）与 `docs/db/`（先 `00-db-index.md`；字段与文件格式「是什么」）→ 前端改动必读 `docs/ui/DESIGN.md`（视觉与布局唯一契约入口）及同目录 `DESIGN-layout-components.md` / `DESIGN-pages.md` / `DESIGN-rules.md`（改样式先改对应文档）。
 
 ## 设计（`docs/design/`）
 
@@ -38,9 +38,11 @@
 | `00-api-index.md` | 端点总索引（快速查找） |
 | `api-public.md` | 公共请求 / 响应约定、公共头、错误包裹 |
 | `error-code.md` | 错误码说明 |
-| `10-api-project.md` | 项目 / 工作区、导入与导出（zip / 小说文档 / 纯文本 / EPUB / Word） |
+| `10-api-project.md` | 项目管理与工作区（创建 / 打开 / 关闭 / 删除 / 列表 / 配置 / 规则 / 提示词） |
+| `15-api-project-export-import.md` | 项目导出与导入（zip / 小说文档 / 纯文本 / EPUB / Word） |
 | `20-api-backup.md` | 备份、恢复、重命名（命名格式与统计段） |
-| `30-api-entity.md` | 实体 CRUD |
+| `30-api-entity.md` | 实体 CRUD、名录与人物提及、参考资料导入导出 |
+| `35-api-entity-order-hook.md` | 实体排序移动与伏笔专用端点 |
 | `40-api-relation.md` | 关系管理 |
 | `50-api-delta.md` | Delta 变更追踪 |
 | `60-api-outline.md` | 大纲操作 |
@@ -57,7 +59,9 @@
 | `170-api-search.md` | 检索端点（命令面板：章正文 + 实体名称；结构命中在客户端本地） |
 | `180-api-diagnostics.md` | 作品体检端点（确定性规则诊断；只读 GET） |
 | `190-api-annotations.md` | 段落批注端点（按章列出 / 三态切换 / 删除；小说） |
-| `tool-calling.md` | AI 工具目录、点名与分页常量、工具结果上限 |
+| `tool-calling.md` | Tool Calling 设计：定义 / 分级 / 设计原则 / 执行契约与工具目录入口 |
+| `tool-calling-auto.md` | 自动工具目录（查询 / 外部检索 / 分析 / 伏笔 / 推演 / 批注） |
+| `tool-calling-proposals-execution.md` | 提案类与执行类工具目录 |
 
 ## 数据与界面
 
@@ -68,7 +72,10 @@
 | `docs/db/20-db-practice.md` | 练习三表 |
 | `docs/db/30-db-deduction.md` | 剧情推演三表 |
 | `docs/db/40-db-files.md` | 文件型契约：存储布局、`outline.json`、`project.json`、`AGENTS.md`、`sessions/`、`.backups/` |
-| `docs/ui/DESIGN.md` | 视觉与布局唯一契约：色 / 字号 / 圆角 / 间距、三栏与页头结构、antd token 登记表与守卫 |
+| `docs/ui/DESIGN.md` | 视觉与布局唯一契约入口：色 / 字号 / 圆角 / 间距 token、front matter、antd 映射表与文档地图 |
+| `docs/ui/DESIGN-layout-components.md` | Layout / Elevation & Depth / Shapes / Components / antd 组件 token 覆盖 |
+| `docs/ui/DESIGN-pages.md` | 页面与区域契约：设置 / 调试 / 备份与云端 / 根首页 / 书架 / 概览 / 回收站 / 练习 / 统计 / HUD / 分析 / 体检 |
+| `docs/ui/DESIGN-rules.md` | Do's and Don'ts / Rejected / Known Gaps / Iteration Guide |
 
 ## 调研（`docs/research/`）
 

@@ -162,7 +162,7 @@
 
 **`contextUsage` 的 `tokens` / `percent` 允许 `null`**（pi 语义：压缩后到下一次模型响应之间占用未知）——该帧照发不丢，客户端按「未知」渲染（占用段显示 `? · 窗口`），**不得因未知而整段静默消失**；`contextWindow` 为正整数时必给。
 
-**估算 vs 实测（2026-12）**：`contextUsage` 多一个可选 `estimated: true`——**仅历史会话**置位（服务端用 pi-ai 的 `estimateContextTokens` 对磁盘重放后的上下文估算），实时帧不带该键 = provider 上报的实测值。两者同形、但**不得混用展示**（见 `../ui/DESIGN.md` `session-status-bar`）：估算值前缀 `~` 且 tooltip 写「估算，非 provider 上报」。
+**估算 vs 实测（2026-12）**：`contextUsage` 多一个可选 `estimated: true`——**仅历史会话**置位（服务端用 pi-ai 的 `estimateContextTokens` 对磁盘重放后的上下文估算），实时帧不带该键 = provider 上报的实测值。两者同形、但**不得混用展示**（见 `../ui/DESIGN-layout-components.md` `session-status-bar`）：估算值前缀 `~` 且 tooltip 写「估算，非 provider 上报」。
 
 **过滤约定**（服务端唯一实现点）：
 
@@ -174,7 +174,7 @@
 
 **取消语义**：SSE 断开（浏览器刷新/断网）即触发全链路取消——服务端 `AgentSession.abort()` 终止在途模型请求、工具执行与重试退避；未确认提案按会话作废。断开检测三路并用：`stream.onAbort` + `c.req.raw` 的 close/error 监听 + 心跳写失败。客户端重连后提示「上次会话已取消」，并建议 60s 无事件即自行判定断连。
 
-**用户主动停止（2026-11）走同一条链路**：客户端 abort 请求 ⇒ 上面的断开检测，因此服务端**不会再下发 `agent_end` 帧**（流已关）。收尾由客户端本地完成（复位流式态、清空运行态工具表与未确认提案、保留已生成正文，见 `../ui/DESIGN.md` `chat-stop`）。服务端在流收尾的 `finally` 里 `store.clear()` 并注销在途登记 ⇒ **停止后立刻重发可能收到 409 `CHAT_BUSY`**（同项目单在途流，与下面「并发约束」同一个错误码）。
+**用户主动停止（2026-11）走同一条链路**：客户端 abort 请求 ⇒ 上面的断开检测，因此服务端**不会再下发 `agent_end` 帧**（流已关）。收尾由客户端本地完成（复位流式态、清空运行态工具表与未确认提案、保留已生成正文，见 `../ui/DESIGN-layout-components.md` `chat-stop`）。服务端在流收尾的 `finally` 里 `store.clear()` 并注销在途登记 ⇒ **停止后立刻重发可能收到 409 `CHAT_BUSY`**（同项目单在途流，与下面「并发约束」同一个错误码）。
 
 **并发约束**：锁分两层——
 

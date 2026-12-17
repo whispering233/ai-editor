@@ -1,6 +1,6 @@
 # 小说分析（150）
 
-> 设计语义与边界见 [`../design/80-text-analysis.md`](../design/80-text-analysis.md)；页面契约见 [`../ui/DESIGN.md`](../ui/DESIGN.md) `text-analysis-page`；调研依据见 [`../research/10-novel-analysis.md`](../research/10-novel-analysis.md)。
+> 设计语义与边界见 [`../design/80-text-analysis.md`](../design/80-text-analysis.md)；页面契约见 [`../ui/DESIGN-pages.md`](../ui/DESIGN-pages.md) `text-analysis-page`；调研依据见 [`../research/10-novel-analysis.md`](../research/10-novel-analysis.md)。
 > 公共约定 / 错误包裹见 [api-public.md](./api-public.md)，错误码见 [error-code.md](./error-code.md)。请求 / 响应 schema 单一来源 = `@whispering233/ai-editor-shared` `types/api.ts`。
 
 小说分析只在**小说工作区**（`kind = "novel"`）可用：路由组挂 `requireKind("novel")`。
