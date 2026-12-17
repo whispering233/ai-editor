@@ -16,7 +16,7 @@
 | **快照语义** | 每次请求现算；页面进入时拉一次，手动「重新检查」再拉一次；**不做轮询、不做历史趋势** |
 | **与 AI 的分工** | 体检只报「哪条规则命中了什么」；解释、取舍、改写建议仍由聊天里的 AI 承担（AI 可再调同名工具） |
 
-**为什么做**：`analyze_consistency` / `detect_conflicts` / `find_orphan_elements` / `analyze_hook_health` 这组分析器已经存在、有测试、AI 也能调，但产品里**没有确定性入口**——「发现设定矛盾」这个核心承诺只藏在聊天里，作者不主动问就永远看不到。体检把同一批规则变成可重放、可跳转的列表。
+**为什么做**：`analyze_consistency` / `detect_conflicts` / `find_orphan_elements` / `analyze_hook_health` 这组分析器服务 AI 工具；「发现设定矛盾」还需要产品内**确定性入口**，体检把同一批规则变成可重放、可跳转的列表。
 
 ## 2. 检查项与严重级
 

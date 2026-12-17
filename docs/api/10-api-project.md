@@ -20,8 +20,8 @@
     author_id?: string;  // **仅 kind = "practice"**：预置作家 id（shared AUTHOR_CATALOG 的键），落 project.json 的 author_id
                          //   （懒创建练习工作区时由客户端传入）；kind = "novel" 传入 → 400 VALIDATION_ERROR；
                          //   给了但不在预置清单内 → 400 VALIDATION_ERROR
-    // prompt 已移除：strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；
-    // 项目规则改由 PUT /api/v1/project/agents 写入 AGENTS.md
+    // prompt 字段不接受（strict schema 即 400 VALIDATION_ERROR）；
+    // 项目规则由 PUT /api/v1/project/agents 写入 AGENTS.md
   };
 }
 
@@ -54,8 +54,8 @@
   // ProjectConfig 含 schema_version: number（对应 project.json 的 schema_version）
   // 附加字段（与 shared projectOpenResSchema 一致，均为可选，仅在发生重建 / 迁移时出现）：
   //   rebuilt?: true    —— 删库重建发生（提示客户端「已重建」）
-  //   migrated?: true   —— 前向迁移发生（旧版本经 runMigrations 自动升级；与 rebuilt 互斥）
-  //   fromVersion?: number —— 重建/迁移前的旧版本号（备份/快照命名 v{n}）
+  //   migrated?: true   —— 前向迁移发生（低版本库经 runMigrations 自动升级；与 rebuilt 互斥）
+  //   fromVersion?: number —— 重建/迁移前的版本号（备份/快照命名 v{n}）
 }
 ```
 
@@ -69,10 +69,10 @@
 **schema 版本检测（open 时）**：
 - 以 data.db 的 `user_version` 为准判定，三分支：
   - **同版本**（`user_version` === 当前）→ 正常打开。
-  - **旧版本**（`user_version` < 当前）：
+  - **低版本库**（`user_version` < 当前）：
     - **有迁移路径**（`MIGRATIONS` 存在从当前版本到目标版本的连续迁移链，见 `../design/10-data-model.md` §7）→ **前向迁移**（`runMigrations`：整批迁移前自动快照 `data.db.v{n}.{时间戳}.bak` + 每迁移一个事务原子提交）；响应附加 `migrated: true` + `fromVersion`；数据保全完整。
     - **无迁移路径** → **删库重建兜底**（备份 `data.db.v{n}.bak` + `outline.json.v{n}.bak`、重置 outline 空树、清空回收站）；响应附加 `rebuilt: true` + `fromVersion`。
-  - **未来版本**（`user_version` > 当前——堵「装新版后回退旧版 → 降级重建清零」的降级数据丢失路径）：**拒绝打开**，返回 409 `PROJECT_VERSION_NEWER`（message 提示「项目 data.db 版本高于当前程序版本，请升级程序后打开」）；**不触发任何重建/备份/写操作**，数据文件原封不动。
+  - **未来版本**（`user_version` > 当前——堵「装新版后回退到低版本程序 → 降级重建清零」的降级数据丢失路径）：**拒绝打开**，返回 409 `PROJECT_VERSION_NEWER`（message 提示「项目 data.db 版本高于当前程序版本，请升级程序后打开」）；**不触发任何重建/备份/写操作**，数据文件原封不动。
 - `project.json` 的 `schema_version` 仅用于 JSON 结构判断。
 
 ### POST /api/v1/project/close
@@ -133,11 +133,11 @@
 // Res: 200
 {
   rootPath: string;   // 创作根（server 启动参数 projectRoot）
-  books: Array<{      // 字段名保留 books（历史命名）：内容 = **全部工作区**，按 kind 区分
+  books: Array<{      // 字段名 books：内容 = **全部工作区**，按 kind 区分
     id: string;        // project.json 的 id（**项目身份**：当前工作区高亮/打开判定一律按它，不按 name）
     name: string;      // 目录名（书名 / 练习区名）
     path: string;      // 工作区目录绝对路径（创作根/<kind 目录>/<名字>/）
-    kind: "novel" | "practice";  // 工作区类型（旧文件缺 kind → 服务端兜底 novel 后输出）
+    kind: "novel" | "practice";  // 工作区类型（缺 kind 的既有文件 → 服务端兜底 novel 后输出）
     authorId: string | null;      // **仅练习工作区**：预置作家 id（project.json 的 author_id；缺失/未知 → null）——
                                   //   客户端据此把练习行与预置作家清单对应；**解析不到预置作家的练习行客户端不展示**（存量目录留盘）
     updatedAt: string; // project.json 的 updated_at（ISO 8601）
@@ -155,7 +155,7 @@
 - 排序按 `updatedAt` 倒序（最近更新在前）；**分区渲染由客户端做**（服务端不做分组逻辑；练习分区与预置作家清单的合并（未开始卡）也在客户端——服务端只报盘上已有工作区）。
 - 过滤规则：仅目录 + 含 `project.json`（`readProjectFile` 探测）；无 project.json 的目录（如草稿箱）与普通文件不列出。
 - **坏 `project.json` 不拖垮列表**：某个目录的 `project.json` 存在但解析失败 / 顶层结构不符 → 该书**不列入 `books`**，记入 `unreadable`（`name` = 目录名、`path` = 绝对路径、`reason` = 原始错误消息）；其余工作区照常返回 200。无 `project.json` 的目录仍静默跳过（那不是工作区）。客户端据此在书架给一条可重试的提示，不静默隐藏坏书。
-- 兼容旧语义：创作根自身若有 `project.json`（旧部署模式）仍按 `detectProject` 打开，`list` 只列工作区子目录（根自身不是工作区）。
+- 单项目部署兼容：创作根自身若有 `project.json` 仍按 `detectProject` 打开，`list` 只列工作区子目录（根自身不是工作区）。
 
 ### GET /api/v1/project/config
 
@@ -170,7 +170,7 @@
   name: string;
   language: "zh" | "en";
   kind: "novel" | "practice";  // 工作区类型（**恒下发**）：服务端经 shared resolveWorkspaceKind 兜底后输出——
-                               //   旧 project.json 缺 kind / 未知值 → "novel"（客户端不二次兜底）
+                               //   既有 project.json 缺 kind / 未知值 → "novel"（客户端不二次兜底）
   authorId: string | null;   // **仅练习工作区有值**：预置作家 id（shared AUTHOR_CATALOG 的键）；
                              //   小说工作区 / 存量练习工作区缺 author_id → null（后者不在根首页列出，其练习端点 → 400 VALIDATION_ERROR）
   // 项目规则不在本结构里——唯一事实源 = 项目目录 AGENTS.md（见 GET /api/v1/project/agents）
@@ -199,13 +199,13 @@
 {
   name?: string;
   language?: "zh" | "en";
-  // prompt 已移除：strict schema 不接受该字段（传入 → 400 VALIDATION_ERROR）；
-  // 项目规则改由 PUT /api/v1/project/agents 写入 AGENTS.md
+  // prompt 字段不接受（strict schema 即 400 VALIDATION_ERROR）；
+  // 项目规则由 PUT /api/v1/project/agents 写入 AGENTS.md
   current_position?: string | null;  // 更新「阅读进度」（UI 文案）：须指向存在的非软删 **chapter** 节点；null = 清除
                                     // 错误码分两类：不存在/已软删 → 400 OUTLINE_NODE_NOT_FOUND（既有语义，
                                     //   project 路由用 400 而非 404——参数语义错误）；
                                     //   非章（volume/scene）→ 400 VALIDATION_ERROR
-  backup_frequency_minutes?: number | null;  // 自动备份频率；null = 关闭；仅接受枚举值 1/5/10/15/30/60（BACKUP_FREQUENCIES），其他（含 0）→ 400 VALIDATION_ERROR——0 仅读侧兼容旧数据，写侧不接受
+  backup_frequency_minutes?: number | null;  // 自动备份频率；null = 关闭；仅接受枚举值 1/5/10/15/30/60（BACKUP_FREQUENCIES），其他（含 0）→ 400 VALIDATION_ERROR——0 仅读侧兼容存量数据，写侧不接受
   deduction_nodes?: string[];  // **推演边界标记**（讨论阶段；**全量替换**）：服务端去重 + 按可见章先序归一后写入；
                                //   每个 id 须**可见**（自身与祖先链均未软删）+ 是 chapter——不存在/已软删/不可见 → 400 OUTLINE_NODE_NOT_FOUND（同 current_position 口径），
                                //   非章 → 400 VALIDATION_ERROR；[] = 清空全部标记；省略 = 不动
@@ -285,7 +285,7 @@
   keys: ("novel" | "practice" | "deduction" | "completion")[]; // = shared `PROMPT_KEYS_BY_KIND[kind]`（本书适用键；顺序即分段控件顺序）
   builtin: { novel: string; practice: string; deduction: string; completion: string }; // 内置原文（客户端拿不到 agent 包，只能服务端下发）
   prompts: { novel?: string; practice?: string; deduction?: string; completion?: string }; // 仅覆盖项；缺键 = 用内置；越界键已忽略
-  legacy?: { prompts: { ... } }; // 已退役的本机旧配置里**本书适用**的键；无可用内容时省略（只读、不生效，仅供一次性导入）
+  legacy?: { prompts: { ... } }; // 本机 `~/.ai-editor/prompts.json` 中**本书适用**的键；无可用内容时省略（只读、不生效，仅供一次性导入）
 }
 ```
 
@@ -293,7 +293,7 @@
 - 无当前项目 → 409 `NO_PROJECT_OPEN`（与 `/config` 一致）——提示词属于书，没书就没有可编辑对象。
 - 无该文件不报错：是可选文件，返回 `fileStatus: "missing"` + 空 `prompts`（等同全内置）。
 - 读取为**每次实时读文件**（不缓存）；**坏文件不影响开书**——整份忽略并在卡片顶部报警，实际生效的仍是内置文本。
-- `legacy` 只服务一次性导入：文本来自 `~/.ai-editor/prompts.json`（不再参与装配），导入 = 客户端把它填进编辑草稿，落盘仍走 `PUT`。
+- `legacy` 只服务一次性导入：文本来自 `~/.ai-editor/prompts.json`（不参与装配），导入 = 客户端把它填进编辑草稿，落盘仍走 `PUT`。
 
 ### PUT /api/v1/project/prompts
 

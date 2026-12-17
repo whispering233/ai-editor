@@ -29,14 +29,14 @@
 | 能力 | 由谁提供 | 本仓的接入点 |
 |---|---|---|
 | 模型目录 / provider 目录 / 认证状态 | `ModelRuntime`（静态内置目录 + pi 配置目录的 `models.json` 覆盖 + 远端 catalog overlay + credential store） | 设置页读写；激活模型查询 |
-| 凭据 | pi credential store（pi 配置目录的 `auth.json`，缺省 `~/.ai-editor/pi-agent/`；**存量凭据优先、环境变量仅在该家无条目时兜底**） | 设置页写 key（不再有自建 key 解析链） |
+| 凭据 | pi credential store（pi 配置目录的 `auth.json`，缺省 `~/.ai-editor/pi-agent/`；**存量凭据优先、环境变量仅在该家无条目时兜底**） | 设置页写 key（凭据读写统一经 pi credential store） |
 | 会话文件（v3 树状 JSONL、含 thinking/压缩/model_change 等 entry） | `SessionManager` | 会话目录 = `<项目目录>/sessions/`；列表/读取/删除/续聊 |
 | 对话循环 / 工具派发 / 取消 / steering | `pi-agent-core` Agent（`AgentSession` 包装） | `AgentSession.prompt()` + 事件订阅 |
 | 重试 / 上下文压缩 | pi auto-retry + auto-compaction | 参数走 pi settings，不在本仓 |
 | 系统提示词 / AGENTS.md 注入 | pi resource loader | 内核提示词 + `agentsFilesOverride`（只读项目根 AGENTS.md，见 `20-context.md`） |
 | 领域工具（实体/关系/大纲/伏笔/提案；练习工作区为 7 件练习工具） | 本仓 `tools` 包（TypeBox `AgentTool` + `scope` 按 kind 过滤） | 装配进 AgentSession（清单见 `../api/tool-calling.md`） |
 
-**模型激活与回落规则单源**：`agent/src/runtime/model-selection.ts` 的纯函数负责「pi settings 的 `defaultProvider` + `defaultModel` 命中则用它，否则取首个可用模型」；server 的 `resolveActiveSelection`（取不到 → `null`，供设置页展示与展示态校验）与 agent 的 `resolveDefaultModel`（取不到 → `NoModelConfiguredError`，供装配会话）都只包错误语义，不再各写一份判定——两份实现分叉的可见症状是「设置页显示 A、聊天实际用 B」。
+**模型激活与回落规则单源**：`agent/src/runtime/model-selection.ts` 的纯函数负责「pi settings 的 `defaultProvider` + `defaultModel` 命中则用它，否则取首个可用模型」；server 的 `resolveActiveSelection`（取不到 → `null`，供设置页展示与展示态校验）与 agent 的 `resolveDefaultModel`（取不到 → `NoModelConfiguredError`，供装配会话）都只包错误语义，不各写一份判定——两份实现分叉的可见症状是「设置页显示 A、聊天实际用 B」。
 
 **显式不启用**：pi 的编码工具（read/bash/edit/write/…）、扩展加载（`noExtensions`）、技能与提示词模板（`noSkills`/`noPromptTemplates`）、项目信任门、TUI 交互模式。理由：本项目是创作顾问，不是编码 agent；项目目录内的可执行扩展是安全面而非能力面。
 

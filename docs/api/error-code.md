@@ -29,11 +29,10 @@
 | `CHAT_BUSY` | 409 | 409 当前项目已有在途 chat 流（单项目单流约束） |
 | `SCHEMA_VERSION_MISMATCH` | 409 | 409 导入 zip 的 data.db user_version 与当前程序版本不匹配（拒绝导入，不静默重建） |
 | `PROJECT_VERSION_NEWER` | 409 | 409 open 时项目 data.db user_version 高于当前程序版本（拒绝打开并提示升级程序，堵降级数据丢失） |
-| `BACKUP_TARGET_EXISTS` | 409 | 409 重命名备份目标文件名已存在（B2.6：renameSync 目标存在会静默覆盖——显式拒绝防数据丢失） |
+| `BACKUP_TARGET_EXISTS` | 409 | 409 重命名备份目标文件名已存在（renameSync 目标存在会静默覆盖——显式拒绝防数据丢失） |
 | `DOCUMENT_STALE` | 409 | 409 保存**章正文**（`PUT /api/v1/manuscript/:chapterNodeId`）时版本戳不一致（另一标签页/窗口已写入）；仅当请求携带 `base_updated_at` 时校验，省略 = 覆盖保存。**不含参考资料**：`PUT /api/v1/entity/reference/:id` 无版本戳参数（`.strict()`），参考资料正文冲突 = 后写覆盖（与其它实体一致） |
 | `SNAPSHOT_NOT_FOUND` | 404 | 404 章级历史快照不存在：`POST /api/v1/manuscript/:chapterNodeId/restore` 的目标 `snapshot_id` 或 `GET .../snapshots/:seq` 的 `seq` 未命中该章快照（`seq` 全局自增，跨章读不到） |
-| `REFERENCE_FILE_MISSING` | —（已移除） | 已从 shared `ERROR_CODES` 枚举删除（参考资料不再有磁盘文件与扫描链路，外部编辑改为单文件导入导出，见 [30-api-entity.md](./30-api-entity.md)） |
-| `DELTA_CONFLICT` | —（已废弃） | 已废弃（computeState 以 conflicts 字段替代 409） |
+| `DELTA_CONFLICT` | —（保留码） | 保留在 shared `ERROR_CODES` 兼容既有引用；computeState 以 `conflicts` 字段呈现，不返回该码 |
 | `TOOL_RESULT_TOO_LARGE` | — | 单条工具结果超 token 上限：**截断 + 结构化提示**（不终止对话；同时写调试日志使用量类别） |
 | `CLOUD_NOT_CONFIGURED` | 409 | 409 云盘未配置（`cloud.json` 的 webdav url/username/password 三项未齐）就调用需要云端的动作（已实现） |
 | `CLOUD_AUTH_FAILED` | 502 | 502 云盘认证失败（上游 401/403：凭据被吊销、应用密码错误、权限不足）；不自动重试，引导去设置页核对（已实现） |
@@ -46,5 +45,5 @@
 
 - REST 错误响应统一 `{ success: false, error: { code, message } }`；**SSE 流内无独立 `error` 事件**——错误以 `agent_end` 帧的 `stopReason`（`error`/`aborted`）与 `errorMessage` 表达（见 [80-api-chat.md](./80-api-chat.md)）。
 - HTTP 状态码约定：200 成功 / 400 参数 / 404 不存在 / 409 冲突 / 500 服务端错误（端点级特例见各模块文档）。
-- `DELTA_CONFLICT` 为修订废弃码（computeState 改 skipped/conflicts 字段呈现），保留枚举兼容历史引用。
+- `DELTA_CONFLICT` 保留在 shared `ERROR_CODES` 供既有引用兼容；computeState 以 `skipped` / `conflicts` 字段呈现，不返回该码。
 

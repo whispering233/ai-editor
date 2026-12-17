@@ -23,14 +23,15 @@ pnpm dev            # pnpm -r --parallel run dev
 - **开发态的书库根**：默认 = `packages/server`（server 以自身包目录为 cwd 启动）；要显式指定，设 `AI_EDITOR_PROJECT_ROOT=<创作根>`（优先级：**argv 第 2 参 > 环境变量 > cwd**；**仅开发态读取**，生产/桌面忽略，避免环境变量改变真实书库）。例：`AI_EDITOR_PROJECT_ROOT=/abs/path/to/test-project pnpm dev`（**必须绝对路径**：相对路径会被拒绝并提示，避免按 `packages/server` 的 cwd 误解析；空串按未设置处理）。PowerShell：`$env:AI_EDITOR_PROJECT_ROOT="$PWD\test-project"; pnpm dev`。浏览器形态没有「更换书库」（桌面专属）⇒ 也可拆两进程：client dev + `cd packages/server && NODE_ENV=development pnpm exec tsx watch src/index.ts <测试库>`。Vite 7 只监听 `localhost`（`http://localhost:5173`，`127.0.0.1` 打不通）。
 - Vite proxy 无需 changeOrigin（转发后 Origin/Host 端口为 5173；来源校验不校验端口，见 api-public.md）。
 - 质量门：`pnpm typecheck` / `pnpm lint`（ESLint 9 flat config + typescript-eslint）/ `pnpm test`（vitest；单包 `pnpm --filter <包> test`）。
+- **文档守卫**：`packages/client/src/docs-ledger.test.ts` 扫描全部 `docs/**/*.md`（临时 `docs/design/tasks.md` 除外）：单篇 ≤500 行；Markdown 相对链接与标题 / 命名锚点有效；`§` 引用可解析；合同文档（`docs/design` / `docs/api` / `docs/db` / `docs/ui`）无 `Qn` / 正文日期 / 版本号 / 任务卡与批次代号 / 历史实现叙述 / 歧义引用；`docs/research` 保留实证日期。
 - ⚠ **编辑文件必须保持 LF**：`.gitattributes` 全仓 `eol=lf`，而「读源码比对字符串」的测试（`design-discipline` / `*-wiring` / `chapter-editor`）断言里写的是 `\n`。**Windows 下用脚本改写文件（Python 文本模式等）会把 LF 变成 CRLF**，这些测试立刻整批红（实测一次改 26 个文件、10 条红）。判据 = `git ls-files --eol <file>` 出现 `w/crlf`；修法是按二进制读写把 `\r\n` 归一为 `\n` 再提交，不要改断言。
 - ⚠ **Prettier 未接**：`packages/client/.prettierrc.json` 已启用 `prettier-plugin-tailwindcss`，但任何 `package.json` 都没有 `format` / `format:check`，无 husky / lint-staged ⇒ **类序规范化事实上没生效**。要接就只加脚本（**不加 CI**），首次全量格式化单独 commit；非档间距（`gap-1.5` 一类）逐处改档须像素核对，不批量。
-- ⚠ **跨包测试的 dist 陷阱（踩坑）**：`server` 测试经 `@whispering233/ai-editor-tools` 的 **dist** 消费、`tools` 经 `db` 的 dist 消费——改了上游包的 `src` 而不重建，下游套件会**对着旧实现给出假绿灯**（曾导致一张卡的「锚点仅章」守卫在 tools 测试里绿、server 里实际 2 条 fixture 已废却未暴露）。**约定**：凡改动 shared/db/tools 的 `src`，跑下游测试前先 `pnpm --filter @whispering233/ai-editor-db build && pnpm --filter @whispering233/ai-editor-tools build`（或直接用 `pnpm test:packed` 级别的全量重建）。
+- ⚠ **跨包测试的 dist 陷阱（踩坑）**：`server` 测试经 `@whispering233/ai-editor-tools` 的 **dist** 消费、`tools` 经 `db` 的 dist 消费——改了上游包的 `src` 而不重建，下游套件会**对着旧构建给出假绿灯**。**约定**：凡改动 shared/db/tools 的 `src`，跑下游测试前先 `pnpm --filter @whispering233/ai-editor-db build && pnpm --filter @whispering233/ai-editor-tools build`（或直接用 `pnpm test:packed` 级别的全量重建）。
 - 日常联调用仓库内 `test-project/`（运行时数据不入库）。
 - ⚠ **临时目录清理必须带重试（Windows 本机）**：`rmSync(tmp, { recursive: true, force: true })` 在本机可能抛 `EPERM`——Windows 不允许删除仍被句柄占着的目录（SQLite 的 `-wal` / `-shm`、pi 的 session `.jsonl` 追加流），而 `force` **只吞 ENOENT**。POSIX 上 unlink 打开的文件是合法的，所以这类失败「本机红、CI 绿」。判据 = 「中止在途流 / 关闭项目」这类用例的 `afterEach` 确定性失败。约定 = server 测试的临时目录清理统一带 `maxRetries` + `retryDelay`（Node 内置，正是为这竞态准备的）；**不要**为了绕过去改生产代码的关闭时机。
 - ⚠ **测试套件的环境前提（端口占用）**：`packages/server/src/index.test.ts` 的「端口策略」用例要自己占 `PORT_RANGES.web.base`（3500）。若该端口被一个**外部先占进程**（如手动起的 `node packages/server/dist/index.js test-project`）占用，该用例会 `EADDRINUSE` 超时——**与业务无关**。判据 = 除该例全绿 + 附占用证据（`ss -ltnp | grep 3500` 与 `ps -o pid,args -p <pid>`）；进程停了则完整全绿。**另一形态**：随机端口被占后「自动 +1」那次的 +1 也恰好被邻居占住 ⇒ 断言「恰好 +1」会偶发红；断言应改成「最终端口 > 被占端口 且可用」（或先探测 +1/+2 再挑）。
 - ⚠ **托管 worktree 必须自己装依赖**：worktree 默认**没有** `node_modules`；若它是指向主仓的符号链接（junction），pnpm 12 会对**所有 `run` / `exec`**（不只 `-r`）报 `ERR_PNPM_UNSAFE_TASK_RUN_STATE_PATH`（「Refusing to use task run state directory … because it is a symbolic link or not a directory」，递归与单包 `--filter` 同样中招）。**开局顺序**：① `node_modules` 是链接就先删（Windows junction 用 `cmd //c rmdir`，`rm -rf` 可能穿透到主仓）；② `pnpm install --offline --frozen-lockfile`（实测 30.4s，938 包全 store 命中、0 下载）；③ `pnpm -r build`（≈26s）；④ 先跑一次基线测试确认起点绿，再动手。**不要**在链接状态下直接 `pnpm install`——那会写进链接目标（主仓的 `node_modules`）。
-- **Windows 本机的测试现状**：剩余红**全部**是平台 / 环境所致，不能当基线：① 本地 WebDAV 测试服务 403（`webdav.integration` 12 条）；② 端口被占用（`index.test` 1 条，见上条）；③ `0600` 权限断言已按平台跳过（NTFS 不映射 POSIX 位，`statSync().mode` 恒 0666；POSIX / CI 仍验）。CI 是 Linux，不受这三项影响。**并行跑全仓会把 12 条抬成 18 条**：`pnpm -r test` 让 7 个包同时起 vitest，WebDAV 集成测试要起真 HTTP 服务、端口打架 ⇒ 多出 6 条假红（实测同一棵树单包跑或 `pnpm -r --workspace-concurrency=1 test` 只有 12 条）。验收用串行或单包，别把 18 当新基线。**已排除的假设（别再重跑）**：`EPERM` 删临时目录曾被归因为竞态，把重试抬到 6 秒仍红，据此否掉该假设——真因是**句柄没关**（`setCurrentProject(null)` 只摘单例不关库，而 `afterEach` 只按 `getCurrentProject()` 清理）；修法在关闭时机，不在重试。
+- **Windows 本机的测试现状**：剩余红**全部**是平台 / 环境所致，不能当基线：① 本地 WebDAV 测试服务 403（`webdav.integration` 12 条）；② 端口被占用（`index.test` 1 条，见上条）；③ `0600` 权限断言已按平台跳过（NTFS 不映射 POSIX 位，`statSync().mode` 恒 0666；POSIX / CI 仍验）。CI 是 Linux，不受这三项影响。**并行跑全仓会把 12 条抬成 18 条**：`pnpm -r test` 让 7 个包同时起 vitest，WebDAV 集成测试要起真 HTTP 服务、端口打架 ⇒ 多出 6 条假红（实测同一棵树单包跑或 `pnpm -r --workspace-concurrency=1 test` 只有 12 条）。验收用串行或单包，别把 18 当新基线。**临时目录 EPERM 的真因是句柄没关**（`setCurrentProject(null)` 只摘单例不关库，而 `afterEach` 只按 `getCurrentProject()` 清理）；修法在关闭时机，不在重试。
 
 **桌面版开发**（一体形态：主进程内 in-process 起 server，**无 HMR**）：
 
@@ -91,7 +92,7 @@ node packages/server/dist/index.js [projectRoot]   # 或安装态 npx ai-editor 
 ```
 
 - `projectRoot` = 创作根（优先级：argv 第 2 参 > `process.cwd()`；开发态的 `AI_EDITOR_PROJECT_ROOT` 见上，生产 / 桌面不读）。
-- `detectProject`：根自身有 `project.json` → 打开（旧单项目部署兼容）；**无 → 读 `<创作根>/.ai-editor/config.json` 的 `lastProject`**（上次 open 成功的目录绝对路径）→ 该目录仍含 `project.json` 则直接打开（「开机回到上次那本书」）；路径已被删除/移动、`project.json` 损坏不可读 → **静默回待命**（书架页）。**打开/迁移失败（含未来版本库、data.db 损坏）→ 记日志 + 回待命**（与「宁回书架也不让坏数据把服务起不起来」语义一致；未来版本另有明确文案）——**绝不静默重建/删库**。开始/显式 open 均走**同一条开放管道**（迁移前快照、无路径删库重建、未来版本拒绝三态一致）。两者皆空 → 待命（不初始化、不建任何文件，前端引导 create/open）。
+- `detectProject`：根自身有 `project.json` → 打开（单项目部署兼容）；**无 → 读 `<创作根>/.ai-editor/config.json` 的 `lastProject`**（上次 open 成功的目录绝对路径）→ 该目录仍含 `project.json` 则直接打开（「开机回到上次那本书」）；路径已被删除/移动、`project.json` 损坏不可读 → **静默回待命**（书架页）。**打开/迁移失败（含未来版本库、data.db 损坏）→ 记日志 + 回待命**（与「宁回书架也不让坏数据把服务起不起来」语义一致；未来版本另有明确文案）——**绝不静默重建/删库**。开始/显式 open 均走**同一条开放管道**（迁移前快照、无路径删库重建、未来版本拒绝三态一致）。两者皆空 → 待命（不初始化、不建任何文件，前端引导 create/open）。
 - 书架模式：创建书 = `创作根/books/<书名>/` 子目录（三数据文件）；`GET /api/v1/project/list` 扫描列书（待命态可用）。练习工作区（`kind = "practice"`）= `创作根/practice/<作家名>/`（`project.json` 带 `author_id`），三文件结构同构，`list` 一并列出（带 `kind` 与 `authorId`）。
 - **端口策略 = 分段隔离**：分段唯一定义 = shared `PORT_RANGES`（守卫测试 = shared `constants.test.ts`，断言窗口两两不相交且落在合法端口区间）；三形态各自独占窗口，任何形态被占用后的 +1 兜底都出不了自己窗口：
 
@@ -102,9 +103,9 @@ node packages/server/dist/index.js [projectRoot]   # 或安装态 npx ai-editor 
 | web 开发态（`pnpm dev` 的 server） | `PORT_RANGES.dev` | **严格单端口**（报错；Vite proxy 固定指向它） |
 
   - 为什么分段：三形态共用同一份 server 代码，兜底若跨形态游走会出现「Vite proxy 打到别的形态的 server」的**静默串数据**（dev proxy 是固定目标，无法跟随 +1）。桌面端分段刻意不动——已发布用户的 `localStorage` 偏好锚在其起点上。
-  - 窗口选址（核对 IANA 注册表）：三段都落在 IANA 已废弃登记项区间（`vat` / `rtmp-port` 一类无实现的遗留协议），真实数据库与中间件端口（MySQL 3306 / PostgreSQL 5432 / Redis 6379 / MongoDB 27017…）与系统临时端口区（Linux ≥ 32768 / Windows·macOS ≥ 49152）均在外；邻近**真在用**的协议（NVIDIA nppmp 3476 / STUN·TURN 3478 / NUT 3493）都落在桌面端窗口之外。服务只绑 `127.0.0.1`，跨机服务不构成冲突。
+  - 窗口选址（核对 IANA 注册表）：三段都落在 IANA 已停用登记项区间（`vat` / `rtmp-port` 一类无实现的遗留协议），真实数据库与中间件端口（MySQL 3306 / PostgreSQL 5432 / Redis 6379 / MongoDB 27017…）与系统临时端口区（Linux ≥ 32768 / Windows·macOS ≥ 49152）均在外；邻近**真在用**的协议（NVIDIA nppmp 3476 / STUN·TURN 3478 / NUT 3493）都落在桌面端窗口之外。服务只绑 `127.0.0.1`，跨机服务不构成冲突。
   - 环境变量 `AI_EDITOR_PORT` 仍可覆盖默认端口（仅 bin 直接执行入口读取，测试/多实例场景用）——**覆盖即绕过分段隔离**（有意保留的逃生口）。
-- **绑定与访问**：默认绑定 `127.0.0.1`（不对外网开放）；启动提示的 URL 一律用 `127.0.0.1` 而非 `localhost`（IPv6 优先系统上 localhost 可能解析为 `::1` 导致连接被拒）。**不再自动打开浏览器**（服务启动只打印地址，由用户自己贴进浏览器）。
+- **绑定与访问**：默认绑定 `127.0.0.1`（不对外网开放）；启动提示的 URL 一律用 `127.0.0.1` 而非 `localhost`（IPv6 优先系统上 localhost 可能解析为 `::1` 导致连接被拒）。**不自动打开浏览器**（服务启动只打印地址，由用户自己贴进浏览器）。
 - SPA：`defaultClientDist` 双路径（monorepo 开发态 `../../client/dist` / 打包安装态包内 `client-dist`）挂载为 fallback；单进程 Hono 同时服务 `/api/v1` 与静态文件。
 - 本地看界面：`pnpm start:test-project`（= `pnpm -r build` + 生产态启动 test-project；启动后终端打印实际端口，需手动在浏览器打开）。
 - 调试日志：创作根 `.ai-editor/config.json` 的 `debug` 段（chat/request/usage/http 四类别；纯配置文件无 env 开关），见 config.md。
@@ -119,7 +120,7 @@ pnpm start:test     # 启动安装态服务
 pnpm test:packed    # 一键串联（打包安装测试：tarball 安装态冒烟）
 ```
 
-- **各包 `build` 先清自己的 `dist`**（`shared` / `tools` / `server` / `agent` / `db` / `desktop`，单行 `node -e "require('fs').rmSync('dist',{recursive:true,force:true})"`，不引 `rimraf`）：`tsc` 只覆盖不清理，源文件改名 / 删除后会留旧产物（如 `server/dist/decompose`），打进 `pnpm deploy` 的桌面包里变成幽灵模块。`client` 不需要——vite 的 `emptyOutDir` 已负责。
+- **各包 `build` 先清自己的 `dist`**（`shared` / `tools` / `server` / `agent` / `db` / `desktop`，单行 `node -e "require('fs').rmSync('dist',{recursive:true,force:true})"`，不引 `rimraf`）：`tsc` 只覆盖不清理，源文件改名 / 删除后会留旧产物（如已删除模块遗留的旧产物），打进 `pnpm deploy` 的桌面包里变成幽灵模块。`client` 不需要——vite 的 `emptyOutDir` 已负责。
 - **client 构建读仓库根 `CHANGELOG.md`**（「关于」的更新要点在构建期内联，见 `50-desktop.md` §4.2）：`packages/client` 的构建配置在加载时切片最后 `ABOUT_RELEASE_NOTE_LIMIT` 段 → 注入 `__RELEASE_NOTES__`。因此 client **只能在 monorepo 内构建**（它是 private 包、本就不发布）；构建机必须检出仓库根（CI 与 `pnpm -r build` 天然满足）。文件缺失即构建失败是**有意**的——沉默产出空列表会让「关于」变成空白页而无人发现。
 
 ### 桌面版（electron-builder）
@@ -177,18 +178,18 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
 - **CI 出包范围**：只出 **Windows** 包；macOS/Linux 的 matrix 项**注释保留**，将来有真实用户需求再取消注释恢复三平台（GitHub runner 侧无额外成本，只是每次发版多跑两个 job）。`workflow_dispatch`（输入 `release_tag`）既是补包入口、也是手动出包入口。**每版的 Windows 资产 = 三件套**：`.exe` + `latest.yml` + `.exe.blockmap`（自动更新用；三样的各自作用见下一条）。
 
 - **打包三段**：`pnpm -r build` → `pnpm --filter <desktop> deploy --prod packages/desktop/.deploy/app` → `electron-builder --config electron-builder.yml`（封装在 `packages/desktop/scripts/pack.mjs`）。`electron-builder.yml` 里 `npmRebuild: false` + `linux.executableName` 不可省（原因见 `50-desktop.md` §5 实测栏）。
-- **自动更新的元数据（三资产缺一不可）**：`electron-builder.yml` 的 `publish` 段（provider github + owner/repo）是两份元数据的前提——包内 `resources/app-update.yml`（更新器读它定位更新源，本地 `pnpm desktop:dist` 后可断言存在）与 Release 资产 `latest.yml`（版本 + sha512，**旧版靠它才知道有新版本**）；`.exe.blockmap` 供差分下载。`pack.mjs` 对 electron-builder 显式传 `--publish never`：**上传唯一路径 = `softprops/action-gh-release`**（两条上传路径会打架，且 CI 没有 GH_TOKEN 可交给 electron-builder）。验收口径：本地打包断言 `app-update.yml` 存在且含 owner/repo 与 `updaterCacheDirName: ai-editor-desktop-updater`；CI 包断言三资产齐全且 **`latest.yml` 里的 `url` 与上传后的资产名逐字一致**。⚠ **资产名不得含空格**（含空格时 GitHub 上传换成**点**（v0.0.43 实测 `AI.Editor-0.0.43-win-x64.exe`），而 electron-builder 在 latest.yml 里把空格换成**短横**，更新器按 yml 的 url 直拼 `/releases/download/<tag>/<名>`（`GitHubProvider.resolveFiles`，无资产清单回退）⇒ 404、更新全断）。因此 `artifactName` 固定为无空格的 `AI-Editor-<v>-win-x64.exe`（linux / mac 同规则；macOS 暂不出包，配置同步去空格，恢复出包时不用再修；故本地 `latest-linux.yml` 的 `url` 恒等于磁盘文件名，可当不变式断言）。
-- **打包态启动冒烟不可省**：`typecheck` / `lint` / 单测**全绿 ≠ 打包态能起**。v0.0.44 的 `updater.ts` 用 `import { autoUpdater } from "electron-updater"`（该包是 CJS），`tsc` 不报、开发态也看不出来，打包启动直接 `SyntaxError: The requested module 'electron-updater' does not provide an export named 'autoUpdater'`（Electron 的 ESM loader 与 Node 的 CJS 具名导出探测不一致）——现改为默认导入 + 解构。**改主进程依赖/import 后必跑，唯一实现 = `node packages/desktop/scripts/smoke.mjs`**（先 `pnpm --filter ai-editor-desktop build && node packages/desktop/scripts/pack.mjs`）：判据 = 90s 内日志出现「菜单已就绪」（退路 = server 启动行，命中打 `::warning::`；`SyntaxError` / `Uncaught Exception` 即失败），CI 在 `desktop.yml` 出包后跑同一条命令，失败即红、坏包不上传。
+- **自动更新的元数据（三资产缺一不可）**：`electron-builder.yml` 的 `publish` 段（provider github + owner/repo）是两份元数据的前提——包内 `resources/app-update.yml`（更新器读它定位更新源，本地 `pnpm desktop:dist` 后可断言存在）与 Release 资产 `latest.yml`（版本 + sha512，**客户端靠它才知道有新版本**）；`.exe.blockmap` 供差分下载。`pack.mjs` 对 electron-builder 显式传 `--publish never`：**上传唯一路径 = `softprops/action-gh-release`**（两条上传路径会打架，且 CI 没有 GH_TOKEN 可交给 electron-builder）。验收口径：本地打包断言 `app-update.yml` 存在且含 owner/repo 与 `updaterCacheDirName: ai-editor-desktop-updater`；CI 包断言三资产齐全且 **`latest.yml` 里的 `url` 与上传后的资产名逐字一致**。⚠ **资产名不得含空格**（含空格时 GitHub 上传换成**点**（资产名形如 `AI.Editor-<v>-win-x64.exe`），而 electron-builder 在 latest.yml 里把空格换成**短横**，更新器按 yml 的 url 直拼 `/releases/download/<tag>/<名>`（`GitHubProvider.resolveFiles`，无资产清单回退）⇒ 404、更新全断）。因此 `artifactName` 固定为无空格的 `AI-Editor-<v>-win-x64.exe`（linux / mac 同规则；macOS 暂不出包，配置同步去空格，恢复出包时不用再修；故本地 `latest-linux.yml` 的 `url` 恒等于磁盘文件名，可当不变式断言）。
+- **打包态启动冒烟不可省**：`typecheck` / `lint` / 单测**全绿 ≠ 打包态能起**。`electron-updater` 是 CJS ⇒ 必须以默认导入 + 解构（具名导入在打包态直接 `SyntaxError`，typecheck 不报）。**改主进程依赖/import 后必跑，唯一实现 = `node packages/desktop/scripts/smoke.mjs`**（先 `pnpm --filter ai-editor-desktop build && node packages/desktop/scripts/pack.mjs`）：判据 = 90s 内日志出现「菜单已就绪」（退路 = server 启动行，命中打 `::warning::`；`SyntaxError` / `Uncaught Exception` 即失败），CI 在 `desktop.yml` 出包后跑同一条命令，失败即红、坏包不上传。
   - 脚注（手工自查，只用于**本地无 Windows 产物时验 win32 分支**）：本地只有 Linux 产物可先跑 `smoke.mjs` 过 linux 分支；win32 分支的互验只能这么跑——临时把 `isUpdateSupported()` 改成 `return true`，重打包后 `APPIMAGE=/tmp/fake.AppImage node packages/desktop/scripts/smoke.mjs`（环境变量直接透传给它 spawn 的产物），期望日志出现 `[info] Checking for update` / `[error] Cannot find latest-linux.yml … 404`（网络与错误路径都真跑）；随后 `git checkout -- packages/desktop/src/updater.ts` 并重新 build+pack，别把变异产物当成品。
 
 - **真机更新验证（两版闭环，只能人工）**：发 vX（首个带更新能力的版本）→ 真机装 `AI-Editor-vX-win-x64.exe` → 发 vX+1（确认三资产已挂在 Release）→ 启动 vX：应弹「新版本 vX+1 已下载」→ 点「立即重启安装」→ 重启后 菜单 → 帮助 里的版本号应为 vX+1。⚠ **老版本（无更新器）不可能自动升上来**，这一跳必须手动装一次；日志看 `<userData>\logs\ai-editor.log`。
-- **Electron 二进制不再随 install 下载**（Electron 42+ 移除 postinstall，改懒下载）：`pnpm install` 不碰二进制；开发态首次 `pnpm --filter <desktop> start` 会打印 `Downloading Electron binary...` 并下载（此时才需要 `ELECTRON_MIRROR`）；打包时 electron-builder 自行下载所需二进制。`ELECTRON_SKIP_BINARY_DOWNLOAD` 已失效，手动预下载用 `pnpm --filter <desktop> exec install-electron --no`。
+- **Electron 二进制不随 install 下载**（懒下载）：`pnpm install` 不碰二进制；开发态首次 `pnpm --filter <desktop> start` 会打印 `Downloading Electron binary...` 并下载（此时才需要 `ELECTRON_MIRROR`）；打包时 electron-builder 自行下载所需二进制。手动预下载用 `pnpm --filter <desktop> exec install-electron --no`。
 - **首次装 electron 二进制可能很慢**（从 GitHub 下载 ~100MB）：可临时给环境变量 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ ELECTRON_CUSTOM_DIR='{{ version }}'`（**不写进仓库配置**——CI 与其他开发者的拉取源不应被改写）；该变量只在开发态首次启动（懒下载）与 `install-electron` 手动预下载时生效。**打包时还会拉第三方的工具集**（winCodeSign / nsis / 图标转换），GitHub 不可达时需**同时**给 `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/`，否则 electron-builder 在下载阶段就 `TLS` 报错。
 - **原生模块**：`asarUnpack` 放 `**/*.node`，产物在 `release/linux-unpacked/resources/app.asar.unpacked/`。
 - **平台矩阵**：win-x64（nsis，`oneClick: false` 让用户能选安装目录）/ mac-{arm64,x64}（dmg）/ linux-x64（AppImage）。**不签名**（macOS 首次需右键打开、Windows 有 SmartScreen 提示——README 写明）：`mac.identity: null` 显式关签名，否则 CI 在 macOS runner 上会尝试签名而失败。**Windows 自动更新不受此影响**（更新器在 `publisherName` 为空时跳过 Authenticode 校验，见 `50-desktop.md` §5.2）；macOS 自动更新才以签名/公证为硬前置。
 - **本地占用**：`.deploy/`（依赖部署，约 220MB）与 `release/`（含 AppImage ~158MB）均不入库（gitignore）；`pack.mjs` **在 finally 里清 `.deploy`**——留在 workspace 内会让 pnpm 的依赖状态检查误判（`.deploy/app` 是 workspace 外的 package.json + node_modules，之后任何 `pnpm` 脚本都会报「需重建 modules 目录」而中止）。
 - **CI 影响**：`publish.yml` 的 `pnpm install --frozen-lockfile` 现会连带拉 electron 二进制（~100MB，仅 tag 触发，不阻塞日常）；桌面安装包由独立的 `desktop.yml` 出（见下）。
-- **验收硬判据**（K0 已过，回归时重跑）：① 主进程能 load better-sqlite3 并建库；② 产物含 `*.node` 且能起服务；③ 打包体启得起窗口（CDP 可读 `window.aiEditorDesktop`）。
+- **验收硬判据**（回归时重跑）：① 主进程能 load better-sqlite3 并建库；② 产物含 `*.node` 且能起服务；③ 打包体启得起窗口（CDP 可读 `window.aiEditorDesktop`）。
 
 发布脚本链：`scripts/sync-version.mjs`（`pnpm release:version X.Y.Z` 同步版本，只改 version 字段）、`scripts/publish-packages.mjs`、`scripts/verify-installed.mjs`（发布后冒烟：先 `npm view` 轮询 5 包 registry 可见，再 mkdtemp 安装并断言 version/`.bin/ai-editor`/短时启动输出「服务已启动」）。
 
@@ -215,9 +216,8 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
        --jq ".workflow_runs[] | select(.head_sha==\"$(git rev-parse vX.Y.Z^{commit})\") | .name"
      ⤷ 必须带 `^{commit}` 做比较值：annotated tag 的 `git rev-parse vX.Y.Z` 返回的是 **tag 对象 SHA**，
        与 run 的 `head_sha`（= 提交 SHA）永不相同。
-     ⤷ **不要用 `?head_sha=` 过滤参数代替上句**：实测 v0.0.80 三个 run 已在跑
-       （`per_page=10` 列表里 `head_sha` 逐字等于 `v0.0.80^{commit}`），而带 `?head_sha=<同一 SHA>`
-       查询返回 `total_count: 0`——该过滤对 tag push 事件不可靠，照它判断会去删/重推已触发的 tag。
+     ⤷ **不要用 `?head_sha=` 过滤参数代替上句**：tag push 事件下该过滤会返回 `total_count: 0`，
+       而 `per_page=10` 列表里 `head_sha` 与 tag commit 一致、run 已在跑——照它判断会去删/重推已触发的 tag。
 → CI（.github/workflows/）：release.yml 从 CHANGELOG.md 按 tag 建 GitHub Release；
   publish.yml 5 包 npm 发布（OIDC Trusted Publisher）+ verify-installed 安装态冒烟
 ```
@@ -239,16 +239,16 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
 
 ## 发布管道坑记录（供后续发布参考）
 
-- **GitHub Actions 的 Node 20 弃用告警（首现，仅告警）**：`actions/upload-artifact@v4` 与 `softprops/action-gh-release@v2` 被强制跑在 Node 24（`Node.js 20 is deprecated`），任务仍成功。触发条件 = 上游改成硬报错，或两个 action 各抬一个 major（`upload-artifact@v5` / `action-gh-release@v3`）；届时三个 workflow 共用到的 `actions/*` 一并核对。
+- **GitHub Actions 的 Node 20 弃用告警（仅告警）**：`actions/upload-artifact@v4` 与 `softprops/action-gh-release@v2` 被强制跑在 Node 24（`Node.js 20 is deprecated`），任务仍成功。触发条件 = 上游改成硬报错，或两个 action 各抬一个 major（`upload-artifact@v5` / `action-gh-release@v3`）；届时三个 workflow 共用到的 `actions/*` 一并核对。
 
-- **传递依赖的上游破坏只能靠「无锁安装」发现**（实录）：`pi-coding-agent@1.0.4` 对 `pi-codemode` 声明 `^1.0.4`，而上游 `1.2.0` 移除了 `MCP_TYPESCRIPT_PREAMBLE` 导出 ⇒ 消费者全新 `npm install` 解到 `1.3.0`，server 启动即 `SyntaxError`。本仓 `pnpm-lock.yaml` 锁在 1.0.4（`pnpm test` / `typecheck` 全绿），**根本看不到**。当时的修法 = 把该包写成发布包的直接依赖 + 精确版本（解析锁）——【**必须声明在消费者安装的那个包**：`server`（`agent` 也写上，便于单独消费 agent 时同理安全）】；**只写中间层会失效**：实测 npm 把范围最大值挂安装根、把精确版本嵌回中间层 ⇒ `pi-coding-agent` 仍拿到不兼容版本（v0.0.59 首发因此白费一次）。**现状（pi 1.3.0 起）**：上游自己把内部 pi 依赖全部写成精确版本（`chord` 依赖已删）⇒ 那两个 `pi-codemode` 解析锁已随之移除，lockfile 里只剩单一 pi 版本；**验收口径不变** = `pnpm pack:test` + `pnpm start:test`（或 CI `verify-installed`）——**改 pi 版本时与发布前必须跑一次**。
+- **传递依赖的上游破坏只能靠「无锁安装」发现**：上游可能在小版本中移除导出，导致全新 `npm install` 解到不兼容版本、server 启动即 `SyntaxError`（lockfile 锁定时 `pnpm test` / `typecheck` 全绿，**根本看不到**）。发布包把运行时 import 的 pi 包声明为直接依赖并精确 pin（必须声明在消费者安装的那个包：`server`，`agent` 也写上便于单独消费时同理安全）；上游当前已把内部 pi 依赖全部写成精确版本，lockfile 里只剩单一 pi 版本。**验收口径** = `pnpm pack:test` + `pnpm start:test`（或 CI `verify-installed`）——**改 pi 版本时与发布前必须跑一次**。
 - **`verify-installed.mjs` 的等待子进程退出有竞态**：裸 `await once("exit")` 在子进程**已退出**时永不 settle ⇒ Node 退出码 13，把「包已发布成功」误报成 Publish 失败。修法 = 先判 `exitCode`/`signalCode`，再加 SIGKILL 兜底超时。
 - npm 12 publish 在 postpack 恢复后生成 registry manifest → prepack 替换只影响 tarball（manifest 残留 `workspace:*`，`npm install` 报 EUNSUPPORTEDPROTOCOL）→ 发布前主动替换 + `--ignore-scripts`
 - CI node 22 自带 npm 10.9.8 **不支持 OIDC 发布认证** → CI `npm install -g npm@latest`
 - npm 12 发布自动生成 sigstore provenance，npmjs 校验 manifest `repository.url` 一致（E422）→ 各包补 `repository` 字段
 - setup-node 注入占位 `NODE_AUTH_TOKEN` 优先于 OIDC → 发布前 `delete process.env.NODE_AUTH_TOKEN`
 - registry 文档缓存传播延迟（dist-tags 即时、`npm view`/install 短暂 404/ETARGET）→ verify-installed 先 `npm view` 轮询 5 包可见（20×30s = 10 分钟窗口）再 install
-- **一次 push 新建 tag >3 个 → GitHub 丢弃 tag 事件**（官方文档 push 事件：「Events will not be created for tags when more than three tags are pushed at once.」；`create` / `delete` 事件同限）。实证：`git push --tags` 补推积压的 4 个 tag → 远端 tag 全在、Actions 零 run、npm 无版本（删除其中 v0.0.38 后单独重推，Publish + Release 立即触发并发布成功）。**纪律**：发布只走 `git push origin main && git push origin vX.Y.Z`，tag 不积压、不用 `--tags`/`--follow-tags` 批量补。**恢复**：远端已有的 tag 重推是 no-op（不产生事件），必须先删再推，且一个 tag 一条命令——删 tag 不占「新建」额度、只删不建也不会触发：
+- **一次 push 新建 tag >3 个 → GitHub 丢弃 tag 事件**（官方文档 push 事件：「Events will not be created for tags when more than three tags are pushed at once.」；`create` / `delete` 事件同限）。**纪律**：发布只走 `git push origin main && git push origin vX.Y.Z`，tag 不积压、不用 `--tags`/`--follow-tags` 批量补。**恢复**：远端已有的 tag 重推是 no-op（不产生事件），必须先删再推，且一个 tag 一条命令——删 tag 不占「新建」额度、只删不建也不会触发：
 
   ```bash
   git push origin :refs/tags/vX.Y.Z && git push origin vX.Y.Z   # 分两条命令最稳
@@ -257,14 +257,14 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
 
 - 发布方式细节：发布前主动执行 copy-client-dist（server 的 SPA 随包）+ prepare 替换 workspace:*，然后 `npm publish --access public --ignore-scripts`（跳过 prepack/postpack 钩子），发布后 finally 主动 restore 恢复
 
-## 桌面版打包坑记录（v0.0.40 起实测）
+## 桌面版打包约束与排障
 
 - **`updaterCacheDirName` 派生自包名且不可配置**（`app-builder-lib/out/appInfo.js` 只有 getter：`sanitizeFileName(name).toLowerCase() + "-updater"`）：带 scope 的包名会在 `%LOCALAPPDATA%` 下生成 `@whispering233ai-editor-desktop-updater\` 这种拼音式目录名——要名字干净只能改 package.json 的 `name`（desktop 包因此**有意不带 scope**）。另：NSIS 默认卸载器**不删**这个目录（electron-builder#9505，约 130MB 安装包副本），本项目在 `installer.nsh` 里无条件清理（属程序文件，非用户数据）。
 - **`nsis.include` 路径相对 buildResources 目录**（默认 `<projectDir>/build`），**不是**相对 projectDir：`app-builder-lib` 的 `getResource()` 先查 build 目录的文件清单、再 `path.resolve(buildResourcesDir, custom)`。写 `include: build/installer.nsh` 会被解析成 `build/build/installer.nsh` 而报错——**正确写法 = `installer.nsh`**（`50-desktop.md` §5.1 的自定义卸载脚本靠它加载）。
-- **`gh release upload` 按「本地文件名」命名资产（踩三次）**：想覆盖 Release 上的 `latest.yml`，必须让**本地文件就叫 `latest.yml`**（放到专用目录里再传）——传 `backup/latest.yml.bak` 或 `/tmp/orig-latest.yml` 只会**新建**一个同名资产而**原 `latest.yml` 不会被覆盖**（`--clobber` 只覆盖同名）。验收方式：传完必须重新 `gh release download` 一次并比对 `sha256` 与资产清单（多出杂项资产就是没传对）。
+- **`gh release upload` 按「本地文件名」命名资产**：想覆盖 Release 上的 `latest.yml`，必须让**本地文件就叫 `latest.yml`**（放到专用目录里再传）——传 `backup/latest.yml.bak` 或 `/tmp/orig-latest.yml` 只会**新建**一个同名资产而**原 `latest.yml` 不会被覆盖**（`--clobber` 只覆盖同名）。验收方式：传完必须重新 `gh release download` 一次并比对 `sha256` 与资产清单（多出杂项资产就是没传对）。
 - **NSIS 脚本可本地先验证语法**（不必推 CI 才发现）：`apt install nsis` 后用 `makensis` 编译一个最小包装工程（`Unicode true` + `!include "installer.nsh"` + 在 Uninstall section 里 `!insertmacro customUnInstall`）即可；只有一个 `WriteUninstaller` 的预期警告。
-- **桌面包缺 SPA ⇒ 能启动但界面是 404 JSON**。server 的 SPA 走「`<server>/client-dist`」兜底路径（`server/src/index.ts` 的 `resolveClientDist`），而该目录**只在 server 包 prepack 时生成**（`scripts/copy-client-dist.mjs`）；桌面打包走 `pnpm deploy`，**CI 上那个目录从未生成** → 包内无 SPA，窗口只显示 `client/dist 未构建` 的 JSON。⚠ **本机测试会骗你**：开发机常常残留着旧日 `packages/server/client-dist`，于是本地包能跑、CI 包不能——v0.0.40 的 Windows 包就是这样发出去的。现 `pack.mjs` 在 deploy **之前**先跑同一个 copy 脚本，并在 deploy **之后**断言 `client-dist/index.html` 存在（宁可在打包阶段红）。
-- **Windows：只有 `pnpm` / `npm` 必须经 shell，node 一律不过 shell（修正）**。Windows 上 pnpm 是 `.cmd` 包装脚本，而 Node 20+（CVE-2024-27980 修补）**禁止直接 spawn `.bat`/`.cmd`**：不带 shell 是 `spawnSync pnpm ENOENT`，指定 `pnpm.cmd` 是 `spawnSync pnpm.cmd EINVAL`（两种写法各失败一次）；正解 = 对这类命令 `execFileSync(..., { shell: true })`（仅 Windows 开，官方解法见 nodejs/node#52681）。**反方向同样致命**：`pack.mjs` 用 `process.execPath` 跑 `copy-client-dist.mjs`，`shell: true` 会把它包成 `cmd /c "C:\Program Files\nodejs\node.exe …"`，cmd 在空格处截断 ⇒ `'C:\Program' 不是内部或外部命令`（Node 装在默认路径就必现，v0.0.72 期间实测）。现判定 = `process.platform === "win32" && SHELL_COMMANDS.has(cmd)`（集合只有 `pnpm` / `npm`）。参数本身仍不得含空格（将来若出现含空格路径，改用 cross-spawn 或显式引号）。
+- **桌面包缺 SPA ⇒ 能启动但界面是 404 JSON**。server 的 SPA 走「`<server>/client-dist`」兜底路径（`server/src/index.ts` 的 `resolveClientDist`），而该目录**只在 server 包 prepack 时生成**（`scripts/copy-client-dist.mjs`）；桌面打包走 `pnpm deploy`，**CI 上那个目录从未生成** → 包内无 SPA，窗口只显示 `client/dist 未构建` 的 JSON。⚠ **本机测试会骗你**：开发机常常残留着 `packages/server/client-dist`，于是本地包能跑、CI 包不能。`pack.mjs` 必须在 deploy **之前**先跑同一个 copy 脚本，并在 deploy **之后**断言 `client-dist/index.html` 存在（宁可在打包阶段红）。
+- **Windows：只有 `pnpm` / `npm` 必须经 shell，node 一律不过 shell**。Windows 上 pnpm 是 `.cmd` 包装脚本，而 Node 20+（CVE-2024-27980 修补）**禁止直接 spawn `.bat`/`.cmd`**：不带 shell 会得到 `spawnSync pnpm ENOENT`，指定 `pnpm.cmd` 会得到 `spawnSync pnpm.cmd EINVAL`；正解 = 对这类命令 `execFileSync(..., { shell: true })`（仅 Windows 开，官方解法见 nodejs/node#52681）。**反方向同样致命**：`pack.mjs` 用 `process.execPath` 跑 `copy-client-dist.mjs`，`shell: true` 会把它包成 `cmd /c "C:\Program Files\nodejs\node.exe …"`，cmd 在空格处截断 ⇒ `'C:\Program' 不是内部或外部命令`（Node 装在默认路径就必现）。判定 = `process.platform === "win32" && SHELL_COMMANDS.has(cmd)`（集合只有 `pnpm` / `npm`）。参数本身仍不得含空格（将来若出现含空格路径，改用 cross-spawn 或显式引号）。
 - **Windows：`executableName` 必须显式设**，与 linux 同因——不设会用含 scope 的包名推导出非法可执行名（`@`）。
-- **补包入口（不要重推 tag）**：某平台在 tag 运行时失败（如 v0.0.40 的 Windows），**不要** `git push :refs/tags/X && git push origin X`（会把 tag 指向改到修复后的 commit）；`desktop.yml` 有 `workflow_dispatch`（输入 `release_tag`）——从当前 ref 构建、资产挂到指定 Release（同名资产覆盖）。npm 包的对应处理：`publish-packages.mjs` 本身幂等（已存在版本跳过）。
+- **补包入口（不要重推 tag）**：某平台在 tag 运行时失败，**不要** `git push :refs/tags/X && git push origin X`（会把 tag 指向改到修复后的 commit）；`desktop.yml` 有 `workflow_dispatch`（输入 `release_tag`）——从当前 ref 构建、资产挂到指定 Release（同名资产覆盖）。npm 包的对应处理：`publish-packages.mjs` 本身幂等（已存在版本跳过）。
 - **同一个 tag 的三个 workflow 互不阻塞**：`release.yml`（建 Release）→ `publish.yml`（npm 5 包）+ `desktop.yml`（Windows 安装包）；`release.yml` 通常是第一个完成的（十几秒）。

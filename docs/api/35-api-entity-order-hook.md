@@ -28,7 +28,7 @@ id: string;
 **语义**（与 `PUT /outline/:nodeId/move` 口径一致）：
 - `order` 超过当前事件总数 → clamp 到末尾（不返回 4xx）；**负数在 HTTP 层被 schema 拒绝（400 VALIDATION_ERROR，`z.number().int().min(0)`）**——db 层 moveEvent 对负数 clamp 至 0 仅为内部防御语义（HTTP 路径不可达）。
 - 排序为拖拽权威：移动后事件列表（`GET /api/v1/entity/event`）按新 `sort_order` 升序返回。
-- **跨组拖拽**：事件拖到另一时间点区块 = 改挂载（`occurs_at` 关系移除 + 新建）+ 重排——由前端**单请求调用复合端点 `POST /entity/event/:id/move_to`**（服务端事务内一次完成，见下节；两步分调已废弃——非事务有中间态风险）。
+- **跨组拖拽**：事件拖到另一时间点区块 = 改挂载（`occurs_at` 关系移除 + 新建）+ 重排——由前端**单请求调用复合端点 `POST /entity/event/:id/move_to`**（服务端事务内一次完成，见下节；避免两步分调的中间态风险）。
 
 ### PUT /api/v1/entity/timepoint/:id/move
 
@@ -87,12 +87,12 @@ id: string;   // 设定实体 id（set- 前缀）
 - **复合写端点（对齐 event `move_to` 先例）**：改父 + 重排**一次事务提交**——①目标父存在性校验（不存在/已软删 → 400 `VALIDATION_ERROR`）；②改父（parent_id ≠ 当前父）→ 事务内建新 belongs_to 边（**防环沿用层级校验**，自指/成环 → 400 `VALIDATION_ERROR`）+ 删旧边；③重排目标同级组（组内 0..n-1 重写 sort_order，仅被移行刷 updated_at——版本戳语义；组内排序键 = `sort_order IS NULL, sort_order ASC, name ASC`，存量 NULL 沉底）。
 - 设定不存在/已软删 → 404 `ENTITY_NOT_FOUND`。
 - **幂等 no-op**：parent_id 与当前父相同且 order 指向当前位置 → 仅重写组内序（无副作用等价结果）。
-- 前端「设定树」：手动排序模式拖拽行间插入线 / ↑↓ 箭头按钮走本端点；拖拽改父流程由原「createRelation + deleteRelation 两步」切换为本端点（详情页 handleSetParent 流程不动，超范围）。
+- 前端「设定树」：手动排序模式拖拽行间插入线 / ↑↓ 箭头按钮走本端点；拖拽改父由本端点一次完成（详情页 handleSetParent 流程不动，超范围）。
 - 其余实体类型无此端点（同 event/timepoint move 先例：仅相应类型支持排序端点）。
 
 ### POST /api/v1/entity/event/:id/move_to
 
-事件跨组拖拽复合端点（改挂载 + 重排一次提交，事务原子）。**由前端跨组拖拽单请求调用**——替代「DELETE 旧 occurs_at + POST 新 occurs_at + event move」的按序两步分调（非事务有中间态风险，已废弃）。
+事件跨组拖拽复合端点（改挂载 + 重排一次提交，事务原子）。**由前端跨组拖拽单请求调用**——改挂载与重排一次提交，避免按序两步分调的中间态风险。
 
 ```typescript
 // Path
@@ -153,7 +153,7 @@ id: string;                    // 事件 id（ev- 前缀）
 **语义**：
 
 - 命中 = 未软删 + `type = 'hook'` + `data.expected_resolve_node_id` **字面相等**于 `node_id`（**不做**「已过期 / 该回收了」派生——那层判定属分析层 `packages/tools` 的 `ready_to_resolve`）。
-- 状态未回收：`resolved` / `abandoned` 不列（已回收、已弃用都不再「待回收」），口径与客户端 `hookGroupOf` 的 active 分组同源；`data.status` 缺失按 `planted`（创建即埋设）。
+- 状态未回收：`resolved` / `abandoned` 不列（已回收 / 已弃用不属于「待回收」），口径与客户端 `hookGroupOf` 的 active 分组同源；`data.status` 缺失按 `planted`（创建即埋设）。
 - **坏 JSON 不打挂列表**：`data` 提取带 `json_valid` 守卫（SQLite `CASE` 懒求值），单条非法 JSON 行不匹配、不打挂整表查询（同 `listEntities` 的 `parseDataColumn` 防御口径）。
 - 排序 = `name` 升序 + `id` 升序（rail 行序稳定）；空命中 → `items: []`（客户端据此不渲染整块）。
 - 写侧不变：预计回收节点仍是 `data.expected_resolve_node_id`（`hookDataSchema`，UI 选择器只列章）。

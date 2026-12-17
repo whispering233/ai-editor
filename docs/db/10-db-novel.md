@@ -81,7 +81,7 @@
 | `family` | `character → character` | 家族（对称） |
 | `kills` | `character → character` | 击杀 |
 | `appears_in` | `* → outline_node` | 出现于（任意实体 → 大纲节点） |
-| `occurs_at` | `timepoint → event`；`outline_node → location` | 挂载时间点（1:n）；大纲节点 → 地点为旧语义 |
+| `occurs_at` | `timepoint → event`；`outline_node → location` | 挂载时间点（1:n）；大纲节点 → 地点为兼容映射 |
 | `plot_edge` | `outline_node(chapter) → outline_node(chapter)` | 画布剧情连线 |
 | `plants` | `outline_node(chapter) → hook` | 埋设 |
 | `advances` | `outline_node(chapter) → hook` | 推进 |
@@ -168,7 +168,7 @@
 | kind | TEXT | 是 | `general` | 意见类型：`structure` / `character` / `dialogue` / `prose` / `general`（列序在表末） |
 
 - 索引/约束：主键 `id`；**无索引**（单书批注量级 = 章数 × 每轮上限，全扫可接受，同 `entities` 口径）。触发条件：单书万条级或按章查询出现可感知延迟。
-- **`kind` 无 CHECK**：4 类由 AI 在提交时选，`general` = 旧数据 / 异常兜底；加类型只改 shared `ANNOTATION_KINDS` 与文案，不需要迁移。
+- **`kind` 无 CHECK**：4 类由 AI 在提交时选，`general` = 存量数据 / 异常兜底；加类型只改 shared `ANNOTATION_KINDS` 与文案，不需要迁移。
 - 关系：`chapter_id` → `outline.json` 章节点（无 FK，存在性与类型由写入侧守卫）。
 - 无软删：生命周期跟随章——章软删期间行保留但不可见，章 purge 时物理删（同 `document_records`）。
 - **不存位置**（无 `block_id` / `from` / `to`）：位置是按 `quote` 现算的派生值，存下来就会与正文漂移、成为第二份真相。语义见 `../design/95-annotations.md`。
@@ -184,6 +184,6 @@
 
 - 索引/约束：主键 `stat_date`；`CHECK writing_stats_chars_check (chars > 0)`；**无索引**（主键即日期，范围查询走主键）。
 - 关系：无（不依赖大纲节点或实体；删章 / 清回收站不抹历史）。
-- 无软删：删除即随书目录消失；恢复旧包 / 云端拉取按三文件整体回退。
+- 无软删：删除即随书目录消失；恢复既有备份包 / 云端拉取按三文件整体回退。
 - 口径（正增量、本地日、best-effort）见 `../design/10-data-model.md` §13.1 与 `../api/130-api-writing-stats.md`。
 - 待下线：无

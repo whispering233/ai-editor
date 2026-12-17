@@ -23,7 +23,7 @@ search_entities(type, query?, filters?, offset?)
     越过末页不附）——与文本分页工具的「已截断」约定同构
   filters: { tags?: string[], status?: string }
   status 口径：匹配 `data.status`——**实际只在伏笔（hook）上有意义**
-    （生命周期 planted/progressing/resolved/abandoned）；character 的 status 字段已移除
+    （生命周期 planted/progressing/resolved/abandoned）；character 的 data 不含 status
   character 摘要字段：role / description / motivation（三者定长截断）/
     personality、**ability_panel 顶层分组名**（定条数；长度单一定义 = db `toSummary`）（完整面板走 get_entity 详情）
 
@@ -176,7 +176,7 @@ get_delta_history(target_type, target_id)
 // === 聚合分析 ===
 get_entity_summary(type)
   → 指定类型实体的统计数据（总数、角色分布、能力分布等）
-  character 口径：`byRole` = data.role 分布；`byStatus` **已移除**（status 字段连带删除）；
+  character 口径：`byRole` = data.role 分布；不提供 `byStatus`（character data 不含 status）；
     `topAbilities` 改读**能力面板顶层分组名**（如「火系」「水系」——叶子名多为「等级/熟练度」
     这类重复词，按叶子计数无意义）
   hook 口径不变：`byStatus`（生命周期）+ `byPayoffTiming`
@@ -186,12 +186,12 @@ search_references(query, type?, tags?, body?)
   → 匹配的参考资料列表（标题 + 类型 + 标签 + 内容摘要定长截断；正文命中的条目还带 `snippet`）
   用途：AI 不知道书里有哪些参考资料时先搜索（标题+tags 关键词命中）再按需取全文
   （详情取全文走 get_entity('reference', id) 的 reference 分支——列表摘要/详情全文分离防长文撑爆响应）
-  type 参数：**自由文本分类**（原预置枚举已取消），建议沿用项目内已有分类；
+  type 参数：**自由文本分类**（不设预置枚举），建议沿用项目内已有分类；
     过滤为结果层原始值比对（summary.type === type）
   body 参数：`true` = 命中面再加**参考资料正文**（`document_records.content_text` 关键词匹配，
     全表扫、实测毫秒级，不上 FTS5）；正文命中的条目带 `snippet`（命中位置前后各取一段，窗宽见
     `query/reference.ts` 的 `REFERENCE_SNIPPET_WINDOW_CHARS`），只按名字/标签命中的条目不带。
-    **不传 / false = 只搜名字与标签**（旧行为逐字保留：顺序与 total 都不变）
+    **不传 / false = 只搜名字与标签**（顺序与 total 不变）
 ```
 
 ### 外部检索（自动）
@@ -281,11 +281,11 @@ suggest_connections(entity_id)
 > 实现：`half_life` 显式优先，缺省按 `payoff_timing` 取 shared `DEFAULT_HALF_LIFE` 映射（数值单源 = shared 常量，分析层不复述）；`payoff_timing` 缺失 / 非法 → `slow_burn`（长线保守默认）；`expected_resolve_node_id` 未设置或节点无章号 → `ready_to_resolve` 为 `null`（不猜测）。
 
 - `plants` / `advances` / `resolves` 关系的源节点必须是 `chapter`（`POST /relation` + 提案层校验）；
-- `suggest_hook_payoff` 的候选由「场景」改为**章**（按与理想回收章的距离升序取 top 3）；
+- `suggest_hook_payoff` 的候选 = **章**（按与理想回收章的距离升序取 top 3）；
 - `find_hook_opportunities(outline_node_id)` 的输入只接受章节点（**非章 → 报错**，与 `propose_add_delta` 非章拒绝同口径；不存在/已软删仍返回 null）；
-- **章级存在性提示口径**：章级聚合后，埋设机会规则 R3/R4 改为「本章（含其下场景）存在即提示」——**不追求场景级精度**（麦基口径下"没有不转折的场景"→ R4 在成熟大纲里近乎恒真）；reason 带命中计数与最典型场景以保留判别信息。**最典型 = 子树先序第一个命中场景**（确定性判据，不做启发式猜测）；**软删场景不参与计数与典型判定**（与 `suggest_hook_payoff` 同口径）。R2 按角色去重（修掉跨场景重复计数）；
+- **章级存在性提示口径**：埋设机会规则 R3/R4 在章级聚合后按「本章（含其下场景）存在即提示」——**不追求场景级精度**（麦基口径下"没有不转折的场景"→ R4 在成熟大纲里近乎恒真）；reason 带命中计数与最典型场景以保留判别信息。**最典型 = 子树先序第一个命中场景**（确定性判据，不做启发式猜测）；**软删场景不参与计数与典型判定**（与 `suggest_hook_payoff` 同口径）。R2 按角色去重；
 - **`find_hook_opportunities` 的规则 → 建议类型**：R1 章或其场景无 `plants` → `mystery`；R2 在场角色 ≥ 2（按角色去重）→ `relationship`；R3 任一场景冲突含外部层面（`extra_personal`）→ `world_building`；R4 任一场景价值转向（`value_from ≠ value_to` 且均非空）→ `character_growth`。
-- **`detect_hook_conflicts` 的规则**：R1 循环依赖（A `depends_on` B 且 B `depends_on` A）/ R2 依赖已废弃（B `status = abandoned`）/ R3 回收早于埋设 / R4 推进早于埋设（按章序比）；输出按 `(hook_a, hook_b)` 稳定排序。**已知限制（MVP）**：只检二元互依赖，≥3 节点长环零检出——不静默承诺，改 DFS 找环需先改本节。
+- **`detect_hook_conflicts` 的规则**：R1 循环依赖（A `depends_on` B 且 B `depends_on` A）/ R2 依赖不可达（B `status = abandoned`）/ R3 回收早于埋设 / R4 推进早于埋设（按章序比）；输出按 `(hook_a, hook_b)` 稳定排序。**已知限制（MVP）**：只检二元互依赖，≥3 节点长环零检出——不静默承诺，改 DFS 找环需先改本节。
 - `data.expected_resolve_node_id` 为宽松 data 字段（服务端不硬校验），UI 选择器只列章；
 - 「当前章节」= `project.json` 的 `current_position` 所属章（未设置/失效 → 退化树末章），伏笔健康指标与孤儿诊断同口径。
 

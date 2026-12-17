@@ -9,7 +9,7 @@
 
 | 语义 | 契约 |
 | :--- | :--- |
-| turn 口径 | 一次模型请求 + 其触发的整批工具执行（与旧「轮次」一致；一批多个工具调用同属一轮） |
+| turn 口径 | 一次模型请求 + 其触发的整批工具执行（一批多个工具调用同属一轮） |
 | 工具派发 | 默认并行执行，per-tool 可用 `executionMode: "sequential"` 覆盖；结果按 assistant 消息源顺序回填 |
 | 参数校验 | 每批**先全部校验再执行**（pi `validateToolArguments`，TypeBox schema）；失败 → error tool result 喂回自纠，不终止循环 |
 | 工具失败 | `execute` 抛错 = 失败（pi 转结构化错误喂回）；工具**不得把失败编码进正常 content** |
@@ -28,7 +28,7 @@
 
 提案（AI 写操作的确认对象）**仅存服务端内存**，随 SSE 事件推送，不落盘：
 
-- **来源**：`propose_*` 工具返回的 `details`（`{ proposal_id, type, preview }`）；事件流里提案随该工具的 `tool_execution_end` 帧到达前端（不再有独立 `proposal` 事件）。
+- **来源**：`propose_*` 工具返回的 `details`（`{ proposal_id, type, preview }`）；事件流里提案随该工具的 `tool_execution_end` 帧到达前端（不设独立 `proposal` 事件）。
 - **TTL = `PROPOSAL_TTL_MS` + 条数上限**，超期/超限自动清除；live 提案无跨会话恢复（提案是瞬态交互对象；历史回看见下条）。
 - **历史回看**：已确认/拒绝/过期的提案不落盘；客户端从当前会话消息的 `toolCalls`（`propose_*`）重建**只读历史卡**——只有类型与参数摘要，无状态、无操作、不做名称解析。不新增表/API；live 组卡按 `toolCallId` 去重，避免与历史卡重复。
 - **确认时服务端重新校验**：引用对象仍存在且未软删；常规引用还要求快照一致——实体/关系/Delta 用自身 `updated_at`，大纲节点用节点级 `updated_at`。**大纲父容器引用只校验存在**（`propose_outline_node` 的父节点、`propose_move_node` 的目标父节点）：父节点版本戳包含 children 变更，而成批新增/移入本身就会推进它，按版本比对会把同父下第二个合法提案误判为过期。**大纲节点的文本提案（`propose_update_outline_node`）用节点级 `updated_at`**：`move` 只推进父节点版本戳，故移动不会误杀文本提案（位置与文本正交，有意口径）。校验失败返回 409 `PROPOSAL_STALE`；`proposal_id` 不存在返回 404 `PROPOSAL_NOT_FOUND`。
@@ -56,7 +56,7 @@
 - **历史读取缺省 = 活动分支**（`?leaf=` 只读预览旁支见 §6）：`GET /chat/sessions/:id/messages` 与列表的 `messageCount` / `lastMessage` 一律按**活动分支**投影（`SessionManager.getBranch()`：当前叶子上溯，**不做 compaction 裁剪**——压缩前的消息仍留在历史里），**不是**整份文件条目；否则编辑重发 / 重新生成留下的旁支会在刷新、切走再切回后「复活」。pi 重新打开会话文件时叶子 = 文件末条 = 最新分支的尾，故重载天然落在新分支上。`sessionUsage` 仍按**全文件**累计（成本是真实计费，不随分支消失）。
 - **启动一致性校验**：打开项目时比对 outline.json 节点软删标记与 data.db 中 relation/delta 软删状态，**以大纲节点软删为准**补标 DB 侧缺失的 `deleted_at`（单向不变式：节点软删 ⇒ 关联记录必软删）并写日志；反向推断受实体侧级联干扰不可靠，不在补标范围。
 
-**为什么**：两存储无法事务性回滚，故不承诺回滚，改为固定写序 + 一致性校验兜底。
+**为什么**：两存储无法事务性回滚，故不承诺回滚，采用固定写序 + 一致性校验兜底。
 
 ## 5. 编辑重发与重新生成
 

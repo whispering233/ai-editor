@@ -49,7 +49,7 @@
 
 | 项 | 口径 |
 | :--- | :--- |
-| 目标值 | 本机展示偏好（`localStorage` `ai-editor:writing-goal:{projectId}`，形状 `{ goal, enabled, writingDays }`；**按书隔离**，与「一部作品 = 一份统计」一致）。`goal` = **正整数**，范围与缺省由客户端常量定义（`WRITING_GOAL_MIN` / `WRITING_GOAL_MAX` / `DEFAULT_WRITING_GOAL`，缺省 = 热力第二档）；统计页用 `InputNumber` 自定义，**不再有档位表**；可关；**不进 `data.db` / 备份 / 导出 / 云端** |
+| 目标值 | 本机展示偏好（`localStorage` `ai-editor:writing-goal:{projectId}`，形状 `{ goal, enabled, writingDays }`；**按书隔离**，与「一部作品 = 一份统计」一致）。`goal` = **正整数**，范围与缺省由客户端常量定义（`WRITING_GOAL_MIN` / `WRITING_GOAL_MAX` / `DEFAULT_WRITING_GOAL`，缺省 = 热力第二档）；统计页用 `InputNumber` 自定义（不设档位表）；可关；**不进 `data.db` / 备份 / 导出 / 云端** |
 | 进度网格 | 100 格 = 今日目标的 100%，每格 1%；`goalGridFilled` = `min(100, floor(今日字数 / goal × 100))`；超额仍满格，文字行给 `goalPercent`（floor，可 > 100）与 `+N 字`。网格是展示派生，不落库、不新增端点 |
 | 达标 | 当日 `days[].chars >= goal`。`days` 只含正增量 ⇒ 删除不扣、粘贴与文件导入照常计入（不新增判定规则） |
 | 连续天数 | **严格连续**：从 `today` 往前逐日回退，遇未达标即止；**写作日**（`writingDays` = 0–6 的周序号集合，缺省全勾；一份都不勾按全勾处理）之外的日子既不要求也不中断；**`today` 尚未达标不算断签**（显示截至昨天的天数） |

@@ -12,7 +12,7 @@
 - tint 底色只给**用户标签** chip（`data.tags`）；枚举类型/分类徽标一律描边式 `type-badge`（不给类型上 tint；大纲层级按卷/章·场取两档描边，见 DESIGN.md §Colors）
 - 字号只用四档（20 / 16 / 14 / 12）；标题一律 `Typography.Title level={4|5}`
 - 图标一律 `@ant-design/icons`；尺寸随字号类（14 `text-sm` / 16 `text-base` / 20 `text-xl` / 空态 24 `text-2xl`）；状态用 Filled、操作与导航用 Outlined；**整栏收起/展开 = 视口顶带两角的静态 `PanelToggleIcon`（`ShellPanelToggles`，不随栏宽位移）**；**面板内子栏 = `PanelToggleButton`**（同一面板图标，按**外端锚定**放在 `PanelHeader` `leading` / `actions` 最外端；不随态换向；动态 `aria-label` / `aria-expanded`）；树行折叠仍用单箭头；不用 `DoubleLeft/RightOutlined` 表示整栏；禁 `Border*` / `MenuFold*` / `Vertical*`（见 DESIGN-layout-components.md §Components `icon-button`）。**自持图形三处 = `provider-icon` / `app-mark` / `panel-toggle-icon`**（供应商品牌 logo 走自持 svg 精灵 + 品牌自带色；品牌标记与三栏开关走自持内联 SVG + `currentColor`，无形色语汇、不新增色值——均见 DESIGN-layout-components.md §Components）
-- 文字型**操作**按钮带边框（H4 红线）；操作按钮一律直接展示，不收进 `⋯` 菜单。导航入口（左栏 Navigation/Menu 项）不属此列。**唯一例外 = 写作页页头的容器宽折叠**：正文列窄于 `WRITING_HEADER_FOLD_MIN_WIDTH` 时低频动作收进「更多」，宽列仍直接展示——判据是容器宽度而非页面身份，且窄列下不折叠就只能裁切
+- 文字型**操作**按钮带边框；操作按钮一律直接展示，不收进 `⋯` 菜单。导航入口（左栏 Navigation/Menu 项）不属此列。**唯一例外 = 写作页页头的容器宽折叠**：正文列窄于 `WRITING_HEADER_FOLD_MIN_WIDTH` 时低频动作收进「更多」，宽列仍直接展示——判据是容器宽度而非页面身份，且窄列下不折叠就只能裁切
 - 思维链默认折叠（流式期间临时展开），不占正文视线
 - 中文排版靠系统字体栈；不引入 web 字体
 - 尊重 `prefers-reduced-motion`：系统开启「减少动态效果」时关掉骨架脉冲与过渡（唯一实现 = `index.css` 的 `@media (prefers-reduced-motion: reduce)` 块；不逐组件加 `motion-reduce:` 类）
@@ -24,17 +24,17 @@
 - 不用衬线做界面 chrome 与标题（书封同）；**唯一例外 = 写作面的用户字体偏好**（宋/楷/仿宋/等宽，见 DESIGN.md §Colors 写作面偏好）
 - 不硬编码色值/色类（`text-blue-500`、`#1677ff`、`rgba(...)` 手写值）——**例外两处**：`html.dark body` 的首帧 FOUC 兜底色（`index.html` 内联脚本，防深色模式闪白）；品牌资产静态文件（`public/brand-icon.svg`——字面色值即 `{colors.primary}` 的浅色值，不经运行时取色，也不被源码扫描替身）
 - 不用 `!` 前缀类压 antd 组件样式
-- **不要用 Tailwind 类去覆盖 antd 组件根元素上 antd 自己声明的属性**（`width` / `height` / `padding` / `margin` / `font-size` / `color` / `background` / `border` / `border-radius` / `display`）：antd 样式是运行时注入的**无层 CSS**，而 Tailwind 工具类在 `@layer utilities`——按 CSS 级联规范**无层胜出**，此类覆盖会静默失效（历史上满仓 `!` 就是这么来的）。正确做法：宽度/伸缩用**外层容器**承载；具体尺寸用组件 `size`；状态面用组件 `variant`（如 `variant="filled"` = `colorFillTertiary` = `{colors.surface-muted}`）或组件 token（**例外**：`InputNumber` 的外层容器拉不动它——`inline-flex` + 无层定宽，只能 `style`，见 §Known Gaps）
+- **不要用 Tailwind 类去覆盖 antd 组件根元素上 antd 自己声明的属性**（`width` / `height` / `padding` / `margin` / `font-size` / `color` / `background` / `border` / `border-radius` / `display`）：antd 样式是运行时注入的**无层 CSS**，而 Tailwind 工具类在 `@layer utilities`——按 CSS 级联规范**无层胜出**，此类覆盖会静默失效。正确做法：宽度/伸缩用**外层容器**承载；具体尺寸用组件 `size`；状态面用组件 `variant`（如 `variant="filled"` = `colorFillTertiary` = `{colors.surface-muted}`）或组件 token（**例外**：`InputNumber` 的外层容器拉不动它——`inline-flex` + 无层定宽，只能 `style`，见 §Known Gaps）
 - **不要让 `:root` 的语义变量失去 `--ant-*` 来源**：`cssVar.key` 与 `index.html` 的 `<html class>` 必须同值（见 DESIGN.md §Colors 踩坑段），否则全站语义色集体失效
 - 长任务的「进行中」只用真信号（在途禁用 + 已用时），不编阶段进度、不做假进度条
 - 不用阴影、渐变、彩色 focus 环、卡片 hover 抬升
-- 不引入第二套组件系统（图标只有 `@ant-design/icons`、提示只有 antd `message`、按钮/输入只有 antd）；自绘只限 antd 无对应语义的浮层（文本锚点悬停卡）、业务组件与 `app-mark` / `panel-toggle-icon`（品牌标记与面板开关图标；后者只服务面板开关，不扩散到树行 / accordion / 章节导航）。**弹窗不再是自绘例外**：受控弹窗已换芯 antd `Modal`（见 DESIGN-layout-components.md §Components `dialog`）；**行右键菜单不再是自绘例外**：已换芯 antd `Dropdown`（见 DESIGN-layout-components.md §Components `row-context-menu`）；**Popover / 可搜索下拉不再是自绘例外**：已换芯 antd `Popover` / `Select`（见 DESIGN-layout-components.md §Components 分层原则与 `dialog` 的 Esc 口径）
+- 不引入第二套组件系统（图标只有 `@ant-design/icons`、提示只有 antd `message`、按钮/输入只有 antd）；自绘只限 antd 无对应语义的浮层（文本锚点悬停卡）、业务组件与 `app-mark` / `panel-toggle-icon`（品牌标记与面板开关图标；后者只服务面板开关，不扩散到树行 / accordion / 章节导航）。**受控弹窗走 antd `Modal`**（见 DESIGN-layout-components.md §Components `dialog`）；**行右键菜单走 antd `Dropdown`**（见 §Components `row-context-menu`）；**Popover / 可搜索下拉走 antd `Popover` / `Select`**（见 §Components 分层原则与 `dialog` 的 Esc 口径）
 - 不用胶囊形按钮；不把彩色用于大面背景或正文（**唯一例外 = 用户自选的写作面纸张**：2 档低饱和纸色，默认仍为 `{colors.canvas}`）
 - 不在页面里另起一套「刷新中」布尔（单源 = DESIGN-layout-components.md §Components `active-loads`）；也不把写操作的 `saving` / `busy` 混进它
 
 ## Rejected（能力否决登记）
 
-**为什么单列一节**：否决理由原先散落在组件描述里，结果每换一轮审计者就把同一批能力重提一遍（antd `Tooltip`、`Tree`、`Splitter`、`Tour` 都被重提过）。**新能力 / 新依赖提案必须先在本节落一行**（能力 | 否决理由 | 触发重评条件），没落行的提案不予评审；重评 = 触发条件成立后改这一行，不另起评估文档。**分域**：UI 能力与前端依赖进本节；**非 UI** 的能力 / 依赖 / 工程口径否决进 `../design/00-master-design.md`「不做的能力（跳域否决）」表——两处都是「先落一行再评审」，不在 PR 描述里口头否决。
+**为什么单列一节**：把否决理由集中登记，避免同一批能力在每轮审计被重复提出。**新能力 / 新依赖提案必须先在本节落一行**（能力 | 否决理由 | 触发重评条件），没落行的提案不予评审；重评 = 触发条件成立后改这一行，不另起评估文档。**分域**：UI 能力与前端依赖进本节；**非 UI** 的能力 / 依赖 / 工程口径否决进 `../design/00-master-design.md`「不做的能力（跳域否决）」表——两处都是「先落一行再评审」，不在 PR 描述里口头否决。
 
 | 能力 | 否决理由 | 触发重评 |
 |---|---|---|
@@ -61,11 +61,11 @@
 ## Known Gaps
 
 - **深色 token 未公开**：源分析文档明示未提取 Notion 深色值，上表深色列是推断值，只保证 antd 派生一致，未与实机逐项比对。
-- **标签 tint 分配规则**：已实现（DESIGN.md §Colors 标签色 —— 名称 hash 取模 3，同名恒同色）；**准入已收口：tint 只给 `data.tags` 元素，枚举类型走描边式 `type-badge`**。新增标签体系时先看现有档位为什么不够，不要另起色表。
+- **标签 tint 分配规则**：tint 只给 `data.tags` 元素（DESIGN.md §Colors 标签色 —— 名称 hash 取模 3，同名恒同色）；枚举类型走描边式 `type-badge`。新增标签体系时先看现有档位为什么不够，不要另起色表。
 - **tint 深色值未与实机比对**：深色态用「同色相 20% 叠色」推断（Notion 未公开深色 token），若日后观感不对，只改 `index.css` 的 `--tag-*` 深色段。（换色板时已验算：叠色合成底 + 81% 白字 5.96–6.18 全部达标。）
 - **antd 派生色未登记**：hover/active/禁用底、`colorFill*`、浅色色阶由算法派生，DESIGN.md 不复制（避免漂移）。
 - **`InputNumber` 的宽度只能走 `style`**：antd 给 `.ant-input-number` 注入 `width: controlWidth`（缺省 90px）且**无层**，`className="w-full"` 会被静默压掉；外层容器铺满也拉不动它（`inline-flex` + 定宽）⇒ 满宽只能 `style={{ width: "100%" }}`（静态值留内联的少数例外之一，同类先例 = `ChatPanel` 的思考块字重）。宽度类这一族**不能按类前缀一刀切**：`Input` 注入的是 `width:100%` + `min-width:0`（`w-full` 冗余无害）、`Select` 不注入宽度（类可用），只有 `InputNumber` 该禁；`max-w-*` 在 `Input` 上同样有效（antd 不注入 max-width）。
-- **块编辑器是受控的第二套表皮（取代旧「MD 编辑器是独立表皮」）**：块编辑器自带一套排版与配色，不纳入 antd 组件体系；但**改色入口是唯一的**（`blocknote.css` 映射表，见上节），且深浅两态必须各看一遍像素。（早先的 markdown 源码编辑器已整体移除，无第二套编辑器表皮。）
+- **块编辑器是受控的第二套表皮**：块编辑器自带一套排版与配色，不纳入 antd 组件体系；但**改色入口是唯一的**（`blocknote.css` 映射表，见上节），且深浅两态必须各看一遍像素。
 - **插件/第三方浮层未覆盖**：x-markdown 渲染出的表格/引用块样式由库自带，未做 token 映射。
 - **x 组件的内部面不可 token 化（已知边界）**：`Conversations` 的会话项选中/悬浮面取 antd 全局 `colorBgTextHover`（浅色 `rgba(0,0,0,0.06)`），该组件只开放 `creation*` 四个 token，无选中面 token——要把它换成精确的 `{colors.surface-muted}` 只能改全局 `colorBgTextHover`（连带 Menu 悬浮面、text 按钮悬浮面），代价大于收益（两值在白底上目测无差）。其他 x 组件（`Sender`/`Bubble`/`ThoughtChain`）同理：内部色由 x 自己派发。
 - **写作面的已知代价（`.bn-container` 改 flex）**：工具条是 `BlockNoteView` 的 children（DOM 序在 contentEditable **之后**），靠 `order:-1` 提到视觉最前 ⇒ **视觉序 ≠ DOM/焦点序**（Tab 仍先入正文）；且 `.bn-container{display:flex}` 是**无层 CSS**——将来不要给 `BlockNoteView` 的 `className` 挂 Tailwind `display` 工具类（无层胜出会静默失效）。
@@ -83,4 +83,4 @@
 4. 需要新色/新字号 = 先问「现有档位为什么不够」，能复用就复用（四档字号、四档圆角是刻意收紧的）
 5. 覆盖 antd 组件 token 必须登记进覆盖表；调用点 `!` 前缀类是禁止项
 6. 深色模式任何改动都要在浅/深两态下各看一遍（算法派生值随 seed 变化）
-7. **改完主题必看像素**：本次 P0 事故（`:root` 映射失效）就是「文档/类型/测试全绿但像素全错」——改 `AntdProvider` / `index.css` / `index.html` 后，至少跑一次浏览器实测（`pnpm start:test-project` 或 `packages/client` 的 headless 探针），确认 `--ant-color-primary` 在 `:root` 有值
+7. **改完主题必看像素**：文档 / 类型 / 测试全绿不等于像素正确（`:root` 映射失效时全站语义色会集体回落）——改 `AntdProvider` / `index.css` / `index.html` 后，至少跑一次浏览器实测（`pnpm start:test-project` 或 `packages/client` 的 headless 探针），确认 `--ant-color-primary` 在 `:root` 有值

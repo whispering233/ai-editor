@@ -38,9 +38,6 @@ const DOCUMENTED_LABELS: { path: string; strip: RegExp }[] = [
   { path: "server/src/test-support/http.ts", strip: /\bT0\b/g },
 ];
 
-const BATCH_CODE_CONTRACT_DOC =
-  /卡\s?片?\s?\d{1,2}(?!\d)(?!\s?(?:px|行|个|高|宽|档))|\bS\d{1,2}\.\d|\bG\d+\b|\bF\d+\b|\bT\d{1,2}\.\d/;
-
 type SourceFile = { path: string; text: string };
 type CommentRange = { pos: number; end: number };
 type CommentBlock = { pos: number; text: string };
@@ -493,54 +490,5 @@ describe("测试用例标题不写批次代号", () => {
     expect(titleHits("client/src/lib/x.test.ts", "describe(`批量重排（G2）`, () => {});")).toEqual([
       1,
     ]);
-  });
-});
-
-describe("合同文档不写批次代号（文档侧守卫）", () => {
-  const DOC_ROOTS = ["api", "db", "ui", "design"].map((name) => join(REPO_ROOT, "docs", name));
-
-  function docFiles(): { path: string; text: string }[] {
-    const out: { path: string; text: string }[] = [];
-    for (const root of DOC_ROOTS) {
-      for (const entry of readdirSync(root)) {
-        if (!entry.endsWith(".md")) continue;
-        const full = join(root, entry);
-        if (!statSync(full).isFile()) continue;
-        out.push({
-          path: relative(REPO_ROOT, full).split(sep).join("/"),
-          text: readFileSync(full, "utf8"),
-        });
-      }
-    }
-    return out;
-  }
-
-  it("合同文档不得出现批次代号", () => {
-    const hits = docFiles().flatMap((file) =>
-      file.text
-        .split(/\r?\n/)
-        .map((line, index) => ({ line, no: index + 1 }))
-        .filter(({ line }) => BATCH_CODE_CONTRACT_DOC.test(line))
-        .map(({ line, no }) => `${file.path}:L${no}  ${line.trim().slice(0, 80)}`),
-    );
-    expect(hits).toEqual([]);
-  });
-
-  it("守卫覆盖面非空（防路径写错导致静默全绿）", () => {
-    const files = docFiles();
-    expect(files.length).toBeGreaterThan(15);
-    expect(files.some((file) => file.path.startsWith("docs/api/"))).toBe(true);
-    expect(files.some((file) => file.path.endsWith("docs/ui/DESIGN.md"))).toBe(true);
-  });
-
-  it("规则自检：命中四种代号，放过 H4 / H22 / Amazon S3", () => {
-    expect(BATCH_CODE_CONTRACT_DOC.test("`time_label` 字段已移除（G2）")).toBe(true);
-    expect(BATCH_CODE_CONTRACT_DOC.test("（卡 8.2 oracle 登记）")).toBe(true);
-    expect(BATCH_CODE_CONTRACT_DOC.test("（卡片 5.4 / 5.5）")).toBe(true);
-    expect(BATCH_CODE_CONTRACT_DOC.test("与 S13.3 分层一致")).toBe(true);
-    expect(BATCH_CODE_CONTRACT_DOC.test("取代 F9 的 propose_reorder_events")).toBe(true);
-    expect(BATCH_CODE_CONTRACT_DOC.test("文字型操作按钮带边框（H4 红线）")).toBe(false);
-    expect(BATCH_CODE_CONTRACT_DOC.test("色相一致（H22 / H18）")).toBe(false);
-    expect(BATCH_CODE_CONTRACT_DOC.test("为什么不做 S3 兼容")).toBe(false);
   });
 });

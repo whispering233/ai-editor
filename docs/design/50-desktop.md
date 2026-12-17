@@ -55,7 +55,7 @@
 
 已保存的位置**不可用**时（盘拔了 / 目录被删 / 无写权限）也走同一条链回退并改写配置；**全部不可用才报错退出**（弹原生错误框）。没有这层兜底就是「首次启动直接崩」——Windows 的「文档」是已知文件夹（`SHGetKnownFolderPath`），可能被重定向到**并不存在**的路径（OneDrive 卸载后的注册表残留是常见成因），此时 `mkdir` 直接抛错。
 
-**启动失败（端口耗尽 / 库打不开等）**：弹原生错误框 + 退出——桌面版用户没有终端，堆栈得看得见（完整日志落盘属 K3）。
+**启动失败（端口耗尽 / 库打不开等）**：弹原生错误框 + 退出——桌面版用户没有终端，堆栈得看得见；完整日志落盘见 `build.md`。
 
 **切换书库**：设置页 → 二级 tab「通用」→「书库位置」→ 原生目录框 → 写 `desktop.json` → `app.relaunch()`（不搞运行时热切换创作根：`setProjectRoot` 的热切换语义会让「创作根」这个概念在会话中途变两次）。
 
@@ -130,7 +130,7 @@
 
 > 实现：`before-quit` 在系统关机 / 重启时**不发**，故 `blur` 与关窗前各补写一次几何；关窗补写挂在**独立**的 `close` 监听上（flush 通道那个在「服务端已关闭」与用户「留在这里」两处会提前返回）。越界兜底按「完全落屏内 → 夹宽高再夹位置 / 跨屏或溢出 → 只要求可见交集 ≥ 抓取下限 / 交集不足 → 主屏居中 + 默认尺寸」三支——双屏拉通是正常用法，一律夹进单屏会把窗口越改越小。
 
-启动时恢复上次的**尺寸 / 位置 / 最大化**状态。此前建窗只写死默认尺寸、几何从不落盘 ⇒ 每次重开都回到默认大小与居中位置（最大化用户同样回默认）。
+启动时恢复上次的**尺寸 / 位置 / 最大化**状态；没有可恢复的几何时使用默认尺寸居中。
 
 | 项 | 决定 | 理由 |
 | :--- | :--- | :--- |
@@ -160,11 +160,11 @@
 ## 5. 打包与发布
 
 - **工具**：electron-builder（多平台安装包格式开箱即用）+ `pnpm deploy --prod` 生成扁平部署目录（pnpm 符号链接树会让打包器漏收 `@whispering233/*` workspace 依赖）。兜底方案 = esbuild 把主进程与 workspace 依赖 bundle 成单文件 + better-sqlite3 external + 手工拷 `.node`。
-  - **`--legacy` 已不需要（pnpm 12 起）**：pnpm 11 默认拒结非 injected workspace 的 deploy（`ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE`），12.2+ 的默认实现把链接的 workspace 依赖改写成 `file:` 写入专用 deploy lockfile——升级后 `pack.mjs` 已去担此 flag，且打包产物经实测可用（窗口 + preload + 建库全通）。若将来被要求降回 pnpm 11，需重新加回。
-  - **`electron-builder` 需显式 `linux.executableName`（实测）**：应用目录 package.json 的 name 带 scope（`@whispering233/...`）→ 推导出的可执行名含 `@`，AppImage 工具链拒收（仅允许字母/数字/`-`/`_`/`.`/空格）。另需 `npmRebuild: false`（N-API 模块无需针对 Electron 重编译）。
+  - **不使用 `--legacy`**：pnpm 12 起的默认 deploy 实现把链接的 workspace 依赖改写成 `file:` 写入专用 deploy lockfile，`pack.mjs` 不传此 flag；若降回 pnpm 11 需重新加回。
+  - **`electron-builder` 需显式 `linux.executableName`**：应用目录 package.json 的 name 带 scope（`@whispering233/...`）→ 推导出的可执行名含 `@`，AppImage 工具链拒收（仅允许字母/数字/`-`/`_`/`.`/空格）。另需 `npmRebuild: false`（N-API 模块无需针对 Electron 重编译）。
 - **原生模块**：`asarUnpack` 放 `**/*.node`。better-sqlite3 v13 是 N-API（`NAPI_VERSION=10`）+ 预编译 8 平台 `.node`，在 Electron 44.3.0（内置 Node 24.18.1）**免 rebuild 直接可用**——已实测（dev 态与打包态各建库一次）。
 - **平台矩阵**：**本地只打 Linux 包测试**（`pnpm desktop:dist` → AppImage）；**Windows 包由 CI 出**（nsis，唯一的自动出包平台）；macOS（dmg）暂不做——无 mac 环境可验。将来有真实用户需求再恢复三平台 matrix（`desktop.yml` 里两个平台项已注释保留）。Windows 本地交叉构建需 Wine（electron-builder 官方口径），本仓不往开发机装该依赖。
-- **签名**：首版不做（macOS 首次需右键打开、Windows 有 SmartScreen 提示，README 写明）。触发条件 = 用户量起来或 SmartScreen 提示成为反馈主题（**不再是「上自动更新」**——Windows 更新已在未签名下跑通，信任锚与安全边界见 §5.2）。
+- **签名**：首版不做（macOS 首次需右键打开、Windows 有 SmartScreen 提示，README 写明）。触发条件 = 用户量起来或 SmartScreen 提示成为反馈主题（与上自动更新无关——Windows 更新已在未签名下跑通，信任锚与安全边界见 §5.2）。
 - **自动更新**：**Windows 安装态已启用**（electron-updater 6.8.9 + GitHub Releases；macOS 仍受签名阻塞）——时机/反馈/安装口径与安全边界见 §5.2。
 - **CI**：`.github/workflows/desktop.yml`，与 `publish.yml` 同触发（push `v*` tag），**只跑 windows-latest**，产物挂到该 tag 的 GitHub Release（并额外上传 CI artifact 供本地下载验）。发布纪律见 `build.md`。
 - **版本号**：与根 `version` 同源，同一 tag 同时产 npm 包与桌面安装包。
@@ -175,19 +175,17 @@
 
 **删除前提 = 应用签名文件（安全约束，不可省）**：书库目录名 `AI Editor` 是通用名，用户完全可能早就自己建过同名目录放别的东西——无差别 `RMDir /r` 就是**不可恢复的误删**。因此应用每次启动会在书库下幂等写 `.ai-editor/library.json`（`config.ts` 的 `writeLibraryMarker`，内容 `{ app: "ai-editor", createdAt }`），**卸载器只删带这个文件的目录**；同名但无签名的目录一律跳过（提示文案里写明判断依据）。`<userData>` 的存在性检查用 `desktop.json`（同样是本应用写的）。
 
-**已知取舍（有意，非缺陷）**：卸载器**不解析 `desktop.json`** 去精确定位自定义书库——NSIS 读 UTF-8 JSON 有编码坑、用 PowerShell 回传中文路径同样不稳；改为扫默认候选位置，**自定义位置的书库不会被自动删**，提示文案里明确告知（应用内 设置 → 通用 → 书库位置 可见真实路径）。若将来要做精确定位，正解是应用额外写一份 UTF-16LE 路径镜像供 NSIS 读，而不是在卸载器里解析 JSON。
+**已知取舍（有意，非缺陷）**：卸载器**不解析 `desktop.json`** 去精确定位自定义书库——NSIS 读 UTF-8 JSON 有编码坑、用 PowerShell 回传中文路径同样不稳；采用扫默认候选位置，**自定义位置的书库不会被自动删**，提示文案里明确告知（应用内 设置 → 通用 → 书库位置 可见真实路径）。若将来要做精确定位，正解是应用额外写一份 UTF-16LE 路径镜像供 NSIS 读，而不是在卸载器里解析 JSON。
 
-**⚠ 升级路径不是卸载（v0.0.45 修的缺陷，不得回退此守卫）**：安装器覆盖安装前会用 `/S /KEEP_APP_DATA --updated _?=$INSTDIR` 调**旧版卸载器**先清程序文件（`templates/nsis/include/installUtil.nsh`），此时 `customUnInstall` 同样会被执行——v0.0.44 的脚本无条件弹「是否清除使用数据」（`MessageBox` 在 `/S` 静默模式下照样弹），真机表现为**升级时冒出清除数据询问框**，用户若点「是」则书库与 `%APPDATA%\AI Editor` 被删（不可恢复）。
+**⚠ 升级路径不是卸载（不得回退此守卫）**：安装器覆盖安装前会用 `/S /KEEP_APP_DATA --updated _?=$INSTDIR` 调已有版本的卸载器先清程序文件（`templates/nsis/include/installUtil.nsh`），此时 `customUnInstall` 同样会被执行——若无条件弹「是否清除使用数据」（`MessageBox` 在 `/S` 静默模式下照样弹），升级时会冒出清除数据询问框，用户若点「是」则书库与 `%APPDATA%\AI Editor` 被删（不可恢复）。
 
 **不变式**：`customUnInstall` 开头必须以 `${isUpdated}`（升级内部调用）或 `${Silent}`（脚本化静默卸载）直接 `Return`——不弹框、不删用户数据、**也不清安装器缓存**（升级时 `%LOCALAPPDATA%\<name>-updater\pending\` 里正躺着正在执行的待装包，且新安装会自己刷新缓存；缓存清理只属用户主动卸载）。`${isUpdated}` 由 `NsisScriptGenerator.flags(["updated", …])` 生成（查命令行里的 `--updated`），上游自己的数据清理也是用 `${ifNot} ${isUpdated}` 护住的（`uninstaller.nsh`）。
 
-**过渡注意（历史，已过去）**：v0.0.44 及更早的卸载器没有这层守卫，所以从那些版本升级时会弹一次清除数据框（旧卸载器已在用户机器上、**无法远程修补**）；自 v0.0.45 起不再弹。真机已验证（v0.0.46 → v0.0.47 升级全程无该框）。
-
 macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；将来若需跨平台的「清除数据」，应做成应用内入口（设置页）。
 
-**安装器缓存副本的清理**：`%LOCALAPPDATA%\<name>-updater\installer.exe`（约 130MB）是 electron-builder 的 NSIS 安装器安装时写出的**自身副本**（供差分更新 / `quitAndInstall`，v0.0.44 起被自动更新真正使用），属**程序文件而非用户数据** → 卸载时**无条件清理**（上游默认卸载器不删它，electron-builder#9505）。该目录名派生自包名（`sanitizeFileName(name).toLowerCase() + "-updater"`，**无配置项可覆盖**），因此 desktop 包**有意不带 scope**（`ai-editor-desktop`）——带 scope 会得到 `@whispering233ai-editor-desktop-updater` 这种拼音式怪名；卸载器同时清带 scope 的旧名残留。
+**安装器缓存副本的清理**：`%LOCALAPPDATA%\<name>-updater\installer.exe`（约 130MB）是 electron-builder 的 NSIS 安装器安装时写出的**自身副本**（供差分更新 / `quitAndInstall` 使用），属**程序文件而非用户数据** → 卸载时**无条件清理**（上游默认卸载器不删它，electron-builder#9505）。该目录名派生自包名（`sanitizeFileName(name).toLowerCase() + "-updater"`，**无配置项可覆盖**），因此 desktop 包**有意不带 scope**（`ai-editor-desktop`）——带 scope 会得到 `@whispering233ai-editor-desktop-updater` 这种拼音式怪名；卸载器同时清带 scope 的旧名残留。
 
-### 5.2 自动更新（Windows 安装态，v0.0.44 起）
+### 5.2 自动更新（Windows 安装态）
 
 **形态**：electron-updater（**6.8.9 exact pin**，与 electron-builder 26 同线；7.x 改了 `quitAndInstall` 签名与 `autoInstallEvent` 语义，**不要混用**）+ GitHub Releases（仓库 public ⇒ **app 内不塞任何 token**，更新器走 `/releases/latest` 不碰 API 配额）。只对 **Windows NSIS 安装态**生效：主进程侧 `process.platform === "win32"` 守卫，其他平台不出包也不检查（将来真发 Linux/macOS 更新时另立卡，不在本机制的假定范围内）。
 
@@ -195,7 +193,7 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 | :--- | :--- | :--- |
 | 检查时机 | 启动后异步一次（不阻塞窗口）+ 菜单「帮助 → 检查更新…」；**无定时器** | 关窗即退出、无托盘驻留，定时检查在真实使用里几乎不触发 |
 | 自动路径反馈 | 全静默；下载完成才弹原生对话框（三枚按钮：立即重启安装 / 查看更新说明 / 稍后，口径见 §4.2） | 网络抖动不该打扰写作；GUI 用户排障看日志 |
-| 手动路径反馈 | 必有应答且**只弹一个框**：已是最新 vX / 新版本已下载 + 安装按钮（＋「查看更新说明」，见 §4.2）/ 检查失败（附日志路径）；仅当下载确实耗时（秒级判定窗口）时才先给一句「正在后台下载…」 | 用户主动点了却没反应 = 像坏了；反之弹两个框（「正在下载」+「已下载」）是 v0.0.44 真机实测的缺陷 |
+| 手动路径反馈 | 必有应答且**只弹一个框**：已是最新 vX / 新版本已下载 + 安装按钮（＋「查看更新说明」，见 §4.2）/ 检查失败（附日志路径）；仅当下载确实耗时（秒级判定窗口）时才先给一句「正在后台下载…」 | 用户主动点了却没反应 = 像坏了；反之弹两个框（「正在下载」+「已下载」）会在真机上打断升级流程 |
 | 安装时机 | **只在用户确认后安装**（`autoInstallOnAppQuit = false`）；对话框默认按钮与 Esc 都是「稍后」 | 退出时静默替换撞上游 #7807（Windows 关机/注销杀掉安装器 ⇒ 卸载了没装回），这类故障用户自己修不了 |
 | 安装步骤 | 先 `await closeServer()`（收敛 WAL/备份调度，同「切换书库」姿势）→ `quitAndInstall(true, true)`（静默 + 装完拉起应用） | 不在退出中途丢数据；重启后端口与 `localStorage` 偏好不变 |
 | 差分更新 | 保持默认开启；要求**每个 Release 三资产齐全** | 零代码；缺旧版 blockmap 只损失那一次带宽（自动回退全量下载） |
@@ -208,9 +206,9 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 **首次升级路径（不可自动化的一跳）**：第一个带更新能力的版本**必须手动下载安装一次**——老版本里没有更新器。README / CHANGELOG 要写明，否则用户会以为「早该自动升上来」。
 
-**发布侧前置**：每个 Release 必须同时挂 `AI-Editor-<v>-win-x64.exe` + `latest.yml` + `<同名>.exe.blockmap`。**资产名不得含空格**——自动更新要求「磁盘文件名 = 上传后的资产名 = `latest.yml` 里的 `url`」**逐字一致**：GitHub 上传会把空格换成**点**（v0.0.43 实测资产名 = `AI.Editor-0.0.43-win-x64.exe`），而 electron-builder 写进 `latest.yml` 的是把空格换成**短横**的名字，更新器又按 yml 的 `url` 直拼 `/releases/download/<tag>/<名>`（`GitHubProvider.resolveFiles`，**不做资产清单回退**）⇒ 差一个字符就 404、更新全断。因此 `win.artifactName` / `linux.artifactName` / `mac.artifactName` 固定为无空格的 `AI-Editor-…`（macOS 暂不出包，但配置不得留空格——恢复出包时不用再修）。**缺 `latest.yml` ⇒ 所有旧版的检查更新直接失败**（`ERR_UPDATER_CHANNEL_FILE_NOT_FOUND`）；缺 blockmap 只影响带宽。electron-builder 只负责产出这三样与包内 `resources/app-update.yml`（`electron-builder.yml` 的 `publish` 段是这两份元数据的前提），**上传唯一路径仍是 `softprops/action-gh-release`**，`pack.mjs` 显式传 `--publish never` 防两条上传路径打架（CI 也没有 GH_TOKEN 可交给 electron-builder）。完整发布纪律见 `build.md`。
+**发布侧前置**：每个 Release 必须同时挂 `AI-Editor-<v>-win-x64.exe` + `latest.yml` + `<同名>.exe.blockmap`。**资产名不得含空格**——自动更新要求「磁盘文件名 = 上传后的资产名 = `latest.yml` 里的 `url`」**逐字一致**：GitHub 上传会把空格换成**点**（资产名形如 `AI.Editor-<v>-win-x64.exe`），而 electron-builder 写进 `latest.yml` 的是把空格换成**短横**的名字，更新器又按 yml 的 `url` 直拼 `/releases/download/<tag>/<名>`（`GitHubProvider.resolveFiles`，**不做资产清单回退**）⇒ 差一个字符就 404、更新全断。因此 `win.artifactName` / `linux.artifactName` / `mac.artifactName` 固定为无空格的 `AI-Editor-…`（macOS 暂不出包，但配置不得留空格——恢复出包时不用再修）。**缺 `latest.yml` ⇒ 既有版本的检查更新直接失败**（`ERR_UPDATER_CHANNEL_FILE_NOT_FOUND`）；缺 blockmap 只影响带宽。electron-builder 只负责产出这三样与包内 `resources/app-update.yml`（`electron-builder.yml` 的 `publish` 段是这两份元数据的前提），**上传唯一路径仍是 `softprops/action-gh-release`**，`pack.mjs` 显式传 `--publish never` 防两条上传路径打架（CI 也没有 GH_TOKEN 可交给 electron-builder）。完整发布纪律见 `build.md`。
 
-**验证状态（真机）**：连续五跳升级全部成功——v0.0.44→0.0.45（差分 2%）、v0.0.44→0.0.46（1%）、v0.0.46→影子 0.0.47（同载荷，验「无清除数据框」与单框逻辑）、v0.0.46→0.0.47（1%）、v0.0.47→0.0.48（2%，98 个变更块 / 2,115 KB of 132,598 KB）。共同结论：差分下载真的生效（不是全量）、`--updated,/S,--force-run` 静默安装成功、应用自动拉起、版本号确实变化（日志 `Update for version 0.0.48 is not available`）、v0.0.45 起全程无清除数据框；下载时旧缓存 sha512 不匹配会自愈（`Directory for cached update will be cleaned`）。**代码新旧的可靠指纹**：旧代码会打 `disableWebInstaller is set to false …`，v0.0.45+ 不应出现。未专门观测：安装时是否弹 UAC、对话框 Esc/Enter 语义（真机顺手验，见 `build.md`「只能人工验的清单」）。
+**真机回归判据**：差分下载生效（非全量）、`--updated,/S,--force-run` 静默安装成功、应用自动拉起、版本号变化、全程无清除数据框；下载时缓存 sha512 不匹配可自愈（`Directory for cached update will be cleaned`）。未专门观测：安装时是否弹 UAC、对话框 Esc/Enter 语义（见 `build.md`「只能人工验的清单」）。
 
 **差分 base 的位置**：`%LOCALAPPDATA%\ai-editor-desktop-updater\installer.exe`（安装器安装时写出的自身副本）。卸载会清掉它（§5.1）⇒ 卸载后重装的第一次更新回退全量下载，无功能影响。⚠ **差分失败会自动回退全量**（日志形如 `Cannot download differentially, fallback to full download: sha512 checksum mismatch`）——这是上游的设计回退，不是故障；根因是 base 与当前已装版本不一致（中间做过同版本重装 / 卸载清了缓存 / 影子实验）。诊断差分是否真的生效：看 `To download: … KB (N%)` 的比例与 `File has … changed blocks`。
 
@@ -224,16 +222,16 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 （顶层 `icon` 也可用——`PlatformSpecificBuildOptions` 里有 `readonly icon?: string | null`，`Configuration` 继承它，`config.icon` 确实是 Linux 取值链的末位；本仓选按平台写只是为了三平台意图一目了然，不代表顶层写法无效。）
 
-**转换是自动的**：Windows → `icon.ico`、macOS → `icon.icns`、Linux → **SVG 直接进 scalable 目录**（`app-builder-lib/out/util/iconConverter.js` 的 `doConvertIcon` 对 `set` 格式的 `.svg` 有直通分支，不栅格化）。实测（AppImage）：包内只有 `usr/share/icons/hicolor/scalable/apps/ai-editor.svg`（逐字节 = 源文件）、`.DirIcon` 是指向它的符号链接，**不再有任何 PNG 尺寸集**；`.desktop` 的 `Icon=ai-editor` 经 XDG 解析到该 SVG。
+**转换是自动的**：Windows → `icon.ico`、macOS → `icon.icns`、Linux → **SVG 直接进 scalable 目录**（`app-builder-lib/out/util/iconConverter.js` 的 `doConvertIcon` 对 `set` 格式的 `.svg` 有直通分支，不栅格化）。实测（AppImage）：包内只有 `usr/share/icons/hicolor/scalable/apps/ai-editor.svg`（逐字节 = 源文件）、`.DirIcon` 是指向它的符号链接，包内没有 PNG 尺寸集；`.desktop` 的 `Icon=ai-editor` 经 XDG 解析到该 SVG。
 
-**Linux 桌面身份（`desktopName` + `linux.syncDesktopName`）**：图标之外，`.desktop` 还带着「这个包是哪只应用」的身份值——`app_id`（Wayland）/ `WM_CLASS`（X11）取自**应用 package.json 的 `desktopName`**（Electron 44 起支持 `app.setDesktopName()` 同名 package.json 字段），而 `electron-builder` 的 `.desktop` **文件名**默认取 `executableName`、`StartupWMClass` 在 `desktopName` 缺失时回退 `productName`——三处各自取值会分叉（旧状态：文件名/真实 WM_CLASS = `ai-editor`、`StartupWMClass` = `AI Editor`）。现取值：`desktopName: "com.whispering233.ai-editor"`（与 `appId` 同值）+ `linux.syncDesktopName: true`（`.desktop` 文件名改为 `desktopName`，builder 27 起默认开启）⇒ **文件名 / `StartupWMClass` / 真实 WM_CLASS 三处同值**。实测（AppImage 解包 + WSLg 上 `xprop WM_CLASS`）：包内 `com.whispering233.ai-editor.desktop`（`StartupWMClass=com.whispering233.ai-editor`、`Icon=ai-editor`）与窗口 `("com.whispering233.ai-editor" "com.whispering233.ai-editor")` 一致。**为什么必须设**：`xdg-desktop-portal` 1.21+ 与 GNOME 50 用该身份把 app 解析到 `.desktop` 文件，解析不到就**静默**拒 portal 请求（`globalShortcut` 一类）——`appId` 只覆盖 Windows / macOS 的应用标识，Linux 侧没有替代品。⚠ `desktopName` 必须随应用 package.json 进包（`pnpm deploy` 落 `.deploy/app`，再进 `app.asar`）——改完要在解包里核一遍该字段（`typecheck` 看不到）。
+**Linux 桌面身份（`desktopName` + `linux.syncDesktopName`）**：图标之外，`.desktop` 还带着「这个包是哪只应用」的身份值——`app_id`（Wayland）/ `WM_CLASS`（X11）取自**应用 package.json 的 `desktopName`**（Electron 44 起支持 `app.setDesktopName()` 同名 package.json 字段），而 `electron-builder` 的 `.desktop` **文件名**默认取 `executableName`、`StartupWMClass` 在 `desktopName` 缺失时回退 `productName`——三处必须同值（分别取值会分叉）。取值：`desktopName: "com.whispering233.ai-editor"`（与 `appId` 同值）+ `linux.syncDesktopName: true`（`.desktop` 文件名改为 `desktopName`，builder 27 起默认开启）⇒ **文件名 / `StartupWMClass` / 真实 WM_CLASS 三处同值**。实测（AppImage 解包 + WSLg 上 `xprop WM_CLASS`）：包内 `com.whispering233.ai-editor.desktop`（`StartupWMClass=com.whispering233.ai-editor`、`Icon=ai-editor`）与窗口 `("com.whispering233.ai-editor" "com.whispering233.ai-editor")` 一致。**为什么必须设**：`xdg-desktop-portal` 1.21+ 与 GNOME 50 用该身份把 app 解析到 `.desktop` 文件，解析不到就**静默**拒 portal 请求（`globalShortcut` 一类）——`appId` 只覆盖 Windows / macOS 的应用标识，Linux 侧没有替代品。⚠ `desktopName` 必须随应用 package.json 进包（`pnpm deploy` 落 `.deploy/app`，再进 `app.asar`）——改完要在解包里核一遍该字段（`typecheck` 看不到）。
 
 约束与坑（读 `app-builder-lib` 26.15.3 源码 + 实际打包确认，不是推测）：
 
 - **SVG 源仅在做 ico/icns 时经外部工具集栅格化（1024px）**；尺寸校验只对 PNG 源生效（win ≥ 256 / mac ≥ 512）。因此**不需要**在仓里存预生成的 PNG/ICO/ICNS——`buildSourceCandidates` 收 `.svg`。
 - **联网只发生在 win/mac 转换**：工具集 `icons@1.1.0` 按需从 `electron-builder-binaries` 下载（`out/toolsets/icons.js` 的 `downloadBuilderToolset`）；**Linux 打包不触发它**（SVG 对 `set` 格式直通），所以本地 Linux 冒烟与 CI 出 Windows 包的风险面不同——**ico/icns 转换的真实产物只能在 CI 出包时复核**。
 - **负控制不能只删一段**：Linux 的图标源取值链是 `linux.icon ?? mac.icon ?? config.icon`（`out/targets/LinuxTargetHelper.js` 的 `computeDesktopIcons`）⇒ 只删 `linux.icon` 而留另外两处，包内依然是品牌图，会得出「接不接都一样」的错误结论。有效负控制 = 三处全删（或让 `linux.icon` 指向哨兵文件）。
-- **改图标 / 打包身份后必须重新打包并核对产物**（AppImage 解包看 `hicolor/` 与 `.DirIcon`、`.desktop` 的文件名与 `StartupWMClass`、`app.asar` 里的 `desktopName`、真实窗口 WM_CLASS / Windows 安装包）：`typecheck` 与「构建成功」都不代表图标被采纳（图标缺失时 builder 只打一条 warn `reason=application icon is not set`、照用 Electron 默认图标——这正是 v0.0.56 及之前的状态；`desktopName` 缺失同样只打一条 warn、`.desktop` 照生成）。
+- **改图标 / 打包身份后必须重新打包并核对产物**（AppImage 解包看 `hicolor/` 与 `.DirIcon`、`.desktop` 的文件名与 `StartupWMClass`、`app.asar` 里的 `desktopName`、真实窗口 WM_CLASS / Windows 安装包）：`typecheck` 与「构建成功」都不代表图标被采纳（图标缺失时 builder 只打一条 warn `reason=application icon is not set`、照用 Electron 默认图标；`desktopName` 缺失同样只打一条 warn、`.desktop` 照生成）。
 - **图形口径**（负形、无滤镜/渐变、圆角与安全区、favicon 同一形态）见 `docs/ui/DESIGN-layout-components.md` 的 `app-mark` 条目；本文件只管资产位置与打包链路。
 - **已知兼容性口径（有意接受）**：Linux 包只带 SVG 图标；不支持 `hicolor/scalable` 的老 launcher / 第三方 AppImage 集成可能不显示品牌图标（回落默认）。**触发再处理的条件** = 真有 Linux 用户报图标不显示，那时才补一份栅格 PNG（而不是现在预先维护两套资产）。
 
@@ -247,15 +245,15 @@ macOS 无卸载器（拖废纸篓即卸）→ 本机制只对 Windows 生效；�
 
 以上都不新增视觉语言：复用 `card` / `caption-text` / `button-default` / `input`，见 `docs/ui/DESIGN-layout-components.md`。
 
-## 7. 已验证结论（K0 打包 spike）
+## 7. 打包运行前提（已验证）
 
-三条假设均已在 Linux x64 + Electron 44.3.0 上跑通（`pnpm --filter ai-editor-desktop dist` 一键出 AppImage）：
+以下三条前提在 Linux x64 + Electron 44.3.0 上验证通过（`pnpm --filter ai-editor-desktop dist` 一键出 AppImage）：
 
 1. **better-sqlite3 免 rebuild** ✓：Electron 44.3.0 内置 Node 24.18.1 ≥ Node-API 10 门槛（Node 22.14），N-API 预编译 `.node` 直接 load——开发态与打包态各建库一次（`data.db` + 表结构正确），未做任何 electron-rebuild。
 2. **`pnpm deploy` 能收集 workspace 依赖** ✓：`.deploy/app` 自包含（`node_modules/.pnpm` 在目标目录内、无 electron/typescript 泄漏），打包产物 `resources/app.asar.unpacked` 内含 `better-sqlite3/prebuilds/linux-x64.node`。
 3. **打包产物能起界面** ✓：`release/linux-unpacked/ai-editor` 启动后 server 监听、窗口加载 `http://127.0.0.1:3456/`（React 挂载出书架页 UI），CDP 读到 `window.aiEditorDesktop = { ready: true }`（**沙箱 preload 的 CJS 产物加载成功**），并经 HTTP 建成项目。
 
-**顺带修掉的真实缺陷**（桌面版暴露的）：server 的 bin 自检 `realpathSync(process.argv[1])` 在 Electron 主进程里收到命令行开关（`--no-sandbox`）→ 抛 ENOENT 打挂整个主进程。现改为 try/catch 包裹、解析失败即判否（bin 语义不变）。
+**不变式**：server 的 bin 自检 `realpathSync(process.argv[1])` 必须用 try/catch 包裹、解析失败即判否（Electron 主进程会收到命令行开关，`realpathSync` 可能抛 ENOENT；bin 语义不变）。
 
 **平台覆盖**：Linux（AppImage）已在本机实测（打包 + 启动 + 建库 + 窗口）；**Windows（NSIS）由 CI 产出并已真机闭环**（`.github/workflows/desktop.yml` 只跑 `windows-latest`，升级链路验证见 §5.2）；macOS（dmg）**暂不做**（无 mac 环境可验，`desktop.yml` 的 matrix 项已注释保留）。
 

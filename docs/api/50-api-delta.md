@@ -109,7 +109,7 @@ nodeId: string;
     skipped?: { index: number; field: string; expected: unknown; actual: unknown }[];
     // skipped：该 delta 中被跳过的 change（op=update 且当前值 ≠ from）
   }[];
-  conflicts: {                       // 汇总的冲突字段（替代原 409 DELTA_CONFLICT）
+  conflicts: {                       // 汇总的冲突字段（以 skipped / conflicts 字段呈现，不返回 409）
     deltaId: string;
     field: string;
     expected: unknown;               // delta 中 from
@@ -120,7 +120,7 @@ nodeId: string;
 // Res: 404
 { error: { code: "OUTLINE_NODE_NOT_FOUND" } }  // at_node_id 不存在（已 purge）
 
-// Delta 累积规则（章序前缀累积，取代原「只沿树父链」）：
+// Delta 累积规则（章序前缀累积）：
 //   到达目标节点的状态 = 实体初始 data + 「章序 ≤ 目标进度章」的**全部**已确认 Delta
 //     （跨卷/跨章累积；目标节点 → 进度章的映射见 at_node_id）
 //   双层排序：先按章序（全局先序遍历序，树序即阅读序）→ 同一章内按 order 递增
@@ -130,7 +130,7 @@ nodeId: string;
 //   set:     直接替换值
 //   update:  旧值→新值（校验当前值等于 from；不匹配**跳过该 change 并继续累积**，
 //            在 skipped / conflicts 中标注——手动编辑 data 不产生 Delta 属正常用户
-//            行为，不再返回 409）
+//            行为，不返回 409）
 //   add:     向数组追加
 //   remove:  按值匹配从数组移除
 //   Delta 可见性：触发节点或目标实体任一软删即不参与计算

@@ -62,9 +62,8 @@ propose_abandon_hook(hook_id, description)
      `update_entity`（hook 即 type=hook 的实体，适配器在 `executor/index.ts`）
 
 propose_reorder_timepoints(timepoint_ids)
-  → 按时间标签语义先后重排时间轴时间点；
-    取代已下线的 propose_reorder_events——事件不再带 time_label，语义序的载体
-    变为时间点实体）
+  → 按时间标签语义先后重排时间轴时间点（事件不含 time_label，语义序的载体
+    为时间点实体）
   参数：{ timepoint_ids: string[] }——LLM 按时间点 name（时间标签文本）语义识别
         时间先后后产出的**有序时间点 id 全量序列**（须覆盖当前全部未软删时间点）
   预览：顺序变化说明（如「『玉佩来历揭开』从第 3 位移到第 1 位」）

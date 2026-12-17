@@ -9,7 +9,7 @@
 >
 > **来源判重**：参考资料**没有** `url` 唯一约束——重复来源由**写入前判重**告知，不拦截（同一来源允许不同摘录）。归一单源 = `trim` → 去 `#fragment` → 去尾部 `/`（**顺序固定**：先剥片段再去尾斜杠，否则 `https://a.com/x/#c` 会归成 `/x/`、与 `/x` 不等价；不归一协议、不剥 `utm_*`）；**比对两侧都归一**（存量 `data.url` 与查询值）；列表 `url` 筛选、客户端一键落库、AI 提案三处共用同一函数。
 >
-> **reference 特例**：参考资料正文是**块文档**——真相存 `document_records`（`owner_kind='reference'`），`entities.data` 只留短字段（`type` / `url` / `tags`）。读写对本组端点的**外部形态不变**（请求/响应仍走 `data.content`），服务端内部把 `data.content` 拆写到文档表（单事务）。**不再有项目目录文件联动**：`references/` 目录、文件扫描、frontmatter、`kind`（file/link）与 `file_name`/`file_mtime` 均已废弃（外部编辑能力改为单文件导入导出，见下）。
+> **reference 特例**：参考资料正文是**块文档**——真相存 `document_records`（`owner_kind='reference'`），`entities.data` 只留短字段（`type` / `url` / `tags`）。读写对本组端点的**外部形态不变**（请求/响应仍走 `data.content`），服务端内部把 `data.content` 拆写到文档表（单事务）。**正文独立存 `document_records`**：项目目录不设 `references/` 正文文件、不扫描文件、不读写 frontmatter；参考资料正文的导入导出走单文件流程（见下）。
 
 **event 的 data 字段（shared `eventDataSchema`）**：
 
@@ -103,9 +103,9 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
   // 各类型的关键摘要字段：
   //   character → role, description (data.description 定长截断，同 setting 口径),
   //               motivation（定长截断）、personality（定条数）、ability_panel（面板**顶层分组名**定条数）
-  //               —— 人物页改为工作台后，这些摘要只供 **AI 工具（search_entities）** 消费
+  //               —— 这些摘要只供 **AI 工具（search_entities）** 消费
   //               （工作台左栏只显示 姓名 + 角色定位；完整数据走 GET 详情）
-  //               注：旧 abilities[]/status 不再提取（status 已移除，abilities 经 007 迁为 ability_panel）
+  //               注：只包含当前字段（status 不属于 data；能力面板统一以 ability_panel 形态存在）
   //   setting   → tags (data.tags 定条数：分类统一字段，与 event 同语义),
   //               description (M2：data.description 定长截断——列表行展示；
   //               截断防 search_entities 工具上下文膨胀，完整文本在详情页)
@@ -230,10 +230,10 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
 // 各 type 的 data 字段说明：
 // character: { role?, description?, alias?, gender?, age?, race?, personality?: string[], motivation?, ability_panel?, custom_fields?, priority? }
 //            （description 必填（**仅前端校验** + AI 工具约定；**校验落地 = 前端人物表单**，
-//             服务端不硬校验，保护提案/旧数据/备份导入三条路径）；status 已移除；abilities 经 007 迁为 ability_panel；
+//             服务端不硬校验，兼容提案/存量数据/备份导入三条路径）；status 不属于 data；能力面板统一以 ability_panel 形态存在；
 //             priority = 角色优先级档（shared 常量枚举，缺省 = 未分级；清除 = `null`）；
 //             分层与面板结构见 ../db/10-db-novel.md「人物 data 分层」）
-// setting:   { description?, tags?: string[], rules?: string[], custom_fields? }（category/parent_id 已废弃，由 passthrough 容错）
+// setting:   { description?, tags?: string[], rules?: string[], custom_fields? }（未知键由 passthrough 容错）
 // location:  { type?, parent_id?, description?, custom_fields? }
 // hook:      { status?, category?, expected_payoff?, payoff_timing?, half_life?, is_core?, notes?, expected_resolve_node_id? }
 //             (hook data 字段 schema：shared `hookDataSchema`，服务端校验)
@@ -244,7 +244,6 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
 //   的 `owner_kind='reference'` 行（服务端派生 content_text 投影）；
 //   未传 content = 正文保持不动（行内改标题/分类/标签场景）；url 可选（纯本地笔记不需要，外源链接才填）；
 //   **type 兜底不在 REST**：缺省 material 由 scan / AI executor / client 各自兜底，本组端点不补默认值
-//   存留字段：kind / file_name / file_mtime / source **已废弃**（旧值不读、不迁移）
 
 // Res: 201
 {
@@ -263,7 +262,7 @@ type: "character" | "setting" | "location" | "hook" | "event" | "timepoint" | "r
 
 更新实体。使用 partial update（仅修改传入字段）。
 
-**清空语义**：data 字段提交**空值即清除**——`""`（字符串字段）/ `[]`（数组字段）经浅合并覆盖原值；未传入的字段不受影响（partial）。event 字段（`description`/`tags`）支持此语义（`event` 不再有 `time_label`）。**枚举字段例外**：`character.data.priority` 用 `null` 清除（回到「未分级」）——`""` 不是合法档位，schema 拒绝。
+**清空语义**：data 字段提交**空值即清除**——`""`（字符串字段）/ `[]`（数组字段）经浅合并覆盖原值；未传入的字段不受影响（partial）。event 字段（`description`/`tags`）支持此语义（`event` 的 `data` 不含 `time_label`）。**枚举字段例外**：`character.data.priority` 用 `null` 清除（回到「未分级」）——`""` 不是合法档位，schema 拒绝。
 
 ```typescript
 // Path
@@ -277,8 +276,7 @@ id: string;
 }
 
 // reference 特例：`data.content` 传入时**拆写进 `document_records`**（单事务），
-//   **未携带 `data.content` 时正文保持不动**（行内改标题/分类/标签场景）——取代旧的
-//   「先原子写文件再更新 DB」链路；两者不再有先后性与自愈问题（同一事务）。
+//   **未携带 `data.content` 时正文保持不动**（行内改标题/分类/标签场景）；正文与实体元信息在同一事务写入，不存在跨存储先后性。
 //   服务端另派生的 `content_text` 投影只进文档表，不出现在响应里。
 
 // Res: 200
@@ -325,7 +323,7 @@ id: string;
 
 ### 参考资料正文的导入导出（无端点，纯客户端）
 
-参考资料的正文是块文档（同章正文），**外部编辑器能力改为单文件导入导出**，不新增 API：
+参考资料的正文是块文档（同章正文），**外部编辑走单文件导入导出**，不新增 API：
 
 | 方向 | 格式 | 行为 |
 | :--- | :--- | :--- |
@@ -334,6 +332,5 @@ id: string;
 | 导入（新建） | markdown | 列表页「导入 md 新建」：解析后与原文比对，**存在无法导入的结构时提示并要确认** → `POST /entity/reference` |
 | 导入（覆盖现有正文） | markdown / 块 JSON | 解析/校验后走 `PUT /entity/reference/:id`（携带 `data.content`）；同样先提示有损 |
 
-**已废弃**（旧版能力，不再存在）：`POST /api/v1/reference/scan`、`GET /api/v1/reference/scan/status`、项目目录 `references/` 目录与 `.trash/`、frontmatter（title/category/tags）与文件名 sanitize 规则。参考资料不再从磁盘扫描进入系统——「我看不到磁盘上的笔记了」的替代路径就是上述导入。
 
 > 排序移动与伏笔专用端点（`/entity/{event,timepoint,setting}/…`、`/hook/…`）见 [35-api-entity-order-hook.md](./35-api-entity-order-hook.md)。

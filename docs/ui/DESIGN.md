@@ -169,7 +169,7 @@ components:
     textColor: "{colors.tertiary}"
     rounded: "{rounded.md}"
     typography: "{typography.body}"
-  # 受控弹窗（换芯 antd Modal，见 DESIGN-layout-components.md §Components `dialog`）：内边距/圆角钉回换芯前的值——
+  # 受控弹窗（antd Modal 薄包装，见 DESIGN-layout-components.md §Components `dialog`）：内边距/圆角使用固定值——
   # antd 默认 contentPadding 是 20/24，不钉会让 DialogFooter 的 -mx-4 -mb-4 错位。
   # **宽度不进 token**：按调用点分档（sm 384 / md 448 / lg 512 / xl 576 / 2xl 672），走 DialogContent 的 width prop。
   dialog:
@@ -290,7 +290,7 @@ components:
 - **扁平**：零阴影（浮层除外），无渐变
 - **安静**：彩色只服务状态与标签；界面本体是灰阶
 - **密集**：正文 14px、行高 1.57、控件高 32px——信息密度优先于展示性留白
-- **全站无衬线**：中文靠系统字体栈（`PingFang SC` / `Microsoft YaHei`），不下载 web 字体（离线可用）；**无例外（含书封）**——`font-serif` 与书封取色模块已删除（见 §Typography）
+- **全站无衬线**：中文靠系统字体栈（`PingFang SC` / `Microsoft YaHei`），不下载 web 字体（离线可用）；**无例外（含书封）**——不保留 `font-serif` 与书封取色模块（见 §Typography）
 
 **情绪目标**：像一张干净的纸和一支安静的笔——不是仪表盘，也不是玩具。
 
@@ -318,8 +318,8 @@ components:
 
 ### 交互与语义
 
-- **Link (#0075de)**：**正文 / 富文本内**链接专用（由块编辑器渲染；`colorLink` token 仍登记给 antd 组件）——与 primary 分工明确：**正文链接是蓝的，界面操作的按钮是墨的**。**UI 文案里的行内可点文本不走本条**（见 DESIGN-layout-components.md §Components `inline-link`）。**收口**：`index.css` 的 `@theme inline` 增 `--color-link: var(--ant-color-link)`（类名 `text-link`）——此前 10 处「正文链接」与契约相反：**7 处**写成 `text-primary hover:underline`（`Dashboard` / `character-detail` ×3 / `about-dialog` / `ReferenceDetail` / `ReferenceList`），**3 处**是「常态墨字 + `hover:text-primary`」（`relations-view` / `node-hook-badge` / `character-relations`）；统一为 `text-link`（常态即蓝）。**「点标题就地编辑」不是链接**：它的形态是 `cursor-text` + `hover:underline`（不改字色，先例 = 大纲树 / 设定树），因此 `ReferenceList` 的行标题按钮也按这条改——`hover:text-primary` 在该语义下是错的。`dead-token` 守卫验证新变量有消费者；`link-shell` 守卫只禁**旧的墨色链接写法**（`text-primary hover:underline` 组合串），**不得**按「禁 `text-primary`」写——全仓 30 处主色非链接用法。
-- **Character Role (#b4551f 浅色 / #ef8354 深色)**：人物页左栏「角色定位」字色（`{typography.caption}` 小字）。**两态不同值**：原橙 `#ef8354` 当作文字压在白底上只有 2.61:1（12px 小字远低于 4.5:1），所以浅色态用同色相加深的 `#b4551f`（on 白 4.93:1 / on 选中灰面 4.60:1），深色态用原橙（on 深面板 6.24:1）。色相一致（H22 / H18），肉眼是同一个橙的深浅。
+- **Link (#0075de)**：**正文 / 富文本内**链接专用（由块编辑器渲染；`colorLink` token 仍登记给 antd 组件）——与 primary 分工明确：**正文链接是蓝的，界面操作的按钮是墨的**。**UI 文案里的行内可点文本不走本条**（见 DESIGN-layout-components.md §Components `inline-link`）。`index.css` 的 `@theme inline` 定义 `--color-link: var(--ant-color-link)`（类名 `text-link`，常态即蓝）。**「点标题就地编辑」不是链接**：它的形态是 `cursor-text` + `hover:underline`（不改字色，先例 = 大纲树 / 设定树）。`dead-token` 守卫验证新变量有消费者；`link-shell` 守卫只禁墨色链接写法（`text-primary hover:underline` 组合串），**不得**按「禁 `text-primary`」写——全仓 30 处主色非链接用法。
+- **Character Role (#b4551f 浅色 / #ef8354 深色)**：人物页左栏「角色定位」字色（`{typography.caption}` 小字）。**两态不同值**：橙色 `#ef8354` 当作文字压在白底上只有 2.61:1（12px 小字远低于 4.5:1），所以浅色态用同色相加深的 `#b4551f`（on 白 4.93:1 / on 选中灰面 4.60:1），深色态用 `#ef8354`（on 深面板 6.24:1）。
 - **Success (#1aae39) / Warning (#dd5b00) / Error (#e03131)**：语义三色，只用于状态（成功提示、校验失败、危险操作确认）。
 - **Error text（#c02828 浅色 / #f06a63 深色）**：错误**文案**专用色（`--error-text`，由 `field-error` / `save-error` 两个 primitive **与裸底文案直接**经 `text-error-text` 消费；红淡底 / 危险操作 / 图标 / 状态标记不用它，见本节末句与 `design-discipline.test.ts` 的 `error-text-shell` 守卫）。**与 Error 分工**：`colorError` 管危险按钮 / 警告图标等**面与图标**；把 12px 小字直接写成 `text-destructive` 时实测不达标（浅色灰底 4.14:1、深色容器底 3.61:1，均低于 WCAG AA 小字号 4.5:1）⇒ 文案单开一对值：浅 `#c02828`（白底 5.87 / 灰底 5.39）、深 `#f06a63`（容器 5.39 / 布局 5.82 / 首帧兜底底 6.09）。**不新增语义**（仍是错误，只是给它一个可读的深/浅档）；值只定义在 `index.css`，`components/antd-tokens.test.ts` 直读该文件断言两态 × 各底色的对比度。**适用面 = 裸底（白 / 灰面 / 容器）上的错误文字**；三类保持 `text-destructive`：① 图标（`ErrorBoundary` 的感叹号）、② **红淡底块里的字**（`error-banner` 的 `bg-destructive/10` 壳、`FeedbackHost` 全局横幅、`compute-preview` 状态冲突块）、③ **状态标记**（提案 `stale`、变更「跳过」——它们标的是数据状态，换成错误色等于把状态说成故障）。守卫 `error-text-shell` 对 ①② 用文件级白名单、对 ③ 用**行级**豁免（`proposal.status === "stale"` / `isSkipped ?`）。另：**红淡底是合成面**，`--error-text` 的实测值不覆盖它，换色前必须先按 alpha 合成重算对比度）。
 
@@ -328,8 +328,8 @@ components:
 ### 标签色（tint 系，Notion database property 的回声）
 
 - **tint-sky / tint-sage / tint-yellow**（`#cce9fc` / `#d1e2c4` / `#ffd800`）：3 个浅色底，**只给用户标签 chip**（`data.tags` 元素：设定标签、事件标签、参考资料标签）。**枚举值（类型/分类/状态）一律不用 tint**——卷/章/场、实体类型、端点类型、关系类型、伏笔 `category`、回收站类型全部走**描边式** `type-badge`（DESIGN-layout-components.md §Components；大纲层级按卷/章·场取两档描边，见下）。理由：类型是**枚举**不是用户数据，逐个发彩色只是给每列都上了装饰，读者反而失去「彩色 = 这是标签」的信号；且 hash 取模本来就会撞色，着色并不承载语义。**只做小面积底色，不做大面积背景**。
-- **色相分布（要注意的观感事实）**：`sky`(H203) 淡蓝 / `sage`(H94) 浅黄绿 / `yellow`(H51) 亮黄——三档**靠色相拉开**而不是靠深浅：sky 底对白 1.26 与 sage 1.36 / yellow 1.39 本就同一明度档（这版色板走「浅色底」路线），三色彼此色相不接近，所以同屏仍可辨。**为什么不是 5 档**：原 5 档里 `ice`(`#dbeafe`) 与 `sky` 只差明度、`mint`(`#6fb98f`) 是唯一的中间绿（观感偏"墨绿"、与 sage 同色系），三色里真正能一眼分开的只有 3 组 ⇒ 收到 3 档，标签色与「类型描边」的区分度反而更高。
-- **`type-badge`（`{colors.surface-muted}` 底 + 1px `type-badge-border` `#d94a4a` 边框 + `{colors.primary}` 字）**：类型/分类徽标的**描边式**强调。底与字**随主题翻转**（浅：`#f0eeec` 底 + 墨字 10.59:1；深：叠色底 `#2c2c2c` + 81% 白字 8.96:1）——不像上一版那样两态恒定，是因为**底色不再自己带色相**（带色相的不透明块才需要锁死字色）。默认档（卷 / 其它枚举）边框色**两态同一值** `#d94a4a`（vs 浅底 3.61:1 / vs 深底 3.34:1，均不低于 3:1 非文本对比阈值）。
+- **色相分布（要注意的观感事实）**：`sky`(H203) 淡蓝 / `sage`(H94) 浅黄绿 / `yellow`(H51) 亮黄——三档**靠色相拉开**而不是靠深浅：sky 底对白 1.26 与 sage 1.36 / yellow 1.39 本就同一明度档（色板走「浅色底」路线），三色彼此色相不接近，所以同屏仍可辨。**为什么是 3 档**：三色里能一眼分开；再增档位只会靠明度接近的浅色堆叠，降低标签与类型描边的区分度。
+- **`type-badge`（`{colors.surface-muted}` 底 + 1px `type-badge-border` `#d94a4a` 边框 + `{colors.primary}` 字）**：类型/分类徽标的**描边式**强调。底与字**随主题翻转**（浅：`#f0eeec` 底 + 墨字 10.59:1；深：叠色底 `#2c2c2c` + 81% 白字 8.96:1）——底色不带色相，字色随主题适配。默认档（卷 / 其它枚举）边框色**两态同一值** `#d94a4a`（vs 浅底 3.61:1 / vs 深底 3.34:1，均不低于 3:1 非文本对比阈值）。
   - **大纲层级双档**：卷 = 现有红褐 `type-badge-border`；章 / 场 = 新增 `type-badge-border-soft`（浅 `#787671` / 深 `rgba(255,255,255,.51)`，vs 浅底 3.92:1 / vs 深底 4.84:1）。**软灰表达「下一级」，不是禁用**——「阅读进度」「推演边界」等状态徽标仍用红褐，其它枚举类型也不变。卷行少、承担分区标记，保留红褐；章行多，退到软灰后红褐只留在卷与状态上。
   - **为什么橙/浅红不能做边框**：实测彩色边框压在**灰底**上看不见——橙 `#ef8354` 对 `#f0eeec` 仅 1.43:1、浅红 `#ffb3b3` 仅 1.07:1（1px 线宽下等于没有）。浅色系只能做**面积**（tint 底），做**线**必须中深档。
   - **已知代价**：边框色与语义 `error`（`#e03131`）同色相。描边比实底轻，且徽标位置固定在行首/类型列；若日后混淆，改 `type-badge-border`。
@@ -421,11 +421,11 @@ components:
 
 **为什么字体是中国写作场景的例外**：界面 chrome 一律无衬线（§Typography），但正文书写面上「宋/楷/仿宋」是写作习惯而非装饰；实现不引入 web 字体、不新增字号档（四个字号档位仍受 §Typography 约束——写作面字号是**正文基准字号**，不是新的界面字号档）。
 
-**纹理不再当「纸」卖**：横线/网格只做纸张质感，间距与线色都按装饰级调（默认关闭）——这是与「正文可读性优先」的取舍。
+**纹理只做纸张质感**：横线/网格间距与线色都按装饰级调（默认关闭）——这是与「正文可读性优先」的取舍。
 
 ### 首访主题
 
-无 `ai-editor:theme` 持久化值时，缺省跟随系统 `prefers-color-scheme`（首次使用、深色系统的用户不再先闪一帧白）；一旦手动切换，就只认 localStorage。`index.html` 的内联 FOUC 脚本与 `hooks/use-theme.ts` 必须同口径（读同一 key、同一判定）；守卫 = `lib/small-units.test.ts` 的真值表 + 一条「FOUC 脚本含 `prefers-color-scheme`」的源码断言。首次跟随只在**无持久化值**时发生——不做「跟随系统」开关，也不在用户切换后继续跟随。
+无 `ai-editor:theme` 持久化值时，缺省跟随系统 `prefers-color-scheme`（首次使用、深色系统的用户首帧不闪白）；一旦手动切换，就只认 localStorage。`index.html` 的内联 FOUC 脚本与 `hooks/use-theme.ts` 必须同口径（读同一 key、同一判定）；守卫 = `lib/small-units.test.ts` 的真值表 + 一条「FOUC 脚本含 `prefers-color-scheme`」的源码断言。首次跟随只在**无持久化值**时发生——不做「跟随系统」开关，也不在用户切换后继续跟随。
 
 ## Typography
 
@@ -441,11 +441,11 @@ components:
 | `{typography.body-medium}` | 14px / 500 | 按钮文字、强调 | 按钮/`strong` |
 | `{typography.caption}` | 12px / 400 | metadata、徽标、表头、提示 | `--ant-font-size-sm`（12） |
 
-**删掉的档**：10px、11px、13px、`0.8rem`、18px 不作为独立档存在（旧手写 `text-[10px]`/`text-[11px]`/`text-[0.8rem]` 全部并入 12px）。需要「更小」时是信息层级没设计好，不是字号不够用。
+**字号档位**：只有四档（20 / 16 / 14 / 12）；10px、11px、13px、`0.8rem`、18px 不作为独立档存在，统一归入 12px。需要「更小」时是信息层级没设计好，不是字号不够用。
 
 **行高**：正文 1.57（antd 22px/14px），标题 1.4，caption 1.67（antd 20px/12px）。
 
-**无衬线 = 界面 chrome 的规则（唯一例外 = 正文书写面）**：标题、导航、按钮、表格、书封一律禁衬线——旧 `--font-serif` / `--font-heading` 与书封取色模块 `lib/book-cover.ts` 均已删除。**唯一例外 = 用户在写作面自选的字体**（宋/楷/仿宋/等宽，见 §Colors 写作面偏好）：那是「稿纸」而不是界面，且**默认仍是无衬线栈**；「不下载 web 字体」这条对例外同样成立。
+**无衬线 = 界面 chrome 的规则（唯一例外 = 正文书写面）**：标题、导航、按钮、表格、书封一律禁衬线。**唯一例外 = 用户在写作面自选的字体**（宋/楷/仿宋/等宽，见 §Colors 写作面偏好）：那是「稿纸」而不是界面，且**默认仍是无衬线栈**；「不下载 web 字体」这条对例外同样成立。
 
 **斜体 = 合成倾斜，不是独立字面**：系统栈里的中文没有真斜体，浏览器对 CJK 做合成倾斜（shear）——墨迹会**越出字宽**（16px 两字实测右 2px / 左 1px）。所以斜体标签**不得**挂 `truncate` / `overflow: hidden`（会把最后一字的右缘切掉，实例：DESIGN-layout-components.md §导航与外壳 的「书架」标签）；要防溢出用 `whitespace-nowrap`，确实需要截断的（动态长文本）则补 `pr-0.5` 把 padding 让出来。斜体只用于「占位/非正式」语义（左栏顶部标识、时间轴「未挂载」组标题），正文与按钮不用。
 

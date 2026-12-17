@@ -62,7 +62,7 @@
     summaryChars: number;     // 摘要字符数
   }>;
   system: {
-    available: boolean;       // false = 当前投影里没有 system 消息（旧格式压缩条目没存 `systemMessage`）——「读不到」≠「空」
+    available: boolean;       // false = 当前投影里没有 system 消息（如压缩条目未存 `systemMessage`）——「读不到」≠「空」
     chars: number;
     sections: Array<{
       name: string;           // pi 的具名段（`preamble` / `project_context` / `cwd` / `addendum` / `tools` / `rules` / `docs` / `skills`）；值为 null 的段不出现

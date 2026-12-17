@@ -22,7 +22,7 @@
 └── practice/<作家名>/           # 练习工作区（kind = "practice"），布局与书同构，project.json 带 author_id
 ```
 
-- 启动目录自身含 `project.json` 时按单项目打开（旧部署兼容），不套 `books/` 一层。
+- 启动目录自身含 `project.json` 时按单项目打开（单项目部署兼容），不套 `books/` 一层。
 - `sessions/`、`.backups/` 只存在于工作区目录内；`.ai-editor/` 只在创作根。
 
 ## `outline.json` 大纲树

@@ -109,7 +109,7 @@
 - **接受**：一次事务插入整段（⇒ 一次 `Ctrl+Z` 撤销整段），随后清空 decoration 并让光标落到插入文本末尾。
 - **不进文档**：decoration 不是文档内容 ⇒ `onChange` 不触发 ⇒ 不落盘、不进历史快照、不计入章字数。采纳后落入文档才计。
 - **码字统计口径**：采纳的那一笔**不计**入当日码字增量（`onTextDelta` 抑制一次）。章字数（服务端 `charCount`）**含**它——两个口径不同：章字数是事实，码字统计是「作者今天写了多少」。
-- **中文输入法**：组合态（`isComposing` / `compositionstart`…`compositionend`）期间不抢 `Tab`、不显示灰字、自动触发不进入计时。本仓此前没有编辑器内的 IME 处理先例，需浏览器实测。
+- **中文输入法**：组合态（`isComposing` / `compositionstart`…`compositionend`）期间不抢 `Tab`、不显示灰字、自动触发不进入计时。IME 组合态处理需浏览器实测。
 - **依赖**：`packages/client` 现在解析不到 `prosemirror-view` / `prosemirror-state`（只挂在 `@blocknote/core` 的私有依赖里）⇒ 必须显式声明，且版本**钉到 pnpm 实际解析值**：`prosemirror-view` **1.42.3** / `prosemirror-state` **1.4.4**。**不能抄 `@blocknote/core` 声明的 caret**（它写的是 `^1.42.2` / `^1.4.4`）——pin 到 caret 下界会装出两份，表现为 decoration 类型不匹配或插件静默不生效。按根 `AGENTS.md` 归入「精确版本（禁 `^` / `~`）」清单；升级块编辑器时这两个包跟着抬。
 
 ## 7. 与聊天流的关系：锁拆两层
@@ -164,7 +164,7 @@
 
 **评测见到输入**：补全会话落 `sessions/completion/` 并按 `ContextSessionType` 的第 3 个值出现在调试页上下文报告里——每次调用的 system prompt 段、工具声明、注入内容、token 规模都可逐次回看。
 
-**已完成一轮实测**（12 个段末样本）：首字延迟中位约 14s、跨段 0/12、复述前文 0/12、超限 1/12；数据与三条结论见 `../research/11-inline-completion.md` §2。慢是链路问题，不是实现问题。
+**实测样本（12 个段末样本）**：首字延迟中位约 14s、跨段 0/12、复述前文 0/12、超限 1/12；数据与三条结论见 `../research/11-inline-completion.md` §2。慢是链路问题，不是实现问题。
 
 **C 臂的去留**由数据决定：只有当「聊天在途时不能补全」成为主要抱怨、或 C 臂在质量上明显胜出时，才把它做成用户可见设置（理由与数据见 `../research/11-inline-completion.md`）。
 
