@@ -1,6 +1,6 @@
 export type SaveState = "idle" | "pending" | "saving" | "saved";
 
-export interface SaveStateInput {
+interface SaveStateInput {
   saving: boolean;
   dirty: boolean;
   savedAt: Date | null;

@@ -124,4 +124,4 @@ pnpm typecheck && pnpm lint && pnpm -r test   # 验证
 
 ## License
 
-[MPL-2.0](LICENSE) © 2026 whispering233
+本项目以 [MPL-2.0 License](LICENSE) 开源。© 2026 whispering233

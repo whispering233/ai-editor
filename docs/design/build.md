@@ -196,6 +196,8 @@ pnpm desktop:dist                                      # 全仓构建 + pnpm dep
 
 **发布形态**：5 个包（shared/db/tools/agent/server）全部发布 npm；用户只装 `@whispering233/ai-editor-server`（bin `ai-editor`），其余 4 个包由 npm 自动拉取；`client` 保持 private 不发布（SPA 构建产物随 server 包分发）。发布链路是本仓唯一的 CI（`.github/workflows/`，仅 push `v*` tag 触发）。
 
+**许可证随包**：5 个发布包各含 `LICENSE`（MPL-2.0，与仓库根逐字节一致），根与全部子包的 `package.json` 均为 `"license": "MPL-2.0"`；npm pack 会自动纳入包根 `LICENSE`，发布脚本无需额外复制。
+
 **桌面版与 npm 同一 tag 发布**：`.github/workflows/desktop.yml` 与 `publish.yml` / `release.yml` 同触发（push `v*` tag），**当前只跑 windows-latest**（`pnpm -r build` + `node packages/desktop/scripts/pack.mjs --win nsis`），产物经 `softprops/action-gh-release` 挂到该 tag 的 Release（Release 通常已由 `release.yml` 建好，此 action 只挂资产），并额外上传 CI artifact（`desktop-windows-latest`）供本地下载验。**挂资产前先跑一次启动冒烟**（`packages/desktop/scripts/smoke.mjs`，失败即 job 红、坏包不挂）——挂的资产是**三件套**（`.exe` + `latest.yml` + `.exe.blockmap`）——**缺 `latest.yml` ⇒ 所有旧版的检查更新直接失败**，缺 blockmap 只损失差分带宽；用 `workflow_dispatch` 手动补包时同样必须补齐三样（同名资产会覆盖）。**workflow 一律不写 pnpm `version`**——版本从根 `package.json` 的 `packageManager` 读（单一事实源；写死会在升级时静默漂移：升 pnpm 12.4.2 时 `publish.yml` 实际残留 `11.22.0`，已改）。⚠ tag 纪律同下（一次只推一个 tag）。
 
 ```
