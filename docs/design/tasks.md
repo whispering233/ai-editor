@@ -4,17 +4,6 @@
 
 ## 当前
 
-### T03 源码可读性重排
-- **目标**：把 `api.ts` 为减行数压成单行的导出封装、`FreeDetail.tsx` / `practice-detail-shared.tsx` 挤行的 props / interface / JSX、`relations-view.tsx` 的 248 字符签名与超长 JSX 行恢复为多行可读格式；不改签名、行为、文案、DOM、样式或依赖；源码扫描测试命中的单行字面（`free-pages.test.ts` / `page-wiring-guards.test.ts` 的 `toContain` 片段）保持原行形状。
-- **改动范围**：`packages/client/src/lib/api.ts`、`packages/client/src/pages/FreeDetail.tsx`、`packages/client/src/pages/practice-detail-shared.tsx`、`packages/client/src/components/entity/relations-view.tsx`；不改其他文件
-- **依赖**：无
-- **验收**：
-  1. `api.ts` 的导出声明名集合、URL/方法/请求体映射逐字不变，所有导出封装改为多行；`FreePieceSections` 12 props 调用行与 `relations-view.tsx` `FilterSelect` 签名分行；无新增/删除行为，`free-pages.test.ts` / `page-wiring-guards.test.ts` 的源码单行断言仍绿
-  2. `pnpm -r build && pnpm typecheck && pnpm lint` 全绿
-  3. `pnpm --filter @whispering233/ai-editor-client exec vitest run src/lib/api.test.ts src/pages/free-detail.test.tsx src/pages/practice-detail.test.tsx src/pages/free-pages.test.ts src/pages/page-wiring-guards.test.ts src/components/entity/relations-view.test.ts src/comment-ledger.test.ts src/design-discipline.test.ts` 全绿
-- **回滚**：`git revert <sha>`；无迁移
-- **参考**：`docs/design/build.md`「质量门」、`docs/ui/DESIGN.md`
-
 ### T04 测试可读性重排
 - **目标**：把 `api.test.ts` 请求形态表、`chat.test.ts` 超长 `it.each` 与 `domain-models.test.ts` 超长表 case 分行排版为可读结构；不拆文件、不改测试标题/用例数/断言。
 - **改动范围**：`packages/client/src/lib/api.test.ts`、`packages/client/src/stores/chat.test.ts`、`packages/client/src/lib/domain-models.test.ts`；不拆文件、不删/改用例

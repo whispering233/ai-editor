@@ -1,5 +1,10 @@
 import { useState } from "react";
-import { ENTITY_TYPES, RELATION_TYPES, ENTITY_TYPE_LABELS, type EntityType } from "@whispering233/ai-editor-shared";
+import {
+  ENTITY_TYPES,
+  RELATION_TYPES,
+  ENTITY_TYPE_LABELS,
+  type EntityType,
+} from "@whispering233/ai-editor-shared";
 import { deleteRelation, listRelations, type RelationSummaryItem } from "../../lib/api";
 import { errorCodeOf, loadErrorText } from "../../lib/error-messages";
 import { useCancellableEffect } from "../../hooks/use-cancellable-effect";
@@ -22,9 +27,10 @@ export const ENDPOINT_TYPE_LABEL: Record<string, string> = {
   outline_node: "大纲节点",
 };
 
-const ENDPOINT_TYPE_FILTER_OPTIONS = Object.entries(ENDPOINT_TYPE_LABEL).map(
-  ([value, label]) => ({ value, label }),
-);
+const ENDPOINT_TYPE_FILTER_OPTIONS = Object.entries(ENDPOINT_TYPE_LABEL).map(([value, label]) => ({
+  value,
+  label,
+}));
 
 export interface RelationFilter {
   sourceType: string;
@@ -106,14 +112,32 @@ function endpointLabel(r: RelationSummaryItem, side: "source" | "target"): strin
   return name ?? id;
 }
 
-function FilterSelect({ ariaLabel, label, placeholder, value, options, onChange }: { ariaLabel: string; label?: string; placeholder: string; value: string; options: readonly { value: string; label: string }[]; onChange: (value: string) => void }) {
+function FilterSelect({
+  ariaLabel,
+  label,
+  placeholder,
+  value,
+  options,
+  onChange,
+}: {
+  ariaLabel: string;
+  label?: string;
+  placeholder: string;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onChange: (value: string) => void;
+}) {
   return (
     <Select
       size="medium"
       value={value === "" ? undefined : value}
       onChange={(next) => onChange(next === undefined ? "" : String(next))}
       aria-label={ariaLabel}
-      prefix={label === undefined ? undefined : <span className="text-xs text-muted-foreground">{label}</span>}
+      prefix={
+        label === undefined ? undefined : (
+          <span className="text-xs text-muted-foreground">{label}</span>
+        )
+      }
       placeholder={placeholder}
       allowClear
       className="min-w-[140px]"
@@ -139,27 +163,30 @@ export function RelationsView({
   const [deleteTarget, setDeleteTarget] = useState<RelationSummaryItem | null>(null);
   const [editTarget, setEditTarget] = useState<RelationSummaryItem | null>(null);
 
-  useCancellableEffect((isCancelled) => {
-    setLoading(true);
-    setError(null);
-    const query =
-      scope !== undefined
-        ? { source_type: scope.type, source_id: scope.id, depth: 1 as const }
-        : { depth: 1 as const };
-    listRelations(query)
-      .then((res) => {
-        if (!isCancelled()) setRelations(res.relations);
-      })
-      .catch((err) => {
-        if (!isCancelled()) {
-          setRelations(null);
-          setError(errorCodeOf(err));
-        }
-      })
-      .finally(() => {
-        if (!isCancelled()) setLoading(false);
-      });
-  }, [reloadKey, tick, scope?.type, scope?.id]);
+  useCancellableEffect(
+    (isCancelled) => {
+      setLoading(true);
+      setError(null);
+      const query =
+        scope !== undefined
+          ? { source_type: scope.type, source_id: scope.id, depth: 1 as const }
+          : { depth: 1 as const };
+      listRelations(query)
+        .then((res) => {
+          if (!isCancelled()) setRelations(res.relations);
+        })
+        .catch((err) => {
+          if (!isCancelled()) {
+            setRelations(null);
+            setError(errorCodeOf(err));
+          }
+        })
+        .finally(() => {
+          if (!isCancelled()) setLoading(false);
+        });
+    },
+    [reloadKey, tick, scope?.type, scope?.id],
+  );
 
   async function handleDelete() {
     if (!deleteTarget) return;
@@ -188,9 +215,29 @@ export function RelationsView({
               placeholder="搜索源/目标名称…"
             />
           </div>
-          <FilterSelect ariaLabel="源端点类型过滤" label="源" placeholder="全部类型" value={filter.sourceType} onChange={(value) => setFilter((f) => ({ ...f, sourceType: value }))} options={ENDPOINT_TYPE_FILTER_OPTIONS} />
-          <FilterSelect ariaLabel="目标端点类型过滤" label="目标" placeholder="全部类型" value={filter.targetType} onChange={(value) => setFilter((f) => ({ ...f, targetType: value }))} options={ENDPOINT_TYPE_FILTER_OPTIONS} />
-          <FilterSelect ariaLabel="关系类型过滤" placeholder="全部关系类型" value={filter.relationType} onChange={(value) => setFilter((f) => ({ ...f, relationType: value }))} options={relationTypeFilterOptions} />
+          <FilterSelect
+            ariaLabel="源端点类型过滤"
+            label="源"
+            placeholder="全部类型"
+            value={filter.sourceType}
+            onChange={(value) => setFilter((f) => ({ ...f, sourceType: value }))}
+            options={ENDPOINT_TYPE_FILTER_OPTIONS}
+          />
+          <FilterSelect
+            ariaLabel="目标端点类型过滤"
+            label="目标"
+            placeholder="全部类型"
+            value={filter.targetType}
+            onChange={(value) => setFilter((f) => ({ ...f, targetType: value }))}
+            options={ENDPOINT_TYPE_FILTER_OPTIONS}
+          />
+          <FilterSelect
+            ariaLabel="关系类型过滤"
+            placeholder="全部关系类型"
+            value={filter.relationType}
+            onChange={(value) => setFilter((f) => ({ ...f, relationType: value }))}
+            options={relationTypeFilterOptions}
+          />
           <Button type="primary" className="ml-auto" onClick={onOpenCreate}>
             + 建立关联
           </Button>
@@ -272,7 +319,8 @@ export function RelationsView({
                   </>
                 )}
                 <Button
-                  color="default" variant="text"
+                  color="default"
+                  variant="text"
                   size="small"
                   aria-label={`编辑关系说明（${endpointLabel(r, "source")} → ${endpointLabel(r, "target")}）`}
                   title="编辑说明"
@@ -280,7 +328,8 @@ export function RelationsView({
                   onClick={() => setEditTarget(r)}
                 />
                 <Button
-                  color="danger" variant="text"
+                  color="danger"
+                  variant="text"
                   size="small"
                   aria-label={`删除关系（${endpointLabel(r, "source")} → ${endpointLabel(r, "target")}）`}
                   title="删除（物理删，可重新建立）"

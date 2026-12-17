@@ -24,14 +24,33 @@ import {
 } from "./practice-detail-shared";
 
 export interface FreePieceSectionsProps {
-  detail: PracticePieceDetail; draft: string; onDraftChange: (value: string) => void; writingPrefs: WritingPrefs;
-  saveState: SaveState; savedAt: Date | null; saveError: string | null; onSave: () => void;
-  canReview: boolean; streaming: boolean; onRequestReview: () => void; onRequestTopic: () => void;
+  detail: PracticePieceDetail;
+  draft: string;
+  onDraftChange: (value: string) => void;
+  writingPrefs: WritingPrefs;
+  saveState: SaveState;
+  savedAt: Date | null;
+  saveError: string | null;
+  onSave: () => void;
+  canReview: boolean;
+  streaming: boolean;
+  onRequestReview: () => void;
+  onRequestTopic: () => void;
 }
 
 export function FreePieceSections({
-  detail, draft, onDraftChange, writingPrefs, saveState, savedAt, saveError, onSave,
-  canReview, streaming, onRequestReview, onRequestTopic,
+  detail,
+  draft,
+  onDraftChange,
+  writingPrefs,
+  saveState,
+  savedAt,
+  saveError,
+  onSave,
+  canReview,
+  streaming,
+  onRequestReview,
+  onRequestTopic,
 }: FreePieceSectionsProps) {
   const topic = freePracticeTopicText(detail.topic);
   const brief = freePracticeTopicText(detail.brief);
@@ -45,7 +64,9 @@ export function FreePieceSections({
                 这一篇还没有题目——让 AI 出一题，题目写好会显示在这里
               </p>
               <span>
-                <Button disabled={streaming} onClick={onRequestTopic}>让 AI 出题</Button>
+                <Button disabled={streaming} onClick={onRequestTopic}>
+                  让 AI 出题
+                </Button>
               </span>
             </div>
           ) : (
@@ -61,8 +82,24 @@ export function FreePieceSections({
           )}
         </SectionCard>
       }
-      draft={{ draft, onDraftChange, writingPrefs, saveState, savedAt, saveError, onSave, placeholder: "在这里写下你的练习稿…" }}
-      review={{ feedback: detail.feedback, canReview, reviewing: streaming, onRequestReview, traitLabel: "风格特征", basisLabel: "风格说明" }}
+      draft={{
+        draft,
+        onDraftChange,
+        writingPrefs,
+        saveState,
+        savedAt,
+        saveError,
+        onSave,
+        placeholder: "在这里写下你的练习稿…",
+      }}
+      review={{
+        feedback: detail.feedback,
+        canReview,
+        reviewing: streaming,
+        onRequestReview,
+        traitLabel: "风格特征",
+        basisLabel: "风格说明",
+      }}
     />
   );
 }
@@ -94,22 +131,43 @@ export default function FreeDetail({ pieceId }: { pieceId: string }) {
   return (
     <PracticeDetailShell<PracticePieceDetail>
       config={{
-        entityId: pieceId, fetchDetail: getPracticePiece,
-        saveDraft: ({ id, draft, onSaved, onFailed }) => saveFreeDraft({ pieceId: id, draft, onSaved, onFailed }),
-        chatContext: { practice_free_piece_id: pieceId }, refreshSignalId: freePracticeSignalPieceId,
+        entityId: pieceId,
+        fetchDetail: getPracticePiece,
+        saveDraft: ({ id, draft, onSaved, onFailed }) =>
+          saveFreeDraft({ pieceId: id, draft, onSaved, onFailed }),
+        chatContext: { practice_free_piece_id: pieceId },
+        refreshSignalId: freePracticeSignalPieceId,
         shouldRefresh: ({ seq, seqConsumed, signalId, entityId }) =>
           shouldRefreshFreePiece({ seq, seqConsumed, signalPieceId: signalId, pieceId: entityId }),
-        refreshFailedMessage: "刷新失败，重新打开这一篇可再看", discardDescription: "这篇自由练习尚未保存，离开后将丢失",
-        deleteActionTitle: "删除这篇自由练习", deleteConfirmTitle: "删除这篇自由练习？",
+        refreshFailedMessage: "刷新失败，重新打开这一篇可再看",
+        discardDescription: "这篇自由练习尚未保存，离开后将丢失",
+        deleteActionTitle: "删除这篇自由练习",
+        deleteConfirmTitle: "删除这篇自由练习？",
         deleteConfirmDescription: "题目、我的稿与点评卡会一并删除，不可恢复。",
-        deleteRequest: deletePracticePiece, listPath: "/free",
+        deleteRequest: deletePracticePiece,
+        listPath: "/free",
       }}
       renderHeader={({ detail, action }) => <FreeHeader detail={detail} action={action} />}
       renderSections={({ detail, draft, request, ...s }) => (
-        <FreePieceSections detail={detail} draft={draft} onDraftChange={s.onDraftChange} writingPrefs={s.writingPrefs} saveState={s.saveState} savedAt={s.savedAt} saveError={s.saveError} onSave={s.onSave} canReview={canRequestPracticeReview(detail, draft)} streaming={s.streaming} onRequestReview={() => request(FREE_REVIEW_MESSAGE)} onRequestTopic={() => request(FREE_TOPIC_MESSAGE)} />
+        <FreePieceSections
+          detail={detail}
+          draft={draft}
+          onDraftChange={s.onDraftChange}
+          writingPrefs={s.writingPrefs}
+          saveState={s.saveState}
+          savedAt={s.savedAt}
+          saveError={s.saveError}
+          onSave={s.onSave}
+          canReview={canRequestPracticeReview(detail, draft)}
+          streaming={s.streaming}
+          onRequestReview={() => request(FREE_REVIEW_MESSAGE)}
+          onRequestTopic={() => request(FREE_TOPIC_MESSAGE)}
+        />
       )}
       renderMissing={() => <FreePieceMissing />}
-      renderLoadFailure={({ message, onRetry }) => <FreeLoadFailure message={message} onRetry={onRetry} />}
+      renderLoadFailure={({ message, onRetry }) => (
+        <FreeLoadFailure message={message} onRetry={onRetry} />
+      )}
     />
   );
 }

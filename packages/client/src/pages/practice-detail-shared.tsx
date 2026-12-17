@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { type PracticeFeedbackCard, MAX_PRACTICE_DRAFT_CHARS } from "@whispering233/ai-editor-shared";
+import {
+  type PracticeFeedbackCard,
+  MAX_PRACTICE_DRAFT_CHARS,
+} from "@whispering233/ai-editor-shared";
 import { Button, Input, Skeleton, Typography } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
 import { ApiError } from "../lib/api";
@@ -8,7 +11,11 @@ import { formatTextLength } from "../lib/manuscript";
 import { type PracticeFeedbackDimension, practiceFeedbackView } from "../lib/practice";
 import { useSaveShortcut } from "../lib/save-shortcut";
 import { useUnsavedGuard } from "../hooks/use-unsaved-guard";
-import { useWritingPrefs, toWritingTypeCssVars, type WritingPrefs } from "../hooks/use-writing-prefs";
+import {
+  useWritingPrefs,
+  toWritingTypeCssVars,
+  type WritingPrefs,
+} from "../hooks/use-writing-prefs";
 import { ErrorBanner } from "@/components/ui/error-banner";
 import { SaveStatus, type SaveState } from "@/components/ui/save-status";
 import { SectionCard } from "@/components/ui/section-card";
@@ -89,12 +96,25 @@ export function FeedbackCardView({
 }
 
 export interface PracticeDraftSectionProps {
-  draft: string; onDraftChange: (value: string) => void; writingPrefs: WritingPrefs; saveState: SaveState;
-  savedAt: Date | null; saveError: string | null; onSave: () => void; placeholder: string;
+  draft: string;
+  onDraftChange: (value: string) => void;
+  writingPrefs: WritingPrefs;
+  saveState: SaveState;
+  savedAt: Date | null;
+  saveError: string | null;
+  onSave: () => void;
+  placeholder: string;
 }
 
 function PracticeDraftSection({
-  draft, onDraftChange, writingPrefs, saveState, savedAt, saveError, onSave, placeholder,
+  draft,
+  onDraftChange,
+  writingPrefs,
+  saveState,
+  savedAt,
+  saveError,
+  onSave,
+  placeholder,
 }: PracticeDraftSectionProps) {
   return (
     <SectionCard
@@ -105,7 +125,9 @@ function PracticeDraftSection({
             <span className="tabular-nums">{formatTextLength(draft.length) ?? "0 字"}</span>
             <SaveStatus state={saveState} savedAt={savedAt} />
           </span>
-          <Button type="primary" loading={saveState === "saving"} onClick={onSave}>保存</Button>
+          <Button type="primary" loading={saveState === "saving"} onClick={onSave}>
+            保存
+          </Button>
         </div>
       }
     >
@@ -126,12 +148,21 @@ function PracticeDraftSection({
 }
 
 export interface PracticeReviewSectionProps {
-  feedback: PracticeFeedbackCard | null; canReview: boolean; reviewing: boolean;
-  onRequestReview: () => void; traitLabel?: string; basisLabel?: string;
+  feedback: PracticeFeedbackCard | null;
+  canReview: boolean;
+  reviewing: boolean;
+  onRequestReview: () => void;
+  traitLabel?: string;
+  basisLabel?: string;
 }
 
 function PracticeReviewSection({
-  feedback, canReview, reviewing, onRequestReview, traitLabel, basisLabel,
+  feedback,
+  canReview,
+  reviewing,
+  onRequestReview,
+  traitLabel,
+  basisLabel,
 }: PracticeReviewSectionProps) {
   return (
     <SectionCard
@@ -152,7 +183,9 @@ function PracticeReviewSection({
 }
 
 export interface PracticeDetailBodyProps {
-  intro: ReactNode; draft: PracticeDraftSectionProps; review: PracticeReviewSectionProps;
+  intro: ReactNode;
+  draft: PracticeDraftSectionProps;
+  review: PracticeReviewSectionProps;
 }
 
 export function PracticeDetailBody({ intro, draft, review }: PracticeDetailBodyProps) {
@@ -165,10 +198,19 @@ export function PracticeDetailBody({ intro, draft, review }: PracticeDetailBodyP
   );
 }
 
-export function PracticeDetailMissing({ message, returnPath }: { message: string; returnPath: string }) {
+export function PracticeDetailMissing({
+  message,
+  returnPath,
+}: {
+  message: string;
+  returnPath: string;
+}) {
   return (
     <section>
-      <EmptyState padding="lg" action={<Button onClick={() => navigate(returnPath)}>返回列表</Button>}>
+      <EmptyState
+        padding="lg"
+        action={<Button onClick={() => navigate(returnPath)}>返回列表</Button>}
+      >
         {message}
       </EmptyState>
     </section>
@@ -176,8 +218,14 @@ export function PracticeDetailMissing({ message, returnPath }: { message: string
 }
 
 export function PracticeDetailLoadFailure({
-  title, message, onRetry,
-}: { title: string; message: string; onRetry: () => void }) {
+  title,
+  message,
+  onRetry,
+}: {
+  title: string;
+  message: string;
+  onRetry: () => void;
+}) {
   return (
     <section>
       <EmptyState padding="lg" action={<Button onClick={onRetry}>重试</Button>}>
@@ -198,24 +246,39 @@ interface PracticeDetailConfig<TDetail extends PracticeDetailData> {
   entityId: string;
   fetchDetail: (id: string) => Promise<TDetail>;
   saveDraft: (args: {
-    id: string; draft: string;
+    id: string;
+    draft: string;
     onSaved: (updatedAt: string) => void;
     onFailed: (failure: { code: string; message: string }) => void;
   }) => Promise<boolean>;
   chatContext: FocusContext;
   refreshSignalId: (frame: { tool: string; args?: unknown } | null) => string | null;
   shouldRefresh: (args: {
-    seq: number | null; seqConsumed: number | null; signalId: string | null; entityId: string;
+    seq: number | null;
+    seqConsumed: number | null;
+    signalId: string | null;
+    entityId: string;
   }) => boolean;
-  refreshFailedMessage: string; discardDescription: string;
-  deleteActionTitle: string; deleteConfirmTitle: string; deleteConfirmDescription: string;
-  deleteRequest: (id: string) => Promise<unknown>; listPath: string;
+  refreshFailedMessage: string;
+  discardDescription: string;
+  deleteActionTitle: string;
+  deleteConfirmTitle: string;
+  deleteConfirmDescription: string;
+  deleteRequest: (id: string) => Promise<unknown>;
+  listPath: string;
 }
 
 interface PracticeDetailSectionsArgs<TDetail extends PracticeDetailData> {
-  detail: TDetail; draft: string; onDraftChange: (value: string) => void; writingPrefs: WritingPrefs;
-  saveState: SaveState; savedAt: Date | null; saveError: string | null; onSave: () => void;
-  streaming: boolean; request: (message: string) => void;
+  detail: TDetail;
+  draft: string;
+  onDraftChange: (value: string) => void;
+  writingPrefs: WritingPrefs;
+  saveState: SaveState;
+  savedAt: Date | null;
+  saveError: string | null;
+  onSave: () => void;
+  streaming: boolean;
+  request: (message: string) => void;
 }
 
 interface PracticeDetailShellProps<TDetail extends PracticeDetailData> {
@@ -227,7 +290,11 @@ interface PracticeDetailShellProps<TDetail extends PracticeDetailData> {
 }
 
 export function PracticeDetailShell<TDetail extends PracticeDetailData>({
-  config, renderHeader, renderSections, renderMissing, renderLoadFailure,
+  config,
+  renderHeader,
+  renderSections,
+  renderMissing,
+  renderLoadFailure,
 }: PracticeDetailShellProps<TDetail>) {
   const { prefs: writingPrefs } = useWritingPrefs();
   const showToast = useUiStore((s) => s.showToast);
@@ -350,7 +417,9 @@ export function PracticeDetailShell<TDetail extends PracticeDetailData>({
   const missing = loadError?.code === "PRACTICE_NOT_FOUND";
   if (missing) return <>{renderMissing()}</>;
   if (loadError !== null && detail === null) {
-    return <>{renderLoadFailure({ message: loadError.message, onRetry: () => void loadDetail() })}</>;
+    return (
+      <>{renderLoadFailure({ message: loadError.message, onRetry: () => void loadDetail() })}</>
+    );
   }
 
   const action =
@@ -374,8 +443,16 @@ export function PracticeDetailShell<TDetail extends PracticeDetailData>({
           <Skeleton active title={false} paragraph={{ rows: 4 }} />
         ) : (
           renderSections({
-            detail, draft, onDraftChange: setDraft, writingPrefs, saveState, savedAt, saveError,
-            onSave: () => void saveDraft(), streaming, request,
+            detail,
+            draft,
+            onDraftChange: setDraft,
+            writingPrefs,
+            saveState,
+            savedAt,
+            saveError,
+            onSave: () => void saveDraft(),
+            streaming,
+            request,
           })
         )}
       </div>
